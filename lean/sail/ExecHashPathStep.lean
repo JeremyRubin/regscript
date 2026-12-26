@@ -21,14 +21,14 @@ def PathStep (text : List Nat) (domain : Nat → Prop) (v : Registers) (pc start
   | some next, back =>
     ∃ t z, PathCurrent domain v m z width size next ∧
       PathLevel domain v t pc z (index/2) width size depth (h+2) ∧
-      SourceOp.Borrow domain z (base v+32) next ∧
-      Link.AtPC text domain back 4 (if h+2 ≠ depth+1 then start+426 else start+473) t z
+      SourceOp.Borrow domain z (base v+48) next ∧
+      Link.AtPC text domain back 4 (if h+2 ≠ depth+1 then start+376 else start+422) t z
 
 theorem PathLoopCode.step (code : PathLoopCode (loadLinked text 0) start)
     (layout : Layout (loadLinked text 0) start)
     (addr : PathAddressCode (loadLinked text 0) start)
     (digest : PathDigestCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+426) w a)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+376) w a)
     (live : PathLevel domain v w pc a index width size depth (h+1))
     (data : PathData domain svc v pc table m pre siblings p sib width size depth)
     (cur : PathCurrent domain v m a width size node) (inside : h < depth)
@@ -55,7 +55,7 @@ theorem PathLoopCode.step (code : PathLoopCode (loadLinked text 0) start)
     obtain ⟨_,frame,regs,slot,bytes,ready,covered⟩ := returned
     have restored := active.restore frame regs slot
     obtain ⟨_,next,branch⟩ := code.next image ready covered restored (by omega)
-    have counter' : Rounds.Counter b (base v+72) width :=
+    have counter' : Rounds.Counter b (base v+88) width :=
       counter.keep (fun j lo hi => changed j (by omega) (by omega))
     have pub := PathCurrent.publish data stable counter' len bytes
     have ok : VM.hashN svc.context size (levelParts pre width h index size node siblings).flatten =

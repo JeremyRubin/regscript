@@ -18,16 +18,16 @@ variable {domain : Nat → Prop} {s : Cpu} {v w : Registers} {m : RAM}
 def Checked (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
     (pc policy : Nat) (m : RAM) (result : Bool) :=
   ∃ n u, Frame domain v u pc m ∧ u 10 = result.toNat ∧
-    Link.AtPC text domain s n (policy+988) u m
+    Link.AtPC text domain s n (policy+855) u m
 
 theorem Checked.reject (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+987) w m) (frame : Frame domain v w pc m) :
+    (hit : Link.AtPC text domain s fuel (policy+854) w m) (frame : Frame domain v w pc m) :
     Checked text domain s v pc policy m false :=
   ⟨_, _, frame.put 10 _ (by decide), rfl, hit.then_tail image (by decide) (layout.fail rv w)⟩
 
 theorem CheckCode.runHeight (code : CheckCode (loadLinked text 0) policy)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+1050) w m)
+    (hit : Link.AtPC text domain s fuel (policy+870) w m)
     (frame : Frame domain v w pc m) (input : Input domain m table ctx)
     (ptr : w 11 = table) (value : w 12 = amount)
     (seq : w 13 = rv.signed 32 ctx.sequence.toNat) :
@@ -42,7 +42,7 @@ theorem CheckCode.runHeight (code : CheckCode (loadLinked text 0) policy)
     rw [show allows ctx 0x11 amount = false by simp [allows, final]]
     exact Checked.reject layout image (hit.then_tail image (by decide) first) kept
   rw [if_neg final] at first
-  have loaded : Link.AtPC text domain s (fuel+2+8) (policy+988) (testHeight rv t ctx.lockTime.toNat) m := by
+  have loaded : Link.AtPC text domain s (fuel+2+8) (policy+855) (testHeight rv t ctx.lockTime.toNat) m := by
     have := input.room
     apply (hit.then_tail image (by decide) first).then_segment image (by decide)
     rw [code.absoluteHeight, show put w 10 (2^64-1) 11 = table from ptr,
@@ -57,7 +57,7 @@ theorem CheckCode.runHeight (code : CheckCode (loadLinked text 0) policy)
   simp [allows, bne_iff_ne.mpr final]
 
 theorem CheckCode.runTime (code : CheckCode (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+1060) w m)
+    (hit : Link.AtPC text domain s fuel (policy+880) w m)
     (frame : Frame domain v w pc m) (input : Input domain m table ctx)
     (ptr : w 11 = table) (value : w 12 = amount)
     (seq : w 13 = rv.signed 32 ctx.sequence.toNat) :
@@ -75,7 +75,7 @@ theorem CheckCode.runTime (code : CheckCode (loadLinked text 0) policy) (image :
     rw [show allows ctx 0x1c amount = false by simp [allows, Nat.not_le_of_lt low]]
     exact ⟨_, t, kept, rfl, hit.then_tail image (by decide) first⟩
   rw [if_neg low] at first
-  have next : Link.AtPC text domain s (fuel+4) (policy+1064) t m :=
+  have next : Link.AtPC text domain s (fuel+4) (policy+884) t m :=
     hit.then_tail image (by decide) first
   have second := code.finalTime rv t
   dsimp only at second
@@ -88,7 +88,7 @@ theorem CheckCode.runTime (code : CheckCode (loadLinked text 0) policy) (image :
     rw [show allows ctx 0x1c amount = false by simp [allows, final]]
     exact ⟨_, u, live, rfl, next.then_tail image (by decide) second⟩
   rw [if_neg final] at second
-  have loaded : Link.AtPC text domain s (fuel+4+2+4) (policy+988) (testTime rv u ctx.lockTime.toNat) m := by
+  have loaded : Link.AtPC text domain s (fuel+4+2+4) (policy+855) (testTime rv u ctx.lockTime.toNat) m := by
     have := input.room
     apply (next.then_tail image (by decide) second).then_segment image (by decide)
     rw [code.absoluteTime, show put t 14 (2^64-1) 11 = table from ptr,

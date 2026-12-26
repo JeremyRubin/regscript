@@ -23,22 +23,22 @@ def tested (op : Alu) (w : Registers) :=
   put t 14 (blocked op (w 8))
 
 def selected (op : Alu) (w : Registers) (kind : Nat) :=
-  let t := put (put w 10 0x1b000) 10 (op.plus 0x1b000 0x27c)
-  put (put t 10 (op.plus (op.plus 0x1b000 0x27c) (w 8))) 14 kind
+  let t := put (put w 10 0x19000) 10 (op.plus 0x19000 0x38c)
+  put (put t 10 (op.plus (op.plus 0x19000 0x38c) (w 8))) 14 kind
 
 structure Code (code : List Insn) (start : Nat) : Prop where
-  test : ∀ op w, runSegment code op 5 (start+392) w =
+  test : ∀ op w, runSegment code op 5 (start+278) w =
     let t := tested op w
-    if blocked op (w 8) ≠ 0 then .tail (address (start+161)) t
-    else .tail (address (start+397)) t
-  select : ∀ op w, runSegment code op 5 (start+397) w =
-    .read 1 (op.plus (op.plus (op.plus 0x1b000 0x27c) (w 8)) 0) fun kind =>
+    if blocked op (w 8) ≠ 0 then .tail (address (start+440)) t
+    else .tail (address (start+283)) t
+  select : ∀ op w, runSegment code op 5 (start+283) w =
+    .read 1 (op.plus (op.plus (op.plus 0x19000 0x38c) (w 8)) 0) fun kind =>
       let t := selected op w kind
-      if w 11 = 0 then .tail (address (start+532)) t else .tail (address (start+402)) t
+      if w 11 = 0 then .tail (address (start+424)) t else .tail (address (start+288)) t
 
 structure Table (domain : Nat → Prop) (m : RAM) : Prop where
-  mapped : Mapped domain 16 0x1b27c
-  values : ∀ i : Fin 16, readLE m 1 (0x1b27c + i.val) =
+  mapped : Mapped domain 16 0x1938c
+  values : ∀ i : Fin 16, readLE m 1 (0x1938c + i.val) =
     ((ReleaseEffectFields.kind (80 + i.val).toUInt8).getD 0).toNat
 
 variable {domain : Nat → Prop} {v w u : Registers}
@@ -46,7 +46,7 @@ variable {domain : Nat → Prop} {v w u : Registers}
   {m a : RAM} {s : Cpu} {text bytes : List Nat} {bs : List UInt8} {kind : UInt8}
 variable {b : UInt8} {d pos : Nat} {wire : List UInt8}
 
-theorem Table.of_rodata (rom : Link.Rodata domain 0x1b078 bytes m)
+theorem Table.of_rodata (rom : Link.Rodata domain 0x19188 bytes m)
     (within : 532 ≤ bytes.length)
     (eq : ∀ i : Fin 16, readLE (Link.dataBytes bytes) 1 (516 + i.val) =
       ((ReleaseEffectFields.kind (80 + i.val).toUInt8).getD 0).toNat) :
@@ -77,20 +77,20 @@ theorem operands (assigned : ReleaseEffectFields.kind b = some kind)
   | some f => rw [eq] at result; cases f <;> exact result
 
 theorem Code.load (code : Code (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+397) w a) (rom : Table domain a)
+    (hit : Link.AtPC text domain s fuel (start+283) w a) (rom : Table domain a)
     (family : b.toNat / 16 = 5) (assigned : ReleaseEffectFields.kind b = some kind)
     (dst : w 8 = lo b) (scan : w 11 ≠ 0) :
-    Link.AtPC text domain s (fuel+5) (start+402) (selected rv w kind.toNat) a := by
+    Link.AtPC text domain s (fuel+5) (start+288) (selected rv w kind.toNat) a := by
   obtain ⟨small, header, _⟩ := fields family
-  have data : readLE a 1 (0x1b27c + lo b) = kind.toNat := by
+  have data : readLE a 1 (0x1938c + lo b) = kind.toNat := by
     have word := rom.values ⟨lo b, small⟩
     dsimp only at word
     rw [header, assigned] at word
     exact word
-  have address : rv.plus (rv.plus (rv.plus 0x1b000 0x27c) (w 8)) 0 = 0x1b27c + lo b := by
+  have address : rv.plus (rv.plus (rv.plus 0x19000 0x38c) (w 8)) 0 = 0x1938c + lo b := by
     rw [dst]
-    exact (show ∀ i : Fin 16, rv.plus (rv.plus (rv.plus 0x1b000 0x27c) i.val) 0 =
-      0x1b27c + i.val by decide +kernel) ⟨lo b, small⟩
+    exact (show ∀ i : Fin 16, rv.plus (rv.plus (rv.plus 0x19000 0x38c) i.val) 0 =
+      0x1938c + i.val by decide +kernel) ⟨lo b, small⟩
   apply hit.then_segment image (by decide)
   rw [code.select, address]
   refine Link.Reaches.load (fun i l h => rom.mapped i (by omega) (by omega)) data ?_

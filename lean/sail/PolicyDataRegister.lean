@@ -3,8 +3,8 @@ import BatchWriteRoute
 import CellWriteResidentRun
 import CellWriteShadowRun
 
-/-! Follow the register arm of rs_write_value. Its tail call keeps
-  MOVE's return address, so write_cell returns directly to the policy. -/
+/-! The register guards in rs_write_value preserve MOVE's arguments
+  and return address through the start of the inlined cell writer. -/
 namespace RegScript.RV64.SailProof.PolicyOp.Move
 
 noncomputable section
@@ -22,7 +22,7 @@ theorem Write.toCell (arg : Write domain v w pc policy m p bs)
     (path : Batch.RegisterPath (loadLinked text 0) writer cell) (image : Link.Image text)
     (hit : Link.AtPC text domain s fuel writer w m) (small : v 13 < 15) (bound : bs.length ≤ 520) :
     ∃ t, Write domain v t pc policy m p bs ∧
-      Link.AtPC text domain s (fuel+2+2+2+2) cell t m := by
+      Link.AtPC text domain s (fuel+2+3+2) cell t m := by
   obtain ⟨t, kept, same, done⟩ := path.enter image hit (arg.dest ▸ small) (arg.len ▸ bound)
   refine ⟨t, ⟨arg.toFrame.keep kept (fun _ _ _ => rfl), ?_, ?_, ?_, ?_, ?_, arg.value⟩, done⟩
   all_goals rw [same _ (by decide) (by decide)]
@@ -34,8 +34,8 @@ theorem Write.toCell (arg : Write domain v w pc policy m p bs)
 
 theorem Write.cellStack (arg : Write domain v w pc policy m p bs)
     (hit : Link.AtPC text domain s fuel cell w m)
-    (room : 64 ≤ base v) (mapped : Mapped domain 64 (base v-64)) :
-    CellWrite.Stack domain w (policy+843) := by
+    (room : 48 ≤ base v) (mapped : Mapped domain 48 (base v-48)) :
+    CellWrite.Stack domain w (policy+700) := by
   refine ⟨?_, arg.link, by rw [arg.sp]; exact room, by unfold CellWrite.base; rwa [arg.sp]⟩
   intro i
   by_cases physical : 0 < i ∧ i < 32
@@ -53,7 +53,7 @@ theorem Write.cellStack (arg : Write domain v w pc policy m p bs)
 theorem Write.returned (arg : Write domain v w pc policy m p bs)
     (code : Code (loadLinked text 0) policy operand writer)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (run : Link.ThroughMoves text domain (CellWrite.Wrote text domain w (policy+843) a) s)
+    (run : Link.ThroughMoves text domain (CellWrite.Wrote text domain w (policy+700) a) s)
     (same : ∀ k, base v+576 ≤ k → k < v 2 → a k = m k) :
     Link.ThroughMoves text domain (fun back => Answer text domain back v pc a true) s := by
   apply run.map

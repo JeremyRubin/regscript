@@ -1,4 +1,5 @@
 import WalkDirectorySlices
+import WalkRegisterState
 
 /-! A single pre-scan memory image. The descriptor table and deque
   fields are at fixed offsets from the current stack pointer. Only
@@ -23,8 +24,6 @@ variable {domain : Nat → Prop} {v w t u r : Registers} {site start fuel slot d
   {rows : List (Nat × List UInt8)} {defs : List ReleaseControl.Routine}
 variable {program : List UInt8} {cost size key value : Nat}
 
-def poolBase (v : Registers) := v 2+8184
-
 def External (v : Registers) (size key : Nat) :=
   key+size ≤ v 2 ∨ v 2+10088 ≤ key
 
@@ -35,8 +34,8 @@ structure LayoutFields (domain : Nat → Prop) (v : Registers) (m : RAM)
   endPtr : origin+program.length < 2^64
   programAt : External v program.length origin
   constants : External v bytes.length addr
-  machine : Cell domain v m 8 (v 10+352) (poolBase v)
-  poolExternal : External v 8 (v 10+352)
+  machine : Cell domain v m 8 (v 10+344) (poolBase v)
+  poolExternal : External v 8 (v 10+344)
   stack : Mapped domain 10088 (v 2)
   count : readLE m 4 (v 2+9728) = dir.routines.length
   cursors : readLE m 4 (v 2+9736) = dir.cursorBanks.length

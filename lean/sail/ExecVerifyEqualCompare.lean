@@ -20,10 +20,10 @@ variable {domain : Nat → Prop} {v w t : Registers} {s : Cpu} {m : RAM}
 private theorem resume (code : EqualCompare (loadLinked text 0) start)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
     (frame : Frame domain v w pc m)
-    (ready : Ready s t (ptr (start+485))) (mem : Covers s m domain)
+    (ready : Ready s t (ptr (start+306))) (mem : Covers s m domain)
     (same : Restores w t) (equal : t 10 = 0 ↔ xs = ys) :
     PolicyOp.Answer text domain s v pc m (xs == ys) := by
-  have run : Link.AtPC text domain s 2 (start+826) (put t 10 (rv.ltU (t 10) 1)) m := by
+  have run : Link.AtPC text domain s 2 (start+423) (put t 10 (rv.ltU (t 10) 1)) m := by
     apply image.segment (by decide) ready mem
     rw [code.result]
     exact Link.Reaches.tail _ _ _ _
@@ -42,7 +42,7 @@ private theorem resume (code : EqualCompare (loadLinked text 0) start)
 
 private theorem compare (code : EqualCompare (loadLinked text 0) start)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+480) w m)
+    (hit : Link.AtPC text domain s fuel (start+301) w m)
     (frame : Frame domain v w pc m) (mapped : Mapped domain 1648 (base v))
     (first : readLE m 8 (base v+536) = p) (second : readLE m 8 (base v+16) = q)
     (x : SourceOp.Borrow domain m p xs) (y : SourceOp.Borrow domain m q ys)
@@ -62,7 +62,7 @@ private theorem compare (code : EqualCompare (loadLinked text 0) start)
   have := frame.stack.top
   have := frame.stack.fits 2
   let r := put (put w 10 p) 11 q
-  have args : Link.AtPC text domain s (fuel+3) (start+483) r m := by
+  have args : Link.AtPC text domain s (fuel+3) (start+304) r m := by
     apply next.then_segment image (k := 2) (by decide)
     rw [code.args, frame.sp,
       show rv.plus (base v) 536 = base v+536 from Nat.mod_eq_of_lt (by omega),
@@ -70,13 +70,13 @@ private theorem compare (code : EqualCompare (loadLinked text 0) start)
     refine Link.Reaches.load (fun k lo hi => mapped k (by omega) (by omega)) first ?_
     exact Link.Reaches.load (fun k lo hi => mapped k (by omega) (by omega)) second
       (Link.Reaches.tail _ _ _ _)
-  let u := put r 1 (address (start+485))
+  let u := put r 1 (address (start+306))
   have call : Link.AtPC text domain s (fuel+5) 49155 u m :=
     args.then_tail image (by decide) (Replay.direct_call code.target _)
   have held : Frame domain v u pc m :=
     ((frame.put 10 p (by decide)).put 11 q (by decide)).put 1 _ (by decide)
   have n : u 12 = xs.length := size
-  have abi : Link.CompareCall domain u (start+485) := by
+  have abi : Link.CompareCall domain u (start+306) := by
     refine ⟨rfl, by rw [n]; exact zero, ?_, ?_, ?_, ?_⟩
     · rw [n]; exact Nat.le_of_lt x.room
     · rw [n]; exact x.mapped
@@ -92,7 +92,7 @@ private theorem compare (code : EqualCompare (loadLinked text 0) start)
 theorem run (code : EqualCompare (loadLinked text 0) start)
     (byteCode : ByteCode (loadLinked text 0) start byte)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+465) w m)
+    (hit : Link.AtPC text domain s fuel (start+286) w m)
     (active : EqualActive domain v w pc m) (mapped : Mapped domain 1648 (base v))
     (data : PolicyOp.VerifyMachine domain v m work)
     (first : readLE m 8 (base v+536) = p) (left : readLE m 8 (base v+544) = xs.length)

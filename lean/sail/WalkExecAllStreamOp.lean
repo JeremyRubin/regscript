@@ -25,7 +25,7 @@ structure StreamOp (e : Main) (lengths storage : Nat) (k : Scope) (pos : Nat)
     (b kind : UInt8) (rest : Bytes) (st : State) (a : RAM)
     (work : Work) (calls : UInt32) (cursor : Nat) (w t : Registers) (m : RAM) : Prop where
   caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner
-  sp : t 2+80 = e.v 2
+  sp : t 2+112 = e.v 2
   machine : t 10 = e.v 10
   op : t 12 = kind.toNat
   dst : t 13 = b.toNat%16
@@ -46,10 +46,10 @@ theorem BaseHandler.streamOp
     (paid : Paid e (invariant e (Cells e lengths storage)) k pos b (kind::rest)
       st s a z work calls cursor w) :
     ∃ t m u fuel, StreamOp e lengths storage k pos b kind rest st a work calls cursor w t m ∧
-      PolicyOp.Active e.domain t u (e.start+538) m ∧
+      PolicyOp.Active e.domain t u (e.start+357) m ∧
       PolicyOp.VerifyMachine e.domain t m (Batch.unitCost work) ∧
       Link.AtPC e.text e.domain s fuel (policy+PolicyOp.Words.start kind.toNat) u m := by
-  have target : PackedPolicy.target kind = 564 := by
+  have target : PackedPolicy.target kind = 466 := by
     rcases tag with rfl | rfl | rfl <;> decide +kernel
   have which : kind.toNat = 1 ∨ 42 ≤ kind.toNat ∧ kind.toNat < 47 := by
     rcases tag with rfl | rfl | rfl <;> decide

@@ -19,7 +19,7 @@ theorem Frame.compact (frame : Frame domain v pc w a)
     (leaf : Link.Leaf text reader rsCompactBytes)
     (call : Link.AtPC text domain s fuel reader w a)
     (link : w 1 = address next) (rd : w 10 = v 12) (out : w 11 = base v+dst)
-    (low : dst+8 ≤ 40) (h : Caller domain v pc p len)
+    (low : dst+8 ≤ 72) (h : Caller domain v pc p len)
     (input : OperandReader (v 12) p len a bs) (same : Outside v a m) :
     let z := Verifier.Compact.after (v 12) (base v+dst) p len bs a
     ∃ t, Preserved w t ∧ Frame domain v pc t z ∧ Outside v z m ∧

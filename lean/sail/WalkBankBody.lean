@@ -20,7 +20,7 @@ variable {domain : Nat → Prop} {v u w t : Registers} {pc p len start site byte
 
 theorem Reader.bodyScan (r : Reader text start site byte take word cursor)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+17) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+575))
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+423))
     (fields : Bindings domain v m d banks) (input : OperandReader (v 12) p len a bs)
     (rd : w 8 = v 12) (machine : w 9 = v 10) (want : readLE a 1 (layout.bottom v+15) = id)
     (kind : w 18 = k.toNat) :
@@ -76,7 +76,7 @@ theorem Reader.bodyScan (r : Reader text start site byte take word cursor)
 
 theorem Reader.explicit (r : Reader text start site byte take word cursor)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+12) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+575))
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+423))
     (fields : Bindings domain v m d banks) (input : OperandReader (v 12) p len a bs)
     (rd : w 8 = v 12) (machine : w 9 = v 10) (kind : w 18 = k.toNat) :
     Step text domain s v pc p len m wire
@@ -92,7 +92,7 @@ theorem Reader.explicit (r : Reader text start site byte take word cursor)
 
 theorem Reader.initialScan (r : Reader text start site byte take word cursor)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+5) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+575))
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+423))
     (fields : Bindings domain v m d banks) (input : OperandReader (v 12) p len a bs)
     (rd : w 11 = v 12) (machine : w 10 = v 10) (kind : w 12 = k.toNat)
     (valid : b.toNat % 16 ≠ 15) :

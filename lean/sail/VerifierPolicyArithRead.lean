@@ -11,17 +11,16 @@ set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
 private theorem arithmetic_left :
-    PolicyOp.Arith.ReadCode code 6361 (6361+40) 3216 4268 := by
+    PolicyOp.Arith.ReadCode code 4778 (4778+67) 2234 3281 := by
   constructor <;> intros <;> first | rfl | decide +kernel
 
 private theorem arithmetic_right :
-    PolicyOp.Arith.ReadCode code 6361 (6361+654) 3216 4268 := by
+    PolicyOp.Arith.ReadCode code 4778 (4778+521) 2234 3281 := by
   constructor <;> intros <;> first | rfl | decide +kernel
 
 theorem policy_arith_input :
-    PolicyOp.Arith.InputCode text rodata dataAddress 6361 3216 4268 := by
-  refine ⟨byte_leaf, arithmetic_left, arithmetic_right, ?_, ?_⟩
-  · intros; rfl
+    PolicyOp.Arith.InputCode text rodata dataAddress 4778 2234 3281 := by
+  refine ⟨byte_leaf, arithmetic_left, arithmetic_right, ?_⟩
   intro domain m rom i lo hi
   have select : i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 := by
     have split : i.val = 4 ∨ i.val = 5 ∨ i.val = 6 ∨ i.val = 7 := by omega

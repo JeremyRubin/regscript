@@ -88,11 +88,11 @@ private theorem body_eq :
   rfl
 
 theorem physical (dir : ReleaseControl.Directory) (current : Option Nat) (depth : Nat)
-    (family : b.toNat / 16 = 11) (go : PackedPolicy.target k = 528) :
+    (family : b.toNat / 16 = 11) (go : PackedPolicy.target k = 417) :
     ReleaseRange.physical dir current depth b (k::bs) = frame (k::bs) (parse dir.cursorBanks b k bs) := by
   obtain ⟨_, c, d, e, branch⟩ := no_control (b := b) (by rw [family]; decide)
   have facts : ReleaseControl.policyMarker k.toNat = false ∧ 64 ≤ k.toNat ∧ k.toNat ≤ 166 :=
-    (show ∀ i : Fin 256, PackedPolicy.target (UInt8.ofFin i) = 528 →
+    (show ∀ i : Fin 256, PackedPolicy.target (UInt8.ofFin i) = 417 →
       ReleaseControl.policyMarker i.val = false ∧ 64 ≤ i.val ∧ i.val ≤ 166 by decide +kernel)
       k.toFin go
   have raw : ReleaseControl.frame dir current depth b (k::bs) =

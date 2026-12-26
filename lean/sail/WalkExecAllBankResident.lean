@@ -13,7 +13,7 @@ set_option maxHeartbeats 1200000
 open ReleaseBatch Verifier
 
 def CellRegion (e : Main) (p : Nat) (xs : Bytes) :=
-  (e.workspace+4080 ≤ p ∧ p+xs.length ≤ e.workspace+4080+15*e.width) ∨
+  (e.workspace+3080 ≤ p ∧ p+xs.length ≤ e.workspace+3080+15*e.width) ∨
   (e.v 2+10590 ≤ p ∧ p+xs.length ≤ e.v 2+18390)
 
 theorem Cells.bankSource {e : Main} {m : RAM} {lengths storage slots : Nat} {st : State}

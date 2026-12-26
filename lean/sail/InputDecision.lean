@@ -24,29 +24,29 @@ theorem Fixed.write (fixed : Fixed base caller w) (i x : Nat) (temp : volatile i
   exact fixed.held j quiet ne free
 
 structure DecisionCode (code : List Insn) (start : Nat) : Prop where
-  test : ∀ op w, runSegment code op 2 (start+289) w =
+  test : ∀ op w, runSegment code op 2 (start+213) w =
     .read 8 (op.plus (w 2) 16) fun ptr =>
-      .tail (address (start+291)) (put (put w 17 (op.mask (w 10) (w 8))) 10 ptr)
-  output : ∀ op w, runSegment code op 1 (start+291) w =
-    if w 10 = 0 then .tail (address (start+262)) w else .tail (address (start+292)) w
-  success : ∀ op w, runSegment code op 1 (start+292) w =
-    if w 17 = 0 then .tail (address (start+262)) w else .tail (address (start+293)) w
+      .tail (address (start+215)) (put (put w 17 (op.mask (w 10) (w 8))) 10 ptr)
+  output : ∀ op w, runSegment code op 1 (start+215) w =
+    if w 10 = 0 then .tail (address (start+194)) w else .tail (address (start+216)) w
+  success : ∀ op w, runSegment code op 1 (start+216) w =
+    if w 17 = 0 then .tail (address (start+194)) w else .tail (address (start+217)) w
 
 theorem DecisionCode.run (code : DecisionCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+289) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+213) w m)
     (stack : Stack domain base caller pc m) (fixed : Fixed base caller w)
     (work : w 10 = finished.toNat) (deque : w 8 = valid.toNat)
     (dest : readLE m 8 (base+16) = out) :
     let ok := finished && valid
     ∃ t, Fixed base caller t ∧ t 17 = ok.toNat ∧
-      if out = 0 ∨ ok = false then Link.AtPC text domain s (fuel+4) (start+262) t m
-      else Link.AtPC text domain s (fuel+4) (start+293) t m := by
+      if out = 0 ∨ ok = false then Link.AtPC text domain s (fuel+4) (start+194) t m
+      else Link.AtPC text domain s (fuel+4) (start+217) t m := by
   let ok := finished && valid
   let t := put (put w 17 ok.toNat) 10 out
   have mask : rv.mask (w 10) (w 8) = ok.toNat := by
     rw [work, deque]
     cases finished <;> cases valid <;> rfl
-  have first : Link.AtPC text domain s (fuel+2) (start+291) t m := by
+  have first : Link.AtPC text domain s (fuel+2) (start+215) t m := by
     apply hit.then_segment image (by decide)
     have := stack.room
     have := stack.top

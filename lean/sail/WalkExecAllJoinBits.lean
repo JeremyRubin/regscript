@@ -47,7 +47,7 @@ theorem BaseHandler.joinBits
   obtain ⟨l, r, shift, width, rfl⟩ := fields initial.fields family
   obtain ⟨u, _, invoke, hit⟩ := ready
   have first := handler.operand (prior := []) (sel := l) (tail := r::shift::width::rest)
-    (ret := sites.base+178) (offset := 536) paid before initial rfl (fun _ _ _ => rfl)
+    (ret := sites.base+174) (offset := 536) paid before initial rfl (fun _ _ _ => rfl)
     initial.input invoke.toByteCaller invoke.link invoke.state invoke.input invoke.buffer
     (by decide) hit
   obtain ⟨a1, v, _, writes, right, live, bit, back, data⟩ := first

@@ -22,11 +22,6 @@ variable {domain : Nat → Prop} {v caller : Registers} {s : Cpu} {m a z : RAM}
 variable {dir : ReleaseControl.Directory} {stream : List UInt8}
   {fee cost ticks : Nat}
 
-theorem addCounter.zero (m : RAM) (ptr : Nat) :
-    addCounter m ptr 0 = readLE m 4 ptr := by
-  change ((readLE m 4 ptr).toUInt32+0).toNat = _
-  rw [UInt32.add_zero, UInt32.toNat_ofNat_of_lt' (read_fits m 4 ptr)]
-
 theorem ResultWords.metered
     (enough : fee ≤ work.remaining.toNat)
     (funded : cost ≤ (bodyCost work fee).remaining.toNat)

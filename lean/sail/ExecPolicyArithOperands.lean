@@ -24,19 +24,19 @@ def Operands (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
     | some left, some right => ∃ fuel u,
         Frame domain v u pc a ∧ VerifyMachine domain v a work ∧
         OperandReader (v 11) p len a bs ∧ u 8 = v 10 ∧ u 9 = v 13 ∧ u 18 = v 12 ∧
-        u 20 = left.toNat ∧ u 19 = right.toNat ∧ Link.AtPC text domain s fuel (policy+1023) u a
+        u 20 = left.toNat ∧ u 10 = right.toNat ∧ Link.AtPC text domain s fuel (policy+825) u a
     | _, _ => Answer text domain s v pc a false
 
 private theorem InputCode.right {left : UInt64}
     (code : InputCode text bytes addr policy byte source)
     (convert : Number.Code (loadLinked text 0) policy true)
     (layout : Layout (loadLinked text 0) policy)
-    (hit : Link.AtPC text domain s fuel (policy+654) w a) (active : Active domain v w pc a)
+    (hit : Link.AtPC text domain s fuel (policy+521) w a) (active : Active domain v w pc a)
     (first : w 20 = left.toNat) (data : VerifyMachine domain v m work)
     (header : Mapped domain 24 (v 11)) (above : v 2 ≤ v 11) (below : v 11+24 ≤ v 10)
     (wire : Mapped domain len p) (input : OperandReader (v 11) p len a (r::bs))
     (apart : p+len ≤ base v ∨ v 2 ≤ p) (writes : Scratch v a m)
-    (resolve : ByteOp.Resolve text domain s v pc (policy+654+5) 16 source m r y) :
+    (resolve : ByteOp.Resolve text domain s v pc (policy+521+5) 16 source m r y) :
     Operands text domain s v pc policy p len m work bs (some left)
       (y.bind (ReleaseWords.numeric r)) := by
   obtain ⟨z, scratch, loaded⟩ := code.second.fetch layout code.leaf hit active data.room
@@ -64,8 +64,8 @@ theorem InputCode.run (code : InputCode text bytes addr policy byte source)
     (wire : Mapped domain len p) (input : OperandReader (v 11) p len m (l::r::bs))
     (apart : p+len ≤ base v ∨ v 2 ≤ p)
     (rom : Link.Rodata domain addr bytes m) (safe : addr+bytes.length ≤ base v ∨ v 2 ≤ addr)
-    (first : ByteOp.Resolve text domain s v pc (policy+40+5) 16 source m l x)
-    (second : ByteOp.Resolve text domain s v pc (policy+654+5) 16 source m r y) :
+    (first : ByteOp.Resolve text domain s v pc (policy+67+5) 16 source m l x)
+    (second : ByteOp.Resolve text domain s v pc (policy+521+5) 16 source m r y) :
     Operands text domain s v pc policy p len m work bs
       (x.bind (ReleaseWords.numeric l)) (y.bind (ReleaseWords.numeric r)) := by
   obtain ⟨_, _, live, writes, cursor, start⟩ :=

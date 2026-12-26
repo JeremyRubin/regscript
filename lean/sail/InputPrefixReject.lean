@@ -26,24 +26,14 @@ theorem PooledBounds.badSizes (h : PooledBounds domain base r)
   have fits := argsFit h.call.toCaller h.regs
   have before := input.keep h.top (FrameWrites.refl base _)
   obtain ⟨_, _, enter, entry, covered⟩ := input_pooled_prefix.enter verifier_image ready ram h.call
-  have output : args r 16 ≠ 0 := by change frame r+4 ≠ 0; omega
   have slot : Mapped domain 8 (args r 11+24) :=
     fun k lo hi => before.host k (by change r 11+24 ≤ k at lo; omega) hi
   obtain ⟨_, _, hit, same⟩ :=
-    input_prefix.rejectSizes verifier_image entry covered h.call.inputs output before.workspace
+    input_prefix.rejectSizes verifier_image entry covered h.call.inputs before.workspace
       before.verifier before.extra.count before.items slot before.target before.nonnull
-      h.call.provided (fits 14) before.first before.program bad
-  obtain ⟨_, ⟨_, returned, resume, data⟩, kept, bit⟩ :=
-    input_prefix_reject.run verifier_image hit same (pc := 21) rfl (fits 1)
-  have mapped : Mapped domain 44 (frame r+4) := by
-    have := h.top
-    exact fun k lo hi => h.stack k (by omega) (by omega)
-  obtain ⟨z, regs, done, final, abi, result, mem⟩ :=
-    pooled_commit resume data h.call.toCaller h.call.destinations (h.call.stack_saved m) kept
-      (.inl bit) mapped
-  rw [bit] at mem
-  exact ⟨_, z, regs, _, (enter.append returned).append done, final, abi, result.trans bit, mem,
-    balance_value r (initialized m r) 0 h.apart, (initialized_output m r).failed⟩
+      (fun _ => h.call.provided) (fits 14) before.first before.program bad
+  obtain ⟨_, body, resume⟩ := hit
+  exact h.early (m := m) ⟨_, _, ⟨_, enter.append body, resume⟩, same⟩
 
 end
 

@@ -27,9 +27,9 @@ theorem HashSlots.digest
     (slots : HashSlots e v u slot) (abi : BaseArgs e.v v e.start b)
     (current : SegmentState e u lengths storage k pos rest st m a work calls cursor parts)
     (req : VectorRequest e.domain v w pc m start svc.user parts.length blocks) :
-    Link.ServiceCall svc e.domain w m (start+255) svc.digestPC
+    Link.ServiceCall svc e.domain w m (start+238) svc.digestPC
       (decide ((svc.context.sha256 parts.flatten).length = 32))
-      (Link.outputRAM m (HashOp.base v+136) 32 (svc.context.sha256 parts.flatten)) := by
+      (Link.outputRAM m (HashOp.base v+152) 32 (svc.context.sha256 parts.flatten)) := by
   have top := req.stack.top
   have fits := req.stack.fits 2
   have := current.bound
@@ -37,7 +37,7 @@ theorem HashSlots.digest
   have table := current.table
   rw [slots.buffer] at table
   rw [← req.output]
-  apply Link.ServiceCall.digest (parts := parts) req.link req.context req.mode req.count
+  apply Link.ServiceCall.digest (parts := parts) req.link req.context req.count
   rw [req.spans, req.output]
   refine ⟨by omega, fun i lo hi => req.stack.mapped i (by omega) (by omega),
     by omega, fun i lo hi => req.stack.mapped i (by omega) (by omega), .inr (by omega), ?_⟩

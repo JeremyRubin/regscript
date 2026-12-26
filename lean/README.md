@@ -297,7 +297,7 @@ to see the executable specification reject it.
 
 | Component | Checked property |
 | --- | --- |
-| Linked RV64 verifier | [9,313 instruction words](PROOF_TRUST.md#linked-rv64-verifier) with Sail fetch and conditional simulation. Execution proofs cover initial argument failures, readers, batch ID dispatch and scan-mode arity selection. |
+| Linked RV64 verifier | [9,313 instruction words](PROOF_TRUST.md#linked-rv64-verifier) with Sail fetch and conditional simulation. The [standalone](CheckSailStandalone.lean) and [pooled](CheckSailRelease.lean) proofs check execution through return for arbitrary program bytes with the release service table, 520-byte registers and the documented ABI and host contracts. |
 | Linked compact Zstd | [All four public calls](PROOF_TRUST.md#compact-zstd-in-the-release-image) agree with the reference ABI under the stated host and memory contracts. The proofs cover rejection and, on success, the size, output bytes, enabled page deliveries and decoder last-use entries. |
 | Linked RV64 helpers | [33 entries, including eight linked callers](PROOF_TRUST.md#linked-rv64-helpers) have machine-byte proofs covering readers, pricing, budget and cache updates, and Zstd operations. The [paged match proof](PROOF_TRUST.md#how-far-does-the-match-proof-run) covers the wire result, slot contents, last-use updates and every page delivered through return, including early rejection. The [literal copy proof](PROOF_TRUST.md#which-literal-copies-are-verified) covers raw and repeated copies and arbitrary splits of a Huffman request on a contiguous destination. The [literal emitter](PROOF_TRUST.md#how-far-does-literal-emission-run) covers contiguous and paged output through return, including the cursor and pages delivered before a failed fragment. The [paired proof](PROOF_TRUST.md#can-a-match-consume-the-output-of-the-literal-emitter) passes the emitter’s RAM to the match and preserves unread literals in decoding mode. The host supplies `memcpy`, `memset` and the visitor. [Sail checks](sail/README.md) also cover the eight leaves without data accesses. |
 | Word encoding | All 64 bits survive big-endian register serialization, `LOAD32` zero-extends four little-endian bytes, and canonical CompactSize round-trips every unsigned word. [Encoding](RegScript/WordEncoding.lean) |
@@ -1070,13 +1070,13 @@ check that altered instructions break the expected proofs.
 CI also runs `python3 -B sail/check.py` in a separate job.
 The [Sail checks](sail/README.md) build pinned external Lean sources
 and compare decoding, encoding and execution on the RV64IM profile.
-[ReleaseImage](sail/ReleaseImage.lean) lists the execution proofs that
-use the current link. The full opcode replay runs separately on the
-[pinned earlier tree](https://github.com/JeremyRubin/regscript/tree/6a7337985f23d0e1b975a54a7aa93aa19fca4c2d).
+Every execution proof uses the same release link. The public checks
+compare the linked decoder and both verifier entries with the release
+models. The standalone proof imports the pooled execution proof.
 See the [path inventory](PROOF_TRUST.md#linked-rv64-verifier) for coverage.
 The first run needs network access.
 
-To check the public Zstd ABI theorems locally, run these commands
+To check all six public entry points locally, run these commands
 from `lean/`. Choose a fresh output directory for the Sail build.
 The import order lets Lean resolve shared definitions from the
 release build while checking the linked proofs against them.
@@ -1084,8 +1084,11 @@ release build while checking the linked proofs against them.
 ```sh
 lake build RegScript.Release
 python3 -B sail/check.py --output ../build/sail-replay
-LEAN_PATH="$PWD/.lake/build/lib/lean:$PWD/../build/sail-replay" \
-  lean --tstack=400000 -DwarningAsError=true CheckSailImage.lean
+export LEAN_PATH="$PWD/.lake/build/lib/lean:$PWD/../build/sail-replay"
+lean --tstack=400000 -DwarningAsError=true CheckSailImage.lean
+lean -j1 --tstack=400000 -DwarningAsError=true -DElab.async=false \
+  -o ../build/sail-replay/CheckSailRelease.olean CheckSailRelease.lean
+lean -j1 --tstack=400000 -DwarningAsError=true -DElab.async=false CheckSailStandalone.lean
 ```
 
 ### Generating the verifier and compact decoder

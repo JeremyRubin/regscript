@@ -36,14 +36,14 @@ theorem BaseHandler.chargeVector
     (fee : FeeCode (loadLinked e.text 0) start)
     (code : VectorCallCode (loadLinked e.text 0) start writer)
     (services : InstalledServices e svc)
-    (caller : SliceCaller e v (e.start+356) b m)
+    (caller : SliceCaller e v (e.start+248) b m)
     (abi : BaseArgs e.v v e.start b)
-    (slots : HashSlots e v u 32)
+    (slots : HashSlots e v u 48)
     (current : SegmentState e u lengths storage k pos rest st m a work calls cursor parts)
-    (size : readLE m 1 (HashOp.base v+1192) = width)
-    (active : HashOp.Active e.domain v w (e.start+356) m)
+    (size : HashOp.Width w width)
+    (active : HashOp.Active e.domain v w (e.start+248) m)
     (ok : w 10 = 1) (count : readLE m 8 (u 13) = parts.length)
-    (hit : Link.AtPC e.text e.domain s fuel (start+43) w m) :
+    (hit : Link.AtPC e.text e.domain s fuel (start+38) w m) :
     VectorResult e svc s lengths storage k pos rest b start width calls cursor
       (vectorFee parts st) := by
   have image := handler.move.image
@@ -55,7 +55,7 @@ theorem BaseHandler.chargeVector
   dsimp only
   by_cases small : parts.flatten.length ≤ 1024
   · rw [if_pos small] at total ⊢
-    obtain ⟨_, _, next, n, actual, price⟩ := total
+    obtain ⟨_, _, next, n, actual, reg, price⟩ := total
     have pointer : readLE m 8 (v 10+8) = readLE e.initial 8 (e.v 10+8) := by
       rw [abi.machine]
       exact read_same _ _ fun i lo hi => current.ready.metadata.pointer i (.inl ⟨lo, hi⟩)
@@ -67,7 +67,7 @@ theorem BaseHandler.chargeVector
     by_cases enough : cost ≤ st.remaining
     · rw [if_pos enough]
       rw [if_neg (Nat.not_lt_of_le enough)] at charged
-      obtain ⟨t, frame, machine, dst, ptr, num, blocks, call⟩ := charged
+      obtain ⟨t, frame, reg2, machine, dst, ptr, num, blocks, call⟩ := charged
       have paid := current.debit handler slots.toSegmentArgs enough
       have same : receipt u m (bodyCost work cost) = receipt v m (bodyCost work cost) := by
         unfold receipt
@@ -78,11 +78,10 @@ theorem BaseHandler.chargeVector
       have meter : MeterWrites e.v (receipt v m (bodyCost work cost)) m :=
         fun i away => receipt_outside _ _ _ _ (by omega)
       have saved := caller.keep (meter.spills entry)
-      have retained : readLE (receipt v m (bodyCost work cost)) 1 (HashOp.base v+1192) =
-          width := by
-        have := active.stack.top
-        have := abi.sp
-        exact (read_same _ _ fun i lo hi => meter.stack entry i (by omega)).trans size
+      have retained : HashOp.Width t width := by
+        unfold HashOp.Width
+        rw [reg2, reg]
+        exact size
       exact handler.vectorInvoke code services saved abi slots paid retained frame machine dst
         ptr num blocks call
     rw [if_neg enough]

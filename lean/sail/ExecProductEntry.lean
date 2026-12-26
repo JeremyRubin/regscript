@@ -1,5 +1,5 @@
 import ExecProductEntryRead
-import WalkLoopCharge
+import WalkCharges
 
 /-! Both debits use the same two uint32 receipt stores. An
   invalid high destination or a short balance returns failure

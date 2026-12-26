@@ -23,12 +23,12 @@ def PathOperands (e : Main) (s : Cpu) (lengths storage : Nat) (k : Scope)
     (calls : UInt32) (cursor start : Nat) (preSel indexSel : Option Bytes) :=
   match preSel, indexSel with
   | some xs, some ys =>
-    ∃ v u h p q n, SliceCaller e v (e.start+356) b h ∧ BaseArgs e.v v e.start b ∧
+    ∃ v u h p q n, SliceCaller e v (e.start+248) b h ∧ BaseArgs e.v v e.start b ∧
       WriteState e lengths storage k pos tail st h work calls cursor ∧
-      HashOp.Active e.domain v u (e.start+356) h ∧ u 10 = 1 ∧
-      HashSpan e lengths storage st v h 1192 p xs ∧
-      HashSpan e lengths storage st v h 120 q ys ∧
-      Link.AtPC e.text e.domain s n (start+56) u h
+      HashOp.Active e.domain v u (e.start+248) h ∧ u 10 = 1 ∧
+      HashSpan e lengths storage st v h 1208 p xs ∧
+      HashSpan e lengths storage st v h 136 q ys ∧
+      Link.AtPC e.text e.domain s n (start+63) u h
   | _, _ => e.result none s
 
 theorem BaseHandler.pathOperands
@@ -48,7 +48,7 @@ theorem BaseHandler.pathOperands
       (SourceOp.value st.registers st.banks k.ids.head? preSel)
       (SourceOp.value st.registers st.banks k.ids.head? indexSel) := by
   have image := handler.move.image
-  obtain ⟨v, _, _, caller, abi, active, cmp, op, kind, _, hit, current⟩ :=
+  obtain ⟨v, _, _, caller, abi, active, cmp, op, kind, hit, current⟩ :=
     handler.hashEnter layout (.inr (.inl rfl)) family paid before initial ready
   obtain ⟨_, _, frame, link, machine, rd, dest, entry⟩ :=
     select.path image hit active cmp op kind

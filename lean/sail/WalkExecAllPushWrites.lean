@@ -21,17 +21,17 @@ structure PushWrites (e : Main) (sp : Nat) (z m : RAM) : Prop where
   top : sp ≤ e.v 2
   stack : ∀ k, sp ≤ k → k < e.v 2+22576 →
     (k < e.v 2+8184 ∨ e.v 2+9720 ≤ k) → z k = m k
-  machine : ∀ k, e.v 10 ≤ k → k < e.v 10+360 → z k = m k
+  machine : ∀ k, e.v 10 ≤ k → k < e.v 10+352 → z k = m k
   wire : ∀ k, e.caller 11 ≤ k → k < e.caller 11+e.program.length → z k = m k
   rom : ∀ k, e.addr ≤ k → k < e.addr+e.bytes.length → z k = m k
-  regs : ∀ k, (e.workspace+16 ≤ k ∧ k < e.workspace+2046) ∨
-    (e.workspace+4056 ≤ k ∧ k < e.workspace+4060) ∨
-    (e.workspace+4080 ≤ k ∧ k < e.workspace+4080+15*e.width) → z k = m k
+  regs : ∀ k, (e.workspace+16 ≤ k ∧ k < e.workspace+1066) ∨
+    (e.workspace+3076 ≤ k ∧ k < e.workspace+3080) ∨
+    (e.workspace+3080 ≤ k ∧ k < e.workspace+3080+15*e.width) → z k = m k
   caller : CallerBytes e.v e.workspace e.width e.owner (storageBytes e.dir) m z
 
 theorem PushWrites.written (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
-    (address : e.addr = 0x1b078) (sp : e.v 2-writerDepth ≤ u 2 ∧ u 2 ≤ e.v 2)
+    (address : e.addr = 0x19188) (sp : e.v 2-writerDepth ≤ u 2 ∧ u 2 ≤ e.v 2)
     (safe : let i := Deque.index first bank.values.length b.capacity
             PushProtected e lengths i (SourceOp.slotPtr storage b i) xs.length b) :
     PushWrites e (u 2) (PushOp.written u m (poolBase e.v) lengths storage p xs bank b first) m := by
@@ -102,13 +102,13 @@ theorem PushWrites.live (same : PushWrites e sp z m)
     (data : LiveFrames e.v m cur frames ids) (idle : Inactive e.v m ids) :
     LiveFrames e.v z cur frames ids ∧ Inactive e.v z ids := by
   have := same.top
-  have active : readLE z 1 (e.v 10+73) = readLE m 1 (e.v 10+73) :=
+  have active : readLE z 1 (e.v 10+65) = readLE m 1 (e.v 10+65) :=
     read_same _ _ fun i lo hi => same.machine i (by omega) (by omega)
   refine ⟨⟨data.level, data.stack.keep data.small data.limited ?_,
     (read_same _ _ ?_).trans data.definition, data.count, data.limited, data.branches,
     fun ne => active.trans (data.active ne)⟩, fun empty => active.trans (idle empty)⟩
   · intro i where_
-    change (e.v 2+10088+24 ≤ i ∧ i < e.v 2+10088+472) ∨ i = e.v 10+72 at where_
+    change (e.v 2+10088+24 ≤ i ∧ i < e.v 2+10088+472) ∨ i = e.v 10+64 at where_
     rcases where_ with h | h
     · exact same.stack i (by omega) (by omega) (by omega)
     exact same.machine i (by omega) (by omega)

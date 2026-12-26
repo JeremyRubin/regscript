@@ -23,19 +23,19 @@ variable {e : Main} {v w t u : Registers} {s : Cpu} {m a z : RAM}
 structure HashSlots (e : Main) (v u : Registers) (slot : Nat) : Prop
     extends SegmentArgs e u where
   sp : u 2 = HashOp.base v
-  buffer : u 12 = HashOp.base v+168
+  buffer : u 12 = HashOp.base v+184
   dest : u 13 = HashOp.base v+slot
-  endCount : slot+8 ≤ 168
+  endCount : slot+8 ≤ 184
 
 theorem BaseHandler.hashSegments
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (code : SegmentCode (loadLinked e.text 0) sites.segments start sites.source)
     (abi : BaseArgs e.v v e.start b)
     (ready : WriteState e lengths storage k pos (tags++rest) st m work calls cursor)
-    (frame : HashOp.Active e.domain v u (e.start+356) m)
+    (frame : HashOp.Active e.domain v u (e.start+248) m)
     (link : u 1 = address pc) (machine : u 10 = v 10) (readerEq : u 11 = v 11)
-    (buffer : u 12 = HashOp.base v+168) (dest : u 13 = HashOp.base v+slot)
-    (lower : slot+8 ≤ 168) (count : u 14 = tags.length)
+    (buffer : u 12 = HashOp.base v+184) (dest : u 13 = HashOp.base v+slot)
+    (lower : slot+8 ≤ 184) (count : u 14 = tags.length)
     (hit : Link.AtPC e.text e.domain s fuel start u m) :
     HashSlots e v u slot ∧
     SegmentReturn e s u pc lengths storage k (pos+tags.length) rest m calls cursor
@@ -56,10 +56,10 @@ theorem BaseHandler.hashSegments
 
 theorem HashSlots.resume {ok : Bool}
     (slots : HashSlots e v u slot) (abi : BaseArgs e.v v e.start b)
-    (frame : HashOp.Active e.domain v u (e.start+356) m)
+    (frame : HashOp.Active e.domain v u (e.start+248) m)
     (answer : PolicyOp.Answer e.text e.domain s u pc a ok)
     (saved : SegmentSaved e u a m) :
-    ∃ n w, HashOp.Active e.domain v w (e.start+356) a ∧ w 10 = ok.toNat ∧
+    ∃ n w, HashOp.Active e.domain v w (e.start+248) a ∧ w 10 = ok.toNat ∧ w 19 = u 19 ∧
       Link.AtPC e.text e.domain s n pc w a := by
   obtain ⟨n, w, held, status, hit⟩ := answer
   have := slots.sp
@@ -67,20 +67,7 @@ theorem HashSlots.resume {ok : Bool}
   have := slots.dest
   have := slots.endCount
   have := abi.sp
-  exact ⟨n, w, frame.keep held (fun j lo hi => saved j (by omega)), status, hit⟩
-
-theorem HashSlots.width {n : Nat}
-    (slots : HashSlots e v u slot) (abi : BaseArgs e.v v e.start b)
-    (saved : SegmentSaved e u a m)
-    (width : readLE m 1 (HashOp.base v+1192) = n) :
-    readLE a 1 (HashOp.base v+1192) = n := by
-  have := slots.sp
-  have := slots.buffer
-  have := slots.dest
-  have := slots.endCount
-  have := abi.sp
-  have := slots.hi
-  exact (read_same _ _ (fun j lo hi => saved j (by omega))).trans width
+  exact ⟨n, w, frame.keep held (fun j lo hi => saved j (by omega)), status, held 19 rfl, hit⟩
 
 end
 

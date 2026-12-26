@@ -14,7 +14,7 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 1200000
 
 def ScanChanges (v : Registers) (a m : RAM) :=
-  ∀ i, (i < v 2-256 ∨ v 2 ≤ i) → (i < v 12+8 ∨ v 12+456 ≤ i) →
+  ∀ i, (i < v 2-288 ∨ v 2 ≤ i) → (i < v 12+8 ∨ v 12+456 ≤ i) →
     (i < v 12+460 ∨ v 12+468 ≤ i) → a i = m i
 
 variable {domain : Nat → Prop} {v : Registers} {pc p len n j pos parent : Nat}

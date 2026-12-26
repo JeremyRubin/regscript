@@ -17,14 +17,14 @@ structure ExecStack (v : Registers) (m : RAM) (fs : List Saved) (ids : List Nat)
   count : readLE m 4 (v 12+464) = ids.length
   frames : Frames v m fs
   slots : Ids v m ids
-  outer : readLE m 1 (v 10+72) = ids.headD 0
+  outer : readLE m 1 (v 10+64) = ids.headD 0
 
 variable {domain : Nat → Prop} {v : Registers} {pc p len n j : Nat} {fs : List Saved}
   {ids : List Nat} {m a : RAM} {x : Prefix} {ord : UInt8}
 
 theorem ExecStack.keep (fields : ExecStack v m fs ids) (small : fs.length ≤ 36)
     (limited : ids.length ≤ 4)
-    (same : ∀ i, (v 12+24 ≤ i ∧ i < v 12+472) ∨ i = v 10+72 → a i = m i) :
+    (same : ∀ i, (v 12+24 ≤ i ∧ i < v 12+472) ∨ i = v 10+64 → a i = m i) :
     ExecStack v a fs ids := by
   refine ⟨(read_same _ _ ?_).trans fields.depth, (read_same _ _ ?_).trans fields.count,
     fields.frames.keep ?_, fields.slots.keep ?_, (read_same _ _ ?_).trans fields.outer⟩
@@ -46,7 +46,7 @@ theorem loopPushRAM.ordinals (machine : Ordinals v) (small : n < 36) (limited : 
 
 theorem loopPushRAM.ordinal (machine : Ordinals v) (exec : v 11 = 0) :
     let a := loopPushRAM v len n j x ord m
-    readLE a 1 (v 10+72) = 0 ∧ readLE a 1 (v 10+73) = 1 := by
+    readLE a 1 (v 10+64) = 0 ∧ readLE a 1 (v 10+65) = 1 := by
   have := machine.state
   dsimp only [loopPushRAM, narrow]
   rw [activateLoop, if_neg (fun ne => ne exec)]
@@ -56,13 +56,13 @@ theorem loopPushRAM.ordinal (machine : Ordinals v) (exec : v 11 = 0) :
     simp [readLE, storeLE]
   rw [read_disjoint _ _ _ _ _ _ (by omega), read_disjoint _ _ _ _ _ _ (by omega),
     read_disjoint _ _ _ _ _ _ (by omega), startOrdinal]
-  simp [readLE, storeLE, show v 10+72+1 = v 10+73 by omega]
+  simp [readLE, storeLE, show v 10+64+1 = v 10+65 by omega]
 
 theorem ExecStack.enter (fields : ExecStack v m fs ids) (exec : v 11 = 0)
     (machine : Ordinals v) (small : fs.length < 36) (limited : ids.length < 4)
     (fits : len < 2^32) (stop : x.stop len ≤ len)
     (cursor : readLE m 8 (v 12+16) = len-x.rest.length)
-    (outer : readLE m 1 (v 10+72) = ord.toNat) :
+    (outer : readLE m 1 (v 10+64) = ord.toNat) :
     Resident v (loopPushRAM v len fs.length ids.length x ord m) (x.enter len fs ids) := by
   have bounds := loopPushRAM.bounds (ord := ord) machine small limited fits stop cursor
   have slot := loopPushRAM.slot (m := m) (ord := ord) machine small limited fits stop

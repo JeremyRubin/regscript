@@ -58,7 +58,7 @@ theorem ServiceTable.current (h : ServiceTable e svc a table)
 
 private theorem ServiceTable.apart (h : ServiceTable e svc a table) :
     (table+72 ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ table) ∧
-    (table+72 ≤ e.v 10 ∨ e.v 10+360 ≤ table) := by
+    (table+72 ≤ e.v 10 ∨ e.v 10+352 ≤ table) := by
   have low := (h.safe table (by omega)).1
   have high := (h.safe (table+71) (by omega)).1
   exact ⟨by have := low.stack; have := high.stack; omega,
@@ -69,10 +69,10 @@ theorem DescriptorSafe.program {slots storage : Nat}
     (backing : BankBacking e.domain e.v e.owner e.dir (e.caller 11) e.program.length e.addr
       e.bytes.length e.workspace e.width storage)
     (stack : e.caller 11+e.program.length ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ e.caller 11)
-    (apart : e.caller 11+e.program.length ≤ e.v 10 ∨ e.v 10+360 ≤ e.caller 11)
-    (inside : readLE a 8 (e.v 10+344) ≠ 0 →
-      e.caller 11 ≤ readLE a 8 (e.v 10+336) ∧
-      readLE a 8 (e.v 10+336)+readLE a 8 (e.v 10+344) ≤ e.caller 11+e.program.length) :
+    (apart : e.caller 11+e.program.length ≤ e.v 10 ∨ e.v 10+352 ≤ e.caller 11)
+    (inside : readLE a 8 (e.v 10+336) ≠ 0 →
+      e.caller 11 ≤ readLE a 8 (e.v 10+328) ∧
+      readLE a 8 (e.v 10+328)+readLE a 8 (e.v 10+336) ≤ e.caller 11+e.program.length) :
     DescriptorSafe e a := by
   intro i lo hi
   have := inside (by omega)
@@ -88,7 +88,7 @@ theorem ServiceView.read (view : ServiceView e svc st a)
   have := entry.top
   have := entry.machine
   have := entry.high
-  have record : ∀ i, e.v 10+328 ≤ i → i < e.v 10+352 → m i = a i :=
+  have record : ∀ i, e.v 10+320 ≤ i → i < e.v 10+344 → m i = a i :=
     fun i lo hi => changed i (by omega) (by omega) (by omega)
   obtain ⟨table, ptr, slots⟩ := view.table
   have kept : CallerBytes e.v e.workspace e.width e.owner (storageBytes e.dir) a m := by
@@ -102,7 +102,7 @@ theorem ServiceView.read (view : ServiceView e svc st a)
 theorem ServiceView.access (view : ServiceView e svc st a)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (changed : ReadStep e.v m a)
-    (machine : t 10 = e.v 10) (sp : t 2+80 = e.v 2) :
+    (machine : t 10 = e.v 10) (sp : t 2+112 = e.v 2) :
     ∃ table, PolicyOp.Schnorr.Access e.text e.domain svc t m st.curve table := by
   have current := view.read entry changed
   obtain ⟨table, ptr, slots⟩ := current.table
@@ -120,13 +120,13 @@ theorem ServiceView.access (view : ServiceView e svc st a)
 theorem ServiceView.domain (view : ServiceView e svc st a)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (before : BeforeArgs e.v z a) (read : PolicyRead e.v m z)
-    (machine : t 10 = e.v 10) (sp : t 2+80 = e.v 2) (reader : t 11 = e.v 2+10088) :
+    (machine : t 10 = e.v 10) (sp : t 2+112 = e.v 2) (reader : t 11 = e.v 2+10088) :
     ∃ table, readLE m 8 (t 10+8) = table ∧ table+56 < 2^64 ∧
       Mapped e.domain 8 table ∧ Mapped e.domain 8 (table+56) ∧
       readLE m 8 table = svc.user ∧ readLE m 8 (table+56) = address svc.domainPC ∧
       (loadLinked e.text 0).length ≤ svc.domainPC ∧
       (table+64 ≤ PolicyOp.base t ∨ t 11+24 ≤ table) ∧
-      (table+64 ≤ t 10 ∨ t 10+360 ≤ table) := by
+      (table+64 ≤ t 10 ∨ t 10+352 ≤ table) := by
   have changed : ReadStep e.v m a := fun i area pos fee =>
     (read i (by omega) pos).trans (before i (by omega) pos fee)
   obtain ⟨table, ptr, slots⟩ := (view.read entry changed).table

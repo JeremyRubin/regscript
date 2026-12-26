@@ -266,27 +266,41 @@ scratch below the callback's stack pointer. The proof checks the
 arguments and snapshots at the call. It assumes the host's return
 effects and does not verify the callback implementation.
 
-[ReleaseImage](sail/ReleaseImage.lean) is the checked import list.
-[CheckSailImage.lean](CheckSailImage.lean) loads the result alongside
-the Lake proofs. The current image has no end-to-end theorem relating
-all opcode executions or the pooled public call to the release model.
-Removing the flat and result-tape interpreters changed stack layouts,
-branches and register assignments as well as instruction addresses.
+[ReleaseImage](sail/ReleaseImage.lean) imports the image, entry, reader
+and decoder proofs. [CheckSailImage.lean](CheckSailImage.lean) compares
+them with the Lake release. CI also checks the full verifier execution
+proofs below on that same image.
 
-### Historical execution proofs
+### Public verifier execution
 
-The remaining path descriptions in this section refer to the
-[pinned verifier before the release cleanup](https://github.com/JeremyRubin/regscript/tree/6a7337985f23d0e1b975a54a7aa93aa19fca4c2d).
-CI replays those proofs in that checkout. Their hypotheses and
-machine addresses apply only to that link. Use the pinned tree to run
-[`CheckSailRelease.lean`](https://github.com/JeremyRubin/regscript/tree/6a7337985f23d0e1b975a54a7aa93aa19fca4c2d/lean/CheckSailRelease.lean).
+These are existence theorems. Given the initial CPU, mapped RAM and the
+stated host contracts, they construct a sequence of Sail runs separated
+by host calls. The last CPU returns to the caller with the expected
+observable results. At 520-byte register width with a complete service
+table the proofs cover arbitrary program bytes, including failed scans,
+early SUCCESS and all opcode families. They do not verify arbitrary
+host implementations or external storage providers.
+
+* [`Standalone.execute`](CheckSailStandalone.lean) starts at `rs_verify`
+  with a [backed direct witness](sail/InputStandaloneSelect.lean) of
+  three or four spans. It checks the caller's return PC, preserved
+  registers, verdict and all five words of a requested receipt against
+  the [imported C wrapper and `verify_input`](RegScript/CSource/Public/Release.lean).
+  The witness carries the program directly. The linked verifier checks
+  sizes, annex and control, then asks the host to authenticate. On
+  approval it [reserves the budget](sail/InputReserveRun.lean) and
+  checks the entry debit. Rejection zeroes the requested receipt.
+  The theorem requires the direct ABI, service table, resident layout
+  for admissible inputs and fresh storage for a reached allocation.
+  The source comparison assumes an available workspace and successful
+  finalization. There is no caller balance for this entry.
 
 * [`pooled_after_deque`](CheckSailRelease.lean) checks the linked
   [input suffix](sail/InputFinish.lean) and [pooled return](sail/InputPublic.lean).
   It takes the deque verdict and its conditional receipt after `free`,
   zero initial activity counters, the [two caller frames](sail/InputPooled.lean)
-  and a [resident workspace](sail/InputWorkspace.lean) with no overflow
-  table or external provider. A failed deque or workspace check returns
+  and a [resident workspace](sail/InputWorkspace.lean) with no external
+  provider. A failed deque or workspace check returns
   false and zeroes the balance. Success publishes the balance and all
   requested fields.
 * [`pooled_sources`](CheckSailRelease.lean) also covers preflight
@@ -294,7 +308,7 @@ machine addresses apply only to that link. Use the pinned tree to run
   The latter spends the directory fee, preserves the three activity
   counters and ignores any unread stream bytes. Neither path allocates
   backing or calls `free`. When preflight reaches a main, `release_sources`
-  supplies both verdicts for the supported instruction subset. The
+  supplies the execution result given the main coverage proof. The
   [failure proof](sail/WalkExecFailure.lean) preserves write bounds
   even after a partially charged instruction.
   The [memory proof](sail/WalkExecCallerBytes.lean) recovers the [two caller
@@ -335,14 +349,10 @@ machine addresses apply only to that link. Use the pinned tree to run
   must avoid the balance, stack, program, read-only data and the whole
   workspace, including resident bank storage. The workspace end
   pointer must fit in 64 bits. The public layout reserves
-  [24,480 bytes below the input frame](sail/WalkExecStackBounds.lean).
-  This covers the 22,576-byte deque frame, 80 bytes for the step,
-  1,648 for the base operation and 112 for JOIN's segment reader.
-  The uniform bound also allows a 64-byte cell writer below this
-  region. The bound is conservative.
-  Linked constants may lie on
-  either side of the stack and caller state. Overflow cleanup and
-  external providers remain open.
+  [24,512 bytes below the input frame](sail/WalkExecStackBounds.lean).
+  This includes the 22,576-byte deque frame and 1,936 bytes for
+  instruction execution. Linked constants may lie on either side of
+  the stack and caller state.
 * [`PooledPublic.execute`](CheckSailRelease.lean) connects the public
   entry CPU to a returning CPU for either authentication reply. It
   constructs [host returns between Sail segments](sail/InputExecution.lean)
@@ -387,14 +397,16 @@ machine addresses apply only to that link. Use the pinned tree to run
   rejects before charging for a span, including when a bank slot is
   absent. This describes the byte classifier's coverage.
 * [Full-state replay](sail/WalkExecAllRelease.lean) supplies
-  [`SupportedMain.ofServices`](CheckSailRelease.lean) for any program
-  and budget at the release width of 520. The linked rules cover
-  every scanned opcode, including routine bodies. The memory and
-  service contracts still apply. The optional external hash-cell
-  backend has a different layout and falls outside this theorem.
-  The shared layout maps the full 1,648-byte base frame below the
-  80-byte walker frame, plus 16 bytes for `write_uint` and 64 for the
-  cell writer. The base stack bound follows from this layout.
+  the linked steps for every scanned opcode, including routine bodies.
+  [`SupportedMain.ofServices`](CheckSailRelease.lean) discharges the
+  program coverage premise for any program and budget at cell width 520
+  with a service table. The memory and service contracts still apply.
+  The optional external hash-cell backend has a different layout and
+  falls outside this theorem. The [execution stack bound](sail/WalkExecStackBounds.lean)
+  reserves 1,936 bytes below the 22,576-byte deque frame. It allows
+  112 bytes for `walk_step`, 1,648 for `rs_base_op`, 96 for the segment
+  reader, 16 for `write_uint` and a conservative 64 bytes for the
+  48-byte cell writer.
   [Main induction](sail/WalkExecAllRange.lean) covers every scanned
   frame and [linked control](sail/WalkExecAllHandlers.lean) supplies
   IF and REPEAT entry and return. [Register MOVE](sail/WalkExecAllMove.lean)
@@ -477,9 +489,10 @@ machine addresses apply only to that link. Use the pinned tree to run
   and charges for the field count. The [extraction loop](sail/ExecDigitsBits.lean)
   covers all widths and alignments, including a final field ending
   exactly at the source boundary. It writes one byte per field.
-  [REDUCE](sail/WalkExecAllReduction.lean) takes the packed branch
-  of the [shared C dispatch](../interpreter/values.c#L258-L259).
-  The public proof compares it with `ReleaseMachine.reduceBytes`.
+  [REDUCE](sail/WalkExecAllReduction.lean) reaches
+  [`reduce_bytes`](../interpreter/values.c#L126-L134) through the
+  [base switch](../interpreter/values.c#L202-L203). The public proof
+  compares it with `ReleaseMachine.reduceBytes`.
   Each of the six [ROM targets](sail/VerifierExecReductionRead.lean)
   reaches a [checked loop](sail/ExecReductionLoop.lean). The kernel
   checks [the Hamming bit count](sail/ExecReductionHamming.lean)
@@ -506,9 +519,13 @@ machine addresses apply only to that link. Use the pinned tree to run
   attempted round. With a non-null slot, the host must implement
   the same function. Both paths check failure before updating the
   counters or writing the result.
-  [SIGHASH](sail/WalkExecAllSighashBody.lean) tracks the position,
-  presence mask and contents of all seven cache slots. On a miss the
-  callback at offset 32 supplies the digest for that position and flag.
+  [SIGHASH](sail/WalkExecAllSighashBody.lean) reads the position bit
+  from its operand. The [position proof](sail/ExecSighashSite.lean)
+  derives the instruction's byte offset from the original program base
+  or uses `UINT32_MAX` when the bit is clear. The [cache invariant](sail/WalkExecAllSighashCache.lean)
+  tracks the position at machine offset 88, the mask at 92 and seven
+  32-byte digests starting at 93. A miss invokes the callback at
+  service table offset 32 for that position and flag.
   [PATH](sail/WalkExecAllPathBody.lean) covers both node sources,
   an optional leaf and every encoded depth. The [level induction](sail/ExecHashPathRun.lean)
   reconstructs the ordered input spans on each iteration and
@@ -517,8 +534,12 @@ machine addresses apply only to that link. Use the pinned tree to run
 * [Bank dispatch](sail/WalkExecAllBankStep.lean) covers all eight operations.
   The [release model](sail/WalkExecAllBankModel.lean) relates each kind
   and bank ID to the live deque. [Age decoding](sail/WalkExecAllBankIndexed.lean)
-  includes ordinal, register, immediate and cursor operands. BREAD and
-  BWRITE check the live count before accessing the slot. WRITE on a full
+  includes ordinal, register, immediate and cursor operands. The
+  [bank route](sail/WalkExecPackedDispatch.lean) starts 417 instructions
+  into `walk_step` and resumes at offset 475. The [cursor path](sail/WalkExecAllBankCursor.lean)
+  runs inside `rs_deque_op`. It uses the bank binding validated during
+  preflight and writes the new 32-bit age on success. BREAD and BWRITE
+  check the live count before accessing the slot. WRITE on a full
   deque [replaces the oldest entry](sail/WalkExecAllBankPush.lean).
   This proof carries the updated physical ring through the next step.
 * [Call replay](sail/WalkExecAllCallBody.lean) uses the scanned arity and
@@ -597,10 +618,11 @@ machine addresses apply only to that link. Use the pinned tree to run
   check with the same unread suffix as a successful argument parse.
   [Definition order](sail/BatchOrder.lean) compares the loaded
   addresses and reaches the next ID or returns the corresponding
-  status through the saved caller. [`batch_scan_headers`](sail/BatchHeader.lean)
-  connects all three scan headers to `ReleaseControl.frame` from
-  `batch_visit` entry, after the header read. It derives the marker
-  comparison from a [loaded directory](sail/BatchDirectory.lean).
+  status through the saved caller. [`batch_scan_headers`](sail/VerifierBatch.lean)
+  connects [all three scan headers](sail/BatchHeader.lean) to
+  `ReleaseControl.frame` from `batch_visit` entry, after the header read.
+  It derives the marker comparison from a
+  [loaded directory](sail/BatchDirectory.lean).
   The caller must establish the common relocation base, field
   layout, table lengths and zero call depth for top-level RESTORE.
   [`batch_scan_total`](sail/VerifierBatch.lean) proves the
@@ -611,45 +633,42 @@ machine addresses apply only to that link. Use the pinned tree to run
   theorem](sail/BatchList.lean) also gives the exact unread suffix
   and an instruction bound. The [execution loop](sail/WalkExecAllArgBankLoop.lean)
   proves age updates and value writes under the live cell invariant.
-* [`walk_scan.scan`](sail/WalkScan.lean) starts at the entry of
-  `walk_step` for those three headers in packed scan mode. It proves
+* [`walk_scan`](sail/VerifierWalkEntry.lean) binds the [scan proof](sail/WalkScan.lean)
+  to the linked `walk_step` entry for those three headers. It proves
   the status at the caller and the exact unread suffix on WALK_MORE.
   The linked code computes the jump-table slot. The caller supplies
   [the mapped data section](sail/Link/Rodata.lean) and protects that
   slot from spills and cursor writes. Lean checks its value against
   the link. The directory and binding conditions apply after the
   five stack saves and header increment, defined directly on input
-  memory. Changes are confined to the 256 bytes of nested stack
-  space and the reader position.
-* [Ordinary headers](sail/WalkFlat.lean) can signal success before
-  the [execution debit](sail/WalkDebit.lean). The ordinary proof
-  checks the exported classification and the success frame.
-  [Packed dispatch](sail/WalkPacked.lean) checks the debit first in
-  execution mode. An empty budget rejects even a packed marker.
-  Both proofs take the deque pointer and any required counter values
-  from RAM after the saves and the position increment. The packed
-  proof checks all fourteen linked table entries. It requires the
-  table to survive those writes and any debit stores, and the debit
-  stores to preserve the saved registers. It proves release frame
-  agreement for immediate packed success and identifies the first
-  handler for the other packed headers.
+  memory. Changes are confined to the [288 bytes of nested stack
+  space](sail/WalkFrame.lean) and the reader position.
+* [Header dispatch](sail/WalkPacked.lean) uses the same fourteen
+  [linked table entries](sail/WalkDispatch.lean) for scan and execution.
+  Scan skips the [execution debit](sail/WalkDebit.lean). Execution
+  checks the balance before dispatch, so an empty budget rejects even
+  a header that signals immediate success. A funded step charges one
+  unit and increments the dispatch counter. The table must survive the
+  stack saves, position increment and debit stores, and the debit stores
+  must preserve the saved registers. The proof checks release frame
+  agreement for immediate success and identifies the first handler
+  for the other headers.
 * [The linked base scanner](sail/BaseScan.lean) checks all sixteen
   families against the imported C switch, including the fixed-width
   array, zero-width mask, byte calls and span bounds. From `walk_step`
-  entry the [ordinary proof](sail/WalkOrdinary.lean) covers every
-  byte except POLICY and `0x50`. The [packed proof](sail/WalkOperands.lean)
-  covers all eleven base families and the immediate markers.
-  It checks six shared and five specialized readers and uses both
-  [the first](sail/WalkDispatch.lean) and [the second](sail/WalkOperandSwitch.lean)
+  entry the [operand proof](sail/WalkOperands.lean) covers eleven base
+  families and immediate markers outside the constant, control and
+  policy families. It checks six shared and five specialized readers
+  using [the first](sail/WalkDispatch.lean) and [the second](sail/WalkOperandSwitch.lean)
   linked jump tables. Preflight assumes a matching valid scan state,
-  active wire range, mapped constants and separation from stack and
-  cursor writes. Packed preflight assumes the release physical reader.
+  the release physical reader, an active wire range, mapped constants
+  and separation from stack and cursor writes.
   [Short SLICE](sail/WalkSliceScan.lean) additionally requires
   non-null program data to read through the [borrowed span](sail/WalkBorrow.lean).
   Its output lies in the walker scratch area. Only the framing
   decision and remaining input are exposed to preflight.
   [A continuing step](sail/WalkOperand.lean) recovers the exact
-  next reader and stack. The memory bound allows changes to 256
+  next reader and stack. The memory bound allows changes to 288
   bytes of stack and the reader position, including on failure.
   [Packed constants](sail/WalkConstantScan.lean) have the same
   preflight contract. Both branches check CompactSize before using
@@ -673,9 +692,9 @@ machine addresses apply only to that link. Use the pinned tree to run
   selected bank before returning. Scan mode bypasses the age arena.
   This obligation covers one framing step. Constructing the directory
   and executing the selected operation are separate proof obligations.
-* [`deque_preflight`](sail/VerifierBankLayout.lean) starts at the
+* [`deque_preflight`](sail/VerifierDequeMain.lean) starts at the
   linked `run_deque_program` entry. [Caller premises](sail/WalkDequeInput.lean)
-  cover register values, stack space, the disjoint machine, workspace
+  cover register values, stack space, the disjoint 352-byte machine, workspace
   pointer, meter, program and constant bytes. [Initialization](sail/WalkDequeInitial.lean)
   supplies the saved frame, initial reader and empty counts. The
   [declared bank loop](sail/WalkExplicitRun.lean) proves the early
@@ -685,12 +704,13 @@ machine addresses apply only to that link. Use the pinned tree to run
   boundary the [live directory](sail/WalkRuntimeDirectory.lean)
   retains the original bytes and addresses, bank records, spans,
   cursor bindings and return masks.
-* [`deque_arena`](sail/VerifierBankLayout.lean) also requires a
+* [`deque_arena`](sail/VerifierDequeMain.lean) also requires a
   [workspace](sail/WalkArenaWorkspace.lean) separate from the stack
-  and machine, with the specified resident slot count and cell width.
-  It checks the register-length clear, the [capacity calculation](sail/WalkArenaCapacity.lean)
+  and machine. The [workspace layout](sail/WalkRegisterState.lean)
+  reserves 3,080 bytes before the 15 register cells and resident slots.
+  The proof checks the register-length clear, the [capacity calculation](sail/WalkArenaCapacity.lean)
   and the [choice](sail/WalkArenaSelect.lean) between resident storage,
-  malloc and calloc. [`deque_allocate`](sail/VerifierBankLayout.lean)
+  malloc and calloc. [`deque_allocate`](sail/VerifierDequeMain.lean)
   checks both allocator continuations including the error store and
   caller return on failure. The [host model](sail/WalkArenaAllocation.lean)
   allows any 64-bit return and arbitrary malloc contents. It requires
@@ -699,7 +719,7 @@ machine addresses apply only to that link. Use the pinned tree to run
   new storage the caller must establish mapping, address bounds and
   freshness. [Spill preservation](sail/WalkArenaStorage.lean) uses
   separation from the stack. Allocator internals remain trusted.
-* [`deque_main`](sail/VerifierBankLayout.lean) runs through the cursor
+* [`deque_main`](sail/VerifierDequeMain.lean) runs through the cursor
   clear and [execution entry](sail/WalkExecRun.lean). The caller supplies
   the separation needed for a successful allocation. The
   [release comparison](CheckSailRelease.lean) uses the actual
@@ -712,12 +732,13 @@ machine addresses apply only to that link. Use the pinned tree to run
   The postcondition covers the Boolean and caller registers. It leaves
   the contents of released storage unconstrained and distinguishes
   allocation failure. The public theorem above adds funded execution
-  and full receipts. See [the check commands](sail/README.md#how-far-does-execution-agree-with-the-release-interpreter).
+  and full receipts. See the
+  [check commands](sail/README.md#how-far-does-execution-agree-with-the-release-interpreter).
 * [`release_reserved`](CheckSailRelease.lean) covers a successful
   scan followed by any number of RES1 and RES2 pairs in main.
   The [linked proof](sail/VerifierReserved.lean) checks the kind
   table, the call into the policy handler, the one-byte read and
-  the return to the driver. It requires 704 mapped stack bytes
+  the return to the driver. It requires [736 mapped stack bytes](sail/WalkExecEffectMemory.lean)
   below the deque frame disjoint from the program and constants,
   the original program base, matching stream counters and the
   [allocation contract](sail/WalkExecMainFinish.lean). It compares
@@ -738,28 +759,27 @@ machine addresses apply only to that link. Use the pinned tree to run
   empty. REPEAT bodies must be nonempty. Executed calls, register
   and bank conditions and failed source reads remain outside
   `release_metered`.
-* [Register IF](sail/WalkExecBranchMachine.lean) compares one
-  dispatch with `ReleaseReplay.enter` under the release effect laws.
-  It assumes a [matching register view](sail/SourceRegisterView.lean),
-  a representable register area end pointer and matching counters.
-  Clean values must fit their resident cells. Oversized values would
-  require an external fetch. The proof follows invalid operand widths
-  to cleanup and preserves the register view on either successful arm.
-* [All IF selectors](sail/WalkExecBranchSource.lean) now have a
-  single-dispatch comparison with `ReleaseReplay.enter`. The
-  [source proof](sail/SourceRead.lean) covers every selector byte
-  and [all three bank layouts](sail/SourceSlotRead.lean). In
-  addition to the register assumptions, it requires the loop flag
+* [Register IF](sail/WalkExecBranchRegister.lean) resolves the
+  selector from a [matching register view](sail/SourceRegisterView.lean)
+  with a representable register area end pointer. Clean values must fit
+  their resident cells. Oversized values would require an external fetch.
+  [All IF selectors](sail/WalkExecBranchSource.lean) have a single-dispatch
+  comparison with `ReleaseReplay.enter` under the release effect laws
+  and matching counters. The [source proof](sail/SourceRead.lean)
+  covers every selector byte and [all three bank layouts](sail/SourceSlotRead.lean).
+  In addition to the register assumptions, it requires the loop flag
   to be clear outside loops and a [bank view](sail/WalkExecBankView.lean)
   valid after range writes for an output pair in scratch.
   This relates the live descriptor count, cursor, pointers, lengths
   and payloads to the current release values. It places no content
   requirement on dead slots. The proof carries both views through
   a successful branch and follows missing values to cleanup.
-* [`release_sources`](CheckSailRelease.lean) checks a complete
-  main combining resident MOVEs, reserved pairs, IF, REPEAT and
-  VERIFY, including missing or invalid conditions and zero-width
-  loops. The [program check](sail/WalkExecProgramBytes.lean) examines
+* [`release_sources`](CheckSailRelease.lean) starts at deque entry
+  given a successful preflight decision. For a funded main it accepts
+  either full-state replay at width 520 with services or a proof of
+  `MainRange`. The latter covers resident MOVEs, reserved pairs, IF,
+  REPEAT and VERIFY, including missing or invalid conditions and
+  zero-width loops. The [program check](sail/WalkExecProgramBytes.lean) examines
   each body once. Its [soundness proof](sail/WalkExecFlowCompose.lean)
   supplies a path for each incoming file and loop ordinal.
   [VERIFY](sail/WalkExecVerifyInstruction.lean)
@@ -771,12 +791,10 @@ machine addresses apply only to that link. Use the pinned tree to run
   fresh space disjoint from workspace, stack, machine, constants
   and program. Initially live arrays need mapped zeroed bytes
   with a representable end pointer. Both those arrays and the
-  workspace must avoid 1,904 bytes of scratch for the walker, base
-  switch, segment reader and cell writer. This also covers `write_uint`
-  and the policy path through `put_bool`. The register area end pointer must fit. The
-  initial ordinal and loop flag
-  are zero. The proof compares the Boolean result and [five machine
-  words](sail/WalkExecResultWords.lean) on success for this subset.
+  workspace must avoid the 1,936 bytes of execution scratch. The
+  workspace end pointer must fit. The initial ordinal and loop flag at
+  machine offsets 64 and 65 are zero. The proof compares the Boolean
+  result and, on success, [five machine words](sail/WalkExecResultWords.lean).
   For the receipt comparison the host must preserve those 20 bytes
   across `free` as well as the saved registers. A null allocation
   remains a separate failure path.
@@ -851,7 +869,7 @@ machine addresses apply only to that link. Use the pinned tree to run
   with `Compute.readHeader`. The [debit proof](sail/WalkHeaderDebit.lean)
   uses the recovered C debit and models the two 32-bit stores. A
   failed read or debit returns false. For a funded header, the cost
-  survives later failures. [`header_preflight`](sail/VerifierBankLayout.lean)
+  survives later failures. [`header_preflight`](sail/VerifierDequeMain.lean)
   includes the default bank stores and the rest of preflight when no
   funded header requests explicit banks.
 * [Packed preflight](sail/VerifierPreflight.lean) starts after
@@ -875,8 +893,8 @@ machine addresses apply only to that link. Use the pinned tree to run
   [The combined result](sail/WalkDirectoryScan.lean) stops before
   execution or at the early status test. Given the saved caller
   frame, [the early path](sail/WalkSpanReturn.lean) proves the
-  Boolean return and restored ABI. Execution after complete
-  preflight and the outer caller still require composition.
+  Boolean return and restored ABI. [Deque execution](CheckSailRelease.lean)
+  composes this result with admission, execution and cleanup.
 * [The main packed preflight loop](sail/WalkPreflightMain.lean) starts
   at the program pointer and length loads. Given the caller's register
   layout, mapped input, jump tables, stack, reader space and [directory
@@ -912,12 +930,13 @@ machine addresses apply only to that link. Use the pinned tree to run
   relates the live walker fields to RAM. It leaves the rest of the VM
   payload opaque. The scan proof requires no ordinal array contents.
 
-These historical paths leave the rest of the verifier and the host
-callbacks outside the proof. See the [current decoder proofs](#compact-zstd-in-the-release-image)
-for the release image. The assumption that read-only data
-has been loaded at the prescribed address is separate from checking
-the instruction words. No hardware traps, MMU, concurrent agents or
-device accesses are modeled.
+The [decoder entry proofs](#compact-zstd-in-the-release-image) and
+the verifier proofs check separate calls. The scheduled theorem
+uses the modeled decoder on the host. It does not link the host,
+decoder and verifier into one machine execution. The assumption
+that read-only data has been loaded at the prescribed address is
+separate from checking the instruction words. The model excludes
+hardware traps, the MMU, concurrent agents and device accesses.
 
 ## Linked RV64 helpers
 

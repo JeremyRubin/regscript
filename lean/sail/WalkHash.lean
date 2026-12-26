@@ -20,8 +20,8 @@ def layout : Helper :=
 
 def args (op : Alu) (w : Registers) :=
   let ptr := op.plus (w 12) 0
-  let t := put (put w 11 (op.plus (w 2) 24)) 10 ptr
-  put (put t 12 (op.plus (w 2) 8)) 8 (op.plus ptr 0)
+  let t := put (put w 11 (op.plus (w 2) 56)) 10 ptr
+  put (put t 12 (op.plus (w 2) 40)) 8 (op.plus ptr 0)
 
 def first (op : Alu) (w : Registers) :=
   let t := put (put w 8 (op.plus (w 12) 0)) 18 (op.plus (w 11) 0)
@@ -38,14 +38,14 @@ def minimal (op : Alu) (n : Nat) :=
   op.ltU (op.plus n (2^64-8)) (2^64-7)
 
 structure Code (code : List Insn) (start site byte : Nat) : Prop where
-  args : ∀ op w, runSegment code op 6 (start+216) w =
-    runSegment code op 2 (start+220) (Hash.args op w)
-  call : Replay.callTarget code (start+220) = some (address site)
-  back : ∀ w, runSegment code rv 1 (start+222) w =
-    if w 10 = 0 then .tail (address (start+545)) w else .tail (address (start+223)) w
-  count : ∀ op w, runSegment code op 3 (start+223) w =
-    .read 1 (op.plus (w 2) 8) fun n =>
-      .tail (address (start+542)) (put (put w 11 n) 10 (op.plus (w 8) 0))
+  args : ∀ op w, runSegment code op 6 (start+155) w =
+    runSegment code op 2 (start+159) (Hash.args op w)
+  call : Replay.callTarget code (start+159) = some (address site)
+  back : ∀ w, runSegment code rv 1 (start+161) w =
+    if w 10 = 0 then .tail (address (start+437)) w else .tail (address (start+162)) w
+  count : ∀ op w, runSegment code op 3 (start+162) w =
+    .read 1 (op.plus (w 2) 40) fun n =>
+      .tail (address (start+434)) (put (put w 11 n) 10 (op.plus (w 8) 0))
   push : layout.prologue code site
   first : ∀ op w, runSegment code op 6 (site+5) w =
     runSegment code op 2 (site+9) (Hash.first op w)
@@ -81,7 +81,7 @@ variable {domain : Nat → Prop} {v u w : Registers} {pc p len start site byte t
 
 theorem Reader.reject (r : Reader text start site byte take) (h : Caller domain v pc p len)
     (hit : Link.AtPC text domain s fuel (site+29) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+222))
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+161))
     (zero : w 10 = 0) : OperandStep text domain s v pc p len m none := by
   obtain ⟨_, t, _, frame, eq, back⟩ := n.finish h r.leaf.toImage r.code.pop hit link
   have test := r.code.back t
@@ -93,9 +93,9 @@ theorem Reader.reject (r : Reader text start site byte take) (h : Caller domain 
 
 theorem Reader.accept {k : Nat} (r : Reader text start site byte take)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+29) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+222))
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+161))
     (rd : u 8 = v 12) (one : w 10 = 1) (input : OperandReader (v 12) p len a bs)
-    (count : readLE a 1 (base v+8) = k) :
+    (count : readLE a 1 (base v+40) = k) :
     OperandStep text domain s v pc p len m (Wire.fixed k bs) := by
   obtain ⟨fuel', t, abi, frame, eq, back⟩ := n.finish h r.leaf.toImage r.code.pop hit link
   have test := r.code.back t
@@ -104,11 +104,11 @@ theorem Reader.accept {k : Nat} (r : Reader text start site byte take)
   have := h.top
   have := h.fits 2
   have := h.room
-  have next : Link.AtPC text domain s (fuel'+1+3) (start+542)
+  have next : Link.AtPC text domain s (fuel'+1+3) (start+434)
       (put (put t 11 k) 10 (v 12)) a := by
     apply load.then_segment r.leaf.toImage (k := 3) (by decide)
     rw [r.code.count, frame.sp,
-      show rv.plus (base v) 8 = base v+8 from Nat.mod_eq_of_lt (by omega),
+      show rv.plus (base v) 40 = base v+40 from Nat.mod_eq_of_lt (by omega),
       (abi 8 rfl).trans rd, show rv.plus (v 12) 0 = v 12 from Nat.mod_eq_of_lt (h.fits 12)]
     exact Link.Reaches.load (fun i lo hi => h.stack i (by omega) (by omega)) count
       (Link.Reaches.tail _ _ _ _)

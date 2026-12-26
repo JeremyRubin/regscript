@@ -32,8 +32,8 @@ theorem WriteCode.fromProgram (code : WriteCode (loadLinked text 0) slice writer
     (hit : Link.AtPC text domain s fuel (slice+122) w m)
     (live : Charged domain v w pc m f pos)
     (mode : f.program = true) (bound : pos+f.length < 2^23)
-    (room : v 10+360 ≤ 2^64) (mapped : Mapped domain 360 (v 10))
-    (data : readLE m 8 (v 10+80) = p) (size : readLE m 8 (v 10+88) = program.length)
+    (room : v 10+352 ≤ 2^64) (mapped : Mapped domain 352 (v 10))
+    (data : readLE m 8 (v 10+72) = p) (size : readLE m 8 (v 10+80) = program.length)
     (wire : SourceOp.Borrow domain m p program) :
     if pos+f.length ≤ program.length then
       ∃ u, Write text domain s v u pc writer (slice+227) m (p+pos) ((program.drop pos).take f.length)
@@ -46,7 +46,7 @@ theorem WriteCode.fromProgram (code : WriteCode (loadLinked text 0) slice writer
       (if pos+f.length ≤ program.length then slice+126 else slice+140) t m := by
     apply first.then_segment image (by decide)
     rw [code.bounds, live.machine,
-      show rv.plus (v 10) 88 = v 10+88 from Nat.mod_eq_of_lt (by omega)]
+      show rv.plus (v 10) 80 = v 10+80 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun i lo hi => mapped i (by omega) (by omega)) size ?_
     have endPos : t 11 = pos+f.length := by
       change rv.plus (w 21) (w 18) = _
@@ -65,7 +65,7 @@ theorem WriteCode.fromProgram (code : WriteCode (loadLinked text 0) slice writer
     have args : Link.AtPC text domain s (fuel+1+3+6) (slice+225) z m := by
       apply check.then_segment image (by decide)
       rw [code.program, active.machine,
-        show rv.plus (v 10) 80 = v 10+80 from Nat.mod_eq_of_lt (by omega)]
+        show rv.plus (v 10) 72 = v 10+72 from Nat.mod_eq_of_lt (by omega)]
       exact Link.Reaches.load (fun i lo hi => mapped i (by omega) (by omega)) data
         (Link.Reaches.tail _ _ _ _)
     have := wire.room

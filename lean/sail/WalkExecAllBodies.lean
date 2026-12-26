@@ -56,13 +56,13 @@ def BankBody (e : Main) (lengths storage : Nat)
       some (.special (.bank (b.toNat%16) kind.toNat id age) rest) →
     Paid e (invariant e (Cells e lengths storage)) k pos b (kind::bs) st s a z work calls cursor w →
     BeforeArgs e.v m a →
-    PackedEntry e 528 bankPC k pos b kind bs s w m (Batch.unitCost work) (calls+1) →
+    PackedEntry e 417 bankPC k pos b kind bs s w m (Batch.unitCost work) (calls+1) →
     CellStep e lengths storage effects defs k pos (kind::bs) rest
       (.bank (b.toNat%16) kind.toNat id age) st s
 
 theorem CallBody.step (call : CallBody svc e lengths storage effects defs l)
     (banks : BankBody e lengths storage effects defs bank)
-    (address : e.addr = 0x1b078)
+    (address : e.addr = 0x19188)
     (code : ControlCode e.text e.bytes e.addr e.site e.start l policy take reader)
     (packed : PackedCode e.text e.start byte policy slice product bank)
     (guard : Batch.Guard (loadLinked e.text 0) l)

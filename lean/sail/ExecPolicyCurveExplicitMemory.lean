@@ -28,14 +28,14 @@ theorem paidFields.keep (stack : Stack domain v pc) (i : Nat)
 theorem paidFields.reader (stack : Stack domain v pc)
     (above : v 2 ≤ v 11) (below : v 11+24 ≤ v 10)
     (input : OperandReader (v 11) p len m (fields++rest))
-    (apart : p+len ≤ base v ∨ v 2 ≤ p) (safe : p+len ≤ v 10 ∨ v 10+360 ≤ p) :
+    (apart : p+len ≤ base v ∨ v 2 ≤ p) (safe : p+len ≤ v 10 ∨ v 10+352 ≤ p) :
     OperandReader (v 11) p len (paidFields v m p len width fields rest work) rest :=
   (fieldRAM.reader stack input above apart).keep fun i area =>
     receipt_outside _ _ _ _ (by omega)
 
 theorem paidFields.descriptor (stack : Stack domain v pc)
     (input : OperandReader (v 11) p len m (fields++rest))
-    (apart : p+len ≤ base v ∨ v 2 ≤ p) (safe : p+len ≤ v 10 ∨ v 10+360 ≤ p)
+    (apart : p+len ≤ base v ∨ v 2 ≤ p) (safe : p+len ≤ v 10 ∨ v 10+352 ≤ p)
     (bound : (width::(fields++rest)).length ≤ len)
     (data : SourceOp.Borrow domain m (p+(len-(width::(fields++rest)).length)) (width::fields)) :
     SourceOp.Borrow domain (paidFields v m p len width fields rest work)

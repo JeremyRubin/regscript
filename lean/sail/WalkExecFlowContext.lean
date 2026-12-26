@@ -46,9 +46,9 @@ structure FlowContext where
   source : Nat
   writer : Nat
   cell : Nat
-  code : ControlCode text bytes 0x1b078 site start l policy take reader
-  linked : BranchCode text bytes 0x1b078 start reader
-  blocks : VerifyBlocks text bytes 0x1b078 policy
+  code : ControlCode text bytes 0x19188 site start l policy take reader
+  linked : BranchCode text bytes 0x19188 start reader
+  blocks : VerifyBlocks text bytes 0x19188 policy
   move : MoveCode text start byte policy
   handler : PolicyOp.Move.Linked text bytes policy operand source writer cell
   access : SourceOp.AccessCode (loadLinked text 0) source
@@ -56,15 +56,15 @@ structure FlowContext where
   space : MoveSpace domain v (caller 11) program.length bytes.length workspace width
   arena : ArenaSpace domain v workspace slots width
   gap : workspace+workspaceSize slots width ≤ v 2-execStackDepth ∨ v 2+22576 ≤ workspace
-  endPtr : workspace+(4080+15*width) < 2^64
-  apart : WorkspaceSeparation workspace slots width (caller 11) program.length 0x1b078 bytes.length
+  endPtr : workspace+(3080+15*width) < 2^64
+  apart : WorkspaceSeparation workspace slots width (caller 11) program.length 0x19188 bytes.length
 
 variable {e : FlowContext}
 
 abbrev FlowContext.atRange (e : FlowContext) (cur : Suspended) (fs : List Suspended)
     (frames : List Saved) (ids : List Nat) (s : Cpu) (m : RAM) (work : Work) (calls : UInt32) :=
   AtRange e.text e.domain s e.v e.caller e.pc e.site e.start e.owner e.program e.count
-    0x1b078 e.bytes cur fs frames ids m work calls
+    0x19188 e.bytes cur fs frames ids m work calls
 
 structure FlowLive (e : FlowContext) (cur : Suspended) (fs : List Suspended)
     (frames : List Saved) (ids : List Nat) (s : Cpu) (m : RAM) (work : Work) (calls : UInt32)

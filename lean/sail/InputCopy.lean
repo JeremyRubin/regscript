@@ -19,26 +19,26 @@ def copied (op : Alu) (w : Registers) (ptr blocks spent left count calls : Nat) 
   put t 17 (op.plus 0 1)
 
 def CopyCode (code : List Insn) (start : Nat) :=
-  ∀ op w, runSegment code op 13 (start+293) w =
-    .read 4 (op.plus (w 2) 96) fun blocks =>
+  ∀ op w, runSegment code op 13 (start+217) w =
+    .read 4 (op.plus (w 2) 112) fun blocks =>
     .read 8 (op.plus (w 2) 16) fun ptr =>
     .write 4 (op.plus ptr 16) (op.low (op.signed 32 blocks)) <|
-    .read 4 (op.plus (w 2) 80) fun spent =>
-    .read 4 (op.plus (w 2) 84) fun left =>
-    .read 4 (op.plus (w 2) 88) fun count =>
-    .read 4 (op.plus (w 2) 92) fun calls =>
+    .read 4 (op.plus (w 2) 96) fun spent =>
+    .read 4 (op.plus (w 2) 100) fun left =>
+    .read 4 (op.plus (w 2) 104) fun count =>
+    .read 4 (op.plus (w 2) 108) fun calls =>
     .write 4 (op.plus ptr 0) (op.low (op.signed 32 spent)) <|
     .write 4 (op.plus ptr 4) (op.low (op.signed 32 left)) <|
     .write 4 (op.plus ptr 8) (op.low (op.signed 32 count)) <|
     .write 4 (op.plus ptr 12) (op.low (op.signed 32 calls)) <|
-    .tail (address (start+262)) (copied op w ptr blocks spent left count calls)
+    .tail (address (start+194)) (copied op w ptr blocks spent left count calls)
 
 def copyResult (m : RAM) (base out : Nat) :=
-  let a := storeLE m 4 (out+16) (readLE m 4 (base+96))
-  let a := storeLE a 4 out (readLE m 4 (base+80))
-  let a := storeLE a 4 (out+4) (readLE m 4 (base+84))
-  let a := storeLE a 4 (out+8) (readLE m 4 (base+88))
-  storeLE a 4 (out+12) (readLE m 4 (base+92))
+  let a := storeLE m 4 (out+16) (readLE m 4 (base+112))
+  let a := storeLE a 4 out (readLE m 4 (base+96))
+  let a := storeLE a 4 (out+4) (readLE m 4 (base+100))
+  let a := storeLE a 4 (out+8) (readLE m 4 (base+104))
+  storeLE a 4 (out+12) (readLE m 4 (base+108))
 
 theorem copyResult.keep {k : Nat} (away : k < out ∨ out+20 ≤ k) :
     copyResult m base out k = m k := by
@@ -50,7 +50,7 @@ private theorem other (m : RAM) (a p v : Nat) (apart : p+4 ≤ a ∨ a+4 ≤ p) 
   read_same _ _ fun k lo hi => store_outside _ _ _ _ _ (by omega)
 
 theorem copyResult.words (m : RAM) (base out : Nat) (i : Nat) (slot : i ∈ [0,4,8,12,16]) :
-    readLE (copyResult m base out) 4 (out + i) = readLE m 4 (base+80 + i) := by
+    readLE (copyResult m base out) 4 (out + i) = readLE m 4 (base+96 + i) := by
   simp only [List.mem_cons, List.not_mem_nil, or_false] at slot
   unfold copyResult
   rcases slot with rfl | rfl | rfl | rfl | rfl

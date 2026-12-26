@@ -25,21 +25,21 @@ variable {w t r u : Registers} {a : RAM} {kind : UInt8} {bs : List UInt8}
 
 structure EffectCall (v t : Registers) (start : Nat) (kind : UInt8) : Prop where
   fits : ∀ i, t i < 2^64
-  link : t 1 = address (start+538)
-  sp : t 2+80 = v 2
+  link : t 1 = address (start+430)
+  sp : t 2+112 = v 2
   machine : t 10 = v 10
   reader : t 11 = v 2+10088
   op : t 12 = kind.toNat
   dst : t 13 = 0
 
 private def transfer (op : Alu) (t : Registers) (start : Nat) :=
-  let u := put (put t 10 (op.plus (t 18) 0)) 11 (op.plus (t 12) 0)
+  let u := put (put t 10 (op.plus (t 13) 0)) 11 (op.plus (t 12) 0)
   let u := put (put u 12 (op.plus (t 14) 0)) 13 (op.plus 0 0)
-  put u 1 (address (start+538))
+  put u 1 (address (start+430))
 
 private theorem values (op : Alu) (t : Registers) (start : Nat) :
     let u := transfer op t start
-    u 10 = op.plus (t 18) 0 ∧ u 11 = op.plus (t 12) 0 ∧ u 12 = op.plus (t 14) 0 := ⟨rfl,rfl,rfl⟩
+    u 10 = op.plus (t 13) 0 ∧ u 11 = op.plus (t 12) 0 ∧ u 12 = op.plus (t 14) 0 := ⟨rfl,rfl,rfl⟩
 
 theorem Instruction.policyCall
     (step : Instruction text domain s v w caller pc m site start owner program count addr bytes
@@ -69,11 +69,13 @@ theorem Instruction.policyCall
       Nat.mod_eq_of_lt (frame.args.fits 12)]; exact frame.call.reader)
   exact a2.trans (by rw [arg]; exact Nat.mod_eq_of_lt (by have := kind.toNat_lt; omega))
 
-theorem WalkCaller.effectReturn (saved : WalkCaller domain v w t caller pc m site owner)
+theorem WalkCaller.policyReturn {ret : Nat} (saved : WalkCaller domain v w t caller pc m site owner)
     (code : EffectCode text bytes addr start policy)
-    (kept : Preserved t u) (hit : Link.AtPC text domain s fuel (start+538) u m) :
+    (back : ∀ op t, runSegment (loadLinked text 0) op 1 ret t =
+      .tail (address (start+437)) t)
+    (kept : Preserved t u) (hit : Link.AtPC text domain s fuel ret u m) :
     AtStatus text domain s v caller pc m site owner (stepStatus (u 10)) := by
-  have jump := hit.then_tail code.exit.image (by decide) (code.back rv u)
+  have jump := hit.then_tail code.exit.image (by decide) (back rv u)
   have frame := saved.inner.keep (t := u) (a := m) (fun i _ q => kept i q) (fun _ _ _ => rfl)
   obtain ⟨_, _, same, value, out⟩ := code.exit.packed jump frame
   have held : Restores w _ := fun i _ quiet => same i quiet

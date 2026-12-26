@@ -18,17 +18,17 @@ variable {id mode count age first capacity stride lengths arena forward offset :
 variable {banks : List ReleaseMachine.Bank} {b : ReleaseDirectory.Bank}
   {row i : Nat}
 
-private theorem fixedDescriptor (id : w 11 = bankId sel) (base : w 12 = pool)
+private theorem fixedDescriptor (id : w 12 = bankId sel) (base : w 10 = pool)
     (hi : sel.toNat < 128) (room : pool+1592 ≤ 2^64) :
-    fixedRow rv w 14 = pool+24 * bankId sel := by
-  have formula (op : Alu) : fixedRow op w 14 =
-    op.plus (w 12) (op.minus (op.left (w 11) 5) (op.left (w 11) 3)) := rfl
+    fixedRow rv w 12 = pool+24 * bankId sel := by
+  have formula (op : Alu) : fixedRow op w 12 =
+    op.plus (w 10) (op.minus (op.left (w 12) 5) (op.left (w 12) 3)) := rfl
   rw [formula, id, base, rowOffset (by unfold bankId; omega) room]
 
 private theorem held (op : Alu) (w : Registers) (count : Nat) :
-    let t := put (fixedRow op w) 10 count
-    Preserved w t ∧ t 12 = w 12 ∧ t 13 = w 13 ∧ t 14 = fixedRow op w 14 ∧ t 15 = w 15 ∧
-      t 10 = count := by
+    let t := put (fixedRow op w) 11 count
+    Preserved w t ∧ t 10 = w 10 ∧ t 13 = w 13 ∧ t 12 = fixedRow op w 12 ∧ t 15 = w 15 ∧
+      t 11 = count := by
   refine ⟨?_, rfl, rfl, rfl, rfl, rfl⟩
   unfold fixedRow
   iterate 4 refine Preserved.trans ?_ (.put_reg _ _ _ rfl)
@@ -44,16 +44,16 @@ theorem BankCode.checkFixed (code : BankCode (loadLinked text 0) source)
       AgeAt text domain s v m pool (pool+24 * bankId sel) source count (bankMode sel) false
     else Reads text domain s v pc m none := by
   obtain ⟨fuel, w, saved, _, id, base, dest, mode, entry⟩ := hit
-  let t := put (fixedRow rv w) 10 count
+  let t := put (fixedRow rv w) 11 count
   obtain ⟨same, p, out, desc, kind, n⟩ := held rv w count
   have kept := saved.trans same
   have row := fixedDescriptor id base hi room
-  have fields : Descriptor v t pool (pool+24 * bankId sel) :=
+  have fields : Descriptor false v t pool (pool+24 * bankId sel) :=
     ⟨kept, p.trans base, out.trans dest, desc.trans row⟩
   have signed : rv.signed 32 count = count := if_pos (by have := data.countBound; omega)
   have next : Link.AtPC text domain s (fuel+6)
-      (if bankMode sel < count then source+89 else source+141) t m := by
-    change Link.AtPC text domain s fuel (source+83) w m at entry
+      (if bankMode sel < count then source+93 else source+158) t m := by
+    change Link.AtPC text domain s fuel (source+87) w m at entry
     apply entry.then_segment image (by decide)
     rw [code.fixed]
     dsimp only
@@ -76,7 +76,7 @@ theorem BankCode.checkFixed (code : BankCode (loadLinked text 0) source)
 
 theorem BankCode.direct (code : BankCode (loadLinked text 0) source)
     (common : Code (loadLinked text 0) source) (slots : SlotCode (loadLinked text 0) source)
-    (image : Link.Image text) (hit : BankAt text domain s v m pool sel (source+81))
+    (image : Link.Image text) (hit : BankAt text domain s v m pool sel (source+84))
     (abi : Args v pc sel) (memory : Banks domain m v pool lengths arena banks)
     (hi : sel.toNat < 128) (direct : bankMode sel ≤ 5) :
     Reads text domain s v pc m (bankValue banks ord sel) := by

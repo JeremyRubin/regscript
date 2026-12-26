@@ -14,20 +14,6 @@ variable {text : List Nat} {domain : Nat → Prop} {s : Cpu} {l : Site}
   {v w t u : Registers} {pc d c count fuel selector n table len id prev pos : Nat}
   {m a : RAM} {answer : Option Nat}
 
-private theorem fits (state : Active domain v pc d w m)
-    (hit : Link.AtPC text domain s fuel c w m)
-    (bounds : ∀ i, v i < 2^64) : ∀ i, w i < 2^64 := by
-  intro i
-  by_cases physical : 0 < i ∧ i < 32
-  · obtain ⟨_, _, ready, _⟩ := hit
-    obtain ⟨x, eq, _⟩ := ready.gprs ⟨i-1, by omega⟩
-    change x.toNat = w (i-1+1) at eq
-    rw [Nat.sub_add_cancel physical.1] at eq
-    rw [← eq]
-    exact x.isLt
-  rw [state.frame.fixed i (by simp [volatile]; omega) (by omega) (by simp [slots]; omega)]
-  exact bounds i
-
 private theorem resume
     (code : Cursor (loadLinked text 0) l c) (image : Link.Image text)
     (layout : Layout (loadLinked text 0) l) (pop : Pop (loadLinked text 0) l)
@@ -45,13 +31,13 @@ private theorem resume
   have preserved : Active domain v pc d u a := by
     apply (state.move (u := u) (fun i quiet _ => saved i quiet)).store
     intro i range
-    rw [same i (by unfold BankOp.Cursor.Outside BankOp.Cursor.base; rw [state.sp]; omega)]
+    rw [same i (by unfold BankOp.Cursor.Outside; omega)]
     cases answer with
     | none => rfl
     | some => exact store_outside _ _ _ _ i (by omega)
   have test := code.status u
   refine ⟨a, fun i away => same i (by
-    unfold BankOp.Cursor.Outside BankOp.Cursor.base; rw [state.sp]; omega), ?_⟩
+    unfold BankOp.Cursor.Outside; omega), ?_⟩
   cases answer with
   | none =>
     rw [if_pos (show u 10 = 0 from status)] at test
@@ -86,17 +72,14 @@ theorem execute
   have output : t 14 = base v+32 := by
     exact age.trans (by rw [(state.executing exec).age]; exact Nat.mod_eq_of_lt (by omega))
   have data : BankOp.Cursor.Input domain t (l.start+60) m selector n table len id prev count := by
-    refine ⟨⟨fits active enter request.fits, rfl, ?_, ?_⟩, ?_, sel, rfl, request.valid,
+    refine ⟨rfl, code.room, ?_, sel, rfl, request.valid,
       request.fields.small, arg ▸ read_fits m 4 _, request.fields.countVal, request.binding,
       request.bank, request.pointer, request.previous, request.live⟩
-    · rw [active.sp]; exact request.room
-    · unfold BankOp.Cursor.base; rw [active.sp]; exact request.scratch
     rw [active.sp, bank, output]
     exact request.space
-  apply (linked.run image enter data).map
-  intro back result
+  have result := linked.run image enter data
   rw [bank, output] at result
-  exact code.resume image layout pop active exec rfl rfl request.space result
+  exact .done <| code.resume image layout pop active exec rfl rfl request.space result
 
 end
 

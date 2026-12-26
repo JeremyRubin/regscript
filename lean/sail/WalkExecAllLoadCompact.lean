@@ -31,7 +31,7 @@ include handler packed route write
 
 theorem BaseHandler.loadCompact
     (code : PolicyOp.LoadCompact.Code e.text policy compact)
-    (store : PolicyOp.Arith.ResultCode (loadLinked e.text 0) e.bytes e.addr policy)
+    (store : PolicyOp.Arith.ResultCode (loadLinked e.text 0) policy)
     (model : LoadEffects effects)
     (family : b.toNat/16 = 11) :
     OrdinaryStep e (Cells e lengths storage) effects defs k pos b [43] rest := by

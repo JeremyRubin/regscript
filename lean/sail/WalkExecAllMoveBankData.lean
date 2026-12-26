@@ -70,14 +70,14 @@ theorem MoveBanks.away (view : MoveBanks domain v m workspace width lengths aren
     (cells : Cells domain m (t 10) (t 12) (poolBase v+24 * id) arena lengths bank b first)
     (live : bank.values[f]? = some xs) (nonempty : xs.length ≠ 0) :
     let p := payloadPtr b lengths (slotPtr arena b (Deque.index first f b.capacity))
-    p+xs.length ≤ v 2-execStackDepth ∨ v 2-704 ≤ p := by
+    p+xs.length ≤ v 2-execStackDepth ∨ v 2-736 ≤ p := by
   intro p
   apply Classical.byContradiction
   intro bad
   let j := v 2-execStackDepth-p
   have inside : j < xs.length := by unfold j; omega
   have low : v 2-execStackDepth ≤ p+j := by unfold j; omega
-  have high : p+j < v 2-704 := by unfold j; omega
+  have high : p+j < v 2-736 := by unfold j; omega
   let set (val : UInt8) : RAM := fun i => if i = p+j then val else m i
   have read (val : UInt8) : Borrow domain (set val) p xs := by
     have changes : StoreWrites v workspace width (set val) m :=

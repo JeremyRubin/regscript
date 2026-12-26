@@ -10,20 +10,20 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 1200000
 
 structure ReadStream (code : List Insn) (start take : Nat) : Prop where
-  count : ∀ op w, runSegment code op 2 (start+146) w =
+  count : ∀ op w, runSegment code op 2 (start+144) w =
     .read 1 (op.plus (w 2) 16) fun n =>
-      if n = 0 then .tail (address (start+826)) (put w 11 n)
-      else .tail (address (start+148)) (put w 11 n)
-  args : ∀ op w, runSegment code op 2 (start+148) w =
-    .tail (address (start+150))
+      if n = 0 then .tail (address (start+423)) (put w 11 n)
+      else .tail (address (start+146)) (put w 11 n)
+  args : ∀ op w, runSegment code op 2 (start+146) w =
+    .tail (address (start+148))
       (put (put w 10 (op.plus (w 8) 40)) 12 (op.plus (w 2) 536))
-  call : Replay.callTarget code (start+150) = some (address take)
-  status : ∀ w, runSegment code rv 1 (start+152) w =
-    if w 10 = 0 then .tail (address (start+826)) w else .tail (address (start+153)) w
-  span : ∀ op w, runSegment code op 3 (start+153) w =
+  call : Replay.callTarget code (start+148) = some (address take)
+  status : ∀ w, runSegment code rv 1 (start+150) w =
+    if w 10 = 0 then .tail (address (start+423)) w else .tail (address (start+151)) w
+  span : ∀ op w, runSegment code op 3 (start+151) w =
     .read 8 (op.plus (w 2) 536) fun ptr =>
     .read 8 (op.plus (w 2) 544) fun size =>
-      .tail (address (start+513)) (put (put w 12 ptr) 13 size)
+      .tail (address (start+419)) (put (put w 12 ptr) 13 size)
 
 end
 

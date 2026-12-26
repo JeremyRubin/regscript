@@ -28,13 +28,13 @@ private theorem meter (active : Active domain v w pc m) (data : VerifyMachine do
 
 private theorem Code.fund (code : Code text policy compact take)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+155) w m)
+    (hit : Link.AtPC text domain s fuel (policy+179) w m)
     (live : Active domain (stream v) w pc m)
     (data : VerifyMachine domain (stream v) m work)
     (zero : w 10 = 0) (value : readLE m 8 (base v+560) = n) :
     if 520 < n ∨ work.remaining.toNat < VM.units n then Answer text domain s v pc m false
     else ∃ f t, Active domain (stream v) t pc (receipt v m (bodyCost work (VM.units n))) ∧
-      t 11 = n ∧ Link.AtPC text domain s f (policy+167) t (receipt v m (bodyCost work (VM.units n))) := by
+      t 11 = n ∧ Link.AtPC text domain s f (policy+191) t (receipt v m (bodyCost work (VM.units n))) := by
   have bound := code.common.bound layout image hit live zero value
   by_cases big : 520 < n
   · rw [if_pos big] at bound
@@ -53,11 +53,11 @@ private theorem Code.fund (code : Code text policy compact take)
 
 theorem Code.read (code : Code text policy compact take)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+146) w m)
+    (hit : Link.AtPC text domain s fuel (policy+170) w m)
     (active : Active domain v w pc m) (kind : v 12 = 1)
     (data : VerifyMachine domain v m work)
     (input : StreamView domain v m p total pos bs) (room : p+total < 2^64)
-    (apart : ∀ i, p+pos ≤ i → i < p+total → i < v 10 ∨ v 10+360 ≤ i) :
+    (apart : ∀ i, p+pos ≤ i → i < p+total → i < v 10 ∨ v 10+352 ≤ i) :
     let a := Compact.after (v 10+40) (base v+560) p total bs m
     match VM.readCompact bs with
     | none => Answer text domain s v pc a false
@@ -65,7 +65,7 @@ theorem Code.read (code : Code text policy compact take)
       readLE a 8 (v 10+56) = total-rest.length ∧
       if 520 < n ∨ work.remaining.toNat < VM.units n then Answer text domain s v pc a false
       else ∃ f t, Active domain (stream v) t pc (receipt v a (bodyCost work (VM.units n))) ∧
-        t 11 = n ∧ Link.AtPC text domain s f (policy+167) t (receipt v a (bodyCost work (VM.units n))) := by
+        t 11 = n ∧ Link.AtPC text domain s f (policy+191) t (receipt v a (bodyCost work (VM.units n))) := by
   have := active.stack.top
   have := active.stack.fits 2
   have := data.above
@@ -77,7 +77,7 @@ theorem Code.read (code : Code text policy compact take)
   have selected : Active domain (stream v) r pc m := redirect active data.room
   have setup := start.then_tail image (by decide) (code.common.length rv r)
   have call := setup.then_tail image (by decide) (Replay.direct_call code.common.read _)
-  let t := put (put (put r 11 (rv.plus (r 2) 560)) 10 (rv.plus (r 19) 0)) 1 (address (policy+152))
+  let t := put (put (put r 11 (rv.plus (r 2) 560)) 10 (rv.plus (r 19) 0)) 1 (address (policy+176))
   have reader : t 10 = v 10+40 := by
     change rv.plus (r 19) 0 = _
     rw [show r 19 = v 10+40 from selected.reader]
@@ -86,7 +86,7 @@ theorem Code.read (code : Code text policy compact take)
     change rv.plus (r 2) 560 = _
     rw [show r 2 = base v from active.sp]
     exact Nat.mod_eq_of_lt (by omega)
-  obtain ⟨u, kept, status, back, result⟩ := stream_compact (pc := policy+152) code.length call
+  obtain ⟨u, kept, status, back, result⟩ := stream_compact (pc := policy+176) code.length call
     rfl reader dst (fun i lo hi => data.mapped i (by omega) (by omega)) input room data.room
     (by omega) apart
   let a := Compact.after (v 10+40) (base v+560) p total bs m

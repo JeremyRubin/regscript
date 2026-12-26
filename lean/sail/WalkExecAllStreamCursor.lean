@@ -37,7 +37,7 @@ private theorem MachineUpdate.commute (same : MachineUpdate v z m)
     (later : StoreWrites v workspace width a z) :
     ∃ r, StoreWrites v workspace width r m ∧ MachineUpdate v a r := by
   refine ⟨fun i => if (i < v 10+28 ∨ v 10+36 ≤ i) ∧ (i < v 10+56 ∨ v 10+64 ≤ i) ∧
-    (i < v 10+96 ∨ v 10+352 ≤ i) then a i else m i, ?_, ?_⟩
+    (i < v 10+88 ∨ v 10+344 ≤ i) then a i else m i, ?_, ?_⟩
   · intro i sp pos fee flags headers payload
     dsimp only
     split

@@ -36,7 +36,7 @@ variable {t u r : Registers} {fuel operand : Nat}
 theorem verifyHandled : Effect.handles 0x52 := by unfold Effect.handles; decide
 
 structure VerifyBlocks (text bytes : List Nat) (addr policy : Nat) : Prop where
-  address : addr = 0x1b078
+  address : addr = 0x19188
   constants : SourceOp.Data bytes
   handler : ∃ operand source, PolicyOp.VerifyHandler text bytes addr policy operand source ∧
     SourceOp.Code (loadLinked text 0) source ∧ SourceOp.AccessCode (loadLinked text 0) source
@@ -68,7 +68,7 @@ theorem Instruction.verifyCall
     (head : cur.rest program = sel::bs)
     (reads : OperandReads text domain v m file banks) :
     ∃ t, WalkCaller domain v w t caller pc m site owner ∧ EffectCall v t start 19 ∧
-      PolicyOp.VerifyResult text domain s t (start+538)
+      PolicyOp.VerifyResult text domain s t (start+430)
         (PolicyOp.verifyRAM t cur.len (sel::bs) m) work
         (SourceOp.value file banks (currentOrdinal v m) sel) := by
   have eq := linked.address
@@ -98,7 +98,7 @@ theorem Instruction.verifyCall
   have writes : PolicyRead v (PolicyOp.verifyRAM t cur.len (sel::bs) m) m :=
     fun i scratch pos => PolicyOp.verifyRAM.keep stack (by omega) (by omega)
   have machine := invoked.machine.trans call.machine
-  have scratch : v 2-704 ≤ u 12 ∧ u 12+16 ≤ v 2 := by rw [invoked.out]; omega
+  have scratch : v 2-736 ≤ u 12 ∧ u 12+16 ≤ v 2 := by rw [invoked.out]; omega
   exact reads writes.range machine (by omega) common access code.layout.image next invoked.args
     (step.state.operandInputs entry linked.constants space.rom writes machine scratch)
 

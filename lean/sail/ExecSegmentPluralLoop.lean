@@ -36,7 +36,7 @@ private theorem Descriptors.cons
     exact tail d bs elt
 
 theorem PluralCode.copy (code : PluralCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+111) w a)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+88) w a)
     (c : Cursor domain v w pc a i n pool lengths b first f j)
     (input : PluralInput domain v m pool lengths arena banks valid)
     (writes : PluralWrites v pool 0 64 a m)
@@ -45,7 +45,7 @@ theorem PluralCode.copy (code : PluralCode (loadLinked text 0) start)
     (more : values ≠ []) (total : j+values.length = n) (limit : n ≤ 64) :
     ∃ fuel t z, Live domain v t pc z i n ∧ SpanWrites v j n z a ∧
       Descriptors domain z (v 12+16*j) values valid ∧
-      Link.AtPC text domain s fuel (start+60) t z := by
+      Link.AtPC text domain s fuel (start+38) t z := by
   induction values generalizing w fuel a f j with
   | nil => exact (more rfl).elim
   | cons xs tail ih =>

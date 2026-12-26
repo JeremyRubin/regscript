@@ -28,23 +28,30 @@ def gateRegs (r : Registers) (callback : Nat) := put (countRegs rv (resetRegs r)
 
 theorem PrefixCode.initialize (code : PrefixCode (loadLinked text 0) start)
     (image : Link.Image text) (ready : Ready s r (ptr start)) (ram : Covers s m domain)
-    (bounds : Verifier.Inputs r) (output : r 16 ≠ 0)
+    (bounds : Verifier.Inputs r)
     (workspace : r 10 ≠ 0) (verifier : r 11 ≠ 0) :
     Link.AtPC text domain s 10 (start+10) (resetRegs r) (Verifier.initial m r) := by
-  have first : Link.AtPC text domain s 1 (start+1) r m := by
-    apply image.segment (by decide) ready ram
-    rw [code.output, if_neg output]
-    exact Link.Reaches.tail _ _ _ _
   have cleared : Link.AtPC text domain s 6 (start+6) r (Verifier.clearReceipt m (r 16)) := by
+    by_cases output : r 16 = 0
+    · have empty : Link.AtPC text domain s 1 (start+6) r m := by
+        apply image.segment (by decide) ready ram
+        rw [code.output, if_pos output]
+        exact Link.Reaches.tail _ _ _ _
+      rw [Verifier.clearReceipt, if_pos output]
+      exact empty.weaken 5
+    have first : Link.AtPC text domain s 1 (start+1) r m := by
+      apply image.segment (by decide) ready ram
+      rw [code.output, if_neg output]
+      exact Link.Reaches.tail _ _ _ _
     apply first.then_segment image (k := 5) (by decide)
     rw [code.clear]
     exact clearTrace.run output bounds.receipt
   have gate := code.workspace rv r
   rw [if_neg workspace] at gate
   have next := cleared.then_tail image (by decide) gate
-  have reset : rv.plus (resetRegs r 17) 2001 = r 10+4048 := by
+  have reset : rv.plus (resetRegs r 17) 1021 = r 10+3068 := by
     have := bounds.workspace
-    change ((r 10+2047)%2^64+2001)%2^64 = _
+    change ((r 10+2047)%2^64+1021)%2^64 = _
     omega
   unfold resetRegs at reset
   apply next.then_segment image (k := 3) (by decide)
@@ -66,10 +73,10 @@ private theorem countOK (w : Registers) (ok : w 13 = 3 ∨ w 13 = 4) :
 
 theorem PrefixCode.gate (code : PrefixCode (loadLinked text 0) start)
     (image : Link.Image text) (ready : Ready s r (ptr start)) (ram : Covers s m domain)
-    (bounds : Verifier.Inputs r) (output : r 16 ≠ 0)
+    (bounds : Verifier.Inputs r)
     (args : PrefixInput domain (Verifier.initial m r) r stream len wire bytes callback) :
     Link.AtPC text domain s 17 (start+17) (gateRegs r callback) (Verifier.initial m r) := by
-  have init := code.initialize image ready ram bounds output args.workspace args.verifier
+  have init := code.initialize image ready ram bounds args.workspace args.verifier
   have test := code.count rv (resetRegs r)
   dsimp only at test
   let t := countRegs rv (resetRegs r)

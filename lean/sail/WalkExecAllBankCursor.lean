@@ -30,11 +30,10 @@ theorem BaseHandler.ageReject
   have failed := stop.failed finish.status finish.image (by decide) (by decide)
   exact ⟨m, failed.free finish.status finish.exit finish.image, ready.kept, by simp⟩
 
-theorem BaseHandler.bankCursor {selector n word helper : Nat}
+theorem BaseHandler.bankCursor {selector n word : Nat}
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (layout : BankOp.Layout (loadLinked e.text 0) start)
-    (linked : BankOp.Cursor.Code (loadLinked e.text 0) helper)
-    (code : BankOp.Cursor.CallCode (loadLinked e.text 0) start word helper)
+    (code : BankOp.Cursor.CallCode (loadLinked e.text 0) start word)
     (leaf : Link.Leaf e.text word ulebBytes)
     (apart : WorkspaceSeparation e.workspace slots e.width (e.caller 11) e.program.length
       e.addr e.bytes.length)
@@ -43,7 +42,7 @@ theorem BaseHandler.bankCursor {selector n word helper : Nat}
     (caller : SliceCaller e v pc b m) (dst : b.toNat%16 < 15)
     (found : st.banks[id]? = some bank)
     (active : BankOp.Active e.domain v w pc m id op (poolBase e.v))
-    (hit : Link.AtPC e.text e.domain s fuel (start+235) w m)
+    (hit : Link.AtPC e.text e.domain s fuel (start+297) w m)
     (first : ReleaseBatch.u32 bs = some (selector, tail))
     (second : ReleaseBatch.u32 tail = some (n, rest))
     (nz : selector ≠ 0) (binding : e.dir.cursorBanks[(selector-1)/2]? = some id.toUInt8) :
@@ -60,35 +59,29 @@ theorem BaseHandler.bankCursor {selector n word helper : Nat}
   obtain ⟨spills, current⟩ := ready.ageAdvance handler caller
     ((u32_suffix second).trans (u32_suffix first)) after.pos (fun i rd stack => same i rd (by omega))
   obtain ⟨prev, read, inside, bound, request⟩ := handler.cursorRequest spills current found nz binding
-  have run := code.run layout linked handler.move.image step pending sel arg request
+  have run := code.run layout handler.move.image step pending sel arg request
   change Run _ _ ((ReleaseMachine.moveCursor selector n st).bind fun (x, next) =>
     indexed b id (decide (op = 6)) dst x next) _
   rw [BankOp.Cursor.resolved_bind read (Nat.le_of_lt bound) n
     (indexed b id (decide (op = 6)) dst) (fun x bad => indexed_invalid (selector := selector)
       found dst _ bad)]
-  apply Link.ThroughMemory.bind run
-  rintro back ⟨z, update, answer⟩
   have := handler.arena.headerSize
   have := handler.arena.safe.1
   have := current.cells.cursors.length
   have := current.cells.cursors.small
   cases eq : BankOp.Cursor.resolved selector prev n bank.values.length with
   | none =>
-    rw [eq] at update answer
-    have next := current.scratch (z := z) handler.ctrl.entry handler.space handler.arena handler.origin
-      (fun i away => update i (by omega))
-    have preserved := spills.keep (a := z) (fun i live => update i (by omega))
-    exact Link.ThroughMemory.done (handler.ageReject next preserved answer)
+    rw [eq] at run
+    exact Link.ThroughMemory.done (handler.ageReject current spills run)
   | some value =>
-    rw [eq] at update answer
+    rw [eq] at run
     have fits := Nat.lt_trans (BankOp.Cursor.resolved_live eq) bound
-    have next := (current.cursorAge handler apart inside fits).scratch (z := z)
-      handler.ctrl.entry handler.space handler.arena handler.origin (fun i away => update i (by omega))
-    have preserved := spills.keep (a := z) (fun i live =>
-      (update i (by omega)).trans (store_outside _ _ _ _ i (by unfold BankOp.Cursor.position; omega)))
-    obtain ⟨u, _, aged, entered⟩ := answer
-    rw [show (if op = 0 then start+36 else start+329) =
-      start+(if op = 0 then 36 else 329) by split <;> rfl] at entered
+    have next := current.cursorAge handler apart inside fits
+    have preserved := spills.keep (a := storeLE a 4 (e.workspace+16+4 * ((selector-1)/2)) value)
+      (fun i live => store_outside _ _ _ _ i (by omega))
+    obtain ⟨u, _, aged, entered⟩ := run
+    rw [show (if op = 0 then start+248 else start+37) =
+      start+(if op = 0 then 248 else 37) by split <;> rfl] at entered
     exact done next preserved dst found aged entered
 
 end

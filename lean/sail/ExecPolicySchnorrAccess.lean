@@ -30,13 +30,13 @@ structure Access (text : List Nat) (domain : Nat → Prop) (h : Link.Services)
   context : readLE m 8 table = h.user
   target : readLE m 8 (table+64) = address h.schnorrPC
   external : (loadLinked text 0).length ≤ h.schnorrPC
-  curve : Link.Curve domain m (v 10+328) d
-  fields : ∀ i, readLE m 8 (v 10+336) ≤ i →
-    i < readLE m 8 (v 10+336)+readLE m 8 (v 10+344) →
+  curve : Link.Curve domain m (v 10+320) d
+  fields : ∀ i, readLE m 8 (v 10+328) ≤ i →
+    i < readLE m 8 (v 10+328)+readLE m 8 (v 10+336) →
     (i < base v ∨ base v+8 ≤ i) ∧ (i < v 10+16 ∨ v 10+24 ≤ i)
 
 theorem Access.tag (access : Access text domain h v m d table) :
-    readLE m 4 (v 10+328) = SchnorrPrice.curveId d := by
+    readLE m 4 (v 10+320) = SchnorrPrice.curveId d := by
   cases d with
   | named id => exact access.curve.fields.1
   | explicit n xs => exact access.curve.fields.2.2.2.1
@@ -50,7 +50,7 @@ theorem Access.loaded (access : Access text domain h v m d table) (next : Work) 
 
 theorem Access.view (access : Access text domain h v m d table)
     (top : base v+624 = v 2) (above : v 2 ≤ v 10) (next : Work) :
-    Link.Curve domain (argument v (receipt v m next)) (v 10+328) d := by
+    Link.Curve domain (argument v (receipt v m next)) (v 10+320) d := by
   apply access.curve.keep
   · intro i lo hi
     exact (store_outside _ _ _ _ _ (by omega)).trans (receipt_outside v m next i (by omega))

@@ -9,10 +9,10 @@ open Verifier
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-private theorem moveCall : Replay.callTarget code (4184+63) = some (address 49154) := by
+private theorem moveCall : Replay.callTarget code (3197+63) = some (address 49154) := by
   decide +kernel
 
-theorem push_copy : PushOp.CopyCode code 4184 := by
+theorem push_copy : PushOp.CopyCode code 3197 := by
   constructor
   · intro op w; rfl
   · intro op w; rfl

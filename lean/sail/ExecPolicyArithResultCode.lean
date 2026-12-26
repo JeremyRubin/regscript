@@ -1,8 +1,8 @@
 import ExecPolicyEntry
 import RegScript.ReleaseWords
 
-/-! The second arithmetic switch subtracts four from the operation
-  kind and loads a signed 32-bit target from a separate jump table. -/
+/-! The four arithmetic and predicate kinds are selected by three
+  compare-and-branch sites after both operands have been read. -/
 namespace RegScript.RV64.SailProof.PolicyOp.Arith
 
 noncomputable section
@@ -20,35 +20,19 @@ def result (kind : UInt8) (x y : UInt64) : Bytes :=
   else ReleaseWords.predicate (x < y)
 
 def arm (kind : UInt8) :=
-  if kind = 4 then 1033 else if kind = 5 then 1162 else if kind = 6 then 1153 else 1179
+  if kind = 4 then 829 else if kind = 5 then 983 else if kind = 6 then 941 else 1000
 
-def slot (kind : UInt8) := 0x1b4fc + 4*(kind.toNat-4)
-
-structure Target (domain : Nat → Prop) (m : RAM) (policy : Nat) (kind : UInt8) : Prop where
-  mapped : Mapped domain 4 (slot kind)
-  word : readLE m 4 (slot kind) = address (policy+arm kind)
-  small : address (policy+arm kind) < 2^31
-
-def adjust (op : Alu) (w : Registers) :=
-  let t := put w 18 (op.plus (w 18) (2^64-4))
-  put (put t 11 (op.plus 0 28)) 10 (op.plus 0 0)
-
-def jump (op : Alu) (w : Registers) (dest : Nat) :=
-  let scaled := op.left (w 18) 2
-  let t := put (put w 18 scaled) 11 0x1b000
-  let base := op.plus 0x1b000 0x4fc
-  let t := put (put t 11 base) 11 (op.plus base scaled)
-  put t 11 (op.signed 32 dest)
-
-structure Dispatch (code : List Insn) (bytes : List Nat) (addr policy : Nat) : Prop where
-  guard : ∀ op w, runSegment code op 4 (policy+1023) w =
-    let t := adjust op w
-    if t 11 < t 18 then .tail (address (policy+988)) t else .tail (address (policy+1027)) t
-  select : ∀ op w, runSegment code op 6 (policy+1027) w =
-    .read 4 (op.plus (op.plus (op.plus 0x1b000 0x4fc) (op.left (w 18) 2)) 0) fun dest =>
-      let t := jump op w dest
-      dispatch code.length (jalrTarget (t 11) 0) t (runSegment code op 0)
-  target : ∀ {domain m}, Link.Rodata domain addr bytes m → ∀ kind, Simple kind → Target domain m policy kind
+structure Dispatch (code : List Insn) (policy : Nat) : Prop where
+  split : ∀ w, runSegment code rv 2 (policy+825) w =
+    let t := put w 11 5
+    if rv.signedKey 5 < rv.signedKey (w 18) then .tail (address (policy+939)) t
+    else .tail (address (policy+827)) t
+  numeric : ∀ w, runSegment code rv 2 (policy+827) w =
+    let t := put w 11 4
+    if w 18 ≠ 4 then .tail (address (policy+983)) t else .tail (address (policy+829)) t
+  predicate : ∀ w, runSegment code rv 2 (policy+939) w =
+    let t := put w 11 6
+    if w 18 ≠ 6 then .tail (address (policy+1000)) t else .tail (address (policy+941)) t
 
 end
 

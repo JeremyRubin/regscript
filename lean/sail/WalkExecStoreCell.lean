@@ -20,7 +20,7 @@ variable {domain : Nat → Prop} {s : Cpu} {m a z : RAM} {v w t u caller : Regis
 
 def CellWrites (v : Registers) (workspace width index : Nat) (a m : RAM) :=
   ∀ k, (k < v 2-execStackDepth ∨ v 2-40 ≤ k) →
-    (k < workspace+2016+2 * index ∨ workspace+2016+2 * index+2 ≤ k) →
+    (k < workspace+1036+2 * index ∨ workspace+1036+2 * index+2 ≤ k) →
     (k < CellWrite.residentPtr workspace width index ∨
       CellWrite.residentPtr workspace width index + width ≤ k) → a k = m k
 
@@ -35,8 +35,8 @@ theorem CellWrites.resident {n : Nat} (room : execStackDepth ≤ v 2) (sp : v 2-
 theorem CellWrites.keep (same : CellWrites v workspace width index a m)
     (small : index < 15)
     (stack : k < v 2-execStackDepth ∨ v 2-40 ≤ k)
-    (lengths : k < workspace+2016 ∨ workspace+2046 ≤ k)
-    (payload : k < workspace+4080 ∨ workspace+4080+15*width ≤ k) : a k = m k := by
+    (lengths : k < workspace+1036 ∨ workspace+1066 ≤ k)
+    (payload : k < workspace+3080 ∨ workspace+3080+15*width ≤ k) : a k = m k := by
   have bound := CellWrite.residentBound (width := width) small
   exact same k stack (by omega) (by unfold CellWrite.residentPtr; omega)
 
@@ -51,7 +51,7 @@ theorem CellWrites.stack (same : CellWrites v workspace width index a m)
 theorem CellWrites.machine (same : CellWrites v workspace width index a m)
     (small : index < 15) (arena : ArenaSpace domain v workspace slots width)
     (entry : DequeCaller domain v caller pc)
-    (lo : v 10 ≤ k) (hi : k < v 10+360) : a k = m k := by
+    (lo : v 10 ≤ k) (hi : k < v 10+352) : a k = m k := by
   have gap := arena.safe.2
   unfold workspaceSize at gap
   have := entry.machine

@@ -76,12 +76,11 @@ theorem PooledPrefixCode.run (code : PooledPrefixCode (loadLinked text 0) start)
     (ready : Ready s r (ptr 5)) (ram : Covers s m domain)
     (call : Call r)
     (inputs : PrefixInput domain (initialized m r) (args r) stream len wire bytes callback) :
-    ∃ fuel w, Link.AtPC text domain s fuel (start+50) w (initialized m r) ∧
-      PrefixRegs (args r) w len callback ∧ consistent (restoreReads r) (initialized m r) := by
+    ∃ fuel w, Link.AtPC text domain s fuel (start+47) w (initialized m r) ∧
+      PrefixRegs (args r) w len callback (args r 14) ∧ consistent (restoreReads r) (initialized m r) := by
   obtain ⟨_, _, steps, entry, covered⟩ := code.enter image ready ram call
-  have output : args r 16 ≠ 0 := by change frame r+4 ≠ 0; omega
   obtain ⟨_, w, ⟨t, more, result⟩, saved⟩ :=
-    body.run image entry covered call.inputs output call.provided inputs
+    body.run image entry covered call.inputs call.provided inputs
   exact ⟨_, w, ⟨t, steps.append more, result⟩, saved, call.stack_saved m⟩
 
 end

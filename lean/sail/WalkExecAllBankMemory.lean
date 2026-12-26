@@ -73,9 +73,9 @@ theorem bankSlotOutside
     (decl : (residentBanks e.dir.banks)[id]? = some b) (valid : i < b.capacity)
     (byte : PushOp.SlotByte b lengths storage i j) :
     (j < e.v 2-execStackDepth ∨ e.v 2+22576 ≤ j) ∧
-    (j < e.v 10 ∨ e.v 10+360 ≤ j) ∧
-    (j < e.workspace+2016 ∨ e.workspace+2046 ≤ j) ∧
-    (j < e.workspace+4080 ∨ e.workspace+4080+15*e.width ≤ j) := by
+    (j < e.v 10 ∨ e.v 10+352 ≤ j) ∧
+    (j < e.workspace+1036 ∨ e.workspace+1066 ≤ j) ∧
+    (j < e.workspace+3080 ∨ e.workspace+3080+15*e.width ≤ j) := by
   rcases byte with payload | ⟨side, lo, hi⟩
   · obtain ⟨low, high⟩ := (data.rows.placement decl).slot (storage := storage) valid
     have := data.backing.stack

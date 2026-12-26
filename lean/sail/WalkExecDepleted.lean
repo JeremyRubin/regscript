@@ -38,17 +38,16 @@ theorem FirstExec.depleted
   obtain ⟨fuel,w,⟨_, steps, ready, ram⟩, args, frame, call⟩ := first
   have abi := call.asCaller args entry data
   have reader := call.operand args data
-  obtain ⟨meter, ptr⟩ := budget.meter (b := b) (bs := bs) entry call args abi
+  obtain ⟨meter, _⟩ := budget.meter (b := b) (bs := bs) entry call args abi
   have := entry.machine
   have := entry.room
   have := call.machine
   have result := debitCode.packed code.image code.push code.pop ready ram abi reader
-    (by omega) (fun k lo hi => entry.mapped k (by omega) (by omega)) ptr
-    (by unfold poolBase; omega) call.execute meter
+      call.execute meter
   rw [Charged, if_pos empty] at result
   obtain ⟨_, t, same, value, _, run, hit, covered⟩ := result
   let a := consumed w (b::bs).length b bs (execRAM v m p (b::bs).length)
-  have next : Link.AtPC text domain s (fuel+29) (site+214) t a :=
+  have next : Link.AtPC text domain s (fuel+26) (site+214) t a :=
     ⟨_, steps.append run, hit, covered⟩
   have held : Restores w t := fun i _ free => same i free
   have writes : LocalWrites v a (execRAM v m p (b::bs).length) := call.consumedLocal args abi

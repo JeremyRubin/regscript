@@ -36,7 +36,7 @@ def SliceReady (e : Main) (k : Scope) (pos : Nat) (b : UInt8) (rest : Bytes) (s 
 
 theorem SliceEntry.charge
     (initial : SliceEntry e k start b form raw rest s t pc slice m work calls)
-    (origin : e.addr = 0x1b078)
+    (origin : e.addr = 0x19188)
     (control : ControlCode e.text e.bytes e.addr e.site e.start site policy take reader)
     (linked : SliceReads e.text slice take)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
@@ -55,7 +55,7 @@ theorem SliceEntry.charge
     initial.read linked.entry linked.fields linked.leaf entry space nonnull size decoded
   have machine := (initial.caller.machineData entry initial.state.budget).keep (a := z)
     (fun i lo _ => same.field entry i (by rw [initial.caller.machine] at lo; exact lo))
-  have ordinal : (if readLE z 1 (t 10+73) = 0 then none else some (readLE z 1 (t 10+72))) =
+  have ordinal : (if readLE z 1 (t 10+65) = 0 then none else some (readLE z 1 (t 10+64))) =
       k.ids.head? := by
     rw [initial.caller.machine]
     exact (policyOrdinal same entry).trans ((before.ordinal entry).trans ord)

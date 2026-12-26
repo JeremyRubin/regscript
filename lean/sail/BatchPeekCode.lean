@@ -81,7 +81,7 @@ structure Length (code : List Insn) (helper : Nat) : Prop where
 structure Code (code : List Insn) (l : Site) (helper : Nat) : Prop extends
     Lookup code helper, Length code helper where
   setup : ∀ op w, runSegment code op 4 (l.start+62) w =
-    .read 8 (op.plus (w 9) 352) fun pool =>
+    .read 8 (op.plus (w 9) 344) fun pool =>
     .read 4 (op.plus (w 2) 44) fun bank =>
     .read 8 (op.plus (w 2) 32) fun age =>
       let t := put (put (put w 10 pool) 11 (op.signed 32 bank)) 12 age

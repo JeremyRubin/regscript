@@ -1,5 +1,5 @@
 import ExecReductionReadCode
-import WalkEqualTag
+import WalkOperandFields
 
 /-! The source byte doubles as the constant on the scalar path. Both
   byte reads leave the operand descriptors and saved registers intact. -/
@@ -18,7 +18,7 @@ variable {domain : Nat → Prop} {s : Cpu} {v w : Registers} {m : RAM}
 
 theorem missing (code : ReductionRead (loadLinked text 0) start byte source)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+44) w m)
+    (hit : Link.AtPC text domain s fuel (start+42) w m)
     (active : ByteCaller domain v w pc m) (zero : w 10 = 0) :
     PolicyOp.Answer text domain s v pc m false := by
   have test := code.first w
@@ -27,7 +27,7 @@ theorem missing (code : ReductionRead (loadLinked text 0) start byte source)
 
 theorem run (code : ReductionRead (loadLinked text 0) start byte source)
     (leaf : Link.Leaf text byte rsByteBytes)
-    (hit : Link.AtPC text domain s fuel (start+44) w m)
+    (hit : Link.AtPC text domain s fuel (start+42) w m)
     (active : ByteCaller domain v w pc m) (one : w 10 = 1)
     (mapped : Mapped domain 1648 (base v)) (above : v 2 ≤ v 11)
     (header : Mapped domain 24 (v 11)) (wire : Mapped domain len p)
@@ -36,8 +36,8 @@ theorem run (code : ReductionRead (loadLinked text 0) start byte source)
     ∃ a u n, ReductionScratch v a m ∧ OperandReader (v 11) p len a rest ∧
       ByteCaller domain v u pc a ∧ readLE a 1 (base v+1583) = src.toNat ∧
       readLE a 1 (base v+1567) = flags.toNat ∧
-      (if flags.toNat < 128 then u 10 = flags.toNat ∧ Link.AtPC text domain s n (start+58) u a
-       else Link.AtPC text domain s n (start+576) u a) := by
+      (if flags.toNat < 128 then u 10 = flags.toNat ∧ Link.AtPC text domain s n (start+56) u a
+       else Link.AtPC text domain s n (start+447) u a) := by
   have image := leaf.toImage
   have first := code.first w
   rw [one, if_neg (by decide)] at first
@@ -69,7 +69,7 @@ theorem run (code : ReductionRead (loadLinked text 0) start byte source)
   have held : ByteCaller domain v u pc a := right.toByteCaller.temp 10 _ (by decide)
   obtain ⟨sign, mask, _⟩ := WalkBatch.Equality.tag_bits flags
   have test : Link.AtPC text domain s (fuel+37)
-      (if flags.toNat < 128 then start+57 else start+576) u a := by
+      (if flags.toNat < 128 then start+55 else start+447) u a := by
     apply read.then_segment image (k := 2) (by decide)
     rw [code.kind, right.sp,
       show rv.plus (base v) 1567 = base v+1567 from Nat.mod_eq_of_lt (by omega)]

@@ -1,7 +1,7 @@
 import VerifierPooled
 import InputAuthLeafCode
 
-/-! Bind the control length, tag and bitmap tests to the release image. -/
+/-! Bind the control length and leaf tag tests to the release image. -/
 namespace RegScript.RV64.SailProof
 
 noncomputable section

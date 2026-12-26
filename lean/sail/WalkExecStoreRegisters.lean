@@ -1,4 +1,5 @@
 import WalkExecStoreCell
+import WalkExecRegisterView
 
 /-! After a resident MOVE, every other register still
   reads its previous value, including any live shadow values. -/
@@ -58,7 +59,7 @@ theorem CellWrites.registers {value : Bytes}
     (space : MoveSpace domain v origin size romSize workspace width)
     (entry : DequeCaller domain v caller pc) (regs : CallRegisters v m workspace width file)
     (ordinary : ordinarySlot v m index) (fits : value.length ≤ width)
-    (length : readLE a 2 (workspace+2016+2 * index) = value.length)
+    (length : readLE a 2 (workspace+1036+2 * index) = value.length)
     (data : ∀ i b, value[i]? = some b → a (CellWrite.residentPtr workspace width index + i) = b) :
     CallRegisters v a workspace width (fun r => if r.val = index then value else file r) := by
   have gap := space.cells

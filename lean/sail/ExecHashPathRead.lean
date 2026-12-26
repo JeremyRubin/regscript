@@ -17,22 +17,22 @@ variable {domain : Nat → Prop} {v w : Registers} {s : Cpu} {m : RAM} {text : L
   {b mode packed sel : UInt8}
 
 structure PathReadCode (code : List Insn) (start byte operand : Nat) : Prop where
-  firstCheck : ReadCheck code (start+50) (start+354)
-  secondCall : OperandCall code (start+51) 120 operand
-  secondCheck : ReadCheck code (start+56) (start+354)
-  index : IndexCode code (start+57) 120 (start+353)
-  modeCall : BaseOp.ByteCall code (start+69) 87 byte
-  modeCheck : ReadCheck code (start+73) (start+354)
-  packedCall : BaseOp.ByteCall code (start+74) 86 byte
-  packedCheck : ReadCheck code (start+78) (start+354)
-  selCall : BaseOp.ByteCall code (start+79) 85 byte
-  selCheck : ReadCheck code (start+83) (start+354)
+  firstCheck : ReadCheck code (start+57) (start+288)
+  secondCall : OperandCall code (start+58) 136 operand
+  secondCheck : ReadCheck code (start+63) (start+288)
+  index : IndexCode code (start+64) 136 (start+287)
+  modeCall : BaseOp.ByteCall code (start+76) 103 byte
+  modeCheck : ReadCheck code (start+80) (start+288)
+  packedCall : BaseOp.ByteCall code (start+81) 102 byte
+  packedCheck : ReadCheck code (start+85) (start+288)
+  selCall : BaseOp.ByteCall code (start+86) 101 byte
+  selCheck : ReadCheck code (start+90) (start+288)
 
 def pathRAM (v : Registers) (len : Nat) (mode packed sel : UInt8) (tail : Bytes) (m : RAM) :=
-  byteRAM v 85 len sel tail (byteRAM v 86 len packed (sel::tail)
-    (byteRAM v 87 len mode (packed::sel::tail) m))
+  byteRAM v 101 len sel tail (byteRAM v 102 len packed (sel::tail)
+    (byteRAM v 103 len mode (packed::sel::tail) m))
 
-theorem pathRAM.keep {j : Nat} (slots : j < base v+85 ∨ base v+88 ≤ j)
+theorem pathRAM.keep {j : Nat} (slots : j < base v+101 ∨ base v+104 ≤ j)
     (rd : j < v 11+16 ∨ v 11+24 ≤ j) :
     pathRAM v len mode packed sel tail m j = m j :=
   (byteRAM.keep (by omega) rd).trans ((byteRAM.keep (by omega) rd).trans (byteRAM.keep (by omega) rd))
@@ -41,26 +41,26 @@ theorem pathRAM.writes : HeaderWrites v (pathRAM v len mode packed sel tail m) m
   fun _ area => pathRAM.keep (by omega)
 
 theorem PathReadCode.second (code : PathReadCode (loadLinked text 0) start byte operand)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+50) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+57) w m)
     (active : Active domain v w pc m) (ok : w 10 = 1) :
-    ∃ n u, Active domain v u pc m ∧ u 1 = address (start+56) ∧ u 10 = v 10 ∧
-      u 11 = v 11 ∧ u 12 = base v+120 ∧ Link.AtPC text domain s n operand u m :=
+    ∃ n u, Active domain v u pc m ∧ u 1 = address (start+63) ∧ u 10 = v 10 ∧
+      u 11 = v 11 ∧ u 12 = base v+136 ∧ Link.AtPC text domain s n operand u m :=
   code.secondCall.enter image (code.firstCheck.pass image hit ok) active (by decide)
 
 theorem PathReadCode.readIndex (code : PathReadCode (loadLinked text 0) start byte operand)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+56) w m) (active : Active domain v w pc m)
-    (ok : w 10 = 1) (ptr : readLE m 8 (base v+120) = p)
-    (size : readLE m 8 (base v+128) = xs.length) (value : SourceOp.Borrow domain m p xs) :
+    (hit : Link.AtPC text domain s fuel (start+63) w m) (active : Active domain v w pc m)
+    (ok : w 10 = 1) (ptr : readLE m 8 (base v+136) = p)
+    (size : readLE m 8 (base v+144) = xs.length) (value : SourceOp.Borrow domain m p xs) :
     if xs.length ≤ 8 then
       ∃ n u, Active domain v u pc m ∧ u 19 = VM.unsigned xs ∧
-        Link.AtPC text domain s n (start+69) u m
+        Link.AtPC text domain s n (start+76) u m
     else PolicyOp.Answer text domain s v pc m false :=
   code.index.run layout image (code.secondCheck.pass image hit ok) active (by decide) ptr size value
 
 private theorem pathByte (code : BaseOp.ByteCall (loadLinked text 0) site slot byte)
     (leaf : Link.Leaf text byte rsByteBytes) (hit : Link.AtPC text domain s fuel site w m)
-    (active : Active domain v w pc m) (idx : w 19 = index) (inside : slot < 1208)
+    (active : Active domain v w pc m) (idx : w 19 = index) (inside : slot < 1224)
     (above : v 2 ≤ v 11) (separate : p+len ≤ base v ∨ v 2 ≤ p)
     (mapped : Mapped domain 24 (v 11)) (wire : Mapped domain len p)
     (input : OperandReader (v 11) p len m (b::tail)) :
@@ -94,16 +94,16 @@ private theorem pathByte (code : BaseOp.ByteCall (loadLinked text 0) site slot b
   exact fun j lo hi => byteRAM.keep (by omega) (by omega)
 
 theorem PathReadCode.fields (code : PathReadCode (loadLinked text 0) start byte operand)
-    (leaf : Link.Leaf text byte rsByteBytes) (hit : Link.AtPC text domain s fuel (start+69) w m)
+    (leaf : Link.Leaf text byte rsByteBytes) (hit : Link.AtPC text domain s fuel (start+76) w m)
     (active : Active domain v w pc m) (idx : w 19 = index)
     (above : v 2 ≤ v 11) (separate : p+len ≤ base v ∨ v 2 ≤ p)
     (mapped : Mapped domain 24 (v 11)) (wire : Mapped domain len p)
     (input : OperandReader (v 11) p len m (mode::packed::sel::tail)) :
     let a := pathRAM v len mode packed sel tail m
     ∃ n u, Active domain v u pc a ∧ u 19 = index ∧
-      readLE a 1 (base v+87) = mode.toNat ∧ readLE a 1 (base v+86) = packed.toNat ∧
-      readLE a 1 (base v+85) = sel.toNat ∧ OperandReader (v 11) p len a tail ∧
-      Link.AtPC text domain s n (start+84) u a := by
+      readLE a 1 (base v+103) = mode.toNat ∧ readLE a 1 (base v+102) = packed.toNat ∧
+      readLE a 1 (base v+101) = sel.toNat ∧ OperandReader (v 11) p len a tail ∧
+      Link.AtPC text domain s n (start+91) u a := by
   have image := leaf.toImage
   obtain ⟨_, a, i, ok, x, rd, step⟩ :=
     pathByte code.modeCall leaf hit active idx (by decide) above separate mapped wire input

@@ -30,15 +30,15 @@ variable {domain : Nat → Prop} {v : Registers} {pc p len pos start d addr hash
 
 theorem Operands.routes (code : Operands text bytes addr start l hashPC eqPC slicePC)
     (other : b.toNat / 16 ≠ 2 ∧ b.toNat / 16 ≠ 5 ∧ b.toNat / 16 ≠ 11) :
-    handler b = 161 ∨ sharedFamily (b.toNat / 16) ∨
-      (b.toNat / 16 = 3 ∧ handler b = 206) ∨ Special text start b bs := by
-  have all : handler b = 161 ∨ sharedFamily (b.toNat / 16) ∨
-      (b.toNat / 16 = 3 ∧ handler b = 206) ∨ b.toNat / 16 = 1 ∨ b.toNat / 16 = 9 ∨
+    handler b = 440 ∨ sharedFamily (b.toNat / 16) ∨
+      (b.toNat / 16 = 3 ∧ handler b = 145) ∨ Special text start b bs := by
+  have all : handler b = 440 ∨ sharedFamily (b.toNat / 16) ∨
+      (b.toNat / 16 = 3 ∧ handler b = 145) ∨ b.toNat / 16 = 1 ∨ b.toNat / 16 = 9 ∨
       b.toNat / 16 = 10 ∨ (b.toNat / 16 = 12 ∧ b ≠ 0xcf) :=
     (show ∀ i : Fin 256, let h := UInt8.ofFin i
       i.val / 16 ≠ 2 ∧ i.val / 16 ≠ 5 ∧ i.val / 16 ≠ 11 →
-        handler h = 161 ∨ sharedFamily (i.val / 16) ∨
-        (i.val / 16 = 3 ∧ handler h = 206) ∨ i.val / 16 = 1 ∨ i.val / 16 = 9 ∨
+        handler h = 440 ∨ sharedFamily (i.val / 16) ∨
+        (i.val / 16 = 3 ∧ handler h = 145) ∨ i.val / 16 = 1 ∨ i.val / 16 = 9 ∨
         i.val / 16 = 10 ∨ (i.val / 16 = 12 ∧ h ≠ 0xcf) by
       unfold sharedFamily
       decide +kernel) b.toFin other
@@ -53,49 +53,45 @@ theorem Operands.scan (code : Operands text bytes addr start l hashPC eqPC slice
     (headers : Headers text bytes addr start)
     (entry : Ready s v (ptr start)) (ram : Covers s m domain) (h : Caller domain v pc p len)
     (input : OperandReader (v 12) p len m (b::bs)) (scan : v 11 ≠ 0)
-    (bound : v 10+360 ≤ 2^64) (field : Mapped domain 8 (v 10+352))
-    (pointer : readLE (consumed v len b bs m) 8 (v 10+352) = d) (pool : d ≠ 0)
     (rom : Constants domain v addr bytes m)
     (other : b.toNat / 16 ≠ 2 ∧ b.toNat / 16 ≠ 5 ∧ b.toNat / 16 ≠ 11)
     (nonnull : b.toNat / 16 = 3 → p ≠ 0)
     (dir : ReleaseControl.Directory) (current : Option Nat) (depth : Nat) :
     OperandStep text domain s v pc p len m (ReleaseRange.physical dir current depth b bs) := by
   rcases code.routes (bs := bs) other with marked | shared | ⟨family, route⟩ | special
-  · have done := headers.toPacked.scan entry ram h input bound field pointer pool scan
+  · have done := headers.scanHeader entry ram h input scan
       rom.toRodata rom.protectedTable
     rw [Routed, if_pos marked] at done
     rw [ReleaseRange.physical, done.1 dir current depth]
     exact ⟨_, h.consumedOutside, done.2⟩
   · rw [shared_physical dir current depth shared]
-    exact code.shared.scan code.switch headers entry ram h input scan bound field pointer pool
+    exact code.shared.scan code.switch headers entry ram h input scan
       rom shared
   · obtain ⟨_, _, frame, rd, _, hit⟩ := code.switch.scan headers entry ram h input scan
-      bound field pointer pool rom route
+      rom route
     rw [family] at hit
     rw [Slice.physical dir current depth family]
     exact code.slice.run h hit frame (h.afterHeader input) h.consumedOutside rd (nonnull family)
-  exact special.scan code.switch headers entry ram h input scan bound field pointer pool rom
+  exact special.scan code.switch headers entry ram h input scan rom
     dir current depth
 
 theorem Operands.preflight (code : Operands text bytes addr start l hashPC eqPC slicePC)
     (headers : Headers text bytes addr start)
     (entry : Ready s v (ptr start)) (ram : Covers s m domain) (h : Caller domain v pc p len)
     (input : OperandReader (v 12) p len m (b::bs)) (scan : v 11 ≠ 0)
-    (bound : v 10+360 ≤ 2^64) (field : Mapped domain 8 (v 10+352))
-    (pointer : readLE (consumed v len b bs m) 8 (v 10+352) = d) (pool : d ≠ 0)
     (rom : Constants domain v addr bytes m)
     (other : b.toNat / 16 ≠ 2 ∧ b.toNat / 16 ≠ 5 ∧ b.toNat / 16 ≠ 11)
     (nonnull : b.toNat / 16 = 3 → p ≠ 0)
     {fs : List Native.Scan.Saved} (state : ScanState v m ⟨pos, len, fs⟩)
     (ok : Native.Scan.Valid wire.length ⟨pos, len, fs⟩)
     (wireAt : Native.rangeBytes wire pos len = b::bs)
-    (apart : v 12+472 ≤ v 2-256 ∨ v 2 ≤ v 12)
+    (apart : v 12+472 ≤ v 2-288 ∨ v 2 ≤ v 12)
     (grammar : Native.Scan.Grammar) (dir : ReleaseControl.Directory) (current : Option Nat)
     (read : grammar.read = ReleaseRange.physical dir current) :
     OperandReply text domain s v pc p m wire (grammar.step wire ⟨pos, len, fs⟩) := by
   refine OperandStep.preflight grammar ?_ state ok wireAt input apart
   rw [read]
-  exact code.scan headers entry ram h input scan bound field pointer pool rom other nonnull
+  exact code.scan headers entry ram h input scan rom other nonnull
     dir current _
 
 end

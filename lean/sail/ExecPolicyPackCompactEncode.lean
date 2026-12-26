@@ -20,7 +20,7 @@ private theorem temp (h : Active domain v w pc m) (i x : Nat) (reg : volatile i 
   h.keep (.put_reg _ _ _ reg) fun _ _ _ => rfl
 
 private theorem Code.single (code : Code (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+325) w m) (active : Active domain v w pc m)
+    (hit : Link.AtPC text domain s fuel (policy+273) w m) (active : Active domain v w pc m)
     {b : UInt8} (value : w 13 = b.toNat) :
     Encoded text domain s v pc policy m [b] := by
   have := active.stack.top
@@ -66,10 +66,10 @@ private theorem marker.value (high : w 11 = n-n%256)
   split <;> decide
 
 private theorem Code.mark (code : Code (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+889) w m) (active : Active domain v w pc m)
+    (hit : Link.AtPC text domain s fuel (policy+749) w m) (active : Active domain v w pc m)
     (word : Word w n) :
     let k := if n < 4294967296 then 5 else 9
-    ∃ f, Active domain v (put w 13 k) pc m ∧ Link.AtPC text domain s f (policy+965) (put w 13 k) m := by
+    ∃ f, Active domain v (put w 13 k) pc m ∧ Link.AtPC text domain s f (policy+832) (put w 13 k) m := by
   have size := code.high w
   simp only [word.2.2.2.2] at size
   dsimp only
@@ -84,7 +84,7 @@ private theorem Code.mark (code : Code (loadLinked text 0) policy) (image : Link
     (by decide) (code.nine w)⟩
 
 private theorem Code.multi (code : Code (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+889) w m) (active : Active domain v w pc m)
+    (hit : Link.AtPC text domain s fuel (policy+749) w m) (active : Active domain v w pc m)
     (word : Word w n) (valid : n < 2^64) :
     Encoded text domain s v pc policy m
       (if n ≤ 65535 then 253 :: (VM.bigEndian n 2).reverse
@@ -126,7 +126,7 @@ private theorem Code.multi (code : Code (loadLinked text 0) policy) (image : Lin
     (field rv).2 (by decide) (by decide)
 
 theorem Code.encode (code : Code (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+323) w m) (active : Active domain v w pc m)
+    (hit : Link.AtPC text domain s fuel (policy+271) w m) (active : Active domain v w pc m)
     (word : Word w n) (valid : n < 2^64) :
     Encoded text domain s v pc policy m (ReleaseWords.compact n.toUInt64) := by
   have branch := code.threshold w

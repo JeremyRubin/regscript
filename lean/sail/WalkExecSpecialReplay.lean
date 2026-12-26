@@ -18,12 +18,12 @@ variable {dir : ReleaseControl.Directory} {definition : Option Nat}
 
 /-- Any successfully framed instruction other than a success marker
     reaches a handler and partitions its input into physical spans. -/
-theorem frameFacts {v : Registers} {f : ReleaseControl.Frame}
+theorem frameFacts {f : ReleaseControl.Frame}
     (read : ReleaseControl.frame dir definition loops b tail = some f)
     (live : f ≠ .ordinary .success) :
-    Pending (poolBase v) b ∧ (f.physical tail).partitions tail := by
-  refine ⟨⟨by intro h; unfold poolBase at h; omega, ?_⟩, ReleaseControl.frame_parts _ _ _ _ _ _ read⟩
-  intro _ marked
+    Pending b ∧ (f.physical tail).partitions tail := by
+  refine ⟨?_, ReleaseControl.frame_parts _ _ _ _ _ _ read⟩
+  intro marked
   exact live (Option.some.inj (read.symm.trans (packed_frame dir definition loops tail marked)))
 
 theorem specialSuffix

@@ -28,7 +28,7 @@ variable {f : Suspended} {fs : List Suspended}
 theorem AtPop.unwind (run : AtPop text domain s v caller pc m site owner fs.length)
     (code : ReturnCode (loadLinked text 0) site) (image : Link.Image text)
     (entry : DequeCaller domain v caller pc) (stack : ReturnStack v m (f::fs))
-    (programBase : readLE m 8 (v 10+80) = origin) (fits : origin+f.first < 2^64) :
+    (programBase : readLE m 8 (v 10+72) = origin) (fits : origin+f.first < 2^64) :
     let a := returnRAM v m fs.length origin f
     ReturnStack v a fs ∧ Resumed v a origin f ∧
       AfterPop text domain s v caller pc a site owner f.batch := by
@@ -40,7 +40,7 @@ theorem AtPop.unwind (run : AtPop text domain s v caller pc m site owner fs.leng
   have := entry.top
   have := entry.machine
   have := entry.high
-  have base : readLE (popCount v m fs.length) 8 (v 10+80) = origin :=
+  have base : readLE (popCount v m fs.length) 8 (v 10+72) = origin :=
     (read_same _ _ (fun k lo hi => popCount.keep (by omega))).trans programBase
   obtain ⟨_, restored, saved⟩ := popped.reload code image entry stack.pop.2 limit idx slot base fits
   have masked := Driver.masks (site := site) (n := fs.length) restored code image
@@ -53,7 +53,7 @@ theorem AtLoop.unwind (loop : AtLoop text domain s v caller pc m site owner)
     (code : ExecEntry (loadLinked text 0) site start)
     (check : ReturnCode (loadLinked text 0) site) (image : Link.Image text)
     (entry : DequeCaller domain v caller pc) (stack : ReturnStack v m (f::fs))
-    (programBase : readLE m 8 (v 10+80) = origin) (fits : origin+f.first < 2^64) :
+    (programBase : readLE m 8 (v 10+72) = origin) (fits : origin+f.first < 2^64) :
     if returnReady v m f then
       let a := returnRAM v m fs.length origin f
       ReturnStack v a fs ∧ Resumed v a origin f ∧

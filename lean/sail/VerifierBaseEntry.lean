@@ -10,14 +10,14 @@ open Verifier
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem base_op_layout : BaseOp.Layout code 5192 := by
+theorem base_op_layout : BaseOp.Layout code 3851 := by
   constructor <;> intro op w <;> rfl
 
-theorem base_op_entry : BaseOp.Entry code 5192 := by
+theorem base_op_entry : BaseOp.Entry code 3851 := by
   refine ⟨base_op_layout, ?_, ?_⟩ <;> intro op w <;> rfl
 
 theorem base_op_table {domain : Nat → Prop} {m : RAM}
-    (rom : Link.Rodata domain dataAddress rodata m) : BaseOp.Table domain m 5192 :=
+    (rom : Link.Rodata domain dataAddress rodata m) : BaseOp.Table domain m 3851 :=
   BaseOp.Table.ofData rom (by decide +kernel) (by decide +kernel)
 
 run_cmd auditExecution (allowPlatform := true)

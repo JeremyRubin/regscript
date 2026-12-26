@@ -28,26 +28,26 @@ theorem BaseHandler.vectorPrepare
     (fee : FeeCode (loadLinked e.text 0) start)
     (code : VectorCallCode (loadLinked e.text 0) start writer)
     (services : InstalledServices e svc)
-    (caller : SliceCaller e v (e.start+356) b a)
+    (caller : SliceCaller e v (e.start+248) b a)
     (abi : BaseArgs e.v v e.start b)
-    (frame : HashOp.Active e.domain v u (e.start+356) a)
-    (slots : HashSlots e v u 32) (size : readLE a 1 (HashOp.base v+1192) = width)
-    (returned : SegmentReturn e s u (start+43) lengths storage k pos rest a calls cursor out) :
+    (frame : HashOp.Active e.domain v u (e.start+248) a)
+    (slots : HashSlots e v u 48) (size : HashOp.Width u width)
+    (returned : SegmentReturn e s u (start+38) lengths storage k pos rest a calls cursor out) :
     VectorResult e svc s lengths storage k pos rest b start width calls cursor
       (out.bind fun (parts, st) => vectorFee parts st) := by
   cases out with
   | none =>
     obtain ⟨m, answer, saved, kept⟩ := returned
-    obtain ⟨_, _, live, failed, step⟩ := slots.resume abi frame answer saved
+    obtain ⟨_, _, live, failed, _, step⟩ := slots.resume abi frame answer saved
     exact handler.hashReject (caller.keep (saved.spills slots.toSegmentArgs)) kept
       (length.reject layout handler.move.image step live failed)
   | some value =>
     obtain ⟨parts, st⟩ := value
     obtain ⟨m, work, current, answer, count⟩ := returned
-    obtain ⟨_, _, live, ok, step⟩ := slots.resume abi frame answer current.saved
+    obtain ⟨_, _, live, ok, reg, step⟩ := slots.resume abi frame answer current.saved
     have kept := caller.keep (current.saved.spills slots.toSegmentArgs)
     exact handler.chargeVector layout length fee code services kept abi slots current
-      (slots.width abi current.saved size) live ok count step
+      (by unfold HashOp.Width; rw [reg]; exact size) live ok count step
 
 end
 

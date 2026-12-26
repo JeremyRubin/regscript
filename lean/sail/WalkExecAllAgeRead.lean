@@ -41,7 +41,7 @@ theorem WriteState.ageRead
       data.operand state.current entry
     rw [ready.head] at active
     exact active
-  have inside : e.caller 11+(e.activation.origin e.dir)+(pos+bs.length) ≤ e.v 2-256 ∨
+  have inside : e.caller 11+(e.activation.origin e.dir)+(pos+bs.length) ≤ e.v 2-288 ∨
       e.v 2+22576 ≤ e.caller 11+(e.activation.origin e.dir) :=
     data.bytes.outside.imp_left (Nat.le_trans (Nat.add_le_add_left window.2 _))
   have := caller.sp

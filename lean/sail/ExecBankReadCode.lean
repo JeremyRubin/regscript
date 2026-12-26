@@ -43,7 +43,7 @@ def pair (op : Alu) (w : Registers) (hi lo : Nat) :=
 
 structure Lookup (code : List Insn) (helper : Nat) : Prop where
   pool : ∀ op w, runSegment code op 3 helper w =
-    .read 8 (op.plus (w 10) 352) fun addr =>
+    .read 8 (op.plus (w 10) 344) fun addr =>
     .read 4 (op.plus addr 1540) fun n =>
       let t := put (put w 14 addr) 15 (op.signed 32 n)
       if t 11 ≥ t 15 then .tail (address (helper+47)) t else .tail (address (helper+3)) t
@@ -103,21 +103,20 @@ structure Charge (code : List Insn) (helper : Nat) : Prop where
 
 structure Code (code : List Insn) (start helper : Nat) : Prop extends
     Lookup code helper, Length code helper, Charge code helper where
-  setup : ∀ op w, runSegment code op 5 (start+36) w =
+  setup : ∀ op w, runSegment code op 4 (start+248) w =
     let t := put w 8 (op.plus (w 13) 0)
-    .read 8 (op.plus (w 2) 8) fun age =>
-      let t := put (put t 12 age) 13 (op.plus (w 2) 16)
-      let t := put t 18 (op.plus (w 10) 0)
-      .tail (address (start+41)) (put t 11 (op.plus (w 9) 0))
-  call : Replay.callTarget code (start+41) = some (address helper)
-  check : ∀ w, runSegment code rv 1 (start+43) w =
-    if w 10 = 0 then .tail (address (start+53)) w else .tail (address (start+44)) w
-  write : ∀ op w, runSegment code op 5 (start+44) w =
-    .read 8 (op.plus (w 2) 16) fun ptr =>
-    .read 8 (op.plus (w 2) 24) fun len =>
+    let t := put t 13 (op.plus (w 2) 8)
+    let t := put t 18 (op.plus (w 10) 0)
+    .tail (address (start+252)) (put t 12 (op.plus (w 9) 0))
+  call : Replay.callTarget code (start+252) = some (address helper)
+  check : ∀ w, runSegment code rv 1 (start+254) w =
+    if w 10 = 0 then .tail (address (start+72)) w else .tail (address (start+255)) w
+  write : ∀ op w, runSegment code op 5 (start+255) w =
+    .read 8 (op.plus (w 2) 8) fun ptr =>
+    .read 8 (op.plus (w 2) 16) fun len =>
       let t := put (put w 12 ptr) 13 len
       let t := put t 10 (op.plus (w 18) 0)
-      .tail (address (start+228)) (put t 11 (op.plus (w 8) 0))
+      .tail (address (start+290)) (put t 11 (op.plus (w 8) 0))
 
 end
 

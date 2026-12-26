@@ -16,13 +16,13 @@ variable {text bytes : List Nat} {domain : Nat → Prop} {s : Cpu} {v w : Regist
 /-- The upper slot holds the LOAD32 word. The lower slot is used by
     LOADCOMPACT. Both enter the length setup with the span in a2. -/
 def Writer (code : List Insn) (policy : Nat) : Prop :=
-  ∀ w, runSegment code rv 16 (policy+822) w =
-    emit rv (w 2+544) (w 10) (.tail (address (policy+838))
+  ∀ w, runSegment code rv 16 (policy+679) w =
+    emit rv (w 2+544) (w 10) (.tail (address (policy+695))
       (put (diffRegs rv w (w 10)) 12 (rv.plus (w 2) 560)))
 
-theorem write (code : ResultCode (loadLinked text 0) bytes addr policy)
+theorem write (code : ResultCode (loadLinked text 0) policy)
     (move : Move.Code (loadLinked text 0) policy operand writer) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+838) w m)
+    (hit : Link.AtPC text domain s fuel (policy+695) w m)
     (frame : Frame domain v w pc m) (machine : w 8 = v 10) (dst : w 9 = v 13)
     (pointer : w 12 = ptr) (value : SourceOp.Borrow domain m ptr (ReleaseWords.word x)) :
     ∃ n u, Move.Write domain v u pc policy m ptr (ReleaseWords.word x) ∧
@@ -36,20 +36,20 @@ theorem write (code : ResultCode (loadLinked text 0) bytes addr policy)
   exact args.fixed i (by simp [volatile]; omega) (by omega) (by simp [slots]; omega)
 
 theorem Writer.run (code : Writer (loadLinked text 0) policy)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+822) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+679) w m)
     (frame : Frame domain v w pc m) (machine : w 8 = v 10) (dst : w 9 = v 13)
     (number : w 10 = x) :
     let a := output (base v+544) m x false
     ∃ u, Frame domain v u pc a ∧ u 8 = v 10 ∧ u 9 = v 13 ∧ u 12 = base v+560 ∧
       SourceOp.Borrow domain a (base v+560) (ReleaseWords.word x) ∧
-      Link.AtPC text domain s (fuel+16) (policy+838) u a := by
+      Link.AtPC text domain s (fuel+16) (policy+695) u a := by
   have := frame.stack.top
   have := frame.stack.fits 2
   have room : base v+544+24 < 2^64 := by omega
   let u := put (diffRegs rv w x) 12 (base v+560)
   have held : Frame domain v u pc m := by
     unfold u diffRegs
-    iterate 9 refine Frame.put ?_ _ _ (by decide)
+    iterate 8 refine Frame.put ?_ _ _ (by decide)
     exact frame
   refine ⟨u, held.keep (.refl _) (fun _ lo _ => output.keep (by omega)), machine, dst, rfl,
     output.value room (fun k lo hi => frame.stack.mapped k (by omega) (by omega)), ?_⟩

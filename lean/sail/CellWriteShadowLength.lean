@@ -17,11 +17,11 @@ variable {domain : Nat → Prop} {v w t r u : Registers} {s : Cpu} {m a z : RAM}
 
 structure ShadowReady (domain : Nat → Prop) (v w : Registers) (pc : Nat) (m : RAM)
     (d index n shadow : Nat) : Prop extends Frame domain v w pc m where
-  len : w 8 = n
-  reg : w 9 = index
-  pool : w 13 = d
-  bit : w 18 = 2 ^ index
-  ptr : w 19 = shadow
+  len : w 13 = n
+  reg : w 11 = index
+  pool : w 14 = d
+  bit : w 8 = 2 ^ index
+  ptr : w 9 = shadow
 
 def setLength (m : RAM) (shadow index n : Nat) := storeLE m 2 (shadow + 2 * index) n
 
@@ -48,13 +48,13 @@ theorem ShadowCode.setLength (code : ShadowCode (loadLinked text 0) cell) (image
     (ready : ShadowReady domain v w pc m d index n shadow)
     (small : index < 15) (bound : n ≤ 520) (storage : Region domain v shadow 7830) :
     let a := CellWrite.setLength m shadow index n
-    ∃ t, Frame domain v t pc a ∧ t 13 = d ∧ t 18 = 2 ^ index ∧
+    ∃ t, Frame domain v t pc a ∧ t 14 = d ∧ t 8 = 2 ^ index ∧
       Link.AtPC text domain s (fuel+3) (cell+34) t a := by
   have atSlot := Shadow.lengthSlot storage small
   have := atSlot.room
   have keep (op : Alu) :
-      Fixed w (lengthRegs op w (w 19)) ∧ lengthRegs op w (w 19) 9 = op.plus (w 19) (op.left (w 9) 1) :=
-    ⟨((Fixed.refl w).put 9 _ (by decide)).put 9 _ (by decide), rfl⟩
+      Fixed w (lengthRegs op w (w 9)) ∧ lengthRegs op w (w 9) 11 = op.plus (w 9) (op.left (w 11) 1) :=
+    ⟨((Fixed.refl w).put 11 _ (by decide)).put 11 _ (by decide), rfl⟩
   refine ⟨_, (ready.toFrame.move (keep rv).1).storeHalf atSlot n, ready.pool, ready.bit, ?_⟩
   apply hit.then_segment image (by decide)
   rw [code.length]

@@ -37,7 +37,7 @@ theorem PrefixCode.program (code : PrefixCode (loadLinked text 0) start)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+37) w m)
     (cap : w 6 = 4000000) (item : WitnessItem domain m (w 12+16) wire bytes)
     (bound : bytes ≤ 4000000) :
-    ∃ n t, Link.AtPC text domain s n (start+42) t m ∧ Scratch w t ∧ t 17 = w 17 := by
+    ∃ n t, Link.AtPC text domain s n (start+42) t m ∧ Scratch w t ∧ t 17 = w 17 ∧ t 5 = bytes := by
   have := item.room
   let u := put w 5 bytes
   have check : Link.AtPC text domain s (fuel+2) (start+39) u m := by
@@ -50,10 +50,10 @@ theorem PrefixCode.program (code : PrefixCode (loadLinked text 0) start)
   rw [show u 5 = bytes from rfl] at branch
   by_cases empty : bytes = 0
   · rw [if_pos empty] at branch
-    exact ⟨_, _, check.then_tail image (by decide) branch, fun i x _ _ => if_neg x, rfl⟩
+    exact ⟨_, _, check.then_tail image (by decide) branch, fun i x _ _ => if_neg x, rfl, rfl⟩
   rw [if_neg empty] at branch
   have next := check.then_tail image (by decide) branch
-  refine ⟨fuel+5, put u 6 wire, ?_, ?_, rfl⟩
+  refine ⟨fuel+5, put u 6 wire, ?_, ?_, rfl, rfl⟩
   · apply next.then_segment image (k := 2) (by decide)
     rw [code.pointer, show u 12 = w 12 from rfl,
       show rv.plus (w 12) 16 = w 12+16 from Nat.mod_eq_of_lt (by omega)]
@@ -66,14 +66,14 @@ theorem PrefixCode.program (code : PrefixCode (loadLinked text 0) start)
 theorem PrefixCode.substitute (code : PrefixCode (loadLinked text 0) start)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+42) w m)
     (pool : w 15 ≠ 0) (bound : w 14 ≤ 4000000) :
-    Link.AtPC text domain s (fuel+5) (start+50) (wireRegs rv w) m := by
+    Link.AtPC text domain s (fuel+5) (start+47) (wireRegs rv w) m := by
   have branch := code.pool rv w
   rw [if_neg pool] at branch
   have next := hit.then_tail image (by decide) branch
   have test := code.wire rv w
   dsimp only at test
   have size : wireRegs rv w 5 = w 14 := Nat.mod_eq_of_lt (by omega : w 14 < 2^64)
-  rw [size, show wireRegs rv w 14 = 4000000 from rfl, if_pos bound] at test
+  rw [size, show wireRegs rv w 14 = 4000000 from rfl, if_neg (Nat.not_lt.mpr bound)] at test
   exact next.then_tail image (by decide) test
 
 end

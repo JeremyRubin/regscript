@@ -1,5 +1,5 @@
 import ExecPolicyPairRun
-import WalkLoopCharge
+import WalkCharges
 
 /-! Charging a pair preserves both borrowed operands, the frame
   descriptors and the packed-mode pointer. -/
@@ -27,7 +27,7 @@ theorem Span.paid (span : Span domain v m offset i xs) (top : base v+624 = v 2)
 theorem machinePaid (data : VerifyMachine domain v m work) (next : Work) :
     VerifyMachine domain v (receipt v m next) next := by
   refine ⟨data.above, data.room, data.mapped, ?_, ?_, ?_⟩
-  · rw [read_same 8 (v 10+352) (fun k lo hi => receipt_outside v m next k (by omega))]
+  · rw [read_same 8 (v 10+344) (fun k lo hi => receipt_outside v m next k (by omega))]
     exact data.packed
   · unfold receipt
     rw [read_disjoint _ _ _ _ _ _ (by omega)]

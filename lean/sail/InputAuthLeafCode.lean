@@ -1,7 +1,7 @@
 import InputAuthCode
 
 /-! Verify_input bounds the control length and reads the tag at the
-  beginning of the control span. Two tests implement the leaf bitmap. -/
+  beginning of the control span. Only the declared leaf is accepted. -/
 namespace RegScript.RV64.SailProof.Input
 
 noncomputable section
@@ -13,31 +13,22 @@ def controlBound (op : Alu) (w : Registers) :=
   put (put (put w 13 4096) 13 (op.plus 4096 1)) 17 (op.plus 0 0)
 
 def controlMask (op : Alu) (w : Registers) :=
-  put (put w 13 (op.mask (w 14) 31)) 29 (op.plus 0 1)
+  put (put w 13 (op.mask (w 14) 31)) 30 (op.plus 0 1)
 
-def tagIndex (op : Alu) (w : Registers) (b : Nat) :=
-  let t := put (put w 9 b) 13 (op.plus b (2^64-0xdb))
-  put (put t 29 (op.plus 0 28)) 17 (op.plus 0 0)
-
-def tagBitmap (op : Alu) (w : Registers) :=
-  let t := put (put w 29 0x10004000) 29 (op.plus 0x10004000 1)
-  let t := put t 13 (op.right (t 29) (w 13 % 64))
-  put t 13 (op.mask (t 13) 1)
+def tagRegs (op : Alu) (w : Registers) (b : Nat) :=
+  put (put w 13 b) 17 (op.plus 0 0xdb)
 
 structure AuthLeafCode (code : List Insn) (start : Nat) : Prop where
-  bound : ∀ op w, runSegment code op 4 (start+110) w =
+  bound : ∀ op w, runSegment code op 4 (start+105) w =
     let t := controlBound op w
-    if t 13 < w 14 then .tail (address (start+262)) t else .tail (address (start+114)) t
-  mask : ∀ op w, runSegment code op 3 (start+114) w =
+    if t 13 < w 14 then .tail (address (start+194)) t else .tail (address (start+109)) t
+  mask : ∀ op w, runSegment code op 3 (start+109) w =
     let t := controlMask op w
-    if t 13 ≠ t 29 then .tail (address (start+262)) t else .tail (address (start+117)) t
-  index : ∀ op w, runSegment code op 5 (start+117) w =
-    .read 1 (op.plus (w 6) 0) fun b =>
-    let t := tagIndex op w b
-    if t 29 < t 13 then .tail (address (start+262)) t else .tail (address (start+122)) t
-  bitmap : ∀ op w, runSegment code op 5 (start+122) w =
-    let t := tagBitmap op w
-    if t 13 = 0 then .tail (address (start+262)) t else .tail (address (start+127)) t
+    if t 13 ≠ t 30 then .tail (address (start+194)) t else .tail (address (start+112)) t
+  tag : ∀ op w, runSegment code op 3 (start+112) w =
+    .read 1 (op.plus (w 5) 0) fun b =>
+    let t := tagRegs op w b
+    if b ≠ t 17 then .tail (address (start+193)) t else .tail (address (start+115)) t
 
 end
 

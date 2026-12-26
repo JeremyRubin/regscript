@@ -18,7 +18,7 @@ structure Args (v : Registers) (pc : Nat) (sel : UInt8) : Prop where
   link : v 1 = address pc
   back : address pc < 2^64
   selector : v 11 = sel.toNat
-  machine : v 10+360 ≤ 2^64
+  machine : v 10+352 ≤ 2^64
   room : v 12+16 ≤ 2^64
 
 def output (v : Registers) (p len : Nat) (m : RAM) :=
@@ -44,7 +44,7 @@ theorem Args.target (abi : Args v pc sel) (saved : Preserved v w) :
   rw [saved 1 rfl, abi.link, target_aligned abi.back (by unfold address origin; omega)]
 
 theorem Code.oneByte (code : Code (loadLinked text 0) source) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (source+28) w m)
+    (hit : Link.AtPC text domain s fuel (source+30) w m)
     (abi : Args v pc sel) (saved : Preserved v w)
     (out : w 13 = v 12) (ptr : w 11 = p) (one : w 10 = 1) :
     Back text domain s v pc 1 (output v p 1 m) := by
@@ -57,7 +57,7 @@ theorem Code.oneByte (code : Code (loadLinked text 0) source) (image : Link.Imag
   exact Link.Reaches.store ptr (Link.Reaches.store one (Link.Reaches.tail _ _ _ _))
 
 theorem Code.writeSpan (code : Code (loadLinked text 0) source) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (source+116) w m)
+    (hit : Link.AtPC text domain s fuel (source+17) w m)
     (abi : Args v pc sel) (saved : Preserved v w)
     (out : w 13 = v 12) (ptr : w 10 = p) (size : w 11 = len) :
     Back text domain s v pc 1 (output v p len m) := by
@@ -70,7 +70,7 @@ theorem Code.writeSpan (code : Code (loadLinked text 0) source) (image : Link.Im
   exact Link.Reaches.store ptr (Link.Reaches.store size (Link.Reaches.tail _ _ _ _))
 
 theorem Code.missing (code : Code (loadLinked text 0) source) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (source+141) w m)
+    (hit : Link.AtPC text domain s fuel (source+158) w m)
     (abi : Args v pc sel) (saved : Preserved v w) :
     Back text domain s v pc 0 m := by
   have step := code.reject w

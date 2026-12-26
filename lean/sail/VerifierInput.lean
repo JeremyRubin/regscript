@@ -33,15 +33,15 @@ theorem input_epilogue : Input.Epilogue code inputBase :=
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem input_workspace : Input.WorkspaceCode code 3151 := by
+theorem input_workspace : Input.WorkspaceCode code 2195 := by
   constructor <;> intro op w <;> rfl
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem input_resume : Input.ResumeCode code inputBase 3151 := by
+theorem input_resume : Input.ResumeCode code inputBase 2195 := by
   exact ⟨fun _ _ => rfl, fun _ _ => rfl, by decide +kernel⟩
 
-theorem input_finish : Input.FinishCode code inputBase 3151 :=
+theorem input_finish : Input.FinishCode code inputBase 2195 :=
   ⟨input_resume, input_workspace, input_epilogue⟩
 
 end

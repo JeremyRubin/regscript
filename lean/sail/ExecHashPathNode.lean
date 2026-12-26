@@ -14,7 +14,7 @@ variable {domain : Nat → Prop} {text : List Nat} {v w t : Registers} {m a : RA
   {pc start fuel source take index width size : Nat} {mode packed sel : UInt8}
 
 theorem PathArgs.keep (args : PathArgs domain v w pc m index width size mode)
-    (held : Preserved w t) (same : ∀ i, base v+1208 ≤ i → i < v 2 → a i = m i) :
+    (held : Preserved w t) (same : ∀ i, base v+1224 ≤ i → i < v 2 → a i = m i) :
     PathArgs domain v t pc a index width size mode :=
   ⟨args.toFrame.keep held same, (held 9 rfl).trans args.machine, (held 8 rfl).trans args.dst,
     (held 18 rfl).trans args.len, (held 19 rfl).trans args.idx, (held 21 rfl).trans args.high,
@@ -39,13 +39,13 @@ private theorem pathMask.boundWord (packed : UInt8) :
   exact pathMask.value (by have := packed.toNat_lt; omega)
 
 private theorem PathNodeCode.check (code : PathNodeCode (loadLinked text 0) start source take)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+84) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+91) w m)
     (active : Active domain v w pc m) (idx : w 19 = index)
-    (field : readLE m 1 (base v+86) = packed.toNat) :
+    (field : readLE m 1 (base v+102) = packed.toNat) :
     let t := pathLimit rv w packed.toNat
     Active domain v t pc m ∧ t 19 = index ∧ t 21 = packed.toNat/32 ∧ t 10 = packed.toNat ∧
       Link.AtPC text domain s (fuel+7)
-        (if index < 256^(1+packed.toNat/32) then start+91 else start+353) t m := by
+        (if index < 256^(1+packed.toNat/32) then start+98 else start+287) t m := by
   have := active.stack.top
   have := active.stack.fits 2
   refine ⟨?_, idx, Nat.shiftRight_eq_div_pow _ _, rfl, ?_⟩
@@ -53,7 +53,7 @@ private theorem PathNodeCode.check (code : PathNodeCode (loadLinked text 0) star
     iterate 6 refine Active.put ?_ _ _ (by decide)
     exact active
   apply hit.then_segment image (by decide)
-  rw [code.limit, idx, active.sp, show rv.plus (base v) 86 = base v+86 from Nat.mod_eq_of_lt (by omega)]
+  rw [code.limit, idx, active.sp, show rv.plus (base v) 102 = base v+102 from Nat.mod_eq_of_lt (by omega)]
   refine Link.Reaches.load (fun i lo hi => active.stack.mapped i (by omega) (by omega)) field ?_
   have mask : pathLimit rv w packed.toNat 11 + 1 = 256^(1+packed.toNat/32) :=
     pathMask.boundWord packed
@@ -65,14 +65,14 @@ private theorem PathNodeCode.check (code : PathNodeCode (loadLinked text 0) star
   exact Link.Reaches.tail _ _ _ _
 
 private theorem PathNodeCode.decode (code : PathNodeCode (loadLinked text 0) start source take)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+91) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+98) w m)
     (active : Active domain v w pc m) (idx : w 19 = index)
     (high : w 21 = packed.toNat/32) (field : w 10 = packed.toNat)
-    (selector : readLE m 1 (base v+85) = sel.toNat)
-    (flags : readLE m 1 (base v+87) = mode.toNat) :
+    (selector : readLE m 1 (base v+101) = sel.toNat)
+    (flags : readLE m 1 (base v+103) = mode.toNat) :
     ∃ t, PathArgs domain v t pc m index (1+packed.toNat/32) (1+packed.toNat%32) mode ∧
       t 11 = sel.toNat ∧ Link.AtPC text domain s (fuel+6)
-        (if sel = 0xff then start+269 else start+97) t m := by
+        (if sel = 0xff then start+253 else start+104) t m := by
   let t := pathDecode rv w sel.toNat mode.toNat
   have := active.stack.top
   have := active.stack.fits 2
@@ -87,8 +87,8 @@ private theorem PathNodeCode.decode (code : PathNodeCode (loadLinked text 0) sta
     exact active.toFrame
   refine ⟨t, ⟨frame, active.machine, active.dst, len, idx, high.trans (by omega), rfl⟩, rfl, ?_⟩
   apply hit.then_segment image (by decide)
-  rw [code.select, active.sp, show rv.plus (base v) 85 = base v+85 from Nat.mod_eq_of_lt (by omega),
-    show rv.plus (base v) 87 = base v+87 from Nat.mod_eq_of_lt (by omega)]
+  rw [code.select, active.sp, show rv.plus (base v) 101 = base v+101 from Nat.mod_eq_of_lt (by omega),
+    show rv.plus (base v) 103 = base v+103 from Nat.mod_eq_of_lt (by omega)]
   refine Link.Reaches.load (fun i lo hi => active.stack.mapped i (by omega) (by omega)) selector ?_
   refine Link.Reaches.load (fun i lo hi => active.stack.mapped i (by omega) (by omega)) flags ?_
   dsimp only
@@ -97,15 +97,15 @@ private theorem PathNodeCode.decode (code : PathNodeCode (loadLinked text 0) sta
 
 theorem PathNodeCode.validate (code : PathNodeCode (loadLinked text 0) start source take)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+84) w m)
+    (hit : Link.AtPC text domain s fuel (start+91) w m)
     (active : Active domain v w pc m) (idx : w 19 = index)
-    (flags : readLE m 1 (base v+87) = mode.toNat)
-    (field : readLE m 1 (base v+86) = packed.toNat)
-    (selector : readLE m 1 (base v+85) = sel.toNat) :
+    (flags : readLE m 1 (base v+103) = mode.toNat)
+    (field : readLE m 1 (base v+102) = packed.toNat)
+    (selector : readLE m 1 (base v+101) = sel.toNat) :
     if index < 256^(1+packed.toNat/32) then
       ∃ t, PathArgs domain v t pc m index (1+packed.toNat/32) (1+packed.toNat%32) mode ∧
         t 11 = sel.toNat ∧ Link.AtPC text domain s (fuel+7+6)
-          (if sel = 0xff then start+269 else start+97) t m
+          (if sel = 0xff then start+253 else start+104) t m
     else PolicyOp.Answer text domain s v pc m false := by
   obtain ⟨frame, same, high, value, next⟩ := code.check image hit active idx field
   split <;> rename_i ok

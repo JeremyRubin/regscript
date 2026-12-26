@@ -15,7 +15,7 @@ variable {text : List Nat} {domain : Nat → Prop} {s : Cpu} {m a : RAM}
 
 def PrefixFailure (text : List Nat) (domain : Nat → Prop) (s : Cpu)
     (start : Nat) (r : Registers) (m : RAM) :=
-  ∃ n t, Link.AtPC text domain s n (start+47) t m ∧ Preserved r t
+  ∃ n t, Link.AtPC text domain s n (start+100) t m ∧ Preserved r t
 
 theorem PrefixFailure.before (fail : PrefixFailure text domain s start w m)
     (same : Preserved r w) : PrefixFailure text domain s start r m := by
@@ -80,7 +80,7 @@ theorem PrefixCode.largeWire (code : PrefixCode (loadLinked text 0) start)
   have test := code.wire rv w
   dsimp only at test
   have size : wireRegs rv w 5 = w 14 := Nat.mod_eq_of_lt word
-  rw [size, show wireRegs rv w 14 = 4000000 from rfl, if_neg large] at test
+  rw [size, show wireRegs rv w 14 = 4000000 from rfl, if_pos (by omega)] at test
   refine ⟨_, _, next.then_tail image (by decide) test, ?_⟩
   intro i quiet
   have temp : i ≠ 5 ∧ i ≠ 14 := by simp [volatile] at quiet; omega
@@ -88,7 +88,7 @@ theorem PrefixCode.largeWire (code : PrefixCode (loadLinked text 0) start)
 
 theorem PrefixCode.badSizes (code : PrefixCode (loadLinked text 0) start)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+17) w m)
-    (pool : w 15 ≠ 0) (word : w 14 < 2^64)
+    (pool : 4000000 < w 14 → w 15 ≠ 0) (word : w 14 < 2^64)
     (first : WitnessItem domain m (w 12) stream len)
     (program : WitnessItem domain m (w 12+16) wire bytes)
     (bad : ¬ (1 + itemSize len ≤ 4000000 ∧ bytes ≤ 4000000 ∧ w 14 ≤ 4000000)) :
@@ -103,8 +103,9 @@ theorem PrefixCode.badSizes (code : PrefixCode (loadLinked text 0) start)
       have kept := same.trans other
       have balance := kept 15 (by decide) (by decide) (by decide)
       have wireSize := kept 14 (by decide) (by decide) (by decide)
-      exact (code.largeWire image checked (by rwa [balance]) (by rwa [wireSize])
-        (by rw [wireSize]; exact fun small => bad ⟨partialFits, decoded, small⟩)).before kept.preserved
+      have tooLarge : ¬ w 14 ≤ 4000000 := fun small => bad ⟨partialFits, decoded, small⟩
+      exact (code.largeWire image checked (by rw [balance]; exact pool (by omega))
+        (by rwa [wireSize]) (by rwa [wireSize])).before kept.preserved
     exact (code.largeProgram image priced cap second decoded).before same.preserved
   exact code.largeStream image hit first partialFits
 

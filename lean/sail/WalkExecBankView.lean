@@ -40,7 +40,7 @@ theorem BankView.branchSource (data : BankView domain v m lengths storage banks)
     (regs : CallRegisters v m workspace width file)
     (code : SourceOp.AccessCode (loadLinked text 0) source)
     (arena : ArenaSpace domain v workspace slots width)
-    (entry : DequeCaller domain v caller back) (endPtr : workspace+(4080+15*width) < 2^64)
+    (entry : DequeCaller domain v caller back) (endPtr : workspace+(3080+15*width) < 2^64)
     (args : TableArgs domain v w) (call : ExecCall v w site owner) :
     Conditional.Resolve text domain w m source ord sel (SourceOp.value file banks ord sel) := by
   intro a t s fuel pc same machine dest common image hit abi input
@@ -48,7 +48,7 @@ theorem BankView.branchSource (data : BankView domain v m lengths storage banks)
     call.branchRead args same i sp (by omega)
   have := entry.low
   have := args.sp
-  change t 12 = w 2-80-80+8 at dest
+  change t 12 = w 2-112+56 at dest
   have scratch : v 2-writerDepth ≤ t 12 ∧ t 12+16 ≤ v 2 := by omega
   have ptr := machine.trans call.machine
   exact common.read code image hit abi input entry arena (regs.control arena entry change)

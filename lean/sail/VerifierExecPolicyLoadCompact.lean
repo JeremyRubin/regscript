@@ -10,7 +10,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem policy_load_compact_code : PolicyOp.LoadCompact.Code text 6361 3285 := by
+theorem policy_load_compact_code : PolicyOp.LoadCompact.Code text 4778 2303 := by
   refine ⟨compact_leaf, ?_, ?_, ?_, ?_, ?_⟩ <;> intros <;> rfl
 
 run_cmd auditExecution (allowPlatform := true)

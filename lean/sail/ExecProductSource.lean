@@ -48,7 +48,7 @@ def Loaded (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v w : Registers)
 theorem ReadCode.fetch (code : ReadCode (loadLinked text 0) product site byte source)
     (layout : Layout (loadLinked text 0) product) (leaf : Link.Leaf text byte rsByteBytes)
     (hit : Link.AtPC text domain s fuel site w a) (active : Context domain v w pc a)
-    (room : v 10+360 ≤ 2^64) (above : v 2 ≤ v 11)
+    (room : v 10+352 ≤ 2^64) (above : v 2 ≤ v 11)
     (header : Mapped domain 24 (v 11)) (wire : Mapped domain len p)
     (apart : p+len ≤ base v ∨ v 2 ≤ p) (input : OperandReader (v 11) p len a (sel::bs))
     (writes : Updates v a m) (resolve : Resolve text domain s v pc site source m sel x) :

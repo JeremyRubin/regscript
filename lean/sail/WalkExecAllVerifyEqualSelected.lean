@@ -33,14 +33,14 @@ theorem BaseHandler.equalSelected
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (abi : BaseArgs e.v t e.start b)
     (mapped : Mapped e.domain 1648 (BaseOp.base t))
-    (active : BaseOp.EqualActive e.domain t u (e.start+356) m)
+    (active : BaseOp.EqualActive e.domain t u (e.start+248) m)
     (first : readLE m 8 (BaseOp.base t+536) = ptr)
     (left : readLE m 8 (BaseOp.base t+544) = xs.length)
     (x : SourceOp.Borrow e.domain m ptr xs)
     (cx : SourceOp.MeterClear (t 10) ptr xs.length)
     (apart : ptr+xs.length ≤ BaseOp.base t ∨ t 2 ≤ ptr) (small : xs.length ≤ 520)
     (target : u 10 = t 10) (out : u 12 = BaseOp.base t+16)
-    (input : SourceOp.Args u (sites.base+464) sel)
+    (input : SourceOp.Args u (sites.base+285) sel)
     (hit : Link.AtPC e.text e.domain s fuel sites.source u m) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s
       ((SourceOp.value (dispatchState st).registers (dispatchState st).banks k.ids.head? sel).bind

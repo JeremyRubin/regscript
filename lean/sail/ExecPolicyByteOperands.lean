@@ -21,13 +21,13 @@ variable {source operand addr p len : Nat} {l r : UInt8} {bs : Bytes}
 private theorem FetchCode.secondRead (code : FetchCode (loadLinked text 0) policy operand)
     (reader : SourceOp.OperandCode (loadLinked text 0) operand source)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+97) w a) (active : Active domain v w pc a)
+    (hit : Link.AtPC text domain s fuel (policy+30) w a) (active : Active domain v w pc a)
     (data : VerifyMachine domain v m work)
     (header : Mapped domain 24 (v 11)) (above : v 2 ≤ v 11) (below : v 11+24 ≤ v 10)
     (wire : Mapped domain len p) (input : OperandReader (v 11) p len a (r::bs))
     (apart : p+len ≤ base v ∨ v 2 ≤ p)
     (writes : Scratch v a m) (left : Span domain v a 560 i xs) (keep : Retained v i xs)
-    (resolve : Resolve text domain s v pc (policy+97) 544 source m r y) :
+    (resolve : Resolve text domain s v pc (policy+30) 544 source m r y) :
     Result text domain s v pc policy p len m work bs (some xs) y := by
   let z := OperandReader.advance (v 11) len (r::bs) 1 a
   have cursor : OperandReader (v 11) p len z bs := input.skip (k := 1) (by simp)
@@ -60,14 +60,14 @@ private theorem FetchCode.secondRead (code : FetchCode (loadLinked text 0) polic
 theorem FetchCode.run (code : FetchCode (loadLinked text 0) policy operand)
     (reader : SourceOp.OperandCode (loadLinked text 0) operand source)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+89) w a) (active : Active domain v w pc a)
+    (hit : Link.AtPC text domain s fuel (policy+22) w a) (active : Active domain v w pc a)
     (op : v 12 = kind.code.toNat) (empty : Span domain v a 544 0 [])
     (data : VerifyMachine domain v m work)
     (header : Mapped domain 24 (v 11)) (above : v 2 ≤ v 11) (below : v 11+24 ≤ v 10)
     (wire : Mapped domain len p) (input : OperandReader (v 11) p len a (l::following kind r bs))
     (apart : p+len ≤ base v ∨ v 2 ≤ p) (writes : Scratch v a m)
-    (first : Resolve text domain s v pc (policy+89) 560 source m l x)
-    (second : Resolve text domain s v pc (policy+97) 544 source m r y) :
+    (first : Resolve text domain s v pc (policy+22) 560 source m l x)
+    (second : Resolve text domain s v pc (policy+30) 544 source m r y) :
     Result text domain s v pc policy p len m work bs x (rightValue kind y) := by
   let z := OperandReader.advance (v 11) len (l::following kind r bs) 1 a
   have cursor : OperandReader (v 11) p len z (following kind r bs) :=
@@ -114,8 +114,8 @@ theorem Linked.run (linked : Linked text bytes addr policy operand source)
     (wire : Mapped domain len p) (input : OperandReader (v 11) p len m (l::following kind r bs))
     (apart : p+len ≤ base v ∨ v 2 ≤ p)
     (rom : Link.Rodata domain addr bytes m) (safe : addr+bytes.length ≤ base v ∨ v 2 ≤ addr)
-    (first : Resolve text domain s v pc (policy+89) 560 source m l x)
-    (second : Resolve text domain s v pc (policy+97) 544 source m r y) :
+    (first : Resolve text domain s v pc (policy+22) 560 source m l x)
+    (second : Resolve text domain s v pc (policy+30) 544 source m r y) :
     Result text domain s v pc policy p len m work bs x (rightValue kind y) := by
   have table := linked.target (m := saved v m) (domain := domain)
     ⟨rom.mapped, fun j hj => (saved.keep stack.room (by omega)).trans (rom.bytes j hj)⟩ kind

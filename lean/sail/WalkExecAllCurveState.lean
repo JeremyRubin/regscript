@@ -23,8 +23,8 @@ private theorem installCurve
     (ready : WriteState e lengths storage k pos rest st h work calls cursor)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
-    (same : ∀ i, i < e.v 10+328 ∨ e.v 10+352 ≤ i → r i = h i)
-    (curve : Link.Curve e.domain r (e.v 10+328) d) (safe : DescriptorSafe e r) :
+    (same : ∀ i, i < e.v 10+320 ∨ e.v 10+344 ≤ i → r i = h i)
+    (curve : Link.Curve e.domain r (e.v 10+320) d) (safe : DescriptorSafe e r) :
     WriteState e lengths storage k pos rest {st with curve := d} r work calls cursor := by
   have position : readLE r 8 (e.v 10+56) = cursor :=
     (read_same _ _ (fun i lo hi => same i (by omega))).trans ready.stream.position
@@ -59,7 +59,7 @@ theorem BaseHandler.curveReject
     (call : EffectCall e.v t e.start 35) (held : PolicyRead e.v m z)
     (scratch : PolicyOp.Pair.Scratch t src m)
     (debit : h = src ∨ ∃ next, h = receipt t src next)
-    (answer : PolicyOp.Answer e.text e.domain back t (e.start+538) h false) :
+    (answer : PolicyOp.Answer e.text e.domain back t (e.start+430) h false) :
     e.result none back := by
   obtain ⟨read, spills⟩ := curveReads handler.ctrl.entry call held scratch debit
   have code := handler.control
@@ -76,12 +76,12 @@ theorem BaseHandler.curveFinish
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (call : EffectCall e.v t e.start 35) (held : PolicyRead e.v m z)
     (enough : cost ≤ (dispatchState st).remaining)
-    (answer : PolicyOp.Answer e.text e.domain back t (e.start+538) r true)
+    (answer : PolicyOp.Answer e.text e.domain back t (e.start+430) r true)
     (current : readLE h 8 (t 11+16) = pos+1+(args++rest).length-rest.length)
     (scratch : PolicyOp.Pair.Scratch t src m)
     (charge : h = src ∧ cost = 0 ∨ h = receipt t src (bodyCost (Batch.unitCost work) cost))
-    (outside : ∀ i, i < t 10+328 ∨ t 10+352 ≤ i → r i = h i)
-    (curve : Link.Curve e.domain r (t 10+328) d) (safe : DescriptorSafe e r) :
+    (outside : ∀ i, i < t 10+320 ∨ t 10+344 ≤ i → r i = h i)
+    (curve : Link.Curve e.domain r (t 10+320) d) (safe : DescriptorSafe e r) :
     e.live (invariant e (Cells e lengths storage)) k (pos+1+args.length) rest
       {dispatchState st with remaining := (dispatchState st).remaining-cost, curve := d} back := by
   have entry := handler.ctrl.entry

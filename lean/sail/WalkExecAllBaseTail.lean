@@ -1,9 +1,8 @@
 import WalkExecAllBase
-import Link.Tail
+import ExecBaseCalls
 
 /-! The base HASH, PATH, CHAIN and short SLICE handlers restore their
-  caller registers and tail-call the linked handler. SLICE checks the
-  pool first and changes the operation argument to the short form. -/
+  caller registers and tail-call the linked handler. SLICE changes the operation argument to the short form. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
@@ -20,39 +19,6 @@ variable {e : Main} {k : Scope} {base pos cursor : Nat} {b : UInt8} {args rest :
   {defs : List Routine} {data : Payload}
 
 variable {domain : Nat → Prop} {text : List Nat} {site pc fuel dest hash slice : Nat}
-
-/-- The non-null pool selects the packed operand grammar. -/
-def PoolCheck (code : List Insn) (site fallback : Nat) :=
-  ∀ op r, runSegment code op 2 site r =
-    .read 8 (op.plus (r 8) 352) fun pool =>
-      if pool = 0 then .tail (address fallback) (put r 10 pool)
-      else .tail (address (site+2)) (put r 10 pool)
-
-theorem PoolCheck.packed {fallback : Nat}
-    (code : PoolCheck (loadLinked text 0) site fallback) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel site r m) (active : BaseOp.Active domain t r pc m)
-    (pool : BaseOp.Packed domain t m) :
-    Link.AtPC text domain s (fuel+2) (site+2) (put r 10 (readLE m 8 (t 10+352))) m := by
-  apply hit.then_segment image (by decide)
-  have := pool.room
-  rw [code rv, active.machine, show rv.plus (t 10) 352 = t 10+352 from Nat.mod_eq_of_lt (by omega)]
-  refine Link.Reaches.load pool.mapped rfl ?_
-  rw [if_neg pool.pool]
-  exact Link.Reaches.tail _ _ _ _
-
-structure BaseForward (code : List Insn) (site dest : Nat) : Prop where
-  setup : ∀ op r, runSegment code op 12 site r =
-    let u := put (put (put r 10 (op.plus (r 8) 0)) 11 (op.plus (r 18) 0)) 13 (op.plus (r 9) 0)
-    Spill.restore op (r 2) (fun v =>
-      .tail (address (site+12)) (put v 2 (op.plus (v 2) 1648))) BaseOp.slots u
-  jump : Link.tailTarget code (site+12) = some (address dest)
-
-structure BaseTails (code : List Insn) (base hash slice : Nat) : Prop where
-  hashing : BaseForward code (base+21) hash
-  packed : PoolCheck code (base+156) (base+305)
-  short : ∀ op r, runSegment code op 1 (base+158) r =
-    .tail (address (base+159)) (put r 12 (op.plus 0 48))
-  slicing : BaseForward code (base+159) slice
 
 private theorem reload {slots : List (Nat × Nat)} {endAt : Link.Exit} {next : Registers → Trace}
     (frame : BaseOp.Frame domain t r pc m) (sub : slots ⊆ BaseOp.slots)
@@ -118,10 +84,9 @@ theorem BaseEntry.tail (h : BaseEntry e base k pos b args rest s w t r m work ca
   dsimp only
   by_cases short : b.toNat/16 = 3
   · rw [short] at hit
-    have next := code.packed.packed image hit h.active h.packed
-    have entry := next.then_tail image (by decide) (code.short rv _)
+    have entry := hit.then_tail image (by decide) (code.short rv _)
     obtain ⟨u, save, machine, reader, kind, dst, done⟩ := code.slicing.run image entry
-      ⟨(h.active.put 10 _ (by decide)).put 12 _ (by decide),
+      ⟨h.active.put 12 _ (by decide),
        h.active.machine, h.active.dest, h.active.reader⟩
     rw [if_pos short, if_pos short]
     exact ⟨u, _, save, machine, reader, kind, dst, done⟩

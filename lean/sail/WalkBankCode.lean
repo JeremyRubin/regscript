@@ -21,19 +21,19 @@ def layout : Helper :=
     by decide, by decide, by decide⟩
 
 def arguments (op : Alu) (w : Registers) :=
-  put (put w 10 (op.plus (w 18) 0)) 12 (op.plus (w 13) 0)
+  put w 12 (op.plus (w 13) 0)
 
 structure Entry (code : List Insn) (start site : Nat) : Prop where
-  dst : ∀ op w, runSegment code op 2 (start+528) w =
+  dst : ∀ op w, runSegment code op 2 (start+417) w =
     let t := put w 12 (op.plus 0 15)
-    if w 8 ≠ op.plus 0 15 then .tail (address (start+570)) t else .tail (address (start+530)) t
-  reject : ∀ op w, runSegment code op 2 (start+530) w =
-    .tail (address (start+545)) (put w 10 (op.plus 0 0))
-  mode : ∀ op w, runSegment code op 3 (start+570) w =
+    if w 8 = op.plus 0 15 then .tail (address (start+63)) t else .tail (address (start+419)) t
+  reject : ∀ op w, runSegment code op 2 (start+63) w =
+    .tail (address (start+437)) (put w 10 (op.plus 0 0))
+  mode : ∀ op w, runSegment code op 2 (start+419) w =
     let t := arguments op w
-    if w 14 = 0 then .tail (address (start+576)) t else .tail (address (start+573)) t
-  call : Replay.callTarget code (start+573) = some (address site)
-  back : ∀ w, runSegment code rv 1 (start+575) w = .tail (address (start+545)) w
+    if w 14 = 0 then .tail (address (start+472)) t else .tail (address (start+421)) t
+  call : Replay.callTarget code (start+421) = some (address site)
+  back : ∀ w, runSegment code rv 1 (start+423) w = .tail (address (start+437)) w
 
 def initial (op : Alu) (w : Registers) :=
   let t := put (put (put w 18 (op.plus (w 12) 0)) 8 (op.plus (w 11) 0)) 9 (op.plus (w 10) 0)
@@ -98,7 +98,7 @@ structure Relative (code : List Insn) (site word cursor : Nat) : Prop where
   selector : Batch.WordSite code (site+44) (site+73) word 0
   distance : Batch.WordSite code (site+49) (site+73) word 8
   setup : ∀ op w, runSegment code op 7 (site+54) w =
-    .read 8 (op.plus (w 9) 352) fun d =>
+    .read 8 (op.plus (w 9) 344) fun d =>
     .read 4 (op.plus (w 2) 0) fun src =>
     .read 4 (op.plus (w 2) 8) fun arg =>
       runSegment code op 2 (site+59) (binding op w d src arg)

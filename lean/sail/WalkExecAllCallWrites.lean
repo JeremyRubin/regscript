@@ -17,7 +17,7 @@ variable {domain : Nat → Prop} {v w parent : Registers} {pc n p len : Nat}
 
 /-- Includes the reset of both masks at the outermost return. -/
 def CallWrites (v : Registers) (a m : RAM) :=
-  ∀ i, (i < v 2-256 ∨ v 2 ≤ i) → (i < v 2+10032 ∨ v 2+10036 ≤ i) →
+  ∀ i, (i < v 2-288 ∨ v 2 ≤ i) → (i < v 2+10032 ∨ v 2+10036 ≤ i) →
     (i < v 2+10056 ∨ v 2+10060 ≤ i) → (i < v 2+10088 ∨ v 2+10112 ≤ i) →
     (i < v 2+18392 ∨ v 2+22472 ≤ i) → a i = m i
 
@@ -36,7 +36,7 @@ theorem CallWrites.trans (later : CallWrites v z a) (earlier : CallWrites v a m)
 
 theorem CallWrites.machine (same : CallWrites v a m)
     (entry : DequeCaller domain v parent pc)
-    (i : Nat) (lo : v 10 ≤ i) (hi : i < v 10+360) : a i = m i := by
+    (i : Nat) (lo : v 10 ≤ i) (hi : i < v 10+352) : a i = m i := by
   have := entry.top
   have := entry.machine
   have := entry.high
@@ -50,7 +50,7 @@ theorem CallWrites.frames (same : CallWrites v a m)
     (read_same _ _ ?_).trans live.definition, live.count, live.limited, live.branches,
     fun nonempty => (read_same _ _ ?_).trans (live.active nonempty)⟩
   · intro i where_
-    change (v 2+10088+24 ≤ i ∧ i < v 2+10088+472) ∨ i = v 10+72 at where_
+    change (v 2+10088+24 ≤ i ∧ i < v 2+10088+472) ∨ i = v 10+64 at where_
     rcases where_ with loc | loc
     · exact same i (by omega) (by omega) (by omega) (by omega) (by omega)
     exact same.machine entry i (by omega) (by omega)

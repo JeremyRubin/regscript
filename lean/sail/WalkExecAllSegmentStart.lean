@@ -25,7 +25,7 @@ theorem BaseHandler.segmentStart
     (args : SegmentArgs e v)
     (current : SegmentState e v lengths storage k pos rest st m a work calls cursor [])
     (frame : SegmentOp.Frame e.domain v (put v 2 (SegmentOp.base v)) pc m)
-    (hit : Link.AtPC e.text e.domain s fuel (start+14) (put v 2 (SegmentOp.base v)) m) :
+    (hit : Link.AtPC e.text e.domain s fuel (start+13) (put v 2 (SegmentOp.base v)) m) :
     if 64 < v 14 ∨ st.remaining < VM.units (v 14) then SegmentFailed e s v pc a
     else if v 14 = 0 then
       SegmentReturn e s v pc lengths storage k pos rest a calls cursor (some ([],st))
@@ -33,7 +33,7 @@ theorem BaseHandler.segmentStart
       SegmentState e v lengths storage k pos rest
         {st with remaining := st.remaining-VM.units (v 14)}
         z a (bodyCost work (VM.units (v 14))) calls cursor [] ∧
-      SegmentOp.Live e.domain v w pc z 0 0 ∧ Link.AtPC e.text e.domain s n (start+62) w z := by
+      SegmentOp.Live e.domain v w pc z 0 0 ∧ Link.AtPC e.text e.domain s n (start+40) w z := by
   have entry := handler.ctrl.entry
   have := entry.top
   have := entry.high
@@ -66,9 +66,8 @@ theorem BaseHandler.segmentStart
   rename_i nonempty
   rw [if_neg nonempty] at answer
   have paid := current.debit (cost := VM.units (v 14)) handler args (by omega)
-  have stored := paid.store handler args args.stack (by omega) (.inl (by omega)) (v 12+24)
   obtain ⟨n, w, live, next⟩ := answer
-  exact ⟨_, w, n, stored, live, next⟩
+  exact ⟨_, w, n, paid, live, next⟩
 
 end
 

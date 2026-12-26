@@ -23,41 +23,41 @@ def pathDecode (op : Alu) (w : Registers) (sel mode : Nat) :=
   put (put t 12 (op.plus 0 255)) 18 (op.plus lo 1)
 
 def pathTake (op : Alu) (w : Registers) :=
-  let t := put (put w 10 (op.plus (w 9) 40)) 12 (op.plus (w 2) 104)
+  let t := put (put w 10 (op.plus (w 9) 40)) 12 (op.plus (w 2) 120)
   put t 11 (op.plus (w 18) 0)
 
 def pathSiblings (op : Alu) (w : Registers) :=
   let depth := op.mask (w 22) 127
   let t := put (put w 20 depth) 10 (op.plus (w 9) 40)
-  put (put t 11 (op.mul depth (w 18))) 12 (op.plus (w 2) 88)
+  put (put t 11 (op.mul depth (w 18))) 12 (op.plus (w 2) 104)
 
 structure PathNodeCode (code : List Insn) (start source take : Nat) : Prop where
-  limit : ∀ op w, runSegment code op 7 (start+84) w =
-    .read 1 (op.plus (w 2) 86) fun packed =>
+  limit : ∀ op w, runSegment code op 7 (start+91) w =
+    .read 1 (op.plus (w 2) 102) fun packed =>
       let t := pathLimit op w packed
-      if t 11 < w 19 then .tail (address (start+353)) t else .tail (address (start+91)) t
-  select : ∀ op w, runSegment code op 6 (start+91) w =
-    .read 1 (op.plus (w 2) 85) fun sel =>
-    .read 1 (op.plus (w 2) 87) fun mode =>
+      if t 11 < w 19 then .tail (address (start+287)) t else .tail (address (start+98)) t
+  select : ∀ op w, runSegment code op 6 (start+98) w =
+    .read 1 (op.plus (w 2) 101) fun sel =>
+    .read 1 (op.plus (w 2) 103) fun mode =>
       let t := pathDecode op w sel mode
-      if sel = t 12 then .tail (address (start+269)) t else .tail (address (start+97)) t
-  sourceSetup : ∀ op w, runSegment code op 2 (start+97) w =
-    .tail (address (start+99)) (put (put w 12 (op.plus (w 2) 104)) 10 (op.plus (w 9) 0))
-  sourceCall : Replay.callTarget code (start+99) = some (address source)
-  sourceCheck : ReadCheck code (start+101) (start+354)
-  jump : ∀ w, runSegment code rv 1 (start+102) w = .tail (address (start+275)) w
-  streamSetup : ∀ op w, runSegment code op 3 (start+269) w =
-    .tail (address (start+272)) (pathTake op w)
-  streamCall : Replay.callTarget code (start+272) = some (address take)
-  streamCheck : ReadCheck code (start+274) (start+354)
-  size : ∀ op w, runSegment code op 2 (start+275) w =
-    .read 8 (op.plus (w 2) 112) fun len =>
+      if sel = t 12 then .tail (address (start+253)) t else .tail (address (start+104)) t
+  sourceSetup : ∀ op w, runSegment code op 2 (start+104) w =
+    .tail (address (start+106)) (put (put w 12 (op.plus (w 2) 120)) 10 (op.plus (w 9) 0))
+  sourceCall : Replay.callTarget code (start+106) = some (address source)
+  sourceCheck : ReadCheck code (start+108) (start+288)
+  jump : ∀ w, runSegment code rv 1 (start+109) w = .tail (address (start+259)) w
+  streamSetup : ∀ op w, runSegment code op 3 (start+253) w =
+    .tail (address (start+256)) (pathTake op w)
+  streamCall : Replay.callTarget code (start+256) = some (address take)
+  streamCheck : ReadCheck code (start+258) (start+288)
+  size : ∀ op w, runSegment code op 2 (start+259) w =
+    .read 8 (op.plus (w 2) 128) fun len =>
       let t := put w 10 len
-      if len ≠ w 18 then .tail (address (start+353)) t else .tail (address (start+277)) t
-  siblingSetup : ∀ op w, runSegment code op 4 (start+277) w =
-    .tail (address (start+281)) (pathSiblings op w)
-  siblingCall : Replay.callTarget code (start+281) = some (address take)
-  siblingCheck : ReadCheck code (start+283) (start+354)
+      if len ≠ w 18 then .tail (address (start+287)) t else .tail (address (start+261)) t
+  siblingSetup : ∀ op w, runSegment code op 4 (start+261) w =
+    .tail (address (start+265)) (pathSiblings op w)
+  siblingCall : Replay.callTarget code (start+265) = some (address take)
+  siblingCheck : ReadCheck code (start+267) (start+288)
 
 structure PathArgs (domain : Nat → Prop) (v w : Registers) (pc : Nat) (m : RAM)
     (index width size : Nat) (mode : UInt8) : Prop extends Frame domain v w pc m where

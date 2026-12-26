@@ -26,7 +26,7 @@ private theorem resets {i : Nat} (away : i ∉ slots.map Prod.fst) :
     change Spill.reset caller xs (put w x.1 (caller x.1)) i = w i
     rw [ih away.2, put, if_neg away.1]
 
-private theorem restore {base : Nat} {exit : Exit} {next : Registers → Trace}
+theorem restore {base : Nat} {exit : Exit} {next : Registers → Trace}
     (saved : ∀ x ∈ slots, base+x.2 < 2^64 ∧ Mapped domain 8 (base+x.2) ∧
       readLE m 8 (base+x.2) = caller x.1)
     (tail : Reaches domain (next (Spill.reset caller slots w)) m exit) :

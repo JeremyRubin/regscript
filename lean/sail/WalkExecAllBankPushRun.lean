@@ -49,7 +49,7 @@ theorem WriteState.runPush {op : Nat}
   have := call.stack.top
   have := handler.space.room
   have sp : e.v 2-writerDepth+16 ≤ u 2 ∧ u 2+40 ≤ e.v 2 := by omega
-  have stack : PushOp.Stack e.domain u (start+316) := by
+  have stack : PushOp.Stack e.domain u (start+233) := by
     refine ⟨call.fits, call.args.link, by omega, ?_⟩
     unfold PushOp.base
     exact fun i lo hi => entry.stack i (by omega) (by omega)

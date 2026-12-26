@@ -1,8 +1,7 @@
 import WalkByte
 import BaseScan
 
-/-! The ordinary and packed paths call scan_base at different PCs.
-  They pass the same reader pointer and high nibble. -/
+/-! Pass the reader and high nibble to scan_base from the operand switch. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 
 open BatchId Verifier
@@ -13,7 +12,7 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 1200000
 
 def baseArgs (op : Alu) (w : Registers) :=
-  put (put w 10 (op.plus (w 12) 0)) 11 (op.plus (w 14) 0)
+  put (put w 10 (op.plus (w 12) 0)) 11 (op.plus (w 15) 0)
 
 def baseEntry (site : Nat) (w : Registers) :=
   put (baseArgs rv w) 1 (address (site+4))
@@ -53,9 +52,9 @@ theorem BaseCall.run (code : BaseCall (loadLinked text 0) site l)
     (scanner : Base.Scanner text bytes addr l)
     (hit : Link.AtPC text domain s fuel site w m) (frame : Frame domain v pc w m)
     (h : Caller domain v pc p len) (input : OperandReader (v 12) p len m bs)
-    (rom : Link.Rodata domain addr bytes m) (safe : 0x1b29c ≤ v 2-256 ∨ v 2 ≤ 0x1b28c)
-    (rd : w 12 = v 12) (upper : w 14 = b.toNat / 16) (atom : Wire.CScanBase.Atom)
-    (family : b.toNat / 16 = atom.family) (ordinary : b ≠ 0xcf) :
+    (rom : Link.Rodata domain addr bytes m) (safe : 0x193ac ≤ v 2-288 ∨ v 2 ≤ 0x1939c)
+    (rd : w 12 = v 12) (upper : w 15 = b.toNat / 16)
+    (family : b.toNat / 16 ∈ [0,4,6,7,13,14]) :
     ∃ cost t a, Frame domain v pc t a ∧ Outside v a m ∧
       ScanResult v p len a (t 10) (Wire.frame b bs) ∧
       Link.AtPC text domain s cost (site+4) t a := by
@@ -71,14 +70,14 @@ theorem BaseCall.run (code : BaseCall (loadLinked text 0) site l)
     change rv.plus (w 12) 0 = v 12
     rw [rd]; exact Nat.mod_eq_of_lt (h.fits 12)
   have op : u 11 = b.toNat / 16 := by
-    change rv.plus (w 14) 0 = b.toNat / 16
+    change rv.plus (w 15) 0 = b.toNat / 16
     rw [upper]; exact Nat.mod_eq_of_lt (by have := b.toNat_lt; omega)
   have r := h.baseResources (site := site) sp arg rfl (frame.nested_fits h.fits regs ready)
   have top := h.top
   have room := h.room
   have stack := r.top
   obtain ⟨cost, t, a, abi, kept, path, result⟩ :=
-    scanner.frame (v := u) first r (arg.symm ▸ input) rom (by omega) atom b op family ordinary
+    scanner.frame (v := u) first r (arg.symm ▸ input) rom (by omega) b op family
   refine ⟨cost, t, a, frame.keep (fun i ne q => (abi i q).trans (regs i ne q)) ?_,
     ?_, ?_, path⟩
   · intro i lo hi

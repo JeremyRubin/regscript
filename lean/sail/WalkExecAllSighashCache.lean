@@ -4,7 +4,7 @@ import Link.Digest
 import RegScript.ReleaseMachine
 
 /-! The SIGHASH site, flag mask and seven digest slots occupy Machine
-  bytes [96,325). Changing site invalidates the mask and leaves the slots
+  bytes [88,317). Changing site invalidates the mask and leaves the slots
   intact. A successful host reply fills one slot before its bit is set. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
@@ -15,15 +15,15 @@ set_option maxHeartbeats 500000
 
 open CSource.Sighash
 
-def SighashCache.slot (v : Registers) (i : Fin 7) : Nat := v 10 + 32 * i.val + 101
+def SighashCache.slot (v : Registers) (i : Fin 7) : Nat := v 10 + 32 * i.val + 93
 
 structure SighashCache (domain : Nat → Prop) (v : Registers) (m : RAM) (c : Cache) : Prop where
-  site : readLE m 4 (v 10+96) = c.site.toNat
-  mask : readLE m 1 (v 10+100) = c.mask.toNat
+  site : readLE m 4 (v 10+88) = c.site.toNat
+  mask : readLE m 1 (v 10+92) = c.mask.toNat
   borrow : ∀ i, SourceOp.Borrow domain m (SighashCache.slot v i) (c.slots i).val
 
 def SighashWrites (v : Registers) (a m : RAM) :=
-  ∀ k, k < v 10+96 ∨ v 10+325 ≤ k → a k = m k
+  ∀ k, k < v 10+88 ∨ v 10+317 ≤ k → a k = m k
 
 variable {domain : Nat → Prop} {v : Registers} {m a z : RAM} {c : Cache}
 
@@ -36,12 +36,12 @@ namespace SighashCache
 abbrev empty : Cache := ({} : ReleaseMachine.State).cache
 
 theorem slot.bounds (v : Registers) (i : Fin 7) :
-    v 10+101 ≤ slot v i ∧ slot v i+32 ≤ v 10+325 := by
+    v 10+93 ≤ slot v i ∧ slot v i+32 ≤ v 10+317 := by
   unfold slot
   omega
 
 theorem keep (old : SighashCache domain v m c)
-    (same : ∀ k, v 10+96 ≤ k → k < v 10+325 → a k = m k) :
+    (same : ∀ k, v 10+88 ≤ k → k < v 10+317 → a k = m k) :
     SighashCache domain v a c := by
   refine ⟨(read_same _ _ ?_).trans old.site, (read_same _ _ ?_).trans old.mask, ?_⟩
   · exact fun k lo hi => same k lo (by omega)
@@ -53,12 +53,12 @@ theorem keep (old : SighashCache domain v m c)
   exact fun k lo hi => same k (by omega) (by omega)
 
 theorem machine (old : SighashCache domain v m c)
-    (same : ∀ k, v 10 ≤ k → k < v 10+360 → a k = m k) :
+    (same : ∀ k, v 10 ≤ k → k < v 10+352 → a k = m k) :
     SighashCache domain v a c :=
   old.keep fun k lo hi => same k (by omega) (by omega)
 
 def selectRAM (v : Registers) (m : RAM) (c : Cache) (site : UInt32) :=
-  if site = c.site then m else storeLE (storeLE m 4 (v 10+96) site.toNat) 1 (v 10+100) 0
+  if site = c.site then m else storeLE (storeLE m 4 (v 10+88) site.toNat) 1 (v 10+92) 0
 
 theorem selectRAM.writes (v : Registers) (m : RAM) (c : Cache) (site : UInt32) :
     SighashWrites v (selectRAM v m c site) m := by
@@ -90,12 +90,12 @@ theorem outputWrites {i : Fin 7} {reply : Bytes}
 
 theorem outputMask (old : SighashCache domain v m c) {i : Fin 7} {reply : Bytes}
     (written : Link.outputRAM m (slot v i) 32 reply a) :
-    readLE a 1 (v 10+100) = c.mask.toNat := by
+    readLE a 1 (v 10+92) = c.mask.toNat := by
   have := slot.bounds v i
   exact (read_same _ _ fun k lo hi => written.1 k (by omega)).trans old.mask
 
 def publishRAM (v : Registers) (a : RAM) (mask : UInt8) :=
-  storeLE a 1 (v 10+100) mask.toNat
+  storeLE a 1 (v 10+92) mask.toNat
 
 theorem publishRAM.writes (v : Registers) (a : RAM) (mask : UInt8) :
     SighashWrites v (publishRAM v a mask) a :=
@@ -178,18 +178,18 @@ variable {domain : Nat → Prop} {v caller : Registers} {a m : RAM} {ticks : UIn
 /-- The machine clear covers every cache byte. The input fields and
     the two receipt stores avoid that interval. -/
 theorem debitRAM.sighashCache (stack : Stack domain base caller pc m)
-    (eq : a = setupRAM m base p env stream len wire bytes ticks)
-    (machine : v 10 = base+64) :
+    (eq : a = setupRAM m base p env stream len wire bytes)
+    (machine : v 10 = base+80) :
     SighashCache domain v (debitRAM a base bytes ticks) SighashCache.empty := by
   have := stack.top
   have := stack.room
-  have zero (n k : Nat) (lo : v 10+96 ≤ k) (hi : k+n ≤ v 10+325) :
+  have zero (n k : Nat) (lo : v 10+88 ≤ k) (hi : k+n ≤ v 10+317) :
       readLE (debitRAM a base bytes ticks) n k = readLE (fun _ => 0) n k := by
     refine read_same _ _ ?_
     intro j bottom top
     rw [debitRAM.same (by omega), eq]
-    unfold setupRAM machineRAM
-    iterate 9 rw [store_outside _ _ _ _ _ (by omega)]
+    unfold setupRAM
+    iterate 7 rw [store_outside _ _ _ _ _ (by omega)]
     exact if_pos (by omega)
   refine ⟨zero 4 _ (by omega) (by omega), zero 1 _ (by omega) (by omega), ?_⟩
   intro i

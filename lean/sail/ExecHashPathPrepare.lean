@@ -16,25 +16,25 @@ variable {domain : Nat → Prop} {v w t u : Registers} {s : Cpu} {m a z : RAM}
 
 theorem PathLoopCode.prepare (code : PathLoopCode (loadLinked text 0) start)
     (addressCode : PathAddressCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+446) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+396) w m)
     (live : PathLevel domain v w pc m index width size depth h)
-    (counter : Rounds.Counter m (base v+72) width)
+    (counter : Rounds.Counter m (base v+88) width)
     (low : 1 ≤ width) (high : width ≤ 8) (small : h ≤ 127) (fits : index < 2^64) :
     ∃ f u a, PathLevel domain v u pc a (index/2) width size depth h ∧
-      (∀ j, j < base v+64 ∨ base v+80 ≤ j → a j = m j) ∧
-      Rounds.Counter a (base v+72) width ∧
-      SourceOp.Borrow domain a (base v+72) (VM.bigEndian h width) ∧
-      SourceOp.Borrow domain a (base v+64) (VM.bigEndian (index/2) width) ∧
-      Link.AtPC text domain s f (start+454) u a := by
+      (∀ j, j < base v+80 ∨ base v+96 ≤ j → a j = m j) ∧
+      Rounds.Counter a (base v+88) width ∧
+      SourceOp.Borrow domain a (base v+88) (VM.bigEndian h width) ∧
+      SourceOp.Borrow domain a (base v+80) (VM.bigEndian (index/2) width) ∧
+      Link.AtPC text domain s f (start+404) u a := by
   have := live.stack.top
   have := live.stack.fits 2
-  let z := Rounds.setCounter m (base v+72) width h
+  let z := Rounds.setCounter m (base v+88) width h
   let t := put (put (put w 19 (index/2)) 10 (w 21)) 11 (index/2)
-  have step : Link.AtPC text domain s (fuel+4) (start+450) t z := by
+  have step : Link.AtPC text domain s (fuel+4) (start+400) t z := by
     apply hit.then_segment image (by decide)
     rw [code.height, live.idx, live.levelByte, live.height,
       show rv.right index 1 = index/2 from Nat.shiftRight_eq_div_pow _ _,
-      show rv.plus (base v+72+(width-1)) 0 = base v+72+(width-1) from Nat.mod_eq_of_lt (by omega),
+      show rv.plus (base v+88+(width-1)) 0 = base v+88+(width-1) from Nat.mod_eq_of_lt (by omega),
       show rv.byte h = h from Nat.mod_eq_of_lt (by omega)]
     dsimp only
     have := live.endByte

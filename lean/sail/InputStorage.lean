@@ -28,12 +28,12 @@ variable {domain : Nat → Prop} {r w : Registers} {dir : ReleaseControl.Directo
   {base p slots width wire len owner : Nat}
 
 theorem Storage.fresh (h : Storage domain r base p slots width wire len owner (storageBytes dir))
-    (stack : w 2 = base) (machine : w 10 = base+64) (arg : w 11 = wire) (room : inputStackDepth ≤ base) :
+    (stack : w 2 = base) (machine : w 10 = base+80) (arg : w 11 = wire) (room : inputStackDepth ≤ base) :
     FreshSources domain (dequeView w) owner dir (w 11) len dataAddress rodata.length p slots width ∧
       OutsideOutput r owner (storageBytes dir) ∧
-      (owner+storageBytes dir ≤ base ∨ base+544 ≤ owner) := by
+      (owner+storageBytes dir ≤ base ∨ base+512 ≤ owner) := by
   have bottom : dequeView w 2 = base-22576 := by change w 2-22576 = _; rw [stack]
-  have state : dequeView w 10 = base+64 := machine
+  have state : dequeView w 10 = base+80 := machine
   have gap := h.stack
   unfold OutsideInput at gap
   have outside : OutsideDeque (dequeView w) owner (storageBytes dir) :=

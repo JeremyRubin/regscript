@@ -29,7 +29,7 @@ structure ExecWire (domain : Nat → Prop) (v : Registers) (m : RAM) (p : Nat)
     (wire : List UInt8) : Prop where
   small : wire.length < 2^32
   range : p+wire.length < 2^64
-  outside : p+wire.length ≤ v 2-256 ∨ v 2+22576 ≤ p
+  outside : p+wire.length ≤ v 2-288 ∨ v 2+22576 ≤ p
   mapped : Mapped domain wire.length p
   bytes : ∀ i b, wire[i]? = some b → readLE m 1 (p + i) = b.toNat
 
@@ -51,9 +51,6 @@ theorem ExecWire.keep (data : ExecWire domain v m p wire)
   intro i b found
   have := (List.getElem?_eq_some_iff.mp found).choose
   exact (read_same _ _ (fun k lo hi => same k (by omega) (by omega))).trans (data.bytes i b found)
-
-def AwayFromWorkspace (workspace slots width p n : Nat) :=
-  p+n ≤ workspace ∨ workspace+workspaceSize slots width ≤ p
 
 theorem ExecWire.clear (data : ExecWire domain v m p wire)
     (space : ArenaSpace domain v workspace slots width)

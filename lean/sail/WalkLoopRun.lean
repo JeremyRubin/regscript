@@ -22,7 +22,7 @@ def ExecReply (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers
     ∃ a after, More text domain s v pc a ∧ Resident v a next ∧
       Counters v a after (calls+1) ∧ after.remaining.toNat = vm.work ∧
       after.spent = work.spent + (work.remaining.toNat-after.remaining.toNat).toUInt32 ∧
-      readLE a 1 (v 10+72) = 0 ∧ readLE a 1 (v 10+73) = 1
+      readLE a 1 (v 10+64) = 0 ∧ readLE a 1 (v 10+65) = 1
 
 variable {domain : Nat → Prop} {v : Registers} {pc p len start reader pos d addr : Nat}
   {m a : RAM} {text bytes : List Nat} {s : Cpu} {fs : List Saved} {ids : List Nat}
@@ -30,7 +30,7 @@ variable {domain : Nat → Prop} {v : Registers} {pc p len start reader pos d ad
 
 private theorem LoopStep.accept (code : LoopStep text start reader)
     (caller : Caller domain v pc p len) (stack : Stack domain v) (machine : Ordinals v)
-    (mapped : Mapped domain 1 (v 10+72)) (exec : v 11 = 0)
+    (mapped : Mapped domain 1 (v 10+64)) (exec : v 11 = 0)
     (small : fs.length < 36) (limited : ids.length < 4) (fits : len < 2^32)
     (fields : ExecStack v m fs ids) (sep : Separate v p len)
     (available : st.work = work.remaining.toNat) (nz : work.remaining.toNat ≠ 0)
@@ -42,8 +42,8 @@ private theorem LoopStep.accept (code : LoopStep text start reader)
   let final := bodyCost (Batch.unitCost work) (VM.units x.width.toNat)
   let out := receipt v m final
   have paid : ExecStack v out fs ids := fields.body sep (by omega) (by omega)
-  let ord := out (v 10+72)
-  have outer : readLE out 1 (v 10+72) = ord.toNat := by
+  let ord := out (v 10+64)
+  have outer : readLE out 1 (v 10+64) = ord.toNat := by
     rw [readLE, readLE, Nat.mul_zero, Nat.add_zero]
   have ret := code.enter accepted caller stack machine small limited fits paid.depth paid.count
     mapped outer
@@ -59,7 +59,7 @@ private theorem LoopStep.accept (code : LoopStep text start reader)
 
 private theorem LoopStep.priced (code : LoopStep text start reader)
     (caller : Caller domain v pc p len) (stack : Stack domain v) (machine : Ordinals v)
-    (mapped : Mapped domain 1 (v 10+72)) (exec : v 11 = 0)
+    (mapped : Mapped domain 1 (v 10+64)) (exec : v 11 = 0)
     (small : fs.length < 36) (limited : ids.length < 4) (fits : len < 2^32)
     (fields : ExecStack v m fs ids) (sep : Separate v p len)
     (available : st.work = work.remaining.toNat) (nz : work.remaining.toNat ≠ 0)
@@ -76,7 +76,7 @@ private theorem LoopStep.priced (code : LoopStep text start reader)
     rw [read] at parsed
     obtain ⟨_, _, body, hit⟩ := parsed
     have after := counters.read (bs := bs) caller sep
-    have charged := code.fee.execute code.toLoopEntry hit body exec
+    have charged := code.fee.execute code.toLoopEntry hit body exec (caller.fits 10)
       (fun _ => after.meter meter nz) sep .word64
     rw [charge, unit_remaining nz] at charged
     dsimp only
@@ -94,19 +94,10 @@ private theorem LoopStep.priced (code : LoopStep text start reader)
 theorem Headers.empty (headers : Headers text bytes addr start)
     (entry : Ready s v (ptr start)) (ram : Covers s m domain) (caller : Caller domain v pc p len)
     {b : UInt8} (input : OperandReader (v 12) p len m (b::bs)) (exec : v 11 = 0)
-    (bound : v 10+360 ≤ 2^64) (field : Mapped domain 8 (v 10+352))
-    (pointer : readLE (consumed v len b bs m) 8 (v 10+352) = d)
-    (normal : Pending d b) (meter : Meter domain v (consumed v len b bs m) work calls)
+    (meter : Meter domain v (consumed v len b bs m) work calls)
     (zero : work.remaining.toNat = 0) :
     Invalid text domain s v pc (consumed v len b bs m) := by
-  by_cases pool : d = 0
-  · rw [pool] at pointer normal
-    have result := headers.flat.run entry ram caller input bound field pointer (fun _ _ => meter)
-    rw [FlatResult, if_neg (normal.1 rfl)] at result
-    obtain ⟨_, _, _, hit⟩ := result
-    rw [if_neg (show ¬ v 11 ≠ 0 from fun ne => ne exec), Charged, if_pos zero] at hit
-    exact ⟨_, hit.2⟩
-  have result := headers.toPacked.execute entry ram caller input bound field pointer pool exec meter
+  have result := headers.executeHeader entry ram caller input exec meter
     (fun nz => False.elim (nz zero))
   rw [Executed, if_pos zero] at result
   exact ⟨_, result.2⟩
@@ -118,10 +109,10 @@ theorem execution_depth (fs : List Saved) : ifs fs + loops fs = fs.length := by
     by_cases branch : f.visitsLeft = 0 <;> simp [ifs, loops, branch] at * <;> omega
 
 private theorem LoopStep.funded (code : LoopStep text start reader)
-    (hit : AtHandler text domain s start pc v (fetched v p len d 0x50 bs)
-      (Batch.update v m (Batch.unitCost work) (calls+1)) (offset d 0x50))
+    (hit : AtHandler text domain s start pc v (fetched v p len 0x50 bs)
+      (Batch.update v m (Batch.unitCost work) (calls+1)) (handler 0x50))
     (caller : Caller domain v pc p len) (stack : Stack domain v) (machine : Ordinals v)
-    (mapped : Mapped domain 1 (v 10+72)) (exec : v 11 = 0)
+    (mapped : Mapped domain 1 (v 10+64)) (exec : v 11 = 0)
     (fits : len < 2^32) (depth : Native.Execute.ifs fs ≤ 32)
     (count : loops fs = ids.length) (limited : ids.length ≤ 4)
     (fields : ExecStack v m fs ids) (sep : Separate v p len)
@@ -146,11 +137,9 @@ theorem LoopStep.execute (code : LoopStep text start reader)
     (ram : Covers s m domain) (caller : Caller domain v pc p len)
     (stack : Stack domain v) (machine : Ordinals v)
     (input : OperandReader (v 12) p len m (0x50::bs)) (exec : v 11 = 0)
-    (bound : v 10+360 ≤ 2^64) (field : Mapped domain 8 (v 10+352))
-    (pointer : readLE (consumed v len 0x50 bs m) 8 (v 10+352) = d)
-    (table : d ≠ 0 → Link.Rodata domain addr bytes m ∧ Protected v)
-    (mapped : Mapped domain 1 (v 10+72)) (fits : len < 2^32)
-    (state : Resident v m ⟨pos, len, fs, ids⟩) (outer : readLE m 1 (v 10+72) = ids.headD 0)
+    (table : Link.Rodata domain addr bytes m ∧ Protected v)
+    (mapped : Mapped domain 1 (v 10+64)) (fits : len < 2^32)
+    (state : Resident v m ⟨pos, len, fs, ids⟩) (outer : readLE m 1 (v 10+64) = ids.headD 0)
     (depth : Native.Execute.ifs fs ≤ 32) (count : loops fs = ids.length) (limited : ids.length ≤ 4)
     (wireAt : Native.rangeBytes wire pos len = 0x50 :: bs)
     (meter : Meter domain v (consumed v len 0x50 bs m) work calls)
@@ -161,9 +150,8 @@ theorem LoopStep.execute (code : LoopStep text start reader)
   rw [repeat_execution ctx st wireAt input.remaining cursor count]
   by_cases zero : work.remaining.toNat = 0
   · rw [repeatExecution, if_pos (.inl (available.trans zero))]
-    exact ⟨_, headers.empty entry ram caller input exec bound field pointer
-      (repeat_pending d) meter zero⟩
-  have hit := headers.execute entry ram caller input bound field pointer exec (repeat_pending d)
+    exact ⟨_, headers.empty entry ram caller input exec meter zero⟩
+  have hit := headers.execute entry ram caller input exec repeat_pending
     meter zero safe table
   have fields : ExecStack v m fs ids :=
     ⟨state.depth, state.loops, state.frames, state.ids, outer⟩

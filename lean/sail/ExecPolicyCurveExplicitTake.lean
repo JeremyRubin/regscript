@@ -47,14 +47,14 @@ private theorem fieldCount (n : Nat) (small : n ≤ 66) :
 
 private theorem ExplicitCode.enter (code : ExplicitCode (loadLinked text 0) policy take)
     (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+426) w m) :
-    Link.AtPC text domain s (fuel+7) take (put (takeArgs rv w) 1 (address (policy+433))) m := by
+    (hit : Link.AtPC text domain s fuel (policy+372) w m) :
+    Link.AtPC text domain s (fuel+7) take (put (takeArgs rv w) 1 (address (policy+379))) m := by
   have setup := code.setup rv w
   rw [Replay.direct_call code.call] at setup
   exact hit.then_tail image (by decide) setup
 
 private theorem Live.args (live : Live domain v w pc m) (policy : Nat) :
-    Live domain v (put (takeArgs rv w) 1 (address (policy+433))) pc m := by
+    Live domain v (put (takeArgs rv w) 1 (address (policy+379))) pc m := by
   refine ⟨?_, live.machine, live.reader⟩
   unfold takeArgs
   iterate 6 refine Frame.put ?_ _ _ (by decide)
@@ -62,24 +62,24 @@ private theorem Live.args (live : Live domain v w pc m) (policy : Nat) :
 
 private theorem ExplicitCode.invoke (code : ExplicitCode (loadLinked text 0) policy take)
     (leaf : Link.Leaf text take rsTakeBytes) (call : Link.AtPC text domain s fuel take t m)
-    (frame : Live domain v t pc m) (link : t 1 = address (policy+433))
+    (frame : Live domain v t pc m) (link : t 1 = address (policy+379))
     (rd : t 10 = v 11) (amount : t 11 = fields.length) (dst : t 12 = base v+16)
     (header : Mapped domain 24 (v 11)) (above : v 2 ≤ v 11)
     (input : OperandReader (v 11) p len m (fields++rest)) :
     let z := fieldRAM v m p len fields rest
-    ∃ n u, Live domain v u pc z ∧ u 9 = t 9 ∧ Link.AtPC text domain s n (policy+434) u z := by
+    ∃ n u, Live domain v u pc z ∧ u 9 = t 9 ∧ Link.AtPC text domain s n (policy+380) u z := by
   obtain ⟨_, steps, entry, ram⟩ := call
   have := frame.stack.top
   have := frame.stack.fits 2
   have total := Nat.sub_add_cancel input.remaining
-  obtain ⟨u, kept, ok, cpu, run, tail⟩ := verifier_take (r := t) (pc := policy+433) (data := p)
+  obtain ⟨u, kept, ok, cpu, run, tail⟩ := verifier_take (r := t) (pc := policy+379) (data := p)
     leaf entry ram link (by rw [rd]; exact input.room) (by omega)
     (show len-(fields++rest).length+(fields++rest).length < 2^64 by rw [total]; exact input.fits)
     (.inr (.inl (by omega))) (by rw [rd]; exact header) (by rw [rd]; exact input.data)
     (by rw [rd, total]; exact input.size) (by rw [rd]; exact input.pos)
   rw [amount, if_pos (by simp)] at ok
   rw [rd, dst, amount] at tail
-  have after : Link.AtPC text domain s (fuel+18) (policy+433) u (fieldRAM v m p len fields rest) :=
+  have after : Link.AtPC text domain s (fuel+18) (policy+379) u (fieldRAM v m p len fields rest) :=
     ⟨cpu, steps.append run, tail⟩
   have checked := code.status u
   rw [if_neg (by omega)] at checked
@@ -87,14 +87,14 @@ private theorem ExplicitCode.invoke (code : ExplicitCode (loadLinked text 0) pol
   exact fun i lo hi => Take.outside _ _ _ _ _ _ _ _ (by omega) (.inr (by omega))
 
 private theorem takeArgs.regs (op : Alu) (w : Registers) (policy : Nat) :
-    let t := put (takeArgs op w) 1 (address (policy+433))
+    let t := put (takeArgs op w) 1 (address (policy+379))
     t 10 = op.plus (w 19) 0 ∧ t 11 = op.minus (op.left (w 10) 3) (op.left (w 10) 1) ∧
     t 12 = op.plus (w 2) 16 := ⟨rfl, rfl, rfl⟩
 
 private theorem Live.argValues (live : Live domain v w pc m)
     (size : w 10 = width.toNat) (small : width.toNat ≤ 66) (count : fields.length = 6*width.toNat)
     (policy : Nat) :
-    let t := put (takeArgs rv w) 1 (address (policy+433))
+    let t := put (takeArgs rv w) 1 (address (policy+379))
     t 10 = v 11 ∧ t 11 = fields.length ∧ t 12 = base v+16 := by
   have := live.stack.top
   have := live.stack.fits 2
@@ -107,25 +107,25 @@ private theorem Live.argValues (live : Live domain v w pc m)
 
 theorem ExplicitCode.consume (code : ExplicitCode (loadLinked text 0) policy take)
     (leaf : Link.Leaf text take rsTakeBytes)
-    (hit : Link.AtPC text domain s fuel (policy+426) w m) (live : Live domain v w pc m)
+    (hit : Link.AtPC text domain s fuel (policy+372) w m) (live : Live domain v w pc m)
     (size : w 10 = width.toNat) (small : width.toNat ≤ 66) (count : fields.length = 6*width.toNat)
     (header : Mapped domain 24 (v 11)) (above : v 2 ≤ v 11)
     (input : OperandReader (v 11) p len m (fields++rest)) :
     let z := fieldRAM v m p len fields rest
-    ∃ n t, Live domain v t pc z ∧ t 9 = w 9 ∧ Link.AtPC text domain s n (policy+434) t z := by
-  let t := put (takeArgs rv w) 1 (address (policy+433))
+    ∃ n t, Live domain v t pc z ∧ t 9 = w 9 ∧ Link.AtPC text domain s n (policy+380) t z := by
+  let t := put (takeArgs rv w) 1 (address (policy+379))
   obtain ⟨rd, amount, dst⟩ := live.argValues size small count policy
   exact code.invoke (t := t) leaf (code.enter leaf.toImage hit) (live.args policy) rfl rd amount dst
     header above input
 
 theorem ExplicitCode.checkHead (code : ExplicitCode (loadLinked text 0) policy take)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+434) w m) (live : Live domain v w pc m)
+    (hit : Link.AtPC text domain s fuel (policy+380) w m) (live : Live domain v w pc m)
     (ptr : readLE m 8 (base v+16) = p)
     (data : SourceOp.Borrow domain m p fields) (positive : 0 < fields.length) :
     if fields.head? = some 0 then Answer text domain s v pc m false
     else ∃ t, Live domain v t pc m ∧ t 9 = w 9 ∧
-      Link.AtPC text domain s (fuel+3) (policy+437) t m := by
+      Link.AtPC text domain s (fuel+3) (policy+383) t m := by
   cases fields with
   | nil => simp at positive
   | cons b bs =>
@@ -134,7 +134,7 @@ theorem ExplicitCode.checkHead (code : ExplicitCode (loadLinked text 0) policy t
     have := data.room
     let t := put (put w 10 p) 10 b.toNat
     have step : Link.AtPC text domain s (fuel+3)
-        (if b.toNat = 0 then policy+988 else policy+437) t m := by
+        (if b.toNat = 0 then policy+855 else policy+383) t m := by
       apply hit.then_segment image (by decide)
       rw [code.leading, live.sp, show rv.plus (base v) 16 = base v+16 from Nat.mod_eq_of_lt (by omega)]
       refine Link.Reaches.load (fun i lo hi => live.stack.mapped i (by omega) (by omega)) ptr ?_

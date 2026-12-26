@@ -43,11 +43,11 @@ structure ChargeCode (code : List Insn) (slice : Nat) : Prop where
     let t := put w 12 (op.mask (w 12) 1)
     if t 12 = 0 then .tail (address (slice+112)) t else .tail (address (slice+107)) t
   active : ∀ op w, runSegment code op 2 (slice+107) w =
-    .read 1 (op.plus (w 9) 73) fun flag =>
+    .read 1 (op.plus (w 9) 65) fun flag =>
       let t := put w 10 flag
       if flag = 0 then .tail (address (slice+141)) t else .tail (address (slice+109)) t
   offset : ∀ op w, runSegment code op 3 (slice+109) w =
-    .read 1 (op.plus (w 9) 72) fun i => .tail (address (slice+112)) (shifted op w i)
+    .read 1 (op.plus (w 9) 64) fun i => .tail (address (slice+112)) (shifted op w i)
   balance : ∀ op w, runSegment code op 5 (slice+112) w =
     .read 4 (op.plus (w 9) 20) fun left =>
       let t := priced op w left

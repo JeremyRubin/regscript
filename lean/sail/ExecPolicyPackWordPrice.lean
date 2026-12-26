@@ -19,10 +19,10 @@ def WordReady (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers
     (pc policy : Nat) (m : RAM) (out : Bytes) :=
   ∃ f t z, Active domain v t pc z ∧ t 10 = VM.units (max 8 out.length) ∧ t 13 = out.length ∧
     (∀ i, i < base v+560 ∨ base v+569 ≤ i → z i = m i) ∧
-    SourceOp.Borrow domain z (base v+560) out ∧ Link.AtPC text domain s f (policy+1144) t z
+    SourceOp.Borrow domain z (base v+560) out ∧ Link.AtPC text domain s f (policy+1027) t z
 
 theorem WordCode.weigh {z : RAM} (code : WordCode (loadLinked text 0) policy helper)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+1135) w z)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+979) w z)
     (live : Active domain v w pc z) (size : w 13 = out.length)
     (same : ∀ i, i < base v+560 ∨ base v+569 ≤ i → z i = m i)
     (data : SourceOp.Borrow domain z (base v+560) out) (small : out.length ≤ 9) :
@@ -47,7 +47,7 @@ theorem WordCode.weigh {z : RAM} (code : WordCode (loadLinked text 0) policy hel
 
 theorem WordCode.script (code : WordCode (loadLinked text 0) policy helper)
     (encode : Unpack.Encode text helper)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+1131) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+975) w m)
     (active : Active domain v w pc m) (word : w 11 = x.toNat)
     (small : (VM.CPolicyEncode.encodeBits x).length ≤ 9) :
     WordReady text domain s v pc policy m (VM.CPolicyEncode.encodeBits x) := by
@@ -55,7 +55,7 @@ theorem WordCode.script (code : WordCode (loadLinked text 0) policy helper)
   have := active.stack.fits 2
   have setup := code.args rv w
   rw [active.sp, show rv.plus (base v) 560 = base v+560 from Nat.mod_eq_of_lt (by omega)] at setup
-  let t := put (put w 10 (base v+560)) 1 (address (policy+1134))
+  let t := put (put w 10 (base v+560)) 1 (address (policy+978))
   have live : Active domain v t pc m :=
     ⟨(active.put 10 _ (by decide)).put 1 _ (by decide),
       active.machine, active.dest, active.kind, active.reader⟩
@@ -63,7 +63,7 @@ theorem WordCode.script (code : WordCode (loadLinked text 0) policy helper)
     (hit.then_tail image (by decide) setup).then_tail image (by decide)
       (Replay.direct_call code.call _)
   obtain ⟨_, u, z, held, same, back, len, data⟩ :=
-    encode start (pc := policy+1134) rfl (dst := base v+560) rfl word (by omega)
+    encode start (pc := policy+978) rfl (dst := base v+560) rfl word (by omega)
       (fun i lo hi => active.stack.mapped i (by omega) (by omega))
   have saved := live.keep held (fun i lo _ => same i (by omega))
   have resume := code.resume rv u
@@ -73,7 +73,7 @@ theorem WordCode.script (code : WordCode (loadLinked text 0) policy helper)
     (saved.keep (.put_reg _ _ _ rfl) (fun _ _ _ => rfl)) rfl same data small
 
 theorem WordCode.noBytes (code : WordCode (loadLinked text 0) policy helper)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+1142) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+1025) w m)
     (active : Active domain v w pc m) : WordReady text domain s v pc policy m [] := by
   have := active.stack.top
   have := active.stack.fits 2

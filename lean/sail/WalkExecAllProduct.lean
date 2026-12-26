@@ -20,7 +20,7 @@ variable {e : Main} {k : Scope} {st : State} {s : Cpu} {w t : Registers}
   {site : BatchId.Site} {effects : ReleaseControl.Effects State} {defs : List Routine}
 
 theorem Control.packedProduct (ctrl : Control e (Cells e lengths storage))
-    (origin : e.addr = 0x1b078)
+    (origin : e.addr = 0x19188)
     (control : ControlCode e.text e.bytes e.addr e.site e.start site policy take reader)
     (packed : PackedCode e.text e.start byte policy slice product bank)
     (linked : ProductLinks e.text product byte source writer)
@@ -29,7 +29,7 @@ theorem Control.packedProduct (ctrl : Control e (Cells e lengths storage))
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (model : ProductEffects effects) (write : StepWriter e lengths storage writer)
-    (family : b.toNat / 16 = 11) (target : PackedPolicy.target kind = 454)
+    (family : b.toNat / 16 = 11) (target : PackedPolicy.target kind = 366)
     (route : kind = 12 ∨ (176 ≤ kind.toNat ∧ kind.toNat ≤ 191 ∧ high = kind)) :
     OrdinaryStep e (Cells e lengths storage) effects defs k pos b
       (productArgs kind high l r c d) rest := by

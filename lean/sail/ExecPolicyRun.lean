@@ -17,7 +17,7 @@ open Verifier
 variable {take p len offset : Nat} {b : UInt8} {bs : List UInt8} {i : Fin 47}
   {bytes : List Nat}
 
-theorem Target.ofData (rom : Link.Rodata domain 0x1b078 bytes m)
+theorem Target.ofData (rom : Link.Rodata domain 0x19188 bytes m)
     (within : 968 + 4 * i.val + 4 ≤ bytes.length)
     (word : readLE (Link.dataBytes bytes) 4 (968 + 4 * i.val) = address (policy+offset))
     (small : address (policy+offset) < 2^31) :
@@ -49,7 +49,7 @@ structure ReserveCode (text bytes : List Nat) (addr policy take : Nat) : Prop wh
   handler : Reserved (loadLinked text 0) policy take
   leaf : Link.Leaf text take rsTakeBytes
   target : ∀ {domain m}, Link.Rodata domain addr bytes m → ∀ i : Fin 47,
-    i.val = 30 ∨ i.val = 31 → Target domain m policy i 140
+    i.val = 30 ∨ i.val = 31 → Target domain m policy i 199
 
 theorem ReserveCode.run {addr : Nat} (code : ReserveCode text bytes addr policy take)
     (hit : Link.AtPC text domain s fuel policy v m) (stack : Stack domain v pc)

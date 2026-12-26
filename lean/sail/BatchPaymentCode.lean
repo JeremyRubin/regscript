@@ -1,5 +1,5 @@
 import BatchInvokeRun
-import WalkHeaderDebitCode
+import WalkCharges
 
 /-! Linked execution path shared by literal and bank arguments.
   Compare the rounded byte cost before adding one to avoid relying

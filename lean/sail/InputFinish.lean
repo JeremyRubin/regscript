@@ -19,28 +19,28 @@ structure FinishCode (code : List Insn) (start helper : Nat) : Prop where
   exit : Epilogue code start
 
 structure Published (m a : RAM) (base out : Nat) (ok : Bool) : Prop where
-  keep : ∀ k, (k < base-48 ∨ base ≤ k) → (out = 0 ∨ ok = false ∨ k < out ∨ out+20 ≤ k) → a k = m k
+  keep : ∀ k, (k < base-16 ∨ base ≤ k) → (out = 0 ∨ ok = false ∨ k < out ∨ out+20 ≤ k) → a k = m k
   words : out ≠ 0 → ok = true → ∀ i ∈ [0,4,8,12,16],
-    readLE a 4 (out + i) = readLE m 4 (base+80 + i)
+    readLE a 4 (out + i) = readLE m 4 (base+96 + i)
 
 theorem FinishCode.run (code : FinishCode (loadLinked text 0) start helper)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+282) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+209) w m)
     (stack : Stack domain base caller pc m) (fixed : Fixed base caller w)
     (bounds : ∀ i, caller i < 2^64) (result : w 10 = valid.toNat)
-    (workspace : readLE m 8 (base+32) = p) (resident : Resident domain base p m)
+    (workspace : readLE m 8 (base+48) = p) (resident : Resident domain base p m)
     (dest : readLE m 8 (base+16) = out) (safe : Output base out) :
     let ok := workspaceOK m p && valid
     ∃ t a, Preserved caller t ∧ t 10 = ok.toNat ∧ Published m a base out ok ∧
-      Link.AtPC text domain s (fuel+53) pc t a := by
+      Link.AtPC text domain s (fuel+39) pc t a := by
   let u := resumeRegs w p start valid
   have sp : u 2 = base := fixed.sp
   have called := code.call.call image hit stack fixed result workspace
   have held := fixed.resume p start valid
   have data : Resident domain (u 2) (u 10) m := by rw [sp]; exact resident
   obtain ⟨t, regs, bit, next⟩ := code.workspace.run image called data (held.fits bounds called)
-    (pc := start+289) rfl
+    (pc := start+213) rfl
   let z := saved (u 2) u m
-  have same (k : Nat) (lo : k < base-48 ∨ base ≤ k) : z k = m k :=
+  have same (k : Nat) (lo : k < base-16 ∨ base ≤ k) : z k = m k :=
     saved.keep (by rw [sp]; exact lo) (sp ▸ resident.space)
   have kept : Stack domain base caller pc z := stack.keep fun k lo _ => same k (by omega)
   have ptr : readLE z 8 (base+16) = out :=

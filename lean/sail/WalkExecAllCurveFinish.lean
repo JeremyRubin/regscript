@@ -26,13 +26,13 @@ theorem BaseHandler.namedFinish
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (call : EffectCall e.v t e.start 35) (held : PolicyRead e.v m z)
     (valid : id = 0 ∨ id = 1)
-    (answer : PolicyOp.Answer e.text e.domain back t (e.start+538) r true)
+    (answer : PolicyOp.Answer e.text e.domain back t (e.start+430) r true)
     (advanced : readLE r 8 (t 11+16) = pos+1+([0,id]++rest).length-rest.length)
-    (tag : readLE r 4 (t 10+328) = id.toNat)
-    (width : readLE r 4 (t 10+332) = if id = 0 then 32 else 66)
-    (ptr : readLE r 8 (t 10+336) = 0) (size : readLE r 8 (t 10+344) = 0)
+    (tag : readLE r 4 (t 10+320) = id.toNat)
+    (width : readLE r 4 (t 10+324) = if id = 0 then 32 else 66)
+    (ptr : readLE r 8 (t 10+328) = 0) (size : readLE r 8 (t 10+336) = 0)
     (outside : ∀ i, (i < PolicyOp.base t+16 ∨ PolicyOp.base t+24 ≤ i) →
-      (i < t 11+16 ∨ t 11+24 ≤ i) → (i < t 10+328 ∨ t 10+352 ≤ i) → r i = m i) :
+      (i < t 11+16 ∨ t 11+24 ≤ i) → (i < t 10+320 ∨ t 10+344 ≤ i) → r i = m i) :
     e.live (invariant e (Cells e lengths storage)) k (pos+1+2) rest
       {dispatchState st with curve := .named (if id = 0 then 0 else 1)} back := by
   have entry := handler.ctrl.entry
@@ -44,7 +44,7 @@ theorem BaseHandler.namedFinish
   have := call.machine
   have := call.reader
   have := handler.space.room
-  let h : RAM := fun i => if i < t 10+328 ∨ t 10+352 ≤ i then r i else m i
+  let h : RAM := fun i => if i < t 10+320 ∨ t 10+344 ≤ i then r i else m i
   have current : readLE h 8 (t 11+16) = pos+1+([0,id]++rest).length-rest.length :=
     (read_same _ _ (fun i lo hi => if_pos (by omega))).trans advanced
   have scratch : PolicyOp.Pair.Scratch t h m := by
@@ -53,7 +53,7 @@ theorem BaseHandler.namedFinish
     split
     · exact outside i (by unfold PolicyOp.base at *; omega) cursor (by assumption)
     rfl
-  have curve : Link.Curve e.domain r (t 10+328) (.named (if id = 0 then 0 else 1)) := by
+  have curve : Link.Curve e.domain r (t 10+320) (.named (if id = 0 then 0 else 1)) := by
     refine ⟨fun i lo hi => entry.mapped i (by omega) (by omega), by omega, ?_, ?_⟩
     · rcases valid with rfl | rfl <;> exact width
     rcases valid with rfl | rfl <;> exact ⟨tag, ptr, size⟩
@@ -72,17 +72,17 @@ theorem BaseHandler.explicitFinish
       ((width::fields) ++ rest) st s a z work calls cursor w)
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (call : EffectCall e.v t e.start 35) (held : PolicyRead e.v m z)
-    (stack : PolicyOp.Stack e.domain t (e.start+538)) :
+    (stack : PolicyOp.Stack e.domain t (e.start+430)) :
     let p := e.caller 11+(e.activation.origin e.dir)
     let len := pos+1+((width::fields)++rest).length
     let start := p+(len-(width::(fields++rest)).length)
     let h := paidFields t m p len width fields rest (Batch.unitCost work)
     PolicyInputs e.domain t m p len e.bytes.length (fields++rest) →
-    (p+len ≤ t 10 ∨ t 10+360 ≤ p) →
+    (p+len ≤ t 10 ∨ t 10+352 ≤ p) →
     SourceOp.Borrow e.domain m start (width::fields) →
     1 ≤ width.toNat → width.toNat ≤ 66 → fields.length = 6*width.toNat →
     explicitFee width.toNat ≤ (dispatchState st).remaining →
-    PolicyOp.Answer e.text e.domain back t (e.start+538)
+    PolicyOp.Answer e.text e.domain back t (e.start+430)
       (installExplicit t h width start (fields.length+1)) true →
     e.live (invariant e (Cells e lengths storage)) k (pos+1+(width::fields).length) rest
       {dispatchState st with

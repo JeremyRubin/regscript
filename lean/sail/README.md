@@ -6,24 +6,24 @@ check needs Git, Python 3, Clang and the toolchain in
 `REGSCRIPT_CLANG` or `/usr/bin/clang`.
 It caches Git objects in `build/sail` and recompiles the required modules
 in a fresh directory on every run. The initial fetch needs GitHub access.
-The `rv64-sail` CI job builds the imports of
-[ReleaseImage.lean](ReleaseImage.lean), then
-[checks the image](../CheckSailImage.lean) against the Lake modules.
+The `rv64-sail` CI job checks every module here, then loads the
+[image and decoder](../CheckSailImage.lean), [pooled verifier](../CheckSailRelease.lean)
+and [standalone verifier](../CheckSailStandalone.lean) comparisons
+alongside the Lake release. See the [local commands](../README.md#checking-the-linked-rv64-helpers).
 To retain a local build, pass `--output build/sail-replay` with a
 directory that does not yet exist. The normal Lake build has no
 additional dependencies.
 
 ## Which image is checked?
 
-The release-only link has 9,313 instructions. The checks below cover
-all its words, the entry gates, the readers, batch dispatch and
-[all four public Zstd calls](#what-do-the-paged-abi-proofs-cover).
-Old execution proofs still refer to an earlier stack layout,
-different branches and the previous opcode handlers. CI replays those
-proofs at [the pinned 11,293-word revision](https://github.com/JeremyRubin/regscript/tree/6a7337985f23d0e1b975a54a7aa93aa19fca4c2d).
-The historical [public comparison](../CheckSailRelease.lean) and
-[relink study](../../studies/rv64-proof-work/README.md) apply to that
-revision. They do not establish full opcode execution on this link.
+The release-only link has 9,313 instructions. The word checks and the
+execution proofs use the same [committed image](../RegScript/RV/Verifier/Image.lean).
+For the verifier the proofs cover [standalone](#what-does-standalone-verification-prove)
+and [pooled](#which-pooled-checks-precede-the-deque) execution through
+return, including all opcodes at 520-byte register width with the release
+service table. The [four public decoder calls](#what-do-the-paged-abi-proofs-cover)
+have separate proofs. The [scheduled comparison](#what-holds-for-an-arbitrary-serialized-witness)
+explains which work still runs on the host.
 
 ## How does a C function reach Sail?
 
@@ -264,25 +264,50 @@ the imported C guard for every control buffer. In at most 16 steps the
 CPU either reaches the next check or returns false through the saved
 frame. Neither path writes memory or reads program bytes.
 
-### Earlier pooled execution
+### What does standalone verification prove?
 
-> **Historical replay.** The following results use the
-> [pinned earlier image](https://github.com/JeremyRubin/regscript/tree/6a7337985f23d0e1b975a54a7aa93aa19fca4c2d).
-> Their offsets and register layouts do not apply to the current link.
+[`Standalone.execute`](../CheckSailStandalone.lean) starts at word zero
+of the release link, the entry to `rs_verify`. It constructs a
+[linked execution](InputExecution.lean) back to the caller with the
+nonvolatile registers preserved. The verdict and all five words of an
+optional receipt agree with [evaluation of the imported C wrapper and
+`verify_input`](../RegScript/CSource/Public/Release.lean). A rejected
+call leaves a supplied receipt zeroed.
 
-[`pooled_after_deque`](../CheckSailRelease.lean) starts one call
-earlier. Given the deque ABI result, [`verify_input`](InputFinish.lean)
+The witness contains a stream, the program, a control block and an
+optional annex. Standalone verification uses the program length on the
+wire and takes no caller balance. It checks the witness sizes, annex
+and control block before authentication. On approval the [single-input
+reservation](InputReserveRun.lean) uses the declared units, including
+an explicit zero. An absent declaration defaults to 164 plus the
+[serialized witness size](InputWitnessRun.lean) in bytes. Malformed
+headers and amounts above 4,000,000 units fail. Each unit buys four
+ticks. The [entry debit](InputReserveAuthenticated.lean) must fit
+before the [shared verifier](../CheckSailRelease.lean) can run.
+
+The theorem covers arbitrary program bytes under `Standalone.ABI` at
+520-byte register width. This requires a mapped witness array with
+three or four descriptors and the specified stack, workspace and
+buffer separation. The host supplies authentication and service
+replies. The execution assumes successful finalization and fresh
+storage if allocation is reached. The source comparison likewise
+assumes an available workspace.
+
+### How does the pooled verifier return?
+
+[`pooled_after_deque`](../CheckSailRelease.lean) starts at the return
+from the deque interpreter. [`verify_input`](InputFinish.lean)
 calls [`rs_workspace_finish`](InputWorkspaceRun.lean), combines its
 status with the deque verdict, and copies the receipt on success.
 The [copy](InputCopyRun.lean) stores the hash block count first,
 then reloads four signed words and stores their low 32 bits. The
 [pooled wrapper](InputPublic.lean) consumes the balance on failure
 and publishes the remaining balance on success even if the public
-receipt pointer is null. The two returns add at most 53 and 23
+receipt pointer is null. The two returns add at most 39 and 23
 instructions respectively.
 
-This path assumes a resident workspace with a null overflow table
-and no external provider. It requires both [caller frames](InputPooled.lean)
+This path assumes a [resident workspace](InputWorkspace.lean) with
+no external provider. It requires both [caller frames](InputPooled.lean)
 at the deque return, including the saved registers and output pointer.
 The [source comparison](#how-far-does-execution-agree-with-the-release-interpreter)
 derives those conditions for both verdicts on the covered subset.
@@ -313,7 +338,7 @@ the stack, workspace, balance, receipt and any allocated bank storage.
   The program contributes its transmitted length to this total.
   The [selected spans](InputWitnessSelect.lean) use its decoded length.
   A fourth span must be nonempty and start with `0x50`.
-* At offset 110 in `verify_input`, `pooled_control` and `pooled_invalid`
+* At word offset 105 in `verify_input`, `pooled_control` and `pooled_invalid`
   consume those results. A bad control length, undeclared tag, high
   balance or excessive expansion returns false without a host call.
 * For admissible inputs, the [control checks](InputAuthLeaf.lean)
@@ -720,23 +745,26 @@ that this guarantee includes the published log.
 
 ## How much of the full opcode replay is linked?
 
-> **Historical replay.** The following results use the
-> [pinned earlier image](https://github.com/JeremyRubin/regscript/tree/6a7337985f23d0e1b975a54a7aa93aa19fca4c2d).
-> Their offsets and register layouts do not apply to the current link.
-
 The [public comparison](../CheckSailRelease.lean) covers arbitrary
-program bytes at the release register width of 520 with a service
-table. `SupportedMain.ofServices` requires no program classifier,
-routine summaries or examples. A [separate classifier](WalkExecProgramBytes.lean)
+decoded programs on the [release image](ReleaseImage.lean) given
+the memory and host contracts, a service table and 520-byte registers.
+`SupportedMain.ofServices` requires no program classifier, routine
+summaries or examples. A [separate classifier](WalkExecProgramBytes.lean)
 can prove support for some programs without that table.
 Both routes use the [same stack layout](WalkExecStackBounds.lean).
-The 22,576-byte deque frame has 1,904 bytes of mapped scratch below
-it. This covers the walker (80), [base switch](WalkExecAllBase.lean)
-(1,648), the segment reader (112) and a uniform allowance for the
-cell writer (64).
-The [linked effect entry](WalkExecAllEffect.lean) preserves the
-reader at the first operand. The [release proof](WalkExecAllRelease.lean) supplies the rules for
-each opcode. The public caller supplies mapped memory and host services.
+The proof reserves 1,936 bytes of mapped scratch below the
+22,576-byte deque frame. It budgets 112 for the walker, 1,648 for
+the [base switch](WalkExecAllBase.lean), 112 for the segment reader
+and integer writer, and 64 for a nested write. The linked
+[cell writer](CellWriteResidentRun.lean) uses 48 of those 64 bytes.
+
+The [release proof](WalkExecAllRelease.lean) links each opcode to
+the same [dispatch code](VerifierReplay.lean). For example, MOVE
+and VERIFY both call `rs_policy_op` at word 4778. Their return
+addresses are 357 and 430 words from `walk_step`, respectively.
+The [return proof](WalkExecVerifyMemory.lean) checks both return
+addresses and follows [both branches](WalkExecEffectSelect.lean) to
+the common status test at word offset 437.
 
 [Range induction](WalkExecAllRange.lean) splits a successful scan at
 each frame. It carries the current release state, actual Sail CPU,
@@ -748,7 +776,7 @@ bounds and both branch extents. The [IF selection](WalkExecAllBranch.lean),
 use the linked walker. The [dispatch debit](WalkExecAllDispatch.lean)
 handles exhaustion before any funded handler proof is needed.
 
-| Instruction | Linked result and remaining work |
+| Instruction | Linked result |
 | --- | --- |
 | VERIFY, RES1, RES2 | [Complete local execution](WalkExecAllFlags.lean), including failed reads and short budgets. |
 | MOVE to register 0–14 | [All selectors](WalkExecAllMove.lean) at width 520, including [bank values](WalkExecAllMoveBankRead.lean), missing operands and self-copies. |
@@ -765,7 +793,7 @@ handles exhaustion before any funded handler proof is needed.
 | MUL, MULADD | [Verify both product words](ExecProductCompute.lean) and [the ordered writes](WalkExecAllProductWrite.lean), including an aliased register, two pushes or a failed second push. |
 | SLICE and PROGRAM | [Both entry points](WalkExecAllSliceBodies.lean) cover all short and extended forms. Program reads use the decoded leaf. Scalar reads include zero padding and fields that cross a byte boundary. |
 | HASH | [Decode the width and count](WalkExecAllHashVectorRead.lean), limit input to 1,024 bytes and [check the digest call and write](WalkExecAllHashBody.lean). The host supplies SHA256. |
-| SIGHASH | [Charge 25 ticks, resolve the flag and select the site](WalkExecAllSighashBody.lean). A hit uses the existing digest. On a miss, [publish the cache bit](WalkExecAllSighashFetch.lean) only after a successful 32-byte reply. |
+| SIGHASH | [Charge 25 ticks, resolve the flag and select the code position](WalkExecAllSighashBody.lean). A hit uses the existing digest. On a miss, [publish the cache bit](WalkExecAllSighashFetch.lean) only after a successful 32-byte reply. |
 | PATH | [Read the node and siblings](WalkExecAllPathRead.lean), [price the path](WalkExecAllPathPay.lean) and [run the traversal](WalkExecAllPathBody.lean). The result can be the original node, the hashed leaf, or the last parent. |
 | CHAIN | [Read the seed, start and prefix](WalkExecAllChainRead.lean), [check the shape and charge](WalkExecAllChainPay.lean), then [run the selected implementation](WalkExecAllChainRun.lean). An empty interval writes the original seed, even if a prefix selector popped its slot. |
 | JOIN | [Expand selectors](WalkExecAllSegmentDecode.lean), check the combined length and [write the concatenation](WalkExecAllJoinBody.lean). Both selector and span counts are limited to 64. |
@@ -818,12 +846,15 @@ current node. If both the leaf hash and the levels are skipped,
 the [writer](WalkExecAllPathFinish.lean) can use the original borrowed
 node directly.
 
-The [SIGHASH cache](WalkExecAllSighashCache.lean) tracks the site,
-a mask and seven 32-byte slots across all replayed instructions.
-Changing the site resets the mask. An invalid flag or an unfunded
-request fails before the host call at table offset 32. The linked
-code derives the position from the program reader, including the
-two bytes already consumed by this instruction.
+The [SIGHASH cache](WalkExecAllSighashCache.lean) occupies bytes
+88 through 316 of the machine. It holds a code position, a mask
+and seven 32-byte slots. Bit `0x40` of the operand
+selects the [instruction offset](WalkExecAllSighashPosition.lean)
+within the full decoded program. The reader has already advanced by
+two bytes, so the code subtracts two to recover the header position.
+With the bit clear the position is `0xffffffff`. A change of position
+clears the mask. An invalid flag or an unfunded request fails before
+the host call at table offset 32.
 
 CHAIN reads the optional callback at byte 48. With a null pointer
 the [linked loop](ExecHashRoundsRun.lean) calls the digest at byte 40
@@ -884,8 +915,8 @@ which bytes are complete after each iteration. A store preserves both
 sources, the descriptors and the saved registers. The writer can then
 replace an input register or append to the bank that supplied it.
 
-The [slice handler](WalkExecAllSlice.lean) begins at word 4964. The
-[scanner and operand reader](WalkExecAllSliceRead.lean) agree on the
+The [slice handler](WalkExecAllSlice.lean) begins at
+[word 3623](VerifierExecSliceEntry.lean). The [scanner and operand reader](WalkExecAllSliceRead.lean) agree on the
 three or four field bytes. An indexed read needs a live loop ordinal.
 The charge is one unit per eight bytes of output, rounded up. A
 [program read](ExecSliceProgram.lean) checks the end position before
@@ -928,10 +959,8 @@ keeps the whole input outside the output buffer. A failed lookup,
 invalid range or short budget cannot reach the writer.
 
 [REDUCE](WalkExecAllReduction.lean) uses [headers `0xa0` through `0xaf`](../../register-script.md#byte-strings-arithmetic-and-hashing).
-The shared C enum still calls this slot `OP_SUM_ABS`. The
-[checked deque test](WalkExecAllBaseCalls.lean) takes the
-[`reduce_bytes` branch](../../interpreter/values.c#L258-L259).
-The old `sum_abs` routine belongs to the flat interpreter.
+The [linked dispatch](WalkExecAllBaseCalls.lean) follows
+[`OP_REDUCE`](../../interpreter/values.c#L202-L203) into `reduce_bytes`.
 The high flag bit selects a second vector. Otherwise the selector
 byte itself is the pivot. The [loop invariant](ExecReductionLoopIterate.lean)
 tracks the unread suffix and the accumulator for the sum, count,
@@ -967,8 +996,6 @@ updates the cursor before the indexed operation. All these paths use
 the current ring layout, including after an earlier pop or overwrite.
 
 ## How does packed batch dispatch use a reader?
-
-> This section applies to the [current image](ReleaseImage.lean).
 
 The [batch ID proof](BatchId.lean) starts at word 1915 of the
 [verifier image](../RegScript/RV/Verifier/Image.lean). The two argument
@@ -1069,8 +1096,9 @@ function entry through a successfully parsed record,
 including arity zero. It proves the exact suffix, the write footprint
 and arrival at the definition-order check. The bound is
 `guardSteps + 73 + 151 * arity` instructions. [The induction](BatchLoop.lean)
-rechecks the descriptor byte after every argument. The execution loop
-that mutates the age arena remains to be rebound.
+rechecks the descriptor byte after every argument. During execution
+[the argument loop](WalkExecAllArgBankLoop.lean) tracks the cursor
+updates and register writes for literal and bank arguments.
 
 [`Batch.FromEntry.scanRecord`](BatchOrder.lean) continues through the
 definition-order check. Only a call inside a definition loads the
@@ -1089,12 +1117,8 @@ established during ID selection to return
 
 ## Which parts of packed preflight run together?
 
-> **Historical replay.** The following results use the
-> [pinned earlier image](https://github.com/JeremyRubin/regscript/tree/6a7337985f23d0e1b975a54a7aa93aa19fca4c2d).
-> Their offsets and register layouts do not apply to the current link.
-
-[`deque_preflight`](VerifierBankLayout.lean) starts at the first
-instruction of `run_deque_program` (`0x10794` in the release image).
+[`deque_preflight`](VerifierDequeMain.lean) starts at the first
+instruction of `run_deque_program` (`0x10664` in the release image).
 The [caller](WalkDequeInput.lean) supplies the program, machine,
 workspace pointer, budget, constants, return address and stack space.
 The [prologue](WalkDequeTransfer.lean) saves thirteen words, builds
@@ -1105,7 +1129,7 @@ including truncated programs and explicit bank tables.
 
 * A malformed program or failed debit returns false. A preflight
   success marker returns true. Both restore the caller's saved registers.
-* A complete scan reaches `0x10df4` with the frame live. The
+* A complete scan reaches `0x10cc4` with the frame live. The
   [outcome](WalkLayoutOutcome.lean) retains the depth summaries and
   [directory in RAM](WalkRuntimeDirectory.lean), including the program
   addresses, routine spans, return masks, cursor bindings and bank rows.
@@ -1117,7 +1141,7 @@ with the specified bytes filled. A [concrete witness](Link/Fill.lean)
 shows such returns exist. The external library instructions are
 outside the proof.
 
-[`deque_arena`](VerifierBankLayout.lean) extends the same entry proof
+[`deque_arena`](VerifierDequeMain.lean) extends the same entry proof
 with a [mapped workspace](WalkArenaWorkspace.lean). Its slot count
 includes 15 registers and up to 1000 preallocated stack cells.
 The cell width may be 1 through 520 bytes. After a complete scan
@@ -1131,10 +1155,10 @@ and workspace header. The omitted table requires 520000 payload bytes.
 | No arrays and `size ≤ preallocated cells × cell width` | Use the payload just beyond the named registers and keep a null owner |
 | No arrays and too little space | Request `malloc(size)` |
 
-[`deque_allocate`](VerifierBankLayout.lean) follows both allocator
+[`deque_allocate`](VerifierDequeMain.lean) follows both allocator
 links. A [null result](WalkArenaFailure.lean) sets the workspace error
 and returns false. [Successful paths](WalkArenaStorage.lean) reach
-`0x11014` with the storage and owner pointers. The
+`0x10ee4` with the storage and owner pointers. The
 [host contract](WalkArenaAllocation.lean) allows arbitrary initial
 bytes from malloc and requires zeros from calloc. It gives each
 return a [concrete Sail witness](Link/Host.lean). The caller must
@@ -1143,7 +1167,7 @@ the live frame. The libc bodies remain outside the proof.
 
 ## How far does execution agree with the release interpreter?
 
-[`deque_main`](VerifierBankLayout.lean) follows the [cursor clear](WalkArenaCursors.lean),
+[`deque_main`](VerifierDequeMain.lean) follows the [cursor clear](WalkArenaCursors.lean),
 [main reader initialization](WalkExecMemory.lean) and [first call](WalkExecInvoke.lean)
 to `walk_step` in execution mode. The reader starts at stack offset
 10088. Its register shadow occupies the former scan reader at 10560.
@@ -1183,8 +1207,8 @@ work, remaining work and the dispatch count before cleanup on the
 funded path. The [interpreter calculation](WalkExecReservedReplay.lean)
 uses the scanned ranges and the actual ordinary effect at each offset.
 Both storage paths use the same [main entry proof](WalkExecMainFinish.lean).
-The [policy handler](ExecPolicyRun.lean) needs 704 mapped bytes
-below the deque frame, 448 more than the outer walk. The input
+The [policy handler](ExecPolicyRun.lean) needs [736 mapped bytes](WalkExecEffectMemory.lean)
+below the deque frame, 448 beyond the 288-byte scan region. The input
 and constant bytes must avoid this extra stack space.
 
 [`release_metered`](../CheckSailRelease.lean) adds nested IF and
@@ -1319,12 +1343,12 @@ the original bytes. Dispatch costs one and the source costs
 `ceil(length / 8)`, zero for an empty register. Each assignment advances the cursor by three bytes.
 The proof follows the [linked writer](WalkExecStoreInstruction.lean)
 through `memmove`, restores the caller and shows that the length and
-payload of every other register remain unchanged. It uses 768 bytes
-below the deque, comprising 80 for the walker, 624 for the policy and
-64 for the cell writer. The [shared stack bound](WalkExecStackBounds.lean)
-covers the 800-byte path through `put_bool`, the 1,808-byte path
-through the base switch and `write_uint`, and the 1,840-byte path
-through the base switch and the segment reader.
+payload of every other register remain unchanged. It uses 784 bytes
+below the deque, comprising 112 for the walker, 624 for the policy and
+48 for the cell writer. The [shared stack bound](WalkExecStackBounds.lean)
+also covers the 800-byte path through `put_bool`, the 1,824-byte path
+through the base switch, `write_uint` and the cell writer, and the
+1,856-byte path through the base switch and `rs_segment_list`.
 
 The [byte checker](WalkExecFlowBytes.lean) checks both IF arms and
 each REPEAT body once. Its [soundness proof](WalkExecFlowCompose.lean)
@@ -1401,9 +1425,7 @@ RES2 costs one. That gives **8 work units and 7 dispatches**.
 Main bytes `50 02 05 50 01 02 5a 00 5b 00` run a
 two-visit loop three times, then a final reserved pair. The inner
 loop costs four units per invocation. Including the outer header,
-width charge and suffix gives **15 work units and 11 dispatches**. Two more programs fail on the fourth
-lookup in a three-element array and on a mode-six read just after
-the outermost loop exits.
+width charge and suffix gives **15 work units and 11 dispatches**.
 With 13 units left after admission the last inner visit fails.
 With 14 the suffix fails. With 15 the stream check decides the
 return value. These paths still use the allocation and cleanup
@@ -1445,21 +1467,8 @@ register contents and the full receipt open.
 
 The [full-state comparison](WalkExecAllRelease.lean) covers funded
 execution and the [public theorem](../CheckSailRelease.lean) checks
-the receipt. Linked execution of the full compact decoder remains open.
-
-To check the specialization, use a retained Sail library built with
-`--output build/sail-replay` and run these commands from the repository
-root. The Lake path comes first so Lean resolves the full operation
-services and the Sail proofs against one copy of the release modules.
-[RVProofs](../RegScript/RVProofs.lean) imports the verifier reader
-modules so they are available in a clean release build.
-
-```sh
-cd lean
-lake build RegScript.Release
-LEAN_PATH="$PWD/.lake/build/lib/lean:$PWD/../build/sail-replay" \
-  lean --tstack=400000 -DwarningAsError=true CheckSailRelease.lean
-```
+the receipt. The [decoder proofs](#what-do-the-paged-abi-proofs-cover)
+separately check the linked Zstd entry points and their outputs.
 
 ## What runs after a funded header?
 
@@ -1508,10 +1517,10 @@ local literals. The [visitor](WalkExecArgEnter.lean) skips the loop
 for zero arguments and preserves the reader position. Each iteration
 reads the two ULEBs for a value, checks its span and [charges the value](BatchPaymentWrite.lean)
 before calling `rs_write_value`. The [register route](BatchWriteRoute.lean)
-checks the index and length and tail-jumps to `write_cell`. The linked
-[writer proofs](VerifierPayment.lean) start there with the callee's
-stack and memory layout. Registers 0 through 14 always bypass the
-overflow lookup.
+checks the index and length before entering the inlined `write_cell`
+body. The [writer proofs](VerifierPayment.lean) start at its 48-byte
+frame setup. Destinations 0 through 14 select register slots.
+Destination 15 takes a separate [bank push path](PushRun.lean).
 
 | Branch | Checked result |
 | --- | --- |
@@ -1542,8 +1551,8 @@ of `run_deque_program` when the first instruction of main is such a
 call. The pool clear establishes both zero masks. The parsed directory
 supplies the arity bound. The proof requires the selected descriptor
 and depth summary, a funded header, the literal parse and another
-64 mapped stack bytes for the writer. Fresh storage must also avoid
-the workspace. Every value must fit the resident width, or the width
+[48 mapped stack bytes](WalkExecWriteSpace.lean) for the writer.
+Fresh storage must also avoid the workspace. Every value must fit the resident width, or the width
 must be 520.
 
 [`release_first_literals`](../CheckSailRelease.lean) uses the actual
@@ -1583,7 +1592,7 @@ the driver test that returns to a caller.
 
 ## How is the header admitted?
 
-[`header_preflight`](VerifierBankLayout.lean) starts at `0x10824` in
+[`header_preflight`](VerifierDequeMain.lean) starts at `0x106f4` in
 the release image, just after the caller installs the deque pointer.
 It needs the initial reader, saved caller registers and
 [memory facts](WalkHeaderMemory.lean) including the empty cursor
@@ -1614,7 +1623,7 @@ proves the product fits before the [six stores](WalkExplicitStore.lean)
 and the [offset update](WalkExplicitAdvance.lean).
 
 [`directory_code.preflight`](VerifierPreflight.lean) starts after bank
-decoding, at `0x10b18` for a nonempty routine directory in the release
+decoding, at `0x109e8` for a nonempty routine directory in the release
 image. A zero count bypasses both descriptor loops. The proof needs a
 valid [header and bank prefix](WalkDescriptorPlan.lean), a matching
 [reader and registers](WalkDescriptorEntry.lean), and the
@@ -1637,7 +1646,7 @@ frame. Neither assumes a table of decoded descriptors.
 
 [`span_preflight`](VerifierPreflight.lean) starts in `run_deque_program`
 after the descriptor pass. In the release image the first instruction
-is `0x10c40` with routines or `0x10ca8` without them. It assumes a
+is `0x10b10` with routines or `0x10b78` without them. It assumes a
 successful [location parse](../RegScript/ReleaseLocations.lean),
 the [entry state](WalkSpanScan.lean) with raw sizes and arities,
 and the expected reader, program, bank, stack and constant data.
@@ -1647,7 +1656,7 @@ copies the preceding pointer and length without consuming bytes.
 The [loop proof](WalkSpanStep.lean) protects unread widths and
 previously resolved pairs. [The main span](WalkSpanMain.lean)
 takes the remaining bytes. This supplies the [single memory image](WalkDirectoryLoaded.lean)
-for `packed_preflight` at the count load at `0x10ccc`.
+for `packed_preflight` at the count load at `0x10b9c`.
 
 [`span_reject`](VerifierPreflight.lean) handles a failed body split
 after the first width has passed its nonzero check. Given the saved
@@ -1657,9 +1666,9 @@ contains a marker. The machine checks all spans before scanning.
 
 | First decisive result | What the machine does |
 | --- | --- |
-| Malformed routine or main | Reaches `0x10e34` with `a0 = 0` and returns false |
-| Marker in a routine or main | Reaches `0x10e34` with `a0 = 2` and returns true |
-| All routines and main complete | Reaches `0x10df4` with `a0 = 1` and the full summary table |
+| Malformed routine or main | Reaches `0x10d04` with `a0 = 0` and returns false |
+| Marker in a routine or main | Reaches `0x10d04` with `a0 = 2` and returns true |
+| All routines and main complete | Reaches `0x10cc4` with `a0 = 1` and the full summary table |
 
 The [routine scanner](WalkRoutineScan.lean) clears both descriptor
 words with a single store. On each continuing step it records the
@@ -1714,9 +1723,9 @@ protects the input, constants and directory throughout the loop.
 The caller supplies a [matching stack and register layout](WalkPreflightMain.lean),
 a non-null program pointer, length below 2³², mapped and separated
 memory and the directory contents. The result bounds memory changes
-to the 472-byte reader and the 256 bytes below the stack pointer.
+to the 472-byte reader and the 288 bytes below the stack pointer.
 Directory construction, routine summaries and the path after the
-status branch are separate obligations.
+status branch are covered by the [deque proof](VerifierDequeMain.lean).
 
 ## Which scan headers agree with the release decoder?
 
@@ -1733,13 +1742,13 @@ call depth. At the top-level scan, that depth must be zero.
 
 ## Can the caller resume at the right byte?
 
-[`walk_scan.scan`](VerifierWalk.lean) begins at word 1744, before
+[`walk_scan.scan`](VerifierWalkEntry.lean) begins at word 1042, before
 `walk_step` reads a byte. It covers a live range starting with
 CLOBBER (`5c`), BATCH (`5d`) or RESTORE (`5e`) in packed scan mode.
 The [entry proof](WalkEntry.lean) saves five registers and advances
 the reader once. The [dispatch proof](WalkDispatch.lean) checks the
 high nibble, computes index 3 and follows the sign-extended word at
-`0x1b084`. [Mapped read-only data](Link/Rodata.lean) ties that word
+`0x19194`. [Mapped read-only data](Link/Rodata.lean) ties that word
 to the bytes of the same link. The range check then reaches the
 [nested call](WalkBatch.lean).
 
@@ -1750,7 +1759,7 @@ to the bytes of the same link. The range check then reaches the
 | Success marker | 2 | 2 | No further read required |
 
 [The theorem](WalkScan.lean) restores the caller's preserved registers.
-Only the 80-byte outer frame, the 176-byte nested frame and the
+Only the 112-byte outer frame, the 176-byte nested frame and the
 eight-byte reader position may change. The caller supplies mapped
 memory and separation, including protection of the jump-table slot.
 The directory, cursor bindings and RESTORE fields must hold in the
@@ -1759,61 +1768,47 @@ These are explicit input conditions on RAM.
 
 ## When does the walk debit a header?
 
-For a live reader, both [linked entry points](VerifierWalk.lean)
-use the pointer to the deque state after saving the five registers
-and incrementing the reader position. A null pointer selects the
-ordinary format. The distinction matters even for the same byte.
+For a live reader, [`walk_step`](VerifierWalkHeaders.lean) saves five
+registers and advances the reader past the header. Scan mode goes
+straight to dispatch. Execution first [debits one work unit](WalkDebit.lean),
+including for an immediate success marker. A zero balance returns
+before the other counters are read. The proof checks the three 32-bit
+stores against `CSource.Charge.debit`, including wraparound of spent
+work and dispatch count.
 
 | Header | Scan | Execution with no budget | Execution with budget |
 | --- | --- | --- | --- |
-| Ordinary early marker | Return 2 | Return 2 | Return 2 without charging |
-| Packed `8x`, `fx`, `cf` | Return 2 | Return 0 | Charge one, return 2 |
+| `8x`, `fx`, `cf` | Return 2 | Return 0 | Charge one, return 2 |
 | Other headers | Dispatch | Return 0 | Charge one, dispatch |
 
-[Ordinary early markers](WalkMarker.lean) are `2x`, `8x`, `fx`,
-`51` through `5f` and `cf`. [`walk_flat.run`](WalkFlat.lean)
-checks that decision against `Wire.CHeader.action` for every byte
-and against `Wire.frame` for early success. [The debit](WalkDebit.lean)
-checks `CSource.Charge.debit` and the three 32-bit stores, including
-wraparound of spent work and dispatch count. Zero balance returns
-before the other counters are read.
-
-[`walk_packed.scan` and `.execute`](WalkPacked.lean) cover all
-256 bytes through [the first switch](WalkSwitch.lean). They return
-to the caller on immediate success, with agreement from
+[`walk_headers.scanHeader` and `.executeHeader`](WalkPacked.lean) cover
+all 256 bytes through [the first switch](WalkSwitch.lean).
+For immediate success they establish agreement with
 `ReleaseControl.frame` for any suffix. For the other funded or
 scanned bytes they establish the selected handler PC, the live
-frame and the registers preserved so far. The switch includes the
-two direct branches, the unsigned bounds check and all fourteen
-signed table loads. The caller supplies mapped data and separation
+frame and the registers preserved so far. The switch tests `50`
+and `cf` directly and bounds the index for its fourteen signed
+table entries. The caller supplies mapped data and separation
 from the stack, reader position and any debit stores.
 
 ## What does a base scan prove?
 
 [`base_scan.run`](BaseScan.lean) follows `scan_base` from entry
 to its caller's PC with an arbitrary unread suffix and a high nibble
-below 16. The [signed dispatch](BaseSelect.lean) selects the same
-arm as the [imported C switch](../RegScript/CSourceScanBase.lean).
-The [fixed path](BaseFixed.lean) checks both the zero-width mask
-and the 16 bytes of linked read-only data. [Vector paths](BaseVector.lean)
-skip 1, 0 or 4 bytes for HASH, JOIN or CHAIN, then read a count
-and skip that many bytes. [VERIFY_EQUAL](BaseByte.lean) reads
-a selector and only reads a length and span for selector 255.
-Truncated reads and unassigned fixed widths return zero.
+below 16. The [two branch tests](BaseSelect.lean) select JOIN or
+CHAIN as in the [imported C switch](../RegScript/CSourceScanBase.lean).
+[JOIN and CHAIN](BaseVector.lean) skip zero or four bytes respectively,
+then read a count and skip that many bytes. The [fixed path](BaseFixed.lean)
+checks the zero-width mask and 16 bytes of linked read-only data.
+READ and SIGHASH each take one byte, JOIN_BITS takes four and PATH
+takes five. Truncated reads and unassigned fixed widths return zero.
 
-Both [ordinary](VerifierWalkBase.lean) and [packed](VerifierWalkSlice.lean)
-preflight proofs start at `walk_step` entry and run through its
-return, including any [nested scan](WalkBaseCall.lean).
-
-| Mode | Headers covered here | Reference step |
-| --- | --- | --- |
-| [Ordinary](WalkOrdinary.lean) | 175 base headers and 64 early markers | `Native.Scan.step` |
-| [Packed](WalkOperands.lean) | 175 base headers and 33 immediate markers | `Grammar.step` using `ReleaseRange.physical` |
-
-[The second packed switch](WalkOperandSwitch.lean) checks all
-twelve linked targets. [Six families](WalkShared.lean) use the
-same operand framing in both modes. For the five specialized
-readers, `walk_operands.preflight walk_headers` follows these rules.
+[`walk_operands.preflight walk_headers`](WalkOperands.lean) starts at
+`walk_step` entry and compares the linked scan to `Grammar.step`
+with `ReleaseRange.physical` for 175 base headers and 33 immediate
+markers. The [second switch](WalkOperandSwitch.lean) checks twelve
+linked targets. [Six families](WalkShared.lean) call `scan_base`.
+Five specialized readers handle the remaining families.
 
 | Packed family | What the linked scan checks |
 | --- | --- |
@@ -1826,9 +1821,8 @@ readers, `walk_operands.preflight walk_headers` follows these rules.
 The [SLICE span](WalkBorrow.lean) requires non-null program data.
 The machine masks the returned pointer to zero for null input,
 and this helper loads bytes through that pointer. The other base
-families require no such premise. [The return check](WalkScanExit.lean)
-takes a boolean in the ordinary path and checks for COMPLETE in
-the packed path.
+families require no such premise. The [return check](WalkScanExit.lean)
+maps COMPLETE to WALK_MORE and preserves other status codes.
 
 [Packed constants](WalkConstantScan.lean) add the sixteen headers
 `0x20` through `0x2f`. The theorem
@@ -1843,7 +1837,7 @@ a malformed CompactSize or a truncated payload returns INVALID.
 On WALK_MORE, [the range proof](WalkOperand.lean) recovers a
 valid successor with the same active limit and continuation stack
 and a reader over exactly the remaining bytes. For any outcome,
-only the 256 bytes below the original stack pointer and the
+only the 288 bytes below the original stack pointer and the
 reader position may have changed. The caller supplies live inputs,
 a matching scanner state, mapped constants and separation of stack,
 reader and read-only data. Failure gives no cursor rollback guarantee.
@@ -1867,13 +1861,12 @@ including separation of the saved registers from the table.
 
 The [release format](../RegScript/CSourceReleaseFrame.lean) includes
 five word operations. Selectors `2a` and `2b` take zero operands,
-`2c` takes one, and `2d` and `2e` take two. The older
-[flat reference](../RegScript/CPolicyFrame.lean) treats these five
-as markers. The scanner theorem uses the release format.
+`2c` takes one, and `2d` and `2e` take two.
 
-The [three call sites](WalkPolicyCall.lean) check their arguments,
-result branches and stack effects. The [selector reads](WalkPolicyKind.lean)
-cover both stack slots.
+The [two linked calls](WalkPolicyCall.lean) to `scan_policy` check the
+reader and kind arguments, result branches and stack effects.
+A packed policy header [reads the kind](WalkPolicyKind.lean) into
+stack slot 40. A control effect takes its kind from the header.
 
 [`walk_policy.preflight walk_headers`](WalkPolicyScan.lean) starts
 at `walk_step` for packed headers `b0` through `bf`. It checks a missing
@@ -1894,7 +1887,8 @@ reads [two canonical ULEB32s](WalkBankRelative.lean). The selector
 must be nonzero and the bank at slot `(selector - 1) / 2` must
 match the requested ID. Scan mode passes a null age output, so this
 proof needs no mutable age array. It proves framing through the
-return to the caller. Execution has separate obligations.
+return to the caller. [Bank execution](WalkExecAllBankStep.lean)
+then uses the live ages and bank storage.
 
 [`walk_effect.preflight walk_headers`](WalkEffectScan.lean) covers
 the eleven packed control headers left after REPEAT, IF and the three
@@ -1905,9 +1899,9 @@ removes that implicit byte when computing the next PC.
 
 ## What does one REPEAT step prove?
 
-[The shared dispatch](WalkCommon.lean) sends byte `50` to the
-same REPEAT handler in both formats. These two theorems start
-at `walk_step` entry and end at the caller's PC.
+[The dispatch](WalkCommon.lean) sends byte `50` to the REPEAT
+handler in both scan and execution modes. Both theorems start at
+`walk_step` entry and end at the caller's PC.
 
 | Condition | Preflight | Execution |
 | --- | --- | --- |
@@ -1927,11 +1921,10 @@ new ordinal to zero and sets the in-loop flag. The [return proof](WalkLoopEnter.
 checks the saved registers on the way back to the caller.
 
 * [`walk_repeat.preflight walk_headers`](WalkLoopScan.lean)
-  compares the return to `Native.Scan.step` for ordinary code or
-  `Grammar.step` with the release physical reader for packed code.
+  compares the return to `Grammar.step` with the release physical reader.
   A continuing scan returns WALK_MORE and a valid successor state.
 * [`walk_repeat.execute walk_headers`](WalkLoopRun.lean) compares
-  to `Native.Execute.executionStep` for this shared instruction.
+  to `Native.Execute.executionStep` for REPEAT.
   On success it recovers the [live state](WalkLoopResident.lean),
   ordinal flags and [three counters](WalkLoopBudget.lean). The
   total cost is one plus the body length rounded up to units of
@@ -1948,13 +1941,13 @@ witness payload remain outside this projection.
 
 ## What happens at the end of a range?
 
-The [linked continuation proofs](VerifierWalk.lean) start at
+The [linked continuation proofs](VerifierWalkRanges.lean) start at
 `walk_step` with the reader position equal to its length. The first
-ten instructions compare those fields. [Depth zero](WalkEnd.lean)
-returns COMPLETE within 21 instructions in either mode. For a live
-stack the [next ten instructions](WalkStack.lean) use a pair of
-shifts and a subtraction to select the last 12-byte frame. A zero
-visit count identifies IF. A positive count identifies REPEAT.
+nine instructions compare those fields. [Depth zero](WalkEnd.lean)
+returns COMPLETE in 20 instructions in either mode. With live frames,
+the [stack lookup](WalkStack.lean) uses shifts and a subtraction
+to select the last 12-byte frame. A zero visit count identifies IF.
+A positive count identifies REPEAT.
 
 | Saved range | Scan | Execution |
 | --- | --- | --- |
@@ -1987,12 +1980,9 @@ cell and bank invariants, the call rules and the enclosing driver.
 
 ## What does the full BATCH scan theorem establish?
 
-> This section applies to the [current image](ReleaseImage.lean).
-
 [`batch_scan_total`](VerifierBatch.lean) proves [`Batch.TotalScan`](BatchTotal.lean)
-for the release link. The replay study uses an earlier image. Start at
-the linked `batch_visit` entry with header `5d`, scan set and continuation
-clear. Assume the caller frame,
+for the release link. Start at the linked `batch_visit` entry with
+header `5d`, scan set and continuation clear. Assume the caller frame,
 a live reader, [directory fields and definition order](BatchTable.lean),
 cursor bindings and mapped memory as specified in the theorem. The
 input can be any byte suffix. Literals and bank selectors can mix.

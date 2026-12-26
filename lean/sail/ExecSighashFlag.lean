@@ -31,14 +31,14 @@ def FlagResult (text : List Nat) (domain : Nat → Prop) (s : Cpu)
       ∃ u n, ∃ z : RAM, (∀ i, i < base v+536 ∨ base v+552 ≤ i → z i = a i) ∧
         ByteCaller domain v u pc z ∧ u 14 = flag.toNat ∧ u 19 = (sighashSlot flag).toNat ∧
         (if operand &&& 0x40 == 0 then
-          u 12 = 2^64-1 ∧ Link.AtPC text domain s n (start+498) u z
-        else Link.AtPC text domain s n (start+492) u z)
+          u 12 = 2^64-1 ∧ Link.AtPC text domain s n (start+404) u z
+        else Link.AtPC text domain s n (start+398) u z)
     else reject
 
 private theorem FlagCode.validate (code : FlagCode (loadLinked text 0) start source)
     (bytes : ByteCode (loadLinked text 0) start byte)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+126) w m) (active : ByteCaller domain v w pc m)
+    (hit : Link.AtPC text domain s fuel (start+124) w m) (active : ByteCaller domain v w pc m)
     (value : w 14 = flag.toNat) (mapped : Mapped domain 1 (base v+16))
     (slot : readLE a 1 (base v+16) = operand.toNat)
     (same : ∀ i, i < base v+536 ∨ base v+552 ≤ i → m i = a i) :
@@ -58,15 +58,15 @@ private theorem FlagCode.validate (code : FlagCode (loadLinked text 0) start sou
 theorem FlagCode.resolve (code : FlagCode (loadLinked text 0) start source)
     (bytes : ByteCode (loadLinked text 0) start byte)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+102) w m) (active : ByteCaller domain v w pc m)
+    (hit : Link.AtPC text domain s fuel (start+100) w m) (active : ByteCaller domain v w pc m)
     (field : readLE m 1 (base v+16) = operand.toNat)
     (mapped : Mapped domain 1 (base v+16)) (table : Mapped domain 16 (base v+536))
     (data : PolicyOp.VerifyMachine domain v m work)
     (lookup : 25 ≤ work.remaining.toNat →
       let a := receipt v m (bodyCost work 25)
       ∀ u n (r : Register), ByteCaller domain v u pc a → u 10 = v 10 → u 12 = base v+536 →
-        SourceOp.Args u (start+120) r.val.toUInt8 → Link.AtPC text domain s n source u a →
-        ∃ ptr, SourceOp.Back text domain s u (start+120) 1 (SourceOp.output u ptr (file r).length a) ∧
+        SourceOp.Args u (start+118) r.val.toUInt8 → Link.AtPC text domain s n source u a →
+        ∃ ptr, SourceOp.Back text domain s u (start+118) 1 (SourceOp.output u ptr (file r).length a) ∧
           SourceOp.Borrow domain (SourceOp.output u ptr (file r).length a) ptr (file r)) :
     if 25 ≤ work.remaining.toNat then
       FlagResult text domain s v pc start (receipt v m (bodyCost work 25)) operand

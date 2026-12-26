@@ -19,7 +19,7 @@ structure ReadByte (code : List Insn) (l : Site) (off dst : Nat) : Prop where
     runSegment code op 2 (l.start+off+2) (byteArgs op w dst)
   call : Replay.callTarget code (l.start+off+2) = some (address l.byte)
   test : ∀ w, runSegment code rv 1 (l.start+off+4) w =
-    if w 10 = 0 then .tail (address (l.start+78)) w else .tail (address (l.start+off+5)) w
+    if w 10 = 0 then .tail (address (l.start+49)) w else .tail (address (l.start+off+5)) w
 
 variable {domain : Nat → Prop} {v w : Registers} {pc p len fuel off dst : Nat}
   {s : Cpu} {m a : RAM} {text : List Nat} {l : Site} {bs : List UInt8} {b : UInt8}
@@ -72,7 +72,7 @@ theorem ReadByte.run (code : ReadByte (loadLinked text 0) l off dst)
 
 structure Count (code : List Insn) (l : Site) (off dst : Nat) : Prop extends ReadByte code l off dst where
   load : ∀ op w, runSegment code op 2 (l.start+off+5) w =
-    .read 1 (op.plus (w 2) dst) fun n => .tail (address (l.start+74)) (put w 11 n)
+    .read 1 (op.plus (w 2) dst) fun n => .tail (address (l.start+45)) (put w 11 n)
 
 theorem Count.run (code : Count (loadLinked text 0) l off dst) (tail : Skip (loadLinked text 0) l)
     (byte : Link.Leaf text l.byte rsByteBytes) (take : Link.Leaf text l.take rsTakeBytes)
@@ -87,7 +87,7 @@ theorem Count.run (code : Count (loadLinked text 0) l off dst) (tail : Skip (loa
     obtain ⟨u, out, live, data, field, path⟩ := next
     have := r.top
     have := r.fits 2
-    have last : Link.AtPC text domain s (fuel+19) (l.start+74) (put u 11 b.toNat) out := by
+    have last : Link.AtPC text domain s (fuel+19) (l.start+45) (put u 11 b.toNat) out := by
       apply path.then_segment byte.toImage (k := 2) (by decide)
       rw [code.load, live.sp,
         show rv.plus (base v) dst = base v+dst from Nat.mod_eq_of_lt (by omega)]
@@ -95,52 +95,6 @@ theorem Count.run (code : Count (loadLinked text 0) l off dst) (tail : Skip (loa
         (Link.Reaches.tail _ _ _ _)
     exact tail.run take last (live.write 11 _ (by decide)) r data rfl
 
-structure Equality (code : List Insn) (l : Site) : Prop where
-  tag : ReadByte code l 60 12
-  compare : ∀ op w, runSegment code op 3 (l.start+65) w =
-    .read 1 (op.plus (w 2) 12) fun n =>
-      let t := put (put w 10 n) 11 (op.plus 0 255)
-      if n = op.plus 0 255 then .tail (address (l.start+82)) t else .tail (address (l.start+68)) t
-  done : ∀ op w, runSegment code op 2 (l.start+68) w =
-    .tail (address (l.start+78)) (put w 10 (op.plus 0 1))
-  count : Count code l 82 11
-
-theorem Equality.run (code : Equality (loadLinked text 0) l) (tail : Skip (loadLinked text 0) l)
-    (byte : Link.Leaf text l.byte rsByteBytes) (take : Link.Leaf text l.take rsTakeBytes)
-    (hit : Link.AtPC text domain s fuel (l.start+60) w a)
-    (h : Active v m w a) (r : Resources domain v p len pc)
-    (input : OperandReader (v 10) p len a bs) :
-    Done text domain s l v m p len (suffix (.special (.equal 255)) bs) := by
-  have next := code.tag.run byte hit h r input (by decide)
-  rw [suffix_equal]
-  cases bs with
-  | nil => exact next
-  | cons b rest =>
-    obtain ⟨u, out, live, data, field, path⟩ := next
-    have := r.top
-    have := r.fits 2
-    let t := put (put u 10 b.toNat) 11 255
-    have active : Active v m t out :=
-      (live.write 10 b.toNat (by decide)).write 11 255 (by decide)
-    have branch : Link.AtPC text domain s (fuel+20)
-        (if b = 255 then l.start+82 else l.start+68) t out := by
-      apply path.then_segment byte.toImage (k := 3) (by decide)
-      rw [code.compare, live.sp,
-        show rv.plus (base v) 12 = base v+12 from Nat.mod_eq_of_lt (by omega)]
-      refine Link.Reaches.load (fun i lo hi => r.stack i (by omega) (by omega)) field ?_
-      dsimp only
-      rw [show rv.plus 0 255 = (255 : UInt8).toNat by rfl]
-      simp only [UInt8.toNat_inj]
-      split <;> exact Link.Reaches.tail _ _ _ _
-    dsimp only
-    split
-    · rename_i long
-      rw [if_pos long] at branch
-      exact code.count.run tail byte take branch active r data (by decide)
-    rename_i short
-    rw [if_neg short] at branch
-    exact ⟨_, _, out, active.write 10 1 (by decide), ⟨rfl, data⟩,
-      branch.then_tail byte.toImage (by decide) (code.done rv _)⟩
 
 end
 

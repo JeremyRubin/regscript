@@ -41,7 +41,7 @@ def BaseReady (e : Main) (sites : BaseSites) (kind pos : Nat) (args rest : Bytes
   | 0 | 9 | 13 =>
     let z := BaseOp.readRAM t (BaseOp.bytePos kind) (pos+1+(args++rest).length) (args++rest) m
     ∃ x xs u cost, args = x::xs ∧ xs.length = (if kind = 9 then 2 else 0) ∧
-      BaseOp.ByteCaller e.domain t u (e.start+356) z ∧
+      BaseOp.ByteCaller e.domain t u (e.start+248) z ∧
       u 10 = (if kind = 0 then 0 else 1) ∧ (kind = 0 → u 11 = 1) ∧
       readLE z 1 (BaseOp.base t+BaseOp.bytePos kind) = x.toNat ∧
       Link.AtPC e.text e.domain s cost (sites.base+afterFirstByte kind) u z
@@ -51,19 +51,19 @@ def BaseReady (e : Main) (sites : BaseSites) (kind pos : Nat) (args rest : Bytes
       Link.AtPC e.text e.domain s fuel (if kind = 3 then sites.slice else sites.hash) u m
   | 4 | 10 =>
     let z := if kind = 4 then m else reductionRAM t m
-    ∃ u fuel, BaseInvoke e.domain t u (e.start+356)
-      (sites.base + if kind = 4 then 178 else 44) (t 11) z ∧
+    ∃ u fuel, BaseInvoke e.domain t u (e.start+248)
+      (sites.base + if kind = 4 then 174 else 42) (t 11) z ∧
       Link.AtPC e.text e.domain s fuel sites.operand u z
   | 6 =>
-    ∃ u fuel, BaseInvoke e.domain t u (e.start+356) (sites.base+83) (t 11) m ∧
+    ∃ u fuel, BaseInvoke e.domain t u (e.start+248) (sites.base+81) (t 11) m ∧
       u 13 = BaseOp.base t+1568 ∧ Link.AtPC e.text e.domain s fuel sites.segments u m
   | 12 =>
-    ∃ u fuel, BaseInvoke e.domain t u (e.start+356) (sites.base+259) (t 13) m ∧
+    ∃ u fuel, BaseInvoke e.domain t u (e.start+248) (sites.base+272) (t 13) m ∧
       Link.AtPC e.text e.domain s fuel sites.source u m
   | _ => False
 
 theorem BaseEntry.ready (h : BaseEntry e sites.base k pos b args rest s w t r m work calls)
-    (links : BaseLinks e.text e.bytes e.addr e.start sites) (route : handler b = 206) :
+    (links : BaseLinks e.text e.bytes e.addr e.start sites) (route : handler b = 145) :
     BaseReady e sites (b.toNat/16) pos args rest s t m := by
   have allowed := ((baseRoute b).mp route).1
   simp only [List.mem_cons, List.not_mem_nil, or_false] at allowed
@@ -85,7 +85,7 @@ theorem BaseEntry.ready (h : BaseEntry e sites.base k pos b args rest s w t r m 
 def BaseBody (e : Main) (data : Payload) (effects : ReleaseControl.Effects State)
     (defs : List Routine) (sites : BaseSites) (kind : Nat) :=
   ∀ {k pos b args rest st s a z work calls cursor w t r m},
-    UInt8.toNat b / 16 = kind → handler b = 206 →
+    UInt8.toNat b / 16 = kind → handler b = 145 →
     Paid e (invariant e data) k pos b (args++rest) st s a z work calls cursor w →
     BeforeArgs e.v m a →
     BaseEntry e sites.base k pos b args rest s w t r m (Batch.unitCost work) (calls+1) →
@@ -123,7 +123,7 @@ theorem LinkedBase.step {svc : Link.Services}
     (chain : ServiceBaseBody svc e data effects defs sites 14)
     (sighash : ServiceBaseBody svc e data effects defs sites 13)
     (short : BaseBody e data effects defs sites 3)
-    (links : BaseLinks e.text e.bytes e.addr e.start sites) (route : handler b = 206) :
+    (links : BaseLinks e.text e.bytes e.addr e.start sites) (route : handler b = 145) :
     BaseStep svc e data effects defs sites.base k pos b args rest := by
   intro st s a z work calls cursor w t r m paid kept h
   have ready := h.ready links route

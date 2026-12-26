@@ -27,11 +27,11 @@ variable {l : Site} {sel : UInt8} {left right mid stop pos compact source : Nat}
   {yes : Bool} {rest body : List UInt8} {z : RAM}
 
 theorem Instruction.branchReply {value : Option (List UInt8)}
-    (step : Instruction text domain s v w caller pc m site start owner program count 0x1b078 bytes
+    (step : Instruction text domain s v w caller pc m site start owner program count 0x19188 bytes
       work calls cur fs 0x53 (sel::bs))
     (entry : DequeCaller domain v caller pc) (data : LiveFrames v m cur frames ids)
     (room : ifs frames < 32) (head : cur.rest program = sel::bs) (read : x.Read bs)
-    (headers : Headers text bytes 0x1b078 start)
+    (headers : Headers text bytes 0x19188 start)
     (code : Conditional.Execution text start reader compact source)
     (constants : SourceOp.Data bytes)
     (resolve : Conditional.Resolve text domain w m source (currentOrdinal v m) sel value) :
@@ -51,16 +51,14 @@ theorem Instruction.branchReply {value : Option (List UInt8)}
   obtain ⟨rest, first, second⟩ := read.sizes
   rw [← size]
   apply code.handler headers abi stack _ fits (fields.depth.trans size.symm) fields.count room
-    data.limited (step.environment entry constants) resolve step.call.execute _ step.hit input
+    data.limited (step.environment entry constants) resolve step.call.execute step.hit input
     first second read.valid
   · have := step.args.sp
     have := step.call.reader
     omega
-  unfold poolBase
-  omega
 
 theorem Instruction.branchInvalid
-    (step : Instruction text domain s v w caller pc m site start owner program count 0x1b078 bytes
+    (step : Instruction text domain s v w caller pc m site start owner program count 0x19188 bytes
       work calls cur fs 0x53 (sel::bs))
     (finish : ExecFinish text site start)
     (reply : Conditional.BranchReply text domain s w (site+214) m n len pos mid stop none) :

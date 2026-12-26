@@ -49,19 +49,13 @@ theorem BaseHandler.cursorRequest {selector : Nat}
   obtain ⟨_, _, info, _⟩ := rows.row id bank found
   have valid : (selector-1)/2 < st.ages.length := by omega
   refine ⟨_, List.getElem?_eq_getElem valid, valid, Nat.lt_of_le_of_lt info.row.countBound (by decide),
-    ?_, ?_, ?_, ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ⟨nz, by omega⟩, data.small, data.count,
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ⟨nz, by omega⟩, data.small, data.count,
     ?_, by omega, data.pointer, data.age _ valid, info.row.countEq⟩
-  · unfold poolBase; omega
-  · unfold BankOp.base; omega
-  · unfold BankOp.base; exact fun i lo hi => entry.stack i (by omega) (by omega)
-  · unfold BankOp.base poolBase; omega
-  · unfold BankOp.base; exact fun i lo hi => entry.stack i (by omega) (by omega)
-  · unfold BankOp.base; exact fun i lo hi => entry.stack i (by omega) (by omega)
   · unfold poolBase; omega
   · unfold poolBase; exact fun i lo hi => entry.stack i (by omega) (by omega)
   · unfold BankOp.Cursor.position; omega
   · unfold BankOp.Cursor.position; exact fun i lo hi => handler.arena.mapped i (by omega) (by omega)
-  · unfold BankOp.Cursor.position BankOp.base poolBase; omega
+  · unfold BankOp.Cursor.position BankOp.base; omega
   · omega
   · exact fun i lo hi => entry.mapped i (by omega) (by omega)
   · rw [caller.machine]; exact ready.state.budget.pool

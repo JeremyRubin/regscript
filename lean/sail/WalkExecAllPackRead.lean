@@ -40,11 +40,11 @@ theorem BaseHandler.packRead
       if kind ≠ 44 ∧ 2 < format.toNat then e.result none s
       else ∃ t m u fuel i,
         WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner ∧
-        t 2+80 = e.v 2 ∧ t 10 = e.v 10 ∧ t 12 = kind.toNat ∧ t 13 = b.toNat%16 ∧
+        t 2+112 = e.v 2 ∧ t 10 = e.v 10 ∧ t 12 = kind.toNat ∧ t 13 = b.toNat%16 ∧
         ReadStep e.v m a ∧
         WriteState e lengths storage k (pos+1+(packArgs kind sel format).length) rest
           (dispatchState st) m (Batch.unitCost work) (calls+1) cursor ∧
-        PolicyOp.Active e.domain t u (e.start+538) m ∧
+        PolicyOp.Active e.domain t u (e.start+357) m ∧
         PolicyOp.VerifyMachine e.domain t m (Batch.unitCost work) ∧
         PolicyOp.Pair.Span e.domain t m 16 i xs ∧ PolicyOp.Pair.Retained t i xs ∧
         (kind ≠ 44 → u 12 = format.toNat ∧ readLE m 1 (PolicyOp.base t+543) = format.toNat ∧
@@ -54,7 +54,7 @@ theorem BaseHandler.packRead
       kind::sel::PolicyOp.Pack.following kind format rest := by
     unfold packArgs PolicyOp.Pack.following
     split <;> rfl
-  have target : PackedPolicy.target kind = 564 := by
+  have target : PackedPolicy.target kind = 466 := by
     rcases tag with rfl | rfl | rfl <;> decide +kernel
   have which : 44 ≤ kind.toNat ∧ kind.toNat < 47 := by
     rcases tag with rfl | rfl | rfl <;> decide
@@ -91,10 +91,10 @@ theorem BaseHandler.packRead
   have held := pairScratch sp rd scratch
   have read : ReadStep e.v m a := fun i area pos fee =>
     (held i (by omega) pos).trans (before i (by omega) pos fee)
-  have reject (failed : PolicyOp.Answer e.text e.domain s t (e.start+538) m false) :
+  have reject (failed : PolicyOp.Answer e.text e.domain s t (e.start+357) m false) :
       e.result none s := by
     have code := handler.control
-    have status := caller.verifyStatus code.effect held.spills failed
+    have status := caller.packedPolicyStatus code.effect held.spills failed
     exact paid.before.reject ⟨_, read.range,
       (status.failed code.finish.status code.finish.image (by decide) (by decide)).free
         code.finish.status code.finish.exit code.finish.image⟩

@@ -40,7 +40,7 @@ theorem ArgMemory.taken
     (visit : Writer v w) (entry : DequeCaller domain v caller pc)
     (space : ArgSpace domain v workspace width p len)
     (writes : ArgWrites v w workspace width a m)
-    (uncharged : ∀ k, v 10 ≤ k → k < v 10+360 → a k = m k)
+    (uncharged : ∀ k, v 10 ≤ k → k < v 10+352 → a k = m k)
     (input : Batch.Operands domain w (poolBase v) p len a rest) :
     ArgMemory domain v w a workspace width p len id arity work calls rest :=
   ⟨writes.registers visit entry space mem.fields,

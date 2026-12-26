@@ -71,7 +71,7 @@ theorem MainEntry.funded
   rw [decision] at run
   obtain ⟨a, writes, data, records, paths⟩ := run
   have prepared := data.prepareMain writes input space apart parsed (Nat.le_of_lt funded) initial
-  have normal := firstPending (v := v) decision head
+  have normal := firstPending decision head
   have funds := bodyCost.funded funded
   refine ⟨a, writes, data, records, ?_⟩
   unfold StoragePaths at paths

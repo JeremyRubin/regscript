@@ -8,7 +8,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 16000000 in
-theorem reduction_loop_code : BaseOp.ReductionLoop.Code code 5192 := by
+theorem reduction_loop_code : BaseOp.ReductionLoop.Code code 3851 := by
   constructor
   · constructor
     · intro mode different w

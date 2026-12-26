@@ -40,7 +40,7 @@ theorem WriteCall.stack {index fuel target : Nat} {t : Registers}
     exact call.fits i
   intro k lo hi
   unfold CellWrite.base at lo hi
-  by_cases old : e.v 2-256 ≤ k
+  by_cases old : e.v 2-288 ≤ k
   · exact entry.stack k old (by omega)
   exact space.mapped k (by omega) (by omega)
 
@@ -81,7 +81,7 @@ theorem WriteCall.register
         .inr (by omega), data.regs.fields.pool⟩, by omega,
       ⟨by omega, fun k lo hi => entry.stack k (by omega) (by omega),
         .inr (by omega), rfl⟩⟩
-  have region : CellWrite.Region e.domain t e.workspace (4080+15*e.width) := by
+  have region : CellWrite.Region e.domain t e.workspace (3080+15*e.width) := by
     have room := arena.room
     unfold workspaceSize at room
     exact ⟨by omega, fun k lo hi => arena.mapped k lo (by unfold workspaceSize; omega),

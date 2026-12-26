@@ -40,17 +40,17 @@ theorem ReadStep.ordinary (same : ReadStep v a m) (entry : DequeCaller domain v 
 theorem MoveResult.store {p : Nat} {xs : Bytes}
     (result : MoveResult text domain s t start a cur.len workspace width work sel bs xs p)
     (frame : WalkCaller domain v w t caller pc a site owner)
-    (call : PackedCall domain w t (site+214) (start+538) b 0x15 a)
+    (call : PackedCall domain w t (site+214) (start+357) b 0x15 a)
     (kind : VisitWrites v a m)
-    (state : ExecutionState domain v a (caller 11) program count 0x1b078 bytes work calls
+    (state : ExecutionState domain v a (caller 11) program count 0x19188 bytes work calls
       (cur.afterId program) fs)
     (fits : xs.length ≤ width)
-    (code : ControlCode text bytes 0x1b078 site start l policy take reader)
+    (code : ControlCode text bytes 0x19188 site start l policy take reader)
     (entry : DequeCaller domain v caller pc)
     (space : MoveSpace domain v (caller 11) program.length bytes.length workspace width)
     (arena : ArenaSpace domain v workspace slots width)
     (gap : workspace+workspaceSize slots width ≤ v 2-execStackDepth ∨ v 2+22576 ≤ workspace)
-    (apart : WorkspaceSeparation workspace slots width (caller 11) program.length 0x1b078 bytes.length)
+    (apart : WorkspaceSeparation workspace slots width (caller 11) program.length 0x19188 bytes.length)
     (deep : ∀ f ∈ fs, f.depth < cur.depth)
     (regs : CallRegisters v m workspace width file) (idle : Inactive v m ids)
     (small : b.toNat % 16 < 15)
@@ -60,7 +60,7 @@ theorem MoveResult.store {p : Nat} {xs : Bytes}
     if work.remaining.toNat < VM.units xs.length then FailedRange text domain s v caller pc m site owner
     else Link.ThroughMoves text domain (fun back => ∃ z,
       StoreWrites v workspace width z m ∧
-      AtRange text domain back v caller pc site start owner program count 0x1b078 bytes
+      AtRange text domain back v caller pc site start owner program count 0x19188 bytes
         ((cur.afterId program).afterId program) fs frames ids z (bodyCost work (VM.units xs.length)) calls ∧
       CallRegisters v z workspace width (copyFile file b xs) ∧ Inactive v z ids) s := by
   obtain ⟨writes, _, paid, spills, charged⟩ := call.meter frame entry space state head p xs.length
@@ -68,7 +68,7 @@ theorem MoveResult.store {p : Nat} {xs : Bytes}
   split
   · rename_i empty
     rw [if_pos empty] at result
-    have status := frame.verifyStatus code.effect writes.spills result
+    have status := frame.packedPolicyStatus code.effect writes.spills result
     exact ⟨_, writes.range.trans kind.range,
       (status.failed code.finish.status code.finish.image (by decide) (by decide)).free
         code.finish.status code.finish.exit code.finish.image⟩
@@ -95,7 +95,7 @@ theorem MoveResult.store {p : Nat} {xs : Bytes}
   have old := regs.afterControl arena entry (depth := writerDepth) (by omega) read.range
   apply run.map
   intro back copied
-  have status := frame.verifyStatus code.effect saved copied.returned
+  have status := frame.packedPolicyStatus code.effect saved copied.returned
   have loop := status.more code.driver.status code.driver.image
   refine ⟨out, (cellWrites.store small).trans read.range.store,
     ⟨loop.nested code.driver entry done deep, frames'⟩, ?_, idle'⟩
@@ -103,18 +103,18 @@ theorem MoveResult.store {p : Nat} {xs : Bytes}
     fits copied.length copied.bytes
 
 theorem Instruction.store {xs : Bytes}
-    (step : Instruction text domain s v w caller pc m site start owner program count 0x1b078 bytes
+    (step : Instruction text domain s v w caller pc m site start owner program count 0x19188 bytes
       work calls cur fs b (0x15::sel::bs))
-    (code : ControlCode text bytes 0x1b078 site start l policy take reader)
+    (code : ControlCode text bytes 0x19188 site start l policy take reader)
     (move : MoveCode text start byte policy)
     (linked : PolicyOp.Move.Linked text bytes policy operand source writer cell)
     (registers : SourceOp.RegisterCode (loadLinked text 0) source)
-    (endPtr : workspace+(4080+15*width) < 2^64)
+    (endPtr : workspace+(3080+15*width) < 2^64)
     (entry : DequeCaller domain v caller pc)
     (space : MoveSpace domain v (caller 11) program.length bytes.length workspace width)
     (arena : ArenaSpace domain v workspace slots width)
     (gap : workspace+workspaceSize slots width ≤ v 2-execStackDepth ∨ v 2+22576 ≤ workspace)
-    (apart : WorkspaceSeparation workspace slots width (caller 11) program.length 0x1b078 bytes.length)
+    (apart : WorkspaceSeparation workspace slots width (caller 11) program.length 0x19188 bytes.length)
     (deep : ∀ f ∈ fs, f.depth < cur.depth)
     (regs : CallRegisters v m workspace width file) (idle : Inactive v m ids)
     (family : b.toNat / 16 = 11) (small : b.toNat % 16 < 15)
@@ -125,7 +125,7 @@ theorem Instruction.store {xs : Bytes}
     if work.remaining.toNat < VM.units xs.length then FailedRange text domain s v caller pc m site owner
     else Link.ThroughMoves text domain (fun back => ∃ z,
       StoreWrites v workspace width z m ∧
-      AtRange text domain back v caller pc site start owner program count 0x1b078 bytes
+      AtRange text domain back v caller pc site start owner program count 0x19188 bytes
         ((cur.afterId program).afterId program) fs frames ids z (bodyCost work (VM.units xs.length)) calls ∧
       CallRegisters v z workspace width (copyFile file b xs) ∧ Inactive v z ids) s := by
   rw [← live.ordinal idle] at value

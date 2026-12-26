@@ -112,14 +112,14 @@ def PathSlotWrites (e : Main) (v : Registers) (slot : Nat) (a m : RAM) :=
 variable {slot offset : Nat}
 
 theorem PathSlotWrites.bytes (same : PathSlotWrites e v slot a m)
-    (abi : BaseArgs e.v v e.start b) (inside : slot+16 ≤ 1208)
+    (abi : BaseArgs e.v v e.start b) (inside : slot+16 ≤ 1224)
     (value : PathBytes e m p xs) : PathBytes e a p xs := by
   have := abi.sp
   exact value.keep fun i stack _ => same i (by unfold HashOp.base; omega)
 
 theorem PathSlotWrites.word (same : PathSlotWrites e v slot a m)
     (abi : BaseArgs e.v v e.start b) (entry : DequeCaller e.domain e.v e.caller e.pc)
-    (inside : offset+8 ≤ 1208) (apart : offset+8 ≤ slot ∨ slot+16 ≤ offset)
+    (inside : offset+8 ≤ 1224) (apart : offset+8 ≤ slot ∨ slot+16 ≤ offset)
     (old : readLE m 8 (HashOp.base v+offset) = p) : readLE a 8 (HashOp.base v+offset) = p := by
   have := abi.sp
   have := entry.top
@@ -129,7 +129,7 @@ theorem PathSlotWrites.word (same : PathSlotWrites e v slot a m)
 
 theorem PathSlotWrites.spills (same : PathSlotWrites e v slot a m)
     (abi : BaseArgs e.v v e.start b) (entry : DequeCaller e.domain e.v e.caller e.pc)
-    (room : execStackDepth ≤ e.v 2) (inside : slot+16 ≤ 1208) : WalkSpills e.v a m := by
+    (room : execStackDepth ≤ e.v 2) (inside : slot+16 ≤ 1224) : WalkSpills e.v a m := by
   have := abi.sp
   have := entry.top
   have := entry.high

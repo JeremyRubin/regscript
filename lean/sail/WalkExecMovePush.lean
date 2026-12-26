@@ -23,14 +23,14 @@ structure MoveAtWrite (text : List Nat) (domain : Nat → Prop) (s : Cpu)
     (v w t u caller : Registers) (pc site owner start policy writer : Nat)
     (b : UInt8) (m : RAM) (ptr : Nat) (xs : Bytes) : Prop where
   outer : WalkCaller domain v w t caller pc m site owner
-  inner : PolicyOp.Move.Write domain t u (start+538) policy m ptr xs
-  stack : t 2+80 = v 2
+  inner : PolicyOp.Move.Write domain t u (start+357) policy m ptr xs
+  stack : t 2+112 = v 2
   machine : u 10 = v 10
   dest : u 11 = b.toNat%16
   hit : ∃ fuel, Link.AtPC text domain s fuel writer u m
 
 theorem Instruction.writeMove
-    (step : Instruction text domain s v w caller pc m site start owner program count 0x1b078 bytes
+    (step : Instruction text domain s v w caller pc m site start owner program count 0x19188 bytes
       work calls cur fs b (0x15::sel::bs))
     (move : MoveCode text start byte policy)
     (linked : PolicyOp.Move.Linked text bytes policy operand source writer cell)
@@ -42,7 +42,7 @@ theorem Instruction.writeMove
     (enough : VM.units xs.length ≤ work.remaining.toNat)
     (head : cur.rest program = 0x15::sel::bs) :
     ∃ t u z p, safe p ∧ MoveAtWrite text domain s v w t u caller pc site owner start policy writer b z p xs ∧
-      ReadStep v z m ∧ ExecutionState domain v z (caller 11) program count 0x1b078 bytes
+      ReadStep v z m ∧ ExecutionState domain v z (caller 11) program count 0x19188 bytes
         (bodyCost work (VM.units xs.length)) calls ((cur.afterId program).afterId program) fs := by
   obtain ⟨_, t, a, frame, call, kind, state, args, hit⟩ :=
     step.moveCall move entry space head family

@@ -13,12 +13,12 @@ set_option maxHeartbeats 1200000
 
 open CSource.Charge
 
-structure Packed (text bytes : List Nat) (addr start : Nat) : Prop where
+structure Headers (text bytes : List Nat) (addr start : Nat) : Prop where
   image : Link.Image text
   push : Entry (loadLinked text 0) start
   cost : Debit (loadLinked text 0) start
   dispatch : Dispatch (loadLinked text 0) start
-  pop : Link.Epilogue (loadLinked text 0) (start+161) 80 slots
+  pop : Link.Epilogue (loadLinked text 0) (start+440) 112 slots
   table : ∀ {domain : Nat → Prop} {m : RAM}, Link.Rodata domain addr bytes m →
     Table domain start m
 
@@ -27,7 +27,7 @@ variable {domain : Nat → Prop} {v w t : Registers} {pc p len start d fuel addr
   {b : UInt8} {bs : List UInt8}
 
 theorem Frame.keep (frame : Frame domain v pc w m) (regs : Restores w t)
-    (same : ∀ i, w 2+40 ≤ i → i < w 2+80 → a i = m i) :
+    (same : ∀ i, w 2+72 ≤ i → i < w 2+112 → a i = m i) :
     Frame domain v pc t a := by
   have sp := regs 2 (by decide) rfl
   refine ⟨by rw [sp, frame.top], frame.room, frame.link, ?_, by rw [sp]; exact frame.mapped, ?_⟩
@@ -41,8 +41,8 @@ theorem Frame.keep (frame : Frame domain v pc w m) (regs : Restores w t)
   exact fun i lo hi => same i (by omega) (by omega)
 
 structure Protected (v : Registers) : Prop where
-  stack : 0x1b0b0 ≤ v 2-256 ∨ v 2 ≤ 0x1b078
-  cursor : 0x1b0b0 ≤ v 12+16 ∨ v 12+24 ≤ 0x1b078
+  stack : 0x191c0 ≤ v 2-288 ∨ v 2 ≤ 0x19188
+  cursor : 0x191c0 ≤ v 12+16 ∨ v 12+24 ≤ 0x19188
 
 theorem Caller.table (h : Caller domain v pc p len) (data : Table domain start m)
     (safe : Protected v) : Table domain start (consumed v len b bs m) := by
@@ -54,7 +54,7 @@ theorem Caller.table (h : Caller domain v pc p len) (data : Table domain start m
 /-- Only a successful execution debit writes to the three meter words. -/
 structure SeparateMeter (v : Registers) : Prop where
   stack : v 10+28 ≤ v 2-40 ∨ v 2 ≤ v 10+16
-  table : v 10+28 ≤ 0x1b078 ∨ 0x1b0b0 ≤ v 10+16
+  table : v 10+28 ≤ 0x19188 ∨ 0x191c0 ≤ v 10+16
 
 theorem Table.update (data : Table domain start m) (sep : SeparateMeter v) :
     Table domain start (Batch.update v m work calls) := by
@@ -65,36 +65,72 @@ theorem Table.update (data : Table domain start m) (sep : SeparateMeter v) :
   unfold slot at lo high
   exact Batch.update_outside _ _ _ _ _ (by omega)
 
-theorem paid_scratch (w : Registers) (work : Work) (calls : UInt32) :
-    Scratch w (paid w work calls) := by
+theorem paid_kept (w : Registers) (work : Work) (calls : UInt32) :
+    Restores w (paid w work calls) := by
+  intro i _ quiet
+  have ne : i ≠ 7 ∧ i ≠ 13 ∧ i ≠ 15 := by simp [volatile] at quiet; omega
+  simp only [paid, charged, balance, put, ne, ↓reduceIte]
+
+theorem prepared_kept (w : Registers) (b : UInt8) : FrameKept w (prepared w b) := by
+  intro i _ quiet scratch
+  have ne : i ≠ 7 ∧ i ≠ 10 ∧ i ≠ 13 ∧ i ≠ 15 ∧ i ≠ 28 := by simp [volatile] at quiet; omega
+  unfold prepared
+  split
+  · exact if_neg ne.2.2.1
+  split
+  · simp only [tested, put, ne, ↓reduceIte]
+  simp only [tested, bucket, put, scratch, ne, ↓reduceIte]
+
+def DebitRegisters (w t : Registers) :=
+  ∀ i, i ≠ 7 → i ≠ 13 → i ≠ 15 → t i = w i
+
+theorem paid_regs (w : Registers) (work : Work) (calls : UInt32) :
+    DebitRegisters w (paid w work calls) := by
   intro i x y z
   simp only [paid, charged, balance, put, x, y, z, ↓reduceIte]
 
-theorem Frame.update (frame : Frame domain v pc w m) (sep : SeparateMeter v) :
-    Frame domain v pc (paid w work calls) (Batch.update v m (Batch.unitCost work) (calls+1)) := by
-  have := frame.top
-  have := sep.stack
-  exact frame.keep (paid_scratch _ _ _).restores fun _ _ _ =>
-    Batch.update_outside _ _ _ _ _ (by omega)
+theorem prepared_paid (regs : DebitRegisters w t) (hdr : w 14 = b.toNat) :
+    Stable (prepared w b) (prepared t b) := by
+  intro i ne _ same
+  unfold prepared
+  split
+  · rename_i loop
+    have other : i ≠ 15 := by
+      intro eq
+      apply same eq
+      rw [prepared, if_pos loop, show put w 13 80 14 = w 14 from rfl, hdr, loop]
+      rfl
+    by_cases written : i = 13
+    · rw [put, if_pos written, put, if_pos written]
+    simp only [put, written, ↓reduceIte, regs i ne written other]
+  have step : ∀ j, j ≠ 7 → tested rv t j = tested rv w j := by
+    intro j diff
+    have machine := regs 10 (by decide) (by decide) (by decide)
+    by_cases dst : j = 13 ∨ j = 15 ∨ j = 10
+    · rcases dst with rfl | rfl | rfl <;> simp [tested, put, machine]
+    simp only [not_or] at dst
+    simp only [tested, put, dst, ↓reduceIte, regs j diff dst.1 dst.2.1]
+  split
+  · exact step i ne
+  have eq := step 14 (by decide)
+  simp only [bucket, put, ne, ↓reduceIte, eq, step i ne]
 
 def Routed (text : List Nat) (domain : Nat → Prop) (s : Cpu) (start pc : Nat)
     (v w : Registers) (m : RAM) (b : UInt8) (bs : List UInt8) :=
-  if handler b = 161 then
+  if handler b = 440 then
     (∀ dir current loops, ReleaseControl.frame dir current loops b bs = some (.ordinary .success)) ∧
       ∃ cost t, Preserved v t ∧ t 10 = 2 ∧ Link.AtPC text domain s cost pc t m
   else
     ∃ cost t, Stable w t ∧ Frame domain v pc t m ∧
       Link.AtPC text domain s cost (start + handler b) t m
 
-private theorem Packed.fromDispatch (code : Packed text bytes addr start)
-    (hit : Link.AtPC text domain s fuel (start+63) t m)
-    (frame : Frame domain v pc t m) (data : Table domain start m)
-    (equal : Scratch w t) (pool : w 7 ≠ 0) (hdr : w 15 = b.toNat) (upper : w 14 = hi b) :
+private theorem Headers.fromDispatch (code : Headers text bytes addr start)
+    (hit : Link.AtPC text domain s fuel (start+58) t m)
+    (frame : Frame domain v pc w m) (data : Table domain start m)
+    (equal : Stable w (prepared t b)) (hdr : t 14 = b.toNat) :
     Routed text domain s start pc v w m b bs := by
-  obtain ⟨cost, u, keep, status, after⟩ := code.dispatch.packed (b := b) code.image hit
-    (by rw [equal 7 (by decide) (by decide) (by decide)]; exact pool)
-    ((equal 15 (by decide) (by decide) (by decide)).trans hdr)
-    ((equal 14 (by decide) (by decide) (by decide)).trans upper) data
+  obtain ⟨cost, u, kept, status, after⟩ := code.dispatch.packed code.image hit hdr data
+  have keep := equal.trans kept
   unfold Routed
   split
   · rename_i marked
@@ -103,48 +139,41 @@ private theorem Packed.fromDispatch (code : Packed text bytes addr start)
       (fun _ _ _ => rfl)
     exact ⟨fun dir cur loops => packed_frame dir cur loops bs marked,
       _, z, abi, ret.trans (status marked), done⟩
-  have first : Stable w t := fun i _ => equal i
-  exact ⟨cost, u, first.trans keep, frame.keep keep.restores (fun _ _ _ => rfl), after⟩
+  exact ⟨cost, u, keep, frame.keep keep.restores (fun _ _ _ => rfl), after⟩
 
 /-- Scan mode skips the debit, including the balance load. -/
-theorem Packed.scan (code : Packed text bytes addr start) (entry : Ready s v (ptr start))
+theorem Headers.scanHeader (code : Headers text bytes addr start) (entry : Ready s v (ptr start))
     (ram : Covers s m domain) (h : Caller domain v pc p len)
     (input : OperandReader (v 12) p len m (b::bs))
-    (bound : v 10+360 ≤ 2^64) (field : Mapped domain 8 (v 10+352))
-    (pointer : readLE (consumed v len b bs m) 8 (v 10+352) = d) (pool : d ≠ 0)
     (scan : v 11 ≠ 0) (rom : Link.Rodata domain addr bytes m) (safe : Protected v) :
-    Routed text domain s start pc v (fetched v p len d b bs) (consumed v len b bs m) b bs := by
+    Routed text domain s start pc v (fetched v p len b bs) (consumed v len b bs m) b bs := by
   have begin_ := code.push.enter code.image entry ram h input
-  have read := code.push.readHeader code.image begin_ h input bound field pointer
-  rw [if_neg pool] at read
+  have read := code.push.readHeader code.image begin_ h input
   have hit := code.push.mode code.image read
-  rw [if_pos (show fetched v p len d b bs 11 ≠ 0 from scan)] at hit
-  exact code.fromDispatch hit (h.frame (Restores.refl _)) (h.table (code.table rom) safe)
-    (fun _ _ _ _ => rfl) pool rfl rfl
+  rw [if_pos (show readRegs v p len b bs 11 ≠ 0 from scan)] at hit
+  exact code.fromDispatch hit (h.frame (prepared_kept _ _)) (h.table (code.table rom) safe)
+    (fun _ _ _ _ => rfl) rfl
 
 def Executed (text : List Nat) (domain : Nat → Prop) (s : Cpu) (start pc : Nat)
     (v w : Registers) (m : RAM) (b : UInt8) (bs : List UInt8) (work : Work) (calls : UInt32) :=
   if work.remaining.toNat = 0 then
     debit 1 work = some (false, work) ∧
-      ∃ t, Preserved v t ∧ t 10 = 0 ∧ Link.AtPC text domain s 29 pc t m
+      ∃ t, Preserved v t ∧ t 10 = 0 ∧ Link.AtPC text domain s 26 pc t m
   else
     debit 1 work = some (true, Batch.unitCost work) ∧
       Routed text domain s start pc v w (Batch.update v m (Batch.unitCost work) (calls+1)) b bs
 
 /-- With no balance the machine returns INVALID before it can inspect
 the switch, even when the packed header would signal success. -/
-theorem Packed.execute (code : Packed text bytes addr start) (entry : Ready s v (ptr start))
+theorem Headers.executeHeader (code : Headers text bytes addr start) (entry : Ready s v (ptr start))
     (ram : Covers s m domain) (h : Caller domain v pc p len)
     (input : OperandReader (v 12) p len m (b::bs))
-    (bound : v 10+360 ≤ 2^64) (field : Mapped domain 8 (v 10+352))
-    (pointer : readLE (consumed v len b bs m) 8 (v 10+352) = d) (pool : d ≠ 0)
     (exec : v 11 = 0) (meter : Meter domain v (consumed v len b bs m) work calls)
     (funded : work.remaining.toNat ≠ 0 →
       Link.Rodata domain addr bytes m ∧ Protected v ∧ SeparateMeter v) :
-    Executed text domain s start pc v (fetched v p len d b bs)
+    Executed text domain s start pc v (fetched v p len b bs)
       (consumed v len b bs m) b bs work calls := by
-  have hit := code.cost.packed code.image code.push code.pop entry ram h input bound field
-    pointer pool exec meter
+  have hit := code.cost.packed code.image code.push code.pop entry ram h input exec meter
   unfold Charged at hit
   unfold Executed
   split
@@ -155,10 +184,13 @@ theorem Packed.execute (code : Packed text bytes addr start) (entry : Ready s v 
   rw [if_neg nz] at hit
   obtain ⟨rom, safe, sep⟩ := funded nz
   have data := h.table (b := b) (bs := bs) (code.table rom) safe
-  have frame : Frame domain v pc (fetched v p len d b bs) (consumed v len b bs m) :=
-    h.frame (Restores.refl _)
-  exact ⟨hit.1, code.fromDispatch hit.2 (frame.update sep) (data.update sep)
-    (paid_scratch _ _ _) pool rfl rfl⟩
+  have frame : Frame domain v pc (fetched v p len b bs) (consumed v len b bs m) :=
+    h.frame (prepared_kept _ _)
+  have ready := frame.keep (Restores.refl _) (a := Batch.update v (consumed v len b bs m)
+    (Batch.unitCost work) (calls+1)) (fun i lo hi =>
+      Batch.update_outside _ _ _ _ _ (by have := sep.stack; have := frame.top; omega))
+  exact ⟨hit.1, code.fromDispatch hit.2 ready (data.update sep)
+    (prepared_paid (paid_regs _ _ _) rfl) rfl⟩
 
 end
 

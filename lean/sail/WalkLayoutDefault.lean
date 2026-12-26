@@ -33,7 +33,7 @@ variable {workspace : Nat}
 
 private theorem defaultValues (op : Alu) (w : Registers) (workspace : Nat) :
     let t := defaultRegs op w workspace
-    Restores w t ∧ t 13 = op.plus 520192 (2^64-192) ∧ t 11 = op.plus workspace 2046 ∧
+    Restores w t ∧ t 13 = op.plus 520192 (2^64-192) ∧ t 11 = op.plus workspace 1066 ∧
       t 12 = op.left (op.plus 0 125) 35 ∧ t 10 = op.plus (op.left (op.plus 0 65) 35) 520 := by
   refine ⟨?_, rfl, rfl, rfl, rfl⟩
   intro k _ quiet
@@ -55,7 +55,7 @@ private theorem defaultAddresses (args : TableArgs domain v w)
 theorem ImplicitBank.run (code : ImplicitBank (loadLinked text 0) site) (image : Link.Image text)
     (args : TableArgs domain v w) (bounds : FieldBounds domain v origin len)
     (hit : Link.AtPC text domain s fuel (site-164) w m)
-    (pointer : Cell domain v m 8 (v 10) workspace) (room : workspace+2046 < 2^64) :
+    (pointer : Cell domain v m 8 (v 10) workspace) (room : workspace+1066 < 2^64) :
     ∃ t, Link.AtPC text domain s (fuel+16) (site-148) t (defaultBankRAM v m workspace) ∧
       Restores w t := by
   have source : rv.plus (w 8) 0 = v 10 := by
@@ -69,7 +69,7 @@ theorem ImplicitBank.run (code : ImplicitBank (loadLinked text 0) site) (image :
   refine Link.Reaches.load pointer.mapped pointer.read ?_
   dsimp only
   rw [count, size, lengths, cap, data, width, total, ptr, capacity, stride,
-    show rv.plus workspace 2046 = workspace+2046 from Nat.mod_eq_of_lt room]
+    show rv.plus workspace 1066 = workspace+1066 from Nat.mod_eq_of_lt room]
   iterate 6 refine Link.Reaches.store rfl ?_
   exact Link.Reaches.tail _ _ _ _
 

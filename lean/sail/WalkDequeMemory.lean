@@ -26,7 +26,7 @@ variable {k p size : Nat}
 
 theorem dequeInstalled.outside
     (stack : k < v 2 ∨ v 2+22576 ≤ k)
-    (pool : k < v 10+352 ∨ v 10+360 ≤ k) :
+    (pool : k < v 10+344 ∨ v 10+352 ≤ k) :
     dequeInstalled v caller m k = m k := by
   rw [dequeInstalled, store_outside _ _ _ _ _ pool, dequeCleared, Link.fillBytes,
     poolBase, if_neg (by omega), dequeReader]
@@ -43,7 +43,7 @@ theorem OutsideDeque.keep (safe : OutsideDeque v p size) :
   exact dequeInstalled.outside (by omega) (by omega)
 
 theorem DequeCaller.keepMachine (args : DequeCaller domain v caller pc)
-    (lo : v 10 ≤ k) (hi : k < v 10+352) : dequeInstalled v caller m k = m k := by
+    (lo : v 10 ≤ k) (hi : k < v 10+344) : dequeInstalled v caller m k = m k := by
   have := args.high
   have := args.top
   have := args.machine

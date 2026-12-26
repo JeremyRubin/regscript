@@ -54,7 +54,7 @@ private theorem ArgBankState.localChanges
     (visit : Writer e.v w) (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : ArgSpace e.domain e.v e.workspace e.width p len)
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
-    (same : ∀ i, (i < w 2-240 ∨ w 2 ≤ i) →
+    (same : ∀ i, (i < w 2-224 ∨ w 2 ≤ i) →
       (i < e.workspace+16 ∨ e.workspace+1036 ≤ i) → a i = m i)
     (cursors : CursorRows e.v a e.workspace e.dir.cursorBanks next.ages)
     (banks : next.banks = st.banks) (registers : next.registers = st.registers)
@@ -88,7 +88,7 @@ theorem ArgBankState.scratch
     (visit : Writer e.v w) (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : ArgSpace e.domain e.v e.workspace e.width p len)
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
-    (same : ∀ i, i < Batch.base w-64 ∨ w 2 ≤ i → a i = m i) :
+    (same : ∀ i, i < Batch.base w ∨ w 2 ≤ i → a i = m i) :
     ArgWrites e.v w e.workspace e.width a m ∧ SameRegisters e.v e.workspace e.width a m ∧
       ArgBankState e lengths storage w a p len id arity work calls bs st := by
   have := visit.stack
@@ -107,7 +107,7 @@ theorem ArgBankState.cursor
     (space : ArgSpace e.domain e.v e.workspace e.width p len)
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (inside : j < st.ages.length) (fits : n < 2^32)
-    (same : ∀ i, i < Batch.base w-64 ∨ w 2 ≤ i →
+    (same : ∀ i, i < Batch.base w ∨ w 2 ≤ i →
       a i = storeLE m 4 (e.workspace+16+4*j) n i) :
     ArgWrites e.v w e.workspace e.width a m ∧ SameRegisters e.v e.workspace e.width a m ∧
       ArgBankState e lengths storage w a p len id arity work calls bs

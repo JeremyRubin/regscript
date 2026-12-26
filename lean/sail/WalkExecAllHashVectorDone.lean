@@ -78,7 +78,7 @@ theorem BaseHandler.vectorDone
       have saved := after.keep (a := hashReceipt e.v a 1 (VM.blocks parts.flatten.length))
         (fun i region => hashReceipt.outside _ _ _ _ _ (by omega))
       have small : (reply.take width).length ≤ 32 := by rw [List.length_take]; omega
-      exact Run.services (charged.finishHashStack (offset := 136) (xs := reply.take width)
+      exact Run.services (charged.finishHashStack (offset := 152) (xs := reply.take width)
         handler.control entry write saved layout store target (by omega) (by omega))
     rw [if_neg valid] at answer ⊢
     exact Link.ThroughServices.done (handler.hashReject after current.kept answer)

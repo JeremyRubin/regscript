@@ -15,31 +15,11 @@ variable {domain : Nat → Prop} {v u w t r : Registers} {s : Cpu} {m a z : RAM}
 variable {yes : Bool}
 variable {ord : Option Nat} {value : Option (List UInt8)} {d : Nat}
 
-theorem TruthCode.fetched (code : TruthCode (loadLinked text 0) start source)
-    (image : Link.Image text)
-    (live : Nested layout domain v pc u m w a) (h : Caller domain v pc p len)
-    (cursor : readLE a 8 (v 12+16) = pos)
-    (call : SourceCall v w start n mid stop sel) (stack : Stack domain v) (small : n < 36)
-    (data : SourceOp.Inputs domain w a ord)
-    (read : SourceOp.Reads text domain s w (start+628) a value) :
-    Evaluated text domain s v pc u m start n pos mid stop
-      (value.bind (ReleaseControl.branchTruth sel)) := by
-  cases value with
-  | none =>
-    obtain ⟨_, t, saved, zero, hit⟩ := read
-    have step := code.success t
-    rw [if_pos zero] at step
-    exact ⟨a, t, live.resume saved, cursor, fun ne => (ne rfl).elim,
-      _, t, .refl _, hit.then_tail image (by decide) step⟩
-  | some bs =>
-    obtain ⟨_, back, borrow, _⟩ := read
-    exact code.returned image live h cursor call stack small data back borrow
-
 /-- The selector and length readers can change scratch and the cursor
   before the source call. A resolver must work in that updated RAM. -/
 def Resolve (text : List Nat) (domain : Nat → Prop) (v : Registers) (m : RAM)
     (source : Nat) (ord : Option Nat) (sel : UInt8) (value : Option (List UInt8)) :=
-  ∀ {a t s fuel pc}, Outside v a m → t 10 = v 10 → t 12 = layout.bottom v+8 →
+  ∀ {a t s fuel pc}, Outside v a m → t 10 = v 10 → t 12 = base v+56 →
     SourceOp.Code (loadLinked text 0) source → Link.Image text →
     Link.AtPC text domain s fuel source t a → SourceOp.Args t pc sel →
     SourceOp.Inputs domain t a ord → SourceOp.Reads text domain s t pc a value
@@ -55,21 +35,32 @@ theorem Resolve.immediate (kind : SourceOp.Immediate sel) :
 theorem TruthCode.evaluate (code : TruthCode (loadLinked text 0) start source)
     (image : Link.Image text)
     (select : SourceOp.Code (loadLinked text 0) source)
-    (hit : Link.AtPC text domain s fuel (start+620) w a)
-    (live : Nested layout domain v pc u m w a) (h : Caller domain v pc p len)
+    (hit : Link.AtPC text domain s fuel (start+482) w a)
+    (live : Frame domain v pc w a) (h : Caller domain v pc p len)
     (cursor : readLE a 8 (v 12+16) = pos)
-    (fields : Target v w n mid stop) (stack : Stack domain v) (small : n < 36)
-    (machine : w 10 = v 10) (room : v 10+360 ≤ 2^64) (cond : w 13 = sel.toNat)
-    (inputs : ∀ t : Registers, t 10 = v 10 → t 12 = layout.bottom v+8 →
+    (fields : Target v w a n mid stop)
+    (machine : w 9 = v 10) (room : v 10+352 ≤ 2^64)
+    (cond : readLE a 1 (base v+55) = sel.toNat)
+    (inputs : ∀ t : Registers, t 10 = v 10 → t 12 = base v+56 →
       SourceOp.Inputs domain t a ord)
     (same : Outside v a m) (resolve : Resolve text domain v m source ord sel value) :
-    Evaluated text domain s v pc u m start n pos mid stop
+    Evaluated text domain s v pc a start n pos mid stop
       (value.bind (ReleaseControl.branchTruth sel)) := by
-  obtain ⟨t, next, call, step⟩ :=
-    code.sourceCall image hit live h fields stack small machine room cond
-  have data := inputs t call.machine call.out
-  exact code.fetched image next h cursor call stack small data
-    (resolve same call.machine call.out select image step call.abi data)
+  obtain ⟨u, next, call, saved, step⟩ :=
+    code.sourceCall image hit live h fields machine room cond
+  have data := inputs u call.machine call.out
+  have read := resolve same call.machine call.out select image step call.abi data
+  cases value with
+  | none =>
+    obtain ⟨_, t, held, zero, hit⟩ := read
+    have test := code.success t
+    rw [if_pos zero] at test
+    have frame := next.keep (t := t) (a := a) (fun i _ q => held i q) (fun _ _ _ => rfl)
+    exact ⟨a, t, frame, fun _ _ _ => rfl, cursor, saved.keep held,
+      _, t, .refl _, hit.then_tail image (by decide) test⟩
+  | some bs =>
+    obtain ⟨_, back, borrow, _⟩ := read
+    exact code.returned image next h cursor saved call back borrow
 
 end
 

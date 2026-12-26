@@ -39,7 +39,7 @@ theorem Instruction.repeatEnter
       ExecutionState domain v a (caller 11) program count addr bytes
         (bodyCost work (VM.units x.width.toNat)) calls (cur.repeatBody x) fs ∧
       LiveFrames v a (cur.repeatBody x) (x.enter cur.len frames ids).frames (0::ids) ∧
-      readLE a 1 (v 10+73) = 1 := by
+      readLE a 1 (v 10+65) = 1 := by
   have small : frames.length < 36 := by
     have := data.count
     have := data.branches
@@ -55,8 +55,8 @@ theorem Instruction.repeatEnter
   have before := data.read (f := cur) entry same rfl
   have fields : ExecStack w q frames ids :=
     execStackAt (v := execView v) step.call.reader step.call.machine before.stack
-  let outer := q (w 10+72)
-  have value : readLE q 1 (w 10+72) = outer.toNat := by
+  let outer := q (w 10+64)
+  have value : readLE q 1 (w 10+64) = outer.toNat := by
     rw [readLE, readLE, Nat.mul_zero, Nat.add_zero]
   have back := code.enter paid abi stack machine small limited fits fields.depth fields.count
     mapped value
@@ -66,7 +66,7 @@ theorem Instruction.repeatEnter
   have out := step.status (status := 3) (writes.spills entry) back
   have result : Resident w z (x.enter cur.len frames ids) :=
     fields.enter step.call.execute machine small limited fits body.stop body.input.pos value
-  have flags : readLE z 1 (w 10+72) = 0 ∧ readLE z 1 (w 10+73) = 1 :=
+  have flags : readLE z 1 (w 10+64) = 0 ∧ readLE z 1 (w 10+65) = 1 :=
     loopPushRAM.ordinal machine step.call.execute
   have now : ExecStack w z (x.enter cur.len frames ids).frames (0::ids) :=
     ⟨result.depth, result.loops, result.frames, result.ids, flags.1⟩

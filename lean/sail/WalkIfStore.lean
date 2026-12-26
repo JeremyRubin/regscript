@@ -1,7 +1,6 @@
 import WalkIfMemory
 
-/-! Follow the four stores in enter_branch and the final depth store
-  in walk_step. Both sets of saved registers survive the writes. -/
+/-! Store the continuation and rejoin the common IF return path. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 
 open BatchId Verifier
@@ -21,78 +20,76 @@ variable {domain : Nat → Prop} {v u w t : Registers} {pc p len start byte comp
   {mid stop : Nat}
 
 theorem Reader.reject (r : Reader text start byte compact)
-    (hit : Link.AtPC text domain s fuel (start+545) w a) (live : Frame domain v pc w a)
+    (hit : Link.AtPC text domain s fuel (start+437) w a) (live : Frame domain v pc w a)
     (zero : w 10 = 0) : ScanReply text domain s v pc a (.inl .malformed) := by
   have out := r.exit_.packed hit live
   rw [zero] at out
   exact ⟨_,out,fun _ _ _ _ => rfl⟩
 
 theorem Reader.push (r : Reader text start byte compact)
-    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+265) w a)
+    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+212) w a)
     (live : Frame domain v pc w a) (stack : Stack domain v)
-    (rd : w 8 = v 12) (small : n < 36) (depth : readLE a 4 (v 12+460) = n) :
-    More text domain s v pc (deepen v n a) := by
-  let t := put (put w 10 (rv.signed 32 n)) 10 (rv.plus (rv.signed 32 n) 1)
-  have inc : rv.low (t 10) = n+1 :=
+    (rd : w 10 = v 12) (limit : w 11 = mid) (small : n < 36)
+    (depth : readLE a 4 (v 12+460) = n) :
+    More text domain s v pc (deepen v n (storeLE a 8 (v 12+8) mid)) := by
+  let t := pushedRegs rv w n
+  have inc : rv.low (t 12) = n+1 :=
     (show ∀ i : Fin 36, rv.low (rv.plus (rv.signed 32 i.val) 1) = i.val+1
       by decide +kernel) ⟨n,small⟩
   have := stack.room
   have := stack.apart
   have := h.top
   have := live.sp
-  have next : Link.AtPC text domain s (fuel+5) (start+545) (put t 10 (rv.plus 0 1))
-      (deepen v n a) := by
+  have next : Link.AtPC text domain s (fuel+5) (start+314) t
+      (deepen v n (storeLE a 8 (v 12+8) mid)) := by
     apply hit.then_segment r.exit_.image (by decide)
-    rw [r.entry.push, rd,
-      show rv.plus (v 12) 460 = v 12+460 from Nat.mod_eq_of_lt (by omega)]
+    rw [r.entry.push, rd, limit,
+      show rv.plus (v 12) 460 = v 12+460 from Nat.mod_eq_of_lt (by omega),
+      show rv.plus (v 12) 8 = v 12+8 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (stack.field (by decide)) depth ?_
-    exact Link.Reaches.store inc (Link.Reaches.tail _ _ _ _)
-  have kept : Frame domain v pc (put t 10 (rv.plus 0 1)) (deepen v n a) := by
-    unfold t
-    iterate 3 refine Frame.write ?_ _ _ (by decide)
-    exact live.keep (Restores.refl _) fun i lo hi => store_outside _ _ _ _ _ (by omega)
-  exact r.exit_.packed next kept
-
-theorem Reader.stores (r : Reader text start byte compact)
-    (hit : Link.AtPC text domain s fuel (start+606) w a) (stack : Stack domain v)
-    (small : n < 36) (fits : len < 2^32) (within : stop ≤ len)
-    (slot : w 12 = v 12+12*n+24) (rd : w 11 = v 12)
-    (limit : w 17 = len) (resume : w 9 = stop) (splitPC : w 8 = mid) :
-    Link.AtPC text domain s (fuel+5) (start+611) (put w 10 (rv.plus 0 1))
-      (save v n len mid stop a) := by
-  have := stack.room
-  apply hit.then_segment r.exit_.image (by decide)
-  rw [r.enter.save, slot, rd, limit, resume, splitPC,
-    show rv.plus (v 12+12*n+24) 0 = v 12+12*n+24 from Nat.mod_eq_of_lt (by omega),
-    show rv.plus (v 12+12*n+24) 4 = v 12+12*n+28 from Nat.mod_eq_of_lt (by omega),
-    show rv.plus (v 12+12*n+24) 8 = v 12+12*n+32 from Nat.mod_eq_of_lt (by omega),
-    show rv.plus (v 12) 8 = v 12+8 from Nat.mod_eq_of_lt (by omega)]
-  refine Link.Reaches.store (show rv.low len = len from Nat.mod_eq_of_lt fits) ?_
-  refine Link.Reaches.store (show rv.low stop = stop from Nat.mod_eq_of_lt (by omega)) ?_
-  refine Link.Reaches.store (show rv.low 0 = 0 by rfl) ?_
-  exact Link.Reaches.store rfl (Link.Reaches.tail _ _ _ _)
+    exact Link.Reaches.store rfl (Link.Reaches.store inc (Link.Reaches.tail _ _ _ _))
+  have kept : Frame domain v pc t (deepen v n (storeLE a 8 (v 12+8) mid)) := by
+    unfold t pushedRegs
+    iterate 2 refine Frame.write ?_ _ _ (by decide)
+    apply live.keep (Restores.refl _)
+    intro i lo hi
+    unfold deepen
+    iterate 2 rw [store_outside _ _ _ _ _ (by omega)]
+  exact r.exit_.packed (next.then_tail r.exit_.image (by decide) (r.entry.done rv t))
+    (kept.write 10 _ (by decide))
 
 theorem Reader.accept (r : Reader text start byte compact)
-    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+606) w a)
-    (live : Nested layout domain v pc u m w a) (back : u 1 = address (start+264))
-    (stack : Stack domain v) (apart : v 12+472 ≤ v 2-256 ∨ v 2 ≤ v 12)
+    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+209) w a)
+    (live : Frame domain v pc w a) (stack : Stack domain v)
+    (apart : v 12+472 ≤ v 2-288 ∨ v 2 ≤ v 12)
     (small : fs.length < 36) (fits : len < 2^32) (fields : ScanStack v a fs)
-    (saved : u 8 = v 12) (slot : w 12 = v 12+12*fs.length+24) (rd : w 11 = v 12)
-    (limit : w 17 = len) (resume : w 9 = pos+yes+no) (splitPC : w 8 = pos+yes)
+    (slot : w 15 = v 12+12*fs.length) (rd : w 10 = v 12) (limit : w 12 = len)
+    (resume : w 13 = pos+yes+no) (splitPC : w 11 = pos+yes)
     (within : pos+yes+no ≤ len) (cursor : readLE a 8 (v 12+16) = pos) :
     Advances text domain s v pc a (pushed pos len yes no fs) := by
-  have done := r.stores hit stack small fits within slot rd limit resume splitPC
-  have written := save.nested (len := len) (mid := pos+yes) (stop := pos+yes+no)
-    live h apart small
-  obtain ⟨_, t, abi, frame, out, ret⟩ :=
-    (written.write 10 (rv.plus 0 1) (by decide)).finish h r.exit_.image r.enter.pop done back
-  have test := r.entry.test t
-  change t 10 = 1 at out
-  rw [if_neg (by omega)] at test
-  have next := ret.then_tail r.exit_.image (by decide) test
-  refine ⟨_, r.push h next frame stack ((abi 8 rfl).trans saved) small (save.depth small fields),
+  let z := recordSlot v fs.length len (pos+yes+no) a
+  have := stack.room
+  have done : Link.AtPC text domain s (fuel+3) (start+212) w z := by
+    apply hit.then_segment r.exit_.image (by decide)
+    rw [r.entry.save, slot, limit, resume,
+      show rv.plus (v 12+12*fs.length) 24 = v 12+12*fs.length+24 from Nat.mod_eq_of_lt (by omega),
+      show rv.plus (v 12+12*fs.length) 28 = v 12+12*fs.length+28 from Nat.mod_eq_of_lt (by omega),
+      show rv.plus (v 12+12*fs.length) 32 = v 12+12*fs.length+32 from Nat.mod_eq_of_lt (by omega)]
+    refine Link.Reaches.store (show rv.low len = len from Nat.mod_eq_of_lt fits) ?_
+    refine Link.Reaches.store (show rv.low (pos+yes+no) = pos+yes+no from Nat.mod_eq_of_lt (by omega)) ?_
+    exact Link.Reaches.store (show rv.low 0 = 0 by rfl) (Link.Reaches.tail _ _ _ _)
+  have same (i : Nat) (away : i < v 12+12*fs.length+24 ∨ v 12+12*fs.length+36 ≤ i) :
+      z i = a i := by
+    unfold z recordSlot
+    iterate 3 rw [store_outside _ _ _ _ _ (by omega)]
+  have frame := live.keep (a := z) (Restores.refl _) (fun i lo hi =>
+    same i (by have := live.top; omega))
+  have depth : readLE z 4 (v 12+460) = fs.length :=
+    (read_same _ _ fun i lo hi => same i (by omega)).trans fields.depth
+  refine ⟨_, r.push h done frame stack rd splitPC small depth,
     savedState small fits within fields cursor, ?_⟩
   intro i _ range count
+  change deepen v fs.length (save v fs.length len (pos+yes) (pos+yes+no) a) i = a i
   rw [deepen, store_outside _ _ _ _ _ (by omega)]
   exact save.outside i (by omega) (by omega)
 

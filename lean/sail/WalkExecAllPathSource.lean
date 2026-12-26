@@ -25,12 +25,12 @@ include handler
 private theorem BaseHandler.pathSource
     (layout : HashOp.Layout (loadLinked e.text 0) start)
     (code : PathNodeCode (loadLinked e.text 0) start sites.source take)
-    (caller : SliceCaller e v (e.start+356) b m) (abi : BaseArgs e.v v e.start b)
+    (caller : SliceCaller e v (e.start+248) b m) (abi : BaseArgs e.v v e.start b)
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
-    (args : PathArgs e.domain v w (e.start+356) m index width size mode)
+    (args : PathArgs e.domain v w (e.start+248) m index width size mode)
     (selector : w 11 = sel.toNat)
-    (hit : Link.AtPC e.text e.domain s fuel (start+97) w m) :
-    PathRead e s lengths storage k pos rest v m work calls index width size mode 104 (start+275)
+    (hit : Link.AtPC e.text e.domain s fuel (start+104) w m) :
+    PathRead e s lengths storage k pos rest v m work calls index width size mode 120 (start+259)
       ((SourceOp.value st.registers st.banks k.ids.head? sel).map fun xs => (xs, st)) := by
   have entry := handler.ctrl.entry
   have image := handler.move.image
@@ -38,7 +38,7 @@ private theorem BaseHandler.pathSource
   have top := live.stack.top
   have fits := live.stack.fits 2
   have := abi.sp
-  have validPC : address (start+101) < 2^64 := by
+  have validPC : address (start+108) < 2^64 := by
     rw [← link]
     exact PolicyOp.Size.AtWord.fits next live.stack.fits (fun i outside =>
       live.fixed i (by simp [volatile]; omega) (by omega) (by simp [HashOp.slots]; omega)) 1
@@ -49,7 +49,7 @@ private theorem BaseHandler.pathSource
   have := handler.space.rom
   have read : PolicyRead e.v m m := fun _ _ _ => rfl
   have data := state.operandInputs entry handler.move.constants (by omega) read target scratch
-  have input : SourceOp.Args t (start+101) sel :=
+  have input : SourceOp.Args t (start+108) sel :=
     ⟨link, validPC, byte, by rw [target, entry.machine]; exact entry.room, by omega⟩
   have ordinal := ready.frames.ordinal ready.idle
   cases value : SourceOp.value st.registers st.banks k.ids.head? sel with
@@ -67,7 +67,7 @@ private theorem BaseHandler.pathSource
         handler.access image next input data
     rw [target] at clear
     let a := SourceOp.output t ptr xs.length m
-    have same (i : Nat) (away : i < HashOp.base v+104 ∨ HashOp.base v+120 ≤ i) : a i = m i :=
+    have same (i : Nat) (away : i < HashOp.base v+120 ∨ HashOp.base v+136 ≤ i) : a i = m i :=
       SourceOp.output.keep (by omega)
     have current := ready.scratch (z := a) entry handler.space handler.arena handler.origin
       (fun i outside => same i (by omega))
@@ -75,22 +75,22 @@ private theorem BaseHandler.pathSource
     obtain ⟨address, len⟩ := SourceOp.output.fields (v := t) (m := m)
       (show ptr < 2^64 by omega) (show xs.length < 2^64 by omega)
     rw [dest] at address len
-    have span : HashSpan e lengths storage st v a 104 ptr xs :=
+    have span : HashSpan e lengths storage st v a 120 ptr xs :=
       ⟨address, len, borrow, ready.cells.sourceBound handler.arena _ _ _ value,
         handler.segmentValid ready.cells pointer clear, m, ready.cells, pointer⟩
     exact ⟨r, a, ptr, cursor, _, current, fun i away _ => same i away,
-      live.keep held (fun i lo _ => same i (by omega)), fun bad => False.elim ((by decide : (104:Nat) ≠ 88) bad),
+      live.keep held (fun i lo _ => same i (by omega)), fun bad => False.elim ((by decide : (120:Nat) ≠ 104) bad),
       address, len, span.pathBytes handler, code.fromSource image back one⟩
 
 theorem BaseHandler.readPathNode
     (layout : HashOp.Layout (loadLinked e.text 0) start)
     (code : PathNodeCode (loadLinked e.text 0) start sites.source take)
-    (caller : SliceCaller e v (e.start+356) b m) (abi : BaseArgs e.v v e.start b)
+    (caller : SliceCaller e v (e.start+248) b m) (abi : BaseArgs e.v v e.start b)
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
-    (args : PathArgs e.domain v w (e.start+356) m index width size mode)
+    (args : PathArgs e.domain v w (e.start+248) m index width size mode)
     (selector : w 11 = sel.toNat)
-    (hit : Link.AtPC e.text e.domain s fuel (if sel = 0xff then start+269 else start+97) w m) :
-    PathRead e s lengths storage k pos rest v m work calls index width size mode 104 (start+275)
+    (hit : Link.AtPC e.text e.domain s fuel (if sel = 0xff then start+253 else start+104) w m) :
+    PathRead e s lengths storage k pos rest v m work calls index width size mode 120 (start+259)
       (pathNode k.ids.head? sel size st) := by
   unfold pathNode
   split <;> rename_i marker
@@ -101,7 +101,7 @@ theorem BaseHandler.readPathNode
       omega
     obtain ⟨_, live, link, rd, amount, dest, next⟩ := code.stream handler.move.image hit args room
     exact handler.pathTake layout code.streamCheck caller abi ready live link rd amount dest
-      (by decide) (by decide) (fun bad => False.elim ((by decide : (104:Nat) ≠ 88) bad)) next
+      (by decide) (by decide) (fun bad => False.elim ((by decide : (120:Nat) ≠ 104) bad)) next
   rw [if_neg marker] at hit
   exact handler.pathSource layout code caller abi ready args selector hit
 

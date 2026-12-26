@@ -29,34 +29,34 @@ def advance (op : Alu) (w : Registers) (b : Nat) :=
   put (put t 12 (op.plus (w 12) (2^64-1))) 10 (op.join high b)
 
 structure Code (code : List Insn) (policy take : Nat) : Prop where
-  balance : ∀ op w, runSegment code op 2 (policy+62) w =
+  balance : ∀ op w, runSegment code op 2 (policy+42) w =
     .read 4 (op.plus (w 8) 20) fun n =>
       let x := op.signed 32 n
-      if x = 0 then .tail (address (policy+988)) (put w 10 x)
-      else .tail (address (policy+64)) (put w 10 x)
-  debit : ∀ op w, runSegment code op 5 (policy+64) w =
+      if x = 0 then .tail (address (policy+855)) (put w 10 x)
+      else .tail (address (policy+44)) (put w 10 x)
+  debit : ∀ op w, runSegment code op 5 (policy+44) w =
     .read 4 (op.plus (w 8) 16) fun n =>
       let t := debited op w n
       .write 4 (op.plus (w 8) 16) (op.low (t 11)) <|
       .write 4 (op.plus (w 8) 20) (op.low (t 10)) <|
-        .tail (address (policy+69)) t
-  setup : ∀ op w, runSegment code op 3 (policy+69) w =
-    .tail (address (policy+72)) (args op w)
-  call : Replay.callTarget code (policy+72) = some (address take)
-  status : ∀ w, runSegment code rv 1 (policy+74) w =
-    if w 10 = 0 then .tail (address (policy+988)) w else .tail (address (policy+75)) w
-  size : ∀ op w, runSegment code op 2 (policy+75) w =
+        .tail (address (policy+49)) t
+  setup : ∀ op w, runSegment code op 3 (policy+49) w =
+    .tail (address (policy+52)) (args op w)
+  call : Replay.callTarget code (policy+52) = some (address take)
+  status : ∀ w, runSegment code rv 1 (policy+54) w =
+    if w 10 = 0 then .tail (address (policy+855)) w else .tail (address (policy+55)) w
+  size : ∀ op w, runSegment code op 2 (policy+55) w =
     .read 8 (op.plus (w 2) 24) fun len =>
-      if len = 0 then .tail (address (policy+821)) (put w 12 len)
-      else .tail (address (policy+77)) (put w 12 len)
-  pointer : ∀ op w, runSegment code op 4 (policy+77) w =
+      if len = 0 then .tail (address (policy+678)) (put w 12 len)
+      else .tail (address (policy+57)) (put w 12 len)
+  pointer : ∀ op w, runSegment code op 4 (policy+57) w =
     .read 8 (op.plus (w 2) 16) fun p =>
-      .tail (address (policy+81)) (init op w p)
-  byte : ∀ op w, runSegment code op 5 (policy+81) w =
+      .tail (address (policy+61)) (init op w p)
+  byte : ∀ op w, runSegment code op 5 (policy+61) w =
     .read 1 (op.plus (w 12) 0) fun b =>
       let t := advance op w b
-      if t 12 ≠ w 11 then .tail (address (policy+81)) t else .tail (address (policy+86)) t
-  jump : ∀ w, runSegment code rv 1 (policy+86) w = .tail (address (policy+822)) w
+      if t 12 ≠ w 11 then .tail (address (policy+61)) t else .tail (address (policy+66)) t
+  jump : ∀ w, runSegment code rv 1 (policy+66) w = .tail (address (policy+679)) w
 
 end
 

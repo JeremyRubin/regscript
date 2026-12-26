@@ -30,9 +30,9 @@ theorem BaseHandler.reductionVector
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (abi : BaseArgs e.v t e.start b)
     (mapped : Mapped e.domain 1648 (BaseOp.base t))
-    (room : t 10+360 ≤ 2^64)
-    (hit : Link.AtPC e.text e.domain s fuel (sites.base+576) u m)
-    (active : BaseOp.ByteCaller e.domain t u (e.start+356) m)
+    (room : t 10+352 ≤ 2^64)
+    (hit : Link.AtPC e.text e.domain s fuel (sites.base+447) u m)
+    (active : BaseOp.ByteCaller e.domain t u (e.start+248) m)
     (selector : readLE m 1 (BaseOp.base t+1583) = r.toNat)
     (flag : readLE m 1 (BaseOp.base t+1567) = flags.toNat)
     (vector : ¬flags.toNat < 128) (valid : flags.toNat / 8 % 16 < 6)
@@ -55,7 +55,7 @@ theorem BaseHandler.reductionVector
   | none =>
     rw [value] at src
     obtain ⟨_, _, kept, zero, back⟩ := src
-    have held : BaseOp.ByteCaller e.domain t _ (e.start+356) m :=
+    have held : BaseOp.ByteCaller e.domain t _ (e.start+248) m :=
       ⟨args.keep kept (fun _ _ _ => rfl), (kept 8 rfl).trans args.machine,
         (kept 9 rfl).trans args.dest, (kept 18 rfl).trans args.reader⟩
     exact ready.failBase handler.control handler.links caller
@@ -66,7 +66,7 @@ theorem BaseHandler.reductionVector
     let mem := SourceOp.output v i ys.length m
     have same (j : Nat) (away : j < BaseOp.base t+16 ∨ BaseOp.base t+32 ≤ j) :
         mem j = m j := SourceOp.output.keep (by omega)
-    have held : BaseOp.ByteCaller e.domain t _ (e.start+356) mem :=
+    have held : BaseOp.ByteCaller e.domain t _ (e.start+248) mem :=
       ⟨args.keep kept (fun j lo _ => same j (by omega)), (kept 8 rfl).trans args.machine,
         (kept 9 rfl).trans args.dest, (kept 18 rfl).trans args.reader⟩
     have current := ready.scratch (z := mem) entry handler.space handler.arena handler.origin

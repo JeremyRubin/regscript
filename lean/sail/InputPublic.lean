@@ -17,10 +17,10 @@ variable {domain : Nat → Prop} {s : Cpu} {m a : RAM} {w r : Registers}
   {base p : Nat} {valid ok : Bool}
 
 structure PooledResult (r : Registers) (m a : RAM) (base : Nat) (ok : Bool) : Prop where
-  ticks : readLE a 4 (r 15) = if ok then readLE m 4 (base+84) else 0
+  ticks : readLE a 4 (r 15) = if ok then readLE m 4 (base+100) else 0
   failed : ok = false → ZeroReceipt r a
   receipt : r 16 ≠ 0 → ok = true → ∀ i ∈ [0,4,8,12,16],
-    readLE a 4 (r 16 + i) = readLE m 4 (base+80 + i)
+    readLE a 4 (r 16 + i) = readLE m 4 (base+96 + i)
 
 theorem Published.commit (copy : Published m a base (frame r+4) ok)
     (h : PooledStack domain base r m)
@@ -42,9 +42,9 @@ theorem Published.commit (copy : Published m a base (frame r+4) ok)
     (by unfold field; rw [← Nat.add_assoc]; exact copy.words slot rfl i mem)
 
 theorem PooledFrame.run (h : PooledFrame domain base r m)
-    (deque : CallerResult text domain s w (inputBase+282) m valid)
+    (deque : CallerResult text domain s w (inputBase+209) m valid)
     (fixed : Fixed base (args r) w)
-    (workspace : readLE m 8 (base+32) = p) (resident : Resident domain base p m) :
+    (workspace : readLE m 8 (base+48) = p) (resident : Resident domain base p m) :
     let ok := workspaceOK m p && valid
     ∃ fuel t regs a, Link.Runs text fuel s t ∧ Ready t regs (BitVec.ofNat 64 (r 1)) ∧
       Preserved r regs ∧ regs 10 = ok.toNat ∧ Covers t a domain ∧ PooledResult r m a base ok := by

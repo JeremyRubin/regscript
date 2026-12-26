@@ -3,7 +3,7 @@ import InputDebitFields
 import WalkExecAllSighashCache
 
 /-! The caller's verifier table is stored separately from the receipt.
-  The packed doubleword at frame offset 392 sets the two 32-bit curve
+  The packed doubleword at frame offset 400 sets the two 32-bit curve
   fields. Both descriptor words retain their cleared values. -/
 namespace RegScript.RV64.SailProof.Input
 
@@ -14,7 +14,7 @@ set_option maxHeartbeats 1200000
 
 structure ServiceFields (domain : Nat → Prop) (v : Registers) (m : RAM) (env : Nat) : Prop where
   table : readLE m 8 (v 10+8) = env
-  curve : Link.Curve domain m (v 10+328) (.named 1)
+  curve : Link.Curve domain m (v 10+320) (.named 1)
   cache : WalkBatch.Preflight.Replay.SighashCache domain v m
     WalkBatch.Preflight.Replay.SighashCache.empty
 
@@ -30,26 +30,26 @@ private theorem packedCurve {i : Nat} (both : readLE m 8 i = 33*2^33+1) :
   omega
 
 theorem debitRAM.services (stack : Stack domain base caller pc m)
-    (eq : a = setupRAM m base p env stream len wire bytes ticks)
-    (fits : env < 2^64) (machine : v 10 = base+64) :
+    (eq : a = setupRAM m base p env stream len wire bytes)
+    (fits : env < 2^64) (machine : v 10 = base+80) :
     ServiceFields domain v (debitRAM a base bytes ticks) env := by
   have := stack.top
   have := stack.room
-  have both : readLE (debitRAM a base bytes ticks) 8 (base+392) = 33*2^33+1 := by
-    rw [debitRAM.read 8 392 (by decide), eq]
-    simp (disch := omega) only [setupRAM, machineRAM, Verifier.read_disjoint, read_store]
-  have zero (k : Nat) (lo : 400 ≤ k) (hi : k ≤ 408) :
+  have both : readLE (debitRAM a base bytes ticks) 8 (base+400) = 33*2^33+1 := by
+    rw [debitRAM.read 8 400 (by decide), eq]
+    simp (disch := omega) only [setupRAM, read_store]
+  have zero (k : Nat) (lo : 408 ≤ k) (hi : k ≤ 416) :
       readLE (debitRAM a base bytes ticks) 8 (base+k) = 0 := by
     rw [debitRAM.read 8 k (by omega), eq]
-    simp (disch := omega) only [setupRAM, machineRAM, Verifier.read_disjoint]
+    simp (disch := omega) only [setupRAM, Verifier.read_disjoint]
     exact (read_same _ _ (other := fun _ => 0) (fun i _ _ => if_pos (by omega))).trans rfl
   obtain ⟨id, width⟩ := packedCurve both
   refine ⟨?_, ?_, debitRAM.sighashCache stack eq machine⟩
-  · rw [machine, show base+64+8 = base+72 by omega, debitRAM.read 8 72 (by decide), eq]
-    simp (disch := omega) only [setupRAM, machineRAM, Verifier.read_disjoint, read_store]
+  · rw [machine, show base+80+8 = base+88 by omega, debitRAM.read 8 88 (by decide), eq]
+    simp (disch := omega) only [setupRAM, Verifier.read_disjoint, read_store]
   rw [machine]
   exact ⟨fun i lo hi => stack.mapped i (by omega) (by omega), by omega, width,
-    id, zero 400 (by decide) (by decide), zero 408 (by decide) (by decide)⟩
+    id, zero 408 (by decide) (by decide), zero 416 (by decide) (by decide)⟩
 
 end
 

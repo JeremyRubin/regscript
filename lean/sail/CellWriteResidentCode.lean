@@ -1,6 +1,6 @@
 import CellWriteShadowRun
 
-/-! Workspace branch of write_cell, including the indirect store for
+/-! Workspace branch of rs_write_value, including the indirect store for
   values wider than the resident payload. Register indices skip the
   overflow lookup regardless of the stack capacity. -/
 namespace RegScript.RV64.SailProof.CellWrite
@@ -16,48 +16,52 @@ variable {domain : Nat → Prop} {v w t r u : Registers} {s : Cpu} {m a z : RAM}
   {dirty dst src : Nat}
 
 def headerRegs (op : Alu) (w : Registers) (workspace : Nat) :=
-  put (put (put w 18 workspace) 11 (op.plus 0 15)) 19 (op.plus workspace 2047)
+  put (put w 9 workspace) 14 (op.plus workspace 2047)
 
 def lowWord (op : Alu) (x : Nat) := op.right (op.left x 32) 32
 
 def residentRegs (op : Alu) (w : Registers) (width : Nat) :=
-  let x := op.signed 32 width
-  let t := put (put w 13 x) 11 (op.mul x (w 9))
-  let t := put t 11 (op.left (t 11) 32)
-  let t := put t 11 (op.right (t 11) 32)
-  let t := put t 11 (op.plus (w 18) (t 11))
-  let t := put t 11 (op.plus (t 11) 2047)
-  let t := put t 11 (op.plus (t 11) 2033)
-  put (put t 13 (op.left x 32)) 13 (lowWord op x)
+  let t := put (put w 15 width) 14 (op.mul width (w 11))
+  let t := put t 14 (op.left (t 14) 32)
+  let t := put t 14 (op.right (t 14) 32)
+  let t := put t 14 (op.plus (w 9) (t 14))
+  let t := put t 14 (op.plus (t 14) 2047)
+  put t 14 (op.plus (t 14) 1033)
 
 def externalRegs (op : Alu) (w : Registers) (table target cell : Nat) :=
-  put (put (put (put w 13 table) 14 target) 13 (op.plus (w 8) 0)) 1 (address (cell+58))
+  let t := put (put w 15 table) 15 target
+  let t := put t 18 (op.plus (w 11) 0)
+  let t := put t 11 (op.plus (w 14) 0)
+  put (put t 8 (op.plus (w 13) 0)) 1 (address (cell+54))
 
 structure ResidentCode (code : List Insn) (cell : Nat) : Prop where
-  workspace : ∀ op w, runSegment code op 4 (cell+38) w =
+  workspace : ∀ op w, runSegment code op 2 (cell+38) w =
     .read 8 (op.plus (w 10) 0) fun ws =>
-      let t := headerRegs op w ws
-      if w 9 < t 11 then .tail (address (cell+44)) t else .tail (address (cell+42)) t
-  payload : ∀ op w, runSegment code op 10 (cell+44) w =
-    .read 4 (op.plus (w 19) 2009) fun width =>
+      .tail (address (cell+40)) (headerRegs op w ws)
+  payload : ∀ op w, runSegment code op 8 (cell+40) w =
+    .read 4 (op.plus (w 14) 1029) fun width =>
       let t := residentRegs op w width
-      if t 13 ≥ w 8 then .tail (address (cell+60)) t else .tail (address (cell+54)) t
-  external : ∀ op w, runSegment code op 4 (cell+54) w =
-    .read 8 (op.plus (w 18) 0) fun table =>
+      if t 15 ≥ w 13 then .tail (address (cell+59)) t else .tail (address (cell+48)) t
+  external : ∀ op w, runSegment code op 6 (cell+48) w =
+    .read 8 (op.plus (w 9) 0) fun table =>
     .read 8 (op.plus table 8) fun target =>
       dispatch code.length (jalrTarget target 0) (externalRegs op w table target cell)
         (runSegment code op 0)
-  result : ∀ op w, runSegment code op 1 (cell+58) w =
-    if w 10 ≠ 0 then .tail (address (cell+66)) w else .tail (address (cell+59)) w
-  reject : ∀ op w, runSegment code op 1 (cell+59) w = .tail (address (cell+70)) w
-  empty : ∀ op w, runSegment code op 1 (cell+60) w =
-    if w 8 = 0 then .tail (address (cell+66)) w else .tail (address (cell+61)) w
-  setup : ∀ op w, runSegment code op 5 (cell+61) w =
-    runSegment code op 2 (cell+64) (moveArgs op w)
-  target : Replay.callTarget code (cell+64) = some (address 49154)
-  length : ∀ op w, runSegment code op 3 (cell+66) w =
-    let t := lengthRegs op w (w 18)
-    .write 2 (op.plus (t 9) 2016) (op.half (w 8)) (.tail (address (cell+69)) t)
+  result : ∀ op w, runSegment code op 3 (cell+54) w =
+    let t := resumeArgs op w 18 8
+    if w 10 ≠ 0 then .tail (address (cell+69)) t else .tail (address (cell+57)) t
+  reject : ∀ op w, runSegment code op 2 (cell+57) w =
+    .tail (address (cell+73)) (put w 14 (op.plus 0 0))
+  empty : ∀ op w, runSegment code op 1 (cell+59) w =
+    if w 13 = 0 then .tail (address (cell+69)) w else .tail (address (cell+60)) w
+  setup : ∀ op w, runSegment code op 7 (cell+60) w =
+    runSegment code op 2 (cell+65) (moveArgs op w 8 18)
+  target : Replay.callTarget code (cell+65) = some (address 49154)
+  resume : ∀ op w, runSegment code op 2 (cell+67) w =
+    .tail (address (cell+69)) (resumeArgs op w 8 18)
+  length : ∀ op w, runSegment code op 3 (cell+69) w =
+    let t := lengthRegs op w (w 9)
+    .write 2 (op.plus (t 11) 1036) (op.half (w 13)) (.tail (address (cell+72)) t)
 
 end
 

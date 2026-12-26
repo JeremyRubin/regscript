@@ -26,9 +26,9 @@ structure BinaryLoop (domain : Nat → Prop) (v w : Registers) (pc : Nat) (m : R
   joinTag : w 17 = 39
 
 theorem BinaryCode.start (code : BinaryCode (loadLinked text 0) policy)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+702) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+589) w m)
     (ready : Ready domain v w pc m i j xs ys) :
-    Link.AtPC text domain s (fuel+8) (policy+718) (binaryStart rv w i j) m := by
+    Link.AtPC text domain s (fuel+8) (policy+605) (binaryStart rv w i j) m := by
   have := ready.stack.top
   have := ready.stack.fits 2
   apply hit.then_segment image (by decide)

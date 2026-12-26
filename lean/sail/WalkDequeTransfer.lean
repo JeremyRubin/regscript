@@ -76,7 +76,7 @@ theorem DequeStart.begin (code : DequeStart (loadLinked text 0) site)
   apply resume back t _ live
   apply image.segment (by decide) ready covered
   rw [code.install, live.machine, live.pool,
-    show rv.plus (v 10) 352 = v 10+352 from Nat.mod_eq_of_lt (by omega)]
+    show rv.plus (v 10) 344 = v 10+344 from Nat.mod_eq_of_lt (by omega)]
   exact Link.Reaches.store rfl (Link.Reaches.tail _ _ _ _)
 
 end Preflight

@@ -17,7 +17,7 @@ variable {domain : Nat → Prop} {s : Cpu} {v w : Registers} {m : RAM} {text : L
 
 private theorem borrowedPrefix (payload : SourceOp.Borrow domain m (p+pos) stream)
     (away : ∀ i, p+pos ≤ i → i < p+pos+stream.length →
-      (i < base v ∨ v 2 ≤ i) ∧ (i < v 10 ∨ v 10+360 ≤ i))
+      (i < base v ∨ v 2 ≤ i) ∧ (i < v 10 ∨ v 10+352 ≤ i))
     (top : base v+624 = v 2) :
     SourceOp.Borrow domain (after v (receipt v m work) p pos stream.length)
       (p+pos) (stream.take 4) := by
@@ -38,13 +38,13 @@ private theorem borrowedPrefix (payload : SourceOp.Borrow domain m (p+pos) strea
 
 theorem Code.run (code : Code (loadLinked text 0) policy take)
     (layout : Layout (loadLinked text 0) policy) (leaf : Link.Leaf text take rsTakeBytes)
-    (hit : Link.AtPC text domain s fuel (policy+62) w m)
+    (hit : Link.AtPC text domain s fuel (policy+42) w m)
     (active : Active domain v w pc m) (machine : VerifyMachine domain v m work)
     (pointer : readLE m 8 (v 10+40) = p)
     (length : readLE m 8 (v 10+48) = pos+stream.length) (idx : readLE m 8 (v 10+56) = pos)
     (nonnull : stream ≠ [] → p ≠ 0) (payload : SourceOp.Borrow domain m (p+pos) stream)
     (away : ∀ i, p+pos ≤ i → i < p+pos+stream.length →
-      (i < base v ∨ v 2 ≤ i) ∧ (i < v 10 ∨ v 10+360 ≤ i)) :
+      (i < base v ∨ v 2 ≤ i) ∧ (i < v 10 ∨ v 10+352 ≤ i)) :
     if work.remaining.toNat = 0 then Answer text domain s v pc m false
     else
       let z := receipt v m (bodyCost work 1)
@@ -52,7 +52,7 @@ theorem Code.run (code : Code (loadLinked text 0) policy take)
       else
         let a := after v z p pos stream.length
         ∃ n t, Active domain v t pc a ∧ t 10 = VM.unsigned (stream.take 4).reverse ∧
-          Link.AtPC text domain s n (policy+822) t a := by
+          Link.AtPC text domain s n (policy+679) t a := by
   have charge := code.charge layout leaf.toImage hit active machine
   split
   · rename_i zero

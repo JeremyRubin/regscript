@@ -65,7 +65,7 @@ theorem loadRecord
     ⟨⟨⟨registers.fields, selection, state.budget, operands⟩, balance, registers.view⟩, banks⟩
   obtain ⟨u, active, location, _, step⟩ := firstArg
   rw [if_neg zero] at step
-  have iter : Batch.Iteration e.text e.domain s l (callee e.start t) (e.start+367)
+  have iter : Batch.Iteration e.text e.domain s l (callee e.start t) (e.start+277)
       (poolBase e.v) (row e.v id.toNat) (fuel+4) arity.toNat arity u m := by
     refine ⟨active, location, by rw [step.1, Nat.zero_add], selection.inputs, ?_⟩
     rw [if_neg zero]

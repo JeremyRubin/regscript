@@ -46,7 +46,7 @@ theorem StreamOp.view :
     let p := readLE e.initial 8 (e.v 10+40)
     StreamView e.domain t m p e.length cursor st.stream ∧ p+e.length < 2^64 ∧
       (∀ i, p+cursor ≤ i → i < p+e.length →
-        (i < PolicyOp.base t ∨ t 2 ≤ i) ∧ (i < t 10 ∨ t 10+360 ≤ i)) := by
+        (i < PolicyOp.base t ∨ t 2 ≤ i) ∧ (i < t 10 ∨ t 10+352 ≤ i)) := by
   intro p
   obtain ⟨ptr, total, _, data, _⟩ := op.ready.streamView
   refine ⟨⟨⟨by rw [op.machine]; exact op.ready.stream.size,
@@ -75,10 +75,10 @@ theorem StreamOp.reject
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (code : ControlCode e.text e.bytes e.addr e.site e.start site policy take reader)
     (same : StreamChanges t z m)
-    (answer : PolicyOp.Answer e.text e.domain s t (e.start+538) z false) :
+    (answer : PolicyOp.Answer e.text e.domain s t (e.start+357) z false) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s none
       (e.live (invariant e (Cells e lengths storage)) k (pos+2) rest) := by
-  have status := op.caller.verifyStatus code.effect (op.spills entry same) answer
+  have status := op.caller.packedPolicyStatus code.effect (op.spills entry same) answer
   have failed := status.failed code.finish.status code.finish.image (by decide) (by decide)
   refine Link.ThroughMemory.done ⟨z,
     failed.free code.finish.status code.finish.exit code.finish.image, ?_, by simp⟩

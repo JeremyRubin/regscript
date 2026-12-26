@@ -18,19 +18,19 @@ variable {domain : Nat → Prop} {v w : Registers} {s : Cpu} {m : RAM}
 
 theorem Linked.ordinary (linked : Linked text bytes addr policy operand source word)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+587) w m)
-    (active : Active domain v w pc m) (room : v 10+360 ≤ 2^64) (above : v 2 ≤ v 11)
+    (hit : Link.AtPC text domain s fuel (policy+489) w m)
+    (active : Active domain v w pc m) (room : v 10+352 ≤ 2^64) (above : v 2 ≤ v 11)
     (header : Mapped domain 24 (v 11)) (wire : Mapped domain len p)
     (input : OperandReader (v 11) p len m (sel::bs))
-    (resolve : ∀ {t k}, t 10 = v 10 → t 12 = base v+16 → SourceOp.Args t (policy+592) sel →
+    (resolve : ∀ {t k}, t 10 = v 10 → t 12 = base v+16 → SourceOp.Args t (policy+494) sel →
       Link.AtPC text domain s k source t (OperandReader.advance (v 11) len (sel::bs) 1 m) →
-      SourceOp.Reads text domain s t (policy+592) (OperandReader.advance (v 11) len (sel::bs) 1 m)
+      SourceOp.Reads text domain s t (policy+494) (OperandReader.advance (v 11) len (sel::bs) 1 m)
         value) :
     Result text domain s v pc word (OperandReader.advance (v 11) len (sel::bs) 1 m)
       (value.map List.length) := by
   have setup := linked.code.setup rv w
   rw [Replay.direct_call linked.code.call] at setup
-  let args := put (verifyArgs rv w) 1 (address (policy+592))
+  let args := put (verifyArgs rv w) 1 (address (policy+494))
   have start : Link.AtPC text domain s (fuel+5) operand args m :=
     hit.then_tail image (by decide) setup
   have := active.stack.top
@@ -66,14 +66,14 @@ theorem Linked.run (linked : Linked text bytes addr policy operand source word)
     (entry : Entry (loadLinked text 0) policy) (image : Link.Image text)
     (hit : Link.AtPC text domain s fuel policy v m)
     (stack : Stack domain v pc) (kind : v 12 = 11)
-    (data : VerifyMachine domain v m work) (size : readLE m 8 (v 10+88) = n)
+    (data : VerifyMachine domain v m work) (size : readLE m 8 (v 10+80) = n)
     (header : Mapped domain 24 (v 11)) (above : v 2 ≤ v 11) (below : v 11+24 ≤ v 10)
     (wire : Mapped domain len p) (input : OperandReader (v 11) p len m (sel::bs))
     (apart : p+len ≤ base v ∨ v 2 ≤ p)
     (rom : Link.Rodata domain addr bytes m) (safe : addr+bytes.length ≤ base v ∨ v 2 ≤ addr)
-    (resolve : ∀ {t k}, t 10 = v 10 → t 12 = base v+16 → SourceOp.Args t (policy+592) sel →
+    (resolve : ∀ {t k}, t 10 = v 10 → t 12 = base v+16 → SourceOp.Args t (policy+494) sel →
       Link.AtPC text domain s k source t (verifyRAM v len (sel::bs) m) →
-      SourceOp.Reads text domain s t (policy+592) (verifyRAM v len (sel::bs) m) value) :
+      SourceOp.Reads text domain s t (policy+494) (verifyRAM v len (sel::bs) m) value) :
     Result text domain s v pc word (verifyRAM v len (sel::bs) m)
       (if sel = 15 then some n else value.map List.length) := by
   have table := linked.target (m := saved v m) (domain := domain)
@@ -83,11 +83,11 @@ theorem Linked.run (linked : Linked text bytes addr policy operand source word)
     input.keep (fun i h => saved.keep stack.room (by omega))
   have machine : VerifyMachine domain v (saved v m) work :=
     data.keep (fun i lo hi => saved.keep stack.room (by omega))
-  obtain ⟨w, frame, pos, next⟩ := linked.code.read image first active machine header wire held
+  obtain ⟨w, frame, pos, next⟩ := linked.code.read image first active header wire held
   split
   · next program =>
       rw [if_pos program] at next
-      have length : readLE (saved v m) 8 (v 10+88) = n :=
+      have length : readLE (saved v m) 8 (v 10+80) = n :=
         (read_same _ _ (fun i lo hi => saved.keep stack.room (by omega))).trans size
       exact ⟨_, fun _ _ => rfl, linked.code.programSize image next frame machine
         above below held pos length⟩

@@ -38,7 +38,7 @@ private theorem emitted.fields {q size : Nat} (ptr : p < 2^64) (len : size < 2^6
     (read_store _ _ _ _ ptr), read_store _ _ _ _ len⟩
 
 theorem PluralCode.advance (code : PluralCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+106) w a)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+83) w a)
     (c : Cursor domain v w pc a i n pool lengths b first f j)
     (input : PluralInput domain v m pool lengths arena banks valid)
     (ptr : w 5 = p) (size : w 6 = k) (room : p+k < 2^64)
@@ -46,7 +46,7 @@ theorem PluralCode.advance (code : PluralCode (loadLinked text 0) start)
     ∃ t z, Cursor domain v t pc z i n pool lengths b first (f+1) (j+1) ∧
       SpanWrites v j (j+1) z a ∧ readLE z 8 (v 12+16*j) = p ∧
       readLE z 8 (v 12+16*j+8) = k ∧
-      Link.AtPC text domain s (fuel+5) (if j+1 = n then start+60 else start+111) t z := by
+      Link.AtPC text domain s (fuel+5) (if j+1 = n then start+38 else start+88) t z := by
   let z := emitted a (v 12+16*j) p k
   let t := put (put w 16 (rv.plus (w 16) 16)) 11 (rv.addWord (w 11) 1)
   have unchanged : SpanWrites v j (j+1) z a := emitted.same _ _ _ _ _
@@ -79,8 +79,8 @@ theorem PluralCode.advance (code : PluralCode (loadLinked text 0) start)
   dsimp only
   rw [startPtr, sizePtr]
   refine Link.Reaches.store ptr (Link.Reaches.store size ?_)
-  change Link.Reaches _ (if rv.plus (w 16) 16 = w 17 then .tail (address (start+60)) t
-    else .tail (address (start+111)) t) _ _
+  change Link.Reaches _ (if rv.plus (w 16) 16 = w 17 then .tail (address (start+38)) t
+    else .tail (address (start+88)) t) _ _
   rw [next, c.stop]
   by_cases endPos : j+1 = n
   · rw [if_pos endPos, if_pos (by omega)]

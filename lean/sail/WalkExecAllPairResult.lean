@@ -30,17 +30,17 @@ theorem pairResult
     (layout : PolicyOp.Layout (loadLinked e.text 0) policy)
     (image : Link.Image e.text) (pair : PairPredicate kind)
     (tag : t 12 = kind.toNat)
-    (active : PolicyOp.Active e.domain t w (e.start+538) m)
+    (active : PolicyOp.Active e.domain t w (e.start+357) m)
     (data : PolicyOp.VerifyMachine e.domain t m work)
     (left : PolicyOp.Pair.Span e.domain t m 16 i xs)
     (right : PolicyOp.Pair.Span e.domain t m 560 j ys)
     (hit : Link.AtPC e.text e.domain s fuel (policy+PolicyOp.Pair.block kind.toNat+12) w m)
     (x : xs.length ≤ 520) (y : ys.length ≤ 520) :
     if work.remaining.toNat < pairCost kind xs ys then
-      PolicyOp.Answer e.text e.domain s t (e.start+538) m false
+      PolicyOp.Answer e.text e.domain s t (e.start+357) m false
     else
       Link.ThroughMemory e.text e.domain (fun back =>
-        PolicyOp.Unary.AtPut e.text e.domain back t (e.start+538) policy putBool
+        PolicyOp.Unary.AtPut e.text e.domain back t (e.start+357) policy putBool
           (receipt t m (bodyCost work (pairCost kind xs ys))) (pairBit kind xs ys)) s := by
   by_cases eq : kind = 2
   · subst kind
@@ -56,7 +56,7 @@ theorem pairResult
     · exact .done direct
     exact .compare reached call fun back r ready mem regs value =>
       .done (resume back r ready mem regs value)
-  have offset : PolicyOp.Pair.block kind.toNat = 175 := by
+  have offset : PolicyOp.Pair.block kind.toNat = 106 := by
     rcases pair with rfl | rfl | rfl
     · contradiction
     · rfl
@@ -75,7 +75,7 @@ theorem pairResult
   rw [if_neg funded] at result
   obtain ⟨u, ready, next⟩ := result
   have out := scan.run unary image next ready.toActive ready.first ready.second
-    ready.leftSize ready.rightSize ready.ptr (by rw [ready.pool]; exact ready.data.packed)
+    ready.leftSize ready.rightSize ready.ptr
   simp only [andOp] at out
   exact .done out
 

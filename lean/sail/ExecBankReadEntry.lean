@@ -18,33 +18,34 @@ variable {text : List Nat} {domain : Nat → Prop} {m a z : RAM} {s : Cpu}
   {work : Work} {bank : ReleaseMachine.Bank} {xs : Bytes}
 
 theorem Code.invoke (code : Code (loadLinked text 0) start helper)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+36) w m)
-    (aged : Aged domain v w pc m id 0 pool age) (small : id < 64) :
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+248) w m)
+    (aged : Aged domain v w pc m id 0 pool age) :
     ∃ t, Live domain v t pc start m ∧ t 11 = id ∧ t 12 = age ∧
-      Link.AtPC text domain s (fuel+5+2) helper t m := by
+      Link.AtPC text domain s (fuel+4+2) helper t m := by
   have := aged.stack.top
   have := aged.stack.fits 2
-  let u := put (put (put (put (put w 8 (v 13)) 12 age) 13 (base v+16)) 18 (v 10)) 11 id
-  have ready : Link.AtPC text domain s (fuel+5) (start+41) u m := by
-    apply hit.then_segment image (by decide)
-    rw [code.setup, aged.dst, aged.sp, aged.machine, aged.bank,
+  have fits : ∀ i, w i < 2^64 := by
+    apply PolicyOp.Size.AtWord.fits hit aged.stack.fits
+    intro i other
+    exact aged.fixed i (by simp [volatile]; omega) (by omega) (by simp [slots]; omega)
+  let u := put (put (put (put w 8 (v 13)) 13 (base v+8)) 18 (v 10)) 12 age
+  have ready : Link.AtPC text domain s (fuel+4) (start+252) u m := by
+    apply hit.then_tail image (by decide)
+    rw [code.setup, aged.dst, aged.sp, aged.machine,
       show rv.plus (v 13) 0 = v 13 from Nat.mod_eq_of_lt (aged.stack.fits 13),
       show rv.plus (v 10) 0 = v 10 from Nat.mod_eq_of_lt (aged.stack.fits 10),
-      show rv.plus id 0 = id from Nat.mod_eq_of_lt (by omega),
-      show rv.plus (base v) 8 = base v+8 from Nat.mod_eq_of_lt (by omega),
-      show rv.plus (base v) 16 = base v+16 from Nat.mod_eq_of_lt (by omega)]
-    exact Link.Reaches.load (fun i lo hi => aged.stack.mapped i (by omega) (by omega))
-      aged.age (.tail _ _ _ _)
+      show rv.plus (w 9) 0 = age from (Nat.mod_eq_of_lt (fits 9)).trans aged.age,
+      show rv.plus (base v) 8 = base v+8 from Nat.mod_eq_of_lt (by omega)]
   have call := ready.then_tail image (by decide) (Replay.direct_call code.call _)
-  refine ⟨_, ?_, rfl, rfl, call⟩
+  refine ⟨put u 1 (address (start+254)), ?_, aged.bank, rfl, call⟩
   refine ⟨?_, aged.machine, rfl, rfl, rfl, rfl⟩
   unfold u
-  iterate 6 refine Frame.put ?_ _ _ (by decide)
+  iterate 5 refine Frame.put ?_ _ _ (by decide)
   exact aged.toFrame
 
 theorem Live.target {atWord : Nat} (live : Live domain v w pc start m)
     (hit : Link.AtPC text domain s fuel atWord w m) :
-    jalrTarget (w 1) 0 = address (start+43) := by
+    jalrTarget (w 1) 0 = address (start+254) := by
   have fits : ∀ i, w i < 2^64 := by
     apply PolicyOp.Size.AtWord.fits hit live.stack.fits
     intro i other
@@ -55,7 +56,7 @@ theorem Code.reject (code : Code (loadLinked text 0) start helper)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
     (hit : Link.AtPC text domain s fuel (helper+47) w m)
     (live : Live domain v w pc start m) : PolicyOp.Answer text domain s v pc m false := by
-  have back : Link.AtPC text domain s (fuel+2) (start+43) (put w 10 0) m := by
+  have back : Link.AtPC text domain s (fuel+2) (start+254) (put w 10 0) m := by
     apply hit.then_segment image (by decide)
     rw [code.short, live.target hit, dispatch_zero]
     exact Link.Reaches.tail _ _ _ _
@@ -69,7 +70,7 @@ theorem Code.poolAt {n : Nat}
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel helper w m)
     (live : Live domain v w pc start m) (bank : w 11 = id) (dist : w 12 = age)
     (machine : PolicyOp.VerifyMachine domain v m work)
-    (ptr : readLE m 8 (v 10+352) = pool) (memory : PushOp.Pool domain m pool n) (valid : id < n)
+    (ptr : readLE m 8 (v 10+344) = pool) (memory : PushOp.Pool domain m pool n) (valid : id < n)
     : ∃ r, Live domain v r pc start m ∧ r 11 = id ∧ r 12 = age ∧ r 14 = pool ∧
       Link.AtPC text domain s (fuel+3) (helper+3) r m := by
   have := memory.room
@@ -79,7 +80,7 @@ theorem Code.poolAt {n : Nat}
   have atRow : Link.AtPC text domain s (fuel+3) (helper+3) r m := by
     apply hit.then_segment image (by decide)
     rw [code.pool, live.machine,
-      show rv.plus (v 10) 352 = v 10+352 from Nat.mod_eq_of_lt (by omega)]
+      show rv.plus (v 10) 344 = v 10+344 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun i lo hi => machine.mapped i (by omega) (by omega)) ptr ?_
     rw [show rv.plus pool 1540 = pool+1540 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun i lo hi => memory.mapped i (by omega) (by omega)) memory.count ?_
@@ -118,7 +119,7 @@ theorem Code.readCount {n : Nat}
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel helper w m)
     (live : Live domain v w pc start m) (bank : w 11 = id) (dist : w 12 = age)
     (machine : PolicyOp.VerifyMachine domain v m work)
-    (ptr : readLE m 8 (v 10+352) = pool) (memory : PushOp.Pool domain m pool n) (valid : id < n)
+    (ptr : readLE m 8 (v 10+344) = pool) (memory : PushOp.Pool domain m pool n) (valid : id < n)
     (data : Row domain m (pool+24 * id) arena d first count) :
     ∃ t, Live domain v t pc start m ∧ t 11 = pool+24 * id ∧ t 12 = age ∧
       t 14 = pool ∧ t 15 = count ∧ Link.AtPC text domain s (fuel+3+6)

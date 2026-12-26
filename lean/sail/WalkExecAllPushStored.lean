@@ -20,7 +20,7 @@ structure SlotArea (domain : Nat → Prop) (machine out lengths arena i : Nat)
   room : slotPtr arena b i+b.stride < 2^64
   mapped : Mapped domain b.stride (slotPtr arena b i)
   output : slotPtr arena b i+b.stride ≤ out ∨ out+16 ≤ slotPtr arena b i
-  clear : slotPtr arena b i+b.stride ≤ machine ∨ machine+360 ≤ slotPtr arena b i
+  clear : slotPtr arena b i+b.stride ≤ machine ∨ machine+352 ≤ slotPtr arena b i
   table : lengths ≠ 0 → lengths+2 * i+2 ≤ 2^64 ∧ Mapped domain 2 (lengths+2 * i)
 
 private theorem moved {dest : Nat} (input : Borrow domain m p xs)
@@ -57,7 +57,7 @@ theorem Bank.insert (data : Bank domain m pool lengths arena bank b first)
     omega
   have clear : MeterClear machine ptr xs.length := by
     have h := space.clear
-    change dest+b.stride ≤ machine ∨ machine+360 ≤ dest at h
+    change dest+b.stride ≤ machine ∨ machine+352 ≤ dest at h
     unfold MeterClear
     omega
   have read (variableSize : fixedWidth lengths b ≠ 1)

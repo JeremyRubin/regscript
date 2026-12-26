@@ -79,7 +79,7 @@ theorem MainEntry.launch
     (apart : WorkspaceSeparation workspace slots width (caller 11) program.length addr bytes.length)
     (decision : preflightDecision program work = .inr dir)
     (parsed : ReleaseDirectory.parse program = some (dir,cost))
-    (initial : readLE m 4 (v 10+24) = calls.toNat) (base : readLE m 8 (v 10+80) = caller 11) :
+    (initial : readLE m 4 (v 10+24) = calls.toNat) (base : readLE m 8 (v 10+72) = caller 11) :
     ∃ a, LocalWrites v a (arenaReference v caller m program work) ∧
       RuntimeDirectory domain v a program (caller 11) addr bytes dir ∧
       (∀ defs, ReleaseControl.definitionsUsing ReleaseControl.frame dir =

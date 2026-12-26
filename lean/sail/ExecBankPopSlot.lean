@@ -33,14 +33,14 @@ private theorem chosenFields (alu : Alu) (w : Registers) :
     selected alu w 7 = alu.plus (w 6) (w 7) := ⟨rfl,rfl⟩
 
 theorem Code.choose (code : Code (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+92) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+112) w m)
     (current : Current domain v w pc m op row first b.capacity count)
     (data : SourceOp.Row domain m row arena b first count) (mode : op = 3 ∨ op = 4)
     (flag : w 17 = rv.plus op (2^64-4)) (table : w 5 = lengths) (base : w 6 = arena)
     (offset : w 7 = b.offset) (stride : w 14 = b.stride) :
     ∃ t, Current domain v t pc m op row first b.capacity count ∧
       t 5 = lengths ∧ t 7 = arena+b.offset ∧ t 14 = b.stride ∧ t 17 = logical op count ∧
-      Link.AtPC text domain s (fuel+4) (start+96) t m := by
+      Link.AtPC text domain s (fuel+4) (start+116) t m := by
   have live (alu : Alu) : Current domain v (selected alu w) pc m op row first b.capacity count := by
     unfold selected
     iterate 4 refine Current.temp ?_ _ _ (by decide)
@@ -67,7 +67,7 @@ private theorem locationFields (alu : Alu) (w : Registers) :
   ⟨rfl,rfl⟩
 
 theorem Code.slot (code : Code (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+96) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+116) w m)
     (current : Current domain v w pc m op row first b.capacity count)
     (data : SourceOp.Row domain m row arena b first count)
     (table : w 5 = lengths) (base : w 7 = arena+b.offset) (stride : w 14 = b.stride)
@@ -75,7 +75,7 @@ theorem Code.slot (code : Code (loadLinked text 0) start)
     let j := Deque.index first f b.capacity
     ∃ t, Current domain v t pc m op row first b.capacity count ∧ t 5 = lengths ∧ t 6 = j ∧
       t 14 = b.stride ∧ t 17 = SourceOp.slotPtr arena b j ∧
-      Link.AtPC text domain s (fuel+10) (if lengths = 0 then start+198 else start+106) t m := by
+      Link.AtPC text domain s (fuel+10) (if lengths = 0 then start+260 else start+126) t m := by
   have live (alu : Alu) : Current domain v (located alu w) pc m op row first b.capacity count := by
     unfold located
     iterate 9 refine Current.temp ?_ _ _ (by decide)

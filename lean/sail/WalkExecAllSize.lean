@@ -30,7 +30,7 @@ private theorem SizeEffects.result (model : SizeEffects effects e.program.length
   cases SourceOp.value st.registers st.banks k.ids.head? sel <;> rfl
 
 theorem Control.packedSize (ctrl : Control e (Cells e lengths storage))
-    (address : e.addr = 0x1b078)
+    (address : e.addr = 0x19188)
     (code : ControlCode e.text e.bytes e.addr e.site e.start l policy take reader)
     (dispatch : MoveCode e.text e.start byte policy)
     (linked : PolicyOp.Size.Linked e.text e.bytes e.addr policy operand source word)
@@ -38,7 +38,7 @@ theorem Control.packedSize (ctrl : Control e (Cells e lengths storage))
     (access : SourceOp.AccessCode (loadLinked e.text 0) source)
     (put : PolicyOp.WriteWord.Code (loadLinked e.text 0) word writer)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
-    (length : readLE e.initial 8 (e.v 10+88) = e.program.length)
+    (length : readLE e.initial 8 (e.v 10+80) = e.program.length)
     (model : SizeEffects effects e.program.length)
     (write : ValueWriter e lengths storage effects defs writer)
     (family : b.toNat / 16 = 11) :
@@ -50,7 +50,7 @@ theorem Control.packedSize (ctrl : Control e (Cells e lengths storage))
   have changes := paid.writes.control.range
   have reads : OperandReads e.text e.domain e.v z st.registers st.banks :=
     OperandReads.keep (ctrl.reads paid.data.2) changes
-  have size : readLE z 8 (e.v 10+88) = e.program.length := by
+  have size : readLE z 8 (e.v 10+80) = e.program.length := by
     have := ctrl.entry.top
     have := ctrl.entry.high
     have := ctrl.entry.machine

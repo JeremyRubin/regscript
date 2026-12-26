@@ -20,7 +20,7 @@ private theorem indexOf (bits : w 10 = flags.toNat) : mode rv w 13 = flags.toNat
   omega
 
 private theorem indirect (code : ReductionRead (loadLinked text 0) start byte source)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+62) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+60) w m)
     (active : ByteCaller domain v w pc m) (mapped : Mapped domain 1648 (base v))
     (table : ReductionTable domain m start) (idx : w 13 = i.val)
     (first : readLE m 8 (base v+536) = p) (size : readLE m 8 (base v+544) = len)
@@ -30,7 +30,7 @@ private theorem indirect (code : ReductionRead (loadLinked text 0) start byte so
   have := active.stack.top
   have := active.stack.fits 2
   have addr : ∀ j : Fin 6,
-      rv.plus (rv.plus (rv.plus 0x1b000 0x428) (rv.left j.val 2)) 0 = reductionSlot j := by
+      rv.plus (rv.plus (rv.plus 0x19000 0x538) (rv.left j.val 2)) 0 = reductionSlot j := by
     decide +kernel
   have slot : rv.plus (index rv w) 0 = reductionSlot i := by
     rw [index, idx, addr]
@@ -55,7 +55,7 @@ private theorem indirect (code : ReductionRead (loadLinked text 0) start byte so
 theorem dispatch (code : ReductionRead (loadLinked text 0) start byte source)
     (byteCode : ByteCode (loadLinked text 0) start byte)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+58) w m)
+    (hit : Link.AtPC text domain s fuel (start+56) w m)
     (active : ByteCaller domain v w pc m) (mapped : Mapped domain 1648 (base v))
     (table : ReductionTable domain m start) (bits : w 10 = flags.toNat)
     (first : readLE m 8 (base v+536) = p) (size : readLE m 8 (base v+544) = len)

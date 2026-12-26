@@ -45,8 +45,8 @@ theorem Code.stage (code : Code (loadLinked text 0) start helper)
   rw [code.test, live.machine, show rv.plus (v 10) 20 = v 10+20 from Nat.mod_eq_of_lt (by omega)]
   refine Link.Reaches.load (fun i lo hi => data.mapped i (by omega) (by omega)) data.left ?_
   simp [put, ptr, size, price, live.out,
-    show rv.plus (base v+16) 0 = base v+16 from Nat.mod_eq_of_lt (by omega),
-    show rv.plus (base v+16) 8 = base v+24 from Nat.mod_eq_of_lt (by omega)]
+    show rv.plus (base v+8) 0 = base v+8 from Nat.mod_eq_of_lt (by omega),
+    show rv.plus (base v+8) 8 = base v+16 from Nat.mod_eq_of_lt (by omega)]
   refine Link.Reaches.store rfl (Link.Reaches.store rfl ?_)
   split <;> exact Link.Reaches.tail _ _ _ _
 
@@ -57,7 +57,7 @@ theorem Code.debit (code : Code (loadLinked text 0) start helper)
     (enough : VM.units len ≤ work.remaining.toNat) :
     let a := receipt v m (bodyCost work (VM.units len))
     ∃ t, Frame domain v t pc a ∧ t 8 = v 13 ∧ t 18 = v 10 ∧
-      Link.AtPC text domain s (fuel+7+1) (start+44) t a := by
+      Link.AtPC text domain s (fuel+7+1) (start+255) t a := by
   intro a
   let r := put w 12 (rv.signed 32 work.spent.toNat)
   let u := put r 11 (rv.subWord work.remaining.toNat (VM.units len))
@@ -68,7 +68,7 @@ theorem Code.debit (code : Code (loadLinked text 0) start helper)
     unfold t u r
     iterate 4 refine Frame.put ?_ _ _ (by decide)
     exact live.toFrame
-  have back : Link.AtPC text domain s (fuel+7) (start+43) t a := by
+  have back : Link.AtPC text domain s (fuel+7) (start+254) t a := by
     apply hit.then_segment image (by decide)
     rw [code.pay, live.machine,
       show rv.plus (v 10) 16 = v 10+16 from Nat.mod_eq_of_lt (by omega)]

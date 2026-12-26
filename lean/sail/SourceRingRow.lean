@@ -15,7 +15,7 @@ variable {domain : Nat → Prop} {v w t u : Registers} {s : Cpu} {m a : RAM}
   {sel : UInt8} {bs : List UInt8}
 variable {width : Nat}
 variable {id mode count age first capacity stride lengths arena forward offset : Nat}
-variable {b : ReleaseDirectory.Bank} {row index : Nat}
+variable {b : ReleaseDirectory.Bank} {row index : Nat} {loop : Bool}
 
 structure Row (domain : Nat → Prop) (m : RAM) (row arena : Nat) (b : ReleaseDirectory.Bank)
     (first count : Nat) : Prop where
@@ -57,20 +57,20 @@ theorem Row.slot (data : Row domain m row arena b first count) (live : index < b
   unfold slotPtr
   omega
 
-structure Lookup (v w : Registers) (row arena lengths forward : Nat) : Prop where
+structure Lookup (loop : Bool) (v w : Registers) (row arena lengths forward : Nat) : Prop where
   saved : Preserved v w
-  index : w 11 = forward
-  base : w 12 = arena
+  index : w (if loop then 14 else 11) = forward
+  base : w (if loop then 11 else 16) = arena
   dest : w 13 = v 12
-  descriptor : w 14 = row
-  table : w 15 = lengths
+  descriptor : w 12 = row
+  table : w (if loop then 15 else 14) = lengths
 
 theorem SlotCode.load (code : SlotCode (loadLinked text 0) source) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (source+93) w m)
-    (fields : Lookup v w row arena lengths forward)
+    (hit : Link.AtPC text domain s fuel (source+rowStart loop) w m)
+    (fields : Lookup loop v w row arena lengths forward)
     (data : Row domain m row arena b first count) :
-    Link.AtPC text domain s (fuel+4) (source+97)
-      (metaRegs rv w b.offset first b.capacity b.stride) m := by
+    Link.AtPC text domain s (fuel+4) (source+rowStart loop+4)
+      (metaRegs loop rv w b.offset first b.capacity b.stride) m := by
   have := data.room
   apply hit.then_segment image (by decide)
   rw [code.fields, fields.descriptor,

@@ -32,7 +32,7 @@ theorem BaseHandler.operand
     (same : ∀ i, (i < BaseOp.base t ∨ t 2 ≤ i) → (i < t 11+16 ∨ t 11+24 ≤ i) → h i = m i)
     (input : OperandReader (t 11) (e.caller 11+(e.activation.origin e.dir)) (pos+1+(args++rest).length)
       h (sel::tail))
-    (active : BaseOp.ByteCaller e.domain t u (e.start+356) h)
+    (active : BaseOp.ByteCaller e.domain t u (e.start+248) h)
     (link : u 1 = address ret) (machine : u 10 = t 10) (rd : u 11 = t 11)
     (out : u 12 = BaseOp.base t+offset) (inside : offset+16 ≤ 1584)
     (hit : Link.AtPC e.text e.domain s fuel sites.operand u h) :
@@ -59,7 +59,7 @@ theorem BaseHandler.operand
     input.skip (k := 1) (by simp)
   have abi : SourceOp.Args v ret sel :=
     ⟨(regs 1 rfl).trans link, retFits, selector, by omega, by omega⟩
-  have live : BaseOp.ByteCaller e.domain t v (e.start+356) mid :=
+  have live : BaseOp.ByteCaller e.domain t v (e.start+248) mid :=
     ⟨active.keep regs (fun i _ hi => advance i (by omega)), (regs 8 rfl).trans active.machine,
       (regs 9 rfl).trans active.dest, (regs 18 rfl).trans active.reader⟩
   have src := handler.prefixSource (prior := prior++[sel]) paid before initial

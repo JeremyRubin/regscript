@@ -44,7 +44,7 @@ theorem OperandReads.conditions (reads : OperandReads text domain v m file banks
     call.branchRead args same i sp (by omega)
   have := entry.low
   have := args.sp
-  change t 12 = w 2-80-80+8 at dest
+  change t 12 = w 2-112+56 at dest
   exact reads (change.range.trans writes) (machine.trans call.machine) (by omega)
     common access image hit abi input
 

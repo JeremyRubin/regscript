@@ -1,9 +1,8 @@
 import WalkCompact
 import WalkHelper
 
-/-! The packed IF path reads a selector, two CompactSize fields and
-  calls enter_branch. The helper first checks the true arm before it
-  creates a stack frame. Scan mode never calls rs_source. -/
+/-! IF reads the selector and both lengths. The inlined range checks
+  precede the continuation stores and the source read. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 
 open BatchId Verifier
@@ -22,7 +21,7 @@ def depth (op : Alu) (w : Registers) (n j : Nat) :=
   put (put t 10 (op.subWord (t 10) (t 14))) 14 (op.plus 0 31)
 
 def selector (op : Alu) (w : Registers) :=
-  let t := put (put w 9 (op.plus (w 11) 0)) 11 (op.plus (w 2) 23)
+  let t := put (put (put w 18 (op.plus (w 11) 0)) 9 (op.plus (w 13) 0)) 11 (op.plus (w 2) 55)
   put (put t 8 (op.plus (w 12) 0)) 10 (op.plus (w 12) 0)
 
 def sizeArgs (op : Alu) (w : Registers) (slot : Nat) :=
@@ -36,87 +35,73 @@ structure Length (code : List Insn) (offset compact slot fail : Nat) : Prop wher
     if w 10 = 0 then .tail (address fail) w else .tail (address (offset+5)) w
 
 structure Prefix (code : List Insn) (start byte compact : Nat) : Prop where
-  depth : ∀ op w, runSegment code op 5 (start+228) w =
+  depth : ∀ op w, runSegment code op 5 (start+167) w =
     .read 4 (op.plus (w 12) 460) fun n =>
     .read 4 (op.plus (w 12) 464) fun j =>
       let t := Conditional.depth op w n j
-      if t 14 < t 10 then .tail (address (start+530)) t else .tail (address (start+233)) t
-  full : ∀ op w, runSegment code op 2 (start+530) w =
-    .tail (address (start+545)) (put w 10 (op.plus 0 0))
-  args : ∀ op w, runSegment code op 6 (start+233) w =
-    runSegment code op 2 (start+237) (selector op w)
-  call : Replay.callTarget code (start+237) = some (address byte)
-  test : ∀ w, runSegment code rv 1 (start+239) w =
-    if w 10 = 0 then .tail (address (start+545)) w else .tail (address (start+240)) w
-  yes : Length code (start+240) compact 24 (start+545)
-  no : Length code (start+245) compact 8 (start+545)
+      if t 14 < t 10 then .tail (address (start+63)) t else .tail (address (start+172)) t
+  full : ∀ op w, runSegment code op 2 (start+63) w =
+    .tail (address (start+437)) (put w 10 (op.plus 0 0))
+  args : ∀ op w, runSegment code op 7 (start+172) w =
+    runSegment code op 2 (start+177) (selector op w)
+  call : Replay.callTarget code (start+177) = some (address byte)
+  test : ∀ w, runSegment code rv 1 (start+179) w =
+    if w 10 = 0 then .tail (address (start+437)) w else .tail (address (start+180)) w
+  yes : Length code (start+180) compact 40 (start+437)
+  no : Length code (start+185) compact 32 (start+437)
 
-def arguments (op : Alu) (w : Registers) (n cond yes no : Nat) :=
-  let t := put (put (put (put w 11 (op.plus (w 8) 0)) 10 n) 13 cond) 14 yes
-  let t := put (put (put t 12 (op.left n 2)) 10 (op.left n 4)) 15 no
-  let t := put t 10 (op.minus (t 10) (t 12))
-  let t := put t 10 (op.plus (w 8) (t 10))
-  put (put (put t 12 (op.plus (t 10) 24)) 10 (op.plus (w 18) 0)) 16 (op.plus (w 9) 0)
+def bounds (op : Alu) (w : Registers) (len pos yes : Nat) :=
+  let t := put (put (put w 12 len) 14 pos) 11 yes
+  put t 13 (op.minus len pos)
+
+def splitAt (op : Alu) (w : Registers) (no : Nat) :=
+  let t := put (put w 13 no) 14 (op.plus (w 14) (w 11))
+  let t := put t 11 (op.left (t 14) 32)
+  let t := put t 11 (op.right (t 11) 32)
+  put t 15 (op.minus (w 12) (t 11))
+
+def slotRegs (op : Alu) (w : Registers) (n : Nat) :=
+  let t := put (put w 10 (op.plus (w 8) 0)) 15 n
+  let t := put (put t 16 (op.left n 2)) 15 (op.left n 4)
+  let t := put t 15 (op.minus (t 15) (t 16))
+  let t := put t 15 (op.plus (w 8) (t 15))
+  put t 13 (op.plus (w 14) (w 13))
+
+def pushedRegs (op : Alu) (w : Registers) (n : Nat) :=
+  put (put w 12 (op.signed 32 n)) 12 (op.plus (op.signed 32 n) 1)
 
 structure Entry (code : List Insn) (start : Nat) : Prop where
-  setup : ∀ op w, runSegment code op 14 (start+250) w =
+  first : ∀ op w, runSegment code op 5 (start+190) w =
+    .read 8 (op.plus (w 8) 8) fun len =>
+    .read 8 (op.plus (w 8) 16) fun pos =>
+    .read 8 (op.plus (w 2) 40) fun yes =>
+      let t := bounds op w len pos yes
+      if t 13 < yes then .tail (address (start+63)) t else .tail (address (start+195)) t
+  second : ∀ op w, runSegment code op 6 (start+195) w =
+    .read 8 (op.plus (w 2) 32) fun no =>
+      let t := splitAt op w no
+      if t 15 < no then .tail (address (start+63)) t else .tail (address (start+201)) t
+  prepare : ∀ op w, runSegment code op 8 (start+201) w =
     .read 4 (op.plus (w 8) 460) fun n =>
-    .read 1 (op.plus (w 2) 23) fun cond =>
-    .read 8 (op.plus (w 2) 24) fun yes =>
-    .read 8 (op.plus (w 2) 8) fun no =>
-      runSegment code op 2 (start+262) (arguments op w n cond yes no)
-  call : Replay.callTarget code (start+262) = some (address (start+583))
-  room : address (start+264) < 2^64
-  test : ∀ w, runSegment code rv 1 (start+264) w =
-    if w 10 = 0 then .tail (address (start+545)) w else .tail (address (start+265)) w
-  push : ∀ op w, runSegment code op 5 (start+265) w =
-    .read 4 (op.plus (w 8) 460) fun n =>
-      let t := put (put w 10 (op.signed 32 n)) 10 (op.plus (op.signed 32 n) 1)
-      .write 4 (op.plus (w 8) 460) (op.low (t 10)) <|
-        .tail (address (start+545)) (put t 10 (op.plus 0 1))
-
-def layout : Helper :=
-  ⟨80, 24, [(1,72), (8,64), (9,56), (18,48), (19,40), (20,32), (21,24)],
-    by decide, by decide, by decide, by decide, by decide, by decide⟩
-
-def bounds (op : Alu) (w : Registers) (len pos : Nat) :=
-  put (put (put w 17 len) 5 pos) 6 (op.minus len pos)
-
-def splitAt (op : Alu) (w : Registers) :=
-  let t := put w 14 (op.plus (w 5) (w 14))
-  let t := put t 8 (op.left (t 14) 32)
-  let t := put t 8 (op.right (t 8) 32)
-  put t 5 (op.minus (w 17) (t 8))
-
-structure Enter (code : List Insn) (start : Nat) : Prop where
-  len : ∀ op w, runSegment code op 4 (start+583) w =
-    .read 8 (op.plus (w 11) 8) fun len =>
-    .read 8 (op.plus (w 11) 16) fun pos =>
-      let t := bounds op w len pos
-      if t 6 ≥ w 14 then .tail (address (start+589)) t else .tail (address (start+587)) t
-  reject : ∀ w, runSegment code rv 2 (start+587) w =
-    dispatch code.length (jalrTarget (w 1) 0) (put w 10 0) (runSegment code rv 0)
-  push : layout.prologue code (start+589)
-  splitAt : ∀ op w, runSegment code op 5 (start+597) w =
-    let t := Conditional.splitAt op w
-    if t 5 ≥ w 15 then .tail (address (start+604)) t else .tail (address (start+602)) t
-  fail : ∀ op w, runSegment code op 2 (start+602) w =
-    .tail (address (start+611)) (put w 10 (op.plus 0 0))
-  scan : ∀ op w, runSegment code op 2 (start+604) w =
-    let t := put w 9 (op.plus (w 14) (w 15))
-    if w 16 = 0 then .tail (address (start+620)) t else .tail (address (start+606)) t
-  save : ∀ op w, runSegment code op 5 (start+606) w =
-    (.write 4 (op.plus (w 12) 0) (op.low (w 17)) <|
-    .write 4 (op.plus (w 12) 4) (op.low (w 9)) <|
-    .write 4 (op.plus (w 12) 8) (op.low 0) <|
-    .write 8 (op.plus (w 11) 8) (w 8) <|
-      .tail (address (start+611)) (put w 10 (op.plus 0 1)))
-  pop : Link.Epilogue code (start+611) layout.size layout.regs
+      let t := slotRegs op w n
+      if w 18 = 0 then .tail (address (start+479)) t else .tail (address (start+209)) t
+  save : ∀ op w, runSegment code op 3 (start+209) w =
+    (.write 4 (op.plus (w 15) 24) (op.low (w 12)) <|
+    .write 4 (op.plus (w 15) 28) (op.low (w 13)) <|
+    .write 4 (op.plus (w 15) 32) (op.low 0) <|
+      .tail (address (start+212)) w)
+  push : ∀ op w, runSegment code op 5 (start+212) w =
+    .read 4 (op.plus (w 10) 460) fun n =>
+      let t := pushedRegs op w n
+      .write 8 (op.plus (w 10) 8) (w 11) <|
+      .write 4 (op.plus (w 10) 460) (op.low (t 12)) <|
+        .tail (address (start+314)) t
+  done : ∀ op w, runSegment code op 2 (start+314) w =
+    .tail (address (start+437)) (put w 10 (op.plus 0 1))
 
 structure Reader (text : List Nat) (start byte compact : Nat) : Prop where
   prefix_ : Prefix (loadLinked text 0) start byte compact
   entry : Entry (loadLinked text 0) start
-  enter : Enter (loadLinked text 0) start
   byte : Link.Leaf text byte rsByteBytes
   compact : Link.Leaf text compact rsCompactBytes
   exit_ : ScanExit text start

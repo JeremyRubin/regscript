@@ -1,6 +1,6 @@
 import ExecPolicyLoad32Code
 import BatchDebit
-import WalkLoopCharge
+import WalkCharges
 
 /-! The balance is loaded with sign extension, but zero alone takes
   the failure return. Both stores wrap at 32 bits. -/
@@ -17,9 +17,9 @@ variable {domain : Nat → Prop} {s : Cpu} {v w : Registers} {m : RAM} {text : L
   {pc policy take fuel p pos left : Nat} {work : Work} {stream : List UInt8}
 
 private theorem Code.check (code : Code (loadLinked text 0) policy take)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+62) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+42) w m)
     (active : Active domain v w pc m) (machine : VerifyMachine domain v m work) :
-    Link.AtPC text domain s (fuel+2) (if work.remaining.toNat = 0 then policy+988 else policy+64)
+    Link.AtPC text domain s (fuel+2) (if work.remaining.toNat = 0 then policy+855 else policy+44)
       (put w 10 (rv.signed 32 work.remaining.toNat)) m := by
   have zero : rv.signed 32 work.remaining.toNat = 0 ↔ work.remaining.toNat = 0 := by
     simp only [rv, sx]
@@ -34,12 +34,12 @@ private theorem Code.check (code : Code (loadLinked text 0) policy take)
 
 theorem Code.charge (code : Code (loadLinked text 0) policy take)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+62) w m)
+    (hit : Link.AtPC text domain s fuel (policy+42) w m)
     (active : Active domain v w pc m) (machine : VerifyMachine domain v m work) :
     if work.remaining.toNat = 0 then Answer text domain s v pc m false
     else
       let z := receipt v m (bodyCost work 1)
-      ∃ t, Active domain v t pc z ∧ Link.AtPC text domain s (fuel+7) (policy+69) t z := by
+      ∃ t, Active domain v t pc z ∧ Link.AtPC text domain s (fuel+7) (policy+49) t z := by
   have check := code.check image hit active machine
   let t := put w 10 (rv.signed 32 work.remaining.toNat)
   have live : Active domain v t pc m := active.keep (.put_reg _ _ _ rfl) (fun _ _ _ => rfl)

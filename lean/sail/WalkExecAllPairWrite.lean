@@ -42,7 +42,7 @@ theorem policyMeter {next : Work} {h : RAM}
 theorem Paid.pairWrite
     (paid : Paid e (invariant e (Cells e lengths storage)) k pos b (kind::l::r::rest)
       st s a z work calls cursor w)
-    (origin : e.addr = 0x1b078)
+    (origin : e.addr = 0x19188)
     (code : ControlCode e.text e.bytes e.addr e.site e.start site policy take reader)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
@@ -81,7 +81,7 @@ theorem Paid.pairWrite
     intro _
     exact .inl ⟨by omega, by rw [pairValue.length]; omega⟩
   rw [if_pos (by omega)] at run
-  have status := saved.verifyStatus code.effect spills run
+  have status := saved.packedPolicyStatus code.effect spills run
   have failed := (status.failed code.finish.status code.finish.image (by decide) (by decide)).free
     code.finish.status code.finish.exit code.finish.image
   exact Link.ThroughMemory.done (paid.before.reject

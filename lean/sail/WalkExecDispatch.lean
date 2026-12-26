@@ -26,9 +26,8 @@ variable {p n start owner storage : Nat}
 variable {calls : UInt32} {b : UInt8} {bs : List UInt8}
 
 theorem firstPending (decision : preflightDecision program work = .inr dir)
-    (head : dir.main = b::bs) : Pending (poolBase v) b := by
-  refine ⟨by intro h; unfold poolBase at h; omega, ?_⟩
-  intro _ marked
+    (head : dir.main = b::bs) : Pending b := by
+  intro marked
   obtain ⟨_, _, _, _, _, _, body⟩ := preflightDecision.complete decision
   rw [ReleaseControl.scan, head, List.length_cons, ReleaseControl.scanRange,
     packed_frame dir none 0 bs marked] at body
@@ -45,8 +44,8 @@ def FirstHandler (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v caller :
     DequeFrame domain v w caller pc (dispatchRAM w m b bs work calls) ∧
     ExecBudget v (dispatchRAM w m b bs work calls) (Batch.unitCost work) (calls+1) ∧
     AtHandler text domain s start (site+214) w
-      (fetched w p (b::bs).length (poolBase v) b bs) (dispatchRAM w m b bs work calls)
-      (WalkBatch.offset (poolBase v) b)
+      (fetched w p (b::bs).length b bs) (dispatchRAM w m b bs work calls)
+      (WalkBatch.handler b)
 
 theorem ExecBudget.paid (budget : ExecBudget v m work calls)
     (call : ExecCall v w site owner) (args : TableArgs domain v w)
@@ -68,13 +67,13 @@ theorem FirstExec.dispatch
     (data : ExecWire domain v (execRAM v m p (b::bs).length) p (b::bs))
     (budget : ExecBudget v (execRAM v m p (b::bs).length) work calls)
     (rom : ExecConstants domain v (execRAM v m p (b::bs).length) addr bytes)
-    (normal : Pending (poolBase v) b) (funded : work.remaining.toNat ≠ 0) :
+    (normal : Pending b) (funded : work.remaining.toNat ≠ 0) :
     FirstHandler text domain s v caller pc (execRAM v m p (b::bs).length) site start owner p b bs
       work calls := by
   obtain ⟨fuel,w,⟨_, steps, ready, ram⟩, args, frame, call⟩ := first
   have abi := call.asCaller args entry data
   have reader := call.operand args data
-  obtain ⟨meter, ptr⟩ := budget.meter (b := b) (bs := bs) entry call args abi
+  obtain ⟨meter, _⟩ := budget.meter (b := b) (bs := bs) entry call args abi
   obtain ⟨safe, sep⟩ := rom.separation args call entry
   have := entry.machine
   have := entry.room
@@ -82,9 +81,8 @@ theorem FirstExec.dispatch
   have := entry.top
   have := call.machine
   obtain ⟨_, cost, t, stable, stack, _, run, hit, covered⟩ :=
-    code.execute ready ram abi reader (by omega)
-      (fun k lo hi => entry.mapped k (by omega) (by omega)) ptr call.execute normal
-      meter funded sep (fun _ => ⟨rom.toRodata, safe⟩)
+    code.execute ready ram abi reader call.execute normal meter funded sep
+      ⟨rom.toRodata, safe⟩
   refine ⟨w, args, call, frame.keepSpills ?_, budget.paid call args entry abi,
     fuel+cost, t, stable, stack, _, steps.append run, hit, covered⟩
   intro k lo hi

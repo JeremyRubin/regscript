@@ -32,7 +32,7 @@ theorem Fields.put14 (f : Fields v w sel) (x : Nat) : Fields v (put w 14 x) sel 
 
 def firstBlock (sel : UInt8) : Nat :=
   if sel.toNat < 15 then 3
-  else if 16 ≤ sel.toNat ∧ sel.toNat < 32 then 23 else 47
+  else if 16 ≤ sel.toNat ∧ sel.toNat < 32 then 25 else 33
 
 theorem Code.first (code : Code (loadLinked text 0) source) (image : Link.Image text)
     (hit : Link.AtPC text domain s fuel source v m) (abi : Args v pc sel) :
@@ -68,9 +68,9 @@ theorem Code.first (code : Code (loadLinked text 0) source) (image : Link.Image 
   exact ⟨_, _, (fields.put12 _).put12 _, next.then_tail image (by decide) limit⟩
 
 theorem Code.small (code : Code (loadLinked text 0) source) (image : Link.Image text)
-    (hit : Selected text domain s v m sel (source+23)) (abi : Args v pc sel)
+    (hit : Selected text domain s v m sel (source+25)) (abi : Args v pc sel)
     (lo : 16 ≤ sel.toNat) (hi : sel.toNat < 32) :
-    Back text domain s v pc 1 (output v (0x1b2bc+(sel.toNat-16)) 1 m) := by
+    Back text domain s v pc 1 (output v (0x193cc+(sel.toNat-16)) 1 m) := by
   obtain ⟨_, w, f, entry⟩ := hit
   have saved : Preserved v (literalRegs rv w) := by
     unfold literalRegs
@@ -79,10 +79,10 @@ theorem Code.small (code : Code (loadLinked text 0) source) (image : Link.Image 
   refine code.oneByte image (entry.then_tail image (by decide) (code.literal rv w))
     abi saved f.dest ?_ rfl
   have pointer (op : Alu) : literalRegs op w 11 =
-      op.plus (op.plus (op.plus 0x1b000 0x2bc) (w 11)) (2^64-16) := rfl
-  rw [pointer, f.selector, show rv.plus 0x1b000 0x2bc = 0x1b2bc from rfl]
+      op.plus (op.plus (op.plus 0x19000 0x3cc) (w 11)) (2^64-16) := rfl
+  rw [pointer, f.selector, show rv.plus 0x19000 0x3cc = 0x193cc from rfl]
   exact (show ∀ i : Fin 32, 16 ≤ i.val →
-    rv.plus (rv.plus 0x1b2bc i.val) (2^64-16) = 0x1b2bc+(i.val-16)
+    rv.plus (rv.plus 0x193cc i.val) (2^64-16) = 0x193cc+(i.val-16)
       by decide +kernel) ⟨_,hi⟩ lo
 
 end

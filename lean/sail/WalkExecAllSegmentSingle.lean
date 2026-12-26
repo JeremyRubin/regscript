@@ -24,7 +24,7 @@ theorem BaseHandler.segmentSingle
     (sing : SegmentOp.SingleCode (loadLinked e.text 0) start sites.source)
     (layout : SegmentOp.Layout (loadLinked e.text 0) start)
     (ready : WriteState e lengths storage scope pos rest st m work calls cursor)
-    (hit : Link.AtPC e.text e.domain s fuel (start+133) w m)
+    (hit : Link.AtPC e.text e.domain s fuel (start+110) w m)
     (live : SegmentOp.Live e.domain v w pc m i n)
     (tag : w 11 = sel.toNat) (small : n ≤ 64) (machine : v 10 = e.v 10)
     (above : v 2 ≤ v 12) (scratch : e.v 2-writerDepth ≤ v 12 ∧ v 12+1024 ≤ e.v 2) :
@@ -34,7 +34,7 @@ theorem BaseHandler.segmentSingle
       | some xs => ∃ fuel t a, SegmentOp.Live e.domain v t pc a i (n+1) ∧
           (∀ j, j < v 12+16*n ∨ v 12+16*(n+1) ≤ j → a j = m j) ∧
           SegmentOp.Descriptors e.domain a (v 12+16*n) [xs] (SegmentValid e) ∧
-          Link.AtPC e.text e.domain s fuel (start+60) t a
+          Link.AtPC e.text e.domain s fuel (start+38) t a
     else PolicyOp.Answer e.text e.domain s v pc m false := by
   have entry := handler.ctrl.entry
   have image := handler.move.image
