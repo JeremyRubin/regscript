@@ -155,13 +155,17 @@ class ProgramScheduleTests(unittest.TestCase):
         code = _large(_CONDITION + branch(1, call_routine(0)))
         blocked = analyze_zstd(code, examples=(_spend(code, b"\x01x"),))
         self.assertLess(blocked.encoded_size, len(code))
+        self.assertIs(blocked.schedule.program, code)
         self.assertEqual(blocked.schedule.answer, "no")
         self.assertIsNone(blocked.item)
+        with self.assertRaisesRegex(ValueError, "no shared tape"):
+            blocked.schedule.checked_item(b"")
 
         # The default forward-only tape evicts page zero at page 64.
         code = _large(program_slice(0, 0, 1))
         good = analyze_zstd(code)
         self.assertEqual(good.schedule.scope, "execution and matches")
+        self.assertIs(good.schedule.program, code)
         self.assertEqual(good.encoded_size, len(good.item))
         self.assertEqual(decode_program(good.item, len(code)), code)
         self.assertGreaterEqual(execution_schedule(good.item, code).expiry[0], 64)

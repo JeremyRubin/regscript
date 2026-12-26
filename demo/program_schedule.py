@@ -5,7 +5,7 @@ checks size, expansion and the transaction budget separately.
 """
 
 from bisect import bisect_right
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from operator import itemgetter
 from typing import Literal
 
@@ -21,6 +21,9 @@ from script_vm import ScriptFailure
 
 @dataclass(frozen=True)
 class ScheduleResult:
+    # Keep the immutable input for optional follow-up analysis. No spend
+    # contexts or witness examples are retained.
+    program: bytes = field(repr=False)
     answer: Literal["yes", "no", "uncertain"]
     scope: Literal["execution only", "execution and matches"]
     reason: str
@@ -29,6 +32,16 @@ class ScheduleResult:
     # These are a certificate only for "no", a possible conflict otherwise.
     arrival: int | None = None
     older: tuple[int, ...] = ()
+
+    def checked_item(self, body: bytes) -> bytes:
+        """Apply this tape to a compact body and check the complete decoded program."""
+        if self.tape is None:
+            raise ValueError("no shared tape")
+        prefix = compact_size(len(self.program))
+        body = prefix + self.tape + body[len(prefix) + len(self.tape):]
+        if compact_zstd.decode(body, len(self.program)) != self.program:
+            raise AssertionError("replacement tape changed the decoded program")
+        return ZSTD + body
 
 
 class _Limit(Exception):
@@ -184,7 +197,7 @@ class _Analysis:
             return uses
 
 
-def _conflict(plan, answer, scope, reason):
+def _conflict(program, plan, answer, scope, reason):
     """Report the first arrival for which PagePlan.encode ran out of slots."""
     freed = [0] * (len(plan.expiry) + 1)
     live = 0
@@ -192,7 +205,7 @@ def _conflict(plan, answer, scope, reason):
         live -= freed[page]
         if live == SLOTS:
             older = tuple(i for i in range(page) if plan.expiry[i] >= page)
-            return ScheduleResult(answer, scope, reason, arrival=page, older=older)
+            return ScheduleResult(program, answer, scope, reason, arrival=page, older=older)
         live += 1
         freed[end + 1] += 1
     raise AssertionError("planner failed without a live-page conflict")
@@ -226,25 +239,25 @@ def analyze_schedule(program: bytes, *, match_expiry=None,
             raise ValueError("invalid match expiry array")
         lower.expiry[:] = match_expiry
     if count <= SLOTS:
-        return ScheduleResult("yes", scope, "resident program", b"")
+        return ScheduleResult(program, "yes", scope, "resident program", b"")
     if lower.encode() is None:
-        return _conflict(lower, "no", scope, "match sources alone fill all slots")
+        return _conflict(program, lower, "no", scope, "match sources alone fill all slots")
 
     upper = PagePlan(len(program))
     upper.expiry[:] = lower.expiry
     try:
         uses = _Analysis().uses(program)
     except ScriptFailure as error:
-        return ScheduleResult("uncertain", scope, f"structural scan failed: {error}")
+        return ScheduleResult(program, "uncertain", scope, f"structural scan failed: {error}")
     except _Limit as error:
-        uncertain = ScheduleResult("uncertain", scope, str(error))
+        uncertain = ScheduleResult(program, "uncertain", scope, str(error))
     else:
         for page, end in uses.items():
             upper.expiry[page] = max(upper.expiry[page], end)
         tape = upper.encode()
         if tape is not None:
-            return ScheduleResult("yes", scope, "covers all execution paths", tape)
-        uncertain = _conflict(upper, "uncertain", scope,
+            return ScheduleResult(program, "yes", scope, "covers all execution paths", tape)
+        uncertain = _conflict(program, upper, "uncertain", scope,
                               "possible reads fill all slots; path feasibility is unproven")
 
     # A static overestimate cannot prove failure. Replay bounded examples
@@ -262,7 +275,8 @@ def analyze_schedule(program: bytes, *, match_expiry=None,
         successful.append(index)
         lower.expiry = [max(a, b) for a, b in zip(lower.expiry, plans[0].expiry, strict=True)]
         if lower.encode() is None:
-            return _conflict(lower, "no", scope, f"successful example indices {successful} fill all slots")
+            return _conflict(program, lower, "no", scope,
+                             f"successful example indices {successful} fill all slots")
     return uncertain
 
 
@@ -291,8 +305,4 @@ def analyze_zstd(program: bytes, *, examples: tuple[RegisterInput, ...] = ()) ->
     size = len(ZSTD) + len(body)
     if result.tape is None or size >= len(program):
         return ZstdResult(result, size, None)
-    prefix = compact_size(len(program))
-    body = prefix + result.tape + body[len(prefix) + len(result.tape):]
-    if compact_zstd.decode(body, len(program)) != program:
-        raise AssertionError("replacement tape changed the decoded program")
-    return ZstdResult(result, size, ZSTD + body)
+    return ZstdResult(result, size, result.checked_item(body))
