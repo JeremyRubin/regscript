@@ -20,7 +20,7 @@ theorem Code.finish (code : Code (loadLinked text 0) start helper)
     (layout : Layout (loadLinked text 0) start) (write : WriteCode (loadLinked text 0) start writer)
     (image : Link.Image text) (found : Found text domain s v pc start helper m p xs.length)
     (data : PolicyOp.VerifyMachine domain v m work) (fits : xs.length ≤ 520)
-    (value : Borrow domain m p xs) (away : p+xs.length ≤ base v+16 ∨ base v+16+16 ≤ p)
+    (value : Borrow domain m p xs) (away : p+xs.length ≤ base v+8 ∨ base v+8+16 ≤ p)
     (clear : MeterClear (v 10) p xs.length) :
     let a := span v m p xs.length
     if VM.units xs.length ≤ work.remaining.toNat then
@@ -41,20 +41,20 @@ theorem Code.finish (code : Code (loadLinked text 0) start helper)
     obtain ⟨u, active, reg, saved, atReturn⟩ :=
       code.debit image check frame machine left price enough
     let z := receipt v a (bodyCost work (VM.units xs.length))
-    have savedBytes (i : Nat) (lo : base v+16 ≤ i) (hi : i < base v+32) :
+    have savedBytes (i : Nat) (lo : base v+8 ≤ i) (hi : i < base v+24) :
         z i = a i := receipt_outside _ _ _ _ (by omega)
     obtain ⟨stored, count⟩ := span.fields (v := v) (m := m) (p := p)
       (len := xs.length) (by omega) (by omega)
-    have pz : readLE z 8 (base v+16) = p :=
-      (read_same (mem := z) (other := a) 8 (base v+16) (fun i lo hi => savedBytes i lo (by omega))).trans stored
-    have nz : readLE z 8 (base v+24) = xs.length :=
-      (read_same (mem := z) (other := a) 8 (base v+24) (fun i lo hi => savedBytes i (by omega) (by omega))).trans count
+    have pz : readLE z 8 (base v+8) = p :=
+      (read_same (mem := z) (other := a) 8 (base v+8) (fun i lo hi => savedBytes i lo (by omega))).trans stored
+    have nz : readLE z 8 (base v+16) = xs.length :=
+      (read_same (mem := z) (other := a) 8 (base v+16) (fun i lo hi => savedBytes i (by omega) (by omega))).trans count
     let r := put (put (put (put u 12 p) 13 xs.length) 10 (v 10)) 11 (v 13)
-    have ready : Link.AtPC text domain s (steps+6+7+1+5) (start+228) r z := by
+    have ready : Link.AtPC text domain s (steps+6+7+1+5) (start+290) r z := by
       apply atReturn.then_segment image (k := 5) (by decide)
       rw [code.write, active.sp, saved, reg,
+        show rv.plus (base v) 8 = base v+8 from Nat.mod_eq_of_lt (by omega),
         show rv.plus (base v) 16 = base v+16 from Nat.mod_eq_of_lt (by omega),
-        show rv.plus (base v) 24 = base v+24 from Nat.mod_eq_of_lt (by omega),
         show rv.plus (v 10) 0 = v 10 from Nat.mod_eq_of_lt (live.stack.fits 10),
         show rv.plus (v 13) 0 = v 13 from Nat.mod_eq_of_lt (live.stack.fits 13)]
       exact Link.Reaches.load (fun i lo hi => active.stack.mapped i (by omega) (by omega)) pz
