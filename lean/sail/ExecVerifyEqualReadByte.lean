@@ -1,8 +1,7 @@
 import ExecVerifyEqualReadCode
-import WalkEqualTag
+import WalkOperandFields
 
-/-! Both calls to rs_byte are justified by the scanned operand.
-  The first return also preserves the nonzero packed-mode pointer. -/
+/-! Both calls to rs_byte are justified by the scanned operand. -/
 namespace RegScript.RV64.SailProof.BaseOp
 
 noncomputable section
@@ -53,34 +52,26 @@ namespace EqualRead
 
 theorem readTag (code : EqualRead (loadLinked text 0) start byte take source)
     (leaf : Link.Leaf text byte rsByteBytes)
-    (hit : Link.AtPC text domain s fuel (start+259) w m)
-    (active : EqualActive domain v w pc m) (status : w 10 = 1) (packed : Packed domain v m)
+    (hit : Link.AtPC text domain s fuel (start+272) w m)
+    (active : EqualActive domain v w pc m) (status : w 10 = 1)
     (mapped : Mapped domain 1648 (base v))
     (header : Mapped domain 24 (v 11)) (above : v 2 ≤ v 11) (wire : Mapped domain len p)
     (apart : p+len ≤ base v ∨ v 2 ≤ p) (input : OperandReader (v 11) p len m (tag::bs)) :
     ∃ a k t, EqualScratch v a m ∧ OperandReader (v 11) p len a bs ∧ EqualActive domain v t pc a ∧
       readLE a 1 (base v+1583) = tag.toNat ∧ t 10 = rv.signed 8 tag.toNat ∧
-      Link.AtPC text domain s k (if tag.toNat < 128 then start+269 else start+518) t a := by
+      Link.AtPC text domain s k (if tag.toNat < 128 then start+280 else start+366) t a := by
   have image := leaf.toImage
   have first := code.left w
   rw [status, if_neg (by decide)] at first
   have next := hit.then_tail image (by decide) first
-  let t := put w 9 (readLE m 8 (v 10+352))
-  have := packed.room
-  have pool : Link.AtPC text domain s (fuel+1+1) (start+261) t m := by
-    apply next.then_segment image (by decide)
-    rw [code.pool, active.machine, show rv.plus (v 10) 352 = v 10+352 from Nat.mod_eq_of_lt (by omega)]
-    exact Link.Reaches.load packed.mapped rfl (Link.Reaches.tail _ _ _ _)
-  obtain ⟨u, live, saved, one, same, tail, back⟩ := code.tag.equal leaf pool
-    (active.put 9 _ (by decide)) (by decide) header above wire apart input
-  have mode := code.mode u
-  rw [saved, if_neg (show t 9 ≠ 0 from packed.pool)] at mode
+  obtain ⟨u, live, _, one, same, tail, back⟩ := code.tag.equal leaf next active
+    (by decide) header above wire apart input
   have ok := code.present u
   rw [one, if_neg (by decide)] at ok
-  have atKind := (back.then_tail image (by decide) mode).then_tail image (by decide) ok
+  have atKind := back.then_tail image (by decide) ok
   have := live.stack.top
   have := live.stack.fits 2
-  refine ⟨_, fuel+1+1+16+1+1+2, _, same, tail, live.put 10 (rv.signed 8 tag.toNat) (by decide),
+  refine ⟨_, fuel+1+16+1+2, _, same, tail, live.put 10 (rv.signed 8 tag.toNat) (by decide),
     readRAM.value, rfl, ?_⟩
   apply atKind.then_segment image (by decide)
   rw [code.kind, live.sp, show rv.plus (base v) 1583 = base v+1583 from Nat.mod_eq_of_lt (by omega)]

@@ -20,7 +20,7 @@ namespace EqualRead
 
 theorem missing (code : EqualRead (loadLinked text 0) start byte take source)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+259) w m)
+    (hit : Link.AtPC text domain s fuel (start+272) w m)
     (active : EqualActive domain v w pc m) (zero : w 10 = 0) :
     PolicyOp.Answer text domain s v pc m false := by
   have test := code.left w
@@ -31,9 +31,9 @@ theorem missing (code : EqualRead (loadLinked text 0) start byte take source)
 
 theorem second {ok : Bool} (code : EqualRead (loadLinked text 0) start byte take source)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+464) w m)
+    (hit : Link.AtPC text domain s fuel (start+285) w m)
     (active : EqualActive domain v w pc m) (status : w 10 = ok.toNat) :
-    if ok then Link.AtPC text domain s (fuel+1) (start+465) w m
+    if ok then Link.AtPC text domain s (fuel+1) (start+286) w m
     else PolicyOp.Answer text domain s v pc m false := by
   have test := code.right w
   cases ok with
@@ -47,13 +47,13 @@ theorem second {ok : Bool} (code : EqualRead (loadLinked text 0) start byte take
     exact ⟨_, _, kept, bit.trans status, done⟩
 
 private theorem selected (code : EqualRead (loadLinked text 0) start byte take source)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+269) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+280) w m)
     (active : EqualActive domain v w pc m) (field : w 10 = rv.signed 8 tag.toNat)
-    (room : v 10+360 ≤ 2^64) :
+    (room : v 10+352 ≤ 2^64) :
     ∃ k t, EqualActive domain v t pc m ∧ t 10 = v 10 ∧ t 12 = base v+16 ∧
-      SourceOp.Args t (start+464) tag ∧ Link.AtPC text domain s k source t m := by
+      SourceOp.Args t (start+285) tag ∧ Link.AtPC text domain s k source t m := by
   let a := put w 11 (rv.mask (w 10) 255)
-  let u := put (args rv a 8) 1 (address (start+464))
+  let u := put (args rv a 8) 1 (address (start+285))
   have convert := hit.then_tail image (by decide) (code.selector rv w)
   have setup := convert.then_tail image (by decide) (code.invoke rv a)
   have call := setup.then_tail image (by decide) (Replay.direct_call code.select _)
@@ -76,8 +76,8 @@ private theorem selected (code : EqualRead (loadLinked text 0) start byte take s
 
 theorem run (rhs : Right) (code : EqualRead (loadLinked text 0) start byte take source)
     (byteLeaf : Link.Leaf text byte rsByteBytes) (takeLeaf : Link.Leaf text take rsTakeBytes)
-    (hit : Link.AtPC text domain s fuel (start+259) w m)
-    (active : EqualActive domain v w pc m) (status : w 10 = 1) (packed : Packed domain v m)
+    (hit : Link.AtPC text domain s fuel (start+272) w m)
+    (active : EqualActive domain v w pc m) (status : w 10 = 1) (machineRoom : v 10+352 ≤ 2^64)
     (mapped : Mapped domain 1648 (base v)) (header : Mapped domain 24 (v 11))
     (above : v 2 ≤ v 11) (wire : Mapped domain len p) (nonnull : p ≠ 0)
     (room : p+len < 2^64) (apart : p+len ≤ base v ∨ v 2 ≤ p)
@@ -85,24 +85,24 @@ theorem run (rhs : Right) (code : EqualRead (loadLinked text 0) start byte take 
     ∃ a k t, EqualScratch v a m ∧ OperandReader (v 11) p len a rest ∧ EqualActive domain v t pc a ∧
       match rhs with
       | .selected sel _ =>
-        t 10 = v 10 ∧ t 12 = base v+16 ∧ SourceOp.Args t (start+464) sel ∧
+        t 10 = v 10 ∧ t 12 = base v+16 ∧ SourceOp.Args t (start+285) sel ∧
           Link.AtPC text domain s k source t a
       | .literal _ data _ =>
         ∃ ptr, readLE a 8 (base v+16) = ptr ∧ readLE a 8 (base v+24) = data.length ∧
           SourceOp.Borrow domain a ptr data ∧ p ≤ ptr ∧ ptr+data.length ≤ p+len ∧
-          data.length ≤ 255 ∧ Link.AtPC text domain s k (start+465) t a := by
+          data.length ≤ 255 ∧ Link.AtPC text domain s k (start+286) t a := by
   cases rhs with
   | selected sel small =>
     change OperandReader _ _ _ m (sel::rest) at input
     obtain ⟨a, _, _, same, tail, live, _, field, next⟩ :=
-      code.readTag byteLeaf hit active status packed mapped header above wire apart input
+      code.readTag byteLeaf hit active status mapped header above wire apart input
     rw [if_pos small] at next
-    obtain ⟨k, t, held, args⟩ := code.selected byteLeaf.toImage next live field packed.room
+    obtain ⟨k, t, held, args⟩ := code.selected byteLeaf.toImage next live field machineRoom
     exact ⟨a, k, t, same, tail, held, args⟩
   | literal n data width =>
     rw [literalWire] at input
     obtain ⟨_, _, _, first, body, live, tagSlot, field, next⟩ :=
-      code.readTag byteLeaf hit active status packed mapped header above wire apart input
+      code.readTag byteLeaf hit active status mapped header above wire apart input
     rw [if_neg (high n)] at next
     obtain ⟨_, _, _, more, payload, held, tag, size, step⟩ :=
       code.literalWidth byteLeaf next live tagSlot field mapped header above wire apart body

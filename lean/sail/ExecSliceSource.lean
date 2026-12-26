@@ -28,7 +28,7 @@ theorem SourceCode.invoke (code : SourceCode (loadLinked text 0) slice source)
     (write : WriteCode (loadLinked text 0) slice writer) (image : Link.Image text)
     (hit : Link.AtPC text domain s fuel (slice+122) w m)
     (live : Charged domain v w pc m f pos) (scalar : f.program = false)
-    (room : v 10+360 ≤ 2^64) :
+    (room : v 10+352 ≤ 2^64) :
     ∃ u n, Charged domain v u pc m f pos ∧ u 10 = v 10 ∧ u 12 = base v+256 ∧
       SourceOp.Args u (slice+157) f.selector ∧ Link.AtPC text domain s n source u m := by
   have mode := write.mode w
