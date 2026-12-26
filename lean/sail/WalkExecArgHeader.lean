@@ -34,7 +34,7 @@ variable {effects : ReleaseBatch.Effects ReleaseMachine.State} {banks : Bytes}
 variable {first : Nat} {peak : RoutineDepth.Frames} {answer : Option ReleaseMachine.State}
 
 def BeforeArgs (v : Registers) (a m : RAM) :=
-  ∀ k, (k < v 2-256 ∨ v 2 ≤ k) → (k < v 2+10104 ∨ v 2+10112 ≤ k) →
+  ∀ k, (k < v 2-288 ∨ v 2 ≤ k) → (k < v 2+10104 ∨ v 2+10112 ≤ k) →
     (k < v 10+16 ∨ v 10+28 ≤ k) → a k = m k
 
 theorem BeforeArgs.trans (endStep : BeforeArgs v z a) (first : BeforeArgs v a m) :
@@ -46,11 +46,6 @@ theorem VisitWrites.before (same : VisitWrites v a m) : BeforeArgs v a m :=
 theorem BeforeArgs.charge (same : w 10 = v 10) :
     BeforeArgs v (Batch.update w m work calls) m :=
   fun k _ _ fee => Batch.update_outside _ _ _ _ _ (by rw [same]; exact fee)
-
-structure CallRegisters (v : Registers) (m : RAM) (workspace width : Nat)
-    (file : Register → Bytes) : Prop where
-  fields : RegisterFields v m workspace width
-  view : RegisterView v m workspace width file
 
 theorem BeforeArgs.dirtyWord (same : BeforeArgs v a m) (entry : DequeCaller domain v caller pc) :
     readLE a 2 (v 2+10058) = readLE m 2 (v 2+10058) := by

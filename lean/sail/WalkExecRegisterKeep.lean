@@ -35,9 +35,9 @@ variable {file : Register → Bytes} {i j src : Nat} {flag : Bool}
     routine at different stack depths. Its spills must remain separate
     from the resident cells and below the shadow array. -/
 structure CellArea (v t : Registers) (workspace width : Nat) : Prop where
-  room : 64 ≤ t 2
+  room : 48 ≤ t 2
   top : t 2 ≤ v 2
-  away : workspace+(4080+15*width) ≤ CellWrite.base t ∨ v 2+22576 ≤ workspace
+  away : workspace+(3080+15*width) ≤ CellWrite.base t ∨ v 2+22576 ≤ workspace
 
 theorem Writer.cellArea (visit : Writer v w) (space : RegisterSpace domain v workspace width)
     (sp : t 2+176 = w 2) : CellArea v t workspace width := by
@@ -70,9 +70,9 @@ private theorem stride (ne : i ≠ index) :
 private theorem keepByte (area : CellArea v t workspace width) (small : index < 15) (bound : n ≤ 520)
     (fits : ordinarySlot v m index → n ≤ width)
     (k : Nat) (loc : (v 2+10560 ≤ k ∧ k < v 2+18390) ∨
-      (workspace+2016 ≤ k ∧ k < workspace+4080+15*width))
-    (lengths : k < workspace+2016+2 * index ∨ workspace+2016+2 * index+2 ≤ k)
-    (cells : k < workspace+4080+width * index ∨ workspace+4080+width * index+width ≤ k)
+      (workspace+1036 ≤ k ∧ k < workspace+3080+15*width))
+    (lengths : k < workspace+1036+2 * index ∨ workspace+1036+2 * index+2 ≤ k)
+    (cells : k < workspace+3080+width * index ∨ workspace+3080+width * index+width ≤ k)
     (shadow : k < v 2+10560+2 * index ∨ v 2+10560+2 * index+2 ≤ k)
     (data : k < v 2+10590+520 * index ∨ v 2+10590+520 * index+520 ≤ k) :
     registerRAM v t m workspace width index p n k = m k := by
