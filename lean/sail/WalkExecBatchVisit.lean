@@ -36,7 +36,7 @@ structure DriverCode (text : List Nat) (site start : Nat) (l : Site) : Prop wher
 
 /-- A direct visit also has an 80-byte walk frame above the visitor. -/
 def VisitWrites (v : Registers) (a m : RAM) :=
-  ∀ k, (k < v 2-256 ∨ v 2 ≤ k) → (k < v 2+10104 ∨ v 2+10112 ≤ k) → a k = m k
+  ∀ k, (k < v 2-288 ∨ v 2 ≤ k) → (k < v 2+10104 ∨ v 2+10112 ≤ k) → a k = m k
 
 theorem VisitWrites.stack (same : VisitWrites v a m) (stack : ReturnStack v m fs) :
     ReturnStack v a fs := by

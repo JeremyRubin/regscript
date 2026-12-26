@@ -32,7 +32,7 @@ structure BatchSource (domain : Nat → Prop) (v : Registers) (m : RAM) (origin 
     (f : Suspended) (wire : List UInt8) (count : Nat) : Prop where
   window : f.pos ≤ f.len ∧ f.len ≤ wire.length
   bytes : ExecWire domain v m (origin+f.first) wire
-  pool : readLE m 8 (v 10+352) = poolBase v
+  pool : readLE m 8 (v 10+344) = poolBase v
   directory : Batch.Directory domain m (poolBase v) count
 
 theorem BatchSource.live (data : BatchSource domain v m origin f wire count) :
@@ -64,7 +64,7 @@ theorem BatchSource.operand (data : BatchSource domain v m origin f wire count)
   contradiction
 
 theorem BatchCall.first (call : BatchCall v w site) (args : TableArgs domain v w)
-    (entry : DequeCaller domain v caller pc) (pool : readLE m 8 (v 10+352) = poolBase v) :
+    (entry : DequeCaller domain v caller pc) (pool : readLE m 8 (v 10+344) = poolBase v) :
     Batch.First domain w m (poolBase v) (site+253) := by
   have := entry.low
   have := entry.top
@@ -85,7 +85,7 @@ theorem BatchCall.first (call : BatchCall v w site) (args : TableArgs domain v w
 
 theorem BatchSource.input {more : Bool} (data : BatchSource domain v m origin f wire count)
     (entry : DequeCaller domain v caller pc) (saved : Resumed v m origin f)
-    (stack : w 2 ≤ v 2 ∧ v 2 ≤ w 2+80) (reader : w 11 = v 2+10088)
+    (stack : w 2 ≤ v 2 ∧ v 2 ≤ w 2+112) (reader : w 11 = v 2+10088)
     (continuation : w 14 = more.toNat) :
     Batch.Separate w (poolBase v) (origin+f.first) f.len ∧
       Batch.Input domain (Batch.fromCaller w (poolBase v)) m wire f.reader
