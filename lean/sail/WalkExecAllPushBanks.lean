@@ -50,11 +50,11 @@ theorem pushBanks
   obtain ⟨stack, gap⟩ := arena.safe
   unfold workspaceSize at stack gap
   have kept (k : Nat) (region : (e.v 2+8184 ≤ k ∧ k < e.v 2+9776) ∨
-      (e.v 10+352 ≤ k ∧ k < e.v 10+360)) :
+      (e.v 10+344 ≤ k ∧ k < e.v 10+352)) :
       a k = PushOp.increment copy (poolBase e.v) bank.values.length k :=
     writes k (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
   have same (k : Nat) (region : (e.v 2+8184 ≤ k ∧ k < e.v 2+9776) ∨
-      (e.v 10+352 ≤ k ∧ k < e.v 10+360))
+      (e.v 10+344 ≤ k ∧ k < e.v 10+352))
       (away : k < e.v 2+8196 ∨ e.v 2+8200 ≤ k) : a k = m k := by
     rw [kept k region, PushOp.increment, store_outside _ _ _ _ _ (by unfold poolBase; omega)]
     have outside : PushOp.Outside b lengths i dest xs.length k := by
