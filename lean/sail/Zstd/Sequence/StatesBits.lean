@@ -21,7 +21,7 @@ private theorem littleRead (bytes : ∀ i, i < input.size →
   | succ k ih =>
     rw [readLE,Zstd.little,bytes off (by omega),Nat.add_assoc,ih _ (by omega)]
 
-private theorem shiftCount (small : marker < 8) (pos : marker % 8 = left % 8) :
+private theorem shiftCount (small : marker < 2^32) (pos : marker % 8 = left % 8) :
     rv.mask (rv.subWord 0 marker) 7 % 64 = 8*((left+7)/8)-left := by
   change ((subw 0 marker) &&& 7) % 64 = _
   rw [show (7 : Nat) = 2^3-1 by decide, Nat.and_two_pow_sub_one_eq_mod, subw, sx]
@@ -33,7 +33,7 @@ def window (input : ByteArray) (left used : Nat) :=
 theorem window.loaded (bytes : ∀ i, i < input.size →
     (m (base + i)).toNat = Zstd.byteAt input i)
     (count : (left+7)/8 = n) (bound : n ≤ input.size)
-    (small : marker < 8) (pos : marker % 8 = left % 8) :
+    (small : marker < 2^32) (pos : marker % 8 = left % 8) :
     rv.left (readLE m (min n 8) (base+(n-8)) * 256^(8-n))
       (rv.mask (rv.subWord 0 marker) 7 % 64) = window input left 0 := by
   rw [shiftCount small pos,littleRead bytes _ _ (by omega),window,Zstd.look_eq]

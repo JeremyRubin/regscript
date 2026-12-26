@@ -108,7 +108,7 @@ private theorem TablesReady.prepare (ready : TablesReady u m work t z tables tai
     ((keep 10 (by decide)).trans load.ml).trans ready.ml.log,?_⟩
   dsimp only at value
   rw [stateWord,value,keep 14 (by decide)]
-  refine window.loaded ?_ rfl (by unfold startLeft; omega) (by rw [load.marker]; exact small) load.align
+  refine window.loaded ?_ rfl (by unfold startLeft; omega) (by rw [load.marker]; omega) load.align
   intro i hi
   rw [startBase,ready.cursor.ptr,ready.cursor.bytes i hi]
 
