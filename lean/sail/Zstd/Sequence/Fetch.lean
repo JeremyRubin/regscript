@@ -32,7 +32,7 @@ structure Fetched (u v r : Registers) (work : Nat) (a : RAM) (q : SequenceStart)
   mlRow : r 14 = work+3072+4*q.ml
   word : r 11 = rawWindow u a q
   shift : r 19 = 63
-  kept : ∀ i, i ∉ [5,6,10,11,12,13,14,15,16,17,19] → r i = v i
+  kept : ∀ i, i ∉ [5,6,7,10,11,12,13,14,15,16,17,19] → r i = v i
 
 theorem LoopRegs.fetch (regs : LoopRegs u v work room q)
     (region : Region domain u m work)
