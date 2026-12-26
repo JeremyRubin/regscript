@@ -24,7 +24,7 @@ variable {text : List Nat} {domain : Nat → Prop} {s : Cpu} {m : RAM}
 theorem Refilled.width (h : Refilled w m t n) : t 22 = w 22 :=
   h.kept 22 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
 
-private theorem appendByte {x a bits : Nat} (byte : x < 256) (small : a ≤ 8)
+theorem appendByte {x a bits : Nat} (byte : x < 256) (small : a ≤ 8)
     (lo : bits < 2^a) :
     rv.join (rv.leftWord x a) bits = x * 2^a + bits ∧ x * 2^a + bits < 2^(a+8) := by
   have bound := Nat.pow_le_pow_right (by decide : 0 < 2) small
