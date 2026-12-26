@@ -148,7 +148,7 @@ def ReaderResult (domain : Nat → Prop) (w : Registers) (m : RAM) (fuel pc : Na
     match decoded with
     | none => ∃ b, Returned domain back n pc w b 0 ∧
         (∀ i, w 10 ≤ i → i < w 10+16 → b i = m i) ∧
-        (∀ i, w 2 ≤ i → (i < w 12 ∨ w 12+4 ≤ i) → b i = m i)
+        (∀ i, (i < w 2-320 ∨ w 2 ≤ i) → (i < w 12 ∨ w 12+4 ≤ i) → b i = m i)
     | some (table,rest) => ∃ t z b counts, BuilderInput domain w m t z b ∧
         log w m ≤ w 13 ∧ Accounts w z (committedInput z b) counts ∧
         Zstd.BuildFse.Valid (log w m) counts.toList ∧
@@ -183,17 +183,17 @@ theorem read_fse_to_builder (h : ReaderInput domain w m)
     rw [rejectFirst bad nonnull len bytes]
     exact .done ⟨fuel+35,by omega,saved w m,run,
       fun i lo _ => saved.outside h.frame i (.inr (by omega)),
-      fun i lo _ => saved.outside h.frame i (.inr lo)⟩
+      fun i lo _ => saved.outside h.frame i (by have := h.frame.top; omega)⟩
   next ok =>
     have valid : log w m ≤ w 13 := by omega
     apply run.map
     rintro back ⟨n,bound,⟨b,returned,keep,bad⟩ | ⟨t,z,b,call,atBuilder⟩⟩
     · rw [bad.reject h (by omega) valid len away bytes]
-      have same (i : Nat) (lo : w 2 ≤ i) (away : i < w 12 ∨ w 12+4 ≤ i) : b i = m i := by
+      have same (i : Nat) (lo : i < w 2-320 ∨ w 2 ≤ i) (away : i < w 12 ∨ w 12+4 ≤ i) : b i = m i := by
         have := h.frame.top
         have outside : i < sp w+14 ∨ sp w+120 ≤ i := by omega
         rw [keep i outside,initRAM.keep w m i outside away]
-        exact saved.outside h.frame i (.inr lo)
+        exact saved.outside h.frame i (by have := h.frame.top; omega)
       exact ⟨n,by omega,b,returned,fun i lo hi => same i (by omega) (by omega),same⟩
     obtain ⟨counts,table,acc,normalized,spec,build,read⟩ := call.agrees h valid room len away bytes
     rw [read]

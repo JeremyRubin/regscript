@@ -157,7 +157,7 @@ theorem FirstTable.readerReturn {decoded : Option (Zstd.Table × ByteArray)}
     rw [if_pos status] at fail
     obtain ⟨ptr,len⟩ := tableRAM.input h present
     have := h.top
-    refine ⟨n+18,b,fail,?_,?_,stable⟩
+    refine ⟨n+18,b,fail,?_,?_,fun i lo => stable i (.inr lo)⟩
     · exact (read_same _ _ (fun i lo hi => stable i (by omega) (by omega))).trans ptr
     exact (read_same _ _ (fun i lo hi => stable i (by omega) (by omega))).trans len
   | some pair =>
@@ -166,7 +166,7 @@ theorem FirstTable.readerReturn {decoded : Option (Zstd.Table × ByteArray)}
     have dst := args.table.trans call.table
     have limit : u 13 = 9 := by rw [args.max,call.ll]; rfl
     rw [base,cursor,out,dst,limit] at stable
-    have preserved : FirstKept w m v := FirstKept.ofCaller h space stable
+    have preserved : FirstKept w m v := FirstKept.ofCaller h space (fun i lo => stable i (.inr lo))
     have preserve (i : Nat) (lo : sp w+744 ≤ i) (hi : i < w 2) :
         v i = tableRAM w m i := preserved.caller i (by omega) (by omega) (by omega) (by omega)
     have resume := zstdBlockAfterFirstTable h link call (args.kept.trans same) preserve done
