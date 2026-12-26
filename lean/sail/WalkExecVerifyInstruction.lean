@@ -1,3 +1,4 @@
+import WalkExecVerifyCall
 import WalkExecVerifyMemory
 
 /-! Project the policy reply to a continuing VERIFY cost or the
@@ -56,9 +57,10 @@ theorem Instruction.verify
           ExecutionState domain v a (caller 11) program count addr bytes (bodyCost work n) calls
             (cur.afterId program) fs := by
   obtain ⟨t, frame, call, a, same, answer⟩ := step.verifyCall code linked entry space head reads
-  obtain ⟨writes, state⟩ := call.verifyRead entry space step.state head same
+  obtain ⟨writes, state⟩ := step.state.verifyRead entry space (call.stack entry space)
+    call.sp call.reader head same
   have reject {z} (kept : WalkSpills v z m) (failed : PolicyOp.Answer text domain s t
-      (start+538) z false) : ThroughFree text domain s v caller pc z site owner false :=
+      (start+430) z false) : ThroughFree text domain s v caller pc z site owner false :=
     ((frame.verifyStatus code.effect kept failed).failed code.finish.status code.finish.image
       (by decide) (by decide)).free code.finish.status code.finish.exit code.finish.image
   cases value : SourceOp.value file banks (currentOrdinal v m) sel with
@@ -76,7 +78,7 @@ theorem Instruction.verify
         exact ⟨a, writes.range, reject writes.spills answer⟩
     rename_i enough
     obtain ⟨change, kept, done⟩ :=
-      call.verifyMeter (next := bodyCost work (VM.units xs.length)) entry writes state
+      state.verifyMeter (next := bodyCost work (VM.units xs.length)) entry call.machine writes
     cases truth : ReleaseWords.truth xs with
     | false =>
       rw [truth] at answer
