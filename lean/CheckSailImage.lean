@@ -1716,33 +1716,6 @@ theorem residentABI_body (positive : 0 < cap) (small : cap ≤ 131072)
     simp [guard,small,admitted]
 
 
-/-- The public resident entry agrees with the reference C ABI on raw
-    and repeated literals and rejects every request to reuse a missing
-    Huffman tree. This includes malformed headers and truncated input. -/
-theorem zstdResidentABI {first : Byte}
-    (entry : Ready s v (ptr 6551)) (ram : Covers s m domain) (link : v 1 = address pc)
-    (h : LiteralEntry domain v m (first::tail))
-    (space : TablesStorage domain v m) (buffers : ResidentBuffers v)
-    (noNewTree : first.toNat%4 ≠ 2) :
-    let input := sizeField (v 14) ++ first::tail
-    Link.ThroughMemory text domain (residentResult domain v pc
-      ((Zstd.Native.residentABI (some input) true true (v 14)).map List.toArray)) s := by
-  dsimp only
-  have run : Link.ThroughMemory text domain (residentResult domain v pc
-      (residentWire (v 14) (first::tail))) s := by
-    by_cases plain : first.toNat%4 ≤ 1
-    · exact zstdResidentPlain entry ram link h space buffers plain
-    have reuse : first.toNat%4 = 3 := by omega
-    rw [wire_no_literals (wireNoTree first tail _ reuse)]
-    exact (zstdDirectReuse entry ram link h reuse).memory
-  rw [residentABI_body (Nat.pos_of_ne_zero h.size) h.small (by simp)]
-  unfold residentWire at run
-  split <;> rename_i ok
-  · rw [if_pos ok] at run
-    simpa only [Option.map_map,Function.comp_def,Array.toArray_toList,Option.map_id] using run
-  rw [if_neg ok] at run
-  exact run
-
 end
 
 noncomputable section
@@ -3837,6 +3810,44 @@ theorem zstdResidentCoded {first : Byte} {tail : List Byte}
     ready.packet.toCodedFrame.loopFrame (Emit.Inline.traverse Emit.Inline.part) h link
     space.toTablesStorage buffers apart (ready.region h space) lo (Nat.le_of_eq hi) valid size indices
     bits few (by simp; omega) (by decide) regs slots active (by simp [PrefixBytes]) go
+
+end
+
+noncomputable section
+
+set_option maxHeartbeats 500000
+
+variable {domain : Nat → Prop} {s : Cpu} {v : Registers} {m : RAM}
+  {pc : Nat} {tail : List Byte}
+
+/-- At a matching size prefix, compare the complete resident call
+    with the reference ABI. The block can start with any literal
+    kind and need not contain a valid header, table or command. -/
+theorem zstdResidentBody {first : Byte}
+    (entry : Ready s v (ptr 6551)) (ram : Covers s m domain) (link : v 1 = address pc)
+    (h : LiteralEntry domain v m (first::tail))
+    (space : TreeStorage domain v m) (buffers : ResidentBuffers v)
+    (apart : v 13+v 14 ≤ v 10 ∨ v 10+9216 ≤ v 13) :
+    let input := sizeField (v 14) ++ first::tail
+    Link.ThroughMemory text domain (residentResult domain v pc
+      ((Zstd.Native.residentABI (some input) true true (v 14)).map List.toArray)) s := by
+  dsimp only
+  have run : Link.ThroughMemory text domain (residentResult domain v pc
+      (residentWire (v 14) (first::tail))) s := by
+    by_cases plain : first.toNat%4 ≤ 1
+    · exact zstdResidentPlain entry ram link h space.toTablesStorage buffers plain
+    by_cases coded : first.toNat%4 = 2
+    · exact zstdResidentCoded entry ram link h coded space buffers apart
+    have reuse : first.toNat%4 = 3 := by omega
+    rw [wire_no_literals (wireNoTree first tail _ reuse)]
+    exact (zstdDirectReuse entry ram link h reuse).memory
+  rw [residentABI_body (Nat.pos_of_ne_zero h.size) h.small (by simp)]
+  unfold residentWire at run
+  split <;> rename_i ok
+  · rw [if_pos ok] at run
+    simpa only [Option.map_map,Function.comp_def,Array.toArray_toList,Option.map_id] using run
+  rw [if_neg ok] at run
+  exact run
 
 end
 
