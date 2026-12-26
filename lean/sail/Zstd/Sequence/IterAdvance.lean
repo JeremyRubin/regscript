@@ -17,25 +17,20 @@ variable {domain : Nat → Prop} {s : Cpu} {v w u t r : Registers} {m a z : RAM}
 
 def Block.iterExit (count : Nat) := if count = 0 then 6833+1480 else 6833+958
 
-theorem Block.IterCopied.advance (res : Block.IterCopied domain v u r z pos src tag cmd s)
-    (ctx : DirectFirst domain v m w u t a)
-    (h : DirectEntry domain v) (workAbove : v 2 ≤ v 10) (inputAbove : v 2 ≤ v 11)
-    (outputAbove : v 2 ≤ v 13) (buffers : ResidentBuffers v)
-    (region : Block.Region domain u (frameRAM v a) (v 10))
-    (positive : 0 < cmd.distance) (fits : pos+cmd.size ≤ v 14)
-    (budget : cmd.length ≤ room) (limit : room ≤ v 14)
+/-- Advancing the two budgets and dispatching the next sequence
+    depend only on the completed match and the three live slots. -/
+theorem LoopFrame.advance {fuel : Nat} {b : Registers} {copied : RAM}
+    (ctx : LoopFrame domain v m w u a) (h : DirectEntry domain v)
+    (fits : pos+cmd.size ≤ v 14) (budget : cmd.length ≤ room) (limit : room ≤ v 14)
     (regs : Block.CopyRegs u r (v 10) room n (q.count-1) cmd pos)
-    (mem : RestartSlots domain v u (frameRAM v a) z (cmd.next q) cmd.history src tag n pos) :
-    ∃ k j final, Block.LoopRegs u j (v 10) (room-cmd.length) (cmd.next q) ∧
-      RestartSlots domain v u (frameRAM v a) final (cmd.next q) cmd.history
-        (src + if tag = 0 then cmd.literals else 0) tag (n-cmd.literals) (pos+cmd.size) ∧
-      (∀ i, i < pos+cmd.size →
-        let p := Block.iterIndex pos cmd i
-        final (v 13 + i) = if p < pos then z (v 13 + p) else z (src + if tag = 0 then p-pos else 0)) ∧
-      Link.AtPC text domain s k (Block.iterExit (cmd.next q).count) j final := by
-  obtain ⟨k,b,span,keep,dst,len,bytes,hit⟩ := res
-  obtain ⟨position,cb,bits,slots,unchanged⟩ := ctx.iterSlots h workAbove inputAbove outputAbove
-    buffers region positive fits regs mem span
+    (keep : Block.CopyMatch.Held r b) (dst : b 10 = u 13) (len : b 11 = cmd.size)
+    (position : readLE copied 4 (u 13+8) = pos)
+    (cb : readLE copied 8 (u 13+160) = 0)
+    (bits : readLE copied 8 (Block.sp u+40) = cmd.left)
+    (hit : Link.AtPC text domain s fuel (6833+952) b copied) :
+    ∃ j, Block.LoopRegs u j (v 10) (room-cmd.length) (cmd.next q) ∧
+      Link.AtPC text domain s (fuel+12) (Block.iterExit (cmd.next q).count) j
+        (storeLE copied 4 (u 13+8) (pos+cmd.size)) := by
   have out := (keep 8 (by decide) rfl (by decide)).trans regs.out
   have stk := (keep 2 (by decide) rfl (by decide)).trans regs.stack
   have := ctx.input.top
@@ -72,13 +67,36 @@ theorem Block.IterCopied.advance (res : Block.IterCopied domain v u r z pos src 
     have orig := regs.kept i quiet other free
     simp [Block.slots] at free
     rw [held i (by omega) quiet (by simp; omega),orig]
-  refine ⟨_,j,_,?_,slots,fun i hi => (unchanged _ (by omega)).trans (bytes i hi),done⟩
+  refine ⟨j,?_,done⟩
   exact ⟨fixed,(held 18 (by decide) rfl (by decide)).trans regs.frame,
     (held 8 (by decide) rfl (by decide)).trans regs.out,
     (held 9 (by decide) rfl (by decide)).trans regs.base,
     (held 26 (by decide) rfl (by decide)).trans regs.count,space,left,limit,
     (held 20 (by decide) rfl (by decide)).trans regs.page,
     (held 25 (by decide) rfl (by decide)).trans regs.width⟩
+
+theorem Block.IterCopied.advance (res : Block.IterCopied domain v u r z pos src tag cmd s)
+    (ctx : DirectFirst domain v m w u t a)
+    (h : DirectEntry domain v) (workAbove : v 2 ≤ v 10) (inputAbove : v 2 ≤ v 11)
+    (outputAbove : v 2 ≤ v 13) (buffers : ResidentBuffers v)
+    (region : Block.Region domain u (frameRAM v a) (v 10))
+    (positive : 0 < cmd.distance) (fits : pos+cmd.size ≤ v 14)
+    (budget : cmd.length ≤ room) (limit : room ≤ v 14)
+    (regs : Block.CopyRegs u r (v 10) room n (q.count-1) cmd pos)
+    (mem : RestartSlots domain v u (frameRAM v a) z (cmd.next q) cmd.history src tag n pos) :
+    ∃ k j final, Block.LoopRegs u j (v 10) (room-cmd.length) (cmd.next q) ∧
+      RestartSlots domain v u (frameRAM v a) final (cmd.next q) cmd.history
+        (src + if tag = 0 then cmd.literals else 0) tag (n-cmd.literals) (pos+cmd.size) ∧
+      (∀ i, i < pos+cmd.size →
+        let p := Block.iterIndex pos cmd i
+        final (v 13 + i) = if p < pos then z (v 13 + p) else z (src + if tag = 0 then p-pos else 0)) ∧
+      Link.AtPC text domain s k (Block.iterExit (cmd.next q).count) j final := by
+  obtain ⟨k,b,span,keep,dst,len,bytes,hit⟩ := res
+  obtain ⟨position,cb,bits,slots,unchanged⟩ := ctx.iterSlots h workAbove inputAbove outputAbove
+    buffers region positive fits regs mem span
+  obtain ⟨j,ready,done⟩ := ctx.loopFrame.advance (q := q) h fits budget limit regs keep dst
+    len position cb bits hit
+  exact ⟨_,j,_,ready,slots,fun i hi => (unchanged _ (by omega)).trans (bytes i hi),done⟩
 
 end
 

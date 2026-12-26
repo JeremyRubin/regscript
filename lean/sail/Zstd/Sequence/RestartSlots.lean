@@ -17,9 +17,11 @@ variable {domain : Nat → Prop} {v u w t : Registers} {m z a : RAM}
 
 namespace Block
 
+/-- The four Huffman cursors and the current quota are local to
+    literal copying. None of the sequence state depends on them. -/
 structure RestartKept (v u : Registers) (before after : RAM) : Prop where
   stack : ∀ i, sp u+16 ≤ i → i < sp u+208 → (i < sp u+24 ∨ sp u+40 ≤ i) →
-    (i < sp u+96 ∨ sp u+104 ≤ i) → (i < sp u+108 ∨ sp u+112 ≤ i) → after i = before i
+    (i < sp u+96 ∨ sp u+104 ≤ i) → (i < sp u+108 ∨ sp u+188 ≤ i) → after i = before i
   frame : ∀ i, u 10+12 ≤ i → i < u 10+36 → after i = before i
   work : ∀ i, v 10 ≤ i → i < v 10+5120 → after i = before i
   input : ∀ i, u 11 ≤ i → i < u 11+u 12 → after i = before i
