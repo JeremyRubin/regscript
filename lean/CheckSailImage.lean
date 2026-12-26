@@ -1748,6 +1748,146 @@ theorem zstdResidentABI {first : Byte}
 
 end
 
+noncomputable section
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 600000
+
+variable {domain : Nat → Prop} {v w u : Registers} {m a : RAM}
+  {body tail : List Byte} {first : Byte}
+
+theorem CodedFrame.wireLE (ctx : CodedFrame domain v m w u a body) (n : Nat)
+    (enough : n ≤ u 12) :
+    Zstd.le (sequenceBytes body) 0 n = some (readLE (frameRAM v a) n (u 11)) := by
+  have len := ctx.call.len.trans ctx.layout.len
+  have bytes (i : Nat) (inside : i < body.length) :
+      Zstd.byteAt (sequenceBytes body) i = (frameRAM v a (u 11 + i)).toNat := by
+    rw [ctx.bytes i body[i] (List.getElem?_eq_getElem inside)]
+    have within : i < (sequenceBytes body).size := by simpa [sequenceBytes,ByteArray.size] using inside
+    rw [Zstd.byteAt,getElem?_pos _ i within]
+    simp [sequenceBytes,ByteArray.getElem_eq_getElem_data]
+  have little (k i : Nat) (inside : i+k ≤ body.length) :
+      Zstd.little (sequenceBytes body) i k = readLE (frameRAM v a) k (u 11 + i) := by
+    induction k generalizing i with
+    | zero => rfl
+    | succ k ih =>
+      rw [Zstd.little,readLE,bytes i (by omega),ih _ (by omega),Nat.add_assoc]
+  have size : (sequenceBytes body).size = body.length := by simp [sequenceBytes,ByteArray.size]
+  rw [Zstd.le,guard,if_pos (by omega),little n 0 (by omega)]
+  rfl
+
+private theorem sequenceBytes.payload (xs : List Byte) (offset n : Nat)
+    (bound : offset+n ≤ xs.length) :
+    Zstd.slice (sequenceBytes xs) offset n =
+      some (sequenceBytes ((xs.drop offset).take n)) := by
+  have size : (sequenceBytes xs).size = xs.length := by simp [sequenceBytes,ByteArray.size]
+  rw [Zstd.slice,guard,if_pos (by omega)]
+  refine congrArg some ?_
+  apply ByteArray.ext
+  rw [ByteArray.data_extract,← Array.toList_inj,Array.toList_extract]
+  simp only [sequenceBytes,List.toList_toArray,List.extract_eq_take_drop,
+    ← List.map_drop,← List.map_take,Nat.add_sub_cancel_left]
+
+def codedLiterals (format count : Nat) (payload rest : List Byte) :
+    Option (ByteArray × Option Zstd.Huffman × ByteArray) := do
+  let (tree, stream) ← Zstd.readHuffman Zstd.wireBuildFse Zstd.bitRead (sequenceBytes payload)
+  let literals ← Zstd.decodeHuffman Zstd.prepareTable (Zstd.decodeStream Zstd.scalar)
+    tree stream count (format != 0)
+  return (literals,some tree,sequenceBytes rest)
+
+theorem CodedFrame.wireHeader (ctx : CodedFrame domain v m w u a (first::tail))
+    (kind : first.toNat%4 = 2) :
+    let ram := frameRAM v a
+    let width := Block.codedWidth (Block.byte u ram)
+    let count := Block.decodedSize u ram
+    let size := Block.encodedSize u ram
+    Zstd.wireReadLiterals Zstd.bitRead (sequenceBytes (first::tail)) (v 14) none =
+      if u 12 < width then none
+      else if count = 0 ∨ u 14 < count ∨ Block.codedLeft u ram < size then none
+      else codedLiterals (Block.format (Block.byte u ram)) count
+        (((first::tail).drop width).take size) ((first::tail).drop (width+size)) := by
+  intro ram width count size
+  have len := ctx.call.len.trans ctx.layout.len
+  have total : (sequenceBytes (first::tail)).size = u 12 := by
+    simp [len,sequenceBytes,ByteArray.size]
+  have head : Zstd.le (sequenceBytes (first::tail)) 0 1 = some (Block.byte u ram) :=
+    ctx.wireLE 1 (by rw [len]; simp)
+  have mode : Block.byte u ram % 4 = 2 := ctx.first ▸ kind
+  rw [← Zstd.readLiterals_eq,Zstd.readLiterals,Zstd.buildFse_eq,Zstd.decodeStream_eq]
+  simp only [Zstd.readLiteralsWith,bind,head,Option.bind_some,mode,
+    if_neg (show ¬(2 ≤ 1) by decide),ite_true]
+  change ((Zstd.le (sequenceBytes (first::tail)) 0 width).bind _) = _
+  by_cases short : u 12 < width
+  · have fail : Zstd.le (sequenceBytes (first::tail)) 0 width = none := by
+      rw [Zstd.le,guard,if_neg (by omega)]; rfl
+    rw [fail,if_pos short]; rfl
+  rw [if_neg short,ctx.wireLE width (by omega),Option.bind_some]
+  change ((guard (0 < count ∧ count ≤ v 14) : Option Unit).bind _) = _
+  have limit := ctx.call.limit
+  have left : Block.codedLeft u ram = u 12-width := rfl
+  by_cases bad : count = 0 ∨ u 14 < count
+  · rw [if_pos (by omega : count = 0 ∨ u 14 < count ∨ Block.codedLeft u ram < size)]
+    rw [guard,if_neg (show ¬(0 < count ∧ count ≤ v 14) by omega)]
+    rfl
+  rw [guard,if_pos (show 0 < count ∧ count ≤ v 14 by omega)]
+  change ((Zstd.slice (sequenceBytes (first::tail)) width size).bind _) = _
+  by_cases truncated : Block.codedLeft u ram < size
+  · have fail : Zstd.slice (sequenceBytes (first::tail)) width size = none := by
+      rw [Zstd.slice,guard,if_neg (by omega)]; rfl
+    rw [if_pos (show count = 0 ∨ u 14 < count ∨ Block.codedLeft u ram < size from
+      .inr (.inr truncated)),fail]
+    rfl
+  rw [if_neg (by omega : ¬(count = 0 ∨ u 14 < count ∨ Block.codedLeft u ram < size)),
+    sequenceBytes.payload (first::tail) width size (by omega),Option.bind_some,
+    sequenceBytes.drop]
+  rfl
+
+/-- The cursor stores in compressed_block leave both slices in place. -/
+theorem CodedFrame.wirePayload (ctx : CodedFrame domain v m w u a body)
+    (enough : Block.codedWidth (Block.byte u (frameRAM v a)) ≤ u 12)
+    (available : Block.encodedSize u (frameRAM v a) ≤ Block.codedLeft u (frameRAM v a)) :
+    let ram := frameRAM v a
+    let width := Block.codedWidth (Block.byte u ram)
+    let size := Block.encodedSize u ram
+    let payload := (body.drop width).take size
+    let rest := body.drop (width+size)
+    payload.length = size ∧ rest.length = Block.codedLeft u ram-size ∧
+      (∀ i, i < size → (Block.codedRAM u ram (Block.codedData u ram + i)).toNat =
+        Zstd.byteAt (sequenceBytes payload) i) ∧
+      (∀ i, i < rest.length → (Block.codedRAM u ram (Block.codedData u ram+size + i)).toNat =
+        Zstd.byteAt (sequenceBytes rest) i) := by
+  intro ram width size payload rest
+  have len := ctx.call.len.trans ctx.layout.len
+  have room : size ≤ u 12-width := available
+  have whole : width ≤ u 12 := enough
+  have part : payload.length = size := by
+    unfold payload
+    rw [List.length_take,List.length_drop,Nat.min_eq_left (by omega)]
+  have left : rest.length = Block.codedLeft u ram-size := by
+    change (body.drop (width+size)).length = u 12-width-size
+    rw [List.length_drop]; omega
+  have byte (xs : List Byte) (i : Nat) (hi : i < xs.length) :
+      Zstd.byteAt (sequenceBytes xs) i = xs[i].toNat := by
+    have inside : i < (sequenceBytes xs).size := by simpa [sequenceBytes,ByteArray.size] using hi
+    rw [Zstd.byteAt,getElem?_pos _ i inside]
+    simp [sequenceBytes,ByteArray.getElem_eq_getElem_data]
+  have source (i : Nat) (hi : i < body.length) :
+      (Block.codedRAM u ram (u 11 + i)).toNat = body[i].toNat := by
+    have := ctx.input.apart
+    rw [(Block.codedRAM.scratch _ _).outside ctx.input.space _ (by omega)]
+    exact ctx.bytes i body[i] (List.getElem?_eq_getElem hi)
+  have base : Block.codedData u ram = u 11+width := rfl
+  refine ⟨part,left,?_,?_⟩
+  · intro i hi
+    rw [base,Nat.add_assoc,source _ (by omega),byte payload i (by omega)]
+    simp only [payload,List.getElem_take,List.getElem_drop]
+  intro i hi
+  have : rest.length = body.length-(width+size) := List.length_drop
+  rw [base,Nat.add_assoc (u 11) width size,Nat.add_assoc,source _ (by omega),byte rest i hi]
+  simp only [rest,List.getElem_drop]
+
+end
+
 end ZstdOp
 
 run_cmd auditExecution (allowPlatform := true)
