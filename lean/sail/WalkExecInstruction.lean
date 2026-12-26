@@ -36,8 +36,9 @@ structure Instruction (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v w c
   call : ExecCall v w site owner
   frame : DequeFrame domain v w caller pc m
   state : ExecutionState domain v m (caller 11) program count addr bytes work calls cur fs
+  abi : Caller domain w (site+214) (caller 11+cur.first) cur.len
   hit : AtHandler text domain s start (site+214) w
-    (fetched w (caller 11+cur.first) cur.len (poolBase v) b bs) m (WalkBatch.offset (poolBase v) b)
+    (fetched w (caller 11+cur.first) cur.len b bs) m (WalkBatch.handler b)
 
 theorem MeterWrites.table (same : MeterWrites v a m) (entry : DequeCaller domain v caller pc) :
     TableIntact v a m := fun k h => same.stack entry k (by omega)
@@ -46,7 +47,7 @@ theorem AtWalk.instruction
     (walk : AtWalk text domain s v caller pc m site start owner program count addr bytes
       work calls cur fs)
     (code : Headers text bytes addr start) (entry : DequeCaller domain v caller pc)
-    (head : cur.rest program = b::bs) (normal : Pending (poolBase v) b)
+    (head : cur.rest program = b::bs) (normal : Pending b)
     (funded : work.remaining.toNat ≠ 0) :
     debit 1 work = some (true, Batch.unitCost work) ∧
     ∃ w, let a := Batch.update w (consumed w cur.len b bs m) (Batch.unitCost work) (calls+1)
@@ -57,21 +58,20 @@ theorem AtWalk.instruction
   obtain ⟨⟨fuel,w,⟨_, steps, ready, ram⟩, args, frame, call⟩, state⟩ := walk
   obtain ⟨abi, reader⟩ := call.active args entry state.driver
   rw [head] at reader
-  obtain ⟨meter, ptr⟩ := state.budget.meter (b := b) (bs := bs) entry call args abi
+  obtain ⟨meter, _⟩ := state.budget.meter (b := b) (bs := bs) entry call args abi
   obtain ⟨safe, sep⟩ := state.rom.separation args call entry
   have := entry.machine
   have := entry.room
   have := call.machine
   obtain ⟨paid, cost, t, stable, stack, _, run, hit, covered⟩ :=
-    code.execute ready ram abi reader (by omega)
-      (fun k lo hi => entry.mapped k (by omega) (by omega)) ptr call.execute normal
-      meter funded sep (fun _ => ⟨state.rom.toRodata, safe⟩)
+    code.execute ready ram abi reader call.execute normal meter funded sep
+      ⟨state.rom.toRodata, safe⟩
   obtain ⟨writes, advanced⟩ := call.consume args entry state.driver head
   have read := state.driven entry writes.driver advanced
   obtain ⟨update, charged⟩ := read.charged entry call.machine
   exact ⟨paid, w, ⟨args, call, frame.keepAboveReturns
     (fun k lo hi => (update.stack entry k hi).trans (writes k (by omega) (by omega))),
-    charged, fuel+cost, t, stable, stack, _, steps.append run, hit, covered⟩,
+    charged, abi, fuel+cost, t, stable, stack, _, steps.append run, hit, covered⟩,
     (update.table entry).trans writes.driver.table,
     fun _ shared => update.control entry
       (writes.driver.control shared state.driver.depth advanced.depth)⟩

@@ -34,7 +34,7 @@ theorem DirectCall.reject (c : DirectCall v w start 0x5e)
     (state : DriverState domain v m origin program count cur fs)
     (shared : SharedDepth v m cur live) (nested : fs ≠ []) :
     WalkSpills v (Batch.saved w m) m ∧ VisitWrites v (Batch.saved w m) m ∧
-      Batch.CallResult text domain s w (start+367) (Batch.saved w m) false := by
+      Batch.CallResult text domain s w (start+277) (Batch.saved w m) false := by
   obtain ⟨fields, ok⟩ := c.guard entry shared state.stack
   have call := c.call entry state.data.pool
   obtain ⟨_, steps, ready, ram⟩ := hit
@@ -54,7 +54,7 @@ theorem DirectCall.visit (c : DirectCall v w start b)
     ∃ a back, WalkSpills v a m ∧ VisitWrites v a m ∧
       DriverState domain v a origin program count (cur.afterId program) fs ∧
       Link.Runs text fuel s back ∧
-      Batch.FirstOutcome text domain back l w (start+367) (poolBase v) count a
+      Batch.FirstOutcome text domain back l w (start+277) (poolBase v) count a
         (Batch.onWire false count (cur.rest program)) := by
   obtain ⟨back, steps, ready, ram⟩ := hit
   have := c.sp

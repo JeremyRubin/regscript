@@ -34,7 +34,7 @@ structure DriverCode (text : List Nat) (site start : Nat) (l : Site) : Prop wher
   status : ExecExit (loadLinked text 0) site
   exit : DequeExit (loadLinked text 0) site
 
-/-- A direct visit also has an 80-byte walk frame above the visitor. -/
+/-- A direct visit also has a 112-byte walk frame above the visitor. -/
 def VisitWrites (v : Registers) (a m : RAM) :=
   ∀ k, (k < v 2-288 ∨ v 2 ≤ k) → (k < v 2+10104 ∨ v 2+10112 ≤ k) → a k = m k
 
