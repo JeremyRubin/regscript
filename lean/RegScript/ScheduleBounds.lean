@@ -12,22 +12,22 @@ open WordEncoding (Byte)
 open Zstd
 
 /-- At arrival i, an older page outside the pinned set can only be
-live if it is in the preceding window. The incoming page needs one
-more slot. Neither the pins nor the window have to be fully occupied. -/
-theorem fits_window {pins : List Nat} {window count slots : Nat} {last : Nat → Nat}
-    (space : pins.length + window < slots)
-    (recent : ∀ p i, p < i → i < count → i ≤ last p → p ∉ pins → i ≤ p + window) :
+live if it is in the preceding window. The pins may change at every
+arrival. The incoming page needs one more slot. -/
+theorem fits_window {pins : Nat → List Nat} {window count slots : Nat} {last : Nat → Nat}
+    (space : ∀ i < count, (pins i).length + window < slots)
+    (recent : ∀ p i, p < i → i < count → i ≤ last p → p ∉ pins i → i ≤ p + window) :
     PageSchedule.Fits slots count last := by
   intro i hi
-  have sub : PageSchedule.prior last i ⊆ pins ++ List.range' (i - window) window := by
+  have sub : PageSchedule.prior last i ⊆ pins i ++ List.range' (i - window) window := by
     intro p member
     simp only [PageSchedule.prior, List.mem_filter, List.mem_range, decide_eq_true_eq] at member
-    by_cases pin : p ∈ pins
+    by_cases pin : p ∈ pins i
     · exact List.mem_append_left _ pin
     have := recent p i member.1 hi member.2 pin
     exact List.mem_append_right _ (List.mem_range'_1.mpr (by omega))
   have distinct : (PageSchedule.prior last i).Nodup := List.nodup_range.filter _
-  exact Nat.lt_of_le_of_lt (distinct.length_le_of_subset sub) (by simpa using space)
+  exact Nat.lt_of_le_of_lt (distinct.length_le_of_subset sub) (by simpa using space i hi)
 
 /-- One in-bounds trace per resident success is enough. An unreachable
 path need not satisfy the layout rule. -/
@@ -39,28 +39,21 @@ def BoundedReads (program : RegScript.Bytes) (pins : List Nat) (back : Nat) : Pr
 variable {body : List Byte} {physical : Nat} {result : Zstd.Result}
   {pins : List Nat} {back history : Nat}
 
-/-- The same tape covers every admissible path, even when each path
-uses different subsets of the pinned pages. -/
-theorem automatic
+/-- One trace per successful execution suffices. Extra members of the
+family only make the capacity condition more conservative. -/
+theorem of_family {family : UniversalSchedule.Family}
     (ok : decodeWith wire (taggedItem body) physical = some result)
     (large : 131072 < result.output.size)
-    (reads : BoundedReads result.output.toList pins back)
-    (historyBound : ∀ p, Native.lastUse result.trace p ≤ p + history)
-    (space : pins.length + max back history < 64) :
+    (reads : ∀ host args remaining state,
+      ReleaseInterpreter.run host result.output.toList args remaining = some state →
+      ∃ xs, Trace host result.output.toList args remaining xs ∧
+        (∀ x ∈ xs, x < result.output.toList.length) ∧ family (PageRead.lastUse 0 xs))
+    (fits : let count := (result.output.size + 2047) / 2048
+            PageSchedule.Fits 64 count
+              (UniversalSchedule.envelope count (Native.lastUse result.trace) family)) :
     ∃ tape, TapeFits result.output.size tape ∧
       decodeWith wire (taggedItem (retape body tape)) physical = some result ∧
       Preserves result.output.toList (some tape) := by
-  let count := (result.output.size + 2047) / 2048
-  let family : UniversalSchedule.Family := fun last => ∀ p, p ∉ pins → last p ≤ p + back
-  let last := UniversalSchedule.envelope count (Native.lastUse result.trace) family
-  have fits : PageSchedule.Fits 64 count last := by
-    apply fits_window space
-    intro p i _ hi live free
-    rcases (UniversalSchedule.le_envelope_iff hi).mp live with use | ⟨f, allowed, use⟩
-    · have := historyBound p
-      omega
-    · have := allowed p free
-      omega
   obtain ⟨choices, _, _, valid, len, pad⟩ := packed_six_bit_tape fits
   let tape := packChoices choices
   have format : TapeFits result.output.size tape := ⟨len, pad⟩
@@ -76,10 +69,34 @@ theorem automatic
       rw [h] at success
       contradiction
   | some state =>
-    obtain ⟨xs, trace, bounds, order⟩ := reads _ _ _ _ h
+    obtain ⟨xs, trace, bounds, member⟩ := reads _ _ _ _ h
     apply (trace.accepted tape state).mpr
     refine ⟨h, (PageRead.check_iff_valid tape xs bounds).mpr ?_⟩
-    simpa using paths _ (ReadWindow.lastUse_le order)
+    simpa using paths _ member
+
+/-- The same tape covers every admissible path, even when each path
+uses different subsets of the pinned pages. -/
+theorem automatic
+    (ok : decodeWith wire (taggedItem body) physical = some result)
+    (large : 131072 < result.output.size)
+    (reads : BoundedReads result.output.toList pins back)
+    (historyBound : ∀ p, Native.lastUse result.trace p ≤ p + history)
+    (space : pins.length + max back history < 64) :
+    ∃ tape, TapeFits result.output.size tape ∧
+      decodeWith wire (taggedItem (retape body tape)) physical = some result ∧
+      Preserves result.output.toList (some tape) := by
+  let family : UniversalSchedule.Family := fun last => ∀ p, p ∉ pins → last p ≤ p + back
+  apply of_family ok large (family := family)
+  · intro host args remaining state h
+    obtain ⟨xs, trace, bounds, order⟩ := reads _ _ _ _ h
+    exact ⟨xs, trace, bounds, ReadWindow.lastUse_le order⟩
+  · apply fits_window (pins := fun _ => pins) (window := max back history) (fun _ _ => space)
+    intro p i _ hi live free
+    rcases (UniversalSchedule.le_envelope_iff hi).mp live with use | ⟨f, allowed, use⟩
+    · have := historyBound p
+      omega
+    · have := allowed p free
+      omega
 
 /-- The full P2 window leaves room for 55 arbitrary pinned pages. -/
 theorem automatic_p2

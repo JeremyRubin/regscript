@@ -506,6 +506,36 @@ out every tape given 64 distinct earlier pages, each justified by a
 match lifetime or a successful trace reading that page after reaching
 the arrival. Even a one-byte read can force a whole page to survive.
 
+#### Reusing slots over time
+
+With unrestricted P2 history, [`shared_of_lifetimes`](RegScript/ScheduleLayouts.lean)
+allows the 55 older pages to change at every arrival. Let `last[p]`
+bound the furthest page reached before any read of page `p` across
+all successful executions. At arrival `i`, count pages with
+`p + 8 < i ≤ last[p]`. The preceding eight pages already have space.
+Several useful layouts keep that count at or below 55.
+
+* **Early retirement** (`routine_tail`). If main starts on page `m`
+  and never looks back more than eight pages except into earlier
+  routines, pages `m-55` through `m-1` may stay live indefinitely.
+  Finish reading any earlier page `p` by frontier `p+63`. With 60
+  contiguous routine pages immediately before main, all 60 can be
+  used through page `m+3`. Retire the oldest before `m+4`, then one
+  more before each of the next four arrivals.
+* **Spaced reads** (`stride`). If only multiples of `s > 0` are ever
+  read more than eight pages back, they may be read up to `8 + 55s`
+  pages back. At `s = 8` that is 448 pages or 896 KiB.
+* **Sparse execution** (`automatic_sparse`). All paths together can
+  touch any 56 fixed pages, including instruction reads, in any order.
+  The highest page never needs to survive a later execution frontier.
+
+The count can increase only at `p+9` for a page `p` that might live
+that long. Given `K` distinct candidate pages, `deadlines` lets a
+checker skip the first 55 in ascending order. For 60 candidates this
+leaves at most five arrivals to check once the lifetimes are known.
+These are sufficient conditions. Programs outside them can still
+pass the exact capacity test.
+
 ### What the proof assumes
 
 The generator and the Clang tree checks are independent.

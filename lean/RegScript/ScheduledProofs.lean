@@ -1,7 +1,7 @@
 import Lean.Util.CollectAxioms
 import RegScript.ScheduledTransactionRepack
 import RegScript.ExecutionExamples
-import RegScript.ScheduleBounds
+import RegScript.ScheduleLayouts
 import RegScript.ScheduledExamples
 
 /-! Check the release statements at each boundary, including properties
@@ -21,6 +21,8 @@ run_cmd do
       ``ReadWindow.within_iff, ``ReadWindow.forward_main, ``ReadWindow.main_chunks,
       ``GoodSchedule.automatic_p2, ``GoodSchedule.automatic_sixty,
       ``GoodSchedule.automatic_local, ``GoodSchedule.obstruction,
+      ``GoodSchedule.shared_of_lifetimes, ``GoodSchedule.deadlines,
+      ``GoodSchedule.routine_tail, ``GoodSchedule.stride, ``GoodSchedule.automatic_sparse,
       ``GoodSchedule.resident, ``Scheduled.transaction_repack, ``Scheduled.resident,
       ``ReleasePool.register_at, ``Scheduled.sourceTransaction_eq, ``Scheduled.transaction_iff, ``Scheduled.conservation] do
     for ax in ← collectAxioms name do
