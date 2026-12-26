@@ -78,4 +78,91 @@ theorem FirstRequest.reject {l o d : Entry} {b c mb lb room remaining : Nat} {re
   rw [guard,if_neg ok]
   rfl
 
+namespace FirstRequest
+
+/-- The last command skips the FSE transition entirely. Earlier commands
+    read the three suffixes in LL, ML, OF order. -/
+def Truncated (s : SeqStream) (l o d : Entry) (b c : Nat) : Prop :=
+  s.count ≠ 1 ∧ s.left-(o.symbol+b+c) < l.bits+d.bits+o.bits
+
+def nextStates (s : SeqStream) (l o d : Entry) (b c : Nat) : States :=
+  if s.count = 1 then s.states else
+    let left := s.left-(o.symbol+b+c)
+    ⟨l.base + bitRead s.input (left-l.bits) l.bits,
+     o.base + bitRead s.input (left-(l.bits+d.bits+o.bits)) o.bits,
+     d.base + bitRead s.input (left-(l.bits+d.bits)) d.bits⟩
+
+def nextLeft (s : SeqStream) (l o d : Entry) (b c : Nat) :=
+  let left := s.left-(o.symbol+b+c)
+  if s.count = 1 then left else left-(l.bits+d.bits+o.bits)
+
+def literals (s : SeqStream) (o : Entry) (b c lb : Nat) :=
+  lb + bitRead s.input (s.left-(o.symbol+b+c)) c
+
+def matchLength (s : SeqStream) (o : Entry) (b mb : Nat) :=
+  mb + bitRead s.input (s.left-(o.symbol+b)) b
+
+def offsetValue (s : SeqStream) (o : Entry) : Offset :=
+  ⟨2^o.symbol + bitRead s.input (s.left-o.symbol) o.symbol,
+    Nat.add_pos_left (Nat.two_pow_pos _) _⟩
+
+def history (s : SeqStream) (o : Entry) (b c lb : Nat) : Recent :=
+  resolve (offsetValue s o) (literals s o b c lb == 0) initialSeq.recent
+
+def command (s : SeqStream) (l o d : Entry) (b c mb lb : Nat) : Command :=
+  let recent := history s o b c lb
+  ⟨nextStates s l o d b c, nextLeft s l o d b c, recent,
+    ⟨literals s o b c lb, matchLength s o b mb, recent.first⟩⟩
+
+variable {l o d : Entry} {b c mb lb room : Nat}
+
+private theorem historyCheck (recent : Recent) (cmd : Command) :
+    ((guard (recent.first ≠ 0) : Option Unit) >>= fun _ => some cmd) =
+      if recent.first = 0 then none else some cmd := by
+  by_cases zero : recent.first = 0 <;> simp [guard,zero]
+
+open Classical in
+private theorem outcome (r : FirstRequest s l o d b c mb lb) (live : 0 < s.count)
+    (good : ¬Bad s o b c mb lb n room) :
+    seqStep seqOps bitRead s.input s.tables s.states s.left n room initialSeq.recent (s.count-1) =
+      if Truncated s l o d b c then none else
+      if (history s o b c lb).first = 0 then none else some (command s l o d b c mb lb) := by
+  unfold Bad at good
+  have allowed : o.symbol ≤ 17 := by omega
+  have bits : o.symbol+b+c ≤ s.left := by omega
+  have lengths : lb + bitRead s.input (s.left-(o.symbol+b+c)) c ≤ n ∧
+      mb + bitRead s.input (s.left-(o.symbol+b)) b ≤ room := by omega
+  simp only [seqStep, seqOps, three, guard, bind, pure, Option.bind_some, r.ll, r.off, r.ml,
+    r.mlBits, r.llBits, r.mlBase, r.llBase, if_pos allowed, if_pos bits, if_pos lengths]
+  by_cases last : s.count = 1
+  · have complete : ¬ Truncated s l o d b c := fun h => h.1 last
+    simp only [if_pos (show s.count-1 = 0 by omega), if_neg complete,
+      command, nextStates, nextLeft, if_pos last]
+    exact historyCheck (history s o b c lb) _
+  have more : s.count-1 ≠ 0 := by omega
+  by_cases enough : l.bits+d.bits+o.bits ≤ s.left-(o.symbol+b+c)
+  · have complete : ¬ Truncated s l o d b c := fun h => Nat.not_lt.mpr enough h.2
+    simp only [if_neg more, if_pos enough, Option.bind_some, if_neg complete,
+      command, nextStates, nextLeft, if_neg last]
+    exact historyCheck (history s o b c lb) _
+  have short : Truncated s l o d b c := ⟨last,Nat.lt_of_not_ge enough⟩
+  simp only [if_neg more, if_neg enough, if_pos short]
+  rfl
+
+theorem rejectTransition (r : FirstRequest s l o d b c mb lb) (live : 0 < s.count)
+    (short : Truncated s l o d b c) :
+    seqStep seqOps bitRead s.input s.tables s.states s.left n room initialSeq.recent (s.count-1) =
+      none := by
+  by_cases bad : Bad s o b c mb lb n room
+  · exact r.reject bad
+  rw [r.outcome live bad,if_pos short]
+
+/-- A complete request can still fail when resolving a repeat distance to zero. -/
+theorem step (r : FirstRequest s l o d b c mb lb) (live : 0 < s.count)
+    (good : ¬Bad s o b c mb lb n room) (fits : ¬Truncated s l o d b c) :
+    seqStep seqOps bitRead s.input s.tables s.states s.left n room initialSeq.recent (s.count-1) =
+      if (history s o b c lb).first = 0 then none else some (command s l o d b c mb lb) := by
+  rw [r.outcome live good,if_neg fits]
+
+end FirstRequest
 end RegScript.Zstd.Sequence
