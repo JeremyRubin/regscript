@@ -12,61 +12,67 @@ noncomputable section
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1200000
 
-def atRange (start : Nat) (v : Registers) (p len d : Nat) (b : UInt8) (bs : List UInt8) :=
-  routed start (fetched v p len d b bs)
+def atRange (start : Nat) (v : Registers) (p len : Nat) (b : UInt8) (bs : List UInt8) :=
+  routed start (readRegs v p len b bs)
 
-def nested (start : Nat) (v : Registers) (p len d : Nat) (b : UInt8) (bs : List UInt8) :=
-  callee start (atRange start v p len d b bs)
+def nested (start : Nat) (v : Registers) (p len : Nat) (b : UInt8) (bs : List UInt8) :=
+  callee start (atRange start v p len b bs)
 
 variable {domain : Nat → Prop} {v w : Registers} {pc p len d start : Nat}
   {m a : RAM} {b : UInt8} {bs : List UInt8}
 
-theorem routed_kept (start : Nat) (w : Registers) : Restores w (routed start w) := by
-  intro i _ quiet
-  have ne : i ≠ 7 ∧ i ≠ 10 ∧ i ≠ 28 := by simp [volatile] at quiet; omega
-  simp only [routed, put, ne, ↓reduceIte]
+def FrameKept (w t : Registers) :=
+  ∀ i, i ≠ 1 → volatile i = false → i ≠ 8 → t i = w i
+
+theorem routed_kept (start : Nat) (w : Registers) : FrameKept w (routed start w) := by
+  intro i _ quiet scratch
+  have ne : i ≠ 7 ∧ i ≠ 10 ∧ i ≠ 13 ∧ i ≠ 15 ∧ i ≠ 28 := by simp [volatile] at quiet; omega
+  simp only [routed, target, bucket, tested, put, scratch, ne, ↓reduceIte]
 
 theorem Caller.frame (h : Caller domain v pc p len)
-    (kept : Restores (fetched v p len d b bs) w) :
+    (kept : FrameKept (readRegs v p len b bs) w) :
     Frame domain v pc w (consumed v len b bs m) := by
   have := h.top
   have := h.reader
   have := h.room
-  have sp : w 2 = base v := kept 2 (by decide) rfl
+  have sp : w 2 = base v := kept 2 (by decide) rfl (by decide)
   refine ⟨by rw [sp, h.top], h.fits 2, h.link, ?_, ?_, ?_⟩
   · intro i quiet other free
     have ne : i ≠ 8 ∧ i ≠ 18 := by
       simp only [slots, List.map, List.mem_cons, List.not_mem_nil] at free
       grind
-    have temp : i ≠ 5 ∧ i ≠ 6 ∧ i ≠ 7 ∧ i ≠ 10 ∧ i ≠ 14 ∧ i ≠ 15 ∧ i ≠ 16 ∧
+    have temp : i ≠ 5 ∧ i ≠ 6 ∧ i ≠ 13 ∧ i ≠ 14 ∧ i ≠ 15 ∧ i ≠ 16 ∧
         i ≠ 17 ∧ i ≠ 28 := by
       simp [volatile] at quiet
       omega
-    rw [kept i (by rintro rfl; exact free (by decide)) quiet]
-    simp only [fetched, splitHeader, opened, put, other, ne, temp, ↓reduceIte]
+    rw [kept i (by rintro rfl; exact free (by decide)) quiet ne.1]
+    simp only [readRegs, splitHeader, opened, put, other, temp, ↓reduceIte]
   · rw [sp]
     exact fun i lo hi => h.stack i (by omega) (by omega)
   · intro x mem
     rw [sp]
     have := spills x mem
-    have save := Link.saved_words (m := m) (base := base v) (size := 80) h.fits
+    have save := Link.saved_words (m := m) (base := base v) (size := 112) h.fits
       (fun y member => (spills y member).2) (by decide +kernel) x mem
     exact (read_disjoint _ _ _ _ _ _ (by omega)).trans save
 
-theorem nested_sp : nested start v p len d b bs 2 = base v := rfl
+theorem nested_sp : nested start v p len b bs 2 = base v := rfl
 
 theorem Caller.args (h : Caller domain v pc p len) :
-    nested start v p len d b bs 10 = v 10 ∧ nested start v p len d b bs 11 = v 12 :=
-  ⟨Nat.mod_eq_of_lt (h.fits 10), Nat.mod_eq_of_lt (h.fits 12)⟩
+    nested start v p len b bs 10 = v 10 ∧ nested start v p len b bs 11 = v 12 :=
+  by
+    change rv.plus (rv.plus (v 10) 0) 0 = v 10 ∧ rv.plus (v 12) 0 = v 12
+    rw [show rv.plus (v 10) 0 = v 10 from Nat.mod_eq_of_lt (h.fits 10)]
+    exact ⟨Nat.mod_eq_of_lt (h.fits 10), Nat.mod_eq_of_lt (h.fits 12)⟩
 
-private theorem bottom (sp : w 2 = base v) : Batch.base w = v 2-256 :=
-  (congrArg (fun x => x-176) sp).trans (Nat.sub_sub (v 2) 80 176)
+private theorem bottom (sp : w 2 = base v) : Batch.base w = v 2-288 :=
+  (congrArg (fun x => x-176) sp).trans (Nat.sub_sub (v 2) 112 176)
 
 private theorem below (sp : w 2 = base v) : w 2 ≤ v 2 :=
   Nat.le_trans (Nat.le_of_eq sp) (Nat.sub_le _ _)
 
 def Outside (v : Registers) (a m : RAM) :=
-  ∀ i, (i < v 2-256 ∨ v 2 ≤ i) → (i < v 12+16 ∨ v 12+24 ≤ i) → a i = m i
+  ∀ i, (i < v 2-288 ∨ v 2 ≤ i) → (i < v 12+16 ∨ v 12+24 ≤ i) → a i = m i
 
 theorem Caller.outside (h : Caller domain v pc p len)
     (sp : w 2 = base v) (reader : w 11 = v 12)
@@ -127,14 +133,14 @@ theorem Caller.call {addr count : Nat} (h : Caller domain v pc p len)
 
 theorem Caller.apart (h : Caller domain v pc p len)
     (sp : w 2 = base v) (reader : w 11 = v 12) :
-    w 11+24 ≤ w 2+40 ∨ w 2+80 ≤ w 11+16 := by
+    w 11+24 ≤ w 2+72 ∨ w 2+112 ≤ w 11+16 := by
   have := h.reader
   have := h.top
   have := h.room
   omega
 
 theorem Caller.jump {i : Fin 14} (h : Caller domain v pc p len) (data : Jump domain start m i)
-    (stack : slot i + 4 ≤ v 2-256 ∨ v 2 ≤ slot i)
+    (stack : slot i + 4 ≤ v 2-288 ∨ v 2 ≤ slot i)
     (cursor : slot i + 4 ≤ v 12+16 ∨ v 12+24 ≤ slot i) :
     Jump domain start (consumed v len b bs m) i := by
   refine ⟨data.mapped, ?_, data.positive⟩

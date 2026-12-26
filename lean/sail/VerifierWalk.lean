@@ -1,5 +1,4 @@
-import VerifierBatch
-import WalkScan
+import VerifierWalkEntry
 import WalkLoopScan
 import WalkLoopRun
 import BaseScan
@@ -8,53 +7,6 @@ import BaseScan
 namespace RegScript.RV64.SailProof
 
 open Verifier
-
-def walkStart : Nat := 1744
-
-set_option maxRecDepth 65536 in
-set_option maxHeartbeats 8000000 in
-theorem walk_batch_branch : WalkBatch.Branch code walkStart batchId := by
-  constructor
-  · intro op w; rfl
-  · intro op w; rfl
-  · decide +kernel
-  · intro op w; rfl
-  · intro op w; rfl
-  · intro w; rfl
-
-set_option maxRecDepth 65536 in
-set_option maxHeartbeats 8000000 in
-theorem walk_pop : Link.Epilogue code (walkStart+161) 80 WalkBatch.slots := by
-  intro op w
-  rfl
-
-set_option maxRecDepth 65536 in
-set_option maxHeartbeats 8000000 in
-theorem walk_dispatch : WalkBatch.Dispatch code walkStart := by
-  constructor
-  · intro w; rfl
-  · intro op w; rfl
-  · intro op w; rfl
-  · intro op w; rfl
-  · intro op w; rfl
-  · intro op w; rfl
-
-set_option maxRecDepth 65536 in
-theorem walk_jump {domain : Nat → Prop} {m : RAM}
-    (rom : Link.Rodata domain dataAddress rodata m) : WalkBatch.Table domain walkStart m :=
-  WalkBatch.Table.of_rodata rom (by decide +kernel) (by decide +kernel)
-
-set_option maxRecDepth 65536 in
-set_option maxHeartbeats 8000000 in
-theorem walk_entry : WalkBatch.Entry code walkStart := by
-  constructor
-  · intro op v; rfl
-  · intro op w; rfl
-  · intro w; rfl
-
-theorem walk_scan : WalkBatch.Linked text rodata dataAddress walkStart batchId :=
-  ⟨⟨verifier_image, walk_entry, walk_dispatch, walk_batch_branch, batch_scan_headers, walk_pop⟩,
-    walk_jump⟩
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
@@ -174,7 +126,7 @@ theorem walk_loop_push : WalkBatch.PushLoop code walkStart := by
 theorem walk_repeat : WalkBatch.LoopStep text walkStart batchId.reader :=
   ⟨walk_loop, walk_body_cost, walk_loop_push, walk_resume⟩
 
-def baseSite : Base.Site := ⟨walkStart+742, batchId.reader, 3198⟩
+def baseSite : Base.Site := ⟨walkStart+742, batchId.reader, 2216⟩
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
