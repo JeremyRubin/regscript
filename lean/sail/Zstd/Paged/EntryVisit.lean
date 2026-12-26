@@ -126,7 +126,7 @@ theorem VisitCode.invoke (code : VisitCode (loadLinked text 0) 6731) (image : Li
   rename_i invalid
   have pop := enter.then_tail image (by decide) (code.reject _ _)
   apply Link.ThroughFills.done
-  refine .inl ⟨fun admit => invalid admit.1, ?_⟩
+  refine .inl ⟨fun allowed => invalid allowed.1, ?_⟩
   refine h.pop code.pop image link pop rfl ?_ (m := m) (fun _ _ _ => rfl)
   intro i q ne free
   have other : i ≠ 10 ∧ i ≠ 13 ∧ i ≠ 14 ∧ i ≠ 18 ∧ i ≠ 19 := by

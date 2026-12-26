@@ -95,7 +95,7 @@ private theorem writtenOutside {i : Nat} (away : i < mode.output v ∨ mode.outp
     store_outside _ _ _ _ _ (by omega)]
   exact clean
 
-theorem Call.ofInit (h : Entry domain mode v) (admit : mode.Admit v) (args : Arguments mode v w)
+theorem Call.ofInit (h : Entry domain mode v) (allowed : mode.Admit v) (args : Arguments mode v w)
     (table : mode = .plan → Table domain v)
     (indices : mode = .plan → ∀ i, i < pages (v 14) → readLE a 2 (v 15+2 * i) = i)
     (away : ∀ i, (mode = .plan → i < v 15 ∨ v 15+2*pages (v 14) ≤ i) →
@@ -105,14 +105,14 @@ theorem Call.ofInit (h : Entry domain mode v) (admit : mode.Admit v) (args : Arg
     intro i lt
     exact away i (fun plan => .inl (Nat.lt_of_lt_of_le lt (table plan).above))
   have data : Descriptor mode v (mode.output v) (mode.written v m) := by
-    apply writtenFields h.fits admit.1
+    apply writtenFields h.fits allowed.1
     intro i lo hi
     rw [Mode.cleared, Link.fillBytes, if_pos ⟨lo,hi⟩]
     rfl
   have read (n p : Nat) (endByte : p+n ≤ v 2) :
       readLE a n p = readLE (mode.written v m) n p :=
     read_same _ _ (fun i _ hi => untouched i (by omega))
-  refine ⟨args, admit, args.out.symm ▸ mapped, by rw [args.out]; exact bound, ?_,
+  refine ⟨args, allowed, args.out.symm ▸ mapped, by rw [args.out]; exact bound, ?_,
     table, indices, ?_, ?_⟩
   · rw [args.out]
     exact ⟨(read _ _ (by omega)).trans data.base, (read _ _ (by omega)).trans data.position,

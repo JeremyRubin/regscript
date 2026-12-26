@@ -142,7 +142,7 @@ theorem PlanCode.invoke (code : PlanCode (loadLinked text 0) 6781) (image : Link
     split <;> exact Link.Reaches.tail _ _ _ _
   split at enter
   · rename_i null
-    refine .done (.inl ⟨fun admit => admit.2 rfl null, ?_⟩)
+    refine .done (.inl ⟨fun allowed => allowed.2 rfl null, ?_⟩)
     refine h.pop code.pop image link enter rfl ?_ (m := m) (fun _ _ _ => rfl)
     intro i q ne free
     have other : i ≠ 10 ∧ i ≠ 19 := by
@@ -162,7 +162,7 @@ theorem PlanCode.invoke (code : PlanCode (loadLinked text 0) 6781) (image : Link
     have good : Mode.plan.Admit v := ⟨cap,fun _ => nonnull⟩
     exact planAdmitted code image h good (space good) check
   rename_i invalid
-  refine .done (.inl ⟨fun admit => invalid admit.1, ?_⟩)
+  refine .done (.inl ⟨fun allowed => invalid allowed.1, ?_⟩)
   refine h.pop code.pop image link check rfl ?_ (m := m) (fun _ _ _ => rfl)
   intro i q ne free
   have other : i ≠ 10 ∧ i ≠ 13 ∧ i ≠ 14 ∧ i ≠ 19 ∧ i ≠ 20 ∧ i ≠ 21 := by
