@@ -23,6 +23,14 @@ structure CommandView where
 
 namespace Block
 
+structure CopyBounds (literals limit : Nat) (cmd : CommandView) : Prop where
+  fit : literals ≤ limit
+  literal : cmd.literals ≤ literals
+  minimum : 3 ≤ cmd.length
+  matchLen : cmd.length ≤ limit-literals
+  distance : 0 < cmd.distance
+  backed : cmd.distance ≤ cmd.literals
+
 structure CopyRegs (u r : Registers) (work room literals count : Nat)
     (cmd : CommandView) : Prop extends Fixed u r where
   frame : r 18 = u 10
@@ -50,6 +58,7 @@ structure CopySlots (domain : Nat → Prop) (v u : Registers) (before a : RAM)
   source : readLE a 8 (sp u+96) = u 11+width u before
   tag : readLE a 4 (sp u+104) = kind (byte u before)
   count : readLE a 4 (sp u+108) = literals
+  input : ∀ i, i < u 12 → a (u 11 + i) = before (u 11 + i)
 
 end Block
 
@@ -58,6 +67,7 @@ def DirectCopy (domain : Nat → Prop) (v : Registers) (m : RAM) (literals : Nat
   ∃ w u t a n r z, DirectFirst domain v m w u t a ∧
     Block.Region domain u (frameRAM v a) (v 10) ∧
     Block.literalCount u (frameRAM v a) = literals ∧
+    Block.CopyBounds literals (v 14) cmd ∧
     Block.CopyRegs u r (v 10) (v 14-literals) literals (q.count-1) cmd ∧
     Block.CopySlots domain v u (frameRAM v a) z q literals cmd ∧
     Link.AtPC text domain s n (6833+1214) r z

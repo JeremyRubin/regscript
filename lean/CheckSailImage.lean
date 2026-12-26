@@ -716,7 +716,10 @@ private theorem stepResult {domain : Nat → Prop} {v : Registers} {m : RAM} {pc
   rw [r.step live good short]
   change ¬(projectSequence stream).truncated l o d x y at short
   rw [if_neg short] at run
-  have guard := run.distance h link above fit r.ll r.off r.ml lit ofs mat good
+  have minimum : 3 ≤ mb := of_decide_eq_true
+    (List.all_eq_true.mp (show Zstd.Wire.mlBase.all (3 ≤ ·) = true by decide +kernel)
+      mb (List.mem_of_getElem? r.mlBase))
+  have guard := run.distance h link above fit minimum r.ll r.off r.ml lit ofs mat good
   dsimp only at guard
   rw [← commandView_eq] at guard
   let cmd := command stream l o d x y mb lb

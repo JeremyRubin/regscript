@@ -27,6 +27,8 @@ structure DirectFirst (domain : Nat → Prop) (v : Registers) (m : RAM)
   dst : readLE (frameRAM v a) 8 (stack v+8) = v 13
   pos : readLE (frameRAM v a) 4 (stack v+16) = 0
   tape : readLE (frameRAM v a) 8 (stack v+24) = 0
+  body : u 11 = v 11+(sizeField (v 14)).length
+  source : ∀ i, i < u 12 → frameRAM v a (u 11 + i) = m (u 11 + i)
 
 variable {domain : Nat → Prop} {s : Cpu} {v w u t : Registers} {m a : RAM}
   {pc n tag : Nat} {f : RunForm} {head mode : Byte} {tail data : List Byte}
@@ -69,9 +71,20 @@ theorem zstdToFirst (entry : Ready s v (ptr 6551)) (ram : Covers s m domain)
     (fun i lo hi => source.space.header i lo (by omega)) source.space.frame
   rw [if_neg (by omega)] at run
   obtain ⟨t,first,ready⟩ := run
-  refine ⟨w,u,t,_,⟨args,frame,call,input,source,first,?_,index,layout.dst,layout.pos,layout.tape⟩,
+  refine ⟨w,u,t,_,⟨args,frame,call,input,source,first,?_,index,layout.dst,layout.pos,layout.tape,
+    call.data.trans layout.ptr,?_⟩,
     byte,suffix,?_,?_,count,?_,ready⟩
   · simp only [call.data,layout.ptr,call.len,layout.len,h.source.length,List.length_append,Nat.add_assoc]
+  · intro i hi
+    have bound : i < body.length := by rw [call.len,layout.len] at hi; exact hi
+    have mem := List.getElem?_eq_getElem bound
+    have orig := h.source.bytes ((sizeField (v 14)).length + i) body[i] (by
+      rw [List.getElem?_append_right (by omega),Nat.add_sub_cancel_left]
+      exact mem)
+    apply UInt8.toNat_inj.mp
+    refine (bytes i body[i] mem).trans ?_
+    rw [call.data,layout.ptr,Nat.add_assoc]
+    exact orig.symm
   · rw [call.data,layout.ptr]; omega
   · rw [call.len,layout.len]; exact admitted
   exact Block.directCountAt plain fits payload bytes (call.len.trans layout.len) many present

@@ -55,6 +55,21 @@ theorem StateSlots.afterHistory (st : StateSlots u work a q.input q.tables q.ll 
   · rw [word _ (by omega) (by omega) (by omega), st.base]
   rw [word _ (by omega) (by omega) (by omega), st.recent]
 
+theorem TablesReady.commandInput (ready : TablesReady u m work t z q.tables q.input)
+    (region : Region domain u m work)
+    (outside : ∀ i, i < u 10+24 ∨ u 10+36 ≤ i →
+      z' i = storeLE (commandRAM u (loopRAM u t z q) q l o d x y) 8 (sp u+40) left i)
+    (i : Nat) (hi : i < u 12) : z' (u 11 + i) = m (u 11 + i) := by
+  have := region.input.top
+  have := region.frame
+  have := region.data
+  have := region.separate
+  rw [commandByte outside _ (by omega) (by omega) (by omega),loopRAM,
+    statesRAM.outside _ _ _ _ _ _ _ (by omega) (by omega),
+    startRAM.outside _ _ _ _ (by omega) (by omega) (by omega),
+    ready.stable _ (by omega) (by omega) (by omega) (by omega)]
+  exact (tableRAM.scratch u m).outside region.input.space _ (by omega)
+
 theorem TablesReady.commandLiteralFields (ready : TablesReady u m work t z q.tables q.input)
     (region : Region domain u m work)
     (outside : ∀ i, i < u 10+24 ∨ u 10+36 ≤ i →

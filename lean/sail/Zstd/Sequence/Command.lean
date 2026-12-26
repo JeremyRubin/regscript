@@ -30,7 +30,7 @@ end Block
 theorem DirectTransition.distance
     (res : DirectTransition domain v m literals q l o d x y mb lb s)
     (h : DirectEntry domain v) (link : v 1 = address pc) (above : v 2 ≤ v 10)
-    (fit : literals ≤ v 14)
+    (fit : literals ≤ v 14) (minimum : 3 ≤ mb)
     (ll : q.tables.ll.entries[q.ll]? = some l) (off : q.tables.off.entries[q.off]? = some o)
     (ml : q.tables.ml.entries[q.ml]? = some d)
     (lit : l.bits ≤ 9) (ofs : o.bits ≤ 9) (mat : d.bits ≤ 9)
@@ -85,8 +85,18 @@ theorem DirectTransition.distance
       simp at free
       simp
       omega
-    refine ⟨w,u,t,a,_,p,A,ctx,region,num,?_,
-      ⟨saved,desc,state,record.history,left,src,tag,count.trans num⟩,path⟩
+    have valid : Block.CopyBounds literals (v 14) cmd := by
+      refine ⟨fit,?_,?_,?_,by omega,by omega⟩
+      · change Block.literalSize q o.symbol x y lb ≤ literals
+        omega
+      · change 3 ≤ Block.matchSize q o.symbol x mb
+        unfold Block.matchSize
+        omega
+      change Block.matchSize q o.symbol x mb ≤ v 14-literals
+      omega
+    refine ⟨w,u,t,a,_,p,A,ctx,region,num,valid,?_,
+      ⟨saved,desc,state,record.history,left,src,tag,count.trans num,
+        ready.commandInput region record.outside⟩,path⟩
     exact ⟨fixed,(hold 18 (by decide)).trans extra.frame,(hold 8 (by decide)).trans extra.out,
       (hold 9 (by decide)).trans extra.base,(hold 20 (by decide)).trans extra.page,
       (hold 25 (by decide)).trans extra.width,(hold 27 (by decide)).trans extra.space,
