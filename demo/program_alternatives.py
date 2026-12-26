@@ -5,6 +5,7 @@ about page availability. Review policy semantics, signature messages,
 transaction funding and relay separately before adopting a new leaf.
 """
 
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 
 import basic_zstd
@@ -18,6 +19,7 @@ from script_vm import ScriptFailure
 
 @dataclass(frozen=True)
 class Alternative:
+    method: str
     change: str
     schedule: ScheduleResult
     item: bytes = field(repr=False)
@@ -101,22 +103,21 @@ def _split_pairs(program, older):
     return None if overlaps else bytes(trial)
 
 
-def analyze_for_alternative(result: ScheduleResult) -> Alternative | None:
+def alternatives(result: ScheduleResult) -> Iterator[Alternative]:
     """Try one same-leaf encoding and two size-preserving layout changes.
 
-    Keep the original verdict intact. Return only a shorter-than-raw item
-    with a universal tape that decodes to the proposed program. None says
-    only that this bounded search found no such alternative.
+    Each suggestion is shorter than raw and has a universal tape. The
+    original verdict is independent of which suggestions are available.
     """
     program = result.program
     if len(program) <= WHOLE_LIMIT:
-        return None
+        return
     try:
         directory, _, marker = scan_program(program)
     except ScriptFailure:
-        return None
+        return
     if marker:
-        return None
+        return
 
     # Independent-page matches require no extra slots beyond execution.
     if result.scope == "execution and matches" and result.answer != "yes":
@@ -125,13 +126,13 @@ def analyze_for_alternative(result: ScheduleResult) -> Alternative | None:
             item = basic_zstd.encode_program(program)
             if item is not None:
                 checked = execution.checked_item(item[len(ZSTD):])
-                return Alternative("Use page-local matches", execution, checked)
+                yield Alternative("local", "Use page-local matches", execution, checked)
 
     if not directory.routines or any(directory.arities):
-        return None
-    for change, build in (
-        ("Split two-record batches", lambda: _split_pairs(program, set(result.older))),
-        ("Group independent routines by last call", lambda: _group_routines(program, directory)),
+        return
+    for method, change, build in (
+        ("split", "Split two-record batches", lambda: _split_pairs(program, set(result.older))),
+        ("group", "Group independent routines by last call", lambda: _group_routines(program, directory)),
     ):
         trial = build()
         if trial is None or trial == program:
@@ -142,5 +143,9 @@ def analyze_for_alternative(result: ScheduleResult) -> Alternative | None:
             continue
         candidate = analyze_zstd(trial)
         if candidate.item is not None:
-            return Alternative(change, candidate.schedule, candidate.item)
-    return None
+            yield Alternative(method, change, candidate.schedule, candidate.item)
+
+
+def analyze_for_alternative(result: ScheduleResult) -> Alternative | None:
+    """Prefer a same-leaf encoding. None means the bounded search found no candidate."""
+    return next(alternatives(result), None)

@@ -155,6 +155,43 @@ it authorizes, rebuild the commitment and review signatures, including
 Check expansion, work and relay for the actual transaction even when
 the leaf is unchanged.
 
+### Check a source file and choose a repack
+
+Use Node.js 20+, Python 3.14 with `compression.zstd` and a C compiler.
+Run these commands from the repository root. Set `PYTHON` if the
+interpreter is installed under a name other than `python3.14`.
+
+```sh
+node demo/schedule.mjs check program.reg --explain
+node demo/schedule.mjs suggest program.reg
+```
+
+Both commands leave the source alone. The first runs the stock schedule
+check. At a possible overflow, `--explain` lists the earlier pages,
+representative reads with source lines, and the last Zstd destination
+pages that need them. The static analysis may combine different paths.
+A work-limit fallback can report a page without a source location.
+The second command separately searches for alternatives.
+
+Choose a reported method explicitly. For example, if the last byte of a
+`BATCH` keeps a page live after returning from its second call, try
+`split`. To group independent routine bodies, choose `group`.
+
+```sh
+node demo/schedule.mjs repack program.reg trial.reg --using split
+node demo/schedule.mjs check trial.reg
+```
+
+Repacking writes new, canonical assembly. It can change labels and
+discard comments. The tool reassembles the output and checks every
+byte against the chosen layout before creating the file. It refuses to
+overwrite an existing file. Normal assembly and disassembly never call
+the optimizer. Review the new leaf before funding it.
+
+If `local` is offered, keep the original assembly and write the binary
+program item (including its selector and tape) with
+`node demo/schedule.mjs encode program.reg trial.bin --using local`.
+
 ### Laying out a large program
 
 Through 128 KiB the entire decoded program fits. Above that, picture
