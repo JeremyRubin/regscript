@@ -5,9 +5,8 @@ import BatchInvokeFields
 import Readers
 import Readers.Compact
 import Execution.Leaves
-import ZstdFseFirst
 import ZstdFseWireReject
-import Zstd.Build.Return
+import Zstd.Build.First
 import ZstdRawRun
 import ZstdRepeatVerdict
 import ZstdSequenceDirect

@@ -228,6 +228,36 @@ end
 
 end ZstdOp.Fse
 
+namespace ZstdOp.Block
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 1000000
+
+/-- The first compressed sequence table is a tail call to read_fse.
+    Instantiate its input from the original block bytes. Rejection
+    unwinds the block, and success reaches the next table with the
+    literal-length entries and the exact remaining input. -/
+theorem first_fse_agrees {domain : Nat → Prop} {w t : Registers} {m : RAM}
+    {s : Cpu} {fuel pc : Nat} {initial : Array Nat}
+    (hit : Link.AtPC text domain s fuel 8697 t (tableRAM w m))
+    (h : Input domain w) (link : w 1 = address pc) (call : FirstTable w m t 6833)
+    (mode : modeByte w m/64 = 2) (present : modeIndex w m < w 12)
+    (space : FirstStorage domain w m) (room : 512 ≤ initial.size)
+    (rom : Link.Rodata domain dataAddress rodata m)
+    (away : dataAddress+rodata.length ≤ sp w ∨ w 2 ≤ dataAddress) :
+    let decoded := Zstd.wireReadFse Zstd.bitRead (llInput w m) 9 36
+    Zstd.Header.Fse.invoke (llInput w m) 9 36 initial = some decoded ∧
+      Link.ThroughFills text domain (FirstReturn domain w t m pc decoded) s := by
+  obtain ⟨u,args,ret,reader⟩ := zstdFirstReader hit h call mode
+    (by have := space.bound; omega) rom away
+  have ready := call.readerSetup h args reader present space
+  obtain ⟨spec,run⟩ := Fse.read_fse_agrees ready.reader ready.storage reader ret
+    ready.nonnull ready.len ready.bytes (initial := initial) (by rw [ready.maxLog]; exact room)
+  rw [ready.maxLog,ready.alphabet] at spec run
+  exact ⟨spec,run.map fun _ back => call.readerReturn h link args present space back⟩
+
+end ZstdOp.Block
+
 run_cmd auditExecution (allowPlatform := true)
 
 end RegScript.RV64.SailProof
