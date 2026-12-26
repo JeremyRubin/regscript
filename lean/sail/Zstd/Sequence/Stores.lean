@@ -80,7 +80,8 @@ private theorem Installed.afterStates (row : Installed u work a i table) (h : Re
   intro p lo hi
   exact statesRAM.outside _ _ _ _ _ _ _ (by omega) (by omega)
 
-theorem TablesReady.slots (ready : TablesReady u m work t z tables input)
+theorem TablesReady.slots {setup : TableSetup u m}
+    (ready : TablesReady u m work t z tables input setup)
     (region : Region domain u m work) (ok : startExit u z = 825)
     (lowL : l < 2^64) (lowO : o < 2^64) (lowM : ml < 2^64) :
     StateSlots u work (statesRAM (startRAM u t z) (sp u) (u 10+24) l o ml) input tables l o ml := by

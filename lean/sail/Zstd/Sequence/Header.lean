@@ -37,6 +37,7 @@ theorem DirectStreamResult.initial {domain : Nat → Prop} {v : Registers} {m : 
     obtain ⟨tables,tail,left⟩ := pair
     obtain ⟨w,u,t,a,n,r,z,b,ctx,region,lit,num,ready,input,ok,load,rfl,hit⟩ := res
     obtain ⟨k,p,regs,run⟩ := ready.initial input ok load num hit
+    change Block.LoopRegs u p (v 10) (Block.matchRoom u (frameRAM v a)) _ at regs
     rw [Block.matchRoom,ctx.call.limit,lit] at regs
     exact ⟨w,u,t,a,n+k,r,z,p,ctx,region,lit,ready,input,ok,
       Block.firstStates.bounds count tables tail (u := u) (z := z) ready.cursor.len ok,regs,run⟩

@@ -13,7 +13,8 @@ set_option maxHeartbeats 200000
 
 variable {domain : Nat → Prop} {u t : Registers} {work : Nat} {m z : RAM} {q : SequenceStart}
 
-private theorem TablesReady.loopByte (ready : TablesReady u m work t z q.tables q.input)
+private theorem TablesReady.loopByte {setup : TableSetup u m}
+    (ready : TablesReady u m work t z q.tables q.input setup)
     (region : Region domain u m work) (p : Nat)
     (outside : p < sp u-320 ∨ u 10+24 ≤ p ∧ p < u 10+36) : loopRAM u t z q p = m p := by
   have := region.input.top
@@ -22,9 +23,10 @@ private theorem TablesReady.loopByte (ready : TablesReady u m work t z q.tables 
   rw [loopRAM, statesRAM.outside _ _ _ _ _ _ _ (by omega) (by omega),
     startRAM.outside _ _ _ _ (by omega) (by omega) (by omega),
     ready.stable p (by omega) (by omega) (by omega) (by omega)]
-  exact (tableRAM.scratch u m).outside region.input.space p (by omega)
+  exact setup.outside region.input.space p (by omega)
 
-theorem TablesReady.loopROM (ready : TablesReady u m work t z q.tables q.input)
+theorem TablesReady.loopROM {setup : TableSetup u m}
+    (ready : TablesReady u m work t z q.tables q.input setup)
     (region : Region domain u m work) : Link.Rodata domain dataAddress rodata (loopRAM u t z q) := by
   refine ⟨region.rom.mapped,?_⟩
   intro i hi
@@ -32,7 +34,8 @@ theorem TablesReady.loopROM (ready : TablesReady u m work t z q.tables q.input)
   rw [ready.loopByte (q := q) region _ (.inl (by omega))]
   exact region.rom.bytes i hi
 
-theorem TablesReady.loopRecent (ready : TablesReady u m work t z q.tables q.input)
+theorem TablesReady.loopRecent {setup : TableSetup u m}
+    (ready : TablesReady u m work t z q.tables q.input setup)
     (region : Region domain u m work) :
     readLE (loopRAM u t z q) 4 (u 10+24) = readLE m 4 (u 10+24) ∧
     readLE (loopRAM u t z q) 4 (u 10+28) = readLE m 4 (u 10+28) ∧

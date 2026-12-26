@@ -1,5 +1,6 @@
 import Zstd.Sequence.CallsCode
 import ZstdSequenceModes
+import Zstd.Huffman.SequenceState
 
 /-! After LL, x19 and x21 become the two table pointers. The first
     add uses 2047, the largest signed positive immediate, and the
@@ -48,10 +49,11 @@ private theorem shared (h : Input domain u) (fixed : Fixed u v) (frame : v 18 = 
   rw [frame,fixed.stack]
   exact ⟨Nat.mod_eq_of_lt (h.fits 10),Nat.mod_eq_of_lt (by omega)⟩
 
-theorem NextCall.offset (h : Input domain u) (first : FirstTable u m t 6833)
+theorem NextCall.offset {n : Nat} (h : Input domain u)
+    (first : Sequences.TableCall u t m mp n count mode 6833)
     (same : Preserved t v) (bound : readLE m 8 (u 10)+2048 < 2^64) :
     NextCall u (put (offsetArgs rv v b) 1 (address ret)) (readLE m 8 (u 10))
-      (u 11+modeIndex u m) (sequenceCount u m) (matchRoom u m) 1 (b/16%4) ret := by
+      mp count (u 14-n) 1 (b/16%4) ret := by
   have fixed := first.toFixed.keep same
   have frame := (same 18 rfl).trans first.frame
   have ptr := (same 9 rfl).trans first.work

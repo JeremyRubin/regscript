@@ -37,7 +37,6 @@ theorem tableBounds {index : Nat} (ok : index < 3) :
 
 structure Region (domain : Nat → Prop) (u : Registers) (m : RAM) (work : Nat) : Prop where
   input : Input domain u
-  present : modeIndex u m < u 12
   room : 320 ≤ sp u
   stack : Mapped domain 320 (sp u-320)
   rom : Link.Rodata domain dataAddress rodata m
@@ -52,10 +51,23 @@ structure Region (domain : Nat → Prop) (u : Registers) (m : RAM) (work : Nat) 
   data : u 10+37 ≤ u 11
   separate : work+5120 ≤ u 11 ∨ u 11+u 12 ≤ work
 
-def Stable (u : Registers) (m : RAM) (work : Nat) (z : RAM) : Prop :=
+/-- The sequence tables start with a suffix cursor and a saved mode
+    byte offset. The preceding literal parser determines the cursor RAM. -/
+structure TableSetup (u : Registers) (m : RAM) where
+  ram : RAM
+  offset : Nat
+  count : Nat
+  literals : Nat
+  outside : 848 ≤ u 2 → ∀ p, p < sp u ∨ u 2 ≤ p → ram p = m p
+
+def TableSetup.plain (u : Registers) (m : RAM) : TableSetup u m :=
+  ⟨tableRAM u m,modeIndex u m,sequenceCount u m,literalCount u m,(tableRAM.scratch u m).outside⟩
+
+def Stable (u : Registers) (m : RAM) (work : Nat) (z : RAM)
+    (setup : TableSetup u m := .plain u m) : Prop :=
   ∀ i, (i < sp u-320 ∨ sp u ≤ i) → (i < sp u+192 ∨ sp u+208 ≤ i) →
     (i < u 10+12 ∨ u 10+24 ≤ i) → (i < work ∨ work+5120 ≤ i) →
-    z i = tableRAM u m i
+    z i = setup.ram i
 
 structure Cursor (u : Registers) (m : RAM) (input : ByteArray) : Prop where
   bound : input.size ≤ u 12
@@ -96,7 +108,7 @@ theorem DirectFirst.region (ctx : DirectFirst domain v m w u t a)
   have := ctx.call.sp
   have := ctx.endPtr
   have := ctx.input.top
-  refine ⟨ctx.input,ctx.present,ctx.layout.space.room,ctx.layout.space.stack,ctx.layout.rom,
+  refine ⟨ctx.input,ctx.layout.space.room,ctx.layout.space.stack,ctx.layout.rom,
     by have := space.below; omega,ctx.layout.space.frame,?_,?_,?_,by omega,space.table,
     space.dest,?_,?_⟩
   · exact fun i lo hi => h.localStack i (by omega) (by omega)

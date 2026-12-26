@@ -18,20 +18,21 @@ set_option maxHeartbeats 1000000
 
 namespace Block
 
-def TableFailed (domain : Nat → Prop) (u : Registers) (m : RAM) (work : Nat) (s : Cpu) :=
-  ∃ fuel v z, Fixed u v ∧ Stable u m work z ∧ Link.AtPC text domain s fuel (6833+502) v z
+def TableFailed (domain : Nat → Prop) (u : Registers) (m : RAM) (work : Nat) (s : Cpu)
+    (setup : TableSetup u m := .plain u m) :=
+  ∃ fuel v z, Fixed u v ∧ Stable u m work z setup ∧ Link.AtPC text domain s fuel (6833+502) v z
 
 def AfterTable (domain : Nat → Prop) (u : Registers) (m : RAM) (work : Nat)
-    (r : Registers) (a : RAM) (index pc : Nat) (decoded : Option (Zstd.Table × ByteArray))
+    (setup : TableSetup u m) (r : Registers) (a : RAM) (index pc : Nat) (decoded : Option (Zstd.Table × ByteArray))
     (s : Cpu) :=
   match decoded with
-  | none => TableFailed domain u m work s
+  | none => TableFailed domain u m work s setup
   | some (table,rest) => ∃ fuel v z, Preserved r v ∧
       Link.AtPC text domain s fuel (pc+1) v z ∧ Table.Kept r a z ∧
-      Stable u m work z ∧ Cursor u z rest ∧ Installed u work z index table
+      Stable u m work z setup ∧ Cursor u z rest ∧ Installed u work z index table
 
 variable {domain : Nat → Prop} {s : Cpu} {u r v : Registers} {m a z : RAM}
-  {input : ByteArray} {work index pc fuel : Nat} {parse : Table.Parser}
+  {setup : TableSetup u m} {input : ByteArray} {work index pc fuel : Nat} {parse : Table.Parser}
 
 private theorem checkStatus (link : pc = 6833+165 ∨ pc = 6833+177 ∨ pc = 6833+188)
     (hit : Link.AtPC text domain s fuel pc v z) :
@@ -50,10 +51,10 @@ private theorem checkStatus (link : pc = 6833+165 ∨ pc = 6833+177 ∨ pc = 683
 theorem Destination.step (dst : Destination u r work index) (h : Region domain u m work)
     (run : Table.Executes parse) (idx : index < 3) (mode : r 14 < 4)
     (link : r 1 = address pc) (ret : pc = 6833+165 ∨ pc = 6833+177 ∨ pc = 6833+188)
-    (stable : Stable u m work a) (cur : Cursor u a input)
+    (stable : Stable u m work a setup) (cur : Cursor u a input)
     (hit : Link.AtPC text domain s fuel 8697 r a) :
     Link.ThroughFills text domain
-      (AfterTable domain u m work r a index pc (parse index (r 14) input)) s := by
+      (AfterTable domain u m work setup r a index pc (parse index (r 14) input)) s := by
   have call := run (dst.site h idx stable cur hit) link mode hit
   rw [dst.kind] at call
   apply call.map

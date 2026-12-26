@@ -15,21 +15,22 @@ set_option maxHeartbeats 600000
 variable {domain : Nat → Prop} {s : Cpu} {u t v : Registers} {m a : RAM}
   {fuel work mp count room mode b : Nat}
 
-theorem zstdOffsetCall (hit : Link.AtPC text domain s fuel (6833+166) v a)
-    (input : Input domain u) (call : FirstTable u m t 6833) (same : Preserved t v)
-    (present : modeIndex u m < u 12)
-    (byte : readLE a 1 (u 11+modeIndex u m) = modeByte u m)
+theorem zstdOffsetCall {n offset : Nat} (hit : Link.AtPC text domain s fuel (6833+166) v a)
+    (input : Input domain u) (call : Sequences.TableCall u t m (u 11+offset) n count mode 6833)
+    (same : Preserved t v)
+    (present : offset < u 12)
+    (byte : readLE a 1 (u 11+offset) = b)
     (bound : readLE m 8 (u 10)+2048 < 2^64) :
-    ∃ r, NextCall u r (readLE m 8 (u 10)) (u 11+modeIndex u m)
-        (sequenceCount u m) (matchRoom u m) 1 (modeByte u m/16%4) (6833+177) ∧
+    ∃ r, NextCall u r (readLE m 8 (u 10)) (u 11+offset)
+        count (u 14-n) 1 (b/16%4) (6833+177) ∧
       Link.AtPC text domain s (fuel+11) 8697 r a := by
   have := input.range
-  have mapped : Mapped domain 1 (u 11+modeIndex u m) :=
+  have mapped : Mapped domain 1 (u 11+offset) :=
     fun i lo hi => input.source i (by omega) (by omega)
-  have addr : rv.plus (v 20) 0 = u 11+modeIndex u m := by
+  have addr : rv.plus (v 20) 0 = u 11+offset := by
     rw [same 20 rfl,call.modes]
     exact Nat.mod_eq_of_lt (by omega)
-  have setup : Link.AtPC text domain s (fuel+9) (6833+175) (offsetArgs rv v (modeByte u m)) a := by
+  have setup : Link.AtPC text domain s (fuel+9) (6833+175) (offsetArgs rv v b) a := by
     apply hit.then_segment verifier_image (by decide)
     change Link.Reaches domain (runSegment code rv 9 (6833+166) v) a _
     rw [zstd_table_calls.offsets,addr]

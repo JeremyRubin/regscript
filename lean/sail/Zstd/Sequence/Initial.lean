@@ -73,7 +73,8 @@ structure LoopRegs (u v : Registers) (work room : Nat) (q : SequenceStart) : Pro
 variable {domain : Nat → Prop} {s : Cpu} {u t v r : Registers} {m z : RAM}
   {tables : ThreeTables} {tail : ByteArray} {work count fuel : Nat}
 
-private theorem TablesReady.prepare (ready : TablesReady u m work t z tables tail)
+private theorem TablesReady.prepare {setup : TableSetup u m}
+    (ready : TablesReady u m work t z tables tail setup)
     (h : StartInput domain u t z) (ok : startExit u z = 825)
     (load : StartReady u t z v)
     (keep : LookKept v r)
@@ -112,12 +113,13 @@ private theorem TablesReady.prepare (ready : TablesReady u m work t z tables tai
   intro i hi
   rw [startBase,ready.cursor.ptr,ready.cursor.bytes i hi]
 
-theorem TablesReady.initial (ready : TablesReady u m work t z tables tail)
+theorem TablesReady.initial {setup : TableSetup u m}
+    (ready : TablesReady u m work t z tables tail setup)
     (h : StartInput domain u t z) (ok : startExit u z = 825)
-    (load : StartReady u t z v) (num : sequenceCount u m = count)
+    (load : StartReady u t z v) (num : setup.count = count)
     (hit : Link.AtPC text domain s fuel (6833+825) v (startRAM u t z)) :
     let q := firstStates count (tables,tail,startLeft u z)
-    ∃ k b, LoopRegs u b work (matchRoom u m) q ∧
+    ∃ k b, LoopRegs u b work (u 14-setup.literals) q ∧
       Link.AtPC text domain s (fuel+k) (6833+958) b (loopRAM u t z q) := by
   intro q
   obtain ⟨k,r,value,keep,path⟩ := load.look h ok hit

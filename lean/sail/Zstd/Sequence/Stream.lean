@@ -21,7 +21,8 @@ def startStream (decoded : ThreeTables × ByteArray) : Option (ThreeTables × By
   return (tables,tail,left)
 
 theorem TablesReady.stream {u r : Registers} {m z : RAM} {work : Nat}
-    {tables : ThreeTables} {tail : ByteArray} (ready : TablesReady u m work r z tables tail) :
+    {tables : ThreeTables} {tail : ByteArray} {setup : TableSetup u m}
+    (ready : TablesReady u m work r z tables tail setup) :
     startStream (tables,tail) =
       if startExit u z = 825 then some (tables,tail,startLeft u z) else none := by
   simp only [ready.startWire]

@@ -20,7 +20,9 @@ private theorem TablesReady.literalByte (ready : TablesReady u m work t z q.tabl
   have := region.above
   rw [loopRAM, statesRAM.outside _ _ _ _ _ _ _ (by omega) (by omega),
     startRAM.outside _ _ _ _ (by omega) (by omega) (by omega),
-    ready.stable p (by omega) (by omega) (by omega) (by omega), tableRAM,
+    ready.stable p (by omega) (by omega) (by omega) (by omega)]
+  change tableRAM u m p = _
+  rw [tableRAM,
     store_outside _ _ _ _ _ (by omega), store_outside _ _ _ _ _ (by omega)]
 
 theorem TablesReady.literalFields (ready : TablesReady u m work t z q.tables q.input)
@@ -28,7 +30,7 @@ theorem TablesReady.literalFields (ready : TablesReady u m work t z q.tables q.i
     readLE (loopRAM u t z q) 8 (sp u+96) = u 11+width u m ∧
     readLE (loopRAM u t z q) 4 (sp u+104) = kind (byte u m) ∧
     readLE (loopRAM u t z q) 4 (sp u+108) = literalCount u m := by
-  have present := region.present
+  have present : modeIndex u m < u 12 := ready.present
   unfold modeIndex used at present
   obtain ⟨ptr,tag,count⟩ := prepared.fields (m := m) region.input (by omega)
   refine ⟨(read_same _ _ ?_).trans ptr, (read_same _ _ ?_).trans tag, (read_same _ _ ?_).trans count⟩

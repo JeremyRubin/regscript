@@ -14,7 +14,8 @@ set_option maxHeartbeats 1000000
 variable {domain : Nat → Prop} {u v : Registers} {m z : RAM}
   {work i : Nat} {tables : ThreeTables} {tail : ByteArray} {table : Zstd.Table}
 
-theorem TablesReady.startInput (ready : TablesReady u m work v z tables tail)
+theorem TablesReady.startInput {setup : TableSetup u m}
+    (ready : TablesReady u m work v z tables tail setup)
     (h : Region domain u m work) (bound : u 12 ≤ 131072) :
     StartInput domain u v z := by
   have := ready.cursor.bound
@@ -61,7 +62,8 @@ private theorem Cursor.afterStart (cur : Cursor u z tail) (h : Region domain u m
   intro j hi
   rw [startRAM.outside u v z _ (by omega) (by omega) (by omega), cur.bytes j hi]
 
-theorem TablesReady.startTables (ready : TablesReady u m work v z tables tail)
+theorem TablesReady.startTables {setup : TableSetup u m}
+    (ready : TablesReady u m work v z tables tail setup)
     (h : Region domain u m work) :
     Cursor u (startRAM u v z) tail ∧
     Installed u work (startRAM u v z) 0 tables.ll ∧
@@ -70,12 +72,14 @@ theorem TablesReady.startTables (ready : TablesReady u m work v z tables tail)
   ⟨ready.cursor.afterStart h, ready.ll.afterStart h (by decide),
     ready.off.afterStart h (by decide), ready.ml.afterStart h (by decide)⟩
 
-theorem TablesReady.startWidth_eq (ready : TablesReady u m work v z tables tail) :
+theorem TablesReady.startWidth_eq {setup : TableSetup u m}
+    (ready : TablesReady u m work v z tables tail setup) :
     startWidth u z = tables.ll.log + tables.off.log + tables.ml.log := by
   rw [← ready.ll.log, ← ready.off.log, ← ready.ml.log]
   rfl
 
-theorem TablesReady.startWire (ready : TablesReady u m work v z tables tail) :
+theorem TablesReady.startWire {setup : TableSetup u m}
+    (ready : TablesReady u m work v z tables tail setup) :
     startExit u z = 825 ↔ Zstd.startBits tail = some (startLeft u z) ∧
       tables.ll.log + tables.off.log + tables.ml.log ≤ startLeft u z := by
   rw [← ready.startWidth_eq]
@@ -83,7 +87,8 @@ theorem TablesReady.startWire (ready : TablesReady u m work v z tables tail) :
   intro j valid
   rw [startBase,ready.cursor.ptr,ready.cursor.bytes j valid]
 
-theorem TablesReady.startWords (ready : TablesReady u m work v z tables tail)
+theorem TablesReady.startWords {setup : TableSetup u m}
+    (ready : TablesReady u m work v z tables tail setup)
     (h : Region domain u m work) (live : startSize u z ≠ 0) :
     readLE (startRAM u v z) 8 (sp u+48) = work+3072 ∧
     readLE (startRAM u v z) 8 (sp u+56) = work+2048 ∧

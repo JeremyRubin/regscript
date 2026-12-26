@@ -17,7 +17,8 @@ set_option maxHeartbeats 500000
 variable {domain : Nat → Prop} {s : Cpu} {u t v : Registers} {m a z : RAM}
   {q : SequenceStart} {room work fuel : Nat}
 
-theorem TablesReady.initialSlots (ready : TablesReady u m work t z q.tables q.input)
+theorem TablesReady.initialSlots {setup : TableSetup u m}
+    (ready : TablesReady u m work t z q.tables q.input setup)
     (region : Region domain u m work) (ok : startExit u z = 825) (bounds : q.Bounds) :
     StateSlots u work (loopRAM u t z q) q.input q.tables q.ll q.off q.ml :=
   ready.slots region ok
