@@ -1,7 +1,7 @@
 import SourceRoute
 import SourceTables
 
-/-! In deque mode a zero selector indexes a table of 16 lengths.
+/-! A zero selector indexes a table of 16 lengths.
   The ordinal selector returns a one-byte span into the machine
   only when a loop is active. -/
 namespace RegScript.RV64.SailProof.SourceOp
@@ -17,57 +17,53 @@ variable {domain : Nat → Prop} {v w t u : Registers} {s : Cpu} {m a : RAM}
 variable {flag : Nat}
 
 private theorem index (selector : w 11 = sel.toNat) :
-    rv.plus (tableRegs rv w 10) 0 = 0x1b3cc+2*(sel.toNat%16) := by
+    rv.plus (tableRegs rv w 10) 0 = 0x194dc+2*(sel.toNat%16) := by
   have formula (op : Alu) : tableRegs op w 10 =
-      op.plus (op.plus 0x1b000 0x3cc) (op.left (op.mask (w 11) 15) 1) := rfl
+      op.plus (op.plus 0x19000 0x4dc) (op.left (op.mask (w 11) 15) 1) := rfl
   rw [formula, selector]
   exact (show ∀ i : Fin 256,
-    rv.plus (rv.plus 0x1b3cc (rv.left (rv.mask i.val 15) 1)) 0 =
-      0x1b3cc+2*(i.val%16) by decide +kernel) sel.toFin
+    rv.plus (rv.plus 0x194dc (rv.left (rv.mask i.val 15) 1)) 0 =
+      0x194dc+2*(i.val%16) by decide +kernel) sel.toFin
 
 theorem Code.zeroSpan (code : Code (loadLinked text 0) source) (image : Link.Image text)
-    (hit : Selected text domain s v m sel (source+50)) (abi : Args v pc sel)
-    (mapped : Mapped domain 8 (v 10+352)) (value : readLE m 8 (v 10+352) = pool)
-    (live : pool ≠ 0) (data : Tables domain m) :
-    Back text domain s v pc 1 (output v 0x1b2cc (RestrictedC.zeroLength sel.toNat) m) := by
+    (hit : Selected text domain s v m sel (source+36)) (abi : Args v pc sel)
+    (data : Tables domain m) :
+    Back text domain s v pc 1 (output v 0x193dc (RestrictedC.zeroLength sel.toNat) m) := by
   obtain ⟨fuel, w, f, entry⟩ := hit
-  have := abi.machine
-  let t := put w 10 pool
-  have next : Link.AtPC text domain s (fuel+2) (source+52) t m := by
+  let t := put (tableRegs rv w) 10 (RestrictedC.zeroLength sel.toNat)
+  have result : Link.AtPC text domain s (fuel+6) (source+42) t m := by
     apply entry.then_segment image (by decide)
-    rw [code.pool, f.machine,
-      show rv.plus (v 10) 352 = v 10+352 from Nat.mod_eq_of_lt (by omega)]
-    refine Link.Reaches.load mapped value ?_
-    rw [if_neg live]
-    exact Link.Reaches.tail _ _ _ _
-  let u := put (tableRegs rv t) 11 (RestrictedC.zeroLength sel.toNat)
-  have result : Link.AtPC text domain s (fuel+2+7) (source+114) u m := by
-    apply next.then_segment image (by decide)
     rw [code.table]
     dsimp only
-    rw [index (w := t) f.selector]
+    rw [index f.selector]
     obtain ⟨ok, len⟩ := data.length sel
     exact Link.Reaches.load ok len (Link.Reaches.tail _ _ _ _)
+  let u := put (put t 11 0x19000) 11 0x193dc
   have saved : Preserved v u := by
-    unfold u tableRegs t
-    iterate 7 refine Preserved.trans ?_ (.put_reg _ _ _ rfl)
+    unfold u t tableRegs
+    iterate 8 refine Preserved.trans ?_ (.put_reg _ _ _ rfl)
     exact f.saved
-  exact code.writeSpan image (result.then_tail image (by decide) (code.zeroPtr u))
-    abi ((saved.trans (.put_reg _ _ _ rfl)).trans (.put_reg _ _ _ rfl)) f.dest rfl rfl
+  have := abi.room
+  refine ⟨fuel+6+2+4, put u 10 1, saved.trans (.put_reg _ _ _ rfl), rfl, ?_⟩
+  apply (result.then_tail image (by decide) (code.zeroPtr t)).then_segment image (by decide)
+  rw [code.zeroWrite, abi.target saved, dispatch_zero, show put (put t 11 0x19000) 11 0x193dc 13 = v 12 from f.dest,
+    show rv.plus (v 12) 0 = v 12 from Nat.mod_eq_of_lt (by omega),
+    show rv.plus (v 12) 8 = v 12+8 from Nat.mod_eq_of_lt (by omega)]
+  exact Link.Reaches.store rfl (Link.Reaches.store rfl (Link.Reaches.tail _ _ _ _))
 
 theorem Code.loopIndex (code : Code (loadLinked text 0) source) (image : Link.Image text)
-    (hit : Selected text domain s v m sel (source+65)) (abi : Args v pc sel)
-    (mapped : Mapped domain 1 (v 10+73)) (value : readLE m 1 (v 10+73) = flag) :
+    (hit : Selected text domain s v m sel (source+66)) (abi : Args v pc sel)
+    (mapped : Mapped domain 1 (v 10+65)) (value : readLE m 1 (v 10+65) = flag) :
     if flag = 0 then Back text domain s v pc 0 m
-    else Back text domain s v pc 1 (output v (v 10+72) 1 m) := by
+    else Back text domain s v pc 1 (output v (v 10+64) 1 m) := by
   obtain ⟨fuel, w, f, entry⟩ := hit
   have := abi.machine
   let t := put w 11 flag
   have next : Link.AtPC text domain s (fuel+2)
-      (if flag = 0 then source+141 else source+67) t m := by
+      (if flag = 0 then source+158 else source+68) t m := by
     apply entry.then_segment image (by decide)
     rw [code.active, f.machine,
-      show rv.plus (v 10) 73 = v 10+73 from Nat.mod_eq_of_lt (by omega)]
+      show rv.plus (v 10) 65 = v 10+65 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load mapped value ?_
     split <;> exact Link.Reaches.tail _ _ _ _
   have saved : Preserved v t := f.saved.trans (.put_reg _ _ _ rfl)
@@ -79,7 +75,7 @@ theorem Code.loopIndex (code : Code (loadLinked text 0) source) (image : Link.Im
   rw [if_neg live] at next
   refine code.oneByte image (next.then_tail image (by decide) (code.current rv t)) abi
     ((saved.trans (.put_reg _ _ _ rfl)).trans (.put_reg _ _ _ rfl)) f.dest ?_ rfl
-  change rv.plus (t 10) 72 = _
+  change rv.plus (t 10) 64 = _
   rw [show t 10 = v 10 from f.machine]
   exact Nat.mod_eq_of_lt (by omega)
 

@@ -33,7 +33,7 @@ private theorem shadowTarget (small : sel.toNat < 15) (space : shadow+7830 ≤ 2
 
 theorem RegisterCode.modified (code : RegisterCode (loadLinked text 0) source)
     (common : Code (loadLinked text 0) source) (image : Link.Image text)
-    (entry : Link.AtPC text domain s fuel (source+9) w m) (abi : Args v pc sel)
+    (entry : Link.AtPC text domain s fuel (source+8) w m) (abi : Args v pc sel)
     (fields : Fields v w sel) (deque : w 12 = pool) (small : sel.toNat < 15)
     (room : pool+1876 ≤ 2^64) (ptr : Mapped domain 8 (pool+1864))
     (addressOf : readLE m 8 (pool+1864) = shadow)
@@ -42,7 +42,7 @@ theorem RegisterCode.modified (code : RegisterCode (loadLinked text 0) source)
     Back text domain s v pc 1 (output v (CellWrite.payload shadow sel.toNat) len m) := by
   obtain ⟨slot, address⟩ := shadowTarget (len := len) small space fields.selector
   let u := loadedShadow rv w shadow len
-  have hit : Link.AtPC text domain s (fuel+10) (source+116) u m := by
+  have hit : Link.AtPC text domain s (fuel+9) (source+17) u m := by
     apply entry.then_segment image (by decide)
     rw [code.shadow, deque, show rv.plus pool 1864 = pool+1864 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load ptr addressOf ?_

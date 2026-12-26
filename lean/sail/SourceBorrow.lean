@@ -52,18 +52,18 @@ theorem Borrow.one (fits : p+1 < 2^64) (mapped : Mapped domain 1 p)
   | succ i => simp at read
 
 theorem Tables.small (data : Tables domain m) (i : Nat) (bound : i < 16) :
-    Borrow domain m (0x1b2bc + i) [i.toUInt8] := by
+    Borrow domain m (0x193cc + i) [i.toUInt8] := by
   obtain ⟨mapped, value⟩ := data.literal ⟨i, bound⟩
   apply Borrow.one (by omega) mapped
   exact value.trans (by simp [Nat.mod_eq_of_lt (show i < 256 by omega)])
 
 theorem Tables.zeroSpan (data : Tables domain m) (n : Nat) (bound : n ≤ 256) :
-    Borrow domain m 0x1b2cc (List.replicate n 0) := by
+    Borrow domain m 0x193dc (List.replicate n 0) := by
   constructor
   · rw [List.length_replicate]; omega
   · intro k lo hi
     rw [List.length_replicate] at hi
-    have mapped := (data.zeros ⟨k-0x1b2cc, by omega⟩).1
+    have mapped := (data.zeros ⟨k-0x193dc, by omega⟩).1
     dsimp only at mapped
     exact mapped k (by omega) (by omega)
   intro i b read

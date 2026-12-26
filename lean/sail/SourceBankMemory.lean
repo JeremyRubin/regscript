@@ -29,7 +29,7 @@ structure Cells (domain : Nat → Prop) (m : RAM) (machine out row arena lengths
 
 structure Banks (domain : Nat → Prop) (m : RAM) (v : Registers) (pool lengths arena : Nat)
     (banks : List ReleaseMachine.Bank) : Prop where
-  pointer : readLE m 8 (v 10+352) = pool
+  pointer : readLE m 8 (v 10+344) = pool
   room : pool+1592 ≤ 2^64
   mapped : Mapped domain 1592 pool
   count : readLE m 4 (pool+1540) = banks.length
@@ -41,15 +41,15 @@ structure Banks (domain : Nat → Prop) (m : RAM) (v : Registers) (pool lengths 
 
 def ReadySlot (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
     (m : RAM) (source row arena lengths forward : Nat) :=
-  ∃ fuel w, Lookup v w row arena lengths forward ∧
-    Link.AtPC text domain s fuel (source+93) w m
+  ∃ loop fuel w, Lookup loop v w row arena lengths forward ∧
+    Link.AtPC text domain s fuel (source+rowStart loop) w m
 
 theorem Cells.read (cells : Cells domain m (v 10) (v 12) row arena lengths bank b first)
     (code : SlotCode (loadLinked text 0) source) (image : Link.Image text)
     (abi : Args v pc sel) (ready : ReadySlot text domain s v m source row arena lengths forward)
     (live : forward < bank.values.length) :
     Reads text domain s v pc m bank.values[forward]? := by
-  obtain ⟨_, _, fields, hit⟩ := ready
+  obtain ⟨_, _, _, fields, hit⟩ := ready
   have stored := cells.values forward _ (List.getElem?_eq_getElem live)
   rw [List.getElem?_eq_getElem live]
   exact code.read image hit abi fields cells.data live stored

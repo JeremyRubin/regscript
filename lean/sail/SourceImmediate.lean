@@ -39,17 +39,17 @@ theorem Immediate.release (h : Immediate sel) (ord : Option Nat) (st : ReleaseMa
   rfl
 
 structure Inputs (domain : Nat → Prop) (v : Registers) (m : RAM) (ord : Option Nat) : Prop where
-  machine : Mapped domain 360 (v 10)
-  deque : readLE m 8 (v 10+352) ≠ 0
-  active : readLE m 1 (v 10+73) = 0 ↔ ord = none
-  ordinal : ∀ i, ord = some i → readLE m 1 (v 10+72) = i
+  machine : Mapped domain 352 (v 10)
+  deque : readLE m 8 (v 10+344) ≠ 0
+  active : readLE m 1 (v 10+65) = 0 ↔ ord = none
+  ordinal : ∀ i, ord = some i → readLE m 1 (v 10+64) = i
   constants : Tables domain m
-  away : v 12+16 ≤ v 10 ∨ v 10+360 ≤ v 12
-  safe : v 12+16 ≤ 0x1b2bc ∨ 0x1b3cc ≤ v 12
-  meter : v 10+24 ≤ 0x1b2bc ∨ 0x1b3cc ≤ v 10+16
+  away : v 12+16 ≤ v 10 ∨ v 10+352 ≤ v 12
+  safe : v 12+16 ≤ 0x193cc ∨ 0x194dc ≤ v 12
+  meter : v 10+24 ≤ 0x193cc ∨ 0x194dc ≤ v 10+16
 
 theorem Inputs.current (data : Inputs domain v m (some len)) (abi : Args v pc sel) :
-    Borrow domain (output v (v 10+72) 1 m) (v 10+72) [len.toUInt8] := by
+    Borrow domain (output v (v 10+64) 1 m) (v 10+64) [len.toUInt8] := by
   have := abi.machine
   have := data.away
   have eq := data.ordinal len rfl
@@ -83,10 +83,9 @@ theorem Code.immediate (code : Code (loadLinked text 0) source) (image : Link.Im
   split
   · rename_i zeros
     rw [if_pos zeros] at route
-    have result := code.zeroSpan image route abi
-      (fun k lo hi => data.machine k (by omega) (by omega)) rfl data.deque data.constants
+    have result := code.zeroSpan image route abi data.constants
     have bound := RestrictedC.zeroLength_bound sel.toNat
-    refine ⟨0x1b2cc, ?_, (data.constants.zeroSpan _ bound).stored ?_, ?_⟩
+    refine ⟨0x193dc, ?_, (data.constants.zeroSpan _ bound).stored ?_, ?_⟩
     · rwa [List.length_replicate]
     · rw [List.length_replicate]; omega
     unfold MeterClear

@@ -19,31 +19,31 @@ variable {banks : List ReleaseMachine.Bank} {b : ReleaseDirectory.Bank}
   {row i : Nat}
 variable {loop : Bool}
 
-structure Descriptor (v w : Registers) (pool row : Nat) : Prop where
+structure Descriptor (loop : Bool) (v w : Registers) (pool row : Nat) : Prop where
   saved : Preserved v w
-  base : w 12 = pool
+  base : w (if loop then 11 else 10) = pool
   dest : w 13 = v 12
-  descriptor : w 14 = row
+  descriptor : w 12 = row
 
 def AgeAt (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
     (m : RAM) (pool row source count age : Nat) (loop : Bool) :=
-  ∃ fuel w, Descriptor v w pool row ∧ w (if loop then 11 else 10) = count ∧
+  ∃ fuel w, Descriptor loop v w pool row ∧ w (if loop then 14 else 11) = count ∧
     w (if loop then 10 else 15) = age ∧
-    Link.AtPC text domain s fuel (source + if loop then 136 else 89) w m
+    Link.AtPC text domain s fuel (source + if loop then 134 else 93) w m
 
 private def offsetRegs (op : Alu) (w : Registers) (loop : Bool) (lengths arena : Nat) :=
   let i := op.xor (w (if loop then 10 else 15)) (2^64-1)
-  let t := put w (if loop then 10 else 11) i
-  let u := put (put t 15 lengths) 12 arena
-  put u 11 (op.plus (w (if loop then 11 else 10)) i)
+  let t := put w (if loop then 10 else 15) i
+  let u := put (put t (if loop then 15 else 14) lengths) (if loop then 11 else 16) arena
+  put u (if loop then 14 else 11) (op.plus (w (if loop then 14 else 11)) i)
 
 private theorem offsetStep (code : BankCode (loadLinked text 0) source)
     (op : Alu) (w : Registers) (loop : Bool) :
-    runSegment (loadLinked text 0) op (if loop then 5 else 4)
-      (source + if loop then 136 else 89) w =
-    .read 8 (op.plus (w 12) 1560) fun lengths =>
-    .read 8 (op.plus (w 12) 1584) fun arena =>
-      .tail (address (source+93)) (offsetRegs op w loop lengths arena) := by
+    runSegment (loadLinked text 0) op 4
+      (source + if loop then 134 else 93) w =
+    .read 8 (op.plus (w (if loop then 11 else 10)) 1560) fun lengths =>
+    .read 8 (op.plus (w (if loop then 11 else 10)) 1584) fun arena =>
+      .tail (address (source+rowStart loop)) (offsetRegs op w loop lengths arena) := by
   cases loop
   · exact code.offset op w
   exact code.forward op w
@@ -57,19 +57,19 @@ theorem BankCode.toSlot (code : BankCode (loadLinked text 0) source) (image : Li
   let t := offsetRegs rv w loop lengths arena
   have saved : Preserved v t := by
     unfold t offsetRegs
-    iterate 3 refine Preserved.trans ?_ (.put_reg _ _ _ rfl)
-    cases loop <;> exact fields.saved.trans (.put_reg _ _ _ rfl)
-  have pos (op : Alu) : offsetRegs op w loop lengths arena 11 =
-      op.plus (w (if loop then 11 else 10))
-        (op.xor (w (if loop then 10 else 15)) (2^64-1)) := rfl
-  have index : t 11 = count-1-age := by
-    rw [show t 11 = _ from pos rv, n, i, newest small live]
-  refine ⟨fuel+(if loop then 5 else 4), t, ⟨saved, index, rfl, ?_, ?_, rfl⟩, ?_⟩
-  · unfold t
-    cases loop <;> exact fields.dest
-  · unfold t
-    cases loop <;> exact fields.descriptor
-  apply entry.then_segment image (by cases loop <;> decide)
+    cases loop <;> (iterate 4 refine Preserved.trans ?_ (.put_reg _ _ _ rfl)
+                    exact fields.saved)
+  have pos (op : Alu) : offsetRegs op w loop lengths arena (if loop then 14 else 11) =
+      op.plus (w (if loop then 14 else 11))
+        (op.xor (w (if loop then 10 else 15)) (2^64-1)) := by cases loop <;> rfl
+  have index : t (if loop then 14 else 11) = count-1-age := by
+    rw [show t (if loop then 14 else 11) = _ from pos rv, n, i, newest small live]
+  refine ⟨loop, fuel+4, t, ⟨saved, index, ?_, ?_, ?_, ?_⟩, ?_⟩
+  · cases loop <;> rfl
+  · cases loop <;> exact fields.dest
+  · cases loop <;> exact fields.descriptor
+  · cases loop <;> rfl
+  apply entry.then_segment image (by decide)
   rw [offsetStep code, fields.base,
     show rv.plus pool 1560 = pool+1560 from Nat.mod_eq_of_lt (by omega),
     show rv.plus pool 1584 = pool+1584 from Nat.mod_eq_of_lt (by omega)]

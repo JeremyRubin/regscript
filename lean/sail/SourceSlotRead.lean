@@ -14,7 +14,7 @@ variable {domain : Nat → Prop} {v w t u : Registers} {s : Cpu} {m a : RAM}
   {sel : UInt8} {bs : List UInt8}
 variable {width : Nat}
 variable {id mode count age first capacity stride lengths arena forward offset : Nat}
-variable {b : ReleaseDirectory.Bank} {row index : Nat}
+variable {b : ReleaseDirectory.Bank} {row index : Nat} {loop : Bool}
 
 inductive Stored (domain : Nat → Prop) (m : RAM) (machine out lengths index p : Nat)
     (b : ReleaseDirectory.Bank) (bs : List UInt8) : Prop
@@ -50,8 +50,8 @@ theorem Stored.span {machine out : Nat}
     simpa [payloadPtr, absent, variableWidth] using And.intro input (And.intro away clear)
 
 theorem SlotCode.found (code : SlotCode (loadLinked text 0) source) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (source+93) w m)
-    (fields : Lookup v w row arena lengths forward)
+    (hit : Link.AtPC text domain s fuel (source+rowStart loop) w m)
+    (fields : Lookup loop v w row arena lengths forward)
     (data : Row domain m row arena b first count) (live : forward < count)
     (stored : let i := Deque.index first forward b.capacity
               Stored domain m (v 10) (v 12) lengths i (slotPtr arena b i) b bs) :
@@ -81,8 +81,8 @@ theorem SlotCode.found (code : SlotCode (loadLinked text 0) source) (image : Lin
       code.prefixed image next saved dest ptr (by omega) mapped size
 
 theorem SlotCode.read (code : SlotCode (loadLinked text 0) source) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (source+93) w m) (abi : Args v pc sel)
-    (fields : Lookup v w row arena lengths forward)
+    (hit : Link.AtPC text domain s fuel (source+rowStart loop) w m) (abi : Args v pc sel)
+    (fields : Lookup loop v w row arena lengths forward)
     (data : Row domain m row arena b first count) (live : forward < count)
     (stored : let i := Deque.index first forward b.capacity
               Stored domain m (v 10) (v 12) lengths i (slotPtr arena b i) b bs) :

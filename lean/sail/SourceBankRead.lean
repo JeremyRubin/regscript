@@ -21,7 +21,7 @@ variable {banks : List ReleaseMachine.Bank} {b : ReleaseDirectory.Bank}
 
 theorem BankCode.inLoop (code : BankCode (loadLinked text 0) source)
     (common : Code (loadLinked text 0) source) (slots : SlotCode (loadLinked text 0) source)
-    (image : Link.Image text) (hit : BankAt text domain s v m pool sel (source+120))
+    (image : Link.Image text) (hit : BankAt text domain s v m pool sel (source+117))
     (abi : Args v pc sel) (data : Inputs domain v m ord)
     (memory : Banks domain m v pool lengths arena banks)
     (hi : sel.toNat < 128) (indirect : ¬ bankMode sel ≤ 5) :

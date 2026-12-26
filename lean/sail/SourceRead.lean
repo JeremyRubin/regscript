@@ -54,7 +54,7 @@ theorem Code.read (code : Code (loadLinked text 0) source)
     (memory : Banks domain m t pool lengths storage banks)
     (machine : t 10 = v 10) (scratch : t 12+16 ≤ v 2 ∧
       (t 12+16 ≤ workspace ∨ workspace+workspaceSize slots width ≤ t 12))
-    (endPtr : workspace+(4080+15*width) < 2^64) :
+    (endPtr : workspace+(3080+15*width) < 2^64) :
     Reads text domain s t pc m (value file banks ord sel) := by
   unfold value
   split
