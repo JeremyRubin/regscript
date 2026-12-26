@@ -13,7 +13,8 @@ import Zstd.Huffman.FseList
 import Zstd.Huffman.FseRead
 import Zstd.Huffman.WeightBitsStart
 import Zstd.Huffman.Weights
-import Zstd.Huffman.LastWeight
+import Zstd.Huffman.Install
+import Zstd.Huffman.Canonical
 import Zstd.Sequence.Command
 import Zstd.Sequence.IterStart
 import Zstd.Sequence.Iterate

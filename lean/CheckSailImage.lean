@@ -2399,6 +2399,318 @@ theorem TreePacket.weights {payload : List Byte}
 
 end
 
+noncomputable section
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 800000
+
+namespace Block.LastWeight
+
+def tree (ws : List Nat) : Zstd.Huffman :=
+  ⟨log ws, (List.range' 1 (log ws)).flatMap fun w =>
+    (full ws).zipIdx.filterMap fun (v, s) =>
+      if v = w then some (Zstd.weightSize w, Zstd.Code.mk s.toUInt8 (log ws+1-w).toUInt8)
+      else none⟩
+
+end Block.LastWeight
+
+variable {domain : Nat → Prop} {s : Cpu} {v w u t r j : Registers} {m a z : RAM}
+  {pc fuel : Nat} {body bytes rest : List Byte} {b : Byte} {ws : List Nat}
+
+open Block.LastWeight in
+private def finishTree (input : ByteArray) (n : Nat) (ws : List Nat) :
+    Option (Zstd.Huffman × ByteArray) := do
+  guard (ws.all (· ≤ 11))
+  guard (0 < Block.Histogram.sum ws ∧ Block.Histogram.sum ws < 2048)
+  guard (gap ws = 2^(gap ws).log2)
+  guard (2 ≤ ones ws ∧ ones ws%2 = 0)
+  return (tree ws,input.extract n input.size)
+
+open Classical Block.LastWeight in
+private theorem treeChecks (input : ByteArray) (n : Nat) (hist : Block.Histogram.valid ws) :
+    finishTree input n ws =
+    if valid ws then some (tree ws,input.extract n input.size) else none := by
+  rw [finishTree,guard,if_pos hist.1]
+  by_cases power : gap ws = 2^(gap ws).log2
+  · by_cases count : 2 ≤ ones ws ∧ ones ws%2 = 0
+    · rw [if_pos (show valid ws from ⟨power,count⟩)]
+      simp only [guard,if_pos hist.2,if_pos power,if_pos count]
+      rfl
+    rw [if_neg (show ¬ valid ws from fun ok => count ok.2)]
+    simp only [guard,if_pos hist.2,if_pos power,if_neg count]
+    rfl
+  rw [if_neg (show ¬ valid ws from fun ok => power ok.1)]
+  simp only [guard,if_pos hist.2,if_neg power]
+  rfl
+
+open Classical Block.LastWeight in
+theorem wireTreeOfWeights (enough : weightSpan b.toNat ≤ bytes.length)
+    (read : wireWeights b.toNat bytes = some ws) (hist : Block.Histogram.valid ws) :
+    Zstd.readHuffman Zstd.wireBuildFse Zstd.bitRead (sequenceBytes (b::bytes)) =
+      if valid ws then some (tree ws,sequenceBytes (bytes.drop (weightSpan b.toNat)))
+      else none := by
+  have slice := sequenceBytes.payload (b::bytes) 1 (weightSpan b.toNat) (by simp; omega)
+  rw [List.drop_succ_cons,List.drop_zero] at slice
+  let next := finishTree (sequenceBytes (b::bytes)) (weightSpan b.toNat+1)
+  have parse : Zstd.readHuffman Zstd.wireBuildFse Zstd.bitRead (sequenceBytes (b::bytes)) =
+      (wireWeights b.toNat bytes).bind next := by
+    simp only [Zstd.readHuffman,firstLiteralByte,bind,Option.bind_some,← weightSpan.eq_def,slice]
+    unfold wireWeights
+    by_cases low : b.toNat < 128
+    · rw [if_pos low,if_pos low]
+      rfl
+    rw [if_neg low,if_neg low]
+    rfl
+  rw [parse,read,Option.bind_some]
+  unfold next
+  rw [treeChecks _ _ hist,sequenceBytes.drop,List.drop_succ_cons]
+
+/-- The first 5120 bytes contain the three sequence tables. The
+    2048 packed halfwords for the Huffman tree follow them. -/
+structure TreeStorage (domain : Nat → Prop) (v : Registers) (m : RAM) : Prop
+    extends TablesStorage domain v m where
+  codes : Mapped domain 4096 (v 10+5120)
+  top : v 10+9216 ≤ 2^64
+  source : v 10+9216 ≤ v 11 ∨ v 11+v 12 ≤ v 10
+
+open Block.LastWeight in
+theorem completeRanks (hist : Block.Histogram.valid ws) (tree : valid ws) :
+    (∀ w ∈ full ws, w ≤ log ws) ∧
+      Block.Canonical.rankStart (full ws) (log ws+1) = 2^log ws :=
+  Zstd.last_rank (ws := ws) (total := Block.Histogram.sum ws) rfl
+    (Nat.ne_of_gt hist.2.1) tree.1
+
+open Block.LastWeight in
+theorem packedCell {x : Registers} {i : Nat} (hist : Block.Histogram.valid ws)
+    (accepted : valid ws) (small : ws.length ≤ 255)
+    (written : Block.Canonical.Written x z (full ws) (full ws) (log ws))
+    (inside : i < 2^log ws) :
+    ∃ c, (Zstd.expand (tree ws).runs)[i]? = some c ∧
+      0 < c.bits.toNat ∧ c.bits.toNat ≤ log ws ∧
+      readLE z 2 (x 20+2 * i) = c.symbol.toNat*256+c.bits.toNat := by
+  have high : log ws ≤ 11 := (Nat.log2_lt (Nat.ne_of_gt hist.2.1)).mpr hist.2.2
+  obtain ⟨before,after,w,j,split,lo,hi,bound,addr,value⟩ :=
+    Zstd.rank_cell (ws := full ws) (log := log ws) (completeRanks hist accepted).2 inside
+  have fit : (log ws+1-w).toUInt8.toNat = log ws+1-w := Nat.mod_eq_of_lt (by omega)
+  refine ⟨_,value,?_,?_,?_⟩
+  · change 0 < (log ws+1-w).toUInt8.toNat
+    omega
+  · change (log ws+1-w).toUInt8.toNat ≤ log ws
+    omega
+  have index : Block.Canonical.cursor (full ws) before w+j = i := addr
+  have cell := written before w after split lo j bound
+  rw [index] at cell
+  have len : before.length < 256 := by
+    rw [full] at split
+    have := congrArg List.length split
+    simp only [List.length_append,List.length_cons,List.length_nil] at this
+    omega
+  change readLE z 2 (Block.Canonical.cell x i) = _
+  rw [cell]
+  change _ = before.length%256*256+(log ws+1-w)%256
+  rw [Nat.mod_eq_of_lt len,Nat.mod_eq_of_lt (by omega : log ws+1-w < 256)]
+  rfl
+
+open Block Block.LastWeight in
+theorem canonicalInput {x y : Registers} {d : RAM} {n : Nat}
+    (pkt : TreePacket domain v m w u t a body (b::bytes) rest)
+    (h : DirectEntry domain v) (space : TreeStorage domain v m)
+    (loaded : WeightList domain u t j (codedRAM u (frameRAM v a)) z ws n (v 10))
+    (hist : Histogram.valid ws) (accepted : valid ws)
+    (base : Histogram.Base j x) (same : Keep x y) (built : Success j y d ws)
+    (data : ∀ i e, (full ws)[i]? = some e → (d (j 2+212 + i)).toNat = e) :
+    Canonical.Input domain y d (full ws) (log ws) := by
+  have high : log ws ≤ 11 := (Nat.log2_lt (Nat.ne_of_gt hist.2.1)).mpr hist.2.2
+  have cap : 2^log ws ≤ 2048 := Nat.pow_le_pow_right (by decide : 0 < 2) high
+  have len : (full ws).length ≤ 256 := by
+    have := loaded.input.small
+    simp only [full,List.length_append,List.length_cons,List.length_nil]
+    omega
+  have := loaded.stack
+  have := pkt.input.top
+  have := pkt.input.fits 2
+  have := pkt.call.sp
+  have := space.above
+  have := space.top
+  have := h.innerTop
+  have := h.top
+  have spEq := (same 2 (by decide)).trans (base.keep 2 (by decide))
+  have dest : y 20 = v 10+5120 := by rw [same 20 (by decide),base.work,loaded.workspace]
+  obtain ⟨bound,size⟩ := completeRanks hist accepted
+  refine ⟨?_,len,built.even,built.depth,Nat.zero_lt_succ _,high,bound,size,by omega,
+    ?_,?_,?_,?_,by omega,?_,?_⟩
+  · rw [same 11 (by decide),base.keep 11 (by decide),loaded.count]
+    simp [full]
+  · exact fun i lo hi => pkt.input.mapped i (by omega) (by omega)
+  · rw [spEq]; exact data
+  · rw [spEq]; exact loaded.input.bins
+  · intro i _ lo
+    unfold Histogram.slot
+    rw [spEq]
+    exact built.bins i (by omega)
+  · unfold Canonical.cell
+    omega
+  exact fun i lo hi => space.codes i (by omega) (by omega)
+
+open Block in
+theorem TreePacket.stream {q : Registers}
+    (pkt : TreePacket domain v m w u t a body (b::bytes) rest)
+    (h : LiteralEntry domain v m body) (space : TreeStorage domain v m)
+    (memory : TreeMemory u (v 10) (codedRAM u (frameRAM v a)) z)
+    (n : Nat) (enough : n ≤ bytes.length)
+    (dec : q 8 = t 8) (ptr : q 12 = t 12+1+n)
+    (len : q 23 = t 23-1-n) (stackEq : q 2 = sp u) :
+    Streams.Input domain q z (sequenceBytes (bytes.drop n)) := by
+  have total := pkt.payloadBytes.len
+  rw [List.length_cons] at total
+  have source := pkt.sizes.extent (by omega)
+  have := pkt.call.sp
+  have := pkt.input.top
+  have := pkt.call.state
+  have := h.innerTop
+  have := h.top
+  have := h.dataAbove
+  have := h.small
+  have := pkt.sizes.fits
+  have := pkt.call.limit
+  have := pkt.input.range
+  have := pkt.call.data.trans pkt.layout.ptr
+  have := pkt.call.len.trans pkt.layout.len
+  have := pkt.admitted
+  have size : (sequenceBytes (bytes.drop n)).size = bytes.length-n := by
+    simp [sequenceBytes,ByteArray.size]
+  refine ⟨by rw [dec,pkt.sizes.count]; omega,by omega,by omega,by omega,by omega,?_,?_⟩
+  · exact fun i lo hi => pkt.input.source i (by omega) (by omega)
+  intro i inside
+  have endOf : u 11+u 12 = v 11+v 12 := by
+    have len := h.source.length
+    rw [List.length_append] at len
+    omega
+  have := space.source
+  rw [memory _ (by omega) (by omega) (by omega) (by omega),
+    show q 12 + i = t 12 + (n + i+1) by omega,
+    pkt.payloadBytes.bytes _ (by rw [List.length_cons]; omega),
+    sequenceBytes.index _ _ (by rw [List.length_cons]; omega),
+    sequenceBytes.index _ _ (by rw [List.length_drop]; omega)]
+  simp only [List.getElem_cons_succ,List.getElem_drop]
+
+/-- All fields needed at the first instruction after the tree. -/
+structure TreeInstalled (domain : Nat → Prop) (v u t q : Registers) (m z : RAM)
+    (tree : Zstd.Huffman) (stream : ByteArray) : Prop extends Block.Fixed u q where
+  input : Block.Streams.Input domain q z stream
+  depth : readLE z 4 (u 10+8) = tree.log
+  lo : 0 < tree.log
+  hi : tree.log ≤ 11
+  table : ∀ i, i < 2^tree.log → ∃ c, (Zstd.expand tree.runs)[i]? = some c ∧
+    0 < c.bits.toNat ∧ c.bits.toNat ≤ tree.log ∧
+    readLE z 2 (v 10+5120+2 * i) = c.symbol.toNat*256+c.bits.toNat
+  header : ∀ i, i ∈ [8,9,10,13,14,18,19] → q i = t i
+  mem : Block.TreeMemory u (v 10) m z
+
+open Block Block.LastWeight in
+theorem TreePacket.install {x y q : Registers} {c d e : RAM} {n : Nat}
+    (pkt : TreePacket domain v m w u t a body (b::bytes) rest)
+    (h : LiteralEntry domain v m body) (space : TreeStorage domain v m)
+    (loaded : WeightList domain u t j (codedRAM u (frameRAM v a)) z ws n (v 10))
+    (enough : n ≤ bytes.length) (hist : Histogram.valid ws) (accepted : valid ws)
+    (base : Histogram.Base j x) (bins : Histogram.Bins j z c ws)
+    (same : Keep x y) (stable : Stable j c d ws) (built : Success j y d ws)
+    (fixed : Fixed u y) (huff : Canonical.Input domain y d (full ws) (log ws))
+    (sym : Canonical.Symbol y q (full ws) (log ws) (full ws).length)
+    (prog : Canonical.Progress y d e (full ws) (full ws) (log ws)) :
+    TreeInstalled domain v u t q (codedRAM u (frameRAM v a)) e (tree ws)
+      (sequenceBytes (bytes.drop n)) := by
+  have mem := prog.memory loaded pkt.sizes.state base bins same stable huff
+  have safe := sym.keep.fixed fixed
+  have work : y 20 = v 10+5120 := by rw [same 20 (by decide),base.work,loaded.workspace]
+  have header (i : Nat) (used : i ∈ [8,9,10,13,14,18,19]) : q i = t i := by
+    simp at used
+    rw [sym.keep i (by simp; omega),same i (by simp; omega),base.keep i (by simp; omega)]
+    rcases used with h|h|h|h|h|h|h <;> subst i
+    · exact loaded.header 8 (by decide)
+    · exact loaded.header 9 (by decide)
+    · exact loaded.state
+    · exact loaded.output
+    · exact loaded.limit
+    · exact loaded.header 18 (by decide)
+    exact loaded.header 19 (by decide)
+  have ptr : q 12 = t 12+1+n := by
+    rw [sym.keep 12 (by decide),same 12 (by decide),base.next,loaded.src,loaded.span]
+  have len : q 23 = t 23-1-n := by
+    rw [sym.keep 23 (by decide),same 23 (by decide),base.left,loaded.len,loaded.span]
+  refine ⟨safe,pkt.stream h space mem n enough (header 8 (by decide)) ptr len safe.stack,
+    ?_,huff.lo,huff.hi,?_,header,mem⟩
+  · have logAt := built.stored
+    rw [loaded.state,pkt.sizes.state] at logAt
+    exact (Canonical.Stable.log h.toDirectEntry pkt.toCodedFrame space.above fixed.stack
+      work prog.stable huff.hi).trans logAt
+  intro i inside
+  rw [← work]
+  exact packedCell hist accepted loaded.input.small prog.written inside
+
+open Block Block.LastWeight in
+theorem TreePacket.build (pkt : TreePacket domain v m w u t a body (b::bytes) rest)
+    (h : LiteralEntry domain v m body) (link : v 1 = address pc)
+    (space : TreeStorage domain v m)
+    (result : WeightResult domain v u t (codedRAM u (frameRAM v a)) b bytes s) :
+    (residentWire (v 14) body = none ∧ DirectFailure domain v pc s) ∨
+      ∃ tree stream q d k,
+        Zstd.readHuffman Zstd.wireBuildFse Zstd.bitRead (sequenceBytes (b::bytes)) =
+          some (tree,stream) ∧
+        TreeInstalled domain v u t q (codedRAM u (frameRAM v a)) d tree stream ∧
+        Link.AtPC text domain s k (6833+213) q d := by
+  obtain ⟨ws,j,z,enough,weights,loaded,run⟩ := result
+  have ctx := pkt.toCodedFrame
+  have kept := ctx.keep h.toDirectEntry
+    (ctx.callers h.toDirectEntry (codedRAM.scratch _ _)) loaded.mem.above
+  have checked := ctx.ranked h.toDirectEntry link loaded.input loaded.toFixed
+    (loaded.state.trans pkt.sizes.state) kept run
+  split at checked
+  case isFalse invalid =>
+    refine .inl ⟨pkt.rejected ?_,checked⟩
+    by_cases hist : Histogram.valid ws
+    · rw [wireTreeOfWeights enough weights hist,if_neg (fun ok => invalid ⟨hist,ok⟩)]
+    apply wireTreeRejected enough
+    intro other read
+    rw [weights,Option.some.injEq] at read
+    exact read ▸ hist
+  next validWeights =>
+  obtain ⟨hist,accepted⟩ := validWeights
+  obtain ⟨x,y,c,d,k,base,bins,same,stable,built,data,fixed,_,hit⟩ := checked
+  have input := canonicalInput pkt h.toDirectEntry space loaded hist accepted base same built data
+  obtain ⟨steps,q,e,sym,progress,back⟩ := zstdCanonical hit input
+  refine .inr ⟨tree ws,_,q,e,steps,?_,
+    pkt.install h space loaded enough hist accepted base bins same stable built fixed
+      input sym progress,back⟩
+  rw [wireTreeOfWeights enough weights hist,if_pos accepted]
+
+/-- A new-tree block either rejects with the wire decoder or enters
+    stream setup with the same tree and remaining bytes. Every active
+    table cell has the wire decoder's symbol and bit width. -/
+theorem zstdResidentTree {first : Byte} {tail : List Byte}
+    (entry : Ready s v (ptr 6551)) (ram : Covers s m domain) (link : v 1 = address pc)
+    (h : LiteralEntry domain v m (first::tail)) (kind : first.toNat%4 = 2)
+    (space : TreeStorage domain v m) :
+    Link.ThroughFills text domain (fun back =>
+      (residentWire (v 14) (first::tail) = none ∧ DirectFailure domain v pc back) ∨
+      ∃ w u t a payload rest tree stream q d k,
+        TreePacket domain v m w u t a (first::tail) payload rest ∧
+        Zstd.readHuffman Zstd.wireBuildFse Zstd.bitRead (sequenceBytes payload) =
+          some (tree,stream) ∧
+        TreeInstalled domain v u t q (Block.codedRAM u (frameRAM v a)) d tree stream ∧
+        Link.AtPC text domain back k (6833+213) q d) s := by
+  apply (zstdTreePacket entry ram link h kind).bind
+  rintro back (fail | ⟨w,u,t,a,payload,rest,k,pkt,hit⟩)
+  · exact .done (.inl fail)
+  apply (pkt.weights h link space.toTablesStorage hit).map
+  rintro next (fail | ⟨b,bytes,rfl,result⟩)
+  · exact .inl fail
+  rcases pkt.build h link space result with fail | ⟨tree,stream,q,d,n,read,installed,go⟩
+  · exact .inl fail
+  exact .inr ⟨w,u,t,a,_,rest,tree,stream,q,d,n,pkt,read,installed,go⟩
+
+end
+
 end ZstdOp
 
 run_cmd auditExecution (allowPlatform := true)
