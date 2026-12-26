@@ -1294,6 +1294,260 @@ private theorem residentNonzero {head : Byte}
 
 end
 
+noncomputable section
+
+variable {domain : Nat → Prop} {s : Cpu} {v : Registers} {m : RAM}
+  {f : RunForm} {pc n tag : Nat} {data tail : List Byte}
+
+/-- Reject before the first sequence when the declared run is too long,
+    input ends in the payload or before the count, or a zero count is
+    followed by more bytes. -/
+theorem zstdDirectBadPayload {domain : Nat → Prop} {s : Cpu} {v : Registers} {m : RAM}
+    {pc n tag : Nat} {f : RunForm} {rest : List Byte}
+    (entry : Ready s v (ptr 6551)) (ram : Covers s m domain) (link : v 1 = address pc)
+    (h : LiteralEntry domain v m (f.header tag n ++ rest))
+    (plain : tag ≤ 1) (fits : n < f.capacity)
+    (bad : v 14 < n ∨ rest.length ≤ (if tag = 0 then n else 1) ∨
+      ∃ data tail, rest = data ++ 0::tail ∧ data.length = (if tag = 0 then n else 1) ∧
+        tail ≠ []) :
+    Link.ThroughFills text domain (DirectFailure domain v pc) s := by
+  let body := f.header tag n ++ rest
+  have prefixEq : prefixResult (v 11) (sizeField (v 14) ++ body) =
+      if body.length ≤ v 14 then v 14 else 0 := by
+    have := h.space
+    have := h.dataAbove
+    have := f.bounds
+    exact (sizeField.shape h.small).result h.small (by omega)
+      (by rw [List.length_append,RunForm.headerLength]; omega)
+  by_cases admitted : body.length ≤ v 14
+  case neg =>
+    rw [if_neg admitted] at prefixEq
+    have invalid : prefixResult (v 11) (sizeField (v 14) ++ body) ≠ v 14 := by
+      rw [prefixEq]; exact Ne.symm h.size
+    apply (zstdMismatch entry ram link h.toDirectEntry h.source invalid).map
+    rintro back ⟨_,r,_,kept,status,done⟩
+    exact ⟨_,r,_,kept,status,done⟩
+  rw [if_pos admitted] at prefixEq
+  apply (zstdToBlock entry ram h.toDirectEntry h.source prefixEq).map
+  rintro back ⟨w,u,args,frame,call,hit⟩
+  have layout := h.layout w (Nat.le_trans admitted h.small)
+  obtain ⟨input,bytes⟩ := Block.LiteralInput.fromCall h layout frame call hit
+  obtain ⟨kind,width,count⟩ := Block.headerAt plain fits bytes
+  have raw := Nat.le_trans (Nat.le_of_eq kind) plain
+  have fail : Block.Rejected domain back 138 6708 u
+      (frameRAM v (parsed v w m (sizeField (v 14) ++ body))) := by
+    by_cases enough : n ≤ u 14
+    case neg => exact Block.zstdBlockOverrun hit input call.link raw (.inl (by rw [count]; omega))
+    have used : Block.used u (frameRAM v (parsed v w m (sizeField (v 14) ++ body))) =
+        f.width+(if tag = 0 then n else 1) := by
+      rw [Block.used,Block.cost,kind,width,count]
+    have len := call.len.trans layout.len
+    rw [List.length_append,RunForm.headerLength] at len
+    rcases bad with large | short | ⟨data,tail,parts,payload,extra⟩
+    · have := call.limit
+      omega
+    · exact Block.zstdBlockOverrun hit input call.link raw (.inr (by rw [used]; omega))
+    rw [parts,List.length_append,List.length_cons] at len
+    rw [← payload] at used
+    have more := List.length_pos_iff.mpr extra
+    have last : Block.sequenceByte u (frameRAM v (parsed v w m (sizeField (v 14) ++ body))) = 0 := by
+      rw [Block.sequenceByte,used,readLE,bytes (f.width+data.length) 0 (by
+        rw [parts,← f.headerLength tag n,List.getElem?_append_right (by omega),
+          Nat.add_sub_cancel_left,List.getElem?_append_right (by omega),Nat.sub_self]
+        rfl)]
+      rfl
+    have stop := Block.zstdBlockNoSequences hit input call.link raw (by omega) (by rw [used]; omega) last
+    rw [if_pos (.inl (by rw [used]; omega))] at stop
+    exact stop
+  obtain ⟨r,z,same,status,done⟩ := Block.rejectedDirect h.toDirectEntry link args frame call fail
+  exact ⟨_,r,z,same,status,done⟩
+
+private theorem WithCopy.memory {domain : Nat → Prop} {s : Cpu} {dst src n : Nat}
+    {post : Cpu → Prop} (run : WithCopy domain dst src n post s) :
+    Link.ThroughMemory text domain post s := by
+  cases run with
+  | done _ result => exact .done result
+  | call _ hit abi dest data len apart _ resume =>
+    refine .copy hit ⟨abi,?_⟩ ?_
+    · rw [dest,data,len]
+      exact apart.symm
+    intro back t ready ram same
+    rw [dest,data,len] at ram
+    exact .done (resume back t ready ram same)
+
+/-- A zero sequence marker must terminate the body. A raw run cannot
+    fill the declared output and also fit both headers into its size.
+    A repeated run succeeds exactly at the declared output size. -/
+theorem zstdDirectZero {domain : Nat → Prop} {s : Cpu} {v : Registers} {m : RAM}
+    {pc n tag : Nat} {f : RunForm} {tail data : List Byte} {lit : Zstd.Bytes}
+    (entry : Ready s v (ptr 6551)) (ram : Covers s m domain) (link : v 1 = address pc)
+    (h : LiteralEntry domain v m (f.header tag n ++ (data ++ 0::tail)))
+    (space : ResidentBuffers v) (plain : tag ≤ 1) (fits : n < f.capacity)
+    (payload : data.length = if tag = 0 then n else 1) (size : lit.size = n)
+    (bytes : ∀ i, i < n → lit[i]? = data[if tag = 0 then i else 0]?.map UInt8.ofBitVec) :
+    let body := f.header tag n ++ (data ++ 0::tail)
+    Link.ThroughMemory text domain (residentResult domain v pc
+      (if tail = [] ∧ n = v 14 ∧ body.length ≤ v 14 then some lit else none)) s := by
+  dsimp only
+  by_cases empty : tail = []
+  case neg =>
+    rw [if_neg (fun ok => empty ok.1)]
+    exact (zstdDirectBadPayload entry ram link h plain fits
+      (.inr (.inr ⟨data,tail,rfl,payload,empty⟩))).memory
+  subst tail
+  by_cases raw : tag = 0
+  · subst tag
+    rw [if_pos rfl] at payload
+    clear size bytes
+    subst n
+    have apart : 1 < (rawLiterals (v 14) f data).length →
+        rawStart v f+data.length ≤ v 13 ∨ v 13+data.length ≤ rawStart v f := by
+      intro copied
+      have spans := space.apart h rfl rfl
+      change literalSource v f+data.length ≤ v 13 ∨ v 13+data.length ≤ literalSource v f
+      unfold rawLiterals at copied
+      split at copied
+      · omega
+      simp at copied
+    rw [if_neg (by simp only [List.length_append,RunForm.headerLength,List.length_cons,
+      List.length_nil]; omega)]
+    apply (zstdRawVerdict (f := f) (xs := data) entry ram link h fits apart).memory.bind
+    intro back copy
+    apply copy.memory.map
+    rintro ret ⟨r,z,kept,status,_,done⟩
+    exact ⟨_,r,z,kept,status,done⟩
+  have repeatTag : tag = 1 := by omega
+  subst tag
+  rw [if_neg (by decide : (1 : Nat) ≠ 0)] at payload
+  obtain ⟨b,rfl⟩ := List.length_eq_one_iff.mp payload
+  have rep : RepeatEntry domain v m f n b := ⟨h,fits⟩
+  change Link.ThroughMemory text domain (residentResult domain v pc
+    (if [] = ([] : List Byte) ∧ n = v 14 ∧ (f.payload n b).length ≤ v 14
+      then some lit else none)) s
+  rw [RunForm.payloadLength]
+  split
+  · next ok =>
+    apply (zstdRepeatResult entry ram link rep ok.2.2 (by omega) (by omega)).memory.map
+    rintro back ⟨r,z,kept,status,written,done⟩
+    rw [decide_eq_true ok.2.1] at status
+    refine ⟨_,r,z,kept,status,by omega,?_,done⟩
+    intro i hi
+    rw [bytes i (by omega),if_neg (by decide : (1 : Nat) ≠ 0)]
+    exact congrArg some (UInt8.toNat_inj.mp (written i (by omega)).symm)
+  next bad =>
+    apply (zstdRepeatVerdict entry ram link rep).memory.map
+    rintro back ⟨r,z,kept,status,done⟩
+    rw [decide_eq_false (fun ok => bad ⟨rfl,ok.2,ok.1⟩)] at status
+    exact ⟨_,r,z,kept,status,done⟩
+
+private theorem wire_zero (tail : List Byte) (input : ByteArray)
+    (lit : ByteArray) (window : Nat)
+    (read : Zstd.wireReadLiterals Zstd.bitRead input window none =
+      some (lit,none,sequenceBytes (0::tail))) (room : lit.size ≤ window) (pos : 0 < window) :
+    (Zstd.runBlocks Zstd.wire none window input {} #[] window 1).map Zstd.Result.output =
+      if tail = [] ∧ lit.size = window then some lit.data else none := by
+  have start := sequenceBytes.one (0::tail) 0
+  change Zstd.le (sequenceBytes (0::tail)) 0 1 = some 0 at start
+  by_cases ok : tail = [] ∧ 0 < lit.size
+  · have header : Zstd.seqHeader Zstd.seqOps Zstd.bitRead (sequenceBytes (0::tail)) lit.size
+        window Zstd.initialSeq = some none := by
+      simp only [Zstd.seqHeader,guard,if_pos room,bind,Option.bind_some,start]
+      simp [sequenceBytes.size,ok.1,ok.2]
+    rw [Zstd.Sequence.wire_empty read header]
+    simp [ok.1]
+  have header : Zstd.seqHeader Zstd.seqOps Zstd.bitRead (sequenceBytes (0::tail)) lit.size
+      window Zstd.initialSeq = none := by
+    have bad : ¬((sequenceBytes (0::tail)).size = 1 ∧ 0 < lit.size) := by
+      simpa [sequenceBytes.size] using ok
+    simp only [Zstd.seqHeader,guard,if_pos room,bind,Option.bind_some,start,if_neg bad]
+    rfl
+  have no : ¬(tail = [] ∧ lit.size = window) := fun eq => ok ⟨eq.1,by omega⟩
+  rw [Zstd.Sequence.wire_reject read header,if_neg no]
+  rfl
+
+private theorem residentWithCount {head : Byte}
+    (entry : Ready s v (ptr 6551)) (ram : Covers s m domain) (link : v 1 = address pc)
+    (h : LiteralEntry domain v m (f.header tag n ++ (data ++ head::tail)))
+    (space : TablesStorage domain v m) (buffers : ResidentBuffers v)
+    (plain : tag ≤ 1) (fits : n < f.capacity)
+    (payload : data.length = if tag = 0 then n else 1) (room : n ≤ v 14) :
+    Link.ThroughMemory text domain (residentResult domain v pc
+      (residentWire (v 14) (f.header tag n ++ (data ++ head::tail)))) s := by
+  by_cases many : head.toNat ≠ 0
+  · exact residentNonzero entry ram link h space buffers plain fits payload many room
+  have eq : head = 0 := BitVec.eq_of_toNat_eq (by simpa using many)
+  subst head
+  obtain ⟨lit,size,bytes,read⟩ := f.wireReadLiterals (tail := 0::tail) plain fits payload room
+  have run := zstdDirectZero entry ram link h buffers plain fits payload (lit := lit.data) size bytes
+  dsimp only at run
+  rw [residentWire,wire_zero tail _ lit _ read (by omega) (Nat.pos_of_ne_zero h.size),size]
+  split
+  · next small => simpa only [small,and_true] using run
+  next large => simpa only [iff_false_intro large,and_false,if_false] using run
+
+private theorem wire_no_literals {body : List Byte} {window : Nat}
+    (bad : Zstd.wireReadLiterals Zstd.bitRead (sequenceBytes body) window none = none) :
+    residentWire window body = none := by
+  have whole (input : ByteArray) : Zstd.slice input 0 input.size = some input := by
+    simp [Zstd.slice,guard,ByteArray.extract_zero_size]
+  simp [residentWire,Zstd.runBlocks,Zstd.wire,Zstd.readBlock,whole,bad]
+
+private theorem wire_bad_payload {rest : List Byte} {window : Nat}
+    (plain : tag ≤ 1) (fits : n < f.capacity)
+    (bad : window < n ∨ rest.length ≤ (if tag = 0 then n else 1)) :
+    residentWire window (f.header tag n ++ rest) = none := by
+  by_cases exactSize : rest.length = (if tag = 0 then n else 1) ∧ n ≤ window
+  · obtain ⟨lit,_,_,read⟩ := f.wireReadLiterals (tail := []) plain fits exactSize.1 exactSize.2
+    rw [List.append_nil] at read
+    have fail : Zstd.seqHeader Zstd.seqOps Zstd.bitRead (sequenceBytes []) lit.size window
+        Zstd.initialSeq = none := by
+      simp [Zstd.seqHeader,guard,sequenceBytes.one]
+    rw [residentWire,Zstd.Sequence.wire_reject read fail]
+    split <;> rfl
+  apply wire_no_literals
+  obtain ⟨first,value,start,kind,width,word,count⟩ :=
+    sequenceBytes.runHeader f tag n rest plain fits
+  simp only [Zstd.wireReadLiterals,Zstd.readLiteralsWith,start,bind,Option.bind_some,
+    kind,if_pos plain,width,word,count,guard,pure]
+  by_cases room : n ≤ window
+  · rw [if_pos room,Option.bind_some]
+    have size : (sequenceBytes (f.header tag n ++ rest)).size = f.width+rest.length := by
+      rw [sequenceBytes.size,List.length_append,f.headerLength]
+    by_cases raw : tag = 0
+    · rw [if_pos raw] at bad exactSize ⊢
+      rw [Zstd.slice,guard,if_neg (by omega)]
+      rfl
+    rw [if_neg raw] at bad exactSize ⊢
+    rw [getElem?_neg _ _ (by omega)]
+    rfl
+  rw [if_neg room]
+  rfl
+
+theorem zstdResidentRun {rest : List Byte}
+    (entry : Ready s v (ptr 6551)) (ram : Covers s m domain) (link : v 1 = address pc)
+    (h : LiteralEntry domain v m (f.header tag n ++ rest))
+    (space : TablesStorage domain v m) (buffers : ResidentBuffers v)
+    (plain : tag ≤ 1) (fits : n < f.capacity) :
+    Link.ThroughMemory text domain (residentResult domain v pc
+      (residentWire (v 14) (f.header tag n ++ rest))) s := by
+  by_cases bad : v 14 < n ∨ rest.length ≤ (if tag = 0 then n else 1)
+  · rw [wire_bad_payload plain fits bad]
+    exact (zstdDirectBadPayload entry ram link h plain fits (Or.imp_right Or.inl bad)).memory
+  let size := if tag = 0 then n else 1
+  have enough : size < rest.length := Nat.lt_of_not_ge (not_or.mp bad).2
+  have splitRest := List.take_append_drop size rest
+  have length : (rest.take size).length = size := by rw [List.length_take]; omega
+  have has : 0 < (rest.drop size).length := by rw [List.length_drop]; omega
+  obtain ⟨head,tail,eq⟩ := List.exists_cons_of_ne_nil (List.ne_nil_of_length_pos has)
+  rw [eq] at splitRest
+  have room := Nat.le_of_not_lt (not_or.mp bad).1
+  let data := rest.take size
+  change data ++ head::tail = rest at splitRest
+  rw [← splitRest] at h ⊢
+  exact residentWithCount entry ram link h space buffers plain fits length room
+
+end
+
 end ZstdOp
 
 run_cmd auditExecution (allowPlatform := true)
