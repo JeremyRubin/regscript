@@ -30,6 +30,12 @@ inductive ThroughMemory (text : List Nat) (domain : Nat → Prop) (post : Cpu �
 
 variable {text : List Nat} {domain : Nat → Prop} {s : Cpu} {post other : Cpu → Prop}
 
+theorem ThroughFills.memory (run : ThroughFills text domain post s) :
+    ThroughMemory text domain post s := by
+  induction run with
+  | done h => exact .done h
+  | call hit valid _ ih => exact .fill hit valid ih
+
 theorem ThroughMoves.memory (run : ThroughMoves text domain post s) :
     ThroughMemory text domain post s := by
   induction run with
