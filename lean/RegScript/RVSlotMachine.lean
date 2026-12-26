@@ -1,4 +1,4 @@
-import RegScript.RVSlotOptimized
+import RegScript.RVSlotArithmetic
 import RegScript.RV64
 
 /-! Machine arithmetic for the slot reader. The page bound ensures
