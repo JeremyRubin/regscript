@@ -2153,6 +2153,8 @@ theorem WeightPayload.packed (payload : WeightPayload t z (b::bytes))
 structure TreePacket (domain : Nat → Prop) (v : Registers) (m : RAM) (w u t : Registers)
     (a : RAM) (body payload rest : List Byte) : Prop extends CodedFrame domain v m w u a body where
   admitted : body.length ≤ v 14
+  kind : Block.kind (Block.byte u (frameRAM v a)) = 2
+  enough : Block.codedWidth (Block.byte u (frameRAM v a)) ≤ u 12
   sizes : Block.CodedSizes u t (frameRAM v a)
   payloadBytes : WeightPayload t (Block.codedRAM u (frameRAM v a)) payload
   remaining : t 18 = rest.length
@@ -2202,7 +2204,8 @@ theorem zstdTreePacket {first : Byte} {tail : List Byte}
   rw [if_neg good] at wire
   obtain ⟨t,k,sizes,next⟩ := run
   obtain ⟨len,left,data,suffix⟩ := ctx.wirePayload (Nat.le_of_not_gt enough) sizes.available
-  refine .inr ⟨w,u,t,a,_,_,k,⟨ctx,admitted,sizes,⟨sizes.size.trans len.symm,?_⟩,
+  refine .inr ⟨w,u,t,a,_,_,k,⟨ctx,admitted,tag,Nat.le_of_not_gt enough,sizes,
+    ⟨sizes.size.trans len.symm,?_⟩,
     sizes.len.trans left.symm,?_,?_⟩,next⟩
   · rw [sizes.data,len]
     exact data
@@ -2601,6 +2604,7 @@ theorem TreePacket.stream {q : Registers}
 structure TreeInstalled (domain : Nat → Prop) (v u t q : Registers) (m z : RAM)
     (tree : Zstd.Huffman) (stream : ByteArray) : Prop extends Block.Fixed u q where
   input : Block.Streams.Input domain q z stream
+  extent : v 11 ≤ q 12 ∧ q 12+stream.size ≤ v 11+v 12
   depth : readLE z 4 (u 10+8) = tree.log
   lo : 0 < tree.log
   hi : tree.log ≤ 11
@@ -2641,8 +2645,17 @@ theorem TreePacket.install {x y q : Registers} {c d e : RAM} {n : Nat}
     rw [sym.keep 12 (by decide),same 12 (by decide),base.next,loaded.src,loaded.span]
   have len : q 23 = t 23-1-n := by
     rw [sym.keep 23 (by decide),same 23 (by decide),base.left,loaded.len,loaded.span]
-  refine ⟨safe,pkt.stream h space mem n enough (header 8 (by decide)) ptr len safe.stack,
-    ?_,huff.lo,huff.hi,?_,header,mem⟩
+  have slice := pkt.stream h space mem n enough (header 8 (by decide)) ptr len safe.stack
+  refine ⟨safe,slice,?_,?_,huff.lo,huff.hi,?_,header,mem⟩
+  · have total := pkt.payloadBytes.len
+    rw [List.length_cons] at total
+    have := pkt.sizes.extent (by omega)
+    have := slice.length
+    have := pkt.call.data.trans pkt.layout.ptr
+    have := pkt.call.len.trans pkt.layout.len
+    have size := h.source.length
+    rw [List.length_append] at size
+    omega
   · have logAt := built.stored
     rw [loaded.state,pkt.sizes.state] at logAt
     exact (Canonical.Stable.log h.toDirectEntry pkt.toCodedFrame space.above fixed.stack
