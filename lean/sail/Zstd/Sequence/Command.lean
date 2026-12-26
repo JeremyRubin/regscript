@@ -78,7 +78,7 @@ theorem DirectTransition.distance
     obtain ⟨indices,left⟩ := idx.afterHistory init.apart low record.outside
     have state := slots.afterHistory region indices record.outside
     obtain ⟨src,tag,count⟩ := ready.commandLiteralFields region record.outside
-    rw [Nat.zero_add,len] at avail
+    rw [len] at avail
     have hold (i : Nat) (free : i ∉ [1,5,6,7,10,11,12,13,14,15,16,17,19,23,28,29,30,31]) :
         p i = b i := by
       refine (same i ?_).trans (record.same i free)

@@ -32,7 +32,7 @@ structure CopyBounds (literals limit : Nat) (cmd : CommandView) : Prop where
   backed : cmd.distance ≤ cmd.literals
 
 structure CopyRegs (u r : Registers) (work room literals count : Nat)
-    (cmd : CommandView) : Prop extends Fixed u r where
+    (cmd : CommandView) (pos : Nat := 0) : Prop extends Fixed u r where
   frame : r 18 = u 10
   out : r 8 = u 13
   base : r 9 = work
@@ -44,8 +44,8 @@ structure CopyRegs (u r : Registers) (work room literals count : Nat)
   matchLen : r 21 = cmd.length
   count : r 26 = count
   distance : r 23 = cmd.distance
-  position : r 10 = 0
-  afterLit : r 11 = cmd.literals
+  position : r 10 = pos
+  afterLit : r 11 = pos+cmd.literals
   direct : r 12 = 0
 
 structure CopySlots (domain : Nat → Prop) (v u : Registers) (before a : RAM)
