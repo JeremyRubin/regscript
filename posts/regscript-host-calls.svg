@@ -1,40 +1,40 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 444" width="640" height="444" role="img" aria-labelledby="title desc">
-  <title id="title">Two external calls during a successful comparison</title>
-  <desc id="desc">Selected steps for witness byte 2a. The linked verifier obtains host authentication and asks memcmp to compare 2a with 2a. The host returns zero for equal. The verifier returns one for success, with zero ticks remaining.</desc>
+  <title id="title">The node callback and the C library import</title>
+  <desc id="desc">Selected steps for witness byte 2a. The node authenticates the program through a callback. The verifier later calls the C library function memcmp at 0x4000c. It returns zero for equal bytes. The verified caller resumes at 0x140f4 and turns zero into one.</desc>
   <defs>
     <marker id="arrow" markerWidth="6" markerHeight="7" refX="5" refY="3.5" orient="auto">
       <path d="M0 0 6 3.5 0 7z" fill="#61584b"/>
     </marker>
   </defs>
   <rect x="1" y="1" width="638" height="442" rx="16" fill="#f4efe4" stroke="#d0c8b9"/>
-  <path d="M384 19V423" stroke="#baaf9a" stroke-width="2" stroke-dasharray="5 6"/>
+  <path d="M330 19V423" stroke="#baaf9a" stroke-width="2" stroke-dasharray="5 6"/>
   <g stroke="#c8beaa" fill="#fffdf7">
     <rect x="21" y="62" width="277" height="60" rx="8"/>
     <rect x="21" y="171" width="277" height="86" rx="8"/>
-    <rect x="425" y="92" width="193" height="93" rx="8"/>
-    <rect x="425" y="243" width="193" height="94" rx="8"/>
+    <rect x="369" y="92" width="249" height="93" rx="8"/>
+    <rect x="369" y="243" width="249" height="94" rx="8"/>
   </g>
   <rect x="21" y="337" width="277" height="84" rx="8" fill="#174d3b"/>
   <g stroke="#61584b" stroke-width="2.2" marker-end="url(#arrow)" fill="none">
-    <path d="M298 92H419"/>
-    <path d="M425 164H361V190H303"/>
-    <path d="M298 241H350V264H419"/>
-    <path d="M425 317H352V360H303"/>
+    <path d="M298 92H364"/>
+    <path d="M369 164H330V190H303"/>
+    <path d="M298 241H330V264H364"/>
+    <path d="M369 317H330V360H303"/>
   </g>
   <g text-anchor="middle" font-family="Arial, Helvetica, sans-serif" fill="#201c16" font-size="21">
     <g font-size="20" font-weight="bold">
       <text x="160" y="39" fill="#174d3b">Linked RV64 verifier</text>
-      <text x="522" y="39" fill="#87342c">Host contracts</text>
+      <text x="493" y="39" fill="#87342c">External assumptions</text>
     </g>
     <text x="160" y="99" font-family="Menlo, monospace" font-size="21">rs_verify_pooled</text>
-    <text x="522" y="130" font-weight="bold">Authenticate</text>
-    <text x="522" y="158">Leaf matches</text>
+    <text x="493" y="128" font-weight="bold">Node callback</text>
+    <text x="493" y="159" font-family="Menlo, monospace">authenticate</text>
     <text x="160" y="206">Read witness byte</text>
     <text x="160" y="236">Compare <tspan font-family="Menlo, monospace">2a</tspan> with <tspan font-family="Menlo, monospace">2a</tspan></text>
-    <text x="522" y="281" font-family="Menlo, monospace" font-weight="bold">memcmp</text>
-    <text x="522" y="311">0 means equal</text>
-    <text x="160" y="371" fill="#fffdf7" font-weight="bold">Return 1 for success</text>
-    <text x="160" y="400" fill="#eefaf3">0 ticks left</text>
-    <text x="521" y="396" font-size="18" fill="#574c3b">Selected calls</text>
+    <text x="493" y="270" font-weight="bold">C library import</text>
+    <text x="493" y="298" font-size="20" font-family="Menlo, monospace">memcmp  0x4000c</text>
+    <text x="160" y="371" fill="#fffdf7" font-weight="bold">Resume at 0x140f4</text>
+    <text x="160" y="400" fill="#eefaf3">Set a0 to 1</text>
+    <text x="493" y="324" font-size="19" fill="#574c3b">Returns 0 for equal</text>
   </g>
 </svg>

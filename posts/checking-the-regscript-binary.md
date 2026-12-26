@@ -21,80 +21,92 @@ instructions and the last pays for comparing the bytes.
 | `2a` | Accept | 0 | 4 ticks spent, 2 instructions |
 | `2b` | Reject | 0 | All fields zero |
 
-We ran both inputs through the [Lean interpreter][spec] and the
-[compiled C verifier][api]. They agreed. The zeroed receipt on failure
-is a reporting rule. The machine still had to do the comparison.
-Those tests cover two inputs. How can we check agreement for
-**every** program and witness?
+The zeroed receipt on failure is a reporting rule. The machine still
+had to do the comparison. We ran both inputs through the [Lean
+interpreter][spec], the [compiled C verifier][api] and an RV64 emulator
+with the node and library calls modeled. All three agreed. How can we
+check agreement for **every** program and witness?
 
 ## Two ways to read the same instruction
 
-A reviewer starts by comparing the [draft rules][draft] with the
-executable specification written in Lean. This step takes human judgment.
-The specification gives a precise answer to compare against. For a
-verifier drawing from a shared transaction budget, the [source proof][source]
-compares the verdict, the updated balance and all five fields of the
-optional receipt. These count ticks spent and remaining, instructions
-dispatched, hash calls and hash compression blocks.
+A reviewer compares the [draft rules][draft] with the executable Lean
+specification. That takes human judgment. On the implementation side,
+a [generator][generator] prints C from typed programs in Lean. Clang
+parses the preprocessed C and Lean checks the imported definitions
+against the intended operations. Reviewers still have to check the
+[handwritten interpretations][trust] of some operations.
 
 ![Two paths to the same observable result. Reviewers compare the draft with the Lean specification. A generator emits C from typed programs, Clang reads it back, and Lean checks the imported definitions and compares the source model with the specification.](regscript-source-proof.svg)
 
-On the implementation side, a [generator][generator] prints ordinary C
-from typed programs in Lean. Clang parses that C after preprocessing.
-Lean checks the imported definitions against the intended operations.
-For [`VERIFY_EQUAL`][equal], it can tell which length the
-[generated C][value] chooses on each arm of a conditional. Some
-operations still have [handwritten interpretations][trust]. A reviewer
-has to check that those interpretations capture what the C does.
+The [source proof][source] compares the verdict, updated balance
+and all five receipt fields. Suppose `VERIFY_EQUAL` always charged
+for the right operand. Our two spends would still pass their tests.
+Even comparing nine bytes with one would still reject and clear the
+receipt, hiding a charge of one tick where the rules require two.
+A [test][mutation] deliberately makes this change and regenerates
+matching C. Lean can no longer [prove that the charge uses the
+longer length][charge].
 
-Suppose the implementation always charges for the right operand. Our
-two spends would still pass their tests. Even comparing nine bytes
-with one would still reject and clear the receipt, hiding a charge of
-one tick where the rules require two. A [test][mutation] deliberately
-introduces the wrong choice and regenerates matching C. The C still
-matches the generator, but Lean can no longer [prove that the charge
-uses the longer length][charge].
+## From C to RV64 and back to the same four bytes
 
-## What actually runs on the processor?
+The seven program bytes stay in the witness. Clang compiles the
+**verifier** that reads them. Our [build script][linker] targets RV64IM
+at `-O2`, links the verifier and portable Zstd decoder, and compares the code, read-only
+data and addresses with the [recorded image][image].
+Take the `!` in [`!memcmp(left.data, right.data, left.len)`][value].
+In this build, it becomes one instruction at `0x140f4`. The four bytes
+`13 35 15 00` in memory form the [little-endian word `0x00153513`][word].
 
-A compiler bug could survive every source check. A [build script][linker]
-recompiles and links the portable verifier and compact decoder, then
-compares the instructions, read-only data and addresses with the
-[recorded image][image]. For all 9,313 instruction words, Lean checks
-that [Sail][sail], a model of a RISC-V processor, decodes the expected
-instruction and encodes it back to the original bits. That ties the
-claim to one binary. Other targets, including the browser’s WebAssembly
-build, need their own evidence.
+![Clang and the linker produce the four bytes 13 35 15 00 at address 0x140f4. The Lean loader and Sail decoder agree on sltiu a0, a0, 1. The Sail encoder reproduces the same four bytes.](regscript-rv64-roundtrip.svg)
 
-![The linked verifier asks the host to authenticate the program, compares the two bytes through a host call, and returns a verdict and receipt. Sail covers the verifier instructions between external calls.](regscript-host-calls.svg)
+Lean checks this [round trip][fetch] for **all 9,313 instruction
+words**. Our [RV64 loader][loader] and the decoder from [Sail][sail],
+a model of a RISC-V processor, must agree on the operation and every
+operand. [Sail’s encoder][encode] must then reproduce all 32 original
+bits. You can inspect the same instruction with LLVM.
 
-The [pooled entry proof][pooled] then constructs a Sail execution from
-function entry back to the caller that produces the result predicted
-by the Lean specification. Follow [the comparison][comparison] in our
-example. The verifier passes pointers to two readable bytes to
-`memcmp`. The [contract][memcmp]
-requires a zero result exactly when those bytes match. The verifier
-then puts **one** in the return register `a0` for acceptance, or
-**zero** for rejection. Lean checks that reversal and the writes to
-the balance and receipt. The host supplies the comparison routine.
+```sh
+echo '0x13 0x35 0x15 0x00' |
+  llvm-mc -triple=riscv64 -disassemble -show-encoding -M no-aliases
+# sltiu a0, a0, 1    # encoding: [0x13,0x35,0x15,0x00]
+```
+
+## Who checks `memcmp`?
+
+A running node executes ordinary machine instructions to compare
+memory. Our [proof build][linker] links **without a C library**.
+The linker assigns `memcmp` the address `0x4000c` and supplies no
+instructions there. The [execution proof][comparison] checks the
+[call target][compare-code] and both readable byte ranges. It then
+continues for every return allowed by the [library contract][memcmp].
+To verify the comparison loop itself, we could link a specific
+implementation and prove it meets that contract.
+
+![The verified RV64 caller invokes the node’s authentication callback and later calls the C library import memcmp. On return the verified instruction at 0x140f4 converts zero to one for equal bytes.](regscript-host-calls.svg)
+
+The round trip tells us which instruction the bytes encode. A separate
+[execution theorem][step] tells us what it does. Back at `0x140f4`,
+`sltiu a0, a0, 1` tests whether the unsigned value in the return
+register `a0` is less than one. Only zero passes. For `2a` versus
+`2a`, `memcmp` returns zero and the verifier turns it into **1**.
+For `2b` versus `2a`, any nonzero return becomes **0**. The
+[pooled verifier proof][pooled] follows execution through to the
+final verdict, balance and receipt.
 
 ## What must a node still get right?
 
+The node supplies the [`authenticate` callback][api]. Even perfect
+agreement on the verdict would say little about authorization if that
+callback approved the wrong program for the output being spent.
 The [standalone][standalone] and [pooled][pooled] proofs cover every
-opcode with the release service table and 520-byte registers. They
-assume the stated processor and memory layout, valid buffers and
-available storage when the verifier requests it. The host must
-authenticate the program against the actual spent output and implement
-services such as transaction hashing correctly. Even perfect agreement
-on the return value would say little about authorization if the host
-approved the wrong program.
+opcode in this RV64 build with 520-byte registers, assuming correct
+node services, the stated CPU and memory layout, valid buffers and
+available storage. For compressed witnesses, [separate proofs][decoder]
+cover the decoder. The verifier receives decoded bytes in memory.
+A reviewer still needs to check how the node connects the calls and
+enforces the [page rules][scheduled].
+Other targets, including WebAssembly, need their own evidence.
 
-For compressed witnesses, [separate machine proofs][decoder] cover the
-four decoder entry points. The [scheduled comparison][scheduled]
-models the host selecting the program and checking that pages needed
-during execution remain available. The linked verifier receives the
-decoded program in memory. A node reviewer still needs to check how
-the host connects those calls and enforces the page rules.
 [Full review guide][trust] · [Reproduce the checks][checks]
 
 [revision]: https://github.com/JeremyRubin/regscript/tree/fc25c9454e051312234bc65aaed1c22f0c9bfdbf
@@ -115,7 +127,13 @@ the host connects those calls and enforces the page rules.
 [image]: ../lean/RegScript/RV/Verifier/Image.lean
 [sail]: ../lean/sail/README.md#does-sail-decode-the-same-instructions-and-reproduce-the-linked-bytes
 [pooled]: ../lean/CheckSailRelease.lean
-[comparison]: ../lean/sail/WalkExecAllVerifyEqual.lean
+[word]: https://github.com/JeremyRubin/regscript/blob/fc25c9454e051312234bc65aaed1c22f0c9bfdbf/lean/RegScript/RV/Verifier/Image.lean#L731
+[compare-code]: ../lean/sail/VerifierExecVerifyEqualCompare.lean
+[loader]: ../lean/RegScript/RV/Verifier/Code.lean
+[fetch]: ../lean/sail/VerifierFetch.lean
+[encode]: ../lean/sail/SailImages.lean
+[comparison]: ../lean/sail/ExecVerifyEqualCompare.lean
+[step]: ../lean/sail/SailBridge.lean
 [memcmp]: ../lean/sail/Link/Compare.lean
 [standalone]: ../lean/CheckSailStandalone.lean
 [decoder]: ../lean/sail/README.md#what-do-the-paged-abi-proofs-cover

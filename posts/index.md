@@ -20,9 +20,9 @@
 
 - [How Lean checks the RegScript binary](checking-the-regscript-binary.md)
 
-  Two spends leave zero ticks. Only one passes. Follow the difference
-  from the draft rules to the RISC-V return register and see where
-  the verifier relies on its host.
+  Two spends leave zero ticks. Only one passes. Follow four bytes of
+  compiled RISC-V code through both decoders, then see how the verifier
+  turns a zero from the C library into success.
 
 - [Prove a wallet spending rule](../web/proving-safety.html)
 
