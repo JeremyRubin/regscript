@@ -35,7 +35,7 @@ theorem WriteState.timelockFinish {ok : Bool}
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (caller : WalkCaller e.domain e.v w t e.caller e.pc z e.site e.owner)
     (spills : WalkSpills e.v m z)
-    (answer : PolicyOp.Answer e.text e.domain s t (e.start+538) m ok) :
+    (answer : PolicyOp.Answer e.text e.domain s t (e.start+430) m ok) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s
       (if ok then some st else none)
       (e.live (invariant e (Cells e lengths storage)) k pos rest) := by

@@ -24,12 +24,12 @@ def ChainOperands (e : Main) (s : Cpu) (lengths storage : Nat) (k : Scope)
     (calls : UInt32) (cursor start : Nat) (seed first : Option Bytes) :=
   match seed, first with
   | some xs, some ys =>
-    ∃ v u h p q n, SliceCaller e v (e.start+356) b h ∧ BaseArgs e.v v e.start b ∧
+    ∃ v u h p q n, SliceCaller e v (e.start+248) b h ∧ BaseArgs e.v v e.start b ∧
       WriteState e lengths storage k pos tail st h work calls cursor ∧
-      HashOp.Active e.domain v u (e.start+356) h ∧ u 10 = 1 ∧
-      HashSpan e lengths storage st v h 32 p xs ∧
-      HashSpan e lengths storage st v h 1192 q ys ∧
-      Link.AtPC e.text e.domain s n (start+114) u h
+      HashOp.Active e.domain v u (e.start+248) h ∧ u 10 = 1 ∧
+      HashSpan e lengths storage st v h 48 p xs ∧
+      HashSpan e lengths storage st v h 1208 q ys ∧
+      Link.AtPC e.text e.domain s n (start+121) u h
   | _, _ => e.result none s
 
 theorem BaseHandler.chainOperands
@@ -49,7 +49,7 @@ theorem BaseHandler.chainOperands
       (SourceOp.value st.registers st.banks k.ids.head? seed)
       (SourceOp.value st.registers st.banks k.ids.head? first) := by
   have image := handler.move.image
-  obtain ⟨v, _, _, caller, abi, active, cmp, op, kind, _, hit, current⟩ :=
+  obtain ⟨v, _, _, caller, abi, active, cmp, op, kind, hit, current⟩ :=
     handler.hashEnter layout (.inr (.inr rfl)) family paid before initial ready
   obtain ⟨_, _, frame, link, machine, rd, dest, entry⟩ :=
     select.chain image hit active cmp op kind

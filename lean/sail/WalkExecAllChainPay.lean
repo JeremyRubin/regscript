@@ -56,16 +56,16 @@ def ChainPaid (e : Main) (s : Cpu) (lengths storage : Nat) (k : Scope) (pos : Na
   | none => e.result none s
   | some (xs, idx, parts, st) =>
     ∃ v w m work fuel p,
-      SliceCaller e v (e.start+356) b m ∧ BaseArgs e.v v e.start b ∧
+      SliceCaller e v (e.start+248) b m ∧ BaseArgs e.v v e.start b ∧
       WriteState e lengths storage k pos rest st m work calls cursor ∧
-      SegmentOp.Descriptors e.domain m (HashOp.base v+168) parts (SegmentValid e) ∧
-      HashSpan e lengths storage prior v m 32 p xs ∧
+      SegmentOp.Descriptors e.domain m (HashOp.base v+184) parts (SegmentValid e) ∧
+      HashSpan e lengths storage prior v m 48 p xs ∧
       (parts.length ≤ 62 ∧ parts.flatten.length+width+size ≤ 1024 ∧ xs.length = size ∧
         idx ≤ stop) ∧
-      ChainArgs e.domain v w (e.start+356) m parts.length idx stop width size
+      ChainArgs e.domain v w (e.start+248) m parts.length idx stop width size
         (parts.flatten.length+width+size) ∧
       (idx = stop → w 12 = p) ∧
-      Link.AtPC e.text e.domain s fuel (if idx = stop then start+512 else start+333) w m
+      Link.AtPC e.text e.domain s fuel (if idx = stop then start+333 else start+303) w m
 
 theorem BaseHandler.payChain
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)

@@ -32,7 +32,7 @@ theorem BaseHandler.chainZero
     (caller : SliceCaller e v pc b m)
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
     (args : HashOp.ChainArgs e.domain v w pc m n first stop width size total)
-    (hit : Link.AtPC e.text e.domain s fuel (start+512) w m)
+    (hit : Link.AtPC e.text e.domain s fuel (start+333) w m)
     (ptr : w 12 = p) (len : seed.length = size) (fits : size ≤ 32)
     (origin : ∃ a, Cells e lengths storage old a ∧ SourcePointer e a lengths storage old seed p)
     (value : SourceOp.Borrow e.domain m p seed) :

@@ -25,16 +25,16 @@ variable {e : Main} {v w t : Registers} {s : Cpu} {m z a : RAM}
   {svc : Link.Services} {effects : ReleaseControl.Effects State} {defs : List Routine}
 
 def ChainScratch (v : Registers) (a m : RAM) :=
-  ∀ j, j < HashOp.base v-128 ∨ HashOp.base v+1208 ≤ j → a j = m j
+  ∀ j, j < HashOp.base v-128 ∨ HashOp.base v+1224 ≤ j → a j = m j
 
 theorem ChainScratch.refl (v : Registers) (m : RAM) : ChainScratch v m m := fun _ _ => rfl
 
 theorem ChainScratch.external (v : Registers) (m : RAM) :
-    ChainScratch v (storeLE m 8 (HashOp.base v) (HashOp.base v+136)) m :=
+    ChainScratch v (storeLE m 8 (HashOp.base v) (HashOp.base v+152)) m :=
   fun j away => store_outside _ _ _ _ _ (by omega)
 
 theorem ChainScratch.output {xs : Bytes}
-    (change : Link.outputRAM m (HashOp.base v+136) size xs a) (bound : size ≤ 32) :
+    (change : Link.outputRAM m (HashOp.base v+152) size xs a) (bound : size ≤ 32) :
     ChainScratch v a m :=
   fun j away => change.1 j (by omega)
 
@@ -45,18 +45,18 @@ theorem BaseHandler.chainDone
     (vector : VectorCallCode (loadLinked e.text 0) start writer)
     (store : HashOp.WriteCode (loadLinked e.text 0) start)
     (write : StepWriter e lengths storage writer)
-    (caller : SliceCaller e v (e.start+356) b m) (abi : BaseArgs e.v v e.start b)
+    (caller : SliceCaller e v (e.start+248) b m) (abi : BaseArgs e.v v e.start b)
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
-    (req : ChainRequest e.domain v w (e.start+356) z ret p parts.length idx stop width size
+    (req : ChainRequest e.domain v w (e.start+248) z ret p parts.length idx stop width size
       (parts.flatten.length+width+size))
     (setup : ChainScratch v z m)
-    (back : ret = start+344 ∧ Ready s t (ptr (start+344)) ∧ Covers s a e.domain ∨
-      ret = start+377 ∧ ∃ n, Link.AtPC e.text e.domain s n (start+377) t a)
+    (back : ret = start+314 ∧ Ready s t (ptr (start+314)) ∧ Covers s a e.domain ∨
+      ret = start+324 ∧ ∃ n, Link.AtPC e.text e.domain s n (start+324) t a)
     (held : Restores w t) (same : ChainScratch v a z)
     (status : t 10 =
       (VM.chainRounds svc.context parts.flatten width size idx (stop - idx) seed).isSome.toNat)
     (value : ∀ xs, VM.chainRounds svc.context parts.flatten width size idx (stop - idx) seed = some xs →
-      SourceOp.Borrow e.domain a (HashOp.base v+136) xs)
+      SourceOp.Borrow e.domain a (HashOp.base v+152) xs)
     (limit : parts.flatten.length+width+size ≤ 1024)
     (endBound : stop ≤ 255) (sizeBound : size ≤ 32) (initial : seed.length = size) :
     ServiceRun svc (e.model (invariant e (Cells e lengths storage)) effects defs) s
@@ -64,7 +64,7 @@ theorem BaseHandler.chainDone
       (e.live (invariant e (Cells e lengths storage)) k pos rest) := by
   let out := VM.chainRounds svc.context parts.flatten width size idx (stop - idx) seed
   have read (ok : out.isSome = true) :
-      (out.getD []).length = size ∧ SourceOp.Borrow e.domain a (HashOp.base v+136) (out.getD []) := by
+      (out.getD []).length = size ∧ SourceOp.Borrow e.domain a (HashOp.base v+152) (out.getD []) := by
     have found : out = some (out.getD []) := by
       cases h : out
       · rw [h] at ok
@@ -103,7 +103,7 @@ theorem BaseHandler.chainDone
     have saved := after.keep (a := hashReceipt e.v a (stop - idx) blocks)
       (fun i region => hashReceipt.outside _ _ _ _ _ (by omega))
     have := chainRounds_size sizeBound initial result
-    exact Run.services (charged.finishHashStack (offset := 136) (xs := xs)
+    exact Run.services (charged.finishHashStack (offset := 152) (xs := xs)
       handler.control entry write saved layout store target (by omega) (by omega))
 
 end
