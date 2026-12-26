@@ -525,26 +525,32 @@ size check. Otherwise the next iteration starts at word 7791.
 
 ### What does the resident ABI proof cover?
 
-[`zstdResidentABI`](../CheckSailImage.lean) starts at word 6551 and
-ends at the caller's return address. The input is a canonical size
-prefix matching the requested capacity of 1 to 131,072 bytes, then
-any nonempty body whose first byte selects raw literals, repeated
-literals or reuse of a Huffman tree. All header widths are covered. The theorem includes
-truncated input, invalid tables, a zero count, and any number of
-commands permitted by the header. It checks the preserved registers
-and return value against [`residentABI`](../RegScript/ZstdABI.lean).
-Success also requires every output byte to agree. Rejection can leave
-a partially written buffer.
+[`zstdResidentABI`](../CheckSailImage.lean) follows the linked
+`z16_decode` from word 6551 to its caller. It compares the return
+flag with [`residentABI`](../RegScript/ZstdABI.lean) for arbitrary
+input bytes, pointers and 64-bit capacities. On success it also
+requires every output byte to agree. The proof checks preserved
+registers on both outcomes. A failure can leave partial output.
 
-The proof uses [`LiteralEntry`](ZstdRepeatPrefix.lean),
-[`TablesStorage`](Zstd/Sequence/Layout.lean) and
-[`ResidentBuffers`](Zstd/Sequence/Suffix.lean). The caller supplies
-the mapped stack, linked constants, input, 5,120 bytes of table space
-and an output range whose end pointer fits in 64 bits. The input,
-table space and output are above the stack and pairwise disjoint.
-The [memory call relation](Link/Memory.lean) assumes the byte effects
-and register preservation of imported functions. The proof checks
-their arguments, including disjoint spans at each `memcpy`.
+The [entry guards](Zstd/Resident/Guard.lean) reject null arguments,
+zero capacity and capacities over 131,072 bytes. These paths require
+only the outer stack frames. For a call that passes those guards,
+`ResidentMemory` supplies the stack, linked constants, input,
+output and 9,216 bytes of workspace. The first 5,120 bytes hold the
+sequence tables and the remaining 4,096 hold the Huffman table.
+Buffers are above the stack and pairwise disjoint. The output end
+pointer fits in 64 bits. The [memory call relation](Link/Memory.lean)
+quantifies over host returns satisfying the register and byte
+contracts for `memset` and disjoint `memcpy`.
+
+The [prefix proof](Zstd/Resident/Prefix.lean) shows that passing
+the comparison requires the canonical size field for the requested
+capacity and a nonempty body no larger than that capacity. The
+[other inputs](Zstd/Resident/Reject.lean) return false. After that
+check, `zstdResidentBody` handles all four literal kinds. The
+independent size query [`zstdSizeABI`](../CheckSailImage.lean)
+starts at word 6442 and covers both resident and P2 prefixes.
+It checks the stored result and the exact write footprint.
 
 The [reference loop](../RegScript/Zstd/Sequence/Resident.lean)
 interleaves parsing with copies. Its equivalence to the
@@ -570,10 +576,26 @@ set the tree log to zero. A [reuse request](Zstd/Huffman/Direct.lean)
 either fails a length check or loads that zero and returns failure.
 The [header loads](Zstd/Huffman/HeaderLoad.lean) and
 [size checks](Zstd/Huffman/Sizes.lean) also apply to a new tree.
-For that path, separate proofs check the [weight dispatch](Zstd/Huffman/Weight.lean),
-[packed weights](Zstd/Huffman/Nibbles.lean) and
-[FSE call](Zstd/Huffman/FseCall.lean). The complete linked proof for
-a new tree, P2 and the full decoder remains open.
+For a new tree, `zstdResidentCoded` handles both
+[packed weights](Zstd/Huffman/Nibbles.lean) and the
+[FSE reader](Zstd/Huffman/FseRead.lean). It checks every installed
+[lookup entry](Zstd/Huffman/Canonical.lean) against the wire symbol
+and bit width. A [stream plan](../CheckSailImage.lean) relates the
+one or four cursors to the corresponding payload slices. If the
+first three quotas already supply all symbols, the final cursor
+must have zero bits left.
+
+The [cursor loop](../RegScript/Zstd/Sequence/Cursors.lean) gives the
+same result as decoding the literals in advance. Each successful
+request splits the full decode at the requested byte. The suffix
+is exactly what the updated cursors will produce. If the full
+decode fails, no partition of the requests can succeed. The
+[linked traversal](Zstd/Huffman/QueueTraverse.lean) uses this split
+in both the [standalone emitter](Zstd/Huffman/QueueRun.lean) and
+the [inlined command loop](Zstd/Huffman/QueueInline.lean). Each
+has its own checked PCs, register assignments and failure branch.
+
+The full linked P2 decode and planning paths remain open.
 
 ### What does the linked FSE proof cover?
 

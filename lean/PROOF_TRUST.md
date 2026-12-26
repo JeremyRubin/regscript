@@ -516,23 +516,27 @@ machine addresses apply only to that link. Use the pinned tree to run
   also requires the saved literal and output descriptors and the
   live FSE tables. See the [case breakdown](sail/README.md#what-does-the-first-command-proof-cover).
 * [`zstdResidentABI`](CheckSailImage.lean) proves the full public
-  return for raw and repeated literals and for requests to reuse
-  a missing Huffman tree. The size prefix
-  must be the canonical encoding of the caller's positive capacity
-  up to 131,072 bytes. The first byte of the remaining body must
-  select kind 0, 1 or 3. The proof places no validity condition on the
-  other bytes. It compares the image with
-  [`residentABI`](RegScript/ZstdABI.lean) for nonnull pointers,
-  including the exact output bytes on success. Failure means a zero
-  return value. Writes before failure may remain visible.
-  The [loop proof](RegScript/Zstd/Sequence/Resident.lean) connects
-  interleaved parsing and copying to the wire decoder.
+  `z16_decode` return for every literal kind and arbitrary input.
+  [Pointer and capacity checks](sail/Zstd/Resident/Guard.lean)
+  require only the outer stack frames. For calls that pass them,
+  `ResidentMemory` requires mapped, separate buffers, a 9,216-byte
+  workspace, stack and linked constants. [Prefix rejection](sail/Zstd/Resident/Reject.lean)
+  includes mismatched lengths, empty payloads and noncanonical
+  encodings. The proof checks the return value and preserved
+  registers against [`residentABI`](RegScript/ZstdABI.lean).
+  On success it checks all output bytes. Earlier writes can
+  remain visible on failure.
+  The [wire proof](RegScript/Zstd/Sequence/Coded.lean) relates
+  eager decoding to per-command requests, including a failed
+  drain. The [linked proof](sail/README.md#what-does-the-resident-abi-proof-cover)
+  checks both compiled Huffman loops.
   [`ThroughMemory`](sail/Link/Memory.lean) quantifies over host
-  returns satisfying the import contracts. These calls include
-  `memset` and disjoint `memcpy`. The
-  [resident assumptions](sail/README.md#what-does-the-resident-abi-proof-cover)
-  include mapped, separate buffers and the linked read-only data.
-  New Huffman trees, P2 and the complete linked decoder remain open.
+  returns satisfying the import contracts for `memset` and
+  disjoint `memcpy`.
+* [`zstdSizeABI`](CheckSailImage.lean) checks the public
+  [length query](sail/Zstd/Paged/Size.lean) for resident and P2
+  inputs. It requires no host calls. The full linked P2 decoder
+  and planner remain open.
 * [Reader proofs](sail/Readers.lean) compare restricted Clang imports
   with Sail for byte, span, ULEB and [CompactSize](sail/Readers/Compact.lean)
   reads. [Embedding](sail/VerifierLeaf.lean) checks all four bodies
