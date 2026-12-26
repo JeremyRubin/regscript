@@ -199,8 +199,10 @@ For payload decoding, follow the [initializer reader](RegScript/Zstd/Tables.lean
 proofs](RegScript/ZstdSequences.lean). The [FSE guide](PROOF_TRUST.md#how-does-an-fse-header-become-a-table)
 connects the [header reader](RegScript/Zstd/Header/Table.lean) to the
 [table builder](RegScript/Zstd/Build/Table.lean) on success and
-explains when the caller can use the result. For table safety on rejected
-streams, start with [`Sequence.lookups`](RegScript/Zstd/Sequence/Blocks.lean)
+explains when the caller can use the result. The [linked FSE proof](sail/README.md#what-does-the-linked-fse-proof-cover)
+checks both outcomes in Sail, including the table bytes in memory.
+For table safety on rejected streams, start with
+[`Sequence.lookups`](RegScript/Zstd/Sequence/Blocks.lean)
 and the [index bounds guide](PROOF_TRUST.md#can-a-sequence-index-an-uninitialized-table).
 The [review guide](PROOF_TRUST.md#compact-zstd) maps the remaining
 decoder functions to their models.

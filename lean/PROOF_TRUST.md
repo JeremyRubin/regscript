@@ -169,8 +169,8 @@ The following paths have proofs of execution for their stated inputs.
   and scan outcome. [Invocation](sail/VerifierInvoke.lean) checks the
   inlined routine entry given the argument-loop result.
 * [Direct Zstd execution](sail/README.md#where-does-direct-compact-zstd-execution-stop)
-  covers selected raw, repeated and malformed blocks and portions of
-  the sequence and FSE readers.
+  covers selected raw, repeated and malformed blocks, the sequence
+  header and the [FSE reader and builder](#how-does-an-fse-header-become-a-table).
 
 [ReleaseImage](sail/ReleaseImage.lean) is the checked import list.
 [CheckSailImage.lean](CheckSailImage.lean) loads the result alongside
@@ -496,13 +496,11 @@ machine addresses apply only to that link. Use the pinned tree to run
   class return false from the direct decoder. The first table
   [single-symbol case](sail/ZstdTableRun.lean) covers installation
   and rejection. A [missing previous table](sail/ZstdTableReuse.lean)
-  or [invalid FSE log](sail/ZstdFseRun.lean) rejects. The
-  [predefined builder call](sail/ZstdTableDelegates.lean) still
-  needs a return contract. The [block continuation](sail/ZstdAfterBlock.lean)
-  also needs an ABI-preserving return and intact live frame bytes.
-  The [frequency-width proof](sail/ZstdFseWidth.lean) covers the
-  alphabet guard and refill decision with live masks and a remaining
-  count from 1 to 512. General FSE construction, sequence execution,
+  rejects. The [predefined](sail/Zstd/Build/Default.lean) and
+  [compressed](CheckSailImage.lean) literal-length cases execute
+  the linked table builder through return. The [block continuation](sail/ZstdAfterBlock.lean)
+  needs an ABI-preserving return and intact live frame bytes.
+  The offset and match-length table calls, general sequence execution,
   Huffman, P2 and full linked decoder execution remain open.
 * [Reader proofs](sail/Readers.lean) compare restricted Clang imports
   with Sail for byte, span, ULEB and [CompactSize](sail/Readers/Compact.lean)
@@ -3727,10 +3725,20 @@ supported by the interpreter, even on a rejected input.
    is independent of prior symbol bytes. [`predefined`](RegScript/Zstd/Build/Defaults.lean)
    also checks the three distributions used by sequence mode zero.
 
-These theorems compare the recovered helpers with the native model.
-The higher-level decoder comparison still uses that model. Review
-the interpretation of the typed statements and the caller's buffer
-sizes, pointer separation and use of outputs on failure.
+[`read_fse_agrees`](CheckSailImage.lean) adds a direct comparison
+with the linked RISC-V instructions. The [Sail proof](sail/README.md#what-does-the-linked-fse-proof-cover)
+covers both the reader and its nested builder through the return to the
+caller. It compares the published cursor and the actual table bytes
+on success, and the false result and unchanged cursor on failure.
+The [readback proof](sail/Zstd/Build/Observe.lean) checks the cursor,
+log and entries in the returned Sail state. On truncated inputs the
+reader may reject with a different local bit buffer.
+
+The CPU and mapped memory must meet the [reader](sail/ZstdFseReader.lean)
+and [storage](sail/Zstd/Build/Return.lean) conditions. The host supplies
+the specified memory and ABI effects of `memset`. The higher-level
+decoder comparison still uses the native model. The FSE proof alone
+does not establish execution of the whole linked decoder.
 
 ### What does the decoder comparison establish?
 

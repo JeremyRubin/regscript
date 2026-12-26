@@ -440,18 +440,59 @@ branches to different depths.
 
 | Mode | What the proof establishes |
 | --- | --- |
-| Predefined | [Transfer to the builder](ZstdTableDelegates.lean) with the linked constants. Resuming the caller needs the builder's return contract. |
+| Predefined | [Check the signed constants](Zstd/Build/DefaultData.lean), build the literal-length table and [resume the block](Zstd/Build/Default.lean). |
 | Single symbol | [Reject a missing or out-of-range symbol](ZstdTableRun.lean), or install the table for a symbol below 36 and resume the block. |
-| Compressed | [Enter the FSE reader](ZstdFseRun.lean) and return failure for missing input or an excessive accuracy log. |
+| Compressed | [Read the distribution and build the table](../CheckSailImage.lean). Rejection unwinds the block. Success resumes it with the remaining input. |
 | Repeat | [Reject reuse](ZstdTableReuse.lean) when the previous table flag is clear. |
 
-Once a frequency is live, the [width proof](ZstdFseWidth.lean)
-checks the alphabet guard, computes `floor(log2(remaining + 1))`
-for counts from 1 through 512 and selects cached bits or refill.
-The [binding](ZstdFseWidthVerifier.lean) starts at `read_fse + 68`
-in instruction words. It assumes the masks set up by the loop.
-The refill, general FSE construction, sequence execution, Huffman,
-P2 and the full linked decoder call remain open.
+The offset and match-length table calls, general sequence execution,
+Huffman decoding, P2 and full linked decoder execution remain open.
+
+### What does the linked FSE proof cover?
+
+[`read_fse_agrees`](../CheckSailImage.lean) compares three executions
+for the same input. The wire parser gives the expected result, the
+interpreter runs the recovered C declaration, and Sail executes the
+release instructions starting at word 9011. Both outcomes return to
+the caller. Failure returns zero and leaves the input cursor unchanged.
+The log may already have been written. Success returns one, commits
+the cursor and log, and puts the expected base, symbol and bit count
+in every four-byte table entry.
+
+The proof assumes a backed input, a maximum log at most 9, at most
+53 symbols, and separate storage for the input, cursor, log, table
+and stack. The [storage conditions](Zstd/Build/Return.lean) reserve
+208 bytes for the reader and 112 for the builder. The only host call
+in this path is the [106-byte zero fill](ZstdFseInit.lean). The proof
+continues from every return that implements the fill and preserves
+the required ABI registers. All four log bytes must be mapped so
+that this guarantee includes the published log.
+
+1. The [field reader](ZstdFseField.lean) computes the width and
+   preflights the entire refill. If two bytes are needed and only one
+   is left, the linked code rejects before loading it. The C model
+   can consume that byte in its local header. Neither publishes a
+   changed cursor on failure.
+2. The [distribution loop](ZstdFseDistribution.lean) makes progress
+   even when the frequency is zero. Each successful iteration advances
+   the symbol count. The [wire comparison](ZstdFseWireDistribution.lean)
+   checks the exact fields and skips. The [failure proof](ZstdFseWireReject.lean)
+   accounts for the machine checking the alphabet after each skip
+   while the wire parser checks the accumulated run.
+3. The [table builder](Zstd/Build/Run.lean) starts at word 9204.
+   It puts rare symbols at the back, scatters positive symbols
+   across the remaining slots and fills the transition entries.
+   The [placement proof](Zstd/Build/Placed.lean) removes any
+   dependence on the initial table bytes.
+4. [`first_fse_agrees`](../CheckSailImage.lean) applies the result to
+   the first compressed literal-length table. Its [caller proof](Zstd/Build/First.lean)
+   uses the original input after the mode byte and preserves the
+   mode byte for the next table.
+5. The [readback proof](Zstd/Build/Observe.lean) uses `PreSail.readBytes`
+   at the return PC to check the log and table, plus the cursor for
+   the compressed case. [`TableAt.transition`](../CheckSailImage.lean)
+   shows that for a valid table, each stored symbol is in range and
+   every suffix of the stored width leads to another initialized row.
 
 ## How much of the full opcode replay is linked?
 
