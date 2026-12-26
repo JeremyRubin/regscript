@@ -39,7 +39,7 @@ private theorem readMore (m : RAM) (p n : Nat) :
     show readLE m 1 p = (m p).toNat by simp [readLE]]
   omega
 
-private theorem wideWord (u : Registers) (m : RAM) (base p : Nat) :
+theorem wideWord (u : Registers) (m : RAM) (base p : Nat) :
     widePack rv (loadedWide rv u m base p) 16 = readLE m 8 p := by
   rw [wideValue,readMore m p 6,readMore m (p+1) 5,readMore m (p+2) 4,readMore m (p+3) 3,
     readMore m (p+4) 2,readMore m (p+5) 1,readMore m (p+6) 0]
