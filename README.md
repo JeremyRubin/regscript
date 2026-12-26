@@ -109,6 +109,10 @@ to the same instruction must authorize different actions. The BIP
 
 ## Lean proof system
 
+[How Lean checks the RegScript binary](posts/checking-the-regscript-binary.md)
+follows a seven-byte program from the draft rules through generated C
+to the return register of the linked RISC-V verifier.
+
 The [SIGHASH receipt theorem](lean/RegScript/CSighashReceipt.lean)
 covers a two-instruction program that compares the digest with a literal.
 The [historical symbolic C check](interpreter/proofs/README.md#historical-opcode-coverage)

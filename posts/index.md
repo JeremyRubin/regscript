@@ -18,6 +18,12 @@
 
 ## Verification
 
+- [How Lean checks the RegScript binary](checking-the-regscript-binary.md)
+
+  Two spends leave zero ticks. Only one passes. Follow the difference
+  from the draft rules to the RISC-V return register and see where
+  the verifier relies on its host.
+
 - [Prove a wallet spending rule](../web/proving-safety.html)
 
   Use Lean to show that a spend requires a matching public key and
