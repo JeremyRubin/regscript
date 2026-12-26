@@ -17,7 +17,7 @@ import Zstd.Huffman.StreamReturn
 import Zstd.Huffman.Sequence
 import Zstd.Huffman.SequenceTables
 import Zstd.Huffman.EmitAdvancePart
-import Zstd.Huffman.EmitCoded
+import Zstd.Huffman.FinishState
 import Zstd.Huffman.Canonical
 import Zstd.Sequence.Command
 import Zstd.Sequence.IterStart

@@ -927,13 +927,6 @@ noncomputable section
 
 /-! ## Resident execution from the sequence header to the public return -/
 
-def residentResult (domain : Nat → Prop) (v : Registers) (pc : Nat)
-    (expected : Option Zstd.Bytes) (s : Cpu) : Prop :=
-  match expected with
-  | none => DirectFailure domain v pc s
-  | some out => ∃ k r z, Preserved v r ∧ r 10 = 1 ∧ out.size = v 14 ∧
-      (∀ i, i < out.size → out[i]? = some (z (v 13 + i))) ∧ Link.AtPC text domain s k pc r z
-
 private def distances (recent : Zstd.Recent) := (recent.first,recent.second,recent.third)
 
 private def literalPtr (v : Registers) (f : RunForm) (tag used : Nat) :=
