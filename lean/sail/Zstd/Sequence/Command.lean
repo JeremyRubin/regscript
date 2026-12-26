@@ -96,7 +96,7 @@ theorem DirectTransition.distance
       omega
     refine ⟨w,u,t,a,_,p,A,ctx,region,num,valid,?_,
       ⟨saved,desc,state,record.history,left,src,tag,count.trans num,
-        ready.commandInput region record.outside⟩,path⟩
+        ready.commandInput region record.outside,ready.commandROM region record.outside⟩,path⟩
     exact ⟨fixed,(hold 18 (by decide)).trans extra.frame,(hold 8 (by decide)).trans extra.out,
       (hold 9 (by decide)).trans extra.base,(hold 20 (by decide)).trans extra.page,
       (hold 25 (by decide)).trans extra.width,(hold 27 (by decide)).trans extra.space,

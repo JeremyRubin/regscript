@@ -59,6 +59,7 @@ structure CopySlots (domain : Nat → Prop) (v u : Registers) (before a : RAM)
   tag : readLE a 4 (sp u+104) = kind (byte u before)
   count : readLE a 4 (sp u+108) = literals
   input : ∀ i, i < u 12 → a (u 11 + i) = before (u 11 + i)
+  rom : Link.Rodata domain dataAddress rodata a
 
 end Block
 

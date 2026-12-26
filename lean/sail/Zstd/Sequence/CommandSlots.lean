@@ -1,5 +1,6 @@
 import Zstd.Sequence.OutputSlots
 import Zstd.Sequence.Indices
+import Zstd.Sequence.LoopMemory
 
 /-! Between the start of a sequence and the first output check the
     only writes are the indices, remaining-bit spill and history.
@@ -69,6 +70,22 @@ theorem TablesReady.commandInput (ready : TablesReady u m work t z q.tables q.in
     startRAM.outside _ _ _ _ (by omega) (by omega) (by omega),
     ready.stable _ (by omega) (by omega) (by omega) (by omega)]
   exact (tableRAM.scratch u m).outside region.input.space _ (by omega)
+
+open Verifier in
+theorem TablesReady.commandROM (ready : TablesReady u m work t z q.tables q.input)
+    (region : Region domain u m work)
+    (outside : ∀ i, i < u 10+24 ∨ u 10+36 ≤ i →
+      z' i = storeLE (commandRAM u (loopRAM u t z q) q l o d x y) 8 (sp u+40) left i) :
+    Link.Rodata domain dataAddress rodata z' := by
+  have rom := ready.loopROM (q := q) region
+  refine ⟨rom.mapped,?_⟩
+  intro i hi
+  have := region.below
+  have := region.room
+  have := region.input.top
+  have := region.frame
+  rw [commandByte outside _ (by omega) (by omega) (by omega)]
+  exact rom.bytes i hi
 
 theorem TablesReady.commandLiteralFields (ready : TablesReady u m work t z q.tables q.input)
     (region : Region domain u m work)
