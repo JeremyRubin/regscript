@@ -45,47 +45,47 @@ abbrev DataInvariant := Scope → Nat → Bytes → State → RAM → Prop
 /-- A named curve has no borrowed bytes. An explicit descriptor may
     occupy any subrange of the original program. -/
 def DescriptorSafe (e : Main) (a : RAM) :=
-  ∀ i, readLE a 8 (e.v 10+336) ≤ i →
-    i < readLE a 8 (e.v 10+336)+readLE a 8 (e.v 10+344) →
+  ∀ i, readLE a 8 (e.v 10+328) ≤ i →
+    i < readLE a 8 (e.v 10+328)+readLE a 8 (e.v 10+336) →
     CallerByte e.v e.workspace e.width i ∧
       (i < bankBase e.workspace e.width e.owner ∨
         bankBase e.workspace e.width e.owner+storageBytes e.dir ≤ i)
 
 structure ActiveCurve (e : Main) (a : RAM) (d : VM.Domain) : Prop where
-  curve : Link.Curve e.domain a (e.v 10+328) d
+  curve : Link.Curve e.domain a (e.v 10+320) d
   fields : DescriptorSafe e a
 
 theorem ActiveCurve.keep {e : Main} {a z : RAM} {d : VM.Domain}
     (h : ActiveCurve e a d)
-    (same : ∀ i, e.v 10+328 ≤ i → i < e.v 10+352 → z i = a i)
+    (same : ∀ i, e.v 10+320 ≤ i → i < e.v 10+344 → z i = a i)
     (caller : CallerBytes e.v e.workspace e.width e.owner (storageBytes e.dir) a z) :
     ActiveCurve e z d := by
   refine ⟨h.curve.keep (fun i lo hi => same i lo hi) ?_, ?_⟩
   · intro i lo hi
     obtain ⟨live, away⟩ := h.fields i lo hi
     exact caller i live away
-  have pointer : readLE z 8 (e.v 10+336) = readLE a 8 (e.v 10+336) :=
+  have pointer : readLE z 8 (e.v 10+328) = readLE a 8 (e.v 10+328) :=
     read_same _ _ (fun i lo hi => same i (by omega) (by omega))
-  have size : readLE z 8 (e.v 10+344) = readLE a 8 (e.v 10+344) :=
+  have size : readLE z 8 (e.v 10+336) = readLE a 8 (e.v 10+336) :=
     read_same _ _ (fun i lo hi => same i (by omega) (by omega))
   unfold DescriptorSafe
   rw [pointer, size]
   exact h.fields
 
 theorem ActiveCurve.initial {e : Main} {a : RAM}
-    (input : Link.Curve e.domain e.initial (e.v 10+328) (.named 1))
+    (input : Link.Curve e.domain e.initial (e.v 10+320) (.named 1))
     (setup : StartupFields e.v a e.initial) :
     ActiveCurve e a (.named 1) := by
-  have zero : readLE e.initial 8 (e.v 10+344) = 0 := input.fields.2.2
-  have current : Link.Curve e.domain a (e.v 10+328) (.named 1) := by
+  have zero : readLE e.initial 8 (e.v 10+336) = 0 := input.fields.2.2
+  have current : Link.Curve e.domain a (e.v 10+320) (.named 1) := by
     apply input.keep (fun i lo hi => setup.records i (by omega) hi)
     intro i lo hi
-    change readLE e.initial 8 (e.v 10+336) ≤ i at lo
-    change i < readLE e.initial 8 (e.v 10+336)+readLE e.initial 8 (e.v 10+344) at hi
+    change readLE e.initial 8 (e.v 10+328) ≤ i at lo
+    change i < readLE e.initial 8 (e.v 10+328)+readLE e.initial 8 (e.v 10+336) at hi
     rw [zero] at hi
     omega
   refine ⟨current, ?_⟩
-  have empty : readLE a 8 (e.v 10+344) = 0 := current.fields.2.2
+  have empty : readLE a 8 (e.v 10+336) = 0 := current.fields.2.2
   intro i lo hi
   rw [empty] at hi
   omega

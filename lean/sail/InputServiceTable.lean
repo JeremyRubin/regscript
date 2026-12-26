@@ -19,7 +19,7 @@ structure CallbackTable (domain : Nat → Prop) (base p slots width table : Nat)
   context : PolicyOp.Timelock.Input domain m table svc.context
   room : table+72 ≤ 2^64
   mapped : Mapped domain 72 table
-  /-- The caller and the 496-byte entry frame have the same alignment. -/
+  /-- The caller and the 464-byte entry frame have the same alignment. -/
   aligned : base % 8 = 0
   stack : OutsideInput base table 72
   workspace : AwayFromWorkspace p slots width table 72
@@ -52,7 +52,7 @@ private theorem CallbackTable.preserve (h : CallbackTable domain base p slots wi
   all_goals exact fun i lo hi => same i (by omega) (by omega)
 
 theorem CallbackTable.initialize (h : CallbackTable domain base (r 10) slots width table m svc)
-    (top : base+496 = frame r) (out : OutsideOutput r table 72) :
+    (top : base+464 = frame r) (out : OutsideOutput r table 72) :
     CallbackTable domain base (r 10) slots width table (initialized m r) svc := by
   have stack := h.stack
   have work := h.workspace
@@ -67,10 +67,17 @@ theorem CallbackTable.keep (h : CallbackTable domain base p slots width table m 
   unfold OutsideInput at stack
   exact h.preserve fun i lo hi => same i (by omega)
 
+theorem CallbackTable.afterReservation (h : CallbackTable domain base p slots width table m svc)
+    (same : ∀ k, (k < base-160 ∨ base+464 ≤ k) → a k = m k) :
+    CallbackTable domain base p slots width table a svc := by
+  have stack := h.stack
+  unfold OutsideInput at stack
+  exact h.preserve fun i lo hi => same i (by omega)
+
 theorem CallbackTable.installed {e : Main}
     (h : CallbackTable e.domain base e.workspace slots e.width table e.initial svc)
     (pointer : readLE e.initial 8 (e.v 10+8) = table)
-    (stack : e.v 2 = base-22576) (machine : e.v 10 = base+64)
+    (stack : e.v 2 = base-22576) (machine : e.v 10 = base+80)
     (room : 22576 ≤ base) (image : e.text = text)
     (plan : BankPlan e.domain e.v e.dir (e.caller 11) e.program.length e.addr e.bytes.length
       e.workspace slots e.width e.owner storage)
