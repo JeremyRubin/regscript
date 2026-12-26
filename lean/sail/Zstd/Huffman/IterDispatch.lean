@@ -18,7 +18,7 @@ variable {domain : Nat → Prop} {s : Cpu} {w t : Registers} {m a : RAM}
 
 theorem zstdDispatchCoded (hit : Link.AtPC text domain s fuel (6833+1214) w m)
     (h : CopyDispatchInput domain w m base pos n) (live : n ≠ 0)
-    (kind : readLE m 4 (w 2+104) = 2) :
+    (kind : readLE m 4 (w 2+104) = 2 ∨ readLE m 4 (w 2+104) = 3) :
     ∃ r, (∀ i, i ∉ [10,11,12] → r i = w i) ∧
       Link.AtPC text domain s (fuel+13) (6833+1244) r
         (copyDispatchRAM m (w 2) n (base+pos)) := by
@@ -28,23 +28,33 @@ theorem zstdDispatchCoded (hit : Link.AtPC text domain s fuel (6833+1214) w m)
   obtain ⟨_,dst,keep⟩ := h.values
   let t := copyEnter rv w base
   have := h.top
-  have tagged : Link.AtPC text domain s (fuel+11) (6833+1225) (put t 10 2)
+  let tag := readLE m 4 (w 2+104)
+  have range : 2 ≤ tag ∧ tag ≤ 3 := by unfold tag; omega
+  have tagged : Link.AtPC text domain s (fuel+11) (6833+1225) (put t 10 tag)
       (copyDispatchRAM m (w 2) n (base+pos)) := by
     apply beginRun.then_segment verifier_image (k := 3) (by decide)
     rw [bound.tag,keep 2 (by decide),
       show rv.plus (w 2) 24 = w 2+24 from Nat.mod_eq_of_lt (by omega),
       show rv.plus (w 2) 104 = w 2+104 from Nat.mod_eq_of_lt (by omega)]
-    have value := (copyDispatchRAM.tag m (w 2) n (base+pos)).trans kind
+    have value : readLE (copyDispatchRAM m (w 2) n (base+pos)) 4 (w 2+104) = tag :=
+      copyDispatchRAM.tag m (w 2) n (base+pos)
     unfold copyDispatchRAM at value ⊢
-    exact Link.Reaches.store dst (Link.Reaches.load (fun i l b => h.stack i (by omega)
-      (by omega)) value (Link.Reaches.tail _ _ _ _))
-  refine ⟨put (put t 10 2) 11 1,?_,?_⟩
+    refine Link.Reaches.store dst (Link.Reaches.load (fun i l b => h.stack i (by omega)
+      (by omega)) value ?_)
+    rw [show rv.signed 32 tag = tag from if_pos (by omega : tag < 2^31)]
+    dsimp only
+    rw [show put t 10 tag 10 = tag from rfl,if_neg (by omega)]
+    exact Link.Reaches.tail _ _ _ _
+  refine ⟨put (put t 10 tag) 11 1,?_,?_⟩
   · intro i free
     simp at free
     simp only [put,free,↓reduceIte]
     exact keep i (by simp; omega)
-  exact tagged.then_tail verifier_image (by decide)
-    ((zstd_sequence_copy_dispatch.rle rv _).trans (by rfl))
+  apply tagged.then_tail verifier_image (k := 2) (by decide)
+  rw [bound.rle]
+  dsimp only
+  rw [show put t 10 tag 10 = tag from rfl,if_pos (by change tag ≠ 1; omega)]
+  rfl
 
 theorem queueAfterSpill
     (q : Queue domain m (w 2+96) (w 18) work lo hi tree idx width ss)

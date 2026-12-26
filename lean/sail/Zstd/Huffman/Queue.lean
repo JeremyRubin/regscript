@@ -52,7 +52,7 @@ structure Queue (domain : Nat → Prop) (m : RAM) (ptr frame work lo hi : Nat)
   buffer : ptr+92 ≤ lo
   workspace : ptr+92 ≤ work
   top : hi < 2^64
-  kind : readLE m 4 (ptr+8) = 2
+  kind : readLE m 4 (ptr+8) = 2 ∨ readLE m 4 (ptr+8) = 3
   count : readLE m 4 (ptr+12) = remaining ss
   index : readLE m 4 (ptr+80) = idx
   size : readLE m 4 (ptr+84) = width
@@ -114,7 +114,7 @@ theorem Queue.same (q : Queue domain m ptr frame work lo hi tree idx width ss)
     read_same _ _ fun i l r => desc i (by omega) (by omega)
   refine { q with
     codes := q.codes.same header rows
-    kind := (keep 8 (by decide) (by decide)).trans q.kind
+    kind := by rw [keep 8 (by decide) (by decide)]; exact q.kind
     count := (keep 12 (by decide) (by decide)).trans q.count
     index := (keep 80 (by decide) (by decide)).trans q.index
     size := (keep 84 (by decide) (by decide)).trans q.size

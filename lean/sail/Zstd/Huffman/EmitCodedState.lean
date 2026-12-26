@@ -49,10 +49,10 @@ def CodedResult (domain : Nat → Prop) (s : Cpu) (w : Registers) (m : RAM)
 
 theorem CodedSite.resident (h : CodedSite domain w m work lo hi base pos)
     (q : Queue domain m (w 12) (w 10) work lo hi tree idx width ss)
-    (live : 0 < w 13) : CodedResident domain w m base 2 pos (quota ss) := by
+    (live : 0 < w 13) : CodedResident domain w m base (readLE m 4 (w 12+8)) pos (quota ss) := by
   have := h.targets.fits
-  exact ⟨h.toCallStack,h.output,q.desc,h.bounds,h.separate,live,h.size,.inl rfl,h.tape,
-    h.baseAt,h.posAt,q.kind,q.avail,Nat.lt_of_le_of_lt (quota_le ss) q.bound,by omega⟩
+  exact ⟨h.toCallStack,h.output,q.desc,h.bounds,h.separate,live,h.size,q.kind,h.tape,
+    h.baseAt,h.posAt,rfl,q.avail,Nat.lt_of_le_of_lt (quota_le ss) q.bound,by omega⟩
 
 theorem CallStack.outside (h : CallStack domain w) (m : RAM) (i : Nat)
     (away : i < sp w ∨ w 2 ≤ i) : saved w m i = m i := by
@@ -93,7 +93,7 @@ theorem CodedSite.emptyStable (h : CodedSite domain w m work lo hi base pos)
   exact (read_same _ _ fun i lo hi => h.toCallStack.keep m i (by omega)).trans h.posAt
 
 theorem CodedSite.stable (h : CodedSite domain w m work lo hi base pos)
-    (res : CodedResident domain w m base 2 pos (quota ss))
+    (res : CodedResident domain w m base (readLE m 4 (w 12+8)) pos (quota ss))
     (same : Untouched (w 12) (base+pos) (w 13) (advancedAt w m pos) a) :
     CodedStable w m a base pos ∧
     ∀ i, sp w+8 ≤ i → i < w 2 → a i = saved w m i := by

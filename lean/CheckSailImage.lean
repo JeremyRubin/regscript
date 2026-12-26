@@ -3253,6 +3253,27 @@ theorem Emit.Slots.backed {ptr lo hi idx : Nat}
   contradiction
 
 open Block in
+private theorem CodedSequences.literalKind
+    (ready : CodedSequences domain v m w u t q r a z d body payload rest tree input ss)
+    (h : LiteralEntry domain v m body) (space : TreeStorage domain v m) :
+    readLE d 4 (sp u+104) = 2 := by
+  have pkt := ready.packet
+  have installed := ready.installed
+  have := h.innerTop
+  have := h.top
+  have := h.dataAbove
+  have := space.above
+  have := pkt.input.top
+  have := pkt.call.sp
+  have := pkt.call.state
+  have := installed.stack
+  obtain ⟨tag,_⟩ := codedRAM.fields pkt.input pkt.enough pkt.sizes.available
+  refine Eq.trans (read_same _ _ ?_) (tag.trans pkt.kind)
+  intro i lo hi
+  exact (ready.cursors.stable i (by omega)).trans
+    (installed.mem i (by omega) (by omega) (by omega) (by omega))
+
+open Block in
 /-- The checked cursor plan, literal descriptor and packed Huffman
     table furnish the initial queue for any split of the literal run. -/
 theorem CodedSequences.queue
@@ -3274,7 +3295,7 @@ theorem CodedSequences.queue
   have := pkt.call.sp
   have := pkt.call.state
   have := installed.stack
-  obtain ⟨tag,size,_⟩ := codedRAM.fields pkt.input pkt.enough pkt.sizes.available
+  obtain ⟨_,size,_⟩ := codedRAM.fields pkt.input pkt.enough pkt.sizes.available
   have keep (i : Nat) (l : sp u+104 ≤ i) (b : i < sp u+112) :
       d i = codedRAM u (frameRAM v a) i :=
     (ready.cursors.stable i (by omega)).trans
@@ -3287,7 +3308,7 @@ theorem CodedSequences.queue
     by omega,?_,?_,?_,idx,width,avail.trans quota.symm,?_,small,live,?_,fresh,slots⟩
   · exact fun i l b => pkt.input.mapped i (by omega) (by omega)
   · rw [h.source.length]; exact h.source.fits
-  · exact (read_same _ _ fun i l b => keep i (by omega) (by omega)).trans (tag.trans pkt.kind)
+  · exact .inl (ready.literalKind h space)
   · rw [ready.count,pkt.sizes.count]
     exact (read_same _ _ fun i l b => keep i (by omega) (by omega)).trans size
   · rw [ready.cursors.remaining]; omega
@@ -3631,11 +3652,14 @@ theorem CodedSequences.restart {cmd : SequenceStart}
     exact three
   have fresh := ready.queueAfter h space queue keep
   refine ⟨ready.returnAfter h space keep,ready.outputAfter h space keep,states,history,?_,?_,
-    fresh.kind,fresh.count.trans ready.count,?_,⟨region.rom.mapped,?_⟩⟩
+    ?_,fresh.count.trans ready.count,?_,⟨region.rom.mapped,?_⟩⟩
   · exact read_same _ _ (fun i lo hi => keep i (by omega) (by omega) (by omega)
       (by omega) (by omega) (by omega) (by omega))
   · exact read_same _ _ (fun i lo hi => keep i (by omega) (by omega) (by omega)
       (by omega) (by omega) (by omega) (by omega))
+  · refine Eq.trans (read_same _ _ ?_) (ready.literalKind h space)
+    intro i lo hi
+    apply keep <;> omega
   · intro i hi
     exact ready.after h space keep _ (by omega) (by omega) (by omega)
   intro i hi

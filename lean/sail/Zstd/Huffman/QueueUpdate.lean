@@ -52,9 +52,10 @@ theorem Queue.update
   intro more
   have same := d.outside.keep slot.valid
   have rows := q.afterCodes out same
-  have tag : readLE a 4 (u 9+8) = 2 := by
+  have tag : readLE a 4 (u 9+8) = 2 ∨ readLE a 4 (u 9+8) = 3 := by
     have := out.stack
-    exact (read_same _ _ fun i l h => same i (by omega) (by omega)).trans q.kind
+    rw [read_same (mem := a) (other := m) 4 (u 9+8) fun i l h => same i (by omega) (by omega)]
+    exact q.kind
   have later := q.slots.tail.after out q.buffer d.outside
   have fresh : Fresh width (ss.map Segment.available) := q.fresh
   have size := q.bound
