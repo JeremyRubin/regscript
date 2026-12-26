@@ -155,7 +155,7 @@ theorem requests_eq (out : ByteArray) (ss : List Segment) (ns : List Nat)
       exact ih data rest (by have := copy_remaining step; omega)
 
 
-private def stream (tree : Huffman) (input : ByteArray) (left n : Nat) : Segment :=
+def stream (tree : Huffman) (input : ByteArray) (left n : Nat) : Segment :=
   ⟨.coded (prepareTable tree.runs) tree.log input left, n⟩
 
 private theorem drain_stream (tree : Huffman) (input : ByteArray) (left n : Nat)
@@ -165,7 +165,7 @@ private theorem drain_stream (tree : Huffman) (input : ByteArray) (left n : Nat)
       drain out ss) := by
   simp [drain, stream, read, finished, decodeStream, bind, Option.bind_assoc, guard]
 
-private def parts (tree : Huffman) (input : ByteArray) (count segment offset : Nat) :
+def parts (tree : Huffman) (input : ByteArray) (count segment offset : Nat) :
     List Nat → Option (List Segment)
   | [] => do
     let tail := input.extract offset input.size
@@ -178,7 +178,9 @@ private def parts (tree : Huffman) (input : ByteArray) (count segment offset : N
     let left ← startBits part
     return stream tree part left segment :: (← parts tree input count segment (offset + n) is)
 
-private def streams (tree : Huffman) (input : ByteArray) (count : Nat)
+/-- Parse the literal cursors without consuming any symbols. The
+    resident machine stores these cursors for later copy requests. -/
+def streams (tree : Huffman) (input : ByteArray) (count : Nat)
     (four : Bool) : Option (List Segment) := do
   if !four then return [stream tree input (← startBits input) count]
   guard (zstdLiteralProgram.jumpBytes ≤ count)
@@ -223,7 +225,7 @@ private theorem parts_eq (tree : Huffman) (input : ByteArray) (count segment off
       | none => cases parts tree input count segment p is <;> rfl
     simp [parts, zstdLiteralProgram, runParts, Option.bind_assoc, drain_stream, swap]
 
-private theorem streams_eq (tree : Huffman) (input : ByteArray) (count : Nat)
+theorem streams_eq (tree : Huffman) (input : ByteArray) (count : Nat)
     (four : Bool) :
     ((streams tree input count four).bind (drain .empty)) =
       decodeHuffman prepareTable (decodeStream grouped) tree input count four := by
@@ -459,7 +461,7 @@ private theorem requests_finish (out : ByteArray) (ss : List Segment) (ns : List
     | none => rfl
     | some result => exact False.elim (by have := requests_bound ret; contradiction)
 
-private def backed (s : Segment) : Prop :=
+def backed (s : Segment) : Prop :=
   ∀ input offset, s.source = .plain input offset → offset + s.available ≤ input.size
 
 private theorem scalar_size {lookup log input left out n after bytes}
@@ -495,7 +497,7 @@ private theorem read_size {s : Segment} {out cursor bytes} (valid : backed s)
     rw [grouped_eq _ _ _ _ _ _ limit] at step
     exact scalar_size step
 
-private theorem drain_size {out ss result} (valid : ∀ s ∈ ss, backed s)
+theorem drain_size {out ss result} (valid : ∀ s ∈ ss, backed s)
     (ok : drain out ss = some result) :
     result.size = out.size + remaining ss := by
   induction ss generalizing out with
@@ -520,7 +522,7 @@ private theorem parts_backed {tree input count n offset is ss}
     simp [stream, backed] at *
     exact ih rest
 
-private theorem streams_backed {tree input count four ss}
+theorem streams_backed {tree input count four ss}
     (ok : streams tree input count four = some ss) : ∀ s ∈ ss, backed s := by
   cases four with
   | false =>
