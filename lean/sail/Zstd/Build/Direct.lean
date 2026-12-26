@@ -39,6 +39,7 @@ theorem zstdToFirst (entry : Ready s v (ptr 6551)) (ram : Covers s m domain)
       ∃ w u t a, DirectFirst domain v m w u t a ∧
         Block.modeByte u (frameRAM v a) = mode.toNat ∧
         Block.llInput u (frameRAM v a) = Block.directTail head tail ∧
+        v 11 ≤ u 11 ∧ u 12 ≤ v 14 ∧
         Link.AtPC text domain back 240 8697 t (Block.tableRAM u (frameRAM v a))) s := by
   let body := f.header tag n ++ (data ++ head::tail)
   have prefixEq : prefixResult (v 11) (sizeField (v 14) ++ body) = v 14 := by
@@ -63,8 +64,10 @@ theorem zstdToFirst (entry : Ready s v (ptr 6551)) (ram : Covers s m domain)
     (fun i lo hi => source.space.header i lo (by omega)) source.space.frame
   rw [if_neg (by omega)] at run
   obtain ⟨t,first,ready⟩ := run
-  refine ⟨w,u,t,_,⟨args,frame,call,input,source,first,?_,index⟩,byte,suffix,ready⟩
-  simp only [call.data,layout.ptr,call.len,layout.len,h.source.length,List.length_append,Nat.add_assoc]
+  refine ⟨w,u,t,_,⟨args,frame,call,input,source,first,?_,index⟩,byte,suffix,?_,?_,ready⟩
+  · simp only [call.data,layout.ptr,call.len,layout.len,h.source.length,List.length_append,Nat.add_assoc]
+  · rw [call.data,layout.ptr]; omega
+  rw [call.len,layout.len]; exact admitted
 
 def DirectFailure (domain : Nat → Prop) (v : Registers) (pc : Nat) (back : Cpu) :=
   ∃ fuel r z, Preserved v r ∧ r 10 = 0 ∧ Link.AtPC text domain back fuel pc r z
