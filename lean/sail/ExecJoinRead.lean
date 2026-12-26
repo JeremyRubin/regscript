@@ -35,9 +35,9 @@ theorem Code.resumeReader {back : Cpu} {ok : Bool}
     (code : Code (loadLinked text 0) start)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
     (call : ByteCaller domain v u pc m)
-    (result : Batch.CallResult text domain back u (start+83) a ok)
+    (result : Batch.CallResult text domain back u (start+81) a ok)
     (same : ∀ i, base v+1584 ≤ i → i < v 2 → a i = m i) :
-    if ok then ∃ n t, Live domain v t pc a ∧ Link.AtPC text domain back n (start+84) t a
+    if ok then ∃ n t, Live domain v t pc a ∧ Link.AtPC text domain back n (start+82) t a
     else PolicyOp.Answer text domain back v pc a false := by
   obtain ⟨_, t, kept, bit, hit⟩ := result
   have held : Live domain v t pc a := ⟨call.keep kept same, (kept 8 rfl).trans call.machine,
@@ -53,7 +53,7 @@ theorem Code.resumeReader {back : Cpu} {ok : Bool}
 
 theorem Code.abort (code : Code (loadLinked text 0) start)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+825) w m) (live : Live domain v w pc m) :
+    (hit : Link.AtPC text domain s fuel (start+334) w m) (live : Live domain v w pc m) :
     PolicyOp.Answer text domain s v pc m false := by
   have zero := hit.then_tail image (by decide) (code.zero rv w)
   obtain ⟨_, saved, value, done⟩ := (live.set 10 _ (by decide)).finish layout image zero

@@ -1,5 +1,5 @@
 import ExecJoinCode
-import VerifierExecPolicy
+import VerifierLeaf
 
 /-! Bind both JOIN loops, their call sites, and the failure paths. -/
 namespace RegScript.RV64.SailProof
@@ -9,10 +9,10 @@ open Verifier
 set_option maxRecDepth 65536
 set_option maxHeartbeats 16000000
 
-private theorem copy_call : Replay.callTarget code (5192+444) = some (address 49152) := by
+private theorem copy_call : Replay.callTarget code (3851+349) = some (address 49152) := by
   decide +kernel
 
-theorem join_code : BaseOp.Join.Code code 5192 := by
+theorem join_code : BaseOp.Join.Code code 3851 := by
   exact ⟨fun _ => rfl, fun _ _ => rfl,
     fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ => rfl, fun _ _ => rfl,
     fun _ _ => rfl, fun _ _ => rfl, fun _ => rfl, fun _ _ => rfl, fun _ _ => rfl,

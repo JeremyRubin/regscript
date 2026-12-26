@@ -32,19 +32,19 @@ private theorem value (low : b < 2^shift) (fit : a*2^shift+b < 2^64) :
     ← Nat.shiftLeft_eq, ← Nat.shiftLeft_add_eq_or_of_lt low]
 
 private theorem reject (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+826) w m) (held : Frame domain v w pc m)
+    (hit : Link.AtPC text domain s fuel (start+423) w m) (held : Frame domain v w pc m)
     (zero : w 10 = 0) : PolicyOp.Answer text domain s v pc m false := by
   obtain ⟨_, kept, result, done⟩ := held.finish layout image hit
   exact ⟨_, _, kept, result.trans zero, done⟩
 
 theorem shifted (code : JoinBitsShift (loadLinked text 0) start word)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+604) w m)
+    (hit : Link.AtPC text domain s fuel (start+475) w m)
     (active : ByteCaller domain v w pc m) (amount : w 11 = shift) (high : w 13 = a)
     (low : w 12 = b) (small : shift < 64) :
     if b < 2^shift ∧ a*2^shift+b < 2^64 then
       ∃ u n, ByteCaller domain v u pc m ∧ u 12 = a*2^shift+b ∧
-        Link.AtPC text domain s n (start+612) u m
+        Link.AtPC text domain s n (start+483) u m
     else PolicyOp.Answer text domain s v pc m false := by
   let t := put (put w 14 (rv.right b shift)) 10 0
   have frame : Frame domain v t pc m :=
@@ -58,7 +58,7 @@ theorem shifted (code : JoinBitsShift (loadLinked text 0) start word)
   rw [amount, low, Nat.mod_eq_of_lt small] at test
   by_cases good : b < 2^shift
   · rw [if_neg (fun ne => ne (clean.mpr good))] at test
-    have next : Link.AtPC text domain s (fuel+3) (start+607) t m :=
+    have next : Link.AtPC text domain s (fuel+3) (start+478) t m :=
       hit.then_tail image (by decide) test
     let r := put (put t 14 (2^64-1)) 14 (rv.right (2^64-1) shift)
     have held : Frame domain v r pc m := (frame.put 14 _ (by decide)).put 14 _ (by decide)
@@ -69,7 +69,7 @@ theorem shifted (code : JoinBitsShift (loadLinked text 0) start word)
     by_cases fit : a*2^shift+b < 2^64
     · rw [if_pos ⟨good, fit⟩]
       rw [if_neg (Nat.not_lt_of_ge ((within small good).mpr fit))] at check
-      have passed : Link.AtPC text domain s (fuel+3+3) (start+610) r m :=
+      have passed : Link.AtPC text domain s (fuel+3+3) (start+481) r m :=
         next.then_tail image (by decide) check
       have combine := code.join rv r
       dsimp only at combine
