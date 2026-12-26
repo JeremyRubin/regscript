@@ -1,5 +1,5 @@
 import ExecPolicyPackWordCode
-import RegScript.SLHFields
+import ExecPolicyPackGather
 
 /-! The three shift groups form a 24-bit prefix followed by
   two pairs and one byte. The format register remains untouched. -/
@@ -25,53 +25,22 @@ private theorem gather.value (w : Registers) (p : Nat) (a b c d e f g h : UInt8)
       let de := op.join (op.left d.toNat 24) (op.left e.toNat 16)
       let fg := op.join (op.left f.toNat 8) g.toNat
       u 11 = op.join (op.left (op.join fg (op.join (op.left abc 32) de)) 8) h.toNat := rfl
-  have := a.toNat_lt
-  have := b.toNat_lt
-  have := c.toNat_lt
-  have := d.toNat_lt
-  have := e.toNat_lt
-  have := f.toNat_lt
-  have := g.toNat_lt
-  have := h.toNat_lt
-  let top := (a.toNat*256+b.toNat)*256+c.toNat
-  let mid := top*65536+d.toNat*256+e.toNat
-  let low := f.toNat*256+g.toNat
-  have flip (x y : Nat) : rv.join x y = rv.join y x := Nat.or_comm _ _
-  have trio :
-      rv.join (rv.join (rv.left b.toNat 8) (rv.left a.toNat 16)) c.toNat = top := by
-    rw [flip (rv.left b.toNat 8), octets.shift (by omega), octets.shift (by omega),
-      octets.join (k := 16) (by omega),
-      show a.toNat*2^16+b.toNat*2^8 = (a.toNat*256+b.toNat)*2^8 by omega,
-      octets.join (k := 8) c.toNat_lt]
-  have middle : rv.join (rv.left top 32) (rv.join (rv.left d.toNat 24) (rv.left e.toNat 16)) =
-      mid*2^16 := by
-    unfold mid top
-    rw [octets.shift (by omega), octets.shift (by omega), octets.shift (by omega),
-      octets.join (k := 24) (by omega), octets.join (k := 32) (by omega)]
-    omega
-  have pair : rv.join (rv.left f.toNat 8) g.toNat = low := by
-    rw [octets.shift (by omega), octets.join (k := 8) g.toNat_lt]
-  have output := fields rv
-  dsimp only at output
-  rw [output, trio, middle, pair, flip low, octets.join (k := 16) (by unfold low; omega),
-    octets.shift (by unfold low mid top; omega), octets.join (k := 8) h.toNat_lt, octets.unsigned]
-  unfold mid top low
-  omega
+  exact (fields rv).trans (octets.assemble a b c d e f g h)
 
 theorem WordCode.read (code : WordCode (loadLinked text 0) policy helper)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+892) w m)
+    (hit : Link.AtPC text domain s fuel (policy+752) w m)
     (active : Active domain v w pc m) (span : Pair.Span domain v m 16 p xs) :
     if xs.length ≠ 8 then Answer text domain s v pc m false
     else ∃ t, Active domain v t pc m ∧ t 11 = (VM.unsigned xs).toUInt64.toNat ∧ t 12 = w 12 ∧
-      Link.AtPC text domain s (fuel+3+23) (policy+918) t m := by
+      Link.AtPC text domain s (fuel+3+23) (policy+778) t m := by
   have := active.stack.top
   have := active.stack.fits 2
   let u := put (put w 10 xs.length) 11 8
   have live : Active domain v u pc m :=
     active.keep (Preserved.trans (.put_reg _ _ _ rfl) (.put_reg _ _ _ rfl)) (fun _ _ _ => rfl)
   have next : Link.AtPC text domain s (fuel+3)
-      (if xs.length ≠ 8 then policy+987 else policy+895) u m := by
+      (if xs.length ≠ 8 then policy+854 else policy+755) u m := by
     apply hit.then_segment image (by decide)
     rw [code.size, active.sp, show rv.plus (base v) 24 = base v+24 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun i lo hi => active.stack.mapped i (by omega) (by omega)) span.size ?_

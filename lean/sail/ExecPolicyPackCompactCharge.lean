@@ -1,5 +1,5 @@
 import ExecPolicyPackCompactCode
-import WalkLoopCharge
+import WalkCharges
 
 /-! PACKCOMPACT charges the rounded output size after serialization.
   A failed debit preserves the caller's work counters. -/
@@ -16,13 +16,13 @@ variable {domain : Nat → Prop} {s : Cpu} {v w : Registers} {m : RAM}
   {text : List Nat} {pc policy fuel p n k : Nat} {work : Work} {xs : Bytes}
 
 private theorem Code.debit (code : Code (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+996) w m) (live : Active domain v w pc m)
+    (hit : Link.AtPC text domain s fuel (policy+863) w m) (live : Active domain v w pc m)
     (data : VerifyMachine domain v m work) (amount : w 11 = VM.units n)
     (balance : w 10 = work.remaining.toNat) (width : n ≤ 9)
     (paid : VM.units n ≤ work.remaining.toNat) :
     let z := receipt v m (bodyCost work (VM.units n))
     ∃ t, Active domain v t pc z ∧ t 12 = base v+560 ∧ t 13 = w 13 ∧
-      Link.AtPC text domain s (fuel+7) (policy+839) t z := by
+      Link.AtPC text domain s (fuel+7) (policy+696) t z := by
   have := data.room
   have := data.above
   have := live.stack.top
@@ -52,14 +52,14 @@ private theorem Code.debit (code : Code (loadLinked text 0) policy) (image : Lin
 
 theorem Code.charge (code : Code (loadLinked text 0) policy)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+983) w m) (live : Active domain v w pc m)
+    (hit : Link.AtPC text domain s fuel (policy+850) w m) (live : Active domain v w pc m)
     (data : VerifyMachine domain v m work) (size : w 13 = xs.length)
     (value : SourceOp.Borrow domain m (base v+560) xs) (small : xs.length ≤ 9) :
     if work.remaining.toNat < VM.units xs.length then Answer text domain s v pc m false
     else
       let z := receipt v m (bodyCost work (VM.units xs.length))
       ∃ k u, Active domain v u pc z ∧ u 12 = base v+560 ∧ u 13 = xs.length ∧
-        SourceOp.Borrow domain z (base v+560) xs ∧ Link.AtPC text domain s k (policy+839) u z := by
+        SourceOp.Borrow domain z (base v+560) xs ∧ Link.AtPC text domain s k (policy+696) u z := by
   have := data.room
   have := data.above
   have := live.stack.top
@@ -69,7 +69,7 @@ theorem Code.charge (code : Code (loadLinked text 0) policy)
     rw [size, show rv.plus xs.length 7 = xs.length+7 from Nat.mod_eq_of_lt (by omega)]
     exact Nat.shiftRight_eq_div_pow _ _
   have check : Link.AtPC text domain s (fuel+4)
-      (if work.remaining.toNat ≥ VM.units xs.length then policy+996 else policy+987) u m := by
+      (if work.remaining.toNat ≥ VM.units xs.length then policy+863 else policy+854) u m := by
     apply hit.then_segment image (by decide)
     rw [code.price, live.machine,
       show rv.plus (v 10) 20 = v 10+20 from Nat.mod_eq_of_lt (by omega)]

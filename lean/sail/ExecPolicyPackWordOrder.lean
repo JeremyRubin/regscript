@@ -63,12 +63,12 @@ private theorem ordered.extend
 
 private theorem WordCode.order (code : WordCode (loadLinked text 0) policy helper)
     (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (if xs.length = 0 then policy+1135 else policy+939) w m)
+    (hit : Link.AtPC text domain s fuel (if xs.length = 0 then policy+979 else policy+799) w m)
     (cur : Emitting domain v w pc m f n j xs.length) (digits : ReleaseWords.magnitudeLE n = xs) :
     let p := firstByte v f j
     ∃ k t z, Active domain v t pc z ∧ t 13 = j+xs.length ∧
       (∀ i, i < p ∨ p+xs.length ≤ i → z i = m i) ∧
-      SourceOp.Borrow domain z p (ordered f xs) ∧ Link.AtPC text domain s k (policy+1135) t z := by
+      SourceOp.Borrow domain z p (ordered f xs) ∧ Link.AtPC text domain s k (policy+979) t z := by
   induction xs generalizing n j fuel w m with
   | nil =>
     rw [List.length_nil, if_pos rfl] at hit
@@ -108,12 +108,12 @@ private theorem WordCode.order (code : WordCode (loadLinked text 0) policy helpe
     by_cases little : f = 1 <;> simp only [firstByte, little, ↓reduceIte] at lo hi ⊢ <;> omega
 
 theorem WordCode.unsigned (code : WordCode (loadLinked text 0) policy helper)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+920) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+780) w m)
     (active : Active domain v w pc m) (value : w 11 = x.toNat) (nz : x.toNat ≠ 0) :
     let out := ordered (w 12) (ReleaseWords.magnitudeLE x.toNat)
     ∃ k t z, Active domain v t pc z ∧ t 13 = out.length ∧
       (∀ i, i < base v+560 ∨ base v+569 ≤ i → z i = m i) ∧
-      SourceOp.Borrow domain z (base v+560) out ∧ Link.AtPC text domain s k (policy+1135) t z := by
+      SourceOp.Borrow domain z (base v+560) out ∧ Link.AtPC text domain s k (policy+979) t z := by
   have fits (k y : Nat) (small : y < 256^k) : (ReleaseWords.magnitudeLE y).length ≤ k := by
     induction k generalizing y with
     | zero =>

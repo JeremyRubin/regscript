@@ -1,6 +1,6 @@
 import ExecPolicyLoadCompactCode
 import ExecPolicyArithResultMemory
-import WalkLoopCharge
+import WalkCharges
 
 /-! A failed LOADCOMPACT debit stops before either receipt store.
   A successful one stores the decoded integer in big-endian order at
@@ -26,11 +26,11 @@ private theorem price : priced rv w n left 12 = fee n := by
 
 private theorem Code.check (code : Code text policy compact)
     (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+262) w m)
+    (hit : Link.AtPC text domain s fuel (policy+210) w m)
     (active : Active domain v w pc m) (data : VerifyMachine domain v m work)
     (value : readLE m 8 (base v+544) = n) :
     Link.AtPC text domain s (fuel+6)
-      (if work.remaining.toNat < fee n then policy+987 else policy+268)
+      (if work.remaining.toNat < fee n then policy+854 else policy+216)
       (priced rv w n work.remaining.toNat) m := by
   have := active.stack.top
   have := active.stack.fits 2
@@ -47,10 +47,10 @@ private theorem Code.check (code : Code text policy compact)
 
 private theorem Code.pay (code : Code text policy compact)
     (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+268) (priced rv w n work.remaining.toNat) m)
+    (hit : Link.AtPC text domain s fuel (policy+216) (priced rv w n work.remaining.toNat) m)
     (active : Active domain v w pc m) (data : VerifyMachine domain v m work)
     (enough : fee n ≤ work.remaining.toNat) :
-    Link.AtPC text domain s (fuel+21) (policy+838)
+    Link.AtPC text domain s (fuel+21) (policy+695)
       (paid rv (priced rv w n work.remaining.toNat) work.spent.toNat)
       (Arith.output (base v) (receipt v m (bodyCost work (fee n))) n false) := by
   have := active.stack.top
@@ -70,14 +70,14 @@ private theorem Code.pay (code : Code text policy compact)
 
 theorem Code.charge (code : Code text policy compact)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+262) w m)
+    (hit : Link.AtPC text domain s fuel (policy+210) w m)
     (active : Active domain v w pc m) (data : VerifyMachine domain v m work)
     (value : readLE m 8 (base v+544) = n) :
     if work.remaining.toNat < fee n then Answer text domain s v pc m false
     else ∃ f t z, Active domain v t pc z ∧ t 12 = base v+16 ∧
       SourceOp.Borrow domain z (base v+16) (ReleaseWords.word n) ∧
       (∀ i, i < base v+16 ∨ base v+24 ≤ i → z i = receipt v m (bodyCost work (fee n)) i) ∧
-      Link.AtPC text domain s f (policy+838) t z := by
+      Link.AtPC text domain s f (policy+695) t z := by
   have check := code.check image hit active data value
   have held : Active domain v (priced rv w n work.remaining.toNat) pc m := by
     apply active.keep _ (fun _ _ _ => rfl)

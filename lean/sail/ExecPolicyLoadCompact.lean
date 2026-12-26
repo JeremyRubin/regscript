@@ -27,10 +27,10 @@ private theorem meter (active : Active domain v w pc m) (data : VerifyMachine do
 
 theorem Code.run (code : Code text policy compact)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+257) w m)
+    (hit : Link.AtPC text domain s fuel (policy+205) w m)
     (active : Active domain v w pc m) (data : VerifyMachine domain v m work)
     (input : StreamView domain v m p total pos bs) (room : p+total < 2^64)
-    (apart : ∀ i, p+pos ≤ i → i < p+total → i < v 10 ∨ v 10+360 ≤ i) :
+    (apart : ∀ i, p+pos ≤ i → i < p+total → i < v 10 ∨ v 10+352 ≤ i) :
     let a := Compact.after (v 10+40) (base v+544) p total bs m
     match VM.readCompact bs with
     | none => Answer text domain s v pc a false
@@ -40,14 +40,14 @@ theorem Code.run (code : Code text policy compact)
       else ∃ f t z, Active domain v t pc z ∧ t 12 = base v+16 ∧
         SourceOp.Borrow domain z (base v+16) (ReleaseWords.word n) ∧
         (∀ i, i < base v+16 ∨ base v+24 ≤ i → z i = receipt v a (bodyCost work (fee n)) i) ∧
-        Link.AtPC text domain s f (policy+838) t z := by
+        Link.AtPC text domain s f (policy+695) t z := by
   have := active.stack.top
   have := active.stack.fits 2
   have := data.above
   have := data.room
   have setup := hit.then_tail image (by decide) (code.args rv w)
   have call := setup.then_tail image (by decide) (Replay.direct_call code.target _)
-  let t := put (put (put w 10 (rv.plus (w 8) 40)) 11 (rv.plus (w 2) 544)) 1 (address (policy+261))
+  let t := put (put (put w 10 (rv.plus (w 8) 40)) 11 (rv.plus (w 2) 544)) 1 (address (policy+209))
   have reader : t 10 = v 10+40 := by
     change rv.plus (w 8) 40 = _
     rw [active.machine]
@@ -56,7 +56,7 @@ theorem Code.run (code : Code text policy compact)
     change rv.plus (w 2) 544 = _
     rw [active.sp]
     exact Nat.mod_eq_of_lt (by omega)
-  obtain ⟨u, kept, status, back, result⟩ := stream_compact (pc := policy+261) code.leaf call
+  obtain ⟨u, kept, status, back, result⟩ := stream_compact (pc := policy+209) code.leaf call
     rfl reader out (fun i lo hi => data.mapped i (by omega) (by omega)) input room data.room
     (by omega) apart
   have args : Active domain v t pc m :=

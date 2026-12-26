@@ -71,10 +71,10 @@ private theorem assemble.word (w : Registers) (p : Nat) (a b c d e f g h : UInt8
   omega
 
 theorem Code.assemble (code : Code (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+300) w m) (active : Active domain v w pc m)
+    (hit : Link.AtPC text domain s fuel (policy+248) w m) (active : Active domain v w pc m)
     (span : Pair.Span domain v m 16 p xs) (len : xs.length = 8) :
     ∃ u, Active domain v u pc m ∧ Word u (VM.unsigned xs) ∧
-      Link.AtPC text domain s (fuel+23) (policy+323) u m := by
+      Link.AtPC text domain s (fuel+23) (policy+271) u m := by
   obtain ⟨a,b,c,d,e,f,g,h,rfl⟩ := octets.split len
   let u := Pack.assemble rv w p a.toNat b.toNat c.toNat d.toNat e.toNat f.toNat g.toNat h.toNat
   have held (op : Alu) (p a b c d e f g h : Nat) :
