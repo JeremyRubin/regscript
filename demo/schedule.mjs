@@ -61,6 +61,11 @@ function run() {
             if (match_until !== null) reasons.push(`Zstd copies into page ${match_until}`);
             console.log(`  page ${page} — ${reasons.join(", ")}`);
         }
+        for (const {start, length, page, shifts} of report.hints ?? []) {
+            const delta = shifts.map(n => n > 0 ? `+${n}` : String(n)).join(" or ");
+            console.log(`  Layout hint only — the ${length}-byte routine starting at ${at(start)}` +
+                ` spans pages ${page} and ${page + 1}. Try shifting by ${delta} bytes and recheck.`);
+        }
     }
     if (command === "check") return;
     for (const {method, change, size} of report.choices) {
@@ -69,7 +74,7 @@ function run() {
     }
     if (report.choices.length)
         console.log("Check policy, signatures, funding and relay before use. Only scheduling was checked.");
-    else console.log("No alternative found in this search.");
+    else console.log("No checked alternative found in this search.");
     if (!write) return;
     if (!report.output) throw new Error("Requested alternative unavailable. No file written.");
     const candidate = Buffer.from(report.output, "hex");

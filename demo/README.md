@@ -171,7 +171,11 @@ check. At a possible overflow, `--explain` lists the earlier pages,
 representative reads with source lines, and the last Zstd destination
 pages that need them. The static analysis may combine different paths.
 A work-limit fallback can report a page without a source location.
-The second command separately searches for alternatives.
+The second command separately searches for alternatives. Add
+`--explain` to see where a small routine spans two live pages and
+how many bytes it would need to move to fit on one. These offsets
+are hints only. Other reads may still need those pages, and shifting
+code may change the Zstd matches. Reassemble and check each trial.
 
 Choose a reported method explicitly. For example, if the last byte of a
 `BATCH` keeps a page live after returning from its second call, try

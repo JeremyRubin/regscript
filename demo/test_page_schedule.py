@@ -11,6 +11,7 @@ from register_deque import BLOCK_COMPUTE_LIMIT, Routine, batch, call_routine, de
 from register_encoding import branch, constant, program_slice, verify_equal
 from register_validation import RegisterInput, verify_register_transaction
 from register_vm import DEQUE_LEAF_VERSION, PolicyOp, policy_arg, policy_op
+from schedule_report import report as schedule_report
 from script_vm import ScriptFailure
 
 
@@ -445,6 +446,15 @@ class AlternativeTests(unittest.TestCase):
         program = deque_program([], main, routines=routines)
         result = analyze_schedule(program, examples=(_spend(program, b"X"),))
         self.assertEqual(result.answer, "no")
+        hints = schedule_report(program, "suggest", explain=True)["hints"]
+        self.assertEqual(len(hints), 1)
+        hint = hints[0]
+        self.assertEqual((hint["page"], hint["length"]), (62, 3))
+        self.assertEqual(sorted(map(abs, hint["shifts"])), [1, 2])
+        for delta in hint["shifts"]:
+            start = hint["start"] + delta
+            self.assertEqual(start // PAGE_BYTES, (start + 2) // PAGE_BYTES)
+
         alternative = analyze_for_alternative(result)
         expected = deque_program([], b"\x01\x01" + call_routine(2) + call_routine(3),
                                  routines=[routines[i] for i in (1, 3, 0, 2)])
