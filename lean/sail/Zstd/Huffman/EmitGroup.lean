@@ -14,11 +14,11 @@ variable {domain : Nat → Prop} {u v w : Registers} {m a : RAM} {s : Cpu}
   {input old output : ByteArray} {lookup : Nat → Option Zstd.Code}
   {work frame dst log n left used fuel : Nat}
 
-private def pending (lookup : Nat → Option Zstd.Code) (log : Nat) (input : ByteArray)
+def pending (lookup : Nat → Option Zstd.Code) (log : Nat) (input : ByteArray)
     (left used : Nat) (old : ByteArray) (n : Nat) :=
   if used ≤ left then Zstd.scalar lookup log input (left-used) old n else none
 
-private theorem pending.step {c : Zstd.Code} (old : ByteArray) (n : Nat)
+theorem pending.step {c : Zstd.Code} (old : ByteArray) (n : Nat)
     (short : log ≤ 11) (room : used+11 ≤ 55) (width : c.bits.toNat ≤ 11)
     (picked : lookup (codeIndex (Zstd.look input left) used log) = some c) :
     pending lookup log input left used old (n+1) =

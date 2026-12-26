@@ -41,7 +41,7 @@ private theorem chooseCount (hit : Link.AtPC Verifier.text domain s fuel (8319+3
   simp at free
   simp only [choose,put,free,↓reduceIte]
 
-private theorem endPtr (pos : 0 < n) (small : n ≤ 5) (fits : dst+n < 2^64) :
+theorem endPtr (pos : 0 < n) (small : n ≤ 5) (fits : dst+n < 2^64) :
     rv.plus (rv.plus dst (rv.right (rv.left (rv.plus n (2^64-1)) 32) 32)) 1 = dst+n := by
   have pred' : rv.plus n (2^64-1) = n-1 := by
     change (n+(2^64-1))%2^64 = n-1

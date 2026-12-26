@@ -17,7 +17,7 @@ variable {domain : Nat → Prop} {u v w : Registers} {m a : RAM} {s : Cpu}
 
 def codeIndex (word used log : Nat) := (slli word used) >>> (64-log)
 
-private theorem indexBound (word used : Nat) (small : log ≤ 11) :
+theorem indexBound (word used : Nat) (small : log ≤ 11) :
     codeIndex word used log < 2^log := by
   rw [codeIndex,Nat.shiftRight_eq_div_pow,Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _),
     ← Nat.pow_add,Nat.add_sub_of_le (by omega)]
@@ -44,7 +44,7 @@ private theorem addressEq (table : CodeTable domain m (u 18) work lookup log)
   unfold add
   omega
 
-private theorem unpack (c : Zstd.Code) (width : c.bits.toNat ≤ 11) :
+theorem unpack (c : Zstd.Code) (width : c.bits.toNat ≤ 11) :
     let entry := c.symbol.toNat*256+c.bits.toNat
     rv.byte (rv.right entry 8) = c.symbol.toNat ∧
       rv.mask entry 255 = c.bits.toNat ∧ entry % 64 = c.bits.toNat := by
