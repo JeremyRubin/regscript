@@ -1,3 +1,5 @@
+import RegScript.Zstd.Build.Spread
+import RegScript.Zstd.Build.Entries
 import RegScript.Zstd.Build.Stores
 
 namespace RegScript.Zstd.BuildFse
@@ -17,16 +19,6 @@ def run (log : Nat) (freq : List Int) (initial : Array Nat) (p : Program) : Opti
 def invoke (log : Nat) (freq : List Int) (initial : Array Nat) : Option Table := do
   let (false,p) ← CSource.Clang.readDeclaration RestrictedC.buildProgram.tree | none
   run log freq initial p
-
-/-- Normalized distributions used by read_fse and the predefined
-sequence tables, including the capacity of the local next array. -/
-structure Valid (log : Nat) (freq : List Int) : Prop where
-  lo : 5 ≤ log
-  hi : log ≤ 9
-  cap : freq.length ≤ 53
-  range : Fits freq (2^log)
-  active : 2 ≤ (freq.filter (· != 0)).length
-  total : (positive freq).length + (rare freq).length = 2^log
 
 private def placed (log : Nat) (freq : List Int) :=
   store ((ZstdFse.spread log (positive freq).length).zip (positive freq))

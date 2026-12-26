@@ -1,5 +1,4 @@
-import RegScript.Zstd.Build.Spread
-import RegScript.Zstd.Build.Entries
+import RegScript.Zstd.Build.Layout
 
 namespace RegScript.Zstd.BuildFse
 
