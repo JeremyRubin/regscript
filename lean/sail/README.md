@@ -28,8 +28,15 @@ the generated slices, local proofs and verifier image checks. Omit
 
 ## Which image is checked?
 
-The release-only link has 9,313 instructions. The word checks and the
-execution proofs use the same [committed image](../RegScript/RV/Verifier/Image.lean).
+The RV64 proof image has **9,354 instructions**. [The linker script](../check_rv64.py)
+places the [verifier and portable decoder](../RegScript/RV/Verifier/Image.lean)
+at `0x10000`. The [memory routines](../../interpreter/rv64/memory.S)
+add four entry jumps at `0x40000` and 37 instructions starting at
+`0x40020`. The [committed words](Libc/Words.lean) include four zeros
+between the jumps and the routines. These reserve addresses for
+`malloc`, `calloc`, `realloc` and `free`, which remain external.
+The instruction count excludes those slots.
+
 For the verifier the proofs cover [standalone](#what-does-standalone-verification-prove)
 and [pooled](#which-pooled-checks-precede-the-deque) execution through
 return, including all opcodes at 520-byte register width with the release
@@ -66,9 +73,10 @@ The RV64 byte check remains a separate build step.
 ## Does Sail decode the same instructions and reproduce the linked bytes?
 
 [SailImages.lean](SailImages.lean) proves a round trip for **2,815 instruction
-occurrences across 33 helper images**. [Verifier.lean](Verifier.lean)
-also checks all **9,313 words of the complete verifier link**. Both checks
-include code after a return.
+occurrences across 33 helper images**. For the release link,
+[Verifier.lean](Verifier.lean) checks all 9,313 verifier and decoder
+words and [Libc/Fetch.lean](Libc/Fetch.lean) checks all 41 memory
+instructions. These checks include code after a return.
 
 | Source of bytes | Decoder | Images | Words |
 | --- | --- | ---: | ---: |
@@ -77,12 +85,13 @@ include code after a return.
 | [Linked functions and callees](../RegScript/RVLinkedImages.lean) | `loadLinked` | 6 | 954 |
 | [Transaction reservation and readers](../RegScript/RV/Reserve/Image.lean) | `loadLinked` | 1 | 200 |
 | [Literal loader and entropy callees](../RegScript/RV/Load/Image.lean) | `loadLinked` | 1 | 1,078 |
-| [Verifier and portable decoder](../RegScript/RV/Verifier/Code.lean) | `loadLinked` | 1 | 9,313 |
+| [Verifier and portable decoder](../RegScript/RV/Verifier/Code.lean) with [memory routines](Libc/Words.lean) | `loadLinked` | 1 | 9,354 |
 
-For the verifier, [check.py](check.py) generates a proof per block of
-up to 128 words. Lean requires their concatenation to cover the entire
-text starting at word zero. Each block uses its offset in that same
-text, so a branch across a block boundary keeps its original target.
+For the verifier and decoder, [check.py](check.py) generates a proof
+per block of up to 128 words. Lean requires their concatenation to
+cover all of `Verifier.text` starting at word zero. Each block uses
+its offset in that text, so a branch keeps its original target even
+across a block boundary.
 [`verifier_image`](VerifierFetch.lean) proves that any successful lookup
 with the CPU ready at the corresponding PC gives the original four bytes
 and the matching Sail encoder and decoder results. This theorem concerns
@@ -236,21 +245,23 @@ instruction obligations for the four words of `units`. For positive
 
 ## What does linked execution prove?
 
-[`verifier_runs`](VerifierFetch.lean) starts at any PC in the full
-verifier. Assume the [linked model](../RegScript/RVLinked.lean) reaches
-an external target within a given instruction budget. The initial CPU
-must be ready at that PC. The Sail map must cover the chosen RAM region
-and every read along the actual path must lie inside it. Under these
-conditions the Sail run reaches the same target with all 31 writable
-registers and the final bytes in that region in agreement.
+[`verifier_runs`](VerifierFetch.lean) starts at any PC in the verifier
+and decoder text. Assume the [linked model](../RegScript/RVLinked.lean)
+reaches a target outside `Verifier.text` within a given instruction
+budget. The initial CPU must be ready at that PC. The Sail map must
+cover the chosen RAM region and every read along the actual path
+must lie inside it. Under these conditions the Sail run reaches the
+same target with all 31 writable registers and the final bytes in
+that region in agreement.
 
 [The instruction proof](Link/Instructions.lean) handles every successful
 translation, including indirect jumps that overwrite their own source.
 [The simulation](Link/Simulate.lean) uses induction on the instruction
 budget. Each retired step either continues from the matching PC,
-registers and RAM or completes a transfer outside the image. Internal
-calls and returns stay in the same run. An external call ends the run
-at its callee, before any effect of that callee. The theorem transfers
+registers and RAM or completes a transfer outside `Verifier.text`.
+For example, reaching `memset` ends this segment. The [memory call
+proof](#how-does-a-memory-call-run) then continues the execution on
+`Libc.linked`. The simulation theorem transfers
 a model result and does not by itself prove termination, the correctness
 of the result or that the caller supplied every required byte.
 
@@ -275,6 +286,39 @@ The [Lake comparison](../CheckSailImage.lean) matches this decision to
 the imported C guard for every control buffer. In at most 16 steps the
 CPU either reaches the next check or returns false through the saved
 frame. Neither path writes memory or reads program bytes.
+
+### How does a memory call run?
+
+The caller proofs check the arguments and link at each call. They
+continue for **every** return that meets the [memory and register
+contract](Link/Memory.lean). This lets the [execution proof](Libc/Execute.lean)
+use the exact CPU returned by the library, including changes to
+caller-saved registers. For example, the comparison loop advances
+its input pointers and decrements the count on each matching byte.
+
+| Entry | Proof | Result on mapped, bounded spans |
+| --- | --- | --- |
+| `memcpy` at `0x40000` | [Copy](Libc/Move.lean) | Copy bytes from the source into a disjoint destination. |
+| `memset` at `0x40004` | [Fill](Libc/Fill.lean) | Write the low byte of the value throughout the destination. |
+| `memmove` at `0x40008` | [Move](Libc/Move.lean) | Copy the original source bytes even when the ranges overlap. |
+| `memcmp` at `0x4000c` | [Compare](Libc/Compare.lean) | Preserve RAM and return zero or the signed difference of the first unequal pair of unsigned bytes. |
+
+The two copy entries share one loop in each direction. When the
+destination starts below the source, copying forward leaves all
+unread bytes intact. Otherwise the code starts at the high end.
+All three writers return the original destination. Zero length
+requires no byte accesses. The verifier calls `memcmp` only on
+nonempty spans, although [`compare_bytes`](Libc/Compare.lean) also
+covers the empty case.
+
+The loop proofs compose [instruction paths](Libc/Code.lean) by
+induction on the remaining length. [`Path.execute`](Libc/Run.lean)
+turns each complete path into a Sail run through the return. The
+[fetch proof](Libc/Fetch.lean) lifts existing runs over `Verifier.text`
+to `Libc.linked` so the caller, library and continuation can form
+one run. Only the RV64 proof target links these routines. Native
+builds use the platform library, and the separate helper images
+retain their own contracts for memory calls.
 
 ### What does standalone verification prove?
 
@@ -361,7 +405,7 @@ the stack, workspace, balance, receipt and any allocated bank storage.
 * The [callback contract](InputCallback.lean) allows either Boolean
   reply. It requires the ABI and all mapped bytes to survive. A false
   reply returns immediately. On true, [initialization](InputSetupRun.lean)
-  reaches the imported `memset` and fills in the machine and stream.
+  calls `memset` and fills in the machine and stream.
 * The [program debit](InputDebitRun.lean) compares `ceil(bytes / 8)`
   with the unsigned balance. Equality funds the program with zero
   ticks left. On a shortfall the verifier runs workspace cleanup
@@ -381,8 +425,10 @@ the stack, workspace, balance, receipt and any allocated bank storage.
 [`PooledPublic.execute`](../CheckSailRelease.lean) exhibits a
 [connected execution](InputExecution.lean) from that same CPU to the
 caller for either authentication reply. Each segment runs in Sail to
-an import or the final return. At an import the proof constructs a
-CPU with the specified memory effects, ABI registers and return PC.
+the next host call or the final return. [`Input.Reply`](InputExecution.lean)
+allows authentication, service callbacks, allocation and `free`. At
+each of those calls the proof constructs a CPU with the specified
+memory effects, ABI registers and return PC.
 A reached allocation requires [fresh mapped storage](InputStorage.lean).
 The witness chooses zero initial bytes for that storage and a `free`
 that leaves RAM unchanged. It compares the return register, remaining
@@ -422,7 +468,7 @@ and this host replay are outside the linked execution in these theorems.
 
 The [linked wrapper](ZstdEntry.lean) rejects requests above 128 KiB.
 For a positive in-range request with nonnull work and output pointers,
-the proof follows the external clear, both stack frames and the
+the proof follows the 176-byte stack clear, both stack frames and the
 [prefix reader](ZstdPrefix.lean). A [size mismatch](ZstdMismatch.lean)
 returns false through both frames. A matching prefix implies a null
 page tape and reaches [`compressed_block`](ZstdInvoke.lean).
@@ -455,14 +501,14 @@ two- and three-byte headers, including wider encodings of short runs.
 [`zstdRepeatDecode`](ZstdRepeatRun.lean) checks every output byte up to
 128 KiB. The [entry conditions](ZstdRepeatPrefix.lean) require mapped
 scratch and input and output buffers above the stack. The clear and
-repeat fills use the imported `memset` contract.
+repeat fills use the `memset` contract.
 
 A [raw literal block with zero sequences](ZstdRawRun.lean) always
 returns false at this same decoder entry. Its header and sequence
 count make the payload larger than the output. Raising the declared
 size to pass the payload check leaves the final output position short.
 The proof accounts for bytes copied before rejection and requires
-disjoint spans for an imported `memcpy`. This case concerns literals
+disjoint spans for `memcpy`. This case concerns literals
 inside a compressed block. It says nothing about raw program transport.
 
 For raw and RLE literals with a nonzero sequence marker, the
@@ -578,8 +624,9 @@ output and 9,216 bytes of workspace. The first 5,120 bytes hold the
 sequence tables and the remaining 4,096 hold the Huffman table.
 Buffers are above the stack and pairwise disjoint. The output end
 pointer fits in 64 bits. The [memory call relation](Link/Memory.lean)
-quantifies over host returns satisfying the register and byte
-contracts for `memset` and disjoint `memcpy`.
+quantifies over all returns satisfying the register and byte contracts
+for `memset` and disjoint `memcpy`. [`Libc.resident`](Libc/Paged.lean)
+composes the corresponding library runs with the decoder.
 
 The [prefix proof](Zstd/Resident/Prefix.lean) shows that passing
 the comparison requires the canonical size field for the requested
@@ -648,11 +695,17 @@ later pages. Both calls reject malformed input.
 | `z16_plan` at word 6781 | `zstdPlanABI` | The little-endian 16-bit last-use entry for every logical page |
 
 Each proof starts with the CPU ready at the entry word and checks
-the return to the supplied caller, including the status and preserved
-registers. The [reference ABI](../RegScript/ZstdABI.lean) takes the
-decoder body after the caller has selected the format. Size checks
-the prefix. A valid prefix can still precede a malformed payload.
-The P2 capacity must be between 131,073 and 4,000,000 bytes, inclusive. No hypothesis requires a valid compressed stream.
+the return to the caller, including the status and preserved registers.
+Size, resident decode and planning each have one continuous
+Sail run on `Libc.linked`. [`PageRuns`](Libc/Paged.lean) allows only
+visitor calls to interrupt P2 decode. `PageRuns.disabled` gives one
+continuous run for a null visitor, including on malformed inputs.
+
+The [reference ABI](../RegScript/ZstdABI.lean) takes the decoder body
+after the caller has selected the format. Size checks the prefix.
+A valid prefix can still precede a malformed payload. The P2 capacity
+must be between 131,073 and 4,000,000 bytes, inclusive. No hypothesis
+requires a valid compressed stream.
 
 #### How does the loop handle a page that has been reused?
 
@@ -696,14 +749,13 @@ reads impose [separate scheduling requirements](../RegScript/Scheduled.lean).
   a 128 KiB slot buffer, the linked constants and the nested stack
   frames. The input, workspace, output and any planner table occupy
   disjoint spans. The planner needs space for two bytes per page.
-* The [memory imports](Link/Memory.lean) must return with the
-  specified register and memory effects. A nonnull visitor must
-  have a representable target and return to the supplied address.
-  It must restore **every byte in the mapped domain**, including
-  any mapped stack scratch below its stack pointer. Private visitor
-  state can live outside this domain. Ordinary register preservation
-  alone is insufficient. These contracts leave the host's code and
-  termination to the caller.
+* A nonnull visitor must have a representable address beyond the
+  linked image, at least `0x400b4`. It must return to the supplied
+  address and restore the ABI registers and
+  **every byte in the mapped domain**, including any mapped stack
+  scratch below its stack pointer. Private visitor state can live
+  outside this domain. The host remains responsible for the visitor's
+  behavior and termination.
 * A failed decode can leave writes and provisional deliveries.
   Discard them. The proof checks the failure return without promising
   rollback or a particular failure transcript. The caller still
@@ -723,11 +775,12 @@ in every four-byte table entry.
 The proof assumes a backed input, a maximum log at most 9, at most
 53 symbols, and separate storage for the input, cursor, log, table
 and stack. The [storage conditions](Zstd/Build/Return.lean) reserve
-208 bytes for the reader and 112 for the builder. The only host call
-in this path is the [106-byte zero fill](ZstdFseInit.lean). The proof
-continues from every return that implements the fill and preserves
-the required ABI registers. All four log bytes must be mapped so
-that this guarantee includes the published log.
+208 bytes for the reader and 112 for the builder. At the [106-byte
+zero fill](ZstdFseInit.lean) the proof continues from every return
+that implements the fill and preserves the required ABI registers.
+The public decoder proofs execute the [linked `memset`](Libc/Fill.lean)
+to supply that return. All four log bytes must be mapped so that
+the guarantee includes the published log.
 
 1. The [field reader](ZstdFseField.lean) computes the width and
    preflights the entire refill. If two bytes are needed and only one
@@ -759,7 +812,7 @@ that this guarantee includes the published log.
 
 The [public comparison](../CheckSailRelease.lean) covers arbitrary
 decoded programs on the [release image](ReleaseImage.lean) given
-the memory and host contracts, a service table and 520-byte registers.
+the memory layout and host contracts, a service table and 520-byte registers.
 `SupportedMain.ofServices` requires no program classifier, routine
 summaries or examples. A [separate classifier](WalkExecProgramBytes.lean)
 can prove support for some programs without that table.
@@ -840,9 +893,11 @@ preserve it, including across register writes and bank pushes.
 
 The [entry contract](InputServiceTable.lean) binds a 72-byte table to
 the caller's context pointer, transaction version, lock time, sequence
-and external callback addresses. Both
-storage paths keep this table intact. Service replay also requires
-an eight-byte aligned stack. The input frame and walker preserve
+and service callback addresses. Both storage paths keep this table
+intact. The public verifier requires authentication and installed
+service callbacks to [start past both code regions](Libc/Fetch.lean)
+at `0x400b4` or higher. Service replay also requires an eight-byte
+aligned stack. The input frame and walker preserve
 that alignment. In the [PATH loop](ExecHashPathLevel.lean) the compiler
 uses OR to add a byte offset from 0 to 7 to an aligned pointer. The [digest contract](Link/Digest.lean)
 requires a separate 32-byte output buffer and readable spans in
@@ -916,10 +971,11 @@ handles both register replacement and a bank push for PACK and PACKCOMPACT.
 The [paired predicates](WalkExecAllPair.lean) read both selectors from
 the same register file, banks and loop ordinal. The [first operand](WalkExecAllPairRetained.lean)
 survives the second read even when the two spans overlap. For equal,
-nonzero lengths, EQUAL calls the linked [`memcmp` import](Link/Compare.lean).
-The host preserves mapped RAM and returns a sign-extended C `int`
-that is zero exactly when the bytes agree. All three results use the
-[same writer](WalkExecAllPairWrite.lean) for registers and the queue.
+nonzero lengths, EQUAL calls [`memcmp`](Libc/Compare.lean).
+The [call contract](Link/Compare.lean) requires preserved mapped RAM
+and a sign-extended C `int` that is zero exactly when the bytes agree.
+All three results use the [same writer](WalkExecAllPairWrite.lean)
+for registers and the queue.
 
 The [five byte operations](WalkExecAllByte.lean) share a 520-byte
 stack buffer. The [prefix invariant](ExecPolicyBytePrefix.lean) states
@@ -996,8 +1052,9 @@ MOVE to destination 15 selects the next free slot. Its [length store](WalkExecAl
 leaves the source intact even when the source is a live value in the
 same circular queue. The [linked writer](PushRun.lean) copies the bytes
 and increments the count. [Later reads](WalkExecAllPushBanks.lean) see
-both the appended value and all previously live values. This proof uses
-the host contract for `memmove`.
+both the appended value and all previously live values. The
+[`memmove` proof](Libc/Move.lean) justifies reading each source byte
+from the original RAM.
 
 [Bank dispatch](WalkExecAllBankStep.lean) runs the linked kind and
 bank ID selection against the [release operations](WalkExecAllBankModel.lean).
@@ -1146,12 +1203,11 @@ including truncated programs and explicit bank tables.
   [directory in RAM](WalkRuntimeDirectory.lean), including the program
   addresses, routine spans, return masks, cursor bindings and bank rows.
 
-The ELF imports `memset` at `0x40004`. [ThroughFills](Link/Fill.lean)
-requires a Sail run to the import, a mapped destination and a checked
-return address. The proof continues for every ABI-preserving return
-with the specified bytes filled. A [concrete witness](Link/Fill.lean)
-shows such returns exist. The external library instructions are
-outside the proof.
+[ThroughFills](Link/Fill.lean) requires a Sail run to `memset` at
+`0x40004`, a mapped destination and a checked return address. The
+preflight proof continues for every ABI-preserving return with the
+specified bytes filled. This includes the return from the
+[linked fill loop](Libc/Fill.lean).
 
 [`deque_arena`](VerifierDequeMain.lean) extends the same entry proof
 with a [mapped workspace](WalkArenaWorkspace.lean). Its slot count
@@ -1175,7 +1231,7 @@ and returns false. [Successful paths](WalkArenaStorage.lean) reach
 bytes from malloc and requires zeros from calloc. It gives each
 return a [concrete Sail witness](Link/Host.lean). The caller must
 supply fresh mapped storage for later use and show separation from
-the live frame. The libc bodies remain outside the proof.
+the live frame. The allocator implementations remain outside the proof.
 
 ## How far does execution agree with the release interpreter?
 
@@ -1542,11 +1598,12 @@ Destination 15 takes a separate [bank push path](PushRun.lean).
 
 Empty values skip the copy. [`ThroughMoves`](Link/Move.lean) checks
 the actual `memmove` call and models overlapping spans using the input
-bytes. It constructs a matching return and quantifies over all returns
-satisfying the copy and register contract. The external store theorem
-keeps the callback's returned memory, including on failure. It assumes
-preservation of the writer's saved registers and spills. Neither proof
-verifies the imported implementation.
+bytes. It quantifies over all returns satisfying the copy and register
+contract. The [linked loop](Libc/Move.lean) supplies such a return in
+the public execution. The external store theorem keeps the callback's
+returned memory, including on failure. It assumes preservation of the
+writer's saved registers and spills. The implementation of that callback
+remains outside the proof.
 
 [Resuming the visitor](BatchWriteResume.lean) requires the saved
 visitor state and descriptor arity to survive the write. The
@@ -2044,5 +2101,6 @@ encoder and by `jump_to`. The proofs impose no value on this flag.
 
 The fetch and retirement loop is handwritten. Hardware instruction
 fetch, traps and virtual memory remain outside the model. The public
-execution theorem concerns the pinned image with the stated memory
-and import contracts. Running hardware must implement those semantics.
+executions require the pinned image, mapped memory and the stated
+contracts for allocation and callbacks. Running hardware must
+implement those semantics.
