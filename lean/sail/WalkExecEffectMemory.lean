@@ -24,30 +24,30 @@ variable {w t r u : Registers} {a : RAM} {kind : UInt8} {bs : List UInt8}
   {policy take fuel : Nat}
 variable {origin : Nat}
 
-/-- Extra stack below the caller's existing 256 mapped bytes. -/
+/-- Extra stack below the caller's existing 288 mapped bytes. -/
 structure PolicySpace (domain : Nat → Prop) (v : Registers) (origin size addr n : Nat) : Prop where
-  room : 704 ≤ v 2
-  mapped : Mapped domain 448 (v 2-704)
-  wire : origin+size ≤ v 2-704 ∨ v 2+22576 ≤ origin
-  rom : addr+n ≤ v 2-704 ∨ v 2+22576 ≤ addr
+  room : 736 ≤ v 2
+  mapped : Mapped domain 448 (v 2-736)
+  wire : origin+size ≤ v 2-736 ∨ v 2+22576 ≤ origin
+  rom : addr+n ≤ v 2-736 ∨ v 2+22576 ≤ addr
 
 theorem EffectCall.stack (call : EffectCall v t start kind)
     (entry : DequeCaller domain v caller pc)
     (space : PolicySpace domain v origin program.length addr bytes.length) :
-    PolicyOp.Stack domain t (start+538) := by
+    PolicyOp.Stack domain t (start+430) := by
   have := call.sp
   have := space.room
   refine ⟨call.fits, call.link, by omega, ?_⟩
   intro k lo hi
   unfold PolicyOp.base at lo hi
-  by_cases low : k < v 2-256
+  by_cases low : k < v 2-288
   · exact space.mapped k (by omega) (by omega)
   exact entry.stack k (by omega) (by omega)
 
 /-- A policy read may use its stack and advance the position
     word. Neither the rest of the reader nor the driver changes. -/
 def PolicyRead (v : Registers) (a m : RAM) :=
-  ∀ k, (k < v 2-704 ∨ v 2-80 ≤ k) → (k < v 2+10104 ∨ v 2+10112 ≤ k) → a k = m k
+  ∀ k, (k < v 2-736 ∨ v 2-112 ≤ k) → (k < v 2+10104 ∨ v 2+10112 ≤ k) → a k = m k
 
 theorem PolicyRead.spills (same : PolicyRead v a m) : WalkSpills v a m :=
   fun k h => same k (by omega) (by omega)

@@ -29,28 +29,30 @@ structure EffectCode (text bytes : List Nat) (addr start policy : Nat) : Prop wh
   mask : Effect.Code (loadLinked text 0) start
   table : ∀ {domain m}, Link.Rodata domain addr bytes m → Effect.Table domain m
   exit : ScanExit text start
-  setup : ∀ op t, runSegment (loadLinked text 0) op 6 (start+532) t =
-    let u := put (put t 10 (op.plus (t 18) 0)) 11 (op.plus (t 12) 0)
+  setup : ∀ op t, runSegment (loadLinked text 0) op 6 (start+424) t =
+    let u := put (put t 10 (op.plus (t 13) 0)) 11 (op.plus (t 12) 0)
     let u := put (put u 12 (op.plus (t 14) 0)) 13 (op.plus 0 0)
-    runSegment (loadLinked text 0) op 2 (start+536) u
-  call : Replay.callTarget (loadLinked text 0) (start+536) = some (address policy)
-  back : ∀ op t, runSegment (loadLinked text 0) op 1 (start+538) t =
-    .tail (address (start+545)) t
+    runSegment (loadLinked text 0) op 2 (start+428) u
+  call : Replay.callTarget (loadLinked text 0) (start+428) = some (address policy)
+  packedBack : ∀ op t, runSegment (loadLinked text 0) op 1 (start+357) t =
+    .tail (address (start+437)) t
+  back : ∀ op t, runSegment (loadLinked text 0) op 1 (start+430) t =
+    .tail (address (start+437)) t
 
 theorem EffectCode.select (code : EffectCode text bytes addr start policy)
-    (hit : Link.AtPC text domain s fuel (start+392) t m)
+    (hit : Link.AtPC text domain s fuel (start+278) t m)
     (saved : WalkCaller domain v w t caller pc m site owner)
     (regs : EffectAt w t b) (rom : Link.Rodata domain addr bytes m)
     (family : b.toNat / 16 = 5) (assigned : ReleaseEffectFields.kind b = some kind) :
     ∃ u, WalkCaller domain v w u caller pc m site owner ∧
-      u 18 = w 10 ∧ u 12 = w 12 ∧ u 14 = kind.toNat ∧
-      Link.AtPC text domain s (fuel+10) (start+532) u m := by
+      u 13 = w 10 ∧ u 12 = w 12 ∧ u 14 = kind.toNat ∧
+      Link.AtPC text domain s (fuel+10) (start+424) u m := by
   obtain ⟨small, header, condition⟩ := fields family
   have check := code.mask.test rv t
   dsimp only at check
   rw [regs.dst, if_neg (mt condition.mp (by rw [assigned]; simp))] at check
   have first := hit.then_tail code.exit.image (by decide) check
-  have data : readLE m 1 (0x1b27c + lo b) = kind.toNat := by
+  have data : readLE m 1 (0x1938c + lo b) = kind.toNat := by
     have word := (code.table rom).values ⟨lo b, small⟩
     dsimp only at word
     rw [header, assigned] at word
@@ -58,10 +60,10 @@ theorem EffectCode.select (code : EffectCode text bytes addr start policy)
   let r := Effect.tested rv t
   have dst : r 8 = lo b := regs.dst
   have mode : r 11 = 0 := regs.mode
-  have addrEq : rv.plus (rv.plus (rv.plus 0x1b000 0x27c) (r 8)) 0 = 0x1b27c + lo b := by
+  have addrEq : rv.plus (rv.plus (rv.plus 0x19000 0x38c) (r 8)) 0 = 0x1938c + lo b := by
     rw [dst]
-    exact (show ∀ i : Fin 16, rv.plus (rv.plus (rv.plus 0x1b000 0x27c) i.val) 0 =
-      0x1b27c + i.val by decide +kernel) ⟨lo b, small⟩
+    exact (show ∀ i : Fin 16, rv.plus (rv.plus (rv.plus 0x19000 0x38c) i.val) 0 =
+      0x1938c + i.val by decide +kernel) ⟨lo b, small⟩
   have inner (op : Alu) :
       Frame domain w (site+214) (Effect.selected op (Effect.tested op t) kind.toNat) m := by
     unfold Effect.selected Effect.tested
