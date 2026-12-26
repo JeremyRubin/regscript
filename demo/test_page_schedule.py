@@ -250,6 +250,85 @@ class ProgramScheduleTests(unittest.TestCase):
         self.assertEqual((result.answer, result.scope), ("no", "execution and matches"))
         self.assertEqual((result.arrival, result.older), (64, tuple(range(64))))
 
+    def test_routine_and_stock_match_pages_share_the_pool(self):
+        import basic_zstd
+        import compact_zstd
+
+        for routine_pages, match_pages in ((55, 8), (56, 8), (59, 4), (60, 3), (60, 4)):
+            with self.subTest(routine_pages=routine_pages, match_pages=match_pages):
+                # The seven directory bytes and first literal fill 512 bytes.
+                # Only the first routine executes. The second provides distinct
+                # strings for stock Zstd matches in main on page 64.
+                hot = constant(0, bytes(501)) + constant(0, bytes(508)) * (4 * routine_pages - 1)
+                rng = random.Random(0)
+                cold = b"".join(constant(0, rng.randbytes(508)) for _ in range(4 * (64 - routine_pages)))
+                tail = cold[-match_pages * PAGE_BYTES:]
+                copied = b"".join(tail[i+600:i+640] for i in range(0, len(tail), PAGE_BYTES))
+                main = call_routine(0) + constant(0, copied)
+                code = deque_program([], main, routines=[Routine(hot), Routine(cold)])
+                self.assertEqual(len(code) - len(main), 64 * PAGE_BYTES)
+
+                raw = _spend(code)
+                trace = _trace(raw)
+                self.assertEqual([i for i in range(64) if trace.expiry[i] == 64],
+                                 list(range(routine_pages)))
+                plan = PagePlan(len(code))
+                self.assertIsNotNone(compact_zstd.encode(code, plan))
+                self.assertEqual([i for i in range(64) if plan.expiry[i] == 64],
+                                 list(range(64 - match_pages, 64)))
+
+                result = analyze_zstd(code, examples=(raw,))
+                if routine_pages + match_pages == 63:
+                    self.assertEqual(result.schedule.tape, bytes([routine_pages]))
+                    # The returned item must actually spend with its new tape.
+                    _trace(RegisterInput(raw.context, (b"", result.item, raw.witness[2])))
+                else:
+                    self.assertEqual((result.schedule.answer, result.schedule.arrival), ("no", 64))
+                    self.assertEqual(result.schedule.older, tuple(range(64)))
+                    # The same spend fits with independent-page matches.
+                    item = basic_zstd.encode_program(code, plan=trace)
+                    self.assertIsNotNone(item)
+                    _trace(RegisterInput(raw.context, (b"", item, raw.witness[2])))
+
+    def test_repeat_retains_one_extra_page_across_tiny_calls(self):
+        # Each two-byte routine starts on its own page. Skip the intervening
+        # filler routines and make all 63 calls in a single 126-byte body.
+        pair = b"\x5a\0"
+        routines = [Routine(pair), Routine(pair * (PAGE_BYTES // 2 - 1))] * 63
+        calls = b"".join(call_routine(2 * i) for i in range(63))
+        prefix = deque_program([], b"", routines=routines)
+        # Put the first call header in the last byte of page 63, its ID on
+        # page 64. Only a second iteration needs to reread that header.
+        prefix += pair * ((64 * PAGE_BYTES - 4 - len(prefix)) // 2)
+        self.assertEqual(len(prefix) + 4, 64 * PAGE_BYTES)
+        self.assert_covers(prefix + bytes([0x50, 0, len(calls)]) + calls, b"\x3f")
+        twice = prefix + bytes([0x50, 1, len(calls)]) + calls
+        result = analyze_schedule(twice, examples=(_spend(twice),))
+        self.assertEqual((result.answer, result.arrival, result.older), ("no", 64, tuple(range(64))))
+
+    def test_forward_program_sweep_and_late_backward_reads(self):
+        from hashlib import sha256
+        from register_encoding import hash_segments, verify_equal
+
+        # Chain 256 consecutive 512-byte slices, ending on page 64.
+        # The loop and digest check stay in the first 512 bytes, outside
+        # the hashed interval and on the only page that must stay live.
+        body = program_slice(0, 512, 512, indexed=True) + hash_segments(1, 32, 1, 0)
+        sweep = constant(1, bytes(32)) + bytes([0x50, 255, len(body)]) + body
+        data = branch(0x10, _PADDING + constant(0, bytes(508)))
+        digest = bytes(32)
+        template = deque_program([], sweep + verify_equal(1, digest) + data)
+        for start in range(512, 257 * 512, 512):
+            digest = sha256(digest + template[start:start + 512]).digest()
+        code = deque_program([], sweep + verify_equal(1, digest) + data)
+        self.assertEqual(_trace(_spend(code)).expiry, [64, *range(1, 65)])
+        self.assertEqual(analyze_schedule(code).tape, b"\x01")
+
+        # A single byte per page, read at the end, needs every old page.
+        code += b"".join(program_slice(0, i * PAGE_BYTES, 1) for i in reversed(range(64)))
+        result = analyze_schedule(code, examples=(_spend(code),))
+        self.assertEqual((result.answer, result.arrival, result.older), ("no", 64, tuple(range(64))))
+
     def test_summary_reuse_and_work_limits(self):
         # Do not expand the 2**100 call tree or 256**4 loop visits.
         body = program_slice(0, 0, 1)
