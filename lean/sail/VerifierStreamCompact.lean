@@ -23,9 +23,9 @@ theorem stream_compact {image : List Nat} {base pos : Nat} {caller : Registers}
     (link : v 1 = address pc) (reader : v 10 = caller 10+40) (output : v 11 = dst)
     (mapped : Mapped domain 24 (caller 10+40))
     (view : StreamView domain caller m p n pos bs)
-    (room : p+n < 2^64) (top : caller 10+360 ≤ 2^64) (away : dst+8 ≤ caller 10)
+    (room : p+n < 2^64) (top : caller 10+352 ≤ 2^64) (away : dst+8 ≤ caller 10)
     (apart : ∀ i, p+pos ≤ i → i < p+n →
-      i < caller 10 ∨ caller 10+360 ≤ i) :
+      i < caller 10 ∨ caller 10+352 ≤ i) :
     let a := Compact.after (caller 10+40) dst p n bs m
     ∃ w, Preserved v w ∧ w 10 = (if (VM.readCompact bs).isSome then 1 else 0) ∧
       Link.AtPC image domain s (fuel+80) pc w a ∧

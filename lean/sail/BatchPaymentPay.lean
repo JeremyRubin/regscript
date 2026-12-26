@@ -1,3 +1,4 @@
+import ExecPolicyVerifyPrice
 import BatchPaymentCheck
 
 /-! Debit one plus the rounded argument length. LW sign-extends the
@@ -39,7 +40,7 @@ private theorem costs (small : n ≤ 520) (funded : VM.units n < work.remaining.
   dsimp only
   rw [add, sub, balance, units, show rv.plus (VM.units n) 1 = VM.units n+1 from
     Nat.mod_eq_of_lt (by omega)]
-  exact ⟨WalkBatch.Preflight.paidRegs.spent _ (by omega), WalkBatch.sub_units _ funded⟩
+  exact ⟨PolicyOp.addPrice _ (by omega), WalkBatch.sub_units _ funded⟩
 
 theorem Active.receipt (h : Active domain v pc d w m) (meter : Receipt domain v m work calls)
     (funded : work.remaining.toNat ≠ 0) (next : Work) :
