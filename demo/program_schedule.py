@@ -35,6 +35,42 @@ class _Limit(Exception):
     pass
 
 
+def _pinned_uses(program):
+    """A linear scan for programs too large to summarize precisely.
+
+    Without PROGRAM reads, main advances even through IFs and batch
+    continuations. Calls go to earlier bodies. Only a repeated body can
+    rewind main, and its 255-byte limit permits one boundary crossing.
+    """
+    calls = set()
+    uses = {}
+    eligible = True
+
+    def event(offset, kind, *args):
+        nonlocal eligible
+        if kind == "call":
+            calls.add(args)
+        elif kind == "repeat":
+            end, count = args
+            page = offset // PAGE_BYTES
+            if count > 1 and page < (end - 1) // PAGE_BYTES:
+                uses[page] = page + 1
+        elif kind != "if":
+            eligible = False
+
+    _, _, marker = scan_program(program, event=event)
+    if marker:
+        return {}
+    if not eligible:
+        return None
+    # Distinct routine ranges are disjoint. Expand each body only once,
+    # even if a large batch calls the same routine or its aliases.
+    for start, end in calls:
+        for page in range(start // PAGE_BYTES, (end - 1) // PAGE_BYTES + 1):
+            uses[page] = (len(program) - 1) // PAGE_BYTES
+    return uses
+
+
 class _Analysis:
     """Summarize a code range starting at frontier zero.
 
@@ -136,10 +172,16 @@ class _Analysis:
 
     def uses(self, program):
         self.size = len(program)
-        directory, _, marker = scan_program(program, event=self.event)
-        if marker:
-            return {}
-        return self.summarize(directory.main_start, self.size)[1]
+        try:
+            directory, _, marker = scan_program(program, event=self.event)
+            if marker:
+                return {}
+            return self.summarize(directory.main_start, self.size)[1]
+        except _Limit:
+            uses = _pinned_uses(program)
+            if uses is None:
+                raise
+            return uses
 
 
 def _conflict(plan, answer, scope, reason):

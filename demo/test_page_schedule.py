@@ -329,6 +329,24 @@ class ProgramScheduleTests(unittest.TestCase):
         result = analyze_schedule(code, examples=(_spend(code),))
         self.assertEqual((result.answer, result.arrival, result.older), ("no", 64, tuple(range(64))))
 
+    def test_pinned_routines_after_event_limit(self):
+        # The skipped batch exhausts the event budget. The live batch
+        # starts on page 63 and calls a routine on pages 0..62 from 64.
+        hot = constant(0, bytes(508)) * (62 * 4)
+        prefix = deque_program([], b"", routines=[Routine(hot)])
+        prefix += b"\x5a\0" * ((64 * PAGE_BYTES - 4 - len(prefix)) // 2)
+        body = batch([(0, [])])
+        skipped = branch(0x10, batch([(0, [])] * 100_001))
+        once = prefix + bytes([0x50, 0, len(body)]) + body + skipped
+        result = analyze_schedule(once)
+        self.assertEqual(result.answer, "yes")
+        self.assertEqual(PageSchedule(len(once), result.tape).expiry[63], 63)
+
+        # A second iteration also needs the batch header on page 63.
+        twice = prefix + bytes([0x50, 1, len(body)]) + body + skipped
+        result = analyze_schedule(twice, examples=(_spend(twice),))
+        self.assertEqual((result.answer, result.arrival), ("no", 64))
+
     def test_summary_reuse_and_work_limits(self):
         # Do not expand the 2**100 call tree or 256**4 loop visits.
         body = program_slice(0, 0, 1)
