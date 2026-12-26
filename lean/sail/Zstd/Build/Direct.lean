@@ -24,6 +24,9 @@ structure DirectFirst (domain : Nat → Prop) (v : Registers) (m : RAM)
   first : Block.FirstTable u (frameRAM v a) t 6833
   endPtr : u 11 + u 12 = v 11 + v 12
   present : Block.modeIndex u (frameRAM v a) < u 12
+  dst : readLE (frameRAM v a) 8 (stack v+8) = v 13
+  pos : readLE (frameRAM v a) 4 (stack v+16) = 0
+  tape : readLE (frameRAM v a) 8 (stack v+24) = 0
 
 variable {domain : Nat → Prop} {s : Cpu} {v w u t : Registers} {m a : RAM}
   {pc n tag : Nat} {f : RunForm} {head mode : Byte} {tail data : List Byte}
@@ -66,7 +69,8 @@ theorem zstdToFirst (entry : Ready s v (ptr 6551)) (ram : Covers s m domain)
     (fun i lo hi => source.space.header i lo (by omega)) source.space.frame
   rw [if_neg (by omega)] at run
   obtain ⟨t,first,ready⟩ := run
-  refine ⟨w,u,t,_,⟨args,frame,call,input,source,first,?_,index⟩,byte,suffix,?_,?_,count,?_,ready⟩
+  refine ⟨w,u,t,_,⟨args,frame,call,input,source,first,?_,index,layout.dst,layout.pos,layout.tape⟩,
+    byte,suffix,?_,?_,count,?_,ready⟩
   · simp only [call.data,layout.ptr,call.len,layout.len,h.source.length,List.length_append,Nat.add_assoc]
   · rw [call.data,layout.ptr]; omega
   · rw [call.len,layout.len]; exact admitted
