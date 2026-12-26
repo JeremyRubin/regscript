@@ -14,22 +14,6 @@ variable {domain : Nat → Prop} {v u w t r : Registers} {s : Cpu} {m a z : RAM}
   {text : List Nat} {pc start source byte compact fuel p len n pos mid stop : Nat}
   {sel b : UInt8} {bs : List UInt8} {acc : Bool}
 
-structure Retains (v w : Registers) : Prop where
-  saved : Preserved v w
-  reader : w 11 = v 11
-  slot : w 12 = v 12
-
-theorem Retains.trans (first : Retains v w) (next : Retains w t) : Retains v t :=
-  ⟨first.saved.trans next.saved, next.reader.trans first.reader, next.slot.trans first.slot⟩
-
-theorem Retains.put (held : Retains v w) (i x : Nat)
-    (ok : volatile i = true ∧ 11 ≠ i ∧ 12 ≠ i) :
-    Retains v (RV64.put w i x) :=
-  ⟨held.saved.trans (.put_reg _ _ _ ok.1), by rw [RV64.put, if_neg ok.2.1, held.reader],
-    by rw [RV64.put, if_neg ok.2.2, held.slot]⟩
-
-theorem Retains.refl (v : Registers) : Retains v v := ⟨.refl _, rfl, rfl⟩
-
 def bit (b : Bool) : Nat := if b then 1 else 0
 
 private theorem update (acc : Bool) (b : UInt8) :
@@ -42,29 +26,29 @@ private theorem update (acc : Bool) (b : UInt8) :
 
 theorem TruthCode.bytes (code : TruthCode (loadLinked text 0) start source)
     (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+647) w m)
-    (value : SourceOp.Borrow domain m p (b::bs)) (cursor : w 14 = p)
-    (limit : w 13 = p+(b::bs).length) (state : w 10 = bit acc) :
-    ∃ n t, Retains w t ∧ t 10 = bit (acc || (b::bs).any (· != 0)) ∧
-      Link.AtPC text domain s n (start+652) t m := by
+    (hit : Link.AtPC text domain s fuel (start+503) w m)
+    (value : SourceOp.Borrow domain m p (b::bs)) (cursor : w 12 = p)
+    (limit : w 11 = p+(b::bs).length) (state : w 10 = bit acc) :
+    ∃ n t, Preserved w t ∧ t 10 = bit (acc || (b::bs).any (· != 0)) ∧
+      Link.AtPC text domain s n (start+508) t m := by
   induction bs generalizing w p fuel b acc with
   | _ =>
     have room := value.room
     rw [List.length_cons] at room limit
     let r := testRegs rv w b.toNat
-    have held : Retains w r := by
+    have held : Preserved w r := by
       unfold r testRegs
-      iterate 4 refine Retains.put ?_ _ _ (by decide)
+      iterate 4 refine Preserved.trans ?_ (.put_reg _ _ _ (by decide))
       exact .refl _
-    have next : r 14 = p+1 := by
-      change rv.plus (w 14) 1 = _
+    have next : r 12 = p+1 := by
+      change rv.plus (w 12) 1 = _
       rw [cursor]; exact Nat.mod_eq_of_lt (by omega)
     have newAcc : r 10 = bit (acc || (b != 0)) := by
       have val (op : Alu) : testRegs op w b.toNat 10 = op.join (w 10) (op.ltU 0 b.toNat) := rfl
       unfold r
       rw [val, state, update]
     have step : Link.AtPC text domain s (fuel+5)
-        (if r 14 ≠ w 13 then start+647 else start+652) r m := by
+        (if r 12 ≠ w 11 then start+503 else start+508) r m := by
       apply hit.then_segment image (by decide)
       rw [code.byte, cursor, show rv.plus p 0 = p from Nat.mod_eq_of_lt (by omega)]
       refine Link.Reaches.load (fun k lo hi =>
@@ -78,8 +62,8 @@ theorem TruthCode.bytes (code : TruthCode (loadLinked text 0) start source)
       exact ⟨_, r, held, by simpa using newAcc, step⟩
     | rename_i c cs ih
       rw [if_pos (by simp)] at step
-      have endPos : r 13 = p+1+(c::cs).length := by
-        change w 13 = _
+      have endPos : r 11 = p+1+(c::cs).length := by
+        change w 11 = _
         rw [limit]; omega
       obtain ⟨n, t, same, result, back⟩ := ih step value.tail next endPos newAcc
       exact ⟨n, t, held.trans same, result, back⟩

@@ -15,14 +15,14 @@ variable {domain : Nat → Prop} {v u w t r : Registers} {s : Cpu} {m a z : RAM}
 
 def Decision (text : List Nat) (domain : Nat → Prop) (s : Cpu) (w : Registers)
     (m : RAM) (start : Nat) (answer : Option Bool) :=
-  ∃ fuel t, Retains w t ∧ match answer with
-    | none => Link.AtPC text domain s fuel (start+602) t m
+  ∃ fuel t, Preserved w t ∧ match answer with
+    | none => Link.AtPC text domain s fuel (start+63) t m
     | some b =>
-      (b = false ∧ Link.AtPC text domain s fuel (start+670) t m) ∨
-      (t 10 = bit b ∧ Link.AtPC text domain s fuel (start+652) t m)
+      (b = false ∧ Link.AtPC text domain s fuel (start+519) t m) ∨
+      (t 10 = bit b ∧ Link.AtPC text domain s fuel (start+508) t m)
 
 theorem Decision.before {answer : Option Bool}
-    (result : Decision text domain s t m start answer) (held : Retains w t) :
+    (result : Decision text domain s t m start answer) (held : Preserved w t) :
     Decision text domain s w m start answer := by
   obtain ⟨n, u, saved, hit⟩ := result
   exact ⟨n, u, held.trans saved, hit⟩
@@ -34,10 +34,10 @@ private theorem alwaysFalse (sel : UInt8) :
 
 theorem TruthCode.testSpan (code : TruthCode (loadLinked text 0) start source)
     (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+643) w m)
-    (value : SourceOp.Borrow domain m p bs) (room : w 2+24 ≤ 2^64)
-    (stack : Mapped domain 16 (w 2+8)) (ptr : readLE m 8 (w 2+8) = p)
-    (size : w 13 = bs.length) :
+    (hit : Link.AtPC text domain s fuel (start+499) w m)
+    (value : SourceOp.Borrow domain m p bs) (room : w 2+72 ≤ 2^64)
+    (stack : Mapped domain 16 (w 2+56)) (ptr : readLE m 8 (w 2+56) = p)
+    (size : w 11 = bs.length) :
     Decision text domain s w m start (some (bs.any (· != 0))) := by
   have step := code.empty w
   rw [size] at step
@@ -48,35 +48,35 @@ theorem TruthCode.testSpan (code : TruthCode (loadLinked text 0) start source)
   | cons b bs =>
     rw [if_neg (by simp)] at step
     have next := hit.then_tail image (by decide) step
-    let t := put (put (put w 10 0) 14 p) 13 (p+(b::bs).length)
-    have read : Link.AtPC text domain s (fuel+1+3) (start+647) t m := by
+    let t := put (put (put w 10 0) 12 p) 11 (p+(b::bs).length)
+    have read : Link.AtPC text domain s (fuel+1+3) (start+503) t m := by
       apply next.then_segment image (by decide)
-      rw [code.init, size, show rv.plus (w 2) 8 = w 2+8 from Nat.mod_eq_of_lt (by omega)]
+      rw [code.init, size, show rv.plus (w 2) 56 = w 2+56 from Nat.mod_eq_of_lt (by omega)]
       refine Link.Reaches.load (fun k lo hi => stack k lo (by omega)) ptr ?_
       rw [show rv.plus p (b::bs).length = p+(b::bs).length from Nat.mod_eq_of_lt value.room]
       exact Link.Reaches.tail _ _ _ _
-    have held : Retains w t := by
+    have held : Preserved w t := by
       unfold t
-      iterate 3 refine Retains.put ?_ _ _ (by decide)
+      iterate 3 refine Preserved.trans ?_ (.put_reg _ _ _ (by decide))
       exact .refl _
     obtain ⟨_, _, kept, test, done⟩ := code.bytes (acc := false) image read value rfl rfl rfl
     exact ⟨_, _, held.trans kept, .inr ⟨by simpa using test, done⟩⟩
 
 theorem TruthCode.value (code : TruthCode (loadLinked text 0) start source)
     (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+640) w m)
-    (value : SourceOp.Borrow domain m p bs) (room : w 2+24 ≤ 2^64)
-    (stack : Mapped domain 16 (w 2+8)) (ptr : readLE m 8 (w 2+8) = p)
-    (size : w 13 = bs.length) (field : w 18 = sel.toNat) :
+    (hit : Link.AtPC text domain s fuel (start+496) w m)
+    (value : SourceOp.Borrow domain m p bs) (room : w 2+72 ≤ 2^64)
+    (stack : Mapped domain 16 (w 2+56)) (ptr : readLE m 8 (w 2+56) = p)
+    (size : w 11 = bs.length) (field : w 9 = sel.toNat) :
     Decision text domain s w m start
       (some (if decide (sel.toNat < 32) || decide (sel.toNat ≥ 48) then bs.any (· != 0)
         else false)) := by
-  let t := put (put w 10 (rv.mask (w 18) 240)) 14 (rv.plus 0 32)
-  have held : Retains w t := ((Retains.refl _).put _ _ (by decide)).put _ _ (by decide)
+  let t := put (put w 10 (rv.mask (w 9) 240)) 12 (rv.plus 0 32)
+  have held : Preserved w t := (Preserved.put_reg w 10 _ rfl).trans (.put_reg _ _ _ rfl)
   have step := code.zero rv w
   dsimp only at step
-  have eq : t 10 = t 14 ↔ (decide (sel.toNat < 32) || decide (sel.toNat ≥ 48)) = false := by
-    change rv.mask (w 18) 240 = 32 ↔ _
+  have eq : t 10 = t 12 ↔ (decide (sel.toNat < 32) || decide (sel.toNat ≥ 48)) = false := by
+    change rv.mask (w 9) 240 = 32 ↔ _
     rw [field, alwaysFalse]
   split
   · rename_i yes
