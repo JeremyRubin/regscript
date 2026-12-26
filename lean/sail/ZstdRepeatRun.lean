@@ -3,7 +3,7 @@ import ZstdRepeatPrefix
 import ZstdAfterBlock
 
 /-! A complete positive release decode from the public entry to the
-  caller, including both imported memset calls. A short run reaches
+  caller, including both memset calls. A short run reaches
   the final position check and returns false after writing its bytes. -/
 namespace RegScript.RV64.SailProof.ZstdOp
 

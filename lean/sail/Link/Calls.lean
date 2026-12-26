@@ -2,7 +2,7 @@ import Link.ServiceCall
 
 /-! Retain the selected call interface across the backing decision.
   An execution without an installed service table can use only the
-  memory imports between the initial fills and the return to free. -/
+  memory routines between the initial fills and the return to free. -/
 namespace RegScript.RV64.SailProof.Link
 
 def ThroughCalls (text : List Nat) (domain : Nat → Prop) (svc : Option Services)

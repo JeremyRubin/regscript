@@ -2,7 +2,7 @@ import Zstd.Paged.HeaderReady
 import Zstd.Paged.HeaderPlain
 
 /-! All four literal kinds share the sequence handoff. Only the fresh
-    Huffman branch can invoke an external fill while reading weights. -/
+    Huffman branch can call memset while reading weights. -/
 namespace RegScript.RV64.SailProof.ZstdOp.Paged.Header
 
 open Verifier Block

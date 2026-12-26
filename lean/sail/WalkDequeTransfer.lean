@@ -1,7 +1,7 @@
 import WalkDequeRegisters
 
 /-! Follow the production instructions up to memset and resume at
-  the single machine-pointer store on every permitted host return. -/
+  the single machine-pointer store on every permitted return. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 
 open BatchId Verifier

@@ -2,8 +2,8 @@ import ZstdEmitRun
 import Link.Memory
 
 /-! Uniform memory semantics for the nonempty suffix. The inline
-    raw byte, imported memcpy and imported memset all resume at the
-    caller's actual link, with the literal count exhausted. -/
+    raw byte, memcpy and memset all resume at the caller's actual
+    link, with the literal count exhausted. -/
 namespace RegScript.RV64.SailProof.ZstdOp.Emit
 
 open Verifier

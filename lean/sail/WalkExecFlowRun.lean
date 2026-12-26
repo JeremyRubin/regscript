@@ -1,6 +1,6 @@
 import WalkExecFlowContext
 
-/-! Compose ranges across imported copies. Failure keeps the writes
+/-! Compose ranges across copy calls. Failure keeps the writes
   already performed, while success continues at the actual returned
   CPU with the final registers and the updated work words. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight

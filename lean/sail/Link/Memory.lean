@@ -3,8 +3,9 @@ import Link.Compare
 import Link.Fill
 import Link.Host
 
-/-! Execution can interleave copies, fills and comparisons. Only memmove
-  admits overlapping spans. The writers use its narrower contract. -/
+/-! Callers resume after any return satisfying the memory routine's
+  contract. memcpy requires disjoint spans. memmove and memcmp allow
+  overlap. Libc.memory supplies the returns from the linked code. -/
 namespace RegScript.RV64.SailProof.Link
 
 noncomputable section

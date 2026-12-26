@@ -1,9 +1,9 @@
 import Link.Image
 import RegScript.RVSpills
 
-/-! The linked memcmp import is at 0x4000c. Both arguments must be
-  readable for the same length and may alias. Only equality is observed.
-  The host returns a sign-extended C int in a0, which seqz tests at XLEN. -/
+/-! The linked memcmp entry is at 0x4000c. Both arguments must be
+  readable for the same length and may alias. The caller tests the
+  sign-extended C int in a0 for equality to zero with seqz at XLEN. -/
 namespace RegScript.RV64.SailProof.Link
 
 noncomputable section

@@ -1,6 +1,6 @@
 import ZstdEmitEntry
 
-/-! Resolve the active host call or inline store. The memcpy branch
+/-! Resolve the memory call or inline store. The memcpy branch
   additionally needs disjoint source and destination spans. -/
 namespace RegScript.RV64.SailProof.ZstdOp.Emit
 

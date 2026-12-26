@@ -1,7 +1,7 @@
 import WalkArenaStorage
 
 /-! Cursor ages occupy four bytes each in the workspace order array.
-  The zero-count branch skips the external fill. Both branches write
+  The zero-count branch skips the memset call. Both branches write
   the arena pointer before loading the main span. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 

@@ -3,7 +3,7 @@ import ZstdEmitTransfer
 import ZstdEmitReturn
 
 /-! Execute the direct emitter through the checked return address.
-  Imported calls explicitly expose their destination, byte or source,
+  Memory calls explicitly expose their destination, byte or source,
   and length. Only nonoverlapping spans are admitted to memcpy. -/
 namespace RegScript.RV64.SailProof.ZstdOp.Emit
 
@@ -75,8 +75,8 @@ theorem zstdEmitRle (hit : Link.AtPC text domain s fuel 8319 w m)
   exact .done (zstd_emit_return.finish verifier_image h link (fixed.keep same) live step)
 
 /-- memcpy and memmove have identical byte effects on disjoint spans.
-  Source bytes are read from the RAM at the host call, after the spills
-  and position update. The call target is the memcpy import. -/
+  The memcpy call reads its source bytes from RAM after the spills
+  and position update. -/
 theorem zstdEmitRaw (hit : Link.AtPC text domain s fuel 8319 w m)
     (h : Resident domain w m dst src 0 offset) (link : w 1 = address pc)
     (many : w 13 ≠ 1) (mapped : Mapped domain (w 13) src)

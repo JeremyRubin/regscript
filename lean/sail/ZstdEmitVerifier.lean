@@ -1,7 +1,7 @@
 import ZstdEmitCode
 import VerifierFetch
 
-/-! Identify the resident literal emitter and both host call targets
+/-! Identify the resident literal emitter and both memory call targets
   from the release image used by the Sail fetch theorem. -/
 namespace RegScript.RV64.SailProof
 

@@ -1,9 +1,9 @@
 import Link.Image
 import RegScript.RVSpills
 
-/-! The verifier ELF imports memset at 0x40004. Each call must reach
-  that address by Sail execution. Resume at its link for every host
-  return preserving the ABI and writing the specified byte range. -/
+/-! Each call must reach the linked memset entry at 0x40004 by Sail
+  execution. Resume at its link for every return preserving the ABI
+  and filling the specified byte range. -/
 namespace RegScript.RV64.SailProof.Link
 
 noncomputable section
@@ -52,8 +52,8 @@ private theorem coverFill (mem : Covers s m domain) (dst byte n : Nat) :
     simp only [Std.ExtHashMap.getElem?_insert, beq_iff_eq, endByte, ↓reduceIte, prev p mapped, fillBytes]
     simp only [show (dst ≤ p ∧ p < dst+n.succ) ↔ (dst ≤ p ∧ p < dst+n) by omega]
 
-/-- The continuation has a concrete witness even if the host leaves
-    every general register unchanged. -/
+/-- The call contract admits a return that leaves every general
+    register unchanged. -/
 theorem FillCall.resume (call : FillCall domain w pc) (hit : AtPC text domain s fuel 49153 w m) :
     ∃ back, Ready back w (BitVec.ofNat 64 (w 1)) ∧
       Covers back (fillBytes m (w 10) (w 11) (w 12)) domain := by

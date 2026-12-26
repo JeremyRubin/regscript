@@ -7,7 +7,7 @@ import Link.Memory
 
 /-! Once both reads succeed the length bounds determine the exact
   fee. Only EQUAL with two nonempty operands of equal length calls
-  out to the host before reaching the Boolean writer. -/
+  memcmp before reaching the Boolean writer. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section

@@ -1,7 +1,7 @@
 import ZstdEntry
 
-/-! Execute the in-range arm of z16_decode, including its imported
-  memset. No volatile register or link survives the host call by assumption. -/
+/-! Execute the in-range arm of z16_decode, including its memset call.
+  The continuation allows arbitrary volatile registers and link values. -/
 namespace RegScript.RV64.SailProof.ZstdOp
 
 noncomputable section

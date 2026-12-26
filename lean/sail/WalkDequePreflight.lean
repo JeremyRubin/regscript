@@ -1,7 +1,7 @@
 import WalkDequeInitial
 
 /-! Start at run_deque_program with only the caller arguments and
-  memory. The host continuations account for the initial zero fill
+  memory. The continuations account for the initial zero fill
   and every cursor fill that the linked code actually invokes. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 
