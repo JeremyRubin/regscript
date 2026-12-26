@@ -12,6 +12,8 @@ import Zstd.Build.Observe
 import Zstd.Huffman.Counted
 import Zstd.Huffman.FseRead
 import Zstd.Huffman.WeightBitsStart
+import Zstd.Huffman.WeightInit
+import Zstd.Huffman.LastWeight
 import Zstd.Sequence.Command
 import Zstd.Sequence.IterStart
 import Zstd.Sequence.Iterate

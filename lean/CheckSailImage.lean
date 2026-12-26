@@ -2099,6 +2099,117 @@ end Block
 
 end
 
+noncomputable section
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 800000
+
+variable {domain : Nat → Prop} {s : Cpu} {v w u t r : Registers} {m a z : RAM}
+  {pc fuel header n : Nat} {body bytes : List Byte} {b : Byte}
+
+structure WeightPayload (t : Registers) (z : RAM) (payload : List Byte) : Prop where
+  len : t 23 = payload.length
+  bytes : ∀ i, i < payload.length → (z (t 12 + i)).toNat = Zstd.byteAt (sequenceBytes payload) i
+
+private theorem sequenceBytes.index (xs : List Byte) (i : Nat) (hi : i < xs.length) :
+    Zstd.byteAt (sequenceBytes xs) i = xs[i].toNat := by
+  have inside : i < (sequenceBytes xs).size := by simpa [sequenceBytes,ByteArray.size] using hi
+  rw [Zstd.byteAt,getElem?_pos _ i inside]
+  simp [sequenceBytes,ByteArray.getElem_eq_getElem_data]
+
+theorem WeightPayload.head (payload : WeightPayload t z (b::bytes)) :
+    readLE z 1 (t 12) = b.toNat := by
+  have first := payload.bytes 0 (by simp)
+  rw [sequenceBytes.index _ _ (by simp)] at first
+  exact first
+
+theorem WeightPayload.after (payload : WeightPayload t z (b::bytes))
+    (desc : Block.WeightHeader t r b.toNat (v 10)) (i : Nat)
+    (inside : i < n) (room : n ≤ bytes.length) :
+    (z (r 22 + i)).toNat = Zstd.byteAt (sequenceBytes (bytes.take n)) i := by
+  rw [desc.data,Nat.add_assoc,payload.bytes _ (by simp; omega),
+    sequenceBytes.index _ _ (by simp; omega),sequenceBytes.index _ _ (by simp; omega)]
+  simp only [List.getElem_take,Nat.add_comm 1 i,List.getElem_cons_succ]
+
+theorem WeightPayload.packed (payload : WeightPayload t z (b::bytes))
+    (desc : Block.WeightHeader t r b.toNat (v 10)) (high : 128 ≤ b.toNat)
+    (enough : weightSpan b.toNat ≤ bytes.length) :
+    wireWeights b.toNat bytes = some (Block.Nibbles.values r z (b.toNat-127)) := by
+  rw [wireWeights,if_neg (Nat.not_lt_of_ge high)]
+  apply congrArg some
+  unfold packedValues Block.Nibbles.values
+  apply List.map_congr_left
+  intro i mem
+  have : i/2 < weightSpan b.toNat := by
+    rw [List.mem_range] at mem
+    rw [weightSpan,if_neg (Nat.not_lt_of_ge high)]
+    omega
+  rw [← payload.after desc _ this enough]
+  rfl
+
+structure TreePacket (domain : Nat → Prop) (v : Registers) (m : RAM) (w u t : Registers)
+    (a : RAM) (body payload rest : List Byte) : Prop extends CodedFrame domain v m w u a body where
+  admitted : body.length ≤ v 14
+  sizes : Block.CodedSizes u t (frameRAM v a)
+  payloadBytes : WeightPayload t (Block.codedRAM u (frameRAM v a)) payload
+  remaining : t 18 = rest.length
+  suffix : ∀ i, i < rest.length →
+    (Block.codedRAM u (frameRAM v a) (t 9 + i)).toNat = Zstd.byteAt (sequenceBytes rest) i
+  literals : Zstd.wireReadLiterals Zstd.bitRead (sequenceBytes body) (v 14) none =
+    codedLiterals (t 19) (t 8) payload rest
+
+variable {payload rest : List Byte}
+
+theorem TreePacket.rejected (pkt : TreePacket domain v m w u t a body payload rest)
+    (bad : Zstd.readHuffman Zstd.wireBuildFse Zstd.bitRead (sequenceBytes payload) = none) :
+    residentWire (v 14) body = none := by
+  apply wire_no_literals
+  rw [pkt.literals]
+  simp only [codedLiterals,bad,bind,Option.bind_none]
+
+theorem zstdTreePacket {first : Byte} {tail : List Byte}
+    (entry : Ready s v (ptr 6551)) (ram : Covers s m domain) (link : v 1 = address pc)
+    (h : LiteralEntry domain v m (first::tail)) (kind : first.toNat%4 = 2) :
+    Link.ThroughFills text domain (fun back =>
+      (residentWire (v 14) (first::tail) = none ∧ DirectFailure domain v pc back) ∨
+      ∃ w u t a payload rest k, TreePacket domain v m w u t a (first::tail) payload rest ∧
+        Link.AtPC text domain back k (6833+79) t (Block.codedRAM u (frameRAM v a))) s := by
+  apply (zstdInspectBody entry ram link h).map
+  intro back result
+  split at result
+  case isFalse short => exact .inl ⟨by rw [residentWire,if_neg short],result⟩
+  next admitted =>
+  obtain ⟨w,u,a,k,ctx,hit⟩ := result
+  have tag : Block.kind (Block.byte u (frameRAM v a)) = 2 := by
+    rw [ctx.first,Block.kind,kind]
+  have run := ctx.sizes hit h.toDirectEntry link (by omega)
+  have wire := ctx.wireHeader kind
+  dsimp only at run wire
+  split at run
+  · next short =>
+    rw [if_pos short] at wire
+    exact .inl ⟨wire_no_literals wire,run⟩
+  next enough =>
+  rw [if_neg enough] at wire
+  split at run
+  · next bad =>
+    rw [if_pos bad] at wire
+    exact .inl ⟨wire_no_literals wire,run⟩
+  next good =>
+  rw [if_neg good] at wire
+  obtain ⟨t,k,sizes,next⟩ := run
+  obtain ⟨len,left,data,suffix⟩ := ctx.wirePayload (Nat.le_of_not_gt enough) sizes.available
+  refine .inr ⟨w,u,t,a,_,_,k,⟨ctx,admitted,sizes,⟨sizes.size.trans len.symm,?_⟩,
+    sizes.len.trans left.symm,?_,?_⟩,next⟩
+  · rw [sizes.data,len]
+    exact data
+  · rw [sizes.next]
+    exact suffix
+  rw [sizes.form,sizes.count]
+  exact wire
+
+end
+
 end ZstdOp
 
 run_cmd auditExecution (allowPlatform := true)
