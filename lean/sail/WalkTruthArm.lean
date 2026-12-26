@@ -2,7 +2,7 @@ import WalkTruthDecision
 
 /-! The true arm keeps the cursor and shortens the limit. The
   false arm sets the cursor to the split and runs up to resume.
-  Both paths return success through the same helper epilogue. -/
+  Both paths return success through the shared depth increment. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Conditional
 
 noncomputable section
@@ -23,85 +23,88 @@ theorem branchRAM.keep {i : Nat} (small : n < 36)
   · exact save.outside i (by omega) (by omega)
   rw [save.outside i (by omega) (by omega), store_outside _ _ _ _ _ (by omega)]
 
-theorem branchRAM.nested
-    (live : Nested layout domain v pc u m w a) (h : Caller domain v pc p len)
-    (apart : v 12+472 ≤ v 2-256 ∨ v 2 ≤ v 12)
-    (small : n < 36) :
-    let z := branchRAM v n len mid stop yes a
-    Nested layout domain v pc u z w z := by
-  have := layout.below h
-  have := layout.top h
-  have := h.top
-  have := live.outer.sp
-  have := h.room
-  refine ⟨live.outer.keep (Restores.refl _) ?_, fun _ _ _ => rfl,
-    live.sp, live.fixed, ?_⟩
-  · exact fun i lo hi => branchRAM.keep small (by omega)
-  intro x mem
-  have := layout.bounds x mem
-  exact (read_same _ _ (fun i lo hi => branchRAM.keep small (by omega))).trans
-    (live.saved x mem)
-
-def rightRegs (op : Alu) (w : Registers) :=
-  let t := put (put w 10 (op.plus 0 (2^64-1))) 10 (op.right (op.plus 0 (2^64-1)) 32)
-  put t 8 (op.mask (t 9) (t 10))
-
-theorem TruthCode.moveRight (code : TruthCode (loadLinked text 0) start source)
-    (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+674) w (record v n len stop a))
-    (fields : Target v w n mid stop) (stack : Stack domain v) (within : stop < 2^32) :
-    rightRegs rv w 8 = stop ∧ Link.AtPC text domain s (fuel+5) (start+609)
-      (rightRegs rv w) (storeLE (record v n len stop a) 8 (v 12+16) mid) := by
-  constructor
-  · have formula (op : Alu) :
-        rightRegs op w 8 = op.mask (w 9) (op.right (op.plus 0 (2^64-1)) 32) := rfl
-    rw [formula, fields.resume]
-    exact Nat.and_two_pow_sub_one_of_lt_two_pow within
-  have := stack.room
-  apply hit.then_segment image (by decide)
-  rw [code.right, fields.reader, fields.splitPC,
-    show rv.plus (v 12) 16 = v 12+16 from Nat.mod_eq_of_lt (by omega)]
-  exact Link.Reaches.store rfl (Link.Reaches.tail _ _ _ _)
-
-theorem TruthCode.limit (code : TruthCode (loadLinked text 0) start source)
-    (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+609) w a) (stack : Stack domain v)
-    (rd : w 11 = v 12) (size : w 8 = n) :
-    Link.AtPC text domain s (fuel+2) (start+611) (put w 10 1) (storeLE a 8 (v 12+8) n) := by
-  have := stack.room
-  apply hit.then_segment image (by decide)
-  rw [code.finish, rd, size, show rv.plus (v 12) 8 = v 12+8 from Nat.mod_eq_of_lt (by omega)]
-  exact Link.Reaches.store rfl (Link.Reaches.tail _ _ _ _)
-
 theorem TruthCode.arm (code : TruthCode (loadLinked text 0) start source)
-    (image : Link.Image text)
+    (r : Reader text start byte compact)
     (result : Decision text domain s w a start (some yes))
-    (live : Nested layout domain v pc u m w a) (h : Caller domain v pc p len)
-    (apart : v 12+472 ≤ v 2-256 ∨ v 2 ≤ v 12)
-    (fields : Target v w n mid stop) (stack : Stack domain v)
+    (live : Frame domain v pc w a) (h : Caller domain v pc p len)
+    (fields : Target v w a n mid stop) (stack : Stack domain v)
     (small : n < 36) (fits : len < 2^32) (within : stop ≤ len)
-    (limit : readLE a 8 (v 12+8) = len) :
-    let z := branchRAM v n len mid stop yes a
-    ∃ k t, Nested layout domain v pc u z t z ∧ t 10 = 1 ∧
-      Link.AtPC text domain s k (start+611) t z := by
-  obtain ⟨k, t, kept, done⟩ := code.store image result fields stack small fits within limit
-  have data := fields.keep kept
-  have held := branchRAM.nested (mid := mid) (stop := stop) (yes := yes)
-    (live.resume kept.saved) h apart small
+    (limit : readLE a 8 (v 12+8) = len) (depth : readLE a 4 (v 12+460) = n) :
+    More text domain s v pc (deepen v n (branchRAM v n len mid stop yes a)) := by
+  have image := r.exit_.image
+  obtain ⟨k, t, kept, done⟩ := code.store image result fields h stack small fits within limit
+  let z := recordSlot v n len stop a
+  have := h.top
+  have := h.room
+  have := h.fits 2
+  have := stack.room
+  have := stack.apart
+  have other (i : Nat) (away : i < v 12+24 ∨ v 12+456 ≤ i) : z i = a i := by
+    unfold z recordSlot
+    iterate 3 rw [store_outside _ _ _ _ _ (by omega)]
+  have data : Target v t z n mid stop :=
+    (fields.keep kept).stored (fun i lo hi => other i (by omega))
+  have frame : Frame domain v pc t z := by
+    apply live.keep (fun i _ q => kept i q)
+    have := live.sp
+    exact fun i lo hi => other i (by omega)
+  have count : readLE z 4 (v 12+460) = n :=
+    (read_same _ _ (fun i lo hi => other i (by omega))).trans depth
+  have rd : rv.plus (t 8) 0 = v 12 := by
+    rw [data.reader]
+    exact Nat.mod_eq_of_lt (by omega)
+  have splitPC : rv.plus (t 2) 16 = base v+16 := by
+    rw [data.sp]
+    exact Nat.mod_eq_of_lt (by omega)
   cases yes with
   | true =>
-    change Link.AtPC _ _ _ k (start+609) _ _ at done
-    exact ⟨_, _, held.write 10 1 (by decide), rfl,
-      code.limit image done stack data.reader data.splitPC⟩
+    change Link.AtPC _ _ _ k (start+516) _ _ at done
+    have next : Link.AtPC text domain s (k+3) (start+212)
+        (put (put t 10 (v 12)) 11 mid) z := by
+      apply done.then_segment image (by decide)
+      rw [code.left, rd, splitPC]
+      exact Link.Reaches.load (fun i lo hi => h.stack i (by omega) (by omega))
+        data.splitPC (Link.Reaches.tail _ _ _ _)
+    exact r.push h next ((frame.write 10 _ (by decide)).write 11 _ (by decide))
+      stack rfl rfl small count
   | false =>
-    change Link.AtPC _ _ _ k (start+674) _ _ at done
-    obtain ⟨size, next⟩ := code.moveRight image done data stack (by omega)
-    have back := code.limit image next stack data.reader size
-    rw [← branchRAM.right] at back
-    refine ⟨_, _, ?_, rfl, back⟩
-    unfold rightRegs
-    iterate 4 refine Nested.write ?_ _ _ (by decide)
-    exact held
+    change Link.AtPC _ _ _ k (start+525) _ _ at done
+    let out := fun (op : Alu) =>
+      let x := op.plus 0 (2^64-1)
+      let u := put (put t 10 x) 12 (op.right x 32)
+      let u := put (put (put u 10 (v 12)) 11 mid) 11 stop
+      put u 11 (op.mask stop (u 12))
+    have facts (op : Alu) : out op 10 = v 12 ∧
+        out op 11 = op.mask stop (op.right (op.plus 0 (2^64-1)) 32) ∧ Preserved t (out op) := by
+      refine ⟨rfl, rfl, ?_⟩
+      unfold out
+      iterate 6 refine Preserved.trans ?_ (.put_reg _ _ _ rfl)
+      exact .refl _
+    obtain ⟨reader, size, same⟩ := facts rv
+    have bound : stop < 2^32 := by omega
+    have masked : out rv 11 = stop :=
+      size.trans (Nat.and_two_pow_sub_one_of_lt_two_pow bound)
+    have resume : rv.plus (t 2) 24 = base v+24 := by
+      rw [data.sp]
+      exact Nat.mod_eq_of_lt (by omega)
+    have addr : rv.plus (t 8) 16 = v 12+16 := by
+      rw [data.reader]
+      exact Nat.mod_eq_of_lt (by omega)
+    have next : Link.AtPC text domain s (k+8) (start+212) (out rv)
+        (storeLE z 8 (v 12+16) mid) := by
+      apply done.then_segment image (by decide)
+      rw [code.right, splitPC, addr, rd, resume]
+      refine Link.Reaches.load (fun i lo hi => h.stack i (by omega) (by omega)) data.splitPC ?_
+      refine Link.Reaches.store rfl ?_
+      refine Link.Reaches.load (fun i lo hi => h.stack i (by omega) (by omega))
+        ((read_same _ _ (fun i lo hi => store_outside _ _ _ _ _ (by omega))).trans data.resume) ?_
+      exact Link.Reaches.tail _ _ _ _
+    rw [branchRAM.right]
+    refine r.push h next ?_ stack reader masked small ?_
+    · apply frame.keep (fun i _ q => same i q)
+      have := frame.sp
+      exact fun i lo hi => store_outside _ _ _ _ _ (by omega)
+    exact (read_same _ _ (fun i lo hi => store_outside _ _ _ _ _ (by omega))).trans count
 
 end
 
