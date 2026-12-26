@@ -1,0 +1,126 @@
+import Zstd.Sequence.Step
+
+/-! Run the three linked sequence_table calls in the order LL, OF,
+    ML. The next call consumes the previous call's residual span. Each
+    row already installed remains readable at its original address. -/
+namespace RegScript.RV64.SailProof.ZstdOp.Block
+
+open Verifier
+
+noncomputable section
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 1500000
+
+structure ThreeTables where
+  ll : Zstd.Table
+  off : Zstd.Table
+  ml : Zstd.Table
+
+def readTables (parse : Table.Parser) (mode : Nat) (input : ByteArray) :
+    Option (ThreeTables × ByteArray) := do
+  let (ll,tail) ← parse 0 (mode/64) input
+  let (off,tail) ← parse 1 (mode/16%4) tail
+  let (ml,tail) ← parse 2 (mode/4%4) tail
+  return (⟨ll,off,ml⟩,tail)
+
+structure TablesReady (u : Registers) (m : RAM) (work : Nat) (v : Registers)
+    (z : RAM) (tables : ThreeTables) (tail : ByteArray) : Prop extends Fixed u v where
+  frame : v 18 = u 10
+  out : v 8 = u 13
+  base : v 9 = work
+  matchPtr : v 19 = work+3072
+  offsets : v 21 = work+2048
+  count : v 26 = sequenceCount u m
+  room : v 27 = matchRoom u m
+  stable : Stable u m work z
+  cursor : Cursor u z tail
+  ll : Installed u work z 0 tables.ll
+  off : Installed u work z 1 tables.off
+  ml : Installed u work z 2 tables.ml
+
+def TablesResult (domain : Nat → Prop) (u : Registers) (m : RAM) (work : Nat)
+    (decoded : Option (ThreeTables × ByteArray)) (s : Cpu) : Prop :=
+  match decoded with
+  | none => TableFailed domain u m work s
+  | some (tables,rest) => ∃ n v z, Link.AtPC text domain s n (6833+189) v z ∧
+      TablesReady u m work v z tables rest
+
+variable {domain : Nat → Prop} {u t : Registers} {m : RAM} {s : Cpu}
+  {work fuel : Nat} {parse : Table.Parser}
+
+theorem Region.tables (h : Region domain u m work) (run : Table.Executes parse)
+    (first : FirstTable u m t 6833)
+    (hit : Link.AtPC text domain s fuel 8697 t (tableRAM u m)) :
+    Link.ThroughFills text domain (TablesResult domain u m work
+      (readTables parse (modeByte u m) (llInput u m))) s := by
+  have size := h.dest
+  have index := h.present
+  have range := h.input.range
+  have byte : modeByte u m < 256 := read_fits _ 1 _
+  have ll : Destination u t work 0 :=
+    ⟨first.toFixed,first.state,first.data,first.table.trans h.base,first.ll⟩
+  have initial : Stable u m work (tableRAM u m) := fun _ _ _ _ _ => rfl
+  have start := ll.step h run (by decide) (by rw [first.mode]; omega) first.link
+    (.inl rfl) initial h.start hit
+  rw [first.mode] at start
+  unfold readTables
+  cases len : parse 0 (modeByte u m/64) (llInput u m) with
+  | none =>
+    rw [len] at start
+    exact start
+  | some pair =>
+    obtain ⟨lengths,input⟩ := pair
+    rw [len] at start
+    apply start.bind
+    rintro back ⟨n,v,z,same,ok,_,stable,cur,rows⟩
+    obtain ⟨r,call,entry⟩ := zstdOffsetCall ok h.input first same index
+      (stable.mode h) (by rw [h.base]; omega)
+    rw [h.base] at call
+    have dst : Destination u r work 1 :=
+      ⟨call.toFixed,call.state,call.data,call.table,call.kind⟩
+    have read := dst.step h run (by decide) (by rw [call.mode]; omega) call.link
+      (.inr (.inl rfl)) stable cur entry
+    rw [call.mode] at read
+    simp only [bind,Option.bind_some]
+    cases off : parse 1 (modeByte u m/16%4) input with
+    | none =>
+      rw [off] at read
+      exact read
+    | some pair =>
+      obtain ⟨offsets,input'⟩ := pair
+      rw [off] at read
+      apply read.bind
+      rintro back' ⟨n',v',z',same',ok',keep',stable',cur',rows'⟩
+      have lengths' := rows.keep h dst (by decide) (by decide) (by decide) keep'
+      obtain ⟨r',call',entry'⟩ := zstdMatchCall ok' h.input call same'
+        (fun i lo hi => h.input.source i (by omega) (by omega)) (by omega)
+        (stable'.mode h) (by omega)
+      have dst' : Destination u r' work 2 :=
+        ⟨call'.toFixed,call'.state,call'.data,call'.table,call'.kind⟩
+      have read' := dst'.step h run (by decide) (by rw [call'.mode]; omega) call'.link
+        (.inr (.inr rfl)) stable' cur' entry'
+      rw [call'.mode] at read'
+      simp only [Option.bind_some]
+      cases ml : parse 2 (modeByte u m/4%4) input' with
+      | none =>
+        rw [ml] at read'
+        exact read'
+      | some pair =>
+        obtain ⟨matchLengths,rest⟩ := pair
+        rw [ml] at read'
+        apply read'.map
+        rintro final ⟨k,p,a,preserved,done,keep,last,tail,entries⟩
+        exact ⟨k,p,a,done,call'.toFixed.keep preserved,
+          (preserved 18 rfl).trans call'.frame,(preserved 8 rfl).trans call'.out,
+          (preserved 9 rfl).trans call'.work,(preserved 19 rfl).trans call'.base,
+          (preserved 21 rfl).trans call'.offsets,(preserved 26 rfl).trans call'.count,
+          (preserved 27 rfl).trans call'.room,last,tail,
+          lengths'.keep h dst' (by decide) (by decide) (by decide) keep,
+          rows'.keep h dst' (by decide) (by decide) (by decide) keep,entries⟩
+
+end
+
+run_cmd auditExecution (allowPlatform := true)
+
+end RegScript.RV64.SailProof.ZstdOp.Block
