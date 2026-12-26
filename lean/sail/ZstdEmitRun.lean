@@ -21,7 +21,24 @@ structure Destination (domain : Nat → Prop) (w : Registers) (dst : Nat) : Prop
   away : dst+w 13 ≤ w 12 ∨ w 12+16 ≤ dst
 
 variable {domain : Nat → Prop} {s : Cpu} {w : Registers}
-  {m : RAM} {fuel dst src pc : Nat}
+  {m : RAM} {fuel dst src pc offset : Nat}
+
+theorem zstdEmitInlineAt (hit : Link.AtPC text domain s fuel 8319 w m)
+    (h : Resident domain w m dst src 0 offset) (link : w 1 = address pc)
+    (one : w 13 = 1) (mapped : Mapped domain 1 src)
+    (source : w 2 ≤ src) (away : src < w 11+8 ∨ w 11+12 ≤ src)
+    (bound : src+w 13 < 2^64) (output : Destination domain w (dst+offset)) :
+    let after := storeLE (advancedAt w m offset) 1 (dst+offset) (m src).toNat
+    ∃ t, Preserved w t ∧ t 10 = 1 ∧ Link.AtPC text domain s (fuel+57) pc t
+      (drained w (shifted w src after)) := by
+  obtain ⟨u, fixed, len, done⟩ := zstd_emit_transfer.inlineByte zstd_emit_entry verifier_image
+    hit h (by have := output.bound; omega) one mapped source away
+  have := output.stack
+  have := output.away
+  obtain ⟨live, ptr⟩ := liveAfter (a := storeLE (advancedAt w m offset) 1 (dst+offset) (m src).toNat) h
+    (fun _ lo hi => store_outside _ _ _ _ _ (by omega))
+    (fun _ lo hi => store_outside _ _ _ _ _ (by omega))
+  exact zstd_emit_return.afterCopy verifier_image h link fixed len bound live ptr done
 
 theorem zstdEmitInline (hit : Link.AtPC text domain s fuel 8319 w m)
     (h : Resident domain w m dst src 0) (link : w 1 = address pc)
@@ -31,20 +48,14 @@ theorem zstdEmitInline (hit : Link.AtPC text domain s fuel 8319 w m)
     let after := storeLE (advanced w m) 1 dst (m src).toNat
     ∃ t, Preserved w t ∧ t 10 = 1 ∧ Link.AtPC text domain s (fuel+57) pc t
       (drained w (shifted w src after)) := by
-  obtain ⟨u, fixed, len, done⟩ := zstd_emit_transfer.inlineByte zstd_emit_entry verifier_image
-    hit h one mapped source away
-  have := output.stack
-  have := output.away
-  obtain ⟨live, ptr⟩ := liveAfter (a := storeLE (advanced w m) 1 dst (m src).toNat) h
-    (fun _ lo hi => store_outside _ _ _ _ _ (by omega))
-    (fun _ lo hi => store_outside _ _ _ _ _ (by omega))
-  exact zstd_emit_return.afterCopy verifier_image h link fixed len bound live ptr done
+  have step := zstdEmitInlineAt hit h link one mapped source away bound output
+  simpa only [Nat.add_zero, advancedAt, advanced] using step
 
 theorem zstdEmitRle (hit : Link.AtPC text domain s fuel 8319 w m)
-    (h : Resident domain w m dst src 1) (link : w 1 = address pc)
+    (h : Resident domain w m dst src 1 offset) (link : w 1 = address pc)
     (mapped : Mapped domain 1 src) (source : w 2 ≤ src)
-    (away : src < w 11+8 ∨ w 11+12 ≤ src) (output : Destination domain w dst) :
-    let after := Link.fillBytes (advanced w m) dst (m src).toNat (w 13)
+    (away : src < w 11+8 ∨ w 11+12 ≤ src) (output : Destination domain w (dst+offset)) :
+    let after := Link.fillBytes (advancedAt w m offset) (dst+offset) (m src).toNat (w 13)
     Link.ThroughFills text domain (fun back => ∃ t, Preserved w t ∧ t 10 = 1 ∧
       Link.AtPC text domain back 20 pc t (drained w after)) s := by
   obtain ⟨r, fixed, call, target, val, size, jump⟩ := zstd_emit_transfer.rleCall zstd_emit_entry
@@ -52,7 +63,7 @@ theorem zstdEmitRle (hit : Link.AtPC text domain s fuel 8319 w m)
   apply Link.ThroughFills.call jump call
   intro back t ready ram same
   rw [target, val, size] at ram
-  let after := Link.fillBytes (advanced w m) dst (m src).toNat (w 13)
+  let after := Link.fillBytes (advancedAt w m offset) (dst+offset) (m src).toNat (w 13)
   have step : Link.AtPC text domain back 1 (8319+357) t after := by
     apply verifier_image.segment (after := after) (v := t) (by decide) ready ram
     rw [← Verifier.code, zstd_emit_return.filled]
@@ -67,20 +78,21 @@ theorem zstdEmitRle (hit : Link.AtPC text domain s fuel 8319 w m)
   Source bytes are read from the RAM at the host call, after the spills
   and position update. The call target is the memcpy import. -/
 theorem zstdEmitRaw (hit : Link.AtPC text domain s fuel 8319 w m)
-    (h : Resident domain w m dst src 0) (link : w 1 = address pc)
+    (h : Resident domain w m dst src 0 offset) (link : w 1 = address pc)
     (many : w 13 ≠ 1) (mapped : Mapped domain (w 13) src)
-    (bound : src+w 13 < 2^64) (output : Destination domain w dst)
-    (apart : src+w 13 ≤ dst ∨ dst+w 13 ≤ src) :
-    let after := Link.moveBytes (advanced w m) dst src (w 13)
-    ∃ r, Link.AtPC text domain s (fuel+37) 49152 r (advanced w m) ∧
-      Link.MoveCall domain r 8673 ∧ r 10 = dst ∧ r 11 = src ∧ r 12 = w 13 ∧
+    (bound : src+w 13 < 2^64) (output : Destination domain w (dst+offset))
+    (apart : src+w 13 ≤ dst+offset ∨ dst+offset+w 13 ≤ src) :
+    let after := Link.moveBytes (advancedAt w m offset) (dst+offset) src (w 13)
+    ∃ r, Link.AtPC text domain s (fuel+37) 49152 r (advancedAt w m offset) ∧
+      Link.MoveCall domain r 8673 ∧ r 10 = dst+offset ∧ r 11 = src ∧ r 12 = w 13 ∧
       (r 11+r 12 ≤ r 10 ∨ r 10+r 12 ≤ r 11) ∧
-      (∃ back t, Ready back t (ptr 8673) ∧ Covers back after domain ∧ Restores r t ∧ t 10 = dst) ∧
+      (∃ back t, Ready back t (ptr 8673) ∧ Covers back after domain ∧ Restores r t ∧ t 10 = dst+offset) ∧
       ∀ back t, Ready back t (ptr 8673) → Covers back after domain → Restores r t →
         ∃ u, Preserved w u ∧ u 10 = 1 ∧
           Link.AtPC text domain back 22 pc u (drained w (shifted w src after)) := by
+  have fit : dst+offset < 2^64 := by have := h.positive; have := output.bound; omega
   obtain ⟨r, fixed, ret, target, data, len, n, jump⟩ :=
-    zstd_emit_transfer.rawCall zstd_emit_entry verifier_image hit h many
+    zstd_emit_transfer.rawCall zstd_emit_entry verifier_image hit h fit many
   refine ⟨r, jump, ?_, target, data, len, ?_, ?_, ?_⟩
   · refine ⟨ret, ?_, ?_, ?_, ?_⟩
     · rw [target, len]; exact output.bound
@@ -88,12 +100,11 @@ theorem zstdEmitRaw (hit : Link.AtPC text domain s fuel 8319 w m)
     · rw [data, len]; omega
     rw [data, len]; exact mapped
   · rw [target, data, len]; exact apart
-  · have fit : dst < 2^64 := h.base ▸ read_fits _ 8 _
-    have witness := jump.hostReturn (Link.moveBytes (advanced w m) dst src (w 13)) fit
+  · have witness := jump.hostReturn (Link.moveBytes (advancedAt w m offset) (dst+offset) src (w 13)) fit
     rw [ret] at witness
     exact witness
   intro back t ready ram same
-  let after := Link.moveBytes (advanced w m) dst src (w 13)
+  let after := Link.moveBytes (advancedAt w m offset) (dst+offset) src (w 13)
   have := output.stack
   have := output.away
   obtain ⟨live, pointer⟩ := liveAfter (a := after) h (fun _ lo hi => if_neg (by omega))
