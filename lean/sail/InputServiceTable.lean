@@ -1,3 +1,4 @@
+import Libc.Fetch
 import InputDebitLayout
 import InputPrefixMemory
 import WalkExecAllServiceInitial
@@ -29,11 +30,11 @@ structure CallbackTable (domain : Nat → Prop) (base p slots width table : Nat)
   digest : readLE m 8 (table+40) = address svc.digestPC
   domain : readLE m 8 (table+56) = address svc.domainPC
   schnorr : readLE m 8 (table+64) = address svc.schnorrPC
-  sighashExternal : code.length ≤ svc.sighashPC
-  chainExternal : ∀ pc, svc.chainPC = some pc → code.length ≤ pc
-  digestExternal : code.length ≤ svc.digestPC
-  domainExternal : code.length ≤ svc.domainPC
-  schnorrExternal : code.length ≤ svc.schnorrPC
+  sighashExternal : Libc.External svc.sighashPC
+  chainExternal : ∀ pc, svc.chainPC = some pc → Libc.External pc
+  digestExternal : Libc.External svc.digestPC
+  domainExternal : Libc.External svc.domainPC
+  schnorrExternal : Libc.External svc.schnorrPC
 
 variable {domain : Nat → Prop} {m a : RAM} {r : Registers}
   {base p slots width table storage : Nat} {svc : Link.Services}
@@ -90,15 +91,15 @@ theorem CallbackTable.installed {e : Main}
   refine ⟨h.room, h.mapped, h.user, h.sighash, h.chain, h.digest, h.domain, h.schnorr,
     ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [image]
-    exact h.sighashExternal
+    exact h.sighashExternal.afterText
   · rw [image]
-    exact h.chainExternal
+    exact fun pc on => (h.chainExternal pc on).afterText
   · rw [image]
-    exact h.digestExternal
+    exact h.digestExternal.afterText
   · rw [image]
-    exact h.domainExternal
+    exact h.domainExternal.afterText
   · rw [image]
-    exact h.schnorrExternal
+    exact h.schnorrExternal.afterText
   have outside := h.stack
   have work := h.workspace
   unfold OutsideInput at outside
