@@ -26,7 +26,7 @@ theorem literalHistory (hit : Link.AtPC text domain s fuel 8319 w m)
     (supply : Supply domain o w initial (o.stream bytes pos) J failed)
     (state : J pos (w 13) (Emit.saved w m) bytes) :
     ThroughPages domain o.visit o.arg
-      (Result domain w pc (pos+w 13) (Tracked o initial (o.stream bytes pos) J) failed) s := by
+      (Result domain o w m pc (pos+w 13) (Tracked o initial (o.stream bytes pos) J) failed) s := by
   have := space.record
   have := space.buffer
   apply literalRun hit space link size (supply.strategy space)

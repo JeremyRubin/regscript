@@ -88,6 +88,32 @@ theorem Written.fragment (write : Written w o a z pos n) (space : Region domain 
   exact (read_same _ _ (fun i l b => record i (by omega) (by omega))).trans
     (current.install space.layout (by omega)).1
 
+/-- Independent of success, rejection, and the number of host visits. -/
+def Outside (w : Registers) (o : Output) (m a : RAM) :=
+  ∀ i, (i < Emit.sp w ∨ w 2 ≤ i) → (i < w 12 ∨ w 12+92 ≤ i) →
+    (i < o.ptr+8 ∨ o.ptr+12 ≤ i) → (i < o.ptr+24 ∨ o.ptr+160 ≤ i) →
+    (i < o.base ∨ o.base+131072 ≤ i) → a i = m i
+
+theorem Outside.saved (space : Region domain w o) (m : RAM) :
+    Outside w o m (Emit.saved w m) := by
+  have := space.stack.top
+  intro i stack _ _ _ _
+  apply Spill.untouched_byte
+  intro x mem
+  have := Emit.inside x mem
+  omega
+
+theorem Outside.write (prev : Outside w o m a) (write : Written w o a z pos n)
+    (p : Piece o pos left n) : Outside w o m z := by
+  have := p.range
+  intro i stack desc size owner buffer
+  rw [write i desc (by omega),o.install_outside _ _ _ owner,prev i stack desc size owner buffer]
+
+theorem Outside.advance (prev : Outside w o m z) (pos n : Nat) :
+    Outside w o m (o.after z pos n) := by
+  intro i stack desc size owner buffer
+  rw [Output.after,store_outside _ _ _ _ _ size,prev i stack desc size owner buffer]
+
 end
 
 run_cmd auditExecution (allowPlatform := true)
