@@ -25,7 +25,7 @@ variable {p n start owner storage : Nat}
 
 theorem ExecCall.empty (call : ExecCall v w site owner) (args : TableArgs domain v w)
     (entry : DequeCaller domain v caller pc)
-    (fits : p < 2^64) (away : p ≤ v 2-256 ∨ v 2+22576 ≤ p) :
+    (fits : p < 2^64) (away : p ≤ v 2-288 ∨ v 2+22576 ≤ p) :
     Caller domain w (site+214) p 0 ∧
     OperandReader (w 12) p 0 (execRAM v m p 0) [] ∧ Outermost domain w (execRAM v m p 0) := by
   have := entry.top
@@ -59,14 +59,14 @@ theorem FirstExec.empty
     (first : FirstExec text domain s v caller pc (execRAM v m p 0) site start owner)
     (code : EndCode (loadLinked text 0) start) (image : Link.Image text)
     (push : Entry (loadLinked text 0) start)
-    (pop : Link.Epilogue (loadLinked text 0) (start+161) 80 WalkBatch.slots)
+    (pop : Link.Epilogue (loadLinked text 0) (start+440) 112 WalkBatch.slots)
     (entry : DequeCaller domain v caller pc)
-    (fits : p < 2^64) (away : p ≤ v 2-256 ∨ v 2+22576 ≤ p) :
+    (fits : p < 2^64) (away : p ≤ v 2-288 ∨ v 2+22576 ≤ p) :
     ∃ a, LocalWrites v a (execRAM v m p 0) ∧ AtStatus text domain s v caller pc a site owner 1 := by
   obtain ⟨fuel,w,⟨_, steps, ready, ram⟩, args, frame, call⟩ := first
   obtain ⟨abi, reader, outer⟩ := call.empty (m := m) args entry fits away
   obtain ⟨t, same, result, _, run, hit, mem⟩ := code.finish image push pop ready ram abi reader outer
-  have next : Link.AtPC text domain s (fuel+21) (site+214) t (saved w (execRAM v m p 0)) :=
+  have next : Link.AtPC text domain s (fuel+20) (site+214) t (saved w (execRAM v m p 0)) :=
     ⟨_, steps.append run, hit, mem⟩
   have held : Restores w t := fun i _ free => same i free
   have writes : LocalWrites v (saved w (execRAM v m p 0)) (execRAM v m p 0) := by

@@ -44,7 +44,7 @@ theorem initialCount (banks : List ReleaseDirectory.Bank) :
 theorem BankRows.fresh (rows : BankRows v m (residentBanks banks))
     (entry : DequeCaller domain v caller pc) (plan : ReleaseDirectory.Plan 0 banks used)
     (room : storage+arenaBytes banks used ≤ 2^64)
-    (apart : storage+arenaBytes banks used ≤ v 10 ∨ v 10+360 ≤ storage)
+    (apart : storage+arenaBytes banks used ≤ v 10 ∨ v 10+352 ≤ storage)
     (zero : banks.any ReleaseDirectory.Bank.array = true →
       lengths = 0 ∧ Cleared domain m storage (arenaBytes banks used) ∧
       (out+16 ≤ storage ∨ storage+arenaBytes banks used ≤ out))

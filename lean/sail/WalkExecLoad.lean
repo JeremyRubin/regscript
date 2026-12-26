@@ -58,7 +58,7 @@ theorem ExecEntry.reload (code : ExecEntry (loadLinked text 0) site start)
   rw [code.load, args.sp, args.machine,
     show rv.plus (v 2) 8 = v 2+8 from Nat.mod_eq_of_lt (by omega),
     show rv.plus (v 2) 16 = v 2+16 from Nat.mod_eq_of_lt (by omega),
-    show rv.plus (v 10) 352 = v 10+352 from Nat.mod_eq_of_lt (by omega)]
+    show rv.plus (v 10) 344 = v 10+344 from Nat.mod_eq_of_lt (by omega)]
   refine Link.Reaches.load (fun k lo hi => fields.frame k (by omega) (by omega)) fields.pointer ?_
   refine Link.Reaches.load (fun k lo hi => fields.frame k (by omega) (by omega)) fields.length ?_
   exact Link.Reaches.load fields.machine fields.pool (Link.Reaches.tail _ _ _ _)

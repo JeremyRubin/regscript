@@ -25,16 +25,16 @@ variable {p n start owner storage : Nat}
 
 structure ExecFields (domain : Nat → Prop) (v : Registers) (m : RAM) (p n : Nat) : Prop where
   frame : Mapped domain 10088 (v 2)
-  machine : Mapped domain 8 (v 10+352)
-  room : v 10+360 ≤ 2^64
+  machine : Mapped domain 8 (v 10+344)
+  room : v 10+352 ≤ 2^64
   pointer : readLE m 8 (v 2+8) = p
   length : readLE m 8 (v 2+16) = n
-  pool : readLE m 8 (v 10+352) = poolBase v
+  pool : readLE m 8 (v 10+344) = poolBase v
   calls : readLE m 4 (v 2+10032) = 0
 
 theorem ExecFields.keep (data : ExecFields domain v m p n)
     (span : ∀ k, v 2+8 ≤ k → k < v 2+24 → a k = m k)
-    (pool : ∀ k, v 10+352 ≤ k → k < v 10+360 → a k = m k)
+    (pool : ∀ k, v 10+344 ≤ k → k < v 10+352 → a k = m k)
     (calls : ∀ k, v 2+10032 ≤ k → k < v 2+10036 → a k = m k) :
     ExecFields domain v a p n :=
   ⟨data.frame, data.machine, data.room,
