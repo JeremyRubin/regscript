@@ -1,8 +1,8 @@
 import WalkOrdinary
 import PolicyScan
 
-/-! All three calls to scan_policy pass a reader and a one-byte kind.
-  Each call site checks its own result handling. -/
+/-! Both scan_policy calls pass a reader and a one-byte kind, then
+  jump to the common outcome check. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 
 open BatchId Verifier
@@ -33,7 +33,7 @@ variable {rd arg : Nat}
 
 theorem policyReturn_jump (exit_ : ScanExit text start)
     (jump : ∀ w, runSegment (loadLinked text 0) rv 1 (site+4) w =
-      .tail (address (start+545)) w) : PolicyReturn text site := by
+      .tail (address (start+437)) w) : PolicyReturn text site := by
   intro domain s v pc fuel w a hit frame
   exact exit_.packed (hit.then_tail exit_.image (by decide) (jump w)) frame
 
@@ -107,32 +107,10 @@ theorem PolicyCall.run (code : PolicyCall (loadLinked text 0) site policy rd arg
 structure PolicySites (text bytes : List Nat) (addr start policy byte compact take : Nat) : Prop where
   scanner : Policy.Scanner text bytes addr policy byte compact take
   exit_ : ScanExit text start
-  ordinary : PolicyCall (loadLinked text 0) (start+336) policy 12 13
-  test : ∀ op w, runSegment (loadLinked text 0) op 2 (start+340) w =
-    let t := put w 11 (op.plus 0 1)
-    if w 10 = op.plus 0 1 then .tail (address (start+160)) t else .tail (address (start+342)) t
-  other : ∀ w, runSegment (loadLinked text 0) rv 1 (start+342) w =
-    .tail (address (start+545)) w
-  effect : PolicyCall (loadLinked text 0) (start+402) policy 12 14
-  effectReturn : PolicyReturn text (start+402)
-  packed : PolicyCall (loadLinked text 0) (start+565) policy 11 13
-  packedReturn : PolicyReturn text (start+565)
-
-theorem PolicySites.ordinaryReturn (code : PolicySites text bytes addr start policy byte compact take) :
-    PolicyReturn text (start+336) := by
-  intro domain s v pc fuel w a hit frame
-  have test := code.test rv w
-  dsimp only at test
-  rw [show rv.plus 0 1 = 1 by rfl] at test
-  by_cases one : w 10 = 1
-  · rw [if_pos one] at test
-    rw [stepStatus, if_pos one]
-    exact code.exit_.more (hit.then_tail code.exit_.image (by decide) test)
-      (frame.write 11 _ (by decide))
-  rw [if_neg one] at test
-  have next := hit.then_tail code.exit_.image (by decide) test
-  exact code.exit_.packed (w := put w 11 1) (next.then_tail code.exit_.image (by decide) (code.other _))
-    (frame.write 11 1 (by decide))
+  effect : PolicyCall (loadLinked text 0) (start+288) policy 12 14
+  effectReturn : PolicyReturn text (start+288)
+  packed : PolicyCall (loadLinked text 0) (start+467) policy 11 13
+  packedReturn : PolicyReturn text (start+467)
 
 end
 

@@ -26,7 +26,7 @@ theorem Scanner.run (code : Scanner text bytes addr start byte compact take)
     (hit : Link.AtPC text domain s fuel start v m)
     (r : Resources domain v p len pc) (input : OperandReader (v 10) p len m bs)
     (arg : v 11 = kind.toNat) (rom : Link.Rodata domain addr bytes m)
-    (safe : 0x1b19c ≤ base v ∨ v 2 ≤ 0x1b0e0) :
+    (safe : 0x192ac ≤ base v ∨ v 2 ≤ 0x191f0) :
     Done text domain s v pc p len m (Wire.CPolicyFrame.framed (scanPolicyFormat kind).toNat kind bs) := by
   obtain ⟨_, w, h, rd, status, zero, step⟩ := code.entry.run code.tail.image hit r arg
     ((code.table rom).saved r safe)
