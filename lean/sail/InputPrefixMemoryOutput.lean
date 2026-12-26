@@ -39,6 +39,14 @@ private theorem clearByte (m : RAM) (p k : Nat)
   simp only [zeroStore, old, false_or] at clear ⊢
   omega
 
+theorem initial_output (m : RAM) (r : Registers) : ZeroReceipt r (initial m r) := by
+  intro live k lo hi
+  have cleared : clearReceipt m (r 16) k = 0 := clearByte _ _ _ (.inr ⟨live, lo, hi⟩)
+  unfold initial resetWorkspace
+  split
+  · exact cleared
+  exact (zeroStore ..).mpr (.inl cleared)
+
 theorem initialized_output (m : RAM) (r : Registers) : ZeroReceipt r (initialized m r) := by
   intro live k lo hi
   have first : start m r k = 0 := clearByte _ _ _ (.inr ⟨live, lo, hi⟩)
