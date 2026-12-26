@@ -41,16 +41,17 @@ private theorem initialHistory (v : Registers) (a : RAM) :
   have := read_fits (frameRAM v a) 4 (inner v+120)
   omega
 
-structure HistorySlots (domain : Nat → Prop) (u : Registers) (a : RAM) : Prop where
+structure HistorySlots (domain : Nat → Prop) (u : Registers) (a : RAM)
+    (hist : Nat × Nat × Nat) : Prop where
   slot : RecentSlot domain a (sp u) (u 10)
-  history : RecentAt domain a (u 10) 1 4 8
+  history : RecentAt domain a (u 10) hist.1 hist.2.1 hist.2.2
   apart : sp u+88 ≤ u 10
   mapped : Mapped domain 8 (sp u+40)
 
 theorem TablesReady.historySlots (ready : TablesReady u (frameRAM v a) (v 10) r z q.tables q.input)
     (ctx : DirectFirst domain v m w u t a)
     (region : Region domain u (frameRAM v a) (v 10)) (ok : startExit u z = 825)
-    (bounds : q.Bounds) : HistorySlots domain u (loopRAM u r z q) := by
+    (bounds : q.Bounds) : HistorySlots domain u (loopRAM u r z q) (1,4,8) := by
   obtain ⟨first,second,third⟩ := ready.loopRecent (q := q) region
   obtain ⟨one,two,three⟩ := initialHistory v a
   have := region.input.top
@@ -66,8 +67,10 @@ theorem TablesReady.historySlots (ready : TablesReady u (frameRAM v a) (v 10) r 
   · rw [ctx.call.state]; exact two
   rw [ctx.call.state]; exact three
 
-theorem HistorySlots.transition (h : HistorySlots domain u a) (ll off ml : Nat) :
-    HistorySlots domain u (transitionRAM a (sp u) ll off ml) := by
+variable {hist : Nat × Nat × Nat}
+
+theorem HistorySlots.transition (h : HistorySlots domain u a hist) (ll off ml : Nat) :
+    HistorySlots domain u (transitionRAM a (sp u) ll off ml) hist := by
   have keep (n p : Nat) (sep : p+n ≤ sp u+64 ∨ sp u+88 ≤ p) :
       readLE (transitionRAM a (sp u) ll off ml) n p = readLE a n p := by
     apply read_same
@@ -80,8 +83,8 @@ theorem HistorySlots.transition (h : HistorySlots domain u a) (ll off ml : Nat) 
     ⟨d.fits,d.region,(keep _ _ (by omega)).trans d.one,(keep _ _ (by omega)).trans d.two,
       (keep _ _ (by omega)).trans d.three,d.low,d.mid,d.high⟩,h.apart,h.mapped⟩
 
-theorem HistorySlots.spill (h : HistorySlots domain u a) (left : Nat) :
-    HistorySlots domain u (storeLE a 8 (sp u+40) left) := by
+theorem HistorySlots.spill (h : HistorySlots domain u a hist) (left : Nat) :
+    HistorySlots domain u (storeLE a 8 (sp u+40) left) hist := by
   have := h.apart
   exact ⟨h.slot.spill left,h.history.spill left (.inl (by omega)),h.apart,h.mapped⟩
 

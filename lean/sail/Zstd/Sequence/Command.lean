@@ -20,10 +20,14 @@ variable {domain : Nat → Prop} {s : Cpu} {v : Registers} {m : RAM}
 
 namespace Block
 
-def commandView (q : SequenceStart) (l o d : Zstd.Entry) (x y mb lb : Nat) : CommandView :=
-  let recent := firstHistory q o.symbol x y lb
+def iterCommand (q : SequenceStart) (hist : Nat × Nat × Nat) (l o d : Zstd.Entry)
+    (x y mb lb : Nat) : CommandView :=
+  let recent := commandHistory q o.symbol x y lb hist
   ⟨nextLL q l o x y,nextOff q l o d x y,nextML q l o d x y,commandLeft q l o d x y,
     recent,literalSize q o.symbol x y lb,matchSize q o.symbol x mb,recent.1⟩
+
+def commandView (q : SequenceStart) (l o d : Zstd.Entry) (x y mb lb : Nat) : CommandView :=
+  iterCommand q (1,4,8) l o d x y mb lb
 
 end Block
 
@@ -42,7 +46,7 @@ theorem DirectTransition.distance
   obtain ⟨w,u,t,a,n,r,z,b,j,ctx,region,num,ready,input,ok,bounds,extra,keep,bits,hit⟩ := res
   have init := ready.historySlots ctx region ok bounds
   unfold SequenceStart.badRequest at good
-  obtain ⟨k,g,A,record,found⟩ := extra.resolve keep bits init (by omega) (by omega) hit
+  obtain ⟨k,g,A,record,found⟩ := extra.resolve keep bits init (by decide) (by omega) (by omega) hit
   obtain ⟨saved,desc⟩ := ctx.outputSlots h above ready.stable record.outside
   have dst := (record.same 8 (by decide)).trans extra.out
   have len : g 22 = cmd.literals := (record.same 22 (by decide)).trans extra.literal
