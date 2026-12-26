@@ -28,20 +28,20 @@ theorem BaseHandler.finishPack
     (paid : Paid e (invariant e (Cells e lengths storage)) k pos b (args ++ rest)
       st s a h work calls cursor w)
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
-    (sp : t 2+80 = e.v 2) (machine : t 10 = e.v 10) (dst : t 13 = b.toNat%16)
+    (sp : t 2+112 = e.v 2) (machine : t 10 = e.v 10) (dst : t 13 = b.toNat%16)
     (read : ReadStep e.v m a)
     (ready : WriteState e lengths storage k (pos+1+args.length) rest
       (dispatchState st) m (Batch.unitCost work) (calls+1) cursor)
     (small : out.length ≤ 9)
     (result : ∃ z, (∀ i, i < PolicyOp.base t+560 ∨ PolicyOp.base t+569 ≤ i → z i = m i) ∧
       if xs.length ≠ 8 ∨ (Batch.unitCost work).remaining.toNat < packFee out.length then
-        PolicyOp.Answer e.text e.domain s t (e.start+538) z false
+        PolicyOp.Answer e.text e.domain s t (e.start+357) z false
       else
         let r := receipt t z (bodyCost (Batch.unitCost work) (packFee out.length))
-        ∃ n u, PolicyOp.Active e.domain t u (e.start+538) r ∧
+        ∃ n u, PolicyOp.Active e.domain t u (e.start+357) r ∧
           u 12 = PolicyOp.base t+560 ∧ u 13 = out.length ∧
           SourceOp.Borrow e.domain r (PolicyOp.base t+560) out ∧
-          Link.AtPC e.text e.domain s n (policy+839) u r) :
+          Link.AtPC e.text e.domain s n (policy+696) u r) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s
       (if xs.length ≠ 8 then none else packWrite (dispatchState st) b out out.length)
       (e.live (invariant e (Cells e lengths storage)) k (pos+1+args.length) rest) := by
@@ -56,7 +56,7 @@ theorem BaseHandler.finishPack
   have balance := dispatchState.balance paid.before.balance.symm paid.funded
   split at result
   · rename_i invalid
-    have status := caller.verifyStatus handler.control.effect spill result
+    have status := caller.packedPolicyStatus handler.control.effect spill result
     have finish := handler.control.finish
     have failed := status.failed finish.status finish.image (by decide) (by decide)
     rw [show (if xs.length ≠ 8 then none else packWrite (dispatchState st) b out out.length)
@@ -77,7 +77,7 @@ theorem BaseHandler.finishPack
     live.toFrame live.machine live.dest ptr len value
   have fits := PolicyOp.Size.AtWord.fits hit live.stack.fits (fun i other =>
     arg.fixed i (by simp [volatile]; omega) (by omega) (by simp [PolicyOp.slots]; omega))
-  have abi : WriteCall e s v _ writer (policy+843) (b.toNat%16) (PolicyOp.base t+560) out :=
+  have abi : WriteCall e s v _ writer (policy+700) (b.toNat%16) (PolicyOp.base t+560) out :=
     ⟨fits, arg.link, arg.machine.trans machine, arg.dest.trans dst,
       arg.ptr, arg.len, arg.value, _, hit⟩
   have := arg.sp
@@ -85,7 +85,7 @@ theorem BaseHandler.finishPack
     (fun _ => .inl (by omega)) (by omega)) handler.control entry
   intro back mem status response spills low
   obtain ⟨_, _, preserved, answer, returned⟩ := response
-  apply (caller.keep kept).verifyStatus handler.control.effect spills
+  apply (caller.keep kept).packedPolicyStatus handler.control.effect spills
   exact handler.move.move.handler.finish handler.move.move.entry.toLayout handler.move.image returned
     (arg.toFrame.keep preserved (fun i lo hi => low i (by omega) (by omega))) answer
 

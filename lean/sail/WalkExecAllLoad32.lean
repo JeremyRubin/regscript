@@ -32,7 +32,7 @@ include handler packed route write
 theorem BaseHandler.load32
     (code : PolicyOp.Load32.Code (loadLinked e.text 0) policy take)
     (upper : PolicyOp.Load32.Writer (loadLinked e.text 0) policy)
-    (store : PolicyOp.Arith.ResultCode (loadLinked e.text 0) e.bytes e.addr policy)
+    (store : PolicyOp.Arith.ResultCode (loadLinked e.text 0) policy)
     (model : LoadEffects effects) (family : b.toNat/16 = 11) :
     OrdinaryStep e (Cells e lengths storage) effects defs k pos b [42] rest := by
   intro st s a z work calls cursor w paid

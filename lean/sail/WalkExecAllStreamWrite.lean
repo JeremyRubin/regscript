@@ -33,7 +33,7 @@ theorem StreamOp.finish
     (ok : n ≤ st.stream.length)
     (stores : StreamStores t z (receipt t m (bodyCost (Batch.unitCost work) cost)))
     (advance : readLE z 8 (t 10+56) = cursor+n)
-    (arg : PolicyOp.Move.Write e.domain t u (e.start+538) policy z ptr xs)
+    (arg : PolicyOp.Move.Write e.domain t u (e.start+357) policy z ptr xs)
     (regs : ∀ i, u i < 2^64) (hit : Link.AtPC e.text e.domain s fuel writer u z)
     (source : WriterSource e u ptr xs) (fits : xs.length ≤ 520) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s
@@ -52,13 +52,13 @@ theorem StreamOp.finish
   rw [op.machine] at advance
   have ready := charged.consume entry handler.space handler.arena handler.origin (n := n) ok
     (fun i area pos => stores i (by omega) (by rw [op.machine]; exact pos)) advance
-  have abi : WriteCall e s u z writer (policy+843) (b.toNat%16) ptr xs :=
+  have abi : WriteCall e s u z writer (policy+700) (b.toNat%16) ptr xs :=
     ⟨regs, arg.link, arg.machine.trans op.machine, arg.dest.trans op.dst,
       arg.ptr, arg.len, arg.value, _, hit⟩
   apply WriteOutcome.finish (write ready abi (by omega) source fits) handler.control entry
   intro back mem status result spills low
   obtain ⟨_, _, preserved, value, next⟩ := result
-  apply (op.caller.keep (op.spills entry stores.changes)).verifyStatus
+  apply (op.caller.keep (op.spills entry stores.changes)).packedPolicyStatus
     handler.control.effect spills
   exact handler.move.move.handler.finish handler.move.move.entry.toLayout handler.move.image next
     (arg.toFrame.keep preserved (fun i lo hi => low i (by omega) (by omega))) value
