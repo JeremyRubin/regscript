@@ -26,8 +26,8 @@ variable {frames : List Saved} {ids : List Nat} {l : Site}
 def RegisterWrites (v : Registers) (workspace width : Nat) (a m : RAM) :=
   ∀ k, (k < v 2-execStackDepth ∨ v 2-40 ≤ k) →
     (k < v 2+10058 ∨ v 2+10060 ≤ k) → (k < v 2+10560 ∨ v 2+18390 ≤ k) →
-    (k < workspace+2016 ∨ workspace+2046 ≤ k) →
-    (k < workspace+4080 ∨ workspace+4080+15*width ≤ k) → a k = m k
+    (k < workspace+1036 ∨ workspace+1066 ≤ k) →
+    (k < workspace+3080 ∨ workspace+3080+15*width ≤ k) → a k = m k
 
 theorem CellWrites.toRegisters (same : CellWrites v workspace width index a m)
     (small : index < 15) : RegisterWrites v workspace width a m :=
@@ -52,7 +52,7 @@ theorem RegisterWrites.stack (same : RegisterWrites v workspace width a m)
 theorem RegisterWrites.machine (same : RegisterWrites v workspace width a m)
     (arena : ArenaSpace domain v workspace slots width)
     (entry : DequeCaller domain v caller pc)
-    (lo : v 10 ≤ k) (hi : k < v 10+360) : a k = m k := by
+    (lo : v 10 ≤ k) (hi : k < v 10+352) : a k = m k := by
   have gap := arena.safe.2
   unfold workspaceSize at gap
   have := entry.machine
@@ -81,9 +81,9 @@ theorem RegisterWrites.executed (same : RegisterWrites v workspace width a m)
     (arena : ArenaSpace domain v workspace slots width)
     (entry : DequeCaller domain v caller pc)
     (space : MoveSpace domain v origin program.length bytes.length workspace width)
-    (apart : WorkspaceSeparation workspace slots width origin program.length 0x1b078 bytes.length)
-    (state : ExecutionState domain v m origin program count 0x1b078 bytes work calls cur fs) :
-    ExecutionState domain v a origin program count 0x1b078 bytes work calls cur fs := by
+    (apart : WorkspaceSeparation workspace slots width origin program.length 0x19188 bytes.length)
+    (state : ExecutionState domain v m origin program count 0x19188 bytes work calls cur fs) :
+    ExecutionState domain v a origin program count 0x19188 bytes work calls cur fs := by
   have wire := space.wire
   have rom := space.rom
   have input := apart.wire
@@ -125,13 +125,13 @@ theorem RegisterWrites.live (same : RegisterWrites v workspace width a m)
     (data : LiveFrames v m cur frames ids) (idle : Inactive v m ids) :
     LiveFrames v a cur frames ids ∧ Inactive v a ids := by
   have stack := fun k => same.stack (k := k) space
-  have active : readLE a 1 (v 10+73) = readLE m 1 (v 10+73) :=
+  have active : readLE a 1 (v 10+65) = readLE m 1 (v 10+65) :=
     read_same _ _ fun k lo hi => same.machine arena entry (by omega) (by omega)
   refine ⟨⟨data.level, data.stack.keep data.small data.limited ?_,
     (read_same _ _ ?_).trans data.definition, data.count, data.limited, data.branches,
     fun ne => active.trans (data.active ne)⟩, fun empty => active.trans (idle empty)⟩
   · intro i where_
-    change (v 2+10088+24 ≤ i ∧ i < v 2+10088+472) ∨ i = v 10+72 at where_
+    change (v 2+10088+24 ≤ i ∧ i < v 2+10088+472) ∨ i = v 10+64 at where_
     rcases where_ with h | h
     · exact stack i (by omega)
     exact same.machine arena entry (by omega) (by omega)
