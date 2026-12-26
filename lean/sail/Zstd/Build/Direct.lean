@@ -27,6 +27,7 @@ structure DirectFirst (domain : Nat → Prop) (v : Registers) (m : RAM)
   dst : readLE (frameRAM v a) 8 (stack v+8) = v 13
   pos : readLE (frameRAM v a) 4 (stack v+16) = 0
   tape : readLE (frameRAM v a) 8 (stack v+24) = 0
+  callback : readLE (frameRAM v a) 8 (stack v+168) = 0
   body : u 11 = v 11+(sizeField (v 14)).length
   source : ∀ i, i < u 12 → frameRAM v a (u 11 + i) = m (u 11 + i)
 
@@ -72,7 +73,7 @@ theorem zstdToFirst (entry : Ready s v (ptr 6551)) (ram : Covers s m domain)
   rw [if_neg (by omega)] at run
   obtain ⟨t,first,ready⟩ := run
   refine ⟨w,u,t,_,⟨args,frame,call,input,source,first,?_,index,layout.dst,layout.pos,layout.tape,
-    call.data.trans layout.ptr,?_⟩,
+    layout.callback,call.data.trans layout.ptr,?_⟩,
     byte,suffix,?_,?_,count,?_,ready⟩
   · simp only [call.data,layout.ptr,call.len,layout.len,h.source.length,List.length_append,Nat.add_assoc]
   · intro i hi

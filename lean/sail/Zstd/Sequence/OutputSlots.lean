@@ -17,6 +17,7 @@ structure OutputSlots (domain : Nat → Prop) (v u : Registers) (a : RAM) : Prop
   position : readLE a 4 (u 13+8) = 0
   size : readLE a 4 (u 13+12) = v 14
   tape : readLE a 8 (u 13+16) = 0
+  callback : readLE a 8 (u 13+160) = 0
 
 theorem Block.commandRAM.outside (u : Registers) (a : RAM) (q : SequenceStart)
     (l o d : Zstd.Entry) (x y i : Nat) (away : i < Block.sp u+64 ∨ Block.sp u+88 ≤ i) :
@@ -57,18 +58,19 @@ theorem DirectFirst.outputSlots (ctx : DirectFirst domain v m w u t a)
     have inside := used
     unfold live at inside
     exact (kept i (by omega) (.inr (by omega))).trans (saved.outer i used)
-  have descriptor (i : Nat) (lo : stack v+8 ≤ i) (hi : i < stack v+32) :
+  have descriptor (i : Nat) (lo : stack v+8 ≤ i) (hi : i < stack v+192) :
       z' i = frameRAM v a i := by
     rw [kept i (by omega) (.inr (by omega)),
       stable i (.inr (by omega)) (.inr (by omega)) (.inr (by omega)) (.inl (by omega))]
     exact (Block.tableRAM.scratch _ _).outside ctx.input.space i (.inr (by omega))
   have := ctx.call.output
-  refine ⟨by omega, fun i lo hi => h.mapped i (by omega) (by omega),?_,?_,?_,?_⟩
+  refine ⟨by omega, fun i lo hi => h.mapped i (by omega) (by omega),?_,?_,?_,?_,?_⟩
   all_goals rw [ctx.call.output]
   · exact (read_same _ _ (fun i lo hi => descriptor i lo (by omega))).trans ctx.dst
   · exact (read_same _ _ (fun i lo hi => descriptor i (by omega) (by omega))).trans ctx.pos
   · exact (read_same _ _ (fun i lo hi => descriptor i (by omega) (by omega))).trans (ctx.frame.size h)
-  exact (read_same _ _ (fun i lo hi => descriptor i (by omega) (by omega))).trans ctx.tape
+  · exact (read_same _ _ (fun i lo hi => descriptor i (by omega) (by omega))).trans ctx.tape
+  exact (read_same _ _ (fun i lo hi => descriptor i (by omega) (by omega))).trans ctx.callback
 
 end
 
