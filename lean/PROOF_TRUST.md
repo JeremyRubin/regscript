@@ -492,14 +492,17 @@ machine addresses apply only to that link. Use the pinned tree to run
   For raw or RLE literals with a nonzero sequence marker, the
   [header proof](sail/ZstdSequenceRun.lean) covers count decoding,
   capacity, mode validation and the first literal-length table call.
-  [Malformed sequence headers](sail/ZstdSequenceDirect.lean) in this
-  class return false from the direct decoder. The first table
-  [single-symbol case](sail/ZstdTableRun.lean) covers installation
-  and rejection. A [missing previous table](sail/ZstdTableReuse.lean)
-  rejects. The [predefined](sail/Zstd/Build/Default.lean) and
-  [compressed](CheckSailImage.lean) literal-length cases execute
-  the linked table builder through return. The [block continuation](sail/ZstdAfterBlock.lean)
-  needs an ABI-preserving return and intact live frame bytes.
+  [`zstdDirectLiteralLengths`](CheckSailImage.lean) starts at the
+  public entry with a canonical size prefix and a complete literal
+  section. For any suffix it checks early rejection or the first
+  [sequence table request](RegScript/ZstdSequences.lean) in all four
+  modes. The [storage conditions](sail/Zstd/Build/DirectStorage.lean)
+  cover the workspace, deeper stack and linked constants. Failure
+  returns false through the enclosing frames. On success the
+  [postcondition](sail/Zstd/Build/Direct.lean) gives the exact table
+  and cursor at the offset table setup. Continuing through a whole
+  block still requires an [ABI-preserving return](sail/ZstdAfterBlock.lean)
+  with intact live frame bytes.
   The offset and match-length table calls, general sequence execution,
   Huffman, P2 and full linked decoder execution remain open.
 * [Reader proofs](sail/Readers.lean) compare restricted Clang imports

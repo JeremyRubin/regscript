@@ -435,15 +435,30 @@ hold at three bytes each, or nonzero reserved mode bits return false.
 [`zstdMalformedSequence`](ZstdSequenceDirect.lean) proves that return
 from the decoder entry for the [corresponding wire bytes](ZstdSequenceWire.lean).
 A valid header supplies the [arguments](ZstdSequenceModes.lean) of the
-first literal-length table call. The linked proofs cover all four mode
-branches to different depths.
+first literal-length table call.
+
+[`zstdDirectLiteralLengths`](../CheckSailImage.lean) starts at the public
+decoder entry for a direct block with a canonical size prefix, a complete
+raw or repeated literal section and a nonzero first sequence-count byte.
+The [remaining bytes](Zstd/Build/DirectInput.lean) are arbitrary. The proof
+checks the payload size and sequence header, then compares the first
+[`seqTable`](../RegScript/ZstdSequences.lean) request with linked execution.
+Failure returns zero to the public caller. Success means the table is
+ready and execution has reached the offset table setup at word 6999.
+The [result](Zstd/Build/Direct.lean) identifies the rows in the original
+workspace and the exact cursor into the original input.
+
+The [storage assumptions](Zstd/Build/DirectStorage.lean) include a mapped
+2,048-byte table above the stack and separate from the input, linked
+constants below the stack, and 1,168 mapped bytes below the inner
+decoder frame for the block, reader and builder together.
 
 | Mode | What the proof establishes |
 | --- | --- |
 | Predefined | [Check the signed constants](Zstd/Build/DefaultData.lean), build the literal-length table and [resume the block](Zstd/Build/Default.lean). |
-| Single symbol | [Reject a missing or out-of-range symbol](ZstdTableRun.lean), or install the table for a symbol below 36 and resume the block. |
+| Single symbol | [Reject a missing or out-of-range symbol](Zstd/Build/DirectSymbol.lean), or consume one byte and install a single row for a symbol below 36. |
 | Compressed | [Read the distribution and build the table](../CheckSailImage.lean). Rejection unwinds the block. Success resumes it with the remaining input. |
-| Repeat | [Reject reuse](ZstdTableReuse.lean) when the previous table flag is clear. |
+| Repeat | [Reject reuse](Zstd/Build/DirectModes.lean) because a fresh direct invocation has no previous table. |
 
 The offset and match-length table calls, general sequence execution,
 Huffman decoding, P2 and full linked decoder execution remain open.
