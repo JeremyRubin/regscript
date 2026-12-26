@@ -13,7 +13,9 @@ import Zstd.Huffman.FseList
 import Zstd.Huffman.FseRead
 import Zstd.Huffman.WeightBitsStart
 import Zstd.Huffman.Weights
-import Zstd.Huffman.Install
+import Zstd.Huffman.StreamReturn
+import Zstd.Huffman.SequenceState
+import Zstd.Huffman.EmitGroups
 import Zstd.Huffman.Canonical
 import Zstd.Sequence.Command
 import Zstd.Sequence.IterStart

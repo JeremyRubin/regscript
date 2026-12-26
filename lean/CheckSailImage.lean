@@ -5,6 +5,8 @@ import RegScript.Zstd.Sequence.Wire
 import RegScript.ZstdABI
 import RegScript.ZstdFseState
 import RegScript.ZstdSequences
+import RegScript.ZstdLiterals
+import RegScript.ZstdNativeEntropy
 import ReleaseImage
 
 /-! Load the standalone Sail checks with the Lake verifier modules first.
@@ -2708,6 +2710,448 @@ theorem zstdResidentTree {first : Byte} {tail : List Byte}
   rcases pkt.build h link space result with fail | ⟨tree,stream,q,d,n,read,installed,go⟩
   · exact .inl fail
   exact .inr ⟨w,u,t,a,_,rest,tree,stream,q,d,n,pkt,read,installed,go⟩
+
+end
+
+noncomputable section
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 800000
+
+namespace Block.Streams
+
+open Zstd.LiteralSource (Segment remaining stream parts streams)
+open RestrictedC (zstdLiteralProgram)
+
+noncomputable section
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 700000
+
+/-- A segment owns exactly the byte slice consumed when its cursor
+    was initialized. The next cursor begins at the end of that slice,
+    and the final cursor ends at the payload boundary. -/
+inductive Layout (v : Registers) (tree : Zstd.Huffman) (input : ByteArray) :
+    Nat → Nat → List Nat → RAM → List Segment → RAM → Prop where
+  | nil (slot a) : Layout v tree input slot input.size [] a [] a
+  | cons {slot off stop left quota quotas a b ss}
+      (lo : off ≤ stop) (hi : stop ≤ input.size)
+      (bits : Zstd.startBits (input.extract off stop) = some left)
+      (empty : off ≠ 0 → quota = 0 → left = 0)
+      (next : Layout v tree input (slot+16) stop quotas (cursor v a slot off left) ss b) :
+      Layout v tree input slot off (quota::quotas) a
+        (stream tree (input.extract off stop) left quota :: ss) b
+
+def initialRAM (v : Registers) (m : RAM) (input : ByteArray) (four : Bool) : Option RAM :=
+  if four then fourRAM v m input
+  else (Zstd.startBits input).map (cursor v (setup v m (v 8)) 112 0)
+
+def quotas (count : Nat) (four : Bool) : List Nat :=
+  let q := (count+3)/4
+  if four then [q,q,q,count-3*q] else [count]
+
+structure Plan (v : Registers) (m : RAM) (tree : Zstd.Huffman) (input : ByteArray) (four : Bool)
+    (ss : List Segment) (b : RAM) : Prop where
+  enough : four → 6 ≤ v 8
+  layout : Layout v tree input 112 (if four then 6 else 0) (quotas (v 8) four)
+    (setup v m (if four then (v 8+3)/4 else v 8)) ss b
+
+variable {v : Registers} {m a b : RAM} {input : ByteArray} {tree : Zstd.Huffman}
+  {ss : List Segment} {qs js : List Nat} {slot off left i : Nat}
+
+private theorem planned {four : Bool} {segs : Option (List Segment)} {out : Option RAM}
+    (enough : four → 6 ≤ v 8)
+    (layout : Option.Rel
+      (Layout v tree input 112 (if four then 6 else 0) (quotas (v 8) four)
+        (setup v m (if four then (v 8+3)/4 else v 8))) segs out) :
+    Option.Rel (Plan v m tree input four) segs out := by
+  cases layout with
+  | none => exact .none
+  | some ok => exact .some ⟨enough,ok⟩
+
+private theorem prepend {n : Nat} {wireTail : Option (List Segment)} {ramTail : Option RAM}
+    (room : off+n ≤ input.size) (many : 6 ≤ v 8)
+    (bits : Zstd.startBits (input.extract off (off+n)) = some left)
+    (tail : Option.Rel
+      (Layout v tree input (slot+16) (off+n) qs (cursor v a slot off left)) wireTail ramTail) :
+    Option.Rel (Layout v tree input slot off ((v 8+3)/4::qs) a)
+      (wireTail.bind fun segs =>
+        some (stream tree (input.extract off (off+n)) left ((v 8+3)/4) :: segs)) ramTail := by
+  cases tail with
+  | none => exact .none
+  | some ok => exact .some (.cons (by omega) room bits (by omega) ok)
+
+private theorem wirePart (fits : off ≤ input.size) (many : 6 ≤ v 8)
+    (jump : 2 * i+2 ≤ input.size) (more : RAM → Nat → Option RAM)
+    (next : ∀ b p, p ≤ input.size →
+      Option.Rel (Layout v tree input (slot+16) p qs b)
+        (parts tree input (v 8) ((v 8+3)/4) p js) (more b p)) :
+    Option.Rel (Layout v tree input slot off ((v 8+3)/4::qs) a)
+      (parts tree input (v 8) ((v 8+3)/4) off (i::js))
+      (partRAM v a input slot off (Zstd.little input (2 * i) 2) more) := by
+  rw [parts,partRAM.eq fits]
+  simp only [show zstdLiteralProgram.jumpWidth = 2 from rfl,Zstd.le,guard,if_pos jump,
+    pure,bind,Option.bind_some]
+  by_cases room : off+Zstd.little input (2 * i) 2 ≤ input.size
+  · simp only [Zstd.slice,guard,if_pos room,pure,bind,Option.bind_some]
+    cases bits : Zstd.startBits (input.extract off (off+Zstd.little input (2 * i) 2)) with
+    | none => exact .none
+    | some left => exact prepend room many bits (next _ _ room)
+  simp only [Zstd.slice,guard,if_neg room,pure,bind]
+  exact .none
+
+private theorem wireLast (fits : off ≤ input.size) :
+    Option.Rel (Layout v tree input 160 off [v 8-3*((v 8+3)/4)] a)
+      (parts tree input (v 8) ((v 8+3)/4) off []) (lastRAM v a input off) := by
+  rw [parts,lastRAM.eq fits,show zstdLiteralProgram.jumps = 3 from rfl]
+  cases bits : Zstd.startBits (input.extract off input.size) with
+  | none => exact .none
+  | some left =>
+    by_cases good : 3*((v 8+3)/4) < v 8 ∨ left = 0
+    · simp only [guard,if_pos good,bind,pure,Option.bind_some]
+      exact .some (.cons fits (Nat.le_refl _) bits (by omega) (.nil ..))
+    simp only [guard,if_neg good,bind,pure,Option.bind_some]
+    exact .none
+
+private theorem fourShort (short : input.size < 6) (tree : Zstd.Huffman) (count : Nat) :
+    parts tree input count ((count+3)/4) 6 [0,1,2] = none := by
+  rw [parts]
+  cases Zstd.le input (zstdLiteralProgram.jumpWidth * 0) zstdLiteralProgram.jumpWidth with
+  | none => rfl
+  | some n =>
+    simp only [Zstd.slice,guard,if_neg (by omega : ¬6+n ≤ input.size),bind,pure,Option.bind_some]
+    rfl
+
+theorem wire (v : Registers) (m : RAM) (tree : Zstd.Huffman) (input : ByteArray) (four : Bool) :
+    Option.Rel (Plan v m tree input four) (streams tree input (v 8) four)
+      (initialRAM v m input four) := by
+  cases four with
+  | false =>
+    apply planned (by simp)
+    change Option.Rel (Layout v tree input 112 0 [v 8] (setup v m (v 8)))
+      ((Zstd.startBits input).bind fun left => some [stream tree input left (v 8)])
+      ((Zstd.startBits input).map (cursor v (setup v m (v 8)) 112 0))
+    cases bits : Zstd.startBits input with
+    | none => exact .none
+    | some left =>
+      have ok := Layout.cons (tree := tree) (slot := 112) (quota := v 8)
+        (Nat.zero_le _) (Nat.le_refl input.size) (by rwa [ByteArray.extract_zero_size]) (by omega)
+        (Layout.nil _ (cursor v (setup v m (v 8)) 112 0 left))
+      rw [ByteArray.extract_zero_size] at ok
+      exact .some ok
+  | true =>
+    change Option.Rel (Plan v m tree input true)
+      (do guard (6 ≤ v 8); parts tree input (v 8) ((v 8+3)/4) 6 [0,1,2])
+      (fourRAM v m input)
+    by_cases many : 6 ≤ v 8
+    · simp only [fourRAM,guard,if_pos many,pure,bind,Option.bind_some]
+      by_cases short : input.size < 6
+      · rw [fourShort short,if_pos (.inr short)]
+        exact .none
+      rw [if_neg (by omega)]
+      apply planned (fun _ => many)
+      unfold quotas
+      simp only [↓reduceIte]
+      apply wirePart (by omega) many (by omega) (fun b p => secondRAM v b input p)
+      intro b p fits
+      unfold secondRAM
+      apply wirePart fits many (by omega) (fun c q => thirdRAM v c input q)
+      intro c q fits
+      unfold thirdRAM
+      apply wirePart fits many (by omega) (fun d r => lastRAM v d input r)
+      exact fun _ _ room => wireLast room
+    simp only [fourRAM,guard,if_neg many,if_pos (by omega : v 8 < 6 ∨ input.size < 6),pure,bind]
+    exact .none
+
+variable {domain : Nat → Prop} {four : Bool} {seg : Segment}
+
+theorem wire_none (v : Registers) (m : RAM) (tree : Zstd.Huffman) (input : ByteArray)
+    (four : Bool) :
+    streams tree input (v 8) four = none ↔ initialRAM v m input four = none := by
+  have same := wire v m tree input four
+  cases x : streams tree input (v 8) four <;> cases y : initialRAM v m input four <;>
+    simp_all
+
+theorem wire_some (ok : streams tree input (v 8) four = some ss) (m : RAM) :
+    ∃ b, initialRAM v m input four = some b ∧ Plan v m tree input four ss b := by
+  have same := wire v m tree input four
+  rw [ok] at same
+  cases out : initialRAM v m input four with
+  | none => rw [out] at same; cases same
+  | some b =>
+    rw [out] at same
+    exact ⟨b,rfl,Option.rel_some_some.mp same⟩
+
+theorem Layout.available (h : Layout v tree input slot off qs a ss b) :
+    ss.map Segment.available = qs := by
+  induction h with
+  | nil => rfl
+  | cons _ _ _ _ _ ih =>
+    rw [List.map_cons,ih]
+    rfl
+
+theorem Plan.remaining (plan : Plan v m tree input four ss b) : remaining ss = v 8 := by
+  rw [Zstd.LiteralSource.remaining,plan.layout.available]
+  have := plan.enough
+  cases four <;> simp [quotas] at * <;> omega
+
+theorem Layout.kept (h : Layout v tree input slot off qs a ss b) (p : Nat)
+    (away : p < v 2+slot ∨ v 2+slot+16*qs.length ≤ p) : b p = a p := by
+  induction h with
+  | nil => rfl
+  | cons _ _ _ _ _ ih =>
+    rw [List.length_cons] at away
+    rw [ih (by omega),cursor,store_outside _ _ _ _ _ (by omega),
+      store_outside _ _ _ _ _ (by omega)]
+
+private theorem limits (count : Nat) (four : Bool) :
+    112+16*(quotas count four).length ≤ 176 := by
+  cases four <;> simp [quotas]
+
+theorem Plan.stable (plan : Plan v m tree input four ss b) : Stable v m b := by
+  intro p away
+  have := limits (v 8) four
+  rw [plan.layout.kept p (by omega)]
+  exact stableSetup _ _ _ p away
+
+theorem Plan.fields (plan : Plan v m tree input four ss b) (h : Input domain v m input) :
+    let q := if four then (v 8+3)/4 else v 8
+    readLE b 4 (v 2+176) = 0 ∧ readLE b 4 (v 2+180) = q ∧ readLE b 4 (v 2+184) = q := by
+  let q := if four then (v 8+3)/4 else v 8
+  have fits : q < 256^4 := by have := h.count; unfold q; split <;> omega
+  have := limits (v 8) four
+  have stored (p : Nat) (lo : v 2+176 ≤ p) :
+      readLE b 4 p = readLE (setup v m q) 4 p :=
+    read_same _ _ (fun i low _ => plan.layout.kept i (by omega))
+  have low (p : Nat) (below : p+4 ≤ v 2+184) :
+      readLE (setup v m q) 4 p = readLE (storeLE (clear v m) 4 (v 2+180) q) 4 p :=
+    read_same _ _ (fun i _ high => store_outside _ _ _ _ _ (by omega))
+  refine ⟨?_,?_,?_⟩
+  · rw [stored _ (by omega),low _ (by omega)]
+    refine Eq.trans ?_ (read_store m 4 (v 2+176) 0 (by decide))
+    exact read_same _ _ (fun i _ high => store_outside _ _ _ _ _ (by omega))
+  · rw [stored _ (by omega),low _ (by omega),read_store _ _ _ _ fits]
+  rw [stored _ (by omega),setup,read_store _ _ _ _ fits]
+
+private theorem leftBound {stop : Nat} (endOf : stop ≤ input.size)
+    (bits : Zstd.startBits (input.extract off stop) = some left) :
+    off < stop ∧ left < 8*(stop-off) := by
+  rw [startBits,markerBits] at bits
+  split at bits
+  · cases bits
+  next valid =>
+    let part := input.extract off stop
+    have nz : Zstd.byteAt part (0+(part.size-1)) ≠ 0 := fun bad => valid (.inr bad)
+    have width := (Nat.log2_lt nz).mpr
+      (show Zstd.byteAt part (0+(part.size-1)) < 2^8 from UInt8.toNat_lt _)
+    have n : part.size = stop-off := by
+      unfold part
+      rw [ByteArray.size_extract,Nat.min_eq_left endOf]
+    have positive : part.size ≠ 0 := fun bad => valid (.inl bad)
+    have eq : 8*(part.size-1)+(Zstd.byteAt part (0+(part.size-1))).log2 = left :=
+      Option.some.inj bits
+    omega
+
+theorem Layout.read (layout : Layout v tree input slot off qs a ss b)
+    (h : Input domain v m input) (idx : ss[i]? = some seg) :
+    ∃ start stop left, off ≤ start ∧ start < stop ∧ stop ≤ input.size ∧
+      Zstd.startBits (input.extract start stop) = some left ∧ left < 8*(stop-start) ∧
+      seg = stream tree (input.extract start stop) left seg.available ∧
+      (start ≠ 0 → seg.available = 0 → left = 0) ∧
+      readLE b 8 (v 2+slot+16 * i) = v 12+start ∧
+      readLE b 4 (v 2+slot+16 * i+8) = left := by
+  induction layout generalizing i with
+  | nil => simp at idx
+  | @cons slot off stop left quota quotas a b ss lo hi bits empty next ih =>
+    cases i with
+    | zero =>
+      simp only [List.getElem?_cons_zero,Option.some.injEq] at idx
+      subst seg
+      obtain ⟨pos,small⟩ := leftBound hi bits
+      have := h.top
+      have := h.size
+      refine ⟨off,stop,left,Nat.le_refl _,pos,hi,bits,small,rfl,empty,?_,?_⟩
+      · have same : readLE b 8 (v 2+slot) = readLE (storeLE a 8 (v 2+slot) (v 12+off)) 8
+            (v 2+slot) := by
+          apply read_same
+          intro p low high
+          rw [next.kept p (.inl (by omega)),cursor,store_outside _ _ _ _ _ (by omega)]
+        exact same.trans (read_store _ _ _ _ (by omega))
+      have same : readLE b 4 (v 2+slot+8) =
+          readLE (cursor v a slot off left) 4 (v 2+slot+8) :=
+        read_same _ _ (fun p _ high => next.kept p (.inl (by omega)))
+      exact same.trans (read_store _ _ _ _ (by omega))
+    | succ i =>
+      rw [List.getElem?_cons_succ] at idx
+      obtain ⟨x,y,n,ge,lt,le,marker,small,source,zero,ptr,value⟩ := ih idx
+      rw [show v 2+slot+16*(i+1) = v 2+(slot+16)+16 * i by omega]
+      exact ⟨x,y,n,by omega,lt,le,marker,small,source,zero,ptr,value⟩
+
+theorem Plan.slice (plan : Plan v m tree input four ss b)
+    (h : Input domain v m input) {start stop : Nat} (fit : stop ≤ input.size)
+    (inside : i < (input.extract start stop).size) :
+    Mapped domain 1 (v 12+start + i) ∧
+      readLE b 1 (v 12+start + i) = Zstd.byteAt (input.extract start stop) i := by
+  have bound : start + i < input.size := by
+    rw [ByteArray.size_extract] at inside
+    omega
+  rw [Nat.add_assoc,Zstd.byteAt,getElem?_pos (input.extract start stop) i inside,ByteArray.getElem_extract]
+  have result := h.read plan.stable _ bound
+  rw [Zstd.byteAt,getElem?_pos input (start + i) bound] at result
+  exact result
+
+open Verifier in
+theorem installed {s : Cpu} {fuel : Nat} (tree : Zstd.Huffman)
+    (hit : Link.AtPC text domain s fuel (6833+213) v m) (h : Input domain v m input)
+    (flag : four = true ↔ v 19 ≠ 0) :
+    match streams tree input (v 8) four with
+    | none => Reject text domain s 6833 v m
+    | some segments => ∃ k u b, Plan v m tree input four segments b ∧ Keep v u ∧
+        Link.AtPC text domain s k (6833+130) u b := by
+  have go : Result text domain s 6833 v m (initialRAM v m input four) := by
+    cases four with
+    | false => exact zstdSingle hit h (by simpa using flag)
+    | true => exact zstdFour hit h (flag.mp rfl)
+  cases parsed : streams tree input (v 8) four with
+  | none =>
+    rw [(wire_none v m tree input four).mp parsed] at go
+    exact go
+  | some ss =>
+    obtain ⟨b,stored,plan⟩ := wire_some parsed m
+    rw [stored] at go
+    obtain ⟨_,k,u,keep,done⟩ := go
+    exact ⟨k,u,b,plan,keep,done⟩
+
+end
+
+end Block.Streams
+
+open Zstd.LiteralSource
+
+variable {domain : Nat → Prop} {s : Cpu} {v w u t q r : Registers} {m a z d : RAM}
+  {pc fuel : Nat} {body payload rest : List Byte} {tree : Zstd.Huffman}
+  {input : ByteArray} {ss : List Segment}
+
+theorem TreePacket.wireStreams (pkt : TreePacket domain v m w u t a body payload rest)
+    (read : Zstd.readHuffman Zstd.wireBuildFse Zstd.bitRead (sequenceBytes payload) =
+      some (tree,input)) (installed : TreeInstalled domain v u t q
+        (Block.codedRAM u (frameRAM v a)) z tree input) :
+    Zstd.wireReadLiterals Zstd.bitRead (sequenceBytes body) (v 14) none =
+      ((streams tree input (q 8) (q 19 != 0)).bind (drain .empty)).map
+        (fun literals => (literals,some tree,sequenceBytes rest)) := by
+  rw [pkt.literals,streams_eq,Zstd.decodeStream_eq,installed.header 8 (by decide),
+    installed.header 19 (by decide)]
+  simp only [codedLiterals,read,bind,Option.bind_some]
+  cases Zstd.decodeHuffman Zstd.prepareTable (Zstd.decodeStream Zstd.scalar) tree input
+    (t 8) (t 19 != 0) <;> rfl
+
+theorem TreePacket.callers (pkt : TreePacket domain v m w u t a body payload rest)
+    (h : DirectEntry domain v) (space : TreeStorage domain v m)
+    (installed : TreeInstalled domain v u t q (Block.codedRAM u (frameRAM v a)) z tree input) :
+    Block.Callers v u (frameRAM v a) z :=
+  installed.mem.retain h space.above pkt.toCodedFrame
+    (pkt.toCodedFrame.callers h (Block.codedRAM.scratch _ _))
+
+open Block in
+theorem TreePacket.sequenceEntry (pkt : TreePacket domain v m w u t a body payload rest)
+    (h : LiteralEntry domain v m body) (space : TreeStorage domain v m)
+    (read : Zstd.readHuffman Zstd.wireBuildFse Zstd.bitRead (sequenceBytes payload) =
+      some (tree,input))
+    (installed : TreeInstalled domain v u t q (codedRAM u (frameRAM v a)) z tree input)
+    (same : Streams.Keep q r) (stable : Streams.Stable q z d) :
+    Sequences.Entry domain u r d (sequenceBytes rest) (t 9) (t 8) := by
+  have len : (sequenceBytes rest).size = rest.length := by
+    simp [sequenceBytes,ByteArray.size]
+  have live : 0 < t 23 := by
+    rw [pkt.payloadBytes.len]
+    cases payload
+    · rw [wireTreeEmpty] at read
+      contradiction
+    simp
+  obtain ⟨start,stop⟩ := pkt.sizes.extent live
+  have next := pkt.sizes.next
+  have := pkt.sizes.data
+  have := pkt.sizes.size
+  have := pkt.input.range
+  have endOf : t 9+rest.length = u 11+u 12 := by
+    have left := pkt.sizes.len.symm.trans pkt.remaining
+    unfold codedLeft at left
+    unfold codedData at *
+    omega
+  have saved (i : Nat) (used : i ∈ [8,9,10,13,14,18,19]) : r i = t i := by
+    refine (same i ?_).trans (installed.header i used)
+    simp at used ⊢
+    omega
+  have tx : u 11+u 12 = v 11+v 12 := by
+    have len := h.source.length
+    rw [List.length_append] at len
+    rw [pkt.call.data,pkt.layout.ptr,pkt.call.len,pkt.layout.len]
+    omega
+  have := h.innerTop
+  have := h.top
+  have := h.dataAbove
+  have := space.source
+  have := pkt.input.top
+  have := installed.stack
+  have := pkt.call.sp
+  have := pkt.call.state
+  have := pkt.call.data.trans pkt.layout.ptr
+  refine ⟨same.fixed installed.toFixed,(saved 10 (by decide)).trans pkt.sizes.state,
+    (saved 13 (by decide)).trans pkt.sizes.out,(saved 14 (by decide)).trans pkt.sizes.limit,
+    saved 8 (by decide),saved 9 (by decide),
+    (saved 18 (by decide)).trans (pkt.remaining.trans len.symm),
+    pkt.sizes.count.symm ▸ pkt.sizes.fits,pkt.call.limit.symm ▸ h.small,pkt.input.toStack,
+    by omega,fun i lo hi => pkt.input.source i (by omega) (by omega),?_,?_⟩
+  · intro i hi
+    rw [stable _ (by omega),installed.mem _ (by omega) (by omega) (by omega) (by omega)]
+    exact pkt.suffix i (by omega)
+  exact fun i lo hi => h.localStack i (by omega) (by omega)
+
+/-- A successful cursor setup leaves exactly the inputs for the
+    sequence parser. Literal requests can be split across commands. -/
+structure CodedSequences (domain : Nat → Prop) (v : Registers) (m : RAM)
+    (w u t q r : Registers) (a z d : RAM) (body payload rest : List Byte)
+    (tree : Zstd.Huffman) (input : ByteArray) (ss : List Segment) : Prop where
+  packet : TreePacket domain v m w u t a body payload rest
+  installed : TreeInstalled domain v u t q (Block.codedRAM u (frameRAM v a)) z tree input
+  cursors : Block.Streams.Plan q z tree input (q 19 != 0) ss d
+  entry : Block.Sequences.Entry domain u r d (sequenceBytes rest) (t 9) (t 8)
+  count : remaining ss = t 8
+  callers : Block.Callers v u (frameRAM v a) d
+  wire : Zstd.wireReadLiterals Zstd.bitRead (sequenceBytes body) (v 14) none =
+    (drain .empty ss).map (fun lits => (lits,some tree,sequenceBytes rest))
+
+open Block in
+theorem zstdCodedSequences {first : Byte} {tail : List Byte}
+    (entry : Ready s v (ptr 6551)) (ram : Covers s m domain) (link : v 1 = address pc)
+    (h : LiteralEntry domain v m (first::tail)) (kind : first.toNat%4 = 2)
+    (space : TreeStorage domain v m) :
+    Link.ThroughFills text domain (fun back =>
+      (residentWire (v 14) (first::tail) = none ∧ DirectFailure domain v pc back) ∨
+      ∃ w u t q r a z d payload rest tree input ss k,
+        CodedSequences domain v m w u t q r a z d (first::tail) payload rest tree input ss ∧
+        Link.AtPC text domain back k (6833+130) r d) s := by
+  apply (zstdResidentTree entry ram link h kind space).map
+  rintro back (fail | ⟨w,u,t,a,payload,rest,tree,input,q,z,k,pkt,read,installed,hit⟩)
+  · exact .inl fail
+  have wire := pkt.wireStreams read installed
+  have hold := pkt.callers h.toDirectEntry space installed
+  have setup := Streams.installed tree hit installed.input
+    (four := q 19 != 0) (by simp)
+  cases eq : streams tree input (q 8) (q 19 != 0) with
+  | none =>
+    rw [eq] at wire setup
+    exact .inl ⟨wire_no_literals wire,
+      pkt.toCodedFrame.streamReject h.toDirectEntry link installed.toFixed hold setup⟩
+  | some ss =>
+    rw [eq] at setup wire
+    obtain ⟨steps,r,d,plan,same,go⟩ := setup
+    have saved := pkt.toCodedFrame.keep h.toDirectEntry hold
+      (plan.stable.above installed.toFixed)
+    have fields := pkt.sequenceEntry h space read installed same plan.stable
+    exact .inr ⟨w,u,t,q,r,a,z,d,payload,rest,tree,input,ss,steps,
+      ⟨pkt,installed,plan,fields,plan.remaining.trans (installed.header 8 (by decide)),saved,wire⟩,
+      go⟩
 
 end
 
