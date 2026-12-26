@@ -51,7 +51,7 @@ theorem Shadow.slotRegion (data : Shadow domain v m machine d shadow dirty)
   exact ⟨by omega, fun k lo hi => data.storage.mapped k (by omega) (by omega), by omega⟩
 
 theorem Region.keepMove (data : Region domain v dst n)
-    (k : Nat) (lo : base v+8 ≤ k) (hi : k < v 2) :
+    (k : Nat) (lo : base v ≤ k) (hi : k < v 2) :
     Link.moveBytes m dst src n k = m k := by
   have := data.outside
   unfold base at *

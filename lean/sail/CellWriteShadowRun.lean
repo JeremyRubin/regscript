@@ -1,6 +1,6 @@
 import CellWriteShadowResume
 
-/-! Run the complete preserved-register branch of write_cell.
+/-! Run the complete preserved-register branch of rs_write_value.
   The sole imported call is skipped for an empty span. Its source
   does not need to be dereferenceable on that branch. -/
 namespace RegScript.RV64.SailProof.CellWrite
@@ -39,7 +39,7 @@ theorem ShadowCode.run
     exact .done ⟨_, _, held, one, done⟩
   rw [if_neg zero] at test
   obtain ⟨_, payload, atCopy⟩ := ready.addressOf code image test target src args.small fields.storage.room
-  obtain ⟨_, call, atHost⟩ := payload.copy code image atCopy zero args.bound
+  obtain ⟨_, call, atHost⟩ := payload.copy code image atCopy zero args.bound args.small
     (fields.slotRegion args.small args.bound) (source zero)
     (by have := fields.pool.room; omega)
   exact call.resume code layout image atHost fields args.small args.bound
