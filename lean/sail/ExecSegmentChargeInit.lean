@@ -1,6 +1,6 @@
 import ExecSegmentChargeExit
 
-/-! A nonempty list spills the next pointer below the saved registers.
+/-! A nonempty list keeps both descriptor pointers in registers.
   An empty list skips the loop and reports a zero count immediately. -/
 namespace RegScript.RV64.SailProof.SegmentOp
 
@@ -15,38 +15,31 @@ variable {domain : Nat → Prop} {v w t : Registers} {s : Cpu} {m : RAM}
   {text : List Nat} {pc start fuel n : Nat} {work : Work}
 
 theorem ChargeCode.init (code : ChargeCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+47) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+30) w m)
     (frame : Frame domain v w pc m)
     (machine : w 8 = v 10) (dest : w 9 = v 13) (count : w 18 = v 14)
     (parts : w 19 = v 12) (reader : w 20 = v 11) (room : v 12+24 < 2^64) :
-    let a := storeLE m 8 (base v) (v 12+24)
-    ∃ n t, Live domain v t pc a 0 0 ∧ Link.AtPC text domain s n (start+62) t a := by
+    let a := m
+    ∃ n t, Live domain v t pc a 0 0 ∧ Link.AtPC text domain s n (start+40) t a := by
   let t := initLoop rv w
   have held : Frame domain v t pc m := by
     unfold t initLoop
     iterate 6 refine Frame.put ?_ _ _ (by decide)
     exact frame
-  have first : t 21 = v 12+8 := by
+  have first : t 23 = v 12+8 := by
     change rv.plus (w 19) 8 = _
     rw [parts]
     exact Nat.mod_eq_of_lt (by omega)
-  have next : t 22 = v 12+24 := by
+  have next : t 24 = v 12+24 := by
     change rv.plus (w 19) 24 = _
     rw [parts]
     exact Nat.mod_eq_of_lt room
-  have saved : Frame domain v t pc (storeLE m 8 (base v) (v 12+24)) :=
-    held.keep (.refl _) (fun k lo _ => store_outside _ _ _ _ _ (.inr lo))
-  refine ⟨fuel+8, t, ⟨saved, machine, dest, count, parts, reader, first, next, rfl, rfl, rfl, rfl,
-    read_store _ _ _ _ room⟩, ?_⟩
-  have := frame.stack.top
-  have := frame.stack.fits 2
-  apply hit.then_segment image (by decide)
-  rw [code.beginLoop, frame.sp, show rv.plus (base v) 0 = base v from Nat.mod_eq_of_lt (by omega)]
-  exact Link.Reaches.store next (.tail _ _ _ _)
+  exact ⟨_, t, ⟨held, machine, dest, count, parts, reader, first, next, rfl, rfl, rfl, rfl⟩,
+    hit.then_tail image (by decide) (code.beginLoop rv w)⟩
 
 theorem ChargeCode.funded (code : ChargeCode (loadLinked text 0) start)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+39) w m)
+    (hit : Link.AtPC text domain s fuel (start+22) w m)
     (frame : Frame domain v w pc m) (data : PolicyOp.VerifyMachine domain v m work)
     (machine : w 8 = v 10) (dest : w 13 = v 13) (count : w 18 = v 14)
     (parts : w 12 = v 12) (reader : w 20 = v 11)
@@ -55,8 +48,8 @@ theorem ChargeCode.funded (code : ChargeCode (loadLinked text 0) start)
     (room : v 12+24 < 2^64) (above : v 2 ≤ v 13) (below : v 13+8 ≤ v 10) :
     if v 14 = 0 then PolicyOp.Answer text domain s v pc (storeLE m 8 (v 13) 0) true
     else
-      let a := storeLE (receipt v m (bodyCost work (VM.units (v 14)))) 8 (base v) (v 12+24)
-      ∃ n t, Live domain v t pc a 0 0 ∧ Link.AtPC text domain s n (start+62) t a := by
+      let a := receipt v m (bodyCost work (VM.units (v 14)))
+      ∃ n t, Live domain v t pc a 0 0 ∧ Link.AtPC text domain s n (start+40) t a := by
   let t := debit rv (saveArgs rv w) work.spent.toNat
   have kept : Frame domain v t pc m := by
     unfold t debit saveArgs
@@ -71,7 +64,7 @@ theorem ChargeCode.funded (code : ChargeCode (loadLinked text 0) start)
     rw [parts]
     exact Nat.mod_eq_of_lt (frame.stack.fits 12)
   obtain ⟨used, balance, signed⟩ := debit.fields (saveArgs rv w) left price funded
-  have next : Link.AtPC text domain s (fuel+8) (if v 14 = 0 then start+214 else start+47) t
+  have next : Link.AtPC text domain s (fuel+8) (if v 14 = 0 then start+118 else start+30) t
       (receipt v m (bodyCost work (VM.units (v 14)))) := by
     have := data.room
     apply hit.then_segment image (by decide)

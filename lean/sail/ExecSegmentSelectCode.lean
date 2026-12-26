@@ -16,21 +16,21 @@ def readTag (op : Alu) (w : Registers) (ptr b : Nat) :=
   put t 11 (op.mask (op.signed 8 b) 255)
 
 structure SelectCode (code : List Insn) (start : Nat) : Prop where
-  step : ∀ op w, runSegment code op 2 (start+60) w =
-    let t := put w 23 (op.addWord (w 23) 1)
-    if t 23 = w 18 then .tail (address (start+216)) t else .tail (address (start+62)) t
-  check : ∀ op w, runSegment code op 3 (start+62) w =
+  step : ∀ op w, runSegment code op 2 (start+38) w =
+    let t := put w 22 (op.addWord (w 22) 1)
+    if t 22 = w 18 then .tail (address (start+120)) t else .tail (address (start+40)) t
+  check : ∀ op w, runSegment code op 3 (start+40) w =
     .read 8 (op.plus (w 20) 8) fun len =>
     .read 8 (op.plus (w 20) 16) fun pos =>
       let t := put (put w 11 len) 10 pos
-      if pos = len then .tail (address (start+23)) t else .tail (address (start+65)) t
-  select : ∀ op w, runSegment code op 7 (start+65) w =
+      if pos = len then .tail (address (start+127)) t else .tail (address (start+43)) t
+  select : ∀ op w, runSegment code op 7 (start+43) w =
     .read 8 (op.plus (w 20) 0) fun ptr =>
     .write 8 (op.plus (w 20) 16) (op.plus (w 10) 1) <|
     .read 1 (op.plus (op.plus ptr (w 10)) 0) fun b =>
       let t := readTag op w ptr b
-      if op.signedKey (w 26) < op.signedKey (t 10) then .tail (address (start+133)) t
-      else .tail (address (start+72)) t
+      if op.signedKey (w 25) < op.signedKey (t 10) then .tail (address (start+110)) t
+      else .tail (address (start+50)) t
 
 end
 

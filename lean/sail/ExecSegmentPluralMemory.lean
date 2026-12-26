@@ -29,7 +29,7 @@ def Descriptors (domain : Nat → Prop) (m : RAM) (ptr : Nat) (values : List Byt
 
 def PluralRejected (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
     (pc start : Nat) (m : RAM) :=
-  ∃ fuel w, Frame domain v w pc m ∧ Link.AtPC text domain s fuel (start+23) w m
+  ∃ fuel w, Frame domain v w pc m ∧ Link.AtPC text domain s fuel (start+127) w m
 
 structure FirstRow (domain : Nat → Prop) (v : Registers) (m : RAM)
     (pool lengths arena : Nat) (bank : ReleaseMachine.Bank) (b : ReleaseDirectory.Bank)
@@ -46,8 +46,8 @@ structure PluralInput (domain : Nat → Prop) (v : Registers) (m : RAM)
     (valid : Nat → Nat → Prop) : Prop where
   view : SourceOp.Banks domain m v pool lengths arena banks
   nonzero : pool ≠ 0
-  machine : Mapped domain 360 (v 10)
-  room : v 10+360 ≤ 2^64
+  machine : Mapped domain 352 (v 10)
+  room : v 10+352 ≤ 2^64
   above : v 2 ≤ v 12
   before : v 12+1032 ≤ pool
   mapped : Mapped domain 1024 (v 12)
@@ -69,11 +69,6 @@ theorem PluralInput.readAgain (input : PluralInput domain v m pool lengths arena
 theorem Live.pluralPut (live : Live domain v w pc m i n) (r x : Nat) (ok : volatile r = true) :
     Live domain v (put w r x) pc m i n :=
   live.keep (.put_reg _ _ _ ok) (fun _ _ _ => rfl)
-
-theorem Live.pluralAmount (live : Live domain v w pc m i n) (x : Nat) :
-    Live domain v (put w 24 x) pc m i n :=
-  ⟨live.toFrame.put 24 x (by decide), live.machine, live.dest, live.count, live.parts,
-   live.reader, live.first, live.next, live.index, live.total, live.cutoff, live.limit, live.scratch⟩
 
 structure Cursor (domain : Nat → Prop) (v w : Registers) (pc : Nat) (a : RAM)
     (i n pool lengths : Nat) (b : ReleaseDirectory.Bank) (front f j : Nat) :

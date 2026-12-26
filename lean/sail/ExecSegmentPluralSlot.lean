@@ -42,7 +42,7 @@ private theorem Cursor.ring (c : Cursor domain v w pc a i n pool lengths b first
   exact c
 
 theorem PluralCode.locate (code : PluralCode (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+111) w a)
+    (hit : Link.AtPC text domain s fuel (start+88) w a)
     (c : Cursor domain v w pc a i n pool lengths b first f j)
     (input : PluralInput domain v m pool lengths arena banks valid)
     (writes : PluralWrites v pool 0 64 a m)
@@ -52,7 +52,7 @@ theorem PluralCode.locate (code : PluralCode (loadLinked text 0) start) (image :
     ∃ t, Cursor domain v t pc a i n pool lengths b first f j ∧
       t 6 = idx ∧ t 5 = SourceOp.slotPtr arena b idx ∧
       Link.AtPC text domain s (fuel+11)
-        (if lengths = 0 then start+122 else start+102) t a := by
+        (if lengths = 0 then start+99 else start+79) t a := by
   have pos := SourceOp.wrapped.small row.cursor (Nat.lt_of_lt_of_le live row.live)
   obtain ⟨small, bound⟩ := row.slot pos
   obtain ⟨idx, ptr⟩ := ringFields rv w arena

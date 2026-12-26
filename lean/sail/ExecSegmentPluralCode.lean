@@ -10,22 +10,22 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 1200000
 
 def rowRegs (op : Alu) (w : Registers) (off cap first stride lengths : Nat) :=
-  let t := put (put w 17 (op.subWord (w 16) (w 24))) 12 off
+  let t := put (put w 17 (op.subWord (w 16) (w 12))) 12 off
   let t := put (put t 13 (op.signed 32 cap)) 5 (op.signed 32 first)
   put (put (put t 14 stride) 15 lengths) 6 (op.plus (w 11) (2^64-128))
 
 def suffixRegs (op : Alu) (w : Registers) :=
   let x := op.left (w 6) 32
   let r := op.right x 32
-  let n := op.plus (w 25) r
-  let out := op.left (w 25) 4
+  let n := op.plus (w 21) r
+  let out := op.left (w 21) 4
   let f := op.plus (w 16) (w 5)
-  let endPtr := op.plus (w 22) out
+  let endPtr := op.plus (w 24) out
   let addend := op.right x 28
   let d := op.subWord f (w 11)
   let t := put (put (put w 6 x) 17 r) 17 n
-  let t := put (put (put t 25 out) 5 f) 16 (op.plus (w 21) out)
-  let t := put (put (put t 7 endPtr) 6 addend) 25 (op.plus n 1)
+  let t := put (put (put t 21 out) 5 f) 16 (op.plus (w 23) out)
+  let t := put (put (put t 7 endPtr) 6 addend) 21 (op.plus n 1)
   put (put (put t 11 d) 11 (op.addWord d 127)) 17 (op.plus endPtr addend)
 
 def ringIndex (op : Alu) (i cap : Nat) :=
@@ -56,53 +56,53 @@ def prefixRegs (op : Alu) (w : Registers) (hi lo : Nat) :=
   put (put t 6 (op.join x lo)) 5 (op.plus (w 5) 2)
 
 structure PluralCode (code : List Insn) (start : Nat) : Prop where
-  pool : ∀ op w, runSegment code op 3 (start+72) w =
-    .read 8 (op.plus (w 8) 352) fun p =>
-      let t := put (put w 10 p) 24 (op.plus (w 11) (2^64-127))
-      if p = 0 then .tail (address (start+142)) t else .tail (address (start+75)) t
-  rows : ∀ op w, runSegment code op 2 (start+75) w =
+  pool : ∀ op w, runSegment code op 1 (start+50) w =
+    .read 8 (op.plus (w 8) 344) fun p =>
+      .tail (address (start+51)) (put w 10 p)
+  rows : ∀ op w, runSegment code op 2 (start+51) w =
     .read 4 (op.plus (w 10) 1540) fun n =>
       let t := put w 12 (op.signed 32 n)
-      if t 12 = 0 then .tail (address (start+23)) t else .tail (address (start+77)) t
-  limit : ∀ op w, runSegment code op 2 (start+77) w =
-    let t := put w 12 (op.plus (w 25) (w 24))
-    if w 27 < t 12 then .tail (address (start+23)) t else .tail (address (start+79)) t
-  available : ∀ op w, runSegment code op 2 (start+79) w =
+      if t 12 = 0 then .tail (address (start+127)) t else .tail (address (start+53)) t
+  limit : ∀ op w, runSegment code op 3 (start+53) w =
+    let k := op.plus (w 11) (2^64-127)
+    let t := put (put w 12 k) 13 (op.plus (w 21) k)
+    if w 26 < t 13 then .tail (address (start+127)) t else .tail (address (start+56)) t
+  available : ∀ op w, runSegment code op 2 (start+56) w =
     .read 4 (op.plus (w 10) 12) fun n =>
       let t := put w 16 (op.signed 32 n)
-      if t 16 < w 24 then .tail (address (start+23)) t else .tail (address (start+81)) t
-  shorten : ∀ op w, runSegment code op 8 (start+81) w =
+      if t 16 < w 12 then .tail (address (start+127)) t else .tail (address (start+58)) t
+  shorten : ∀ op w, runSegment code op 8 (start+58) w =
     .read 4 (op.plus (w 10) 0) fun off =>
     .read 4 (op.plus (w 10) 4) fun cap =>
     .read 4 (op.plus (w 10) 8) fun first =>
     .read 4 (op.plus (w 10) 20) fun stride =>
     .read 8 (op.plus (w 10) 1560) fun lengths =>
       let t := rowRegs op w off cap first stride lengths
-      .write 4 (op.plus (w 10) 12) (op.low (t 17)) (.tail (address (start+89)) t)
-  beginLoop : ∀ op w, runSegment code op 13 (start+89) w =
-    .tail (address (start+111)) (suffixRegs op w)
-  table : ∀ op w, runSegment code op 4 (start+102) w =
+      .write 4 (op.plus (w 10) 12) (op.low (t 17)) (.tail (address (start+66)) t)
+  beginLoop : ∀ op w, runSegment code op 13 (start+66) w =
+    .tail (address (start+88)) (suffixRegs op w)
+  table : ∀ op w, runSegment code op 4 (start+79) w =
     .read 2 (op.plus (op.plus (w 15) (op.right (op.left (w 6) 32) 31)) 0) fun size =>
-      .tail (address (start+106)) (tableRegs op w size)
-  emit : ∀ op w, runSegment code op 5 (start+106) w =
+      .tail (address (start+83)) (tableRegs op w size)
+  emit : ∀ op w, runSegment code op 5 (start+83) w =
     let t := put (put w 16 (op.plus (w 16) 16)) 11 (op.addWord (w 11) 1)
     .write 8 (op.plus (w 16) (2^64-8)) (w 5) <|
     .write 8 (op.plus (w 16) 0) (w 6) <|
-      if t 16 = w 17 then .tail (address (start+60)) t else .tail (address (start+111)) t
-  slot : ∀ op w, runSegment code op 11 (start+111) w =
+      if t 16 = w 17 then .tail (address (start+38)) t else .tail (address (start+88)) t
+  slot : ∀ op w, runSegment code op 11 (start+88) w =
     .read 8 (op.plus (w 10) 1584) fun arena =>
       let t := ringRegs op w arena
-      if w 15 ≠ 0 then .tail (address (start+102)) t else .tail (address (start+122)) t
-  width : ∀ op w, runSegment code op 3 (start+122) w =
+      if w 15 ≠ 0 then .tail (address (start+79)) t else .tail (address (start+99)) t
+  width : ∀ op w, runSegment code op 3 (start+99) w =
     .read 4 (op.plus (w 10) 16) fun size =>
       let t := put (put w 6 (op.signed 32 size)) 7 (op.addWord (w 14) 0)
-      if t 7 ≠ t 6 then .tail (address (start+127)) t else .tail (address (start+125)) t
-  fixed : ∀ op w, runSegment code op 2 (start+125) w =
-    .tail (address (start+106)) (put w 6 (op.plus (w 14) 0))
-  prefixed : ∀ op w, runSegment code op 6 (start+127) w =
+      if t 7 ≠ t 6 then .tail (address (start+104)) t else .tail (address (start+102)) t
+  fixed : ∀ op w, runSegment code op 2 (start+102) w =
+    .tail (address (start+83)) (put w 6 (op.plus (w 14) 0))
+  prefixed : ∀ op w, runSegment code op 6 (start+104) w =
     .read 1 (op.plus (w 5) 1) fun hi =>
     .read 1 (op.plus (w 5) 0) fun lo =>
-      .tail (address (start+106)) (prefixRegs op w hi lo)
+      .tail (address (start+83)) (prefixRegs op w hi lo)
 
 end
 
