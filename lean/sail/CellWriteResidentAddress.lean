@@ -42,14 +42,14 @@ private theorem offsetValue (small : index < 15) (bound : width ≤ 520) :
 private theorem values (op : Alu) (w : Registers) (width : Nat) :
     let t := residentRegs op w width
     Fixed w t ∧ t 11 = op.plus (op.plus (op.plus (w 18)
-      (lowWord op (op.mul (op.signed 32 width) (w 9)))) 2047) 2033 ∧
+      (lowWord op (op.mul (op.signed 32 width) (w 9)))) 2047) 1033 ∧
     t 13 = lowWord op (op.signed 32 width) :=
   ⟨(((((((((Fixed.refl w).put 13 _ (by decide)).put 11 _ (by decide)).put
     11 _ (by decide)).put 11 _ (by decide)).put 11 _ (by decide)).put 11 _ (by decide)).put
     11 _ (by decide)).put 13 _ (by decide)).put 13 _ (by decide), rfl, rfl⟩
 
 theorem residentRegs.addressOf (small : index < 15) (bound : width ≤ 520)
-    (positive : 0 < width) (room : workspace+(4080+15*width) ≤ 2^64) (reg : w 9 = index) (ws : w 18 = workspace) :
+    (positive : 0 < width) (room : workspace+(3080+15*width) ≤ 2^64) (reg : w 9 = index) (ws : w 18 = workspace) :
     let t := residentRegs rv w width
     Fixed w t ∧ t 11 = residentPtr workspace width index ∧ t 13 = width := by
   obtain ⟨fixed, dst, size⟩ := values rv w width
@@ -91,7 +91,7 @@ theorem ResidentCode.choose (code : ResidentCode (loadLinked text 0) cell)
   refine ⟨_, ⟨⟨active.toFrame.move fixed, active.len, active.reg, active.ws⟩, target, dst, src⟩, ?_⟩
   have := data.storage.room
   apply step.then_segment (k := 10) image (by decide)
-  rw [code.payload, header, show rv.plus (workspace+2047) 2009 = workspace+4056 from
+  rw [code.payload, header, show rv.plus (workspace+2047) 1029 = workspace+3076 from
     Nat.mod_eq_of_lt (by omega)]
   refine Link.Reaches.load data.sizeField.mapped data.size ?_
   dsimp only

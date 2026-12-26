@@ -23,7 +23,7 @@ def tested (op : Alu) (w : Registers) (mask : Nat) :=
 
 structure Select (code : List Insn) (cell : Nat) : Prop where
   pool : ∀ op w, runSegment code op 4 (cell+8) w =
-    .read 8 (op.plus (w 10) 352) fun d =>
+    .read 8 (op.plus (w 10) 344) fun d =>
       let t := loaded op w d
       if d = 0 then .tail (address (cell+38)) t else .tail (address (cell+12)) t
   check : ∀ op w, runSegment code op 5 (cell+12) w =
@@ -50,7 +50,7 @@ structure Request (domain : Nat → Prop) (v : Registers) (pc : Nat) (m : RAM)
   len : v 13 = n
   small : index < 15
   bound : n ≤ 520
-  pool : Field domain v m 8 (machine+352) d
+  pool : Field domain v m 8 (machine+344) d
   active : d ≠ 0
   preserve : Field domain v m 2 (d+1872) mask
 
@@ -76,7 +76,7 @@ theorem Select.load (code : Select (loadLinked text 0) cell) (image : Link.Image
   have := args.pool.room
   apply hit.then_segment image (by decide)
   rw [code.pool, show put v 2 (base v) 10 = machine from args.target,
-    show rv.plus machine 352 = machine+352 from Nat.mod_eq_of_lt (by omega)]
+    show rv.plus machine 344 = machine+344 from Nat.mod_eq_of_lt (by omega)]
   refine Link.Reaches.load args.pool.mapped (args.pool.savedWord args.toStack) ?_
   dsimp only
   rw [if_neg args.active]

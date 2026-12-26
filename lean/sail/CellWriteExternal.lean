@@ -78,9 +78,9 @@ theorem StoreCall.resume
     (code : ResidentCode (loadLinked text 0) cell) (layout : Layout (loadLinked text 0) cell)
     (image : Link.Image text) (ready : Ready s t (ptr (cell+58))) (mem : Covers s a domain)
     (same : Restores w t) (keep : ∀ k, base v+8 ≤ k → k < v 2 → a k = m k)
-    (storage : Region domain v workspace (4080+15*width)) (small : index < 15) (bound : n ≤ 520) :
+    (storage : Region domain v workspace (3080+15*width)) (small : index < 15) (bound : n ≤ 520) :
     if t 10 = 0 then ∃ fuel u, Preserved v u ∧ u 10 = 0 ∧ Link.AtPC text domain s fuel pc u a
-    else Wrote text domain v pc (setLength a (workspace+2016) index n) s := by
+    else Wrote text domain v pc (setLength a (workspace+1036) index n) s := by
   have active := call.restored same keep
   have test : Link.AtPC text domain s 1 (if t 10 = 0 then cell+59 else cell+66) t a := by
     apply image.segment (by decide) ready mem

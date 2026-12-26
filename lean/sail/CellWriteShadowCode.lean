@@ -46,7 +46,7 @@ structure ShadowCode (code : List Insn) (cell : Nat) : Prop where
     runSegment code op 2 (cell+28) (shadowArgs op w)
   target : Replay.callTarget code (cell+28) = some (address 49154)
   reload : ∀ op w, runSegment code op 1 (cell+30) w =
-    .read 8 (op.plus (w 20) 352) fun d =>
+    .read 8 (op.plus (w 20) 344) fun d =>
       .tail (address (cell+31)) (put w 13 d)
   length : ∀ op w, runSegment code op 3 (cell+31) w =
     let t := lengthRegs op w (w 19)

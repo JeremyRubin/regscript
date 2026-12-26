@@ -23,7 +23,7 @@ private theorem values (op : Alu) (w : Registers) (ret : Nat) :
 theorem AtResident.copy (h : AtResident domain v w pc m machine workspace width index p n)
     (code : ResidentCode (loadLinked text 0) cell) (layout : Layout (loadLinked text 0) cell)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel (cell+61) w m)
-    (storage : Region domain v workspace (4080+15*width)) (small : index < 15) (bound : n ≤ 520)
+    (storage : Region domain v workspace (3080+15*width)) (small : index < 15) (bound : n ≤ 520)
     (fits : n ≤ width) (live : n ≠ 0) (source : Region domain v p n) :
     Link.ThroughMoves text domain (Wrote text domain v pc (residentRAM m workspace width index p n)) s := by
   have target := residentSlot storage small fits

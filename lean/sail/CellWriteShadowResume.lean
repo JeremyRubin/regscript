@@ -38,7 +38,7 @@ theorem AtMove.reload (call : AtMove domain v w pc m cell machine index p n shad
     (same 18 (by decide) rfl).trans call.bit, (same 19 (by decide) rfl).trans call.ptr⟩, ?_⟩
   apply image.segment (by decide) ready mem
   rw [code.reload, machinePtr,
-    show rv.plus machine 352 = machine+352 from Nat.mod_eq_of_lt (by omega)]
+    show rv.plus machine 344 = machine+344 from Nat.mod_eq_of_lt (by omega)]
   exact Link.Reaches.load pool.mapped pool.value (Link.Reaches.tail _ _ _ _)
 
 def Wrote (text : List Nat) (domain : Nat → Prop) (v : Registers) (pc : Nat) (a : RAM)

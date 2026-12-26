@@ -27,7 +27,7 @@ def residentRegs (op : Alu) (w : Registers) (width : Nat) :=
   let t := put t 11 (op.right (t 11) 32)
   let t := put t 11 (op.plus (w 18) (t 11))
   let t := put t 11 (op.plus (t 11) 2047)
-  let t := put t 11 (op.plus (t 11) 2033)
+  let t := put t 11 (op.plus (t 11) 1033)
   put (put t 13 (op.left x 32)) 13 (lowWord op x)
 
 def externalRegs (op : Alu) (w : Registers) (table target cell : Nat) :=
@@ -39,7 +39,7 @@ structure ResidentCode (code : List Insn) (cell : Nat) : Prop where
       let t := headerRegs op w ws
       if w 9 < t 11 then .tail (address (cell+44)) t else .tail (address (cell+42)) t
   payload : ∀ op w, runSegment code op 10 (cell+44) w =
-    .read 4 (op.plus (w 19) 2009) fun width =>
+    .read 4 (op.plus (w 19) 1029) fun width =>
       let t := residentRegs op w width
       if t 13 ≥ w 8 then .tail (address (cell+60)) t else .tail (address (cell+54)) t
   external : ∀ op w, runSegment code op 4 (cell+54) w =
@@ -57,7 +57,7 @@ structure ResidentCode (code : List Insn) (cell : Nat) : Prop where
   target : Replay.callTarget code (cell+64) = some (address 49154)
   length : ∀ op w, runSegment code op 3 (cell+66) w =
     let t := lengthRegs op w (w 18)
-    .write 2 (op.plus (t 9) 2016) (op.half (w 8)) (.tail (address (cell+69)) t)
+    .write 2 (op.plus (t 9) 1036) (op.half (w 8)) (.tail (address (cell+69)) t)
 
 end
 
