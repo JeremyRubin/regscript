@@ -6,7 +6,8 @@ import Readers
 import Readers.Compact
 import Execution.Leaves
 import ZstdFseWireReject
-import Zstd.Build.Direct
+import Zstd.Build.DirectModes
+import Zstd.Build.DirectSymbol
 import Zstd.Build.Observe
 import ZstdRawRun
 import ZstdRepeatVerdict
