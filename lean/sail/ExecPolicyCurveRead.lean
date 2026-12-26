@@ -44,7 +44,7 @@ private theorem descriptor (stack : Stack domain v pc)
 
 private theorem ReadCode.fetch (code : ReadCode text bytes addr policy byte)
     (leaf : Link.Leaf text byte rsByteBytes)
-    (hit : Link.AtPC text domain s fuel (policy+416) w (saved v m))
+    (hit : Link.AtPC text domain s fuel (policy+362) w (saved v m))
     (active : Active domain v w pc (saved v m))
     (header : Mapped domain 24 (v 11)) (above : v 2 ≤ v 11)
     (wire : Mapped domain len p) (input : OperandReader (v 11) p len m (width::bs))
@@ -52,13 +52,13 @@ private theorem ReadCode.fetch (code : ReadCode text bytes addr policy byte)
     let a := widthRAM v m len width bs
     ∃ n u, Live domain v u pc a ∧ u 9 = len-(width::bs).length ∧
       OperandReader (v 11) p len a bs ∧ readLE a 1 (base v+560) = width.toNat ∧
-      Link.AtPC text domain s n (policy+422) u a := by
+      Link.AtPC text domain s n (policy+368) u a := by
   have := active.stack.top
   have := active.stack.fits 2
   have := input.room
   have current : OperandReader (v 11) p len (saved v m) (width::bs) :=
     input.keep (fun _ area => saved.keep active.stack.room (by omega))
-  let r := put (args rv w (len-(width::bs).length)) 1 (address (policy+421))
+  let r := put (args rv w (len-(width::bs).length)) 1 (address (policy+367))
   have enter : Link.AtPC text domain s (fuel+5) byte r (saved v m) := by
     apply hit.then_segment leaf.toImage (by decide)
     rw [code.setup, active.reader, show rv.plus (v 11) 16 = v 11+16 from Nat.mod_eq_of_lt (by omega)]
@@ -73,7 +73,7 @@ private theorem ReadCode.fetch (code : ReadCode text bytes addr policy byte)
     change rv.plus (w 2) 560 = _
     rw [active.sp]
     exact Nat.mod_eq_of_lt (by omega)
-  obtain ⟨u, keep, ok, done, tail, stored⟩ := operand_byte leaf enter (pc := policy+421)
+  obtain ⟨u, keep, ok, done, tail, stored⟩ := operand_byte leaf enter (pc := policy+367)
     rfl rd dst header wire current (by omega) (by omega) (by omega)
   have live : Live domain v r pc (saved v m) := by
     refine ⟨?_, active.machine, active.reader⟩
@@ -101,7 +101,7 @@ theorem ReadCode.run (code : ReadCode text bytes addr policy byte)
       u 10 = width.toNat ∧ readLE a 1 (base v+560) = width.toNat ∧
       OperandReader (v 11) p len a (fields++rest) ∧
       SourceOp.Borrow domain a (p+(len-(width::(fields++rest)).length)) (width::fields) ∧
-      Link.AtPC text domain s n (if width = 0 then policy+844 else policy+426) u a := by
+      Link.AtPC text domain s n (if width = 0 then policy+701 else policy+372) u a := by
   intro a
   have image := leaf.toImage
   have target := code.target (m := saved v m) (domain := domain)
@@ -112,7 +112,7 @@ theorem ReadCode.run (code : ReadCode text bytes addr policy byte)
   have := stack.fits 2
   let t := put u 10 width.toNat
   have check : Link.AtPC text domain s (n+2)
-      (if width.toNat = 0 then policy+844 else policy+424) t a := by
+      (if width.toNat = 0 then policy+701 else policy+370) t a := by
     apply next.then_segment image (by decide)
     rw [code.width, live.sp, show rv.plus (base v) 560 = base v+560 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun i lo hi => stack.mapped i (by omega) (by omega)) stored ?_
