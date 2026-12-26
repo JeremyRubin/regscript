@@ -65,8 +65,9 @@ helpers come from Lean and which still have handwritten models.
    Check which authentication and page reads the host supplies.
 4. [Rebuild and replay the proofs](#checking-the-release-proofs) and run
    the mutation tests. The [linked RV64 proofs](#finding-the-rv64-proofs)
-   cover selected helpers. They leave the rest of the compiled binary
-   and the toolchain in the trust boundary.
+   cover the four compact decoder entry points and selected verifier
+   paths. The rest of the binary and the toolchain remain in the trust
+   boundary.
 
 ### Following a C function through Lean
 
@@ -201,18 +202,17 @@ connects the [header reader](RegScript/Zstd/Header/Table.lean) to the
 [table builder](RegScript/Zstd/Build/Table.lean) on success and
 explains when the caller can use the result. The [linked FSE proof](sail/README.md#what-does-the-linked-fse-proof-cover)
 checks both outcomes in Sail, including the table bytes in memory.
-The [linked sequence header](CheckSailImage.lean) follows the public
-direct decoder through all three tables and the initial bit reads
-for blocks with raw or repeated literals and a nonzero count byte.
-[`zstdResidentABI`](CheckSailImage.lean) checks the linked
-`z16_decode` against the [reference ABI](RegScript/ZstdABI.lean)
-from entry through return, for all literal kinds and arbitrary
-input bytes. It covers malformed prefixes, invalid capacities
-and null arguments. [`zstdSizeABI`](CheckSailImage.lean) checks
-the size query for resident and P2 inputs. The
-[resident proof](sail/README.md#what-does-the-resident-abi-proof-cover)
-describes the memory and host assumptions. Full linked P2 decoding
-and planning remain open.
+
+[CheckSailImage.lean](CheckSailImage.lean) compares all four public
+Zstd calls in the linked RV64 image with the [reference ABI](RegScript/ZstdABI.lean).
+Start with `zstdSizeABI` for prefix parsing and `zstdResidentABI`
+for the [resident output](sail/README.md#what-does-the-resident-abi-proof-cover).
+For larger outputs, `zstdPagedABI` checks the delivered pages and final
+slot contents. `zstdPlanABI` checks the last use of each page during
+decoding. The [paged proof guide](sail/README.md#what-do-the-paged-abi-proofs-cover)
+explains the caller and host contracts, including why page callbacks
+must be treated as provisional until the decoder succeeds.
+
 For table safety on rejected streams, start with
 [`Sequence.lookups`](RegScript/Zstd/Sequence/Blocks.lean)
 and the [index bounds guide](PROOF_TRUST.md#can-a-sequence-index-an-uninitialized-table).
@@ -298,6 +298,7 @@ to see the executable specification reject it.
 | Component | Checked property |
 | --- | --- |
 | Linked RV64 verifier | [9,313 instruction words](PROOF_TRUST.md#linked-rv64-verifier) with Sail fetch and conditional simulation. Execution proofs cover initial argument failures, readers, batch ID dispatch and scan-mode arity selection. |
+| Linked compact Zstd | [All four public calls](PROOF_TRUST.md#compact-zstd-in-the-release-image) agree with the reference ABI under the stated host and memory contracts. The proofs cover rejection and, on success, the size, output bytes, enabled page deliveries and decoder last-use entries. |
 | Linked RV64 helpers | [33 entries, including eight linked callers](PROOF_TRUST.md#linked-rv64-helpers) have machine-byte proofs covering readers, pricing, budget and cache updates, and Zstd operations. The [paged match proof](PROOF_TRUST.md#how-far-does-the-match-proof-run) covers the wire result, slot contents, last-use updates and every page delivered through return, including early rejection. The [literal copy proof](PROOF_TRUST.md#which-literal-copies-are-verified) covers raw and repeated copies and arbitrary splits of a Huffman request on a contiguous destination. The [literal emitter](PROOF_TRUST.md#how-far-does-literal-emission-run) covers contiguous and paged output through return, including the cursor and pages delivered before a failed fragment. The [paired proof](PROOF_TRUST.md#can-a-match-consume-the-output-of-the-literal-emitter) passes the emitter’s RAM to the match and preserves unread literals in decoding mode. The host supplies `memcpy`, `memset` and the visitor. [Sail checks](sail/README.md) also cover the eight leaves without data accesses. |
 | Word encoding | All 64 bits survive big-endian register serialization, `LOAD32` zero-extends four little-endian bytes, and canonical CompactSize round-trips every unsigned word. [Encoding](RegScript/WordEncoding.lean) |
 | Program header and compute pool | For every byte string, the C parser model and the specification agree on acceptance, memory region count, contribution, and bytes left unread. An accepted ULEB32 value has one encoding. A series of debits succeeds exactly when the budget covers it. Block execution uses at most four ticks per reserved CU. [Header proof](RegScript/Header.lean) · [Compute rules](RegScript/Compute.lean) |
@@ -1074,6 +1075,18 @@ use the current link. The full opcode replay runs separately on the
 [pinned earlier tree](https://github.com/JeremyRubin/regscript/tree/6a7337985f23d0e1b975a54a7aa93aa19fca4c2d).
 See the [path inventory](PROOF_TRUST.md#linked-rv64-verifier) for coverage.
 The first run needs network access.
+
+To check the public Zstd ABI theorems locally, run these commands
+from `lean/`. Choose a fresh output directory for the Sail build.
+The import order lets Lean resolve shared definitions from the
+release build while checking the linked proofs against them.
+
+```sh
+lake build RegScript.Release
+python3 -B sail/check.py --output ../build/sail-replay
+LEAN_PATH="$PWD/.lake/build/lib/lean:$PWD/../build/sail-replay" \
+  lean --tstack=400000 -DwarningAsError=true CheckSailImage.lean
+```
 
 ### Generating the verifier and compact decoder
 

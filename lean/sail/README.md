@@ -16,8 +16,9 @@ additional dependencies.
 ## Which image is checked?
 
 The release-only link has 9,313 instructions. The checks below cover
-all its words, the entry gates, the readers, batch dispatch and selected
-Zstd paths. Old execution proofs still refer to an earlier stack layout,
+all its words, the entry gates, the readers, batch dispatch and
+[all four public Zstd calls](#what-do-the-paged-abi-proofs-cover).
+Old execution proofs still refer to an earlier stack layout,
 different branches and the previous opcode handlers. CI replays those
 proofs at [the pinned 11,293-word revision](https://github.com/JeremyRubin/regscript/tree/6a7337985f23d0e1b975a54a7aa93aa19fca4c2d).
 The historical [public comparison](../CheckSailRelease.lean) and
@@ -595,7 +596,81 @@ in both the [standalone emitter](Zstd/Huffman/QueueRun.lean) and
 the [inlined command loop](Zstd/Huffman/QueueInline.lean). Each
 has its own checked PCs, register assignments and failure branch.
 
-The full linked P2 decode and planning paths remain open.
+### What do the paged ABI proofs cover?
+
+The two P2 calls share one decoder. On success, the visitor observes
+bytes in logical order, even if the next page overwrites the same
+physical slot. The planner observes which pages are needed to decode
+later pages. Both calls reject malformed input.
+
+| Entry in the [release link](ReleaseImage.lean) | [Theorem](../CheckSailImage.lean) | What success establishes |
+| --- | --- | --- |
+| `z16_size` at word 6442 | `zstdSizeABI` | The size field and the exact write footprint |
+| `z16_decode` at word 6551 | `zstdResidentABI` | Every byte of the resident output |
+| `z16_decode_p2` at word 6731 | `zstdPagedABI` | The enabled visitor's complete page sequence and all 131,072 final buffer bytes |
+| `z16_plan` at word 6781 | `zstdPlanABI` | The little-endian 16-bit last-use entry for every logical page |
+
+Each proof starts with the CPU ready at the entry word and checks
+the return to the supplied caller, including the status and preserved
+registers. The [reference ABI](../RegScript/ZstdABI.lean) takes the
+decoder body after the caller has selected the format. Size checks
+the prefix. A valid prefix can still precede a malformed payload.
+The P2 capacity must be between 131,073 and 4,000,000 bytes, inclusive. No hypothesis requires a valid compressed stream.
+
+#### How does the loop handle a page that has been reused?
+
+Number pages from zero. Consider a match on page 65 that reads
+from page 63. If page 64 already replaced page 63 in its slot,
+the old bytes are unavailable.
+The [match proof](Zstd/Paged/ReplayCall.lean) checks the source owner
+before reading it. A stale owner means rejection even when the slot
+happens to hold the expected byte. When a match stays entirely
+within the current page, the [inline path](Zstd/Paged/FastRun.lean)
+can use the installed page directly. The [route proof](Zstd/Paged/Route.lean)
+checks both paths against the same wire copy.
+
+The [outer loop](Zstd/Paged/DecodeWireLoop.lean) tracks the input cursor,
+literal tree, sequence tables, recent offsets and physical output history
+between blocks. For each [compressed block](Zstd/Paged/HeaderExecute.lean),
+the [command induction](Zstd/Paged/Loop.lean) follows the remaining
+sequence count. A [request](Zstd/Paged/PendingSplit.lean) splits the
+pending literals into the bytes needed before the match and the
+remaining cursors. The [final drain](Zstd/Paged/Drain.lean) still has
+to check every stream end. Together these prove the
+[wire result](Zstd/Paged/Wire.lean), including the sequence trace.
+`Paged.compressedBlocks` supplies this execution proof to both
+[public wrappers](Zstd/Paged/ABI.lean).
+
+The [visitor relation](Zstd/Paged/Visits.lean) takes a snapshot at
+each call. On success these are consecutive 2,048-byte slices, with
+the final slice shortened to the actual remaining length. A null
+visitor gives an empty transcript. [Physical replay](../RegScript/ZstdPhysical.lean)
+starts with the original contents of every slot, so unwritten
+bytes are checked too. The planner calls no visitor. Its
+[last-use fold](../RegScript/ZstdPlan.lean) starts each page at
+its own index and includes decoder reads. The VM's later program
+reads impose [separate scheduling requirements](../RegScript/Scheduled.lean).
+
+#### What must the caller and host provide?
+
+* [Memory](Zstd/Paged/ABIEntry.lean) states which stack and argument
+  ranges must exist after each guard. For an admitted prefix,
+  [storage](Zstd/Paged/ABIState.lean) includes a 9,216-byte workspace,
+  a 128 KiB slot buffer, the linked constants and the nested stack
+  frames. The input, workspace, output and any planner table occupy
+  disjoint spans. The planner needs space for two bytes per page.
+* The [memory imports](Link/Memory.lean) must return with the
+  specified register and memory effects. A nonnull visitor must
+  have a representable target and return to the supplied address.
+  It must restore **every byte in the mapped domain**, including
+  any mapped stack scratch below its stack pointer. Private visitor
+  state can live outside this domain. Ordinary register preservation
+  alone is insufficient. These contracts leave the host's code and
+  termination to the caller.
+* A failed decode can leave writes and provisional deliveries.
+  Discard them. The proof checks the failure return without promising
+  rollback or a particular failure transcript. The caller still
+  checks witness expansion limits and authentication.
 
 ### What does the linked FSE proof cover?
 
