@@ -29,7 +29,7 @@ theorem WriteState.frontSlot
     (code : BankOp.EditCode (loadLinked e.text 0) start entry store)
     (caller : SliceCaller e v pc op m) (found : st.banks[id]? = some bank)
     (paid : EditPaid e v w pc m id true 0 p xs.length)
-    (hit : Link.AtPC e.text e.domain s fuel (start+410) w m)
+    (hit : Link.AtPC e.text e.domain s fuel (start+382) w m)
     (free : bank.values.length < bank.shape.capacity)
     (source : SourceOp.Borrow e.domain m p xs) (region : CellRegion e p xs) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s
@@ -41,7 +41,7 @@ theorem WriteState.frontSlot
   have := caller.sp
   let loc := poolBase e.v+24 * id
   have separate : v 2 ≤ loc := by unfold loc poolBase; omega
-  obtain ⟨u,call⟩ := code.front.callStore handler.move.image hit paid.toFrame paid.pool (by omega)
+  obtain ⟨u,call,descriptor⟩ := code.front.callStore handler.move.image hit paid.toFrame paid.pool (by omega)
     paid.descriptor separate row.row paid.ptr paid.length
   rw [row.capacity] at free
   have plan := BankIndices.pushFront row.row.cursor free xs
@@ -73,7 +73,7 @@ theorem WriteState.frontSlot
     apply Link.ThroughMemory.map through
     intro back result
     exact final.bankSuccess handler (caller.keep kept)
-      (code.finish.frontDone layout handler.move.image call result same.frame data.row separate count)
+      (code.finish.frontDone layout handler.move.image call descriptor result same.frame data.row separate count)
   rename_i bad
   rw [if_neg bad] at copy
   obtain ⟨a,same,touched,result⟩ := copy

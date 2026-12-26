@@ -28,7 +28,7 @@ theorem StepWriter.run
     (apart : WorkspaceSeparation e.workspace slots e.width (e.caller 11) e.program.length
       e.addr e.bytes.length)
     (gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ e.workspace)
-    (address : e.addr = 0x1b078) (width : e.width = 520) :
+    (address : e.addr = 0x19188) (width : e.width = 520) :
     StepWriter e lengths storage writer := by
   intro k pos rest st m work calls cursor s u pc b p xs ready call sp source fits
   by_cases small : b.toNat%16 < 15
@@ -39,8 +39,7 @@ theorem StepWriter.run
   obtain ⟨t, kept, request, next⟩ := route.run store.route image hit call.link
     (call.dst.trans dst) (by rw [machine]; exact entry.room)
     (fun i lo hi => entry.mapped i (by omega) (by omega))
-    (by rw [call.machine]; exact ready.state.budget.pool)
-    (show poolBase e.v ≠ 0 by unfold poolBase; omega)
+    (by simpa only [call.machine] using ready.state.budget.pool)
   rw [call.ptr, call.len] at request
   have frame := call.stack entry space sp kept request.link next
   have top := kept 2 rfl
