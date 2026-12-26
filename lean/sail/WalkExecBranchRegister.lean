@@ -1,5 +1,6 @@
 import WalkExecBranchRead
 import SourceRegisterView
+import WalkExecRegisterView
 
 /-! Resolve a register condition using the caller's current view.
   The IF scratch and operand reads leave the dirty mask, register
@@ -27,7 +28,7 @@ theorem CallRegisters.afterControl {depth : Nat} (regs : CallRegisters v m works
     (arena : ArenaSpace domain v workspace slots width) (entry : DequeCaller domain v caller back)
     (stack : workspace+workspaceSize slots width ≤ v 2-depth ∨ v 2+22576 ≤ workspace)
     (same : ∀ k, (k < v 2-depth ∨ v 2 ≤ k) → (k < v 2+10096 ∨ v 2+10556 ≤ k) →
-      (k < v 10+16 ∨ v 10+28 ≤ k) → (k < v 10+72 ∨ v 10+74 ≤ k) → a k = m k) :
+      (k < v 10+16 ∨ v 10+28 ≤ k) → (k < v 10+64 ∨ v 10+66 ≤ k) → a k = m k) :
     CallRegisters v a workspace width file := by
   have := entry.high
   have := entry.top
@@ -47,7 +48,7 @@ theorem CallRegisters.control (regs : CallRegisters v m workspace width file)
 theorem CallRegisters.branchSource (regs : CallRegisters v m workspace width file)
     (code : SourceOp.RegisterCode (loadLinked text 0) source) (small : sel.toNat < 15)
     (arena : ArenaSpace domain v workspace slots width)
-    (entry : DequeCaller domain v caller back) (endPtr : workspace+(4080+15*width) < 2^64)
+    (entry : DequeCaller domain v caller back) (endPtr : workspace+(3080+15*width) < 2^64)
     (args : TableArgs domain v w) (call : ExecCall v w site owner) :
     Conditional.Resolve text domain w m source ord sel (some (file ⟨sel.toNat, small⟩)) := by
   intro a t s fuel pc same machine dest common image hit abi _
@@ -55,7 +56,7 @@ theorem CallRegisters.branchSource (regs : CallRegisters v m workspace width fil
     call.branchRead args same i sp (by omega))
   have := entry.low
   have := args.sp
-  change t 12 = w 2-80-80+8 at dest
+  change t 12 = w 2-112+56 at dest
   exact code.read common image hit abi small entry arena current
     (machine.trans call.machine) (by have := arena.safe.1; omega) endPtr
 

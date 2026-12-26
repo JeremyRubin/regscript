@@ -28,7 +28,7 @@ variable {l : Site} {sel : UInt8} {left right mid stop pos compact source : Nat}
   {yes : Bool} {rest body : List UInt8} {z : RAM}
 
 def currentOrdinal (v : Registers) (m : RAM) :=
-  if readLE m 1 (v 10+73) = 0 then none else some (readLE m 1 (v 10+72))
+  if readLE m 1 (v 10+65) = 0 then none else some (readLE m 1 (v 10+64))
 
 theorem ExecCall.branchRead (call : ExecCall v w site owner)
     (args : TableArgs domain v w) (same : Outside w a m) :
@@ -40,14 +40,14 @@ theorem ExecCall.branchRead (call : ExecCall v w site owner)
 theorem ExecCall.branchWrites (call : ExecCall v w site owner)
     (args : TableArgs domain v w) (same : Outside w a m) (small : n < 36) :
     let out := Conditional.branchState w n len mid stop yes a
-    ∀ k, (k < v 2-256 ∨ v 2 ≤ k) → (k < v 2+10096 ∨ v 2+10556 ≤ k) → out k = m k := by
+    ∀ k, (k < v 2-288 ∨ v 2 ≤ k) → (k < v 2+10096 ∨ v 2+10556 ≤ k) → out k = m k := by
   have := args.sp
   have := call.reader
   intro out k sp fields
   exact (Conditional.branchState.keep small (by omega)).trans (same k (by omega) (by omega))
 
 theorem Instruction.environment
-    (step : Instruction text domain s v w caller pc m site start owner program count 0x1b078 bytes
+    (step : Instruction text domain s v w caller pc m site start owner program count 0x19188 bytes
       work calls cur fs 0x53 (sel::bs))
     (entry : DequeCaller domain v caller pc) (data : SourceOp.Data bytes) :
     Conditional.Environment domain w m (currentOrdinal v m) := by
@@ -64,8 +64,8 @@ theorem Instruction.environment
   have := data.size
   refine ⟨by omega, ?_⟩
   intro a same t machine output
-  change t 12 = w 2-80-80+8 at output
-  have eq (k n : Nat) (bound : k+n ≤ 360) :
+  change t 12 = w 2-112+56 at output
+  have eq (k n : Nat) (bound : k+n ≤ 352) :
       readLE a n (t 10+k) = readLE m n (v 10+k) := by
     rw [machine, step.call.machine]
     exact read_same _ _ (fun i lo hi => same i (by omega) (by omega))
