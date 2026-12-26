@@ -295,6 +295,55 @@ end
 
 end ZstdOp
 
+namespace ZstdOp
+
+open WordEncoding (Byte)
+open Classical in
+/-- Public decoder entry with raw or repeated literals and a compressed
+    literal-length table. The size or sequence header can reject first.
+    Otherwise the wire FSE result determines whether to return false to
+    the public caller or resume with the installed table and exact tail. -/
+theorem zstdDirectFse {domain : Nat → Prop} {s : Cpu} {v : Registers} {m : RAM}
+    {pc n tag : Nat} {f : RunForm} {head mode : Byte} {tail data : List Byte}
+    (entry : Ready s v (ptr 6551)) (ram : Covers s m domain) (link : v 1 = address pc)
+    (h : LiteralEntry domain v m (f.header tag n ++ (data ++ head::tail)))
+    (space : DirectStorage domain v m) (plain : tag ≤ 1) (fits : n < f.capacity)
+    (payload : data.length = if tag = 0 then n else 1) (many : head.toNat ≠ 0)
+    (present : tail[Block.directExtra head]? = some mode) (compressed : mode.toNat/64 = 2) :
+    let body := f.header tag n ++ (data ++ head::tail)
+    let decoded := if v 14 < body.length ∨ Block.badSequence (v 14-n) head tail then none
+      else Zstd.wireReadFse Zstd.bitRead (Block.directTail head tail) 9 36
+    Link.ThroughFills text domain (DirectFseResult domain v m pc decoded) s := by
+  intro body
+  dsimp only
+  split
+  · next bad =>
+    rcases bad with large | malformed
+    · have invalid : prefixResult (v 11) (sizeField (v 14) ++ body) ≠ v 14 := by
+        have := h.space
+        have := h.dataAbove
+        have := h.size
+        rw [(sizeField.shape h.small).result h.small (by omega) (by omega), if_neg (by omega)]
+        omega
+      apply (zstdMismatch entry ram link h.toDirectEntry h.source invalid).map
+      rintro back ⟨_,r,_,kept,status,done⟩
+      exact ⟨_,r,_,kept,status,done⟩
+    apply (zstdMalformedSequence entry ram link h plain fits payload many malformed).map
+    rintro back ⟨r,z,kept,status,done⟩
+    exact ⟨_,r,z,kept,status,done⟩
+  next good =>
+    have size : body.length ≤ v 14 := by omega
+    apply Link.ThroughFills.bind (zstdToFirst entry ram h space plain fits payload many
+      present size (mt Or.inr good))
+    rintro back ⟨w,u,t,a,ctx,byte,suffix,hit⟩
+    obtain ⟨_,run⟩ := Block.first_fse_agrees hit ctx.input ctx.call.link ctx.first
+      (by rw [byte,compressed]) ctx.present ctx.layout.space
+      (initial := Array.replicate 512 0) (by simp) ctx.layout.rom ctx.layout.away
+    rw [suffix] at run
+    exact run.map fun _ reply => ctx.finish h.toDirectEntry link reply
+
+end ZstdOp
+
 run_cmd auditExecution (allowPlatform := true)
 
 end RegScript.RV64.SailProof
