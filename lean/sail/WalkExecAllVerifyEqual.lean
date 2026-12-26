@@ -32,7 +32,7 @@ theorem BaseHandler.verifyEqual {rhs : ReleaseEqualFields.Right}
       st s a z work calls cursor w)
     (before : BeforeArgs e.v m a)
     (initial : BaseEntry e sites.base k pos b rhs.wire rest s w t q m (Batch.unitCost work) (calls+1))
-    (invoke : BaseInvoke e.domain t u (e.start+356) (sites.base+259) (t 13) m)
+    (invoke : BaseInvoke e.domain t u (e.start+248) (sites.base+272) (t 13) m)
     (hit : Link.AtPC e.text e.domain s fuel sites.source u m) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s
       (verifyEqualResult k.ids.head? b rhs (dispatchState st))
@@ -51,15 +51,15 @@ theorem BaseHandler.verifyEqual {rhs : ReleaseEqualFields.Right}
       ⟨m, before.control.range, failed.free finish.status finish.exit finish.image⟩)
   | some xs =>
     rw [value] at left
-    obtain ⟨p, r, _, _, same, live, one, packed, input, ptr, len, span, clear, apart, away,
+    obtain ⟨p, r, _, _, same, live, one, input, ptr, len, span, clear, apart, away,
       small, back⟩ := left
-    obtain ⟨mapped, above, _, wire⟩ := initial.readerSpace entry handler.space
+    obtain ⟨mapped, above, room, wire⟩ := initial.readerSpace entry handler.space
     have bound := initial.state.driver.bounds.2
     simp only [Scope.reader] at bound
     have := initial.state.driver.data.bytes.range
     have := initial.active.stack.top
     obtain ⟨mem, n, v, writes, tail, active, right⟩ :=
-      BaseOp.EqualRead.run rhs code handler.links.leaf takeLeaf back live one packed mapped
+      BaseOp.EqualRead.run rhs code handler.links.leaf takeLeaf back live one room mapped
         initial.header above initial.wire (by omega) (by omega) wire input
     have keep (i : Nat) (outside : i < BaseOp.base t ∨ t 2 ≤ i)
         (rd : i < t 11+16 ∨ t 11+24 ≤ i) : mem i = m i :=

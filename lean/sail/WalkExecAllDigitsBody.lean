@@ -30,9 +30,7 @@ theorem BaseHandler.digits
   obtain ⟨hi, tail, u, fuel, rfl, size, active, _, _, high, hit⟩ := ready
   obtain ⟨lo, off, rfl⟩ : ∃ lo off, tail = [lo, off] := by
     change tail.length = 2 at size
-    match tail with
-    | [x,y] => exact ⟨x, y, rfl⟩
-    | [] | [_] | _::_::_::_ => simp only [List.length_cons, List.length_nil] at size; omega
+    exact ⟨_, _, List.eq_getElem_of_length_eq_two tail size⟩
   have len : pos+1+([hi,lo,off]++rest).length = pos+4+rest.length := by
     change pos+1+(hi::lo::off::rest).length = pos+4+rest.length
     simp only [List.length_cons]

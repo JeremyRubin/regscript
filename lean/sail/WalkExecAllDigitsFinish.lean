@@ -21,7 +21,7 @@ variable {e : Main} {k : Scope} {st : State} {s : Cpu} {w t u : Registers} {m : 
 
 theorem baseStatus {ok : Bool} (links : BaseReads e.text e.bytes e.addr e.start base byte)
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
-    (answer : PolicyOp.Answer e.text e.domain s t (e.start+356) m ok) :
+    (answer : PolicyOp.Answer e.text e.domain s t (e.start+248) m ok) :
     AtStatus e.text e.domain s e.v e.caller e.pc m e.site e.owner (stepStatus ok.toNat) := by
   obtain ⟨_, _, kept, status, done⟩ := answer
   rw [← status]
@@ -32,7 +32,7 @@ theorem WriteState.failBase
     (control : ControlCode e.text e.bytes e.addr e.site e.start site policy take reader)
     (links : BaseReads e.text e.bytes e.addr e.start base byte)
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
-    (answer : PolicyOp.Answer e.text e.domain s t (e.start+356) m false) :
+    (answer : PolicyOp.Answer e.text e.domain s t (e.start+248) m false) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s none
       (e.live (invariant e (Cells e lengths storage)) k pos rest) := by
   have status := baseStatus links caller answer
@@ -46,25 +46,24 @@ theorem WriteState.finishBase {offset : Nat}
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (links : BaseReads e.text e.bytes e.addr e.start base byte)
     (write : StepWriter e lengths storage writer)
-    (store : BaseOp.DigitsWrite (loadLinked e.text 0) base writer)
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (args : BaseArgs e.v t e.start b) (fits : xs.length ≤ 520)
     (inside : offset + xs.length ≤ 1648)
-    (call : BaseOp.Write e.text e.domain s t u (e.start+356) writer (base+517) m
+    (call : BaseOp.Write e.text e.domain s t u (e.start+248) writer (base+423) m
       (BaseOp.base t+offset) xs) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s (writeValue st b xs)
       (e.live (invariant e (Cells e lengths storage)) k pos rest) := by
   have := args.sp
   have := call.sp
   have := call.stack.top
-  have invoke : WriteCall e s u m writer (base+517) (b.toNat%16) (BaseOp.base t+offset) xs :=
+  have invoke : WriteCall e s u m writer (base+423) (b.toNat%16) (BaseOp.base t+offset) xs :=
     ⟨call.fits, call.link, call.arg.trans args.machine, call.dst.trans args.dst,
       call.ptr, call.len, call.value, call.hit⟩
   have source : WriterSource e u (BaseOp.base t+offset) xs := fun _ => .inl (by omega)
   apply WriteOutcome.finish (write ready invoke (by omega) source fits) control entry
   intro back r ok returned spills kept
   exact baseStatus links (caller.keep spills)
-    (store.finish links.entry.toLayout control.finish.image call returned
+    (BaseOp.Write.finish links.entry.toLayout control.finish.image call returned
       (fun i lo hi => kept i lo (by omega)))
 
 end

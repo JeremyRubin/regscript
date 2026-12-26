@@ -35,8 +35,8 @@ theorem BaseHandler.writeReduction
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (abi : BaseArgs e.v t e.start b)
     (mapped : Mapped e.domain 1648 (BaseOp.base t))
-    (hit : Link.AtPC e.text e.domain s fuel (sites.base+809) u m)
-    (active : BaseOp.ByteCaller e.domain t u (e.start+356) m)
+    (hit : Link.AtPC e.text e.domain s fuel (sites.base+589) u m)
+    (active : BaseOp.ByteCaller e.domain t u (e.start+248) m)
     (value : u 14 = total) (flag : u 10 = flags.toNat) (bound : total < 2^32) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s
       ((uintOutput total (flags.toNat%8+1)).bind (writeValue st b))
@@ -56,7 +56,7 @@ theorem BaseHandler.writeReduction
     obtain ⟨addr, size, borrow, next⟩ := out
     obtain ⟨_, call⟩ := store.prepare image next held addr size borrow
     rw [if_pos ⟨Nat.succ_pos _, width, fits⟩, Option.bind_some]
-    exact current.finishBase handler.control entry handler.links write store saved abi
+    exact current.finishBase handler.control entry handler.links write saved abi
       (offset := 1568) (xs := VM.bigEndian total (flags.toNat%8+1))
       (by simp only [VM.bigEndian, List.length_map, List.length_reverse, List.length_range]; omega)
       (by simp only [VM.bigEndian, List.length_map, List.length_reverse, List.length_range]; omega)

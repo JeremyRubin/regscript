@@ -32,7 +32,7 @@ theorem BaseHandler.rejectBase
     (before : BeforeArgs e.v m a)
     (initial : BaseEntry e sites.base k pos b args rest s w t q m (Batch.unitCost work) (calls+1))
     (same : ∀ i, (i < BaseOp.base t ∨ t 2 ≤ i) → (i < t 11+16 ∨ t 11+24 ≤ i) → h i = m i)
-    (answer : PolicyOp.Answer e.text e.domain s t (e.start+356) h false) :
+    (answer : PolicyOp.Answer e.text e.domain s t (e.start+248) h false) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s none
       (e.live (invariant e (Cells e lengths storage)) k (pos+1+args.length) rest) := by
   have := initial.abi.sp
@@ -60,8 +60,8 @@ theorem BaseHandler.joinFields
     (same : ∀ i, (i < BaseOp.base t ∨ t 2 ≤ i) → (i < t 11+16 ∨ t 11+24 ≤ i) → h i = m i)
     (input : OperandReader (t 11) (e.caller 11+(e.activation.origin e.dir))
       (pos+1+([l,r,shift,width]++rest).length) h (shift::width::rest))
-    (hit : Link.AtPC e.text e.domain s fuel (sites.base+184) u h)
-    (active : BaseOp.ByteCaller e.domain t u (e.start+356) h)
+    (hit : Link.AtPC e.text e.domain s fuel (sites.base+180) u h)
+    (active : BaseOp.ByteCaller e.domain t u (e.start+248) h)
     (one : u 10 = 1)
     (high : BaseSpan e t h 536 p xs) (low : BaseSpan e t h 16 i ys) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s

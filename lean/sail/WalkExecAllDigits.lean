@@ -35,11 +35,11 @@ theorem BaseHandler.digitsSource
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (abi : BaseArgs e.v t e.start b)
     (mapped : Mapped e.domain 1648 (BaseOp.base t))
-    (active : BaseOp.ByteCaller e.domain t u (e.start+356) m)
+    (active : BaseOp.ByteCaller e.domain t u (e.start+248) m)
     (target : u 10 = t 10) (out : u 12 = BaseOp.base t+16)
-    (input : SourceOp.Args u (sites.base+241) (hi.toNat/2).toUInt8)
-    (high : readLE m 1 (BaseOp.base t+536) = hi.toNat)
-    (low : readLE m 1 (BaseOp.base t+1566) = lo.toNat)
+    (input : SourceOp.Args u (sites.base+235) (hi.toNat/2).toUInt8)
+    (high : readLE m 1 (BaseOp.base t+1583) = hi.toNat)
+    (low : readLE m 1 (BaseOp.base t+1567) = lo.toNat)
     (offset : readLE m 1 (BaseOp.base t+1568) = off.toNat)
     (hit : Link.AtPC e.text e.domain s fuel sites.source u m) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s
@@ -63,7 +63,7 @@ theorem BaseHandler.digitsSource
   | none =>
     rw [value] at src
     exact ready.failBase handler.control handler.links caller
-      (code.missing handler.links.code layout image active src)
+      (code.missing layout image active src)
   | some xs =>
     rw [value] at src
     obtain ⟨p, _, back, borrow, clear, apart, _, small⟩ := src
@@ -85,7 +85,7 @@ theorem BaseHandler.digitsSource
     obtain ⟨r, _, same, call⟩ := result
     obtain ⟨current, saved⟩ := handler.charge (args := [hi,lo,off]) (rest := rest) paid ready
       read caller abi (cost := f.count) (Nat.le_of_not_gt (fun short => valid (.inr short))) same
-    exact current.finishBase handler.control entry handler.links write code.store saved abi
+    exact current.finishBase handler.control entry handler.links write saved abi
       (xs := digitsOutput xs off.toNat f.width.toNat f.count)
       (by
         rw [digitsOutput.length]
