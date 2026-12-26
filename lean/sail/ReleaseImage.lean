@@ -24,6 +24,12 @@ import Zstd.Huffman.Finish
 import Zstd.Resident.Guard
 import Zstd.Resident.Reject
 import Zstd.Paged.Size
+import Zstd.Paged.Entry
+import Zstd.Paged.MatchRoute
+import Zstd.Paged.LiteralCoded
+import Zstd.Paged.LiteralPlain
+import Zstd.Paged.Advance
+import Zstd.Paged.AdvanceVerifier
 import Zstd.Huffman.Canonical
 import Zstd.Sequence.Command
 import Zstd.Sequence.IterStart
