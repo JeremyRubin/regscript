@@ -1,3 +1,4 @@
+import WalkDequeState
 import WalkExplicitOutcome
 
 /-! The split stack adjustment, reader initialization and pool clear
@@ -20,10 +21,6 @@ open CSource.Charge
 variable {domain : Nat → Prop} {v w t caller : Registers} {s : Cpu} {m a : RAM}
   {text bytes : List Nat} {site fuel pc addr workspace : Nat}
   {program : List UInt8} {work : Work}
-
-def dequeView (caller : Registers) :=
-  let bottom := caller 2-22576
-  put (put caller 2 bottom) 12 (bottom+10560)
 
 def pushedRegs (op : Alu) (caller : Registers) :=
   put caller 2 (op.plus (caller 2) (2^64-2032))
@@ -53,7 +50,7 @@ structure DequeStart (code : List Insn) (site : Nat) : Prop where
   call : Replay.callTarget code (site-332) = some (address 49153)
   link : site-332+2 = site-330
   install : ∀ op w, runSegment code op 1 (site-330) w =
-    .write 8 (op.plus (w 8) 352) (w 18) (.tail (address (site-329)) w)
+    .write 8 (op.plus (w 8) 344) (w 18) (.tail (address (site-329)) w)
 
 def dequeSaved (v caller : Registers) (m : RAM) :=
   applyStores (Spill.saves caller (v 2+20544) dequeSlots) m
@@ -68,7 +65,7 @@ def dequeCleared (v caller : Registers) (m : RAM) :=
   Link.fillBytes (dequeReader v caller m) (poolBase v) 0 1880
 
 def dequeInstalled (v caller : Registers) (m : RAM) :=
-  storeLE (dequeCleared v caller m) 8 (v 10+352) (poolBase v)
+  storeLE (dequeCleared v caller m) 8 (v 10+344) (poolBase v)
 
 end Preflight
 

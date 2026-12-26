@@ -35,7 +35,7 @@ structure AtBanks (domain : Nat → Prop) (v w caller : Registers) (pc : Nat) (m
   args : TableArgs domain v w
   bounds : FieldBounds domain v origin program.length
   pointer : Cell domain v m 8 (v 10) workspace
-  room : workspace+2046 < 2^64
+  room : workspace+1066 < 2^64
   data : BankState domain v m program origin addr bytes hdr.routines
   cursors : readLE m 4 (v 2+9736) = 0
   high : v 2+22576 ≤ v 10

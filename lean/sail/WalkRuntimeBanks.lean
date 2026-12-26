@@ -49,7 +49,7 @@ structure BankStorage (v : Registers) (m : RAM) (banks : List Bank) (used : Nat)
   size : readLE m 4 (v 2+9732) = arenaBytes banks used
   limit : used ≤ 520000
   lengths : if banks = [] then
-      v 2+22576 ≤ v 10 ∧ readLE m 8 (v 2+9744) = readLE m 8 (v 10)+2046
+      v 2+22576 ≤ v 10 ∧ readLE m 8 (v 2+9744) = readLE m 8 (v 10)+1066
     else readLE m 8 (v 2+9744) = 0
 
 theorem BankCells.keep (data : BankCells v m i bank)

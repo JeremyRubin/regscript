@@ -41,7 +41,7 @@ theorem Loaded.afterScan (data : Loaded domain v m program origin addr bytes dir
     Loaded domain v a program origin addr bytes dir := by
   have := facts.cursors
   have := facts.routines
-  have ptr : Cell domain v a 8 (v 10+352) (poolBase v) :=
+  have ptr : Cell domain v a 8 (v 10+344) (poolBase v) :=
     ⟨data.machine.toRegion, (read_same _ _
       (same.external facts.routines data.machine.toRegion data.poolExternal)).trans data.machine.read⟩
   refine ⟨⟨⟨data.sourceAt same facts.routines, data.endPtr, data.programAt, data.constants, ptr,
