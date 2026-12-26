@@ -17,11 +17,11 @@ variable {domain : Nat → Prop} {v w u t : Registers} {s : Cpu} {m a z : RAM}
 
 private theorem Code.upperStep
     (code : Code (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+185) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+237) w m)
     (data : Tag domain v w pc m id op pool p len (len-(upper::bs).length) tag)
     (wire : Mapped domain len p)
     (input : OperandReader (v 11) p len m (upper::bs)) :
-    Link.AtPC text domain s (fuel+1+7) (start+193) (readUpper rv w upper.toNat)
+    Link.AtPC text domain s (fuel+1+7) (start+245) (readUpper rv w upper.toNat)
       (OperandReader.advance (v 11) len (upper::bs) 1 m) := by
   let pos := len-(upper::bs).length
   let a := OperandReader.advance (v 11) len (upper::bs) 1 m
@@ -31,16 +31,16 @@ private theorem Code.upperStep
   have := input.fits
   have := input.remaining
   have := input.separate
-  have old : w 14+1 = pos := data.before
+  have old : w 12+1 = pos := data.before
   have earlier : pos < len := by unfold pos; simp only [List.length_cons] at *; omega
   have branch := code.checkUpper w
   rw [data.after, data.limit, if_neg (Nat.ne_of_lt earlier)] at branch
   have next := hit.then_tail image (by decide) branch
-  have add : rv.plus (w 14) 2 = pos+1 := by
-    change (w 14 + 2) % 2^64 = _
+  have add : rv.plus (w 12) 2 = pos+1 := by
+    change (w 12 + 2) % 2^64 = _
     rw [Nat.mod_eq_of_lt (by omega)]
     omega
-  exact show Link.AtPC text domain s (fuel+1+7) (start+193) u a from by
+  exact show Link.AtPC text domain s (fuel+1+7) (start+245) u a from by
     apply next.then_segment image (by decide)
     rw [code.upper, data.reader, data.ptr, data.after, add,
       show rv.plus (v 11) 16 = v 11+16 from Nat.mod_eq_of_lt (by omega),
@@ -58,13 +58,13 @@ private theorem upperLive (w : Registers) (upper : Nat) (data : Live domain v w 
   exact data
 
 private theorem upperFields (alu : Alu) (w : Registers) (n : Nat) :
-    readUpper alu w n 12 = alu.left (alu.plus (w 12) (2^64-176)) 32 ∧
-    readUpper alu w n 11 = alu.left n 3 := ⟨rfl, rfl⟩
+    readUpper alu w n 14 = alu.left (alu.plus (w 9) (2^64-176)) 32 ∧
+    readUpper alu w n 12 = alu.left n 3 := ⟨rfl, rfl⟩
 
-private theorem upperValue (w : Registers) (upper : UInt8) (value : w 12 = tag.toNat)
+private theorem upperValue (w : Registers) (upper : UInt8) (value : w 9 = tag.toNat)
     (range : 240 ≤ tag.toNat ∧ tag.toNat ≤ 247) :
-    readUpper rv w upper.toNat 12 = rv.left (64+(tag.toNat-240)) 32 ∧
-    readUpper rv w upper.toNat 11 = 8*upper.toNat := by
+    readUpper rv w upper.toNat 14 = rv.left (64+(tag.toNat-240)) 32 ∧
+    readUpper rv w upper.toNat 12 = 8*upper.toNat := by
   obtain ⟨low, high⟩ := upperFields rv w upper.toNat
   rw [low, high, value]
   constructor
@@ -77,7 +77,7 @@ private theorem upperValue (w : Registers) (upper : UInt8) (value : w 12 = tag.t
 theorem Code.extended
     (code : Code (loadLinked text 0) start)
     (write : StoreCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+185) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+237) w m)
     (data : Tag domain v w pc m id op pool p len (len-(upper::bs).length) tag)
     (range : 240 ≤ tag.toNat ∧ tag.toNat ≤ 247)
     (above : v 2 ≤ v 11) (wire : Mapped domain len p)

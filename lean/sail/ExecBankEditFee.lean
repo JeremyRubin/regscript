@@ -24,7 +24,7 @@ structure EditFeeCode (code : List Insn) (start site machine input : Nat) : Prop
   fee : ∀ op w, runSegment code op 4 site w =
     .read 4 (op.plus (w machine) 20) fun left =>
       let t := editBalance op w (w input) left
-      if t 11 < t 12 then .tail (address (start+52)) t else .tail (address (site+4)) t
+      if t 11 < t 12 then .tail (address (start+71)) t else .tail (address (site+4)) t
   pay : ∀ op w, runSegment code op 5 (site+4) w =
     .read 4 (op.plus (w machine) 16) fun spent =>
       let t := BaseOp.Join.debit op w spent
@@ -70,7 +70,7 @@ theorem EditFeeCode.run (code : EditFeeCode (loadLinked text 0) start site machi
     exact .put_reg _ _ _ rfl
   have source : r machine = v 10 := by rcases valid with rfl | rfl <;> exact arg
   have next : Link.AtPC text domain s (fuel+4)
-      (if work.remaining.toNat < VM.units len then start+52 else site+4) r m := by
+      (if work.remaining.toNat < VM.units len then start+71 else site+4) r m := by
     apply hit.then_segment image (by decide)
     rw [code.fee, arg, size, show rv.plus (v 10) 20 = v 10+20 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun i lo hi => data.mapped i (by omega) (by omega)) data.left ?_
