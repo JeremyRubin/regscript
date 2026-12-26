@@ -9,6 +9,9 @@ import ZstdFseWireReject
 import Zstd.Build.DirectModes
 import Zstd.Build.DirectSymbol
 import Zstd.Build.Observe
+import Zstd.Huffman.Direct
+import Zstd.Huffman.Nibbles
+import Zstd.Huffman.FseCall
 import Zstd.Sequence.Command
 import Zstd.Sequence.IterStart
 import Zstd.Sequence.Iterate
