@@ -14,20 +14,21 @@ set_option maxHeartbeats 500000
 variable {input : ByteArray} {base pos : Nat} {w t u : Registers} {m : RAM}
 
 /-- At the threshold test, the next byte address is temporarily in x24. -/
-private def afterLow (t : Registers) :=
+def afterLow (t : Registers) :=
   put (put (put t 21 (t 24)) 18 (valueRest t)) 30 (pendingBits t)
 
-private theorem Frequency.lowWire (f : Frequency w m t u) (h : BitCursor input base pos w m) :
+theorem FieldReady.lowWire (field : FieldReady w m t) (v : ValueInput t)
+    (h : BitCursor input base pos w m) :
     valueLow t = bitRead input pos (t 22) ∧ BitCursor input base (pos + t 22) (afterLow t) m := by
-  obtain ⟨_,low,rest⟩ := h.read f.field.size (width := t 22) (by rw [← f.field.available]; exact f.input.ready)
-  rw [← f.field.word] at low rest
-  rw [← f.field.available] at rest
-  refine ⟨by rwa [valueLow,radix,← f.input.width],?_⟩
-  apply h.advance (t := afterLow t) f.field.size f.field.next f.field.left _ f.input.pending
+  obtain ⟨_,low,rest⟩ := h.read field.size (width := t 22) (by rw [← field.available]; exact v.ready)
+  rw [← field.word] at low rest
+  rw [← field.available] at rest
+  refine ⟨by rwa [valueLow,radix,← v.width],?_⟩
+  apply h.advance (t := afterLow t) field.size field.next field.left _ v.pending
   · change valueRest t = _
-    rwa [valueRest,radix,← f.input.width]
+    rwa [valueRest,radix,← v.width]
   · change pendingBits t + t 22 = _
-    rw [pendingBits,Nat.sub_add_cancel f.input.ready,f.field.available]
+    rw [pendingBits,Nat.sub_add_cancel v.ready,field.available]
 
 private theorem Frequency.payloadWire (f : Frequency w m t u) :
     valueBytes t ≤ t 9 ∧ pendingBits t + 8 * valueBytes t = valueBits t ∧
@@ -92,7 +93,7 @@ theorem Frequency.wire (f : Frequency w m t u) (h : BitCursor input base pos w m
     let stop := pos + width + more.toNat
     stop ≤ 8 * input.size ∧ valueLow t = low ∧ valueExtra t m = (extra != 0) ∧
       u 23 = ZstdFse.readCount (w 19) low (extra != 0) ∧ BitCursor input base stop u m := by
-  obtain ⟨low,after⟩ := f.lowWire h
+  obtain ⟨low,after⟩ := f.field.lowWire f.input h
   obtain ⟨bound,extra,done⟩ := f.extraWire after
   have rem : t 19 = w 19 := by apply f.field.kept <;> decide
   have more : decide (threshold (w 19) ≤ valueLow t) = decide (NeedsExtra t) := by

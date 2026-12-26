@@ -24,7 +24,7 @@ private theorem forwardEq (bound : pos + n ≤ 8 * input.size) :
   rw [Nat.mul_comm] at bound
   simp [forward,guard,bound]
 
-private theorem wireStep (live : 0 < t 19) (room : counts.size < w 14)
+theorem wireStep (live : 0 < t 19) (room : counts.size < w 14)
     (fuel : Nat) (value : Nat) :
     let width := (t 19+1).log2
     let low := bitRead input pos width
@@ -60,7 +60,7 @@ private theorem wireStep (live : 0 < t 19) (room : counts.size < w 14)
   simp only [if_neg yes,← val]
   <;> rfl
 
-private theorem Iteration.wire (step : Iteration domain w m t a r u v)
+theorem Iteration.wire (step : Iteration domain w m t a r u v)
     (acc : Accounts w t a counts) (cursor : BitCursor input base pos t a)
     (apart : sp w+120 ≤ base ∨ base + input.size ≤ sp w) (fuel : Nat) :
     ∃ last, BitCursor input base last v (storedFrequency u a) ∧
