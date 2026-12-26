@@ -72,16 +72,19 @@ theorem Frequency.value (f : Frequency t a r u) :
   have rem : r 19 = t 19 := by apply f.field.kept <;> decide
   rw [f.out.value,rem]
 
+def ReadFault (t : Registers) (a : RAM) :=
+  FieldShort t ∨ ∃ r, FieldReady t a r ∧ ValueInput r ∧ ValueShort r
+
 theorem LoopState.read (h : LoopState domain w m t a (t 13)) (live : 0 < t 19)
     (hit : Link.AtPC text domain s fuel (9011+68) t a) :
     ∃ n pc u, n ≤ 84 ∧ Link.AtPC text domain s (fuel+n) (9011+pc) u a ∧
-      (((pc = 20 ∨ pc = 21 ∧ u 11 = 0) ∧ Fixed w u) ∨
+      (((pc = 20 ∨ pc = 21 ∧ u 11 = 0) ∧ Fixed w u ∧ ReadFault t a) ∨
         (pc = 152 ∧ LoopState domain w m u a (u 13) ∧ ∃ r, Frequency t a r u)) := by
   obtain ⟨j,r,bj,check⟩ := zstdFseField hit h.masks live h.small h.pos h.fits h.mapped h.cached h.bits
   by_cases short : FieldShort t
   · rw [if_pos short] at check
     exact ⟨j,20,r,by omega,check.2,.inl ⟨.inl rfl,h.fixed.afterRead
-      (fun i _ b _ _ e f g _ _ => check.1 i b e f g)⟩⟩
+      (fun i _ b _ _ e f g _ _ => check.1 i b e f g),.inl short⟩⟩
   rw [if_neg short] at check
   obtain ⟨field,ready⟩ := check
   have input := field.input h live
@@ -94,7 +97,8 @@ theorem LoopState.read (h : LoopState domain w m t a (t 13)) (live : 0 < t 19)
   by_cases missing : ValueShort r
   · rw [if_pos missing] at out done
     exact ⟨j+k,21,u,by omega,by rw [← Nat.add_assoc]; exact done,
-      .inl ⟨.inr ⟨rfl,out.zero⟩,h.fixed.afterRead (field.join out.kept)⟩⟩
+      .inl ⟨.inr ⟨rfl,out.zero⟩,h.fixed.afterRead (field.join out.kept),
+        .inr ⟨r,field,input,missing⟩⟩⟩
   rw [if_neg missing] at out done
   exact ⟨j+k,152,u,by omega,by rw [← Nat.add_assoc]; exact done,
     .inr ⟨rfl,h.afterValue field input missing out,r,field,input,missing,out⟩⟩

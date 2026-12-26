@@ -31,10 +31,15 @@ structure BuilderInput (domain : Nat → Prop) (w : Registers) (m : RAM)
   enough : 2 ≤ z 14
   trace : ∃ fields, Parsed domain w m z b t (initRAM w m) fields
 
+def LateFailure (domain : Nat → Prop) (w : Registers) (m : RAM) :=
+  ∃ t, InitReady w m t ∧
+    (Aborted domain w m t (initRAM w m) ∨
+      ∃ z b fields, z 13 ≤ w 14 ∧ z 14 < 2 ∧ Parsed domain w m z b t (initRAM w m) fields)
+
 def LateResult (domain : Nat → Prop) (w : Registers) (m : RAM) (pc : Nat) (s : Cpu) :=
   ∃ n, n ≤ 7254 ∧
     ((∃ b, Returned domain s n pc w b 0 ∧
-      ∀ i, i < sp w+14 ∨ sp w+120 ≤ i → b i = initRAM w m i) ∨
+      (∀ i, i < sp w+14 ∨ sp w+120 ≤ i → b i = initRAM w m i) ∧ LateFailure domain w m) ∨
     ∃ t z b, BuilderInput domain w m t z b ∧
       Link.AtPC text domain s n 9204 (buildRegs z 9011) (committedInput z b))
 
@@ -81,15 +86,17 @@ theorem InitReady.run (ready : InitReady w m t) (h : ReaderInput domain w m)
   have entry := LoopState.initial h.frame ready h.alphabet nonempty h.fits h.mapped
   obtain ⟨n,off,z,b,steps,last,error | ⟨rfl,empty,state,trace⟩⟩ :=
     entry.distribution hit ready.live 54 (by omega)
-  · obtain ⟨bad,fixed,keep⟩ := error
+  · obtain ⟨⟨bad,fixed,keep⟩,aborted⟩ := error
     exact ⟨18+n+15,by omega,.inl ⟨b,
-      rejectLate h.frame link fixed (.ofLoop h.logOut keep) last bad,keep⟩⟩
+      rejectLate h.frame link fixed (.ofLoop h.logOut keep) last bad,keep,t,ready,.inl aborted⟩⟩
   have finish := zstd_fse_store.finish verifier_image last
   split at finish
   · have fixed : Fixed w (put z 11 2) := state.fixed.afterRead
       (fun i _ ne _ _ _ _ _ _ _ => by rw [put,if_neg ne])
+    obtain ⟨fields,parsed⟩ := trace
     exact ⟨18+n+2+15,by omega,.inl ⟨b,
-      rejectLate h.frame link fixed (.ofLoop h.logOut state.keep) finish (.inl rfl),state.keep⟩⟩
+      rejectLate h.frame link fixed (.ofLoop h.logOut state.keep) finish (.inl rfl),state.keep,t,ready,
+      .inr ⟨z,b,fields,by rw [← state.alphabet]; exact state.count,by assumption,parsed⟩⟩⟩
   next enough =>
     have := h.frame.top
     have := h.frame.fits 2

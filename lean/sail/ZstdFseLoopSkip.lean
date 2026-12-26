@@ -22,6 +22,14 @@ inductive SkipRun : Registers → RAM → Registers → Prop where
   | more {w a t v} (out : SkipResult w a t) (next : skipExit w a = 166)
       (tail : SkipRun t a v) : SkipRun w a v
 
+/-- A rejected run either exhausts its input or skips past the last
+    usable symbol. Each preceding skip of three is retained. -/
+inductive SkipFault : Registers → RAM → Prop where
+  | bounds {w a} (last : skipExit w a = 20) : SkipFault w a
+  | short {w a} (last : skipExit w a = 21) : SkipFault w a
+  | more {w a t} (out : SkipResult w a t) (next : skipExit w a = 166)
+      (tail : SkipFault t a) : SkipFault w a
+
 variable {domain : Nat → Prop} {s : Cpu} {w t u : Registers} {m a : RAM} {fuel : Nat}
 
 private theorem LoopState.skipInput (h : LoopState domain w m t a (t 22)) :
@@ -62,7 +70,7 @@ theorem LoopState.repeatSkip (h : LoopState domain w m t a (t 22))
     (hit : Link.AtPC text domain s fuel (9011+166) t a) (live : 0 < t 19)
     (k : Nat) (bound : 53 < t 22+k) :
     ∃ n pc u, n ≤ 17*k+2 ∧ Link.AtPC text domain s (fuel+n) (9011+pc) u a ∧
-      (((pc = 20 ∨ (pc = 21 ∧ u 11 = 0)) ∧ Fixed w u) ∨
+      (((pc = 20 ∨ (pc = 21 ∧ u 11 = 0)) ∧ Fixed w u ∧ SkipFault t a) ∨
         (LoopState domain w m u a (u 13) ∧ t 22 ≤ u 13 ∧
           u 19 = t 19 ∧ u 14 = t 14 ∧ SkipRun t a u ∧ n ≤ 17 * (u 13 - t 22) + 19 ∧ pc = 68)) := by
   induction k generalizing t fuel with
@@ -74,8 +82,8 @@ theorem LoopState.repeatSkip (h : LoopState domain w m t a (t 22))
     obtain ⟨u, out, step⟩ := zstdFseSkip hit h.skipInput
     have fixed := h.fixed.afterLoop out.stable
     rcases skipExit_cases t a with reject | short | ok
-    · exact ⟨17, _, u, by omega, step, .inl ⟨.inl reject, fixed⟩⟩
-    · exact ⟨17, _, u, by omega, step, .inl ⟨.inr ⟨short, out.reject short⟩, fixed⟩⟩
+    · exact ⟨17, _, u, by omega, step, .inl ⟨.inl reject, fixed, .bounds reject⟩⟩
+    · exact ⟨17, _, u, by omega, step, .inl ⟨.inr ⟨short, out.reject short⟩, fixed, .short short⟩⟩
     have next := out.success ok
     have state := h.afterSkip out next
     have rem := out.remaining
@@ -94,7 +102,7 @@ theorem LoopState.repeatSkip (h : LoopState domain w m t a (t 22))
     refine ⟨17+n, pc, r, by omega, ?_, ?_⟩
     · rw [← Nat.add_assoc]; exact tail
     rcases result with bad | ⟨post, count, left, nz, run, cost, exit⟩
-    · exact .inl bad
+    · exact .inl ⟨bad.1, bad.2.1, .more out more bad.2.2⟩
     exact .inr ⟨post, by omega, left.trans rem, nz.trans nonzero, .more out more run, by omega, exit⟩
 
 end

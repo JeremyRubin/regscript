@@ -17,13 +17,16 @@ set_option maxHeartbeats 1500000
 def StoredStep (t : Registers) (a : RAM) (u : Registers) : Prop :=
   ∃ r, StoredFrequency t r ∧ (if t 23 = 1 then SkipRun r (storedFrequency t a) u else u = r)
 
+def StoreFault (t : Registers) (a : RAM) : Prop :=
+  t 23 = 1 ∧ ∃ r, StoredFrequency t r ∧ SkipFault r (storedFrequency t a)
+
 variable {domain : Nat → Prop} {s : Cpu} {w t : Registers} {m a : RAM} {fuel : Nat}
 
 theorem LoopState.store (h : LoopState domain w m t a (t 13))
     (hit : Link.AtPC text domain s fuel (9011+152) t a)
     (room : t 13 < t 15) (live : 0 < t 19) (value : t 23 ≤ t 19+1) :
     ∃ n pc u, n ≤ 934 ∧ Link.AtPC text domain s (fuel+n) (9011+pc) u (storedFrequency t a) ∧
-      (((pc = 20 ∨ (pc = 21 ∧ u 11 = 0)) ∧ Fixed w u) ∨
+      (((pc = 20 ∨ (pc = 21 ∧ u 11 = 0)) ∧ Fixed w u ∧ StoreFault t a) ∨
         (LoopState domain w m u (storedFrequency t a) (u 13) ∧ t 13 < u 13 ∧
           u 19 + (t 23 - 1 + ZstdFse.tailSlot (t 23)) = t 19 ∧
           u 14 = (if t 23 = 1 then t 14 else t 14+1) ∧
@@ -44,7 +47,7 @@ theorem LoopState.store (h : LoopState domain w m t a (t 13))
     refine ⟨n+k, pc, u, by omega, ?_, ?_⟩
     · rw [← Nat.add_assoc]; exact skip
     rcases result with bad | ⟨ready, progress, remaining, nonzero, run, cost, exit⟩
-    · exact .inl bad
+    · exact .inl ⟨bad.1, bad.2.1, zero, r, out, bad.2.2⟩
     exact .inr ⟨ready, by omega, by rw [remaining]; exact mass,
       nonzero.trans out.nonzero, by omega, ⟨r, out, by rw [if_pos zero]; exact run⟩,
       by omega, by rw [if_neg (by omega)]; exact exit⟩
