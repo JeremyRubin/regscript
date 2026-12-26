@@ -44,6 +44,8 @@ theorem zstdEnterSequences {α : Type} (read : Nat → ByteArray → Option α)
     (many : head.toNat ≠ 0)
     (reject : ∀ back, DirectFailure domain v pc back → post none back)
     (enter : ∀ {back w u t a}, DirectFirst domain v m w u t a → v 11 ≤ u 11 → u 12 ≤ v 14 →
+      Block.literalCount u (frameRAM v a) = n →
+      Block.sequenceCount u (frameRAM v a) = Block.directCount head tail →
       Link.AtPC text domain back 240 8697 t (Block.tableRAM u (frameRAM v a)) →
       Link.ThroughFills text domain (post (read (Block.modeByte u (frameRAM v a))
         (Block.llInput u (frameRAM v a)))) back) :
@@ -76,9 +78,9 @@ theorem zstdEnterSequences {α : Type} (read : Nat → ByteArray → Option α)
     rw [present,Option.bind_some]
     apply Link.ThroughFills.bind (zstdToFirst entry ram h space plain fits payload many
       present size valid)
-    rintro back ⟨w,u,t,a,ctx,byte,suffix,base,bound,hit⟩
+    rintro back ⟨w,u,t,a,ctx,byte,suffix,base,bound,literals,num,hit⟩
     rw [← suffix,← byte]
-    exact enter ctx base bound hit
+    exact enter ctx base bound literals num hit
 
 end
 

@@ -433,7 +433,7 @@ theorem zstdDirectLiteralLengths {domain : Nat → Prop} {s : Cpu} {v : Register
     Link.ThroughFills text domain (DirectFseResult domain v m pc decoded) s := by
   exact zstdEnterSequences (fun mode => sequenceTable 0 (mode/64))
     (DirectFseResult domain v m pc) entry ram link h space plain fits payload many
-    (fun _ failure => failure) (fun ctx _ _ hit => ctx.agrees h.toDirectEntry link hit)
+    (fun _ failure => failure) (fun ctx _ _ _ _ hit => ctx.agrees h.toDirectEntry link hit)
 
 end ZstdOp
 
