@@ -22,7 +22,7 @@
 
   Two spends leave zero ticks. Only one passes. Follow four bytes of
   compiled RISC-V code through both decoders, then see how the verifier
-  turns a zero from the C library into success.
+  calls the linked `memcmp` loop and turns zero into success.
 
 - [Prove a wallet spending rule](../web/proving-safety.html)
 
