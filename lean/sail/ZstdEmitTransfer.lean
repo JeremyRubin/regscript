@@ -10,7 +10,7 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 1500000
 
 variable {domain : Nat → Prop} {text : List Nat} {s : Cpu} {w t : Registers}
-  {m : RAM} {start fuel dst src kind : Nat}
+  {m : RAM} {start fuel dst src kind offset : Nat}
 
 private theorem narrow {n : Nat} (small : n ≤ 131072) : rv.right (rv.left n 32) 32 = n := by
   change slli n 32 >>> 32 = n
@@ -20,14 +20,15 @@ private theorem narrow {n : Nat} (small : n ≤ 131072) : rv.right (rv.left n 32
 theorem TransferCode.rleCall (code : TransferCode (loadLinked text 0) start)
     (entry : EntryCode (loadLinked text 0) start) (image : Link.Image text)
     (hit : Link.AtPC text domain s fuel start w m)
-    (h : Resident domain w m dst src 1) (mapped : Mapped domain 1 src)
+    (h : Resident domain w m dst src 1 offset) (mapped : Mapped domain 1 src)
     (source : w 2 ≤ src) (away : src < w 11+8 ∨ w 11+12 ≤ src)
-    (bound : dst+w 13 ≤ 2^64) (output : Mapped domain (w 13) dst) :
+    (bound : dst+offset+w 13 ≤ 2^64) (output : Mapped domain (w 13) (dst+offset)) :
     ∃ r, Fixed w r ∧ Link.FillCall domain r (start+231) ∧
-      r 10 = dst ∧ r 11 = (m src).toNat ∧ r 12 = w 13 ∧
-      Link.AtPC text domain s (fuel+37) 49153 r (advanced w m) := by
+      r 10 = dst+offset ∧ r 11 = (m src).toNat ∧ r 12 = w 13 ∧
+      Link.AtPC text domain s (fuel+37) 49153 r (advancedAt w m offset) := by
   have srcFit : src < 2^64 := h.ptr ▸ read_fits _ 8 _
-  obtain ⟨r, regs, target, mode, check⟩ := entry.selectKind image hit h
+  have := h.positive
+  obtain ⟨r, regs, target, mode, check⟩ := entry.selectKind image hit h (by omega)
   rw [if_neg (by decide)] at check
   have step := code.rle rv r
   dsimp only at step
@@ -36,18 +37,18 @@ theorem TransferCode.rleCall (code : TransferCode (loadLinked text 0) start)
   let t := put r 12 1
   let val := (m src).toNat
   let u := put (put (put (put t 11 src) 11 val) 12 (rv.left (w 13) 32)) 12 (w 13)
-  have prepared : Link.AtPC text domain s (fuel+35) (start+229) u (advanced w m) := by
+  have prepared : Link.AtPC text domain s (fuel+35) (start+229) u (advancedAt w m offset) := by
     apply next.then_segment image (k := 4) (by decide)
     rw [code.fill, show put r 12 1 9 = w 12 from regs.lit,
       show rv.plus (w 12) 0 = w 12 from Nat.mod_eq_of_lt (h.fits 12)]
     refine Link.Reaches.load (fun i lo hi => h.literals i lo (by omega)) h.ptrAfter ?_
     rw [show rv.plus src 0 = src from Nat.mod_eq_of_lt srcFit]
-    have load : readLE (advanced w m) 1 src = val := by
-      rw [readLE, advanced, store_outside _ _ _ _ _ away, h.keep src source]
+    have load : readLE (advancedAt w m offset) 1 src = val := by
+      rw [readLE, advancedAt, store_outside _ _ _ _ _ away, h.keep src source]
       simp [readLE, val]
     refine Link.Reaches.load mapped load ?_
     dsimp only
-    rw [show put r 12 1 8 = w 13 from regs.count, narrow h.size]
+    rw [show put r 12 1 8 = w 13 from regs.count, narrow (Nat.le_of_add_right_le h.size)]
     exact Link.Reaches.tail _ _ _ _
   have call := prepared.then_tail image (by decide) (Replay.direct_call code.memset _)
   refine ⟨_, ?_, ?_, ?_, rfl, rfl, call⟩
@@ -62,11 +63,11 @@ theorem TransferCode.rleCall (code : TransferCode (loadLinked text 0) start)
 theorem TransferCode.rawRoute (code : TransferCode (loadLinked text 0) start)
     (entry : EntryCode (loadLinked text 0) start) (image : Link.Image text)
     (hit : Link.AtPC text domain s fuel start w m)
-    (h : Resident domain w m dst src 0) :
-    ∃ t, Fixed w t ∧ t 10 = dst ∧ t 11 = src ∧ t 18 = 1 ∧
+    (h : Resident domain w m dst src 0 offset) (fits : dst+offset < 2^64) :
+    ∃ t, Fixed w t ∧ t 10 = dst+offset ∧ t 11 = src ∧ t 18 = 1 ∧
       Link.AtPC text domain s (fuel+32) (if w 13 ≠ 1 then start+349 else start+235)
-        t (advanced w m) := by
-  obtain ⟨r, regs, target, _, check⟩ := entry.selectKind image hit h
+        t (advancedAt w m offset) := by
+  obtain ⟨r, regs, target, _, check⟩ := entry.selectKind image hit h fits
   rw [if_pos rfl] at check
   refine ⟨_, (regs.temp 11 src rfl).copy 1, target, rfl, rfl, ?_⟩
   apply check.then_segment image (k := 3) (by decide)
@@ -79,14 +80,14 @@ theorem TransferCode.rawRoute (code : TransferCode (loadLinked text 0) start)
 theorem TransferCode.rawCall (code : TransferCode (loadLinked text 0) start)
     (entry : EntryCode (loadLinked text 0) start) (image : Link.Image text)
     (hit : Link.AtPC text domain s fuel start w m)
-    (h : Resident domain w m dst src 0) (many : w 13 ≠ 1) :
-    ∃ t, Fixed w t ∧ t 1 = address (start+354) ∧ t 10 = dst ∧ t 11 = src ∧
-      t 12 = w 13 ∧ t 18 = w 13 ∧ Link.AtPC text domain s (fuel+37) 49152 t (advanced w m) := by
-  obtain ⟨r, regs, target, base, _, route⟩ := code.rawRoute entry image hit h
+    (h : Resident domain w m dst src 0 offset) (fits : dst+offset < 2^64) (many : w 13 ≠ 1) :
+    ∃ t, Fixed w t ∧ t 1 = address (start+354) ∧ t 10 = dst+offset ∧ t 11 = src ∧
+      t 12 = w 13 ∧ t 18 = w 13 ∧ Link.AtPC text domain s (fuel+37) 49152 t (advancedAt w m offset) := by
+  obtain ⟨r, regs, target, base, _, route⟩ := code.rawRoute entry image hit h fits
   rw [if_pos many] at route
   have copy := code.copy rv r
   dsimp only at copy
-  rw [regs.count, narrow h.size, show rv.plus (w 13) 0 = w 13 from Nat.mod_eq_of_lt (h.fits 13)] at copy
+  rw [regs.count, narrow (Nat.le_of_add_right_le h.size), show rv.plus (w 13) 0 = w 13 from Nat.mod_eq_of_lt (h.fits 13)] at copy
   have ready := route.then_tail image (by decide) copy
   have call := ready.then_tail image (by decide) (Replay.direct_call code.memcpy _)
   refine ⟨_, ?_, rfl, ?_, ?_, rfl, rfl, call⟩
@@ -97,22 +98,22 @@ theorem TransferCode.rawCall (code : TransferCode (loadLinked text 0) start)
 theorem TransferCode.inlineByte (code : TransferCode (loadLinked text 0) start)
     (entry : EntryCode (loadLinked text 0) start) (image : Link.Image text)
     (hit : Link.AtPC text domain s fuel start w m)
-    (h : Resident domain w m dst src 0) (one : w 13 = 1) (mapped : Mapped domain 1 src)
+    (h : Resident domain w m dst src 0 offset) (fits : dst+offset < 2^64)
+    (one : w 13 = 1) (mapped : Mapped domain 1 src)
     (source : w 2 ≤ src) (away : src < w 11+8 ∨ w 11+12 ≤ src) :
     ∃ t, Fixed w t ∧ t 18 = w 13 ∧ Link.AtPC text domain s (fuel+35) (start+354) t
-      (storeLE (advanced w m) 1 dst (m src).toNat) := by
+      (storeLE (advancedAt w m offset) 1 (dst+offset) (m src).toNat) := by
   have srcFit : src < 2^64 := h.ptr ▸ read_fits _ 8 _
-  have dstFit : dst < 2^64 := h.base ▸ read_fits _ 8 _
-  obtain ⟨r, regs, target, base, hold, route⟩ := code.rawRoute entry image hit h
+  obtain ⟨r, regs, target, base, hold, route⟩ := code.rawRoute entry image hit h fits
   rw [if_neg (by simp [one])] at route
   refine ⟨_, regs.temp 11 (m src).toNat rfl, hold.trans one.symm, ?_⟩
   apply route.then_segment image (k := 3) (by decide)
   rw [code.byte, base, show rv.plus src 0 = src from Nat.mod_eq_of_lt srcFit]
-  have val : readLE (advanced w m) 1 src = (m src).toNat := by
-    rw [readLE, advanced, store_outside _ _ _ _ _ away, h.keep src source]
+  have val : readLE (advancedAt w m offset) 1 src = (m src).toNat := by
+    rw [readLE, advancedAt, store_outside _ _ _ _ _ away, h.keep src source]
     simp [readLE]
   refine Link.Reaches.load mapped val ?_
-  rw [target, show rv.plus dst 0 = dst from Nat.mod_eq_of_lt dstFit,
+  rw [target, show rv.plus (dst+offset) 0 = dst+offset from Nat.mod_eq_of_lt fits,
     show rv.byte (m src).toNat = (m src).toNat from Nat.mod_eq_of_lt (m src).toNat_lt]
   exact Link.Reaches.store rfl (Link.Reaches.tail _ _ _ _)
 

@@ -1,3 +1,4 @@
+import RegScript.Zstd.Build.Layout
 import RegScript.Zstd.Prefix.Run
 
 namespace RegScript.Zstd.BuildFse
@@ -85,13 +86,5 @@ theorem tableSize_eq {log : Nat} (hi : log ≤ 9) :
   change shl 1 log = _
   simp [shl,guard,checked,Nat.shiftLeft_eq,show log < 32 by omega,
     show 2^log < 2^32 by omega]
-
-def rare (freq : List Int) (s := 0) :=
-  ((freq.zipIdx s).filterMap fun (f,i) => if f = -1 then some i else none).reverse
-
-def positive (freq : List Int) (s := 0) :=
-  (freq.zipIdx s).flatMap fun (f,i) => List.replicate f.toNat i
-
-def Fits (freq : List Int) (size : Nat) := ∀ f ∈ freq, -1 ≤ f ∧ f ≤ (size : Int)
 
 end RegScript.Zstd.BuildFse

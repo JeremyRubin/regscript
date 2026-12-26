@@ -1,3 +1,5 @@
+import RegScript.Zstd.Build.Spread
+import RegScript.Zstd.Build.Entries
 import RegScript.Zstd.Build.Stores
 
 namespace RegScript.Zstd.BuildFse
@@ -17,42 +19,6 @@ def run (log : Nat) (freq : List Int) (initial : Array Nat) (p : Program) : Opti
 def invoke (log : Nat) (freq : List Int) (initial : Array Nat) : Option Table := do
   let (false,p) ← CSource.Clang.readDeclaration RestrictedC.buildProgram.tree | none
   run log freq initial p
-
-/-- Normalized distributions used by read_fse and the predefined
-sequence tables, including the capacity of the local next array. -/
-structure Valid (log : Nat) (freq : List Int) : Prop where
-  lo : 5 ≤ log
-  hi : log ≤ 9
-  cap : freq.length ≤ 53
-  range : Fits freq (2^log)
-  active : 2 ≤ (freq.filter (· != 0)).length
-  total : (positive freq).length + (rare freq).length = 2^log
-
-private def placed (log : Nat) (freq : List Int) :=
-  store ((ZstdFse.spread log (positive freq).length).zip (positive freq))
-    (Array.replicate (positive freq).length 0)
-
-private theorem native {log : Nat} {freq : List Int} (valid : Valid log freq) :
-    nativeBuildFse log freq = (do
-      let result ← forIn (placed log freq ++ (rare freq).toArray)
-        ((freq.map Int.natAbs).toArray,#[]) (reference log)
-      return ⟨log,result.2⟩) := by
-  have range : freq.all (fun f => -1 ≤ f && f ≤ ZstdFse.size log) = true := by
-    simp only [List.all_eq_true,Bool.and_eq_true,decide_eq_true_eq]
-    exact valid.range
-  have total := valid.total
-  unfold positive rare at total
-  rw [nativeBuildFse_eq,buildFse_eq,wireBuildFse,buildWith]
-  simp only [guard,range,valid.lo,valid.hi,valid.active,↓reduceIte,and_self,bind,pure,Option.bind_some]
-  simp only [ZstdFse.size,total,↓reduceIte,Option.bind_some]
-  change (do
-    let symbols ← forIn ((ZstdFse.spread log (positive freq).length).zip (positive freq))
-        (Array.replicate (positive freq).length 0) symbol
-    let result ← forIn (symbols ++ (rare freq).toArray)
-        ((freq.map Int.natAbs).toArray,#[]) (reference log)
-    return Table.mk log result.2) = _
-  rw [store_eq]
-  rfl
 
 /-- All three passes complete for every normalized supported input.
 In particular, no successful table depends on an initial symbol. -/
@@ -77,7 +43,7 @@ theorem run_eq {log : Nat} {freq : List Int} (valid : Valid log freq)
     simp only [run,body,tableSize_eq valid.hi,guard,room,↓reduceIte,bind,pure,
       Option.bind_some,prepared,edits,same]
     exact actual
-  · rw [native valid,spec]
+  · rw [nativeBuildFse_eq,valid.build,spec]
     rfl
 
 theorem build_fse {log : Nat} {freq : List Int} (valid : Valid log freq)

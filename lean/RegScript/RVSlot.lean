@@ -1,3 +1,4 @@
+import RegScript.RVSlotOptimized
 import RegScript.RV64
 import RegScript.RVImage
 import RegScript.RVSlotMachine

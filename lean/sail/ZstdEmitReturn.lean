@@ -10,7 +10,7 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 1500000
 
 variable {domain : Nat → Prop} {text : List Nat} {s : Cpu} {w t : Registers}
-  {m a : RAM} {start fuel dst src kind pc : Nat}
+  {m a : RAM} {start fuel dst src kind pc offset : Nat}
 
 def drained (w : Registers) (a : RAM) := storeLE a 4 (w 12+12) 0
 def shifted (w : Registers) (src : Nat) (a : RAM) := storeLE a 8 (w 12) (src+w 13)
@@ -19,20 +19,20 @@ structure Live (w : Registers) (m a : RAM) : Prop where
   stack : ∀ i, sp w+8 ≤ i → i < w 2 → a i = saved w m i
   count : readLE a 4 (w 12+12) = w 13
 
-theorem liveAfter (h : Resident domain w m dst src kind)
-    (stack : ∀ i, sp w+8 ≤ i → i < w 2 → a i = advanced w m i)
-    (lit : ∀ i, w 12 ≤ i → i < w 12+16 → a i = advanced w m i) :
+theorem liveAfter (h : Resident domain w m dst src kind offset)
+    (stack : ∀ i, sp w+8 ≤ i → i < w 2 → a i = advancedAt w m offset i)
+    (lit : ∀ i, w 12 ≤ i → i < w 12+16 → a i = advancedAt w m offset i) :
     Live w m a ∧ readLE a 8 (w 12) = src := by
   have := h.separate
   refine ⟨⟨?_, ?_⟩, (read_same _ _ (fun i lo hi => lit i lo (by omega))).trans h.ptrAfter⟩
   · intro i lo hi
-    rw [stack i lo hi, advanced, store_outside _ _ _ _ _ (by omega)]
+    rw [stack i lo hi, advancedAt, store_outside _ _ _ _ _ (by omega)]
   refine Eq.trans (read_same _ _ ?_) h.count
   intro i lo hi
-  rw [lit i (by omega) (by omega), advanced, store_outside _ _ _ _ _ (by omega), h.keep i (by omega)]
+  rw [lit i (by omega) (by omega), advancedAt, store_outside _ _ _ _ _ (by omega), h.keep i (by omega)]
 
 theorem ReturnCode.finish (code : ReturnCode (loadLinked text 0) start)
-    (image : Link.Image text) (h : Resident domain w m dst src kind) (link : w 1 = address pc)
+    (image : Link.Image text) (h : Resident domain w m dst src kind offset) (link : w 1 = address pc)
     (fixed : Fixed w t) (live : Live w m a)
     (hit : Link.AtPC text domain s fuel (start+357) t a) :
     ∃ r, Preserved w r ∧ r 10 = 1 ∧ Link.AtPC text domain s (fuel+19) pc r (drained w a) := by
@@ -74,7 +74,7 @@ theorem ReturnCode.finish (code : ReturnCode (loadLinked text 0) start)
   rfl
 
 theorem ReturnCode.afterCopy (code : ReturnCode (loadLinked text 0) start)
-    (image : Link.Image text) (h : Resident domain w m dst src 0) (link : w 1 = address pc)
+    (image : Link.Image text) (h : Resident domain w m dst src 0 offset) (link : w 1 = address pc)
     (fixed : Fixed w t) (len : t 18 = w 13) (bound : src+w 13 < 2^64)
     (live : Live w m a) (ptr : readLE a 8 (w 12) = src)
     (hit : Link.AtPC text domain s fuel (start+354) t a) :

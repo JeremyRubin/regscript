@@ -168,9 +168,103 @@ The following paths have proofs of execution for their stated inputs.
 * [Batch dispatch](sail/VerifierBatch.lean) checks the ID, argument scan
   and scan outcome. [Invocation](sail/VerifierInvoke.lean) checks the
   inlined routine entry given the argument-loop result.
-* [Direct Zstd execution](sail/README.md#where-does-direct-compact-zstd-execution-stop)
-  covers selected raw, repeated and malformed blocks and portions of
-  the sequence and FSE readers.
+
+### Compact Zstd in the release image
+
+The [four entry proofs](sail/README.md#what-do-the-paged-abi-proofs-cover)
+start at the actual public symbols. They establish the return status
+for arbitrary decoder inputs under the respective CPU, memory and
+host contracts. The intermediate checks below show where the
+[direct block](sail/README.md#where-does-direct-compact-zstd-execution-stop)
+and [FSE reader](#how-does-an-fse-header-become-a-table) enter that argument.
+
+* [Direct compact Zstd](sail/ZstdInvoke.lean) reaches the block call
+  on a matching prefix for positive requests up to 128 KiB with
+  nonnull work and output. A [mismatch](sail/ZstdMismatch.lean)
+  returns false. The [block proofs](sail/ZstdBlockRun.lean) reject
+  truncated literal headers, check raw and RLE lengths, and reach the
+  sequence decoder or the literal emission call. For a [matching size
+  byte and exactly one block byte](sail/ZstdBlockDirect.lean), the
+  linked decoder returns false to its caller after the external clear.
+  The [resident emitter](sail/ZstdEmitRun.lean) checks inline, `memcpy`
+  and `memset` transfers. With zero sequences the [single-run verdict](sail/ZstdRepeatVerdict.lean)
+  checks the payload bound and exact output size for all three
+  literal header widths. On success [every output byte](sail/ZstdRepeatRun.lean)
+  equals the repeated byte, up to 128 KiB under the two fill contracts.
+  [Raw literals alone](sail/ZstdRawRun.lean) always reject because the
+  payload bound and the exact output size cannot both hold. The proof
+  tracks bytes copied before failure and requires disjoint `memcpy`
+  spans. These results assume mapped input and output above the stack.
+  For raw or RLE literals with a nonzero sequence marker, the
+  [header proof](sail/ZstdSequenceRun.lean) covers count decoding,
+  capacity and mode validation. [`zstdDirectSequenceHeader`](CheckSailImage.lean)
+  compares the public direct decoder with [`seqHeader`](RegScript/ZstdSequences.lean)
+  after checking the compressed payload bound. It assumes a canonical
+  size prefix, a complete raw or repeated literal section and a nonzero
+  first sequence-count byte. All following bytes are arbitrary. On this
+  path the decoder starts with no prior tables. The
+  [storage conditions](sail/Zstd/Sequence/Layout.lean) include all
+  three table regions, deeper stack space and the linked constants.
+  [Rejection](sail/Zstd/Sequence/Failure.lean) returns false through
+  the enclosing frames. [Success](sail/Zstd/Sequence/Header.lean)
+  reaches the first offset-symbol lookup with the reference input,
+  tables, indices, remaining bits and sequence count. The
+  [initial index proof](sail/Zstd/Sequence/Initial.lean) checks the
+  loads and shifts against the individual bit reads. The execution
+  proof uses the external fill contract for initialization.
+  For a fitting payload and successful nonempty header,
+  [`zstdDirectFirstCommand`](CheckSailImage.lean) compares the
+  first [reference step](RegScript/Zstd/Sequence/First.lean) with
+  the image through its resident distance guard. Step failure or
+  an inaccessible match source returns zero. Otherwise the machine
+  is ready to copy with the reference lengths, distance, next indices,
+  remaining bits and repeat history. The [postcondition](sail/Zstd/Sequence/CopyState.lean)
+  also requires the saved literal and output descriptors and the
+  live FSE tables. See the [case breakdown](sail/README.md#what-does-the-first-command-proof-cover).
+* [`zstdResidentABI`](CheckSailImage.lean) proves the full public
+  `z16_decode` return for every literal kind and arbitrary input.
+  [Pointer and capacity checks](sail/Zstd/Resident/Guard.lean)
+  require only the outer stack frames. For calls that pass them,
+  `ResidentMemory` requires mapped, separate buffers, a 9,216-byte
+  workspace, stack and linked constants. [Prefix rejection](sail/Zstd/Resident/Reject.lean)
+  includes mismatched lengths, empty payloads and noncanonical
+  encodings. The proof checks the return value and preserved
+  registers against [`residentABI`](RegScript/ZstdABI.lean).
+  On success it checks all output bytes. Earlier writes can
+  remain visible on failure.
+  The [wire proof](RegScript/Zstd/Sequence/Coded.lean) relates
+  eager decoding to per-command requests, including a failed
+  drain. The [linked proof](sail/README.md#what-does-the-resident-abi-proof-cover)
+  checks both compiled Huffman loops.
+  [`ThroughMemory`](sail/Link/Memory.lean) quantifies over host
+  returns satisfying the import contracts for `memset` and
+  disjoint `memcpy`.
+* [`zstdSizeABI`](CheckSailImage.lean) checks the public
+  [length query](sail/Zstd/Paged/Size.lean) for resident and P2
+  inputs. It requires no host calls.
+* [`zstdPagedABI`](CheckSailImage.lean) checks `z16_decode_p2`.
+  On success the [result](sail/Zstd/Paged/ABI.lean) specifies the
+  entire slot buffer, including bytes untouched by the decode, and
+  every offset and byte delivered to an enabled visitor. On failure
+  the caller must discard provisional callbacks and buffer contents.
+* [`zstdPlanABI`](CheckSailImage.lean) checks `z16_plan` through
+  return without a visitor. On success every two-byte table entry
+  equals the [last use](RegScript/ZstdPlan.lean) derived from the
+  wire sequence trace. This covers references during decoding.
+  Execution-time page reads have their own [checks](RegScript/Scheduled.lean).
+
+Both P2 proofs instantiate the [outer decoder](sail/Zstd/Paged/DecodeWire.lean)
+with `Paged.compressedBlocks`. It discharges the [compressed-block
+contract](sail/Zstd/Paged/HeaderExecute.lean), including entropy state
+reused across blocks, the [sequence loop](sail/Zstd/Paged/Loop.lean)
+and both [copy paths](sail/Zstd/Paged/Route.lean).
+The [memory conditions](sail/Zstd/Paged/ABIEntry.lean) depend on the
+guards that pass. In addition to workspace, stack and disjoint buffers,
+the [visitor contract](sail/Zstd/Paged/Visits.lean) requires the host
+to return with the mapped domain unchanged. This includes any mapped
+scratch below the callback's stack pointer. The proof checks the
+arguments and snapshots at the call. It assumes the host's return
+effects and does not verify the callback implementation.
 
 [ReleaseImage](sail/ReleaseImage.lean) is the checked import list.
 [CheckSailImage.lean](CheckSailImage.lean) loads the result alongside
@@ -472,38 +566,6 @@ machine addresses apply only to that link. Use the pinned tree to run
   and either bank placement. LOADCURVE and BIP340SCHNORR are proved
   under this contract. The byte checker can still use memory-only
   execution. The host's implementations remain outside the proof.
-* [Direct compact Zstd](sail/ZstdInvoke.lean) reaches the block call
-  on a matching prefix for positive requests up to 128 KiB with
-  nonnull work and output. A [mismatch](sail/ZstdMismatch.lean)
-  returns false. The [block proofs](sail/ZstdBlockRun.lean) reject
-  truncated literal headers, check raw and RLE lengths, and reach the
-  sequence decoder or the literal emission call. For a [matching size
-  byte and exactly one block byte](sail/ZstdBlockDirect.lean), the
-  linked decoder returns false to its caller after the external clear.
-  The [resident emitter](sail/ZstdEmitRun.lean) checks inline, `memcpy`
-  and `memset` transfers. With zero sequences the [single-run verdict](sail/ZstdRepeatVerdict.lean)
-  checks the payload bound and exact output size for all three
-  literal header widths. On success [every output byte](sail/ZstdRepeatRun.lean)
-  equals the repeated byte, up to 128 KiB under the two fill contracts.
-  [Raw literals alone](sail/ZstdRawRun.lean) always reject because the
-  payload bound and the exact output size cannot both hold. The proof
-  tracks bytes copied before failure and requires disjoint `memcpy`
-  spans. These results assume mapped input and output above the stack.
-  For raw or RLE literals with a nonzero sequence marker, the
-  [header proof](sail/ZstdSequenceRun.lean) covers count decoding,
-  capacity, mode validation and the first literal-length table call.
-  [Malformed sequence headers](sail/ZstdSequenceDirect.lean) in this
-  class return false from the direct decoder. The first table
-  [single-symbol case](sail/ZstdTableRun.lean) covers installation
-  and rejection. A [missing previous table](sail/ZstdTableReuse.lean)
-  or [invalid FSE log](sail/ZstdFseRun.lean) rejects. The
-  [predefined builder call](sail/ZstdTableDelegates.lean) still
-  needs a return contract. The [block continuation](sail/ZstdAfterBlock.lean)
-  also needs an ABI-preserving return and intact live frame bytes.
-  The [frequency-width proof](sail/ZstdFseWidth.lean) covers the
-  alphabet guard and refill decision with live masks and a remaining
-  count from 1 to 512. General FSE construction, sequence execution,
-  Huffman, P2 and full linked decoder execution remain open.
 * [Reader proofs](sail/Readers.lean) compare restricted Clang imports
   with Sail for byte, span, ULEB and [CompactSize](sail/Readers/Compact.lean)
   reads. [Embedding](sail/VerifierLeaf.lean) checks all four bodies
@@ -850,8 +912,9 @@ machine addresses apply only to that link. Use the pinned tree to run
   relates the live walker fields to RAM. It leaves the rest of the VM
   payload opaque. The scan proof requires no ordinal array contents.
 
-The rest of the verifier, host callbacks and the complete decoder
-remain outside these path proofs. The assumption that read-only data
+These historical paths leave the rest of the verifier and the host
+callbacks outside the proof. See the [current decoder proofs](#compact-zstd-in-the-release-image)
+for the release image. The assumption that read-only data
 has been loaded at the prescribed address is separate from checking
 the instruction words. No hardware traps, MMU, concurrent agents or
 device accesses are modeled.
@@ -861,8 +924,9 @@ device accesses are modeled.
 The helper inventory below covers **33 generated functions**,
 including 15 verifier helpers and 18 compact Zstd functions. It counts the helper proofs separately from the linked Sail
 paths above. A function count gives no estimate of the fraction of
-the execution paths or code size covered. In particular, neither
-`rs_verify` nor `z16_decode_p2` has an end-to-end binary proof.
+the execution paths or code size covered. The [linked decoder proofs](#compact-zstd-in-the-release-image)
+cover the public Zstd calls. The complete `rs_verify` call still
+lacks a corresponding theorem for this image.
 
 The [build script](check_rv64.py) compiles the release C at `-O2` for
 RV64IM with the LP64 ABI and the portable Zstd path. Each entry is
@@ -1432,9 +1496,9 @@ unless the cursor has reached the declared end of output.
 For narrower checks, [`drive_single`](RegScript/RV/Match/Single.lean)
 gives the exact final RAM expression for a single quiet fragment.
 [`drive_callback`](RegScript/RV/Match/Callback.lean) stops at a due first
-visitor and checks its link and byte span. Outstanding machine-code
-work includes literal loading, entropy table construction,
-`compressed_block`, `z16_decode_p2`, `z16_plan` and `rs_verify`.
+visitor and checks its link and byte span. The [release image](#compact-zstd-in-the-release-image)
+proof follows the linked match, literal and entropy code through
+return from both public P2 calls.
 
 ### Can a match consume the output of the literal emitter?
 
@@ -3727,10 +3791,21 @@ supported by the interpreter, even on a rejected input.
    is independent of prior symbol bytes. [`predefined`](RegScript/Zstd/Build/Defaults.lean)
    also checks the three distributions used by sequence mode zero.
 
-These theorems compare the recovered helpers with the native model.
-The higher-level decoder comparison still uses that model. Review
-the interpretation of the typed statements and the caller's buffer
-sizes, pointer separation and use of outputs on failure.
+[`read_fse_agrees`](CheckSailImage.lean) adds a direct comparison
+with the linked RISC-V instructions. The [Sail proof](sail/README.md#what-does-the-linked-fse-proof-cover)
+covers both the reader and its nested builder through the return to the
+caller. It compares the published cursor and the actual table bytes
+on success, and the false result and unchanged cursor on failure.
+The [readback proof](sail/Zstd/Build/Observe.lean) checks the cursor,
+log and entries in the returned Sail state. On truncated inputs the
+reader may reject with a different local bit buffer.
+
+The CPU and mapped memory must meet the [reader](sail/ZstdFseReader.lean)
+and [storage](sail/Zstd/Build/Return.lean) conditions. The host supplies
+the specified memory and ABI effects of `memset`. The
+[linked decoder proofs](#compact-zstd-in-the-release-image) use
+this result at the actual FSE calls and check the enclosing
+machine code against the reference ABI.
 
 ### What does the decoder comparison establish?
 
@@ -3739,7 +3814,11 @@ model with the wire model on failure, output and sequence trace.
 The strength of the link to those models varies by operation. For
 example, `page_slot` evaluates the reader expressions and the FSE
 proofs execute the recovered loops. The surrounding block and literal
-code still relies on separately written operations.
+code still relies on separately written operations in the native
+model. The [Sail entry proofs](#compact-zstd-in-the-release-image)
+independently compare the linked portable image with the ABI results.
+They apply to those bytes and leave compiler correctness for other
+builds and the SIMD implementation outside the claim.
 
 | C functions | Lean model and review focus |
 | --- | --- |

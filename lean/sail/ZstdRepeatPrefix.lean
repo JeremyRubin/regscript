@@ -49,6 +49,7 @@ structure LiteralLayout (v : Registers) (a : RAM) (body : List Byte) : Prop wher
   dst : readLE (frameRAM v a) 8 (stack v+8) = v 13
   pos : readLE (frameRAM v a) 4 (stack v+16) = 0
   tape : readLE (frameRAM v a) 8 (stack v+24) = 0
+  callback : readLE (frameRAM v a) 8 (stack v+168) = 0
   payload : ∀ i x, body[i]? = some x →
     (frameRAM v a (v 11+(sizeField (v 14)).length + i)).toNat = x.toNat
 
@@ -69,12 +70,15 @@ theorem LiteralEntry.layout (h : LiteralEntry domain v m body) (w : Registers)
       frameRAM v z i = direct v m i := by
     rw [frameRAM.keep (.inr (by omega))]
     exact (keep i (by omega) away).trans (setup.keep h.toDirectEntry (.inr lo))
-  obtain ⟨base, pos, _⟩ := direct.words (m := m) h.toEntry h.small
+  obtain ⟨base, pos, _, zero⟩ := direct.words (m := m) h.toEntry h.small
   change LiteralLayout v z body
-  refine ⟨ptr, len, ?_, ?_, ?_, ?_⟩
+  refine ⟨ptr, len, ?_, ?_, ?_, ?_, ?_⟩
   · exact (read_same _ _ (fun i lo hi => same i (by omega) (by omega))).trans base
   · exact (read_same _ _ (fun i lo hi => same i (by omega) (by omega))).trans pos
   · exact (read_same _ _ (fun i lo hi => frameRAM.keep (.inr (by omega)))).trans tape
+  · refine Eq.trans (read_same (other := fun _ => 0) _ _ ?_) rfl
+    intro i lo hi
+    exact (same i (by omega) (by omega)).trans (zero i (by omega) (by omega))
   intro i x mem
   have atByte : (sizeField (v 14) ++ body)[(sizeField (v 14)).length + i]? = some x := by
     rw [List.getElem?_append_right (by omega), Nat.add_sub_cancel_left]

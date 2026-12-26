@@ -46,8 +46,6 @@ private def eval (log size state : Nat) (bits : Option Nat) : Expr → Option Na
     return a-b
   | _ => none
 
-abbrev Rows := Array Nat × Array Entry
-
 private def row (exprs : Expr × Expr) (log size s : Nat) (acc : Rows) : Option (ForInStep Rows) := do
   let state ← acc.1[s]?
   let next ← checked 16 (state+1)
@@ -66,31 +64,6 @@ def complete (loop : Stmt) (log size : Nat) (next : List Nat) (symbols : Array N
   return ⟨log,out⟩
 
 private def terms := (fields code.finish).get (by rfl)
-
-def reference (log s : Nat) (acc : Rows) : Option (ForInStep Rows) := do
-  let state ← acc.1[s]?
-  let bits := log - state.log2
-  return .yield (acc.1.setIfInBounds s (state+1),
-    acc.2.push ⟨state * 2^bits - 2^log,s,bits⟩)
-
-private theorem scaled {log state : Nat} (pos : 0 < state) (lt : state < 2 * 2^log) :
-    state.log2 ≤ log ∧ 2^log ≤ state <<< (log-state.log2) ∧
-      state <<< (log-state.log2) < 2 * 2^log := by
-  have lower := Nat.log2_self_le (Nat.ne_of_gt pos)
-  have upper := Nat.lt_log2_self (n := state)
-  have width : state.log2 ≤ log := by
-    apply Nat.le_of_not_gt
-    intro bad
-    have rev := Nat.pow_le_pow_right (by decide : 0 < 2)
-      (show log+1 ≤ state.log2 by omega)
-    rw [Nat.pow_succ] at rev
-    omega
-  have low := Nat.mul_le_mul_right (2^(log-state.log2)) lower
-  have high := Nat.mul_lt_mul_of_pos_right upper (Nat.two_pow_pos (log-state.log2))
-  rw [← Nat.pow_add,Nat.add_sub_of_le width] at low
-  rw [← Nat.pow_add,show state.log2+1+(log-state.log2) = log+1 by omega,Nat.pow_succ] at high
-  rw [Nat.shiftLeft_eq]
-  exact ⟨width,low,by omega⟩
 
 private theorem row_eq {s log state : Nat} {acc : Rows} (hi : log ≤ 9)
     (found : acc.1[s]? = some state) (pos : 0 < state) (lt : state < 2 * 2^log) :
@@ -117,9 +90,6 @@ private theorem row_eq {s log state : Nat} {acc : Rows} (hi : log ≤ 9)
   simp only [row,reference,found,first,second,checked,show state+1 < 2^16 by omega,
     show log-state.log2 < 2^8 by omega,
     show state * 2^(log-state.log2) - 2^log < 2^16 by omega,↓reduceIte,bind,Option.bind_some]
-
-def Live (log : Nat) (next : Array Nat) (symbols : List Nat) :=
-  ∀ s ∈ symbols, ∃ n, next[s]? = some n ∧ 0 < n ∧ n + symbols.length ≤ 2 * 2^log
 
 private theorem rows_eq {log : Nat} (hi : log ≤ 9) (symbols : List Nat) (acc : Rows)
     (live : Live log acc.1 symbols) :

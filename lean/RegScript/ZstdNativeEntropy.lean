@@ -345,13 +345,15 @@ private theorem mass_bound {w : Nat} {ws : List Nat} (member : w ∈ ws) :
     · have := ih tail
       omega
 
-private theorem last_rank {ws : List Nat} {total : Nat}
+/-- The implicit last weight completes the table without introducing
+a rank above the table log. -/
+theorem last_rank {ws : List Nat} {total : Nat}
     (counted : total = (ws.map weightSize).sum)
     (live : total ≠ 0) (complete : 2^(total.log2+1) - total =
       2 ^ (2^(total.log2+1) - total).log2) :
     let log := total.log2 + 1
     let last := (2^log - total).log2 + 1
-    rankStart (ws ++ [last]) (log+1) = 2^log := by
+    (∀ w ∈ ws ++ [last], w ≤ log) ∧ rankStart (ws ++ [last]) (log+1) = 2^log := by
   let log := total.log2 + 1
   let last := (2^log - total).log2 + 1
   have lo := Nat.log2_self_le live
@@ -376,6 +378,7 @@ private theorem last_rank {ws : List Nat} {total : Nat}
     unfold partialMass
     congr 1
     exact List.map_congr_left (fun w mem => if_pos (included _ mem))
+  refine ⟨included, ?_⟩
   change rankStart (ws ++ [last]) (log+1) = 2^log
   rw [rank_mass, conv]
   simp only [List.map_append, List.sum_append, List.map_cons, List.map_nil,
@@ -409,6 +412,33 @@ private theorem find_symbol (ws : List Nat) {w index : Nat} (lt : index < ws.cou
     · obtain ⟨before, after, rfl, count⟩ := ih (index := index) (by simpa [hit] using lt)
       exact ⟨v :: before, after, rfl, by simp [hit, count]⟩
 
+/-- Locate any cell of the canonical wire table in the symbol-major
+write pass. The prefix identifies the symbol and the cursor for its rank,
+and the offset identifies the cell within this symbol's run. -/
+theorem rank_cell {ws : List Nat} {log i : Nat}
+    (size : rankStart ws (log+1) = 2^log) (lt : i < 2^log) :
+    let runs := (List.range' 1 log).flatMap fun w => ws.zipIdx.filterMap fun (v, s) =>
+      if v = w then some (weightSize w, Code.mk s.toUInt8 (log + 1 - w).toUInt8) else none
+    ∃ before after w j, ws = before ++ w :: after ∧ 0 < w ∧ w ≤ log ∧ j < 2^(w-1) ∧
+      rankStart ws w + (before.count w <<< (w-1)) + j = i ∧
+      (expand runs)[i]? = some ⟨before.length.toUInt8, (log + 1 - w).toUInt8⟩ := by
+  obtain ⟨w, lo, top, start, stop⟩ := find_rank ws (log := log) (by rwa [size])
+  have width := Nat.two_pow_pos (w-1)
+  have ix : (i-rankStart ws w) / 2^(w-1) < ws.count w :=
+    (Nat.div_lt_iff_lt_mul width).mpr (by omega)
+  obtain ⟨before, after, rfl, count⟩ := find_symbol ws ix
+  let j := (i-rankStart (before ++ w :: after) w) % 2^(w-1)
+  have cell : j < 2^(w-1) := Nat.mod_lt _ width
+  have wrote := rank_write log before after w j lo top
+    (by rw [Nat.shiftLeft_eq, Nat.one_mul]; exact cell)
+  have addr :
+      rankStart (before ++ w :: after) w + (before.count w <<< (w-1)) + j = i := by
+    rw [count, Nat.shiftLeft_eq, Nat.mul_comm, Nat.add_assoc]
+    unfold j
+    rw [Nat.div_add_mod, Nat.add_sub_of_le start]
+  simp only [addr, nativeRuns_eq] at wrote
+  exact ⟨before, after, w, j, rfl, lo, top, cell, addr, wrote⟩
+
 /-- Every lookup in the allocated prefix has a corresponding symbol
 write, with a byte-sized symbol and a positive bit count. -/
 def Filled (tree : Huffman) : Prop :=
@@ -425,20 +455,8 @@ private theorem filled_of_mass {ws : List Nat} {log : Nat}
     exact len
   · intro i hi
     change i < 2^log at hi
-    obtain ⟨w, lo, top, start, stop⟩ := find_rank ws (log := log) (by rwa [size])
-    have width := Nat.two_pow_pos (w-1)
-    have ix : (i-rankStart ws w) / 2^(w-1) < ws.count w :=
-      (Nat.div_lt_iff_lt_mul width).mpr (by omega)
-    obtain ⟨before, after, rfl, count⟩ := find_symbol ws ix
-    let j := (i-rankStart (before ++ w :: after) w) % 2^(w-1)
-    have wrote := rank_write log before after w j lo top
-      (by rw [Nat.shiftLeft_eq, Nat.one_mul]; exact Nat.mod_lt _ width)
-    have addr :
-        rankStart (before ++ w :: after) w + (before.count w <<< (w-1)) + j = i := by
-      rw [count, Nat.shiftLeft_eq, Nat.mul_comm, Nat.add_assoc]
-      unfold j
-      rw [Nat.div_add_mod, Nat.add_sub_of_le start]
-    simp only [addr] at wrote
+    obtain ⟨before, after, w, _, rfl, lo, top, _, _, wrote⟩ := rank_cell size hi
+    rw [← nativeRuns_eq] at wrote
     rw [List.length_append, List.length_cons] at fits
     exact ⟨before.length, log + 1 - w, by omega, by omega, by change log + 1 - w ≤ log; omega, wrote⟩
 
@@ -457,7 +475,7 @@ private theorem table_filled {ws : List Nat} {tree : Huffman}
     apply filled_of_mass
     · exact (Nat.log2_lt (Nat.ne_of_gt valid.1)).mpr valid.2
     · simp; omega
-    · exact last_rank rfl (Nat.ne_of_gt valid.1) power
+    · exact (last_rank (ws := ws) rfl (Nat.ne_of_gt valid.1) power).2
   · contradiction
 
 private theorem weights_length {read input table left first second fuel ws}

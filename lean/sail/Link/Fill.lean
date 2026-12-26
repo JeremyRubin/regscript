@@ -25,11 +25,15 @@ inductive ThroughFills (text : List Nat) (domain : Nat → Prop) (post : Cpu →
 variable {text : List Nat} {domain : Nat → Prop} {s : Cpu} {post other : Cpu → Prop}
   {w : Registers} {m : RAM} {pc fuel : Nat}
 
-theorem ThroughFills.map (run : ThroughFills text domain post s)
-    (f : ∀ t, post t → other t) : ThroughFills text domain other s := by
+theorem ThroughFills.bind (run : ThroughFills text domain post s)
+    (step : ∀ t, post t → ThroughFills text domain other t) : ThroughFills text domain other s := by
   induction run with
-  | done h => exact .done (f _ h)
+  | done h => exact step _ h
   | call hit valid _ ih => exact .call hit valid ih
+
+theorem ThroughFills.map (run : ThroughFills text domain post s)
+    (f : ∀ t, post t → other t) : ThroughFills text domain other s :=
+  run.bind fun t h => .done (f t h)
 
 private theorem coverFill (mem : Covers s m domain) (dst byte n : Nat) :
     ∃ t, t.regs = s.regs ∧ Covers t (fillBytes m dst byte n) domain := by

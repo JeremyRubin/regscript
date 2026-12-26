@@ -126,6 +126,12 @@ all decoder function bodies through Clang. The mapping to Lean
 operations is handwritten. Differential tests compare the compiled
 C decoder with Lean.
 
+A [separate Sail proof](lean/sail/README.md#what-do-the-paged-abi-proofs-cover)
+follows the portable RV64 release image from entry to return for
+all four public decoder calls. It checks the status and, on success,
+the size, output, page deliveries and decoder lifetime table under
+the [memory and host contracts](lean/PROOF_TRUST.md#compact-zstd-in-the-release-image).
+
 The [page schedule proof](lean/RegScript/PageSchedule.lean) gives the
 exact capacity needed for a given set of lifetimes and proves that
 greedy placement succeeds whenever any placement can. The release C

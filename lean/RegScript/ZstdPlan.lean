@@ -103,7 +103,9 @@ private theorem stores_spec (src prev p d n : Nat)
     · rename_i h
       simpa [covers, show n = 0 by omega] using monotone
 
-private def record (src prev : Nat) (m : PlannedMatch) :=
+/-- Effect on a single planner entry. A page-local sequence skips
+    the writes made by the cross-page match loop. -/
+def record (src prev : Nat) (m : PlannedMatch) :=
   let here := m.pos % 2048
   if here ≠ 0 ∧ here + m.step.literals + m.step.length ≤ 2048 ∧
       m.step.distance ≤ here + m.step.literals then prev

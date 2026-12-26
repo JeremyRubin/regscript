@@ -1,5 +1,4 @@
-import RegScript.Zstd.Build.Spread
-import RegScript.Zstd.Build.Entries
+import RegScript.Zstd.Build.Layout
 
 namespace RegScript.Zstd.BuildFse
 
@@ -114,5 +113,31 @@ theorem live_table {log : Nat} {freq : List Int} {a : Array Nat}
   simp at mem
   obtain ⟨n,read,pos,hi⟩ := live_symbol range (mem.imp_left (active s))
   exact ⟨n,read,pos,by omega⟩
+
+def placed (log : Nat) (freq : List Int) :=
+  store ((ZstdFse.spread log (positive freq).length).zip (positive freq))
+    (Array.replicate (positive freq).length 0)
+
+theorem Valid.build {log : Nat} {freq : List Int} (valid : Valid log freq) :
+    buildFse log freq = (do
+      let result ← forIn (placed log freq ++ (rare freq).toArray)
+        ((freq.map Int.natAbs).toArray,#[]) (reference log)
+      return ⟨log,result.2⟩) := by
+  have range : freq.all (fun f => -1 ≤ f && f ≤ ZstdFse.size log) = true := by
+    simp only [List.all_eq_true,Bool.and_eq_true,decide_eq_true_eq]
+    exact valid.range
+  have total := valid.total
+  unfold positive rare at total
+  rw [buildFse_eq,wireBuildFse,buildWith]
+  simp only [guard,range,valid.lo,valid.hi,valid.active,↓reduceIte,and_self,bind,pure,Option.bind_some]
+  simp only [ZstdFse.size,total,↓reduceIte,Option.bind_some]
+  change (do
+    let symbols ← forIn ((ZstdFse.spread log (positive freq).length).zip (positive freq))
+        (Array.replicate (positive freq).length 0) symbol
+    let result ← forIn (symbols ++ (rare freq).toArray)
+        ((freq.map Int.natAbs).toArray,#[]) (reference log)
+    return Table.mk log result.2) = _
+  rw [store_eq]
+  rfl
 
 end RegScript.Zstd.BuildFse

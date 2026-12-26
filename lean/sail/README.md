@@ -16,8 +16,9 @@ additional dependencies.
 ## Which image is checked?
 
 The release-only link has 9,313 instructions. The checks below cover
-all its words, the entry gates, the readers, batch dispatch and selected
-Zstd paths. Old execution proofs still refer to an earlier stack layout,
+all its words, the entry gates, the readers, batch dispatch and
+[all four public Zstd calls](#what-do-the-paged-abi-proofs-cover).
+Old execution proofs still refer to an earlier stack layout,
 different branches and the previous opcode handlers. CI replays those
 proofs at [the pinned 11,293-word revision](https://github.com/JeremyRubin/regscript/tree/6a7337985f23d0e1b975a54a7aa93aa19fca4c2d).
 The historical [public comparison](../CheckSailRelease.lean) and
@@ -399,8 +400,8 @@ section and no trailing bytes before calling `emit_literals`.
 one following byte. Even zero raw literals would still require a
 sequence count. The CPU returns false to the caller.
 
-The [resident emitter](ZstdEmitRun.lean) starts at output position
-zero with a null page tape and a positive count up to 128 KiB. It
+The [resident emitter](ZstdEmitRun.lean) takes a null page tape and
+a positive count that fits at the current position in 128 KiB. It
 stores a single raw byte inline. Larger raw copies use `memcpy` with
 disjoint spans, and repeated bytes use `memset`. The [RLE block](ZstdLiteralBlock.lean)
 proof joins the emitter to the block return. The [post-block proof](ZstdAfterBlock.lean)
@@ -435,23 +436,287 @@ hold at three bytes each, or nonzero reserved mode bits return false.
 [`zstdMalformedSequence`](ZstdSequenceDirect.lean) proves that return
 from the decoder entry for the [corresponding wire bytes](ZstdSequenceWire.lean).
 A valid header supplies the [arguments](ZstdSequenceModes.lean) of the
-first literal-length table call. The linked proofs cover all four mode
-branches to different depths.
+first literal-length table call.
 
-| Mode | What the proof establishes |
+[`zstdDirectSequenceHeader`](../CheckSailImage.lean) starts at the public
+decoder entry for a direct block with a canonical size prefix, a complete
+raw or repeated literal section and a nonzero first sequence-count byte.
+The [remaining bytes](Zstd/Build/DirectInput.lean) are arbitrary. The proof
+checks the payload bound, then compares the linked execution with
+[`seqHeader`](../RegScript/ZstdSequences.lean) on the original sequence
+bytes and a fresh history. It removes the proof fields from the three
+tables and retains every row, the indices, count, remaining bits and
+input slice.
+
+Failure returns zero to the public caller. The [unwind proof](Zstd/Sequence/Failure.lean)
+uses the preserved spill slots and live bytes in the two outer frames.
+A rejected stream may already have changed the input cursor, table rows,
+logs or `have_sequences` flag. Success reaches word 7791, the first
+offset-symbol lookup in the sequence loop.
+
+The [storage assumptions](Zstd/Sequence/Layout.lean) reserve 5,120 bytes
+above the stack, separate from the input. The three tables use 2,048,
+1,024 and 2,048 bytes respectively. The linked constants sit below
+the stack. The block, reader and builder together require 1,168 mapped
+bytes below the inner decoder frame. The narrower
+[`zstdDirectLiteralLengths`](../CheckSailImage.lean) proof needs only the
+first 2,048 bytes of table storage and stops at word 6999.
+
+| Mode | What the proof checks for each alphabet |
 | --- | --- |
-| Predefined | [Transfer to the builder](ZstdTableDelegates.lean) with the linked constants. Resuming the caller needs the builder's return contract. |
-| Single symbol | [Reject a missing or out-of-range symbol](ZstdTableRun.lean), or install the table for a symbol below 36 and resume the block. |
-| Compressed | [Enter the FSE reader](ZstdFseRun.lean) and return failure for missing input or an excessive accuracy log. |
-| Repeat | [Reject reuse](ZstdTableReuse.lean) when the previous table flag is clear. |
+| Predefined | [Load the signed frequencies](Zstd/Sequence/Predefined.lean) and build the default table without consuming a byte. |
+| Single symbol | [Reject a missing or out-of-range symbol](Zstd/Sequence/Symbol.lean), or consume one byte and install one row. The alphabet sizes are 36, 32 and 53. |
+| Compressed | [Read the distribution](Zstd/Sequence/Compressed.lean) and build the table with a maximum log of 9, 8 or 9. |
+| Repeat | [Reject reuse](Zstd/Sequence/Symbol.lean) because the fresh decoder has no previous table. |
 
-Once a frequency is live, the [width proof](ZstdFseWidth.lean)
-checks the alphabet guard, computes `floor(log2(remaining + 1))`
-for counts from 1 through 512 and selects cached bits or refill.
-The [binding](ZstdFseWidthVerifier.lean) starts at `read_fse + 68`
-in instruction words. It assumes the masks set up by the loop.
-The refill, general FSE construction, sequence execution, Huffman,
-P2 and the full linked decoder call remain open.
+[All three calls](Zstd/Sequence/Tables.lean) advance the same cursor.
+The [row proof](Zstd/Sequence/Rows.lean) shows why later writes cannot
+overwrite earlier tables. The [marker check](Zstd/Sequence/Start.lean)
+requires a nonzero last byte and enough bits below its high bit for all
+three indices. The [reverse reader](Zstd/Sequence/Look.lean) loads at
+most eight bytes from the live prefix. A marker-only stream can supply
+three zero-width fields. The [initial state proof](Zstd/Sequence/Initial.lean)
+checks the indices in literal-length, offset and match-length order
+against the individual bit reads.
+
+At loop entry, the [saved words](Zstd/Sequence/Stores.lean) identify
+the three indices, table pointers, input and recent-offset pointer.
+An [offset symbol above 17](Zstd/Sequence/OffsetReject.lean) returns
+zero before another refill. Otherwise the [refill](Zstd/Sequence/Refill.lean)
+takes at most 52 instructions. The [width guard](Zstd/Sequence/Widths.lean)
+uses the [linked code lengths](Zstd/Sequence/LengthWidths.lean) to
+check a request of at most 49 bits.
+
+### What does the first command proof cover?
+
+[`zstdDirectFirstCommand`](../CheckSailImage.lean) starts at the public
+decoder entry under the same storage and literal assumptions. It takes
+a payload that fits and a successful nonempty reference header. The
+[first request](../RegScript/Zstd/Sequence/First.lean) derives the
+three rows, length bases and field widths from that header.
+
+| Case | Linked behavior |
+| --- | --- |
+| Offset symbol above 17, missing extra bits, too many literals or oversized match | [Return zero](Zstd/Sequence/Request.lean) before changing the sequence count. |
+| Last sequence | [Skip all state reads](Zstd/Sequence/Next.lean) and retain the current indices. |
+| Another sequence follows | [Check the remaining bits](Zstd/Sequence/Transition.lean), then update the literal, match and offset indices in that order. A short read returns zero. |
+| New or repeated offset | [Update the three distances](Zstd/Sequence/Resolve.lean) using the original aligned word. |
+| Zero distance or source beyond the pending literals | [Return zero](Zstd/Sequence/Distance.lean) before any output write. |
+| Valid command with a reachable source | Reach word 8047 with the [command and saved state](Zstd/Sequence/CopyState.lean) ready for the first copy. |
+
+The [transition window](Zstd/Sequence/TransitionWindow.lean) can reuse
+the original 64-bit load when the extra fields and the next three
+indices use at most 57 bits. Up to seven bits can lie above the
+cursor. At 58 bits the code reloads at the new cursor. Both paths
+read the same fields as the reference decoder.
+
+For example, the initial history starts with distance one. The
+decrement case selects zero, which `seqStep` rejects. The machine
+stores that zero and rejects it at the next unsigned distance check.
+The theorem compares the result without assuming that failed commands
+roll back history. A positive distance can also fail the output check
+after a successful `seqStep`.
+
+[`zstdDirectFirstOutput`](../CheckSailImage.lean) continues through
+the [literal copy](Zstd/Sequence/MatchStart.lean), the
+[match](Zstd/Sequence/CopyMatch.lean) and the
+[position update](Zstd/Sequence/Advanced.lean). A terminal command
+goes through the [suffix](Zstd/Sequence/Suffix.lean) and the public
+size check. Otherwise the next iteration starts at word 7791.
+
+### What does the resident ABI proof cover?
+
+[`zstdResidentABI`](../CheckSailImage.lean) follows the linked
+`z16_decode` from word 6551 to its caller. It compares the return
+flag with [`residentABI`](../RegScript/ZstdABI.lean) for arbitrary
+input bytes, pointers and 64-bit capacities. On success it also
+requires every output byte to agree. The proof checks preserved
+registers on both outcomes. A failure can leave partial output.
+
+The [entry guards](Zstd/Resident/Guard.lean) reject null arguments,
+zero capacity and capacities over 131,072 bytes. These paths require
+only the outer stack frames. For a call that passes those guards,
+`ResidentMemory` supplies the stack, linked constants, input,
+output and 9,216 bytes of workspace. The first 5,120 bytes hold the
+sequence tables and the remaining 4,096 hold the Huffman table.
+Buffers are above the stack and pairwise disjoint. The output end
+pointer fits in 64 bits. The [memory call relation](Link/Memory.lean)
+quantifies over host returns satisfying the register and byte
+contracts for `memset` and disjoint `memcpy`.
+
+The [prefix proof](Zstd/Resident/Prefix.lean) shows that passing
+the comparison requires the canonical size field for the requested
+capacity and a nonempty body no larger than that capacity. The
+[other inputs](Zstd/Resident/Reject.lean) return false. After that
+check, `zstdResidentBody` handles all four literal kinds. The
+independent size query [`zstdSizeABI`](../CheckSailImage.lean)
+starts at word 6442 and covers both resident and P2 prefixes.
+It checks the stored result and the exact write footprint.
+
+The [reference loop](../RegScript/Zstd/Sequence/Resident.lean)
+interleaves parsing with copies. Its equivalence to the
+[wire decoder](../RegScript/Zstd/Sequence/Wire.lean) lets the linked
+proof follow the sequence count even when a command consumes no bits.
+Each [iteration](Zstd/Sequence/Iterate.lean) starts with the current
+FSE states, recent distances, literal cursor and bytes already written.
+The initial bit count lives in a register. The first
+[offset resolution](Zstd/Sequence/IterDistance.lean) writes the spill
+before the decoder reloads it.
+
+For example, with distance two a six-byte match starting after
+`ab` appends `ababab`. The [byte proof](Zstd/Sequence/IterCopyBytes.lean)
+uses the offset modulo the distance to read the corresponding
+source byte from the earlier output or the pending literals.
+[Advance](Zstd/Sequence/IterAdvance.lean) preserves those bytes and
+deducts only the match length from the match budget. The final
+[return](Zstd/Sequence/FinishTrailing.lean) rejects leftover bits
+before emitting trailing literals, then checks the final size.
+
+A resident block has no previous tree. The [frame stores](Zstd/Huffman/Frame.lean)
+set the tree log to zero. A [reuse request](Zstd/Huffman/Direct.lean)
+either fails a length check or loads that zero and returns failure.
+The [header loads](Zstd/Huffman/HeaderLoad.lean) and
+[size checks](Zstd/Huffman/Sizes.lean) also apply to a new tree.
+For a new tree, `zstdResidentCoded` handles both
+[packed weights](Zstd/Huffman/Nibbles.lean) and the
+[FSE reader](Zstd/Huffman/FseRead.lean). It checks every installed
+[lookup entry](Zstd/Huffman/Canonical.lean) against the wire symbol
+and bit width. A [stream plan](../CheckSailImage.lean) relates the
+one or four cursors to the corresponding payload slices. If the
+first three quotas already supply all symbols, the final cursor
+must have zero bits left.
+
+The [cursor loop](../RegScript/Zstd/Sequence/Cursors.lean) gives the
+same result as decoding the literals in advance. Each successful
+request splits the full decode at the requested byte. The suffix
+is exactly what the updated cursors will produce. If the full
+decode fails, no partition of the requests can succeed. The
+[linked traversal](Zstd/Huffman/QueueTraverse.lean) uses this split
+in both the [standalone emitter](Zstd/Huffman/QueueRun.lean) and
+the [inlined command loop](Zstd/Huffman/QueueInline.lean). Each
+has its own checked PCs, register assignments and failure branch.
+
+### What do the paged ABI proofs cover?
+
+The two P2 calls share one decoder. On success, the visitor observes
+bytes in logical order, even if the next page overwrites the same
+physical slot. The planner observes which pages are needed to decode
+later pages. Both calls reject malformed input.
+
+| Entry in the [release link](ReleaseImage.lean) | [Theorem](../CheckSailImage.lean) | What success establishes |
+| --- | --- | --- |
+| `z16_size` at word 6442 | `zstdSizeABI` | The size field and the exact write footprint |
+| `z16_decode` at word 6551 | `zstdResidentABI` | Every byte of the resident output |
+| `z16_decode_p2` at word 6731 | `zstdPagedABI` | The enabled visitor's complete page sequence and all 131,072 final buffer bytes |
+| `z16_plan` at word 6781 | `zstdPlanABI` | The little-endian 16-bit last-use entry for every logical page |
+
+Each proof starts with the CPU ready at the entry word and checks
+the return to the supplied caller, including the status and preserved
+registers. The [reference ABI](../RegScript/ZstdABI.lean) takes the
+decoder body after the caller has selected the format. Size checks
+the prefix. A valid prefix can still precede a malformed payload.
+The P2 capacity must be between 131,073 and 4,000,000 bytes, inclusive. No hypothesis requires a valid compressed stream.
+
+#### How does the loop handle a page that has been reused?
+
+Number pages from zero. Consider a match on page 65 that reads
+from page 63. If page 64 already replaced page 63 in its slot,
+the old bytes are unavailable.
+The [match proof](Zstd/Paged/ReplayCall.lean) checks the source owner
+before reading it. A stale owner means rejection even when the slot
+happens to hold the expected byte. When a match stays entirely
+within the current page, the [inline path](Zstd/Paged/FastRun.lean)
+can use the installed page directly. The [route proof](Zstd/Paged/Route.lean)
+checks both paths against the same wire copy.
+
+The [outer loop](Zstd/Paged/DecodeWireLoop.lean) tracks the input cursor,
+literal tree, sequence tables, recent offsets and physical output history
+between blocks. For each [compressed block](Zstd/Paged/HeaderExecute.lean),
+the [command induction](Zstd/Paged/Loop.lean) follows the remaining
+sequence count. A [request](Zstd/Paged/PendingSplit.lean) splits the
+pending literals into the bytes needed before the match and the
+remaining cursors. The [final drain](Zstd/Paged/Drain.lean) still has
+to check every stream end. Together these prove the
+[wire result](Zstd/Paged/Wire.lean), including the sequence trace.
+`Paged.compressedBlocks` supplies this execution proof to both
+[public wrappers](Zstd/Paged/ABI.lean).
+
+The [visitor relation](Zstd/Paged/Visits.lean) takes a snapshot at
+each call. On success these are consecutive 2,048-byte slices, with
+the final slice shortened to the actual remaining length. A null
+visitor gives an empty transcript. [Physical replay](../RegScript/ZstdPhysical.lean)
+starts with the original contents of every slot, so unwritten
+bytes are checked too. The planner calls no visitor. Its
+[last-use fold](../RegScript/ZstdPlan.lean) starts each page at
+its own index and includes decoder reads. The VM's later program
+reads impose [separate scheduling requirements](../RegScript/Scheduled.lean).
+
+#### What must the caller and host provide?
+
+* [Memory](Zstd/Paged/ABIEntry.lean) states which stack and argument
+  ranges must exist after each guard. For an admitted prefix,
+  [storage](Zstd/Paged/ABIState.lean) includes a 9,216-byte workspace,
+  a 128 KiB slot buffer, the linked constants and the nested stack
+  frames. The input, workspace, output and any planner table occupy
+  disjoint spans. The planner needs space for two bytes per page.
+* The [memory imports](Link/Memory.lean) must return with the
+  specified register and memory effects. A nonnull visitor must
+  have a representable target and return to the supplied address.
+  It must restore **every byte in the mapped domain**, including
+  any mapped stack scratch below its stack pointer. Private visitor
+  state can live outside this domain. Ordinary register preservation
+  alone is insufficient. These contracts leave the host's code and
+  termination to the caller.
+* A failed decode can leave writes and provisional deliveries.
+  Discard them. The proof checks the failure return without promising
+  rollback or a particular failure transcript. The caller still
+  checks witness expansion limits and authentication.
+
+### What does the linked FSE proof cover?
+
+[`read_fse_agrees`](../CheckSailImage.lean) compares three executions
+for the same input. The wire parser gives the expected result, the
+interpreter runs the recovered C declaration, and Sail executes the
+release instructions starting at word 9011. Both outcomes return to
+the caller. Failure returns zero and leaves the input cursor unchanged.
+The log may already have been written. Success returns one, commits
+the cursor and log, and puts the expected base, symbol and bit count
+in every four-byte table entry.
+
+The proof assumes a backed input, a maximum log at most 9, at most
+53 symbols, and separate storage for the input, cursor, log, table
+and stack. The [storage conditions](Zstd/Build/Return.lean) reserve
+208 bytes for the reader and 112 for the builder. The only host call
+in this path is the [106-byte zero fill](ZstdFseInit.lean). The proof
+continues from every return that implements the fill and preserves
+the required ABI registers. All four log bytes must be mapped so
+that this guarantee includes the published log.
+
+1. The [field reader](ZstdFseField.lean) computes the width and
+   preflights the entire refill. If two bytes are needed and only one
+   is left, the linked code rejects before loading it. The C model
+   can consume that byte in its local header. Neither publishes a
+   changed cursor on failure.
+2. The [distribution loop](ZstdFseDistribution.lean) makes progress
+   even when the frequency is zero. Each successful iteration advances
+   the symbol count. The [wire comparison](ZstdFseWireDistribution.lean)
+   checks the exact fields and skips. The [failure proof](ZstdFseWireReject.lean)
+   accounts for the machine checking the alphabet after each skip
+   while the wire parser checks the accumulated run.
+3. The [table builder](Zstd/Build/Run.lean) starts at word 9204.
+   It puts rare symbols at the back, scatters positive symbols
+   across the remaining slots and fills the transition entries.
+   The [placement proof](Zstd/Build/Placed.lean) removes any
+   dependence on the initial table bytes.
+4. [`first_fse_agrees`](../CheckSailImage.lean) applies the result to
+   the first compressed literal-length table. Its [caller proof](Zstd/Build/First.lean)
+   uses the original input after the mode byte and preserves the
+   mode byte for the next table.
+5. The [readback proof](Zstd/Build/Observe.lean) uses `PreSail.readBytes`
+   at the return PC to check the log and table, plus the cursor for
+   the compressed case. [`TableAt.transition`](../CheckSailImage.lean)
+   shows that for a valid table, each stored symbol is in range and
+   every suffix of the stored width leads to another initialized row.
 
 ## How much of the full opcode replay is linked?
 
