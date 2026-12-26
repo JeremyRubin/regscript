@@ -66,13 +66,16 @@ theorem BuilderInput.cursor (call : BuilderInput domain w m t z b) :
   rw [h.cursor] at mem
   exact ⟨mem.1,mem.2,h.consumed,h.endPtr⟩
 
-theorem BuilderInput.normalized (call : BuilderInput domain w m t z b)
-    (limit : log w m ≤ 9) :
+theorem BuilderInput.normalized (call : BuilderInput domain w m t z b) :
     ∃ fields positive rare, Parsed domain w m z b t (initRAM w m) fields ∧
       ZstdFse.totals (2^log w m) fields = some (positive,rare) ∧
       positive + rare = 2^log w m ∧
       ∃ slots, ZstdFse.fill (log w m) positive rare = some slots ∧
         slots.Perm (List.range positive) := by
+  have small := call.initial.small
+  rw [call.initial.remaining] at small
+  have limit : log w m ≤ 9 := (Nat.pow_le_pow_iff_right (by decide : 1 < 2)).mp
+    (show 2^log w m ≤ 2^9 from small)
   obtain ⟨fields,trace⟩ := call.trace
   obtain ⟨positive,rare,total⟩ := trace.totals
   rw [call.initial.remaining] at total

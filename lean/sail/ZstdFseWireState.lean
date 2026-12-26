@@ -16,13 +16,9 @@ set_option maxHeartbeats 1000000
 variable {domain : Nat → Prop} {w t r : Registers} {m a : RAM}
   {input : ByteArray} {base pos : Nat}
 
-theorem BitCursor.initial (h : Input domain w) (ready : InitReady w m t)
-    (len : size w m = input.size) (nonempty : size w m ≠ 0)
-    (fits : src w m + size w m < 2^64)
-    (stack : w 2 ≤ src w m ∨ src w m + size w m ≤ sp w)
-    (away : w 12+4 ≤ src w m ∨ src w m + size w m ≤ w 12)
+theorem inputNibbles (len : size w m = input.size) (nonempty : size w m ≠ 0)
     (bytes : ∀ i, i < input.size → (m (src w m + i)).toNat = byteAt input i) :
-    BitCursor input (src w m) 4 t (initRAM w m) ∧ log w m = bitRead input 0 4 + 5 := by
+    byte w m % 16 = bitRead input 0 4 ∧ byte w m / 16 = bitRead input 4 4 := by
   have first : bitRead input 0 8 = byte w m := by
     have read := bytes 0 (by omega)
     rw [Nat.add_zero] at read
@@ -32,7 +28,16 @@ theorem BitCursor.initial (h : Input domain w) (ready : InitReady w m t)
   have halves := wireSplit input 0 4 4
   change bitRead input 0 8 % 16 = bitRead input 0 4 ∧
     bitRead input 0 8 / 16 = bitRead input 4 4 at halves
-  rw [first] at halves
+  rwa [first] at halves
+
+theorem BitCursor.initial (h : Input domain w) (ready : InitReady w m t)
+    (len : size w m = input.size) (nonempty : size w m ≠ 0)
+    (fits : src w m + size w m < 2^64)
+    (stack : w 2 ≤ src w m ∨ src w m + size w m ≤ sp w)
+    (away : w 12+4 ≤ src w m ∨ src w m + size w m ≤ w 12)
+    (bytes : ∀ i, i < input.size → (m (src w m + i)).toNat = byteAt input i) :
+    BitCursor input (src w m) 4 t (initRAM w m) ∧ log w m = bitRead input 0 4 + 5 := by
+  have halves := inputNibbles len nonempty bytes
   have := ready.left
   have := ready.srcNext
   have one : input.size - t 9 = 1 := by omega
