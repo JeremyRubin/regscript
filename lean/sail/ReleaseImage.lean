@@ -11,6 +11,7 @@ import Zstd.Build.DirectSymbol
 import Zstd.Build.Observe
 import Zstd.Huffman.Counted
 import Zstd.Huffman.FseRead
+import Zstd.Huffman.WeightBitsStart
 import Zstd.Sequence.Command
 import Zstd.Sequence.IterStart
 import Zstd.Sequence.Iterate

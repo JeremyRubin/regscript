@@ -1959,6 +1959,146 @@ theorem wireTreeRejected (enough : weightSpan b.toNat ≤ bytes.length)
 
 end
 
+noncomputable section
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 800000
+
+namespace Block
+
+variable {domain : Nat → Prop} {s : Cpu} {w t : Registers} {a : RAM} {fuel : Nat}
+  {initial : Array Nat}
+
+theorem weightInput.eq {payload : List Byte} (len : payload.length = t 21)
+    (bytes : ∀ i, i < t 21 → (a (t 22 + i)).toNat = Zstd.byteAt (sequenceBytes payload) i) :
+    weightInput t a = sequenceBytes payload := by
+  have size : (weightInput t a).size = (sequenceBytes payload).size := by
+    rw [weightInput.size]; simp [sequenceBytes,ByteArray.size,len]
+  apply ByteArray.ext
+  apply Array.ext size
+  intro i hi _
+  have ok : i < (weightInput t a).size := hi
+  have ok' : i < (sequenceBytes payload).size := size ▸ ok
+  have read := bytes i (by rw [← weightInput.size t a]; exact ok)
+  rw [← weightInput.byte t a i ok,Zstd.byteAt,Zstd.byteAt,
+    getElem?_pos (weightInput t a) i ok,getElem?_pos (sequenceBytes payload) i ok'] at read
+  exact UInt8.toNat_inj.mp read
+
+def weightStart (input : ByteArray) : Option (Zstd.Table × ByteArray × Nat) := do
+  let (table,rest) ← Zstd.wireReadFse Zstd.bitRead input 6 12
+  let left ← Zstd.startBits rest
+  guard (2*table.log ≤ left)
+  return (table,rest,left)
+
+/-- Each initial state consumes one field of width table.log.
+    The linked guard checks those two widths together. -/
+theorem weightStart.readWeights (input : ByteArray) :
+    Zstd.readWeights Zstd.wireBuildFse Zstd.bitRead input =
+      (weightStart input).bind fun (table,rest,left) =>
+        Zstd.weightsLoop Zstd.bitRead rest table (left-2*table.log)
+          (Zstd.bitRead rest (left-table.log) table.log)
+          (Zstd.bitRead rest (left-2*table.log) table.log) 254 := by
+  rw [Zstd.readWeights,weightStart,← Zstd.wireReadFse]
+  cases Zstd.wireReadFse Zstd.bitRead input 6 12 with
+  | none => rfl
+  | some pair =>
+    obtain ⟨table,rest⟩ := pair
+    simp only [bind,Option.bind_some]
+    cases Zstd.startBits rest with
+    | none => rfl
+    | some left =>
+      by_cases fits : 2*table.log ≤ left
+      · simp only [Zstd.field,guard,if_pos fits,if_pos (show table.log ≤ left by omega),
+          if_pos (show table.log ≤ left-table.log by omega),bind,pure,Option.bind_some,
+          Nat.sub_sub,← Nat.two_mul]
+      by_cases first : table.log ≤ left
+      · simp only [Zstd.field,guard,if_neg fits,if_pos first,
+          if_neg (show ¬ table.log ≤ left-table.log by omega),bind,pure,Option.bind_some]
+        rfl
+      simp only [Zstd.field,guard,if_neg fits,if_neg first,bind,Option.bind_some]
+      rfl
+
+def WeightStartReturn (domain : Nat → Prop) (w t : Registers) (a : RAM)
+    (decoded : Option (Zstd.Table × ByteArray × Nat)) (s : Cpu) : Prop :=
+  ∃ k v b, WeightKept w t a v b ∧
+    match decoded with
+    | none => Link.AtPC text domain s k (6833+502) v b
+    | some (table,rest,left) =>
+      WeightTable w t a b table rest ∧ table.Valid 12 6 ∧
+      Zstd.startBits rest = some left ∧ 2*table.log ≤ left ∧
+      v 10 = t 22+t 21-rest.size ∧ v 13 = left ∧ v 14 = 2*table.log ∧
+      v 16 = table.log ∧ v 12 = left%8 ∧
+      Link.AtPC text domain s k (6833+519) v b
+
+private theorem badWeightMarker {rest : ByteArray}
+    (bad : rest.size = 0 ∨ Zstd.byteAt rest (rest.size-1) = 0) :
+    Zstd.startBits rest = none := by
+  by_cases empty : rest.size = 0
+  · rw [Zstd.startBits,getElem?_neg rest (rest.size-1) (by omega)]
+    rfl
+  have inside : rest.size-1 < rest.size := by omega
+  have zero := bad.resolve_left empty
+  rw [Zstd.byteAt,getElem?_pos rest (rest.size-1) inside] at zero
+  have byte : rest[rest.size-1] = 0 := UInt8.toNat_inj.mp zero
+  simp [Zstd.startBits,getElem?_pos rest (rest.size-1) inside,guard,byte]
+
+theorem WeightReturn.start {input : ByteArray}
+    (run : WeightReturn domain w t a (Zstd.wireReadFse Zstd.bitRead input 6 12) s)
+    (h : Input domain w) (small : t 21 < 128) :
+    WeightStartReturn domain w t a (weightStart input) s := by
+  unfold weightStart
+  cases eq : Zstd.wireReadFse Zstd.bitRead input 6 12 with
+  | none =>
+    rw [eq] at run
+    obtain ⟨k,v,b,kept,hit⟩ := run
+    exact ⟨k,v,b,kept,hit⟩
+  | some pair =>
+    obtain ⟨table,rest⟩ := pair
+    rw [eq] at run
+    obtain ⟨k,v,b,kept,info,result⟩ := run
+    simp only [bind,Option.bind_some]
+    split at result
+    · next bad =>
+      rw [badWeightMarker bad]
+      exact ⟨k,v,b,kept,result⟩
+    obtain ⟨stream,hit⟩ := result
+    obtain ⟨left,u,marker,saved,data,count,width,log,shift,path⟩ :=
+      stream.bits h kept info small hit
+    rw [marker,Option.bind_some]
+    by_cases short : left < 2*table.log
+    · rw [if_pos short] at path
+      rw [guard,if_neg (Nat.not_le.mpr short)]
+      exact ⟨_,u,b,saved,path⟩
+    have fits := Nat.le_of_not_gt short
+    rw [if_neg short] at path
+    rw [guard,if_pos fits]
+    have valid : table.Valid 12 6 := by
+      rw [← Zstd.readFse_eq] at eq
+      exact Zstd.readFse_valid eq
+    exact ⟨_,u,b,saved,info,valid,marker,fits,data,count,width,log,shift,path⟩
+
+theorem weight_fse_agrees {payload : List Byte} (hit : Link.AtPC text domain s fuel (6833+86) t a)
+    (h : Input domain w) (fixed : Fixed w t)
+    (room : 320 ≤ sp w) (stack : Mapped domain 320 (sp w-320))
+    (above : w 2 ≤ w 11) (start : w 11 ≤ t 22) (stop : t 22+t 21 ≤ w 11+w 12)
+    (small : t 21 < 128) (payloadEq : weightInput t a = sequenceBytes payload)
+    (capacity : 64 ≤ initial.size) :
+    Zstd.Header.Fse.invoke (sequenceBytes payload) 6 12 initial =
+        some (Zstd.wireReadFse Zstd.bitRead (sequenceBytes payload) 6 12) ∧
+      Link.ThroughFills text domain
+        (WeightStartReturn domain w t a (weightStart (sequenceBytes payload))) s := by
+  obtain ⟨r,call,ready,entry⟩ := zstdWeightReader hit h fixed room stack above start stop
+  obtain ⟨spec,run⟩ := Fse.read_fse_agrees ready.reader ready.storage entry call.link
+    ready.nonnull ready.len ready.bytes (initial := initial) (by rw [call.max]; exact capacity)
+  rw [call.max,call.size] at spec run
+  rw [← payloadEq]
+  exact ⟨spec,run.map fun _ reply =>
+    (call.afterReader h fixed above start stop reply).start h small⟩
+
+end Block
+
+end
+
 end ZstdOp
 
 run_cmd auditExecution (allowPlatform := true)
