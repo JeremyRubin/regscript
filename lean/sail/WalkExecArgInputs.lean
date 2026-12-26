@@ -3,7 +3,7 @@ import RegScript.DirectoryArity
 
 /-! Derive the argument limit and the main reader from the parsed
   release directory. Strengthen separation only for the extra
-  64 bytes of nested stack used by the register writer. -/
+  48 bytes of nested stack used by the register writer. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 
 open BatchId Verifier
@@ -55,12 +55,12 @@ theorem mainReader.unread (parsed : ReleaseDirectory.parse program = some (dir,c
 
 structure WriteSeparation (domain : Nat → Prop) (v : Registers) (workspace width origin n addr len : Nat)
     : Prop extends WriteSpace domain v where
-  cells : OutsideWrite v workspace (4080+15*width)
+  cells : OutsideWrite v workspace (3080+15*width)
   wire : OutsideWrite v origin n
   rom : OutsideWrite v addr len
 
 theorem ArenaSpace.argSpace (arena : ArenaSpace domain v workspace slots width)
-    (space : WriteSpace domain v) (cells : OutsideWrite v workspace (4080+15*width))
+    (space : WriteSpace domain v) (cells : OutsideWrite v workspace (3080+15*width))
     (nonnull : p ≠ 0) (wire : OutsideWrite v p len) (outside : OutsideDeque v p len)
     (away : AwayFromWorkspace workspace slots width p len) :
     ArgSpace domain v workspace width p len := by

@@ -40,7 +40,7 @@ theorem firstRAM.moveBanks (data : BankStorage v m dir.banks dir.bankBytes)
     (zeroed : arrayFlag dir = true → Cleared domain a storage (storageBytes dir) ∧
       AwayFromWorkspace workspace slots width storage (storageBytes dir) ∧
       (storage+storageBytes dir ≤ v 2-execStackDepth ∨ v 2+22576 ≤ storage))
-    (pool : readLE (firstRAM v a workspace count storage p n) 8 (v 10+352) = poolBase v) :
+    (pool : readLE (firstRAM v a workspace count storage p n) 8 (v 10+344) = poolBase v) :
     MoveBanks domain v (firstRAM v a workspace count storage p n)
       workspace width (readLE m 8 (v 2+9744)) storage (initialBanks dir.banks) := by
   have := entry.top

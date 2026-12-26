@@ -35,8 +35,8 @@ variable {first : Nat} {peak : RoutineDepth.Frames} {answer : Option ReleaseMach
 
 structure EmptyRegisters (v : Registers) (m : RAM) (workspace width : Nat) : Prop where
   pointer : readLE m 8 (v 10) = workspace
-  size : readLE m 4 (workspace+4056) = width
-  lengths : ∀ k, workspace+2016 ≤ k → k < workspace+2046 → m k = 0
+  size : readLE m 4 (workspace+3076) = width
+  lengths : ∀ k, workspace+1036 ≤ k → k < workspace+1066 → m k = 0
   masks : readLE m 4 (v 2+10056) = 0
 
 theorem EmptyRegisters.afterScan
@@ -55,7 +55,7 @@ theorem EmptyRegisters.afterScan
 
 theorem EmptyRegisters.keep (empty : EmptyRegisters v m workspace width)
     (machine : ∀ k, v 10 ≤ k → k < v 10+8 → a k = m k)
-    (storage : ∀ k, workspace+2016 ≤ k → k < workspace+4060 → a k = m k)
+    (storage : ∀ k, workspace+1036 ≤ k → k < workspace+3080 → a k = m k)
     (flags : ∀ k, v 2+10056 ≤ k → k < v 2+10060 → a k = m k) :
     EmptyRegisters v a workspace width :=
   ⟨(read_same _ _ machine).trans empty.pointer,
