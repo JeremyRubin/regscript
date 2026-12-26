@@ -29,7 +29,7 @@ structure ShadowSlot (domain : Nat → Prop) (m : RAM) (pool reg len : Nat) : Pr
 
 def Slot (domain : Nat → Prop) (m : RAM) (pool workspace width reg len : Nat) :=
   if dirty m pool reg then ShadowSlot domain m pool reg len
-  else readLE m 2 (workspace+2016+2*reg) = len ∧ len ≤ width
+  else readLE m 2 (workspace+1036+2*reg) = len ∧ len ≤ width
 
 theorem dirtyMask (m : RAM) (pool : Nat) (idx : raw % 32 = reg) :
     rv.mask (rv.shift (readLE m 2 (pool+1874)) raw) 1 = (dirty m pool reg).toNat := by

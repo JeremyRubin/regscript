@@ -63,6 +63,17 @@ theorem RegisterCode.cell (code : RegisterCode (loadLinked text 0) source)
   exact Link.Reaches.load (fun i lo hi => data.mapped i (by omega) (by omega)) data.size
     (Link.Reaches.tail _ _ _ _)
 
+theorem Workspace.addressOf {machine : Nat} (data : Workspace domain m machine workspace width)
+    (small : index < 15) :
+    rv.plus (rv.plus (rv.plus workspace
+      (CellWrite.lowWord rv (rv.mul (rv.signed 32 width) index))) 2047) 1033 =
+      CellWrite.residentPtr workspace width index := by
+  have := data.bound
+  rw [show rv.signed 32 width = width from if_pos (by omega)]
+  let regs := put (put (fun _ => 0) 11 index) 9 workspace
+  exact (CellWrite.residentRegs.addressOf (w := regs) small data.bound data.positive data.space
+    rfl rfl).2.1
+
 theorem LengthFields.addressOf (fields : LengthFields v w workspace width sel)
     (small : sel.toNat < 15) (data : Workspace domain m (v 10) workspace width) :
     dataRegs rv w len 11 = CellWrite.residentPtr workspace width sel.toNat := by
@@ -70,9 +81,7 @@ theorem LengthFields.addressOf (fields : LengthFields v w workspace width sel)
       op.plus (op.plus (op.plus (w 14) (CellWrite.lowWord op (op.mul (w 15) (w 11)))) 2047) 1033 :=
     rfl
   rw [formula, fields.selector, fields.base, fields.size]
-  let t := put (put w 9 sel.toNat) 18 workspace
-  exact (CellWrite.residentRegs.addressOf (w := t) small data.bound data.positive data.space
-    rfl rfl).2.1
+  exact data.addressOf small
 
 end
 

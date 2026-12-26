@@ -13,18 +13,18 @@ variable {domain : Nat → Prop} {v w t : Registers} {s : Cpu} {m a : RAM}
   {text : List Nat} {pc start fuel : Nat}
 
 def slots : List (Nat × Nat) :=
-  [(1,88), (8,80), (9,72), (18,64), (19,56), (20,48), (21,40)]
+  [(1,88), (8,80), (9,72), (18,64), (19,56), (20,48), (21,40), (22,32)]
 
 def base (v : Registers) := v 2 - 96
 def saved (v : Registers) (m : RAM) := applyStores (Spill.saves v (base v) slots) m
 
 structure Layout (code : List Insn) (start : Nat) : Prop where
-  push : ∀ op v, runSegment code op 8 start v =
+  push : ∀ op v, runSegment code op 9 start v =
     let f := op.plus (v 2) (2^64-96)
-    Spill.save op v f (.tail (address (start+8)) (put v 2 f)) slots
-  fail : ∀ op w, runSegment code op 1 (start+52) w =
-    .tail (address (start+53)) (put w 10 (op.plus 0 0))
-  pop : Link.Epilogue code (start+53) 96 slots
+    Spill.save op v f (.tail (address (start+9)) (put v 2 f)) slots
+  fail : ∀ op w, runSegment code op 1 (start+71) w =
+    .tail (address (start+72)) (put w 10 (op.plus 0 0))
+  pop : Link.Epilogue code (start+72) 96 slots
 
 structure Stack (domain : Nat → Prop) (v : Registers) (pc : Nat) : Prop where
   fits : ∀ i, v i < 2^64
@@ -32,9 +32,9 @@ structure Stack (domain : Nat → Prop) (v : Registers) (pc : Nat) : Prop where
   room : 96 ≤ v 2
   mapped : Mapped domain 96 (base v)
 
-theorem slots.inside : ∀ x ∈ slots, 40 ≤ x.2 ∧ x.2+8 ≤ 96 := by decide
+theorem slots.inside : ∀ x ∈ slots, 32 ≤ x.2 ∧ x.2+8 ≤ 96 := by decide
 
-theorem saved.keep {k : Nat} (room : 96 ≤ v 2) (away : k < base v+40 ∨ v 2 ≤ k) :
+theorem saved.keep {k : Nat} (room : 96 ≤ v 2) (away : k < base v+32 ∨ v 2 ≤ k) :
     saved v m k = m k := by
   apply Spill.untouched_byte
   intro x present
@@ -63,7 +63,7 @@ theorem Frame.put (h : Frame domain v w pc m) (i x : Nat)
 
 /-- A callee may clobber the link register. Its saved value is on the stack. -/
 theorem Frame.resume (h : Frame domain v w pc m) (regs : Restores w t)
-    (same : ∀ k, base v+40 ≤ k → k < v 2 → a k = m k) : Frame domain v t pc a := by
+    (same : ∀ k, base v+32 ≤ k → k < v 2 → a k = m k) : Frame domain v t pc a := by
   have := h.stack.top
   refine ⟨h.stack, (regs 2 (by decide) rfl).trans h.sp, ?_, ?_⟩
   · intro i quiet sp outside
@@ -74,13 +74,13 @@ theorem Frame.resume (h : Frame domain v w pc m) (regs : Restores w t)
   exact (read_same _ _ (fun k lo hi => same k (by omega) (by omega))).trans (h.stored x mem)
 
 theorem Frame.keep (h : Frame domain v w pc m) (regs : Preserved w t)
-    (same : ∀ k, base v+40 ≤ k → k < v 2 → a k = m k) : Frame domain v t pc a :=
+    (same : ∀ k, base v+32 ≤ k → k < v 2 → a k = m k) : Frame domain v t pc a :=
   h.resume (fun i _ => regs i) same
 
 theorem Layout.enter (code : Layout (loadLinked text 0) start) (image : Link.Image text)
     (hit : Link.AtPC text domain s fuel start v m) (stack : Stack domain v pc) :
     Frame domain v (put v 2 (base v)) pc (saved v m) ∧
-      Link.AtPC text domain s (fuel+8) (start+8) (put v 2 (base v)) (saved v m) := by
+      Link.AtPC text domain s (fuel+9) (start+9) (put v 2 (base v)) (saved v m) := by
   have := stack.fits 2
   have := stack.room
   have top := stack.top
@@ -97,8 +97,8 @@ theorem Layout.enter (code : Layout (loadLinked text 0) start) (image : Link.Ima
     (Link.Reaches.tail _ _ _ _)
 
 theorem Frame.finish (h : Frame domain v w pc m) (code : Layout (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+53) w m) :
-    ∃ t, Preserved v t ∧ t 10 = w 10 ∧ Link.AtPC text domain s (fuel+9) pc t m := by
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+72) w m) :
+    ∃ t, Preserved v t ∧ t 10 = w 10 ∧ Link.AtPC text domain s (fuel+10) pc t m := by
   refine code.pop.run image hit (by rw [h.sp, h.stack.top]) (h.stack.fits 2) h.stack.link
     (by decide) (by decide) (by decide) h.fixed ?_
   intro x member
@@ -108,14 +108,14 @@ theorem Frame.finish (h : Frame domain v w pc m) (code : Layout (loadLinked text
 
 theorem Frame.answer {ok : Bool} (frame : Frame domain v w pc m)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+53) w m) (bit : w 10 = ok.toNat) :
+    (hit : Link.AtPC text domain s fuel (start+72) w m) (bit : w 10 = ok.toNat) :
     PolicyOp.Answer text domain s v pc m ok := by
   obtain ⟨t, held, result, out⟩ := frame.finish layout image hit
   exact ⟨_, t, held, result.trans bit, out⟩
 
 theorem Frame.abort (frame : Frame domain v w pc m)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+52) w m) :
+    (hit : Link.AtPC text domain s fuel (start+71) w m) :
     PolicyOp.Answer text domain s v pc m false :=
   (frame.put 10 _ (by decide)).answer layout image
     (hit.then_tail image (by decide) (layout.fail rv w)) rfl
