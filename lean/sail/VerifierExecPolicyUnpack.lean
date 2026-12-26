@@ -9,7 +9,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 12000000 in
-theorem policy_unpack_code : PolicyOp.Unpack.Code code 6361 7644 7695 6337 := by
+theorem policy_unpack_code : PolicyOp.Unpack.Code code 4778 5830 5881 4754 := by
   constructor
   · intro w; rfl
   · constructor <;> intros <;> rfl

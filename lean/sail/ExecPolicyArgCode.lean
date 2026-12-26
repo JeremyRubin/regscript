@@ -12,8 +12,8 @@ structure Code (text : List Nat) (policy compact take : Nat) : Prop where
   common : Const.Code (loadLinked text 0) policy compact take
   length : Link.Leaf text compact rsCompactBytes
   span : Link.Leaf text take rsTakeBytes
-  select : ∀ op w, runSegment (loadLinked text 0) op 1 (policy+147) w =
-    .tail (address (policy+148)) (put w 19 (op.plus (w 8) 40))
+  select : ∀ op w, runSegment (loadLinked text 0) op 1 (policy+171) w =
+    .tail (address (policy+172)) (put w 19 (op.plus (w 8) 40))
 
 /-- s3 names the selected reader. Changing the caller's volatile
     reader argument does not change any saved policy register. -/
@@ -39,7 +39,7 @@ private theorem readerFrame (frame : Frame domain v w pc m) (q : Nat) (fits : q 
   rw [put, if_neg different]
   exact frame.stored x mem
 
-theorem redirect (active : Active domain v w pc m) (top : v 10+360 ≤ 2^64) :
+theorem redirect (active : Active domain v w pc m) (top : v 10+352 ≤ 2^64) :
     Active domain (stream v) (put w 19 (rv.plus (w 8) 40)) pc m := by
   refine ⟨readerFrame (active.put 19 _ (by decide)) _ (by omega),
     active.machine, active.dest, active.kind, ?_⟩

@@ -16,10 +16,10 @@ variable {domain : Nat → Prop} {v w : Registers} {s : Cpu} {m a : RAM}
   {text : List Nat} {pc policy fuel i j k : Nat} {xs ys : Bytes} {kind : Kind}
 
 private theorem BinaryCode.leftByte (code : BinaryCode (loadLinked text 0) policy)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+718) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+605) w m)
     (index : w 12 = k) (size : w 11 = xs.length)
     (ptr : k < xs.length → w 14 = i+k) (value : SourceOp.Borrow domain m i xs) :
-    Link.AtPC text domain s (fuel+3) (if w 12 < w 10 then policy+726 else policy+721)
+    Link.AtPC text domain s (fuel+3) (if w 12 < w 10 then policy+613 else policy+608)
       (put w 7 (xs[k]?.getD 0).toNat) m := by
   have test := code.testLeft w
   by_cases live : k < xs.length
@@ -45,10 +45,10 @@ private theorem BinaryCode.leftByte (code : BinaryCode (loadLinked text 0) polic
 
 private theorem BinaryCode.rightByte (code : BinaryCode (loadLinked text 0) policy)
     (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (if w 12 < w 10 then policy+726 else policy+721) w m)
+    (hit : Link.AtPC text domain s fuel (if w 12 < w 10 then policy+613 else policy+608) w m)
     (index : w 12 = k) (size : w 10 = ys.length)
     (ptr : k < ys.length → w 15 = j+k) (value : SourceOp.Borrow domain m j ys) :
-    ∃ n, Link.AtPC text domain s n (if w 18 = w 17 then policy+710 else policy+728)
+    ∃ n, Link.AtPC text domain s n (if w 18 = w 17 then policy+597 else policy+615)
       (put w 28 (ys[k]?.getD 0).toNat) m := by
   by_cases live : k < ys.length
   · rw [if_pos (show w 12 < w 10 by omega)] at hit
@@ -72,11 +72,11 @@ private theorem BinaryCode.rightByte (code : BinaryCode (loadLinked text 0) poli
 
 private theorem BinaryCode.combine {x y : UInt8} (code : BinaryCode (loadLinked text 0) policy)
     (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (if w 18 = w 17 then policy+710 else policy+728) w m)
+    (hit : Link.AtPC text domain s fuel (if w 18 = w 17 then policy+597 else policy+615) w m)
     (op : w 18 = kind.code.toNat) (binary : kind.binary = true)
     (maskTag : w 5 = 38) (joinTag : w 17 = 39)
     (left : w 7 = x.toNat) (right : w 28 = y.toNat) :
-    ∃ n, Link.AtPC text domain s n (policy+711)
+    ∃ n, Link.AtPC text domain s n (policy+598)
       (put w 7 (byteAt kind.code x y).toNat) m := by
   rw [op, joinTag] at hit
   have test := code.testMask w
@@ -107,7 +107,7 @@ def binaryBytes (w : Registers) (x y out : UInt8) :=
   put (put (put w 7 x.toNat) 28 y.toNat) 7 out.toNat
 
 theorem BinaryCode.byte (code : BinaryCode (loadLinked text 0) policy)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+718) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+605) w m)
     (op : w 18 = kind.code.toNat) (binary : kind.binary = true)
     (maskTag : w 5 = 38) (joinTag : w 17 = 39) (index : w 12 = k)
     (left : w 11 = xs.length) (right : w 10 = ys.length)
@@ -115,7 +115,7 @@ theorem BinaryCode.byte (code : BinaryCode (loadLinked text 0) policy)
     (x : SourceOp.Borrow domain m i xs) (y : SourceOp.Borrow domain m j ys) :
     let a := xs[k]?.getD 0
     let b := ys[k]?.getD 0
-    ∃ n, Link.AtPC text domain s n (policy+711)
+    ∃ n, Link.AtPC text domain s n (policy+598)
       (binaryBytes w a b (byteAt kind.code a b)) m := by
   have loaded := code.leftByte image hit index left first x
   let t := put w 7 (xs[k]?.getD 0).toNat

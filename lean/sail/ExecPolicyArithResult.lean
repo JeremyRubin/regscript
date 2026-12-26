@@ -21,7 +21,7 @@ variable {domain : Nat → Prop} {v w : Registers} {s : Cpu} {m a : RAM}
 variable {operand writer : Nat} {out : Bytes} {work : CSource.Charge.Work}
 
 private theorem Prepared.write (prepared : Prepared text domain s v pc policy m out)
-    (code : ResultCode (loadLinked text 0) bytes addr policy)
+    (code : ResultCode (loadLinked text 0) policy)
     (move : Move.Code (loadLinked text 0) policy operand writer) (image : Link.Image text) :
     ∃ n u a, Move.Write domain v u pc policy a (base v+16) out ∧
       (∀ i, u i < 2^64) ∧ (∀ k, k < base v+16 ∨ base v+24 ≤ k → a k = m k) ∧
@@ -36,18 +36,17 @@ private theorem Prepared.write (prepared : Prepared text domain s v pc policy m 
   intro i other
   exact args.fixed i (by simp [volatile]; omega) (by omega) (by simp [slots]; omega)
 
-theorem ResultCode.run (code : ResultCode (loadLinked text 0) bytes addr policy)
+theorem ResultCode.run (code : ResultCode (loadLinked text 0) policy)
     (move : Move.Code (loadLinked text 0) policy operand writer) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+1023) w m)
+    (hit : Link.AtPC text domain s fuel (policy+825) w m)
     (frame : Frame domain v w pc m) (machine : w 8 = v 10) (dst : w 9 = v 13)
-    (kindReg : w 18 = v 12) (left : w 20 = x.toNat) (right : w 19 = y.toNat)
-    (op : v 12 = kind.toNat) (simple : Simple kind)
-    (data : VerifyMachine domain v m work) (rom : Link.Rodata domain addr bytes m) :
+    (kindReg : w 18 = v 12) (left : w 20 = x.toNat) (right : w 10 = y.toNat)
+    (op : v 12 = kind.toNat) (simple : Simple kind) :
     ∃ n u a, Move.Write domain v u pc policy a (base v+16) (result kind x y) ∧
       (∀ i, u i < 2^64) ∧ (∀ k, k < base v+16 ∨ base v+24 ≤ k → a k = m k) ∧
       Link.AtPC text domain s n writer u a := by
   obtain ⟨t, active, ma, d, first, second, next⟩ := code.toDispatch.run image hit frame
-    (kindReg.trans op) simple rom
+    (kindReg.trans op) simple
   apply Prepared.write _ code move image
   rcases simple with rfl | rfl | rfl | rfl
   · exact code.add image next active (ma.trans machine) (d.trans dst)
@@ -55,9 +54,9 @@ theorem ResultCode.run (code : ResultCode (loadLinked text 0) bytes addr policy)
   · exact code.sub image next active (ma.trans machine) (d.trans dst)
       (first.trans left) (second.trans right)
   · exact code.eq image next active (ma.trans machine) (d.trans dst)
-      (first.trans left) (second.trans right) data
+      (first.trans left) (second.trans right)
   exact code.lt image next active (ma.trans machine) (d.trans dst)
-    (first.trans left) (second.trans right) data
+    (first.trans left) (second.trans right)
 
 end
 

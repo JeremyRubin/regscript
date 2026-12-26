@@ -15,11 +15,11 @@ set_option maxHeartbeats 1200000
 inductive ServiceCall (h : Services) (domain : Nat → Prop) (w : Registers) (m : RAM)
     (pc : Nat) : Nat → Bool → (RAM → Prop) → Prop where
   | digest {parts : List Bytes} :
-      w 1 = address pc → w 10 = h.user → w 11 = 0 → w 13 = parts.length →
-      DigestInput domain m (w 12) (w 14) parts →
+      w 1 = address pc → w 10 = h.user → w 12 = parts.length →
+      DigestInput domain m (w 11) (w 13) parts →
       ServiceCall h domain w m pc h.digestPC
         (decide ((h.context.sha256 parts.flatten).length = 32))
-        (outputRAM m (w 14) 32 (h.context.sha256 parts.flatten))
+        (outputRAM m (w 13) 32 (h.context.sha256 parts.flatten))
   | sighash {site : UInt32} {flag : UInt8} :
       w 1 = address pc → w 10 = h.user → w 11 = flag.toNat → w 12 = rv.signed 32 site.toNat →
       w 13+32 ≤ 2^64 → Mapped domain 32 (w 13) →

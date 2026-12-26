@@ -24,11 +24,11 @@ def Prepared (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
   ∃ n t a, Frame domain v t pc a ∧ t 8 = v 10 ∧ t 9 = v 13 ∧
     SourceOp.Borrow domain a (base v+16) out ∧ out.length = 8 ∧
     (∀ k, k < base v+16 ∨ base v+24 ≤ k → a k = m k) ∧
-    Link.AtPC text domain s n (policy+287) t a
+    Link.AtPC text domain s n (policy+235) t a
 
 theorem Prepared.word {n : Nat} {highFirst : Bool}
     (frame : Frame domain v w pc m) (machine : w 8 = v 10) (dst : w 9 = v 13)
-    (hit : Link.AtPC text domain s fuel (policy+287) w (output (base v) m n highFirst)) :
+    (hit : Link.AtPC text domain s fuel (policy+235) w (output (base v) m n highFirst)) :
     Prepared text domain s v pc policy m (ReleaseWords.word n) :=
   ⟨_, w, _, frame.keep (.refl w) (fun _ lo _ => output.keep (by omega)),
     machine, dst, output.value (wordRoom frame)
@@ -42,46 +42,49 @@ theorem stackOffset (frame : Frame domain v w pc m) (i : Nat) (within : i ≤ 23
   rw [frame.sp]
   exact Nat.mod_eq_of_lt (by omega)
 
-theorem ResultCode.add (code : ResultCode (loadLinked text 0) bytes addr policy)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+1033) w m)
+private theorem ResultCode.storeWord {n : Nat} (code : ResultCode (loadLinked text 0) policy)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+984) w m)
     (frame : Frame domain v w pc m) (machine : w 8 = v 10) (dst : w 9 = v 13)
-    (left : w 20 = x.toNat) (right : w 19 = y.toNat) :
+    (number : w 10 = n) :
+    Prepared text domain s v pc policy m (ReleaseWords.word n) := by
+  rw [← number]
+  have step : Link.AtPC text domain s (fuel+16) (policy+235) (diffRegs rv w (w 10))
+      (output (base v) m (w 10) false) := by
+    apply hit.then_segment image (by decide)
+    rw [code.store, frame.sp]
+    exact emit.reaches (wordRoom frame) (Link.Reaches.tail _ _ _ _)
+  have held : Frame domain v (diffRegs rv w (w 10)) pc m := by
+    unfold diffRegs
+    iterate 7 refine Frame.put ?_ _ _ (by decide)
+    exact frame
+  exact Prepared.word held machine dst step
+
+theorem ResultCode.add (code : ResultCode (loadLinked text 0) policy)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+829) w m)
+    (frame : Frame domain v w pc m) (machine : w 8 = v 10) (dst : w 9 = v 13)
+    (left : w 20 = x.toNat) (right : w 10 = y.toNat) :
     Prepared text domain s v pc policy m (ReleaseWords.word (x.toNat+y.toNat)) := by
   let n := (x.toNat+y.toNat)%2^64
-  have sum : rv.plus (w 19) (w 20) = n := by
+  have sum : rv.plus (w 10) (w 20) = n := by
     rw [right, left]
     exact congrArg (· % 2^64) (Nat.add_comm y.toNat x.toNat)
-  have step : Link.AtPC text domain s (fuel+17) (policy+287) (sumRegs rv w n)
-      (output (base v) m n false) := by
-    apply hit.then_segment image (by decide)
-    rw [code.sum, sum, frame.sp]
-    exact emit.reaches (wordRoom frame) (Link.Reaches.tail _ _ _ _)
-  have held (op : Alu) (num : Nat) : Frame domain v (sumRegs op w num) pc m := by
-    unfold sumRegs
-    iterate 8 refine Frame.put ?_ _ _ (by decide)
-    exact frame
+  have next := hit.then_tail image (by decide) (code.sum rv w)
+  rw [sum] at next
   rw [← output.word_mod]
-  exact Prepared.word (held rv n) machine dst step
+  exact code.storeWord (n := n) image next (frame.put 10 n (by decide)) machine dst rfl
 
-theorem ResultCode.sub (code : ResultCode (loadLinked text 0) bytes addr policy)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+1162) w m)
+theorem ResultCode.sub (code : ResultCode (loadLinked text 0) policy)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+983) w m)
     (frame : Frame domain v w pc m) (machine : w 8 = v 10) (dst : w 9 = v 13)
-    (left : w 20 = x.toNat) (right : w 19 = y.toNat) :
+    (left : w 20 = x.toNat) (right : w 10 = y.toNat) :
     Prepared text domain s v pc policy m (ReleaseWords.word (x-y).toNat) := by
-  have diff : rv.minus (w 20) (w 19) = (x-y).toNat := by
+  have diff : rv.minus (w 20) (w 10) = (x-y).toNat := by
     rw [right, left, UInt64.toNat_sub]
     change (x.toNat + 2^64 - y.toNat) % 2^64 = _
     rw [Nat.add_sub_assoc (Nat.le_of_lt y.toNat_lt), Nat.add_comm x.toNat]
-  have step : Link.AtPC text domain s (fuel+17) (policy+287) (diffRegs rv w (x-y).toNat)
-      (output (base v) m (x-y).toNat false) := by
-    apply hit.then_segment image (by decide)
-    rw [code.difference, diff, frame.sp]
-    exact emit.reaches (wordRoom frame) (Link.Reaches.tail _ _ _ _)
-  have held (op : Alu) (num : Nat) : Frame domain v (diffRegs op w num) pc m := by
-    unfold diffRegs
-    iterate 8 refine Frame.put ?_ _ _ (by decide)
-    exact frame
-  exact Prepared.word (held rv (x-y).toNat) machine dst step
+  have next := hit.then_tail image (by decide) (code.difference rv w)
+  rw [diff] at next
+  exact code.storeWord (n := (x-y).toNat) image next (frame.put 10 (x-y).toNat (by decide)) machine dst rfl
 
 end
 

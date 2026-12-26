@@ -31,7 +31,7 @@ def Done (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
   ∃ n t a, Active domain v t pc a ∧ t 13 = out.length ∧
     SourceOp.Borrow domain a (base v+16) out ∧
     (∀ k, k < base v+16 ∨ base v+536 ≤ k → a k = m k) ∧
-    Link.AtPC text domain s n (policy+733) t a
+    Link.AtPC text domain s n (policy+620) t a
 
 end
 

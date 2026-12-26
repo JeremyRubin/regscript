@@ -11,7 +11,7 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 1200000
 
 def diffRegs (op : Alu) (w : Registers) (n : Nat) :=
-  let t := put (put (put w 10 n) 11 (op.right n 8)) 12 (op.right n 16)
+  let t := put (put w 11 (op.right n 8)) 12 (op.right n 16)
   let t := put (put t 13 (op.right n 24)) 14 (op.right n 32)
   let t := put (put t 15 (op.right n 40)) 16 (op.right n 48)
   put t 10 (op.right n 56)
