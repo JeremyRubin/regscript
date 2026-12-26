@@ -10,7 +10,10 @@ import Zstd.Build.DirectModes
 import Zstd.Build.DirectSymbol
 import Zstd.Build.Observe
 import Zstd.Sequence.Command
-import Zstd.Sequence.Suffix
+import Zstd.Sequence.IterStart
+import Zstd.Sequence.Iterate
+import Zstd.Sequence.IterDistance
+import Zstd.Sequence.IterAdvance
 import ZstdRawRun
 import ZstdRepeatVerdict
 import ZstdSequenceDirect

@@ -1,7 +1,8 @@
 import RegScript.RVProofs
 import RegScript.CSource.Witness.Tests
 import RegScript.Zstd.Header.Table
-import RegScript.Zstd.Sequence.First
+import RegScript.Zstd.Sequence.Resident
+import RegScript.ZstdDecode
 import RegScript.ZstdFseState
 import RegScript.ZstdSequences
 import ReleaseImage
