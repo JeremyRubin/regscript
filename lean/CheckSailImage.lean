@@ -2,6 +2,7 @@ import RegScript.RVProofs
 import RegScript.CSource.Witness.Tests
 import RegScript.Zstd.Header.Table
 import RegScript.Zstd.Sequence.Wire
+import RegScript.ZstdABI
 import RegScript.ZstdFseState
 import RegScript.ZstdSequences
 import ReleaseImage
@@ -10,7 +11,9 @@ import ReleaseImage
 Compare the imported C control guard and Zstd FSE reader with the linked
 image. Compare all three tables and the initial sequence state from
 the direct decoder entry with the reference sequence header and first
-command through output and the terminal literal run. -/
+command through output and the terminal literal run. For every raw or
+repeated literal section, compare the complete resident call against
+the reference ABI, including malformed command streams. -/
 namespace RegScript.RV64.SailProof
 
 open Verifier CSource.Witness.Check
@@ -1545,6 +1548,206 @@ theorem zstdResidentRun {rest : List Byte}
   change data ++ head::tail = rest at splitRest
   rw [← splitRest] at h ⊢
   exact residentWithCount entry ram link h space buffers plain fits length room
+
+end
+
+noncomputable section
+
+variable {domain : Nat → Prop} {s : Cpu} {v : Registers} {m : RAM}
+  {f : RunForm} {pc n tag : Nat} {data tail : List Byte}
+
+private theorem plainWidth_wire (x : Nat) :
+    Block.plainWidth x = if x / 4 % 4 % 2 = 0 then 1 else (x / 4 % 4 + 3) / 2 := by
+  have mask : x &&& 4 = x%8 &&& 4 := by
+    rw [show x &&& 4 = x &&& ((2^3-1) &&& 4) from rfl,
+      ← Nat.and_assoc, Nat.and_two_pow_sub_one_eq_mod]
+  have low : x%8 &&& 4 = 0 ↔ x%8/4 = 0 :=
+    (show ∀ i : Fin 8, i.val &&& 4 = 0 ↔ i.val/4 = 0 by decide +kernel)
+      ⟨_, Nat.mod_lt _ (by decide)⟩
+  simp only [Block.plainWidth,Block.format,mask,low,show x%8/4 = x/4%4%2 by omega]
+
+theorem partitionPlain (first : Byte) (tail : List Byte) (plain : first.toNat%4 ≤ 1) :
+    (∃ f : RunForm, ∃ tag n rest, tag ≤ 1 ∧ n < f.capacity ∧
+      first::tail = f.header tag n ++ rest) ∨
+    (first::tail).length < Block.plainWidth first.toNat := by
+  by_cases short : (first::tail).length < Block.plainWidth first.toNat
+  · exact .inr short
+  rw [plainWidth_wire,List.length_cons] at short
+  have cap := first.isLt
+  by_cases one : first.toNat/4%4%2 = 0
+  · refine .inl ⟨.one,_,first.toNat/8,tail,plain,?_,?_⟩
+    · change _ < 32; omega
+    simp only [RunForm.header,List.cons_append,List.nil_append,List.cons.injEq,and_true]
+    apply BitVec.eq_of_toNat_eq
+    rw [BitVec.toNat_ofNat]
+    omega
+  rw [if_neg one] at short
+  cases tail with
+  | nil => simp only [List.length_nil] at short; omega
+  | cons second tail =>
+    have cap2 := second.isLt
+    by_cases two : first.toNat/4%4 = 1
+    · refine .inl ⟨.two,_,first.toNat/16 + 16*second.toNat,tail,plain,?_,?_⟩
+      · change _ < 4096; omega
+      simp only [RunForm.header,List.cons_append,List.nil_append,List.cons.injEq,and_true]
+      constructor <;> apply BitVec.eq_of_toNat_eq <;> rw [BitVec.toNat_ofNat] <;> omega
+    cases tail with
+    | nil => simp only [List.length_cons,List.length_nil] at short; omega
+    | cons third tail =>
+      have cap3 := third.isLt
+      refine .inl ⟨.three,_,first.toNat/16+16*second.toNat+4096*third.toNat,tail,plain,?_,?_⟩
+      · change _ < 1048576; omega
+      simp only [RunForm.header,List.cons_append,List.nil_append,List.cons.injEq,and_true]
+      refine ⟨?_,?_,?_⟩ <;> apply BitVec.eq_of_toNat_eq <;> rw [BitVec.toNat_ofNat] <;> omega
+
+theorem wireShort (first : Byte) (tail : List Byte) (window : Nat) (plain : first.toNat%4 ≤ 1)
+    (short : (first::tail).length < Block.plainWidth first.toNat) :
+    Zstd.wireReadLiterals Zstd.bitRead (sequenceBytes (first::tail)) window none = none := by
+  let input := sequenceBytes (first::tail)
+  have size : input.size = (first::tail).length := by simp [input,sequenceBytes,ByteArray.size]
+  have head : Zstd.le input 0 1 = some first.toNat := by
+    have live : 0 < input.size := by rw [size,List.length_cons]; omega
+    have value : Zstd.byteAt input 0 = first.toNat := by
+      rw [Zstd.byteAt,getElem?_pos _ 0 live]
+      rfl
+    rw [Zstd.le,guard,if_pos (by omega)]
+    simp [Zstd.little,value]
+  have fail : Zstd.le input 0 (Block.plainWidth first.toNat) = none := by
+    rw [Zstd.le,guard,if_neg (by omega)]
+    rfl
+  change Zstd.wireReadLiterals Zstd.bitRead input window none = none
+  simp only [Zstd.wireReadLiterals,Zstd.readLiteralsWith,head,bind,Option.bind_some,
+    if_pos plain,← plainWidth_wire,fail,Option.bind_none]
+
+private theorem truncatedReturn {first : Byte}
+    (entry : Ready s v (ptr 6551)) (ram : Covers s m domain) (link : v 1 = address pc)
+    (h : LiteralEntry domain v m (first::tail))
+    (short : (first::tail).length < Block.headerBytes first.toNat) :
+    Link.ThroughFills text domain (DirectFailure domain v pc) s := by
+  let body := first::tail
+  have prefixEq : prefixResult (v 11) (sizeField (v 14) ++ body) =
+      if body.length ≤ v 14 then v 14 else 0 := by
+    have := h.space
+    have := h.dataAbove
+    exact (sizeField.shape h.small).result h.small (by omega)
+      (by simp [body])
+  by_cases admitted : body.length ≤ v 14
+  case neg =>
+    rw [if_neg admitted] at prefixEq
+    have invalid : prefixResult (v 11) (sizeField (v 14) ++ body) ≠ v 14 := by
+      rw [prefixEq]; exact Ne.symm h.size
+    apply (zstdMismatch entry ram link h.toDirectEntry h.source invalid).map
+    rintro back ⟨_,r,_,kept,status,done⟩
+    exact ⟨_,r,_,kept,status,done⟩
+  rw [if_pos admitted] at prefixEq
+  apply (zstdToBlock entry ram h.toDirectEntry h.source prefixEq).map
+  rintro back ⟨w,u,args,frame,call,hit⟩
+  have layout := h.layout w (Nat.le_trans admitted h.small)
+  obtain ⟨input,bytes⟩ := Block.LiteralInput.fromCall h layout frame call hit
+  have firstByte : Block.byte u (frameRAM v (parsed v w m (sizeField (v 14) ++ body))) =
+      first.toNat := by
+    rw [Block.byte,readLE]
+    exact bytes 0 first rfl
+  have fail := Block.zstdBlockTruncated hit input call.link (by
+    rw [firstByte,call.len,layout.len]
+    exact short)
+  obtain ⟨r,z,same,status,done⟩ := Block.rejectedDirect h.toDirectEntry link args frame call fail
+  exact ⟨_,r,z,same,status,done⟩
+
+theorem zstdResidentPlain {first : Byte}
+    (entry : Ready s v (ptr 6551)) (ram : Covers s m domain) (link : v 1 = address pc)
+    (h : LiteralEntry domain v m (first::tail))
+    (space : TablesStorage domain v m) (buffers : ResidentBuffers v)
+    (plain : first.toNat%4 ≤ 1) :
+    Link.ThroughMemory text domain (residentResult domain v pc
+      (residentWire (v 14) (first::tail))) s := by
+  rcases partitionPlain first tail plain with ⟨f,tag,n,rest,kind,size,body⟩ | short
+  · rw [body] at h ⊢
+    exact zstdResidentRun entry ram link h space buffers kind size
+  rw [wire_no_literals (wireShort first tail _ plain short)]
+  have narrow : (first::tail).length < Block.headerBytes first.toNat := by
+    rw [Block.headerBytes,Block.kind,if_neg (Nat.not_lt_of_ge plain)]
+    exact short
+  exact (truncatedReturn entry ram link h narrow).memory
+
+variable {cap : Nat} {body : List Byte}
+
+open Zstd.Native in
+private theorem admitResident (positive : 0 < cap) (small : cap ≤ 131072)
+    (nonempty : 0 < body.length) :
+    Zstd.admit (sizeField cap ++ body) 4000000 =
+      if body.length ≤ cap then some ⟨cap,[],body⟩ else none := by
+  have field := sizeField.shape small
+  rw [← readPrefix_eq,readPrefix]
+  by_cases fits : (sizeField cap ++ body).length < maximum
+  case neg =>
+    have := field.length
+    rw [List.length_append] at fits
+    change ¬(sizeField cap).length + body.length < 4000000 at fits
+    rw [if_neg (by omega),guard,if_neg (by rw [List.length_append]; exact fits)]
+    rfl
+  have bits : RestrictedC.prefixProgram.tapeBits cap Zstd.Native.slots page = 0 := by
+    change (if 131072 < cap then _ else 0) = _
+    rw [if_neg (by omega)]
+  have bound : cap ≤ maximum := by change cap ≤ 4000000; omega
+  have flat : cap ≤ Zstd.Native.slots * page := small
+  rw [guard,if_pos fits,field.parse]
+  change finishPrefix cap body = _
+  simp [finishPrefix,bits,bound,flat,Nat.ne_of_gt positive,RestrictedC.PrefixProgram.tapeBytes,
+    show RestrictedC.prefixProgram.byteBits = 8 by rfl,guard,Nat.ne_of_gt nonempty]
+  split <;> rfl
+
+/-- For a nonempty resident body the public ABI checks the prefix and
+    runs exactly one wire block. A successful block already certifies
+    the output length checked by the entry point. -/
+theorem residentABI_body (positive : 0 < cap) (small : cap ≤ 131072)
+    (nonempty : 0 < body.length) :
+    Zstd.Native.residentABI (some (sizeField cap ++ body)) true true cap =
+      if body.length ≤ cap then
+        ((Zstd.runBlocks Zstd.wire none cap (sequenceBytes body) {} #[] cap 1).map
+          Zstd.Result.output).map Array.toList
+      else none := by
+  have admitted := admitResident positive small nonempty
+  rw [Zstd.Native.residentABI_eq,Zstd.Native.specification]
+  split
+  · next fits =>
+    rw [if_pos fits] at admitted
+    have payload : Zstd.payload Zstd.wire ⟨cap,[],body⟩ =
+        Zstd.runBlocks Zstd.wire none cap (sequenceBytes body) {} #[] cap 1 := by
+      simp only [Zstd.payload,ZstdBounds.blockLimit,if_pos small]
+      rfl
+    rw [← payload]
+    cases parsed : Zstd.payload Zstd.wire ⟨cap,[],body⟩ with
+    | none => simp [guard,small,admitted,parsed]
+    | some r =>
+      have size : r.output.size = cap :=
+        (Zstd.payload_complete admitted (by rw [Zstd.executable_eq]; exact parsed)).1
+      simp [guard,small,admitted,parsed,size]
+  next large =>
+    rw [if_neg large] at admitted
+    simp [guard,small,admitted]
+
+
+/-- Public resident entry and the reference C ABI agree for every raw
+    or repeated literal section, including malformed and truncated input.
+    A successful call observes the full decoded output at the caller's PC. -/
+theorem zstdResidentABI {first : Byte}
+    (entry : Ready s v (ptr 6551)) (ram : Covers s m domain) (link : v 1 = address pc)
+    (h : LiteralEntry domain v m (first::tail))
+    (space : TablesStorage domain v m) (buffers : ResidentBuffers v)
+    (plain : first.toNat%4 ≤ 1) :
+    let input := sizeField (v 14) ++ first::tail
+    Link.ThroughMemory text domain (residentResult domain v pc
+      ((Zstd.Native.residentABI (some input) true true (v 14)).map List.toArray)) s := by
+  dsimp only
+  have run := zstdResidentPlain entry ram link h space buffers plain
+  rw [residentABI_body (Nat.pos_of_ne_zero h.size) h.small (by simp)]
+  unfold residentWire at run
+  split <;> rename_i ok
+  · rw [if_pos ok] at run
+    simpa only [Option.map_map,Function.comp_def,Array.toArray_toList,Option.map_id] using run
+  rw [if_neg ok] at run
+  exact run
 
 end
 
