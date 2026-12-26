@@ -21,6 +21,8 @@ import Zstd.Huffman.QueueInline
 import Zstd.Huffman.InlinePart
 import Zstd.Huffman.Iter
 import Zstd.Huffman.Finish
+import Zstd.Resident.Guard
+import Zstd.Resident.Reject
 import Zstd.Huffman.Canonical
 import Zstd.Sequence.Command
 import Zstd.Sequence.IterStart

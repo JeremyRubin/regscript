@@ -3851,6 +3851,104 @@ theorem zstdResidentBody {first : Byte}
 
 end
 
+noncomputable section
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 800000
+
+open WordEncoding (Byte)
+
+/-- The public decoder needs these regions only after its pointer
+    and capacity checks. The workspace includes all 2,048 Huffman
+    entries even if the first tag turns out to select raw bytes. -/
+structure ResidentMemory (domain : Nat → Prop) (v : Registers) (m : RAM)
+    (input : List Byte) : Prop extends TreeStorage domain v m where
+  bytes : Source domain v m input
+  dataAbove : v 2 ≤ v 11
+  outputAbove : v 2 ≤ v 13
+  writable : Mapped domain (v 14) (v 13)
+  endPtr : v 13+v 14 < 2^64
+  inputAway : v 13+v 14 ≤ v 11 ∨ v 11+v 12 ≤ v 13
+  workAway : v 13+v 14 ≤ v 10 ∨ v 10+9216 ≤ v 13
+
+variable {domain : Nat → Prop} {s : Cpu} {v : Registers} {m : RAM}
+  {input : List Byte} {pc : Nat}
+
+theorem ResidentMemory.literal {body : List Byte}
+    (mappings : ResidentMemory domain v m (sizeField (v 14) ++ body))
+    (h : DirectEntry domain v) : LiteralEntry domain v m body := by
+  have := mappings.room
+  exact ⟨h,mappings.bytes,by omega,
+    fun i lo hi => mappings.stack i (by omega) (by omega),mappings.dataAbove,
+    mappings.outputAbove,Nat.le_of_lt mappings.endPtr,mappings.writable⟩
+
+theorem ResidentMemory.buffers (mappings : ResidentMemory domain v m input) :
+    ResidentBuffers v :=
+  ⟨mappings.endPtr,mappings.inputAway,by have := mappings.workAway; omega⟩
+
+/-- The rejected branches never consult the contents of the input,
+    even when the declared length would not fit in addressable RAM. -/
+private theorem residentGuard (entry : Ready s v (ptr 6551)) (ram : Covers s m domain)
+    (link : v 1 = address pc) (h : Entry domain v)
+    (room : 256 ≤ stack v) (localStack : Mapped domain 256 (inner v))
+    (bad : v 10 = 0 ∨ v 11 = 0 ∨ v 13 = 0 ∨ v 14 = 0 ∨ 131072 < v 14)
+    (input : List Byte) :
+    Link.ThroughMemory text domain (residentResult domain v pc
+      ((Zstd.Native.residentABI (if v 11 = 0 then none else some input)
+        (decide (v 10 ≠ 0)) (decide (v 13 ≠ 0)) (v 14)).map List.toArray)) s := by
+  have rejected : Zstd.Native.residentABI (if v 11 = 0 then none else some input)
+      (decide (v 10 ≠ 0)) (decide (v 13 ≠ 0)) (v 14) = none := by
+    rw [Zstd.Native.residentABI_eq, ← Zstd.Native.checked_eq]
+    by_cases small : v 14 ≤ 131072
+    · by_cases valid : v 10 ≠ 0 ∧ v 13 ≠ 0 ∧ v 14 ≠ 0
+      · have null : v 11 = 0 := by omega
+        simp [Zstd.Native.checked, guard, small, valid, null]
+      simp [Zstd.Native.checked, guard, small, valid, failure]
+    simp [guard, small]
+  rw [rejected]
+  exact (zstdResidentGuard entry ram link h room localStack bad).memory
+
+open Zstd.Native in
+private theorem residentABI_reject {cap : Nat} (small : cap ≤ 131072) (nz : cap ≠ 0)
+    (bad : ¬ ResidentPrefix cap input) : residentABI (some input) true true cap = none := by
+  have invalid : prefixResult 1 input ≠ cap :=
+    mt (residentPrefix_iff small nz (by decide : 1 ≠ 0)).mp bad
+  rw [residentABI_eq,← checked_eq]
+  cases read : readPrefix input with
+  | none => simp [guard,small,Zstd.Native.checked,nz,read]
+  | some pref =>
+    rw [prefixResult,if_neg (by decide),read] at invalid
+    change pref.size ≠ cap at invalid
+    simp [guard,small,Zstd.Native.checked,nz,read,invalid]
+    exact fun _ _ => nofun
+
+
+/-- Complete resident entry, with arbitrary input, capacities, null
+    arguments and all four literal kinds. A failed call may have
+    written a prefix of the output. -/
+theorem zstdResidentABI
+    (entry : Ready s v (ptr 6551)) (ram : Covers s m domain) (link : v 1 = address pc)
+    (h : Entry domain v) (room : 256 ≤ stack v) (localStack : Mapped domain 256 (inner v))
+    (memory : v 10 ≠ 0 → v 11 ≠ 0 → v 13 ≠ 0 → 0 < v 14 → v 14 ≤ 131072 →
+      ResidentMemory domain v m input) :
+    Link.ThroughMemory text domain (residentResult domain v pc
+      ((Zstd.Native.residentABI (if v 11 = 0 then none else some input)
+        (decide (v 10 ≠ 0)) (decide (v 13 ≠ 0)) (v 14)).map List.toArray)) s := by
+  by_cases bad : v 10 = 0 ∨ v 11 = 0 ∨ v 13 = 0 ∨ v 14 = 0 ∨ 131072 < v 14
+  · exact residentGuard entry ram link h room localStack bad input
+  have call : DirectEntry domain v := ⟨h,room,localStack,by omega,by omega,by omega,by omega⟩
+  have data : v 11 ≠ 0 := by omega
+  have live := memory call.work data call.output (Nat.pos_of_ne_zero call.size) call.small
+  rw [if_neg data,decide_eq_true call.work,decide_eq_true call.output]
+  by_cases valid : ResidentPrefix (v 14) input
+  · obtain ⟨first,tail,rfl,_⟩ := valid
+    exact zstdResidentBody entry ram link (live.literal call) live.toTreeStorage
+      live.buffers live.workAway
+  rw [residentABI_reject call.small call.size valid]
+  exact zstdResidentReject entry ram link call live.bytes valid
+
+end
+
 end ZstdOp
 
 run_cmd auditExecution (allowPlatform := true)
