@@ -9,7 +9,10 @@ import ZstdFseWireReject
 import Zstd.Build.DirectModes
 import Zstd.Build.DirectSymbol
 import Zstd.Build.Observe
-import Zstd.Sequence.Widths
+import Zstd.Sequence.Request
+import Zstd.Sequence.TransitionBudget
+import Zstd.Sequence.TransitionWindow
+import Zstd.Sequence.TransitionRows
 import ZstdRawRun
 import ZstdRepeatVerdict
 import ZstdSequenceDirect
