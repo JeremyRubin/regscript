@@ -405,9 +405,16 @@ The [review guide](../../../lean/PROOF_TRUST.md#compact-zstd) identifies
 the remaining handwritten operations and the assumptions about C.
 The proof assumes separate, backed spans and a read-only page visitor
 that copies bytes before reuse. A caller discards partial output and
-provisional visits on failure. Applying the result to a binary relies
-on the ABI, compiler and C library. C memory safety, vectorization and
-worst-case cycles remain outside the theorem.
+provisional visits on failure.
+
+For the portable RV64 release image, a [separate Sail proof](../../../lean/sail/README.md#what-do-the-paged-abi-proofs-cover)
+compares all four linked calls with the reference ABI from entry
+through return. It checks the decoded bytes, page snapshots and
+last-use table on success. The memory imports must provide their
+specified effects and the visitor must restore all mapped bytes.
+The result applies to the checked image. Other builds, general C
+memory safety, vectorization and worst-case cycles remain outside
+this theorem.
 
 The [differential suite](../../../lean/check_zstd.py) checks the compiled
 decoder against Lean, including size queries and P2 match lifetimes.
