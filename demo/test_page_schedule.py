@@ -6,7 +6,7 @@ import unittest
 from fips205_spend import make_p2mr_transaction
 from page_schedule import PAGE_BYTES, PagePlan, PageSchedule, fifo_schedule, schedule_size
 from program_alternatives import analyze_for_alternative
-from program_schedule import analyze_schedule, analyze_zstd
+from program_schedule import analyze_schedule, analyze_zstd, explain_stock
 from register_deque import BLOCK_COMPUTE_LIMIT, Routine, batch, call_routine, deque_program
 from register_encoding import branch, constant, program_slice, verify_equal
 from register_validation import RegisterInput, verify_register_transaction
@@ -249,6 +249,9 @@ class ProgramScheduleTests(unittest.TestCase):
         main = b"".join(program_slice(0, i * PAGE_BYTES, 1) for i in range(63))
         code = _large(main)
         self.assert_covers(code, b"\x3f")
+        report = explain_stock(code, 64)
+        self.assertEqual(report[0].read.offset, 0)
+        self.assertEqual(report[0].read.slice_at, 64 * PAGE_BYTES + 3)
         match = PagePlan(len(code))
         match.check_match(64 * PAGE_BYTES, 4, PAGE_BYTES)
         result = analyze_schedule(code, match_expiry=match.expiry, examples=(_spend(code),))
@@ -281,6 +284,12 @@ class ProgramScheduleTests(unittest.TestCase):
                 self.assertIsNotNone(compact_zstd.encode(code, plan))
                 self.assertEqual([i for i in range(64) if plan.expiry[i] == 64],
                                  list(range(64 - match_pages, 64)))
+                report = explain_stock(code, 64)
+                self.assertEqual([p.page for p in report if p.match_until == 64],
+                                 list(range(64 - match_pages, 64)))
+                self.assertEqual([p.page for p in report if p.execution_until == 64],
+                                 list(range(routine_pages)))
+                self.assertEqual(report[0].read.call_at, 64 * PAGE_BYTES + 1)
 
                 result = analyze_zstd(code, examples=(raw,))
                 if routine_pages + match_pages == 63:
@@ -391,6 +400,9 @@ class AlternativeTests(unittest.TestCase):
 
     def test_verdict_and_alternative_are_independent(self):
         program = self.batch_program()
+        pending = explain_stock(program, 64)
+        self.assertEqual(pending[-1].read.offset, 64 * PAGE_BYTES - 1)
+        self.assertIsNone(pending[-1].read.call_at)
         raw = _spend(program)
         expected = self.batch_program(split=True)
         for examples, answer in [((), "uncertain"), ((raw,), "no")]:

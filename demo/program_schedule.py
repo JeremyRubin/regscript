@@ -84,6 +84,13 @@ def _pinned_uses(program):
     return uses
 
 
+@dataclass(frozen=True)
+class PageRead:
+    offset: int              # First byte read on this page.
+    slice_at: int | None     # Last operand byte of the PROGRAM slice, if any.
+    call_at: int | None = None  # Last operand byte of a call into this body.
+
+
 class _Analysis:
     """Summarize a code range starting at frontier zero.
 
@@ -92,7 +99,8 @@ class _Analysis:
     reused across calls, even after a forward PROGRAM read.
     """
 
-    def __init__(self):
+    def __init__(self, *, explain=False):
+        self.reads = {} if explain else None
         self.events = []
         self.indexed = False
         self.cache = {}
@@ -121,20 +129,30 @@ class _Analysis:
         if key in self.cache:
             return self.cache[key]
         last = {}
+        reads = {} if self.reads is not None else None
 
-        def read(first, stop, frontier):
+        def read(first, stop, frontier, slice_at=None):
             if stop <= first:
                 return frontier
             lo, hi = first // PAGE_BYTES, (stop - 1) // PAGE_BYTES
             self.spend(hi - lo + 1)
             for page in range(lo, hi + 1):
+                if reads is not None and (page not in last or last[page] < frontier):
+                    reads[page] = PageRead(max(first, page * PAGE_BYTES), slice_at)
                 last[page] = max(last.get(page, page), frontier)
             return max(frontier, hi)
 
-        def visit(first, stop, frontier, iteration=ordinal):
-            peak, uses = self.summarize(first, stop, iteration, depth + 1)
+        def visit(first, stop, frontier, iteration=ordinal, call_at=None):
+            peak, uses, child = self.summarize(first, stop, iteration, depth + 1)
             self.spend(len(uses))
             for page, use in uses.items():
+                if reads is not None and (page not in last or last[page] < max(frontier, use)):
+                    # A cached callee can inherit a new high frontier from
+                    # this caller. Keep a representative read for that use.
+                    source = child[page]
+                    if call_at is not None and source.call_at is None:
+                        source = PageRead(source.offset, source.slice_at, call_at)
+                    reads[page] = source
                 last[page] = max(last.get(page, page), frontier, use)
             return max(frontier, peak)
 
@@ -151,13 +169,13 @@ class _Analysis:
             if kind == "call":
                 # The preceding read includes all arguments. Read the next ID
                 # only after the preceding callee has returned.
-                frontier = visit(*args, frontier)
+                frontier = visit(*args, frontier, call_at=at - 1)
             elif kind == "program":
                 offset, size, indexed = args
                 if indexed:
                     offset += (ordinal or 0) * size
                 if offset + size <= self.size:
-                    frontier = read(offset, offset + size, frontier)
+                    frontier = read(offset, offset + size, frontier, slice_at=at - 1)
             elif kind == "repeat":
                 pos, count = args
                 # Without ordinal-dependent reads, the second visit already
@@ -180,8 +198,8 @@ class _Analysis:
                 frontier = max(yes, no)
             else:
                 raise _Limit(f"unsupported scan event {kind}")
-        self.cache[key] = frontier, last
-        return frontier, last
+        self.cache[key] = frontier, last, reads
+        return self.cache[key]
 
     def uses(self, program):
         self.size = len(program)
@@ -189,7 +207,8 @@ class _Analysis:
             directory, _, marker = scan_program(program, event=self.event)
             if marker:
                 return {}
-            return self.summarize(directory.main_start, self.size)[1]
+            _, last, self.reads = self.summarize(directory.main_start, self.size)
+            return last
         except _Limit:
             uses = _pinned_uses(program)
             if uses is None:
@@ -306,3 +325,37 @@ def analyze_zstd(program: bytes, *, examples: tuple[RegisterInput, ...] = ()) ->
     if result.tape is None or size >= len(program):
         return ZstdResult(result, size, None)
     return ZstdResult(result, size, result.checked_item(body))
+
+
+@dataclass(frozen=True)
+class PageUse:
+    page: int
+    execution_until: int | None
+    read: PageRead | None
+    match_until: int | None
+
+
+def explain_stock(program: bytes, arrival: int) -> list[PageUse]:
+    """Explain the static upper bound at one arrival, including stock matches.
+
+    Each execution location is one possible reason to keep the page.
+    Different locations may require different branches. The linear scan
+    fallback supplies conservative lifetimes without locations.
+    """
+    _check_inputs(program, ())
+    matches = PagePlan(len(program))
+    if not 0 <= arrival < len(matches.expiry):
+        raise ValueError("arrival outside the decoded program")
+    if compact_zstd.encode(program, matches) is None:
+        matches = PagePlan(len(program))
+    analysis = _Analysis(explain=True)
+    uses = analysis.uses(program)
+    report = []
+    for page in range(arrival):
+        execution = uses.get(page, page)
+        match = matches.expiry[page]
+        if max(execution, match) >= arrival:
+            report.append(PageUse(page, execution if execution >= arrival else None,
+                                  analysis.reads.get(page) if execution >= arrival else None,
+                                  match if match >= arrival else None))
+    return report
