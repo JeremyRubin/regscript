@@ -76,7 +76,7 @@ noncomputable def envelope (result : Zstd.Result) : UniversalSchedule.Lifetime :
   UniversalSchedule.envelope ((result.output.size + 2047) / 2048)
     (Native.lastUse result.trace) (demands result.output.toList)
 
-private theorem decoded_iff
+theorem decoded_iff
     (ok : decodeWith wire (taggedItem body) physical = some result)
     (large : 131072 < result.output.size) (format : TapeFits result.output.size tape) :
     let count := (result.output.size + 2047) / 2048
