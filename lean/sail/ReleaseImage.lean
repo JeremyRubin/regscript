@@ -25,12 +25,7 @@ import Zstd.Resident.Guard
 import Zstd.Resident.Reject
 import Zstd.Paged.Size
 import Zstd.Paged.ABI
-import Zstd.Paged.ABISetup
-import Zstd.Paged.Route
-import Zstd.Paged.Header
-import Zstd.Paged.Wire
-import Zstd.Paged.Iter
-import Zstd.Paged.Tables
+import Zstd.Paged.HeaderExecute
 import Zstd.Huffman.Canonical
 import Zstd.Sequence.Command
 import Zstd.Sequence.IterStart
@@ -44,7 +39,7 @@ import ZstdTableReuse
 
 /-! Sail checks for the release-only image. The word checks cover the
 entire link. The imported execution proofs cover the entry gates, readers,
-batch dispatcher and the listed Zstd paths. -/
+batch dispatcher and all four public Zstd entry points. -/
 namespace RegScript.RV64.SailProof
 
 open Verifier

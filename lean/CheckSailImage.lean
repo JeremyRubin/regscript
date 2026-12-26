@@ -12,11 +12,9 @@ import ReleaseImage
 
 /-! Load the standalone Sail checks with the Lake verifier modules first.
 Compare the imported C control guard and Zstd FSE reader with the linked
-image. Compare all three tables and the initial sequence state from
-the direct decoder entry with the reference sequence header and first
-command through output and the terminal literal run. For every raw or
-repeated literal section, compare the complete resident call against
-the reference ABI, including malformed command streams. -/
+image. Check all four public Zstd entry points from their first instruction
+through return, including malformed inputs. The paged proofs account for
+each visitor snapshot on success and the planner's last-use table. -/
 namespace RegScript.RV64.SailProof
 
 open Verifier CSource.Witness.Check
@@ -4176,6 +4174,96 @@ theorem run (ctx : Compressed domain u m work) (hit : Link.AtPC text domain s fu
 end
 
 end Paged.Header
+
+noncomputable section
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 800000
+
+open WordEncoding (Byte)
+
+theorem Paged.compressedBlocks {domain : Nat → Prop} {mode : Paged.Mode} {v : Registers}
+    {m : RAM} {body : List Byte} : Paged.Executes domain mode v m body :=
+  Paged.Header.execute Paged.Header.run sequenceTable_agrees
+
+variable {domain : Nat → Prop} {s : Cpu} {m : RAM} {v : Registers}
+  {pc : Nat} {body : List Byte}
+
+open Zstd.Native in
+private theorem pagedResponse (mode : Paged.Mode) (v : Registers) (body : List Byte)
+    (r : Zstd.Result) : Paged.response mode v body = some r ↔
+    mode.Admit v ∧ ∃ p, specification (if v 11 = 0 then none else some body)
+      (decide (v 10 ≠ 0)) (decide (v 13 ≠ 0)) (v 14) = some (p,r) := by
+  have width {p} (admitted : readPrefix body = some p) (done : Zstd.payload Zstd.wire p = some r) :
+      r.output.size = p.size :=
+    (Zstd.payload_complete (readPrefix_eq body ▸ admitted)
+      (by rw [Zstd.executable_eq]; exact done)).1
+  constructor
+  · intro ok
+    rw [Paged.response] at ok
+    split at ok
+    case isFalse => contradiction
+    rename_i good
+    obtain ⟨accepted,work,dst,cap⟩ := good
+    obtain ⟨p,parse,done⟩ := Option.bind_eq_some_iff.mp ok
+    have nz := (Paged.Decode.packet accepted.1 cap).1
+    rw [prefixResult,if_neg nz,parse] at cap
+    change p.size = v 14 at cap
+    refine ⟨accepted,p,?_⟩
+    simp [specification,nz,work,dst,guard,← readPrefix_eq,parse,done,width parse done,cap]
+  rintro ⟨accepted,p,ok⟩
+  by_cases null : v 11 = 0
+  · simp [specification,null] at ok
+  simp [specification,null,guard,← readPrefix_eq,Option.bind_eq_some_iff] at ok
+  obtain ⟨⟨work,dst⟩,q,parse,decoded,done,size,rfl,rfl⟩ := ok
+  have good : Paged.Decode.Admitted mode v body := by
+    refine ⟨accepted,work,dst,?_⟩
+    rw [prefixResult,if_neg null,parse]
+    exact (width parse done).symm.trans size
+  rw [Paged.response,if_pos good,parse,Option.bind_some]
+  exact done
+
+/-- The linked paged decoder returns the reference status. On success
+    the final slot buffer and each enabled visitor snapshot agree with
+    the logical output. Earlier deliveries can survive rejection. -/
+theorem zstdPagedABI (entry : Ready s v (ptr 6731)) (ram : Covers s m domain)
+    (link : v 1 = address pc) (h : Paged.Memory domain .visit v m body) :
+    Paged.ThroughPages domain (v 15) (v 16) (Paged.VisitResult domain v m pc body
+      (Zstd.Native.pagedABI (if v 11 = 0 then none else some body)
+        (decide (v 10 ≠ 0)) (decide (v 13 ≠ 0)) (v 14) (Paged.Decode.seedBytes v m))) s := by
+  have proof := Paged.visit entry ram link h Paged.compressedBlocks
+  refine Eq.mp (congrArg (fun value =>
+    Paged.ThroughPages domain (v 15) (v 16) (Paged.VisitResult domain v m pc body value) s) ?_) proof
+  apply Option.ext
+  intro bytes
+  simp [Zstd.Native.pagedABI_eq,guard,Option.bind_eq_some_iff,Option.map_eq_some_iff,
+    pagedResponse,Paged.Mode.Admit,Paged.Capacity]
+  constructor
+  · rintro ⟨r,⟨cap,p,parse⟩,rfl⟩
+    exact ⟨cap,p,r,parse,rfl⟩
+  rintro ⟨cap,p,r,parse,rfl⟩
+  exact ⟨r,⟨cap,p,parse⟩,rfl⟩
+
+/-- The linked planner returns the reference status and, on success,
+    the exact little-endian last-use table. No visitor is called. -/
+theorem zstdPlanABI (entry : Ready s v (ptr 6781)) (ram : Covers s m domain)
+    (link : v 1 = address pc) (h : Paged.Memory domain .plan v m body) :
+    Link.ThroughMemory text domain (Paged.PlanResult domain v pc
+      (Zstd.Native.planABI (if v 11 = 0 then none else some body)
+        (decide (v 10 ≠ 0)) (decide (v 13 ≠ 0)) (decide (v 15 ≠ 0)) (v 14))) s := by
+  have proof := Paged.plan entry ram link h Paged.compressedBlocks
+  refine Eq.mp (congrArg (fun value =>
+    Link.ThroughMemory text domain (Paged.PlanResult domain v pc value) s) ?_) proof
+  apply Option.ext
+  intro values
+  simp [Zstd.Native.planABI_eq,guard,Option.bind_eq_some_iff,Option.map_eq_some_iff,
+    pagedResponse,Paged.Mode.Admit,Paged.Capacity,Paged.pages]
+  constructor
+  · rintro ⟨r,⟨⟨cap,table⟩,p,parse⟩,rfl⟩
+    exact ⟨⟨table,cap⟩,p,r,parse,rfl⟩
+  rintro ⟨⟨table,cap⟩,p,r,parse,rfl⟩
+  exact ⟨r,⟨⟨cap,table⟩,p,parse⟩,rfl⟩
+end
 
 end ZstdOp
 
