@@ -67,19 +67,19 @@ theorem WriteState.bankPopRead
     (found : st.banks[id]? = some bank)
     (mode : op = 3 ∨ op = 4)
     (args : RowArgs e.domain v u pc m op (poolBase e.v) (poolBase e.v+24 * id) bank.values.length)
-    (hit : Link.AtPC e.text e.domain s fuel (start+84) u m)
+    (hit : Link.AtPC e.text e.domain s fuel (start+104) u m)
     (item : bank.values[logical op bank.values.length]? = some xs) :
     ∃ n w z p,
       WriteState e lengths storage k pos rest
         (BankSemantics.updated st id bank (BankSemantics.removed op bank.values)) z work calls cursor ∧
       SliceCaller e v pc b z ∧ SourcePointer e m lengths storage st xs p ∧
       SourceOp.Borrow e.domain z p xs ∧ SourceOp.MeterClear (v 10) p xs.length ∧
-      BankOp.Pop.Ready e.domain v w pc z p xs.length ∧ Link.AtPC e.text e.domain s n (start+216) w z := by
+      BankOp.Pop.Ready e.domain v w pc z p xs.length ∧ Link.AtPC e.text e.domain s n (start+278) w z := by
   have := caller.sp
   have := args.stack.top
-  let probe := put v 12 (BankOp.base v+16)
+  let probe := put v 12 (BankOp.base v+8)
   have scratch : e.v 2-writerDepth ≤ probe 12 ∧ probe 12+16 ≤ e.v 2 := by
-    change e.v 2-writerDepth ≤ BankOp.base v+16 ∧ BankOp.base v+16+16 ≤ e.v 2
+    change e.v 2-writerDepth ≤ BankOp.base v+8 ∧ BankOp.base v+8+16 ≤ e.v 2
     omega
   have same := RangeWrites.refl e.v m
   have memory := ready.cells.banks same.store same (t := probe) caller.machine scratch

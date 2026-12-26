@@ -125,7 +125,7 @@ theorem WriteState.cursorAge
   have same : CursorUpdate e z m := fun i away => store_outside _ _ _ _ _ (by omega)
   have kept : CallerBytes e.v e.workspace e.width e.owner (storageBytes e.dir) m z :=
     fun i live _ => same i (by have := live.tables; omega)
-  have machine : ∀ i, e.v 10 ≤ i → i < e.v 10+360 → z i = m i :=
+  have machine : ∀ i, e.v 10 ≤ i → i < e.v 10+352 → z i = m i :=
     fun i lo hi => same i (by omega)
   have metadata := ready.metadata.keep (fun i field => same i (by omega))
     (fun i relevant => same i (by omega))
@@ -140,7 +140,7 @@ theorem WriteState.cursorAge
       (read_same _ _ ?_).trans regs.fields.size⟩, regs.view.keep live⟩
     all_goals exact fun i lo hi => same i (by omega)
   have counters := ready.words.keep (fun i lo hi => same i (by omega))
-  have active : readLE z 1 (e.v 10+73) = readLE m 1 (e.v 10+73) :=
+  have active : readLE z 1 (e.v 10+65) = readLE m 1 (e.v 10+65) :=
     read_same _ _ fun i lo hi => same i (by omega)
   have frames := ready.frames
   refine ⟨same.executed handler.arena apart ready.state,
@@ -156,7 +156,7 @@ theorem WriteState.cursorAge
       data.rows.keep (fun i lo hi => same i (by omega)), data.backing,
       data.cursors.set handler.arena slot inside value fits⟩⟩
   intro i where_
-  change (e.v 2+10088+24 ≤ i ∧ i < e.v 2+10088+472) ∨ i = e.v 10+72 at where_
+  change (e.v 2+10088+24 ≤ i ∧ i < e.v 2+10088+472) ∨ i = e.v 10+64 at where_
   exact same i (by omega)
 
 end

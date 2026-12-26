@@ -32,20 +32,20 @@ theorem BaseHandler.bankEnter
     (paid : Paid e (invariant e (Cells e lengths storage)) k pos b (kind::bs)
       st s a z work calls cursor w)
     (before : BeforeArgs e.v m a)
-    (initial : PackedEntry e 528 start k pos b kind bs s w m (Batch.unitCost work) (calls+1)) :
+    (initial : PackedEntry e 417 start k pos b kind bs s w m (Batch.unitCost work) (calls+1)) :
     ∃ v pc h, SliceCaller e v pc b h ∧
       WriteState e lengths storage k (pos+2+bs.length-tail.length) tail (dispatchState st)
         h (Batch.unitCost work) (calls+1) cursor ∧
       BankOp.Decoded e.text e.domain s v pc start h kind id := by
   obtain ⟨_, _, fuel, v, saved, call, state, input, hit⟩ := initial
-  let pc := packedResume e.start 528
+  let pc := packedResume e.start 417
   have caller : SliceCaller e v pc b m := by
     refine ⟨call.top.trans saved.args.sp, call.machine.trans saved.call.machine,
       call.reader.trans saved.call.reader, call.dst, ?_⟩
     intro back r ok same answer
     obtain ⟨_, u, held, value, out⟩ := answer
     rw [← value]
-    exact (saved.keep same).packedReturn (route := 528) packed held out
+    exact (saved.keep same).packedReturn (route := 417) packed held out
   have entry := handler.ctrl.entry
   have := entry.low
   have := caller.sp
@@ -102,9 +102,9 @@ theorem BaseHandler.bankDispatch
   have := entry.machine
   have := entry.room
   have same := RangeWrites.refl e.v m
-  let probe := put v 12 (BankOp.base v+16)
+  let probe := put v 12 (BankOp.base v+8)
   have banks := ready.cells.banks same.store same (t := probe) caller.machine (by
-    change e.v 2-writerDepth ≤ BankOp.base v+16 ∧ BankOp.base v+16+16 ≤ e.v 2
+    change e.v 2-writerDepth ≤ BankOp.base v+8 ∧ BankOp.base v+8+16 ≤ e.v 2
     unfold BankOp.base
     omega)
   have gate := code.run layout handler.move.image hit selected (valid range)

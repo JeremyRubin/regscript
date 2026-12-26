@@ -14,12 +14,12 @@ open PushOp
 
 structure PushProtected (e : Main) (lengths i dest len : Nat) (b : ReleaseDirectory.Bank) : Prop where
   stack : ∀ k, e.v 2-execStackDepth ≤ k → k < e.v 2+22576 → PushOp.Outside b lengths i dest len k
-  machine : ∀ k, e.v 10 ≤ k → k < e.v 10+360 → PushOp.Outside b lengths i dest len k
+  machine : ∀ k, e.v 10 ≤ k → k < e.v 10+352 → PushOp.Outside b lengths i dest len k
   wire : ∀ k, e.caller 11 ≤ k → k < e.caller 11+e.program.length → PushOp.Outside b lengths i dest len k
   rom : ∀ k, e.addr ≤ k → k < e.addr+e.bytes.length → PushOp.Outside b lengths i dest len k
-  regs : ∀ k, (e.workspace+16 ≤ k ∧ k < e.workspace+2046) ∨
-    (e.workspace+4056 ≤ k ∧ k < e.workspace+4060) ∨
-    (e.workspace+4080 ≤ k ∧ k < e.workspace+4080+15*e.width) → PushOp.Outside b lengths i dest len k
+  regs : ∀ k, (e.workspace+16 ≤ k ∧ k < e.workspace+1066) ∨
+    (e.workspace+3076 ≤ k ∧ k < e.workspace+3080) ∨
+    (e.workspace+3080 ≤ k ∧ k < e.workspace+3080+15*e.width) → PushOp.Outside b lengths i dest len k
   caller : ∀ a z : RAM, (∀ k, PushOp.Outside b lengths i dest len k → z k = a k) →
     CallerBytes e.v e.workspace e.width e.owner (storageBytes e.dir) a z
 

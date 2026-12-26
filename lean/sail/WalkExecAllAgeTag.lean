@@ -35,12 +35,12 @@ theorem BaseHandler.ageTag
     (ready : WriteState e lengths storage k pos (tag::bs) st m work calls cursor)
     (caller : SliceCaller e v pc b m)
     (active : BankOp.Active e.domain v w pc m id op (poolBase e.v))
-    (hit : Link.AtPC e.text e.domain s fuel (start+24) w m) :
+    (hit : Link.AtPC e.text e.domain s fuel (start+26) w m) :
     ∃ t a, SliceCaller e v pc b a ∧
       WriteState e lengths storage k (pos+1) bs st a work calls cursor ∧
       BankOp.Age.Tag e.domain v t pc a id op (poolBase e.v) (e.caller 11+(e.activation.origin e.dir))
         (pos+1+bs.length) (pos+1+bs.length-bs.length) tag ∧
-      Link.AtPC e.text e.domain s (fuel+3+7) (start+(if tag.toNat < 64 then 34 else 182)) t a := by
+      Link.AtPC e.text e.domain s (fuel+3+7) (start+(if tag.toNat < 64 then 36 else 234)) t a := by
   have := caller.sp
   have := caller.reader
   obtain ⟨mapped, wire, input, _⟩ := ready.ageRead handler caller
@@ -59,7 +59,7 @@ theorem BaseHandler.ageUpper
     (found : st.banks[id]? = some bank)
     (data : BankOp.Age.Tag e.domain v w pc m id op (poolBase e.v) (e.caller 11+(e.activation.origin e.dir))
         (pos+(upper::rest).length) (pos+(upper::rest).length-(upper::rest).length) tag)
-    (hit : Link.AtPC e.text e.domain s fuel (start+185) w m)
+    (hit : Link.AtPC e.text e.domain s fuel (start+237) w m)
     (range : 240 ≤ tag.toNat ∧ tag.toNat ≤ 247) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s
       (indexed b id (decide (op = 6)) dst (64+(tag.toNat-240)+8*upper.toNat) st)
@@ -78,13 +78,13 @@ theorem BaseHandler.ageSpecial
     (ready : WriteState e lengths storage k pos (tag::bs) st m work calls cursor)
     (caller : SliceCaller e v pc b m)
     (active : BankOp.Active e.domain v w pc m id op (poolBase e.v))
-    (hit : Link.AtPC e.text e.domain s fuel (start+24) w m)
+    (hit : Link.AtPC e.text e.domain s fuel (start+26) w m)
     (wide : 64 ≤ tag.toNat) (single : ¬ (240 ≤ tag.toNat ∧ tag.toNat ≤ 247)) :
     ∃ t a n, SliceCaller e v pc b a ∧
       WriteState e lengths storage k (pos+1) bs st a work calls cursor ∧
-      BankOp.Active e.domain v t pc a id op (poolBase e.v) ∧ t 12 = tag.toNat ∧
+      BankOp.Active e.domain v t pc a id op (poolBase e.v) ∧ t 9 = tag.toNat ∧
       Link.AtPC e.text e.domain s n
-        (start+(if tag.toNat = 255 then 317 else if tag.toNat = 248 then 235 else 361)) t a := by
+        (start+(if tag.toNat = 255 then 400 else if tag.toNat = 248 then 297 else 414)) t a := by
   obtain ⟨_, a, held, current, data, step⟩ := handler.ageTag code ready caller active hit
   rw [if_neg (Nat.not_lt.mpr wide)] at step
   obtain ⟨_, next, branch⟩ := code.more handler.move.image step data

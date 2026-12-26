@@ -103,7 +103,7 @@ theorem BaseHandler.pluralInput (cells : Cells e lengths storage st m)
     handler.firstRow cells view machine scratch⟩
   · exact fun k lo hi => entry.mapped k (by omega) (by omega)
   intro k lo hi
-  by_cases low : k < e.v 2-256
+  by_cases low : k < e.v 2-288
   · exact handler.space.mapped k (by omega) (by omega)
   exact entry.stack k (by omega) (by omega)
 
