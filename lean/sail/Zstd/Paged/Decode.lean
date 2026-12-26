@@ -27,28 +27,46 @@ def Started (domain : Nat → Prop) (mode : Mode) (v : Registers) (m : RAM)
 variable {domain : Nat → Prop} {s : Cpu} {m a z : RAM} {mode : Mode}
   {v w t u : Registers} {fuel pc : Nat} {body : List Byte}
 
+private theorem rejectNull (ctx : Context domain mode v w) (call : Call domain mode v m w a)
+    (hit : Link.AtPC text domain s fuel 6589 w a) (null : v 11 = 0) :
+    Back domain mode v w a 0 s := by
+  let dummy := List.replicate (v 12) (0 : Byte)
+  have source : Input domain mode v m dummy := by
+    refine ⟨by simp [dummy],?_,by simp [null],by simp [null],by simp [null],by simp [null]⟩
+    simpa [dummy,null] using ctx.outer.fits 12
+  rcases Decode.parse ctx call source hit with ⟨_,bad⟩ | ⟨ok,_⟩
+  · exact bad
+  exact False.elim ((Decode.packet ctx.cap ok.result).1 null)
+
 theorem fromEntry (entry : Ready s v (ptr mode.start)) (ram : Covers s m domain)
     (link : v 1 = address pc) (h : Entry domain mode v)
     (space : mode = .plan → mode.Admit v → Table domain v)
     (room : mode.Admit v → 256 ≤ mode.stack v)
     (stack : mode.Admit v → Mapped domain 256 (mode.stack v-256))
-    (source : mode.Admit v → Input domain mode v m body) :
+    (source : mode.Admit v → v 10 ≠ 0 → v 11 ≠ 0 → v 13 ≠ 0 → Input domain mode v m body) :
     Link.ThroughFills text domain (fun back =>
       (¬Admitted mode v body ∧ ∃ z, Returned text domain v pc 0 z back) ∨
       Started domain mode v m body back) s := by
   apply (zstdPagedEntry entry ram link h space).map
   rintro back (⟨bad,done⟩ | ⟨_,w,a,call,hit⟩)
   · exact .inl ⟨fun good => bad good.1,_,done⟩
-  have room' : 256 ≤ w 2 := call.sp.symm ▸ room call.valid
-  have stack' : Mapped domain 256 (base w) := by
-    change Mapped domain 256 (w 2-256)
-    rw [call.sp]
-    exact stack call.valid
-  have ctx := context h call hit room' stack'
-  rcases start ctx call (source call.valid) hit with ⟨bad,failed⟩ | ⟨ok,nz,p,r,pkt,loop,ready⟩
-  · refine .inl ⟨?_,failed.finish ctx call link⟩
+  have room : 256 ≤ w 2 := call.sp.symm ▸ room call.valid
+  have stack : Mapped domain 256 (base w) := by
+    exact (show mode.stack v-256 = base w from congrArg (fun n => n-256) call.sp.symm) ▸
+      stack call.valid
+  have ctx := Decode.context h call hit room stack
+  by_cases bad : v 10 = 0 ∨ v 13 = 0
+  · rcases toReader ctx call hit with ⟨_,failed⟩ | ⟨work,dst,_⟩
+    · exact .inl ⟨fun good => bad.elim good.2.1 good.2.2.1,failed.finish ctx call link⟩
+    exact False.elim (bad.elim work dst)
+  by_cases null : v 11 = 0
+  · refine .inl ⟨?_,(rejectNull ctx call hit null).finish ctx call link⟩
+    exact fun good => (Decode.packet ctx.cap good.2.2.2).1 null
+  have source := source call.valid (by omega) null (by omega)
+  rcases Decode.start ctx call source hit with ⟨failed,ret⟩ | ⟨ok,nz,p,r,pkt,loop,ready⟩
+  · refine .inl ⟨?_,ret.finish ctx call link⟩
     rintro ⟨_,work,dst,size⟩
-    exact (bad.resolve_left work).resolve_left dst size
+    exact (failed.resolve_left work).resolve_left dst size
   exact .inr ⟨w,a,p,_,r,ctx,call,ok,nz,pkt,loop,ready⟩
 
 theorem blocks.bound {n : Nat} (cap : Capacity n) : 0 < blocks n ∧ blocks n ≤ 4000000 := by
