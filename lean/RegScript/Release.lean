@@ -10,6 +10,7 @@ import RegScript.CSource.Walk.ProgramReader
 import RegScript.CSource.Walk.ReaderBounds
 import RegScript.CSource.Memory.Defined
 import RegScript.CSource.Batch.Defined
+import RegScript.CSource.Physical.ReadDefined
 import RegScript.CSource.Physical.StoreDefined
 import RegScript.BaseModeProof
 import RegScript.Verifier.Source.Walk
