@@ -1,0 +1,70 @@
+# Entry points outside the default Lake build. Names are module names.
+[tools]
+roots = [
+  "CheckNanoDirectory", "CheckNanoSites", "CheckNanoTransaction",
+  "CheckSailImage", "CheckSailRelease", "CheckSailStandalone",
+  "RegScript.CurveLimb", "RegScript.CurveP521Limb", "RegScript.TimedHashlock",
+  "RegScript.Nano.Walk.BankChecks", "RegScript.Nano.Walk.BatchChecks",
+  "RegScript.Nano.Walk.FieldsChecks", "RegScript.Nano.Walk.HashChecks",
+  "RegScript.Nano.Walk.PayloadChecks", "RegScript.Nano.Walk.ShaChecks",
+]
+
+[experiments]
+roots = [
+  "RegScript.Nano.Admission.EarlyVerify", "RegScript.Nano.Admission.EnvelopeScan",
+  "RegScript.Nano.Admission.SizedProbe", "RegScript.Nano.Mounted.Pick",
+  "RegScript.Nano.Signature.Heap", "RegScript.Nano.Walk.Stream",
+]
+
+# Retained for readers of the previous proofs. No current build claim.
+[historical]
+roots = [
+  "RegScript.Bounds",
+  "RegScript.CDebit",
+  "RegScript.CEnvelope",
+  "RegScript.CMarker",
+  "RegScript.CNativeResidentCurves",
+  "RegScript.CPolicyCompact",
+  "RegScript.CPolicyReserved",
+  "RegScript.CPolicyWords",
+  "RegScript.CShortWire",
+  "RegScript.CSourceBaseHashVector",
+  "RegScript.CSourceBaseValueJoin",
+  "RegScript.CSourceBaseValueSlice",
+  "RegScript.CSourceCurveCursor",
+  "RegScript.CSourceExecutionProof",
+  "RegScript.CSourceLookbackConst",
+  "RegScript.CSourceLookbackCurve",
+  "RegScript.CSourceLookbackExecution",
+  "RegScript.CSourceLookbackIf",
+  "RegScript.CSourceLookbackImage",
+  "RegScript.CSourceLookbackPasses",
+  "RegScript.CSourceLookbackRepeatEntry",
+  "RegScript.CSourceLookbackSigSite",
+  "RegScript.CSourcePolicyExecArithmetic",
+  "RegScript.CSourcePolicyExecBytes",
+  "RegScript.CSourcePolicyExecRoute",
+  "RegScript.CSourcePolicyExecTimelock",
+  "RegScript.CSourcePolicyStackAt",
+  "RegScript.CSourceSigSiteLayout",
+  "RegScript.CSourceVerifyEqual",
+  "RegScript.CSourceWorkspaceFinish",
+  "RegScript.CSpan",
+  "RegScript.CValueJoin",
+  "RegScript.CVerifyResult",
+  "RegScript.Conformance",
+  "RegScript.HostSafety",
+  "RegScript.NativeCoverage",
+  "RegScript.NativeExecuteScannedWindows",
+  "RegScript.NativeSpends",
+  "RegScript.PolicyFrameKind",
+  "RegScript.PolicyTests",
+  "RegScript.ReadSequence",
+  "RegScript.SLHExecution",
+  "RegScript.SLHSafetyDemo",
+  "RegScript.SafetyDemo",
+  "RegScript.SignedSafetyDemo",
+  "RegScript.WalkerOrdinal",
+  "RegScript.WireLayout",
+  "RegScript.WireTests",
+]

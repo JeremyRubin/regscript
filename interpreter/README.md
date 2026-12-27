@@ -52,6 +52,22 @@ libsecp256k1 with Schnorr support, and pkg-config. Run the same suite with nativ
 make -C interpreter check-native
 ```
 
+The local runner prints the name and reason for each skipped test.
+The SLH-DSA cases require OpenSSL with SHA2-128s support. Two signing
+tests also use the offline [WCT tree builder](../demo/wct_tree.c).
+CI supplies both and treats any skip as a failure. To reproduce it locally,
+run these commands from the repository root.
+
+```sh
+mkdir -p build
+cc -O3 -std=c11 -pthread demo/wct_tree.c $(pkg-config --cflags --libs libcrypto) -o build/wct_tree
+WCT_TREE="$PWD/build/wct_tree" make -C interpreter check-native CONFORMANCE_FLAGS=--require-all
+```
+
+The separate transport check compares the complete set of signed
+examples, execution ticks and physical witness sizes with the
+[recorded results](../demo/vectors/deque-transport.txt) using Zstd 1.5.7.
+
 The native backend compiles its checked-in curve kernels as ordinary C11.
 They cover small explicit-domain validation, fixed-width P-521 checks,
 and the digit operations for Montgomery multiplication and subtraction.
@@ -134,10 +150,25 @@ default budget. Use the pooled API to validate a block.
    item’s payload length separately, excluding its CompactSize prefix.
 
 The C VM takes a resident program. Through 128 KiB, `z16_decode` can
-supply that span directly. Larger compressed programs also require
-checking every VM page read against the schedule. `z16_decode_p2`
-checks compression matches alone. A successful pooled result on a
-materialized buffer is insufficient for a scheduled spend.
+supply that span directly. For larger compressed items, the host must
+also enforce the [execution read rules](../register-script.md#execution-page-reads).
+A successful `z16_decode_p2` checks the decoder's match reads. Even
+with the entire decoded program in memory, a routine can later read
+a page that the schedule has already evicted. The pooled C call alone
+cannot detect that violation.
+
+Budget for the encoded input, a separate `Z16Workspace` and the output.
+For P2 the decoder needs 64 contiguous 2 KiB slots in addition to the
+VM arena and any resident copy. Copy page data needed beyond the
+callback and discard tentative results on failure. The encoder's
+`z16_plan` also needs a distinct, aligned `uint16_t` array with
+`ceil(D / 2048)` entries for decoded length `D`.
+[Decoder memory bounds](../p2mr-program-compression.md#fixed-memory-decoding)
+
+The [resource limits](../p2mr-program-compression.md#resource-limits)
+apply during validation. A relay may additionally require compression
+to save bytes. Recompute the physical size and default contribution
+for the selected presentation before checking the transaction budget.
 [Wire format](../p2mr-program-compression.md) · [Decoder API](../p2mr-program-compression/z16.h) ·
 [Reference page checks](../demo/register_validation.py)
 

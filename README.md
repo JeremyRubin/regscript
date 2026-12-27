@@ -25,8 +25,12 @@ require activation of Pay-to-Merkle-Root (P2MR) and Register Script.
 
 ## Drafts
 
-Consensus drafts specify the rules nodes enforce. Application drafts
-describe what wallets and signers can do with those rules.
+The **Specification** sections of the consensus drafts define the proposed
+validation rules. Application drafts describe wallet and signer behavior.
+The [C integration guide](interpreter/README.md#embedding-the-vm) explains
+how to supply transaction data, memory and callbacks. The
+[research studies](studies/README.md) compare designs, including retired
+encodings whose measurements require the cited Git revisions.
 [Browse the draft summaries](https://jeremyrubin.github.io/regscript/guide/index.html)
 
 ### Program execution and encoding
@@ -113,50 +117,17 @@ to the same instruction must authorize different actions. The BIP
 follows a six-block hashlock from the spending rules through generated
 C to the return register of the compiled RISC-V verifier.
 
-The [SIGHASH receipt theorem](lean/RegScript/CSighashReceipt.lean)
-covers a two-instruction program that compares the digest with a literal.
-The [historical symbolic C check](interpreter/proofs/README.md#historical-opcode-coverage)
-covers every operand byte at control-block depths zero and one for the
-flat verifier at revision `6a733798`.
+| Review question | Where to start |
+| --- | --- |
+| Which rules does Lean check? | [Release proofs and formal model](lean/README.md#coverage-of-the-current-release) |
+| Which bytes run on RV64? | [Linked verifier](lean/PROOF_TRUST.md#linked-rv64-verifier) and [decoder](lean/PROOF_TRUST.md#compact-zstd-in-the-release-image) |
+| What must the node supply? | [Host contracts](lean/PROOF_TRUST.md#public-verifier-execution) and [resident execution](interpreter/README.md#embedding-the-vm) |
+| Which page schedules fit? | [Placement theorem](lean/RegScript/PageSchedule.lean) and [reference host](demo/register_validation.py) |
+| How can I check the proof dependencies? | [Build targets and graph report](lean/README.md#find-the-proof-you-want-to-check) |
 
-Lean compares the executable specification with a model of the C verifier
-for the `0xda` leaf. For every witness, both agree on whether the
-spend passes, how many ticks it uses and leaves, and how many instructions,
-hash calls, and SHA compression blocks it runs. The theorem states the
-workspace and host assumptions. For compact Zstd, the C decoder
-model and the wire specification agree on rejection, decoded bytes
-and the sequence trace for every item and physical size. Lean checks
-all decoder function bodies through Clang. The mapping to Lean
-operations is handwritten. Differential tests compare the compiled
-C decoder with Lean.
-
-On the portable RV64 release image, the [standalone](lean/CheckSailStandalone.lean)
-and [pooled](lean/CheckSailRelease.lean) Sail proofs follow the linked
-verifier from entry to return. They check the verdict, optional receipt
-and, for pooled calls, the remaining balance. Full opcode coverage uses
-520-byte registers, resident memory and the release service table.
-[The host](lean/PROOF_TRUST.md#public-verifier-execution) supplies
-authentication, callbacks and any required allocation.
-
-[Separate Sail proofs](lean/sail/README.md#what-do-the-paged-abi-proofs-cover)
-follow all four public decoder calls on the same image from entry
-to return. They check the status and, on success,
-the size, output, page deliveries and decoder lifetime table under
-the [memory and host contracts](lean/PROOF_TRUST.md#compact-zstd-in-the-release-image).
-
-The [page schedule proof](lean/RegScript/PageSchedule.lean) gives the
-exact capacity needed for a given set of lifetimes and proves that
-greedy placement succeeds whenever any placement can. The release C
-verifier and its correspondence proof cover resident execution.
-The reference host checks compact Zstd decoding and scheduled VM reads.
-[Release theorems and assumptions](lean/README.md#coverage-of-the-current-release) ·
-[Public verifier](lean/RegScript/CSourceReleaseVerifier.lean) ·
-[Decoder proofs](lean/RegScript/ZstdNativeDecode.lean) ·
-[What the proofs trust](lean/PROOF_TRUST.md)
-
-The [wallet proof at revision `e93dc658`](https://jeremyrubin.github.io/regscript/proving-safety.html#certificate)
-shows that a key-hash spend requires a matching public key and signature
-over the transaction digest.
+The [earlier wallet proof](https://jeremyrubin.github.io/regscript/proving-safety.html#certificate)
+uses the verifier at `e93dc658`. Follow the [historical build instructions](lean/README.md#reproduce-the-previous-complete-c-source-theorem)
+to reproduce it.
 
 ## Transaction introspection costs
 

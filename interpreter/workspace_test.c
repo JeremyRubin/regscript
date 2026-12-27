@@ -24,15 +24,24 @@ static const uint8_t join_program[] = {
     0x01, 66, 0xc0, 1          /* READ r1, 66; VERIFY_EQUAL r0, r1 */
 };
 static uint8_t stream[132];
-static const uint8_t hash33a[32] =
-    "\x55\x44\xa0\x4d\xc5\x97\xaa\x76\x06\xae\xb6\xe2\x12\x05\xe0\xad"
-    "\x3b\x92\x8a\xec\x1c\x4a\xa2\x5e\xfe\x5a\x39\xfa\x8d\x5b\x76\xaa";
-static const uint8_t hash33b[32] =
-    "\x2e\x1f\xc0\xc8\x79\xb6\x65\x8d\xea\x49\x6d\xf7\x6a\x6f\x50\x66"
-    "\xc6\x0e\xcb\x69\x18\x0d\x6c\x37\x1d\xb9\x90\xec\x6b\x24\xda\x98";
-static const uint8_t hash66[32] =
-    "\x20\x6f\xf7\x9c\x35\x9d\x55\x62\x74\xa3\x34\x9a\xe2\x38\xef\x48"
-    "\x2b\xa3\x93\xa2\xd6\x67\x45\x25\x65\xc8\xcc\x41\x51\xff\x72\xb4";
+static const uint8_t hash33a[32] = {
+    0x55, 0x44, 0xa0, 0x4d, 0xc5, 0x97, 0xaa, 0x76,
+    0x06, 0xae, 0xb6, 0xe2, 0x12, 0x05, 0xe0, 0xad,
+    0x3b, 0x92, 0x8a, 0xec, 0x1c, 0x4a, 0xa2, 0x5e,
+    0xfe, 0x5a, 0x39, 0xfa, 0x8d, 0x5b, 0x76, 0xaa,
+};
+static const uint8_t hash33b[32] = {
+    0x2e, 0x1f, 0xc0, 0xc8, 0x79, 0xb6, 0x65, 0x8d,
+    0xea, 0x49, 0x6d, 0xf7, 0x6a, 0x6f, 0x50, 0x66,
+    0xc6, 0x0e, 0xcb, 0x69, 0x18, 0x0d, 0x6c, 0x37,
+    0x1d, 0xb9, 0x90, 0xec, 0x6b, 0x24, 0xda, 0x98,
+};
+static const uint8_t hash66[32] = {
+    0x20, 0x6f, 0xf7, 0x9c, 0x35, 0x9d, 0x55, 0x62,
+    0x74, 0xa3, 0x34, 0x9a, 0xe2, 0x38, 0xef, 0x48,
+    0x2b, 0xa3, 0x93, 0xa2, 0xd6, 0x67, 0x45, 0x25,
+    0x65, 0xc8, 0xcc, 0x41, 0x51, 0xff, 0x72, 0xb4,
+};
 static const struct { RsSpan value; const uint8_t *hash; } blobs[] = {
     {{stream, 33}, hash33a}, {{stream + 33, 33}, hash33b},
     {{stream, 66}, hash66}
@@ -196,6 +205,21 @@ int main(void)
     CHECK(execute(w, &v, SPAN(inline32), (RsSpan){stream, 32}, NULL));
     CHECK(!s.writes && !s.reads && !s.clears);
 
+    /* Execution can reject after a successful put, before any fetch. */
+    const uint8_t reject[] = {0, 0x00, 33, 0x52, 0x10};
+    s.fault = NONE;
+    expect_failure(w, &v, SPAN(reject), blobs[0].value, RS_WORKSPACE_OK);
+    CHECK(s.writes == 1 && !s.reads && s.clears == 1 && !s.present[0]);
+
+    /* The two hashes must remain distinct while both operands are live.
+     * Repeat on one workspace beyond the capacity of a single scratch span. */
+    const uint8_t pair[] = {0, 0, 33, 1, 33, 0xc0, 1};
+    for (unsigned attempt = 0; attempt <= RS_VALUE_BYTES / 33; ++attempt) {
+        unsigned clears = s.clears, reads = s.reads;
+        expect_failure(w, &v, SPAN(pair), blobs[2].value, RS_WORKSPACE_OK);
+        CHECK(s.reads == reads + 2 && s.clears == clears + 1 && !s.present[0] && !s.present[1]);
+    }
+
     static const struct { enum Fault fault; RsWorkspaceError error; } cases[] = {
         {FAIL_PUT, RS_WORKSPACE_BACKEND}, {MISSING, RS_WORKSPACE_BACKEND},
         {SHORT_READ, RS_WORKSPACE_INTEGRITY}, {WRONG_DATA, RS_WORKSPACE_INTEGRITY},
@@ -205,7 +229,7 @@ int main(void)
         unsigned clears = s.clears;
         s.fault = cases[i].fault;
         expect_failure(w, &v, SPAN(spill33), blobs[0].value, cases[i].error);
-        if (s.fault != FAIL_HASH) CHECK(s.clears == clears + 1);
+        CHECK(s.clears == clears + (s.fault != FAIL_HASH));
         s.fault = NONE;
         CHECK(execute(w, &v, SPAN(spill33), blobs[0].value, NULL));
         CHECK(rs_workspace_error(w) == RS_WORKSPACE_OK && !s.present[0]);
