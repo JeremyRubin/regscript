@@ -381,8 +381,9 @@ from memory region 0.
 | Transaction signatures | `SIGHASH dst type` (name, number or one-byte register, optional `CODEPOSITION` suffix), `BIP340SCHNORR dst key signature message` |
 | Curve selection | `LOADCURVE secp256k1`, `LOADCURVE P-521`, or `LOADCURVE EXPLICIT p a b Gx Gy n` with six equal-width hex literals. |
 
-The historical flat-leaf editor recognizes `RIPEMD160`, `SHA1` and
-`HASH160`. The proposed extension assigns `10` to `RIPEMD160` and
+The editor targets the base leaf (`0xda`) and rejects the mnemonics
+`RIPEMD160`, `SHA1` and `HASH160`. The proposed extension assigns
+`10` to `RIPEMD160` and
 `0d` to `SHA1`. It composes HASH160 from `HASH` with a 32-byte output
 followed by `RIPEMD160`. The byte `0f` remains unassigned. All three
 bytes are `SUCCESS` markers in the base leaf (`0xda`). The historical

@@ -17,7 +17,7 @@ for (const {id, kind, regscriptOnly} of read("examples")) {
     // Each expanded SIGHASH needs its own physical CODEPOSITION.
     const assembly = fixture.assembly && !/\bUNROLL!/i.test(fixture.assembly) ? fixture.assembly :
         disassemble(Buffer.from(hex, "hex"), version, {foldUnrolls:false});
-    const {records:statements} = parseAssembly(assembly, version === 0xda);
+    const {records:statements} = parseAssembly(assembly);
     const positioned = statements.filter(s => s.op === "SIGHASH" && s.args[1].toUpperCase().endsWith("|CODEPOSITION"));
     if (positioned.length) {
         const {bytes, sourceAt} = assembleWithMap(assembly, version);

@@ -4,7 +4,7 @@ import {createHash} from "node:crypto";
 import {readFile} from "node:fs/promises";
 import {join} from "node:path";
 import {verifyDelegation, mutations} from "../delegation.mjs";
-import {assemble, assembleWithMap, disassemble, instructionNames, flatOnlyInstructions, reductionModes,
+import {assemble, assembleWithMap, disassemble, instructionNames, reductionModes,
   sighashNames, sliceModes, stringNames, wordFormats, zeroSources} from "../editor/assembly.mjs";
 import {parseAssembly} from "../editor/syntax.mjs";
 import {createRunner} from "./runtime.mjs";
@@ -23,11 +23,11 @@ const examples = await readFixture("examples");
 assert.equal(examples[0].id, "feature-tour");
 
 function checkFeatureTour(assembly, input, finished) {
-  const {records:code} = parseAssembly(assembly, true);
+  const {records:code} = parseAssembly(assembly);
   const operands = name => code.filter(s => s.op === name).map(s => s.args);
   const modes = (name, field) => new Set(operands(name).map(args => args[field]));
   const covered = new Set(code.map(({op, args}) => op === "TIMELOCK" ? op + " " + args[0] : op));
-  for (const name of instructionNames.filter(name => !flatOnlyInstructions.includes(name))) {
+  for (const name of instructionNames) {
     // One transaction cannot use both height and timestamp lock units.
     if (name === "TIMELOCK ABS_TIME" || name === "TIMELOCK REL_TIME512")
       assert.ok(assembly.includes("# " + name + " "), "feature tour explains " + name);

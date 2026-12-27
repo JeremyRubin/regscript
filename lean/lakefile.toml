@@ -8,10 +8,6 @@ name = "verifierC"
 path = "../interpreter/verify.c"
 
 [[input_file]]
-name = "verifierMakefile"
-path = "../interpreter/Makefile"
-
-[[input_file]]
 name = "vmMemoryC"
 path = "../interpreter/memory.c"
 
@@ -52,14 +48,6 @@ name = "policyHeader"
 path = "../interpreter/policy.h"
 
 [[input_file]]
-name = "opensslHashC"
-path = "../interpreter/openssl_hash.c"
-
-[[input_file]]
-name = "opensslHashHeader"
-path = "../interpreter/openssl_hash.h"
-
-[[input_file]]
 name = "nativeCurveC"
 path = "../interpreter/native_curve.c"
 
@@ -86,38 +74,6 @@ path = "../studies/stark/lookback/lz4.h"
 [[input_file]]
 name = "lookbackLZ4Kernels"
 path = "../studies/stark/lookback/lz4_window.h"
-
-[[input_file]]
-name = "lookbackWalker"
-path = "../studies/stark/lookback/lookback_vm.inc"
-
-[[input_file]]
-name = "lookbackHeader"
-path = "../studies/stark/lookback/lookback.h"
-
-[[input_file]]
-name = "lookbackPatch"
-path = "../studies/stark/lookback/lookback.patch"
-
-[[input_file]]
-name = "wideRepeatPatch"
-path = "../studies/stark/wide-repeat.patch"
-
-[[input_file]]
-name = "compressedPatch"
-path = "../studies/stark/compressed.patch"
-
-[[input_file]]
-name = "compressedWalker"
-path = "../studies/stark/compressed_vm.inc"
-
-[[input_file]]
-name = "experimentalStaging"
-path = "../studies/stark/wide_replay.py"
-
-[[input_file]]
-name = "referenceWalker"
-path = "../demo/register_vm.py"
 
 [[input_file]]
 name = "wideRepeatHeader"
@@ -181,8 +137,7 @@ needs = ["compactZstdC", "compactZstdHeader"]
 
 [[lean_lib]]
 name = "RegScriptDeclaredSource"
-roots = [
-  "RegScript.BankSource",
+roots = ["RegScript.BankSource",
   "RegScript.BankStorageSource",
   "RegScript.Verifier.Source.Batch",
   "RegScript.Verifier.Source.Debug",
@@ -190,7 +145,8 @@ roots = [
   "RegScript.Verifier.Source.Policy",
   "RegScript.Verifier.Source.Stack",
   "RegScript.Verifier.Source.Value",
-  "RegScript.Verifier.Helpers", "RegScript.CSource.Memory.Imports",
+  "RegScript.Verifier.Helpers",
+  "RegScript.CSource.Memory.Imports",
   "RegScript.Verifier.Imports",
   "RegScript.Verifier.Source.Walk",
   "RegScript.Verifier.Source.Workspace",
@@ -207,7 +163,6 @@ roots = [
   "RegScript.CSource.Header.Predicates",
   "RegScript.CSource.Header.PolicyEval",
   "RegScript.CSource.Header.PolicySwitch",
-  "RegScript.CSource.Site.Decode",
   "RegScript.CSourceMemoryLayout",
   "RegScript.CSourceMemoryServices",
   "RegScript.CSourceReaderCore",
@@ -227,100 +182,43 @@ roots = [
   "RegScript.CSourceValueOperations",
   "RegScript.CSourceVerifierInput",
   "RegScript.CSource.Policy.WordBytes",
-  "RegScript.ReleaseBatch",
-]
+  "RegScript.ReleaseBatch"]
 needs = ["policyC", "verifierC", "vmMemoryC", "workspaceC", "hashC", "valuesC",
   "vmInternalHeader", "vmPublicHeader", "policyHeader"]
-
-[[lean_lib]]
-name = "RegScriptLookback"
-roots = ["RegScript.CSourceLZ4", "RegScript.CSourceLZ4Pull", "RegScript.CSourceLookbackIndex",
-  "RegScript.CSourceLookbackRead", "RegScript.LookbackMeter",
-  "RegScript.CSourceLookbackRepeat", "RegScript.CSourceLookbackSchedule",
-  "RegScript.CSourceLookbackPasses", "RegScript.CSourceLookbackSweep",
-  "RegScript.CSourceLookbackScanReader", "RegScript.CSourceLookbackScanHeader",
-  "RegScript.CSourceLookbackScan", "RegScript.LookbackExecutionMeter",
-  "RegScript.CSourceLookbackExecutionRead", "RegScript.CSourceLookbackRepeatEntry",
-  "RegScript.CSourceLookbackSigSite", "RegScript.CSourceLookbackIf",
-  "RegScript.CSourceLookbackExecution", "RegScript.CSourceLookbackCurve",
-  "RegScript.CSourceLookbackAdmission", "RegScript.CSourceLookbackImage",
-  "RegScript.CSourceLookbackConst"]
-needs = ["lookbackLZ4C", "lookbackLZ4Header", "lookbackLZ4Kernels", "vmPublicHeader",
-  "lookbackWalker", "lookbackHeader", "lookbackPatch", "wideRepeatPatch", "compressedPatch",
-  "compressedWalker", "experimentalStaging", "referenceWalker", "verifierC", "vmMemoryC",
-  "vmInternalHeader", "policyC", "policyHeader", "wideRepeatHeader", "verifierMakefile"]
 
 # These modules quote Clang declarations from the production sources.
 [[lean_lib]]
 name = "RegScriptCSource"
-roots = [
-  "RegScript.CSourceAdmission",
-  "RegScript.CSourceBaseExec",
-  "RegScript.CSourceBaseHashChain",
-  "RegScript.CSourceBaseHashPathInput",
-  "RegScript.CSource.Hash.PathRounds",
-  "RegScript.CSourceBaseHashVector",
-  "RegScript.CSourceBaseValueDigits",
-  "RegScript.CSourceBaseValueJoin",
-  "RegScript.CSourceBaseValueJoinBits",
-  "RegScript.CSourceBaseValueRelease",
-  "RegScript.CSourceBaseValueSegments",
-  "RegScript.CSourceBaseValueSlice",
-  "RegScript.CSourceBaseValueSum",
+roots = ["RegScript.CSource.Hash.PathRounds",
   "RegScript.CSourceCharge",
   "RegScript.CSourceCurves",
-  "RegScript.CSourceDest",
   "RegScript.CSource.Hash.Digest",
   "RegScript.CSourceDriver",
-  "RegScript.CSourceExecuteControlHeader",
-  "RegScript.CSourceExecuteRoute",
-  "RegScript.CSourceFunding",
-  "RegScript.CSourceMixedWalk",
-  "RegScript.CSourceOperand",
-  "RegScript.CSourceOperandSchnorr",
-  "RegScript.CSourcePolicy",
-  "RegScript.CSourcePolicyAltPop",
-  "RegScript.CSourcePolicyAltPush",
-  "RegScript.CSourcePolicyExecArithmetic",
-  "RegScript.CSourcePolicyExecBytes",
-  "RegScript.CSourcePolicyExecHash",
   "RegScript.CSourcePolicyExecNumber",
-  "RegScript.CSourcePolicyExecRoute",
-  "RegScript.CSourcePolicyExecTimelock",
-  "RegScript.CSourcePolicyExecTruth",
   "RegScript.CSourcePolicyExecWord",
   "RegScript.CSourcePolicyRead",
-  "RegScript.CSourcePolicyStackAt",
-  "RegScript.CSourceReader",
   "RegScript.CSource.Walk.Repeat",
   "RegScript.CSourceScanBase",
   "RegScript.CSourceScanControl",
-  "RegScript.CSourceScanHeader",
-  "RegScript.CSourceScanPass",
-  "RegScript.CSourceSigSite",
-  "RegScript.CSourceSigSiteLayout",
   "RegScript.CSource.Value.Cache",
   "RegScript.CSource.Walk.Evaluation",
-  "RegScript.CSourceVerify",
-  "RegScript.CSourceVerifyEqual",
   "RegScript.CSourceWideRepeat",
-  "RegScript.CSourceWorkspaceFinish",
-  "RegScript.CSourceWrite",
-]
+  "RegScript.CSourceWrite"]
 needs = ["verifierC", "vmMemoryC", "workspaceC", "hashC", "hashCellsC",
   "hashCellsHeader", "policyC", "valuesC", "vmInternalHeader", "vmPublicHeader",
   "policyHeader", "wideRepeatHeader"]
 
+# The patched lookback walker belongs to the historical checkout.
+[[lean_lib]]
+name = "RegScriptLZ4"
+roots = ["RegScript.CSourceLZ4", "RegScript.CSourceLZ4Pull"]
+needs = ["lookbackLZ4C", "lookbackLZ4Header", "lookbackLZ4Kernels", "vmPublicHeader"]
+
 # This optional adapter proof reads declarations from the installed crypto headers.
 [[lean_lib]]
 name = "RegScriptNativeCurves"
-roots = ["RegScript.CNativeCurveAdapter", "RegScript.CNativeResidentCurves"]
+roots = ["RegScript.CNativeCurveAdapter"]
 needs = ["nativeCurveC", "nativeCurveHeader", "vmPublicHeader", "curveKernelsHeader", "explicitCurveHeader", "policyC", "policyHeader", "vmInternalHeader"]
-
-[[lean_lib]]
-name = "RegScriptNativeHash"
-roots = ["RegScript.CNativeHashChain"]
-needs = ["opensslHashC", "opensslHashHeader", "vmPublicHeader"]
 
 [[lean_exe]]
 name = "generate_c"

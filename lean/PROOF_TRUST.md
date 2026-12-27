@@ -1040,7 +1040,7 @@ the hash helpers assume the specified operand limits.
 | [`rs_take`](RegScript/RVReader.lean) | 72 | 18 | Return a span or skip it, including the null output and empty input cases. |
 | [`rs_compact`](RegScript/RVReaderCompact.lean) | 184 | 80 | Check all widths, truncation and the store on nonminimal rejection. |
 | [`rs_uleb32`](RegScript/RVUleb.lean) | 228 | 54 | Recover the acceptance bit, output store and unread suffix. |
-| [`rs_reserve_transaction`](RegScript/RV/Reserve/Entry.lean) | 740 | 8 for null arguments, 12 for an excessive block balance | Reject bad pointers before any load and reject an excessive unsigned balance before stack allocation. |
+| [`rs_reserve_transaction`](RegScript/RV/Reserve/Entry.lean) | [800 including linked readers](RegScript/RV/Reserve/Image.lean) | 8 for null arguments, 12 for an excessive block balance | Reject bad pointers before any load and reject an excessive unsigned balance before stack allocation. |
 | [`skip_literal`](RegScript/RVLiteral.lean) | 108 | 17 | Reject an oversized literal or tail-call `rs_take` with a null output. |
 | [`skip_vector`](RegScript/RVVector.lean) | 216 | 56 | Skip the prefix, read the count through a stack local and skip the indicated payload. |
 | [`units`](RegScript/RV/Charge/Units.lean) | 16 | 4 | Round up for any positive divisor when the sum fits. |

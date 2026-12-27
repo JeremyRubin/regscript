@@ -8,8 +8,8 @@ weighed **354,555 WU**, while the whole-leaf LZ4 prototype weighed
 GSR spend for the same proof weighed 370,387 WU.
 [Stwo comparison](../README.md)
 
-Reproduce this trial at `e93dc658`. The current draft authenticates
-the 4HALF program in the P2MR transport step before running it.
+Reproduce this trial at `e93dc658`. It predates the switch from
+4HALF to compact Zstd in the P2MR transport.
 [Pinned checkout](../README.md#historical-measurements) · [Current Stwo replay](../../declared-deque-results.md)
 
 ## Codec and framing

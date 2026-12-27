@@ -39,7 +39,7 @@ def scan(fixture):
     note = f"{fixture['label']}\nRegScript bytes: {program}\n{fixture['description']}"
     return dict(
         gsr="".join("# " + line + "\n" for line in note.splitlines()) + "\n" + script + "\n",
-        simplicity="".join("// " + line + "\n" for line in note.splitlines())
+        simplicity='simc "0.10.0";\n' + "".join("// " + line + "\n" for line in note.splitlines())
         + f"\nfn main() {{\n    {code}\n}}\n",
     )
 
@@ -70,7 +70,8 @@ OP_ELSE
     0x{spent.hex()} OP_EQUAL
 OP_ENDIF
 """,
-        simplicity=f"""// Sibling delegation · signed two-input spend
+        simplicity=f"""simc "0.10.0";
+// Sibling delegation · signed two-input spend
 fn check_delegate() {{
     assert!(jet::eq_32(jet::current_index(), 1));
     assert!(is_none::<u256>(jet::current_annex_hash()));

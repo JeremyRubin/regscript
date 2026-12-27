@@ -19,7 +19,7 @@ let selected = "", fixture = null, loading = 0, worker = null, pendingEdit = nul
 let program = null, witness = null, sourceAt = null;
 let embedded = [];
 let debugLine = null;
-const completion = attachCompletion(source, el("complete"), el("completion"), () => exampleVersion(fixture));
+const completion = attachCompletion(source, el("complete"), el("completion"));
 const inspector = createDebugger(showDebugLine);
 const scheduling = attachScheduling(id => {
   example.value = id;

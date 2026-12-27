@@ -2075,22 +2075,12 @@ verifier consumes an already constructed message. Always binding the
 `SIGHASH` instruction would prevent two independently written branches
 from requesting the same standard digest at different offsets.
 
-An earlier draft used `SIGSITE` to set a four-byte position for subsequent
-`SIGHASH` instructions. A program could supply a value, select the current
-instruction with `SIGSITE here`, or save that position for later use
-with `SIGSITE here r1`.
-The position counted instructions as if every repeat had been expanded.
-This distinguished iterations, but finding the position could require a
-walk over the entire main program. The walk was charged. Repeating it at
-many sites could still make the total work quadratic in program length.
-A shared routine also had to account for the position left by its caller.
-
-`SIGHASH` now makes the choice locally. Omitting `CODEPOSITION` gives
-the usual unset position. Adding it commits to the instruction's byte
-offset, which the interpreter already knows. No extra operand byte or
-layout walk is needed. A loop or two callers reaching the same instruction
-get the same position. Two different `SIGHASH` instructions in that
-routine retain distinct positions.
+The interpreter already knows the decoded byte offset of each
+`SIGHASH`. Using it avoids a separate layout walk to count instructions
+inside expanded loops. Repeating that walk at many sites could make
+the total work quadratic in program length. With `CODEPOSITION`, each
+site has one position across iterations and calls. Distinct sites in
+a shared routine retain distinct positions.
 
 The tradeoff is explicit. If a signature must authorize only one of two
 branches in a leaf, omitting the bit at both sites can let a signature

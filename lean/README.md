@@ -1,5 +1,26 @@
 # Proving RegScript spending policies in Lean 4
 
+## Find the proof you want to check
+
+| Purpose | Entry point |
+| --- | --- |
+| Release | [RegScript.Release](RegScript/Release.lean) is the default Lake target. |
+| RV64 execution | [Sail](sail/README.md) builds separately. The three CheckSail files connect it to release modules. |
+| Development | [Lake](lakefile.toml) lists the executables and optional libraries. [Additional roots](proof-roots.toml) separate the tools, experiments and historical examples. |
+
+Run `python3 -B check_graph.py` from this directory to count the local
+modules reached by each group. The first column counts a shared module
+only once, starting with the release. Reachability measures which source
+files participate in a build. It says nothing about how much behavior
+the theorems cover. The check rejects missing imports, cycles and files
+outside every group. Sail validates its own dependencies separately.
+
+Add `--build` to compile every declared Lake library and executable plus
+the article's timed hashlock. CI runs this check. The earlier funding,
+policy dispatch, scan and patched lookback comparisons depend on old
+C sources. Use the [historical checkout](#reproduce-the-previous-complete-c-source-theorem)
+for those comparisons.
+
 ## Coverage of the current release
 
 The [interpreter](RegScript/ReleaseInterpreter.lean) creates an implicit
@@ -284,11 +305,11 @@ The [mutation tests](check_source_changes.py) also change the generator
 and its tree projection together. Run `python3 -B check_source_changes.py`
 after the build to check the independent behavior proofs.
 
-`lake build` defaults to `RegScript.Release`. The older
-[`RegScript.lean`](RegScript.lean) imports fixtures for previous
-versions of the verifier, including the stack destination and policy
-scanners. Use the [matching historical checkout](#reproduce-the-previous-complete-c-source-theorem)
-to reproduce those comparisons.
+`lake build` and [the package import](RegScript.lean) select
+`RegScript.Release`. Earlier source comparisons and the old
+`RegScript.Tests` suite depend on retired instructions. Run them in
+the [matching historical checkout](#reproduce-the-previous-complete-c-source-theorem).
+The historical CI job uses that checkout's Lake targets and verifier.
 
 The two-instruction example reads seven bytes and checks that they spell
 `bitcoin`. It accepts with 995 of its 1,000 ticks left. Change one byte
@@ -718,9 +739,9 @@ separate malformed Huffman headers. With a generated Stwo fixture, run
 to check its 5,867-byte tagged item against the original program.
 [Wire differential](check_four_h.py)
 
-Lean checks the program commitment and runs 54 one-input examples.
-It also replays every smaller compact Zstd presentation (14 in the
-[current measurements](../studies/program-sizes.csv)). It computes the BIP 341
+[The replay driver](check_spends.py) reports the number of one-input
+examples and smaller compact Zstd presentations on each run. Lean
+checks the program commitment for each spend. It computes the BIP 341
 digest and the budget for the serialized witness, then compares ticks
 left, instructions executed, hash calls, and SHA compression blocks with
 the expected results. The counter example checks commitments to two
@@ -758,6 +779,10 @@ the optimized interpreter. The [historical wallet walkthrough](../web/proving-sa
 shows how the theorem applies to a spend at this revision.
 
 ## A reusable Miniscript-style safety theorem
+
+> **Historical walkthrough.** The following policy examples and
+> handwritten C comparisons use the checkout above. For the release,
+> skip to [the RV64 build](#checking-the-linked-rv64-helpers).
 
 A wallet can ask five questions about any candidate script. State its
 intended policy, what witnesses a signer or an observer can produce, the
@@ -1071,7 +1096,7 @@ The theorem compares the public receipt from the source model of handwritten
 `rs_verify` with the receipt prescribed by `Host.checkInput`. It assumes
 backed input spans, a fully resident workspace, successful cleanup, matching
 host services and a 32- or 64-bit `size_t`.
-[Public equivalence theorem](RegScript/CSourceProgramReceipt.lean) ·
+[Public equivalence theorem](https://github.com/JeremyRubin/regscript/blob/e93dc658776461b385918cf1ee5e535a7bd10746/lean/RegScript/CSourceProgramReceipt.lean) ·
 [Witness layout](RegScript/HostLeaf.lean)
 
 To specialize the function equality to any witness, apply it to the three
@@ -1112,7 +1137,7 @@ descriptor and control frames to the next specification state. The stack
 proof, for example, shows why TAKE may reuse a released cell for its
 destination and still write the original bytes. SIGSITE HERE and SAVE use
 the layout walk and the active loop ordinals.
-[Opcode coverage](RegScript/CSourceProgramCoverage.lean) · [Step simulation](RegScript/CSourceProgramSimulation.lean) · [Stack aliasing](RegScript/CSourcePolicyStackAt.lean)
+[Opcode coverage](https://github.com/JeremyRubin/regscript/blob/e93dc658776461b385918cf1ee5e535a7bd10746/lean/RegScript/CSourceProgramCoverage.lean) · [Step simulation](https://github.com/JeremyRubin/regscript/blob/e93dc658776461b385918cf1ee5e535a7bd10746/lean/RegScript/CSourceProgramSimulation.lean) · [Stack aliasing](RegScript/CSourcePolicyStackAt.lean)
 
 The depth-zero regression executes 24 instructions. Each of four loop
 iterations takes an IF arm, pushes a byte onto the alternate stack,
@@ -1120,7 +1145,7 @@ moves it to the main stack, takes it into a register, and saves its
 signing site. The last site must be 23 and the copied byte must be
 `0x78`. Lean and the C test return 61 spent and 771 remaining. Changing
 the witness byte to `0x79` gives a rejected receipt with zero counters.
-[Checked demo](RegScript/CSourceProgramReceiptDemo.lean) · [Native regression](../interpreter/conformance.py)
+[Checked demo](https://github.com/JeremyRubin/regscript/blob/e93dc658776461b385918cf1ee5e535a7bd10746/lean/RegScript/CSourceProgramReceiptDemo.lean) · [Native regression](../interpreter/conformance.py)
 
 The termination proof composes those steps into one finite run of the
 source driver, even when loops execute more instructions than there are
@@ -1164,9 +1189,9 @@ correct equation verdict.
 The optional `NativeHashChain.faithful` theorem verifies the
 `rs_openssl_chain` accelerator's prefix hashing, counter encoding, loop
 bounds and output under the SHA-256 Init, Update and Final contract.
-[OpenSSL chain adapter](RegScript/CNativeHashChain.lean)
+[OpenSSL chain adapter](https://github.com/JeremyRubin/regscript/blob/e93dc658776461b385918cf1ee5e535a7bd10746/lean/RegScript/CNativeHashChain.lean)
 
-From this directory, run
+From the historical checkout’s `lean/` directory, run
 `lake build RegScript.CNativeResidentCurves RegScript.CNativeHashChain` with
 the libcrypto and libsecp256k1 development headers available through pkg-config. The default handler proof
 builds with Lean and a host C11 Clang toolchain.

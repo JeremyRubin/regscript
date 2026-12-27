@@ -146,6 +146,11 @@ def main():
     cases = [receipt(name, data) for name, data in
              chain(wct_samples(), policy_samples(), signature_samples(),
                    lightning_samples(), introspection_samples())]
+    # ReplaySpends selects signature mutation checks by fixture name.
+    required = {"fips", "fips-funded", "hybrid-fips", "signed-key-hash", "signed-key-hash-depth-zero"}
+    missing = required - {case["name"] for case in cases}
+    if missing:
+        raise ValueError(f"Missing signature mutation fixtures: {sorted(missing)}")
     for header in ("bf1a", "bf0f"):
         # Four banks give a raw leaf the compact Zstd selector byte.
         program = deque_program([(1, 2)] * 4, bytes.fromhex(header), routines=(Routine(emit(Op.READ, 0, 1)),))

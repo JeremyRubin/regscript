@@ -5,7 +5,7 @@ from contextlib import closing
 from conformance import Differential, parse_args
 from fips205_adapter import generate_keypair, has_slh_dsa, sign
 from register_deque import deque_program
-from register_encoding import constant, digits, verify, verify_equal
+from register_encoding import branch, constant, digits, verify, verify_equal
 from register_fips205 import initial_stack, deque_verifier
 from fips205_spend import make_p2mr_transaction
 from register_vm import DEQUE_LEAF_VERSION
@@ -30,6 +30,39 @@ def replay(check):
     print(f"BIP examples: {check.accepted} accepted, {check.rejected} rejected")
 
 
+def explicit_curves(check):
+    # The scanner must skip the complete parameter payload even when
+    # bytes in the domain look like SUCCESS or other instructions.
+    opaque = bytes.fromhex("55 01 f0 b1 23 ff 50 f0")
+    valid = bytes.fromhex("55 01 0f 00 01 00 01 07")
+    cases = [
+        (valid, True),
+        (branch(0x10, opaque), True),
+        (opaque, False),
+        (branch(0x10, opaque[:-1]), False),
+    ]
+    # Exercise both sides of the native word/limb boundary. Only load
+    # the domain here. The equation y² = x³ - 2x contains (2, 2).
+    for width in (4, 5):
+        p = (1 << (8 * width - 1)) - 1
+        for x, y, accepted in ((2, 2, True), (2, 3, False), (p, 0, False)):
+            fields = (p, p - 2, 0, x, y, p + 1)
+            domain = bytes([0x55, width]) + b"".join(n.to_bytes(width, "big") for n in fields)
+            cases.append((domain, accepted))
+    for body, accepted in cases:
+        code = deque_program([], body + verify(0x11))
+        tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
+        try:
+            receipt = check.execute(code, [b""], tx.control_block, sighash_context=tx.context,
+                                    compute_ticks=4096)
+        except ScriptFailure:
+            if accepted:
+                raise
+        else:
+            if not accepted or receipt.decoded_positions != 2:
+                raise AssertionError((body.hex(), receipt))
+
+
 def digit_fields(check):
     # At offset 255, even 64 full bytes fit in this 768-bit source.
     value = bytes(range(96))
@@ -50,8 +83,10 @@ def digit_fields(check):
     print("DIGITS matched all 512 count and width combinations")
 
 
-def signed_examples(check):
+def signed_examples(check, require_all):
     if not has_slh_dsa():
+        if require_all:
+            raise RuntimeError("signed examples require OpenSSL with SLH-DSA")
         print("Skipping signed examples because OpenSSL lacks SLH-DSA")
         return
     private, public = generate_keypair()
@@ -77,5 +112,6 @@ if __name__ == "__main__":
     with closing(Differential(args.library, args.openssl, args.native_curve,
                               args.prealloc, args.off_device)) as check:
         replay(check)
+        explicit_curves(check)
         digit_fields(check)
-        signed_examples(check)
+        signed_examples(check, args.require_all)

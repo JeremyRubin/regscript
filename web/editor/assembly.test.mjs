@@ -3,57 +3,23 @@ import {readFile} from "node:fs/promises";
 import test from "node:test";
 import {assemble, assembleWithMap, AssemblyError, disassemble} from "./assembly.mjs";
 
-const flat = 0xe8;
-const encode = source => Buffer.from(assemble(source, flat)).toString("hex");
-const decode = hex => disassemble(Buffer.from(hex, "hex"), flat);
+const encode = source => Buffer.from(assemble(`MAIN {
+${source}
+}`)).subarray(1).toString("hex");
+const decode = hex => disassemble(Buffer.from("00" + hex, "hex")).split("\n").slice(1, -1).map(line => line.slice(2)).join("\n");
 
-test("published signature programs round-trip through named assembly", async () => {
-    const vectors = [
-        ["fips205_scalar_199_spend", null, 199],
-        ["layered_ring_spend", null, 590],
-        ["compact_wots_spends", "5", 93],
-        ["wct_compact_radix128_spend", null, 219],
-        ["shrincs_spend", "stateful", 224],
-        ["shrincs_spend", "stateless", 231]
-    ];
-    for (const [name, branch, size] of vectors) {
-        const path = new URL(`../../demo/vectors/${name}.json`, import.meta.url);
-        const json = JSON.parse(await readFile(path, "utf8"));
-        const hex = (branch ? json[branch] : json).program_hex;
-        const source = decode(hex);
-        assert.doesNotMatch(source, /RAW!/);
-        assert.equal(hex.length / 2, size);
-        assert.equal(encode(source), hex);
-    }
-});
-
-test("structured conditional, signed arithmetic destinations and curve ID use the specified bytes", () => {
-    const source = [
-        "LOADCURVE secp256k1;", "IF b1 {", "  MUL r1 stack r2 r3;",
-        "} ELSE {", "  TIMELOCK REL_BLOCKS r5;", "}", "MOVE r0 b0;",
-        "SIGHASH r7 SINGLE|ANYONECANPAY;", "BIP340SCHNORR r4 r0 r3 r7;", "VERIFY r4;"
-    ].join("\n");
-    const bytes = "b0230000b014110503b1200f0203b01205b01510d783b424000307b01304";
-    assert.equal(encode(source), bytes);
-    assert.equal(decode(bytes), source);
-});
-
-test("comments, empty literals and CompactSize lengths", () => {
-    const example = " # input\n const r1, 0x; # empty\nVERIFY_EQUAL r1 0x;";
-    assert.equal(encode(example), "b10000c1ff00");
-    const long = "0x" + "f0".repeat(253);
-    const source = "IF b1 {\n  CONST stack " + long + ";\n}";
-    assert.equal(encode(source), "b01411fd020100bf00fdfd00" + "f0".repeat(253));
-    assert.equal(decode(encode(source)), source);
+test("unsupported leaves cannot bypass the release scan", () => {
+    assert.throws(() => assemble("RAW! 0xf0;", 0xe8), /0xda/);
+    assert.throws(() => disassemble(Uint8Array.of(0), 0xe8), /0xda/);
 });
 
 test("word loads and conversions round-trip with explicit encodings", () => {
-    const source = ["LOAD32 r1;", "LOADCOMPACT stack;", "PACKCOMPACT r2 r1;",
+    const source = ["LOAD32 r1;", "LOADCOMPACT push(m0);", "PACKCOMPACT r2 r1;",
         "UNPACK r3 r2 scriptnum;", "PACK r4 r3 ule;", "UNPACK r5 b3 ube;"].join("\n");
     const bytes = "b12abf2bb22c01b32d0200b42e0301b52d1302";
     assert.equal(encode(source), bytes);
     assert.equal(decode(bytes), source);
-    assert.throws(() => assemble("UNPACK r0 r1 typo;", flat), AssemblyError);
+    assert.throws(() => encode("UNPACK r0 r1 typo;"), AssemblyError);
     assert.throws(() => decode("b02e0003"), /word format/i);
 });
 
@@ -64,27 +30,21 @@ test("accidental success markers and malformed assembly get source line diagnost
         ["LOADCURVE 2;", 1], ["TIMELOCK RESERVED1 b0;", 1], ["MOVE r0 i;", 1],
         ["REPEAT(0..=256) {\n}", 1], ["IF r0 {\nRAW! 0x00;", 1],
         ["IF b1 {\n} ELSE {\n} ELSE {\n}", 3], ["REPEAT(0..=2) {\n}", 2]
-    ]) assert.throws(() => assemble(source, flat), e => e instanceof AssemblyError && e.line === line, source);
+    ]) assert.throws(() => assemble(`MAIN { ${source} }`), e => e instanceof AssemblyError && e.line === line, source);
     assert.throws(() => decode("b0"), /Truncated/);
-    assert.throws(() => decode("b000fd0000"), /Nonminimal/);
-    assert.throws(() => decode("b014110104f0"), /Truncated/);
-    for (const bytes of ["f0ab", "b00310", "bf03", "b113", "b02300fd2c01", "b014110101f0b0", "b01ef0"]) {
-        const source = decode(bytes);
-        assert.match(source, /RAW!/);
-        assert.equal(encode(source), bytes);
-    }
+    assert.throws(() => decode("20fd0000"), /Nonminimal/);
 });
 
 test("byte offsets map to original source lines through both arms and counted loops", () => {
-    const source = ["# program", "", "IF b1 {", "  REPEAT(0..=3) {", "    READ r1 7;", "  }",
-        "} ELSE {", "  # alternate", "  RAW! 0x0001d200;", "}", "MOVE r0 b0;", "# done"].join("\r\n");
-    const {bytes, sourceLineAt} = assembleWithMap(source, flat);
-    assert.deepEqual(bytes, assemble(source, flat));
-    const expected = [3, 3, 3, 3, 3, 4, 4, 4, 5, 5, 9, 9, 9, 9, 11, 11, 11];
+    const source = ["MAIN { # program", "", "IF b1 {", "  REPEAT(0..=3) {", "    READ r1 7;", "  }",
+        "} ELSE {", "  # alternate", "  RAW! 0x0001d200;", "}", "MOVE r0 b0;", "} # done"].join("\r\n");
+    const {bytes, sourceLineAt} = assembleWithMap(source);
+    assert.deepEqual(bytes, assemble(source));
+    const expected = [1, 3, 3, 3, 3, 4, 4, 4, 5, 5, 9, 9, 9, 9, 11, 11, 11];
     assert.deepEqual(Array.from(bytes, (_, i) => sourceLineAt(i)), expected);
     for (const invalid of [-1, bytes.length, bytes.length + 1, null, undefined, 1.5])
         assert.equal(sourceLineAt(invalid), null);
-    assert.equal(assembleWithMap("# empty\nRAW! 0x;", flat).sourceLineAt(0), null);
+    assert.equal(assembleWithMap("# empty\nMAIN {}").sourceLineAt(1), null);
 });
 
 test("REPEAT stores the inclusive last ordinal", () => {
@@ -96,11 +56,11 @@ test("REPEAT stores the inclusive last ordinal", () => {
 });
 
 test("source mapping includes extended IF lengths and skips zero-byte source lines", () => {
-    const yes = "00".repeat(253);
-    const source = ["IF r1 {", "RAW! 0x" + yes + ";", "} ELSE {", "RAW! 0x;", "MOVE r0 b0;", "}", "READ r0 16;"].join("\n");
-    const {bytes, sourceLineAt} = assembleWithMap(source, flat);
-    assert.deepEqual(bytes, assemble(source, flat));
-    assert.deepEqual([0, 6, 7, 259, 260, 261, 262, 263, 264, 265].map(sourceLineAt),
+    const yes = "0001".repeat(127);
+    const source = ["MAIN { IF r1 {", "RAW! 0x" + yes + ";", "} ELSE {", "RAW! 0x;", "MOVE r0 b0;", "}", "READ r0 16; }"].join("\n");
+    const {bytes, sourceLineAt} = assembleWithMap(source);
+    assert.deepEqual(bytes, assemble(source));
+    assert.deepEqual([0, 6, 7, 260, 261, 262, 263, 264, 265, 266].map(sourceLineAt),
                      [1, 1, 2, 2, 5, 5, 5, 7, 7, null]);
 });
 
@@ -152,8 +112,6 @@ test("declared bank operations, shared routine ordinal and fused selectors round
     assert.deepEqual(Buffer.from(result.bytes), bytes);
     assert.deepEqual([0, 6, 7, 9, 10, 12, 13, 14, bytes.length-1].map(result.sourceLineAt),
                      [1, 3, 4, 4, 5, 5, 8, 8, 20]);
-    assert.throws(() => assemble("PUSH m0 r1;", flat), /requires a deque leaf/);
-    assert.throws(() => assemble("MOVE r0 m0[0];", flat), /requires a deque leaf/);
 });
 
 test("BREAD and BWRITE use compact immediate ages and preserve explicit long forms", () => {
@@ -189,18 +147,6 @@ test("deque directory, routine and selector diagnostics retain line and byte con
     ]) assert.throws(() => disassemble(Buffer.from(hex, "hex"), deque), reason, hex);
     assert.doesNotThrow(() => assemble("EMPTY u4160 m0[1000]; MAIN {}", deque));
     assert.doesNotThrow(() => assemble("EMPTY bytes518* m0[1000]; MAIN {}", deque));
-});
-
-test("legacy hash instructions round-trip only in the historical flat leaf", () => {
-    for (const [name, kind] of [["RIPEMD160", 12], ["SHA1", 13], ["HASH160", 15]]) {
-        const instruction = name + " r1 r0;";
-        const bytes = Buffer.from([0xb1, kind, 0]);
-        assert.deepEqual(Buffer.from(assemble(instruction, flat)), bytes);
-        assert.equal(disassemble(bytes, flat), instruction);
-        assert.throws(() => assemble("MAIN { " + instruction + " }", deque), /no instruction encoding/);
-    }
-    const hash256 = "MAIN {\n  HASH256 r1 r0;\n}";
-    assert.throws(() => assemble(hash256), /no instruction encoding/);
 });
 
 test("unassigned policy bytes terminate the scan in either main or a routine", () => {
@@ -301,17 +247,6 @@ test("reflow preserves complete leaf bytes and maps to each mnemonic", () => {
     assert.equal(source.slice(statement.from, statement.to), "PUSH m0 r1;");
     assert.deepEqual(assemble(disassemble(bytes)), bytes);
     assert.throws(() => assemble("MAIN { READ r0 1\nREAD r1 1; }"), /Unexpected operand/);
-});
-
-test("SLICE source units and optional padding preserve wire operands", () => {
-    for (const [source, bytes] of [
-        ["SLICE BYTES r2 r0 4 2;", "3280040202"],
-        ["SLICE BITS r2 r0 4 9;", "3200040902"],
-        ["SLICE BITS r2 r0 4 2 PAD 8;", "3200040208"]
-    ]) {
-        assert.equal(encode(source), bytes);
-        assert.equal(decode(bytes), source);
-    }
 });
 
 test("routine and register operands use distinct namespaces", () => {
@@ -571,7 +506,6 @@ MAIN {
     assert.throws(() => assemble(src.replace("@body[..520]", "@body")), /520/);
     assert.throws(() => assemble(`ROUTINE f0(r0) RETURNS () { VERIFY b1; }
         MAIN { CALL f0 ARGS 0x${payload} CLOBBER; }`), /520/);
-    assert.throws(() => assemble("CONST r0 0x" + payload + ";", flat), /520/);
 });
 
 test("DEADCODE! assembles instructions inside DATA! and preserves their source positions", () => {
@@ -947,7 +881,6 @@ test("ASSERT! counts touched pages across boundaries and ignores empty payloads"
 
 test("ASSERT! requires a known span, a comparison and a nonnegative integer", () => {
     assert.throws(() => assemble("MAIN { ASSERT! @unknown.start == 0; }"), /Undefined label @unknown/);
-    assert.throws(() => assemble("ASSERT! PROGRAM.pages == 1;", flat), /deque leaf/);
     for (const expr of ["PROGRAM.start == 0", "PROGRAM.length = 1", "r1 == 1", "PROGRAM.length > -1",
         "PROGRAM.pages == 1+0", "PROGRAM.length == 9007199254740993", "@tag.end > @tag.start", "@tag.length == 1 {}"])
         assert.throws(() => assemble(`MAIN { ASSERT! ${expr}; }`), /ASSERT!|PROGRAM/);
@@ -1074,7 +1007,6 @@ test("UNROLL! enforces expanded limits and never creates a runtime ordinal", () 
     for (const header of ["r15 IN 0..1", "r1 IN 0..=2", "r1 IN 2..2", "r1 IN 3..2", "r1 IN 0..4 STEP 0",
         "r1 IN 0..4 STEP -1", "r1 IN 0..18446744073709551617", "r1 IN 0..2 STEP 18446744073709551616"])
         assert.throws(() => assemble(`MAIN { UNROLL! ${header} {} }`), AssemblyError);
-    assert.throws(() => assemble("UNROLL! r0 IN 0..2 {}", flat), AssemblyError);
     assert.throws(() => assemble("MAIN { UNROLL! r0 IN 0..2 { MOVE r1 i; } }"), /ordinal/);
     assert.throws(() => assemble("MAIN { UNROLL! r0 IN 0..2 { DATA! @a 0xaa; } }"), /labels outside/);
     assert.throws(() => assemble("MAIN { UNROLL! r0 IN 0..18446744073709551616 {} }"), /4,000,000/);

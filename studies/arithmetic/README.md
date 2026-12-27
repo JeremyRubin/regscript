@@ -11,13 +11,14 @@ instruction set.
 
 ## Which signed programs use arithmetic?
 
-These counts come from executing signed spends under the draft VM.
+These counts come from the fixed-word VM at `48891321b`, before the
+release switched to declared banks.
 The arithmetic columns cover `ADD`, `SUB`, `LT`, `NUMEQUAL` and
 `MUL`. Byte width is the size of a numerical operand or result, including both
 halves of a product. Predicates return a canonical byte-string boolean. Stack indices
 are counted separately. Dedicated operations such as `JOIN_BITS`,
 `DIGITS`, `SUM_ABS`, `CHAIN`, `PATH` and the internals of
-`BIP340SCHNORR` have their own operand rules. [Trace runner](profile_spends.py) · [Operand rules](../../register-script.md#encoding-and-operands)
+`BIP340SCHNORR` have their own operand rules. [Trace runner](https://github.com/JeremyRubin/regscript/blob/48891321b3dab0ba1e7573cd77f4aa05df06ac0b/studies/arithmetic/profile_spends.py) · [Operand rules](../../register-script.md#encoding-and-operands)
 
 | Signed program | ADD | SUB | LT | NUMEQUAL | MUL | Largest arithmetic encoding |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -93,10 +94,13 @@ at `e93dc658776461b385918cf1ee5e535a7bd10746`.
 
 ## Reproduce
 
-From the repository root, run the signed replays, matched limb products
-and signed Finney compiler comparison. All three run offline.
+Run the trace collector with the VM it instruments. From the repository
+root, create a detached checkout for the signed replays, matched limb
+products and signed Finney compiler comparison.
 
 ```sh
+git worktree add --detach ../regscript-arithmetic 48891321b3dab0ba1e7573cd77f4aa05df06ac0b
+cd ../regscript-arithmetic
 python3 -B studies/arithmetic/profile_spends.py
 python3 -B studies/arithmetic/field_cost.py --time
 python3 -B studies/arithmetic/finney_encoding.py

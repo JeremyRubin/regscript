@@ -13,9 +13,9 @@ const words = model => model.options.map(x => x.word);
 
 test("instruction names and help agree with the assembler", () => {
   for (const instruction of instructionNames) assert.ok(instructionHelp(instruction), instruction);
-  const model = context("  ha¦x r2");
-  assert.deepEqual(words(model), ["HASH", "HASH256", "HASH160"]);
-  assert.deepEqual([model.start, model.end], [2, 5]);
+  const model = context("MAIN { ha¦x r2");
+  assert.deepEqual(words(model), ["HASH"]);
+  assert.deepEqual([model.start, model.end], [7, 10]);
   assert.match(model.options[0].detail, /SHA-256/);
   assert.match(instructionHelp("  timelock abs_height r4 # why"), /height/);
   assert.equal(instructionHelp("constructor"), "");
@@ -36,29 +36,29 @@ test("directives keep their bang in completion, help and templates", () => {
 });
 
 test("the entire token is replaced; whitespace, commas and inline comments stay intact", () => {
-  const text = " # previous line\r\n  READ r4,32; # comment";
+  const text = "MAIN { # previous line\r\n  READ r4,32; } # comment";
   const caret = text.indexOf("r4") + 1;
   const {start, end} = completionAt(text, caret);
-  const completed = text.slice(0, start) + "stack" + text.slice(end);
-  assert.equal(completed, " # previous line\r\n  READ stack,32; # comment");
-  assert.deepEqual(assemble(completed, 0xe8), Uint8Array.of(15, 32));
+  const completed = text.slice(0, start) + "push(m0)" + text.slice(end);
+  assert.equal(completed, "MAIN { # previous line\r\n  READ push(m0),32; } # comment");
+  assert.deepEqual(assemble(completed), Uint8Array.of(0, 15, 32));
   assert.equal(context("READ r0 7; # ha¦"), null);
   assert.equal(context("CONST r0 0x11 ¦# HA"), null);
   assert.deepEqual([completionAt("\nREAD", 0).start, completionAt("\nREAD", 0).end], [0,0]);
 });
 
 test("operand completions follow the instruction grammar", () => {
-  assert.deepEqual(words(context("READ st¦")), ["stack"]);
-  assert.deepEqual(words(context("VERIFY_EQUAL st¦")), []);
-  assert.deepEqual(words(context("TIMELOCK rel_¦")), ["REL_BLOCKS", "REL_TIME512"]);
-  assert.deepEqual(words(context("SIGHASH r3 all|¦")), ["ALL|ANYONECANPAY", "ALL|CODEPOSITION", "ALL|ANYONECANPAY|CODEPOSITION"]);
-  assert.deepEqual(words(context("LOADCURVE P-¦")), ["P-521"]);
-  assert.deepEqual(words(context("MUL r0 st¦")), ["stack"]);
-  assert.deepEqual(words(context("SIGHASH r3 r1|¦")), ["r1|CODEPOSITION"]);
-  assert.equal(words(context("JOIN stack r0 pop:¦")).at(-1), "pop:63");
-  assert.match(context("LOADCURVE EXPLICIT 0x11 ¦").hint, /same width/);
-  assert.match(context("READ r1 7¦").hint, /1 to 255/);
-  assert.equal(context("READ r1 7 ¦"), null);
+  assert.deepEqual(words(context("MAIN { READ pu¦")), ["push(m0)"]);
+  assert.deepEqual(words(context("MAIN { VERIFY_EQUAL st¦")), []);
+  assert.deepEqual(words(context("MAIN { TIMELOCK rel_¦")), ["REL_BLOCKS", "REL_TIME512"]);
+  assert.deepEqual(words(context("MAIN { SIGHASH r3 all|¦")), ["ALL|ANYONECANPAY", "ALL|CODEPOSITION", "ALL|ANYONECANPAY|CODEPOSITION"]);
+  assert.deepEqual(words(context("MAIN { LOADCURVE P-¦")), ["P-521"]);
+  assert.deepEqual(words(context("MAIN { MUL r0 pu¦")), ["push(m0)"]);
+  assert.deepEqual(words(context("MAIN { SIGHASH r3 r1|¦")), ["r1|CODEPOSITION"]);
+  assert.equal(words(context("MAIN { JOIN push(m0) r0 pop(m0):¦")).at(-1), "pop(m0):63");
+  assert.match(context("MAIN { LOADCURVE EXPLICIT 0x11 ¦").hint, /same width/);
+  assert.match(context("MAIN { READ r1 7¦").hint, /1 to 255/);
+  assert.equal(context("MAIN { READ r1 7 ¦"), null);
 });
 
 test("typed byte literals are offered only for literal operands", () => {
@@ -81,14 +81,14 @@ test("quoted punctuation cannot end a statement or declare a label during comple
 });
 
 test("structured instructions and the ordinal reflect enclosing blocks", () => {
-  assert.deepEqual(words(context("e¦")), ["EQUAL"]);
-  assert.deepEqual(words(context("IF b1 {} e¦")), ["EQUAL", "ELSE"]);
-  assert.deepEqual(words(context("IF b1 {} ELSE { e¦")), ["EQUAL"]);
-  assert.deepEqual(words(context("# REPEAT(0..=4) {\nMOVE r0 i¦")), []);
-  assert.deepEqual(words(context("REPEAT(0..=2){ IF b1 {} MOVE r0 i¦")), ["i"]);
-  assert.deepEqual(words(context("REPEAT(0..=2){ READ r0 1; } MOVE r0 i¦")), []);
-  assert.deepEqual(words(context("SLICE bytes¦")), ["bytes"]);
-  assert.deepEqual(words(context("REPEAT(0..=2){ SLICE bytes¦")), ["bytes", "bytes[i]"]);
+  assert.deepEqual(words(context("MAIN { e¦")), ["EQUAL"]);
+  assert.deepEqual(words(context("MAIN { IF b1 {} e¦")), ["EQUAL", "ELSE"]);
+  assert.deepEqual(words(context("MAIN { IF b1 {} ELSE { e¦")), ["EQUAL"]);
+  assert.deepEqual(words(context("MAIN { # REPEAT(0..=4) {\nMOVE r0 i¦")), []);
+  assert.deepEqual(words(context("MAIN { REPEAT(0..=2){ IF b1 {} MOVE r0 i¦")), ["i"]);
+  assert.deepEqual(words(context("MAIN { REPEAT(0..=2){ READ r0 1; } MOVE r0 i¦")), []);
+  assert.deepEqual(words(context("MAIN { SLICE bytes¦")), ["bytes"]);
+  assert.deepEqual(words(context("MAIN { REPEAT(0..=2){ SLICE bytes¦")), ["bytes", "bytes[i]"]);
 });
 
 test("UNROLL! suggests an assembly-time range and inherits any runtime ordinal", () => {
@@ -179,7 +179,6 @@ test("code block suggestions follow statement scope and named PROGRAM slices", (
 
 test("ASSERT! offers final layout properties and comparisons outside batches", () => {
   assert.equal(instructionTemplate("ASSERT!"), "ASSERT! ‹layout:property› ‹comparison:operator› ‹expected:uint›;");
-  assert.deepEqual(words(completionAt("ass", 3, 0xe8)), []);
   assert.deepEqual(words(context("MAIN { BATCH { ass¦")), []);
   assert.deepEqual(words(context("MAIN { UNROLL! _ IN 0..2 { ass¦")), ["ASSERT!"]);
   assert.deepEqual(words(context("ASSERT! program.¦")), ["PROGRAM.length", "PROGRAM.pages"]);
