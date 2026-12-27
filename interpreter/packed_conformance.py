@@ -5,7 +5,7 @@ from contextlib import closing
 from conformance import Differential, parse_args
 from fips205_adapter import generate_keypair, has_slh_dsa, sign
 from register_deque import deque_program
-from register_encoding import constant, digits, verify, verify_equal
+from register_encoding import branch, constant, digits, verify, verify_equal
 from register_fips205 import initial_stack, deque_verifier
 from fips205_spend import make_p2mr_transaction
 from register_vm import DEQUE_LEAF_VERSION
@@ -28,6 +28,30 @@ def replay(check):
     if check.accepted + check.rejected != 114:
         raise AssertionError("unexpected BIP vector count")
     print(f"BIP examples: {check.accepted} accepted, {check.rejected} rejected")
+
+
+def explicit_curves(check):
+    # The scanner must skip the complete parameter payload even when
+    # bytes in the domain look like SUCCESS or other instructions.
+    opaque = bytes.fromhex("55 01 f0 b1 23 ff 50 f0")
+    valid = bytes.fromhex("55 01 0f 00 01 00 01 07")
+    for body, accepted in (
+        (valid, True),
+        (branch(0x10, opaque), True),
+        (opaque, False),
+        (branch(0x10, opaque[:-1]), False),
+    ):
+        code = deque_program([], body + verify(0x11))
+        tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
+        try:
+            receipt = check.execute(code, [b""], tx.control_block, sighash_context=tx.context,
+                                    compute_ticks=4096)
+        except ScriptFailure:
+            if accepted:
+                raise
+        else:
+            if not accepted or receipt.decoded_positions != 2:
+                raise AssertionError((body.hex(), receipt))
 
 
 def digit_fields(check):
@@ -77,5 +101,6 @@ if __name__ == "__main__":
     with closing(Differential(args.library, args.openssl, args.native_curve,
                               args.prealloc, args.off_device)) as check:
         replay(check)
+        explicit_curves(check)
         digit_fields(check)
         signed_examples(check)
