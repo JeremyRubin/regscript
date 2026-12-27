@@ -126,11 +126,14 @@ def check_access(root, env):
 open RegScript RegScript.CSource RegScript.CSource.Clang
 def current := cPrograms! "verify.c" ["rs_peek"]
 theorem checked_access : Access.checked current[0].program = true := by rfl
+theorem no_comparisons : Access.sites current[0].program = some [] := by rfl
 """)
     read = "return r->bytes.data[r->pos];"
     check_mutations(root, env, proof, "interpreter/internal.h", [
         (read, "uint8_t ignored = r->bytes.data[r->bytes.len];\n    " + read, "checked_access"),
         (read, "return *(const uint8_t *)0;", "checked_access"),
+        (read, "if (r->bytes.data == NULL) return 0;\n    " + read, "no_comparisons"),
+        (read, "return (uint8_t)(uintptr_t)r->bytes.data;", None),
         (read, "uint8_t ignored = *(const uint8_t *)120343340;\n    " + read, None),
     ])
 
