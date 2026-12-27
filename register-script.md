@@ -2203,7 +2203,7 @@ values, directory data and scan scratch space are additional storage.
 ## Verification
 
 Register Script has a formal specification in Lean. At revision
-`fc25c9454`, Lean proves that both the C source model and the compiled
+`837759d68`, Lean proves that both the C source model and the compiled
 RISC-V verifier return the specified verdict and work totals.
 The proofs assume the node supplies the required memory and services.
 [Follow a six-block hashlock through both proofs](posts/checking-the-regscript-binary.md).

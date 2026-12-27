@@ -1,6 +1,6 @@
 import WalkExplicitQuotaStep
 
-/-! Resume after the external fill with arbitrary volatile registers.
+/-! Resume after memset with arbitrary volatile registers.
   The saved request and masked code suffice for the width check. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 

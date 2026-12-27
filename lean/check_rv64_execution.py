@@ -1262,7 +1262,57 @@ def check_prices():
     execute("declaredChainWork", 26, prices(chains, declared_chain), rng)
 
 
+def check_memory():
+    """Run the memory library at its linked addresses with no call hooks."""
+    root = Path(__file__).parent / "sail/Libc"
+    words = (root / "Words.lean").read_text().split("def words : List Nat := [")[1].split("]")[0]
+    code = b"".join(pack("<I", int(x, 16)) for x in words.split(","))
+    vm = Uc(UC_ARCH_RISCV, UC_MODE_RISCV64)
+    vm.mem_map(CODE, 0x2000)
+    vm.mem_map(0x40000, 0x1000)
+    vm.mem_write(0x40000, code)
+    vm.mem_protect(0x40000, 0x1000, UC_PROT_READ | UC_PROT_EXEC)
+    vm.mem_map(DATA, 0x1000)
+    rng = Random(490)
+    initial = rng.randbytes(4096)
+
+    def invoke(entry, dst, src, n, expected, result):
+        vm.mem_write(DATA, initial)
+        for reg in PRESERVED:
+            vm.reg_write(reg, rng.getrandbits(64))
+        vm.reg_write(UC_RISCV_REG_RA, RETURN)
+        for i, arg in enumerate((dst, src, n)):
+            vm.reg_write(UC_RISCV_REG_A0 + i, arg)
+        saved = [vm.reg_read(reg) for reg in PRESERVED]
+        vm.emu_start(entry, RETURN, count=8*n+12)
+        assert vm.reg_read(UC_RISCV_REG_PC) == RETURN
+        assert vm.reg_read(UC_RISCV_REG_A0) == result % (1 << 64)
+        assert [vm.reg_read(reg) for reg in PRESERVED] == saved
+        assert vm.mem_read(DATA, 4096) == expected
+
+    for entry in range(0x40000, 0x40010, 4):
+        invoke(entry, 0, 0, 0, initial, 0)
+    for n in (1, 2, 17, 520, 2048):
+        for start in (0, 1, n, 4096-n):
+            for dst, src in ((0, start), (start, 0)):
+                moved = bytearray(initial)
+                moved[dst:dst+n] = initial[src:src+n]
+                invoke(0x40008, DATA+dst, DATA+src, n, moved, DATA+dst)
+                if start >= n:
+                    invoke(0x40000, DATA+dst, DATA+src, n, moved, DATA+dst)
+                diff = next((a-b for a, b in zip(initial[dst:dst+n], initial[src:src+n]) if a != b), 0)
+                invoke(0x4000c, DATA+dst, DATA+src, n, initial, diff)
+        filled = initial[:4096-n] + b"\x81"*n
+        invoke(0x40004, DATA+4096-n, 0x123481, n, filled, DATA+4096-n)
+    # Only the last pair differs, across the unsigned 0x7f/0x80 boundary.
+    initial = bytes(2047) + b"\x7f" + bytes(2047) + b"\x80"
+    invoke(0x4000c, DATA, DATA+2048, 2048, initial, -1)
+    invoke(0x4000c, DATA+2048, DATA, 2048, initial, 1)
+    print("Linked memory routines matched byte operations and preserved the ABI.")
+
+
 if __name__ == "__main__":
+    check_memory()
     execute("slot", 20, slots, Random(1923))
     execute("uleb", 54, uleb, Random(128))
     execute("rsByte", 12, rs_byte, Random(12))

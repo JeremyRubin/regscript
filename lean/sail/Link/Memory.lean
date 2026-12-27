@@ -3,8 +3,9 @@ import Link.Compare
 import Link.Fill
 import Link.Host
 
-/-! Execution can interleave copies, fills and comparisons. Only memmove
-  admits overlapping spans. The writers use its narrower contract. -/
+/-! Callers resume after any return satisfying the memory routine's
+  contract. memcpy requires disjoint spans. memmove and memcmp allow
+  overlap. Libc.memory supplies the returns from the linked code. -/
 namespace RegScript.RV64.SailProof.Link
 
 noncomputable section
@@ -55,37 +56,6 @@ theorem ThroughMemory.bind (run : ThroughMemory text domain post s)
 theorem ThroughMemory.map (run : ThroughMemory text domain post s)
     (step : ∀ t, post t → other t) : ThroughMemory text domain other s :=
   run.bind fun t h => .done (step t h)
-
-theorem CopyCall.resume {s : Cpu} {fuel pc : Nat} {w : Registers} {m : RAM}
-    (_call : CopyCall domain w pc) (hit : AtPC text domain s fuel 49152 w m) :
-    ∃ back t, Ready back t (BitVec.ofNat 64 (w 1)) ∧
-      Covers back (moveBytes m (w 10) (w 11) (w 12)) domain ∧ Restores w t ∧ t 10 = w 10 := by
-  have fits : w 10 < 2^64 := by
-    obtain ⟨_, _, atCall, _⟩ := hit
-    obtain ⟨x, value, _⟩ := atCall.gprs 9
-    change x.toNat = w 10 at value
-    rw [← value]
-    exact x.isLt
-  exact hit.hostReturn _ fits
-
-theorem ThroughMemory.nonempty (run : ThroughMemory text domain post s) : ∃ t, post t := by
-  induction run with
-  | done h => exact ⟨_, h⟩
-  | copy hit valid _ ih =>
-    obtain ⟨back, t, ready, covered, restored, _⟩ := valid.resume hit
-    rw [valid.link] at ready
-    exact ih back t ready covered restored
-  | fill hit valid _ ih =>
-    obtain ⟨back, ready, covered⟩ := valid.resume hit
-    rw [valid.link] at ready
-    exact ih back _ ready covered (Restores.refl _)
-  | move hit valid _ ih =>
-    obtain ⟨back, ready, covered⟩ := valid.resume hit
-    rw [valid.link] at ready
-    exact ih back _ ready covered (Restores.refl _)
-  | compare hit valid _ ih =>
-    obtain ⟨back, t, ready, covered, same, reply⟩ := valid.resume hit
-    exact ih back t ready covered same reply
 
 end
 

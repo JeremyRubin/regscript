@@ -10,7 +10,7 @@ caller should see. A separate **Lean program** implements the verifier.
 A printer turns that program into C. The spending script is input to
 the verifier. It stays in the witness.
 
-At [revision `fc25c9454`][revision], Lean checks the C source model
+At [revision `837759d68`][revision], Lean checks the C source model
 against the specification. It also checks the linked RV64 instructions
 using [Sail][sail], a model of a RISC-V processor.
 **The machine proof goes directly back to the same
@@ -32,7 +32,7 @@ of the C.
     </div>
     <span class="binary-edge"><span>Compile and link</span></span>
     <div class="binary-node"><b>Recovered program</b><span>Clang tree imported into Lean</span></div>
-    <div class="binary-node"><b>Linked RV64 image</b><span>9,313 instruction words</span></div>
+    <div class="binary-node"><b>Linked RV64 image</b><span>9,354 instruction words</span></div>
     <span class="binary-edge"><span>Interpret operations</span></span>
     <a class="binary-edge" href="#check-the-linked-instructions"><span><b>04</b> Check bits and steps</span></a>
     <div class="binary-node"><b>Byte comparison</b><span>Equality and tick cost</span></div>
@@ -152,7 +152,8 @@ against the C.
 ## Check the linked instructions
 
 Clang compiles the **verifier**. The [build check][linker] targets RV64IM at `-O2`,
-links the verifier and portable Zstd decoder, and compares code,
+links the verifier, portable Zstd decoder and [four memory routines][library],
+and compares code,
 read-only data and addresses with the [recorded image][image].
 
 Take the `!` in [`!memcmp(left.data, right.data, left.len)`][value].
@@ -164,15 +165,28 @@ through the two checks behind arrow 04.
 | [Decode and re-encode][fetch] | The [RV64 loader][loader] and [Sail][sail] agree that bytes `13 35 15 00` encode `sltiu a0, a0, 1`. [Sail’s encoder][encode] returns the [same 32 bits][word], `0x00153513`. |
 | [Execute the instruction][step] | The unsigned comparison with one turns zero in `a0` into **1** and every nonzero value into **0**. |
 
-The first check covers **all 9,313 words**, even code that a particular
-spend skips. For execution, [`verifier_runs`][fetch] connects the
-steps of the linked instruction model to Sail’s processor state.
-The [comparison proof][comparison] checks the [call target][compare-code]
-and both readable ranges. It allows every return that satisfies the
-[`memcmp` contract][memcmp]. For `bitcoin`, `memcmp` returns
-zero and the instruction produces **1**. For `citcoin`, any nonzero
-return becomes **0**. The [opcode proof][opcode] connects the comparison
-to the interpreter’s `VERIFY_EQUAL` rule.
+The first check covers **all 9,354 words**, even code that a spend
+skips. The verifier and decoder contribute 9,313 words and the
+[memory routines][library-fetch] add 41. For execution, [`verifier_runs`][fetch]
+connects the linked instruction model to Sail’s processor state.
+
+The [caller proof][comparison] checks both readable ranges and the
+[call target][compare-code]. At `0x4000c` a jump takes us to
+`0x40084`. The [loop proof][memcmp] follows the two unsigned byte
+loads and the branch. Each matching pair advances both pointers.
+The [caller resumes][join] with the registers and memory left by
+the loop.
+
+For `bitcoin`, all 32 bytes match. The loop returns zero and
+`sltiu` produces **1**. For `citcoin`, the first bytes differ.
+The loop returns `0x71 − 0x6b = 6` and `sltiu` produces **0**.
+The [opcode proof][opcode] connects the comparison to the
+interpreter’s `VERIFY_EQUAL` rule.
+
+Changing the first load from unsigned (`lbu`) to signed (`lb`) in
+a copy of the linked words broke the [load proof][memcmp].
+Both example verdicts would still be correct, but comparing `ff`
+with `00` would give −1 instead of 255.
 
 You can inspect the same four bytes with LLVM.
 
@@ -245,10 +259,9 @@ no caller balance pointer.
 
 The node supplies [authentication][api]. The proof relies on the
 [hash service][digest] to return the correct digest. It checks how
-the verifier uses that result. The proof build also imports
-`memcmp` at `0x4000c` without linking a C library. Sail executes the
-caller up to that address and resumes under the library contract.
-A particular library’s comparison loop remains outside the proof.
+the verifier uses that result. The linked RV64 proof covers its
+own memory routines. A build that substitutes a platform C library
+still relies on that library.
 
 For [serialized witnesses][scheduled], failed selection gives the
 zero result on the host. A selected input reaches the linked verifier
@@ -331,7 +344,7 @@ whether those are the rules Bitcoin should enforce still takes review.
 
 [Full review guide][trust] · [Reproduce the checks][checks]
 
-[revision]: https://github.com/JeremyRubin/regscript/tree/fc25c9454e051312234bc65aaed1c22f0c9bfdbf
+[revision]: https://github.com/JeremyRubin/regscript/tree/837759d688272227ef7ee2c3b8d05e4875ecf923
 [directory]: ../register-script.md#program-directory
 [const]: ../register-script.md#op-const
 [read]: ../register-script.md#op-read
@@ -340,10 +353,10 @@ whether those are the rules Bitcoin should enforce still takes review.
 [spec]: ../lean/RegScript/ReleaseInterpreter.lean
 [api]: ../interpreter/register_script.h
 [build-c]: ../interpreter/Makefile
-[audit]: https://github.com/JeremyRubin/regscript/blob/fc25c9454e051312234bc65aaed1c22f0c9bfdbf/lean/sail/Execution/Audit.lean#L9-L16
-[frontend]: https://github.com/JeremyRubin/regscript/blob/fc25c9454e051312234bc65aaed1c22f0c9bfdbf/lean/PROOF_TRUST.md#L1755-L1760
+[audit]: https://github.com/JeremyRubin/regscript/blob/837759d688272227ef7ee2c3b8d05e4875ecf923/lean/sail/Execution/Audit.lean#L9-L16
+[frontend]: https://github.com/JeremyRubin/regscript/blob/837759d688272227ef7ee2c3b8d05e4875ecf923/lean/PROOF_TRUST.md#L1779-L1784
 [machine-trust]: ../lean/sail/README.md#trust-boundary
-[sltiu]: https://github.com/JeremyRubin/regscript/blob/fc25c9454e051312234bc65aaed1c22f0c9bfdbf/lean/sail/SailBridge.lean#L248-L252
+[sltiu]: https://github.com/JeremyRubin/regscript/blob/837759d688272227ef7ee2c3b8d05e4875ecf923/lean/sail/SailBridge.lean#L248-L252
 [timed]: ../lean/RegScript/TimedHashlock.lean
 [draft]: ../register-script.md
 [source]: ../lean/RegScript/CSource/Public/Release.lean
@@ -357,14 +370,17 @@ whether those are the rules Bitcoin should enforce still takes review.
 [image]: ../lean/RegScript/RV/Verifier/Image.lean
 [sail]: ../lean/sail/README.md#does-sail-decode-the-same-instructions-and-reproduce-the-linked-bytes
 [pooled]: ../lean/CheckSailRelease.lean
-[word]: https://github.com/JeremyRubin/regscript/blob/fc25c9454e051312234bc65aaed1c22f0c9bfdbf/lean/RegScript/RV/Verifier/Image.lean#L731
+[word]: https://github.com/JeremyRubin/regscript/blob/837759d688272227ef7ee2c3b8d05e4875ecf923/lean/RegScript/RV/Verifier/Image.lean#L731
 [compare-code]: ../lean/sail/VerifierExecVerifyEqualCompare.lean
 [loader]: ../lean/RegScript/RV/Verifier/Code.lean
 [fetch]: ../lean/sail/VerifierFetch.lean
 [encode]: ../lean/sail/SailImages.lean
 [comparison]: ../lean/sail/ExecVerifyEqualCompare.lean
 [step]: ../lean/sail/SailBridge.lean
-[memcmp]: ../lean/sail/Link/Compare.lean
+[library]: ../interpreter/rv64/memory.S
+[library-fetch]: ../lean/sail/Libc/Fetch.lean
+[memcmp]: ../lean/sail/Libc/Compare.lean
+[join]: ../lean/sail/Libc/Execute.lean
 [standalone]: ../lean/CheckSailStandalone.lean
 [decoder]: ../lean/sail/README.md#what-do-the-paged-abi-proofs-cover
 [scheduled]: ../lean/sail/README.md#what-holds-for-an-arbitrary-serialized-witness
@@ -374,16 +390,16 @@ whether those are the rules Bitcoin should enforce still takes review.
 [hash]: ../register-script.md#op-hash
 [handler]: ../lean/RegScript/Verifier/Programs/Value.lean
 [tree]: ../lean/RegScript/Verifier/Source/Value.lean
-[model]: https://github.com/JeremyRubin/regscript/blob/fc25c9454e051312234bc65aaed1c22f0c9bfdbf/lean/RegScript/ReleaseOrdinary.lean#L109-L118
+[model]: https://github.com/JeremyRubin/regscript/blob/837759d688272227ef7ee2c3b8d05e4875ecf923/lean/RegScript/ReleaseOrdinary.lean#L109-L118
 [digest]: ../lean/sail/Link/Digest.lean
 [recovery]: ../lean/RegScript/Verifier/Recovery.lean
 [ordinary]: ../lean/RegScript/ReleaseOrdinary.lean
 [entry]: ../lean/RegScript/PooledEntry.lean
 [scheduled-spec]: ../lean/RegScript/Scheduled.lean
 [conditions]: ../lean/sail/README.md#how-does-the-pooled-verifier-return
-[opcode]: https://github.com/JeremyRubin/regscript/blob/fc25c9454e051312234bc65aaed1c22f0c9bfdbf/lean/CheckSailRelease.lean#L573-L583
-[execution]: https://github.com/JeremyRubin/regscript/blob/fc25c9454e051312234bc65aaed1c22f0c9bfdbf/lean/CheckSailRelease.lean#L1577-L1595
-[receipt]: https://github.com/JeremyRubin/regscript/blob/fc25c9454e051312234bc65aaed1c22f0c9bfdbf/lean/CheckSailRelease.lean#L858-L862
-[failure]: https://github.com/JeremyRubin/regscript/blob/fc25c9454e051312234bc65aaed1c22f0c9bfdbf/lean/RegScript/PooledEntry.lean#L119-L124
-[scheduled-public]: https://github.com/JeremyRubin/regscript/blob/fc25c9454e051312234bc65aaed1c22f0c9bfdbf/lean/CheckSailRelease.lean#L1883-L1898
-[composition]: https://github.com/JeremyRubin/regscript/blob/fc25c9454e051312234bc65aaed1c22f0c9bfdbf/lean/CheckSailRelease.lean#L1900-L1909
+[opcode]: https://github.com/JeremyRubin/regscript/blob/837759d688272227ef7ee2c3b8d05e4875ecf923/lean/CheckSailRelease.lean#L573-L583
+[execution]: https://github.com/JeremyRubin/regscript/blob/837759d688272227ef7ee2c3b8d05e4875ecf923/lean/CheckSailRelease.lean#L1577-L1595
+[receipt]: https://github.com/JeremyRubin/regscript/blob/837759d688272227ef7ee2c3b8d05e4875ecf923/lean/CheckSailRelease.lean#L858-L862
+[failure]: https://github.com/JeremyRubin/regscript/blob/837759d688272227ef7ee2c3b8d05e4875ecf923/lean/RegScript/PooledEntry.lean#L119-L124
+[scheduled-public]: https://github.com/JeremyRubin/regscript/blob/837759d688272227ef7ee2c3b8d05e4875ecf923/lean/CheckSailRelease.lean#L1883-L1898
+[composition]: https://github.com/JeremyRubin/regscript/blob/837759d688272227ef7ee2c3b8d05e4875ecf923/lean/CheckSailRelease.lean#L1900-L1909

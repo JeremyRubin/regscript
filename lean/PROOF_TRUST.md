@@ -138,21 +138,39 @@ from `lean/` after `lake build`.
 ## Linked RV64 verifier
 
 [check_rv64.py](check_rv64.py) links the packed release verifier and
-portable compact decoder together at `0x10000`. It compares the
-[committed image](RegScript/RV/Verifier/Image.lean) with the new
-link, including the code, read-only data and public and external
-addresses. The regular Lake target checks the machine model against
-the committed bytes. The [layout proof](RegScript/RV/Verifier/Code.lean)
-accounts for four bytes of alignment padding between the last instruction
-and the read-only data at `0x19188`. Rebuilding the image requires Clang
-and LLD.
+portable compact decoder at `0x10000` and assembles [four memory
+routines](../interpreter/rv64/memory.S) into the same RV64 proof image.
+It compares the new link with the [verifier and decoder](RegScript/RV/Verifier/Image.lean)
+and [memory words](sail/Libc/Words.lean), including the read-only data
+and the positions of the entry points. The regular Lake target checks
+the machine model against the verifier and decoder bytes.
+The [layout proof](RegScript/RV/Verifier/Code.lean)
+accounts for four bytes of alignment padding before the read-only data
+at `0x19188`. Rebuilding the image requires Clang and LLD.
 
 The [separate Sail build](sail/README.md) checks decoding and encoding
-at each of the 9,313 instruction positions. [Linked simulation](sail/VerifierFetch.lean)
-transfers a terminating model trace to Sail given a ready CPU and RAM
-covering the bytes it reads. It does not supply such a trace for all
-inputs. Execution uses immutable code, flat little-endian data RAM,
-the RV64IM profile and a handwritten fetch and retirement loop.
+at **9,354 instruction positions**. The verifier and decoder supply
+9,313 of these. Four jumps at `0x40000` through `0x4000c` lead to
+37 instructions starting at `0x40020`. The intervening addresses
+remain external targets for `malloc`, `calloc`, `realloc` and `free`.
+The [fetch proof](sail/Libc/Fetch.lean) places both code regions in
+one image, `Libc.linked`. It skips the four allocator slots when
+checking instructions.
+
+[Linked simulation](sail/VerifierFetch.lean) transfers a terminating
+model trace to Sail given a ready CPU and RAM covering the bytes it
+reads. The simulation alone does not establish termination.
+
+The [memory call proofs](sail/Link/Memory.lean) check the call
+arguments and continue from every return satisfying the specified
+effects. [`Path.execute`](sail/Libc/Run.lean) runs the library
+instructions through the return. [`Libc.memory`](sail/Libc/Execute.lean)
+then resumes the caller from that actual CPU state, including changes
+to caller-saved registers. This discharges the four memory contracts
+in the public RV64 executions. See the [routine summaries](sail/README.md#how-does-a-memory-call-run)
+for the results at each address. Native builds still use the platform
+library. Execution assumes immutable code, flat little-endian data
+RAM, the RV64IM profile and a handwritten fetch and retirement loop.
 
 The following paths have proofs of execution for their stated inputs.
 
@@ -175,7 +193,10 @@ The following paths have proofs of execution for their stated inputs.
 The [four entry proofs](sail/README.md#what-do-the-paged-abi-proofs-cover)
 start at the actual public symbols. They establish the return status
 for arbitrary decoder inputs under the respective CPU, memory and
-host contracts. The intermediate checks below show where the
+visitor contracts. The [combined runs](sail/Libc/Paged.lean) for the
+size query, resident decode and planner reach the caller without a
+host reply. Only an enabled visitor can interrupt the P2 decode.
+The intermediate checks below show where the
 [direct block](sail/README.md#where-does-direct-compact-zstd-execution-stop)
 and [FSE reader](#how-does-an-fse-header-become-a-table) enter that argument.
 
@@ -186,7 +207,7 @@ and [FSE reader](#how-does-an-fse-header-become-a-table) enter that argument.
   truncated literal headers, check raw and RLE lengths, and reach the
   sequence decoder or the literal emission call. For a [matching size
   byte and exactly one block byte](sail/ZstdBlockDirect.lean), the
-  linked decoder returns false to its caller after the external clear.
+  linked decoder returns false after clearing the stack-local output descriptor.
   The [resident emitter](sail/ZstdEmitRun.lean) checks inline, `memcpy`
   and `memset` transfers. With zero sequences the [single-run verdict](sail/ZstdRepeatVerdict.lean)
   checks the payload bound and exact output size for all three
@@ -212,7 +233,7 @@ and [FSE reader](#how-does-an-fse-header-become-a-table) enter that argument.
   tables, indices, remaining bits and sequence count. The
   [initial index proof](sail/Zstd/Sequence/Initial.lean) checks the
   loads and shifts against the individual bit reads. The execution
-  proof uses the external fill contract for initialization.
+  proof uses the fill contract for initialization.
   For a fitting payload and successful nonempty header,
   [`zstdDirectFirstCommand`](CheckSailImage.lean) compares the
   first [reference step](RegScript/Zstd/Sequence/First.lean) with
@@ -237,9 +258,8 @@ and [FSE reader](#how-does-an-fse-header-become-a-table) enter that argument.
   eager decoding to per-command requests, including a failed
   drain. The [linked proof](sail/README.md#what-does-the-resident-abi-proof-cover)
   checks both compiled Huffman loops.
-  [`ThroughMemory`](sail/Link/Memory.lean) quantifies over host
-  returns satisfying the import contracts for `memset` and
-  disjoint `memcpy`.
+  The public theorem includes execution of `memset` and disjoint
+  `memcpy` wherever the decoder calls them.
 * [`zstdSizeABI`](CheckSailImage.lean) checks the public
   [length query](sail/Zstd/Paged/Size.lean) for resident and P2
   inputs. It requires no host calls.
@@ -260,8 +280,10 @@ contract](sail/Zstd/Paged/HeaderExecute.lean), including entropy state
 reused across blocks, the [sequence loop](sail/Zstd/Paged/Loop.lean)
 and both [copy paths](sail/Zstd/Paged/Route.lean).
 The [memory conditions](sail/Zstd/Paged/ABIEntry.lean) depend on the
-guards that pass. In addition to workspace, stack and disjoint buffers,
-the [visitor contract](sail/Zstd/Paged/Visits.lean) requires the host
+guards that pass. They include workspace, stack and disjoint buffers.
+At the [public P2 entry](CheckSailImage.lean), any nonnull visitor
+must start beyond the linked image, at `0x400b4` or higher.
+The [visitor contract](sail/Zstd/Paged/Visits.lean) requires the host
 to return with the mapped domain unchanged. This includes any mapped
 scratch below the callback's stack pointer. The proof checks the
 arguments and snapshots at the call. It assumes the host's return
@@ -274,11 +296,15 @@ proofs below on that same image.
 
 ### Public verifier execution
 
-These are existence theorems. Given the initial CPU, mapped RAM and the
-stated host contracts, they construct a sequence of Sail runs separated
-by host calls. The last CPU returns to the caller with the expected
-observable results. At 520-byte register width with a complete service
-table the proofs cover arbitrary program bytes, including failed scans,
+These are existence theorems. Given the initial CPU, mapped RAM and
+stated host contracts, [`Input.Execution`](sail/InputExecution.lean)
+records Sail runs over `Libc.linked`. Only authentication, service
+callbacks, allocation and `free` can interrupt them. Authentication
+and installed service callbacks must target [addresses beyond the
+image](sail/Libc/Fetch.lean). The last CPU returns to the caller
+with the expected observable results.
+With 520-byte registers and a complete service table the proofs
+cover arbitrary program bytes, including failed scans,
 early SUCCESS and all opcode families. They do not verify arbitrary
 host implementations or external storage providers.
 
@@ -336,8 +362,8 @@ host implementations or external storage providers.
   On admissible inputs the [callback](sail/InputCallback.lean) gets the
   mapped program, control and annex bytes. Both host replies are covered,
   assuming ABI preservation and unchanged mapped memory. No claim is
-  made about the host's choice. The [initialization](sail/InputSetupRun.lean)
-  uses the external clear contract. The [debit](sail/InputDebitRun.lean)
+  made about the host's choice. [Initialization](sail/InputSetupRun.lean)
+  clears the machine with `memset`. The [debit](sail/InputDebitRun.lean)
   supplies the deque inputs or returns failure. The comparison uses
   `PooledEntry.verifyInput` with the observed reply and workspace status.
   Admissible inputs require a resident workspace and the [stack and
@@ -361,7 +387,7 @@ host implementations or external storage providers.
   A reached allocation needs [fresh mapped storage](sail/InputStorage.lean)
   [separate from the stream and any installed service table](sail/WalkExecBankFinish.lean).
   The witness chooses zero contents and leaves RAM unchanged at `free`.
-  The imported routines themselves are outside the verified image.
+  The allocation and callback implementations remain external.
 * [`scheduled_public` and `scheduled_source`](CheckSailRelease.lean)
   quantify over the original witness and budget. Host selection
   failure yields the zero observation. On success `ScheduledExecution`
@@ -388,7 +414,7 @@ host implementations or external storage providers.
   Zero spans are limited to the supplied register width. The proof
   derives the clear preservation mask at entry and follows the
   [actual reader and debits](sail/WalkExecStoreRun.lean).
-  The host contract for `memmove` reads the original source bytes,
+  The [`memmove` proof](sail/Libc/Move.lean) uses the original source bytes,
   including self-copies. [Register preservation](sail/WalkExecStoreRegisters.lean)
   covers all other slots. A failed debit may follow earlier writes.
   [Replay](sail/WalkExecFlowReplayMain.lean) checks the work and
@@ -401,7 +427,7 @@ host implementations or external storage providers.
   the linked steps for every scanned opcode, including routine bodies.
   [`SupportedMain.ofServices`](CheckSailRelease.lean) discharges the
   program coverage premise for any program and budget at cell width 520
-  with a service table. The memory and service contracts still apply.
+  with a service table. Memory layout and service contracts still apply.
   The optional external hash-cell backend has a different layout and
   falls outside this theorem. The [execution stack bound](sail/WalkExecStackBounds.lean)
   reserves 1,936 bytes below the 22,576-byte deque frame. It allows
@@ -433,7 +459,7 @@ host implementations or external storage providers.
   scanning the second value after charging for both. EQUAL uses the
   [comparison contract](sail/Link/Compare.lean) for nonempty values of
   equal length. The [writer](sail/WalkExecAllPairWrite.lean) accepts
-  every conforming host return.
+  every return satisfying that contract.
   [XOR, AND, OR, INVERT and BYTEREV](sail/WalkExecAllByte.lean)
   derive the 520-byte bound from the live cells. The linked loops
   [construct the output in the frame](sail/ExecPolicyBytePrefix.lean)
@@ -838,31 +864,27 @@ host implementations or external storage providers.
   full receipts and further BATCH records.
 * The [register writers](sail/VerifierPayment.lean) assume mapped
   fields and a separate stack frame. [ThroughMoves](sail/Link/Move.lean)
-  models the imported `memmove` with an input snapshot and checks
+  models `memmove` with an input snapshot and checks
   the destination, source, length and return address. The [external
   store](sail/CellWriteExternal.lean) exposes the indirect call and
   resumes conditionally on register and spill preservation. The
   backend's storage semantics remain outside this proof. See [the
   argument boundaries](sail/README.md#how-far-does-a-routine-call-run).
-* [ThroughMemory](sail/Link/Memory.lean) composes copies, fills and
-  [comparisons](sail/Link/Compare.lean) during execution.
-  The slice proof reaches the imported `memset` at `0x40004` for
-  padding. Nonempty byte payloads use `memcpy` at `0x40000`. The
-  proof checks that both spans are mapped and disjoint. The host
-  supplies the specified byte effects and restores saved registers.
-  The imported `memcmp` at `0x4000c` must preserve mapped RAM and
-  return a sign-extended C `int` that is zero exactly when the bytes
-  agree. Both ranges must be mapped for the same positive length
-  and can overlap. The proof constructs a possible host reply and
-  checks the continuation for every conforming reply. It relies on
-  the libc contract for the comparison itself.
-* The initial clear and the cursor fills use the ELF's external
-  `memset`. [ThroughFills](sail/Link/Fill.lean) checks the actual
-  transfers, range and link. It quantifies over ABI-preserving
-  returns with the requested byte fill and constructs a witness
-  for each continuation. The imported libc body remains a host
-  obligation. The pure [default-bank proof](sail/WalkHeaderOutcome.lean)
-  can start after the initial fill and run without further imports.
+* [ThroughMemory](sail/Link/Memory.lean) composes copies, fills, moves
+  and [comparisons](sail/Link/Compare.lean). The slice proof checks
+  that `memset` padding fits and that both spans of a nonempty `memcpy`
+  are mapped and disjoint. The [move loop](sail/Libc/Move.lean) handles
+  overlap for `memmove` by copying from the high end when the
+  destination starts at or above the source.
+* The [comparison loop](sail/Libc/Compare.lean) leaves RAM unchanged.
+  It returns zero for equal ranges or the sign-extended difference
+  of the first unequal pair of unsigned bytes. The verifier needs only
+  the zero test on equal-length, nonempty ranges. The ranges may alias.
+* [ThroughFills](sail/Link/Fill.lean) checks the initial clear and
+  cursor fills, including the destination bounds and return address.
+  The [fill loop](sail/Libc/Fill.lean) stores the low byte of the
+  value at each destination byte. The [default-bank proof](sail/WalkHeaderOutcome.lean)
+  can start after the initial fill and run without further memory calls.
 * [Header admission](sail/WalkHeaderAdmission.lean) starts with an
   initial reader and an installed deque pointer. It requires the
   [saved frame, initial counts and separate memory regions](sail/WalkHeaderMemory.lean).
@@ -941,12 +963,14 @@ hardware traps, the MMU, concurrent agents and device accesses.
 
 ## Linked RV64 helpers
 
-The helper inventory below covers **33 generated functions**,
-including 15 verifier helpers and 18 compact Zstd functions. It counts the helper proofs separately from the linked Sail
-paths above. A function count gives no estimate of the fraction of
-the execution paths or code size covered. The [linked decoder proofs](#compact-zstd-in-the-release-image)
-cover the public Zstd calls. The complete `rs_verify` call still
-lacks a corresponding theorem for this image.
+The helper inventory covers **33 generated functions**, including
+15 verifier helpers and 18 compact Zstd functions. These separate
+images retain their own host contracts for memory calls. Their
+instruction budgets exclude the code in [the RV64 memory library](#linked-rv64-verifier).
+A function count gives no estimate of the fraction of execution paths
+or code size covered. For the complete entries, see the [public verifier
+execution](#public-verifier-execution) and [decoder proofs](#compact-zstd-in-the-release-image)
+on the release link.
 
 The [build script](check_rv64.py) compiles the release C at `-O2` for
 RV64IM with the LP64 ABI and the portable Zstd path. Each entry is
@@ -1957,9 +1981,10 @@ short-circuit expression in `P_EQUAL`. The interpreter deliberately
 refuses a zero-length `memcmp` and any comparison beyond either span.
 Different lengths return false before the call. Equal empty inputs
 return true without dereferencing either pointer. For equal nonzero
-lengths the requested prefixes are the whole operands. This uses
-the C library contract that `memcmp` returns zero exactly when all
-requested bytes match.
+lengths the requested prefixes are the whole operands. This source
+model uses the C library contract that `memcmp` returns zero exactly
+when all requested bytes match. The [RV64 comparison proof](sail/Libc/Compare.lean)
+establishes that property for the linked assembly.
 
 ### Which curve reaches the signature callback?
 
@@ -3821,11 +3846,10 @@ log and entries in the returned Sail state. On truncated inputs the
 reader may reject with a different local bit buffer.
 
 The CPU and mapped memory must meet the [reader](sail/ZstdFseReader.lean)
-and [storage](sail/Zstd/Build/Return.lean) conditions. The host supplies
-the specified memory and ABI effects of `memset`. The
-[linked decoder proofs](#compact-zstd-in-the-release-image) use
-this result at the actual FSE calls and check the enclosing
-machine code against the reference ABI.
+and [storage](sail/Zstd/Build/Return.lean) conditions. The reader
+lemma assumes the byte and ABI effects of `memset` at its call site.
+The [public decoder proofs](#compact-zstd-in-the-release-image)
+supply them by executing the [linked fill loop](sail/Libc/Fill.lean).
 
 ### What does the decoder comparison establish?
 

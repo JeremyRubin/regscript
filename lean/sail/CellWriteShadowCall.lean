@@ -1,6 +1,6 @@
 import CellWriteShadowAddress
 
-/-! Reach the imported memmove address with the actual span,
+/-! Reach the linked memmove entry with the actual span,
   destination and length. The machine pointer is saved in s4
   for the pool reload on return. -/
 namespace RegScript.RV64.SailProof.CellWrite

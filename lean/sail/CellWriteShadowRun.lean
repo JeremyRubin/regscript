@@ -1,7 +1,7 @@
 import CellWriteShadowResume
 
 /-! Run the complete preserved-register branch of rs_write_value.
-  The sole imported call is skipped for an empty span. Its source
+  The memmove call is skipped for an empty span. Its source
   does not need to be dereferenceable on that branch. -/
 namespace RegScript.RV64.SailProof.CellWrite
 

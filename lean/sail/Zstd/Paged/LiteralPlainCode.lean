@@ -2,7 +2,7 @@ import Link.Image
 import RegScript.RV.Transfer
 
 /-! Inline the single-byte path. Longer raw runs and repeated
-    fragments call the linked host memory slots. -/
+    fragments call memcpy and memset, respectively. -/
 namespace RegScript.RV64.SailProof.ZstdOp.Paged.Literal
 
 noncomputable section

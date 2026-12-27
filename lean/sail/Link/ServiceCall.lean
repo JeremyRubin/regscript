@@ -104,17 +104,6 @@ theorem ThroughServices.map (run : ThroughServices text domain h post s)
     (step : ∀ t, post t → other t) : ThroughServices text domain h other s :=
   run.bind fun t live => .done (step t live)
 
-theorem ThroughServices.nonempty (run : ThroughServices text domain h post s) :
-    ∃ t, post t := by
-  induction run with
-  | done live => exact ⟨_,live⟩
-  | memory path _ ih =>
-    obtain ⟨back,live⟩ := path.nonempty
-    exact ih back live
-  | call hit args _ ih =>
-    obtain ⟨back,t,a,ready,data,held,bit,legal⟩ := args.resume hit
-    exact ih back t a ready data held bit legal
-
 end
 
 run_cmd auditExecution (allowPlatform := true)

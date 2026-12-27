@@ -1,7 +1,7 @@
 import WalkExplicitFillStep
 
 /-! Induct over all remaining bank pairs, including malformed reads,
-  zero capacity, cursor exhaustion and the host call on success. -/
+  zero capacity, cursor exhaustion and the memset call on success. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 
 open BatchId Verifier

@@ -2,7 +2,7 @@ import WalkExecArgStep
 
 /-! Iterate the linked reader, debit and register write for an entire
   list of literal arguments. A failed debit stops immediately even
-  after earlier writes and imported memmoves. -/
+  after earlier writes and calls to memmove. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 
 open BatchId Verifier

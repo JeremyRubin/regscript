@@ -9,12 +9,14 @@ import RegScript.ZstdSequences
 import RegScript.ZstdLiterals
 import RegScript.ZstdNativeEntropy
 import ReleaseImage
+import Libc.Paged
 
 /-! Load the standalone Sail checks with the Lake verifier modules first.
 Compare the imported C control guard and Zstd FSE reader with the linked
 image. Check all four public Zstd entry points from their first instruction
-through return, including malformed inputs. The paged proofs account for
-each visitor snapshot on success and the planner's last-use table. -/
+through return, including malformed inputs and linked memory routines.
+Only page visitors can interrupt those runs. The paged proofs account
+for each visitor snapshot on success and the planner's last-use table. -/
 namespace RegScript.RV64.SailProof
 
 open Verifier CSource.Witness.Check
@@ -3966,9 +3968,11 @@ theorem zstdResidentABI
     (h : Entry domain v) (room : 256 ≤ stack v) (localStack : Mapped domain 256 (inner v))
     (memory : v 10 ≠ 0 → v 11 ≠ 0 → v 13 ≠ 0 → 0 < v 14 → v 14 ≤ 131072 →
       ResidentMemory domain v m input) :
-    Link.ThroughMemory text domain (residentResult domain v pc
+    Libc.Finished domain v pc
       ((Zstd.Native.residentABI (if v 11 = 0 then none else some input)
-        (decide (v 10 ≠ 0)) (decide (v 13 ≠ 0)) (v 14)).map List.toArray)) s := by
+        (decide (v 10 ≠ 0)) (decide (v 13 ≠ 0)) (v 14)).map List.toArray)
+      (Libc.residentBytes v) s := by
+  apply Libc.resident
   by_cases bad : v 10 = 0 ∨ v 11 = 0 ∨ v 13 = 0 ∨ v 14 = 0 ∨ 131072 < v 14
   · exact residentGuard entry ram link h room localStack bad input
   have call : DirectEntry domain v := ⟨h,room,localStack,by omega,by omega,by omega,by omega⟩
@@ -4000,12 +4004,12 @@ theorem zstdSizeABI {domain : Nat → Prop} {s : Cpu} {v : Registers} {m : RAM}
     ∃ t a, Preserved v t ∧ t 10 = (if answer.isSome then 1 else 0) ∧
       (∀ n, answer = some n → readLE a 8 (v 12) = n) ∧
       (∀ i, (i < Paged.sp v+8 ∨ v 2 ≤ i) → (answer = none ∨ i < v 12 ∨ v 12+8 ≤ i) →
-        a i = m i) ∧ Link.AtPC text domain s 101 pc t a := by
+        a i = m i) ∧ Link.AtPC Libc.linked domain s 101 pc t a := by
   intro answer
   have eq : query (v 10) (v 12) body = answer := query.entry _ _ _
   obtain ⟨stored,stable,t,saved,flag,back⟩ := zstdSize entry ram link h
   rw [eq] at stored stable flag
-  exact ⟨t,_,saved,flag,stored,stable,back⟩
+  exact ⟨t,_,saved,flag,stored,stable,Libc.hit back⟩
 
 end
 
@@ -4225,12 +4229,16 @@ private theorem pagedResponse (mode : Paged.Mode) (v : Registers) (body : List B
 
 /-- The linked paged decoder returns the reference status. On success
     the final slot buffer and each enabled visitor snapshot agree with
-    the logical output. Earlier deliveries can survive rejection. -/
+    the logical output. Earlier deliveries can survive rejection.
+    A non-null host visitor must lie beyond the entire linked image. -/
 theorem zstdPagedABI (entry : Ready s v (ptr 6731)) (ram : Covers s m domain)
-    (link : v 1 = address pc) (h : Paged.Memory domain .visit v m body) :
-    Paged.ThroughPages domain (v 15) (v 16) (Paged.VisitResult domain v m pc body
+    (link : v 1 = address pc) (h : Paged.Memory domain .visit v m body)
+    (external : v 15 ≠ 0 → origin + Libc.linked.length ≤ v 15) :
+    Libc.PageRuns domain v pc
       (Zstd.Native.pagedABI (if v 11 = 0 then none else some body)
-        (decide (v 10 ≠ 0)) (decide (v 13 ≠ 0)) (v 14) (Paged.Decode.seedBytes v m))) s := by
+        (decide (v 10 ≠ 0)) (decide (v 13 ≠ 0)) (v 14) (Paged.Decode.seedBytes v m))
+      (Libc.delivered v m body) s := by
+  apply Libc.paged external
   have proof := Paged.visit entry ram link h Paged.compressedBlocks
   refine Eq.mp (congrArg (fun value =>
     Paged.ThroughPages domain (v 15) (v 16) (Paged.VisitResult domain v m pc body value) s) ?_) proof
@@ -4248,9 +4256,11 @@ theorem zstdPagedABI (entry : Ready s v (ptr 6731)) (ram : Covers s m domain)
     the exact little-endian last-use table. No visitor is called. -/
 theorem zstdPlanABI (entry : Ready s v (ptr 6781)) (ram : Covers s m domain)
     (link : v 1 = address pc) (h : Paged.Memory domain .plan v m body) :
-    Link.ThroughMemory text domain (Paged.PlanResult domain v pc
+    Libc.Finished domain v pc
       (Zstd.Native.planABI (if v 11 = 0 then none else some body)
-        (decide (v 10 ≠ 0)) (decide (v 13 ≠ 0)) (decide (v 15 ≠ 0)) (v 14))) s := by
+        (decide (v 10 ≠ 0)) (decide (v 13 ≠ 0)) (decide (v 15 ≠ 0)) (v 14))
+      (Libc.lastUses v) s := by
+  apply Libc.planner
   have proof := Paged.plan entry ram link h Paged.compressedBlocks
   refine Eq.mp (congrArg (fun value =>
     Link.ThroughMemory text domain (Paged.PlanResult domain v pc value) s) ?_) proof

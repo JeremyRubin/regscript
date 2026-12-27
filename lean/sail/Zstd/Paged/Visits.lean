@@ -63,21 +63,6 @@ theorem ThroughPages.map (run : ThroughPages domain visit arg post s)
     ThroughPages domain visit arg other s :=
   run.bind fun t pages ok => .done (by rw [List.append_nil]; exact step t pages ok)
 
-/-- The universal quantifier over host returns cannot prove a false
-    postcondition by choosing a call with no possible resumption. -/
-theorem ThroughPages.nonempty (run : ThroughPages domain visit arg post s) :
-    ∃ t pages, post t pages := by
-  induction run with
-  | done h => exact ⟨_,[],h⟩
-  | memory path _ ih =>
-    obtain ⟨t,h⟩ := path.nonempty
-    exact ih t h
-  | @call post s fuel target pc w m hit h _ ih =>
-    obtain ⟨back,t,ready,ram,restored,_⟩ := hit.hostReturn m (by decide : 0 < 2^64)
-    rw [h.link] at ready
-    obtain ⟨r,pages,ok⟩ := ih back t ready ram restored
-    exact ⟨r,_,ok⟩
-
 end
 
 run_cmd auditExecution (allowPlatform := true)

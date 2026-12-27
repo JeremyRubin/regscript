@@ -2,7 +2,7 @@ import Zstd.Paged.CodedInstall
 
 /-! A new tree replaces any prior tree, independently of the
     previous block or its representative output position. The only
-    external call in this prefix is the FSE reader's table clear. -/
+    memset in this prefix clears the FSE reader's table. -/
 namespace RegScript.RV64.SailProof.ZstdOp.Paged.Coded
 
 open Verifier Block

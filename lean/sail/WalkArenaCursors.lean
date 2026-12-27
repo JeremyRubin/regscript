@@ -2,7 +2,7 @@ import WalkArenaCursorCall
 
 /-! Expose a common continuation with the cursor ages cleared and
   the bank storage pointer installed. Only nonempty cursor arrays
-  require a host call. -/
+  require a memset call. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 
 open BatchId Verifier

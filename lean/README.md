@@ -297,9 +297,9 @@ to see the executable specification reject it.
 
 | Component | Checked property |
 | --- | --- |
-| Linked RV64 verifier | [9,313 instruction words](PROOF_TRUST.md#linked-rv64-verifier) with Sail fetch and conditional simulation. The [standalone](CheckSailStandalone.lean) and [pooled](CheckSailRelease.lean) proofs check execution through return for arbitrary program bytes with the release service table, 520-byte registers and the documented ABI and host contracts. |
+| Linked RV64 verifier | [9,354 instruction words](PROOF_TRUST.md#linked-rv64-verifier) with Sail fetch and conditional simulation, including the [four linked memory routines](sail/README.md#how-does-a-memory-call-run). The [standalone](CheckSailStandalone.lean) and [pooled](CheckSailRelease.lean) proofs check execution through return for arbitrary program bytes with the release service table, 520-byte registers and the documented ABI and host contracts. |
 | Linked compact Zstd | [All four public calls](PROOF_TRUST.md#compact-zstd-in-the-release-image) agree with the reference ABI under the stated host and memory contracts. The proofs cover rejection and, on success, the size, output bytes, enabled page deliveries and decoder last-use entries. |
-| Linked RV64 helpers | [33 entries, including eight linked callers](PROOF_TRUST.md#linked-rv64-helpers) have machine-byte proofs covering readers, pricing, budget and cache updates, and Zstd operations. The [paged match proof](PROOF_TRUST.md#how-far-does-the-match-proof-run) covers the wire result, slot contents, last-use updates and every page delivered through return, including early rejection. The [literal copy proof](PROOF_TRUST.md#which-literal-copies-are-verified) covers raw and repeated copies and arbitrary splits of a Huffman request on a contiguous destination. The [literal emitter](PROOF_TRUST.md#how-far-does-literal-emission-run) covers contiguous and paged output through return, including the cursor and pages delivered before a failed fragment. The [paired proof](PROOF_TRUST.md#can-a-match-consume-the-output-of-the-literal-emitter) passes the emitter’s RAM to the match and preserves unread literals in decoding mode. The host supplies `memcpy`, `memset` and the visitor. [Sail checks](sail/README.md) also cover the eight leaves without data accesses. |
+| Linked RV64 helpers | [33 entries, including eight linked callers](PROOF_TRUST.md#linked-rv64-helpers) have machine-byte proofs covering readers, pricing, budget and cache updates, and Zstd operations. The [paged match proof](PROOF_TRUST.md#how-far-does-the-match-proof-run) covers the wire result, slot contents, last-use updates and every page delivered through return, including early rejection. The [literal copy proof](PROOF_TRUST.md#which-literal-copies-are-verified) covers raw and repeated copies and arbitrary splits of a Huffman request on a contiguous destination. The [literal emitter](PROOF_TRUST.md#how-far-does-literal-emission-run) covers contiguous and paged output through return, including the cursor and pages delivered before a failed fragment. The [paired proof](PROOF_TRUST.md#can-a-match-consume-the-output-of-the-literal-emitter) passes the emitter’s RAM to the match and preserves unread literals in decoding mode. These separate helper images model `memcpy`, `memset` and the visitor as external calls. [Sail checks](sail/README.md) also cover the eight leaves without data accesses. |
 | Word encoding | All 64 bits survive big-endian register serialization, `LOAD32` zero-extends four little-endian bytes, and canonical CompactSize round-trips every unsigned word. [Encoding](RegScript/WordEncoding.lean) |
 | Program header and compute pool | For every byte string, the C parser model and the specification agree on acceptance, memory region count, contribution, and bytes left unread. An accepted ULEB32 value has one encoding. A series of debits succeeds exactly when the budget covers it. Block execution uses at most four ticks per reserved CU. [Header proof](RegScript/Header.lean) · [Compute rules](RegScript/Compute.lean) |
 | Transaction budget in C | The C driver may stop adding contributions as soon as the total exceeds the limit. It returns the same result as adding the entire transaction first. On valid witness sizes, the running sum fits in 32 bits. [Imported function](RegScript/CSource/Reserve/Entry.lean) · [Arithmetic](RegScript/Admission.lean) |
@@ -1186,6 +1186,16 @@ python3 -B check_rv64.py --check
 lake build RegScript.Release
 ```
 
+The verifier link includes [four RV64 memory routines](../interpreter/rv64/memory.S).
+To inspect the flat image at its load address of `0x10000`, add
+`--binary /tmp/regscript-rv64.bin` to the Python command. It contains
+the verifier, portable Zstd decoder, read-only data, padding and
+[memory instructions](sail/Libc/Words.lean). The four slots at
+`0x40010` through `0x4001c` are reserved for external allocation
+functions. The [Sail proofs](sail/README.md#how-does-a-memory-call-run)
+check the code on both sides of these slots. Ordinary native builds
+continue to link their platform library.
+
 After an intentional change, omit `--check` to regenerate the byte
 lists. Inspect the changed instructions and recheck the proofs before
 committing. Keep compiler-specific rewrites in a separate definition
@@ -1193,7 +1203,9 @@ and [prove agreement with the corresponding model](PROOF_TRUST.md#linked-rv64-he
 
 For an independent execution check, run
 `python3 -B check_rv64_execution.py` with `unicorn==2.1.4` installed.
-The tests exercise every linked helper. The fixed-path checks compare
+The tests exercise every linked helper. They also run the four memory
+entries directly, including overlapping moves, zero-length calls and a
+comparison that first differs at the last byte. The fixed-path checks compare
 ordered memory accesses and preserved registers and require a case
 reaching the stated instruction bound. The literal emitter tests compare
 the inlined copies with separate executions of `copy_literals`, including

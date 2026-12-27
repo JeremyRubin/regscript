@@ -3,7 +3,7 @@ import Zstd.Sequence.CopyMatchPair
 import Zstd.Sequence.CopyMatchSeed
 
 /-! Both paths retire at the call to advance with the same overlap
-semantics. Each imported memcpy has separately checked disjoint spans. -/
+semantics. Each memcpy call has separately checked disjoint spans. -/
 namespace RegScript.RV64.SailProof.ZstdOp.Block
 
 open Verifier

@@ -1421,7 +1421,7 @@ structure PooledABI (ports : Option ServicePCs) (domain : Nat → Prop) (s : Cpu
       e.control e.annex ticks
   sent : r 14 = e.transmittedLength
   mapped : r 16 ≠ 0 → Mapped domain 20 (r 16)
-  outside : code.length ≤ refs.callback
+  outside : Libc.External refs.callback
   prog : Input.OutsideOutput r refs.wire e.decoded.length
   rom : Input.OutsideOutput r dataAddress rodata.length
   work : Input.OutsideOutput r (r 10) (workspaceSize slots width)
@@ -1516,7 +1516,7 @@ theorem pooled_public {ports : Option ServicePCs} {domain : Nat → Prop} {s : C
         obtain ⟨table, away⟩ := callbacks valid enough pc on
         exact (table.initialize bounds.top away).keep same
       obtain ⟨_, _, spans, called⟩ := pooled_control host hit site.frame site.fixed valid
-        site.sum auth outside site.output site.pool site.verifier (by omega) mapped stream streamRoom
+        site.sum auth outside.afterText site.output site.pool site.verifier (by omega) mapped stream streamRoom
         (fun live => (separated live).1)
         (fun live => by rw [site.workspace]; exact (separated live).2.2)
         control annex absent current (by rw [site.workspace]; exact work) installed (supported valid)
@@ -1601,7 +1601,7 @@ theorem PooledPublic.execute {ports : Option ServicePCs} {domain : Nat → Prop}
   have finish (cpu : Cpu) (out : PooledAnswer domain cpu r (PooledEntry.verifyInput e ticks svc)) :
       Input.Delivers domain refs.callback ok owner (serviceCalls ports refs.user host) cpu goal := by
     obtain ⟨_, t, regs, a, steps, data⟩ := out.observation
-    exact ⟨t, .done steps, regs, a, data⟩
+    exact ⟨t, .done (Libc.lift steps), regs, a, data⟩
   suffices Input.Delivers domain refs.callback ok owner (serviceCalls ports refs.user host) s goal by
     obtain ⟨t, steps, regs, a, data⟩ := this
     exact ⟨t, regs, a, steps, data⟩
@@ -1625,7 +1625,7 @@ theorem PooledPublic.execute {ports : Option ServicePCs} {domain : Nat → Prop}
   obtain ⟨w, a, start, _, steps, _, _, stack, machine, arg, room, execute⟩ := body
   obtain ⟨t, tail, data⟩ := execute.delivers stack machine arg room
     (available valid approved entry paid) finish
-  exact ⟨t, tail.prepend steps, data⟩
+  exact ⟨t, tail.prepend (Libc.lift steps), data⟩
 
 private theorem releaseSingle (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :
     SingleEffects ((ReleaseInterpreter.effects host).located dir) := by

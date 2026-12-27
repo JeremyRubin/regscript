@@ -2,7 +2,7 @@ import Zstd.Sequence.CopyDispatchState
 import Zstd.Sequence.CopyRaw
 
 /-! The backing span of a literal run has the requested length for
-    a raw block and one byte for a repeated block. A host memcpy
+    a raw block and one byte for a repeated block. A call to memcpy
     additionally requires disjoint source and destination spans. -/
 namespace RegScript.RV64.SailProof.ZstdOp.Block
 

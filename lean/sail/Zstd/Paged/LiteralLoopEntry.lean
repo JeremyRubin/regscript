@@ -3,7 +3,7 @@ import Zstd.Paged.LiteralLoopVerifier
 import Zstd.Paged.MatchOutput
 
 /-! Only the remaining count and fragment length vary at page
-    boundaries. The stack spills protect the caller across host calls. -/
+    boundaries. Spills protect the caller across memory and visitor calls. -/
 namespace RegScript.RV64.SailProof.ZstdOp.Paged.Literal
 
 open Verifier
