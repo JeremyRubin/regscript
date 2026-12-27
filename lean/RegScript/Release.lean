@@ -5,6 +5,7 @@ import RegScript.ReleaseDigitFields
 import RegScript.ReleaseEqualFields
 import RegScript.Packed
 import RegScript.CSource.Clang.Release
+import RegScript.CSource.Clang.Access
 import RegScript.CSource.Value.ConstantTags
 import RegScript.CSource.Walk.ProgramReader
 import RegScript.CSource.Walk.ReaderBounds
