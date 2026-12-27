@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // Offline authoring command. Ordinary assembly and the editor never run a search.
-import {spawnSync} from "node:child_process";
+import {execFile} from "node:child_process";
 import {readFileSync, writeFileSync} from "node:fs";
+import {pipeline} from "node:stream/promises";
 import {fileURLToPath} from "node:url";
-import {parseArgs} from "node:util";
+import {parseArgs, promisify} from "node:util";
 import {assemble, assembleWithMap, disassemble} from "../web/editor/assembly.mjs";
 
 const usage = `Usage
@@ -15,7 +16,7 @@ const usage = `Usage
 INPUT and NEW_SOURCE are RegScript assembly. NEW_ITEM is a binary witness item.
 Set PYTHON to a Python 3.14 executable if needed.`;
 
-function run() {
+async function run() {
     const {positionals, values} = parseArgs({allowPositionals: true, options: {
         explain: {type: "boolean"}, using: {type: "string"}, help: {type: "boolean"}
     }});
@@ -31,12 +32,11 @@ function run() {
     const backend = fileURLToPath(new URL("./schedule_report.py", import.meta.url));
     const args = ["-B", backend, values.using ?? command];
     if (values.explain) args.push("--explain");
-    const job = spawnSync(process.env.PYTHON ?? "python3.14", args, {
-        input: bytes, encoding: "utf8", maxBuffer: 12 * 1024 * 1024
-    });
-    if (job.error) throw job.error;
-    if (job.status !== 0) throw new Error(job.stderr.trim() || "Schedule check failed");
-    const report = JSON.parse(job.stdout);
+    // Large programs can exceed the pipe buffer. Drain the response while
+    // streaming the input, and close stdin as soon as the last byte is sent.
+    const job = promisify(execFile)(process.env.PYTHON ?? "python3.14", args, {maxBuffer: 12 * 1024 * 1024});
+    const [{stdout}] = await Promise.all([job, pipeline([bytes], job.child.stdin)]);
+    const report = JSON.parse(stdout);
     console.log(`${report.answer.toUpperCase()} (${report.scope}) — ${report.reason}`);
     const item = report.encoded === null ? "unavailable" : `${report.encoded} bytes`;
     console.log(`Decoded ${bytes.length} bytes, stock item ${item}`);
@@ -90,7 +90,7 @@ function run() {
 }
 
 try {
-    run();
+    await run();
 } catch (error) {
     if (!(error instanceof Error)) throw error;
     console.error(error.message);
