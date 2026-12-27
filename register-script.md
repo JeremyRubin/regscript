@@ -2202,58 +2202,13 @@ values, directory data and scan scratch space are additional storage.
 
 ## Verification
 
-The [Lean capacity proof](lean/RegScript/PageSchedule.lean) applies to
-any number of slots. For a fixed execution, the [trace proof](lean/RegScript/ExecutionTrace.lean)
-gives one sequence of reads that works for every schedule. A stale
-read can cause rejection. It cannot change a branch or the value of
-a register in a successful run. The [combined proof](lean/RegScript/ExecutionSchedule.lean)
-takes the later of each page's last match and execution use. For
-fixed P2 blocks that already decode, a successful execution with
-in-range reads fits exactly when the capacity criterion holds.
+Register Script has a formal specification in Lean. At revision
+`fc25c9454`, Lean proves that both the C source model and the compiled
+RISC-V verifier return the specified verdict and work totals.
+The proofs assume the node supplies the required memory and services.
+[Follow a six-block hashlock through both proofs](posts/checking-the-regscript-binary.md).
 
-[Repacking a successful spend](lean/RegScript/ScheduledRepack.lean)
-with the greedy choices preserves the physical witness size. Provided
-the replacement misses the raw commitment, the same leaf authenticates
-and [every transaction receipt](lean/RegScript/ScheduledTransactionRepack.lean)
-and both final balances are unchanged. This property imposes no
-choice of encoder on consensus.
-[Reference tests](demo/test_page_schedule.py) · [Funded examples](lean/check_scheduled.py)
-
-The [Lean interpreter](lean/RegScript/ReleaseInterpreter.lean) models
-directory signatures, nested calls and program-wide cursors. The
-[call proofs](lean/RegScript/ReleaseCalls.lean) cover the target order,
-register restoration and inherited loop context. The
-[batch replay proof](lean/RegScript/ReleaseBatch.lean) compares a second
-pass over the records with execution of the decoded list. The
-[storage bound](lean/RegScript/CSource/Directory/CursorStorage.lean)
-accounts for cursor ages separately from memory slots.
-
-The [verifier theorems](lean/RegScript/CSourceReleaseVerifier.lean)
-compare the source models of `rs_verify` and `rs_verify_pooled` with
-the interpreter, including [receipt accounting](lean/RegScript/CSourceReleaseAccounting.lean).
-The [coverage notes](lean/README.md#coverage-of-the-current-release)
-describe the checks and their assumptions.
-
-The [host proof](lean/RegScript/Scheduled.lean) tries raw authentication
-first and carries the original item length into pooled verification.
-The C verifier takes decoded bytes in memory. For P2 the host checks
-execution reads separately. The [transaction proof](lean/RegScript/ScheduledPool.lean)
-uses authenticated declarations and physical witnesses to reserve
-work. Every successful transaction leaves exactly the reserved ticks
-less the sum of the input receipts. Unused ticks give no block refund.
-The source models assume backed, disjoint ABI objects, a resident
-workspace with available storage and matching host services.
-[Decoder verification](p2mr-program-compression.md#verification) ·
-[Current proof scope and build](lean/README.md#coverage-of-the-current-release) ·
-[What the proofs trust](lean/PROOF_TRUST.md)
-
-Revision `e93dc658` also has a wallet-level proof for its historical
-HASH160 key-hash template. For every 20-byte key hash, acceptance
-requires a matching public key and a signature over the authenticated
-input digest. Bitcoin's surrounding validation supplies spent
-outputs and checks transaction and block validity.
-[Opcode coverage](interpreter/proofs/README.md#historical-opcode-coverage) ·
-[Wallet safety theorems](lean/README.md#what-the-theorems-establish)
+[![The Lean program generates the C verifier. The C source model and the compiled RISC-V instructions are each checked against the same Lean specification.](posts/regscript-verifier-proof.svg)](posts/checking-the-regscript-binary.md#proof-map)
 
 ## Reference Implementation and Test Vectors
 

@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="784" height="480" viewBox="0 0 588 360" role="img" aria-labelledby="title desc">
+  <title id="title">Two proofs against the same Lean specification</title>
+  <desc id="desc">The Lean program generates C. Parsing that C recovers the program. Lean checks the C source model and the execution of the compiled RISC-V binary against the same spending rules.</desc>
+  <style>
+    svg { color-scheme: light dark; --paper: #eee9dd; --box: #fffdf7; --line: #d0c8b9; --ink: #201c16; --muted: #655f55; --proof: #1e6546 }
+    @media (prefers-color-scheme: dark) {
+      svg { --paper: #302c26; --box: #221f1b; --line: #63594b; --ink: #fbf5e8; --muted: #cfc6b8; --proof: #a1dbb1 }
+    }
+    text { text-anchor: middle; font: 19px "Helvetica Neue", Arial, sans-serif; fill: var(--muted) }
+    .nodes rect { fill: var(--box); stroke: var(--line) }
+    .nodes text { font-size: 23px; font-weight: 600; fill: var(--ink) }
+    .step { fill: none; stroke: var(--muted); stroke-width: 2; stroke-dasharray: 6 4; marker-end: url(#step) }
+    .proof { fill: none; stroke: var(--proof); stroke-width: 2.5; marker-end: url(#proof) }
+    .label { font-weight: 600; fill: var(--proof) }
+    .spec text { fill: var(--box) }
+  </style>
+  <defs>
+    <marker id="step" orient="auto" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="10" refY="5">
+      <path d="M0 0 10 5 0 10Z" fill="var(--muted)"/>
+    </marker>
+    <marker id="proof" orient="auto" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="10" refY="5">
+      <path d="M0 0 10 5 0 10Z" fill="var(--proof)"/>
+    </marker>
+  </defs>
+  <rect width="588" height="360" fill="var(--paper)"/>
+  <g class="nodes">
+    <rect x="16" y="16" width="212" height="80"/>
+    <text x="122" y="64">Lean program</text>
+    <rect x="360" y="16" width="212" height="80"/>
+    <text x="466" y="64">C verifier</text>
+    <rect x="16" y="168" width="212" height="58"/>
+    <text x="122" y="205">C source model</text>
+    <rect x="360" y="168" width="212" height="58"/>
+    <text x="466" y="205">RISC-V binary</text>
+  </g>
+  <path class="step" d="M228 46H360"/>
+  <text x="294" y="36">Generate</text>
+  <path class="proof" d="M360 66H228"/>
+  <text class="label" x="294" y="90">Recover</text>
+  <path class="step" d="M466 96V114H122V168"/>
+  <path class="step" d="M466 114V168"/>
+  <text x="172" y="147">Parse</text>
+  <text x="419" y="147">Compile</text>
+  <path class="proof" d="M122 226V276"/>
+  <path class="proof" d="M466 226V276"/>
+  <text class="label" x="202" y="258">Source proof</text>
+  <text class="label" x="401" y="258">Sail proof</text>
+  <g class="spec">
+    <rect x="16" y="276" width="556" height="68" fill="var(--proof)"/>
+    <text x="294" y="306" style="font: 27px Georgia, serif">Lean specification</text>
+    <text x="294" y="332">Verdict, remaining budget and receipt</text>
+  </g>
+</svg>
