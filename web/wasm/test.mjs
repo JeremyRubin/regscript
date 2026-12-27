@@ -73,6 +73,16 @@ const hashlock = await readFixture("hashlock");
 assert.ok(runner.run({program: assemble(hashlock.assembly, hashlock.leafVersion), stream: hex(hashlock.streamHex)}).ok,
   "the published playground hashlock accepts its witness");
 
+const unroll = await readFixture("unroll");
+const expanded = assemble(unroll.assembly, unroll.leafVersion);
+assert.ok(expanded.length > 128 * 1024, "the UNROLL example crosses the resident program limit");
+const compact = disassemble(expanded, unroll.leafVersion);
+assert.match(compact, /UNROLL r0 IN 1\.\.20000 STEP 2/);
+assert.deepEqual(assemble(compact, unroll.leafVersion), expanded);
+const sum = runner.debug({program: expanded, stream: hex(unroll.streamHex), leafVersion: unroll.leafVersion}, "end");
+assert.equal(sum.state, "accepted");
+assert.equal(sum.registers[1], "0000000005f5e100", "the first 10,000 odd numbers sum to 100,000,000");
+
 function checkNamedAssembly(name, program, leafVersion) {
   const source = disassemble(program, leafVersion);
   assert.doesNotMatch(source, /\bRAW\b/, name + " has a named instruction for every opcode");

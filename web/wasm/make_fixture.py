@@ -174,10 +174,16 @@ def build(directory):
                  "  VERIFY_EQUAL r1 0x6b88c087247aa2f07ee1c5956b8e1a9f4c7f892a70e324f1bb3d161e05ca107b;\n}",
     ))
     write_json(directory / "feature-tour.json", feature_tour())
+    write_json(directory / "unroll.json", dict(
+        streamHex="", leafVersion=DEQUE_LEAF_VERSION,
+        assembly=Path(__file__).with_name("unroll.reg").read_text(),
+    ))
     entries = [dict(id="feature-tour", group="Getting started", doc="web/editor/reference", kind="signed",
                     label="RegScript feature tour", description="Follow 2a through the instructions, rebuild the program’s TapLeaf hash and verify a signed spend."),
                dict(id="hashlock", group="Getting started", doc="web/editor/reference", kind="local",
-                    label="SHA-256 hashlock", description="A three-instruction program that checks the hash of seven bytes.")]
+                    label="SHA-256 hashlock", description="A three-instruction program that checks the hash of seven bytes."),
+               dict(id="unroll", group="Getting started", doc="web/editor/reference", kind="local", regscriptOnly=True,
+                    label="Unroll 10,000 additions", description="Sum the first 10,000 odd numbers. Open Bytecode to see how UNROLL expands this short source beyond 128 KiB.")]
     for group, documents in GROUPS:
         if group == "Transaction introspection":
             for key, stream, label, description in EMBEDDED_EXAMPLES:

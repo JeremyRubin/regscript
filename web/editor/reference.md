@@ -543,6 +543,49 @@ eight-byte zero or one. Byte tests such as `VERIFY` accept any string
 containing a nonzero byte, including `80`. Blocks may
 nest, with at most four enclosing loops and 32 enclosing conditionals.
 
+### Unroll a range at assembly time
+
+[Run 10,000 additions](../playground.html?example=unroll) in the playground.
+The first 10,000 odd numbers add up to 100,000,000. Select **Debug script**
+to see the generated `CONST` on the highlighted `UNROLL` line. Watch
+`r0` take the values 1, 3, 5 and so on. Choose **Finish** to check
+the sum in `r1`.
+
+```text
+MAIN {
+  ADD r1 b0 b0;
+  UNROLL r0 IN 1..20000 STEP 2 {
+    ADD r1 r1 r0;
+  }
+  VERIFY_EQUAL r1 0x0000000005f5e100;
+}
+```
+
+`UNROLL` is an assembler directive. It emits one copy of the body per
+value, starting at the lower bound and stopping **before** the upper
+bound. The range must be nonempty. `STEP` defaults to one and must be
+positive. Each value must fit an unsigned 64-bit word.
+
+The first copy starts with `CONST r0 0x0000000000000001;` and the
+second starts with `CONST r0 0x0000000000000003;`. The body may
+overwrite `r0`. After the final copy the register keeps whatever
+the last body left in it. An enclosing `REPEAT` still supplies `i`.
+Define labels outside `UNROLL` so each names a unique byte range.
+
+Each copy here costs ten bytes for `CONST` and four for `ADD`. With
+the directory, initial zero and final check the program is 140,015
+bytes. Open **Bytecode** to see the expansion. Each instruction has
+its own work charge and byte position, including for `CODEPOSITION`.
+[Save the assembly and check its P2 schedule](../../demo/README.md#check-a-source-file-and-choose-a-repack).
+
+The disassembler looks for at least three equally spaced word loads
+into the same register with identical bodies. It uses the smallest
+exclusive end that describes those values. It keeps the shorthand
+only if reassembly reproduces every byte. Ambiguous patterns can
+stay expanded.
+
+### Raw bytes
+
 The playground provides `RAW 0x…;` as a tool outside the RegScript
 grammar. It can insert a fragment or supply a whole encoded program.
 A reserved SUCCESS marker at an instruction boundary can authorize the

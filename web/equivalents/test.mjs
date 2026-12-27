@@ -29,7 +29,8 @@ for (const {id, group, comparisonEligible, regscriptOnly, sizes} of catalog) {
   assert.equal(sizes.length, 3, id);
   const [reg, gsr, sim] = sizes;
   const inputs = id === "delegation" ? 2 : 1;
-  if (id === "secp256k1-explicit" || group === "Embedded programs" || (group === "Structural scan vectors" && regscriptOnly)) {
+  if (id === "secp256k1-explicit" || id === "unroll" || group === "Embedded programs" ||
+      (group === "Structural scan vectors" && regscriptOnly)) {
     assert.equal(comparisonEligible, false);
     assert.equal(regscriptOnly, true);
     if (id === "secp256k1-explicit") assert.equal(group, "Curve conformance");
