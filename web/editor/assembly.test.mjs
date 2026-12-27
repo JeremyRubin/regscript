@@ -909,3 +909,66 @@ test("a read inside a wide slice survives a shorter candidate losing the target 
     assert.match(source, /PROGRAM 6 1;/);
     assert.deepEqual(assemble(source), bytes);
 });
+
+test("UNROLL reloads an eight-byte word even when the body overwrites it", () => {
+    const source = `MAIN {
+  UNROLL r0 IN 1..9 STEP 3 {
+    ADD r0 r0 b1;
+  }
+}`;
+    const {bytes, sourceAt} = assembleWithMap(source);
+    const words = ["0000000000000001", "0000000000000004", "0000000000000007"];
+    assert.equal(Buffer.from(bytes).toString("hex"), "00" + words.map(w => "2008" + w + "b0040011").join(""));
+    for (const base of [1, 15, 29]) {
+        assert.equal(sourceAt(base).line, 2);
+        assert.equal(sourceAt(base + 9).line, 2);
+        const op = sourceAt(base + 10);
+        assert.equal(source.slice(op.from, op.to), "ADD r0 r0 b1;");
+    }
+    assert.deepEqual(assemble("MAIN { UNROLL r14 IN 0xfffffffffffffffe..18446744073709551616 {} }"),
+        assemble("MAIN { CONST r14 0xfffffffffffffffe; CONST r14 0xffffffffffffffff; }"));
+});
+
+test("UNROLL preserves runtime ordinals, enclosing lengths and labels", () => {
+    const expanded = assembleWithMap(`ROUTINE f0() RETURNS () {
+  REPEAT(0..=2) {
+    UNROLL r1 IN 0..2 {
+      UNROLL r2 IN 0..2 {
+        ADD r3 r2 i;
+      }
+    }
+  }
+}
+MAIN {
+  CODEBLOCK @span { UNROLL r0 IN 0..3 { SLICE BYTES r1 PROGRAM @after; } }
+  SLICE BYTES r2 PROGRAM @span;
+  CONST r4 0xab AS @after;
+}`);
+    const inner = "CONST r2 0x0000000000000000; ADD r3 r2 i; CONST r2 0x0000000000000001; ADD r3 r2 i;";
+    const explicit = `ROUTINE f0() RETURNS () {
+  REPEAT(0..=2) { CONST r1 0x0000000000000000; ${inner} CONST r1 0x0000000000000001; ${inner} }
+}
+MAIN {
+  CODEBLOCK @span {
+    ${[0, 1, 2].map(i => `CONST r0 0x000000000000000${i}; SLICE BYTES r1 PROGRAM @after;`).join("\n")}
+  }
+  SLICE BYTES r2 PROGRAM @span;
+  CONST r4 0xab AS @after;
+}`;
+    assert.deepEqual(expanded.bytes, assemble(explicit));
+    const mapped = Array.from(expanded.bytes, (_, offset) => expanded.sourceLineAt(offset));
+    assert.equal(mapped.filter(line => line === 5).length, 4 * 4);
+    assert.deepEqual(assemble(disassemble(expanded.bytes)), expanded.bytes);
+});
+
+test("UNROLL enforces expanded limits and never creates a runtime ordinal", () => {
+    for (const header of ["r15 IN 0..1", "r1 IN 0..=2", "r1 IN 2..2", "r1 IN 3..2", "r1 IN 0..4 STEP 0",
+        "r1 IN 0..4 STEP -1", "r1 IN 0..18446744073709551617", "r1 IN 0..2 STEP 18446744073709551616"])
+        assert.throws(() => assemble(`MAIN { UNROLL ${header} {} }`), AssemblyError);
+    assert.throws(() => assemble("UNROLL r0 IN 0..2 {}", flat), AssemblyError);
+    assert.throws(() => assemble("MAIN { UNROLL r0 IN 0..2 { MOVE r1 i; } }"), /ordinal/);
+    assert.throws(() => assemble("MAIN { UNROLL r0 IN 0..2 { DATA @a 0xaa; } }"), /labels outside/);
+    assert.throws(() => assemble("MAIN { UNROLL r0 IN 0..18446744073709551616 {} }"), /4,000,000/);
+    assert.throws(() => assemble("MAIN { REPEAT(0..=1) { UNROLL r0 IN 0..26 {} } }"), /255/);
+    assert.throws(() => assemble("MAIN { BATCH { UNROLL r0 IN 0..2 {} } }"), /Only CALL/);
+});

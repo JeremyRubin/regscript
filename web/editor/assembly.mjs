@@ -3,6 +3,7 @@ export {AssemblyError};
 
 // Assembly notation for register leaves. The C VM owns execution.
 const MAX_PROGRAM = 4_000_000;
+const WORD_LOAD = 10; // CONST header, one length byte and an eight-byte word.
 const REGISTER_LEAF = 0xda;
 const BANK_OPS = ["BREAD", "WRITE", "PUSH", "POP", "POPFRONT", "COUNT", "BWRITE", "PUSHFRONT"];
 const BASE = new Map();
@@ -397,7 +398,9 @@ function assembleBody(records, bodySizes, start = 0, end = records.length, deque
         const frame = frames.at(-1);
         const out = frame.otherwise ?? frame.body;
         try {
-            if (name === "BATCH") {
+            if (name === "UNROLL") {
+                frames.push({name, index:i, body:[]});
+            } else if (name === "BATCH") {
                 if (!deque) invalid("BATCH requires a deque leaf.");
                 if (records[i + 1].op === "}") invalid("A BATCH needs at least one CALL.");
                 out.push(0x5d);
@@ -426,6 +429,26 @@ function assembleBody(records, bodySizes, start = 0, end = records.length, deque
                 const outer = frames.at(-1);
                 const parent = outer.otherwise ?? outer.body;
                 const headerStart = parent.length;
+                if (frame.name === "UNROLL") {
+                    const header = records[frame.index];
+                    const {reg, first, step, count} = header.unroll;
+                    const stride = WORD_LOAD + frame.body.length;
+                    if (count > (MAX_PROGRAM - parent.length) / stride)
+                        invalid(`UNROLL on line ${header.line} exceeds the 4,000,000-byte witness ceiling.`);
+                    const dst = register(reg, false);
+                    let word = first;
+                    for (let copy = 0; copy < count; copy++, word += step) {
+                        parent.push(0x20 + dst, 8);
+                        for (let shift = 56n; shift >= 0n; shift -= 8n)
+                            parent.push(Number((word >> shift) & 255n));
+                        append(parent, frame.body);
+                    }
+                    if (bodySizes) {
+                        bodySizes[frame.index] = WORD_LOAD;
+                        bodySizes[i] = (count - 1) * stride;
+                    }
+                    continue;
+                }
                 if (frame.name === "REPEAT") {
                     if (frame.body.length < 1 || frame.body.length > 255)
                         invalid(`REPEAT on line ${records[frame.index].line} has ${frame.body.length} body bytes; expected 1 through 255.`);
@@ -480,7 +503,13 @@ export function assembleWithMap(sourceText, leafVersion = REGISTER_LEAF) {
             if (ends[middle] <= offset) low = middle + 1;
             else high = middle;
         }
-        return statements[low];
+        // Only the first copy needs a source map. The closing brace owns
+        // the remaining copies, whose offsets map back into the first.
+        const statement = statements[low];
+        if (!statement.copies) return statement;
+        const end = ends[low - 1];
+        const stride = (ends[low] - end) / statement.copies;
+        return sourceAt(end - stride + (offset - end) % stride);
     }
     let embedded = [];
     if (leafVersion === REGISTER_LEAF) {

@@ -6,7 +6,7 @@ export class AssemblyError extends Error {
     }
 }
 
-const blocks = new Set(["MAIN", "ROUTINE", "REPEAT", "IF", "ELSE", "BATCH", "CODEBLOCK", "DEADCODE"]);
+const blocks = new Set(["MAIN", "ROUTINE", "REPEAT", "UNROLL", "IF", "ELSE", "BATCH", "CODEBLOCK", "DEADCODE"]);
 const sections = new Set(["MAIN", "ROUTINE"]);
 export const memoryDeclarations = ["EMPTY", "FILL"];
 
@@ -14,6 +14,20 @@ export const memoryDeclarations = ["EMPTY", "FILL"];
 function operands(text) {
     return text.trim().replace(/\b(push|pop)\s*\(\s*(m\d+)\s*\)/gi, "$1($2)").replace(/\s*([+-]=?|[:|=])\s*/g, "$1")
         .replace(/\s*\[\s*/g, "[").replace(/\s*\.\.\s*/g, "..").replace(/\s*\]/g, "]").split(/[\s,]+/).filter(Boolean);
+}
+
+function unrollRange(args, line) {
+    const [reg, keyword, range, by, stride = "1"] = args;
+    const [lo, hi, ...rest] = (range ?? "").split("..");
+    const number = /^(?:\d{1,20}|0x[\da-f]{1,17})$/i;
+    if (!/^r(?:[0-9]|1[0-4])$/i.test(reg) || keyword?.toUpperCase() !== "IN" ||
+        !(args.length === 3 || (args.length === 5 && by.toUpperCase() === "STEP")) ||
+        rest.length || ![lo, hi, stride].every(n => number.test(n)))
+        throw new AssemblyError(line, "Use UNROLL r0 IN 0..12 STEP 3 { ... }. STEP is optional.");
+    const first = BigInt(lo), end = BigInt(hi), step = BigInt(stride);
+    if (first >= end || end > 2n ** 64n || !step || step >= 2n ** 64n)
+        throw new AssemblyError(line, "UNROLL needs an increasing word range and a positive 64-bit step.");
+    return {reg, first, step, count:Number(1n + (end - first - 1n) / step)};
 }
 
 // The assembler and the catalog translator consume the same statement stream.
@@ -42,7 +56,8 @@ export function parseAssembly(text, deque) {
                 (first.codeBlocks ??= []).push({name:open.name, end:records.length, line:open.line});
                 if (closed === "CODEBLOCK") continue;
             }
-            if (!sections.has(closed)) records.push({op: "}", args: [], line});
+            if (closed === "UNROLL") records.push({op:"}", args:[], line, copies:open.unroll.count - 1});
+            else if (!sections.has(closed)) records.push({op: "}", args: [], line});
             continue;
         }
         if (token !== ";" && token !== "{") {
@@ -88,6 +103,9 @@ export function parseAssembly(text, deque) {
             args = target ? [decl[1], target] : [decl[1]];
         }
         if (!alias && blocks.has(op) !== (token === "{")) fail(`Expected '${blocks.has(op) ? "{" : ";"}' after ${op}.`);
+        if ((op === "CODEBLOCK" || op === "DEADCODE" || op === "DATA" ||
+             (op === "CONST" && args[2]?.toUpperCase() === "AS")) && stack.some(frame => frame.unroll))
+            fail("Define labels outside UNROLL so each label names a unique byte range.");
         if (op === "CODEBLOCK" || op === "DEADCODE") {
             if (!deque || !stack.length || stack.at(-1).op === "BATCH" || args.length !== 1)
                 fail(`Use ${op} @name { ... } around statements in a routine or MAIN.`);
@@ -145,6 +163,11 @@ export function parseAssembly(text, deque) {
         }
         closed = "";
         const record = {op, args, line: start, from, to: match.index + 1};
+        if (op === "UNROLL") {
+            if (!deque) fail("UNROLL requires a deque leaf.");
+            record.unroll = unrollRange(args, start);
+            record.args = [];
+        }
         if (op === "DATA") {
             if (!deque || args.length !== 2 || !args[0].startsWith("@"))
                 fail("Use DATA @name 0x...; in a routine or MAIN.");
