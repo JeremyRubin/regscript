@@ -224,6 +224,33 @@ python3 demo/deque_signatures.py --generate shrincs --shrincs-reference /path/to
 
 The earlier flat-leaf spends and the pinned GSR comparison remain reproducible. [Flat-leaf replay](demo/shrincs_spend.py) · [GSR comparison](studies/gsr.md#reproduce-the-comparison)
 
+### Size experiment with a context constant
+
+A one-byte `SPECSTR` ID for the 12 bytes `000a || "bitcoin-tx"`
+would save **9 witness bytes** on either path. The existing 30-byte
+`CONST` becomes a three-byte `SPECSTR` followed by an 18-byte
+`CONST` for the other root. The first hash consumes three memory
+entries together, so the extra operand costs no program bytes.
+
+The [current table](register-script.md#constants-and-witness-reads)
+has no such ID. For a size measurement only, we signed separate
+transactions using ID 6 and its context `Bitcoin/P2MR/SLH-DSA-SHA2-128s`.
+This produced 184- and 188-byte programs and witnesses of 882 and
+6,003 bytes. These signatures use a different signing domain.
+Using this layout with `bitcoin-tx` requires a new assignment for
+its exact encoded prefix and fresh signatures over the new leaves.
+
+To reproduce the measurement, make these substitutions in the
+templates before inserting a fresh test key. Retain the root bytes
+following the first substitution and sign both paths with the
+measurement context.
+
+| Template | Original hex | Measurement hex |
+| --- | --- | --- |
+| Both | `2f1c000a626974636f696e2d7478` | `2fff062f10` |
+| Stateful | `1fbf4342010481` | `1fbf4443010482` |
+| Stateless | `119f06040581` | `119f06040582` |
+
 ## Acknowledgments
 
 Conduition, Ethan Heilman, Mikhail Kudinov, Oleksandr Kurbatov,
