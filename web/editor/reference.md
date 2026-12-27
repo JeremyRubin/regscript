@@ -453,6 +453,40 @@ touches zero pages. Page counts alone cannot establish a
 Keep the source. Assertions emit no bytes, cost no ticks and cannot
 be recovered from bytecode. Use `VERIFY` for a check at execution time.
 
+### Inspect a ZSTD-P2 schedule
+
+**Run script** checks one spend using the decoded program. **Scheduling**
+asks whether every successful spend could share one replacement tape
+with the chosen Zstd matches. A program up to 128 KiB fits in 64 slots
+without any replacements. After that, each arriving 2 KiB page needs a
+slot whose previous contents are no longer needed.
+
+Start at arrival 64, the first page beyond the resident buffer. Select
+a row to see its last execution read and Zstd use. A page needed by
+both counts once. The incoming page counts too.
+
+| Example | GoodSchedule | What to look for |
+| --- | --- | --- |
+| [Sweep forward](../playground.html?example=p2-forward#scheduling) | Yes | The loop stays on page 0 while the data moves past it. |
+| [A branch that cannot run](../playground.html?example=p2-uncertain#scheduling) | Uncertain | The analyzer includes a call that a successful spend skips. |
+| [Free one slot](../playground.html?example=p2-split#scheduling) | No | Page 63 holds the batch terminator. Split the calls to release it. |
+| [A match in unused code](../playground.html?example=p2-matches#scheduling) | No | Zstd needs page 63. Page-local matches free it without changing the program. |
+
+The examples use stock Zstd blocks and, for **No**, reads from successful
+raw spends checked when building the site. Changing the program bytes
+switches to a greedy browser encoder and discards those replay results.
+The decoder checks the new match dependencies. A possible execution
+conflict alone gives **Uncertain**.
+
+**Try alternative layout** compares candidates without editing the
+source. Switch between **Before** and **After** at the same arrival.
+You can save a page-local encoded item or a proposed assembly listing.
+Changed assembly needs a new commitment and a review of its spending
+policy and signatures. Recheck the original layout assertions, which
+disassembly cannot recover. See the
+[command-line checker](../../demo/README.md#check-a-source-file-and-choose-a-repack)
+to repeat the analysis with the stock encoder.
+
 ### Program labels and embedded bytes
 
 Use `AS @name` to name a literal payload or

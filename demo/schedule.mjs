@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Offline authoring command. Ordinary assembly and the editor never run a search.
+// Offline authoring command. Assembly and schedule checks never trigger a layout search.
 import {execFile} from "node:child_process";
 import {readFileSync, writeFileSync} from "node:fs";
 import {pipeline} from "node:stream/promises";
