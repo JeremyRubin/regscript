@@ -400,10 +400,15 @@ for (const {id} of examples.filter(example => example.kind === "introspection"))
   assert.deepEqual(assemble(fixture.assembly, 0xda), input.program, id + " published assembly");
   const result = runner.run(input);
   assert.ok(result.ok && !result.successMarker, id);
+  if (id === "timed-hashlock") assert.equal(result.remaining, 0, "the hashlock accepts on its last tick");
   for (const field of ["witnessBytes", "spent", "remaining", "dispatches", "hashCalls", "hashBlocks"])
     assert.equal(result[field], fixture.expected[field], id + " " + field);
   introspection.set(id, input);
 }
+
+const timed = introspection.get("timed-hashlock");
+failedAt({...timed, context: {...timed.context, sequence: 5}}, "5702"); // TIMELOCK REL_BLOCKS r2
+failedAt({...timed, stream: Buffer.from("citcoin")}, "c1a0"); // VERIFY_EQUAL r1 with the digest
 
 const trigger = introspection.get("introspection-vault-trigger");
 const withdraw = introspection.get("introspection-vault-withdraw");

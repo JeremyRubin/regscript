@@ -159,6 +159,13 @@ def feature_tour():
     return dict(signed_sample({}, program, stream, tx, None), assembly=source)
 
 
+def timed_hashlock():
+    source = Path(__file__).with_name("timed-hashlock.reg").read_text()
+    program = assemble_program(source)
+    tx = spending_tx(program, (), bytes(36), 100000, txout(99000, b"\x51"), sequence=6)
+    return dict(signed_sample({}, program, b"bitcoin", tx, 20), assembly=source)
+
+
 def build(directory):
     directory.mkdir(parents=True, exist_ok=True)
     fixtures = {}
@@ -176,6 +183,7 @@ def build(directory):
                  "  VERIFY_EQUAL r1 0x6b88c087247aa2f07ee1c5956b8e1a9f4c7f892a70e324f1bb3d161e05ca107b;\n}",
     ))
     write_json(directory / "feature-tour.json", feature_tour())
+    write_json(directory / "timed-hashlock.json", timed_hashlock())
     unroll = Path(__file__).with_name("unroll.reg").read_text()
     write_json(directory / "unroll.json", dict(
         streamHex="", leafVersion=DEQUE_LEAF_VERSION,
@@ -185,6 +193,9 @@ def build(directory):
                     label="RegScript feature tour", description="Follow 2a through the instructions, rebuild the program’s TapLeaf hash and verify a signed spend."),
                dict(id="hashlock", group="Getting started", doc="web/editor/reference", kind="local",
                     label="SHA-256 hashlock", description="A three-instruction program that checks the hash of seven bytes."),
+               dict(id="timed-hashlock", group="Getting started", doc="web/editor/reference", kind="introspection",
+                    regscriptOnly=True, label="Six-block hashlock",
+                    description="The input specifies a six-block delay. With “bitcoin” the hash check spends the last tick. Change the first witness byte from 62 to 63 and try again."),
                dict(id="unroll", group="Getting started", doc="web/editor/reference", kind="local", regscriptOnly=True,
                     label="Unroll 10,000 additions", description="Sum the first 10,000 odd numbers. Open Bytecode to see how UNROLL! expands this short source beyond 128 KiB.")]
     for group, documents in GROUPS:
