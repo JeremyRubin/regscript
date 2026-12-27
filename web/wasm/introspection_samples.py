@@ -203,13 +203,13 @@ VERIFY r10;
 CONST r9 0x225120;
 HASH r5 32 r6 r9 r8;
 """ + bind_transaction_prefix(DELAY)
-    quine_source = main_source("CODEBLOCK @opening {\n" + indent(opening.rstrip(), "  ") + "\n}\n" + f"""\
+    quine_source = main_source("CODEBLOCK! @opening {\n" + indent(opening.rstrip(), "  ") + "\n}\n" + f"""\
 # Read the payout key, then assemble the delayed withdrawal from this program.
 READ r10 32;
-DEADCODE @withdraw_delay {{
+DEADCODE! @withdraw_delay {{
   {delay.rstrip()}
 }}
-DEADCODE @withdraw_middle {{
+DEADCODE! @withdraw_middle {{
 {indent(withdrawal_middle.rstrip(), '  ')}
 }}
 SLICE BYTES r3 PROGRAM @withdraw_delay;
@@ -223,7 +223,7 @@ HASH r7 32 r11 r11 r13;
 # Keep the same recovery leaf in the new tree.
 CONST r8 0x{recovery_leaf.hex()};
 """ + TAPBRANCH + P2MR_TXOUT + bind_transaction_prefix() +
-        "CODEBLOCK @sighash_tail {\n" + indent(SIGHASH_TAIL.rstrip(), "  ") + "\n}\n" + f"""\
+        "CODEBLOCK! @sighash_tail {\n" + indent(SIGHASH_TAIL.rstrip(), "  ") + "\n}\n" + f"""\
 # Require the hot key to authorize the reconstructed transaction.
 LOADCURVE secp256k1;
 CONST r8 0x{bip340.pubkey_gen(HOT_KEY).hex()};

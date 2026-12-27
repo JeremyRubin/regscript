@@ -63,7 +63,8 @@ timestamp and a delay in units of 512 seconds.
 
 In the playground, type a mnemonic and press Tab to accept its completion.
 The editor selects the first operand hint. Type a value and press Tab to
-advance. Fill any remaining underscores before running the program.
+advance. Fill any remaining placeholders before running the program.
+An underscore is a valid operand only in the index slot of `UNROLL!`.
 
 Inputs contribute work to a budget shared across the transaction. Use
 `BUDGET` at the start of a program to set this input’s contribution.
@@ -311,7 +312,7 @@ because `c1` kept age 1. The two visits leave the trace
 | `mN[A]` | Read age `A` from region `mN`. Choose `N` from 0–7 and `A` from 0–5. Age 0 is the newest. |
 | `mN[i]`, `mN[oldest+i]` | In memory regions 0–7, read `i` positions from the newest or oldest live entry, respectively. |
 | `pop(m0):N` | Consume the newest `N` entries from `m0`, in order from oldest to newest. |
-| `0x…` | Literal bytes for `CONST`, `DATA` and `VERIFY_EQUAL`. `0x` is empty. |
+| `0x…` | Literal bytes for `CONST`, `DATA!` and `VERIFY_EQUAL`. `0x` is empty. |
 | `#` | Comment through the end of the line. |
 
 Use `BREAD` for a higher region number or an older entry. For
@@ -332,6 +333,23 @@ Indentation is optional. Separate operands with whitespace or commas.
 byte `0x00` to register zero. `CALL f0 EXEC CLOBBER;` names routine zero. Mnemonics and register names
 accept either case. Immediate sizes and counts accept decimal or hex.
 
+### Byte literals
+
+Where an operand takes literal bytes, the playground also accepts
+two typed spellings. Both expand to the same bytes as their hex forms.
+
+| Source | Bytes | Example |
+| --- | --- | --- |
+| `u64be(100000000)` | `0x0000000005f5e100` | [Check the sum of the first 10,000 odd numbers](../playground.html?example=unroll) |
+| `ascii("RS/role/v1")` | `0x52532f726f6c652f7631` | [Label a signature message](../playground.html?example=signature-labels) |
+
+`u64be` writes exactly eight bytes, most significant first. Its argument
+is an unsigned 64-bit integer in decimal or hex. `ascii` takes printable
+ASCII on one line and adds no terminator. Use `\"` for a quote and
+`\\` for a backslash. Inside the quotes, spaces, `#`, commas, braces
+and semicolons are literal characters. For other bytes use hex.
+Disassembly keeps hex because the bytes carry no type information.
+
 ## Instruction forms
 
 In the forms below, `reg` means a named register and `dst` accepts
@@ -344,8 +362,7 @@ from memory region 0.
 | Operation | Assembly |
 | --- | --- |
 | Stream reads | `READ dst n`, `ARG dst` (CompactSize-prefixed bytes), `LOAD32 dst` (four little-endian bytes), `LOADCOMPACT dst` (CompactSize integer) |
-| Constants, copies | `CONST dst 0x… [AS @name]`, `DATA @name 0x…`, `MOVE dst src`, `SPECSTR dst id` |
-| Embedded instructions | `DEADCODE @name { … }` assembles the enclosed statements as a `DATA` payload. |
+| Constants, copies | `CONST dst 0x… [AS @name]`, `MOVE dst src`, `SPECSTR dst id` |
 | Hash or concatenate a vector | `HASH dst digestBytes [segments…]`, `JOIN dst [segments…]` |
 | Field extraction | `SLICE unit dst src start length [PAD resultBytes]`. Load a memory source into a register with `BREAD` first. |
 | Field composition | `JOIN_BITS dst high low shift outBytes` with a shift of 0–64 bits and an output of 1–8 bytes. |
@@ -388,10 +405,123 @@ The names `TapLeaf`, `TapBranch`, `TapSighash`, `TapTweak`,
 tag digests. `SLH128sPurePrefix` supplies the literal prefix for pure
 SLH-DSA. Unassigned numeric IDs trigger `SUCCESS` during the scan.
 
+### Assembler directives
+
+A trailing `!` tells the assembler to name, generate or check program bytes.
+The verifier sees only the resulting bytes. Instructions such as
+`REPEAT` and declarations such as `BUDGET`, `EMPTY`, `FILL` and
+`ROUTINE` keep their plain names. Use `#` for comments.
+
+| Directive | What the assembler does |
+| --- | --- |
+| `CODEBLOCK! @name { … }` | Name the encoded bytes of complete statements. |
+| `DATA! @name 0x…;` | Embed literal bytes in a skipped `CONST`. |
+| `DEADCODE! @name { … }` | Assemble the statements and embed the result as a `DATA!` payload. |
+| `UNROLL! r0 IN 0..12 STEP 3 { … }` | [Load `r0` and repeat the body](#unroll-a-range-at-assembly-time) for 0, 3, 6 and 9. |
+| `ASSERT! @check.length == 5;` | [Check the final layout](#check-the-final-layout) without emitting bytes. |
+| `RAW! 0x…;` | [Insert the supplied bytes](#raw-bytes) directly. |
+
+The first three directives are part of the
+[RegScript assembly grammar](../../register-script.md#assembly).
+`UNROLL!`, `ASSERT!` and `RAW!` are playground extensions.
+
+### Check the final layout
+
+In [Build the successor](../playground.html?example=deadcode-switch),
+the byte `05` in a replacement header gives the size of the new
+`ELSE` arm. Its contents come from `@check`. Change the length of that
+block and the assembler will flag the stale size on the assertion line.
+
+```text
+ASSERT! @check.length == 5;
+CONST r3 0x532002052000;
+```
+
+`ASSERT!` compares a layout property to a nonnegative decimal or hex
+integer with `==`, `!=`, `<`, `<=`, `>` or `>=`. It runs once after all
+copies, offsets and instruction widths are final. A label has `.start`,
+`.end` (exclusive), `.length` and `.pages`. The whole decoded program,
+including the directory, has `PROGRAM.length` and `PROGRAM.pages`.
+
+Use `ASSERT! PROGRAM.length <= 131072;` to stay within the resident
+limit. For larger programs, `ASSERT! @hot.pages == 1;` checks that
+a nonempty block stays on one 2,048-byte page. A span ending exactly
+at a page boundary does not touch the next page. An empty span
+touches zero pages. Page counts alone cannot establish a
+[valid schedule](../../demo/README.md#check-a-source-file-and-choose-a-repack).
+
+Keep the source. Assertions emit no bytes, cost no ticks and cannot
+be recovered from bytecode. Use `VERIFY` for a check at execution time.
+
+### Inspect a ZSTD-P2 schedule
+
+**Run script** checks one spend using the decoded program. **Scheduling**
+asks whether every successful spend could share one replacement tape
+with the chosen Zstd matches. A program up to 128 KiB fits in 64 slots
+without any replacements. After that, each arriving 2 KiB page needs a
+slot whose previous contents are no longer needed.
+
+Start with [Free one slot](../playground.html?example=p2-split#scheduling).
+Pages start at zero, so page 64 is the first one that needs to replace
+an older page. The grid shows the buffer just before it loads. Each
+number identifies the page in that slot. Faded pages can go. Select
+page 63 to see why a single byte keeps it in memory.
+
+Choose **Preview a code change**. The editor opens a read-only tab and
+selects the two calls that replace the batch. Choose **Compare schedules**
+to see how page 64 can replace page 63. Switch between **Original** and
+**Preview** to compare the same step. Choose **View page lifetimes** to follow the
+program from left to right. Count the rows crossing the dashed line.
+Each needs one slot, including the incoming page. A page used by both
+execution and Zstd counts once.
+
+| Example | GoodSchedule | What to look for |
+| --- | --- | --- |
+| [Sweep forward](../playground.html?example=p2-forward#scheduling) | Yes | The loop stays on page 0 while the data moves past it. |
+| [A branch that cannot run](../playground.html?example=p2-uncertain#scheduling) | Uncertain | The analyzer includes a call that a successful spend skips. |
+| [Free one slot](../playground.html?example=p2-split#scheduling) | No | Page 63 holds the batch terminator. Split the calls to release it. |
+| [Four bytes pin a page](../playground.html?example=p2-matches#scheduling) | No | Zstd copies `PAGE` from page 63 to build `PAGE!` on page 64. That copy keeps the last slot occupied. |
+
+In **Four bytes pin a page**, select **Preview an alternative**. Both
+encodings use stock Zstd at level 20 with the same 16 KiB match window.
+The preview sets `minMatch` to 6. In this example that avoids the
+four-byte copy while keeping useful copies from pages 61 and 62.
+The same 64 slots now cover all 138 pages. The original candidate
+cannot be scheduled. The preview is a usable witness item for the
+same leaf. Other programs can still need page-local compression,
+which can cost more bytes.
+
+The examples use stock Zstd blocks and, for **No**, reads from successful
+raw spends checked when building the site. Changing the program bytes
+switches to a greedy browser encoder and discards those replay results.
+The decoder checks the new match dependencies. A possible execution
+conflict alone gives **Uncertain**.
+
+**Run preview** tests the decoded program with your current witness
+in a local transaction. **Back to original** restores the draft view.
+Your original source and transaction settings stay intact. Downloads
+are optional.
+
+- **Rewritten source (`.asm`)** changes the program. Review the
+  spending policy and signatures before funding a new
+  leaf. Recheck source assertions, which disassembly cannot recover.
+- **Encoded program (`.zstd-p2`)** keeps the same program and leaf.
+  The editor shows the original assembly and selects the source for
+  a page Zstd can release earlier. **Show hex** reveals the encoded
+  item. **Copy** copies the visible text. **Save binary** always
+  writes the encoded bytes.
+  A witness builder can use this binary file as the program item,
+  including its selector and tape. Supply the other witness items
+  separately. The assembly stays the same.
+
+See the
+[command-line checker](../../demo/README.md#check-a-source-file-and-choose-a-repack)
+to repeat the analysis with the stock encoder.
+
 ### Program labels and embedded bytes
 
 Use `AS @name` to name a literal payload or
-[`CODEBLOCK`](../../register-script.md#op-codeblock "Name the program bytes of the enclosed statements.")
+[`CODEBLOCK!`](../../register-script.md#op-codeblock "Name the program bytes of the enclosed statements.")
 to name a run of complete statements. Labels are case-sensitive and
 take no space in the program. In this example,
 [`IF`](../../register-script.md#op-if "Execute the body when the condition is nonzero.")
@@ -402,7 +532,7 @@ can still read its bytes.
 ```regscript
 MAIN {
   IF z"" {
-    CODEBLOCK @data { CONST r0 0x616263 AS @text; }
+    CODEBLOCK! @data { CONST r0 0x616263 AS @text; }
   }
   SLICE BYTES r1 PROGRAM @text;
   SLICE BYTES r2 PROGRAM @data[..2];
@@ -426,21 +556,21 @@ instruction can use a relative range within the block. Directory
 reads and slices spanning bodies stay numeric, as do any references
 whose generated labels would change the program bytes.
 
-Use [`DATA`](../../register-script.md#embedding-data) to embed bytes
+Use [`DATA!`](../../register-script.md#embedding-data) to embed bytes
 that may have no meaning as instructions in the current program.
-`DATA @part 0x21012a;` expands to
+`DATA! @part 0x21012a;` expands to
 `IF z"" { CONST r0 0x21012a AS @part; }`. Only the three payload
 bytes belong to `@part`. A skipped literal can exceed 520 bytes.
 Executing a `CONST` that large fails.
 
 When you know the instructions you want to embed, write
-`DEADCODE @part { CONST r1 0x2a; }` for the same bytes. The assembler
+`DEADCODE! @part { CONST r1 0x2a; }` for the same bytes. The assembler
 checks the body using the surrounding declarations. The scan skips it
 along with the rest of the literal payload. A disassembler sees only
-the bytes and prints `DATA` with a generated name.
+the bytes and prints `DATA!` with a generated name.
 
 In the playground, expand **View embedded bytes as code** below the
-editor. It shows a possible `DEADCODE` spelling only when the
+editor. It shows a possible `DEADCODE!` spelling only when the
 instructions reassemble to exactly the same bytes in this context.
 The preview leaves the source, witness and execution unchanged.
 
@@ -472,7 +602,7 @@ In [5. Toggle a scanned branch](../playground.html?example=deadcode-scanned),
 the same check sits inside an ordinary `IF`. Change `IF z""` to `IF b1`
 and set the witness to `aabb`. Only the selector byte changes, from
 `20` to `11`. Both arms are always scanned.
-For a `DATA` or `DEADCODE` payload, changing the selector alone would
+For a `DATA!` or `DEADCODE!` payload, changing the selector alone would
 execute the `CONST`. The second example changes the lengths instead.
 
 For any payload size, check the width of the original true arm's
@@ -484,7 +614,7 @@ offset without executing any padding. Check the successor for
 its scan can interpret the payload as instructions.
 
 In [6. Quine: recreate the output](../playground.html?example=quine),
-`CODEBLOCK @quine` spans all of `MAIN`. The slice starts at byte zero
+`CODEBLOCK! @quine` spans all of `MAIN`. The slice starts at byte zero
 and ends at `@quine.end`, so `r8` receives the complete authenticated
 program, including the `SLICE` instruction itself. `SPECSTR TapLeaf`
 helps hash those bytes into the leaf committed by a depth-zero P2MR
@@ -497,7 +627,7 @@ each time; the example has no authorization or withdrawal path. Select
 
 The [vault successor example](../playground.html?example=introspection-vault-quine)
 uses the same program reads to build a delayed withdrawal leaf from
-instructions that the trigger executes and others stored in `DEADCODE`.
+instructions that the trigger executes and others stored in `DEADCODE!`.
 
 ### Slice widths, paths and signature hashes
 
@@ -543,11 +673,61 @@ eight-byte zero or one. Byte tests such as `VERIFY` accept any string
 containing a nonzero byte, including `80`. Blocks may
 nest, with at most four enclosing loops and 32 enclosing conditionals.
 
-The playground provides `RAW 0x…;` as a tool outside the RegScript
+### Unroll a range at assembly time
+
+[Run 10,000 additions](../playground.html?example=unroll) in the playground.
+The first 10,000 odd numbers add up to 100,000,000. Select **Debug script**
+to see the generated `CONST` on the highlighted `UNROLL!` line. Watch
+`r0` take the values 1, 3, 5 and so on. Choose **Finish** to check
+the sum in `r1`.
+
+```text
+MAIN {
+  ADD r1 b0 b0;
+  UNROLL! r0 IN 1..20000 STEP 2 {
+    ADD r1 r1 r0;
+  }
+  VERIFY_EQUAL r1 u64be(100000000);
+}
+```
+
+`UNROLL!` is an assembler directive. It emits one copy of the body per
+value, starting at the lower bound and stopping **before** the upper
+bound. The range must be nonempty. `STEP` defaults to one and must be
+positive. Each value must fit an unsigned 64-bit word.
+
+The first copy starts with `CONST r0 0x0000000000000001;` and the
+second starts with `CONST r0 0x0000000000000003;`. The body may
+overwrite `r0`. After the final copy the register keeps whatever
+the last body left in it. An enclosing `REPEAT` still supplies `i`.
+Define labels outside `UNROLL!` so each names a unique byte range.
+
+Use `_` in place of the register to emit only the body. For example,
+`UNROLL! _ IN 0..32 STEP 1 { HASH r0 32 r0; }` writes 32 hashes
+in sequence. Each hash reads the preceding result. The body must
+emit at least one byte. No register is initialized by the directive.
+
+In the addition example each copy costs ten bytes for `CONST` and four for `ADD`. With
+the directory, initial zero and final check the program is 140,015
+bytes. Open **Bytecode** to see the expansion. Each instruction has
+its own work charge and byte position, including for `CODEPOSITION`.
+[Save the assembly and check its P2 schedule](../../demo/README.md#check-a-source-file-and-choose-a-repack).
+
+The disassembler looks for at least three equally spaced word loads
+into the same register with identical bodies. It uses the smallest
+exclusive end that describes those values. It also folds three or
+more identical consecutive instructions into `UNROLL! _ IN 0..N`.
+It keeps the shorthand
+only if reassembly reproduces every byte. Ambiguous patterns can
+stay expanded.
+
+### Raw bytes
+
+The playground provides `RAW! 0x…;` as a tool outside the RegScript
 grammar. It can insert a fragment or supply a whole encoded program.
 A reserved SUCCESS marker at an instruction boundary can authorize the
 whole leaf during the structural scan, even inside an unselected branch.
-The assembler checks the final bytes, including `RAW` fragments, and
+The assembler checks the final bytes, including `RAW!` fragments, and
 rejects scan failures and `SUCCESS` markers. It also rejects some
 encodings that pass the scan, such as an invalid scalar selector in
 a skipped branch. To inspect the effect of a marker, run an unedited

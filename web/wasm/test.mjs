@@ -23,7 +23,7 @@ const examples = await readFixture("examples");
 assert.equal(examples[0].id, "feature-tour");
 
 function checkFeatureTour(assembly, input, finished) {
-  const code = parseAssembly(assembly, true);
+  const {records:code} = parseAssembly(assembly, true);
   const operands = name => code.filter(s => s.op === name).map(s => s.args);
   const modes = (name, field) => new Set(operands(name).map(args => args[field]));
   const covered = new Set(code.map(({op, args}) => op === "TIMELOCK" ? op + " " + args[0] : op));
@@ -73,9 +73,19 @@ const hashlock = await readFixture("hashlock");
 assert.ok(runner.run({program: assemble(hashlock.assembly, hashlock.leafVersion), stream: hex(hashlock.streamHex)}).ok,
   "the published playground hashlock accepts its witness");
 
+const unroll = await readFixture("unroll");
+const expanded = assemble(unroll.assembly, unroll.leafVersion);
+assert.ok(expanded.length > 128 * 1024, "the UNROLL! example crosses the resident program limit");
+const compact = disassemble(expanded, unroll.leafVersion);
+assert.match(compact, /UNROLL! r0 IN 1\.\.20000 STEP 2/);
+assert.deepEqual(assemble(compact, unroll.leafVersion), expanded);
+const sum = runner.debug({program: expanded, stream: hex(unroll.streamHex), leafVersion: unroll.leafVersion}, "end");
+assert.equal(sum.state, "accepted");
+assert.equal(sum.registers[1], "0000000005f5e100", "the first 10,000 odd numbers sum to 100,000,000");
+
 function checkNamedAssembly(name, program, leafVersion) {
   const source = disassemble(program, leafVersion);
-  assert.doesNotMatch(source, /\bRAW\b/, name + " has a named instruction for every opcode");
+  assert.doesNotMatch(source, /\bRAW!/, name + " has a named instruction for every opcode");
   assert.deepEqual(assemble(source, leafVersion), program, name + " disassembly round-trip");
 }
 
@@ -177,7 +187,7 @@ for (const {id} of scan) {
   const program = hex(programHex);
   let source;
   try { source = disassemble(program, leafVersion); }
-  catch { source = "RAW 0x" + programHex + ";"; }
+  catch { source = "RAW! 0x" + programHex + ";"; }
   if (expectedState === "accepted") assert.deepEqual(assemble(source, leafVersion), program, id);
   if (expectedState === "reserved") assert.throws(() => assemble(source, leafVersion), /SUCCESS/, id);
   const input = {program, stream:hex(streamHex), leafVersion};
@@ -251,7 +261,7 @@ assert.ok(copied.ok && !copied.successMarker);
 assert.equal(copied.dispatches, 3);
 
 const block = assemble(`MAIN {
-  IF z"" { CODEBLOCK @data { CONST r0 0x616263 AS @text; } }
+  IF z"" { CODEBLOCK! @data { CONST r0 0x616263 AS @text; } }
   SLICE BYTES r1 PROGRAM @text;
   SLICE BYTES r2 PROGRAM @data[..2];
   VERIFY_EQUAL r1 0x616263;
@@ -390,10 +400,15 @@ for (const {id} of examples.filter(example => example.kind === "introspection"))
   assert.deepEqual(assemble(fixture.assembly, 0xda), input.program, id + " published assembly");
   const result = runner.run(input);
   assert.ok(result.ok && !result.successMarker, id);
+  if (id === "timed-hashlock") assert.equal(result.remaining, 0, "the hashlock accepts on its last tick");
   for (const field of ["witnessBytes", "spent", "remaining", "dispatches", "hashCalls", "hashBlocks"])
     assert.equal(result[field], fixture.expected[field], id + " " + field);
   introspection.set(id, input);
 }
+
+const timed = introspection.get("timed-hashlock");
+failedAt({...timed, context: {...timed.context, sequence: 5}}, "5702"); // TIMELOCK REL_BLOCKS r2
+failedAt({...timed, stream: Buffer.from("citcoin")}, "c1a0"); // VERIFY_EQUAL r1 with the digest
 
 const trigger = introspection.get("introspection-vault-trigger");
 const withdraw = introspection.get("introspection-vault-withdraw");

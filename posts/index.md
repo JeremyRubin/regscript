@@ -20,9 +20,9 @@
 
 - [How Lean checks the RegScript binary](checking-the-regscript-binary.md)
 
-  Two spends leave zero ticks. Only one passes. Follow four bytes of
-  compiled RISC-V code through both decoders, then see how the verifier
-  calls the linked `memcmp` loop and turns zero into success.
+  Two spends leave zero ticks. Only one passes. Follow the proof from
+  the Lean specification to the return register and memory of the
+  compiled RV64 verifier.
 
 - [Prove a wallet spending rule](../web/proving-safety.html)
 
@@ -33,11 +33,6 @@
 
   See why one extra tick can make a spend fail. Then compare the results
   and running times of the different verifiers.
-
-- [What Lean proves about the RegScript verifier](proving-the-regscript-verifier.md)
-
-  A one-byte example from revision `e93dc658` shows how a wallet spending
-  rule transfers to the C verifier.
 
 ## Language design
 

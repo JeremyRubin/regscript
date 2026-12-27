@@ -1,0 +1,9 @@
+MAIN {
+  ADD r1 b0 b0;
+  # Each copy loads the next odd number into r0, from 1 through 19,999.
+  UNROLL! r0 IN 1..20000 STEP 2 {
+    ADD r1 r1 r0;
+  }
+  # The first 10,000 odd numbers sum to 10,000 squared.
+  VERIFY_EQUAL r1 u64be(100000000);
+}

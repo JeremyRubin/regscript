@@ -1,7 +1,22 @@
 // The native textarea owns selection, undo, scrolling and accessibility.
 // Paint just its visible lines so the full signature verifiers stay editable.
+// Highlight and complete partially typed literals without treating the
+// punctuation inside an ASCII string as part of the assembly grammar.
+const typed = /\b(?:[aA][sS][cC][iI][iI]\([ \t]*"(?:[^"\\\r\n]|\\[^\r\n])*"?|[uU]64[bB][eE]\([ \t]*(?:0[xX][\da-fA-F]*|\d*))[ \t]*\)?/.source;
+const literalOrComment = new RegExp("#[^\\r\\n]*|" + typed, "g");
+
+export function maskTypedLiterals(text) {
+  return text.replace(literalOrComment, token => token[0] === "#" ? token : "_".repeat(token.length));
+}
+
 const tokens = {
-  assembly: /(?<hole>‹[^‹›\n]*›)|(?<comment>#[^\n]*)|(?<literal>\b0[xX][\da-fA-F]*\b|\b\d+(?:[cC][uU])?\b)|(?<reg>@[A-Za-z]\w*(?:\.(?:start|end|length))?\b|\b(?:[bcfmrz]\d+|push|pop|stack|i)\b)|(?<op>\b[A-Z][A-Z\d_|]*\b)/g,
+  assembly: new RegExp(
+    String.raw`(?<hole>‹[^‹›\n]*›)|` +
+    String.raw`(?<comment>#[^\n]*)|` +
+    String.raw`(?<literal>${typed}|\b0[xX][\da-fA-F]*\b|\b\d+(?:[cC][uU])?\b)|` +
+    String.raw`(?<reg>@[A-Za-z]\w*(?:\.(?:start|end|length|pages))?\b|\bPROGRAM\.(?:length|pages)\b|\b(?:[bcfmrz]\d+|push|pop|stack|i)\b)|` +
+    String.raw`(?<directive>\b[A-Za-z][A-Za-z\d_]*!)|` +
+    String.raw`(?<op>\b[A-Z][A-Z\d_|]*\b)`, "g"),
   gsr: /(?<comment>#[^\n]*)|(?<literal>\b0x[\da-f]+\b|\b\d+\b)|(?<reg>(?<=\bOP_MACRO\s|\bOP_CALLMACRO\s)\w+)|(?<op>\bOP_[A-Z0-9]+\b)/gi,
   simplicity: /(?<comment>\/\/[^\n]*)|(?<literal>\b0x[\da-fA-F]+\b|\b\d+\b|"[^"\n]*")|(?<reg>\b(?:jet|witness)::\w+|\bu\d+\b|\b(?:bool|Ctx8|Signature|Option|Either|List)\b)|(?<op>\b(?:fn|let|type|match|true|false|simc|Some|None|Left|Right|assert|panic|array_fold|fold|for_while|unwrap(?:_left|_right)?)\b)/g,
 };

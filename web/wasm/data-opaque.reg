@@ -1,6 +1,6 @@
 MAIN {
   # The scanner skips this payload, including the f0 byte.
-  DATA @fragment 0xf05211;
+  DATA! @fragment 0xf05211;
   SLICE BYTES r1 PROGRAM @fragment;
 
   # Change the expected bytes to see this check fail.

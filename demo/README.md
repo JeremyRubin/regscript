@@ -138,10 +138,14 @@ if alternative is not None:
 
 The result retains a reference to the decoded bytes. The search needs
 no witness examples and runs only when explicitly requested. For a
-possible or proven conflict involving matches it first tries page-local
-compression of the **same leaf**. For zero-argument routines it can
-also split pairs of batched calls to remove a late terminator read,
-or group independent bodies by last call position and update their IDs.
+possible or proven conflict involving matches it first tries two encodings
+of the **same leaf**. `min6` sets stock Zstd’s `minMatch` to 6, which
+can avoid a short copy that keeps an entire page live. The 16 KiB search
+window stays the same. `local` restricts copies to their own 2 KiB page.
+
+For zero-argument routines the search can also split pairs of batched
+calls to remove a late terminator read, or group independent bodies by
+last call position and update their IDs.
 
 Each returned item is shorter than its decoded program and decodes
 with the proposed tape. The candidate has its own **yes** for all
@@ -187,14 +191,17 @@ node demo/schedule.mjs check trial.reg
 ```
 
 Repacking writes new, canonical assembly. It can change labels and
-discard comments. The tool reassembles the output and checks every
-byte against the chosen layout before creating the file. It refuses to
-overwrite an existing file. Normal assembly and disassembly never call
-the optimizer. Review the new leaf before funding it.
+discards comments and source-only `ASSERT!` checks. Reapply any
+layout checks you need on the new leaf. The tool reassembles the
+output and checks every byte against the chosen layout before
+creating the file. It refuses to overwrite an existing file.
+Normal assembly and disassembly never call the optimizer. Review the
+new leaf before funding it.
 
-If `local` is offered, keep the original assembly and write the binary
-program item (including its selector and tape) with
-`node demo/schedule.mjs encode program.reg trial.bin --using local`.
+If `min6` or `local` is offered, keep the original assembly and write
+the binary program item, including its selector and tape. For example,
+`node demo/schedule.mjs encode program.reg trial.bin --using min6`
+writes the checked Zstd alternative.
 
 ### Laying out a large program
 

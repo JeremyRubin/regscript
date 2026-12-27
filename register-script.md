@@ -105,6 +105,12 @@ routines. The final block, `MAIN`, is the entry point. Enclose blocks
 in braces. Use a semicolon after each ordinary instruction, each
 `CALL` and each declaration without a body.
 
+A trailing `!` marks an **assembler directive**. The assembler resolves
+`CODEBLOCK!` labels and expands `DATA!` and `DEADCODE!` into ordinary
+instructions. The directives have no opcodes of their own. Instructions
+such as `REPEAT` and declarations such as `BUDGET` and `ROUTINE` keep
+their plain names.
+
 Mnemonics and register names are case-insensitive. Whitespace
 separates tokens and can include newlines. A comment starts with
 `#` and runs to the end of the line.
@@ -128,9 +134,9 @@ definition  = nonempty | "=" previous-routine-id ";"
 block       = "{" {statement} "}"
 nonempty    = "{" statement {statement} "}"
 statement   = instruction ";"
-            | "DATA" label hex ";"
-            | "DEADCODE" label nonempty
-            | "CODEBLOCK" label nonempty
+            | "DATA!" label hex ";"
+            | "DEADCODE!" label nonempty
+            | "CODEBLOCK!" label nonempty
             | "IF" word-source block ["ELSE" block]
             | "REPEAT" "(" "0..=" last ")" nonempty
             | "CALL" routine-id arguments call-mode ";"
@@ -143,7 +149,7 @@ call-mode   = "CLOBBER" | "RESTORE"
 ```
 
 The `nonempty` rule requires at least one statement in a routine
-body, `CODEBLOCK`, `DEADCODE` or `REPEAT`. The `MAIN` block and either arm of
+body, `CODEBLOCK!`, `DEADCODE!` or `REPEAT`. The `MAIN` block and either arm of
 an `IF` can be empty. The `instruction` rule covers ordinary
 instructions from the [instruction tables](#instructions). The
 grammar lists calls and block forms separately. See
@@ -156,10 +162,15 @@ and unselected branches. A disassembler can still display such
 programs and identify the marker. The [consensus rule for
 `SUCCESS`](#scan-for-success) applies to the encoded program.
 
-The playground provides `RAW hex;` as a tool for inserting bytes or
-supplying an entire encoded program. This directive is outside the
-RegScript grammar. The playground checks the final bytes and can
-apply stricter diagnostics than the consensus scan.
+The [playground](web/editor/reference.md#assembler-directives)
+provides three additional directives outside this grammar. `UNROLL!`
+generates repeated instructions at assembly time. `ASSERT!` checks
+the final layout without emitting bytes. `RAW!` inserts
+bytes or supplies an entire encoded program. The playground also
+accepts [typed byte literals](web/editor/reference.md#byte-literals)
+as shorthand for hex. The playground checks
+the final bytes and can apply stricter diagnostics than the
+consensus scan.
 
 ### Tokens and operand types
 
@@ -232,7 +243,7 @@ such as `bytes[i]`, `m0[2]` or `@data[0..8]` are literal.
 | `byte-unit` | `bytes` or `bytes[i]`. |
 | `program-offset` | An unsigned 22-bit byte offset, a label naming its start, or a numeric label property. |
 | `program-length` | A byte count from 1 through 520, given as a number or a numeric label property. |
-| `program-range` | A label on a `CODEBLOCK` or the payload of `CONST`, `DATA` or `DEADCODE`, optionally followed by a half-open byte range. For example, `@data[2..5]` selects bytes 2, 3 and 4. |
+| `program-range` | A label on a `CODEBLOCK!` or the payload of `CONST`, `DATA!` or `DEADCODE!`, optionally followed by a half-open byte range. For example, `@data[2..5]` selects bytes 2, 3 and 4. |
 | `vector` | Zero or more scalar or `pop(m0):N` operands, with at most 64 expanded segments. |
 | `equality-source` | A scalar or a hex literal of 0–255 bytes. |
 | `word-format` | `scriptnum`, `ule` or `ube`. |
@@ -774,7 +785,7 @@ MAIN { SLICE BYTES r0 PROGRAM 0 5; }    # 00 30 8f 00 05
 <a id="op-codeblock"></a>
 
 `CONST … AS @name` names just the literal payload, beginning immediately
-after the length field. `CODEBLOCK @name { … }` names the encoded bytes of
+after the length field. `CODEBLOCK! @name { … }` names the encoded bytes of
 one or more complete statements in main or a routine. Blocks can nest.
 Wrapping an `IF`, `REPEAT` or `BATCH` includes its header and entire body.
 For a batch this includes the terminator.
@@ -799,7 +810,7 @@ may fall inside instructions. Here `@step` names the five bytes
 
 ```text
 MAIN {
-    CODEBLOCK @step {
+    CODEBLOCK! @step {
         READ r0 32;
         HASH r1 32 r0;
     }
@@ -827,14 +838,14 @@ once. Check range bounds against this final layout.
 The bytes preserve only the offset and length. The reference
 disassembler generates names such as `@label_1` in order of first
 reference. It can name a literal payload with `AS` or wrap complete
-statements in a `CODEBLOCK`. Relative ranges identify bytes within
+statements in a `CODEBLOCK!`. Relative ranges identify bytes within
 instructions. Overlapping reads can share a block. Directory reads,
 reads spanning multiple bodies and references that would change the
 encoded bytes on reassembly keep numeric operands.
 
 ##### Embedding data
 
-`DATA @name 0x…;` is assembly shorthand for
+`DATA! @name 0x…;` is assembly shorthand for
 `IF z"" { CONST r0 0x… AS @name; }`. The label covers only the
 literal bytes. The expansion counts as an ordinary `IF` for nesting,
 size and work limits. Reaching it costs one dispatch tick and leaves
@@ -849,7 +860,7 @@ would signal `SUCCESS`.
 
 ```text
 MAIN {
-    DATA @fragment 0xf05211;
+    DATA! @fragment 0xf05211;
     SLICE BYTES r1 PROGRAM @fragment;
     VERIFY_EQUAL r1 0xf05211;
 }
@@ -859,17 +870,17 @@ The payload must fit in its enclosing body and the program. It can
 exceed 520 bytes because each read copies only the selected range.
 For a 700-byte payload, read `@fragment[..520]` and `@fragment[520..]`.
 
-`DEADCODE @name { … }` lets the author write the payload as instructions.
+`DEADCODE! @name { … }` lets the author write the payload as instructions.
 The assembler encodes the statements using the surrounding declarations
-and final program offsets, then embeds those bytes exactly as `DATA`.
+and final program offsets, then embeds those bytes exactly as `DATA!`.
 For example, the following program reads just one witness byte. The
-second check occupies five bytes, equivalent to `DATA @check 0x0101c181bb;`.
+second check occupies five bytes, equivalent to `DATA! @check 0x0101c181bb;`.
 
 ```text
 MAIN {
     READ r0 1;
     VERIFY_EQUAL r0 0xaa;
-    DEADCODE @check {
+    DEADCODE! @check {
         READ r1 1;
         VERIFY_EQUAL r1 0xbb;
     }
@@ -878,14 +889,14 @@ MAIN {
 
 The reference assembler checks the enclosed instructions in their
 original context. The current program's scan skips the entire payload.
-By contrast, wrapping instructions in a `CODEBLOCK` inside `IF z""`
+Wrapping instructions in a `CODEBLOCK!` inside `IF z""`
 leaves them visible to the scan. A successor that exposes the bytes
 as instructions must pass its own scan. Offsets in the copied bytes
 still refer to their original numeric positions.
 
 The bytes do not record the author's choice of directive or label.
 The reference disassembler shows this exact skipped literal pattern
-as `DATA` with generated names such as `@data_1`.
+as `DATA!` with generated names such as `@data_1`.
 
 #### Arithmetic and comparisons
 
@@ -2191,58 +2202,13 @@ values, directory data and scan scratch space are additional storage.
 
 ## Verification
 
-The [Lean capacity proof](lean/RegScript/PageSchedule.lean) applies to
-any number of slots. For a fixed execution, the [trace proof](lean/RegScript/ExecutionTrace.lean)
-gives one sequence of reads that works for every schedule. A stale
-read can cause rejection. It cannot change a branch or the value of
-a register in a successful run. The [combined proof](lean/RegScript/ExecutionSchedule.lean)
-takes the later of each page's last match and execution use. For
-fixed P2 blocks that already decode, a successful execution with
-in-range reads fits exactly when the capacity criterion holds.
+Register Script has a formal specification in Lean. At revision
+`837759d68`, Lean proves that both the C source model and the compiled
+RISC-V verifier return the specified verdict and work totals.
+The proofs assume the node supplies the required memory and services.
+[Follow a six-block hashlock through both proofs](posts/checking-the-regscript-binary.md).
 
-[Repacking a successful spend](lean/RegScript/ScheduledRepack.lean)
-with the greedy choices preserves the physical witness size. Provided
-the replacement misses the raw commitment, the same leaf authenticates
-and [every transaction receipt](lean/RegScript/ScheduledTransactionRepack.lean)
-and both final balances are unchanged. This property imposes no
-choice of encoder on consensus.
-[Reference tests](demo/test_page_schedule.py) · [Funded examples](lean/check_scheduled.py)
-
-The [Lean interpreter](lean/RegScript/ReleaseInterpreter.lean) models
-directory signatures, nested calls and program-wide cursors. The
-[call proofs](lean/RegScript/ReleaseCalls.lean) cover the target order,
-register restoration and inherited loop context. The
-[batch replay proof](lean/RegScript/ReleaseBatch.lean) compares a second
-pass over the records with execution of the decoded list. The
-[storage bound](lean/RegScript/CSource/Directory/CursorStorage.lean)
-accounts for cursor ages separately from memory slots.
-
-The [verifier theorems](lean/RegScript/CSourceReleaseVerifier.lean)
-compare the source models of `rs_verify` and `rs_verify_pooled` with
-the interpreter, including [receipt accounting](lean/RegScript/CSourceReleaseAccounting.lean).
-The [coverage notes](lean/README.md#coverage-of-the-current-release)
-describe the checks and their assumptions.
-
-The [host proof](lean/RegScript/Scheduled.lean) tries raw authentication
-first and carries the original item length into pooled verification.
-The C verifier takes decoded bytes in memory. For P2 the host checks
-execution reads separately. The [transaction proof](lean/RegScript/ScheduledPool.lean)
-uses authenticated declarations and physical witnesses to reserve
-work. Every successful transaction leaves exactly the reserved ticks
-less the sum of the input receipts. Unused ticks give no block refund.
-The source models assume backed, disjoint ABI objects, a resident
-workspace with available storage and matching host services.
-[Decoder verification](p2mr-program-compression.md#verification) ·
-[Current proof scope and build](lean/README.md#coverage-of-the-current-release) ·
-[What the proofs trust](lean/PROOF_TRUST.md)
-
-Revision `e93dc658` also has a wallet-level proof for its historical
-HASH160 key-hash template. For every 20-byte key hash, acceptance
-requires a matching public key and a signature over the authenticated
-input digest. Bitcoin's surrounding validation supplies spent
-outputs and checks transaction and block validity.
-[Opcode coverage](interpreter/proofs/README.md#historical-opcode-coverage) ·
-[Wallet safety theorems](lean/README.md#what-the-theorems-establish)
+[![The Lean program generates the C verifier. The C source model and the compiled RISC-V instructions are each checked against the same Lean specification.](posts/regscript-verifier-proof.svg)](posts/checking-the-regscript-binary.md#proof-map)
 
 ## Reference Implementation and Test Vectors
 

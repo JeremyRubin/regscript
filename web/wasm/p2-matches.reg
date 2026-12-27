@@ -1,0 +1,31 @@
+# Sum the numbers 1 through 20,000 in two stages.
+BUDGET 30000CU;
+
+ROUTINE f0() RETURNS () {
+  # MAIN calls this routine from page 64, so keep pages 0 through 62.
+  CODEBLOCK! @hot {
+    ADD r1 b0 b1;
+    UNROLL! r0 IN 2..9217 { ADD r1 r1 r0; }
+  }
+  ASSERT! @hot.pages == 63;
+}
+
+ROUTINE f1() RETURNS () {
+  # No call needs page 63. A Zstd copy can still keep it live.
+  CODEBLOCK! @cold {
+    UNROLL! _ IN 0..200 { CONST r1 ascii("reserved"); }
+    CONST r1 ascii("This routine never runs, but Zstd copies PAGE.");
+  }
+  ASSERT! @cold.pages == 1;
+  ASSERT! @cold.end == 131072;
+}
+
+MAIN {
+  CALL f0 EXEC CLOBBER;
+  READ r2 5;
+  VERIFY_EQUAL r2 ascii("PAGE!");
+
+  # After f0 returns, execution only moves forward.
+  UNROLL! r0 IN 9217..20001 { ADD r1 r1 r0; }
+  VERIFY_EQUAL r1 u64be(200010000);
+}

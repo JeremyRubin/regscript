@@ -27,6 +27,7 @@ MAIN {
     ${fill(508).repeat(3)}${fill(504)}
     ${batch}
     CONST r0 0x;
+    ASSERT! PROGRAM.pages == 65;
 }`;
     writeFileSync(input, source);
     const original = assemble(source);
@@ -39,6 +40,7 @@ MAIN {
     const repack = target => run("repack", input, target, "--using", "split");
     const result = repack(output);
     assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /drops comments and ASSERT! checks/);
     const expected = assemble(source.replace(batch, "CALL f0 EXEC CLOBBER; CALL f1 EXEC CLOBBER;"));
     assert.deepEqual(assemble(readFileSync(output, "utf8")), expected);
     assert.notDeepEqual(expected, original);

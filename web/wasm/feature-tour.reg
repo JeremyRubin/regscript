@@ -91,9 +91,9 @@ MAIN {
   # Rebuild an edit from its header, payload and store instruction.
   # The earlier COUNT left age 1 in r1. @word names just the two literal bytes.
   BREAD r5 m4 r1; VERIFY_EQUAL r5 0x0000;
-  CODEBLOCK @edit {
-    CODEBLOCK @load { CONST r5 0xcafe AS @word; }
-    CODEBLOCK @put  { BWRITE m4 1 r5; }
+  CODEBLOCK! @edit {
+    CODEBLOCK! @load { CONST r5 0xcafe AS @word; }
+    CODEBLOCK! @put  { BWRITE m4 1 r5; }
   }
   SLICE BYTES r6 PROGRAM @load[..2]; VERIFY_EQUAL r6 0x2502;
   SLICE BYTES r7 PROGRAM @word; VERIFY_EQUAL r7 m4[1];
@@ -106,7 +106,7 @@ MAIN {
   WRITE m5 r0; BREAD r6 m5 long:0; VERIFY_EQUAL r6 r0;
   BREAD r6 m5 64; VERIFY_EQUAL r6 b0;
 
-  CODEBLOCK @tail {
+  CODEBLOCK! @tail {
     # Pass 2a in r0, keeping the caller's 03 in r0 on return.
     PUSH m2 r0; CONST r0 0x03;
     CALL f4 ARGS c0 RESTORE;
@@ -162,8 +162,8 @@ MAIN {
     SLICE BYTES r4 r10 0 2; VERIFY_EQUAL r4 0x001e;
     CALL f3 EXEC RESTORE;  # Inspect r14 to see the full TapLeaf hash.
 
-    # RAW embeds the three bytes of MOVE r0 r0.
-    RAW 0xb01500;
+    # RAW! embeds the three bytes of MOVE r0 r0.
+    RAW! 0xb01500;
     LOADCURVE P-521;
     # An explicit domain has six fields, p, a, b, Gx, Gy and n.
     LOADCURVE EXPLICIT 0x11 0x02 0x02 0x00 0x06 0x13;

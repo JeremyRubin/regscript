@@ -9,6 +9,7 @@
   <script src="theme.js"></script>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="playground.css">
+  <link rel="stylesheet" href="schedule.css">
   <link rel="stylesheet" href="completion.css">
   <script type="module" src="site-shell.mjs"></script>
   <script type="module" src="playground.mjs"></script>
@@ -38,10 +39,11 @@
       </section>
     </div>
     <div class="desk">
-      <section class="editor-card" aria-label="Script editor">
+      <section class="editor-card" id="script-editor" aria-label="Script editor">
         <div class="editor-bar"><div class="views" role="group" aria-label="Editor view">
           <button id="transaction-tab" aria-pressed="false" type="button" hidden>Transaction</button>
           <button id="assembly-tab" aria-pressed="true" type="button">RegScript</button>
+          <button id="preview-tab" aria-pressed="false" type="button" hidden>Preview</button>
           <button id="byte-tab" aria-pressed="false" type="button">Bytecode</button>
           <button id="gsr-tab" aria-pressed="false" type="button" title="GSR Equivalent">GSR</button>
           <button id="simplicity-tab" aria-pressed="false" type="button" title="Simplicity Equivalent">Simplicity</button>
@@ -55,7 +57,25 @@
             <textarea id="source" aria-label="Register Script assembly" aria-describedby="diagnostic" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" disabled></textarea>
           </div>
         </div>
-        <div id="byte-pane" hidden><label class="sr-only" for="bytecode">Decoded program bytecode in hexadecimal</label><textarea id="bytecode" readonly spellcheck="false"></textarea></div>
+        <div id="preview-pane" hidden>
+          <div class="preview-note">
+            <div><strong id="preview-title"></strong><p id="preview-note"></p></div>
+            <a href="#scheduling" id="preview-compare">Compare schedules ↓</a>
+          </div>
+          <div id="preview-encoding" hidden>
+            <span id="preview-stats"></span>
+            <button type="button" id="preview-toggle" class="small-action" aria-controls="preview-assembly preview-hex">Show hex</button>
+          </div>
+          <div id="preview-assembly" class="code-editor" hidden>
+            <pre class="gutter" aria-hidden="true"><span></span></pre>
+            <div class="input-area">
+              <pre class="highlight" aria-hidden="true"><span></span></pre>
+              <textarea id="preview-source" aria-label="RegScript assembly preview" readonly spellcheck="false" wrap="off"></textarea>
+            </div>
+          </div>
+          <textarea class="hex-view" id="preview-hex" aria-label="Encoded ZSTD-P2 program item in hexadecimal" readonly spellcheck="false" hidden></textarea>
+        </div>
+        <div id="byte-pane" hidden><label class="sr-only" for="bytecode">Decoded program bytecode in hexadecimal</label><textarea class="hex-view" id="bytecode" readonly spellcheck="false"></textarea></div>
         <div id="gsr-pane" class="code-editor" hidden>
           <pre class="gutter" aria-hidden="true"><span></span></pre>
           <div class="input-area">
@@ -82,7 +102,7 @@
       </section>
       <aside class="side-panels">
         <section class="result-card" aria-labelledby="result-title">
-          <p class="field-label">Execution result</p>
+          <p class="field-label" id="execution-label">Execution result</p>
           <h2 id="result-title" aria-live="polite">Loading…</h2><p id="result-note" aria-live="polite">Preparing the interpreter.</p>
           <div class="work-meter" role="img" aria-label="Work use unavailable"><i></i></div>
           <dl class="result-stats">
@@ -93,6 +113,7 @@
             <div><dt>Compression blocks</dt><dd id="blocks">—</dd></div>
             <div><dt>Serialized witness</dt><dd id="witness">—</dd></div>
           </dl>
+          <a id="schedule-link" href="#scheduling" hidden></a>
         </section>
         <section id="debug-panel" class="debug-card" aria-label="Step-by-step debugger" hidden>
           <div class="debug-heading"><p class="field-label">Debugger</p><button type="button" id="debug-close" aria-label="Close debugger">Close</button></div>
@@ -120,6 +141,97 @@
         </section>
       </aside>
     </div>
+    <details id="scheduling" hidden>
+      <summary><span>Scheduling</span><strong id="schedule-verdict" role="status"></strong><span id="schedule-meta"></span></summary>
+      <div class="schedule-content">
+        <div id="schedule-examples" role="group" aria-label="ZSTD-P2 examples"><span class="field-label">ZSTD-P2 examples</span></div>
+        <section id="schedule-comparison" aria-label="Compare the editor with the preview" hidden>
+          <div id="schedule-views" role="group" aria-label="Choose which schedule to inspect">
+            <button type="button" id="schedule-before" aria-pressed="true"><strong>Original</strong><span></span></button>
+            <button type="button" id="schedule-after" aria-pressed="false"><strong>Preview</strong><span></span></button>
+          </div>
+        </section>
+        <div class="schedule-intro">
+          <div aria-live="polite">
+            <h2 id="schedule-title"></h2>
+            <p id="schedule-explanation"></p>
+          </div>
+          <div id="schedule-action" hidden>
+            <button type="button" id="schedule-try" class="button primary" aria-describedby="schedule-hint">Preview an alternative</button>
+            <p id="schedule-hint"></p>
+          </div>
+        </div>
+        <p id="schedule-search" role="status" hidden></p>
+        <div id="schedule-detail" hidden>
+          <div class="schedule-toolbar">
+            <h3>Step through decoding</h3>
+            <span id="schedule-size"></span>
+          </div>
+          <div class="schedule-slider">
+            <label for="schedule-arrival">Load page <output id="schedule-position" for="schedule-arrival"></output></label>
+            <button id="schedule-prev" type="button" aria-label="Previous page">−</button>
+            <input id="schedule-arrival" type="range" min="0" step="1">
+            <button id="schedule-next" type="button" aria-label="Next page">+</button>
+            <button type="button" id="schedule-jump"></button>
+          </div>
+          <div class="schedule-grid">
+            <div>
+              <div class="schedule-load">
+                <h3 id="schedule-at"></h3>
+                <button type="button" id="schedule-toggle" aria-controls="schedule-slots schedule-history">View page lifetimes</button>
+              </div>
+              <div id="schedule-slots">
+                <p>Each square holds one 2 KiB page. Select a page to see why it’s still needed. Faded pages can go.</p>
+                <div id="schedule-cells" role="group" aria-label="64 memory slots before this page loads"></div>
+              </div>
+              <div id="schedule-history" hidden>
+                <p>Read each row from left to right. Every bar crossing the dashed line needs a slot when the selected page loads. Select a row to inspect it.</p>
+                <div class="schedule-axis" aria-hidden="true"><span>Page</span><span>Page being loaded →</span></div>
+                <div class="schedule-scroll">
+                  <div id="schedule-plot">
+                    <div id="schedule-labels" aria-hidden="true"></div>
+                    <svg id="schedule-chart" preserveAspectRatio="none" aria-hidden="true"></svg>
+                  </div>
+                </div>
+              </div>
+              <div id="schedule-outcome" aria-live="polite">
+                <strong id="schedule-count"></strong>
+                <span id="schedule-move"></span>
+              </div>
+            </div>
+            <div class="schedule-inspector">
+              <h3>Why keep these pages?</h3>
+              <dl class="schedule-key">
+                <div><dt><i class="execution"></i><button type="button" id="schedule-execution-pick" title="Inspect the next page needed only by execution">Execution only</button></dt><dd id="schedule-execution"></dd></div>
+                <div><dt><i class="matches"></i><button type="button" id="schedule-matches-pick" title="Inspect the next page needed only by Zstd">Zstd only</button></dt><dd id="schedule-matches"></dd></div>
+                <div><dt><i class="both"></i><button type="button" id="schedule-both-pick" title="Inspect the next page needed by both">Both</button></dt><dd id="schedule-both"></dd></div>
+                <div><dt><i class="incoming"></i>New page</dt><dd>1</dd></div>
+              </dl>
+              <div class="schedule-pick"><label for="schedule-page">Inspect page</label><input id="schedule-page" type="number" min="0" step="1"></div>
+              <div aria-live="polite">
+                <p id="schedule-reason"></p>
+                <div id="schedule-read"></div>
+              </div>
+            </div>
+          </div>
+          <section id="schedule-export" aria-labelledby="schedule-use" hidden>
+            <div>
+              <h3 id="schedule-use"></h3>
+              <p id="schedule-format"></p>
+            </div>
+            <a class="button" id="schedule-editor" href="#script-editor">View in editor ↑</a>
+            <button class="button" type="button" id="schedule-save" aria-describedby="schedule-format"></button>
+          </section>
+          <p id="schedule-scope"></p>
+          <details class="schedule-help">
+            <summary>What does GoodSchedule check?</summary>
+            <p>Run script tests one spend with the decoded program. GoodSchedule asks whether every successful spend can use the same replacement tape with the chosen Zstd matches. Each new page after the first 64 needs a slot. The tape records which slot to reuse. An older page can leave only after both the interpreter and the decoder finish using it.</p>
+            <p>The chart counts from page zero. A No uses reads confirmed by a successful example at build time. For edited bytes the analysis considers possible paths, so a potential overflow can remain Uncertain.</p>
+            <p>Encoded size includes the selector and replacement tape (<span id="schedule-tape"></span>). A compressed program must be smaller than the decoded program. Check the spend’s budget and the 16× expansion limit against its full serialized witness.</p>
+          </details>
+        </div>
+      </div>
+    </details>
     <section class="context-card encoding-sizes" id="encoding-sizes" hidden>
       <div class="encoding-scroll" role="region" aria-label="Witness size breakdown" tabindex="0">
       <table><caption>Built-in example · encoded bytes before budget padding</caption>
@@ -146,7 +258,8 @@
       </details>
       <details class="fold"><summary>Assembly help</summary>
         <p>End each instruction with <code>;</code> and wrap groups of instructions in braces. Use spaces, commas, or line breaks between operands. Registers run from <code>r0</code> through <code>r14</code>. Start a comment with <code>#</code>.</p>
-        <p>Type part of an instruction and press <kbd>Tab</kbd> to complete it. Open <strong>Suggestions</strong> or press <kbd>Ctrl+Space</kbd> for operand help. Use the arrow keys to choose a suggestion and <kbd>Escape</kbd> to dismiss it.</p>
+        <p>A trailing <code>!</code> marks an <a href="guide/text/web/editor/reference.html#assembler-directives">assembler directive</a>. For example, <a href="?example=unroll"><code>UNROLL!</code></a> writes out each copy of a block. The verifier executes <code>REPEAT</code> as a loop.</p>
+        <p>Type part of a mnemonic and press <kbd>Tab</kbd> to complete it. Open <strong>Suggestions</strong> or press <kbd>Ctrl+Space</kbd> for operand help. Use the arrow keys to choose a suggestion and <kbd>Escape</kbd> to dismiss it.</p>
         <p><strong>Debug script</strong> pauses before the first instruction. Select <strong>Step</strong> to execute the highlighted line, <strong>Back</strong> to revisit a step, <strong>Run 1/s</strong> to advance once per second, or <strong>Finish</strong> to see the final state immediately.</p>
         <p>Try the <a href="?example=hashlock">three-instruction hashlock</a>. Change one witness byte and step through the final comparison.</p>
         <p><a href="guide/text/web/editor/reference.html">Assembly reference</a> · <a href="guide/text/register-script.html">Instruction specification</a></p>

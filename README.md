@@ -110,8 +110,8 @@ to the same instruction must authorize different actions. The BIP
 ## Lean proof system
 
 [How Lean checks the RegScript binary](posts/checking-the-regscript-binary.md)
-follows a seven-byte program from the draft rules through generated C
-to the return register of the linked RISC-V verifier.
+follows a six-block hashlock from the spending rules through generated
+C to the return register of the compiled RISC-V verifier.
 
 The [SIGHASH receipt theorem](lean/RegScript/CSighashReceipt.lean)
 covers a two-instruction program that compares the digest with a literal.
@@ -154,10 +154,9 @@ The reference host checks compact Zstd decoding and scheduled VM reads.
 [Decoder proofs](lean/RegScript/ZstdNativeDecode.lean) ·
 [What the proofs trust](lean/PROOF_TRUST.md)
 
-The historical revision `e93dc658` includes a wallet proof that a
-key-hash spend requires a matching public key and signature over the
-transaction digest. [Signed template walkthrough](https://jeremyrubin.github.io/regscript/proving-safety.html#certificate) ·
-[Historical verifier proof](posts/proving-the-regscript-verifier.md)
+The [wallet proof at revision `e93dc658`](https://jeremyrubin.github.io/regscript/proving-safety.html#certificate)
+shows that a key-hash spend requires a matching public key and signature
+over the transaction digest.
 
 ## Transaction introspection costs
 

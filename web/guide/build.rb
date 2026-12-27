@@ -121,7 +121,7 @@ class DraftGuide
     definitions = doc.root.children.flat_map { |node| definition_links(node) }.to_h
     doc.root.children.each do |node|
       next unless node.type == :codeblock && node.attr['class'] == 'language-regscript'
-      listing = CGI.escapeHTML(node.value).gsub(/^( +)([A-Z_]+)\b/) do
+      listing = CGI.escapeHTML(node.value).gsub(/^( +)([A-Z_]+\b!?)/) do
         indent, mnemonic = Regexp.last_match.captures
         link = definitions.fetch(mnemonic)
         href = CGI.escapeHTML(link.fetch('href'))

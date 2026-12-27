@@ -1,6 +1,6 @@
 MAIN {
   # The block ends with the program, so this read includes itself.
-  CODEBLOCK @quine {
+  CODEBLOCK! @quine {
     # The witness opens the spent outpoint, value and script hashes.
     READ r0 32;
     READ r1 8;

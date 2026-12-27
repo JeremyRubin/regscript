@@ -1,0 +1,18 @@
+ROUTINE f0() RETURNS () {
+  # A call from page 64 would need all 64 earlier pages.
+  UNROLL! r0 IN 0..13106 {}
+  CONST r0 ascii("unused");
+}
+MAIN {
+  CODEBLOCK! @gate {
+    LOAD32 r1;
+    NUMEQUAL r2 r1 b0;
+    VERIFY r2;
+  }
+  ASSERT! @gate.start == 131072;
+
+  # Only zero passes VERIFY. The scheduler still considers both arms.
+  IF r1 {
+    CALL f0 EXEC CLOBBER;
+  }
+}

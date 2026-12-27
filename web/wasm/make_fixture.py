@@ -7,6 +7,8 @@ from pathlib import Path
 from sample_common import DEQUE_LEAF_VERSION, assemble_program, signed_sample, spending_tx, txout
 from curves.fixture_signer import bip340
 
+import compact_zstd
+from schedule_samples import schedule_samples
 import introspection_samples
 import lightning_samples
 import policy_samples
@@ -134,13 +136,13 @@ EMBEDDED_EXAMPLES = [
     ("deadcode", "aa", "1 · Store a second check", "Step through the program to see why the witness needs only aa. Try appending bb."),
     ("deadcode-active", "aabb", "2 · Activate the second check", "The same five bytes now run in ELSE. Remove bb from the witness and run again."),
     ("deadcode-switch", "aa", "3 · Build the successor", "Step past JOIN and compare r5 with the bytes of the active program."),
-    ("data-opaque", "", "4 · Read opaque bytes", "The byte f0 normally signals SUCCESS. Watch SLICE copy it from DATA into r1."),
+    ("data-opaque", "", "4 · Read opaque bytes", "The byte f0 normally signals SUCCESS. Watch SLICE copy it from DATA! into r1."),
     ("deadcode-scanned", "aa", "5 · Toggle a scanned branch", 'Change IF z"" to IF b1 and the witness to aabb. Only one program byte changes.'),
 ]
 
 # These examples teach the language or exercise a scanner or host rule.
 # They are useful in the playground without ranking them as spending policies.
-UNRANKED_GROUPS = {"Getting started", "Embedded programs", "Structural scan vectors", "Delegation", "Curve conformance"}
+UNRANKED_GROUPS = {"Getting started", "ZSTD-P2", "Embedded programs", "Structural scan vectors", "Delegation", "Curve conformance"}
 
 
 def write_json(path, data):
@@ -155,6 +157,13 @@ def feature_tour():
     # Three numbers, a leaf with two siblings, one outer sibling and the signature.
     stream = bytes.fromhex("012a0200000003") + bytes(range(64)) + signature
     return dict(signed_sample({}, program, stream, tx, None), assembly=source)
+
+
+def timed_hashlock():
+    source = Path(__file__).with_name("timed-hashlock.reg").read_text()
+    program = assemble_program(source)
+    tx = spending_tx(program, (), bytes(36), 100000, txout(99000, b"\x51"), sequence=6)
+    return dict(signed_sample({}, program, b"bitcoin", tx, 20), assembly=source)
 
 
 def build(directory):
@@ -174,10 +183,21 @@ def build(directory):
                  "  VERIFY_EQUAL r1 0x6b88c087247aa2f07ee1c5956b8e1a9f4c7f892a70e324f1bb3d161e05ca107b;\n}",
     ))
     write_json(directory / "feature-tour.json", feature_tour())
+    write_json(directory / "timed-hashlock.json", timed_hashlock())
+    unroll = Path(__file__).with_name("unroll.reg").read_text()
+    write_json(directory / "unroll.json", dict(
+        streamHex="", leafVersion=DEQUE_LEAF_VERSION,
+        assembly=unroll, scheduling=dict(bodyHex=compact_zstd.encode(assemble_program(unroll)).hex()),
+    ))
     entries = [dict(id="feature-tour", group="Getting started", doc="web/editor/reference", kind="signed",
                     label="RegScript feature tour", description="Follow 2a through the instructions, rebuild the program’s TapLeaf hash and verify a signed spend."),
                dict(id="hashlock", group="Getting started", doc="web/editor/reference", kind="local",
-                    label="SHA-256 hashlock", description="A three-instruction program that checks the hash of seven bytes.")]
+                    label="SHA-256 hashlock", description="A three-instruction program that checks the hash of seven bytes."),
+               dict(id="timed-hashlock", group="Getting started", doc="web/editor/reference", kind="introspection",
+                    regscriptOnly=True, label="Six-block hashlock",
+                    description="The input specifies a six-block delay. With “bitcoin” the hash check spends the last tick. Change the first witness byte from 62 to 63 and try again."),
+               dict(id="unroll", group="Getting started", doc="web/editor/reference", kind="local", regscriptOnly=True,
+                    label="Unroll 10,000 additions", description="Sum the first 10,000 odd numbers. Open Bytecode to see how UNROLL! expands this short source beyond 128 KiB.")]
     for group, documents in GROUPS:
         if group == "Transaction introspection":
             for key, stream, label, description in EMBEDDED_EXAMPLES:
@@ -206,6 +226,10 @@ def build(directory):
                     kind = "introspection"
                 entries.append(dict(id=key, group=group, doc=doc, label=label, description=description, kind=kind))
     assert not fixtures, f"Missing catalog entries for {list(fixtures)}"
+    for key, label, description, data in schedule_samples():
+        write_json(directory / (key + ".json"), data)
+        entries.append(dict(id=key, group="ZSTD-P2", doc="web/editor/reference", kind="local",
+                            regscriptOnly=True, label=label, description=description))
     for key, data in scan_samples.samples():
         entries.append(dict(id=key, group="Structural scan vectors", doc="register-script", kind="scan",
                             label=data["label"], description=data["description"]))

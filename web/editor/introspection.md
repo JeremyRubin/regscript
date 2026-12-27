@@ -25,8 +25,8 @@ spender supplied the right data and is paying the outputs the vault allows.
 
 A second [vault trigger](../playground.html?example=introspection-vault-quine)
 builds the same delayed withdrawal leaf from its own authenticated
-instructions. `CODEBLOCK` names the opening and digest check that the
-trigger also executes. `DEADCODE` holds the delay and payout instructions
+instructions. `CODEBLOCK!` names the opening and digest check that the
+trigger also executes. `DEADCODE!` holds the delay and payout instructions
 needed only by the withdrawal. `SLICE ... PROGRAM` reads those four parts;
 `JOIN` inserts the chosen payout key, and `SPECSTR TapLeaf` supplies the
 hash tag. Step past `JOIN` in the debugger to inspect the leaf preimage.

@@ -101,6 +101,8 @@ def main():
             "witness-sizes.mjs", "size-comparison.html", "size-comparison.css", "size-comparison.mjs",
             "guide/index.html", "guide/guide.css", "guide/book.svg", "guide/leaves.svg",
             "editor/assembly.mjs", "editor/syntax.mjs", "wasm/runtime.mjs", "wasm/crypto.mjs",
+            "editor/schedule-reads.mjs", "editor/schedule-codec.mjs", "editor/schedule.mjs",
+            "scheduling.mjs", "schedule-worker.mjs", "schedule.css",
         ):
             target = site / name
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -120,10 +122,18 @@ def main():
         proof_page.write_text(template)
 
         subprocess.run(["sh", WEB / "wasm/build.sh", site / "wasm/register.wasm"], check=True)
+        subprocess.run(["sh", WEB / "wasm/schedule.sh", site / "wasm/schedule.wasm"], check=True)
         subprocess.run([sys.executable, "-B", WEB / "wasm/make_fixture.py", site / "wasm"], check=True)
         subprocess.run([sys.executable, "-B", WEB / "equivalents/build.py", site], check=True)
         subprocess.run(["ruby", WEB / "guide/build.rb", site], check=True)
         write_search_index(site)
+        # Preserve bookmarks to the retired article without indexing it twice.
+        (site / "posts/proving-the-regscript-verifier.html").write_text(
+            '<!doctype html><meta charset="utf-8">\n'
+            '<meta http-equiv="refresh" content="0; url=checking-the-regscript-binary.html">\n'
+            '<title>How Lean checks the RegScript binary</title>\n'
+            '<a href="checking-the-regscript-binary.html">How Lean checks the RegScript binary</a>\n'
+        )
         pin_runtime_assets(site)
         (site / ".nojekyll").touch()
         # Only replace the previous generated site after all build steps pass.
