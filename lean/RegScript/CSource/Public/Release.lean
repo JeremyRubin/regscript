@@ -2,6 +2,10 @@ import Lean.Util.CollectAxioms
 import Lean.Util.FoldConsts
 import RegScript.BankMoves
 import RegScript.CSource.Public.Resident
+import RegScript.CSource.Public.Defined
+import RegScript.CSource.Walk.ReaderBounds
+import RegScript.CSource.Memory.Defined
+import RegScript.CSource.Clang.Access
 import RegScript.CSource.Physical.Transfer
 import RegScript.CSource.Workspace.Registers
 import RegScript.CSource.Frame.Admission
@@ -54,6 +58,13 @@ theorem imported_standalone (env : ReleaseVerifier.Environment) (available : env
 open Lean in
 run_cmd do
   for name in [``input_code, ``standalone_code, ``pooled_code,
+      ``Clang.Access.release, ``Clang.Access.ignored_initializer,
+      ``Clang.Access.literal_deref, ``Clang.Access.null_deref, ``CellWrite.ignored_load,
+      ``Reader.load_defined, ``Reader.take_defined, ``PolicyRead.compact_defined,
+      ``Walk.ProgramReader.range_live, ``Walk.ProgramReader.resume_position,
+      ``ResidentRegisters.register_defined, ``Physical.push_defined,
+      ``Physical.pushRegister_defined, ``Physical.replaceRegister_defined,
+      ``StrictEntry.unique, ``pooled_defined, ``standalone_defined,
       ``round_trip, ``standalone_source, ``pooled_source, ``missing_source,
       ``driver_round_trip, ``Witness.round_trip, ``Witness.start_eq, ``Witness.Check.run_eq,
       ``DequeHeader.round_trip, ``DequeHeader.read_eq, ``DequeHeader.bind_eq, ``DequeControl.round_trip,
@@ -363,6 +374,15 @@ private partial def proofDependencies (env : Environment) (name : Name) (seen : 
 open Lean in
 run_cmd do
   let env ← getEnv
+  for entry in [``pooled_defined, ``standalone_defined] do
+    let used := proofDependencies env entry {}
+    for proof in [``verify_call, ``respond_report, ``Physical.checkedEngine_eq,
+        ``Physical.Source.load_defined, ``ResidentRegisters.value_defined, ``CellWrite.Span.read_eq,
+        ``Physical.write_defined, ``ResidentRegisters.File.storeInput_defined,
+        ``ResidentRegisters.peek_defined, ``ResidentRegisters.readSlot_defined,
+        ``BatchCursor.move_defined] do
+      unless used.contains proof do
+        throwError "{entry} no longer depends on {proof}"
   for entry in [``imported_pooled, ``imported_standalone, ``resident_pooled, ``resident_standalone] do
     let used := proofDependencies env entry {}
     for proof in [``BaseExec.switch_projection, ``HashExec.switch_projection, ``ReleaseRoute.switch_projection,
