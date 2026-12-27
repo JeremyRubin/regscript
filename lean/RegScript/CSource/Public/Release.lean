@@ -3,6 +3,7 @@ import Lean.Util.FoldConsts
 import RegScript.BankMoves
 import RegScript.CSource.Public.Resident
 import RegScript.CSource.Public.Defined
+import RegScript.CSource.Fault.Link
 import RegScript.CSource.Fault.Inventory
 import RegScript.CSource.Fault.Execute
 import RegScript.CSource.Fault.Library
@@ -112,6 +113,7 @@ run_cmd do
       ``Fault.Library.calloc_overflow, ``Fault.Library.calloc_zeroed, ``Fault.Library.null_zero,
       ``Fault.Runtime.direct, ``Fault.Runtime.covered,
       ``Fault.Inventory.release,
+      ``Fault.Release.unique, ``Fault.Release.imported, ``Fault.Release.named,
       ``Clang.Access.release, ``Clang.Access.ignored_initializer,
       ``Clang.Access.literal_deref, ``Clang.Access.null_deref, ``CellWrite.ignored_load,
       ``Reader.load_defined, ``Reader.take_defined, ``PolicyRead.compact_defined,
