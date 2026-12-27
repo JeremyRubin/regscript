@@ -28,7 +28,7 @@ bool rs_packed_slice(Machine *m, Reader *r, unsigned form, unsigned dst)
     if (!debit(m, units(spec.width, 8))) return false;
     if (spec.program) {
         if (spec.start + spec.length > m->program_length) return false;
-        return rs_write_value(m, dst, (RsSpan){m->program_start + spec.start, spec.length});
+        return rs_write_value(m, dst, rs_program_range(m, spec.start, spec.length));
     }
     RsSpan value;
     if (!rs_source(m, spec.selector, &value)) return false;
@@ -166,7 +166,7 @@ static bool sighash(Machine *m, Reader *r, unsigned dst)
     else if (flag >= 0x81 && flag <= 0x83) index = flag - 0x81u + 4;
     else return false;
     uint32_t position = UINT32_MAX;
-    if (operand & CODEPOSITION) position = (uint32_t)(r->bytes.data + r->pos - 2 - m->program_start);
+    if (operand & CODEPOSITION) position = rs_program_position(m, r, r->pos - 2);
     if (m->cached_position != position) {
         m->cached_position = position;
         m->cached_flags = 0;

@@ -20,6 +20,7 @@ import RegScript.OperandPrograms
 import RegScript.OutputPrograms
 import RegScript.Verifier.Programs.Policy
 import RegScript.ReaderPrinter
+import RegScript.Verifier.Programs.Reader
 import RegScript.Verifier.Programs.Reduction
 import RegScript.Verifier.Programs.Stack
 import RegScript.Verifier.Programs.Value
@@ -62,7 +63,8 @@ def main (args : List String) : IO Unit := do
   unless args == [] || args == ["--check"] do
     throw <| IO.userError "Usage: lake exe generate_c [--check]"
   let files := [
-    ("../interpreter/internal.h", [("units", unitsC), ("debit", debitC)]),
+    ("../interpreter/internal.h", [("units", unitsC), ("debit", debitC)] ++
+      Verifier.regions Verifier.ProgramReader.programs),
     ("../interpreter/verify.c", Verifier.regions Verifier.Walk.sourcePrograms ++
       Verifier.regions Verifier.Batch.sourcePrograms ++
       [("skip_literal", skipLiteralC), ("charge_repeat", chargeRepeatC)]),

@@ -1,3 +1,4 @@
+import RegScript.Verifier.Programs.Reader
 import RegScript.Verifier.IR
 
 namespace RegScript.RestrictedC.Verifier.Value
@@ -588,14 +589,8 @@ def SighashSpec.handler (spec : SighashSpec) : Program :=
         (.declare [(.initialized "position" w32 (.maxVal 32))]),
         (.branch
           (.op "&" i (.convert .integral i (.load operand)) modifier)
-          (.eval (.op "=" w32 position (.cast .integral w32 (.group
-            (.op "-" "long"
-              (.op "-" "const uint8_t *"
-                (.op "+" "const uint8_t *"
-                  (.load (.dot "data" "const uint8_t *" (.arrow "bytes" "RsSpan" (.load r))))
-                  (.load (.arrow "pos" sz (.load r))))
-                (.num 2 i))
-              (.load (.arrow "program_start" "const uint8_t *" (.load m))))))))
+          (.eval (.op "=" w32 position (ProgramReader.position (.load m) (.load r)
+            (.op "-" sz (.load (.arrow "pos" sz (.load r))) (.convert .integral sz (.num 2))))))
           .absent),
         (.branch (.op "!=" i (.load (.arrow "cached_position" w32 (.load m))) (.load position))
           (.block [
@@ -800,14 +795,9 @@ def rsPackedSlice : Program :=
                   [
                     .load m,
                     .load dst,
-                    .load
-                      (.literal "RsSpan"
-                        (.init "RsSpan"
-                          [
-                            .op "+" "const uint8_t *"
-                              (.load (.arrow "program_start" "const uint8_t *" (.load m)))
-                              (.load (.dot "start" w32 spec)),
-                            .convert .integral sz (.load (.dot "length" w32 spec))]))])])
+                    ProgramReader.range (.load m)
+                      (.convert .integral sz (.load (.dot "start" w32 spec)))
+                      (.convert .integral sz (.load (.dot "length" w32 spec)))])])
           .absent,
         .declare [.named "value" "RsSpan"],
         .branch

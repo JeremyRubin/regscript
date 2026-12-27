@@ -54,14 +54,12 @@ private def takeFields : Tree → Option (Nat × Nat)
     return (← literal cap,← unsignedWidth k)
   | _ => none
 
-private def bytes : Tree → Bool
-  | .node "MemberExpr ->bytes:RsSpan" [r] => DirectoryLoop.reader r
-  | _ => false
-
 private def span : Tree → Option Nat
-  | .node "InitListExpr:RsSpan" [.node "BinaryOperator +:const uint8_t *" [p,start],
-      .node "BinaryOperator +:size_t" [k,n]] => do
-    guard (data bytes p && loaded "start" "size_t" start && length fields n)
+  | .node "InitListExpr:RsSpan" [.node "CallExpr:const uint8_t *" [
+      .node "ImplicitCastExpr FunctionToPointerDecay:const uint8_t *(*)(Reader *, size_t)"
+        [.node "DeclRefExpr FunctionDecl rs_reader_at:const uint8_t *(Reader *, size_t)" []],
+      r,start], .node "BinaryOperator +:size_t" [k,n]] => do
+    guard (DirectoryLoop.reader r && loaded "start" "size_t" start && length fields n)
     size k
   | _ => none
 

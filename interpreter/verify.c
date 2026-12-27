@@ -205,7 +205,7 @@ static bool scan_deque_op(Machine *m, Reader *r, unsigned kind)
 static Outcome packed_constant(Machine *m, Reader *r, unsigned dst, bool scan)
 {
     if (r->pos == r->bytes.len) return INVALID;
-    if (r->bytes.data[r->pos] != 255) {
+    if (rs_peek(r) != 255) {
         if (scan) return scan_policy(r, P_CONST);
         return rs_policy_op(m, r, P_CONST, dst) ? COMPLETE : INVALID;
     }
@@ -316,7 +316,7 @@ static Outcome packed_instruction(Machine *m, WalkState *s, uint8_t header, bool
 static inline Outcome walk_header(Machine *m, bool scan, WalkState *s)
 {
     Reader *r = &s->reader;
-    uint8_t header = r->bytes.data[r->pos++];
+    uint8_t header = rs_next(r);
     if (!scan) {
         if (!debit(m, 1)) return INVALID;
         ++m->result.dispatches;
@@ -350,7 +350,7 @@ static inline Outcome walk_step(Machine *m, bool scan, WalkState *s)
     Reader *r = &s->reader;
     if (r->pos != r->bytes.len) {
 #ifdef RS_STEP_DEBUG
-        if (rs_debug_before(m, scan, r->bytes.data + r->pos)) return INVALID;
+        if (rs_debug_before(m, scan, rs_reader_at(r, r->pos))) return INVALID;
 #endif
         Outcome outcome = walk_header(m, scan, s);
         return outcome == COMPLETE ? WALK_MORE : outcome;
@@ -405,7 +405,7 @@ static bool call_deque_routine(Machine *m, WalkState *s, const DequeRoutine *def
     if (d->call_count >= d->routine_count || def->repeats + s->loops > MAX_REPEAT ||
             def->conditionals + (s->depth - s->loops) > MAX_IF) return false;
     ReturnFrame *saved = &d->frames[d->call_count++];
-    saved->start = (uint32_t)(s->reader.bytes.data - m->program_start);
+    saved->start = rs_program_position(m, &s->reader, 0);
     saved->length = (uint32_t)s->reader.bytes.len;
     saved->resume = (uint32_t)s->reader.pos;
     saved->depth = (uint8_t)s->depth;
@@ -453,14 +453,14 @@ static Outcome batch_visit(Machine *m, WalkState *s, unsigned header, bool scan,
         const DequeRoutine *def = &d->routines[id];
         if (!scan && batch) {
 #ifdef RS_STEP_DEBUG
-            if (rs_debug_before(m, false, (r->bytes.data + r->pos) - 1)) return INVALID;
+            if (rs_debug_before(m, false, rs_reader_at(r, r->pos - 1))) return INVALID;
 #endif
             if (!debit(m, 1)) return INVALID;
             ++m->result.dispatches;
         }
         if (!scan && restore) d->preserve = 0x7fff ^ def->return_mask;
         for (unsigned i = 0; i < def->arity; ++i) if (!batch_argument(m, r, i, scan)) return INVALID;
-        if (s->definition && def->body.data >= r->bytes.data) return SUCCESS_MARKER;
+        if (s->definition && def->body.data >= rs_reader_at(r, 0)) return SUCCESS_MARKER;
         if (!scan) return call_deque_routine(m, s, def, batch) ? COMPLETE : INVALID;
         more = true;
     } while (batch);
@@ -483,9 +483,7 @@ static bool run_deque_main(Machine *m, RsSpan main)
     while (true) {
         if (d->call_count && s.reader.pos == s.reader.bytes.len && s.depth == d->frames[d->call_count - 1].depth) {
             const ReturnFrame *saved = &d->frames[--d->call_count];
-            s.reader.bytes.data = m->program_start + saved->start;
-            s.reader.bytes.len = saved->length;
-            s.reader.pos = saved->resume;
+            rs_resume(m, &s.reader, saved);
             if (!d->call_count) d->dirty = d->preserve = 0;
             if (saved->batch && batch_visit(m, &s, 0x5d, false, true) != COMPLETE) return false;
         } else {

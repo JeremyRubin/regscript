@@ -6,7 +6,7 @@ with one cursor array for the entire program. The
 [coverage notes](README.md#coverage-of-the-current-release)
 give the commands for rebuilding and independently checking the proofs.
 
-The [generator](GenerateC.lean) writes **110 verifier functions**
+The [generator](GenerateC.lean) writes **116 verifier functions**
 from the six [core translation units](../interpreter/Makefile), including
 helpers in [internal.h](../interpreter/internal.h) and [packed.h](../interpreter/packed.h), and all **31 functions** and
 **seven sequence tables** in [the compact decoder](../p2mr-program-compression/z16.c).
@@ -79,6 +79,7 @@ The cast before the shift lets a valid digit use all 32 unsigned bits.
 | --- | --- | --- |
 | [`page_slot`](RegScript/ZstdNativeOutput.lean) | `page_slot_source` checks the tree. `slotAt_eq` proves the wire choice. `slot_load_bounds` checks the actual one- or two-byte access for a page present in an admitted item. | Inspect the backed tape, the pointer calculation and [`le16`](RegScript/ZstdPrimitives.lean). Equal slot values alone cannot rule out a masked extra load. |
 | [`rs_byte` and `rs_take`](RegScript/CSourceReaderCore.lean) | [`byte_eq` and `span_eq`](RegScript/CSource/Memory/CursorProof.lean) compare the two imported programs with the ordered cursor operations for every initial reader and output. | Review the [pointer model](RegScript/CSource/Memory/CursorIR.lean). A live reader bounds the unsigned arithmetic. The readable allocation, reader and any writable output are disjoint. |
+| [Resident byte reads](RegScript/CSource/Walk/ProgramReader.lean) | The imported `rs_peek` and `rs_next` return the same byte as a successful `rs_byte`. Only `rs_next` advances. | The caller must have a live reader with a byte remaining. The [other four helpers](RegScript/Verifier/Programs/Reader.lean) have tree and image checks. Their offset arithmetic assumes a single live program allocation. |
 | [`rs_uleb32`](RegScript/Header.lean) | The [two parsers](RegScript/CSource/Memory/UlebProof.lean) select the same release declaration. [`execute_live`](RegScript/CSource/Memory/UlebCursor.lean) gives the cursor, return bit and output store at any live offset. | Review the [loop evaluator](RegScript/CSource/Memory/UlebIR.lean) and byte promotions. The [header proof](RegScript/CSource/Directory/Reader.lean) compares the mask and default sentinel with `HeaderRules.read`. |
 | [`rs_compact`](RegScript/CSourcePolicyRead.lean) | [`read_iff`](RegScript/CSource/Memory/CompactIR.lean) characterizes the accepted trees across all three generated layouts. `compact_execute` preserves the store even on noncanonical encodings. `compact_step` compares the caller's view with `VM.readCompact`. | Review the mapping of the [counted loop](RegScript/CSource/Memory/CompactRun.lean) to successive bytes of a borrowed span and the width-dependent minimum. |
 | [`floor_log2`](RegScript/ZstdPrimitives.lean) | `floor_log2_source` and `portable_floor_log2_source` check both trees. [`highBit_eq`](RegScript/HighBit.lean) proves the `BitVec.clz` calculation and the shift loop both give `Nat.log2` for every positive 32-bit input, within 32 loop tests. | Check the nonzero input contract of `__builtin_clz` and the target's unsigned width. The selector requires 32-bit `unsigned` for the builtin. `Z16_FORCE_PORTABLE` exercises the loop on the same host. |
@@ -1649,7 +1650,7 @@ the ordinary build.
 
 ### Which functions come back as Lean programs?
 
-Lean imports **110 generated verifier functions** and **31 compact
+Lean imports **116 generated verifier functions** and **31 compact
 decoder functions** as typed [`Verifier.Program` records](RegScript/Verifier/IR.lean).
 The [coverage test](check_source_changes.py) compares their names
 with the functions found by Clang, counting an included definition
@@ -1658,7 +1659,7 @@ define `field`. The original generator determines the second check.
 
 | Functions | What the kernel compares |
 | --- | --- |
-| [75 shared-language bodies](RegScript/Verifier/Recovery.lean) | Recovered records and independently normalized generator records, in order |
+| [81 shared-language bodies](RegScript/Verifier/Recovery.lean) | Recovered records and independently normalized generator records, in order |
 | [32 specialized helpers](RegScript/Verifier/Helpers.lean) | Typed trees projected from the recovered records and the actual inputs to the reader, memory, bank, charging and pricing proofs |
 | [3 reduction helpers](RegScript/Verifier/Reduction.lean) | The portable bodies recovered by Clang and their generated typed statements for each ABI, plus the full generated text including the NEON path |
 | [31 compact Zstd functions](RegScript/Zstd/Recovery.lean) | Reconstructed trees and the decoder generators' trees under one shared `size_t` choice |
@@ -1675,14 +1676,14 @@ outside this fragment. The compact decoder has [its own checks](#compact-zstd).
    typed Lean program. The parser runs during elaboration. Each
    proposal must carry a kernel proof that projecting it reproduces
    every node of the imported tree.
-2. For the 75 shared-language bodies, [normalization](RegScript/CSource/Clang/Canonical.lean) operates on
+2. For the 81 shared-language bodies, [normalization](RegScript/CSource/Clang/Canonical.lean) operates on
    the original Lean records independently of the parser and printer.
    It removes comments, disabled debug statements, grouping and
    initializer designators, keeps resolved array types and accounts for
    literal spelling and integer conversions. A single LP64 word ABI
    must explain the entire list.
 3. [`normalize_preserves_trees`](RegScript/Verifier/Projection.lean)
-   checks all 75 original generator trees against the normalized
+   checks all 81 original generator trees against the normalized
    projections on both LP64 targets. This step does not import C.
    `Clang.Release.recovered` compares the ordered records and relates
    Clang's source trees directly to the original generators. Each
@@ -1708,7 +1709,7 @@ This caught a bug in the first version of the reader.
 
 Yes. [`Clang.Release.declarations`](RegScript/CSource/Clang/Release.lean)
 checks the actual input and output of `readDeclaration` for all
-141 generated functions and the alternate portable `floor_log2`.
+147 generated functions and the alternate portable `floor_log2`.
 For every record, the result must contain both its inline attribute
 flag and its entire program. This checks the parser the importer
 ran during elaboration, including its treatment of the last child.
@@ -1721,7 +1722,7 @@ can produce identical trees, for example by changing a comment.
 The separate generator check compares source bytes.
 
 The [verifier round trip](RegScript/Verifier/Parsing.lean) parses
-the generated trees in order. The result must be the 75 normalized
+the generated trees in order. The result must be the 81 normalized
 programs followed by the 32 specialized helper records. The
 [decoder round trip](RegScript/Zstd/Parser.lean) checks the 31
 decoder projections and proves the portable alternative separately.
@@ -1729,7 +1730,7 @@ The [value](RegScript/CSource/Value/Agreement.lean),
 [hash](RegScript/CSource/Hash/Agreement.lean) and
 [policy](RegScript/CSource/Policy/Agreement.lean) proofs also check
 the individual handlers against name lookup on arbitrary trees.
-Together they cover 34 of the 75 shared-language bodies.
+Together they cover 34 of the 81 shared-language bodies.
 
 | Parser group (includes shared headers) | Functions | Kernel checks |
 | --- | ---: | --- |
@@ -1791,7 +1792,7 @@ platform ABI remain assumptions.
 
 C can reuse a `static` function name in different translation units.
 The [switch reader](RegScript/CSource/Dispatch/Switch.lean) uses
-a [table](RegScript/CSource/Dispatch/Table.lean) of 75 [imported
+a [table](RegScript/CSource/Dispatch/Table.lean) of 81 [imported
 functions](RegScript/Verifier/Imports.lean). Lean checks that the names
 are distinct and lookup returns the corresponding program for each row.
 [`Resolves`](RegScript/CSource/Dispatch/Resolution.lean) requires lookup
@@ -1800,7 +1801,7 @@ a decoder to the tree rebuilt from that program. The [lookup proof](RegScript/CS
 relates this search to the parser on arbitrary trees. The 32 functions in the [separate helper
 list](RegScript/Verifier/Helpers.lean) do not participate in that search.
 
-For each of the 75 generators, [`generator_iff`](RegScript/CSource/Dispatch/Generator.lean)
+For each of the 81 generators, [`generator_iff`](RegScript/CSource/Dispatch/Generator.lean)
 lets a reviewer start with any typed tree. The kernel reader returns
 the program stored under the generator's name if and only if that tree
 equals the generator's projection for the release ABI. The proof uses

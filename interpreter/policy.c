@@ -243,7 +243,7 @@ static bool load_curve(Machine *m, Reader *r)
     }
     RsSpan fields;
     if (width > 66 || !rs_take(r, 6u * width, &fields) || fields.data[0] == 0) return false;
-    RsSpan descriptor = {r->bytes.data + start, 1 + fields.len};
+    RsSpan descriptor = {rs_reader_at(r, start), 1 + fields.len};
     size_t limbs = units(width, 8);
     if (!debit(m, units(descriptor.len, 8) + 4 * limbs * limbs)) return false;
     if (!m->v->domain || !m->v->domain(m->v->user, descriptor)) return false;
@@ -345,7 +345,7 @@ bool rs_policy_op(Machine *m, Reader *r, unsigned kind, unsigned dst)
         if (kind == P_VERIFY) return value;
         return put_bool(m, dst, !value);
     case P_SIZE:
-        if (r->pos < r->bytes.len && r->bytes.data[r->pos] == 0xf) {
+        if (r->pos < r->bytes.len && rs_peek(r) == 0xf) {
             ++r->pos;
             return write_word(m, dst, m->program_length);
         }

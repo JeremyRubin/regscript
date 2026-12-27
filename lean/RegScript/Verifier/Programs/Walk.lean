@@ -1,3 +1,4 @@
+import RegScript.Verifier.Programs.Reader
 import RegScript.WalkControl
 import RegScript.Verifier.Programs.Admission
 
@@ -813,12 +814,7 @@ def packedConstant : Program :=
             (.load (.dot "len" sz (.arrow "bytes" "RsSpan" (.load r)))))
           (.ret (.convert .integral "Outcome" (.enumVal "INVALID"))) .absent,
         .branch
-          (.op "!=" i
-            (.convert .integral i
-              (.convert .unqual w8
-                (.index "const uint8_t"
-                  (.load (.dot "data" "const uint8_t *" (.arrow "bytes" "RsSpan" (.load r))))
-                  (.load (.arrow "pos" sz (.load r)))))) (.num 255 i))
+          (.op "!=" i (.convert .integral i (ProgramReader.peek (.load r))) (.num 255 i))
           (.block
             [
               .branch (.load scan)
@@ -1071,12 +1067,7 @@ def walkHeader : Program :=
         .declare
           [.initialized "r" "Reader *" (.unary "&" "Reader *" (.arrow "reader" "Reader" (.load s)))],
         .declare
-          [
-            .initialized "header" w8
-              (.convert .unqual w8
-                (.index "const uint8_t"
-                  (.load (.dot "data" "const uint8_t *" (.arrow "bytes" "RsSpan" (.load r))))
-                  (.post "++" sz (.arrow "pos" sz (.load r)))))],
+          [.initialized "header" w8 (ProgramReader.next (.load r))],
         .branch (.unary "!" i (.load scan))
           (.block
             [
@@ -1254,9 +1245,7 @@ private def stepNote (x : Step.Action) : List Stmt :=
               [
                 (.convert .noop "const Machine *" (.load m)),
                 (.load scan),
-                (.op "+" "const uint8_t *"
-                  (.load (.dot "data" "const uint8_t *" (.arrow "bytes" "RsSpan" (.load r))))
-                  (.load (.arrow "pos" sz (.load r))))])
+                ProgramReader.readerAt (.load r) (.load (.arrow "pos" sz (.load r)))])
           (.ret (.convert .integral "Outcome" (.enumVal "INVALID")))
           .absent))]
   | .complete =>

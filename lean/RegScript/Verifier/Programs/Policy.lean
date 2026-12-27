@@ -1,3 +1,4 @@
+import RegScript.Verifier.Programs.Reader
 import RegScript.Verifier.Programs.PolicySpec
 import RegScript.Verifier.IR
 
@@ -979,9 +980,7 @@ def loadCurveHandler (spec : CurveLoadSpec) : Program :=
             (.initialized "descriptor" "RsSpan"
               (.init "RsSpan"
                 [
-                  (.op "+" "const uint8_t *"
-                    (.load (.dot "data" "const uint8_t *" (.arrow "bytes" "RsSpan" (.load r))))
-                    (.load start)),
+                  ProgramReader.readerAt (.load r) (.load start),
                   (.op "+" sz (.convert .integral sz (.num 1 i)) (.load (.dot "len" sz fields)))]))]),
         (.declare
           [
@@ -1482,9 +1481,7 @@ def rsPolicyOp : Program :=
                 (.enumVal "P_SIZE")
                 (.branch (.op "&&" i
                   (.op "<" i (.load position) (.load (.dot "len" sz inputBytes)))
-                  (.op "==" i (.convert .integral i (.convert .unqual w8
-                    (.index "const uint8_t" (.load (.dot "data" "const uint8_t *" inputBytes))
-                      (.load position)))) (.hex 0x0f i)))
+                  (.op "==" i (.convert .integral i (ProgramReader.peek (.load r))) (.hex 0x0f i)))
                   (.block [.eval (.unary "++" sz position),
                     .ret (.call b callWriteWord [.load m, .load dst,
                       .convert .integral w64 (.load (.arrow "program_length" sz (.load m)))])])

@@ -91,6 +91,81 @@ against the actual serialized input witness size. The standalone
 encoder is opt-in. Relay still uses the libzstd candidate from
 [p2mr_transport.py](p2mr_transport.py).
 
+### Can every spend use the same tape?
+
+[`analyze_schedule(program)`](program_schedule.py) checks the decoded
+RegScript leaf. Its default scope is execution only, which also suffices
+for the independent-page encoder above. A **yes** supplies one tape for
+all successful executions. Resident programs use the empty tape.
+An **uncertain** result identifies a possible conflict or analysis limit.
+It can include unreachable paths. Supply up to 64 authenticated raw
+single-input spends as `examples=(input_a, input_b)` to prove a **no**.
+The analyzer replays them and reports the arrival and 64 older pages
+that must coexist. Each spend may still fit with its own tape.
+
+Use `analyze_zstd(program, examples=...)` to include the stock encoder’s
+match sources. Read `.schedule` for the same diagnostic and `.encoded_size`
+for the complete item length. If there is no compact candidate, the size
+is `None` and the scope is execution only. The helper offers an `.item`
+only for a **yes** that is strictly shorter than raw. It decodes that
+item again to check the replacement. Check the actual transaction’s
+expansion limit, budget and commitments before using it.
+
+For other fixed blocks, pass the inclusive last uses from `z16_plan`
+as `match_expiry` to `analyze_schedule`. The
+[proof and limits](../lean/README.md#one-tape-for-all-spends) explain
+why changing only the tape cannot change the length.
+
+### Laying out a large program
+
+Through 128 KiB the entire decoded program fits. Above that, picture
+the arrival of page 64. Which of pages 0 through 63 can you drop?
+If each is still needed by a match or by at least one spending path,
+there is no shared tape. Different paths can need different pages.
+Apply the same test at every later arrival.
+
+**A simple target is 55 routine pages.** Count distinct 2 KiB pages
+touched by the union of callable bodies, including nested calls. Count
+aliases once and include both ends of an unaligned body. Group hot
+routines together. A program with many tiny routines scattered over
+64 pages can fare worse than one page-aligned 110 KiB body.
+
+With no `SLICE … PROGRAM`, main proceeds forward between routine
+calls. An `IF` skips ahead. A `REPEAT` can rewind across one page
+boundary because its body spans at most 255 bytes. `SIZE … PROGRAM`
+uses the decoded length and reads no additional page. Even if detailed
+analysis runs out of work budget, the analyzer can rescan these programs
+once, pin the called pages and keep the extra page for crossing loops.
+
+The decoder can need eight recent pages for matches. The preceding
+page for a loop is already among them. That gives **55 pinned + 8
+recent + 1 incoming = 64**. With 60 pinned pages, only three slots
+remain for other old pages. Try the actual match plan before moving
+code. The [boundary tests](test_page_schedule.py) spend a program
+with 60 routine pages and three other match sources. A fourth source
+blocks that encoding. Encoding the same program with
+[independent pages](basic_zstd.py) makes the spend fit again. Check
+the resulting size and relay policy separately.
+
+**Forward slices can also fit.** Keep the loop, return sites and
+other code needed during the sweep on pinned pages. Consume slices
+in increasing order and skip past the scanned data afterwards.
+Jumping ahead for a slice and resuming on an old unpinned page can
+extend its lifetime. The [sweep test](test_page_schedule.py) reads
+256 consecutive 512-byte slices into a hash chain. Only page zero
+needs to stay live for execution. Reading one byte from each earlier
+page afterwards exhausts all 64 slots.
+
+The example starts with 32 zero bytes and computes
+`state = SHA256(state || chunk)` each time. Choose this construction
+only when the protocol calls for that commitment. [`HASH`](../register-script.md#op-hash)
+finalizes each input of up to 1,024 bytes. To reproduce SHA256 of a
+long concatenation, a script would need to carry the internal SHA256
+state across blocks and apply final padding once. The scheduling rule
+works with either computation.
+
+[Machine-checked bounds and trace assumptions](../lean/README.md#when-a-shared-tape-is-guaranteed)
+
 ## Tests and interoperability
 
 ```sh

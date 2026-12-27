@@ -419,6 +419,93 @@ rejects a call to that page. Skipping the call still passes.
 [Imported entries](RegScript/CSource/Public/Release.lean) · [Physical machine](RegScript/CSourceReleaseVerifier.lean) ·
 [Independent execution](RegScript/ReleaseInterpreter.lean) · [Authenticated transport](RegScript/ReleasePresented.lean)
 
+### One tape for all spends
+
+[`GoodSchedule`](RegScript/GoodSchedule.lean) asks whether one replacement
+tape can preserve the resident interpreter’s result for **every** host,
+argument stream and starting balance. The question fixes the compressed
+blocks and assumes they already decode successfully. Through 128 KiB
+there is no tape. For a larger program, `feasible_iff` requires in-bounds
+reads on successful executions and enough slots at every page arrival.
+
+1. When page `i` arrives, keep every earlier page needed at frontier
+   `i` or later by a match or by **any** successful execution. This
+   union is exact because every execution uses the same replacements.
+   A rejected resident run can only reject under scheduling.
+2. The incoming page needs one slot. If 64 older pages are live, each
+   needs a distinct slot. Otherwise, reuse a free slot. The
+   [slot solver](RegScript/SlotSchedule.lean) proves both outcomes by
+   tracking one inclusive expiry per slot. At the 4,000,000-byte limit
+   there are 1,954 pages, at most 1,890 replacements and at most
+   120,960 slot probes once page lifetimes are available.
+3. Pick one successful execution for each conflicting page that
+   requires an execution witness. Decoder demand already covers the
+   others. [`finite_obstruction`](RegScript/GoodSchedule.lean) proves
+   that at most 64 successful traces suffice to rule out every tape.
+   An out-of-bounds trace alone suffices when the byte bounds fail.
+
+Discovering all possible reads is a separate problem. A branch may
+revisit old pages only if a witness satisfies an arbitrary predicate.
+[`assess_spec`](RegScript/UniversalSchedule.lean) certifies answers
+given sound lower and upper bounds. The result is uncertain precisely
+when the lower bound fits and the upper bound overflows. The
+[authoring tool](../demo/program_schedule.py) can also stop at a work
+limit. Its static scan and its translation into bounds are tested in
+Python, outside the Lean proof.
+
+[`shorter_iff`](RegScript/GoodSchedule.lean) separates strict savings
+from tape feasibility. Retaping keeps the whole tagged item length
+fixed. Changing the match parse can change both size and lifetimes.
+A shared tape alone gives no guarantee about witness weight, expansion
+limits, authentication or transaction funding.
+
+### When a shared tape is guaranteed
+
+For each successful resident run, take an in-bounds trace of byte reads.
+Choose one set of pinned pages across all runs. For each read outside
+that set, bound how many pages it lies behind the furthest read so far
+by `back`. Include instruction fetches, return sites and `PROGRAM` reads.
+The [read proof](RegScript/ReadWindow.lean) shows that this condition
+is equivalent to each unpinned page `p` expiring by `p + back`.
+
+The [match proof](RegScript/ZstdMatchWindow.lean) starts from successful
+wire decoding above 128 KiB. A copied byte at distance at most 16,384
+uses a source at most eight 2,048-byte pages earlier. This holds for
+every byte of a match, including overlaps and page crossings. Take
+`history = 8`, or a smaller bound established for those blocks.
+
+At arrival `i`, any earlier page outside the pinned set that is still
+needed must be among the preceding `max(back, history)` pages. Both
+windows end at the same frontier. Count their union once and leave
+one slot free for `i`. [`automatic`](RegScript/ScheduleBounds.lean)
+therefore gives a single packed tape preserving decoding and every
+interpreter result whenever
+
+```
+number of pinned pages + max(back, history) + 1 ≤ 64
+```
+
+| Match restriction | Execution lookback outside pinned pages | Guaranteed pinned pages |
+|---|---:|---:|
+| Any P2 stream | ≤ 8 | 55 |
+| All resolved distances ≤ 6,144 bytes | ≤ 3 | 60 |
+| Every copied byte stays in its page | ≤ 1 | 62 |
+| Every copied byte stays in its page | 0 | 63 |
+
+For routines in a pinned prefix, `forward_main` allows arbitrary calls
+between increasing main reads. `main_chunks` also allows stretches of
+arbitrarily ordered reads inside a 255-byte span, including visits to
+a repeated body. Such a span can cross one page boundary. These lemmas
+take trace hypotheses. The step from source syntax to those hypotheses
+in the [authoring examples](../demo/README.md#laying-out-a-large-program)
+is outside the proof.
+
+Exceeding a sufficient bound leaves the exact test open. Pins can
+overlap match sources or expire early. Conversely, `obstruction` rules
+out every tape given 64 distinct earlier pages, each justified by a
+match lifetime or a successful trace reading that page after reaching
+the arrival. Even a one-byte read can force a whole page to survive.
+
 ### What the proof assumes
 
 The generator and the Clang tree checks are independent.
@@ -426,7 +513,7 @@ The [reverse check](PROOF_TRUST.md#which-functions-come-back-as-lean-programs)
 reconstructs the imported functions as typed Lean programs. The kernel
 [repeats the import](RegScript/CSource/Clang/Release.lean) on each
 record, including the portable alternative for `floor_log2`.
-The 75 shared-language bodies match the normalized Lean records
+The 81 shared-language bodies match the normalized Lean records
 field by field. For the 32 specialized helpers the reconstructed trees
 match the inputs to the individual proofs.
 The [decoder proof](RegScript/Zstd/Recovery.lean) compares all 31

@@ -235,6 +235,21 @@ lengths. Temporary arenas cost up to another 520,000 bytes during execution.
 
 ### Control flow and input
 
+The [resident reader](internal.h) borrows the decoded program for the
+whole verification. The checked operations [`rs_byte` and `rs_take`](memory.c)
+advance only on success. Dispatch uses `rs_peek` or `rs_next` after a
+bounds check. A `PROGRAM` slice borrows an absolute range after checking
+its length. `rs_reader_at` locates bytes in the current routine, including
+the curve descriptor that stays borrowed after the instruction returns.
+
+`rs_program_position` converts a routine offset to an absolute byte
+offset for `SIGHASH` and call frames. `rs_resume` restores the caller's
+base, limit and position from its saved offsets. These
+[generated helpers](../lean/RegScript/Verifier/Programs/Reader.lean)
+are statically inlined in the release RV64 image. They do not check a
+P2 tape. A streaming reader would also need to keep borrowed values
+valid across page replacement.
+
 Each pass uses one program cursor. Entering an `IF` or `REPEAT` saves the
 enclosing body's end and the offset at which to resume. Both offsets fit
 in 32 bits under the 4,000,000-byte witness limit. With at most 32
