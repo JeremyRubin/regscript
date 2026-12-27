@@ -3,6 +3,7 @@ import Lean.Util.FoldConsts
 import RegScript.BankMoves
 import RegScript.CSource.Public.Resident
 import RegScript.CSource.Public.Defined
+import RegScript.CSource.Fault.Evaluate
 import RegScript.CSource.Fault.Memory
 import RegScript.CSource.Fault.Code
 import RegScript.CSource.Memory.Match
@@ -87,6 +88,7 @@ run_cmd do
       ``Fault.Memory.memmove_iff, ``Fault.Memory.memcpy_iff, ``Fault.Memory.memset_iff,
       ``Fault.Memory.memcmp_iff, ``Fault.Memory.memmove_bytes, ``Fault.Memory.freed_invalid,
       ``Fault.Memory.uninitialized_load, ``Fault.Memory.readonly_store, ``Fault.Memory.load_cell,
+      ``Fault.Steps.complete,
       ``Clang.Access.release, ``Clang.Access.ignored_initializer,
       ``Clang.Access.literal_deref, ``Clang.Access.null_deref, ``CellWrite.ignored_load,
       ``Reader.load_defined, ``Reader.take_defined, ``PolicyRead.compact_defined,
