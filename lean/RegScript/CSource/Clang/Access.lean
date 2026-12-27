@@ -6,8 +6,8 @@ A named pointer still needs a dynamic proof about its allocation. -/
 namespace RegScript.CSource.Clang.Access
 open RestrictedC.Verifier
 
-/-- Follow address formation back through casts and offsets. A literal
-(including a null pointer) cannot serve as the base of an access. -/
+/-- Follow address formation through casts and offsets. Reject direct
+numeric and null bases. A C compound literal names an object. -/
 private def based : Expr → Bool
   | .param .. | .var .. | .call .. | .dot .. | .arrow .. | .index .. | .literal .. => true
   | .unary "&" .. => true
@@ -20,8 +20,8 @@ private def effect : Expr → Bool
   | .op "=" .. | .update .. | .call .. | .post .. | .unary "++" .. | .unary "--" .. => true
   | _ => false
 
-/-- Direct calls stay within the imported definitions and the small
-library boundary. Only the named callback fields are indirect calls. -/
+/-- Check direct callee names against the imports and library functions.
+Indirect calls must use one of the named callback fields. -/
 private def checkCall : Expr → Bool
   | .convert .function _ (.fn name _) =>
     ["memset","memcpy","memcmp","memmove","malloc","calloc","free","__builtin_clz"].contains name ||

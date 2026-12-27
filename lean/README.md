@@ -77,6 +77,9 @@ helpers come from Lean and which still have handwritten models.
    Read their hypotheses alongside the [workspace and host requirements](#what-the-proof-assumes).
    The last check in that file follows theorem bodies to make sure each
    public proof actually uses the listed source lemmas.
+   See [discarded loads](PROOF_TRUST.md#can-a-discarded-load-still-fault)
+   for the distinction between the static checks over every imported
+   declaration and the memory services checked during execution.
 2. Pick one operation and trace it in both directions. The example below
    follows a single function. [Batch replay](PROOF_TRUST.md#why-can-a-batch-safely-replay-its-payload)
    shows how the directory, scanner and execution services interact. Look for
