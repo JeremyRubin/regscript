@@ -12,7 +12,40 @@ concurrency:
   cancel-in-progress: ${{ github.ref_type == 'branch' && github.ref_name != github.event.repository.default_branch }}
 
 jobs:
+  verification-scope:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      docs: ${{ steps.compare.outputs.docs }}
+      recipe: ${{ steps.recipe.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Identify the verification recipe before checking out historical sources
+        id: recipe
+        run: echo "sha=$(git rev-parse HEAD:.github/workflows/pages.yml)" >> "$GITHUB_OUTPUT"
+      - name: Compare with the last successful default branch run
+        id: compare
+        if: github.event_name == 'push' && github.ref_type == 'branch' && github.ref_name != github.event.repository.default_branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          # Missing baseline or unavailable history means full verification.
+          base=$(gh run list --workflow pages.yml --branch "$DEFAULT_BRANCH" --event push \
+            --status success --limit 1 --json headSha --jq '.[0].headSha') || exit 0
+          [[ "$base" =~ ^[0-9a-f]{40}$ ]] || exit 0
+          git fetch --no-tags --depth=1 origin "$base" || exit 0
+          # Some Markdown tables generate test vectors. Exclude only prose.
+          if git diff --quiet "$base" HEAD -- . ':(exclude,glob)**/README.md' \
+              ':(exclude,glob)posts/*.md' ':(exclude)lean/PROOF_TRUST.md'; then
+            echo "Verified code matches $base. Running site and transport checks."
+            echo "docs=true" >> "$GITHUB_OUTPUT"
+          fi
   historical-proof:
+    needs: verification-scope
+    if: needs.verification-scope.outputs.docs != 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
@@ -29,6 +62,8 @@ jobs:
           # Let elan install the pinned toolchain before recording compiler identity.
           lean --version
           {
+            git rev-parse HEAD
+            python3 --version
             lean --githash
             /usr/bin/clang --version
           } > "$RUNNER_TEMP/proof-tools"
@@ -51,12 +86,16 @@ jobs:
           sha256sum proof-tools proof-sources proof-c | tee proof-inputs
           digest=$(sha256sum proof-inputs)
           echo "digest=${digest%% *}" >> "$GITHUB_OUTPUT"
-      - name: Cache the Lean build
+      # Save only the success marker, after every pinned check passes.
+      - name: Look up the verified historical inputs
+        if: github.event_name != 'workflow_dispatch'
+        id: historical
         uses: actions/cache@v6
         with:
-          path: lean/.lake/build
-          key: lean-${{ runner.os }}-${{ runner.arch }}-${{ steps.proof-inputs.outputs.digest }}
+          path: ${{ runner.temp }}/historical-ok
+          key: historical-${{ needs.verification-scope.outputs.recipe }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.proof-inputs.outputs.digest }}
       - name: Check the Lean proofs
+        if: steps.historical.outputs.cache-hit != 'true'
         working-directory: lean
         run: |
           lake build
@@ -66,7 +105,10 @@ jobs:
           python3 -B generate_lz4_window.py --check
           python3 -B check_slh.py
           python3 -B check_spends.py
+          cp "$RUNNER_TEMP/proof-inputs" "$RUNNER_TEMP/historical-ok"
   rv64-sail:
+    needs: verification-scope
+    if: needs.verification-scope.outputs.docs != 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
@@ -97,15 +139,19 @@ jobs:
             -o ../build/sail-replay/CheckSailRelease.olean CheckSailRelease.lean
           lean -j1 --tstack=400000 -DwarningAsError=true -DElab.async=false CheckSailStandalone.lean
   packed-arm64:
+    needs: verification-scope
+    if: needs.verification-scope.outputs.docs != 'true'
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v6
       - name: Compare NEON and scalar packed operations
         run: |
           cc -dM -E - </dev/null | grep '^#define __ARM_NEON '
-          make -C interpreter build/packed_test
+          bash .github/check-native.sh build/packed_test
           interpreter/build/packed_test
   native:
+    needs: verification-scope
+    if: needs.verification-scope.outputs.docs != 'true'
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v6
@@ -117,8 +163,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libssl-dev libsecp256k1-dev libzstd-dev pkg-config
           PYTHONPATH=demo python3 -B -c 'from fips205_adapter import has_slh_dsa; raise SystemExit(not has_slh_dsa())'
-          make -C interpreter check-native
+          cc -O3 -std=c11 -pthread demo/wct_tree.c $(pkg-config --cflags --libs libcrypto) -o "$RUNNER_TEMP/wct_tree"
+          WCT_TREE="$RUNNER_TEMP/wct_tree" bash .github/check-native.sh check-native CONFORMANCE_FLAGS=--require-all
   rv64-helpers:
+    needs: verification-scope
+    if: needs.verification-scope.outputs.docs != 'true'
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v6
@@ -134,6 +183,8 @@ jobs:
           python3 -m pip install --only-binary=:all: unicorn==2.1.4
           python3 -B check_rv64_execution.py
   release-build:
+    needs: verification-scope
+    if: needs.verification-scope.outputs.docs != 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
@@ -174,7 +225,9 @@ jobs:
           PYTHONPATH=demo python3 -B -m unittest studies.stark.zstd16.test_compact \
             test_p2mr_transport test_page_schedule test_register_validation test_basic_zstd
       - name: Check signature transport
-        run: python3 -B demo/deque_signatures.py --transport
+        run: |
+          python3 -B demo/deque_signatures.py --transport > "$RUNNER_TEMP/transport.txt"
+          diff -u demo/vectors/deque-transport.txt "$RUNNER_TEMP/transport.txt"
   build:
     runs-on: ubuntu-24.04
     steps:
@@ -274,6 +327,7 @@ jobs:
       - name: Check current curve kernel extraction
         run: |
           python3 -B lean/generate_curve_kernels.py --check
+          python3 -B lean/generate_lz4_window.py --check
           sh interpreter/proofs/check_curve_extraction.sh
   deploy:
     if: github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch
