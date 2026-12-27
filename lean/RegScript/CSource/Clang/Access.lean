@@ -55,6 +55,8 @@ private def conversion (kind : Cast) (t : Ty) (x : Expr) : Bool :=
   | .array => (tagChars x.ty).contains '[' && pointer t
   | .function | .nullPtr => pointer t
   | .unqual | .noop =>
+    -- On the unsigned-long ABI these typedefs name the same type.
+    ((kind matches .noop) && x.ty == w64 && t == sz) ||
     (pointer x.ty && pointer t) || x.ty == "const " ++ t || (x.ty == "const bool" && t == b)
 
 /-- Short-circuit operators test truth, and assignment copies a value.
@@ -198,6 +200,15 @@ theorem release : ∀ x ∈ Release.allImports,
   have ok := present found _ (List.mem_map_of_mem mem)
   rw [Release.declarations x mem] at ok ⊢
   exact congrArg some ok
+
+/-- Both spellings of the size cast in rs_policy_op must still
+visit the local supplying the length. -/
+example (abi : WordABI) (ns : Uses) :
+    expr (Canonical.expr abi (.cast .integral sz (.load (.var "n" w64)))) ns =
+      some {ns with names := "n" :: ns.names} := by cases abi <;> rfl
+
+example (ns : Uses) :
+    expr (.cast .noop sz (.param "visit" "Z16Page")) ns = none := by rfl
 
 example (ns : Uses) :
     expr (.cast .integral w64 (.param "visit" "Z16Page")) ns = none := by rfl
