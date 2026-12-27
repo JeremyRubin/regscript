@@ -12,6 +12,7 @@ import RegScript.CSource.Memory.Defined
 import RegScript.CSource.Batch.Defined
 import RegScript.CSource.Physical.ReadDefined
 import RegScript.CSource.Physical.StoreDefined
+import RegScript.CSource.Physical.BankDefined
 import RegScript.BaseModeProof
 import RegScript.Verifier.Source.Walk
 import RegScript.CSource.Public.Release
