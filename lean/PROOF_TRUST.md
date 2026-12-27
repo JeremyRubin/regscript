@@ -2478,7 +2478,7 @@ memory effects still needs review. This proof stops at the source level.
 
 Yes. Equal receipts alone cannot justify discarding a read. For example,
 `uint8_t ignored = *p` still needs a valid byte at `p`. The release
-checks this at two levels.
+has several checks for this case.
 
 * [`Clang.Access.release`](RegScript/CSource/Clang/Access.lean) runs a
   static check on every declaration recovered by the release importer,
@@ -2523,13 +2523,91 @@ copy of `rs_peek` and checks its new body directly. An unused read at
 of a null literal fails the address check. A cast of a nonzero integer
 literal to a pointer fails earlier in the Clang tree reader.
 
-A named pointer can still be invalid at run time. The
-inventory check does not establish a dynamic interpretation of every
-C expression. Ordinary instruction and bank handlers retain their
-specialized models, including internal calls that bypass the four
-checked services. The reader and saved-frame lemmas have caller
-preconditions. The combined result leaves open full C memory safety,
-arithmetic definedness, host callback behavior and compiler correctness.
+### Which source operations does the checked evaluator cover?
+
+[`Fault.Release.entry`](RegScript/CSource/Fault/Release.lean) applies
+to both public functions. **If a checked call returns a value, even
+false, it has a complete derivation for the path it took.** A missing
+step in an initializer, operand, argument or callee prevents that
+return. There are two parts to the proof.
+
+1. **Static coverage.** [Inventory.release](RegScript/CSource/Fault/Inventory.lean)
+   compares the ordered tree of compiled operations with a separate
+   projection of the imported Clang tree. This covers 147 release
+   definitions plus the alternate portable `floor_log2`. It includes
+   both arms of branches and the bodies of loops. The comparison omits
+   unevaluated `sizeof` operands and constant case selectors. The
+   [control check](RegScript/CSource/Fault/ControlCoverage.lean) restricts
+   those selectors to integer or enum constants. The [expression
+   round trip](RegScript/CSource/Fault/Code.lean) retains the complete
+   typed expression, including the operand of `sizeof`.
+2. **Execution.** The [statement trace](RegScript/CSource/Fault/ControlTrace.lean)
+   replays with the same flow and final state. For every reached
+   expression, [Steps.complete](RegScript/CSource/Fault/Evaluate.lean)
+   requires successful steps for all strict operands and the operands
+   selected by `&&`, `||` and `?:`. [Release.nested](RegScript/CSource/Fault/Release.lean)
+   applies the same argument to a nested named call. [Name and
+   arity](RegScript/CSource/Fault/Link.lean) uniquely select an internal
+   definition for either decoder build, including the two local
+   functions called `field`. The other named calls go through the
+   [eight checked library functions](RegScript/CSource/Fault/Library.lean).
+
+[Typed accesses](RegScript/CSource/Fault/Primitives.lean) separate
+locations from values. An update requires the load, the computation
+and the store. [Memory](RegScript/CSource/Fault/Memory.lean) tracks
+allocation lifetimes, array identity and the bounds of each subobject.
+Each pointer offset checks its intermediate result. Forming a one-past
+pointer can succeed. Loading a byte there fails. Subtraction requires
+element boundaries in the same array and a representable difference.
+Loads require initialized bytes and stores require writable bytes at
+the required alignment. Library copies check both ranges and
+`memcpy` also requires disjointness. [LP64 integer checks](RegScript/CSource/Fault/Integer.lean)
+use the promoted width for arithmetic, including compound updates.
+They reject signed overflow, division by zero, invalid shift counts
+and `__builtin_clz(0)`.
+
+The [reader proofs](RegScript/CSource/Fault/Readers.lean) instantiate
+the evaluator with live reader fields and checked byte storage. They
+prove agreement with the resident `rs_peek` and `rs_next` models for
+arbitrary live input with a byte remaining, and failure at the end.
+The [mutation test](tests/DiscardedRead.lean) also runs the general
+evaluator with a small concrete layout. It reimports this edit to
+`rs_peek` from a scratch copy of the header.
+
+```c
+uint8_t ignored = r->bytes.data[1];
+return r->bytes.data[r->pos] | (ignored & 0);
+```
+
+The reference satisfies the static check. With position zero, the
+same two bytes and a span length of two, the result is unchanged.
+At length one the original still returns the first byte and the edit
+fails during initialization. [Entry tests](tests/Entries.lean) also
+distinguish two early false returns from exhaustion of call depth.
+
+#### What still has to be assumed?
+
+* The checked interpreter follows the imported Clang trees and takes
+  one left-to-right operand order. We trust the source extraction,
+  preprocessing and Clang types. Other permitted evaluation orders,
+  unsequenced side effects, effective types and the optional SIMD
+  implementation need separate reasoning.
+* [Runtime](RegScript/CSource/Fault/Execute.lean) and the [ABI](RegScript/CSource/Fault/Values.lean)
+  take layouts, encodings, enum values, bindings, lifetime management,
+  allocation and host callbacks as inputs. They must supply the correct
+  subobject boundaries, initialized bytes, fresh identities, disjoint
+  representable addresses and valid host effects. The integer model
+  chooses two's complement conversions and arithmetic right shift.
+  Raw copies conservatively require initialized source bytes, including
+  any padding they cover.
+* **Coverage is conditional.** Outer `none` can mean a failed check,
+  an unsupported operation, an insufficient model of the environment
+  or exhausted fuel. The release inventory alone cannot distinguish
+  them. The specialized entry theorems prove existence of results in
+  their own models. We have no all-input proof that each such result
+  has a corresponding successful execution in this interpreter with a
+  faithful ABI. In particular, a handler could still compute a wrong
+  subscript that its specialized model never evaluates.
 
 ### Does changing addresses change the result?
 
@@ -2614,16 +2692,18 @@ syntax. Each row has its own execution proof and caller assumptions.
   functional proof that drops the read cannot supply it.
 * **An invalid intermediate pointer.** Forming an out-of-range pointer
   and moving it back can give a valid final address. The addition
-  theorem requires a bound at each application. The inventory does
-  not discharge that premise for every expression or array subobject.
+  theorem requires a bound at each application. The checked evaluator
+  enforces it on every reached offset. The placement proof still needs
+  that premise for each offset in the specialized models.
 * **Invalid C objects.** A stale pointer after lifetime end, a bad
   alignment, an effective-type violation, an uninitialized typed load
   or a caller aliasing writable outputs with input can evade a model
   of disjoint live bytes. The placement proof preserves aliases within
   allocations. It does not authorize splitting an array or changing
   the lifetime of a local.
-* **Behavior outside the modeled operations.** Signed overflow,
-  invalid shifts or unsequenced side effects need their own arguments.
+* **Behavior outside the modeled operations.** Signed overflow and
+  invalid shifts are checked for reached operations in the restricted
+  evaluator. The placement proofs do not establish these checks.
   No global theorem excludes all undefined behavior, assertion failures,
   stack exhaustion, faults inside callbacks, compiler errors or faulty
   hardware. The source proofs do not verify the deployed executable.
