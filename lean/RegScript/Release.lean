@@ -15,6 +15,7 @@ import RegScript.CSource.Physical.StoreDefined
 import RegScript.BaseModeProof
 import RegScript.Verifier.Source.Walk
 import RegScript.CSource.Public.Release
+import RegScript.CSource.Public.Defined
 import RegScript.CSource.Public.Transaction
 import RegScript.CSource.Public.Settlement
 import RegScript.Verifier.Source.Debug
