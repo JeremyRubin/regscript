@@ -50,6 +50,7 @@ select { width: 100%; min-width: 0; padding: .42rem .65rem; border: 1px solid va
 .code-editor textarea { -webkit-text-fill-color: transparent; color: transparent; caret-color: var(--code-text); resize: none; }
 .code-editor textarea::selection { color: transparent; background: #ffc38344; }
 .tok-op { color: var(--code-link); }
+.tok-directive { color: #e8bdff; }
 .tok-reg { color: #ffdc83; }
 .tok-comment { color: var(--code-muted); }
 .tok-literal { color: #ade2ce; }

@@ -3,7 +3,8 @@ import test from "node:test";
 import {highlight} from "./code-buffer.mjs";
 
 test("assembly labels keep their names and properties together", () => {
-  const html = highlight("CODEBLOCK @READ { } # @notes\n@r1.length @data[1..4]", "assembly");
+  const html = highlight("CODEBLOCK! @READ { } # @notes\n@r1.length @data[1..4]", "assembly");
+  assert.match(html, /class="tok-directive">CODEBLOCK!</);
   assert.match(html, /class="tok-reg">@READ</);
   assert.match(html, /class="tok-comment"># @notes</);
   assert.match(html, /class="tok-reg">@r1\.length</);
