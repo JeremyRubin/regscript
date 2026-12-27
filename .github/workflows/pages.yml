@@ -96,6 +96,28 @@ jobs:
           lean -j1 --tstack=400000 -DwarningAsError=true -DElab.async=false \
             -o ../build/sail-replay/CheckSailRelease.olean CheckSailRelease.lean
           lean -j1 --tstack=400000 -DwarningAsError=true -DElab.async=false CheckSailStandalone.lean
+  packed-arm64:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v6
+      - name: Compare NEON and scalar packed operations
+        run: |
+          cc -dM -E - </dev/null | grep '^#define __ARM_NEON '
+          make -C interpreter build/packed_test
+          interpreter/build/packed_test
+  native:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - name: Require SLH-DSA for native conformance
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libssl-dev libsecp256k1-dev libzstd-dev pkg-config
+          PYTHONPATH=demo python3 -B -c 'from fips205_adapter import has_slh_dsa; raise SystemExit(not has_slh_dsa())'
+          make -C interpreter check-native
   rv64-helpers:
     runs-on: ubuntu-26.04
     steps:
@@ -148,10 +170,8 @@ jobs:
           build/test-z16-scalar
           PYTHONPATH=demo python3 -B -m unittest studies.stark.zstd16.test_compact \
             test_p2mr_transport test_page_schedule test_register_validation test_basic_zstd
-      - name: Compare the current native and reference interpreters
-        run: |
-          make -C interpreter check-native
-          python3 -B demo/deque_signatures.py --transport
+      - name: Check signature transport
+        run: python3 -B demo/deque_signatures.py --transport
       - name: Cache the pinned SimplicityHL archive
         uses: actions/cache@v6
         with:
@@ -233,7 +253,7 @@ jobs:
           sh interpreter/proofs/check_curve_extraction.sh
   deploy:
     if: github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch
-    needs: [build, release-checks, source-mutations, historical-proof, rv64-helpers]
+    needs: [build, release-checks, source-mutations, historical-proof, rv64-helpers, packed-arm64, native]
     runs-on: ubuntu-24.04
     permissions:
       contents: read
