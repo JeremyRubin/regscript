@@ -2,7 +2,7 @@ import WalkExplicitTest
 import Link.Fill
 
 /-! The cursor range may be empty, including at cursor 255. Even a
-  zero-length range goes through the imported memset in this binary. -/
+  zero-length range goes through memset in this binary. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 
 open BatchId Verifier

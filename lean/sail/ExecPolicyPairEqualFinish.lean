@@ -1,8 +1,8 @@
 import ExecPolicyPairEqualFinishCode
 
 /-! EQUAL reaches the ordinary Boolean writer with the comparison of
-  the two logical byte strings. Equal nonempty lengths go through the
-  linked memcmp import, whose arguments may overlap. -/
+  the two logical byte strings. Equal nonempty lengths call
+  memcmp, whose arguments may overlap. -/
 namespace RegScript.RV64.SailProof.PolicyOp.Pair
 
 noncomputable section

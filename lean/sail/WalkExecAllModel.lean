@@ -3,7 +3,7 @@ import Link.Memory
 
 /-! Local obligations for a successful scan. Execution carries the
   whole release state through each handler. Each continuation receives
-  the actual CPU after imported copies and comparisons, even on rejection. -/
+  the actual CPU after copies and comparisons, even on rejection. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section

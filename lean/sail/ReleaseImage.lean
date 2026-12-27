@@ -37,9 +37,9 @@ import ZstdRepeatVerdict
 import ZstdSequenceDirect
 import ZstdTableReuse
 
-/-! Sail checks for the release-only image. The word checks cover the
-entire link. The imported execution proofs cover the entry gates, readers,
-batch dispatcher and all four public Zstd entry points. -/
+/-! Sail checks for the verifier and decoder text. Libc.Fetch checks the
+linked memory routines separately. These execution proofs cover the entry
+gates, readers, batch dispatcher and all four public Zstd entry points. -/
 namespace RegScript.RV64.SailProof
 
 open Verifier

@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 460" width="640" height="460" role="img" aria-labelledby="title desc">
+  <title id="title">Where the verifier leaves the linked image</title>
+  <desc id="desc">Selected steps for witness 2a. The node supplies authentication. The linked RV64 code calls memcmp at 0x4000c, compares unsigned bytes in the loop at 0x40084, then tests the zero result at 0x140f4.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="6" markerHeight="7" refX="5" refY="3.5" orient="auto">
+      <path d="M0 0 6 3.5 0 7z" fill="#61584b"/>
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="638" height="458" rx="16" fill="#f4efe4" stroke="#d0c8b9"/>
+  <path d="M352 15V180H626" stroke="#baaf9a" stroke-width="2" stroke-dasharray="5 6" fill="none"/>
+  <g stroke="#c8beaa" fill="#fffdf7">
+    <rect x="20" y="56" width="284" height="56" rx="8"/>
+    <rect x="20" y="156" width="284" height="56" rx="8"/>
+    <rect x="20" y="260" width="284" height="74" rx="8"/>
+  </g>
+  <rect x="399" y="56" width="220" height="94" rx="8" fill="#fff5ee" stroke="#cb9581"/>
+  <rect x="364" y="227" width="255" height="211" rx="10" fill="#e2eee5" stroke="#8dae9a"/>
+  <rect x="20" y="376" width="284" height="62" rx="8" fill="#174d3b"/>
+  <g stroke="#61584b" stroke-width="2.2" marker-end="url(#arrow)" fill="none">
+    <path d="M304 84H394"/>
+    <path d="M399 125H331V185H309"/>
+    <path d="M162 212V255"/>
+    <path d="M304 297H359"/>
+    <path d="M364 406H309"/>
+  </g>
+  <g text-anchor="middle" font-family="Arial, Helvetica, sans-serif" fill="#201c16" font-size="20">
+    <text x="162" y="36" font-weight="bold" fill="#174d3b">Verified RV64 code</text>
+    <text x="509" y="36" font-weight="bold" fill="#87342c">Node callback</text>
+    <text x="162" y="91" font-family="Menlo, monospace">rs_verify_pooled</text>
+    <text x="509" y="92" font-family="Menlo, monospace">authenticate</text>
+    <text x="509" y="128">Program approved</text>
+    <text x="162" y="191">Read witness byte <tspan font-family="Menlo, monospace">2a</tspan></text>
+    <text x="162" y="287" font-weight="bold">Call memcmp</text>
+    <text x="162" y="317" font-family="Menlo, monospace">0x4000c</text>
+    <text x="491" y="261" fill="#174d3b" font-weight="bold">Linked memcmp</text>
+    <text x="491" y="293" font-family="Menlo, monospace">0x40084</text>
+    <path d="M384 311H599" stroke="#8dae9a"/>
+    <text x="491" y="344">Compare the bytes</text>
+    <text x="491" y="374" font-family="Menlo, monospace">2a = 2a</text>
+    <text x="491" y="413" fill="#174d3b" font-weight="bold">Return 0 in a0</text>
+    <text x="162" y="401" fill="#fffdf7" font-weight="bold">Resume at 0x140f4</text>
+    <text x="162" y="426" fill="#eefaf3">Set a0 to 1</text>
+  </g>
+</svg>

@@ -2,8 +2,8 @@ import ExecPolicyUnpackNumber
 import ExecPolicyPairEqualFinish
 
 /-! UNPACK accepts a signed representation only if its encoder
-  reproduces the original bytes. Empty strings agree without an
-  external call, and differing lengths fail before memcmp. -/
+  reproduces the original bytes. Empty strings agree and differing
+  lengths fail without calling memcmp. -/
 namespace RegScript.RV64.SailProof.PolicyOp.Unpack
 
 noncomputable section

@@ -3,7 +3,7 @@ import WalkExecFlowStep
 import WalkExecMoveMissing
 
 /-! Execute the selected path against the linked walker. Each
-  continuation takes the state returned by the preceding host calls. -/
+  continuation takes the state returned by the preceding memory calls. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight
 
 noncomputable section

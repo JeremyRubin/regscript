@@ -42,6 +42,46 @@ def Simulates (text : List Nat) (fuel : Nat) (s : Cpu) (domain : Nat → Prop)
   ∃ t, Runs text fuel s t ∧ Ready t exit.regs (BitVec.ofNat 64 exit.target) ∧
     Covers t exit.ram domain
 
+/-- Local lookups can exclude data and other sections. Each fetch
+    must still use the full image at the original program counter. -/
+theorem simulate_section {text : List Nat} {pc fuel : Nat} {r : Registers} {m : RAM}
+    {s : Cpu} {domain : Nat → Prop} {exit : Exit}
+    (lookup : Nat → Option Insn) (words : Nat) (runAt : Nat → Next)
+    (step : ∀ n pc r, runAt (n+1) pc r =
+      match lookup pc with
+      | none => .fault
+      | some i => linkedStep rv words i pc r (runAt n))
+    (stop : ∀ {pc r m}, Reaches domain (runAt 0 pc r) m exit → exit = ⟨address pc, r, m⟩)
+    (positive : 0 < fuel)
+    (fetch : ∀ {s r pc i}, Ready s r (ptr pc) → lookup pc = some i →
+      address (pc+1) < 2^64 ∧ ∃ op, toSail pc i = some op ∧ Fetch loadLinked text s i op)
+    (instructions : ∀ {pc i op}, toSail pc i = some op → Sound pc i op)
+    (h : Ready s r (ptr pc)) (ram : Covers s m domain)
+    (run : Reaches domain (runAt fuel pc r) m exit) :
+    Simulates text fuel s domain exit := by
+  induction fuel generalizing pc r s m with
+  | zero => omega
+  | succ n ih =>
+    rw [step] at run
+    cases atPC : lookup pc with
+    | none =>
+      rw [atPC] at run
+      cases run.result
+    | some i =>
+      rw [atPC] at run
+      obtain ⟨next, op, decoded, word⟩ := fetch h atPC
+      obtain ⟨t, exec, done | more⟩ := (instructions decoded).step next
+        (h.stage _) (ram.same rfl) run
+      · obtain ⟨done, mem⟩ := done
+        exact ⟨_, .last word (retirement h exec done), done.tick.2, mem.same rfl⟩
+      · obtain ⟨q, r', m', post, mem, rest⟩ := more
+        by_cases zero : n = 0
+        · subst n
+          rw [stop rest]
+          exact ⟨_, .last word (retirement h exec post), post.tick.2, mem.same rfl⟩
+        obtain ⟨u, steps, final, bytes⟩ := ih (by omega) post.tick.2 (mem.same rfl) rest
+        exact ⟨u, .more word (retirement h exec post) steps, final, bytes⟩
+
 theorem simulate_steps {text : List Nat} {pc fuel : Nat} {r : Registers} {m : RAM}
     {s : Cpu} {domain : Nat → Prop} {exit : Exit}
     (runAt : Nat → Next)
@@ -57,30 +97,11 @@ theorem simulate_steps {text : List Nat} {pc fuel : Nat} {r : Registers} {m : RA
     (h : Ready s r (ptr pc)) (ram : Covers s m domain)
     (run : Reaches domain (runAt fuel pc r) m exit) :
     Simulates text fuel s domain exit := by
-  induction fuel generalizing pc r s m with
-  | zero => omega
-  | succ n ih =>
-    rw [step] at run
-    cases atPC : (loadLinked text 0)[pc]? with
-    | none =>
-      rw [atPC] at run
-      cases run.result
-    | some i =>
-      rw [atPC] at run
-      obtain ⟨op, decoded, word⟩ := fetch h atPC
-      have bound := (List.getElem?_eq_some_iff.mp atPC).choose
-      have next : address (pc+1) < 2^64 := by unfold address at *; omega
-      obtain ⟨t, exec, done | more⟩ := (instructions decoded).step next
-        (h.stage _) (ram.same rfl) run
-      · obtain ⟨done, mem⟩ := done
-        exact ⟨_, .last word (retirement h exec done), done.tick.2, mem.same rfl⟩
-      · obtain ⟨q, r', m', post, mem, rest⟩ := more
-        by_cases zero : n = 0
-        · subst n
-          rw [stop rest]
-          exact ⟨_, .last word (retirement h exec post), post.tick.2, mem.same rfl⟩
-        obtain ⟨u, steps, final, bytes⟩ := ih (by omega) post.tick.2 (mem.same rfl) rest
-        exact ⟨u, .more word (retirement h exec post) steps, final, bytes⟩
+  refine simulate_section (fun pc => (loadLinked text 0)[pc]?) (loadLinked text 0).length
+    runAt step stop positive ?_ instructions h ram run
+  intro s r pc i ready atPC
+  have bound := (List.getElem?_eq_some_iff.mp atPC).choose
+  exact ⟨by unfold address at *; omega, fetch ready atPC⟩
 
 theorem simulate {text : List Nat} {pc fuel : Nat} {r : Registers} {m : RAM}
     {s : Cpu} {domain : Nat → Prop} {exit : Exit}

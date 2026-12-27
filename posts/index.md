@@ -18,6 +18,12 @@
 
 ## Verification
 
+- [How Lean checks the RegScript binary](checking-the-regscript-binary.md)
+
+  Two spends leave zero ticks. Only one passes. Follow four bytes of
+  compiled RISC-V code through both decoders, then see how the verifier
+  calls the linked `memcmp` loop and turns zero into success.
+
 - [Prove a wallet spending rule](../web/proving-safety.html)
 
   Use Lean to show that a spend requires a matching public key and

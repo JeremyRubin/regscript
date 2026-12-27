@@ -297,9 +297,9 @@ to see the executable specification reject it.
 
 | Component | Checked property |
 | --- | --- |
-| Linked RV64 verifier | [9,313 instruction words](PROOF_TRUST.md#linked-rv64-verifier) with Sail fetch and conditional simulation. The [standalone](CheckSailStandalone.lean) and [pooled](CheckSailRelease.lean) proofs check execution through return for arbitrary program bytes with the release service table, 520-byte registers and the documented ABI and host contracts. |
+| Linked RV64 verifier | [9,354 instruction words](PROOF_TRUST.md#linked-rv64-verifier) with Sail fetch and conditional simulation, including the [four linked memory routines](sail/README.md#how-does-a-memory-call-run). The [standalone](CheckSailStandalone.lean) and [pooled](CheckSailRelease.lean) proofs check execution through return for arbitrary program bytes with the release service table, 520-byte registers and the documented ABI and host contracts. |
 | Linked compact Zstd | [All four public calls](PROOF_TRUST.md#compact-zstd-in-the-release-image) agree with the reference ABI under the stated host and memory contracts. The proofs cover rejection and, on success, the size, output bytes, enabled page deliveries and decoder last-use entries. |
-| Linked RV64 helpers | [33 entries, including eight linked callers](PROOF_TRUST.md#linked-rv64-helpers) have machine-byte proofs covering readers, pricing, budget and cache updates, and Zstd operations. The [paged match proof](PROOF_TRUST.md#how-far-does-the-match-proof-run) covers the wire result, slot contents, last-use updates and every page delivered through return, including early rejection. The [literal copy proof](PROOF_TRUST.md#which-literal-copies-are-verified) covers raw and repeated copies and arbitrary splits of a Huffman request on a contiguous destination. The [literal emitter](PROOF_TRUST.md#how-far-does-literal-emission-run) covers contiguous and paged output through return, including the cursor and pages delivered before a failed fragment. The [paired proof](PROOF_TRUST.md#can-a-match-consume-the-output-of-the-literal-emitter) passes the emitter’s RAM to the match and preserves unread literals in decoding mode. The host supplies `memcpy`, `memset` and the visitor. [Sail checks](sail/README.md) also cover the eight leaves without data accesses. |
+| Linked RV64 helpers | [33 entries, including eight linked callers](PROOF_TRUST.md#linked-rv64-helpers) have machine-byte proofs covering readers, pricing, budget and cache updates, and Zstd operations. The [paged match proof](PROOF_TRUST.md#how-far-does-the-match-proof-run) covers the wire result, slot contents, last-use updates and every page delivered through return, including early rejection. The [literal copy proof](PROOF_TRUST.md#which-literal-copies-are-verified) covers raw and repeated copies and arbitrary splits of a Huffman request on a contiguous destination. The [literal emitter](PROOF_TRUST.md#how-far-does-literal-emission-run) covers contiguous and paged output through return, including the cursor and pages delivered before a failed fragment. The [paired proof](PROOF_TRUST.md#can-a-match-consume-the-output-of-the-literal-emitter) passes the emitter’s RAM to the match and preserves unread literals in decoding mode. These separate helper images model `memcpy`, `memset` and the visitor as external calls. [Sail checks](sail/README.md) also cover the eight leaves without data accesses. |
 | Word encoding | All 64 bits survive big-endian register serialization, `LOAD32` zero-extends four little-endian bytes, and canonical CompactSize round-trips every unsigned word. [Encoding](RegScript/WordEncoding.lean) |
 | Program header and compute pool | For every byte string, the C parser model and the specification agree on acceptance, memory region count, contribution, and bytes left unread. An accepted ULEB32 value has one encoding. A series of debits succeeds exactly when the budget covers it. Block execution uses at most four ticks per reserved CU. [Header proof](RegScript/Header.lean) · [Compute rules](RegScript/Compute.lean) |
 | Transaction budget in C | The C driver may stop adding contributions as soon as the total exceeds the limit. It returns the same result as adding the entire transaction first. On valid witness sizes, the running sum fits in 32 bits. [Imported function](RegScript/CSource/Reserve/Entry.lean) · [Arithmetic](RegScript/Admission.lean) |
@@ -496,15 +496,63 @@ For routines in a pinned prefix, `forward_main` allows arbitrary calls
 between increasing main reads. `main_chunks` also allows stretches of
 arbitrarily ordered reads inside a 255-byte span, including visits to
 a repeated body. Such a span can cross one page boundary. These lemmas
-take trace hypotheses. The step from source syntax to those hypotheses
-in the [authoring examples](../demo/README.md#laying-out-a-large-program)
-is outside the proof.
+take trace hypotheses. The Python
+[authoring tool](../demo/README.md#laying-out-a-large-program) derives
+bounds separately and is outside the proof.
 
 Exceeding a sufficient bound leaves the exact test open. Pins can
 overlap match sources or expire early. Conversely, `obstruction` rules
 out every tape given 64 distinct earlier pages, each justified by a
 match lifetime or a successful trace reading that page after reaching
 the arrival. Even a one-byte read can force a whole page to survive.
+
+#### Reusing slots over time
+
+With unrestricted P2 history, [`shared_of_lifetimes`](RegScript/ScheduleLayouts.lean)
+allows the 55 older pages to change at every arrival. Let `last[p]`
+bound the furthest page reached before any read of page `p` across
+all successful executions. At arrival `i`, count pages with
+`p + 8 < i ≤ last[p]`. The preceding eight pages already have space.
+Several useful layouts keep that count at or below 55.
+
+* **Early retirement** (`routine_tail`). If main starts on page `m`
+  and never looks back more than eight pages except into earlier
+  routines, pages `m-55` through `m-1` may stay live indefinitely.
+  Finish reading any earlier page `p` by frontier `p+63`. With 60
+  contiguous routine pages immediately before main, all 60 can be
+  used through page `m+3`. Retire the oldest before `m+4`, then one
+  more before each of the next four arrivals.
+* **Spaced reads** (`stride`). If only multiples of `s > 0` are ever
+  read more than eight pages back, they may be read up to `8 + 55s`
+  pages back. At `s = 8` that is 448 pages or 896 KiB.
+* **Sparse execution** (`automatic_sparse`). All paths together can
+  touch any 56 fixed pages, including instruction reads, in any order.
+  The highest page never needs to survive a later execution frontier.
+
+The count can increase only at `p+9` for a page `p` that might live
+that long. Given `K` distinct candidate pages, `deadlines` lets a
+checker skip the first 55 in ascending order. For 60 candidates this
+leaves at most five arrivals to check once the lifetimes are known.
+These are sufficient conditions. Programs outside them can still
+pass the exact capacity test.
+
+#### Checking a sparse program directly
+
+[`ScheduleFootprint.Layout.check program pages`](RegScript/ScheduleFootprint.lean)
+takes decoded bytes and a proposed list of up to 56 page numbers,
+counted from zero at the start of the program directory. It uses the
+release parser to check both arms of each `IF` and all possible
+`SLICE … PROGRAM` reads. Inside a `REPEAT`, it checks indexed reads
+for every ordinal of the innermost loop. It visits each loop body once
+without expanding nested loops. Uncalled routines can supply data.
+
+If the check returns true, `trace` supplies a bounded trace for
+every host, input and budget. Given a successful P2 decode above
+128 KiB, `shared` then proves that one replacement tape preserves
+that decode and every interpreter result. The check says nothing
+about spend validity. It returns false for main code containing
+routine calls or success markers and for layouts outside its bound.
+A false result leaves schedulability open.
 
 ### What the proof assumes
 
@@ -1139,6 +1187,16 @@ python3 -B check_rv64.py --check
 lake build RegScript.Release
 ```
 
+The verifier link includes [four RV64 memory routines](../interpreter/rv64/memory.S).
+To inspect the flat image at its load address of `0x10000`, add
+`--binary /tmp/regscript-rv64.bin` to the Python command. It contains
+the verifier, portable Zstd decoder, read-only data, padding and
+[memory instructions](sail/Libc/Words.lean). The four slots at
+`0x40010` through `0x4001c` are reserved for external allocation
+functions. The [Sail proofs](sail/README.md#how-does-a-memory-call-run)
+check the code on both sides of these slots. Ordinary native builds
+continue to link their platform library.
+
 After an intentional change, omit `--check` to regenerate the byte
 lists. Inspect the changed instructions and recheck the proofs before
 committing. Keep compiler-specific rewrites in a separate definition
@@ -1146,7 +1204,9 @@ and [prove agreement with the corresponding model](PROOF_TRUST.md#linked-rv64-he
 
 For an independent execution check, run
 `python3 -B check_rv64_execution.py` with `unicorn==2.1.4` installed.
-The tests exercise every linked helper. The fixed-path checks compare
+The tests exercise every linked helper. They also run the four memory
+entries directly, including overlapping moves, zero-length calls and a
+comparison that first differs at the last byte. The fixed-path checks compare
 ordered memory accesses and preserved registers and require a case
 reaching the stated instruction bound. The literal emitter tests compare
 the inlined copies with separate executions of `copy_literals`, including

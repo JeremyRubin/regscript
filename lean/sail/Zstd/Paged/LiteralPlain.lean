@@ -1,6 +1,6 @@
 import Zstd.Paged.LiteralPlainEnd
 
-/-! Raw and repeated page fragments. In both host calls every
+/-! Raw and repeated page fragments. For both memory calls, every
     allowed register file on return reaches the same memory. -/
 namespace RegScript.RV64.SailProof.ZstdOp.Paged
 

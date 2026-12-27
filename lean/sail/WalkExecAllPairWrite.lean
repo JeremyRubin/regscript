@@ -4,7 +4,7 @@ import WalkExecAllUnaryWrite
 import WalkExecAllValueWriter
 
 /-! Charge a successfully read pair and write the eight-byte result.
-  The host comparison preserves all mapped memory, including the
+  The memcmp call preserves all mapped memory, including the
   receipt, both policy spills and the current reader. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 

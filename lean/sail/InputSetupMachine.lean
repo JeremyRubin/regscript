@@ -2,7 +2,7 @@ import InputSetupCode
 import InputSetupMemory
 import InputDecision
 
-/-! Run through the clear call for every ABI-compliant host return, then
+/-! Run through memset for every return satisfying the fill contract, then
   initialize Machine from the authenticated program and stream descriptor. -/
 namespace RegScript.RV64.SailProof.Input
 

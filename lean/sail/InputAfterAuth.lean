@@ -1,7 +1,7 @@
 import InputStreamEntry
 
 /-! From the authentication result to the public rejection or the
-  first deque instruction. The host clear is required only on success. -/
+  first deque instruction. Only success requires the memset call. -/
 namespace RegScript.RV64.SailProof.Input
 
 noncomputable section

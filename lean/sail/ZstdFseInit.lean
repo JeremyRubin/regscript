@@ -3,7 +3,7 @@ import ZstdFseInitVerifier
 
 /-! Reach the first frequency check from the accepted log, or directly
   from the read_fse entry. The continuation quantifies over all ABI
-  returns of the host memset, including arbitrary volatile registers. -/
+  returns of memset, including arbitrary volatile registers. -/
 namespace RegScript.RV64.SailProof.ZstdOp.Fse
 
 open Verifier

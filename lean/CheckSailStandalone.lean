@@ -128,7 +128,7 @@ structure ABI (domain : Nat → Prop) (s : Cpu) (r : Registers) (m : RAM)
     e.stream.length e.decoded.length e.control e.annex
   program : Input.AuthSpan domain base refs.wire e.decoded.length e.decoded
     (initial m (standaloneArgs r))
-  outside : code.length ≤ refs.callback
+  outside : Libc.External refs.callback
   safe : ReceiptSafe base r
   layout : e.admissible 0 = true →
     Input.Layout domain base (r 10) refs.wire slots width e.decoded dataAddress rodata
@@ -183,7 +183,7 @@ theorem ABI.start (abi : ABI domain s r m base pc slots width refs e)
   change e.physical ≤ 4000000 at small
   obtain ⟨w, a, same, stack, spans, saved, price, pool, output, work, service, items,
     n, u, hit, request, resume⟩ := standalone_authenticate abi.ready abi.ram abi.bounds
-      abi.witness abi.program sent small annex len size head abi.outside
+      abi.witness abi.program sent small annex len size head abi.outside.afterText
   refine ⟨w, a, spans, n, u, hit, request, ?_⟩
   intro ok back v ready ram kept bit
   obtain ⟨t, ret⟩ := resume ok back v ready ram kept bit
@@ -259,7 +259,7 @@ private theorem drive {svc : Option Link.Services}
   rintro cpu (⟨failed, a, rejected⟩ | ⟨approved, ticks, fuel, t, a, price, enough, rest⟩)
   · rw [failed host]
     obtain ⟨state, _, steps, data⟩ := observe (answer := none) rejected (by simp)
-    exact ⟨state, .done steps, data⟩
+    exact ⟨state, .done (Libc.lift steps), data⟩
   exact resume approved cpu ticks fuel t a price enough rest.1 rest.2.1 rest.2.2.1 rest.2.2.2
 
 private theorem rejectInvalid {svc : Option Link.Services}
@@ -280,7 +280,7 @@ private theorem rejectInvalid {svc : Option Link.Services}
     exact Bool.false_ne_true (bad.symm.trans good)
   have answer := rejected.answer abi.bounds abi.safe (Input.initial_output _ _)
   obtain ⟨cpu, _, steps, data⟩ := observe (answer := none) answer (by simp)
-  exact ⟨cpu, .done steps, data⟩
+  exact ⟨cpu, .done (Libc.lift steps), data⟩
 
 private theorem afterDeque {start : Cpu} {fuel addr size : Nat} {svc : Option Link.Services}
     {body : Option ReleaseMachine.State}
@@ -322,7 +322,7 @@ private theorem afterDeque {start : Cpu} {fuel addr size : Nat} {svc : Option Li
     rw [entry.machine] at data
     exact data
   obtain ⟨back, _, steps, observed⟩ := observe checked copied
-  exact ⟨back, .done steps, observed⟩
+  exact ⟨back, .done (Libc.lift steps), observed⟩
 
 def Storage (svc : Option Link.Services) (domain : Nat → Prop) (r : Registers)
     (base slots width owner : Nat) (refs : Input.Pointers) (e : PooledEntry.Input)
@@ -504,7 +504,7 @@ theorem execute (abi : ABI domain s r m base pc slots 520 refs e)
     (ok := ok) (owner := owner) (fun _ eq => by cases eq; exact callbacks.afterReservation same)
     SupportedMain.ofServices (available valid approved ticks price enough)
   obtain ⟨state, run, data⟩ := body
-  refine ⟨state, run.prepend enter, ?_⟩
+  refine ⟨state, run.prepend (Libc.lift enter), ?_⟩
   rw [approved, paid host price enough]
   exact data
 

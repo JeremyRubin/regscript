@@ -1,8 +1,8 @@
 import ZstdLiteralBlock
 
 /-! A single raw literal is copied inline. Longer raw sections issue
-  one memcpy to the actual import, with disjoint spans. A host return
-  exists and all returns satisfying the ABI resume the same proof. -/
+  one memcpy with disjoint spans. The proof constructs a possible return
+  and continues from every return satisfying the copy and ABI contract. -/
 namespace RegScript.RV64.SailProof.ZstdOp
 
 open Verifier

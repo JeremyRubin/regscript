@@ -3,7 +3,7 @@ import Link.Fill
 import RegScript.RV.Transfer
 
 /-! Instruction boundaries from verify_input's authentication result through
-  the pooled tick load. The only external call clears the machine state. -/
+  the pooled tick load. A call to memset clears the machine state. -/
 namespace RegScript.RV64.SailProof.Input
 
 noncomputable section

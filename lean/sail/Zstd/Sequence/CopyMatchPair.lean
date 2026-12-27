@@ -1,7 +1,7 @@
 import Zstd.Sequence.CopyMatchFinish
 
-/-! Check both nonoverlapping imports. Their destination ranges may
-overlap, because they use the same displacement from the source. -/
+/-! Check disjoint spans for each memcpy. The two destinations may
+overlap because they use the same displacement from the source. -/
 namespace RegScript.RV64.SailProof.ZstdOp.Block.CopyMatch
 
 open Verifier
