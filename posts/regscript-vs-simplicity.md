@@ -56,3 +56,20 @@ parent hash, and rejection if the witness runs out of sibling hashes.
 [PATH instruction proof](../lean/RegScript/Nano/Path/Atom.lean) ·
 [Running the specification of a RegScript spend](running-regscript-base.md) ·
 [RegScript Base operation inventory](../studies/regscript-base.md)
+
+## Executing dynamic code in Simplicity and RegScript
+
+RegScript has no native equivalent of Simplicity’s [`disconnect`](https://blog.blockstream.com/disconnecting-simplicity-expressions/),
+which lets a spender supply part of a program at redemption. We can
+already build a version of it across inputs. By [reconstructing
+`SIGHASH DEFAULT`](../web/editor/introspection-notes.md#reconstructing-the-transaction-digest),
+one script can require another input to spend a [single-leaf P2MR
+output](https://bips.dev/360/#script-validation) locked to a verifier
+it approves. The scripts can pass messages using a return convention
+of their own. For example, the verifier hashes its result and ends
+with [`VERIFY_EQUAL`](../register-script.md#op-verify-equal) against a
+digest fixed in its code. The first script reads the claimed result
+from its own witness into a register and uses its hash to reconstruct
+the exact verifier script it requires. Native `disconnect` could save
+the extra UTXO and input, but I’m not convinced this pattern is common
+enough to enshrine in consensus yet.
