@@ -150,10 +150,25 @@ default budget. Use the pooled API to validate a block.
    item’s payload length separately, excluding its CompactSize prefix.
 
 The C VM takes a resident program. Through 128 KiB, `z16_decode` can
-supply that span directly. Larger compressed programs also require
-checking every VM page read against the schedule. `z16_decode_p2`
-checks compression matches alone. A successful pooled result on a
-materialized buffer is insufficient for a scheduled spend.
+supply that span directly. For larger compressed items, the host must
+also enforce the [execution read rules](../register-script.md#execution-page-reads).
+A successful `z16_decode_p2` checks the decoder's match reads. Even
+with the entire decoded program in memory, a routine can later read
+a page that the schedule has already evicted. The pooled C call alone
+cannot detect that violation.
+
+Budget for the encoded input, a separate `Z16Workspace` and the output.
+For P2 the decoder needs 64 contiguous 2 KiB slots in addition to the
+VM arena and any resident copy. Copy page data needed beyond the
+callback and discard tentative results on failure. The encoder's
+`z16_plan` also needs a distinct, aligned `uint16_t` array with
+`ceil(D / 2048)` entries for decoded length `D`.
+[Decoder memory bounds](../p2mr-program-compression.md#fixed-memory-decoding)
+
+The [resource limits](../p2mr-program-compression.md#resource-limits)
+apply during validation. A relay may additionally require compression
+to save bytes. Recompute the physical size and default contribution
+for the selected presentation before checking the transaction budget.
 [Wire format](../p2mr-program-compression.md) · [Decoder API](../p2mr-program-compression/z16.h) ·
 [Reference page checks](../demo/register_validation.py)
 

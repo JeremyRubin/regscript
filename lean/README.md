@@ -780,6 +780,10 @@ shows how the theorem applies to a spend at this revision.
 
 ## A reusable Miniscript-style safety theorem
 
+> **Historical walkthrough.** The following policy examples and
+> handwritten C comparisons use the checkout above. For the release,
+> skip to [the RV64 build](#checking-the-linked-rv64-helpers).
+
 A wallet can ask five questions about any candidate script. State its
 intended policy, what witnesses a signer or an observer can produce, the
 signature rule, and the limits on work and witness size.
@@ -1187,7 +1191,7 @@ The optional `NativeHashChain.faithful` theorem verifies the
 bounds and output under the SHA-256 Init, Update and Final contract.
 [OpenSSL chain adapter](https://github.com/JeremyRubin/regscript/blob/e93dc658776461b385918cf1ee5e535a7bd10746/lean/RegScript/CNativeHashChain.lean)
 
-From this directory, run
+From the historical checkout’s `lean/` directory, run
 `lake build RegScript.CNativeResidentCurves RegScript.CNativeHashChain` with
 the libcrypto and libsecp256k1 development headers available through pkg-config. The default handler proof
 builds with Lean and a host C11 Clang toolchain.
