@@ -1,24 +1,31 @@
+# Sum the numbers 1 through 20,000 in two stages.
+BUDGET 30000CU;
+
 ROUTINE f0() RETURNS () {
-  # Execution needs all 63 pages of this routine after reaching MAIN.
+  # MAIN calls this routine from page 64, so keep pages 0 through 62.
   CODEBLOCK! @hot {
-    UNROLL! r0 IN 0..12901 {}
-    CONST r0 ascii("first");
+    ADD r1 b0 b1;
+    UNROLL! r0 IN 2..9217 { ADD r1 r1 r0; }
   }
   ASSERT! @hot.pages == 63;
 }
+
 ROUTINE f1() RETURNS () {
-  # This routine is never called. Its last literal is a match source.
+  # No call needs page 63. A Zstd copy can still keep it live.
   CODEBLOCK! @cold {
-    UNROLL! r1 IN 0..200 {}
-    CONST r1 ascii("Stock Zstd copies this same text from page 63.");
+    UNROLL! _ IN 0..200 { CONST r1 ascii("reserved"); }
+    CONST r1 ascii("This routine never runs, but Zstd copies PAGE.");
   }
   ASSERT! @cold.pages == 1;
   ASSERT! @cold.end == 131072;
 }
+
 MAIN {
   CALL f0 EXEC CLOBBER;
-  # Read the first generated word in place, fixing the code layout.
-  SLICE BYTES r2 PROGRAM @hot[2..10];
-  VERIFY_EQUAL r2 u64be(0);
-  CONST r1 ascii("Stock Zstd copies this same text from page 63.");
+  READ r2 5;
+  VERIFY_EQUAL r2 ascii("PAGE!");
+
+  # After f0 returns, execution only moves forward.
+  UNROLL! r0 IN 9217..20001 { ADD r1 r1 r0; }
+  VERIFY_EQUAL r1 u64be(200010000);
 }

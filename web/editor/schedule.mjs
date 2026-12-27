@@ -85,12 +85,16 @@ export function review(codec, program, sample = {}) {
     const analysis = execution(program);
     const {info} = analyze(codec, program, analysis, sample);
     function alternative() {
-        // Same-leaf page-local matches remove the need for decoder history.
+        // Keep cross-page copies when the tuned stock encoding fits.
         if (info.matches.some((end, page) => end > page) && pagePlan(analysis.expiry).conflict === null) {
-            const local = analyze(codec, program, analysis, {local:true});
-            const item = local.tape && local.encoding?.item(local.tape);
-            if (item && (info.answer !== "yes" || item.length < info.size || local.info.peak < info.peak))
-                return {method:"local", info:local.info, item};
+            const candidates = [["local", {local:true}]];
+            if (sample.min6BodyHex) candidates.unshift(["min6", {bodyHex:sample.min6BodyHex}]);
+            for (const [method, options] of candidates) {
+                const next = analyze(codec, program, analysis, options);
+                const item = next.tape && next.encoding?.item(next.tape);
+                if (item && (info.answer !== "yes" || item.length < info.size || next.info.peak < info.peak))
+                    return {method, info:next.info, item};
+            }
         }
         const older = info.conflict === null ? [] : Object.values(dependencies(info.vm, info.matches, info.conflict)).flat();
         for (const {method, program:trial} of layouts(program, analysis, new Set(older))) {

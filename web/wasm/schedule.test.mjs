@@ -49,7 +49,8 @@ for (const id of ["p2-forward", "p2-uncertain", "p2-split", "p2-matches"]) {
         assert.deepEqual(staticOnly.vm, scheduling.execution);
         const trial = alternative();
         assert.equal(trial.info.answer, "yes");
-        assert.deepEqual(pagePlan(trial.info.vm, trial.info.matches).tape, Uint8Array.of(63));
+        const {tape} = pagePlan(trial.info.vm, trial.info.matches);
+        assert.equal(tape[0] & 63, 63); // Page 64 takes slot 63.
         assert.deepEqual(program, assemble(assembly, leafVersion));
 
         if (id === "p2-split") {
@@ -62,15 +63,22 @@ for (const id of ["p2-forward", "p2-uncertain", "p2-split", "p2-matches"]) {
             assert.match(trial.source.slice(from, to), /^CALL f0 EXEC CLOBBER;\s+CALL f1 EXEC CLOBBER;$/);
             assert.notDeepEqual(after, program);
             const body = Buffer.from(scheduling.splitBodyHex, "hex");
-            assert.ok(codec.plan(after, {body}).check([63]));
+            assert.ok(codec.plan(after, {body}).check(tape));
             spend(after);
         } else {
-            assert.equal(trial.method, "local");
+            assert.equal(trial.method, "min6");
             assert.deepEqual(dependencies(info.vm, info.matches, 64).matches, [63]);
-            assert.equal(trial.item[0], 4);
-            const local = codec.plan(program, {body:trial.item.subarray(1)});
-            assert.deepEqual(local.matches, trial.info.matches);
-            assert.deepEqual(local.item([63]), trial.item);
+            assert.deepEqual(dependencies(trial.info.vm, trial.info.matches, 64).matches, []);
+            assert.deepEqual(dependencies(trial.info.vm, trial.info.matches, 64).both, [61, 62]);
+            assert.ok(trial.item.length < info.size * 1.01);
+            const body = Buffer.from(scheduling.min6BodyHex, "hex");
+            assert.deepEqual(trial.item, Uint8Array.of(4, ...body));
+            assert.deepEqual(codec.plan(program, {body}).item(tape), trial.item);
+
+            // A candidate can decode correctly and still have the original conflict.
+            const fallback = review(codec, program, {...scheduling, min6BodyHex:bodyHex}).alternative();
+            assert.equal(fallback.method, "local");
+            assert.equal(fallback.info.answer, "yes");
         }
     });
 }

@@ -8,6 +8,7 @@ const verdict = {yes:"Yes", no:"No", uncertain:"Uncertain"};
 const changes = {
   split:["Splitting the batch changes the program", "Separate calls let the caller finish without going back to read a batch terminator."],
   group:["Moving routines changes the program", "The preview groups routines by their last call and updates the call sites."],
+  min6:["Same program, different Zstd matches", "Setting minMatch to 6 avoids the short copy here. The 16 KiB match window and 64-slot limit stay fixed."],
   local:["Same program, different compression", "Zstd now copies only within each page. It no longer needs to hold older pages for matches."],
 };
 
@@ -238,7 +239,7 @@ export function attachScheduling(selectExample, switchEditor) {
       `Zstd · ${view.size === null ? "unchecked" : until(view.matches[p])}`,
     ];
     const read = view.reads[p];
-    if ((view === original || trial?.method === "local") && read && view.vm[p] > p) {
+    if ((view === original || trial?.item) && read && view.vm[p] > p) {
       const at = read.sliceAt ?? read.offset;
       const src = sourceAt(at);
       if (src?.op) {

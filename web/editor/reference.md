@@ -480,7 +480,16 @@ execution and Zstd counts once.
 | [Sweep forward](../playground.html?example=p2-forward#scheduling) | Yes | The loop stays on page 0 while the data moves past it. |
 | [A branch that cannot run](../playground.html?example=p2-uncertain#scheduling) | Uncertain | The analyzer includes a call that a successful spend skips. |
 | [Free one slot](../playground.html?example=p2-split#scheduling) | No | Page 63 holds the batch terminator. Split the calls to release it. |
-| [A match in unused code](../playground.html?example=p2-matches#scheduling) | No | Zstd needs page 63. Page-local matches free it without changing the program. |
+| [Four bytes pin a page](../playground.html?example=p2-matches#scheduling) | No | Zstd copies `PAGE` from page 63 to build `PAGE!` on page 64. That copy keeps the last slot occupied. |
+
+In **Four bytes pin a page**, select **Preview an alternative**. Both
+encodings use stock Zstd at level 20 with the same 16 KiB match window.
+The preview sets `minMatch` to 6. In this example that avoids the
+four-byte copy while keeping useful copies from pages 61 and 62.
+The same 64 slots now cover all 138 pages. The original candidate
+cannot be scheduled. The preview is a usable witness item for the
+same leaf. Other programs can still need page-local compression,
+which can cost more bytes.
 
 The examples use stock Zstd blocks and, for **No**, reads from successful
 raw spends checked when building the site. Changing the program bytes
