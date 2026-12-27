@@ -6,9 +6,9 @@ lightning-delayed-sweep,55,64,,55
 lightning-timeout-penalty,49,58,,49
 signed-key-hash,42,51,,42
 signed-key-hash-depth-zero,42,51,,42
-routine-two-signatures,96,105,,96
+routine-two-signatures,97,106,,97
 signature-sites,60,69,,60
-signature-labels,77,86,,77
+signature-labels,78,87,,78
 fips-abs-height,184,193,,184
 fips-abs-time,190,199,,190
 wots-2-of-3,232,241,,232
@@ -27,7 +27,7 @@ introspection-vault-trigger,309,265,259,259
 introspection-vault-withdraw,114,123,,114
 introspection-vault-recover,117,126,,117
 introspection-vault-quine,281,291,,281
-introspection-matt-counter,182,183,176,176
+introspection-matt-counter,183,184,177,177
 introspection-caboose-counter,145,141,134,134
 wots,90,99,,90
 hybrid-wots,90,99,,90
@@ -44,8 +44,8 @@ wct-cold,225,215,208,208
 ring,561,543,537,537
 yukon-graph,310,298,292,292
 yukon-fors,160,169,,160
-shrincs-stateful,211,220,,211
-shrincs-stateless,215,224,,215
+shrincs-stateful,193,202,,193
+shrincs-stateless,197,206,,197
 compact-slh,225,234,,225
 wots-04,90,99,,90
 wots-05,90,99,,90

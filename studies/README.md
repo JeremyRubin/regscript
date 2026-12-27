@@ -11,10 +11,10 @@ can recur in different experiments.
 
 ## Program sizes
 
-Across 54 signed examples the raw programs total **8,791 bytes**.
-Compressing each program in its own level-20 Zstd frame totals **8,607
+Across 56 signed examples the raw programs total **9,143 bytes**.
+Compressing each program in its own level-20 Zstd frame totals **8,978
 bytes**. The compact encoder produces 14 smaller funded items. Using
-those items and keeping the other 40 programs raw totals **8,155 bytes**.
+those items and keeping the other 42 programs raw totals **8,507 bytes**.
 These totals count the program item alone, including the compact
 selector where present. They exclude the witness length prefix and
 other witness items. Each example counts once, including examples
@@ -27,8 +27,8 @@ decoders against the original bytes. To reproduce the measurements
 from the repository root, run `python3 studies/program_sizes.py` with
 Python 3.14, Zstd 1.5.7 and the signed example dependencies.
 
-For the corresponding work charges, see the [packed leaf timing
-studies](pricing/README.md#current-packed-leaf). The signed replay
+The [packed leaf timing studies](pricing/README.md#current-packed-leaf)
+cover an earlier set of 54 examples. The signed replay
 checks the native receipt for each raw program. The [Lean replay](../lean/check_spends.py)
 also checks every smaller compact presentation against its own funding.
 
