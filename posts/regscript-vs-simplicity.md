@@ -56,3 +56,15 @@ parent hash, and rejection if the witness runs out of sibling hashes.
 [PATH instruction proof](../lean/RegScript/Nano/Path/Atom.lean) ·
 [Running the specification of a RegScript spend](running-regscript-base.md) ·
 [RegScript Base operation inventory](../studies/regscript-base.md)
+
+## Executing dynamic code in Simplicity and RegScript
+
+Simplicity’s [`disconnect` combinator](https://blog.blockstream.com/disconnecting-simplicity-expressions/)
+lets a spender supply part of a program, such as a signature verifier,
+when redeeming an output. The committed expression receives the
+verifier’s commitment root and can require Alice’s signature on it.
+RegScript has no equivalent. We could add one by letting a program
+check the hash of a witness-supplied routine and run it in isolation.
+I’m not sure we’d want to. Before I fund the contract, I can review
+the rule that lets Alice choose the verifier. I can’t review a
+verifier she hasn’t chosen yet.
