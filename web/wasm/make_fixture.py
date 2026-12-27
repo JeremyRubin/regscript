@@ -225,12 +225,11 @@ def build(directory):
                 if key.startswith("introspection-"):
                     kind = "introspection"
                 entries.append(dict(id=key, group=group, doc=doc, label=label, description=description, kind=kind))
-        if group == "Getting started":
-            for key, label, description, data in schedule_samples():
-                write_json(directory / (key + ".json"), data)
-                entries.append(dict(id=key, group="ZSTD-P2", doc="web/editor/reference", kind="local",
-                                    regscriptOnly=True, label=label, description=description))
     assert not fixtures, f"Missing catalog entries for {list(fixtures)}"
+    for key, label, description, data in schedule_samples():
+        write_json(directory / (key + ".json"), data)
+        entries.append(dict(id=key, group="ZSTD-P2", doc="web/editor/reference", kind="local",
+                            regscriptOnly=True, label=label, description=description))
     for key, data in scan_samples.samples():
         entries.append(dict(id=key, group="Structural scan vectors", doc="register-script", kind="scan",
                             label=data["label"], description=data["description"]))
