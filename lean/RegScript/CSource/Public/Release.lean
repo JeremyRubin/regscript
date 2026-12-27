@@ -3,6 +3,7 @@ import Lean.Util.FoldConsts
 import RegScript.BankMoves
 import RegScript.CSource.Public.Resident
 import RegScript.CSource.Public.Defined
+import RegScript.CSource.Fault.Code
 import RegScript.CSource.Memory.Match
 import RegScript.CSource.Public.Placement
 import RegScript.CSource.Clang.LiteralPointer
@@ -79,6 +80,7 @@ run_cmd do
       ``Clang.LiteralPointer.check_eq, ``Clang.LiteralPointer.load_eq,
       ``pooled_placed, ``standalone_placed,
       ``ZstdCopy.match_addresses, ``ZstdCopy.match_relocated,
+      ``Fault.lossless, ``Fault.injective,
       ``Clang.Access.release, ``Clang.Access.ignored_initializer,
       ``Clang.Access.literal_deref, ``Clang.Access.null_deref, ``CellWrite.ignored_load,
       ``Reader.load_defined, ``Reader.take_defined, ``PolicyRead.compact_defined,
