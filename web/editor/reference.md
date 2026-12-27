@@ -63,7 +63,8 @@ timestamp and a delay in units of 512 seconds.
 
 In the playground, type a mnemonic and press Tab to accept its completion.
 The editor selects the first operand hint. Type a value and press Tab to
-advance. Fill any remaining underscores before running the program.
+advance. Fill any remaining placeholders before running the program.
+An underscore is a valid operand only in the index slot of `UNROLL!`.
 
 Inputs contribute work to a budget shared across the transaction. Use
 `BUDGET` at the start of a program to set this input’s contribution.

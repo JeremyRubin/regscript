@@ -59,7 +59,7 @@ const descriptions = {
   "TIMELOCK REL_TIME512": "Require a relative sequence lock measured in 512-second units.",
   LOADCURVE: "Select the elliptic curve for subsequent Schnorr checks.",
   REPEAT: "Run once for each index from zero through the last ordinal, inclusive. REPEAT(0..=34) runs 35 times.",
-  "UNROLL!": "Expand the body at assembly time. Each copy begins with CONST loading the index register as an eight-byte big-endian word.",
+  "UNROLL!": "Expand the body at assembly time. Each copy loads the index as an eight-byte big-endian word unless you choose _.",
   IF: "Take the first branch for any nonzero word.",
   ELSE: "Start the false branch of the enclosing IF.",
   BUDGET: "Declare this input’s contribution to the shared transaction budget. Each compute unit funds four ticks.",
@@ -107,7 +107,7 @@ const operandTypes = {
   src:"scalar", rhs:"scalar|bytes", vector:"scalar|pop", node:"scalar|witness",
   pad:"keyword", sliceMode:"bits|bytes|bits[i]|bytes[i]", immediate:"u8", digestWidth:"uint",
   readLength:"uint", count:"uint", lastOrdinal:"u8", range:"inclusive range",
-  IN:"keyword", wordRange:"start..end", STEP:"keyword", stride:"uint64",
+  index:"reg|_", IN:"keyword", wordRange:"start..end", STEP:"keyword", stride:"uint64",
   bank:"mN", routine:"routine", routineId:"routine", label:"@label",
   age:"uint|reg|indexed age|cursor", initializer:'0|z""', memoryType:"uN|bytesW*", memorySlot:"mN[count]", computeUnits:"CU",
   literal:"bytes", curveField:"hex",
@@ -132,7 +132,7 @@ const argumentNames = {
 };
 const controlGrammar = {
   SLICE:["sliceMode","destination","src","immediate","immediate","pad","immediate"], "DATA!":["label","literal"],
-  REPEAT:["range"], "UNROLL!":["register","IN","wordRange","STEP","stride"],
+  REPEAT:["range"], "UNROLL!":["index","IN","wordRange","STEP","stride"],
   IF:["src"], ELSE:[], "RAW!":["literal"], TIMELOCK:["lockMode"],
 };
 
@@ -147,7 +147,7 @@ function signature(name) {
   if (name === "BATCH") return "BATCH { CALL fN ... CLOBBER; ... }";
   if (name === "CALL") return "CALL fN (EXEC | ARGS ...) (CLOBBER | RESTORE);";
   if (name === "REPEAT") return "REPEAT(0..=N) { ... }";
-  if (name === "UNROLL!") return "UNROLL! reg IN start..end [STEP n] { ... }";
+  if (name === "UNROLL!") return "UNROLL! (reg | _) IN start..end [STEP n] { ... }";
   if (name === "EMPTY") return "EMPTY type mN[count] [CURSORS(cN, …)];";
   if (name === "FILL") return "FILL(value) type mN[count] [CURSORS(cN, …)];";
   if (name === "ROUTINE") return "ROUTINE fN(r0, …) RETURNS (rN, …) { ... }";
@@ -182,6 +182,7 @@ function argumentOptions(field, insideLoop, prefix, room, banks, routines, deque
     case "memorySlot": return [`m${banks}[1]`];
     case "routineId": return [`f${routines}`];
     case "range": return ["(0..=0)", "(0..=1)", "(0..=34)", "(0..=255)"];
+    case "index": return [...registers, "_"];
     case "IN": case "STEP": return [field];
     case "wordRange": return ["0..4", "0..16"];
     case "stride": return ["1", "2", "4"];
@@ -238,6 +239,7 @@ function operandHelp(field, name, arg) {
     case "readLength": return "Enter a byte count from 1 to 255.";
     case "count": return "Enter a digit count.";
     case "range": return "Use (0..=N), with both ends included and N from 0 through 255.";
+    case "index": return "Choose r0–r14 to load before each copy or _ to emit just the body.";
     case "IN": case "wordRange": return "Use IN start..end. The end is excluded, so 0..4 gives 0, 1, 2 and 3.";
     case "STEP": case "stride": return "STEP defaults to 1. Use a positive step, such as 0..12 STEP 3 for 0, 3, 6 and 9.";
     case "lastOrdinal": return "Enter the last zero-based loop ordinal (0–255).";
@@ -266,6 +268,7 @@ function valueHelp(word, field) {
   if (/^z\d+$/.test(word)) return word.slice(1) + " zero bytes";
   if (word === "u64be") return "Eight-byte unsigned big-endian word";
   if (word === "ascii") return "Quoted printable ASCII text";
+  if (word === "_") return "Omit the index load";
   if (word === "push(m0)") return "Append to memory region m0";
   if (word === "stack") return "Push onto the main stack";
   if (word === "i") return "Index of the innermost loop, starting at zero";
@@ -462,7 +465,7 @@ export function instructionTemplate(name) {
   if (name === "ROUTINE") return "ROUTINE ‹fN:routine›() RETURNS () { }";
   if (name === "CALL") return "CALL ‹routine:fN› ‹entry:EXEC|ARGS …› ‹mode:CLOBBER|RESTORE›;";
   if (name === "REPEAT") return "REPEAT(0..=‹last:u8›) { }";
-  if (name === "UNROLL!") return "UNROLL! ‹index:reg› IN 0..‹end:uint64› { }";
+  if (name === "UNROLL!") return "UNROLL! ‹index:reg|_› IN 0..‹end:uint64› { }";
   const fields = name === "SLICE" ? grammar(name).slice(0, 5) : grammar(name);
   const holes = fields.map((field, i) => {
     const label = argumentNames[name]?.[i] ?? labels[field] ?? (field === "computeUnits" ? "amount" : field);
@@ -611,7 +614,9 @@ export function attachCompletion(source, trigger, panel, getLeafVersion) {
     if (editingHoles && event.key === "Tab" && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) {
       event.preventDefault();
       const start = source.selectionStart, end = source.selectionEnd;
-      if (/^‹[^‹›]*›$/.test(source.value.slice(start, end))) {
+      const selected = source.value.slice(start, end);
+      // Skipping the index must not silently select the valid _ operand.
+      if (/^‹[^‹›]*›$/.test(selected) && !selected.endsWith("|_›")) {
         source.setRangeText("_", start, end, "end");
         source.dispatchEvent(new Event("input", {bubbles:true}));
       }
