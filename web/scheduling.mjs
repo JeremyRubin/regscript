@@ -1,0 +1,279 @@
+import {PAGE_BYTES} from "./editor/assembly.mjs";
+import {dependencies, SLOTS} from "./editor/schedule.mjs";
+
+const el = name => document.getElementById("schedule-" + name);
+const ROW_HEIGHT = 5;
+const bytes = n => n == null ? "—" : n.toLocaleString("en-US") + " B";
+const verdict = {yes:"Yes", no:"No", uncertain:"Uncertain"};
+const why = {
+  yes:"One schedule covers every successful execution with these Zstd matches.",
+  no:"A successful raw spend confirms the conflict. It can run uncompressed.",
+  uncertain:"Possible reads fill every slot. The checker cannot establish that a successful spend needs all those pages.",
+};
+const changes = {
+  split:"Split paired calls so the caller no longer reads the batch terminator on return.",
+  group:"Group independent routines by last call and update their call sites.",
+  local:"Limit Zstd matches to their own page. The decoded bytes and committed leaf stay identical.",
+};
+
+function drawLifetimes({vm, matches}) {
+  const n = vm.length, chart = el("chart");
+  chart.setAttribute("viewBox", `0 0 ${n} ${n}`);
+  el("plot").style.height = n * ROW_HEIGHT + "px";
+  const stride = Math.ceil((n - 1) / 4);
+  const labels = el("labels"), axis = document.querySelector(".schedule-axis");
+  labels.replaceChildren();
+  axis.querySelectorAll("b").forEach(tick => tick.remove());
+  function tick(parent, page, axis) {
+    const b = document.createElement("b");
+    b.textContent = page;
+    b.style[axis] = (page + 0.5) * 100 / n + "%";
+    parent.append(b);
+  }
+  // All SVG coordinates are page numbers from the checker.
+  const shapes = [];
+  for (let p = 0; p < n; p++) {
+    if ((p % stride === 0 && p < n - stride / 2) || p === n - 1) {
+      tick(axis, p, "left");
+      shapes.push(`<path class="guide" d="M${p + .5} 0v${n}"/>`);
+    }
+    if ((p % 16 === 0 && p < n - 8) || p === n - 1) tick(labels, p, "top");
+    const first = Math.min(vm[p], matches[p]), last = Math.max(vm[p], matches[p]);
+    function bar(start, stop, kind) {
+      if (start <= stop) shapes.push(`<rect x="${start}" y="${p}" width="${stop - start + 1}" height=".85" class="${kind}"/>`);
+    }
+    bar(p, p, "incoming");
+    bar(p + 1, first, "both");
+    bar(first + 1, last, vm[p] > matches[p] ? "execution" : "matches");
+  }
+  chart.innerHTML = shapes.join("") +
+    `<rect id="schedule-row" width="${n}" height="1"/><path id="schedule-line" d="M.5 0v${n}"/>`;
+}
+
+export function attachScheduling(selectExample) {
+  const panel = document.getElementById("scheduling");
+  const arrival = el("arrival"), page = el("page"), button = el("try");
+  let worker, program, sourceAt, original, trial, view;
+  let follow = location.hash === "#scheduling";
+
+  function clear() {
+    worker?.terminate();
+    worker = program = sourceAt = original = trial = view = null;
+    panel.hidden = el("link").hidden = el("comparison").hidden = el("search").hidden = true;
+    el("detail").hidden = button.hidden = el("views").hidden = true;
+    button.disabled = false;
+  }
+
+  function examples(items) {
+    for (const {id, label} of items) {
+      const pick = document.createElement("button");
+      pick.type = "button";
+      pick.textContent = label;
+      pick.value = id;
+      pick.onclick = () => { follow = true; selectExample(id); };
+      el("examples").append(pick);
+    }
+  }
+
+  function report(answer, meta, title, explanation) {
+    panel.dataset.answer = answer;
+    el("verdict").textContent = "GoodSchedule · " + (verdict[answer] ?? "Checking…");
+    el("meta").textContent = meta;
+    el("link").textContent = "Scheduling · " + (verdict[answer] ?? "Checking…") + " ↓";
+    el("title").textContent = title;
+    el("explanation").textContent = explanation;
+    if (follow && answer) {
+      follow = false;
+      panel.open = true;
+      requestAnimationFrame(() => panel.scrollIntoView());
+    }
+  }
+
+  function update(bytesIn, lookup, selected, fixture, unchanged) {
+    if (program && bytesIn.length === program.length && bytesIn.every((b, i) => b === program[i])) return;
+    clear();
+    program = bytesIn;
+    sourceAt = lookup;
+    panel.hidden = el("link").hidden = false;
+    for (const pick of el("examples").querySelectorAll("button"))
+      pick.setAttribute("aria-pressed", pick.value === selected);
+    const n = Math.ceil(program.length / PAGE_BYTES);
+    panel.open = n > SLOTS || follow;
+    if (n <= SLOTS) {
+      report("yes", `${bytes(program.length)} · Resident`, "The whole program fits",
+        "Up to 128 KiB fits in 64 slots of 2 KiB each. No page needs eviction or a replacement tape. Choose a ZSTD-P2 example above to explore larger programs.");
+      return;
+    }
+    const meta = `${n} pages · ${bytes(program.length)} decoded`;
+    report("", meta, "Checking page lifetimes…", "");
+    function unavailable(message) {
+      report("uncertain", meta, "Analysis incomplete", message);
+      worker?.terminate();
+      worker = null;
+    }
+    let job;
+    try { job = new Worker(new URL("./schedule-worker.mjs", import.meta.url), {type:"module"}); }
+    catch (error) {
+      if (!(error instanceof DOMException)) throw error;
+      return unavailable(error.message);
+    }
+    worker = job;
+    job.onerror = () => {
+      if (worker !== job) return;
+      if (original) searchResult("The layout search stopped. The original analysis still applies.");
+      else unavailable("Could not start the scheduling worker.");
+    };
+    job.onmessage = ({data}) => {
+      if (worker !== job) return;
+      if (data.tryLayout) return searchResult(data.error);
+      if (data.error) return unavailable(data.error);
+      if ("trial" in data) return compare(data.trial);
+      original = data.info;
+      const {answer, conflict, size} = original;
+      const title = answer === "yes" ? "One tape covers every path" :
+        `Page ${conflict} ${answer === "no" ? "needs" : "could need"} a 65th slot`;
+      const explanation = size === null && answer === "yes" ?
+        "Execution fits. No compact candidate was available to check Zstd dependencies." : why[answer];
+      report(answer, meta, title, [data.explain, explanation].filter(Boolean).join(" "));
+      button.hidden = false;
+      show(original);
+    };
+    const sample = fixture.scheduling;
+    job.postMessage({program, sample, original:sample && !unchanged ? fixture.assembly : undefined});
+  }
+
+  function inspect(scroll = false) {
+    const p = page.valueAsNumber;
+    if (!view || !Number.isInteger(p) || p < 0 || p >= view.vm.length) return;
+    el("row").setAttribute("y", p);
+    const container = el("plot").parentElement;
+    const top = p * ROW_HEIGHT;
+    if (scroll && (top < container.scrollTop || top + ROW_HEIGHT > container.scrollTop + container.clientHeight))
+      container.scrollTop = top - container.clientHeight / 2;
+    const first = p * PAGE_BYTES, last = Math.min(view.decoded, first + PAGE_BYTES) - 1;
+    const until = end => end > p ? "through page " + end : "no later use";
+    const lines = [
+      `Bytes ${first.toLocaleString("en-US")}–${last.toLocaleString("en-US")}`,
+      `Execution · ${until(view.vm[p])}`,
+      `Zstd · ${view.size === null ? "unchecked" : until(view.matches[p])}`,
+    ];
+    const read = view.reads[p];
+    if ((view === original || trial?.method === "local") && read && view.vm[p] > p) {
+      const at = read.sliceAt ?? read.offset;
+      const src = sourceAt(at);
+      if (src?.op) {
+        const op = src.op === "}" && program[at] === 255 ? "Batch terminator" : src.op;
+        lines.push(`${op} · line ${src.line} · byte ${at}`);
+        const call = sourceAt(read.callAt);
+        if (call) lines.push("Called from line " + call.line);
+      }
+    }
+    el("read").textContent = lines.join("\n");
+  }
+
+  function count() {
+    const position = arrival.valueAsNumber;
+    const groups = dependencies(view.vm, view.matches, position);
+    el("line").setAttribute("transform", `translate(${position} 0)`);
+    el("position").textContent = position;
+    el("at").textContent = "At page " + position;
+    const total = 1 + groups.execution.length + groups.matches.length + groups.both.length;
+    for (const [kind, pages] of Object.entries({...groups, incoming:[position]})) {
+      if (kind !== "incoming") {
+        el(kind).textContent = pages.length;
+        const pick = el(kind + "-pick");
+        pick.disabled = !pages.length;
+        pick.onclick = () => {
+          page.value = pages.find(p => p > page.valueAsNumber) ?? pages[0];
+          inspect(true);
+        };
+      }
+      const bar = document.querySelector(".schedule-meter ." + kind);
+      bar.style.width = pages.length * 100 / Math.max(SLOTS, total) + "%";
+    }
+    el("count").textContent = `${total} / ${SLOTS} slots`;
+    el("count").classList.toggle("excess", total > SLOTS);
+    return groups;
+  }
+
+  function show(info) {
+    const switching = Boolean(view);
+    view = info;
+    el("before").setAttribute("aria-pressed", info === original);
+    el("after").setAttribute("aria-pressed", info !== original);
+    el("detail").hidden = false;
+    const {encoder, size, decoded, tapeBytes, peak, conflict, at, fallback} = info;
+    el("size").textContent = `${encoder} · ${bytes(size)} candidate · ${bytes(tapeBytes)} tape · ${peak} peak slots`;
+    const note = size === null ? "Only execution reads were checked." :
+      size >= decoded ? "This candidate is too large. A compressed item must be smaller than the decoded program." :
+      "Candidate size includes the selector and replacement tape. A spend still needs a valid schedule, enough witness bytes for the 16× expansion limit and sufficient budget.";
+    el("scope").textContent = [
+      encoder === "Browser" ? "Edits use a local greedy encoder. Other Zstd matches can change the verdict." : "",
+      fallback ? "The analysis hit its work limit and conservatively retained called routines." : "",
+      note,
+    ].filter(Boolean).join(" ");
+    drawLifetimes(info);
+    arrival.max = page.max = info.vm.length - 1;
+    if (!switching) arrival.value = conflict ?? at;
+    el("jump").textContent = conflict == null ? "Peak" : "First conflict";
+    const groups = count();
+    if (!switching) page.value = groups.matches.at(-1) ?? groups.execution.at(-1) ?? groups.both.at(-1) ?? 0;
+    inspect(true);
+  }
+
+  function searchResult(message) {
+    el("search").hidden = false;
+    el("search").textContent = message;
+  }
+
+  function compare(result) {
+    if (!result) {
+      button.hidden = true;
+      return searchResult("No improvement found with page-local compression, split calls or routine grouping. Other layouts may still work.");
+    }
+    trial = result;
+    button.hidden = el("search").hidden = true;
+    el("comparison").hidden = el("views").hidden = false;
+    const body = el("comparison").querySelector("tbody");
+    body.replaceChildren();
+    for (const [name, info] of [["Before", original], ["After", trial.info]]) {
+      const row = body.insertRow();
+      const th = document.createElement("th");
+      th.scope = "row";
+      th.textContent = name;
+      row.append(th);
+      for (const value of [verdict[info.answer], info.peak, info.encoder, bytes(info.size)])
+        row.insertCell().textContent = value;
+    }
+    const caution = trial.source ? " This changes the leaf. Review the policy, commitments and signatures before use." : "";
+    el("change").textContent = changes[trial.method] + caution + " Your editor is unchanged.";
+    el("save").textContent = trial.source ? "Save assembly" : "Save Zstd item";
+    show(trial.info);
+  }
+
+  el("link").onclick = () => { panel.open = true; };
+  arrival.oninput = count;
+  el("jump").onclick = () => { arrival.value = view.conflict ?? view.at; count(); };
+  page.oninput = () => inspect(true);
+  el("chart").onclick = e => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    page.value = Math.min(view.vm.length - 1, Math.floor((e.clientY - rect.top) * view.vm.length / rect.height));
+    inspect();
+  };
+  button.onclick = () => {
+    button.disabled = true;
+    searchResult("Checking alternative layouts…");
+    worker.postMessage({tryLayout:true});
+  };
+  el("before").onclick = () => show(original);
+  el("after").onclick = () => show(trial.info);
+  el("save").onclick = () => {
+    const link = document.createElement("a");
+    const blob = new Blob([trial.source ?? trial.item], {type:trial.source ? "text/plain" : "application/octet-stream"});
+    link.href = URL.createObjectURL(blob);
+    link.download = trial.source ? "alternative.asm" : "alternative.zstd-p2";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  };
+  return {update, clear, examples};
+}

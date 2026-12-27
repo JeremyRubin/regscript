@@ -102,6 +102,7 @@ def main():
             "guide/index.html", "guide/guide.css", "guide/book.svg", "guide/leaves.svg",
             "editor/assembly.mjs", "editor/syntax.mjs", "wasm/runtime.mjs", "wasm/crypto.mjs",
             "editor/schedule-reads.mjs", "editor/schedule-codec.mjs", "editor/schedule.mjs",
+            "scheduling.mjs", "schedule-worker.mjs", "schedule.css",
         ):
             target = site / name
             target.parent.mkdir(parents=True, exist_ok=True)

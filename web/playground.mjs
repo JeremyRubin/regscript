@@ -2,6 +2,7 @@ import {assembleWithMap, disassemble} from "./editor/assembly.mjs";
 import {attachCodeBuffer} from "./editor/code-buffer.mjs";
 import {attachCompletion} from "./editor/completion.mjs";
 import {createDebugger} from "./debugger.mjs";
+import {attachScheduling} from "./scheduling.mjs";
 import {SCRIPT_LANGUAGES, witnessPlacements} from "./witness-sizes.mjs";
 
 const el = id => document.getElementById(id);
@@ -20,6 +21,10 @@ let embedded = [];
 let debugLine = null;
 const completion = attachCompletion(source, el("complete"), el("completion"), () => exampleVersion(fixture));
 const inspector = createDebugger(showDebugLine);
+const scheduling = attachScheduling(id => {
+  example.value = id;
+  example.onchange();
+});
 const hex = bytes => Array.from(bytes, n => n.toString(16).padStart(2, "0")).join("");
 
 function parseStream(input) {
@@ -100,6 +105,9 @@ function validate() {
   } else try { ({bytes:program, sourceAt, embedded} = assembleWithMap(source.value, exampleVersion(fixture))); }
   catch (e) { program = sourceAt = null; error = e.message; }
   showEmbedded();
+  if (program && fixture && exampleVersion(fixture) === 0xda && presets.get(selected).kind !== "scan")
+    scheduling.update(program, sourceAt, selected, fixture, source.value === fixture.assembly);
+  else scheduling.clear();
   const programHex = program ? hex(program) : null;
   el("program-size").textContent = program ? `${pretty.format(program.length)} B bytecode` : "Assembly error";
   el("bytecode").value = programHex?.match(/.{1,64}/g)?.join("\n") || "";
@@ -289,6 +297,7 @@ function loadInputs(draft) {
 }
 
 async function loadExample(id) {
+  scheduling.clear();
   if (fixture) {
     const modified = source.value !== fixture.assembly || stream.value !== fixture.streamHex ||
       context.value !== (fixture.context ? "fixed" : "local");
@@ -342,6 +351,7 @@ async function loadExample(id) {
     el("encoding-winner").textContent = `${result} · ${winnerNames.join(" and ")}, ${pretty.format(winner.bytes)} B`;
   }
   el("encoding-scope").textContent = transaction ? "Totals for both input witnesses." :
+    preset.group === "ZSTD-P2" ? "Compressed sizes appear only when the built-in program has a confirmed schedule." :
     preset.kind === "scan" ? "Size of the example witness, even if the scan rejects it." :
     preset.group === "Curve conformance" ? "RegScript conformance vector for loading explicit curve parameters." :
     "Sizes for the input that runs this program.";
@@ -389,7 +399,7 @@ async function loadExample(id) {
   }
 }
 
-source.addEventListener("input", () => edited());
+source.addEventListener("input", () => { scheduling.clear(); edited(); });
 for (const name of ["gsr", "simplicity"]) {
   const field = buffers[name].field;
   field.addEventListener("input", () => comparisonEdits.set(field.dataset.listing, field.value));
@@ -423,7 +433,7 @@ el("reset").onclick = async () => {
     }
     return;
   }
-  cancel(); inspector.close(); drafts.delete(selected); loadInputs(null);
+  cancel(); inspector.close(); scheduling.clear(); drafts.delete(selected); loadInputs(null);
 };
 el("debug-start").onclick = () => {
   if (inspector.isOpen()) { inspector.close(); return; }
@@ -477,6 +487,7 @@ async function loadCatalog() {
       groups.get(item.group).append(new Option(item.label, item.id));
     }
     example.replaceChildren(...groups.values());
+    scheduling.examples(choices.filter(item => item.group === "ZSTD-P2"));
     example.disabled = false;
     const wanted = new URL(location.href).searchParams.get("example");
     await loadExample(presets.has(wanted) ? wanted : choices[0].id);
