@@ -52,6 +52,22 @@ libsecp256k1 with Schnorr support, and pkg-config. Run the same suite with nativ
 make -C interpreter check-native
 ```
 
+The local runner prints the name and reason for each skipped test.
+The SLH-DSA cases require OpenSSL with SHA2-128s support. Two signing
+tests also use the offline [WCT tree builder](../demo/wct_tree.c).
+CI supplies both and treats any skip as a failure. To reproduce it locally,
+run these commands from the repository root.
+
+```sh
+mkdir -p build
+cc -O3 -std=c11 -pthread demo/wct_tree.c $(pkg-config --cflags --libs libcrypto) -o build/wct_tree
+WCT_TREE="$PWD/build/wct_tree" make -C interpreter check-native CONFORMANCE_FLAGS=--require-all
+```
+
+The separate transport check compares the complete set of signed
+examples, execution ticks and physical witness sizes with the
+[recorded results](../demo/vectors/deque-transport.txt) using Zstd 1.5.7.
+
 The native backend compiles its checked-in curve kernels as ordinary C11.
 They cover small explicit-domain validation, fixed-width P-521 checks,
 and the digit operations for Montgomery multiplication and subtraction.

@@ -83,8 +83,10 @@ def digit_fields(check):
     print("DIGITS matched all 512 count and width combinations")
 
 
-def signed_examples(check):
+def signed_examples(check, require_all):
     if not has_slh_dsa():
+        if require_all:
+            raise RuntimeError("signed examples require OpenSSL with SLH-DSA")
         print("Skipping signed examples because OpenSSL lacks SLH-DSA")
         return
     private, public = generate_keypair()
@@ -112,4 +114,4 @@ if __name__ == "__main__":
         replay(check)
         explicit_curves(check)
         digit_fields(check)
-        signed_examples(check)
+        signed_examples(check, args.require_all)

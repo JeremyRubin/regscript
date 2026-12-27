@@ -572,6 +572,7 @@ def parse_args(description, *, tests=False):
     parser.add_argument("--prealloc", type=int, default=1000, metavar="N",
                         help="reserve N cells for the bank arena when creating the workspace (default 1000)")
     parser.add_argument("--off-device", action="store_true", help="store large values in a temporary directory")
+    parser.add_argument("--require-all", action="store_true", help="fail on skipped conformance cases")
     if tests:
         parser.add_argument("tests", nargs="*", help="optional unittest modules or test names in demo/")
     args = parser.parse_intermixed_args()
@@ -603,7 +604,9 @@ def main():
         suite.addTests(host_contract_tests(check))
         outcome = unittest.TextTestRunner().run(suite)
     print(f"C/reference executions: {check.accepted} accepted, {check.rejected} rejected.")
-    return 0 if outcome.wasSuccessful() else 1
+    for test, reason in outcome.skipped:
+        print(f"Skipped {test.id()}: {reason}", file=sys.stderr)
+    return 0 if outcome.wasSuccessful() and not (args.require_all and outcome.skipped) else 1
 
 
 if __name__ == "__main__":

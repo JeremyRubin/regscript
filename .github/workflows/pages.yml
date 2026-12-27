@@ -117,7 +117,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libssl-dev libsecp256k1-dev libzstd-dev pkg-config
           PYTHONPATH=demo python3 -B -c 'from fips205_adapter import has_slh_dsa; raise SystemExit(not has_slh_dsa())'
-          make -C interpreter check-native
+          cc -O3 -std=c11 -pthread demo/wct_tree.c $(pkg-config --cflags --libs libcrypto) -o "$RUNNER_TEMP/wct_tree"
+          WCT_TREE="$RUNNER_TEMP/wct_tree" make -C interpreter check-native CONFORMANCE_FLAGS=--require-all
   rv64-helpers:
     runs-on: ubuntu-26.04
     steps:
@@ -174,7 +175,9 @@ jobs:
           PYTHONPATH=demo python3 -B -m unittest studies.stark.zstd16.test_compact \
             test_p2mr_transport test_page_schedule test_register_validation test_basic_zstd
       - name: Check signature transport
-        run: python3 -B demo/deque_signatures.py --transport
+        run: |
+          python3 -B demo/deque_signatures.py --transport > "$RUNNER_TEMP/transport.txt"
+          diff -u demo/vectors/deque-transport.txt "$RUNNER_TEMP/transport.txt"
   build:
     runs-on: ubuntu-24.04
     steps:
