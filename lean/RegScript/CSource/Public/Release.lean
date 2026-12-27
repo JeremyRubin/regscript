@@ -3,6 +3,7 @@ import Lean.Util.FoldConsts
 import RegScript.BankMoves
 import RegScript.CSource.Public.Resident
 import RegScript.CSource.Public.Defined
+import RegScript.CSource.Fault.Memory
 import RegScript.CSource.Fault.Code
 import RegScript.CSource.Memory.Match
 import RegScript.CSource.Public.Placement
@@ -81,6 +82,11 @@ run_cmd do
       ``pooled_placed, ``standalone_placed,
       ``ZstdCopy.match_addresses, ``ZstdCopy.match_relocated,
       ``Fault.lossless, ``Fault.injective,
+      ``Fault.Memory.range_iff, ``Fault.Memory.offset_iff, ``Fault.Memory.offset_valid,
+      ``Fault.Memory.difference_iff, ``Fault.Memory.load_iff, ``Fault.Memory.store_load,
+      ``Fault.Memory.memmove_iff, ``Fault.Memory.memcpy_iff, ``Fault.Memory.memset_iff,
+      ``Fault.Memory.memcmp_iff, ``Fault.Memory.memmove_bytes, ``Fault.Memory.freed_invalid,
+      ``Fault.Memory.uninitialized_load, ``Fault.Memory.readonly_store, ``Fault.Memory.load_cell,
       ``Clang.Access.release, ``Clang.Access.ignored_initializer,
       ``Clang.Access.literal_deref, ``Clang.Access.null_deref, ``CellWrite.ignored_load,
       ``Reader.load_defined, ``Reader.take_defined, ``PolicyRead.compact_defined,
