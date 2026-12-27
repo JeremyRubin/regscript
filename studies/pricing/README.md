@@ -19,7 +19,8 @@ per charged tick for that workload.
 
 The first five suites total 674 programs. Repeat runs and changes
 of hashing backend do not count as additional programs. The signed
-suite uses the same examples as the [size study](../program-sizes.csv).
+suite predates the two quine examples and the shorter SHRINCS
+programs in the [size study](../program-sizes.csv).
 The results characterize this implementation and machine. They do
 not establish portable upper bounds.
 

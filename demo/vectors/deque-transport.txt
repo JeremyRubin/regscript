@@ -1,8 +1,8 @@
 name decoded_bytes stream_bytes ticks transport item_bytes witness_bytes
 compact-slh 225 7568 7195 raw 225 7832
 ring 561 2526 3385 zstd 537 3104
-shrincs-stateful 211 660 1171 raw 211 910
-shrincs-stateless 215 5777 5907 raw 215 6031
+shrincs-stateful 193 659 1213 raw 193 891
+shrincs-stateless 197 5776 6284 raw 197 6012
 wct 203 2424 2958 zstd 195 2658
 wct-cold 225 3962 4381 zstd 208 4209
 wct-fast 225 3468 2852 zstd 212 3719
