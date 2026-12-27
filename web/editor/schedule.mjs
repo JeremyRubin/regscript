@@ -4,25 +4,43 @@ import {execution, layouts} from "./schedule-reads.mjs";
 
 export const SLOTS = 64;
 
-// Lifetimes are inclusive. Reuse happens before producing the incoming page.
-// Count that page once, even if none of its bytes will be read again.
+// The first 64 pages have fixed slots. Later pages reuse the first slot
+// whose previous page has passed both inclusive last uses.
+function slotFor(page, slots, vm, matches) {
+    return page < SLOTS ? page : slots.findIndex(old => vm[old] < page && matches[old] < page);
+}
+
+// Retain expired pages until overwritten. No placement exists beyond
+// the first conflict, even if later arrivals would need fewer slots.
+export function bufferBefore(vm, matches, arrival) {
+    const slots = Array(SLOTS).fill(null);
+    for (let page = 0; page < arrival; page++) {
+        const slot = slotFor(page, slots, vm, matches);
+        if (slot < 0) return null;
+        slots[slot] = page;
+    }
+    const target = slotFor(arrival, slots, vm, matches);
+    return {slots, target:target < 0 ? null : target};
+}
+
+// Count the incoming page once, even if none of its bytes will be read again.
 export function pagePlan(vm, matches = vm) {
-    const end = vm.map((until, page) => Math.max(until, matches[page]));
-    const freed = new Uint16Array(end.length + 1);
-    const slots = Array.from({length:SLOTS}, (_, i) => i);
-    const tape = new Uint8Array(Math.ceil(6 * Math.max(0, end.length - SLOTS) / 8));
+    const freed = new Uint16Array(vm.length + 1);
+    const slots = Array(SLOTS).fill(null);
+    const tape = new Uint8Array(Math.ceil(6 * Math.max(0, vm.length - SLOTS) / 8));
     let live = 0, peak = 0, at = 0, conflict = null;
-    for (let page = 0; page < end.length; page++) {
+    for (let page = 0; page < vm.length; page++) {
         live += 1 - freed[page];
-        freed[end[page] + 1]++;
+        freed[Math.max(vm[page], matches[page]) + 1]++;
         if (live >= peak) { peak = live; at = page; }
-        if (page < SLOTS || conflict !== null) continue;
-        const slot = slots.findIndex(old => end[old] < page);
+        if (conflict !== null) continue;
+        const slot = slotFor(page, slots, vm, matches);
         if (slot < 0) {
             conflict = page;
             continue;
         }
         slots[slot] = page;
+        if (page < SLOTS) continue;
         const bit = (page - SLOTS) * 6;
         tape[bit >> 3] |= slot << (bit % 8);
         if (bit % 8 > 2) tape[(bit >> 3) + 1] |= slot >> (8 - bit % 8);
