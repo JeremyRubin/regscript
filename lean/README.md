@@ -1,5 +1,26 @@
 # Proving RegScript spending policies in Lean 4
 
+## Find the proof you want to check
+
+| Purpose | Entry point |
+| --- | --- |
+| Release | [RegScript.Release](RegScript/Release.lean) is the default Lake target. |
+| RV64 execution | [Sail](sail/README.md) builds separately. The three CheckSail files connect it to release modules. |
+| Development | [Lake](lakefile.toml) lists the executables and optional libraries. [Additional roots](proof-roots.toml) separate the tools, experiments and historical examples. |
+
+Run `python3 -B check_graph.py` from this directory to count the local
+modules reached by each group. The first column counts a shared module
+only once, starting with the release. Reachability measures which source
+files participate in a build. It says nothing about how much behavior
+the theorems cover. The check rejects missing imports, cycles and files
+outside every group. Sail validates its own dependencies separately.
+
+Add `--build` to compile every declared Lake library and executable plus
+the article's timed hashlock. CI runs this check. The earlier funding,
+policy dispatch, scan and patched lookback comparisons depend on old
+C sources. Use the [historical checkout](#reproduce-the-previous-complete-c-source-theorem)
+for those comparisons.
+
 ## Coverage of the current release
 
 The [interpreter](RegScript/ReleaseInterpreter.lean) creates an implicit

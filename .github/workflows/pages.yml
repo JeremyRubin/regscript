@@ -253,6 +253,8 @@ jobs:
       - *proof-tools
       - *zstd
       - uses: ./.github/actions/release-lean
+      - name: Check imports and build every Lake library and executable
+        run: python3 -B -u lean/check_graph.py --build
       - name: Compare spends, schedules and codecs
         working-directory: lean
         run: |
