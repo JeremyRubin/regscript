@@ -3,7 +3,7 @@ export {AssemblyError};
 
 // Assembly notation for register leaves. The C VM owns execution.
 const MAX_PROGRAM = 4_000_000;
-const PAGE_BYTES = 2048;
+export const PAGE_BYTES = 2048;
 const WORD_LOAD = 10; // CONST header, one length byte and an eight-byte word.
 const REGISTER_LEAF = 0xda;
 const BANK_OPS = ["BREAD", "WRITE", "PUSH", "POP", "POPFRONT", "COUNT", "BWRITE", "PUSHFRONT"];
@@ -697,7 +697,10 @@ function decodeSlice(reader, loops, operation, dst, line) {
         if (!width || width < size) reader.fail("Invalid slice width.");
     }
     if (mode.endsWith("[i]") && !loops && !reader.deque.routine) reader.fail("Indexed SLICE outside REPEAT.");
-    if (src === "PROGRAM") reader.deque.slices?.push({line, start, length});
+    if (src === "PROGRAM") {
+        reader.deque.slices?.push({line, start, length});
+        reader.deque.event?.({kind:"program", at:reader.pos, start, length, indexed:mode === "bytes[i]"});
+    }
     const pad = width === sliceWidth(mode, length) ? "" : " PAD " + width;
     return `SLICE ${mode.toUpperCase().replace("[I]", "[i]")} ${dst} ${src} ${start} ${length}${pad};`;
 }
@@ -755,6 +758,7 @@ function decodeBlock(reader, lines, indent, loops, conditionals, parent = null) 
             const lastOrdinal = reader.byte();
             const length = reader.byte();
             if (!length) reader.fail("Invalid REPEAT body size.");
+            reader.deque?.event?.({kind:"repeat", at:reader.pos, end:reader.pos + length, count:lastOrdinal + 1});
             emit(`REPEAT(0..=${lastOrdinal}) {`);
             decodeBlock(reader.child(length), lines, indent + 1, loops + 1, conditionals, statement);
             emit("}");
@@ -767,7 +771,7 @@ function decodeBlock(reader, lines, indent, loops, conditionals, parent = null) 
                 let id = reader.byte();
                 if (id === 255) reader.fail("A BATCH needs at least one CALL.");
                 do {
-                    emit("  " + decodeCall(reader, id, false, reader.pos - 1));
+                    emit("  " + decodeCall(reader, id, false, reader.pos - 1, start));
                     id = reader.byte();
                 } while (id !== 255);
                 emit("}");
@@ -785,11 +789,13 @@ function decodeBlock(reader, lines, indent, loops, conditionals, parent = null) 
         }
         if (reader.deque ? header === 0x53 : family === 11 && operation === 0x14 && dst === 0) {
             if (conditionals === 32) reader.fail("More than 32 enclosing conditionals.");
-            const condition = showSource(reader.byte(), reader, loops);
+            const selector = reader.byte();
+            const condition = showSource(selector, reader, loops);
             const yesLength = reader.length();
             const noLength = reader.length();
             const yes = reader.child(yesLength);
             const no = reader.child(noLength);
+            reader.deque?.event?.({kind:"if", at:yes.pos, middle:no.pos, end:no.end, selector});
             const payload = reader.deque?.data && condition === 'z""' && !noLength && dataPayload(yes);
             if (payload) {
                 const {deque, bytes, pos, end} = payload;
@@ -1377,7 +1383,16 @@ function labelSlices(bytes, lines, statements, slices) {
     return source;
 }
 
-function disassembleDeque(bytes, sourceAt = null) {
+// Scheduling observes the end of each contiguous instruction read. It
+// needs physical byte positions even for calls inside a batch and copies
+// that disassembly would display as a single UNROLL! block.
+export function scanProgramReads(bytes, event = () => {}) {
+    if (!(bytes instanceof Uint8Array) || !bytes.length || bytes.length > MAX_PROGRAM)
+        invalid("Expected a decoded program of 1 to 4,000,000 bytes.");
+    return disassembleDeque(bytes, null, event);
+}
+
+function disassembleDeque(bytes, sourceAt = null, event = null) {
     const reader = new Reader(bytes);
     const header = reader.byte(), counts = header & 0x7f;
     const cu = header & 0x80 ? readUleb(reader) : null;
@@ -1407,16 +1422,20 @@ function disassembleDeque(bytes, sourceAt = null) {
         const clause = cursorCount ? ` CURSORS(${names.join(", ")})` : "";
         declarations.push(`${init} ${type} m${i}[${capacity}]${clause};`);
     }
-    const signatures = Array.from({length: count}, () => decodeDescriptor(reader));
+    const signatures = Array.from({length: count}, () => ({descriptor:reader.pos, ...decodeDescriptor(reader)}));
     if (count && !signatures[0].size) reader.fail("Empty routine: the first ID cannot inherit a body.");
     if (signatures.reduce((n, sig) => n + sig.size, 0) > reader.end - reader.pos)
         reader.fail("Truncated routine body.");
     const lines = cu === null ? [] : [`BUDGET ${cu}CU;`];
     lines.push(...declarations);
-    const checking = Boolean(sourceAt);
-    const context = {signatures, cursorBanks, bankCount:banks || 1, checking, sourceAt, data: [],
+    const checking = Boolean(sourceAt || event);
+    const context = {signatures, cursorBanks, bankCount:banks || 1, checking, sourceAt, data:event ? null : [], event,
         statements: checking ? null : [], slices: checking ? null : []};
     for (const [id, {size, arity, returns}] of signatures.entries()) {
+        if (event) {
+            signatures[id].start = size ? reader.pos : signatures[id - 1].start;
+            signatures[id].end = reader.pos + size;
+        }
         const params = Array.from({length: arity}, (_, i) => "r" + i);
         const results = [];
         for (let i = 0; i < 15; i++) if (returns & (1 << i)) results.push("r" + i);
@@ -1450,6 +1469,7 @@ RAW! ${hex(bytes)};`;
         lines.length = mainLine;
         return lines.join("\n") + `\n  RAW! ${hex(bytes.subarray(start))}; # SUCCESS at byte ${error.offset}\n}`;
     }
+    if (event) return {signatures, mainStart:start};
     if (checking) return context.data;
     lines.push("}");
     return context.slices.length ? labelSlices(bytes, lines, context.statements, context.slices) : lines.join("\n");
@@ -1505,7 +1525,7 @@ function encodeCall(tokens, context, out, batch) {
     tokens.end();
 }
 
-function decodeCall(reader, id, restore, offset) {
+function decodeCall(reader, id, restore, offset, batchStart) {
     const signature = reader.deque.signatures[id];
     if (!signature) reader.fail("CALL references an undeclared routine.");
     const words = ["CALL", "f" + id, signature.arity ? "ARGS" : "EXEC"];
@@ -1520,6 +1540,7 @@ function decodeCall(reader, id, restore, offset) {
     }
     // The caller is the first ID of its body. All earlier IDs resolve to earlier bodies.
     if (id >= reader.deque.caller) throw new Reserved(offset);
+    reader.deque.event?.({kind:"call", at:reader.pos, id, batchStart});
     words.push(restore ? "RESTORE" : "CLOBBER");
     return words.join(" ") + ";";
 }
