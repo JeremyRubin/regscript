@@ -45,10 +45,17 @@ come from version 5.3.1 of `@fontsource-variable/geist`,
 
 ## GitHub Pages deployment
 
-The **Proposal site** workflow checks the Lean proofs and builds and tests
-the site. When the default branch passes, GitHub Actions publishes the
-build to GitHub Pages. The proof walkthrough includes the checked examples
-and lets readers download the Lean source.
+The **Proposal site** workflow builds the site and tests the playground
+and transport on each push. A feature branch can skip the expensive
+verification jobs when its only changes from a successful default branch
+build are README files, posts or the Lean trust notes. Draft Markdown
+stays in scope because its tables supply test vectors. If the comparison
+is unavailable, all checks run.
+
+The historical proof job reuses a successful check of the same pinned
+revision, workflow, toolchain and preprocessed sources. Run the workflow
+manually to force a fresh historical check. Default branch pushes always
+run release verification before GitHub Pages publishes the site.
 [Live site](https://jeremyrubin.github.io/regscript/) ·
 [Deployment history](https://github.com/JeremyRubin/regscript/actions/workflows/pages.yml) ·
 [Proof walkthrough](proving-safety.html)
