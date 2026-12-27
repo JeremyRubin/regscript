@@ -67,6 +67,7 @@ run_cmd do
       ``Physical.store_relocated, ``Physical.push_relocated, ``Physical.replace_relocated,
       ``CellWrite.Placement.add, ``CellWrite.Placement.adjacent, ``CellWrite.Represents.exists_image,
       ``CellWrite.Represents.read, ``CellWrite.Represents.move_outside, ``CellWrite.Represents.write_cell,
+      ``Clang.Access.pointer_sites,
       ``Clang.Access.release, ``Clang.Access.ignored_initializer,
       ``Clang.Access.literal_deref, ``Clang.Access.null_deref, ``CellWrite.ignored_load,
       ``Reader.load_defined, ``Reader.take_defined, ``PolicyRead.compact_defined,

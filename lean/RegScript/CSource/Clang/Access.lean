@@ -31,16 +31,51 @@ private def checkCall : Expr → Bool
   | .load (.arrow "visit" _ _) => true
   | _ => false
 
-abbrev Uses := List String
+/-- Keep operator sites separate from local names. Leaving a lexical
+scope cannot hide a comparison that occurred inside it. -/
+structure Uses where
+  names : List String := []
+  sites : List Expr := []
+
+instance : Append Uses where
+  append x y := ⟨x.names ++ y.names,x.sites ++ y.sites⟩
+
+/-- Recognize integers positively. A function pointer typedef such as
+Z16Page and an array spelling cannot pass as integers. -/
+private def numeric (t : Ty) : Bool :=
+  [i,u,sz,b,w8,w16,w32,w64,"long","unsigned long","unsigned long long",
+   "int16_t","int64_t","Outcome","RsWorkspaceError"].contains t
+
+private def pointer (t : Ty) : Bool := t == "Z16Page" || (tagChars t).contains '*'
+
+private def conversion (kind : Cast) (t : Ty) (x : Expr) : Bool :=
+  match kind with
+  | .integral | .truth => numeric x.ty && numeric t
+  | .bit => pointer x.ty && pointer t
+  | .array => (tagChars x.ty).contains '[' && pointer t
+  | .function | .nullPtr => pointer t
+  | .unqual | .noop =>
+    (pointer x.ty && pointer t) || x.ty == "const " ++ t || (x.ty == "const bool" && t == b)
+
+/-- Short-circuit operators test truth, and assignment copies a value.
+An offset preserves the pointer type and has an integer right operand.
+Keep every other non-numeric pair for the exact inventory below. -/
+private def ordinary (op t : String) (x y : Expr) : Bool :=
+  op == "&&" || op == "||" || (op == "=" && x.ty == y.ty) ||
+  (numeric y.ty && (numeric x.ty ||
+    ((op == "+" || op == "-") && pointer x.ty && t == x.ty)))
 
 mutual
   def expr : Expr → Uses → Option Uses
-    | .var n _, ns => some (n :: ns)
+    | .var n _, ns => some {ns with names := n :: ns.names}
     | .param .., ns | .enumVal .., ns | .fn .., ns | .num .., ns | .hex .., ns
     | .yes, ns | .no, ns | .null, ns | .signBit, ns | .maxVal .., ns | .one32, ns
     | .sizeOfExpr _, ns | .sizeOfTy _, ns | .alignment, ns | .zero _, ns => some ns
-    | .group x, ns | .load x, ns | .convert _ _ x, ns | .cast _ _ x, ns | .dot _ _ x, ns
+    | .group x, ns | .load x, ns | .dot _ _ x, ns
     | .literal _ x, ns | .designator _ x, ns => expr x ns
+    | .convert k t x, ns | .cast k t x, ns => do
+      guard (conversion k t x)
+      expr x ns
     | .unary op _ x, ns => do
       guard (["!", "&", "++", "--", "-", "~"].contains op || (op == "*" && based x))
       expr x ns
@@ -51,14 +86,16 @@ mutual
       guard (based x)
       expr x ns
     | .index _ x y, ns => do
-      guard (based x)
+      guard (based x && numeric y.ty)
       expr x (← expr y ns)
-    | .op op _ x y, ns => do
+    | e@(.op op t x y), ns => do
       guard (["!=", "%", "&", "&&", "*", "+", "-", "/", "<", "<<", "<=", "=", "==", ">", ">=", ">>",
         "^", "|", "||"].contains op)
+      let ns := if ordinary op t x y then ns else {ns with sites := e :: ns.sites}
       expr x (← expr y ns)
-    | .update op _ _ x y, ns => do
+    | .update op t _ x y, ns => do
       guard (["&=", "+=", "-=", "<<=", ">>=", "|="].contains op)
+      guard (numeric y.ty && (numeric x.ty || (op == "+=" && pointer x.ty && t == x.ty)))
       expr x (← expr y ns)
     | .cond _ t x y, ns => do expr t (← expr x (← expr y ns))
     | .call _ f xs, ns => do
@@ -71,9 +108,9 @@ mutual
 end
 
 private def declare (v : Binding) (later : Uses) : Option Uses := do
-  let outer := later.filter (· != v.name)
+  let outer := {later with names := later.names.filter (· != v.name)}
   let some init := v.init | return outer
-  guard (later.contains v.name)
+  guard (later.names.contains v.name)
   expr init outer
 
 /- Traverse backwards in lexical scope. A use in sizeof cannot discharge
@@ -81,18 +118,18 @@ an initializer. A nested declaration hides the outer name. -/
 mutual
   def stmt : Stmt → Uses → Option Uses
     | .absent, ns | .exit, ns | .stop, ns | .next, ns | .comment _, ns | .localEnum .., ns => some ns
-    | .block xs, ns => do return (← stmts xs []) ++ ns
+    | .block xs, ns => do return (← stmts xs {}) ++ ns
     | .declare vs, ns => vs.foldrM declare ns
     | .eval x, ns => do
       guard (effect x)
       expr x ns
     | .ret x, ns => expr x ns
-    | .branch c y n, ns => do expr c ((← stmt y []) ++ (← stmt n []) ++ ns)
+    | .branch c y n, ns => do expr c ((← stmt y {}) ++ (← stmt n {}) ++ ns)
     | .forLoop start c inc body, ns => do
       guard (effect inc)
-      return (← stmt start (← expr c (← expr inc (← stmt body [])))) ++ ns
+      return (← stmt start (← expr c (← expr inc (← stmt body {})))) ++ ns
     | .whileLoop c body, ns | .doLoop body c, ns | .switch c body, ns => do
-      expr c ((← stmt body []) ++ ns)
+      expr c ((← stmt body {}) ++ ns)
     | .label x first, ns => do expr x (← stmt first ns)
     | .fallback first, ns | .debug first, ns => stmt first ns
   private def stmts : List Stmt → Uses → Option Uses
@@ -100,24 +137,73 @@ mutual
     | x :: xs, ns => do stmt x (← stmts xs ns)
 end
 
-def checked (p : Program) : Bool :=
-  p.params.all (fun v => v.init.isNone) &&
-  match stmt p.body [] with
-  | none => false
-  | some ns => ns.all (fun n =>
-    ["LL_DEFAULT","OF_DEFAULT","ML_DEFAULT","ML_BASE","ML_BITS","LL_BASE","LL_BITS"].contains n)
+def sites (p : Program) : Option (List (String × Expr)) := do
+  guard (p.params.all (fun v => v.init.isNone))
+  let ns ← stmt p.body {}
+  guard (ns.names.all (fun n =>
+    ["LL_DEFAULT","OF_DEFAULT","ML_DEFAULT","ML_BASE","ML_BITS","LL_BASE","LL_BITS"].contains n))
+  return ns.sites.map (p.name,·)
+
+def checked (p : Program) : Bool := (sites p).isSome
 
 set_option maxRecDepth 32768
 set_option maxHeartbeats 8000000
 
+/-- The first three sites use program addresses. Their interpretation
+as offsets requires a common backing object. The decoder compares a
+literal pointer with null. Keep the types and both full operands. -/
+def comparisons : List (String × Expr) :=
+  let data := "const uint8_t *"
+  let idx := Expr.load (.var "i" u)
+  let body (j : Expr) := Expr.load (.dot "data" data (.dot "body" "RsSpan"
+    (.index "DequeRoutine" (.convert .array "DequeRoutine *" (.var "defs" "DequeRoutine[255]")) j)))
+  [("rs_program_position",.op "-" "long"
+      (ProgramReader.readerAt (.load (.param "r" "Reader *")) (.load (.param "offset" sz)))
+      (.load (.arrow "program_start" data (.load (.param "m" "Machine *"))))),
+   ("batch_visit",.op ">=" i
+      (.convert .unqual data (.dot "data" "const uint8_t *const"
+        (.arrow "body" "const RsSpan" (.load (.var "def" "const DequeRoutine *")))))
+      (ProgramReader.readerAt (.load (.var "r" "Reader *")) (.convert .integral sz (.num 0)))),
+   ("run_deque_program",.op "==" i (body idx) (body (.op "-" u idx (.convert .integral u (.num 1))))),
+   ("read_literals",.op "!=" i (.load (.arrow "plain" data (.load (.param "lit" "Literals *"))))
+      (.convert .bit data .null))]
+
+/-- Exact inventory of pointer comparisons and differences outside the
+unevaluated operands of sizeof. A failed parse or rejected conversion
+fails the inventory. Runtime provenance requires a separate proof. -/
+theorem pointer_sites :
+    ((Release.allImports.map fun x => (readDeclaration x.source).bind fun p => sites p.2).mapM id).map
+      List.flatten = some comparisons := by
+  have parsed : (Release.allImports.map fun x => (readDeclaration x.source).bind fun p => sites p.2) =
+      Release.allImports.map fun x => sites x.program := by
+    apply List.map_congr_left
+    intro x mem
+    rw [Release.declarations x mem]
+    rfl
+  rw [parsed]
+  rfl
+
 theorem release : ∀ x ∈ Release.allImports,
     (readDeclaration x.source).map (fun p => checked p.2) = some true := by
-  have all : Release.allImports.all (fun x => checked x.program) := by rfl
+  have present {α : Type} {xs : List (Option α)} {ys : List α} (ok : xs.mapM id = some ys) :
+      ∀ x ∈ xs, x.isSome = true := by
+    induction xs generalizing ys with
+    | nil => simp
+    | cons x xs ih =>
+      simp only [List.mapM_cons,id_eq,bind,Option.bind_eq_some_iff] at ok
+      obtain ⟨_,first,_,rest,_⟩ := ok
+      exact List.forall_mem_cons.mpr ⟨by rw [first]; rfl,ih rest⟩
+  obtain ⟨_,found,_⟩ := Option.map_eq_some_iff.mp pointer_sites
   intro x mem
-  rw [Release.declarations x mem,Option.map_some,List.all_eq_true.mp all x mem]
+  have ok := present found _ (List.mem_map_of_mem mem)
+  rw [Release.declarations x mem] at ok ⊢
+  exact congrArg some ok
+
+example (ns : Uses) :
+    expr (.cast .integral w64 (.param "visit" "Z16Page")) ns = none := by rfl
 
 theorem ignored_initializer (name ty : String) (e : Expr) (ns : Uses)
-    (unused : name ∉ ns) :
+    (unused : name ∉ ns.names) :
     stmt (.declare [.initialized name ty e]) ns = none := by
   simp [stmt,List.foldrM,declare,Binding.initialized,unused,guard,failure]
 
@@ -134,6 +220,6 @@ unevaluated sizeof operand does not count as a later reference. -/
 example (p : Expr) :
     stmt (.block [
       .declare [.initialized "ignored" w8 (.load (.unary "*" w8 p))],
-      .ret (.sizeOfExpr (.var "ignored" w8))]) [] = none := by rfl
+      .ret (.sizeOfExpr (.var "ignored" w8))]) {} = none := by rfl
 
 end RegScript.CSource.Clang.Access
