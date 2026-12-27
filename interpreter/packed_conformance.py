@@ -35,12 +35,21 @@ def explicit_curves(check):
     # bytes in the domain look like SUCCESS or other instructions.
     opaque = bytes.fromhex("55 01 f0 b1 23 ff 50 f0")
     valid = bytes.fromhex("55 01 0f 00 01 00 01 07")
-    for body, accepted in (
+    cases = [
         (valid, True),
         (branch(0x10, opaque), True),
         (opaque, False),
         (branch(0x10, opaque[:-1]), False),
-    ):
+    ]
+    # Exercise both sides of the native word/limb boundary. Only load
+    # the domain here. The equation y² = x³ - 2x contains (2, 2).
+    for width in (4, 5):
+        p = (1 << (8 * width - 1)) - 1
+        for x, y, accepted in ((2, 2, True), (2, 3, False), (p, 0, False)):
+            fields = (p, p - 2, 0, x, y, p + 1)
+            domain = bytes([0x55, width]) + b"".join(n.to_bytes(width, "big") for n in fields)
+            cases.append((domain, accepted))
+    for body, accepted in cases:
         code = deque_program([], body + verify(0x11))
         tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
         try:
