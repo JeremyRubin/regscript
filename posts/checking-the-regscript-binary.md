@@ -1,16 +1,21 @@
 # How Lean checks the RegScript binary
 
-When RegScript rejects a spend, the pooled verifier must clear the caller’s
-tick balance. Suppose you prove that rule in Lean. Why should it still
-hold after Clang optimizes the verifier and a RISC-V processor runs it?
+A coin requires a six-block delay and a seven-byte secret. Reveal
+`bitcoin` and the spend succeeds on its last tick. Change the first
+letter to `c` and the spend fails. **Both leave zero ticks.** How can
+we tell which result the compiled verifier will report?
 
-The **Lean specification** defines the answer a caller should see.
-A separate **Lean program** implements the rules. A printer turns
-that program into C. At [revision `fc25c9454`][revision], Lean compares
-both the C source model and the execution of the linked RV64 instructions
-with the same specification. **The machine proof goes directly back
-to the specification.** It doesn’t assume that Clang preserved the
-meaning of the C.
+The **Lean specification** defines the spending rules and what the
+caller should see. A separate **Lean program** implements the verifier.
+A printer turns that program into C. The spending script is input to
+the verifier. It stays in the witness.
+
+At [revision `fc25c9454`][revision], Lean checks the C source model
+against the specification. It also checks the linked RV64 instructions
+using [Sail][sail], a model of a RISC-V processor.
+**The machine proof goes directly back to the same
+specification.** It doesn’t assume that Clang preserved the meaning
+of the C.
 
 <figure class="binary-map" id="proof-map" aria-labelledby="binary-caption">
   <figcaption id="binary-caption">Solid arrows link to proofs. Dashed arrows show how we produce or run the code.</figcaption>
@@ -20,7 +25,7 @@ meaning of the C.
     <div class="binary-node"><b>Generated C</b><span>Verifier source files</span></div>
   </div>
   <div class="binary-paths">
-    <span class="binary-edge binary-eval"><span>Run a helper in Lean</span></span>
+    <span class="binary-edge binary-eval"><span>Model the comparison in Lean</span></span>
     <div class="binary-return">
       <a class="binary-edge binary-up" href="#recover-the-program-from-c" aria-label="02 Same code after the C round trip"><span><b>02</b> Same code</span></a>
       <span class="binary-edge"><span>Clang parses C</span></span>
@@ -30,46 +35,67 @@ meaning of the C.
     <div class="binary-node"><b>Linked RV64 image</b><span>9,313 instruction words</span></div>
     <span class="binary-edge"><span>Interpret operations</span></span>
     <a class="binary-edge" href="#check-the-linked-instructions"><span><b>04</b> Check bits and steps</span></a>
-    <div class="binary-node"><b>Integer reader</b><span>Value and unread bytes</span></div>
+    <div class="binary-node"><b>Byte comparison</b><span>Equality and tick cost</span></div>
     <div class="binary-node"><b>C source model</b><span>Public verifier in Lean</span></div>
     <div class="binary-node"><b>RV64 execution</b><span>Sail steps and call contracts</span></div>
-    <a class="binary-edge" href="#prove-a-helper-correct" aria-label="01 Reader agrees with the Lean specification"><span><b>01</b> Reader agrees</span></a>
+    <a class="binary-edge" href="#prove-a-helper-correct" aria-label="01 Same rule for equality and cost as in the Lean specification"><span><b>01</b> Same rule</span></a>
     <a class="binary-edge" href="#prove-the-source-result" aria-label="03 Source agrees with the Lean specification"><span><b>03</b> Source agrees</span></a>
     <a class="binary-edge" href="#carry-a-theorem-to-rv64" aria-label="05 RV64 agrees with the Lean specification"><span><b>05</b> RV64 agrees</span></a>
   </div>
-  <div class="binary-node binary-spec"><b>Lean specification</b><span>The reader rule and the verifier’s verdict, balance and receipt</span></div>
+  <div class="binary-node binary-spec"><b>Lean specification</b><span>Instruction rules and the verifier’s verdict, balance and receipt</span></div>
 </figure>
 
-Start at **RV64 execution** and follow [arrow 05](#carry-a-theorem-to-rv64).
-Sail models the RISC-V processor. For a caller that meets the
-[entry conditions](#what-the-caller-must-supply), Lean constructs a
-Sail execution whose return register and memory writes agree with
-the specification. We can substitute those machine values into a
-theorem about the specified outputs, including the zero balance rule.
+Follow the last instruction of the [spending script](#prove-a-helper-correct)
+down the left column. Then follow the same comparison through C and
+the RV64 binary. [Arrow 05](#carry-a-theorem-to-rv64) is where a proof
+about rejection in Lean tells us what the caller will find in memory.
 
-## Prove a helper correct
+## Check a six-block hashlock {#prove-a-helper-correct}
 
-Take a transaction with one input. The output it spends commits to
-the seven program bytes `80 01 00 01 c0 81 2a`. The [directory][directory]
-starts with `80`, which signals an explicit budget. The verifier has
-to read the number `1` from `01` and leave `00 01 c0 81 2a` for the
-instruction interpreter.
+[Run this script in the playground][play]. The version 2 transaction
+has one input with `nSequence = 6`. [`CONST`][const] puts the required
+delay in `r2`. [`TIMELOCK`][timelock] checks that the input specifies
+at least six blocks. The node checks the coin’s actual age.
 
-The [Lean program `uleb32`][reader] describes a loop with shifts,
-masks and a stopping condition. The [specification `readU32`][header]
-says which integer and remaining bytes to return. Lean can run the loop
-itself. [`Header.read_u32_eq`][header] proves that the two agree for
-**every byte string**, including truncated and overflowing integers.
-The proof uses the recovery equality in arrow 02 to identify the loop
-that came back from C.
+```text
+BUDGET 5CU;
+MAIN {
+  CONST r2 0x06;
+  TIMELOCK REL_BLOCKS r2;
+  READ r0 7;
+  HASH r1 32 r0;
+  VERIFY_EQUAL r1 0x6b88c087247aa2f07ee1c5956b8e1a9f4c7f892a70e324f1bb3d161e05ca107b;
+}
+```
+
+[`READ`][read] puts seven witness bytes in `r0`. [`HASH`][hash]
+puts their 32-byte SHA-256 digest in `r1`. The final instruction,
+[`VERIFY_EQUAL`][equal], compares that digest with the one written
+into the script. Try changing the first byte under **Witness stream**
+from `62` to `63` and running it again.
+
+| Witness text | Digest starts with | Verdict | Ticks left |
+| --- | --- | --- | ---: |
+| `bitcoin` | `6b88` | Accept | 0 |
+| `citcoin` | `71be` | Reject | 0 |
+
+**What does arrow 01 prove?** The specification asks whether two
+byte strings are equal. The implementation checks lengths first,
+handles empty strings and compares the bytes. [`equalBytes_eq`][charge]
+proves that the modeled comparison gives the specified answer for
+**every pair of byte strings**. [`cost_eq`][charge] proves the charge
+is one tick per eight bytes of the longer operand, rounded up. Both
+spends compare 32 bytes and pay four ticks for the comparison.
 
 ## Recover the program from C
 
-The [printer][generator] emits the loop as [`rs_uleb32` in `memory.c`][memory].
-Clang preprocesses the file and parses the definition. Lean imports
-the syntax tree, including Clang’s implicit conversions, and reconstructs
-a program in the restricted language. [`Header.uleb_code`][header]
-proves that the recovered program equals `uleb32`.
+Look at the same instruction from the implementation side. The
+[Lean program `Value.verifyEqual`][handler] tells the [printer][generator]
+how to write [`verify_equal` in `values.c`][value]. Clang preprocesses
+the file and parses that C function. Lean [imports the syntax tree][tree],
+including implicit conversions, and reconstructs the handler.
+[`emitted`][charge] proves that the recovered handler equals the Lean
+program we started with.
 
 Across the verifier, [`Clang.Release.recovered`][recovery] checks the
 normalized programs and their typed trees under one choice of C data
@@ -80,26 +106,24 @@ behavior proofs matter.
 
 ## Prove the source result
 
-One compute unit buys [four ticks][work]. In our example, one tick
-pays for entering the program. [`READ r0 1`][read] reads a witness
-byte and [`VERIFY_EQUAL r0 0x2a`][equal] compares it with `2a`.
-Dispatching those two instructions costs two ticks. The comparison
-uses the last one.
+Why do both spends end at zero? [`BUDGET 5CU`][directory] gives this
+single input [20 ticks][work]. Entering the 46-byte program costs six
+ticks, dispatching five instructions costs five, loading the constant
+costs one and hashing costs four. The final comparison spends the
+last four. Success reports **20 ticks spent and five instructions**.
+Failure clears the balance and every field of the receipt.
 
-| Witness byte | Verdict | Ticks left | Receipt |
-| --- | --- | ---: | --- |
-| `2a` | Accept | 0 | 4 ticks spent, 2 instructions |
-| `2b` | Reject | 0 | All fields zero |
+These two tests would miss a verifier that always charged for the
+right operand. Both operands have the same length. A [mutation
+test][mutation] makes that mistake in the Lean implementation and
+regenerates matching C. The round trip still works, but Lean can no
+longer prove `measured_eq`, the lemma that `cost_eq` uses to pick the
+longer length.
 
-We ran both inputs through the [Lean interpreter][spec], the
-[compiled C verifier][api] and an RV64 emulator with the node and
-library calls modeled. All three agreed. But imagine charging for
-only the right operand of `VERIFY_EQUAL`. Both rows would still pass.
-A [mutation test][mutation] makes that change and regenerates matching
-C. The [`cost_eq` proof][charge] fails because the rule charges for
-the longer operand.
+The [instruction model][model] puts the two comparisons side by side.
+The [instruction proof][ordinary] uses both results from arrow 01 to
+replace the modeled operations with the specification’s rules.
 
-Lean uses `cost_eq` and `equalBytes_eq` in the [instruction proof][ordinary].
 At the public entry, [`CSource.Public.imported_pooled`][source] compares
 the imported C wrapper and its modeled operations with the
 [Lean wrapper][public]. Once the Lean wrapper has unpacked the
@@ -115,8 +139,7 @@ against the C.
 
 ## Check the linked instructions
 
-Clang compiles the **verifier**. The seven program bytes stay in
-the witness. The [build check][linker] targets RV64IM at `-O2`,
+Clang compiles the **verifier**. The [build check][linker] targets RV64IM at `-O2`,
 links the verifier and portable Zstd decoder, and compares code,
 read-only data and addresses with the [recorded image][image].
 
@@ -134,9 +157,9 @@ spend skips. For execution, [`verifier_runs`][fetch] connects the
 steps of the linked instruction model to Sail’s processor state.
 The [comparison proof][comparison] checks the [call target][compare-code]
 and both readable ranges. It allows every return that satisfies the
-[`memcmp` contract][memcmp]. Equal bytes give zero, so `2a` versus
-`2a` becomes **1**. Unequal bytes give a nonzero value, so `2b` versus
-`2a` becomes **0**. The [opcode proof][opcode] connects the comparison
+[`memcmp` contract][memcmp]. For `bitcoin`, `memcmp` returns
+zero and the instruction produces **1**. For `citcoin`, any nonzero
+return becomes **0**. The [opcode proof][opcode] connects the comparison
 to the interpreter’s `VERIFY_EQUAL` rule.
 
 You can inspect the same four bytes with LLVM.
@@ -167,7 +190,7 @@ a theorem that mentions no registers or machine instructions. It gives
 `expected.balance = 0` and an all-zero `expected.result`. Substitute
 those values into the last two rows. **The caller’s balance word and
 every requested receipt word are zero.** The reverse inference from
-the balance alone would be wrong, as the successful `2a` spend shows.
+the balance alone would be wrong, as the successful `bitcoin` spend shows.
 
 The [proof of `scheduled_source`][composition] uses this same technique
 for a complete serialized witness. Its entire proof body fits on two
@@ -192,7 +215,9 @@ no caller balance pointer. A property of the public result transfers
 under these conditions. A claim about timing, every possible hardware
 trace or a different binary needs its own proof.
 
-The node supplies [authentication][api]. The proof build also imports
+The node supplies [authentication][api]. The proof relies on the
+[hash service][digest] to return the correct digest. It checks how
+the verifier uses that result. The proof build also imports
 `memcmp` at `0x4000c` without linking a C library. Sail executes the
 caller up to that address and resumes under the library contract.
 A particular library’s comparison loop remains outside the proof.
@@ -208,6 +233,7 @@ specification and check how a node connects these parts.
 
 [revision]: https://github.com/JeremyRubin/regscript/tree/fc25c9454e051312234bc65aaed1c22f0c9bfdbf
 [directory]: ../register-script.md#program-directory
+[const]: ../register-script.md#op-const
 [read]: ../register-script.md#op-read
 [equal]: ../register-script.md#op-verify-equal
 [work]: ../register-script.md#work-accounting
@@ -237,9 +263,13 @@ specification and check how a node connects these parts.
 [decoder]: ../lean/sail/README.md#what-do-the-paged-abi-proofs-cover
 [scheduled]: ../lean/sail/README.md#what-holds-for-an-arbitrary-serialized-witness
 [checks]: ../lean/README.md#checking-the-linked-rv64-helpers
-[reader]: ../lean/RegScript/ReaderPrograms.lean
-[header]: ../lean/RegScript/Header.lean
-[memory]: ../interpreter/memory.c
+[play]: ../web/playground.html?example=timed-hashlock
+[timelock]: ../register-script.md#timelocks
+[hash]: ../register-script.md#op-hash
+[handler]: ../lean/RegScript/Verifier/Programs/Value.lean
+[tree]: ../lean/RegScript/Verifier/Source/Value.lean
+[model]: https://github.com/JeremyRubin/regscript/blob/fc25c9454e051312234bc65aaed1c22f0c9bfdbf/lean/RegScript/ReleaseOrdinary.lean#L109-L118
+[digest]: ../lean/sail/Link/Digest.lean
 [recovery]: ../lean/RegScript/Verifier/Recovery.lean
 [ordinary]: ../lean/RegScript/ReleaseOrdinary.lean
 [entry]: ../lean/RegScript/PooledEntry.lean
