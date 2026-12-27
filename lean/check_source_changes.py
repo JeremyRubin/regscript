@@ -145,32 +145,7 @@ def check_ignored_read(root, env):
     read = "return r->bytes.data[r->pos];"
     source.write_text(change(original, read, "uint8_t ignored = r->bytes.data[1];\n    " + read))
     proof = root / "lean/Mutant/IgnoredRead.lean"
-    proof.write_text("""import RegScript.CSource.Fault.Readers
-open RegScript RegScript.CSource RegScript.CSource.Fault
-def current := cPrograms! "verify.c" ["rs_peek"]
-
--- Extend the reader model only with the literal index and unused binding.
-def memory := Readers.backing [11,22]
-def machine : Steps Reader Readers.Value :=
-  let base := Readers.steps memory (2^64-1)
-  { base with apply := fun op vs r => match op, vs with
-    | .atom (.num 1 "int"), [] => some (.size 1,r)
-    | _, _ => base.apply op vs r }
-
-def check : Control Reader Readers.Value :=
-  { Readers.control memory (2^64-1) with
-    eval := fun e => machine.run (compile e)
-    declare := fun v init r => match v.name, init with
-      | "ignored", some (.byte _) => some r
-      | _, _ => none }
-
-def cursor (n : Nat) : Reader := { data := some 0, len := n, pos := 0 }
-example : check.run 2 (Readers.program false).body (cursor 1) =
-    some (.ret (some (.byte 11)),cursor 1) := by rfl
-example : check.run 2 current[0].program.body (cursor 2) =
-    some (.ret (some (.byte 11)),cursor 2) := by rfl
-example : check.run 2 current[0].program.body (cursor 1) = none := by rfl
-""")
+    copyfile(LEAN / "tests/DiscardedRead.lean", proof)
     subprocess.run(["lean", proof], cwd=root / "lean", env=env, check=True)
     source.write_text(original)
 
