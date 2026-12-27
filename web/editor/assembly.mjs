@@ -497,6 +497,9 @@ export function assembleWithMap(sourceText, leafVersion = REGISTER_LEAF) {
     for (let i = 0; i < records.length; i++) mapBytes(records[i], bodySizes[i]);
     function sourceAt(offset) {
         if (!Number.isInteger(offset) || offset < 0 || offset >= bytes.length) return null;
+        return mappedAt(offset, offset);
+    }
+    function mappedAt(offset, physical) {
         let low = 0, high = ends.length;
         while (low < high) {
             const middle = low + Math.floor((high - low) / 2);
@@ -506,10 +509,16 @@ export function assembleWithMap(sourceText, leafVersion = REGISTER_LEAF) {
         // Only the first copy needs a source map. The closing brace owns
         // the remaining copies, whose offsets map back into the first.
         const statement = statements[low];
+        if (statement.unroll) {
+            // Keep the source span but show the word at the actual PC.
+            const end = physical + ends[low] - offset;
+            const word = hex(bytes.subarray(end - 8, end));
+            return {...statement, generated:`CONST ${statement.unroll.reg} ${word};`};
+        }
         if (!statement.copies) return statement;
         const end = ends[low - 1];
         const stride = (ends[low] - end) / statement.copies;
-        return sourceAt(end - stride + (offset - end) % stride);
+        return mappedAt(end - stride + (offset - end) % stride, physical);
     }
     let embedded = [];
     if (leafVersion === REGISTER_LEAF) {

@@ -81,7 +81,7 @@ export function createDebugger(highlightLine) {
     panel.dataset.state = point.state;
     const statement = statementAt(point.offset);
     const line = statement?.line ?? null;
-    const code = statement ? source.slice(statement.from, statement.to) : "";
+    const code = statement ? statement.generated ?? source.slice(statement.from, statement.to) : "";
     highlightLine(line);
     const titles = {paused:"Paused", accepted:"Accepted", reserved:"Accepted by a SUCCESS marker", rejected:"Rejected"};
     el("debug-status").textContent = titles[point.state];

@@ -919,7 +919,8 @@ test("UNROLL reloads an eight-byte word even when the body overwrites it", () =>
     const {bytes, sourceAt} = assembleWithMap(source);
     const words = ["0000000000000001", "0000000000000004", "0000000000000007"];
     assert.equal(Buffer.from(bytes).toString("hex"), "00" + words.map(w => "2008" + w + "b0040011").join(""));
-    for (const base of [1, 15, 29]) {
+    for (const [i, base] of [1, 15, 29].entries()) {
+        assert.equal(sourceAt(base).generated, `CONST r0 0x${words[i]};`);
         assert.equal(sourceAt(base).line, 2);
         assert.equal(sourceAt(base + 9).line, 2);
         const op = sourceAt(base + 10);

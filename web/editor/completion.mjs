@@ -324,6 +324,7 @@ export function completionAt(text, caret, leafVersion) {
       return name === "MAIN" || (name === "ROUTINE" && routines < 255);
     }
     if (inBatch) return name === "CALL" && targets > 0;
+    if ((name === "DATA" || labeledBlocks.includes(name)) && frames.includes("UNROLL")) return false;
     if (name === "CALL" || name === "BATCH") return targets > 0;
     return !memoryDeclarations.includes(name) && !["BUDGET", "MAIN", "ROUTINE"].includes(name);
   }

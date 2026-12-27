@@ -62,6 +62,8 @@ test("UNROLL suggests an assembly-time range and inherits any runtime ordinal", 
   assert.deepEqual(words(context("ROUTINE f0() RETURNS () { IF b1 { unr¦")), ["UNROLL"]);
   assert.deepEqual(words(context("MAIN { BATCH { unr¦")), []);
   assert.deepEqual(words(context("unr¦")), []);
+  assert.deepEqual(words(context("MAIN { UNROLL r0 IN 0..4 { dat¦")), []);
+  assert.deepEqual(words(context("MAIN { UNROLL r0 IN 0..4 { codeb¦")), []);
   assert.match(instructionHelp("UNROLL"), /eight-byte big-endian word/);
   assert.equal(instructionTemplate("UNROLL"), "UNROLL ‹index:reg› IN 0..‹end:uint64› { }");
   assert.deepEqual(words(context("MAIN { UNROLL r14¦")), ["r14"]);
