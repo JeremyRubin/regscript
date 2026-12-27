@@ -205,6 +205,17 @@ rw [Scheduled.source_eq env available, ZstdTransport.native_eq, ← ZstdTranspor
 exact scheduled_public tx idx witness ticks
 ```
 
+**What does checking both ways buy us?** Each proof gives us a
+separate route to the same answer. For the same selected input,
+starting balance and service replies, we get a cross-check by
+substitution, exactly as in `scheduled_source`.
+
+**Modeled C result = Lean specification result = modeled RV64 result**
+
+That equality covers the verdict, balance and requested receipt.
+For instance, the C model and the modeled RV64 execution can’t
+both satisfy the proofs and disagree about accepting `bitcoin`.
+
 ## What the caller must supply
 
 The [pooled][pooled] and [standalone][standalone] theorems cover every
@@ -245,18 +256,28 @@ Sail platform flag. The proofs work for either value of the flag.
 **Connecting the C files to Lean.** The source check relies on
 preprocessing, Clang’s parser, the [conversion of its output][frontend]
 into Lean trees and the handwritten interpretations of C operations.
+It can establish the expected behavior of the source model without
+using Sail.
 
 **Interpreting the RV64 bytes.** The machine proof relies on the
 [translation of Sail into Lean][machine-trust], the choice of instruction
 handlers, their connection to flat memory and the handwritten loop
-that fetches and steps through instructions. It can check the linked
-bytes even if Clang has a bug.
+that fetches and steps through instructions. It checks the linked
+bytes directly, without assuming the C round trip was sound.
 
-Suppose Clang reversed the sense of `!memcmp`. The C round trip could
-pass. The [build check][linker] would flag the changed bytes. Even if
-we updated the recorded image, the new instruction could decode and
-re-encode perfectly while giving the wrong verdict for `bitcoin`.
-**The execution proof would fail at the comparison.**
+**The proofs reinforce each other because they expose different
+mistakes.** Take the final comparison in our hashlock. Change one
+thing at a time.
+
+| Hypothetical mistake | What would we see? |
+| --- | --- |
+| Our C model treats differing bytes as equal. | [`equalBytes_eq`][charge] fails. We can still check the verdict directly from the RV64 bytes. |
+| Clang reverses `!memcmp` during optimization. | The C proof still predicts acceptance for `bitcoin`. The [build check][linker] flags the new bytes. Even if we record them, the execution proof fails. |
+| Sail reverses the comparison in `sltiu`. | The [instruction proof][sltiu] fails even with the correct bytes. We can compare the Sail rule with the instruction and the C expression. |
+
+A disagreement helps us find a mistake. Agreement on the result
+doesn’t certify either toolchain. Both models could still agree
+on the wrong answer.
 
 ## How could RegScript still have bugs?
 
@@ -296,6 +317,7 @@ whether those are the rules Bitcoin should enforce still takes review.
 [audit]: https://github.com/JeremyRubin/regscript/blob/fc25c9454e051312234bc65aaed1c22f0c9bfdbf/lean/sail/Execution/Audit.lean#L9-L16
 [frontend]: https://github.com/JeremyRubin/regscript/blob/fc25c9454e051312234bc65aaed1c22f0c9bfdbf/lean/PROOF_TRUST.md#L1755-L1760
 [machine-trust]: ../lean/sail/README.md#trust-boundary
+[sltiu]: https://github.com/JeremyRubin/regscript/blob/fc25c9454e051312234bc65aaed1c22f0c9bfdbf/lean/sail/SailBridge.lean#L248-L252
 [boundary-test]: ../web/wasm/test.mjs
 [source]: ../lean/RegScript/CSource/Public/Release.lean
 [public]: ../lean/RegScript/CSourceReleasePublic.lean
