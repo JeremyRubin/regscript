@@ -13,7 +13,7 @@ from inline_repeat import MAX_BLOCK_WEIGHT, compact_size, read_compact_size
 from page_schedule import PAGE_BYTES
 from register_auth import RegisterAuth
 from register_deque import (
-    ARRAY_FLAG, ARENA_BYTES, BLOCK_COMPUTE_LIMIT, CALL, CURSOR_AGE, EXTENDED, MAX_BANKS,
+    BLOCK_COMPUTE_LIMIT, CURSOR_AGE, EXTENDED,
     BankOp, DequeBank, read_directory, read_directory_header,
 )
 from register_encoding import ZERO_LENGTHS
@@ -47,8 +47,6 @@ INDEXED_BYTE_BASE = 0x40
 STACK_ITEMS_BASE = 0x80
 TIMELOCK_MODES = {mode.value: mode for mode in TimelockMode}
 RESERVED_TIMELOCK_MODES = (0x1e, 0x1f)
-DEQUE_POLICY_MARKERS = (PolicyOp.RIPEMD160, PolicyOp.SHA1, PolicyOp.HASH160, PolicyOp.DEPTH,
-                        PolicyOp.PEEK, PolicyOp.TAKE, PolicyOp.TOALT, PolicyOp.FROMALT)
 CODEPOSITION = 0x40
 SIGHASH_REGISTER = 0x10
 
@@ -251,19 +249,6 @@ class _Reader:
     def branches(self):
         yes_size, no_size = self.size(), self.size()
         return self.span(yes_size), self.span(no_size)
-
-
-def _deque_header(reader):
-    header = reader.byte()
-    count = header & 127
-    if count > MAX_BANKS:
-        raise ScriptFailure("too many deque banks")
-    contribution = reader.routine_uint() if header & 128 else None
-    if contribution is not None and contribution > BLOCK_COMPUTE_LIMIT:
-        raise ScriptFailure("compute contribution exceeds block limit")
-    if reader.pos == reader.end:
-        raise ScriptFailure("missing deque directory")
-    return count, contribution
 
 
 def transaction_reservation(inputs):
@@ -531,8 +516,7 @@ def scan_program(code, *, debit=None, event=None):
     return directory, routines, _scan_packed(reader, directory, event=event)
 
 
-def _scan_success(code, start, end, repeat_depth=0, if_depth=0, routine=None,
-                  deque_routines=None):
+def _scan_success(code, start, end, repeat_depth=0, if_depth=0, routine=None):
     """Scan instruction boundaries in wire order without reading VM state."""
     reader = _Reader(code, start, end)
     while reader.pos < reader.end:
@@ -555,24 +539,10 @@ def _scan_success(code, start, end, repeat_depth=0, if_depth=0, routine=None,
             body = reader.span(reader.byte())
             if routine is not None:
                 routine.repeat_depth = max(routine.repeat_depth, repeat_depth + 1)
-            if _scan_success(code, *body, repeat_depth + 1, if_depth, routine, deque_routines):
+            if _scan_success(code, *body, repeat_depth + 1, if_depth, routine):
                 return True
         elif op == Op.POLICY:
             kind = reader.byte()
-            if deque_routines is not None and kind in DEQUE_POLICY_MARKERS:
-                return True
-            if deque_routines is not None and kind == CALL:
-                if header != 0xb0 or routine is not None or reader.routine_uint() >= deque_routines:
-                    raise ScriptFailure("invalid deque routine call")
-                continue
-            if deque_routines is not None and BankOp.READ <= kind <= BankOp.BWRITE:
-                if header == 0xbf:
-                    raise ScriptFailure("deque operation requires a named register")
-                if kind >= EXTENDED:
-                    reader.byte()
-                if (kind >> 4 == 4 or kind in (EXTENDED, BankOp.BWRITE)) and reader.byte() == 0xff:
-                    reader.routine_uint()
-                continue
             if header != 0xb0 and (kind == PolicyOp.IF or kind in _POLICY_EFFECT_BYTES):
                 return True
             if kind == PolicyOp.LOADCURVE:
@@ -590,7 +560,7 @@ def _scan_success(code, start, end, repeat_depth=0, if_depth=0, routine=None,
                 if routine is not None:
                     routine.if_depth = max(routine.if_depth, if_depth + 1)
                 for branch in reader.branches():
-                    if _scan_success(code, *branch, repeat_depth, if_depth + 1, routine, deque_routines):
+                    if _scan_success(code, *branch, repeat_depth, if_depth + 1, routine):
                         return True
             elif kind in _POLICY_OPERAND_BYTES:
                 reader.skip(_POLICY_OPERAND_BYTES[kind])
@@ -925,9 +895,6 @@ class _Machine:
                 result = self.auth.digest(flag, position if operand & CODEPOSITION else 0xffffffff)
             elif op == Op.POLICY and self.stack is not None:
                 kind = r.byte()
-                if self.context.leaf_version == DEQUE_LEAF_VERSION and kind == CALL:
-                    self.run_routine(code, r.routine_uint(), ordinals, if_depth)
-                    continue
                 if kind == PolicyOp.IF:
                     if dst or if_depth >= MAX_IF_DEPTH:
                         raise ScriptFailure("invalid register conditional")
@@ -1063,51 +1030,7 @@ class _Machine:
             self.write(dst, result)
 
 
-class _DequeMachine(_Machine):
-    def execute(self, code):
-        reader = _Reader(code, 0, len(code))
-        self.debit(_units(len(code), 8))
-        count, _ = _deque_header(reader)
-        self.debit(count)
-        self.banks = []
-        used = 0
-        for _ in range(count):
-            width, capacity = reader.routine_uint(), reader.routine_uint()
-            array = width >= ARRAY_FLAG
-            if array:
-                width -= ARRAY_FLAG
-            variable = width > MAX_ITEM
-            if variable:
-                width -= MAX_ITEM
-            if not 1 <= width <= MAX_ITEM or not capacity:
-                raise ScriptFailure("invalid deque declaration")
-            used += (width + 2 * variable) * capacity
-            if used > ARENA_BYTES:
-                raise ScriptFailure("deque declarations exceed arena")
-            self.banks.append(DequeBank(width, capacity, variable=variable, array=array))
-
-        count = reader.routine_uint()
-        if count > 255:
-            raise ScriptFailure("too many deque routines")
-        self.debit(count)
-        sizes = [reader.routine_uint() for _ in range(count)]
-        self.routines = []
-        for size in sizes:
-            if not size:
-                if not self.routines:
-                    raise ScriptFailure("first routine cannot inherit a body")
-                self.routines.append(self.routines[-1])
-                continue
-            start, end = reader.span(size)
-            routine = _Routine(0, 0, start, end)
-            if _scan_success(code, start, end, routine=routine, deque_routines=count):
-                raise ScriptFailure("invalid deque routine definition")
-            self.routines.append(routine)
-        main_start = reader.pos
-        if not _scan_success(code, main_start, len(code), deque_routines=count):
-            self.run(code, main_start, len(code))
-            self.finish()
-
+class _BankOperations(_Machine):
     def run_routine(self, code, number, ordinals, if_depth):
         routine = self.routines[number]
         if (routine.repeat_depth + len(ordinals) > MAX_REPEAT_DEPTH
@@ -1247,7 +1170,7 @@ def _reduce_bytes(left, right, mode, width):
     return result.to_bytes(width, "big")
 
 
-class PackedMachine(_DequeMachine):
+class PackedMachine(_BankOperations):
     packed = True
 
     def execute(self, code):
