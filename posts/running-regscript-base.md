@@ -247,8 +247,8 @@ assumes about cryptography, compilation, and transaction admission.
 [Verifier assumptions](../lean/README.md#coverage-of-the-current-release)
 
 Replay a signed spend with the exact number of ticks it needs. It passes.
-Subtract one tick and it fails. The Base tests check both cases for 54
-raw spends and three compact Zstd presentations. They also change the program
+Subtract one tick and it fails. The [Base tests](../lean/check_spends.py) check both cases for
+raw spends and their smaller compact Zstd presentations. They also change the program
 while keeping the original control block. Each rejection returns a zero
 balance and zero receipt. The comparison assumes a common decoder.
 Scheduled spends also require VM page checks, which this CLI omits.
