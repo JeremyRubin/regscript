@@ -16,6 +16,8 @@ def literal(hex_bytes):
 def main():
     source = ["import RegScript.SLHSpec", "open RegScript SLH128s"]
     acvp = json.loads((VECTORS / "fips205_acvp_sha2_128s.json").read_text())
+    if {case["expected"] for case in acvp["tests"]} != {False, True}:
+        raise ValueError("ACVP fixtures must cover acceptance and rejection")
     for case in acvp["tests"]:
         inputs = " ".join(literal(case[key]) for key in ("context", "pk", "message", "signature"))
         source.append(f"#guard verifyPure {inputs} == {str(case['expected']).lower()}")
