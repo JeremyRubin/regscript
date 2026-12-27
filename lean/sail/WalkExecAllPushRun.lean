@@ -19,7 +19,7 @@ variable {e : Main} {lengths storage pos cursor slots : Nat} {st : State} {k : S
 
 theorem WriteState.pushBank
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
-    (address : e.addr = 0x1b078)
+    (address : e.addr = 0x19188)
     (image : Link.Image e.text)
     (writerCode : PushOp.Code (loadLinked e.text 0) push)
     (entry : DequeCaller e.domain e.v e.caller e.pc)

@@ -8,7 +8,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem sighash_cache_code : BaseOp.Sighash.CacheCode code 5192 := by
+theorem sighash_cache_code : BaseOp.Sighash.CacheCode code 3851 := by
   exact ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl,
     fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl,
     fun _ => rfl, fun _ _ => rfl⟩

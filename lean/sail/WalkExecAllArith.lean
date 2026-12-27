@@ -19,7 +19,7 @@ variable {e : Main} {k : Scope} {lengths storage slots pos : Nat}
   {effects : ReleaseControl.Effects State} {defs : List Routine}
 
 theorem Control.packedArith (ctrl : Control e (Cells e lengths storage))
-    (origin : e.addr = 0x1b078)
+    (origin : e.addr = 0x19188)
     (code : ControlCode e.text e.bytes e.addr e.site e.start site policy take reader)
     (dispatch : MoveCode e.text e.start byte policy)
     (linked : InputCode e.text e.bytes e.addr policy byte source)
@@ -29,9 +29,9 @@ theorem Control.packedArith (ctrl : Control e (Cells e lengths storage))
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ e.workspace)
-    (endPtr : e.workspace+(4080+15*e.width) < 2^64)
-    (rom : 0x1b3cc ≤ 0x1b078+e.bytes.length)
-    (finish : ResultCode (loadLinked e.text 0) e.bytes e.addr policy)
+    (endPtr : e.workspace+(3080+15*e.width) < 2^64)
+    (rom : 0x194dc ≤ 0x19188+e.bytes.length)
+    (finish : ResultCode (loadLinked e.text 0) policy)
     (model : ArithEffects effects)
     (write : ValueWriter e lengths storage effects defs writer)
     (family : b.toNat / 16 = 11) (simple : Simple kind) :
@@ -54,7 +54,7 @@ theorem Control.packedArith (ctrl : Control e (Cells e lengths storage))
   obtain ⟨h, t, m, u, fuel, saved, call, spills, read, state, frame, budget, machine,
     dst, op, first, second, hit⟩ := run
   obtain ⟨_, _, _, arg, regs, same, entered⟩ := finish.run move.move.handler move.image
-    hit frame machine dst op first second call.kind simple budget state.rom.toRodata
+    hit frame machine dst op first second call.kind simple
   have fits : (result kind x y).length ≤ 520 := by rw [result.length]; decide
   have free : bodyCost (Batch.unitCost work) 0 = Batch.unitCost work := by simp [bodyCost]
   rw [Option.bind_some, Option.bind_some, pricedWrite, if_pos fits, if_pos (Nat.zero_le _)]

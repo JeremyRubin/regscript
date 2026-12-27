@@ -28,10 +28,10 @@ variable {l : Site} {b id arity : UInt8} {mask dirty index backPC reader take wr
 variable {len remaining cursors : Nat} {bs tail rest : List UInt8} {next : Work}
 
 def ArgWrites (v w : Registers) (workspace width : Nat) (a m : RAM) :=
-  ∀ k, (k < w 2-240 ∨ w 2 ≤ k) → (k < v 2+10058 ∨ v 2+10060 ≤ k) →
+  ∀ k, (k < w 2-224 ∨ w 2 ≤ k) → (k < v 2+10058 ∨ v 2+10060 ≤ k) →
     (k < v 2+10104 ∨ v 2+10112 ≤ k) → (k < v 2+10560 ∨ v 2+18390 ≤ k) →
-    (k < v 10+16 ∨ v 10+24 ≤ k) → (k < workspace+16 ∨ workspace+2046 ≤ k) →
-    (k < workspace+4080 ∨ workspace+4080+15*width ≤ k) → a k = m k
+    (k < v 10+16 ∨ v 10+24 ≤ k) → (k < workspace+16 ∨ workspace+1066 ≤ k) →
+    (k < workspace+3080 ∨ workspace+3080+15*width ≤ k) → a k = m k
 
 theorem ArgWrites.refl : ArgWrites v w workspace width m m := fun _ _ _ _ _ _ _ _ => rfl
 
@@ -75,11 +75,11 @@ theorem ArgWrites.write (visit : Writer v w) (space : WriteSpace domain v)
 
 structure ArgSpace (domain : Nat → Prop) (v : Registers) (workspace width p len : Nat) : Prop
     extends RegisterSpace domain v workspace width where
-  machine : workspace+(4080+15*width) ≤ v 10 ∨ v 10+360 ≤ workspace
+  machine : workspace+(3080+15*width) ≤ v 10 ∨ v 10+352 ≤ workspace
   nonnull : p ≠ 0
   outside : OutsideWrite v p len
-  input : p+len ≤ v 10 ∨ v 10+360 ≤ p
-  separate : p+len ≤ workspace ∨ workspace+(4080+15*width) ≤ p
+  input : p+len ≤ v 10 ∨ v 10+352 ≤ p
+  separate : p+len ≤ workspace ∨ workspace+(3080+15*width) ≤ p
 
 theorem ArgWrites.localByte (writes : ArgWrites v w workspace width a m) (visit : Writer v w)
     (entry : DequeCaller domain v caller pc) (space : RegisterSpace domain v workspace width)

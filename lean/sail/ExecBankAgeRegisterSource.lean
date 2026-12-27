@@ -29,20 +29,20 @@ structure RegisterSource (domain : Nat → Prop) (v : Registers) (m : RAM)
 
 private theorem shadowFields (alu : Alu) (w : Registers) (shadow len : Nat) :
     let t := shadowIndex alu w shadow
-    let u := shadowValue alu 11 15 12 t len
+    let u := shadowValue alu 15 16 12 t len
     t 14 = alu.plus shadow (alu.left (w 14) 1) ∧
-    u 11 = alu.plus (alu.plus shadow (alu.plus (alu.left (w 14) 9) (alu.left (w 14) 3))) 30 ∧
+    u 15 = alu.plus (alu.plus shadow (alu.plus (alu.left (w 14) 9) (alu.left (w 14) 3))) 30 ∧
     u 12 = len := ⟨rfl,rfl,rfl⟩
 
 theorem RegisterCode.readShadow (code : RegisterCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+368) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+421) w m)
     (data : Live domain v w pc m id op pool) (index : w 14 = reg) (small : reg < 15)
     (slot : ShadowSlot domain m pool reg len) :
     ∃ t, Live domain v t pc m id op pool ∧
-      t 11 = CellWrite.payload (pool+2376) reg ∧ t 12 = len ∧
-      Link.AtPC text domain s (fuel+10) (start+480) t m := by
+      t 15 = CellWrite.payload (pool+2376) reg ∧ t 12 = len ∧
+      Link.AtPC text domain s (fuel+9) (start+430) t m := by
   let r := shadowIndex rv w (pool+2376)
-  let t := shadowValue rv 11 15 12 r len
+  let t := shadowValue rv 15 16 12 r len
   have := slot.room
   obtain ⟨idx,addr,n⟩ := shadowFields rv w (pool+2376) len
   have offset : rv.plus (r 14) 0 = pool+2376+2*reg := by
@@ -69,17 +69,17 @@ theorem RegisterCode.readShadow (code : RegisterCode (loadLinked text 0) start)
     (.tail _ _ _ _)
 
 theorem RegisterCode.choose (code : RegisterCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+364) w m)
-    (data : Live domain v w pc m id op pool) (operand : w 12 = tag.toNat)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+417) w m)
+    (data : Live domain v w pc m id op pool) (operand : w 9 = tag.toNat)
     (index : w 14 = tag.toNat-192) (range : 192 ≤ tag.toNat ∧ tag.toNat < 207)
     (source : RegisterSource domain v m pool (tag.toNat-192) xs) :
     ∃ t, Live domain v t pc m id op pool ∧ t 14 = tag.toNat-192 ∧
-      Link.AtPC text domain s (fuel+4) (if dirty m pool (tag.toNat-192) then start+368 else start+436) t m := by
+      Link.AtPC text domain s (fuel+4) (if dirty m pool (tag.toNat-192) then start+421 else start+440) t m := by
   have := source.room
   let flags := readLE m 2 (pool+1874)
   let t := flag rv w flags
-  have bit : t 11 = (dirty m pool (tag.toNat-192)).toNat := by
-    change rv.mask (rv.shift flags (w 12)) 1 = _
+  have bit : t 12 = (dirty m pool (tag.toNat-192)).toNat := by
+    change rv.mask (rv.shift flags (w 9)) 1 = _
     rw [operand]
     exact dirtyMask _ _ (by omega)
   refine ⟨t,?_,index,?_⟩
@@ -89,7 +89,7 @@ theorem RegisterCode.choose (code : RegisterCode (loadLinked text 0) start)
   apply hit.then_segment image (by decide)
   rw [code.clean,data.deques,show rv.plus pool 1874 = pool+1874 from Nat.mod_eq_of_lt (by omega)]
   refine Link.Reaches.load source.flags (show readLE m 2 (pool+1874) = flags from rfl) ?_
-  change Link.Reaches _ (if t 11 = 0 then _ else _) _ _
+  change Link.Reaches _ (if t 12 = 0 then _ else _) _ _
   rw [bit]
   cases dirty m pool (tag.toNat-192) <;> exact Link.Reaches.tail _ _ _ _
 

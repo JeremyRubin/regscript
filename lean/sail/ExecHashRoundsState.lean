@@ -36,8 +36,8 @@ structure Setup (domain : Nat → Prop) (svc : Link.Services) (v : Registers) (p
   bound : v 12 ≤ 62
   room : last v+32 ≤ 2^64
   mapped : Mapped domain (16*(v 12+2)) (v 11)
-  machine : Mapped domain 360 (v 10)
-  fits : v 10+360 ≤ 2^64
+  machine : Mapped domain 352 (v 10)
+  fits : v 10+352 ≤ 2^64
   above : last v+32 ≤ v 10
   field : readLE m 8 (v 10+8) = table
   callbacks : Mapped domain 72 table

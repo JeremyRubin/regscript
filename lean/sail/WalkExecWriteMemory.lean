@@ -26,24 +26,17 @@ variable {p n start owner storage : Nat}
 variable {l : Site} {b id arity : UInt8} {mask dirty index backPC reader take writePC cell : Nat}
   {calls : UInt32} {cur : Suspended} {fs : List Suspended} {live : RoutineDepth.Frames}
 
-def ordinarySlot (v : Registers) (m : RAM) (index : Nat) :=
-  2 ^ index &&& readLE m 2 (v 2+10056) = 0
-
-instance (v : Registers) (m : RAM) (index : Nat) : Decidable (ordinarySlot v m index) := by
-  unfold ordinarySlot
-  infer_instance
-
 def registerRAM (v t : Registers) (m : RAM) (workspace width index p n : Nat) :=
   let a := CellWrite.saved t m
   if ordinarySlot v m index then CellWrite.residentRAM a workspace width index p n
   else CellWrite.shadowRAM a (poolBase v) (v 2+10560) index p n (readLE m 2 (v 2+10058))
 
 theorem registerRAM.keep {k : Nat} (small : index < 15) (bound : n ≤ 520)
-    (fits : ordinarySlot v m index → n ≤ width) (room : 64 ≤ t 2)
-    (spill : k < CellWrite.base t+8 ∨ t 2 ≤ k)
+    (fits : ordinarySlot v m index → n ≤ width) (room : 48 ≤ t 2)
+    (spill : k < CellWrite.base t ∨ t 2 ≤ k)
     (shadow : k < v 2+10560 ∨ v 2+18390 ≤ k) (flags : k < v 2+10058 ∨ v 2+10060 ≤ k)
-    (lengths : k < workspace+2016 ∨ workspace+2046 ≤ k)
-    (cells : k < workspace+4080 ∨ workspace+4080+15*width ≤ k) :
+    (lengths : k < workspace+1036 ∨ workspace+1066 ≤ k)
+    (cells : k < workspace+3080 ∨ workspace+3080+15*width ≤ k) :
     registerRAM v t m workspace width index p n k = m k := by
   unfold registerRAM
   split

@@ -52,52 +52,52 @@ def wordPaid (op : Alu) (w : Registers) (spent : Nat) :=
   put t 10 (op.plus (t 12) (w 10))
 
 structure WordCode (code : List Insn) (policy helper : Nat) : Prop where
-  size : ∀ w, runSegment code rv 3 (policy+892) w =
+  size : ∀ w, runSegment code rv 3 (policy+752) w =
     .read 8 (rv.plus (w 2) 24) fun len =>
       let t := put (put w 10 len) 11 8
-      if len ≠ 8 then .tail (address (policy+987)) t else .tail (address (policy+895)) t
-  word : ∀ op w, runSegment code op 23 (policy+895) w =
+      if len ≠ 8 then .tail (address (policy+854)) t else .tail (address (policy+755)) t
+  word : ∀ op w, runSegment code op 23 (policy+755) w =
     octets op (w 2) fun p a b c d e f g h =>
-      .tail (address (policy+918)) (gather op w p a b c d e f g h)
-  select : ∀ w, runSegment code rv 1 (policy+918) w =
-    if w 12 = 0 then .tail (address (policy+1131)) w else .tail (address (policy+919)) w
-  empty : ∀ w, runSegment code rv 1 (policy+919) w =
-    if w 11 = 0 then .tail (address (policy+1142)) w else .tail (address (policy+920)) w
-  init : ∀ op w, runSegment code op 2 (policy+920) w =
-    .tail (address (policy+922)) (put (put w 10 (op.plus 0 (2^64-2))) 13 (op.plus (w 11) 0))
-  count : ∀ op w, runSegment code op 3 (policy+922) w =
+      .tail (address (policy+778)) (gather op w p a b c d e f g h)
+  select : ∀ w, runSegment code rv 1 (policy+778) w =
+    if w 12 = 0 then .tail (address (policy+975)) w else .tail (address (policy+779)) w
+  empty : ∀ w, runSegment code rv 1 (policy+779) w =
+    if w 11 = 0 then .tail (address (policy+1025)) w else .tail (address (policy+780)) w
+  init : ∀ op w, runSegment code op 2 (policy+780) w =
+    .tail (address (policy+782)) (put (put w 10 (op.plus 0 (2^64-2))) 13 (op.plus (w 11) 0))
+  count : ∀ op w, runSegment code op 3 (policy+782) w =
     let t := counted op w
-    if t 13 ≠ 0 then .tail (address (policy+922)) t else .tail (address (policy+925)) t
-  begin : ∀ op w, runSegment code op 7 (policy+925) w =
-    .tail (address (policy+939)) (beginWord op w)
-  emit : ∀ op w, runSegment code op 7 (policy+932) w =
+    if t 13 ≠ 0 then .tail (address (policy+782)) t else .tail (address (policy+785)) t
+  begin : ∀ op w, runSegment code op 7 (policy+785) w =
+    .tail (address (policy+799)) (beginWord op w)
+  emit : ∀ op w, runSegment code op 7 (policy+792) w =
     let t := emitWord op w
     .write 1 (op.plus (t 6) 0) (op.byte (w 11))
-      (if t 10 = w 5 then .tail (address (policy+1135)) t else .tail (address (policy+939)) t)
-  index : ∀ op w, runSegment code op 2 (policy+939) w =
+      (if t 10 = w 5 then .tail (address (policy+979)) t else .tail (address (policy+799)) t)
+  index : ∀ op w, runSegment code op 2 (policy+799) w =
     let t := put w 6 (op.plus (w 14) 0)
-    if w 12 = w 16 then .tail (address (policy+932)) t else .tail (address (policy+941)) t
-  reverse : ∀ op w, runSegment code op 2 (policy+941) w =
-    .tail (address (policy+932)) (put w 6 (op.plus (w 15) 0))
-  args : ∀ op w, runSegment code op 1 (policy+1131) w =
-    .tail (address (policy+1132)) (put w 10 (op.plus (w 2) 560))
-  call : Replay.callTarget code (policy+1132) = some (address helper)
-  resume : ∀ op w, runSegment code op 1 (policy+1134) w =
-    .tail (address (policy+1135)) (put w 13 (op.plus (w 10) 0))
-  price : ∀ op w, runSegment code op 4 (policy+1135) w =
-    .tail (address (policy+1144)) (wordPrice op w)
-  zero : ∀ w, runSegment code rv 2 (policy+1142) w =
-    .tail (address (policy+1144)) (put (put w 13 0) 10 1)
-  check : ∀ op w, runSegment code op 2 (policy+1144) w =
+    if w 12 = w 16 then .tail (address (policy+792)) t else .tail (address (policy+801)) t
+  reverse : ∀ op w, runSegment code op 2 (policy+801) w =
+    .tail (address (policy+792)) (put w 6 (op.plus (w 15) 0))
+  args : ∀ op w, runSegment code op 1 (policy+975) w =
+    .tail (address (policy+976)) (put w 10 (op.plus (w 2) 560))
+  call : Replay.callTarget code (policy+976) = some (address helper)
+  resume : ∀ op w, runSegment code op 1 (policy+978) w =
+    .tail (address (policy+979)) (put w 13 (op.plus (w 10) 0))
+  price : ∀ op w, runSegment code op 4 (policy+979) w =
+    .tail (address (policy+1027)) (wordPrice op w)
+  zero : ∀ w, runSegment code rv 2 (policy+1025) w =
+    .tail (address (policy+1027)) (put (put w 13 0) 10 1)
+  check : ∀ op w, runSegment code op 2 (policy+1027) w =
     .read 4 (op.plus (w 8) 20) fun left =>
       let t := put w 11 left
-      if left < w 10 then .tail (address (policy+987)) t else .tail (address (policy+1146)) t
-  pay : ∀ op w, runSegment code op 7 (policy+1146) w =
+      if left < w 10 then .tail (address (policy+854)) t else .tail (address (policy+1029)) t
+  pay : ∀ op w, runSegment code op 8 (policy+1029) w =
     .read 4 (op.plus (w 8) 16) fun spent =>
       let t := wordPaid op w spent
       .write 4 (op.plus (w 8) 16) (op.low (t 10)) <|
       .write 4 (op.plus (w 8) 20) (op.low (t 11)) <|
-        .tail (address (policy+839)) (put t 12 (op.plus (w 2) 560))
+        .tail (address (policy+696)) (put t 12 (op.plus (w 2) 560))
 
 end
 

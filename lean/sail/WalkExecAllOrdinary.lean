@@ -1,4 +1,6 @@
 import WalkExecAllOrdinaryFields
+import WalkExecBaseCall
+import WalkExecEffectGuard
 import WalkExecSpecialReplay
 import WalkLoopRead
 
@@ -16,7 +18,7 @@ open ReleaseControl
 variable {dir : ReleaseControl.Directory} {defn : Option Nat} {loops : Nat}
   {b : UInt8} {args rest tail : Bytes}
 
-private theorem baseFields (route : handler b = 206)
+private theorem baseFields (route : handler b = 145)
     (read : frame dir defn loops b (args ++ rest) = some (.ordinary (.op args rest))) :
     BaseOperands b args rest := by
   obtain ⟨allowed, live⟩ := (baseRoute b).mp route
@@ -94,7 +96,7 @@ theorem decodeOrdinary
   · exact policyFields policy read
   obtain ⟨repeat_, c, d, e, br⟩ := no_control effect
   by_cases constant : b.toNat / 16 = 2
-  · have route : handler b = 78 := by
+  · have route : handler b = 80 := by
       rw [handler, if_neg repeat_, if_neg (no_cf (by omega)), constant]
       rfl
     simp [frame, c, d, e, br, constant, Option.bind_eq_some_iff] at read
@@ -102,9 +104,9 @@ theorem decodeOrdinary
     · cases bad
     cases eq
     exact .constant route constant read shape
-  have unmarked : handler b ≠ 161 := fun mark =>
+  have unmarked : handler b ≠ 440 := fun mark =>
     by have eq := read.symm.trans (packed_frame dir defn loops _ mark); cases eq
-  have route : handler b = 206 := by
+  have route : handler b = 145 := by
     have other : b ≠ 0xcf := by rintro rfl; exact unmarked rfl
     rw [handler, if_neg repeat_, if_neg other] at unmarked ⊢
     split <;> first | rfl | contradiction | skip

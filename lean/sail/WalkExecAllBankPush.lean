@@ -46,16 +46,15 @@ theorem BaseHandler.bankPush {op : Nat}
   have image := handler.move.image
   have entry := handler.ctrl.entry
   have inside := (List.getElem?_eq_some_iff.mp found).choose
-  have small := Nat.lt_of_lt_of_le inside ready.cells.rows.limit
   let r : Register := ⟨b.toNat%16,dst⟩
   let xs := st.registers r
   let p := BankOp.selected m (poolBase e.v) e.workspace e.width r.val
   let a := BankOp.span v m p xs.length
   have src := ready.cells.editSource handler caller dst
   have fits : xs.length ≤ 520 := src.bounds.2
-  have span : readLE a 8 (BankOp.base v+16) = p :=
+  have span : readLE a 8 (BankOp.base v+8) = p :=
     (BankOp.span.fields (p := p) (len := xs.length) (v := v) (m := m) src.bounds.1 (by omega)).1
-  rw [show BankOp.arm op = 111 by rcases mode with rfl | rfl <;> rfl] at hit
+  rw [show BankOp.arm op = 131 by rcases mode with rfl | rfl <;> rfl] at hit
   obtain ⟨_, _, frame, machine, pool, bankEq, kind, size, atFee⟩ := code.operand read image hit live src
   have := caller.sp
   have := live.stack.top
@@ -78,7 +77,7 @@ theorem BaseHandler.bankPush {op : Nat}
     have final := staged.keep (meter.spills entry)
     obtain ⟨memory, _, _⟩ := paid.cells.pushPool handler.space (RangeWrites.refl e.v _)
     obtain ⟨_, call⟩ := code.invoke image atArgs active deques selected source length choice
-      mode memory.room small fits
+      mode memory.room fits
     have := entry.machine
     have := entry.top
     have := entry.high

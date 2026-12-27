@@ -12,14 +12,14 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 1200000
 
 def operandPC : Nat → Nat
-  | 1 => 216
-  | 3 => 467
-  | 9 => 464
-  | 10 => 473
-  | 12 => 491
-  | _ => 459
+  | 1 => 155
+  | 3 => 379
+  | 9 => 376
+  | 10 => 385
+  | 12 => 403
+  | _ => 371
 
-def operandSlot (i : Fin 12) := 0x1b0b0 + 4 * i.val
+def operandSlot (i : Fin 12) := 0x191c0 + 4 * i.val
 
 def OperandTable (domain : Nat → Prop) (start : Nat) (m : RAM) :=
   ∀ i : Fin 12, Mapped domain 4 (operandSlot i) ∧
@@ -27,22 +27,22 @@ def OperandTable (domain : Nat → Prop) (start : Nat) (m : RAM) :=
     address (start + operandPC (i.val+1)) < 2^31
 
 def operandIndex (op : Alu) (w : Registers) :=
-  put (put w 10 (op.plus (w 14) (2^64-1))) 11 (op.plus 0 11)
+  put (put w 10 (op.plus (w 15) (2^64-1))) 11 (op.plus 0 11)
 
 def operandTarget (op : Alu) (w : Registers) (dest : Nat) :=
   let delta := op.left (w 10) 2
-  let addr := op.plus 0x1b000 0xb0
-  let t := put (put (put w 10 delta) 11 0x1b000) 11 addr
+  let addr := op.plus 0x19000 0x1c0
+  let t := put (put (put w 10 delta) 11 0x19000) 11 addr
   put (put t 10 (op.plus addr delta)) 10 (op.signed 32 dest)
 
 structure OperandSwitch (text bytes : List Nat) (addr start : Nat) : Prop where
-  mode : ∀ w, runSegment (loadLinked text 0) rv 1 (start+206) w =
-    if w 11 = 0 then .tail (address (start+350)) w else .tail (address (start+207)) w
-  guard : ∀ op w, runSegment (loadLinked text 0) op 3 (start+207) w =
+  mode : ∀ w, runSegment (loadLinked text 0) rv 1 (start+145) w =
+    if w 11 = 0 then .tail (address (start+242)) w else .tail (address (start+146)) w
+  guard : ∀ op w, runSegment (loadLinked text 0) op 3 (start+146) w =
     let t := operandIndex op w
-    if t 11 < t 10 then .tail (address (start+459)) t else .tail (address (start+210)) t
-  jump : ∀ op w, runSegment (loadLinked text 0) op 6 (start+210) w =
-    .read 4 (op.plus (op.plus (op.plus 0x1b000 0xb0) (op.left (w 10) 2)) 0) fun dest =>
+    if t 11 < t 10 then .tail (address (start+371)) t else .tail (address (start+149)) t
+  jump : ∀ op w, runSegment (loadLinked text 0) op 6 (start+149) w =
+    .read 4 (op.plus (op.plus (op.plus 0x19000 0x1c0) (op.left (w 10) 2)) 0) fun dest =>
       let t := operandTarget op w dest
       dispatch (loadLinked text 0).length (jalrTarget (t 10) 0) t
         (runSegment (loadLinked text 0) op 0)
@@ -52,7 +52,7 @@ structure OperandSwitch (text bytes : List Nat) (addr start : Nat) : Prop where
 variable {domain : Nat → Prop} {v w : Registers} {pc p len start d fuel addr : Nat}
   {m : RAM} {s : Cpu} {text bytes : List Nat} {bs : List UInt8} {b : UInt8}
 
-theorem OperandTable.of_rodata (rom : Link.Rodata domain 0x1b078 bytes m)
+theorem OperandTable.of_rodata (rom : Link.Rodata domain 0x19188 bytes m)
     (within : 104 ≤ bytes.length)
     (words : ∀ i : Fin 12, readLE (Link.dataBytes bytes) 4 (56 + 4 * i.val) =
       address (start + operandPC (i.val+1)) ∧ address (start + operandPC (i.val+1)) < 2^31) :
@@ -63,13 +63,13 @@ theorem OperandTable.of_rodata (rom : Link.Rodata domain 0x1b078 bytes m)
   exact ⟨mapped, value.trans (words i).1, (words i).2⟩
 
 private theorem OperandSwitch.indirect (code : OperandSwitch text bytes addr start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+210) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+149) w m)
     {i : Fin 12} (index : w 10 = i.val) (table : OperandTable domain start m) :
     Link.AtPC text domain s (fuel+6) (start + operandPC (i.val+1))
       (operandTarget rv w (address (start + operandPC (i.val+1)))) m := by
   obtain ⟨mapped, value, positive⟩ := table i
   have slot : ∀ j : Fin 12,
-      rv.plus (rv.plus (rv.plus 0x1b000 0xb0) (rv.left j.val 2)) 0 = operandSlot j := by
+      rv.plus (rv.plus (rv.plus 0x19000 0x1c0) (rv.left j.val 2)) 0 = operandSlot j := by
     decide +kernel
   apply hit.then_segment image (by decide)
   rw [code.jump, index, slot]
@@ -82,14 +82,14 @@ private theorem OperandSwitch.indirect (code : OperandSwitch text bytes addr sta
 
 def OperandAt (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
     (pc start n : Nat) (m : RAM) :=
-  ∃ cost t, Frame domain v pc t m ∧ t 12 = v 12 ∧ t 14 = n ∧
+  ∃ cost t, Frame domain v pc t m ∧ t 12 = v 12 ∧ t 15 = n ∧
     Link.AtPC text domain s cost (start + operandPC n) t m
 
 theorem OperandSwitch.run (code : OperandSwitch text bytes addr start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+206) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+145) w m)
     (frame : Frame domain v pc w m) (scan : w 11 ≠ 0) (rd : w 12 = v 12)
-    (small : w 14 < 16) (table : OperandTable domain start m) :
-    OperandAt text domain s v pc start (w 14) m := by
+    (small : w 15 < 16) (table : OperandTable domain start m) :
+    OperandAt text domain s v pc start (w 15) m := by
   have mode := code.mode w
   rw [if_neg (fun eq => scan eq)] at mode
   have check := hit.then_tail image (by decide) mode
@@ -97,25 +97,25 @@ theorem OperandSwitch.run (code : OperandSwitch text bytes addr start)
   have next : Frame domain v pc (operandIndex rv w) m :=
     (frame.write 10 _ (by decide)).write 11 _ (by decide)
   have values (op : Alu) : operandIndex op w 11 = op.plus 0 11 ∧
-      operandIndex op w 10 = op.plus (w 14) (2^64-1) := ⟨rfl,rfl⟩
+      operandIndex op w 10 = op.plus (w 15) (2^64-1) := ⟨rfl,rfl⟩
   dsimp only at branch
   rw [(values rv).1, show rv.plus 0 11 = 11 by rfl] at branch
   by_cases out : 11 < operandIndex rv w 10
   · rw [if_pos out] at branch
-    have fallback : operandPC (w 14) = 459 := by
+    have fallback : operandPC (w 15) = 371 := by
       rw [(values rv).2] at out
-      exact (show ∀ j : Fin 16, 11 < rv.plus j.val (2^64-1) → operandPC j.val = 459
+      exact (show ∀ j : Fin 16, 11 < rv.plus j.val (2^64-1) → operandPC j.val = 371
         by decide +kernel) ⟨_, small⟩ out
     refine ⟨fuel+1+3, _, next, rd, rfl, ?_⟩
     rw [fallback]
     exact check.then_tail image (by decide) branch
   rw [if_neg out] at branch
   let i : Fin 12 := ⟨operandIndex rv w 10, by omega⟩
-  have eq : w 14 = i.val+1 := by
-    change w 14 = operandIndex rv w 10 + 1
+  have eq : w 15 = i.val+1 := by
+    change w 15 = operandIndex rv w 10 + 1
     rw [(values rv).2] at out ⊢
-    change ¬ 11 < (w 14 + (2^64-1)) % 2^64 at out
-    change w 14 = (w 14 + (2^64-1)) % 2^64 + 1
+    change ¬ 11 < (w 15 + (2^64-1)) % 2^64 at out
+    change w 15 = (w 15 + (2^64-1)) % 2^64 + 1
     omega
   have jump := code.indirect image (check.then_tail image (by decide) branch) (i := i) rfl table
   refine ⟨fuel+1+3+6, operandTarget rv (operandIndex rv w) (address (start + operandPC (i.val+1))),
@@ -123,7 +123,7 @@ theorem OperandSwitch.run (code : OperandSwitch text bytes addr start)
   · unfold operandTarget
     iterate 5 refine Frame.write ?_ _ _ (by decide)
     exact next
-  rw [show operandPC (w 14) = operandPC (i.val+1) from congrArg operandPC eq]
+  rw [show operandPC (w 15) = operandPC (i.val+1) from congrArg operandPC eq]
   exact jump
 
 theorem Constants.protectedTable (rom : Constants domain v addr bytes m) : Protected v := by
@@ -132,26 +132,37 @@ theorem Constants.protectedTable (rom : Constants domain v addr bytes m) : Prote
   have := rom.covers
   constructor <;> omega
 
+theorem Stable.fields {bs : List UInt8} {b : UInt8}
+    (keep : Stable (fetched v p len b bs) w) (h : Caller domain v pc p len)
+    (loop : b ≠ 0x50) (escape : b ≠ 0xcf) :
+    w 11 = v 11 ∧ w 12 = v 12 ∧ w 15 = b.toNat / 16 ∧ w 8 = lo b ∧
+      w 13 = v 10 ∧ w 14 = b.toNat := by
+  unfold fetched prepared at keep
+  rw [if_neg loop, if_neg escape] at keep
+  refine ⟨keep 11 (by decide) (by decide) (by omega),
+    keep 12 (by decide) (by decide) (by omega), ?_,
+    keep 8 (by decide) (by decide) (by omega), ?_,
+    keep 14 (by decide) (by decide) (by omega)⟩
+  · rw [keep 15 (by decide) (by decide) (fun _ eq => loop (UInt8.toNat_inj.mp eq))]
+    exact Nat.shiftRight_eq_div_pow _ 4
+  rw [keep 13 (by decide) (by decide) (by omega)]
+  exact Nat.mod_eq_of_lt (h.fits 10)
+
 theorem OperandSwitch.scan (code : OperandSwitch text bytes addr start)
     (headers : Headers text bytes addr start)
     (entry : Ready s v (ptr start)) (ram : Covers s m domain) (h : Caller domain v pc p len)
     (input : OperandReader (v 12) p len m (b::bs)) (scan : v 11 ≠ 0)
-    (bound : v 10+360 ≤ 2^64) (field : Mapped domain 8 (v 10+352))
-    (pointer : readLE (consumed v len b bs m) 8 (v 10+352) = d) (pool : d ≠ 0)
-    (rom : Constants domain v addr bytes m) (base_ : handler b = 206) :
+    (rom : Constants domain v addr bytes m) (base_ : handler b = 145) :
     OperandAt text domain s v pc start (b.toNat / 16) (consumed v len b bs m) := by
-  have pending : Pending d b :=
-    ⟨fun eq => False.elim (pool eq), fun _ => by rw [base_]; decide⟩
-  have branch := headers.scan entry ram h input bound field pointer scan pending
-    (fun _ => ⟨rom.toRodata, rom.protectedTable⟩)
-  have other : b ≠ 0x50 := fun eq =>
-    (by decide : handler 0x50 ≠ 206) ((congrArg handler eq.symm).trans base_)
-  rw [offset, if_neg (not_or.mpr ⟨pool,other⟩), base_] at branch
+  have pending : Pending b := by unfold Pending; rw [base_]; decide
+  have branch := headers.scan entry ram h input scan pending ⟨rom.toRodata, rom.protectedTable⟩
+  rw [base_] at branch
   obtain ⟨cost, w, keep, frame, hit⟩ := branch
-  have mode : w 11 = v 11 := keep 11 (by decide) (by decide) (by decide) (by decide)
-  have rd : w 12 = v 12 := keep 12 (by decide) (by decide) (by decide) (by decide)
-  have upper : w 14 = b.toNat / 16 :=
-    (keep 14 (by decide) (by decide) (by decide) (by decide)).trans (Nat.shiftRight_eq_div_pow _ 4)
+  have fields := keep.fields h (fun eq => by subst b; contradiction)
+    (fun eq => by subst b; contradiction)
+  have mode := fields.1
+  have rd := fields.2.1
+  have upper := fields.2.2.1
   have table := code.table (rom.keep (h.consumedOutside (b := b) (bs := bs))).toRodata
   have result := code.run headers.image hit frame (by rw [mode]; exact scan) rd
     (by have := b.toNat_lt; omega) table

@@ -24,8 +24,7 @@ variable {domain : Nat → Prop} {v w t : Registers} {pc p len pos start d addr 
 
 structure Contents (domain : Nat → Prop) (v : Registers) (m : RAM) (d p : Nat)
     (dir : ReleaseControl.Directory) (current : Option Nat) : Prop where
-  nonnull : d ≠ 0
-  pool : Cell domain v m 8 (v 10+352) d
+  pool : Cell domain v m 8 (v 10+344) d
   count : Cell domain v m 4 (d+1552) dir.cursorBanks.length
   small : dir.cursorBanks.length ≤ 255
   bank : ∀ i (inside : i < dir.cursorBanks.length),
@@ -68,8 +67,8 @@ private theorem flagField (mem : Memory domain v p addr bytes wire m)
     Batch.Field domain t 1 (t 11+468) := by
   have := mem.state.room
   have := mem.apart
-  have bottom : Batch.base t = w 2-256 :=
-    (congrArg (fun x => x-176) sp).trans (Nat.sub_sub (w 2) 80 176)
+  have bottom : Batch.base t = w 2-288 :=
+    (congrArg (fun x => x-176) sp).trans (Nat.sub_sub (w 2) 112 176)
   rw [rd, args.state]
   refine ⟨by omega, mem.state.field (by decide), ?_, by rw [rd, args.state]; omega⟩
   rw [bottom, sp, base, args.sp]
@@ -110,7 +109,7 @@ theorem Directory.call (data : Directory domain v m d p dir current)
     CallData domain w a start p len d b bs dir current := by
   have after := (args.changes (ScanChanges.consumed (b := b) (bs := bs) (m := a) h)).trans same
   obtain ⟨guards, count, loaded⟩ := data.nested mem after args
-    (t := WalkBatch.nested start w p len d b bs) nested_sp h.args.2
+    (t := WalkBatch.nested start w p len b bs) nested_sp h.args.2
   exact ⟨fun _ => ⟨guards, count⟩, loaded⟩
 
 end Preflight

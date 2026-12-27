@@ -31,8 +31,8 @@ private theorem savedWidth (h : Caller domain v pc p len) (w : Registers)
 
 private theorem Long.saveScalar (r : Long text start site take)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+64) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+292))
-    (input : OperandReader (v 12) p len a bs) (dst : w 8 = base v+24)
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+241))
+    (input : OperandReader (v 12) p len a bs) (dst : w 8 = base v+56)
     (inferred : w 10 = usual f b) (data : w 11 = ptr) (raw : w 12 = rv.signed 8 f.toNat)
     (scalar : w 9 ≠ w 14) (bounds : p ≤ ptr ∧ ptr+4 ≤ p+len)
     (borrow : Borrowed domain (layout.bottom v+8) ptr 4 a (f::x::b::d::bs)) :
@@ -57,8 +57,8 @@ private theorem Long.saveScalar (r : Long text start site take)
 
 private theorem Long.indexScalar (r : Long text start site take)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+60) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+292))
-    (input : OperandReader (v 12) p len a bs) (dst : w 8 = base v+24) (mode : w 9 = 0)
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+241))
+    (input : OperandReader (v 12) p len a bs) (dst : w 8 = base v+56) (mode : w 9 = 0)
     (inferred : w 10 = usual f b) (data : w 11 = ptr) (raw : w 12 = rv.signed 8 f.toNat)
     (bounds : p ≤ ptr ∧ ptr+4 ≤ p+len)
     (borrow : Borrowed domain (layout.bottom v+8) ptr 4 a (f::x::b::d::bs)) :
@@ -84,9 +84,9 @@ private theorem Long.indexScalar (r : Long text start site take)
 
 theorem Long.scalarScan (r : Long text start site take)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+43) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+292))
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+241))
     (input : OperandReader (v 12) p len a bs) (nonnull : p ≠ 0)
-    (dst : w 8 = base v+24) (mode : w 9 = 0) (rd : w 10 = v 12) :
+    (dst : w 8 = base v+56) (mode : w 9 = 0) (rd : w 10 = v 12) :
     OperandStep text domain s v pc p len m (ReleaseSliceFields.frame .scalar [0] bs) := by
   have setup := r.reader.code.span rv w
   rw [Replay.direct_call r.reader.code.borrow] at setup

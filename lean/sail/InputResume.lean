@@ -16,14 +16,14 @@ variable {text : List Nat} {domain : Nat → Prop} {s : Cpu} {m a : RAM}
 variable {helper p : Nat} {valid : Bool}
 
 structure ResumeCode (code : List Insn) (start helper : Nat) : Prop where
-  valid : ∀ op w, runSegment code op 2 (start+282) w =
-    .tail (address (start+286)) (put w 8 (op.plus (w 10) 0))
-  workspace : ∀ op w, runSegment code op 1 (start+286) w =
-    .read 8 (op.plus (w 2) 32) fun p => .tail (address (start+287)) (put w 10 p)
-  finish : Replay.callTarget code (start+287) = some (address helper)
+  valid : ∀ op w, runSegment code op 1 (start+209) w =
+    .tail (address (start+210)) (put w 8 (op.plus (w 10) 0))
+  workspace : ∀ op w, runSegment code op 1 (start+210) w =
+    .read 8 (op.plus (w 2) 48) fun p => .tail (address (start+211)) (put w 10 p)
+  finish : Replay.callTarget code (start+211) = some (address helper)
 
 def resumeRegs (w : Registers) (p start : Nat) (valid : Bool) :=
-  put (put (put w 8 valid.toNat) 10 p) 1 (address (start+289))
+  put (put (put w 8 valid.toNat) 10 p) 1 (address (start+213))
 
 theorem Fixed.resume (fixed : Fixed base caller w) (p start : Nat) (valid : Bool) :
     Fixed base caller (resumeRegs w p start valid) := by
@@ -52,21 +52,21 @@ theorem Fixed.preserved (fixed : Fixed base caller w) (kept : Preserved w u) :
     fun i quiet ne free => (kept i quiet).trans (fixed.held i quiet ne free)⟩
 
 theorem ResumeCode.call (code : ResumeCode (loadLinked text 0) start helper)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+282) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+209) w m)
     (stack : Stack domain base caller pc m) (fixed : Fixed base caller w)
-    (result : w 10 = valid.toNat) (workspace : readLE m 8 (base+32) = p) :
-    Link.AtPC text domain s (fuel+5) helper (resumeRegs w p start valid) m := by
+    (result : w 10 = valid.toNat) (workspace : readLE m 8 (base+48) = p) :
+    Link.AtPC text domain s (fuel+4) helper (resumeRegs w p start valid) m := by
   have copy : rv.plus (w 10) 0 = valid.toNat := by rw [result]; cases valid <;> rfl
   have step := code.valid rv w
   rw [copy] at step
   have first := hit.then_tail image (by decide) step
-  have loaded : Link.AtPC text domain s (fuel+3) (start+287)
+  have loaded : Link.AtPC text domain s (fuel+2) (start+211)
       (put (put w 8 valid.toNat) 10 p) m := by
     have := stack.top
     have := stack.room
     apply first.then_segment image (k := 1) (by decide)
     rw [code.workspace, show put w 8 valid.toNat 2 = base from fixed.sp,
-      show rv.plus base 32 = base+32 from Nat.mod_eq_of_lt (by omega)]
+      show rv.plus base 48 = base+48 from Nat.mod_eq_of_lt (by omega)]
     exact Link.Reaches.load (fun k lo hi => stack.mapped k (by omega) (by omega)) workspace
       (Link.Reaches.tail _ _ _ _)
   exact loaded.then_tail image (by decide) (Replay.direct_call code.finish _)

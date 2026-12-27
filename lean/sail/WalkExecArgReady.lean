@@ -66,7 +66,7 @@ theorem firstRAM.shadowPtr (entry : DequeCaller domain v caller pc) :
 theorem EmptyRegisters.ready (empty : EmptyRegisters v m workspace width)
     (entry : DequeCaller domain v caller pc) (space : ArenaSpace domain v workspace slots width)
     (small : count ≤ 255)
-    (pool : readLE (firstRAM v m workspace count storage p n) 8 (v 10+352) = poolBase v) :
+    (pool : readLE (firstRAM v m workspace count storage p n) 8 (v 10+344) = poolBase v) :
     let a := firstRAM v m workspace count storage p n
     CallRegisters v a workspace width (fun _ => []) ∧
       readLE a 2 (v 2+10056) = 0 ∧ readLE a 2 (v 2+10058) = 0 := by

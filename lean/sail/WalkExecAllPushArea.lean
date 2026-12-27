@@ -21,7 +21,7 @@ variable {e : Main} {lengths storage slots id i n : Nat} {a m z : RAM}
 private theorem sideTable
     (rows : PushRows e.domain e.v m e.workspace lengths storage e.dir banks)
     (decl : (residentBanks e.dir.banks)[id]? = some b) (side : lengths ≠ 0) :
-    lengths = e.workspace+2046 ∧ b.capacity = 1000 := by
+    lengths = e.workspace+1066 ∧ b.capacity = 1000 := by
   obtain ⟨empty, ptr⟩ := rows.side side
   rw [empty] at decl
   cases id with
@@ -63,9 +63,9 @@ theorem pushSlotKept
     (k : Nat) (byte : SlotByte b lengths storage i k) :
     a k = z k ∧ PushOp.saved u m k = m k := by
   have far : (k < e.v 2-execStackDepth ∨ e.v 2+22576 ≤ k) ∧
-      (k < e.v 10 ∨ e.v 10+360 ≤ k) ∧
-      (k < e.workspace+2016 ∨ e.workspace+2046 ≤ k) ∧
-      (k < e.workspace+4080 ∨ e.workspace+4080+15*e.width ≤ k) := by
+      (k < e.v 10 ∨ e.v 10+352 ≤ k) ∧
+      (k < e.workspace+1036 ∨ e.workspace+1066 ≤ k) ∧
+      (k < e.workspace+3080 ∨ e.workspace+3080+15*e.width ≤ k) := by
     rcases byte with payload | ⟨side, lo, hi⟩
     · obtain ⟨low, high⟩ := (rows.placement decl).slot (storage := storage) valid
       have := backing.stack

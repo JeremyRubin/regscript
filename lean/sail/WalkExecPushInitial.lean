@@ -2,7 +2,7 @@ import WalkExecPushRows
 import WalkExecFirst
 
 /-! Construct writable rows at preflight and preserve them through both
-  arena launch paths. The implicit queue uses 2,000 workspace bytes for
+  arena launch paths. The implicit queue uses 2,0 workspace bytes for
   lengths. Declared variable-width rows use their two inline bytes. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight
 
@@ -29,7 +29,7 @@ private theorem residentPlan {decls : List ReleaseDirectory.Bank} {size : Nat}
   | cons => exact plan
 
 private theorem initialDescriptor {decls : List ReleaseDirectory.Bank}
-    (table : lengths = if decls = [] then workspace+2046 else 0)
+    (table : lengths = if decls = [] then workspace+1066 else 0)
     (found : (initialBanks decls)[id]? = some bank) :
     ∃ b, (residentBanks decls)[id]? = some b ∧ bank.values.length = b.count ∧
       bank.shape = ⟨b.width, b.capacity, decide (PushOp.fixedWidth lengths b ≠ 1)⟩ ∧
@@ -59,10 +59,10 @@ theorem BankStorage.pushRows (data : BankStorage v m dir.banks dir.bankBytes)
     (entry : DequeCaller domain v caller pc) (parsed : ReleaseDirectory.parse program = some (dir,cost))
     (pointer : readLE m 8 (v 10) = workspace)
     (room : storage+storageBytes dir ≤ 2^64)
-    (apart : workspace+4046 ≤ storage ∨ storage+storageBytes dir ≤ workspace+2046) :
+    (apart : workspace+3066 ≤ storage ∨ storage+storageBytes dir ≤ workspace+1066) :
     PushRows domain v m workspace (readLE m 8 (v 2+9744)) storage dir (initialBanks dir.banks) := by
   have plan := residentPlan (ReleaseDirectory.parse_plan parsed)
-  have table : readLE m 8 (v 2+9744) = if dir.banks = [] then workspace+2046 else 0 := by
+  have table : readLE m 8 (v 2+9744) = if dir.banks = [] then workspace+1066 else 0 := by
     have lengths := data.lengths
     split <;> rename_i decl
     · rw [if_pos decl] at lengths
@@ -92,7 +92,7 @@ private theorem firstRAM.pushRows (data : BankStorage v m dir.banks dir.bankByte
     (preserved : ∀ i, v 2+8184 ≤ i → i < v 2+9720 → a i = m i)
     (machine : ∀ i, v 10 ≤ i → i < v 10+8 → a i = m i)
     (room : storage+storageBytes dir ≤ 2^64)
-    (apart : workspace+4046 ≤ storage ∨ storage+storageBytes dir ≤ workspace+2046)
+    (apart : workspace+3066 ≤ storage ∨ storage+storageBytes dir ≤ workspace+1066)
     (pointer : readLE (firstRAM v a workspace count storage p n) 8 (v 10) = workspace) :
     PushRows domain v (firstRAM v a workspace count storage p n) workspace
       (readLE m 8 (v 2+9744)) storage dir (initialBanks dir.banks) := by

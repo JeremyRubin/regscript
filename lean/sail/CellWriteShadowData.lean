@@ -25,9 +25,9 @@ structure Shadow (domain : Nat → Prop) (v : Registers) (m : RAM)
     (machine d shadow dirty : Nat) : Prop where
   storage : Region domain v shadow 7830
   pointer : Field domain v m 8 (d+1864) shadow
-  pool : Field domain v m 8 (machine+352) d
+  pool : Field domain v m 8 (machine+344) d
   flags : Field domain v m 2 (d+1874) dirty
-  apart : shadow+7830 ≤ machine+352 ∨ machine+360 ≤ shadow
+  apart : shadow+7830 ≤ machine+344 ∨ machine+352 ≤ shadow
   separate : shadow+7830 ≤ d+1874 ∨ d+1876 ≤ shadow
 
 theorem Field.keep {size addr val : Nat}
@@ -51,7 +51,7 @@ theorem Shadow.slotRegion (data : Shadow domain v m machine d shadow dirty)
   exact ⟨by omega, fun k lo hi => data.storage.mapped k (by omega) (by omega), by omega⟩
 
 theorem Region.keepMove (data : Region domain v dst n)
-    (k : Nat) (lo : base v+8 ≤ k) (hi : k < v 2) :
+    (k : Nat) (lo : base v ≤ k) (hi : k < v 2) :
     Link.moveBytes m dst src n k = m k := by
   have := data.outside
   unfold base at *
@@ -60,7 +60,7 @@ theorem Region.keepMove (data : Region domain v dst n)
 theorem Shadow.moved (data : Shadow domain v m machine d shadow dirty)
     (small : index < 15) (bound : n ≤ 520) :
     let a := Link.moveBytes m (payload shadow index) p n
-    Field domain v a 8 (machine+352) d ∧ Field domain v a 2 (d+1874) dirty := by
+    Field domain v a 8 (machine+344) d ∧ Field domain v a 2 (d+1874) dirty := by
   have := data.apart
   have := data.separate
   dsimp only

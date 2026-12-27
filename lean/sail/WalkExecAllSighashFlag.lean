@@ -34,7 +34,7 @@ include handler
 private theorem BaseHandler.sighashReject
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
-    (answer : PolicyOp.Answer e.text e.domain s t (e.start+356) m false) :
+    (answer : PolicyOp.Answer e.text e.domain s t (e.start+248) m false) :
     e.result none s := by
   have finish := handler.control.finish
   have status := baseStatus handler.links caller answer
@@ -44,11 +44,11 @@ private theorem BaseHandler.sighashReject
 private theorem BaseHandler.sighashLookup {r : Register}
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
     (abi : BaseArgs e.v t e.start b)
-    (active : BaseOp.ByteCaller e.domain t u (e.start+356) m)
+    (active : BaseOp.ByteCaller e.domain t u (e.start+248) m)
     (target : u 10 = t 10) (out : u 12 = BaseOp.base t+536)
-    (input : SourceOp.Args u (sites.base+120) r.val.toUInt8)
+    (input : SourceOp.Args u (sites.base+118) r.val.toUInt8)
     (hit : Link.AtPC e.text e.domain s fuel sites.source u m) :
-    ∃ ptr, SourceOp.Back e.text e.domain s u (sites.base+120) 1
+    ∃ ptr, SourceOp.Back e.text e.domain s u (sites.base+118) 1
         (SourceOp.output u ptr (st.registers r).length m) ∧
       SourceOp.Borrow e.domain (SourceOp.output u ptr (st.registers r).length m) ptr
         (st.registers r) := by
@@ -81,11 +81,11 @@ theorem BaseHandler.sighashFlag
               {dispatchState st with remaining := (dispatchState st).remaining-25}
               h (bodyCost (Batch.unitCost work) 25) (calls+1) cursor ∧
             WalkCaller e.domain e.v w t e.caller e.pc h e.site e.owner ∧
-            BaseOp.ByteCaller e.domain t u (e.start+356) h ∧
+            BaseOp.ByteCaller e.domain t u (e.start+248) h ∧
             u 14 = flag.toNat ∧ u 19 = (VM.CCrypto.sighashSlot flag).toNat ∧
             (if operand &&& 0x40 == 0 then
-              u 12 = 2^64-1 ∧ Link.AtPC e.text e.domain s n (sites.base+498) u h
-            else Link.AtPC e.text e.domain s n (sites.base+492) u h)
+              u 12 = 2^64-1 ∧ Link.AtPC e.text e.domain s n (sites.base+404) u h
+            else Link.AtPC e.text e.domain s n (sites.base+398) u h)
         else e.result none s
     else e.result none s := by
   obtain ⟨x,xs,u,fuel,args,_,active,_,_,field,hit⟩ := ready
@@ -123,7 +123,7 @@ theorem BaseHandler.sighashFlag
   rw [if_pos enough] at result
   have reject (bad : ∃ out : RAM,
       (∀ i, i < BaseOp.base t+536 ∨ BaseOp.base t+552 ≤ i → out i = receipt t h fee i) ∧
-      PolicyOp.Answer e.text e.domain s t (e.start+356) out false) : e.result none s := by
+      PolicyOp.Answer e.text e.domain s t (e.start+248) out false) : e.result none s := by
     obtain ⟨_,same,failed⟩ := bad
     obtain ⟨next,kept⟩ := charged enough same
     exact handler.sighashReject next kept failed

@@ -20,19 +20,19 @@ variable {domain : Nat → Prop} {v w : Registers} {pc p len pos start d addr ta
 structure CallData (domain : Nat → Prop) (v : Registers) (m : RAM) (start p len d : Nat)
     (b : UInt8) (bs : List UInt8) (dir : ReleaseControl.Directory) (current : Option Nat) : Prop where
   restore : b = 0x5e →
-    Batch.GuardReads domain (nested start v p len d b bs) (consumed v len b bs m) d ∧
+    Batch.GuardReads domain (nested start v p len b bs) (consumed v len b bs m) d ∧
     (current = none → Batch.callCount (consumed v len b bs m) d = 0)
-  directory : ∃ table origin, Batch.Loaded domain (nested start v p len d b bs)
+  directory : ∃ table origin, Batch.Loaded domain (nested start v p len b bs)
     (consumed v len b bs m) d p table origin dir current
 
 theorem Linked.preflight (code : Linked text bytes addr start l)
     (entry : Ready s v (ptr start)) (ram : Covers s m domain)
     (h : Caller domain v pc p len) (input : OperandReader (v 12) p len m (b::bs))
-    (scan : v 11 = 1) (pool : d ≠ 0) (rom : Constants domain v addr bytes m)
+    (scan : v 11 = 1) (rom : Constants domain v addr bytes m)
     (fields : Bank.Bindings domain v m d dir.cursorBanks)
     (state : ScanState v m ⟨pos, len, fs⟩) (ok : Native.Scan.Valid wire.length ⟨pos, len, fs⟩)
     (wireAt : Native.rangeBytes wire pos len = b::bs)
-    (apart : v 12+472 ≤ v 2-256 ∨ v 2 ≤ v 12)
+    (apart : v 12+472 ≤ v 2-288 ∨ v 2 ≤ v 12)
     (grammar : Native.Scan.Grammar) (read : grammar.read = ReleaseRange.physical dir current)
     (kind : isCall b) (data : CallData domain v m start p len d b bs dir current) :
     OperandReply text domain s v pc p m wire (grammar.step wire ⟨pos, len, fs⟩) := by
@@ -49,7 +49,7 @@ theorem Linked.preflight (code : Linked text bytes addr start l)
   have := rom.protectedTable.stack
   have := rom.protectedTable.cursor
   obtain ⟨_, _, loaded⟩ := data.directory
-  exact code.scan entry ram h live unread (by rw [unread]; exact input) pool scan kind
+  exact code.scan entry ram h live unread (by rw [unread]; exact input) scan kind
     rom.toRodata (by omega) (by omega) data.restore loaded (fields.forCall h)
 
 end

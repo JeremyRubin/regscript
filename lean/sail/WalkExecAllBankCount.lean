@@ -12,7 +12,7 @@ noncomputable section
 set_option maxRecDepth 8192
 set_option maxHeartbeats 600000
 
-open ReleaseBatch ReleaseControl Verifier CSource.Charge PolicyOp.Arith
+open ReleaseBatch ReleaseControl Verifier CSource.Charge
 
 variable {e : Main} {lengths storage slots policy take reader writer cell start : Nat}
   {site : BatchId.Site} {sites : BaseSites}
@@ -38,10 +38,10 @@ theorem BaseHandler.bankCount
   have := caller.sp
   have := live.stack.top
   have := call.sp
-  let a := output (BankOp.base v) m bank.values.length true
+  let a := BankOp.countWord (BankOp.base v) m bank.values.length
   have current : WriteState e lengths storage k pos rest st a work calls cursor :=
-    ready.scratch entry handler.space handler.arena handler.origin fun i away => output.keep (by omega)
-  have held : WalkSpills e.v a m := fun i area => output.keep (by omega)
+    ready.scratch entry handler.space handler.arena handler.origin fun i away => BankOp.countWord.keep (by omega)
+  have held : WalkSpills e.v a m := fun i area => BankOp.countWord.keep (by omega)
   exact current.finishBank handler.control entry write (caller.keep held) layout store call
     (fun _ => .inl (by simp only [ReleaseWords.word, VM.bigEndian, List.length_map,
       List.length_reverse, List.length_range]; omega)) (by simp [ReleaseWords.word])

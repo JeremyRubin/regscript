@@ -51,7 +51,7 @@ private theorem defaultRecord :
   exact ⟨offset, cap, start, count, width, stride⟩
 
 theorem defaultBankRAM.storage (high : v 2+22576 ≤ v 10)
-    (pointer : readLE m 8 (v 10) = workspace) (room : workspace+2046 < 2^64)
+    (pointer : readLE m 8 (v 10) = workspace) (room : workspace+1066 < 2^64)
     (clear : readLE m 1 (v 2+9720) = 0) :
     BankStorage v (defaultBankRAM v m workspace) [] 0 := by
   refine ⟨⟨by decide, (read_same _ _ ?_).trans clear, ?_⟩, ?_, ?_, by decide, ?_⟩

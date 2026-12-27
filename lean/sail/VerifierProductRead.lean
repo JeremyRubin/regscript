@@ -9,20 +9,20 @@ open Verifier ProductOp
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-private theorem product_left : ReadCode code 6065 (6065+38) 3216 4268 := by
+private theorem product_left : ReadCode code 4482 (4482+38) 2234 3281 := by
   constructor <;> intros <;> first | rfl | decide +kernel
 
-private theorem product_right : ReadCode code 6065 (6065+76) 3216 4268 := by
+private theorem product_right : ReadCode code 4482 (4482+76) 2234 3281 := by
   constructor <;> intros <;> first | rfl | decide +kernel
 
-private theorem product_first_addend : ReadCode code 6065 (6065+136) 3216 4268 := by
+private theorem product_first_addend : ReadCode code 4482 (4482+136) 2234 3281 := by
   constructor <;> intros <;> first | rfl | decide +kernel
 
-private theorem product_second_addend : ReadCode code 6065 (6065+174) 3216 4268 := by
+private theorem product_second_addend : ReadCode code 4482 (4482+174) 2234 3281 := by
   constructor <;> intros <;> first | rfl | decide +kernel
 
 theorem product_read (arg : ProductOp.Operand) :
-    ReadCode code 6065 (6065+arg.start) 3216 4268 := by
+    ReadCode code 4482 (4482+arg.start) 2234 3281 := by
   cases arg
   · exact product_left
   · exact product_right

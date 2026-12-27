@@ -20,13 +20,13 @@ variable {domain : Nat → Prop} {s : Cpu} {v w u t : Registers} {m a : RAM}
 
 theorem Code.prepareWrite (code : Code (loadLinked text 0) start)
     (write : DigitsWrite (loadLinked text 0) start writer)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+487) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+361) w m)
     (live : Live domain v w pc m) (size : w 18 = x.length)
     (value : SourceOp.Borrow domain m (base v+16) x) :
-    ∃ u, Write text domain s v u pc writer (start+517) m (base v+16) x := by
+    ∃ u, Write text domain s v u pc writer (start+423) m (base v+16) x := by
   have next := hit.then_tail image (by decide) (code.write rv w)
   have call := next.then_tail image (by decide) (Replay.direct_call write.call _)
-  let u := put (output rv w) 1 (address (start+517))
+  let u := put (output rv w) 1 (address (start+423))
   have held : Live domain v u pc m := by
     unfold u output
     iterate 5 refine Live.set ?_ _ _ (by decide)
@@ -48,13 +48,13 @@ theorem Code.prepareWrite (code : Code (loadLinked text 0) start)
 def Prepared (text : List Nat) (domain : Nat → Prop) (v : Registers) (pc start writer : Nat)
     (m : RAM) (work : Work) (out : Bytes) (back : Cpu) :=
   ∃ u a, Outside v a (receipt v m (bodyCost work (VM.units out.length))) ∧
-    Write text domain back v u pc writer (start+517) a (base v+16) out
+    Write text domain back v u pc writer (start+423) a (base v+16) out
 
 theorem Code.run {back : Cpu} (code : Code (loadLinked text 0) start)
     (layout : Layout (loadLinked text 0) start)
     (write : DigitsWrite (loadLinked text 0) start writer)
     (image : Link.Image text) (call : ByteCaller domain v u pc m)
-    (result : Batch.CallResult text domain back u (start+83) a true)
+    (result : Batch.CallResult text domain back u (start+81) a true)
     (same : ∀ i, base v+1584 ≤ i → i < v 2 → a i = m i)
     (mapped : Mapped domain 1648 (base v)) (data : PolicyOp.VerifyMachine domain v a work)
     (parts : Parts domain v a xs) :

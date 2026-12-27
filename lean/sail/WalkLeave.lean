@@ -12,22 +12,22 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 1200000
 
 structure Ordinals (v : Registers) : Prop where
-  room : v 10+74 ≤ 2^64
-  stack : v 10+74 ≤ base v ∨ v 2 ≤ v 10+72
-  state : v 10+74 ≤ v 12 ∨ v 12+472 ≤ v 10+72
+  room : v 10+66 ≤ 2^64
+  stack : v 10+66 ≤ base v ∨ v 2 ≤ v 10+64
+  state : v 10+66 ≤ v 12 ∨ v 12+472 ≤ v 10+64
 
 def unloop (v : Registers) (n j : Nat) (m : RAM) :=
   storeLE (counted v n 0 m) 4 (v 12+464) j
 
 def outerState (v : Registers) (j ordinal : Nat) (a : RAM) :=
-  storeLE (storeLE a 1 (v 10+73) (if j = 0 then 0 else 1)) 1 (v 10+72) ordinal
+  storeLE (storeLE a 1 (v 10+65) (if j = 0 then 0 else 1)) 1 (v 10+64) ordinal
 
 variable {domain : Nat → Prop} {v w : Registers} {pc p len start n j pos parent ordinal fuel : Nat}
   {m a : RAM} {s : Cpu} {text : List Nat}
 
 theorem SameSpills.machine {offset k value : Nat} (same : SameSpills v a m)
     (h : Caller domain v pc p len) (machine : Ordinals v)
-    (lo : 72 ≤ offset) (hi : offset+k ≤ 74) :
+    (lo : 64 ≤ offset) (hi : offset+k ≤ 66) :
     SameSpills v (storeLE a k (v 10+offset) value) m := by
   intro i low high
   have := machine.stack
@@ -69,8 +69,8 @@ private theorem lower_loops (small : j < 4) :
 
 theorem CountCode.exit (code : CountCode (loadLinked text 0) start) (image : Link.Image text)
     (stack : Stack domain v) (bound : j < 4) (regs : Loop v len n j w)
-    (hit : Link.AtPC text domain s fuel (start+148) w (counted v n 0 m)) :
-    Link.AtPC text domain s (fuel+3) (if v 11 ≠ 0 then start+155 else start+151)
+    (hit : Link.AtPC text domain s fuel (start+132) w (counted v n 0 m)) :
+    Link.AtPC text domain s (fuel+3) (if v 11 ≠ 0 then start+139 else start+135)
       (put w 15 j) (unloop v n j m) := by
   apply hit.then_segment image (by decide)
   rw [code.leave, regs.loops, regs.reader, regs.mode, (lower_loops bound).1,
@@ -80,11 +80,11 @@ theorem CountCode.exit (code : CountCode (loadLinked text 0) start) (image : Lin
 
 theorem CountCode.reset (code : CountCode (loadLinked text 0) start) (image : Link.Image text)
     (stack : Stack domain v) (machine : Ordinals v) (small : n < 36)
-    (hit : Link.AtPC text domain s fuel (start+151) w a)
-    (addr : w 10 = v 12+12*n) (loops : w 15 = j) (arg : w 18 = v 10)
+    (hit : Link.AtPC text domain s fuel (start+135) w a)
+    (addr : w 13 = v 12+12*n) (loops : w 15 = j) (arg : w 10 = v 10)
     (outer : readLE a 1 (v 12+12*n+32) = ordinal) :
     let t := put (put w 11 (rv.ltU 0 j)) 11 ordinal
-    Link.AtPC text domain s (fuel+4) (start+155) t (outerState v j ordinal a) := by
+    Link.AtPC text domain s (fuel+4) (start+139) t (outerState v j ordinal a) := by
   have := machine.room
   have := stack.room
   have flag : rv.byte (rv.ltU 0 j) = if j = 0 then 0 else 1 := by
@@ -97,8 +97,8 @@ theorem CountCode.reset (code : CountCode (loadLinked text 0) start) (image : Li
   rw [code.outer, addr, loops, arg]
   dsimp only
   rw [flag,
-    show rv.plus (v 10) 73 = v 10+73 from Nat.mod_eq_of_lt (by omega),
-    show rv.plus (v 10) 72 = v 10+72 from Nat.mod_eq_of_lt (by omega),
+    show rv.plus (v 10) 65 = v 10+65 from Nat.mod_eq_of_lt (by omega),
+    show rv.plus (v 10) 64 = v 10+64 from Nat.mod_eq_of_lt (by omega),
     show rv.plus (v 12+12*n) 32 = v 12+12*n+32 from Nat.mod_eq_of_lt (by omega)]
   refine Link.Reaches.store rfl ?_
   have := machine.state
@@ -113,7 +113,7 @@ def afterLast (v : Registers) (n j parent pos ordinal : Nat) (m : RAM) :=
 theorem CountCode.last (code : CountCode (loadLinked text 0) start) (ranges : Ranges text start)
     (h : Caller domain v pc p len) (stack : Stack domain v) (small : n < 36)
     (bound : j < 4) (regs : Loop v len n j w)
-    (hit : Link.AtPC text domain s fuel (start+148) w (counted v n 0 m))
+    (hit : Link.AtPC text domain s fuel (start+132) w (counted v n 0 m))
     (fields : Range v n parent pos m)
     (execute : v 11 = 0 → Ordinals v ∧ readLE m 1 (v 12+12*n+32) = ordinal) :
     More text domain s v pc (afterLast v n j parent pos ordinal m) := by

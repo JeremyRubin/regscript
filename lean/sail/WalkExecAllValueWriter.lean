@@ -26,8 +26,8 @@ def WriterSource (e : Main) (u : Registers) (p : Nat) (xs : Bytes) : Prop :=
     (∀ i, p ≤ i → i < p+xs.length → CallerByte e.v e.workspace e.width i ∧
       (i < bankBase e.workspace e.width e.owner ∨
         bankBase e.workspace e.width e.owner+storageBytes e.dir ≤ i)) ∨
-    (e.v 10+101 ≤ p ∧ p+xs.length ≤ e.v 10+325) ∨
-    (0x1b3cc ≤ 0x1b078+e.bytes.length ∧
+    (e.v 10+93 ≤ p ∧ p+xs.length ≤ e.v 10+317) ∨
+    (0x194dc ≤ 0x19188+e.bytes.length ∧
       ∃ lengths storage st a, Cells e lengths storage st a ∧
         SourcePointer e a lengths storage st xs p)
 
@@ -42,7 +42,7 @@ theorem WriterSource.sighash {e : Main} {u : Registers} (i : Fin 7) (d : CSource
     independently supplies a borrow of the same bytes in current RAM. -/
 theorem SourcePointer.writerSource {e : Main} {u : Registers} {p lengths storage : Nat}
     {xs : Bytes} {st : State} {a : RAM} (pointer : SourcePointer e a lengths storage st xs p)
-    (cells : Cells e lengths storage st a) (rom : 0x1b3cc ≤ 0x1b078+e.bytes.length) :
+    (cells : Cells e lengths storage st a) (rom : 0x194dc ≤ 0x19188+e.bytes.length) :
     WriterSource e u p xs :=
   fun _ => .inr (.inr (.inr (.inr (.inr ⟨rom, lengths, storage, st, a, cells, pointer⟩))))
 

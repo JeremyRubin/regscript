@@ -19,17 +19,17 @@ variable {domain : Nat → Prop} {s : Cpu} {v w t : Registers} {m a : RAM}
 
 theorem ExplicitCode.lookup (code : ExplicitCode (loadLinked text 0) policy take)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+455) w m) (live : Live domain v w pc m)
+    (hit : Link.AtPC text domain s fuel (policy+401) w m) (live : Live domain v w pc m)
     (ptr : w 12 = table) (room : table+56 < 2^64) (mapped : Mapped domain 8 (table+56))
     (service : readLE m 8 (table+56) = target) :
     if target = 0 then Answer text domain s v pc m false
     else ∃ t, Live domain v t pc m ∧ t 9 = w 9 ∧ t 18 = w 18 ∧
       t 11 = w 11 ∧ t 12 = table ∧ t 13 = target ∧
-      Link.AtPC text domain s (fuel+2) (policy+457) t m := by
+      Link.AtPC text domain s (fuel+2) (policy+403) t m := by
   let t := put w 13 target
   have held : Live domain v t pc m := live.keep (.put_reg _ _ _ rfl) (fun _ _ _ => rfl)
   have next : Link.AtPC text domain s (fuel+2)
-      (if target = 0 then policy+987 else policy+457) t m := by
+      (if target = 0 then policy+854 else policy+403) t m := by
     apply hit.then_segment image (by decide)
     rw [code.query, ptr, show rv.plus table 56 = table+56 from Nat.mod_eq_of_lt room]
     refine Link.Reaches.load mapped service ?_
@@ -42,7 +42,7 @@ theorem ExplicitCode.lookup (code : ExplicitCode (loadLinked text 0) policy take
   exact ⟨t, held, rfl, rfl, rfl, ptr, rfl, next⟩
 
 structure Request (w : Registers) (policy user ptr size : Nat) : Prop where
-  link : w 1 = address (policy+463)
+  link : w 1 = address (policy+409)
   context : w 10 = user
   data : w 11 = ptr
   length : w 12 = size
@@ -53,7 +53,7 @@ private theorem domainRegs.regs (op : Alu) (w : Registers) (user policy : Nat) :
     let t := domainRegs op w user policy
     let pos := op.plus (w 11) (w 9)
     let len := op.plus (w 18) 1
-    t 1 = address (policy+463) ∧ t 10 = user ∧ t 11 = op.plus pos 0 ∧ t 12 = op.plus len 0 ∧
+    t 1 = address (policy+409) ∧ t 10 = user ∧ t 11 = op.plus pos 0 ∧ t 12 = op.plus len 0 ∧
       t 9 = pos ∧ t 18 = len := ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem Live.domainRegs (live : Live domain v w pc m) (op : Alu) (user policy : Nat) :
@@ -65,7 +65,7 @@ private theorem Live.domainRegs (live : Live domain v w pc m) (op : Alu) (user p
 
 theorem ExplicitCode.invoke {start size : Nat}
     (code : ExplicitCode (loadLinked text 0) policy take) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+457) w m) (live : Live domain v w pc m)
+    (hit : Link.AtPC text domain s fuel (policy+403) w m) (live : Live domain v w pc m)
     (pos : w 9 = start) (length : w 18 = size) (input : w 11 = p)
     (fits : p+start+size+1 < 2^64)
     (ptr : w 12 = table) (room : table < 2^64) (mapped : Mapped domain 8 table)

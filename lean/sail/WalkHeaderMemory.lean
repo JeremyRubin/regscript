@@ -31,8 +31,8 @@ structure HeaderMemory (domain : Nat → Prop) (v : Registers) (m : RAM) (progra
   romSafe : addr+bytes.length ≤ v 10+16 ∨ v 10+24 ≤ addr
   meter : HeaderMeter domain v m work
   pointer : Cell domain v m 8 (v 10) workspace
-  room : workspace+2046 < 2^64
-  machine : Cell domain v m 8 (v 10+352) (poolBase v)
+  room : workspace+1066 < 2^64
+  machine : Cell domain v m 8 (v 10+344) (poolBase v)
   cursors : readLE m 4 (v 2+9736) = 0
   calls : readLE m 4 (v 2+10032) = 0
   masksClear : readLE m 4 (v 2+10056) = 0
@@ -102,7 +102,7 @@ theorem HeaderMemory.banks (data : HeaderMemory domain v m program origin addr b
     omega
   have source := data.source.keepImages (outside bounds.apart data.programSafe)
     (outside data.constants data.romSafe)
-  have pool : OutsideFields v 8 (v 10+352) := .inr (by omega)
+  have pool : OutsideFields v 8 (v 10+344) := .inr (by omega)
   refine ⟨⟨source, data.constants, ⟨data.machine.toRegion,
     (read_same _ _ (outside pool (by omega))).trans data.machine.read⟩, pool,
     read_store _ _ _ _ (by change hdr.routines < 2^32; omega),

@@ -28,7 +28,7 @@ def BankAged (e : Main) (lengths storage start op : Nat)
     SliceCaller e v pc b m → ∀ dst : b.toNat%16 < 15,
     st.banks[id]? = some bank →
     BankOp.Aged e.domain v u pc m id op (poolBase e.v) age →
-    Link.AtPC e.text e.domain s fuel (start+(if op = 0 then 36 else 329)) u m →
+    Link.AtPC e.text e.domain s fuel (start+(if op = 0 then 248 else 37)) u m →
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s
       (indexed b id (decide (op = 6)) dst age st)
       (e.live (invariant e (Cells e lengths storage)) k pos rest)

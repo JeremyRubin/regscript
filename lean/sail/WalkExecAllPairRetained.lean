@@ -20,7 +20,7 @@ theorem SourcePointer.outsideFrame (pointer : SourcePointer e a lengths storage 
     (cells : Cells e lengths storage st a)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
-    (rom : 0x1b3cc ≤ 0x1b078+e.bytes.length) :
+    (rom : 0x194dc ≤ 0x19188+e.bytes.length) :
     ptr+xs.length ≤ e.v 2-execStackDepth ∨ e.v 2+10590 ≤ ptr := by
   have := space.room
   rcases pointer.source with direct | stored
@@ -56,8 +56,8 @@ theorem SourcePointer.retained (pointer : SourcePointer e a lengths storage st x
     (cells : Cells e lengths storage st a)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
-    (rom : 0x1b3cc ≤ 0x1b078+e.bytes.length)
-    (sp : t 2+80 = e.v 2) (rd : t 11 = e.v 2+10088) :
+    (rom : 0x194dc ≤ 0x19188+e.bytes.length)
+    (sp : t 2+112 = e.v 2) (rd : t 11 = e.v 2+10088) :
     PolicyOp.Pair.Retained t ptr xs := by
   intro _
   have := pointer.outsideFrame cells entry space rom

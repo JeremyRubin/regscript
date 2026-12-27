@@ -74,7 +74,7 @@ theorem WriteState.scratch
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
-    (address : e.addr = 0x1b078)
+    (address : e.addr = 0x19188)
     (same : ∀ i, i < e.v 2-writerDepth ∨ e.v 2 ≤ i → z i = m i) :
     WriteState e lengths storage k pos rest st z work calls cursor := by
   have read : ReadStep e.v z m := fun i away _ _ => same i away

@@ -13,6 +13,20 @@ set_option maxHeartbeats 800000
 
 open VM
 
+def sliceOut (v : Bytes) (byteMode : Bool) (start len out : Nat) : Option Bytes := do
+  let unit := if byteMode then 8 else 1
+  let i := start * unit
+  let bits := len * unit
+  guard (out > 0 ∧ bits ≤ 8*out ∧ i+bits ≤ 8*v.length)
+  return VM.bigEndian (VM.field (VM.unsigned v) (8*v.length) i bits) out
+
+theorem sliceOut.length {v xs : Bytes} {mode : Bool} {start len out : Nat}
+    (hit : sliceOut v mode start len out = some xs) : xs.length = out := by
+  simp only [sliceOut, bind, Option.bind_eq_some_iff] at hit
+  obtain ⟨_, _, value⟩ := hit
+  cases value
+  simp [VM.bigEndian]
+
 def emit (data : Bytes) (off bits : Nat) : Nat → Bytes
   | 0 => []
   | k+1 =>

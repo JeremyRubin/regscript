@@ -57,11 +57,11 @@ theorem BaseHandler.sighashPosition
     (ready : WriteState e lengths storage k (pos+2) rest st m work calls cursor)
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (ok : (VM.CCrypto.sighashSlot flag).toNat < 7)
-    (live : BaseOp.ByteCaller e.domain t u (e.start+356) m)
+    (live : BaseOp.ByteCaller e.domain t u (e.start+248) m)
     (byte : u 14 = flag.toNat) (index : u 19 = (VM.CCrypto.sighashSlot flag).toNat)
     (hit : if operand &&& 0x40 == 0 then
-        u 12 = 2^64-1 ∧ Link.AtPC e.text e.domain s fuel (sites.base+498) u m
-      else Link.AtPC e.text e.domain s fuel (sites.base+492) u m) :
+        u 12 = 2^64-1 ∧ Link.AtPC e.text e.domain s fuel (sites.base+404) u m
+      else Link.AtPC e.text e.domain s fuel (sites.base+398) u m) :
     let position := (VM.codePosition ((e.activation.origin e.dir)+pos) operand).toUInt32
     let i : Fin 7 := ⟨(VM.CCrypto.sighashSlot flag).toNat, ok⟩
     let a := SighashCache.selectRAM t m st.cache position
@@ -69,11 +69,11 @@ theorem BaseHandler.sighashPosition
     WriteState e lengths storage k (pos+2) rest {st with cache := next} a work calls cursor ∧
     WalkCaller e.domain e.v w t e.caller e.pc a e.site e.owner ∧
     SighashCache e.domain t a next ∧
-    ∃ r n, BaseOp.Sighash.Live e.domain t r (e.start+356) a i ∧ r 14 = flag.toNat ∧
+    ∃ r n, BaseOp.Sighash.Live e.domain t r (e.start+248) a i ∧ r 14 = flag.toNat ∧
       r 12 = rv.signed 32 next.site.toNat ∧
       Link.AtPC e.text e.domain s n
-        (if next.mask &&& (1 <<< VM.CCrypto.sighashSlot flag) != 0 then sites.base+509
-          else sites.base+538) r a := by
+        (if next.mask &&& (1 <<< VM.CCrypto.sighashSlot flag) != 0 then sites.base+415
+          else sites.base+433) r a := by
   intro position i a next
   have entry := handler.ctrl.entry
   have image := handler.move.image
@@ -85,15 +85,15 @@ theorem BaseHandler.sighashPosition
   have := abi.sp
   have := abi.reader
   have rd : Mapped e.domain 24 (t 11) := fun j lo hi => entry.stack j (by omega) (by omega)
-  have mapped : Mapped e.domain 360 (t 10) := by rw [machine]; exact entry.mapped
-  have room : t 10+360 ≤ 2^64 := by omega
+  have mapped : Mapped e.domain 352 (t 10) := by rw [machine]; exact entry.mapped
+  have room : t 10+352 ≤ 2^64 := by omega
   have data : readLE m 8 (t 11) = e.caller 11+(e.activation.origin e.dir) := by
     rw [abi.reader]
     exact ready.state.driver.current.pointer
   have offset : readLE m 8 (t 11+16) = pos+2 := by
     rw [abi.reader]
     exact ready.state.driver.current.position
-  have origin : readLE m 8 (t 10+80) = e.caller 11 := by
+  have origin : readLE m 8 (t 10+72) = e.caller 11 := by
     rw [abi.machine]
     exact ready.state.driver.data.programBase
   obtain ⟨_, _, located, compare⟩ := code.positioned (offset := (e.activation.origin e.dir)+pos)

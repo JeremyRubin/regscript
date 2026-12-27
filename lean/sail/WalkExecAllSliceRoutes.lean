@@ -29,7 +29,7 @@ theorem BaseEntry.shortSlice (h : BaseEntry e sites.base k pos b raw rest s w t 
     (ready : BaseReady e sites 3 pos raw rest s t m) :
     ∃ f u, ReleaseSliceFields.instruction b raw = some f ∧
       raw.length = ReleaseSliceFields.size .short ∧ ReleaseSliceFields.decode .short raw = some f ∧
-      SliceEntry e k (pos+1) b .short raw rest s u (e.start+356) sites.slice m work calls := by
+      SliceEntry e k (pos+1) b .short raw rest s u (e.start+248) sites.slice m work calls := by
   have read : ReleaseSliceFields.frame .short [] (raw++rest) = some (.op raw rest) := by
     cases h.fields with
     | shared range _ => unfold sharedFamily at range; omega
@@ -39,7 +39,7 @@ theorem BaseEntry.shortSlice (h : BaseEntry e sites.base k pos b raw rest s w t 
   obtain ⟨u, fuel, held, machine, reader, tag, dst, hit⟩ := ready
   have fits := PolicyOp.Size.AtWord.fits hit h.abi.fits fun i outside =>
     held i (by simp [volatile]; omega)
-  have caller : SliceCaller e u (e.start+356) b m := by
+  have caller : SliceCaller e u (e.start+248) b m := by
     refine ⟨by rw [held 2 rfl, h.abi.sp], machine.trans h.abi.machine, reader.trans h.abi.reader,
       dst.trans h.abi.dst, ?_⟩
     intro back r ok same answer
@@ -53,25 +53,25 @@ theorem BaseEntry.shortSlice (h : BaseEntry e sites.base k pos b raw rest s w t 
   exact spec
 
 theorem PackedEntry.slice {slice : Nat}
-    (h : PackedEntry e 286 slice k pos b kind (raw++rest) s w m work calls)
+    (h : PackedEntry e 235 slice k pos b kind (raw++rest) s w m work calls)
     (packed : PackedCode e.text e.start byte policy slice product bank) (family : b.toNat/16 = 11)
     (tag : ReleaseSliceFields.policyForm kind = some form)
     (read : ReleaseSliceFields.frame form [kind] (raw++rest) = some (.op (kind::raw) rest)) :
     ∃ f u, ReleaseSliceFields.instruction b (kind::raw) = some f ∧
       raw.length = ReleaseSliceFields.size form ∧ ReleaseSliceFields.decode form raw = some f ∧
-      SliceEntry e k (pos+2) b form raw rest s u (e.start+450) slice m work calls := by
+      SliceEntry e k (pos+2) b form raw rest s u (e.start+362) slice m work calls := by
   obtain ⟨f, len, spec⟩ := sliceFields read
   obtain ⟨_, _, fuel, u, saved, call, state, input, hit⟩ := h
   have op : kind.toNat = SliceOp.formCode form := by
     unfold ReleaseSliceFields.policyForm at tag
     split at tag <;> cases tag <;> rfl
-  have caller : SliceCaller e u (e.start+450) b m := by
+  have caller : SliceCaller e u (e.start+362) b m := by
     refine ⟨call.top.trans saved.args.sp, call.machine.trans saved.call.machine,
       call.reader.trans saved.call.reader, call.dst, ?_⟩
     intro back r ok same answer
     obtain ⟨_, v, kept, value, out⟩ := answer
     rw [← value]
-    exact (saved.keep same).packedReturn (route := 286) packed kept out
+    exact (saved.keep same).packedReturn (route := 235) packed kept out
   refine ⟨f, u, ?_, len, spec, caller, call.fits, call.resume, call.kind.trans op, state,
     input.header, input.wire, input.input, fuel, hit⟩
   simp [ReleaseSliceFields.instruction, family, guard, tag, spec]

@@ -1,3 +1,4 @@
+import WalkOperandSwitch
 import WalkEffect
 import WalkOperandSwitch
 
@@ -39,7 +40,7 @@ theorem physical (dir : ReleaseControl.Directory) (current : Option Nat) (depth 
     simp [ReleaseRange.physical, ReleaseControl.frame, family, repeat_, branch, other, read] <;> rfl
 
 private theorem Scanner.run (code : Scanner text bytes addr start policy byte compact take l)
-    (hit : Link.AtPC text domain s fuel (start+392) w a)
+    (hit : Link.AtPC text domain s fuel (start+278) w a)
     (frame : Frame domain v pc w a) (h : Caller domain v pc p len)
     (input : OperandReader (v 12) p len a bs) (same : Outside v a m)
     (rom : Constants domain v addr bytes m) (family : b.toNat / 16 = 5)
@@ -75,23 +76,23 @@ private theorem Scanner.run (code : Scanner text bytes addr start policy byte co
 
 private theorem Scanner.group (code : Scanner text bytes addr start policy byte compact take l)
     (dispatch : Dispatch (loadLinked text 0) start)
-    (hit : Link.AtPC text domain s fuel (start+226) w a)
+    (hit : Link.AtPC text domain s fuel (start+165) w a)
     (frame : Frame domain v pc w a) (h : Caller domain v pc p len)
     (input : OperandReader (v 12) p len a bs) (same : Outside v a m)
     (rom : Constants domain v addr bytes m) (ok : handles b)
-    (dst : w 8 = lo b) (scan : w 11 ≠ 0) (rd : w 12 = v 12) (hdr : w 15 = b.toNat) :
+    (dst : w 8 = lo b) (scan : w 11 ≠ 0) (rd : w 12 = v 12) (hdr : w 14 = b.toNat) :
     OperandStep text domain s v pc p len m (ReleaseEffectFields.control b bs) := by
   obtain ⟨family, _, branch, other⟩ := ok
   have group := dispatch.group rv w
   dsimp only at group
-  have skip : w 15 ≠ rv.plus 0 83 := by
+  have skip : w 14 ≠ rv.plus 0 83 := by
     rw [hdr]; exact fun eq => branch (UInt8.toNat_inj.mp eq)
   rw [if_pos skip] at group
   have first := hit.then_tail code.sites.exit_.image (by decide) group
   let t := put w 10 (rv.plus 0 83)
   have test := code.branch.guard rv t
   dsimp only at test
-  have above : range rv t 10 < range rv t 14 :=
+  have above : range rv t 10 < range rv t 15 :=
     Classical.byContradiction fun no => other ((in_range t b hdr).mp no)
   rw [if_pos above] at test
   have live : Frame domain v pc (range rv t) a := by
@@ -105,42 +106,36 @@ theorem Scanner.scan (code : Scanner text bytes addr start policy byte compact t
     (headers : Headers text bytes addr start)
     (entry : Ready s v (ptr start)) (ram : Covers s m domain) (h : Caller domain v pc p len)
     (input : OperandReader (v 12) p len m (b::bs)) (scan : v 11 ≠ 0)
-    (bound : v 10+360 ≤ 2^64) (field : Mapped domain 8 (v 10+352))
-    (pointer : readLE (consumed v len b bs m) 8 (v 10+352) = d) (pool : d ≠ 0)
     (rom : Constants domain v addr bytes m) (ok : handles b)
     (dir : ReleaseControl.Directory) (current : Option Nat) (depth : Nat) :
     OperandStep text domain s v pc p len m (ReleaseRange.physical dir current depth b bs) := by
   have ff : b ≠ 0xcf := fun eq =>
     (show (0xcf : UInt8).toNat / 16 ≠ 5 by decide) (eq ▸ ok.1)
-  have route : handler b = 226 := by rw [handler, if_neg ok.2.1, if_neg ff, ok.1]; rfl
-  have normal : Pending d b := ⟨fun z => (pool z).elim, fun _ => by rw [route]; decide⟩
-  obtain ⟨_, w, keep, frame, hit⟩ := headers.scan entry ram h input bound field pointer scan
-    normal (fun _ => ⟨rom.toRodata, rom.protectedTable⟩)
-  rw [offset, if_neg (not_or.mpr ⟨pool, ok.2.1⟩), route] at hit
+  have route : handler b = 165 := by rw [handler, if_neg ok.2.1, if_neg ff, ok.1]; rfl
+  have normal : Pending b := by unfold Pending; rw [route]; decide
+  obtain ⟨_, w, keep, frame, hit⟩ := headers.scan entry ram h input scan
+    normal ⟨rom.toRodata, rom.protectedTable⟩
+  rw [route] at hit
   rw [physical dir current depth ok]
-  have mode : w 11 = v 11 := keep 11 (by decide) (by decide) (by decide) (by decide)
+  obtain ⟨mode, rd, _, dst, _, hdr⟩ := keep.fields h ok.2.1 ff
   exact code.group headers.dispatch hit frame h (h.afterHeader input) h.consumedOutside rom ok
-    (keep 8 (by decide) (by decide) (by decide) (by decide)) (by rw [mode]; exact scan)
-    (keep 12 (by decide) (by decide) (by decide) (by decide))
-    (keep 15 (by decide) (by decide) (by decide) (by decide))
+    dst (by rw [mode]; exact scan) rd hdr
 
 theorem Scanner.preflight (code : Scanner text bytes addr start policy byte compact take l)
     (headers : Headers text bytes addr start)
     (entry : Ready s v (ptr start)) (ram : Covers s m domain) (h : Caller domain v pc p len)
     (input : OperandReader (v 12) p len m (b::bs)) (scan : v 11 ≠ 0)
-    (bound : v 10+360 ≤ 2^64) (field : Mapped domain 8 (v 10+352))
-    (pointer : readLE (consumed v len b bs m) 8 (v 10+352) = d) (pool : d ≠ 0)
     (rom : Constants domain v addr bytes m) (selected : handles b)
     {fs : List Native.Scan.Saved} (state : ScanState v m ⟨pos, len, fs⟩)
     (ok : Native.Scan.Valid wire.length ⟨pos, len, fs⟩)
     (wireAt : Native.rangeBytes wire pos len = b::bs)
-    (apart : v 12+472 ≤ v 2-256 ∨ v 2 ≤ v 12)
+    (apart : v 12+472 ≤ v 2-288 ∨ v 2 ≤ v 12)
     (grammar : Native.Scan.Grammar) (dir : ReleaseControl.Directory) (current : Option Nat)
     (read : grammar.read = ReleaseRange.physical dir current) :
     OperandReply text domain s v pc p m wire (grammar.step wire ⟨pos, len, fs⟩) := by
   refine OperandStep.preflight grammar ?_ state ok wireAt input apart
   rw [read]
-  exact code.scan headers entry ram h input scan bound field pointer pool rom selected dir current _
+  exact code.scan headers entry ram h input scan rom selected dir current _
 
 end Effect
 

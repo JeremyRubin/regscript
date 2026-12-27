@@ -21,7 +21,6 @@ theorem input_setup : Input.SetupCode code inputBase := by
   · intro op w; rfl
   · intro op w; rfl
   · intro op w; rfl
-  · intro op w; rfl
 
 end
 

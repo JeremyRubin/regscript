@@ -33,14 +33,14 @@ namespace HashOp
 theorem VectorCallCode.result (code : VectorCallCode (loadLinked text 0) start writer)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
     (req : VectorRequest domain v w pc m start user n blocks)
-    (ready : Ready s t (ptr (start+255))) (mem : Covers s a domain) (held : Restores w t)
+    (ready : Ready s t (ptr (start+238))) (mem : Covers s a domain) (held : Restores w t)
     (status : t 10 = (decide (reply.length = 32)).toNat)
-    (changes : Link.outputRAM m (base v+136) 32 reply a)
-    (len : readLE m 1 (base v+1192) = width) (bound : width ≤ 32)
-    (above : v 2 ≤ v 10) (room : v 10+36 ≤ 2^64) (mapped : Mapped domain 360 (v 10)) :
+    (changes : Link.outputRAM m (base v+152) 32 reply a)
+    (len : Width w width) (bound : width ≤ 32)
+    (above : v 2 ≤ v 10) (room : v 10+36 ≤ 2^64) (mapped : Mapped domain 352 (v 10)) :
     if reply.length = 32 then
-      ∃ u, Write text domain s v u pc writer (start+268) (hashReceipt v a 1 blocks)
-        (base v+136) (reply.take width)
+      ∃ u, Write text domain s v u pc writer (start+252) (hashReceipt v a 1 blocks)
+        (base v+152) (reply.take width)
     else PolicyOp.Answer text domain s v pc a false := by
   have next := code.resume layout image req ready mem held
     (fun i lo _ => changes.1 i (by omega)) status len above room mapped
@@ -49,7 +49,7 @@ theorem VectorCallCode.result (code : VectorCallCode (loadLinked text 0) start w
   · rw [if_pos size] at next
     obtain ⟨u,frame,link,machine,dst,source,count,hit⟩ := next
     have := req.stack.top
-    have digest : SourceOp.Borrow domain a (base v+136) reply :=
+    have digest : SourceOp.Borrow domain a (base v+152) reply :=
       changes.borrow (by omega) (fun i lo hi => req.stack.mapped i (by omega) (by omega)) size
     have length : (reply.take width).length = width := by
       rw [List.length_take, Nat.min_eq_left (by omega)]

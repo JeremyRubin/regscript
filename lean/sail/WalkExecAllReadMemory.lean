@@ -90,7 +90,7 @@ theorem WriteState.consume {n : Nat}
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
-    (origin : e.addr = 0x1b078) (ok : n ≤ st.stream.length)
+    (origin : e.addr = 0x19188) (ok : n ≤ st.stream.length)
     (outside : ∀ i, (i < e.v 2-writerDepth ∨ e.v 2 ≤ i) →
       (i < e.v 10+56 ∨ e.v 10+64 ≤ i) → z i = m i)
     (advanced : readLE z 8 (e.v 10+56) = cursor+n) :

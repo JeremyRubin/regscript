@@ -27,14 +27,14 @@ include handler
 theorem BaseHandler.segmentFrame {pc : Nat}
     (layout : SegmentOp.Layout (loadLinked e.text 0) start)
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
-    (args : SegmentArgs e v) (top : v 2+256 ≤ e.v 2)
+    (args : SegmentArgs e v) (top : v 2+288 ≤ e.v 2)
     (fits : ∀ i, v i < 2^64) (link : v 1 = address pc)
     (saved : SegmentSaved e v m a)
     (hit : Link.AtPC e.text e.domain s fuel start v m) :
     let h := SegmentOp.saved v m
     SegmentState e v lengths storage k pos rest st h a work calls cursor [] ∧
     SegmentOp.Frame e.domain v (put v 2 (SegmentOp.base v)) pc h ∧
-    Link.AtPC e.text e.domain s (fuel+14) (start+14) (put v 2 (SegmentOp.base v)) h := by
+    Link.AtPC e.text e.domain s (fuel+13) (start+13) (put v 2 (SegmentOp.base v)) h := by
   have := handler.space.room
   have below := args.stack
   unfold SegmentOp.base at below
@@ -75,21 +75,21 @@ theorem BaseHandler.segmentEnter
     (before : BeforeArgs e.v m a)
     (initial : BaseEntry e sites.base k pos b (count::tags) rest s w t r m
       (Batch.unitCost work) (calls+1))
-    (invoke : BaseInvoke e.domain t u (e.start+356) (sites.base+83) (t 11) m)
+    (invoke : BaseInvoke e.domain t u (e.start+248) (sites.base+81) (t 11) m)
     (dest : u 13 = BaseOp.base t+1568)
     (hit : Link.AtPC e.text e.domain s fuel sites.segments u m) :
     ∃ v h n, Preserved u v ∧ v 14 = count.toNat ∧ SegmentCall e v t ∧
       SegmentState e v lengths storage k (pos+1+1) (tags++rest) (dispatchState st)
         h m (Batch.unitCost work) (calls+1) cursor [] ∧
-      SegmentOp.Frame e.domain v (put v 2 (SegmentOp.base v)) (sites.base+83) h ∧
-      Link.AtPC e.text e.domain s n (start+14) (put v 2 (SegmentOp.base v)) h := by
+      SegmentOp.Frame e.domain v (put v 2 (SegmentOp.base v)) (sites.base+81) h ∧
+      Link.AtPC e.text e.domain s n (start+13) (put v 2 (SegmentOp.base v)) h := by
   have ready := dispatched handler paid before initial
   have rd := invoke.input.trans initial.abi.reader
   obtain ⟨header, wire, input⟩ := ready.segmentRead handler.ctrl.entry rd
   obtain ⟨v, held, fits, link, machine, readerEq, buffer, countPtr, size, entered⟩ :=
     code.enter (invoke.fits hit) handler.move.image hit header wire input
   have sp := (held 2 rfl).trans invoke.sp
-  have top : v 2+1728 = e.v 2 := by
+  have top : v 2+1760 = e.v 2 := by
     rw [sp, ← initial.abi.sp, ← invoke.stack.top]
   have call : SegmentCall e v t := by
     have buf := buffer.trans invoke.buffer

@@ -49,7 +49,7 @@ def HashScratch (v : Registers) (offset : Nat) (a m : RAM) :=
   ∀ i, (i < HashOp.base v+offset ∨ HashOp.base v+offset+16 ≤ i) →
     (i < v 11+16 ∨ v 11+24 ≤ i) → a i = m i
 
-theorem HashScratch.writes (same : HashScratch v offset a m) (inside : offset+16 ≤ 1208) :
+theorem HashScratch.writes (same : HashScratch v offset a m) (inside : offset+16 ≤ 1224) :
     HashOp.HeaderWrites v a m := fun i area => same i (by omega)
 
 def HashOperand (e : Main) (s : Cpu) (lengths storage : Nat) (k : Scope)
@@ -57,7 +57,7 @@ def HashOperand (e : Main) (s : Cpu) (lengths storage : Nat) (k : Scope)
     (v : Registers) (m : RAM) (offset pc : Nat) (out : Option Bytes) :=
   ∃ a t n, WriteState e lengths storage k pos tail st a work calls cursor ∧
     HashScratch v offset a m ∧ WalkSpills e.v a m ∧
-    HashOp.Active e.domain v t (e.start+356) a ∧ t 10 = out.isSome.toNat ∧
+    HashOp.Active e.domain v t (e.start+248) a ∧ t 10 = out.isSome.toNat ∧
     Link.AtPC e.text e.domain s n pc t a ∧
     ∀ xs, out = some xs → ∃ p, HashSpan e lengths storage st v a offset p xs
 
@@ -65,9 +65,9 @@ theorem BaseHandler.hashOperand
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (abi : BaseArgs e.v v e.start b)
     (ready : WriteState e lengths storage k pos (sel::tail) st m work calls cursor)
-    (frame : HashOp.Active e.domain v u (e.start+356) m)
+    (frame : HashOp.Active e.domain v u (e.start+248) m)
     (link : u 1 = address pc) (machine : u 10 = v 10) (rd : u 11 = v 11)
-    (out : u 12 = HashOp.base v+offset) (inside : offset+16 ≤ 1208)
+    (out : u 12 = HashOp.base v+offset) (inside : offset+16 ≤ 1224)
     (hit : Link.AtPC e.text e.domain s fuel sites.operand u m) :
     HashOperand e s lengths storage k (pos+1) tail st work calls cursor v m offset pc
       (SourceOp.value st.registers st.banks k.ids.head? sel) := by
@@ -90,7 +90,7 @@ theorem BaseHandler.hashOperand
     store_outside _ _ _ _ i away
   have remaining : OperandReader (v 11) (e.caller 11+(e.activation.origin e.dir)) (pos+(sel::tail).length)
       mid tail := input.skip (k := 1) (by simp)
-  have live : HashOp.Active e.domain v t (e.start+356) mid :=
+  have live : HashOp.Active e.domain v t (e.start+248) mid :=
     frame.keep regs (fun i _ hi => advance i (by omega))
   have target := (current.trans machine).trans abi.machine
   have scratch : e.v 2-writerDepth ≤ t 12 ∧ t 12+16 ≤ e.v 2 := by omega

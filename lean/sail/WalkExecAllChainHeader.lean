@@ -26,19 +26,19 @@ theorem BaseHandler.chainHeader
     (layout : HashOp.Layout (loadLinked e.text 0) sites.hash)
     (code : ChainReadCode (loadLinked e.text 0) sites.hash sites.byte sites.operand sites.segments)
     (segments : SegmentCode (loadLinked e.text 0) sites.segments start sites.source)
-    (caller : SliceCaller e v (e.start+356) b m) (abi : BaseArgs e.v v e.start b)
+    (caller : SliceCaller e v (e.start+248) b m) (abi : BaseArgs e.v v e.start b)
     (ready : WriteState e lengths storage k pos (stop::packed::count::(tags++rest)) st m work calls cursor)
-    (frame : HashOp.Active e.domain v u (e.start+356) m) (ok : u 10 = 1)
-    (seed : HashSpan e lengths storage st v m 32 p xs)
-    (index : HashSpan e lengths storage st v m 1192 q ys)
+    (frame : HashOp.Active e.domain v u (e.start+248) m) (ok : u 10 = 1)
+    (seed : HashSpan e lengths storage st v m 48 p xs)
+    (index : HashSpan e lengths storage st v m 1208 q ys)
     (size : count.toNat = tags.length)
-    (hit : Link.AtPC e.text e.domain s fuel (sites.hash+114) u m) :
+    (hit : Link.AtPC e.text e.domain s fuel (sites.hash+121) u m) :
     if ys.length ≤ 8 then
-      ∃ w a, SliceCaller e v (e.start+356) b a ∧ HashSlots e v w 120 ∧
-        HashOp.Active e.domain v w (e.start+356) a ∧ w 19 = VM.unsigned ys ∧
-        readLE a 1 (HashOp.base v+104) = stop.toNat ∧ readLE a 1 (HashOp.base v+88) = packed.toNat ∧
-        HashSpan e lengths storage st v a 32 p xs ∧
-        SegmentReturn e s w (sites.hash+143) lengths storage k (pos+2+1+tags.length)
+      ∃ w a, SliceCaller e v (e.start+248) b a ∧ HashSlots e v w 136 ∧
+        HashOp.Active e.domain v w (e.start+248) a ∧ w 19 = VM.unsigned ys ∧
+        readLE a 1 (HashOp.base v+120) = stop.toNat ∧ readLE a 1 (HashOp.base v+104) = packed.toNat ∧
+        HashSpan e lengths storage st v a 48 p xs ∧
+        SegmentReturn e s w (sites.hash+150) lengths storage k (pos+2+1+tags.length)
           rest a calls cursor (SegmentOp.decode k.ids.head? tags st)
     else e.result none s := by
   let tail := count::(tags++rest)
@@ -48,12 +48,12 @@ theorem BaseHandler.chainHeader
   obtain ⟨_, _, active, endAt, field, next, read⟩ :=
     code.fields handler.links.leaf hit frame ok above separate header wire input
   have writes : HashOp.HeaderWrites v a m :=
-    (byteRAM.writes (slot := 88) (by decide)).trans (byteRAM.writes (slot := 104) (by decide))
+    (byteRAM.writes (slot := 104) (by decide)).trans (byteRAM.writes (slot := 120) (by decide))
   obtain ⟨advanced, spills⟩ :=
     ready.hashAdvance (pre := [stop,packed]) handler abi next writes
   have := abi.sp
   have := abi.reader
-  have retained (i : Nat) (lo : HashOp.base v+1192 ≤ i) (hi : i < HashOp.base v+1192+16) :
+  have retained (i : Nat) (lo : HashOp.base v+1208 ≤ i) (hi : i < HashOp.base v+1208+16) :
       a i = m i :=
     chainRAM.keep (by omega) (by omega) (by unfold HashOp.base at hi; omega)
   have value := index.header abi retained writes

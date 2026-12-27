@@ -42,7 +42,7 @@ theorem AtArguments.malformed
       ∃ a, VisitWrites v a m ∧ ThroughFree text domain s v caller pc a site owner false := by
   obtain ⟨a, w, t, fuel, writes, saved, _, _, pair⟩ := args.words entry code positive
   have finish {pos k : Nat}
-      (fail : Batch.malformed text domain s (callee start t) (start+367) k pos a (cur.rest program)) :
+      (fail : Batch.malformed text domain s (callee start t) (start+277) k pos a (cur.rest program)) :
       (∀ cursors, readArg cursors (cur.rest program) = none) ∧
         ∃ a, VisitWrites v a m ∧ ThroughFree text domain s v caller pc a site owner false := by
     obtain ⟨none, _, _, held, zero, back⟩ := fail
@@ -65,7 +65,7 @@ theorem AtArguments.literal
       some (.literal (rest.take n), rest.drop n) else none) ∧
     ∃ a w t, VisitWrites v a m ∧ WalkCaller domain v w t caller pc a site owner ∧
       DirectCall v (callee start t) start b ∧
-      Batch.PaidLiteral text domain s l writePC (callee start t) (start+367) (poolBase v)
+      Batch.PaidLiteral text domain s l writePC (callee start t) (start+277) (poolBase v)
         0 (row v id.toNat) (caller 11+cur.first) cur.len n a rest work := by
   have pool := args.1.driver.data.pool
   obtain ⟨a, w, t, fuel, writes, saved, call, meter, pair⟩ := args.words entry code positive

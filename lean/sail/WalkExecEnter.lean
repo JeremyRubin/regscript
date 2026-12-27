@@ -68,7 +68,7 @@ def Entered (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v caller : Regi
 theorem WalkCaller.invoke
     (saved : WalkCaller domain v w t caller pc m site owner)
     (call : DirectCall v (callee start t) start b)
-    (ready : Batch.InCall text domain s (callee start t) r (start+367) (poolBase v)
+    (ready : Batch.InCall text domain s (callee start t) r (start+277) (poolBase v)
       (row v id.toNat) m (l.start+97))
     (state : ExecutionState domain v m (caller 11) program count addr bytes work calls cur fs)
     (shared : SharedDepth v m cur live)

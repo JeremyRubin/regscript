@@ -18,14 +18,14 @@ def norm (square : Bool) : Mode := if square then .l2sq else .l1
 
 private theorem difference (code : Distance (loadLinked text 0) start square)
     (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start + if square then 742 else 560) w m)
+    (hit : Link.AtPC text domain s fuel (start + if square then 522 else 394) w m)
     (source : SourceOp.Borrow domain m (w 13) (x::xs)) (rhs : w 17 = y.toNat) :
-    ∃ n, Link.AtPC text domain s n (start + if square then 734 else 553)
+    ∃ n, Link.AtPC text domain s n (start + if square then 514 else 387)
       (put (put w 5 x.toNat) 17 ((x.toNat-y.toNat)+(y.toNat-x.toNat))) m := by
   obtain ⟨mapped, byte⟩ := firstByte source
   let t := put w 5 x.toNat
   by_cases h : x.toNat ≥ y.toNat
-  · have next : Link.AtPC text domain s (fuel+2) (start + if square then 733 else 552) t m := by
+  · have next : Link.AtPC text domain s (fuel+2) (start + if square then 513 else 386) t m := by
       apply hit.then_segment image (by decide)
       rw [code.load]
       refine Link.Reaches.load mapped byte ?_
@@ -35,7 +35,7 @@ private theorem difference (code : Distance (loadLinked text 0) start square)
     rw [show t 5 = x.toNat from rfl, show t 17 = y.toNat from rhs, subtract x.toNat_lt h] at go
     rw [Nat.sub_eq_zero_of_le h, Nat.add_zero]
     exact ⟨_, next.then_tail image (by decide) go⟩
-  have next : Link.AtPC text domain s (fuel+2) (start + if square then 744 else 562) t m := by
+  have next : Link.AtPC text domain s (fuel+2) (start + if square then 524 else 396) t m := by
     apply hit.then_segment image (by decide)
     rw [code.load]
     refine Link.Reaches.load mapped byte ?_

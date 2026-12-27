@@ -36,19 +36,18 @@ theorem BaseHandler.bankRead
   have image := handler.move.image
   have entry := handler.ctrl.entry
   have inside := (List.getElem?_eq_some_iff.mp found).choose
-  have small := Nat.lt_of_lt_of_le inside ready.cells.rows.limit
   have := caller.sp
   have := aged.stack.top
-  let probe := put v 12 (BankOp.base v+16)
+  let probe := put v 12 (BankOp.base v+8)
   have scratch : e.v 2-writerDepth ≤ probe 12 ∧ probe 12+16 ≤ e.v 2 := by
-    change e.v 2-writerDepth ≤ BankOp.base v+16 ∧ BankOp.base v+16+16 ≤ e.v 2
+    change e.v 2-writerDepth ≤ BankOp.base v+8 ∧ BankOp.base v+8+16 ≤ e.v 2
     omega
   have same := RangeWrites.refl e.v m
   have memory := ready.cells.banks same.store same (t := probe) caller.machine scratch
   obtain ⟨d, j, data⟩ := memory.cells id bank found
   obtain ⟨pool, table, arena⟩ := ready.cells.pushPool handler.space same
   have machine := ready.bankMachine handler caller
-  obtain ⟨_, live, bankId, distance, here⟩ := code.invoke image hit aged small
+  obtain ⟨_, live, bankId, distance, here⟩ := code.invoke image hit aged
   obtain ⟨_, checked, row, sel, ptr, count, next⟩ :=
     code.readCount image here live bankId distance machine memory.pointer pool inside data.data
   by_cases valid : age < bank.values.length

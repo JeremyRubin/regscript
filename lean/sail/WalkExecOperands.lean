@@ -30,7 +30,7 @@ variable {id arity : UInt8} {len mask : Nat} {peak : RoutineDepth.Frames}
 variable {reader take writePC backPC : Nat} {tail rest : List UInt8}
 
 theorem Visitor.operands (visit : Visitor v w) (entry : DequeCaller domain v caller pc)
-    (space : v 2 ≤ w 2+80) (state : DriverState domain v m origin program count cur fs) :
+    (space : v 2 ≤ w 2+112) (state : DriverState domain v m origin program count cur fs) :
     Batch.Operands domain w (poolBase v) (origin+cur.first) cur.len m (cur.rest program) := by
   have data := state.data.source state.bounds
   have := data.bytes.outside
@@ -46,7 +46,7 @@ theorem Visitor.operands (visit : Visitor v w) (entry : DequeCaller domain v cal
   exact data.operand state.current entry
 
 theorem Visitor.words (visit : Visitor v w) (entry : DequeCaller domain v caller pc)
-    (space : v 2 ≤ w 2+80) (state : DriverState domain v m origin program count cur fs)
+    (space : v 2 ≤ w 2+112) (state : DriverState domain v m origin program count cur fs)
     (budget : ExecBudget v m work calls) (code : Batch.ArgumentCode text l reader take)
     (args : Batch.Arguments text domain s l w backPC (poolBase v) fuel m (row v id.toNat) arity)
     (positive : arity.toNat ≠ 0) :
@@ -73,7 +73,7 @@ theorem AtArguments.words
     (positive : arity.toNat ≠ 0) :
     ∃ a w t fuel, VisitWrites v a m ∧ WalkCaller domain v w t caller pc a site owner ∧
       DirectCall v (callee start t) start b ∧ Batch.Receipt domain (callee start t) a work calls ∧
-      Batch.PairResult text domain s l (callee start t) 0 (row v id.toNat) (start+367)
+      Batch.PairResult text domain s l (callee start t) 0 (row v id.toNat) (start+277)
         (poolBase v) (caller 11+cur.first) cur.len fuel a (cur.rest program) := by
   obtain ⟨state, _, w, t, fuel, saved, call, inputs⟩ := args
   obtain ⟨a, writes, spills, receipt, pair⟩ := call.toVisitor.words entry

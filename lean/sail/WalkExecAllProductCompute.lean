@@ -41,7 +41,7 @@ def ProductResult (e : Main) (k : Scope) (pos : Nat) (rest : Bytes) (s : Cpu) (w
     t 10 = e.v 10 ∧ t 13 = b.toNat%16 ∧ ReadStep e.v m a ∧
     ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length e.addr e.bytes
       work calls (k.reader e.activation e.dir pos rest) e.activation.stack ∧
-    ProductOp.Context e.domain t u (e.start+523) m ∧
+    ProductOp.Context e.domain t u (e.start+412) m ∧
     u 20 = n%2^64 ∧ u 21 = n/2^64 ∧ readLE m 1 (ProductOp.base t+15) = high.toNat%16 ∧
     Link.AtPC e.text e.domain s fuel (product+228) u m
 
@@ -49,7 +49,7 @@ theorem ProductReady.compute {start : Nat}
     (ready : ProductReady e k start (l::r::ProductOp.inputs kind c d rest) s w a
       (bodyCost (Batch.unitCost work) (ProductOp.fee kind)) (calls+1) product b kind high)
     (paid : Paid e (invariant e (Cells e lengths storage)) k pos b bs st s a z work calls cursor w)
-    (origin : e.addr = 0x1b078)
+    (origin : e.addr = 0x19188)
     (control : ControlCode e.text e.bytes e.addr e.site e.start site policy take reader)
     (packed : PackedCode e.text e.start byte policy slice product bank)
     (linked : ProductLinks e.text product byte source writer)
@@ -70,7 +70,7 @@ theorem ProductReady.compute {start : Nat}
   unfold PolicyOp.base at wire
   have old := state
   rw [origin] at old
-  have reads := ProductOp.readNumber (s := s) (m := m) (pc := e.start+523)
+  have reads := ProductOp.readNumber (s := s) (m := m) (pc := e.start+412)
     (lookup := SourceOp.value st.registers st.banks k.ids.head?)
     linked.entry.toLayout packed.shared.leaf linked.reads linked.convert (by omega)
     data.above data.header data.wire (by unfold ProductOp.base; omega)

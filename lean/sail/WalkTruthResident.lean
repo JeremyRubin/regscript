@@ -44,19 +44,19 @@ private theorem resident (small : frames.length < 36) (limited : ids.length ≤ 
     exact read_store _ _ _ _ (show mid < 2^64 by omega)
   · rw [read_disjoint _ _ _ _ _ _ (by omega)]
     exact (read_same _ _ fun i lo hi => save.outside i (by omega) (by omega)).trans count
-  · unfold save
+  · unfold save recordSlot
     iterate 4 rw [read_disjoint _ _ _ _ _ _ (by omega)]
     exact read_store _ _ _ _ fits
-  · unfold save
+  · unfold save recordSlot
     iterate 3 rw [read_disjoint _ _ _ _ _ _ (by omega)]
     exact read_store _ _ _ _ (show stop < 2^32 by omega)
-  · unfold save
+  · unfold save recordSlot
     iterate 2 rw [read_disjoint _ _ _ _ _ _ (by omega)]
     exact (zeros _ _).1
-  · unfold save
+  · unfold save recordSlot
     iterate 2 rw [read_disjoint _ _ _ _ _ _ (by omega)]
     exact (zeros _ _).2.1
-  · unfold save
+  · unfold save recordSlot
     iterate 2 rw [read_disjoint _ _ _ _ _ _ (by omega)]
     exact (zeros _ _).2.2
   all_goals

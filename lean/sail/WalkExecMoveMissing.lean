@@ -27,9 +27,9 @@ variable {frames : List Saved} {ids : List Nat} {l : BatchId.Site} {take reader 
   {file : Register → Bytes} {banks : List ReleaseMachine.Bank}
 
 theorem Instruction.missingMove
-    (step : Instruction text domain s v w caller pc m site start owner program count 0x1b078 bytes
+    (step : Instruction text domain s v w caller pc m site start owner program count 0x19188 bytes
       work calls cur fs b (0x15::sel::bs))
-    (code : ControlCode text bytes 0x1b078 site start l policy take reader)
+    (code : ControlCode text bytes 0x19188 site start l policy take reader)
     (move : MoveCode text start byte policy)
     (linked : PolicyOp.Move.Linked text bytes policy operand source writer cell)
     (access : SourceOp.AccessCode (loadLinked text 0) source)
@@ -54,7 +54,7 @@ theorem Instruction.missingMove
   have writes : PolicyRead v (PolicyOp.verifyRAM t cur.len (sel::bs) a) a :=
     fun i scratch pos => PolicyOp.verifyRAM.keep stack (by omega) (by omega)
   have changed := writes.range.trans kind.range
-  have reject : PolicyOp.Answer text domain s t (start+538)
+  have reject : PolicyOp.Answer text domain s t (start+357)
       (PolicyOp.verifyRAM t cur.len (sel::bs) a) false := by
     refine linked.move.run (value := none) linked.image hit stack call.kind machine
       args.header args.above args.below args.wire args.input args.apart state.rom.toRodata
@@ -65,14 +65,14 @@ theorem Instruction.missingMove
     have input := state.operandInputs entry linked.constants (by omega) writes same scratch
     have read := reads changed same scratch linked.select access linked.image next invoked.args input
     rwa [kind.before.ordinal entry, missing] at read
-  have status := frame.verifyStatus code.effect writes.spills reject
+  have status := frame.packedPolicyStatus code.effect writes.spills reject
   exact ⟨_, changed, (status.failed code.finish.status code.finish.image (by decide) (by decide)).free
     code.finish.status code.finish.exit code.finish.image⟩
 
 theorem AtRange.missingMove
-    (before : AtRange text domain s v caller pc site start owner program count 0x1b078 bytes
+    (before : AtRange text domain s v caller pc site start owner program count 0x19188 bytes
       cur fs frames ids m work calls)
-    (code : ControlCode text bytes 0x1b078 site start l policy take reader)
+    (code : ControlCode text bytes 0x19188 site start l policy take reader)
     (move : MoveCode text start byte policy)
     (linked : PolicyOp.Move.Linked text bytes policy operand source writer cell)
     (access : SourceOp.AccessCode (loadLinked text 0) source)
@@ -89,7 +89,7 @@ theorem AtRange.missingMove
     rw [head, List.length_cons] at size
     exact before.1.depleted code.finish code.headers.cost entry (by omega) empty
   obtain ⟨_, _, step, paid, _⟩ := before.1.paid code.headers entry before.2 head
-    (movePending family (by unfold poolBase; omega)) empty
+    (movePending family) empty
   have failed := step.missingMove code move linked access entry space
     (reads.keep paid.control.range) family
     (by rw [paid.ordinal entry, before.2.ordinal idle]; exact missing)

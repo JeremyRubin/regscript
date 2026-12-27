@@ -21,8 +21,8 @@ structure Live (domain : Nat → Prop) (v w : Registers) (pc start : Nat) (m : R
   machine : w 10 = v 10
   reg : w 8 = v 13
   saved : w 18 = v 10
-  link : w 1 = address (start+43)
-  out : w 13 = base v+16
+  link : w 1 = address (start+254)
+  out : w 13 = base v+8
 
 theorem Live.temp (h : Live domain v w pc start m) (i n : Nat)
     (ok : volatile i = true ∧ i ≠ 1 ∧ i ≠ 10 ∧ i ≠ 13) :

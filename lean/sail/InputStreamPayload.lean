@@ -1,4 +1,4 @@
-import WalkExecStream
+import WalkDequeState
 
 /-! Bytes backing the unread suffix of Machine.stream. The descriptor
   keeps the original pointer even when the cursor advances. -/

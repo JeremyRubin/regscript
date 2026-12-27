@@ -14,9 +14,9 @@ set_option maxHeartbeats 1200000
 structure Shared (text bytes : List Nat) (addr start : Nat) (l : Base.Site) : Prop where
   scanner : Base.Scanner text bytes addr l
   exit_ : ScanExit text start
-  call : BaseCall (loadLinked text 0) (start+459) l
-  check : ∀ w, runSegment (loadLinked text 0) rv 1 (start+463) w =
-    .tail (address (start+545)) w
+  call : BaseCall (loadLinked text 0) (start+371) l
+  check : ∀ w, runSegment (loadLinked text 0) rv 1 (start+375) w =
+    .tail (address (start+437)) w
 
 def sharedFamily (n : Nat) := n = 0 ∨ n = 4 ∨ n = 6 ∨ n = 7 ∨ n = 13 ∨ n = 14
 
@@ -24,8 +24,8 @@ variable {domain : Nat → Prop} {v : Registers} {pc p len pos start d addr : Na
   {m : RAM} {s : Cpu} {text bytes : List Nat} {bs wire : List UInt8} {b : UInt8} {l : Base.Site}
 
 theorem shared_route (family : sharedFamily (b.toNat / 16)) :
-    handler b = 206 ∧ operandPC (b.toNat / 16) = 459 ∧ b ≠ 0xcf ∧
-      ∃ atom : Wire.CScanBase.Atom, b.toNat / 16 = atom.family := by
+    handler b = 145 ∧ operandPC (b.toNat / 16) = 371 ∧ b ≠ 0xcf ∧
+      b.toNat / 16 ∈ [0,4,6,7,13,14] := by
   have ne : b ≠ 0xcf := by
     intro eq
     rw [eq] at family
@@ -38,13 +38,7 @@ theorem shared_route (family : sharedFamily (b.toNat / 16)) :
   refine ⟨?_, ?_, ne, ?_⟩
   · rcases family with h | h | h | h | h | h <;> rw [h] <;> rfl
   · rcases family with h | h | h | h | h | h <;> rw [h] <;> rfl
-  rcases family with h | h | h | h | h | h
-  · exact ⟨.read, h⟩
-  · exact ⟨.joinBits, h⟩
-  · exact ⟨.join, h⟩
-  · exact ⟨.path, h⟩
-  · exact ⟨.sighash, h⟩
-  · exact ⟨.chain, h⟩
+  simpa only [sharedFamily, List.mem_cons, List.not_mem_nil, or_false] using family
 
 theorem shared_physical (dir : ReleaseControl.Directory) (current : Option Nat) (depth : Nat)
     (family : sharedFamily (b.toNat / 16)) :
@@ -66,17 +60,15 @@ theorem Shared.scan (code : Shared text bytes addr start l)
     (switch : OperandSwitch text bytes addr start) (headers : Headers text bytes addr start)
     (entry : Ready s v (ptr start)) (ram : Covers s m domain) (h : Caller domain v pc p len)
     (input : OperandReader (v 12) p len m (b::bs)) (scan : v 11 ≠ 0)
-    (bound : v 10+360 ≤ 2^64) (field : Mapped domain 8 (v 10+352))
-    (pointer : readLE (consumed v len b bs m) 8 (v 10+352) = d) (pool : d ≠ 0)
     (rom : Constants domain v addr bytes m) (family : sharedFamily (b.toNat / 16)) :
     OperandStep text domain s v pc p len m (Wire.frame b bs) := by
-  obtain ⟨handler_, shared, ordinary, atom, op⟩ := shared_route family
+  obtain ⟨handler_, shared, _, op⟩ := shared_route family
   obtain ⟨_, _, frame, rd, upper, hit⟩ := switch.scan headers entry ram h input scan
-    bound field pointer pool rom handler_
+    rom handler_
   rw [shared] at hit
   have same : Outside v (consumed v len b bs m) m := h.consumedOutside
   obtain ⟨_, _, _, live, changed, out, back⟩ := code.call.run code.scanner hit frame h
-    (h.afterHeader input) (rom.keep same).toRodata rom.safe rd upper atom op ordinary
+    (h.afterHeader input) (rom.keep same).toRodata rom.safe rd upper op
   have status := back.then_tail headers.image (by decide) (code.check _)
   exact out.step (changed.trans same) (fun _ => code.exit_.packed status live)
 
@@ -84,19 +76,17 @@ theorem Shared.preflight (code : Shared text bytes addr start l)
     (switch : OperandSwitch text bytes addr start) (headers : Headers text bytes addr start)
     (entry : Ready s v (ptr start)) (ram : Covers s m domain) (h : Caller domain v pc p len)
     (input : OperandReader (v 12) p len m (b::bs)) (scan : v 11 ≠ 0)
-    (bound : v 10+360 ≤ 2^64) (field : Mapped domain 8 (v 10+352))
-    (pointer : readLE (consumed v len b bs m) 8 (v 10+352) = d) (pool : d ≠ 0)
     (rom : Constants domain v addr bytes m) (family : sharedFamily (b.toNat / 16))
     {fs : List Native.Scan.Saved} (state : ScanState v m ⟨pos, len, fs⟩)
     (ok : Native.Scan.Valid wire.length ⟨pos, len, fs⟩)
     (wireAt : Native.rangeBytes wire pos len = b::bs)
-    (apart : v 12+472 ≤ v 2-256 ∨ v 2 ≤ v 12)
+    (apart : v 12+472 ≤ v 2-288 ∨ v 2 ≤ v 12)
     (grammar : Native.Scan.Grammar) (dir : ReleaseControl.Directory) (current : Option Nat)
     (read : grammar.read = ReleaseRange.physical dir current) :
     OperandReply text domain s v pc p m wire (grammar.step wire ⟨pos, len, fs⟩) := by
   refine OperandStep.preflight grammar ?_ state ok wireAt input apart
   rw [read, shared_physical dir current _ family]
-  exact code.scan switch headers entry ram h input scan bound field pointer pool rom family
+  exact code.scan switch headers entry ram h input scan rom family
 
 end
 

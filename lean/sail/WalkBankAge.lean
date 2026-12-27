@@ -21,7 +21,7 @@ variable {domain : Nat → Prop} {v u w t : Registers} {pc p len start site byte
 
 theorem Reader.shortAge (r : Reader text start site byte take word cursor)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+34) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+575))
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+423))
     (input : OperandReader (v 12) p len a bs) (rd : w 8 = v 12) :
     Step text domain s v pc p len m wire bs.tail? := by
   have call := r.code.skip rv w
@@ -49,7 +49,7 @@ theorem Reader.shortAge (r : Reader text start site byte take word cursor)
 
 theorem Reader.farAge (r : Reader text start site byte take word cursor)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+69) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+575))
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+423))
     (input : OperandReader (v 12) p len a bs) (rd : w 8 = v 12) :
     Step text domain s v pc p len m wire ((ReleaseBatch.u32 bs).map Prod.snd) := by
   have read := r.wordRead h hit n input rd (by decide) r.code.distance r.code.read
@@ -66,7 +66,7 @@ theorem Reader.farAge (r : Reader text start site byte take word cursor)
 
 theorem Reader.otherAge (r : Reader text start site byte take word cursor)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+40) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+575))
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+423))
     (fields : Bindings domain v m d banks) (input : OperandReader (v 12) p len a bs)
     (rd : w 8 = v 12) (machine : w 9 = v 10) (want : readLE a 1 (layout.bottom v+15) = id)
     (value : w 10 = age.toNat) (other : ¬ (240 ≤ age.toNat ∧ age.toNat ≤ 247)) :
@@ -101,7 +101,7 @@ theorem Reader.otherAge (r : Reader text start site byte take word cursor)
 
 theorem Reader.extensionScan (r : Reader text start site byte take word cursor)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+30) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+575))
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+423))
     (fields : Bindings domain v m d banks) (input : OperandReader (v 12) p len a bs)
     (rd : w 8 = v 12) (machine : w 9 = v 10) (want : readLE a 1 (layout.bottom v+15) = id)
     (tag : readLE a 1 (layout.bottom v+14) = age.toNat) :
@@ -133,7 +133,7 @@ theorem Reader.extensionScan (r : Reader text start site byte take word cursor)
 
 theorem Reader.ageScan (r : Reader text start site byte take word cursor)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+25) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+575))
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+423))
     (fields : Bindings domain v m d banks) (input : OperandReader (v 12) p len a bs)
     (rd : w 8 = v 12) (machine : w 9 = v 10) (want : readLE a 1 (layout.bottom v+15) = id) :
     Step text domain s v pc p len m wire

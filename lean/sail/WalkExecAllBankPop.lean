@@ -42,7 +42,7 @@ theorem BaseHandler.bankPop
   have := entry.top
   have := entry.fits 2
   have room : poolBase e.v+1592 ≤ 2^64 := by unfold poolBase; omega
-  rw [show BankOp.arm op = 78 by rcases mode with rfl | rfl <;> rfl] at hit
+  rw [show BankOp.arm op = 98 by rcases mode with rfl | rfl <;> rfl] at hit
   rw [popBody mode]
   have next := code.beginPop layout image hit live small room data.row
   by_cases empty : bank.values.length = 0

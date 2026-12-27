@@ -27,11 +27,11 @@ variable {front : Bool} {len : Nat}
 structure EditPaid (e : Main) (v u : Registers) (pc : Nat) (a : RAM)
     (id : Nat) (front : Bool) (age p len : Nat) : Prop extends BankOp.Frame e.domain v u pc a where
   pool : u 8 = poolBase e.v
-  descriptor : u 9 = poolBase e.v+24 * id
-  offset : front = false → u 18 = age
+  descriptor : u (BankOp.rowReg front) = poolBase e.v+24 * id
+  offset : front = false → u 9 = age
   size : front = false → u 14 = len
-  ptr : readLE a 8 (BankOp.base v+16) = p
-  length : readLE a 8 (BankOp.base v+24) = len
+  ptr : readLE a 8 (BankOp.base v+8) = p
+  length : readLE a 8 (BankOp.base v+16) = len
 
 theorem WriteState.editPay
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
@@ -81,7 +81,8 @@ theorem WriteState.editPay
       read_same _ _ fun i lo hi =>
         (receipt_outside _ _ _ _ (by omega)).trans (BankOp.span.keep (by omega))
     refine ⟨a,u,_,paid,flags,after,⟨frame,(held 8 rfl).trans current.deques,
-      (held 9 rfl).trans current.descriptor,fun h => (held 18 rfl).trans (current.offset h),?_,?_,?_⟩,step⟩
+      (held (BankOp.rowReg front) (by cases front <;> rfl)).trans current.descriptor,
+      fun h => (held 9 rfl).trans (current.offset h),?_,?_,?_⟩,step⟩
     · intro replace
       subst front
       exact sizeEq.trans current.size

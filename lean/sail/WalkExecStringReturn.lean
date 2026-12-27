@@ -1,4 +1,5 @@
 import WalkExecStringTable
+import WalkExecVerifyMemory
 import WalkExecControlCode
 
 /-! A failed string debit leaves the meter untouched. A writer return
@@ -19,7 +20,7 @@ variable {policy count : Nat} {program : List UInt8} {cur : Suspended} {fs : Lis
 
 private theorem WalkCaller.stringStatus (saved : WalkCaller domain v w t caller pc m site owner)
     (exit : ScanExit text start) (kept : Preserved t u)
-    (hit : Link.AtPC text domain s fuel (start+545) u m) :
+    (hit : Link.AtPC text domain s fuel (start+437) u m) :
     AtStatus text domain s v caller pc m site owner (stepStatus (u 10)) := by
   have frame := saved.inner.keep (t := u) (a := m) (fun i _ q => kept i q) (fun _ _ _ => rfl)
   obtain ⟨_, _, same, value, out⟩ := exit.packed hit frame
@@ -29,20 +30,20 @@ private theorem WalkCaller.stringStatus (saved : WalkCaller domain v w t caller 
 
 theorem WalkCaller.stringReturn (saved : WalkCaller domain v w t caller pc m site owner)
     (code : StringCode (loadLinked text 0) start writer) (exit : ScanExit text start)
-    (kept : Preserved t u) (hit : Link.AtPC text domain s fuel (start+439) u m) :
+    (kept : Preserved t u) (hit : Link.AtPC text domain s fuel (start+350) u m) :
     AtStatus text domain s v caller pc m site owner (stepStatus (u 10)) :=
   saved.stringStatus exit kept (hit.then_tail exit.image (by decide) (code.back u))
 
 theorem WalkCaller.stringShort (saved : WalkCaller domain v w t caller pc m site owner)
     (constant : ConstantCode text start policy) (exit : ScanExit text start)
     (finish : ExecFinish text site start) (writes : VisitWrites v m z) {left : Nat}
-    (hit : Link.AtPC text domain s fuel (start+530) (stringTest rv t left) m) :
+    (hit : Link.AtPC text domain s fuel (start+63) (stringTest rv t left) m) :
     FailedRange text domain s v caller pc z site owner := by
   obtain ⟨_, _, read⟩ := constant.read
   have next := hit.then_tail exit.image (by decide) (read.code.fail rv _)
   have kept : Preserved t (put (stringTest rv t left) 10 (rv.plus 0 0)) := by
     unfold stringTest
-    iterate 2 refine Preserved.trans ?_ (.put_reg _ _ _ rfl)
+    iterate 3 refine Preserved.trans ?_ (.put_reg _ _ _ rfl)
     exact .put_reg _ _ _ rfl
   have status : AtStatus text domain s v caller pc m site owner 0 :=
     saved.stringStatus exit kept next

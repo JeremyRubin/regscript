@@ -19,7 +19,7 @@ variable {domain : Nat → Prop} {s : Cpu} {v w t : Registers} {m : RAM}
 private theorem Control.begin (code : Control (loadLinked text 0) start)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+entry mode) w m) :
     if w 15 = 0 then
-      ∃ n, Link.AtPC text domain s n (start+809) (put w 14 0) m
+      ∃ n, Link.AtPC text domain s n (start+589) (put w 14 0) m
     else
       ∃ n, Link.AtPC text domain s n (start+entry mode+2) (put w (accumulator mode) 0) m := by
   by_cases maximum : mode = .linf

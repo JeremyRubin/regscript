@@ -37,7 +37,7 @@ private theorem equal (b : UInt8) (bound : id < 256) :
 
 theorem Reader.compare (r : Reader text start site byte take word cursor)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+62) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+575))
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+423))
     (input : OperandReader (v 12) p len a bs)
     (got : readLE a 4 (layout.bottom v+4) = b.toNat) (want : readLE a 1 (layout.bottom v+15) = id) :
     Step text domain s v pc p len m wire (if b = id.toUInt8 then some bs else none) := by
@@ -66,7 +66,7 @@ theorem Reader.compare (r : Reader text start site byte take word cursor)
 
 theorem Reader.lookup (r : Reader text start site byte take word cursor)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel cursor w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+575))
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+423))
     (fields : Bindings domain v m d banks) (input : OperandReader (v 12) p len a bs)
     (pool : w 10 = d) (src : w 11 = rv.signed 32 selector)
     (out : w 13 = layout.bottom v+4) (skip : w 14 = 0) (back : w 1 = address (site+61))
@@ -74,13 +74,13 @@ theorem Reader.lookup (r : Reader text start site byte take word cursor)
     Step text domain s v pc p len m wire
       (if selector ≠ 0 ∧ banks[(selector-1)/2]? = some id.toUInt8 then some bs else none) := by
   by_cases nz : selector ≠ 0
-  · obtain ⟨live, step⟩ := r.count hit n fields pool src nz
+  · obtain ⟨live, savedPool, step⟩ := r.count hit n fields pool src nz
     by_cases valid : selector ≤ 2*banks.length
     · rw [if_pos valid] at step
       have inside : (selector-1)/2 < banks.length := by omega
       let b := banks[(selector-1)/2]
       have found : banks[(selector-1)/2]? = some b := List.getElem?_eq_getElem inside
-      obtain ⟨t, active, next⟩ := r.bind h step live fields pool src out skip back nz valid found
+      obtain ⟨t, active, next⟩ := r.bind h step live fields savedPool src out skip back nz valid found
       have := h.reader
       have := h.bytes
       obtain ⟨_, _, _⟩ := scratch h

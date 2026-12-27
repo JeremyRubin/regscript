@@ -30,7 +30,7 @@ structure Code (code : List Insn) (policy putBool : Nat) : Prop where
 
 theorem Code.run (code : Code (loadLinked text 0) policy putBool)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+552) w m)
+    (hit : Link.AtPC text domain s fuel (policy+454) w m)
     (live : Active domain v w pc m) (state : VerifyMachine domain v m work)
     (keySpan : Pair.Span domain v m 16 key pk) (keySafe : Pair.Retained v key pk)
     (sigSpan : Pair.Span domain v m 560 sig signature) (sigSafe : Pair.Retained v sig signature)

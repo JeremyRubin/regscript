@@ -26,21 +26,15 @@ variable {p n start owner storage : Nat}
 variable {l : Site} {b id arity : UInt8} {mask dirty index backPC reader take writePC cell : Nat}
   {calls : UInt32} {cur : Suspended} {fs : List Suspended} {live : RoutineDepth.Frames}
 
-structure RegisterFields (v : Registers) (m : RAM) (workspace width : Nat) : Prop where
-  pool : readLE m 8 (v 10+352) = poolBase v
-  shadow : readLE m 8 (v 2+10048) = v 2+10560
-  pointer : readLE m 8 (v 10) = workspace
-  size : readLE m 4 (workspace+4056) = width
-
 structure RegisterSpace (domain : Nat → Prop) (v : Registers) (workspace width : Nat) : Prop
     extends WriteSpace domain v where
-  roomEnd : workspace+(4080+15*width) ≤ 2^64
-  mapped : Mapped domain (4080+15*width) workspace
-  away : OutsideWrite v workspace (4080+15*width)
+  roomEnd : workspace+(3080+15*width) ≤ 2^64
+  mapped : Mapped domain (3080+15*width) workspace
+  away : OutsideWrite v workspace (3080+15*width)
   bound : 0 < width ∧ width ≤ 520
 
 theorem ArenaSpace.registerSpace (arena : ArenaSpace domain v workspace slots width)
-    (space : WriteSpace domain v) (safe : OutsideWrite v workspace (4080+15*width)) :
+    (space : WriteSpace domain v) (safe : OutsideWrite v workspace (3080+15*width)) :
     RegisterSpace domain v workspace width := by
   have room := arena.room
   unfold workspaceSize at room
@@ -48,7 +42,7 @@ theorem ArenaSpace.registerSpace (arena : ArenaSpace domain v workspace slots wi
 
 theorem RegisterFields.residentTarget (fields : RegisterFields v m workspace width)
     (entry : DequeCaller domain v caller pc) (top : t 2 ≤ v 2)
-    (region : CellWrite.Region domain t workspace (4080+15*width))
+    (region : CellWrite.Region domain t workspace (3080+15*width))
     (bound : 0 < width ∧ width ≤ 520) :
     CellWrite.Resident domain t m (v 10) workspace width := by
   have := entry.top

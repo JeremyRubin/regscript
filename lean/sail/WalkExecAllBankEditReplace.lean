@@ -27,7 +27,7 @@ theorem WriteState.replaceSlot
     (code : BankOp.EditCode (loadLinked e.text 0) start entry store)
     (caller : SliceCaller e v pc op m) (found : st.banks[id]? = some bank)
     (paid : EditPaid e v w pc m id false age p xs.length)
-    (hit : Link.AtPC e.text e.domain s fuel (start+352) w m)
+    (hit : Link.AtPC e.text e.domain s fuel (start+59) w m)
     (valid : age < bank.values.length)
     (source : SourceOp.Borrow e.domain m p xs) (region : CellRegion e p xs) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s

@@ -1,8 +1,8 @@
 import PolicyDataWrite
 
-/-! Establish all write_cell inputs from the incoming policy memory.
-  The mask is in the deque, before the reader. The workspace and
-  source span must survive the extra 64-byte write_cell frame. -/
+/-! Read the preservation mask from the deque before the reader.
+  The workspace and source span must lie outside rs_write_value's
+  48-byte frame. -/
 namespace RegScript.RV64.SailProof.PolicyOp.Move
 
 noncomputable section
@@ -20,18 +20,18 @@ variable {workspace width d mask : Nat}
 
 structure Workspace (domain : Nat → Prop) (v : Registers) (m : RAM)
     (d mask workspace width : Nat) : Prop where
-  room : 64 ≤ base v
-  stack : Mapped domain 64 (base v-64)
-  pool : readLE m 8 (v 10+352) = d
+  room : 48 ≤ base v
+  stack : Mapped domain 48 (base v-48)
+  pool : readLE m 8 (v 10+344) = d
   location : v 2 ≤ d+1872 ∧ d+1874 ≤ v 11
   mapped : Mapped domain 2 (d+1872)
   preserve : readLE m 2 (d+1872) = mask
   pointer : readLE m 8 (v 10) = workspace
-  limit : workspace+(4080+15*width) ≤ 2^64
-  storage : Mapped domain (4080+15*width) workspace
-  gap : workspace+(4080+15*width) ≤ base v-64 ∨
-    v 11+24 ≤ workspace ∧ (workspace+(4080+15*width) ≤ v 10 ∨ v 10+360 ≤ workspace)
-  size : readLE m 4 (workspace+4056) = width
+  limit : workspace+(3080+15*width) ≤ 2^64
+  storage : Mapped domain (3080+15*width) workspace
+  gap : workspace+(3080+15*width) ≤ base v-48 ∨
+    v 11+24 ≤ workspace ∧ (workspace+(3080+15*width) ≤ v 10 ∨ v 10+352 ≤ workspace)
+  size : readLE m 4 (workspace+3076) = width
   positive : 0 < width
   bound : width ≤ 520
 
@@ -56,7 +56,7 @@ theorem Workspace.request {input : List UInt8}
     (hit : Link.AtPC text domain s fuel cell w (charged v m len input work p bs.length))
     (small : v 13 < 15) (fits : bs.length ≤ width) :
     let z := charged v m len input work p bs.length
-    CellWrite.Request domain w (policy+843) z (v 10) d (v 13) p bs.length mask ∧
+    CellWrite.Request domain w (policy+700) z (v 10) d (v 13) p bs.length mask ∧
       CellWrite.Resident domain w z (v 10) workspace width := by
   have := arg.stack.top
   have := ws.location
@@ -66,7 +66,7 @@ theorem Workspace.request {input : List UInt8}
   have := data.above
   have := ws.bound
   have pool : d ≠ 0 := ws.pool ▸ data.packed
-  have high : ∀ i, v 10 ≤ i → i < v 10+360 → i < v 10+16 ∨ v 10+24 ≤ i →
+  have high : ∀ i, v 10 ≤ i → i < v 10+352 → i < v 10+16 ∨ v 10+24 ≤ i →
       charged v m len input work p bs.length i = m i :=
     fun _ _ _ safe => charged.keep arg.stack (by omega) (by omega) safe
   refine ⟨⟨arg.cellStack hit ws.room ws.stack, arg.machine, arg.dest, arg.ptr, arg.len, small,
@@ -92,12 +92,12 @@ theorem AtSpan.residentCopy {input : List UInt8}
     (data : VerifyMachine domain v m work) (below : v 11+24 ≤ v 10)
     (small : v 13 < 15) (fits : bs.length ≤ width)
     (ordinary : 2 ^ v 13 &&& mask = 0)
-    (away : bs.length ≠ 0 → p+bs.length ≤ base v-64 ∨ base v ≤ p)
+    (away : bs.length ≠ 0 → p+bs.length ≤ base v-48 ∨ base v ≤ p)
     (enough : VM.units bs.length ≤ work.remaining.toNat) :
     ∃ w, w 2 = base v ∧
       let z := charged v m len input work p bs.length
       let final := CellWrite.residentRAM (CellWrite.saved w z) workspace width (v 13) p bs.length
-      Link.ThroughMoves text domain (Copied text domain v pc final (workspace+2016+2*v 13)
+      Link.ThroughMoves text domain (Copied text domain v pc final (workspace+1036+2*v 13)
         (CellWrite.residentPtr workspace width (v 13)) bs) s := by
   unfold AtSpan at span
   dsimp only at span
@@ -123,12 +123,12 @@ theorem AtSpan.resident {input : List UInt8}
     (data : VerifyMachine domain v m work) (below : v 11+24 ≤ v 10)
     (small : v 13 < 15) (fits : bs.length ≤ width)
     (ordinary : 2 ^ v 13 &&& mask = 0)
-    (away : p+bs.length ≤ base v-64 ∨ base v ≤ p)
+    (away : p+bs.length ≤ base v-48 ∨ base v ≤ p)
     (enough : VM.units bs.length ≤ work.remaining.toNat) :
     ∃ w, w 2 = base v ∧
       let z := charged v m len input work p bs.length
       let final := CellWrite.residentRAM (CellWrite.saved w z) workspace width (v 13) p bs.length
-      Link.ThroughMoves text domain (Copied text domain v pc final (workspace+2016+2*v 13)
+      Link.ThroughMoves text domain (Copied text domain v pc final (workspace+1036+2*v 13)
         (CellWrite.residentPtr workspace width (v 13)) bs) s :=
   span.residentCopy code layout store image ws data below small fits ordinary (fun _ => away) enough
 

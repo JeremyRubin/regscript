@@ -81,7 +81,7 @@ theorem ServicePaidStep.dispatch {α : Type} {f : ReleaseControl.Frame}
     exact Link.ThroughServices.done (h.reject failed)
   rename_i funded
   obtain ⟨w, z, op, writes, frames⟩ := active.1.paid headers entry h.walk.2 h.head
-    (frameFacts (v := e.v) read normal).1 funded
+    (frameFacts read normal).1 funded
   exact step ⟨h, data, funded, op, writes, frames⟩
 
 end

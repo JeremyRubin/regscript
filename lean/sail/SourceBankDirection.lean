@@ -19,8 +19,8 @@ variable {banks : List ReleaseMachine.Bank} {b : ReleaseDirectory.Bank}
   {row i : Nat}
 
 private theorem checkAge (code : BankCode (loadLinked text 0) source) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (source+135) w m)
-    (fields : Descriptor v w pool row) (n : w 11 = count) (k : w 10 = age)
+    (hit : Link.AtPC text domain s fuel (source+133) w m)
+    (fields : Descriptor true v w pool row) (n : w 14 = count) (k : w 10 = age)
     (live : age < count) : AgeAt text domain s v m pool row source count age true := by
   have step := code.age rv w
   rw [n, k, if_neg (by omega)] at step
@@ -28,9 +28,9 @@ private theorem checkAge (code : BankCode (loadLinked text 0) source) (image : L
 
 private theorem reverseStep (code : BankCode (loadLinked text 0) source)
     (op : Alu) (w : Registers) :
-    runSegment (loadLinked text 0) op 2 (source+133) w =
-      .tail (address (source+135)) (put (put w 10 (op.xor (w 10) (2^64-1))) 10
-        (op.addWord (w 11) (op.xor (w 10) (2^64-1)))) :=
+    runSegment (loadLinked text 0) op 2 (source+131) w =
+      .tail (address (source+133)) (put (put w 10 (op.xor (w 10) (2^64-1))) 10
+        (op.addWord (w 14) (op.xor (w 10) (2^64-1)))) :=
   code.reverse op w
 
 theorem BankCode.loopSlot (code : BankCode (loadLinked text 0) source) (image : Link.Image text)
@@ -40,7 +40,7 @@ theorem BankCode.loopSlot (code : BankCode (loadLinked text 0) source) (image : 
     ReadySlot text domain s v m source row arena lengths (position mode count i) := by
   obtain ⟨_, w, fields, index, n, modeEq, entry⟩ := hit
   let t := put w 16 (rv.plus 0 6)
-  have kept : Descriptor v t pool row :=
+  have kept : Descriptor true v t pool row :=
     ⟨fields.saved.trans (.put_reg _ _ _ rfl), fields.base, fields.dest, fields.descriptor⟩
   have step := code.direction rv w
   dsimp only at step
@@ -55,11 +55,11 @@ theorem BankCode.loopSlot (code : BankCode (loadLinked text 0) source) (image : 
   rw [if_neg (by decide)] at step
   have start := entry.then_tail image (by decide) step
   have rev := reverseStep code rv t
-  rw [show t 10 = i from index, show t 11 = count from n, newestWord small live] at rev
+  rw [show t 10 = i from index, show t 14 = count from n, newestWord small live] at rev
   have after := start.then_tail image (by decide) rev
   have bound : count - 1 - i < count := by omega
   have ready := checkAge (age := count - 1 - i) code image after
-    (show Descriptor v _ pool row from
+    (show Descriptor true v _ pool row from
       ⟨(kept.saved.trans (.put_reg _ 10 _ rfl)).trans (.put_reg _ 10 _ rfl),
         fields.base, fields.dest, fields.descriptor⟩) n rfl bound
   have result := code.toSlot image ready memory small bound

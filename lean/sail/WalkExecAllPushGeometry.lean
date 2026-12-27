@@ -52,7 +52,7 @@ theorem bankGeometry {id i : Nat}
     Nat.le_trans (data.slotBound size) limit
   have location (write : PushOp.fixedWidth lengths b ≠ 1) :
       (storage ≤ header lengths i dest ∧ header lengths i dest+2 ≤ storage+storageBytes e.dir) ∨
-      (e.workspace+2046 ≤ header lengths i dest ∧ header lengths i dest+2 ≤ e.workspace+4046) := by
+      (e.workspace+1066 ≤ header lengths i dest ∧ header lengths i dest+2 ≤ e.workspace+3066) := by
     by_cases side : lengths = 0
     · have variableWidth : b.stride ≠ b.width := by
         intro same
@@ -70,7 +70,7 @@ theorem bankGeometry {id i : Nat}
     rw [header, if_neg side]
     omega
   have outside (k : Nat) (out : k < storage ∨ storage+storageBytes e.dir ≤ k)
-      (side : k < e.workspace+2046 ∨ e.workspace+4046 ≤ k) :
+      (side : k < e.workspace+1066 ∨ e.workspace+3066 ≤ k) :
       PushOp.Outside b lengths i dest xs.length k := by
     refine ⟨?_, by omega⟩
     by_cases fixed : PushOp.fixedWidth lengths b = 1

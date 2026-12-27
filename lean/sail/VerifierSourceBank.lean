@@ -13,7 +13,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem source_banks : SourceOp.BankCode code 4268 := by
+theorem source_banks : SourceOp.BankCode code 3281 := by
   constructor <;> intros <;> rfl
 
 end

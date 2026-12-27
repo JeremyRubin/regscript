@@ -25,12 +25,12 @@ variable {k : Scope} {pos cursor pc fuel start entry store ret fwd age reg : Nat
   {op : UInt8} {effects : ReleaseControl.Effects State} {defs : List Routine}
 
 structure StorePreserved (e : Main) (v : Registers) (id : Nat) (a z m : RAM) : Prop where
-  frame : ∀ j, BankOp.base v+40 ≤ j → j < v 2 → a j = z j
+  frame : ∀ j, BankOp.base v+32 ≤ j → j < v 2 → a j = z j
   caller : WalkSpills e.v a m
   row : ∀ j, poolBase e.v+24 * id ≤ j → j < poolBase e.v+24 * id+24 → a j = z j
 
 private theorem storePreserved
-    (sp : v 2+80 = e.v 2) (small : id < 64)
+    (sp : v 2+112 = e.v 2) (small : id < 64)
     (changed : ∀ j, j < poolBase e.v+24 * id+8 ∨ poolBase e.v+24 * id+12 ≤ j → z j = m j)
     (same : ∀ j, BankOp.base v ≤ j → j < e.v 2+22576 → a j = z j) :
     StorePreserved e v id a z m := by
@@ -43,7 +43,7 @@ private theorem storePreserved
   exact same j (by omega) (by omega)
 
 private theorem BankTouch.saved
-    (sp : u 2+176 = e.v 2) (room : 16 ≤ u 2)
+    (sp : u 2+208 = e.v 2) (room : 16 ≤ u 2)
     (changed : ∀ j, j < poolBase e.v+24 * id+8 ∨ poolBase e.v+24 * id+12 ≤ j → z j = m j) :
     BankTouch e.v id (PushOp.saved u z) m := by
   intro j away row
@@ -66,7 +66,7 @@ private theorem editStack
     (caller : SliceCaller e v pc op m)
     (call : BankOp.EditCall e.text e.domain s v u pc store ret z (poolBase e.v)
       (poolBase e.v+24 * id) fwd p xs.length) :
-    u 2+176 = e.v 2 ∧ PushOp.Stack e.domain u ret := by
+    u 2+208 = e.v 2 ∧ PushOp.Stack e.domain u ret := by
   have := caller.sp
   have := call.stack.top
   have := call.sp
@@ -78,7 +78,7 @@ private theorem editStack
 
 private theorem editTarget
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
-    (small : id < 64) (sp : u 2+176 = e.v 2)
+    (small : id < 64) (sp : u 2+208 = e.v 2)
     (stack : PushOp.Stack e.domain u ret)
     (safe : PushProtected e lengths i (SourceOp.slotPtr storage b i) xs.length b)
     (region : CellRegion e p xs) (source : SourceOp.Borrow e.domain m p xs)

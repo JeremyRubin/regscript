@@ -48,7 +48,7 @@ def Found (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
 theorem Code.enter (code : Code (loadLinked text 0) l helper)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel (l.start+62) w m)
     (active : Active domain v pc d w m) (stack : Mapped domain 176 (base v))
-    (slot : Field domain v 8 (v 10+352)) (pool : readLE m 8 (v 10+352) = d)
+    (slot : Field domain v 8 (v 10+344)) (pool : readLE m 8 (v 10+344) = d)
     (selected : readLE m 4 (base v+44) = id) (distance : readLE m 8 (base v+32) = age)
     (small : id < 64) :
     ∃ t, Live domain v t pc l m d (w 22) (w 26) ∧ t 10 = d ∧ t 11 = id ∧ t 12 = age ∧
@@ -61,7 +61,7 @@ theorem Code.enter (code : Code (loadLinked text 0) l helper)
   have ready : Link.AtPC text domain s (fuel+4) (l.start+66) u m := by
     apply hit.then_segment image (by decide)
     rw [code.setup, active.machine, active.sp,
-      show rv.plus (v 10) 352 = v 10+352 from Nat.mod_eq_of_lt (by omega),
+      show rv.plus (v 10) 344 = v 10+344 from Nat.mod_eq_of_lt (by omega),
       show rv.plus (base v) 44 = base v+44 from Nat.mod_eq_of_lt (by omega),
       show rv.plus (base v) 32 = base v+32 from Nat.mod_eq_of_lt (by omega),
       show rv.plus (base v) 48 = base v+48 from Nat.mod_eq_of_lt (by omega)]

@@ -69,7 +69,7 @@ theorem AtArguments.literals
     (capacity : width = 520 ∨ ∀ value ∈ values, value.length ≤ width) :
     ∃ w t, WalkCaller domain v w t caller pc m site owner ∧ DirectCall v (callee start t) start b ∧
       Link.ThroughMoves text domain
-        (ArgPost text domain l v (callee start t) (start+367) m workspace width
+        (ArgPost text domain l v (callee start t) (start+277) m workspace width
           (caller 11+cur.first) cur.len id arity work calls 0 rest
           (loadArgs effects banks (values.map Arg.literal) 0 st)) s := by
   obtain ⟨state, _, w, t, _, saved, call, first⟩ := args

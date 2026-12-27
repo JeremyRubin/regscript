@@ -36,10 +36,10 @@ theorem BaseHandler.timelockRead
       EffectCall e.v t e.start kind ∧ WalkSpills e.v m z ∧ ReadStep e.v m a ∧
       WriteState e lengths storage k (pos+1+1) rest (dispatchState st) m
         (Batch.unitCost work) (calls+1) cursor ∧
-      PolicyOp.Active e.domain t u (e.start+538) m ∧
+      PolicyOp.Active e.domain t u (e.start+430) m ∧
       PolicyOp.VerifyMachine e.domain t m (Batch.unitCost work) ∧
       PolicyOp.Pair.Span e.domain t m 16 p xs ∧ PolicyOp.Pair.Retained t p xs ∧
-      Link.AtPC e.text e.domain s fuel (policy+111) u m := by
+      Link.AtPC e.text e.domain s fuel (policy+91) u m := by
   obtain ⟨_, _, _, t, caller, call, stack, state, input, hit⟩ := initial
   have entry := handler.ctrl.entry
   have machine := call.verifyMachine entry state.budget
@@ -63,7 +63,8 @@ theorem BaseHandler.timelockRead
   have read : ReadStep e.v m a := fun i area pos fee =>
     (step i area pos fee).trans (paid.writes i (by omega) pos fee)
   cases value : SourceOp.value st.registers st.banks k.ids.head? sel <;> rw [value] at result
-  · exact paid.policyReject handler.control caller held.spills step result
+  · exact paid.policyReject handler.control step
+      (caller.verifyStatus handler.control.effect held.spills result)
   obtain ⟨fuel, u, p, active, budget, tail, span, kept, next⟩ := result
   refine ⟨t, m, u, fuel, p, caller, call, held.spills, read, ?_, active, budget, span, kept, next⟩
   have free : bodyCost (Batch.unitCost work) 0 = Batch.unitCost work := by simp [bodyCost]

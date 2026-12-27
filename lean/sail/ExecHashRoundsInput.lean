@@ -82,7 +82,7 @@ theorem Current.invoke (h : Setup domain svc v pc table m parts seed)
     let bytes := digest svc v parts i value
     Link.ThroughServices text domain svc (fun back => ∃ t z, Active domain v t pc z i ∧
       Link.outputRAM (nextRAM v a i) (base v) 32 bytes z ∧
-      Link.AtPC text domain back 1 (if bytes.length = 32 then helper+42 else helper+52) t z) s := by
+      Link.AtPC text domain back 1 (if bytes.length = 32 then helper+41 else helper+51) t z) s := by
   have := h.stop
   have := h.above
   have safe := h.safe

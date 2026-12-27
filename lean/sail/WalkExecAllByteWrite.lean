@@ -24,7 +24,7 @@ variable {e : Main} {k : Scope} {st : State} {s : Cpu} {w : Registers}
 theorem Paid.byteWrite
     (paid : Paid e (invariant e (Cells e lengths storage)) k pos b (VM.CPolicyBytes.args kind l r ++ rest)
       st s a z work calls cursor w)
-    (origin : e.addr = 0x1b078)
+    (origin : e.addr = 0x19188)
     (code : ControlCode e.text e.bytes e.addr e.site e.start site policy take reader)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
@@ -58,7 +58,8 @@ theorem Paid.byteWrite
       origin code entry space move write saved call kept changed charged fits enough
       (result.write writerCode move.move.handler move.image)
   rw [if_pos (by omega)] at result
-  exact Link.ThroughMemory.done (paid.policyReject code saved spills read result)
+  exact Link.ThroughMemory.done (paid.policyReject code read
+    (saved.packedPolicyStatus code.effect spills result))
 
 end
 

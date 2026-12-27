@@ -148,10 +148,10 @@ structure Setup (domain : Nat → Prop) (v caller : Registers) (pc : Nat)
   stack : MoveSpace domain v (caller 11) program.length rodata.length workspace width
   gap : workspace+workspaceSize slots width ≤ v 2-execStackDepth ∨ v 2+22576 ≤ workspace
   capacity : workspace+workspaceSize slots width < 2^64
-  programLength : readLE initial 8 (v 10+88) = program.length
+  programLength : readLE initial 8 (v 10+80) = program.length
 
 theorem Setup.endPtr (env : Setup domain v caller pc program workspace slots width initial work) :
-    workspace+(4080+15*width) < 2^64 :=
+    workspace+(3080+15*width) < 2^64 :=
   Nat.lt_of_le_of_lt (Nat.add_le_add_left (Nat.le_add_right _ _) _) env.capacity
 
 theorem Setup.args (env : Setup domain v caller pc program workspace slots width initial work) :
@@ -168,7 +168,7 @@ theorem Setup.constantArgs (env : Setup domain v caller pc program workspace slo
     ArgSpace domain v workspace width dataAddress rodata.length := by
   have := env.stack.rom
   exact env.arena.argSpace env.args.toWriteSpace env.args.away (by decide)
-    (by unfold OutsideWrite; change 0x1b078 + rodata.length ≤ _ ∨ _ ≤ 0x1b078; omega)
+    (by unfold OutsideWrite; change 0x19188 + rodata.length ≤ _ ∨ _ ≤ 0x19188; omega)
     env.input.constants env.apart.rom
 
 variable {act : Activation}
@@ -177,19 +177,19 @@ theorem Setup.handlers
     (env : Setup domain v caller pc program workspace slots width initial work)
     (resident : width = 520) :
     let e := releaseAt domain v caller pc owner program dir workspace width length initial work act
-    BaseHandler e lengths storage slots batchId 6361 3198 batchId.reader releaseBaseSites 4027 4435 ∧
-      StepWriter e lengths storage 4027 := by
+    BaseHandler e lengths storage slots batchId 4778 2216 batchId.reader releaseBaseSites 3006 3018 ∧
+      StepWriter e lengths storage 3006 := by
   intro e
   have linked := verifier_replay
   have entry := env.input.toDequeCaller
   have ctrl : Control e (Cells e lengths storage) :=
     Cells.control entry env.arena env.gap env.endPtr env.stack
-  have step : StepWriter e lengths storage 4027 :=
+  have step : StepWriter e lengths storage 3006 :=
     StepWriter.run (e := e) linked.linked.store push_route push_code linked.control.driver.image
       entry env.stack env.arena env.apart env.gap rfl resident
-  have rom : 0x1b3cc ≤ 0x1b078+rodata.length := by decide +kernel
-  have base : BaseHandler e lengths storage slots batchId 6361 3198 batchId.reader
-      releaseBaseSites 4027 4435 :=
+  have rom : 0x194dc ≤ 0x19188+rodata.length := by decide +kernel
+  have base : BaseHandler e lengths storage slots batchId 4778 2216 batchId.reader
+      releaseBaseSites 3006 3018 :=
     ⟨ctrl, rfl, linked.control, releaseBaseLinks.reads, linked.linked, linked.access,
       env.stack, env.arena, env.gap, env.endPtr, rom⟩
   exact ⟨base,step⟩
@@ -217,11 +217,11 @@ theorem Setup.core
   obtain ⟨base,step⟩ := env.handlers (act := act) (owner := owner) (dir := dir) (length := length)
     (lengths := lengths) (storage := storage) resident
   have ctrl : Control e (Cells e lengths storage) := base.ctrl
-  have rom : 0x1b3cc ≤ 0x1b078+rodata.length := base.rom
-  have write : ValueWriter e lengths storage effects defs 4027 :=
+  have rom : 0x194dc ≤ 0x19188+rodata.length := base.rom
+  have write : ValueWriter e lengths storage effects defs 3006 :=
     step.value linked.control entry env.stack env.arena
-  have slice : SliceHandler e lengths storage slots effects batchId 6361 3198 batchId.reader
-      releaseBaseSites.slice 4423 4268 4027 4435 :=
+  have slice : SliceHandler e lengths storage slots effects batchId 4778 2216 batchId.reader
+      releaseBaseSites.slice 3450 3281 3006 3018 :=
     ⟨ctrl, rfl, linked.control,
       ⟨⟨slice_entry_code, take_leaf, slice_decode_code, slice_charge_code⟩,
         slice_source_code, slice_range_code, slice_pad_code, slice_bits_code, slice_write_code⟩,
@@ -230,7 +230,7 @@ theorem Setup.core
   refine ⟨?_, ⟨base.read read_stream_code digits_write_code step reads,
     base.joinBits join_bits_read join_bits_words join_bits_shift_code
       write_uint_code step joinBits,
-    base.join (start := 4734) ⟨segment_count, segment_layout, segment_charge, segment_select,
+    base.join (start := 3474) ⟨segment_count, segment_layout, segment_charge, segment_select,
       segment_plural, segment_single⟩ join_code digits_write_code step join,
     base.digits ⟨digits_read_code, digits_charge_code, digits_bits_code,
     digits_write_code⟩ step digits,
@@ -290,7 +290,7 @@ theorem Setup.core
         product_accumulate_code, product_write_code⟩
       linked.linked linked.access env.stack env.arena products step family target route
   intro k pos b args rest route family read shape
-  have body : ConstantBody e (Cells e lengths storage) effects defs 6361 k pos b args rest := by
+  have body : ConstantBody e (Cells e lengths storage) effects defs 4778 k pos b args rest := by
     cases shape with
     | special id valid =>
       exact ConstantBody.string (e := e) (defs := defs) (k := k) (pos := pos) (rest := rest)
@@ -333,14 +333,14 @@ theorem Setup.bankBody
     (env : Setup domain v caller pc program workspace slots width initial work)
     (resident : width = 520) (model : BankEffects effects) :
     BankBody (releaseAt domain v caller pc owner program dir workspace width length initial work act)
-      lengths storage effects defs 3453 := by
+      lengths storage effects defs 2437 := by
   let e := releaseAt domain v caller pc owner program dir workspace width length initial work act
   obtain ⟨base, write⟩ := env.handlers (act := act) (owner := owner) (dir := dir) (length := length)
     (lengths := lengths) (storage := storage) resident
-  have branches : BankBranches e lengths storage 3453 effects defs := by
+  have branches : BankBranches e lengths storage 2437 effects defs := by
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · exact base.bankIndexed bank_layout bank_age_decode bank_age_store bank_age_word
-        bank_age_ordinal bank_age_register bank_cursor_call bank_cursor uleb_leaf env.apart
+        bank_age_ordinal bank_age_register bank_cursor_call uleb_leaf env.apart
         (.inl rfl) (base.bankRead bank_layout bank_read bank_write write)
     · exact base.bankPush env.apart bank_layout bank_resident bank_push push_code (.inl rfl)
     · exact base.bankPush env.apart bank_layout bank_resident bank_push push_code (.inr rfl)
@@ -348,7 +348,7 @@ theorem Setup.bankBody
     · exact base.bankPop bank_layout bank_pop bank_write write (.inr rfl)
     · exact base.bankCount bank_layout bank_count bank_write write
     · exact base.bankIndexed bank_layout bank_age_decode bank_age_store bank_age_word
-        bank_age_ordinal bank_age_register bank_cursor_call bank_cursor uleb_leaf env.apart
+        bank_age_ordinal bank_age_register bank_cursor_call uleb_leaf env.apart
         (.inr rfl) (base.bankReplace env.apart bank_layout bank_edit)
     exact base.bankPushFront env.apart bank_layout bank_edit
   intro k pos b kind bs id age rest st s a z work calls cursor w m _ dst range read paid before initial
@@ -381,7 +381,7 @@ theorem Setup.steps
     Steps svc (e.model (invariant e (Cells e lengths storage)) effects defs) := by
   intro e
   have calls : CallBody svc e lengths storage effects defs batchId :=
-    CallBody.ofRoutines (e := e) (l := batchId) (cursorPC := 3378) (helper := 3331)
+    CallBody.ofRoutines (e := e) (l := batchId) (cursorPC := 2396) (helper := 2349)
       env.input.toDequeCaller env.args env.constantArgs env.arena
       verifier_replay.control batch_writers batch_arguments batch_cursor bank_cursor batch_peek
       verifier_replay.invoke verifier_replay.execute decision parsed ready meter.unit records resident routines
@@ -423,7 +423,7 @@ theorem Setup.sources
     (room : origin + length < 2^64)
     (safe : StreamSafe v workspace width origin length)
     (separate : length ≠ 0 → AwayFromWorkspace workspace slots width origin length)
-    (curve : Link.Curve domain initial (v 10+328) (.named 1))
+    (curve : Link.Curve domain initial (v 10+320) (.named 1))
     (cache : SighashCache domain v initial SighashCache.empty)
     (rules : ∀ owner lengths storage defs,
       definitionsUsing frame dir = some (.ready defs) →

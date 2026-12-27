@@ -15,15 +15,15 @@ variable {domain : Nat → Prop} {s : Cpu} {v w : Registers} {m : RAM}
 
 theorem CheckCode.run (code : CheckCode (loadLinked text 0) policy)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+812) w m)
+    (hit : Link.AtPC text domain s fuel (policy+669) w m)
     (frame : Frame domain v w pc m) (input : Input domain m table ctx)
     (ptr : w 11 = table) (value : w 12 = amount) (op : w 18 = kind.toNat)
     (valid : kind = 0x11 ∨ kind = 0x12 ∨ kind = 0x1c ∨ kind = 0x1d) :
     ∃ n u, Frame domain v u pc m ∧ u 10 = (allows ctx kind amount).toNat ∧
-      Link.AtPC text domain s n (policy+988) u m := by
+      Link.AtPC text domain s n (policy+855) u m := by
   let t := startSequence rv w ctx.sequence.toNat
   have first : Link.AtPC text domain s (fuel+4)
-      (if 27 < kind.toNat then policy+855 else policy+816) t m := by
+      (if 27 < kind.toNat then policy+712 else policy+673) t m := by
     have := input.room
     apply hit.then_segment image (by decide)
     rw [code.sequence, ptr, show rv.plus table 16 = table+16 from Nat.mod_eq_of_lt (by omega)]

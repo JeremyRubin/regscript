@@ -34,7 +34,7 @@ variable {workspace : Nat}
 def defaultRegs (op : Alu) (w : Registers) (workspace : Nat) :=
   let t := put (put (put w 10 (op.plus 0 1)) 11 workspace) 12 (op.plus 0 125)
   let t := put (put t 13 520192) 13 (op.plus 520192 (2^64-192))
-  let t := put t 11 (op.plus workspace 2046)
+  let t := put t 11 (op.plus workspace 1066)
   let t := put (put t 10 (op.plus 0 65)) 12 (op.left (op.plus 0 125) 35)
   let t := put t 10 (op.left (op.plus 0 65) 35)
   put t 10 (op.plus (op.left (op.plus 0 65) 35) 520)
@@ -54,7 +54,7 @@ structure ImplicitBank (code : List Insn) (site : Nat) : Prop where
 def defaultBankRAM (v : Registers) (m : RAM) (workspace : Nat) :=
   let a := storeLE m 4 (v 2+9724) 1
   let a := storeLE a 4 (v 2+9732) 520000
-  let a := storeLE a 8 (v 2+9744) (workspace+2046)
+  let a := storeLE a 8 (v 2+9744) (workspace+1066)
   let a := storeLE a 8 (poolBase v) (1000*2^32)
   let a := storeLE a 8 (poolBase v+8) 0
   storeLE a 8 (poolBase v+16) (520*2^32+520)

@@ -48,11 +48,11 @@ theorem copyRAM.borrow (hi : v 28+v 14 ≤ v 11) (room : last v+32 ≤ 2^64)
   exact src.bytes _ _ found
 
 private theorem LoopCode.resumeCopy (code : LoopCode (loadLinked text 0) helper)
-    (image : Link.Image text) (ready : Ready s t (ptr (helper+47)))
+    (image : Link.Image text) (ready : Ready s t (ptr (helper+46)))
     (cover : Covers s (Link.moveBytes m (v 28) (base v) (v 14)) domain)
     (active : Active domain v t pc (copyRAM v m) i)
     (room : last v+32 ≤ 2^64) (order : i < v 16) (bound : v 16 ≤ 255) :
-    Link.AtPC text domain s 4 (if v 16 ≠ i+1 then helper+31 else helper+51)
+    Link.AtPC text domain s 4 (if v 16 ≠ i+1 then helper+31 else helper+50)
       (put t 18 (i+1)) (copyRAM v m) := by
   have increment : rv.addWord i 1 = i+1 := by
     simp only [rv, addw, sx]
@@ -66,7 +66,7 @@ private theorem LoopCode.resumeCopy (code : LoopCode (loadLinked text 0) helper)
   split <;> exact Link.Reaches.tail _ _ _ _
 
 theorem LoopCode.copyStep (code : LoopCode (loadLinked text 0) helper) (svc : Link.Services)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (helper+42) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (helper+41) w m)
     (active : Active domain v w pc m i)
     (lo : v 2 ≤ v 28) (hi : v 28+v 14 ≤ v 11) (room : last v+32 ≤ 2^64)
     (dest : Mapped domain (v 14) (v 28)) (size : v 14 ≤ 32)
@@ -75,12 +75,12 @@ theorem LoopCode.copyStep (code : LoopCode (loadLinked text 0) helper) (svc : Li
     Link.ThroughServices text domain svc (fun back =>
       ∃ t, Active domain v t pc (copyRAM v m) (i+1) ∧
         SourceOp.Borrow domain (copyRAM v m) (v 28) (xs.take (v 14)) ∧
-        Link.AtPC text domain back 4 (if v 16 ≠ i+1 then helper+31 else helper+51)
+        Link.AtPC text domain back 4 (if v 16 ≠ i+1 then helper+31 else helper+50)
           t (copyRAM v m)) s := by
   have := active.stack.top
   have := active.stack.fits 2
   have high : v 11 ≤ last v := by unfold last; omega
-  let u := put (copyArgs rv w) 1 (address (helper+47))
+  let u := put (copyArgs rv w) 1 (address (helper+46))
   have setup := hit.then_tail image (by decide) (code.setup rv w)
   have call : Link.AtPC text domain s (fuel+3+2) 49152 u m :=
     setup.then_tail image (by decide) (Replay.direct_call code.copy _)
@@ -94,7 +94,7 @@ theorem LoopCode.copyStep (code : LoopCode (loadLinked text 0) helper) (svc : Li
     (congrArg (rv.plus · 0) active.sp).trans (Nat.mod_eq_of_lt (by omega))
   have count : u 12 = v 14 :=
     (congrArg (rv.plus · 0) active.size).trans (Nat.mod_eq_of_lt (active.stack.fits 14))
-  have abi : Link.CopyCall domain u (helper+47) := by
+  have abi : Link.CopyCall domain u (helper+46) := by
     refine ⟨⟨rfl, by omega, by rw [target,count]; exact dest, by omega,
       fun k l h => src.mapped k (by omega) (by omega)⟩, by omega⟩
   apply Link.ThroughMemory.services

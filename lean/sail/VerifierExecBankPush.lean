@@ -8,9 +8,9 @@ open Verifier
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem bank_push : BankOp.PushCode code 3453 4184 := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
-  all_goals first | intro alu w; rfl | intro w; rfl | decide +kernel
+theorem bank_push : BankOp.PushCode code 2437 3197 := by
+  refine ⟨?_, ?_, ?_, ?_, rfl, fun _ => rfl⟩
+  all_goals as_aux_lemma => exact fun _ _ => rfl
 
 run_cmd auditExecution (allowPlatform := true)
 

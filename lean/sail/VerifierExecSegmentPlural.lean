@@ -8,10 +8,11 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem segment_plural : SegmentOp.PluralCode code 4734 := by
-  exact ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl,
-    fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl,
-    fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl⟩
+theorem segment_plural : SegmentOp.PluralCode code 3474 := by
+  refine ⟨?_, ?_, ?_, ?_,
+    ?_, ?_, ?_, ?_,
+    ?_, ?_, ?_, ?_⟩
+  all_goals as_aux_lemma => exact fun _ _ => rfl
 
 run_cmd auditExecution (allowPlatform := true)
 

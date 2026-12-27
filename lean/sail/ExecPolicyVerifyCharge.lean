@@ -21,14 +21,14 @@ variable {work : Work} {n : Nat}
 
 structure VerifyMachine (domain : Nat → Prop) (v : Registers) (m : RAM) (work : Work) : Prop where
   above : v 2 ≤ v 10
-  room : v 10+360 ≤ 2^64
-  mapped : Mapped domain 360 (v 10)
-  packed : readLE m 8 (v 10+352) ≠ 0
+  room : v 10+352 ≤ 2^64
+  mapped : Mapped domain 352 (v 10)
+  packed : readLE m 8 (v 10+344) ≠ 0
   spent : readLE m 4 (v 10+16) = work.spent.toNat
   left : readLE m 4 (v 10+20) = work.remaining.toNat
 
 theorem VerifyMachine.keep (data : VerifyMachine domain v m work)
-    (same : ∀ i, v 10 ≤ i → i < v 10+360 → a i = m i) : VerifyMachine domain v a work :=
+    (same : ∀ i, v 10 ≤ i → i < v 10+352 → a i = m i) : VerifyMachine domain v a work :=
   ⟨data.above, data.room, data.mapped,
     fun zero => data.packed ((read_same _ _ (fun i lo hi => same i (by omega) (by omega))).symm.trans zero),
     (read_same _ _ (fun i lo hi => same i (by omega) (by omega))).trans data.spent,
@@ -36,7 +36,7 @@ theorem VerifyMachine.keep (data : VerifyMachine domain v m work)
 
 theorem VerifyCode.charge (code : VerifyCode (loadLinked text 0) policy operand)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+213) w m)
+    (hit : Link.AtPC text domain s fuel (policy+146) w m)
     (frame : Active domain v w pc m)
     (data : VerifyMachine domain v m work)
     (ptr : readLE m 8 (base v+16) = p) (size : readLE m 8 (base v+24) = bs.length)
@@ -73,10 +73,8 @@ theorem VerifyCode.charge (code : VerifyCode (loadLinked text 0) policy operand)
     unfold chargedRegs
     iterate 2 refine Preserved.trans ?_ (.put_reg _ _ _ rfl)
     exact .put_reg _ _ _ rfl
-  refine code.test image debit kept data.room data.mapped ?_ rfl ?_
+  refine code.test image debit kept rfl ?_
     (value.keep (fun i lo hi => same i (by unfold SourceOp.MeterClear at clear; omega)))
-  · rw [read_same _ _ (fun i lo hi => same i (by omega))]
-    exact data.packed
   exact (read_same _ _ (fun i lo hi => same i (by omega))).trans ptr
 
 end

@@ -26,7 +26,7 @@ variable {slot offset here value previous : Nat} {peak : RoutineDepth.Frames}
   {position : Nat}
 
 def RoutineChanges (v : Registers) (slot : Nat) (a m : RAM) : Prop :=
-  ∀ i, (i < v 2-256 ∨ v 2 ≤ i) → (i < v 12 ∨ v 12+472 ≤ i) →
+  ∀ i, (i < v 2-288 ∨ v 2 ≤ i) → (i < v 12 ∨ v 12+472 ≤ i) →
     (i < slot+16 ∨ slot+24 ≤ i) → a i = m i
 
 theorem RoutineChanges.step (before : RoutineChanges v slot a m) (scan : ScanChanges v z a) :

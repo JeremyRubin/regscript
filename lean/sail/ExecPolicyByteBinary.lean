@@ -15,7 +15,7 @@ variable {domain : Nat → Prop} {v w : Registers} {s : Cpu} {m a : RAM}
   {text : List Nat} {pc policy fuel i j k : Nat} {xs ys : Bytes} {kind : Kind}
 
 private theorem BinaryCode.loop (code : BinaryCode (loadLinked text 0) policy)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+718) w a)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+605) w a)
     (state : BinaryLoop domain v w pc m i j xs ys k)
     (pre : Prefix v m a (kind.output xs ys) k)
     (op : v 12 = kind.code.toNat) (binary : kind.binary = true)
@@ -36,7 +36,7 @@ private theorem BinaryCode.loop (code : BinaryCode (loadLinked text 0) policy)
       exact ih branch next bytes (by omega)
 
 theorem BinaryCode.run (code : BinaryCode (loadLinked text 0) policy)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+701) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+588) w m)
     (ready : Ready domain v w pc m i j xs ys)
     (op : v 12 = kind.code.toNat) (binary : kind.binary = true) :
     Done text domain s v pc policy m (kind.output xs ys) := by

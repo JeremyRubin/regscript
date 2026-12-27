@@ -1,5 +1,5 @@
-import WalkExecAllBaseCalls
-import VerifierExecBaseByte
+import ExecBaseCalls
+import VerifierLeaf
 
 /-! Bind the base operand, segment and source calls to the release image. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
@@ -14,8 +14,8 @@ open Verifier
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem baseCalls : BaseCalls code 5192 4423 4722 4268 := by
-  exact ⟨⟨fun _ _ => rfl, by decide +kernel⟩, fun _ _ => rfl, fun _ _ => rfl,
+theorem baseCalls : BaseCalls code 3851 3450 3462 3281 := by
+  exact ⟨⟨fun _ _ => rfl, by decide +kernel⟩, fun _ _ => rfl,
     ⟨fun _ _ => rfl, by decide +kernel⟩, fun _ _ => rfl, by decide +kernel,
     fun _ _ => rfl, by decide +kernel⟩
 

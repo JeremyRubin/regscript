@@ -16,7 +16,7 @@ variable {domain : Nat → Prop} {v w probe : Registers} {s : Cpu} {m : RAM}
   {xs : Bytes}
 
 theorem Code.remove (code : Code (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+84) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+104) w m)
     (args : RowArgs domain v w pc m op pool (pool+24 * id) bank.values.length)
     (memory : SourceOp.Banks domain m probe pool lengths arena banks)
     (data : SourceOp.Cells domain m (probe 10) (probe 12) (pool+24 * id) arena lengths bank b first)
@@ -27,7 +27,7 @@ theorem Code.remove (code : Code (loadLinked text 0) start)
     ∃ fuel w a, Ready domain v w pc a p xs.length ∧ Edited v (pool+24 * id) a m ∧
       readLE a 4 (pool+24 * id+8) = newHead op first b.capacity ∧
       readLE a 4 (pool+24 * id+12) = bank.values.length-1 ∧
-      Link.AtPC text domain s fuel (start+216) w a := by
+      Link.AtPC text domain s fuel (start+278) w a := by
   have row := data.data
   have inside := (List.getElem?_eq_some_iff.mp item).choose
   obtain ⟨_, c, flag, table, base, offset, stride, h⟩ :=

@@ -68,8 +68,8 @@ theorem BaseHandler.joinFinish
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (abi : BaseArgs e.v t e.start b) (mapped : Mapped e.domain 1648 (BaseOp.base t))
-    (call : BaseOp.ByteCaller e.domain t u (e.start+356) a)
-    (result : Batch.CallResult e.text e.domain s u (sites.base+83) m true)
+    (call : BaseOp.ByteCaller e.domain t u (e.start+248) a)
+    (result : Batch.CallResult e.text e.domain s u (sites.base+81) m true)
     (same : ∀ i, BaseOp.base t+1584 ≤ i → i < t 2 → m i = a i)
     (resolved : BaseOp.Join.Parts e.domain t m parts) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s
@@ -87,7 +87,7 @@ theorem BaseHandler.joinFinish
     apply Link.ThroughMemory.bind run
     rintro back ⟨_, _, outside, target⟩
     obtain ⟨current, saved⟩ := charged handler ready caller abi valid.2 call.stack.top outside
-    exact current.finishBase handler.control handler.ctrl.entry handler.links write store saved abi
+    exact current.finishBase handler.control handler.ctrl.entry handler.links write saved abi
       (offset := 16) valid.1 (by omega) target
   rw [if_pos (show 520 < parts.flatten.length ∨ st.remaining < VM.units parts.flatten.length
     by omega)] at run

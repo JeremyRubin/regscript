@@ -15,10 +15,10 @@ variable {domain : Nat → Prop} {v w t u : Registers} {s : Cpu} {m a : RAM}
   {svc : Link.Services} {parts : List Bytes} {reply : Bytes}
 
 private theorem pathBorrow (frame : Frame domain v w pc m)
-    (bound : size ≤ 32) (src : SourceOp.Borrow domain m (base v+136) reply)
+    (bound : size ≤ 32) (src : SourceOp.Borrow domain m (base v+152) reply)
     (len : reply.length = 32) :
-    SourceOp.Borrow domain (Link.moveBytes m (base v+32) (base v+136) size)
-      (base v+32) (reply.take size) := by
+    SourceOp.Borrow domain (Link.moveBytes m (base v+48) (base v+152) size)
+      (base v+48) (reply.take size) := by
   have := frame.stack.top
   have := frame.stack.fits 2
   have count : (reply.take size).length = size := by
@@ -33,8 +33,8 @@ private theorem pathBorrow (frame : Frame domain v w pc m)
 
 private theorem pathCopyFields (op : Alu) (w : Registers) (leaf : Bool) (ret : Nat) :
     let t := put (pathCopyArgs op w leaf) 1 ret
-    t 10 = op.plus (w 2) 32 ∧ t 11 = op.plus (w 2) 136 ∧ t 12 = op.plus (w 18) 0 ∧
-    t 22 = (if leaf then op.plus (w 2) 32 else w 22) ∧
+    t 10 = op.plus (w 2) 48 ∧ t 11 = op.plus (w 2) 152 ∧ t 12 = op.plus (w 18) 0 ∧
+    t 22 = (if leaf then op.plus (w 2) 48 else w 22) ∧
     ∀ i, i ≠ 1 → i ≠ 22 → volatile i = false → t i = w i := by
   cases leaf <;> refine ⟨rfl,rfl,rfl,rfl,?_⟩ <;> intro i ne other quiet
   all_goals
@@ -44,18 +44,18 @@ private theorem pathCopyFields (op : Alu) (w : Registers) (leaf : Bool) (ret : N
     simp [pathCopyArgs,put,ne,other,x,y,z]
 
 theorem PathDigestArm.copyStep (code : PathDigestArm (loadLinked text 0) start site leaf)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (site+10) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (site+9) w m)
     (frame : Frame domain v w pc m) (width : w 18 = size) (bound : size ≤ 32)
-    (src : SourceOp.Borrow domain m (base v+136) reply) (len : reply.length = 32) :
-    let a := Link.moveBytes m (base v+32) (base v+136) size
+    (src : SourceOp.Borrow domain m (base v+152) reply) (len : reply.length = 32) :
+    let a := Link.moveBytes m (base v+48) (base v+152) size
     Link.ThroughMemory text domain (fun back => ∃ t, Frame domain v t pc a ∧
       (∀ i, i ≠ 1 → i ≠ 22 → volatile i = false → t i = w i) ∧
-      t 22 = (if leaf then base v+32 else w 22) ∧
-      SourceOp.Borrow domain a (base v+32) (reply.take size) ∧
-      Ready back t (ptr (site+10+(if leaf then 4 else 3)+2)) ∧ Covers back a domain) s := by
+      t 22 = (if leaf then base v+48 else w 22) ∧
+      SourceOp.Borrow domain a (base v+48) (reply.take size) ∧
+      Ready back t (ptr (site+9+(if leaf then 4 else 3)+2)) ∧ Covers back a domain) s := by
   have := frame.stack.top
   have := frame.stack.fits 2
-  let ret := site+10+(if leaf then 4 else 3)+2
+  let ret := site+9+(if leaf then 4 else 3)+2
   let u := put (pathCopyArgs rv w leaf) 1 (address ret)
   have setup := hit.then_tail image (by cases leaf <;> decide) (code.setup rv w)
   have call : Link.AtPC text domain s (fuel+(if leaf then 4 else 3)+2) 49152 u m :=
@@ -68,11 +68,11 @@ theorem PathDigestArm.copyStep (code : PathDigestArm (loadLinked text 0) start s
     iterate 5 refine Frame.put ?_ _ _ (by decide)
     exact frame
   obtain ⟨dst,fromPtr,count,current,fixed⟩ := pathCopyFields rv w leaf (address ret)
-  have low : rv.plus (w 2) 32 = base v+32 := by
+  have low : rv.plus (w 2) 48 = base v+48 := by
     rw [frame.sp]
     exact Nat.mod_eq_of_lt (by omega)
   rw [low] at dst current
-  rw [frame.sp,show rv.plus (base v) 136 = base v+136 from Nat.mod_eq_of_lt (by omega)] at fromPtr
+  rw [frame.sp,show rv.plus (base v) 152 = base v+152 from Nat.mod_eq_of_lt (by omega)] at fromPtr
   rw [width,show rv.plus size 0 = size from Nat.mod_eq_of_lt (by omega)] at count
   have abi : Link.CopyCall domain u ret := by
     unfold u

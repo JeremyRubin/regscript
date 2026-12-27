@@ -1,6 +1,6 @@
 import InputWitnessCode
 import InputAuthMemory
-import InputDebitLayout
+import InputFrame
 
 /-! Recover the delayed verify_input stack saves. The prefix may
   change temporary registers, but every spill comes from the caller. -/
@@ -17,7 +17,7 @@ variable {text : List Nat} {domain : Nat → Prop} {s : Cpu} {m a : RAM}
 def spillRAM (m : RAM) (base : Nat) (w : Registers) :=
   applyStores (Spill.saves w base slots) m
 
-private theorem spillBounds : ∀ x ∈ slots, x.2+8 ≤ 496 := by decide
+private theorem spillBounds : ∀ x ∈ slots, x.2+8 ≤ 464 := by decide
 
 theorem spillRAM.keep : FrameWrites base (spillRAM m base w) m := by
   intro k away
@@ -26,11 +26,11 @@ theorem spillRAM.keep : FrameWrites base (spillRAM m base w) m := by
   have := spillBounds x mem
   omega
 
-private theorem pushed.sp (top : base+496 = caller 2) (kept : Preserved caller w)
+private theorem pushed.sp (top : base+464 = caller 2) (kept : Preserved caller w)
     (room : caller 2 < 2^64) : pushed rv w 2 = base := by
-  have reg (op : Alu) : pushed op w 2 = op.plus (w 2) (2^64-496) := rfl
+  have reg (op : Alu) : pushed op w 2 = op.plus (w 2) (2^64-464) := rfl
   simp only [reg, rv, add, kept 2 rfl]
-  rw [show caller 2 + (2^64-496) = base+2^64 by omega, Nat.add_mod_right,
+  rw [show caller 2 + (2^64-464) = base+2^64 by omega, Nat.add_mod_right,
     Nat.mod_eq_of_lt (by omega)]
 
 private theorem spillRAM.words (kept : Preserved caller w) (bounds : ∀ i, w i < 2^64) :
@@ -40,11 +40,11 @@ private theorem spillRAM.words (kept : Preserved caller w) (bounds : ∀ i, w i 
   exact (Link.saved_words bounds spillBounds (by decide) x mem).trans (kept _ (quiet x mem))
 
 theorem CountCode.push (code : CountCode (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+50) w m)
+    (hit : Link.AtPC text domain s fuel (start+60) w m)
     (kept : Preserved caller w) (fits : ∀ i, caller i < 2^64)
-    (link : caller 1 = address pc) (stack : Mapped domain 496 base)
-    (top : base+496 = caller 2) :
-    Link.AtPC text domain s (fuel+8) (start+58) (pushed rv w) (spillRAM m base w) ∧
+    (link : caller 1 = address pc) (stack : Mapped domain 464 base)
+    (top : base+464 = caller 2) :
+    Link.AtPC text domain s (fuel+3) (start+63) (pushed rv w) (spillRAM m base w) ∧
       Stack domain base caller pc (spillRAM m base w) ∧ Fixed base caller (pushed rv w) := by
   have := fits 2
   have sp := pushed.sp top kept (fits 2)
@@ -58,7 +58,7 @@ theorem CountCode.push (code : CountCode (loadLinked text 0) start) (image : Lin
     rw [code.save]
     dsimp only
     rw [sp]
-    exact Link.Reaches.save (size := 496) (by omega) spillBounds (Link.Reaches.tail _ _ _ _)
+    exact Link.Reaches.save (size := 464) (by omega) spillBounds (Link.Reaches.tail _ _ _ _)
   · exact spillRAM.words kept bounds
   intro i quiet ne _
   rw [pushed, put, if_neg ne]

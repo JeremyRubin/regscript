@@ -36,7 +36,7 @@ theorem Linked.run (linked : Linked text bytes addr policy compact take)
     (header : Mapped domain 24 (v 11)) (above : v 2 ≤ v 11) (below : v 11+24 ≤ v 10)
     (wire : Mapped domain len p) (input : OperandReader (v 11) p len m bs)
     (nonnull : p ≠ 0) (room : p+len < 2^64)
-    (apart : p+len ≤ base v ∨ v 2 ≤ p) (meter : p+len ≤ v 10 ∨ v 10+360 ≤ p)
+    (apart : p+len ≤ base v ∨ v 2 ≤ p) (meter : p+len ≤ v 10 ∨ v 10+352 ≤ p)
     (rom : Link.Rodata domain addr bytes m) (safe : addr+bytes.length ≤ base v ∨ v 2 ≤ addr)
     (read : VM.readCompact bs = some (xs.length,xs++rest)) :
     if 520 < xs.length ∨ work.remaining.toNat < VM.units xs.length then

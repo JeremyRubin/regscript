@@ -23,7 +23,7 @@ variable {e : Main} {v t : Registers} {s : Cpu} {m a : RAM}
 
 private theorem chainBounds
     (req : ChainRequest e.domain v t pc m ret p n first stop width size total) (count : n ≤ 62) :
-    Rounds.base t = HashOp.base v-128 ∧ Rounds.last t+32 ≤ HashOp.base v+1208 := by
+    Rounds.base t = HashOp.base v-128 ∧ Rounds.last t+32 ≤ HashOp.base v+1224 := by
   unfold Rounds.base Rounds.last
   rw [req.sp,req.spans,req.count]
   omega
@@ -32,7 +32,7 @@ private theorem chainBounds
 theorem chainStable
     (req : ChainRequest e.domain v t pc m ret p n first stop width size total) (count : n ≤ 62)
     (stable : Rounds.Stable t a m) :
-    ∀ j, (j < HashOp.base v-128 ∨ HashOp.base v+1208 ≤ j) → a j = m j := by
+    ∀ j, (j < HashOp.base v-128 ∨ HashOp.base v+1224 ≤ j) → a j = m j := by
   obtain ⟨low,high⟩ := chainBounds req count
   exact fun j away => stable j (by omega)
 
@@ -57,13 +57,13 @@ theorem BaseHandler.chainSetup
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (abi : BaseArgs e.v v e.start b)
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
-    (descriptors : SegmentOp.Descriptors e.domain m (HashOp.base v+168) parts (SegmentValid e))
-    (span : HashSpan e lengths storage prior v m 32 p seed)
+    (descriptors : SegmentOp.Descriptors e.domain m (HashOp.base v+184) parts (SegmentValid e))
+    (span : HashSpan e lengths storage prior v m 48 p seed)
     (services : ServiceTable e svc m table) (field : readLE m 8 (v 10+8) = table)
     (count : parts.length ≤ 62) (len : seed.length = size) (sizeBound : size ≤ 32)
     (low : 1 ≤ width) (high : width ≤ 8) (stopBound : stop ≤ 255) (order : first < stop)
     (req : ChainRequest e.domain v t pc m ret p parts.length first stop width size total)
-    (machine : t 10 = v 10) (dest : t 28 = HashOp.base v+136)
+    (machine : t 10 = v 10) (dest : t 28 = HashOp.base v+152)
     (hit : Link.AtPC e.text e.domain s fuel helper t m) :
     Rounds.Setup e.domain svc t ret table m parts seed := by
   have data := handler.machine abi ready.state.budget

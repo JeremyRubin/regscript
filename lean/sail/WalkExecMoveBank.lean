@@ -23,7 +23,7 @@ theorem firstRAM.residentMoveBanks (data : BankStorage v m dir.banks dir.bankByt
     (parsed : ReleaseDirectory.parse program = some (dir,cost)) (small : count ≤ 255)
     (plan : backing dir slots width = .resident)
     (pool : readLE (firstRAM v (clearLengths m workspace) workspace count
-      (residentBase workspace width) p n) 8 (v 10+352) = poolBase v) :
+      (residentBase workspace width) p n) 8 (v 10+344) = poolBase v) :
     MoveBanks domain v (firstRAM v (clearLengths m workspace) workspace count
       (residentBase workspace width) p n) workspace width (readLE m 8 (v 2+9744))
       (residentBase workspace width) (initialBanks dir.banks) := by
@@ -54,7 +54,7 @@ theorem firstRAM.allocatedMoveBanks {origin len : Nat}
     (fresh : FreshSources domain v storage dir origin program.length addr len workspace slots width)
     (pool : readLE (firstRAM v
       (allocationRAM (clearLengths m workspace) zero storage (storageBytes dir) contents)
-      workspace count storage p n) 8 (v 10+352) = poolBase v) :
+      workspace count storage p n) 8 (v 10+344) = poolBase v) :
     MoveBanks domain v (firstRAM v
       (allocationRAM (clearLengths m workspace) zero storage (storageBytes dir) contents)
       workspace count storage p n) workspace width (readLE m 8 (v 2+9744))

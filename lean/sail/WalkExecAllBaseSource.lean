@@ -23,7 +23,7 @@ variable {e : Main} {k : Scope} {st : State} {s : Cpu} {w t u q : Registers}
 structure BaseHandler (e : Main) (lengths storage slots : Nat) (site : BatchId.Site)
     (policy take reader : Nat) (sites : BaseSites) (writer cell : Nat) : Prop where
   ctrl : Control e (Cells e lengths storage)
-  origin : e.addr = 0x1b078
+  origin : e.addr = 0x19188
   control : ControlCode e.text e.bytes e.addr e.site e.start site policy take reader
   links : BaseReads e.text e.bytes e.addr e.start sites.base sites.byte
   move : PolicyOp.Move.Linked e.text e.bytes policy sites.operand sites.source writer cell
@@ -31,8 +31,8 @@ structure BaseHandler (e : Main) (lengths storage slots : Nat) (site : BatchId.S
   space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width
   arena : ArenaSpace e.domain e.v e.workspace slots e.width
   gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ e.workspace
-  endPtr : e.workspace+(4080+15*e.width) < 2^64
-  rom : 0x1b3cc ≤ 0x1b078+e.bytes.length
+  endPtr : e.workspace+(3080+15*e.width) < 2^64
+  rom : 0x194dc ≤ 0x19188+e.bytes.length
 
 def BaseSource (e : Main) (s : Cpu) (t u : Registers) (pc : Nat) (m : RAM) :
     Option Bytes → Prop

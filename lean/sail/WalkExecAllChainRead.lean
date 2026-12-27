@@ -51,31 +51,31 @@ def ChainPrefix (e : Main) (s : Cpu) (lengths storage : Nat) (k : Scope) (pos : 
   | none => e.result none s
   | some (xs, idx, parts, after) =>
     ∃ v u w m a work fuel p,
-      SliceCaller e v (e.start+356) b m ∧ BaseArgs e.v v e.start b ∧ HashSlots e v u 120 ∧
+      SliceCaller e v (e.start+248) b m ∧ BaseArgs e.v v e.start b ∧ HashSlots e v u 136 ∧
       SegmentState e u lengths storage k pos rest after m a work calls cursor parts ∧
-      HashOp.Active e.domain v w (e.start+356) m ∧ w 10 = 1 ∧ w 19 = idx ∧
-      readLE m 8 (HashOp.base v+120) = parts.length ∧
-      readLE m 1 (HashOp.base v+104) = stop.toNat ∧ readLE m 1 (HashOp.base v+88) = packed.toNat ∧
-      HashSpan e lengths storage st v m 32 p xs ∧
-      Link.AtPC e.text e.domain s fuel (start+143) w m
+      HashOp.Active e.domain v w (e.start+248) m ∧ w 10 = 1 ∧ w 19 = idx ∧
+      readLE m 8 (HashOp.base v+136) = parts.length ∧
+      readLE m 1 (HashOp.base v+120) = stop.toNat ∧ readLE m 1 (HashOp.base v+104) = packed.toNat ∧
+      HashSpan e lengths storage st v m 48 p xs ∧
+      Link.AtPC e.text e.domain s fuel (start+150) w m
 
-theorem HashSpan.afterSegments (span : HashSpan e lengths storage st v a 32 p xs)
-    (slots : HashSlots e v u 120) (saved : SegmentSaved e u m a) :
-    HashSpan e lengths storage st v m 32 p xs :=
+theorem HashSpan.afterSegments (span : HashSpan e lengths storage st v a 48 p xs)
+    (slots : HashSlots e v u 136) (saved : SegmentSaved e u m a) :
+    HashSpan e lengths storage st v m 48 p xs :=
   ⟨slots.beforeCount saved (by decide) span.ptr,
-    slots.beforeCount saved (offset := 40) (by decide) span.size,
+    slots.beforeCount saved (offset := 56) (by decide) span.size,
     saved.borrow span.valid span.borrow, span.small, span.valid, span.origin⟩
 
 private theorem BaseHandler.chainReturn {out : Option (List Bytes × State)}
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (layout : HashOp.Layout (loadLinked e.text 0) sites.hash)
-    (check : HashOp.ReadCheck (loadLinked e.text 0) (sites.hash+143) (sites.hash+354))
-    (caller : SliceCaller e v (e.start+356) b a) (abi : BaseArgs e.v v e.start b)
-    (slots : HashSlots e v u 120) (active : HashOp.Active e.domain v u (e.start+356) a)
-    (index : u 19 = n) (endAt : readLE a 1 (HashOp.base v+104) = stop.toNat)
-    (field : readLE a 1 (HashOp.base v+88) = packed.toNat)
-    (span : HashSpan e lengths storage st v a 32 p xs)
-    (returned : SegmentReturn e s u (sites.hash+143) lengths storage k pos rest a calls cursor out) :
+    (check : HashOp.ReadCheck (loadLinked e.text 0) (sites.hash+150) (sites.hash+288))
+    (caller : SliceCaller e v (e.start+248) b a) (abi : BaseArgs e.v v e.start b)
+    (slots : HashSlots e v u 136) (active : HashOp.Active e.domain v u (e.start+248) a)
+    (index : u 19 = n) (endAt : readLE a 1 (HashOp.base v+120) = stop.toNat)
+    (field : readLE a 1 (HashOp.base v+104) = packed.toNat)
+    (span : HashSpan e lengths storage st v a 48 p xs)
+    (returned : SegmentReturn e s u (sites.hash+150) lengths storage k pos rest a calls cursor out) :
     ChainPrefix e s lengths storage k pos rest b st calls cursor sites.hash stop packed
       (out.map fun (parts, after) => (xs, n, parts, after)) := by
   cases out with
@@ -100,7 +100,7 @@ theorem BaseHandler.chainRead
     (select : HashOp.SelectCode (loadLinked e.text 0) sites.hash sites.byte sites.operand)
     (code : HashOp.ChainReadCode (loadLinked e.text 0) sites.hash sites.byte sites.operand sites.segments)
     (segments : SegmentCode (loadLinked e.text 0) sites.segments start sites.source)
-    (check : HashOp.ReadCheck (loadLinked e.text 0) (sites.hash+143) (sites.hash+354))
+    (check : HashOp.ReadCheck (loadLinked e.text 0) (sites.hash+150) (sites.hash+288))
     (family : b.toNat/16 = 14) (size : count.toNat = tags.length)
     (paid : Paid e (invariant e (Cells e lengths storage)) k pos b
       ((seed::first::stop::packed::count::tags)++rest) st s a z work calls cursor w)

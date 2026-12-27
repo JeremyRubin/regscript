@@ -23,9 +23,9 @@ variable {frames : List Saved} {ids : List Nat} {l : Site}
 
 def StoreWrites (v : Registers) (workspace width : Nat) (a m : RAM) :=
   ∀ k, (k < v 2-execStackDepth ∨ v 2 ≤ k) → (k < v 2+10096 ∨ v 2+10556 ≤ k) →
-    (k < v 10+16 ∨ v 10+28 ≤ k) → (k < v 10+72 ∨ v 10+74 ≤ k) →
-    (k < workspace+2016 ∨ workspace+2046 ≤ k) →
-    (k < workspace+4080 ∨ workspace+4080+15*width ≤ k) → a k = m k
+    (k < v 10+16 ∨ v 10+28 ≤ k) → (k < v 10+64 ∨ v 10+66 ≤ k) →
+    (k < workspace+1036 ∨ workspace+1066 ≤ k) →
+    (k < workspace+3080 ∨ workspace+3080+15*width ≤ k) → a k = m k
 
 theorem RangeWrites.store (same : RangeWrites v a m) : StoreWrites v workspace width a m :=
   fun k sp pos fee flags _ _ => same k (by omega) pos fee flags
@@ -41,7 +41,7 @@ theorem CellWrites.store (same : CellWrites v workspace width index a m)
 
 theorem StoreWrites.machine (same : StoreWrites v workspace width a m)
     (arena : ArenaSpace domain v workspace slots width) (entry : DequeCaller domain v caller pc)
-    (lo : v 10+28 ≤ k) (hi : k < v 10+72) : a k = m k := by
+    (lo : v 10+28 ≤ k) (hi : k < v 10+64) : a k = m k := by
   have gap := arena.safe.2
   unfold workspaceSize at gap
   have := entry.machine

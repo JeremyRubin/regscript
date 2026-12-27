@@ -33,7 +33,7 @@ theorem BaseHandler.bankStep
     (paid : Paid e (invariant e (Cells e lengths storage)) k pos b (kind::bs)
       st s a z work calls cursor w)
     (before : BeforeArgs e.v m a)
-    (initial : PackedEntry e 528 start k pos b kind bs s w m (Batch.unitCost work) (calls+1)) :
+    (initial : PackedEntry e 417 start k pos b kind bs s w m (Batch.unitCost work) (calls+1)) :
     CellStep e lengths storage effects defs k pos (kind::bs) rest
       (.bank (b.toNat%16) kind.toNat id age) st s := by
   obtain ⟨tail, header, args⟩ := fields dst read

@@ -26,7 +26,7 @@ private theorem clearAway (m : RAM) (p k : Nat)
 theorem initialized_keep (r : Registers) (m : RAM) (k : Nat)
     (stack : k < frame r ∨ frame r+48 ≤ k)
     (out : r 16 = 0 ∨ k < r 16 ∨ r 16+20 ≤ k)
-    (err : k < r 10+4048 ∨ r 10+4052 ≤ k) : initialized m r k = m k := by
+    (err : k < r 10+3068 ∨ r 10+3072 ≤ k) : initialized m r k = m k := by
   have localReceipt : clearReceipt (start m r) (frame r+4) k = m k := by
     rw [clearAway _ _ _ (by omega), start, clearAway _ _ _ out]
     apply Spill.untouched_byte
@@ -42,13 +42,13 @@ theorem initialized_keep (r : Registers) (m : RAM) (k : Nat)
 
 theorem initialized_read (r : Registers) (m : RAM) (p n : Nat)
     (stack : p+n ≤ frame r ∨ frame r+48 ≤ p) (out : OutsideOutput r p n)
-    (err : p+n ≤ r 10+4048 ∨ r 10+4052 ≤ p) :
+    (err : p+n ≤ r 10+3068 ∨ r 10+3072 ≤ p) :
     readLE (initialized m r) n p = readLE m n p := by
   unfold OutsideOutput at out
   exact read_same _ _ fun k lo hi => initialized_keep r m k (by omega) (by omega) (by omega)
 
 theorem initialized_error {r : Registers} (m : RAM) (live : r 10 ≠ 0) :
-    readLE (initialized m r) 4 (r 10+4048) = 0 := by
+    readLE (initialized m r) 4 (r 10+3068) = 0 := by
   change readLE (resetWorkspace (clearReceipt (start m r) (frame r+4)) (r 10)) 4 _ = _
   rw [resetWorkspace, if_neg live]
   exact read_store _ _ _ _ (by decide)

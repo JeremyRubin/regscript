@@ -24,9 +24,9 @@ theorem mark.value (fits : dirty < 2^16) (small : index < 15) :
     readLE (mark m d dirty index) 2 (d+1874) = dirty ||| (2 ^ index) :=
   read_store _ _ _ _ (Nat.or_lt_two_pow fits (bitFits small))
 
-theorem marked.low (fits : dirty < 2^16) (small : index < 15) (reg : w 18 = 2 ^ index) :
+theorem marked.low (fits : dirty < 2^16) (small : index < 15) (reg : w 8 = 2 ^ index) :
     rv.half (marked rv w dirty 10) = dirty ||| (2 ^ index) := by
-  have value (op : Alu) : marked op w dirty 10 = op.join (op.signed 16 dirty) (w 18) := rfl
+  have value (op : Alu) : marked op w dirty 10 = op.join (op.signed 16 dirty) (w 8) := rfl
   rw [value, reg]
   change (sx 16 dirty ||| (2 ^ index)) % 2^16 = _
   have low : sx 16 dirty % 2^16 = dirty := by unfold sx; split <;> omega
@@ -34,10 +34,10 @@ theorem marked.low (fits : dirty < 2^16) (small : index < 15) (reg : w 18 = 2 ^ 
 
 theorem ShadowCode.markDirty (code : ShadowCode (loadLinked text 0) cell) (image : Link.Image text)
     (hit : Link.AtPC text domain s fuel (cell+34) w m) (frame : Frame domain v w pc m)
-    (pool : w 13 = d) (bit : w 18 = 2 ^ index) (small : index < 15)
+    (pool : w 14 = d) (bit : w 8 = 2 ^ index) (small : index < 15)
     (flags : Field domain v m 2 (d+1874) dirty) :
     let a := mark m d dirty index
-    ∃ t, Frame domain v t pc a ∧ Link.AtPC text domain s (fuel+4) (cell+69) t a := by
+    ∃ t, Frame domain v t pc a ∧ Link.AtPC text domain s (fuel+4) (cell+72) t a := by
   have := flags.room
   have fits : dirty < 2^16 := by rw [← flags.value]; exact read_fits _ _ _
   have keep : Fixed w (marked rv w dirty) :=

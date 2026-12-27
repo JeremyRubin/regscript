@@ -59,10 +59,10 @@ theorem Loaded.contents (data : Loaded domain v m program origin addr bytes dir)
   have := facts.cursors
   have := facts.routines
   have total := data.countAt args same
-  have machine : Cell domain v a 8 (v 10+352) (poolBase v) :=
+  have machine : Cell domain v a 8 (v 10+344) (poolBase v) :=
     ⟨data.machine.toRegion, (read_same _ _
       (same.external facts.routines data.machine.toRegion data.poolExternal)).trans data.machine.read⟩
-  refine ⟨by unfold poolBase; omega, machine, ?_, facts.cursors, ?_,
+  refine ⟨machine, ?_, facts.cursors, ?_,
     by omega, by rw [facts.returns]; omega, by rw [nr]; exact total,
     by omega, ?_, v 2+24, origin, location, ?_⟩
   · refine data.localCell args same ?_ ?_ ?_ ?_ data.cursors

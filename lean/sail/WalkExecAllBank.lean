@@ -21,13 +21,13 @@ variable {e : Main} {k : Scope} {pos cursor : Nat} {b kind : UInt8}
   {st : State} {inv : DataInvariant} {policy byte slice product bank route : Nat}
 
 theorem bankRoute (range : 64 ≤ kind.toNat ∧ kind.toNat ≤ 166) :
-    PackedPolicy.target kind = 528 :=
+    PackedPolicy.target kind = 417 :=
   (show ∀ i : Fin 256, 64 ≤ i.val ∧ i.val ≤ 166 →
-    PackedPolicy.target (UInt8.ofFin i) = 528 by decide +kernel) kind.toFin range
+    PackedPolicy.target (UInt8.ofFin i) = 417 by decide +kernel) kind.toFin range
 
-private theorem notMarker (live : PackedPolicy.target kind ≠ 545) :
+private theorem notMarker (live : PackedPolicy.target kind ≠ 437) :
     policyMarker kind.toNat = false :=
-  (show ∀ i : Fin 256, PackedPolicy.target (UInt8.ofFin i) ≠ 545 →
+  (show ∀ i : Fin 256, PackedPolicy.target (UInt8.ofFin i) ≠ 437 →
     policyMarker i.val = false by decide +kernel) kind.toFin live
 
 def PackedEntry (e : Main) (route pc : Nat) (k : Scope) (pos : Nat)
@@ -44,12 +44,12 @@ def PackedEntry (e : Main) (route pc : Nat) (k : Scope) (pos : Nat)
 
 theorem Paid.enterPacked
     (paid : Paid e inv k pos b (kind::bs) st s a z work calls cursor w)
-    (address : e.addr = 0x1b078)
+    (address : e.addr = 0x19188)
     (code : PackedCode e.text e.start byte policy slice product bank)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
     (family : b.toNat / 16 = 11) (target : PackedPolicy.target kind = route)
-    (live : route ≠ 545) (dst : route = 528 → b.toNat % 16 < 15) :
+    (live : route ≠ 437) (dst : route = 417 → b.toNat % 16 < 15) :
     ∃ m, BeforeArgs e.v m a ∧
       PackedEntry e route (packedHandler policy slice product bank route) k pos b kind bs
         s w m (Batch.unitCost work) (calls+1) := by

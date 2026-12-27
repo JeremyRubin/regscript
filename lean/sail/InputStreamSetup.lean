@@ -20,9 +20,9 @@ variable {domain : Nat → Prop} {m a : RAM} {v : Registers}
 structure StreamSource (domain : Nat → Prop) (base : Nat) (m : RAM)
     (slot stream : Nat) (xs : List UInt8) : Prop where
   first : WitnessItem domain m slot stream xs.length
-  apart : slot+16 ≤ base ∨ base+496 ≤ slot
+  apart : slot+16 ≤ base ∨ base+464 ≤ slot
   payload : StreamPayload domain m stream xs
-  safe : xs.length ≠ 0 → stream+xs.length ≤ base ∨ base+496 ≤ stream
+  safe : xs.length ≠ 0 → stream+xs.length ≤ base ∨ base+464 ≤ stream
 
 theorem StreamSource.keep (input : StreamSource domain base m slot stream xs)
     (same : FrameWrites base a m) : StreamSource domain base a slot stream xs := by
@@ -35,21 +35,21 @@ theorem StreamSource.keep (input : StreamSource domain base m slot stream xs)
   exact same k (by omega)
 
 theorem setupRAM.streamPointer {len size : Nat} (fits : stream < 2^64) :
-    readLE (setupRAM m base p env stream len wire size ticks) 8 (base+104) = stream := by
-  simp (disch := omega) only [setupRAM, machineRAM, Verifier.read_disjoint, read_store]
+    readLE (setupRAM m base p env stream len wire size) 8 (base+120) = stream := by
+  simp (disch := omega) only [setupRAM, Verifier.read_disjoint, read_store]
 
-/-- Setup writes Machine.stream.bytes.data at frame offset 104. The
+/-- Setup writes Machine.stream.bytes.data at frame offset 120. The
     subsequent program debit writes only the first two receipt words. -/
 theorem StreamSource.debit {size : Nat}
     (input : StreamSource domain base m slot stream xs)
-    (eq : a = setupRAM m base p env stream xs.length wire size ticks)
-    (machine : v 10 = base+64)
+    (eq : a = setupRAM m base p env stream xs.length wire size)
+    (machine : v 10 = base+80)
     (counters : StreamCounters v (debitRAM a base size ticks) xs.length 0) :
     StreamView domain v (debitRAM a base size ticks) stream xs.length 0 xs := by
   subst a
   have fit : stream < 2^64 := input.first.data ▸ read_fits m 8 _
   refine ⟨counters, ?_, input.first.live, (Nat.zero_add _).symm, ?_⟩
-  · rw [machine, show base+64+40 = base+104 by omega, debitRAM.read 8 104 (by decide)]
+  · rw [machine, show base+80+40 = base+120 by omega, debitRAM.read 8 120 (by decide)]
     exact setupRAM.streamPointer fit
   exact (input.keep (debitRAM.keep.trans setupRAM.keep).frame).payload
 

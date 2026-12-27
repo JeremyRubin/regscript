@@ -28,20 +28,19 @@ private theorem flag (small : index < 15) (bound : dirty < 65536) :
 theorem RegisterCode.select (code : RegisterCode (loadLinked text 0) source)
     (image : Link.Image text) (hit : Selected text domain s v m sel (source+3))
     (abi : Args v pc sel) (small : sel.toNat < 15)
-    (mapped : Mapped domain 8 (v 10+352)) (value : readLE m 8 (v 10+352) = pool)
-    (live : pool ≠ 0) (room : pool+1876 ≤ 2^64)
+    (mapped : Mapped domain 8 (v 10+344)) (value : readLE m 8 (v 10+344) = pool)
+    (room : pool+1876 ≤ 2^64)
     (flags : Mapped domain 2 (pool+1874)) (mask : readLE m 2 (pool+1874) = dirty) :
     ∃ fuel w, Fields v w sel ∧ w 12 = pool ∧
-      Link.AtPC text domain s fuel (if dirty.testBit sel.toNat then source+9 else source+31) w m := by
+      Link.AtPC text domain s fuel (if dirty.testBit sel.toNat then source+8 else source+48) w m := by
   obtain ⟨fuel, w, fields, entry⟩ := hit
   have := abi.machine
   let t := put w 12 pool
-  have next : Link.AtPC text domain s (fuel+2) (source+5) t m := by
+  have next : Link.AtPC text domain s (fuel+1) (source+4) t m := by
     apply entry.then_segment image (by decide)
     rw [code.pool, fields.machine,
-      show rv.plus (v 10) 352 = v 10+352 from Nat.mod_eq_of_lt (by omega)]
+      show rv.plus (v 10) 344 = v 10+344 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load mapped value ?_
-    rw [if_neg live]
     exact Link.Reaches.tail _ _ _ _
   have data : Fields v (dirtyRegs rv t dirty) sel :=
     (((fields.put12 _).put14 _).put14 _).put14 _
@@ -49,7 +48,7 @@ theorem RegisterCode.select (code : RegisterCode (loadLinked text 0) source)
     change rv.mask (rv.shift dirty (w 11)) 1 = 0 ↔ _
     rw [fields.selector]
     exact flag small (mask ▸ read_fits m 2 _)
-  refine ⟨fuel+2+4, _, data, rfl, ?_⟩
+  refine ⟨fuel+1+4, _, data, rfl, ?_⟩
   apply next.then_segment image (show 0 < 4 by decide)
   rw [code.dirty, show t 12 = pool from rfl,
     show rv.plus pool 1874 = pool+1874 from Nat.mod_eq_of_lt (by omega)]

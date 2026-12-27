@@ -1,3 +1,4 @@
+import ExecCounter
 import Link.Calls
 import WalkExecCallerBytes
 
@@ -20,9 +21,6 @@ open CSource.Charge
 variable {domain : Nat → Prop} {v caller : Registers} {s : Cpu} {m a z : RAM}
   {text : List Nat} {site pc owner workspace width size : Nat} {work : Work}
   {st : ReleaseMachine.State} {answer : Option ReleaseMachine.State}
-
-def addCounter (m : RAM) (ptr n : Nat) :=
-  ((readLE m 4 ptr).toUInt32+n.toUInt32).toNat
 
 structure ResultWords (v : Registers) (m : RAM) (work : Work)
     (st : ReleaseMachine.State) (a : RAM) : Prop where

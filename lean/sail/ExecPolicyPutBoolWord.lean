@@ -15,15 +15,15 @@ open Verifier
 
 variable {domain : Nat → Prop} {v : Registers} {m : RAM} {k : Nat} {bit : Bool}
 
-def base (v : Registers) := v 2-32
-def spill (v : Registers) (m : RAM) := storeLE m 8 (base v+24) (v 1)
+def base (v : Registers) := v 2-16
+def spill (v : Registers) (m : RAM) := storeLE m 8 (base v+8) (v 1)
 
 private def pad (m : RAM) (p : Nat) : Nat → RAM
   | 0 => m
   | n+1 => storeLE (pad m p n) 1 (p+n) 0
 
 def saved (v : Registers) (m : RAM) (bit : Bool) :=
-  storeLE (pad (spill v m) (base v+16) 7) 1 (base v+23) bit.toNat
+  storeLE (pad (spill v m) (base v) 7) 1 (base v+7) bit.toNat
 
 private theorem pad.keep {p n : Nat} (away : k < p ∨ p+n ≤ k) :
     pad m p n k = m k := by
@@ -43,21 +43,21 @@ private theorem pad.read {p n : Nat} (inside : k < n) :
     rw [read_disjoint _ _ _ _ _ _ (by omega)]
     exact ih (by omega)
 
-theorem saved.keep (room : 32 ≤ v 2) (away : k < base v+16 ∨ v 2 ≤ k) :
+theorem saved.keep (room : 16 ≤ v 2) (away : k < base v ∨ v 2 ≤ k) :
     saved v m bit k = m k := by
-  have top : base v+32 = v 2 := Nat.sub_add_cancel room
+  have top : base v+16 = v 2 := Nat.sub_add_cancel room
   rw [saved, store_outside _ _ _ _ _ (by omega), pad.keep (by omega)]
   exact store_outside _ _ _ _ _ (by omega)
 
 theorem saved.link (fits : v 1 < 2^64) :
-    readLE (saved v m bit) 8 (base v+24) = v 1 := by
+    readLE (saved v m bit) 8 (base v+8) = v 1 := by
   rw [saved, read_disjoint _ _ _ _ _ _ (by omega)]
   exact (read_same _ _ (fun k lo hi => pad.keep (by omega))).trans (read_store _ _ _ _ fits)
 
-theorem saved.value (room : 32 ≤ v 2) (top : v 2 < 2^64)
-    (mapped : Mapped domain 32 (base v)) :
-    SourceOp.Borrow domain (saved v m bit) (base v+16) (ReleaseWords.predicate bit) := by
-  have span : base v+32 = v 2 := Nat.sub_add_cancel room
+theorem saved.value (room : 16 ≤ v 2) (top : v 2 < 2^64)
+    (mapped : Mapped domain 16 (base v)) :
+    SourceOp.Borrow domain (saved v m bit) (base v) (ReleaseWords.predicate bit) := by
+  have span : base v+16 = v 2 := Nat.sub_add_cancel room
   have word : ReleaseWords.predicate bit =
       List.replicate 7 0 ++ [bit.toNat.toUInt8] := by cases bit <;> rfl
   rw [word]

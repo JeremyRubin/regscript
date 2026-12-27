@@ -38,17 +38,16 @@ theorem AtWalk.depleted
   | nil => rw [head, List.length_nil] at length; omega
   | cons b bs =>
     rw [head] at reader
-    obtain ⟨meter, ptr⟩ := state.budget.meter (b := b) (bs := bs) entry call args abi
+    obtain ⟨meter, _⟩ := state.budget.meter (b := b) (bs := bs) entry call args abi
     have := entry.machine
     have := entry.room
     have := call.machine
     have result := debitCode.packed code.image code.push code.pop ready ram abi reader
-      (by omega) (fun k lo hi => entry.mapped k (by omega) (by omega)) ptr
-      (by unfold poolBase; omega) call.execute meter
+      call.execute meter
     rw [Charged, if_pos empty] at result
     obtain ⟨_, t, same, value, _, run, hit, covered⟩ := result
     let a := consumed w cur.len b bs m
-    have next : Link.AtPC text domain s (fuel+29) (site+214) t a :=
+    have next : Link.AtPC text domain s (fuel+26) (site+214) t a :=
       ⟨_, steps.append run, hit, covered⟩
     have held : Restores w t := fun i _ free => same i free
     have writes := (call.consume args entry state.driver head).1

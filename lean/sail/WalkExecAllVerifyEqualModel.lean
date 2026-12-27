@@ -43,7 +43,8 @@ theorem VerifyEqualEffects.run {effects : ReleaseControl.Effects State}
 private def afterTag (ord : Option Nat) (sel : UInt8)
     (k : Bytes → ReleaseMachine.Op Unit) : ReleaseMachine.Op Unit := do
   let ys ← if sel = 255 then do
-    ReleaseMachine.takeCode (← ReleaseMachine.codeByte).toNat
+    let n ← ReleaseMachine.codeByte
+    if n.toNat < 127 then failure else ReleaseMachine.takeCode n.toNat
   else if sel.toNat ≥ 128 then ReleaseMachine.takeCode (sel.toNat-128)
   else ReleaseMachine.source ord sel
   k ys

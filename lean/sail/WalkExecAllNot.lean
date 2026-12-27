@@ -28,7 +28,7 @@ theorem Scope.packedCursor {activation : Activation} {dir : ReleaseControl.Direc
   rw [header, tag, (Scope.readByte rest2).1]
 
 theorem Control.packedNot (ctrl : Control e (Cells e lengths storage))
-    (address : e.addr = 0x1b078)
+    (address : e.addr = 0x19188)
     (code : ControlCode e.text e.bytes e.addr e.site e.start l policy take reader)
     (dispatch : MoveCode e.text e.start byte policy)
     (linked : PolicyOp.Unary.Linked e.text e.bytes e.addr policy operand source putBool)

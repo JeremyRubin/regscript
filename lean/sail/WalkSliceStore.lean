@@ -17,13 +17,13 @@ variable {domain : Nat → Prop} {v u w : Registers} {pc p len start site take f
   {m a : RAM} {s : Cpu} {text : List Nat} {bs : List UInt8} {f x b : UInt8}
 
 def output (v w : Registers) (a : RAM) :=
-  let z := storeLE a 4 (base v+24) (rv.low (w 17))
-  let z := storeLE z 4 (base v+28) (rv.low (w 13))
-  let z := storeLE z 4 (base v+32) (rv.low 0)
-  let z := storeLE z 1 (base v+36) (rv.byte (w 15))
-  let z := storeLE z 1 (base v+37) (rv.byte (program rv w 13))
-  let z := storeLE z 1 (base v+38) (rv.byte (w 6))
-  storeLE z 1 (base v+39) (rv.byte (w 7))
+  let z := storeLE a 4 (base v+56) (rv.low (w 17))
+  let z := storeLE z 4 (base v+60) (rv.low (w 13))
+  let z := storeLE z 4 (base v+64) (rv.low 0)
+  let z := storeLE z 1 (base v+68) (rv.byte (w 15))
+  let z := storeLE z 1 (base v+69) (rv.byte (program rv w 13))
+  let z := storeLE z 1 (base v+70) (rv.byte (w 6))
+  storeLE z 1 (base v+71) (rv.byte (w 7))
 
 theorem output_reader (h : Caller domain v pc p len) (input : OperandReader (v 12) p len a bs)
     (w : Registers) : OperandReader (v 12) p len (output v w a) bs := by
@@ -48,10 +48,10 @@ theorem output_live (n : Nested layout domain v pc u m w a) (h : Caller domain v
 
 theorem Reader.save (r : Reader text start site take)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+74) w a)
-    (dst : w 8 = base v+24) :
+    (dst : w 8 = base v+56) :
     Link.AtPC text domain s (fuel+10) (if w 9 ≠ w 14 then site+98 else site+84)
       (program rv w) (output v w a) := by
-  have addr (k : Nat) (inside : k < 16) : rv.plus (w 8) k = base v+24+k := by
+  have addr (k : Nat) (inside : k < 16) : rv.plus (w 8) k = base v+56+k := by
     rw [dst]
     exact Nat.mod_eq_of_lt (by have := h.top; have := h.fits 2; omega)
   have mode (op : Alu) : program op w 9 = w 9 ∧ program op w 14 = w 14 := ⟨rfl, rfl⟩
@@ -64,8 +64,8 @@ theorem Reader.save (r : Reader text start site take)
 
 theorem Reader.store (r : Reader text start site take)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+66) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+472))
-    (input : OperandReader (v 12) p len a bs) (dst : w 8 = base v+24) (short : w 9 = w 14)
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+384))
+    (input : OperandReader (v 12) p len a bs) (dst : w 8 = base v+56) (short : w 9 = w 14)
     (inferred : w 10 = usual f b) (raw : w 12 = rv.signed 8 f.toNat) (x : UInt8) :
     OperandStep text domain s v pc p len m (ReleaseSliceFields.frame .short [] (f::x::b::bs)) := by
   have regs (op : Alu) : Nested layout domain v pc u m (flags op w) a := by

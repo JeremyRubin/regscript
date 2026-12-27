@@ -21,33 +21,32 @@ variable {domain : Nat → Prop} {s : Cpu} {v w caller : Registers} {m : RAM}
   {file : Register → Bytes} {banks : List ReleaseMachine.Bank}
 
 theorem Instruction.sizeCall
-    (step : Instruction text domain s v w caller pc m site start owner program count 0x1b078 bytes
+    (step : Instruction text domain s v w caller pc m site start owner program count 0x19188 bytes
       work calls cur fs b (11::sel::bs))
-    (code : ControlCode text bytes 0x1b078 site start l policy take reader)
+    (code : ControlCode text bytes 0x19188 site start l policy take reader)
     (dispatch : MoveCode text start byte policy)
-    (linked : PolicyOp.Size.Linked text bytes 0x1b078 policy operand source word)
+    (linked : PolicyOp.Size.Linked text bytes 0x19188 policy operand source word)
     (move : PolicyOp.Move.Linked text bytes policy operand source writer cell)
     (access : SourceOp.AccessCode (loadLinked text 0) source)
     (entry : DequeCaller domain v caller pc)
     (space : MoveSpace domain v (caller 11) program.length bytes.length workspace width)
     (head : cur.rest program = 11::sel::bs)
     (reads : OperandReads text domain v m file banks)
-    (family : b.toNat / 16 = 11) (length : readLE m 8 (v 10+88) = program.length) :
+    (family : b.toNat / 16 = 11) (length : readLE m 8 (v 10+80) = program.length) :
     match (if sel = 15 then some program.length
            else (SourceOp.value file banks (currentOrdinal v m) sel).map List.length) with
     | none => FailedRange text domain s v caller pc m site owner
     | some n =>
       ∃ a z t, ReadStep v a m ∧
-        ExecutionState domain v a (caller 11) program count 0x1b078 bytes
+        ExecutionState domain v a (caller 11) program count 0x19188 bytes
           work calls ((cur.afterId program).afterId program) fs ∧
         WalkCaller domain v w t caller pc z site owner ∧
-        PackedCall domain w t (site+214) (start+538) b 11 z ∧ WalkSpills v a z ∧
-        PolicyOp.Size.AtWord text domain s t (start+538) word a n := by
+        PackedCall domain w t (site+214) (start+357) b 11 z ∧ WalkSpills v a z ∧
+        PolicyOp.Size.AtWord text domain s t (start+357) word a n := by
   obtain ⟨abi, input⟩ := step.call.active step.args entry step.state.driver
   rw [head] at input
   obtain ⟨z, same, data, selected⟩ := dispatch.readKind step.hit abi input family
-    (by unfold poolBase; omega)
-  rw [show PackedPolicy.target 11 = 564 by decide +kernel] at selected
+  rw [show PackedPolicy.target 11 = 466 by decide +kernel] at selected
   obtain ⟨_, t, call, hit⟩ := dispatch.transfer selected abi step.call.execute
   obtain ⟨saved, writes, state, args⟩ := step.afterKind entry space head abi same data
     call.toFrame call.machine call.reader
@@ -61,7 +60,7 @@ theorem Instruction.sizeCall
   have := args.rom
   have := space.rom
   have target := call.machine.trans step.call.machine
-  have size : readLE z 8 (t 10+88) = program.length := by
+  have size : readLE z 8 (t 10+80) = program.length := by
     rw [target]
     have := entry.top
     have := entry.high
@@ -85,7 +84,7 @@ theorem Instruction.sizeCall
   split
   · next missing =>
       rw [missing] at result
-      have status := saved.verifyStatus code.effect changed.spills result
+      have status := saved.packedPolicyStatus code.effect changed.spills result
       exact ⟨_, changed.range.trans writes.range,
         (status.failed code.finish.status code.finish.image (by decide) (by decide)).free
           code.finish.status code.finish.exit code.finish.image⟩
@@ -96,7 +95,7 @@ theorem Instruction.sizeCall
       changed.spills, result⟩
     have := space.room
     have := space.wire
-    have clear : PolicySpace domain v (caller 11) program.length 0x1b078 bytes.length :=
+    have clear : PolicySpace domain v (caller 11) program.length 0x19188 bytes.length :=
       ⟨by omega, fun i lo hi => space.mapped i (by omega) (by omega), by omega, by omega⟩
     apply changed.executed entry clear state
     have cursor := state.driver.unread

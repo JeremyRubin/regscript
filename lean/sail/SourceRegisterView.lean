@@ -1,7 +1,7 @@
 import SourceRegisterResident
 import SourceRegisterShadow
 import SourceBorrow
-import WalkExecArgHeader
+import WalkRegisterState
 
 /-! Recover a register from the same live view used by the call
   argument writer. The output span is in the walker's scratch,
@@ -34,7 +34,7 @@ theorem workspaceOf (fields : RegisterFields v m workspace width)
 theorem registerBorrow (slot : SlotValue v m workspace width index flag bs)
     (small : index < 15) (arena : ArenaSpace domain v workspace slots width)
     (entry : DequeCaller domain v caller back)
-    (endPtr : workspace+(4080+15*width) < 2^64)
+    (endPtr : workspace+(3080+15*width) < 2^64)
     (scratch : t 12+16 ≤ v 2 ∧
       (t 12+16 ≤ workspace ∨ workspace+workspaceSize slots width ≤ t 12)) :
     let p := regBytes v workspace width index flag
@@ -71,7 +71,7 @@ theorem RegisterCode.pointer (code : RegisterCode (loadLinked text 0) source)
     (arena : ArenaSpace domain v workspace slots width) (regs : CallRegisters v m workspace width file)
     (machine : t 10 = v 10) (scratch : t 12+16 ≤ v 2 ∧
       (t 12+16 ≤ workspace ∨ workspace+workspaceSize slots width ≤ t 12))
-    (endPtr : workspace+(4080+15*width) < 2^64) :
+    (endPtr : workspace+(3080+15*width) < 2^64) :
     let p := regBytes v workspace width sel.toNat (dirtyBit v m sel.toNat)
     let xs := file ⟨sel.toNat,small⟩
     Back text domain s t pc 1 (output t p xs.length m) ∧
@@ -84,11 +84,10 @@ theorem RegisterCode.pointer (code : RegisterCode (loadLinked text 0) source)
   have := entry.low
   have := entry.room
   have room : poolBase v+1876 ≤ 2^64 := by unfold poolBase; omega
-  have pool : readLE m 8 (t 10+352) = poolBase v := by rw [machine]; exact regs.fields.pool
+  have pool : readLE m 8 (t 10+344) = poolBase v := by rw [machine]; exact regs.fields.pool
   have mask : readLE m 2 (poolBase v+1874) = readLE m 2 (v 2+10058) := rfl
   obtain ⟨_, w, fields, deque, next⟩ := code.select image first abi small
-    (fun i lo hi => entry.mapped i (by omega) (by omega)) pool (by unfold poolBase; omega)
-    room (fun i lo hi => entry.stack i (by unfold poolBase at lo; omega)
+    (fun i lo hi => entry.mapped i (by omega) (by omega)) pool room (fun i lo hi => entry.stack i (by unfold poolBase at lo; omega)
       (by unfold poolBase at hi; omega)) mask
   let r : Register := ⟨sel.toNat, small⟩
   have slot : SlotValue v m workspace width sel.toNat (dirtyBit v m sel.toNat) (file r) :=
@@ -115,7 +114,7 @@ theorem RegisterCode.read (code : RegisterCode (loadLinked text 0) source)
     (arena : ArenaSpace domain v workspace slots width) (regs : CallRegisters v m workspace width file)
     (machine : t 10 = v 10) (scratch : t 12+16 ≤ v 2 ∧
       (t 12+16 ≤ workspace ∨ workspace+workspaceSize slots width ≤ t 12))
-    (endPtr : workspace+(4080+15*width) < 2^64) :
+    (endPtr : workspace+(3080+15*width) < 2^64) :
     Reads text domain s t pc m (some (file ⟨sel.toNat, small⟩)) := by
   exact ⟨_, code.pointer common image hit abi small entry arena regs machine scratch endPtr⟩
 

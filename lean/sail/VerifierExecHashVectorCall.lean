@@ -8,7 +8,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem hash_vector_call : HashOp.VectorCallCode code 7722 4027 := by
+theorem hash_vector_call : HashOp.VectorCallCode code 5908 3006 := by
   exact ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ => rfl, fun _ _ => rfl,
     fun _ _ => rfl, rfl⟩
 

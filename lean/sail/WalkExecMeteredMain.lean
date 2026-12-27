@@ -84,7 +84,7 @@ theorem MeteredRange.finish {track : Prop} {answers : Tests}
     ∃ a, ThroughFree text domain s v caller pc a site owner
       (decide (cost ≤ work.remaining.toNat ∧ pos = length)) ∧
       (∀ k, (k < v 2-writerDepth ∨ v 2+22576 ≤ k) →
-        (k < v 10 ∨ (v 10+28 ≤ k ∧ k < v 10+36) ∨ v 10+360 ≤ k) → a k = m k) ∧
+        (k < v 10 ∨ (v 10+28 ≤ k ∧ k < v 10+36) ∨ v 10+352 ≤ k) → a k = m k) ∧
       (cost ≤ work.remaining.toNat → ExecBudget v a (bodyCost work cost) (calls+ticks.toUInt32)) := by
   have result := ops.execute before code linked entry space
     (by simp) rfl head reads idle
@@ -109,8 +109,8 @@ theorem MainEntry.metered
     (arena : ArenaSpace domain v workspace slots width)
     (apart : WorkspaceSeparation workspace slots width (caller 11) program.length addr bytes.length)
     (decision : preflightDecision program work = .inr dir)
-    (base : readLE m 8 (v 10+80) = caller 11) (counters : StreamCounters v m length pos)
-    (outer : readLE m 1 (v 10+72) = 0)
+    (base : readLE m 8 (v 10+72) = caller 11) (counters : StreamCounters v m length pos)
+    (outer : readLE m 1 (v 10+64) = 0)
     (ops : MeteredRange Tests.immediate [] 0 dir.main cost ticks) (remaining : length = pos + stream.length)
     (services : ReleaseMachine.Host → ReleaseControl.Effects ReleaseMachine.State)
     (host : ReleaseMachine.Host)

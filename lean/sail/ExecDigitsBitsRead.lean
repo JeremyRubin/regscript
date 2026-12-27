@@ -43,13 +43,13 @@ private theorem available (cur : Cursor domain v w pc m ptr off width count i) (
   omega
 
 private theorem firstByte (code : DigitsBits (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+409) w m)
+    (hit : Link.AtPC text domain s fuel (start+320) w m)
     (cur : Cursor domain v w pc m ptr off width count i)
     (borrow : SourceOp.Borrow domain m ptr data)
     (small : data.length ≤ 520) {a : UInt8} (first : data[off/8]? = some a) :
     ∃ t, Cursor domain v t pc m ptr off width count i ∧ t 6 = a.toNat ∧
       t 7 = ptr + off/8 ∧ t 28 = 8 - off%8 ∧ Link.AtPC text domain s (fuel+6)
-      (if 8-off%8 < width then start+397 else start+415) t m := by
+      (if 8-off%8 < width then start+308 else start+326) t m := by
   have := (List.getElem?_eq_some_iff.mp first).choose
   have := borrow.room
   have idx := atIndex cur (by omega) (by omega)
@@ -69,13 +69,13 @@ private theorem firstByte (code : DigitsBits (loadLinked text 0) start) (image :
   split <;> exact Link.Reaches.tail _ _ _ _
 
 theorem extract (code : DigitsBits (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+409) w m)
+    (hit : Link.AtPC text domain s fuel (start+320) w m)
     (cur : Cursor domain v w pc m ptr off width count i)
     (borrow : SourceOp.Borrow domain m ptr data) (small : data.length ≤ 520)
     (positive : 1 ≤ width) (bound : width ≤ 8) (fits : off+width ≤ 8*data.length) :
     ∃ k t, Cursor domain v t pc m ptr off width count i ∧
       rv.mask (t 6) (t 16) = (field (unsigned data) (8*data.length) off width).toUInt8.toNat ∧
-      Link.AtPC text domain s k (start+403) t m := by
+      Link.AtPC text domain s k (start+314) t m := by
   have valid : off/8 < data.length := by omega
   let a := data[off/8]
   have first : data[off/8]? = some a := List.getElem?_eq_getElem valid

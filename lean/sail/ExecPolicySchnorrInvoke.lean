@@ -18,9 +18,9 @@ variable {domain : Nat → Prop} {s : Cpu} {v w t u : Registers} {m a : RAM}
 def argument (v : Registers) (m : RAM) := storeLE m 8 (base v) (base v+543)
 
 structure Request (v t : Registers) (a : RAM) (policy user key sig msg width : Nat) : Prop where
-  link : t 1 = address (policy+1126)
+  link : t 1 = address (policy+972)
   context : t 10 = user
-  curve : t 11 = v 10+328
+  curve : t 11 = v 10+320
   pk : t 12 = key
   pkLen : t 13 = width
   signature : t 14 = sig
@@ -31,11 +31,11 @@ structure Request (v t : Registers) (a : RAM) (policy user key sig msg width : N
 
 private theorem requestFields (op : Alu) (w : Registers) (user key sig msg policy : Nat) :
     let t := requestRegs op w user key sig msg policy
-    Restores w t ∧ t 1 = address (policy+1126) ∧ t 10 = user ∧ t 11 = op.plus (w 8) 328 ∧
+    Restores w t ∧ t 1 = address (policy+972) ∧ t 10 = user ∧ t 11 = op.plus (w 8) 320 ∧
     t 12 = key ∧ t 13 = w 13 ∧ t 14 = sig ∧ t 15 = w 15 ∧ t 16 = msg ∧ t 17 = op.plus 0 32 := by
   refine ⟨?_,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩
   let a := put (put (put (put w 10 user) 12 key) 14 sig) 16 msg
-  let b := put (put a 11 (op.plus (w 8) 328)) 5 (op.plus (w 2) 543)
+  let b := put (put a 11 (op.plus (w 8) 320)) 5 (op.plus (w 2) 543)
   have kept : Preserved w (put b 17 (op.plus 0 32)) := by
     unfold b a
     iterate 6 refine Preserved.trans ?_ (.put_reg _ _ _ rfl)
@@ -59,8 +59,8 @@ theorem resume (active : Active domain v w pc m) (held : Restores w t)
 variable {width : Nat}
 
 theorem CallCode.invoke (code : CallCode (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+1117) w m) (live : Active domain v w pc m)
-    (machine : v 10+360 ≤ 2^64) (pkLen : w 13 = width) (sigLen : w 15 = 2*width)
+    (hit : Link.AtPC text domain s fuel (policy+963) w m) (live : Active domain v w pc m)
+    (machine : v 10+352 ≤ 2^64) (pkLen : w 13 = width) (sigLen : w 15 = 2*width)
     (ptr : w 12 = table) (room : table < 2^64) (mapped : Mapped domain 8 table)
     (context : readLE m 8 table = user) (pk : readLE m 8 (base v+16) = key)
     (signature : readLE m 8 (base v+560) = sig) (message : readLE m 8 (base v+544) = msg)
@@ -76,7 +76,7 @@ theorem CallCode.invoke (code : CallCode (loadLinked text 0) policy) (image : Li
   obtain ⟨held,link,ctx,curve,k,x,l,y,q,z⟩ := requestFields rv w user key sig msg policy
   have entered := resume (a := argument v m) live held
     (fun i lo hi => store_outside _ _ _ _ _ (by omega))
-  rw [live.machine,show rv.plus (v 10) 328 = v 10+328 from Nat.mod_eq_of_lt (by omega)] at curve
+  rw [live.machine,show rv.plus (v 10) 320 = v 10+320 from Nat.mod_eq_of_lt (by omega)] at curve
   refine ⟨_,entered,⟨link,ctx,curve,k,x.trans pkLen,l,y.trans sigLen,q,z,?_⟩,?_⟩
   · rw [entered.sp]
     exact read_store _ _ _ _ (by omega)

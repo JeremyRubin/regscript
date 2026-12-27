@@ -37,7 +37,7 @@ theorem WalkCaller.keep (c : WalkCaller domain v w t caller pc m site owner)
 
 theorem WalkCaller.returned {ok : Bool} (c : WalkCaller domain v w t caller pc m site owner)
     (code : Layout text start l)
-    (out : Batch.CallResult text domain s (callee start t) (start+367) m ok) :
+    (out : Batch.CallResult text domain s (callee start t) (start+277) m ok) :
     AtStatus text domain s v caller pc m site owner (stepStatus ok.toNat) := by
   obtain ⟨_, r, preserved, value, back⟩ := out
   obtain ⟨_, held, status, step⟩ := code.branch.resume code.image back preserved

@@ -46,7 +46,7 @@ theorem AtWalk.complete {length pos : Nat}
     exact state.driver.depth.trans outer
   obtain ⟨t, same, result, _, run, hit, mem⟩ := code.exhausted.finish code.image code.push code.pop
     ready ram abi reader done
-  have next : Link.AtPC text domain s (fuel+21) (site+214) t (saved w m) :=
+  have next : Link.AtPC text domain s (fuel+20) (site+214) t (saved w m) :=
     ⟨_, steps.append run, hit, mem⟩
   have held : Restores w t := fun i _ free => same i free
   have writes : LocalWrites v (saved w m) m := by

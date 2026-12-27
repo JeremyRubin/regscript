@@ -2,7 +2,7 @@ import WalkTruthEnter
 
 /-! Fetch both CompactSize lengths through the linked readers.
   The selector byte and first size survive the second read.
-  Keep the machine register live until the branch call. -/
+  Keep the machine register live until selector resolution. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Conditional
 
 noncomputable section
@@ -21,33 +21,47 @@ variable {left right i j : Nat} {rest body : List UInt8}
 
 theorem Execution.call (code : Execution text start byte compact source)
     (h : Caller domain v pc p len) (stack : Stack domain v)
-    (apart : v 12+472 ≤ v 2-256 ∨ v 2 ≤ v 12)
+    (apart : v 12+472 ≤ v 2-288 ∨ v 2 ≤ v 12)
     (small : n < 36) (fits : len < 2^32) (depth : readLE m 4 (v 12+460) = n)
     (env : Environment domain v m ord) (resolve : Resolve text domain v m source ord sel value)
     (execute : v 11 = 0)
-    (hit : Link.AtPC text domain s fuel (start+250) w m)
-    (live : Frame domain v pc w m) (rd : w 8 = v 12) (mode : w 9 = v 11)
-    (machine : w 18 = v 10) (selector : readLE m 1 (base v+23) = sel.toNat)
-    (first : readLE m 8 (base v+24) = left)
-    (second : readLE m 8 (base v+8) = right)
+    (hit : Link.AtPC text domain s fuel (start+190) w m)
+    (live : Frame domain v pc w m) (rd : w 8 = v 12) (mode : w 18 = v 11)
+    (machine : w 9 = v 10) (selector : readLE m 1 (base v+55) = sel.toNat)
+    (first : readLE m 8 (base v+40) = left)
+    (second : readLE m 8 (base v+32) = right)
     (input : OperandReader (v 12) p len m bs) (valid : left+right ≤ bs.length) :
     BranchReply text domain s v pc m n len (len-bs.length)
       (len-bs.length+left) (len-bs.length+left+right) (value.bind (ReleaseControl.branchTruth sel)) := by
-  obtain ⟨_, ready, back, saved, reader, slot, l, r, flag, ptr, selReg, next⟩ :=
-    code.reader.startBranch h hit live stack small depth rd mode first second
-  rw [machine, show rv.plus (v 10) 0 = v 10 from Nat.mod_eq_of_lt (h.fits 10)] at ptr
-  exact code.enter h stack apart small fits depth env resolve next ready back saved slot reader
-    l r (flag.trans execute) ptr (selReg.trans selector) input valid
+  obtain ⟨f, a⟩ := code.reader.checkFirst h hit live stack fits rd first input
+  have := input.remaining
+  rw [if_neg (by omega)] at a
+  obtain ⟨size, cursor, count, saved, flag, ptr⟩ := bounds.fields rv w len (len-bs.length) left
+  obtain ⟨g, splitPC, middle, b⟩ := code.reader.checkSecond
+    (len := len) (pos := len-bs.length) (yes := left) h a f fits size cursor count
+    (by omega) second
+  rw [if_neg (by omega)] at b
+  let t := bounds rv w len (len-bs.length) left
+  obtain ⟨_, src, mode', arg, other⟩ := splitAt.fields rv t right
+  obtain ⟨_, reader, split, addr⟩ := slotRegs.fields rv (splitAt rv t right) n
+  have original := src.trans (saved.trans rd)
+  obtain ⟨frame, slot, _, resume, step⟩ :=
+    code.reader.prepare (no := right) b g stack small depth original
+      (mode'.trans (flag.trans mode)) middle other (by omega)
+  rw [if_pos execute] at step
+  exact code.enter h stack apart small fits depth env resolve step frame
+    (reader.trans original) (addr.trans (arg.trans (ptr.trans machine))) slot
+    (split.trans splitPC) resume selector input.pos input.size (by omega) (by omega)
 
 theorem Execution.lengths (code : Execution text start byte compact source)
     (h : Caller domain v pc p len) (stack : Stack domain v)
-    (apart : v 12+472 ≤ v 2-256 ∨ v 2 ≤ v 12)
+    (apart : v 12+472 ≤ v 2-288 ∨ v 2 ≤ v 12)
     (small : n < 36) (fits : len < 2^32) (depth : readLE m 4 (v 12+460) = n)
     (env : Environment domain v m ord) (resolve : Resolve text domain v m source ord sel value)
     (execute : v 11 = 0)
-    (hit : Link.AtPC text domain s fuel (start+240) w m)
-    (live : Frame domain v pc w m) (rd : w 8 = v 12) (mode : w 9 = v 11)
-    (machine : w 18 = v 10) (selector : readLE m 1 (base v+23) = sel.toNat)
+    (hit : Link.AtPC text domain s fuel (start+180) w m)
+    (live : Frame domain v pc w m) (rd : w 8 = v 12) (mode : w 18 = v 11)
+    (machine : w 9 = v 10) (selector : readLE m 1 (base v+55) = sel.toNat)
     (input : OperandReader (v 12) p len m bs)
     (first : VM.readCompact bs = some (left, rest))
     (second : VM.readCompact rest = some (right, body)) (valid : left+right ≤ body.length) :

@@ -40,8 +40,7 @@ theorem Suspended.rest_after (head : cur.rest program = b::bs) :
   rw [head]
   rfl
 
-theorem IsCall.pending (kind : IsCall b) : Pending (poolBase v) b := by
-  refine ⟨by intro h; unfold poolBase at h; omega, fun _ => ?_⟩
+theorem IsCall.pending (kind : IsCall b) : Pending b := by
   rcases kind with rfl|rfl|rfl <;> decide
 
 def CallHeader (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v caller : Registers)

@@ -32,7 +32,7 @@ variable {implicitBank : Bool} {banksLeft offset cap codeWord cursor : Nat}
 variable {workspace : Nat}
 
 def LocalWrites (v : Registers) (a m : RAM) :=
-  ∀ k, (k < v 2-256 ∨ v 2+18396 ≤ k) → a k = m k
+  ∀ k, (k < v 2-288 ∨ v 2+18396 ≤ k) → a k = m k
 
 theorem LocalWrites.trans (head : LocalWrites v a m) (tail : LocalWrites v z a) :
     LocalWrites v z m := fun k h => (tail k h).trans (head k h)

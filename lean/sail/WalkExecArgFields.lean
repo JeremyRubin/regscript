@@ -30,7 +30,7 @@ variable {len remaining cursors : Nat} {bs tail rest : List UInt8} {next : Work}
 theorem ArgWrites.machineByte (writes : ArgWrites v w workspace width a m)
     (visit : Writer v w) (entry : DequeCaller domain v caller pc)
     (space : ArgSpace domain v workspace width p len)
-    (k : Nat) (lo : v 10 ≤ k) (hi : k < v 10+360) (away : k < v 10+16 ∨ v 10+24 ≤ k) :
+    (k : Nat) (lo : v 10 ≤ k) (hi : k < v 10+352) (away : k < v 10+16 ∨ v 10+24 ≤ k) :
     a k = m k := by
   have := visit.stack
   have := entry.top

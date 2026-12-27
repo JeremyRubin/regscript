@@ -24,16 +24,6 @@ variable {p n start owner storage : Nat}
 
 variable {length pos : Nat}
 
-structure StreamCounters (v : Registers) (m : RAM) (length pos : Nat) : Prop where
-  size : readLE m 8 (v 10+48) = length
-  position : readLE m 8 (v 10+56) = pos
-
-theorem StreamCounters.keep (data : StreamCounters v m length pos)
-    (same : ∀ k, v 10+48 ≤ k → k < v 10+64 → a k = m k) :
-    StreamCounters v a length pos :=
-  ⟨(read_same _ _ (fun k lo hi => same k (by omega) (by omega))).trans data.size,
-    (read_same _ _ (fun k lo hi => same k (by omega) (by omega))).trans data.position⟩
-
 private theorem streamValue (pos length : Nat) :
     rv.ltU (rv.xor pos length) 1 = (decide (pos = length)).toNat := by
   have zero : pos ^^^ length = 0 ↔ pos = length := by

@@ -114,7 +114,7 @@ theorem Caller.afterPrefix (h : Caller domain v pc p len)
     (input : OperandReader (v 12) p len m bs) (ok : readLoop bs = some x) :
     OperandReader (v 12) p len (loopRAM v len bs m) x.rest := by
   rw [(readLoop.some ok).1] at input ⊢
-  exact h.afterByte (by decide : 8 < 40) (h.afterByte (by decide : 24 < 40) input)
+  exact h.afterByte (by decide : 40 < 72) (h.afterByte (by decide : 56 < 72) input)
 
 open Native.Scan
 

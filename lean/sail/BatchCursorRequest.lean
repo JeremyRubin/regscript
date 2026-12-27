@@ -17,9 +17,6 @@ variable {text : List Nat} {domain : Nat → Prop} {s : Cpu} {l : Site}
 
 structure Request (domain : Nat → Prop) (v : Registers) (m : RAM)
     (d selector table len id prev count : Nat) : Prop where
-  fits : ∀ i, v i < 2^64
-  room : 64 ≤ base v
-  scratch : Mapped domain 64 (base v-64)
   space : BankOp.Cursor.Space domain (base v) d (base v+44) (base v+32)
     (BankOp.Cursor.position table selector)
   fields : Bindings domain v d len m
@@ -32,7 +29,7 @@ structure Request (domain : Nat → Prop) (v : Registers) (m : RAM)
 
 def Returned (text : List Nat) (domain : Nat → Prop) (s : Cpu) (l : Site)
     (v w : Registers) (pc d id pos : Nat) (m : RAM) (answer : Option Nat) :=
-  ∃ a, (∀ i, i < base v-64 ∨ v 2 ≤ i → a i = BankOp.Cursor.update m pos answer i) ∧
+  ∃ a, (∀ i, i < base v ∨ v 2 ≤ i → a i = BankOp.Cursor.update m pos answer i) ∧
     match answer with
     | none => ∃ t f, Preserved v t ∧ t 10 = 0 ∧ Link.AtPC text domain s f pc t a
     | some value => ∃ t f, Active domain v pc d t a ∧ t 22 = w 22 ∧ t 26 = w 26 ∧

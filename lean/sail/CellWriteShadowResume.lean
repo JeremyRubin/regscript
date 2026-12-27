@@ -22,23 +22,30 @@ theorem AtMove.reload (call : AtMove domain v w pc m cell machine index p n shad
     (code : ShadowCode (loadLinked text 0) cell) (image : Link.Image text)
     (data : Shadow domain v m machine d shadow dirty)
     (small : index < 15) (bound : n ≤ 520)
-    (ready : Ready s t (SailProof.ptr (cell+30))) (same : Restores w t)
+    (ready : Ready s t (SailProof.ptr (cell+28))) (same : Restores w t)
     (mem : Covers s (Link.moveBytes m (payload shadow index) p n) domain) :
     let a := Link.moveBytes m (payload shadow index) p n
     ∃ u, ShadowReady domain v u pc a d index n shadow ∧
-      Link.AtPC text domain s 1 (cell+31) u a := by
+      Link.AtPC text domain s 3 (cell+31) u a := by
   have destination := data.slotRegion small bound
   have frame := (call.toFrame.move (.ofRestores same)).keep
     (destination.keepMove (m := m) (src := p))
   have pool := (data.moved (p := p) small bound).1
   have := pool.room
   have machinePtr := (same 20 (by decide) rfl).trans call.target
-  refine ⟨put t 13 d, ⟨frame.move ((Fixed.refl _).put 13 d (by decide)),
-    (same 8 (by decide) rfl).trans call.len, (same 9 (by decide) rfl).trans call.reg, rfl,
-    (same 18 (by decide) rfl).trans call.bit, (same 19 (by decide) rfl).trans call.ptr⟩, ?_⟩
+  have len := (same 19 (by decide) rfl).trans call.len
+  have reg := (same 18 (by decide) rfl).trans call.reg
+  have fixed (op : Alu) : Fixed t (put (resumeArgs op t 18 19) 14 d) :=
+    (((Fixed.refl t).put 11 _ (by decide)).put 13 _ (by decide)).put 14 _ (by decide)
+  refine ⟨_, ⟨frame.move (fixed rv), ?_, ?_, rfl,
+    (same 8 (by decide) rfl).trans call.bit, (same 9 (by decide) rfl).trans call.ptr⟩, ?_⟩
+  · change rv.plus (t 19) 0 = n
+    rw [len]; exact Nat.mod_eq_of_lt (by omega)
+  · change rv.plus (t 18) 0 = index
+    rw [reg]; exact Nat.mod_eq_of_lt (by omega)
   apply image.segment (by decide) ready mem
   rw [code.reload, machinePtr,
-    show rv.plus machine 352 = machine+352 from Nat.mod_eq_of_lt (by omega)]
+    show rv.plus machine 344 = machine+344 from Nat.mod_eq_of_lt (by omega)]
   exact Link.Reaches.load pool.mapped pool.value (Link.Reaches.tail _ _ _ _)
 
 def Wrote (text : List Nat) (domain : Nat → Prop) (v : Registers) (pc : Nat) (a : RAM)

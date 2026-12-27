@@ -14,17 +14,17 @@ set_option maxHeartbeats 1200000
 def locate (op : Alu) (w : Registers) :=
   let n := op.plus (w 14) (2^64-1)
   let wide := op.left n 32
-  let t := put (put w 14 n) 10 wide
-  let t := put (put t 15 (op.right wide 30)) 10 (op.right wide 28)
+  let t := put (put w 14 n) 13 wide
+  let t := put (put t 15 (op.right wide 30)) 13 (op.right wide 28)
   let delta := op.minus (op.right wide 28) (op.right wide 30)
-  put (put t 10 delta) 10 (op.plus (w 12) delta)
+  put (put t 13 delta) 13 (op.plus (w 12) delta)
 
 structure Locate (code : List Insn) (start : Nat) : Prop where
-  last : ∀ op w, runSegment code op 8 (start+12) w =
+  last : ∀ op w, runSegment code op 8 (start+11) w =
     let t := locate op w
-    .read 2 (op.plus (t 10) 34) fun n =>
-      if n = 0 then .tail (address (start+143)) (put t 17 n)
-      else .tail (address (start+20)) (put t 17 n)
+    .read 2 (op.plus (t 13) 34) fun n =>
+      if n = 0 then .tail (address (start+85)) (put t 17 n)
+      else .tail (address (start+19)) (put t 17 n)
 
 structure Stack (domain : Nat → Prop) (v : Registers) : Prop where
   room : v 12+472 ≤ 2^64
@@ -61,10 +61,10 @@ theorem stride (small : n < 36) :
   exact Nat.mod_eq_of_lt (by omega)
 
 theorem locate_values (index : w 14 = n+1) (small : n < 36) (room : w 12+472 ≤ 2^64) :
-    locate rv w 10 = w 12+12*n ∧ locate rv w 14 = n := by
+    locate rv w 13 = w 12+12*n ∧ locate rv w 14 = n := by
   have values (op : Alu) :
       let wide := op.left (op.plus (w 14) (2^64-1)) 32
-      locate op w 10 = op.plus (w 12) (op.minus (op.right wide 28) (op.right wide 30)) ∧
+      locate op w 13 = op.plus (w 12) (op.minus (op.right wide 28) (op.right wide 30)) ∧
         locate op w 14 = op.plus (w 14) (2^64-1) := ⟨rfl, rfl⟩
   have dec : rv.plus (w 14) (2^64-1) = n := by
     change (w 14+(2^64-1)) % 2^64 = n
@@ -84,13 +84,13 @@ theorem Locate.enter (code : Locate (loadLinked text 0) start) (image : Link.Ima
     (stack : Stack domain v) (small : n < 36)
     (depth : readLE m 4 (v 12+460) = n+1)
     (count : readLE m 2 (v 12+12*n+34) = visits) :
-    Link.AtPC text domain s 20 (if visits = 0 then start+143 else start+20)
+    Link.AtPC text domain s 19 (if visits = 0 then start+85 else start+19)
       (stacked v len n visits) (saved v m) := by
   have hit := push.inspect image entry ram h input
   simp only [List.length_nil, Nat.sub_zero, ne_eq, not_true_eq_false, if_false] at hit
   let w := put (opened v len len) 14 (n+1)
   have := stack.room
-  have last : Link.AtPC text domain s 12 (start+12) w (saved v m) := by
+  have last : Link.AtPC text domain s 11 (start+11) w (saved v m) := by
     apply hit.then_segment image (k := 2) (by decide)
     rw [ended.depth, show opened v len len 12 = v 12 from rfl,
       show rv.plus (v 12) 460 = v 12+460 from Nat.mod_eq_of_lt (by omega)]
@@ -100,7 +100,7 @@ theorem Locate.enter (code : Locate (loadLinked text 0) start) (image : Link.Ima
     rw [show rv.signed 32 (n+1) = n+1 from if_pos (show n+1 < 2^31 by omega),
       if_neg (Nat.succ_ne_zero _)]
     exact Link.Reaches.tail _ _ _ _
-  have addr : locate rv w 10 = v 12+12*n :=
+  have addr : locate rv w 13 = v 12+12*n :=
     (locate_values (w := w) rfl small stack.room).1
   apply last.then_segment image (k := 8) (by decide)
   rw [code.last]
@@ -114,14 +114,14 @@ theorem Locate.enter (code : Locate (loadLinked text 0) start) (image : Link.Ima
 theorem stacked_kept (v : Registers) (len n visits : Nat) :
     Restores (opened v len len) (stacked v len n visits) := by
   intro i _ quiet
-  have ne : i ≠ 10 ∧ i ≠ 14 ∧ i ≠ 15 ∧ i ≠ 17 := by simp [volatile] at quiet; omega
+  have ne : i ≠ 13 ∧ i ≠ 14 ∧ i ≠ 15 ∧ i ≠ 17 := by simp [volatile] at quiet; omega
   simp only [stacked, locate, put, ne, ↓reduceIte]
 
 theorem stacked_values (v : Registers) (len visits : Nat) (small : n < 36)
     (room : v 12+472 ≤ 2^64) :
-    stacked v len n visits 10 = v 12+12*n ∧ stacked v len n visits 14 = n := by
+    stacked v len n visits 13 = v 12+12*n ∧ stacked v len n visits 14 = n := by
   have fields (w : Registers) :
-      put w 17 visits 10 = w 10 ∧ put w 17 visits 14 = w 14 := ⟨rfl, rfl⟩
+      put w 17 visits 13 = w 13 ∧ put w 17 visits 14 = w 14 := ⟨rfl, rfl⟩
   unfold stacked
   rw [(fields _).1, (fields _).2]
   exact locate_values (w := put (opened v len len) 14 (n+1)) rfl small room

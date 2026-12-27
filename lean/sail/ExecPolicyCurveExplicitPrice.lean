@@ -1,5 +1,5 @@
 import ExecPolicyCurveExplicitCode
-import WalkLoopCharge
+import WalkCharges
 
 /-! The charge is four times the square of the rounded field width,
   plus the rounded descriptor size including its width byte. -/
@@ -57,14 +57,14 @@ private theorem Live.cost (live : Live domain v w pc m) (op : Alu) (width n bala
 
 theorem ExplicitCode.checkPrice (code : ExplicitCode (loadLinked text 0) policy take)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+437) w m) (live : Live domain v w pc m)
+    (hit : Link.AtPC text domain s fuel (policy+383) w m) (live : Live domain v w pc m)
     (state : VerifyMachine domain v m work) (small : width.toNat ≤ 66)
     (savedWidth : readLE m 1 (base v+560) = width.toNat)
     (size : readLE m 8 (base v+24) = 6*width.toNat) :
     if work.remaining.toNat < explicitFee width.toNat then Answer text domain s v pc m false
     else ∃ t, Live domain v t pc m ∧ t 9 = w 9 ∧ t 18 = 6*width.toNat ∧
       t 10 = work.remaining.toNat ∧ t 11 = explicitFee width.toNat ∧
-      Link.AtPC text domain s (fuel+11) (policy+448) t m := by
+      Link.AtPC text domain s (fuel+11) (policy+394) t m := by
   have := live.stack.top
   have := live.stack.fits 2
   have := state.room
@@ -74,7 +74,7 @@ theorem ExplicitCode.checkPrice (code : ExplicitCode (loadLinked text 0) policy 
     costRegs.regs rv w width.toNat (6*width.toNat) work.remaining.toNat
   rw [cost.eq small] at price
   have check : Link.AtPC text domain s (fuel+11)
-      (if work.remaining.toNat < explicitFee width.toNat then policy+987 else policy+448) t m := by
+      (if work.remaining.toNat < explicitFee width.toNat then policy+854 else policy+394) t m := by
     apply hit.then_segment image (by decide)
     rw [code.price, live.sp, live.machine,
       show rv.plus (base v) 560 = base v+560 from Nat.mod_eq_of_lt (by omega),
@@ -103,13 +103,13 @@ private theorem chargeRegs.regs (op : Alu) (w : Registers) (spent table p : Nat)
 
 theorem ExplicitCode.debit {fee : Nat} (code : ExplicitCode (loadLinked text 0) policy take)
     (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+448) w m) (live : Live domain v w pc m)
+    (hit : Link.AtPC text domain s fuel (policy+394) w m) (live : Live domain v w pc m)
     (state : VerifyMachine domain v m work) (header : Mapped domain 24 (v 11))
     (balance : w 10 = work.remaining.toNat) (price : w 11 = fee) (enough : fee ≤ work.remaining.toNat)
     (ptr : readLE m 8 (v 10+8) = table) (input : readLE m 8 (v 11) = p) :
     let z := receipt v m (bodyCost work fee)
     ∃ t, Live domain v t pc z ∧ t 9 = w 9 ∧ t 18 = w 18 ∧ t 12 = table ∧ t 11 = p ∧
-      Link.AtPC text domain s (fuel+7) (policy+455) t z := by
+      Link.AtPC text domain s (fuel+7) (policy+401) t z := by
   have := state.room
   have := state.above
   obtain ⟨held, left, spent, reg, data⟩ := chargeRegs.regs rv w work.spent.toNat table p

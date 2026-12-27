@@ -17,7 +17,7 @@ structure Ranges (text : List Nat) (start : Nat) : Prop where
   endCode : EndCode (loadLinked text 0) start
   locate : Locate (loadLinked text 0) start
   resume : Resume (loadLinked text 0) start
-  pop : Link.Epilogue (loadLinked text 0) (start+161) 80 slots
+  pop : Link.Epilogue (loadLinked text 0) (start+440) 112 slots
 
 variable {domain : Nat → Prop} {v w : Registers} {pc p len start n pos parent fuel : Nat}
   {m : RAM} {s : Cpu} {text : List Nat}
@@ -32,10 +32,10 @@ def afterIf (v : Registers) (len n parent pos : Nat) (m : RAM) :=
 
 private theorem Ranges.adjacent (code : Ranges text start)
     (h : Caller domain v pc p len) (stack : Stack domain v)
-    (hit : Link.AtPC text domain s fuel (start+146) w (saved v m))
-    (keep : Restores (opened v len len) w) (ptr : w 12 = v 12) (endPos : w 11 = pos) :
+    (hit : Link.AtPC text domain s fuel (start+88) w (saved v m))
+    (keep : Restores (opened v len len) w) (ptr : w 12 = v 12) (endPos : w 10 = pos) :
     More text domain s v pc (storeLE (saved v m) 8 (v 12+8) pos) := by
-  have next : Link.AtPC text domain s (fuel+2) (start+160) w
+  have next : Link.AtPC text domain s (fuel+2) (start+439) w
       (storeLE (saved v m) 8 (v 12+8) pos) := by
     apply hit.then_segment code.image (by decide)
     rw [code.resume.adjacent, ptr, endPos,
@@ -47,9 +47,9 @@ private theorem Ranges.adjacent (code : Ranges text start)
 private theorem Ranges.choose (code : Ranges text start)
     (h : Caller domain v pc p len) (stack : Stack domain v) (small : n < 36)
     (fields : Range v n parent pos (saved v m))
-    (hit : Link.AtPC text domain s fuel (start+143) w (saved v m))
+    (hit : Link.AtPC text domain s fuel (start+85) w (saved v m))
     (keep : Restores (opened v len len) w) (mode : w 11 = v 11) (ptr : w 12 = v 12)
-    (limit : w 16 = len) (addr : w 10 = v 12+12*n) (index : w 14 = n) :
+    (limit : w 16 = len) (addr : w 13 = v 12+12*n) (index : w 14 = n) :
     More text domain s v pc (afterIf v len n parent pos m) := by
   have same : SameSpills v (saved v m) m := fun _ _ _ => rfl
   have test := code.resume.mode w
@@ -64,16 +64,16 @@ private theorem Ranges.choose (code : Ranges text start)
   rw [if_neg execute] at test
   have enter := hit.then_tail code.image (by decide) test
   have result : Link.AtPC text domain s (fuel+3)
-      (if len ≥ pos then start+155 else start+146) (put w 11 pos) (saved v m) := by
+      (if len ≥ pos then start+139 else start+88) (put w 10 pos) (saved v m) := by
     apply enter.then_segment code.image (k := 2) (by decide)
     rw [code.resume.split, limit, addr,
       show rv.plus (v 12+12*n) 28 = v 12+12*n+28 from
         Nat.mod_eq_of_lt (by have := stack.room; omega)]
     refine Link.Reaches.load (fun i lo hi => stack.mapped i (by omega) (by omega)) fields.resume ?_
     split <;> exact Link.Reaches.tail _ _ _ _
-  have kept : Restores (opened v len len) (put w 11 pos) := by
+  have kept : Restores (opened v len len) (put w 10 pos) := by
     intro i other quiet
-    rw [put, if_neg (show i ≠ 11 by rintro rfl; contradiction)]
+    rw [put, if_neg (show i ≠ 10 by rintro rfl; contradiction)]
     exact keep i other quiet
   by_cases last : len ≥ pos
   · rw [if_pos last] at result

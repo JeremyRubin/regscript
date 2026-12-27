@@ -21,7 +21,7 @@ variable {e : Main} {k : Scope} {slots lengths storage writer pc cell p pos curs
 theorem WriterSource.outside (source : WriterSource e u p xs)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
-    (address : e.addr = 0x1b078)
+    (address : e.addr = 0x19188)
     (sp : e.v 2-writerDepth ≤ u 2 ∧ u 2+40 ≤ e.v 2) (live : xs.length ≠ 0) :
     p+xs.length ≤ u 2-64 ∨ u 2 ≤ p := by
   rcases source live with frame | rom | wire | stream | digest | ⟨rom, _, _, _, _, cells, pointer⟩
@@ -103,7 +103,7 @@ theorem WriteCall.registerStep
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (apart : WorkspaceSeparation e.workspace slots e.width (e.caller 11) e.program.length
       e.addr e.bytes.length)
-    (address : e.addr = 0x1b078)
+    (address : e.addr = 0x19188)
     (width : e.width = 520) (small : b.toNat%16 < 15) :
     Link.ThroughMemory e.text e.domain
       (WriteOutcome e lengths storage k pos rest work calls cursor u pc m (writeValue st b xs)) s := by

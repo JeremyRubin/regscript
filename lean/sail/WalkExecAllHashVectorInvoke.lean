@@ -26,15 +26,15 @@ def VectorResult (e : Main) (svc : Link.Services) (s : Cpu) (lengths storage : N
     (calls : UInt32) (cursor : Nat) : Option (List Bytes × State) → Prop
   | none => e.result none s
   | some (parts, st) =>
-    ∃ v w m work n, SliceCaller e v (e.start+356) b m ∧ BaseArgs e.v v e.start b ∧
+    ∃ v w m work n, SliceCaller e v (e.start+248) b m ∧ BaseArgs e.v v e.start b ∧
       WriteState e lengths storage k pos rest st m work calls cursor ∧
-      readLE m 1 (HashOp.base v+1192) = width ∧
-      VectorRequest e.domain v w (e.start+356) m start svc.user parts.length
+      HashOp.Width w width ∧
+      VectorRequest e.domain v w (e.start+248) m start svc.user parts.length
         (VM.blocks parts.flatten.length) ∧
       Link.AtPC e.text e.domain s n svc.digestPC w m ∧
-      Link.ServiceCall svc e.domain w m (start+255) svc.digestPC
+      Link.ServiceCall svc e.domain w m (start+238) svc.digestPC
         (decide ((svc.context.sha256 parts.flatten).length = 32))
-        (Link.outputRAM m (HashOp.base v+136) 32 (svc.context.sha256 parts.flatten))
+        (Link.outputRAM m (HashOp.base v+152) 32 (svc.context.sha256 parts.flatten))
 
 theorem BaseHandler.hashReject
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
@@ -51,23 +51,23 @@ theorem BaseHandler.vectorInvoke
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (code : VectorCallCode (loadLinked e.text 0) start writer)
     (services : InstalledServices e svc)
-    (caller : SliceCaller e v (e.start+356) b m)
+    (caller : SliceCaller e v (e.start+248) b m)
     (abi : BaseArgs e.v v e.start b)
-    (slots : HashSlots e v u 32)
+    (slots : HashSlots e v u 48)
     (current : SegmentState e u lengths storage k pos rest st m a work calls cursor parts)
-    (size : readLE m 1 (HashOp.base v+1192) = width)
-    (frame : HashOp.Frame e.domain v t (e.start+356) m)
+    (size : HashOp.Width t width)
+    (frame : HashOp.Frame e.domain v t (e.start+248) m)
     (machine : t 9 = v 10) (dst : t 8 = v 13)
-    (ptr : t 12 = readLE e.initial 8 (e.v 10+8))
-    (count : t 13 = parts.length) (blocks : t 18 = VM.blocks parts.flatten.length)
-    (hit : Link.AtPC e.text e.domain s fuel (start+248) t m) :
+    (ptr : t 13 = readLE e.initial 8 (e.v 10+8))
+    (count : t 12 = parts.length) (blocks : t 18 = VM.blocks parts.flatten.length)
+    (hit : Link.AtPC e.text e.domain s fuel (start+232) t m) :
     VectorResult e svc s lengths storage k pos rest b start width calls cursor
       (some (parts, st)) := by
   have table := services.table.current current.ready.kept
   have := table.room
-  obtain ⟨w, req, target⟩ := code.invoke handler.move.image hit frame machine dst ptr count blocks
+  obtain ⟨w, req, reg, target⟩ := code.invoke handler.move.image hit frame machine dst ptr count blocks
     (by omega) table.mapped table.user table.digest
-  exact ⟨v, w, m, work, _, caller, abi, current.ready, size, req, target,
+  exact ⟨v, w, m, work, _, caller, abi, current.ready, (by unfold HashOp.Width; rw [reg]; exact size), req, target,
     slots.digest abi current req⟩
 
 end

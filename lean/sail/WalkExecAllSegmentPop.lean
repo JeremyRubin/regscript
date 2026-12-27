@@ -68,9 +68,9 @@ private theorem popSlot {id i : Nat}
     (writes : StoreWrites e.v e.workspace e.width z a)
     (j : Nat) (byte : PushOp.SlotByte b lengths storage i j) : z j = m j := by
   have far : (j < e.v 2-execStackDepth ∨ e.v 2+22576 ≤ j) ∧
-      (j < e.v 10 ∨ e.v 10+360 ≤ j) ∧
-      (j < e.workspace+2016 ∨ e.workspace+2046 ≤ j) ∧
-      (j < e.workspace+4080 ∨ e.workspace+4080+15*e.width ≤ j) := by
+      (j < e.v 10 ∨ e.v 10+352 ≤ j) ∧
+      (j < e.workspace+1036 ∨ e.workspace+1066 ≤ j) ∧
+      (j < e.workspace+3080 ∨ e.workspace+3080+15*e.width ≤ j) := by
     rcases byte with payload | ⟨side, lo, hi⟩
     · obtain ⟨low, high⟩ := (rows.placement decl).slot (storage := storage) valid
       have := backing.stack
@@ -113,10 +113,10 @@ private theorem popBanks
   obtain ⟨stack, gap⟩ := arena.safe
   unfold workspaceSize at stack gap
   have kept (j : Nat) (region : (e.v 2+8184 ≤ j ∧ j < e.v 2+9776) ∨
-      (e.v 10+352 ≤ j ∧ j < e.v 10+360)) : z j = a j :=
+      (e.v 10+344 ≤ j ∧ j < e.v 10+352)) : z j = a j :=
     writes j (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
   have unchanged (j : Nat) (region : (e.v 2+8184 ≤ j ∧ j < e.v 2+9776) ∨
-      (e.v 10+352 ≤ j ∧ j < e.v 10+360))
+      (e.v 10+344 ≤ j ∧ j < e.v 10+352))
       (away : j < poolBase e.v+12 ∨ poolBase e.v+16 ≤ j) : z j = m j :=
     (kept j region).trans (same j away)
   refine ⟨(read_same _ _ ?_).trans old.pointer, old.room, old.mapped,

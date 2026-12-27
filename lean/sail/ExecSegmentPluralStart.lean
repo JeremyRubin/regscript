@@ -33,17 +33,17 @@ private theorem suffixSize (n k : Nat) (pos : 0 < k) (small : n+k ≤ 64) :
 private theorem suffixFields (op : Alu) (w : Registers) :
     let t := suffixRegs op w
     let x := op.left (w 6) 32
-    let out := op.left (w 25) 4
+    let out := op.left (w 21) 4
     t 10 = w 10 ∧ t 11 = op.addWord (op.subWord (op.plus (w 16) (w 5)) (w 11)) 127 ∧
     t 12 = w 12 ∧ t 13 = w 13 ∧ t 14 = w 14 ∧ t 15 = w 15 ∧
-    t 16 = op.plus (w 21) out ∧ t 17 = op.plus (op.plus (w 22) out) (op.right x 28) ∧
-    t 25 = op.plus (op.plus (w 25) (op.right x 32)) 1 :=
+    t 16 = op.plus (w 23) out ∧ t 17 = op.plus (op.plus (w 24) out) (op.right x 28) ∧
+    t 21 = op.plus (op.plus (w 21) (op.right x 32)) 1 :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem suffixLive (live : Live domain v w pc a i n) (op : Alu) :
-    Live domain v (suffixRegs op w) pc a i (suffixRegs op w 25) := by
+    Live domain v (suffixRegs op w) pc a i (suffixRegs op w 21) := by
   refine ⟨?_, live.machine, live.dest, live.count, live.parts, live.reader, live.first, live.next,
-    live.index, rfl, live.cutoff, live.limit, live.scratch⟩
+    live.index, rfl, live.cutoff, live.limit⟩
   unfold suffixRegs
   iterate 12 refine Frame.put ?_ _ _ (by decide)
   exact live.toFrame

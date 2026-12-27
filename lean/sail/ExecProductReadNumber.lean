@@ -20,7 +20,7 @@ theorem readNumber (layout : Layout (loadLinked text 0) product)
     (leaf : Link.Leaf text byte rsByteBytes)
     (sites : ∀ arg : Operand, ReadCode (loadLinked text 0) product (product+arg.start) byte source)
     (numbers : ∀ arg, NumberCode (loadLinked text 0) product arg)
-    (room : v 10+360 ≤ 2^64) (above : v 2 ≤ v 11)
+    (room : v 10+352 ≤ 2^64) (above : v 2 ≤ v 11)
     (header : Mapped domain 24 (v 11)) (wire : Mapped domain len p)
     (apart : p+len ≤ base v ∨ v 2 ≤ p)
     (resolve : ∀ start sel, Resolve text domain s v pc start source m sel (lookup sel)) :

@@ -18,7 +18,7 @@ def Parses (text : List Nat) (site : Nat) (bs : List UInt8) (result : Option Wir
     w 12 = v 12 → OperandStep text domain s v pc p len m result
 
 structure Special (text : List Nat) (start : Nat) (b : UInt8) (bs : List UInt8) : Prop where
-  route : handler b = 206
+  route : handler b = 145
   run : ∀ dir current depth, Parses text (start + operandPC (b.toNat / 16)) bs
     (ReleaseRange.physical dir current depth b bs)
 
@@ -29,32 +29,28 @@ theorem Special.scan (code : Special text start b bs)
     (switch : OperandSwitch text bytes addr start) (headers : Headers text bytes addr start)
     (entry : Ready s v (ptr start)) (ram : Covers s m domain) (h : Caller domain v pc p len)
     (input : OperandReader (v 12) p len m (b::bs)) (scan : v 11 ≠ 0)
-    (bound : v 10+360 ≤ 2^64) (field : Mapped domain 8 (v 10+352))
-    (pointer : readLE (consumed v len b bs m) 8 (v 10+352) = d) (pool : d ≠ 0)
     (rom : Constants domain v addr bytes m)
     (dir : ReleaseControl.Directory) (current : Option Nat) (depth : Nat) :
     OperandStep text domain s v pc p len m (ReleaseRange.physical dir current depth b bs) := by
   obtain ⟨_, _, frame, rd, _, hit⟩ := switch.scan headers entry ram h input scan
-    bound field pointer pool rom code.route
+    rom code.route
   exact code.run dir current depth hit frame h (h.afterHeader input) h.consumedOutside rd
 
 theorem Special.preflight (code : Special text start b bs)
     (switch : OperandSwitch text bytes addr start) (headers : Headers text bytes addr start)
     (entry : Ready s v (ptr start)) (ram : Covers s m domain) (h : Caller domain v pc p len)
     (input : OperandReader (v 12) p len m (b::bs)) (scan : v 11 ≠ 0)
-    (bound : v 10+360 ≤ 2^64) (field : Mapped domain 8 (v 10+352))
-    (pointer : readLE (consumed v len b bs m) 8 (v 10+352) = d) (pool : d ≠ 0)
     (rom : Constants domain v addr bytes m)
     {fs : List Native.Scan.Saved} (state : ScanState v m ⟨pos, len, fs⟩)
     (ok : Native.Scan.Valid wire.length ⟨pos, len, fs⟩)
     (wireAt : Native.rangeBytes wire pos len = b::bs)
-    (apart : v 12+472 ≤ v 2-256 ∨ v 2 ≤ v 12)
+    (apart : v 12+472 ≤ v 2-288 ∨ v 2 ≤ v 12)
     (grammar : Native.Scan.Grammar) (dir : ReleaseControl.Directory) (current : Option Nat)
     (read : grammar.read = ReleaseRange.physical dir current) :
     OperandReply text domain s v pc p m wire (grammar.step wire ⟨pos, len, fs⟩) := by
   refine OperandStep.preflight grammar ?_ state ok wireAt input apart
   rw [read]
-  exact code.scan switch headers entry ram h input scan bound field pointer pool rom dir current _
+  exact code.scan switch headers entry ram h input scan rom dir current _
 
 theorem no_control (other : b.toNat / 16 ≠ 5) :
     b ≠ 0x50 ∧ b ≠ 0x5c ∧ b ≠ 0x5d ∧ b ≠ 0x5e ∧ b ≠ 0x53 := by
@@ -64,11 +60,11 @@ theorem no_cf (other : b.toNat / 16 ≠ 12) : b ≠ 0xcf :=
   fun eq => other (by rw [eq]; rfl)
 
 structure Digits (text : List Nat) (start take : Nat) : Prop extends TailTake text start take where
-  setup : ∀ op w, runSegment (loadLinked text 0) op 3 (start+464) w =
-    .tail (address (start+542)) (put (put w 11 (op.plus 0 3)) 10 (op.plus (w 12) 0))
+  setup : ∀ op w, runSegment (loadLinked text 0) op 3 (start+376) w =
+    .tail (address (start+434)) (put (put w 11 (op.plus 0 3)) 10 (op.plus (w 12) 0))
 
 theorem Digits.run {take : Nat} (code : Digits text start take) :
-    Parses text (start+464) bs (Wire.fixed 3 bs) := by
+    Parses text (start+376) bs (Wire.fixed 3 bs) := by
   intro domain s fuel pc p len v w a m hit frame h input same rd
   have first := hit.then_tail code.leaf.toImage (by decide) (code.setup rv w)
   refine code.toTailTake.run first ((frame.write 11 _ (by decide)).write 10 _ (by decide))

@@ -21,12 +21,12 @@ def AtPut (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
   ∃ fuel t, Put domain v t pc policy m bit ∧ Link.AtPC text domain s fuel putBool t m
 
 theorem Code.transfer (code : Code (loadLinked text 0) policy putBool)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+959) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+908) w m)
     (frame : Frame domain v w pc m) (machine : w 8 = v 10) (dest : w 9 = v 13)
     (value : w 12 = bit.toNat) : AtPut text domain s v pc policy putBool m bit := by
   have setup := code.setup rv w
   rw [Replay.direct_call code.target] at setup
-  let t := put (arguments rv w) 1 (address (policy+963))
+  let t := put (arguments rv w) 1 (address (policy+912))
   have next : Link.AtPC text domain s (fuel+4) putBool t m :=
     hit.then_tail image (by decide) setup
   have saved : Frame domain v t pc m := by

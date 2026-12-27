@@ -125,7 +125,7 @@ private theorem Reader.run (code : Reader (loadLinked text 0) start low)
     exact code.loop (a := 0) image next live value (by cases low <;> rfl) stop (by cases low <;> rfl)
 
 theorem run (code : JoinWords (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+207) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+203) w m)
     (active : ByteCaller domain v w pc m) (mapped : Mapped domain 1648 (base v))
     (shiftReg : w 11 = shift)
     (first : readLE m 8 (base v+536) = p) (left : readLE m 8 (base v+544) = xs.length)
@@ -133,7 +133,7 @@ theorem run (code : JoinWords (loadLinked text 0) start)
     (x : SourceOp.Borrow domain m p xs) (y : SourceOp.Borrow domain m q ys)
     (highBound : xs.length ≤ 8) (lowBound : ys.length ≤ 8) :
     ∃ n u, ByteCaller domain v u pc m ∧ u 11 = shift ∧ u 13 = VM.unsigned xs ∧
-      u 12 = VM.unsigned ys ∧ Link.AtPC text domain s n (start+600) u m := by
+      u 12 = VM.unsigned ys ∧ Link.AtPC text domain s n (start+471) u m := by
   obtain ⟨_, _, high, a, next⟩ := code.high.run image hit active mapped first left x highBound
   obtain ⟨_, _, low, b, done⟩ :=
     code.low.run image next high.toByteCaller mapped second right y lowBound

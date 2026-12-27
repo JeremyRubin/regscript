@@ -1,3 +1,4 @@
+import InputWitness
 import InputAfterAuth
 import InputAuthLinked
 import InputAuthRun
@@ -18,28 +19,50 @@ variable {domain : Nat → Prop} {s : Cpu} {m a : RAM} {w r : Registers}
   {program xs : List UInt8}
 variable {callback user : Nat}
 
+variable {refs : Pointers} {n : Nat} {control : List UInt8} {annex : Option (List UInt8)}
+
+theorem Witness.streamSource {xs : List UInt8}
+    (input : Witness domain base r m refs xs.length n control annex ticks)
+    (payload : StreamPayload domain m refs.stream xs)
+    (stable : xs.length ≠ 0 → StableInput r base refs.stream xs.length)
+    (top : base+464 = frame r) (same : FrameWrites base a (initialized m r)) :
+    StreamSource domain base a (r 12) refs.stream xs := by
+  have := input.extra.count
+  have := input.arraySafe.stack
+  refine ⟨(input.keep top same).first, by omega,
+    payload.keep (fun k lo hi => (stable (by omega)).keep top same k lo hi), ?_⟩
+  intro live
+  have := (stable live).stack
+  omega
+
+theorem Layout.programSpan {p slots width wire addr : Nat} {program : List UInt8}
+    {bytes : List Nat} (h : Layout domain base p wire slots width program addr bytes m) :
+    AuthSpan domain base wire program.length program m := by
+  have gap := h.wireSafe
+  unfold OutsideInput at gap
+  exact ⟨rfl, h.mapped, Nat.le_of_lt h.endPtr, by omega, h.byte⟩
+
 theorem AuthWrites.frame (same : AuthWrites base a m) : FrameWrites base a m :=
   fun k away => same k (by omega)
 
 theorem PooledStack.limit (h : PooledStack domain base r m)
-    (hit : Link.AtPC text domain s fuel (inputBase+127) w m)
+    (hit : Link.AtPC text domain s fuel (inputBase+115) w m)
     (fixed : Fixed base (args r) w)
     (auth : AuthInput domain base w m callback user wire len ticks)
-    (fail : ¬ (ticks.toNat ≤ 16000000 ∧ len ≤ 16 * w 8)) :
+    (fail : ¬ (ticks.toNat ≤ 16000000 ∧ len ≤ 16 * w 29)) :
     Rejected domain s r := by
-  obtain ⟨_, _, step, live⟩ := input_auth.refuse verifier_image hit h.input fixed auth fail
-  have same : AuthWrites base (authSpills m base w) m := authSpills.keep
-  have zero := h.retain (a := authSpills m base w) fun k away => same k (by omega)
+  obtain ⟨_, _, a, step, live, same⟩ := input_auth.refuse verifier_image hit h.input fixed auth fail
+  have zero := h.retain (a := a) fun k away => same k (by omega)
   exact (h.keep (fun k lo _ => same k (by omega)) zero).reject step live
 
 theorem PooledStack.authenticate (h : PooledStack domain base r m)
-    (hit : Link.AtPC text domain s fuel (inputBase+127) w m)
+    (hit : Link.AtPC text domain s fuel (inputBase+115) w m)
     (fixed : Fixed base (args r) w)
     (auth : AuthInput domain base w m callback user wire program.length ticks)
     (outside : code.length ≤ callback)
-    (cap : ticks.toNat ≤ 16000000) (fits : program.length ≤ 16 * w 8)
+    (cap : ticks.toNat ≤ 16000000) (fits : program.length ≤ 16 * w 29)
     (output : w 16 = frame r+4) (balance : w 15 = r 15)
-    (safe : r 15+4 ≤ base ∨ base+496 ≤ r 15)
+    (safe : r 15+4 ≤ base ∨ base+464 ≤ r 15)
     (input : StreamSource domain base m (w 12) stream xs)
     (layout : Layout domain base (w 10) wire slots width program dataAddress rodata m) :
     let a := authRAM m base w
@@ -54,12 +77,9 @@ theorem PooledStack.authenticate (h : PooledStack domain base r m)
       (h.retain fun k away => same k (by omega)), fields.output.trans output⟩
   apply called.map
   rintro ok back ⟨t, ret⟩
-  have source : StreamSource domain base (authRAM m base w) (t 19) stream xs := by
-    rw [ret.items]
-    exact input.keep same.frame
-  simpa only [ret.verifier] using frame.afterAuth ret.ready ret.ram ret.fixed ret.verdict ret.declared ret.arg
-    ret.length fields.program fields.workspace source fields.pool auth.pool auth.mapped
-    (by omega) fields.balance (layout.keep same.frame)
+  exact frame.afterAuth ret.ready ret.ram ret.fixed ret.verdict ret.arg fields.items
+    fields.savedLength fields.verifier fields.program fields.workspace (input.keep same.frame)
+    fields.pool auth.pool auth.mapped (by omega) fields.balance (layout.keep same.frame)
 
 end
 

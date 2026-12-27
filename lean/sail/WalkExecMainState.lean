@@ -33,7 +33,7 @@ theorem RuntimeDirectory.driver
     (space : ArenaSpace domain v workspace slots width)
     (apart : AwayFromWorkspace workspace slots width (caller 11) program.length)
     (parsed : ReleaseDirectory.parse program = some (dir,cost))
-    (base : readLE m 8 (v 10+80) = caller 11) :
+    (base : readLE m 8 (v 10+72) = caller 11) :
     DriverData domain v (clearLengths a workspace) (caller 11) program dir.routines.length := by
   have src : ExecWire domain v a (caller 11) program :=
     ⟨input.short, input.endPtr, input.wireSafe.1, input.wire, data.source.byte⟩
@@ -57,7 +57,7 @@ theorem RuntimeDirectory.driver
 
 theorem DriverData.preserved (data : DriverData domain v m origin program count)
     (wire : ∀ k, origin ≤ k → k < origin+program.length → a k = m k)
-    (top : ∀ k, v 10 ≤ k → k < v 10+360 → a k = m k)
+    (top : ∀ k, v 10 ≤ k → k < v 10+352 → a k = m k)
     (header : ∀ k, v 2+9728 ≤ k → k < v 2+9732 → a k = m k) :
     DriverData domain v a origin program count := by
   refine ⟨data.bytes.keep wire, (read_same _ _ ?_).trans data.programBase,

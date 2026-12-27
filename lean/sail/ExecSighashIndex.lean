@@ -35,12 +35,12 @@ private theorem flagCases (flag : UInt8) :
 private theorem FlagCode.highIndex (code : FlagCode (loadLinked text 0) start source)
     (bytes : ByteCode (loadLinked text 0) start byte)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+129) w m)
+    (hit : Link.AtPC text domain s fuel (start+127) w m)
     (active : ByteCaller domain v w pc m) (value : w 14 = flag.toNat)
     (mask : w 19 = flag.toNat) (big : ¬ flag.toNat < 4) :
     if (sighashSlot flag).toNat < 7 then
       ∃ u n, ByteCaller domain v u pc m ∧ u 14 = flag.toNat ∧
-        u 19 = (sighashSlot flag).toNat ∧ Link.AtPC text domain s n (start+134) u m
+        u 19 = (sighashSlot flag).toNat ∧ Link.AtPC text domain s n (start+132) u m
     else PolicyOp.Answer text domain s v pc m false := by
   have valid := flagCases flag
   dsimp only at valid
@@ -72,11 +72,11 @@ private theorem FlagCode.highIndex (code : FlagCode (loadLinked text 0) start so
 theorem FlagCode.index (code : FlagCode (loadLinked text 0) start source)
     (bytes : ByteCode (loadLinked text 0) start byte)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+126) w m)
+    (hit : Link.AtPC text domain s fuel (start+124) w m)
     (active : ByteCaller domain v w pc m) (value : w 14 = flag.toNat) :
     if (sighashSlot flag).toNat < 7 then
       ∃ u n, ByteCaller domain v u pc m ∧ u 14 = flag.toNat ∧
-        u 19 = (sighashSlot flag).toNat ∧ Link.AtPC text domain s n (start+134) u m
+        u 19 = (sighashSlot flag).toNat ∧ Link.AtPC text domain s n (start+132) u m
     else PolicyOp.Answer text domain s v pc m false := by
   let t := smallRegs rv w
   have live : ByteCaller domain v t pc m :=
@@ -101,15 +101,15 @@ theorem FlagCode.index (code : FlagCode (loadLinked text 0) start source)
   exact code.highIndex bytes layout image next live value masked small
 
 theorem FlagCode.route (code : FlagCode (loadLinked text 0) start source)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+134) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+132) w m)
     (active : ByteCaller domain v w pc m) (value : w 14 = flag.toNat)
     (index : w 19 = (sighashSlot flag).toNat)
     (slot : readLE m 1 (base v+16) = operand.toNat) (mapped : Mapped domain 1 (base v+16)) :
     ∃ u n, ByteCaller domain v u pc m ∧ u 14 = flag.toNat ∧
       u 19 = (sighashSlot flag).toNat ∧
       (if operand &&& 0x40 == 0 then
-        u 12 = 2^64-1 ∧ Link.AtPC text domain s n (start+498) u m
-      else Link.AtPC text domain s n (start+492) u m) := by
+        u 12 = 2^64-1 ∧ Link.AtPC text domain s n (start+404) u m
+      else Link.AtPC text domain s n (start+398) u m) := by
   let t := put (put w 10 operand.toNat) 10 (rv.mask operand.toNat 64)
   have live : ByteCaller domain v t pc m := by
     unfold t
@@ -118,7 +118,7 @@ theorem FlagCode.route (code : FlagCode (loadLinked text 0) start source)
   have := active.stack.fits 2
   have := active.stack.top
   have step : Link.AtPC text domain s (fuel+3)
-      (if operand &&& 0x40 == 0 then start+137 else start+492) t m := by
+      (if operand &&& 0x40 == 0 then start+135 else start+398) t m := by
     apply hit.then_segment image (by decide)
     rw [code.modifier,active.sp,
       show rv.plus (base v) 16 = base v+16 from Nat.mod_eq_of_lt (by omega)]

@@ -65,7 +65,7 @@ theorem Instruction.reserved
   let a := PolicyOp.ReservedRAM t m (caller 11+cur.first) cur.len (x::bs).length
   have writes : PolicyRead v a m := fun j scratch pos =>
     PolicyOp.ReservedRAM.keep stack (by omega) (by omega)
-  have status := (frame.keep writes.spills).effectReturn code same back
+  have status := (frame.keep writes.spills).policyReturn code code.back same back
   rw [accepted] at status
   refine ⟨a, writes, status, writes.executed entry space step.state ?_⟩
   have pos := PolicyOp.ReservedRAM.pos (v := t) (m := m) (p := caller 11+cur.first)

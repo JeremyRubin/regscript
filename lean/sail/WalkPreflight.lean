@@ -138,7 +138,7 @@ theorem Continuations.preflight (code : Continuations text start)
     (stack : Stack domain v) (scan : v 11 ≠ 0)
     (state : ScanState v m ⟨len, len, fs⟩) (ok : Valid wire.length ⟨len, len, fs⟩) :
     match grammar.step wire ⟨len, len, fs⟩ with
-    | .inl .complete => ∃ t, Preserved v t ∧ t 10 = 1 ∧ Link.AtPC text domain s 21 pc t (saved v m)
+    | .inl .complete => ∃ t, Preserved v t ∧ t 10 = 1 ∧ Link.AtPC text domain s 20 pc t (saved v m)
     | .inr next => Valid wire.length next ∧ Advances text domain s v pc m next
     | _ => False := by
   have bounded : ifs fs ≤ 32 ∧ loops fs ≤ 4 := ⟨ok.2.2.1, ok.2.2.2⟩

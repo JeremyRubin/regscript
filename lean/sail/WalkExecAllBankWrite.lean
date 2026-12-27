@@ -33,7 +33,7 @@ theorem WriteState.finishBank
   have := caller.sp
   have := call.sp
   have := call.stack.top
-  have invoke : WriteCall e s u m writer (start+230) (b.toNat%16) p xs :=
+  have invoke : WriteCall e s u m writer (start+292) (b.toNat%16) p xs :=
     ⟨call.fits, call.link, call.machine.trans caller.machine, call.dst.trans caller.dst,
       call.ptr, call.len, call.value, call.hit⟩
   apply WriteOutcome.finish (write ready invoke (by omega) source fits) control entry

@@ -15,11 +15,11 @@ variable {domain : Nat → Prop} {s : Cpu} {v w t : Registers} {m a : RAM} {text
 
 theorem ChainArgs.keep (args : ChainArgs domain v w pc m n first stop width size total)
     (held : Preserved w t) (count : t 12 = w 12) (last : t 16 = w 16) (wide : t 17 = w 17)
-    (same : ∀ i, base v+1208 ≤ i → i < v 2 → a i = m i) :
+    (same : ∀ i, base v+1224 ≤ i → i < v 2 → a i = m i) :
     ChainArgs domain v t pc a n first stop width size total :=
   ⟨args.toFrame.keep held same, (held 9 rfl).trans args.machine, (held 8 rfl).trans args.dst,
     wide.trans args.width, (held 18 rfl).trans args.size, (held 19 rfl).trans args.first,
-    last.trans args.stop, (held 21 rfl).trans args.rounds, (held 20 rfl).trans args.total,
+    last.trans args.stop, (held 20 rfl).trans args.rounds, (held 21 rfl).trans args.blocks,
     fun h => count.trans (args.count h)⟩
 
 private def lowWord (op : Alu) (x : Nat) := op.right (op.left x 32) 32
@@ -69,30 +69,59 @@ private theorem chainAmount.eq {rounds : Nat} (bound : rounds ≤ 255)
   simp only [rv,add,mul,Nat.shiftRight_eq_div_pow]
   omega
 
-private theorem chainBlocks.keep (op : Alu) (w : Registers) : Preserved w (chainBlocks op w) := by
+private theorem chainBlocks.frame (op : Alu) (frame : Frame domain v w pc m) :
+    Frame domain v (chainBlocks op w) pc m := by
   unfold chainBlocks
-  iterate 8 refine Preserved.trans ?_ (.put_reg _ _ _ rfl)
-  exact .put_reg _ _ _ rfl
+  iterate 10 refine Frame.put ?_ _ _ (by decide)
+  exact frame
 
-private theorem chainPrice.keep (op : Alu) (w : Registers) : Preserved w (chainPrice op w) := by
+private theorem chainPrice.keep (op : Alu) (w : Registers) (left : Nat) :
+    Preserved w (chainPrice op w left) := by
   unfold chainPrice
   iterate 9 refine Preserved.trans ?_ (.put_reg _ _ _ rfl)
   exact .put_reg _ _ _ rfl
 
-theorem ChainFeeCode.compute (code : ChainFeeCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+173) w m)
-    (args : ChainArgs domain v w pc m n first stop width size (pre+width+size))
+theorem ChainFeeCode.compute {work : CSource.Charge.Work}
+    (code : ChainFeeCode (loadLinked text 0) start)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+178) w m)
+    (args : ChainShape domain v w pc m n first stop width size (pre+width+size))
+    (data : PolicyOp.VerifyMachine domain v m work)
     (number : w 12 = n) (count : n ≤ 62) (room : pre+width+size ≤ 1024) (last : stop ≤ 255) :
     ∃ u, ChainArgs domain v u pc m n first stop width size (pre+width+size) ∧
-      u 10 = Compute.chain pre n width size (stop-first) ∧
-      Link.AtPC text domain s (fuel+20) (start+322) u m := by
+      u 11 = Compute.chain pre n width size (stop-first) ∧ u 10 = work.remaining.toNat ∧
+      Link.AtPC text domain s (fuel+20) (start+198) u m := by
+  let b := chainBlocks rv w
+  let t := chainPrice rv b work.remaining.toNat
   have next := hit.then_tail image (by decide) (code.blocks rv w)
-  have priced := next.then_tail image (by decide) (code.price rv _)
-  have held := (chainBlocks.keep rv w).trans (chainPrice.keep rv _)
-  have field (op : Alu) : chainPrice op (chainBlocks op w) 10 =
-      chainAmount op (w 20) (w 12) (w 21) := rfl
-  refine ⟨_,args.keep held rfl rfl rfl (fun _ _ _ => rfl),?_,priced⟩
-  rw [field,args.total,number,args.rounds]
+  have priced : Link.AtPC text domain s (fuel+20) (start+198) t m := by
+    have := data.room
+    apply next.then_segment (k := 10) image (by decide)
+    rw [code.price, show chainBlocks rv w 9 = v 10 from args.machine,
+      show rv.plus (v 10) 20 = v 10+20 from Nat.mod_eq_of_lt (by omega)]
+    exact Link.Reaches.load (fun i lo hi => data.mapped i (by omega) (by omega)) data.left
+      (.tail _ _ _ _)
+  have held := chainPrice.keep rv b work.remaining.toNat
+  have frame : Frame domain v t pc m := (chainBlocks.frame rv args.toFrame).keep held (fun _ _ _ => rfl)
+  have field (op : Alu) :
+      chainPrice op (chainBlocks op w) work.remaining.toNat 11 =
+        chainAmount op (w 11) (w 12) (w 20) ∧
+      chainBlocks op w 21 = op.right (op.plus (w 11) 72) 6 := ⟨rfl,rfl⟩
+  obtain ⟨fee,blocks⟩ := field rv
+  have perRound : b 21 = VM.blocks (pre+width+size) := by
+    unfold b
+    rw [blocks, args.total, show rv.plus (pre+width+size) 72 = pre+width+size+72 from
+      Nat.mod_eq_of_lt (by omega)]
+    exact Nat.shiftRight_eq_div_pow _ _
+  have registers (op : Alu) :
+      let y := chainPrice op (chainBlocks op w) work.remaining.toNat
+      y 9 = w 9 ∧ y 8 = w 8 ∧ y 17 = w 17 ∧ y 18 = w 18 ∧ y 19 = w 19 ∧
+      y 16 = w 16 ∧ y 20 = w 20 ∧ y 21 = chainBlocks op w 21 ∧ y 12 = w 12 ∧
+      y 10 = work.remaining.toNat := ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩
+  obtain ⟨a,c,d,e,f,g,h,i,j,k⟩ := registers rv
+  refine ⟨t, ⟨frame,a.trans args.machine,c.trans args.dst,d.trans args.width,e.trans args.size,
+    f.trans args.first,g.trans args.stop,h.trans args.rounds,i.trans perRound,
+    fun _ => j.trans number⟩,fee.trans ?_,k,priced⟩
+  rw [args.total,number,args.rounds]
   exact chainAmount.eq (by omega) count room
 
 end

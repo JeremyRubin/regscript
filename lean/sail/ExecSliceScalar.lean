@@ -2,7 +2,7 @@ import ExecSliceRange
 import ExecSlicePad
 import ExecSliceBits
 import ExecSliceWrite
-import WalkExecAllSliceModel
+import ExecSliceOutput
 
 /-! Scalar range failures return before either memory callback.
   On a valid range both packed modes pass the same big-endian
@@ -15,7 +15,6 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 1200000
 
 open ReleaseSliceFields VM
-open WalkBatch.Preflight.Replay (sliceOut)
 
 variable {text : List Nat} {domain : Nat → Prop} {s : Cpu} {v w : Registers} {m : RAM}
   {slice writer pc fuel ptr pos : Nat} {f : Fields} {data : Bytes}

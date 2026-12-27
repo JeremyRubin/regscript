@@ -126,9 +126,17 @@ all decoder function bodies through Clang. The mapping to Lean
 operations is handwritten. Differential tests compare the compiled
 C decoder with Lean.
 
-A [separate Sail proof](lean/sail/README.md#what-do-the-paged-abi-proofs-cover)
-follows the portable RV64 release image from entry to return for
-all four public decoder calls. It checks the status and, on success,
+On the portable RV64 release image, the [standalone](lean/CheckSailStandalone.lean)
+and [pooled](lean/CheckSailRelease.lean) Sail proofs follow the linked
+verifier from entry to return. They check the verdict, optional receipt
+and, for pooled calls, the remaining balance. Full opcode coverage uses
+520-byte registers, resident memory and the release service table.
+[The host](lean/PROOF_TRUST.md#public-verifier-execution) supplies
+authentication, callbacks and any required allocation.
+
+[Separate Sail proofs](lean/sail/README.md#what-do-the-paged-abi-proofs-cover)
+follow all four public decoder calls on the same image from entry
+to return. They check the status and, on success,
 the size, output, page deliveries and decoder lifetime table under
 the [memory and host contracts](lean/PROOF_TRUST.md#compact-zstd-in-the-release-image).
 

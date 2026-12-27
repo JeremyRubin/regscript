@@ -42,13 +42,13 @@ def RoutineTable (domain : Nat → Prop) (v : Registers) (a : RAM) (program : Li
     fixed while the interpreter updates counters and the active curve. -/
 def InputFields (v : Registers) (a m : RAM) :=
   ∀ k, (v 10+8 ≤ k ∧ k < v 10+16 ∨ v 10+40 ≤ k ∧ k < v 10+48 ∨
-    v 10+80 ≤ k ∧ k < v 10+96) → a k = m k
+    v 10+72 ≤ k ∧ k < v 10+88) → a k = m k
 
 /-- The cache and curve start with the input setup values. Both may
     change once the walk starts. -/
 structure StartupFields (v : Registers) (a m : RAM) : Prop where
   fixed : InputFields v a m
-  records : ∀ k, v 10+96 ≤ k → k < v 10+352 → a k = m k
+  records : ∀ k, v 10+88 ≤ k → k < v 10+344 → a k = m k
 
 -- Zero denotes resident storage, whose separation is checked by
 -- the workspace proof. An empty stream has no bytes to protect.
@@ -69,7 +69,7 @@ def SourceExecution (svc : Option Link.Services) (extra : Nat → Prop)
     CallRegisters v a workspace width (fun _ => []) →
     readLE a 2 (v 2+10056) = 0 →
     MoveBanks domain v a workspace width lengths storage (initialBanks dir.banks) →
-    StreamCounters v a length pos → readLE a 1 (v 10+73) = 0 →
+    StreamCounters v a length pos → readLE a 1 (v 10+65) = 0 →
     (∀ k, v 10+28 ≤ k → k < v 10+36 → a k = initial k) →
     CallerBytes v workspace width owner (storageBytes dir) initial a →
     StartupFields v a initial →
@@ -101,10 +101,10 @@ theorem ReadyMain.sources
     (apart : StreamApart (readLE initial 8 (v 10+40)) length owner (storageBytes dir))
     (protectedBytes : owner ≠ 0 → extra owner)
     (stream : StreamCounters v (clearLengths m workspace) length pos)
-    (outer : readLE (clearLengths m workspace) 1 (v 10+72) = 0)
-    (inactive : readLE (clearLengths m workspace) 1 (v 10+73) = 0)
+    (outer : readLE (clearLengths m workspace) 1 (v 10+64) = 0)
+    (inactive : readLE (clearLengths m workspace) 1 (v 10+65) = 0)
     (kept : CallerBytes v workspace width owner (storageBytes dir) initial a)
-    (same : ∀ k, v 10 ≤ k → k < v 10+360 → a k = clearLengths m workspace k)
+    (same : ∀ k, v 10 ≤ k → k < v 10+352 → a k = clearLengths m workspace k)
     (hash : ∀ k, v 10+28 ≤ k → k < v 10+36 → clearLengths m workspace k = initial k)
     (input : StartupFields v (clearLengths m workspace) initial)
     (execute : SourceExecution svc extra text domain v caller pc site start program dir addr bytes work calls
@@ -112,15 +112,15 @@ theorem ReadyMain.sources
     Link.ThroughCalls text domain svc (fun state =>
       ResultAtFree text domain state v caller pc site owner workspace width (storageBytes dir)
         initial budget answer) s := by
-  have agree (n : Nat) (small : n < 360) :
+  have agree (n : Nat) (small : n < 352) :
       readLE a 1 (v 10+n) = readLE (clearLengths m workspace) 1 (v 10+n) :=
     read_same _ _ (fun k lo hi => same k (by omega) (by omega))
   have live : LiveFrames v a (mainReader dir) [] [] :=
     ⟨rfl, ⟨ready.walk.2.driver.depth, ready.shared.loops, trivial, trivial,
-      (agree 72 (by decide)).trans outer⟩, ready.shared.definition, rfl, by decide, by decide,
+      (agree 64 (by decide)).trans outer⟩, ready.shared.definition, rfl, by decide, by decide,
       fun ne => (ne rfl).elim⟩
   exact execute ⟨ready.walk, live⟩ ready.registers ready.preserve banks
-    (stream.keep fun k lo hi => same k (by omega) (by omega)) ((agree 73 (by decide)).trans inactive)
+    (stream.keep fun k lo hi => same k (by omega) (by omega)) ((agree 65 (by decide)).trans inactive)
     (fun k lo hi => (same k (by omega) (by omega)).trans (hash k lo hi)) kept
     ⟨fun k field => (same k (by omega) (by omega)).trans (input.fixed k field),
       fun k lo hi => (same k (by omega) (by omega)).trans (input.records k lo hi)⟩
@@ -136,8 +136,8 @@ theorem WithRegisters.finishSources
       Recorded v 0 m defs)
     (preserved : ∀ k, CallerByte v workspace width k → clearLengths m workspace k = initial k)
     (stream : StreamCounters v (clearLengths m workspace) length pos)
-    (outer : readLE (clearLengths m workspace) 1 (v 10+72) = 0)
-    (inactive : readLE (clearLengths m workspace) 1 (v 10+73) = 0)
+    (outer : readLE (clearLengths m workspace) 1 (v 10+64) = 0)
+    (inactive : readLE (clearLengths m workspace) 1 (v 10+65) = 0)
     (hash : ∀ k, v 10+28 ≤ k → k < v 10+36 → clearLengths m workspace k = initial k)
     (input : StartupFields v (clearLengths m workspace) initial)
     (execute : SourceExecution svc extra text domain v caller pc site start program dir addr bytes work calls

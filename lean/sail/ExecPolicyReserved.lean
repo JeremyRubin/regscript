@@ -22,26 +22,26 @@ def spanArgs (op : Alu) (w : Registers) :=
   put (put (put w 11 (op.plus 0 1)) 12 (op.plus (w 2) 16)) 10 (op.plus (w 19) 0)
 
 structure Reserved (code : List Insn) (policy take : Nat) : Prop where
-  setup : ∀ op w, runSegment code op 5 (policy+140) w =
-    runSegment code op 2 (policy+143) (spanArgs op w)
-  call : Replay.callTarget code (policy+143) = some (address take)
-  back : ∀ op w, runSegment code op 1 (policy+145) w = .tail (address (policy+988)) w
+  setup : ∀ op w, runSegment code op 5 (policy+199) w =
+    runSegment code op 2 (policy+202) (spanArgs op w)
+  call : Replay.callTarget code (policy+202) = some (address take)
+  back : ∀ op w, runSegment code op 1 (policy+204) w = .tail (address (policy+855)) w
 
 def taken (v : Registers) (m : RAM) (p len left : Nat) :=
   Take.after m (v 11) (base v+16) p (len-left) 1 left
 
 theorem Reserved.takeByte (code : Reserved (loadLinked text 0) policy take)
     (leaf : Link.Leaf text take rsTakeBytes)
-    (hit : Link.AtPC text domain s fuel (policy+140) w m)
+    (hit : Link.AtPC text domain s fuel (policy+199) w m)
     (active : Active domain v w pc m)
     (header : Mapped domain 24 (v 11)) (above : v 2 ≤ v 11)
     (input : OperandReader (v 11) p len m (b::bs)) :
     let a := taken v m p len (b::bs).length
-    ∃ t, Frame domain v t pc a ∧ t 10 = 1 ∧ Link.AtPC text domain s (fuel+23) (policy+145) t a := by
+    ∃ t, Frame domain v t pc a ∧ t 10 = 1 ∧ Link.AtPC text domain s (fuel+23) (policy+204) t a := by
   have setup := code.setup rv w
   rw [Replay.direct_call code.call] at setup
   obtain ⟨_, steps, entry, ram⟩ := hit.then_tail leaf.toImage (by decide) setup
-  let args := put (spanArgs rv w) 1 (address (policy+145))
+  let args := put (spanArgs rv w) 1 (address (policy+204))
   have := active.stack.top
   have := active.stack.fits 2
   have dst : args 12 = base v+16 := by
@@ -53,7 +53,7 @@ theorem Reserved.takeByte (code : Reserved (loadLinked text 0) policy take)
     rw [active.reader]
     exact Nat.mod_eq_of_lt (active.stack.fits 11)
   have n : args 11 = 1 := rfl
-  have link : args 1 = address (policy+145) := rfl
+  have link : args 1 = address (policy+204) := rfl
   have total := Nat.sub_add_cancel input.remaining
   obtain ⟨t, kept, result, _, run, ready, cover⟩ := verifier_take (r := args) leaf entry ram link
     (by rw [reader]; exact input.room) (by rw [dst]; omega)
@@ -73,7 +73,7 @@ theorem Reserved.takeByte (code : Reserved (loadLinked text 0) policy take)
 
 theorem Reserved.finish (code : Reserved (loadLinked text 0) policy take)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+145) w m)
+    (hit : Link.AtPC text domain s fuel (policy+204) w m)
     (frame : Frame domain v w pc m) (ok : w 10 = 1) :
     ∃ t, Preserved v t ∧ t 10 = 1 ∧ Link.AtPC text domain s (fuel+9) pc t m := by
   have next := hit.then_tail image (by decide) (code.back rv w)

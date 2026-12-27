@@ -26,7 +26,7 @@ variable {p n start owner storage : Nat}
 variable {f : Suspended} {fs : List Suspended}
 
 def DriverWrites (v : Registers) (a m : RAM) :=
-  ∀ k, (k < v 2-256 ∨ v 2 ≤ k) → (k < v 2+10032 ∨ v 2+10036 ≤ k) →
+  ∀ k, (k < v 2-288 ∨ v 2 ≤ k) → (k < v 2+10032 ∨ v 2+10036 ≤ k) →
     (k < v 2+10056 ∨ v 2+10060 ≤ k) → (k < v 2+10088 ∨ v 2+10112 ≤ k) → a k = m k
 
 theorem DriverWrites.trans (later : DriverWrites v z a) (early : DriverWrites v a m) :
@@ -42,8 +42,8 @@ theorem VisitWrites.driver (same : VisitWrites v a m) : DriverWrites v a m :=
 structure DriverData (domain : Nat → Prop) (v : Registers) (m : RAM) (origin : Nat)
     (program : List UInt8) (count : Nat) : Prop where
   bytes : ExecWire domain v m origin program
-  programBase : readLE m 8 (v 10+80) = origin
-  pool : readLE m 8 (v 10+352) = poolBase v
+  programBase : readLE m 8 (v 10+72) = origin
+  pool : readLE m 8 (v 10+344) = poolBase v
   directory : Batch.Directory domain m (poolBase v) count
 
 theorem DriverData.keep (data : DriverData domain v m origin program count)

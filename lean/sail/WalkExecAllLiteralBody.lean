@@ -20,7 +20,7 @@ theorem ConstantBody.literal
     (linked : PolicyOp.Const.Linked e.text e.bytes e.addr policy compact take)
     (move : PolicyOp.Move.Linked e.text e.bytes policy operand source writer cell)
     (control : ControlCode e.text e.bytes e.addr e.site e.start l policy take reader)
-    (entry : DequeCaller e.domain e.v e.caller e.pc) (origin : e.addr = 0x1b078)
+    (entry : DequeCaller e.domain e.v e.caller e.pc) (origin : e.addr = 0x19188)
     (nonnull : e.caller 11 ≠ 0)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
     (model : ConstantEffects effects e.bytes)

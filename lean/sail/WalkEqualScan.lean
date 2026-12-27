@@ -46,9 +46,9 @@ theorem scan_eq (ordinary : b ≠ 0xcf) :
 
 theorem Reader.read (r : Reader text start site byte take) (h : Caller domain v pc p len)
     (hit : Link.AtPC text domain s fuel site u a)
-    (frame : Frame domain v pc u a) (link : u 1 = address (start+495))
+    (frame : Frame domain v pc u a) (link : u 1 = address (start+407))
     (input : OperandReader (v 12) p len a bs) (same : Outside v a m)
-    (rd : u 10 = v 12) (output : u 11 = base v+24) :
+    (rd : u 10 = v 12) (output : u 11 = base v+56) :
     OperandStep text domain s v pc p len m (scan bs) := by
   obtain ⟨n, data, next⟩ := layout.push r.code.push r.leaf.toImage hit frame h same input
   let w := put u 2 (layout.bottom v)
@@ -63,8 +63,8 @@ theorem Reader.read (r : Reader text start site byte take) (h : Caller domain v 
   have reader : rv.plus (w 10) 0 = v 12 := by
     change rv.plus (u 10) 0 = v 12
     rw [rd]; exact Nat.mod_eq_of_lt (h.fits 12)
-  have ptr : rv.plus (w 11) 0 = base v+24 := by
-    change rv.plus (u 11) 0 = base v+24
+  have ptr : rv.plus (w 11) 0 = base v+56 := by
+    change rv.plus (u 11) 0 = base v+56
     rw [output]
     exact Nat.mod_eq_of_lt (by have := h.top; have := h.fits 2; omega)
   obtain ⟨t, abi, live, status, back, rest⟩ := args.byte r.leaf call (next := site+8)
@@ -82,19 +82,19 @@ theorem Reader.read (r : Reader text start site byte take) (h : Caller domain v 
       ((abi 8 rfl).trans reader) ((abi 9 rfl).trans ptr) (read_store _ _ _ _ tag.toNat_lt)
 
 theorem Reader.run (r : Reader text start site byte take) :
-    Parses text (start+491) bs (scan bs) := by
+    Parses text (start+403) bs (scan bs) := by
   intro domain s fuel pc p len v w a m hit frame h input same rd
   have setup := r.code.args rv w
   rw [Replay.direct_call r.code.call] at setup
   have call := hit.then_tail r.leaf.toImage (by decide) setup
-  have live : Frame domain v pc (put (args rv w) 1 (address (start+495))) a := by
+  have live : Frame domain v pc (put (args rv w) 1 (address (start+407))) a := by
     unfold args
     iterate 3 refine Frame.write ?_ _ _ (by decide)
     exact frame
   refine r.read h call live rfl input same ?_ ?_
   · change rv.plus (w 12) 0 = v 12
     rw [rd]; exact Nat.mod_eq_of_lt (h.fits 12)
-  change rv.plus (w 2) 24 = base v+24
+  change rv.plus (w 2) 56 = base v+56
   rw [frame.sp]; exact Nat.mod_eq_of_lt (by have := h.top; have := h.fits 2; omega)
 
 theorem Reader.rule (r : Reader text start site byte take)

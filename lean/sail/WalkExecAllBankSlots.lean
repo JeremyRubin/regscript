@@ -64,7 +64,7 @@ theorem BankMemory.moveBanks
   obtain ⟨stack, gap⟩ := handler.arena.safe
   unfold workspaceSize at stack gap
   have kept (k : Nat) (region : (e.v 2+8184 ≤ k ∧ k < e.v 2+9776) ∨
-      (e.v 10+352 ≤ k ∧ k < e.v 10+360)) : z k = a k :=
+      (e.v 10+344 ≤ k ∧ k < e.v 10+352)) : z k = a k :=
     writes k (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
   have fixed (k : Nat) (lo : poolBase e.v+1536 ≤ k) (hi : k < poolBase e.v+1592) : z k = m k := by
     unfold poolBase at lo hi

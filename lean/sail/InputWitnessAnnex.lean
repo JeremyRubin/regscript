@@ -14,9 +14,9 @@ variable {text : List Nat} {domain : Nat → Prop} {s : Cpu} {m a : RAM}
   {w t caller : Registers} {base start pc fuel wire bytes len ptr n : Nat}
 
 theorem SelectCode.checkLength (code : SelectCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+101) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+93) w m)
     (item : WitnessItem domain m (w 12+48) ptr len) :
-    Link.AtPC text domain s (fuel+2) (if len = 0 then start+261 else start+103) (put w 5 len) m := by
+    Link.AtPC text domain s (fuel+2) (if len = 0 then start+193 else start+95) (put w 6 len) m := by
   have := item.room
   apply hit.then_segment image (k := 2) (by decide)
   rw [code.length, show rv.plus (w 12) 56 = w 12+56 from Nat.mod_eq_of_lt (by omega)]
@@ -34,10 +34,10 @@ theorem Fixed.tagged (fixed : Fixed base caller w) (ptr b : Nat) :
   exact fixed
 
 theorem SelectCode.readTag (code : SelectCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+103) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+95) w m)
     (item : WitnessItem domain m (w 12+48) ptr len)
     (access : Mapped domain 1 ptr) {b : Nat} (byte : readLE m 1 ptr = b) :
-    Link.AtPC text domain s (fuel+4) (if b = 0x50 then start+110 else start+107)
+    Link.AtPC text domain s (fuel+4) (if b = 0x50 then start+105 else start+99)
       (tagged w ptr b) m := by
   have := item.room
   have addr : ptr < 2^64 := item.data ▸ read_fits m 8 _
@@ -48,20 +48,20 @@ theorem SelectCode.readTag (code : SelectCode (loadLinked text 0) start)
   refine Link.Reaches.load access byte ?_
   dsimp only
   change Link.Reaches domain
-    (if b = 0x50 then .tail (address (start+110)) (tagged w ptr b)
-      else .tail (address (start+107)) (tagged w ptr b)) _ _
+    (if b = 0x50 then .tail (address (start+105)) (tagged w ptr b)
+      else .tail (address (start+99)) (tagged w ptr b)) _ _
   split <;> exact Link.Reaches.tail _ _ _ _
 
 theorem SelectCode.annex (code : SelectCode (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+101) w m)
+    (hit : Link.AtPC text domain s fuel (start+93) w m)
     (fixed : Fixed base caller w) {data : List UInt8}
     (item : WitnessItem domain m (w 12+48) ptr data.length)
     (span : AuthSpan domain base ptr data.length data m) :
     if data.head? = some 0x50 then
-      Link.AtPC text domain s (fuel+6) (start+110) (tagged (put w 5 data.length) ptr 0x50) m
-    else ∃ k t, Link.AtPC text domain s k (start+261) t m ∧ Fixed base caller t := by
+      Link.AtPC text domain s (fuel+6) (start+105) (tagged (put w 6 data.length) ptr 0x50) m
+    else ∃ k t, Link.AtPC text domain s k (start+193) t m ∧ Fixed base caller t := by
   have size := code.checkLength image hit item
-  have held := fixed.write 5 data.length (by decide)
+  have held := fixed.write 6 data.length (by decide)
   cases data with
   | nil =>
     simp only [List.length_nil, ↓reduceIte] at size

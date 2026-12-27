@@ -31,7 +31,7 @@ structure EndAt (domain : Nat → Prop) (t : Cpu) (v w : Registers) (m : RAM)
     Prop where
   args : TableArgs domain v w
   call : ExecCall v w site owner
-  low : 256 ≤ v 2
+  low : 288 ≤ v 2
   ready : Ready t w (ptr start)
   ram : Covers t m domain
   abi : Caller domain w (site+214) (origin+cur.first) cur.len
@@ -39,15 +39,15 @@ structure EndAt (domain : Nat → Prop) (t : Cpu) (v w : Registers) (m : RAM)
   stack : WalkBatch.Stack domain w
   machine : Ordinals w
   state : Resident w m ⟨cur.len, cur.len, frames, ids⟩
-  ordinal : readLE m 1 (w 10+72) = ids.headD 0
-  active : ids ≠ [] → readLE m 1 (w 10+73) = 1
+  ordinal : readLE m 1 (w 10+64) = ids.headD 0
+  active : ids ≠ [] → readLE m 1 (w 10+65) = 1
   small : frames.length ≤ 36
   bound : ids.length ≤ 4
 
 /-- The additional direction needed to reject loop-only sources.
     LiveFrames already supplies the activation bit for nonempty stacks. -/
 def Inactive (v : Registers) (m : RAM) (ids : List Nat) :=
-  ids = [] → readLE m 1 (v 10+73) = 0
+  ids = [] → readLE m 1 (v 10+65) = 0
 
 theorem Inactive.cons (v : Registers) (m : RAM) (i : Nat) (ids : List Nat) :
     Inactive v m (i::ids) := by simp [Inactive]
@@ -55,11 +55,11 @@ theorem Inactive.cons (v : Registers) (m : RAM) (i : Nat) (ids : List Nat) :
 def EndBack (text : List Nat) (domain : Nat → Prop) (t : Cpu) (v w : Registers)
     (m : RAM) (site : Nat) (f : Suspended) (next : List Saved) (ids outer : List Nat) :=
   ∃ a, EndWrites v a m ∧ More text domain t w (site+214) a ∧
-    Resident w a ⟨f.pos, f.len, next, outer⟩ ∧ readLE a 1 (w 10+72) = outer.headD 0 ∧
-      (outer ≠ [] → readLE a 1 (w 10+73) = 1) ∧ (Inactive w m ids → Inactive w a outer)
+    Resident w a ⟨f.pos, f.len, next, outer⟩ ∧ readLE a 1 (w 10+64) = outer.headD 0 ∧
+      (outer ≠ [] → readLE a 1 (w 10+65) = 1) ∧ (Inactive w m ids → Inactive w a outer)
 
 theorem EndAt.savedOrdinal (atEnd : EndAt domain t v w m site start owner origin cur frames ids)
-    (i : Nat) (lo : w 10+72 ≤ i) (hi : i < w 10+74) : saved w m i = m i := by
+    (i : Nat) (lo : w 10+64 ≤ i) (hi : i < w 10+66) : saved w m i = m i := by
   have := atEnd.machine.stack
   have := atEnd.abi.top
   apply Spill.untouched_byte

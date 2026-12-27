@@ -33,7 +33,7 @@ theorem ArgBankState.peekPaid {age : Nat}
     (live : age < bank.values.length) (item : bank.values[bank.values.length-1-age]? = some xs)
     (hit : Link.AtPC e.text e.domain s fuel (l.start+62) t m)
     (active : Batch.Active e.domain w pc (poolBase e.v) t m)
-    (slot : Batch.Field e.domain w 8 (w 10+352))
+    (slot : Batch.Field e.domain w 8 (w 10+344))
     (selected : readLE m 4 (Batch.base w+44) = b.toNat)
     (distance : readLE m 8 (Batch.base w+32) = age)
     (dest : t 22 = index) (loc : t 26 = row e.v id.toNat) (small : index < 15) :

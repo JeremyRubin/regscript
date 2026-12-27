@@ -21,12 +21,12 @@ variable {domain : Nat → Prop} {v u w t : Registers} {pc p len start site byte
 structure Cell (domain : Nat → Prop) (v : Registers) (m : RAM) (size ptr value : Nat) : Prop where
   fits : ptr+size ≤ 2^64
   mapped : Mapped domain size ptr
-  stack : ptr+size ≤ v 2-256 ∨ v 2 ≤ ptr
+  stack : ptr+size ≤ v 2-288 ∨ v 2 ≤ ptr
   reader : ptr+size ≤ v 12+16 ∨ v 12+24 ≤ ptr
   value : readLE m size ptr = value
 
 structure Bindings (domain : Nat → Prop) (v : Registers) (m : RAM) (d : Nat) (banks : Bytes) : Prop where
-  pool : Cell domain v m 8 (v 10+352) d
+  pool : Cell domain v m 8 (v 10+344) d
   size : Cell domain v m 4 (d+1552) banks.length
   small : banks.length ≤ 255
   slot : ∀ i (inside : i < banks.length), Cell domain v m 1 (d + i + 1592) banks[i].toNat
@@ -37,8 +37,8 @@ theorem Cell.read {size ptr value : Nat} (f : Cell domain v m size ptr value)
     (by have := f.reader; omega)).trans f.value
 
 theorem Reader.miss (r : Reader text start site byte take word cursor)
-    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (cursor+4) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+575))
+    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (cursor+39) w a)
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+423))
     (back : w 1 = address (site+61)) :
     Step text domain s v pc p len m wire none := by
   obtain ⟨_, code⟩ := r.cursor
@@ -55,16 +55,13 @@ private theorem twice (small : banks.length ≤ 255) :
   (show ∀ i : Fin 256, rv.leftWord (rv.signed 32 i.val) 1 = 2 * i.val by decide +kernel)
     ⟨banks.length, by omega⟩
 
-def counted (w : Registers) (count : Nat) :=
-  put (put w 15 (rv.signed 32 count)) 15 (rv.leftWord (rv.signed 32 count) 1)
-
 theorem Reader.count (r : Reader text start site byte take word cursor)
     (hit : Link.AtPC text domain s fuel cursor w a)
     (n : Nested layout domain v pc u m w a) (fields : Bindings domain v m d banks)
     (pool : w 10 = d) (src : w 11 = rv.signed 32 selector) (nz : selector ≠ 0) :
-    let t := counted w banks.length
-    Nested layout domain v pc u m t a ∧ Link.AtPC text domain s (fuel+4)
-      (if selector ≤ 2*banks.length then cursor+6 else cursor+4) t a := by
+    let t := Batch.boundRegs rv w banks.length
+    Nested layout domain v pc u m t a ∧ t 15 = d ∧ Link.AtPC text domain s (fuel+5)
+      (if selector ≤ 2*banks.length then cursor+5 else cursor+39) t a := by
   intro t
   obtain ⟨_, code⟩ := r.cursor
   have nonzero : w 11 ≠ 0 := by
@@ -74,24 +71,30 @@ theorem Reader.count (r : Reader text start site byte take word cursor)
   have test := code.nonzero w
   rw [if_neg nonzero] at test
   have next := hit.then_tail r.exit_.image (by decide) test
-  refine ⟨(n.write 15 _ (by decide)).write 15 _ (by decide), ?_⟩
-  apply next.then_segment r.exit_.image (k := 3) (by decide)
+  have := fields.size.fits
+  refine ⟨?_, ?_, ?_⟩
+  · unfold t Batch.boundRegs
+    iterate 3 refine Nested.write ?_ _ _ (by decide)
+    exact n
+  · change rv.plus (w 10) 0 = d
+    rw [pool]; exact Nat.mod_eq_of_lt (by omega)
+  apply next.then_segment r.exit_.image (k := 4) (by decide)
   have := fields.size.fits
   rw [code.bound, pool, show rv.plus d 1552 = d+1552 from Nat.mod_eq_of_lt (by omega)]
   refine Link.Reaches.load fields.size.mapped (fields.size.read n.same) ?_
   dsimp only
-  have limit : t 15 = 2*banks.length := twice fields.small
-  have ok : t 15 ≥ w 11 ↔ selector ≤ 2*banks.length := by
+  have limit : t 10 = 2*banks.length := twice fields.small
+  have ok : t 10 < w 11 ↔ ¬ selector ≤ 2*banks.length := by
     have := fields.small
     rw [limit, src]
-    change 2*banks.length ≥ sx 32 selector ↔ _
+    change 2*banks.length < sx 32 selector ↔ _
     unfold sx
     split <;> omega
-  unfold t counted at ok
+  unfold t at ok
   by_cases valid : selector ≤ 2*banks.length
-  · rw [if_pos (ok.mpr valid), if_pos valid]
+  · rw [if_neg (mt ok.mp (fun e => e valid)), if_pos valid]
     exact Link.Reaches.tail _ _ _ _
-  rw [if_neg (mt ok.mp valid), if_neg valid]
+  rw [if_pos (ok.mpr valid), if_neg valid]
   exact Link.Reaches.tail _ _ _ _
 
 private theorem index (nz : selector ≠ 0) (small : selector ≤ 510) :
@@ -101,9 +104,9 @@ private theorem index (nz : selector ≠ 0) (small : selector ≤ 510) :
     ⟨selector, by omega⟩ nz
 
 theorem Reader.bind (r : Reader text start site byte take word cursor)
-    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (cursor+6) w a)
+    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (cursor+5) w a)
     (n : Nested layout domain v pc u m w a) (fields : Bindings domain v m d banks)
-    (pool : w 10 = d) (src : w 11 = rv.signed 32 selector)
+    (pool : w 15 = d) (src : w 11 = rv.signed 32 selector)
     (out : w 13 = layout.bottom v+4) (skip : w 14 = 0) (back : w 1 = address (site+61))
     (nz : selector ≠ 0) (valid : selector ≤ 2*banks.length)
     (found : banks[(selector-1)/2]? = some b) :
@@ -117,21 +120,21 @@ theorem Reader.bind (r : Reader text start site byte take word cursor)
   have value : readLE a 1 (d + i + 1592) = b.toNat := by
     rw [slot.read n.same, show banks[i] = b from Option.some.inj
       ((List.getElem?_eq_getElem inside).symm.trans found)]
-  let t := put (Batch.slotRegs rv w) 15 b.toNat
+  let t := put (put (Batch.slotRegs rv w) 17 b.toNat) 10 (rv.plus 0 1)
   have live : Nested layout domain v pc u m t a := by
     unfold t Batch.slotRegs
-    iterate 4 refine Nested.write ?_ _ _ (by decide)
+    iterate 5 refine Nested.write ?_ _ _ (by decide)
     exact n
   have := slot.fits
   have := fields.small
   have := (scratch h).2.2
-  have addr : Batch.slotRegs rv w 15 = d + i := by
-    have eq (op : Alu) : Batch.slotRegs op w 15 =
-        op.plus (w 10) (op.shift (op.plus (w 11) (2^64-1)) 1) := rfl
+  have addr : Batch.slotRegs rv w 10 = d + i := by
+    have eq (op : Alu) : Batch.slotRegs op w 10 =
+        op.plus (w 15) (op.shift (op.plus (w 11) (2^64-1)) 1) := rfl
     rw [eq, pool, src, index nz (by omega)]
     exact Nat.mod_eq_of_lt (by change d + i < 2^64; omega)
   have low : rv.low b.toNat = b.toNat := Nat.mod_eq_of_lt (by have := b.toNat_lt; omega)
-  have next : Link.AtPC text domain s (fuel+6) (cursor+27) t
+  have next : Link.AtPC text domain s (fuel+7) (cursor+40) t
       (storeLE a 4 (layout.bottom v+4) b.toNat) := by
     apply hit.then_segment r.exit_.image (by decide)
     rw [code.bind]
@@ -145,11 +148,11 @@ theorem Reader.bind (r : Reader text start site byte take word cursor)
   have ret := code.success t
   have ra : t 1 = address (site+61) := back
   rw [ra, target_aligned r.relative.room (by unfold address origin; omega), dispatch_zero] at ret
-  have test := r.relative.status (put t 10 1)
-  rw [if_neg (show put t 10 1 10 ≠ 0 from by change (1 : Nat) ≠ 0; decide)] at test
+  have test := r.relative.status t
+  rw [if_neg (show t 10 ≠ 0 from by change (1 : Nat) ≠ 0; decide)] at test
   have backAt := next.then_tail r.exit_.image (by decide) ret
-  exact ⟨put t 10 1, (live.store h (layout.inner h (by decide) (by decide)) _).write 10 1
-    (by decide), backAt.then_tail r.exit_.image (by decide) test⟩
+  exact ⟨t, live.store h (layout.inner h (by decide) (by decide)) _,
+    backAt.then_tail r.exit_.image (by decide) test⟩
 
 end Bank
 

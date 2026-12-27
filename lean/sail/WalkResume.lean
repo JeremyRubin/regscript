@@ -12,29 +12,29 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 1200000
 
 structure Resume (code : List Insn) (start : Nat) : Prop where
-  mode : ∀ w, runSegment code rv 1 (start+143) w =
-    if w 11 = 0 then .tail (address (start+155)) w else .tail (address (start+144)) w
-  split : ∀ op w, runSegment code op 2 (start+144) w =
-    .read 4 (op.plus (w 10) 28) fun pos =>
-      let t := put w 11 pos
-      if w 16 ≥ pos then .tail (address (start+155)) t else .tail (address (start+146)) t
-  adjacent : ∀ op w, runSegment code op 2 (start+146) w =
-    .write 8 (op.plus (w 12) 8) (w 11) (.tail (address (start+160)) w)
-  parent : ∀ op w, runSegment code op 5 (start+155) w =
-    .read 4 (op.plus (w 10) 24) fun len =>
-      .read 4 (op.plus (w 10) 28) fun pos =>
+  mode : ∀ w, runSegment code rv 1 (start+85) w =
+    if w 11 = 0 then .tail (address (start+139)) w else .tail (address (start+86)) w
+  split : ∀ op w, runSegment code op 2 (start+86) w =
+    .read 4 (op.plus (w 13) 28) fun pos =>
+      let t := put w 10 pos
+      if w 16 ≥ pos then .tail (address (start+139)) t else .tail (address (start+88)) t
+  adjacent : ∀ op w, runSegment code op 2 (start+88) w =
+    .write 8 (op.plus (w 12) 8) (w 10) (.tail (address (start+439)) w)
+  parent : ∀ op w, runSegment code op 6 (start+139) w =
+    .read 4 (op.plus (w 13) 24) fun len =>
+      .read 4 (op.plus (w 13) 28) fun pos =>
       .write 4 (op.plus (w 12) 460) (op.low (w 14)) <|
       .write 8 (op.plus (w 12) 8) len <|
       .write 8 (op.plus (w 12) 16) pos <|
-      .tail (address (start+160)) (put (put w 11 len) 10 pos)
-  more : ∀ op w, runSegment code op 1 (start+160) w =
-    .tail (address (start+161)) (put w 10 (op.plus 0 3))
+      .tail (address (start+439)) (put (put w 10 len) 11 pos)
+  more : ∀ op w, runSegment code op 1 (start+439) w =
+    .tail (address (start+440)) (put w 10 (op.plus 0 3))
 
 variable {domain : Nat → Prop} {v w : Registers} {pc p len start n pos parent fuel : Nat}
   {m a : RAM} {s : Cpu} {text : List Nat}
 
 def SameSpills (v : Registers) (a m : RAM) :=
-  ∀ i, base v+40 ≤ i → i < base v+80 → a i = saved v m i
+  ∀ i, base v+72 ≤ i → i < base v+112 → a i = saved v m i
 
 theorem SameSpills.write {k offset value : Nat} (same : SameSpills v a m)
     (stack : Stack domain v) (h : Caller domain v pc p len) (room : offset+k ≤ 472) :
@@ -46,27 +46,27 @@ theorem SameSpills.write {k offset value : Nat} (same : SameSpills v a m)
   omega
 
 theorem Resume.finish (code : Resume (loadLinked text 0) start) (image : Link.Image text)
-    (pop : Link.Epilogue (loadLinked text 0) (start+161) 80 slots)
-    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+160) w a)
+    (pop : Link.Epilogue (loadLinked text 0) (start+440) 112 slots)
+    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+439) w a)
     (keep : Restores (opened v len len) w) (same : SameSpills v a m) :
     ∃ t, Preserved v t ∧ t 10 = 3 ∧ Link.AtPC text domain s (fuel+8) pc t a := by
   have ret := hit.then_tail image (by decide) (code.more rv w)
   have sp : w 2 = base v := keep 2 (by decide) rfl
-  refine pop.run image ret (by change w 2 + 80 = v 2; rw [sp, h.top])
+  refine pop.run image ret (by change w 2 + 112 = v 2; rw [sp, h.top])
     (h.fits 2) h.link (by decide) (by decide) (by decide) ?_ ?_
   · intro i quiet other free
     have ne : i ≠ 18 ∧ i ≠ 1 := by simp [slots] at free; omega
     have temp : i ≠ 10 ∧ i ≠ 16 ∧ i ≠ 17 := by simp [volatile] at quiet; omega
     rw [put, if_neg temp.1, keep i ne.2 quiet]
-    simp only [opened, put, other, ne, temp, ↓reduceIte]
+    simp only [opened, put, other, temp, ↓reduceIte]
   intro x mem
   have bounds := spills x mem
   have := h.top
   have := h.room
-  change x.2+8 ≤ 80 ∧ Mapped domain 8 (w 2+x.2) ∧ readLE a 8 (w 2+x.2) = v x.1
+  change x.2+8 ≤ 112 ∧ Mapped domain 8 (w 2+x.2) ∧ readLE a 8 (w 2+x.2) = v x.1
   rw [sp]
   refine ⟨bounds.2, fun i lo hi => h.stack i (by omega) (by omega), ?_⟩
-  have original := Link.saved_words (size := 80) (base := base v) (m := m) h.fits
+  have original := Link.saved_words (size := 112) (base := base v) (m := m) h.fits
     (fun y member => (spills y member).2) (by decide +kernel) x mem
   exact (read_same _ _ fun i lo hi => same i (by omega) (by omega)).trans original
 
@@ -89,16 +89,16 @@ def restoreRange (v : Registers) (n parent pos : Nat) (a : RAM) :=
   storeLE (storeLE out 8 (v 12+8) parent) 8 (v 12+16) pos
 
 theorem Resume.restore (code : Resume (loadLinked text 0) start) (image : Link.Image text)
-    (pop : Link.Epilogue (loadLinked text 0) (start+161) 80 slots)
-    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+155) w a)
+    (pop : Link.Epilogue (loadLinked text 0) (start+440) 112 slots)
+    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+139) w a)
     (keep : Restores (opened v len len) w) (same : SameSpills v a m)
     (stack : Stack domain v) (small : n < 36) (fields : Range v n parent pos a)
-    (ptr : w 12 = v 12) (addr : w 10 = v 12+12*n) (index : w 14 = n) :
+    (ptr : w 12 = v 12) (addr : w 13 = v 12+12*n) (index : w 14 = n) :
     ∃ t, Preserved v t ∧ t 10 = 3 ∧
-      Link.AtPC text domain s (fuel+13) pc t (restoreRange v n parent pos a) := by
+      Link.AtPC text domain s (fuel+14) pc t (restoreRange v n parent pos a) := by
   have := stack.room
-  let u := put (put w 11 parent) 10 pos
-  have done : Link.AtPC text domain s (fuel+5) (start+160) u (restoreRange v n parent pos a) := by
+  let u := put (put w 10 parent) 11 pos
+  have done : Link.AtPC text domain s (fuel+6) (start+439) u (restoreRange v n parent pos a) := by
     apply hit.then_segment image (by decide)
     rw [code.parent, ptr, addr, index,
       show rv.plus (v 12+12*n) 24 = v 12+12*n+24 from Nat.mod_eq_of_lt (by omega),

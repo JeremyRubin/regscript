@@ -15,6 +15,9 @@ import WalkExecAllSliceEffects
 import InputDelivery
 import InputServiceTable
 import InputWitnessRun
+import InputCallback
+import InputStandaloneSelect
+import InputReserveLinked
 import InputPrefixReject
 import InputPrefixMemoryLayout
 import InputReceiptBytes
@@ -160,7 +163,7 @@ theorem release_first_literals {domain : Nat → Prop} {caller : Registers} {s :
     (decision : preflightDecision program work = .inr dir)
     (parsed : ReleaseDirectory.parse program = some (dir,cost))
     (initial : readLE m 4 (dequeView caller 10+24) = calls.toNat)
-    (base : readLE m 8 (dequeView caller 10+80) = caller 11)
+    (base : readLE m 8 (dequeView caller 10+72) = caller 11)
     (ready : ReleaseControl.definitionsUsing ReleaseControl.frame dir =
       some (ReleaseControl.Definitions.ready defs))
     (head : dir.main = b::id::bs) (kind : IsCall b) (funded : cost < work.remaining.toNat)
@@ -208,7 +211,7 @@ theorem release_short_call {domain : Nat → Prop} {caller : Registers} {s : Cpu
     (decision : preflightDecision program work = .inr dir)
     (parsed : ReleaseDirectory.parse program = some (dir,cost))
     (initial : readLE m 4 (dequeView caller 10+24) = calls.toNat)
-    (base : readLE m 8 (dequeView caller 10+80) = caller 11)
+    (base : readLE m 8 (dequeView caller 10+72) = caller 11)
     (head : dir.main = b::id::bs) (kind : IsCall b) (funded : cost < work.remaining.toNat)
     (inputs : (ReleaseControl.arities dir)[id.toNat]? = some arity)
     (read : readArgs dir.cursorBanks.length arity.toNat bs = some (values.map Arg.literal, rest))
@@ -692,7 +695,7 @@ theorem release_reserved {domain : Nat → Prop} {caller : Registers} {s : Cpu}
     (stack : PolicySpace domain (dequeView caller) (caller 11) program.length
       dataAddress rodata.length)
     (decision : preflightDecision program work = .inr dir)
-    (base : readLE m 8 (dequeView caller 10+80) = caller 11)
+    (base : readLE m 8 (dequeView caller 10+72) = caller 11)
     (counters : StreamCounters (dequeView caller) m length pos)
     (ops : ReservedList dir.main n) (remaining : length = pos + stream.length)
     (host : ReleaseMachine.Host) :
@@ -722,9 +725,9 @@ theorem release_metered {domain : Nat → Prop} {caller : Registers} {s : Cpu}
     (stack : PolicySpace domain (dequeView caller) (caller 11) program.length
       dataAddress rodata.length)
     (decision : preflightDecision program work = .inr dir)
-    (base : readLE m 8 (dequeView caller 10+80) = caller 11)
+    (base : readLE m 8 (dequeView caller 10+72) = caller 11)
     (counters : StreamCounters (dequeView caller) m length pos)
-    (outer : readLE m 1 (dequeView caller 10+72) = 0)
+    (outer : readLE m 1 (dequeView caller 10+64) = 0)
     (ops : MeteredRange Tests.immediate [] 0 dir.main cost ticks)
     (remaining : length = pos + stream.length)
     (host : ReleaseMachine.Host) :
@@ -775,18 +778,18 @@ theorem release_sources {ports : Option ServicePCs} {user table baseAddr : Nat}
     (stack : MoveSpace domain (dequeView caller) (caller 11) program.length
       rodata.length workspace width)
     (decision : preflightDecision program work = .inr dir)
-    (base : readLE m 8 (dequeView caller 10+80) = caller 11)
-    (programLength : readLE m 8 (dequeView caller 10+88) = program.length)
+    (base : readLE m 8 (dequeView caller 10+72) = caller 11)
+    (programLength : readLE m 8 (dequeView caller 10+80) = program.length)
     (view : StreamView domain (dequeView caller) m src length pos stream)
-    (outer : readLE m 1 (dequeView caller 10+72) = 0)
-    (inactive : readLE m 1 (dequeView caller 10+73) = 0)
+    (outer : readLE m 1 (dequeView caller 10+64) = 0)
+    (inactive : readLE m 1 (dequeView caller 10+65) = 0)
     (gap : workspace+workspaceSize slots width ≤ dequeView caller 2-execStackDepth ∨
       dequeView caller 2+22576 ≤ workspace)
     (endPtr : workspace+workspaceSize slots width < 2^64)
     (ops : FundedMain ports width program work dir)
     (fields : Input.ServiceFields domain (dequeView caller) m table)
     (sp : dequeView caller 2 = baseAddr-22576)
-    (machine : dequeView caller 10 = baseAddr+64) (room : 22576 ≤ baseAddr)
+    (machine : dequeView caller 10 = baseAddr+80) (room : 22576 ≤ baseAddr)
     (streamRoom : src + length < 2^64)
     (streamSafe : StreamSafe (dequeView caller) workspace width src length)
     (streamWork : length ≠ 0 → AwayFromWorkspace workspace slots width src length)
@@ -917,21 +920,21 @@ open Verifier.Pooled in
 theorem pooled_after_deque {domain : Nat → Prop} {s : Cpu} {r w : Registers}
     {initial m : RAM} {base p : Nat} {answer : Option ReleaseMachine.State}
     (entry : PooledEntry.Receipt)
-    (machine : w 10 = base+64)
+    (machine : w 10 = base+80)
     (zero : readLE initial 4 (w 10+24) = 0) (calls : readLE initial 4 (w 10+28) = 0)
     (blocks : readLE initial 4 (w 10+32) = 0)
-    (deque : CallerResult text domain s w (inputBase+282) m answer.isSome)
+    (deque : CallerResult text domain s w (inputBase+209) m answer.isSome)
     (words : ∀ st, answer = some st →
       ResultWords (dequeView w) initial ⟨entry.spent, entry.remaining⟩ st m)
     (h : Input.PooledFrame domain base r m) (fixed : Input.Fixed base (args r) w)
-    (workspace : readLE m 8 (base+32) = p) (resident : Input.Resident domain base p m) :
+    (workspace : readLE m 8 (base+48) = p) (resident : Input.Resident domain base p m) :
     let result := if Input.workspaceOK m p then answer.map (ReleaseInterpreter.bodyReceipt entry)
       else none
     PooledAnswer domain s r result := by
   obtain ⟨fuel, t, regs, a, run, ready, preserved, bit, ram, post⟩ :=
     h.run deque fixed workspace resident
   have body (st : ReleaseMachine.State) (eq : answer = some st) :
-      readReceipt m (base+80) = ReleaseInterpreter.bodyReceipt entry st := by
+      readReceipt m (base+96) = ReleaseInterpreter.bodyReceipt entry st := by
     have receipt := release_receipt (v := dequeView w) entry zero calls blocks (words st eq)
     change readReceipt m (w 10+16) = _ at receipt
     rw [machine] at receipt
@@ -945,9 +948,9 @@ theorem pooled_after_deque {domain : Nat → Prop} {s : Cpu} {r w : Registers}
     cases answer with
     | none => rfl
     | some st =>
-      change readLE m 4 (base+84) = (ReleaseInterpreter.bodyReceipt entry st).remaining.toNat
+      change readLE m 4 (base+100) = (ReleaseInterpreter.bodyReceipt entry st).remaining.toNat
       rw [← body st rfl]
-      exact (UInt32.toNat_ofNat_of_lt' (read_fits m 4 (base+84))).symm
+      exact (UInt32.toNat_ofNat_of_lt' (read_fits m 4 (base+100))).symm
   · intro failure
     apply post.failed
     cases status : Input.workspaceOK m p <;> cases answer <;> first | rfl | simp [status] at failure
@@ -983,15 +986,15 @@ open Verifier.Pooled in
 theorem pooled_source_return {domain : Nat → Prop} {s : Cpu} {r w : Registers}
     {m : RAM} {base p width owner size : Nat} {answer : Option ReleaseMachine.State}
     (entry : PooledEntry.Receipt)
-    (machine : w 10 = base+64)
+    (machine : w 10 = base+80)
     (zero : readLE m 4 (w 10+24) = 0) (calls : readLE m 4 (w 10+28) = 0)
     (blocks : readLE m 4 (w 10+32) = 0)
     (frame : Input.PooledFrame domain base r m) (fixed : Input.Fixed base (args r) w)
-    (workspace : readLE m 8 (base+32) = p) (resident : Input.Resident domain base p m)
+    (workspace : readLE m 8 (base+48) = p) (resident : Input.Resident domain base p m)
     (space : Input.Separate base p width owner size)
-    (workSafe : Input.OutsideOutput r p (4080+15*width))
+    (workSafe : Input.OutsideOutput r p (3080+15*width))
     (fresh : Input.OutsideOutput r (bankBase p width owner) size)
-    (done : ResultAtFree text domain s (dequeView w) w (inputBase+282) routineScanSite
+    (done : ResultAtFree text domain s (dequeView w) w (inputBase+209) routineScanSite
       owner p width size m ⟨entry.spent, entry.remaining⟩ answer) :
     PooledFree domain s r w base p owner
       (if Input.workspaceOK m p then answer.map (ReleaseInterpreter.bodyReceipt entry) else none) := by
@@ -1031,17 +1034,17 @@ theorem pooled_sources {ports : Option ServicePCs} {user : Nat} {domain : Nat �
     {m : RAM} {p base slots width length pos src : Nat} {program stream : List UInt8}
     (entry : PooledEntry.Receipt) (host : ReleaseMachine.Host)
     (ready : Ready s w (ptr (routineScanSite-365))) (ram : Covers s m domain)
-    (input : DequeInput domain (dequeView w) w (inputBase+282) m program dataAddress rodata
+    (input : DequeInput domain (dequeView w) w (inputBase+209) m program dataAddress rodata
       ⟨entry.spent, entry.remaining⟩ p)
     (space : ArenaSpace domain (dequeView w) p slots width)
     (header : ArenaHeader m p slots width)
     (apart : WorkspaceSeparation p slots width (w 11) program.length dataAddress rodata.length)
     (stack : MoveSpace domain (dequeView w) (w 11) program.length rodata.length p width)
-    (origin : readLE m 8 (w 10+80) = w 11)
-    (programLength : readLE m 8 (w 10+88) = program.length)
+    (origin : readLE m 8 (w 10+72) = w 11)
+    (programLength : readLE m 8 (w 10+80) = program.length)
     (view : StreamView domain (dequeView w) m src length pos stream)
-    (outer : readLE m 1 (w 10+72) = 0) (inactive : readLE m 1 (w 10+73) = 0)
-    (gap : p+workspaceSize slots width ≤ dequeView w 2-execStackDepth ∨ base+544 ≤ p)
+    (outer : readLE m 1 (w 10+64) = 0) (inactive : readLE m 1 (w 10+65) = 0)
+    (gap : p+workspaceSize slots width ≤ dequeView w 2-execStackDepth ∨ base+512 ≤ p)
     (endPtr : p+workspaceSize slots width < 2^64)
     (supported : ∀ dir, preflightDecision program ⟨entry.spent, entry.remaining⟩ = .inr dir →
       FundedMain ports width program ⟨entry.spent, entry.remaining⟩ dir)
@@ -1051,12 +1054,12 @@ theorem pooled_sources {ports : Option ServicePCs} {user : Nat} {domain : Nat �
     (fields : Input.ServiceFields domain (dequeView w) m (r 11))
     (callbacks : ∀ pc, ports = some pc →
       Input.CallbackTable domain base p slots width (r 11) m (pc.bindHost user host))
-    (machine : w 10 = base+64)
+    (machine : w 10 = base+80)
     (zero : readLE m 4 (w 10+24) = 0) (calls : readLE m 4 (w 10+28) = 0)
     (blocks : readLE m 4 (w 10+32) = 0)
     (frame : Input.PooledFrame domain base r m) (fixed : Input.Fixed base (args r) w)
-    (workspace : readLE m 8 (base+32) = p)
-    (overflow : readLE m 8 (p+4072) = 0) (external : readLE m 8 p = 0)
+    (workspace : readLE m 8 (base+48) = p)
+    (external : readLE m 8 p = 0)
     (workSafe : Input.OutsideOutput r p (workspaceSize slots width)) :
     let answer := ReleaseInterpreter.run host program stream entry.remaining.toNat
     PooledExecution (serviceCalls ports user host) domain s r w m base p slots width src length program entry
@@ -1066,11 +1069,11 @@ theorem pooled_sources {ports : Option ServicePCs} {user : Nat} {domain : Nat �
   have low := input.low
   have room := space.headerSize
   have offset : dequeView w 2 = base-22576 := by omega
-  have cells : 4080+15*width ≤ workspaceSize slots width := Nat.le_add_right _ _
+  have cells : 3080+15*width ≤ workspaceSize slots width := Nat.le_add_right _ _
   have separate : Input.Separate base p width 0 0 :=
     ⟨by omega, by omega, by simp only [bankBase, if_true, residentBase]; omega, .inl rfl⟩
   have resident : Input.Resident domain base p m := by
-    refine ⟨by omega, ?_, space.fits, by omega, ?_, overflow, external⟩
+    refine ⟨by omega, ?_, space.fits, by omega, ?_, external⟩
     · exact fun k lo hi => input.stack k (by omega) (by omega)
     exact fun k lo hi => space.mapped k lo (by omega)
   unfold PooledExecution
@@ -1148,8 +1151,8 @@ def PooledProgram (ports : Option ServicePCs) (user : Nat) (domain : Nat → Pro
   match (if ok then PooledEntry.atEntry e.decoded.length ticks else none) with
   | none => PooledAnswer domain s r result
   | some entry => ∃ t a cpu, Input.SetupWrites base a m ∧
-      Link.Runs text 38 s cpu ∧ Ready cpu t (ptr (routineScanSite-365)) ∧ Covers cpu a domain ∧
-      t 2 = base ∧ t 10 = base+64 ∧ t 11 = wire ∧ inputStackDepth ≤ base ∧
+      Link.Runs text 37 s cpu ∧ Ready cpu t (ptr (routineScanSite-365)) ∧ Covers cpu a domain ∧
+      t 2 = base ∧ t 10 = base+80 ∧ t 11 = wire ∧ inputStackDepth ≤ base ∧
       PooledExecution (serviceCalls ports user host) domain cpu r t a base p slots width src e.stream.length e.decoded entry result
 
 private theorem denied {domain : Nat → Prop} {s : Cpu} {r : Registers}
@@ -1194,7 +1197,7 @@ theorem pooled_program {ports : Option ServicePCs} {user : Nat} {domain : Nat �
       funded.gap safe.capacity (supported rfl enough) streamRoom streamStack streamWork services
       (fun pc on => (callbacks rfl enough pc on).keep same.frame) funded.machine
       funded.dispatches funded.calls funded.blocks funded.frame funded.fixed funded.workspace
-      safe.overflow safe.external workSafe
+      safe.external workSafe
     have result : PooledEntry.verifyInput e ticks
         (ReleaseInterpreter.bodyServices ReleaseInterpreter.run host
           (fun _ _ _ => true) (Input.workspaceOK m p)) =
@@ -1225,9 +1228,59 @@ theorem pooled_program {ports : Option ServicePCs} {user : Nat} {domain : Nat �
 structure CallbackData (domain : Nat → Prop) (base wire : Nat) (w : Registers)
     (m : RAM) (e : PooledEntry.Input) : Prop where
   program : Input.AuthSpan domain base wire e.decoded.length e.decoded m
-  control : Input.AuthSpan domain base (w 6) (w 14) e.control m
-  annex : Input.AuthSpan domain base (w 7) (w 5) (e.annex.getD []) m
+  control : Input.AuthSpan domain base (w 5) (w 14) e.control m
+  annex : Input.AuthSpan domain base (w 7) (w 6) (e.annex.getD []) m
   absent : e.annex = none → w 7 = 0
+
+/-- Standalone entry authenticates the exact descriptor bytes before
+    reserving their compute budget. A direct input uses the same length for
+    decoded and transmitted bytes. No balance is loaded from the caller. -/
+theorem standalone_authenticate {domain : Nat → Prop} {s : Cpu} {r : Registers} {m : RAM}
+    {base pc : Nat} {refs : Input.Pointers} {e : PooledEntry.Input}
+    (ready : Ready s r (ptr 0)) (ram : Covers s m domain)
+    (bounds : Input.DirectBounds domain base pc r)
+    (input : Input.DirectWitness domain base r (initial m (standaloneArgs r)) refs
+      e.stream.length e.decoded.length e.control e.annex)
+    (program : Input.AuthSpan domain base refs.wire e.decoded.length e.decoded
+      (initial m (standaloneArgs r)))
+    (direct : e.transmittedLength = e.decoded.length)
+    (small : e.physical ≤ 4000000)
+    (annex : Input.annexOK e.annex = true)
+    (bound : e.control.length ≤ 4097) (size : e.control.length % 32 = 1)
+    (head : e.control.head? = some 0xdb) (outside : code.length ≤ refs.callback) :
+    ∃ w a, Input.FrameWrites base a (initial m (standaloneArgs r)) ∧
+      Input.Stack domain base (standaloneArgs r) pc a ∧
+      CallbackData domain base refs.wire w a e ∧
+      Input.SavedArgs a base w refs.wire e.decoded.length ∧
+      w 29 = e.physical ∧ w 15 = 0 ∧ w 16 = r 14 ∧
+      w 10 = r 10 ∧ w 11 = r 11 ∧ w 12 = r 12 ∧
+      Input.ThroughAuth text domain s a w inputBase refs.callback refs.user refs.wire
+        e.decoded.length (fun ok back => ∃ t,
+          Input.AuthReturn domain base inputBase (standaloneArgs r) a refs.wire ok back t) := by
+  have price : Input.physical e.stream.length e.decoded.length e.control.length e.annex = e.physical := by
+    unfold PooledEntry.Input.physical
+    rw [direct]
+    rfl
+  have fits := Nat.le_trans (Nat.le_of_eq price) small
+  obtain ⟨_, _, same, measured⟩ := bounds.measure ready ram input fits
+  obtain ⟨w, z, saved, site⟩ := measured.select input same annex
+  obtain ⟨writes, fields, called⟩ := site.authenticate input saved fits bound size head outside
+  have kept := writes.frame.trans saved
+  have stack := site.stack.keep (a := Input.authRAM z base (Input.declaredRegs w))
+    (fun k lo _ => writes k (by omega))
+  refine ⟨_, _, kept, stack, ?_, fields, site.sum.trans price, site.pool, site.output,
+    site.workspace, site.verifier, site.items, called⟩
+  refine ⟨program.keep kept, ?_, ?_, ?_⟩
+  · change Input.AuthSpan domain base (w 5) (w 14) e.control _
+    rw [site.leaf, site.size]
+    exact input.leaf.keep kept
+  · change Input.AuthSpan domain base (w 7) (w 6) (e.annex.getD []) _
+    rw [site.extra, site.annexLen]
+    exact input.payload.keep kept
+  intro none
+  have extra := input.extra
+  rw [none] at extra
+  exact site.extra.trans extra.2
 
 open Verifier.Pooled in
 /-- Start before the control length check. The caller supplies the
@@ -1236,21 +1289,21 @@ open Verifier.Pooled in
 theorem pooled_control {ports : Option ServicePCs} {domain : Nat → Prop} {s : Cpu} {r w : Registers} {m : RAM}
     {base wire slots width fuel callback user src : Nat} {e : PooledEntry.Input} {ticks : UInt32}
     (host : ReleaseMachine.Host)
-    (hit : Link.AtPC text domain s fuel (inputBase+110) w m)
+    (hit : Link.AtPC text domain s fuel (inputBase+105) w m)
     (frame : Input.PooledStack domain base r m) (fixed : Input.Fixed base (args r) w)
-    (valid : e.admissible ticks = true) (physical : w 8 = e.physical)
+    (valid : e.admissible ticks = true) (physical : w 29 = e.physical)
     (auth : Input.AuthInput domain base (Input.declaredRegs w) m callback user wire
       e.decoded.length ticks)
     (outside : code.length ≤ callback)
     (output : w 16 = Verifier.Pooled.frame r+4) (balance : w 15 = r 15)
-    (verifier : w 11 = r 11) (safe : r 15+4 ≤ base ∨ base+496 ≤ r 15)
+    (verifier : w 11 = r 11) (safe : r 15+4 ≤ base ∨ base+464 ≤ r 15)
     (mapped : r 16 ≠ 0 → Mapped domain 20 (r 16))
     (stream : Input.StreamSource domain base m (w 12) src e.stream)
     (streamRoom : src + e.stream.length < 2^64)
     (streamStack : e.stream.length ≠ 0 → Input.OutsideInput base src e.stream.length)
     (streamWork : e.stream.length ≠ 0 → AwayFromWorkspace (w 10) slots width src e.stream.length)
-    (control : Input.AuthSpan domain base (w 6) (w 14) e.control m)
-    (annex : Input.AuthSpan domain base (w 7) (w 5) (e.annex.getD []) m)
+    (control : Input.AuthSpan domain base (w 5) (w 14) e.control m)
+    (annex : Input.AuthSpan domain base (w 7) (w 6) (e.annex.getD []) m)
     (absent : e.annex = none → w 7 = 0)
     (layout : Input.Layout domain base (w 10) wire slots width e.decoded dataAddress rodata m)
     (workSafe : Input.OutsideOutput r (w 10) (workspaceSize slots width))
@@ -1268,10 +1321,10 @@ theorem pooled_control {ports : Option ServicePCs} {domain : Nat → Prop} {s : 
     beq_iff_eq] at checks
   obtain ⟨⟨⟨⟨⟨_, bound⟩, size⟩, head⟩, cap⟩, fits⟩ := checks
   obtain ⟨access, tag⟩ := control.declared head
-  obtain ⟨next, live, _⟩ := input_auth_leaf.run verifier_image hit fixed
+  obtain ⟨next, live⟩ := input_auth_leaf.run verifier_image hit fixed
     (control.length ▸ bound) (control.length ▸ size) access tag
-  have ratio : e.decoded.length ≤ 16 * Input.declaredRegs w 8 := by
-    change e.decoded.length ≤ 16 * w 8
+  have ratio : e.decoded.length ≤ 16 * Input.declaredRegs w 29 := by
+    change e.decoded.length ≤ 16 * w 29
     rw [physical]
     exact fits
   have called := frame.authenticate next live auth outside cap ratio output balance safe stream layout
@@ -1296,13 +1349,13 @@ open Verifier.Pooled in
     and the optional annex check have already succeeded. -/
 theorem pooled_invalid {domain : Nat → Prop} {s : Cpu} {r w : Registers} {m : RAM}
     {base wire fuel callback user : Nat} {e : PooledEntry.Input} {ticks : UInt32}
-    (hit : Link.AtPC text domain s fuel (inputBase+110) w m)
+    (hit : Link.AtPC text domain s fuel (inputBase+105) w m)
     (frame : Input.PooledStack domain base r m) (fixed : Input.Fixed base (args r) w)
-    (physical : w 8 = e.physical) (decoded : e.decoded.length ≤ 4000000)
+    (physical : w 29 = e.physical) (decoded : e.decoded.length ≤ 4000000)
     (annex : e.annex.all (fun a => a.head? == some 0x50) = true)
     (auth : Input.AuthInput domain base (Input.declaredRegs w) m callback user wire
       e.decoded.length ticks)
-    (control : Input.AuthSpan domain base (w 6) (w 14) e.control m)
+    (control : Input.AuthSpan domain base (w 5) (w 14) e.control m)
     (invalid : e.admissible ticks = false) (services : PooledEntry.Services) :
     PooledAnswer domain s r (PooledEntry.verifyInput e ticks services) := by
   have none : PooledEntry.verifyInput e ticks services = none := by
@@ -1312,12 +1365,12 @@ theorem pooled_invalid {domain : Nat → Prop} {s : Cpu} {r w : Registers} {m : 
   by_cases shape : w 14 ≤ 4097 ∧ w 14 % 32 = 1
   · have present : 0 < e.control.length := by have := control.length; omega
     have first := List.getElem?_eq_getElem present
-    have tag : readLE m 1 (w 6) = e.control[0].toNat := control.bytes 0 _ first
-    have access : Mapped domain 1 (w 6) := by
+    have tag : readLE m 1 (w 5) = e.control[0].toNat := control.bytes 0 _ first
+    have access : Mapped domain 1 (w 5) := by
       have := control.length
       exact fun k lo hi => control.mapped k lo (by omega)
-    by_cases declared : readLE m 1 (w 6) = 0xdb
-    · obtain ⟨next, live, _⟩ := input_auth_leaf.run verifier_image hit fixed
+    by_cases declared : readLE m 1 (w 5) = 0xdb
+    · obtain ⟨next, live⟩ := input_auth_leaf.run verifier_image hit fixed
         shape.1 shape.2 access declared
       apply frame.limit next live auth
       rintro ⟨cap, ratio⟩
@@ -1328,13 +1381,13 @@ theorem pooled_invalid {domain : Nat → Prop} {s : Cpu} {r w : Registers} {m : 
         rw [List.head?_eq_getElem?]
         exact first.trans (congrArg some byte)
       have small : e.physical ≤ 4000000 := by rw [← physical]; exact auth.physical
-      change e.decoded.length ≤ 16 * w 8 at ratio
+      change e.decoded.length ≤ 16 * w 29 at ratio
       rw [physical] at ratio
       have allowed : e.admissible ticks = true := by
         simp only [PooledEntry.Input.admissible, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq]
         exact ⟨⟨⟨⟨⟨⟨⟨small, decoded⟩, annex⟩, len⟩, size⟩, head⟩, cap⟩, ratio⟩
       exact Bool.false_ne_true (invalid.symm.trans allowed)
-    exact frame.badControl hit fixed (.inr ⟨access, declared, auth.pool⟩)
+    exact frame.badControl hit fixed (.inr ⟨access, declared⟩)
   exact frame.badControl hit fixed (.inl shape)
 
 open Verifier.Pooled in
@@ -1429,7 +1482,7 @@ theorem pooled_public {ports : Option ServicePCs} {domain : Nat → Prop} {s : C
     obtain ⟨_, hit⟩ := site.hit
     have data := input.keep bounds.top same
     have auth := data.auth site bounds.call.provided checked.1
-    have control : Input.AuthSpan domain base (w 6) (w 14) e.control a := by
+    have control : Input.AuthSpan domain base (w 5) (w 14) e.control a := by
       rw [site.control, site.size]
       exact data.leaf
     split
@@ -1445,7 +1498,7 @@ theorem pooled_public {ports : Option ServicePCs} {domain : Nat → Prop} {s : C
       have stream : Input.StreamSource domain base a (w 12) refs.stream e.stream := by
         rw [site.items]
         exact input.streamSource payload stable bounds.top same
-      have annex : Input.AuthSpan domain base (w 7) (w 5) (e.annex.getD []) a := by
+      have annex : Input.AuthSpan domain base (w 7) (w 6) (e.annex.getD []) a := by
         rw [site.annex, site.annexLen]
         exact data.payload
       have absent (none : e.annex = Option.none) : w 7 = 0 := by
@@ -1492,7 +1545,7 @@ private theorem PooledExecution.delivers {domain : Nat → Prop} {s : Cpu}
     {program : List UInt8} {entry : PooledEntry.Receipt} {answer : Option PooledEntry.Receipt}
     {ok : Bool} {svc : Option Link.Services} {goal : Cpu → Prop}
     (run : PooledExecution svc domain s r w m base p slots width src len program entry answer)
-    (stack : w 2 = base) (machine : w 10 = base+64) (arg : w 11 = wire) (room : inputStackDepth ≤ base)
+    (stack : w 2 = base) (machine : w 10 = base+80) (arg : w 11 = wire) (room : inputStackDepth ≤ base)
     (available : ∀ dir, preflightDecision program ⟨entry.spent, entry.remaining⟩ = .inr dir →
       ∀ zero, backing dir slots width = .allocate zero →
         Input.Storage domain r base p slots width wire program.length owner (storageBytes dir) ∧
@@ -1601,7 +1654,7 @@ theorem release_reserved_call {domain : Nat → Prop} {caller : Registers} {s : 
       dataAddress rodata.length)
     (decision : preflightDecision program work = .inr dir)
     (parsed : ReleaseDirectory.parse program = some (dir,cost))
-    (base : readLE m 8 (dequeView caller 10+80) = caller 11)
+    (base : readLE m 8 (dequeView caller 10+72) = caller 11)
     (counters : StreamCounters (dequeView caller) m length pos) (remaining : length = pos + stream.length)
     (head : dir.main = b::id::bs) (kind : IsCall b) (funded : cost < work.remaining.toNat)
     (inputs : (ReleaseControl.arities dir)[id.toNat]? = some arity)
@@ -1891,6 +1944,7 @@ end
 #print axioms pooled_after_deque
 #print axioms pooled_source_return
 #print axioms pooled_sources
+#print axioms standalone_authenticate
 #print axioms pooled_public
 #print axioms PooledPublic.execute
 #print axioms Transport.verify

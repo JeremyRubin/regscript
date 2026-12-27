@@ -41,7 +41,7 @@ theorem MainEntry.reservedCall {writePC cell reader : Nat}
     (space : PolicySpace domain v (caller 11) program.length addr bytes.length)
     (decision : preflightDecision program work = .inr dir)
     (parsed : ReleaseDirectory.parse program = some (dir,cost))
-    (base : readLE m 8 (v 10+80) = caller 11)
+    (base : readLE m 8 (v 10+72) = caller 11)
     (counters : StreamCounters v m length pos) (remaining : length = pos + stream.length)
     (head : dir.main = b::id::bs) (kind : IsCall b) (funded : cost < work.remaining.toNat)
     (inputs : (ReleaseControl.arities dir)[id.toNat]? = some arity)

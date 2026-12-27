@@ -34,7 +34,7 @@ theorem Continuations.done (code : Continuations text start) (entry : Ready s v 
     (input : OperandReader (v 12) p len m []) (stack : Stack domain v)
     (state : Resident v m ⟨len, len, [], ids.map UInt8.toNat⟩) :
     executionStep ctx wire (⟨len, len, [], ids.map UInt8.toNat⟩, st) = some (.inl st) ∧
-    ∃ t, Preserved v t ∧ t 10 = 1 ∧ Link.AtPC text domain s 21 pc t (saved v m) := by
+    ∃ t, Preserved v t ∧ t 10 = 1 ∧ Link.AtPC text domain s 20 pc t (saved v m) := by
   refine ⟨executionStep_done .., code.endCode.finish code.image code.push code.pop entry ram
     h input ⟨?_, stack.field (by decide), ?_, state.depth⟩⟩
   · have := stack.room; omega

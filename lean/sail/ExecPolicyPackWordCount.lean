@@ -50,12 +50,12 @@ theorem magnitude.empty : ReleaseWords.magnitudeLE n = [] ↔ n = 0 := by
   split <;> simp_all
 
 private theorem WordCode.countDigits (code : WordCode (loadLinked text 0) policy helper)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+922) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+782) w m)
     (live : Active domain v w pc m)
     (part : w 13 = n) (size : w 10 = biased j)
     (eq : ReleaseWords.magnitudeLE n = xs) (someBytes : xs ≠ []) :
     ∃ t f, Active domain v t pc m ∧ t 10 = biased (j+xs.length) ∧ t 11 = w 11 ∧
-      t 12 = w 12 ∧ Link.AtPC text domain s f (policy+925) t m := by
+      t 12 = w 12 ∧ Link.AtPC text domain s f (policy+785) t m := by
   induction xs generalizing n j fuel w with
   | nil => contradiction
   | cons b bs ih =>
@@ -85,12 +85,12 @@ private theorem WordCode.countDigits (code : WordCode (loadLinked text 0) policy
     exact ⟨t, f, active, len, value, fmt, stop⟩
 
 theorem WordCode.startDigits (code : WordCode (loadLinked text 0) policy helper)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+920) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+780) w m)
     (active : Active domain v w pc m)
     (value : w 11 = x.toNat) (nz : x.toNat ≠ 0)
     (small : (ReleaseWords.magnitudeLE x.toNat).length ≤ 8) :
     ∃ t f, Emitting domain v t pc m (w 12) x.toNat 0 (ReleaseWords.magnitudeLE x.toNat).length ∧
-      Link.AtPC text domain s f (policy+939) t m := by
+      Link.AtPC text domain s f (policy+799) t m := by
   have init := code.init rv w
   rw [value, show rv.plus x.toNat 0 = x.toNat from Nat.mod_eq_of_lt x.toNat_lt] at init
   let u := put (put w 10 (rv.plus 0 (2^64-2))) 13 x.toNat

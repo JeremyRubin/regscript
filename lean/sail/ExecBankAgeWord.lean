@@ -1,8 +1,9 @@
 import ExecBankAgeWordCode
 import ExecBankAgeStore
 import VerifierOperandWord
+import ExecPolicySizeTail
 
-/-! Read the full ULEB32 age and spill its zero-extended value. -/
+/-! Read the full ULEB32 age and resume with its zero-extended value in s1. -/
 namespace RegScript.RV64.SailProof.BankOp.Age
 
 noncomputable section
@@ -18,9 +19,8 @@ variable {domain : Nat → Prop} {v w u t : Registers} {s : Cpu} {m a z : RAM}
 
 theorem WordCode.run
     (code : WordCode (loadLinked text 0) start word)
-    (branch : AgeBranch (loadLinked text 0) start)
     (leaf : Link.Leaf text word ulebBytes)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+317) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+400) w m)
     (active : Active domain v w pc m id op pool)
     (mapped : Mapped domain 24 (v 11)) (program : Mapped domain len p)
     (input : OperandReader (v 11) p len m bs)
@@ -31,32 +31,38 @@ theorem WordCode.run
       Ready text domain s v pc start id op pool value a := by
   have := active.stack.top
   have := active.stack.fits 2
-  let r := put (wordArgs rv w) 1 (address (start+323))
-  have invoke : Link.AtPC text domain s (fuel+6) word r m :=
+  let r := put (wordArgs rv w) 1 (address (start+407))
+  have invoke : Link.AtPC text domain s (fuel+7) word r m :=
     (hit.then_tail image (by decide) (code.prepare rv w)).then_tail
       image (by decide) (Replay.direct_call code.call _)
   have reader : r 10 = v 11 := by
-    change rv.plus (w 11) 0 = _
+    change rv.plus (w 18) 0 = _
     rw [active.reader]
     exact Nat.mod_eq_of_lt (active.stack.fits 11)
-  have dest : r 11 = base v+16 := by
-    change rv.plus (w 2) 16 = _
+  have dest : r 11 = base v+8 := by
+    change rv.plus (w 2) 8 = _
     rw [active.sp]
     exact Nat.mod_eq_of_lt (by omega)
-  have saved : r 18 = v 13 := by
+  have saved : r 21 = v 13 := by
     change rv.plus (w 13) 0 = _
     rw [active.dst]
     exact Nat.mod_eq_of_lt (active.stack.fits 13)
-  have machine : r 20 = v 10 := by
+  have machine : r 22 = v 10 := by
     change rv.plus (w 10) 0 = _
     rw [active.machine]
     exact Nat.mod_eq_of_lt (active.stack.fits 10)
+  have bank : r 20 = id := by
+    have fits : ∀ i, w i < 2^64 := by
+      apply PolicyOp.Size.AtWord.fits hit active.stack.fits
+      intro i other
+      exact active.fixed i (by simp [volatile]; omega) (by omega) (by simp [slots]; omega)
+    exact (Nat.mod_eq_of_lt (fits 11)).trans active.bank
   have frame : Frame domain v r pc m := by
     unfold r wordArgs
-    iterate 5 refine Frame.put ?_ _ _ (by decide)
+    iterate 6 refine Frame.put ?_ _ _ (by decide)
     exact active.toFrame
   obtain ⟨t, a, held, answer, back, _, same, decoded⟩ :=
-    operand_word leaf invoke (pc := start+323) rfl reader dest mapped program input
+    operand_word leaf invoke (pc := start+407) rfl reader dest mapped program input
       (by omega) (by omega) (by omega)
   have parse := (Batch.word_source bs).trans read
   obtain ⟨after, stored⟩ := decoded _ _ parse
@@ -65,32 +71,29 @@ theorem WordCode.run
   have next := back.then_tail image (by decide) ok
   have current : Frame domain v t pc a :=
     frame.keep held (fun i lo hi => same i (by omega) (.inr (by omega)))
-  let z := storeLE a 8 (base v+8) value
-  have step : Link.AtPC text domain s (fuel+6+54+1+4) (start+328) (resume rv (put t 10 value)) z := by
+  let u := resume rv (put t 9 value)
+  have step : Link.AtPC text domain s (fuel+7+54+1+4) (start+412) u a := by
     apply next.then_segment image (by decide)
     rw [code.finish, current.sp,
-      show rv.plus (base v) 16 = base v+16 from Nat.mod_eq_of_lt (by omega),
       show rv.plus (base v) 8 = base v+8 from Nat.mod_eq_of_lt (by omega)]
-    refine Link.Reaches.load (fun i lo hi => current.stack.mapped i (by omega) (by omega)) stored ?_
-    exact Link.Reaches.store rfl (Link.Reaches.tail _ _ _ _)
-  have limit : value < 2^32 := stored ▸ read_fits a 4 _
-  have data : Aged domain v (resume rv (put t 10 value)) pc z id op pool value := by
-    refine ⟨?_, ?_, ?_, (held 9 rfl).trans active.bank, (held 19 rfl).trans active.index,
-      (held 8 rfl).trans active.deques, read_store _ _ _ _ (by omega)⟩
-    · unfold resume
-      iterate 3 refine Frame.put ?_ _ _ (by decide)
-      exact current.keep (fun _ _ => rfl) (fun i lo hi => store_outside _ _ _ _ i (by omega))
-    · change rv.plus (t 20) 0 = _
-      rw [held 20 rfl, machine]
+    apply Link.Reaches.load (fun i lo hi => current.stack.mapped i (by omega) (by omega)) stored
+    exact Link.Reaches.tail _ _ _ _
+  have data : Live domain v u pc a id op pool := by
+    refine ⟨?_, ?_, ?_, ?_, (held 19 rfl).trans active.index, (held 8 rfl).trans active.deques⟩
+    · unfold u resume
+      iterate 4 refine Frame.put ?_ _ _ (by decide)
+      exact current
+    · change rv.plus (t 22) 0 = _
+      rw [held 22 rfl, machine]
       exact Nat.mod_eq_of_lt (active.stack.fits 10)
-    change rv.plus (t 18) 0 = _
-    rw [held 18 rfl, saved]
-    exact Nat.mod_eq_of_lt (active.stack.fits 13)
-  have out := data.branch branch image step
-  rw [show (if op = 0 then start+36 else start+329) =
-      start+(if op = 0 then 36 else 329) by split <;> rfl] at out
+    · change rv.plus (t 21) 0 = _
+      rw [held 21 rfl, saved]
+      exact Nat.mod_eq_of_lt (active.stack.fits 13)
+    change rv.plus (t 20) 0 = _
+    rw [held 20 rfl]
+    exact (Nat.mod_eq_of_lt (show r 20 < 2^64 from Nat.mod_lt _ (by decide))).trans bank
   exact ⟨a, after, fun i rd h => same i rd (.inr (by omega)),
-    _, _, z, fun i h => store_outside _ _ _ _ _ (by omega), data, out⟩
+    data.choose rfl code.branch (.inr code.back) image step⟩
 
 end
 

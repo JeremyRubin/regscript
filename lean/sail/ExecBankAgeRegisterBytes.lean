@@ -1,9 +1,9 @@
 import ExecBankAgeRegisterCode
 import SourceBorrow
-import RegScript.SLHFields
+import ExecPolicyPackGather
 
-/-! The linked gather reads a three-byte prefix, appends two
-  two-byte groups, then appends the low byte. No leading-zero
+/-! The linked gather reads a three-byte prefix, combines it with two
+  byte pairs and appends the low byte. No leading-zero
   restriction applies to a register age. -/
 namespace RegScript.RV64.SailProof.BankOp.Age
 
@@ -20,40 +20,16 @@ variable {domain : Nat → Prop} {v w u t : Registers} {s : Cpu} {m a z : RAM}
 
 open PolicyOp.Pack (octets)
 
-private theorem pair (x : Nat) (y z : UInt8) (bound : x < 2^48) :
-    rv.join (rv.left x 16) (rv.join (rv.left y.toNat 8) z.toNat) =
-      (x*256+y.toNat)*256+z.toNat := by
-  have := y.toNat_lt
-  have := z.toNat_lt
-  rw [octets.shift (by omega),octets.shift (by omega),
-    octets.join (k := 8) z.toNat_lt,octets.join (k := 16) (by omega)]
-  omega
-
 private theorem gather.value (w : Registers) (p : Nat) (a b c d e f g h : UInt8) :
-    gather rv w p a.toNat b.toNat c.toNat d.toNat e.toNat f.toNat g.toNat h.toNat 11 =
+    gather rv w p a.toNat b.toNat c.toNat d.toNat e.toNat f.toNat g.toNat h.toNat 9 =
       VM.unsigned [a,b,c,d,e,f,g,h] := by
-  have fields (alu : Alu) :
-      let u := gather alu w p a.toNat b.toNat c.toNat d.toNat e.toNat f.toNat g.toNat h.toNat
-      let abc := alu.join (alu.join (alu.left a.toNat 16) (alu.left b.toNat 8)) c.toNat
-      let abcde := alu.join (alu.left abc 16) (alu.join (alu.left d.toNat 8) e.toNat)
-      let abcdefg := alu.join (alu.left abcde 16) (alu.join (alu.left f.toNat 8) g.toNat)
-      u 11 = alu.join (alu.left abcdefg 8) h.toNat := rfl
-  have := a.toNat_lt
-  have := b.toNat_lt
-  have := c.toNat_lt
-  have := d.toNat_lt
-  have := e.toNat_lt
-  have := f.toNat_lt
-  have := g.toNat_lt
-  have first : rv.join (rv.join (rv.left a.toNat 16) (rv.left b.toNat 8)) c.toNat =
-      (a.toNat*256+b.toNat)*256+c.toNat := by
-    rw [octets.shift (by omega),octets.shift (by omega),octets.join (k := 16) (by omega),
-      show a.toNat*2^16+b.toNat*2^8 = (a.toNat*256+b.toNat)*2^8 by omega,
-      octets.join (k := 8) c.toNat_lt]
-  have output := fields rv
-  dsimp only at output
-  rw [output,first,pair _ d e (by omega),pair _ f g (by omega),
-    octets.shift (by omega),octets.join (k := 8) h.toNat_lt,octets.unsigned]
+  have fields (op : Alu) :
+      let u := gather op w p a.toNat b.toNat c.toNat d.toNat e.toNat f.toNat g.toNat h.toNat
+      let abc := op.join (op.join (op.left b.toNat 8) (op.left a.toNat 16)) c.toNat
+      let de := op.join (op.left d.toNat 24) (op.left e.toNat 16)
+      let fg := op.join (op.left f.toNat 8) g.toNat
+      u 9 = op.join (op.left (op.join fg (op.join (op.left abc 32) de)) 8) h.toNat := rfl
+  exact (fields rv).trans (octets.assemble a b c d e f g h)
 
 private theorem gather.live (alu : Alu) (p a b c d e f g h : Nat)
     (data : Live domain v w pc m id op pool) :
@@ -64,16 +40,12 @@ private theorem gather.live (alu : Alu) (p a b c d e f g h : Nat)
 
 theorem RegisterCode.gatherBytes (code : RegisterCode (loadLinked text 0) start)
     (write : StoreCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+486) w m)
-    (data : Live domain v w pc m id op pool) (ptr : readLE m 8 (base v+16) = p)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+481) w m)
+    (data : Live domain v w pc m id op pool) (ptr : readLE m 8 (base v+8) = p)
     (value : SourceOp.Borrow domain m p xs) (size : xs.length = 8) :
     Ready text domain s v pc start id op pool (VM.unsigned xs) m := by
   have := data.stack.top
   have := data.stack.fits 2
-  have fit : VM.unsigned xs < 2^64 := by
-    have bound := VM.unsigned_lt xs
-    rw [size] at bound
-    exact bound
   have room := value.room
   rw [size] at room
   have mapped (i : Nat) (ok : i < 8) : Mapped domain 1 (p + i) :=
@@ -81,9 +53,9 @@ theorem RegisterCode.gatherBytes (code : RegisterCode (loadLinked text 0) start)
   have offset (i : Nat) (ok : i < 8) : rv.plus p i = p + i := Nat.mod_eq_of_lt (by omega)
   obtain ⟨a,b,c,d,e,f,g,h,rfl⟩ := octets.split size
   let u := gather rv w p a.toNat b.toNat c.toNat d.toNat e.toNat f.toNat g.toNat h.toNat
-  have next : Link.AtPC text domain s (fuel+24) (start+195) u m := by
+  have next : Link.AtPC text domain s (fuel+24) (start+36) u m := by
     apply hit.then_segment image (by decide)
-    rw [code.bytes,octets,data.sp,show rv.plus (base v) 16 = base v+16 from Nat.mod_eq_of_lt (by omega)]
+    rw [code.bytes,byteReads,data.sp,show rv.plus (base v) 8 = base v+8 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun i lo hi => data.stack.mapped i (by omega) (by omega)) ptr ?_
     rw [offset 0 (by decide)]
     refine Link.Reaches.load (mapped 0 (by decide)) (value.bytes 0 a rfl) ?_
@@ -102,8 +74,8 @@ theorem RegisterCode.gatherBytes (code : RegisterCode (loadLinked text 0) start)
     rw [offset 7 (by decide)]
     refine Link.Reaches.load (mapped 7 (by decide)) (value.bytes 7 h rfl) ?_
     exact Link.Reaches.tail _ _ _ _
-  exact write.finish image next (gather.live _ _ _ _ _ _ _ _ _ _ data)
-    (gather.value _ _ _ _ _ _ _ _ _ _) fit
+  exact (gather.live _ _ _ _ _ _ _ _ _ _ data).direct
+    (gather.value _ _ _ _ _ _ _ _ _ _) write.direct image next
 
 end
 

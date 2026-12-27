@@ -61,7 +61,7 @@ theorem MoveBanks.read (view : MoveBanks domain v m workspace width lengths aren
     (value : bankValue banks ord sel = some xs) :
     ∃ p, Back text domain s t pc 1 (output t p xs.length m) ∧
       Borrow domain (output t p xs.length m) p xs ∧ MeterClear (t 10) p xs.length ∧
-      (xs.length ≠ 0 → p+xs.length ≤ v 2-execStackDepth ∨ v 2-704 ≤ p) ∧
+      (xs.length ≠ 0 → p+xs.length ≤ v 2-execStackDepth ∨ v 2-736 ≤ p) ∧
       BankPointer domain v m lengths arena banks p xs := by
   have same := RangeWrites.refl v m
   have memory := view same.store same machine scratch
@@ -71,7 +71,7 @@ theorem MoveBanks.read (view : MoveBanks domain v m workspace width lengths aren
   · rename_i valid
     obtain ⟨b, first, cells⟩ := memory.cells _ _ item
     have existsId := (List.getElem?_eq_some_iff.mp item).choose
-    obtain ⟨_, _, fields, start⟩ := bankReady common access.banks image hit abi input memory
+    obtain ⟨_, _, _, fields, start⟩ := bankReady common access.banks image hit abi input memory
       lo hi age existsId cells.data valid
     have stored := cells.values _ _ live
     have found := access.slots.found image start fields cells.data

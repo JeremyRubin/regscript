@@ -10,11 +10,11 @@ set_option maxRecDepth 1024
 set_option maxHeartbeats 150000
 
 structure ReturnCode (code : List Insn) (policy : Nat) : Prop where
-  status : ∀ w, runSegment code rv 1 (policy+1126) w =
-    if w 10 = 0 then .tail (address (policy+988)) w else .tail (address (policy+1127)) w
-  value : ∀ op w, runSegment code op 2 (policy+1127) w =
+  status : ∀ w, runSegment code rv 1 (policy+972) w =
+    if w 10 = 0 then .tail (address (policy+855)) w else .tail (address (policy+973)) w
+  value : ∀ op w, runSegment code op 2 (policy+973) w =
     .read 1 (op.plus (w 2) 543) fun bit =>
-      .tail (address (policy+959)) (put w 12 bit)
+      .tail (address (policy+908)) (put w 12 bit)
 
 variable {domain : Nat → Prop} {s : Cpu} {v w : Registers} {m : RAM}
   {text : List Nat} {pc policy putBool : Nat} {result : Option Bool}
@@ -22,7 +22,7 @@ variable {domain : Nat → Prop} {s : Cpu} {v w : Registers} {m : RAM}
 theorem ReturnCode.run (code : ReturnCode (loadLinked text 0) policy)
     (unary : Unary.Code (loadLinked text 0) policy putBool)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (ready : Ready s w (ptr (policy+1126))) (mem : Covers s m domain)
+    (ready : Ready s w (ptr (policy+972))) (mem : Covers s m domain)
     (active : Active domain v w pc m)
     (status : w 10 = result.isSome.toNat)
     (output : ∀ bit, result = some bit → readLE m 1 (base v+543) = bit.toNat) :
@@ -30,7 +30,7 @@ theorem ReturnCode.run (code : ReturnCode (loadLinked text 0) policy)
     | none => Answer text domain s v pc m false
     | some bit => Unary.AtPut text domain s v pc policy putBool m bit := by
   have branch : Link.AtPC text domain s 1
-      (if w 10 = 0 then policy+988 else policy+1127) w m := by
+      (if w 10 = 0 then policy+855 else policy+973) w m := by
     apply image.segment (by decide) ready mem
     rw [code.status]
     split <;> exact Link.Reaches.tail _ _ _ _
@@ -44,7 +44,7 @@ theorem ReturnCode.run (code : ReturnCode (loadLinked text 0) policy)
     rw [status, if_neg (by decide)] at branch
     have := active.stack.top
     have := active.stack.fits 2
-    have next : Link.AtPC text domain s (1+2) (policy+959) (put w 12 bit.toNat) m := by
+    have next : Link.AtPC text domain s (1+2) (policy+908) (put w 12 bit.toNat) m := by
       apply branch.then_segment image (by decide)
       rw [code.value, active.sp,
         show rv.plus (base v) 543 = base v+543 from Nat.mod_eq_of_lt (by omega)]

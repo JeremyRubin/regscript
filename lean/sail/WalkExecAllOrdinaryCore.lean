@@ -42,12 +42,12 @@ structure OrdinaryCore (e : Main) (data : Payload) (effects : ReleaseControl.Eff
   pack : ∀ {k pos b sel format rest}, b.toNat / 16 = 11 →
     OrdinaryStep e data effects defs k pos b [46,sel,format] rest
   product : ∀ {k pos b kind ops rest}, b.toNat / 16 = 11 →
-    PackedPolicy.target kind = 454 → ReleaseProduct.handles kind = true →
+    PackedPolicy.target kind = 366 → ReleaseProduct.handles kind = true →
     (kind::ops).length = ReleaseProduct.width kind →
     OrdinaryStep e data effects defs k pos b (kind::ops) rest
   verify : ∀ {k pos sel rest}, OrdinaryStep e data effects defs k pos 0x52 [sel] rest
   reserved : ∀ {k pos b x rest}, IsReserved b → OrdinaryStep e data effects defs k pos b [x] rest
-  constant : ∀ {k pos b args rest}, handler b = 78 → b.toNat / 16 = 2 →
+  constant : ∀ {k pos b args rest}, handler b = 80 → b.toNat / 16 = 2 →
     ReleaseConstantFields.frame (args ++ rest) = some (.op args rest) →
     ReleaseConstantFields.Shape args → OrdinaryStep e data effects defs k pos b args rest
 
@@ -58,12 +58,12 @@ def SingleSelector (kind : UInt8) : Prop :=
 def ByteSelector (kind : UInt8) : Prop :=
   ∃ op : VM.CPolicyBytes.Kind, kind = op.code
 
-private theorem policyCases (target : PackedPolicy.target kind = 564)
+private theorem policyCases (target : PackedPolicy.target kind = 466)
     (single : ¬SingleSelector kind) (pair : ¬PairPredicate kind)
     (arith : ¬PolicyOp.Arith.Simple kind) (bytes : ¬ByteSelector kind) :
     (kind = 1 ∨ kind = 42 ∨ kind = 43) ∨ kind = 44 ∨ kind = 45 ∨ kind = 46 ∨ kind = 36 := by
   have all : ∀ i : Fin 256, let c := UInt8.ofFin i
-      PackedPolicy.target c = 564 → ¬(c = 0x15 ∨ c = 10 ∨ c = 11) →
+      PackedPolicy.target c = 466 → ¬(c = 0x15 ∨ c = 10 ∨ c = 11) →
       ¬(c = 2 ∨ c = 8 ∨ c = 9) → ¬(c = 4 ∨ c = 5 ∨ c = 6 ∨ c = 7) →
       c = 37 ∨ c = 38 ∨ c = 39 ∨ c = 40 ∨ c = 41 ∨
         (c = 1 ∨ c = 42 ∨ c = 43) ∨ c = 44 ∨ c = 45 ∨ c = 46 ∨ c = 36 := by
@@ -79,17 +79,17 @@ private theorem policyCases (target : PackedPolicy.target kind = 564)
 structure OrdinaryOther (svc : Link.Services) (e : Main) (data : Payload)
     (effects : ReleaseControl.Effects State)
     (defs : List Routine) : Prop where
-  base : ∀ {k pos b args rest}, handler b = 206 → BaseOperands b args rest →
+  base : ∀ {k pos b args rest}, handler b = 145 → BaseOperands b args rest →
     ServiceOrdinaryStep svc e data effects defs k pos b args rest
-  effect : ∀ {k pos b kind args rest}, handler b = 226 → Effect.handles b →
+  effect : ∀ {k pos b kind args rest}, handler b = 165 → Effect.handles b →
     ReleaseEffectFields.kind b = some kind → b ≠ 0x52 → ¬ IsReserved b →
     ReleaseEffectFields.frame kind (args ++ rest) = some (.op args rest) →
     ServiceOrdinaryStep svc e data effects defs k pos b args rest
-  slice : ∀ {k pos b kind form ops rest}, handler b = 270 → b.toNat / 16 = 11 →
-    PackedPolicy.target kind = 286 → ReleaseSliceFields.policyForm kind = some form →
+  slice : ∀ {k pos b kind form ops rest}, handler b = 217 → b.toNat / 16 = 11 →
+    PackedPolicy.target kind = 235 → ReleaseSliceFields.policyForm kind = some form →
     ReleaseSliceFields.frame form [kind] (ops ++ rest) = some (.op (kind::ops) rest) →
     OrdinaryStep e data effects defs k pos b (kind::ops) rest
-  schnorr : ∀ {k pos b ops rest}, handler b = 270 → b.toNat / 16 = 11 →
+  schnorr : ∀ {k pos b ops rest}, handler b = 217 → b.toNat / 16 = 11 →
     ops.length = 3 →
     ServiceOrdinaryStep svc e data effects defs k pos b (36::ops) rest
 

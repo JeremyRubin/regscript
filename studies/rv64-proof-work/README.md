@@ -64,9 +64,11 @@ word against its own image and reaches the same code relative to
 `walk_step`. Both links also check all fourteen entries in the
 [first packed switch](../../lean/sail/WalkSwitch.lean). For example,
 high nibbles 8 and 15 both select the return at `0x11dc4` in the
-release image and `0x12138` in the reordered image. [Packed execution](../../lean/sail/WalkPacked.lean) reaches
-that return after a successful debit. An [ordinary early marker](../../lean/sail/WalkFlat.lean)
-returns before the balance check.
+release image and `0x12138` in the reordered image.
+[Packed execution](../../lean/sail/WalkPacked.lean) reaches that
+return after a successful debit. In scan mode,
+[header routing](../../lean/sail/WalkPacked.lean) skips the balance
+load, including for early markers.
 
 Both links also check the [twelve entries of the packed operand
 switch](../../lean/sail/WalkOperandSwitch.lean) and the

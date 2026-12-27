@@ -29,7 +29,7 @@ variable {l : Site} {sel : UInt8} {left right mid stop pos compact source : Nat}
 variable {policy take : Nat}
 
 structure BranchCode (text bytes : List Nat) (addr start reader : Nat) : Prop where
-  address : addr = 0x1b078
+  address : addr = 0x19188
   constants : SourceOp.Data bytes
   branch : ∃ compact source, Conditional.Execution text start reader compact source ∧
     SourceOp.AccessCode (loadLinked text 0) source
@@ -39,17 +39,17 @@ theorem LiveFrames.matchOrdinal (data : LiveFrames v m cur frames ids) :
   cases ids with
   | nil => exact .inl rfl
   | cons i rest =>
-    have outer : readLE m 1 (v 10+72) = (i::rest).headD 0 := data.stack.outer
+    have outer : readLE m 1 (v 10+64) = (i::rest).headD 0 := data.stack.outer
     rw [currentOrdinal, data.active (by simp), if_neg (by decide), outer]
     exact .inr rfl
 
 theorem LiveFrames.ordinal (live : LiveFrames v m cur frames ids)
-    (inactive : ids = [] → readLE m 1 (v 10+73) = 0) :
+    (inactive : ids = [] → readLE m 1 (v 10+65) = 0) :
     currentOrdinal v m = ids.head? := by
   cases ids with
   | nil => rw [currentOrdinal, if_pos (inactive rfl)]; rfl
   | cons i rest =>
-    have outer : readLE m 1 (v 10+72) = (i::rest).headD 0 := live.stack.outer
+    have outer : readLE m 1 (v 10+64) = (i::rest).headD 0 := live.stack.outer
     rw [currentOrdinal, live.active (by simp), if_neg (by decide), outer]
     rfl
 
@@ -58,10 +58,10 @@ theorem BeforeArgs.ordinal (same : BeforeArgs v a m) (entry : DequeCaller domain
   have := entry.high
   have := entry.top
   have := entry.machine
-  have keep (n : Nat) (h : n = 72 ∨ n = 73) :
+  have keep (n : Nat) (h : n = 64 ∨ n = 65) :
       readLE a 1 (v 10+n) = readLE m 1 (v 10+n) :=
     read_same _ _ (fun k lo hi => same k (by omega) (by omega) (by omega))
-  rw [currentOrdinal, keep 73 (.inr rfl), keep 72 (.inl rfl)]
+  rw [currentOrdinal, keep 65 (.inr rfl), keep 64 (.inl rfl)]
   rfl
 
 theorem AtRange.branch {answer : Option Bool}
@@ -91,8 +91,7 @@ theorem AtRange.branch {answer : Option Bool}
     rw [if_pos empty]
     exact before.1.depleted code.finish code.headers.cost entry (by omega) empty
   rw [if_neg empty]
-  have pending : Pending (poolBase v) 0x53 :=
-    ⟨fun h => by unfold poolBase at h; omega, fun _ => by decide⟩
+  have pending : Pending 0x53 := by decide
   obtain ⟨_, a, step, writes, live⟩ :=
     before.1.paid code.headers entry before.2 head pending empty
   obtain ⟨_, _, branch, access⟩ := linked.branch

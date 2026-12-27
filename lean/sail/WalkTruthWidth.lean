@@ -23,25 +23,25 @@ private theorem widthTest (sel : UInt8) :
 
 theorem TruthCode.test (code : TruthCode (loadLinked text 0) start source)
     (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+633) w m)
-    (value : SourceOp.Borrow domain m p bs) (room : w 2+24 ≤ 2^64)
-    (stack : Mapped domain 16 (w 2+8)) (ptr : readLE m 8 (w 2+8) = p)
-    (size : readLE m 8 (w 2+16) = bs.length) (field : w 18 = sel.toNat) :
+    (hit : Link.AtPC text domain s fuel (start+489) w m)
+    (value : SourceOp.Borrow domain m p bs) (room : w 2+72 ≤ 2^64)
+    (stack : Mapped domain 16 (w 2+56)) (ptr : readLE m 8 (w 2+56) = p)
+    (size : readLE m 8 (w 2+64) = bs.length) (field : w 9 = sel.toNat) :
     Decision text domain s w m start (ReleaseControl.branchTruth sel bs) := by
   let t := widthRegs rv w bs.length
-  have held : Retains w t := by
+  have held : Preserved w t := by
     unfold t widthRegs
-    iterate 4 refine Retains.put ?_ _ _ (by decide)
+    iterate 4 refine Preserved.trans ?_ (.put_reg _ _ _ (by decide))
     exact .refl _
-  have test : t 14 < t 10 ↔ needsEight sel = false := by
+  have test : t 12 < t 10 ↔ needsEight sel = false := by
     have formula (op : Alu) : widthRegs op w bs.length 10 =
-        op.mask (op.plus (w 18) (2^64-64)) 255 := rfl
+        op.mask (op.plus (w 9) (2^64-64)) 255 := rfl
     change 206 < widthRegs rv w bs.length 10 ↔ _
     rw [formula, field, widthTest]
   have step : Link.AtPC text domain s (fuel+5)
-      (if needsEight sel = false then start+640 else start+638) t m := by
+      (if needsEight sel = false then start+496 else start+494) t m := by
     apply hit.then_segment image (by decide)
-    rw [code.width, show rv.plus (w 2) 16 = w 2+16 from Nat.mod_eq_of_lt (by omega)]
+    rw [code.width, show rv.plus (w 2) 64 = w 2+64 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun k lo hi => stack k (by omega) (by omega)) size ?_
     dsimp only
     by_cases skip : needsEight sel = false
@@ -61,8 +61,8 @@ theorem TruthCode.test (code : TruthCode (loadLinked text 0) start source)
     simp only [needsEight] at required
     rw [required]
     have check := code.eight t
-    rw [show t 13 = bs.length from rfl] at check
-    have kept := held.put 10 8 (by decide)
+    rw [show t 11 = bs.length from rfl] at check
+    have kept := held.trans (.put_reg _ 10 8 (by decide))
     by_cases valid : bs.length = 8
     · rw [if_neg (fun ne => ne valid)] at check
       rw [if_neg (by simp [valid]), ← apply_ite some]

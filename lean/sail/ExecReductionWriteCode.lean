@@ -34,17 +34,17 @@ end ReductionWrite
 
 open ReductionWrite in
 structure ReductionWrite (code : List Insn) (start : Nat) : Prop where
-  init : ∀ op w, runSegment code op 7 (start+809) w =
-    .tail (address (start+816)) (setup op w)
-  digit : ∀ op w, runSegment code op 5 (start+816) w =
+  init : ∀ op w, runSegment code op 7 (start+589) w =
+    .tail (address (start+596)) (setup op w)
+  digit : ∀ op w, runSegment code op 5 (start+596) w =
     let t := next op w
     .write 1 (op.plus (w 10) 0) (op.byte (w 12))
-      (if t 10 ≠ w 11 then .tail (address (start+816)) t else .tail (address (start+821)) t)
-  overflow : ∀ op w, runSegment code op 2 (start+821) w =
+      (if t 10 ≠ w 11 then .tail (address (start+596)) t else .tail (address (start+601)) t)
+  overflow : ∀ op w, runSegment code op 2 (start+601) w =
     let t := put w 10 (op.plus 0 256)
-    if w 14 ≥ t 10 then .tail (address (start+825)) t else .tail (address (start+823)) t
-  args : ∀ op w, runSegment code op 2 (start+823) w =
-    .tail (address (start+513)) (put w 12 (op.plus (w 2) 1568))
+    if w 14 ≥ t 10 then .tail (address (start+334)) t else .tail (address (start+603)) t
+  args : ∀ op w, runSegment code op 2 (start+603) w =
+    .tail (address (start+419)) (put w 12 (op.plus (w 2) 1568))
 
 end
 

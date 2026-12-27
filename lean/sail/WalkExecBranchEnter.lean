@@ -29,7 +29,7 @@ def branchFrame (cur : Suspended) (x : BranchPrefix) :=
   Conditional.continuation cur.len (x.stop cur.len)
 
 theorem Instruction.branchEnter
-    (step : Instruction text domain s v w caller pc m site start owner program count 0x1b078 bytes
+    (step : Instruction text domain s v w caller pc m site start owner program count 0x19188 bytes
       work calls cur fs 0x53 (sel::bs))
     (entry : DequeCaller domain v caller pc) (data : LiveFrames v m cur frames ids)
     (room : ifs frames < 32) (head : cur.rest program = sel::bs) (read : x.Read bs)
@@ -37,7 +37,7 @@ theorem Instruction.branchEnter
     (reply : Conditional.BranchReply text domain s w (site+214) m frames.length cur.len
       (x.first cur.len) (x.splitPC cur.len) (x.stop cur.len) (some yes)) :
     ∃ a, ControlWrites v a m ∧ AtLoop text domain s v caller pc a site owner ∧
-      ExecutionState domain v a (caller 11) program count 0x1b078 bytes
+      ExecutionState domain v a (caller 11) program count 0x19188 bytes
         work calls (cur.branchArm x yes) fs ∧
       LiveFrames v a (cur.branchArm x yes) (branchFrame cur x::frames) ids ∧
       currentOrdinal v a = currentOrdinal v m := by

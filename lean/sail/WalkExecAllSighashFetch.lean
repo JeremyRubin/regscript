@@ -40,13 +40,13 @@ theorem BaseHandler.sighashFetch
     (installed : InstalledServices e svc)
     (cache : SighashCache e.domain t m st.cache)
     (ok : (VM.CCrypto.sighashSlot flag).toNat < 7)
-    (live : BaseOp.Sighash.Live e.domain t u (e.start+356) m
+    (live : BaseOp.Sighash.Live e.domain t u (e.start+248) m
       ⟨(VM.CCrypto.sighashSlot flag).toNat, ok⟩)
     (byte : u 14 = flag.toNat)
     (position : u 12 = rv.signed 32 st.cache.site.toNat)
     (hit : Link.AtPC e.text e.domain s fuel
       (if st.cache.mask &&& (1 <<< VM.CCrypto.sighashSlot flag) != 0 then
-        sites.base+509 else sites.base+538) u m) :
+        sites.base+415 else sites.base+433) u m) :
     ServiceRun svc (e.model (invariant e (Cells e lengths storage)) effects defs) s
       (sighashOutput svc.context b flag st)
       (e.live (invariant e (Cells e lengths storage)) k pos rest) := by

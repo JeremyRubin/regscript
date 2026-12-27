@@ -30,8 +30,8 @@ theorem ArgSaved.trans (later : ArgSaved e z a) (first : ArgSaved e a m) : ArgSa
 
 private theorem ArgSaved.resident
     (mask : readLE a 2 (e.v 2+10056) = readLE m 2 (e.v 2+10056))
-    (same : ∀ i, (e.workspace+2016 ≤ i ∧ i < e.workspace+2046) ∨
-      (e.workspace+4080 ≤ i ∧ i < e.workspace+4080+15*e.width) → a i = m i) :
+    (same : ∀ i, (e.workspace+1036 ≤ i ∧ i < e.workspace+1066) ∨
+      (e.workspace+3080 ≤ i ∧ i < e.workspace+3080+15*e.width) → a i = m i) :
     ArgSaved e a m := by
   refine ⟨mask, ?_⟩
   intro r xs _ val

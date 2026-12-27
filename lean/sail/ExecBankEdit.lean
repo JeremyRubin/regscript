@@ -9,8 +9,8 @@ structure EditCode (code : List Insn) (start entry store : Nat) : Prop where
   read : EditReadCode code start entry
   resident : ResidentCode code start
   cell : ReadCellCode code entry
-  replaceFee : EditFeeCode code start (start+343) 19 14
-  frontFee : EditFeeCode code start (start+401) 10 12
+  replaceFee : EditFeeCode code start (start+50) 19 14
+  frontFee : EditFeeCode code start (start+373) 10 12
   replace : ReplaceCode code start store
   front : FrontCode code start store
   storeCode : BankStore.Code code store

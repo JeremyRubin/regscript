@@ -1,6 +1,5 @@
 import ExecSliceChargeOffset
-import WalkHeaderDebitCode
-import WalkLoopCharge
+import WalkCharges
 
 /-! A packed slice reserves one work unit per started eight bytes
   of output. No receipt word changes on an early return. -/
@@ -46,7 +45,7 @@ private theorem pay (code : ChargeCode (loadLinked text 0) slice)
   dsimp only
   rw [(values rv).1, (values rv).2, balance, amount]
   have small : VM.units f.width ≤ 319 := by unfold VM.units; omega
-  exact Link.Reaches.store (Preflight.paidRegs.spent work.spent small)
+  exact Link.Reaches.store (PolicyOp.addPrice work.spent (by omega))
     (.store (sub_units work.remaining enough) (Link.Reaches.tail _ _ _ _))
 
 private theorem finish (code : ChargeCode (loadLinked text 0) slice)
@@ -95,7 +94,7 @@ theorem run (code : ChargeCode (loadLinked text 0) slice)
     (hit : Link.AtPC text domain s fuel (slice+100) w m)
     (active : Active domain v w pc m) (decoded : Decoded w f)
     (machine : PolicyOp.VerifyMachine domain v m work)
-    (ordinal : (if readLE m 1 (v 10+73) = 0 then none else some (readLE m 1 (v 10+72))) = ord)
+    (ordinal : (if readLE m 1 (v 10+65) = 0 then none else some (readLE m 1 (v 10+64))) = ord)
     (startBound : f.start < 2^22) (lengthBound : f.length < 1024) (widthBound : f.width < 1024) :
     match f.offset ord with
     | none => PolicyOp.Answer text domain s v pc m false

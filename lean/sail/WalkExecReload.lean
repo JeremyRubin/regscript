@@ -47,7 +47,7 @@ theorem Driver.reload (d : Driver text domain s v w caller pc m owner (site+232)
     (code : ReturnCode (loadLinked text 0) site) (image : Link.Image text)
     (entry : DequeCaller domain v caller pc) (row : ReturnRow v m n f) (small : n < 255)
     (idx : w 10 = n) (slot : w 11 = returnAddress v n)
-    (programBase : readLE m 8 (v 10+80) = origin) (fits : origin+f.first < 2^64) :
+    (programBase : readLE m 8 (v 10+72) = origin) (fits : origin+f.first < 2^64) :
     ∃ t, Driver text domain s v t caller pc (reloadRAM v m origin f) owner
       (if n ≠ 0 then site+242 else site+241) ∧ t 11 = returnAddress v n := by
   obtain ⟨fuel, hit⟩ := d.hit
@@ -63,7 +63,7 @@ theorem Driver.reload (d : Driver text domain s v w caller pc m owner (site+232)
       t (reloadRAM v m origin f) := by
     apply hit.then_segment image (by decide)
     rw [code.reader, d.args.baseAddress, d.args.machine, slot, idx,
-      show rv.plus (v 10) 80 = v 10+80 from Nat.mod_eq_of_lt (by omega),
+      show rv.plus (v 10) 72 = v 10+72 from Nat.mod_eq_of_lt (by omega),
       show rv.plus (returnAddress v n) 0 = returnAddress v n from Nat.mod_eq_of_lt (by omega),
       show rv.plus (returnAddress v n) 4 = returnAddress v n+4 from Nat.mod_eq_of_lt (by omega),
       show rv.plus (returnAddress v n) 8 = returnAddress v n+8 from Nat.mod_eq_of_lt (by omega),

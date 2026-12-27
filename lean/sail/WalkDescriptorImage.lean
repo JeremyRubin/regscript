@@ -36,8 +36,8 @@ structure BankState (domain : Nat → Prop) (v : Registers) (m : RAM) (program :
     (origin addr : Nat) (bytes : List Nat) (n : Nat) : Prop where
   source : Source domain v origin addr bytes program m
   constants : OutsideFields v bytes.length addr
-  machine : Cell domain v m 8 (v 10+352) (poolBase v)
-  pool : OutsideFields v 8 (v 10+352)
+  machine : Cell domain v m 8 (v 10+344) (poolBase v)
+  pool : OutsideFields v 8 (v 10+344)
   count : readLE m 4 (v 2+9728) = n
   calls : readLE m 4 (v 2+10032) = 0
   masksClear : readLE m 4 (v 2+10056) = 0

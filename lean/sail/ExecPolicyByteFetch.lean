@@ -34,7 +34,7 @@ def Result (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
         OperandReader (v 11) p len a rest ∧
         Span domain v a 560 i left ∧ Span domain v a 544 j right ∧
         Safe v i left ∧ Safe v j right ∧ w 10 = right.length ∧
-        Link.AtPC text domain s fuel (policy+342) w a
+        Link.AtPC text domain s fuel (policy+277) w a
     | _, _ => Answer text domain s v pc a false
 
 def Resolve (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
@@ -49,11 +49,11 @@ theorem safeOfRetained (top : base v+624 = v 2) (keep : Retained v i xs) :
   omega
 
 theorem FetchCode.start (code : FetchCode (loadLinked text 0) policy operand)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+87) w a)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+20) w a)
     (active : Active domain v w pc a) :
     ∃ z, Active domain v w pc z ∧ Span domain v z 544 0 [] ∧
       (∀ k, k < base v+544 ∨ base v+544+16 ≤ k → z k = a k) ∧
-      Link.AtPC text domain s (fuel+2) (policy+89) w z := by
+      Link.AtPC text domain s (fuel+2) (policy+22) w z := by
   let u := put v 12 (base v+544)
   let z := SourceOp.output u 0 0 a
   have same (k : Nat) (away : k < base v+544 ∨ base v+544+16 ≤ k) : z k = a k :=
@@ -73,9 +73,9 @@ theorem FetchCode.start (code : FetchCode (loadLinked text 0) policy operand)
   exact Link.Reaches.store (by decide) (.store (by decide) (.tail _ _ _ _))
 
 theorem FetchCode.selectKind (code : FetchCode (loadLinked text 0) policy operand)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+95) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+28) w m)
     (active : Active domain v w pc m) (op : v 12 = kind.code.toNat) :
-    Link.AtPC text domain s (fuel+2) (if kind.binary then policy+97 else policy+341)
+    Link.AtPC text domain s (fuel+2) (if kind.binary then policy+30 else policy+276)
       (put w 10 39) m := by
   have route := code.select rv w
   dsimp only at route

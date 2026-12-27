@@ -56,8 +56,8 @@ theorem ArenaChoice.compare (code : ArenaChoice (loadLinked text 0) site) (image
   refine ⟨_, ?_, same, cell, bytes⟩
   apply hit.then_segment image (by decide)
   rw [code.capacity, regs.offset,
-    show rv.plus (workspace+2047) 2005 = workspace+4052 from Nat.mod_eq_of_lt (by omega),
-    show rv.plus (workspace+2047) 2009 = workspace+4056 from Nat.mod_eq_of_lt (by omega)]
+    show rv.plus (workspace+2047) 1025 = workspace+3072 from Nat.mod_eq_of_lt (by omega),
+    show rv.plus (workspace+2047) 1029 = workspace+3076 from Nat.mod_eq_of_lt (by omega)]
   refine Link.Reaches.load (fun k lo hi => space.mapped k (by omega) (by omega)) data.resident ?_
   refine Link.Reaches.load (fun k lo hi => space.mapped k (by omega) (by omega)) data.cell ?_
   simp only [available, bytes, ge_iff_le]

@@ -17,14 +17,14 @@ variable {domain : Nat → Prop} {v w t : Registers} {s : Cpu} {m : RAM}
 
 theorem Frame.answer {ok : Bool} (frame : Frame domain v w pc m)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+24) w m) (bit : w 10 = ok.toNat) :
+    (hit : Link.AtPC text domain s fuel (start+128) w m) (bit : w 10 = ok.toNat) :
     PolicyOp.Answer text domain s v pc m ok := by
   obtain ⟨t, held, result, out⟩ := frame.finish layout image hit
   exact ⟨_, t, held, result.trans bit, out⟩
 
 theorem Frame.abort (frame : Frame domain v w pc m)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+23) w m) :
+    (hit : Link.AtPC text domain s fuel (start+127) w m) :
     PolicyOp.Answer text domain s v pc m false :=
   (frame.put 10 _ (by decide)).answer layout image
     (hit.then_tail image (by decide) (layout.fail rv w)) rfl

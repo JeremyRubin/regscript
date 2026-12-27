@@ -1,8 +1,7 @@
 import ExecHashFrame
-import ExecBaseByteCode
+import ExecBaseByte
 
-/-! Dispatch HASH, PATH and CHAIN to their first reader calls. The
-  release HASH handler checks the deque pointer before reading its fields. -/
+/-! Dispatch HASH, PATH and CHAIN to their first reader calls. -/
 namespace RegScript.RV64.SailProof.HashOp
 
 noncomputable section
@@ -23,24 +22,20 @@ structure OperandCall (code : List Insn) (site offset operand : Nat) : Prop wher
 
 structure SelectCode (code : List Insn) (start byte operand : Nat) : Prop where
   chainTag : ∀ op w, runSegment code op 1 (start+18) w =
-    if w 12 = w 11 then .tail (address (start+103)) w else .tail (address (start+19)) w
+    if w 12 = w 11 then .tail (address (start+110)) w else .tail (address (start+19)) w
   pathTag : ∀ op w, runSegment code op 2 (start+19) w =
     let t := put w 10 (op.plus 0 7)
-    if w 12 = t 10 then .tail (address (start+45)) t else .tail (address (start+21)) t
+    if w 12 = t 10 then .tail (address (start+52)) t else .tail (address (start+21)) t
   hashTag : ∀ op w, runSegment code op 2 (start+21) w =
     let t := put w 10 (op.plus 0 1)
-    if w 12 ≠ t 10 then .tail (address (start+353)) t else .tail (address (start+23)) t
-  packed : ∀ op w, runSegment code op 2 (start+23) w =
-    .read 8 (op.plus (w 9) 352) fun pool =>
-      let t := put w 10 pool
-      if pool = 0 then .tail (address (start+193)) t else .tail (address (start+25)) t
-  hashByte : BaseOp.ByteCall code (start+25) 168 byte
-  pathOperand : OperandCall code (start+45) 1192 operand
-  chainOperand : OperandCall code (start+103) 32 operand
+    if w 12 ≠ t 10 then .tail (address (start+287)) t else .tail (address (start+23)) t
+  hashByte : BaseOp.ByteCall code (start+23) 184 byte
+  pathOperand : OperandCall code (start+52) 1208 operand
+  chainOperand : OperandCall code (start+110) 48 operand
 
 theorem OperandCall.enter (code : OperandCall (loadLinked text 0) site offset operand)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel site w m)
-    (active : Active domain v w pc m) (inside : offset+16 ≤ 1208) :
+    (active : Active domain v w pc m) (inside : offset+16 ≤ 1224) :
     ∃ n u, Active domain v u pc m ∧ u 1 = address (site+5) ∧
       u 10 = v 10 ∧ u 11 = v 11 ∧ u 12 = base v+offset ∧
       Link.AtPC text domain s n operand u m := by
@@ -64,9 +59,9 @@ theorem OperandCall.enter (code : OperandCall (loadLinked text 0) site offset op
 theorem Active.enterByte (active : Active domain v w pc m)
     (code : BaseOp.ByteCall (loadLinked text 0) site offset byte)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel site w m)
-    (inside : offset < 1208) :
+    (inside : offset < 1224) :
     ∃ n u, Active domain v u pc m ∧ u 1 = address (site+4) ∧ u 10 = v 11 ∧
-      u 11 = base v+offset ∧ Link.AtPC text domain s n byte u m := by
+      u 11 = base v+offset ∧ u 19 = w 19 ∧ Link.AtPC text domain s n byte u m := by
   have setup := hit.then_tail image (by decide) (code.setup rv w)
   have call := setup.then_tail image (by decide) (Replay.direct_call code.call _)
   have := active.stack.top
@@ -77,12 +72,13 @@ theorem Active.enterByte (active : Active domain v w pc m)
   have rd : rv.plus (w 18) 0 = v 11 := by
     rw [active.reader]
     exact Nat.mod_eq_of_lt (active.stack.fits 11)
-  refine ⟨_, _, ?_, rfl, rd, out, call⟩
+  refine ⟨_, _, ?_, rfl, rd, out, ?_, call⟩
   iterate 3 refine Active.put ?_ _ _ (by decide)
-  exact active
+  · exact active
+  · rfl
 
 def selectOffset (op : Nat) :=
-  if op = 14 then 103 else if op = 7 then 45 else if op ≠ 1 then 353 else 23
+  if op = 14 then 110 else if op = 7 then 52 else if op ≠ 1 then 287 else 23
 
 theorem SelectCode.route (code : SelectCode (loadLinked text 0) start byte operand)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+18) w m)
@@ -99,7 +95,7 @@ theorem SelectCode.route (code : SelectCode (loadLinked text 0) start byte opera
   have next := hit.then_tail image (by decide) test
   let t := put w 10 7
   have pathTest : runSegment (loadLinked text 0) rv 2 (start+19) w =
-      if w 12 = 7 then .tail (address (start+45)) t else .tail (address (start+21)) t :=
+      if w 12 = 7 then .tail (address (start+52)) t else .tail (address (start+21)) t :=
     code.pathTag rv w
   rw [op] at pathTest
   have live : Active domain v t pc m := active.put _ _ (by decide)
@@ -110,7 +106,7 @@ theorem SelectCode.route (code : SelectCode (loadLinked text 0) start byte opera
   have last := next.then_tail image (by decide) pathTest
   let u := put t 10 1
   have hashTest : runSegment (loadLinked text 0) rv 2 (start+21) t =
-      if t 12 ≠ 1 then .tail (address (start+353)) u else .tail (address (start+23)) u :=
+      if t 12 ≠ 1 then .tail (address (start+287)) u else .tail (address (start+23)) u :=
     code.hashTag rv t
   rw [show t 12 = v 12 from op] at hashTest
   refine ⟨fuel+1+2+2, u, live.put _ _ (by decide), ?_⟩
@@ -124,8 +120,8 @@ theorem SelectCode.chain (code : SelectCode (loadLinked text 0) start byte opera
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+18) w m)
     (active : Active domain v w pc m) (cmp : w 11 = 14) (op : w 12 = v 12)
     (kind : v 12 = 14) :
-    ∃ n u, Active domain v u pc m ∧ u 1 = address (start+108) ∧
-      u 10 = v 10 ∧ u 11 = v 11 ∧ u 12 = base v+32 ∧
+    ∃ n u, Active domain v u pc m ∧ u 1 = address (start+115) ∧
+      u 10 = v 10 ∧ u 11 = v 11 ∧ u 12 = base v+48 ∧
       Link.AtPC text domain s n operand u m := by
   obtain ⟨_, _, current, ready⟩ := code.route image hit active cmp op
   rw [kind] at ready
@@ -135,8 +131,8 @@ theorem SelectCode.path (code : SelectCode (loadLinked text 0) start byte operan
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+18) w m)
     (active : Active domain v w pc m) (cmp : w 11 = 14) (op : w 12 = v 12)
     (kind : v 12 = 7) :
-    ∃ n u, Active domain v u pc m ∧ u 1 = address (start+50) ∧
-      u 10 = v 10 ∧ u 11 = v 11 ∧ u 12 = base v+1192 ∧
+    ∃ n u, Active domain v u pc m ∧ u 1 = address (start+57) ∧
+      u 10 = v 10 ∧ u 11 = v 11 ∧ u 12 = base v+1208 ∧
       Link.AtPC text domain s n operand u m := by
   obtain ⟨_, _, current, ready⟩ := code.route image hit active cmp op
   rw [kind] at ready
@@ -145,22 +141,13 @@ theorem SelectCode.path (code : SelectCode (loadLinked text 0) start byte operan
 theorem SelectCode.hash (code : SelectCode (loadLinked text 0) start byte operand)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+18) w m)
     (active : Active domain v w pc m) (cmp : w 11 = 14) (op : w 12 = v 12)
-    (kind : v 12 = 1) (packed : BaseOp.Packed domain v m) :
-    ∃ n u, Active domain v u pc m ∧ u 1 = address (start+29) ∧ u 10 = v 11 ∧
-      u 11 = base v+168 ∧ Link.AtPC text domain s n byte u m := by
+    (kind : v 12 = 1) :
+    ∃ n u, Active domain v u pc m ∧ u 1 = address (start+27) ∧ u 10 = v 11 ∧
+      u 11 = base v+184 ∧ Link.AtPC text domain s n byte u m := by
   obtain ⟨n, t, current, ready⟩ := code.route image hit active cmp op
   rw [kind] at ready
-  let pool := readLE m 8 (v 10+352)
-  have next : Link.AtPC text domain s (n+2) (start+25) (put t 10 pool) m := by
-    apply ready.then_segment image (by decide)
-    change Link.Reaches _ (runSegment _ _ _ (start+23) _) _ _
-    rw [code.packed, current.machine, show rv.plus (v 10) 352 = v 10+352 from
-      Nat.mod_eq_of_lt (by have := packed.room; omega)]
-    refine Link.Reaches.load packed.mapped (rfl : readLE m 8 (v 10+352) = pool) ?_
-    dsimp only
-    rw [if_neg (show pool ≠ 0 from packed.pool)]
-    exact Link.Reaches.tail _ _ _ _
-  exact (current.put 10 pool (by decide)).enterByte code.hashByte image next (by decide)
+  obtain ⟨_, _, a, l, r, d, _, h⟩ := current.enterByte code.hashByte image ready (by decide)
+  exact ⟨_, _, a, l, r, d, h⟩
 
 end
 

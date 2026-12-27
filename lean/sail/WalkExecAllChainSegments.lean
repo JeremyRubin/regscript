@@ -36,12 +36,12 @@ theorem BaseHandler.chainSegments
     (code : SegmentCode (loadLinked e.text 0) sites.segments start sites.source)
     (abi : BaseArgs e.v v e.start b)
     (ready : WriteState e lengths storage k pos (count::(tags++rest)) st m work calls cursor)
-    (frame : HashOp.Active e.domain v u (e.start+356) m)
+    (frame : HashOp.Active e.domain v u (e.start+248) m)
     (link : u 1 = address pc) (machine : u 10 = v 10) (readerEq : u 11 = v 11)
-    (buffer : u 12 = HashOp.base v+168) (dest : u 13 = HashOp.base v+120)
+    (buffer : u 12 = HashOp.base v+184) (dest : u 13 = HashOp.base v+136)
     (size : count.toNat = tags.length)
     (hit : Link.AtPC e.text e.domain s fuel sites.segments u m) :
-    ∃ w, Preserved u w ∧ HashSlots e v w 120 ∧ HashOp.Active e.domain v w (e.start+356) m ∧
+    ∃ w, Preserved u w ∧ HashSlots e v w 136 ∧ HashOp.Active e.domain v w (e.start+248) m ∧
       SegmentReturn e s w pc lengths storage k (pos+1+tags.length) rest m calls cursor
         (SegmentOp.decode k.ids.head? tags st) := by
   have rd := readerEq.trans abi.reader
@@ -53,7 +53,7 @@ theorem BaseHandler.chainSegments
   have advanced := ready.segmentAdvance handler rd
   let a := OperandReader.advance (u 11) (pos+(count::(tags++rest)).length) (count::(tags++rest)) 1 m
   have := abi.sp
-  have active : HashOp.Active e.domain v w (e.start+356) a :=
+  have active : HashOp.Active e.domain v w (e.start+248) a :=
     frame.keep held (fun i lo hi => store_outside _ _ _ _ _ (by omega))
   obtain ⟨slots, result⟩ := handler.hashSegments code abi advanced active
     (back.trans link) (state.trans machine) (reader'.trans readerEq) (parts.trans buffer)
@@ -74,11 +74,11 @@ theorem HashSlots.beforeCount {slot offset size value : Nat}
 
 /-- The decoded starting index survives in s3 across the segment call. -/
 theorem HashSlots.resumeChain {ok : Bool}
-    (slots : HashSlots e v w 120) (abi : BaseArgs e.v v e.start b)
-    (frame : HashOp.Active e.domain v w (e.start+356) m)
+    (slots : HashSlots e v w 136) (abi : BaseArgs e.v v e.start b)
+    (frame : HashOp.Active e.domain v w (e.start+248) m)
     (answer : PolicyOp.Answer e.text e.domain s w pc a ok)
     (saved : SegmentSaved e w a m) :
-    ∃ n t, HashOp.Active e.domain v t (e.start+356) a ∧ t 10 = ok.toNat ∧
+    ∃ n t, HashOp.Active e.domain v t (e.start+248) a ∧ t 10 = ok.toNat ∧
       t 19 = w 19 ∧ Link.AtPC e.text e.domain s n pc t a := by
   obtain ⟨n, t, held, status, hit⟩ := answer
   have := slots.sp

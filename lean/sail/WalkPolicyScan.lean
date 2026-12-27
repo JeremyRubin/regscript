@@ -20,19 +20,19 @@ structure Reader (text bytes : List Nat) (addr start policy byte compact take sl
   sites : PolicySites text bytes addr start policy byte compact take
   slice : LongSlice.Long text start sliceSite take
   bank : ∃ site word cursor, Bank.Reader text start site byte take word cursor
-  read : Selector.Code (loadLinked text 0) start byte (start+270) 8
+  read : Selector.Code (loadLinked text 0) start byte (start+217) 40
   switch : Switch (loadLinked text 0) start
   product : Product (loadLinked text 0) start
   tail : TailTake text start take
-  mode : ∀ w, runSegment (loadLinked text 0) rv 1 (start+564) w =
-    if w 14 = 0 then .tail (address (start+580)) w else .tail (address (start+565)) w
+  mode : ∀ w, runSegment (loadLinked text 0) rv 1 (start+466) w =
+    if w 14 = 0 then .tail (address (start+476)) w else .tail (address (start+467)) w
 
 variable {domain : Nat → Prop} {v w : Registers} {pc p len start fuel : Nat}
   {s : Cpu} {text : List Nat} {a m : RAM} {b k : UInt8} {bs : List UInt8}
 variable {addr policy byte compact take sliceSite d pos : Nat} {bytes : List Nat} {wire : List UInt8}
 
 private theorem Reader.shared (code : Reader text bytes addr start policy byte compact take sliceSite)
-    (atCall : At text domain s v pc start b k a 564)
+    (atCall : At text domain s v pc start b k a 466)
     (h : Caller domain v pc p len) (input : OperandReader (v 12) p len a bs)
     (away : Outside v a m) (scan : v 11 ≠ 0) (rom : Constants domain v addr bytes m) :
     OperandStep text domain s v pc p len m
@@ -68,7 +68,7 @@ theorem Reader.finish (code : Reader text bytes addr start policy byte compact t
     rw [reserved] at step
     obtain ⟨_, _, live, two, hit⟩ := step
     have out := code.sites.exit_.packed hit live.toFrame
-    rw [two rfl] at out
+    rw [show _ = 2 from two] at out
     exact ⟨_, away, out⟩
   rw [policyFrame dir current depth family (.inr (.inr normal)), standard normal]
   rw [normal] at step
@@ -79,12 +79,12 @@ theorem Reader.scan (code : Reader text bytes addr start policy byte compact tak
     (entry : Ready s v (ptr start)) (ram : Covers s m domain) (h : Caller domain v pc p len)
     (input : OperandReader (v 12) p len m (b::bs)) (scan : v 11 ≠ 0)
     (dir : ReleaseControl.Directory) (fields : Bank.Bindings domain v m d dir.cursorBanks)
-    (pool : d ≠ 0) (nonnull : p ≠ 0) (rom : Constants domain v addr bytes m)
+    (nonnull : p ≠ 0) (rom : Constants domain v addr bytes m)
     (family : b.toNat / 16 = 11)
     (current : Option Nat) (depth : Nat) :
     OperandStep text domain s v pc p len m (ReleaseRange.physical dir current depth b bs) := by
   have first := code.read.enter headers code.sites entry ram h input scan
-    fields.pool.fits fields.pool.mapped (fields.pool.read h.consumedOutside) rom family (by decide) (by rw [if_neg pool])
+    rom family (by decide)
   cases bs with
   | nil =>
     rw [empty dir current depth family]
@@ -99,18 +99,18 @@ theorem Reader.preflight (code : Reader text bytes addr start policy byte compac
     (entry : Ready s v (ptr start)) (ram : Covers s m domain) (h : Caller domain v pc p len)
     (input : OperandReader (v 12) p len m (b::bs)) (scan : v 11 ≠ 0)
     (dir : ReleaseControl.Directory) (fields : Bank.Bindings domain v m d dir.cursorBanks)
-    (pool : d ≠ 0) (nonnull : p ≠ 0) (rom : Constants domain v addr bytes m)
+    (nonnull : p ≠ 0) (rom : Constants domain v addr bytes m)
     (family : b.toNat / 16 = 11)
     {fs : List Native.Scan.Saved} (state : ScanState v m ⟨pos, len, fs⟩)
     (ok : Native.Scan.Valid wire.length ⟨pos, len, fs⟩)
     (wireAt : Native.rangeBytes wire pos len = b::bs)
-    (apart : v 12+472 ≤ v 2-256 ∨ v 2 ≤ v 12)
+    (apart : v 12+472 ≤ v 2-288 ∨ v 2 ≤ v 12)
     (grammar : Native.Scan.Grammar) (current : Option Nat)
     (read : grammar.read = ReleaseRange.physical dir current) :
     OperandReply text domain s v pc p m wire (grammar.step wire ⟨pos, len, fs⟩) := by
   refine OperandStep.preflight grammar ?_ state ok wireAt input apart
   rw [read]
-  exact code.scan headers entry ram h input scan dir fields pool nonnull rom family current _
+  exact code.scan headers entry ram h input scan dir fields nonnull rom family current _
 
 end PackedPolicy
 

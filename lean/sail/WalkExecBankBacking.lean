@@ -27,8 +27,8 @@ structure BankBacking (domain : Nat → Prop) (v : Registers) (owner : Nat)
   bound : storage+storageBytes dir < 2^64
   mapped : Mapped domain (storageBytes dir) storage
   stack : storage+storageBytes dir ≤ v 2-execStackDepth ∨ v 2+22576 ≤ storage
-  machine : storage+storageBytes dir ≤ v 10 ∨ v 10+360 ≤ storage
-  workspace : storage+storageBytes dir ≤ workspace ∨ workspace+(4080+15*width) ≤ storage
+  machine : storage+storageBytes dir ≤ v 10 ∨ v 10+352 ≤ storage
+  workspace : storage+storageBytes dir ≤ workspace ∨ workspace+(3080+15*width) ≤ storage
   wire : origin+n ≤ storage ∨ storage+storageBytes dir ≤ origin
   rom : addr+len ≤ storage ∨ storage+storageBytes dir ≤ addr
 

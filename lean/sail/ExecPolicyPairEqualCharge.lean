@@ -17,7 +17,7 @@ variable {domain : Nat → Prop} {v w : Registers} {s : Cpu} {m : RAM}
 
 theorem EqualCode.charge (code : EqualCode (loadLinked text 0) policy)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+488) w m)
+    (hit : Link.AtPC text domain s fuel (policy+340) w m)
     (active : Active domain v w pc m) (data : VerifyMachine domain v m work)
     (first : Span domain v m 16 p xs) (second : Span domain v m 560 q ys)
     (limit : max xs.length ys.length ≤ 520) :
@@ -26,7 +26,7 @@ theorem EqualCode.charge (code : EqualCode (loadLinked text 0) policy)
     if work.remaining.toNat < fee then Answer text domain s v pc m false
     else ∃ n t, Active domain v t pc a ∧ t 12 = xs.length ∧ t 10 = ys.length ∧
       Link.AtPC text domain s n
-        (if xs.length ≠ ys.length then policy+958 else policy+503) t a := by
+        (if xs.length ≠ ys.length then policy+907 else policy+355) t a := by
   obtain ⟨_, next⟩ := code.balance image hit active data first.size second.size limit
   let sized := equalSizes w xs.length ys.length (max xs.length ys.length)
   let r := equalPriced rv sized work.remaining.toNat

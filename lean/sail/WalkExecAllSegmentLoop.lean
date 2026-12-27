@@ -61,8 +61,8 @@ theorem BaseHandler.segmentLoop
     (more : tags ≠ [])
     (current : SegmentState e v lengths storage k pos (tags++rest) st m a work calls cursor parts)
     (live : Live e.domain v w pc m i parts.length)
-    (hit : Link.AtPC e.text e.domain s fuel (start+62) w m) :
-    SegmentResult e s v pc (start+216) (v 14) lengths storage k (pos+tags.length)
+    (hit : Link.AtPC e.text e.domain s fuel (start+40) w m) :
+    SegmentResult e s v pc (start+120) (v 14) lengths storage k (pos+tags.length)
       rest st a work calls cursor (collect st.registers k.ids.head? tags parts st.banks) := by
   have image := handler.move.image
   induction tags generalizing i pos parts st m w fuel with

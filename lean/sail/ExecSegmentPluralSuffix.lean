@@ -22,14 +22,14 @@ def PluralSuccess (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Regis
   ∃ fuel t a, Live domain v t pc a i (n+k) ∧ PluralWrites v pool n k a m ∧
     readLE a 4 (pool+12) = bank.values.length-k ∧
     Descriptors domain a (v 12+16*n) (bank.values.drop (bank.values.length-k)) valid ∧
-    Link.AtPC text domain s fuel (start+60) t a
+    Link.AtPC text domain s fuel (start+38) t a
 
 theorem PluralCode.suffix (code : PluralCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+81) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+58) w m)
     (live : Live domain v w pc m i n)
     (input : PluralInput domain v m pool lengths arena banks valid)
     (row : FirstRow domain v m pool lengths arena bank b first valid)
-    (ptr : w 10 = pool) (tag : w 11 = 127+k) (amt : w 24 = k)
+    (ptr : w 10 = pool) (tag : w 11 = 127+k) (amt : w 12 = k)
     (size : w 16 = bank.values.length)
     (positive : 0 < k) (enough : k ≤ bank.values.length) (limit : n+k ≤ 64) :
     PluralSuccess text domain s v pc start m i n pool k bank valid := by

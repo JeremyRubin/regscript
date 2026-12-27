@@ -19,29 +19,6 @@ variable {e : Main} {k : Scope} {base pos cursor : Nat} {b : UInt8} {args rest :
 
 variable {domain : Nat → Prop} {text : List Nat} {site pc fuel dest operand segments source : Nat}
 
-structure ToOperand (code : List Insn) (site operand : Nat) : Prop where
-  setup : ∀ op r, runSegment code op 3 site r =
-    let u := put (put r 12 (op.plus (r 2) 536)) 10 (op.plus (r 8) 0)
-    .tail (address (site+3)) (put u 11 (op.plus (r 18) 0))
-  call : RV64.Replay.callTarget code (site+3) = some (address operand)
-
-structure BaseCalls (code : List Insn) (base operand segments source : Nat) : Prop where
-  bits : ToOperand code (base+173) operand
-  packed : PoolCheck code (base+35) (base+271)
-  clear : ∀ op r, runSegment code op 2 (base+37) r =
-    (.write 8 (op.plus (r 2) 16) 0 <| .write 8 (op.plus (r 2) 24) 0 <|
-      .tail (address (base+39)) r)
-  reduction : ToOperand code (base+39) operand
-  join : ∀ op r, runSegment code op 4 (base+77) r =
-    let u := put (put r 12 (op.plus (r 2) 536)) 13 (op.plus (r 2) 1568)
-    let u := put (put u 10 (op.plus (r 8) 0)) 11 (op.plus (r 18) 0)
-    .tail (address (base+81)) u
-  joinCall : RV64.Replay.callTarget code (base+81) = some (address segments)
-  equal : ∀ op r, runSegment code op 3 (base+254) r =
-    let u := put (put r 11 (op.mask (r 9) 255)) 12 (op.plus (r 2) 536)
-    .tail (address (base+257)) (put u 10 (op.plus (r 8) 0))
-  equalCall : RV64.Replay.callTarget code (base+257) = some (address source)
-
 structure BaseInvoke (domain : Nat → Prop) (t u : Registers) (pc ret arg : Nat) (m : RAM) : Prop
     extends BaseOp.ByteCaller domain t u pc m where
   link : u 1 = address ret
@@ -100,7 +77,7 @@ theorem BaseEntry.readOperand (h : BaseEntry e base k pos b args rest s w t r m 
     (image : Link.Image e.text) (family : b.toNat/16 = 4 ∨ b.toNat/16 = 10) :
     let bits := b.toNat/16 = 4
     let z := if bits then m else reductionRAM t m
-    ∃ u fuel, BaseInvoke e.domain t u (e.start+356) (base + if bits then 178 else 44) (t 11) z ∧
+    ∃ u fuel, BaseInvoke e.domain t u (e.start+248) (base + if bits then 174 else 42) (t 11) z ∧
       Link.AtPC e.text e.domain s fuel operand u z := by
   obtain ⟨fuel, hit⟩ := h.hit
   dsimp only
@@ -111,19 +88,17 @@ theorem BaseEntry.readOperand (h : BaseEntry e base k pos b args rest s w t r m 
     exact ⟨u, _, live, done⟩
   rw [eq] at hit ⊢
   simp only [show (10:Nat) ≠ 4 by decide, ↓reduceIte]
-  have next := code.packed.packed image hit h.active h.packed
-  let u := put r 10 (readLE m 8 (t 10+352))
   have := h.active.stack.top
   have := h.active.stack.fits 2
-  have init : Link.AtPC e.text e.domain s (fuel+2+2) (base+39) u (reductionRAM t m) := by
-    apply next.then_segment image (by decide)
-    change Link.Reaches _ (runSegment _ _ 2 (base+37) u) _ _
-    rw [code.clear, show u 2 = BaseOp.base t from h.active.sp,
+  have init : Link.AtPC e.text e.domain s (fuel+2) (base+37) r (reductionRAM t m) := by
+    apply hit.then_segment image (by decide)
+    change Link.Reaches _ (runSegment _ _ 2 (base+35) r) _ _
+    rw [code.clear, show r 2 = BaseOp.base t from h.active.sp,
       show rv.plus (BaseOp.base t) 16 = BaseOp.base t+16 from Nat.mod_eq_of_lt (by omega),
       show rv.plus (BaseOp.base t) 24 = BaseOp.base t+24 from Nat.mod_eq_of_lt (by omega)]
     exact Link.Reaches.store rfl (Link.Reaches.store rfl (Link.Reaches.tail _ _ _ _))
-  have active : BaseOp.ByteCaller e.domain t u (e.start+356) (reductionRAM t m) := by
-    refine ⟨(h.active.put 10 _ (by decide)).keep (fun _ _ => rfl) ?_,
+  have active : BaseOp.ByteCaller e.domain t r (e.start+248) (reductionRAM t m) := by
+    refine ⟨h.active.toFrame.keep (fun _ _ => rfl) ?_,
       h.active.machine, h.active.dest, h.active.reader⟩
     exact fun _ lo _ => reductionRAM.keep (by omega)
   obtain ⟨v, live, done⟩ := code.reduction.run image init active
@@ -132,7 +107,7 @@ theorem BaseEntry.readOperand (h : BaseEntry e base k pos b args rest s w t r m 
 theorem BaseEntry.join (h : BaseEntry e base k pos b args rest s w t r m work calls)
     (code : BaseCalls (loadLinked e.text 0) base operand segments source)
     (image : Link.Image e.text) (family : b.toNat/16 = 6) :
-    ∃ u fuel, BaseInvoke e.domain t u (e.start+356) (base+83) (t 11) m ∧
+    ∃ u fuel, BaseInvoke e.domain t u (e.start+248) (base+81) (t 11) m ∧
       u 13 = BaseOp.base t+1568 ∧ Link.AtPC e.text e.domain s fuel segments u m := by
   obtain ⟨_, hit⟩ := h.hit
   rw [family] at hit
@@ -151,7 +126,7 @@ theorem BaseEntry.join (h : BaseEntry e base k pos b args rest s w t r m work ca
 theorem BaseEntry.equal (h : BaseEntry e base k pos b args rest s w t r m work calls)
     (code : BaseCalls (loadLinked e.text 0) base operand segments source)
     (image : Link.Image e.text) (family : b.toNat/16 = 12) :
-    ∃ u fuel, BaseInvoke e.domain t u (e.start+356) (base+259) (t 13) m ∧
+    ∃ u fuel, BaseInvoke e.domain t u (e.start+248) (base+272) (t 13) m ∧
       Link.AtPC e.text e.domain s fuel source u m := by
   obtain ⟨_, hit⟩ := h.hit
   rw [family] at hit

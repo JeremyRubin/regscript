@@ -34,15 +34,15 @@ theorem BaseHandler.hashVectorRead {r : Registers} {args : Bytes} {width : Nat}
     (before : BeforeArgs e.v m a)
     (initial : BaseEntry e sites.base k pos b args rest s w t r m (Batch.unitCost work) (calls+1))
     (ready : BaseReady e sites 1 pos args rest s t m) :
-    ∃ v u h, SliceCaller e v (e.start+356) b h ∧ BaseArgs e.v v e.start b ∧
-      HashOp.Active e.domain v u (e.start+356) h ∧ HashSlots e v u 32 ∧
-      readLE h 1 (HashOp.base v+1192) = width ∧
-      SegmentReturn e s u (sites.hash+43) lengths storage k (pos+1+args.length)
+    ∃ v u h, SliceCaller e v (e.start+248) b h ∧ BaseArgs e.v v e.start b ∧
+      HashOp.Active e.domain v u (e.start+248) h ∧ HashSlots e v u 48 ∧
+      HashOp.Width u width ∧
+      SegmentReturn e s u (sites.hash+38) lengths storage k (pos+1+args.length)
         rest h (calls+1) cursor (SegmentOp.decode k.ids.head? tags (dispatchState st)) := by
-  obtain ⟨v, _, _, caller, abi, active, cmp, op, kind, packed, hit, current⟩ :=
+  obtain ⟨v, _, _, caller, abi, active, cmp, op, kind, hit, current⟩ :=
     handler.hashEnter layout (.inl rfl) family paid before initial ready
   obtain ⟨_, _, frame, link, rd, dst, entered⟩ :=
-    select.hash handler.move.image hit active cmp op kind packed
+    select.hash handler.move.image hit active cmp op kind
   obtain ⟨above, apart, mapped, wire, input⟩ := current.hashRead handler abi
   obtain ⟨_, u, h, next, back, machine, readerEq, buffer, dest, count, saved, tail, writes, call⟩ :=
     header.enter handler.links.leaf entered frame link rd dst above apart mapped wire input (fields rest)

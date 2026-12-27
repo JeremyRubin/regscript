@@ -17,16 +17,16 @@ def route : Nat → Nat
   | 0 => 17
   | 1 => 14
   | 2 => 16
-  | 3 => 26
-  | 4 => 28
-  | 6 => 39
+  | 3 => 37
+  | 4 => 39
+  | 6 => 26
   | _ => 21
 
 def target (i : Fin 47) := route (scanPolicyFormat i.val.toUInt8).toNat
-def slot (i : Fin 47) := 0x1b0e0 + 4 * i.val
+def slot (i : Fin 47) := 0x191f0 + 4 * i.val
 
 structure Table (domain : Nat → Prop) (start : Nat) (m : RAM) : Prop where
-  mapped : Mapped domain 188 0x1b0e0
+  mapped : Mapped domain 188 0x191f0
   words : ∀ i : Fin 47, readLE m 4 (slot i) = address (start + target i)
   small : ∀ i : Fin 47, address (start + target i) < 2^31
 
@@ -35,8 +35,8 @@ def opened (v : Registers) :=
 
 def jumped (op : Alu) (w : Registers) (dest : Nat) :=
   let offset := op.left (w 11) 2
-  let t := put (put w 11 offset) 13 0x1b000
-  let addr := op.plus 0x1b000 0xe0
+  let t := put (put w 11 offset) 13 0x19000
+  let addr := op.plus 0x19000 0x1f0
   let t := put (put t 13 addr) 11 (op.plus addr offset)
   put (put t 13 (op.signed 32 dest)) 11 (op.plus 0 0)
 
@@ -49,14 +49,14 @@ structure Entry (code : List Insn) (start : Nat) : Prop where
       (if op.plus 0 46 < k then .tail (address (start+21)) t
        else .tail (address (start+7)) t) slots
   jump : ∀ op w, runSegment code op 7 (start+7) w =
-    .read 4 (op.plus (op.plus (op.plus 0x1b000 0xe0) (op.left (w 11) 2)) 0) fun dest =>
+    .read 4 (op.plus (op.plus (op.plus 0x19000 0x1f0) (op.left (w 11) 2)) 0) fun dest =>
       let t := jumped op w dest
       dispatch code.length (jalrTarget (t 13) 0) t (runSegment code op 0)
 
 variable {domain : Nat → Prop} {v w : Registers} {pc p len start fuel : Nat}
   {s : Cpu} {m a : RAM} {text bytes : List Nat} {bs : List UInt8} {kind : UInt8}
 
-theorem Table.of_rodata (rom : Link.Rodata domain 0x1b078 bytes m)
+theorem Table.of_rodata (rom : Link.Rodata domain 0x19188 bytes m)
     (within : 292 ≤ bytes.length)
     (eq : ∀ i : Fin 47, readLE (Link.dataBytes bytes) 4 (104 + 4 * i.val) =
       address (start + target i) ∧ address (start + target i) < 2^31) :
@@ -68,7 +68,7 @@ theorem Table.of_rodata (rom : Link.Rodata domain 0x1b078 bytes m)
   exact load.2.trans (eq i).1
 
 theorem Table.saved (h : Table domain start m) (r : Resources domain v p len pc)
-    (safe : 0x1b19c ≤ base v ∨ v 2 ≤ 0x1b0e0) :
+    (safe : 0x192ac ≤ base v ∨ v 2 ≤ 0x191f0) :
     Table domain start (Base.saved v m) := by
   refine ⟨h.mapped, fun i => (read_same _ _ ?_).trans (h.words i), h.small⟩
   unfold slot
@@ -80,7 +80,7 @@ private theorem Entry.indirect (code : Entry (loadLinked text 0) start)
     Link.AtPC text domain s (fuel+7) (start + target i)
       (jumped rv w (address (start + target i))) a := by
   have addr : ∀ j : Fin 47,
-      rv.plus (rv.plus (rv.plus 0x1b000 0xe0) (rv.left j.val 2)) 0 = slot j := by
+      rv.plus (rv.plus (rv.plus 0x19000 0x1f0) (rv.left j.val 2)) 0 = slot j := by
     decide +kernel
   apply hit.then_segment image (by decide)
   rw [code.jump, index, addr]

@@ -87,7 +87,7 @@ theorem Cells.stored (data : Cells e lengths storage st a)
 theorem Cells.control (entry : DequeCaller e.domain e.v e.caller e.pc)
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ e.workspace)
-    (endPtr : e.workspace+(4080+15*e.width) < 2^64)
+    (endPtr : e.workspace+(3080+15*e.width) < 2^64)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width) :
     Control e (Cells e lengths storage) := by
   refine ⟨entry, ?_, ?_⟩

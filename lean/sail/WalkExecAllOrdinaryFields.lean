@@ -1,5 +1,4 @@
-import WalkExecBaseCall
-import WalkExecEffectGuard
+import WalkEffectScan
 import WalkShared
 import WalkPolicyPhysical
 
@@ -31,25 +30,25 @@ inductive BaseOperands (b : UInt8) (args rest : Bytes) : Prop where
       (read : ReleaseEqualFields.frame b (args ++ rest) = some (.op args rest))
 
 inductive OrdinaryRoute (b : UInt8) : Bytes → Bytes → Prop where
-  | base {args rest : Bytes} (route : handler b = 206) (fields : BaseOperands b args rest) :
+  | base {args rest : Bytes} (route : handler b = 145) (fields : BaseOperands b args rest) :
       OrdinaryRoute b args rest
-  | constant {args rest : Bytes} (route : handler b = 78) (family : b.toNat / 16 = 2)
+  | constant {args rest : Bytes} (route : handler b = 80) (family : b.toNat / 16 = 2)
       (read : ReleaseConstantFields.frame (args ++ rest) = some (.op args rest))
       (shape : ReleaseConstantFields.Shape args) : OrdinaryRoute b args rest
-  | effect {args rest : Bytes} {kind : UInt8} (route : handler b = 226) (family : Effect.handles b)
+  | effect {args rest : Bytes} {kind : UInt8} (route : handler b = 165) (family : Effect.handles b)
       (assigned : ReleaseEffectFields.kind b = some kind)
       (read : ReleaseEffectFields.frame kind (args ++ rest) = some (.op args rest)) :
       OrdinaryRoute b args rest
-  | slice {kind : UInt8} {form : ReleaseSliceFields.Form} {ops rest : Bytes} (route : handler b = 270) (family : b.toNat / 16 = 11)
-      (target : PackedPolicy.target kind = 286) (tag : ReleaseSliceFields.policyForm kind = some form)
+  | slice {kind : UInt8} {form : ReleaseSliceFields.Form} {ops rest : Bytes} (route : handler b = 217) (family : b.toNat / 16 = 11)
+      (target : PackedPolicy.target kind = 235) (tag : ReleaseSliceFields.policyForm kind = some form)
       (read : ReleaseSliceFields.frame form [kind] (ops ++ rest) = some (.op (kind::ops) rest)) :
       OrdinaryRoute b (kind::ops) rest
-  | product {kind : UInt8} {ops rest : Bytes} (route : handler b = 270) (family : b.toNat / 16 = 11)
-      (target : PackedPolicy.target kind = 454) (product : ReleaseProduct.handles kind = true)
+  | product {kind : UInt8} {ops rest : Bytes} (route : handler b = 217) (family : b.toNat / 16 = 11)
+      (target : PackedPolicy.target kind = 366) (product : ReleaseProduct.handles kind = true)
       (width : (kind::ops).length = ReleaseProduct.width kind) :
       OrdinaryRoute b (kind::ops) rest
-  | policy {kind : UInt8} {ops rest : Bytes} (route : handler b = 270) (family : b.toNat / 16 = 11)
-      (target : PackedPolicy.target kind = 564)
+  | policy {kind : UInt8} {ops rest : Bytes} (route : handler b = 217) (family : b.toNat / 16 = 11)
+      (target : PackedPolicy.target kind = 466)
       (width : ops.length = (scanPolicyFormat kind).toNat) : OrdinaryRoute b (kind::ops) rest
 
 theorem fixedWidth (read : Wire.fixed n tail = some (.op args rest)) : args.length = n := by
@@ -59,12 +58,12 @@ theorem fixedWidth (read : Wire.fixed n tail = some (.op args rest)) : args.leng
     exact (List.length_take ..).trans (Nat.min_eq_left (by assumption))
   contradiction
 
-private theorem policyWidth (target : PackedPolicy.target kind = 564)
-    (read : nativePolicy b kind tail = some (.op args rest)) :
+private theorem policyWidth (target : PackedPolicy.target kind = 466)
+    (read : ReleaseControl.policy b kind tail = some (.op args rest)) :
     args.length = 1 + (scanPolicyFormat kind).toNat := by
   rw [PackedPolicy.standard target] at read
   have small : (scanPolicyFormat kind).toNat < 4 :=
-    (show ∀ i : Fin 256, PackedPolicy.target (UInt8.ofFin i) = 564 →
+    (show ∀ i : Fin 256, PackedPolicy.target (UInt8.ofFin i) = 466 →
         (scanPolicyFormat (UInt8.ofFin i)).toNat < 4 by decide +kernel) kind.toFin target
   generalize (scanPolicyFormat kind).toNat = k at *
   have : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 := by omega
@@ -82,14 +81,13 @@ theorem OrdinaryRoute.ofPolicy (family : b.toNat / 16 = 11)
     (live : policyMarker kind.toNat = false) (other : ¬(64 ≤ kind.toNat ∧ kind.toNat ≤ 166))
     (read : ReleaseControl.policy b kind tail = some (.op args rest)) (split : kind::tail = args ++ rest) :
     OrdinaryRoute b args rest := by
-  have route : handler b = 270 := by
+  have route : handler b = 217 := by
     rw [handler, if_neg (no_control (by omega)).1, if_neg (no_cf (by omega)), family]
     rfl
-  rw [← native_policy_eq] at read
   cases tag : ReleaseSliceFields.policyForm kind with
   | some form =>
-    have target : PackedPolicy.target kind = 286 := by simp [PackedPolicy.target, tag]
-    simp only [nativePolicy, tag] at read
+    have target : PackedPolicy.target kind = 235 := by simp [PackedPolicy.target, tag]
+    simp only [ReleaseControl.policy, tag] at read
     obtain ⟨ops, _, _, eq, suffix, _⟩ := ReleaseSliceFields.operands read
     cases eq
     rw [suffix] at read
@@ -97,14 +95,14 @@ theorem OrdinaryRoute.ofPolicy (family : b.toNat / 16 = 11)
   | none =>
     cases product : ReleaseProduct.handles kind with
     | true =>
-      have target : PackedPolicy.target kind = 454 := by simp [PackedPolicy.target, tag, product]
+      have target : PackedPolicy.target kind = 366 := by simp [PackedPolicy.target, tag, product]
       rw [PackedPolicy.product_frame target] at read
       have width := fixedWidth read
       have pos : 0 < args.length := by rw [width]; unfold ReleaseProduct.width; omega
       obtain ⟨_, rfl, _⟩ := policyArgs split pos
       exact .product route family target product width
     | false =>
-      have target : PackedPolicy.target kind = 564 := by
+      have target : PackedPolicy.target kind = 466 := by
         simp [PackedPolicy.target, tag, product, live, other]
       have width := policyWidth target read
       obtain ⟨ops, rfl, _⟩ := policyArgs split (by omega)

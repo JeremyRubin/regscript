@@ -31,7 +31,7 @@ private theorem signedModel :
 private theorem Signed.run (code : Signed (loadLinked text 0) policy decode encode)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
     (decoder : Decode text decode) (encoder : Encode text encode)
-    (hit : Link.AtPC text domain s fuel (policy+1076) w m)
+    (hit : Link.AtPC text domain s fuel (policy+913) w m)
     (live : Live domain v w pc m) (span : Pair.Span domain v m 16 p xs)
     (retained : Pair.Retained v p xs) :
     Link.ThroughMemory text domain (fun back => ∃ z, Scratch v z m ∧
@@ -65,7 +65,7 @@ private theorem Scratch.meter (same : Scratch v a m) (stack : Stack domain v pc)
 theorem Code.run (code : Code (loadLinked text 0) policy decode encode word)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
     (decoder : Decode text decode) (encoder : Encode text encode)
-    (hit : Link.AtPC text domain s fuel (policy+611) w m)
+    (hit : Link.AtPC text domain s fuel (policy+551) w m)
     (active : Active domain v w pc m) (data : VerifyMachine domain v m work)
     (span : Pair.Span domain v m 16 p xs) (retained : Pair.Retained v p xs)
     (tag : w 12 = format.toNat) (valid : format.toNat ≤ 2) :

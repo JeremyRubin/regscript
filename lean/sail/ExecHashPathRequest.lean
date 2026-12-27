@@ -26,7 +26,7 @@ private theorem PathData.siblingAt
     (saved : PathSaved v z m) (inside : h < depth) :
     let xs := (siblings.drop (h*size)).take size
     xs.length = size ∧ SourceOp.Borrow domain z (sib+h*size) xs ∧
-      (sib+h*size+xs.length ≤ base v+136 ∨ base v+168 ≤ sib+h*size) := by
+      (sib+h*size+xs.length ≤ base v+152 ∨ base v+184 ≤ sib+h*size) := by
   have := data.stack.top
   have fit : h*size+size ≤ siblings.length := by
     rw [data.length,← Nat.succ_mul]
@@ -45,27 +45,27 @@ private theorem PathData.siblingAt
 
 theorem PathLoopCode.request (code : PathLoopCode (loadLinked text 0) start)
     (addr : PathAddressCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+426) w a)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+376) w a)
     (live : PathLevel domain v w pc a index width size depth (h+1))
     (data : PathData domain svc v pc table m pre siblings p sib width size depth)
     (cur : PathCurrent domain v m a width size node)
     (inside : h < depth) (fits : index < 2^64) :
     ∃ n t z, PathLevel domain v t pc z (index/2) width size depth (h+1) ∧
-      PathSaved v z m ∧ Rounds.Counter z (base v+72) width ∧
-      Link.DigestInput domain z (base v+168) (base v+136)
+      PathSaved v z m ∧ Rounds.Counter z (base v+88) width ∧
+      Link.DigestInput domain z (base v+184) (base v+152)
         (levelParts pre width h index size node siblings) ∧
-      Link.AtPC text domain s n (start+454) t z := by
+      Link.AtPC text domain s n (start+404) t z := by
   have := data.stack.top
   have := data.high
   have := data.limit
-  have ptr : readLE a 8 (base v+88) = sib := by
+  have ptr : readLE a 8 (base v+104) = sib := by
     refine (read_same _ _ ?_).trans data.siblingsPtr
     exact fun j lo hi => cur.saved j (by omega) (by omega) (by omega) (by omega)
   obtain ⟨q,seed,len,bytes,away⟩ := cur.node
   obtain ⟨_,_,r,placed,same,left,leftLen,right,rightLen,next⟩ :=
     code.order image hit live ptr seed len inside data.limit data.bound
       (by rw [← data.length]; exact data.siblingBytes.room)
-  have counter : Rounds.Counter r (base v+72) width :=
+  have counter : Rounds.Counter r (base v+88) width :=
     cur.counter.keep (fun i lo hi => same i (by omega))
   obtain ⟨n,t,z,ready,kept,count,height,address,call⟩ :=
     code.prepare addr image next placed counter data.low data.high (by omega) fits
@@ -74,7 +74,7 @@ theorem PathLoopCode.request (code : PathLoopCode (loadLinked text 0) start)
     exact (kept j (by omega)).trans ((same j endAt).trans (cur.saved j low out digest endAt))
   have original : SourceOp.Borrow domain z q node :=
     bytes.keep (fun j lo hi => (kept j (by omega)).trans (same j (by omega)))
-  have word (off : Nat) (lo : 216 ≤ off) :
+  have word (off : Nat) (lo : 232 ≤ off) :
       readLE z 8 (base v+off) = readLE r 8 (base v+off) :=
     read_same _ _ (fun j lo' hi => kept j (by omega))
   have head := data.prefix saved height address
@@ -85,16 +85,16 @@ theorem PathLoopCode.request (code : PathLoopCode (loadLinked text 0) start)
   by_cases even : index%2 = 0
   · simp only [if_pos even] at left right ⊢
     exact head.level data.stack
-      ⟨q,(word 216 (by decide)).trans left,
-        (word 224 (by decide)).trans (leftLen.trans cur.len.symm),original,by omega⟩
-      ⟨_,(word 232 (by decide)).trans right,
-        (word 240 (by decide)).trans (rightLen.trans sizeEq.symm),sibling,by omega⟩
+      ⟨q,(word 232 (by decide)).trans left,
+        (word 240 (by decide)).trans (leftLen.trans cur.len.symm),original,by omega⟩
+      ⟨_,(word 248 (by decide)).trans right,
+        (word 256 (by decide)).trans (rightLen.trans sizeEq.symm),sibling,by omega⟩
   simp only [if_neg even] at left right ⊢
   exact head.level data.stack
-    ⟨_,(word 216 (by decide)).trans left,
-      (word 224 (by decide)).trans (leftLen.trans sizeEq.symm),sibling,by omega⟩
-    ⟨q,(word 232 (by decide)).trans right,
-      (word 240 (by decide)).trans (rightLen.trans cur.len.symm),original,by omega⟩
+    ⟨_,(word 232 (by decide)).trans left,
+      (word 240 (by decide)).trans (leftLen.trans sizeEq.symm),sibling,by omega⟩
+    ⟨q,(word 248 (by decide)).trans right,
+      (word 256 (by decide)).trans (rightLen.trans cur.len.symm),original,by omega⟩
 
 end
 

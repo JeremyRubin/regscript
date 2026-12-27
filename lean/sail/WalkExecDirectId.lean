@@ -36,12 +36,12 @@ def DirectOutcome (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v caller 
     id.toNat < count ∧ ∃ w t r fuel,
       WalkCaller domain v w t caller pc m site owner ∧
       DirectCall v (callee start t) start b ∧
-      Batch.Active domain (callee start t) (start+367) (poolBase v) r m ∧ r 10 = id.toNat ∧
+      Batch.Active domain (callee start t) (start+277) (poolBase v) r m ∧ r 10 = id.toNat ∧
       Link.AtPC text domain s fuel (l.start+14) r m
 
 theorem WalkCaller.failed (c : WalkCaller domain v w t caller pc m site owner)
     (code : Layout text start l) (driver : DriverCode text site start l)
-    (out : Batch.CallResult text domain s (callee start t) (start+367) m false) :
+    (out : Batch.CallResult text domain s (callee start t) (start+277) m false) :
     ThroughFree text domain s v caller pc m site owner false :=
   ((c.returned code out).failed driver.status driver.image (by decide) (by decide)).free
     driver.status driver.exit driver.image
@@ -50,7 +50,7 @@ theorem WalkCaller.readId (c : WalkCaller domain v w t caller pc m site owner)
     (code : Layout text start l) (driver : DriverCode text site start l)
     (call : DirectCall v (callee start t) start b)
     (steps : Link.Runs text fuel s back)
-    (out : Batch.FirstOutcome text domain back l (callee start t) (start+367) (poolBase v)
+    (out : Batch.FirstOutcome text domain back l (callee start t) (start+277) (poolBase v)
       count m choice) (initial : choice ≠ .complete) :
     DirectOutcome text domain s v caller pc m site start owner l count b choice := by
   cases choice with

@@ -44,9 +44,9 @@ theorem BaseHandler.joinReturn
     (write : StepWriter e lengths storage writer)
     (initial : BaseEntry e sites.base k pos b (count::tags) rest s w t r m
       (Batch.unitCost work) (calls+1))
-    (invoke : BaseInvoke e.domain t u (e.start+356) (sites.base+83) (t 11) m)
+    (invoke : BaseInvoke e.domain t u (e.start+248) (sites.base+81) (t 11) m)
     (held : Preserved u v) (args : SegmentCall e v t)
-    (out : SegmentReturn e s v (sites.base+83) lengths storage k (pos+1+(count::tags).length)
+    (out : SegmentReturn e s v (sites.base+81) lengths storage k (pos+1+(count::tags).length)
       rest m (calls+1) cursor (SegmentOp.decode k.ids.head? tags (dispatchState st))) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s
       (joinResult k.ids.head? b tags (dispatchState st))
@@ -56,7 +56,7 @@ theorem BaseHandler.joinReturn
   | none =>
     rw [decode] at out
     obtain ⟨h, answer, saved, kept⟩ := out
-    have returned : PolicyOp.Answer e.text e.domain s t (e.start+356) h false :=
+    have returned : PolicyOp.Answer e.text e.domain s t (e.start+248) h false :=
       code.resumeReader handler.links.entry.toLayout handler.move.image invoke.toByteCaller
         (segmentAnswer held answer) (segmentSpills saved args initial.abi invoke.stack.top)
     have status := baseStatus handler.links (initial.caller.keep (saved.spills args.toSegmentArgs)) returned

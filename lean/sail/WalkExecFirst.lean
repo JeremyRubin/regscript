@@ -45,7 +45,7 @@ theorem AtStorage.first
 
 theorem firstRAM.machine {k : Nat} (entry : DequeCaller domain v caller pc)
     (space : ArenaSpace domain v workspace slots width) (small : count ≤ 255)
-    (lo : v 10 ≤ k) (hi : k < v 10+360) :
+    (lo : v 10 ≤ k) (hi : k < v 10+352) :
     firstRAM v m workspace count storage p n k = m k := by
   have := entry.top
   have := entry.high

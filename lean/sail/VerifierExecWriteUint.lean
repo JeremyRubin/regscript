@@ -1,5 +1,5 @@
 import ExecWriteUintCode
-import VerifierExecPolicy
+import VerifierLeaf
 
 /-! Bind write_uint and its writer call to the release image. -/
 namespace RegScript.RV64.SailProof
@@ -8,7 +8,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem write_uint_code : Uint.Code code 6039 4027 := by
+theorem write_uint_code : Uint.Code code 4456 3006 := by
   exact ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl,
     fun _ _ => rfl, by decide +kernel, fun _ => rfl, fun _ _ => rfl, fun _ _ => rfl⟩
 

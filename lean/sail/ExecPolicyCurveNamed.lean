@@ -17,8 +17,8 @@ variable {domain : Nat → Prop} {v w : Registers} {s : Cpu} {m : RAM}
 
 private theorem Code.test (code : Code text policy compact)
     (layout : Layout (loadLinked text 0) policy)
-    (hit : Link.AtPC text domain s fuel (policy+848) w m) (live : Live domain v w pc m)
-    (room : v 10+360 ≤ 2^64) (above : v 2 ≤ v 10) (ok : w 10 = 1)
+    (hit : Link.AtPC text domain s fuel (policy+705) w m) (live : Live domain v w pc m)
+    (room : v 10+352 ≤ 2^64) (above : v 2 ≤ v 10) (ok : w 10 = 1)
     (value : readLE m 8 (base v+16) = id.toNat) (valid : id = 0 ∨ id = 1) :
     Answer text domain s v pc (installed v m id) true := by
   have image := code.leaf.toImage
@@ -34,7 +34,7 @@ private theorem Code.test (code : Code text policy compact)
     change rv.mask (w 10) (rv.ltU id.toNat 2) = _
     rw [ok]
     rcases valid with rfl | rfl <;> rfl
-  have step : Link.AtPC text domain s (fuel+4) (policy+852) t m := by
+  have step : Link.AtPC text domain s (fuel+4) (policy+709) t m := by
     apply hit.then_segment image (by decide)
     rw [code.check, live.sp, show rv.plus (base v) 16 = base v+16 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun i lo hi => live.stack.mapped i (by omega) (by omega)) value ?_
@@ -56,23 +56,23 @@ private theorem Code.test (code : Code text policy compact)
     room above status rfl (by rw [if_neg zero]; rfl)
 
 theorem Code.run (code : Code text policy compact) (layout : Layout (loadLinked text 0) policy)
-    (hit : Link.AtPC text domain s fuel (policy+844) w m) (live : Live domain v w pc m)
+    (hit : Link.AtPC text domain s fuel (policy+701) w m) (live : Live domain v w pc m)
     (machine : VerifyMachine domain v m work) (header : Mapped domain 24 (v 11))
     (above : v 2 ≤ v 11) (below : v 11+24 ≤ v 10) (wire : Mapped domain len p)
     (input : OperandReader (v 11) p len m (id::rest)) (apart : p+len ≤ base v ∨ v 2 ≤ p)
     (valid : id = 0 ∨ id = 1) :
     ∃ a, Answer text domain s v pc a true ∧
       readLE a 8 (v 11+16) = len-rest.length ∧
-      readLE a 4 (v 10+328) = id.toNat ∧ readLE a 4 (v 10+332) = (if id = 0 then 32 else 66) ∧
-      readLE a 8 (v 10+336) = 0 ∧ readLE a 8 (v 10+344) = 0 ∧
+      readLE a 4 (v 10+320) = id.toNat ∧ readLE a 4 (v 10+324) = (if id = 0 then 32 else 66) ∧
+      readLE a 8 (v 10+328) = 0 ∧ readLE a 8 (v 10+336) = 0 ∧
       ∀ i, (i < base v+16 ∨ base v+24 ≤ i) → (i < v 11+16 ∨ v 11+24 ≤ i) →
-        (i < v 10+328 ∨ v 10+352 ≤ i) → a i = m i := by
+        (i < v 10+320 ∨ v 10+344 ≤ i) → a i = m i := by
   have image := code.leaf.toImage
   have := live.stack.fits 2
   have := live.stack.top
   have entered := hit.then_tail image (by decide) (code.args rv w)
   have call := entered.then_tail image (by decide) (Replay.direct_call code.target _)
-  let t := put (setup rv w) 1 (address (policy+848))
+  let t := put (setup rv w) 1 (address (policy+705))
   have args : Live domain v t pc m :=
     ⟨((live.toFrame.put 11 _ (by decide)).put 10 _ (by decide)).put 1 _ (by decide),
       live.machine, live.reader⟩
@@ -86,7 +86,7 @@ theorem Code.run (code : Code text policy compact) (layout : Layout (loadLinked 
     exact Nat.mod_eq_of_lt (by omega)
   have read : VM.readCompact (id::rest) = some (id.toNat,rest) := by
     rcases valid with rfl | rfl <;> rfl
-  obtain ⟨u, saved, status, back, result⟩ := operand_compact (pc := policy+848) code.leaf
+  obtain ⟨u, saved, status, back, result⟩ := operand_compact (pc := policy+705) code.leaf
     call rfl reader out header wire input (by omega) (by omega) (by omega)
   obtain ⟨tailReader,value⟩ := result _ _ read
   rw [read] at status

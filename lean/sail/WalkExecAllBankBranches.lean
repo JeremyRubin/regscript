@@ -4,7 +4,7 @@ import WalkExecAllWriteState
 import ExecBankDispatch
 
 /-! The six non-indexed families have no further operands. READ and
-  BWRITE both enter at +24 with the validated age encoding still unread. -/
+  BWRITE both enter at +26 with the validated age encoding still unread. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
@@ -33,7 +33,7 @@ def BankIndexed (e : Main) (lengths storage start op : Nat)
     SliceCaller e v pc b m → ∀ dst : b.toNat%16 < 15,
     st.banks[id]? = some bank →
     BankOp.Active e.domain v u pc m id op (poolBase e.v) →
-    Link.AtPC e.text e.domain s fuel (start+24) u m →
+    Link.AtPC e.text e.domain s fuel (start+26) u m →
     (kind = 166 ∨ kind = 160 ∨ 64 ≤ kind ∧ kind < 80) →
     bankBody e.dir.cursorBanks (b.toNat%16) kind id tail ReleaseBatch.u32 =
       some (.special (.bank (b.toNat%16) kind id age) rest) →

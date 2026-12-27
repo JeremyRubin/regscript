@@ -21,41 +21,36 @@ variable {domain : Nat → Prop} {s : Cpu} {m a : RAM} {w r v : Registers}
 
 theorem PooledFrame.streamEntry {q : Nat}
     (h : PooledFrame domain base r m)
-    (ready : Ready s w (ptr (inputBase+157))) (ram : Covers s m domain)
+    (ready : Ready s w (ptr (inputBase+140))) (ram : Covers s m domain)
     (fixed : Fixed base (args r) w)
-    (accepted : w 10 ≠ 0) (declared : w 9 = 0xdb) (arg : w 18 = wire)
-    (size : w 21 = program.length) (programPtr : readLE m 8 (base+424) = wire)
-    (workspace : readLE m 8 (base+32) = p)
-    (input : StreamSource domain base m (w 19) stream xs)
-    (pool : readLE m 8 (base+24) = q) (nonnull : q ≠ 0)
-    (mapped : Mapped domain 4 q) (safe : q+4 ≤ base+64 ∨ base+424 ≤ q)
+    (accepted : w 10 ≠ 0) (arg : w 8 = wire)
+    (item : readLE m 8 (base+32) = slot) (size : readLE m 8 (base+24) = program.length)
+    (context : readLE m 8 (base+8) = env) (programPtr : readLE m 8 (base+432) = wire)
+    (workspace : readLE m 8 (base+48) = p)
+    (input : StreamSource domain base m slot stream xs)
+    (pool : readLE m 8 (base+40) = q) (nonnull : q ≠ 0)
+    (mapped : Mapped domain 4 q) (safe : q+4 ≤ base+80 ∨ base+432 ≤ q)
     (balance : readLE m 4 q = ticks.toNat)
     (layout : Layout domain base p wire slots width program dataAddress rodata m) :
     Link.ThroughFills text domain (fun back =>
       if Compute.entry program.length ≤ ticks.toNat then
         ∃ t a, SetupWrites base a m ∧
-          Funded domain back r t a base p wire slots width xs.length 38 program ticks ∧
+          Funded domain back r t a base p wire slots width xs.length 37 program ticks ∧
           StreamView domain (dequeView t) a stream xs.length 0 xs ∧
-          ServiceFields domain (dequeView t) a (w 20)
+          ServiceFields domain (dequeView t) a env
       else Rejected domain back r) s := by
   have := input.apart
   have setup := input_setup.run verifier_image ready ram h.input fixed accepted
-    declared arg programPtr workspace input.first.mapped input.first.room (by omega)
+    arg item size context programPtr workspace input.first.mapped input.first.room (by omega)
     input.first.data input.first.length pool nonnull mapped safe balance
   apply setup.map
-  rintro back ⟨t, a, hit, held, count, loaded, same, fields, eq⟩
+  rintro back ⟨t, a, hit, held, loaded, same, fields, eq⟩
   have frame := h.keep (fun k _ _ away => same k away) (h.retain fun k away => same k (by omega))
-  rw [size] at fields
-  have step := frame.charge hit held (count.trans size) loaded fields (layout.keep same.frame)
+  have step := frame.charge hit held loaded fields (layout.keep same.frame)
   split
   · rename_i enough
     rw [if_pos enough] at step
-    rw [size] at eq
-    obtain ⟨n, word, _⟩ := ready.gprs 19
-    have fits : w 20 < 2^64 := by
-      change n.toNat = w 20 at word
-      rw [← word]
-      exact n.isLt
+    have fits : env < 2^64 := context ▸ read_fits m 8 _
     have machine := step.input.machine.trans step.machine
     exact ⟨_, _, debitRAM.keep.trans same, step, input.debit eq machine step.counters,
       debitRAM.services h.input eq fits machine⟩

@@ -1,6 +1,5 @@
 import WalkExecMoveRead
-import WalkExecVerifyCall
-import WalkExecWriteMemory
+import WalkExecDirect
 import PolicyDataLiteral
 
 /-! A writer can be called directly from policy or through put_bool.
@@ -22,26 +21,18 @@ variable {caller : Registers} {bytes : List Nat} {site owner count workspace slo
   {origin size romSize operand source writer cell : Nat} {program : List UInt8} {work : Work}
   {calls : UInt32} {cur : Suspended} {fs : List Suspended} {sel : UInt8}
 
-structure MoveSpace (domain : Nat → Prop) (v : Registers)
-    (origin size romSize workspace width : Nat) : Prop where
-  room : execStackDepth ≤ v 2
-  mapped : Mapped domain (execStackDepth-256) (v 2-execStackDepth)
-  wire : origin+size ≤ v 2-execStackDepth ∨ v 2+22576 ≤ origin
-  rom : 0x1b078+romSize ≤ v 2-execStackDepth ∨ v 2+22576 ≤ 0x1b078 ∧ v 10+360 ≤ 0x1b078
-  cells : workspace+(4080+15*width) ≤ v 2-execStackDepth ∨ v 2+22576 ≤ workspace
-
 theorem MoveSpace.stack (space : MoveSpace domain v origin size romSize workspace width)
     (entry : DequeCaller domain v caller pc)
     (frame : WalkCaller domain v w t caller pc a site owner)
-    (call : PackedCall domain w t (site+214) (start+538) b kind a) :
-    PolicyOp.Stack domain t (start+538) := by
+    (call : PackedCall domain w t (site+214) (start+357) b kind a) :
+    PolicyOp.Stack domain t (start+357) := by
   have := frame.args.sp
   have := call.top
   have := space.room
   refine ⟨call.fits, call.resume, by omega, ?_⟩
   intro k lo hi
   unfold PolicyOp.base at lo hi
-  by_cases low : k < v 2-256
+  by_cases low : k < v 2-288
   · exact space.mapped k (by omega) (by omega)
   exact entry.stack k (by omega) (by omega)
 
@@ -67,7 +58,7 @@ theorem PackedCall.verifyMachine {ret : Nat}
 theorem MoveSpace.resident (space : MoveSpace domain v origin size romSize workspace width)
     (entry : DequeCaller domain v caller pc)
     (frame : WalkCaller domain v w t caller pc a site owner)
-    (call : PackedCall domain w t (site+214) (start+538) b kind a)
+    (call : PackedCall domain w t (site+214) (start+357) b kind a)
     (arena : ArenaSpace domain v workspace slots width)
     (fields : RegisterFields v m workspace width)
     (same : VisitWrites v a m) :

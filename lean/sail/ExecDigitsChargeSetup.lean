@@ -49,7 +49,7 @@ private theorem lowMask {n : Nat} (small : n ≤ 8) :
     2 ^ i.val - 1 by decide +kernel) ⟨n, by omega⟩
 
 theorem setup (code : DigitsCharge (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+383) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+253) w m)
     (active : ByteCaller domain v w pc m) (mapped : Mapped domain 1648 (base v))
     (offset : w 10 = off.toNat) (width : w 11 = f.width.toNat)
     (balance : w 12 = rv.signed 32 work.remaining.toNat) (count : w 13 = f.count)
@@ -60,7 +60,7 @@ theorem setup (code : DigitsCharge (loadLinked text 0) start)
     ∃ u, ByteCaller domain v u pc a ∧ u 10 = off.toNat ∧ u 5 = off.toNat ∧
       u 11 = f.width.toNat ∧ u 12 = ptr ∧ u 13 = f.count ∧ u 14 = base v+536 ∧
       u 15 = base v+536+f.count ∧ u 16 = 2^f.width.toNat-1 ∧ u 17 = 8 ∧
-      Link.AtPC text domain s (fuel+14) (start+409) u a := by
+      Link.AtPC text domain s (fuel+14) (start+320) u a := by
   let t := loopRegs rv (debit rv w work.spent.toNat ptr)
   let a := receipt v m (bodyCost work f.count)
   have := active.stack.top

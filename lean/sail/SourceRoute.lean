@@ -16,10 +16,10 @@ variable {dest : Nat}
 
 def block (sel : UInt8) : Nat :=
   if sel.toNat < 15 then 3
-  else if 16 ≤ sel.toNat ∧ sel.toNat < 32 then 23
-  else if 32 ≤ sel.toNat ∧ sel.toNat < 48 then 50
-  else if sel.toNat = 48 then 65
-  else if 64 ≤ sel.toNat ∧ sel.toNat < 128 then 74 else 141
+  else if 16 ≤ sel.toNat ∧ sel.toNat < 32 then 25
+  else if 32 ≤ sel.toNat ∧ sel.toNat < 48 then 36
+  else if sel.toNat = 48 then 66
+  else if 64 ≤ sel.toNat ∧ sel.toNat < 128 then 79 else 158
 
 private theorem mask (sel : UInt8) :
     rv.mask sel.toNat 240 = 32 ↔ 32 ≤ sel.toNat ∧ sel.toNat < 48 :=

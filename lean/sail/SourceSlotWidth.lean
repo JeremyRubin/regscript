@@ -14,14 +14,14 @@ variable {domain : Nat → Prop} {v w t u : Registers} {s : Cpu} {m a : RAM}
   {sel : UInt8} {bs : List UInt8}
 variable {width : Nat}
 variable {id mode count age first capacity stride lengths arena forward offset : Nat}
-variable {b : ReleaseDirectory.Bank} {row index : Nat}
+variable {b : ReleaseDirectory.Bank} {row index : Nat} {loop : Bool}
 
 theorem SlotCode.declared (code : SlotCode (loadLinked text 0) source)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (source+143) w m)
-    (fields : Located v w row 0 b.stride index p) (data : Row domain m row arena b first count) :
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (source+160) w m)
+    (fields : Located loop v w row 0 b.stride index p) (data : Row domain m row arena b first count) :
     if b.stride = b.width then Found text domain s v source p b.width m
     else ∃ t, Preserved v t ∧ t 13 = v 12 ∧ t 11 = p ∧
-      Link.AtPC text domain s (fuel+3) (source+146) t m := by
+      Link.AtPC text domain s (fuel+3) (source+163) t m := by
   have := data.room
   have := data.limit
   have := Nat.mul_le_mul_right b.stride (show 1 ≤ b.capacity by have := data.cursor; omega)
@@ -34,7 +34,7 @@ theorem SlotCode.declared (code : SlotCode (loadLinked text 0) source)
   have saved : Preserved v t :=
     (fields.saved.trans (.put_reg _ 12 _ rfl)).trans (.put_reg _ 14 _ rfl)
   have ready : Link.AtPC text domain s (fuel+3)
-      (if b.stride = b.width then source+151 else source+146) t m := by
+      (if b.stride = b.width then source+44 else source+163) t m := by
     apply hit.then_segment image (by decide)
     rw [code.fixed, fields.descriptor, fields.strideEq, stride,
       show rv.plus row 16 = row+16 from Nat.mod_eq_of_lt (by omega)]
@@ -63,7 +63,7 @@ theorem joinedLength (m : RAM) (p : Nat) :
   omega
 
 theorem SlotCode.prefixed (code : SlotCode (loadLinked text 0) source)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (source+146) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (source+163) w m)
     (saved : Preserved v w) (dest : w 13 = v 12) (ptr : w 11 = p)
     (room : p+2 < 2^64) (mapped : Mapped domain 2 p) (size : readLE m 2 p = len) :
     Found text domain s v source (p+2) len m := by
@@ -75,7 +75,7 @@ theorem SlotCode.prefixed (code : SlotCode (loadLinked text 0) source)
     unfold u t
     iterate 5 refine Preserved.trans ?_ (.put_reg _ _ _ rfl)
     exact saved
-  refine ⟨fuel+5, u, kept, dest, show rv.plus (w 11) 2 = p+2 by rw [ptr]; exact Nat.mod_eq_of_lt (by omega),
+  refine ⟨fuel+6, u, kept, dest, show rv.plus (w 11) 2 = p+2 by rw [ptr]; exact Nat.mod_eq_of_lt (by omega),
     (joinedLength m p).trans size, ?_⟩
   apply hit.then_segment image (by decide)
   rw [code.variable_, ptr, show rv.plus p 1 = p+1 from Nat.mod_eq_of_lt (by omega),

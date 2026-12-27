@@ -37,15 +37,15 @@ theorem numeric (sel : UInt8) (xs : Bytes) :
 private theorem Code.literal (code : Code (loadLinked text 0) policy side) (image : Link.Image text)
     (hit : Link.AtPC text domain s fuel (policy+signed side+7) t m)
     (live : Live domain v w t pc m side) (span : Pair.Span domain v m 16 i xs)
-    (tag : t 11 = sel.toNat) (size : t 10 = xs.length) :
+    (tag : t (sourceReg side) = sel.toNat) (size : t (lengthReg side) = xs.length) :
     Converted text domain s v w pc policy m side (number sel xs) := by
   let u := masked side t
   have held : Live domain v w u pc m side :=
-    ((live.temp 11 _ rfl).temp 12 _ rfl).set _
+    ((live.temp (ptrReg side) _ (by cases side <;> rfl)).temp (digitReg side) _ (by cases side <;> rfl)).set _
   have zero : u (reg side) = 0 := by cases side <;> rfl
   have test := code.zero t
   dsimp only at test
-  have mask : rv.mask (t 11) 240 = 32 ↔ 32 ≤ sel.toNat ∧ sel.toNat < 48 := by
+  have mask : rv.mask (t (sourceReg side)) 240 = 32 ↔ 32 ≤ sel.toNat ∧ sel.toNat < 48 := by
     rw [tag, (selector sel).2]
   unfold number
   split
@@ -56,7 +56,7 @@ private theorem Code.literal (code : Code (loadLinked text 0) policy side) (imag
   rw [if_neg (mt mask.mp other)] at test
   have step := hit.then_tail image (by decide) test
   have edge := code.empty u
-  have length : u 10 = xs.length := by cases side <;> exact size
+  have length : u (lengthReg side) = xs.length := by cases side <;> exact size
   by_cases empty : xs.length = 0
   · rw [if_pos (length.trans empty)] at edge
     rw [List.length_eq_zero_iff.mp empty]
@@ -68,15 +68,15 @@ private theorem Code.nonregister (code : Code (loadLinked text 0) policy side)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
     (hit : Link.AtPC text domain s fuel (policy+signed side) t m)
     (live : Live domain v w t pc m side) (span : Pair.Span domain v m 16 i xs)
-    (tag : t 11 = sel.toNat) :
+    (tag : t (sourceReg side) = sel.toNat) :
     if (64 ≤ sel.toNat ∧ sel.toNat < 128) ∧ xs.length ≠ 8 then Answer text domain s v pc m false
     else Converted text domain s v w pc policy m side (number sel xs) := by
-  let u := loaded rv t xs.length
+  let u := loaded side rv t xs.length
   have held : Live domain v w u pc m side :=
-    (((live.temp 12 _ rfl).temp 10 _ rfl).temp 12 _ rfl).temp 13 _ rfl
+    (((live.temp 12 _ rfl).temp (lengthReg side) _ (by cases side <;> rfl)).temp 12 _ rfl).temp 13 _ rfl
   have sign : rv.signedKey (u 12) < rv.signedKey (u 13) ↔
       ¬ (64 ≤ sel.toNat ∧ sel.toNat < 128) := by
-    change rv.signedKey (srai (rv.left (t 11) 56) 56) < rv.signedKey 64 ↔ _
+    change rv.signedKey (srai (rv.left (t (sourceReg side)) 56) 56) < rv.signedKey 64 ↔ _
     rw [tag, (selector sel).1]
   have step : Link.AtPC text domain s (fuel+5)
       (if 64 ≤ sel.toNat ∧ sel.toNat < 128 then policy+signed side+5 else policy+signed side+7)
@@ -96,32 +96,32 @@ private theorem Code.nonregister (code : Code (loadLinked text 0) policy side)
   · rw [if_pos bank] at step
     have check := code.check u
     have saved := held.temp 12 8 rfl
-    change _ = (if xs.length ≠ 8 then _ else _) at check
+    rw [show u (lengthReg side) = xs.length by cases side <;> rfl] at check
     by_cases bad : xs.length ≠ 8
     · rw [if_pos bad] at check
       rw [if_pos ⟨bank, bad⟩]
       exact saved.toFrame.abort layout image (step.then_tail image (by decide) check)
     rw [if_neg bad] at check
     rw [if_neg (fun h => bad h.2)]
-    exact code.literal image (step.then_tail image (by decide) check) saved span tag rfl
+    exact code.literal image (step.then_tail image (by decide) check) saved span (by cases side <;> exact tag) (by cases side <;> rfl)
   rw [if_neg bank] at step
   rw [if_neg (fun h => bank h.1)]
-  exact code.literal image step held span tag rfl
+  exact code.literal image step held span (by cases side <;> exact tag) (by cases side <;> rfl)
 
 theorem Code.run (code : Code (loadLinked text 0) policy side)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy + if side then 665 else 51) w m)
+    (hit : Link.AtPC text domain s fuel (policy + if side then 532 else 78) w m)
     (active : Active domain v w pc m) (tag : readLE m 1 (base v+560) = sel.toNat)
     (span : Pair.Span domain v m 16 i xs) :
     match ReleaseWords.numeric sel xs with
     | none => Answer text domain s v pc m false
     | some x => ∃ n t, Frame domain v t pc m ∧ t 8 = v 10 ∧ t 9 = v 13 ∧ t 18 = v 12 ∧
-        (if side then t 20 = w 20 else t 19 = v 11) ∧ t (if side then 19 else 20) = x.toNat ∧
-        Link.AtPC text domain s n (policy + if side then 1023 else 654) t m := by
+        (if side then t 20 = w 20 else t 19 = v 11) ∧ t (if side then 10 else 20) = x.toNat ∧
+        Link.AtPC text domain s n (policy + if side then 825 else 521) t m := by
   have := active.stack.top
   have := active.stack.fits 2
-  let t := tagged w sel.toNat
-  have live : Live domain v w t pc m side := ((Live.init side active).temp 11 _ rfl).temp 10 _ rfl
+  let t := tagged side w sel.toNat
+  have live : Live domain v w t pc m side := ((Live.init side active).temp (sourceReg side) _ (by cases side <;> rfl)).temp (lengthReg side) _ (by cases side <;> rfl)
   change Link.AtPC text domain s fuel (policy+entry side) w m at hit
   have step : Link.AtPC text domain s (fuel+3)
       (if sel.toNat ≥ 15 then policy+signed side else policy+entry side+3) t m := by
@@ -133,7 +133,7 @@ theorem Code.run (code : Code (loadLinked text 0) policy side)
   rw [numeric]
   by_cases large : sel.toNat ≥ 15
   · rw [if_pos large] at step
-    have run := code.nonregister (sel := sel) layout image step live span rfl
+    have run := code.nonregister (sel := sel) layout image step live span (by cases side <;> rfl)
     simp only [Nat.not_lt.mpr large, false_or]
     by_cases fail : (64 ≤ sel.toNat ∧ sel.toNat < 128) ∧ xs.length ≠ 8
     · rw [if_pos fail] at run ⊢
@@ -141,10 +141,10 @@ theorem Code.run (code : Code (loadLinked text 0) policy side)
     rw [if_neg fail] at run ⊢
     exact run
   rw [if_neg large] at step
-  let u := sized t xs.length
-  have saved : Live domain v w u pc m side := (live.temp 11 _ rfl).temp 10 _ rfl
+  let u := sized side t xs.length
+  have saved : Live domain v w u pc m side := (live.temp (sourceReg side) _ (by cases side <;> rfl)).temp (lengthReg side) _ (by cases side <;> rfl)
   have check : Link.AtPC text domain s (fuel+3+3)
-      (if xs.length ≠ 8 then policy+987 else policy+entry side+6) u m := by
+      (if xs.length ≠ 8 then policy+854 else policy+entry side+6) u m := by
     apply step.then_segment image (by decide)
     rw [code.width, live.sp, show rv.plus (base v) 24 = base v+24 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun k lo hi => active.stack.mapped k (by omega) (by omega)) span.size ?_
@@ -156,7 +156,8 @@ theorem Code.run (code : Code (loadLinked text 0) policy side)
     exact saved.toFrame.abort layout image check
   rw [if_neg bad] at check
   rw [if_neg (fun h => bad h.2)]
-  have size : u 10 = xs.length := show 8 = xs.length by omega
+  have size : u (lengthReg side) = xs.length := by
+    exact (show u (lengthReg side) = 8 by cases side <;> rfl).trans (by omega)
   have result := code.read image (check.then_tail image (by decide) (code.direct u))
     saved span size (by omega)
   have plain : number sel xs = (VM.unsigned xs).toUInt64 := if_neg (by omega)

@@ -41,17 +41,17 @@ private theorem empty (idx : w 19 = i.val) (mask : w 10 = c.mask.toNat) :
   simp [← UInt8.toNat_inj]
 
 theorem CacheCode.probe (code : CacheCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+498) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+404) w m)
     (live : Located domain v w pc m site flag) (ok : (VM.CCrypto.sighashSlot flag).toNat < 7)
     (old : SighashCache domain v m c) (above : v 2 ≤ v 10)
-    (mapped : Mapped domain 360 (v 10)) (room : v 10+360 ≤ 2^64) :
+    (mapped : Mapped domain 352 (v 10)) (room : v 10+352 ≤ 2^64) :
     let i : Fin 7 := ⟨(VM.CCrypto.sighashSlot flag).toNat, ok⟩
     let a := SighashCache.selectRAM v m c site
     let next := c.atSite site
     ∃ u n, Live domain v u pc a i ∧ u 14 = flag.toNat ∧
       u 12 = rv.signed 32 next.site.toNat ∧
       Link.AtPC text domain s n
-        (if next.mask &&& (1 <<< VM.CCrypto.sighashSlot flag) != 0 then start+509 else start+538)
+        (if next.mask &&& (1 <<< VM.CCrypto.sighashSlot flag) != 0 then start+415 else start+433)
         u a := by
   intro i a next
   obtain ⟨r, k, held, mask, reached⟩ := code.select image hit live old above mapped room
@@ -77,8 +77,8 @@ theorem CacheCode.probe (code : CacheCode (loadLinked text 0) start)
   exact reached.then_tail image (by decide) test
 
 theorem slotAddress (machine : w 8 = v 10) (idx : w 19 = i.val)
-    (room : v 10+360 ≤ 2^64) :
-    rv.plus (rv.plus (w 8) (rv.left (w 19) 5)) 101 = SighashCache.slot v i := by
+    (room : v 10+352 ≤ 2^64) :
+    rv.plus (rv.plus (w 8) (rv.left (w 19) 5)) 93 = SighashCache.slot v i := by
   have shift : rv.left i.val 5 = 32 * i.val :=
     (show ∀ j : Fin 7, rv.left j.val 5 = 32 * j.val by decide +kernel) i
   rw [machine,idx,shift]
@@ -88,10 +88,10 @@ theorem slotAddress (machine : w 8 = v 10) (idx : w 19 = i.val)
 
 theorem CacheCode.write (code : CacheCode (loadLinked text 0) start)
     (store : DigitsWrite (loadLinked text 0) start writer)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+509) w m)
-    (live : Live domain v w pc m i) (room : v 10+360 ≤ 2^64)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+415) w m)
+    (live : Live domain v w pc m i) (room : v 10+352 ≤ 2^64)
     {d : Digest} (out : SourceOp.Borrow domain m (SighashCache.slot v i) d.val) :
-    ∃ u, Write text domain s v u pc writer (start+517) m (SighashCache.slot v i) d.val := by
+    ∃ u, Write text domain s v u pc writer (start+423) m (SighashCache.slot v i) d.val := by
   let t := payload rv w
   have before := hit.then_tail image (by decide) (code.writer rv w)
   have args := before.then_tail image (by decide) (store.args rv t)
@@ -101,7 +101,7 @@ theorem CacheCode.write (code : CacheCode (loadLinked text 0) start)
     iterate 4 refine Frame.put ?_ _ _ (by decide)
     exact live.toFrame
   have saved := ((frame.put 10 (rv.plus (t 8) 0) (by decide)).put 11
-    (rv.plus (t 9) 0) (by decide)).put 1 (address (start+517)) (by decide)
+    (rv.plus (t 9) 0) (by decide)).put 1 (address (start+423)) (by decide)
   refine ⟨_, saved, PolicyOp.Size.AtWord.fits call live.stack.fits ?_, rfl,
     (congrArg (rv.plus · 0) live.machine).trans (Nat.mod_eq_of_lt (live.stack.fits 10)),
     (congrArg (rv.plus · 0) live.dest).trans (Nat.mod_eq_of_lt (live.stack.fits 13)),

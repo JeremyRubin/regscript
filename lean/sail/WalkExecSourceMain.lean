@@ -34,8 +34,8 @@ theorem MainEntry.finishSources {svc : Option Link.Services} {extra : Nat → Pr
     (apart : WorkspaceSeparation workspace slots width (caller 11) program.length addr bytes.length)
     (decision : preflightDecision program work = .inr dir)
     (parsed : ReleaseDirectory.parse program = some (dir,cost))
-    (base : readLE m 8 (v 10+80) = caller 11) (stream : StreamCounters v m length pos)
-    (outer : readLE m 1 (v 10+72) = 0) (inactive : readLE m 1 (v 10+73) = 0)
+    (base : readLE m 8 (v 10+72) = caller 11) (stream : StreamCounters v m length pos)
+    (outer : readLE m 1 (v 10+64) = 0) (inactive : readLE m 1 (v 10+65) = 0)
     (execute : SourceExecution svc extra text domain v caller pc site start program dir addr bytes
       (bodyCost work cost) (readLE m 4 (v 10+24)).toUInt32 workspace slots width length pos m work answer) :
     ∃ a, LocalWrites v a (arenaReference v caller m program work) ∧
@@ -50,7 +50,7 @@ theorem MainEntry.finishSources {svc : Option Link.Services} {extra : Nat → Pr
   have empty := EmptyRegisters.afterScan input space header writes data.masksClear
   have small := (NanoBase.DirectorySpans.facts parsed).cursors
   have ready := launch.registers input.toDequeCaller space small empty
-  have stable (k : Nat) (lo : v 10 ≤ k) (hi : k < v 10+352)
+  have stable (k : Nat) (lo : v 10 ≤ k) (hi : k < v 10+344)
       (away : k < v 10+16 ∨ v 10+24 ≤ k) :
       clearLengths a workspace k = m k := by
     have := input.top

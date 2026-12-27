@@ -9,11 +9,8 @@ open Verifier
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem bank_cursor_layout : BankOp.Cursor.Layout code 3378 := by
-  exact ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl⟩
-
-theorem bank_cursor : BankOp.Cursor.Code code 3378 := by
-  refine ⟨⟨_, batch_cursor⟩, bank_cursor_layout, ?_, ?_, ?_, rfl, ?_, ?_, ?_, ?_, rfl, ?_⟩
+theorem bank_cursor : BankOp.Cursor.Code code 2396 := by
+  refine ⟨⟨_, batch_cursor⟩, ?_, ?_, ?_, ?_, ?_⟩
   all_goals as_aux_lemma => exact fun _ _ => rfl
 
 run_cmd auditExecution (allowPlatform := true)

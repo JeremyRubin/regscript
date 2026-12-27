@@ -26,21 +26,20 @@ theorem BaseHandler.equalLeft
       st s a z work calls cursor w)
     (before : BeforeArgs e.v m a)
     (initial : BaseEntry e sites.base k pos b rhs.wire rest s w t q m (Batch.unitCost work) (calls+1))
-    (invoke : BaseInvoke e.domain t u (e.start+356) (sites.base+259) (t 13) m)
+    (invoke : BaseInvoke e.domain t u (e.start+248) (sites.base+272) (t 13) m)
     (hit : Link.AtPC e.text e.domain s fuel sites.source u m) :
     match SourceOp.value (dispatchState st).registers (dispatchState st).banks
         k.ids.head? (b.toNat%16).toUInt8 with
-    | none => PolicyOp.Answer e.text e.domain s t (e.start+356) m false
+    | none => PolicyOp.Answer e.text e.domain s t (e.start+248) m false
     | some xs => ∃ p r v n, (∀ i, i < BaseOp.base t ∨ t 2 ≤ i → r i = m i) ∧
-        BaseOp.EqualActive e.domain t v (e.start+356) r ∧ v 10 = 1 ∧
-        BaseOp.Packed e.domain t r ∧
+        BaseOp.EqualActive e.domain t v (e.start+248) r ∧ v 10 = 1 ∧
         OperandReader (t 11) (e.caller 11+(e.activation.origin e.dir)) (pos+1+(rhs.wire++rest).length)
           r (rhs.wire++rest) ∧
         readLE r 8 (BaseOp.base t+536) = p ∧ readLE r 8 (BaseOp.base t+544) = xs.length ∧
         SourceOp.Borrow e.domain r p xs ∧ SourceOp.MeterClear (t 10) p xs.length ∧
         (p+xs.length ≤ BaseOp.base t ∨ t 2 ≤ p) ∧
         (p+xs.length ≤ t 11 ∨ t 11+24 ≤ p) ∧ xs.length ≤ 520 ∧
-        Link.AtPC e.text e.domain s n (sites.base+259) v r := by
+        Link.AtPC e.text e.domain s n (sites.base+272) v r := by
   have entry := handler.ctrl.entry
   have read : ReadStep e.v m a := fun i area => before i (by omega)
   have cells : Cells e lengths storage (dispatchState st) m :=
@@ -51,14 +50,14 @@ theorem BaseHandler.equalLeft
   have := invoke.stack.top
   have := invoke.stack.fits 2
   have := invoke.buffer
-  have input : SourceOp.Args u (sites.base+259) (b.toNat%16).toUInt8 := by
+  have input : SourceOp.Args u (sites.base+272) (b.toNat%16).toUInt8 := by
     refine ⟨invoke.link, by rw [← invoke.link]; exact invoke.fits hit 1,
       ?_, by rw [invoke.state]; exact room, by omega⟩
     rw [invoke.input, initial.abi.dst, UInt8.toNat_ofNat_of_lt' (by change _ < 256; omega)]
   have src := handler.source cells initial.state ordinal initial.abi invoke.state (by omega) input hit
   have active {v : Registers} {r : RAM} (regs : Preserved u v)
       (same : ∀ i, BaseOp.base t+1584 ≤ i → i < t 2 → r i = m i) :
-      BaseOp.EqualActive e.domain t v (e.start+356) r :=
+      BaseOp.EqualActive e.domain t v (e.start+248) r :=
     ⟨invoke.toFrame.keep regs same, (regs 8 rfl).trans invoke.machine,
       (regs 18 rfl).trans invoke.reader⟩
   cases value : SourceOp.value (dispatchState st).registers (dispatchState st).banks
@@ -80,11 +79,9 @@ theorem BaseHandler.equalLeft
       (by omega : p < 2^64) (by omega : xs.length < 2^64)
     rw [invoke.buffer] at fields
     have := (handler.machine initial.abi initial.state.budget).above
-    refine ⟨p, r, v, n, same, active regs ?_, one, ⟨room, initial.packed.mapped, ?_⟩,
+    refine ⟨p, r, v, n, same, active regs ?_, one,
       initial.input.keep ?_, fields.1, fields.2, borrow, clear, away, safe, small, back⟩
     · exact fun i lo _ => SourceOp.output.keep (by omega)
-    · exact fun eq => initial.packed.pool
-        ((read_same _ _ (fun i lo hi => same i (by omega))).symm.trans eq)
     exact fun i live => same i (by omega)
 
 end

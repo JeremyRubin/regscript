@@ -22,13 +22,13 @@ structure RegisterSource (domain : Nat → Prop) (m : RAM) (d workspace width : 
   valid : sel.toNat < 15
   flags : Mapped domain 2 (d+1874)
   clean : (readLE m 2 (d+1874)).testBit sel.toNat = false
-  length : readLE m 2 (workspace+2016+2*sel.toNat) = xs.length
+  length : readLE m 2 (workspace+1036+2*sel.toNat) = xs.length
   fits : xs.length ≤ width
   value : SourceOp.Borrow domain m (CellWrite.residentPtr workspace width sel.toNat) xs
 
 theorem RegisterSource.inside (src : RegisterSource domain m d workspace width sel xs) :
     let ptr := CellWrite.residentPtr workspace width sel.toNat
-    workspace ≤ ptr ∧ ptr+xs.length ≤ workspace+(4080+15*width) := by
+    workspace ≤ ptr ∧ ptr+xs.length ≤ workspace+(3080+15*width) := by
   have := CellWrite.residentBound (width := width) src.valid
   have := src.fits
   unfold CellWrite.residentPtr
@@ -52,17 +52,16 @@ theorem Read.register
   have := call.target
   have route := release.select.first release.image next call.args
   rw [SourceOp.firstBlock, if_pos src.valid] at route
-  have pool : readLE (verifyRAM v len (sel::bs) m) 8 (t 10+352) = d := by
+  have pool : readLE (verifyRAM v len (sel::bs) m) 8 (t 10+344) = d := by
     rw [call.target]
     exact (read_same _ _ fun k lo hi =>
       verifyRAM.keep call.stack (by omega) (by omega)).trans ws.pool
   have flags : readLE (verifyRAM v len (sel::bs) m) 2 (d+1874) = readLE m 2 (d+1874) :=
     read_same _ _ fun k lo hi => verifyRAM.keep call.stack (by omega) (by omega)
-  have live : d ≠ 0 := by rw [← pool, call.target]; exact data.packed
   obtain ⟨_, _, fields, _, hit⟩ := registers.select release.image route call.args src.valid
-    (fun k lo hi => data.mapped k (by omega) (by omega)) pool live (by omega) src.flags flags
+    (fun k lo hi => data.mapped k (by omega) (by omega)) pool (by omega) src.flags flags
   rw [src.clean, if_neg (by decide)] at hit
-  have same (k : Nat) (lo : workspace ≤ k) (hi : k < workspace+(4080+15*width)) :
+  have same (k : Nat) (lo : workspace ≤ k) (hi : k < workspace+(3080+15*width)) :
       verifyRAM v len (sel::bs) m k = m k := verifyRAM.keep call.stack (by omega) (by omega)
   have arena : SourceOp.Workspace domain (verifyRAM v len (sel::bs) m) (t 10) workspace width := by
     rw [call.target]
@@ -90,8 +89,8 @@ theorem Linked.register (release : Linked text bytes policy operand source write
     (header : Mapped domain 24 (v 11)) (above : v 2 ≤ v 11) (below : v 11+24 ≤ v 10)
     (wire : Mapped domain len p) (input : OperandReader (v 11) p len m (sel::bs))
     (apart : p+len ≤ base v ∨ v 2 ≤ p)
-    (rom : Link.Rodata domain 0x1b078 bytes m)
-    (safe : 0x1b078+bytes.length ≤ base v ∨ v 2 ≤ 0x1b078)
+    (rom : Link.Rodata domain 0x19188 bytes m)
+    (safe : 0x19188+bytes.length ≤ base v ∨ v 2 ≤ 0x19188)
     (ws : Workspace domain v m d mask workspace width)
     (small : v 13 < 15) (ordinary : 2 ^ v 13 &&& mask = 0)
     (src : RegisterSource domain m d workspace width sel xs) :
@@ -101,7 +100,7 @@ theorem Linked.register (release : Linked text bytes policy operand source write
     else ∃ w : Registers, w 2 = base v ∧
       let z := charged v m len (sel::bs) work ptr xs.length
       let final := CellWrite.residentRAM (CellWrite.saved w z) workspace width (v 13) ptr xs.length
-      Link.ThroughMoves text domain (Copied text domain v pc final (workspace+2016+2*v 13)
+      Link.ThroughMoves text domain (Copied text domain v pc final (workspace+1036+2*v 13)
         (CellWrite.residentPtr workspace width (v 13)) xs) s := by
   obtain ⟨_, t, call, next, fields⟩ := release.move.enter release.image hit stack kind data
     header above below wire input apart rom safe

@@ -54,7 +54,7 @@ theorem Code.ready (code : Code text bytes addr start)
     ⟨by rw [args.machine]; exact mem.ordinals.room,
       by rw [args.machine, base, args.sp]; exact mem.ordinals.stack,
       by rw [args.machine, args.state]; exact mem.ordinals.state⟩
-  exact code.step entry ram h (mem.input args same reader ok) scan data.nonnull
+  exact code.step entry ram h (mem.input args same reader ok) scan
     (mem.constants args same) (data.bindings args same) reader ok
     (by rw [args.state, args.sp]; exact mem.apart) stack (Nat.lt_of_le_of_lt bounds.2 mem.bound)
     mem.nonnull ordinals (by rw [args.machine]; exact mem.ordinal)

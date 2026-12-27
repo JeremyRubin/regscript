@@ -23,20 +23,20 @@ theorem Linked.zero (release : Linked text bytes policy operand source writer ce
     (header : Mapped domain 24 (v 11)) (above : v 2 ≤ v 11) (below : v 11+24 ≤ v 10)
     (wire : Mapped domain len p) (input : OperandReader (v 11) p len m (sel::bs))
     (apart : p+len ≤ base v ∨ v 2 ≤ p)
-    (rom : Link.Rodata domain 0x1b078 bytes m)
-    (safe : 0x1b078+bytes.length ≤ base v-64 ∨ v 10+360 ≤ 0x1b078)
+    (rom : Link.Rodata domain 0x19188 bytes m)
+    (safe : 0x19188+bytes.length ≤ base v-48 ∨ v 10+352 ≤ 0x19188)
     (lo : 32 ≤ sel.toNat) (hi : sel.toNat < 48)
     (ws : Workspace domain v m d mask workspace width)
     (small : v 13 < 15) (ordinary : 2 ^ v 13 &&& mask = 0)
     (fits : RestrictedC.zeroLength sel.toNat ≤ width) :
     let xs := List.replicate (RestrictedC.zeroLength sel.toNat) (0 : UInt8)
     if work.remaining.toNat < VM.units xs.length then
-      Answer text domain s v pc (spanRAM v (verifyRAM v len (sel::bs) m) 0x1b2cc xs.length) false
+      Answer text domain s v pc (spanRAM v (verifyRAM v len (sel::bs) m) 0x193dc xs.length) false
     else ∃ w : Registers, w 2 = base v ∧
-      let z := charged v m len (sel::bs) work 0x1b2cc xs.length
+      let z := charged v m len (sel::bs) work 0x193dc xs.length
       let final := CellWrite.residentRAM (CellWrite.saved w z) workspace width (v 13)
-        0x1b2cc xs.length
-      Link.ThroughMoves text domain (Copied text domain v pc final (workspace+2016+2*v 13)
+        0x193dc xs.length
+      Link.ThroughMoves text domain (Copied text domain v pc final (workspace+1036+2*v 13)
         (CellWrite.residentPtr workspace width (v 13)) xs) s := by
   have := stack.top
   have := release.constants.size
@@ -48,9 +48,7 @@ theorem Linked.zero (release : Linked text bytes policy operand source writer ce
     if_pos (And.intro lo hi)] at route
   have tables := release.constants.tables (m := verifyRAM v len (sel::bs) m) (domain := domain)
     ⟨rom.mapped, fun j hj => (verifyRAM.keep stack (by omega) (by omega)).trans (rom.bytes j hj)⟩
-  have back := release.select.zeroSpan release.image route call.args
-    (fun k low high => by rw [call.target] at low high; exact fields.mapped k (by omega) (by omega))
-    (by rw [call.target]) fields.packed tables
+  have back := release.select.zeroSpan release.image route call.args tables
   have bound := RestrictedC.zeroLength_bound sel.toNat
   have live := (tables.zeroSpan _ bound).stored (v := t)
     (by rw [call.out, List.length_replicate]; omega)

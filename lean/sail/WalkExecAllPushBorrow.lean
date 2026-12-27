@@ -16,7 +16,7 @@ variable {e : Main} {lengths storage first policy push ptr i dest : Nat}
 
 private theorem PushProtected.direct
     (safe : PushProtected e lengths i dest xs.length b)
-    (address : e.addr = 0x1b078) (rom : 0x1b3cc ≤ 0x1b078+e.bytes.length)
+    (address : e.addr = 0x19188) (rom : 0x194dc ≤ 0x19188+e.bytes.length)
     (source : DirectPointer e.v e.workspace e.width ptr xs)
     (k : Nat) (lo : ptr ≤ k) (hi : k < ptr+xs.length) :
     PushOp.Outside b lengths i dest xs.length k := by
@@ -31,7 +31,7 @@ private theorem PushProtected.direct
 theorem SourcePointer.pushHeader {oldLengths oldStorage k : Nat} {next : State}
     (pointer : SourcePointer e a oldLengths oldStorage st xs ptr)
     (old : Cells e oldLengths oldStorage st a) (current : Cells e lengths storage next m)
-    (address : e.addr = 0x1b078) (rom : 0x1b3cc ≤ 0x1b078+e.bytes.length)
+    (address : e.addr = 0x19188) (rom : 0x194dc ≤ 0x19188+e.bytes.length)
     (decl : (residentBanks e.dir.banks)[0]? = some b) (valid : i < b.capacity)
     (safe : PushProtected e lengths i (slotPtr storage b i) xs.length b)
     (lo : ptr ≤ k) (hi : k < ptr+xs.length) :

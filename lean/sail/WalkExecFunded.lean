@@ -32,10 +32,6 @@ structure ExecInput (domain : Nat → Prop) (v caller : Registers) (m : RAM) (ad
   budget : ExecBudget v m work calls
   rom : ExecConstants domain v m addr bytes
 
-structure WorkspaceSeparation (workspace slots width p n addr size : Nat) : Prop where
-  wire : AwayFromWorkspace workspace slots width p n
-  rom : AwayFromWorkspace workspace slots width addr size
-
 theorem WorkspaceSeparation.main
     (apart : WorkspaceSeparation workspace slots width origin program.length addr bytes.length)
     (parsed : ReleaseDirectory.parse program = some (dir,cost)) :
@@ -88,7 +84,7 @@ theorem toFirst.funded
     (apart : WorkspaceSeparation workspace slots width (caller 11) program.length addr bytes.length)
     (input : ExecInput domain v caller m addr bytes dir work calls)
     (parsed : ReleaseDirectory.parse program = some (dir,cost))
-    (head : dir.main = b::bs) (normal : Pending (poolBase v) b)
+    (head : dir.main = b::bs) (normal : Pending b)
     (funds : work.remaining.toNat ≠ 0) :
     AtFirstHandler text domain s v caller pc m site start workspace owner storage dir b bs work calls := by
   have small := (NanoBase.DirectorySpans.facts parsed).cursors

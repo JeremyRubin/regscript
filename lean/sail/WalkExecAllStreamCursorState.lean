@@ -13,7 +13,7 @@ open ReleaseBatch ReleaseControl Verifier CSource.Charge Native.Execute
 
 def MachineUpdate (v : Registers) (z m : RAM) :=
   ∀ i, (i < v 10+28 ∨ v 10+36 ≤ i) ∧ (i < v 10+56 ∨ v 10+64 ≤ i) ∧
-    (i < v 10+96 ∨ v 10+352 ≤ i) → z i = m i
+    (i < v 10+88 ∨ v 10+344 ≤ i) → z i = m i
 
 variable {e : Main} {v caller : Registers} {domain : Nat → Prop} {z m a : RAM}
   {pc origin count addr length cursor next owner size workspace width : Nat}
@@ -57,14 +57,14 @@ theorem MachineUpdate.live (same : MachineUpdate v z m)
   have := entry.top
   have := entry.machine
   have := entry.high
-  have active : readLE z 1 (v 10+73) = readLE m 1 (v 10+73) :=
+  have active : readLE z 1 (v 10+65) = readLE m 1 (v 10+65) :=
     read_same _ _ fun i lo hi => same i (by omega)
   refine ⟨⟨old.level, old.stack.keep old.small old.limited ?_,
     (read_same _ _ (fun i lo hi => same i (by omega))).trans old.definition,
     old.count, old.limited, old.branches, fun ne => active.trans (old.active ne)⟩,
     fun empty => active.trans (idle empty)⟩
   intro i region
-  change (v 2+10088+24 ≤ i ∧ i < v 2+10088+472) ∨ i = v 10+72 at region
+  change (v 2+10088+24 ≤ i ∧ i < v 2+10088+472) ∨ i = v 10+64 at region
   exact same i (by omega)
 
 theorem MachineUpdate.executed (same : MachineUpdate v z m)

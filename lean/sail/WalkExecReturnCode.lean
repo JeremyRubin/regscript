@@ -56,7 +56,7 @@ structure ReturnCode (code : List Insn) (site : Nat) : Prop where
     (.write 4 (op.plus (w 18) 1848) (op.low (w 10)) <|
     .tail (address (site+232)) (returnSlot op w))
   reader : ∀ op w, runSegment code op 9 (site+232) w =
-    .read 8 (op.plus (w 8) 80) fun origin =>
+    .read 8 (op.plus (w 8) 72) fun origin =>
     .read 4 (op.plus (w 11) 0) fun first =>
     let t := returnRegs op w origin first
     .write 8 (op.plus (w 20) 360) (t 12) <|

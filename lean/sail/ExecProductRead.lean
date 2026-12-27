@@ -72,7 +72,7 @@ theorem ReadCode.tag (code : ReadCode (loadLinked text 0) product site byte sour
 
 theorem ReadCode.invoke (code : ReadCode (loadLinked text 0) product site byte source)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel (site+5) w m)
-    (active : Context domain v w pc m) (room : v 10+360 ≤ 2^64)
+    (active : Context domain v w pc m) (room : v 10+352 ≤ 2^64)
     (tag : readLE m 1 (base v+39) = sel.toNat) :
     ∃ t, Call domain v t pc site sel m ∧ t 19 = w 19 ∧ t 20 = w 20 ∧ t 21 = w 21 ∧
       Link.AtPC text domain s (fuel+5) source t m := by

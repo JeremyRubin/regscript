@@ -20,7 +20,7 @@ variable {domain : Nat → Prop} {s : Cpu} {v w : Registers} {m : RAM}
 
 private theorem loop (code : DigitsBits (loadLinked text 0) start) (image : Link.Image text)
     {n : Nat} (remaining : i+n = count)
-    (hit : Link.AtPC text domain s fuel (if i = count then start+618 else start+409) w m)
+    (hit : Link.AtPC text domain s fuel (if i = count then start+489 else start+320) w m)
     (cur : Cursor domain v w pc m ptr (off + i*width) width count i)
     (borrow : SourceOp.Borrow domain m ptr data)
     (apart : ptr+data.length ≤ base v ∨ v 2 ≤ ptr)
@@ -30,7 +30,7 @@ private theorem loop (code : DigitsBits (loadLinked text 0) start) (image : Link
       (∀ j, j < base v+536 + i ∨ base v+536+count ≤ j → a j = m j) ∧
       (∀ j, i ≤ j → j < count → readLE a 1 (base v+536 + j) =
         (field (unsigned data) (8*data.length) (off+j*width) width).toUInt8.toNat) ∧
-      Link.AtPC text domain s k (start+618) t a := by
+      Link.AtPC text domain s k (start+489) t a := by
   induction n generalizing fuel i w m with
   | zero =>
     rw [if_pos (by omega)] at hit
@@ -64,7 +64,7 @@ private theorem loop (code : DigitsBits (loadLinked text 0) start) (image : Link
     exact digits j (by omega) hi
 
 theorem run (code : DigitsBits (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+409) w m)
+    (hit : Link.AtPC text domain s fuel (start+320) w m)
     (active : ByteCaller domain v w pc m) (mapped : Mapped domain 1648 (base v))
     (offReg : w 10 = off) (cursorReg : w 5 = off) (widthReg : w 11 = width)
     (src : w 12 = ptr) (countReg : w 13 = count) (dst : w 14 = base v+536)
@@ -76,7 +76,7 @@ theorem run (code : DigitsBits (loadLinked text 0) start) (image : Link.Image te
       (∀ i, i < base v+536 ∨ base v+536+count ≤ i → z i = m i) ∧
       SourceOp.Borrow domain z (base v+536) ((List.range count).map fun i =>
         (field (unsigned data) (8*data.length) (off + i*width) width).toUInt8) ∧
-      Link.AtPC text domain s n (start+618) u z := by
+      Link.AtPC text domain s n (start+489) u z := by
   have cur : Cursor domain v w pc m ptr (off + 0*width) width count 0 := by
     rw [Nat.zero_mul, Nat.add_zero]
     exact ⟨active, offReg, cursorReg, widthReg, src, countReg, dst, stop, mask, eight⟩

@@ -60,7 +60,7 @@ theorem ReadCode.tag (code : ReadCode (loadLinked text 0) policy site byte sourc
 
 theorem ReadCode.invoke (code : ReadCode (loadLinked text 0) policy site byte source)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel (site+5) w m)
-    (active : Active domain v w pc m) (room : v 10+360 ≤ 2^64)
+    (active : Active domain v w pc m) (room : v 10+352 ≤ 2^64)
     (tag : readLE m 1 (base v+560) = sel.toNat) :
     ∃ t, Call domain v t pc (site+5) 16 sel m ∧ t 20 = w 20 ∧
       Link.AtPC text domain s (fuel+5) source t m := by

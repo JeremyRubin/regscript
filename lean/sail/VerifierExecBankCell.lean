@@ -9,7 +9,7 @@ open Verifier
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem bank_read_cell : BankOp.ReadCellCode code 4073 := by
+theorem bank_read_cell : BankOp.ReadCellCode code 3100 := by
   constructor <;> intro op w <;> rfl
 
 run_cmd auditExecution (allowPlatform := true)

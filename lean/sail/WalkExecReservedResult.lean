@@ -26,7 +26,7 @@ theorem MainEntry.reserved {l : Site} {policy take n : Nat} {stream : List UInt8
     (arena : ArenaSpace domain v workspace slots width)
     (apart : WorkspaceSeparation workspace slots width (caller 11) program.length addr bytes.length)
     (decision : preflightDecision program work = .inr dir)
-    (base : readLE m 8 (v 10+80) = caller 11) (counters : StreamCounters v m length pos)
+    (base : readLE m 8 (v 10+72) = caller 11) (counters : StreamCounters v m length pos)
     (ops : ReservedList dir.main n) (remaining : length = pos + stream.length)
     (services : ReleaseMachine.Host → ReleaseControl.Effects ReleaseMachine.State)
     (host : ReleaseMachine.Host)

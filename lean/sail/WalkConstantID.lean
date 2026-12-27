@@ -17,22 +17,22 @@ variable {domain : Nat → Prop} {v w : Registers} {pc p len start compact take 
   {m a : RAM} {s : Cpu} {text : List Nat} {bs rest : List UInt8} {b tag : UInt8}
 
 private theorem Reader.identify (r : Reader text start compact take)
-    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+415) w a)
+    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+325) w a)
     (frame : Frame domain v pc w a) (same : Outside v a m) (scan : w 9 ≠ 0)
-    (input : OperandReader (v 12) p len a rest) (out : readLE a 8 (base v+24) = k) :
+    (input : OperandReader (v 12) p len a rest) (out : readLE a 8 (base v+56) = k) :
     OperandStep text domain s v pc p len m
       (if k > 6 then some .success else some (.op [255,k.toUInt8] rest)) := by
   have live (op : Alu) : Frame domain v pc (Constant.identify op w k) a := by
     unfold Constant.identify
     iterate 4 refine Frame.write ?_ _ _ (by decide)
     exact frame
-  have next : Link.AtPC text domain s (fuel+5) (start+545) (Constant.identify rv w k) a := by
+  have next : Link.AtPC text domain s (fuel+5) (start+437) (Constant.identify rv w k) a := by
     have := h.top
     have := h.room
     have := h.fits 2
     apply hit.then_segment r.leaf.toImage (by decide)
     rw [r.code.classify, frame.sp,
-      show rv.plus (base v) 24 = base v+24 from Nat.mod_eq_of_lt (by omega)]
+      show rv.plus (base v) 56 = base v+56 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun i lo hi => h.stack i (by omega) (by omega)) out ?_
     dsimp only
     rw [if_pos scan]
@@ -47,19 +47,19 @@ private theorem Reader.identify (r : Reader text start compact take)
   exact ⟨_, same, status, input⟩
 
 theorem Reader.escaped (r : Reader text start compact take)
-    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+407) w a)
+    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+316) w a)
     (frame : Frame domain v pc w a) (same : Outside v a m)
     (input : OperandReader (v 12) p len a (255::bs))
     (rd : w 12 = v 12) (mode : w 11 = v 11) (scan : v 11 ≠ 0)
     (pos : w 16 + 1 = len-((255 : UInt8)::bs).length) :
     OperandStep text domain s v pc p len m (ReleaseConstantFields.frame (255::bs)) := by
   let z := OperandReader.advance (v 12) len (255::bs) 1 a
-  let t := put (escape rv w) 1 (address (start+414))
+  let t := put (escape rv w) 1 (address (start+324))
   have args : Frame domain v pc t a := by
     unfold t escape
-    iterate 5 refine Frame.write ?_ _ _ (by decide)
+    iterate 6 refine Frame.write ?_ _ _ (by decide)
     exact frame
-  have call : Link.AtPC text domain s (fuel+7) compact t z := by
+  have call : Link.AtPC text domain s (fuel+8) compact t z := by
     have := input.room
     have := input.fits
     have limit := input.remaining
@@ -74,8 +74,8 @@ theorem Reader.escaped (r : Reader text start compact take)
   have arg : t 10 = v 12 := by
     change rv.plus (w 12) 0 = v 12
     rw [rd]; exact Nat.mod_eq_of_lt (h.fits 12)
-  have slot : t 11 = base v+24 := by
-    change rv.plus (w 2) 24 = base v+24
+  have slot : t 11 = base v+56 := by
+    change rv.plus (w 2) 56 = base v+56
     rw [frame.sp]; exact Nat.mod_eq_of_lt (by have := h.top; have := h.fits 2; omega)
   have saved : t 9 = v 11 := by
     change rv.plus (w 11) 0 = v 11
@@ -83,7 +83,7 @@ theorem Reader.escaped (r : Reader text start compact take)
   have live : Frame domain v pc t z := args.advance h (fun _ _ => rfl)
   have data : OperandReader (v 12) p len z bs := input.skip (k := 1) (by simp)
   obtain ⟨u, abi, active, away, status, back, out⟩ := live.compact r.leaf call
-    (next := start+414) rfl arg slot (by decide) h data same.advance
+    (next := start+324) rfl arg slot (by decide) h data same.advance
   have test := r.code.valid u
   rw [ReleaseConstantFields.frame, if_pos rfl]
   cases read : VM.readCompact bs with

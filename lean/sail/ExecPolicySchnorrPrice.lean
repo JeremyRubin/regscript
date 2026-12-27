@@ -28,13 +28,13 @@ private theorem resolved (d : VM.Domain) :
   | explicit n fields => rfl
 
 private theorem Code.priced (code : Code (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+562) w m) (active : Active domain v w pc m)
-    (machine : VerifyMachine domain v m work) (id : readLE m 4 (v 10+328) = curveId d)
+    (hit : Link.AtPC text domain s fuel (policy+464) w m) (active : Active domain v w pc m)
+    (machine : VerifyMachine domain v m work) (id : readLE m 4 (v 10+320) = curveId d)
     (width : w 13 = (schnorrParams d).1) (twice : w 11 = 2*(schnorrParams d).1)
     (bound : (schnorrParams d).1 ≤ 66) :
     ∃ one : Bool, ∃ n u, Active domain v u pc m ∧ u 10 = (schnorrParams d).2 ∧
       u 13 = w 13 ∧ u 15 = w 15 ∧
-      Link.AtPC text domain s n (policy + if one then 584 else 1107) u m := by
+      Link.AtPC text domain s n (policy + if one then 486 else 953) u m := by
   obtain ⟨_, t, live, value, tag, key, sig, next⟩ :=
     code.choose image hit active machine id width twice bound
   have fee := resolved d
@@ -68,23 +68,23 @@ private theorem Code.priced (code : Code (loadLinked text 0) policy) (image : Li
 
 theorem Code.run (code : Code (loadLinked text 0) policy)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+562) w m) (active : Active domain v w pc m)
-    (machine : VerifyMachine domain v m work) (id : readLE m 4 (v 10+328) = curveId d)
+    (hit : Link.AtPC text domain s fuel (policy+464) w m) (active : Active domain v w pc m)
+    (machine : VerifyMachine domain v m work) (id : readLE m 4 (v 10+320) = curveId d)
     (width : w 13 = (schnorrParams d).1) (twice : w 11 = 2*(schnorrParams d).1)
     (bound : (schnorrParams d).1 ≤ 66) :
     if work.remaining.toNat < (schnorrParams d).2 then Answer text domain s v pc m false
     else
       ∃ n u, Active domain v u pc m ∧ u 10 = (schnorrParams d).2 ∧
         u 11 = work.remaining.toNat ∧ u 13 = w 13 ∧ u 15 = w 15 ∧
-        Link.AtPC text domain s n (policy+1109) u m := by
+        Link.AtPC text domain s n (policy+955) u m := by
   obtain ⟨one, n, t, live, price, key, sig, next⟩ :=
     code.priced image hit active machine id width twice bound
   let u := put t 11 work.remaining.toNat
   have held : Active domain v u pc m := live.keep (.put_reg _ _ _ rfl) (fun _ _ _ => rfl)
   have := machine.room
   have step : Link.AtPC text domain s (n+2)
-      (if work.remaining.toNat < (schnorrParams d).2 then policy+987
-       else policy + if one then 586 else 1109) u m := by
+      (if work.remaining.toNat < (schnorrParams d).2 then policy+854
+       else policy + if one then 488 else 955) u m := by
     apply next.then_segment image (by decide)
     rw [code.balance, live.machine,
       show rv.plus (v 10) 20 = v 10+20 from Nat.mod_eq_of_lt (by omega)]

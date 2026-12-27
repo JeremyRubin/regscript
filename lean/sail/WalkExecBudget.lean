@@ -45,10 +45,10 @@ structure ExecBudget (v : Registers) (m : RAM) (work : Work) (calls : UInt32) : 
   spent : readLE m 4 (v 10+16) = work.spent.toNat
   balance : readLE m 4 (v 10+20) = work.remaining.toNat
   dispatched : readLE m 4 (v 10+24) = calls.toNat
-  pool : readLE m 8 (v 10+352) = poolBase v
+  pool : readLE m 8 (v 10+344) = poolBase v
 
 theorem ExecBudget.keep (data : ExecBudget v m work calls)
-    (same : ∀ k, v 10 ≤ k → k < v 10+360 → a k = m k) : ExecBudget v a work calls :=
+    (same : ∀ k, v 10 ≤ k → k < v 10+352 → a k = m k) : ExecBudget v a work calls :=
   ⟨(read_same _ _ (fun k lo hi => same k (by omega) (by omega))).trans data.spent,
     (read_same _ _ (fun k lo hi => same k (by omega) (by omega))).trans data.balance,
     (read_same _ _ (fun k lo hi => same k (by omega) (by omega))).trans data.dispatched,

@@ -1,3 +1,4 @@
+import WalkOperandFields
 import WalkHelper
 
 /-! A helper may borrow a positive span into its locals. The RV64
@@ -10,13 +11,6 @@ noncomputable section
 
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1200000
-
-structure Borrowed (domain : Nat → Prop) (dst ptr k : Nat) (a : RAM) (bs : List UInt8) : Prop where
-  slot : Mapped domain 8 dst
-  pointer : readLE a 8 dst = ptr
-  fits : ptr+k ≤ 2^64
-  mapped : Mapped domain k ptr
-  bytes : ∀ i, i < k → ∀ b, bs[i]? = some b → readLE a 1 (ptr + i) = b.toNat
 
 variable {l : Helper} {domain : Nat → Prop} {v u w : Registers} {pc p len dst k fuel : Nat}
   {m a : RAM} {s : Cpu} {text : List Nat} {bs : List UInt8}

@@ -14,19 +14,19 @@ variable {domain : Nat → Prop} {valid : Nat → Nat → Prop} {s : Cpu}
   {x : Bytes} {xs : List Bytes} {packed : UInt8}
 
 private theorem ChainFeeCode.sumLoop (code : ChainFeeCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+151) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+158) w m)
     (active : Active domain v w pc m)
-    (table : SegmentOp.Descriptors domain m (base v+168+16 * i) (x::xs) valid)
+    (table : SegmentOp.Descriptors domain m (base v+184+16 * i) (x::xs) valid)
     (bound : n ≤ 64) (remaining : i+1+xs.length = n) (size : acc ≤ 520 * i)
-    (count : w 12 = n) (src : w 13 = base v+176+16 * i)
-    (stop : w 14 = base v+176+16*n) (sum : w 11 = acc) :
+    (count : w 12 = n) (src : w 13 = base v+192+16 * i)
+    (stop : w 14 = base v+192+16*n) (sum : w 11 = acc) :
     ∃ u k, Active domain v u pc m ∧ u 10 = w 10 ∧ u 19 = w 19 ∧ u 12 = n ∧
       u 11 = acc+x.length+xs.flatten.length ∧ acc+x.length+xs.flatten.length ≤ 520*n ∧
-      Link.AtPC text domain s k (start+155) u m := by
+      Link.AtPC text domain s k (start+162) u m := by
   induction xs generalizing i x acc fuel w
   all_goals
     obtain ⟨p, addr, len, borrow, width, safe⟩ := table 0 x rfl
-    rw [show base v+168+16 * i+16*0+8 = base v+176+16 * i by omega] at len
+    rw [show base v+184+16 * i+16*0+8 = base v+192+16 * i by omega] at len
     have top := active.stack.top
     have fitsSP := active.stack.fits 2
     let t := chainAdd rv w x.length
@@ -34,7 +34,7 @@ private theorem ChainFeeCode.sumLoop (code : ChainFeeCode (loadLinked text 0) st
       unfold t chainAdd
       iterate 3 refine Active.put ?_ _ _ (by decide)
       exact active
-    have ptr : t 13 = base v+176+16*(i+1) := by
+    have ptr : t 13 = base v+192+16*(i+1) := by
       change rv.plus (w 13) 16 = _
       rw [src]
       exact (Nat.mod_eq_of_lt (by omega)).trans (by omega)
@@ -43,9 +43,9 @@ private theorem ChainFeeCode.sumLoop (code : ChainFeeCode (loadLinked text 0) st
       rw [sum]
       exact (Nat.mod_eq_of_lt (by omega)).trans (by omega)
     have next : Link.AtPC text domain s (fuel+4)
-        (if i+1 = n then start+155 else start+151) t m := by
+        (if i+1 = n then start+162 else start+158) t m := by
       apply hit.then_segment image (by decide)
-      rw [code.sum, src, show rv.plus (base v+176+16 * i) 0 = base v+176+16 * i from
+      rw [code.sum, src, show rv.plus (base v+192+16 * i) 0 = base v+192+16 * i from
         Nat.mod_eq_of_lt (by omega)]
       refine Link.Reaches.load (fun k lo hi => active.stack.mapped k (by omega) (by omega)) len ?_
       dsimp only
@@ -59,21 +59,21 @@ private theorem ChainFeeCode.sumLoop (code : ChainFeeCode (loadLinked text 0) st
   case cons y ys ih =>
     rw [if_neg (show i+1 ≠ n by omega)] at next
     have rest := table.tail
-    rw [show base v+168+16 * i+16 = base v+168+16*(i+1) by omega] at rest
+    rw [show base v+184+16 * i+16 = base v+184+16*(i+1) by omega] at rest
     rw [List.flatten_cons, List.length_append, ← Nat.add_assoc]
     exact ih (w := t) next held rest (by omega) (by omega) count ptr stop amount
 
 theorem ChainFeeCode.measure (code : ChainFeeCode (loadLinked text 0) start)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+143) w m)
+    (hit : Link.AtPC text domain s fuel (start+150) w m)
     (active : Active domain v w pc m) (ok : w 10 = 1)
-    (count : readLE m 8 (base v+120) = xs.length) (bound : xs.length ≤ 64)
-    (table : SegmentOp.Descriptors domain m (base v+168) xs valid)
-    (field : readLE m 1 (base v+88) = packed.toNat) (index : w 19 = first) :
+    (count : readLE m 8 (base v+136) = xs.length) (bound : xs.length ≤ 64)
+    (table : SegmentOp.Descriptors domain m (base v+184) xs valid)
+    (field : readLE m 1 (base v+104) = packed.toNat) (index : w 19 = first) :
     if xs.length ≤ 62 then
       ∃ u k, Active domain v u pc m ∧ u 10 = packed.toNat ∧ u 19 = first ∧
         u 12 = xs.length ∧ u 11 = xs.flatten.length ∧ xs.flatten.length ≤ 520*xs.length ∧
-        Link.AtPC text domain s k (start+157) u m
+        Link.AtPC text domain s k (start+164) u m
     else PolicyOp.Answer text domain s v pc m false := by
   have read := code.check.pass image hit ok
   have top := active.stack.top
@@ -84,10 +84,10 @@ theorem ChainFeeCode.measure (code : ChainFeeCode (loadLinked text 0) start)
     iterate 3 refine Active.put ?_ _ _ (by decide)
     exact active
   have firstStep : Link.AtPC text domain s (fuel+1+4)
-      (if xs.length = 0 then start+157 else start+148) r m := by
+      (if xs.length = 0 then start+164 else start+155) r m := by
     apply read.then_segment image (by decide)
-    rw [code.count, active.sp, show rv.plus (base v) 120 = base v+120 from
-      Nat.mod_eq_of_lt (by omega), show rv.plus (base v) 88 = base v+88 from
+    rw [code.count, active.sp, show rv.plus (base v) 136 = base v+136 from
+      Nat.mod_eq_of_lt (by omega), show rv.plus (base v) 104 = base v+104 from
       Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun k lo hi => active.stack.mapped k (by omega) (by omega)) count ?_
     refine Link.Reaches.load (fun k lo hi => active.stack.mapped k (by omega) (by omega)) field ?_
@@ -108,14 +108,14 @@ theorem ChainFeeCode.measure (code : ChainFeeCode (loadLinked text 0) start)
       unfold t chainInit
       iterate 3 refine Active.put ?_ _ _ (by decide)
       exact held
-    have ptr : rv.plus (r 2) 176 = base v+176 := by
+    have ptr : rv.plus (r 2) 192 = base v+192 := by
       rw [held.sp]; exact Nat.mod_eq_of_lt (by omega)
     have shift : rv.left n 4 = 16*n := by
       change (n <<< 4)%2^64 = _
       rw [Nat.shiftLeft_eq]
       omega
-    have endPtr : t 14 = base v+176+16*n := by
-      change rv.plus (rv.plus (r 2) 176) (rv.left n 4) = _
+    have endPtr : t 14 = base v+192+16*n := by
+      change rv.plus (rv.plus (r 2) 192) (rv.left n 4) = _
       rw [ptr, shift]; exact Nat.mod_eq_of_lt (by omega)
     obtain ⟨u, _, ready, header, firstEq, actual, total, room, next⟩ :=
       code.sumLoop (i := 0) (acc := 0) image go live table cap

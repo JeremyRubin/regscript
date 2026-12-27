@@ -21,7 +21,7 @@ variable {e : Main} {k : Scope} {st : State} {s : Cpu} {w t : Registers}
 theorem WriteState.programSlice
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
-    (length : readLE e.initial 8 (e.v 10+88) = e.program.length)
+    (length : readLE e.initial 8 (e.v 10+80) = e.program.length)
     (caller : SliceCaller e t pc b m)
     (layout : SliceOp.Layout (loadLinked e.text 0) slice)
     (write : SliceOp.WriteCode (loadLinked e.text 0) slice writer) (image : Link.Image e.text)
@@ -31,10 +31,10 @@ theorem WriteState.programSlice
     Link.ThroughMemory e.text e.domain
       (SliceOutput e t pc slice writer m (sliceValue e.program k.ids.head? f off st)) s := by
   have wire := ready.state.driver.data.bytes
-  have ptr : readLE m 8 (t 10+80) = e.caller 11 := by
+  have ptr : readLE m 8 (t 10+72) = e.caller 11 := by
     rw [caller.machine]
     exact ready.state.driver.data.programBase
-  have size : readLE m 8 (t 10+88) = e.program.length := by
+  have size : readLE m 8 (t 10+80) = e.program.length := by
     rw [caller.machine]
     refine (read_same _ _ ?_).trans length
     exact fun i lo hi => ready.metadata.pointer i (.inr (.inr ⟨by omega, hi⟩))
@@ -61,7 +61,7 @@ theorem WriteState.finishSlice {value : Option Bytes}
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
-    (origin : e.addr = 0x1b078) (write : StepWriter e lengths storage writer)
+    (origin : e.addr = 0x19188) (write : StepWriter e lengths storage writer)
     (caller : SliceCaller e t pc b m)
     (layout : SliceOp.Layout (loadLinked e.text 0) slice)
     (store : SliceOp.WriteCode (loadLinked e.text 0) slice writer)

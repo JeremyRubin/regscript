@@ -16,12 +16,12 @@ variable {domain : Nat → Prop} {v w : Registers} {s : Cpu} {m : RAM}
   {text : List Nat} {pc policy fuel i j : Nat} {work : Work} {xs ys : Bytes}
 
 private theorem ChargeCode.width (code : ChargeCode (loadLinked text 0) policy)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+353) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+288) w m)
     (active : Active domain v w pc m)
     (first : Pair.Span domain v m 560 i xs) (second : Pair.Span domain v m 544 j ys)
     (leftSafe : Safe v i xs) (rightSafe : Safe v j ys)
     (right : w 10 = ys.length) (left : w 11 = xs.length) (limit : max xs.length ys.length ≤ 520) :
-    ∃ n u, Ready domain v u pc m i j xs ys ∧ Link.AtPC text domain s n (policy+356) u m := by
+    ∃ n u, Ready domain v u pc m i j xs ys ∧ Link.AtPC text domain s n (policy+291) u m := by
   have select := code.sizes rv w
   dsimp only at select
   rw [right, left, show rv.plus xs.length 0 = xs.length from Nat.mod_eq_of_lt (by omega)] at select
@@ -48,10 +48,10 @@ private theorem Ready.tag (ready : Ready domain v w pc m i j xs ys) (kind : Nat)
     ready.rightSize, ready.leftSize, ready.size, ready.bound⟩
 
 private theorem ChargeCode.dispatch (code : ChargeCode (loadLinked text 0) policy)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+356) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+291) w m)
     (ready : Ready domain v w pc m i j xs ys) :
     ∃ n u, Ready domain v u pc m i j xs ys ∧ Link.AtPC text domain s n
-      (if v 12 = 41 then policy+689 else if v 12 = 40 then policy+360 else policy+701) u m := by
+      (if v 12 = 41 then policy+576 else if v 12 = 40 then policy+295 else policy+588) u m := by
   have rev := code.reverse rv w
   dsimp only at rev
   rw [ready.kind, show put w 12 (rv.plus 0 41) 12 = 41 from rfl] at rev
@@ -75,7 +75,7 @@ private theorem ChargeCode.dispatch (code : ChargeCode (loadLinked text 0) polic
 
 theorem ChargeCode.run (code : ChargeCode (loadLinked text 0) policy)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+342) w m)
+    (hit : Link.AtPC text domain s fuel (policy+277) w m)
     (active : Active domain v w pc m) (data : VerifyMachine domain v m work)
     (first : Pair.Span domain v m 560 i xs) (second : Pair.Span domain v m 544 j ys)
     (leftSafe : Safe v i xs) (rightSafe : Safe v j ys)
@@ -84,7 +84,7 @@ theorem ChargeCode.run (code : ChargeCode (loadLinked text 0) policy)
     else
       let a := receipt v m (bodyCost work (VM.units (xs.length+ys.length)))
       ∃ n u, Ready domain v u pc a i j xs ys ∧ Link.AtPC text domain s n
-        (if v 12 = 41 then policy+689 else if v 12 = 40 then policy+360 else policy+701) u a := by
+        (if v 12 = 41 then policy+576 else if v 12 = 40 then policy+295 else policy+588) u a := by
   have check := code.balance image hit active data first.size right limit
   let r := priced rv w xs.length work.remaining.toNat
   have held : Active domain v r pc m := by

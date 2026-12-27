@@ -32,11 +32,11 @@ theorem AnnexItem.count (item : AnnexItem domain m r p annex) : r 13 = 3 ∨ r 1
 
 structure AtSelection (domain : Nat → Prop) (s : Cpu) (base : Nat) (r w : Registers)
     (callback total : Nat) (m : RAM) : Prop where
-  hit : ∃ fuel, Link.AtPC text domain s fuel (inputBase+93) w m
+  hit : ∃ fuel, Link.AtPC text domain s fuel (inputBase+85) w m
   frame : PooledStack domain base r m
   fixed : Fixed base (args r) w
   live : WitnessArgs (args r) w callback
-  sum : w 8 = total
+  sum : w 29 = total
 
 theorem AtLoop.measure (h : AtLoop domain s base r w callback total m)
     (control : WitnessItem domain m (r 12+32) c n)
@@ -71,13 +71,13 @@ theorem AtLoop.measure (h : AtLoop domain s base r w callback total m)
         rw [sum] at size
         exact ⟨t, ⟨k, next⟩, h.frame, held, h.live.keep args, size⟩
       rename_i exceeds
-      have bad : BadItem domain m (w 12+48) (w 8 + itemSize n) data.length :=
+      have bad : BadItem domain m (w 12+48) (w 29 + itemSize n) data.length :=
         ⟨last.mapped, last.room, last.length, .inr (.inr (by omega))⟩
       obtain ⟨_, _, out, held⟩ := input_loop.rejectAnnex verifier_image pos h.fixed
         h.high h.cap len slot (by omega) bad
       exact h.frame.reject out held
   rw [if_neg (by omega)]
-  have bad : BadItem domain m (w 12+32) (w 8) n :=
+  have bad : BadItem domain m (w 12+32) (w 29) n :=
     ⟨slot.mapped, slot.room, slot.length, .inr (.inr (by omega))⟩
   obtain ⟨_, _, out, held⟩ := input_loop.rejectControl verifier_image pos h.fixed h.high h.cap
     (by rw [count]; exact extra.count) (by omega) bad

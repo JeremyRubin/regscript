@@ -40,7 +40,7 @@ theorem ExecBudget.meter (budget : ExecBudget v m work calls)
     (entry : DequeCaller domain v caller pc) (call : ExecCall v w site owner)
     (args : TableArgs domain v w) (abi : Caller domain w (site+214) p n) :
     let a := consumed w n b bs m
-    Meter domain w a work calls ∧ readLE a 8 (w 10+352) = poolBase v := by
+    Meter domain w a work calls ∧ readLE a 8 (w 10+344) = poolBase v := by
   have := entry.top
   have := entry.high
   have := entry.room

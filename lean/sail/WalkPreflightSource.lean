@@ -22,7 +22,7 @@ variable {domain : Nat → Prop} {v w t : Registers} {pc p start d addr : Nat}
 variable {site fuel : Nat} {u r : Registers} {result : Wire.PreflightResult}
 
 def Scratch (v : Registers) (a m : RAM) : Prop :=
-  ∀ i, (i < v 2-256 ∨ v 2 ≤ i) → (i < v 12 ∨ v 12+472 ≤ i) → a i = m i
+  ∀ i, (i < v 2-288 ∨ v 2 ≤ i) → (i < v 12 ∨ v 12+472 ≤ i) → a i = m i
 
 theorem Scratch.after (first : Scratch v a m) (later : ScanChanges v z a) :
     Scratch v z m :=
@@ -53,7 +53,7 @@ theorem Source.retain (src : Source domain v p addr bytes wire m) (change : Scra
 
 theorem Contents.retain (data : Contents domain v m d p dir current) (change : Scratch v a m) :
     Contents domain v a d p dir current := by
-  refine ⟨data.nonnull, data.pool.retain change, data.count.retain change, data.small,
+  refine ⟨data.pool.retain change, data.count.retain change, data.small,
     fun i h => (data.bank i h).retain change, data.routines, data.returns,
     data.total.retain change, data.limited, fun h => (data.calls h).retain change, ?_⟩
   obtain ⟨table, origin, here, lookup⟩ := data.lookup

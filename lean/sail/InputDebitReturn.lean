@@ -1,6 +1,6 @@
 import InputDebitShort
 import VerifierInputDebit
-import InputCaller
+import InputPooled
 
 /-! Once verify_input takes the shared failure exit the pooled caller
   consumes the balance and reports failure without reading a receipt. -/
@@ -31,14 +31,14 @@ theorem PooledStack.rejected (h : PooledStack domain base r m)
     balance_value r m 0 h.apart, h.cleared.failed⟩
 
 theorem PooledStack.reject (h : PooledStack domain base r m)
-    (hit : Link.AtPC text domain s fuel (inputBase+261) w m)
+    (hit : Link.AtPC text domain s fuel (inputBase+193) w m)
     (fixed : Fixed base (args r) w) : Rejected domain s r :=
   h.rejected (input_debit.rejectRun input_return verifier_image hit h.input fixed)
 
 theorem PooledFrame.short (h : PooledFrame domain base r m)
-    (hit : Link.AtPC text domain s fuel (inputBase+258) w m)
+    (hit : Link.AtPC text domain s fuel (inputBase+190) w m)
     (fixed : Fixed base (args r) w)
-    (workspace : readLE m 8 (base+32) = p) (resident : Resident domain base p m) :
+    (workspace : readLE m 8 (base+48) = p) (resident : Resident domain base p m) :
     Rejected domain s r := by
   obtain ⟨t, a, held, same, next⟩ := input_debit.shortRun input_workspace verifier_image hit
     h.input fixed (argsFit h.caller h.regs) workspace resident

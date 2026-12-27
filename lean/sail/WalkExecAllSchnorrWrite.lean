@@ -35,12 +35,12 @@ theorem BaseHandler.schnorrWrite
     (paid : Paid e (invariant e (Cells e lengths storage)) k pos b
       ([36,l,r,msg] ++ rest) st s a z work calls cursor w)
     (saved : WalkCaller e.domain e.v w t e.caller e.pc h e.site e.owner)
-    (call : PackedCall e.domain w t (e.site+214) (e.start+538) b 36 h)
+    (call : PackedCall e.domain w t (e.site+214) (e.start+357) b 36 h)
     (spills : WalkSpills e.v m h) (read : ReadStep e.v m a)
     (ready : WriteState e lengths storage k (pos+1+4) rest (dispatchState st) m
       (Batch.unitCost work) (calls+1) cursor)
     (top : PolicyOp.base t+624 = t 2) (enough : cost ≤ (dispatchState st).remaining)
-    (out : PolicyOp.Schnorr.Result e.text e.domain t (e.start+538) policy putBool
+    (out : PolicyOp.Schnorr.Result e.text e.domain t (e.start+357) policy putBool
       (receipt t m (bodyCost (Batch.unitCost work) cost)) reply back) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) back
       (signatureWrite (dispatchState st) b cost reply)
@@ -61,7 +61,7 @@ theorem BaseHandler.schnorrWrite
   cases reply with
   | none =>
     have ctrl := handler.control
-    have status := saved.verifyStatus ctrl.effect keep result
+    have status := saved.packedPolicyStatus ctrl.effect keep result
     have reject : e.result none back :=
       ⟨p,(status.failed ctrl.finish.status ctrl.finish.image (by decide) (by decide)).free
         ctrl.finish.status ctrl.finish.exit ctrl.finish.image,live.kept,by simp⟩

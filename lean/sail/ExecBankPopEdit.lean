@@ -19,7 +19,7 @@ def newHead (op first capacity : Nat) :=
   if op = 4 then Deque.index first 1 capacity else first
 
 def Edited (v : Registers) (row : Nat) (a m : RAM) :=
-  ∀ i, (i < base v+16 ∨ base v+24 ≤ i) → (i < row+8 ∨ row+16 ≤ i) → a i = m i
+  ∀ i, (i < base v+8 ∨ base v+16 ≤ i) → (i < row+8 ∨ row+16 ≤ i) → a i = m i
 
 structure Staged (domain : Nat → Prop) (v w : Registers) (pc : Nat) (a : RAM)
     (row count n : Nat) : Prop extends Frame domain v w pc a where
@@ -32,17 +32,17 @@ structure Staged (domain : Nat → Prop) (v w : Registers) (pc : Nat) (a : RAM)
 def Marked (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers) (pc start : Nat)
     (m : RAM) (op row first capacity count p n : Nat) :=
   ∃ fuel t a, Staged domain v t pc a row count n ∧ Edited v row a m ∧
-    readLE a 8 (base v+16) = p ∧ readLE a 4 (row+8) = newHead op first capacity ∧
-    Link.AtPC text domain s fuel (start+215) t a
+    readLE a 8 (base v+8) = p ∧ readLE a 4 (row+8) = newHead op first capacity ∧
+    Link.AtPC text domain s fuel (start+277) t a
 
 private theorem advancedHead (alu : Alu) (t : Registers) :
     advanced alu t 15 = ring alu (alu.addWord (t 16) 1) (t 15) := rfl
 
 private theorem Code.bump (code : Code (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+209) w a)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+271) w a)
     (c : Current domain v w pc a 4 row first b.capacity count)
     (data : SourceOp.Row domain m row arena b first count) (above : v 2 ≤ row)
-    (len : w 14 = n) (ptr : readLE a 8 (base v+16) = p) (edit : Edited v row a m) :
+    (len : w 14 = n) (ptr : readLE a 8 (base v+8) = p) (edit : Edited v row a m) :
     Marked text domain s v pc start m 4 row first b.capacity count p n := by
   have := data.room
   have := data.cursor
@@ -73,26 +73,26 @@ private theorem Code.bump (code : Code (loadLinked text 0) start)
   exact Link.Reaches.store word (Link.Reaches.tail _ _ _ _)
 
 private theorem Code.mark (code : Code (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+206) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+268) w m)
     (c : Current domain v w pc m op row first b.capacity count)
     (data : SourceOp.Row domain m row arena b first count) (above : v 2 ≤ row)
     (ptr : w 17 = p) (len : w 14 = n) (fits : p < 2^64) :
     Marked text domain s v pc start m op row first b.capacity count p n := by
   have := c.stack.top
   have := c.stack.fits 2
-  let a := storeLE m 8 (base v+16) p
+  let a := storeLE m 8 (base v+8) p
   let t := put w 5 (rv.plus 0 4)
   have saved : Current domain v t pc a op row first b.capacity count := by
     have live := c.temp 5 (rv.plus 0 4) (by decide)
     exact ⟨live.toFrame.keep (.refl _) (fun _ lo _ => store_outside _ _ _ _ _ (by omega)),
       live.machine, live.dst, live.mode, live.address, live.left, live.head, live.cap⟩
-  have ready : Link.AtPC text domain s (fuel+3) (if op ≠ 4 then start+215 else start+209) t a := by
+  have ready : Link.AtPC text domain s (fuel+3) (if op ≠ 4 then start+277 else start+271) t a := by
     apply hit.then_segment image (by decide)
-    rw [code.save, ptr, c.mode, c.sp, show rv.plus (base v) 16 = base v+16 from Nat.mod_eq_of_lt (by omega)]
+    rw [code.save, ptr, c.mode, c.sp, show rv.plus (base v) 8 = base v+8 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.store rfl ?_
     change Link.Reaches _ (if op ≠ 4 then _ else _) _ _
     split <;> exact Link.Reaches.tail _ _ _ _
-  have pointer : readLE a 8 (base v+16) = p := read_store _ _ _ _ fits
+  have pointer : readLE a 8 (base v+8) = p := read_store _ _ _ _ fits
   have edit : Edited v row a m := fun _ outside _ => store_outside _ _ _ _ _ outside
   by_cases back : op ≠ 4
   · rw [if_pos back] at ready
@@ -110,14 +110,14 @@ structure Ready (domain : Nat → Prop) (v w : Registers) (pc : Nat) (a : RAM) (
   machine : w 10 = v 10
   dst : w 13 = v 13
   len : w 14 = n
-  pointer : readLE a 8 (base v+16) = p
+  pointer : readLE a 8 (base v+8) = p
 
 theorem Code.commit (code : Code (loadLinked text 0) start)
     (image : Link.Image text) (found : Found text domain s v pc start m op row first b.capacity count p n)
     (data : SourceOp.Row domain m row arena b first count) (above : v 2 ≤ row) (room : p < 2^64) :
     ∃ fuel w a, Ready domain v w pc a p n ∧ Edited v row a m ∧
       readLE a 4 (row+8) = newHead op first b.capacity ∧ readLE a 4 (row+12) = count-1 ∧
-      Link.AtPC text domain s fuel (start+216) w a := by
+      Link.AtPC text domain s fuel (start+278) w a := by
   obtain ⟨_, _, live, ptr, len, hit⟩ := found
   obtain ⟨fuel, t, a, stage, edit, pointer, head, next⟩ := code.mark image hit live data above ptr len room
   have := stage.stack.top

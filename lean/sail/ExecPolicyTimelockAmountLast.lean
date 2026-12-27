@@ -28,7 +28,7 @@ private theorem lastKept (op : Alu) (w : Registers) (b : Nat) :
 
 theorem AmountCode.lastByte (code : AmountCode (loadLinked text 0) policy)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+787) w m)
+    (hit : Link.AtPC text domain s fuel (policy+644) w m)
     (frame : Frame domain v w pc m) (ptr : w 11 = table) (op : w 18 = kind.toNat)
     (addr : w 12 = p) (len : w 13 = i+1) (high : w 10 = top.toNat)
     (value : w 14 = acc) (offset : w 15 = i)
@@ -41,10 +41,10 @@ theorem AmountCode.lastByte (code : AmountCode (loadLinked text 0) policy)
   have branch := code.last rv w
   rw [if_pos (show put w 16 (rv.plus (w 15) 1) 16 = w 13 from count)] at branch
   let t := put w 16 (rv.plus (w 15) 1)
-  have next : Link.AtPC text domain s (fuel+2) (policy+791) t m :=
+  have next : Link.AtPC text domain s (fuel+2) (policy+648) t m :=
     hit.then_tail image (by decide) branch
   have room : p + i+1 < 2^64 := span.room
-  have step : Link.AtPC text domain s (fuel+2+10) (policy+801) (lastDigit rv t top.toNat) m := by
+  have step : Link.AtPC text domain s (fuel+2+10) (policy+658) (lastDigit rv t top.toNat) m := by
     apply next.then_segment image (by decide)
     rw [code.sign, show t 12 = p from addr, show t 15 = i from offset,
       show rv.plus p i = p + i from Nat.mod_eq_of_lt (by omega),

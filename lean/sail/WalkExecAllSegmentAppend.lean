@@ -29,8 +29,8 @@ theorem BaseHandler.segmentAppend
     (current : SegmentState e v lengths storage k pos rest st m a work calls cursor parts)
     (live : Live e.domain v w pc m i parts.length) (tag : w 11 = sel.toNat)
     (hit : Link.AtPC e.text e.domain s fuel
-      (if 128 ≤ sel.toNat ∧ sel.toNat < 192 then start+72 else start+133) w m) :
-    SegmentResult e s v pc (start+60) i lengths storage k pos rest st a work calls cursor
+      (if 128 ≤ sel.toNat ∧ sel.toNat < 192 then start+50 else start+110) w m) :
+    SegmentResult e s v pc (start+38) i lengths storage k pos rest st a work calls cursor
       (SegmentOp.append st.registers k.ids.head? st.banks parts sel) := by
   have image := handler.move.image
   have scratch : e.v 2-writerDepth ≤ v 12 ∧ v 12+1024 ≤ e.v 2 :=

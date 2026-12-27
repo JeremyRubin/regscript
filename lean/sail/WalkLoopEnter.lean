@@ -23,13 +23,13 @@ variable {domain : Nat → Prop} {v w t : Registers} {pc p len start reader n j 
   {m : RAM} {s : Cpu} {text : List Nat} {x : Prefix} {ord : UInt8}
 
 theorem loopPushRAM.outside (small : n < 36) (limited : j < 4) (i : Nat)
-    (state : i < v 12 ∨ v 12+472 ≤ i) (machine : i < v 10+72 ∨ v 10+74 ≤ i) :
+    (state : i < v 12 ∨ v 12+472 ≤ i) (machine : i < v 10+64 ∨ v 10+66 ≤ i) :
     loopPushRAM v len n j x ord m i = m i := by
   rw [loopPushRAM, narrow.outside i (by omega) (by omega),
     activateLoop.outside i (by omega) machine, saveLoop.outside i (by omega)]
 
 private theorem LoopStep.finish (code : LoopStep text start reader)
-    (hit : Link.AtPC text domain s fuel (start+160) t (loopPushRAM v len n j x ord m))
+    (hit : Link.AtPC text domain s fuel (start+439) t (loopPushRAM v len n j x ord m))
     (frame : Frame domain v pc w m) (keep : Restores w t)
     (stack : Stack domain v) (machine : Ordinals v) (small : n < 36) (limited : j < 4) :
     More text domain s v pc (loopPushRAM v len n j x ord m) := by
@@ -47,7 +47,7 @@ private theorem LoopStep.finish (code : LoopStep text start reader)
   exact ⟨_, u, abi, status, back⟩
 
 private theorem LoopStep.stores (code : LoopStep text start reader)
-    (hit : Link.AtPC text domain s fuel (start+497) w m)
+    (hit : Link.AtPC text domain s fuel (start+294) w m)
     (frame : Frame domain v pc w m) (regs : PushRegs v len n x ord w)
     (stack : Stack domain v) (machine : Ordinals v) (small : n < 36) (limited : j < 4)
     (fits : len < 2^32) (stop : x.stop len ≤ len)
@@ -59,19 +59,23 @@ private theorem LoopStep.stores (code : LoopStep text start reader)
   have fields := reloadDepths (len := len) (ord := ord) (x := x) machine small limited depth count
   have last := code.push.deepen code.leaf.toImage ready rd end_ (Nat.lt_of_le_of_lt stop fits)
     stack small limited fields.1 fields.2
-  exact code.finish last frame (fun i ne q => (deeper_kept u n j i ne q).trans (keep i ne q))
-    stack machine small limited
+  have complete := last.then_tail code.leaf.toImage (by decide) (code.push.complete _)
+  apply code.finish complete frame _ stack machine small limited
+  intro i ne q
+  have temp : i ≠ 10 ∧ i ≠ 11 := by simp [volatile] at q; omega
+  simp only [put, temp, ↓reduceIte]
+  exact (deeper_kept u n j i ne q).trans (keep i ne q)
 
 theorem LoopStep.enter (code : LoopStep text start reader)
     (state : Admitted text domain s start pc p len v x m)
     (caller : Caller domain v pc p len) (stack : Stack domain v) (machine : Ordinals v)
     (small : n < 36) (limited : j < 4) (fits : len < 2^32)
     (depth : readLE m 4 (v 12+460) = n) (count : readLE m 4 (v 12+464) = j)
-    (mapped : Mapped domain 1 (v 10+72)) (outer : readLE m 1 (v 10+72) = ord.toNat) :
+    (mapped : Mapped domain 1 (v 10+64)) (outer : readLE m 1 (v 10+64) = ord.toNat) :
     More text domain s v pc (loopPushRAM v len n j x ord m) := by
-  obtain ⟨_, u, body, mode, hit⟩ := state
-  have loc := code.push.located code.leaf.toImage hit body mode stack depth machine.room mapped outer
-  obtain ⟨frame, regs⟩ := body.location mode stack small ord
+  obtain ⟨_, u, body, addr, mode, hit⟩ := state
+  have loc := code.push.located code.leaf.toImage hit body addr mode stack depth machine.room mapped outer
+  obtain ⟨frame, regs⟩ := body.location addr mode stack small ord
   obtain ⟨_, t, live, fields, next⟩ :=
     code.push.prepare code.leaf.toImage loc frame regs body.last caller
   exact code.stores next live fields stack machine small limited fits body.stop depth count

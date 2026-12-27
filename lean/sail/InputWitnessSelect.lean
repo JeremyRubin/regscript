@@ -18,7 +18,7 @@ variable {annex : Option (List UInt8)}
 
 structure AtControl (domain : Nat → Prop) (s : Cpu) (base : Nat) (r w : Registers)
     (callback total wire bytes c n p k : Nat) (m : RAM) : Prop where
-  hit : ∃ fuel, Link.AtPC text domain s fuel (inputBase+110) w m
+  hit : ∃ fuel, Link.AtPC text domain s fuel (inputBase+105) w m
   frame : PooledStack domain base r m
   fixed : Fixed base (args r) w
   workspace : w 10 = r 10
@@ -27,13 +27,13 @@ structure AtControl (domain : Nat → Prop) (s : Cpu) (base : Nat) (r w : Regist
   pool : w 15 = r 15
   output : w 16 = Verifier.Pooled.frame r+4
   auth : w 28 = callback
-  sum : w 8 = total
-  program : readLE m 8 (base+424) = wire
-  length : readLE m 8 (base+432) = bytes
-  control : w 6 = c
+  sum : w 29 = total
+  program : readLE m 8 (base+432) = wire
+  length : readLE m 8 (base+440) = bytes
+  control : w 5 = c
   size : w 14 = n
   annex : w 7 = p
-  annexLen : w 5 = k
+  annexLen : w 6 = k
 
 def annexOK (annex : Option (List UInt8)) :=
   annex.all (fun data => data.head? == some 0x50)
@@ -42,7 +42,7 @@ theorem AtSelection.select (h : AtSelection domain s base r w callback total m)
     (program : WitnessItem domain m (r 12+16) wire bytes)
     (control : WitnessItem domain m (r 12+32) c n)
     (extra : AnnexItem domain m r p annex)
-    (apart : r 12 + 16 * r 13 ≤ base ∨ base+496 ≤ r 12)
+    (apart : r 12 + 16 * r 13 ≤ base ∨ base+464 ≤ r 12)
     (payload : AuthSpan domain base p (annex.getD []).length (annex.getD []) m) :
     if annexOK annex then ∃ t a, FrameWrites base a m ∧
       AtControl domain s base r t callback total wire bytes c n p (annex.getD []).length a
@@ -64,7 +64,7 @@ theorem AtSelection.select (h : AtSelection domain s base r w callback total m)
     have null : p = 0 := extra.2
     rw [if_pos (by omega)] at read
     have done := read.then_tail verifier_image (by decide) (select_code.absent rv _)
-    have fixed := (live.write 7 0 (by decide)).write 5 0 (by decide)
+    have fixed := (live.write 7 0 (by decide)).write 6 0 (by decide)
     rw [if_pos (by decide : annexOK none = true)]
     exact ⟨_, _, same, ⟨_, done⟩, frame, fixed, h.live.workspace, h.live.verifier,
       items, h.live.pool, h.live.output, h.live.auth, h.sum, pointer, length,
@@ -82,7 +82,7 @@ theorem AtSelection.select (h : AtSelection domain s base r w callback total m)
     split at next
     · rename_i tag
       rw [if_pos tag]
-      have held := (live.write 5 data.length (by decide)).tagged p 0x50
+      have held := (live.write 6 data.length (by decide)).tagged p 0x50
       exact ⟨_, _, same, ⟨_, next⟩, frame, held, h.live.workspace, h.live.verifier,
         items, h.live.pool, h.live.output, h.live.auth, h.sum, pointer, length,
         rfl, rfl, rfl, rfl⟩

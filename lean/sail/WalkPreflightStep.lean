@@ -54,46 +54,40 @@ theorem ofControl (done : ScanReply text domain s v pc m result ∧
 theorem Code.header (code : Code text bytes addr start)
     (entry : Ready s v (ptr start)) (ram : Covers s m domain)
     (h : Caller domain v pc p len) (input : OperandReader (v 12) p len m (b::bs))
-    (scan : v 11 = 1) (pool : d ≠ 0) (rom : Constants domain v addr bytes m)
+    (scan : v 11 = 1) (rom : Constants domain v addr bytes m)
     (fields : Bank.Bindings domain v m d dir.cursorBanks)
     (state : ScanState v m ⟨pos, len, fs⟩) (ok : Native.Scan.Valid wire.length ⟨pos, len, fs⟩)
     (wireAt : Native.rangeBytes wire pos len = b::bs)
-    (apart : v 12+472 ≤ v 2-256 ∨ v 2 ≤ v 12)
+    (apart : v 12+472 ≤ v 2-288 ∨ v 2 ≤ v 12)
     (stack : Stack domain v) (fits : len < 2^32) (nonnull : p ≠ 0)
-    (ordinals : Ordinals v) (mapped : Mapped domain 1 (v 10+72))
+    (ordinals : Ordinals v) (mapped : Mapped domain 1 (v 10+64))
     (calls : isCall b → CallData domain v m start p len d b bs dir current) :
     Reply text domain s v pc m wire ((grammar dir current).step wire ⟨pos, len, fs⟩) := by
   have active : v 11 ≠ 0 := by omega
-  have bound : v 10+360 ≤ 2^64 := fields.pool.fits
-  have field := fields.pool.mapped
-  have pointer : readLE (consumed v len b bs m) 8 (v 10+352) = d :=
-    fields.pool.read h.consumedOutside
   by_cases loop : b = 0x50
   · subst b
     obtain ⟨_, repeatCode⟩ := code.loop
     have out := repeatCode.preflight code.headers entry ram h stack ordinals input active
-      bound field pointer (fun _ => ⟨rom.toRodata, rom.protectedTable⟩) mapped fits
-      state ok wireAt (grammar dir current) dir current (fun _ => rfl)
-    dsimp only at out
-    rw [if_neg pool] at out
+      ⟨rom.toRodata, rom.protectedTable⟩ mapped fits
+      state ok wireAt (grammar dir current) dir current rfl
     exact ofControl out
   by_cases branch : b = 0x53
   · subst b
     obtain ⟨_, _, reader⟩ := code.branch
-    exact ofControl (reader.preflight code.headers entry ram h stack apart input active bound
-      field pointer pool rom fits state ok wireAt (grammar dir current) dir current rfl)
-  exact ofOperand (code.toFlatCode.preflight entry ram h input scan pool rom fields state ok
+    exact ofControl (reader.preflight code.headers entry ram h stack apart input active
+      rom fits state ok wireAt (grammar dir current) dir current rfl)
+  exact ofOperand (code.toFlatCode.preflight entry ram h input scan rom fields state ok
     wireAt apart nonnull loop branch calls)
 
 theorem Code.step (code : Code text bytes addr start)
     (entry : Ready s v (ptr start)) (ram : Covers s m domain)
     (h : Caller domain v pc p len) (input : OperandReader (v 12) p len m (Native.rangeBytes wire pos len))
-    (scan : v 11 = 1) (pool : d ≠ 0) (rom : Constants domain v addr bytes m)
+    (scan : v 11 = 1) (rom : Constants domain v addr bytes m)
     (fields : Bank.Bindings domain v m d dir.cursorBanks)
     (state : ScanState v m ⟨pos, len, fs⟩) (ok : Native.Scan.Valid wire.length ⟨pos, len, fs⟩)
-    (apart : v 12+472 ≤ v 2-256 ∨ v 2 ≤ v 12)
+    (apart : v 12+472 ≤ v 2-288 ∨ v 2 ≤ v 12)
     (stack : Stack domain v) (fits : len < 2^32) (nonnull : p ≠ 0)
-    (ordinals : Ordinals v) (mapped : Mapped domain 1 (v 10+72))
+    (ordinals : Ordinals v) (mapped : Mapped domain 1 (v 10+64))
     (calls : ∀ b bs, Native.rangeBytes wire pos len = b::bs → isCall b →
       CallData domain v m start p len d b bs dir current) :
     Reply text domain s v pc m wire ((grammar dir current).step wire ⟨pos, len, fs⟩) := by
@@ -115,7 +109,7 @@ theorem Code.step (code : Code text bytes addr start)
       exact cont
   | cons b bs =>
     rw [wireAt] at input
-    exact code.header entry ram h input scan pool rom fields state ok wireAt apart stack fits
+    exact code.header entry ram h input scan rom fields state ok wireAt apart stack fits
       nonnull ordinals mapped (calls b bs wireAt)
 
 end Preflight

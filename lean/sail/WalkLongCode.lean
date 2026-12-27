@@ -1,3 +1,4 @@
+import WalkLongModel
 import WalkSliceScan
 import WalkPolicySwitch
 
@@ -17,15 +18,15 @@ namespace LongSlice
 open Slice
 
 def arguments (op : Alu) (w : Registers) :=
-  put (put (put w 10 (op.plus (w 11) 0)) 12 (op.plus (w 2) 24)) 11 (op.plus (w 13) 0)
+  put (put (put w 10 (op.plus (w 11) 0)) 12 (op.plus (w 2) 56)) 11 (op.plus (w 13) 0)
 
 structure Entry (code : List Insn) (start site : Nat) : Prop where
-  mode : ∀ w, runSegment code rv 1 (start+286) w =
-    if w 14 = 0 then .tail (address (start+445)) w else .tail (address (start+287)) w
-  setup : ∀ op w, runSegment code op 5 (start+287) w =
-    runSegment code op 2 (start+290) (arguments op w)
-  call : Replay.callTarget code (start+290) = some (address site)
-  back : ∀ w, runSegment code rv 1 (start+292) w = .tail (address (start+545)) w
+  mode : ∀ w, runSegment code rv 1 (start+235) w =
+    if w 14 = 0 then .tail (address (start+358)) w else .tail (address (start+236)) w
+  setup : ∀ op w, runSegment code op 5 (start+236) w =
+    runSegment code op 2 (start+239) (arguments op w)
+  call : Replay.callTarget code (start+239) = some (address site)
+  back : ∀ w, runSegment code rv 1 (start+241) w = .tail (address (start+437)) w
 
 def unpack (op : Alu) (w : Registers) :=
   let masked := op.mask (w 12) (2^64-65)
@@ -63,9 +64,6 @@ def fields (op : Alu) (w : Registers) (ptr f x b d : Nat) :=
   let delta := op.plus (w 9) (2^64-23)
   let t := put (put (put (put w 10 ptr) 9 delta) 11 (op.plus 0 1)) 12 (op.ltU delta 1)
   put (put (put (put t 13 f) 14 x) 15 b) 10 d
-
-def upper (op : Alu) (f x : Nat) := op.join (op.left f 16) (op.left x 8)
-def lower (op : Alu) (b : Nat) := op.right (op.left b 62) 54
 
 def decode (op : Alu) (w : Registers) :=
   let hi := upper op (w 13) (w 14)

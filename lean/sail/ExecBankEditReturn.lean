@@ -18,21 +18,21 @@ variable {text : List Nat} {domain : Nat → Prop} {s back : Cpu} {m a z : RAM} 
 variable {store fwd : Nat} {ok : Bool}
 
 structure EditReturnCode (code : List Insn) (start : Nat) : Prop where
-  replace : ∀ op w, runSegment code op 1 (start+360) w = .tail (address (start+53)) w
-  front : ∀ op w, runSegment code op 1 (start+422) w =
-    if w 10 = 0 then .tail (address (start+53)) w else .tail (address (start+423)) w
-  commit : ∀ op w, runSegment code op 5 (start+423) w =
+  replace : ∀ op w, runSegment code op 1 (start+67) w = .tail (address (start+72)) w
+  front : ∀ op w, runSegment code op 1 (start+394) w =
+    if w 10 = 0 then .tail (address (start+72)) w else .tail (address (start+395)) w
+  commit : ∀ op w, runSegment code op 5 (start+395) w =
     .read 4 (op.plus (w 9) 12) fun count =>
       let t := put w 10 (op.signed 32 count)
       let t := put t 10 (op.plus (t 10) 1)
       .write 4 (op.plus (w 9) 12) (op.low (t 10))
-        (.tail (address (start+53)) (put t 10 (op.plus 0 1)))
+        (.tail (address (start+72)) (put t 10 (op.plus 0 1)))
 
 theorem EditReturnCode.replaceDone (code : EditReturnCode (loadLinked text 0) start)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (call : EditCall text domain s v u pc store (start+360) m pool row fwd ptr len)
-    (result : Batch.CallResult text domain back u (start+360) a ok)
-    (same : ∀ i, base v+40 ≤ i → i < v 2 → a i = m i) :
+    (call : EditCall text domain s v u pc store (start+67) m pool row fwd ptr len)
+    (result : Batch.CallResult text domain back u (start+67) a ok)
+    (same : ∀ i, base v+32 ≤ i → i < v 2 → a i = m i) :
     PolicyOp.Answer text domain back v pc a ok := by
   obtain ⟨_, t, held, status, hit⟩ := result
   exact (call.toFrame.keep held same).answer layout image
@@ -40,9 +40,9 @@ theorem EditReturnCode.replaceDone (code : EditReturnCode (loadLinked text 0) st
 
 theorem EditReturnCode.frontFailed (code : EditReturnCode (loadLinked text 0) start)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (call : EditCall text domain s v u pc store (start+422) m pool row fwd ptr len)
-    (result : Batch.CallResult text domain back u (start+422) a false)
-    (same : ∀ i, base v+40 ≤ i → i < v 2 → a i = m i) :
+    (call : EditCall text domain s v u pc store (start+394) m pool row fwd ptr len)
+    (result : Batch.CallResult text domain back u (start+394) a false)
+    (same : ∀ i, base v+32 ≤ i → i < v 2 → a i = m i) :
     PolicyOp.Answer text domain back v pc a false := by
   obtain ⟨_, t, held, status, hit⟩ := result
   have step := code.front rv t
@@ -51,9 +51,9 @@ theorem EditReturnCode.frontFailed (code : EditReturnCode (loadLinked text 0) st
 
 theorem EditReturnCode.frontDone (code : EditReturnCode (loadLinked text 0) start)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (call : EditCall text domain s v u pc store (start+422) m pool row fwd ptr len)
-    (result : Batch.CallResult text domain back u (start+422) a true)
-    (same : ∀ i, base v+40 ≤ i → i < v 2 → a i = m i)
+    (call : EditCall text domain s v u pc store (start+394) m pool row fwd ptr len)
+    (descriptor : u 9 = row) (result : Batch.CallResult text domain back u (start+394) a true)
+    (same : ∀ i, base v+32 ≤ i → i < v 2 → a i = m i)
     (data : SourceOp.Row domain m row arena b first count) (sep : v 2 ≤ row)
     (saved : readLE a 4 (row+12) = count) :
     PolicyOp.Answer text domain back v pc (PushOp.increment a row count) true := by
@@ -64,9 +64,9 @@ theorem EditReturnCode.frontDone (code : EditReturnCode (loadLinked text 0) star
   rw [if_neg (show t 10 ≠ 0 by rw [status]; decide)] at step
   have next := hit.then_tail image (by decide) step
   let r := put (put (put t 10 count) 10 (count+1)) 10 1
-  have done : Link.AtPC text domain back (f+1+5) (start+53) r (PushOp.increment a row count) := by
+  have done : Link.AtPC text domain back (f+1+5) (start+72) r (PushOp.increment a row count) := by
     apply next.then_segment image (by decide)
-    rw [code.commit, held 9 rfl, call.descriptor, show rv.plus row 12 = row+12 from Nat.mod_eq_of_lt (by omega)]
+    rw [code.commit, held 9 rfl, descriptor, show rv.plus row 12 = row+12 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun i lo hi => data.mapped i (by omega) (by omega)) saved ?_
     dsimp only
     rw [show rv.signed 32 count = count from if_pos (by omega),

@@ -19,7 +19,7 @@ variable {work : CSource.Charge.Work} {op : UInt8}
 
 private theorem AmountCode.readHigh (code : AmountCode (loadLinked text 0) policy)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+116) w m)
+    (hit : Link.AtPC text domain s fuel (policy+96) w m)
     (frame : Frame domain v w pc m) (ptr : w 11 = table) (kindEq : w 18 = kind.toNat)
     (len : w 13 = xs.length+1) (span : Pair.Span domain v m 16 p (xs ++ [top]))
     (bound : xs.length ≤ 4) :
@@ -39,7 +39,7 @@ private theorem AmountCode.readHigh (code : AmountCode (loadLinked text 0) polic
     omega
   let t := put (put (put (put w 12 p) 14 stop) 10 top.toNat) 15 (rv.mask top.toNat 127)
   have step : Link.AtPC text domain s (fuel+5)
-      (if top.toNat%128 = 0 then policy+765 else policy+121) t m := by
+      (if top.toNat%128 = 0 then policy+622 else policy+101) t m := by
     apply hit.then_segment image (by decide)
     rw [code.high, frame.sp, show rv.plus (base v) 16 = base v+16 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun k lo hi => frame.stack.mapped k (by omega) (by omega))
@@ -48,8 +48,8 @@ private theorem AmountCode.readHigh (code : AmountCode (loadLinked text 0) polic
     rw [show rv.plus (rv.plus p (w 13)) (2^64-1) = _ from addr]
     obtain ⟨mapped, byte⟩ := ScriptDecode.lastByte span.value
     refine Link.Reaches.load mapped byte ?_
-    change Link.Reaches _ (if rv.mask top.toNat 127 = 0 then .tail (address (policy+765)) t
-      else .tail (address (policy+121)) t) _ _
+    change Link.Reaches _ (if rv.mask top.toNat 127 = 0 then .tail (address (policy+622)) t
+      else .tail (address (policy+101)) t) _ _
     rw [(digit.mask top).2.2.1, UInt8.toNat_mod, show (128 : UInt8).toNat = 128 from rfl]
     split <;> exact Link.Reaches.tail _ _ _ _
   have live : Frame domain v t pc m := by
@@ -64,7 +64,7 @@ private theorem AmountCode.readHigh (code : AmountCode (loadLinked text 0) polic
 
 private theorem AmountCode.readTable (code : AmountCode (loadLinked text 0) policy)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+114) w m)
+    (hit : Link.AtPC text domain s fuel (policy+94) w m)
     (active : Active domain v w pc m) (machine : VerifyMachine domain v m work)
     (span : Pair.Span domain v m 16 p xs)
     (env : readLE m 8 (v 10+8) = table) (kindEq : w 18 = kind.toNat)
@@ -72,7 +72,7 @@ private theorem AmountCode.readTable (code : AmountCode (loadLinked text 0) poli
     AmountResult text domain s v pc policy table kind m (PolicyNumber.timelockAmount xs) := by
   let t := put w 11 table
   have step : Link.AtPC text domain s (fuel+2)
-      (if xs.length = 0 then policy+677 else policy+116) t m := by
+      (if xs.length = 0 then policy+574 else policy+96) t m := by
     apply hit.then_segment image (by decide)
     rw [code.table, active.machine, show rv.plus (v 10) 8 = v 10+8 from
       Nat.mod_eq_of_lt (by have := machine.room; omega)]
@@ -94,26 +94,26 @@ private theorem AmountCode.readTable (code : AmountCode (loadLinked text 0) poli
 
 theorem AmountCode.run (code : AmountCode (loadLinked text 0) policy)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+111) w m)
+    (hit : Link.AtPC text domain s fuel (policy+91) w m)
     (active : Active domain v w pc m) (machine : VerifyMachine domain v m work)
     (span : Pair.Span domain v m 16 p xs)
     (env : readLE m 8 (v 10+8) = table) (kind : v 12 = op.toNat) :
     match PolicyNumber.timelockAmount xs with
     | none => Answer text domain s v pc m false
     | some amount => ∃ n u, Frame domain v u pc m ∧ u 11 = table ∧ u 12 = amount ∧
-        u 18 = op.toNat ∧ Link.AtPC text domain s n (policy+812) u m := by
+        u 18 = op.toNat ∧ Link.AtPC text domain s n (policy+669) u m := by
   change AmountResult text domain s v pc policy table op m (PolicyNumber.timelockAmount xs)
   have topPtr := active.stack.top
   have fits := active.stack.fits 2
   let t := put (put w 13 xs.length) 10 5
   have step : Link.AtPC text domain s (fuel+3)
-      (if 5 < xs.length then policy+987 else policy+114) t m := by
+      (if 5 < xs.length then policy+854 else policy+94) t m := by
     apply hit.then_segment image (by decide)
     rw [code.width, active.sp, show rv.plus (base v) 24 = base v+24 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun k lo hi => active.stack.mapped k (by omega) (by omega))
       span.size ?_
-    change Link.Reaches _ (if 5 < xs.length then .tail (address (policy+987)) t
-      else .tail (address (policy+114)) t) _ _
+    change Link.Reaches _ (if 5 < xs.length then .tail (address (policy+854)) t
+      else .tail (address (policy+94)) t) _ _
     split <;> exact Link.Reaches.tail _ _ _ _
   have live : Active domain v t pc m :=
     ⟨(active.toFrame.put 13 _ (by decide)).put 10 _ (by decide),

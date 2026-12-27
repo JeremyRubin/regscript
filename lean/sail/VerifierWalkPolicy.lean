@@ -10,8 +10,8 @@ open Verifier
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem policy_sites : WalkBatch.PolicySites text rodata dataAddress walkStart
-    (walkStart+679) baseSite.byte policyCompact baseSite.take := by
-  refine ⟨policy_scan, walk_scan_exit, ⟨?_, by decide +kernel⟩, ?_, ?_,
+    (walkStart+774) baseSite.byte policyCompact baseSite.take := by
+  refine ⟨policy_scan, walk_scan_exit,
     ⟨?_, by decide +kernel⟩, WalkBatch.policyReturn_jump walk_scan_exit ?_,
     ⟨?_, by decide +kernel⟩, WalkBatch.policyReturn_jump walk_scan_exit ?_⟩
   all_goals first | (intro op w; rfl) | (intro w; rfl)
@@ -19,7 +19,7 @@ theorem policy_sites : WalkBatch.PolicySites text rodata dataAddress walkStart
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem walk_effect :
-    WalkBatch.Effect.Scanner text rodata dataAddress walkStart (walkStart+679)
+    WalkBatch.Effect.Scanner text rodata dataAddress walkStart (walkStart+774)
       baseSite.byte policyCompact baseSite.take batchId := by
   refine ⟨policy_sites, walk_batch_branch, ⟨?_, ?_⟩, ?_⟩
   · intro op w; rfl
@@ -29,14 +29,7 @@ theorem walk_effect :
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem ordinary_kind : WalkBatch.Selector.Code code walkStart baseSite.byte (walkStart+168) 23 := by
-  refine ⟨?_, by decide +kernel, ?_⟩
-  · intro op w; rfl
-  · intro w; rfl
-
-set_option maxRecDepth 65536 in
-set_option maxHeartbeats 8000000 in
-theorem packed_kind : WalkBatch.Selector.Code code walkStart baseSite.byte (walkStart+270) 8 := by
+theorem packed_kind : WalkBatch.Selector.Code code walkStart baseSite.byte (walkStart+217) 40 := by
   refine ⟨?_, by decide +kernel, ?_⟩
   · intro op w; rfl
   · intro w; rfl

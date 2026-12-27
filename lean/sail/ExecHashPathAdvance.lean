@@ -13,16 +13,16 @@ variable {domain : Nat → Prop} {v w t u : Registers} {s : Cpu} {m a z : RAM}
   {text : List Nat} {pc start fuel index width size depth h : Nat}
 
 def pathPublish (v : Registers) (m : RAM) (size : Nat) :=
-  storeLE (storeLE m 8 (base v+104) (base v+32)) 8 (base v+112) size
+  storeLE (storeLE m 8 (base v+120) (base v+48)) 8 (base v+128) size
 
-theorem pathPublish.keep {j : Nat} (away : j < base v+104 ∨ base v+120 ≤ j) :
+theorem pathPublish.keep {j : Nat} (away : j < base v+120 ∨ base v+136 ≤ j) :
     pathPublish v m size j = m j := by
   unfold pathPublish
   rw [store_outside _ _ _ _ _ (by omega), store_outside _ _ _ _ _ (by omega)]
 
 theorem pathPublish.words (stack : Stack domain v pc) (bound : size ≤ 32) (m : RAM) :
-    readLE (pathPublish v m size) 8 (base v+104) = base v+32 ∧
-    readLE (pathPublish v m size) 8 (base v+112) = size := by
+    readLE (pathPublish v m size) 8 (base v+120) = base v+48 ∧
+    readLE (pathPublish v m size) 8 (base v+128) = size := by
   have := stack.top
   have := stack.fits 2
   unfold pathPublish
@@ -30,10 +30,10 @@ theorem pathPublish.words (stack : Stack domain v pc) (bound : size ≤ 32) (m :
     read_store _ _ _ _ (by omega)⟩
 
 theorem PathLoopCode.next (code : PathLoopCode (loadLinked text 0) start)
-    (image : Link.Image text) (ready : Ready s w (ptr (start+469))) (cover : Covers s m domain)
+    (image : Link.Image text) (ready : Ready s w (ptr (start+418))) (cover : Covers s m domain)
     (live : PathLevel domain v w pc m index width size depth h) (bound : h ≤ 127) :
     ∃ t, PathLevel domain v t pc (pathPublish v m size) index width size depth (h+1) ∧
-      Link.AtPC text domain s 4 (if h+1 ≠ depth+1 then start+426 else start+473)
+      Link.AtPC text domain s 4 (if h+1 ≠ depth+1 then start+376 else start+422)
         t (pathPublish v m size) := by
   have := live.stack.top
   have := live.stack.fits 2
@@ -45,17 +45,17 @@ theorem PathLoopCode.next (code : PathLoopCode (loadLinked text 0) start)
   apply image.segment (by decide) ready cover
   rw [code.advance,live.height,live.sp,live.current,live.len,live.stop,
     show rv.plus h 1 = h+1 from Nat.mod_eq_of_lt (by omega),
-    show rv.plus (base v) 104 = base v+104 from Nat.mod_eq_of_lt (by omega),
-    show rv.plus (base v) 112 = base v+112 from Nat.mod_eq_of_lt (by omega)]
+    show rv.plus (base v) 120 = base v+120 from Nat.mod_eq_of_lt (by omega),
+    show rv.plus (base v) 128 = base v+128 from Nat.mod_eq_of_lt (by omega)]
   iterate 2 refine Link.Reaches.store rfl ?_
   change Link.Reaches _ (if h+1 ≠ depth+1 then _ else _) _ _
   split <;> exact Link.Reaches.tail _ _ _ _
 
 theorem PathLoopCode.afterLeaf (code : PathLoopCode (loadLinked text 0) start)
-    (image : Link.Image text) (ready : Ready s w (ptr (start+498))) (cover : Covers s m domain)
-    (live : PathLive domain v w pc m index width size depth) (cur : w 22 = base v+32) :
+    (image : Link.Image text) (ready : Ready s w (ptr (start+447))) (cover : Covers s m domain)
+    (live : PathLive domain v w pc m index width size depth) (cur : w 22 = base v+48) :
     PathLive domain v w pc (pathPublish v m size) index width size depth ∧
-      Link.AtPC text domain s 3 (if depth ≠ 0 then start+417 else start+501)
+      Link.AtPC text domain s 3 (if depth ≠ 0 then start+367 else start+450)
         w (pathPublish v m size) := by
   have := live.stack.top
   have := live.stack.fits 2
@@ -63,8 +63,8 @@ theorem PathLoopCode.afterLeaf (code : PathLoopCode (loadLinked text 0) start)
     live.machine,live.dst,live.len,live.idx,live.levels,live.high⟩, ?_⟩
   apply image.segment (by decide) ready cover
   rw [code.leaf,live.sp,cur,live.len,live.levels,
-    show rv.plus (base v) 104 = base v+104 from Nat.mod_eq_of_lt (by omega),
-    show rv.plus (base v) 112 = base v+112 from Nat.mod_eq_of_lt (by omega)]
+    show rv.plus (base v) 120 = base v+120 from Nat.mod_eq_of_lt (by omega),
+    show rv.plus (base v) 128 = base v+128 from Nat.mod_eq_of_lt (by omega)]
   iterate 2 refine Link.Reaches.store rfl ?_
   split <;> exact Link.Reaches.tail _ _ _ _
 

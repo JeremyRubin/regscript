@@ -24,18 +24,18 @@ def ArithReady (e : Main) (k : Scope) (pos : Nat) (rest : Bytes)
     (policy : Nat) (b kind : UInt8) (x y : UInt64) :=
   ∃ h t m u fuel,
     WalkCaller e.domain e.v w t e.caller e.pc h e.site e.owner ∧
-    PackedCall e.domain w t (e.site+214) (e.start+538) b kind h ∧
+    PackedCall e.domain w t (e.site+214) (e.start+357) b kind h ∧
     WalkSpills e.v m h ∧ ReadStep e.v m z ∧
     ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length e.addr e.bytes
       work calls (k.reader e.activation e.dir pos rest) e.activation.stack ∧
-    PolicyOp.Frame e.domain t u (e.start+538) m ∧
+    PolicyOp.Frame e.domain t u (e.start+357) m ∧
     PolicyOp.VerifyMachine e.domain t m work ∧ u 8 = t 10 ∧ u 9 = t 13 ∧ u 18 = t 12 ∧
-    u 20 = x.toNat ∧ u 19 = y.toNat ∧ Link.AtPC e.text e.domain s fuel (policy+1023) u m
+    u 20 = x.toNat ∧ u 10 = y.toNat ∧ Link.AtPC e.text e.domain s fuel (policy+825) u m
 
 theorem Paid.arithRead {site : BatchId.Site} {take reader : Nat}
     (paid : Paid e (invariant e (Cells e lengths storage)) k pos b (kind::l::r::rest)
       st s a z work calls cursor w)
-    (origin : e.addr = 0x1b078)
+    (origin : e.addr = 0x19188)
     (code : ControlCode e.text e.bytes e.addr e.site e.start site policy take reader)
     (dispatch : MoveCode e.text e.start byte policy)
     (linked : PolicyOp.Arith.InputCode e.text e.bytes e.addr policy byte source)
@@ -46,8 +46,8 @@ theorem Paid.arithRead {site : BatchId.Site} {take reader : Nat}
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ e.workspace)
-    (endPtr : e.workspace+(4080+15*e.width) < 2^64)
-    (rom : 0x1b3cc ≤ 0x1b078+e.bytes.length)
+    (endPtr : e.workspace+(3080+15*e.width) < 2^64)
+    (rom : 0x194dc ≤ 0x19188+e.bytes.length)
     (family : b.toNat / 16 = 11) (simple : PolicyOp.Arith.Simple kind) :
     match number st k.ids.head? l, number st k.ids.head? r with
     | some x, some y => ArithReady e k (pos+1+3) rest s w z (Batch.unitCost work)
@@ -60,8 +60,7 @@ theorem Paid.arithRead {site : BatchId.Site} {take reader : Nat}
   obtain ⟨abi, input⟩ := step.call.active step.args ctrl.entry step.state.driver
   rw [tail] at input
   obtain ⟨h, same, data, selected⟩ := dispatch.readKind step.hit abi input family
-    (by unfold poolBase; omega)
-  have route : PackedPolicy.target kind = 564 := by
+  have route : PackedPolicy.target kind = 466 := by
     rcases simple with rfl | rfl | rfl | rfl <;> decide +kernel
   rw [route] at selected
   obtain ⟨_, t, call, hit⟩ := dispatch.transfer selected abi step.call.execute
@@ -89,9 +88,9 @@ theorem Paid.arithRead {site : BatchId.Site} {take reader : Nat}
     (paid.data.2.resolveSpan ctrl move access space arena gap endPtr rom
       (writes.range.trans paid.writes.control.range) ordinal sp rd target state (by decide))
   have held := pairScratch sp rd scratch
-  have reject (failed : PolicyOp.Answer e.text e.domain s t (e.start+538) m false) :
+  have reject (failed : PolicyOp.Answer e.text e.domain s t (e.start+357) m false) :
       FailedRange e.text e.domain s e.v e.caller e.pc z e.site e.owner := by
-    have status := saved.verifyStatus code.effect held.spills failed
+    have status := saved.packedPolicyStatus code.effect held.spills failed
     exact ⟨_, held.range.trans writes.range,
       (status.failed code.finish.status code.finish.image (by decide) (by decide)).free
         code.finish.status code.finish.exit code.finish.image⟩

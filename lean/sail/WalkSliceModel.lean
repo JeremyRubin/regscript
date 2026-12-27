@@ -1,10 +1,9 @@
-import WalkSliceCode
+import WalkOperandFields
+import RegScript.ReleaseSliceFields
 
 /-! The short SLICE encoding is minimal when the explicit width
   differs from the inferred one, or no width code is present. -/
 namespace RegScript.RV64.SailProof.WalkBatch
-
-open BatchId Verifier
 
 noncomputable section
 
@@ -61,6 +60,20 @@ theorem checkWidth_eq {k d : Nat} (small : k < 4) (bound : d < 256) :
   (show ∀ i : Fin 4, ∀ j : Fin 256,
       checkWidth i.val j.val (width i.val j.val) = if valid i.val j.val then 1 else 0 by
       decide +kernel) ⟨k, small⟩ ⟨d, bound⟩
+
+theorem byte_width (f b : UInt8) (bytes : 128 ≤ f.toNat) :
+    rv.plus b.toNat 0 = usual f b := by
+  rw [usual, ReleaseSliceFields.inferred, if_pos bytes]
+  exact Nat.mod_eq_of_lt (by have := b.toNat_lt; omega)
+
+theorem bit_width (f b : UInt8) (bits : ¬ 128 ≤ f.toNat) (nonzero : b.toNat ≠ 0) :
+    rv.right (rv.plus b.toNat 7) 3 = usual f b := by
+  have := b.toNat_lt
+  rw [usual, ReleaseSliceFields.inferred, if_neg bits,
+    show rv.plus b.toNat 7 = b.toNat+7 from Nat.mod_eq_of_lt (by omega)]
+  change (b.toNat+7) >>> 3 = max 1 ((b.toNat+7)/8)
+  rw [Nat.shiftRight_eq_div_pow]
+  omega
 
 end Slice
 

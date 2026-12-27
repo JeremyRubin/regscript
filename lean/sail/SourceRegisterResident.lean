@@ -15,11 +15,11 @@ variable {domain : Nat → Prop} {v w t u : Registers} {s : Cpu} {m a : RAM}
 variable {workspace index width dirty shadow : Nat}
 
 theorem RegisterCode.compareLength (code : RegisterCode (loadLinked text 0) source)
-    (image : Link.Image text) (entry : Link.AtPC text domain s fuel (source+36) w m)
+    (image : Link.Image text) (entry : Link.AtPC text domain s fuel (source+53) w m)
     (fields : LengthFields v w workspace width sel) (small : sel.toNat < 15)
     (data : Workspace domain m (v 10) workspace width)
-    (size : readLE m 2 (workspace+2016+2 * sel.toNat) = len) :
-    Link.AtPC text domain s (fuel+8) (if len ≤ width then source+59 else source+44)
+    (size : readLE m 2 (workspace+1036+2 * sel.toNat) = len) :
+    Link.AtPC text domain s (fuel+8) (if len ≤ width then source+71 else source+61)
       (dataRegs rv w len) m := by
   have := data.bound
   apply entry.then_segment image (by decide)
@@ -31,10 +31,10 @@ theorem RegisterCode.compareLength (code : RegisterCode (loadLinked text 0) sour
   split <;> exact Link.Reaches.tail _ _ _ _
 
 theorem RegisterCode.resident (code : RegisterCode (loadLinked text 0) source)
-    (image : Link.Image text) (entry : Link.AtPC text domain s fuel (source+31) w m)
+    (image : Link.Image text) (entry : Link.AtPC text domain s fuel (source+48) w m)
     (abi : Args v pc sel) (fields : Fields v w sel) (small : sel.toNat < 15)
     (data : Workspace domain m (v 10) workspace width)
-    (size : readLE m 2 (workspace+2016+2 * sel.toNat) = len) (fits : len ≤ width) :
+    (size : readLE m 2 (workspace+1036+2 * sel.toNat) = len) (fits : len ≤ width) :
     Back text domain s v pc 1 (output v (CellWrite.residentPtr workspace width sel.toNat) len m) := by
   obtain ⟨r, ready, hit⟩ := code.cell image entry abi fields small data
   have next := code.compareLength image hit ready small data size

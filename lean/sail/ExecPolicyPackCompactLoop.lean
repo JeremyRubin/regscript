@@ -19,7 +19,7 @@ def Encoded (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
     (pc policy : Nat) (m : RAM) (out : Bytes) :=
   ∃ k t z, Active domain v t pc z ∧ t 13 = out.length ∧
     (∀ i, i < base v+560 ∨ base v+569 ≤ i → z i = m i) ∧
-    SourceOp.Borrow domain z (base v+560) out ∧ Link.AtPC text domain s k (policy+983) t z
+    SourceOp.Borrow domain z (base v+560) out ∧ Link.AtPC text domain s k (policy+850) t z
 
 private structure Cursor (domain : Nat → Prop) (v w : Registers) (pc : Nat) (m : RAM)
     (width j n : Nat) : Prop extends Active domain v w pc m where
@@ -29,11 +29,11 @@ private structure Cursor (domain : Nat → Prop) (v w : Registers) (pc : Nat) (m
   high : w 10 = n >>> (8*j)
 
 private theorem Code.digitStep (code : Code (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+979) w m)
+    (hit : Link.AtPC text domain s fuel (policy+846) w m)
     (cur : Cursor domain v w pc m width j n) (before : j < width) (small : width ≤ 8) :
     let a := storeLE m 1 (base v+561+j) ((n >>> (8*j))%256)
     ∃ u, Cursor domain v u pc a width (j+1) n ∧ Link.AtPC text domain s (fuel+4)
-      (if j+1 ≠ width then policy+979 else policy+983) u a := by
+      (if j+1 ≠ width then policy+846 else policy+850) u a := by
   have := cur.stack.top
   have := cur.stack.fits 2
   have inc : digit rv w 11 = base v+561+(j+1) := by
@@ -60,12 +60,12 @@ private theorem Code.digitStep (code : Code (loadLinked text 0) policy) (image :
   exact Link.Reaches.tail _ _ _ _
 
 private theorem Code.digits (code : Code (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+979) w m)
+    (hit : Link.AtPC text domain s fuel (policy+846) w m)
     (cur : Cursor domain v w pc m width j n) (remaining : j+k+1 = width) (small : width ≤ 8) :
     ∃ f t a, Active domain v t pc a ∧ t 13 = width+1 ∧
       (∀ i, i < base v+561+j ∨ base v+561+width ≤ i → a i = m i) ∧
       (∀ l, j ≤ l → l < width → readLE a 1 (base v+561+l) = (n >>> (8*l))%256) ∧
-      Link.AtPC text domain s f (policy+983) t a := by
+      Link.AtPC text domain s f (policy+850) t a := by
   induction k generalizing j fuel w m with
   | zero =>
     obtain ⟨u, live, next⟩ := code.digitStep image hit cur (by omega) small
@@ -90,7 +90,7 @@ private theorem Code.digits (code : Code (loadLinked text 0) policy) (image : Li
     exact bytes l (by omega) hi
 
 theorem Code.write (code : Code (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+975) w m) (active : Active domain v w pc m)
+    (hit : Link.AtPC text domain s fuel (policy+842) w m) (active : Active domain v w pc m)
     {tag : UInt8} (size : w 13 = width+1) (first : rv.byte (w 11) = tag.toNat)
     (word : w 10 = n) (pos : 0 < width) (small : width ≤ 8) :
     Encoded text domain s v pc policy m (tag :: (VM.bigEndian n width).reverse) := by
@@ -98,7 +98,7 @@ theorem Code.write (code : Code (loadLinked text 0) policy) (image : Link.Image 
   have := active.stack.fits 2
   let a := storeLE m 1 (base v+560) tag.toNat
   let u := bounds rv w
-  have start : Link.AtPC text domain s (fuel+4) (policy+979) u a := by
+  have start : Link.AtPC text domain s (fuel+4) (policy+846) u a := by
     apply hit.then_segment image (by decide)
     rw [code.tag, active.sp, show rv.plus (base v) 560 = base v+560 from Nat.mod_eq_of_lt (by omega)]
     exact Link.Reaches.store first (.tail _ _ _ _)

@@ -13,10 +13,8 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem policy_load32_writer : PolicyOp.Load32.Writer code 6361 := by
+theorem policy_load32_writer : PolicyOp.Load32.Writer code 4778 := by
   intro w
-  unfold PolicyOp.Arith.diffRegs
-  rw [put_same (rfl : w 10 = w 10)]
   rfl
 
 end

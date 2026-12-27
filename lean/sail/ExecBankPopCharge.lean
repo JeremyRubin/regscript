@@ -17,12 +17,12 @@ variable {domain : Nat → Prop} {v w : Registers} {s : Cpu} {m : RAM}
   {text : List Nat} {pc start fuel p n writer : Nat} {work : Work} {xs : Bytes}
 
 private theorem Code.cost (code : Code (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+216) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+278) w m)
     (ready : Ready domain v w pc m p xs.length) (data : PolicyOp.VerifyMachine domain v m work)
     (amount : units rv xs.length = VM.units xs.length) :
     ∃ t, Ready domain v t pc m p xs.length ∧ t 12 = work.remaining.toNat ∧
       t 11 = VM.units xs.length ∧ Link.AtPC text domain s (fuel+4)
-        (if work.remaining.toNat < VM.units xs.length then start+52 else start+220) t m := by
+        (if work.remaining.toNat < VM.units xs.length then start+71 else start+282) t m := by
   have := data.room
   have value (alu : Alu) (left : Nat) :
       tested alu w left 11 = units alu (w 14) ∧ tested alu w left 12 = left := ⟨rfl,rfl⟩
@@ -43,11 +43,11 @@ private theorem Code.cost (code : Code (loadLinked text 0) start)
   split <;> exact Link.Reaches.tail _ _ _ _
 
 private theorem Code.debit (code : Code (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+220) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+282) w m)
     (ready : Ready domain v w pc m p n) (data : PolicyOp.VerifyMachine domain v m work)
     (left : w 12 = work.remaining.toNat) (cost : w 11 = VM.units n)
     (enough : VM.units n ≤ work.remaining.toNat) :
-    Link.AtPC text domain s (fuel+8) (start+228) (paid rv w work.spent.toNat p)
+    Link.AtPC text domain s (fuel+8) (start+290) (paid rv w work.spent.toNat p)
       (receipt v m (bodyCost work (VM.units n))) := by
   have := data.room
   have := ready.stack.top
@@ -56,7 +56,7 @@ private theorem Code.debit (code : Code (loadLinked text 0) start)
   rw [code.pay, ready.machine, ready.sp,
     show rv.plus (v 10) 16 = v 10+16 from Nat.mod_eq_of_lt (by omega),
     show rv.plus (v 10) 20 = v 10+20 from Nat.mod_eq_of_lt (by omega),
-    show rv.plus (base v) 16 = base v+16 from Nat.mod_eq_of_lt (by omega),
+    show rv.plus (base v) 8 = base v+8 from Nat.mod_eq_of_lt (by omega),
     left, cost]
   refine Link.Reaches.load (fun i lo hi => data.mapped i (by omega) (by omega)) data.spent ?_
   refine Link.Reaches.load (fun i lo hi => ready.stack.mapped i (by omega) (by omega)) ready.pointer ?_
@@ -65,7 +65,7 @@ private theorem Code.debit (code : Code (loadLinked text 0) start)
 
 theorem Code.charge (code : Code (loadLinked text 0) start)
     (layout : Layout (loadLinked text 0) start) (write : WriteCode (loadLinked text 0) start writer)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+216) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+278) w m)
     (ready : Ready domain v w pc m p xs.length) (data : PolicyOp.VerifyMachine domain v m work)
     (value : SourceOp.Borrow domain m p xs) (clear : SourceOp.MeterClear (v 10) p xs.length) :
     if VM.units xs.length ≤ work.remaining.toNat then

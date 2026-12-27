@@ -50,7 +50,7 @@ def LoadedCall (text : List Nat) (domain : Nat → Prop) (v caller : Registers)
           (cur.afterArgs rest) fs live peak b first len
 
 theorem ArgPost.invoke
-    (post : ArgPost text domain l v (callee start t) (start+367) m workspace width
+    (post : ArgPost text domain l v (callee start t) (start+277) m workspace width
       (caller 11+cur.first) cur.len id arity work calls 0 rest answer s)
     (saved : WalkCaller domain v w t caller pc m site owner)
     (call : DirectCall v (callee start t) start b)
@@ -75,7 +75,7 @@ theorem ArgPost.invoke
   | none => exact held.failed code driver result
   | some final =>
     obtain ⟨next, fuel, r, total, finished, iter⟩ := result
-    have ready : Batch.InCall text domain s (callee start t) r (start+367) (poolBase v)
+    have ready : Batch.InCall text domain s (callee start t) r (start+277) (poolBase v)
         (row v id.toNat) a (l.start+97) := ⟨⟨fuel, iter.hit⟩, iter.live, iter.location⟩
     have updated := writes.executed call.writer entry space constants state finished
     refine ⟨next, total, finished.balance, finished.view, finished.fields, ?_⟩

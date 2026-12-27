@@ -77,7 +77,7 @@ theorem Visitor.returns (visit : Visitor v w) (entry : DequeCaller domain v call
     .inr (by omega), .inl (by omega)⟩, rfl, by omega, .inr (by omega)⟩
 
 theorem Visitor.select (visit : Visitor v w) (entry : DequeCaller domain v caller pc)
-    (space : v 2 ≤ w 2+80)
+    (space : v 2 ≤ w 2+112)
     (code : Batch.Execute (loadLinked text 0) l) (image : Link.Image text)
     (active : Batch.Active domain w backPC (poolBase v) t m) (id : t 10 = b.toNat)
     (hit : Link.AtPC text domain s fuel (l.start+14) t m)

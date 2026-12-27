@@ -38,10 +38,10 @@ private theorem lastByte {b : UInt8} {xs : List UInt8}
 
 private def Decoded (text : List Nat) (domain : Nat → Prop) (s : Cpu)
     (v : Registers) (pc policy : Nat) (m : RAM) (x : UInt64) :=
-  ∃ n t, Active domain v t pc m ∧ t 10 = x.toNat ∧ Link.AtPC text domain s n (policy+822) t m
+  ∃ n t, Active domain v t pc m ∧ t 10 = x.toNat ∧ Link.AtPC text domain s n (policy+679) t m
 
 private theorem decoded {x : UInt64} (h : Active domain v w pc m) (y : w 10 = x.toNat)
-    (done : Link.AtPC text domain s fuel (policy+822) w m) :
+    (done : Link.AtPC text domain s fuel (policy+679) w m) :
     Decoded text domain s v pc policy m x := ⟨_,_,h,y,done⟩
 
 private theorem prev {n : Nat} (pos : n ≠ 0) (fits : n < 2^64) :
@@ -51,12 +51,12 @@ private theorem prev {n : Nat} (pos : n ≠ 0) (fits : n < 2^64) :
 
 private theorem Code.step {b : UInt8}
     (code : Code (loadLinked text 0) policy take) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+81) w m)
+    (hit : Link.AtPC text domain s fuel (policy+61) w m)
     (ptr : w 12 = p) (bound : p < 2^64) (mapped : Mapped domain 1 p)
     (read : readLE m 1 p = b.toNat) :
     let u := advance rv w b.toNat
     Link.AtPC text domain s (fuel+5)
-      (if u 12 ≠ w 11 then policy+81 else policy+86) u m := by
+      (if u 12 ≠ w 11 then policy+61 else policy+66) u m := by
   let u := advance rv w b.toNat
   apply hit.then_segment image (by decide)
   rw [code.byte, ptr, show rv.plus p 0 = p from Nat.mod_eq_of_lt bound]
@@ -77,13 +77,13 @@ private theorem fields (op : Alu) (w : Registers) (n : Nat) :
 
 private theorem Code.advance {b : UInt8} {xs : List UInt8} {acc : Nat}
     (code : Code (loadLinked text 0) policy take) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+81) w m)
+    (hit : Link.AtPC text domain s fuel (policy+61) w m)
     (active : Active domain v w pc m) (span : SourceOp.Borrow domain m p (b::xs).reverse)
     (positive : p ≠ 0) (ptr : w 12 = p+xs.length)
     (word : w 10 = acc.toUInt64.toNat) :
     ∃ u, Active domain v u pc m ∧ u 12 = w 12-1 ∧ u 11 = w 11 ∧
       u 10 = (acc*256+b.toNat).toUInt64.toNat ∧ Link.AtPC text domain s (fuel+5)
-        (if u 12 ≠ w 11 then policy+81 else policy+86) u m := by
+        (if u 12 ≠ w 11 then policy+61 else policy+66) u m := by
     have := span.room
     rw [List.length_reverse, List.length_cons] at this
     obtain ⟨_, mapped, read⟩ := lastByte span
@@ -95,7 +95,7 @@ private theorem Code.advance {b : UInt8} {xs : List UInt8} {acc : Nat}
 
 private theorem Code.loop {b : UInt8} {xs : List UInt8} {acc : Nat}
     (code : Code (loadLinked text 0) policy take) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+81) w m)
+    (hit : Link.AtPC text domain s fuel (policy+61) w m)
     (active : Active domain v w pc m) (span : SourceOp.Borrow domain m p (b::xs).reverse)
     (positive : p ≠ 0) (stop : w 11 = p-1) (ptr : w 12 = p+xs.length)
     (word : w 10 = acc.toUInt64.toNat) :
@@ -108,7 +108,7 @@ private theorem Code.loop {b : UInt8} {xs : List UInt8} {acc : Nat}
     first
     | rw [List.length_nil] at ptr
       rw [if_neg (by omega)] at step
-      have done := step.then_tail image (k := 1) (v := u) (dest := policy+822)
+      have done := step.then_tail image (k := 1) (v := u) (dest := policy+679)
         (by decide) (code.jump u)
       exact decoded live value done
     | rename_i c cs ih
@@ -117,24 +117,24 @@ private theorem Code.loop {b : UInt8} {xs : List UInt8} {acc : Nat}
       exact ih step live rest (same.trans stop) (by omega) value
 
 private theorem Code.beginLoop (code : Code (loadLinked text 0) policy take) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+75) w m)
+    (hit : Link.AtPC text domain s fuel (policy+55) w m)
     (active : Active domain v w pc m) (positive : p ≠ 0)
     (pointer : readLE m 8 (base v+16) = p) (size : readLE m 8 (base v+24) = 4)
     (room : p+4 < 2^64) :
     ∃ u, Active domain v u pc m ∧ u 11 = p-1 ∧ u 12 = p+3 ∧ u 10 = 0 ∧
-      Link.AtPC text domain s (fuel+2+4) (policy+81) u m := by
+      Link.AtPC text domain s (fuel+2+4) (policy+61) u m := by
   have := active.stack.top
   have := active.stack.fits 2
   let t := put w 12 4
   have live : Active domain v t pc m := active.keep (.put_reg _ _ _ rfl) fun _ _ _ => rfl
-  have checked : Link.AtPC text domain s (fuel+2) (policy+77) t m := by
+  have checked : Link.AtPC text domain s (fuel+2) (policy+57) t m := by
     apply hit.then_segment image (by decide)
     rw [code.size, active.sp, show rv.plus (base v) 24 = base v+24 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun i lo hi => active.stack.mapped i (by omega) (by omega)) size ?_
     rw [if_neg (by decide)]
     exact Link.Reaches.tail _ _ _ _
   let u := init rv t p
-  have start : Link.AtPC text domain s (fuel+2+4) (policy+81) u m := by
+  have start : Link.AtPC text domain s (fuel+2+4) (policy+61) u m := by
     apply checked.then_segment image (by decide)
     rw [code.pointer, live.sp, show rv.plus (base v) 16 = base v+16 from Nat.mod_eq_of_lt (by omega)]
     exact Link.Reaches.load (fun i lo hi => live.stack.mapped i (by omega) (by omega)) pointer
@@ -154,12 +154,12 @@ private theorem Code.beginLoop (code : Code (loadLinked text 0) policy take) (im
   exact (Nat.mod_eq_of_lt (show p-1+4 < 2^64 by omega)).trans (by omega)
 
 theorem Code.decode (code : Code (loadLinked text 0) policy take) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+75) w m)
+    (hit : Link.AtPC text domain s fuel (policy+55) w m)
     (active : Active domain v w pc m) (positive : p ≠ 0)
     (pointer : readLE m 8 (base v+16) = p) (size : readLE m 8 (base v+24) = 4)
     (span : SourceOp.Borrow domain m p stream) (width : stream.length = 4) :
     ∃ n t, Active domain v t pc m ∧ t 10 = VM.unsigned stream.reverse ∧
-      Link.AtPC text domain s n (policy+822) t m := by
+      Link.AtPC text domain s n (policy+679) t m := by
   obtain ⟨u, held, stop, ptr, zero, start⟩ := code.beginLoop image hit active positive
     pointer size (by rw [← width]; exact span.room)
   have small : (VM.unsigned stream.reverse).toUInt64.toNat = VM.unsigned stream.reverse := by

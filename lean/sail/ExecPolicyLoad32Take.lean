@@ -28,18 +28,18 @@ theorem cursor (size : readLE m 8 (v 10+48) = pos+left) (ok : 4 ≤ left) :
   exact Take.cursor m (v 10+40) (base v+16) p fits ok
 
 private theorem Code.invoke (code : Code (loadLinked text 0) policy take)
-    (leaf : Link.Leaf text take rsTakeBytes) (hit : Link.AtPC text domain s fuel (policy+69) w m)
-    (active : Active domain v w pc m) (mapped : Mapped domain 360 (v 10))
-    (room : v 10+360 ≤ 2^64) (above : v 2 ≤ v 10)
+    (leaf : Link.Leaf text take rsTakeBytes) (hit : Link.AtPC text domain s fuel (policy+49) w m)
+    (active : Active domain v w pc m) (mapped : Mapped domain 352 (v 10))
+    (room : v 10+352 ≤ 2^64) (above : v 2 ≤ v 10)
     (pointer : readLE m 8 (v 10+40) = p) (size : readLE m 8 (v 10+48) = pos+left)
     (idx : readLE m 8 (v 10+56) = pos) :
     let a := after v m p pos left
     ∃ u k, Active domain v u pc a ∧ u 10 = (if 4 ≤ left then 1 else 0) ∧
-      Link.AtPC text domain s k (policy+74) u a := by
+      Link.AtPC text domain s k (policy+54) u a := by
   have image := leaf.toImage
   have next := hit.then_tail image (by decide) (code.setup rv w)
   have call := next.then_tail image (by decide) (Replay.direct_call code.call _)
-  let t := put (args rv w) 1 (address (policy+74))
+  let t := put (args rv w) 1 (address (policy+54))
   have frame : Frame domain v t pc m := by
     unfold t args
     iterate 4 refine Frame.put ?_ _ _ (by decide)
@@ -57,7 +57,7 @@ private theorem Code.invoke (code : Code (loadLinked text 0) policy take)
     exact Nat.mod_eq_of_lt (by omega)
   have fits : pos+left < 2^64 := size ▸ read_fits m 8 _
   obtain ⟨_, steps, ready, ram⟩ := call
-  obtain ⟨u, saved, ok, cpu, more, result⟩ := verifier_take (r := t) (pc := policy+74)
+  obtain ⟨u, saved, ok, cpu, more, result⟩ := verifier_take (r := t) (pc := policy+54)
     leaf ready ram rfl (by omega) (by omega) fits (by omega)
     (fun i lo hi => mapped i (by omega) (by omega)) (data := p)
     (by rw [rd]; exact pointer) (by rw [rd]; exact size) (by rw [rd]; exact idx)
@@ -67,15 +67,15 @@ private theorem Code.invoke (code : Code (loadLinked text 0) policy take)
 
 theorem Code.checked (code : Code (loadLinked text 0) policy take)
     (layout : Layout (loadLinked text 0) policy) (leaf : Link.Leaf text take rsTakeBytes)
-    (hit : Link.AtPC text domain s fuel (policy+69) w m)
-    (active : Active domain v w pc m) (mapped : Mapped domain 360 (v 10))
-    (room : v 10+360 ≤ 2^64) (above : v 2 ≤ v 10)
+    (hit : Link.AtPC text domain s fuel (policy+49) w m)
+    (active : Active domain v w pc m) (mapped : Mapped domain 352 (v 10))
+    (room : v 10+352 ≤ 2^64) (above : v 2 ≤ v 10)
     (pointer : readLE m 8 (v 10+40) = p) (size : readLE m 8 (v 10+48) = pos+left)
     (idx : readLE m 8 (v 10+56) = pos) :
     if left < 4 then Answer text domain s v pc m false
     else
       let a := after v m p pos left
-      ∃ u k, Active domain v u pc a ∧ Link.AtPC text domain s k (policy+75) u a := by
+      ∃ u k, Active domain v u pc a ∧ Link.AtPC text domain s k (policy+55) u a := by
   obtain ⟨u, _, live, status, back⟩ :=
     code.invoke leaf hit active mapped room above pointer size idx
   have test := code.status u

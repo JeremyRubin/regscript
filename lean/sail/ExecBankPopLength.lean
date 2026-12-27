@@ -17,10 +17,10 @@ variable {domain : Nat → Prop} {v w : Registers} {s : Cpu} {m : RAM}
 def Found (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers) (pc start : Nat)
     (m : RAM) (op row first capacity count p n : Nat) :=
   ∃ fuel t, Current domain v t pc m op row first capacity count ∧
-    t 17 = p ∧ t 14 = n ∧ Link.AtPC text domain s fuel (start+206) t m
+    t 17 = p ∧ t 14 = n ∧ Link.AtPC text domain s fuel (start+268) t m
 
 private theorem Code.sideLength (code : Code (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+106) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+126) w m)
     (c : Current domain v w pc m op row first capacity count)
     (table : w 5 = lengths) (idx : w 6 = j) (ptr : w 17 = p) (small : j < 520000)
     (room : lengths+2*j+2 ≤ 2^64) (mapped : Mapped domain 2 (lengths+2*j))
@@ -41,7 +41,7 @@ private theorem Code.sideLength (code : Code (loadLinked text 0) start)
   exact Link.Reaches.load mapped size (Link.Reaches.tail _ _ _ _)
 
 private theorem Code.prefixLength (code : Code (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+201) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+263) w m)
     (c : Current domain v w pc m op row first capacity count)
     (ptr : w 17 = p) (room : p+2 < 2^64) (mapped : Mapped domain 2 p)
     (size : readLE m 2 p = n) :
@@ -61,12 +61,12 @@ private theorem Code.prefixLength (code : Code (loadLinked text 0) start)
       (rfl : readLE m 1 p = _) (Link.Reaches.tail _ _ _ _))
 
 private theorem Code.declared (code : Code (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+198) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+260) w m)
     (c : Current domain v w pc m op row first b.capacity count)
     (rowData : SourceOp.Row domain m row arena b first count)
     (ptr : w 17 = p) (step : w 14 = b.stride) :
     ∃ t, Current domain v t pc m op row first b.capacity count ∧ t 17 = p ∧ t 14 = b.stride ∧
-      Link.AtPC text domain s (fuel+3) (if b.stride = b.width then start+206 else start+201) t m := by
+      Link.AtPC text domain s (fuel+3) (if b.stride = b.width then start+268 else start+263) t m := by
   have := rowData.room
   have := rowData.limit
   have := Nat.mul_le_mul_right b.stride (show 1 ≤ b.capacity by have := rowData.cursor; omega)
@@ -88,7 +88,7 @@ private theorem Code.declared (code : Code (loadLinked text 0) start)
 
 theorem Code.span {machine out : Nat} (code : Code (loadLinked text 0) start)
     (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (if lengths = 0 then start+198 else start+106) w m)
+    (hit : Link.AtPC text domain s fuel (if lengths = 0 then start+260 else start+126) w m)
     (c : Current domain v w pc m op row first b.capacity count)
     (data : SourceOp.Row domain m row arena b first count)
     (table : w 5 = lengths) (idx : w 6 = j) (step : w 14 = b.stride)

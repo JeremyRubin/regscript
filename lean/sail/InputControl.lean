@@ -1,4 +1,5 @@
-import InputCallback
+import InputFrame
+import InputDebitReturn
 import InputAuthLeafLinked
 import InputAuthReject
 
@@ -11,23 +12,22 @@ noncomputable section
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1200000
 
-open Verifier Verifier.Pooled WalkBatch.Preflight
+open Verifier Verifier.Pooled
 
 variable {domain : Nat → Prop} {s : Cpu} {m a : RAM} {w r : Registers}
-  {base p wire len fuel slots width addr : Nat} {ticks : UInt32}
-  {program : List UInt8} {bytes : List Nat}
+  {base p len fuel : Nat} {program : List UInt8}
 
 theorem PooledStack.badControl (h : PooledStack domain base r m)
-    (hit : Link.AtPC text domain s fuel (inputBase+110) w m)
+    (hit : Link.AtPC text domain s fuel (inputBase+105) w m)
     (fixed : Fixed base (args r) w)
     (bad : ¬ (w 14 ≤ 4097 ∧ w 14 % 32 = 1) ∨
-      (Mapped domain 1 (w 6) ∧ readLE m 1 (w 6) ≠ 0xdb ∧ w 15 ≠ 0)) :
+      (Mapped domain 1 (w 5) ∧ readLE m 1 (w 5) ≠ 0xdb)) :
     Rejected domain s r := by
   have exit : ControlRejected text domain s base inputBase (args r) m := by
     by_cases valid : w 14 ≤ 4097 ∧ w 14 % 32 = 1
-    · obtain ⟨mapped, tag, pool⟩ := bad.resolve_left (fun fail => fail valid)
-      exact input_auth_leaf.badTag input_auth input_debit verifier_image hit fixed
-        valid.1 valid.2 mapped tag pool
+    · obtain ⟨mapped, tag⟩ := bad.resolve_left (fun fail => fail valid)
+      exact input_auth_leaf.badTag input_debit verifier_image hit fixed
+        valid.1 valid.2 mapped tag
     exact input_auth_leaf.badLength verifier_image hit fixed valid
   obtain ⟨_, _, reached, live, zero⟩ := exit
   exact h.rejected (input_return.run verifier_image reached h.input live (ok := false) zero)
@@ -37,7 +37,7 @@ structure AuthSpan (domain : Nat → Prop) (base ptr len : Nat) (data : List UIn
   length : len = data.length
   mapped : Mapped domain len ptr
   endPtr : ptr+len ≤ 2^64
-  apart : ptr+len ≤ base ∨ base+496 ≤ ptr
+  apart : ptr+len ≤ base ∨ base+464 ≤ ptr
   bytes : ∀ i b, data[i]? = some b → readLE m 1 (ptr + i) = b.toNat
 
 theorem AuthSpan.keep (span : AuthSpan domain base p len program m)
@@ -56,12 +56,6 @@ theorem AuthSpan.declared (span : AuthSpan domain base p len program m)
   have := span.length
   have : 0 < program.length := List.getElem?_eq_some_iff.mp eq |>.choose
   exact ⟨fun k lo hi => span.mapped k lo (by omega), span.bytes 0 _ eq⟩
-
-theorem Layout.programSpan (h : Layout domain base p wire slots width program addr bytes m) :
-    AuthSpan domain base wire program.length program m := by
-  have gap := h.wireSafe
-  unfold OutsideInput at gap
-  exact ⟨rfl, h.mapped, Nat.le_of_lt h.endPtr, by omega, h.byte⟩
 
 end
 

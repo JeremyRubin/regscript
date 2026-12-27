@@ -32,10 +32,10 @@ theorem sameBytes (first : SourceOp.Borrow domain m p xs)
 private theorem EqualFinish.resume (code : EqualFinish (loadLinked text 0) policy)
     (writer : Unary.Code (loadLinked text 0) policy putBool) (image : Link.Image text)
     (active : Active domain v w pc m)
-    (ready : Ready s t (ptr (policy+508))) (mem : Covers s m domain)
+    (ready : Ready s t (ptr (policy+360))) (mem : Covers s m domain)
     (same : Restores w t) (equal : t 10 = 0 ↔ xs = ys) :
     Unary.AtPut text domain s v pc policy putBool m (xs == ys) := by
-  have run : Link.AtPC text domain s 2 (policy+959) (put t 12 (rv.ltU (t 10) 1)) m := by
+  have run : Link.AtPC text domain s 2 (policy+908) (put t 12 (rv.ltU (t 10) 1)) m := by
     apply image.segment (by decide) ready mem
     rw [code.result]
     exact Link.Reaches.tail _ _ _ _
@@ -55,8 +55,8 @@ private theorem EqualFinish.resume (code : EqualFinish (loadLinked text 0) polic
 def EqualOutput (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
     (pc policy putBool : Nat) (m : RAM) (xs ys : Bytes) :=
   Unary.AtPut text domain s v pc policy putBool m (xs == ys) ∨
-    ∃ fuel u, Link.AtPC text domain s fuel 49155 u m ∧ Link.CompareCall domain u (policy+508) ∧
-      ∀ back t, Ready back t (ptr (policy+508)) → Covers back m domain →
+    ∃ fuel u, Link.AtPC text domain s fuel 49155 u m ∧ Link.CompareCall domain u (policy+360) ∧
+      ∀ back t, Ready back t (ptr (policy+360)) → Covers back m domain →
         Restores u t → Link.CompareResult m u t →
         Unary.AtPut text domain back v pc policy putBool m (xs == ys)
 
@@ -65,7 +65,7 @@ theorem EqualFinish.run (code : EqualFinish (loadLinked text 0) policy)
     (active : Active domain v w pc m) (first : Span domain v m 16 p xs)
     (second : Span domain v m 560 q ys) (size : w 12 = xs.length)
     (hit : Link.AtPC text domain s fuel
-      (if xs.length ≠ ys.length then policy+958 else policy+503) w m) :
+      (if xs.length ≠ ys.length then policy+907 else policy+355) w m) :
     EqualOutput text domain s v pc policy putBool m xs ys := by
   by_cases unequal : xs.length ≠ ys.length
   · rw [if_pos unequal] at hit
@@ -88,7 +88,7 @@ theorem EqualFinish.run (code : EqualFinish (loadLinked text 0) policy)
   have := active.stack.top
   have := active.stack.fits 2
   let r := put (put w 10 p) 11 q
-  have args : Link.AtPC text domain s (fuel+3) (policy+506) r m := by
+  have args : Link.AtPC text domain s (fuel+3) (policy+358) r m := by
     apply start.then_segment image (k := 2) (by decide)
     rw [code.args, active.sp,
       show rv.plus (base v) 16 = base v+16 from Nat.mod_eq_of_lt (by omega),
@@ -96,14 +96,14 @@ theorem EqualFinish.run (code : EqualFinish (loadLinked text 0) policy)
     refine Link.Reaches.load (fun k lo hi => active.stack.mapped k (by omega) (by omega)) first.pointer ?_
     exact Link.Reaches.load (fun k lo hi => active.stack.mapped k (by omega) (by omega))
       second.pointer (Link.Reaches.tail _ _ _ _)
-  let u := put r 1 (address (policy+508))
+  let u := put r 1 (address (policy+360))
   have call : Link.AtPC text domain s (fuel+5) 49155 u m :=
     args.then_tail image (by decide) (Replay.direct_call code.target _)
   have held : Active domain v u pc m :=
     ⟨((active.put 10 p (by decide)).put 11 q (by decide)).put 1 _ (by decide),
       active.machine, active.dest, active.kind, active.reader⟩
   have n : u 12 = xs.length := size
-  have abi : Link.CompareCall domain u (policy+508) := by
+  have abi : Link.CompareCall domain u (policy+360) := by
     refine ⟨rfl, by rw [n]; exact zero, ?_, ?_, ?_, ?_⟩
     · rw [n]; exact Nat.le_of_lt first.value.room
     · rw [n]; exact first.value.mapped

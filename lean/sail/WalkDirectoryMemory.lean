@@ -22,7 +22,7 @@ variable {domain : Nat → Prop} {v w t u r : Registers} {site start fuel slot d
   {rows : List (Nat × List UInt8)} {defs : List ReleaseControl.Routine}
 
 def RowChanges (v : Registers) (lo n : Nat) (a m : RAM) : Prop :=
-  ∀ k, (k < v 2-256 ∨ v 2 ≤ k) → (k < v 12 ∨ v 12+472 ≤ k) →
+  ∀ k, (k < v 2-288 ∨ v 2 ≤ k) → (k < v 12 ∨ v 12+472 ≤ k) →
     (∀ j, lo ≤ j → j < n → k < row v j+16 ∨ row v j+24 ≤ k) → a k = m k
 
 theorem RowChanges.refl : RowChanges v i n m m := fun _ _ _ _ => rfl

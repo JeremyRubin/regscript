@@ -31,28 +31,28 @@ def ProductReady (e : Main) (k : Scope) (pos : Nat) (bs : Bytes) (s : Cpu) (w : 
     ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length e.addr e.bytes
       work calls (k.reader e.activation e.dir pos bs) e.activation.stack ∧
     PolicyInputs e.domain t m (e.caller 11+(e.activation.origin e.dir)) (pos+bs.length) e.bytes.length bs ∧
-    Active e.domain t u (e.start+523) m ∧
+    Active e.domain t u (e.start+412) m ∧
     readLE m 1 (ProductOp.base t+15) = ProductOp.destination kind high ∧
     Link.AtPC e.text e.domain s fuel (product+38) u m
 
 theorem Paid.productEntry
     (paid : Paid e (invariant e (Cells e lengths storage)) k pos b
       (kind::(highPrefix kind high ++ bs)) st s a z work calls cursor w)
-    (origin : e.addr = 0x1b078)
+    (origin : e.addr = 0x19188)
     (control : ControlCode e.text e.bytes e.addr e.site e.start site policy take reader)
     (packed : PackedCode e.text e.start byte policy slice product bank)
     (code : EntryCode (loadLinked e.text 0) product byte)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
     (before : BeforeArgs e.v h a)
-    (enter : PackedEntry e 454 product k pos b kind (highPrefix kind high ++ bs) s w h
+    (enter : PackedEntry e 366 product k pos b kind (highPrefix kind high ++ bs) s w h
       (Batch.unitCost work) (calls+1)) :
     if 16 ≤ ProductOp.destination kind high ∨ (dispatchState st).remaining < ProductOp.fee kind then
       e.result none s
     else ProductReady e k (pos+2+(highPrefix kind high).length) bs s w a
       (bodyCost (Batch.unitCost work) (ProductOp.fee kind)) (calls+1) product b kind high := by
   obtain ⟨_, _, _, t, saved, call, state, args, hit⟩ := enter
-  change PackedCall e.domain w t (e.site+214) (e.start+523) b kind h at call
+  change PackedCall e.domain w t (e.site+214) (e.start+412) b kind h at call
   have stack := productStack entry saved call
   have machine := call.verifyMachine entry saved state.budget
   have sp := call.top.trans saved.args.sp

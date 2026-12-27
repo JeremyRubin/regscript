@@ -28,23 +28,25 @@ variable {text : List Nat} {domain : Nat → Prop} {s : Cpu} {v u : Registers} {
   {start pc byte source writer ptr : Nat} {hi lo off : UInt8} {work : Work} {xs : List UInt8}
 
 theorem missing (code : DigitsCode (loadLinked text 0) start byte source writer)
-    (byteCode : ByteCode (loadLinked text 0) start byte) (layout : Layout (loadLinked text 0) start)
+    (layout : Layout (loadLinked text 0) start)
     (image : Link.Image text) (active : ByteCaller domain v u pc m)
-    (back : SourceOp.Back text domain s u (start+241) 0 m) :
+    (back : SourceOp.Back text domain s u (start+235) 0 m) :
     PolicyOp.Answer text domain s v pc m false := by
   obtain ⟨_, _, kept, zero, hit⟩ := back
   have next := code.read.branch image hit
   rw [if_pos zero] at next
-  exact DigitsCharge.reject byteCode layout image next (active.keep kept (fun _ _ _ => rfl))
+  obtain ⟨t, saved, bit, done⟩ :=
+    (active.keep kept (fun _ _ _ => rfl)).finish layout image next
+  exact ⟨_, t, saved, bit.trans zero, done⟩
 
 theorem run (code : DigitsCode (loadLinked text 0) start byte source writer)
     (byteCode : ByteCode (loadLinked text 0) start byte) (layout : Layout (loadLinked text 0) start)
     (image : Link.Image text) (active : ByteCaller domain v u pc m)
     (mapped : Mapped domain 1648 (base v)) (target : u 10 = v 10) (out : u 12 = base v+16)
-    (high : readLE m 1 (base v+536) = hi.toNat)
-    (low : readLE m 1 (base v+1566) = lo.toNat)
+    (high : readLE m 1 (base v+1583) = hi.toNat)
+    (low : readLE m 1 (base v+1567) = lo.toNat)
     (offset : readLE m 1 (base v+1568) = off.toNat)
-    (back : SourceOp.Back text domain s u (start+241) 1 (SourceOp.output u ptr xs.length m))
+    (back : SourceOp.Back text domain s u (start+235) 1 (SourceOp.output u ptr xs.length m))
     (borrow : SourceOp.Borrow domain (SourceOp.output u ptr xs.length m) ptr xs)
     (clear : SourceOp.MeterClear (u 10) ptr xs.length)
     (apart : ptr+xs.length ≤ base v ∨ v 2 ≤ ptr)
@@ -54,7 +56,7 @@ theorem run (code : DigitsCode (loadLinked text 0) start byte source writer)
       ∃ a, (∀ i, i < base v ∨ v 2 ≤ i → a i = m i) ∧
         PolicyOp.Answer text domain s v pc a false
     else ∃ a w, (∀ i, i < base v ∨ v 2 ≤ i → a i = receipt v m (bodyCost work f.count) i) ∧
-      Write text domain s v w pc writer (start+517) a (base v+536) ((List.range f.count).map
+      Write text domain s v w pc writer (start+423) a (base v+536) ((List.range f.count).map
         fun i => (VM.field (VM.unsigned xs) (8*xs.length)
           (off.toNat + i*f.width.toNat) f.width.toNat).toUInt8) := by
   obtain ⟨_, t, kept, one, hit⟩ := back

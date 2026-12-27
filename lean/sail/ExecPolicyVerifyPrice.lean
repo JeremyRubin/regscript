@@ -1,5 +1,5 @@
 import ExecPolicyVerifyExit
-import WalkLoopFee
+import WalkCharges
 
 /-! VERIFY prices the resolved span, which can exceed a loop's
   one-byte width. Derive nonwrapping rounding from the live span. -/
@@ -21,7 +21,7 @@ open WalkBatch CSource.Charge
 variable {work : Work} {n : Nat}
 
 theorem price (value : SourceOp.Borrow domain m p bs)
-    (room : v 10+360 ≤ 2^64) (clear : SourceOp.MeterClear (v 10) p bs.length) :
+    (room : v 10+352 ≤ 2^64) (clear : SourceOp.MeterClear (v 10) p bs.length) :
     units rv bs.length = VM.units bs.length := by
   have := value.room
   unfold SourceOp.MeterClear at clear
@@ -30,13 +30,13 @@ theorem price (value : SourceOp.Borrow domain m p bs)
   rfl
 
 theorem VerifyCode.balance (code : VerifyCode (loadLinked text 0) policy operand)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+213) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+146) w m)
     (frame : Frame domain v w pc m) (machine : w 8 = v 10)
-    (room : v 10+360 ≤ 2^64) (mapped : Mapped domain 360 (v 10))
+    (room : v 10+352 ≤ 2^64) (mapped : Mapped domain 352 (v 10))
     (balance : readLE m 4 (v 10+20) = work.remaining.toNat)
     (size : readLE m 8 (base v+24) = n) (unitsEq : units rv n = VM.units n) :
     Link.AtPC text domain s (fuel+5)
-      (if work.remaining.toNat < VM.units n then policy+987 else policy+218)
+      (if work.remaining.toNat < VM.units n then policy+854 else policy+151)
       (costRegs rv w n work.remaining.toNat) m := by
   have := frame.stack.top
   have := frame.stack.fits 2
@@ -58,12 +58,12 @@ theorem addPrice (x : UInt32) (small : n < 2^32) :
   split <;> omega
 
 theorem VerifyCode.paid (code : VerifyCode (loadLinked text 0) policy operand)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+218) w m)
-    (machine : w 8 = v 10) (room : v 10+360 ≤ 2^64) (mapped : Mapped domain 360 (v 10))
-    (spent : readLE m 4 (v 10+16) = work.spent.toNat) (size : w 11 = n)
-    (balance : w 10 = work.remaining.toNat) (amount : w 12 = VM.units n)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+151) w m)
+    (machine : w 8 = v 10) (room : v 10+352 ≤ 2^64) (mapped : Mapped domain 352 (v 10))
+    (spent : readLE m 4 (v 10+16) = work.spent.toNat) (size : w 10 = n)
+    (balance : w 11 = work.remaining.toNat) (amount : w 12 = VM.units n)
     (enough : VM.units n ≤ work.remaining.toNat) :
-    Link.AtPC text domain s (fuel+6) (if n = 0 then policy+672 else policy+224)
+    Link.AtPC text domain s (fuel+6) (if n = 0 then policy+166 else policy+157)
       (chargedRegs rv w work.spent.toNat) (receipt v m (bodyCost work (VM.units n))) := by
   apply hit.then_segment image (by decide)
   rw [code.debit, machine, show rv.plus (v 10) 16 = v 10+16 from Nat.mod_eq_of_lt (by omega),
@@ -71,7 +71,7 @@ theorem VerifyCode.paid (code : VerifyCode (loadLinked text 0) policy operand)
   refine Link.Reaches.load (fun k lo hi => mapped k (by omega) (by omega)) spent ?_
   have fields (op : Alu) : chargedRegs op w work.spent.toNat 12 =
       op.plus (op.signed 32 work.spent.toNat) (w 12) ∧
-      chargedRegs op w work.spent.toNat 10 = op.subWord (w 10) (w 12) := ⟨rfl, rfl⟩
+      chargedRegs op w work.spent.toNat 11 = op.subWord (w 11) (w 12) := ⟨rfl, rfl⟩
   dsimp only
   rw [(fields rv).1, (fields rv).2, balance, amount, size]
   refine Link.Reaches.store (addPrice work.spent (Nat.lt_of_le_of_lt enough work.remaining.toNat_lt))

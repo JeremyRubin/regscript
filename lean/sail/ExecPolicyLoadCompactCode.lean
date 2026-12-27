@@ -28,24 +28,24 @@ def paid (op : Alu) (w : Registers) (spent : Nat) :=
 
 structure Code (text : List Nat) (policy compact : Nat) : Prop where
   leaf : Link.Leaf text compact rsCompactBytes
-  args : ∀ op w, runSegment (loadLinked text 0) op 2 (policy+257) w =
-    .tail (address (policy+259))
+  args : ∀ op w, runSegment (loadLinked text 0) op 2 (policy+205) w =
+    .tail (address (policy+207))
       (put (put w 10 (op.plus (w 8) 40)) 11 (op.plus (w 2) 544))
-  target : Replay.callTarget (loadLinked text 0) (policy+259) = some (address compact)
-  valid : ∀ w, runSegment (loadLinked text 0) rv 1 (policy+261) w =
-    if w 10 = 0 then .tail (address (policy+988)) w else .tail (address (policy+262)) w
-  cost : ∀ op w, runSegment (loadLinked text 0) op 6 (policy+262) w =
+  target : Replay.callTarget (loadLinked text 0) (policy+207) = some (address compact)
+  valid : ∀ w, runSegment (loadLinked text 0) rv 1 (policy+209) w =
+    if w 10 = 0 then .tail (address (policy+855)) w else .tail (address (policy+210)) w
+  cost : ∀ op w, runSegment (loadLinked text 0) op 6 (policy+210) w =
     .read 8 (op.plus (w 2) 544) fun n =>
     .read 4 (op.plus (w 8) 20) fun left =>
       let t := priced op w n left
-      if left < t 12 then .tail (address (policy+987)) t else .tail (address (policy+268)) t
+      if left < t 12 then .tail (address (policy+854)) t else .tail (address (policy+216)) t
   debit : ∀ op w n left,
-    runSegment (loadLinked text 0) op 21 (policy+268) (priced op w n left) =
+    runSegment (loadLinked text 0) op 21 (policy+216) (priced op w n left) =
       let t := priced op w n left
       .read 4 (op.plus (w 8) 16) fun spent =>
       .write 4 (op.plus (w 8) 16) (op.low (op.plus (op.signed 32 spent) (t 12))) <|
       .write 4 (op.plus (w 8) 20) (op.low (op.subWord left (t 12))) <|
-      Arith.emit op (w 2) n (.tail (address (policy+838)) (paid op t spent))
+      Arith.emit op (w 2) n (.tail (address (policy+695)) (paid op t spent))
 
 end
 

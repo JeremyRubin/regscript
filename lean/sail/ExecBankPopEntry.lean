@@ -25,7 +25,7 @@ structure RowArgs (domain : Nat → Prop) (v w : Registers) (pc : Nat) (m : RAM)
   live : w 12 = count
 
 private theorem rowFields (alu : Alu) (w : Registers) :
-    rowRegs alu w 11 = alu.plus (w 8) (alu.minus (alu.left (w 9) 5) (alu.left (w 9) 3)) := rfl
+    rowRegs alu w 11 = alu.plus (w 8) (alu.minus (alu.left (w 11) 5) (alu.left (w 11) 3)) := rfl
 
 private theorem rowArgs {alu : Alu} (data : BankOp.Active domain v w pc m id op pool)
     (place : rowRegs alu w 11 = row) :
@@ -37,13 +37,13 @@ private theorem rowArgs {alu : Alu} (data : BankOp.Active domain v w pc m id op 
 
 theorem Code.beginPop (code : Code (loadLinked text 0) start)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+78) w m)
+    (hit : Link.AtPC text domain s fuel (start+98) w m)
     (active : BankOp.Active domain v w pc m id op pool)
     (small : id < 64) (fits : pool+1592 ≤ 2^64)
     (data : SourceOp.Row domain m (pool+24 * id) arena b first count) :
     if count = 0 then PolicyOp.Answer text domain s v pc m false
     else ∃ t, RowArgs domain v t pc m op pool (pool+24 * id) count ∧
-      Link.AtPC text domain s (fuel+4+2) (start+84) t m := by
+      Link.AtPC text domain s (fuel+4+2) (start+104) t m := by
   have := data.countBound
   have index := rowFields rv w
   rw [active.bank, active.deques, SourceOp.rowOffset small fits] at index
@@ -51,7 +51,7 @@ theorem Code.beginPop (code : Code (loadLinked text 0) start)
   let t := put (rowRegs rv w) 12 count
   have signed : rv.signed 32 count = count := if_pos (by omega)
   have arrive : Link.AtPC text domain s (fuel+4+2)
-      (if count = 0 then start+52 else start+84) t m := by
+      (if count = 0 then start+71 else start+104) t m := by
     apply next.then_segment image (by decide)
     rw [code.test, index, show rv.plus (pool+24 * id) 12 = pool+24 * id+12 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun i lo hi => data.mapped i (by omega) (by omega)) data.countEq ?_
@@ -95,14 +95,14 @@ private theorem fieldsEq (alu : Alu) (w : Registers) (l p o c f d : Nat) :
     t 17 = alu.plus (w 19) (2^64-4) := ⟨rfl,rfl,rfl,rfl⟩
 
 theorem Code.loadFields (code : Code (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+84) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+104) w m)
     (args : RowArgs domain v w pc m op pool row count)
     (data : SourceOp.Row domain m row arena b first count) (nonempty : count ≠ 0)
     (fits : pool+1592 ≤ 2^64) (mapped : Mapped domain 1592 pool)
     (table : readLE m 8 (pool+1560) = lengths) (base : readLE m 8 (pool+1584) = arena) :
     ∃ t, Current domain v t pc m op row first b.capacity count ∧
       t 17 = rv.plus op (2^64-4) ∧ t 5 = lengths ∧ t 6 = arena ∧ t 7 = b.offset ∧
-      t 14 = b.stride ∧ Link.AtPC text domain s (fuel+8) (start+92) t m := by
+      t 14 = b.stride ∧ Link.AtPC text domain s (fuel+8) (start+112) t m := by
   have := data.room
   have := data.small
   have := data.cursor

@@ -31,8 +31,8 @@ private theorem BaseHandler.bankOther
     (caller : SliceCaller e v pc b m) (dst : b.toNat%16 < 15)
     (found : st.banks[id]? = some bank)
     (active : BankOp.Active e.domain v w pc m id op (poolBase e.v))
-    (hit : Link.AtPC e.text e.domain s fuel (start+361) w m)
-    (operand : w 12 = tag.toNat)
+    (hit : Link.AtPC e.text e.domain s fuel (start+414) w m)
+    (operand : w 9 = tag.toNat)
     (wide : 64 ≤ tag.toNat) (single : ¬ (240 ≤ tag.toNat ∧ tag.toNat ≤ 247))
     (short : tag.toNat ≠ 255) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s
@@ -52,7 +52,7 @@ private theorem BaseHandler.bankOther
   rw [dif_neg range]
   exact handler.relativeAge layout ordinal store done ready caller dst found data step value wide
 
-theorem BaseHandler.bankIndexed {word helper : Nat}
+theorem BaseHandler.bankIndexed {word : Nat}
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (layout : BankOp.Layout (loadLinked e.text 0) start)
     (code : BankOp.Age.Code (loadLinked e.text 0) start)
@@ -60,8 +60,7 @@ theorem BaseHandler.bankIndexed {word helper : Nat}
     (literal : BankOp.Age.WordCode (loadLinked e.text 0) start word)
     (ordinal : BankOp.Age.OrdinalCode (loadLinked e.text 0) start)
     (reg : BankOp.Age.RegisterCode (loadLinked e.text 0) start)
-    (call : BankOp.Cursor.CallCode (loadLinked e.text 0) start word helper)
-    (linked : BankOp.Cursor.Code (loadLinked e.text 0) helper)
+    (call : BankOp.Cursor.CallCode (loadLinked e.text 0) start word)
     (leaf : Link.Leaf e.text word ulebBytes)
     (apart : WorkspaceSeparation e.workspace slots e.width (e.caller 11) e.program.length
       e.addr e.bytes.length)
@@ -75,9 +74,8 @@ theorem BaseHandler.bankIndexed {word helper : Nat}
   | @short tag rest small =>
     obtain ⟨_, _, held, next, data, step⟩ := handler.ageTag code ready caller active hit
     rw [if_pos small] at step
-    have result := BankOp.Age.store store.literal store.direct (.inl rfl)
-      handler.move.image step (BankOp.Age.Live.ofActive data.toActive) data.value
-      (by have := tag.toNat_lt; omega)
+    have result := (BankOp.Age.Live.ofActive data.toActive).direct data.value
+      store.direct handler.move.image step
     rw [addressed_indexed, plainAge, if_pos small,
       show pos+(tag::rest).length-rest.length = pos+1 by simp; omega]
     exact handler.ageResult (value := some tag.toNat) done next held dst found result
@@ -97,14 +95,14 @@ theorem BaseHandler.bankIndexed {word helper : Nat}
     rw [if_pos (show (255:UInt8).toNat = 255 by decide)] at step
     rw [addressed_indexed, plainAge, if_neg (by decide), if_neg (by decide), if_pos (by decide),
       show pos+((255:UInt8)::bs).length = pos+1+bs.length by simp; omega]
-    exact handler.wordAge literal call.branch leaf done next held dst found fields step arg
+    exact handler.wordAge literal leaf done next held dst found fields step arg
   | @cursor bs more rest selector n first second nz binding =>
     obtain ⟨_, _, _, held, next, fields, _, step⟩ :=
       handler.ageSpecial code ready caller active hit (by decide) (by decide)
     rw [if_neg (show (248:UInt8).toNat ≠ 255 by decide),
       if_pos (show (248:UInt8).toNat = 248 by decide)] at step
     rw [show pos+((248:UInt8)::bs).length = pos+1+bs.length by simp; omega]
-    exact handler.bankCursor layout linked call leaf apart done next held dst found fields step
+    exact handler.bankCursor layout call leaf apart done next held dst found fields step
       first second nz binding
   | @other tag rest wide single notWord notCursor =>
     obtain ⟨_, _, _, held, next, fields, value, step⟩ :=

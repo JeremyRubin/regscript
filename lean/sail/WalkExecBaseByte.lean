@@ -25,7 +25,7 @@ structure BaseReads (text bytes : List Nat) (addr start base byte : Nat) : Prop
   code : BaseOp.ByteCode (loadLinked text 0) base byte
   leaf : Link.Leaf text byte rsByteBytes
 
-theorem firstByteRoute (family : BaseOp.firstByte (b.toNat / 16)) : handler b = 206 := by
+theorem firstByteRoute (family : BaseOp.firstByte (b.toNat / 16)) : handler b = 145 := by
   apply (baseRoute b).mpr
   refine ⟨?_, ?_⟩
   · rcases family with h | h | h <;> rw [h] <;> decide
@@ -38,14 +38,14 @@ theorem Instruction.baseByte
     (step : Instruction text domain s v w caller pc m site start owner program count addr bytes
       work calls cur fs b bs)
     (code : BaseReads text bytes addr start base byte) (entry : DequeCaller domain v caller pc)
-    (room : 1728 ≤ v 2) (family : BaseOp.firstByte (b.toNat / 16))
+    (room : 1760 ≤ v 2) (family : BaseOp.firstByte (b.toNat / 16))
     (head : cur.rest program = bs) :
     ∃ t u fuel, let a := BaseOp.saved t m
       let kind := b.toNat / 16
       let z := BaseOp.readRAM t (BaseOp.bytePos kind) cur.len bs a
       WalkCaller domain v w t caller pc a site owner ∧ BaseArgs v t start b ∧
-      BaseOp.ByteBack domain t u (start+356) z bs ∧
-      Link.AtPC text domain s fuel (base+BaseOp.byteSite kind+4) u z := by
+      BaseOp.ByteBack domain t u (start+248) z bs ∧
+      Link.AtPC text domain s fuel (base+BaseOp.offset kind+4) u z := by
   obtain ⟨t, _, _, frame, args, state, active, hit⟩ :=
     step.baseEntry code.toBaseDispatch entry room (firstByteRoute family)
   obtain ⟨abi, input⟩ := step.call.active step.args entry state.driver
@@ -55,12 +55,7 @@ theorem Instruction.baseByte
   have := args.sp
   have := entry.room
   have eq := args.machine.trans entry.machine
-  have packed : BaseOp.Packed domain t (BaseOp.saved t m) := by
-    refine ⟨by omega, fun k lo hi => entry.mapped k (by omega) (by omega), ?_⟩
-    rw [args.machine, state.budget.pool]
-    unfold poolBase
-    omega
-  obtain ⟨u, _, back, done⟩ := code.code.first code.leaf family hit active packed
+  obtain ⟨u, _, back, done⟩ := code.code.first code.leaf family hit active
     (by omega) (by rw [rd]; exact abi.header) (fun _ => abi.program) input
   exact ⟨t, u, _, frame, args, back, done⟩
 
@@ -68,7 +63,7 @@ theorem Instruction.missingBaseByte
     (step : Instruction text domain s v w caller pc m site start owner program count addr bytes
       work calls cur fs b [])
     (code : BaseReads text bytes addr start base byte) (finish : ExecFinish text site start)
-    (entry : DequeCaller domain v caller pc) (room : 1728 ≤ v 2)
+    (entry : DequeCaller domain v caller pc) (room : 1760 ≤ v 2)
     (family : BaseOp.firstByte (b.toNat / 16)) (empty : cur.rest program = []) :
     FailedRange text domain s v caller pc m site owner := by
   obtain ⟨t, _, _, frame, args, back, hit⟩ := step.baseByte code entry room family empty
@@ -91,7 +86,7 @@ theorem AtRange.missingBaseByte {frames : List Saved} {ids : List Nat}
       cur fs frames ids m work calls)
     (code : BaseReads text bytes addr start base byte) (finish : ExecFinish text site start)
     (headers : Headers text bytes addr start) (entry : DequeCaller domain v caller pc)
-    (room : 1728 ≤ v 2) (family : BaseOp.firstByte (b.toNat / 16))
+    (room : 1760 ≤ v 2) (family : BaseOp.firstByte (b.toNat / 16))
     (head : cur.rest program = [b]) :
     FailedRange text domain s v caller pc m site owner := by
   by_cases empty : work.remaining.toNat = 0

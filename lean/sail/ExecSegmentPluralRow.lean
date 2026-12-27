@@ -33,7 +33,7 @@ private theorem rowFields (op : Alu) (w : Registers) (b : ReleaseDirectory.Bank)
     let t := rowRegs op w b.offset b.capacity first b.stride lengths
     t 10 = w 10 ∧ t 11 = w 11 ∧ t 12 = b.offset ∧ t 13 = op.signed 32 b.capacity ∧
     t 14 = b.stride ∧ t 15 = lengths ∧ t 16 = w 16 ∧ t 5 = op.signed 32 first ∧
-    t 6 = op.plus (w 11) (2^64-128) ∧ t 17 = op.subWord (w 16) (w 24) :=
+    t 6 = op.plus (w 11) (2^64-128) ∧ t 17 = op.subWord (w 16) (w 12) :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem rowSaved (op : Alu) (w : Registers) (b : ReleaseDirectory.Bank)
@@ -49,15 +49,15 @@ private theorem subCount (ok : k ≤ n) (small : n ≤ 520000) :
   split <;> omega
 
 theorem PluralCode.readRow (code : PluralCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+81) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+58) w m)
     (live : Live domain v w pc m i n)
     (input : PluralInput domain v m pool lengths arena banks valid)
     (row : SourceOp.Row domain m pool arena b first f)
-    (ptr : w 10 = pool) (tag : w 11 = 127+k) (amt : w 24 = k) (size : w 16 = f)
+    (ptr : w 10 = pool) (tag : w 11 = 127+k) (amt : w 12 = k) (size : w 16 = f)
     (positive : 0 < k) (enough : k ≤ f) :
     let a := storeLE m 4 (pool+12) (f-k)
     ∃ t, Prepared domain v t pc a i n pool lengths b first f k ∧
-      Link.AtPC text domain s (fuel+8) (start+89) t a := by
+      Link.AtPC text domain s (fuel+8) (start+66) t a := by
   intro a
   let t := rowRegs rv w b.offset b.capacity first b.stride lengths
   have := input.view.room

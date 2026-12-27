@@ -73,16 +73,16 @@ theorem Returned.operand {depth : Nat} (kind : isCall b)
 
 theorem Bank.Cell.field {n ptr value : Nat} (h : Bank.Cell domain v m n ptr value)
     (sp : w 2 = base v) (rd : w 11 = v 12) : Batch.Field domain w n ptr := by
-  have bottom : Batch.base w = v 2-256 :=
-    (congrArg (fun x => x-176) sp).trans (Nat.sub_sub (v 2) 80 176)
+  have bottom : Batch.base w = v 2-288 :=
+    (congrArg (fun x => x-176) sp).trans (Nat.sub_sub (v 2) 112 176)
   refine ⟨h.fits, h.mapped, ?_, by rw [rd]; exact h.reader⟩
   rw [bottom, sp]
   exact h.stack.imp_right (fun ge => Nat.le_trans (Nat.sub_le _ _) ge)
 
 theorem Bank.Bindings.forCall {banks : List UInt8} (fields : Bank.Bindings domain v m d banks)
     (h : Caller domain v pc p len) :
-    Batch.Bindings domain (nested start v p len d b bs) d banks.length (consumed v len b bs m) := by
-  have args := h.args (start := start) (b := b) (bs := bs) (d := d)
+    Batch.Bindings domain (nested start v p len b bs) d banks.length (consumed v len b bs m) := by
+  have args := h.args (start := start) (b := b) (bs := bs)
   refine ⟨?_, ?_, fields.size.field nested_sp args.2,
     fields.size.read h.consumedOutside, fields.small, ?_⟩
   · rw [args.1]

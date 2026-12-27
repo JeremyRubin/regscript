@@ -29,7 +29,7 @@ theorem deque_first_literals {domain : Nat → Prop} {caller : Registers} {s : C
     (decision : preflightDecision program work = .inr dir)
     (parsed : ReleaseDirectory.parse program = some (dir,cost))
     (initial : readLE m 4 (dequeView caller 10+24) = calls.toNat)
-    (base : readLE m 8 (dequeView caller 10+80) = caller 11)
+    (base : readLE m 8 (dequeView caller 10+72) = caller 11)
     (ready : ReleaseControl.definitionsUsing ReleaseControl.frame dir =
       some (ReleaseControl.Definitions.ready defs))
     (head : dir.main = b::id::bs) (kind : IsCall b) (funded : cost < work.remaining.toNat)

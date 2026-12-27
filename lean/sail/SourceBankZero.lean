@@ -22,7 +22,7 @@ def Cleared (domain : Nat → Prop) (m : RAM) (storage size : Nat) :=
 theorem Placement.initialValue (placed : Placement b size)
     (cleared : Cleared domain m storage size)
     (away : out+16 ≤ storage ∨ storage+size ≤ out)
-    (apart : storage+size ≤ machine ∨ machine+360 ≤ storage)
+    (apart : storage+size ≤ machine ∨ machine+352 ≤ storage)
     (valid : index < b.capacity) :
     Stored domain m machine out 0 index (slotPtr storage b index) b b.zeroValue := by
   obtain ⟨small, cleared⟩ := cleared
@@ -64,7 +64,7 @@ theorem Placement.initialValue (placed : Placement b size)
 theorem Placement.fresh (placed : Placement b size)
     (cleared : b.array = true → lengths = 0 ∧ Cleared domain m storage size ∧
       (out+16 ≤ storage ∨ storage+size ≤ out))
-    (apart : storage+size ≤ machine ∨ machine+360 ≤ storage)
+    (apart : storage+size ≤ machine ∨ machine+352 ≤ storage)
     (data : Row domain m row storage b 0 b.count) :
     Cells domain m machine out row storage lengths (ReleaseInterpreter.freshBank b) b 0 := by
   refine ⟨?_, ?_⟩

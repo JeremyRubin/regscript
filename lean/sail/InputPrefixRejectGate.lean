@@ -23,17 +23,17 @@ private theorem countPass (w : Registers) (count : w 13 = 3 ∨ w 13 = 4) :
 
 theorem PrefixCode.rejectSizes (code : PrefixCode (loadLinked text 0) start)
     (image : Link.Image text) (ready : Ready s r (ptr start)) (ram : Covers s m domain)
-    (bounds : Verifier.Inputs r) (output : r 16 ≠ 0)
+    (bounds : Verifier.Inputs r)
     (workspace : r 10 ≠ 0) (verifier : r 11 ≠ 0)
     (count : r 13 = 3 ∨ r 13 = 4) (items : r 12 ≠ 0)
     (slot : Mapped domain 8 (r 11+24))
     (auth : readLE (Verifier.initial m r) 8 (r 11+24) = callback) (nonnull : callback ≠ 0)
-    (pool : r 15 ≠ 0) (word : r 14 < 2^64)
+    (pool : 4000000 < r 14 → r 15 ≠ 0) (word : r 14 < 2^64)
     (first : WitnessItem domain (Verifier.initial m r) (r 12) stream len)
     (program : WitnessItem domain (Verifier.initial m r) (r 12+16) wire bytes)
     (bad : ¬ (1 + itemSize len ≤ 4000000 ∧ bytes ≤ 4000000 ∧ r 14 ≤ 4000000)) :
     PrefixFailure text domain s start r (Verifier.initial m r) := by
-  have init := code.initialize image ready ram bounds output workspace verifier
+  have init := code.initialize image ready ram bounds workspace verifier
   have test := code.count rv (resetRegs r)
   dsimp only at test
   rw [if_neg (countPass (resetRegs r) count)] at test

@@ -16,11 +16,11 @@ def refusalRegs (op : Alu) (w : Registers) :=
   put (put w 17 (op.plus 0 0)) 10 (op.plus (op.plus 0 0) 0)
 
 def PrefixRejectCode (code : List Insn) (start : Nat) :=
-  ∀ op w, runSegment code op 3 (start+47) w =
+  ∀ op w, runSegment code op 3 (start+100) w =
     dispatch code.length (jalrTarget (w 1) 0) (refusalRegs op w) (runSegment code op 0)
 
 theorem PrefixRejectCode.run {pc : Nat} (code : PrefixRejectCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+47) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+100) w m)
     (kept : Preserved r w) (link : r 1 = address pc) (fits : r 1 < 2^64) :
     ∃ t, Link.AtPC text domain s (fuel+3) pc t m ∧ Preserved r t ∧ t 10 = 0 := by
   have result : Preserved r (refusalRegs rv w) :=

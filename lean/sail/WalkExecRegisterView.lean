@@ -31,25 +31,6 @@ variable {value : List UInt8} {values : List (List UInt8)}
 open ReleaseBatch
 variable {file : Register → Bytes} {i j src : Nat} {flag : Bool}
 
-def dirtyBit (v : Registers) (m : RAM) (i : Nat) := (readLE m 2 (v 2+10058)).testBit i
-
-def regLength (v : Registers) (workspace i : Nat) (flag : Bool) :=
-  (if flag then v 2+10560 else workspace+2016) + 2 * i
-
-def regBytes (v : Registers) (workspace width i : Nat) (flag : Bool) :=
-  if flag then CellWrite.payload (v 2+10560) i else CellWrite.residentPtr workspace width i
-
-structure SlotValue (v : Registers) (m : RAM) (workspace width i : Nat) (flag : Bool)
-    (value : Bytes) : Prop where
-  fits : value.length ≤ if flag then 520 else width
-  length : readLE m 2 (regLength v workspace i flag) = value.length
-  bytes : LiteralAt m (regBytes v workspace width i flag) value
-
-structure RegisterView (v : Registers) (m : RAM) (workspace width : Nat)
-    (file : Register → Bytes) : Prop where
-  clean : ∀ r : Register, ordinarySlot v m r.val → dirtyBit v m r.val = false
-  live : ∀ r : Register, SlotValue v m workspace width r.val (dirtyBit v m r.val) (file r)
-
 theorem SlotValue.keep (slot : SlotValue v m workspace width i flag value)
     (lengths : ∀ k, regLength v workspace i flag ≤ k →
       k < regLength v workspace i flag + 2 → a k = m k)
@@ -60,8 +41,8 @@ theorem SlotValue.keep (slot : SlotValue v m workspace width i flag value)
 
 def SameRegisters (v : Registers) (workspace width : Nat) (a m : RAM) :=
   ∀ k, (v 2+10056 ≤ k ∧ k < v 2+10060) ∨ (v 2+10560 ≤ k ∧ k < v 2+18390) ∨
-    (workspace+2016 ≤ k ∧ k < workspace+2046) ∨
-    (workspace+4080 ≤ k ∧ k < workspace+4080+15*width) → a k = m k
+    (workspace+1036 ≤ k ∧ k < workspace+1066) ∨
+    (workspace+3080 ≤ k ∧ k < workspace+3080+15*width) → a k = m k
 
 theorem RegisterView.keep (view : RegisterView v m workspace width file)
     (same : SameRegisters v workspace width a m) : RegisterView v a workspace width file := by

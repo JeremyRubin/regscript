@@ -19,20 +19,20 @@ def arguments (op : Alu) (w : Registers) :=
   put (put w 10 (op.plus (w 8) 0)) 11 (op.plus (w 9) 0)
 
 structure Code (code : List Insn) (policy putBool : Nat) : Prop where
-  invert : ∀ op w, runSegment code op 2 (policy+675) w =
-    .tail (address (policy+959)) (put w 12 (op.xor (w 10) 1))
-  setup : ∀ op w, runSegment code op 4 (policy+959) w =
-    runSegment code op 2 (policy+961) (arguments op w)
-  target : Replay.callTarget code (policy+961) = some (address putBool)
-  room : address (policy+963) < 2^64
-  result : ∀ op w, runSegment code op 1 (policy+963) w =
-    .tail (address (policy+988)) w
+  invert : ∀ op w, runSegment code op 2 (policy+168) w =
+    .tail (address (policy+908)) (put w 12 (op.xor (w 10) 1))
+  setup : ∀ op w, runSegment code op 4 (policy+908) w =
+    runSegment code op 2 (policy+910) (arguments op w)
+  target : Replay.callTarget code (policy+910) = some (address putBool)
+  room : address (policy+912) < 2^64
+  result : ∀ op w, runSegment code op 1 (policy+912) w =
+    .tail (address (policy+855)) w
 
 structure Put (domain : Nat → Prop) (v t : Registers) (pc policy : Nat)
     (m : RAM) (bit : Bool) : Prop extends Frame domain v t pc m where
   fits : ∀ i, t i < 2^64
-  link : t 1 = address (policy+963)
-  room : address (policy+963) < 2^64
+  link : t 1 = address (policy+912)
+  room : address (policy+912) < 2^64
   machine : t 10 = v 10
   dest : t 11 = v 13
   value : t 12 = bit.toNat
@@ -40,7 +40,7 @@ structure Put (domain : Nat → Prop) (v t : Registers) (pc policy : Nat)
 theorem Put.resume (call : Put domain v t pc policy m bit)
     (code : Code (loadLinked text 0) policy putBool)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (result : Batch.CallResult text domain s t (policy+963) a ok)
+    (result : Batch.CallResult text domain s t (policy+912) a ok)
     (inner : ∀ k, base v+576 ≤ k → k < v 2 → a k = m k) :
     Answer text domain s v pc a ok := by
   obtain ⟨_, w, kept, value, hit⟩ := result

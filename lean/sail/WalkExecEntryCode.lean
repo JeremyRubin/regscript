@@ -42,7 +42,7 @@ structure ExecEntry (code : List Insn) (site start : Nat) : Prop where
   load : ∀ op w, runSegment code op 9 (site+187) w =
     .read 8 (op.plus (w 2) 8) fun p =>
     .read 8 (op.plus (w 2) 16) fun n =>
-    .read 8 (op.plus (w 8) 352) fun pool =>
+    .read 8 (op.plus (w 8) 344) fun pool =>
     .tail (address (site+196)) (execSetup op w p n pool)
   init : ∀ op w, runSegment code op 11 (site+196) w =
     (.write 4 (op.plus (w 20) 820) (op.low 0) <|

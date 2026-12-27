@@ -65,7 +65,7 @@ theorem position (code : ChargeCode (loadLinked text 0) slice)
     (hit : Link.AtPC text domain s fuel (slice+105) w m) (active : Active domain v w pc m)
     (fields : Positioned w f f.start) (mode : w 12%2 = f.indexed.toNat)
     (machine : PolicyOp.VerifyMachine domain v m work)
-    (ordinal : (if readLE m 1 (v 10+73) = 0 then none else some (readLE m 1 (v 10+72))) = ord)
+    (ordinal : (if readLE m 1 (v 10+65) = 0 then none else some (readLE m 1 (v 10+64))) = ord)
     (start : f.start < 2^22) (length : f.length < 1024) :
     match f.offset ord with
     | none => PolicyOp.Answer text domain s v pc m false
@@ -82,8 +82,8 @@ theorem position (code : ChargeCode (loadLinked text 0) slice)
   by_cases indexed : f.indexed = true
   · rw [indexed, if_neg (by decide)] at test
     have next := hit.then_tail image (by decide) test
-    let flag := readLE m 1 (v 10+73)
-    let i := readLE m 1 (v 10+72)
+    let flag := readLE m 1 (v 10+65)
+    let i := readLE m 1 (v 10+64)
     let r := put t 10 flag
     have live : Active domain v r pc m := held.put _ _ (by decide)
     have := machine.room
@@ -91,9 +91,9 @@ theorem position (code : ChargeCode (loadLinked text 0) slice)
         (if flag = 0 then slice+141 else slice+109) r m := by
       apply next.then_segment image (by decide)
       rw [code.active, show put w 12 (rv.mask (w 12) 1) 9 = v 10 from held.machine,
-        show rv.plus (v 10) 73 = v 10+73 from Nat.mod_eq_of_lt (by omega)]
+        show rv.plus (v 10) 65 = v 10+65 from Nat.mod_eq_of_lt (by omega)]
       refine Link.Reaches.load (fun k lo hi => machine.mapped k (by omega) (by omega))
-        (show readLE m 1 (v 10+73) = flag from rfl) ?_
+        (show readLE m 1 (v 10+65) = flag from rfl) ?_
       dsimp only
       split <;> exact Link.Reaches.tail _ _ _ _
     by_cases missing : flag = 0
@@ -110,9 +110,9 @@ theorem position (code : ChargeCode (loadLinked text 0) slice)
     refine ⟨fuel+2+2+3, _, held', ⟨fields.width, fields.length, index_eq pos start length small,
       fields.selector, fields.bytes, fields.program⟩, ?_⟩
     apply branch.then_segment image (by decide)
-    rw [code.offset, live.machine, show rv.plus (v 10) 72 = v 10+72 from Nat.mod_eq_of_lt (by omega)]
+    rw [code.offset, live.machine, show rv.plus (v 10) 64 = v 10+64 from Nat.mod_eq_of_lt (by omega)]
     exact Link.Reaches.load (fun k lo hi => machine.mapped k (by omega) (by omega))
-      (show readLE m 1 (v 10+72) = i from rfl) (Link.Reaches.tail _ _ _ _)
+      (show readLE m 1 (v 10+64) = i from rfl) (Link.Reaches.tail _ _ _ _)
   have no : f.indexed = false := Bool.eq_false_iff.mpr indexed
   rw [no, if_pos (by decide)] at test
   simp only [Fields.offset, indexed, pure]

@@ -13,23 +13,19 @@ variable {domain : Nat → Prop} {v w t r u : Registers} {s : Cpu} {m a z : RAM}
   {text : List Nat} {pc p n d fuel cell index workspace slot ptr width shadow : Nat}
   {mask machine : Nat}
 
-def loaded (op : Alu) (w : Registers) (d : Nat) :=
-  put (put (put w 8 (op.plus (w 13) 0)) 13 d) 9 (op.plus (w 11) 0)
-
 def tested (op : Alu) (w : Registers) (mask : Nat) :=
-  let t := put (put w 11 mask) 14 (op.plus 0 1)
-  let t := put t 18 (op.leftWord (t 14) (w 9))
-  put t 11 (op.mask (t 18) mask)
+  let t := put (put w 15 mask) 16 (op.plus 0 1)
+  let t := put t 8 (op.leftWord (t 16) (w 11))
+  put t 15 (op.mask (t 8) mask)
 
 structure Select (code : List Insn) (cell : Nat) : Prop where
-  pool : ∀ op w, runSegment code op 4 (cell+8) w =
-    .read 8 (op.plus (w 10) 352) fun d =>
-      let t := loaded op w d
-      if d = 0 then .tail (address (cell+38)) t else .tail (address (cell+12)) t
-  check : ∀ op w, runSegment code op 5 (cell+12) w =
-    .read 2 (op.plus (w 13) 1872) fun mask =>
+  pool : ∀ op w, runSegment code op 1 (cell+7) w =
+    .read 8 (op.plus (w 10) 344) fun d =>
+      .tail (address (cell+8)) (put w 14 d)
+  check : ∀ op w, runSegment code op 5 (cell+8) w =
+    .read 2 (op.plus (w 14) 1872) fun mask =>
       let t := tested op w mask
-      if t 11 = 0 then .tail (address (cell+38)) t else .tail (address (cell+17)) t
+      if t 15 = 0 then .tail (address (cell+38)) t else .tail (address (cell+13)) t
 
 structure Field (domain : Nat → Prop) (v : Registers) (m : RAM) (size addr val : Nat) : Prop where
   room : addr+size ≤ 2^64
@@ -50,36 +46,30 @@ structure Request (domain : Nat → Prop) (v : Registers) (pc : Nat) (m : RAM)
   len : v 13 = n
   small : index < 15
   bound : n ≤ 520
-  pool : Field domain v m 8 (machine+352) d
+  pool : Field domain v m 8 (machine+344) d
   active : d ≠ 0
   preserve : Field domain v m 2 (d+1872) mask
 
 structure Cell (domain : Nat → Prop) (v w : Registers) (pc : Nat) (m : RAM)
     (machine d index p n : Nat) : Prop extends Frame domain v w pc m where
-  len : w 8 = n
-  reg : w 9 = index
+  len : w 13 = n
+  reg : w 11 = index
   target : w 10 = machine
   data : w 12 = p
-  pool : w 13 = d
+  pool : w 14 = d
 
 theorem Select.load (code : Select (loadLinked text 0) cell) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (cell+8) (put v 2 (base v)) (saved v m))
+    (hit : Link.AtPC text domain s fuel (cell+7) (put v 2 (base v)) (saved v m))
     (args : Request domain v pc m machine d index p n mask) :
     ∃ w, Cell domain v w pc (saved v m) machine d index p n ∧
-      Link.AtPC text domain s (fuel+4) (cell+12) w (saved v m) := by
-  let r := put v 2 (base v)
-  have keep (op : Alu) : Fixed r (loaded op r d) :=
-    (((Fixed.refl _).put 8 _ (by decide)).put 13 _ (by decide)).put 9 _ (by decide)
-  refine ⟨_, ⟨args.toStack.frame.move (keep rv), ?_, ?_, args.target, args.data, rfl⟩, ?_⟩
-  · exact (show rv.plus (v 13) 0 = v 13 from Nat.mod_eq_of_lt (args.fits 13)).trans args.len
-  · exact (show rv.plus (v 11) 0 = v 11 from Nat.mod_eq_of_lt (args.fits 11)).trans args.reg
+      Link.AtPC text domain s (fuel+1) (cell+8) w (saved v m) := by
+  have keep := (Fixed.refl (put v 2 (base v))).put 14 d (by decide)
+  refine ⟨_, ⟨args.toStack.frame.move keep, args.len, args.reg, args.target, args.data, rfl⟩, ?_⟩
   have := args.pool.room
   apply hit.then_segment image (by decide)
   rw [code.pool, show put v 2 (base v) 10 = machine from args.target,
-    show rv.plus machine 352 = machine+352 from Nat.mod_eq_of_lt (by omega)]
+    show rv.plus machine 344 = machine+344 from Nat.mod_eq_of_lt (by omega)]
   refine Link.Reaches.load args.pool.mapped (args.pool.savedWord args.toStack) ?_
-  dsimp only
-  rw [if_neg args.active]
   exact Link.Reaches.tail _ _ _ _
 
 end

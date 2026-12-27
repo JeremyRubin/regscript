@@ -23,7 +23,7 @@ theorem ByteCaller.temp (active : ByteCaller domain v w pc m)
 
 theorem ByteCaller.failed (active : ByteCaller domain v w pc m)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+826) w m) (zero : w 10 = 0) :
+    (hit : Link.AtPC text domain s fuel (start+423) w m) (zero : w 10 = 0) :
     PolicyOp.Answer text domain s v pc m false := by
   obtain ⟨_, held, bit, done⟩ := active.finish layout image hit
   exact ⟨_, _, held, bit.trans zero, done⟩
@@ -32,10 +32,10 @@ namespace JoinRead
 
 theorem second (code : JoinRead (loadLinked text 0) start byte operand)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+178) w m)
+    (hit : Link.AtPC text domain s fuel (start+174) w m)
     (active : ByteCaller domain v w pc m) :
     if w 10 = 0 then PolicyOp.Answer text domain s v pc m false
-    else ∃ u n, ByteCaller domain v u pc m ∧ u 1 = address (start+184) ∧ u 10 = v 10 ∧
+    else ∃ u n, ByteCaller domain v u pc m ∧ u 1 = address (start+180) ∧ u 10 = v 10 ∧
       u 11 = v 11 ∧ u 12 = base v+16 ∧ Link.AtPC text domain s n operand u m := by
   have test := code.first w
   split
@@ -62,11 +62,11 @@ theorem second (code : JoinRead (loadLinked text 0) start byte operand)
   have := active.stack.top
   exact Nat.mod_eq_of_lt (by omega)
 
-theorem checked.step (code : checked (loadLinked text 0) site (start+826))
+theorem checked.step (code : checked (loadLinked text 0) site (start+423))
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel site w m)
     (active : ByteCaller domain v w pc m) :
     ∃ t, ByteCaller domain v t pc m ∧ t 10 = 0 ∧
-      Link.AtPC text domain s (fuel+3) (if w 10 = 0 then start+826 else site+3) t m := by
+      Link.AtPC text domain s (fuel+3) (if w 10 = 0 then start+423 else site+3) t m := by
   have fits : w 10 < 2^64 := by
     obtain ⟨_, _, ready, _⟩ := hit
     obtain ⟨x, value, _⟩ := ready.gprs 9
@@ -89,7 +89,7 @@ theorem checked.step (code : checked (loadLinked text 0) site (start+826))
 
 theorem missing (code : JoinRead (loadLinked text 0) start byte operand)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+184) w m)
+    (hit : Link.AtPC text domain s fuel (start+180) w m)
     (active : ByteCaller domain v w pc m) (zero : w 10 = 0) :
     PolicyOp.Answer text domain s v pc m false := by
   obtain ⟨_, held, bit, next⟩ := code.right.step image hit active
@@ -98,11 +98,11 @@ theorem missing (code : JoinRead (loadLinked text 0) start byte operand)
 
 theorem lengths (code : JoinRead (loadLinked text 0) start byte operand)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+184) w m)
+    (hit : Link.AtPC text domain s fuel (start+180) w m)
     (active : ByteCaller domain v w pc m) (mapped : Mapped domain 1648 (base v))
     (high : readLE m 8 (base v+544) = highLen) (low : readLE m 8 (base v+24) = lowLen) :
     if w 10 = 0 ∨ 8 < highLen ∨ 8 < lowLen then PolicyOp.Answer text domain s v pc m false
-    else ∃ u, ByteCaller domain v u pc m ∧ Link.AtPC text domain s (fuel+8) (start+192) u m := by
+    else ∃ u, ByteCaller domain v u pc m ∧ Link.AtPC text domain s (fuel+8) (start+188) u m := by
   obtain ⟨t, live, zero, next⟩ := code.right.step image hit active
   by_cases absent : w 10 = 0
   · rw [if_pos absent] at next
@@ -113,7 +113,7 @@ theorem lengths (code : JoinRead (loadLinked text 0) start byte operand)
   have := active.stack.fits 2
   let r := put (put t 12 highLen) 11 (rv.plus 0 8)
   have left : Link.AtPC text domain s (fuel+6)
-      (if 8 < highLen then start+826 else start+190) r m := by
+      (if 8 < highLen then start+423 else start+186) r m := by
     apply next.then_segment image (k := 3) (by decide)
     rw [code.high, live.sp, show rv.plus (base v) 544 = base v+544 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun i lo hi => mapped i (by omega) (by omega)) high ?_
@@ -127,7 +127,7 @@ theorem lengths (code : JoinRead (loadLinked text 0) start byte operand)
     exact held.failed layout image left zero
   rw [if_neg long] at left
   have right : Link.AtPC text domain s (fuel+8)
-      (if 8 < lowLen then start+826 else start+192) (put r 12 lowLen) m := by
+      (if 8 < lowLen then start+423 else start+188) (put r 12 lowLen) m := by
     apply left.then_segment image (k := 2) (by decide)
     rw [code.low, held.sp, show rv.plus (base v) 24 = base v+24 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun i lo hi => mapped i (by omega) (by omega)) low ?_

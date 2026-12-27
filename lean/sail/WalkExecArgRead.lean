@@ -29,9 +29,6 @@ variable {value : List UInt8} {values : List (List UInt8)}
 
 open ReleaseBatch
 
-def LiteralAt (m : RAM) (p : Nat) (value : Bytes) :=
-  ∀ i b, value[i]? = some b → readLE m 1 (p + i) = b.toNat
-
 theorem LiteralAt.keep (h : LiteralAt m p value)
     (same : ∀ k, p ≤ k → k < p+value.length → a k = m k) : LiteralAt a p value := by
   intro i b found
@@ -87,7 +84,7 @@ theorem Writer.readLiteral (visit : Writer v w) (entry : DequeCaller domain v ca
   have := visit.stack
   have := visit.reader
   have := entry.low
-  have machine : ∀ k, v 10 ≤ k → k < v 10+360 → a k = m k :=
+  have machine : ∀ k, v 10 ≤ k → k < v 10+352 → a k = m k :=
     fun k lo hi => keep k (by omega) (by unfold Batch.base; omega)
   have idx := iter.index
   have := arity.toNat_lt

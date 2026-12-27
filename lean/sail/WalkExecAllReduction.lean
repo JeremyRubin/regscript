@@ -34,7 +34,7 @@ theorem BaseHandler.reduction
   obtain ⟨mapped, above, room, apart⟩ := initial.readerSpace entry handler.space
   have := initial.active.stack.top
   have first := handler.operand (prior := []) (sel := l) (tail := r::flags::rest)
-    (ret := sites.base+44) (offset := 536) paid before initial rfl
+    (ret := sites.base+42) (offset := 536) paid before initial rfl
     (fun _ area _ => reductionRAM.keep (by omega)) (initial.reductionInput entry handler.space)
     invoke.toByteCaller invoke.link invoke.state invoke.input invoke.buffer (by decide) hit
   obtain ⟨a1, _, _, writes, input, live, ok, back, data⟩ := first

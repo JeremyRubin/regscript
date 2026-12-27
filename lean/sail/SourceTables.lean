@@ -22,12 +22,12 @@ structure Data (bytes : List Nat) : Prop where
     RestrictedC.zeroLength i.val
 
 structure Tables (domain : Nat → Prop) (m : RAM) : Prop where
-  literal : ∀ i : Fin 16, Mapped domain 1 (0x1b2bc + i.val) ∧ readLE m 1 (0x1b2bc + i.val) = i.val
-  zeros : ∀ i : Fin 256, Mapped domain 1 (0x1b2cc + i.val) ∧ readLE m 1 (0x1b2cc + i.val) = 0
-  lengths : ∀ i : Fin 16, Mapped domain 2 (0x1b3cc+2 * i.val) ∧
-    readLE m 2 (0x1b3cc+2 * i.val) = RestrictedC.zeroLength i.val
+  literal : ∀ i : Fin 16, Mapped domain 1 (0x193cc + i.val) ∧ readLE m 1 (0x193cc + i.val) = i.val
+  zeros : ∀ i : Fin 256, Mapped domain 1 (0x193dc + i.val) ∧ readLE m 1 (0x193dc + i.val) = 0
+  lengths : ∀ i : Fin 16, Mapped domain 2 (0x194dc+2 * i.val) ∧
+    readLE m 2 (0x194dc+2 * i.val) = RestrictedC.zeroLength i.val
 
-theorem Data.tables (data : Data bytes) (rom : Link.Rodata domain 0x1b078 bytes m) :
+theorem Data.tables (data : Data bytes) (rom : Link.Rodata domain 0x19188 bytes m) :
     Tables domain m := by
   have := data.size
   constructor
@@ -45,7 +45,7 @@ theorem Data.tables (data : Data bytes) (rom : Link.Rodata domain 0x1b078 bytes 
   exact load
 
 theorem Tables.length (data : Tables domain m) (sel : UInt8) :
-    let index := 0x1b3cc+2*(sel.toNat%16)
+    let index := 0x194dc+2*(sel.toNat%16)
     Mapped domain 2 index ∧ readLE m 2 index = RestrictedC.zeroLength sel.toNat := by
   have load := data.lengths ⟨sel.toNat%16, by omega⟩
   exact ⟨load.1, load.2.trans (by simp [RestrictedC.zeroLength])⟩

@@ -9,13 +9,13 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem policy_size_code : PolicyOp.Size.Code code 6361 4423 6337 := by
+theorem policy_size_code : PolicyOp.Size.Code code 4778 3450 4754 := by
   constructor <;> intros <;> first | rfl | decide +kernel
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem policy_size_linked :
-    PolicyOp.Size.Linked text rodata dataAddress 6361 4423 4268 6337 := by
+    PolicyOp.Size.Linked text rodata dataAddress 4778 3450 3281 4754 := by
   refine ⟨policy_size_code, operand_code, ?_⟩
   intro domain m rom
   exact PolicyOp.Target.ofData rom (by decide +kernel) (by decide +kernel) (by decide)

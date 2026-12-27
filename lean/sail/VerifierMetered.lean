@@ -30,9 +30,9 @@ theorem deque_metered {domain : Nat → Prop} {caller : Registers} {s : Cpu}
     (stack : PolicySpace domain (dequeView caller) (caller 11) program.length
       dataAddress rodata.length)
     (decision : preflightDecision program work = .inr dir)
-    (base : readLE m 8 (dequeView caller 10+80) = caller 11)
+    (base : readLE m 8 (dequeView caller 10+72) = caller 11)
     (counters : StreamCounters (dequeView caller) m length pos)
-    (outer : readLE m 1 (dequeView caller 10+72) = 0)
+    (outer : readLE m 1 (dequeView caller 10+64) = 0)
     (ops : MeteredRange Tests.immediate [] 0 dir.main cost ticks)
     (remaining : length = pos + stream.length)
     (services : ReleaseMachine.Host → ReleaseControl.Effects ReleaseMachine.State)
@@ -68,13 +68,13 @@ theorem deque_sources {svc : Option Link.Services} {extra : Nat → Prop}
     (stack : MoveSpace domain (dequeView caller) (caller 11) program.length
       rodata.length workspace width)
     (decision : preflightDecision program work = .inr dir)
-    (base : readLE m 8 (dequeView caller 10+80) = caller 11)
+    (base : readLE m 8 (dequeView caller 10+72) = caller 11)
     (counters : StreamCounters (dequeView caller) m length pos)
-    (outer : readLE m 1 (dequeView caller 10+72) = 0)
-    (inactive : readLE m 1 (dequeView caller 10+73) = 0)
+    (outer : readLE m 1 (dequeView caller 10+64) = 0)
+    (inactive : readLE m 1 (dequeView caller 10+65) = 0)
     (gap : workspace+workspaceSize slots width ≤ dequeView caller 2-execStackDepth ∨
       dequeView caller 2+22576 ≤ workspace)
-    (endPtr : workspace+(4080+15*width) < 2^64)
+    (endPtr : workspace+(3080+15*width) < 2^64)
     (ops : MainRange width dir)
     (remaining : length = pos + stream.length)
     (services : ReleaseMachine.Host → ReleaseControl.Effects ReleaseMachine.State)
@@ -92,13 +92,13 @@ theorem deque_sources {svc : Option Link.Services} {extra : Nat → Prop}
           (ReleaseInterpreter.runWithEffects services ReleaseControl.frame host program stream
             work.remaining.toNat)) s := by
   have code : ControlCode text rodata dataAddress routineScanSite walkStart batchId
-      6361 3198 batchId.reader :=
+      4778 2216 batchId.reader :=
     ⟨walk_headers, walk_scan.toLayout, exec_effect, policy_reserve_code, exec_driver,
       exec_finish, walk_repeat, walk_continuations⟩
   have linked : BranchCode text rodata dataAddress walkStart batchId.reader :=
     ⟨rfl, source_data, _, _, exec_if, source_registers, source_banks, source_slots⟩
-  have blocks : VerifyBlocks text rodata dataAddress 6361 :=
-    ⟨rfl, source_data, 4423, 4268, ⟨policy_verify_code, operand_code, policy_verify_target⟩,
+  have blocks : VerifyBlocks text rodata dataAddress 4778 :=
+    ⟨rfl, source_data, 3450, 3281, ⟨policy_verify_code, operand_code, policy_verify_target⟩,
       source_code, source_registers, source_banks, source_slots⟩
   apply (deque_main entry ram input space header).map
   intro back run

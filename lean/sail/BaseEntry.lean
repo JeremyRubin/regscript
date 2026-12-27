@@ -57,7 +57,7 @@ def Result (v : Registers) (p len : Nat) (a : RAM) (status : Nat) : Option (List
 def Done (text : List Nat) (domain : Nat → Prop) (s : Cpu)
     (l : Site) (v : Registers) (m : RAM) (p len : Nat) (rest : Option (List UInt8)) :=
   ∃ cost w a, Active v m w a ∧ Result v p len a (w 10) rest ∧
-    Link.AtPC text domain s cost (l.start+78) w a
+    Link.AtPC text domain s cost (l.start+49) w a
 
 variable {domain : Nat → Prop} {v w t : Registers} {pc p len fuel : Nat}
   {s : Cpu} {m a : RAM} {text : List Nat} {l : Site} {bs : List UInt8}

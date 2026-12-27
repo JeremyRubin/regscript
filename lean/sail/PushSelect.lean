@@ -1,5 +1,6 @@
 import PushFrame
 import SourceRingRow
+import BatchInvokeGuard
 
 /-! Check the bank id before spilling registers. An overwriting WRITE
   skips the full-bank rejection shared by PUSH and ordinary writes. -/

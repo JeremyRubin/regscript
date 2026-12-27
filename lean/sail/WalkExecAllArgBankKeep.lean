@@ -20,12 +20,12 @@ variable {e : Main} {m a z : RAM} {w t u : Registers} {s : Cpu}
 private theorem ArgBanks.stable
     (data : ArgBanks e lengths storage st m)
     {depth : Nat} (bound : depth ≤ execStackDepth)
-    (away : e.workspace+(4080+15*e.width) ≤ e.v 2-depth ∨ e.v 2+22576 ≤ e.workspace)
+    (away : e.workspace+(3080+15*e.width) ≤ e.v 2-depth ∨ e.v 2+22576 ≤ e.workspace)
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (payload : ∀ i, (i < e.v 2-depth ∨ e.v 2+22576 ≤ i) →
-      (i < e.v 10 ∨ e.v 10+360 ≤ i) →
-      (i < e.workspace+16 ∨ e.workspace+2046 ≤ i) →
-      (i < e.workspace+4080 ∨ e.workspace+4080+15*e.width ≤ i) → a i = m i)
+      (i < e.v 10 ∨ e.v 10+352 ≤ i) →
+      (i < e.workspace+16 ∨ e.workspace+1066 ≤ i) →
+      (i < e.workspace+3080 ∨ e.workspace+3080+15*e.width ≤ i) → a i = m i)
     (decl : (residentBanks e.dir.banks)[index]? = some shape)
     (valid : j < shape.capacity) (i : Nat) (byte : PushOp.SlotByte shape lengths storage j i) :
     a i = m i := by
@@ -49,14 +49,14 @@ theorem ArgBanks.transfer
     (data : ArgBanks e lengths storage st m)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     {depth : Nat} (bound : depth ≤ execStackDepth)
-    (away : e.workspace+(4080+15*e.width) ≤ e.v 2-depth ∨ e.v 2+22576 ≤ e.workspace)
+    (away : e.workspace+(3080+15*e.width) ≤ e.v 2-depth ∨ e.v 2+22576 ≤ e.workspace)
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (records : ∀ i, poolBase e.v ≤ i → i < poolBase e.v+1592 → a i = m i)
-    (pointer : ∀ i, e.v 10+352 ≤ i → i < e.v 10+360 → a i = m i)
+    (pointer : ∀ i, e.v 10+344 ≤ i → i < e.v 10+352 → a i = m i)
     (payload : ∀ i, (i < e.v 2-depth ∨ e.v 2+22576 ≤ i) →
-      (i < e.v 10 ∨ e.v 10+360 ≤ i) →
-      (i < e.workspace+16 ∨ e.workspace+2046 ≤ i) →
-      (i < e.workspace+4080 ∨ e.workspace+4080+15*e.width ≤ i) → a i = m i)
+      (i < e.v 10 ∨ e.v 10+352 ≤ i) →
+      (i < e.workspace+16 ∨ e.workspace+1066 ≤ i) →
+      (i < e.workspace+3080 ∨ e.workspace+3080+15*e.width ≤ i) → a i = m i)
     (same : next.banks = st.banks)
     (cursors : CursorRows e.v a e.workspace e.dir.cursorBanks next.ages) :
     ArgBanks e lengths storage next a := by
@@ -117,7 +117,7 @@ theorem ArgBanks.keep
     ArgBanks e lengths storage next a := by
   have := visit.low
   have := visit.stack
-  refine data.transfer entry (depth := 320) (by decide) space.away arena ?_ ?_ ?_ same cursors
+  refine data.transfer entry (depth := 336) (by decide) space.away arena ?_ ?_ ?_ same cursors
   · intro i lo hi
     unfold poolBase at lo hi
     exact writes.localByte visit entry space.toRegisterSpace i (by omega) (by omega)

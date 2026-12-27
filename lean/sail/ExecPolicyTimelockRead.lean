@@ -14,8 +14,8 @@ open Verifier Pair CSource.Charge
 
 structure ReadCode (text bytes : List Nat) (addr policy operand : Nat) : Prop where
   target : ∀ {domain m}, Link.Rodata domain addr bytes m → ∀ i : Fin 47,
-    i.val = 17 ∨ i.val = 18 ∨ i.val = 28 ∨ i.val = 29 → Target domain m policy i 105
-  amount : Site (loadLinked text 0) policy operand (policy+105) 16
+    i.val = 17 ∨ i.val = 18 ∨ i.val = 28 ∨ i.val = 29 → Target domain m policy i 85
+  amount : Site (loadLinked text 0) policy operand (policy+85) 16
 
 variable {domain : Nat → Prop} {s : Cpu} {v : Registers} {m : RAM}
   {text bytes : List Nat} {pc policy operand source p len fuel addr : Nat}
@@ -31,14 +31,14 @@ theorem ReadCode.run (code : ReadCode text bytes addr policy operand)
     (wire : Mapped domain len p) (input : OperandReader (v 11) p len m (sel::bs))
     (apart : p+len ≤ base v ∨ v 2 ≤ p)
     (rom : Link.Rodata domain addr bytes m) (safe : addr+bytes.length ≤ base v ∨ v 2 ≤ addr)
-    (resolve : ∀ {a t n}, Scratch v a m → Call domain v t pc (policy+105) 16 sel a →
-      Link.AtPC text domain s n source t a → First text domain s v t (policy+110) a x) :
+    (resolve : ∀ {a t n}, Scratch v a m → Call domain v t pc (policy+85) 16 sel a →
+      Link.AtPC text domain s n source t a → First text domain s v t (policy+90) a x) :
     ∃ h, Scratch v h m ∧
       match (generalizing := false) x with
       | none => Answer text domain s v pc h false
       | some xs => ∃ n u i, Active domain v u pc h ∧ VerifyMachine domain v h work ∧
         OperandReader (v 11) p len h bs ∧ Span domain v h 16 i xs ∧ Retained v i xs ∧
-        Link.AtPC text domain s n (policy+111) u h := by
+        Link.AtPC text domain s n (policy+91) u h := by
   have target := code.target (m := saved v m) (domain := domain)
     ⟨rom.mapped, fun i hi => (saved.keep stack.room (by omega)).trans (rom.bytes i hi)⟩
     ⟨v 12, by omega⟩ kind

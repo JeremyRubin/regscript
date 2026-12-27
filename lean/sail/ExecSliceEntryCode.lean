@@ -1,5 +1,5 @@
 import ExecSliceFrame
-import WalkBorrow
+import WalkOperandFields
 
 /-! The two calls to rs_take share a descriptor at the stack pointer.
   The short form reads three bytes. All other forms read four. -/

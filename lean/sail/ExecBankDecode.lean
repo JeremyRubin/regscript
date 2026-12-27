@@ -20,12 +20,12 @@ variable {domain : Nat → Prop} {v w : Registers} {s : Cpu} {m : RAM}
 def Decoded (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
     (pc start : Nat) (m : RAM) (kind : UInt8) (id : Nat) :=
   ∃ n t, Selected domain v t pc m (bankId kind.toNat id) (opcode kind.toNat id) ∧
-    Link.AtPC text domain s n (start+13) t m
+    Link.AtPC text domain s n (start+15) t m
 
 private theorem DecodeCode.resolve (code : DecodeCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+73) w m)
-    (frame : Frame domain v w pc m) (machine : w 10 = v 10) (reader : w 11 = v 11)
-    (dst : w 13 = v 13) (bank : w 9 = id.toNat) (index : w 12 = kind.toNat-160)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+93) w m)
+    (frame : Frame domain v w pc m) (machine : w 10 = v 10) (reader : w 18 = v 11)
+    (dst : w 13 = v 13) (bank : w 11 = id.toNat) (index : w 12 = kind.toNat-160)
     (two : w 14 = 2) (mode : w 19 = if id.toNat &&& 64 = 0 then 2 else 7)
     (long : 160 ≤ kind.toNat) : Decoded text domain s v pc start m kind id.toNat := by
   have branch := code.push rv w
@@ -37,8 +37,8 @@ private theorem DecodeCode.resolve (code : DecodeCode (loadLinked text 0) start)
         (Nat.and_two_pow_sub_one_eq_mod id.toNat 8).trans (Nat.mod_eq_of_lt id.toNat_lt)
       rw [Nat.and_or_distrib_left, zero, Nat.or_zero] at full
       exact full
-    refine ⟨_, _, ⟨frame.put 9 _ (by decide), machine, reader, dst, ?_, ?_⟩, next⟩
-    · change w 9 &&& 191 = _
+    refine ⟨_, _, ⟨frame.put 11 _ (by decide), machine, reader, dst, ?_, ?_⟩, next⟩
+    · change w 11 &&& 191 = _
       rw [bank, push]
       by_cases zero : id.toNat &&& 64 = 0
       · simp [bankId, BankSemantics.front, zero, offset zero]
@@ -49,7 +49,7 @@ private theorem DecodeCode.resolve (code : DecodeCode (loadLinked text 0) start)
   rw [if_neg (by omega)] at branch
   have next := (hit.then_tail image (by decide) branch).then_tail image (by decide) (code.regular rv w)
   refine ⟨_, _, ⟨frame.put 19 _ (by decide), machine, reader, dst, ?_, ?_⟩, next⟩
-  · change w 9 = _
+  · change w 11 = _
     simp [bankId, BankSemantics.front, push, bank]
   change rv.plus (w 12) 0 = _
   rw [index, show rv.plus (kind.toNat-160) 0 = kind.toNat-160 from
@@ -73,18 +73,18 @@ private theorem shortIndex {i : Nat} (lo : 64 ≤ i) (hi : i < 160) :
 
 private theorem longFields (alu : Alu) (w : Registers) :
     let t := longKind alu w
-    t 10 = w 10 ∧ t 11 = w 11 ∧ t 13 = w 13 ∧ t 9 = w 9 ∧
+    t 10 = w 10 ∧ t 18 = w 18 ∧ t 13 = w 13 ∧ t 11 = w 11 ∧
     t 12 = alu.addWord (w 12) (2^64-160) ∧ t 14 = alu.plus 0 2 ∧
-    t 15 = alu.mask (w 9) 64 ∧ t 19 = alu.plus 0 2 :=
+    t 15 = alu.mask (w 11) 64 ∧ t 19 = alu.plus 0 2 :=
   ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩
 
 private theorem DecodeCode.flagResult (code : DecodeCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+67) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+87) w m)
     (t : Registers)
-    (test : runSegment (loadLinked text 0) rv 5 (start+67) w =
-      if t 15 = 0 then .tail (address (start+73)) t else .tail (address (start+72)) t)
-    (frame : Frame domain v t pc m) (ma : t 10 = v 10) (rd : t 11 = v 11)
-    (dest : t 13 = v 13) (row : t 9 = id.toNat) (index : t 12 = kind.toNat-160)
+    (test : runSegment (loadLinked text 0) rv 5 (start+87) w =
+      if t 15 = 0 then .tail (address (start+93)) t else .tail (address (start+92)) t)
+    (frame : Frame domain v t pc m) (ma : t 10 = v 10) (rd : t 18 = v 11)
+    (dest : t 13 = v 13) (row : t 11 = id.toNat) (index : t 12 = kind.toNat-160)
     (two : t 14 = 2) (mode : t 19 = 2) (flag : t 15 = id.toNat &&& 64)
     (long : 160 ≤ kind.toNat) : Decoded text domain s v pc start m kind id.toNat := by
   by_cases zero : id.toNat &&& 64 = 0
@@ -98,9 +98,9 @@ private theorem DecodeCode.flagResult (code : DecodeCode (loadLinked text 0) sta
     (by rw [if_neg zero]; rfl) long
 
 private theorem DecodeCode.mode (code : DecodeCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+67) w m)
-    (frame : Frame domain v w pc m) (machine : w 10 = v 10) (reader : w 11 = v 11)
-    (dst : w 13 = v 13) (bank : w 9 = id.toNat) (tag : w 12 = kind.toNat)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+87) w m)
+    (frame : Frame domain v w pc m) (machine : w 10 = v 10) (reader : w 18 = v 11)
+    (dst : w 13 = v 13) (bank : w 11 = id.toNat) (tag : w 12 = kind.toNat)
     (long : 160 ≤ kind.toNat) : Decoded text domain s v pc start m kind id.toNat := by
   have saved (alu : Alu) : Frame domain v (longKind alu w) pc m := by
     unfold longKind
@@ -116,7 +116,7 @@ private theorem DecodeCode.mode (code : DecodeCode (loadLinked text 0) start)
     (saved rv) ma rd dest row index two mode flag long
 
 private theorem selectedShort (frame : Frame domain v w pc m) (alu : Alu)
-    (machine : w 10 = v 10) (reader : w 11 = v 11) (dst : w 13 = v 13) :
+    (machine : w 10 = v 10) (reader : w 18 = v 11) (dst : w 13 = v 13) :
     Selected domain v (shortKind alu w) pc m (alu.mask (w 12) 15)
       (alu.shift (alu.plus (w 12) (2^64-64)) 4) := by
   refine ⟨?_, machine, reader, dst, rfl, rfl⟩
@@ -125,47 +125,47 @@ private theorem selectedShort (frame : Frame domain v w pc m) (alu : Alu)
   exact frame
 
 theorem DecodeCode.short (code : DecodeCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+8) (put v 2 (base v)) m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+9) (put v 2 (base v)) m)
     (frame : Frame domain v (put v 2 (base v)) pc m)
     (tag : v 12 = kind.toNat) (lo : 64 ≤ kind.toNat) (hi : kind.toNat < 160) :
     Decoded text domain s v pc start m kind (kind.toNat%16) := by
-  let r := put (put v 2 (base v)) 14 (rv.plus 0 159)
+  let r := put (put (put v 2 (base v)) 18 (rv.plus (put v 2 (base v) 11) 0)) 11 (rv.plus 0 159)
   have branch := code.branch rv (put v 2 (base v))
   dsimp only at branch
-  rw [if_neg (show ¬ r 14 < r 12 by change ¬ 159 < v 12; omega)] at branch
+  rw [if_neg (show ¬ r 11 < r 12 by change ¬ 159 < v 12; omega)] at branch
   have next := (hit.then_tail image (by decide) branch).then_tail image (by decide) (code.shortId rv r)
-  have kept : Frame domain v r pc m := frame.put 14 _ (by decide)
-  have args := selectedShort kept rv rfl rfl rfl
+  have kept : Frame domain v r pc m := (frame.put 18 _ (by decide)).put 11 _ (by decide)
+  have args := selectedShort kept rv rfl (Nat.mod_eq_of_lt (frame.stack.fits 11)) rfl
   rw [show r 12 = kind.toNat from tag, shortIndex lo hi,
     show rv.mask kind.toNat 15 = kind.toNat%16 from Nat.and_two_pow_sub_one_eq_mod kind.toNat 4] at args
   refine ⟨_, shortKind rv r, ?_, next⟩
   simpa [bankId, opcode, BankSemantics.front, show kind.toNat ≠ 162 by omega, hi] using args
 
 theorem DecodeCode.extended (code : DecodeCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+8) (put v 2 (base v)) m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+9) (put v 2 (base v)) m)
     (frame : Frame domain v (put v 2 (base v)) pc m)
     (tag : v 12 = kind.toNat) (long : 160 ≤ kind.toNat) (above : v 2 ≤ v 11)
     (mapped : Mapped domain 24 (v 11)) (wire : Mapped domain len p)
     (input : OperandReader (v 11) p len m (id::bs)) :
     Decoded text domain s v pc start (OperandReader.advance (v 11) len (id::bs) 1 m)
       kind id.toNat := by
-  let r := put (put v 2 (base v)) 14 (rv.plus 0 159)
+  let r := put (put (put v 2 (base v)) 18 (rv.plus (put v 2 (base v) 11) 0)) 11 (rv.plus 0 159)
   have branch := code.branch rv (put v 2 (base v))
   dsimp only at branch
-  rw [if_pos (show r 14 < r 12 by change 159 < v 12; omega)] at branch
-  have here : Link.AtPC text domain s (fuel+2) (start+49) r m :=
+  rw [if_pos (show r 11 < r 12 by change 159 < v 12; omega)] at branch
+  have here : Link.AtPC text domain s (fuel+3) (start+68) r m :=
     hit.then_tail image (by decide) branch
   let pos := len-(id::bs).length
-  let t := put (put r 15 len) 14 pos
+  let t := put (put r 14 len) 11 pos
   have left := input.remaining
   have := input.fits
   have := input.room
   have := input.range
   have apart := input.separate
   have earlier : pos < len := by unfold pos; simp only [List.length_cons] at *; omega
-  have next : Link.AtPC text domain s (fuel+2+3) (start+62) t m := by
+  have next : Link.AtPC text domain s (fuel+3+3) (start+82) t m := by
     apply here.then_segment image (by decide)
-    rw [code.check, show r 11 = v 11 from rfl,
+    rw [code.check, show r 18 = v 11 from Nat.mod_eq_of_lt (frame.stack.fits 11),
       show rv.plus (v 11) 8 = v 11+8 from Nat.mod_eq_of_lt (by omega),
       show rv.plus (v 11) 16 = v 11+16 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun i lo hi => mapped i (by omega) (by omega)) input.size ?_
@@ -173,10 +173,10 @@ theorem DecodeCode.extended (code : DecodeCode (loadLinked text 0) start)
     dsimp only
     rw [if_pos (Nat.ne_of_lt earlier)]
     exact Link.Reaches.tail _ _ _ _
-  have loaded : Link.AtPC text domain s (fuel+2+3+5) (start+67)
+  have loaded : Link.AtPC text domain s (fuel+3+3+5) (start+87)
       (readKind rv t p id.toNat) (OperandReader.advance (v 11) len (id::bs) 1 m) := by
     apply next.then_segment image (by decide)
-    rw [code.load, show t 11 = v 11 from rfl, show t 14 = pos from rfl,
+    rw [code.load, show t 18 = v 11 from Nat.mod_eq_of_lt (frame.stack.fits 11), show t 11 = pos from rfl,
       show rv.plus (v 11) 0 = v 11 from Nat.mod_eq_of_lt (by omega),
       show rv.plus (v 11) 16 = v 11+16 from Nat.mod_eq_of_lt (by omega),
       show rv.plus pos 1 = pos+1 from Nat.mod_eq_of_lt (by omega)]
@@ -187,9 +187,9 @@ theorem DecodeCode.extended (code : DecodeCode (loadLinked text 0) start)
     refine Link.Reaches.load (fun i lo hi => wire i (by omega) (by omega)) ?_
       (Link.Reaches.tail _ _ _ _)
     exact (read_disjoint _ _ _ _ _ _ (by omega)).trans input.head
-  refine code.mode (kind := kind) (id := id) image loaded ?_ rfl rfl rfl rfl tag long
+  refine code.mode (kind := kind) (id := id) image loaded ?_ rfl (Nat.mod_eq_of_lt (frame.stack.fits 11)) rfl rfl tag long
   unfold readKind t r
-  iterate 7 refine Frame.put ?_ _ _ (by decide)
+  iterate 8 refine Frame.put ?_ _ _ (by decide)
   exact frame.keep (fun _ _ => rfl) (fun i _ _ => store_outside _ _ _ _ _ (by omega))
 
 end

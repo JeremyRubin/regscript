@@ -23,7 +23,7 @@ variable {e : Main} {k : Scope} {st : State} {s : Cpu} {w t u q : Registers}
   {site : BatchId.Site} {effects : ReleaseControl.Effects State} {defs : List Routine}
 
 structure SliceCaller (e : Main) (t : Registers) (pc : Nat) (b : UInt8) (m : RAM) : Prop where
-  sp : t 2+80 = e.v 2
+  sp : t 2+112 = e.v 2
   machine : t 10 = e.v 10
   reader : t 11 = e.v 2+10088
   dst : t 13 = b.toNat%16

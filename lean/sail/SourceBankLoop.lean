@@ -20,20 +20,20 @@ variable {banks : List ReleaseMachine.Bank} {b : ReleaseDirectory.Bank}
 
 def OrdinalAt (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
     (m : RAM) (pool row source count i mode : Nat) :=
-  ∃ fuel w, Descriptor v w pool row ∧ w 10 = i ∧ w 11 = count ∧ w 15 = mode ∧
-    Link.AtPC text domain s fuel (source+131) w m
+  ∃ fuel w, Descriptor true v w pool row ∧ w 10 = i ∧ w 14 = count ∧ w 15 = mode ∧
+    Link.AtPC text domain s fuel (source+129) w m
 
-private theorem loopDescriptor (id : w 11 = bankId sel) (base : w 12 = pool)
+private theorem loopDescriptor (id : w 12 = bankId sel) (base : w 11 = pool)
     (hi : sel.toNat < 128) (room : pool+1592 ≤ 2^64) :
-    loopRow rv w 14 = pool+24 * bankId sel := by
-  have formula (op : Alu) : loopRow op w 14 =
-    op.plus (w 12) (op.minus (op.left (w 11) 5) (op.left (w 11) 3)) := rfl
+    loopRow rv w 12 = pool+24 * bankId sel := by
+  have formula (op : Alu) : loopRow op w 12 =
+    op.plus (w 11) (op.minus (op.left (w 12) 5) (op.left (w 12) 3)) := rfl
   rw [formula, id, base, rowOffset (by unfold bankId; omega) room]
 
 private theorem held (op : Alu) (w : Registers) (count i : Nat) :
-    let t := put (put (loopRow op w) 11 count) 10 i
-    Preserved w t ∧ t 12 = w 12 ∧ t 13 = w 13 ∧ t 14 = loopRow op w 14 ∧ t 15 = w 15 ∧
-      t 10 = i ∧ t 11 = count := by
+    let t := put (put (loopRow op w) 14 count) 10 i
+    Preserved w t ∧ t 11 = w 11 ∧ t 13 = w 13 ∧ t 12 = loopRow op w 12 ∧ t 15 = w 15 ∧
+      t 10 = i ∧ t 14 = count := by
   refine ⟨?_, rfl, rfl, rfl, rfl, rfl, rfl⟩
   unfold loopRow
   iterate 5 refine Preserved.trans ?_ (.put_reg _ _ _ rfl)
@@ -49,23 +49,23 @@ theorem BankCode.checkLoop (code : BankCode (loadLinked text 0) source)
       OrdinalAt text domain s v m pool (pool+24 * bankId sel) source count i (bankMode sel)
     else Reads text domain s v pc m none := by
   obtain ⟨fuel, w, saved, machine, id, base, dest, mode, entry⟩ := hit
-  let t := put (put (loopRow rv w) 11 count) 10 i
+  let t := put (put (loopRow rv w) 14 count) 10 i
   obtain ⟨same, p, out, desc, kind, ord, n⟩ := held rv w count i
   have kept := saved.trans same
   have row := loopDescriptor id base hi room
-  have fields : Descriptor v t pool (pool+24 * bankId sel) :=
+  have fields : Descriptor true v t pool (pool+24 * bankId sel) :=
     ⟨kept, p.trans base, out.trans dest, desc.trans row⟩
   have signed : rv.signed 32 count = count := if_pos (by have := data.countBound; omega)
   have next : Link.AtPC text domain s (fuel+7)
-      (if i < count then source+131 else source+141) t m := by
-    change Link.AtPC text domain s fuel (source+124) w m at entry
+      (if i < count then source+129 else source+158) t m := by
+    change Link.AtPC text domain s fuel (source+122) w m at entry
     apply entry.then_segment image (by decide)
     rw [code.loop]
     dsimp only
     rw [row, show rv.plus (pool+24 * bankId sel) 12 = pool+24 * bankId sel+12 from
       Nat.mod_eq_of_lt (by have := data.room; omega),
       show loopRow rv w 10 = v 10 from machine rfl,
-      show rv.plus (v 10) 72 = v 10+72 from Nat.mod_eq_of_lt (by have := abi.machine; omega)]
+      show rv.plus (v 10) 64 = v 10+64 from Nat.mod_eq_of_lt (by have := abi.machine; omega)]
     refine Link.Reaches.load (fun k a b => data.mapped k (by omega) (by omega)) data.countEq ?_
     refine Link.Reaches.load (fun k a b => input.machine k (by omega) (by omega)) (input.ordinal i rfl) ?_
     rw [signed]

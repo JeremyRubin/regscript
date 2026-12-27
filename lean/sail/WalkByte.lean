@@ -1,6 +1,6 @@
 import WalkCommon
 
-/-! The byte calls in walk_step write into the low 40 bytes of the
+/-! The byte calls in walk_step write into the low 72 bytes of the
   stack frame. The five spills must survive even when a callee returns EOF. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 
@@ -48,7 +48,7 @@ theorem localByte.value :
     readLE (localByte v len pos (b::bs) m) 1 (base v+pos) = b.toNat :=
   read_store _ _ _ _ b.toNat_lt
 
-theorem Caller.afterByte (h : Caller domain v pc p len) (low : pos < 40)
+theorem Caller.afterByte (h : Caller domain v pc p len) (low : pos < 72)
     (input : OperandReader (v 12) p len m bs) :
     OperandReader (v 12) p len (localByte v len pos bs m) bs.tail := by
   have := h.top
@@ -63,7 +63,7 @@ theorem Frame.byte (frame : Frame domain v pc w m)
     (leaf : Link.Leaf text reader rsByteBytes)
     (call : Link.AtPC text domain s fuel reader w m)
     (link : w 1 = address next) (rd : w 10 = v 12) (dst : w 11 = base v+pos)
-    (low : pos < 40) (h : Caller domain v pc p len)
+    (low : pos < 72) (h : Caller domain v pc p len)
     (input : OperandReader (v 12) p len m bs) :
     let a := localByte v len pos bs m
     ∃ u, Preserved w u ∧ Frame domain v pc u a ∧

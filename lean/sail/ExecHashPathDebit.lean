@@ -18,24 +18,24 @@ variable {domain : Nat → Prop} {text : List Nat} {v w : Registers} {m : RAM} {
   {mode : UInt8} {work paid : Work}
 
 private theorem PathStartCode.vectors (code : PathStartCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+400) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+350) w m)
     (args : PathPrepared domain v w pc m index width size mode paid)
-    (ptr : w 15 = pre) (length : w 16 = preLen) (counter : w 17 = base v+72)
+    (ptr : w 15 = pre) (length : w 16 = preLen) (counter : w 17 = base v+88)
     (wide : w 10 = width) (seed : w 14 = node) (len : w 5 = size) :
     let a := pathVectors v m pre preLen node width size
     PathPrepared domain v w pc a index width size mode paid ∧
-      Link.AtPC text domain s (fuel+8) (start+408) w a := by
+      Link.AtPC text domain s (fuel+8) (start+358) w a := by
   have := args.stack.top
   have := args.stack.fits 2
-  have addr (i : Nat) (small : i ≤ 224) : rv.plus (w 2) i = base v + i := by
+  have addr (i : Nat) (small : i ≤ 240) : rv.plus (w 2) i = base v + i := by
     rw [args.sp]
     exact Nat.mod_eq_of_lt (by omega)
   refine ⟨{args with toFrame := args.toFrame.keep (.refl _) (fun j lo hi =>
     pathVectors.keep (by omega))}, ?_⟩
   apply hit.then_segment image (by decide)
-  rw [code.descriptors, addr 168 (by decide), addr 176 (by decide), addr 184 (by decide),
-    addr 192 (by decide), addr 200 (by decide), addr 208 (by decide), addr 216 (by decide),
-    addr 224 (by decide), ptr, length, counter, wide, args.buffer, seed, len]
+  rw [code.descriptors, addr 184 (by decide), addr 192 (by decide), addr 200 (by decide),
+    addr 208 (by decide), addr 216 (by decide), addr 224 (by decide), addr 232 (by decide),
+    addr 240 (by decide), ptr, length, counter, wide, args.buffer, seed, len]
   iterate 8 refine Link.Reaches.store rfl ?_
   exact Link.Reaches.tail _ _ _ _
 
@@ -45,17 +45,17 @@ private theorem leafFlag (mode : UInt8) :
     x.val/128 ≠ 0 by decide +kernel) mode.toFin
 
 private theorem PathStartCode.pay (code : PathStartCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+408) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+358) w m)
     (args : PathPrepared domain v w pc m index width size mode paid)
-    (above : v 2 ≤ v 10) (room : v 10+360 ≤ 2^64) :
+    (above : v 2 ≤ v 10) (room : v 10+352 ≤ 2^64) :
     let a := pathDebit v m paid
     ∃ t, PathLive domain v t pc a index width size (mode.toNat%128) ∧
-      t 11 = base v+64 ∧ Link.AtPC text domain s (fuel+8)
-        (if mode.toNat/128 = 0 then start+416 else start+475) t a := by
+      t 11 = base v+80 ∧ Link.AtPC text domain s (fuel+8)
+        (if mode.toNat/128 = 0 then start+366 else start+425) t a := by
   let t := pathFlags rv w
   have := args.stack.top
   have := args.stack.fits 2
-  have addr (i : Nat) (small : i ≤ 240) : rv.plus (w 2) i = base v + i := by
+  have addr (i : Nat) (small : i ≤ 256) : rv.plus (w 2) i = base v + i := by
     rw [args.sp]
     exact Nat.mod_eq_of_lt (by omega)
   have live : Frame domain v t pc (pathDebit v m paid) := by
@@ -65,7 +65,7 @@ private theorem PathStartCode.pay (code : PathStartCode (loadLinked text 0) star
       (fun j lo hi => pathDebit.keep (by omega) (by omega) (by omega))
   refine ⟨t,⟨live,args.machine,args.dst,args.len,args.idx,args.levels,args.high⟩,args.buffer,?_⟩
   apply hit.then_segment image (by decide)
-  rw [code.debit, addr 72 (by decide), addr 232 (by decide), addr 240 (by decide), args.machine,
+  rw [code.debit, addr 88 (by decide), addr 248 (by decide), addr 256 (by decide), args.machine,
     show rv.plus (v 10) 16 = v 10+16 from Nat.mod_eq_of_lt (by omega),
     show rv.plus (v 10) 20 = v 10+20 from Nat.mod_eq_of_lt (by omega)]
   refine Link.Reaches.store rfl (.store args.spent (.store args.left (.store rfl (.store rfl ?_))))
@@ -80,12 +80,12 @@ private theorem PathStartCode.pay (code : PathStartCode (loadLinked text 0) star
   exact Link.Reaches.tail _ _ _ _
 
 theorem PathStartCode.enter (code : PathStartCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+389) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+337) w m)
     (args : PathPriced domain v w pc m index width size mode (preLen+2*width+2*size) work)
     (data : PolicyOp.VerifyMachine domain v m work)
-    (ptr : readLE m 8 (base v+1192) = pre) (length : readLE m 8 (base v+1200) = preLen)
-    (seed : readLE m 8 (base v+104) = node) (len : readLE m 8 (base v+112) = size)
-    (rest : readLE m 8 (base v+88) = sibling) (wide : width ≤ 8)
+    (ptr : readLE m 8 (base v+1208) = pre) (length : readLE m 8 (base v+1216) = preLen)
+    (seed : readLE m 8 (base v+120) = node) (len : readLE m 8 (base v+128) = size)
+    (rest : readLE m 8 (base v+104) = sibling) (wide : width ≤ 8)
     (room : preLen+2*width+2*size ≤ 1024)
     (funded : Compute.path (preLen+2*width+2*size) (mode.toNat%128) (mode.toNat/128) ≤
       work.remaining.toNat) :
@@ -94,9 +94,9 @@ theorem PathStartCode.enter (code : PathStartCode (loadLinked text 0) start)
     let paid := bodyCost work (Compute.path (preLen+2*width+2*size) depth leaf)
     let a := pathInitial v m paid pre preLen node width size depth leaf
     PathHeader v a pre preLen node sibling width size depth leaf ∧
-      ∃ t, PathLive domain v t pc a index width size depth ∧ t 11 = base v+64 ∧
-        Link.AtPC text domain s (fuel+11+8+8)
-          (if leaf = 0 then start+416 else start+475) t a := by
+      ∃ t, PathLive domain v t pc a index width size depth ∧ t 11 = base v+80 ∧
+        Link.AtPC text domain s (fuel+13+8+8)
+          (if leaf = 0 then start+366 else start+425) t a := by
   obtain ⟨_, prepared, p, n, counter, widthEq, q, sizeEq, step⟩ :=
     code.prepare image hit args data ptr length seed len funded
   obtain ⟨live, next⟩ := code.vectors image step prepared p n counter widthEq q sizeEq

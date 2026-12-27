@@ -26,7 +26,7 @@ theorem BaseHandler.segmentExit
     (args : SegmentArgs e v)
     (current : SegmentState e v lengths storage k pos rest st m a work calls cursor parts)
     (live : Live e.domain v w pc m (v 14) parts.length)
-    (hit : Link.AtPC e.text e.domain s fuel (start+216) w m) :
+    (hit : Link.AtPC e.text e.domain s fuel (start+120) w m) :
     SegmentReturn e s v pc lengths storage k pos rest a calls cursor
       (if VM.units parts.length ≤ st.remaining then
         some (parts, {st with remaining := st.remaining-VM.units parts.length})
