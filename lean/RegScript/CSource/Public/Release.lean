@@ -3,6 +3,7 @@ import Lean.Util.FoldConsts
 import RegScript.BankMoves
 import RegScript.CSource.Public.Resident
 import RegScript.CSource.Public.Defined
+import RegScript.CSource.Fault.ControlCoverage
 import RegScript.CSource.Fault.Integer
 import RegScript.CSource.Fault.Evaluate
 import RegScript.CSource.Fault.Memory
@@ -92,6 +93,8 @@ run_cmd do
       ``Fault.Steps.complete,
       ``Fault.Integer.Format.convert_fits, ``Fault.Integer.arithmetic_iff, ``Fault.Integer.division_iff,
       ``Fault.Integer.shift_iff, ``Fault.Integer.update_eq, ``Fault.Integer.clz_iff, ``Fault.Integer.clz_range,
+      ``Fault.Control.release, ``Fault.Control.eval_failure,
+      ``Fault.Control.initializer_failure, ``Fault.Control.block_failure,
       ``Clang.Access.release, ``Clang.Access.ignored_initializer,
       ``Clang.Access.literal_deref, ``Clang.Access.null_deref, ``CellWrite.ignored_load,
       ``Reader.load_defined, ``Reader.take_defined, ``PolicyRead.compact_defined,
