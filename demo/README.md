@@ -40,7 +40,7 @@ Pass one or more fixture names to select examples, such as
 | `wct`, `wct-radix64`, `wct5`, `wct-fast`, `wct-cold` | The radix-128, radix-64, five-layer, grouped and cold-sign Winternitz code trees. |
 | `yukon-graph`, `yukon-fors` | The annex-free graph witness occupies 3,487 bytes and spends 5,500 ticks. The FORS witness occupies 4,535 bytes and spends 3,502 ticks. |
 | `ring` | The 561-byte RING verifier checks a 2,526-byte signature in a 3,128-byte raw witness or a 3,104-byte compact witness. |
-| `shrincs-stateful`, `shrincs-stateless` | The stateful and fallback leaves spend the same P2MR output with witnesses of 910 and 6,031 bytes. |
+| `shrincs-stateful`, `shrincs-stateless` | The stateful and fallback leaves spend the same P2MR output with witnesses of 891 and 6,012 bytes. The leaf supplies the signature indicator (`f7` or `ff`). |
 
 The unpadded FIPS example reports **182 program bytes, 8,205 witness
 bytes, 871 dispatched instructions and 8,470 ticks**. Its input
