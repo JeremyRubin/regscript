@@ -1,4 +1,5 @@
 import RegScript.CSource.Public.Resident
+import RegScript.CSource.Physical.CheckedEngine
 
 namespace RegScript.CSource.Public
 open PooledEntry ReleasePublic
@@ -22,7 +23,7 @@ def StrictReply (a : Allocator) (c : Cleanup) (m : Machine) (w : Workspace)
       | none => report = PhysicalBody.Report.done none
       | some (e,r) => m.execute w e r = some report ∧
         if ExecutionReads.permitted m.host m.schedule e r then
-          PhysicalBody.report Physical.engine m.order w m.scratch m.host e.decoded e.stream r =
+          PhysicalBody.report Physical.checkedEngine m.order w m.scratch m.host e.decoded e.stream r =
             some report
         else report = .done none) ∧
       ∃ after final,
@@ -53,7 +54,8 @@ theorem respond_report {a : Allocator} {c : Cleanup} {m : Machine} {w : Workspac
       rw [Machine.execute] at ran
       cases permitted : ExecutionReads.permitted m.host m.schedule e r <;> rw [permitted] at ran
       · exact (Option.some.inj ran).symm
-      · exact ran
+      · rw [Physical.checkedEngine_eq]
+        exact ran
     all_goals cases report <;> simp only [Option.bind_eq_some_iff] at tail
     all_goals
       obtain ⟨after,store,finish,finalized,_,complete,done⟩ := tail
@@ -77,6 +79,15 @@ def StrictEntry (a : Allocator) (c : Cleanup) (m : Machine) (w : Workspace)
       next reply.value.1 reply.value.2 = .done result.value ∧
       result.fields = Workspace.enter reply.fields result.value.clearedError ∧
       result.trace = reply.trace
+
+/-- The complete result is unique at fixed inputs, including the
+workspace fields and trace on failed calls. -/
+theorem StrictEntry.unique {a : Allocator} {c : Cleanup} {m : Machine} {w : Workspace}
+    {bytes : Nat} {fields : Store} {auth : Auth} {items : List Bytes}
+    {entry : Execution Exit} {x y : Result Exit}
+    (left : StrictEntry a c m w bytes fields auth items entry x)
+    (right : StrictEntry a c m w bytes fields auth items entry y) : x = y :=
+  Option.some.inj (left.1.symm.trans right.1)
 
 theorem verify_call {a : Allocator} {c : Cleanup} {m : Machine} {w : Workspace}
     {bytes : Nat} {fields : Store} {auth : Auth} {items : List Bytes}
