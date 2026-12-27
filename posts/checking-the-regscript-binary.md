@@ -79,6 +79,18 @@ from `62` to `63` and running it again.
 | `bitcoin` | `6b88` | Accept | 0 |
 | `citcoin` | `71be` | Reject | 0 |
 
+**Can we prove that this particular script accepts?** Yes. The
+[companion Lean proof][timed] runs these exact 46 program bytes
+through the pooled specification. It assumes successful authentication
+and cleanup, starts with 20 ticks and computes SHA-256 in Lean.
+It proves both rows, including the full receipts. It also proves
+that lowering `nSequence` to five rejects `bitcoin`.
+
+The same file proves a more general fact about [`TIMELOCK`][timelock]
+alone. In a version 2 transaction, for every plain block count from
+0 through 65,535, this instruction succeeds **if and only if the
+count is at least six**. The rest of the script still has to pass.
+
 **What does arrow 01 prove?** The specification asks whether two
 byte strings are equal. The implementation checks lengths first,
 handles empty strings and compares the bytes. [`equalBytes_eq`][charge]
@@ -185,6 +197,12 @@ establishes these equalities for that execution.
 | `expected.balance` | The four bytes at the address passed in `a5` hold this balance in little-endian order. |
 | `expected.result` | If the caller supplied a pointer in `a6`, the five 32-bit words there hold the [receipt][receipt]. |
 
+Now substitute the [three script theorems][timed] into the first
+row. For `bitcoin`, `too_early` gives `a0 = 0` at five and `at_six`
+gives `a0 = 1` at six. For `citcoin`, `wrong_secret` gives `a0 = 0`
+at six. We can prove a new script’s verdict in Lean and reuse
+the same RV64 theorem.
+
 Suppose the caller sees `a0 = 0`. The first row tells us that
 `expected.ok` is false. Now apply [`PooledEntry.failure_zero`][failure],
 a theorem that mentions no registers or machine instructions. It gives
@@ -281,12 +299,20 @@ on the wrong answer.
 
 ## How could RegScript still have bugs?
 
-**Both routes share one specification.** Suppose the Lean rule and
-the implementation both required `nSequence > 6`. They could agree
-all the way down to RV64 and still reject a valid spend. The
-[draft `TIMELOCK` rule][timelock] requires at least six. With `bitcoin`
-as the secret, the [playground tests][boundary-test] check rejection
-at five and acceptance at six. Only the second case would catch this bug.
+**We could ask the wrong question.** Suppose a wallet promises a
+six-block delay but writes `CONST r2 0x07`. Both verifier proofs
+still hold. At six the verifier correctly rejects the spend, and
+the wallet has broken its promise.
+
+This is why the statement of [`at_six`][timed] matters. It requires
+acceptance at six independently of the delay encoded in the script.
+Change just the `0x06` in `program` to `0x07` and that proof fails.
+The proofs of rejection at five and with the wrong secret still pass.
+To try it, run `lake build RegScript.TimedHashlock` from `lean/`.
+
+The same distinction applies to consensus. Reviewers must compare
+the Lean rules and the properties we chose to prove with the
+[draft BIP][draft]. Both verifier proofs share those rules.
 
 **The running node could differ from the model.** The code, constants
 and addresses must match the checked image. A different build, such
@@ -318,7 +344,8 @@ whether those are the rules Bitcoin should enforce still takes review.
 [frontend]: https://github.com/JeremyRubin/regscript/blob/fc25c9454e051312234bc65aaed1c22f0c9bfdbf/lean/PROOF_TRUST.md#L1755-L1760
 [machine-trust]: ../lean/sail/README.md#trust-boundary
 [sltiu]: https://github.com/JeremyRubin/regscript/blob/fc25c9454e051312234bc65aaed1c22f0c9bfdbf/lean/sail/SailBridge.lean#L248-L252
-[boundary-test]: ../web/wasm/test.mjs
+[timed]: ../lean/RegScript/TimedHashlock.lean
+[draft]: ../register-script.md
 [source]: ../lean/RegScript/CSource/Public/Release.lean
 [public]: ../lean/RegScript/CSourceReleasePublic.lean
 [generator]: ../lean/GenerateC.lean
