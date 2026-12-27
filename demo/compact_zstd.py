@@ -66,13 +66,15 @@ def decode(body, size):
     return out.raw if ok else None
 
 
-def stock(program):
+def stock(program, *, min_match=0):
     """Use the entire resident buffer, or a 16 KiB window for P2."""
     from compression.zstd import CompressionParameter, compress
 
     window_log = 14 if schedule_size(len(program)) else 17
-    return compress(program, options={CompressionParameter.compression_level: 20,
-                                      CompressionParameter.window_log: window_log})
+    options = {CompressionParameter.compression_level: 20, CompressionParameter.window_log: window_log}
+    if min_match:
+        options[CompressionParameter.min_match] = min_match
+    return compress(program, options=options)
 
 
 def _header(size):
@@ -111,14 +113,14 @@ def pack(frame, size, tape=b""):
     return body if blocks and len(body) < LIMIT else None
 
 
-def encode(program, plan=None):
-    """Generate the relay candidate, returning None for raw fallback."""
+def encode(program, plan=None, *, min_match=0):
+    """Generate a candidate, using the relay settings by default."""
     size = len(program)
     if not 1 <= size <= LIMIT:
         return None
     if plan is not None and plan.size != size:
         raise ValueError("wrong program length for page plan")
-    body = pack(stock(program), size, fifo_schedule(size))
+    body = pack(stock(program, min_match=min_match), size, fifo_schedule(size))
     if body is None:
         return None
     if size > WHOLE_LIMIT:

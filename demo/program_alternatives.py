@@ -104,7 +104,7 @@ def _split_pairs(program, older):
 
 
 def alternatives(result: ScheduleResult) -> Iterator[Alternative]:
-    """Try one same-leaf encoding and two size-preserving layout changes.
+    """Try same-leaf encodings and two size-preserving layout changes.
 
     Each suggestion is shorter than raw and has a universal tape. The
     original verdict is independent of which suggestions are available.
@@ -119,10 +119,16 @@ def alternatives(result: ScheduleResult) -> Iterator[Alternative]:
     if marker:
         return
 
-    # Independent-page matches require no extra slots beyond execution.
     if result.scope == "execution and matches" and result.answer != "yes":
         execution = analyze_schedule(program)
         if execution.answer == "yes":
+            # A short copy can pin an entire page. Zstd's minMatch is a
+            # search hint, so check the actual matches and tape again.
+            tuned = analyze_zstd(program, min_match=6)
+            if tuned.item is not None:
+                yield Alternative("min6", "Set Zstd minMatch to 6", tuned.schedule, tuned.item)
+
+            # Independent pages require no extra slots beyond execution.
             item = basic_zstd.encode_program(program)
             if item is not None:
                 checked = execution.checked_item(item[len(ZSTD):])

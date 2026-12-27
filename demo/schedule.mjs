@@ -11,7 +11,7 @@ const usage = `Usage
   node demo/schedule.mjs check INPUT [--explain]
   node demo/schedule.mjs suggest INPUT [--explain]
   node demo/schedule.mjs repack INPUT NEW_SOURCE --using group|split
-  node demo/schedule.mjs encode INPUT NEW_ITEM --using local
+  node demo/schedule.mjs encode INPUT NEW_ITEM --using min6|local
 
 INPUT and NEW_SOURCE are RegScript assembly. NEW_ITEM is a binary witness item.
 Set PYTHON to a Python 3.14 executable if needed.`;
@@ -22,7 +22,7 @@ async function run() {
     }});
     if (values.help) return console.log(usage);
     const [command, input, output] = positionals;
-    const methods = {repack: ["group", "split"], encode: ["local"]};
+    const methods = {repack: ["group", "split"], encode: ["min6", "local"]};
     const write = Object.hasOwn(methods, command);
     if (write ? positionals.length !== 3 || !methods[command].includes(values.using) :
         !["check", "suggest"].includes(command) || positionals.length !== 2 || values.using !== undefined)
@@ -69,7 +69,7 @@ async function run() {
     }
     if (command === "check") return;
     for (const {method, change, size} of report.choices) {
-        const effect = method === "local" ? "same leaf" : "new leaf";
+        const effect = methods.encode.includes(method) ? "same leaf" : "new leaf";
         console.log(`  ${method} — ${change} (${effect}, YES, ${size} bytes)`);
     }
     if (report.choices.length)

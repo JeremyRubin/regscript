@@ -47,7 +47,7 @@ def report(program, action, explain=False):
         for alt in alternatives(schedule):
             result["choices"].append(dict(method=alt.method, change=alt.change, size=len(alt.item)))
             if action == alt.method:
-                result["output"] = (alt.item if action == "local" else alt.schedule.program).hex()
+                result["output"] = (alt.item if alt.schedule.program == program else alt.schedule.program).hex()
                 break
     return result
 

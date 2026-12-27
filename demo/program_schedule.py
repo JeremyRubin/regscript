@@ -306,7 +306,7 @@ class ZstdResult:
     item: bytes | None
 
 
-def analyze_zstd(program: bytes, *, examples: tuple[RegisterInput, ...] = ()) -> ZstdResult:
+def analyze_zstd(program: bytes, *, examples: tuple[RegisterInput, ...] = (), min_match: int = 0) -> ZstdResult:
     """Try one stock encoding. Offer an item only if shorter and universally scheduled.
 
     The encoded size includes the selector, prefix, tape and blocks. If no
@@ -317,7 +317,7 @@ def analyze_zstd(program: bytes, *, examples: tuple[RegisterInput, ...] = ()) ->
     # With no VM reads the planner records exactly the match requirements
     # of these blocks. Retaping preserves their bytes and the item size.
     matches = PagePlan(len(program))
-    body = compact_zstd.encode(program, matches)
+    body = compact_zstd.encode(program, matches, min_match=min_match)
     if body is None:
         return ZstdResult(analyze_schedule(program, examples=examples), None, None)
     result = analyze_schedule(program, match_expiry=matches.expiry, examples=examples)
