@@ -153,6 +153,71 @@
 .draft-body > span[id]:first-child + * { margin-top: 0; }
 .draft-body img { max-width: 100%; height: auto; }
 .draft-body .article-diagram { display: block; }
+.binary-map {
+  margin: 1.8rem 0;
+  padding: 1rem;
+  background: var(--tint);
+  font: .87rem/1.38 var(--sans);
+  text-align: center;
+  text-wrap: balance;
+}
+.binary-map figcaption { margin: 0 0 1rem; }
+.binary-node {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: .2rem;
+  padding: .75rem .4rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.binary-node b { font-size: 1.15em; color: var(--ink); }
+.binary-spec { background: var(--success); border: none; color: var(--paper); }
+.binary-spec b { font: 550 1.5rem/1.2 var(--display); color: inherit; }
+/* Both branches of the C round trip land inside the top boxes. */
+.binary-start { display: grid; grid-template-columns: 44fr 12fr 44fr; }
+.binary-paths {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  grid-template-rows: minmax(6rem,auto) auto minmax(5rem,auto) auto minmax(5rem,auto);
+}
+.binary-paths .binary-node { margin-inline: .35rem; }
+.binary-return { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+.binary-eval { grid-row: 1 / span 3; }
+.binary-edge,.binary-print {
+  position: relative;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+.binary-print { padding-bottom: 1.7em; }
+.binary-edge::before,.binary-print::before {
+  content: "";
+  position: absolute;
+  height: 100%;
+  border-left: 2px dashed var(--rule);
+}
+.binary-print::before { height: 0; width: 100%; border: 0; border-top: 2px dashed var(--rule); }
+.binary-edge::after,.binary-print::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  border-inline: 5px solid transparent;
+  border-top: 8px solid;
+}
+.binary-print::after { right: 0; bottom: auto; transform: rotate(-90deg); }
+.binary-up::after { top: 0; bottom: auto; transform: rotate(180deg); }
+.binary-edge span { position: relative; background: var(--tint); padding: .3rem .15rem; }
+a.binary-edge { color: var(--success); font-weight: 600; }
+a.binary-edge::before { border-left: 2px solid; }
+a.binary-edge b { font: 550 .95em var(--mono); }
+a.binary-edge:is(:hover,:focus-visible) { color: var(--accent); }
+@media (max-width: 36rem) {
+  .binary-map { padding: .75rem .25rem .25rem; font-size: .76rem; }
+  .binary-start { grid-template-columns: 43fr 14fr 43fr; }
+  .binary-print { padding-bottom: 3em; }
+  .binary-paths .binary-node { margin-inline: .1rem; padding-inline: .12rem; }
+}
 .draft-body blockquote,.guide-status {
   margin: 1.5rem 0 0;
   background: var(--tint);
