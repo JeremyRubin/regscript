@@ -3,6 +3,7 @@ import Lean.Util.FoldConsts
 import RegScript.BankMoves
 import RegScript.CSource.Public.Resident
 import RegScript.CSource.Public.Defined
+import RegScript.CSource.Physical.BankRelocation
 import RegScript.CSource.Walk.Relocation
 import RegScript.CSource.Walk.ReaderBounds
 import RegScript.CSource.Memory.Defined
@@ -61,6 +62,8 @@ run_cmd do
   for name in [``input_code, ``standalone_code, ``pooled_code,
       ``Walk.ProgramReader.Placement.relocate_byte, ``Walk.ProgramReader.Placement.relocate_position,
       ``Walk.ProgramReader.Placement.relocate_range, ``Walk.ProgramReader.Placement.relocate_resume,
+      ``Physical.view_relocated, ``Physical.peek_relocated, ``Physical.value_relocated,
+      ``Physical.store_relocated, ``Physical.push_relocated, ``Physical.replace_relocated,
       ``Clang.Access.release, ``Clang.Access.ignored_initializer,
       ``Clang.Access.literal_deref, ``Clang.Access.null_deref, ``CellWrite.ignored_load,
       ``Reader.load_defined, ``Reader.take_defined, ``PolicyRead.compact_defined,
