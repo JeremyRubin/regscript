@@ -57,6 +57,23 @@ test("structured instructions and the ordinal reflect enclosing blocks", () => {
   assert.deepEqual(words(context("REPEAT(0..=2){ SLICE bytes¦")), ["bytes", "bytes[i]"]);
 });
 
+test("UNROLL suggests an assembly-time range and inherits any runtime ordinal", () => {
+  assert.deepEqual(words(context("MAIN { unr¦")), ["UNROLL"]);
+  assert.deepEqual(words(context("ROUTINE f0() RETURNS () { IF b1 { unr¦")), ["UNROLL"]);
+  assert.deepEqual(words(context("MAIN { BATCH { unr¦")), []);
+  assert.deepEqual(words(context("unr¦")), []);
+  assert.match(instructionHelp("UNROLL"), /eight-byte big-endian word/);
+  assert.equal(instructionTemplate("UNROLL"), "UNROLL ‹index:reg› IN 0..‹end:uint64› { }");
+  assert.deepEqual(words(context("MAIN { UNROLL r14¦")), ["r14"]);
+  assert.deepEqual(words(context("MAIN { UNROLL r0 i¦")), ["IN"]);
+  assert.match(context("MAIN { UNROLL r0 IN 0..12¦").hint, /end is excluded/);
+  assert.deepEqual(words(context("MAIN { UNROLL r0 IN 0..12 st¦")), ["STEP"]);
+  assert.match(context("MAIN { UNROLL r0 IN 0..12 STEP ¦").hint, /defaults to 1/);
+  const body = "UNROLL r0 IN 0..12 STEP 3 { ADD r1 r0 i¦";
+  assert.deepEqual(words(context("MAIN { " + body)), []);
+  assert.deepEqual(words(context("MAIN { REPEAT(0..=1) { " + body)), ["i"]);
+});
+
 test("Tab keeps native focus navigation when the list is dismissed, empty, or Shift is held", () => {
   assert.equal(insertionKey({key:"Tab"}, 1, false), true);
   assert.equal(insertionKey({key:"Tab"}, 0, false), false);

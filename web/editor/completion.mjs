@@ -58,6 +58,7 @@ const descriptions = {
   "TIMELOCK REL_TIME512": "Require a relative sequence lock measured in 512-second units.",
   LOADCURVE: "Select the elliptic curve for subsequent Schnorr checks.",
   REPEAT: "Run once for each index from zero through the last ordinal, inclusive. REPEAT(0..=34) runs 35 times.",
+  UNROLL: "Expand the body at assembly time. Each copy begins with CONST loading the index register as an eight-byte big-endian word.",
   IF: "Take the first branch for any nonzero word.",
   ELSE: "Start the false branch of the enclosing IF.",
   BUDGET: "Declare this input’s contribution to the shared transaction budget. Each compute unit funds four ticks.",
@@ -88,7 +89,7 @@ export function instructionHelp(line) {
 }
 
 const labeledBlocks = ["CODEBLOCK", "DEADCODE"];
-const directives = [...labeledBlocks, "DATA"];
+const directives = [...labeledBlocks, "DATA", "UNROLL"];
 const mnemonics = [...new Set(instructionNames.map(name => name.split(" ")[0])), ...directives];
 const timelocks = instructionNames.filter(name => name.startsWith("TIMELOCK ")).map(name => name.split(" ")[1]);
 const registers = Array.from({length: 15}, (_, i) => `r${i}`);
@@ -105,6 +106,7 @@ const operandTypes = {
   src:"scalar", rhs:"scalar|hex", vector:"scalar|pop", node:"scalar|witness",
   pad:"keyword", sliceMode:"bits|bytes|bits[i]|bytes[i]", immediate:"u8", digestWidth:"uint",
   readLength:"uint", count:"uint", lastOrdinal:"u8", range:"inclusive range",
+  IN:"keyword", wordRange:"start..end", STEP:"keyword", stride:"uint64",
   bank:"mN", routine:"routine", routineId:"routine", label:"@label",
   age:"uint|reg|indexed age|cursor", initializer:'0|z""', memoryType:"uN|bytesW*", memorySlot:"mN[count]", computeUnits:"CU",
   literal:"hex", curveField:"hex",
@@ -120,13 +122,18 @@ const argumentNames = {
   DIGITS: ["dst", "src", "bitOffset", "bitWidth", "count"],
   REDUCE: ["mode", "dst", "lhs", "rhs", "outBytes"],
   DATA: ["name", "payload"],
+  UNROLL: ["index", "IN", "range", "STEP", "step"],
   MULADD: ["lowDst", "highDst", "a", "b", "c", "d"],
   ACC: ["lo", "hi", "a", "b"],
   SUM_ABS: ["dst", "src", "pivot", "outBytes"],
   MUL: ["lowDst", "highDst", "a", "b"],
   BIP340SCHNORR: ["dst", "publicKey", "signature", "message"],
 };
-const controlGrammar = {SLICE:["sliceMode","destination","src","immediate","immediate","pad","immediate"], DATA:["label","literal"], REPEAT:["range"], IF:["src"], ELSE:[], RAW:["literal"], TIMELOCK:["lockMode"]};
+const controlGrammar = {
+  SLICE:["sliceMode","destination","src","immediate","immediate","pad","immediate"], DATA:["label","literal"],
+  REPEAT:["range"], UNROLL:["register","IN","wordRange","STEP","stride"],
+  IF:["src"], ELSE:[], RAW:["literal"], TIMELOCK:["lockMode"],
+};
 
 function grammar(name) {
   if (labeledBlocks.includes(name)) return ["label"];
@@ -139,6 +146,7 @@ function signature(name) {
   if (name === "BATCH") return "BATCH { CALL fN ... CLOBBER; ... }";
   if (name === "CALL") return "CALL fN (EXEC | ARGS ...) (CLOBBER | RESTORE);";
   if (name === "REPEAT") return "REPEAT(0..=N) { ... }";
+  if (name === "UNROLL") return "UNROLL reg IN start..end [STEP n] { ... }";
   if (name === "EMPTY") return "EMPTY type mN[count] [CURSORS(cN, …)];";
   if (name === "FILL") return "FILL(value) type mN[count] [CURSORS(cN, …)];";
   if (name === "ROUTINE") return "ROUTINE fN(r0, …) RETURNS (rN, …) { ... }";
@@ -173,6 +181,9 @@ function argumentOptions(field, insideLoop, prefix, room, banks, routines, deque
     case "memorySlot": return [`m${banks}[1]`];
     case "routineId": return [`f${routines}`];
     case "range": return ["(0..=0)", "(0..=1)", "(0..=34)", "(0..=255)"];
+    case "IN": case "STEP": return [field];
+    case "wordRange": return ["0..4", "0..16"];
+    case "stride": return ["1", "2", "4"];
     case "computeUnits": return /^\d+$/.test(prefix) ? [prefix + "CU"] : ["763CU"];
     case "register": return registers;
     case "dest": case "destination": return [...registers, ...(deque ? (banks ? ["push(m0)"] : []) : ["stack"])];
@@ -224,6 +235,8 @@ function operandHelp(field, name, arg) {
     case "readLength": return "Enter a byte count from 1 to 255.";
     case "count": return "Enter a digit count.";
     case "range": return "Use (0..=N), with both ends included and N from 0 through 255.";
+    case "IN": case "wordRange": return "Use IN start..end. The end is excluded, so 0..4 gives 0, 1, 2 and 3.";
+    case "STEP": case "stride": return "STEP defaults to 1. Use a positive step, such as 0..12 STEP 3 for 0, 3, 6 and 9.";
     case "lastOrdinal": return "Enter the last zero-based loop ordinal (0–255).";
     case "widths": return "Use counterBytes:digestBytes, with widths of 1–8 and 1–32.";
     case "pathMode": return "Use leaf:depth or node:depth with a depth from 0 to 127.";
@@ -443,6 +456,7 @@ export function instructionTemplate(name) {
   if (name === "ROUTINE") return "ROUTINE ‹fN:routine›() RETURNS () { }";
   if (name === "CALL") return "CALL ‹routine:fN› ‹entry:EXEC|ARGS …› ‹mode:CLOBBER|RESTORE›;";
   if (name === "REPEAT") return "REPEAT(0..=‹last:u8›) { }";
+  if (name === "UNROLL") return "UNROLL ‹index:reg› IN 0..‹end:uint64› { }";
   const fields = name === "SLICE" ? grammar(name).slice(0, 5) : grammar(name);
   const holes = fields.map((field, i) => {
     const label = argumentNames[name]?.[i] ?? labels[field] ?? (field === "computeUnits" ? "amount" : field);
