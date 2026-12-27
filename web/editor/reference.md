@@ -590,7 +590,12 @@ overwrite `r0`. After the final copy the register keeps whatever
 the last body left in it. An enclosing `REPEAT` still supplies `i`.
 Define labels outside `UNROLL!` so each names a unique byte range.
 
-Each copy here costs ten bytes for `CONST` and four for `ADD`. With
+Use `_` in place of the register to emit only the body. For example,
+`UNROLL! _ IN 0..32 STEP 1 { HASH r0 32 r0; }` writes 32 hashes
+in sequence. Each hash reads the preceding result. The body must
+emit at least one byte. No register is initialized by the directive.
+
+In the addition example each copy costs ten bytes for `CONST` and four for `ADD`. With
 the directory, initial zero and final check the program is 140,015
 bytes. Open **Bytecode** to see the expansion. Each instruction has
 its own work charge and byte position, including for `CODEPOSITION`.
@@ -598,7 +603,9 @@ its own work charge and byte position, including for `CODEPOSITION`.
 
 The disassembler looks for at least three equally spaced word loads
 into the same register with identical bodies. It uses the smallest
-exclusive end that describes those values. It keeps the shorthand
+exclusive end that describes those values. It also folds three or
+more identical consecutive instructions into `UNROLL! _ IN 0..N`.
+It keeps the shorthand
 only if reassembly reproduces every byte. Ambiguous patterns can
 stay expanded.
 

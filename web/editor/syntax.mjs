@@ -21,10 +21,10 @@ function unrollRange(args, line) {
     const [reg, keyword, range, by, stride = "1"] = args;
     const [lo, hi, ...rest] = (range ?? "").split("..");
     const number = /^(?:\d{1,20}|0x[\da-f]{1,17})$/i;
-    if (!/^r(?:[0-9]|1[0-4])$/i.test(reg) || keyword?.toUpperCase() !== "IN" ||
+    if (!/^(?:_|r(?:[0-9]|1[0-4]))$/i.test(reg) || keyword?.toUpperCase() !== "IN" ||
         !(args.length === 3 || (args.length === 5 && by.toUpperCase() === "STEP")) ||
         rest.length || ![lo, hi, stride].every(n => number.test(n)))
-        throw new AssemblyError(line, "Use UNROLL! r0 IN 0..12 STEP 3 { ... }. STEP is optional.");
+        throw new AssemblyError(line, "Use UNROLL! r0 IN 0..12 STEP 3 { ... }. Use _ to omit the load. STEP is optional.");
     const first = BigInt(lo), end = BigInt(hi), step = BigInt(stride);
     if (first >= end || end > 2n ** 64n || !step || step >= 2n ** 64n)
         throw new AssemblyError(line, "UNROLL! needs an increasing word range and a positive 64-bit step.");
@@ -76,7 +76,7 @@ export function parseAssembly(text, deque) {
         const declaration = memoryDeclarations.includes(op) && /\s+CURSORS\s*\(([^()]*)\)$/i.exec(head[2]);
         const body = declaration ? head[2].slice(0, declaration.index) : head[2];
         let args = operands(body);
-        if (args.includes("_") || statement.includes("‹"))
+        if (args.includes("_", op === "UNROLL!" ? 1 : 0) || statement.includes("‹"))
             fail(`Fill the unfinished operand in ${op}.`);
         if (op === "FILL") {
             const initializer = /^\s*\(\s*(0|z"")\s*\)\s+(.+)$/i.exec(body);

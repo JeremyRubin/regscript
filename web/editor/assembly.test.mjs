@@ -930,6 +930,38 @@ test("UNROLL! reloads an eight-byte word even when the body overwrites it", () =
         assemble("MAIN { CONST r14 0xfffffffffffffffe; CONST r14 0xffffffffffffffff; }"));
 });
 
+test("UNROLL! _ copies only the body and maps every copy to its source", () => {
+    const source = `MAIN {
+  CODEBLOCK! @span {
+    UNROLL! _ IN 3..10 STEP 2 {
+      HASH r0 32 r0;
+      MOVE r1 r0;
+    }
+  }
+  SLICE BYTES r2 PROGRAM @span;
+}`;
+    const body = "HASH r0 32 r0; MOVE r1 r0;";
+    const {bytes, sourceLineAt} = assembleWithMap(source);
+    assert.deepEqual(bytes, assemble(`MAIN { CODEBLOCK! @span { ${body.repeat(4)} } SLICE BYTES r2 PROGRAM @span; }`));
+    const stride = assemble(`MAIN { ${body} }`).length - 1;
+    for (let i = 0; i < 4; i++) {
+        assert.equal(sourceLineAt(1 + i * stride), 4);
+        assert.equal(sourceLineAt((i + 1) * stride), 5);
+    }
+    assert.equal(sourceLineAt(1 + 4 * stride), 8);
+    assert.deepEqual(assemble("MAIN { REPEAT(0..=1) { UNROLL! _ IN 0..2 { MOVE r1 i; } } }"),
+        assemble("MAIN { REPEAT(0..=1) { MOVE r1 i; MOVE r1 i; } }"));
+});
+
+test("UNROLL! _ requires progress and keeps other placeholders invalid", () => {
+    for (const body of ["", "RAW! 0x;"])
+        assert.throws(() => assemble(`MAIN { UNROLL! _ IN 0..18446744073709551616 { ${body} } }`), /emits bytes/);
+    assert.throws(() => assemble("MAIN { UNROLL! _ IN 0..18446744073709551616 { VERIFY b1; } }"), /4,000,000/);
+    assert.throws(() => assemble("MAIN { UNROLL! _ IN 0..3 STEP _ { VERIFY b1; } }"), /unfinished/);
+    assert.throws(() => assemble("MAIN { VERIFY _; }"), /unfinished/);
+    assert.throws(() => assemble("MAIN { UNROLL! 32 { VERIFY b1; } }"), /Use UNROLL!/);
+});
+
 test("UNROLL! preserves runtime ordinals, enclosing lengths and labels", () => {
     const expanded = assembleWithMap(`ROUTINE f0() RETURNS () {
   REPEAT(0..=2) {
@@ -972,6 +1004,40 @@ test("UNROLL! enforces expanded limits and never creates a runtime ordinal", () 
     assert.throws(() => assemble("MAIN { UNROLL! r0 IN 0..18446744073709551616 {} }"), /4,000,000/);
     assert.throws(() => assemble("MAIN { REPEAT(0..=1) { UNROLL! r0 IN 0..26 {} } }"), /255/);
     assert.throws(() => assemble("MAIN { BATCH { UNROLL! r0 IN 0..2 {} } }"), /Only CALL/);
+});
+
+test("identical instructions fold to a count without introducing a word load", () => {
+    const plain = "MAIN {\n" + "  HASH r0 32 r0;\n".repeat(32) + "}";
+    const bytes = assemble(plain);
+    const compact = disassemble(bytes);
+    assert.equal(compact, "MAIN {\n  UNROLL! _ IN 0..32 {\n    HASH r0 32 r0;\n  }\n}");
+    assert.deepEqual(assemble(compact), bytes);
+    assert.equal(disassemble(bytes, 0xda, {foldUnrolls:false}), plain);
+});
+
+test("only standalone calls fold, preserving batches and program labels", () => {
+    const call = "CALL f0 EXEC CLOBBER;";
+    const bytes = assemble(`ROUTINE f0() RETURNS () { VERIFY b1; }
+MAIN {
+  BATCH { ${call.repeat(3)} }
+  CODEBLOCK! @calls { ${call.repeat(3)} }
+  SLICE BYTES r0 PROGRAM @calls;
+}`);
+    const compact = disassemble(bytes);
+    assert.match(compact, /CODEBLOCK! @label_1 \{\s+UNROLL! _ IN 0\.\.3 \{\s+CALL f0/);
+    assert.deepEqual(assemble(compact), bytes);
+});
+
+test("an indexed run keeps its first word even after identical loads", () => {
+    const bytes = assemble(`MAIN {
+        ${"CONST r0 0x0000000000000000;".repeat(3)}
+        CONST r0 0x0000000000000001;
+        CONST r0 0x0000000000000002;
+    }`);
+    const compact = disassemble(bytes);
+    assert.match(compact, /UNROLL! r0 IN 0\.\.3/);
+    assert.doesNotMatch(compact, /UNROLL! _/);
+    assert.deepEqual(assemble(compact), bytes);
 });
 
 test("disassembly folds complete equal bodies and keeps every CODEPOSITION", () => {

@@ -432,19 +432,24 @@ function assembleBody(records, bodySizes, start = 0, end = records.length, deque
                 if (frame.name === "UNROLL!") {
                     const header = records[frame.index];
                     const {reg, first, step, count} = header.unroll;
-                    const stride = WORD_LOAD + frame.body.length;
+                    const load = reg !== "_";
+                    const stride = (load ? WORD_LOAD : 0) + frame.body.length;
+                    if (!stride) invalid(`UNROLL! _ on line ${header.line} needs a body that emits bytes.`);
                     if (count > (MAX_PROGRAM - parent.length) / stride)
                         invalid(`UNROLL! on line ${header.line} exceeds the 4,000,000-byte witness ceiling.`);
-                    const dst = register(reg, false);
+                    const dst = load ? register(reg, false) : null;
                     let word = first;
-                    for (let copy = 0; copy < count; copy++, word += step) {
-                        parent.push(0x20 + dst, 8);
-                        for (let shift = 56n; shift >= 0n; shift -= 8n)
-                            parent.push(Number((word >> shift) & 255n));
+                    for (let copy = 0; copy < count; copy++) {
+                        if (load) {
+                            parent.push(0x20 + dst, 8);
+                            for (let shift = 56n; shift >= 0n; shift -= 8n)
+                                parent.push(Number((word >> shift) & 255n));
+                            word += step;
+                        }
                         append(parent, frame.body);
                     }
                     if (bodySizes) {
-                        bodySizes[frame.index] = WORD_LOAD;
+                        bodySizes[frame.index] = load ? WORD_LOAD : 0;
                         bodySizes[i] = (count - 1) * stride;
                     }
                     continue;
@@ -893,7 +898,7 @@ function decodeBlock(reader, lines, indent, loops, conditionals, parent = null) 
 
 // The next word load into the same register at this depth is the only
 // candidate boundary. A dedent ends the search, including at ELSE.
-function unrolledRun(lines, at) {
+function indexedRun(lines, at) {
     const load = /^( +)CONST (r\d+) (0x[\da-f]{16});$/;
     const start = load.exec(lines[at]);
     if (!start) return null;
@@ -921,19 +926,35 @@ function unrolledRun(lines, at) {
     if (next < at + 3 * span) return null;
     // The original exclusive end is ambiguous. Use the smallest one.
     const stride = step === 1n ? "" : ` STEP ${step}`;
-    return {next, span, indent, header:`${indent}UNROLL! ${reg} IN ${first}..${last + 1n}${stride} {`};
+    return {next, body:at + 1, end:at + span, indent, header:`${indent}UNROLL! ${reg} IN ${first}..${last + 1n}${stride} {`};
+}
+
+function identicalRun(lines, at) {
+    const line = lines[at];
+    if (line !== lines[at + 1] || line !== lines[at + 2] || !line.endsWith(";")) return null;
+    let next = at + 3;
+    while (lines[next] === line) next++;
+    // The last identical CONST may be the first load of an indexed run.
+    if (indexedRun(lines, next - 1)) next--;
+    if (next - at < 3) return null;
+    const indent = line.match(/^ */)[0];
+    return {next, body:at, end:at + 1, indent, header:`${indent}UNROLL! _ IN 0..${next - at} {`};
 }
 
 function foldUnroll(source, bytes) {
-    if (!source.includes("CONST r")) return source;
     const lines = source.split("\n"), folded = [];
     let from = 0;
     for (let i = 0; i < lines.length; ++i) {
-        const run = unrolledRun(lines, i);
+        // Only CALL is legal inside a BATCH.
+        if (lines[i].endsWith("BATCH {")) {
+            while (lines[i + 1]?.endsWith(";")) i++;
+            continue;
+        }
+        const run = indexedRun(lines, i) ?? identicalRun(lines, i);
         if (!run) continue;
         for (; from < i; from++) folded.push(lines[from]);
         folded.push(run.header);
-        for (let j = 1; j < run.span; j++) folded.push("  " + lines[i + j]);
+        for (let j = run.body; j < run.end; j++) folded.push("  " + lines[j]);
         folded.push(run.indent + "}");
         from = run.next;
         i = from - 1;
