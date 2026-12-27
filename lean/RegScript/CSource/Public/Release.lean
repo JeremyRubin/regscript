@@ -3,6 +3,7 @@ import Lean.Util.FoldConsts
 import RegScript.BankMoves
 import RegScript.CSource.Public.Resident
 import RegScript.CSource.Public.Defined
+import RegScript.CSource.Public.Relocation
 import RegScript.CSource.Walk.Comparisons
 import RegScript.CSource.Memory.Placement
 import RegScript.CSource.Physical.BankRelocation
@@ -71,6 +72,7 @@ run_cmd do
       ``Clang.Access.pointer_sites,
       ``Walk.ProgramReader.Placement.routine_span, ``Walk.ProgramReader.Placement.marker_eq,
       ``Walk.ProgramReader.Placement.alias_first, ``Walk.ProgramReader.Placement.alias_eq,
+      ``SameSupply.available, ``SameSupply.report, ``pooled_relocated, ``standalone_relocated,
       ``Clang.Access.release, ``Clang.Access.ignored_initializer,
       ``Clang.Access.literal_deref, ``Clang.Access.null_deref, ``CellWrite.ignored_load,
       ``Reader.load_defined, ``Reader.take_defined, ``PolicyRead.compact_defined,
