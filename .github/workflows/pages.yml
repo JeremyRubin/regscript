@@ -172,6 +172,7 @@ jobs:
           node --test web/editor/*.test.mjs demo/schedule.test.mjs
           node web/wasm/test.mjs build/pages/wasm
           node web/wasm/schedule-codec.test.mjs build/pages/wasm/schedule.wasm
+          node web/wasm/schedule.test.mjs build/pages/wasm
           node web/equivalents/test.mjs build/pages
       - uses: ./.github/actions/release-lean
       - uses: actions/upload-pages-artifact@v4

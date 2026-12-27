@@ -1,0 +1,92 @@
+// Offline authoring only. No edits or layout searches during ordinary assembly.
+import {assemble, disassemble, PAGE_BYTES} from "./assembly.mjs";
+import {execution, layouts} from "./schedule-reads.mjs";
+
+export const SLOTS = 64;
+
+// Lifetimes are inclusive. Reuse happens before producing the incoming page.
+// Count that page once, even if none of its bytes will be read again.
+export function pagePlan(vm, matches = vm) {
+    const end = vm.map((until, page) => Math.max(until, matches[page]));
+    const freed = new Uint16Array(end.length + 1);
+    const slots = Array.from({length:SLOTS}, (_, i) => i);
+    const tape = new Uint8Array(Math.ceil(6 * Math.max(0, end.length - SLOTS) / 8));
+    let live = 0, peak = 0, at = 0, conflict = null;
+    for (let page = 0; page < end.length; page++) {
+        live += 1 - freed[page];
+        freed[end[page] + 1]++;
+        if (live >= peak) { peak = live; at = page; }
+        if (page < SLOTS || conflict !== null) continue;
+        const slot = slots.findIndex(old => end[old] < page);
+        if (slot < 0) {
+            conflict = page;
+            continue;
+        }
+        slots[slot] = page;
+        const bit = (page - SLOTS) * 6;
+        tape[bit >> 3] |= slot << (bit % 8);
+        if (bit % 8 > 2) tape[(bit >> 3) + 1] |= slot >> (8 - bit % 8);
+    }
+    return {peak, at, conflict, tape:conflict === null ? tape : null};
+}
+
+export function dependencies(vm, matches, arrival) {
+    const groups = {execution:[], matches:[], both:[]};
+    for (let page = 0; page < arrival; page++) {
+        const read = vm[page] >= arrival, copy = matches[page] >= arrival;
+        if (read || copy) groups[read && copy ? "both" : read ? "execution" : "matches"].push(page);
+    }
+    return groups;
+}
+
+const unpack = hex => hex && Uint8Array.from(hex.match(/../g), pair => parseInt(pair, 16));
+
+function analyze(codec, program, analysis, {bodyHex, witnessed, local} = {}) {
+    const {expiry, reads, fallback} = analysis;
+    const encoding = codec.plan(program, {body:unpack(bodyHex), local});
+    if (bodyHex && !encoding) throw new Error("The published encoding does not reproduce these bytes.");
+    const matches = encoding?.matches ?? expiry.map((_, page) => page);
+    const upper = pagePlan(expiry, matches);
+    // Only successful raw replays can establish a lower bound for execution.
+    // Unreachable arms of a static IF can never certify a No.
+    const lower = upper.tape ? null : pagePlan(witnessed ?? matches, matches);
+    const proven = lower?.conflict != null;
+    const plan = proven ? lower : upper;
+    const vm = proven ? witnessed ?? matches.map((_, page) => page) : expiry;
+    const answer = upper.tape ? "yes" : proven ? "no" : "uncertain";
+    if (upper.tape && encoding && !encoding.check(upper.tape))
+        throw new Error("Decoding with the new tape did not reproduce the program.");
+    const info = {answer, vm, matches, reads, fallback, peak:plan.peak, at:plan.at, conflict:plan.conflict,
+        decoded:program.length, size:encoding?.size ?? null, tapeBytes:Math.ceil((vm.length - SLOTS) * 6 / 8),
+        encoder:encoding ? local ? "Page-local" : bodyHex ? "Stock" : "Browser" : "Execution only"};
+    return {info, encoding, tape:upper.tape};
+}
+
+export function review(codec, program, sample = {}) {
+    if (program.length <= SLOTS * PAGE_BYTES) throw new Error("Resident programs have no replacement tape.");
+    const analysis = execution(program);
+    const {info} = analyze(codec, program, analysis, sample);
+    function alternative() {
+        // Same-leaf page-local matches remove the need for decoder history.
+        if (info.matches.some((end, page) => end > page) && pagePlan(analysis.expiry).conflict === null) {
+            const local = analyze(codec, program, analysis, {local:true});
+            const item = local.tape && local.encoding?.item(local.tape);
+            if (item && (info.answer !== "yes" || item.length < info.size || local.info.peak < info.peak))
+                return {method:"local", info:local.info, item};
+        }
+        const older = info.conflict === null ? [] : Object.values(dependencies(info.vm, info.matches, info.conflict)).flat();
+        for (const {method, program:trial} of layouts(program, analysis, new Set(older))) {
+            const bodyHex = method === "split" ? sample.splitBodyHex : undefined;
+            const next = analyze(codec, trial, execution(trial), {bodyHex});
+            if (!next.tape || !next.encoding || next.info.size >= trial.length) continue;
+            if (info.answer === "yes" && info.size !== null && next.info.peak >= info.peak && next.info.size >= info.size) continue;
+            const source = disassemble(trial);
+            const bytes = assemble(source);
+            if (bytes.length !== trial.length || !bytes.every((b, i) => b === trial[i]))
+                throw new Error("The proposed assembly changed bytes on reassembly.");
+            return {method, info:next.info, source};
+        }
+        return null;
+    }
+    return {info, alternative};
+}

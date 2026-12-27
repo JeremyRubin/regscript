@@ -101,7 +101,7 @@ def main():
             "witness-sizes.mjs", "size-comparison.html", "size-comparison.css", "size-comparison.mjs",
             "guide/index.html", "guide/guide.css", "guide/book.svg", "guide/leaves.svg",
             "editor/assembly.mjs", "editor/syntax.mjs", "wasm/runtime.mjs", "wasm/crypto.mjs",
-            "editor/schedule-reads.mjs", "editor/schedule-codec.mjs",
+            "editor/schedule-reads.mjs", "editor/schedule-codec.mjs", "editor/schedule.mjs",
         ):
             target = site / name
             target.parent.mkdir(parents=True, exist_ok=True)

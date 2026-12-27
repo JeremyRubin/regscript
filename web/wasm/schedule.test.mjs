@@ -1,0 +1,71 @@
+// Usage: node web/wasm/schedule.test.mjs build/pages/wasm
+import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
+import {join} from "node:path";
+import test from "node:test";
+import {assemble} from "../editor/assembly.mjs";
+import {createCodec} from "../editor/schedule-codec.mjs";
+import {dependencies, pagePlan, review} from "../editor/schedule.mjs";
+import {createRunner} from "./runtime.mjs";
+
+const read = file => readFile(join(process.argv[2], file));
+const runner = await createRunner({wasmBytes:await read("register.wasm")});
+const codec = await createCodec(await read("schedule.wasm"));
+const examples = JSON.parse(await read("examples.json"));
+
+for (const id of ["p2-forward", "p2-uncertain", "p2-split", "p2-matches"]) {
+    test(id + " agrees with the reference planner and executes in the playground", async () => {
+        assert.ok(examples.some(entry => entry.id === id));
+        const {assembly, streamHex, leafVersion, scheduling} = JSON.parse(await read(id + ".json"));
+        const program = assemble(assembly, leafVersion);
+        const stream = Buffer.from(streamHex, "hex");
+        function spend(bytes) {
+            const result = runner.run({program:bytes, stream, leafVersion});
+            assert.ok(result.ok, result.reason);
+            assert.equal(result.successMarker, false);
+        }
+        spend(program);
+        const {info, alternative} = review(codec, program, scheduling);
+        assert.equal(info.answer, scheduling.answer);
+        assert.equal(info.size, 1 + scheduling.bodyHex.length / 2);
+        assert.deepEqual(info.matches, scheduling.matches);
+        assert.deepEqual(info.vm, scheduling.witnessed ?? scheduling.execution);
+        if (id === "p2-forward") {
+            assert.equal(info.conflict, null);
+            assert.deepEqual(dependencies(info.vm, info.matches, 64).execution, [0]);
+            return;
+        }
+
+        assert.equal(info.conflict, 64);
+        if (id === "p2-uncertain") {
+            assert.equal(alternative(), null);
+            return;
+        }
+
+        // Without a successful replay, a possible read cannot prove failure.
+        const {bodyHex} = scheduling;
+        const staticOnly = review(codec, program, {bodyHex}).info;
+        assert.equal(staticOnly.answer, "uncertain");
+        assert.deepEqual(staticOnly.vm, scheduling.execution);
+        const trial = alternative();
+        assert.equal(trial.info.answer, "yes");
+        assert.deepEqual(pagePlan(trial.info.vm, trial.info.matches).tape, Uint8Array.of(63));
+        assert.deepEqual(program, assemble(assembly, leafVersion));
+
+        if (id === "p2-split") {
+            assert.equal(trial.method, "split");
+            const after = assemble(trial.source, leafVersion);
+            assert.notDeepEqual(after, program);
+            const body = Buffer.from(scheduling.splitBodyHex, "hex");
+            assert.ok(codec.plan(after, {body}).check([63]));
+            spend(after);
+        } else {
+            assert.equal(trial.method, "local");
+            assert.deepEqual(dependencies(info.vm, info.matches, 64).matches, [63]);
+            assert.equal(trial.item[0], 4);
+            const local = codec.plan(program, {body:trial.item.subarray(1)});
+            assert.deepEqual(local.matches, trial.info.matches);
+            assert.deepEqual(local.item([63]), trial.item);
+        }
+    });
+}
