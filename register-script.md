@@ -163,8 +163,9 @@ programs and identify the marker. The [consensus rule for
 `SUCCESS`](#scan-for-success) applies to the encoded program.
 
 The [playground](web/editor/reference.md#assembler-directives)
-provides two additional directives outside this grammar. `UNROLL!`
-generates repeated instructions at assembly time. `RAW!` inserts
+provides three additional directives outside this grammar. `UNROLL!`
+generates repeated instructions at assembly time. `ASSERT!` checks
+the final layout without emitting bytes. `RAW!` inserts
 bytes or supplies an entire encoded program. The playground also
 accepts [typed byte literals](web/editor/reference.md#byte-literals)
 as shorthand for hex. The playground checks

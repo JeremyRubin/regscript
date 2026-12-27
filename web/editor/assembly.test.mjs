@@ -809,6 +809,9 @@ test("inferred widths converge even when a slice includes itself and grows the d
     // The initially four-byte reference grows f0 from 7 to 9 bytes.
     // Its wider directory moves @all by one and the reference adds two bytes to @all.
     const bytes = assemble(`ROUTINE f0() RETURNS () {
+      ASSERT! @all.start == 3;
+      ASSERT! @all.length == 9;
+      ASSERT! @late.start == 12;
       CODEBLOCK! @all { SLICE BYTES r0 PROGRAM @late; CONST r0 0x${fill}; }
     } MAIN {
       CODEBLOCK! @late { CONST r1 0x${"cd".repeat(254)}; }
@@ -908,6 +911,48 @@ test("a read inside a wide slice survives a shorter candidate losing the target 
     const source = disassemble(bytes);
     assert.match(source, /PROGRAM 6 1;/);
     assert.deepEqual(assemble(source), bytes);
+});
+
+test("ASSERT! checks final program size without contributing bytes or source spans", () => {
+    const source = `ASSERT! PROGRAM.length <= 0x41;
+MAIN {
+  UNROLL! _ IN 0..32 {
+    ASSERT! PROGRAM.pages == 1;
+    VERIFY b1;
+  }
+}
+ASSERT! PROGRAM.length == 65;`;
+    const {bytes, sourceLineAt} = assembleWithMap(source);
+    assert.deepEqual(bytes, assemble("MAIN { " + "VERIFY b1;".repeat(32) + " }"));
+    assert.equal(sourceLineAt(0), 2);
+    assert.equal(sourceLineAt(64), 5);
+    assert.doesNotMatch(disassemble(bytes), /ASSERT!/);
+    assert.throws(() => assemble(source.replace("0x41", "64")), /Line 1: ASSERT! PROGRAM.length <= 64 failed \(actual 65\)/);
+});
+
+test("ASSERT! counts touched pages across boundaries and ignores empty payloads", () => {
+    const example = n => `MAIN {
+  CONST r0 0x${"ab".repeat(n)};
+  CODEBLOCK! @hot { VERIFY b1; }
+  DATA! @empty 0x;
+  ASSERT! @empty.pages == 0;
+  ASSERT! @hot.pages <= 1;
+  ASSERT! @hot.end >= 2048;
+}`;
+    // Directory (1) + CONST header (4) + payload (2041) + VERIFY (2).
+    const aligned = example(2041);
+    assert.deepEqual(assemble(aligned), assemble(aligned.replace(/ASSERT!.*;/g, "")));
+    assert.throws(() => assemble(example(2042)), /Line 6: .*@hot.pages.*actual 2/);
+});
+
+test("ASSERT! requires a known span, a comparison and a nonnegative integer", () => {
+    assert.throws(() => assemble("MAIN { ASSERT! @unknown.start == 0; }"), /Undefined label @unknown/);
+    assert.throws(() => assemble("ASSERT! PROGRAM.pages == 1;", flat), /deque leaf/);
+    for (const expr of ["PROGRAM.start == 0", "PROGRAM.length = 1", "r1 == 1", "PROGRAM.length > -1",
+        "PROGRAM.pages == 1+0", "PROGRAM.length == 9007199254740993", "@tag.end > @tag.start", "@tag.length == 1 {}"])
+        assert.throws(() => assemble(`MAIN { ASSERT! ${expr}; }`), /ASSERT!|PROGRAM/);
+    assert.throws(() => assemble("MAIN { BATCH { ASSERT! PROGRAM.length == 1; } }"), /BATCH/);
+    assert.throws(() => assemble("MAIN { CODEBLOCK! @tag { ASSERT! PROGRAM.length == 1; } }"), /must contain/);
 });
 
 test("u64be spells exactly eight bytes even above Number.MAX_SAFE_INTEGER", () => {

@@ -11,6 +11,12 @@ test("assembly labels keep their names and properties together", () => {
   assert.match(html, /class="tok-reg">@data<\/span>\[/);
 });
 
+test("layout checks highlight both label and whole-program page counts", () => {
+  const html = highlight("ASSERT! @hot.pages == 1; ASSERT! PROGRAM.pages <= 64;", "assembly");
+  assert.match(html, /class="tok-reg">@hot\.pages</);
+  assert.match(html, /class="tok-reg">PROGRAM\.pages</);
+});
+
 test("assembly distinguishes cursor names from deltas and literal arguments", () => {
   const html = highlight("CALL f0 ARGS c0+=1 0xab CLOBBER;", "assembly");
   assert.match(html, /class="tok-reg">c0<\/span>\+=<span class="tok-literal">1</);

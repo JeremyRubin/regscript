@@ -14,7 +14,7 @@ const tokens = {
     String.raw`(?<hole>‹[^‹›\n]*›)|` +
     String.raw`(?<comment>#[^\n]*)|` +
     String.raw`(?<literal>${typed}|\b0[xX][\da-fA-F]*\b|\b\d+(?:[cC][uU])?\b)|` +
-    String.raw`(?<reg>@[A-Za-z]\w*(?:\.(?:start|end|length))?\b|\b(?:[bcfmrz]\d+|push|pop|stack|i)\b)|` +
+    String.raw`(?<reg>@[A-Za-z]\w*(?:\.(?:start|end|length|pages))?\b|\bPROGRAM\.(?:length|pages)\b|\b(?:[bcfmrz]\d+|push|pop|stack|i)\b)|` +
     String.raw`(?<directive>\b[A-Za-z][A-Za-z\d_]*!)|` +
     String.raw`(?<op>\b[A-Z][A-Z\d_|]*\b)`, "g"),
   gsr: /(?<comment>#[^\n]*)|(?<literal>\b0x[\da-f]+\b|\b\d+\b)|(?<reg>(?<=\bOP_MACRO\s|\bOP_CALLMACRO\s)\w+)|(?<op>\bOP_[A-Z0-9]+\b)/gi,

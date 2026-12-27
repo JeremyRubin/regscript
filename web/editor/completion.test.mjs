@@ -124,7 +124,7 @@ test("Tab keeps native focus navigation when the list is dismissed, empty, or Sh
 });
 
 test("deque completion follows the directory, section and inherited ordinal", () => {
-  assert.deepEqual(completionAt("", 0, 0xda).options.map(x => x.word), ["EMPTY", "FILL", "BUDGET", "ROUTINE", "MAIN", "RAW!"]);
+  assert.deepEqual(completionAt("", 0, 0xda).options.map(x => x.word), ["EMPTY", "FILL", "BUDGET", "ROUTINE", "MAIN", "RAW!", "ASSERT!"]);
   assert.deepEqual(words(context("brea¦")), []);
   assert.deepEqual(words(context("EMPTY u64 m0[6]; EMPTY u8 m¦")), ["m1[1]"]);
   assert.deepEqual(words(context("EMPTY u64 m0[6]; ROUTINE ¦")), ["f0"]);
@@ -135,7 +135,7 @@ test("deque completion follows the directory, section and inherited ordinal", ()
   assert.deepEqual(words(context("EMPTY u64 m0[6]; EMPTY bytes32* m1[2]; MAIN { PUSH ¦")), ["m0", "m1"]);
   assert.deepEqual(words(context("EMPTY u64 m0[6]; MAIN { SLICE bytes r0 m0[¦")), []);
   assert.deepEqual(words(context("MAIN{ha¦")), ["HASH"]);
-  assert.deepEqual(words(context("MAIN{} ¦")), []);
+  assert.deepEqual(words(context("MAIN{} ¦")), ["ASSERT!"]);
   assert.deepEqual(words(context("MAIN { REPEAT(0..=3¦")), ["(0..=34)"]);
   for (const name of ["RIPEMD160", "SHA1", "HASH160"])
     assert.equal(context(`MAIN { ${name} ¦`), null);
@@ -143,7 +143,7 @@ test("deque completion follows the directory, section and inherited ordinal", ()
 
 test("budget accepts a unit-bearing amount and precedes the memory directory", () => {
   assert.deepEqual(words(context("BUDGET 12¦")), ["12CU"]);
-  assert.deepEqual(words(context("BUDGET 763CU; ¦")), ["EMPTY", "FILL", "ROUTINE", "MAIN"]);
+  assert.deepEqual(words(context("BUDGET 763CU; ¦")), ["EMPTY", "FILL", "ROUTINE", "MAIN", "ASSERT!"]);
   assert.deepEqual(words(context("BUDGET 763CU; EMPTY u64 m0[6]; MAIN { PUSH ¦")), ["m0"]);
 });
 
@@ -175,6 +175,19 @@ test("code block suggestions follow statement scope and named PROGRAM slices", (
   assert.deepEqual(words(context(src + "0 @d¦")), ["@data.length"]);
   assert.equal(context(src + "@Body[1..] ¦"), null);
   assert.equal(context(src + "0 4 ¦"), null);
+});
+
+test("ASSERT! offers final layout properties and comparisons outside batches", () => {
+  assert.equal(instructionTemplate("ASSERT!"), "ASSERT! ‹layout:property› ‹comparison:operator› ‹expected:uint›;");
+  assert.deepEqual(words(completionAt("ass", 3, 0xe8)), []);
+  assert.deepEqual(words(context("MAIN { BATCH { ass¦")), []);
+  assert.deepEqual(words(context("MAIN { UNROLL! _ IN 0..2 { ass¦")), ["ASSERT!"]);
+  assert.deepEqual(words(context("ASSERT! program.¦")), ["PROGRAM.length", "PROGRAM.pages"]);
+  const src = 'ASSERT! @Hot¦; MAIN { DATA! @Hot ascii("AS @Hotfalse"); CODEBLOCK! @hot { VERIFY b1; } }';
+  assert.deepEqual(words(context(src)), ["@Hot.start", "@Hot.end", "@Hot.length", "@Hot.pages"]);
+  assert.deepEqual(words(context("MAIN {} ASSERT! PROGRAM.pages ¦")), ["==", "!=", "<=", ">=", "<", ">"]);
+  assert.equal(context("MAIN {} ASSERT! PROGRAM.length <= ¦").typeHint, "expected:uint");
+  assert.deepEqual(words(context("MAIN { IF b1 {} ASSERT! PROGRAM.pages == 1; el¦")), ["ELSE"]);
 });
 
 test("DATA! completion names a literal payload for forward PROGRAM references", () => {

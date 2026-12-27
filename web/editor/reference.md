@@ -407,7 +407,7 @@ SLH-DSA. Unassigned numeric IDs trigger `SUCCESS` during the scan.
 
 ### Assembler directives
 
-A trailing `!` tells the assembler to name or generate program bytes.
+A trailing `!` tells the assembler to name, generate or check program bytes.
 The verifier sees only the resulting bytes. Instructions such as
 `REPEAT` and declarations such as `BUDGET`, `EMPTY`, `FILL` and
 `ROUTINE` keep their plain names. Use `#` for comments.
@@ -418,11 +418,40 @@ The verifier sees only the resulting bytes. Instructions such as
 | `DATA! @name 0x…;` | Embed literal bytes in a skipped `CONST`. |
 | `DEADCODE! @name { … }` | Assemble the statements and embed the result as a `DATA!` payload. |
 | `UNROLL! r0 IN 0..12 STEP 3 { … }` | [Load `r0` and repeat the body](#unroll-a-range-at-assembly-time) for 0, 3, 6 and 9. |
+| `ASSERT! @check.length == 5;` | [Check the final layout](#check-the-final-layout) without emitting bytes. |
 | `RAW! 0x…;` | [Insert the supplied bytes](#raw-bytes) directly. |
 
 The first three directives are part of the
 [RegScript assembly grammar](../../register-script.md#assembly).
-`UNROLL!` and `RAW!` are playground extensions.
+`UNROLL!`, `ASSERT!` and `RAW!` are playground extensions.
+
+### Check the final layout
+
+In [Build the successor](../playground.html?example=deadcode-switch),
+the byte `05` in a replacement header gives the size of the new
+`ELSE` arm. Its contents come from `@check`. Change the length of that
+block and the assembler will flag the stale size on the assertion line.
+
+```text
+ASSERT! @check.length == 5;
+CONST r3 0x532002052000;
+```
+
+`ASSERT!` compares a layout property to a nonnegative decimal or hex
+integer with `==`, `!=`, `<`, `<=`, `>` or `>=`. It runs once after all
+copies, offsets and instruction widths are final. A label has `.start`,
+`.end` (exclusive), `.length` and `.pages`. The whole decoded program,
+including the directory, has `PROGRAM.length` and `PROGRAM.pages`.
+
+Use `ASSERT! PROGRAM.length <= 131072;` to stay within the resident
+limit. For larger programs, `ASSERT! @hot.pages == 1;` checks that
+a nonempty block stays on one 2,048-byte page. A span ending exactly
+at a page boundary does not touch the next page. An empty span
+touches zero pages. Page counts alone cannot establish a
+[valid schedule](../../demo/README.md#check-a-source-file-and-choose-a-repack).
+
+Keep the source. Assertions emit no bytes, cost no ticks and cannot
+be recovered from bytecode. Use `VERIFY` for a check at execution time.
 
 ### Program labels and embedded bytes
 

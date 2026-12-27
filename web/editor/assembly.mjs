@@ -3,6 +3,7 @@ export {AssemblyError};
 
 // Assembly notation for register leaves. The C VM owns execution.
 const MAX_PROGRAM = 4_000_000;
+const PAGE_BYTES = 2048;
 const WORD_LOAD = 10; // CONST header, one length byte and an eight-byte word.
 const REGISTER_LEAF = 0xda;
 const BANK_OPS = ["BREAD", "WRITE", "PUSH", "POP", "POPFRONT", "COUNT", "BWRITE", "PUSHFRONT"];
@@ -489,7 +490,7 @@ export function assemble(sourceText, leafVersion = REGISTER_LEAF) {
 }
 
 export function assembleWithMap(sourceText, leafVersion = REGISTER_LEAF) {
-    const records = parseAssembly(sourceText, leafVersion === REGISTER_LEAF);
+    const {records, assertions} = parseAssembly(sourceText, leafVersion === REGISTER_LEAF);
     const bodySizes = new Uint32Array(records.length);
     const ends = [], statements = [];
     function mapBytes(statement, size) {
@@ -497,7 +498,7 @@ export function assembleWithMap(sourceText, leafVersion = REGISTER_LEAF) {
         ends.push((ends.at(-1) ?? 0) + size);
         statements.push(statement);
     }
-    const bytes = leafVersion === REGISTER_LEAF ? assembleDeque(records, bodySizes, mapBytes) :
+    const bytes = leafVersion === REGISTER_LEAF ? assembleDeque(records, assertions, bodySizes, mapBytes) :
         assembleBody(records, bodySizes);
     for (let i = 0; i < records.length; i++) mapBytes(records[i], bodySizes[i]);
     function sourceAt(offset) {
@@ -719,7 +720,7 @@ function previewCode(bytes, {name, start, end}, context, loops, conditionals) {
     try {
         decodeBlock(new Reader(bytes, start, end, deque), lines, 1, loops, conditionals);
         const body = lines.join("\n");
-        const records = parseAssembly(`MAIN {\n${body}\n}`, true);
+        const {records} = parseAssembly(`MAIN {\n${body}\n}`, true);
         if (records.some(record => record.op === "RAW!")) return null;
         const rebuilt = assembleBody(records, null, 1, records.length, deque, loops, conditionals);
         if (rebuilt.length !== end - start || rebuilt.some((b, i) => b !== bytes[start + i])) return null;
@@ -1148,11 +1149,32 @@ function programRange(record, labels) {
     return {start:target.start + lo, length:hi - lo, outside:hi > target.length};
 }
 
-function assembleDeque(records, lineBytes, mapBytes) {
-    if (!records.some(({codeBlocks, args}) => codeBlocks || args.some(arg => arg.startsWith("@"))))
-        return encodeDeque(records, lineBytes, mapBytes);
+function checkLayout({label, field, comparison, expected, line}, labels, programLength) {
+    const span = label ? labels.get(label) : {start:0, end:programLength, length:programLength};
+    if (!span) throw new AssemblyError(line, `Undefined label ${label}.`);
+    // A half-open span ending at a page boundary never touches the next page.
+    const actual = field !== "pages" ? span[field] : span.length === 0 ? 0 :
+        Math.ceil(span.end / PAGE_BYTES) - Math.floor(span.start / PAGE_BYTES);
+    const ok = {
+        "==": actual === expected, "!=": actual !== expected,
+        "<=": actual <= expected, ">=": actual >= expected,
+        "<": actual < expected, ">": actual > expected,
+    }[comparison];
+    if (!ok) throw new AssemblyError(line,
+        `ASSERT! ${label ?? "PROGRAM"}.${field} ${comparison} ${expected} failed (actual ${actual}).`);
+}
 
-    const labels = new Map(), references = [];
+function assembleDeque(records, assertions, lineBytes, mapBytes) {
+    const labels = new Map();
+    if (records.some(({codeBlocks, args}) => codeBlocks || args.some(arg => arg.startsWith("@"))))
+        records = resolveLabels(records, labels);
+    const bytes = encodeDeque(records, lineBytes, mapBytes);
+    for (const assertion of assertions) checkLayout(assertion, labels, bytes.length);
+    return bytes;
+}
+
+function resolveLabels(records, labels) {
+    const references = [];
     function define(name, line, first, end, payload) {
         if (!/^@[A-Za-z]\w*$/.test(name)) throw new AssemblyError(line, "Invalid program label.");
         if (labels.has(name)) throw new AssemblyError(line, `Duplicate label ${name}.`);
@@ -1208,7 +1230,7 @@ function assembleDeque(records, lineBytes, mapBytes) {
         args[3] = String(start);
         args[4] = args[5] = String(length);
     }
-    return encodeDeque(resolved, lineBytes, mapBytes);
+    return resolved;
 }
 
 function encodeDeque(records, lineBytes, mapBytes) {

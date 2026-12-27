@@ -23,7 +23,7 @@ const examples = await readFixture("examples");
 assert.equal(examples[0].id, "feature-tour");
 
 function checkFeatureTour(assembly, input, finished) {
-  const code = parseAssembly(assembly, true);
+  const {records:code} = parseAssembly(assembly, true);
   const operands = name => code.filter(s => s.op === name).map(s => s.args);
   const modes = (name, field) => new Set(operands(name).map(args => args[field]));
   const covered = new Set(code.map(({op, args}) => op === "TIMELOCK" ? op + " " + args[0] : op));

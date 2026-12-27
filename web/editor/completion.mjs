@@ -69,6 +69,7 @@ const descriptions = {
   MAIN: "Begin execution after all routine definitions.",
   "CODEBLOCK!": "Name the encoded bytes of a group of statements for PROGRAM slices. The braces emit no bytes.",
   "DEADCODE!": "Assemble the enclosed instructions as a DATA! payload. The current program skips them during scanning and execution.",
+  "ASSERT!": "Check the final layout at assembly time. This directive emits no bytes.",
   "DATA!": "Embed bytes in a skipped CONST. The label covers only the payload for PROGRAM slices.",
   BATCH: "Run a nonempty list of CLOBBER calls once in order. An enclosing REPEAT supplies the ordinal.",
   CALL: "Use EXEC for zero parameters or ARGS for literals and cursors. End with CLOBBER or RESTORE.",
@@ -107,6 +108,7 @@ const operandTypes = {
   src:"scalar", rhs:"scalar|bytes", vector:"scalar|pop", node:"scalar|witness",
   pad:"keyword", sliceMode:"bits|bytes|bits[i]|bytes[i]", immediate:"u8", digestWidth:"uint",
   readLength:"uint", count:"uint", lastOrdinal:"u8", range:"inclusive range",
+  layout:"property", comparison:"operator", expected:"uint",
   index:"reg|_", IN:"keyword", wordRange:"start..end", STEP:"keyword", stride:"uint64",
   bank:"mN", routine:"routine", routineId:"routine", label:"@label",
   age:"uint|reg|indexed age|cursor", initializer:'0|z""', memoryType:"uN|bytesW*", memorySlot:"mN[count]", computeUnits:"CU",
@@ -132,6 +134,7 @@ const argumentNames = {
 };
 const controlGrammar = {
   SLICE:["sliceMode","destination","src","immediate","immediate","pad","immediate"], "DATA!":["label","literal"],
+  "ASSERT!":["layout","comparison","expected"],
   REPEAT:["range"], "UNROLL!":["index","IN","wordRange","STEP","stride"],
   IF:["src"], ELSE:[], "RAW!":["literal"], TIMELOCK:["lockMode"],
 };
@@ -152,6 +155,7 @@ function signature(name) {
   if (name === "FILL") return "FILL(value) type mN[count] [CURSORS(cN, …)];";
   if (name === "ROUTINE") return "ROUTINE fN(r0, …) RETURNS (rN, …) { ... }";
   if (labeledBlocks.includes(name)) return name + " @name { ... }";
+  if (name === "ASSERT!") return "ASSERT! property comparison expected;";
   if (name === "DATA!") return "DATA! @name bytes;";
   if (name === "MAIN" || name === "ELSE") return name + " { ... }";
   if (name === "TIMELOCK") return "TIMELOCK mode amount";
@@ -182,6 +186,7 @@ function argumentOptions(field, insideLoop, prefix, room, banks, routines, deque
     case "memorySlot": return [`m${banks}[1]`];
     case "routineId": return [`f${routines}`];
     case "range": return ["(0..=0)", "(0..=1)", "(0..=34)", "(0..=255)"];
+    case "comparison": return ["==", "!=", "<=", ">=", "<", ">"];
     case "index": return [...registers, "_"];
     case "IN": case "STEP": return [field];
     case "wordRange": return ["0..4", "0..16"];
@@ -239,6 +244,9 @@ function operandHelp(field, name, arg) {
     case "readLength": return "Enter a byte count from 1 to 255.";
     case "count": return "Enter a digit count.";
     case "range": return "Use (0..=N), with both ends included and N from 0 through 255.";
+    case "layout": return "Check PROGRAM.length or PROGRAM.pages, or a label’s start, exclusive end, length or pages touched.";
+    case "comparison": return "Compare the final layout with a fixed integer.";
+    case "expected": return "Enter a nonnegative decimal or hexadecimal integer up to 9007199254740991.";
     case "index": return "Choose r0–r14 to load before each copy or _ to emit just the body.";
     case "IN": case "wordRange": return "Use IN start..end. The end is excluded, so 0..4 gives 0, 1, 2 and 3.";
     case "STEP": case "stride": return "STEP defaults to 1. Use a positive step, such as 0..12 STEP 3 for 0, 3, 6 and 9.";
@@ -278,6 +286,15 @@ function valueHelp(word, field) {
   return "";
 }
 
+function programLabels(text, suffixes) {
+  // Forward references can name a code block or a literal in a later body.
+  const names = new Set();
+  const code = maskTypedLiterals(text).replace(/#[^\r\n]*/g, "");
+  for (const match of code.matchAll(/\b(?:CODEBLOCK!|DEADCODE!|DATA!|AS)[\s,]+(@[a-z]\w*)/gi))
+    names.add(match[1]);
+  return [...names].flatMap(name => suffixes.map(suffix => name + suffix));
+}
+
 // Positions are UTF-16 indices, matching selectionStart and setRangeText.
 export function completionAt(text, caret, leafVersion) {
   const input = maskTypedLiterals(text.slice(0, caret));
@@ -293,6 +310,7 @@ export function completionAt(text, caret, leafVersion) {
       arities.push(params?.[1].match(/\br\d+\b/gi)?.length ?? 0);
     }
     at = match.index + 1;
+    if (op === "ASSERT!" && match[0] === ";") continue;
     closed = "";
     if (match[0] === "}") closed = frames.pop();
     else if (match[0] === "{") {
@@ -316,7 +334,7 @@ export function completionAt(text, caret, leafVersion) {
   const end = caret + text.slice(caret).match(/^[^\s,#;{}(]*/)[0].length;
   const words = clean.slice(at, start).trim().replace(/^FILL\s*\(\s*(0|z"")\s*\)/i, "FILL $1")
     .split(/[\s,]+/).filter(Boolean);
-  const deque = leafVersion === undefined ? !!(banks || routines || budget || main ||
+  const deque = leafVersion === undefined ? !!(banks || routines || budget || main || /\bASSERT!/i.test(clean) ||
     /^\s*(?:EMPTY|FILL|BUDGET|MAIN|ROUTINE)\b/i.test(before)) : leafVersion === 0xda;
   const inRoutine = frames.includes("ROUTINE");
   const inBatch = frames.at(-1) === "BATCH";
@@ -324,6 +342,7 @@ export function completionAt(text, caret, leafVersion) {
   function available(name) {
     if (name === "ELSE") return closed === "IF";
     if (!deque) return name === "RAW!" || (!directives.includes(name) && !dequeInstructions.includes(name));
+    if (name === "ASSERT!") return !inBatch;
     if (flatOnlyInstructions.includes(name) || raw) return false;
     if (!frames.length) {
       if (main) return false;
@@ -337,7 +356,7 @@ export function completionAt(text, caret, leafVersion) {
     return !memoryDeclarations.includes(name) && !["BUDGET", "MAIN", "ROUTINE"].includes(name);
   }
   const choices = (values, describe) => values
-    .filter(word => word.toUpperCase().startsWith(prefix.toUpperCase()))
+    .filter(word => word.startsWith("@") ? word.startsWith(prefix) : word.toUpperCase().startsWith(prefix.toUpperCase()))
     .map(word => ({word, detail:describe(word)}));
   const fill = /^\s*FILL\s*\(\s*([^()\s]*)$/i.exec(before);
   if (fill && available("FILL")) {
@@ -416,12 +435,8 @@ export function completionAt(text, caret, leafVersion) {
   const byteSlice = deque && name === "SLICE" && /^bytes(?:\[i\])?$/i.test(words[1]);
   if (byteSlice && words[3]?.toUpperCase() === "PROGRAM") {
     if (arg > 4 || (arg === 4 && words[4].endsWith("]"))) return null;
-    // Forward references can name a code block or a literal in a later body.
-    const names = new Set();
-    for (const match of maskTypedLiterals(text).replace(/#[^\r\n]*/g, "").matchAll(/\b(?:CODEBLOCK!|DEADCODE!|DATA!|AS)[\s,]+(@[a-z]\w*)/gi))
-      names.add(match[1]);
     const suffixes = prefix.includes(".") ? [".start", ".end", ".length"] : arg === 3 ? [""] : [".length"];
-    const values = [...names].flatMap(name => suffixes.map(suffix => name + suffix));
+    const values = programLabels(text, suffixes);
     return {start, end, signature:"SLICE bytes dst PROGRAM @name | @name[lo..hi] | start length",
       typeHint:arg === 3 ? "start:offset|@label" : "length:1–520",
       hint:arg === 3 ? "Read a whole label, a byte range ending before hi, or an offset and length." :
@@ -439,6 +454,8 @@ export function completionAt(text, caret, leafVersion) {
     }
   }
   let options = argumentOptions(field, inRoutine || frames.includes("REPEAT"), prefix, room, banks, name === "CALL" ? targets : routines, deque, deque && name !== "SLICE");
+  if (field === "layout")
+    options = ["PROGRAM.length", "PROGRAM.pages", ...programLabels(text, [".start", ".end", ".length", ".pages"])];
   if (field === "age" || field === "argument") {
     const bank = words.at(-1).replace(/^long:/i, "").toLowerCase();
     const update = /^c\d+[+=-]/i.test(prefix);
@@ -543,7 +560,10 @@ export function attachCompletion(source, trigger, panel, getLeafVersion) {
     if (!model && explicit) {
       model = {signature:"Assembly help", options:[], hint:"Place the caret on a mnemonic, an operand, or a new line to request suggestions."};
     }
-    if (!model || (!explicit && !model.options.length && model.signature === "Statement")) { close(); return; }
+    // After a complete statement, wait for a prefix or an explicit request.
+    // Otherwise closing the panel on blur can move Run out from under a click.
+    if (!model || (!explicit && model.signature === "Statement" &&
+        (!model.options.length || model.start === source.selectionStart))) { close(); return; }
     const rows = model.options.map(({word, detail}, i) => {
       const li = document.createElement("li"), code = document.createElement("code");
       li.id = list.id + "-" + i;
