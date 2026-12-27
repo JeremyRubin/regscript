@@ -10,6 +10,10 @@ def fors_depth(count, body, tail):
         return None
     if tail[0][:2] != ("HASH", ["r13", "16", "r2", "b0", "r9", "b4", "r10", "z8", f"pop(m0):{count}"]):
         return None
+    return _opening_depth(count, body)
+
+
+def _opening_depth(count, body):
     for height in (12, 13):
         if [(op, args) for op, args, _, _ in body] == [
             ("SLICE", ["r12", "bits[i]", "r8", "0", str(height), "2"]),
@@ -69,24 +73,31 @@ OP_TOALTSTACK OP_2DROP OP_2DROP OP_FROMALTSTACK""",
 
 
 def is_hypertree(body, tail):
-    if len(body) != 11 or body[5][:2] != ("REPEAT", ["34"]):
+    def lines(code):
+        return [" ".join([op, *args]) for op, args, _, _ in code]
+
+    if len(body) == 12:
+        # At ordinal zero, the false arm supplies the initial WOTS message.
+        if lines(body[:6]) != [
+            "JOIN r14 r4 z48 i r9", "IF i", "DIGITS push(m0) r13 0 4 32",
+            "REDUCE L1 r0 m0[0] 15 2", "DIGITS push(m0) r0 4 4 3", "JOIN r12 pop(m0):2",
+        ]:
+            return False
+        yes, no = body[1][2:]
+        if yes or lines(no) != [
+            "JOIN r11 r14 b3 r10", "REPEAT 9", "HASH r13 16 r14 b4 r10 z8 pop(m0):10",
+        ] or _opening_depth(10, no[1][2]) != 13:
+            return False
+    elif len(body) != 11 or lines(body[:5]) != [
+        "JOIN r14 r2 i r9", "DIGITS r12 r13 0 4 32", "REDUCE L1 r0 r12 15 2",
+        "DIGITS r0 r0 4 4 3", "JOIN r12 r12 r0",
+    ]:
         return False
-    # Both catalog encodings hash the same address fields. One keeps the
-    # common prefix and the other keeps the complete Winternitz address.
-    lines = [" ".join([op, *args]) for op, args, _, _ in body]
-    paths = {
-        "JOIN r14 r2 i r9": ("r14 b0 r10 z3", "r14 b1 r10 z8", "r14 b2 z4"),
-        "JOIN r11 r2 i r9 b0 r10 z3": ("r11", "r2 i r9 b1 r10 z8", "r2 i r9 b2 z4"),
-    }
-    if lines[0] not in paths:
-        return False
-    chain, key, tree = paths[lines[0]]
-    if lines[1:] != [
-        "DIGITS r12 r13 0 4 32", "REDUCE L1 r0 r12 15 2", "DIGITS r0 r0 4 4 3",
-        "JOIN r12 r12 r0", "REPEAT 34", f"HASH r13 16 {key} pop(m0):35", f"JOIN r11 {tree}",
+    if lines(body[-6:]) != [
+        "REPEAT 34", "HASH r13 16 r14 b1 r10 z8 pop(m0):35", "JOIN r11 r14 b2 z4",
         "PATH r13 r11 r10 node:9 4:16 r13", "SLICE r10 bits r9 55 9 4", "SLICE r9 bits r9 0 55 8",
-    ] or [" ".join([op, *args]) for op, args, _, _ in body[5][2]] != [
-        "SLICE r0 bytes[i] r12 0 1 1", "READ r6 16", f"CHAIN push(m0) r6 r0 15 4:16 {chain} i",
+    ] or lines(body[-6][2]) != [
+        "SLICE r0 bytes[i] r12 0 1 1", "READ r6 16", "CHAIN push(m0) r6 r0 15 4:16 r14 b0 r10 z3 i",
     ]:
         return False
     # These continuations consume just the root and, in compact SLH, the

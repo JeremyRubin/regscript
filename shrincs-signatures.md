@@ -14,8 +14,8 @@
 
 One SHRINCS public key gives a wallet 256 stateful signing positions
 and a stateless fallback. A fresh BXMSS-8 position produces a
-**910-byte** raw witness. A wallet that has exhausted those positions or
-lost its signing records can still spend with a **6,031-byte** witness.
+**891-byte** raw witness. A wallet that has exhausted those positions or
+lost its signing records can still spend with a **6,012-byte** witness.
 The P2MR output commits to one RegScript verifier for each path. Both
 sizes include the entire witness without an annex.
 [SHRINCS specification][scheme] · [Register Script](register-script.md)
@@ -63,34 +63,32 @@ leaf, the control block is the single byte `v | 1` followed by the
 
 ### Encoded programs
 
-Prepend `01 10 20` to the stateful instruction body and `01 10 23` to the stateless body. These directories reserve respectively 32 and 35 fixed 16-byte endpoints in memory region 0. Concatenate the hexadecimal octets below, replacing each bracketed name
-with its 16-byte public key component verbatim. Whitespace adds no bytes.
-The programs embed all 48 public key bytes plus the 12-byte encoded
-context `000a || "bitcoin-tx"`. In the stateful program, the third
-constant combines that context with `sl_root` into a 28-byte payload.
-Its three `CONST` payloads therefore total 60 bytes, or 66 bytes with
-their instruction headers.
+Each listing includes the one-byte directory `00`, which selects
+the default memory region. Replace each bracketed name with its
+16-byte public key component verbatim. Whitespace adds no bytes.
+The programs embed all 48 public key bytes and the 12-byte encoded
+context `000a || "bitcoin-tx"`. Each stores the context and the
+opposite branch's root together in a single 28-byte literal.
 
-**Stateful program S (208-byte body, 211 bytes with directory)**
+**Stateful program S (193 bytes)**
 
 ```text
-2010 <seed> 2210 <sf_root> 231c000a626974636f696e2d7478 <sl_root>
-6102002dd4000501c581f70610070168030527071ddf0600020803041d9f0600
-0d08680201080a022c01161daf080c0d280a9d1afb00ae0d0000ce81f02c0110
-6903080c27501f0e3ecd00010b10ef0b0e0f6f0209302c01111b8f080c299f2c
-01122a011f50072406103e370701530e04046602060b66020b0637070007450a
-3003011bef010527070c2906cb02
+002110 <sf_root> 2f01162201f70f102f10 <seed>
+6002402d030164030227032f1c000a626974636f696e2d7478 <sl_root>
+df001fbf43420104811f5f8204050216af0004812805960cfb00a7060000c781
+f0290110501f1137c600010810ef08070f6f0500040927302901111faf000409
+299f2901122501f850071ebf1540081037330701b8a600c733030007b2270530
+1fef00022703092981c140
 ```
 
-**Stateless program F (212-byte body, 215 bytes with directory)**
+**Stateless program F (197 bytes)**
 
 ```text
-233c <seed> <sl_root> 000a626974636f696e2d7478 <sf_root>
-34830010358310106202042dd7000001c081ff0610117f060307189706040124
-39388c243a28b7096b05021009130a50090f3c48000d4c300c0d047f0b0c8d6f
-ff1def021009140a28895004476b06023009100a239c1afb00a00c0f01900013
-046c020c0050220e30cc00010610ef06000f6f020b301def023009110a28a26b
-0502300912247d0b0a096f0d3a29370939390037cd05
+0006102410 <seed> 2510 <sl_root> 2f1c000a626974636f696e2d7478 <sf_root>
+df00119f0604058118970604012439388c243a28b7095004656e04042d300953
+30001e6b030e130a50090f3c48000d4c300c0d047f0b0c8d6fff1daf0e140a28
+899f1afb00a0400f019f0013046c018150221130cc00010610ef06000f6f050e
+100a23301daf0e110a28a26b030e12247d0b0a096f0d3a29370939390037cd05
 ```
 
 ### Signing and witness
@@ -106,18 +104,24 @@ Fix any annex before signing, since its commitment enters `m`.
 [SHRINCS signature algorithms][scheme] ·
 [Transaction digest](register-script.md#transaction-signatures)
 
-Supply the upstream signature bytes in order as a single Register Script
-witness item, followed by the selected program, the control block and
-the optional annex. Apply ordinary P2MR commitment and Register
-Script execution rules. The programs consume the entire stream.
+The selected leaf fixes the upstream signature's first byte. For
+`S`, require a 660-byte signature starting with `f7` (height 247).
+For `F`, require a 5,777-byte signature starting with `ff`. Omit
+this indicator and supply all remaining bytes in order as one
+Register Script witness item. Follow it with the selected program,
+the control block and the optional annex. To verify with the upstream
+API, prepend the corresponding indicator to the witness stream.
 
-| Path | Signature fields in wire order | Bytes |
+| Path | Stream fields in wire order | Bytes |
 | --- | --- | ---: |
-| Stateful | `f7`, 16-byte randomizer, one-byte leaf index, two-byte big-endian grind counter, 32 16-byte WOTS+C chain values, eight 16-byte authentication nodes | 660 |
-| Stateless | `ff`, 16-byte randomizer, ten FORS openings of fourteen 16-byte values each, five hypertree layers of 35 16-byte WOTS values and nine 16-byte authentication nodes each | 5,777 |
+| Stateful | 16-byte randomizer, one-byte leaf index, two-byte big-endian grind counter, 32 16-byte WOTS+C chain values, eight 16-byte authentication nodes | 659 |
+| Stateless | 16-byte randomizer, ten FORS openings of fourteen 16-byte values each, five hypertree layers of 35 16-byte WOTS values and nine 16-byte authentication nodes each | 5,776 |
 
-Both signatures have a three-byte CompactSize item length. The program supplies the message and public key internally.
-The control block selects the spending path. [Witness stream](register-script.md#specification)
+Both streams have a three-byte CompactSize length. The programs
+consume the entire stream. With the 33-byte control block, item
+count and length fields, the full witness without an annex occupies
+`39 + len(stream) + len(program)` bytes.
+[Witness stream](register-script.md#specification)
 
 ### Signing state
 
@@ -132,12 +136,24 @@ different key. A signer can choose the stateless path at any time.
 
 ## Rationale
 
-The two programs preserve the upstream key format, signature bytes and
-context. A wallet can use a SHRINCS signer directly once it computes the
-selected leaf's digest. The two programs share public key material and
-bind the opposite root into the signed transcript. The companion hybrid
-policy instead combines independently generated one-time and standard
-FIPS 205 keys. [SHRINCS implementation comparison](studies/gsr.md) ·
+The leaf already commits to the path. The stateful program supplies
+height 247 wherever it enters a hash. The stateless indicator only
+selects the signing algorithm. Omitting this byte preserves the
+upstream signing interface and saves a separate path check.
+
+The stateful program duplicates each Merkle node, then replaces the
+right copy for an even index or the left copy for an odd index.
+The stateless program computes FORS in the first hypertree iteration
+so both operations share the layer-zero address. Each program uses
+the default memory layout for mixed-width values. At most 32 or 35
+slots are live, respectively. The default layout reserves 520,000
+bytes in the native arena. An explicit variable-width region with
+a 32-byte maximum would cost three more program bytes and reserve
+1,088 or 1,190 bytes. [Memory bound](interpreter/README.md#memory-bound)
+
+Both programs bind the opposite root into the signed transcript.
+The companion hybrid policy combines independently generated one-time
+and standard FIPS 205 keys. [SHRINCS implementation comparison](studies/gsr.md) ·
 [Two-branch hybrid policy](p2mr-hybrid-signatures.md)
 
 ## Security Considerations
@@ -181,13 +197,13 @@ management are separate obligations. [Interpreter verification](register-script.
 
 ## Reference Implementation and Test Vectors
 
-Both signed vectors spend the same 100,000-satoshi P2MR prevout and pay 90,000 satoshis back to its scriptPubKey, `522098b49c1b3145e0b38ed358ab8a4a3b0440516833997564fd2bd8ff7d9e69c13d`. The reproducible test key is specific to these vectors. The stateful path uses index 143. The generator verifies both alternatives with the upstream signer.
+Both signed vectors spend the same 100,000-satoshi P2MR prevout and pay 90,000 satoshis back to its scriptPubKey, `5220b53c6ce649811ac3d781be7b8feda14ae511961e1837a8c97732c0464beec126`. The reproducible test key is specific to these vectors. The stateful path uses index 143. The generator verifies both alternatives with the upstream signer.
 [Stateful vector](demo/vectors/deque/shrincs-stateful.json) · [Stateless vector](demo/vectors/deque/shrincs-stateless.json)
 
-| Path | Program B | Signature B | Witness B | Transaction WU | Executed ticks | Default CU |
+| Path | Program B | Stream B | Witness B | Transaction WU | Executed ticks | Default CU |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Stateful | 211 | 660 | 910 | 1,288 | 1,171 | 1,074 |
-| Stateless | 215 | 5,777 | 6,031 | 6,409 | 5,907 | 6,195 |
+| Stateful | 193 | 659 | 891 | 1,269 | 1,213 | 1,055 |
+| Stateless | 197 | 5,776 | 6,012 | 6,390 | 6,284 | 6,176 |
 
 Both signed spends use the raw program and omit the annex and compute
 declaration. Their physical witnesses contribute `164 + W` CU each.

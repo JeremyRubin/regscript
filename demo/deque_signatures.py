@@ -204,17 +204,24 @@ def shrincs(reference_path):
     reference = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(reference)
     # A separate fixture key keeps the stateful leaf index unique to this spend.
-    seed = sha256(b"SHRINCS packed leaf / secret").digest() + sha256(b"SHRINCS packed leaf / seed").digest()[:16]
+    seed = (sha256(b"SHRINCS implicit indicator / secret").digest()
+            + sha256(b"SHRINCS implicit indicator / seed").digest()[:16])
     secret, public = reference.shrincs_keygen(seed, bytes([1, 8]))
-    policies = [deque_program([(16, 32)], shrincs_packed.stateful_program(public)),
-                deque_program([(16, 35)], shrincs_packed.stateless_program(public))]
-    for i, name in enumerate(("shrincs-stateful", "shrincs-stateless")):
+    policies = [shrincs_packed.stateful_program(public), shrincs_packed.stateless_program(public)]
+    for i, (name, position, indicator) in enumerate((
+        ("shrincs-stateful", 143, 0xf7),
+        ("shrincs-stateless", None, 0xff),
+    )):
         sibling = tapleaf(policies[1 - i])
         def sign(message):
-            signature = reference.shrincs_sign(message, b"bitcoin-tx", secret, 143 if i == 0 else None, bytes(16))
-            if not reference.shrincs_verify(message, signature, b"bitcoin-tx", public):
+            signature = reference.shrincs_sign(message, shrincs_packed.CONTEXT, secret, position, bytes(16))
+            if isinstance(signature, reference.Err) or not reference.shrincs_verify(
+                    message, signature, shrincs_packed.CONTEXT, public):
                 raise ValueError("invalid SHRINCS signature")
-            return signature
+            # The committed leaf fixes the indicator. Never drop a different one.
+            if signature[0] != indicator:
+                raise ValueError("unexpected SHRINCS indicator")
+            return signature[1:]
         yield name, record_spend(policies[i], sibling, 0, True, sign)
 
 

@@ -119,6 +119,12 @@ class Verifier:
         if t in self.reg:
             self.reg[t] = self.resolve(self.reg[t])
             return self.reg[t]
+        if t.startswith("m0[") and t.endswith("]"):
+            age = int(t[3:-1])
+            assert 0 <= age < len(self.stack) and not any(
+                isinstance(v, (ChainBatch, PackedCells)) for v in self.stack[-1 - age:]
+            )
+            return self.resolve(self.stack[-1 - age])
         if t.startswith("0x"):
             return literal(bytes.fromhex(t[2:]))
         if t.startswith("b"):
@@ -137,7 +143,7 @@ class Verifier:
                 items = []
                 while n > 0:
                     item = self.stack.pop()
-                    items.append(item.value if isinstance(item, PackedCells) else item)
+                    items.append(item.value if isinstance(item, PackedCells) else self.resolve(item))
                     n -= item.count if isinstance(item, (ChainBatch, PackedCells)) else 1
                 assert n == 0, "Partial batch of stack cells"
                 parts.extend(reversed(items))
@@ -262,9 +268,18 @@ class Verifier:
                     self.reg["r13"] = fors_public_key(b, g("r11"), g("r8"), proof, ctx, depth)
                     continue
                 if is_hypertree(yes, code[instruction + 1:]):
+                    seed = g("r2")
+                    if yes[1][0] == "IF":
+                        # SHRINCS shares the first layer's address with FORS.
+                        seed = join(b, [g("r4"), g("z48")])
+                        address = [seed, uint(0, 1), g("r9")]
+                        prefix = join(b, [*address, uint(3, 1), g("r10")])
+                        ctx = sha_prefix(b, [*address, uint(4, 1), g("r10"), g("z8")])
+                        proof = self.read(ProofArray(10, (1, 13), 16), "fors")
+                        self.reg["r13"] = fors_public_key(b, prefix, g("r8"), proof, ctx, 13)
                     proof = self.read(ProofArray(count, (35, 9), 16), "hypertree")
                     self.reg["r13"], self.reg["r10"] = hypertree(
-                        b, g("r2"), g("r9"), g("r10"), g("r13"), proof, code[instruction + 1][0] == "HASH",
+                        b, seed, g("r9"), g("r10"), g("r13"), proof, code[instruction + 1][0] == "HASH",
                     )
                     continue
                 previous = self.reg.get("i")
@@ -422,6 +437,20 @@ class Verifier:
                 v = uint(g(a[0]).width, 8)
             elif op == "NOT":
                 v = negate(b, self.flag(g(a[0])))
+            elif op == "OR":
+                x, y = map(g, a)
+                assert x.data is not None and y.data is not None and x.width == y.width == 1
+                v = uint(x.data[0] | y.data[0], 1)
+            elif op == "BWRITE":
+                # A one-bit age replaces one of the two children.
+                age, src = a
+                prev, params = code[instruction - 1][:2]
+                assert dst == "m0" and len(self.stack) == 2
+                assert prev == "SLICE" and params[:2] == [age, "bits"] and params[4:] == ["1", "8"]
+                flag, sibling = self.flag(g(age)), g(src)
+                older, newer = self.stack
+                self.stack = [Phi(flag, sibling, older), Phi(flag, newer, sibling)]
+                continue
             elif op == "PUSH":
                 {"m0": self.stack, "m1": self.alt}[dst].append(g(a[0]))
                 continue
@@ -480,7 +509,7 @@ def translate(statements, fixture, entry, witness_layout=None):
         body = Body(library, "main")
         read_labels = {}
         if any(op == "REPEAT" and is_hypertree(loop, main[i + 1:]) for i, (op, _, loop, _) in enumerate(main)):
-            read_labels = {"r0": "stateless_marker", "r2": "padded_seed", "r3": "header", "r4": "public_seed",
+            read_labels = {"r2": "padded_seed", "r3": "header", "r4": "public_seed",
                            "r5": "public_root", "r6": "randomizer"}
         if entry["id"] == "feature-tour":
             tour_policy(body, main)

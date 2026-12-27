@@ -3,10 +3,12 @@
 from pathlib import Path
 import unittest
 
+from deque_signatures import replay as replay_packed
 from fips205_spend import make_p2mr_transaction
 from fixtures import load_vector
+from p2mr_hybrid_signatures import tapleaf
 from register_vm import STACK_LEAF_VERSION, execute_register
-from script_vm import ScriptFailure
+from script_vm import ScriptFailure, serialize_witness
 from shrincs_spend import branches, replay
 from shrincs_packed import stateful_program, stateless_program
 from witness_stream import pack_stream
@@ -33,6 +35,18 @@ class ShrincsSpendTests(unittest.TestCase):
             for i, part in enumerate(("<seed>", "<sl_root>", "<sf_root>")):
                 template = template.replace(part, self.public_key[16 * i:16 * (i + 1)].hex())
             self.assertEqual(bytes.fromhex(template), code)
+
+    def test_packed_spends(self):
+        spends = [replay_packed(load_vector(f"deque/shrincs-{path}.json"))
+                  for path in ("stateful", "stateless")]
+        for i, (indicator, weight) in enumerate(((b"\xf7", 1269), (b"\xff", 6390))):
+            program, stream, tx, _ = spends[i]
+            self.assertEqual(tx.control_block[1:], tapleaf(spends[1 - i][0]))
+            witness = serialize_witness([stream, program, tx.control_block])
+            self.assertEqual(3 * len(tx.serialize()) + len(tx.serialize(witness)), weight)
+            # A second encoding with the upstream indicator must fail.
+            with self.assertRaises(ScriptFailure):
+                execute_register(program, [indicator + stream], tx.control_block, sighash_context=tx.context)
 
     def test_branch_proofs_and_signature_binding(self):
         cases = list(branches(self.public_key))
