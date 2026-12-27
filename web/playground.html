@@ -62,11 +62,15 @@
             <div><strong id="preview-title"></strong><p id="preview-note"></p></div>
             <a href="#scheduling" id="preview-compare">Compare schedules ↓</a>
           </div>
+          <div id="preview-encoding" hidden>
+            <span id="preview-stats"></span>
+            <button type="button" id="preview-toggle" class="small-action" aria-controls="preview-assembly preview-hex">Show hex</button>
+          </div>
           <div id="preview-assembly" class="code-editor" hidden>
             <pre class="gutter" aria-hidden="true"><span></span></pre>
             <div class="input-area">
               <pre class="highlight" aria-hidden="true"><span></span></pre>
-              <textarea id="preview-source" aria-label="Rewritten RegScript assembly" readonly spellcheck="false" wrap="off"></textarea>
+              <textarea id="preview-source" aria-label="RegScript assembly preview" readonly spellcheck="false" wrap="off"></textarea>
             </div>
           </div>
           <textarea class="hex-view" id="preview-hex" aria-label="Encoded ZSTD-P2 program item in hexadecimal" readonly spellcheck="false" hidden></textarea>

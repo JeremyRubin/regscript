@@ -506,8 +506,10 @@ are optional.
   spending policy and signatures before funding a new
   leaf. Recheck source assertions, which disassembly cannot recover.
 - **Encoded program (`.zstd-p2`)** keeps the same program and leaf.
-  The preview shows the encoded item in hex and selects the first
-  replacement tape byte. **Copy** copies hex. **Save binary** writes the bytes.
+  The editor shows the original assembly and selects the source for
+  a page Zstd can release earlier. **Show hex** reveals the encoded
+  item. **Copy** copies the visible text. **Save binary** always
+  writes the encoded bytes.
   A witness builder can use this binary file as the program item,
   including its selector and tape. Supply the other witness items
   separately. The assembly stays the same.

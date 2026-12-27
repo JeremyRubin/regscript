@@ -61,6 +61,12 @@ select { width: 100%; min-width: 0; padding: .42rem .65rem; border: 1px solid va
 }
 .preview-note div { flex: 1 1 21rem; }
 .preview-note p { margin: .2rem 0 0; color: var(--text); }
+#preview-encoding {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .8rem;
+  padding: .45rem 1rem; background: var(--code-bar); color: var(--code-text);
+  font: .8rem/1.5 var(--mono); border-bottom: 1px solid var(--code-line);
+}
+#preview-toggle { margin-left: auto; color: var(--code-link); border: 1px solid var(--code-line); }
 #script-panel.previewing .run-context { display: none; }
 #script-panel.previewing .setup-bar { grid-template-columns: minmax(0, 1fr); }
 .code-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem .8rem; border-top: 1px solid var(--code-line); padding: .45rem 1rem; font: .77rem var(--mono); }

@@ -1,4 +1,4 @@
-import {assembleWithMap, disassemble} from "./editor/assembly.mjs";
+import {assembleWithMap, disassemble, PAGE_BYTES} from "./editor/assembly.mjs";
 import {attachCodeBuffer} from "./editor/code-buffer.mjs";
 import {attachCompletion} from "./editor/completion.mjs";
 import {createDebugger} from "./debugger.mjs";
@@ -220,6 +220,36 @@ function showSize() {
     program ? `${pretty.format(program.length)} B bytecode` : "Assembly error";
 }
 
+function pageSource(page) {
+  // An unrolled body can map back to an earlier line within the page.
+  let first, to = 0;
+  for (let offset = page * PAGE_BYTES; offset < (page + 1) * PAGE_BYTES; ++offset) {
+    const statement = sourceAt(offset);
+    if (!statement) continue;
+    if (!first || statement.from < first.from) first = statement;
+    to = Math.max(to, statement.to);
+  }
+  return first && {line:first.line, from:first.from, to};
+}
+
+function previewFormat(showHex) {
+  const field = el("preview-hex");
+  el("preview-assembly").hidden = showHex;
+  field.hidden = !showHex;
+  el("preview-toggle").textContent = showHex ? "Show assembly" : "Show hex";
+  if (showHex) {
+    if (!field.value) {
+      field.value = wrapHex(hex(scheduling.trial.item));
+      field.scrollTop = 0;
+    }
+    el("cursor").textContent = "ZSTD-P2 · hexadecimal";
+  } else {
+    previewBuffer.draw();
+    previewBuffer.cursor();
+  }
+}
+el("preview-toggle").onclick = () => previewFormat(el("preview-hex").hidden);
+
 function switchPreview(selectedPreview, reveal = false) {
   const trial = scheduling.trial;
   const first = trial && el("preview-tab").hidden;
@@ -231,22 +261,10 @@ function switchPreview(selectedPreview, reveal = false) {
     el("preview-hex").value = "";
   } else if (first) {
     el("preview-tab").textContent = trial.source ? "Preview · ASM" : "Preview · Zstd";
-    el("preview-assembly").hidden = !trial.source;
-    el("preview-hex").hidden = !trial.item;
+    el("preview-encoding").hidden = !trial.item;
+    previewFormat(false);
     el("preview-title").textContent = trial.info.title + " · Read only";
-    if (trial.item) {
-      // P2 uses a selector and a five-byte decoded length. The first
-      // six bits of the tape pick the slot for page 64.
-      const tape = 6;
-      const field = el("preview-hex");
-      field.value = wrapHex(hex(trial.item));
-      field.setSelectionRange(tape * 2, tape * 2 + 2);
-      field.scrollTop = 0;
-      el("preview-note").textContent = trial.info.text +
-        ` Tape byte ${field.value.slice(tape * 2, tape * 2 + 2)} assigns page 64 to slot ${trial.item[tape] & 63}.`;
-    } else {
-      el("preview-note").textContent = `${trial.info.text} First change on line ${trial.change.line}.`;
-    }
+    el("preview-note").textContent = trial.info.text;
   }
   // A search can finish after the user has opened a translation.
   if (isComparison(activeView) || activeView === "transaction") return;
@@ -348,18 +366,20 @@ function editorView(view) {
     el("comparison-article").href = "posts/regscript-vs-" + view + ".html";
     if (selected) showComparison(view);
   } else if (preview) {
-    if (scheduling.trial.source) {
-      if (!previewBuffer.field.value) {
-        // The pane needs to be visible before we can scroll to the edit.
-        const {change, source} = scheduling.trial;
-        previewBuffer.load(source, change.from);
-        const field = previewBuffer.field;
-        field.setSelectionRange(change.from, change.to);
-        field.scrollTop = (change.line - 1) * parseFloat(getComputedStyle(field).lineHeight) - field.clientHeight / 2;
+    const trial = scheduling.trial;
+    const field = previewBuffer.field;
+    if (!field.value) {
+      // Measure and scroll only after the pane becomes visible.
+      const span = trial.change ?? (trial.releasedPage == null ? null : pageSource(trial.releasedPage));
+      previewBuffer.load(trial.source ?? source.value, span?.from);
+      if (span) {
+        el("preview-note").textContent += trial.source ? ` First change on line ${span.line}.` :
+          ` See the source for page ${trial.releasedPage} starting on line ${span.line}.`;
+        field.setSelectionRange(span.from, span.to);
+        field.scrollTop = (span.line - 1) * parseFloat(getComputedStyle(field).lineHeight) - field.clientHeight / 2;
       }
-      previewBuffer.draw();
-      previewBuffer.cursor();
-    } else el("cursor").textContent = "ZSTD-P2 · hexadecimal";
+    }
+    previewFormat(!el("preview-hex").hidden);
   } else if (view === "assembly") {
     buffers.assembly.draw();
     buffers.assembly.cursor();
@@ -530,7 +550,7 @@ el("debug-start").onclick = () => {
 };
 runButton.onclick = run;
 function visibleField() {
-  if (activeView === "preview") return scheduling.trial.source ? previewBuffer.field : el("preview-hex");
+  if (activeView === "preview") return el("preview-hex").hidden ? previewBuffer.field : el("preview-hex");
   return activeView === "byte" ? el("bytecode") : buffers[activeView].field;
 }
 el("copy").onclick = async () => {

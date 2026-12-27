@@ -8,8 +8,8 @@ const verdict = {yes:"Yes", no:"No", uncertain:"Uncertain"};
 const changes = {
   split:["Splitting the batch changes the program", "Separate calls let the caller finish without going back to read a batch terminator."],
   group:["Moving routines changes the program", "The preview groups routines by their last call and updates the call sites."],
-  min6:["Same program, different Zstd matches", "Setting minMatch to 6 avoids the short copy here. The 16 KiB match window and 64-slot limit stay fixed."],
-  local:["Same program, different compression", "Zstd now copies only within each page. It no longer needs to hold older pages for matches."],
+  min6:["Same assembly, different Zstd matches", "Setting minMatch to 6 avoids the short copy here. The 16 KiB match window and 64-slot limit stay fixed."],
+  local:["Same assembly, different compression", "Zstd now copies only within each page. It no longer needs to hold older pages for matches."],
 };
 
 function summary(info) {
@@ -333,6 +333,14 @@ export function attachScheduling(selectExample, switchEditor) {
       el("format").textContent = "Run the preview in the editor to test a local transaction. The rewrite loses comments and layout assertions. Review the policy and signatures before committing to this new program.";
       el("save").textContent = "Download source (.asm)";
     } else {
+      const {info} = trial;
+      // Focus a page whose Zstd lifetime ends earlier in the preview.
+      const page = original.matches.findIndex((until, p) => original.conflict == null
+        ? until > info.matches[p]
+        : until >= original.conflict && info.matches[p] < original.conflict && info.vm[p] < original.conflict);
+      if (page >= 0) trial.releasedPage = page;
+      document.getElementById("preview-stats").textContent =
+        `Encoded ${bytes(original.size)} → ${bytes(info.size)} · Peak slots ${original.peak} → ${info.peak}`;
       el("use").textContent = "Encoded program for the same leaf";
       el("format").textContent = "A witness builder can use this binary file as the program item. It includes the Zstd selector and replacement tape. Keep your assembly as it is and supply the other witness items separately.";
       el("save").textContent = "Download binary (.zstd-p2)";
