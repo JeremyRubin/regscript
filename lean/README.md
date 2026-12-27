@@ -1,5 +1,26 @@
 # Proving RegScript spending policies in Lean 4
 
+## Find the proof you want to check
+
+| Purpose | Entry point |
+| --- | --- |
+| Release | [RegScript.Release](RegScript/Release.lean) is the default Lake target. |
+| RV64 execution | [Sail](sail/README.md) builds separately. The three CheckSail files connect it to release modules. |
+| Development | [Lake](lakefile.toml) lists the executables and optional libraries. [Additional roots](proof-roots.toml) separate the tools, experiments and historical examples. |
+
+Run `python3 -B check_graph.py` from this directory to count the local
+modules reached by each group. The first column counts a shared module
+only once, starting with the release. Reachability measures which source
+files participate in a build. It says nothing about how much behavior
+the theorems cover. The check rejects missing imports, cycles and files
+outside every group. Sail validates its own dependencies separately.
+
+Add `--build` to compile every declared Lake library and executable plus
+the article's timed hashlock. CI runs this check. The earlier funding,
+policy dispatch, scan and patched lookback comparisons depend on old
+C sources. Use the [historical checkout](#reproduce-the-previous-complete-c-source-theorem)
+for those comparisons.
+
 ## Coverage of the current release
 
 The [interpreter](RegScript/ReleaseInterpreter.lean) creates an implicit
@@ -759,6 +780,10 @@ shows how the theorem applies to a spend at this revision.
 
 ## A reusable Miniscript-style safety theorem
 
+> **Historical walkthrough.** The following policy examples and
+> handwritten C comparisons use the checkout above. For the release,
+> skip to [the RV64 build](#checking-the-linked-rv64-helpers).
+
 A wallet can ask five questions about any candidate script. State its
 intended policy, what witnesses a signer or an observer can produce, the
 signature rule, and the limits on work and witness size.
@@ -1166,7 +1191,7 @@ The optional `NativeHashChain.faithful` theorem verifies the
 bounds and output under the SHA-256 Init, Update and Final contract.
 [OpenSSL chain adapter](https://github.com/JeremyRubin/regscript/blob/e93dc658776461b385918cf1ee5e535a7bd10746/lean/RegScript/CNativeHashChain.lean)
 
-From this directory, run
+From the historical checkout’s `lean/` directory, run
 `lake build RegScript.CNativeResidentCurves RegScript.CNativeHashChain` with
 the libcrypto and libsecp256k1 development headers available through pkg-config. The default handler proof
 builds with Lean and a host C11 Clang toolchain.
