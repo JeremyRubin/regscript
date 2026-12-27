@@ -1,3 +1,4 @@
+import RegScript.CSourceFrontend
 import RegScript.CSourceCurves
 import RegScript.CurveWord
 
