@@ -461,9 +461,18 @@ with the chosen Zstd matches. A program up to 128 KiB fits in 64 slots
 without any replacements. After that, each arriving 2 KiB page needs a
 slot whose previous contents are no longer needed.
 
-Start at arrival 64, the first page beyond the resident buffer. Select
-a row to see its last execution read and Zstd use. A page needed by
-both counts once. The incoming page counts too.
+Start with [Free one slot](../playground.html?example=p2-split#scheduling).
+Pages start at zero, so page 64 is the first one that needs to replace
+an older page. The grid shows the buffer just before it loads. Each
+number identifies the page in that slot. Faded pages can go. Select
+page 63 to see why a single byte keeps it in memory.
+
+Choose **Preview a code change**. The batch becomes two separate calls,
+so page 64 can replace page 63. Switch between **Original** and **Preview**
+to compare the same step. Choose **View page lifetimes** to follow the
+program from left to right. Count the rows crossing the dashed line.
+Each needs one slot, including the incoming page. A page used by both
+execution and Zstd counts once.
 
 | Example | GoodSchedule | What to look for |
 | --- | --- | --- |
@@ -478,12 +487,19 @@ switches to a greedy browser encoder and discards those replay results.
 The decoder checks the new match dependencies. A possible execution
 conflict alone gives **Uncertain**.
 
-**Try alternative layout** compares candidates without editing the
-source. Switch between **Before** and **After** at the same arrival.
-You can save a page-local encoded item or a proposed assembly listing.
-Changed assembly needs a new commitment and a review of its spending
-policy and signatures. Recheck the original layout assertions, which
-disassembly cannot recover. See the
+Previewing leaves your editor and transaction unchanged. Downloads are
+optional. What you can do with the file depends on the proposed change.
+
+- **Rewritten source (`.asm`)** changes the program. Read it in the
+  panel or open the text file and paste it into the editor for a local
+  test. Review the spending policy and signatures before funding a new
+  leaf. Recheck source assertions, which disassembly cannot recover.
+- **Encoded program (`.zstd-p2`)** keeps the same program and leaf.
+  A witness builder can use this binary file as the program item,
+  including its selector and tape. Supply the other witness items
+  separately. The assembly stays the same.
+
+See the
 [command-line checker](../../demo/README.md#check-a-source-file-and-choose-a-repack)
 to repeat the analysis with the stock encoder.
 

@@ -16,16 +16,16 @@ from register_validation import RegisterInput, verify_register_transaction
 EXAMPLES = (
     ("p2-forward", "1 · Sweep forward", "yes",
      "Hash 256 consecutive slices. Follow the loop on page 0 as the read position advances.",
-     "The loop returns to page 0 after each slice. Earlier data pages can be reused once Zstd finishes copying from them."),
+     "The loop returns to page 0 after every slice. Once Zstd finishes copying from an earlier data page, the buffer can reuse its slot."),
     ("p2-uncertain", "2 · A branch that cannot run", "uncertain",
      "The witness passes VERIFY. Find the branch that still affects the all-path schedule.",
-     "Only zero passes VERIFY, so this spend skips the call. The static analysis considers both branches and cannot rule out the call."),
+     "Only zero passes VERIFY, so execution skips the call. The checker considers both branches and reserves space for a call that would need every earlier page."),
     ("p2-split", "3 · Free one slot", "no",
-     "Try an alternative layout to see why the last byte of a batch matters.",
-     "The second call reads page 64 and revisits pages 0–62. The caller still needs the batch terminator on page 63. Splitting the calls frees that slot."),
+     "Select page 63 in Scheduling, then preview the effect of splitting the batch into two calls.",
+     "The second call loads page 64 and revisits pages 0–62. The caller still needs one byte on page 63 to see where the batch ends. That single byte keeps the whole page in memory."),
     ("p2-matches", "4 · A match in unused code", "no",
      "The program never calls the second routine. See how Zstd still depends on its bytes.",
-     "Execution needs pages 0–62. Zstd copies a phrase from page 63 into page 64. Page-local compression keeps the same program and frees page 63."),
+     "Execution needs pages 0–62. The routine on page 63 never runs, but Zstd copies a phrase from it to build page 64. That fills all 64 slots before the new page arrives."),
 )
 
 

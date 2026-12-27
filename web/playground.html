@@ -126,28 +126,26 @@
       <summary><span>Scheduling</span><strong id="schedule-verdict" role="status"></strong><span id="schedule-meta"></span></summary>
       <div class="schedule-content">
         <div id="schedule-examples" role="group" aria-label="ZSTD-P2 examples"><span class="field-label">ZSTD-P2 examples</span></div>
+        <section id="schedule-comparison" aria-label="Compare the editor with the preview" hidden>
+          <div id="schedule-views" role="group" aria-label="Choose which schedule to inspect">
+            <button type="button" id="schedule-before" aria-pressed="true"><strong>Original</strong><span></span></button>
+            <button type="button" id="schedule-after" aria-pressed="false"><strong>Preview</strong><span></span></button>
+          </div>
+        </section>
         <div class="schedule-intro">
-          <div>
+          <div aria-live="polite">
             <h2 id="schedule-title"></h2>
             <p id="schedule-explanation"></p>
           </div>
-          <button type="button" id="schedule-try" class="button primary" hidden>Try alternative layout</button>
+          <div id="schedule-action" hidden>
+            <button type="button" id="schedule-try" class="button primary" aria-describedby="schedule-hint">Preview an alternative</button>
+            <p id="schedule-hint"></p>
+          </div>
         </div>
         <p id="schedule-search" role="status" hidden></p>
-        <section id="schedule-comparison" aria-label="Layout comparison" hidden>
-          <table>
-            <thead><tr><th scope="col">Layout</th><th scope="col">GoodSchedule</th><th scope="col">Peak slots</th><th scope="col">Encoder</th><th scope="col">Candidate</th></tr></thead>
-            <tbody></tbody>
-          </table>
-          <div><p id="schedule-change"></p><button class="button" type="button" id="schedule-save"></button></div>
-        </section>
         <div id="schedule-detail" hidden>
           <div class="schedule-toolbar">
             <h3>Step through decoding</h3>
-            <div id="schedule-views" role="group" aria-label="Layout shown" hidden>
-              <button type="button" id="schedule-before" aria-pressed="true">Before</button>
-              <button type="button" id="schedule-after" aria-pressed="false">After</button>
-            </div>
             <span id="schedule-size"></span>
           </div>
           <div class="schedule-slider">
@@ -197,11 +195,23 @@
               </div>
             </div>
           </div>
+          <section id="schedule-export" aria-labelledby="schedule-use" hidden>
+            <div>
+              <h3 id="schedule-use"></h3>
+              <p id="schedule-format"></p>
+            </div>
+            <button class="button" type="button" id="schedule-save" aria-describedby="schedule-format"></button>
+            <details id="schedule-source">
+              <summary>Read the proposed assembly</summary>
+              <pre tabindex="0" aria-label="Rewritten assembly"></pre>
+            </details>
+          </section>
           <p id="schedule-scope"></p>
           <details class="schedule-help">
             <summary>What does GoodSchedule check?</summary>
             <p>Run script tests one spend with the decoded program. GoodSchedule asks whether every successful spend can use the same replacement tape with the chosen Zstd matches. Each new page after the first 64 needs a slot. The tape records which slot to reuse. An older page can leave only after both the interpreter and the decoder finish using it.</p>
             <p>The chart counts from page zero. A No uses reads confirmed by a successful example at build time. For edited bytes the analysis considers possible paths, so a potential overflow can remain Uncertain.</p>
+            <p>Encoded size includes the selector and replacement tape (<span id="schedule-tape"></span>). A compressed program must be smaller than the decoded program. Check the spend’s budget and the 16× expansion limit against its full serialized witness.</p>
           </details>
         </div>
       </div>

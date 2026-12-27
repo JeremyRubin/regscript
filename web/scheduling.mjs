@@ -5,16 +5,32 @@ const el = name => document.getElementById("schedule-" + name);
 const ROW_HEIGHT = 5;
 const bytes = n => n == null ? "—" : n.toLocaleString("en-US") + " B";
 const verdict = {yes:"Yes", no:"No", uncertain:"Uncertain"};
-const why = {
-  yes:"One schedule covers every successful execution with these Zstd matches.",
-  no:"A successful raw spend confirms the conflict. It can run uncompressed.",
-  uncertain:"Possible reads fill every slot. The checker cannot establish that a successful spend needs all those pages.",
-};
 const changes = {
-  split:"Split paired calls so the caller no longer reads the batch terminator on return.",
-  group:"Group independent routines by last call and update their call sites.",
-  local:"Limit Zstd matches to their own page. The decoded bytes and committed leaf stay identical.",
+  split:["Splitting the batch changes the program", "Separate calls let the caller finish without going back to read a batch terminator."],
+  group:["Moving routines changes the program", "The preview groups routines by their last call and updates the call sites."],
+  local:["Same program, different compression", "Zstd now copies only within each page. It no longer needs to hold older pages for matches."],
 };
+
+function summary(info) {
+  const {encoder, size, peak} = info;
+  const label = size == null ? "Execution only" : `${encoder} Zstd · ${bytes(size)} encoded`;
+  return `${peak} peak slots · ${label}`;
+}
+
+function previewText(original, trial) {
+  const {info, method} = trial;
+  const [title, change] = changes[method];
+  const diff = info.size - original.size;
+  const price = original.size == null ? "" : diff === 0 ? "Encoded size stays the same." :
+    `The encoded program is ${bytes(Math.abs(diff))} ${diff < 0 ? "smaller" : "larger"}.`;
+  const at = original.conflict;
+  let effect = "";
+  if (at != null) {
+    const {slots, target} = bufferBefore(info.vm, info.matches, at);
+    effect = `Page ${at} can now replace page ${slots[target]}.`;
+  }
+  return {title, text:[change, effect, price, "The editor still holds the original."].filter(Boolean).join(" ")};
+}
 
 function drawLifetimes({vm, matches}) {
   const n = vm.length, chart = el("chart");
@@ -61,7 +77,9 @@ export function attachScheduling(selectExample) {
     worker?.terminate();
     worker = program = sourceAt = original = trial = view = null;
     panel.hidden = el("link").hidden = el("comparison").hidden = el("search").hidden = true;
-    el("detail").hidden = button.hidden = el("views").hidden = true;
+    el("detail").hidden = el("action").hidden = el("export").hidden = true;
+    el("source").open = false;
+    el("source").querySelector("pre").textContent = "";
     button.disabled = false;
     timeline = false;
   }
@@ -79,9 +97,10 @@ export function attachScheduling(selectExample) {
 
   function report(answer, meta, title, explanation) {
     panel.dataset.answer = answer;
-    el("verdict").textContent = "GoodSchedule · " + (verdict[answer] ?? "Checking…");
+    const which = trial ? view === original ? "Original · " : "Preview · " : "";
+    el("verdict").textContent = which + "GoodSchedule · " + (verdict[answer] ?? "Checking…");
     el("meta").textContent = meta;
-    el("link").textContent = "Scheduling · " + (verdict[answer] ?? "Checking…") + " ↓";
+    el("link").textContent = (trial ? "Editor schedule · " : "Scheduling · ") + (verdict[original?.answer ?? answer] ?? "Checking…") + " ↓";
     el("title").textContent = title;
     el("explanation").textContent = explanation;
     if (follow && answer) {
@@ -131,13 +150,22 @@ export function attachScheduling(selectExample) {
       if (data.error) return unavailable(data.error);
       if ("trial" in data) return compare(data.trial);
       original = data.info;
-      const {answer, conflict, size} = original;
-      const title = answer === "yes" ? "One tape covers every path" :
-        `Page ${conflict} ${answer === "no" ? "needs" : "could need"} a 65th slot`;
-      const explanation = size === null && answer === "yes" ?
-        "Execution fits. No compact candidate was available to check Zstd dependencies." : why[answer];
-      report(answer, meta, title, [data.explain, explanation].filter(Boolean).join(" "));
-      button.hidden = false;
+      const {answer, conflict, size, vm, matches, peak} = original;
+      original.title = answer === "yes" ? `At most ${peak} pages need to stay in memory` :
+        answer === "no" ? `One slot short at page ${conflict}` : `Page ${conflict} might need an extra slot`;
+      const fallback = answer === "yes" ? "Once execution and Zstd finish with a page, the next page can take its slot." :
+        answer === "no" ? "All 64 older pages are still needed when this page arrives." :
+        "The checker reserves slots for every possible path, including branches that may never run.";
+      original.text = data.explain ?? fallback;
+      if (answer === "no") original.text += " The example runs uncompressed.";
+      if (size == null) original.text += " Only execution reads were checked.";
+      const codeOnly = conflict != null && !dependencies(vm, matches, conflict).matches.length;
+      button.textContent = codeOnly ? "Preview a code change" : "Preview an alternative";
+      const action = codeOnly ? "Try splitting batches or regrouping routines to free a slot." :
+        answer === "yes" ? "Look for fewer slots or fewer bytes by changing compression or calls." :
+        "Look for a free slot by changing compression first, then rearranging calls if needed.";
+      el("hint").textContent = action + " Your editor stays unchanged.";
+      el("action").hidden = false;
       show(original);
     };
     const sample = fixture.scheduling;
@@ -186,7 +214,7 @@ export function attachScheduling(selectExample) {
     if (read || copy) {
       if (!read) return `Zstd copies bytes from page ${p} into page ${view.matches[p]}.`;
       if (copy) return "Execution and decompression share this slot. Count it only once.";
-      return `The program ${view.answer === "no" ? "reads" : "can read"} page ${p} after loading page ${view.vm[p]}.`;
+      return `The program ${view.answer === "no" ? "reads" : "may read"} page ${p} after loading page ${view.vm[p]}.`;
     }
     if (buffer && !buffer.slots.includes(p)) return `Page ${p} has already been replaced.`;
     return `Page ${p} can go. Its last use was at page ${Math.max(view.vm[p], view.matches[p])}.`;
@@ -258,16 +286,20 @@ export function attachScheduling(selectExample) {
     el("before").setAttribute("aria-pressed", info === original);
     el("after").setAttribute("aria-pressed", info !== original);
     el("detail").hidden = false;
-    const {encoder, size, decoded, tapeBytes, peak, conflict, at, fallback} = info;
-    el("size").textContent = `${encoder} · ${bytes(size)} candidate · ${bytes(tapeBytes)} tape · ${peak} peak slots`;
-    const note = size === null ? "Only execution reads were checked." :
-      size >= decoded ? "This candidate is too large. A compressed item must be smaller than the decoded program." :
-      "Candidate size includes the selector and replacement tape. A spend still needs a valid schedule, enough witness bytes for the 16× expansion limit and sufficient budget.";
+    const {encoder, size, decoded, conflict, at, fallback} = info;
+    const preview = info !== original;
+    report(info.answer, `${info.vm.length} pages · ${bytes(decoded)} decoded`, info.title, info.text);
+    el("size").textContent = trial ? (preview ? "Preview" : "Original") + " · Same page selected in both views" : summary(info);
+    el("export").hidden = !preview;
+    el("tape").textContent = bytes(info.tapeBytes);
+    const note = size == null ? "No compressed item was available." :
+      size >= decoded ? "This encoding is too large. The compressed item must be smaller than the decoded program." : "";
     el("scope").textContent = [
       encoder === "Browser" ? "Edits use a local greedy encoder. Other Zstd matches can change the verdict." : "",
       fallback ? "The analysis hit its work limit and conservatively retained called routines." : "",
       note,
     ].filter(Boolean).join(" ");
+    el("scope").hidden = !el("scope").textContent;
     drawLifetimes(info);
     arrival.max = page.max = info.vm.length - 1;
     if (!switching) arrival.value = conflict ?? Math.max(SLOTS, at);
@@ -284,27 +316,30 @@ export function attachScheduling(selectExample) {
 
   function compare(result) {
     if (!result) {
-      button.hidden = true;
-      return searchResult("No improvement found with page-local compression, split calls or routine grouping. Other layouts may still work.");
+      el("action").hidden = true;
+      return searchResult("No improvement found in the layouts checked. Other layouts may still work. Your source is unchanged.");
     }
     trial = result;
-    button.hidden = el("search").hidden = true;
-    el("comparison").hidden = el("views").hidden = false;
-    const body = el("comparison").querySelector("tbody");
-    body.replaceChildren();
-    for (const [name, info] of [["Before", original], ["After", trial.info]]) {
-      const row = body.insertRow();
-      const th = document.createElement("th");
-      th.scope = "row";
-      th.textContent = name;
-      row.append(th);
-      for (const value of [verdict[info.answer], info.peak, info.encoder, bytes(info.size)])
-        row.insertCell().textContent = value;
+    el("action").hidden = el("search").hidden = true;
+    el("comparison").hidden = false;
+    Object.assign(trial.info, previewText(original, trial));
+    for (const [id, name, info] of [["before", "Original", original], ["after", "Preview", trial.info]]) {
+      el(id).querySelector("strong").textContent = `${name} · ${verdict[info.answer]}`;
+      el(id).querySelector("span").textContent = summary(info);
     }
-    const caution = trial.source ? " This changes the leaf. Review the policy, commitments and signatures before use." : "";
-    el("change").textContent = changes[trial.method] + caution + " Your editor is unchanged.";
-    el("save").textContent = trial.source ? "Save assembly" : "Save Zstd item";
+    el("source").hidden = !trial.source;
+    if (trial.source) {
+      el("use").textContent = "Rewritten source for a new leaf";
+      el("format").textContent = "Open the text file and paste it into the editor to test a local transaction. The rewrite loses comments and layout assertions. Review the policy and signatures before committing to this new program.";
+      el("source").querySelector("pre").textContent = trial.source;
+      el("save").textContent = "Download source (.asm)";
+    } else {
+      el("use").textContent = "Encoded program for the same leaf";
+      el("format").textContent = "A witness builder can use this binary file as the program item. It includes the Zstd selector and replacement tape. Keep your assembly as it is and supply the other witness items separately.";
+      el("save").textContent = "Download binary (.zstd-p2)";
+    }
     show(trial.info);
+    el("after").focus({preventScroll:true});
   }
 
   el("link").onclick = () => { panel.open = true; };
@@ -321,7 +356,7 @@ export function attachScheduling(selectExample) {
   };
   button.onclick = () => {
     button.disabled = true;
-    searchResult("Checking alternative layouts…");
+    searchResult("Checking the preview against the 64-slot limit…");
     worker.postMessage({tryLayout:true});
   };
   el("before").onclick = () => show(original);
