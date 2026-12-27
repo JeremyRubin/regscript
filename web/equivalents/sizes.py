@@ -197,7 +197,9 @@ def measure(entry, fixture, source, layout, program, path, encode):
         return [{k: a[k] + b[k] for k in a} for a, b in zip(*rows)]
 
     raw = bytes.fromhex(fixture["streamHex"])
-    reg = spend(program, [len(raw)], control, annex, encode=encode)
+    # A tape chosen for Zstd alone can discard pages needed by execution.
+    scheduled = fixture.get("scheduling", {}).get("answer", "yes") == "yes"
+    reg = spend(program, [len(raw)], control, annex, encode=encode if scheduled else None)
     assert reg["witness"] == fixture.get("expected", {}).get("witnessBytes", reg["witness"])
     if entry.get("regscriptOnly"):
         return [reg, None, None]

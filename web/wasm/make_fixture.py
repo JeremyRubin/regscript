@@ -7,6 +7,8 @@ from pathlib import Path
 from sample_common import DEQUE_LEAF_VERSION, assemble_program, signed_sample, spending_tx, txout
 from curves.fixture_signer import bip340
 
+import compact_zstd
+from schedule_samples import schedule_samples
 import introspection_samples
 import lightning_samples
 import policy_samples
@@ -140,7 +142,7 @@ EMBEDDED_EXAMPLES = [
 
 # These examples teach the language or exercise a scanner or host rule.
 # They are useful in the playground without ranking them as spending policies.
-UNRANKED_GROUPS = {"Getting started", "Embedded programs", "Structural scan vectors", "Delegation", "Curve conformance"}
+UNRANKED_GROUPS = {"Getting started", "ZSTD-P2", "Embedded programs", "Structural scan vectors", "Delegation", "Curve conformance"}
 
 
 def write_json(path, data):
@@ -174,9 +176,10 @@ def build(directory):
                  "  VERIFY_EQUAL r1 0x6b88c087247aa2f07ee1c5956b8e1a9f4c7f892a70e324f1bb3d161e05ca107b;\n}",
     ))
     write_json(directory / "feature-tour.json", feature_tour())
+    unroll = Path(__file__).with_name("unroll.reg").read_text()
     write_json(directory / "unroll.json", dict(
         streamHex="", leafVersion=DEQUE_LEAF_VERSION,
-        assembly=Path(__file__).with_name("unroll.reg").read_text(),
+        assembly=unroll, scheduling=dict(bodyHex=compact_zstd.encode(assemble_program(unroll)).hex()),
     ))
     entries = [dict(id="feature-tour", group="Getting started", doc="web/editor/reference", kind="signed",
                     label="RegScript feature tour", description="Follow 2a through the instructions, rebuild the program’s TapLeaf hash and verify a signed spend."),
@@ -211,6 +214,11 @@ def build(directory):
                 if key.startswith("introspection-"):
                     kind = "introspection"
                 entries.append(dict(id=key, group=group, doc=doc, label=label, description=description, kind=kind))
+        if group == "Getting started":
+            for key, label, description, data in schedule_samples():
+                write_json(directory / (key + ".json"), data)
+                entries.append(dict(id=key, group="ZSTD-P2", doc="web/editor/reference", kind="local",
+                                    regscriptOnly=True, label=label, description=description))
     assert not fixtures, f"Missing catalog entries for {list(fixtures)}"
     for key, data in scan_samples.samples():
         entries.append(dict(id=key, group="Structural scan vectors", doc="register-script", kind="scan",

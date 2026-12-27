@@ -1,0 +1,19 @@
+MAIN {
+  # Keep this loop on page 0 while 256 slices sweep through page 64.
+  MOVE r1 z32;
+  REPEAT(0..=255) {
+    SLICE BYTES[i] r0 PROGRAM @words[..512];
+    HASH r1 32 r1 r0;
+  }
+
+  # Each load contributes ten bytes. The skipped body is our input.
+  IF b0 {
+    CODEBLOCK! @words {
+      UNROLL! r0 IN 0..13106 {}
+      CONST r0 ascii("0123456789");
+    }
+  }
+  VERIFY_EQUAL r1 0xb614d33480491d5f56b04aeba779bd9421f94b6b09dacf398b3547c80cefbe95;
+  ASSERT! @words.length == 131072;
+  ASSERT! PROGRAM.pages == 65;
+}

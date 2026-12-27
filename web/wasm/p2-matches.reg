@@ -1,0 +1,24 @@
+ROUTINE f0() RETURNS () {
+  # Execution needs all 63 pages of this routine after reaching MAIN.
+  CODEBLOCK! @hot {
+    UNROLL! r0 IN 0..12901 {}
+    CONST r0 ascii("first");
+  }
+  ASSERT! @hot.pages == 63;
+}
+ROUTINE f1() RETURNS () {
+  # This routine is never called. Its last literal is a match source.
+  CODEBLOCK! @cold {
+    UNROLL! r1 IN 0..200 {}
+    CONST r1 ascii("Stock Zstd copies this same text from page 63.");
+  }
+  ASSERT! @cold.pages == 1;
+  ASSERT! @cold.end == 131072;
+}
+MAIN {
+  CALL f0 EXEC CLOBBER;
+  # Read the first generated word in place, fixing the code layout.
+  SLICE BYTES r2 PROGRAM @hot[2..10];
+  VERIFY_EQUAL r2 u64be(0);
+  CONST r1 ascii("Stock Zstd copies this same text from page 63.");
+}

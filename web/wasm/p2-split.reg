@@ -1,0 +1,24 @@
+ROUTINE f0() RETURNS () {
+  CONST r0 0x00;
+}
+ROUTINE f1() RETURNS () {
+  # Fetch page 64, then return to the code on pages 0 through 62.
+  SLICE BYTES r0 PROGRAM @tail[..1];
+  UNROLL! r1 IN 0..12900 {}
+  VERIFY_EQUAL r1 u64be(12899);
+}
+MAIN {
+  # Place the batch terminator on the final byte of page 63.
+  UNROLL! r2 IN 0..204 {}
+  ADD r2 b0 b0;
+  CODEBLOCK! @pair {
+    BATCH {
+      CALL f0 EXEC CLOBBER;
+      CALL f1 EXEC CLOBBER;
+    }
+  }
+  ASSERT! @pair.end == 131072;
+
+  # Two separate calls occupy the same four bytes and need no terminator.
+  CODEBLOCK! @tail { CONST r0 0x; }
+}
