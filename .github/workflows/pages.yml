@@ -147,7 +147,7 @@ jobs:
       - name: Compare NEON and scalar packed operations
         run: |
           cc -dM -E - </dev/null | grep '^#define __ARM_NEON '
-          make -C interpreter build/packed_test CFLAGS="-O2 -Werror"
+          bash .github/check-native.sh build/packed_test
           interpreter/build/packed_test
   native:
     needs: verification-scope
@@ -164,16 +164,7 @@ jobs:
           sudo apt-get install -y libssl-dev libsecp256k1-dev libzstd-dev pkg-config
           PYTHONPATH=demo python3 -B -c 'from fips205_adapter import has_slh_dsa; raise SystemExit(not has_slh_dsa())'
           cc -O3 -std=c11 -pthread demo/wct_tree.c $(pkg-config --cflags --libs libcrypto) -o "$RUNNER_TEMP/wct_tree"
-          # GCC cannot infer that minus writes all f->limbs words of y
-          # before mul reads exactly those words. Keep that warning visible.
-          set -o pipefail
-          export WCT_TREE="$RUNNER_TEMP/wct_tree" LC_ALL=C
-          make -C interpreter check-native CONFORMANCE_FLAGS=--require-all \
-            CFLAGS="-O2 -Werror -Wno-error=maybe-uninitialized" 2>&1 | tee "$RUNNER_TEMP/native.log"
-          awk '/warning: .*\[-Wmaybe-uninitialized\]/ {
-            if ($0 !~ /^explicit_curve.c:245:5: warning: .y. may be used uninitialized /) exit 1
-            print "::warning file=interpreter/explicit_curve.c,line=245::" $0
-          }' "$RUNNER_TEMP/native.log"
+          WCT_TREE="$RUNNER_TEMP/wct_tree" bash .github/check-native.sh check-native CONFORMANCE_FLAGS=--require-all
   rv64-helpers:
     needs: verification-scope
     if: needs.verification-scope.outputs.docs != 'true'
