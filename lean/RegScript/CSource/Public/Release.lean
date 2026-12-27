@@ -3,6 +3,7 @@ import Lean.Util.FoldConsts
 import RegScript.BankMoves
 import RegScript.CSource.Public.Resident
 import RegScript.CSource.Public.Defined
+import RegScript.CSource.Public.Placement
 import RegScript.CSource.Clang.LiteralPointer
 import RegScript.CSource.Public.Relocation
 import RegScript.CSource.Walk.Comparisons
@@ -75,6 +76,7 @@ run_cmd do
       ``Walk.ProgramReader.Placement.alias_first, ``Walk.ProgramReader.Placement.alias_eq,
       ``SameSupply.available, ``SameSupply.report, ``pooled_relocated, ``standalone_relocated,
       ``Clang.LiteralPointer.check_eq, ``Clang.LiteralPointer.load_eq,
+      ``pooled_placed, ``standalone_placed,
       ``Clang.Access.release, ``Clang.Access.ignored_initializer,
       ``Clang.Access.literal_deref, ``Clang.Access.null_deref, ``CellWrite.ignored_load,
       ``Reader.load_defined, ``Reader.take_defined, ``PolicyRead.compact_defined,
@@ -391,6 +393,11 @@ private partial def proofDependencies (env : Environment) (name : Name) (seen : 
 open Lean in
 run_cmd do
   let env ← getEnv
+  for (entry,defined) in [(``pooled_placed,``pooled_defined), (``standalone_placed,``standalone_defined)] do
+    let used := proofDependencies env entry {}
+    for proof in [defined, ``SameSupply.request, ``witness_eq, ``CellWrite.Represents.load] do
+      unless used.contains proof do
+        throwError "{entry} no longer depends on {proof}"
   for entry in [``pooled_defined, ``standalone_defined] do
     let used := proofDependencies env entry {}
     for proof in [``verify_call, ``respond_report, ``Physical.checkedEngine_eq,
