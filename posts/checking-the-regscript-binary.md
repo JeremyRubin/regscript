@@ -173,10 +173,11 @@ echo '0x13 0x35 0x15 0x00' |
 ## Carry a theorem to RV64
 
 Call the result of `PooledEntry.pooled` above `expected`.
-Under the [entry conditions][conditions],
-[`PooledPublic.execute`][execution] constructs a connected Sail execution
-from `rs_verify_pooled` back to its caller. Here are the equalities it
-gives us for that execution.
+Take any input and starting state satisfying the [entry conditions][conditions].
+For either authentication result, [`PooledPublic.execute`][execution]
+constructs a Sail execution from `rs_verify_pooled` back to its caller.
+It chooses successful allocation and cleanup if needed. The theorem
+establishes these equalities for that execution.
 
 | Lean specification | What the RV64 caller sees |
 | --- | --- |
@@ -211,9 +212,7 @@ opcode in this build with 520-byte RegScript registers. They require
 the stated CPU configuration, calling convention, memory layout,
 valid buffers, host services and fresh storage when needed.
 The [standalone entry][standalone] reserves its own budget and has
-no caller balance pointer. A property of the public result transfers
-under these conditions. A claim about timing, every possible hardware
-trace or a different binary needs its own proof.
+no caller balance pointer.
 
 The node supplies [authentication][api]. The proof relies on the
 [hash service][digest] to return the correct digest. It checks how
@@ -226,8 +225,57 @@ For [serialized witnesses][scheduled], failed selection gives the
 zero result on the host. A selected input reaches the linked verifier
 with decoded bytes in memory. The host supplies decoding and the P2
 page check in this theorem. The [decoder proofs][decoder] are separate.
-Reviewers still compare the [draft rules][draft] with the Lean
-specification and check how a node connects these parts.
+
+## What remains in the trusted computing base?
+
+Set aside the host contracts above. The two proofs share a trusted
+computing base (TCB) in Lean. Each also depends on how we connect
+the objects in Lean to the files and processors we use.
+
+**Checking the proofs.** Lean’s kernel checks that each proof establishes
+its stated theorem. The [Sail execution audit][audit] allows three standard
+Lean axioms (`propext`, `Classical.choice` and `Quot.sound`) and one
+Sail platform flag. The proofs work for either value of the flag.
+
+**Connecting the C files to Lean.** The source check relies on
+preprocessing, Clang’s parser, the [conversion of its output][frontend]
+into Lean trees and the handwritten interpretations of C operations.
+
+**Interpreting the RV64 bytes.** The machine proof relies on the
+[translation of Sail into Lean][machine-trust], the choice of instruction
+handlers, their connection to flat memory and the handwritten loop
+that fetches and steps through instructions. It can check the linked
+bytes even if Clang has a bug.
+
+Suppose Clang reversed the sense of `!memcmp`. The C round trip could
+pass. The [build check][linker] would flag the changed bytes. Even if
+we updated the recorded image, the new instruction could decode and
+re-encode perfectly while giving the wrong verdict for `bitcoin`.
+**The execution proof would fail at the comparison.**
+
+## How could RegScript still have bugs?
+
+**Both routes share one specification.** Suppose the Lean rule and
+the implementation both required `nSequence > 6`. They could agree
+all the way down to RV64 and still reject a valid spend. The
+[draft `TIMELOCK` rule][timelock] requires at least six. With `bitcoin`
+as the secret, the [playground tests][boundary-test] check rejection
+at five and acceptance at six. Only the second case would catch this bug.
+
+**The running node could differ from the model.** The code, constants
+and addresses must match the checked image. A different build, such
+as the playground’s WebAssembly, needs its own check. Even with the
+same bytes, the CPU must behave as modeled. The theorem gives a
+returning execution for each allowed input. It leaves hardware
+instruction fetch, traps and virtual memory outside the model.
+
+**A correct verdict can still cost too much.** The proof accounts
+for the 20 ticks in our example. It gives no upper bound on the time
+a node takes to spend them. Pricing still needs benchmarks.
+
+The two proofs give us strong evidence that **the checked binary
+implements the Lean rules** under the stated conditions. Deciding
+whether those are the rules Bitcoin should enforce still takes review.
 
 [Full review guide][trust] · [Reproduce the checks][checks]
 
@@ -239,7 +287,10 @@ specification and check how a node connects these parts.
 [work]: ../register-script.md#work-accounting
 [spec]: ../lean/RegScript/ReleaseInterpreter.lean
 [api]: ../interpreter/register_script.h
-[draft]: ../register-script.md
+[audit]: https://github.com/JeremyRubin/regscript/blob/fc25c9454e051312234bc65aaed1c22f0c9bfdbf/lean/sail/Execution/Audit.lean#L9-L16
+[frontend]: https://github.com/JeremyRubin/regscript/blob/fc25c9454e051312234bc65aaed1c22f0c9bfdbf/lean/PROOF_TRUST.md#L1755-L1760
+[machine-trust]: ../lean/sail/README.md#trust-boundary
+[boundary-test]: ../web/wasm/test.mjs
 [source]: ../lean/RegScript/CSource/Public/Release.lean
 [public]: ../lean/RegScript/CSourceReleasePublic.lean
 [generator]: ../lean/GenerateC.lean
