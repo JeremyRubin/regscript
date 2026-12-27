@@ -55,6 +55,11 @@ for (const id of ["p2-forward", "p2-uncertain", "p2-split", "p2-matches"]) {
         if (id === "p2-split") {
             assert.equal(trial.method, "split");
             const after = assemble(trial.source, leafVersion);
+            assert.deepEqual(trial.program, after);
+            const {offset, line, from, to} = trial.change;
+            assert.equal(offset, program.findIndex((byte, i) => byte !== after[i]));
+            assert.equal(line, trial.source.slice(0, from).split("\n").length);
+            assert.match(trial.source.slice(from, to), /^CALL f0 EXEC CLOBBER;\s+CALL f1 EXEC CLOBBER;$/);
             assert.notDeepEqual(after, program);
             const body = Buffer.from(scheduling.splitBodyHex, "hex");
             assert.ok(codec.plan(after, {body}).check([63]));

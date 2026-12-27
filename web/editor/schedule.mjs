@@ -1,5 +1,5 @@
 // Offline authoring only. No edits or layout searches during ordinary assembly.
-import {assemble, disassemble, PAGE_BYTES} from "./assembly.mjs";
+import {assembleWithMap, disassemble, PAGE_BYTES} from "./assembly.mjs";
 import {execution, layouts} from "./schedule-reads.mjs";
 
 export const SLOTS = 64;
@@ -99,10 +99,18 @@ export function review(codec, program, sample = {}) {
             if (!next.tape || !next.encoding || next.info.size >= trial.length) continue;
             if (info.answer === "yes" && info.size !== null && next.info.peak >= info.peak && next.info.size >= info.size) continue;
             const source = disassemble(trial);
-            const bytes = assemble(source);
+            const {bytes, sourceAt} = assembleWithMap(source);
             if (bytes.length !== trial.length || !bytes.every((b, i) => b === trial[i]))
                 throw new Error("The proposed assembly changed bytes on reassembly.");
-            return {method, info:next.info, source};
+            // Compare bytes because disassembly drops comments, labels and
+            // source assertions even in sections that did not change.
+            const offset = bytes.findIndex((b, i) => b !== program[i]);
+            if (offset < 0) continue;
+            const first = sourceAt(offset);
+            // A two-call batch and its replacement each occupy four bytes.
+            const last = method === "split" ? sourceAt(offset + 3) : first;
+            const change = {offset, line:first.line, from:first.from, to:last.to};
+            return {method, info:next.info, source, program:bytes, change};
         }
         return null;
     }
