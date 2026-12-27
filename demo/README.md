@@ -187,10 +187,12 @@ node demo/schedule.mjs check trial.reg
 ```
 
 Repacking writes new, canonical assembly. It can change labels and
-discard comments. The tool reassembles the output and checks every
-byte against the chosen layout before creating the file. It refuses to
-overwrite an existing file. Normal assembly and disassembly never call
-the optimizer. Review the new leaf before funding it.
+discards comments and source-only `ASSERT!` checks. Reapply any
+layout checks you need on the new leaf. The tool reassembles the
+output and checks every byte against the chosen layout before
+creating the file. It refuses to overwrite an existing file.
+Normal assembly and disassembly never call the optimizer. Review the
+new leaf before funding it.
 
 If `local` is offered, keep the original assembly and write the binary
 program item (including its selector and tape) with

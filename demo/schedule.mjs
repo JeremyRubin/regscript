@@ -85,6 +85,8 @@ function run() {
     }
     writeFileSync(output, data, {flag: "wx"});
     console.log(`Wrote ${output}`);
+    if (command === "repack")
+        console.log("Repacking drops comments and ASSERT! checks. Reapply any layout checks to the new source.");
 }
 
 try {
