@@ -1071,7 +1071,7 @@ The theorem compares the public receipt from the source model of handwritten
 `rs_verify` with the receipt prescribed by `Host.checkInput`. It assumes
 backed input spans, a fully resident workspace, successful cleanup, matching
 host services and a 32- or 64-bit `size_t`.
-[Public equivalence theorem](RegScript/CSourceProgramReceipt.lean) ·
+[Public equivalence theorem](https://github.com/JeremyRubin/regscript/blob/e93dc658776461b385918cf1ee5e535a7bd10746/lean/RegScript/CSourceProgramReceipt.lean) ·
 [Witness layout](RegScript/HostLeaf.lean)
 
 To specialize the function equality to any witness, apply it to the three
@@ -1112,7 +1112,7 @@ descriptor and control frames to the next specification state. The stack
 proof, for example, shows why TAKE may reuse a released cell for its
 destination and still write the original bytes. SIGSITE HERE and SAVE use
 the layout walk and the active loop ordinals.
-[Opcode coverage](RegScript/CSourceProgramCoverage.lean) · [Step simulation](RegScript/CSourceProgramSimulation.lean) · [Stack aliasing](RegScript/CSourcePolicyStackAt.lean)
+[Opcode coverage](https://github.com/JeremyRubin/regscript/blob/e93dc658776461b385918cf1ee5e535a7bd10746/lean/RegScript/CSourceProgramCoverage.lean) · [Step simulation](https://github.com/JeremyRubin/regscript/blob/e93dc658776461b385918cf1ee5e535a7bd10746/lean/RegScript/CSourceProgramSimulation.lean) · [Stack aliasing](RegScript/CSourcePolicyStackAt.lean)
 
 The depth-zero regression executes 24 instructions. Each of four loop
 iterations takes an IF arm, pushes a byte onto the alternate stack,
@@ -1120,7 +1120,7 @@ moves it to the main stack, takes it into a register, and saves its
 signing site. The last site must be 23 and the copied byte must be
 `0x78`. Lean and the C test return 61 spent and 771 remaining. Changing
 the witness byte to `0x79` gives a rejected receipt with zero counters.
-[Checked demo](RegScript/CSourceProgramReceiptDemo.lean) · [Native regression](../interpreter/conformance.py)
+[Checked demo](https://github.com/JeremyRubin/regscript/blob/e93dc658776461b385918cf1ee5e535a7bd10746/lean/RegScript/CSourceProgramReceiptDemo.lean) · [Native regression](../interpreter/conformance.py)
 
 The termination proof composes those steps into one finite run of the
 source driver, even when loops execute more instructions than there are
@@ -1164,7 +1164,7 @@ correct equation verdict.
 The optional `NativeHashChain.faithful` theorem verifies the
 `rs_openssl_chain` accelerator's prefix hashing, counter encoding, loop
 bounds and output under the SHA-256 Init, Update and Final contract.
-[OpenSSL chain adapter](RegScript/CNativeHashChain.lean)
+[OpenSSL chain adapter](https://github.com/JeremyRubin/regscript/blob/e93dc658776461b385918cf1ee5e535a7bd10746/lean/RegScript/CNativeHashChain.lean)
 
 From this directory, run
 `lake build RegScript.CNativeResidentCurves RegScript.CNativeHashChain` with
