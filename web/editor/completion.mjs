@@ -1,4 +1,5 @@
 import {reductionModes, stringNames, zeroSources, dequeInstructions, instructionNames, flatOnlyInstructions, operandGrammar, sighashNames, sliceModes, wordFormats} from "./assembly.mjs";
+import {maskTypedLiterals} from "./code-buffer.mjs";
 import {directives, memoryDeclarations} from "./syntax.mjs";
 
 const descriptions = {
@@ -88,6 +89,7 @@ export function instructionHelp(line) {
   return Object.hasOwn(descriptions, key) ? descriptions[key] : "";
 }
 
+const typedLiterals = ["u64be", "ascii"];
 const labeledBlocks = ["CODEBLOCK!", "DEADCODE!"];
 const mnemonics = [...new Set(instructionNames.map(name => name.split(" ")[0])), ...directives];
 const timelocks = instructionNames.filter(name => name.startsWith("TIMELOCK ")).map(name => name.split(" ")[1]);
@@ -96,20 +98,20 @@ const sources = [...registers, ...Array.from({length: 16}, (_, i) => `b${i}`)];
 const flatZeros = Array.from({length: 16}, (_, i) => `z${i}`);
 const labels = {destination:"dst", register:"register", dest:"highDst", src:"src", vector:"[segments…]",
   rhs:"value", node:"node", digestWidth:"digestBytes", immediate:"number", readLength:"byteCount",
-  stringId:"id", literal:"hex", widths:"counterBytes:digestBytes", hashType:"flag", curve:"domain", sliceMode:"mode",
+  stringId:"id", literal:"value", widths:"counterBytes:digestBytes", hashType:"flag", curve:"domain", sliceMode:"mode",
   pathMode:"mode:depth", count:"count", lastOrdinal:"last ordinal", lockMode:"mode", curveField:"hex",
   wordFormat:"format", bank:"region", age:"age", routine:"routine", routineId:"fN", initializer:"value",
   memoryType:"type", memorySlot:"mN[count]", argument:"argument", label:"name"};
 const operandTypes = {
   destination:"reg|push(m0)", dest:"reg|push(m0)", register:"reg",
-  src:"scalar", rhs:"scalar|hex", vector:"scalar|pop", node:"scalar|witness",
+  src:"scalar", rhs:"scalar|bytes", vector:"scalar|pop", node:"scalar|witness",
   pad:"keyword", sliceMode:"bits|bytes|bits[i]|bytes[i]", immediate:"u8", digestWidth:"uint",
   readLength:"uint", count:"uint", lastOrdinal:"u8", range:"inclusive range",
   IN:"keyword", wordRange:"start..end", STEP:"keyword", stride:"uint64",
   bank:"mN", routine:"routine", routineId:"routine", label:"@label",
   age:"uint|reg|indexed age|cursor", initializer:'0|z""', memoryType:"uN|bytesW*", memorySlot:"mN[count]", computeUnits:"CU",
-  literal:"hex", curveField:"hex",
-  argument:"hex|cursor", widths:"width pair", pathMode:"mode:depth",
+  literal:"bytes", curveField:"hex",
+  argument:"bytes|cursor", widths:"width pair", pathMode:"mode:depth",
   hashType:"sighash flag", curve:"curve domain", stringId:"name|uint64",
   wordFormat:"scriptnum|ule|ube", lockMode:"timelock mode",
 };
@@ -150,7 +152,7 @@ function signature(name) {
   if (name === "FILL") return "FILL(value) type mN[count] [CURSORS(cN, …)];";
   if (name === "ROUTINE") return "ROUTINE fN(r0, …) RETURNS (rN, …) { ... }";
   if (labeledBlocks.includes(name)) return name + " @name { ... }";
-  if (name === "DATA!") return "DATA! @name hex;";
+  if (name === "DATA!") return "DATA! @name bytes;";
   if (name === "MAIN" || name === "ELSE") return name + " { ... }";
   if (name === "TIMELOCK") return "TIMELOCK mode amount";
   if (name.startsWith("TIMELOCK ")) return name + " amount";
@@ -186,7 +188,9 @@ function argumentOptions(field, insideLoop, prefix, room, banks, routines, deque
     case "computeUnits": return /^\d+$/.test(prefix) ? [prefix + "CU"] : ["763CU"];
     case "register": return registers;
     case "dest": case "destination": return [...registers, ...(deque ? (banks ? ["push(m0)"] : []) : ["stack"])];
-    case "src": case "rhs": return scalar;
+    case "src": return scalar;
+    case "rhs": return [...scalar, ...typedLiterals];
+    case "argument": case "literal": return [...typedLiterals];
     case "vector": {
       const pop = deque ? "pop(m0):" : "pop:";
       const groups = deque && !banks ? [] : prefix.toLowerCase().startsWith(pop)
@@ -217,7 +221,7 @@ function operandHelp(field, name, arg) {
   switch (field) {
     case "dest": case "destination": return "Choose r0–r14 to store the result, or push(m0) to append it to memory.";
     case "register": return "Choose a named register from r0 through r14.";
-    case "argument": return "Use a hex literal or a cursor. c0 keeps its age. c0=0, c0+=1 and c0-=1 update it before reading.";
+    case "argument": return "Use a byte literal or a cursor. c0 keeps its age. c0=0, c0+=1 and c0-=1 update it before reading.";
     case "bank": return "Choose a declared memory region by its zero-based ID.";
     case "age": return "Use a number, register, indexed age or cursor declared on this region. Cursor assignments take effect before access.";
     case "routine": return "Choose a declared routine by its zero-based ID.";
@@ -226,7 +230,7 @@ function operandHelp(field, name, arg) {
     case "initializer": return descriptions.FILL;
     case "memoryType": return "Use uN for a fixed width in bits or bytesW* for a maximum width in bytes.";
     case "memorySlot": return "Name the next memory region and give its positive capacity, such as m0[3].";
-    case "rhs": return "Choose a scalar source or type 0x followed by literal byte pairs.";
+    case "rhs": return "Choose a scalar source or supply bytes with 0x, u64be(n) or ascii(\"text\").";
     case "src": return "Use a register, a byte constant (b0–b15), or a zero vector.";
     case "vector": return "Add sources in order. Use a pop group to consume a suffix in oldest-first order.";
     case "node": return "Choose a scalar source or witness to read the node from the stream.";
@@ -245,8 +249,8 @@ function operandHelp(field, name, arg) {
     case "sliceMode": return "Choose bits or bytes. Indexed modes advance with the loop index.";
     case "wordFormat": return "Choose a minimal signed Script number, unsigned little-endian, or unsigned big-endian.";
     case "literal": return name === "DATA!" ?
-      "Use 0x for an empty payload or append hex pairs. Read larger payloads in PROGRAM slices of up to 520 bytes." :
-      "Type 0x followed by pairs of hexadecimal digits.";
+      "Use 0x for an empty payload, hex pairs, u64be(n) or ascii(\"text\"). Read larger payloads in PROGRAM slices of up to 520 bytes." :
+      "Use 0x followed by hex pairs, u64be(n) or ascii(\"text\").";
     case "curveField": return "Type this domain field as big-endian hex with the same width as the other fields.";
     case "immediate": return `Enter ${argumentNames[name]?.[arg] ?? "the immediate operand"} as a decimal or hexadecimal number.`;
     default: return "";
@@ -260,6 +264,8 @@ function valueHelp(word, field) {
   if (/^r\d+$/.test(word)) return "Named register " + word.slice(1);
   if (/^b\d+$/.test(word)) return "One byte with value " + word.slice(1);
   if (/^z\d+$/.test(word)) return word.slice(1) + " zero bytes";
+  if (word === "u64be") return "Eight-byte unsigned big-endian word";
+  if (word === "ascii") return "Quoted printable ASCII text";
   if (word === "push(m0)") return "Append to memory region m0";
   if (word === "stack") return "Push onto the main stack";
   if (word === "i") return "Index of the innermost loop, starting at zero";
@@ -271,7 +277,7 @@ function valueHelp(word, field) {
 
 // Positions are UTF-16 indices, matching selectionStart and setRangeText.
 export function completionAt(text, caret, leafVersion) {
-  const input = text.slice(0, caret);
+  const input = maskTypedLiterals(text.slice(0, caret));
   if (/#[^\r\n]*$/.test(input) || text[caret] === "#") return null;
   const clean = input.replace(/#[^\r\n]*/g, comment => " ".repeat(comment.length));
   const frames = [], cursorBanks = [], arities = [];
@@ -392,7 +398,7 @@ export function completionAt(text, caret, leafVersion) {
     const arity = arities[Number(id[1])];
     const entry = arity ? "ARGS" : "EXEC";
     const modes = inRoutine || inBatch ? ["CLOBBER"] : ["CLOBBER", "RESTORE"];
-    form = ["CALL", words[1], entry, ...Array(arity).fill("hex|cursor"), modes.join("|")].join(" ") + ";";
+    form = ["CALL", words[1], entry, ...Array(arity).fill("bytes|cursor"), modes.join("|")].join(" ") + ";";
     if (arg === 1) return {start, end, signature:form, hint:descriptions.CALL,
       options:choices([entry], () => arity ? "Supply " + arity + " arguments." : "Enter with the current registers.")};
     if (words[2].toUpperCase() !== entry || arg > arity + 2) return null;
@@ -409,7 +415,7 @@ export function completionAt(text, caret, leafVersion) {
     if (arg > 4 || (arg === 4 && words[4].endsWith("]"))) return null;
     // Forward references can name a code block or a literal in a later body.
     const names = new Set();
-    for (const match of text.replace(/#[^\r\n]*/g, "").matchAll(/\b(?:CODEBLOCK!|DEADCODE!|DATA!|AS)[\s,]+(@[a-z]\w*)/gi))
+    for (const match of maskTypedLiterals(text).replace(/#[^\r\n]*/g, "").matchAll(/\b(?:CODEBLOCK!|DEADCODE!|DATA!|AS)[\s,]+(@[a-z]\w*)/gi))
       names.add(match[1]);
     const suffixes = prefix.includes(".") ? [".start", ".end", ".length"] : arg === 3 ? [""] : [".length"];
     const values = [...names].flatMap(name => suffixes.map(suffix => name + suffix));
@@ -579,9 +585,13 @@ export function attachCompletion(source, trigger, panel, getLeafVersion) {
       return;
     }
     const needsSpace = !next || !/[\s,#;{}()]/.test(next);
-    const word = chosen.word + (needsSpace ? " " : "");
+    const suffix = next === "(" ? "" : chosen.word === "ascii" ? '("")' : chosen.word === "u64be" ? "()" : "";
+    const word = chosen.word + suffix + (needsSpace ? " " : "");
     source.setRangeText(word, start, end, "end");
-    if (!needsSpace && /[ \t,]/.test(next)) source.setSelectionRange(start + word.length + 1, start + word.length + 1);
+    if (suffix) {
+      const inside = start + chosen.word.length + suffix.length / 2;
+      source.setSelectionRange(inside, inside);
+    } else if (!needsSpace && /[ \t,]/.test(next)) source.setSelectionRange(start + word.length + 1, start + word.length + 1);
     source.focus({preventScroll:true});
     source.dispatchEvent(new Event("input", {bubbles:true}));
     close();

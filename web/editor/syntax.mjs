@@ -11,6 +11,27 @@ const sections = new Set(["MAIN", "ROUTINE"]);
 export const directives = ["CODEBLOCK!", "DEADCODE!", "DATA!", "UNROLL!", "RAW!"];
 export const memoryDeclarations = ["EMPTY", "FILL"];
 
+// Consume quoted punctuation before looking for comments or statement ends.
+// Keep match.index in the original source even when a literal changes size.
+const lexemes = /#[^\r\n]*|\r\n|[\r\n]|(?:ascii\([ \t]*"((?:[^"\\\r\n]|\\["\\])*)"[ \t]*\)|u64be\([ \t]*(\d{1,20}|0x[\da-f]{1,16})[ \t]*\))(?=[\s,#;{}]|$)|[^\s,#;{}]+|[,;{}]/gi;
+
+function byteLiteral(match, op, line) {
+    if (!["CONST", "VERIFY_EQUAL", "DATA!", "RAW!", "CALL", "LOADCURVE"].includes(op))
+        throw new AssemblyError(line, "Typed literals require a byte string operand.");
+    const [, text, number] = match;
+    if (text !== undefined) {
+        if (/[^\x20-\x7e]/.test(text))
+            throw new AssemblyError(line, "Use printable ASCII and escape only quotes and backslashes.");
+        const value = text.replace(/\\(["\\])/g, "$1");
+        return "0x" + value.replace(/./g, c => c.charCodeAt(0).toString(16));
+    }
+    if (number !== undefined) {
+        const word = BigInt(number);
+        if (word < 2n ** 64n) return "0x" + word.toString(16).padStart(16, "0");
+    }
+    throw new AssemblyError(line, 'Use ascii("text") or u64be(n) with an unsigned 64-bit integer.');
+}
+
 // Keep compound operands together while allowing whitespace around punctuation.
 function operands(text) {
     return text.trim().replace(/\b(push|pop)\s*\(\s*(m\d+)\s*\)/gi, "$1($2)").replace(/\s*([+-]=?|[:|=])\s*/g, "$1")
@@ -42,7 +63,7 @@ export function parseAssembly(text, deque) {
     let words = [], line = 1, start = 1, from = 0, closed = "";
     let banks = 0, cursors = 0, routines = 0, main = false, budget = false, raw = false;
     function fail(detail, at = start) { throw new AssemblyError(at, detail); }
-    for (const match of text.matchAll(/#[^\r\n]*|\r\n|[\r\n]|[^\s#;{}]+|[;{}]/g)) {
+    for (const match of text.matchAll(lexemes)) {
         const token = match[0];
         if (token.startsWith("#")) continue;
         if (/^[\r\n]/.test(token)) { line++; continue; }
@@ -63,7 +84,7 @@ export function parseAssembly(text, deque) {
         }
         if (token !== ";" && token !== "{") {
             if (!words.length) { start = line; from = match.index; }
-            words.push(token);
+            words.push(/^(?:ascii|u64be)\(/i.test(token) ? byteLiteral(match, words[0]?.toUpperCase(), line) : token);
             continue;
         }
         const statement = words.join(" ");

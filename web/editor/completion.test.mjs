@@ -30,7 +30,7 @@ test("directives keep their bang in completion, help and templates", () => {
     assert.ok(instructionTemplate(name).startsWith(name + " "));
   }
   assert.deepEqual(words(context("raw¦")), ["RAW!"]);
-  assert.equal(instructionTemplate("RAW!"), "RAW! ‹hex:hex›;");
+  assert.equal(instructionTemplate("RAW!"), "RAW! ‹value:bytes›;");
   assert.equal(context("MAIN { DATA @payload ¦"), null);
   assert.deepEqual(words(context("MAIN { SLICE BYTES r0 PROGRAM @¦; DATA @ignored 0xff; }")), []);
 });
@@ -59,6 +59,25 @@ test("operand completions follow the instruction grammar", () => {
   assert.match(context("LOADCURVE EXPLICIT 0x11 ¦").hint, /same width/);
   assert.match(context("READ r1 7¦").hint, /1 to 255/);
   assert.equal(context("READ r1 7 ¦"), null);
+});
+
+test("typed byte literals are offered only for literal operands", () => {
+  assert.deepEqual(words(context("MAIN { CONST r1 ¦")), ["u64be", "ascii"]);
+  assert.deepEqual(words(context("MAIN { VERIFY_EQUAL r0 u¦")), ["u64be"]);
+  assert.deepEqual(words(context("MAIN { DATA! @x as¦")), ["ascii"]);
+  assert.deepEqual(words(context("MAIN { MOVE r0 as¦")), []);
+  const first = "ROUTINE f0(r0, r1) RETURNS () { VERIFY r1; } MAIN { CALL f0 ARGS ";
+  assert.deepEqual(words(context(first + 'ascii( "one, # }; two" ) a¦')), ["ascii"]);
+  assert.deepEqual(words(context(first + 'ascii("one two") u64be( 3 ) ¦')), ["CLOBBER", "RESTORE"]);
+});
+
+test("quoted punctuation cannot end a statement or declare a label during completion", () => {
+  const input = 'MAIN { CONST r0 ascii("AS @fake; } \\" #") AS @real; SLICE BYTES r1 PROGRAM ';
+  const choices = context(input + '@¦; DATA! @more ascii("DATA! @bad"); }');
+  assert.deepEqual(words(choices), ["@real", "@more"]);
+  assert.equal(choices.start, input.length);
+  assert.deepEqual(words(context('MAIN { CONST r0 ascii("unfinished; REA¦')), []);
+  assert.equal(context('MAIN { CONST r0 ascii("#"); # REA¦'), null);
 });
 
 test("structured instructions and the ordinal reflect enclosing blocks", () => {
@@ -160,7 +179,7 @@ test("DATA! completion names a literal payload for forward PROGRAM references", 
   assert.deepEqual(words(context("ROUTINE f0() RETURNS () { dat¦")), ["DATA!"]);
   assert.deepEqual(words(context("MAIN { BATCH { dat¦")), []);
   assert.deepEqual(words(context("dat¦")), []);
-  assert.equal(instructionTemplate("DATA!"), "DATA! ‹name:@label› ‹payload:hex›;");
+  assert.equal(instructionTemplate("DATA!"), "DATA! ‹name:@label› ‹payload:bytes›;");
   assert.match(context("MAIN { DATA! @payload 0x¦").hint, /empty payload/);
   const src = "MAIN { SLICE BYTES r0 PROGRAM @¦; DATA! @Blob 0xff; # DATA! @ignored\n}";
   assert.deepEqual(words(context(src)), ["@Blob"]);

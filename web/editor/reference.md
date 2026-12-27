@@ -332,6 +332,23 @@ Indentation is optional. Separate operands with whitespace or commas.
 byte `0x00` to register zero. `CALL f0 EXEC CLOBBER;` names routine zero. Mnemonics and register names
 accept either case. Immediate sizes and counts accept decimal or hex.
 
+### Byte literals
+
+Where an operand takes literal bytes, the playground also accepts
+two typed spellings. Both expand to the same bytes as their hex forms.
+
+| Source | Bytes | Example |
+| --- | --- | --- |
+| `u64be(100000000)` | `0x0000000005f5e100` | [Check the sum of the first 10,000 odd numbers](../playground.html?example=unroll) |
+| `ascii("RS/role/v1")` | `0x52532f726f6c652f7631` | [Label a signature message](../playground.html?example=signature-labels) |
+
+`u64be` writes exactly eight bytes, most significant first. Its argument
+is an unsigned 64-bit integer in decimal or hex. `ascii` takes printable
+ASCII on one line and adds no terminator. Use `\"` for a quote and
+`\\` for a backslash. Inside the quotes, spaces, `#`, commas, braces
+and semicolons are literal characters. For other bytes use hex.
+Disassembly keeps hex because the bytes carry no type information.
+
 ## Instruction forms
 
 In the forms below, `reg` means a named register and `dst` accepts
@@ -575,7 +592,7 @@ MAIN {
   UNROLL! r0 IN 1..20000 STEP 2 {
     ADD r1 r1 r0;
   }
-  VERIFY_EQUAL r1 0x0000000005f5e100;
+  VERIFY_EQUAL r1 u64be(100000000);
 }
 ```
 

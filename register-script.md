@@ -165,7 +165,9 @@ programs and identify the marker. The [consensus rule for
 The [playground](web/editor/reference.md#assembler-directives)
 provides two additional directives outside this grammar. `UNROLL!`
 generates repeated instructions at assembly time. `RAW!` inserts
-bytes or supplies an entire encoded program. The playground checks
+bytes or supplies an entire encoded program. The playground also
+accepts [typed byte literals](web/editor/reference.md#byte-literals)
+as shorthand for hex. The playground checks
 the final bytes and can apply stricter diagnostics than the
 consensus scan.
 

@@ -17,6 +17,12 @@ test("assembly distinguishes cursor names from deltas and literal arguments", ()
   assert.match(html, /class="tok-literal">0xab</);
 });
 
+test("typed byte literals keep escaped quotes, comment markers and markup inside the literal", () => {
+  const html = highlight('u64be( 0xff ) ASCII("x\\"# <y>"); # note', "assembly");
+  assert.equal(html, '<span class="tok-literal">u64be( 0xff )</span> ' +
+    '<span class="tok-literal">ASCII("x\\"# &lt;y&gt;")</span>; <span class="tok-comment"># note</span>');
+});
+
 test("GSR comments preserve source text and cannot inject markup", () => {
   const html = highlight("OP_SHA256 0x0102 OP_CALLMACRO node # <img> & OP_DROP", "gsr");
   assert.equal(html, '<span class="tok-op">OP_SHA256</span> <span class="tok-literal">0x0102</span> ' +

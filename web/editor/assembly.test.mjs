@@ -910,6 +910,37 @@ test("a read inside a wide slice survives a shorter candidate losing the target 
     assert.deepEqual(assemble(source), bytes);
 });
 
+test("u64be spells exactly eight bytes even above Number.MAX_SAFE_INTEGER", () => {
+    const source = "MAIN { CONST r0 u64be( 0 ) AS @zero; VERIFY_EQUAL r0 U64BE(18446744073709551615); " +
+        "DATA! @fee u64be(0x3e8); SLICE BYTES r1 PROGRAM @fee; SLICE BYTES r2 PROGRAM @zero; }";
+    const bytes = assemble(source);
+    assert.deepEqual(bytes, assemble("MAIN { CONST r0 0x0000000000000000 AS @zero; VERIFY_EQUAL r0 0xffffffffffffffff; " +
+        "DATA! @fee 0x00000000000003e8; SLICE BYTES r1 PROGRAM @fee; SLICE BYTES r2 PROGRAM @zero; }"));
+    assert.deepEqual(assemble(disassemble(bytes)), bytes);
+});
+
+test("ASCII punctuation remains data and source spans refer to the original text", () => {
+    const literal = 'ascii( "A,  #;{} \\" \\\\ AS @fake" )';
+    const payload = "0x" + Buffer.from('A,  #;{} " \\ AS @fake').toString("hex");
+    const statement = "CONST r0," + literal + " AS @tag;";
+    const source = "MAIN {\n" + statement + " # comment\nSLICE BYTES r1 PROGRAM @tag; VERIFY_EQUAL r1 " + literal + "; }";
+    const {bytes, sourceAt} = assembleWithMap(source);
+    assert.deepEqual(bytes, assemble(source.replaceAll(literal, payload)));
+    const first = sourceAt(1);
+    assert.equal(source.slice(first.from, first.to), statement);
+    assert.equal(sourceAt(bytes.length - 1).line, 3);
+    const call = 'ROUTINE f0(r0,r1) RETURNS () { VERIFY r0; } MAIN { CALL f0 ARGS ascii(""),ascii("a,b") CLOBBER; }';
+    assert.deepEqual(assemble(call), assemble(call.replace('ascii(""),ascii("a,b")', "0x 0x612c62")));
+});
+
+test("typed literals reject invalid text, word overflow and numeric operand positions", () => {
+    for (const literal of ["u64be(18446744073709551616)", "u64be(-1)", "u64be(0x10000000000000000)",
+        'ascii("🍎")', 'ascii("bad\\n")', 'ascii("bad\t")', 'ascii("unclosed)', 'ascii("a\nb")'])
+        assert.throws(() => assemble("MAIN {\n CONST r0 " + literal + "; }"), /Line 2/);
+    assert.throws(() => assemble('MAIN { READ r0 ascii("A"); }'), /byte string/);
+    assert.throws(() => assemble("MAIN { READ r0 u64be(3); }"), /byte string/);
+});
+
 test("UNROLL! reloads an eight-byte word even when the body overwrites it", () => {
     const source = `MAIN {
   UNROLL! r0 IN 1..9 STEP 3 {
