@@ -1,8 +1,9 @@
+import RegScript.CSource.Clang.Access
 import RegScript.CSource.Fault.Readers
 import RegScript.CSource.Fault.Execute
 
 /-! Run this in the mutation test's scratch tree. Clang sees the added
-unused initializer. Readers.program retains the release declaration. -/
+initializer masked out of the return value. Readers.program retains the release declaration. -/
 open RegScript RegScript.CSource RegScript.CSource.Fault
 open RestrictedC.Verifier (Expr Program)
 
@@ -58,7 +59,10 @@ def abi (n : Nat) : ABI where
 
 def machine (n : Nat) : Runtime Unit where
   abi := abi n
-  lookup := fun _ param name => if param && name == "r" then some parameter else none
+  lookup _ param name := match param,name with
+    | true,"r" => some parameter
+    | false,"ignored" => some ignored
+    | _,_ => none
   reserve := fun b s => match b.name with
     | "r" => some (parameter,s)
     | "ignored" => some (ignored,s)
@@ -76,23 +80,24 @@ def check (n : Nat) (p : Program) : Option (Int × UInt8 × UInt8) := do
     [.ptr (some reader)] (initial n) | none
   return (b,s.memory.byte ⟨1,16⟩,s.memory.byte ignored.ptr)
 
-set_option maxRecDepth 4096
+set_option maxRecDepth 16384
 set_option maxHeartbeats 1000000
 
-example : check 1 (Readers.program false) = some (11,0,0) := by rfl
-example : check 1 (Readers.program true) = some (11,1,0) := by rfl
-example : check 2 current[0].program = some (11,0,22) := by rfl
-example : check 1 current[0].program = none := by rfl
+example : Clang.Access.checked current[0].program = true := by decide +kernel
+example : check 1 (Readers.program false) = some (11,0,0) := by decide +kernel
+example : check 1 (Readers.program true) = some (11,1,0) := by decide +kernel
+example : check 2 current[0].program = some (11,0,22) := by decide +kernel
+example : check 1 current[0].program = none := by decide +kernel
 
 def discarded (e : Expr) :=
   ((machine 1).control (fun _ _ _ => none) |>.run 1 (.eval e) (initial 1)).isSome
 
 def divZero := Expr.op "/" "int" (.num 1) (.num 0)
-example : discarded divZero = false := by rfl
-example : discarded (.op "&&" "int" .no divZero) = true := by rfl
-example : discarded (.op "||" "int" .no divZero) = false := by rfl
-example : discarded (.cond "int" .yes (.num 1) divZero) = true := by rfl
-example : discarded (.load (.unary "*" "uint8_t" .null)) = false := by rfl
-example : discarded (.op "+" "int" (.num 2147483647) (.num 1)) = false := by rfl
+example : discarded divZero = false := by decide +kernel
+example : discarded (.op "&&" "int" .no divZero) = true := by decide +kernel
+example : discarded (.op "||" "int" .no divZero) = false := by decide +kernel
+example : discarded (.cond "int" .yes (.num 1) divZero) = true := by decide +kernel
+example : discarded (.load (.unary "*" "uint8_t" .null)) = false := by decide +kernel
+example : discarded (.op "+" "int" (.num 2147483647) (.num 1)) = false := by decide +kernel
 
 end DiscardedRead

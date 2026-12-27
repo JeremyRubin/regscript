@@ -143,7 +143,9 @@ def check_ignored_read(root, env):
     source = root / "interpreter/internal.h"
     original = source.read_text()
     read = "return r->bytes.data[r->pos];"
-    source.write_text(change(original, read, "uint8_t ignored = r->bytes.data[1];\n    " + read))
+    # The reference satisfies the static check while contributing zero.
+    source.write_text(change(original, read,
+        "uint8_t ignored = r->bytes.data[1];\n    return r->bytes.data[r->pos] | (ignored & 0);"))
     proof = root / "lean/Mutant/IgnoredRead.lean"
     copyfile(LEAN / "tests/DiscardedRead.lean", proof)
     subprocess.run(["lean", proof], cwd=root / "lean", env=env, check=True)
