@@ -882,10 +882,76 @@ function decodeBlock(reader, lines, indent, loops, conditionals, parent = null) 
     }
 }
 
-export function disassemble(bytes, leafVersion = REGISTER_LEAF) {
+// The next word load into the same register at this depth is the only
+// candidate boundary. A dedent ends the search, including at ELSE.
+function unrolledRun(lines, at) {
+    const load = /^( +)CONST (r\d+) (0x[\da-f]{16});$/;
+    const start = load.exec(lines[at]);
+    if (!start) return null;
+    const [, indent, reg, literal] = start;
+    let next = at + 1;
+    for (; next < lines.length && lines[next].startsWith(indent); ++next) {
+        const candidate = load.exec(lines[next]);
+        if (candidate && candidate[1] === indent && candidate[2] === reg) break;
+    }
+    const span = next - at;
+    if (at + 3 * span > lines.length || !lines[next].startsWith(indent)) return null;
+    const first = BigInt(literal), step = BigInt(load.exec(lines[next])[3]) - first;
+    if (step <= 0n) return null;
+
+    let last = first;
+    while (next + span <= lines.length) {
+        const head = load.exec(lines[next]);
+        if (!head || head[1] !== indent || head[2] !== reg || BigInt(head[3]) !== last + step) break;
+        let i = 1;
+        while (i < span && lines[at + i] === lines[next + i]) i++;
+        if (i !== span) break;
+        last += step;
+        next += span;
+    }
+    if (next < at + 3 * span) return null;
+    // The original exclusive end is ambiguous. Use the smallest one.
+    const stride = step === 1n ? "" : ` STEP ${step}`;
+    return {next, span, indent, header:`${indent}UNROLL ${reg} IN ${first}..${last + 1n}${stride} {`};
+}
+
+function foldUnroll(source, bytes) {
+    if (!source.includes("CONST r")) return source;
+    const lines = source.split("\n"), folded = [];
+    let from = 0;
+    for (let i = 0; i < lines.length; ++i) {
+        const run = unrolledRun(lines, i);
+        if (!run) continue;
+        for (; from < i; from++) folded.push(lines[from]);
+        folded.push(run.header);
+        for (let j = 1; j < run.span; j++) folded.push("  " + lines[i + j]);
+        folded.push(run.indent + "}");
+        from = run.next;
+        i = from - 1;
+    }
+    if (!from) return source;
+    for (; from < lines.length; from++) folded.push(lines[from]);
+    const candidate = folded.join("\n");
+    return sameEncoding(candidate, bytes) ? candidate : source;
+}
+
+function sameEncoding(source, bytes) {
+    try {
+        const rebuilt = assemble(source);
+        return rebuilt.length === bytes.length && rebuilt.every((b, i) => b === bytes[i]);
+    } catch (error) {
+        if (!(error instanceof AssemblyError)) throw error;
+        return false;
+    }
+}
+
+export function disassemble(bytes, leafVersion = REGISTER_LEAF, {foldUnrolls = true} = {}) {
     if (!(bytes instanceof Uint8Array)) throw new TypeError("Expected a Uint8Array.");
     if (bytes.length > MAX_PROGRAM) invalid("Program exceeds the physical witness limit.");
-    if (leafVersion === REGISTER_LEAF) return disassembleDeque(bytes);
+    if (leafVersion === REGISTER_LEAF) {
+        const source = disassembleDeque(bytes);
+        return foldUnrolls ? foldUnroll(source, bytes) : source;
+    }
     const lines = [];
     try {
         decodeBlock(new Reader(bytes), lines, 0, 0, 0);
@@ -1255,15 +1321,7 @@ function labelSlices(bytes, lines, statements, slices) {
     const source = labeled.join("\n");
     // A wide slice can itself push a label or length beyond 255. The
     // shortest layout might then give different bytes or a shorter span.
-    if (mayShrink) {
-        try {
-            const rebuilt = assemble(source);
-            if (rebuilt.length !== bytes.length || rebuilt.some((b, i) => b !== bytes[i])) return lines.join("\n");
-        } catch (error) {
-            if (!(error instanceof AssemblyError)) throw error;
-            return lines.join("\n");
-        }
-    }
+    if (mayShrink && !sameEncoding(source, bytes)) return lines.join("\n");
     return source;
 }
 

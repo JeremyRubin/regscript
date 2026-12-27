@@ -972,3 +972,34 @@ test("UNROLL enforces expanded limits and never creates a runtime ordinal", () =
     assert.throws(() => assemble("MAIN { REPEAT(0..=1) { UNROLL r0 IN 0..26 {} } }"), /255/);
     assert.throws(() => assemble("MAIN { BATCH { UNROLL r0 IN 0..2 {} } }"), /Only CALL/);
 });
+
+test("disassembly folds complete equal bodies and keeps every CODEPOSITION", () => {
+    const source = `MAIN {
+  UNROLL r2 IN 1..8 STEP 3 {
+    IF r2 {
+      SIGHASH r0 DEFAULT|CODEPOSITION;
+    }
+    ADD r2 r2 b1;
+  }
+}`;
+    const bytes = assemble(source);
+    assert.equal(disassemble(bytes), source);
+    const plain = disassemble(bytes, 0xda, {foldUnrolls:false});
+    assert.doesNotMatch(plain, /UNROLL/);
+    const positions = assembleWithMap(plain);
+    assert.deepEqual(positions.bytes, bytes);
+    const sites = Array.from(bytes.keys()).filter(i => bytes[i] === 0xd0);
+    assert.equal(new Set(sites.map(positions.sourceLineAt)).size, 3);
+    const changed = assemble(plain.replace("ADD r2 r2 b1;", "ADD r2 r2 b2;"));
+    assert.doesNotMatch(disassemble(changed), /UNROLL/);
+});
+
+test("folding respects branch boundaries and the last unsigned word", () => {
+    const arm = "UNROLL r0 IN 0..2 { ADD r1 r1 r0; }";
+    const split = assemble(`MAIN { IF b1 { ${arm} } ELSE { ${arm} } }`);
+    assert.doesNotMatch(disassemble(split), /UNROLL/);
+    const high = assemble("MAIN { UNROLL r0 IN 0xfffffffffffffffd..0x10000000000000000 { VERIFY r0; } }");
+    const source = disassemble(high);
+    assert.match(source, /UNROLL r0 IN 18446744073709551613\.\.18446744073709551616/);
+    assert.deepEqual(assemble(source), high);
+});

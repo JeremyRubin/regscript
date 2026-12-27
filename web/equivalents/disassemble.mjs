@@ -5,20 +5,26 @@ import {parseAssembly} from "../editor/syntax.mjs";
 
 const read = id => JSON.parse(readFileSync(join(process.argv[2], id + ".json"), "utf8"));
 const scripts = {};
-for (const {id, kind} of read("examples")) {
+for (const {id, kind, regscriptOnly} of read("examples")) {
     if (kind === "scan" || kind === "transaction") continue;
     const fixture = read(id);
     const version = fixture.leafVersion ?? (parseInt(fixture.context.controlHex.slice(0, 2), 16) & 0xfe);
-    const assembly = fixture.assembly ?? disassemble(Buffer.from(fixture.programHex, "hex"), version);
-    const hex = fixture.programHex ?? Buffer.from(assemble(assembly, version)).toString("hex");
+    const hex = fixture.programHex ?? Buffer.from(assemble(fixture.assembly, version)).toString("hex");
+    if (regscriptOnly) {
+        scripts[id] = {hex};
+        continue;
+    }
+    // Each expanded SIGHASH needs its own physical CODEPOSITION.
+    const assembly = fixture.assembly && !/\bUNROLL\b/i.test(fixture.assembly) ? fixture.assembly :
+        disassemble(Buffer.from(hex, "hex"), version, {foldUnrolls:false});
     const statements = parseAssembly(assembly, version === 0xda);
-    // The canonical disassembly puts each instruction on its own line.
-    const positioned = statements.filter(s => s.op === "SIGHASH" && s.args[1].endsWith("|CODEPOSITION"));
+    const positioned = statements.filter(s => s.op === "SIGHASH" && s.args[1].toUpperCase().endsWith("|CODEPOSITION"));
     if (positioned.length) {
-        const {bytes, sourceLineAt} = assembleWithMap(assembly, version);
+        const {bytes, sourceAt} = assembleWithMap(assembly, version);
+        let pc = 0;
         for (const s of positioned) {
-            const pc = bytes.findIndex((_, i) => sourceLineAt(i) === s.line);
-            if (pc < 0 || bytes[pc] >> 4 !== 13) throw new Error("Missing SIGHASH offset");
+            while (pc < bytes.length && sourceAt(pc).from !== s.from) pc++;
+            if (pc === bytes.length || bytes[pc] >> 4 !== 13) throw new Error("Missing SIGHASH offset");
             s.args.push(pc);
         }
     }
