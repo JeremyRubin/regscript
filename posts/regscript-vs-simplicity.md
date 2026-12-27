@@ -63,8 +63,11 @@ Simplicity’s [`disconnect` combinator](https://blog.blockstream.com/disconnect
 lets a spender supply part of a program, such as a signature verifier,
 when redeeming an output. The committed expression receives the
 verifier’s commitment root and can require Alice’s signature on it.
-RegScript has no equivalent. We could add one by letting a program
-check the hash of a witness-supplied routine and run it in isolation.
-I’m not sure we’d want to. Before I fund the contract, I can review
-the rule that lets Alice choose the verifier. I can’t review a
-verifier she hasn’t chosen yet.
+RegScript has no direct equivalent. We could add isolated calls to
+witness-supplied code, though I’m not sure we’d want to. If all we
+need is for Alice’s verifier to pass, a RegScript program can
+[reconstruct `SIGHASH DEFAULT`](../web/editor/introspection-notes.md#reconstructing-the-transaction-digest)
+and require another input to spend a [P2MR output](https://bips.dev/360/#script-validation)
+whose only spending path is the verifier Alice approved. Either way,
+before I fund the contract I can review the rule that lets Alice
+choose the verifier. I can’t review a verifier she hasn’t chosen yet.
