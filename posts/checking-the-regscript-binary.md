@@ -228,12 +228,17 @@ page check in this theorem. The [decoder proofs][decoder] are separate.
 
 ## What remains in the trusted computing base?
 
-Set aside the host contracts above. The two proofs share a trusted
-computing base (TCB) in Lean. Each also depends on how we connect
-the objects in Lean to the files and processors we use.
+**Lean checks the proofs. The node runs the verifier.** We check
+the generated C into the repository so anyone can read functions
+like [`verify_equal`][value] and [build the verifier][build-c] with
+a C toolchain alone. The executable has no Lean dependency.
 
-**Checking the proofs.** Lean’s kernel checks that each proof establishes
-its stated theorem. The [Sail execution audit][audit] allows three standard
+Lean belongs to the trusted computing base (TCB) of the correctness
+claim. If a bug in Lean’s kernel let an invalid proof pass, we could
+lose the guarantee even if the C code were perfectly correct.
+
+**Checking the proofs.** Both routes use the same Lean kernel.
+The [Sail execution audit][audit] allows three standard
 Lean axioms (`propext`, `Classical.choice` and `Quot.sound`) and one
 Sail platform flag. The proofs work for either value of the flag.
 
@@ -287,6 +292,7 @@ whether those are the rules Bitcoin should enforce still takes review.
 [work]: ../register-script.md#work-accounting
 [spec]: ../lean/RegScript/ReleaseInterpreter.lean
 [api]: ../interpreter/register_script.h
+[build-c]: ../interpreter/Makefile
 [audit]: https://github.com/JeremyRubin/regscript/blob/fc25c9454e051312234bc65aaed1c22f0c9bfdbf/lean/sail/Execution/Audit.lean#L9-L16
 [frontend]: https://github.com/JeremyRubin/regscript/blob/fc25c9454e051312234bc65aaed1c22f0c9bfdbf/lean/PROOF_TRUST.md#L1755-L1760
 [machine-trust]: ../lean/sail/README.md#trust-boundary
