@@ -3,19 +3,8 @@ import Lean.Util.FoldConsts
 import RegScript.BankMoves
 import RegScript.CSource.Public.Resident
 import RegScript.CSource.Public.Defined
-import RegScript.CSource.Fault.Link
-import RegScript.CSource.Fault.Inventory
-import RegScript.CSource.Fault.Execute
-import RegScript.CSource.Fault.Library
-import RegScript.CSource.Fault.Primitives
+import RegScript.CSource.Fault.Release
 import RegScript.CSource.Fault.Readers
-import RegScript.CSource.Fault.Values
-import RegScript.CSource.Fault.ControlTrace
-import RegScript.CSource.Fault.ControlCoverage
-import RegScript.CSource.Fault.Integer
-import RegScript.CSource.Fault.Evaluate
-import RegScript.CSource.Fault.Memory
-import RegScript.CSource.Fault.Code
 import RegScript.CSource.Memory.Match
 import RegScript.CSource.Public.Placement
 import RegScript.CSource.Clang.LiteralPointer
@@ -114,6 +103,7 @@ run_cmd do
       ``Fault.Runtime.direct, ``Fault.Runtime.covered,
       ``Fault.Inventory.release,
       ``Fault.Release.unique, ``Fault.Release.imported, ``Fault.Release.named,
+      ``Fault.Release.coverage, ``Fault.Release.nested, ``Fault.Release.entry,
       ``Clang.Access.release, ``Clang.Access.ignored_initializer,
       ``Clang.Access.literal_deref, ``Clang.Access.null_deref, ``CellWrite.ignored_load,
       ``Reader.load_defined, ``Reader.take_defined, ``PolicyRead.compact_defined,
@@ -430,6 +420,14 @@ private partial def proofDependencies (env : Environment) (name : Name) (seen : 
 open Lean in
 run_cmd do
   let env ← getEnv
+  for entry in [``Fault.Release.entry, ``Fault.Release.nested] do
+    let used := proofDependencies env entry {}
+    for proof in [``Fault.Inventory.release, ``Fault.Control.release, ``Fault.Runtime.covered,
+        ``Fault.Control.trace_run, ``Fault.lossless, ``Fault.Steps.complete, ``Fault.Objects.apply,
+        ``Fault.ABI.load, ``Fault.ABI.store, ``Fault.Memory.offset, ``Fault.Integer.binary,
+        ``Fault.Library.call] do
+      unless used.contains proof do
+        throwError "{entry} no longer depends on {proof}"
   for (entry,defined) in [(``pooled_placed,``pooled_defined), (``standalone_placed,``standalone_defined)] do
     let used := proofDependencies env entry {}
     for proof in [defined, ``SameSupply.request, ``witness_eq, ``CellWrite.Represents.load] do
