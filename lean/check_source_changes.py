@@ -119,6 +119,22 @@ def check_mutations(root, env, proof, unit, changes):
     source.write_text(original)
 
 
+def check_access(root, env):
+    """Check the new body directly, without comparing it to the old reader."""
+    proof = root / "lean/Mutant/ReaderAccess.lean"
+    proof.write_text("""import RegScript.CSource.Clang.Access
+open RegScript RegScript.CSource RegScript.CSource.Clang
+def current := cPrograms! "verify.c" ["rs_peek"]
+theorem checked_access : Access.checked current[0].program = true := by rfl
+""")
+    read = "return r->bytes.data[r->pos];"
+    check_mutations(root, env, proof, "interpreter/internal.h", [
+        (read, "uint8_t ignored = r->bytes.data[r->bytes.len];\n    " + read, "checked_access"),
+        (read, "return *(const uint8_t *)0;", "checked_access"),
+        (read, "uint8_t ignored = *(const uint8_t *)120343340;\n    " + read, None),
+    ])
+
+
 def check_uleb_store(root, env):
     """Rejected digits must leave the output untouched even after an update."""
     source = root / "interpreter/memory.c"
@@ -841,6 +857,7 @@ theorem marker_eq (k : Nat) :
                 ("(x >> 1) & 0x55", "(x >> 1) & 0x54", "recovered"),
                 ("result += d * d", "result += d + d", "recovered"),
                 ("vdupq_n_u8(pivot)", "vdupq_n_u8(0)", "generated_source"))
+        check_access(root, env)
         # Reimport the edited byte helpers rather than reading the cached table.
         reader = root / "lean/Mutant/ProgramReader.lean"
         reader.write_text(change((LEAN / "RegScript/CSource/Walk/ProgramReader.lean").read_text(),
