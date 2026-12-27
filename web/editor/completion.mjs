@@ -1,4 +1,4 @@
-import {reductionModes, stringNames, zeroSources, dequeInstructions, instructionNames, flatOnlyInstructions, operandGrammar, sighashNames, sliceModes, wordFormats} from "./assembly.mjs";
+import {reductionModes, stringNames, zeroSources, instructionNames, operandGrammar, sighashNames, sliceModes, wordFormats} from "./assembly.mjs";
 import {maskTypedLiterals} from "./code-buffer.mjs";
 import {directives, memoryDeclarations} from "./syntax.mjs";
 
@@ -13,7 +13,6 @@ const descriptions = {
   REDUCE: "Reduce paired bytes using a scalar source or a repeated literal byte.",
   MULADD: "Write both halves of the unsigned product plus two addends.",
   ACC: "Add both destination words to the unsigned product.",
-  SUM_ABS: "Sum the distance of each source byte from the pivot.",
   VERIFY_EQUAL: "Compare the register’s bytes with the second value and reject if they differ.",
   SIGHASH: "Compute the transaction digest for the selected signature mode.",
   CHAIN: "Run the addressed SHA-256 chain from its starting counter up to the end counter.",
@@ -34,16 +33,7 @@ const descriptions = {
   BOOLOR: "Return true if either value is true.",
   NOT: "Return the opposite of the source’s boolean value.",
   SIZE: "Return the byte length of the source.",
-  RIPEMD160: "Compute the 20-byte RIPEMD-160 digest of the source.",
-  SHA1: "Compute the 20-byte SHA-1 digest of the source.",
-  HASH256: "Apply SHA-256 twice to the source.",
-  HASH160: "Apply SHA-256 to the source and RIPEMD-160 to the resulting digest.",
   MOVE: "Copy a value to the destination.",
-  DEPTH: "Return the number of entries on the main stack.",
-  PEEK: "Copy the entry at the given main-stack depth, counting from zero at the top.",
-  TAKE: "Remove and return the entry at the given main-stack depth.",
-  TOALT: "Push a copy of the source onto the alternate stack.",
-  FROMALT: "Remove the top value from the alternate stack and write it to the destination.",
   MUL: "Multiply two 64-bit words and write the low and high halves to their destinations.",
   BIP340SCHNORR: "Return the result of verifying an x-only Schnorr signature on the selected curve.",
   XOR: "Combine corresponding bits, setting each result bit when exactly one input bit is set.",
@@ -96,7 +86,6 @@ const mnemonics = [...new Set(instructionNames.map(name => name.split(" ")[0])),
 const timelocks = instructionNames.filter(name => name.startsWith("TIMELOCK ")).map(name => name.split(" ")[1]);
 const registers = Array.from({length: 15}, (_, i) => `r${i}`);
 const sources = [...registers, ...Array.from({length: 16}, (_, i) => `b${i}`)];
-const flatZeros = Array.from({length: 16}, (_, i) => `z${i}`);
 const labels = {destination:"dst", register:"register", dest:"highDst", src:"src", vector:"[segments…]",
   rhs:"value", node:"node", digestWidth:"digestBytes", immediate:"number", readLength:"byteCount",
   stringId:"id", literal:"value", widths:"counterBytes:digestBytes", hashType:"flag", curve:"domain", sliceMode:"mode",
@@ -128,7 +117,6 @@ const argumentNames = {
   "UNROLL!": ["index", "IN", "range", "STEP", "step"],
   MULADD: ["lowDst", "highDst", "a", "b", "c", "d"],
   ACC: ["lo", "hi", "a", "b"],
-  SUM_ABS: ["dst", "src", "pivot", "outBytes"],
   MUL: ["lowDst", "highDst", "a", "b"],
   BIP340SCHNORR: ["dst", "publicKey", "signature", "message"],
 };
@@ -164,9 +152,9 @@ function signature(name) {
   return [name, ...fields].join(" ");
 }
 
-function argumentOptions(field, insideLoop, prefix, room, banks, routines, deque, bankSources) {
-  if (deque && !banks && field !== "memorySlot") banks = 1;
-  const scalar = [...sources, ...(deque ? zeroSources : flatZeros)];
+function argumentOptions(field, insideLoop, prefix, room, banks, routines, bankSources) {
+  if (!banks && field !== "memorySlot") banks = 1;
+  const scalar = [...sources, ...zeroSources];
   if (insideLoop) scalar.push("i");
   if (bankSources && /^m/i.test(prefix)) {
     for (let id = 0; id < Math.min(banks, 8); ++id) {
@@ -193,13 +181,13 @@ function argumentOptions(field, insideLoop, prefix, room, banks, routines, deque
     case "stride": return ["1", "2", "4"];
     case "computeUnits": return /^\d+$/.test(prefix) ? [prefix + "CU"] : ["763CU"];
     case "register": return registers;
-    case "dest": case "destination": return [...registers, ...(deque ? (banks ? ["push(m0)"] : []) : ["stack"])];
+    case "dest": case "destination": return [...registers, ...(banks ? ["push(m0)"] : [])];
     case "src": return scalar;
     case "rhs": return [...scalar, ...typedLiterals];
     case "argument": case "literal": return [...typedLiterals];
     case "vector": {
-      const pop = deque ? "pop(m0):" : "pop:";
-      const groups = deque && !banks ? [] : prefix.toLowerCase().startsWith(pop)
+      const pop = "pop(m0):";
+      const groups = !banks ? [] : prefix.toLowerCase().startsWith(pop)
         ? Array.from({length:room}, (_, i) => pop + (i+1)) : [pop + "1"];
       return room > 0 ? [...scalar, ...groups] : [];
     }
@@ -278,10 +266,8 @@ function valueHelp(word, field) {
   if (word === "ascii") return "Quoted printable ASCII text";
   if (word === "_") return "Omit the index load";
   if (word === "push(m0)") return "Append to memory region m0";
-  if (word === "stack") return "Push onto the main stack";
   if (word === "i") return "Index of the innermost loop, starting at zero";
   if (word.startsWith("pop(m0):")) return "Consume " + word.slice(8) + " newest entries from m0";
-  if (word.startsWith("pop:")) return "Consume " + word.slice(4) + " main-stack entries";
   if (word === "EXPLICIT") return "Six curve fields; unavailable in the browser host";
   return "";
 }
@@ -296,7 +282,7 @@ function programLabels(text, suffixes) {
 }
 
 // Positions are UTF-16 indices, matching selectionStart and setRangeText.
-export function completionAt(text, caret, leafVersion) {
+export function completionAt(text, caret) {
   const input = maskTypedLiterals(text.slice(0, caret));
   if (/#[^\r\n]*$/.test(input) || text[caret] === "#") return null;
   const clean = input.replace(/#[^\r\n]*/g, comment => " ".repeat(comment.length));
@@ -334,16 +320,13 @@ export function completionAt(text, caret, leafVersion) {
   const end = caret + text.slice(caret).match(/^[^\s,#;{}(]*/)[0].length;
   const words = clean.slice(at, start).trim().replace(/^FILL\s*\(\s*(0|z"")\s*\)/i, "FILL $1")
     .split(/[\s,]+/).filter(Boolean);
-  const deque = leafVersion === undefined ? !!(banks || routines || budget || main || /\bASSERT!/i.test(clean) ||
-    /^\s*(?:EMPTY|FILL|BUDGET|MAIN|ROUTINE)\b/i.test(before)) : leafVersion === 0xda;
   const inRoutine = frames.includes("ROUTINE");
   const inBatch = frames.at(-1) === "BATCH";
   const targets = routines - Number(inRoutine);
   function available(name) {
     if (name === "ELSE") return closed === "IF";
-    if (!deque) return name === "RAW!" || (!directives.includes(name) && !dequeInstructions.includes(name));
     if (name === "ASSERT!") return !inBatch;
-    if (flatOnlyInstructions.includes(name) || raw) return false;
+    if (raw) return false;
     if (!frames.length) {
       if (main) return false;
       if (name === "BUDGET" || name === "RAW!") return !budget && !banks && !routines;
@@ -432,7 +415,7 @@ export function completionAt(text, caret, leafVersion) {
     fields = ["curve", ...Array(6).fill("curveField")];
     form = "LOADCURVE EXPLICIT p a b Gx Gy n";
   }
-  const byteSlice = deque && name === "SLICE" && /^bytes(?:\[i\])?$/i.test(words[1]);
+  const byteSlice = name === "SLICE" && /^bytes(?:\[i\])?$/i.test(words[1]);
   if (byteSlice && words[3]?.toUpperCase() === "PROGRAM") {
     if (arg > 4 || (arg === 4 && words[4].endsWith("]"))) return null;
     const suffixes = prefix.includes(".") ? [".start", ".end", ".length"] : arg === 3 ? [""] : [".length"];
@@ -453,7 +436,7 @@ export function completionAt(text, caret, leafVersion) {
       room -= pop ? Number(pop[1]) : 1;
     }
   }
-  let options = argumentOptions(field, inRoutine || frames.includes("REPEAT"), prefix, room, banks, name === "CALL" ? targets : routines, deque, deque && name !== "SLICE");
+  let options = argumentOptions(field, inRoutine || frames.includes("REPEAT"), prefix, room, banks, name === "CALL" ? targets : routines, name !== "SLICE");
   if (field === "layout")
     options = ["PROGRAM.length", "PROGRAM.pages", ...programLabels(text, [".start", ".end", ".length", ".pages"])];
   if (field === "age" || field === "argument") {
@@ -508,7 +491,7 @@ export function insertionKey(event, optionCount, explicitSelection) {
   return event.key === "Tab" || (event.key === "Enter" && explicitSelection);
 }
 
-export function attachCompletion(source, trigger, panel, getLeafVersion) {
+export function attachCompletion(source, trigger, panel) {
   const title = document.createElement("code"), hint = document.createElement("p");
   const form = document.createElement("p"), list = document.createElement("ul");
   const keys = document.createElement("small");
@@ -556,7 +539,7 @@ export function attachCompletion(source, trigger, panel, getLeafVersion) {
   function show(explicit = false) {
     if (source.disabled) { close(); return; }
     chooseWithEnter = explicit;
-    model = source.selectionStart === source.selectionEnd ? completionAt(source.value, source.selectionStart, getLeafVersion?.()) : null;
+    model = source.selectionStart === source.selectionEnd ? completionAt(source.value, source.selectionStart) : null;
     if (!model && explicit) {
       model = {signature:"Assembly help", options:[], hint:"Place the caret on a mnemonic, an operand, or a new line to request suggestions."};
     }
