@@ -33,6 +33,10 @@ Use the [review checklist](#reviewing-a-change) to check three separate claims.
    In that case, review the model against the sequence even when all the
    source checks pass.
 
+For memory safety, start with [discarded loads](#can-a-discarded-load-still-fault),
+[placement independence](#does-changing-addresses-change-the-result)
+and [remaining failure modes](#what-could-still-slip-through).
+
 ## Generated readers
 
 [`ReaderPrograms.lean`](RegScript/ReaderPrograms.lean) defines a counted
@@ -2526,6 +2530,111 @@ specialized models, including internal calls that bypass the four
 checked services. The reader and saved-frame lemmas have caller
 preconditions. The combined result leaves open full C memory safety,
 arithmetic definedness, host callback behavior and compiler correctness.
+
+### Does changing addresses change the result?
+
+**The modeled verdict and outputs stay the same** if the caller
+preserves the witness, host behavior, read schedule, budget and
+allocation outcomes. [`pooled_placed` and `standalone_placed`](RegScript/CSource/Public/Placement.lean)
+produce a single `Exit` for every permitted placement, including
+rejections. The exit includes the optional receipt and pooled balance.
+The standalone call has no read schedule.
+
+The caller supplies live, immutable witness spans. Move each allocation
+independently, keeping its contents, offsets and aliases. Bytes outside
+these allocations may differ. The proof materializes the witness for
+the wrapper. It makes no claim about the order of native loads or which
+bytes a rejecting call actually reads. The workspace and other writable
+objects are separate. They do not share this flat witness memory.
+
+The [workspace results](RegScript/CSource/Public/Relocation.lean)
+allow two different comparisons.
+
+* With the same constructor parameters and the same success policy for
+  bank allocations, the payload offset and all initial storage bytes
+  may differ. Both complete calls agree on the result, error query and
+  destruction trace, including constructor or bank allocation failure.
+  A physical workspace still has to satisfy the [payload bound](RegScript/CSource/Workspace/Resident.lean).
+* The resident slot counts can also differ. `SameSupply` asks whether
+  each possible bank request of 1 to 520,000 bytes would fail in both
+  runs or succeed in both. This holds when both workspaces can supply
+  every request. A bank can then move from resident to separately
+  allocated storage. The checked physical reports agree. Changing slot
+  counts can change allocation sizes and traces. A new allocation
+  failure is observable and can change the verdict.
+
+#### How placement works
+
+A [byte pointer](RegScript/CSource/Memory/Placement.lean) carries its
+allocation and offset. A placement assigns a nonzero base to each
+allocation. Live byte ranges are disjoint and the end address must fit
+in 64 bits. For any such bases, `Represents.exists_image` constructs a
+flat byte memory that agrees on all live bytes. `Placement.add` proves
+that adding a bounded byte offset gives the exact 64-bit address.
+
+For example, suppose A occupies addresses 100 through 103 and B starts
+at 104. The pointer one past A and the pointer to B's first byte both
+have address 104. [`Placement.adjacent`](RegScript/CSource/Memory/Placement.lean)
+proves the former load faults and the latter reads B. A bounds check
+that only asked whether *some* object contained 104 would lose this
+distinction.
+
+| Operation | What the proof rules out under its hypotheses |
+| --- | --- |
+| [Checked byte reads and register writes](RegScript/CSource/Memory/Placement.lean) | Changing bases cannot turn a failed load into a successful one. Numeric snapshot copies agree with allocation-relative `memmove` on every live byte, including overlap. No address outside the destination changes. Register length words have a separate typed model. |
+| [Bank operations](RegScript/CSource/Physical/BankRelocation.lean) | Moving between the two supported bank origins preserves captured operands, peeks, pushes and replacements. The proof compares the entire updated arena, including stores from overlapping sources. |
+| [Program readers](RegScript/CSource/Walk/Relocation.lean) | Different surrounding bytes cannot change a backed read. A saved offset still restores the correct suffix in another placement. The program length must fit in 32 bits for the offset results. |
+| [Decoder match copies](RegScript/CSource/Memory/Match.lean) | For a backed destination and positive distance within initialized history, the additions before the subtraction stay in bounds. Equal initialized prefixes produce equal output even when a match exceeds its distance. |
+
+#### Where pointer values affect control flow
+
+[`Clang.Access.pointer_sites`](RegScript/CSource/Clang/Access.lean)
+checks the complete typed expressions for pointer comparisons and
+pointer differences in the imported release bodies. It excludes
+unevaluated `sizeof` operands. Pointer offsets, assignments and truth
+tests such as `if (!p)` are separate from these four operators.
+
+| Function | Result after relocation |
+| --- | --- |
+| `rs_program_position` | [Subtracting the program base](RegScript/CSource/Walk/Relocation.lean) returns the same exact offset within the same program allocation. |
+| `batch_visit` | [The ordering guard](RegScript/CSource/Walk/Comparisons.lean) compares routine starts to the reader origin. Advancing the cursor does not change that origin. |
+| `run_deque_program` | [Adjacent descriptors](RegScript/CSource/Walk/Comparisons.lean) have equal body pointers exactly when the positioned scan inputs agree. This uses the parsed directory and live routine ranges. |
+| `read_literals` | [The raw or repeated literal null test](RegScript/CSource/Clang/LiteralPointer.lean) follows the payload-fit decision. An empty raw payload at the end can return a nonnull pointer. |
+
+The [mutation test](check_source_changes.py) adds a comparison to
+`rs_peek` and requires the inventory check to fail. It also requires
+the importer to reject a pointer-to-integer cast. The inventory checks
+syntax. Each row has its own execution proof and caller assumptions.
+
+#### What could still slip through?
+
+* **A missed access in a specialized model.** A used read through a
+  named pointer can pass the syntax check. A wrong subscript in a
+  handler needs a bounds argument for that specific operation. A
+  functional proof that drops the read cannot supply it.
+* **An invalid intermediate pointer.** Forming an out-of-range pointer
+  and moving it back can give a valid final address. The addition
+  theorem requires a bound at each application. The inventory does
+  not discharge that premise for every expression or array subobject.
+* **Invalid C objects.** A stale pointer after lifetime end, a bad
+  alignment, an effective-type violation, an uninitialized typed load
+  or a caller aliasing writable outputs with input can evade a model
+  of disjoint live bytes. The placement proof preserves aliases within
+  allocations. It does not authorize splitting an array or changing
+  the lifetime of a local.
+* **Behavior outside the modeled operations.** Signed overflow,
+  invalid shifts or unsequenced side effects need their own arguments.
+  No global theorem excludes all undefined behavior, assertion failures,
+  stack exhaustion, faults inside callbacks, compiler errors or faulty
+  hardware. The source proofs do not verify the deployed executable.
+
+The [C11 committee draft](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf)
+describes the abstract machine and storage durations in §§5.1.2.3
+and 6.2.4. Automatic storage duration does not prescribe a physical
+stack. Sections 6.5.6, 6.5.8 and 6.5.9 distinguish address formation,
+subtraction, ordering and equality. These proofs use the restricted
+operations above. Replacing automatic objects with calls to `malloc`
+would introduce separate allocation, failure and lifetime obligations.
 
 ### What does a fresh workspace guarantee?
 

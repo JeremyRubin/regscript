@@ -80,6 +80,9 @@ helpers come from Lean and which still have handwritten models.
    See [discarded loads](PROOF_TRUST.md#can-a-discarded-load-still-fault)
    for the distinction between the static checks over every imported
    declaration and the memory services checked during execution.
+   [Placement independence](PROOF_TRUST.md#does-changing-addresses-change-the-result)
+   covers witness addresses, bank allocation choices and the four
+   pointer comparison or difference expressions in the imported C.
 2. Pick one operation and trace it in both directions. The example below
    follows a single function. [Batch replay](PROOF_TRUST.md#why-can-a-batch-safely-replay-its-payload)
    shows how the directory, scanner and execution services interact. Look for
