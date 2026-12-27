@@ -754,9 +754,8 @@ Why prove this about the Lean model when a node runs C? For every program
 and witness, the source model of the handwritten verifier agrees with the
 specification on acceptance, work spent and work remaining. Under the theorem’s
 workspace and host assumptions, that lets you use the program proof for
-the optimized interpreter. The article walks through one spend from the C
-source to the public result, including what you trust when you compile it.
-[Verifier proof and assumptions](../posts/proving-the-regscript-verifier.md)
+the optimized interpreter. The [historical wallet walkthrough](../web/proving-safety.html#handwritten-verifier)
+shows how the theorem applies to a spend at this revision.
 
 ## A reusable Miniscript-style safety theorem
 
