@@ -59,15 +59,17 @@ parent hash, and rejection if the witness runs out of sibling hashes.
 
 ## Executing dynamic code in Simplicity and RegScript
 
-Simplicity’s [`disconnect` combinator](https://blog.blockstream.com/disconnecting-simplicity-expressions/)
-lets a spender supply part of a program, such as a signature verifier,
-when redeeming an output. The committed expression receives the
-verifier’s commitment root and can require Alice’s signature on it.
-RegScript has no direct equivalent. We could add isolated calls to
-witness-supplied code, though I’m not sure we’d want to. If all we
-need is for Alice’s verifier to pass, a RegScript program can
-[reconstruct `SIGHASH DEFAULT`](../web/editor/introspection-notes.md#reconstructing-the-transaction-digest)
-and require another input to spend a [P2MR output](https://bips.dev/360/#script-validation)
-whose only spending path is the verifier Alice approved. Either way,
-before I fund the contract I can review the rule that lets Alice
-choose the verifier. I can’t review a verifier she hasn’t chosen yet.
+RegScript has no native equivalent of Simplicity’s [`disconnect`](https://blog.blockstream.com/disconnecting-simplicity-expressions/),
+which lets a spender supply part of a program at redemption. We can
+already build a version of it across inputs. By [reconstructing
+`SIGHASH DEFAULT`](../web/editor/introspection-notes.md#reconstructing-the-transaction-digest),
+one script can require another input to spend a [single-leaf P2MR
+output](https://bips.dev/360/#script-validation) locked to a verifier
+it approves. The scripts can pass messages using a return convention
+of their own. For example, the verifier hashes its result and ends
+with [`VERIFY_EQUAL`](../register-script.md#op-verify-equal) against a
+digest fixed in its code. The first script reads the claimed result
+from its own witness into a register and uses its hash to reconstruct
+the exact verifier script it requires. Native `disconnect` could save
+the extra UTXO and input, but I’m not convinced this pattern is common
+enough to enshrine in consensus yet.
