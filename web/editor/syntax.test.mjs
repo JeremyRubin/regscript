@@ -15,9 +15,18 @@ test("separators and braces determine structure across lines and comments", () =
 test("declarations are consecutive, scoped and ordered", () => {
     for (const source of ["EMPTY u8 m1[1]; MAIN{}", "EMPTY u8 m0[1]; EMPTY u8 m0[1]; MAIN{}",
         "ROUTINE f1() RETURNS () {} MAIN{}", "ROUTINE f0() RETURNS () {} EMPTY u8 m0[1]; MAIN{}", "MAIN{} READ r0 1;",
-        "MAIN{ROUTINE f0() RETURNS () {}}", "MAIN{} MAIN{}", "RAW 0x; MAIN{}"]) {
+        "MAIN{ROUTINE f0() RETURNS () {}}", "MAIN{} MAIN{}", "RAW! 0x; MAIN{}"]) {
         assert.throws(() => parseAssembly(source, true), /Line 1/);
     }
+});
+
+test("only assembler directives take a bang and # still starts a comment", () => {
+    const records = parseAssembly("MAIN { #UNROLL r1 IN 0..8 {\n unroll! r0 in 0..3 { ADD r1 r1 r0; } }", true);
+    assert.deepEqual(records.map(r => r.op), ["MAIN", "UNROLL!", "ADD", "}"]);
+    for (const name of ["CODEBLOCK", "DEADCODE", "DATA", "UNROLL", "RAW"])
+        assert.throws(() => parseAssembly(`MAIN { ${name}; }`, true), new RegExp(`Use ${name}!`));
+    for (const name of ["MAIN", "REPEAT", "CONST"])
+        assert.throws(() => parseAssembly(`${name}!;`, true), /Unknown assembler directive/);
 });
 
 test("unfinished statements, unmatched braces and implicit ranges fail", () => {

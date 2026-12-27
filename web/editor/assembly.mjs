@@ -58,7 +58,7 @@ export const stringNames = ["TapLeaf", "TapBranch", "TapSighash", "TapTweak", "B
     "RegisterScript/BIP340SCHNORR/expand", "SLH128sPurePrefix"];
 export const reductionModes = ["L1", "L0", "L2SQ", "LINF", "DOT", "HAMMING"];
 export const dequeInstructions = ["REDUCE", "MULADD", "ACC", "SPECSTR", ...BANK_OPS, ...memoryDeclarations, "BUDGET", "ROUTINE", "MAIN", "CALL", "BATCH"];
-export const instructionNames = [...NAMES.keys(), ...dequeInstructions, "REPEAT", "IF", "ELSE", "RAW"];
+export const instructionNames = [...NAMES.keys(), ...dequeInstructions, "REPEAT", "IF", "ELSE"];
 const SIGHASH = new Map([[0, "DEFAULT"], [1, "ALL"], [2, "NONE"], [3, "SINGLE"],
     [129, "ALL|ANYONECANPAY"], [130, "NONE|ANYONECANPAY"], [131, "SINGLE|ANYONECANPAY"]]);
 export const zeroSources = ['z""', "z256", "z2", "z3", "z4", "z5", "z6", "z7",
@@ -346,7 +346,7 @@ function encodeInstruction(name, tokens, looping, out, deque) {
     }
 
     if (deque && flatOnlyInstructions.includes(name)) invalid(`${name} has no instruction encoding in leaf 0xda.`);
-    if (name === "RAW") { append(out, literal(tokens.take("hex bytes"), MAX_PROGRAM)); return; }
+    if (name === "RAW!") { append(out, literal(tokens.take("hex bytes"), MAX_PROGRAM)); return; }
     if (name === "TIMELOCK") name += " " + tokens.take("mode").toUpperCase();
     const spec = NAMES.get(name);
     if (!spec) invalid(`Unknown instruction "${name}".`);
@@ -398,7 +398,7 @@ function assembleBody(records, bodySizes, start = 0, end = records.length, deque
         const frame = frames.at(-1);
         const out = frame.otherwise ?? frame.body;
         try {
-            if (name === "UNROLL") {
+            if (name === "UNROLL!") {
                 frames.push({name, index:i, body:[]});
             } else if (name === "BATCH") {
                 if (!deque) invalid("BATCH requires a deque leaf.");
@@ -412,13 +412,13 @@ function assembleBody(records, bodySizes, start = 0, end = records.length, deque
                 }
                 out.push(0xff);
                 if (bodySizes) bodySizes[i] = 1;
-            } else if (name === "REPEAT" || name === "IF" || name === "DEADCODE") {
+            } else if (name === "REPEAT" || name === "IF" || name === "DEADCODE!") {
                 let argument;
                 if (name === "REPEAT") {
                     argument = integer(tokens.take("last repeat ordinal"), 0, 255);
                     if (++loops > 4) invalid("Only four REPEAT blocks may nest.");
                 } else {
-                    argument = name === "DEADCODE" ? 0x20 : source(tokens.take("condition"), loops || deque?.routine, deque);
+                    argument = name === "DEADCODE!" ? 0x20 : source(tokens.take("condition"), loops || deque?.routine, deque);
                     if (++conditionals > 32) invalid("Only 32 IF blocks may nest.");
                 }
                 frames.push({name, argument, index: i, body: []});
@@ -429,12 +429,12 @@ function assembleBody(records, bodySizes, start = 0, end = records.length, deque
                 const outer = frames.at(-1);
                 const parent = outer.otherwise ?? outer.body;
                 const headerStart = parent.length;
-                if (frame.name === "UNROLL") {
+                if (frame.name === "UNROLL!") {
                     const header = records[frame.index];
                     const {reg, first, step, count} = header.unroll;
                     const stride = WORD_LOAD + frame.body.length;
                     if (count > (MAX_PROGRAM - parent.length) / stride)
-                        invalid(`UNROLL on line ${header.line} exceeds the 4,000,000-byte witness ceiling.`);
+                        invalid(`UNROLL! on line ${header.line} exceeds the 4,000,000-byte witness ceiling.`);
                     const dst = register(reg, false);
                     let word = first;
                     for (let copy = 0; copy < count; copy++, word += step) {
@@ -455,8 +455,8 @@ function assembleBody(records, bodySizes, start = 0, end = records.length, deque
                     parent.push(0x50, frame.argument, frame.body.length);
                     loops--;
                 } else {
-                    // DEADCODE embeds the assembled body as the payload of a skipped CONST r0.
-                    const prefix = frame.name === "DEADCODE" ? [0x20, ...compact(frame.body.length)] : [];
+                    // DEADCODE! embeds the assembled body as the payload of a skipped CONST r0.
+                    const prefix = frame.name === "DEADCODE!" ? [0x20, ...compact(frame.body.length)] : [];
                     parent.push(...(deque ? [0x53] : [0xb0, 0x14]), frame.argument,
                         ...compact(prefix.length + frame.body.length), ...compact(frame.otherwise?.length ?? 0), ...prefix);
                     conditionals--;
@@ -522,7 +522,7 @@ export function assembleWithMap(sourceText, leafVersion = REGISTER_LEAF) {
     }
     let embedded = [];
     if (leafVersion === REGISTER_LEAF) {
-        // RAW fragments can cross source statement boundaries. Check the final wire bytes.
+        // RAW! fragments can cross source statement boundaries. Check the final wire bytes.
         try {
             embedded = disassembleDeque(bytes, sourceAt);
         } catch (error) {
@@ -715,10 +715,10 @@ function previewCode(bytes, {name, start, end}, context, loops, conditionals) {
         decodeBlock(new Reader(bytes, start, end, deque), lines, 1, loops, conditionals);
         const body = lines.join("\n");
         const records = parseAssembly(`MAIN {\n${body}\n}`, true);
-        if (records.some(record => record.op === "RAW")) return null;
+        if (records.some(record => record.op === "RAW!")) return null;
         const rebuilt = assembleBody(records, null, 1, records.length, deque, loops, conditionals);
         if (rebuilt.length !== end - start || rebuilt.some((b, i) => b !== bytes[start + i])) return null;
-        return `DEADCODE ${name} {\n${body}\n}`;
+        return `DEADCODE! ${name} {\n${body}\n}`;
     } catch (error) {
         if (!(error instanceof AssemblyError) && !Number.isInteger(error.offset)) throw error;
         return null;
@@ -796,11 +796,11 @@ function decodeBlock(reader, lines, indent, loops, conditionals, parent = null) 
                 if (deque.checking) {
                     data.asCode = () => previewCode(bytes, data, deque, loops, conditionals + 1);
                     // Only explicitly assembled instructions get this extra tooling check.
-                    if (source?.op === "DEADCODE")
+                    if (source?.op === "DEADCODE!")
                         decodeBlock(payload, lines, indent + 1, loops, conditionals + 1);
                 } else {
                     statement.payload = data;
-                    emit(`DATA ${name} ${hex(bytes.subarray(pos, end))};`);
+                    emit(`DATA! ${name} ${hex(bytes.subarray(pos, end))};`);
                 }
                 continue;
             }
@@ -815,7 +815,7 @@ function decodeBlock(reader, lines, indent, loops, conditionals, parent = null) 
         }
         if (reader.deque ? header === 0x5a || header === 0x5b : family === 11 && (operation === 0x1e || operation === 0x1f) && dst === 0) {
             reader.byte();
-            emit(`RAW ${hex(reader.bytes.subarray(start, reader.pos))}; # reserved TIMELOCK mode`);
+            emit(`RAW! ${hex(reader.bytes.subarray(start, reader.pos))}; # reserved TIMELOCK mode`);
             continue;
         }
         if (reader.deque && family === 9) {
@@ -921,7 +921,7 @@ function unrolledRun(lines, at) {
     if (next < at + 3 * span) return null;
     // The original exclusive end is ambiguous. Use the smallest one.
     const stride = step === 1n ? "" : ` STEP ${step}`;
-    return {next, span, indent, header:`${indent}UNROLL ${reg} IN ${first}..${last + 1n}${stride} {`};
+    return {next, span, indent, header:`${indent}UNROLL! ${reg} IN ${first}..${last + 1n}${stride} {`};
 }
 
 function foldUnroll(source, bytes) {
@@ -967,7 +967,7 @@ export function disassemble(bytes, leafVersion = REGISTER_LEAF, {foldUnrolls = t
     } catch (error) {
         if (!(error instanceof Reserved)) throw error;
         // A marker stops the scan even inside a nested body. Later bytes need no grammar.
-        return `# Reserved SUCCESS at byte ${error.offset}; the leaf can pass without executing.\nRAW ${hex(bytes)};`;
+        return `# Reserved SUCCESS at byte ${error.offset}; the leaf can pass without executing.\nRAW! ${hex(bytes)};`;
     }
     return lines.join("\n");
 }
@@ -1191,7 +1191,7 @@ function assembleDeque(records, lineBytes, mapBytes) {
 }
 
 function encodeDeque(records, lineBytes, mapBytes) {
-    if (records[0].op === "RAW") return assembleBody(records, lineBytes);
+    if (records[0].op === "RAW!") return assembleBody(records, lineBytes);
     const directory = [], routines = [], bodies = [], cursorBanks = [];
     const banks = records.filter(record => memoryDeclarations.includes(record.op));
     const hasBudget = records[0].op === "BUDGET";
@@ -1324,7 +1324,7 @@ function labelSlices(bytes, lines, statements, slices) {
     for (const {line, after, name} of blocks.sort((a, b) => a.line - b.line)) {
         const indent = labeled[line].match(/^ */)[0];
         for (let i = line; i < after; i++) labeled[i] = "  " + labeled[i];
-        labeled[line] = `${indent}CODEBLOCK ${name} {\n` + labeled[line];
+        labeled[line] = `${indent}CODEBLOCK! ${name} {\n` + labeled[line];
         labeled[after - 1] += `\n${indent}}`;
     }
     const source = labeled.join("\n");
@@ -1391,7 +1391,7 @@ function disassembleDeque(bytes, sourceAt = null) {
             if (checking || !(error instanceof Reserved)) throw error;
             // A routine marker stops the whole scan. Later bodies may be arbitrary bytes.
             return `# SUCCESS in routine f${id} at byte ${error.offset}
-RAW ${hex(bytes)};`;
+RAW! ${hex(bytes)};`;
         }
         lines.push("}");
     }
@@ -1405,7 +1405,7 @@ RAW ${hex(bytes)};`;
         if (checking || !(error instanceof Reserved)) throw error;
         // Preserve the whole main, as the marker may occur inside a counted body.
         lines.length = mainLine;
-        return lines.join("\n") + `\n  RAW ${hex(bytes.subarray(start))}; # SUCCESS at byte ${error.offset}\n}`;
+        return lines.join("\n") + `\n  RAW! ${hex(bytes.subarray(start))}; # SUCCESS at byte ${error.offset}\n}`;
     }
     if (checking) return context.data;
     lines.push("}");

@@ -134,7 +134,7 @@ EMBEDDED_EXAMPLES = [
     ("deadcode", "aa", "1 · Store a second check", "Step through the program to see why the witness needs only aa. Try appending bb."),
     ("deadcode-active", "aabb", "2 · Activate the second check", "The same five bytes now run in ELSE. Remove bb from the witness and run again."),
     ("deadcode-switch", "aa", "3 · Build the successor", "Step past JOIN and compare r5 with the bytes of the active program."),
-    ("data-opaque", "", "4 · Read opaque bytes", "The byte f0 normally signals SUCCESS. Watch SLICE copy it from DATA into r1."),
+    ("data-opaque", "", "4 · Read opaque bytes", "The byte f0 normally signals SUCCESS. Watch SLICE copy it from DATA! into r1."),
     ("deadcode-scanned", "aa", "5 · Toggle a scanned branch", 'Change IF z"" to IF b1 and the witness to aabb. Only one program byte changes.'),
 ]
 
@@ -183,7 +183,7 @@ def build(directory):
                dict(id="hashlock", group="Getting started", doc="web/editor/reference", kind="local",
                     label="SHA-256 hashlock", description="A three-instruction program that checks the hash of seven bytes."),
                dict(id="unroll", group="Getting started", doc="web/editor/reference", kind="local", regscriptOnly=True,
-                    label="Unroll 10,000 additions", description="Sum the first 10,000 odd numbers. Open Bytecode to see how UNROLL expands this short source beyond 128 KiB.")]
+                    label="Unroll 10,000 additions", description="Sum the first 10,000 odd numbers. Open Bytecode to see how UNROLL! expands this short source beyond 128 KiB.")]
     for group, documents in GROUPS:
         if group == "Transaction introspection":
             for key, stream, label, description in EMBEDDED_EXAMPLES:

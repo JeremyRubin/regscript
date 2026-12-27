@@ -21,7 +21,7 @@ test("published signature programs round-trip through named assembly", async () 
         const json = JSON.parse(await readFile(path, "utf8"));
         const hex = (branch ? json[branch] : json).program_hex;
         const source = decode(hex);
-        assert.doesNotMatch(source, /RAW/);
+        assert.doesNotMatch(source, /RAW!/);
         assert.equal(hex.length / 2, size);
         assert.equal(encode(source), hex);
     }
@@ -62,7 +62,7 @@ test("accidental success markers and malformed assembly get source line diagnost
         ["TRUTH r0 r1;", 1], ["READ r15 4;", 1], ["VERIFY r0 r1;", 1], ["VERIFY_EQUAL stack z0;", 1],
         ["READ r0 5;\nSHA256 r1 r0;", 2], ["CONST r0 0xf;", 1],
         ["LOADCURVE 2;", 1], ["TIMELOCK RESERVED1 b0;", 1], ["MOVE r0 i;", 1],
-        ["REPEAT(0..=256) {\n}", 1], ["IF r0 {\nRAW 0x00;", 1],
+        ["REPEAT(0..=256) {\n}", 1], ["IF r0 {\nRAW! 0x00;", 1],
         ["IF b1 {\n} ELSE {\n} ELSE {\n}", 3], ["REPEAT(0..=2) {\n}", 2]
     ]) assert.throws(() => assemble(source, flat), e => e instanceof AssemblyError && e.line === line, source);
     assert.throws(() => decode("b0"), /Truncated/);
@@ -70,21 +70,21 @@ test("accidental success markers and malformed assembly get source line diagnost
     assert.throws(() => decode("b014110104f0"), /Truncated/);
     for (const bytes of ["f0ab", "b00310", "bf03", "b113", "b02300fd2c01", "b014110101f0b0", "b01ef0"]) {
         const source = decode(bytes);
-        assert.match(source, /RAW/);
+        assert.match(source, /RAW!/);
         assert.equal(encode(source), bytes);
     }
 });
 
 test("byte offsets map to original source lines through both arms and counted loops", () => {
     const source = ["# program", "", "IF b1 {", "  REPEAT(0..=3) {", "    READ r1 7;", "  }",
-        "} ELSE {", "  # alternate", "  RAW 0x0001d200;", "}", "MOVE r0 b0;", "# done"].join("\r\n");
+        "} ELSE {", "  # alternate", "  RAW! 0x0001d200;", "}", "MOVE r0 b0;", "# done"].join("\r\n");
     const {bytes, sourceLineAt} = assembleWithMap(source, flat);
     assert.deepEqual(bytes, assemble(source, flat));
     const expected = [3, 3, 3, 3, 3, 4, 4, 4, 5, 5, 9, 9, 9, 9, 11, 11, 11];
     assert.deepEqual(Array.from(bytes, (_, i) => sourceLineAt(i)), expected);
     for (const invalid of [-1, bytes.length, bytes.length + 1, null, undefined, 1.5])
         assert.equal(sourceLineAt(invalid), null);
-    assert.equal(assembleWithMap("# empty\nRAW 0x;", flat).sourceLineAt(0), null);
+    assert.equal(assembleWithMap("# empty\nRAW! 0x;", flat).sourceLineAt(0), null);
 });
 
 test("REPEAT stores the inclusive last ordinal", () => {
@@ -97,7 +97,7 @@ test("REPEAT stores the inclusive last ordinal", () => {
 
 test("source mapping includes extended IF lengths and skips zero-byte source lines", () => {
     const yes = "00".repeat(253);
-    const source = ["IF r1 {", "RAW 0x" + yes + ";", "} ELSE {", "RAW 0x;", "MOVE r0 b0;", "}", "READ r0 16;"].join("\n");
+    const source = ["IF r1 {", "RAW! 0x" + yes + ";", "} ELSE {", "RAW! 0x;", "MOVE r0 b0;", "}", "READ r0 16;"].join("\n");
     const {bytes, sourceLineAt} = assembleWithMap(source, flat);
     assert.deepEqual(bytes, assemble(source, flat));
     assert.deepEqual([0, 6, 7, 259, 260, 261, 262, 263, 264, 265].map(sourceLineAt),
@@ -178,7 +178,7 @@ test("deque directory, routine and selector diagnostics retain line and byte con
         ["MAIN {\nSLICE BITS r0 m0[0] 0 4 PAD 1; }", 2],
         ["MAIN {\nBREAD stack b0 0; }", 2], ["MAIN {\nBREAD r0 b0 i+4; }", 2],
         ["MAIN {\nMOVE r0 m8[0]; }", 2], ["MAIN {\nMOVE r0 m0[6]; }", 2],
-        ["RAW 0x01;\nMAIN {}", 2]
+        ["RAW! 0x01;\nMAIN {}", 2]
     ]) assert.throws(() => assemble(source, deque), e => e instanceof AssemblyError && e.line === line, source);
     for (const [hex, reason] of [
         ["80800000", /Nonminimal ULEB128/], ["088000", /Nonminimal ULEB128/],
@@ -214,18 +214,18 @@ test("unassigned policy bytes terminate the scan in either main or a routine", (
     }
 });
 
-test("final assembly checks RAW, skipped code and unused routines for scan failures and SUCCESS", () => {
-    assert.throws(() => assembleWithMap("# invalid directory\nRAW 0x80;"), /Line 2:.*Truncated/);
-    assert.deepEqual([...assemble("RAW 0x005211;")], [0, 0x52, 0x11]);
+test("final assembly checks RAW!, skipped code and unused routines for scan failures and SUCCESS", () => {
+    assert.throws(() => assembleWithMap("# invalid directory\nRAW! 0x80;"), /Line 2:.*Truncated/);
+    assert.deepEqual([...assemble("RAW! 0x005211;")], [0, 0x52, 0x11]);
     for (const hex of ["005f", "0830b0150053110101f0ff", "08205c005220", "1020005c015220",
         "1020205c0152115220", "08305d00ff5220", "08205d00"]) {
         const source = disassemble(Buffer.from(hex, "hex"));
         assert.match(source, /SUCCESS/);
         assert.throws(() => assemble(source), /SUCCESS/);
     }
-    assert.throws(() => assemble("MAIN { IF b0 { RAW 0x5f; } }"), /SUCCESS/);
-    assert.throws(() => assemble("MAIN { RAW 0x5c; RAW 0x00; }"), /undeclared routine/);
-    assert.throws(() => assemble("ROUTINE f0() RETURNS () { RAW 0x5e00; } MAIN {}"), /RESTORE/);
+    assert.throws(() => assemble("MAIN { IF b0 { RAW! 0x5f; } }"), /SUCCESS/);
+    assert.throws(() => assemble("MAIN { RAW! 0x5c; RAW! 0x00; }"), /undeclared routine/);
+    assert.throws(() => assemble("ROUTINE f0() RETURNS () { RAW! 0x5e00; } MAIN {}"), /RESTORE/);
     assert.throws(() => disassemble(Buffer.from("08415c000001f0", "hex")), /Truncated/);
 });
 
@@ -366,13 +366,13 @@ test("routine descriptors require canonical prefix counts and sparse masks", () 
         assert.deepEqual(assemble(disassemble(wire)), wire);
     }
     for (const desc of ["2f0e", "2ff00300", "2ff00080", "2ff00000"])
-        assert.throws(() => assemble(`RAW 0x08${desc}5211;`), AssemblyError);
+        assert.throws(() => assemble(`RAW! 0x08${desc}5211;`), AssemblyError);
 });
 
-test("BATCH fits at full loop depth and CODEBLOCK includes the terminator", () => {
+test("BATCH fits at full loop depth and CODEBLOCK! includes the terminator", () => {
     const source = `ROUTINE f0() RETURNS () { MOVE r0 i; } MAIN {
         REPEAT(0..=1) { REPEAT(0..=1) { REPEAT(0..=1) { REPEAT(0..=1) {
-            CODEBLOCK @batch { BATCH { CALL f0 EXEC CLOBBER; } }
+            CODEBLOCK! @batch { BATCH { CALL f0 EXEC CLOBBER; } }
         } } } }
         SLICE BYTES r1 PROGRAM @batch;
     }`;
@@ -478,7 +478,7 @@ test("packed digit counts, reduction flags and product destinations round-trip",
         const wire = assemble(`MAIN { ${body}; }`);
         assert.equal(Buffer.from(wire).toString("hex"), "00" + hex);
         const text = disassemble(wire);
-        assert.doesNotMatch(text, /RAW/);
+        assert.doesNotMatch(text, /RAW!/);
         assert.deepEqual(assemble(text), wire);
     }
     assert.match(disassemble(Buffer.from("00a0000030", "hex")), /SUCCESS/);
@@ -528,8 +528,8 @@ test("published program labels resolve inside skipped blocks", async () => {
     const examples = Array.from(draft.matchAll(/^```text\n([\s\S]*?)^```/gm), m => m[1])
         .filter(body => /\bMAIN\s*\{/.test(body));
     assert.ok(examples.some(body => body.includes("AS @text")));
-    assert.ok(examples.some(body => body.includes("DATA @fragment")));
-    assert.ok(examples.some(body => body.includes("DEADCODE @check")));
+    assert.ok(examples.some(body => body.includes("DATA! @fragment")));
+    assert.ok(examples.some(body => body.includes("DEADCODE! @check")));
     for (const source of examples) {
         const bytes = assemble(source);
         assert.deepEqual(assemble(disassemble(bytes)), bytes);
@@ -538,27 +538,27 @@ test("published program labels resolve inside skipped blocks", async () => {
     }
 });
 
-test("DATA labels only the opaque payload and maps the expansion to one statement", () => {
+test("DATA! labels only the opaque payload and maps the expansion to one statement", () => {
     const source = `MAIN {
   SLICE BYTES r1 PROGRAM @part;
-  DATA @part 0xf05211;
+  DATA! @part 0xf05211;
   VERIFY_EQUAL r1 0xf05211;
 }`;
     const {bytes, sourceAt} = assembleWithMap(source);
     assert.equal(Buffer.from(bytes).toString("hex"), "00318f0b03532005002003f05211c183f05211");
-    assert.deepEqual(bytes, assemble(source.replace("DATA @part 0xf05211;", 'IF z"" { CONST r0 0xf05211 AS @part; }')));
+    assert.deepEqual(bytes, assemble(source.replace("DATA! @part 0xf05211;", 'IF z"" { CONST r0 0xf05211 AS @part; }')));
     for (const offset of [5, 9, 11, 13]) {
         const statement = sourceAt(offset);
-        assert.equal(source.slice(statement.from, statement.to), "DATA @part 0xf05211;");
+        assert.equal(source.slice(statement.from, statement.to), "DATA! @part 0xf05211;");
     }
     assert.equal(sourceAt(14).line, 4);
-    assert.throws(() => assemble('MAIN { IF z"" { RAW 0xf0; } }'), /SUCCESS/);
-    assert.deepEqual(assemble("MAIN { DATA @empty 0x; }"), assemble('MAIN { IF z"" { CONST r0 0x; } }'));
+    assert.throws(() => assemble('MAIN { IF z"" { RAW! 0xf0; } }'), /SUCCESS/);
+    assert.deepEqual(assemble("MAIN { DATA! @empty 0x; }"), assemble('MAIN { IF z"" { CONST r0 0x; } }'));
 });
 
-test("DATA can exceed one value and round-trips through chunked PROGRAM slices", () => {
+test("DATA! can exceed one value and round-trips through chunked PROGRAM slices", () => {
     const payload = "f0".repeat(520) + "ff";
-    const src = `ROUTINE f0() RETURNS () { DATA @body 0x${payload}; }
+    const src = `ROUTINE f0() RETURNS () { DATA! @body 0x${payload}; }
 MAIN {
   SLICE BYTES r1 PROGRAM @body[..520];
   SLICE BYTES r2 PROGRAM @body[520..];
@@ -574,8 +574,8 @@ MAIN {
     assert.throws(() => assemble("CONST r0 0x" + payload + ";", flat), /520/);
 });
 
-test("DEADCODE assembles instructions inside DATA and preserves their source positions", () => {
-    const block = `DEADCODE @check {
+test("DEADCODE! assembles instructions inside DATA! and preserves their source positions", () => {
+    const block = `DEADCODE! @check {
     READ r1 1;
     VERIFY_EQUAL r1 0xbb;
   }`;
@@ -584,56 +584,56 @@ test("DEADCODE assembles instructions inside DATA and preserves their source pos
   ${block}
 }`;
     const {bytes, sourceLineAt} = assembleWithMap(source);
-    assert.deepEqual(bytes, assemble(source.replace(block, "DATA @check 0x0101c181bb;")));
+    assert.deepEqual(bytes, assemble(source.replace(block, "DATA! @check 0x0101c181bb;")));
     assert.deepEqual([5, 10, 11, 13].map(sourceLineAt), [3, 3, 4, 5]);
     const text = disassemble(bytes);
-    assert.match(text, /PROGRAM @data_1;\n  DATA @data_1 0x0101c181bb;/);
+    assert.match(text, /PROGRAM @data_1;\n  DATA! @data_1 0x0101c181bb;/);
     assert.deepEqual(assemble(text), bytes);
 });
 
-test("DEADCODE uses the surrounding layout and checks code before embedding it", () => {
+test("DEADCODE! uses the surrounding layout and checks code before embedding it", () => {
     const source = `ROUTINE f0() RETURNS () { VERIFY b1; }
 MAIN {
-  DEADCODE @body { CALL f0 EXEC CLOBBER; SLICE BYTES r1 PROGRAM @late; }
+  DEADCODE! @body { CALL f0 EXEC CLOBBER; SLICE BYTES r1 PROGRAM @late; }
   CONST r0 0x${"ab".repeat(255)};
   CONST r2 0xff AS @late;
   SLICE BYTES r3 PROGRAM @body;
 }`;
     const bytes = assemble(source);
     const text = disassemble(bytes);
-    assert.match(text, /DATA @data_1 0x5c00/);
+    assert.match(text, /DATA! @data_1 0x5c00/);
     assert.deepEqual(assemble(text), bytes);
-    for (const body of ["DEADCODE @a {}", "DEADCODE @a { RAW 0xf0; }",
-        "DEADCODE @a { RAW 0x53; }", "DEADCODE @a { DATA @a 0x; }",
-        "DEADCODE @a { VERIFY b1; } ELSE {}", "BATCH { DEADCODE @a { VERIFY b1; } }"])
+    for (const body of ["DEADCODE! @a {}", "DEADCODE! @a { RAW! 0xf0; }",
+        "DEADCODE! @a { RAW! 0x53; }", "DEADCODE! @a { DATA! @a 0x; }",
+        "DEADCODE! @a { VERIFY b1; } ELSE {}", "BATCH { DEADCODE! @a { VERIFY b1; } }"])
         assert.throws(() => assemble(`MAIN { ${body} }`), AssemblyError);
-    assert.throws(() => assemble("ROUTINE f0() RETURNS () { DEADCODE @a { CALL f0 EXEC CLOBBER; } } MAIN {}"), /SUCCESS/);
+    assert.throws(() => assemble("ROUTINE f0() RETURNS () { DEADCODE! @a { CALL f0 EXEC CLOBBER; } } MAIN {}"), /SUCCESS/);
 });
 
-test("only the exact skipped literal wrapper disassembles as DATA", () => {
+test("only the exact skipped literal wrapper disassembles as DATA!", () => {
     for (const body of ['IF z"" { CONST r1 0x01; }', 'IF z"" { SPECSTR r0 0; }',
         'IF b1 { CONST r0 0x; }', 'IF z"" { CONST r0 0x; VERIFY b1; }',
         'IF z"" { CONST r0 0x; } ELSE { VERIFY b1; }']) {
         const bytes = assemble(`MAIN { ${body} }`);
         const text = disassemble(bytes);
-        assert.doesNotMatch(text, /DATA/);
+        assert.doesNotMatch(text, /DATA!/);
         assert.deepEqual(assemble(text), bytes);
     }
-    const bytes = assemble('MAIN { DATA @x 0x; IF z"" { CONST r0 0xf0; } }');
-    assert.equal(disassemble(bytes), "MAIN {\n  DATA @data_1 0x;\n  DATA @data_2 0xf0;\n}");
+    const bytes = assemble('MAIN { DATA! @x 0x; IF z"" { CONST r0 0xf0; } }');
+    assert.equal(disassemble(bytes), "MAIN {\n  DATA! @data_1 0x;\n  DATA! @data_2 0xf0;\n}");
 });
 
 test("embedded previews preserve exact bytes and leave opaque payloads alone", () => {
-    const source = "MAIN { DATA @check 0x0101c181bb; DATA @raw 0xf05211; }";
+    const source = "MAIN { DATA! @check 0x0101c181bb; DATA! @raw 0xf05211; }";
     const {bytes, embedded} = assembleWithMap(source);
     const view = embedded[0].asCode();
-    assert.equal(view, "DEADCODE @check {\n  READ r1 1;\n  VERIFY_EQUAL r1 0xbb;\n}");
-    assert.deepEqual(assemble(source.replace("DATA @check 0x0101c181bb;", view)), bytes);
+    assert.equal(view, "DEADCODE! @check {\n  READ r1 1;\n  VERIFY_EQUAL r1 0xbb;\n}");
+    assert.deepEqual(assemble(source.replace("DATA! @check 0x0101c181bb;", view)), bytes);
     assert.equal(embedded[1].asCode(), null);
     assert.deepEqual(bytes, assemble(source));
     // Empty, truncated, reserved timelock, undeclared bank and missing loop ordinal.
     for (const data of ["", "53", "5a80", "b061", "b01530"])
-        assert.equal(assembleWithMap(`MAIN { DATA @raw 0x${data}; }`).embedded[0].asCode(), null);
+        assert.equal(assembleWithMap(`MAIN { DATA! @raw 0x${data}; }`).embedded[0].asCode(), null);
 });
 
 test("previews honor enclosing calls, cursors, loop ordinals and numeric offsets", () => {
@@ -641,7 +641,7 @@ test("previews honor enclosing calls, cursors, loop ordinals and numeric offsets
 ROUTINE f0(r0) RETURNS () { VERIFY r0; }
 MAIN {
   REPEAT(0..=1) {
-    DEADCODE @part {
+    DEADCODE! @part {
       MOVE r1 i;
       CALL f0 ARGS c0+=1 RESTORE;
       SLICE BYTES r2 PROGRAM @part[..1];
@@ -653,25 +653,25 @@ MAIN {
     const view = asCode();
     assert.ok(view.includes("CALL f0 ARGS c0+=1 RESTORE;"));
     assert.ok(view.includes(`SLICE BYTES r2 PROGRAM ${start} 1;`));
-    assert.deepEqual(assemble(source.replace(/DEADCODE[^}]+}/, view)), bytes);
-    const call = "DATA @call 0x5c00;";
+    assert.deepEqual(assemble(source.replace(/DEADCODE![^}]+}/, view)), bytes);
+    const call = "DATA! @call 0x5c00;";
     const contexts = assembleWithMap(`ROUTINE f0() RETURNS () { ${call} } MAIN { ${call.replace("@call", "@other")} }`);
     assert.equal(contexts.embedded[0].asCode(), null);
     assert.match(contexts.embedded[1].asCode(), /CALL f0 EXEC CLOBBER;/);
 });
 
-test("DATA follows label, conditional depth and enclosing body limits", () => {
-    for (const body of ["DATA @a;", "DATA a 0x;", "DATA @a 0xf;", "DATA @a 0x 0x;",
-        "DATA @a 0x; CONST r0 0x AS @a;", "BATCH { DATA @a 0x; }",
-        `REPEAT(0..=0) { DATA @a 0x${"00".repeat(250)}; }`])
+test("DATA! follows label, conditional depth and enclosing body limits", () => {
+    for (const body of ["DATA! @a;", "DATA! a 0x;", "DATA! @a 0xf;", "DATA! @a 0x 0x;",
+        "DATA! @a 0x; CONST r0 0x AS @a;", "BATCH { DATA! @a 0x; }",
+        `REPEAT(0..=0) { DATA! @a 0x${"00".repeat(250)}; }`])
         assert.throws(() => assemble(`MAIN { ${body} }`), AssemblyError);
-    const nested = n => 'MAIN { ' + 'IF b1 { '.repeat(n) + 'DATA @a 0x;' + ' }'.repeat(n + 1);
+    const nested = n => 'MAIN { ' + 'IF b1 { '.repeat(n) + 'DATA! @a 0x;' + ' }'.repeat(n + 1);
     assert.doesNotThrow(() => assemble(nested(31)));
     assert.throws(() => assemble(nested(32)), /32 IF/);
 });
 
-test("a successor can expose DATA as code without moving the payload", () => {
-    const embedded = assemble("MAIN { DATA @part 0x21012a; }");
+test("a successor can expose DATA! as code without moving the payload", () => {
+    const embedded = assemble("MAIN { DATA! @part 0x21012a; }");
     const active = assemble('MAIN { IF z"" { CONST r0 0x; } ELSE { CONST r1 0x2a; } }');
     assert.equal(Buffer.from(embedded).toString("hex"), "0053200500200321012a");
     assert.equal(Buffer.from(active).toString("hex"), "0053200203200021012a");
@@ -679,8 +679,8 @@ test("a successor can expose DATA as code without moving the payload", () => {
     // The original arm grows to a three- or five-byte length before the literal does.
     for (const [size, skip] of [[250, 0], [252, 2], [254, 2], [65530, 2], [65532, 4], [65536, 4]]) {
         const payload = "5211".repeat(size / 2); // VERIFY b1
-        const data = assemble(`MAIN { DATA @part 0x${payload}; }`);
-        const next = assemble(`MAIN { IF z"" { CONST r0 0x${"00".repeat(skip)}; } ELSE { RAW 0x${payload}; } }`);
+        const data = assemble(`MAIN { DATA! @part 0x${payload}; }`);
+        const next = assemble(`MAIN { IF z"" { CONST r0 0x${"00".repeat(skip)}; } ELSE { RAW! 0x${payload}; } }`);
         assert.equal(data.length, next.length);
         assert.deepEqual(next.subarray(-size), data.subarray(-size));
     }
@@ -753,8 +753,8 @@ test("a numeric forward reference may be the only byte-preserving spelling", () 
 
 test("nested code blocks name encoded statements while the debugger maps their instructions", () => {
     const source = `ROUTINE f0() RETURNS () {
-  CODEBLOCK @outer {
-    CODEBLOCK @head { READ r0 1; }
+  CODEBLOCK! @outer {
+    CODEBLOCK! @head { READ r0 1; }
     IF b1 { CONST r0 0x010203 AS @data; } ELSE { READ r1 2; }
   }
 }
@@ -790,7 +790,7 @@ test("large code blocks can be read in bounded pieces across instructions", () =
     const bytes = assemble(`MAIN {
       SLICE BYTES r1 PROGRAM @large[..520];
       SLICE BYTES r2 PROGRAM @large[520..];
-      CODEBLOCK @large { CONST r0 0x${data}; }
+      CODEBLOCK! @large { CONST r0 0x${data}; }
     }`);
     assert.deepEqual(bytes, assemble(`MAIN {
       SLICE BYTES r1 PROGRAM 13 520;
@@ -798,7 +798,7 @@ test("large code blocks can be read in bounded pieces across instructions", () =
       CONST r0 0x${data};
     }`));
     const source = disassemble(bytes);
-    assert.match(source, /CODEBLOCK @label_1/);
+    assert.match(source, /CODEBLOCK! @label_1/);
     assert.match(source, /PROGRAM @label_1\[0\.\.520\];/);
     assert.match(source, /PROGRAM @label_1\[520\.\.524\];/);
     assert.deepEqual(assemble(source), bytes);
@@ -809,28 +809,28 @@ test("inferred widths converge even when a slice includes itself and grows the d
     // The initially four-byte reference grows f0 from 7 to 9 bytes.
     // Its wider directory moves @all by one and the reference adds two bytes to @all.
     const bytes = assemble(`ROUTINE f0() RETURNS () {
-      CODEBLOCK @all { SLICE BYTES r0 PROGRAM @late; CONST r0 0x${fill}; }
+      CODEBLOCK! @all { SLICE BYTES r0 PROGRAM @late; CONST r0 0x${fill}; }
     } MAIN {
-      CODEBLOCK @late { CONST r1 0x${"cd".repeat(254)}; }
+      CODEBLOCK! @late { CONST r1 0x${"cd".repeat(254)}; }
       SLICE BYTES r2 PROGRAM @all;
     }`);
     assert.deepEqual(bytes, assemble(`ROUTINE f0() RETURNS () {
       SLICE BYTES r0 PROGRAM 12 258; CONST r0 0x${fill};
     } MAIN { CONST r1 0x${"cd".repeat(254)}; SLICE BYTES r2 PROGRAM 3 9; }`));
-    assert.deepEqual(assemble("MAIN { CODEBLOCK @self { SLICE BYTES r0 PROGRAM @self; } }"),
+    assert.deepEqual(assemble("MAIN { CODEBLOCK! @self { SLICE BYTES r0 PROGRAM @self; } }"),
         Uint8Array.of(0, 0x30, 0x8f, 1, 4));
 });
 
 test("code block definitions and relative slices reject ambiguous or invalid spans", () => {
     for (const statement of [
-        "CODEBLOCK @a {}", "CODEBLOCK @bad-name { READ r0 1; }", "CODEBLOCK @a { RAW 0x; }",
-        "CODEBLOCK @a { CONST r0 0x12 AS @a; }", "CODEBLOCK @a { CODEBLOCK @a { READ r0 1; } }",
-        "SLICE BYTES r0 PROGRAM @missing;", "BATCH { CODEBLOCK @a { CALL f0 EXEC CLOBBER; } }",
-        "CODEBLOCK @big { CONST r0 0x" + "ab".repeat(520) + "; } SLICE BYTES r1 PROGRAM @big;"
+        "CODEBLOCK! @a {}", "CODEBLOCK! @bad-name { READ r0 1; }", "CODEBLOCK! @a { RAW! 0x; }",
+        "CODEBLOCK! @a { CONST r0 0x12 AS @a; }", "CODEBLOCK! @a { CODEBLOCK! @a { READ r0 1; } }",
+        "SLICE BYTES r0 PROGRAM @missing;", "BATCH { CODEBLOCK! @a { CALL f0 EXEC CLOBBER; } }",
+        "CODEBLOCK! @big { CONST r0 0x" + "ab".repeat(520) + "; } SLICE BYTES r1 PROGRAM @big;"
     ]) assert.throws(() => assemble(`MAIN { ${statement} }`), AssemblyError);
     for (const expression of ["@a[1..1]", "@a[2..1]", "@a[1..3]", "@a[1..2] 1", "@a[1]",
         "@a[-1..]", "@a 3", "@a.start", "@a.size 1", "@a @missing.length", "@a 1 PAD 1"])
-        assert.throws(() => assemble(`MAIN { CODEBLOCK @a { READ r0 1; }\nSLICE BYTES r1 PROGRAM ${expression}; }`),
+        assert.throws(() => assemble(`MAIN { CODEBLOCK! @a { READ r0 1; }\nSLICE BYTES r1 PROGRAM ${expression}; }`),
             error => error instanceof AssemblyError && error.line === 2);
 });
 
@@ -845,7 +845,7 @@ test("overlapping program reads share a block of complete statements", () => {
 }`);
     const source = disassemble(bytes);
     assert.equal(source, `MAIN {
-  CODEBLOCK @label_1 {
+  CODEBLOCK! @label_1 {
     READ r0 1;
     READ r1 2;
     READ r2 3;
@@ -859,9 +859,9 @@ test("overlapping program reads share a block of complete statements", () => {
 
 test("disassembly wraps the entire IF for a read spanning both arms", () => {
     const source = `MAIN {
-  CODEBLOCK @label_2 {
+  CODEBLOCK! @label_2 {
     IF b1 {
-      CODEBLOCK @label_1 {
+      CODEBLOCK! @label_1 {
         READ r0 32;
       }
     } ELSE {
@@ -910,9 +910,9 @@ test("a read inside a wide slice survives a shorter candidate losing the target 
     assert.deepEqual(assemble(source), bytes);
 });
 
-test("UNROLL reloads an eight-byte word even when the body overwrites it", () => {
+test("UNROLL! reloads an eight-byte word even when the body overwrites it", () => {
     const source = `MAIN {
-  UNROLL r0 IN 1..9 STEP 3 {
+  UNROLL! r0 IN 1..9 STEP 3 {
     ADD r0 r0 b1;
   }
 }`;
@@ -926,22 +926,22 @@ test("UNROLL reloads an eight-byte word even when the body overwrites it", () =>
         const op = sourceAt(base + 10);
         assert.equal(source.slice(op.from, op.to), "ADD r0 r0 b1;");
     }
-    assert.deepEqual(assemble("MAIN { UNROLL r14 IN 0xfffffffffffffffe..18446744073709551616 {} }"),
+    assert.deepEqual(assemble("MAIN { UNROLL! r14 IN 0xfffffffffffffffe..18446744073709551616 {} }"),
         assemble("MAIN { CONST r14 0xfffffffffffffffe; CONST r14 0xffffffffffffffff; }"));
 });
 
-test("UNROLL preserves runtime ordinals, enclosing lengths and labels", () => {
+test("UNROLL! preserves runtime ordinals, enclosing lengths and labels", () => {
     const expanded = assembleWithMap(`ROUTINE f0() RETURNS () {
   REPEAT(0..=2) {
-    UNROLL r1 IN 0..2 {
-      UNROLL r2 IN 0..2 {
+    UNROLL! r1 IN 0..2 {
+      UNROLL! r2 IN 0..2 {
         ADD r3 r2 i;
       }
     }
   }
 }
 MAIN {
-  CODEBLOCK @span { UNROLL r0 IN 0..3 { SLICE BYTES r1 PROGRAM @after; } }
+  CODEBLOCK! @span { UNROLL! r0 IN 0..3 { SLICE BYTES r1 PROGRAM @after; } }
   SLICE BYTES r2 PROGRAM @span;
   CONST r4 0xab AS @after;
 }`);
@@ -950,7 +950,7 @@ MAIN {
   REPEAT(0..=2) { CONST r1 0x0000000000000000; ${inner} CONST r1 0x0000000000000001; ${inner} }
 }
 MAIN {
-  CODEBLOCK @span {
+  CODEBLOCK! @span {
     ${[0, 1, 2].map(i => `CONST r0 0x000000000000000${i}; SLICE BYTES r1 PROGRAM @after;`).join("\n")}
   }
   SLICE BYTES r2 PROGRAM @span;
@@ -962,21 +962,21 @@ MAIN {
     assert.deepEqual(assemble(disassemble(expanded.bytes)), expanded.bytes);
 });
 
-test("UNROLL enforces expanded limits and never creates a runtime ordinal", () => {
+test("UNROLL! enforces expanded limits and never creates a runtime ordinal", () => {
     for (const header of ["r15 IN 0..1", "r1 IN 0..=2", "r1 IN 2..2", "r1 IN 3..2", "r1 IN 0..4 STEP 0",
         "r1 IN 0..4 STEP -1", "r1 IN 0..18446744073709551617", "r1 IN 0..2 STEP 18446744073709551616"])
-        assert.throws(() => assemble(`MAIN { UNROLL ${header} {} }`), AssemblyError);
-    assert.throws(() => assemble("UNROLL r0 IN 0..2 {}", flat), AssemblyError);
-    assert.throws(() => assemble("MAIN { UNROLL r0 IN 0..2 { MOVE r1 i; } }"), /ordinal/);
-    assert.throws(() => assemble("MAIN { UNROLL r0 IN 0..2 { DATA @a 0xaa; } }"), /labels outside/);
-    assert.throws(() => assemble("MAIN { UNROLL r0 IN 0..18446744073709551616 {} }"), /4,000,000/);
-    assert.throws(() => assemble("MAIN { REPEAT(0..=1) { UNROLL r0 IN 0..26 {} } }"), /255/);
-    assert.throws(() => assemble("MAIN { BATCH { UNROLL r0 IN 0..2 {} } }"), /Only CALL/);
+        assert.throws(() => assemble(`MAIN { UNROLL! ${header} {} }`), AssemblyError);
+    assert.throws(() => assemble("UNROLL! r0 IN 0..2 {}", flat), AssemblyError);
+    assert.throws(() => assemble("MAIN { UNROLL! r0 IN 0..2 { MOVE r1 i; } }"), /ordinal/);
+    assert.throws(() => assemble("MAIN { UNROLL! r0 IN 0..2 { DATA! @a 0xaa; } }"), /labels outside/);
+    assert.throws(() => assemble("MAIN { UNROLL! r0 IN 0..18446744073709551616 {} }"), /4,000,000/);
+    assert.throws(() => assemble("MAIN { REPEAT(0..=1) { UNROLL! r0 IN 0..26 {} } }"), /255/);
+    assert.throws(() => assemble("MAIN { BATCH { UNROLL! r0 IN 0..2 {} } }"), /Only CALL/);
 });
 
 test("disassembly folds complete equal bodies and keeps every CODEPOSITION", () => {
     const source = `MAIN {
-  UNROLL r2 IN 1..8 STEP 3 {
+  UNROLL! r2 IN 1..8 STEP 3 {
     IF r2 {
       SIGHASH r0 DEFAULT|CODEPOSITION;
     }
@@ -986,21 +986,21 @@ test("disassembly folds complete equal bodies and keeps every CODEPOSITION", () 
     const bytes = assemble(source);
     assert.equal(disassemble(bytes), source);
     const plain = disassemble(bytes, 0xda, {foldUnrolls:false});
-    assert.doesNotMatch(plain, /UNROLL/);
+    assert.doesNotMatch(plain, /UNROLL!/);
     const positions = assembleWithMap(plain);
     assert.deepEqual(positions.bytes, bytes);
     const sites = Array.from(bytes.keys()).filter(i => bytes[i] === 0xd0);
     assert.equal(new Set(sites.map(positions.sourceLineAt)).size, 3);
     const changed = assemble(plain.replace("ADD r2 r2 b1;", "ADD r2 r2 b2;"));
-    assert.doesNotMatch(disassemble(changed), /UNROLL/);
+    assert.doesNotMatch(disassemble(changed), /UNROLL!/);
 });
 
 test("folding respects branch boundaries and the last unsigned word", () => {
-    const arm = "UNROLL r0 IN 0..2 { ADD r1 r1 r0; }";
+    const arm = "UNROLL! r0 IN 0..2 { ADD r1 r1 r0; }";
     const split = assemble(`MAIN { IF b1 { ${arm} } ELSE { ${arm} } }`);
-    assert.doesNotMatch(disassemble(split), /UNROLL/);
-    const high = assemble("MAIN { UNROLL r0 IN 0xfffffffffffffffd..0x10000000000000000 { VERIFY r0; } }");
+    assert.doesNotMatch(disassemble(split), /UNROLL!/);
+    const high = assemble("MAIN { UNROLL! r0 IN 0xfffffffffffffffd..0x10000000000000000 { VERIFY r0; } }");
     const source = disassemble(high);
-    assert.match(source, /UNROLL r0 IN 18446744073709551613\.\.18446744073709551616/);
+    assert.match(source, /UNROLL! r0 IN 18446744073709551613\.\.18446744073709551616/);
     assert.deepEqual(assemble(source), high);
 });

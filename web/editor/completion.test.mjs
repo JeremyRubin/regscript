@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {assemble, instructionNames} from "./assembly.mjs";
 import {completionAt, insertionKey, instructionHelp, instructionTemplate, nextHole} from "./completion.mjs";
+import {directives} from "./syntax.mjs";
 
 function context(line) {
   const pos = line.indexOf("¦");
@@ -18,6 +19,20 @@ test("instruction names and help agree with the assembler", () => {
   assert.match(model.options[0].detail, /SHA-256/);
   assert.match(instructionHelp("  timelock abs_height r4 # why"), /height/);
   assert.equal(instructionHelp("constructor"), "");
+});
+
+test("directives keep their bang in completion, help and templates", () => {
+  const options = words(context("MAIN { ¦"));
+  for (const name of directives) {
+    assert.ok(options.includes(name));
+    assert.ok(instructionHelp(name));
+    assert.equal(instructionHelp(name.slice(0, -1)), "");
+    assert.ok(instructionTemplate(name).startsWith(name + " "));
+  }
+  assert.deepEqual(words(context("raw¦")), ["RAW!"]);
+  assert.equal(instructionTemplate("RAW!"), "RAW! ‹hex:hex›;");
+  assert.equal(context("MAIN { DATA @payload ¦"), null);
+  assert.deepEqual(words(context("MAIN { SLICE BYTES r0 PROGRAM @¦; DATA @ignored 0xff; }")), []);
 });
 
 test("the entire token is replaced; whitespace, commas and inline comments stay intact", () => {
@@ -57,21 +72,21 @@ test("structured instructions and the ordinal reflect enclosing blocks", () => {
   assert.deepEqual(words(context("REPEAT(0..=2){ SLICE bytes¦")), ["bytes", "bytes[i]"]);
 });
 
-test("UNROLL suggests an assembly-time range and inherits any runtime ordinal", () => {
-  assert.deepEqual(words(context("MAIN { unr¦")), ["UNROLL"]);
-  assert.deepEqual(words(context("ROUTINE f0() RETURNS () { IF b1 { unr¦")), ["UNROLL"]);
+test("UNROLL! suggests an assembly-time range and inherits any runtime ordinal", () => {
+  assert.deepEqual(words(context("MAIN { unr¦")), ["UNROLL!"]);
+  assert.deepEqual(words(context("ROUTINE f0() RETURNS () { IF b1 { unr¦")), ["UNROLL!"]);
   assert.deepEqual(words(context("MAIN { BATCH { unr¦")), []);
   assert.deepEqual(words(context("unr¦")), []);
-  assert.deepEqual(words(context("MAIN { UNROLL r0 IN 0..4 { dat¦")), []);
-  assert.deepEqual(words(context("MAIN { UNROLL r0 IN 0..4 { codeb¦")), []);
-  assert.match(instructionHelp("UNROLL"), /eight-byte big-endian word/);
-  assert.equal(instructionTemplate("UNROLL"), "UNROLL ‹index:reg› IN 0..‹end:uint64› { }");
-  assert.deepEqual(words(context("MAIN { UNROLL r14¦")), ["r14"]);
-  assert.deepEqual(words(context("MAIN { UNROLL r0 i¦")), ["IN"]);
-  assert.match(context("MAIN { UNROLL r0 IN 0..12¦").hint, /end is excluded/);
-  assert.deepEqual(words(context("MAIN { UNROLL r0 IN 0..12 st¦")), ["STEP"]);
-  assert.match(context("MAIN { UNROLL r0 IN 0..12 STEP ¦").hint, /defaults to 1/);
-  const body = "UNROLL r0 IN 0..12 STEP 3 { ADD r1 r0 i¦";
+  assert.deepEqual(words(context("MAIN { UNROLL! r0 IN 0..4 { dat¦")), []);
+  assert.deepEqual(words(context("MAIN { UNROLL! r0 IN 0..4 { codeb¦")), []);
+  assert.match(instructionHelp("UNROLL!"), /eight-byte big-endian word/);
+  assert.equal(instructionTemplate("UNROLL!"), "UNROLL! ‹index:reg› IN 0..‹end:uint64› { }");
+  assert.deepEqual(words(context("MAIN { UNROLL! r14¦")), ["r14"]);
+  assert.deepEqual(words(context("MAIN { UNROLL! r0 i¦")), ["IN"]);
+  assert.match(context("MAIN { UNROLL! r0 IN 0..12¦").hint, /end is excluded/);
+  assert.deepEqual(words(context("MAIN { UNROLL! r0 IN 0..12 st¦")), ["STEP"]);
+  assert.match(context("MAIN { UNROLL! r0 IN 0..12 STEP ¦").hint, /defaults to 1/);
+  const body = "UNROLL! r0 IN 0..12 STEP 3 { ADD r1 r0 i¦";
   assert.deepEqual(words(context("MAIN { " + body)), []);
   assert.deepEqual(words(context("MAIN { REPEAT(0..=1) { " + body)), ["i"]);
 });
@@ -87,7 +102,7 @@ test("Tab keeps native focus navigation when the list is dismissed, empty, or Sh
 });
 
 test("deque completion follows the directory, section and inherited ordinal", () => {
-  assert.deepEqual(completionAt("", 0, 0xda).options.map(x => x.word), ["EMPTY", "FILL", "BUDGET", "ROUTINE", "MAIN", "RAW"]);
+  assert.deepEqual(completionAt("", 0, 0xda).options.map(x => x.word), ["EMPTY", "FILL", "BUDGET", "ROUTINE", "MAIN", "RAW!"]);
   assert.deepEqual(words(context("brea¦")), []);
   assert.deepEqual(words(context("EMPTY u64 m0[6]; EMPTY u8 m¦")), ["m1[1]"]);
   assert.deepEqual(words(context("EMPTY u64 m0[6]; ROUTINE ¦")), ["f0"]);
@@ -125,41 +140,41 @@ test("operand hints distinguish slice destinations and memory region operands", 
 });
 
 test("code block suggestions follow statement scope and named PROGRAM slices", () => {
-  assert.equal(instructionTemplate("CODEBLOCK"), "CODEBLOCK ‹name:@label› { }");
-  assert.deepEqual(words(context("MAIN { CODEBLOCK @outer { codeb¦")), ["CODEBLOCK"]);
-  assert.deepEqual(words(context("ROUTINE f0() RETURNS () { codeb¦")), ["CODEBLOCK"]);
+  assert.equal(instructionTemplate("CODEBLOCK!"), "CODEBLOCK! ‹name:@label› { }");
+  assert.deepEqual(words(context("MAIN { CODEBLOCK! @outer { codeb¦")), ["CODEBLOCK!"]);
+  assert.deepEqual(words(context("ROUTINE f0() RETURNS () { codeb¦")), ["CODEBLOCK!"]);
   assert.deepEqual(words(context("MAIN { BATCH { codeb¦")), []);
   assert.deepEqual(words(context("codeb¦")), []);
   assert.deepEqual(words(context("MAIN { SLICE bits r0 pro¦")), []);
   assert.deepEqual(words(context("MAIN { SLICE bytes r0 pro¦")), ["PROGRAM"]);
-  const src = "MAIN { CODEBLOCK @Body { CONST r0 0x01 AS @data; } # CODEBLOCK @ignored\nSLICE BYTES r1 PROGRAM ";
-  assert.deepEqual(words(context(src + "@¦; CODEBLOCK @body { READ r2 1; } }")), ["@Body", "@data", "@body"]);
+  const src = "MAIN { CODEBLOCK! @Body { CONST r0 0x01 AS @data; } # CODEBLOCK! @ignored\nSLICE BYTES r1 PROGRAM ";
+  assert.deepEqual(words(context(src + "@¦; CODEBLOCK! @body { READ r2 1; } }")), ["@Body", "@data", "@body"]);
   assert.deepEqual(words(context(src + "@Body.¦")), ["@Body.start", "@Body.end", "@Body.length"]);
   assert.deepEqual(words(context(src + "0 @d¦")), ["@data.length"]);
   assert.equal(context(src + "@Body[1..] ¦"), null);
   assert.equal(context(src + "0 4 ¦"), null);
 });
 
-test("DATA completion names a literal payload for forward PROGRAM references", () => {
-  assert.deepEqual(words(context("MAIN { dat¦")), ["DATA"]);
-  assert.deepEqual(words(context("ROUTINE f0() RETURNS () { dat¦")), ["DATA"]);
+test("DATA! completion names a literal payload for forward PROGRAM references", () => {
+  assert.deepEqual(words(context("MAIN { dat¦")), ["DATA!"]);
+  assert.deepEqual(words(context("ROUTINE f0() RETURNS () { dat¦")), ["DATA!"]);
   assert.deepEqual(words(context("MAIN { BATCH { dat¦")), []);
   assert.deepEqual(words(context("dat¦")), []);
-  assert.equal(instructionTemplate("DATA"), "DATA ‹name:@label› ‹payload:hex›;");
-  assert.match(context("MAIN { DATA @payload 0x¦").hint, /empty payload/);
-  const src = "MAIN { SLICE BYTES r0 PROGRAM @¦; DATA @Blob 0xff; # DATA @ignored\n}";
+  assert.equal(instructionTemplate("DATA!"), "DATA! ‹name:@label› ‹payload:hex›;");
+  assert.match(context("MAIN { DATA! @payload 0x¦").hint, /empty payload/);
+  const src = "MAIN { SLICE BYTES r0 PROGRAM @¦; DATA! @Blob 0xff; # DATA! @ignored\n}";
   assert.deepEqual(words(context(src)), ["@Blob"]);
 });
 
-test("DEADCODE offers a named block and exposes its payload to PROGRAM slices", () => {
-  assert.deepEqual(words(context("MAIN { dead¦")), ["DEADCODE"]);
-  assert.deepEqual(words(context("ROUTINE f0() RETURNS () { dead¦")), ["DEADCODE"]);
+test("DEADCODE! offers a named block and exposes its payload to PROGRAM slices", () => {
+  assert.deepEqual(words(context("MAIN { dead¦")), ["DEADCODE!"]);
+  assert.deepEqual(words(context("ROUTINE f0() RETURNS () { dead¦")), ["DEADCODE!"]);
   assert.deepEqual(words(context("MAIN { BATCH { dead¦")), []);
   assert.deepEqual(words(context("dead¦")), []);
-  assert.equal(instructionTemplate("DEADCODE"), "DEADCODE ‹name:@label› { }");
-  assert.equal(context("MAIN { DEADCODE @¦").signature, "DEADCODE @name { ... }");
-  assert.match(instructionHelp("DEADCODE @check {"), /DATA payload/);
-  const src = "MAIN { SLICE BYTES r0 PROGRAM @¦; DEADCODE @check { READ r1 1; } }";
+  assert.equal(instructionTemplate("DEADCODE!"), "DEADCODE! ‹name:@label› { }");
+  assert.equal(context("MAIN { DEADCODE! @¦").signature, "DEADCODE! @name { ... }");
+  assert.match(instructionHelp("DEADCODE! @check {"), /DATA! payload/);
+  const src = "MAIN { SLICE BYTES r0 PROGRAM @¦; DEADCODE! @check { READ r1 1; } }";
   assert.deepEqual(words(context(src)), ["@check"]);
 });
 

@@ -75,9 +75,9 @@ assert.ok(runner.run({program: assemble(hashlock.assembly, hashlock.leafVersion)
 
 const unroll = await readFixture("unroll");
 const expanded = assemble(unroll.assembly, unroll.leafVersion);
-assert.ok(expanded.length > 128 * 1024, "the UNROLL example crosses the resident program limit");
+assert.ok(expanded.length > 128 * 1024, "the UNROLL! example crosses the resident program limit");
 const compact = disassemble(expanded, unroll.leafVersion);
-assert.match(compact, /UNROLL r0 IN 1\.\.20000 STEP 2/);
+assert.match(compact, /UNROLL! r0 IN 1\.\.20000 STEP 2/);
 assert.deepEqual(assemble(compact, unroll.leafVersion), expanded);
 const sum = runner.debug({program: expanded, stream: hex(unroll.streamHex), leafVersion: unroll.leafVersion}, "end");
 assert.equal(sum.state, "accepted");
@@ -85,7 +85,7 @@ assert.equal(sum.registers[1], "0000000005f5e100", "the first 10,000 odd numbers
 
 function checkNamedAssembly(name, program, leafVersion) {
   const source = disassemble(program, leafVersion);
-  assert.doesNotMatch(source, /\bRAW\b/, name + " has a named instruction for every opcode");
+  assert.doesNotMatch(source, /\bRAW!/, name + " has a named instruction for every opcode");
   assert.deepEqual(assemble(source, leafVersion), program, name + " disassembly round-trip");
 }
 
@@ -187,7 +187,7 @@ for (const {id} of scan) {
   const program = hex(programHex);
   let source;
   try { source = disassemble(program, leafVersion); }
-  catch { source = "RAW 0x" + programHex + ";"; }
+  catch { source = "RAW! 0x" + programHex + ";"; }
   if (expectedState === "accepted") assert.deepEqual(assemble(source, leafVersion), program, id);
   if (expectedState === "reserved") assert.throws(() => assemble(source, leafVersion), /SUCCESS/, id);
   const input = {program, stream:hex(streamHex), leafVersion};
@@ -261,7 +261,7 @@ assert.ok(copied.ok && !copied.successMarker);
 assert.equal(copied.dispatches, 3);
 
 const block = assemble(`MAIN {
-  IF z"" { CODEBLOCK @data { CONST r0 0x616263 AS @text; } }
+  IF z"" { CODEBLOCK! @data { CONST r0 0x616263 AS @text; } }
   SLICE BYTES r1 PROGRAM @text;
   SLICE BYTES r2 PROGRAM @data[..2];
   VERIFY_EQUAL r1 0x616263;

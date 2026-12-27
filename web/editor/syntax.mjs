@@ -6,8 +6,9 @@ export class AssemblyError extends Error {
     }
 }
 
-const blocks = new Set(["MAIN", "ROUTINE", "REPEAT", "UNROLL", "IF", "ELSE", "BATCH", "CODEBLOCK", "DEADCODE"]);
+const blocks = new Set(["MAIN", "ROUTINE", "REPEAT", "UNROLL!", "IF", "ELSE", "BATCH", "CODEBLOCK!", "DEADCODE!"]);
 const sections = new Set(["MAIN", "ROUTINE"]);
+export const directives = ["CODEBLOCK!", "DEADCODE!", "DATA!", "UNROLL!", "RAW!"];
 export const memoryDeclarations = ["EMPTY", "FILL"];
 
 // Keep compound operands together while allowing whitespace around punctuation.
@@ -23,10 +24,10 @@ function unrollRange(args, line) {
     if (!/^r(?:[0-9]|1[0-4])$/i.test(reg) || keyword?.toUpperCase() !== "IN" ||
         !(args.length === 3 || (args.length === 5 && by.toUpperCase() === "STEP")) ||
         rest.length || ![lo, hi, stride].every(n => number.test(n)))
-        throw new AssemblyError(line, "Use UNROLL r0 IN 0..12 STEP 3 { ... }. STEP is optional.");
+        throw new AssemblyError(line, "Use UNROLL! r0 IN 0..12 STEP 3 { ... }. STEP is optional.");
     const first = BigInt(lo), end = BigInt(hi), step = BigInt(stride);
     if (first >= end || end > 2n ** 64n || !step || step >= 2n ** 64n)
-        throw new AssemblyError(line, "UNROLL needs an increasing word range and a positive 64-bit step.");
+        throw new AssemblyError(line, "UNROLL! needs an increasing word range and a positive 64-bit step.");
     return {reg, first, step, count:Number(1n + (end - first - 1n) / step)};
 }
 
@@ -50,13 +51,13 @@ export function parseAssembly(text, deque) {
             const open = stack.pop();
             if (!open) fail("Unexpected '}'.", line);
             closed = open.op;
-            if (closed === "CODEBLOCK" || closed === "DEADCODE") {
+            if (closed === "CODEBLOCK!" || closed === "DEADCODE!") {
                 if (open.first === records.length) fail(`A ${closed} must contain statements.`, open.line);
                 const first = records[open.first];
                 (first.codeBlocks ??= []).push({name:open.name, end:records.length, line:open.line});
-                if (closed === "CODEBLOCK") continue;
+                if (closed === "CODEBLOCK!") continue;
             }
-            if (closed === "UNROLL") records.push({op:"}", args:[], line, copies:open.unroll.count - 1});
+            if (closed === "UNROLL!") records.push({op:"}", args:[], line, copies:open.unroll.count - 1});
             else if (!sections.has(closed)) records.push({op: "}", args: [], line});
             continue;
         }
@@ -67,9 +68,11 @@ export function parseAssembly(text, deque) {
         }
         const statement = words.join(" ");
         words = [];
-        const head = /^(\w+)\b(.*)$/.exec(statement);
+        const head = /^(\w+!?)(.*)$/.exec(statement);
         if (!head) fail("Expected a statement.", statement ? start : line);
         const op = head[1].toUpperCase();
+        if (directives.includes(op + "!")) fail(`Use ${op}! for this assembler directive.`);
+        if (op.endsWith("!") && !directives.includes(op)) fail(`Unknown assembler directive ${op}.`);
         const declaration = memoryDeclarations.includes(op) && /\s+CURSORS\s*\(([^()]*)\)$/i.exec(head[2]);
         const body = declaration ? head[2].slice(0, declaration.index) : head[2];
         let args = operands(body);
@@ -103,14 +106,14 @@ export function parseAssembly(text, deque) {
             args = target ? [decl[1], target] : [decl[1]];
         }
         if (!alias && blocks.has(op) !== (token === "{")) fail(`Expected '${blocks.has(op) ? "{" : ";"}' after ${op}.`);
-        if ((op === "CODEBLOCK" || op === "DEADCODE" || op === "DATA" ||
+        if ((op === "CODEBLOCK!" || op === "DEADCODE!" || op === "DATA!" ||
              (op === "CONST" && args[2]?.toUpperCase() === "AS")) && stack.some(frame => frame.unroll))
-            fail("Define labels outside UNROLL so each label names a unique byte range.");
-        if (op === "CODEBLOCK" || op === "DEADCODE") {
+            fail("Define labels outside UNROLL! so each label names a unique byte range.");
+        if (op === "CODEBLOCK!" || op === "DEADCODE!") {
             if (!deque || !stack.length || stack.at(-1).op === "BATCH" || args.length !== 1)
                 fail(`Use ${op} @name { ... } around statements in a routine or MAIN.`);
-            // The DEADCODE prefix belongs to the source statement, outside its label.
-            if (op === "DEADCODE") records.push({op, args:[], name:args[0], line:start, from, to:match.index + 1});
+            // The DEADCODE! prefix belongs to the source statement, outside its label.
+            if (op === "DEADCODE!") records.push({op, args:[], name:args[0], line:start, from, to:match.index + 1});
             stack.push({op, name:args[0], line:start, first:records.length});
             closed = "";
             continue;
@@ -158,19 +161,19 @@ export function parseAssembly(text, deque) {
                 budget = true;
             }
         } else if (deque && !stack.length) {
-            if (op !== "RAW" || records.length) fail("Expected a declaration or MAIN { ... }.");
+            if (op !== "RAW!" || records.length) fail("Expected a declaration or MAIN { ... }.");
             raw = true;
         }
         closed = "";
         const record = {op, args, line: start, from, to: match.index + 1};
-        if (op === "UNROLL") {
-            if (!deque) fail("UNROLL requires a deque leaf.");
+        if (op === "UNROLL!") {
+            if (!deque) fail("UNROLL! requires a deque leaf.");
             record.unroll = unrollRange(args, start);
             record.args = [];
         }
-        if (op === "DATA") {
+        if (op === "DATA!") {
             if (!deque || args.length !== 2 || !args[0].startsWith("@"))
-                fail("Use DATA @name 0x...; in a routine or MAIN.");
+                fail("Use DATA! @name 0x...; in a routine or MAIN.");
             // Both instructions map to the directive. Use the normal IF depth,
             // body length and CONST payload label rules.
             records.push({...record, op:"IF", args:['z""']},

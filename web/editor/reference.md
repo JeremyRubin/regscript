@@ -311,7 +311,7 @@ because `c1` kept age 1. The two visits leave the trace
 | `mN[A]` | Read age `A` from region `mN`. Choose `N` from 0–7 and `A` from 0–5. Age 0 is the newest. |
 | `mN[i]`, `mN[oldest+i]` | In memory regions 0–7, read `i` positions from the newest or oldest live entry, respectively. |
 | `pop(m0):N` | Consume the newest `N` entries from `m0`, in order from oldest to newest. |
-| `0x…` | Literal bytes for `CONST`, `DATA` and `VERIFY_EQUAL`. `0x` is empty. |
+| `0x…` | Literal bytes for `CONST`, `DATA!` and `VERIFY_EQUAL`. `0x` is empty. |
 | `#` | Comment through the end of the line. |
 
 Use `BREAD` for a higher region number or an older entry. For
@@ -344,8 +344,7 @@ from memory region 0.
 | Operation | Assembly |
 | --- | --- |
 | Stream reads | `READ dst n`, `ARG dst` (CompactSize-prefixed bytes), `LOAD32 dst` (four little-endian bytes), `LOADCOMPACT dst` (CompactSize integer) |
-| Constants, copies | `CONST dst 0x… [AS @name]`, `DATA @name 0x…`, `MOVE dst src`, `SPECSTR dst id` |
-| Embedded instructions | `DEADCODE @name { … }` assembles the enclosed statements as a `DATA` payload. |
+| Constants, copies | `CONST dst 0x… [AS @name]`, `MOVE dst src`, `SPECSTR dst id` |
 | Hash or concatenate a vector | `HASH dst digestBytes [segments…]`, `JOIN dst [segments…]` |
 | Field extraction | `SLICE unit dst src start length [PAD resultBytes]`. Load a memory source into a register with `BREAD` first. |
 | Field composition | `JOIN_BITS dst high low shift outBytes` with a shift of 0–64 bits and an output of 1–8 bytes. |
@@ -388,10 +387,29 @@ The names `TapLeaf`, `TapBranch`, `TapSighash`, `TapTweak`,
 tag digests. `SLH128sPurePrefix` supplies the literal prefix for pure
 SLH-DSA. Unassigned numeric IDs trigger `SUCCESS` during the scan.
 
+### Assembler directives
+
+A trailing `!` tells the assembler to name or generate program bytes.
+The verifier sees only the resulting bytes. Instructions such as
+`REPEAT` and declarations such as `BUDGET`, `EMPTY`, `FILL` and
+`ROUTINE` keep their plain names. Use `#` for comments.
+
+| Directive | What the assembler does |
+| --- | --- |
+| `CODEBLOCK! @name { … }` | Name the encoded bytes of complete statements. |
+| `DATA! @name 0x…;` | Embed literal bytes in a skipped `CONST`. |
+| `DEADCODE! @name { … }` | Assemble the statements and embed the result as a `DATA!` payload. |
+| `UNROLL! r0 IN 0..12 STEP 3 { … }` | [Load `r0` and repeat the body](#unroll-a-range-at-assembly-time) for 0, 3, 6 and 9. |
+| `RAW! 0x…;` | [Insert the supplied bytes](#raw-bytes) directly. |
+
+The first three directives are part of the
+[RegScript assembly grammar](../../register-script.md#assembly).
+`UNROLL!` and `RAW!` are playground extensions.
+
 ### Program labels and embedded bytes
 
 Use `AS @name` to name a literal payload or
-[`CODEBLOCK`](../../register-script.md#op-codeblock "Name the program bytes of the enclosed statements.")
+[`CODEBLOCK!`](../../register-script.md#op-codeblock "Name the program bytes of the enclosed statements.")
 to name a run of complete statements. Labels are case-sensitive and
 take no space in the program. In this example,
 [`IF`](../../register-script.md#op-if "Execute the body when the condition is nonzero.")
@@ -402,7 +420,7 @@ can still read its bytes.
 ```regscript
 MAIN {
   IF z"" {
-    CODEBLOCK @data { CONST r0 0x616263 AS @text; }
+    CODEBLOCK! @data { CONST r0 0x616263 AS @text; }
   }
   SLICE BYTES r1 PROGRAM @text;
   SLICE BYTES r2 PROGRAM @data[..2];
@@ -426,21 +444,21 @@ instruction can use a relative range within the block. Directory
 reads and slices spanning bodies stay numeric, as do any references
 whose generated labels would change the program bytes.
 
-Use [`DATA`](../../register-script.md#embedding-data) to embed bytes
+Use [`DATA!`](../../register-script.md#embedding-data) to embed bytes
 that may have no meaning as instructions in the current program.
-`DATA @part 0x21012a;` expands to
+`DATA! @part 0x21012a;` expands to
 `IF z"" { CONST r0 0x21012a AS @part; }`. Only the three payload
 bytes belong to `@part`. A skipped literal can exceed 520 bytes.
 Executing a `CONST` that large fails.
 
 When you know the instructions you want to embed, write
-`DEADCODE @part { CONST r1 0x2a; }` for the same bytes. The assembler
+`DEADCODE! @part { CONST r1 0x2a; }` for the same bytes. The assembler
 checks the body using the surrounding declarations. The scan skips it
 along with the rest of the literal payload. A disassembler sees only
-the bytes and prints `DATA` with a generated name.
+the bytes and prints `DATA!` with a generated name.
 
 In the playground, expand **View embedded bytes as code** below the
-editor. It shows a possible `DEADCODE` spelling only when the
+editor. It shows a possible `DEADCODE!` spelling only when the
 instructions reassemble to exactly the same bytes in this context.
 The preview leaves the source, witness and execution unchanged.
 
@@ -472,7 +490,7 @@ In [5. Toggle a scanned branch](../playground.html?example=deadcode-scanned),
 the same check sits inside an ordinary `IF`. Change `IF z""` to `IF b1`
 and set the witness to `aabb`. Only the selector byte changes, from
 `20` to `11`. Both arms are always scanned.
-For a `DATA` or `DEADCODE` payload, changing the selector alone would
+For a `DATA!` or `DEADCODE!` payload, changing the selector alone would
 execute the `CONST`. The second example changes the lengths instead.
 
 For any payload size, check the width of the original true arm's
@@ -484,7 +502,7 @@ offset without executing any padding. Check the successor for
 its scan can interpret the payload as instructions.
 
 In [6. Quine: recreate the output](../playground.html?example=quine),
-`CODEBLOCK @quine` spans all of `MAIN`. The slice starts at byte zero
+`CODEBLOCK! @quine` spans all of `MAIN`. The slice starts at byte zero
 and ends at `@quine.end`, so `r8` receives the complete authenticated
 program, including the `SLICE` instruction itself. `SPECSTR TapLeaf`
 helps hash those bytes into the leaf committed by a depth-zero P2MR
@@ -497,7 +515,7 @@ each time; the example has no authorization or withdrawal path. Select
 
 The [vault successor example](../playground.html?example=introspection-vault-quine)
 uses the same program reads to build a delayed withdrawal leaf from
-instructions that the trigger executes and others stored in `DEADCODE`.
+instructions that the trigger executes and others stored in `DEADCODE!`.
 
 ### Slice widths, paths and signature hashes
 
@@ -547,21 +565,21 @@ nest, with at most four enclosing loops and 32 enclosing conditionals.
 
 [Run 10,000 additions](../playground.html?example=unroll) in the playground.
 The first 10,000 odd numbers add up to 100,000,000. Select **Debug script**
-to see the generated `CONST` on the highlighted `UNROLL` line. Watch
+to see the generated `CONST` on the highlighted `UNROLL!` line. Watch
 `r0` take the values 1, 3, 5 and so on. Choose **Finish** to check
 the sum in `r1`.
 
 ```text
 MAIN {
   ADD r1 b0 b0;
-  UNROLL r0 IN 1..20000 STEP 2 {
+  UNROLL! r0 IN 1..20000 STEP 2 {
     ADD r1 r1 r0;
   }
   VERIFY_EQUAL r1 0x0000000005f5e100;
 }
 ```
 
-`UNROLL` is an assembler directive. It emits one copy of the body per
+`UNROLL!` is an assembler directive. It emits one copy of the body per
 value, starting at the lower bound and stopping **before** the upper
 bound. The range must be nonempty. `STEP` defaults to one and must be
 positive. Each value must fit an unsigned 64-bit word.
@@ -570,7 +588,7 @@ The first copy starts with `CONST r0 0x0000000000000001;` and the
 second starts with `CONST r0 0x0000000000000003;`. The body may
 overwrite `r0`. After the final copy the register keeps whatever
 the last body left in it. An enclosing `REPEAT` still supplies `i`.
-Define labels outside `UNROLL` so each names a unique byte range.
+Define labels outside `UNROLL!` so each names a unique byte range.
 
 Each copy here costs ten bytes for `CONST` and four for `ADD`. With
 the directory, initial zero and final check the program is 140,015
@@ -586,11 +604,11 @@ stay expanded.
 
 ### Raw bytes
 
-The playground provides `RAW 0x…;` as a tool outside the RegScript
+The playground provides `RAW! 0x…;` as a tool outside the RegScript
 grammar. It can insert a fragment or supply a whole encoded program.
 A reserved SUCCESS marker at an instruction boundary can authorize the
 whole leaf during the structural scan, even inside an unselected branch.
-The assembler checks the final bytes, including `RAW` fragments, and
+The assembler checks the final bytes, including `RAW!` fragments, and
 rejects scan failures and `SUCCESS` markers. It also rejects some
 encodings that pass the scan, such as an invalid scalar selector in
 a skipped branch. To inspect the effect of a marker, run an unedited

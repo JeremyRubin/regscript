@@ -81,7 +81,7 @@ function showEmbedded() {
     return;
   }
   el("embedded-code").textContent = embedded.map(({name, start, end, asCode}) => {
-    const data = `DATA ${name} 0x${hex(program.subarray(start, end))};`;
+    const data = `DATA! ${name} 0x${hex(program.subarray(start, end))};`;
     const code = asCode();
     return code ? `# ${data}\n${code}` : `${data}\n# Opaque bytes. No matching instruction sequence in this context.`;
   }).join("\n\n");
@@ -373,7 +373,7 @@ async function loadExample(id) {
       try { assembly = data.assembly ?? disassemble(bytes, exampleVersion(data)); }
       catch (error) {
         if (preset.kind !== "scan") throw error;
-        assembly = `RAW 0x${data.programHex};`;
+        assembly = `RAW! 0x${data.programHex};`;
       }
       data.assembly = `# ${preset.label}\n${assembly}`;
     }
