@@ -51,7 +51,8 @@ def convert (abi : ABI) (m : Memory) (t : Ty) : Cast → Value → Option Value
   | .unqual, .loc _ a => abi.load m a t
   | .integral, .num x => Value.num <$> Integer.cast t x
   | .truth, x => Value.bool <$> x.truth
-  | .nullPtr, .num 0 => some (.ptr none)
+  -- Clang can convert the null pointer constant (void *)0 again.
+  | .nullPtr, .num 0 | .nullPtr, .ptr none => some (.ptr none)
   | .array, .loc ty a => do
     let l ← abi.shape ty
     guard (m.range (some a) l.bytes l.align)

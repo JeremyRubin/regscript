@@ -872,6 +872,7 @@ theorem marker_eq (k : Nat) :
                 ("(x >> 1) & 0x55", "(x >> 1) & 0x54", "recovered"),
                 ("result += d * d", "result += d + d", "recovered"),
                 ("vdupq_n_u8(pivot)", "vdupq_n_u8(0)", "generated_source"))
+        subprocess.run(["lean", "tests/Entries.lean"], cwd=LEAN, env=env, check=True)
         check_access(root, env)
         check_ignored_read(root, env)
         # Reimport the edited byte helpers rather than reading the cached table.
