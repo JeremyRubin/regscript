@@ -1,5 +1,5 @@
 import {PAGE_BYTES} from "./editor/assembly.mjs";
-import {dependencies, SLOTS} from "./editor/schedule.mjs";
+import {bufferBefore, dependencies, SLOTS} from "./editor/schedule.mjs";
 
 const el = name => document.getElementById("schedule-" + name);
 const ROW_HEIGHT = 5;
@@ -54,6 +54,7 @@ export function attachScheduling(selectExample) {
   const panel = document.getElementById("scheduling");
   const arrival = el("arrival"), page = el("page"), button = el("try");
   let worker, program, sourceAt, original, trial, view;
+  let buffer, timeline = false;
   let follow = location.hash === "#scheduling";
 
   function clear() {
@@ -62,6 +63,7 @@ export function attachScheduling(selectExample) {
     panel.hidden = el("link").hidden = el("comparison").hidden = el("search").hidden = true;
     el("detail").hidden = button.hidden = el("views").hidden = true;
     button.disabled = false;
+    timeline = false;
   }
 
   function examples(items) {
@@ -142,9 +144,59 @@ export function attachScheduling(selectExample) {
     job.postMessage({program, sample, original:sample && !unchanged ? fixture.assembly : undefined});
   }
 
+  // Empty slots have no page number. An expired page is still in its
+  // slot until a replacement actually overwrites it.
+  const cells = Array.from({length:SLOTS}, () => {
+    const cell = document.createElement("button");
+    cell.type = "button";
+    cell.tabIndex = -1; // The number field also selects every page.
+    cell.onclick = () => { page.value = cell.value; inspect(); };
+    el("cells").append(cell);
+    return cell;
+  });
+
+  function drawBuffer(position, groups) {
+    buffer = bufferBefore(view.vm, view.matches, position);
+    const history = timeline || !buffer;
+    el("slots").hidden = history;
+    el("history").hidden = !history;
+    el("toggle").hidden = !buffer;
+    el("toggle").textContent = history ? "View memory slots" : "View page lifetimes";
+    el("at").textContent = history ? "Page lifetimes" : `64 slots before page ${position} loads`;
+    if (history) return;
+    const needs = [];
+    for (const [kind, pages] of Object.entries(groups))
+      for (const p of pages) needs[p] = kind;
+    for (const [index, p] of buffer.slots.entries()) {
+      const cell = cells[index];
+      cell.disabled = p === null;
+      cell.textContent = p ?? "–";
+      cell.value = p ?? "";
+      cell.className = needs[p] ?? "reusable";
+      cell.classList.toggle("target", index === buffer.target);
+      const status = {execution:"execution", matches:"Zstd", both:"execution and Zstd"}[needs[p]];
+      cell.title = p == null ? "Empty slot" : `Page ${p} · ${status ? "keep for " + status : "can be replaced"}`;
+    }
+  }
+
+  function reason(p, position) {
+    if (p > position) return `Page ${p} hasn’t loaded yet.`;
+    if (p === position) return `Page ${p} is arriving. It needs one slot of its own.`;
+    const read = view.vm[p] >= position, copy = view.matches[p] >= position;
+    if (read || copy) {
+      if (!read) return `Zstd copies bytes from page ${p} into page ${view.matches[p]}.`;
+      if (copy) return "Execution and decompression share this slot. Count it only once.";
+      return `The program ${view.answer === "no" ? "reads" : "can read"} page ${p} after loading page ${view.vm[p]}.`;
+    }
+    if (buffer && !buffer.slots.includes(p)) return `Page ${p} has already been replaced.`;
+    return `Page ${p} can go. Its last use was at page ${Math.max(view.vm[p], view.matches[p])}.`;
+  }
+
   function inspect(scroll = false) {
     const p = page.valueAsNumber;
     if (!view || !Number.isInteger(p) || p < 0 || p >= view.vm.length) return;
+    el("reason").textContent = reason(p, arrival.valueAsNumber);
+    for (const cell of cells) cell.classList.toggle("selected", cell.value === String(p));
     el("row").setAttribute("y", p);
     const container = el("plot").parentElement;
     const top = p * ROW_HEIGHT;
@@ -176,23 +228,27 @@ export function attachScheduling(selectExample) {
     const groups = dependencies(view.vm, view.matches, position);
     el("line").setAttribute("transform", `translate(${position} 0)`);
     el("position").textContent = position;
-    el("at").textContent = "At page " + position;
-    const total = 1 + groups.execution.length + groups.matches.length + groups.both.length;
-    for (const [kind, pages] of Object.entries({...groups, incoming:[position]})) {
-      if (kind !== "incoming") {
-        el(kind).textContent = pages.length;
-        const pick = el(kind + "-pick");
-        pick.disabled = !pages.length;
-        pick.onclick = () => {
-          page.value = pages.find(p => p > page.valueAsNumber) ?? pages[0];
-          inspect(true);
-        };
-      }
-      const bar = document.querySelector(".schedule-meter ." + kind);
-      bar.style.width = pages.length * 100 / Math.max(SLOTS, total) + "%";
+    el("prev").disabled = position === 0;
+    el("next").disabled = position === view.vm.length - 1;
+    const kept = groups.execution.length + groups.matches.length + groups.both.length;
+    for (const [kind, pages] of Object.entries(groups)) {
+      el(kind).textContent = pages.length;
+      const pick = el(kind + "-pick");
+      pick.disabled = !pages.length;
+      pick.onclick = () => {
+        page.value = pages.find(p => p > page.valueAsNumber) ?? pages[0];
+        inspect(true);
+      };
     }
-    el("count").textContent = `${total} / ${SLOTS} slots`;
-    el("count").classList.toggle("excess", total > SLOTS);
+    drawBuffer(position, groups);
+    const uncertain = view.answer === "uncertain";
+    el("count").textContent = `${kept} kept + 1 incoming = ${kept + 1} slots ${uncertain ? "possible" : "needed"}`;
+    const old = buffer?.slots[buffer.target];
+    el("outcome").dataset.state = !buffer || (kept >= SLOTS && uncertain) ? "possible" : kept >= SLOTS ? "full" : "fits";
+    el("move").textContent = !buffer ? `The plan stopped at page ${view.conflict}. Only the page requirements are shown.` :
+      kept >= SLOTS ? uncertain ? "All 64 earlier pages might still be needed." : `No slot is free for page ${position}.` :
+      old == null ? `Page ${position} goes into an empty slot.` : `Page ${position} can replace page ${old}.`;
+    inspect();
     return groups;
   }
 
@@ -214,8 +270,8 @@ export function attachScheduling(selectExample) {
     ].filter(Boolean).join(" ");
     drawLifetimes(info);
     arrival.max = page.max = info.vm.length - 1;
-    if (!switching) arrival.value = conflict ?? at;
-    el("jump").textContent = conflict == null ? "Peak" : "First conflict";
+    if (!switching) arrival.value = conflict ?? Math.max(SLOTS, at);
+    el("jump").textContent = conflict == null ? "Busiest page" : info.answer === "uncertain" ? "Possible conflict" : "First conflict";
     const groups = count();
     if (!switching) page.value = groups.matches.at(-1) ?? groups.execution.at(-1) ?? groups.both.at(-1) ?? 0;
     inspect(true);
@@ -252,6 +308,9 @@ export function attachScheduling(selectExample) {
   }
 
   el("link").onclick = () => { panel.open = true; };
+  el("toggle").onclick = () => { timeline = !timeline; count(); inspect(true); };
+  el("prev").onclick = () => { arrival.stepDown(); count(); };
+  el("next").onclick = () => { arrival.stepUp(); count(); };
   arrival.oninput = count;
   el("jump").onclick = () => { arrival.value = view.conflict ?? view.at; count(); };
   page.oninput = () => inspect(true);
