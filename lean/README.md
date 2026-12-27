@@ -284,11 +284,11 @@ The [mutation tests](check_source_changes.py) also change the generator
 and its tree projection together. Run `python3 -B check_source_changes.py`
 after the build to check the independent behavior proofs.
 
-`lake build` defaults to `RegScript.Release`. The older
-[`RegScript.lean`](RegScript.lean) imports fixtures for previous
-versions of the verifier, including the stack destination and policy
-scanners. Use the [matching historical checkout](#reproduce-the-previous-complete-c-source-theorem)
-to reproduce those comparisons.
+`lake build` and [the package import](RegScript.lean) select
+`RegScript.Release`. Earlier source comparisons and the old
+`RegScript.Tests` suite depend on retired instructions. Run them in
+the [matching historical checkout](#reproduce-the-previous-complete-c-source-theorem).
+The historical CI job uses that checkout's Lake targets and verifier.
 
 The two-instruction example reads seven bytes and checks that they spell
 `bitcoin`. It accepts with 995 of its 1,000 ticks left. Change one byte
