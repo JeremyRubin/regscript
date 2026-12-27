@@ -36,6 +36,7 @@ also checks every smaller compact presentation against its own funding.
 
 | Design question | Study |
 | --- | --- |
+| How much time does it take to run from 64 decoded pages? | [Opt-in P2 streaming verifier](p2-stream/README.md) |
 | Can a smaller register language define the opcode semantics? | [RegScript Base and C equivalence](regscript-base.md) |
 | Which primitives can express the complete FIPS verifier, and how large are the resulting spends? | [Opcode and program comparison](opcode-design-space.md) |
 | How small can the verifier get in compressed stack Script? | [Compact stack programs and signed transactions](compact-fips205.md) |

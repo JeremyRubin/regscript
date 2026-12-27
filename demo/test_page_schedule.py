@@ -5,11 +5,13 @@ import unittest
 
 from fips205_spend import make_p2mr_transaction
 from page_schedule import PAGE_BYTES, PagePlan, PageSchedule, fifo_schedule, schedule_size
-from program_schedule import analyze_schedule, analyze_zstd
+from program_alternatives import analyze_for_alternative
+from program_schedule import analyze_schedule, analyze_zstd, explain_stock
 from register_deque import BLOCK_COMPUTE_LIMIT, Routine, batch, call_routine, deque_program
-from register_encoding import branch, constant, program_slice
+from register_encoding import branch, constant, program_slice, verify_equal
 from register_validation import RegisterInput, verify_register_transaction
 from register_vm import DEQUE_LEAF_VERSION, PolicyOp, policy_arg, policy_op
+from schedule_report import report as schedule_report
 from script_vm import ScriptFailure
 
 
@@ -155,13 +157,17 @@ class ProgramScheduleTests(unittest.TestCase):
         code = _large(_CONDITION + branch(1, call_routine(0)))
         blocked = analyze_zstd(code, examples=(_spend(code, b"\x01x"),))
         self.assertLess(blocked.encoded_size, len(code))
+        self.assertIs(blocked.schedule.program, code)
         self.assertEqual(blocked.schedule.answer, "no")
         self.assertIsNone(blocked.item)
+        with self.assertRaisesRegex(ValueError, "no shared tape"):
+            blocked.schedule.checked_item(b"")
 
         # The default forward-only tape evicts page zero at page 64.
         code = _large(program_slice(0, 0, 1))
         good = analyze_zstd(code)
         self.assertEqual(good.schedule.scope, "execution and matches")
+        self.assertIs(good.schedule.program, code)
         self.assertEqual(good.encoded_size, len(good.item))
         self.assertEqual(decode_program(good.item, len(code)), code)
         self.assertGreaterEqual(execution_schedule(good.item, code).expiry[0], 64)
@@ -244,6 +250,9 @@ class ProgramScheduleTests(unittest.TestCase):
         main = b"".join(program_slice(0, i * PAGE_BYTES, 1) for i in range(63))
         code = _large(main)
         self.assert_covers(code, b"\x3f")
+        report = explain_stock(code, 64)
+        self.assertEqual(report[0].read.offset, 0)
+        self.assertEqual(report[0].read.slice_at, 64 * PAGE_BYTES + 3)
         match = PagePlan(len(code))
         match.check_match(64 * PAGE_BYTES, 4, PAGE_BYTES)
         result = analyze_schedule(code, match_expiry=match.expiry, examples=(_spend(code),))
@@ -276,6 +285,12 @@ class ProgramScheduleTests(unittest.TestCase):
                 self.assertIsNotNone(compact_zstd.encode(code, plan))
                 self.assertEqual([i for i in range(64) if plan.expiry[i] == 64],
                                  list(range(64 - match_pages, 64)))
+                report = explain_stock(code, 64)
+                self.assertEqual([p.page for p in report if p.match_until == 64],
+                                 list(range(64 - match_pages, 64)))
+                self.assertEqual([p.page for p in report if p.execution_until == 64],
+                                 list(range(routine_pages)))
+                self.assertEqual(report[0].read.call_at, 64 * PAGE_BYTES + 1)
 
                 result = analyze_zstd(code, examples=(raw,))
                 if routine_pages + match_pages == 63:
@@ -288,7 +303,10 @@ class ProgramScheduleTests(unittest.TestCase):
                     # The same spend fits with independent-page matches.
                     item = basic_zstd.encode_program(code, plan=trace)
                     self.assertIsNotNone(item)
-                    _trace(RegisterInput(raw.context, (b"", item, raw.witness[2])))
+                    alternative = analyze_for_alternative(result.schedule)
+                    self.assertIs(alternative.schedule.program, code)
+                    self.assertEqual(alternative.item, item)
+                    _trace(RegisterInput(raw.context, (b"", alternative.item, raw.witness[2])))
 
     def test_repeat_retains_one_extra_page_across_tiny_calls(self):
         # Each two-byte routine starts on its own page. Skip the intervening
@@ -308,7 +326,7 @@ class ProgramScheduleTests(unittest.TestCase):
 
     def test_forward_program_sweep_and_late_backward_reads(self):
         from hashlib import sha256
-        from register_encoding import hash_segments, verify_equal
+        from register_encoding import hash_segments
 
         # Chain 256 consecutive 512-byte slices, ending on page 64.
         # The loop and digest check stay in the first 512 bytes, outside
@@ -359,6 +377,92 @@ class ProgramScheduleTests(unittest.TestCase):
         result = analyze_schedule(code)
         self.assertEqual(result.answer, "uncertain")
         self.assertIn("events", result.reason)
+
+
+class AlternativeTests(unittest.TestCase):
+    @staticmethod
+    def batch_program(*, split=False, watch=False):
+        # The two-record batch ends on page 63. Its second call advances
+        # to page 64 and reads pages 0..62. Only ff pins the caller.
+        rng = random.Random(12)
+        first = constant(0, b"")
+        second = program_slice(0, 64 * PAGE_BYTES, 1)
+        second += b"".join(constant(0, rng.randbytes(508) if i < 32 else bytes(508)) for i in range(251))
+        second += constant(0, bytes(495))
+        calls = call_routine(0) + call_routine(1) if split else batch([(0, []), (1, [])])
+        prefix = b""
+        if watch:
+            # Only the second iteration reads the batch header. Both
+            # reads happen before the frontier reaches page 64.
+            body = program_slice(1, 64 * PAGE_BYTES - 5, 1, indexed=True)
+            prefix = bytes([0x50, 1, len(body)]) + body + verify_equal(1, b"\x5d")
+        main = constant(0, bytes(508)) * 3 + constant(0, bytes(504 - len(prefix))) + prefix + calls + first
+        return deque_program([], main, routines=[Routine(first), Routine(second)])
+
+    def test_verdict_and_alternative_are_independent(self):
+        program = self.batch_program()
+        pending = explain_stock(program, 64)
+        self.assertEqual(pending[-1].read.offset, 64 * PAGE_BYTES - 1)
+        self.assertIsNone(pending[-1].read.call_at)
+        raw = _spend(program)
+        expected = self.batch_program(split=True)
+        for examples, answer in [((), "uncertain"), ((raw,), "no")]:
+            original = analyze_zstd(program, examples=examples)
+            alternative = analyze_for_alternative(original.schedule)
+            self.assertEqual(original.schedule.answer, answer)
+            self.assertEqual(original.schedule.older, tuple(range(64)))
+            self.assertIsNone(original.item)
+            self.assertEqual(alternative.schedule.answer, "yes")
+            self.assertEqual(alternative.schedule.program, expected)
+            self.assertEqual(alternative.schedule.tape, b"\x3f")
+            rebuilt = _spend(expected)
+            _trace(RegisterInput(rebuilt.context, (b"", alternative.item, rebuilt.witness[2])))
+
+    def test_no_rewrite_for_observable_batch_or_no_candidate(self):
+        program = self.batch_program(watch=True)
+        # Splitting gives a different byte to an indexed PROGRAM slice.
+        _trace(_spend(program))
+        changed = self.batch_program(split=True, watch=True)
+        self.assertIsNotNone(analyze_zstd(changed).item)
+        with self.assertRaisesRegex(ScriptFailure, "equality"):
+            _trace(_spend(changed))
+        self.assertIsNone(analyze_for_alternative(analyze_zstd(program).schedule))
+        program = _large(call_routine(0))
+        for examples in [(), (_spend(program),)]:
+            result = analyze_schedule(program, examples=examples)
+            self.assertIsNone(analyze_for_alternative(result))
+        self.assertIsNone(analyze_for_alternative(analyze_schedule(b"\0")))
+
+    def test_move_independent_routine_and_retarget_call(self):
+        # A three-byte check straddles the boundary between pages 62
+        # and 63. The first routine already needs every preceding page.
+        rng = random.Random(12)
+        hot = b"".join(constant(0, rng.randbytes(508) if i < 32 else bytes(508)) for i in range(247))
+        hot += constant(0, bytes(497))
+        a = constant(0, bytes(508)) * 3
+        routines = [Routine(hot), Routine(a + constant(0, bytes(507))),
+                    Routine(verify_equal(1, b"X")), Routine(a + constant(0, bytes(506)))]
+        main = b"\x01\x01" + call_routine(0) + call_routine(2)
+        program = deque_program([], main, routines=routines)
+        result = analyze_schedule(program, examples=(_spend(program, b"X"),))
+        self.assertEqual(result.answer, "no")
+        hints = schedule_report(program, "suggest", explain=True)["hints"]
+        self.assertEqual(len(hints), 1)
+        hint = hints[0]
+        self.assertEqual((hint["page"], hint["length"]), (62, 3))
+        self.assertEqual(sorted(map(abs, hint["shifts"])), [1, 2])
+        for delta in hint["shifts"]:
+            start = hint["start"] + delta
+            self.assertEqual(start // PAGE_BYTES, (start + 2) // PAGE_BYTES)
+
+        alternative = analyze_for_alternative(result)
+        expected = deque_program([], b"\x01\x01" + call_routine(2) + call_routine(3),
+                                 routines=[routines[i] for i in (1, 3, 0, 2)])
+        self.assertEqual(alternative.schedule.program, expected)
+        rebuilt = _spend(expected, b"X")
+        _trace(RegisterInput(rebuilt.context, (b"X", alternative.item, rebuilt.witness[2])))
+        with self.assertRaisesRegex(ScriptFailure, "equality"):
+            _trace(RegisterInput(rebuilt.context, (b"Y", alternative.item, rebuilt.witness[2])))
 
 
 if __name__ == "__main__":

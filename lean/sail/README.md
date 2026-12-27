@@ -1,11 +1,11 @@
 # RV64 instruction checks against Sail
 
 Run `python3 lean/sail/check.py` from the repository root. This separate
-check needs Git, Python 3, Clang and the toolchain in
+check needs Git, Python 3.9 or later, Clang and the toolchain in
 [lean-toolchain](../lean-toolchain). The Clang frontend uses
 `REGSCRIPT_CLANG` or `/usr/bin/clang`.
-It caches Git objects in `build/sail` and recompiles the required modules
-in a fresh directory on every run. The initial fetch needs GitHub access.
+It caches Git objects in `build/sail` and by default recompiles every
+required module in a fresh directory. The initial fetch needs GitHub access.
 The `rv64-sail` CI job checks every module here, then loads the
 [image and decoder](../CheckSailImage.lean), [pooled verifier](../CheckSailRelease.lean)
 and [standalone verifier](../CheckSailStandalone.lean) comparisons
@@ -13,6 +13,18 @@ alongside the Lake release. See the [local commands](../README.md#checking-the-l
 To retain a local build, pass `--output build/sail-replay` with a
 directory that does not yet exist. The normal Lake build has no
 additional dependencies.
+
+CI passes `--jobs 2` to check independent modules concurrently. Each
+worker starts only after the module's imports succeed. The local default
+is one Lean process. CI also passes `--model-cache build/sail-model`
+to reuse compiled upstream `Sail` and `LeanRV64D` modules. Use only a
+trusted cache. The key covers both Git pins and the compilation recipe
+in [check.py](check.py), the Lean toolchain file, compiler version and
+commit, OS and architecture. A cache hit still reads the pinned source
+blobs and reconstructs the dependency graph. The checker copies only
+the required upstream modules into the fresh build. It always rebuilds
+the generated slices, local proofs and verifier image checks. Omit
+`--model-cache` for an independent rebuild from source.
 
 ## Which image is checked?
 

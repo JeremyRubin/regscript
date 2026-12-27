@@ -1,9 +1,15 @@
 """Check the RV64 instruction and image proofs with the project's Lean toolchain."""
 
 from argparse import ArgumentParser
+from collections import deque
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from graphlib import TopologicalSorter
+from hashlib import sha256
 import os
 from pathlib import Path
+import platform
 import re
+import shutil
 import subprocess
 import tempfile
 
@@ -124,10 +130,18 @@ def verifier_checks(image):
             block_checks(image) + "end RegScript.RV64.SailProof\n").encode()
 
 
-def check(work):
-    # Only the newly built modules and the standard library are visible
-    # to Lean. Elaborate local files in place so Clang imports can find
-    # the translation unit relative to lean-toolchain.
+def model_key():
+    """Bind the external modules to both pins, compilation recipe and Lean build."""
+    digest = sha256(Path(__file__).read_bytes())
+    digest.update((LEAN / "lean-toolchain").read_bytes())
+    for flag in ("--version", "--githash"):
+        digest.update(subprocess.check_output(["lean", flag], cwd=LEAN))
+    return f"{platform.system()}-{platform.machine()}-{digest.hexdigest()}"
+
+
+def check(work, jobs=1, model_cache=None):
+    # Elaborate local files in place so Clang imports can find the
+    # translation unit relative to lean-toolchain.
     sail = LEAN / "sail"
     generated = source("LeanRV64D.InstsEnd")
     special = {
@@ -136,14 +150,14 @@ def check(work):
         "SailDecoder": decoder_prefix(generated),
         "VerifierChecks": verifier_checks((LEAN / "RegScript/RV/Verifier/Image.lean").read_text()),
     }
-    checked = set()
+    graph = {}
+    roots = {}
 
-    def compile_module(name):
-        if name in checked:
+    def collect(name):
+        if name in graph:
             return
         relative = Path(name.replace(".", "/") + ".lean")
-        output = (work / relative).with_suffix(".olean")
-        output.parent.mkdir(parents=True, exist_ok=True)
+        (work / relative).parent.mkdir(parents=True, exist_ok=True)
         package = name.split(".")[0]
         if package in SOURCES or name in special:
             root = work
@@ -154,30 +168,76 @@ def check(work):
             root = LEAN if package == "RegScript" else sail
             path = root / relative
             data = path.read_bytes()
+        roots[name] = root
+        graph[name] = []
         for dep in re.findall(rb"^import ([\w.]+)", data, re.MULTILINE):
             module = dep.decode()
             if module.split(".")[0] not in ("Lean", "Init", "Std"):
-                compile_module(module)
-        print(f"Checking {name}", flush=True)
-        subprocess.run(["lean", "-j2", "--tstack=400000", f"--root={root}",
-                        "-o", output, path], cwd=LEAN,
-                       env={**os.environ, "LEAN_PATH": str(work)}, check=True)
-        checked.add(name)
+                if package in SOURCES and module.split(".")[0] not in SOURCES:
+                    raise ValueError(f"external module {name} imports {module}")
+                graph[name].append(module)
+                collect(module)
 
     for path in sorted(sail.rglob("*.lean")):
-        compile_module(".".join(path.relative_to(sail).with_suffix("").parts))
+        collect(".".join(path.relative_to(sail).with_suffix("").parts))
+
+    if model_cache is not None:
+        model_cache = model_cache / model_key()
+
+    def compile_module(name):
+        root = roots[name]
+        relative = Path(name.replace(".", "/") + ".lean")
+        output = (work / relative).with_suffix(".olean")
+        cached = None
+        if model_cache is not None and name.split(".")[0] in SOURCES:
+            # Import only the expected upstream files. The cache directory
+            # itself never appears on LEAN_PATH.
+            cached = (model_cache / relative).with_suffix(".olean")
+            if cached.is_file():
+                print(f"Reusing {name}", flush=True)
+                shutil.copyfile(cached, output)
+                return
+        print(f"Checking {name}", flush=True)
+        subprocess.run(["lean", "-j2", "--tstack=400000", f"--root={root}",
+                        "-o", output, root / relative], cwd=LEAN,
+                       env={**os.environ, "LEAN_PATH": str(work)}, check=True)
+        if cached is not None:
+            cached.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(output, cached)
+
+    # Release each dependent as soon as all of its imports succeed.
+    order = TopologicalSorter(graph)
+    order.prepare()
+    ready = deque()
+    running = {}
+    with ThreadPoolExecutor(max_workers=jobs) as pool:
+        while order:
+            ready.extend(order.get_ready())
+            while ready and len(running) < jobs:
+                name = ready.popleft()
+                running[pool.submit(compile_module, name)] = name
+            completed, _ = wait(running, return_when=FIRST_COMPLETED)
+            for task in completed:
+                task.result()
+                order.done(running.pop(task))
 
 
 if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, help="keep the checked modules in a new directory")
+    parser.add_argument("--jobs", type=int, default=1, help="maximum concurrent Lean processes")
+    parser.add_argument("--model-cache", type=Path, help="trusted cache of upstream Lean modules")
+    parser.add_argument("--model-key", action="store_true", help="print the model cache key and exit")
     args = parser.parse_args()
+    if args.model_key:
+        print(model_key())
+        raise SystemExit
     BUILD.mkdir(parents=True, exist_ok=True)
     fetch()
     if args.output:
         work = args.output.resolve()
         work.mkdir(parents=True)
-        check(work)
+        check(work, args.jobs, args.model_cache)
     else:
         with tempfile.TemporaryDirectory(dir=BUILD) as temp:
-            check(Path(temp))
+            check(Path(temp), args.jobs, args.model_cache)
