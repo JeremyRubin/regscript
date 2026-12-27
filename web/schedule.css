@@ -50,12 +50,6 @@
 #schedule-views span { color: var(--muted); font: .8rem/1.45 var(--mono); }
 #schedule-export { background: var(--tint); padding: .9rem 1rem; margin-top: 1rem; }
 #schedule-format { font-size: .86rem; margin-top: .25rem; }
-#schedule-source { min-width: 0; flex: 1 0 100%; }
-#schedule-source summary { color: var(--accent); font-size: .85rem; }
-#schedule-source pre {
-  margin: .65rem 0 0; padding: .8rem; background: var(--code-bg); color: var(--code-text);
-  font: .86rem/1.5 var(--mono); overflow: auto; max-height: 20rem;
-}
 .schedule-toolbar { border-top: 1px solid var(--line); padding: .7rem 0; }
 .schedule-content h3 { margin: 0; font: 600 1rem var(--sans); }
 .schedule-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(17rem, 30%); gap: clamp(1rem, 2vw, 1.65rem); }

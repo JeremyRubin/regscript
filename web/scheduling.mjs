@@ -29,7 +29,7 @@ function previewText(original, trial) {
     const {slots, target} = bufferBefore(info.vm, info.matches, at);
     effect = `Page ${at} can now replace page ${slots[target]}.`;
   }
-  return {title, text:[change, effect, price, "The editor still holds the original."].filter(Boolean).join(" ")};
+  return {title, text:[change, effect, price].filter(Boolean).join(" ")};
 }
 
 function drawLifetimes({vm, matches}) {
@@ -66,7 +66,7 @@ function drawLifetimes({vm, matches}) {
     `<rect id="schedule-row" width="${n}" height="1"/><path id="schedule-line" d="M.5 0v${n}"/>`;
 }
 
-export function attachScheduling(selectExample) {
+export function attachScheduling(selectExample, switchEditor) {
   const panel = document.getElementById("scheduling");
   const arrival = el("arrival"), page = el("page"), button = el("try");
   let worker, program, sourceAt, original, trial, view;
@@ -75,11 +75,11 @@ export function attachScheduling(selectExample) {
 
   function clear() {
     worker?.terminate();
+    const hadPreview = Boolean(trial);
     worker = program = sourceAt = original = trial = view = null;
+    if (hadPreview) switchEditor(false);
     panel.hidden = el("link").hidden = el("comparison").hidden = el("search").hidden = true;
     el("detail").hidden = el("action").hidden = el("export").hidden = true;
-    el("source").open = false;
-    el("source").querySelector("pre").textContent = "";
     button.disabled = false;
     timeline = false;
   }
@@ -100,7 +100,7 @@ export function attachScheduling(selectExample) {
     const which = trial ? view === original ? "Original · " : "Preview · " : "";
     el("verdict").textContent = which + "GoodSchedule · " + (verdict[answer] ?? "Checking…");
     el("meta").textContent = meta;
-    el("link").textContent = (trial ? "Editor schedule · " : "Scheduling · ") + (verdict[original?.answer ?? answer] ?? "Checking…") + " ↓";
+    el("link").textContent = which + "Scheduling · " + (verdict[answer] ?? "Checking…") + " ↓";
     el("title").textContent = title;
     el("explanation").textContent = explanation;
     if (follow && answer) {
@@ -164,7 +164,7 @@ export function attachScheduling(selectExample) {
       const action = codeOnly ? "Try splitting batches or regrouping routines to free a slot." :
         answer === "yes" ? "Look for fewer slots or fewer bytes by changing compression or calls." :
         "Look for a free slot by changing compression first, then rearranging calls if needed.";
-      el("hint").textContent = action + " Your editor stays unchanged.";
+      el("hint").textContent = action + " Open the result in a read-only tab alongside your draft.";
       el("action").hidden = false;
       show(original);
     };
@@ -327,22 +327,20 @@ export function attachScheduling(selectExample) {
       el(id).querySelector("strong").textContent = `${name} · ${verdict[info.answer]}`;
       el(id).querySelector("span").textContent = summary(info);
     }
-    el("source").hidden = !trial.source;
     if (trial.source) {
       el("use").textContent = "Rewritten source for a new leaf";
-      el("format").textContent = "Open the text file and paste it into the editor to test a local transaction. The rewrite loses comments and layout assertions. Review the policy and signatures before committing to this new program.";
-      el("source").querySelector("pre").textContent = trial.source;
+      el("format").textContent = "Run the preview in the editor to test a local transaction. The rewrite loses comments and layout assertions. Review the policy and signatures before committing to this new program.";
       el("save").textContent = "Download source (.asm)";
     } else {
       el("use").textContent = "Encoded program for the same leaf";
       el("format").textContent = "A witness builder can use this binary file as the program item. It includes the Zstd selector and replacement tape. Keep your assembly as it is and supply the other witness items separately.";
       el("save").textContent = "Download binary (.zstd-p2)";
     }
-    show(trial.info);
-    el("after").focus({preventScroll:true});
+    switchEditor(true, true);
   }
 
-  el("link").onclick = () => { panel.open = true; };
+  el("link").onclick = document.getElementById("preview-compare").onclick = () => { panel.open = true; };
+  el("editor").onclick = () => switchEditor(true, true);
   el("toggle").onclick = () => { timeline = !timeline; count(); inspect(true); };
   el("prev").onclick = () => { arrival.stepDown(); count(); };
   el("next").onclick = () => { arrival.stepUp(); count(); };
@@ -359,15 +357,21 @@ export function attachScheduling(selectExample) {
     searchResult("Checking the preview against the 64-slot limit…");
     worker.postMessage({tryLayout:true});
   };
-  el("before").onclick = () => show(original);
-  el("after").onclick = () => show(trial.info);
-  el("save").onclick = () => {
+  el("before").onclick = () => switchEditor(false);
+  el("after").onclick = () => switchEditor(true);
+  function savePreview() {
     const link = document.createElement("a");
     const blob = new Blob([trial.source ?? trial.item], {type:trial.source ? "text/plain" : "application/octet-stream"});
     link.href = URL.createObjectURL(blob);
     link.download = trial.source ? "alternative.asm" : "alternative.zstd-p2";
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-  };
-  return {update, clear, examples};
+  }
+  el("save").onclick = savePreview;
+  function selectPreview(selected) {
+    if (!trial) return;
+    const info = selected ? trial.info : original;
+    if (info !== view) show(info);
+  }
+  return {update, clear, examples, get trial() { return trial; }, selectPreview, savePreview};
 }

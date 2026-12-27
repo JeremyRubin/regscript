@@ -467,9 +467,10 @@ an older page. The grid shows the buffer just before it loads. Each
 number identifies the page in that slot. Faded pages can go. Select
 page 63 to see why a single byte keeps it in memory.
 
-Choose **Preview a code change**. The batch becomes two separate calls,
-so page 64 can replace page 63. Switch between **Original** and **Preview**
-to compare the same step. Choose **View page lifetimes** to follow the
+Choose **Preview a code change**. The editor opens a read-only tab and
+selects the two calls that replace the batch. Choose **Compare schedules**
+to see how page 64 can replace page 63. Switch between **Original** and
+**Preview** to compare the same step. Choose **View page lifetimes** to follow the
 program from left to right. Count the rows crossing the dashed line.
 Each needs one slot, including the incoming page. A page used by both
 execution and Zstd counts once.
@@ -487,14 +488,17 @@ switches to a greedy browser encoder and discards those replay results.
 The decoder checks the new match dependencies. A possible execution
 conflict alone gives **Uncertain**.
 
-Previewing leaves your editor and transaction unchanged. Downloads are
-optional. What you can do with the file depends on the proposed change.
+**Run preview** tests the decoded program with your current witness
+in a local transaction. **Back to original** restores the draft view.
+Your original source and transaction settings stay intact. Downloads
+are optional.
 
-- **Rewritten source (`.asm`)** changes the program. Read it in the
-  panel or open the text file and paste it into the editor for a local
-  test. Review the spending policy and signatures before funding a new
+- **Rewritten source (`.asm`)** changes the program. Review the
+  spending policy and signatures before funding a new
   leaf. Recheck source assertions, which disassembly cannot recover.
 - **Encoded program (`.zstd-p2`)** keeps the same program and leaf.
+  The preview shows the encoded item in hex and selects the first
+  replacement tape byte. **Copy** copies hex. **Save binary** writes the bytes.
   A witness builder can use this binary file as the program item,
   including its selector and tape. Supply the other witness items
   separately. The assembly stays the same.

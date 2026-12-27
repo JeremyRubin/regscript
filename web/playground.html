@@ -39,10 +39,11 @@
       </section>
     </div>
     <div class="desk">
-      <section class="editor-card" aria-label="Script editor">
+      <section class="editor-card" id="script-editor" aria-label="Script editor">
         <div class="editor-bar"><div class="views" role="group" aria-label="Editor view">
           <button id="transaction-tab" aria-pressed="false" type="button" hidden>Transaction</button>
           <button id="assembly-tab" aria-pressed="true" type="button">RegScript</button>
+          <button id="preview-tab" aria-pressed="false" type="button" hidden>Preview</button>
           <button id="byte-tab" aria-pressed="false" type="button">Bytecode</button>
           <button id="gsr-tab" aria-pressed="false" type="button" title="GSR Equivalent">GSR</button>
           <button id="simplicity-tab" aria-pressed="false" type="button" title="Simplicity Equivalent">Simplicity</button>
@@ -56,7 +57,21 @@
             <textarea id="source" aria-label="Register Script assembly" aria-describedby="diagnostic" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" disabled></textarea>
           </div>
         </div>
-        <div id="byte-pane" hidden><label class="sr-only" for="bytecode">Decoded program bytecode in hexadecimal</label><textarea id="bytecode" readonly spellcheck="false"></textarea></div>
+        <div id="preview-pane" hidden>
+          <div class="preview-note">
+            <div><strong id="preview-title"></strong><p id="preview-note"></p></div>
+            <a href="#scheduling" id="preview-compare">Compare schedules ↓</a>
+          </div>
+          <div id="preview-assembly" class="code-editor" hidden>
+            <pre class="gutter" aria-hidden="true"><span></span></pre>
+            <div class="input-area">
+              <pre class="highlight" aria-hidden="true"><span></span></pre>
+              <textarea id="preview-source" aria-label="Rewritten RegScript assembly" readonly spellcheck="false" wrap="off"></textarea>
+            </div>
+          </div>
+          <textarea class="hex-view" id="preview-hex" aria-label="Encoded ZSTD-P2 program item in hexadecimal" readonly spellcheck="false" hidden></textarea>
+        </div>
+        <div id="byte-pane" hidden><label class="sr-only" for="bytecode">Decoded program bytecode in hexadecimal</label><textarea class="hex-view" id="bytecode" readonly spellcheck="false"></textarea></div>
         <div id="gsr-pane" class="code-editor" hidden>
           <pre class="gutter" aria-hidden="true"><span></span></pre>
           <div class="input-area">
@@ -83,7 +98,7 @@
       </section>
       <aside class="side-panels">
         <section class="result-card" aria-labelledby="result-title">
-          <p class="field-label">Execution result</p>
+          <p class="field-label" id="execution-label">Execution result</p>
           <h2 id="result-title" aria-live="polite">Loading…</h2><p id="result-note" aria-live="polite">Preparing the interpreter.</p>
           <div class="work-meter" role="img" aria-label="Work use unavailable"><i></i></div>
           <dl class="result-stats">
@@ -200,11 +215,8 @@
               <h3 id="schedule-use"></h3>
               <p id="schedule-format"></p>
             </div>
+            <a class="button" id="schedule-editor" href="#script-editor">View in editor ↑</a>
             <button class="button" type="button" id="schedule-save" aria-describedby="schedule-format"></button>
-            <details id="schedule-source">
-              <summary>Read the proposed assembly</summary>
-              <pre tabindex="0" aria-label="Rewritten assembly"></pre>
-            </details>
           </section>
           <p id="schedule-scope"></p>
           <details class="schedule-help">

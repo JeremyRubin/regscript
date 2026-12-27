@@ -24,8 +24,9 @@ const inspector = createDebugger(showDebugLine);
 const scheduling = attachScheduling(id => {
   example.value = id;
   example.onchange();
-});
+}, switchPreview);
 const hex = bytes => Array.from(bytes, n => n.toString(16).padStart(2, "0")).join("");
+const wrapHex = text => text.match(/.{1,64}/g)?.join("\n") ?? "";
 
 function parseStream(input) {
   const text = input.replace(/\s/g, "");
@@ -76,7 +77,7 @@ function resultView(state, title, message, outcome) {
 
 function cancel() {
   if (worker) { worker.terminate(); worker = null; }
-  runButton.innerHTML = '<span aria-hidden="true">▷</span>Run script';
+  runButton.innerHTML = '<span aria-hidden="true">▷</span>' + (activeView === "preview" ? "Run preview" : "Run script");
 }
 
 function showEmbedded() {
@@ -109,8 +110,8 @@ function validate() {
     scheduling.update(program, sourceAt, selected, fixture, source.value === fixture.assembly);
   else scheduling.clear();
   const programHex = program ? hex(program) : null;
-  el("program-size").textContent = program ? `${pretty.format(program.length)} B bytecode` : "Assembly error";
-  el("bytecode").value = programHex?.match(/.{1,64}/g)?.join("\n") || "";
+  showSize();
+  el("bytecode").value = wrapHex(programHex ?? "");
   updateContext(programHex);
   info.textContent = error; info.hidden = !error;
   source.setAttribute("aria-invalid", String(Boolean(error)));
@@ -145,7 +146,7 @@ function edited({immediate = false} = {}) {
   clearTimeout(pendingEdit);
   inspector.close();
   cancel();
-  resultView("ready", "Ready to run", "Run the edited program to update the result.");
+  resultView("ready", "Ready to run", activeView === "preview" ? "Run the preview with the edited witness." : "Run the edited program to update the result.");
   el("debug-start").disabled = runButton.disabled = true;
   if (immediate) validate();
   else pendingEdit = setTimeout(validate, 100);
@@ -156,6 +157,10 @@ function exampleVersion(data) {
 }
 
 function runInput() {
+  // A preview always tests decoded bytes locally. The binary download
+  // includes the transport selector and cannot be executed as bytecode.
+  if (activeView === "preview")
+    return {program:scheduling.trial.program ?? program, stream:witness, leafVersion:exampleVersion(fixture)};
   return {program, stream:witness, context:context.value === "fixed" ? fixture.context : undefined,
     leafVersion: exampleVersion(fixture)};
 }
@@ -183,7 +188,10 @@ function run() {
       resultView("rejected", "Rejected", r.reason, r);
     } else if (r.successMarker) {
       resultView("reserved", "Accepted by a SUCCESS marker", "The scan found a reserved marker that accepts the spend before the program runs.", r);
-    } else resultView("accepted", "Accepted", context.value === "fixed"
+    } else if (activeView === "preview") resultView("accepted", "Accepted", scheduling.trial.source
+      ? "The rewritten program passed with this witness in a local transaction."
+      : "The unchanged decoded program passed locally. Witness size here uses the uncompressed program.", r);
+    else resultView("accepted", "Accepted", context.value === "fixed"
       ? "The program and witness verified against the example transaction."
       : "The program and witness verified against the local test transaction.", r);
   };
@@ -195,13 +203,59 @@ function run() {
 }
 
 const extensions = {assembly:"asm", byte:"hex", gsr:"gsr", simplicity:"simf"};
-const views = [...Object.keys(extensions), "transaction"];
+const views = [...Object.keys(extensions), "preview", "transaction"];
 const buffers = Object.fromEntries(["assembly", "gsr", "simplicity"].map(name => [
   name, attachCodeBuffer(el(name + "-pane"), name, text => { el("cursor").textContent = text; }),
 ]));
+const previewBuffer = attachCodeBuffer(el("preview-assembly"), "assembly", text => {
+  if (activeView === "preview") el("cursor").textContent = text;
+});
 const listings = new Map();
 const comparisonEdits = new Map();
 let activeView = "assembly";
+
+function showSize() {
+  const item = activeView === "preview" && scheduling.trial.item;
+  el("program-size").textContent = item ? `${pretty.format(item.length)} B encoded item` :
+    program ? `${pretty.format(program.length)} B bytecode` : "Assembly error";
+}
+
+function switchPreview(selectedPreview, reveal = false) {
+  const trial = scheduling.trial;
+  const first = trial && el("preview-tab").hidden;
+  el("preview-tab").hidden = !trial;
+  el("assembly-tab").textContent = trial ? "Original" : "RegScript";
+  el("byte-tab").textContent = trial ? "Original bytecode" : "Bytecode";
+  if (!trial) {
+    previewBuffer.load("");
+    el("preview-hex").value = "";
+  } else if (first) {
+    el("preview-tab").textContent = trial.source ? "Preview · ASM" : "Preview · Zstd";
+    el("preview-assembly").hidden = !trial.source;
+    el("preview-hex").hidden = !trial.item;
+    el("preview-title").textContent = trial.info.title + " · Read only";
+    if (trial.item) {
+      // P2 uses a selector and a five-byte decoded length. The first
+      // six bits of the tape pick the slot for page 64.
+      const tape = 6;
+      const field = el("preview-hex");
+      field.value = wrapHex(hex(trial.item));
+      field.setSelectionRange(tape * 2, tape * 2 + 2);
+      field.scrollTop = 0;
+      el("preview-note").textContent = trial.info.text +
+        ` Tape byte ${field.value.slice(tape * 2, tape * 2 + 2)} assigns page 64 to slot ${trial.item[tape] & 63}.`;
+    } else {
+      el("preview-note").textContent = `${trial.info.text} First change on line ${trial.change.line}.`;
+    }
+  }
+  // A search can finish after the user has opened a translation.
+  if (isComparison(activeView) || activeView === "transaction") return;
+  editorView(selectedPreview ? "preview" : "assembly");
+  if (reveal) {
+    el("script-editor").scrollIntoView();
+    visibleField().focus({preventScroll:true});
+  }
+}
 
 function isComparison(view) {
   return view === "gsr" || view === "simplicity";
@@ -256,27 +310,56 @@ async function showComparison(view) {
 }
 
 function editorView(view) {
+  const preview = view === "preview";
+  const switching = preview !== (activeView === "preview");
   activeView = view;
+  if (switching) {
+    cancel();
+    inspector.close();
+    el("execution-label").textContent = preview ? "Preview · local execution" : "Execution result";
+    const message = !preview ? "Run the original script to update the result." : scheduling.trial.source
+      ? "Run the rewritten program with your current witness in a local transaction. Your draft stays intact."
+      : "The decoder reproduced the original bytes. Run preview tests that decoded program in a local transaction.";
+    resultView("ready", "Ready to run", message);
+  }
   showEmbedded();
   completion.close();
   const comparison = isComparison(view);
   const transaction = view === "transaction";
   scriptPanel.dataset.mode = comparison ? "comparison" : transaction ? "transaction" : "script";
+  scriptPanel.classList.toggle("previewing", preview);
+  if (!comparison && !transaction) scheduling.selectPreview(preview);
   for (const name of views) {
     const pane = name === "transaction" ? delegationPanel : el(name + "-pane");
     pane.hidden = name !== view;
     el(name + "-tab").setAttribute("aria-pressed", String(name === view));
   }
-  el("complete").hidden = comparison || transaction;
+  el("complete").hidden = comparison || transaction || preview;
   el("complete").disabled = view !== "assembly" || source.disabled;
   el("file-actions").hidden = transaction;
-  el("reset").textContent = comparison ? "Reset translation" : "Reset example";
+  el("debug-start").hidden = preview;
+  el("save").textContent = preview ? (scheduling.trial.source ? "Save .asm" : "Save binary") : "Save";
+  el("reset").textContent = preview ? "Back to original" : comparison ? "Reset translation" : "Reset example";
   el("reset").disabled = el("save").disabled = el("copy").disabled = comparison
     ? buffers[view].field.dataset.listing !== comparisonKey(view) : !fixture;
   el("comparison-status").hidden = el("comparison-article").hidden = !comparison;
+  showSize();
   if (comparison) {
     el("comparison-article").href = "posts/regscript-vs-" + view + ".html";
     if (selected) showComparison(view);
+  } else if (preview) {
+    if (scheduling.trial.source) {
+      if (!previewBuffer.field.value) {
+        // The pane needs to be visible before we can scroll to the edit.
+        const {change, source} = scheduling.trial;
+        previewBuffer.load(source, change.from);
+        const field = previewBuffer.field;
+        field.setSelectionRange(change.from, change.to);
+        field.scrollTop = (change.line - 1) * parseFloat(getComputedStyle(field).lineHeight) - field.clientHeight / 2;
+      }
+      previewBuffer.draw();
+      previewBuffer.cursor();
+    } else el("cursor").textContent = "ZSTD-P2 · hexadecimal";
   } else if (view === "assembly") {
     buffers.assembly.draw();
     buffers.assembly.cursor();
@@ -413,7 +496,7 @@ useLocal.onclick = () => {
 };
 source.addEventListener("scroll", () => { if (debugLine !== null) positionLine(false); });
 document.addEventListener("keydown", event => {
-  if ((event.ctrlKey || event.metaKey) && event.key === "Enter" && (activeView === "assembly" || activeView === "byte")) {
+  if ((event.ctrlKey || event.metaKey) && event.key === "Enter" && scriptPanel.dataset.mode === "script") {
     event.preventDefault(); run();
   }
 });
@@ -424,6 +507,7 @@ for (const view of views) {
   };
 }
 el("reset").onclick = async () => {
+  if (activeView === "preview") return editorView("assembly");
   if (isComparison(activeView)) {
     const view = activeView, key = comparisonKey(view);
     const original = await listings.get(key);
@@ -445,8 +529,12 @@ el("debug-start").onclick = () => {
   inspector.open(runInput(), source.value, sourceAt);
 };
 runButton.onclick = run;
+function visibleField() {
+  if (activeView === "preview") return scheduling.trial.source ? previewBuffer.field : el("preview-hex");
+  return activeView === "byte" ? el("bytecode") : buffers[activeView].field;
+}
 el("copy").onclick = async () => {
-  const field = activeView === "byte" ? el("bytecode") : buffers[activeView].field;
+  const field = visibleField();
   const label = el("copy");
   try {
     await navigator.clipboard.writeText(field.value);
@@ -457,7 +545,8 @@ el("copy").onclick = async () => {
   setTimeout(() => { label.textContent = "Copy"; }, 1300);
 };
 el("save").onclick = () => {
-  const value = activeView === "byte" ? el("bytecode").value : buffers[activeView].field.value;
+  if (activeView === "preview") return scheduling.savePreview();
+  const value = visibleField().value;
   const url = URL.createObjectURL(new Blob([value], {type:"text/plain"}));
   const link = document.createElement("a");
   link.href = url; link.download = selected + "." + extensions[activeView]; link.click();
