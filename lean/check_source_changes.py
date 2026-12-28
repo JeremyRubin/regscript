@@ -119,6 +119,39 @@ def check_mutations(root, env, proof, unit, changes):
     source.write_text(original)
 
 
+def check_access(root, env):
+    """Check the new body directly, without comparing it to the old reader."""
+    proof = root / "lean/Mutant/ReaderAccess.lean"
+    proof.write_text("""import RegScript.CSource.Clang.Access
+open RegScript RegScript.CSource RegScript.CSource.Clang
+def current := cPrograms! "verify.c" ["rs_peek"]
+theorem checked_access : Access.checked current[0].program = true := by rfl
+theorem no_comparisons : Access.sites current[0].program = some [] := by rfl
+""")
+    read = "return r->bytes.data[r->pos];"
+    check_mutations(root, env, proof, "interpreter/internal.h", [
+        (read, "uint8_t ignored = r->bytes.data[r->bytes.len];\n    " + read, "checked_access"),
+        (read, "return *(const uint8_t *)0;", "checked_access"),
+        (read, "if (r->bytes.data == NULL) return 0;\n    " + read, "no_comparisons"),
+        (read, "return (uint8_t)(uintptr_t)r->bytes.data;", None),
+        (read, "uint8_t ignored = *(const uint8_t *)120343340;\n    " + read, None),
+    ])
+
+
+def check_ignored_read(root, env):
+    """Only the discarded initializer crosses the shorter span's end."""
+    source = root / "interpreter/internal.h"
+    original = source.read_text()
+    read = "return r->bytes.data[r->pos];"
+    # The reference satisfies the static check while contributing zero.
+    source.write_text(change(original, read,
+        "uint8_t ignored = r->bytes.data[1];\n    return r->bytes.data[r->pos] | (ignored & 0);"))
+    proof = root / "lean/Mutant/IgnoredRead.lean"
+    copyfile(LEAN / "tests/DiscardedRead.lean", proof)
+    subprocess.run(["lean", proof], cwd=root / "lean", env=env, check=True)
+    source.write_text(original)
+
+
 def check_uleb_store(root, env):
     """Rejected digits must leave the output untouched even after an update."""
     source = root / "interpreter/memory.c"
@@ -841,6 +874,9 @@ theorem marker_eq (k : Nat) :
                 ("(x >> 1) & 0x55", "(x >> 1) & 0x54", "recovered"),
                 ("result += d * d", "result += d + d", "recovered"),
                 ("vdupq_n_u8(pivot)", "vdupq_n_u8(0)", "generated_source"))
+        subprocess.run(["lean", "tests/Entries.lean"], cwd=LEAN, env=env, check=True)
+        check_access(root, env)
+        check_ignored_read(root, env)
         # Reimport the edited byte helpers rather than reading the cached table.
         reader = root / "lean/Mutant/ProgramReader.lean"
         reader.write_text(change((LEAN / "RegScript/CSource/Walk/ProgramReader.lean").read_text(),

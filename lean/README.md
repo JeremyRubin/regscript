@@ -77,6 +77,15 @@ helpers come from Lean and which still have handwritten models.
    Read their hypotheses alongside the [workspace and host requirements](#what-the-proof-assumes).
    The last check in that file follows theorem bodies to make sure each
    public proof actually uses the listed source lemmas.
+   See [discarded loads](PROOF_TRUST.md#can-a-discarded-load-still-fault)
+   for the distinction between the static checks over every imported
+   declaration and the memory services checked during execution.
+   [Operation coverage](PROOF_TRUST.md#which-source-operations-does-the-checked-evaluator-cover)
+   explains what every returning checked call proves and where an
+   all-input correspondence with the specialized models remains open.
+   [Placement independence](PROOF_TRUST.md#does-changing-addresses-change-the-result)
+   covers witness addresses, bank allocation choices and the four
+   pointer comparison or difference expressions in the imported C.
 2. Pick one operation and trace it in both directions. The example below
    follows a single function. [Batch replay](PROOF_TRUST.md#why-can-a-batch-safely-replay-its-payload)
    shows how the directory, scanner and execution services interact. Look for
@@ -126,6 +135,7 @@ handwritten interpretation. The following paths are relative to
 | `Clang/` | [Declarations](RegScript/CSource/Clang/Declarations.lean), [typed reader](RegScript/CSource/Clang/Verifier.lean), [checked imports](RegScript/CSource/Clang/Import.lean) and [normalization](RegScript/CSource/Clang/Canonical.lean) |
 | `Clang/` inverse checks | [Whole-tree reconstruction](RegScript/CSource/Clang/Inverse.lean) and [ABI-dependent handlers](RegScript/CSource/Clang/WordHandler.lean) |
 | `Clang/` parser proofs | [Tag decoding](RegScript/CSource/Clang/Tags.lean), [decimal literals](RegScript/CSource/Clang/Integer.lean), [one function](RegScript/CSource/Clang/Check.lean), [whole tables](RegScript/CSource/Clang/Table.lean) and [release inventory](RegScript/CSource/Clang/Release.lean) |
+| `Fault/` | [Clang operation inventory](RegScript/CSource/Fault/Inventory.lean), [checked calls](RegScript/CSource/Fault/Execute.lean), [entry and nested call coverage](RegScript/CSource/Fault/Release.lean) and [reader agreement](RegScript/CSource/Fault/Readers.lean) |
 | Verifier units | [Walk and routines](RegScript/CSource/Walk/Parser.lean), [batches](RegScript/CSource/Batch/Parser.lean), [memory](RegScript/CSource/Memory/Imports.lean), [banks and stack](RegScript/CSource/Memory/Parser.lean), [policy](RegScript/CSource/Policy/Parser.lean), [workspace](RegScript/CSource/Workspace/Parser.lean), [values](RegScript/CSource/Value/Parser.lean) and [hashing](RegScript/CSource/Hash/Parser.lean) |
 | `Dispatch/` | [Name table](RegScript/CSource/Dispatch/Table.lean), [declaration selection](RegScript/CSource/Dispatch/Resolution.lean), [lookup](RegScript/CSource/Dispatch/Lookup.lean), [generator correspondence](RegScript/CSource/Dispatch/Generator.lean), [reader agreement](RegScript/CSource/Dispatch/Agreement.lean), [switch recovery](RegScript/CSource/Dispatch/Switch.lean), [base and hash](RegScript/CSource/Dispatch/Base.lean) and [policy](RegScript/CSource/Dispatch/Policy.lean) |
 | `Workspace/` | [Five recovered functions](RegScript/CSource/Workspace/Recover.lean), [constructor](RegScript/CSource/Workspace/Allocation.lean), [payload bounds](RegScript/CSource/Workspace/Resident.lean), [register separation](RegScript/CSource/Workspace/Registers.lean), [bank error store](RegScript/CSource/Workspace/BankError.lean), [cleanup](RegScript/CSource/Workspace/Finish.lean) and [one-call lifetime](RegScript/CSource/Workspace/Lifetime.lean) |
