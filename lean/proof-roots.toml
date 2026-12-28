@@ -2,7 +2,7 @@
 [tools]
 roots = [
   "RegScript.Nano.Symbolic.JoinBits", "RegScript.Nano.Symbolic.VerifyEqual",
-  "RegScript.Nano.Symbolic.Segments", "RegScript.Nano.Symbolic.Truth",
+  "RegScript.Nano.Symbolic.Segments", "RegScript.Nano.Symbolic.Literal",
   "RegScript.Nano.Symbolic.SliceFrame", "RegScript.Nano.Symbolic.ThreeByte",
   "RegScript.Nano.Symbolic.BankOp", "RegScript.Nano.Symbolic.Checks",
   "CheckNanoDirectory", "CheckNanoSites", "CheckNanoTransaction",
