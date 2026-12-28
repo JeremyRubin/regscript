@@ -61,23 +61,32 @@ theorem gather_eq (os : List Nat) (indexes : List Nat) (parts : List Value)
     simp only [List.foldlM_cons, bind_assoc, List.length_cons, gather]
     exact nextByte_eq fun sel => appendSegment_eq os parts sel ih
 
+def segmentList (os : List Nat) (count : Nat) (k : List Value → Handler) : Handler :=
+  ensure (count ≤ 64) <|
+  charge (VM.units count) <|
+  gather os (fun parts => charge (VM.units parts.length) (k parts)) count []
+
+theorem segmentList_eq (os : List Nat) (count : Nat)
+    {k : List Value → Handler} {g : List Bytes → ReleaseMachine.Op Unit}
+    (step : ∀ vs, Correct env ctx (k vs) (g (vs.map (readValue env)))) :
+    Correct env ctx (segmentList os count k) (ReleaseMachine.segmentList os.head? count >>= g) := by
+  simp only [segmentList, ReleaseMachine.segmentList, bind_assoc, pure_bind]
+  refine ensure_eq _ fun _ => charge_eq _ ?_
+  simpa only [List.length_range, List.map_nil] using
+    (gather_eq (env := env) (ctx := ctx) os (List.range count) []
+      (k := fun parts => charge (VM.units parts.length) (k parts))
+      (g := fun parts => ReleaseMachine.debit (VM.units parts.length) >>= fun _ => g parts)
+      (fun vs => by rw [List.length_map]; exact charge_eq _ (step vs)))
+
 def segments (os : List Nat) (k : List Value → Handler) : Handler :=
-  nextByte fun count =>
-  ensure (count.toNat ≤ 64) <|
-  charge (VM.units count.toNat) <|
-  gather os (fun parts => charge (VM.units parts.length) (k parts)) count.toNat []
+  nextByte fun count => segmentList os count.toNat k
 
 theorem segments_eq (os : List Nat)
     {k : List Value → Handler} {g : List Bytes → ReleaseMachine.Op Unit}
     (step : ∀ vs, Correct env ctx (k vs) (g (vs.map (readValue env)))) :
     Correct env ctx (segments os k) (ReleaseMachine.segments os.head? >>= g) := by
-  simp only [segments, ReleaseMachine.segments, ReleaseMachine.segmentList, bind_assoc, pure_bind]
-  refine nextByte_eq fun count => ensure_eq _ fun _ => charge_eq _ ?_
-  simpa only [List.length_range, List.map_nil] using
-    (gather_eq (env := env) (ctx := ctx) os (List.range count.toNat) []
-      (k := fun parts => charge (VM.units parts.length) (k parts))
-      (g := fun parts => ReleaseMachine.debit (VM.units parts.length) >>= fun _ => g parts)
-      (fun vs => by rw [List.length_map]; exact charge_eq _ (step vs)))
+  simp only [segments, ReleaseMachine.segments, bind_assoc]
+  exact nextByte_eq fun count => segmentList_eq os count.toNat step
 
 def concat (os : List Nat) (dst : Nat) : Handler :=
   segments os fun parts =>
