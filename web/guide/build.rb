@@ -3,10 +3,23 @@
 require 'cgi'
 require 'fileutils'
 require 'json'
+require 'open3'
 require 'pathname'
 require 'set'
 require 'kramdown'
 require 'kramdown-parser-gfm'
+
+# Claim inline TeX before Markdown can interpret subscripts or [e](-P).
+# GFM already handles double-dollar math and protects code spans and blocks.
+class Kramdown::Parser::Guide < Kramdown::Parser::GFM
+  def initialize(source, options)
+    super
+    @span_parsers << :dollar_math
+  end
+
+  define_parser(:dollar_math, /\$(?!\s)((?:\\.|[^$\n\\])+?)(?<!\s)\$(?!\d)/,
+                '\$', :parse_inline_math)
+end
 
 # Build directly from the reviewed Markdown. Local links enqueue the exact
 # reference material used by the drafts, including vectors and source code.
@@ -94,26 +107,29 @@ class DraftGuide
     local + suffix
   end
 
-  def rewrite_links(node, source)
+  def prepare_nodes(node, source, formulas)
     # Kramdown stores each footnote's content in its value, outside the child list.
-    rewrite_links(node.value, source) if node.type == :footnote
+    prepare_nodes(node.value, source, formulas) if node.type == :footnote
+    formulas << node if node.type == :math
     attribute = { a: 'href', img: 'src' }[node.type]
     if attribute
       href = node.attr.fetch(attribute)
       resolved = link_url(href, source)
-      if resolved
-        node.attr[attribute] = resolved
-      elsif node.type == :a && href.match?(/\A(?:-P|1\+x\+)/)
-        # Kramdown recognizes coefficient and point notation such as [e](-P)
-        # as links when a draft uses single-dollar inline math.
-        node.type = :text
-        node.value = "[#{node.children.map(&:value).join}](#{href})"
-        node.children = []
-      else
-        raise "Missing link #{href.inspect} in #{source}"
-      end
+      raise "Missing link #{href.inspect} in #{source}" unless resolved
+      node.attr[attribute] = resolved
     end
-    node.children.each { |child| rewrite_links(child, source) }
+    node.children.each { |child| prepare_nodes(child, source, formulas) }
+  end
+
+  def render_math(formulas, path)
+    input = formulas.map { |node| [node.value, node.options[:category] == :block] }
+    output, status = Open3.capture2('node', File.join(__dir__, 'math.mjs'), stdin_data: JSON.generate(input))
+    raise "Failed to render math in #{path}" unless status.success?
+    markup = JSON.parse(output)
+    formulas.each_with_index do |node, index|
+      node.type = :raw
+      node.value = markup.fetch(index)
+    end
   end
 
   # Each linked listing uses the definitions cited in its own walkthrough.
@@ -182,9 +198,11 @@ class DraftGuide
   end
 
   def render_document(path, destination)
-    doc = Kramdown::Document.new(path.read, input: 'GFM', hard_wrap: false,
+    doc = Kramdown::Document.new(path.read, input: 'Guide', hard_wrap: false,
                                  syntax_highlighter: nil, math_engine: nil)
-    rewrite_links(doc.root, path)
+    formulas = []
+    prepare_nodes(doc.root, path, formulas)
+    render_math(formulas, path) unless formulas.empty?
     link_assembly(doc) if doc.root.children.any? { |node| node.attr['class'] == 'language-regscript' }
     title, metadata = document_header(doc)
     relative = path.relative_path_from(@source)
@@ -259,5 +277,7 @@ class DraftGuide
   end
 end
 
-abort 'Usage: ruby web/guide/build.rb <site-output-directory>' unless ARGV.size == 1
-DraftGuide.new(Pathname(ARGV.first)).build
+if $PROGRAM_NAME == __FILE__
+  abort 'Usage: ruby web/guide/build.rb <site-output-directory>' unless ARGV.size == 1
+  DraftGuide.new(Pathname(ARGV.first)).build
+end

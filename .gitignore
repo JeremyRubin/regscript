@@ -2,3 +2,4 @@ __pycache__/
 *.pyc
 /interpreter/build/
 /build/
+/web/guide/node_modules/
