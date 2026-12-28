@@ -11,7 +11,7 @@ def three (body : UInt8 → UInt8 → UInt8 → State → Paths State)
   | [a,b,c] => body a b c s
   | _ => .reject
 
-private theorem finish (rest : Bytes) (p : Paths State)
+theorem finish (rest : Bytes) (p : Paths State)
     (q : Option (Unit × ReleaseMachine.State))
     (h : Option.Rel (RepresentsCode env ctx rest) (p.eval env) (q.map Prod.snd)) :
     Option.Rel (Represents env ctx) (if rest.isEmpty then p.eval env else none)
