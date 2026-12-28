@@ -1,8 +1,7 @@
 # Entry points outside the default Lake build. Names are module names.
 [tools]
 roots = [
-  "RegScript.Nano.Symbolic.ByteOp",
-  "RegScript.Nano.Symbolic.Domain", "RegScript.Nano.Symbolic.Product",
+  "RegScript.Nano.Symbolic.Policy",
   "RegScript.Nano.Symbolic.BaseTarget", "RegScript.Nano.Symbolic.Constant",
   "RegScript.Nano.Symbolic.Backend", "RegScript.Nano.Symbolic.Checks",
   "CheckNanoDirectory", "CheckNanoSites", "CheckNanoTransaction",
