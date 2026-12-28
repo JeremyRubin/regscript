@@ -1,3 +1,4 @@
+import RegScript.Nano.Symbolic.StreamLiteral
 import RegScript.Nano.Symbolic.ByteOp
 import RegScript.Nano.Symbolic.Domain
 import RegScript.Nano.Symbolic.Product
@@ -32,14 +33,13 @@ theorem reserved_eq (env : BVExpr.Assignment) (ctx : VM.Context) :
   exact fun _ _ _ h => .some h
 
 structure PolicyOps where
-  streamLiteral : Nat → Handler
   boundary : List Nat → UInt8 → Nat → Handler
   timelock : Host → List Nat → UInt8 → Handler
   schnorr : Host → List Nat → Nat → Handler
 
 def arm (p : PolicyOps) (host : Host) (os : List Nat) (op : UInt8) (dst : Nat) : Handler :=
   match wireArm op with
-  | .literal => if op = 0 then inlineBytes dst else p.streamLiteral dst
+  | .literal => if op = 0 then inlineBytes dst else streamLiteral dst
   | .boundary => p.boundary os op dst
   | .arithmetic => arithmetic os op dst
   | .byteop => byteOp os dst (byteKind op)
@@ -55,8 +55,6 @@ def arm (p : PolicyOps) (host : Host) (os : List Nat) (op : UInt8) (dst : Nat) :
   | .reject => fun _ _ => .reject
 
 structure PolicyCorrect (p : PolicyOps) (env : BVExpr.Assignment) (host : Host) : Prop where
-  streamLiteral : ∀ os op dst, op ≠ 0 → Correct env host.context (p.streamLiteral dst)
-    (ReleaseMachine.runArm false host os op dst .literal)
   boundary : ∀ os op dst, wireArm op = .boundary →
     Correct env host.context (p.boundary os op dst)
       (ReleaseMachine.runArm false host os op dst .boundary)
@@ -76,7 +74,7 @@ theorem arm_eq {p : PolicyOps} {env : BVExpr.Assignment} {host : Host}
     simp only
     split
     · subst op; exact inlineBytes_eq dst
-    · exact ok.streamLiteral os op dst (by assumption)
+    · exact streamLiteral_eq env host os op dst (by assumption)
   | boundary => exact ok.boundary os op dst route
   | arithmetic => exact arithmetic_eq env host.context os op dst
   | byteop =>
