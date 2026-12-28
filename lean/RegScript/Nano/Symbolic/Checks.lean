@@ -1,3 +1,4 @@
+import RegScript.Nano.Symbolic.Sighash
 import RegScript.Nano.Symbolic.Unpack
 import RegScript.Nano.Symbolic.StreamLiteral
 import RegScript.Nano.Symbolic.Reduction
@@ -67,5 +68,22 @@ private def packed (format : UInt8) (expected : List UInt8) : Predicate :=
 #guard check (packed 0 [0,0,0,0,0,0,0,128,128]) #v[128,0,0,0,0,0,0,0] (Vector.replicate 8 0)
 #guard check (packed 1 []) (Vector.replicate 8 0) #v[0,0,0,0,0,0,0,1]
 #guard check (packed 2 [1,0]) #v[0,0,0,0,0,0,1,0] #v[0,0,0,0,0,0,0,1]
+
+-- Encode the public site and flag in test digests so a wrong selection is observable.
+private def digestContext : VM.Context :=
+  ⟨id, id, id, fun _ _ _ _ => false, fun site flag =>
+    if flag = 2 then none else
+      some (site.toUInt8 :: List.replicate (if flag = 3 then 30 else 31) flag), 0, 0, 0⟩
+
+private def digestCheck (operand : UInt8) (site : UInt8) : Predicate :=
+  let input := symbolic 1
+  let s : State := {registers := fun _ => input, banks := [], ages := [], stream := [], remaining := 25}
+  (Digest.execute digestContext 41 1 [operand] s).accept fun out =>
+    equal (out.registers 1) (literal site :: (List.replicate 31 input).flatten)
+
+#guard check (digestCheck 0x50 41) #v[0x81] #v[0x80]
+#guard check (digestCheck 0x10 255) #v[0x83] #v[2]
+#guard check (digestCheck 0x50 41) #v[0] #v[3]
+#guard check (digestCheck 0x41 41) #v[1] #v[0x81]
 
 end RegScript.NanoBase.Symbolic.Checks

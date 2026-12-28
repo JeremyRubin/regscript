@@ -1,3 +1,4 @@
+import RegScript.Nano.Symbolic.Sighash
 import RegScript.Nano.Symbolic.Backend
 import RegScript.Nano.Symbolic.BaseTarget
 import RegScript.Nano.Symbolic.Constant
@@ -10,7 +11,6 @@ open ReleaseMachine (Host)
 structure Operations where
   schnorr : Schnorr
   hash : Host → List Nat → Nat → Nat → Handler
-  sighash : Host → List Nat → Nat → Nat → Handler
 
 def ordinary (ops : Operations) : Ordinary := fun host os offset head =>
   let dst := head.toNat % 16
@@ -21,15 +21,13 @@ def ordinary (ops : Operations) : Ordinary := fun host os offset head =>
     match ReleaseEffectFields.kind head with
     | some k => arm ops.schnorr host os k 0
     | none => fun _ _ => .reject
-  else base host os dst (ops.hash host os dst) (ops.sighash host os offset dst)
+  else base host os dst (ops.hash host os dst) (Digest.execute host.context offset dst)
     (CSource.BaseExec.wire op)
 
 structure Operations.Correct (ops : Operations) (env : BVExpr.Assignment) (host : Host) : Prop where
   schnorr : SchnorrCorrect ops.schnorr env host
   hash : ∀ os offset dst op, Frame.Correct env host.context (ops.hash host os dst op)
     (ReleaseMachine.baseTarget false host os.head? offset dst (.helper (.hash op)))
-  sighash : ∀ os offset dst, Frame.Correct env host.context (ops.sighash host os offset dst)
-    (ReleaseMachine.sigHash false host os.head? offset dst)
 
 theorem ordinary_eq {ops : Operations} {env : BVExpr.Assignment} {host : Host}
     (ok : ops.Correct env host) : OrdinaryCorrect (ordinary ops) env host := by
@@ -43,7 +41,7 @@ theorem ordinary_eq {ops : Operations} {env : BVExpr.Assignment} {host : Host}
   · cases ReleaseEffectFields.kind head with
     | none => intro args s t _; exact .none
     | some k => exact arm_eq ok.schnorr os k 0
-  · exact base_eq env host os offset _ _ _ (ok.hash os offset _) (ok.sighash os offset _) _
+  · exact base_eq env host os offset _ _ _ (ok.hash os offset _) (Digest.execute_eq env host os offset _) _
 
 theorem dispatchRows_eq {ops : Operations} (host : Host) (program : Bytes) (budget : Nat)
     (w : Vector UInt8 n) (ok : ops.Correct (assignment w) {host with program})
