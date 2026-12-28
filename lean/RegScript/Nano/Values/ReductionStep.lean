@@ -6,7 +6,7 @@ open Std.Tactic.BVDecide ReleaseReduction
 
 private def minus (x y : BVExpr w) := BVExpr.bin (.bin x .add (.un .not y)) .add (.const 1)
 
-private def less (x y : BVExpr w) : BVExpr 1 :=
+def less (x y : BVExpr w) : BVExpr 1 :=
   let a : BVExpr (1+w) := .append (.const 0#1) x rfl
   let b : BVExpr (1+w) := .append (.const 0#1) y rfl
   .extract w 1 (minus a b)
@@ -37,7 +37,7 @@ private theorem minus_eq (a : BVExpr.Assignment) (x y : BVExpr w) :
   rfl
 
 /-- The extra high bit records unsigned borrow. -/
-private theorem less_eq (a : BVExpr.Assignment) (x y : BVExpr w) :
+theorem less_eq (a : BVExpr.Assignment) (x y : BVExpr w) :
     CompiledMerkle.flag a (less x y) = decide ((x.eval a).toNat < (y.eval a).toNat) := by
   let z := (0#1 ++ x.eval a) - (0#1 ++ y.eval a)
   have sign : CompiledMerkle.flag a (less x y) = z.msb := by
