@@ -30,15 +30,40 @@ def update (mode : Mode) (acc : BVExpr 32) (x y : BVExpr 8) : BVExpr 32 :=
   | .dot => .bin acc .add (.extract 0 32 (product x y))
   | .hamming => .bin acc .add (.extract 0 32 (population (.bin x .xor y)))
 
+private theorem minus_eq (a : BVExpr.Assignment) (x y : BVExpr w) :
+    (minus x y).eval a = x.eval a - y.eval a := by
+  change (x.eval a + ~~~(y.eval a)) + 1 = _
+  rw [BitVec.sub_eq_add_neg,BitVec.neg_eq_not_add,BitVec.add_assoc]
+  rfl
+
+/-- The extra high bit records unsigned borrow. -/
+private theorem less_eq (a : BVExpr.Assignment) (x y : BVExpr w) :
+    CompiledMerkle.flag a (less x y) = decide ((x.eval a).toNat < (y.eval a).toNat) := by
+  let z := (0#1 ++ x.eval a) - (0#1 ++ y.eval a)
+  have sign : CompiledMerkle.flag a (less x y) = z.msb := by
+    simp only [CompiledMerkle.flag,less,BVExpr.eval_extract,minus_eq,BVExpr.eval_append,
+      BVExpr.eval_const,BitVec.getLsbD_extractLsb',BitVec.msb_eq_getLsbD_last,z]
+    simp [Nat.add_comm]
+  rw [sign,BitVec.msb_eq_decide]
+  have hx := (x.eval a).isLt
+  have hy := (y.eval a).isLt
+  have size : 2^(1+w) = 2^w + 2^w := by rw [Nat.pow_add]; omega
+  simp only [z,BitVec.toNat_sub,BitVec.toNat_append,BitVec.toNat_zero,Nat.zero_shiftLeft,
+    Nat.zero_or,size,show 1+w-1 = w by omega]
+  apply decide_eq_decide.mpr
+  by_cases lt : (x.eval a).toNat < (y.eval a).toNat
+  · rw [Nat.mod_eq_of_lt (by omega)]
+    omega
+  · rw [Nat.mod_eq_sub_mod (by omega),Nat.mod_eq_of_lt (by omega)]
+    omega
+
 private theorem distance_eq (a : BVExpr.Assignment) (x y : BVExpr 8) :
     ((distance x y).eval a).toNat =
       ((x.eval a).toNat-(y.eval a).toNat)+((y.eval a).toNat-(x.eval a).toNat) := by
   have val : (distance x y).eval a =
       if x.eval a < y.eval a then y.eval a - x.eval a else x.eval a - y.eval a := by
-    simp only [distance,HeaderFacts.select_eq,CompiledMerkle.flag,less,minus,
-      BVExpr.eval_bin,BVExpr.eval_un,BVExpr.eval_extract,BVExpr.eval_append,BVExpr.eval_const,
-      BVBinOp.eval_add,BVUnOp.eval_not]
-    bv_decide
+    simp only [distance,HeaderFacts.select_eq,less_eq,minus_eq,decide_eq_true_eq]
+    rfl
   rw [val]
   split
   · rename_i lt
@@ -81,22 +106,14 @@ private theorem pop_eq (a : BVExpr.Assignment) (v : BVExpr 8) :
 
 private theorem nonzero (a : BVExpr.Assignment) (v : BVExpr 8) :
     ((less (.const 0) v).eval a).toNat = if (v.eval a).toNat = 0 then 0 else 1 := by
-  have eq : (less (.const 0) v).eval a = if v.eval a = 0 then 0#1 else 1#1 := by
-    simp only [less,minus,BVExpr.eval_bin,BVExpr.eval_un,BVExpr.eval_extract,BVExpr.eval_append,
-      BVExpr.eval_const,BVBinOp.eval_add,BVUnOp.eval_not]
-    bv_decide
-  rw [eq]
-  by_cases e : v.eval a = 0
-  · simp [e]
-  · have ne : (v.eval a).toNat ≠ 0 := fun h => e (BitVec.toNat_inj.mp h)
-    rw [if_neg e,if_neg ne];rfl
-
-private theorem less32 (a : BVExpr.Assignment) (x y : BVExpr 32) :
-    CompiledMerkle.flag a (less x y) = decide ((x.eval a).toNat < (y.eval a).toNat) := by
-  change _ = decide (x.eval a < y.eval a)
-  simp only [CompiledMerkle.flag,less,minus,BVExpr.eval_bin,BVExpr.eval_un,BVExpr.eval_extract,
-    BVExpr.eval_append,BVExpr.eval_const,BVBinOp.eval_add,BVUnOp.eval_not]
-  bv_decide
+  have h := less_eq a (.const 0) v
+  let b := (less (.const 0) v).eval a
+  change b.getLsbD 0 = decide (0 < (v.eval a).toNat) at h
+  have sign : b.getLsbD 0 = b.msb := rfl
+  rw [sign,BitVec.msb_eq_decide] at h
+  change b.toNat = _
+  have bound := b.isLt
+  split <;> simp_all <;> omega
 
 private theorem wide (a : BVExpr.Assignment) (v : BVExpr n) (h : n ≤ 32) :
     ((v.extract 0 32).eval a).toNat = (v.eval a).toNat := by
@@ -114,7 +131,7 @@ theorem update_eq (mode : Mode) (acc : BVExpr 32) (x y : BVExpr 8) (a : BVExpr.A
   have nz : (b.toNat-c.toNat)+(c.toNat-b.toNat) = 0 ↔ b.toNat = c.toNat := by omega
   cases mode with
   | linf =>
-    simp only [update,HeaderFacts.select_eq,less32,wide _ _ (by decide : 8 ≤ 32),dist,
+    simp only [update,HeaderFacts.select_eq,less_eq,wide _ _ (by decide : 8 ≤ 32),dist,
       decide_eq_true_eq,step]
     split
     · rw [wide _ _ (by decide : 8 ≤ 32),dist];omega
