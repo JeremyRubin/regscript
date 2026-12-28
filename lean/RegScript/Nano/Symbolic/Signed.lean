@@ -3,15 +3,15 @@ import RegScript.Nano.Symbolic.Pack
 namespace RegScript.NanoBase.Symbolic.Frame
 open Std.Tactic.BVDecide ShaMessage VM.CPolicyWord
 
-def digits (v : Value) (acc : BVExpr 64) : BVExpr 64 :=
+def foldDigits (v : Value) (acc : BVExpr 64) : BVExpr 64 :=
   v.foldl (fun x b => .bin (.bin x .mul (.const 256)) .add (.extract 0 64 b)) acc
 
-theorem digits_eq (env : BVExpr.Assignment) (v : Value) (acc : BVExpr 64) :
-    value64 env (digits v acc) = (readValue env v).foldl appendDigit (value64 env acc) := by
+theorem foldDigits_eq (env : BVExpr.Assignment) (v : Value) (acc : BVExpr 64) :
+    value64 env (foldDigits v acc) = (readValue env v).foldl appendDigit (value64 env acc) := by
   induction v generalizing acc with
   | nil => rfl
   | cons b bs ih =>
-    rw [digits, List.foldl_cons, ← digits, ih]
+    rw [foldDigits, List.foldl_cons, ← foldDigits, ih]
     have widen : value64 env (.extract 0 64 b) = (byte env b).toUInt64 := by
       apply UInt64.toNat.inj
       simp only [value64, UInt64.toNat_ofBitVec, BVExpr.eval_extract, BitVec.extractLsb'_toNat,
@@ -65,7 +65,7 @@ def decodeSigned (v : Value) : Paths (BVExpr 64) :=
     | [] => .done (.const 0)
     | top::rest =>
       let d := topDigit top
-      let out := finishSigned top (digits rest d)
+      let out := finishSigned top (foldDigits rest d)
       if rest.length < 8 then out else .split (below d 1) out .reject
   else .reject
 
@@ -82,11 +82,11 @@ theorem decodeSigned_eq (env : BVExpr.Assignment) (v : Value) :
         omega
       simp only [List.map_cons, List.length_map]
       by_cases short : rest.length < 8
-      · simp only [short, true_or, ↓reduceIte, finishSigned_eq, digits_eq, topDigit_eq]
+      · simp only [short, true_or, ↓reduceIte, finishSigned_eq, foldDigits_eq, topDigit_eq]
         rfl
       · simp only [short, false_or, ↓reduceIte, Paths.eval, zero]
         split
-        · rw [finishSigned_eq, digits_eq, topDigit_eq]; rfl
+        · rw [finishSigned_eq, foldDigits_eq, topDigit_eq]; rfl
         · rfl
   · rfl
 

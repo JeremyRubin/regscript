@@ -1,3 +1,4 @@
+import RegScript.Nano.Symbolic.Unpack
 import RegScript.Nano.Symbolic.StreamLiteral
 import RegScript.Nano.Symbolic.Reduction
 
@@ -48,5 +49,23 @@ private def compactWord (n : Nat) : Predicate :=
 #guard check (compactWord 253) #v[253,253,0,0,0,0,0,0,0] #v[254,253,0,0,0,0,0,0,0]
 #guard check (compactWord 65536) #v[254,0,0,1,0,0,0,0,0] #v[255,0,0,1,0,0,0,0,0]
 #guard check (compactWord (2^32)) #v[255,0,0,0,0,1,0,0,0] #v[255,0,0,0,0,0,0,0,0]
+
+private def unpacked (format : UInt8) (n expected : Nat) : Predicate :=
+  (Frame.unpack format (symbolic n)).accept fun x =>
+    .literal (.bin x .eq (.const (BitVec.ofNat 64 expected)))
+
+-- Negative zero and a redundant sign byte are noncanonical.
+#guard check ((Frame.unpack 0 (symbolic 1)).accept fun _ => .const true) #v[129] #v[128]
+#guard check ((Frame.unpack 0 (symbolic 2)).accept fun _ => .const true) #v[128,0] #v[1,0]
+#guard check (unpacked 0 9 (2^63)) #v[0,0,0,0,0,0,0,128,128] #v[0,0,0,0,0,0,0,128,0]
+#guard check (unpacked 1 2 256) #v[0,1] #v[1,0]
+#guard check (unpacked 2 2 256) #v[1,0] #v[0,1]
+
+private def packed (format : UInt8) (expected : List UInt8) : Predicate :=
+  (Frame.pack format (Frame.number (symbolic 8))).accept fun v => equal v (expected.map literal)
+
+#guard check (packed 0 [0,0,0,0,0,0,0,128,128]) #v[128,0,0,0,0,0,0,0] (Vector.replicate 8 0)
+#guard check (packed 1 []) (Vector.replicate 8 0) #v[0,0,0,0,0,0,0,1]
+#guard check (packed 2 [1,0]) #v[0,0,0,0,0,0,1,0] #v[0,0,0,0,0,0,0,1]
 
 end RegScript.NanoBase.Symbolic.Checks

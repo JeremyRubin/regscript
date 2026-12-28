@@ -1,3 +1,4 @@
+import RegScript.Nano.Symbolic.Unpack
 import RegScript.Nano.Symbolic.PackCompact
 import RegScript.Nano.Symbolic.StreamLiteral
 import RegScript.Nano.Symbolic.ByteOp
@@ -34,7 +35,6 @@ theorem reserved_eq (env : BVExpr.Assignment) (ctx : VM.Context) :
   exact fun _ _ _ h => .some h
 
 structure PolicyOps where
-  conversion : List Nat → UInt8 → Nat → Handler
   timelock : Host → List Nat → UInt8 → Handler
   schnorr : Host → List Nat → Nat → Handler
 
@@ -45,7 +45,8 @@ def arm (p : PolicyOps) (host : Host) (os : List Nat) (op : UInt8) (dst : Nat) :
     if op = 0x2a then load32 dst
     else if op = 0x2b then loadCompact dst
     else if op = 0x2c then packCompact os dst
-    else p.conversion os op dst
+    else if op = 0x2d then unpackOp os dst
+    else packOp os dst
   | .arithmetic => arithmetic os op dst
   | .byteop => byteOp os dst (byteKind op)
   | .equal => equalOp os dst
@@ -60,9 +61,6 @@ def arm (p : PolicyOps) (host : Host) (os : List Nat) (op : UInt8) (dst : Nat) :
   | .reject => fun _ _ => .reject
 
 structure PolicyCorrect (p : PolicyOps) (env : BVExpr.Assignment) (host : Host) : Prop where
-  conversion : ∀ os op dst, op = 0x2d ∨ op = 0x2e →
-    Correct env host.context (p.conversion os op dst)
-      (ReleaseMachine.runArm false host os op dst .boundary)
   timelock : ∀ os op dst, wireArm op = .timelock →
     Correct env host.context (p.timelock host os op)
       (ReleaseMachine.runArm false host os op dst .timelock)
@@ -88,13 +86,16 @@ theorem arm_eq {p : PolicyOps} {env : BVExpr.Assignment} {host : Host}
     · subst op; exact loadCompact_eq os dst
     split
     · subst op; exact packCompact_eq os dst
-    · apply ok.conversion
-      have casesOnly : ∀ i : Fin 256, wireArm i.val.toUInt8 = .boundary →
+    split
+    · subst op; exact unpackOp_eq os dst
+    · have casesOnly : ∀ i : Fin 256, wireArm i.val.toUInt8 = .boundary →
           i.val.toUInt8 = 0x2a ∨ i.val.toUInt8 = 0x2b ∨ i.val.toUInt8 = 0x2c ∨
           i.val.toUInt8 = 0x2d ∨ i.val.toUInt8 = 0x2e := by decide +kernel
       have tags := casesOnly ⟨op.toNat, op.toNat_lt⟩ (by simpa using route)
       simp at tags
-      grind
+      have last : op = 0x2e := by grind
+      subst op
+      exact packOp_eq os dst
   | arithmetic => exact arithmetic_eq env host.context os op dst
   | byteop =>
     have result := byteArm_eq env host os dst (byteKind op)
