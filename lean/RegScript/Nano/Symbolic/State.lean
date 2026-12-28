@@ -21,7 +21,7 @@ def Bank.read (env : BVExpr.Assignment) (b : Bank) : ReleaseMachine.Bank :=
 
 /-- The digest cache is an optimization. Only hits for the current site
 must match the host. Dispatch and hash statistics do not affect acceptance. -/
-structure Represents (env : BVExpr.Assignment) (ctx : VM.Context)
+structure RepresentsCode (env : BVExpr.Assignment) (ctx : VM.Context) (args : Bytes)
     (s : State) (t : ReleaseMachine.State) : Prop where
   registers : ∀ r, readValue env (s.registers r) = t.registers r
   banks : s.banks.map (Bank.read env) = t.banks
@@ -30,7 +30,9 @@ structure Represents (env : BVExpr.Assignment) (ctx : VM.Context)
   remaining : s.remaining = t.remaining
   curve : s.curve = t.curve
   cache : t.cache.view.Agrees ctx
-  code : t.code = []
+  code : t.code = args
+
+abbrev Represents (env : BVExpr.Assignment) (ctx : VM.Context) := RepresentsCode env ctx []
 
 def start (d : ReleaseControl.Directory) (length budget : Nat) : State :=
   { banks := (ReleaseInterpreter.initialBanks d.banks).map fun b =>
@@ -63,8 +65,8 @@ theorem exhausted_eq (h : Represents env ctx s t) :
 def debit (k : Nat) (s : State) : Paths State :=
   if k ≤ s.remaining then .done {s with remaining := s.remaining-k} else .reject
 
-theorem debit_eq (k : Nat) (h : Represents env ctx s t) :
-    Option.Rel (Represents env ctx) ((debit k s).eval env)
+theorem debit_eq {args : Bytes} (k : Nat) (h : RepresentsCode env ctx args s t) :
+    Option.Rel (RepresentsCode env ctx args) ((debit k s).eval env)
       ((ReleaseMachine.debit k t).map Prod.snd) := by
   unfold debit ReleaseMachine.debit
   rw [h.remaining]
@@ -120,12 +122,14 @@ def peek (id age : Nat) (s : State) : Option Value := do
   let b ← s.banks[id]?
   b.values.reverse[age]?
 
-theorem bank_eq (id : Nat) (h : Represents env ctx s t) :
+variable {args : Bytes}
+
+theorem bank_eq (id : Nat) (h : RepresentsCode env ctx args s t) :
     ReleaseMachine.bank id t = s.banks[id]?.map (fun b => (b.read env,t)) := by
   simp only [ReleaseMachine.bank,← h.banks,List.getElem?_map]
   cases s.banks[id]? <;> rfl
 
-theorem peek_eq (id age : Nat) (h : Represents env ctx s t) :
+theorem peek_eq (id age : Nat) (h : RepresentsCode env ctx args s t) :
     ReleaseMachine.peek id age t =
       (peek id age s).map (fun v => (readValue env v,t)) := by
   simp only [ReleaseMachine.peek,peek,bind,StateT.bind,bank_eq id h]
@@ -152,7 +156,7 @@ def source (os : List Nat) (sel : UInt8) (s : State) : Option Value := do
     guard (ordinal < b.values.length)
     peek id (if mode = 6 then ordinal else b.values.length-1-ordinal) s
 
-theorem source_eq (os : List Nat) (sel : UInt8) (h : Represents env ctx s t) :
+theorem source_eq (os : List Nat) (sel : UInt8) (h : RepresentsCode env ctx args s t) :
     ReleaseMachine.source os.head? sel t =
       (source os sel s).map (fun v => (readValue env v,t)) := by
   unfold source ReleaseMachine.source

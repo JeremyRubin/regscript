@@ -100,10 +100,10 @@ def execute (os : List Nat) (dst : Nat) (lhs rhs flags : UInt8) (s : State) : Pa
     compile rhs flags left right
   writeChecked dst result s
 
-theorem execute_eq (os : List Nat) (dst : Nat) (lhs rhs flags : UInt8)
+theorem execute_eq {args : List UInt8} (os : List Nat) (dst : Nat) (lhs rhs flags : UInt8)
     {s : State} {t : ReleaseMachine.State} {ctx : VM.Context} {env : BVExpr.Assignment}
-    (h : Represents env ctx s t) :
-    Option.Rel (Represents env ctx) ((execute os dst lhs rhs flags s).eval env)
+    (h : RepresentsCode env ctx args s t) :
+    Option.Rel (RepresentsCode env ctx args) ((execute os dst lhs rhs flags s).eval env)
       ((ReleaseMachine.source os.head? lhs t).bind fun a =>
         (if flags.toNat < 128 then some ([],a.2) else
           ReleaseMachine.source os.head? rhs a.2).bind fun b =>

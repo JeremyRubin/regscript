@@ -17,10 +17,10 @@ def execute (program : List UInt8) (os : List Nat) (dst start : Nat) (f : Fields
     | some out => write dst out s
     | none => .reject
 
-theorem execute_eq (program : List UInt8) (os : List Nat) (dst start : Nat) (f : Fields)
+theorem execute_eq {args : List UInt8} (program : List UInt8) (os : List Nat) (dst start : Nat) (f : Fields)
     {s : State} {t : ReleaseMachine.State} {ctx : VM.Context} {env : BVExpr.Assignment}
-    (h : Represents env ctx s t) :
-    Option.Rel (Represents env ctx) ((execute program os dst start f s).eval env)
+    (h : RepresentsCode env ctx args s t) :
+    Option.Rel (RepresentsCode env ctx args) ((execute program os dst start f s).eval env)
       (if f.program then
         if start + f.length ≤ program.length then
           (ReleaseMachine.write dst ((program.drop start).take f.length) t).map Prod.snd

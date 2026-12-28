@@ -3,7 +3,7 @@ import RegScript.Nano.Symbolic.State
 namespace RegScript.NanoBase.Symbolic
 open Std.Tactic.BVDecide
 
-variable {env : BVExpr.Assignment} {ctx : VM.Context} {s : State} {t : ReleaseMachine.State}
+variable {args : List UInt8} {env : BVExpr.Assignment} {ctx : VM.Context} {s : State} {t : ReleaseMachine.State}
 
 def accepts (shape : BankStorage.Shape) (v : Value) : Bool :=
   v.length ≤ shape.width && (shape.isVariable || v.length == shape.width)
@@ -15,8 +15,8 @@ theorem accepts_eq (shape : BankStorage.Shape) (v : Value) :
 def setBank (id : Nat) (b : Bank) (s : State) : State :=
   {s with banks := s.banks.set id b}
 
-theorem setBank_eq (id : Nat) (b : Bank) (h : Represents env ctx s t) :
-    Represents env ctx (setBank id b s) {t with banks := t.banks.set id (b.read env)} := by
+theorem setBank_eq (id : Nat) (b : Bank) (h : RepresentsCode env ctx args s t) :
+    RepresentsCode env ctx args (setBank id b s) {t with banks := t.banks.set id (b.read env)} := by
   refine {h with banks := ?_}
   simp only [setBank,List.map_set,h.banks]
 
@@ -29,8 +29,8 @@ def push (id : Nat) (overwrite : Bool) (v : Value) (s : State) : Paths State :=
       .done (setBank id {b with values := keep ++ [v]} s)
     else .reject
 
-theorem push_eq (id : Nat) (overwrite : Bool) (v : Value) (h : Represents env ctx s t) :
-    Option.Rel (Represents env ctx) ((push id overwrite v s).eval env)
+theorem push_eq (id : Nat) (overwrite : Bool) (v : Value) (h : RepresentsCode env ctx args s t) :
+    Option.Rel (RepresentsCode env ctx args) ((push id overwrite v s).eval env)
       ((ReleaseMachine.push id overwrite (readValue env v) t).map Prod.snd) := by
   simp only [push,ReleaseMachine.push,bind,StateT.bind,bank_eq id h]
   cases s.banks[id]? with
@@ -51,8 +51,8 @@ def write (dst : Nat) (v : Value) (s : State) : Paths State :=
     .done {s with registers := fun r => if r.val = dst then v else s.registers r}
   else .reject
 
-theorem write_eq (dst : Nat) (v : Value) (h : Represents env ctx s t) :
-    Option.Rel (Represents env ctx) ((write dst v s).eval env)
+theorem write_eq (dst : Nat) (v : Value) (h : RepresentsCode env ctx args s t) :
+    Option.Rel (RepresentsCode env ctx args) ((write dst v s).eval env)
       ((ReleaseMachine.write dst (readValue env v) t).map Prod.snd) := by
   unfold write ReleaseMachine.write
   split
@@ -72,8 +72,8 @@ theorem write_eq (dst : Nat) (v : Value) (h : Represents env ctx s t) :
 def writeChecked (dst : Nat) (out : Option Checked) (s : State) : Paths State := do
   write dst (← Paths.check out) s
 
-theorem writeChecked_eq (dst : Nat) (out : Option Checked) (h : Represents env ctx s t) :
-    Option.Rel (Represents env ctx) ((writeChecked dst out s).eval env)
+theorem writeChecked_eq (dst : Nat) (out : Option Checked) (h : RepresentsCode env ctx args s t) :
+    Option.Rel (RepresentsCode env ctx args) ((writeChecked dst out s).eval env)
       ((out.bind (Checked.eval env)).bind fun v =>
         (ReleaseMachine.write dst v t).map Prod.snd) := by
   rw [← Paths.check_eq]
@@ -96,8 +96,8 @@ def readSource (os : List Nat) (sel : UInt8) (s : State) : Paths (Value × State
   | none => .reject
   | some v => .done (v,s)
 
-theorem readSource_eq (os : List Nat) (sel : UInt8) (h : Represents env ctx s t) :
-    Option.Rel (fun a b => readValue env a.1 = b.1 ∧ Represents env ctx a.2 b.2)
+theorem readSource_eq (os : List Nat) (sel : UInt8) (h : RepresentsCode env ctx args s t) :
+    Option.Rel (fun a b => readValue env a.1 = b.1 ∧ RepresentsCode env ctx args a.2 b.2)
       ((readSource os sel s).eval env) (ReleaseMachine.source os.head? sel t) := by
   rw [source_eq os sel h]
   unfold readSource

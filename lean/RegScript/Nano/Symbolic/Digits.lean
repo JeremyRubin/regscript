@@ -38,11 +38,11 @@ def execute (os : List Nat) (dst : Nat) (hi lo offset : UInt8) (s : State) : Pat
   | none => .reject
   | some out => debit f.count s >>= write dst out
 
-theorem execute_eq (os : List Nat) (dst : Nat) (hi lo offset : UInt8)
+theorem execute_eq {args : List UInt8} (os : List Nat) (dst : Nat) (hi lo offset : UInt8)
     {s : State} {t : ReleaseMachine.State} {ctx : VM.Context} {env : BVExpr.Assignment}
-    (h : Represents env ctx s t) :
+    (h : RepresentsCode env ctx args s t) :
     let f := decode hi lo
-    Option.Rel (Represents env ctx) ((execute os dst hi lo offset s).eval env)
+    Option.Rel (RepresentsCode env ctx args) ((execute os dst hi lo offset s).eval env)
       ((ReleaseMachine.source os.head? f.source t).bind fun a =>
         (output a.1 offset.toNat f).bind fun out =>
           ((ReleaseMachine.debit f.count a.2).map Prod.snd).bind fun u =>
