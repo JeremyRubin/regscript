@@ -239,6 +239,7 @@ jobs:
           sudo apt-get install -y clang lld llvm ruby libzstd-dev libssl-dev libsecp256k1-dev pkg-config
           gem install --user-install --no-document kramdown -v 2.5.2
           gem install --user-install --no-document kramdown-parser-gfm -v 1.1.0
+          npm ci --prefix web/guide --ignore-scripts
       - *zstd
       - name: Cache the pinned SimplicityHL archive
         uses: actions/cache@v6
@@ -257,6 +258,7 @@ jobs:
         run: python3 -B web/build.py
       - name: Check the editor and signed examples
         run: |
+          ruby web/guide/test_math.rb
           node --test web/editor/*.test.mjs demo/schedule.test.mjs
           node web/wasm/test.mjs build/pages/wasm
           node web/wasm/schedule-codec.test.mjs build/pages/wasm/schedule.wasm

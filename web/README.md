@@ -17,11 +17,12 @@ if you need to select a particular Clang executable. The size comparisons
 use SimplicityHL 0.10.0. Put `simc` on your `PATH` or set `SIMC` to its path.
 [Compiler downloads](https://github.com/BlockstreamResearch/SimplicityHL/releases/tag/simplicityhl-0.10.0)
 
-Install the Ruby packages once.
+Install the Ruby packages and KaTeX once. The guide renders TeX to native MathML at build time.
 
 ```sh
 gem install --user-install --no-document kramdown -v 2.5.2
 gem install --user-install --no-document kramdown-parser-gfm -v 1.1.0
+npm ci --prefix web/guide --ignore-scripts
 ```
 
 Build the site and serve the generated files.
