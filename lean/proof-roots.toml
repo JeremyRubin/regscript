@@ -4,7 +4,7 @@ roots = [
   "RegScript.Nano.Symbolic.JoinBits", "RegScript.Nano.Symbolic.VerifyEqual",
   "RegScript.Nano.Symbolic.Segments", "RegScript.Nano.Symbolic.Constant",
   "RegScript.Nano.Symbolic.SliceFrame", "RegScript.Nano.Symbolic.ThreeByte",
-  "RegScript.Nano.Symbolic.BankOp", "RegScript.Nano.Symbolic.Checks",
+  "RegScript.Nano.Symbolic.Backend", "RegScript.Nano.Symbolic.Checks",
   "CheckNanoDirectory", "CheckNanoSites", "CheckNanoTransaction",
   "CheckSailImage", "CheckSailRelease", "CheckSailStandalone",
   "RegScript.CurveLimb", "RegScript.CurveP521Limb", "RegScript.TimedHashlock",
