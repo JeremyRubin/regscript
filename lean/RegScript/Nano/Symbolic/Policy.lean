@@ -1,4 +1,4 @@
-import RegScript.Nano.Symbolic.Unpack
+import RegScript.Nano.Symbolic.Timelock
 import RegScript.Nano.Symbolic.PackCompact
 import RegScript.Nano.Symbolic.StreamLiteral
 import RegScript.Nano.Symbolic.ByteOp
@@ -34,11 +34,22 @@ theorem reserved_eq (env : BVExpr.Assignment) (ctx : VM.Context) :
   apply lastStep_eq
   exact fun _ _ _ h => .some h
 
-structure PolicyOps where
-  timelock : Host → List Nat → UInt8 → Handler
-  schnorr : Host → List Nat → Nat → Handler
+def lockMode (op : UInt8) : VM.CTimelock.Mode :=
+  match op with
+  | 0x11 => .height
+  | 0x12 => .blocks
+  | 0x1c => .time
+  | _ => .intervals
 
-def arm (p : PolicyOps) (host : Host) (os : List Nat) (op : UInt8) (dst : Nat) : Handler :=
+private theorem lockMode_code (op : UInt8) (h : wireArm op = .timelock) :
+    (lockMode op).op = op := by
+  have codes : ∀ i : Fin 256, wireArm i.val.toUInt8 = .timelock →
+      (lockMode i.val.toUInt8).op = i.val.toUInt8 := by decide +kernel
+  simpa using codes ⟨op.toNat, op.toNat_lt⟩ (by simpa using h)
+
+abbrev Schnorr := Host → List Nat → Nat → Handler
+
+def arm (p : Schnorr) (host : Host) (os : List Nat) (op : UInt8) (dst : Nat) : Handler :=
   match wireArm op with
   | .literal => if op = 0 then inlineBytes dst else streamLiteral dst
   | .boundary =>
@@ -54,21 +65,18 @@ def arm (p : PolicyOps) (host : Host) (os : List Nat) (op : UInt8) (dst : Nat) :
   | .unaryTruth => unaryTruth os op dst
   | .size => sizeValue host.program os dst
   | .move => moveValue os dst
-  | .timelock => p.timelock host os op
+  | .timelock => timelock host.context os (lockMode op)
   | .reserved => reserved
   | .loadCurve => curve host
-  | .schnorr => p.schnorr host os dst
+  | .schnorr => p host os dst
   | .reject => fun _ _ => .reject
 
-structure PolicyCorrect (p : PolicyOps) (env : BVExpr.Assignment) (host : Host) : Prop where
-  timelock : ∀ os op dst, wireArm op = .timelock →
-    Correct env host.context (p.timelock host os op)
-      (ReleaseMachine.runArm false host os op dst .timelock)
-  schnorr : ∀ os dst, Correct env host.context (p.schnorr host os dst)
+def SchnorrCorrect (p : Schnorr) (env : BVExpr.Assignment) (host : Host) : Prop :=
+  ∀ os dst, Correct env host.context (p host os dst)
     (ReleaseMachine.verifySchnorr false host os dst)
 
-theorem arm_eq {p : PolicyOps} {env : BVExpr.Assignment} {host : Host}
-    (ok : PolicyCorrect p env host) (os : List Nat) (op : UInt8) (dst : Nat) :
+theorem arm_eq {p : Schnorr} {env : BVExpr.Assignment} {host : Host}
+    (ok : SchnorrCorrect p env host) (os : List Nat) (op : UInt8) (dst : Nat) :
     Correct env host.context (arm p host os op dst)
       (ReleaseMachine.runArm false host os op dst (wireArm op)) := by
   unfold arm
@@ -106,13 +114,16 @@ theorem arm_eq {p : PolicyOps} {env : BVExpr.Assignment} {host : Host}
   | unaryTruth => exact unaryTruth_eq os op dst
   | size => exact sizeValue_eq host.program os dst
   | move => exact moveValue_eq os dst
-  | timelock => exact ok.timelock os op dst route
+  | timelock =>
+    have result := timelock_eq env host os (lockMode op) dst
+    rw [lockMode_code op route] at result
+    exact result
   | reserved => exact reserved_eq env host.context
   | loadCurve => exact curve_eq env host
-  | schnorr => exact ok.schnorr os dst
+  | schnorr => exact ok os dst
   | reject => intro args s t _; exact .none
 
-def policy (p : PolicyOps) (host : Host) (os : List Nat) (dst : Nat) : Handler :=
+def policy (p : Schnorr) (host : Host) (os : List Nat) (dst : Nat) : Handler :=
   nextByte fun op =>
     match ReleaseSliceFields.policyForm op with
     | some form => Slice.handler host.program form os dst
@@ -120,8 +131,8 @@ def policy (p : PolicyOps) (host : Host) (os : List Nat) (dst : Nat) : Handler :
       if ReleaseProduct.handles op then product os op dst
       else arm p host os op dst
 
-theorem policy_eq {p : PolicyOps} {env : BVExpr.Assignment} {host : Host}
-    (ok : PolicyCorrect p env host) (os : List Nat) (offset dst : Nat) :
+theorem policy_eq {p : Schnorr} {env : BVExpr.Assignment} {host : Host}
+    (ok : SchnorrCorrect p env host) (os : List Nat) (offset dst : Nat) :
     Correct env host.context (policy p host os dst)
       (ReleaseMachine.policy host os offset dst) := by
   unfold policy ReleaseMachine.policy
