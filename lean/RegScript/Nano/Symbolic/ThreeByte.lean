@@ -7,17 +7,6 @@ open Std.Tactic.BVDecide ShaMessage
 
 variable {env : BVExpr.Assignment} {ctx : VM.Context} {s : State} {t : ReleaseMachine.State}
 
-private theorem lifted (v : Option α) (f : α × ReleaseMachine.State → Option ReleaseMachine.State)
-    (u : ReleaseMachine.State) :
-    ((liftM v : ReleaseMachine.Op α) u).bind f = v.bind (fun a => f (a,u)) := by
-  cases v <;> rfl
-
-private theorem mapped (op : ReleaseMachine.Op α) (f : α → ReleaseMachine.Op Unit)
-    (u : ReleaseMachine.State) :
-    ((op >>= f) u).map Prod.snd =
-      (op u).bind (fun a => (f a.1 a.2).map Prod.snd) := by
-  simp only [bind, StateT.bind, Option.map_bind, Function.comp_def]
-
 theorem reduce_eq (os : List Nat) (dst : Nat) (args : Bytes) (h : Represents env ctx s t) :
     Option.Rel (Represents env ctx) ((three (Reduction.execute os dst) args s).eval env)
       (do
