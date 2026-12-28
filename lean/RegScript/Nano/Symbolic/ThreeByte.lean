@@ -15,14 +15,16 @@ theorem reduce_eq (os : List Nat) (dst : Nat) (args : Bytes) (h : Represents env
           let rhs ← ReleaseMachine.codeByte
           let flags ← ReleaseMachine.codeByte
           let left ← ReleaseMachine.source os.head? lhs
-          let right ← if flags.toNat < 128 then pure [] else ReleaseMachine.source os.head? rhs
+          let readRight := if flags.toNat < 128 then pure [] else ReleaseMachine.source os.head? rhs
+          let right ← readRight
           let result ← liftM (ReleaseReduction.output rhs flags left right)
           ReleaseMachine.write dst result).run {t with code := args}
         guard next.code.isEmpty
         return next) := by
   refine three_eq _ (fun lhs rhs flags => do
     let left ← ReleaseMachine.source os.head? lhs
-    let right ← if flags.toNat < 128 then pure [] else ReleaseMachine.source os.head? rhs
+    let readRight := if flags.toNat < 128 then pure [] else ReleaseMachine.source os.head? rhs
+    let right ← readRight
     let result ← liftM (ReleaseReduction.output rhs flags left right)
     ReleaseMachine.write dst result) ?_ args h
   intro lhs rhs flags rest x y rel
