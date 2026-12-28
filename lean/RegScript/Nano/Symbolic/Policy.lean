@@ -1,3 +1,4 @@
+import RegScript.Nano.Symbolic.PackCompact
 import RegScript.Nano.Symbolic.StreamLiteral
 import RegScript.Nano.Symbolic.ByteOp
 import RegScript.Nano.Symbolic.Domain
@@ -33,14 +34,18 @@ theorem reserved_eq (env : BVExpr.Assignment) (ctx : VM.Context) :
   exact fun _ _ _ h => .some h
 
 structure PolicyOps where
-  boundary : List Nat → UInt8 → Nat → Handler
+  conversion : List Nat → UInt8 → Nat → Handler
   timelock : Host → List Nat → UInt8 → Handler
   schnorr : Host → List Nat → Nat → Handler
 
 def arm (p : PolicyOps) (host : Host) (os : List Nat) (op : UInt8) (dst : Nat) : Handler :=
   match wireArm op with
   | .literal => if op = 0 then inlineBytes dst else streamLiteral dst
-  | .boundary => p.boundary os op dst
+  | .boundary =>
+    if op = 0x2a then load32 dst
+    else if op = 0x2b then loadCompact dst
+    else if op = 0x2c then packCompact os dst
+    else p.conversion os op dst
   | .arithmetic => arithmetic os op dst
   | .byteop => byteOp os dst (byteKind op)
   | .equal => equalOp os dst
@@ -55,8 +60,8 @@ def arm (p : PolicyOps) (host : Host) (os : List Nat) (op : UInt8) (dst : Nat) :
   | .reject => fun _ _ => .reject
 
 structure PolicyCorrect (p : PolicyOps) (env : BVExpr.Assignment) (host : Host) : Prop where
-  boundary : ∀ os op dst, wireArm op = .boundary →
-    Correct env host.context (p.boundary os op dst)
+  conversion : ∀ os op dst, op = 0x2d ∨ op = 0x2e →
+    Correct env host.context (p.conversion os op dst)
       (ReleaseMachine.runArm false host os op dst .boundary)
   timelock : ∀ os op dst, wireArm op = .timelock →
     Correct env host.context (p.timelock host os op)
@@ -75,7 +80,21 @@ theorem arm_eq {p : PolicyOps} {env : BVExpr.Assignment} {host : Host}
     split
     · subst op; exact inlineBytes_eq dst
     · exact streamLiteral_eq env host os op dst (by assumption)
-  | boundary => exact ok.boundary os op dst route
+  | boundary =>
+    simp only
+    split
+    · subst op; exact load32_eq os dst
+    split
+    · subst op; exact loadCompact_eq os dst
+    split
+    · subst op; exact packCompact_eq os dst
+    · apply ok.conversion
+      have casesOnly : ∀ i : Fin 256, wireArm i.val.toUInt8 = .boundary →
+          i.val.toUInt8 = 0x2a ∨ i.val.toUInt8 = 0x2b ∨ i.val.toUInt8 = 0x2c ∨
+          i.val.toUInt8 = 0x2d ∨ i.val.toUInt8 = 0x2e := by decide +kernel
+      have tags := casesOnly ⟨op.toNat, op.toNat_lt⟩ (by simpa using route)
+      simp at tags
+      grind
   | arithmetic => exact arithmetic_eq env host.context os op dst
   | byteop =>
     have result := byteArm_eq env host os dst (byteKind op)
