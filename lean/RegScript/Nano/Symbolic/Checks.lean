@@ -148,4 +148,41 @@ private def limitCheck : Bool := Id.run do
 
 #guard limitCheck
 
+-- Compile the same program through the original path split and SELECT.
+-- Compare actual exported rows, including the cost of the shared mask.
+private def compareRows (program : Bytes) (n : Nat) (test : Nat → Nat → Bool) : Bool :=
+  let b := backend ordinary
+  let split := {b with compiler := fun host d =>
+    {b.compiler host d with join := fun _ _ => Paths.split}}
+  let p := Program.predicate split (releaseHost digestContext program) program n 10000
+  test (Schedule.ofPredicate n p).rows.size (compileRows digestContext program n 10000).rows.size
+
+-- Six independent witness words, six live one-byte results.
+private def sixChoices : Bytes :=
+  let regs := (List.range 6).map Nat.toUInt8
+  [0] ++ regs.flatMap (fun r => [r,8]) ++
+    regs.flatMap (fun r => [0x53,r,3,3,0x26+r,1,1,0x26+r,1,0]) ++
+    regs.flatMap (fun r => [0xc6+r,0x81,0])
+
+#guard compareRows sixChoices 48 (fun before after => 10 * after < before)
+#guard replay sixChoices [(Vector.replicate 48 0, true),
+  ((Vector.replicate 48 0).set 7 128, false), ((Vector.replicate 48 0).set 47 1, false)]
+
+-- The two arms differ in just one byte of r1.
+private def chooseByte (n : Nat) : Bytes :=
+  let arm := fun x => [0x21,n.toUInt8,x] ++ List.replicate (n-1) 0
+  [0,0,8,0x53,0,(n+2).toUInt8,(n+2).toUInt8] ++ arm 1 ++ arm 0
+
+private def compareZero (n : Nat) : Bytes :=
+  chooseByte n ++ [0xc1,(128+n).toUInt8] ++ List.replicate n 0
+
+#guard compareRows (compareZero 1) 8 (· == ·)
+#guard compareRows (compareZero 32) 8 (fun before after => after < before)
+#guard replay (compareZero 32) [(Vector.replicate 8 0, true), (#v[0,0,0,0,0,0,0,128], false)]
+
+-- Hash r0 || r1 once. Keep folded hashes when only r1 is hashed.
+#guard compareRows (chooseByte 1 ++ [0x12,64,0,1,0xc2,0x81,42]) 8
+  (fun before after => after < before)
+#guard compareRows (chooseByte 1 ++ [0x12,32,1,0xc2,0x81,42]) 8 (· == ·)
+
 end RegScript.NanoBase.Symbolic.Checks
