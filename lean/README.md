@@ -4,6 +4,7 @@
 
 | Purpose | Entry point |
 | --- | --- |
+| Main results | [Headline](RegScript/Headline.lean) explains eight theorems. The [proof map](RegScript/README.md) links each to its proof. |
 | Release | [RegScript.Release](RegScript/Release.lean) is the default Lake target. |
 | RV64 execution | [Sail](sail/README.md) builds separately. The three CheckSail files connect it to release modules. |
 | Development | [Lake](lakefile.toml) lists the executables and optional libraries. [Additional roots](proof-roots.toml) separate the tools, experiments and historical examples. |
