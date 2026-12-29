@@ -252,37 +252,46 @@ decoder functions to their models.
 
 ### Compile a release program to a fixed circuit
 
-Import [Symbolic.Dispatch](RegScript/Nano/Symbolic/Dispatch.lean) and open
-`RegScript.NanoBase.Symbolic`. The expression
-`circuit ctx program n budget` fixes the public context, decoded program
-bytes, witness length and tick budget. Supply a witness later with
-`ShaMessage.assignment w` in the enclosing `RegScript.NanoBase` namespace.
+Import [Symbolic.Spend](RegScript/Nano/Symbolic/Spend.lean) and open
+`RegScript.NanoBase.Symbolic`. For a transaction, use
+`Spend.compileRows tx idx program annex n ticks`. Supply the decoded
+program, the optional annex including its tag, the stream length and
+the remaining ticks before the entry charge. The result is a fixed
+`Schedule n`. Evaluate it with `schedule.eval w` for any `Vector UInt8 n`.
+The stream bytes never enter compilation.
 
-* `circuit_eq` proves that evaluating this bit-vector circuit agrees with
-  acceptance by `ReleaseInterpreter.run` for every program and every
-  witness of length `n`. This includes rejected programs. The host uses
-  SHA-256 and Schnorr verification. Callers supply the public transaction
-  context, including SIGHASH results indexed by site and flag. A spend
-  proof must bind those results to the transaction.
-* `compileRows ctx program n budget` returns an error or a `Schedule n`.
-  Reuse the schedule with `schedule.eval w` for each `Vector UInt8 n`.
-  The fields `schedule.output` and `schedule.rows` expose the output index
-  and the shared word operations.
-* `dispatchRows_eq` proves that every successfully compiled schedule
-  returns `some` of the interpreter verdict for every witness of that
-  length. The exporter checks its shared word operations
-  by reconstructing the expression and comparing it with the circuit
-  after expanding conditionals. The theorem covers successful exports.
-  It does not guarantee export success or a bound on circuit size.
+* `Spend.rows_eq` proves agreement with `ReleaseHost.execute` after
+  successful authentication of the selected input. The compiler derives
+  the 0xda TapLeaf hash and uses the transaction, spent outputs, input
+  index and annex for SIGHASH at each site and flag. Authentication and
+  the initial tick balance remain the caller's responsibility.
+* For a standalone program with a supplied public context,
+  [Symbolic.Dispatch](RegScript/Nano/Symbolic/Dispatch.lean) provides
+  `compileRows ctx program n budget`. This lower-level API trusts the
+  context's digest provider. `circuit_eq` and `dispatchRows_eq` prove
+  acceptance equivalence to `ReleaseInterpreter.run` for all programs
+  and witnesses, including rejection.
+* [Word export](RegScript/Nano/Symbolic/Export.lean) checks the shared
+  rows by reconstruction. A proved postorder emitter handles any failure
+  of the optimization. `Schedule.size_le` bounds the number of rows by
+  the unshared expression tree after expanding conditionals. The exporter
+  stops counting once it knows the shared schedule fits this bound.
+* To enforce a specific row budget, pass
+  `Spend.circuit tx idx program annex n ticks` as `p` to
+  `Schedule.within n p limit`. It stops before emitting an excess row
+  and skips the fallback. `Schedule.within_eq` proves the cap and replay
+  equivalence on success. An export error says nothing about acceptance.
 
-Witness-dependent branches can require both continuations. Programs with
-many such branches can grow exponentially. Schnorr expressions are built
-only on paths reaching a signature check with valid lengths and enough
-budget.
+A row represents a word operation, whose hardware cost depends on its
+width and operator. The cap applies to emitted rows only. Constructing
+the symbolic expression can still take exponential space when branches
+require both continuations. Schnorr expressions are built only on paths
+reaching a signature check with valid lengths and enough budget.
 
 Run `lake build RegScript.Nano.Symbolic.Checks` for the
-[executable examples](RegScript/Nano/Symbolic/Checks.lean), including a
-branch controlled by a witness word and a repeat through ordinal 255.
+[executable examples](RegScript/Nano/Symbolic/Checks.lean), including
+transaction and annex changes, row limits, a witness-dependent branch
+and a repeat through ordinal 255.
 
 ### Finding the Nano proofs
 
