@@ -32,6 +32,18 @@ class PackedScanTests(unittest.TestCase):
                     _, _, marker = scan_program(code)
                     self.assertEqual(marker, result.startswith(("Succeed at", "Succeed. The false arm")))
 
+    def test_published_secp256k1_program(self):
+        from curves.run import deque_spend, inputs
+
+        draft = (Path(__file__).resolve().parents[1] / "register-script.md").read_text()
+        table = draft.split("| Program bytes (hex) | Assembly or directory field |", 1)[1].split("\n\n", 1)[0]
+        fields = re.findall(r"^\| `([^`]+)` \|", table, re.M)
+        profile = "named-secp256k1"
+        _, key, _, _, _ = inputs(profile, packed=True)
+        program = bytes.fromhex(" ".join(fields).replace("<32-byte key>", key.hex()))
+        self.assertFalse(scan_program(program)[2])
+        self.assertEqual(program, deque_spend(profile)[0])
+
     def test_every_secondary_header(self):
         reserved = {3, *range(13, 21), *range(24, 36), *range(47, 64),
                     *range(167, 176), *range(192, 256)}
