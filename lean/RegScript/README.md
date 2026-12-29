@@ -1,6 +1,7 @@
 # A reader’s guide to the RegScript proofs
 
-Start with [Headline.lean](Headline.lean) for eight results about a spend.
+Start with [Headline.lean](Headline.lean) for the default release and
+[HeadlineRV64.lean](../HeadlineRV64.lean) for the separate Sail build.
 Each statement includes its assumptions and a short proof citing the
 original theorem. To inspect a result in Lean, try
 
@@ -9,6 +10,19 @@ import RegScript.Headline
 
 #check RegScript.Headline.pooled_receipt
 ```
+
+## Compare implementations
+
+| Question | Headline statement | Original proof |
+| --- | --- | --- |
+| Does the linked RV64 verifier match the model? | [rv64_model, rv64_source and rv64_pooled](../HeadlineRV64.lean) | [Sail execution under the ABI and storage contracts](../CheckSailRelease.lean) |
+| Does standalone RV64 verification match the source entry? | [rv64_standalone](../HeadlineRV64.lean) | [Standalone execution](../CheckSailStandalone.lean) |
+| Does the scheduled source model agree with the specification? | [scheduled_source_eq](Headline.lean) | [Scheduled](Scheduled.lean) |
+| Does NanoBase agree with Base for a shared decoder? | [nano_base_eq](Headline.lean) | [Nano verifier](Nano/Verifier.lean) |
+| Does the source entry agree with NanoBase? | [source_nano_eq](Headline.lean) | [Base mode](BaseModeProof.lean) |
+| Does the closed bit program return the Base receipt? | [nano_program_eq](Headline.lean) | [Historical 4HALF entry](Nano/Program/Receipt.lean) |
+| Do the verifier’s C trees round trip? | [verifier_recovered and verifier_round_trip](Headline.lean) | [Recovery](Verifier/Recovery.lean) and [parsing](Verifier/Parsing.lean) |
+| Do the compact decoder declarations round trip? | [zstd_round_trip](Headline.lean) | [Recovery](Zstd/Recovery.lean) and [parsing](Zstd/Parser.lean) |
 
 ## Follow a spend
 
