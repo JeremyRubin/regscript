@@ -348,6 +348,32 @@ Run `lake build RegScript.Nano.Symbolic.Checks` for the
 transaction and annex changes, row limits, a witness-dependent branch
 and a repeat through ordinal 255.
 
+### Clock a NanoBase program
+
+Choose this backend explicitly before symbolic expansion. The
+[branch walkthrough](../posts/clocking-nanobase.md) compares the costs.
+From the Lean directory run
+
+```sh
+lake build RegScript.Nano.CPU.Checks RegScript.Nano.CPU.Release
+```
+
+* [CPU.compile](RegScript/Nano/CPU/Clock.lean) takes a NanoBase
+  `Body n` and returns a ROM with a public cycle count and fetch
+  function. Use `rom.execute ⟨0, some frame⟩` to run it. Branches
+  schedule both arms. Repeats share the body and multiply its cost.
+* [CPU.netlist](RegScript/Nano/CPU/Transition.lean) exposes the
+  bit-vector transition at `rom.width`. The caller supplies storage
+  and public addressing. `CPU.unroll_eq` proves the composition of
+  routed transitions for arbitrary input wires. Materializing that
+  composition costs one transition per NanoBase clock.
+* [CPU.processor](RegScript/Nano/CPU/Release.lean) takes transaction
+  and presentation shapes. `CPU.receipt_eq` connects the ROM to Base
+  for a stream, program item, control block and optional annex.
+  This inherits the closed verifier's native proof dependencies.
+  The count measures bit operations and control slots. It gives no
+  practical size bound in RegScript ticks.
+
 ### Finding the Nano proofs
 
 The modules live under `RegScript/Nano/`. Declarations keep the

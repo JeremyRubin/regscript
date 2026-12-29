@@ -29,6 +29,7 @@
   Use Lean to show that a spend requires a matching public key and
   signature. Try changing the signature in the browser.
 
+- [One circuit, two ways to spend a branch](clocking-nanobase.md)
 - [Running the specification of a RegScript spend](running-regscript-base.md)
 
   See why one extra tick can make a spend fail. Then compare the results
