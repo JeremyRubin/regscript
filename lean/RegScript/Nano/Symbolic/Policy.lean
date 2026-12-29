@@ -1,3 +1,4 @@
+import RegScript.Nano.Symbolic.Schnorr
 import RegScript.Nano.Symbolic.Timelock
 import RegScript.Nano.Symbolic.PackCompact
 import RegScript.Nano.Symbolic.StreamLiteral
@@ -47,9 +48,7 @@ private theorem lockMode_code (op : UInt8) (h : wireArm op = .timelock) :
       (lockMode i.val.toUInt8).op = i.val.toUInt8 := by decide +kernel
   simpa using codes ⟨op.toNat, op.toNat_lt⟩ (by simpa using h)
 
-abbrev Schnorr := Host → List Nat → Nat → Handler
-
-def arm (p : Schnorr) (host : Host) (os : List Nat) (op : UInt8) (dst : Nat) : Handler :=
+def arm (host : Host) (os : List Nat) (op : UInt8) (dst : Nat) : Handler :=
   match wireArm op with
   | .literal => if op = 0 then inlineBytes dst else streamLiteral dst
   | .boundary =>
@@ -68,16 +67,12 @@ def arm (p : Schnorr) (host : Host) (os : List Nat) (op : UInt8) (dst : Nat) : H
   | .timelock => timelock host.context os (lockMode op)
   | .reserved => reserved
   | .loadCurve => curve host
-  | .schnorr => p host os dst
+  | .schnorr => schnorr os dst
   | .reject => fun _ _ => .reject
 
-def SchnorrCorrect (p : Schnorr) (env : BVExpr.Assignment) (host : Host) : Prop :=
-  ∀ os dst, Correct env host.context (p host os dst)
-    (ReleaseMachine.verifySchnorr false host os dst)
-
-theorem arm_eq {p : Schnorr} {env : BVExpr.Assignment} {host : Host}
-    (ok : SchnorrCorrect p env host) (os : List Nat) (op : UInt8) (dst : Nat) :
-    Correct env host.context (arm p host os op dst)
+theorem arm_eq {env : BVExpr.Assignment} {host : Host}
+    (ok : host.schnorr = verifySignature) (os : List Nat) (op : UInt8) (dst : Nat) :
+    Correct env host.context (arm host os op dst)
       (ReleaseMachine.runArm false host os op dst (wireArm op)) := by
   unfold arm
   cases route : wireArm op with
@@ -120,20 +115,20 @@ theorem arm_eq {p : Schnorr} {env : BVExpr.Assignment} {host : Host}
     exact result
   | reserved => exact reserved_eq env host.context
   | loadCurve => exact curve_eq env host
-  | schnorr => exact ok os dst
+  | schnorr => exact schnorr_eq env host ok os dst
   | reject => intro args s t _; exact .none
 
-def policy (p : Schnorr) (host : Host) (os : List Nat) (dst : Nat) : Handler :=
+def policy (host : Host) (os : List Nat) (dst : Nat) : Handler :=
   nextByte fun op =>
     match ReleaseSliceFields.policyForm op with
     | some form => Slice.handler host.program form os dst
     | none =>
       if ReleaseProduct.handles op then product os op dst
-      else arm p host os op dst
+      else arm host os op dst
 
-theorem policy_eq {p : Schnorr} {env : BVExpr.Assignment} {host : Host}
-    (ok : SchnorrCorrect p env host) (os : List Nat) (offset dst : Nat) :
-    Correct env host.context (policy p host os dst)
+theorem policy_eq {env : BVExpr.Assignment} {host : Host}
+    (ok : host.schnorr = verifySignature) (os : List Nat) (offset dst : Nat) :
+    Correct env host.context (policy host os dst)
       (ReleaseMachine.policy host os offset dst) := by
   unfold policy ReleaseMachine.policy
   apply nextByte_eq

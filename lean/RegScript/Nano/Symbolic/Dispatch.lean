@@ -3,7 +3,7 @@ import RegScript.Nano.Symbolic.Sighash
 import RegScript.Nano.Symbolic.Backend
 import RegScript.Nano.Symbolic.BaseTarget
 import RegScript.Nano.Symbolic.Constant
-import RegScript.Nano.Symbolic.Schnorr
+import RegScript.Nano.Symbolic.Policy
 
 namespace RegScript.NanoBase.Symbolic
 open Std.Tactic.BVDecide Frame ShaMessage
@@ -34,21 +34,21 @@ theorem hashOp_eq (env : BVExpr.Assignment) (host : Host)
       | chain => exact chain_eq host os dst sha
   · intro args s t _; exact .none
 
-def ordinary (schnorr : Schnorr) : Ordinary := fun host os offset head =>
+def ordinary : Ordinary := fun host os offset head =>
   let dst := head.toNat % 16
   let op := ReleaseMachine.family head
-  if op.val = 11 then Frame.policy schnorr host os dst
+  if op.val = 11 then Frame.policy host os dst
   else if op.val = 2 then Frame.constant dst
   else if op.val = 5 then
     match ReleaseEffectFields.kind head with
-    | some k => arm schnorr host os k 0
+    | some k => arm host os k 0
     | none => fun _ _ => .reject
   else base host os dst (hashOp os dst) (Digest.execute host.context offset dst)
     (CSource.BaseExec.wire op)
 
-theorem ordinary_eq {schnorr : Schnorr} {env : BVExpr.Assignment} {host : Host}
+theorem ordinary_eq {env : BVExpr.Assignment} {host : Host}
     (sha : host.context.sha256 = Hash.sha256)
-    (ok : SchnorrCorrect schnorr env host) : OrdinaryCorrect (ordinary schnorr) env host := by
+    (ok : host.schnorr = verifySignature) : OrdinaryCorrect ordinary env host := by
   intro os offset head
   simp only [ordinary, ReleaseMachine.execute]
   split
@@ -67,11 +67,11 @@ use the same SHA-256 and Schnorr semantics, including for explicit curves. -/
 def releaseHost (ctx : VM.Context) (program : Bytes) : Host where
   context := {ctx with sha256 := Hash.sha256}
   program := program
-  schnorr d pk sig msg := some (VM.Schnorr.verify Hash.sha256 d pk sig msg)
+  schnorr := verifySignature
 
 /-- Only the witness length is needed to construct the circuit. -/
 def circuit (ctx : VM.Context) (program : Bytes) (length budget : Nat) : Predicate :=
-  Program.predicate (backend (ordinary Frame.schnorr)) (releaseHost ctx program)
+  Program.predicate (backend ordinary) (releaseHost ctx program)
     program length budget
 
 theorem circuit_eq (ctx : VM.Context) (program : Bytes) (budget : Nat) (w : Vector UInt8 n) :
@@ -79,7 +79,7 @@ theorem circuit_eq (ctx : VM.Context) (program : Bytes) (budget : Nat) (w : Vect
       (ReleaseInterpreter.run (releaseHost ctx program) program w.toList budget).isSome :=
   Program.predicate_eq (releaseHost ctx program) program budget w
     (backend_eq (releaseHost ctx program) w
-      (ordinary_eq rfl (Frame.schnorr_eq _ _ fun _ _ _ _ => rfl)))
+      (ordinary_eq rfl rfl))
 
 theorem dispatchRows_eq (ctx : VM.Context) (program : Bytes) (budget : Nat)
     (w : Vector UInt8 n) (i : Nat) (rows : Array WordSchedule.Row)

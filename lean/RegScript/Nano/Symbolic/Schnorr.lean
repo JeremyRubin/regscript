@@ -1,4 +1,5 @@
-import RegScript.Nano.Symbolic.Policy
+import RegScript.ReleasePolicy
+import RegScript.Nano.Symbolic.Truth
 import RegScript.Nano.Curve.Signature
 
 namespace RegScript.NanoBase.Symbolic.Frame
@@ -12,9 +13,10 @@ def signature (dst : Nat) (d : VM.Domain) (pk sig msg : Value) : Handler :=
       writeTruth dst (CurveSignature.expression (CurveSignature.shape d)
         ((CurveSignature.raw d).map literal) pk sig msg) args s
 
-variable (env : BVExpr.Assignment) (host : Host)
-  (real : ∀ d key sig msg, host.schnorr d key sig msg =
-    some (VM.Schnorr.verify Hash.sha256 d key sig msg))
+def verifySignature (d : VM.Domain) (pk sig msg : Bytes) : Option Bool :=
+  some (VM.Schnorr.verify Hash.sha256 d pk sig msg)
+
+variable (env : BVExpr.Assignment) (host : Host) (real : host.schnorr = verifySignature)
 include real
 
 theorem signature_eq (dst : Nat) (d : VM.Domain) (pk sig msg : Value) :
@@ -22,7 +24,7 @@ theorem signature_eq (dst : Nat) (d : VM.Domain) (pk sig msg : Value) :
       (ReleaseMachine.signature false host dst d
         (readValue env pk) (readValue env sig) (readValue env msg)) := by
   simp only [signature, ReleaseMachine.signature, ReleaseMachine.finishSignature,
-    Bool.false_eq_true, ↓reduceIte, real, readValue, List.length_map]
+    Bool.false_eq_true, ↓reduceIte, real, verifySignature, readValue, List.length_map]
   cases VM.schnorrParams d with
   | mk width cost =>
     apply ensure_eq
@@ -32,12 +34,13 @@ theorem signature_eq (dst : Nat) (d : VM.Domain) (pk sig msg : Value) :
       from fun _ => rfl, pure_bind]
     exact writeTruth_eq dst _ _ (CurveSignature.expression_eq d _ pk sig msg env (literal_eq env _))
 
-def schnorr : Schnorr := fun _ os dst =>
+def schnorr (os : List Nat) (dst : Nat) : Handler :=
   operand os fun pk => operand os fun sig => operand os fun msg =>
     fun args s => signature dst s.curve pk sig msg args s
 
-theorem schnorr_eq : SchnorrCorrect schnorr env host := by
-  intro os dst
+theorem schnorr_eq (os : List Nat) (dst : Nat) :
+    Correct env host.context (schnorr os dst)
+      (ReleaseMachine.verifySchnorr false host os dst) := by
   simp only [schnorr, ReleaseMachine.verifySchnorr, ReleaseMachine.input,
     CSource.ReleaseEffects.operand_eq]
   refine operand_eq os fun pk => operand_eq os fun sig => operand_eq os fun msg => ?_
