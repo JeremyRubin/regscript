@@ -4,7 +4,7 @@ roots = [
   "RegScript.Nano.Symbolic.Checks",
   "RegScript.Nano.CPU.Checks", "RegScript.Nano.CPU.Release",
   "CheckNanoDirectory", "CheckNanoSites", "CheckNanoTransaction",
-  "CheckSailImage", "CheckSailRelease", "CheckSailStandalone",
+  "CheckSailImage", "CheckSailRelease", "CheckSailStandalone", "HeadlineRV64",
   "RegScript.CurveLimb", "RegScript.CurveP521Limb", "RegScript.TimedHashlock",
   "RegScript.Nano.Walk.BankChecks", "RegScript.Nano.Walk.BatchChecks",
   "RegScript.Nano.Walk.FieldsChecks", "RegScript.Nano.Walk.HashChecks",
