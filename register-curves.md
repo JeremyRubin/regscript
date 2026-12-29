@@ -192,7 +192,7 @@ allowance requires separate consensus analysis. [Deployment](register-script.md#
 
 ## Verification
 
-The linked interpreter and proofs use the earlier `b0 23` load header.
+The linked interpreter and proofs use the `55` load header above.
 Lean checks those `LOADCURVE` and `BIP340SCHNORR` handlers against
 the corresponding VM rules, including operand lengths, work debits,
 curve selection, and destination writes. The handler proof assumes
