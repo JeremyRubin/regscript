@@ -282,31 +282,53 @@ The stream bytes never enter compilation.
   and skips the fallback. `Schedule.within_eq` proves the cap and replay
   equivalence on success. An export error says nothing about acceptance.
 
-[Virtual SELECT](RegScript/Nano/Symbolic/Select.lean) lets both arms
-share the rest of a block. It adds no wire opcode. When both arms
-produce a single successful state with equal register lengths and
-identical banks, cursors, unread stream, curve and remaining ticks,
-the compiler can select just the differing register bytes. All changed
-bytes share one condition bit. `Select.join_eq` proves that the result
-represents the arm selected by the witness. If the states cannot be
-joined, the compiler keeps the original split.
+### Sharing the continuation after a branch
 
-The decision uses a deterministic estimate in word rows. Identical
-registers need no selection. Otherwise the estimated cost is the
-condition length plus ten rows for the test and mask, plus three per
-changed byte. The compiler merges on a tie. It looks ahead at most eight
-instructions, counting two rows per equality argument byte and four
-plus twice the suffix estimate for another branch. Other work stops
-the scan. An immediate vector hash gets a separate estimate of 1,024
-rows when its direct register inputs differ and both preimages already
-contain symbolic bytes. This preserves folding of constant hashes.
+The [control compiler](RegScript/Nano/Symbolic/Control.lean) compiles
+both branch bodies before starting the next instruction. When each
+arm has one live result with compatible storage, the compiler joins
+those results and compiles the continuation once. A check inside an
+arm contributes to the success condition only when that arm is taken.
+An arm that always fails has no continuation.
+[Predicate writes](RegScript/Nano/Symbolic/PredicateBit.lean) put the
+computed bit in the low byte of an eight-byte word. They do not create
+separate true and false execution paths before a branch.
+
+[Virtual SELECT](RegScript/Nano/Symbolic/Select.lean) shares a condition
+bit across changes to registers, bank cells and the unread stream.
+Equal bytes retain their original wires. The compiler compares storage
+layouts and visits the cells of modified banks, so compile time can
+depend on bank size even when just a few wires change. If the arms
+cost different amounts, the [tick balance](RegScript/Nano/Symbolic/Ticks.lean)
+becomes a symbolic word. Each subsequent debit checks the balance
+before subtraction. `Select.join_eq` proves that the joined state
+represents the chosen arm, including rejection.
+
+Joining requires equal register lengths, bank shapes, occupancy and
+cell lengths, unread stream length, cursor positions and curve. When
+these differ or an arm has several live results, execution can still
+split into paths. No wire opcode or consensus behavior changes.
+
+An eligible join is the default inside loops, calls and nested arms.
+Only a short terminal suffix of main can justify duplicating the
+continuation. The compiler considers up to eight equality checks or a
+vector hash followed by up to seven checks. The estimate counts two
+rows per equality argument byte and 1,024 rows for a hash with differing
+direct register inputs that are already symbolic in both arms. It
+preserves folded constant hashes. Selecting changed registers costs
+three rows per differing byte plus the condition length and ten rows
+for the test and mask. Ties favor joining.
 
 The [regression programs](RegScript/Nano/Symbolic/Checks.lean) compare
-exported rows against the same compiler with joins disabled.
+exported rows against the same compiler with joins disabled. They
+also count live continuations directly. Six independent register
+choices, six guarded bank writes and a six-iteration conditional
+loop each go from 64 live continuations to one.
 
-| Program | Split | With SELECT |
+| Program | Split | With joins |
 |---|---:|---:|
 | Six independent conditions, six live byte results | 5,013 | 210 |
+| Six guarded bank writes with unequal arm costs | 8,591 | 1,156 |
 | One changed byte before a 32-byte comparison | 181 | 102 |
 | One changed byte before a one-byte comparison | 57 | 57 |
 | Hash a witness word and the selected byte | 6,399 | 3,328 |
