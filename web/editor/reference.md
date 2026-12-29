@@ -383,11 +383,11 @@ from memory region 0.
 
 The editor targets the base leaf (`0xda`) and rejects the mnemonics
 `RIPEMD160`, `SHA1` and `HASH160`. The proposed extension assigns
-`10` to `RIPEMD160` and
-`0d` to `SHA1`. It composes HASH160 from `HASH` with a 32-byte output
-followed by `RIPEMD160`. The byte `0f` remains unassigned. All three
-bytes are `SUCCESS` markers in the base leaf (`0xda`). The historical
-RIPEMD-160 byte `0c` now selects `MULADD`.
+`bD 10` to `RIPEMD160` and `bD 0d` to `SHA1`, where `D` is the
+destination nibble. It composes HASH160 from `HASH` with a 32-byte
+output followed by `RIPEMD160`. The header `bD 0f` remains unassigned.
+All three two-byte headers are `SUCCESS` markers in the base leaf.
+The historical RIPEMD-160 header `bD 0c` now selects `MULADD`.
 [Scan rules](../../register-script.md#scan-for-success) ·
 [Proposed legacy hash extension](../../register-script-legacy-hashes.md)
 
