@@ -1,3 +1,4 @@
+import RegScript.Nano.Symbolic.Export
 import RegScript.Nano.Symbolic.Path
 import RegScript.Nano.Symbolic.Sighash
 import RegScript.Nano.Symbolic.Backend
@@ -88,28 +89,28 @@ structure Schedule (n : Nat) where
   output : Nat
   rows : Array WordSchedule.Row
 
-def compileRows (ctx : VM.Context) (program : Bytes) (length budget : Nat) :
-    Except String (Schedule length) := do
-  let (output, rows) ← WordSchedule.compile (circuit ctx program length budget)
-  return ⟨output, rows⟩
+def Schedule.ofPredicate (n : Nat) (p : Predicate) : Schedule n :=
+  let (i,rows) := WordSchedule.exportRows p
+  ⟨i,rows⟩
+
+def compileRows (ctx : VM.Context) (program : Bytes) (length budget : Nat) : Schedule length :=
+  Schedule.ofPredicate length (circuit ctx program length budget)
 
 def Schedule.eval (s : Schedule n) (w : Vector UInt8 n) : Option Bool :=
   (WordSchedule.reconstruct s.output s.rows).map (BVLogicalExpr.eval (assignment w))
 
+theorem Schedule.eval_eq (p : Predicate) (w : Vector UInt8 n) :
+    (ofPredicate n p).eval w = some (p.eval (assignment w)) :=
+  (WordSchedule.exportRows_eq p).1 (assignment w)
+
+theorem Schedule.size_le (p : Predicate) (n : Nat) :
+    (ofPredicate n p).rows.size ≤ WordSchedule.Tree.rowBound p :=
+  (WordSchedule.exportRows_eq p).2
+
 theorem dispatchRows_eq (ctx : VM.Context) (program : Bytes) (budget : Nat)
-    {s : Schedule n} (compiled : compileRows ctx program n budget = .ok s)
     (w : Vector UInt8 n) :
-    s.eval w =
+    (compileRows ctx program n budget).eval w =
       some (ReleaseInterpreter.run (releaseHost ctx program) program w.toList budget).isSome := by
-  unfold compileRows at compiled
-  cases h : WordSchedule.compile (circuit ctx program n budget) with
-  | error e => rw [h] at compiled; contradiction
-  | ok pair =>
-    obtain ⟨i, rows⟩ := pair
-    rw [h] at compiled
-    cases compiled
-    unfold Schedule.eval
-    exact (WordSchedule.compile_correct _ i rows h (assignment w)).trans
-      (congrArg some (circuit_eq ctx program budget w))
+  rw [compileRows, Schedule.eval_eq, circuit_eq]
 
 end RegScript.NanoBase.Symbolic

@@ -49,4 +49,16 @@ theorem authenticated_eq (tx : Host.Tx) (idx : UInt32) (ticks : Nat)
       rfl
   simpa using circuit_eq tx idx e ticks bound e.stream.toArray.toVector
 
+def compileRows (tx : Host.Tx) (idx : UInt32) (program : Bytes) (annex : Option Bytes)
+    (length ticks : Nat) : Schedule length :=
+  Schedule.ofPredicate length (circuit tx idx program annex length ticks)
+
+theorem rows_eq (tx : Host.Tx) (idx : UInt32) (ticks : Nat)
+    {decode : ReleaseHost.Decoder} {items : List Bytes} {e : ReleaseHost.Envelope}
+    (authenticated : (tx.inputs[idx.toNat]?.bind fun input =>
+      ReleaseHost.authenticateWith decode input.spent items) = some e) :
+    (compileRows tx idx e.program e.annex e.stream.length ticks).eval
+      e.stream.toArray.toVector = some (ReleaseHost.execute tx idx e ticks).isSome := by
+  rw [compileRows, Schedule.eval_eq, authenticated_eq tx idx ticks authenticated]
+
 end RegScript.NanoBase.Symbolic.Spend

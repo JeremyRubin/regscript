@@ -85,12 +85,10 @@ private def digestCheck (operand : UInt8) (site : UInt8) : Predicate :=
 
 private def replay (program : Bytes) (cases : List (Vector UInt8 n × Bool)) : Bool :=
   let host := releaseHost digestContext program
-  match compileRows digestContext program n 10000 with
-  | .error _ => false
-  | .ok schedule =>
-    cases.all fun (w, expected) =>
-      (ReleaseInterpreter.run host program w.toList 10000).isSome == expected &&
-        schedule.eval w == some expected
+  let schedule := compileRows digestContext program n 10000
+  cases.all fun (w, expected) =>
+    (ReleaseInterpreter.run host program w.toList 10000).isSome == expected &&
+      schedule.eval w == some expected
 
 -- One schedule must handle both arms and both verdicts.
 #guard replay (n := 9) [0,0,8,1,1,0x53,0,3,3,0xc1,0x81,120,0xc1,0x81,0]
@@ -107,7 +105,7 @@ private def replay (program : Bytes) (cases : List (Vector UInt8 n × Bool)) : B
 private def hashed : Bytes := [0,0,1,0x11,32,0,0xc1,0x81,0x6e]
 
 #guard (ReleaseInterpreter.run (releaseHost digestContext hashed) hashed [0] 10000).isSome
-#guard (compileRows digestContext hashed 1 10000).isOk
+#guard (compileRows digestContext hashed 1 10000).rows.size < 4000
 
 -- Read the expected digest and compare against SIGHASH_ALL at site 3.
 private def signing : Bytes := [0,0,32,0xd1,0x41,0xc0,1]
@@ -117,12 +115,28 @@ private def tx : Host.Tx :=
 
 private def boundDigest : Bool := Id.run do
   let some bytes := Host.sighash Hash.sha256 tx 0 (Spend.leaf signing) none 3 1 | return false
-  let accepts := fun t idx annex ticks =>
-    (Spend.circuit t idx signing annex 32 ticks).eval (assignment bytes.toArray.toVector)
-  return accepts tx 0 none 1000 &&
-    !accepts {tx with outputs := [⟨89,[1]⟩]} 0 none 1000 &&
-    !accepts tx 0 (some [0x50]) 1000 && !accepts tx 1 none 1000 && !accepts tx 0 none 0
+  if h : bytes.length = 32 then
+    let w : Vector UInt8 32 := ⟨bytes.toArray, by simp [h]⟩
+    let accepts := fun t idx annex ticks =>
+      (Spend.compileRows t idx signing annex 32 ticks).eval w == some true
+    return accepts tx 0 none 1000 &&
+      !accepts {tx with outputs := [⟨89,[1]⟩]} 0 none 1000 &&
+      !accepts tx 0 (some [0x50]) 1000 && !accepts tx 1 none 1000 && !accepts tx 0 none 0
+  else return false
 
 #guard boundDigest
+
+-- Exercise both encoders directly, including non-byte words.
+private def encodersAgree (op : BVUnOp) : Bool := Id.run do
+  let x : BVExpr 16 := .append (.var (w := 8) 0) (.var (w := 8) 1) rfl
+  let test : Predicate := .literal (.bin (.un op x) .eq x)
+  let p : Predicate := .ite test (.const false) (.const true)
+  let (i, rs) := WordSchedule.Tree.emit p
+  let .ok (j, shared) := WordSchedule.compile p | return false
+  return WordSchedule.validate p i rs && rs.size == WordSchedule.Tree.rowBound p &&
+    WordSchedule.validate p j shared && shared.size < rs.size
+
+#guard ([.not, .arithShiftRightConst 3, .rotateLeft 2, .rotateRight 3, .clz, .cpop, .reverse]
+  : List BVUnOp).all encodersAgree
 
 end RegScript.NanoBase.Symbolic.Checks
