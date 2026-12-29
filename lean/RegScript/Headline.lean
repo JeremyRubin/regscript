@@ -23,6 +23,10 @@ Each proof names the theorem that establishes the result. The claims
 below have separate hypotheses. In particular, the structured interpreter
 and the physical verifier are different models. See ../PROOF_TRUST.md for
 the host contracts and the separate checks on generated C and RV64 code.
+
+Read `∀` as “for every”, `∃` as “there exists” and `∧` as “and”.
+Between propositions, `P → Q` means “if P, then Q”. In a type like
+`Bytes → Bool`, the arrow describes a function from bytes to a Boolean.
 -/
 
 namespace RegScript.Headline
@@ -37,9 +41,12 @@ For the linked RV64 execution see ../HeadlineRV64.lean. Its Sail proof
 compares the return register, balance and optional receipt with the model
 under the public ABI, host service and backing storage assumptions. -/
 
-theorem scheduled_source_eq (env : CSource.ReleaseVerifier.Environment)
-    (available : env.workspace.available) (initial : FourHNative.Memory) :
+theorem scheduled_source_eq :
+    ∀ (env : CSource.ReleaseVerifier.Environment) (initial : FourHNative.Memory),
+    env.workspace.available →
     Scheduled.source env initial = Scheduled.verify := by
+  intro env initial
+  intro available
   exact Scheduled.source_eq env available initial
 
 /-! ## Does NanoBase agree with Base?
@@ -47,17 +54,21 @@ theorem scheduled_source_eq (env : CSource.ReleaseVerifier.Environment)
 For any shared resident decoder the two verifiers agree on every input.
 The next comparison adds the source verifier's workspace assumption. -/
 
-theorem nano_base_eq (decode : ReleaseHost.Decoder) :
+theorem nano_base_eq :
+    ∀ (decode : ReleaseHost.Decoder),
     NanoBase.verifyWith decode = BaseMode.verifyUsing decode Hash.sha256 := by
-  exact NanoBase.verifyWith_eq decode
+  exact NanoBase.verifyWith_eq
 
 open CSource in
-theorem source_nano_eq (decode : ReleaseHost.Decoder) (env : ReleaseVerifier.Environment)
-    (available : env.workspace.available) (tx : Host.Tx) (idx : UInt32)
-    (witness : List Bytes) (ticks : UInt32) :
+theorem source_nano_eq :
+    ∀ (decode : ReleaseHost.Decoder) (env : ReleaseVerifier.Environment) (tx : Host.Tx)
+      (idx : UInt32) (witness : List Bytes) (ticks : UInt32),
+    env.workspace.available →
     ReleaseHost.presented decode
       (fun h w n => Public.published (ReleaseVerifier.body env h) true w n ticks)
       tx idx witness = NanoBase.verifyWith decode tx idx witness ticks := by
+  intro decode env tx idx witness ticks
+  intro available
   exact BaseMode.verifyNano_eq decode env available tx idx witness ticks
 
 /-! The closed bit program has a separate result for the historical 4HALF
@@ -65,14 +76,15 @@ entry. Observe its output on the transaction and witness bits and compare
 the entire receipt with Base, with or without an annex. -/
 
 open NanoBase NanoBase.RawSpend NanoBase.PresentedScan in
-theorem nano_program_eq (tx : Host.Tx) (idx : UInt32) (stream item control : Bytes)
-    (annex : Option Bytes) (ticks : UInt32) :
+theorem nano_program_eq :
+    ∀ (tx : Host.Tx) (idx : UInt32) (stream item control : Bytes) (annex : Option Bytes)
+      (ticks : UInt32),
     let t := TransactionFields.shape tx
     let s := PresentedFrame.forWidth 34 stream item control annex
     FinalReceipt.observe (run (program t s) ((FinalReceipt.input _).put (fun _ => false)
       (input tx idx stream item control annex ticks (WalkTransaction.width + WalkCurve.width)))) =
       BaseMode.verify tx idx ([stream, item, control] ++ annex.toList) ticks := by
-  exact RawSpend.program_eq tx idx stream item control annex ticks
+  exact RawSpend.program_eq
 
 /-! ## What survives the C round trip?
 
@@ -108,10 +120,12 @@ Whether the bytes were supplied directly or decoded, the returned program
 passes the caller's commitment check. The caller supplies that check. -/
 
 open ReleaseHost in
-theorem resolve_committed {decode : Decoder} {commitment : Bytes → Bool}
-    {item program : Bytes} {physical : Nat}
-    (ok : resolveWith decode commitment item physical = some program) :
+theorem resolve_committed :
+    ∀ (decode : Decoder) (commitment : Bytes → Bool) (item program : Bytes) (physical : Nat),
+    resolveWith decode commitment item physical = some program →
     commitment program = true := by
+  intro decode commitment item program physical
+  intro ok
   exact ReleaseHost.resolve_committed ok
 
 /-! ## When does a transaction fit? (Admission.lean)
@@ -121,12 +135,13 @@ balance is within the block limit and covers their total reservation.
 It deducts that total and grants four execution ticks per reserved unit. -/
 
 open Compute in
-theorem reserve_eq (remaining : Nat) (inputs : List Input) :
+theorem reserve_eq :
+    ∀ (remaining : Nat) (inputs : List Input),
     Admission.reserve remaining inputs =
       if remaining ≤ blockLimit ∧ reservation inputs ≤ remaining then
         some (remaining - reservation inputs, 4 * reservation inputs)
       else none := by
-  exact Admission.reserve_eq remaining inputs
+  exact Admission.reserve_eq
 
 /-! ## Can routines call back into themselves? (ReleaseCalls.lean)
 
@@ -135,21 +150,27 @@ batch points strictly earlier in the program when its target is resolved.
 Following those calls cannot form a cycle. -/
 
 open ReleaseControl in
-theorem call_descends {d : Directory} {start loops : Nat} {tail rest : Bytes}
-    {h : UInt8} {dir : Direct}
-    (ok : frame d (some start) loops h tail = some (.special (.call dir) rest))
-    (target : Nat) (found : d.starts.2[dir.target.id]? = some target) :
+theorem call_descends :
+    ∀ (d : Directory) (start loops : Nat) (tail rest : Bytes) (h : UInt8) (dir : Direct)
+      (target : Nat),
+    frame d (some start) loops h tail = some (.special (.call dir) rest) →
+    d.starts.2[dir.target.id]? = some target →
     target < start := by
+  intro d start loops tail rest h dir target
+  intro ok found
   exact ReleaseCalls.call_descends ok target found
 
 open ReleaseControl in
-theorem batch_descends {d : Directory} {start : Nat} {tail rest : Bytes}
-    {batch : ReleaseBatch.Batch}
-    (ok : ReleaseBatch.read (arities d) d.cursorBanks (callMarker d (some start)) tail =
-      some (.parsed batch rest))
-    (call : ReleaseBatch.Call) (member : call ∈ batch.records)
-    (target : Nat) (found : d.starts.2[call.id]? = some target) :
+theorem batch_descends :
+    ∀ (d : Directory) (start : Nat) (tail rest : Bytes) (batch : ReleaseBatch.Batch)
+      (call : ReleaseBatch.Call) (target : Nat),
+    ReleaseBatch.read (arities d) d.cursorBanks (callMarker d (some start)) tail =
+      some (.parsed batch rest) →
+    call ∈ batch.records →
+    d.starts.2[call.id]? = some target →
     target < start := by
+  intro d start tail rest batch call target
+  intro ok member found
   exact ReleaseCalls.batch_descends ok call member target found
 
 /-! ## Does streaming change the result? (ReleaseBatch.lean)
@@ -159,10 +180,13 @@ agrees with executing the decoded batch, including failure. On success,
 replay also returns exactly the suffix left by the parser. -/
 
 open ReleaseBatch in
-theorem replay_eq {σ : Type} (effects : Effects σ) (state : σ)
-    {arities banks wire rest : Bytes} {marker : Nat → Bool} {batch : Batch}
-    (ok : read arities banks marker wire = some (.parsed batch rest)) :
+theorem replay_eq :
+    ∀ (σ : Type) (effects : Effects σ) (state : σ) (arities banks wire rest : Bytes)
+      (marker : Nat → Bool) (batch : Batch),
+    read arities banks marker wire = some (.parsed batch rest) →
     replay effects arities banks wire state = (execute effects batch state).map (·, rest) := by
+  intro σ effects state arities banks wire rest marker batch
+  intro ok
   exact ReleaseBatch.replay_eq effects state ok
 
 /-! ## Does the translated body agree with the interpreter? (CSourceReleaseBody.lean)
@@ -172,20 +196,24 @@ state. This includes malformed programs. The translation uses source-derived
 preflight and ordinary instructions with a structured execution walk. -/
 
 open ReleaseInterpreter in
-theorem translated_eq (host : ReleaseMachine.Host) (program stream : Bytes) (remaining : Nat) :
+theorem translated_eq :
+    ∀ (host : ReleaseMachine.Host) (program stream : Bytes) (remaining : Nat),
     translated host program stream remaining = run host program stream remaining := by
-  exact ReleaseInterpreter.translated_eq host program stream remaining
+  exact ReleaseInterpreter.translated_eq
 
 /-! ## Where do the ticks go?
 
 ReleaseRemaining.lean bounds the final interpreter balance by the starting
 budget less directory cost, even with nested calls. -/
 
-theorem remaining_after_directory (host : ReleaseMachine.Host) (program stream : Bytes)
-    (available cost : Nat) (d : ReleaseControl.Directory)
-    (parsed : ReleaseDirectory.parse program = some (d, cost)) (s : ReleaseMachine.State)
-    (ran : ReleaseInterpreter.run host program stream available = some s) :
+theorem remaining_after_directory :
+    ∀ (host : ReleaseMachine.Host) (program stream : Bytes) (available cost : Nat)
+      (d : ReleaseControl.Directory) (s : ReleaseMachine.State),
+    ReleaseDirectory.parse program = some (d, cost) →
+    ReleaseInterpreter.run host program stream available = some s →
     s.remaining ≤ available - cost := by
+  intro host program stream available cost d s
+  intro parsed ran
   exact ReleaseMachine.remaining_after_directory host program stream available cost d parsed s ran
 
 /-! CSourceReleaseAccounting.lean gives an exact accounting identity for
@@ -194,12 +222,15 @@ Remaining ticks plus spent ticks equal the original balance in natural
 numbers, so the equality cannot hide 32-bit wraparound. -/
 
 open CSource.ReleaseVerifier in
-theorem pooled_receipt (env : Environment) (host : ReleaseMachine.Host)
-    (auth : CSource.ReleasePublic.Auth) (finish : Bool) (items : List Bytes)
-    (transmitted : Nat) (ticks : UInt32) (r : PooledEntry.Receipt)
-    (accepted : pooled env host auth finish items transmitted (some ticks) =
-      ⟨true, r.remaining, r⟩) :
+theorem pooled_receipt :
+    ∀ (env : Environment) (host : ReleaseMachine.Host) (auth : CSource.ReleasePublic.Auth)
+      (finish : Bool) (items : List Bytes) (transmitted : Nat) (ticks : UInt32)
+      (r : PooledEntry.Receipt),
+    pooled env host auth finish items transmitted (some ticks) =
+      ⟨true, r.remaining, r⟩ →
     r.remaining.toNat + r.spent.toNat = ticks.toNat := by
+  intro env host auth finish items transmitted ticks r
+  intro accepted
   exact CSource.ReleaseVerifier.pooled_receipt env host auth finish items transmitted ticks r accepted
 
 end RegScript.Headline
