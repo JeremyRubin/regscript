@@ -1,3 +1,4 @@
+import RegScript.Nano.Symbolic.PredicateBit
 import RegScript.Nano.Symbolic.Read
 
 namespace RegScript.NanoBase.Symbolic.Frame
@@ -13,15 +14,20 @@ theorem writeBytes_eq (dst : Nat) (bs : Bytes) :
   simpa only [writeBytes, literal_eq] using
     (writeLast_eq (env := env) (ctx := ctx) dst (bs.map literal))
 
-def writeTruth (dst : Nat) (p : Predicate) : Handler := fun args s =>
-  .split p (writeBytes dst (ReleaseWords.predicate true) args s)
-    (writeBytes dst (ReleaseWords.predicate false) args s)
+private def truthWord (p : Predicate) : Value :=
+  List.replicate 7 (literal 0) ++ [HeaderFacts.select (predicateBit p) (literal 1) (literal 0)]
+
+def writeTruth (dst : Nat) (p : Predicate) : Handler :=
+  lastStep (write dst (truthWord p))
 
 theorem writeTruth_eq (dst : Nat) (p : Predicate) (b : Bool) (ok : p.eval env = b) :
     Correct env ctx (writeTruth dst p) (ReleaseMachine.write dst (ReleaseWords.predicate b)) := by
-  intro args s t h
-  simp only [writeTruth, Paths.eval, ok]
-  cases b <;> exact writeBytes_eq _ _ args s t h
+  have value : readValue env (truthWord p) = ReleaseWords.predicate b := by
+    simp only [truthWord, readValue, List.map_append, List.map_singleton, byte,
+      HeaderFacts.select_eq, predicateBit_eq, ok]
+    cases b <;> rfl
+  rw [← value]
+  exact writeLast_eq _ _
 
 theorem truth_eq (v : Value) :
     (nonzero v).eval env = ReleaseWords.truth (readValue env v) := by

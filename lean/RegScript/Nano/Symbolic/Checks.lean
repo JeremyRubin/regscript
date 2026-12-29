@@ -225,6 +225,15 @@ private def repeatedChoice : Bytes :=
   let body := (compareZero 1).drop 1
   [0,0x50,5,body.length.toUInt8] ++ body
 
+-- A predicate-producing instruction before each IF must not fork the
+-- machine before the join can run. NOT writes an eight-byte word.
+private def computedChoice : Bytes :=
+  let body := [0,1,0xb0,10,0] ++ (compareZero 1).drop 3
+  [0,0x50,5,body.length.toUInt8] ++ body
+
+#guard joined computedChoice 6
+#guard replay computedChoice [(#v[1,2,3,4,5,128],true),(#v[1,2,3,4,0,128],false)]
+
 #guard joined repeatedChoice 48
 #guard replay repeatedChoice [(Vector.replicate 48 0,true),
   ((Vector.replicate 48 0).set 47 128,false)]
