@@ -282,6 +282,39 @@ The stream bytes never enter compilation.
   and skips the fallback. `Schedule.within_eq` proves the cap and replay
   equivalence on success. An export error says nothing about acceptance.
 
+[Virtual SELECT](RegScript/Nano/Symbolic/Select.lean) lets both arms
+share the rest of a block. It adds no wire opcode. When both arms
+produce a single successful state with equal register lengths and
+identical banks, cursors, unread stream, curve and remaining ticks,
+the compiler can select just the differing register bytes. All changed
+bytes share one condition bit. `Select.join_eq` proves that the result
+represents the arm selected by the witness. If the states cannot be
+joined, the compiler keeps the original split.
+
+The decision uses a deterministic estimate in word rows. Identical
+registers need no selection. Otherwise the estimated cost is the
+condition length plus ten rows for the test and mask, plus three per
+changed byte. The compiler merges on a tie. It looks ahead at most eight
+instructions, counting two rows per equality argument byte and four
+plus twice the suffix estimate for another branch. Other work stops
+the scan. An immediate vector hash gets a separate estimate of 1,024
+rows when its direct register inputs differ and both preimages already
+contain symbolic bytes. This preserves folding of constant hashes.
+
+The [regression programs](RegScript/Nano/Symbolic/Checks.lean) compare
+exported rows against the same compiler with joins disabled.
+
+| Program | Split | With SELECT |
+|---|---:|---:|
+| Six independent conditions, six live byte results | 5,013 | 210 |
+| One changed byte before a 32-byte comparison | 181 | 102 |
+| One changed byte before a one-byte comparison | 57 | 57 |
+| Hash a witness word and the selected byte | 6,399 | 3,328 |
+| Hash only the selected constant byte | 61 | 61 |
+
+These measurements describe the fixtures. The estimate cannot guarantee
+a smaller schedule for every program.
+
 A row represents a word operation, whose hardware cost depends on its
 width and operator. The cap applies to emitted rows only. Constructing
 the symbolic expression can still take exponential space when branches
