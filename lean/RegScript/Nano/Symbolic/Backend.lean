@@ -10,6 +10,7 @@ abbrev Ordinary := Host → Calls.Ordinary State
 
 def backend (ops : Ordinary) : Program.Backend State where
   compiler host d := Calls.compiler d services readSource bankOp (ops host)
+    (fun _ _ => Paths.split)
   start := start
   exhausted := exhausted
 
@@ -35,7 +36,7 @@ theorem backend_eq {ops : Ordinary} (host : Host) (w : Vector UInt8 n)
   intro d
   exact Calls.compiler_correct d (services_eq (assignment w) host) readSource bankOp (ops host)
     (fun os sel _ _ h => readSource_eq os sel h)
-    (fun os dst kind id age _ _ h => bankOp_eq os dst kind id age h) ok
+    (fun os dst kind id age _ _ h => bankOp_eq os dst kind id age h) ok (fun _ _ _ _ _ _ h => h)
 
 theorem releaseRows_eq {ops : Ordinary} (host : Host) (program : Bytes) (budget : Nat)
     (w : Vector UInt8 n) (ok : OrdinaryCorrect ops (assignment w) {host with program})

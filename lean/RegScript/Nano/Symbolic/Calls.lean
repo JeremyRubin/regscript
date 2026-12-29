@@ -172,7 +172,8 @@ theorem atoms_correct (ok : Correct env R c e) (bank : Bank σ) (ordinary : Ordi
 own stored spans. All other effects are shared. -/
 def compiler (d : Directory) (c : Services σ)
     (source : List Nat → UInt8 → σ → Paths (Value × σ))
-    (bank : Bank σ) (ordinary : Ordinary σ) : Control.Compiler σ where
+    (bank : Bank σ) (ordinary : Ordinary σ) (join : Control.Join σ) : Control.Compiler σ where
+  join := join
   debit := c.debit
   dispatch := c.dispatch
   source := source
@@ -187,11 +188,12 @@ theorem compiler_correct (d : Directory) (ok : Correct env R c e)
     (banks : ∀ os dst kind id age x y, R x y →
       Option.Rel R ((bank os dst kind id age x).eval env) (e.bank os dst kind id age y))
     (ops : ∀ os offset head args x y, R x y →
-      Option.Rel R ((ordinary os offset head args x).eval env) (e.ordinary os offset head args y)) :
-    Control.Correct env R (compiler d c source bank ordinary) (e.located d) := by
+      Option.Rel R ((ordinary os offset head args x).eval env) (e.ordinary os offset head args y))
+    {join : Control.Join σ} (joins : Control.Joins env R join) :
+    Control.Correct env R (compiler d c source bank ordinary join) (e.located d) := by
   have located : Correct env R c (e.located d) :=
     ⟨ok.debit,ok.dispatch,ok.move,ok.peek,ok.write,ok.restore⟩
-  refine ⟨ok.debit,ok.dispatch,reads,?_,?_⟩
+  refine ⟨joins,ok.debit,ok.dispatch,reads,?_,?_⟩
   · exact atoms_correct located bank (fun os pc => ordinary os (d.starts.1+pc)) banks
       (fun os pc => ops os (d.starts.1+pc))
   · intro id

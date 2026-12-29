@@ -5,7 +5,18 @@ open Std.Tactic.BVDecide ReleaseControl
 
 abbrev Call (σ : Type) := List Nat → Nat → Nat → σ → Paths σ
 
+/-- A join sees the remaining instructions in the current block.
+It may share the continuation if the selected state still represents
+the concrete arm, including failure. -/
+abbrev Join (σ : Type) :=
+  List Instr → Value → Predicate → Paths σ → Paths σ → Paths σ
+
+def Joins (env : BVExpr.Assignment) (R : σ → τ → Prop) (join : Join σ) :=
+  ∀ rest v p yes no t, Option.Rel R ((Paths.split p yes no).eval env) t →
+    Option.Rel R ((join rest v p yes no).eval env) t
+
 structure Compiler (σ : Type) where
+  join : Join σ
   debit : Nat → σ → Paths σ
   dispatch : σ → σ
   source : List Nat → UInt8 → σ → Paths (Value × σ)
@@ -16,7 +27,7 @@ def Compiler.callee (c : Compiler σ) (id : Nat) := {c with atom := c.routine id
 
 mutual
   def instruction (c : Compiler σ) (call : Call σ) (os : List Nat) (depth : Nat)
-      (s : σ) (i : Instr) : Paths σ := do
+      (s : σ) (rest : List Instr) (i : Instr) : Paths σ := do
     let s := c.dispatch (← c.debit 1 s)
     match i with
     | .atom offset a => c.atom call os depth offset s a
@@ -24,7 +35,7 @@ mutual
       let (v,t) ← c.source os sel s
       match condition sel v with
       | none => .reject
-      | some p => .split p (block c call os (depth+1) t yes) (block c call os (depth+1) t no)
+      | some p => c.join rest v p (block c call os (depth+1) t yes) (block c call os (depth+1) t no)
     | .loop last size body =>
       if size = 0 then .reject else do
         let t ← c.debit ((size+7)/8) s
@@ -33,7 +44,7 @@ mutual
   def block (c : Compiler σ) (call : Call σ) (os : List Nat) (depth : Nat) :
       σ → List Instr → Paths σ
     | s, [] => .done s
-    | s, i::is => do block c call os depth (← instruction c call os depth s i) is
+    | s, i::is => do block c call os depth (← instruction c call os depth s is i) is
 end
 
 def Calls (env : BVExpr.Assignment) (R : σ → τ → Prop) (call : Call σ) (invoke : Invoke τ) :=
@@ -47,6 +58,7 @@ def Atoms (env : BVExpr.Assignment) (R : σ → τ → Prop)
 
 structure Correct (env : BVExpr.Assignment) (R : σ → τ → Prop)
     (c : Compiler σ) (e : Effects τ) : Prop where
+  join : Joins env R c.join
   debit : ∀ k s t, R s t → Option.Rel R ((c.debit k s).eval env) (e.debit k t)
   dispatch : ∀ s t, R s t → R (c.dispatch s) (e.dispatch t)
   source : ∀ os sel s t, R s t →
@@ -70,8 +82,8 @@ theorem fold (f : σ → Nat → Paths σ) (g : τ → Nat → Option τ)
 
 mutual
   theorem instruction_correct (ok : Correct env R c e) (calls : Calls env R call invoke)
-      (os : List Nat) (depth : Nat) (s : σ) (t : τ) (input : R s t) (i : Instr) :
-      Option.Rel R ((instruction c call os depth s i).eval env)
+      (os : List Nat) (depth : Nat) (s : σ) (t : τ) (input : R s t) (rest : List Instr) (i : Instr) :
+      Option.Rel R ((instruction c call os depth s rest i).eval env)
         (execInstr e invoke os depth t i) := by
     rw [instruction,execInstr]
     apply Paths.bind_rel (ok.debit 1 s t input)
@@ -89,6 +101,7 @@ mutual
       cases condition sel a with
       | none => exact .none
       | some p =>
+        apply ok.join
         simp only [Paths.eval,Option.map_some,bind,Option.bind_some]
         split
         · exact block_correct ok calls os (depth+1) x y hxy yes
@@ -109,7 +122,7 @@ mutual
     | nil => exact .some input
     | cons i is =>
       rw [block,execList]
-      exact Paths.bind_rel (instruction_correct ok calls os depth s t input i)
+      exact Paths.bind_rel (instruction_correct ok calls os depth s t input is i)
         (fun x y h => block_correct ok calls os depth x y h is)
 end
 
@@ -137,7 +150,7 @@ theorem invoke_correct (ok : Correct env R c e) (defs : List Routine) (fuel : Na
       simp only [bind,Option.bind_some,guard]
       split
       · have callee : Correct env R (c.callee id) (e.callee id) :=
-          ⟨ok.debit,ok.dispatch,ok.source,ok.routine id,ok.routine⟩
+          ⟨ok.join,ok.debit,ok.dispatch,ok.source,ok.routine id,ok.routine⟩
         exact block_correct callee ih os depth s t h r.code
       · exact .none
 
