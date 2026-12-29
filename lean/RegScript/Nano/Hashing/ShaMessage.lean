@@ -30,12 +30,30 @@ theorem bytes_eq (input : Vector UInt8 n) :
     rw [Lean.RArray.get_ofFn _ _ (⟨i,by omega⟩ : Fin (n+1))]
     simp [hi]
 
+private theorem bigWord_bits (a b c d : UInt8) :
+    (a.toBitVec ++ (b.toBitVec ++ (c.toBitVec ++ d.toBitVec))) =
+      (Sha256Frame.bigWord a b c d).toBitVec := by
+  apply BitVec.toNat_inj.mp
+  simp only [BitVec.toNat_append, UInt8.toNat_toBitVec, UInt32.toNat_toBitVec,
+    Sha256Frame.bigWord, UInt32.toNat_or, UInt32.toNat_shiftLeft,
+    UInt8.toNat_toUInt32, Nat.or_assoc]
+  have fit (x : UInt8) (n : Nat) (h : n ≤ 24) :
+      (x.toNat <<< n) % 2^32 = x.toNat <<< n := by
+    rw [Nat.shiftLeft_eq]
+    apply Nat.mod_eq_of_lt
+    change _ < 2^8 * 2^24
+    exact Nat.mul_lt_mul_of_lt_of_le x.toNat_lt
+      (Nat.pow_le_pow_right (by decide) h) (by omega)
+  change _ = ((a.toNat <<< 24) % 2^32 ||| ((b.toNat <<< 16) % 2^32 |||
+    ((c.toNat <<< 8) % 2^32 ||| d.toNat)))
+  rw [fit a 24 (by decide), fit b 16 (by decide), fit c 8 (by decide)]
+
 theorem join_eq (a : BVExpr.Assignment) (p q r t : ByteExpr) :
     ShaBlock.value a (join p q r t) = Sha256Frame.bigWord (byte a p) (byte a q) (byte a r) (byte a t) := by
   apply UInt32.toBitVec_inj.mp
+  rw [← bigWord_bits]
   unfold join
-  split <;> simp only [ShaBlock.value, BVExpr.eval_append, BVExpr.eval_const, byte, Sha256Frame.bigWord,
-    UInt32.toBitVec_or, UInt32.toBitVec_shiftLeft, UInt8.toBitVec_toUInt32] <;> bv_decide
+  split <;> rfl
 
 private def step (st : Sha256Core.State ShaBlock.Word) (w : Vector ShaBlock.Word 16) :=
   Sha256Core.block ShaBlock.ops st w.toArray

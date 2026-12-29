@@ -255,3 +255,7 @@ Scheduled spends also require VM page checks, which this CLI omits.
 It rejects those compressed items.
 [Operation inventory](../studies/regscript-base.md) ·
 [Authenticated verifier](../lean/RegScript/BaseMode.lean)
+
+[One circuit, two ways to spend a branch](clocking-nanobase.md) follows
+a witness-dependent choice through the symbolic compiler and the clocked
+NanoBase verifier.

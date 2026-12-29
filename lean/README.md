@@ -250,6 +250,130 @@ and the [index bounds guide](PROOF_TRUST.md#can-a-sequence-index-an-uninitialize
 The [review guide](PROOF_TRUST.md#compact-zstd) maps the remaining
 decoder functions to their models.
 
+### Compile a release program to a fixed circuit
+
+Import [Symbolic.Spend](RegScript/Nano/Symbolic/Spend.lean) and open
+`RegScript.NanoBase.Symbolic`. For a transaction, use
+`Spend.compileRows tx idx program annex n ticks`. Supply the decoded
+program, the optional annex including its tag, the stream length and
+the remaining ticks before the entry charge. The result is a fixed
+`Schedule n`. Evaluate it with `schedule.eval w` for any `Vector UInt8 n`.
+The stream bytes never enter compilation.
+
+* `Spend.rows_eq` proves agreement with `ReleaseHost.execute` after
+  successful authentication of the selected input. The compiler derives
+  the 0xda TapLeaf hash and uses the transaction, spent outputs, input
+  index and annex for SIGHASH at each site and flag. Authentication and
+  the initial tick balance remain the caller's responsibility.
+* For a standalone program with a supplied public context,
+  [Symbolic.Dispatch](RegScript/Nano/Symbolic/Dispatch.lean) provides
+  `compileRows ctx program n budget`. This lower-level API trusts the
+  context's digest provider. `circuit_eq` and `dispatchRows_eq` prove
+  acceptance equivalence to `ReleaseInterpreter.run` for all programs
+  and witnesses, including rejection.
+* [Word export](RegScript/Nano/Symbolic/Export.lean) checks the shared
+  rows by reconstruction. A proved postorder emitter handles any failure
+  of the optimization. `Schedule.size_le` bounds the number of rows by
+  the unshared expression tree after expanding conditionals. The exporter
+  stops counting once it knows the shared schedule fits this bound.
+* To enforce a specific row budget, pass
+  `Spend.circuit tx idx program annex n ticks` as `p` to
+  `Schedule.within n p limit`. It stops before emitting an excess row
+  and skips the fallback. `Schedule.within_eq` proves the cap and replay
+  equivalence on success. An export error says nothing about acceptance.
+
+### Sharing the continuation after a branch
+
+The [control compiler](RegScript/Nano/Symbolic/Control.lean) compiles
+both branch bodies before starting the next instruction. When each
+arm has one live result with compatible storage, the compiler joins
+those results and compiles the continuation once. A check inside an
+arm contributes to the success condition only when that arm is taken.
+An arm that always fails has no continuation.
+[Predicate writes](RegScript/Nano/Symbolic/PredicateBit.lean) put the
+computed bit in the low byte of an eight-byte word. They do not create
+separate true and false execution paths before a branch.
+
+[Virtual SELECT](RegScript/Nano/Symbolic/Select.lean) shares a condition
+bit across changes to registers, bank cells and the unread stream.
+Equal bytes retain their original wires. The compiler compares storage
+layouts and visits the cells of modified banks, so compile time can
+depend on bank size even when just a few wires change. If the arms
+cost different amounts, the [tick balance](RegScript/Nano/Symbolic/Ticks.lean)
+becomes a symbolic word. Each subsequent debit checks the balance
+before subtraction. `Select.join_eq` proves that the joined state
+represents the chosen arm, including rejection.
+
+Joining requires equal register lengths, bank shapes, occupancy and
+cell lengths, unread stream length, cursor positions and curve. When
+these differ or an arm has several live results, execution can still
+split into paths. No wire opcode or consensus behavior changes.
+
+An eligible join is the default inside loops, calls and nested arms.
+Only a short terminal suffix of main can justify duplicating the
+continuation. The compiler considers up to eight equality checks or a
+vector hash followed by up to seven checks. The estimate counts two
+rows per equality argument byte and 1,024 rows for a hash with differing
+direct register inputs that are already symbolic in both arms. It
+preserves folded constant hashes. Selecting changed registers costs
+three rows per differing byte plus the condition length and ten rows
+for the test and mask. Ties favor joining.
+
+The [regression programs](RegScript/Nano/Symbolic/Checks.lean) compare
+exported rows against the same compiler with joins disabled. They
+also count live continuations directly. Six independent register
+choices, six guarded bank writes and a six-iteration conditional
+loop each go from 64 live continuations to one.
+
+| Program | Split | With joins |
+|---|---:|---:|
+| Six independent conditions, six live byte results | 5,013 | 210 |
+| Six guarded bank writes with unequal arm costs | 8,591 | 1,156 |
+| One changed byte before a 32-byte comparison | 181 | 102 |
+| One changed byte before a one-byte comparison | 57 | 57 |
+| Hash a witness word and the selected byte | 6,399 | 3,328 |
+| Hash only the selected constant byte | 61 | 61 |
+
+These measurements describe the fixtures. The estimate cannot guarantee
+a smaller schedule for every program.
+
+A row represents a word operation, whose hardware cost depends on its
+width and operator. The cap applies to emitted rows only. Constructing
+the symbolic expression can still take exponential space when branches
+require both continuations. Schnorr expressions are built only on paths
+reaching a signature check with valid lengths and enough budget.
+
+Run `lake build RegScript.Nano.Symbolic.Checks` for the
+[executable examples](RegScript/Nano/Symbolic/Checks.lean), including
+transaction and annex changes, row limits, a witness-dependent branch
+and a repeat through ordinal 255.
+
+### Clock a NanoBase program
+
+Choose this backend explicitly before symbolic expansion. The
+[branch walkthrough](../posts/clocking-nanobase.md) compares the costs.
+From the Lean directory run
+
+```sh
+lake build RegScript.Nano.CPU.Checks RegScript.Nano.CPU.Release
+```
+
+* [CPU.compile](RegScript/Nano/CPU/Clock.lean) takes a NanoBase
+  `Body n` and returns a ROM with a public cycle count and fetch
+  function. Use `rom.execute ⟨0, some frame⟩` to run it. Branches
+  schedule both arms. Repeats share the body and multiply its cost.
+* [CPU.netlist](RegScript/Nano/CPU/Transition.lean) exposes the
+  bit-vector transition at `rom.width`. The caller supplies storage
+  and public addressing. `CPU.unroll_eq` proves the composition of
+  routed transitions for arbitrary input wires. Materializing that
+  composition costs one transition per NanoBase clock.
+* [CPU.processor](RegScript/Nano/CPU/Release.lean) takes transaction
+  and presentation shapes. `CPU.receipt_eq` connects the ROM to Base
+  for a stream, program item, control block and optional annex.
+  This inherits the closed verifier's native proof dependencies.
+  The count measures bit operations and control slots. It gives no
+  practical size bound in RegScript ticks.
+
 ### Finding the Nano proofs
 
 The modules live under `RegScript/Nano/`. Declarations keep the
