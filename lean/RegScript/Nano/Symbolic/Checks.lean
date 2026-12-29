@@ -1,4 +1,4 @@
-import RegScript.Nano.Symbolic.Dispatch
+import RegScript.Nano.Symbolic.Spend
 
 namespace RegScript.NanoBase.Symbolic.Checks
 open ShaMessage Std.Tactic.BVDecide
@@ -108,5 +108,21 @@ private def hashed : Bytes := [0,0,1,0x11,32,0,0xc1,0x81,0x6e]
 
 #guard (ReleaseInterpreter.run (releaseHost digestContext hashed) hashed [0] 10000).isSome
 #guard (compileRows digestContext hashed 1 10000).isOk
+
+-- Read the expected digest and compare against SIGHASH_ALL at site 3.
+private def signing : Bytes := [0,0,32,0xd1,0x41,0xc0,1]
+
+private def tx : Host.Tx :=
+  ⟨2,0,[⟨Vector.replicate 32 0,0,⟨100,[]⟩,1⟩],[⟨90,[1]⟩]⟩
+
+private def boundDigest : Bool := Id.run do
+  let some bytes := Host.sighash Hash.sha256 tx 0 (Spend.leaf signing) none 3 1 | return false
+  let accepts := fun t idx annex ticks =>
+    (Spend.circuit t idx signing annex 32 ticks).eval (assignment bytes.toArray.toVector)
+  return accepts tx 0 none 1000 &&
+    !accepts {tx with outputs := [⟨89,[1]⟩]} 0 none 1000 &&
+    !accepts tx 0 (some [0x50]) 1000 && !accepts tx 1 none 1000 && !accepts tx 0 none 0
+
+#guard boundDigest
 
 end RegScript.NanoBase.Symbolic.Checks
