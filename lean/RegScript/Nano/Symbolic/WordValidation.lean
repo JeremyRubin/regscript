@@ -15,30 +15,28 @@ structure Row where
 
 def Row.json (r : Row) : String := s!"[{r.width},\"{r.op}\",{r.a},{r.b}]"
 
-private structure Word where
+structure Word where
   width : Nat
   expr : BVExpr width
 
-private inductive Node where
+inductive Node where
   | word (w : Word)
   | pred (p : BVLogicalExpr)
 
-private def getWord (nodes : Array Node) (i : Nat) : Option Word := do
+def getWord (nodes : Array Node) (i : Nat) : Option Word := do
   let .word w ← nodes[i]? | none
   return w
 
-private def getPred (nodes : Array Node) (i : Nat) : Option BVLogicalExpr := do
+def getPred (nodes : Array Node) (i : Nat) : Option BVLogicalExpr := do
   let .pred p ← nodes[i]? | none
   return p
 
-private def Word.atWidth (v : Word) (w : Nat) : Option (BVExpr w) :=
+def Word.atWidth (v : Word) (w : Nat) : Option (BVExpr w) :=
   if h : v.width = w then some (h ▸ v.expr) else none
 
-private def wordRow (ns : Array Node) (r : Row) : Option (BVExpr r.width) := do
+def wordRow (ns : Array Node) (r : Row) : Option (BVExpr r.width) := do
   let w := r.width
-  if r.op == "input" then
-    guard (w = 8)
-    return .var r.a
+  if r.op == "input" then return .var r.a
   if r.op == "const" then return .const (BitVec.ofNat w r.a)
   let x ← getWord ns r.a
   match r.op with
@@ -47,6 +45,11 @@ private def wordRow (ns : Array Node) (r : Row) : Option (BVExpr r.width) := do
     if h : w = x.width * r.b then return .replicate r.b x.expr h
     else none
   | "not" => return .un .not (← x.atWidth w)
+  | "rol" => return .un (.rotateLeft r.b) (← x.atWidth w)
+  | "ror" => return .un (.rotateRight r.b) (← x.atWidth w)
+  | "reverse" => return .un .reverse (← x.atWidth w)
+  | "clz" => return .un .clz (← x.atWidth w)
+  | "cpop" => return .un .cpop (← x.atWidth w)
   | "asr" => return .un (.arithShiftRightConst r.b) (← x.atWidth w)
   | "concat" =>
     let y ← getWord ns r.b
@@ -67,7 +70,7 @@ private def wordRow (ns : Array Node) (r : Row) : Option (BVExpr r.width) := do
         | _ => none
       return .bin a op (← y.atWidth w)
 
-private def predRow (ns : Array Node) (r : Row) : Option BVLogicalExpr := do
+def predRow (ns : Array Node) (r : Row) : Option BVLogicalExpr := do
   guard (r.width = 1)
   match r.op with
   | "const" =>
@@ -92,16 +95,15 @@ private def predRow (ns : Array Node) (r : Row) : Option BVLogicalExpr := do
       | "xor" => return .gate .xor a b
       | _ => none
 
+def decodeRow (ns : Array Node) (r : Row) : Option Node := do
+  if r.predicate then return .pred (← predRow ns r)
+  return .word ⟨r.width, ← wordRow ns r⟩
+
+def step (ns : Array Node) (r : Row) : Option (Array Node) := do
+  return ns.push (← decodeRow ns r)
+
 def reconstruct (output : Nat) (rows : Array Row) : Option BVLogicalExpr := do
-  let mut ns := #[]
-  for r in rows do
-    if r.predicate then
-      let p ← predRow ns r
-      ns := ns.push (.pred p)
-    else
-      let v ← wordRow ns r
-      ns := ns.push (.word ⟨r.width,v⟩)
-  getPred ns output
+  getPred (← rows.foldlM step #[]) output
 
 -- The exporter implements a Boolean conditional with four gates.
 def expand : BVLogicalExpr → BVLogicalExpr

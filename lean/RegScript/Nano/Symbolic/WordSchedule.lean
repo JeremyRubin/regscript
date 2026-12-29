@@ -49,7 +49,11 @@ private def lower (k : Key) : Build Nat := do
     emit k.width name (ref a) (ref b)
   | .un .not a => emit k.width "not" (ref a)
   | .un (.arithShiftRightConst n) a => emit k.width "asr" (ref a) n
-  | .un _ _ => throw "unsupported unary word operation"
+  | .un (.rotateLeft n) a => emit k.width "rol" (ref a) n
+  | .un (.rotateRight n) a => emit k.width "ror" (ref a) n
+  | .un .reverse a => emit k.width "reverse" (ref a)
+  | .un .clz a => emit k.width "clz" (ref a)
+  | .un .cpop a => emit k.width "cpop" (ref a)
   | .shiftLeft a b => emit k.width "shl" (ref a) (ref b)
   | .shiftRight a b => emit k.width "shr" (ref a) (ref b)
   | .arithShiftRight a b => emit k.width "ashr" (ref a) (ref b)
