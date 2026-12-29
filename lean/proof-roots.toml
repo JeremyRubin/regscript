@@ -2,6 +2,7 @@
 [tools]
 roots = [
   "RegScript.Nano.Symbolic.Checks",
+  "RegScript.Nano.CPU.Clock",
   "CheckNanoDirectory", "CheckNanoSites", "CheckNanoTransaction",
   "CheckSailImage", "CheckSailRelease", "CheckSailStandalone",
   "RegScript.CurveLimb", "RegScript.CurveP521Limb", "RegScript.TimedHashlock",
