@@ -153,22 +153,33 @@ private def sharedHash (a b : State) : List Instr → Bool
     dynamic a && dynamic b && inputs.any fun r => decide (a.registers r ≠ b.registers r)
   | _ => false
 
--- Look ahead at most eight instructions. Each split adds four gates
--- and duplicates the suffix. Count two rows per equality byte and
--- stop at unknown work. Never recursively inspect either branch body.
-private def savings : Nat → List Instr → Nat
-  | n+1, .branch _ _ _ :: rest => 4 + 2 * savings n rest
-  | n+1, .atom _ (.ordinary head args) :: rest =>
-    if head.toNat / 16 = 12 then 2 * args.length + savings n rest else 0
-  | _, _ => 0
+-- Only specialize a short terminal sequence of comparisons, optionally
+-- preceded by a vector hash. A branch, loop, call or unknown suffix must
+-- not multiply the number of continuations. Scan at most eight opcodes.
+private def comparisons : Nat → List Instr → Option Nat
+  | _, [] => some 0
+  | n+1, .atom _ (.ordinary head args) :: rest => do
+    guard (head.toNat / 16 = 12)
+    return 2 * args.length + (← comparisons n rest)
+  | _, _ => none
 
--- A single OR reduction, zero test and shared mask, then two ANDs
--- and an OR per changed byte. Equal wires need no selector.
+private def terminalCost (rest : List Instr) (a b : State) : Option Nat :=
+  match rest with
+  | [] => none
+  | .atom _ (.ordinary head _) :: tail =>
+    if head.toNat / 16 = 1 then do
+      let checks ← comparisons 7 tail
+      return if sharedHash a b rest then 1024 + checks else 0
+    else comparisons 8 rest
+  | _ => none
+
 private def worthwhile (rest : List Instr) (v : Value) (a b : State) : Bool :=
-  let changed := (List.finRange 15).foldl (fun count r =>
-    count + ((a.registers r).zipWith (fun x y => decide (x ≠ y)) (b.registers r)).count true) 0
-  let credit := if sharedHash a b rest then 1024 else savings 8 rest
-  changed == 0 || v.length + 10 + 3 * changed ≤ credit
+  match terminalCost rest a b with
+  | none => true
+  | some credit =>
+    let changed := (List.finRange 15).foldl (fun count r =>
+      count + ((a.registers r).zipWith (fun x y => decide (x ≠ y)) (b.registers r)).count true) 0
+    changed == 0 || v.length + 10 + 3 * changed ≤ credit
 
 -- A failed guard has no continuation. Collect a unique live result
 -- without requiring either arm to succeed for every witness.

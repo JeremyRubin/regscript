@@ -5,7 +5,8 @@ open Std.Tactic.BVDecide ReleaseControl
 
 abbrev Call (σ : Type) := List Nat → Nat → Nat → σ → Paths σ
 
-/-- A join sees the remaining instructions in the current block.
+/-- A join sees a terminal suffix only at the top level. Nested blocks,
+loops and callees still have work outside their local instruction list.
 It may share the continuation if the selected state still represents
 the concrete arm, including failure. -/
 abbrev Join (σ : Type) :=
@@ -23,7 +24,8 @@ structure Compiler (σ : Type) where
   atom : Call σ → List Nat → Nat → Nat → σ → Atom → Paths σ
   routine : Nat → Call σ → List Nat → Nat → Nat → σ → Atom → Paths σ
 
-def Compiler.callee (c : Compiler σ) (id : Nat) := {c with atom := c.routine id}
+def Compiler.callee (c : Compiler σ) (id : Nat) :=
+  {c with atom := c.routine id, join := fun _ => c.join []}
 
 mutual
   def instruction (c : Compiler σ) (call : Call σ) (os : List Nat) (depth : Nat)
@@ -35,7 +37,9 @@ mutual
       let (v,t) ← c.source os sel s
       match condition sel v with
       | none => .reject
-      | some p => c.join rest v p (block c call os (depth+1) t yes) (block c call os (depth+1) t no)
+      | some p =>
+        c.join (if depth = 0 ∧ os = [] then rest else []) v p
+          (block c call os (depth+1) t yes) (block c call os (depth+1) t no)
     | .loop last size body =>
       if size = 0 then .reject else do
         let t ← c.debit ((size+7)/8) s
@@ -150,7 +154,7 @@ theorem invoke_correct (ok : Correct env R c e) (defs : List Routine) (fuel : Na
       simp only [bind,Option.bind_some,guard]
       split
       · have callee : Correct env R (c.callee id) (e.callee id) :=
-          ⟨ok.join,ok.debit,ok.dispatch,ok.source,ok.routine id,ok.routine⟩
+          ⟨fun _ => ok.join [],ok.debit,ok.dispatch,ok.source,ok.routine id,ok.routine⟩
         exact block_correct callee ih os depth s t h r.code
       · exact .none
 

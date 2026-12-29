@@ -217,6 +217,17 @@ private def joined (program : Bytes) (n : Nat) : Bool := Id.run do
   return count {c with join := fun _ _ => Paths.split} == 64 && count c == 1
 
 #guard joined bankChoices 49
+#guard joined sixChoices 48
+
+-- The final comparison is cheap locally, but the loop still has a
+-- continuation. Specializing here would double the paths per iteration.
+private def repeatedChoice : Bytes :=
+  let body := (compareZero 1).drop 1
+  [0,0x50,5,body.length.toUInt8] ++ body
+
+#guard joined repeatedChoice 48
+#guard replay repeatedChoice [(Vector.replicate 48 0,true),
+  ((Vector.replicate 48 0).set 47 128,false)]
 
 -- Only the true arm verifies the last byte. The common final comparison
 -- costs two ticks, exposing the selected balance after the join.
