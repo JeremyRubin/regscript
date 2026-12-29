@@ -1,3 +1,4 @@
+import RegScript.Nano.Symbolic.Dispatch
 import RegScript.Nano.Symbolic.Sighash
 import RegScript.Nano.Symbolic.Unpack
 import RegScript.Nano.Symbolic.StreamLiteral
@@ -85,5 +86,29 @@ private def digestCheck (operand : UInt8) (site : UInt8) : Predicate :=
 #guard check (digestCheck 0x10 255) #v[0x83] #v[2]
 #guard check (digestCheck 0x50 41) #v[0] #v[3]
 #guard check (digestCheck 0x41 41) #v[1] #v[0x81]
+
+private def replay (program : Bytes) (yes no : Vector UInt8 n) : Bool :=
+  let host := releaseHost digestContext program
+  let run := fun w : Vector UInt8 n => (ReleaseInterpreter.run host program w.toList 10000).isSome
+  run yes && !run no && check (circuit digestContext program n 10000) yes no
+
+-- Read a word and a byte. The word selects which byte is required.
+private def conditional : Bytes :=
+  [0,0,8,1,1,0x53,0,3,3,0xc1,0x81,120,0xc1,0x81,0]
+
+#guard replay conditional #v[0,0,0,0,0,0,0,128,120] #v[0,0,0,0,0,0,0,128,0]
+#guard replay conditional #v[0,0,0,0,0,0,0,0,0] #v[0,0,0,0,0,0,0,0,120]
+
+-- REPEAT through the last possible ordinal, checking each input byte.
+#guard replay [0,0x50,255,4,0,1,0xc0,0x30]
+  (Vector.ofFn fun i : Fin 256 => i.val.toUInt8)
+  (Vector.ofFn fun i : Fin 256 => (i.val % 255).toUInt8)
+
+-- Compare the first SHA-256 byte with the digest prefix of [0].
+-- Validate the shared schedule without recursively evaluating the SHA tree.
+private def hashed : Bytes := [0,0,1,0x11,32,0,0xc1,0x81,0x6e]
+
+#guard (ReleaseInterpreter.run (releaseHost digestContext hashed) hashed [0] 10000).isSome
+#guard (WordSchedule.compile (circuit digestContext hashed 1 10000)).isOk
 
 end RegScript.NanoBase.Symbolic.Checks
