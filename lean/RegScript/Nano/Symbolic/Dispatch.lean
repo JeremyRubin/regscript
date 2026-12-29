@@ -3,7 +3,7 @@ import RegScript.Nano.Symbolic.Sighash
 import RegScript.Nano.Symbolic.Backend
 import RegScript.Nano.Symbolic.BaseTarget
 import RegScript.Nano.Symbolic.Constant
-import RegScript.Nano.Symbolic.Policy
+import RegScript.Nano.Symbolic.Schnorr
 
 namespace RegScript.NanoBase.Symbolic
 open Std.Tactic.BVDecide Frame ShaMessage
@@ -62,14 +62,30 @@ theorem ordinary_eq {schnorr : Schnorr} {env : BVExpr.Assignment} {host : Host}
   · exact base_eq env host os offset _ _ _ (hashOp_eq env host sha os offset _)
        (Digest.execute_eq env host os offset _) _
 
-theorem dispatchRows_eq {schnorr : Schnorr} (host : Host) (program : Bytes) (budget : Nat)
-    (w : Vector UInt8 n) (sha : host.context.sha256 = Hash.sha256)
-    (ok : SchnorrCorrect schnorr (assignment w) {host with program})
-    (i : Nat) (rows : Array WordSchedule.Row)
-    (compiled : WordSchedule.compile
-      (Program.predicate (backend (ordinary schnorr)) host program n budget) = .ok (i,rows)) :
+/-- Transaction data and site digests are public inputs. Both implementations
+use the same SHA-256 and Schnorr semantics, including for explicit curves. -/
+def releaseHost (ctx : VM.Context) (program : Bytes) : Host where
+  context := {ctx with sha256 := Hash.sha256}
+  program := program
+  schnorr d pk sig msg := some (VM.Schnorr.verify Hash.sha256 d pk sig msg)
+
+/-- Only the witness length is needed to construct the circuit. -/
+def circuit (ctx : VM.Context) (program : Bytes) (length budget : Nat) : Predicate :=
+  Program.predicate (backend (ordinary Frame.schnorr)) (releaseHost ctx program)
+    program length budget
+
+theorem circuit_eq (ctx : VM.Context) (program : Bytes) (budget : Nat) (w : Vector UInt8 n) :
+    (circuit ctx program n budget).eval (assignment w) =
+      (ReleaseInterpreter.run (releaseHost ctx program) program w.toList budget).isSome :=
+  Program.predicate_eq (releaseHost ctx program) program budget w
+    (backend_eq (releaseHost ctx program) w
+      (ordinary_eq rfl (Frame.schnorr_eq _ _ fun _ _ _ _ => rfl)))
+
+theorem dispatchRows_eq (ctx : VM.Context) (program : Bytes) (budget : Nat)
+    (w : Vector UInt8 n) (i : Nat) (rows : Array WordSchedule.Row)
+    (compiled : WordSchedule.compile (circuit ctx program n budget) = .ok (i,rows)) :
     (WordSchedule.reconstruct i rows).map (BVLogicalExpr.eval (assignment w)) =
-      some (ReleaseInterpreter.run host program w.toList budget).isSome :=
-  releaseRows_eq host program budget w (ordinary_eq sha ok) i rows compiled
+      some (ReleaseInterpreter.run (releaseHost ctx program) program w.toList budget).isSome := by
+  rw [WordSchedule.compile_correct _ _ _ compiled, circuit_eq]
 
 end RegScript.NanoBase.Symbolic
