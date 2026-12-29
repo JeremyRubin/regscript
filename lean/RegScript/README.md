@@ -1,8 +1,8 @@
 # A reader’s guide to the RegScript proofs
 
 Start with [Headline.lean](Headline.lean) for eight results about a spend.
-Each exported name points to the original theorem. To see the full type in
-Lean, including the assumptions, try
+Each statement includes its assumptions and a short proof citing the
+original theorem. To inspect a result in Lean, try
 
 ```lean
 import RegScript.Headline
