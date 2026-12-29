@@ -264,8 +264,13 @@ bytes, witness length and tick budget. Supply a witness later with
   SHA-256 and Schnorr verification. Callers supply the public transaction
   context, including SIGHASH results indexed by site and flag. A spend
   proof must bind those results to the transaction.
-* `dispatchRows_eq` proves the same result for any schedule returned by
-  `WordSchedule.compile`. The exporter checks its shared word operations
+* `compileRows ctx program n budget` returns an error or a `Schedule n`.
+  Reuse the schedule with `schedule.eval w` for each `Vector UInt8 n`.
+  The fields `schedule.output` and `schedule.rows` expose the output index
+  and the shared word operations.
+* `dispatchRows_eq` proves that every successfully compiled schedule
+  returns `some` of the interpreter verdict for every witness of that
+  length. The exporter checks its shared word operations
   by reconstructing the expression and comparing it with the circuit
   after expanding conditionals. The theorem covers successful exports.
   It does not guarantee export success or a bound on circuit size.

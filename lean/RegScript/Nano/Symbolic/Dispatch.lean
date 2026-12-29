@@ -81,11 +81,35 @@ theorem circuit_eq (ctx : VM.Context) (program : Bytes) (budget : Nat) (w : Vect
     (backend_eq (releaseHost ctx program) w
       (ordinary_eq rfl rfl))
 
+/-- Keep the witness length with the exported rows so replay cannot
+silently supply a shorter or longer input. -/
+structure Schedule (n : Nat) where
+  private mk ::
+  output : Nat
+  rows : Array WordSchedule.Row
+
+def compileRows (ctx : VM.Context) (program : Bytes) (length budget : Nat) :
+    Except String (Schedule length) := do
+  let (output, rows) ← WordSchedule.compile (circuit ctx program length budget)
+  return ⟨output, rows⟩
+
+def Schedule.eval (s : Schedule n) (w : Vector UInt8 n) : Option Bool :=
+  (WordSchedule.reconstruct s.output s.rows).map (BVLogicalExpr.eval (assignment w))
+
 theorem dispatchRows_eq (ctx : VM.Context) (program : Bytes) (budget : Nat)
-    (w : Vector UInt8 n) (i : Nat) (rows : Array WordSchedule.Row)
-    (compiled : WordSchedule.compile (circuit ctx program n budget) = .ok (i,rows)) :
-    (WordSchedule.reconstruct i rows).map (BVLogicalExpr.eval (assignment w)) =
+    {s : Schedule n} (compiled : compileRows ctx program n budget = .ok s)
+    (w : Vector UInt8 n) :
+    s.eval w =
       some (ReleaseInterpreter.run (releaseHost ctx program) program w.toList budget).isSome := by
-  rw [WordSchedule.compile_correct _ _ _ compiled, circuit_eq]
+  unfold compileRows at compiled
+  cases h : WordSchedule.compile (circuit ctx program n budget) with
+  | error e => rw [h] at compiled; contradiction
+  | ok pair =>
+    obtain ⟨i, rows⟩ := pair
+    rw [h] at compiled
+    cases compiled
+    unfold Schedule.eval
+    exact (WordSchedule.compile_correct _ i rows h (assignment w)).trans
+      (congrArg some (circuit_eq ctx program budget w))
 
 end RegScript.NanoBase.Symbolic
