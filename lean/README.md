@@ -250,6 +250,35 @@ and the [index bounds guide](PROOF_TRUST.md#can-a-sequence-index-an-uninitialize
 The [review guide](PROOF_TRUST.md#compact-zstd) maps the remaining
 decoder functions to their models.
 
+### Compile a release program to a fixed circuit
+
+Import [Symbolic.Dispatch](RegScript/Nano/Symbolic/Dispatch.lean) and open
+`RegScript.NanoBase.Symbolic`. The expression
+`circuit ctx program n budget` fixes the public context, decoded program
+bytes, witness length and tick budget. Supply a witness later with
+`ShaMessage.assignment w` in the enclosing `RegScript.NanoBase` namespace.
+
+* `circuit_eq` proves that evaluating this bit-vector circuit agrees with
+  acceptance by `ReleaseInterpreter.run` for every program and every
+  witness of length `n`. This includes rejected programs. The host uses
+  SHA-256 and Schnorr verification. Callers supply the public transaction
+  context, including SIGHASH results indexed by site and flag. A spend
+  proof must bind those results to the transaction.
+* `dispatchRows_eq` proves the same result for any schedule returned by
+  `WordSchedule.compile`. The exporter checks its shared word operations
+  by reconstructing the expression and comparing it with the circuit
+  after expanding conditionals. The theorem covers successful exports.
+  It does not guarantee export success or a bound on circuit size.
+
+Witness-dependent branches can require both continuations. Programs with
+many such branches can grow exponentially. Schnorr expressions are built
+only on paths reaching a signature check with valid lengths and enough
+budget.
+
+Run `lake build RegScript.Nano.Symbolic.Checks` for the
+[executable examples](RegScript/Nano/Symbolic/Checks.lean), including a
+branch controlled by a witness word and a repeat through ordinal 255.
+
 ### Finding the Nano proofs
 
 The modules live under `RegScript/Nano/`. Declarations keep the
