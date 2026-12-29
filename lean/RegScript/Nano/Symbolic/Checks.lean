@@ -139,4 +139,13 @@ private def encodersAgree (op : BVUnOp) : Bool := Id.run do
 #guard ([.not, .arithShiftRightConst 3, .rotateLeft 2, .rotateRight 3, .clz, .cpop, .reverse]
   : List BVUnOp).all encodersAgree
 
+private def limitCheck : Bool := Id.run do
+  let p := circuit digestContext [0,0,1,0xc0,0x81,42] 1 100
+  let size := (Schedule.ofPredicate 1 p).rows.size
+  let .ok s := Schedule.within 1 p size | return false
+  return s.eval #v[42] == some true && s.eval #v[41] == some false &&
+    !(Schedule.within 1 p (size-1)).isOk && !(Schedule.within 1 (.const true) 0).isOk
+
+#guard limitCheck
+
 end RegScript.NanoBase.Symbolic.Checks

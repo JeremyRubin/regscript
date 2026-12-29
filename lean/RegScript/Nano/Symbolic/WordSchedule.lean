@@ -14,6 +14,7 @@ private instance : Hashable Key := ⟨fun k => hash k.expr⟩
 private def key {w} (x : BVExpr w) : Key := ⟨w,x⟩
 
 private structure Graph where
+  limit : Option Nat := none
   ids : Std.HashMap Key Nat := {}
   rows : Array Row := #[]
 
@@ -21,6 +22,8 @@ private abbrev Build := StateT Graph (Except String)
 
 private def emit (w : Nat) (op : String) (a : Nat) (b : Nat := 0) (isPred : Bool := false) : Build Nat := do
   let i := (← get).rows.size
+  if let some cap := (← get).limit then
+    if i ≥ cap then throw "word row limit exceeded"
   modify fun g => {g with rows := g.rows.push ⟨w,op,a,b,isPred⟩}
   return i
 
@@ -90,18 +93,18 @@ private def predicate : BVLogicalExpr → Build Nat
     let no ← emitPred "and" (← emitPred "not" test) (← predicate q)
     emitPred "or" yes no
 
-private def build (p : BVLogicalExpr) : Except String (Nat × Array Row) := do
-  let (output,g) ← (predicate (Lean.ShareCommon.shareCommon p)).run {}
+private def build (p : BVLogicalExpr) (limit : Option Nat) : Except String (Nat × Array Row) := do
+  let (output,g) ← (predicate (Lean.ShareCommon.shareCommon p)).run {limit}
   return (output,g.rows)
 
-def compile (p : BVLogicalExpr) : Except String (Nat × Array Row) :=
-  match build p with
+def compile (p : BVLogicalExpr) (limit : Option Nat := none) : Except String (Nat × Array Row) :=
+  match build p limit with
   | .error e => .error e
   | .ok (i, rows) =>
-    if validate p i rows then .ok (i, rows) else .error "word schedule validation failed"
+    if limit.all (rows.size ≤ ·) && validate p i rows then .ok (i, rows) else .error "word schedule validation failed"
 
 theorem compile_correct (p : BVLogicalExpr) (i : Nat) (rows : Array Row)
-    (compiled : compile p = .ok (i, rows)) (a : BVExpr.Assignment) :
+    {limit : Option Nat} (compiled : compile p limit = .ok (i, rows)) (a : BVExpr.Assignment) :
     (reconstruct i rows).map (BVLogicalExpr.eval a) = some (p.eval a) := by
   unfold compile at compiled
   split at compiled
@@ -109,7 +112,18 @@ theorem compile_correct (p : BVLogicalExpr) (i : Nat) (rows : Array Row)
   · split at compiled
     · rename_i ok
       cases compiled
-      rw [(validate_iff ..).mp ok, Option.map_some, expand_eq]
+      rw [(validate_iff ..).mp (Bool.and_eq_true_iff.mp ok).2, Option.map_some, expand_eq]
+    · contradiction
+
+theorem compile_size (p : BVLogicalExpr) (i : Nat) (rows : Array Row) (limit : Nat)
+    (compiled : compile p (some limit) = .ok (i, rows)) : rows.size ≤ limit := by
+  unfold compile at compiled
+  split at compiled
+  · contradiction
+  · split at compiled
+    · rename_i ok
+      cases compiled
+      exact of_decide_eq_true (Bool.and_eq_true_iff.mp ok).1
     · contradiction
 
 end RegScript.NanoBase.WordSchedule

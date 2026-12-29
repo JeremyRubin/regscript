@@ -107,6 +107,25 @@ theorem Schedule.size_le (p : Predicate) (n : Nat) :
     (ofPredicate n p).rows.size ≤ WordSchedule.Tree.rowBound p :=
   (WordSchedule.exportRows_eq p).2
 
+/-- For a fixed hardware budget, stop before emitting an excess row.
+Never retry with the larger structural representation in this mode. -/
+def Schedule.within (n : Nat) (p : Predicate) (limit : Nat) : Except String (Schedule n) := do
+  let (i,rows) ← WordSchedule.compile p (some limit)
+  return ⟨i,rows⟩
+
+theorem Schedule.within_eq (p : Predicate) (limit : Nat) {s : Schedule n}
+    (ok : within n p limit = .ok s) :
+    s.rows.size ≤ limit ∧ ∀ w : Vector UInt8 n, s.eval w = some (p.eval (assignment w)) := by
+  unfold within at ok
+  cases h : WordSchedule.compile p (some limit) with
+  | error => rw [h] at ok; contradiction
+  | ok pair =>
+    obtain ⟨i, rows⟩ := pair
+    rw [h] at ok
+    cases ok
+    exact ⟨WordSchedule.compile_size p i rows limit h,
+      fun w => WordSchedule.compile_correct p i rows h (assignment w)⟩
+
 theorem dispatchRows_eq (ctx : VM.Context) (program : Bytes) (budget : Nat)
     (w : Vector UInt8 n) :
     (compileRows ctx program n budget).eval w =
