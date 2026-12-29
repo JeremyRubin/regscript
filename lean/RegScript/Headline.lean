@@ -86,23 +86,40 @@ theorem nano_program_eq :
       BaseMode.verify tx idx ([stream, item, control] ++ annex.toList) ticks := by
   exact RawSpend.program_eq
 
-/-! ## What survives the C round trip?
+/-! ## Does Clang see the verifier we generated?
 
-The imported verifier bodies agree with the generated trees under one
-ABI. Reading those trees and the checked helpers recovers the ordered
-program list. These statements concern syntax. Execution agreement is
-a separate theorem above. -/
+Compare the verifier functions in order, using the same C type layout
+for both checks. First compare the programs reconstructed from Clang
+with the generator's normalized programs. Then compare the typed syntax
+trees directly, before normalization. -/
 
 open CSource.Clang CSource.Clang.Release RestrictedC.Verifier in
 theorem verifier_recovered :
-    imports.map Imported.program = generators.map (Canonical.program layout.val) ∧
-    imports.map Imported.source = generators.map (fun p => p.tree false layout.val) := by
+    let abi := layout.val
+    let importedPrograms := imports.map Imported.program
+    let generatedPrograms := generators.map (Canonical.program abi)
+    let clangTrees := imports.map Imported.source
+    let generatedTrees := generators.map (fun program => program.tree false abi)
+    importedPrograms = generatedPrograms ∧
+    clangTrees = generatedTrees := by
   exact Release.recovered
+
+/-! ## Can the parser recover every program, including the helpers?
+
+`mapM read` parses each tree in order. One failed parse would give
+`none`. The equality to `some` says every parse succeeds and the entire
+list matches, including the helpers at the end. Both checks concern
+syntax. See `scheduled_source_eq` above for execution behavior. -/
 
 open CSource.Clang CSource.Clang.Release RestrictedC.Verifier in
 theorem verifier_round_trip :
-    (generators.map (fun p => p.tree false layout.val) ++ Helpers.checked).mapM read =
-      some (generators.map (Canonical.program layout.val) ++ Helpers.imports.map Imported.program) := by
+    let abi := layout.val
+    let generatedTrees := generators.map (fun program => program.tree false abi)
+    let generatedPrograms := generators.map (Canonical.program abi)
+    let helperPrograms := Helpers.imports.map Imported.program
+    let treesToParse := generatedTrees ++ Helpers.checked
+    let expectedPrograms := generatedPrograms ++ helperPrograms
+    treesToParse.mapM read = some expectedPrograms := by
   exact Release.round_trip
 
 /-! For compact Zstd, the imported declaration trees match the expected
