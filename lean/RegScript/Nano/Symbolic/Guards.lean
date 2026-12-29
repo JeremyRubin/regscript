@@ -26,11 +26,15 @@ theorem charge_eq (n : Nat) {k : Handler} {g : ReleaseMachine.Op Unit}
     (step : Correct env ctx k g) :
     Correct env ctx (charge n k) (ReleaseMachine.debit n >>= fun _ => g) := by
   intro args s t h
-  simp only [charge, debit, h.remaining, StateT.run, bind, StateT.bind, ReleaseMachine.debit]
-  split
-  · exact step args {s with remaining := t.remaining-n} {t with remaining := t.remaining-n}
-      {h with remaining := rfl}
-  · exact .none
+  have result := Paths.bind_rel (f := k args)
+    (g := fun u => do
+      let (_, next) ← g.run {u with code := args}
+      guard next.code.isEmpty
+      return next) (debit_eq n h) (step args)
+  simp only [Option.bind_map, Function.comp_def, ReleaseMachine.debit] at result
+  by_cases enough : n ≤ t.remaining <;>
+    simpa only [charge, StateT.run, bind, StateT.bind, ReleaseMachine.debit,
+      enough, ↓reduceIte, Option.bind_some, Option.bind_none] using result
 
 def require (test : Predicate) : Handler
   | [], s => .split test (.done s) .reject

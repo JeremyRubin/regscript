@@ -1,3 +1,4 @@
+import RegScript.Nano.Symbolic.Ticks
 import RegScript.Nano.Symbolic.Program
 import RegScript.ReleaseBankOps
 
@@ -13,7 +14,7 @@ structure State where
   banks : List Bank
   ages : List Nat
   stream : Value
-  remaining : Nat
+  remaining : Ticks
   curve : VM.Domain := .named 1
 
 def Bank.read (env : BVExpr.Assignment) (b : Bank) : ReleaseMachine.Bank :=
@@ -27,7 +28,7 @@ structure RepresentsCode (env : BVExpr.Assignment) (ctx : VM.Context) (args : By
   banks : s.banks.map (Bank.read env) = t.banks
   ages : s.ages = t.ages
   stream : readValue env s.stream = t.stream
-  remaining : s.remaining = t.remaining
+  remaining : s.remaining.eval env = t.remaining
   curve : s.curve = t.curve
   cache : t.cache.view.Agrees ctx
   code : t.code = args
@@ -39,7 +40,7 @@ def start (d : ReleaseControl.Directory) (length budget : Nat) : State :=
       ⟨b.shape,b.values.map (List.map literal)⟩
     ages := List.replicate d.cursorBanks.length 0
     stream := symbolic length
-    remaining := budget }
+    remaining := .known budget }
 
 theorem literal_eq (env : BVExpr.Assignment) (xs : Bytes) :
     readValue env (xs.map literal) = xs := by
@@ -63,16 +64,26 @@ theorem exhausted_eq (h : Represents env ctx s t) :
   simp [readValue]
 
 def debit (k : Nat) (s : State) : Paths State :=
-  if k ≤ s.remaining then .done {s with remaining := s.remaining-k} else .reject
+  do return {s with remaining := ← s.remaining.charge k}
 
 theorem debit_eq {args : Bytes} (k : Nat) (h : RepresentsCode env ctx args s t) :
     Option.Rel (RepresentsCode env ctx args) ((debit k s).eval env)
       ((ReleaseMachine.debit k t).map Prod.snd) := by
-  unfold debit ReleaseMachine.debit
-  rw [h.remaining]
-  split
-  · exact .some {h with remaining := rfl}
-  · exact .none
+  have ok := Ticks.charge_eq env k s.remaining
+  rw [h.remaining] at ok
+  rw [debit, Paths.eval_bind]
+  unfold ReleaseMachine.debit
+  by_cases enough : k ≤ t.remaining
+  · rw [if_pos enough] at ok ⊢
+    cases he : (s.remaining.charge k).eval env with
+    | none => rw [he] at ok; contradiction
+    | some x =>
+      rw [he, Option.map_some] at ok
+      exact .some {h with remaining := Option.some.inj ok}
+  · rw [if_neg enough] at ok ⊢
+    cases he : (s.remaining.charge k).eval env with
+    | none => exact .none
+    | some x => rw [he] at ok; contradiction
 
 def restore (mask : Nat) (saved result : State) : State :=
   {result with registers := fun r =>

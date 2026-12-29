@@ -95,10 +95,15 @@ theorem readBank_eq (id age : Nat) (h : Represents env ctx s t) :
   cases peek id age s with
   | none => exact .none
   | some v =>
+    have paid := debit_eq (VM.units v.length) h
     simp only [Option.map_some,Option.bind_some,readValue,List.length_map,
-      debit,ReleaseMachine.debit,h.remaining]
-    split
-    · exact .some ⟨rfl,{h with remaining := rfl}⟩
+      ReleaseMachine.debit] at paid ⊢
+    rw [show ∀ (x : Paths State) (f : State → Paths (Value × State)),
+      (Paths.bind x f).eval env = (x.eval env).bind (fun a => (f a).eval env) from Paths.eval_bind env]
+    cases hd : (debit (VM.units v.length) s).eval env <;>
+      rw [hd] at paid <;> split at paid <;> simp_all only [↓reduceIte, Option.map_some,
+        Option.map_none, Option.bind_some, Option.bind_none] <;> cases paid
     · exact .none
+    · rename_i rep; exact .some ⟨rfl,rep⟩
 
 end RegScript.NanoBase.Symbolic

@@ -87,11 +87,10 @@ private theorem replace_outside (os : List Nat) (id dst k : Nat) (b : Bank)
   split
   · rfl
   · rw [Paths.eval_bind]
-    unfold debit
-    split
-    · simp only [Paths.eval,Option.bind_some,replace,got,if_neg
-        (show ¬ (k < b.values.length ∧ _) from fun h => Nat.not_lt.mpr outside h.1)]
-    · rfl
+    rename_i v _
+    rw [debit, Paths.eval_bind]
+    cases (s.remaining.charge (VM.units v.length)).eval env <;>
+      simp [replace, got, Nat.not_lt.mpr outside, Paths.eval, pure]
 
 def bankOp (os : List Nat) (dst kind id : Nat) (age : Option BankAge) (s : State) :
     Paths State :=

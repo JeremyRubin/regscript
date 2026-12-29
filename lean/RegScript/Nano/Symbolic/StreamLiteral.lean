@@ -43,10 +43,9 @@ private theorem literalLengths (env : BVExpr.Assignment) (dst : Nat) (x : BVExpr
   · rw [if_pos (by omega)]
   · split
     · have short : ¬ (value64 env x).toNat ≤ s.stream.length := by omega
-      simp only [literalBody, charge, debit]
-      split
-      · simp only [Paths.eval_bind, Paths.eval, Option.bind_some, stream, short, ↓reduceIte]
-      · rfl
+      simp only [literalBody, charge, debit, Paths.eval_bind]
+      cases (s.remaining.charge (VM.units (value64 env x).toNat)).eval env <;>
+        simp [stream, short, Paths.eval, pure]
     · rfl
 
 theorem streamLiteral_eq (env : BVExpr.Assignment) (host : ReleaseMachine.Host)

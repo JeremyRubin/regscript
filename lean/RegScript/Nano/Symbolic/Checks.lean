@@ -32,7 +32,7 @@ private def reduction (flags : UInt8) : Bool :=
   #v[0,0] #v[255,1]
 
 private def literalRead : Predicate :=
-  let initial : State := {banks := [], ages := [], stream := symbolic 4, remaining := 1}
+  let initial : State := {banks := [], ages := [], stream := symbolic 4, remaining := .known 1}
   (Frame.streamLiteral 0 [] initial).accept fun s =>
     equal (s.registers 0 ++ s.stream) ([7,8,9].map literal)
 
@@ -74,7 +74,7 @@ private def digestContext : VM.Context :=
 
 private def digestCheck (operand : UInt8) (site : UInt8) : Predicate :=
   let input := symbolic 1
-  let s : State := {registers := fun _ => input, banks := [], ages := [], stream := [], remaining := 25}
+  let s : State := {registers := fun _ => input, banks := [], ages := [], stream := [], remaining := .known 25}
   (Digest.execute digestContext 41 1 [operand] s).accept fun out =>
     equal (out.registers 1) (literal site :: (List.replicate 31 input).flatten)
 
@@ -184,5 +184,52 @@ private def compareZero (n : Nat) : Bytes :=
 #guard compareRows (chooseByte 1 ++ [0x12,64,0,1,0xc2,0x81,42]) 8
   (fun before after => after < before)
 #guard compareRows (chooseByte 1 ++ [0x12,32,1,0xc2,0x81,42]) 8 (· == ·)
+
+-- Six independent branches write different cells in a twelve-byte
+-- array. Only the true arms verify r6 and pay for that extra check.
+private def bankChoices : Bytes :=
+  let regs := (List.range 6).map Nat.toUInt8
+  let store := fun i => [0xb7,0xa6,0,255,i]
+  let load := fun i => [0xb8,0x40,255,i]
+  [1,129,16,12] ++ regs.flatMap (fun r => [r,8]) ++ [6,1,0x27,1,1] ++
+    regs.flatMap (fun r => [0x53,r,8,5,0xc6,0x81,7] ++ store r ++ store (r+6)) ++
+    regs.flatMap (fun r => load r ++ [0xc8,0x81,0] ++ load (r+6) ++ [0xc8,0x81,1])
+
+private def bankInput (flag : UInt8) (last : UInt8) : Vector UInt8 49 :=
+  ((Vector.replicate 49 0).set 0 flag).set 48 last
+
+#guard compareRows bankChoices 49 (fun before after => after * 5 < before)
+#guard replay bankChoices [(bankInput 0 0,true),(bankInput 1 7,false)]
+
+-- Count live continuations directly. Rejected guard edges do not run the suffix.
+private def liveCount : Paths State → Nat
+  | .reject => 0
+  | .done _ => 1
+  | .split _ a b => liveCount a + liveCount b
+
+private def joined (program : Bytes) (n : Nat) : Bool := Id.run do
+  let some (d, cost) := ReleaseDirectory.parse program | return false
+  let .code main := ReleaseControl.scan d none d.main | return false
+  let c := (backend ordinary).compiler (releaseHost digestContext program) d
+  let count := fun (compiler : Control.Compiler State) =>
+    liveCount (Control.block compiler (Control.invokeFuel compiler [] 0) [] 0
+      (start d n (10000-cost)) main)
+  return count {c with join := fun _ _ => Paths.split} == 64 && count c == 1
+
+#guard joined bankChoices 49
+
+-- Only the true arm verifies the last byte. The common final comparison
+-- costs two ticks, exposing the selected balance after the join.
+private def paidCheck (budget : Nat) (flag last : UInt8) (expected : Bool) : Bool :=
+  let program : Bytes := [0,0,8,1,1,0x53,0,3,0,0xc1,0x81,7,0xc0,0]
+  let w := #v[flag,0,0,0,0,0,0,0,last]
+  let host := releaseHost digestContext program
+  (ReleaseInterpreter.run host program w.toList budget).isSome == expected &&
+    (compileRows digestContext program 9 budget).eval w == some expected
+
+#guard paidCheck 5 0 0 true
+#guard paidCheck 6 1 7 false
+#guard paidCheck 7 1 7 true
+#guard paidCheck 7 1 0 false
 
 end RegScript.NanoBase.Symbolic.Checks
