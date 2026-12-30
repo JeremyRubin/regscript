@@ -9,7 +9,7 @@ namespace RegScript.RV64.SailProof.BaseOp
 noncomputable section
 
 def ReductionScratch (v : Registers) (a m : RAM) :=
-  ∀ i, (i < base v+1559 ∨ base v+1584 ≤ i) → (i < v 11+16 ∨ v 11+24 ≤ i) → a i = m i
+  ∀ i, (i ≠ base v+1559 ∧ i ≠ base v+1583) → (i < v 11+16 ∨ v 11+24 ≤ i) → a i = m i
 
 def reductionOffset : Nat → Nat
   | 0 => 70

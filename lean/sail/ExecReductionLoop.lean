@@ -1,4 +1,5 @@
 import ExecReductionLoopIterate
+import ExecReductionL1Fill
 
 /-! Select a scalar or two-pointer loop and establish its initial
     accumulator and stopping address. Empty inputs exit before either
@@ -125,6 +126,31 @@ theorem Loops.run (code : Loops (loadLinked text 0) start)
     ((stable 10 (by decide) (by decide) (by decide)).trans flag)
     (by change SourceOp.Borrow domain m (t 18) xs; rw [stable 18 (by decide) (by decide) (by decide)]; exact left)
     rhs.1 stop empty sizeEq zero (i := 0) (Nat.zero_le _) (by omega)
+
+theorem Code.run {mode : Mode} (code : Code (loadLinked text 0) start)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+entry mode) w m)
+    (active : Writer domain v w pc m) (flag : w 10 = flags.toNat)
+    (mapped : Mapped domain 1648 (base v)) (saved : readLE m 1 (base v+1559) = flags.toNat)
+    (first : w 18 = p) (second : w 19 = q) (size : w 20 = xs.length)
+    (left : SourceOp.Borrow domain m p xs) (apart : p+xs.length ≤ base v ∨ v 2 ≤ p)
+    (right : (∃ pivot : UInt8, q = 0 ∧ ys = List.replicate xs.length pivot ∧ w 11 = pivot.toNat) ∨
+      (q ≠ 0 ∧ SourceOp.Borrow domain m q ys ∧ ys.length = xs.length))
+    (small : xs.length ≤ 520) :
+    Link.ThroughMemory text domain (Result text domain v pc start m flags
+      ((xs.zip ys).foldl (ReleaseReduction.step mode) 0)) s := by
+  by_cases grouped : mode = .l1
+  · subst mode
+    exact code.l1.run image hit active mapped saved first second size left apart right small
+  obtain ⟨kind, rfl⟩ : ∃ k : Kind, mode = k.mode := by
+    cases mode
+    · contradiction
+    · exact ⟨.l0, rfl⟩
+    · exact ⟨.l2sq, rfl⟩
+    · exact ⟨.linf, rfl⟩
+    · exact ⟨.dot, rfl⟩
+    · exact ⟨.hamming, rfl⟩
+  exact .done ⟨m, fun _ _ => rfl,
+    code.loops.run image hit active flag first second size left right small⟩
 
 end
 

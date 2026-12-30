@@ -34,7 +34,7 @@ theorem BaseHandler.reduction
   obtain ⟨mapped, above, room, apart⟩ := initial.readerSpace entry handler.space
   have := initial.active.stack.top
   have first := handler.operand (prior := []) (sel := l) (tail := r::flags::rest)
-    (ret := sites.base+42) (offset := 536) paid before initial rfl
+    (ret := sites.base+42) (offset := 8) paid before initial rfl
     (fun _ area _ => reductionRAM.keep (by omega)) (initial.reductionInput entry handler.space)
     invoke.toByteCaller invoke.link invoke.state invoke.input invoke.buffer (by decide) hit
   obtain ⟨a1, _, _, writes, input, live, ok, back, data⟩ := first
@@ -63,12 +63,12 @@ theorem BaseHandler.reduction
     by_cases scalar : flags.toNat < 128
     · rw [if_pos scalar] at next
       rw [if_pos scalar, Option.bind_some]
-      have zero : readLE mem 8 (BaseOp.base t+16) = 0 := by
+      have zero : readLE mem 8 (BaseOp.base t+1560) = 0 := by
         refine (read_same _ _ ?_).trans (reductionRAM.zero (t := t) (m := m))
         intro j lo hi
         exact (changed j (by omega) (by omega)).trans (writes j (by omega) (by omega))
       exact handler.computeReduction code write current saved initial.abi mapped next.2 held
-        next.1 valid selector left zero (by rw [if_pos scalar])
+        next.1 valid selector flag left zero (by rw [if_pos scalar])
     rw [if_neg scalar] at next ⊢
     exact handler.reductionVector code write current saved initial.abi mapped room next held
       selector flag scalar valid left

@@ -31,12 +31,12 @@ theorem BaseHandler.reductionVector
     (abi : BaseArgs e.v t e.start b)
     (mapped : Mapped e.domain 1648 (BaseOp.base t))
     (room : t 10+352 ≤ 2^64)
-    (hit : Link.AtPC e.text e.domain s fuel (sites.base+447) u m)
+    (hit : Link.AtPC e.text e.domain s fuel (sites.base+453) u m)
     (active : BaseOp.ByteCaller e.domain t u (e.start+248) m)
     (selector : readLE m 1 (BaseOp.base t+1583) = r.toNat)
-    (flag : readLE m 1 (BaseOp.base t+1567) = flags.toNat)
+    (flag : readLE m 1 (BaseOp.base t+1559) = flags.toNat)
     (vector : ¬flags.toNat < 128) (valid : flags.toNat / 8 % 16 < 6)
-    (left : BaseSpan e t m 536 p xs) :
+    (left : BaseSpan e t m 8 p xs) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s
       ((SourceOp.value st.registers st.banks k.ids.head? r).bind fun ys =>
         (reductionOutput r flags xs ys).bind (writeValue st b))
@@ -64,23 +64,23 @@ theorem BaseHandler.reductionVector
     rw [value] at src
     obtain ⟨i, nz, ⟨_, _, kept, one, back⟩, borrow, _, _, _, _⟩ := src
     let mem := SourceOp.output v i ys.length m
-    have same (j : Nat) (away : j < BaseOp.base t+16 ∨ BaseOp.base t+32 ≤ j) :
+    have same (j : Nat) (away : j < BaseOp.base t+1560 ∨ BaseOp.base t+1576 ≤ j) :
         mem j = m j := SourceOp.output.keep (by omega)
     have held : BaseOp.ByteCaller e.domain t _ (e.start+248) mem :=
-      ⟨args.keep kept (fun j lo _ => same j (by omega)), (kept 8 rfl).trans args.machine,
+      ⟨args.keep kept (fun j lo hi => same j (by omega)), (kept 8 rfl).trans args.machine,
         (kept 9 rfl).trans args.dest, (kept 18 rfl).trans args.reader⟩
     have current := ready.scratch (z := mem) entry handler.space handler.arena handler.origin
       (fun j area => same j (by omega))
     have saved := caller.keep (a := mem) (fun j live => same j (by omega))
-    have high := left.keep (a := mem) (fun j lo _ => same j (by omega))
+    have high := left.keep (a := mem) (fun j lo hi => same j (by omega))
       (fun j area _ => same j (by omega))
     have := borrow.room
-    have fields : readLE mem 8 (BaseOp.base t+16) = i ∧
-        readLE mem 8 (BaseOp.base t+24) = ys.length := by
-      rw [← out, show BaseOp.base t+24 = v 12+8 by omega]
+    have fields : readLE mem 8 (BaseOp.base t+1560) = i ∧
+        readLE mem 8 (BaseOp.base t+1568) = ys.length := by
+      rw [← out, show BaseOp.base t+1568 = v 12+8 by omega]
       exact SourceOp.output.fields (by omega) (by omega)
     have next := code.reads.resume handler.links.code layout image back held one mapped
-      high.size fields.2 ((read_same _ _ fun j lo _ => same j (by omega)).trans flag)
+      high.size fields.2 ((read_same _ _ fun j lo hi => same j (by omega)).trans flag)
     rw [Option.bind_some]
     by_cases bad : ys.length ≠ xs.length
     · rw [if_pos bad] at next
@@ -89,7 +89,8 @@ theorem BaseHandler.reductionVector
     rw [if_neg bad] at next
     obtain ⟨_, _, live, bits, go⟩ := next
     exact handler.computeReduction code write current saved abi mapped go live bits valid
-      ((read_same _ _ fun j lo _ => same j (by omega)).trans selector) high fields.1
+      ((read_same _ _ fun j lo hi => same j (by omega)).trans selector)
+      ((read_same _ _ fun j lo hi => same j (by omega)).trans flag) high fields.1
       (by rw [if_neg vector]; exact ⟨nz, borrow, by omega⟩)
 
 end

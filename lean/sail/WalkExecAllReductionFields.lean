@@ -57,10 +57,10 @@ theorem reductionOutput.mismatch (vector : ¬flags.toNat < 128) (bad : ys.length
   | some mode => simp [vector, reduce, bad, guard, failure, bind]
 
 theorem reductionRAM.zero :
-    readLE (reductionRAM t m) 8 (BaseOp.base t+16) = 0 := by
+    readLE (reductionRAM t m) 8 (BaseOp.base t+1560) = 0 := by
   unfold reductionRAM
-  refine (read_same (other := storeLE m 8 (BaseOp.base t+16) 0) 8 (BaseOp.base t+16) ?_).trans
-    (read_store m 8 (BaseOp.base t+16) 0 (by decide))
+  refine (read_same (other := storeLE m 8 (BaseOp.base t+1560) 0) 8 (BaseOp.base t+1560) ?_).trans
+    (read_store m 8 (BaseOp.base t+1560) 0 (by decide))
   intro i _ hi
   exact store_outside _ _ _ _ _ (by omega)
 

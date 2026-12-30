@@ -47,8 +47,9 @@ theorem BaseHandler.computeReduction
     (active : BaseOp.ByteCaller e.domain t u (e.start+248) m)
     (bits : u 10 = flags.toNat) (valid : flags.toNat / 8 % 16 < 6)
     (selector : readLE m 1 (BaseOp.base t+1583) = r.toNat)
-    (left : BaseSpan e t m 536 p xs)
-    (second : readLE m 8 (BaseOp.base t+16) = i)
+    (saved : readLE m 1 (BaseOp.base t+1559) = flags.toNat)
+    (left : BaseSpan e t m 8 p xs)
+    (second : readLE m 8 (BaseOp.base t+1560) = i)
     (right : if flags.toNat < 128 then i = 0
       else i ≠ 0 ∧ SourceOp.Borrow e.domain m i ys ∧ ys.length = xs.length) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s
@@ -72,18 +73,25 @@ theorem BaseHandler.computeReduction
   have reduced : reduce mode xs other = some ((xs.zip other).foldl (ReleaseReduction.step mode) 0) := by
     simp [reduce, left.small, same, guard]
   have bound := (bounded reduced).2
-  have data := code.loops.run (ys := other) image next held flag lhs rhs len left.borrow
+  have data := code.loops.run (ys := other) image next held flag mapped saved
+    lhs rhs len left.borrow left.stack
     (by
       by_cases scalar : flags.toNat < 128
       · rw [if_pos scalar] at right
         exact .inl ⟨r, right, if_pos scalar, pivot⟩
       rw [if_neg scalar] at right
       exact .inr ⟨right.1, by unfold other; rw [if_neg scalar]; exact right.2.1, same⟩) left.small
-  obtain ⟨_, _, live, reg, value, done⟩ := data
+  apply Link.ThroughMemory.bind data
+  rintro back ⟨mem, sameRAM, _, _, live, reg, value, done⟩
+  have := active.stack.top
+  have := abi.sp
+  have current := ready.scratch (z := mem) handler.ctrl.entry handler.space handler.arena
+    handler.origin (fun j area => sameRAM j (by omega))
+  have restored := caller.keep (a := mem) (fun j area => sameRAM j (by omega))
   rw [reductionOutput, tag]
   simp only [Option.bind_eq_bind, Option.bind_some, ← show other =
     (if flags.toNat < 128 then List.replicate xs.length r else ys) from rfl, reduced]
-  exact handler.writeReduction code.output code.store write ready caller abi mapped done live
+  exact handler.writeReduction code.output code.store write current restored abi mapped done live
     value reg bound
 
 end
