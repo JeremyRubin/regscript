@@ -46,7 +46,7 @@ def TablesResult (domain : Nat → Prop) (u : Registers) (m : RAM) (work : Nat)
     (setup : TableSetup u m := .plain u m) : Prop :=
   match decoded with
   | none => TableFailed domain u m work s setup
-  | some (tables,rest) => ∃ n v z, Link.AtPC text domain s n (7283+189) v z ∧
+  | some (tables,rest) => ∃ n v z, Link.AtPC text domain s n (7376+189) v z ∧
       TablesReady u m work v z tables rest setup
 
 variable {domain : Nat → Prop} {u t : Registers} {m : RAM} {s : Cpu}
@@ -56,10 +56,10 @@ theorem Region.tables (h : Region domain u m work) (run : Table.Executes parse)
     {previous : Nat → Option Zstd.Table}
     (prior : ∀ i, i < 3 → Available u work m i (previous i))
     {setup : TableSetup u m} {modes : Nat} {bytes : ByteArray}
-    (first : Sequences.TableCall u t m (u 11+setup.offset) setup.literals setup.count modes 7283)
+    (first : Sequences.TableCall u t m (u 11+setup.offset) setup.literals setup.count modes 7376)
     (index : setup.offset < u 12) (modeRead : readLE m 1 (u 11+setup.offset) = modes)
     (cur0 : Cursor u setup.ram bytes)
-    (hit : Link.AtPC text domain s fuel 9147 t setup.ram) :
+    (hit : Link.AtPC text domain s fuel 9240 t setup.ram) :
     Link.ThroughFills text domain (fun back =>
       TablesResult domain u m work (readTables (Table.withPrior parse previous) modes bytes) back setup) s := by
   have size := h.dest
@@ -132,8 +132,8 @@ theorem Region.tables (h : Region domain u m work) (run : Table.Executes parse)
 
 theorem Region.plainTables (h : Region domain u m work) (run : Table.Executes parse)
     (fresh : readLE m 1 (u 10+36) = 0)
-    (first : FirstTable u m t 7283) (present : modeIndex u m < u 12)
-    (hit : Link.AtPC text domain s fuel 9147 t (tableRAM u m)) :
+    (first : FirstTable u m t 7376) (present : modeIndex u m < u 12)
+    (hit : Link.AtPC text domain s fuel 9240 t (tableRAM u m)) :
     Link.ThroughFills text domain (fun back => TablesResult domain u m work
       (readTables parse (modeByte u m) (llInput u m)) back) s :=
   h.tables (setup := .plain u m) (previous := fun _ => none) run (fun _ _ => .empty fresh)

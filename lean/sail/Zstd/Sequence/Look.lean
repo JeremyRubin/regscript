@@ -17,13 +17,13 @@ set_option maxHeartbeats 600000
 
 variable {domain : Nat → Prop} {s : Cpu} {u t v : Registers} {m : RAM} {fuel n base : Nat}
 
-theorem zstdLook (hit : Link.AtPC text domain s fuel (7283+825) u m)
+theorem zstdLook (hit : Link.AtPC text domain s fuel (7376+825) u m)
     (count : (u 15+7)/8 = n) (small : u 15 < 2^30) (fits : base+n < 2^64)
     (stack : u 2+88 < 2^64) (slot : Mapped domain 8 (u 2+88))
     (ptr : readLE m 8 (u 2+88) = base) (bytes : Mapped domain n base) :
     ∃ k v, v 16 = readLE m (min n 8) (base+(n-8)) * 256^(8-n) ∧
       (∀ i, i ∉ [5,6,7,16,17,28,29,30] → v i = u i) ∧
-      Link.AtPC text domain s (fuel+k) (7283+913) v m := by
+      Link.AtPC text domain s (fuel+k) (7376+913) v m := by
   obtain ⟨limit,left,size,kept⟩ := lookCount.values small
   have branch := zstd_sequence_look.count rv u
   dsimp only at branch
@@ -44,11 +44,11 @@ theorem zstdLook (hit : Link.AtPC text domain s fuel (7283+825) u m)
 
 theorem StartReady.look (ready : StartReady u t m v) (h : StartInput domain u t m)
     (ok : startExit u m = 825)
-    (hit : Link.AtPC text domain s fuel (7283+825) v (startRAM u t m)) :
+    (hit : Link.AtPC text domain s fuel (7376+825) v (startRAM u t m)) :
     let n := (startLeft u m+7)/8
     ∃ k r, r 16 = readLE m (min n 8) (startBase u m+(n-8)) * 256^(8-n) ∧
       (∀ i, i ∉ [5,6,7,16,17,28,29,30] → r i = v i) ∧
-      Link.AtPC text domain s (fuel+k) (7283+913) r (startRAM u t m) := by
+      Link.AtPC text domain s (fuel+k) (7376+913) r (startRAM u t m) := by
   have live : startSize u m ≠ 0 := by intro eq; rw [startExit,if_pos (.inl eq)] at ok; contradiction
   have nz : startByte u m ≠ 0 := by
     intro eq

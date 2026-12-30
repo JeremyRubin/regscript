@@ -57,14 +57,14 @@ theorem WidthsReady.extras (fields : WidthsReady u v w work a q l o d)
     (llBase : Zstd.Wire.llBase[l.symbol]? = some lb)
     (mlBase : Zstd.Wire.mlBase[d.symbol]? = some mb)
     (live : 0 < q.count) (small : q.count < 2^31)
-    (hit : Link.AtPC text domain s fuel (7283+1032) w a) :
+    (hit : Link.AtPC text domain s fuel (7376+1032) w a) :
     if n < literalSize q o.symbol x y lb then
-      ∃ t, Fixed u t ∧ Link.AtPC text domain s (fuel+16) (7283+502) t a
+      ∃ t, Fixed u t ∧ Link.AtPC text domain s (fuel+16) (7376+502) t a
     else if room < matchSize q o.symbol x mb then
-      ∃ t, Fixed u t ∧ t 11 = 0 ∧ Link.AtPC text domain s (fuel+16+11) (7283+503) t a
+      ∃ t, Fixed u t ∧ t 11 = 0 ∧ Link.AtPC text domain s (fuel+16+11) (7376+503) t a
     else
       ∃ t, ExtraReady u t work room n q o.symbol x y mb lb ∧
-        Link.AtPC text domain s (fuel+16+11+3) (if q.count = 1 then 7283+1144 else 7283+1062) t a := by
+        Link.AtPC text domain s (fuel+16+11+3) (if q.count = 1 then 7376+1144 else 7376+1062) t a := by
   have used := fields.used
   rw [ml,ll] at used
   obtain ⟨aligned,shifted,retained,num,len,path⟩ := fields.literal regs region slots rom bounds

@@ -27,8 +27,8 @@ theorem LoopFrame.emitCoded (ctx : LoopFrame domain v m w u a) (run : Emit.Runs)
     (output : LoopOutput domain v u z 0)
     (queue : Emit.Queue domain z (Block.sp u+96) (u 10) (v 10) (v 11) (v 11+v 12)
       tree idx width ss)
-    (call : Block.Sequences.Emit u t (remaining ss) 7283)
-    (hit : Link.AtPC text domain s fuel 8769 t z) :
+    (call : Block.Sequences.Emit u t (remaining ss) 7376)
+    (hit : Link.AtPC text domain s fuel 8862 t z) :
     residentResult domain v pc
       (if remaining ss = v 14 then (drain .empty ss).map ByteArray.data else none) s := by
   have final : Block.FinalCall u t (remaining ss) :=
@@ -48,7 +48,7 @@ theorem LoopFrame.finishCoded {q : SequenceStart} {hist : Nat × Nat × Nat} {sr
       tree idx width ss)
     (bytes : ∀ i, i < out.size → out[i]? = some (z (v 13 + i)))
     (regs : Block.LoopRegs u b (v 10) room q)
-    (hit : Link.AtPC text domain s fuel (7283+1480) b z) :
+    (hit : Link.AtPC text domain s fuel (7376+1480) b z) :
     residentResult domain v pc
       (if q.left = 0 ∧ out.size+remaining ss = v 14 then
         (drain .empty ss).map fun final => out ++ final.data

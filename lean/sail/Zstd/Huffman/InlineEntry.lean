@@ -16,14 +16,14 @@ variable {domain : Nat → Prop} {u v r w : Registers} {m a : RAM} {s : Cpu}
   {input old output : ByteArray}
 
 theorem entry {dst : Nat}
-    (hit : Link.AtPC Verifier.text domain s fuel (7283+1244) u m)
+    (hit : Link.AtPC Verifier.text domain s fuel (7376+1244) u m)
     (desc : Descriptor domain (u 2+96)) (slot : Mapped domain 8 (u 2+24))
     (dest : readLE m 8 (u 2+24) = dst) (avail : readLE m 4 (u 2+96+88) = available)
     (small : available < 2^31) (len : u 22 < 2^31) :
     ∃ v, Block.IterHeld u v ∧ v 10 = u 22 ∧ v 11 = dst ∧ v 15 = available ∧
-      Link.AtPC Verifier.text domain s (fuel+4) (7283+1253) v m := by
+      Link.AtPC Verifier.text domain s (fuel+4) (7376+1253) v m := by
   have := desc.fits
-  have code : DispatchCode (loadLinked Verifier.text 0) 7283 := zstd_inline_dispatch
+  have code : DispatchCode (loadLinked Verifier.text 0) 7376 := zstd_inline_dispatch
   let v := put (put (put u 15 available) 11 dst) 10 (u 22)
   refine ⟨v,?_,rfl,rfl,rfl,?_⟩
   · intro i free

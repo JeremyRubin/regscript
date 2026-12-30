@@ -8,17 +8,17 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem policy_layout : PolicyOp.Layout code 5016 := by
+theorem policy_layout : PolicyOp.Layout code 5109 := by
   constructor <;> intro op w <;> rfl
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem policy_exec_entry : PolicyOp.Entry code 5016 := by
+theorem policy_exec_entry : PolicyOp.Entry code 5109 := by
   refine ⟨policy_layout, ?_, ?_⟩ <;> intro op w <;> rfl
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem policy_reserved : PolicyOp.Reserved code 5016 2454 := by
+theorem policy_reserved : PolicyOp.Reserved code 5109 2454 := by
   constructor
   · intro op w; rfl
   · decide +kernel
@@ -26,7 +26,7 @@ theorem policy_reserved : PolicyOp.Reserved code 5016 2454 := by
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem policy_reserve_code : PolicyOp.ReserveCode text rodata dataAddress 5016 2454 := by
+theorem policy_reserve_code : PolicyOp.ReserveCode text rodata dataAddress 5109 2454 := by
   refine ⟨policy_exec_entry, policy_reserved, take_leaf, ?_⟩
   intro domain m rom i selected
   rcases selected with h | h

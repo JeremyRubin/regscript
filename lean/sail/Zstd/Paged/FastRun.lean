@@ -22,7 +22,7 @@ open Route
 
 theorem Start.run (h : Start domain o w m initial work lo hi
     step.literals step.length step.distance p input)
-    (exec : Block.IterRuns) (hit : Link.AtPC text domain s fuel (7283+1214) w m) :
+    (exec : Block.IterRuns) (hit : Link.AtPC text domain s fuel (7376+1214) w m) :
     ThroughPages domain o.visit o.arg (Effect domain o w m initial work lo hi p input step) s := by
   apply ThroughPages.memory (h.inlineCopy exec hit)
   rintro back ⟨k,t,a,hold,distEq,same,count,result⟩

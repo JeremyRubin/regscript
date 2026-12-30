@@ -8,7 +8,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem policy_curve_read : PolicyOp.Curve.ReadCode text rodata dataAddress 5016 2472 := by
+theorem policy_curve_read : PolicyOp.Curve.ReadCode text rodata dataAddress 5109 2472 := by
   refine ⟨?_, fun _ _ => rfl, by decide +kernel, fun _ => rfl, fun _ => rfl, fun _ => rfl⟩
   intro domain m rom
   exact PolicyOp.Target.ofData rom (by decide +kernel) (by decide +kernel) (by decide)

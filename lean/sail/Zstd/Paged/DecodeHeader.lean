@@ -24,16 +24,16 @@ variable {data len count x : Nat}
 
 private theorem kindTail (op : Alu) (r : Registers) (lo : Nat) :
     let t := kindRegs op r lo
-    (if t 25 = t 21 then Trace.tail (address (7039+127)) t else .tail (address (7039+73)) t) =
-    (if op.right (op.left lo 61) 62 = r 21 then Trace.tail (address (7039+127)) t
-      else .tail (address (7039+73)) t) := rfl
+    (if t 25 = t 21 then Trace.tail (address (7132+127)) t else .tail (address (7132+73)) t) =
+    (if op.right (op.left lo 61) 62 = r 21 then Trace.tail (address (7132+127)) t
+      else .tail (address (7132+73)) t) := rfl
 
 private theorem sizeTail (op : Alu) (b : Registers) (mid hi : Nat) :
     let t := sizeRegs op b mid hi
     let word := op.join (op.join (op.left mid 8) (op.left hi 16)) (b 26)
-    (if t 13 < t 23 then Trace.tail (address (7039+127)) t else .tail (address (7039+81)) t) =
-    (if op.plus word (b 24) < b 23 then Trace.tail (address (7039+127)) t
-      else .tail (address (7039+81)) t) := rfl
+    (if t 13 < t 23 then Trace.tail (address (7132+127)) t else .tail (address (7132+81)) t) =
+    (if op.plus word (b 24) < b 23 then Trace.tail (address (7132+127)) t
+      else .tail (address (7132+81)) t) := rfl
 
 private theorem kindValue (op : Alu) (r : Registers) (lo : Nat) :
     kindRegs op r lo 25 = op.right (op.left lo 61) 62 := rfl
@@ -53,13 +53,13 @@ private theorem sizeCore (op : Alu) (core : Core w t) (mid hi : Nat) :
 
 theorem readHeader (ctx : Context domain mode v w) (frame : Frame v w a z)
     (loop : Loop w t data len count) (span : Span domain data len)
-    (hit : Link.AtPC text domain s fuel (7039+64) t z) :
+    (hit : Link.AtPC text domain s fuel (7132+64) t z) :
     let raw := readLE z 3 data
     (¬Valid raw len count ∧ Back domain mode v w a 0 s) ∨
     count ≠ 0 ∧ 3 ≤ len ∧ kind raw ≠ 3 ∧ 0 < size raw ∧ size raw ≤ 16384 ∧
-      ∃ u, Decoded w u data len count raw ∧ Link.AtPC text domain s (fuel+17) (7039+81) u z := by
+      ∃ u, Decoded w u data len count raw ∧ Link.AtPC text domain s (fuel+17) (7132+81) u z := by
   intro raw
-  have code : HeaderCode (loadLinked text 0) 7039 := zstd_paged_header
+  have code : HeaderCode (loadLinked text 0) 7132 := zstd_paged_header
   let r := put t 10 (rv.plus 0 0)
   have core : Core w r := loop.toCore.update (by decide)
   have test := code.count rv t
@@ -69,7 +69,7 @@ theorem readHeader (ctx : Context domain mode v w) (frame : Frame v w a z)
     exact .inl ⟨fun ok => ok.1 noneLeft,
       frame.pop ctx core.toFixed (hit.then_tail verifier_image (by decide) test)⟩
   rw [if_neg noneLeft] at test
-  have left : Link.AtPC text domain s (fuel+2) (7039+66) r z :=
+  have left : Link.AtPC text domain s (fuel+2) (7132+66) r z :=
     hit.then_tail verifier_image (by decide) test
   have room := code.room rv r
   rw [show r 12 = len from loop.rest, core.three] at room
@@ -88,7 +88,7 @@ theorem readHeader (ctx : Context domain mode v w) (frame : Frame v w a z)
   have more : Core w b := kindCore rv core (z data).toNat
   have kindEq : b 25 = kind raw := (kindValue rv r (z data).toNat).trans (kindField z data)
   have kindHit : Link.AtPC text domain s (fuel+9)
-      (if kind raw = 3 then 7039+127 else 7039+73) b z := by
+      (if kind raw = 3 then 7132+127 else 7132+73) b z := by
     apply live.then_segment verifier_image (k := 5) (by decide)
     rw [code.kind,src,show rv.plus data 0 = data from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun i lo hi => span.mapped i lo (by omega))
@@ -104,7 +104,7 @@ theorem readHeader (ctx : Context domain mode v w) (frame : Frame v w a z)
   have readCore : Core w u := sizeCore rv more (z (data+1)).toNat (z (data+2)).toNat
   have headerEq : u 11 = raw := (sizeValue rv b (z (data+1)).toNat (z (data+2)).toNat).trans (packed z data)
   have loaded : Link.AtPC text domain s (fuel+17)
-      (if rv.plus raw (2^64-131080) < 2^64-131072 then 7039+127 else 7039+81) u z := by
+      (if rv.plus raw (2^64-131080) < 2^64-131072 then 7132+127 else 7132+81) u z := by
     apply kindHit.then_segment verifier_image (k := 8) (by decide)
     rw [code.size,show b 19 = data from src,
       show rv.plus data 1 = data+1 from Nat.mod_eq_of_lt (by omega),

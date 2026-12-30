@@ -18,7 +18,7 @@ variable {domain : Nat → Prop} {s : Cpu} {v w u t b e : Registers} {m a z out 
 theorem Trailing.resident (trail : Trailing domain v u z pos n src tag)
     (ctx : DirectFirst domain v m w u t a) (h : DirectEntry domain v)
     (region : Block.Region domain u (frameRAM v a) (v 10))
-    (call : Block.FinalCall u e n) (hit : Link.AtPC text domain s fuel 8769 e z) :
+    (call : Block.FinalCall u e n) (hit : Link.AtPC text domain s fuel 8862 e z) :
     Emit.Resident domain e z (v 13) src tag pos := by
   have := h.top
   have := h.innerTop
@@ -51,7 +51,7 @@ theorem DirectFirst.rejectTrailing (ctx : DirectFirst domain v m w u t a)
     (h : DirectEntry domain v) (link : v 1 = address pc)
     (fixed : Block.Fixed u b) (mem : ReturnBytes v u (frameRAM v a) z)
     (bits : b 31 = left) (extra : left ≠ 0)
-    (hit : Link.AtPC text domain s fuel (7283+1480) b z) :
+    (hit : Link.AtPC text domain s fuel (7376+1480) b z) :
     TrailingResult domain v z pc left pos n src tag s := by
   obtain ⟨_,same,zero,back⟩ := Block.zstdFinalReject hit ctx.input.toStack ctx.call.link
     fixed mem.spills (by omega)
@@ -69,7 +69,7 @@ theorem DirectFirst.afterTrailing (ctx : DirectFirst domain v m w u t a)
       (i < Block.sp u+96 ∨ Block.sp u+112 ≤ i) →
       (i < v 13+pos ∨ v 13+pos+n ≤ i) → out i = z i)
     (suffix : ∀ i, i < n → out (v 13+pos + i) = z (src + if tag = 0 then i else 0))
-    (hit : Link.AtPC text domain s fuel 7533 b out) :
+    (hit : Link.AtPC text domain s fuel 7626 b out) :
     TrailingResult domain v z pc 0 pos n src tag s := by
   have := h.top
   have := h.innerTop

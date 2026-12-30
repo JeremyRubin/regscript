@@ -23,19 +23,19 @@ theorem Linked.zero (release : Linked text bytes policy operand source writer ce
     (header : Mapped domain 24 (v 11)) (above : v 2 ≤ v 11) (below : v 11+24 ≤ v 10)
     (wire : Mapped domain len p) (input : OperandReader (v 11) p len m (sel::bs))
     (apart : p+len ≤ base v ∨ v 2 ≤ p)
-    (rom : Link.Rodata domain 0x19890 bytes m)
-    (safe : 0x19890+bytes.length ≤ base v-48 ∨ v 10+352 ≤ 0x19890)
+    (rom : Link.Rodata domain 0x19a00 bytes m)
+    (safe : 0x19a00+bytes.length ≤ base v-48 ∨ v 10+352 ≤ 0x19a00)
     (lo : 32 ≤ sel.toNat) (hi : sel.toNat < 48)
     (ws : Workspace domain v m d mask workspace width)
     (small : v 13 < 15) (ordinary : 2 ^ v 13 &&& mask = 0)
     (fits : RestrictedC.zeroLength sel.toNat ≤ width) :
     let xs := List.replicate (RestrictedC.zeroLength sel.toNat) (0 : UInt8)
     if work.remaining.toNat < VM.units xs.length then
-      Answer text domain s v pc (spanRAM v (verifyRAM v len (sel::bs) m) 0x19ae4 xs.length) false
+      Answer text domain s v pc (spanRAM v (verifyRAM v len (sel::bs) m) 0x19c54 xs.length) false
     else ∃ w : Registers, w 2 = base v ∧
-      let z := charged v m len (sel::bs) work 0x19ae4 xs.length
+      let z := charged v m len (sel::bs) work 0x19c54 xs.length
       let final := CellWrite.residentRAM (CellWrite.saved w z) workspace width (v 13)
-        0x19ae4 xs.length
+        0x19c54 xs.length
       Link.ThroughMoves text domain (Copied text domain v pc final (workspace+1036+2*v 13)
         (CellWrite.residentPtr workspace width (v 13)) xs) s := by
   have := stack.top

@@ -2,7 +2,7 @@
 
 This experiment uses [the 11,293-word verifier](https://github.com/JeremyRubin/regscript/tree/6a7337985f23d0e1b975a54a7aa93aa19fca4c2d).
 Its instruction addresses and stack layouts predate the release-only
-[9,763-word link](../../lean/sail/README.md#which-image-is-checked).
+[9,856-word link](../../lean/sail/README.md#which-image-is-checked).
 
 Can debug information help find a proof site in an optimized binary
 without making the debug information part of the proof? This experiment

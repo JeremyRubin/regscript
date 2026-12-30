@@ -13,13 +13,13 @@ set_option maxHeartbeats 4000000
 
 private def jumped (op : Alu) (v : Registers) (dest : Nat) :=
   let offset := op.left (v 6) 2
-  let table := op.plus 0x1a000 (2^64-1904)
+  let table := op.plus 0x1a000 (2^64-1536)
   let w := put (put (put v 6 offset) 7 0x1a000) 7 table
   put (put w 6 (op.plus table offset)) 6 (op.signed 32 dest)
 
 private theorem jump (op : Alu) (v : Registers) :
     runSegment code op 6 (walkHeader+39) v =
-      .read 4 (op.plus (op.plus (op.plus 0x1a000 (2^64-1904)) (op.left (v 6) 2)) 0) fun dest =>
+      .read 4 (op.plus (op.plus (op.plus 0x1a000 (2^64-1536)) (op.left (v 6) 2)) 0) fun dest =>
         dispatch code.length (jalrTarget (op.signed 32 dest) 0) (jumped op v dest)
           (runSegment code op 0) := rfl
 
@@ -34,7 +34,7 @@ theorem timelock_dispatch {domain : Nat → Prop} {s : Cpu} {v : Registers} {m :
     refine verifier_image.segment (by decide) entry ram ?_
     change Link.Reaches domain (runSegment code rv 6 (walkHeader+39) v) m _
     have load := rom.load (offset := 12) (n := 4) (by decide +kernel)
-    have slot : rv.plus (rv.plus (rv.plus 0x1a000 (2^64-1904)) (rv.left (v 6) 2)) 0 =
+    have slot : rv.plus (rv.plus (rv.plus 0x1a000 (2^64-1536)) (rv.left (v 6) 2)) 0 =
         dataAddress+12 := by rw [index]; decide
     rw [jump, slot]
     refine Link.Reaches.load load.1 (load.2.trans effect_table.2) ?_

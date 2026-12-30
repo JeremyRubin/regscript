@@ -8,7 +8,7 @@ open Verifier WalkBatch.Preflight
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem exec_move : MoveCode text walkStart 2472 5016 := by
+theorem exec_move : MoveCode text walkStart 2472 5109 := by
   refine ⟨byte_leaf, walk_scan_exit, walk_policy.read, walk_policy.switch, walk_policy.mode,
     ?_, ?_, by decide +kernel⟩ <;> intro op w <;> rfl
 

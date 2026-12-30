@@ -22,7 +22,7 @@ variable {domain : Nat → Prop} {o : Output} {s : Cpu} {u r b t : Registers}
 theorem finish (drain : Drain.Runs) (h : Space domain u work o initial pc)
     (mem : Active domain u work o base seed m stream p out room recent)
     (regs : LoopRegs u b work room (Tables.project stream)) (last : stream.count = 0)
-    (hit : Link.AtPC text domain s k (7283+1480) b m) :
+    (hit : Link.AtPC text domain s k (7376+1480) b m) :
     ThroughPages domain o.visit o.arg
       (Result domain u work o pc seed m out p.count (decode o stream p out room recent)) s := by
   have count := mem.fit

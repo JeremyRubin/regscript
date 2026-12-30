@@ -8,7 +8,7 @@ open Verifier
 set_option maxRecDepth 65536
 set_option maxHeartbeats 10000000
 
-theorem zstd_plan : ZstdOp.Paged.PlanCode code 7231 := by
+theorem zstd_plan : ZstdOp.Paged.PlanCode code 7324 := by
   exact ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, by decide +kernel,
     fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, by decide +kernel, fun _ _ => rfl⟩
 

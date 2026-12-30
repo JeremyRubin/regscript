@@ -2,11 +2,6 @@
 #define REGISTER_SCRIPT_PACKED_H
 
 #include "internal.h"
-#if defined(__aarch64__) && defined(__ARM_NEON)
-#include <arm_neon.h>
-#elif defined(__SSE2__)
-#include <emmintrin.h>
-#endif
 
 typedef struct {
     unsigned regions, routines;
@@ -142,14 +137,14 @@ static inline RsProduct rs_accumulate(RsProduct product, uint64_t c, uint64_t d)
 /* END Lean: rs_accumulate */
 
 /* BEGIN Lean: byte_distance */
-static inline unsigned byte_distance(unsigned a, unsigned b)
+static inline uint8_t byte_distance(uint8_t a, uint8_t b)
 {
     return a < b ? b - a : a - b;
 }
 /* END Lean: byte_distance */
 
 /* BEGIN Lean: byte_popcount */
-static inline unsigned byte_popcount(unsigned x)
+static inline uint8_t byte_popcount(uint8_t x)
 {
     x -= (x >> 1) & 0x55;
     x = (x & 0x33) + ((x >> 2) & 0x33);
@@ -157,121 +152,105 @@ static inline unsigned byte_popcount(unsigned x)
 }
 /* END Lean: byte_popcount */
 
-/* A vector rhs was length-checked by the operand reader. An immediate
- * uses a null vector pointer, including when the input length is zero.
- * Each sum is bounded by 520 * 255^2. Keep mode dispatch outside the loop. */
+/* BEGIN Lean: reduce_l1 */
+static inline uint32_t reduce_l1(const uint8_t *x, const uint8_t *y, size_t n, uint8_t pivot)
+{
+    /* Reuse one block for a broadcast so both inputs of the fixed loop are byte arrays. */
+    uint8_t repeated[16];
+    const size_t step = y ? sizeof(repeated) : 0;
+    if (!y) {
+        memset(repeated, pivot, sizeof(repeated));
+        y = repeated;
+    }
+    uint32_t sum = 0;
+    while (n >= sizeof(repeated)) {
+        for (size_t i = 0; i < sizeof(repeated); ++i) {
+            int d = x[i] - y[i];
+            sum += (uint32_t)(d < 0 ? -d : d);
+        }
+        x += sizeof(repeated);
+        y += step;
+        n -= sizeof(repeated);
+    }
+    for (size_t i = 0; i < n; ++i) sum += byte_distance(x[i], y[i]);
+    return sum;
+}
+/* END Lean: reduce_l1 */
+
+/* BEGIN Lean: reduce_l0 */
+static inline uint32_t reduce_l0(const uint8_t *x, const uint8_t *y, size_t n, size_t step)
+{
+    uint16_t count = 0;
+    for (size_t i = 0; i < n; ++i) count += x[i] != y[i * step];
+    return count;
+}
+/* END Lean: reduce_l0 */
+
+/* BEGIN Lean: reduce_l2sq */
+static inline uint32_t reduce_l2sq(const uint8_t *x, const uint8_t *y, size_t n, size_t step)
+{
+    uint32_t sum = 0;
+    for (size_t i = 0; i < n; ++i) {
+        uint32_t d = byte_distance(x[i], y[i * step]);
+        sum += d * d;
+    }
+    return sum;
+}
+/* END Lean: reduce_l2sq */
+
+/* BEGIN Lean: reduce_linf */
+static inline uint32_t reduce_linf(const uint8_t *x, const uint8_t *y, size_t n, size_t step)
+{
+    uint8_t peak = 0;
+    for (size_t i = 0; i < n; ++i) {
+        uint8_t d = byte_distance(x[i], y[i * step]);
+        if (d > peak) peak = d;
+    }
+    return peak;
+}
+/* END Lean: reduce_linf */
+
+/* BEGIN Lean: reduce_dot */
+static inline uint32_t reduce_dot(const uint8_t *x, const uint8_t *y, size_t n, size_t step)
+{
+    uint32_t sum = 0;
+    for (size_t i = 0; i < n; ++i) sum += (uint32_t)x[i] * y[i * step];
+    return sum;
+}
+/* END Lean: reduce_dot */
+
+/* BEGIN Lean: reduce_hamming */
+static inline uint32_t reduce_hamming(const uint8_t *x, const uint8_t *y, size_t n, size_t step)
+{
+    uint16_t bits = 0;
+    for (size_t i = 0; i < n; ++i) bits += byte_popcount(x[i] ^ y[i * step]);
+    return bits;
+}
+/* END Lean: reduce_hamming */
+
 /* BEGIN Lean: rs_reduce */
 static inline uint32_t rs_reduce(unsigned mode, RsSpan lhs, const uint8_t *rhs, uint8_t pivot)
 {
-    uint32_t result = 0;
+    /* The reader checks equal vector lengths and caps both operands at 520 bytes. */
+    /* A broadcast uses a zero stride. Choose the stride before entering the loop. */
     const uint8_t *x = lhs.data;
-#if defined(__aarch64__) && defined(__ARM_NEON)
-    /* Widen each group before accumulation. Two 255^2 products
-     * would already overflow a 16-bit lane. */
-    if (lhs.len >= 16) {
-        uint32x4_t sums = vdupq_n_u32(0);
-        uint8x16_t maxima = vdupq_n_u8(0);
-        do {
-            uint8x16_t a = vld1q_u8(x);
-            uint8x16_t b = rhs ? vld1q_u8(rhs) : vdupq_n_u8(pivot);
-            uint8x16_t d = vabdq_u8(a, b);
-            if (mode == 3) {
-                maxima = vmaxq_u8(maxima, d);
-            } else if (mode == 2 || mode == 4) {
-                if (mode == 2) a = b = d;
-                sums = vpadalq_u16(sums, vmull_u8(vget_low_u8(a), vget_low_u8(b)));
-                sums = vpadalq_u16(sums, vmull_high_u8(a, b));
-            } else {
-                if (mode == 1) d = vshrq_n_u8(vmvnq_u8(vceqq_u8(a, b)), 7);
-                if (mode == 5) d = vcntq_u8(veorq_u8(a, b));
-                sums = vpadalq_u16(sums, vpaddlq_u8(d));
-            }
-            x += 16;
-            if (rhs) rhs += 16;
-            lhs.len -= 16;
-        } while (lhs.len >= 16);
-        result = mode == 3 ? vmaxvq_u8(maxima) : vaddvq_u32(sums);
-    }
-#elif defined(__SSE2__)
-    if (lhs.len >= 16) {
-        const __m128i zero = _mm_setzero_si128();
-        __m128i acc = zero;
-        do {
-            __m128i a, b;
-            memcpy(&a, x, 16);
-            if (rhs) memcpy(&b, rhs, 16);
-            else b = _mm_set1_epi8((char)pivot);
-            if (mode == 2 || mode == 3) {
-                a = b = _mm_sub_epi8(_mm_max_epu8(a, b), _mm_min_epu8(a, b));
-            }
-            if (mode == 3) {
-                acc = _mm_max_epu8(acc, a);
-            } else if (mode == 2 || mode == 4) {
-                /* Zero-extension keeps both signed factors in [0,255].
-                 * PMADDWD sums each pair of products into a 32-bit lane. */
-                __m128i lo = _mm_madd_epi16(_mm_unpacklo_epi8(a, zero), _mm_unpacklo_epi8(b, zero));
-                __m128i hi = _mm_madd_epi16(_mm_unpackhi_epi8(a, zero), _mm_unpackhi_epi8(b, zero));
-                acc = _mm_add_epi32(acc, _mm_add_epi32(lo, hi));
-            } else {
-                if (mode == 1) {
-                    a = _mm_andnot_si128(_mm_cmpeq_epi8(a, b), _mm_set1_epi8(1));
-                    b = zero;
-                } else if (mode == 5) {
-                    /* As in byte_popcount, masks exclude bits shifted
-                     * across each byte boundary within the 16-bit lanes. */
-                    __m128i v = _mm_xor_si128(a, b);
-                    v = _mm_sub_epi8(v, _mm_and_si128(_mm_srli_epi16(v, 1), _mm_set1_epi8(0x55)));
-                    v = _mm_add_epi8(_mm_and_si128(v, _mm_set1_epi8(0x33)),
-                                     _mm_and_si128(_mm_srli_epi16(v, 2), _mm_set1_epi8(0x33)));
-                    a = _mm_and_si128(_mm_add_epi8(v, _mm_srli_epi16(v, 4)), _mm_set1_epi8(15));
-                    b = zero;
-                }
-                acc = _mm_add_epi32(acc, _mm_sad_epu8(a, b));
-            }
-            x += 16;
-            if (rhs) rhs += 16;
-            lhs.len -= 16;
-        } while (lhs.len >= 16);
-        if (mode == 3) {
-            acc = _mm_max_epu8(acc, _mm_srli_si128(acc, 8));
-            acc = _mm_max_epu8(acc, _mm_srli_si128(acc, 4));
-            acc = _mm_max_epu8(acc, _mm_srli_si128(acc, 2));
-            acc = _mm_max_epu8(acc, _mm_srli_si128(acc, 1));
-            result = _mm_cvtsi128_si32(acc) & 255;
-        } else {
-            acc = _mm_add_epi32(acc, _mm_srli_si128(acc, 8));
-            acc = _mm_add_epi32(acc, _mm_srli_si128(acc, 4));
-            result = (uint32_t)_mm_cvtsi128_si32(acc);
-        }
-    }
-#endif
+    size_t n = lhs.len;
     switch (mode) {
     case 0:
-        for (size_t i = 0; i < lhs.len; ++i) result += byte_distance(x[i], rhs ? rhs[i] : pivot);
-        break;
+        return reduce_l1(x, rhs, n, pivot);
     case 1:
-        for (size_t i = 0; i < lhs.len; ++i) result += x[i] != (rhs ? rhs[i] : pivot);
-        break;
+        return rhs ? reduce_l0(x, rhs, n, 1) : reduce_l0(x, &pivot, n, 0);
     case 2:
-        for (size_t i = 0; i < lhs.len; ++i) {
-            unsigned d = byte_distance(x[i], rhs ? rhs[i] : pivot);
-            result += d * d;
-        }
-        break;
+        return rhs ? reduce_l2sq(x, rhs, n, 1) : reduce_l2sq(x, &pivot, n, 0);
     case 3:
-        for (size_t i = 0; i < lhs.len; ++i) {
-            unsigned d = byte_distance(x[i], rhs ? rhs[i] : pivot);
-            if (d > result) result = d;
-        }
-        break;
+        return rhs ? reduce_linf(x, rhs, n, 1) : reduce_linf(x, &pivot, n, 0);
     case 4:
-        for (size_t i = 0; i < lhs.len; ++i) result += (unsigned)x[i] * (rhs ? rhs[i] : pivot);
-        break;
+        return rhs ? reduce_dot(x, rhs, n, 1) : reduce_dot(x, &pivot, n, 0);
     case 5:
-        for (size_t i = 0; i < lhs.len; ++i) result += byte_popcount(x[i] ^ (rhs ? rhs[i] : pivot));
-        break;
+        return rhs ? reduce_hamming(x, rhs, n, 1) : reduce_hamming(x, &pivot, n, 0);
+    default:
+        return 0;
     }
-    return result;
 }
 /* END Lean: rs_reduce */
 

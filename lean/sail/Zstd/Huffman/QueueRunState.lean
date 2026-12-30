@@ -20,7 +20,7 @@ def Run (domain : Nat → Prop) (s : Cpu) (u : Registers) (m : RAM)
     (work lo hi : Nat) (tree : Zstd.Huffman) (width : Nat) (old : ByteArray)
     (result : Option (ByteArray × List Segment)) : Prop :=
   ∃ k v a, PartKept u v ∧ Untouched (u 9) (u 10) (u 8) m a ∧
-    Link.AtPC Verifier.text domain s k (8769+360) v a ∧
+    Link.AtPC Verifier.text domain s k (8862+360) v a ∧
     match result with
     | none => v 20 = 0
     | some (out,rest) => v 20 = 1 ∧ Appended old out a (u 10) (u 8) ∧
@@ -30,7 +30,7 @@ def Runs : Prop :=
   ∀ {domain : Nat → Prop} {s : Cpu} {u : Registers} {m : RAM}
     {work lo hi idx width fuel : Nat} {tree : Zstd.Huffman} {ss : List Segment}
     (old : ByteArray),
-    Link.AtPC Verifier.text domain s fuel (8769+249) u m →
+    Link.AtPC Verifier.text domain s fuel (8862+249) u m →
     Queue domain m (u 9) (u 18) work lo hi tree idx width ss →
     Targets domain (u 9) (u 18) work lo hi (u 10) (u 8) →
     u 17 = quota ss → 0 < u 8 → u 8 ≤ remaining ss →

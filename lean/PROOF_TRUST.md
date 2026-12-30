@@ -6,7 +6,7 @@ with one cursor array for the entire program. The
 [coverage notes](README.md#coverage-of-the-current-release)
 give the commands for rebuilding and independently checking the proofs.
 
-The [generator](GenerateC.lean) writes **118 verifier functions**
+The [generator](GenerateC.lean) writes **124 verifier functions**
 from the six [core translation units](../interpreter/Makefile), including
 helpers in [internal.h](../interpreter/internal.h) and [packed.h](../interpreter/packed.h), and all **31 functions** and
 **seven sequence tables** in [the compact decoder](../p2mr-program-compression/z16.c).
@@ -200,12 +200,12 @@ and [memory words](sail/Libc/Words.lean), including the read-only data
 and the positions of the entry points. The regular Lake target checks
 the machine model against the verifier and decoder bytes.
 The [layout proof](RegScript/RV/Verifier/Code.lean)
-accounts for four bytes of alignment padding before the read-only data
-at `0x19890`. Rebuilding the image requires Clang and LLD.
+places the read-only data immediately after the last instruction
+at `0x19a00`. Rebuilding the image requires Clang and LLD.
 
 The [separate Sail build](sail/README.md) checks decoding and encoding
-at **9,804 instruction positions**. The verifier and decoder supply
-9,763 of these. Four jumps at `0x40000` through `0x4000c` lead to
+at **9,897 instruction positions**. The verifier and decoder supply
+9,856 of these. Four jumps at `0x40000` through `0x4000c` lead to
 37 instructions starting at `0x40020`. The intervening addresses
 remain external targets for `malloc`, `calloc`, `realloc` and `free`.
 The [fetch proof](sail/Libc/Fetch.lean) places both code regions in
@@ -1720,7 +1720,7 @@ from a span in [the value reader](RegScript/CSource/Value/Field.lean).
 The latter consumes high bits of a word in [the sequence reader](RegScript/ZstdSequences.lean).
 The verifier has 30 definitions in `verify.c`, 24 in `memory.c`, 5 in
 `workspace.c`, 11 in `values.c`, 17 in `policy.c` and 14 in `hash.c`.
-The headers add 8 in `internal.h` and 9 in `packed.h`. The decoder has 31 in `z16.c`.
+The headers add 8 in `internal.h` and 15 in `packed.h`. The decoder has 31 in `z16.c`.
 Each has a `cTree!` import.
 
 The [directory scan](RegScript/Verifier/Programs/Batch.lean) generates
@@ -1736,7 +1736,7 @@ the ordinary build.
 
 ### Which functions come back as Lean programs?
 
-Lean imports **118 generated verifier functions** and **31 compact
+Lean imports **124 generated verifier functions** and **31 compact
 decoder functions** as typed [`Verifier.Program` records](RegScript/Verifier/IR.lean).
 The [coverage test](check_source_changes.py) compares their names
 with the functions found by Clang, counting an included definition
@@ -1747,7 +1747,7 @@ define `field`. The original generator determines the second check.
 | --- | --- |
 | [83 shared-language bodies](RegScript/Verifier/Recovery.lean) | Recovered records and independently normalized generator records, in order |
 | [32 specialized helpers](RegScript/Verifier/Helpers.lean) | Typed trees projected from the recovered records and the actual inputs to the reader, memory, bank, charging and pricing proofs |
-| [3 reduction helpers](RegScript/Verifier/Reduction.lean) | The portable bodies recovered by Clang and their generated typed statements for each ABI, plus the full generated text including the NEON and SSE2 paths |
+| [9 reduction helpers](RegScript/Verifier/Reduction.lean) | The two byte helpers, six loops and dispatcher recovered by Clang against their generated typed statements for each ABI |
 | [31 compact Zstd functions](RegScript/Zstd/Recovery.lean) | Reconstructed trees and the decoder generators' trees under one shared `size_t` choice |
 
 All four groups reproduce their imported trees. The 32 helpers use
@@ -1795,7 +1795,7 @@ This caught a bug in the first version of the reader.
 
 Yes. [`Clang.Release.declarations`](RegScript/CSource/Clang/Release.lean)
 checks the actual input and output of `readDeclaration` for all
-149 generated functions and the alternate portable `floor_log2`.
+155 generated functions and the alternate portable `floor_log2`.
 For every record, the result must contain both its inline attribute
 flag and its entire program. This checks the parser the importer
 ran during elaboration, including its treatment of the last child.
@@ -1826,7 +1826,7 @@ Together they cover 34 of the 83 shared-language bodies.
 | [`values.c`](RegScript/CSource/Value/Parser.lean) | 14 | Value operations, field readers and the base dispatcher |
 | [`policy.c`](RegScript/CSource/Policy/Parser.lean) | 18 | Numeric, byte, curve, signature and timelock operations and their dispatcher |
 | [`hash.c`](RegScript/CSource/Hash/Parser.lean) | 14 | Five pricing helpers and nine other functions |
-| [`packed.h`](RegScript/Verifier/Reduction.lean) | 3 | Portable reduction helpers |
+| [`packed.h`](RegScript/Verifier/Reduction.lean) | 9 | Portable reduction helpers |
 
 [`check_clang_table`](RegScript/CSource/Clang/Table.lean) creates
 one proof per function and combines them into a proof for every
@@ -2340,8 +2340,10 @@ and the proof of `sourceOrdinary_eq`.
   models share the reduction arithmetic. The
   [output proof](RegScript/ReleaseReductionOutput.lean) establishes
   checked serialization of the bounded result. The [source check](RegScript/Verifier/Reduction.lean)
-  covers the generated NEON and SSE2 loops as text. The semantic
-  proof excludes vector intrinsics. [Native tests](../interpreter/packed_test.c)
+  compares all six generated loops, both byte helpers and the dispatcher
+  to the recovered Clang trees. The [arithmetic proof](RegScript/ReleaseReduction.lean)
+  bounds every accumulator and proves the L1 fold splits at 16 bytes.
+  Compiler vectorization remains outside these proofs. [Native tests](../interpreter/packed_test.c)
   compare every mode and both operand forms with independent running
   totals at lengths 0 through 520, including unaligned inputs.
 * [`JOIN_BITS`](RegScript/CSource/Value/JoinBits.lean) rejects an
@@ -2600,7 +2602,7 @@ return. There are two parts to the proof.
 
 1. **Static coverage.** [Inventory.release](RegScript/CSource/Fault/Inventory.lean)
    compares the ordered tree of compiled operations with a separate
-   projection of the imported Clang tree. This covers 149 release
+   projection of the imported Clang tree. This covers 155 release
    definitions plus the alternate portable `floor_log2`. It includes
    both arms of branches and the bodies of loops. The comparison omits
    unevaluated `sizeof` operands and constant case selectors. The
@@ -2657,8 +2659,8 @@ distinguish two early false returns from exhaustion of call depth.
 * The checked interpreter follows the imported Clang trees and takes
   one left-to-right operand order. We trust the source extraction,
   preprocessing and Clang types. Other permitted evaluation orders,
-  unsequenced side effects, effective types and the optional SIMD
-  implementation need separate reasoning.
+  unsequenced side effects, effective types and compiler optimizations
+  need separate reasoning.
 * [Runtime](RegScript/CSource/Fault/Execute.lean) and the [ABI](RegScript/CSource/Fault/Values.lean)
   take layouts, encodings, enum values, bindings, lifetime management,
   allocation and host callbacks as inputs. They must supply the correct

@@ -8,7 +8,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem product_write_code : ProductOp.WriteCode code 4720 3244 := by
+theorem product_write_code : ProductOp.WriteCode code 4813 3244 := by
   exact ⟨fun _ _ => rfl, by decide +kernel, fun _ => rfl,
     fun _ _ => rfl, by decide +kernel, fun _ => rfl⟩
 

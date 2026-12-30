@@ -74,7 +74,7 @@ def RunsCompressed (domain : Nat → Prop) (v w : Registers) (o : Output) (start
     let x := readLE z 3 data
     let bound := limit (v 14) out.size
     Accepted x len count bound → kind x = 2 → Nested w r data len count x bound →
-    Link.AtPC text domain s k 7283 r z →
+    Link.AtPC text domain s k 7376 r z →
     ThroughPages domain o.visit o.arg
       (NestedReturn domain v w r a x (WireEffect o start input aux seed z c out)) s
 

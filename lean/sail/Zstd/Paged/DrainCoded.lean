@@ -21,7 +21,7 @@ variable {o : Output} {s : Cpu} {w t v : Registers} {k pc pos len dist : Nat}
 
 theorem Request.coded {tree : Zstd.Huffman} {width : Nat} {ss : List Segment}
     (h : Request domain o w m initial work lo hi (.coded tree width ss) old pc)
-    (hit : Link.AtPC text domain s k 8769 w m) :
+    (hit : Link.AtPC text domain s k 8862 w m) :
     ThroughPages domain o.visit o.arg
       (Returned domain o w m initial work lo hi (.coded tree width ss) old pc) s := by
   obtain ⟨idx,q⟩ := h.stored

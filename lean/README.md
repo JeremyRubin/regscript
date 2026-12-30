@@ -64,9 +64,10 @@ python3 -B -u check_source_changes.py
 ```
 
 The [reduction checks](RegScript/Verifier/Reduction.lean) recover the
-portable helpers from Clang and compare the complete generated source
-including the optional NEON and SSE2 loops. The SIMD arithmetic
-remains outside the semantic proof.
+nine generated functions from Clang for both supported word ABIs.
+The [arithmetic proof](RegScript/ReleaseReduction.lean) bounds every
+prefix at the width of its accumulator. Compiler vectorization remains
+outside the source proof.
 
 The [proof review guide](PROOF_TRUST.md) traces the dependencies on
 Clang, handwritten semantics and host services. It shows which C
@@ -453,7 +454,7 @@ to see the executable specification reject it.
 
 | Component | Checked property |
 | --- | --- |
-| Linked RV64 verifier | The [9,804-word image](PROOF_TRUST.md#linked-rv64-verifier) includes the [four memory routines](sail/README.md#how-does-a-memory-call-run). The entry, batch selection and [Schnorr verdict paths](RegScript/RV/Verifier/Schnorr.lean) have machine-code checks. Full standalone and funded execution through return remain open for this image. |
+| Linked RV64 verifier | The [9,897-word image](PROOF_TRUST.md#linked-rv64-verifier) includes the [four memory routines](sail/README.md#how-does-a-memory-call-run). The entry, batch selection and [Schnorr verdict paths](RegScript/RV/Verifier/Schnorr.lean) have machine-code checks. Full standalone and funded execution through return remain open for this image. |
 | Linked compact Zstd | [All four public calls](PROOF_TRUST.md#compact-zstd-in-the-release-image) agree with the reference ABI under the stated host and memory contracts. The proofs cover rejection and, on success, the size, output bytes, enabled page deliveries and decoder last-use entries. |
 | Linked RV64 helpers | [33 entries, including eight linked callers](PROOF_TRUST.md#linked-rv64-helpers) have machine-byte proofs covering readers, pricing, budget and cache updates, and Zstd operations. The [paged match proof](PROOF_TRUST.md#how-far-does-the-match-proof-run) covers the wire result, slot contents, last-use updates and every page delivered through return, including early rejection. The [literal copy proof](PROOF_TRUST.md#which-literal-copies-are-verified) covers raw and repeated copies and arbitrary splits of a Huffman request on a contiguous destination. The [literal emitter](PROOF_TRUST.md#how-far-does-literal-emission-run) covers contiguous and paged output through return, including the cursor and pages delivered before a failed fragment. The [paired proof](PROOF_TRUST.md#can-a-match-consume-the-output-of-the-literal-emitter) passes the emitter’s RAM to the match and preserves unread literals in decoding mode. These separate helper images model `memcpy`, `memset` and the visitor as external calls. [Sail checks](sail/README.md) also cover the eight leaves without data accesses. |
 | Word encoding | All 64 bits survive big-endian register serialization, `LOAD32` zero-extends four little-endian bytes, and canonical CompactSize round-trips every unsigned word. [Encoding](RegScript/WordEncoding.lean) |

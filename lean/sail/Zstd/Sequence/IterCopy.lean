@@ -98,7 +98,7 @@ def Block.IterCopied (domain : Nat → Prop) (v u r : Registers) (z : RAM)
   ∃ k b, Block.LiteralSpan domain r z (v 13) pos cmd.literals src tag ∧
     Block.CopyMatch.Held r b ∧ b 10 = u 13 ∧ b 11 = cmd.size ∧
     Block.IterOutput v r z pos src tag cmd ∧
-    Link.AtPC text domain s k (7283+952) b (Block.iterRAM v r z pos src tag cmd)
+    Link.AtPC text domain s k (7376+952) b (Block.iterRAM v r z pos src tag cmd)
 
 theorem DirectFirst.iterCopy (ctx : DirectFirst domain v m w u t a)
     (h : LiteralEntry domain v m (f.header tag n ++ (data ++ tail)))
@@ -110,7 +110,7 @@ theorem DirectFirst.iterCopy (ctx : DirectFirst domain v m w u t a)
     (regs : Block.CopyRegs u r (v 10) room (n-used) (q.count-1) cmd pos)
     (mem : RestartSlots domain v u (frameRAM v a) z (cmd.next q) cmd.history
       (literalSource v f + if tag = 0 then used else 0) tag (n-used) pos)
-    (hit : Link.AtPC text domain s fuel (7283+1214) r z) :
+    (hit : Link.AtPC text domain s fuel (7376+1214) r z) :
     Link.ThroughMemory text domain (Block.IterCopied domain v u r z pos
       (literalSource v f + if tag = 0 then used else 0) tag cmd) s := by
   have span := ctx.iterSpan h plain fits payload space usedLe capacity lit regs mem

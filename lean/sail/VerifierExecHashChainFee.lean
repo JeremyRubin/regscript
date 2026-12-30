@@ -8,7 +8,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 12000000 in
-theorem hash_chain_fee : HashOp.ChainFeeCode code 6182 := by
+theorem hash_chain_fee : HashOp.ChainFeeCode code 6275 := by
   -- Let the kernel discard the reduction cache between the longer blocks.
   refine ⟨⟨fun _ => rfl⟩, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl,
     fun _ _ => rfl, ?_, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl,

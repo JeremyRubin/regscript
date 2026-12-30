@@ -23,7 +23,7 @@ def DirectTablesResult (domain : Nat → Prop) (v : Registers) (m : RAM) (pc lit
       Block.literalCount u (frameRAM v a) = literals ∧
       Block.sequenceCount u (frameRAM v a) = count ∧
       Block.TablesReady u (frameRAM v a) (v 10) r z tables rest ∧
-      Link.AtPC text domain s n (7283+189) r z
+      Link.AtPC text domain s n (7376+189) r z
 
 private theorem DirectFirst.finishTables {domain : Nat → Prop} {v w u t : Registers}
     {m a : RAM} {pc literals count : Nat} {s : Cpu} {decoded : Option (Block.ThreeTables × ByteArray)}
@@ -45,7 +45,7 @@ open Classical in
 theorem zstdThroughTables {parse : Table.Parser} (exec : Table.Executes parse)
     {domain : Nat → Prop} {s : Cpu} {v : Registers} {m : RAM}
     {pc n tag : Nat} {f : RunForm} {head : Byte} {tail data : List Byte}
-    (entry : Ready s v (ptr 7001)) (ram : Covers s m domain) (link : v 1 = address pc)
+    (entry : Ready s v (ptr 7094)) (ram : Covers s m domain) (link : v 1 = address pc)
     (h : LiteralEntry domain v m (f.header tag n ++ (data ++ head::tail)))
     (space : TablesStorage domain v m) (plain : tag ≤ 1) (fits : n < f.capacity)
     (payload : data.length = if tag = 0 then n else 1) (many : head.toNat ≠ 0) :

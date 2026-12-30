@@ -12,7 +12,7 @@ noncomputable section
 variable {domain : Nat → Prop} {s : Cpu} {w t : Registers} {m : RAM} {p d n fuel : Nat}
 
 private theorem Input.finished (h : Input domain w p d n) (active : Active w t p)
-    (hit : Link.AtPC text domain s fuel (7283+952)
+    (hit : Link.AtPC text domain s fuel (7376+952)
       (put (put t 11 (rv.addWord (t 22) (t 21))) 10 (rv.plus (t 8) 0)) m) :
     Done domain w m s := by
   refine ⟨_,_,?_,?_,?_,hit⟩
@@ -30,11 +30,11 @@ private theorem Input.finished (h : Input domain w p d n) (active : Active w t p
     Nat.mod_eq_of_lt (by omega),sx,if_pos h.total]
 
 theorem Input.doneFrom (h : Input domain w p d n) (active : Active w t p)
-    (hit : Link.AtPC text domain s fuel (7283+950) t m) : Done domain w m s :=
+    (hit : Link.AtPC text domain s fuel (7376+950) t m) : Done domain w m s :=
   h.finished active (hit.then_tail verifier_image (by decide) (finish rv t))
 
 theorem Input.doneBack (h : Input domain w p d n) (active : Active w t p)
-    (ready : Ready s t (ptr (7283+950))) (ram : Covers s m domain) : Done domain w m s :=
+    (ready : Ready s t (ptr (7376+950))) (ram : Covers s m domain) : Done domain w m s :=
   h.finished active (started ready ram (by decide) (finish rv t))
 
 end

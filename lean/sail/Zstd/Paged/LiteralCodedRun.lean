@@ -25,7 +25,7 @@ open Literal
 
 variable {seed : RAM}
 
-theorem literalCodedRun (hit : Link.AtPC text domain s fuel 8769 w m)
+theorem literalCodedRun (hit : Link.AtPC text domain s fuel 8862 w m)
     (space : CodedSpace domain w o work lo hi) (link : w 1 = address pc)
     (size : old.size+w 13 ≤ o.size) (tape : w 2 ≤ o.start)
     (hist : o.History m seed (logical old) old.size)

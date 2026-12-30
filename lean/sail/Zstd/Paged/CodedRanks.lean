@@ -33,9 +33,9 @@ structure Ranked (u j x y : Registers) (a c d : RAM) (ws : List Nat) : Prop wher
 open Classical in
 theorem check (ctx : Compressed domain u m work) (link : u 1 = address pc)
     (h : Header u m t) (loaded : WeightList domain u t j (codedRAM u m) a ws n work)
-    (result : Histogram.Result text domain s 7283 j a ws) :
+    (result : Histogram.Result text domain s 7376 j a ws) :
     if Histogram.valid ws ∧ LastWeight.valid ws then
-      ∃ x y c d k, Ranked u j x y a c d ws ∧ Link.AtPC text domain s k (7283+597) y d
+      ∃ x y c d k, Ranked u j x y a c d ws ∧ Link.AtPC text domain s k (7376+597) y d
     else Rejected domain u m work pc s := by
   obtain ⟨k,x,c,base,stable,checked⟩ := result
   have safe := base.fixed loaded.toFixed

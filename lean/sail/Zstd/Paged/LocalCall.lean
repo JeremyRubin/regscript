@@ -38,7 +38,7 @@ private theorem Local.notice (r : Local o w v pos n pc) :
   simp [localArgs,put,free,r.keep i quiet]
 
 theorem Local.invoke (r : Local o w v pos n pc)
-    (hit : Link.AtPC text domain s fuel (9219+9) v (o.after m pos n))
+    (hit : Link.AtPC text domain s fuel (9312+9) v (o.after m pos n))
     (h : Fragment domain o m pos n) (enabled : o.visit ≠ 0) (endPage : due o.size (pos+n)) :
     ThroughPages domain o.visit o.arg (Advanced domain o w m pos n pc) s := by
   have actual := zstd_local_advance.notify rv v

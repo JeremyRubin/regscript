@@ -19,13 +19,13 @@ open Verifier WalkBatch.Preflight
 
 structure ReplayCode : Prop where
   control : ControlCode text rodata dataAddress routineScanSite walkStart batchId
-    5016 2454 batchId.reader
+    5109 2454 batchId.reader
   branch : BranchCode text rodata dataAddress walkStart batchId.reader
-  verify : VerifyBlocks text rodata dataAddress 5016
-  move : MoveCode text walkStart 2472 5016
-  linked : PolicyOp.Move.Linked text rodata 5016 3688 3519 3244 3256
+  verify : VerifyBlocks text rodata dataAddress 5109
+  move : MoveCode text walkStart 2472 5109
+  linked : PolicyOp.Move.Linked text rodata 5109 3688 3519 3244 3256
   access : SourceOp.AccessCode code 3519
-  packed : PackedCode text walkStart 2472 5016 3861 4720 2675
+  packed : PackedCode text walkStart 2472 5109 3861 4813 2675
   guard : Batch.Guard code batchId
   invoke : Batch.Invoke text batchId
   execute : Batch.Execute code batchId

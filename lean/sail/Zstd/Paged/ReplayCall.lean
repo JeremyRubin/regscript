@@ -50,7 +50,7 @@ theorem Region.executeWire (h : Region domain w o)
     fun ok => bad ⟨ok.1,(ok.2.2 rfl).1,ok.2.1⟩
   rw [Corresponds,Zstd.wire_failed _ _ _ _ (.inl denied)]
 
-theorem callWire (hit : Link.AtPC text domain s fuel 9238 w m)
+theorem callWire (hit : Link.AtPC text domain s fuel 9331 w m)
     (h : Region domain w o) (link : w 1 = address pc)
     (hist : o.History m initial (Zstd.memory input) input.size)
     (size : input.size+w 12 ≤ o.size) (bound : w 12 ≤ 16384) :

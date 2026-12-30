@@ -10,27 +10,27 @@ open Verifier
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-private theorem operandCall : Replay.callTarget code (5016+421) = some (address 3688) := by
+private theorem operandCall : Replay.callTarget code (5109+421) = some (address 3688) := by
   decide +kernel
 
-private theorem writeCall : Replay.callTarget code (5016+698) = some (address 3244) := by
+private theorem writeCall : Replay.callTarget code (5109+698) = some (address 3244) := by
   decide +kernel
 
 private theorem moveDebit (op : Alu) (w : Registers) :
-    runSegment code op 7 (5016+429) w =
+    runSegment code op 7 (5109+429) w =
     .read 4 (op.plus (w 8) 16) fun spent =>
     .read 8 (op.plus (w 2) 16) fun ptr =>
       let t := PolicyOp.Move.paid op w spent ptr
       .write 4 (op.plus (w 8) 16) (op.low (t 10)) <|
       .write 4 (op.plus (w 8) 20) (op.low (t 11)) <|
-        .tail (address (5016+696)) t := rfl
+        .tail (address (5109+696)) t := rfl
 
-theorem policy_move_code : PolicyOp.Move.Code code 5016 3688 3244 :=
+theorem policy_move_code : PolicyOp.Move.Code code 5109 3688 3244 :=
   ⟨fun _ _ => rfl, operandCall, by decide, fun _ => rfl, fun _ _ => rfl, moveDebit,
     fun _ _ => rfl, writeCall, fun _ => rfl⟩
 
 theorem policy_move_handler :
-    PolicyOp.Move.Handler text rodata dataAddress 5016 3688 3519 3244 := by
+    PolicyOp.Move.Handler text rodata dataAddress 5109 3688 3519 3244 := by
   refine ⟨policy_exec_entry, policy_move_code, operand_code, ?_⟩
   intro domain m rom
   exact PolicyOp.Target.ofData rom (by decide +kernel) (by decide +kernel) (by decide)

@@ -73,11 +73,11 @@ private theorem CodedHeader.complete (hdr : CodedHeader w t m) (h : Input domain
 
 variable {text : List Nat}
 
-private theorem CodedHeader.check (code : SizesCode (loadLinked text 0) 7283)
+private theorem CodedHeader.check (code : SizesCode (loadLinked text 0) 7376)
     (image : Link.Image text) (hdr : CodedHeader w t m) (h : Input domain w)
-    (hit : Link.AtPC text domain s fuel (7283+60) t (tagMem w m)) :
+    (hit : Link.AtPC text domain s fuel (7376+60) t (tagMem w m)) :
     Link.AtPC text domain s (fuel+8)
-      (if decodedSize w m = 0 ∨ w 14 < decodedSize w m then 7283+502 else 7283+68)
+      (if decodedSize w m = 0 ∨ w 14 < decodedSize w m then 7376+502 else 7376+68)
       (decodedRegs rv t) (codedCountRAM w m) := by
   have := h.top
   have := h.fits 2
@@ -91,14 +91,14 @@ private theorem CodedHeader.check (code : SizesCode (loadLinked text 0) 7283)
   simp only [hdr.reject h]
   split <;> exact Link.Reaches.tail _ _ _ _
 
-private theorem SizesCode.run (code : SizesCode (loadLinked text 0) 7283)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (7283+60) t (tagMem w m))
+private theorem SizesCode.run (code : SizesCode (loadLinked text 0) 7376)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (7376+60) t (tagMem w m))
     (h : Input domain w) (hdr : CodedHeader w t m) (room : codedWidth (byte w m) ≤ w 12) :
     if decodedSize w m = 0 ∨ w 14 < decodedSize w m ∨ codedLeft w m < encodedSize w m then
-      ∃ r, Fixed w r ∧ Link.AtPC text domain s (fuel+12) (7283+502) r (codedCountRAM w m)
+      ∃ r, Fixed w r ∧ Link.AtPC text domain s (fuel+12) (7376+502) r (codedCountRAM w m)
     else
       ∃ r, CodedSizes w r m ∧ Link.AtPC text domain s (fuel+19)
-        (if kind (byte w m) = 2 then 7283+79 else 7283+211) r (codedRAM w m) := by
+        (if kind (byte w m) = 2 then 7376+79 else 7376+211) r (codedRAM w m) := by
   have beginSize := hdr.check code image h hit
   by_cases bad : decodedSize w m = 0 ∨ w 14 < decodedSize w m
   · rw [if_pos bad] at beginSize
@@ -138,13 +138,13 @@ private theorem SizesCode.run (code : SizesCode (loadLinked text 0) 7283)
   rw [if_neg fresh,if_pos fresh]
   exact Link.Reaches.tail _ _ _ _
 
-theorem zstdSizes (hit : Link.AtPC Verifier.text domain s fuel (7283+60) t (tagMem w m))
+theorem zstdSizes (hit : Link.AtPC Verifier.text domain s fuel (7376+60) t (tagMem w m))
     (h : Input domain w) (hdr : CodedHeader w t m) (room : codedWidth (byte w m) ≤ w 12) :
     if decodedSize w m = 0 ∨ w 14 < decodedSize w m ∨ codedLeft w m < encodedSize w m then
-      ∃ r, Fixed w r ∧ Link.AtPC Verifier.text domain s (fuel+12) (7283+502) r (codedCountRAM w m)
+      ∃ r, Fixed w r ∧ Link.AtPC Verifier.text domain s (fuel+12) (7376+502) r (codedCountRAM w m)
     else
       ∃ r, CodedSizes w r m ∧ Link.AtPC Verifier.text domain s (fuel+19)
-        (if kind (byte w m) = 2 then 7283+79 else 7283+211) r (codedRAM w m) :=
+        (if kind (byte w m) = 2 then 7376+79 else 7376+211) r (codedRAM w m) :=
   SizesCode.run zstd_huffman_sizes verifier_image hit h hdr room
 
 end

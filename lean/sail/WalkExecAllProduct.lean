@@ -20,7 +20,7 @@ variable {e : Main} {k : Scope} {st : State} {s : Cpu} {w t : Registers}
   {site : BatchId.Site} {effects : ReleaseControl.Effects State} {defs : List Routine}
 
 theorem Control.packedProduct (ctrl : Control e (Cells e lengths storage))
-    (origin : e.addr = 0x19890)
+    (origin : e.addr = 0x19a00)
     (control : ControlCode e.text e.bytes e.addr e.site e.start site policy take reader)
     (packed : PackedCode e.text e.start byte policy slice product bank)
     (linked : ProductLinks e.text product byte source writer)

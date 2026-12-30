@@ -56,7 +56,7 @@ private theorem Region.entry (h : Region domain w o) (st : o.Stored m) (atPos : 
   unfold Output.owner at l
   exact saved.outside h.frame _ _ (.inr (by omega))
 
-private theorem dispatch (hit : Link.AtPC text domain s fuel 9238 w m)
+private theorem dispatch (hit : Link.AtPC text domain s fuel 9331 w m)
     (h : Region domain w o) (st : o.Stored m) (atPos : o.At m pos) (size : pos+w 12 ≤ o.size) :
     ThroughPages domain o.visit o.arg
       (LoopResult domain w (execute o (saved w m) pos (w 11) (w 12))) s := by
@@ -80,7 +80,7 @@ private theorem dispatch (hit : Link.AtPC text domain s fuel 9238 w m)
   rw [if_neg invalid] at status
   exact .done ⟨rfl,k,t,fixed,status,go⟩
 
-theorem call (hit : Link.AtPC text domain s fuel 9238 w m)
+theorem call (hit : Link.AtPC text domain s fuel 9331 w m)
     (h : Region domain w o) (link : w 1 = address pc)
     (st : o.Stored m) (atPos : o.At m pos) (size : pos+w 12 ≤ o.size) :
     ThroughPages domain o.visit o.arg (Result domain w o m pos pc) s := by

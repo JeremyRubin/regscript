@@ -17,14 +17,14 @@ variable {domain : Nat → Prop} {u v r w : Registers} {m a : RAM} {s : Cpu}
   {work log base next : Nat} {lookup : Nat → Option Zstd.Code}
   {input old output : ByteArray}
 
-theorem gate {tag : Nat} (hit : Link.AtPC Verifier.text domain s fuel (8769+76) u m)
+theorem gate {tag : Nat} (hit : Link.AtPC Verifier.text domain s fuel (8862+76) u m)
     (desc : Descriptor domain (u 9)) (kind : readLE m 4 (u 9+8) = tag) (small : tag < 2^31)
     (dst : u 11+u 10 < 2^64) :
     let v := put (put u 12 tag) 10 (u 11+u 10)
     Preserved u v ∧ Link.AtPC Verifier.text domain s (fuel+3)
-      (if tag = 0 then 8769+86 else 8769+79) v m := by
+      (if tag = 0 then 8862+86 else 8862+79) v m := by
   intro v
-  have code : DispatchCode (loadLinked Verifier.text 0) 8769 := zstd_paged_literal_dispatch
+  have code : DispatchCode (loadLinked Verifier.text 0) 8862 := zstd_paged_literal_dispatch
   refine ⟨?_,?_⟩
   · intro i hi
     simp [volatile] at hi
@@ -37,18 +37,18 @@ theorem gate {tag : Nat} (hit : Link.AtPC Verifier.text domain s fuel (8769+76) 
     show rv.plus (u 11) (u 10) = u 11+u 10 from Nat.mod_eq_of_lt dst]
   split <;> exact Link.Reaches.tail _ _ _ _
 
-theorem codedEntry (hit : Link.AtPC Verifier.text domain s fuel (8769+76) u m)
+theorem codedEntry (hit : Link.AtPC Verifier.text domain s fuel (8862+76) u m)
     (kind : ∃ tag, readLE m 4 (u 9+8) = tag ∧ 2 ≤ tag ∧ tag ≤ 3)
     (desc : Descriptor domain (u 9)) (avail : readLE m 4 (u 9+88) = available)
     (quota : available < 2^31) (small : u 20 < 2^31) (one : u 21 = 1)
     (dst : u 11+u 10 < 2^64) :
     ∃ v, Preserved u v ∧ v 10 = u 11+u 10 ∧ v 11 = u 20 ∧ v 14 = available ∧
-      Link.AtPC Verifier.text domain s (fuel+7) (8769+98) v m := by
+      Link.AtPC Verifier.text domain s (fuel+7) (8862+98) v m := by
   obtain ⟨tag,read,lo,hi⟩ := kind
   obtain ⟨held,entry⟩ := gate hit desc read (by omega) dst
   rw [if_neg (by omega)] at entry
   let w := put (put u 12 tag) 10 (u 11+u 10)
-  have code : DispatchCode (loadLinked Verifier.text 0) 8769 := zstd_paged_literal_dispatch
+  have code : DispatchCode (loadLinked Verifier.text 0) 8862 := zstd_paged_literal_dispatch
   have branch := code.kind rv w
   rw [show w 12 = tag from rfl,show w 21 = 1 from one,if_pos (by omega)] at branch
   have path := entry.then_tail verifier_image (by decide) branch

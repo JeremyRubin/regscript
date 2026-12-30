@@ -40,11 +40,11 @@ variable {next failed : RAM → Prop}
 def WrittenAt (domain : Nat → Prop) (o : Output) (w u : Registers) (a : RAM)
     (pos n : Nat) (next failed : RAM → Prop) (s : Cpu) :=
   ∃ k v z, Restores u v ∧ Written w o a z pos n ∧
-    (next z ∧ Link.AtPC text domain s k (8769+206) v z ∨
-     failed z ∧ Link.AtPC text domain s k (8769+347) v z)
+    (next z ∧ Link.AtPC text domain s k (8862+206) v z ∨
+     failed z ∧ Link.AtPC text domain s k (8862+347) v z)
 
 theorem Source.run (src : Source domain u (o.install a pos) next failed)
-    (hit : Link.AtPC text domain s fuel (8769+76) u (o.install a pos))
+    (hit : Link.AtPC text domain s fuel (8862+76) u (o.install a pos))
     (r : Regs w u left) (dst : u 11+u 10 = o.address pos) (count : u 20 = n)
     (live : 0 < n) :
     Link.ThroughMemory text domain (WrittenAt domain o w u a pos n next failed) s := by

@@ -62,16 +62,16 @@ end Histogram
 variable {domain : Nat → Prop} {s : Cpu} {t : Registers} {m : RAM}
   {fuel : Nat} {ws : List Nat}
 
-theorem zstdHistogram (hit : Link.AtPC text domain s fuel (7283+303) t m)
+theorem zstdHistogram (hit : Link.AtPC text domain s fuel (7376+303) t m)
     (h : Histogram.Input domain t m ws) :
-    Histogram.Result text domain s 7283 t m ws :=
+    Histogram.Result text domain s 7376 t m ws :=
   zstd_huffman_histogram.run verifier_image
     (zstd_huffman_histogram.clearBins verifier_image hit h.top) h (Histogram.cleared.read t m)
 
-theorem zstdHistogramCleared (hit : Link.AtPC text domain s fuel (7283+309) t m)
+theorem zstdHistogramCleared (hit : Link.AtPC text domain s fuel (7376+309) t m)
     (h : Histogram.Input domain t m ws)
     (cleared : ∀ x, x ≤ 11 → readLE m 4 (Histogram.slot t x) = 0) :
-    Histogram.Result text domain s 7283 t m ws :=
+    Histogram.Result text domain s 7376 t m ws :=
   zstd_huffman_histogram.run verifier_image hit h
     ⟨fun x hx => by simpa only [List.count_nil] using cleared x hx,fun _ _ => rfl⟩
 

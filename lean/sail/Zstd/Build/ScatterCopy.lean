@@ -25,9 +25,9 @@ private theorem write_keeps (h : Frame domain w log freq) (data : Frequencies w 
   exact store_outside _ _ _ _ _ (by unfold sym; omega)
 
 private theorem ScatterState.write (reg : ScatterState w t log high symbol)
-    (hit : Link.AtPC text domain s fuel (9654+44) t m) (h : Frame domain w log freq)
+    (hit : Link.AtPC text domain s fuel (9747+44) t m) (h : Frame domain w log freq)
     (small : symbol < 53) (inside : t 17 < 2^log) :
-    ∃ r, Link.AtPC text domain s (fuel+3) (9654+47) r
+    ∃ r, Link.AtPC text domain s (fuel+3) (9747+47) r
         (storeLE m 1 (sym w (t 17)) symbol) ∧
       ScatterState w r log high symbol ∧ r 7 = t 7 ∧ r 28 = t 28 ∧ r 17 = t 17 := by
   have := h.limit
@@ -50,9 +50,9 @@ private theorem ScatterState.write (reg : ScatterState w t log high symbol)
     simp only [r, put, away, ↓reduceIte]
 
 private theorem ScatterState.increment (reg : ScatterState w t log high symbol)
-    (hit : Link.AtPC text domain s fuel (9654+50) t m) (small : t 28 < 512) :
+    (hit : Link.AtPC text domain s fuel (9747+50) t m) (small : t 28 < 512) :
     ScatterState w (put t 28 (t 28+1)) log high symbol ∧
-      Link.AtPC text domain s (fuel+2) (if t 28+1 ≠ t 7 then 9654+44 else 9654+52)
+      Link.AtPC text domain s (fuel+2) (if t 28+1 ≠ t 7 then 9747+44 else 9747+52)
         (put t 28 (t 28+1)) m := by
   refine ⟨reg.keep ?_, ?_⟩
   · intro i away
@@ -70,12 +70,12 @@ private theorem ScatterState.increment (reg : ScatterState w t log high symbol)
   exact hit.then_tail verifier_image (by decide) step
 
 theorem ScatterState.copy (reg : ScatterState w t log high symbol)
-    (hit : Link.AtPC text domain s fuel (9654+44) t m) (h : Frame domain w log freq)
+    (hit : Link.AtPC text domain s fuel (9747+44) t m) (h : Frame domain w log freq)
     (data : Frequencies w m freq) (small : symbol < 53) (counter : t 28 < 512)
     (limit : high ≤ 2^log) (below : t 17 < high)
     (order : walk log high (t 17) (left+1) cap = some slots) :
     ∃ k u rem rest, k + 3*rem ≤ 5+3*cap ∧ slots = t 17 :: rest ∧
-      Link.AtPC text domain s (fuel+k) (if t 28+1 ≠ t 7 then 9654+44 else 9654+52)
+      Link.AtPC text domain s (fuel+k) (if t 28+1 ≠ t 7 then 9747+44 else 9747+52)
         u (storeLE m 1 (sym w (t 17)) symbol) ∧
       Frequencies w (storeLE m 1 (sym w (t 17)) symbol) freq ∧
       ScatterState w u log high symbol ∧ u 7 = t 7 ∧ u 28 = t 28+1 ∧

@@ -32,7 +32,7 @@ theorem SpillsIntact.ofLoop (logOut : w 2 ≤ w 12)
 
 private theorem returnValue (h : Input domain w) (link : w 1 = address pc)
     (fixed : Fixed w t) (mem : SpillsIntact w m a)
-    (hit : Link.AtPC text domain s fuel (9461+22) t a) :
+    (hit : Link.AtPC text domain s fuel (9554+22) t a) :
     Returned domain s (fuel+13) pc w a (t 10) := by
   have top : t 2+208 = w 2 := by rw [fixed.stack,h.top]
   refine zstd_read_fse.pop.run verifier_image hit top (h.fits 2) link (by decide) (by decide)
@@ -48,7 +48,7 @@ private theorem returnValue (h : Input domain w) (link : w 1 = address pc)
 
 private theorem returnFlag (h : Input domain w) (link : w 1 = address pc)
     (fixed : Fixed w t) (mem : SpillsIntact w m a)
-    (hit : Link.AtPC text domain s fuel (9461+21) t a) (fits : t 11 < 2^64) :
+    (hit : Link.AtPC text domain s fuel (9554+21) t a) (fits : t 11 < 2^64) :
     Returned domain s (fuel+14) pc w a (t 11) := by
   have step := zstd_fse_result rv t
   rw [show rv.plus (t 11) 0 = t 11 from Nat.mod_eq_of_lt fits] at step
@@ -59,7 +59,7 @@ private theorem returnFlag (h : Input domain w) (link : w 1 = address pc)
 
 theorem rejectLate (h : Input domain w) (link : w 1 = address pc)
     (fixed : Fixed w t) (mem : SpillsIntact w m a)
-    (hit : Link.AtPC text domain s fuel (9461+off) t a)
+    (hit : Link.AtPC text domain s fuel (9554+off) t a)
     (bad : off = 20 ∨ off = 21 ∧ t 11 = 0) :
     Returned domain s (fuel+15) pc w a 0 := by
   rcases bad with rfl | ⟨rfl,zero⟩
@@ -76,8 +76,8 @@ theorem rejectLate (h : Input domain w) (link : w 1 = address pc)
 
 theorem returnAfterBuilder (h : Input domain w) (link : w 1 = address pc)
     (fixed : Fixed w t) (mem : SpillsIntact w m a)
-    (hit : Link.AtPC text domain s fuel (9461+191) u a)
-    (restores : Restores (buildRegs t 9461) u) :
+    (hit : Link.AtPC text domain s fuel (9554+191) u a)
+    (restores : Restores (buildRegs t 9554) u) :
     Returned domain s (fuel+16) pc w a 1 := by
   have step := zstd_fse_store.afterBuilder verifier_image hit
   apply returnFlag h link (t := put u 11 1) _ mem step (by change 1 < 2^64; decide)

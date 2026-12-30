@@ -30,16 +30,16 @@ private theorem startCore (op : Alu) (sel : Core w t) : Core w (startRegs op t) 
 
 private theorem budget (ctx : Context domain mode v w) (output : Position w z (v 14) pos)
     (sel : Selected w t data count x) (rest : t 9 = len-3)
-    (hit : Link.AtPC text domain s fuel (7039+88) t z) :
+    (hit : Link.AtPC text domain s fuel (7132+88) t z) :
     ∃ k u, Selected w u data count x ∧ u 9 = len-3 ∧ u 20 = limit (v 14) pos ∧
-      Link.AtPC text domain s k (7039+94) u z := by
-  have code : HeaderCode (loadLinked text 0) 7039 := zstd_paged_header
+      Link.AtPC text domain s k (7132+94) u z := by
+  have code : HeaderCode (loadLinked text 0) 7132 := zstd_paged_header
   have := ctx.bounds
   let r := limitRegs rv t pos (v 14)
   have core : Core w r := limitCore rv sel.toCore pos (v 14)
   have diff : r 20 = v 14-pos := (limitValue rv t pos (v 14)).trans (wordDiff ctx.cap.2 output.fits)
   have loaded : Link.AtPC text domain s (fuel+5)
-      (if v 14-pos < 16384 then 7039+94 else 7039+93) r z := by
+      (if v 14-pos < 16384 then 7132+94 else 7132+93) r z := by
     apply hit.then_segment verifier_image (k := 5) (by decide)
     rw [code.limit,sel.out,
       show rv.plus (w 13) 8 = w 13+8 from Nat.mod_eq_of_lt (by omega),
@@ -57,11 +57,11 @@ private theorem budget (ctx : Context domain mode v w) (output : Position w z (v
   exact ⟨_,put r 20 16384,⟨core.update (by decide),sel.src,sel.blocks,sel.sizeReg,
     sel.kindReg,sel.last,sel.bytes⟩,rest,rfl,loaded.then_tail verifier_image (by decide) (code.clamp _ _)⟩
 
-def target (x : Nat) := if kind x = 2 then 7039+51 else 7039+97
+def target (x : Nat) := if kind x = 2 then 7132+51 else 7132+97
 
 theorem dispatch (ctx : Context domain mode v w) (frame : Frame v w a z)
     (output : Position w z (v 14) pos) (loop : Loop w t data len count)
-    (span : Span domain data len) (hit : Link.AtPC text domain s fuel (7039+64) t z) :
+    (span : Span domain data len) (hit : Link.AtPC text domain s fuel (7132+64) t z) :
     let raw := readLE z 3 data
     (¬Valid raw len count ∧ Back domain mode v w a 0 s) ∨
     Valid raw len count ∧ ∃ k u, Chunk w u data len count raw (limit (v 14) pos) ∧
@@ -70,7 +70,7 @@ theorem dispatch (ctx : Context domain mode v w) (frame : Frame v w a z)
   rcases payloadSize ctx frame loop span hit with bad | ⟨valid,_,u,selected,rest,next⟩
   · exact .inl bad
   obtain ⟨k,r,sel,length,maxBytes,ready⟩ := budget ctx output selected rest next
-  have code : HeaderCode (loadLinked text 0) 7039 := zstd_paged_header
+  have code : HeaderCode (loadLinked text 0) 7132 := zstd_paged_header
   let b := startRegs rv r
   have core : Core w b := startCore rv sel.toCore
   have src : b 19 = data+3 := by

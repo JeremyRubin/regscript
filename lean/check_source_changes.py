@@ -872,9 +872,10 @@ theorem marker_eq (k : Nat) :
         check_c(root, env, "Verifier/Reduction", "interpreter/packed.h",
                 ("a < b ? b - a", "a > b ? b - a", "recovered"),
                 ("(x >> 1) & 0x55", "(x >> 1) & 0x54", "recovered"),
-                ("result += d * d", "result += d + d", "recovered"),
-                ("vdupq_n_u8(pivot)", "vdupq_n_u8(0)", "generated_source"),
-                ("_mm_srli_epi16(v, 4)", "_mm_srli_epi16(v, 3)", "generated_source"))
+                ("sum += d * d", "sum += d + d", "recovered"),
+                ("memset(repeated, pivot,", "memset(repeated, 0,", "recovered"),
+                ("y += step;", "y += 16;", "recovered"),
+                ("reduce_hamming(x, &pivot, n, 0)", "reduce_hamming(x, &pivot, n, 1)", "recovered"))
         subprocess.run(["lean", "tests/Entries.lean"], cwd=LEAN, env=env, check=True)
         check_access(root, env)
         check_ignored_read(root, env)

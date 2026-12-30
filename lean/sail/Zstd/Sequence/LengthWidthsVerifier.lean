@@ -8,7 +8,7 @@ open Verifier ZstdOp
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem zstd_sequence_length_widths : Block.LengthWidthsCode code 7283 := by
+theorem zstd_sequence_length_widths : Block.LengthWidthsCode code 7376 := by
   intro op w
   rfl
 

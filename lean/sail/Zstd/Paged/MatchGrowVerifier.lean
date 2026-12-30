@@ -10,7 +10,7 @@ noncomputable section
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem growCode : GrowCode code 9238 := by
+theorem growCode : GrowCode code 9331 := by
   constructor <;> first | rfl | intro op w; rfl
 
 end

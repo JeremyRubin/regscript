@@ -11,9 +11,9 @@ open Verifier
 
 theorem zstdFour {domain : Nat → Prop} {s : Cpu} {v : Registers} {m : RAM}
     {input : ByteArray} {fuel : Nat}
-    (hit : Link.AtPC text domain s fuel (7283+213) v m)
+    (hit : Link.AtPC text domain s fuel (7376+213) v m)
     (h : Input domain v m input) (four : v 19 ≠ 0) :
-    Result text domain s 7283 v m (fourRAM v m input) :=
+    Result text domain s 7376 v m (fourRAM v m input) :=
   FourCode.run ⟨zstd_streams_prefix,zstd_streams_part,zstd_streams_jump,zstd_streams_end⟩
     verifier_image hit h four
 

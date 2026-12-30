@@ -21,7 +21,7 @@ def Prepared (domain : Nat → Prop) (u : Registers) (work : Nat) (z : RAM)
   ∃ k b a, Regs u b work room n (stream.count-1) cmd ∧
     Slots domain u work a (Tables.project (next stream cmd)) cmd.recent n ∧
     readLE a 8 (sp u+40) = cmd.left ∧ Kept u z a ∧
-    Link.AtPC text domain s k (7283+1182) b a
+    Link.AtPC text domain s k (7376+1182) b a
 
 def Result (domain : Nat → Prop) (u : Registers) (work : Nat) (z : RAM)
     (stream : Zstd.SeqStream) (n room : Nat) (decoded : Option Zstd.Command) (s : Cpu) :=
@@ -52,7 +52,7 @@ private theorem describe (stream : Zstd.SeqStream) (recent : Zstd.Recent)
   by_cases last : stream.count = 1 <;> simp only [last,↓reduceIte] <;> rfl
 
 open Classical Zstd.Sequence.FirstRequest in
-theorem step (hit : Link.AtPC text domain s fuel (7283+958) b z)
+theorem step (hit : Link.AtPC text domain s fuel (7376+958) b z)
     (region : Region domain u initial work)
     (valid : stream.tables.Valid) (indices : stream.states.InRange stream.tables)
     (bounds : (Tables.project stream).Bounds) (size : stream.input.size ≤ 131072)

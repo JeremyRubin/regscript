@@ -44,15 +44,15 @@ def PartResult (domain : Nat → Prop) (u : Registers) (m : RAM) (s : Cpu)
   let n := min (u 10) available
   match out with
   | none => ∃ k v a, Block.IterHeld u v ∧ PartOutside (view u) m a idx n ∧
-      Link.AtPC Verifier.text domain s k (7283+502) v a
+      Link.AtPC Verifier.text domain s k (7376+502) v a
   | some (next,output) => ∃ k v a, PartDone u v m a old output idx total segment available left n next ∧
-      Link.AtPC Verifier.text domain s k (if u 10 = n then 7283+1368 else 7283+1253) v a
+      Link.AtPC Verifier.text domain s k (if u 10 = n then 7376+1368 else 7376+1253) v a
 
 def Parts : Prop :=
   ∀ {domain : Nat → Prop} {u : Registers} {m : RAM} {s : Cpu}
     {idx total segment available left fuel work log base : Nat}
     {lookup : Nat → Option Zstd.Code} {input : ByteArray} (old : ByteArray),
-    Link.AtPC Verifier.text domain s fuel (7283+1253) u m →
+    Link.AtPC Verifier.text domain s fuel (7376+1253) u m →
     CodeTable domain m (u 18) work lookup log →
     Cursor domain m (u 2+96) idx total segment available left →
     PartSpace domain (view u) m work base input idx left (min (u 10) available) →

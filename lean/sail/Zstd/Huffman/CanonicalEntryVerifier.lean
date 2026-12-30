@@ -11,9 +11,9 @@ set_option maxHeartbeats 8000000
 open Block.Canonical
 
 theorem zstd_huffman_canonical_entry (op : Alu) (r : Registers) :
-    runSegment code op 8 (7283+624) r =
+    runSegment code op 8 (7376+624) r =
     .read 4 (op.plus (lookup op r) 0) fun idx =>
-      .tail (address (7283+632)) (entry op r idx) := by rfl
+      .tail (address (7376+632)) (entry op r idx) := by rfl
 
 run_cmd auditExecution (allowPlatform := true)
 

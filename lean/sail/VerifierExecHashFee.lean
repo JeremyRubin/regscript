@@ -8,7 +8,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem hash_fee : HashOp.FeeCode code 6182 := by
+theorem hash_fee : HashOp.FeeCode code 6275 := by
   exact ⟨fun _ _ => rfl, fun _ _ => rfl⟩
 
 run_cmd auditExecution (allowPlatform := true)

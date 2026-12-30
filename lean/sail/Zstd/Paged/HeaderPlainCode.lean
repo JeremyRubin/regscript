@@ -21,9 +21,9 @@ variable {domain : Nat → Prop} {s : Cpu} {u t v j : Registers} {m a z : RAM}
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 private theorem storePayload (op : Alu) (w : Registers) :
-    runSegment (loadLinked text 0) op 3 (7283+127) w =
+    runSegment (loadLinked text 0) op 3 (7376+127) w =
       .write 8 (op.plus (w 2) 96) (w 16)
-        (.tail (address (7283+130)) (payload op w)) := rfl
+        (.tail (address (7376+130)) (payload op w)) := rfl
 
 def plainInvalid (u : Registers) (m : RAM) :=
   u 12 < width u m ∨ u 14 < literalCount u m ∨ u 12 < used u m
@@ -33,9 +33,9 @@ instance (u : Registers) (m : RAM) : Decidable (plainInvalid u m) := by
   infer_instance
 
 theorem plainHeader (ctx : Compressed domain u m work) (link : u 1 = address pc)
-    (hit : Link.AtPC text domain s fuel 7283 u m) (raw : kind (byte u m) ≤ 1) :
+    (hit : Link.AtPC text domain s fuel 7376 u m) (raw : kind (byte u m) ≤ 1) :
     if plainInvalid u m then Coded.Rejected domain u m work pc s
-    else ∃ k t, PayloadRegs u m t ∧ Link.AtPC text domain s k (7283+130) t (prepared u m) := by
+    else ∃ k t, PayloadRegs u m t ∧ Link.AtPC text domain s k (7376+130) t (prepared u m) := by
   split
   · rename_i bad
     unfold plainInvalid at bad

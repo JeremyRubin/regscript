@@ -27,9 +27,9 @@ variable {frames : List Saved} {ids : List Nat} {l : BatchId.Site} {take reader 
   {file : Register → Bytes} {banks : List ReleaseMachine.Bank}
 
 theorem Instruction.missingMove
-    (step : Instruction text domain s v w caller pc m site start owner program count 0x19890 bytes
+    (step : Instruction text domain s v w caller pc m site start owner program count 0x19a00 bytes
       work calls cur fs b (0x15::sel::bs))
-    (code : ControlCode text bytes 0x19890 site start l policy take reader)
+    (code : ControlCode text bytes 0x19a00 site start l policy take reader)
     (move : MoveCode text start byte policy)
     (linked : PolicyOp.Move.Linked text bytes policy operand source writer cell)
     (access : SourceOp.AccessCode (loadLinked text 0) source)
@@ -70,9 +70,9 @@ theorem Instruction.missingMove
     code.finish.status code.finish.exit code.finish.image⟩
 
 theorem AtRange.missingMove
-    (before : AtRange text domain s v caller pc site start owner program count 0x19890 bytes
+    (before : AtRange text domain s v caller pc site start owner program count 0x19a00 bytes
       cur fs frames ids m work calls)
-    (code : ControlCode text bytes 0x19890 site start l policy take reader)
+    (code : ControlCode text bytes 0x19a00 site start l policy take reader)
     (move : MoveCode text start byte policy)
     (linked : PolicyOp.Move.Linked text bytes policy operand source writer cell)
     (access : SourceOp.AccessCode (loadLinked text 0) source)

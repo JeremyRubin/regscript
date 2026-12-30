@@ -19,11 +19,11 @@ variable {domain : Nat → Prop} {o : Output} {m a z : RAM} {s : Cpu}
 
 variable {n : Nat}
 
-private theorem countdown (go : Resume domain s (9238+38) v m)
+private theorem countdown (go : Resume domain s (9331+38) v m)
     (active : Active w t o dist len) (count : t 8 = n) (yes : t 19 = 1)
     (same : Restores t v) (bound : len < 2^31) (le : n ≤ len) :
     ∃ k r, Active w r o dist (len-n) ∧ r 19 = 1 ∧
-      Link.AtPC text domain s k (if len-n = 0 then 9238+207 else 9238+40) r m := by
+      Link.AtPC text domain s k (if len-n = 0 then 9331+207 else 9331+40) r m := by
   have path := routeCode.more rv v
   dsimp only at path
   rw [same 26 (by decide) rfl,same 8 (by decide) rfl,
@@ -40,7 +40,7 @@ private theorem countdown (go : Resume domain s (9238+38) v m)
     simp [slots] at free
     rw [put,if_neg (by omega),same j (by omega) q]
   rw [show put v 26 (len-n) 26 = len-n from rfl] at path
-  suffices h : ∃ k, Link.AtPC text domain s k (if len-n = 0 then 9238+207 else 9238+40)
+  suffices h : ∃ k, Link.AtPC text domain s k (if len-n = 0 then 9331+207 else 9331+40)
       (put v 26 (len-n)) m from
     ⟨h.choose,_,next,(same 19 (by decide) rfl).trans yes,h.choose_spec⟩
   split
@@ -55,9 +55,9 @@ def StepResult (domain : Nat → Prop) (w : Registers) (o : Output) (m : RAM)
     (pos dist len n : Nat) (s : Cpu) (events : List Delivery) :=
   let a := copied o m pos dist n
   events = deliveries o a pos n ∧ ∃ k r, Active w r o dist (len-n) ∧ r 19 = 1 ∧
-    Link.AtPC text domain s k (if len-n = 0 then 9238+207 else 9238+40) r (o.after a pos n)
+    Link.AtPC text domain s k (if len-n = 0 then 9331+207 else 9331+40) r (o.after a pos n)
 
-theorem step (hit : Link.AtPC text domain s fuel (9238+103) t (preparedRAM o m pos dist))
+theorem step (hit : Link.AtPC text domain s fuel (9331+103) t (preparedRAM o m pos dist))
     (h : o.Layout domain) (st : o.Stored m) (atPos : o.At m pos)
     (prep : Prepared w t o pos dist len)
     (ok : installedOwner o m pos dist = (pos-dist)/2048)

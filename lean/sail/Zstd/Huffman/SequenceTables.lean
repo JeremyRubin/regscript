@@ -25,12 +25,12 @@ def Retained (u : Registers) (work : Nat) (m z : RAM) :=
 def Started (domain : Nat → Prop) (u : Registers) (work : Nat) (m : RAM) (n count : Nat)
     (decoded : Option SequenceStart) (s : Cpu) : Prop :=
   match decoded with
-  | none => ∃ k r z, Fixed u r ∧ Retained u work m z ∧ Link.AtPC text domain s k (7283+502) r z
+  | none => ∃ k r z, Fixed u r ∧ Retained u work m z ∧ Link.AtPC text domain s k (7376+502) r z
   | some q => q.Bounds ∧ q.count = count ∧ q.input.size ≤ 131072 ∧
     ∃ k r z, LoopRegs u r work (u 14-n) q ∧
       StateSlots u work z q.input q.tables q.ll q.off q.ml ∧
       readLE z 1 (u 10+36) = 1 ∧ Retained u work m z ∧
-      Link.AtPC text domain s k (7283+958) r z
+      Link.AtPC text domain s k (7376+958) r z
 
 variable {domain : Nat → Prop} {s : Cpu} {u v t : Registers} {m z : RAM} {input : ByteArray}
   {base n work fuel : Nat} {parse : Table.Parser}
@@ -99,23 +99,23 @@ private theorem enter (region : Region domain u m work) (small : u 12 ≤ 131072
       exact ⟨_,_,_,fixed,keep.start r,run⟩
 
 theorem TableCall.resume (call : TableCall u t m (base+width input) n
-      (number input) (Sequences.mode input) 7283)
+      (number input) (Sequences.mode input) 7376)
     (h : Entry domain u v m input base n) (region : Region domain u m work)
     (lo : u 11 ≤ base) (endPtr : base + input.size = u 11+u 12) (present : width input < input.size)
     (small : u 12 ≤ 131072) {previous : Nat → Option Zstd.Table}
     (prior : ∀ i, i < 3 → Available u work m i (previous i)) (exec : Table.Executes parse)
-    (hit : Link.AtPC text domain s fuel 9147 t (advanced u m input base)) :
+    (hit : Link.AtPC text domain s fuel 9240 t (advanced u m input base)) :
     Link.ThroughFills text domain (Started domain u work m n (number input)
       (readInitial (Table.withPrior parse previous) (Sequences.mode input) (suffix input)
         (number input))) s :=
   (call.tables h region lo endPtr present prior exec hit).map fun _ res => enter region small res
 
 theorem TableCall.start (call : TableCall u t m (base+width input) n
-      (number input) (Sequences.mode input) 7283)
+      (number input) (Sequences.mode input) 7376)
     (h : Entry domain u v m input base n) (region : Region domain u m work)
     (lo : u 11 ≤ base) (endPtr : base + input.size = u 11+u 12) (present : width input < input.size)
     (small : u 12 ≤ 131072) (fresh : readLE m 1 (u 10+36) = 0) (exec : Table.Executes parse)
-    (hit : Link.AtPC text domain s fuel 9147 t (advanced u m input base)) :
+    (hit : Link.AtPC text domain s fuel 9240 t (advanced u m input base)) :
     Link.ThroughFills text domain (Started domain u work m n (number input)
       (readInitial parse (Sequences.mode input) (suffix input) (number input))) s :=
   call.resume h region lo endPtr present small (previous := fun _ => none)

@@ -16,7 +16,7 @@ variable {domain : Nat → Prop} {u v r w : Registers} {m a : RAM} {s : Cpu}
   {input old output : ByteArray}
 
 theorem part (old : ByteArray)
-    (hit : Link.AtPC Verifier.text domain s fuel (8769+249) u m)
+    (hit : Link.AtPC Verifier.text domain s fuel (8862+249) u m)
     (table : CodeTable domain m (u 18) work lookup log)
     (cur : Cursor domain m (u 9) idx total segment available left)
     (space : PartSpace domain u m work base input idx left (min (u 8) available))
@@ -39,7 +39,7 @@ theorem part (old : ByteArray)
     rw [empty] at hn path ready desc apart ⊢
     rw [Zstd.scalar]
     have stop : Link.AtPC Verifier.text domain s k
-        (if v 15 = 0 then 8769+336 else 8769+335) v
+        (if v 15 = 0 then 8862+336 else 8862+335) v
         (takeRAM m (u 9) total available 0) := by
       rw [if_pos ready.count]
       exact path
@@ -73,7 +73,7 @@ theorem part (old : ByteArray)
     have width := (keep 15 (by decide)).trans ready.count
     rw [ready.amount,if_neg (by omega)] at back
     have check : Link.AtPC Verifier.text domain s j
-        (if w 15 = 0 then 8769+336 else 8769+335) w a := by
+        (if w 15 = 0 then 8862+336 else 8862+335) w a := by
       rw [if_neg (by omega)]
       exact back
     exact afterGroup check after hn small apart (ready.kept.group keep)

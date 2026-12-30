@@ -24,11 +24,11 @@ instance (u : Registers) (m : RAM) : Decidable (invalid u m) := by
   unfold invalid
   infer_instance
 
-theorem header (ctx : Compressed domain u m work) (hit : Link.AtPC text domain s fuel 7283 u m)
+theorem header (ctx : Compressed domain u m work) (hit : Link.AtPC text domain s fuel 7376 u m)
     (link : u 1 = address pc) (coded : 1 < kind (byte u m)) :
     if invalid u m then Rejected domain u m work pc s
     else ∃ k t, Header u m t ∧ Link.AtPC text domain s k
-      (if kind (byte u m) = 2 then 7283+79 else 7283+211) t (codedRAM u m) := by
+      (if kind (byte u m) = 2 then 7376+79 else 7376+211) t (codedRAM u m) := by
   by_cases short : u 12 < codedWidth (byte u m)
   · rw [if_pos (show invalid u m from Or.inl short)]
     by_cases empty : u 12 = 0
@@ -52,12 +52,12 @@ theorem header (ctx : Compressed domain u m work) (hit : Link.AtPC text domain s
   exact ⟨_,r,⟨sizes,enough,coded⟩,checked⟩
 
 theorem reuse (ctx : Compressed domain u m work) (link : u 1 = address pc)
-    (h : Header u m t) (hit : Link.AtPC text domain s fuel (7283+211) t (codedRAM u m))
+    (h : Header u m t) (hit : Link.AtPC text domain s fuel (7376+211) t (codedRAM u m))
     {prior : Option Zstd.Huffman} (prev : Previous domain u m work prior) :
     match prior with
     | none => Rejected domain u m work pc s
     | some tree => ∃ k r, r 12 = t 12 ∧ r 23 = t 23 ∧ Ready domain u m work t r (codedRAM u m) tree ∧
-        Link.AtPC text domain s k (7283+213) r (codedRAM u m) := by
+        Link.AtPC text domain s k (7376+213) r (codedRAM u m) := by
   have scratch := codedRAM.scratch u m
   have depth := (state ctx scratch).2
   have := ctx.above

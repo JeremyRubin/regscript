@@ -13,20 +13,20 @@ set_option maxHeartbeats 300000
 variable {domain : Nat → Prop} {u v w : Registers} {m a : RAM} {s : Cpu}
   {work frame dst log n left used fuel : Nat}
 
-theorem debit (hit : Link.AtPC Verifier.text domain s fuel (8769+178) u m)
+theorem debit (hit : Link.AtPC Verifier.text domain s fuel (8862+178) u m)
     (fits : u 13+28 ≤ 2^64) (slot : Mapped domain 4 (u 13+24))
     (value : readLE m 4 (u 13+24) = left) (small : left < 2^31)
     (count : u 14 = n) (chunk : u 16 = min 5 n) (len : n < 2^31) :
     if left < u 17 then
-      Link.AtPC Verifier.text domain s (fuel+2) (8769+347) (put u 15 left) m
+      Link.AtPC Verifier.text domain s (fuel+2) (8862+347) (put u 15 left) m
     else ∃ v, v 15 = left-u 17 ∧ v 14 = n-min 5 n ∧
       (∀ i, i ∉ [14,15] → v i = u i) ∧
       Link.AtPC Verifier.text domain s (fuel+6)
-        (if 5 < n then 8769+112 else 8769+184) v (storeLE m 4 (u 13+24) (left-u 17)) := by
-  have code : DebitCode (loadLinked Verifier.text 0) 8769 := zstd_paged_literal_debit
+        (if 5 < n then 8862+112 else 8862+184) v (storeLE m 4 (u 13+24) (left-u 17)) := by
+  have code : DebitCode (loadLinked Verifier.text 0) 8862 := zstd_paged_literal_debit
   have addr : rv.plus (u 13) 24 = u 13+24 := Nat.mod_eq_of_lt (by omega)
   have reload : Link.AtPC Verifier.text domain s (fuel+2)
-      (if left < u 17 then 8769+347 else 8769+180) (put u 15 left) m := by
+      (if left < u 17 then 8862+347 else 8862+180) (put u 15 left) m := by
     apply hit.then_segment verifier_image (by decide)
     rw [code.reload,addr]
     refine Link.Reaches.load slot value ?_

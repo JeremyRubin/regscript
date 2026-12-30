@@ -38,7 +38,7 @@ theorem loop (h : Layout domain w t a input table) (budget : Nat)
     (index : first < 2^table.log) (other : second < 2^table.log)
     (written : Written w a m done) (state : State w t u input left first second done.length)
     (hit : Link.AtPC Verifier.text domain s fuel
-      (if done.length = 254 then 7283+502 else 7283+704) u m) :
+      (if done.length = 254 then 7376+502 else 7376+704) u m) :
     Result domain w t a s
       ((Zstd.weightsLoop Zstd.bitRead input table left first second budget).map (done ++ ·)) := by
   induction budget generalizing done left first second u m fuel with

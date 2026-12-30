@@ -8,7 +8,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem policy_byte_unary : PolicyOp.ByteOp.UnaryCode code 5016 := by
+theorem policy_byte_unary : PolicyOp.ByteOp.UnaryCode code 5109 := by
   constructor <;> constructor <;> intros <;> rfl
 
 run_cmd auditExecution (allowPlatform := true)

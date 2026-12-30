@@ -12,7 +12,7 @@ set_option maxHeartbeats 6000000
 def walkHeader := 1538
 
 theorem effect_table :
-    dataAddress = 0x19890 ∧
+    dataAddress = 0x19a00 ∧
     readLE (fun i => (rodata[i]?.getD 0).toUInt8) 4 12 = address (walkHeader+127) := by
   decide +kernel
 

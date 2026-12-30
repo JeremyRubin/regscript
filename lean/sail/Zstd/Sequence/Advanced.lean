@@ -76,7 +76,7 @@ def DirectAdvanced (domain : Nat → Prop) (v : Registers) (m : RAM) (n : Nat)
     Block.LoopRegs u b (v 10) (v 14-n-cmd.length) (cmd.next q) ∧
     let final := advancedRAM v u r z f tag cmd
     AdvancedSlots v u (frameRAM v a) final n cmd ∧ OutputCommand v final data tag cmd ∧
-    Link.AtPC text domain s k (if q.count-1 = 0 then 7283+1480 else 7283+958) b final
+    Link.AtPC text domain s k (if q.count-1 = 0 then 7376+1480 else 7376+958) b final
 
 theorem DirectCopied.advance (res : DirectCopied domain v m n q cmd f tag data s)
     (h : DirectEntry domain v) (above : v 2 ≤ v 13) :

@@ -42,15 +42,15 @@ theorem MoveResult.store {p : Nat} {xs : Bytes}
     (frame : WalkCaller domain v w t caller pc a site owner)
     (call : PackedCall domain w t (site+214) (start+357) b 0x15 a)
     (kind : VisitWrites v a m)
-    (state : ExecutionState domain v a (caller 11) program count 0x19890 bytes work calls
+    (state : ExecutionState domain v a (caller 11) program count 0x19a00 bytes work calls
       (cur.afterId program) fs)
     (fits : xs.length ≤ width)
-    (code : ControlCode text bytes 0x19890 site start l policy take reader)
+    (code : ControlCode text bytes 0x19a00 site start l policy take reader)
     (entry : DequeCaller domain v caller pc)
     (space : MoveSpace domain v (caller 11) program.length bytes.length workspace width)
     (arena : ArenaSpace domain v workspace slots width)
     (gap : workspace+workspaceSize slots width ≤ v 2-execStackDepth ∨ v 2+22576 ≤ workspace)
-    (apart : WorkspaceSeparation workspace slots width (caller 11) program.length 0x19890 bytes.length)
+    (apart : WorkspaceSeparation workspace slots width (caller 11) program.length 0x19a00 bytes.length)
     (deep : ∀ f ∈ fs, f.depth < cur.depth)
     (regs : CallRegisters v m workspace width file) (idle : Inactive v m ids)
     (small : b.toNat % 16 < 15)
@@ -60,7 +60,7 @@ theorem MoveResult.store {p : Nat} {xs : Bytes}
     if work.remaining.toNat < VM.units xs.length then FailedRange text domain s v caller pc m site owner
     else Link.ThroughMoves text domain (fun back => ∃ z,
       StoreWrites v workspace width z m ∧
-      AtRange text domain back v caller pc site start owner program count 0x19890 bytes
+      AtRange text domain back v caller pc site start owner program count 0x19a00 bytes
         ((cur.afterId program).afterId program) fs frames ids z (bodyCost work (VM.units xs.length)) calls ∧
       CallRegisters v z workspace width (copyFile file b xs) ∧ Inactive v z ids) s := by
   obtain ⟨writes, _, paid, spills, charged⟩ := call.meter frame entry space state head p xs.length
@@ -103,9 +103,9 @@ theorem MoveResult.store {p : Nat} {xs : Bytes}
     fits copied.length copied.bytes
 
 theorem Instruction.store {xs : Bytes}
-    (step : Instruction text domain s v w caller pc m site start owner program count 0x19890 bytes
+    (step : Instruction text domain s v w caller pc m site start owner program count 0x19a00 bytes
       work calls cur fs b (0x15::sel::bs))
-    (code : ControlCode text bytes 0x19890 site start l policy take reader)
+    (code : ControlCode text bytes 0x19a00 site start l policy take reader)
     (move : MoveCode text start byte policy)
     (linked : PolicyOp.Move.Linked text bytes policy operand source writer cell)
     (registers : SourceOp.RegisterCode (loadLinked text 0) source)
@@ -114,7 +114,7 @@ theorem Instruction.store {xs : Bytes}
     (space : MoveSpace domain v (caller 11) program.length bytes.length workspace width)
     (arena : ArenaSpace domain v workspace slots width)
     (gap : workspace+workspaceSize slots width ≤ v 2-execStackDepth ∨ v 2+22576 ≤ workspace)
-    (apart : WorkspaceSeparation workspace slots width (caller 11) program.length 0x19890 bytes.length)
+    (apart : WorkspaceSeparation workspace slots width (caller 11) program.length 0x19a00 bytes.length)
     (deep : ∀ f ∈ fs, f.depth < cur.depth)
     (regs : CallRegisters v m workspace width file) (idle : Inactive v m ids)
     (family : b.toNat / 16 = 11) (small : b.toNat % 16 < 15)
@@ -125,7 +125,7 @@ theorem Instruction.store {xs : Bytes}
     if work.remaining.toNat < VM.units xs.length then FailedRange text domain s v caller pc m site owner
     else Link.ThroughMoves text domain (fun back => ∃ z,
       StoreWrites v workspace width z m ∧
-      AtRange text domain back v caller pc site start owner program count 0x19890 bytes
+      AtRange text domain back v caller pc site start owner program count 0x19a00 bytes
         ((cur.afterId program).afterId program) fs frames ids z (bodyCost work (VM.units xs.length)) calls ∧
       CallRegisters v z workspace width (copyFile file b xs) ∧ Inactive v z ids) s := by
   rw [← live.ordinal idle] at value

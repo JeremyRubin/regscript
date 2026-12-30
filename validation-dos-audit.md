@@ -714,7 +714,8 @@ The following work remains before selecting activation parameters.
    indexed hash rounds, and SIGHASH cache misses across positions.
    Compare blocks dominated by 520-byte `REDUCE` with blocks mixing
    reductions, hashes and signature checks at the same effective weight.
-   Test SSE2, NEON and portable builds. Measure witness decoding and
+   Test x86-64 and ARM with compiler vectorization enabled and disabled.
+   Measure witness decoding and
    cold spent-output access for both script systems. Publish results
    for slower supported hardware and multiple worker counts before
    selecting the tariff.

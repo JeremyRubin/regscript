@@ -42,7 +42,7 @@ private theorem RunResult.refilled {result : Option (Nat × ByteArray)}
     exact ⟨k,w,a,transfer kept,val,advanced,remain,small,read,bytes,outside,back⟩
 
 private theorem oneGroup (old : ByteArray)
-    (hit : Link.AtPC Verifier.text domain s fuel (7283+1271) u m)
+    (hit : Link.AtPC Verifier.text domain s fuel (7376+1271) u m)
     (table : CodeTable domain m (u 15) work lookup log)
     {r : Registers} (space : StreamSpace domain r m work base input left n)
     (frame : u 15 = r 18) (target : u 11 = r 10) (ptr : u 13 = r 16+16)
@@ -102,7 +102,7 @@ private theorem appendResult {next : Nat} {middle : ByteArray} {result : Option 
     exact path
 
 theorem groups (old : ByteArray)
-    (hit : Link.AtPC Verifier.text domain s fuel (7283+1271) u m)
+    (hit : Link.AtPC Verifier.text domain s fuel (7376+1271) u m)
     (table : CodeTable domain m (u 15) work lookup log)
     {r : Registers} (space : StreamSpace domain r m work base input left n)
     (frame : u 15 = r 18) (target : u 11 = r 10) (ptr : u 13 = r 16+16)

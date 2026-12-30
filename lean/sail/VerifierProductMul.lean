@@ -9,7 +9,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem product_mul_code : ProductOp.ProductCode code 4720 := by
+theorem product_mul_code : ProductOp.ProductCode code 4813 := by
   exact ⟨fun _ _ => rfl⟩
 
 run_cmd auditExecution (allowPlatform := true)

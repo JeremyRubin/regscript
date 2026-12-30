@@ -20,7 +20,7 @@ def Continue (domain : Nat → Prop) (mode : Mode) (v w : Registers) (a z : RAM)
   if status = 0 then Back domain mode v w a 0 s
   else if x%2 = 0 then ∃ k u,
     Loop w u (nextData data x) (remaining len x) (count-1) ∧
-    Link.AtPC text domain s k (7039+64) u z
+    Link.AtPC text domain s k (7132+64) u z
   else BackAt domain mode v w a z (decide (remaining len x = 0 ∧ pos = v 14)).toNat s
 
 variable {domain : Nat → Prop} {s : Cpu} {m a z : RAM} {mode : Mode}
@@ -43,9 +43,9 @@ private theorem sameSize (pos n : Nat) (small : n ≤ 4000000) (bound : pos ≤ 
 
 private theorem finishBlock (ctx : Context domain mode v w) (frame : Frame v w a z)
     (output : Position w z (v 14) pos) (core : Core w t)
-    (hit : Link.AtPC text domain s fuel (7039+125) t z) :
+    (hit : Link.AtPC text domain s fuel (7132+125) t z) :
     BackAt domain mode v w a z (decide (t 12 = 0 ∧ pos = v 14)).toNat s := by
-  have code : CallsCode (loadLinked text 0) 7039 := zstd_paged_calls
+  have code : CallsCode (loadLinked text 0) 7132 := zstd_paged_calls
   have final := code.final rv t
   by_cases empty : t 12 = 0
   case neg =>
@@ -61,7 +61,7 @@ private theorem finishBlock (ctx : Context domain mode v w) (frame : Frame v w a
   have hold : Fixed w b := by
     unfold b
     repeat first | exact core.toFixed | refine Fixed.update ?_ (by decide)
-  have done : Link.AtPC text domain s (fuel+1+5) (7039+127) b z := by
+  have done : Link.AtPC text domain s (fuel+1+5) (7132+127) b z := by
     apply check.then_segment verifier_image (k := 5) (by decide)
     rw [← Verifier.code,zstd_resident.check,core.out,
       show rv.plus (w 13) 8 = w 13+8 from Nat.mod_eq_of_lt (by omega)]
@@ -85,9 +85,9 @@ private theorem update (op : Alu) (r : Registers) (core : Core w r) :
 private theorem afterSuccess (ctx : Context domain mode v w) (frame : Frame v w a z)
     (span : Span domain data len) (valid : Valid x len count) (small : count ≤ 4000000)
     (chunk : Chunk w t data len count x bound) (output : Position w z (v 14) pos)
-    (status : t 10 ≠ 0) (hit : Link.AtPC text domain s fuel (7039+59) t z) :
+    (status : t 10 ≠ 0) (hit : Link.AtPC text domain s fuel (7132+59) t z) :
     Continue domain mode v w a z data len count x (t 10) pos s := by
-  have code : CallsCode (loadLinked text 0) 7039 := zstd_paged_calls
+  have code : CallsCode (loadLinked text 0) 7132 := zstd_paged_calls
   have := span.fits
   have := valid.2.1
   have := valid.bytes
@@ -122,10 +122,10 @@ theorem resume (ctx : Context domain mode v w) (frame : Frame v w a z)
     (output : u 10 ≠ 0 → Position w z (v 14) pos)
     (hit : Link.AtPC text domain s fuel (resumePC x) u z) :
     Continue domain mode v w a z data len count x (u 10) pos s := by
-  have code : CallsCode (loadLinked text 0) 7039 := zstd_paged_calls
+  have code : CallsCode (loadLinked text 0) 7132 := zstd_paged_calls
   have chunk := nested.toChunk.call (fun i _ => hold i)
   by_cases fail : u 10 = 0
-  · have done : ∃ k, Link.AtPC text domain s k (7039+127) u z := by
+  · have done : ∃ k, Link.AtPC text domain s k (7132+127) u z := by
       unfold resumePC at hit
       split at hit
       · have status := code.status rv u
@@ -138,7 +138,7 @@ theorem resume (ctx : Context domain mode v w) (frame : Frame v w a z)
     obtain ⟨_,back⟩ := done
     rw [Continue,if_pos fail,← fail]
     exact frame.pop ctx chunk.toFixed back
-  have next : Link.AtPC text domain s (fuel+1) (7039+59) u z := by
+  have next : Link.AtPC text domain s (fuel+1) (7132+59) u z := by
     unfold resumePC at hit
     split at hit
     · have status := code.status rv u

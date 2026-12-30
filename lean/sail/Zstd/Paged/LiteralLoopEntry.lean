@@ -51,17 +51,17 @@ theorem Regs.update (r : Regs w t left)
 theorem Regs.keep (r : Regs w t left) (same : Restores t u) : Regs w u left :=
   r.update (fun i ne _ _ quiet => same i ne quiet) ((same 8 (by decide) rfl).trans r.count)
 
-theorem entry (hit : Link.AtPC text domain s fuel 8769 w m)
+theorem entry (hit : Link.AtPC text domain s fuel 8862 w m)
     (stack : Emit.CallStack domain w) (h : o.Layout domain) (st : o.Stored (Emit.saved w m))
     (ptr : w 11 = o.ptr) (paged : o.start ≠ 0) (live : w 13 ≠ 0) :
-    ∃ u, Regs w u (w 13) ∧ Link.AtPC text domain s (fuel+30) (8769+41) u (Emit.saved w m) := by
-  have c : Emit.EntryCode code 8769 := zstd_emit_entry
+    ∃ u, Regs w u (w 13) ∧ Link.AtPC text domain s (fuel+30) (8862+41) u (Emit.saved w m) := by
+  have c : Emit.EntryCode code 8862 := zstd_emit_entry
   have first := stack.save hit
   rw [if_neg live] at first
   let r := put (put w 2 (Emit.sp w)) 20 1
   let t := Emit.init rv r o.start
-  change Link.AtPC text domain s (fuel+16) (8769+16) r (Emit.saved w m) at first
-  have second : Link.AtPC text domain s (fuel+22) (8769+22) t (Emit.saved w m) := by
+  change Link.AtPC text domain s (fuel+16) (8862+16) r (Emit.saved w m) at first
+  have second : Link.AtPC text domain s (fuel+22) (8862+22) t (Emit.saved w m) := by
     have := h.recordTop
     apply first.then_segment verifier_image (k := 6) (by decide)
     change Link.Reaches domain (runSegment code _ _ _ _) _ _

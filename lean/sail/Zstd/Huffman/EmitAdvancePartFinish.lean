@@ -14,7 +14,7 @@ variable {domain : Nat → Prop} {u v r w : Registers} {m a : RAM} {s : Cpu}
   {work log base next : Nat} {lookup : Nat → Option Zstd.Code}
   {input old output : ByteArray}
 
-theorem partReject (hit : Link.AtPC Verifier.text domain s fuel (8769+347) v a)
+theorem partReject (hit : Link.AtPC Verifier.text domain s fuel (8862+347) v a)
     (kept : PartKept u v) (outside : PartOutside u m a idx (min (u 8) available)) :
     PartResult domain u m s old idx total segment available left none := by
   refine ⟨_,_,_,?_,rfl,outside,failed hit⟩
@@ -24,7 +24,7 @@ theorem partReject (hit : Link.AtPC Verifier.text domain s fuel (8769+347) v a)
   simp only [put,hi,↓reduceIte,eq]
 
 theorem afterGroup (hit : Link.AtPC Verifier.text domain s fuel
-      (if v 15 = 0 then 8769+336 else 8769+335) v a)
+      (if v 15 = 0 then 8862+336 else 8862+335) v a)
     (cur : Cursor domain a (u 9) idx (total-n) segment (available-n) next)
     (hn : min (u 8) available = n) (small : u 8 < 2^31)
     (apart : u 9+92 ≤ u 10 ∨ u 10+n ≤ u 9)

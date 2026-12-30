@@ -43,12 +43,12 @@ theorem before.outside {i : Nat} (h : SizeInput domain v m body)
   have := h.top
   simp (disch := omega) only [before,store_outside]
 
-private theorem parseSize (hit : Link.AtPC Verifier.text domain s fuel 6912 w (before v m))
+private theorem parseSize (hit : Link.AtPC Verifier.text domain s fuel 7005 w (before v m))
     (h : SizeInput domain v m body) (small : v 2 < 2^64)
-    (link : w 1 = address (6892+10)) (cursor : w 10 = sp v+16) (out : w 11 = sp v+8) :
+    (link : w 1 = address (6985+10)) (cursor : w 10 = sp v+16) (out : w 11 = sp v+8) :
     (∀ i, (i < sp v+8 ∨ sp v+32 ≤ i) → parsed v m body i = before v m i) ∧
       ∃ t, Preserved w t ∧ t 10 = prefixResult (v 10) body ∧
-        Link.AtPC Verifier.text domain s (fuel+81) (6892+10) t (parsed v m body) := by
+        Link.AtPC Verifier.text domain s (fuel+81) (6985+10) t (parsed v m body) := by
   have := h.top
   have := h.fits
   have base : readLE (before v m) 8 (sp v+16) = v 10 := by
@@ -81,12 +81,12 @@ private theorem parseSize (hit : Link.AtPC Verifier.text domain s fuel 6912 w (b
     h.fits (by omega) (by omega) (by omega) record (h.source null) base len backing
   exact ⟨fun i away => same i (by omega) (by omega),result⟩
 
-theorem sizeCall (entry : Ready s v (ptr 6892)) (ram : Covers s m domain)
+theorem sizeCall (entry : Ready s v (ptr 6985)) (ram : Covers s m domain)
     (h : SizeInput domain v m body) :
     (∀ i, (i < sp v+8 ∨ sp v+32 ≤ i) → parsed v m body i = before v m i) ∧
       ∃ t, Untouched v t ∧ t 2 = sp v ∧ t 8 = v 12 ∧ t 10 = prefixResult (v 10) body ∧
-        Link.AtPC Verifier.text domain s 91 (6892+10) t (parsed v m body) := by
-  have code : SizeCode (loadLinked Verifier.text 0) 6892 6912 := zstd_size
+        Link.AtPC Verifier.text domain s 91 (6985+10) t (parsed v m body) := by
+  have code : SizeCode (loadLinked Verifier.text 0) 6985 7005 := zstd_size
   obtain ⟨word,eq,_⟩ := entry.gprs 1
   change word.toNat = v 2 at eq
   have small : v 2 < 2^64 := eq ▸ word.isLt
@@ -96,8 +96,8 @@ theorem sizeCall (entry : Ready s v (ptr 6892)) (ram : Covers s m domain)
     change (v 2+(2^64-48)) % 2^64 = _
     omega
   let w := sizeArgs rv v (sp v)
-  have enter : Link.AtPC Verifier.text domain s 8 (6892+8) w (before v m) := by
-    apply verifier_image.segment (dest := address (6892+8)) (v := w)
+  have enter : Link.AtPC Verifier.text domain s 8 (6985+8) w (before v m) := by
+    apply verifier_image.segment (dest := address (6985+8)) (v := w)
       (after := before v m) (by decide) entry ram
     rw [code.enter,move]
     dsimp only

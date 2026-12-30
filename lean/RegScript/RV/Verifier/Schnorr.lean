@@ -9,7 +9,7 @@ namespace RegScript.RV64.Verifier.Schnorr
 set_option maxRecDepth 65536
 set_option maxHeartbeats 6000000
 
-def policy := 5016
+def policy := 5109
 
 private theorem overwrite (w : Registers) (x y : Nat) :
     put (put w 10 x) 10 y = put w 10 y := by

@@ -9,7 +9,7 @@ open Verifier
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-private theorem policy_byte_fetch : PolicyOp.ByteOp.FetchCode code 5016 3688 := by
+private theorem policy_byte_fetch : PolicyOp.ByteOp.FetchCode code 5109 3688 := by
   constructor
   · intros; rfl
   · constructor <;> intros <;> first | rfl | decide +kernel
@@ -19,7 +19,7 @@ private theorem policy_byte_fetch : PolicyOp.ByteOp.FetchCode code 5016 3688 := 
   · intros; rfl
 
 theorem policy_byte_linked :
-    PolicyOp.ByteOp.Linked text rodata dataAddress 5016 3688 3519 := by
+    PolicyOp.ByteOp.Linked text rodata dataAddress 5109 3688 3519 := by
   refine ⟨policy_byte_fetch, operand_code, ?_⟩
   intro domain m rom kind
   cases kind <;>
