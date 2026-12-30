@@ -901,6 +901,8 @@ theorem marker_eq (k : Nat) :
                 ("r, probe.reader.pos, more", "r, r->pos, more", "page_read_source"),
                 ("return RS_SCAN_COMPLETE;", "return RS_SCAN_SUCCESS;", "scan_decoded_source"))
         check_c(root, env, "Verifier/Source/Batch", "interpreter/verify.c",
+                ("RsPageReads *pages = m->v->pages;", "RsPageReads *pages = NULL;",
+                 "run_deque_main_source"),
                 ("scan ? NULL : &age", "scan ? &age : NULL", "batch_argument_source"),
                 ("memset(d.ages, 0, cursor_bytes)", "memset(d.ages, 1, cursor_bytes)",
                  "run_deque_program_source"),
