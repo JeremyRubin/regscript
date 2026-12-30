@@ -57,7 +57,7 @@ theorem ReadCode.run (code : ReadCode text bytes addr policy operand)
     obtain ⟨i, back, span, clear, kept⟩ := value
     obtain ⟨amount, same, n, u, live, step⟩ := code.amount.success image call (by decide)
       back span clear
-    have inside : 16+16 ≤ 576 := by decide
+    have inside : 16+16 ≤ 592 := by decide
     have changed := read.span stack.top inside same
     have cursor : OperandReader (v 11) p len a bs := initial.skip (k := 1) (by simp)
     exact ⟨_, changed, n, u, i, live, data.keep (fun k lo hi => changed k (by omega) (by omega)),
