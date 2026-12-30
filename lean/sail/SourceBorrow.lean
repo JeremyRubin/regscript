@@ -26,6 +26,17 @@ theorem Borrow.keep (h : Borrow domain m p bs)
   have := (List.getElem?_eq_some_iff.mp read).choose
   exact (read_same _ _ (fun k lo hi => same k (by omega) (by omega))).trans (h.bytes i b read)
 
+theorem Borrow.take (value : Borrow domain m p bs) (len : Nat) :
+    Borrow domain m p (bs.take len) := by
+  have := value.room
+  refine ⟨by rw [List.length_take]; omega,
+    fun i lo hi => value.mapped i lo (by rw [List.length_take] at hi; omega), ?_⟩
+  intro i b found
+  have := (List.getElem?_eq_some_iff.mp found).choose
+  rw [List.length_take] at this
+  rw [List.getElem?_take, if_pos (by omega)] at found
+  exact value.bytes i b found
+
 theorem Borrow.tail (value : Borrow domain m p (b::bs)) :
     Borrow domain m (p+1) bs := by
   have := value.room

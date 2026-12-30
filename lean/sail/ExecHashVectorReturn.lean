@@ -17,17 +17,6 @@ open Verifier WalkBatch.Preflight
 variable {domain : Nat → Prop} {text : List Nat} {v w t : Registers} {s : Cpu} {m a : RAM}
   {pc start writer user n blocks width p : Nat} {reply : Bytes}
 
-theorem SourceOp.Borrow.take (value : SourceOp.Borrow domain m p reply) (len : Nat) :
-    SourceOp.Borrow domain m p (reply.take len) := by
-  have := value.room
-  refine ⟨by rw [List.length_take]; omega,
-    fun i lo hi => value.mapped i lo (by rw [List.length_take] at hi; omega), ?_⟩
-  intro i b found
-  have := (List.getElem?_eq_some_iff.mp found).choose
-  rw [List.length_take] at this
-  rw [List.getElem?_take, if_pos (by omega)] at found
-  exact value.bytes i b found
-
 namespace HashOp
 
 theorem VectorCallCode.result (code : VectorCallCode (loadLinked text 0) start writer)
