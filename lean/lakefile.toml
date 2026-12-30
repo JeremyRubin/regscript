@@ -104,9 +104,9 @@ path = "../interpreter/extensions.c"
 
 [[lean_lib]]
 name = "RegScriptExtensionSource"
-roots = ["RegScript.Extensions.Source"]
+roots = ["RegScript.Extensions.Source", "RegScript.Extensions.BankSource"]
 needs = ["verifierC", "scanHeader", "packedHeader", "vmInternalHeader", "vmPublicHeader",
-  "policyHeader", "extensionC"]
+  "policyHeader", "policyC", "extensionC"]
 
 [[lean_lib]]
 name = "RegScriptHostStatus"
