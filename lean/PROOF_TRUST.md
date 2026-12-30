@@ -38,6 +38,25 @@ For memory safety, start with [discarded loads](#can-a-discarded-load-still-faul
 [placement independence](#does-changing-addresses-change-the-result)
 and [remaining failure modes](#what-could-still-slip-through).
 
+## Host status
+
+The [public adapter](../interpreter/host.c) distinguishes
+`RS_INVALID` (0), `RS_VALID` (1) and `RS_HOST_ERROR` (2).
+[HostStatus](RegScript/CSource/HostStatus.lean) checks the Clang trees
+for all six callbacks and the guard for missing required services.
+Authentication, signature message construction and explicit-domain
+validation can reject the input. The other three callbacks report
+completion. A successful Schnorr service can write a negative verdict
+through its output pointer.
+
+`verdict_step` and `completed_step` evaluate the two imported status
+helpers. `classify` proves that any reported service failure or nonzero
+workspace error overrides either kernel result. This holds for every
+sequence of callback replies. The proof starts from those replies, the
+kernel verdict and workspace status. It assumes correct callback
+implementations, valid pointers and storage, and checks selected
+guards in `rs_verify_spend`. It does not verify the whole host adapter.
+
 ## Generated readers
 
 [`ReaderPrograms.lean`](RegScript/ReaderPrograms.lean) defines a counted

@@ -6,6 +6,7 @@ import RegScript.ReleaseDigitFields
 import RegScript.ReleaseEqualFields
 import RegScript.Packed
 import RegScript.CSource.Clang.Release
+import RegScript.CSource.HostStatus
 import RegScript.CSource.Value.ConstantTags
 import RegScript.CSource.Walk.ProgramReader
 import RegScript.BaseModeProof

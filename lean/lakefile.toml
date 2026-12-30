@@ -8,6 +8,10 @@ name = "verifierC"
 path = "../interpreter/verify.c"
 
 [[input_file]]
+name = "hostC"
+path = "../interpreter/host.c"
+
+[[input_file]]
 name = "vmMemoryC"
 path = "../interpreter/memory.c"
 
@@ -81,6 +85,11 @@ path = "../interpreter/widerepeat.h"
 
 [[lean_lib]]
 name = "RegScript"
+
+[[lean_lib]]
+name = "RegScriptHostStatus"
+roots = ["RegScript.CSource.HostStatus"]
+needs = ["hostC", "vmInternalHeader", "vmPublicHeader"]
 
 [[lean_lib]]
 name = "RegScriptReleaseSource"
