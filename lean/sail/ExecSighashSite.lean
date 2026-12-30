@@ -63,8 +63,8 @@ structure Located (domain : Nat → Prop) (v w : Registers) (pc : Nat) (m : RAM)
 theorem CacheCode.positioned (code : CacheCode (loadLinked text 0) start)
     (image : Link.Image text)
     (hit : if operand &&& 0x40 == 0 then
-        w 12 = 2^64-1 ∧ Link.AtPC text domain s fuel (start+404) w m
-      else Link.AtPC text domain s fuel (start+398) w m)
+        w 12 = 2^64-1 ∧ Link.AtPC text domain s fuel (start+423) w m
+      else Link.AtPC text domain s fuel (start+417) w m)
     (frame : ByteCaller domain v w pc m)
     (byte : w 14 = flag.toNat) (index : w 19 = (VM.CCrypto.sighashSlot flag).toNat)
     (reader : Mapped domain 24 (v 11)) (readerRoom : v 11+24 ≤ 2^64)
@@ -73,7 +73,7 @@ theorem CacheCode.positioned (code : CacheCode (loadLinked text 0) start)
     (origin : readLE m 8 (v 10+72) = program)
     (current : data+pos = program+offset+2) :
     ∃ u n, Located domain v u pc m (VM.codePosition offset operand).toUInt32 flag ∧
-      Link.AtPC text domain s n (start+404) u m := by
+      Link.AtPC text domain s n (start+423) u m := by
   unfold VM.codePosition
   split <;> rename_i mode
   · rw [if_pos mode] at hit
@@ -97,16 +97,16 @@ theorem CacheCode.positioned (code : CacheCode (loadLinked text 0) start)
     (.tail _ _ _ _)
 
 theorem CacheCode.select (code : CacheCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+404) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+423) w m)
     (live : Located domain v w pc m site flag)
     (old : SighashCache domain v m c) (above : v 2 ≤ v 10)
     (mapped : Mapped domain 352 (v 10)) (room : v 10+352 ≤ 2^64) :
     let a := SighashCache.selectRAM v m c site
     ∃ u n, Located domain v u pc a site flag ∧ u 10 = (c.atSite site).mask.toNat ∧
-      Link.AtPC text domain s n (start+411) u a := by
+      Link.AtPC text domain s n (start+430) u a := by
   let r := put w 10 (rv.signed 32 c.site.toNat)
   have test : Link.AtPC text domain s (fuel+2)
-      (if rv.signed 32 c.site.toNat ≠ rv.signed 32 site.toNat then start+408 else start+406)
+      (if rv.signed 32 c.site.toNat ≠ rv.signed 32 site.toNat then start+427 else start+425)
       r m := by
     apply hit.then_segment image (by decide)
     rw [code.compare, live.machine,

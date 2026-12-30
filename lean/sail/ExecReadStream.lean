@@ -21,23 +21,23 @@ variable {domain : Nat → Prop} {s : Cpu} {v w : Registers} {m : RAM}
 
 private theorem output (code : ReadStream (loadLinked text 0) start take)
     (image : Link.Image text) (writerCode : DigitsWrite (loadLinked text 0) start writer)
-    (hit : Link.AtPC text domain s fuel (start+151) w m)
+    (hit : Link.AtPC text domain s fuel (start+182) w m)
     (active : ByteCaller domain v w pc m) (mapped : Mapped domain 1648 (base v))
-    (pointer : readLE m 8 (base v+536) = p) (size : readLE m 8 (base v+544) = stream.length)
+    (pointer : readLE m 8 (base v+528) = p) (size : readLE m 8 (base v+536) = stream.length)
     (value : SourceOp.Borrow domain m p stream) :
-    ∃ u, Write text domain s v u pc writer (start+423) m p stream := by
+    ∃ u, Write text domain s v u pc writer (start+688) m p stream := by
   have := active.stack.top
   have := active.stack.fits 2
-  have next : Link.AtPC text domain s (fuel+3) (start+419) (put (put w 12 p) 13 stream.length) m := by
+  have next : Link.AtPC text domain s (fuel+3) (start+684) (put (put w 12 p) 13 stream.length) m := by
     apply hit.then_segment image (by decide)
     rw [code.span, active.sp,
-      show rv.plus (base v) 536 = base v+536 from Nat.mod_eq_of_lt (by omega),
-      show rv.plus (base v) 544 = base v+544 from Nat.mod_eq_of_lt (by omega)]
+      show rv.plus (base v) 528 = base v+528 from Nat.mod_eq_of_lt (by omega),
+      show rv.plus (base v) 536 = base v+536 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun i lo hi => mapped i (by omega) (by omega)) pointer ?_
     exact Link.Reaches.load (fun i lo hi => mapped i (by omega) (by omega)) size
       (Link.Reaches.tail _ _ _ _)
   exact writerCode.prepare image next
-    ((active.temp 12 p (by decide)).temp 13 stream.length (by decide)) rfl rfl value
+    ((active.temp 12 p (by decide)).temp 13 stream.length (by decide)).writer rfl rfl value
 
 private theorem borrowedPrefix (payload : SourceOp.Borrow domain m (p+pos) stream)
     (away : ∀ i, p+pos ≤ i → i < p+pos+stream.length →
@@ -62,9 +62,9 @@ private theorem borrowedPrefix (payload : SourceOp.Borrow domain m (p+pos) strea
 theorem run (code : ReadStream (loadLinked text 0) start take)
     (layout : Layout (loadLinked text 0) start) (leaf : Link.Leaf text take rsTakeBytes)
     (writerCode : DigitsWrite (loadLinked text 0) start writer)
-    (hit : Link.AtPC text domain s fuel (start+144) w m)
+    (hit : Link.AtPC text domain s fuel (start+175) w m)
     (active : ByteCaller domain v w pc m) (zero : w 10 = 0)
-    (sizeByte : readLE m 1 (base v+16) = n.toNat) (mapped : Mapped domain 1648 (base v))
+    (sizeByte : readLE m 1 (base v+8) = n.toNat) (mapped : Mapped domain 1648 (base v))
     (header : Mapped domain 24 (v 10+40)) (room : v 10+352 ≤ 2^64) (above : v 2 ≤ v 10)
     (pointer : readLE m 8 (v 10+40) = p)
     (length : readLE m 8 (v 10+48) = pos+stream.length) (idx : readLE m 8 (v 10+56) = pos)
@@ -72,7 +72,7 @@ theorem run (code : ReadStream (loadLinked text 0) start take)
     (away : ∀ i, p+pos ≤ i → i < p+pos+stream.length →
       (i < base v ∨ v 2 ≤ i) ∧ (i < v 10 ∨ v 10+352 ≤ i)) :
     if n.toNat = 0 ∨ stream.length < n.toNat then PolicyOp.Answer text domain s v pc m false
-    else ∃ u, Write text domain s v u pc writer (start+423)
+    else ∃ u, Write text domain s v u pc writer (start+688)
       (after v m p pos n.toNat stream.length) (p+pos) (stream.take n.toNat) := by
   have image := leaf.toImage
   have first := code.test image hit active mapped sizeByte
@@ -91,7 +91,7 @@ theorem run (code : ReadStream (loadLinked text 0) start take)
     rw [if_neg (by omega)]
     have := active.stack.top
     have valid : pos+stream.length < 2^64 := length ▸ read_fits m 8 _
-    have fields := Take.span (rd := v 10+40) (dst := base v+536) m p valid fits (by omega)
+    have fields := Take.span (rd := v 10+40) (dst := base v+528) m p valid fits (by omega)
       (Or.inl (by omega))
     have nonzero : p ≠ 0 := nonnull (by intro eq; rw [eq, List.length_nil] at fits; omega)
     have := payload.room

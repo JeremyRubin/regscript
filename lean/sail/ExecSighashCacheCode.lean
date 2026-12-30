@@ -30,46 +30,46 @@ def request (op : Alu) (w : Registers) (user start : Nat) :=
   let t := put (put w 10 user) 11 (op.left (w 19) 5)
   let t := put t 11 (op.plus (w 8) (t 11))
   let t := put t 13 (op.plus (t 11) 93)
-  put (put t 11 (op.mask (w 14) 255)) 1 (address (start+442))
+  put (put t 11 (op.mask (w 14) 255)) 1 (address (start+448))
 
 structure CacheCode (code : List Insn) (start : Nat) : Prop where
-  position : ∀ op w, runSegment code op 6 (start+398) w =
+  position : ∀ op w, runSegment code op 6 (start+417) w =
     .read 8 (op.plus (w 18) 0) fun data =>
     .read 8 (op.plus (w 18) 16) fun pos =>
     .read 8 (op.plus (w 8) 72) fun program =>
-      .tail (address (start+404)) (atPosition op w data pos program)
-  compare : ∀ op w, runSegment code op 2 (start+404) w =
+      .tail (address (start+423)) (atPosition op w data pos program)
+  compare : ∀ op w, runSegment code op 2 (start+423) w =
     .read 4 (op.plus (w 8) 88) fun site =>
       let t := put w 10 (op.signed 32 site)
-      if t 10 ≠ w 12 then .tail (address (start+408)) t else .tail (address (start+406)) t
-  matchesSite : ∀ op w, runSegment code op 2 (start+406) w =
+      if t 10 ≠ w 12 then .tail (address (start+427)) t else .tail (address (start+425)) t
+  matchesSite : ∀ op w, runSegment code op 2 (start+425) w =
     .read 1 (op.plus (w 8) 92) fun mask =>
-      .tail (address (start+411)) (put w 10 mask)
-  reset : ∀ op w, runSegment code op 3 (start+408) w =
+      .tail (address (start+430)) (put w 10 mask)
+  reset : ∀ op w, runSegment code op 3 (start+427) w =
     (.write 4 (op.plus (w 8) 88) (op.low (w 12)) <|
     .write 1 (op.plus (w 8) 92) (op.byte 0) <|
-      .tail (address (start+411)) (put w 10 (op.plus 0 0)))
-  lookup : ∀ op w, runSegment code op 4 (start+411) w =
+      .tail (address (start+430)) (put w 10 (op.plus 0 0)))
+  lookup : ∀ op w, runSegment code op 4 (start+430) w =
     let t := tested op w
-    if t 10 = 0 then .tail (address (start+433)) t else .tail (address (start+415)) t
-  writer : ∀ op w, runSegment code op 4 (start+415) w =
-    .tail (address (start+419)) (payload op w)
-  table : ∀ op w, runSegment code op 3 (start+433) w =
+    if t 10 = 0 then .tail (address (start+439)) t else .tail (address (start+434)) t
+  writer : ∀ op w, runSegment code op 5 (start+434) w =
+    .tail (address (start+684)) (payload op w)
+  table : ∀ op w, runSegment code op 3 (start+439) w =
     .read 8 (op.plus (w 8) 8) fun table =>
     .read 8 (op.plus table 32) fun callback =>
       let t := put (put w 10 table) 15 callback
-      if callback = 0 then .tail (address (start+334)) t else .tail (address (start+436)) t
-  invokeHost : ∀ op w, runSegment code op 6 (start+436) w =
+      if callback = 0 then .tail (address (start+365)) t else .tail (address (start+442)) t
+  invokeHost : ∀ op w, runSegment code op 6 (start+442) w =
     .read 8 (op.plus (w 10) 0) fun user =>
       dispatch code.length (jalrTarget (w 15) 0) (request op w user start)
         (runSegment code op 0)
-  status : ∀ w, runSegment code rv 1 (start+442) w =
-    if w 10 = 0 then .tail (address (start+423)) w else .tail (address (start+443)) w
-  publish : ∀ op w, runSegment code op 4 (start+443) w =
+  status : ∀ w, runSegment code rv 1 (start+448) w =
+    if w 10 = 0 then .tail (address (start+688)) w else .tail (address (start+449)) w
+  publish : ∀ op w, runSegment code op 4 (start+449) w =
     .read 1 (op.plus (w 8) 92) fun mask =>
       let t := put (put w 10 mask) 10 (op.join mask (w 18))
       .write 1 (op.plus (w 8) 92) (op.byte (t 10)) <|
-        .tail (address (start+415)) t
+        .tail (address (start+434)) t
 
 end
 

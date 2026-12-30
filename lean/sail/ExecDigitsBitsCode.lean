@@ -42,19 +42,19 @@ end DigitsBits
 
 open DigitsBits in
 structure DigitsBits (code : List Insn) (start : Nat) : Prop where
-  read : ∀ op w, runSegment code op 6 (start+320) w =
+  read : ∀ op w, runSegment code op 6 (start+351) w =
     .read 1 (op.plus (atByte op w 7) 0) fun val =>
       let t := loaded op w val
-      if t 28 < w 11 then .tail (address (start+308)) t else .tail (address (start+326)) t
-  one : ∀ op w, runSegment code op 3 (start+326) w =
-    .tail (address (start+314)) (single op w)
-  two : ∀ op w, runSegment code op 6 (start+308) w =
+      if t 28 < w 11 then .tail (address (start+339)) t else .tail (address (start+357)) t
+  one : ∀ op w, runSegment code op 3 (start+357) w =
+    .tail (address (start+345)) (single op w)
+  two : ∀ op w, runSegment code op 6 (start+339) w =
     .read 1 (op.plus (w 7) 1) fun val =>
-      .tail (address (start+314)) (spanning op w val)
-  store : ∀ op w, runSegment code op 6 (start+314) w =
+      .tail (address (start+345)) (spanning op w val)
+  store : ∀ op w, runSegment code op 6 (start+345) w =
     .write 1 (op.plus (w 14) 0) (op.byte (op.mask (w 6) (w 16))) (
       let t := advance op w
-      if t 14 = w 15 then .tail (address (start+489)) t else .tail (address (start+320)) t)
+      if t 14 = w 15 then .tail (address (start+683)) t else .tail (address (start+351)) t)
 
 namespace DigitsBits
 
@@ -68,8 +68,8 @@ structure Cursor (domain : Nat → Prop) (v w : Registers) (pc : Nat) (m : RAM)
   size : w 11 = width
   src : w 12 = ptr
   length : w 13 = count
-  dst : w 14 = base v+536 + i
-  limit : w 15 = base v+536+count
+  dst : w 14 = base v+528 + i
+  limit : w 15 = base v+528+count
   mask : w 16 = 2^width-1
   eight : w 17 = 8
 

@@ -22,26 +22,26 @@ open VM.CCrypto
 /-- The only post-debit writes are the optional register span. -/
 def FlagResult (text : List Nat) (domain : Nat → Prop) (s : Cpu)
     (v : Registers) (pc start : Nat) (a : RAM) (operand : UInt8) (resolved : Option UInt8) :=
-  let reject := ∃ z : RAM, (∀ i, i < base v+536 ∨ base v+552 ≤ i → z i = a i) ∧
+  let reject := ∃ z : RAM, (∀ i, i < base v+528 ∨ base v+544 ≤ i → z i = a i) ∧
     PolicyOp.Answer text domain s v pc z false
   match resolved with
   | none => reject
   | some flag =>
     if (sighashSlot flag).toNat < 7 then
-      ∃ u n, ∃ z : RAM, (∀ i, i < base v+536 ∨ base v+552 ≤ i → z i = a i) ∧
+      ∃ u n, ∃ z : RAM, (∀ i, i < base v+528 ∨ base v+544 ≤ i → z i = a i) ∧
         ByteCaller domain v u pc z ∧ u 14 = flag.toNat ∧ u 19 = (sighashSlot flag).toNat ∧
         (if operand &&& 0x40 == 0 then
-          u 12 = 2^64-1 ∧ Link.AtPC text domain s n (start+404) u z
-        else Link.AtPC text domain s n (start+398) u z)
+          u 12 = 2^64-1 ∧ Link.AtPC text domain s n (start+423) u z
+        else Link.AtPC text domain s n (start+417) u z)
     else reject
 
 private theorem FlagCode.validate (code : FlagCode (loadLinked text 0) start source)
     (bytes : ByteCode (loadLinked text 0) start byte)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+124) w m) (active : ByteCaller domain v w pc m)
-    (value : w 14 = flag.toNat) (mapped : Mapped domain 1 (base v+16))
-    (slot : readLE a 1 (base v+16) = operand.toNat)
-    (same : ∀ i, i < base v+536 ∨ base v+552 ≤ i → m i = a i) :
+    (hit : Link.AtPC text domain s fuel (start+155) w m) (active : ByteCaller domain v w pc m)
+    (value : w 14 = flag.toNat) (mapped : Mapped domain 1 (base v+8))
+    (slot : readLE a 1 (base v+8) = operand.toNat)
+    (same : ∀ i, i < base v+528 ∨ base v+544 ≤ i → m i = a i) :
     FlagResult text domain s v pc start a operand (some flag) := by
   have valid := code.index bytes layout image hit active value
   unfold FlagResult
@@ -49,7 +49,7 @@ private theorem FlagCode.validate (code : FlagCode (loadLinked text 0) start sou
   split at valid <;> rename_i ok
   · rw [if_pos ok]
     obtain ⟨_,_,ready,raw,index,next⟩ := valid
-    have input := (read_same 1 (base v+16) (fun i lo hi => same i (by omega))).trans slot
+    have input := (read_same 1 (base v+8) (fun i lo hi => same i (by omega))).trans slot
     obtain ⟨u,n,result⟩ := code.route image next ready raw index input mapped
     exact ⟨u,n,m,same,result⟩
   rw [if_neg ok]
@@ -58,15 +58,15 @@ private theorem FlagCode.validate (code : FlagCode (loadLinked text 0) start sou
 theorem FlagCode.resolve (code : FlagCode (loadLinked text 0) start source)
     (bytes : ByteCode (loadLinked text 0) start byte)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+100) w m) (active : ByteCaller domain v w pc m)
-    (field : readLE m 1 (base v+16) = operand.toNat)
-    (mapped : Mapped domain 1 (base v+16)) (table : Mapped domain 16 (base v+536))
+    (hit : Link.AtPC text domain s fuel (start+131) w m) (active : ByteCaller domain v w pc m)
+    (field : readLE m 1 (base v+8) = operand.toNat)
+    (mapped : Mapped domain 1 (base v+8)) (table : Mapped domain 16 (base v+528))
     (data : PolicyOp.VerifyMachine domain v m work)
     (lookup : 25 ≤ work.remaining.toNat →
       let a := receipt v m (bodyCost work 25)
-      ∀ u n (r : Register), ByteCaller domain v u pc a → u 10 = v 10 → u 12 = base v+536 →
-        SourceOp.Args u (start+118) r.val.toUInt8 → Link.AtPC text domain s n source u a →
-        ∃ ptr, SourceOp.Back text domain s u (start+118) 1 (SourceOp.output u ptr (file r).length a) ∧
+      ∀ u n (r : Register), ByteCaller domain v u pc a → u 10 = v 10 → u 12 = base v+528 →
+        SourceOp.Args u (start+149) r.val.toUInt8 → Link.AtPC text domain s n source u a →
+        ∃ ptr, SourceOp.Back text domain s u (start+149) 1 (SourceOp.output u ptr (file r).length a) ∧
           SourceOp.Borrow domain (SourceOp.output u ptr (file r).length a) ptr (file r)) :
     if 25 ≤ work.remaining.toNat then
       FlagResult text domain s v pc start (receipt v m (bodyCost work 25)) operand
@@ -82,7 +82,7 @@ theorem FlagCode.resolve (code : FlagCode (loadLinked text 0) start source)
   obtain ⟨_,_,live,raw,number,next⟩ := paid
   have := active.stack.top
   have := data.above
-  have slot : readLE a 1 (base v+16) = operand.toNat :=
+  have slot : readLE a 1 (base v+8) = operand.toNat :=
     (read_same _ _ (fun i lo hi => receipt_outside _ _ _ _ (by omega))).trans field
   let src := operand &&& 0xbf
   by_cases reg : 16 ≤ src.toNat ∧ src.toNat < 31
@@ -110,7 +110,7 @@ theorem FlagCode.resolve (code : FlagCode (loadLinked text 0) start source)
     code.invoke (r := r) image next live data.room (number reg)
   obtain ⟨ptr,answer,value⟩ := lookup enough u n r ready machine out abi call
   let z := SourceOp.output u ptr (file r).length a
-  have same (i : Nat) (away : i < base v+536 ∨ base v+552 ≤ i) : z i = a i :=
+  have same (i : Nat) (away : i < base v+528 ∨ base v+544 ≤ i) : z i = a i :=
     SourceOp.output.keep (by omega)
   have result := code.returned bytes layout image ready table out answer value
   dsimp only at result
