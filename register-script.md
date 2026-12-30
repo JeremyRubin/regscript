@@ -2155,7 +2155,9 @@ be repeated at both checks.
 
 This proposal gives an unassigned P2MR leaf version additional validation
 rules. P2MR validators that implement BIP 360 alone accept authenticated
-future leaf versions. Enforcing the new rules requires a soft fork.
+future leaf versions. Register Script can activate with BIP 360 or
+later by soft fork. Raw programs work without the compression proposal.
+
 The example version and tariff are proposed parameters. Activation and a
 final assignment require separate coordination. The curve instructions, the
 per-input allowances and 64-bit numeric rules are part of the

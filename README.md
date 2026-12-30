@@ -83,12 +83,21 @@ size table below uses paths with one sibling hash (depth one).
 [BIP 360 depth-zero change](https://github.com/bitcoin/bips/pull/2388) ·
 [Delegation vector](scoped-authorization-delegation.md#test-vectors)
 
-The separate BIP 360 compression proposal tries the raw commitment
-first. Tapscript must authenticate raw. Unassigned versions retain
-compression for future upgrades. Compact Zstd uses the entire decoded prefix for matches through
-128 KiB. Larger programs use a 16 KiB match window and a schedule for
-64 slots of 2 KiB each. Register Script
-checks [execution reads](register-script.md#execution-page-reads) and uses the
+Register Script and [delegation](scoped-authorization-delegation.md#backward-compatibility)
+can activate after BIP 360. A delegating output must opt in at funding.
+An existing P2MR output can serve as its authorization source.
+
+[Compression before leaf dispatch](p2mr-program-compression.md#backward-compatibility)
+changes P2MR authentication and must activate with BIP 360 if adopted.
+A separate [opt-in hash leaf](p2mr-program-compression.md#opt-in-hash-leaf)
+could add compression later.
+
+The common authentication rule tries the raw commitment first.
+Tapscript must authenticate raw. Unassigned versions retain compression
+for future upgrades. Compact Zstd uses the entire decoded prefix for
+matches through 128 KiB. Larger programs use a 16 KiB match window and
+a schedule for 64 slots of 2 KiB each. Register Script checks
+[execution reads](register-script.md#execution-page-reads) and uses the
 physical witness size for its default allowance. Each input spends only
 its own ticks. A declaration above the default adds the difference to
 [effective block weight](register-script.md#work-accounting).

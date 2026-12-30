@@ -580,9 +580,12 @@ Raw P2MR spends retain their leaf commitment and execution rules under
 the common encoding rule. Once literal-leaf authentication is active,
 accepting a witness that opens the committed root only after
 decompression expands consensus validity. Co-deployment with BIP 360
-is therefore required for the common encoding rule.
+is therefore required for the common encoding rule. Register Script
+can activate later because the common rule already authenticates
+compressed programs for unassigned versions.
 
-The separate hash leaf uses ordinary BIP 360 Merkle authentication.
+The separate [opt-in hash leaf](#opt-in-hash-leaf) uses ordinary
+BIP 360 Merkle authentication.
 Assigning its execution rules to an unused leaf version can be
 activated as a subsequent soft fork. Wallets must wait for those rules
 to activate before funding a leaf of that version. `V_PROGRAM_HASH`
