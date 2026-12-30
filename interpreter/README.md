@@ -1,14 +1,13 @@
 # Register Script in C11
 
-To verify a P2MR input, pass its witness and an `RsVerifier` that supplies
+To verify a P2MR input, pass its witness and an `RsHost` that supplies
 transaction and cryptographic services. The interpreter checks the
-commitment, scans and runs the program, and returns the result and work
-counts. For inputs that share a budget, reserve the transaction’s work
-before calling the pooled verifier. The core builds with the C standard
+commitment, scans and runs the program under its own allowance, and
+returns a status and work counts. The core builds with the C standard
 library and accepts control paths at depths 0 through 128.
 [Public API](register_script.h) · [Register Script BIP](../register-script.md)
 
-The six core translation units and their local includes use
+The interpreter translation units and their local includes use
 [functions generated from Lean](../lean/README.md#generating-the-verifier-and-compact-decoder).
 Edit the corresponding programs before changing a marked region.
 The [proof review guide](../lean/PROOF_TRUST.md#resident-verifier)
@@ -123,7 +122,12 @@ per-input verifier as follows. The `app_` functions and `input` object
 belong to the host.
 
 ```c
-RsVerifier verifier = {
+static RsStatus app_domain(void *user, RsSpan descriptor)
+{
+    return rs_native_domain(user, descriptor) ? RS_VALID : RS_INVALID;
+}
+
+RsHost verifier = {
     .user = &input,
     .version = input.tx_version,
     .lock_time = input.tx_lock_time,
@@ -132,43 +136,48 @@ RsVerifier verifier = {
     .sighash = app_tapsighash,
     .digest = rs_openssl_digest,
     .chain = rs_openssl_chain,
-    .domain = rs_native_domain,
+    .domain = app_domain,
     .schnorr = rs_native_schnorr,
 };
 RsResult counters;
-bool valid = rs_verify(workspace, &verifier, witness, item_count, &counters);
-RsWorkspaceError storage_error = rs_workspace_error(workspace);
+RsStatus status = rs_verify_spend(workspace, &verifier, witness, item_count,
+                                  NULL, &counters);
 ```
 
-`rs_verify` runs a raw single-input transaction with its declared or
-default budget. Use the pooled API to validate a block.
+Compare `status` explicitly. Only `RS_VALID` accepts the spend. Only
+`RS_INVALID` establishes a consensus failure. `RS_HOST_ERROR` leaves the
+spend unverified, including when a callback fails, a required service
+is absent, or the workspace cannot complete cleanup. Propagate that
+failure to the node's operational error handler. The optional counters
+are cleared on both failure paths. `rs_workspace_error` gives additional
+detail for storage, integrity and allocation failures.
 
-1. Start the block with `RS_BLOCK_COMPUTE_LIMIT` (4,000,000 CU).
-2. For each transaction, check the program commitments. Try the bytes
-   from the witness first. Reject a raw miss for Tapscript (`0xc0`).
-   For other leaf versions, including unassigned ones, on a miss the host
-   can decode a tagged `0x04` item with compact Zstd and check the decoded
-   bytes. Call `z16_size` on the body after the selector and enforce the
-   16× expansion bound against the serialized input witness before
-   providing output storage.
-3. Call `rs_reserve_transaction` once with the serialized witness size
-   of each input. Supply the decoded program for each `0xda` input and a
-   null program for the others. The other inputs contribute the default
-   if the transaction contains any `0xda` input. If reservation fails,
-   both output balances retain their original values.
-4. A successful reservation deducts CU from the block and returns a
-   transaction balance in ticks, at four ticks per CU. Pass that balance
-   by address to `rs_verify_pooled` for each participating input. The
-   callback sees the authenticated decoded program. Pass the transmitted
-   item’s payload length separately, excluding its CompactSize prefix.
+1. Compute the physical block weight, including all witnesses. Retain
+   the ordinary signature-operation checks.
+2. Check each program commitment against the bytes on the wire first.
+   Reject a raw miss for Tapscript (`0xc0`). For other versions a miss
+   permits a tagged `0x04` compact Zstd item. Read `z16_size` after the
+   selector and enforce the 16× expansion bound against the serialized
+   witness before allocating output. Authenticate the decoded bytes.
+3. For every authenticated `0xda` input call
+   `rs_input_cost(witness_bytes, decoded_program, &cost)`. Include all
+   CompactSize prefixes, control and annex in the witness size. Add
+   `cost.extra_weight` to the running weight using checked arithmetic.
+   Reject a total over 4,000,000 WU before running scripts. Other inputs
+   supply no ticks. The [Python host](../demo/register_validation.py)
+   equivalently charges each participating input's base and excess
+   together after accounting for everything else.
+4. Call `rs_verify_spend` for each such input. Supply the original wire
+   witness. For compact inputs replace the example's `NULL` with a
+   pointer to the authenticated decoded span. The verifier derives a
+   private meter from the same header and physical length. Unused ticks
+   expire when that input returns.
 
-The C VM takes a resident program. Through 128 KiB, `z16_decode` can
-supply that span directly. For larger compressed items, the host must
-also enforce the [execution read rules](../register-script.md#execution-page-reads).
-A successful `z16_decode_p2` checks the decoder's match reads. Even
-with the entire decoded program in memory, a routine can later read
-a page that the schedule has already evicted. The pooled C call alone
-cannot detect that violation.
+Through 128 KiB, `z16_decode` can supply the program span directly. For
+larger compact items, use `z16_decode_p2` to check match reads and retain
+the decoded program. The verifier checks [execution reads](../register-script.md#execution-page-reads)
+against the schedule in the original item, including calls back into
+earlier pages. Having resident bytes does not permit a read after eviction.
 
 Budget for the encoded input, a separate `Z16Workspace` and the output.
 For P2 the decoder needs 64 contiguous 2 KiB slots in addition to the
@@ -180,16 +189,12 @@ callback and discard tentative results on failure. The encoder's
 
 The [resource limits](../p2mr-program-compression.md#resource-limits)
 apply during validation. A relay may additionally require compression
-to save bytes. Recompute the physical size and default contribution
-for the selected presentation before checking the transaction budget.
+to save bytes. Recompute the physical size and default allowance
+for the selected presentation and recheck effective weight.
 [Wire format](../p2mr-program-compression.md) · [Decoder API](../p2mr-program-compression/z16.h) ·
 [Reference page checks](../demo/register_validation.py)
 
-A false return zeros the transaction balance. Before reporting an
-invalid spend, check `rs_workspace_error` and the host's own diagnostics.
-An allocation, storage or host failure leaves the spend unverified.
-Successful inputs share the available ticks in any order.
-Unused ticks expire with the transaction. [Compute limits and charges](../register-script.md#work-accounting)
+[Compute limits and charges](../register-script.md#work-accounting)
 
 The two transaction callbacks have distinct responsibilities.
 
@@ -206,15 +211,18 @@ The two transaction callbacks have distinct responsibilities.
   The host also supplies the unsigned transaction
   version, lock time and current input sequence for the four timelock modes.
 
-Set the remaining callbacks to the host’s cryptographic operations. An
-instruction fails if it needs a callback the host omitted. The
-`digest` callback writes the 32-byte SHA256 of the concatenated spans. An omitted
-`chain` callback selects the digest-based fallback. When Schnorr
-verification runs successfully and finds an invalid signature, the
-callback returns success with `*valid = false`. The program can inspect
-that value. An unsuccessful callback ends execution immediately. The
-API reports whether the spend passed. If the host needs to distinguish
-an outage from a rejected spend, it records its operational error separately.
+Only `chain` is optional. The verifier requires the full service table
+even for programs that reach SUCCESS without using those services. `authenticate`, `sighash`
+and `domain` report `RS_INVALID` for a completed negative check and
+`RS_HOST_ERROR` for an operational failure. The example's domain
+predicate is deterministic and uses fixed-capacity storage.
+
+`digest` writes the 32-byte SHA256 of the concatenated spans. Omitting
+`chain` selects the digest-based fallback. A false return from `digest`,
+`chain` or `schnorr` always signals host failure. A completed Schnorr
+check returns true and writes either mathematical verdict to `*valid`.
+The instruction compares that verdict with its required expectation.
+An outage cannot satisfy a negative check.
 
 The [legacy hash proposal](../register-script-legacy-hashes.md) assigns
 RIPEMD160 and SHA1 to markers in `0xda` by a later soft fork. It composes

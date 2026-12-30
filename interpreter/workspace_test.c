@@ -1,6 +1,7 @@
 #include "hash_cells.h"
 #include "register_script.h"
 
+#include "internal.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

@@ -4,6 +4,45 @@
 #include "register_script.h"
 #include <string.h>
 
+/* Generated kernels use a boolean stop signal. The public host adapter
+ * classifies failures and derives the per-input meter before entry. */
+typedef struct RsPageReads RsPageReads;
+
+typedef struct {
+    void *user;
+    uint32_t version, lock_time, sequence;
+
+    /* Required. Authenticate this exact program/control against the spent
+     * P2MR output and bind the sighash context to this leaf and annex. */
+    bool (*authenticate)(void *, RsSpan program, RsSpan control, RsSpan annex);
+    bool (*sighash)(void *, uint8_t flag, uint32_t site, uint8_t out[32]);
+
+    /* SHA256 of the concatenated segments. Write all 32 bytes. */
+    bool (*digest)(void *, const RsSpan *, size_t count, uint8_t *out);
+    /* Optional acceleration for [start,end). Write state.len result bytes.
+     * With no callback, CHAIN uses digest for each round. */
+    bool (*chain)(void *, const RsSpan *prefix, size_t count, RsSpan state,
+                  unsigned start, unsigned end, unsigned counter_width, uint8_t *out);
+
+    /* Validate the explicit descriptor under LOADCURVE's rules. */
+    bool (*domain)(void *, RsSpan descriptor);
+    /* Return true and set *valid for either mathematical result. */
+    bool (*schnorr)(void *, const RsCurve *, RsSpan pk, RsSpan sig, RsSpan msg, bool *valid);
+    RsPageReads *pages;
+} RsVerifier;
+
+typedef struct {
+    size_t physical_witness_bytes;
+    const RsSpan *program;
+} RsComputeInput;
+
+bool rs_reserve_transaction(uint32_t *block_remaining_cu, const RsComputeInput *inputs,
+                            size_t count, uint32_t *transaction_ticks);
+
+bool rs_verify(RsWorkspace *, const RsVerifier *, const RsSpan *, size_t, RsResult *);
+bool rs_verify_pooled(RsWorkspace *, const RsVerifier *, const RsSpan *, size_t,
+                      size_t, uint32_t *, RsResult *);
+
 typedef struct RsExternalCells RsExternalCells;
 
 struct RsWorkspace {

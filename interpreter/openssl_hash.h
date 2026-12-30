@@ -7,7 +7,7 @@
 extern "C" {
 #endif
 
-/* RsVerifier.digest and RsVerifier.chain implementations. No user context needed. */
+/* RsHost.digest and RsHost.chain implementations. No user context needed. */
 bool rs_openssl_digest(void *user, const RsSpan *parts,
                        size_t count, uint8_t *out);
 bool rs_openssl_chain(void *user, const RsSpan *prefix, size_t count, RsSpan state,

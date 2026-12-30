@@ -28,7 +28,7 @@ RsWorkspace *workspace = rs_workspace_create_hash_cells(35, &store);
 ```
 
 Check the constructor result before use. Pass the workspace to the
-ordinary `rs_verify` entry point, reuse it across verifications on the
+ordinary `rs_verify_spend` entry point, reuse it across verifications on the
 worker, and release it with `rs_workspace_destroy`. The runner copies
 the callback table. Keep the store context alive until the workspace is
 destroyed. The reserve can range from zero to 1,000. Only named
@@ -45,7 +45,7 @@ determines which representation to read.
 
 A read copies the returned bytes into a trusted buffer. Check their
 length and recompute the digest before the instruction uses them. The
-`RsVerifier.digest` callback must supply trusted SHA-256 for this check.
+`RsHost.digest` callback must supply trusted SHA-256 for this check.
 The store can return arbitrary data. Its callbacks must respect the C
 buffer sizes and lifetimes.
 
@@ -80,12 +80,11 @@ needs a separate allocation. [Core workspace bookkeeping](README.md#memory-bound
 
 ## Errors and testing
 
-If `rs_verify` returns false, check `rs_workspace_error`. Allocation
-failure, backend failure (including missing data or failed cleanup),
-and a wrong nonzero length or SHA256 digest have distinct status from a
-script rejection. A host treating these as local errors should propagate
-them before classifying the spend. The other verifier callbacks continue
-to report their operational failures through the host context.
+`rs_verify_spend` reports `RS_HOST_ERROR` for allocation failure,
+backend failure (including missing data or failed cleanup) and a
+wrong nonzero length or SHA256 digest. Check `rs_workspace_error`
+for the specific storage error. A failed host service also leaves
+the spend unverified. Only `RS_INVALID` indicates script rejection.
 
 The differential runner includes a file-backed adapter. This command
 runs the signed fixtures and the rest of the suite with no reserved bank

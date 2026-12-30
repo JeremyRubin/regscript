@@ -97,6 +97,18 @@ def file_store(directory):
     return CellStore(None, Put(put), Get(get), Clear(clear))
 
 
+StatusAuthenticate = C.CFUNCTYPE(C.c_int, User, Span, Span, Span)
+StatusSighash = C.CFUNCTYPE(C.c_int, User, C.c_uint8, C.c_uint32, Output)
+StatusDomain = C.CFUNCTYPE(C.c_int, User, Span)
+
+
+class HostServices(C.Structure):
+    _fields_ = [("user", User), ("version", C.c_uint32), ("lock_time", C.c_uint32),
+                ("sequence", C.c_uint32), ("authenticate", StatusAuthenticate),
+                ("sighash", StatusSighash), ("domain", StatusDomain),
+                ("digest", Digest), ("chain", Chain), ("schnorr", Schnorr)]
+
+
 class Verifier(C.Structure):
     _fields_ = [("user", User), ("version", C.c_uint32), ("lock_time", C.c_uint32),
                 ("sequence", C.c_uint32), ("authenticate", Authenticate), ("sighash", Sighash),
@@ -135,7 +147,7 @@ class Host:
                 return method(*args)
             except Exception as error:
                 self.error = error
-                return False
+                return 2 if prototype in (StatusAuthenticate, StatusSighash, StatusDomain) else False
         return prototype(checked)
 
     def authenticate(self, _, program, control, annex):
@@ -184,6 +196,9 @@ class Differential:
         lib.rs_workspace_error.restype = C.c_int
         lib.rs_verify.argtypes = [C.c_void_p, C.POINTER(Verifier), Parts, C.c_size_t, C.POINTER(Result)]
         lib.rs_verify.restype = C.c_bool
+        lib.rs_verify_spend.argtypes = [C.c_void_p, C.POINTER(HostServices), Parts, C.c_size_t,
+                                        Parts, C.POINTER(Result)]
+        lib.rs_verify_spend.restype = C.c_int
         ticks = C.POINTER(C.c_uint32)
         lib.rs_reserve_transaction.argtypes = [ticks, C.POINTER(ComputeInput), C.c_size_t, ticks]
         lib.rs_reserve_transaction.restype = C.c_bool
@@ -242,15 +257,25 @@ class Differential:
         wire = (Span * len(items))(*(Span.of(value) for value in items))
         host = Host(context)
         sequence = int.from_bytes(context.input_sequence or b"\xff" * 4, "little")
-        verifier = Verifier(None, context.version, context.lock_time, sequence,
-                            host.callback(Authenticate, host.authenticate), host.callback(Sighash, host.sighash),
-                            self.digest or host.callback(Digest, python_digest), self.chain,
-                            self.domain or host.callback(Domain, host.domain),
-                            self.schnorr or host.callback(Schnorr, host.schnorr))
+        crypto = (self.digest or host.callback(Digest, python_digest), self.chain,
+                  self.schnorr or host.callback(Schnorr, host.schnorr))
         result = Result()
         if compute_ticks is None:
-            valid = self.verify(verifier, wire, C.byref(result))
+            services = HostServices(None, context.version, context.lock_time, sequence,
+                                    host.callback(StatusAuthenticate, host.authenticate),
+                                    host.callback(StatusSighash, host.sighash),
+                                    host.callback(StatusDomain, self.domain or host.domain), *crypto)
+            status = self.lib.rs_verify_spend(self.workspace, C.byref(services), wire,
+                                              len(wire), None, C.byref(result))
+            if status == 2:
+                raise host.error or RuntimeError("C verification host error")
+            valid = status == 1
         else:
+            # Exact-meter tests supply the decoded bytes and initial ticks.
+            verifier = Verifier(None, context.version, context.lock_time, sequence,
+                                host.callback(Authenticate, host.authenticate),
+                                host.callback(Sighash, host.sighash), crypto[0], crypto[1],
+                                self.domain or host.callback(Domain, host.domain), crypto[2])
             remaining = C.c_uint32(compute_ticks)
             physical = len(program) if physical_program_bytes is None else physical_program_bytes
             valid = self.lib.rs_verify_pooled(self.workspace, C.byref(verifier), wire, len(wire),
