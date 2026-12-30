@@ -64,6 +64,21 @@ ns/tick without it. Both were paired memory HAMMING, at 511 and
 machine with Lean builds and exclude transaction authentication.
 They do not establish a time bound for other CPUs or devices.
 
+For 520-byte register inputs, the table gives the median **nanoseconds
+per REDUCE** across five runs. Each sample divides total verifier time
+by 122,880 reductions. This includes setup, loop control and dispatch.
+The paired form reads two registers. The broadcast form uses one
+register and a literal byte.
+
+| Mode | Paired | Broadcast | Paired, vectorization off | Broadcast, vectorization off |
+| --- | ---: | ---: | ---: | ---: |
+| L0 | 53.8 | 55.9 | 336.4 | 301.9 |
+| L1 | 47.6 | 45.8 | 226.9 | 220.0 |
+| L2SQ | 54.1 | 48.3 | 483.0 | 394.8 |
+| LINF | 32.3 | 29.4 | 583.4 | 522.8 |
+| DOT | 57.3 | 46.0 | 326.8 | 257.1 |
+| HAMMING | 68.1 | 65.7 | 652.6 | 627.2 |
+
 ### Historical intrinsic comparison
 
 The Apple ARM64 [baseline](../pricing/packed-baseline.csv) and
