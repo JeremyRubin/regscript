@@ -24,6 +24,10 @@ programs in the [size study](../program-sizes.csv).
 The results characterize this implementation and machine. They do
 not establish portable upper bounds.
 
+A separate [portable C experiment](policy-loops.md) measures full truth
+scans, early exits and unequal byte strings in 39 programs. It preserves
+the current prices and compares both builds against the same receipts.
+
 ## Historical flat-leaf measurements
 
 The earlier flat-leaf price allowed a block’s worth of explicit
