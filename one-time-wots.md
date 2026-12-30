@@ -129,7 +129,7 @@ executes `26 × 31 − 543 = 263` single-block rounds. Each two-segment
 chain adds `floor((r + 2) / 4)` ticks for repeated visits at length
 `r`. The total is at most `316 + 263 + floor((263+52)/4) = 657`
 ticks. The signed example uses 647 ticks of its 741-CU default
-contribution (2,964 ticks).
+allowance (2,964 ticks).
 [Work accounting](register-script.md#work-accounting)
 
 ### Key retirement

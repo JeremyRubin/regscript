@@ -261,7 +261,7 @@ Here `G` sums `ceil(5 × max(r − 1, 0) / 8)` across the individual
 chain lengths `r`. At most 3,060 rounds and 210 chains of at most
 15 rounds give `G ≤ 1,890` and a bound of **11,307 ticks**.
 The raw program is the smaller presentation. Its 7,832-byte witness
-contributes 7,996 CU, or 31,984 ticks.
+funds 7,996 CU, or 31,984 ticks.
 
 The signed vector opens subtree 510 without an annex. Its six lower layers
 execute 1,500 rounds on 190 nonempty chains, with `G = 898`, for **7,195 ticks**. Its public 704-byte certificate expands the compact signature to the standard 7,856 bytes. Run `python3 demo/deque_signatures.py compact-slh` to check the expansion and the funded spend. Generation screens fresh additional randomness before collecting one standard signature for each of the 512 directory indices.

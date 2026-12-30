@@ -275,9 +275,10 @@ vector took **2,292,584** compressions to sign from scratch. The
 fixed tree work alone exceeds Yukon’s 3,744,996 signing budget.
 
 Every accepted signature requires exactly 185 forest chain steps and
-`3 × (33 × 15 − 260) = 705` upper steps. The 3,732-byte raw witness contributes 3,896 CU. With the 212-byte
-compact Zstd program item the witness occupies 3,719 bytes and contributes
-3,883 CU. Verification uses **2,852 ticks** under either presentation.
+`3 × (33 × 15 − 260) = 705` upper steps. The 3,732-byte raw witness
+funds 3,896 CU. With the 212-byte compact Zstd program item the witness
+occupies 3,719 bytes and funds 3,883 CU. Verification uses **2,852 ticks**
+under either presentation.
 The test vector executes 474 instructions and 1,003 hash calls covering
 1,034 compression blocks, excluding the separately charged transaction
 digest.
@@ -291,7 +292,7 @@ discloses seven fewer 16-byte states and has a two-byte counter.
 The smaller top tree also brings key generation from 326,153 to
 235,017 padded SHA-256 compressions. Every accepted spend executes
 185 forest rounds and `5 × (26 × 31 − 480) = 1,630` upper rounds.
-The 4,226-byte raw witness contributes 4,390 CU. The 208-byte compact Zstd
+The 4,226-byte raw witness funds 4,390 CU. The 208-byte compact Zstd
 program item reduces it to 4,209 bytes and 4,373 CU. Verification uses
 **4,381 ticks**.
 The archived flat vector cost 6,109 under the earlier tariff
@@ -376,11 +377,11 @@ bytes, of which 1,892 are already needed for the other signature fields
 and five counters. That leaves room for at most 118 states even before
 paying for the program, control block or framing. The historical Yukon
 WCT5-H42 uses only 100 upper states, but its verifier takes 2,695 chain
-steps across the forest and upper layers. A 3,795-byte physical witness contributes 3,959 CU by default, or
-15,836 ticks. At one compression block per step those rounds alone take
-at least 2,695 ticks, leaving at most 13,141 for other work. Determining
-whether an exact translation fits requires the chain preimages and the
-rest of the program to be costed together. [WCT5-H42 parameters](https://github.com/Layr-Labs/shrincs.golf/blob/407df772d59e7586c6afce77e397b6d68ee1a542/submission/ShrincsGolfCandidate/Wct5/Params.lean) ·
+steps across the forest and upper layers. A 3,795-byte physical witness
+funds 3,959 CU by default, or 15,836 ticks. At one compression block
+per step those rounds alone take at least 2,695 ticks, leaving at most
+13,141 for other work. Determining whether an exact translation fits
+requires pricing the chain preimages and the rest of the program together. [WCT5-H42 parameters](https://github.com/Layr-Labs/shrincs.golf/blob/407df772d59e7586c6afce77e397b6d68ee1a542/submission/ShrincsGolfCandidate/Wct5/Params.lean) ·
 [Register work accounting](register-script.md#work-accounting)
 
 Yukon bounds the exponential moment of each program's work. For each

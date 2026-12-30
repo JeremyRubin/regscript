@@ -224,7 +224,7 @@ The listed program has SHA256 digest
 `2b0e5397dbd00760cd392e50af899507f70b59860dc8883d9dda99dd18365a1e`
 and TapLeaf hash
 `fb0adb5b9b59f5ea4d389251bd4201c5a666f40a3c9e60e084b6ff0e51a2b733`.
-The 8,205-byte depth-one witness contributes 8,369 CU, or 33,476 ticks,
+The 8,205-byte depth-one witness funds 8,369 CU, or 33,476 ticks,
 without an annex. Each WOTS+ chain hashes a 102-byte preimage and has
 five prefix segments. For `R` rounds in total, verification costs
 `3,667 + 2R + G` ticks, where `G` sums
@@ -236,7 +236,7 @@ base 16 and require another `45 − digit_sum(C)` rounds. For
 `C = 480` (`0x1e0`). The seven layers therefore use at most 3,570
 rounds across 245 chains. Each chain has at most 15 rounds and adds at most
 nine ticks to `G`. This bounds verification by 13,012 ticks and leaves
-at least 20,464 ticks from the default contribution.
+at least 20,464 ticks from the default allowance.
 [Register work accounting](register-script.md#work-accounting)
 
 | Signed example | Rounds | Nonempty chains | Executed ticks | Annex payload | Serialized witness |

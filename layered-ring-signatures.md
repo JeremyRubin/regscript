@@ -271,8 +271,8 @@ rounds. Counting these rounds, entry and all fixed charges gives
 index saves one SHA256 block. With at most four prefix segments, a
 chain of `r` rounds adds at most `floor(r/2)` revisit ticks. The total
 is at most **3,488 ticks** (`3160 + 44 + 284`).
-The raw witness contributes 3,292 CU. The 537-byte compact Zstd item
-reduces the witness to 3,104 bytes, contributing 3,268 CU or 13,072 ticks.
+The raw witness funds 3,292 CU. The 537-byte compact Zstd item
+reduces the witness to 3,104 bytes and funds 3,268 CU or 13,072 ticks.
 [Register work accounting](register-script.md#work-accounting)
 
 ## Rationale

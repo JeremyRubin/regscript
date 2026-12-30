@@ -332,7 +332,7 @@ contains the signature alone. Normal register exit enforces complete
 consumption of this item.
 The remaining witness items are the program, control block and optional
 annex. The signed graph witness occupies 3,487 bytes raw or 3,469 bytes
-with the tagged compact Zstd item. The latter contributes 3,633 CU and the
+with the tagged compact Zstd item. The latter funds 3,633 CU and the
 verification spends 5,500 ticks.
 
 Each program uses provisional leaf version `0xda`. Prefix the instruction body below with the memory directory from this table. All offsets in the body listings count from the first instruction after that directory.
@@ -451,7 +451,7 @@ coefficient of `x^620` in `(1 + x + … + x^31)^26` divided by `2^130`,
 or one in about 10.4 million. Forming an uncached upper tree also
 requires generating 16,384 Winternitz public leaves. On the verifier
 side, there are exactly 185 forest chain steps and 558 upper chain
-steps. The 3,326-byte depth-one witness using compact Zstd contributes 3,490 CU.
+steps. The 3,326-byte depth-one witness using compact Zstd funds 3,490 CU.
 The signed WCT5 execution spends 2,602 of the corresponding 13,960
 ticks. The chain round count is fixed. The prefix revisit charge
 depends on their distribution.
@@ -480,7 +480,7 @@ upper counter is the coefficient of `x^1096` in
 29.1 million trials per upper opening. The forest salt search is the
 same as in WCT5. Verification completes 185 forest steps and
 `2 × (22 × 63 − 1096) = 580` upper steps on every accepted opening.
-At depth one the 2,754-byte compact witness contributes 2,918 CU. Verification
+At depth one the 2,754-byte compact witness funds 2,918 CU. Verification
 spends 2,092 ticks, leaving 9,580. The signed vector executes 286 instructions
 and 870 hash calls totaling 887 SHA-256 compression blocks, excluding
 the separately charged transaction digest.
@@ -574,7 +574,7 @@ SHRINCSPL-US verifier to a Register Script leaf is a separate requirement.
 [Reproduce all three stages](demo/README.md#replaying-the-certified-yukon-entry) ·
 [Accepted submission](https://www.yukon.org/api/submissions/ecd2db1d-8d63-4042-af66-69ecb5fa5c09)
 
-A 3,891-byte self-transfer with 96 bytes outside the witness contributes
+A 3,891-byte self-transfer with 96 bytes outside the witness funds
 `164 + (3,891 − 96) = 3,959` CU, or 15,836 ticks, by default. With
 SHA-256 over the exact request bytes, issuing a separate `HASH` for
 each request costs at least 4,644 ticks for compression alone. The

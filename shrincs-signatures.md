@@ -205,8 +205,9 @@ Both signed vectors spend the same 100,000-satoshi P2MR prevout and pay 90,000 s
 | Stateful | 193 | 659 | 891 | 1,269 | 1,213 | 1,055 |
 | Stateless | 197 | 5,776 | 6,012 | 6,390 | 6,284 | 6,176 |
 
-Both signed spends use the raw program and omit the annex and compute
-declaration. Their physical witnesses contribute `164 + W` CU each.
+Both signed spends use the raw program and omit the annex and
+`BUDGET`. Each input has the default allowance of `164 + W` CU,
+where `W` is its serialized witness size in bytes.
 The [compact Zstd encoder](p2mr-program-compression.md) selects the
 raw program for both spends.
 One CU funds four ticks. The stateful path's 32 radix-16 digits sum to
