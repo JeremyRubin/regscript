@@ -45,7 +45,7 @@ theorem Write.resident (arg : Write domain v w pc policy m p bs)
     (layout : Layout (loadLinked text 0) policy)
     (store : Writer (loadLinked text 0) writer cell)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel cell w m)
-    (args : CellWrite.Request domain w (policy+700) m (v 10) d (v 13) p bs.length mask)
+    (args : CellWrite.Request domain w (policy+694) m (v 10) d (v 13) p bs.length mask)
     (data : CellWrite.Resident domain w m (v 10) workspace width)
     (source : bs.length ≠ 0 → CellWrite.Region domain w p bs.length)
     (ordinary : 2 ^ v 13 &&& mask = 0) (fits : bs.length ≤ width)
@@ -54,7 +54,7 @@ theorem Write.resident (arg : Write domain v w pc policy m p bs)
     Link.ThroughMoves text domain (Copied text domain v pc z (workspace+1036+2*v 13)
       (CellWrite.residentPtr workspace width (v 13)) bs) s := by
   have run := store.resident.run store.layout store.select image hit args data source ordinary fits
-  have keep : ∀ k, base v+576 ≤ k → k < v 2 →
+  have keep : ∀ k, base v+592 ≤ k → k < v 2 →
       CellWrite.residentRAM (CellWrite.saved w m) workspace width (v 13) p bs.length k = m k := by
     intro k lo hi
     have := CellWrite.residentBound (width := width) args.small
@@ -70,7 +70,7 @@ theorem Write.preserved (arg : Write domain v w pc policy m p bs)
     (layout : Layout (loadLinked text 0) policy)
     (store : Writer (loadLinked text 0) writer cell)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel cell w m)
-    (args : CellWrite.Request domain w (policy+700) m (v 10) d (v 13) p bs.length mask)
+    (args : CellWrite.Request domain w (policy+694) m (v 10) d (v 13) p bs.length mask)
     (data : CellWrite.Shadow domain w m (v 10) d shadow dirty)
     (source : bs.length ≠ 0 → CellWrite.Region domain w p bs.length)
     (preserve : 2 ^ v 13 &&& mask ≠ 0)
@@ -81,7 +81,7 @@ theorem Write.preserved (arg : Write domain v w pc policy m p bs)
       Copied text domain v pc z (shadow+2*v 13) (CellWrite.payload shadow (v 13)) bs back ∧
       readLE z 2 (d+1874) = dirty ||| (2 ^ v 13)) s := by
   have run := store.shadow.run store.layout store.select image hit args data source preserve
-  have keep : ∀ k, base v+576 ≤ k → k < v 2 →
+  have keep : ∀ k, base v+592 ≤ k → k < v 2 →
       CellWrite.shadowRAM (CellWrite.saved w m) d shadow (v 13) p bs.length dirty k = m k := by
     intro k lo hi
     have := args.small

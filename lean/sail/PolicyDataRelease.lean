@@ -10,20 +10,20 @@ open Verifier
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-private theorem operandCall : Replay.callTarget code (4957+421) = some (address 3536) := by
+private theorem operandCall : Replay.callTarget code (4957+468) = some (address 3536) := by
   decide +kernel
 
-private theorem writeCall : Replay.callTarget code (4957+698) = some (address 3092) := by
+private theorem writeCall : Replay.callTarget code (4957+692) = some (address 3092) := by
   decide +kernel
 
 private theorem moveDebit (op : Alu) (w : Registers) :
-    runSegment code op 7 (4957+429) w =
+    runSegment code op 7 (4957+476) w =
     .read 4 (op.plus (w 8) 16) fun spent =>
     .read 8 (op.plus (w 2) 16) fun ptr =>
       let t := PolicyOp.Move.paid op w spent ptr
       .write 4 (op.plus (w 8) 16) (op.low (t 10)) <|
       .write 4 (op.plus (w 8) 20) (op.low (t 11)) <|
-        .tail (address (4957+696)) t := rfl
+        .tail (address (4957+690)) t := rfl
 
 theorem policy_move_code : PolicyOp.Move.Code code 4957 3536 3092 :=
   ⟨fun _ _ => rfl, operandCall, by decide, fun _ => rfl, fun _ _ => rfl, moveDebit,

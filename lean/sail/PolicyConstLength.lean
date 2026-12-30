@@ -16,7 +16,7 @@ variable {text bytes : List Nat} {domain : Nat → Prop} {s : Cpu} {v w : Regist
   {pc policy compact take fuel addr p len size : Nat} {bs : List UInt8}
 
 def parsed (v : Registers) (p len : Nat) (bs : List UInt8) (m : RAM) :=
-  Compact.after (v 11) (base v+560) p len bs m
+  Compact.after (v 11) (base v+576) p len bs m
 
 theorem parsed.keep {k : Nat} (stack : Stack domain v pc)
     (scratch : k < base v ∨ v 2 ≤ k) (pos : k < v 11+16 ∨ v 11+24 ≤ k) :
@@ -28,7 +28,7 @@ theorem Code.bound (code : Code (loadLinked text 0) policy compact take)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
     (hit : Link.AtPC text domain s fuel (policy+179) w m)
     (active : Active domain v w pc m) (zero : w 10 = 0)
-    (width : readLE m 8 (base v+560) = size) :
+    (width : readLE m 8 (base v+576) = size) :
     if 520 < size then Answer text domain s v pc m false
     else ∃ t, Active domain v t pc m ∧ t 11 = size ∧
       Link.AtPC text domain s (fuel+3) (policy+182) t m := by
@@ -36,10 +36,10 @@ theorem Code.bound (code : Code (loadLinked text 0) policy compact take)
   have := active.stack.top
   have := active.stack.fits 2
   have next : Link.AtPC text domain s (fuel+3)
-      (if 520 < size then policy+855 else policy+182) t m := by
+      (if 520 < size then policy+849 else policy+182) t m := by
     apply hit.then_segment image (by decide)
     rw [code.width, active.sp,
-      show rv.plus (base v) 560 = base v+560 from Nat.mod_eq_of_lt (by omega)]
+      show rv.plus (base v) 576 = base v+576 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun k lo hi => active.stack.mapped k (by omega) (by omega)) width ?_
     dsimp only
     change Link.Reaches _ (if 520 < size then _ else _) _ _
@@ -75,13 +75,13 @@ theorem Linked.read (linked : Linked text bytes addr policy compact take)
   have call := setup.then_tail image (by decide) (Replay.direct_call linked.code.read _)
   have := active.stack.top
   have := active.stack.fits 2
-  let t := put (put (put w 11 (rv.plus (w 2) 560)) 10 (rv.plus (w 19) 0)) 1 (address (policy+176))
+  let t := put (put (put w 11 (rv.plus (w 2) 576)) 10 (rv.plus (w 19) 0)) 1 (address (policy+176))
   have reader : t 10 = v 11 := by
     change rv.plus (w 19) 0 = _
     rw [active.reader]
     exact Nat.mod_eq_of_lt (active.stack.fits 11)
-  have dest : t 11 = base v+560 := by
-    change rv.plus (w 2) 560 = _
+  have dest : t 11 = base v+576 := by
+    change rv.plus (w 2) 576 = _
     rw [active.sp]
     exact Nat.mod_eq_of_lt (by omega)
   obtain ⟨u, kept, ok, back, result⟩ := operand_compact (pc := policy+176) linked.length call

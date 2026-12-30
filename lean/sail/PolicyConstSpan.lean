@@ -137,7 +137,7 @@ theorem Linked.transfer {operand writer : Nat}
     unfold a Const.span
     rw [read_disjoint _ _ _ _ _ _ (by omega), read_disjoint _ _ _ _ _ _ (by omega)]
     exact read_store _ _ _ _ (by omega)
-  have write : Link.AtPC text domain s (fuel+26) (policy+696) t a := by
+  have write : Link.AtPC text domain s (fuel+26) (policy+690) t a := by
     apply start.then_segment image (k := 3) (by decide)
     rw [linked.code.payload, live.sp,
       show rv.plus (base v) 16 = base v+16 from Nat.mod_eq_of_lt (by omega),

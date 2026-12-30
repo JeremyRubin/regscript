@@ -26,7 +26,7 @@ theorem Code.balance (code : Code (loadLinked text 0) policy compact take)
     (active : Active domain v w pc m) (size : w 11 = n) (limit : n ≤ 520)
     (data : VerifyMachine domain v m work) :
     Link.AtPC text domain s (fuel+4)
-      (if work.remaining.toNat < VM.units n then policy+854 else policy+186)
+      (if work.remaining.toNat < VM.units n then policy+848 else policy+186)
       (priced rv w work.remaining.toNat) m := by
   have := data.room
   have value : priced rv w work.remaining.toNat 12 = VM.units n := price size limit
