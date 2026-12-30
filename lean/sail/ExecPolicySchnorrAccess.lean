@@ -49,7 +49,7 @@ theorem Access.loaded (access : Access text domain h v m d table) (next : Work) 
     (read_same _ _ (fun i lo hi => receipt_outside v m next i (by omega))).trans access.target⟩
 
 theorem Access.view (access : Access text domain h v m d table)
-    (top : base v+624 = v 2) (above : v 2 ≤ v 10) (next : Work) :
+    (top : base v+640 = v 2) (above : v 2 ≤ v 10) (next : Work) :
     Link.Curve domain (argument v (receipt v m next)) (v 10+320) d := by
   apply access.curve.keep
   · intro i lo hi
@@ -59,7 +59,7 @@ theorem Access.view (access : Access text domain h v m d table)
   exact (store_outside _ _ _ _ _ slot).trans (receipt_outside v m next i fee)
 
 theorem borrowed {xs : Bytes} (span : Pair.Span domain v m offset p xs)
-    (safe : Pair.Retained v p xs) (top : base v+624 = v 2) :
+    (safe : Pair.Retained v p xs) (top : base v+640 = v 2) :
     SourceOp.Borrow domain (argument v m) p xs := by
   apply span.value.keep
   intro i lo hi

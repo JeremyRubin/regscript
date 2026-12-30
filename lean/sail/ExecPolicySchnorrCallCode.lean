@@ -16,25 +16,25 @@ def chargeRegs (op : Alu) (w : Registers) (spent table : Nat) :=
 def requestRegs (op : Alu) (w : Registers) (user key sig msg policy : Nat) :=
   let t := put (put (put (put w 10 user) 12 key) 14 sig) 16 msg
   let t := put (put t 11 (op.plus (w 8) 320)) 5 (op.plus (w 2) 543)
-  put (put t 17 (op.plus 0 32)) 1 (address (policy+972))
+  put (put t 17 (op.plus 0 32)) 1 (address (policy+957))
 
 structure CallCode (code : List Insn) (policy : Nat) : Prop where
-  charge : ∀ op w, runSegment code op 6 (policy+955) w =
+  charge : ∀ op w, runSegment code op 6 (policy+940) w =
     .read 4 (op.plus (w 8) 16) fun spent =>
     .read 8 (op.plus (w 8) 8) fun table =>
       let t := chargeRegs op w spent table
       .write 4 (op.plus (w 8) 16) (op.low (t 10)) <|
       .write 4 (op.plus (w 8) 20) (op.low (t 11)) <|
-        .tail (address (policy+961)) t
-  query : ∀ op w, runSegment code op 2 (policy+961) w =
+        .tail (address (policy+946)) t
+  query : ∀ op w, runSegment code op 2 (policy+946) w =
     .read 8 (op.plus (w 12) 64) fun callback =>
       let t := put w 6 callback
-      if callback = 0 then .tail (address (policy+854)) t else .tail (address (policy+963)) t
-  call : ∀ op w, runSegment code op 9 (policy+963) w =
+      if callback = 0 then .tail (address (policy+848)) t else .tail (address (policy+948)) t
+  call : ∀ op w, runSegment code op 9 (policy+948) w =
     .read 8 (op.plus (w 12) 0) fun user =>
     .read 8 (op.plus (w 2) 16) fun key =>
-    .read 8 (op.plus (w 2) 560) fun sig =>
-    .read 8 (op.plus (w 2) 544) fun msg =>
+    .read 8 (op.plus (w 2) 576) fun sig =>
+    .read 8 (op.plus (w 2) 560) fun msg =>
     .write 8 (op.plus (w 2) 0) (op.plus (w 2) 543) <|
     dispatch code.length (jalrTarget (w 6) 0) (requestRegs op w user key sig msg policy)
       (runSegment code op 0)

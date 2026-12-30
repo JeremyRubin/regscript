@@ -17,24 +17,23 @@ variable {domain : Nat → Prop} {s : Cpu} {v w t u : Registers} {m a : RAM}
   {text : List Nat} {pc policy fuel table cost target user key sig msg : Nat} {work : Work}
 
 variable {h : Link.Services} {d : VM.Domain} {pk signature message : Bytes}
-  {putBool p offset : Nat}
+  {p offset : Nat}
 
 open VM (schnorrParams)
 
-structure Code (code : List Insn) (policy putBool : Nat) : Prop where
+structure Code (code : List Insn) (policy : Nat) : Prop where
   lengths : LengthCode code policy
   price : SchnorrPrice.Code code policy
   call : CallCode code policy
   ret : ReturnCode code policy
-  unary : Unary.Code code policy putBool
 
-theorem Code.run (code : Code (loadLinked text 0) policy putBool)
+theorem Code.run (code : Code (loadLinked text 0) policy)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+454) w m)
+    (hit : Link.AtPC text domain s fuel (policy+318) w m)
     (live : Active domain v w pc m) (state : VerifyMachine domain v m work)
     (keySpan : Pair.Span domain v m 16 key pk) (keySafe : Pair.Retained v key pk)
-    (sigSpan : Pair.Span domain v m 560 sig signature) (sigSafe : Pair.Retained v sig signature)
-    (msgSpan : Pair.Span domain v m 544 msg message) (msgSafe : Pair.Retained v msg message)
+    (sigSpan : Pair.Span domain v m 576 sig signature) (sigSafe : Pair.Retained v sig signature)
+    (msgSpan : Pair.Span domain v m 560 msg message) (msgSafe : Pair.Retained v msg message)
     (access : Access text domain h v m d table) :
     let width := (schnorrParams d).1
     let cost := (schnorrParams d).2
@@ -42,7 +41,7 @@ theorem Code.run (code : Code (loadLinked text 0) policy putBool)
       Answer text domain s v pc m false
     else if work.remaining.toNat < cost then Answer text domain s v pc m false
     else Link.ThroughServices text domain h
-      (Result text domain v pc policy putBool (receipt v m (bodyCost work cost))
+      (Result text domain v pc policy (receipt v m (bodyCost work cost))
         (h.schnorr d pk signature message)) s := by
   have bound := access.curve.bound
   have lengths := code.lengths.run layout image hit live state keySpan sigSpan msgSpan
@@ -78,7 +77,7 @@ theorem Code.run (code : Code (loadLinked text 0) policy putBool)
     (k'.trans (k.trans (keepKey.trans width))) (l'.trans (l.trans (keepSig.trans other)))
     addr (by omega) (fun i lo hi => access.mapped i lo (by omega)) ctx
     first.pointer second.pointer third.pointer fn access.external
-  exact code.ret.service code.unary layout image call frame args (access.view top above fee)
+  exact code.ret.service layout image call frame args (access.view top above fee)
     (borrowed first keySafe top) (borrowed second sigSafe top) (borrowed third msgSafe top)
     (by apply Classical.byContradiction; intro bad; exact lengthsOk (.inl bad))
     (by apply Classical.byContradiction; intro bad; exact lengthsOk (.inr (.inl bad)))

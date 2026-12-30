@@ -25,7 +25,7 @@ private theorem readOne (site : Site (loadLinked text 0) policy operand start of
     (reader : SourceOp.OperandCode (loadLinked text 0) operand source)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
     (hit : Link.AtPC text domain s fuel start w a) (active : Active domain v w pc a)
-    (inside : offset+16 ≤ 576) (room : v 10+352 ≤ 2^64)
+    (inside : offset+16 ≤ 592) (room : v 10+352 ≤ 2^64)
     (header : Mapped domain 24 (v 11)) (above : v 2 ≤ v 11)
     (wire : Mapped domain len p) (input : OperandReader (v 11) p len a (sel::bs))
     (apart : p+len ≤ base v ∨ v 2 ≤ p) (writes : Scratch v a m)
@@ -62,18 +62,18 @@ theorem ReadCode.run (code : ReadCode text bytes addr policy operand)
     (wire : Mapped domain len p) (input : OperandReader (v 11) p len m (l::r::q::bs))
     (apart : p+len ≤ base v ∨ v 2 ≤ p)
     (rom : Link.Rodata domain addr bytes m) (safe : addr+bytes.length ≤ base v ∨ v 2 ≤ addr)
-    (key : Resolve text domain s v pc (policy+436) source 16 m l x)
-    (signature : Resolve text domain s v pc (policy+442) source 560 m r y)
-    (message : Resolve text domain s v pc (policy+448) source 544 m q z) :
+    (key : Resolve text domain s v pc (policy+300) source 16 m l x)
+    (signature : Resolve text domain s v pc (policy+306) source 576 m r y)
+    (message : Resolve text domain s v pc (policy+312) source 560 m q z) :
     ∃ h, Scratch v h m ∧
       match x, y, z with
       | some pk, some sig, some msg => ∃ n u i j d,
         Active domain v u pc h ∧ VerifyMachine domain v h work ∧
         OperandReader (v 11) p len h bs ∧
         Span domain v h 16 i pk ∧ Retained v i pk ∧
-        Span domain v h 560 j sig ∧ Retained v j sig ∧
-        Span domain v h 544 d msg ∧ Retained v d msg ∧
-        Link.AtPC text domain s n (policy+454) u h
+        Span domain v h 576 j sig ∧ Retained v j sig ∧
+        Span domain v h 560 d msg ∧ Retained v d msg ∧
+        Link.AtPC text domain s n (policy+318) u h
       | _, _, _ => Answer text domain s v pc h false := by
   have target := code.target (m := saved v m) (domain := domain)
     ⟨rom.mapped, fun i hi => (saved.keep stack.room (by omega)).trans (rom.bytes i hi)⟩
@@ -98,11 +98,11 @@ theorem ReadCode.run (code : ReadCode text bytes addr policy operand)
       | some msg =>
         obtain ⟨n, u, d, final, rest, right, km, kept, next⟩ := step
         have top := stack.top
-        have first := left.second (other := 560) kp (by decide) (by decide) (by decide) top above same
+        have first := left.second (other := 576) kp (by decide) (by decide) (by decide) top above same
         exact ⟨h, changed, n, u, i, j, d, final, data.keep (fun k lo hi =>
           changed k (by omega) (by omega)), rest,
-          first.second (other := 544) kp (by decide) (by decide) (by decide) top above kept, kp,
-          mid.second (other := 544) ks (by decide) (by decide) (by decide) top above kept, ks,
+          first.second (other := 560) kp (by decide) (by decide) (by decide) top above kept, kp,
+          mid.second (other := 560) ks (by decide) (by decide) (by decide) top above kept, ks,
           right, km, next⟩
 
 end
