@@ -35,16 +35,16 @@ theorem run (code : ReductionRead (loadLinked text 0) start byte source)
     (input : OperandReader (v 11) p len m (src::flags::rest)) :
     ∃ a u n, ReductionScratch v a m ∧ OperandReader (v 11) p len a rest ∧
       ByteCaller domain v u pc a ∧ readLE a 1 (base v+1583) = src.toNat ∧
-      readLE a 1 (base v+1567) = flags.toNat ∧
+      readLE a 1 (base v+1559) = flags.toNat ∧
       (if flags.toNat < 128 then u 10 = flags.toNat ∧ Link.AtPC text domain s n (start+56) u a
-       else Link.AtPC text domain s n (start+447) u a) := by
+       else Link.AtPC text domain s n (start+453) u a) := by
   have image := leaf.toImage
   have first := code.first w
   rw [one, if_neg (by decide)] at first
   have := active.stack.top
   have := active.stack.fits 2
   let z := readRAM v 1583 len (src::flags::rest) m
-  let a := readRAM v 1567 len (flags::rest) z
+  let a := readRAM v 1559 len (flags::rest) z
   obtain ⟨t, left, next⟩ := code.selector.run leaf (hit.then_tail image (by decide) first)
     active (by decide) above header (fun _ => wire) input
   have present := code.present t
@@ -64,15 +64,15 @@ theorem run (code : ReductionRead (loadLinked text 0) start byte source)
   have selector : readLE a 1 (base v+1583) = src.toNat := by
     refine (read_same _ _ ?_).trans (show readLE z 1 (base v+1583) = src.toNat from readRAM.value)
     exact fun i lo hi => readRAM.keep i (by omega) (by omega)
-  have flag : readLE a 1 (base v+1567) = flags.toNat := readRAM.value
+  have flag : readLE a 1 (base v+1559) = flags.toNat := readRAM.value
   let u := put r 10 (rv.signed 8 flags.toNat)
   have held : ByteCaller domain v u pc a := right.toByteCaller.temp 10 _ (by decide)
   obtain ⟨sign, mask, _⟩ := WalkBatch.Equality.tag_bits flags
   have test : Link.AtPC text domain s (fuel+37)
-      (if flags.toNat < 128 then start+55 else start+447) u a := by
+      (if flags.toNat < 128 then start+55 else start+453) u a := by
     apply read.then_segment image (k := 2) (by decide)
     rw [code.kind, right.sp,
-      show rv.plus (base v) 1567 = base v+1567 from Nat.mod_eq_of_lt (by omega)]
+      show rv.plus (base v) 1559 = base v+1559 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun i lo hi => mapped i (by omega) (by omega)) flag ?_
     change Link.Reaches domain (if rv.signedKey (rv.signed 8 flags.toNat) < rv.signedKey 0
       then _ else _) _ _
