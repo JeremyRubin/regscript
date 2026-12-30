@@ -101,7 +101,8 @@ def digit_cases():
     for count in (1, 32, 33, 64):
         program = deque_program([], policy_arg(0) + digits(1, 0, 0, 8, count) + verify(0x11))
         request, expected = funded(program, stream)
-        assert expected["spent"] == 14 + count
+        # Two entry ticks, three dispatches and eight units for ARG.
+        assert expected["spent"] == 2 + 3 + 8 + count
         yield f"digits count {count}", request, expected
     yield "digits short budget", request | {"ticks": request["ticks"] - 1}, REJECT
 
