@@ -90,7 +90,7 @@ The integer $n$ bounds the response and defines challenge reduction.
 The six integers for IDs 0 and 1 are the field prime, curve coefficients,
 affine coordinates of the specified base point and its order in SEC 2,
 version 2.0, sections 2.4.1 and 2.6.1, respectively. Implementations may
-cache these domains. Charge the transaction’s shared RegScript budget.
+cache these domains. Charge the executing input’s allowance.
 The values below are in ticks and include the one-tick instruction
 charge. The initial value of `C` costs zero ticks.
 Let $k=\lceil w/8\rceil$ and $l=\lceil w/4\rceil$.
@@ -176,8 +176,8 @@ therefore define observable results.
 
 The named-curve tariffs reflect measurements of the specialized backends.
 The explicit signature tariff reflects the scalar width and the number of
-limbs in a modular product. The default P-521 fixture declares a 763 CU contribution in its program.
-The 4,000,000 CU block limit permits at most 16,000,000 executed ticks. The timing study measured
+limbs in a modular product. The default P-521 fixture declares 762 CU.
+The 4,000,000 WU effective block limit permits at most 16,000,000 executed ticks. The timing study measured
 repeated operations on one Apple M4.
 [Pricing study](studies/pricing/README.md) · [Block limits](validation-dos-audit.md#block-limits-and-pricing)
 
@@ -217,20 +217,21 @@ differential tests.
 
 These figures use the raw program in each signed depth-one witness.
 
-| Depth-one spend | Program bytes | Signature bytes | Ticks spent | Contribution, CU | Transaction weight |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| secp256k1, ID 0 | 47 | 64 | 239 | 312 (default) | 526 WU |
-| secp256k1, explicit parameters | 240 | 64 | 10,144 | 2,536 | 719 WU |
-| P-521, initial selection | 80 | 132 | 3,047 | 762 | 627 WU |
-| P-521, ID 1 | 83 | 132 | 3,049 | 763 | 630 WU |
-| P-521, explicit parameters | 479 | 132 | 80,268 | 20,067 | 1,028 WU |
-| Finney-384, explicit parameters | 352 | 96 | 30,508 | 7,627 | 865 WU |
+| Depth-one spend | Program bytes | Signature bytes | Ticks spent | Allowance, CU | Physical weight | Effective weight |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| secp256k1, ID 0 | 47 | 64 | 239 | 312 (default) | 526 WU | 526 WU |
+| secp256k1, explicit parameters | 240 | 64 | 10,144 | 2,536 | 719 WU | 2,750 WU |
+| P-521, initial selection | 80 | 132 | 3,047 | 762 | 627 WU | 976 WU |
+| P-521, ID 1 | 83 | 132 | 3,049 | 763 | 630 WU | 977 WU |
+| P-521, explicit parameters | 479 | 132 | 80,268 | 20,067 | 1,028 WU | 20,281 WU |
+| Finney-384, explicit parameters | 352 | 96 | 30,508 | 7,627 | 865 WU | 7,841 WU |
 
 Each program uses the default memory layout and declares no routines.
-The named secp256k1 spend uses the default contribution. The other
+The named secp256k1 spend uses the default allowance. The other
 five commit their compute in the directory. All six omit the annex.
 The initial P-521 example has a 249-byte witness and leaves one tick
-from its 762 CU reservation.
+from its 762 CU allowance. Its base is 413 WU, so it adds 349 WU to
+the physical transaction weight. [Work accounting](register-script.md#work-accounting)
 
 The signed browser examples and the spend runner use the same
 `0xda` programs. From `demo`, run `python3 -B -m curves.run default-p521`

@@ -151,12 +151,16 @@ def deque_receipt(profile):
     witness = serialize_witness(items)
     result = execute_register(program, [signature], tx.control_block, sighash_context=tx.context, annex=annex)
     raw_tx = tx.serialize(witness)
+    physical_weight = 3 * len(tx.serialize()) + len(raw_tx)
+    allowance = (result.budget_spent + result.budget_remaining) // 4
     return {
         "profile": profile, "leaf_version": tx.context.leaf_version, "program": program.hex(),
         "signature": signature.hex(), "sighash": tx.context.digest(program, 0xffffffff).hex(),
         "witness_sha256": sha256(witness).hexdigest(), "wtxid": sha256(sha256(raw_tx).digest()).digest()[::-1].hex(),
         "program_bytes": len(program), "stream_bytes": len(signature), "annex_bytes": len(annex or b""),
-        "witness_bytes": len(witness), "transaction_weight": 3 * len(tx.serialize()) + len(raw_tx),
+        "witness_bytes": len(witness), "physical_weight": physical_weight,
+        "allowance_cu": allowance,
+        "effective_weight": physical_weight + max(0, allowance - 164 - len(witness)),
         "work": result.budget_spent, "remaining_work": result.budget_remaining,
     }
 

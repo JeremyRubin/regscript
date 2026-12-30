@@ -8,7 +8,7 @@ from curves.curve_registry import REGISTRY
 from curves.fixture_signer import bip340
 from register_vm import DEQUE_LEAF_VERSION, register_work_budget, execute_register
 from script_vm import ScriptFailure
-from curves.run import HERE, compile_program, deque_spend, inputs, make_spend, measure
+from curves.run import HERE, compile_program, deque_receipt, deque_spend, inputs, make_spend, measure
 
 
 class NamedSpendTests(unittest.TestCase):
@@ -36,6 +36,10 @@ class NamedSpendTests(unittest.TestCase):
                 annex = b"\x50" + bytes(record["annex_bytes"] - 1) if record["annex_bytes"] else None
                 with self.assertRaisesRegex(ValueError, "rejected the transaction signature"):
                     make_spend(curve, public, code, annex, bytes.fromhex(explicit["signature"]))
+
+    def test_declared_work_counts_toward_transaction_weight(self):
+        receipt = deque_receipt("default-p521")
+        self.assertEqual((receipt["physical_weight"], receipt["effective_weight"]), (627, 976))
 
     def test_current_curve_signature_commits_to_the_deque_leaf(self):
         code, signature, tx = deque_spend("default-p521")
