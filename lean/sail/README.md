@@ -43,6 +43,10 @@ current image. The [header proof](../RegScript/RV/Verifier/Markers.lean)
 checks the SUCCESS path for `5a` and `5b` after group dispatch.
 The [Schnorr decisions](../RegScript/RV/Verifier/Schnorr.lean)
 check the callback status and expectation comparisons at the new PCs.
+[VerifierDecisions](VerifierDecisions.lean) follows those decisions and
+the retired headers on the Sail CPU, starting at the stated internal PCs.
+Only the literal comparison requires a mapped result byte. The word
+comparison starts with both values already loaded.
 The full [standalone](#what-does-standalone-verification-prove) and
 [funded](#which-pooled-checks-precede-the-deque) verifier proofs remain
 open. In particular, LLVM now emits a separate `walk_header`, the page

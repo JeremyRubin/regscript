@@ -177,7 +177,9 @@ from that destination to SUCCESS without an operand read.
 The [Schnorr checks](RegScript/RV/Verifier/Schnorr.lean) cover
 the callback status, the literal comparison, the register length gate
 and the final word comparison. They start at internal program counters
-with the indicated register values. They do not prove the entire handler.
+with the indicated register values. The [Sail execution checks](sail/VerifierDecisions.lean)
+lift the marker path, failed callback and literal and word comparisons
+to CPU steps on this image. They do not prove the entire handler.
 
 The execution inventory below describes the previous end-to-end proof
 at `837759d68` wherever it depends on the old instruction loop,
