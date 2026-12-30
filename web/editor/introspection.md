@@ -136,6 +136,7 @@ A `TXGET dst field [index]` family could expose the transaction's version,
 locktime and counts, plus individual input and output fields. The vault
 could read the spent amount, subtract its fee, and compare the result
 and the new P2MR script with output zero.
+[Candidate field semantics and prices](../../register-script-introspection.md#indexed-transaction-fields)
 
 ```text
 TXGET r1 INPUT_AMOUNT b0;

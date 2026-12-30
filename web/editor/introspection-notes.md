@@ -271,7 +271,9 @@ Indexed reads take a nonnegative word and fail if it is out of
 bounds. An amount uses Bitcoin's eight-byte little-endian encoding. A
 script read returns the script bytes without a length prefix and fails
 if they exceed the VM's 520-byte limit. `INPUT_AMOUNT` and `INPUT_SCRIPT`
-read the previous output selected by that input. [RegScript value limits](../../register-script.md#entry-and-exit) ·
+read the previous output selected by that input.
+[Candidate rules and executable model](../../register-script-introspection.md#indexed-transaction-fields) ·
+[RegScript value limits](../../register-script.md#entry-and-exit) ·
 [BIP 341 spent-output fields](https://bitcoin.org/bip/341/#common-signature-message)
 
 The trigger and recovery estimates preserve the current version, locktime,
