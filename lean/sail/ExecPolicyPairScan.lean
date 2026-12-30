@@ -76,7 +76,7 @@ theorem RightCode.scan {b : UInt8}
     (value : SourceOp.Borrow domain m p (b::bs)) (cursor : w 11 = p)
     (limit : w 10 = bs.length) :
     ∃ n t, Preserved w t ∧ t 12 = (ReleaseWords.truth (b::bs)).toNat ∧
-      Link.AtPC text domain s n (policy+908) t m := by
+      Link.AtPC text domain s n (policy+902) t m := by
   induction bs generalizing w p fuel b with
   | _ =>
     have room := value.room
@@ -84,7 +84,7 @@ theorem RightCode.scan {b : UInt8}
     let r := rightByte rv w b.toNat
     have held : Preserved w r := (Preserved.put_reg w 14 b.toNat rfl).trans (.put_reg _ _ _ rfl)
     have step : Link.AtPC text domain s (fuel+3)
-        (if b.toNat ≠ 0 then policy+908 else first+6) r m := by
+        (if b.toNat ≠ 0 then policy+902 else first+6) r m := by
       apply hit.then_segment image (by decide)
       rw [code.byte,cursor,show rv.plus p 0 = p from Nat.mod_eq_of_lt (by omega)]
       refine Link.Reaches.load (fun k lo hi =>

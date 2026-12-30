@@ -9,19 +9,19 @@ namespace RegScript.RV64.SailProof.PolicyOp.Pair
 noncomputable section
 
 structure EqualFinish (code : List Insn) (policy : Nat) : Prop where
-  empty : ∀ w, runSegment code rv 1 (policy+355) w =
-    if w 12 = 0 then .tail (address (policy+803)) w else .tail (address (policy+356)) w
-  args : ∀ op w, runSegment code op 2 (policy+356) w =
+  empty : ∀ w, runSegment code rv 1 (policy+402) w =
+    if w 12 = 0 then .tail (address (policy+797)) w else .tail (address (policy+403)) w
+  args : ∀ op w, runSegment code op 2 (policy+403) w =
     .read 8 (op.plus (w 2) 16) fun p =>
-    .read 8 (op.plus (w 2) 560) fun q =>
-      .tail (address (policy+358)) (put (put w 10 p) 11 q)
-  target : Replay.callTarget code (policy+358) = some (address 49155)
-  result : ∀ op w, runSegment code op 2 (policy+360) w =
-    .tail (address (policy+908)) (put w 12 (op.ltU (w 10) 1))
-  mismatch : ∀ op w, runSegment code op 1 (policy+907) w =
-    .tail (address (policy+908)) (put w 12 (op.plus 0 0))
-  matchEmpty : ∀ op w, runSegment code op 2 (policy+803) w =
-    .tail (address (policy+908)) (put w 12 (op.plus 0 1))
+    .read 8 (op.plus (w 2) 576) fun q =>
+      .tail (address (policy+405)) (put (put w 10 p) 11 q)
+  target : Replay.callTarget code (policy+405) = some (address 49155)
+  result : ∀ op w, runSegment code op 2 (policy+407) w =
+    .tail (address (policy+902)) (put w 12 (op.ltU (w 10) 1))
+  mismatch : ∀ op w, runSegment code op 1 (policy+901) w =
+    .tail (address (policy+902)) (put w 12 (op.plus 0 0))
+  matchEmpty : ∀ op w, runSegment code op 2 (policy+797) w =
+    .tail (address (policy+902)) (put w 12 (op.plus 0 1))
 
 end
 

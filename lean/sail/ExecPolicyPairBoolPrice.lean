@@ -24,10 +24,10 @@ theorem boolPriced.price (limit : x+y ≤ 2*520) :
 theorem BoolCode.balance (code : BoolCode (loadLinked text 0) policy)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+118) w m)
     (active : Active domain v w pc m) (data : VerifyMachine domain v m work)
-    (first : readLE m 8 (base v+24) = x) (second : readLE m 8 (base v+568) = y)
+    (first : readLE m 8 (base v+24) = x) (second : readLE m 8 (base v+584) = y)
     (limit : x+y ≤ 2*520) :
     Link.AtPC text domain s (fuel+7)
-      (if work.remaining.toNat < VM.units (x+y) then policy+854 else policy+125)
+      (if work.remaining.toNat < VM.units (x+y) then policy+848 else policy+125)
       (boolPriced rv w x y work.remaining.toNat) m := by
   have := active.stack.top
   have := active.stack.fits 2
@@ -35,7 +35,7 @@ theorem BoolCode.balance (code : BoolCode (loadLinked text 0) policy)
   apply hit.then_segment image (by decide)
   rw [code.cost, active.sp, active.machine,
     show rv.plus (base v) 24 = base v+24 from Nat.mod_eq_of_lt (by omega),
-    show rv.plus (base v) 568 = base v+568 from Nat.mod_eq_of_lt (by omega),
+    show rv.plus (base v) 584 = base v+584 from Nat.mod_eq_of_lt (by omega),
     show rv.plus (v 10) 20 = v 10+20 from Nat.mod_eq_of_lt (by omega)]
   refine Link.Reaches.load (fun k lo hi => active.stack.mapped k (by omega) (by omega)) first ?_
   refine Link.Reaches.load (fun k lo hi => active.stack.mapped k (by omega) (by omega)) second ?_
@@ -50,7 +50,7 @@ theorem BoolCode.pay (code : BoolCode (loadLinked text 0) policy)
     (ptr : readLE m 8 (base v+16) = p) (balance : w 12 = work.remaining.toNat)
     (amount : w 13 = VM.units (x+y)) (limit : x+y ≤ 2*520)
     (enough : VM.units (x+y) ≤ work.remaining.toNat) :
-    Link.AtPC text domain s (fuel+8) (if v 12 = 8 then policy+133 else policy+732)
+    Link.AtPC text domain s (fuel+8) (if v 12 = 8 then policy+133 else policy+726)
       (boolPaid rv w work.spent.toNat p)
       (receipt v m (bodyCost work (VM.units (x+y)))) := by
   have := active.stack.top

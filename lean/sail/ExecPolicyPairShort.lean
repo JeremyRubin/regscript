@@ -17,7 +17,7 @@ variable {domain : Nat → Prop} {v w : Registers} {s : Cpu} {m : RAM}
 
 private theorem ShortCircuit.emitZero (code : ShortCircuit (loadLinked text 0) policy)
     (writer : Unary.Code (loadLinked text 0) policy putBool) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+907) w m) (active : Active domain v w pc m) :
+    (hit : Link.AtPC text domain s fuel (policy+901) w m) (active : Active domain v w pc m) :
     Unary.AtPut text domain s v pc policy putBool m false := by
   have next := hit.then_tail image (by decide) (code.zero rv w)
   exact writer.transfer image next (active.toFrame.put 12 _ (by decide))
@@ -34,7 +34,7 @@ private theorem ShortCircuit.right (code : ShortCircuit (loadLinked text 0) poli
     (writer : Unary.Code (loadLinked text 0) policy putBool) (image : Link.Image text)
     (test : RightCode (loadLinked text 0) policy first)
     (hit : Link.AtPC text domain s fuel first w m) (active : Active domain v w pc m)
-    (right : Span domain v m 560 j ys) (size : w 10 = ys.length) :
+    (right : Span domain v m 576 j ys) (size : w 10 = ys.length) :
     Unary.AtPut text domain s v pc policy putBool m (ReleaseWords.truth ys) := by
   have edge := test.empty w
   cases ys with
@@ -49,7 +49,7 @@ private theorem ShortCircuit.right (code : ShortCircuit (loadLinked text 0) poli
     have start : Link.AtPC text domain s (fuel+1+2) (first+3) (startRight rv w j) m := by
       apply next.then_segment image (by decide)
       rw [test.start, active.sp,
-        show rv.plus (base v) 560 = base v+560 from Nat.mod_eq_of_lt (by omega)]
+        show rv.plus (base v) 576 = base v+576 from Nat.mod_eq_of_lt (by omega)]
       exact Link.Reaches.load (fun k lo hi => active.stack.mapped k (by omega) (by omega))
         right.pointer (Link.Reaches.tail _ _ _ _)
     have room := right.value.room
@@ -62,9 +62,9 @@ private theorem ShortCircuit.right (code : ShortCircuit (loadLinked text 0) poli
 
 theorem ShortCircuit.run (code : ShortCircuit (loadLinked text 0) policy)
     (writer : Unary.Code (loadLinked text 0) policy putBool) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (if v 12 = 8 then policy+133 else policy+732) w m)
+    (hit : Link.AtPC text domain s fuel (if v 12 = 8 then policy+133 else policy+726) w m)
     (active : Active domain v w pc m) (left : Span domain v m 16 i xs)
-    (right : Span domain v m 560 j ys) (leftSize : w 11 = xs.length) (rightSize : w 10 = ys.length)
+    (right : Span domain v m 576 j ys) (leftSize : w 11 = xs.length) (rightSize : w 10 = ys.length)
     (ptr : w 12 = i) :
     Unary.AtPut text domain s v pc policy putBool m
       (if v 12 = 8 then ReleaseWords.truth xs && ReleaseWords.truth ys

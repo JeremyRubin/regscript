@@ -35,32 +35,32 @@ def rightNext (op : Alu) (w : Registers) :=
 
 structure RightCode (code : List Insn) (policy first : Nat) : Prop where
   empty : ∀ w, runSegment code rv 1 first w =
-    if w 10 = 0 then .tail (address (policy+907)) w else .tail (address (first+1)) w
+    if w 10 = 0 then .tail (address (policy+901)) w else .tail (address (first+1)) w
   start : ∀ op w, runSegment code op 2 (first+1) w =
-    .read 8 (op.plus (w 2) 560) fun p => .tail (address (first+3)) (startRight op w p)
+    .read 8 (op.plus (w 2) 576) fun p => .tail (address (first+3)) (startRight op w p)
   byte : ∀ op w, runSegment code op 3 (first+3) w =
     .read 1 (op.plus (w 11) 0) fun b =>
       let t := rightByte op w b
-      if b ≠ 0 then .tail (address (policy+908)) t else .tail (address (first+6)) t
+      if b ≠ 0 then .tail (address (policy+902)) t else .tail (address (first+6)) t
   next : ∀ op w, runSegment code op 4 (first+6) w =
     let t := rightNext op w
     if t 13 ≠ 0 then .tail (address (first+3)) t else .tail (address (first+10)) t
-  done : ∀ w, runSegment code rv 1 (first+10) w = .tail (address (policy+908)) w
+  done : ∀ w, runSegment code rv 1 (first+10) w = .tail (address (policy+902)) w
 
 structure ShortCircuit (code : List Insn) (policy : Nat) : Prop where
   andEmpty : ∀ w, runSegment code rv 1 (policy+133) w =
-    if w 11 = 0 then .tail (address (policy+907)) w else .tail (address (policy+134)) w
-  andScan : LeftCode code (policy+134) (policy+139) (policy+896)
-  andZero : ∀ w, runSegment code rv 1 (policy+139) w = .tail (address (policy+907)) w
-  andRight : RightCode code policy (policy+896)
-  orEmpty : ∀ w, runSegment code rv 1 (policy+732) w =
-    if w 11 = 0 then .tail (address (policy+738)) w else .tail (address (policy+733)) w
-  orScan : LeftCode code (policy+733) (policy+738) (policy+803)
-  orOne : ∀ op w, runSegment code op 2 (policy+803) w =
-    .tail (address (policy+908)) (put w 12 (op.plus 0 1))
-  orRight : RightCode code policy (policy+738)
-  zero : ∀ op w, runSegment code op 1 (policy+907) w =
-    .tail (address (policy+908)) (put w 12 (op.plus 0 0))
+    if w 11 = 0 then .tail (address (policy+901)) w else .tail (address (policy+134)) w
+  andScan : LeftCode code (policy+134) (policy+139) (policy+890)
+  andZero : ∀ w, runSegment code rv 1 (policy+139) w = .tail (address (policy+901)) w
+  andRight : RightCode code policy (policy+890)
+  orEmpty : ∀ w, runSegment code rv 1 (policy+726) w =
+    if w 11 = 0 then .tail (address (policy+732)) w else .tail (address (policy+727)) w
+  orScan : LeftCode code (policy+727) (policy+732) (policy+797)
+  orOne : ∀ op w, runSegment code op 2 (policy+797) w =
+    .tail (address (policy+902)) (put w 12 (op.plus 0 1))
+  orRight : RightCode code policy (policy+732)
+  zero : ∀ op w, runSegment code op 1 (policy+901) w =
+    .tail (address (policy+902)) (put w 12 (op.plus 0 0))
 
 end
 

@@ -21,7 +21,7 @@ structure BoolReady (domain : Nat → Prop) (v w : Registers) (pc : Nat) (m : RA
     (work : Work) (i j : Nat) (xs ys : Bytes) : Prop extends Active domain v w pc m where
   data : VerifyMachine domain v m work
   first : Span domain v m 16 i xs
-  second : Span domain v m 560 j ys
+  second : Span domain v m 576 j ys
   rightSize : w 10 = ys.length
   leftSize : w 11 = xs.length
   ptr : w 12 = i
@@ -35,7 +35,7 @@ private theorem boolPriced.keep (op : Alu) (x y left : Nat) :
 
 private theorem boolPaid.ready (active : Active domain v w pc m)
     (data : VerifyMachine domain v m work) (first : Span domain v m 16 i xs)
-    (second : Span domain v m 560 j ys) (right : w 10 = ys.length) (left : w 11 = xs.length)
+    (second : Span domain v m 576 j ys) (right : w 10 = ys.length) (left : w 11 = xs.length)
     (next : Work) : BoolReady domain v (boolPaid rv w work.spent.toNat i)
       pc (receipt v m next) next i j xs ys := by
   have top := active.stack.top
@@ -52,12 +52,12 @@ theorem BoolCode.charge (code : BoolCode (loadLinked text 0) policy)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
     (hit : Link.AtPC text domain s fuel (policy+118) w m) (active : Active domain v w pc m)
     (data : VerifyMachine domain v m work) (first : Span domain v m 16 i xs)
-    (second : Span domain v m 560 j ys) (limit : xs.length+ys.length ≤ 2*520) :
+    (second : Span domain v m 576 j ys) (limit : xs.length+ys.length ≤ 2*520) :
     if work.remaining.toNat < VM.units (xs.length+ys.length) then Answer text domain s v pc m false
     else
       let paid := bodyCost work (VM.units (xs.length+ys.length))
       ∃ t, BoolReady domain v t pc (receipt v m paid) paid i j xs ys ∧
-        Link.AtPC text domain s (fuel+15) (if v 12 = 8 then policy+133 else policy+732) t
+        Link.AtPC text domain s (fuel+15) (if v 12 = 8 then policy+133 else policy+726) t
           (receipt v m paid) := by
   have checked := code.balance image hit active data first.size second.size limit
   let t := boolPriced rv w xs.length ys.length work.remaining.toNat

@@ -20,9 +20,9 @@ theorem EqualCode.run (code : EqualCode (loadLinked text 0) policy)
     (finish : EqualFinish (loadLinked text 0) policy)
     (writer : Unary.Code (loadLinked text 0) policy putBool)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+340) w m)
+    (hit : Link.AtPC text domain s fuel (policy+387) w m)
     (active : Active domain v w pc m) (data : VerifyMachine domain v m work)
-    (first : Span domain v m 16 p xs) (second : Span domain v m 560 q ys)
+    (first : Span domain v m 16 p xs) (second : Span domain v m 576 q ys)
     (limit : max xs.length ys.length ≤ 520) :
     let fee := VM.units (max xs.length ys.length)
     if work.remaining.toNat < fee then Answer text domain s v pc m false

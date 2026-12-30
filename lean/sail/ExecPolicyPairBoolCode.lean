@@ -22,17 +22,17 @@ def boolPaid (op : Alu) (w : Registers) (spent ptr : Nat) :=
 structure BoolCode (code : List Insn) (policy : Nat) : Prop where
   cost : ∀ op w, runSegment code op 7 (policy+118) w =
     .read 8 (op.plus (w 2) 24) fun x =>
-    .read 8 (op.plus (w 2) 568) fun y =>
+    .read 8 (op.plus (w 2) 584) fun y =>
     .read 4 (op.plus (w 8) 20) fun left =>
       let t := boolPriced op w x y left
-      if left < t 13 then .tail (address (policy+854)) t else .tail (address (policy+125)) t
+      if left < t 13 then .tail (address (policy+848)) t else .tail (address (policy+125)) t
   debit : ∀ op w, runSegment code op 8 (policy+125) w =
     .read 4 (op.plus (w 8) 16) fun spent =>
     .read 8 (op.plus (w 2) 16) fun ptr =>
       let t := boolPaid op w spent ptr
       .write 4 (op.plus (w 8) 16) (op.low (t 13)) <|
       .write 4 (op.plus (w 8) 20) (op.low (t 15)) <|
-        if w 18 ≠ t 14 then .tail (address (policy+732)) t else .tail (address (policy+133)) t
+        if w 18 ≠ t 14 then .tail (address (policy+726)) t else .tail (address (policy+133)) t
 
 end
 
