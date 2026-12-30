@@ -23,42 +23,42 @@ def binaryNext (op : Alu) (w : Registers) :=
   put t 16 (op.plus (w 16) 1)
 
 structure BinaryCode (code : List Insn) (policy : Nat) : Prop where
-  empty : ∀ w, runSegment code rv 1 (policy+588) w =
-    if w 13 = 0 then .tail (address (policy+620)) w else .tail (address (policy+589)) w
-  init : ∀ op w, runSegment code op 8 (policy+589) w =
-    .read 8 (op.plus (w 2) 560) fun i =>
-    .read 8 (op.plus (w 2) 544) fun j =>
-      .tail (address (policy+605)) (binaryStart op w i j)
-  join : ∀ op w, runSegment code op 1 (policy+597) w =
-    .tail (address (policy+598)) (put w 7 (op.join (w 28) (w 7)))
-  write : ∀ op w, runSegment code op 7 (policy+598) w =
+  empty : ∀ w, runSegment code rv 1 (policy+582) w =
+    if w 13 = 0 then .tail (address (policy+614)) w else .tail (address (policy+583)) w
+  init : ∀ op w, runSegment code op 8 (policy+583) w =
+    .read 8 (op.plus (w 2) 576) fun i =>
+    .read 8 (op.plus (w 2) 560) fun j =>
+      .tail (address (policy+599)) (binaryStart op w i j)
+  join : ∀ op w, runSegment code op 1 (policy+591) w =
+    .tail (address (policy+592)) (put w 7 (op.join (w 28) (w 7)))
+  write : ∀ op w, runSegment code op 7 (policy+592) w =
     (.write 1 (op.plus (w 16) 0) (op.byte (w 7)) <|
       let t := binaryNext op w
-      if t 6 = 0 then .tail (address (policy+620)) t else .tail (address (policy+605)) t)
-  testLeft : ∀ w, runSegment code rv 1 (policy+605) w =
-    if w 12 ≥ w 11 then .tail (address (policy+611)) w else .tail (address (policy+606)) w
-  left : ∀ op w, runSegment code op 2 (policy+606) w =
+      if t 6 = 0 then .tail (address (policy+614)) t else .tail (address (policy+599)) t)
+  testLeft : ∀ w, runSegment code rv 1 (policy+599) w =
+    if w 12 ≥ w 11 then .tail (address (policy+605)) w else .tail (address (policy+600)) w
+  left : ∀ op w, runSegment code op 2 (policy+600) w =
     .read 1 (op.plus (w 14) 0) fun b =>
-      if w 12 < w 10 then .tail (address (policy+613)) (put w 7 b)
-      else .tail (address (policy+608)) (put w 7 b)
-  padRight : ∀ op w, runSegment code op 2 (policy+608) w =
+      if w 12 < w 10 then .tail (address (policy+607)) (put w 7 b)
+      else .tail (address (policy+602)) (put w 7 b)
+  padRight : ∀ op w, runSegment code op 2 (policy+602) w =
     let t := put w 28 (op.plus 0 0)
-    if w 18 ≠ w 17 then .tail (address (policy+615)) t else .tail (address (policy+610)) t
-  toJoin : ∀ w, runSegment code rv 1 (policy+610) w =
-    .tail (address (policy+597)) w
-  padLeft : ∀ op w, runSegment code op 2 (policy+611) w =
+    if w 18 ≠ w 17 then .tail (address (policy+609)) t else .tail (address (policy+604)) t
+  toJoin : ∀ w, runSegment code rv 1 (policy+604) w =
+    .tail (address (policy+591)) w
+  padLeft : ∀ op w, runSegment code op 2 (policy+605) w =
     let t := put w 7 (op.plus 0 0)
-    if w 12 ≥ w 10 then .tail (address (policy+608)) t else .tail (address (policy+613)) t
-  right : ∀ op w, runSegment code op 2 (policy+613) w =
+    if w 12 ≥ w 10 then .tail (address (policy+602)) t else .tail (address (policy+607)) t
+  right : ∀ op w, runSegment code op 2 (policy+607) w =
     .read 1 (op.plus (w 15) 0) fun b =>
-      if w 18 = w 17 then .tail (address (policy+597)) (put w 28 b)
-      else .tail (address (policy+615)) (put w 28 b)
-  testMask : ∀ w, runSegment code rv 1 (policy+615) w =
-    if w 18 ≠ w 5 then .tail (address (policy+618)) w else .tail (address (policy+616)) w
-  mask : ∀ op w, runSegment code op 2 (policy+616) w =
-    .tail (address (policy+598)) (put w 7 (op.mask (w 28) (w 7)))
-  xor : ∀ op w, runSegment code op 2 (policy+618) w =
-    .tail (address (policy+598)) (put w 7 (op.xor (w 28) (w 7)))
+      if w 18 = w 17 then .tail (address (policy+591)) (put w 28 b)
+      else .tail (address (policy+609)) (put w 28 b)
+  testMask : ∀ w, runSegment code rv 1 (policy+609) w =
+    if w 18 ≠ w 5 then .tail (address (policy+612)) w else .tail (address (policy+610)) w
+  mask : ∀ op w, runSegment code op 2 (policy+610) w =
+    .tail (address (policy+592)) (put w 7 (op.mask (w 28) (w 7)))
+  xor : ∀ op w, runSegment code op 2 (policy+612) w =
+    .tail (address (policy+592)) (put w 7 (op.xor (w 28) (w 7)))
 
 end
 

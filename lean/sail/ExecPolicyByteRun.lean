@@ -27,9 +27,9 @@ variable {domain : Nat → Prop} {v w : Registers} {s : Cpu} {m : RAM}
 
 theorem RunCode.run (code : RunCode (loadLinked text 0) policy)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+277) w m)
+    (hit : Link.AtPC text domain s fuel (policy+271) w m)
     (active : Active domain v w pc m) (data : VerifyMachine domain v m work)
-    (first : Pair.Span domain v m 560 i xs) (second : Pair.Span domain v m 544 j ys)
+    (first : Pair.Span domain v m 576 i xs) (second : Pair.Span domain v m 560 j ys)
     (leftSafe : Safe v i xs) (rightSafe : Safe v j ys)
     (right : w 10 = ys.length) (limit : max xs.length ys.length ≤ 520)
     (op : v 12 = kind.code.toNat) (unary : kind.binary = false → ys = []) :

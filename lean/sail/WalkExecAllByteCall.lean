@@ -29,9 +29,9 @@ def ByteReady (e : Main) (k : Scope) (pos : Nat) (rest : Bytes)
       work calls (k.reader e.activation e.dir pos rest) e.activation.stack ∧
     PolicyOp.Active e.domain t u (e.start+357) m ∧
     PolicyOp.VerifyMachine e.domain t m work ∧
-    PolicyOp.Pair.Span e.domain t m 560 i xs ∧ PolicyOp.Pair.Span e.domain t m 544 j ys ∧
+    PolicyOp.Pair.Span e.domain t m 576 i xs ∧ PolicyOp.Pair.Span e.domain t m 560 j ys ∧
     Safe t i xs ∧ Safe t j ys ∧ u 10 = ys.length ∧
-    Link.AtPC e.text e.domain s fuel (policy+277) u m
+    Link.AtPC e.text e.domain s fuel (policy+271) u m
 
 theorem Paid.byteRead {site : BatchId.Site} {take reader : Nat}
     (paid : Paid e (invariant e (Cells e lengths storage)) k pos b (VM.CPolicyBytes.args kind l r ++ rest)

@@ -17,8 +17,8 @@ def Safe (v : Registers) (p : Nat) (xs : Bytes) :=
 
 structure Ready (domain : Nat → Prop) (v w : Registers) (pc : Nat) (m : RAM)
     (i j : Nat) (xs ys : Bytes) : Prop extends Active domain v w pc m where
-  first : Pair.Span domain v m 560 i xs
-  second : Pair.Span domain v m 544 j ys
+  first : Pair.Span domain v m 576 i xs
+  second : Pair.Span domain v m 560 j ys
   leftSafe : Safe v i xs
   rightSafe : Safe v j ys
   rightSize : w 10 = ys.length
@@ -31,7 +31,7 @@ def Done (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
   ∃ n t a, Active domain v t pc a ∧ t 13 = out.length ∧
     SourceOp.Borrow domain a (base v+16) out ∧
     (∀ k, k < base v+16 ∨ base v+536 ≤ k → a k = m k) ∧
-    Link.AtPC text domain s n (policy+620) t a
+    Link.AtPC text domain s n (policy+614) t a
 
 end
 

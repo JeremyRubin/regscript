@@ -26,15 +26,15 @@ structure BinaryLoop (domain : Nat → Prop) (v w : Registers) (pc : Nat) (m : R
   joinTag : w 17 = 39
 
 theorem BinaryCode.start (code : BinaryCode (loadLinked text 0) policy)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+589) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+583) w m)
     (ready : Ready domain v w pc m i j xs ys) :
-    Link.AtPC text domain s (fuel+8) (policy+605) (binaryStart rv w i j) m := by
+    Link.AtPC text domain s (fuel+8) (policy+599) (binaryStart rv w i j) m := by
   have := ready.stack.top
   have := ready.stack.fits 2
   apply hit.then_segment image (by decide)
   rw [code.init, ready.sp,
-    show rv.plus (base v) 560 = base v+560 from Nat.mod_eq_of_lt (by omega),
-    show rv.plus (base v) 544 = base v+544 from Nat.mod_eq_of_lt (by omega)]
+    show rv.plus (base v) 576 = base v+576 from Nat.mod_eq_of_lt (by omega),
+    show rv.plus (base v) 560 = base v+560 from Nat.mod_eq_of_lt (by omega)]
   refine Link.Reaches.load (fun p lo hi => ready.stack.mapped p (by omega) (by omega))
     ready.first.pointer ?_
   exact Link.Reaches.load (fun p lo hi => ready.stack.mapped p (by omega) (by omega))

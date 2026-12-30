@@ -80,7 +80,7 @@ private theorem run (path : UnaryPath (loadLinked text 0) policy rev first loop 
     have := ready.stack.fits 2
     apply next.then_segment image (by cases rev <;> decide)
     rw [path.init, ready.sp,
-      show rv.plus (base v) 560 = base v+560 from Nat.mod_eq_of_lt (by omega)]
+      show rv.plus (base v) 576 = base v+576 from Nat.mod_eq_of_lt (by omega)]
     exact Link.Reaches.load (fun k lo hi => ready.stack.mapped k (by omega) (by omega))
       ready.first.pointer (Link.Reaches.tail _ _ _ _)
   exact path.scan image ready.first.value ready.leftSafe bound init
@@ -90,7 +90,7 @@ end UnaryPath
 
 theorem UnaryCode.run {kind : Kind} (code : UnaryCode (loadLinked text 0) policy)
     (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (if v 12 = 41 then policy+576 else policy+295) w m)
+    (hit : Link.AtPC text domain s fuel (if v 12 = 41 then policy+570 else policy+289) w m)
     (ready : Ready domain v w pc m i j xs []) (op : v 12 = kind.code.toNat)
     (unary : kind.binary = false) : Done text domain s v pc policy m (kind.output xs []) := by
   rw [op] at hit

@@ -26,8 +26,8 @@ private theorem FetchCode.secondRead (code : FetchCode (loadLinked text 0) polic
     (header : Mapped domain 24 (v 11)) (above : v 2 ≤ v 11) (below : v 11+24 ≤ v 10)
     (wire : Mapped domain len p) (input : OperandReader (v 11) p len a (r::bs))
     (apart : p+len ≤ base v ∨ v 2 ≤ p)
-    (writes : Scratch v a m) (left : Span domain v a 560 i xs) (keep : Retained v i xs)
-    (resolve : Resolve text domain s v pc (policy+30) 544 source m r y) :
+    (writes : Scratch v a m) (left : Span domain v a 576 i xs) (keep : Retained v i xs)
+    (resolve : Resolve text domain s v pc (policy+30) 560 source m r y) :
     Result text domain s v pc policy p len m work bs (some xs) y := by
   let z := OperandReader.advance (v 11) len (r::bs) 1 a
   have cursor : OperandReader (v 11) p len z bs := input.skip (k := 1) (by simp)
@@ -43,17 +43,17 @@ private theorem FetchCode.secondRead (code : FetchCode (loadLinked text 0) polic
       back bytes clear
     have top := active.stack.top
     have := active.stack.fits 2
-    have changed := read.span top (by decide : 544+16 ≤ 576) same
+    have changed := read.span top (by decide : 560+16 ≤ 592) same
     refine ⟨_, changed, n+2, put u 10 ys.length, i, j,
       frame.keep (.put_reg _ _ _ rfl) (fun _ _ _ => rfl), data.keep ?_,
-      slotKeepsReader cursor top above apart (by decide : 544+16 ≤ 576) same,
-      left.second (other := 544) keep (by decide) (by decide) (by decide) top above ?_, span,
+      slotKeepsReader cursor top above apart (by decide : 560+16 ≤ 592) same,
+      left.second (other := 560) keep (by decide) (by decide) (by decide) top above ?_, span,
       safeOfRetained top keep, safeOfRetained top retained, rfl, ?_⟩
     · exact fun k lo hi => changed k (by omega) (by omega)
     · exact fun k slot pos => (same k slot).trans (store_outside _ _ _ _ _ pos)
     apply endPC.then_segment image (by decide)
     rw [code.binary, frame.sp,
-      show rv.plus (base v) 552 = base v+552 from Nat.mod_eq_of_lt (by omega)]
+      show rv.plus (base v) 568 = base v+568 from Nat.mod_eq_of_lt (by omega)]
     exact Link.Reaches.load (fun k lo hi => active.stack.mapped k (by omega) (by omega))
       span.size (.tail _ _ _ _)
 
@@ -61,13 +61,13 @@ theorem FetchCode.run (code : FetchCode (loadLinked text 0) policy operand)
     (reader : SourceOp.OperandCode (loadLinked text 0) operand source)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
     (hit : Link.AtPC text domain s fuel (policy+22) w a) (active : Active domain v w pc a)
-    (op : v 12 = kind.code.toNat) (empty : Span domain v a 544 0 [])
+    (op : v 12 = kind.code.toNat) (empty : Span domain v a 560 0 [])
     (data : VerifyMachine domain v m work)
     (header : Mapped domain 24 (v 11)) (above : v 2 ≤ v 11) (below : v 11+24 ≤ v 10)
     (wire : Mapped domain len p) (input : OperandReader (v 11) p len a (l::following kind r bs))
     (apart : p+len ≤ base v ∨ v 2 ≤ p) (writes : Scratch v a m)
-    (first : Resolve text domain s v pc (policy+22) 560 source m l x)
-    (second : Resolve text domain s v pc (policy+30) 544 source m r y) :
+    (first : Resolve text domain s v pc (policy+22) 576 source m l x)
+    (second : Resolve text domain s v pc (policy+30) 560 source m r y) :
     Result text domain s v pc policy p len m work bs x (rightValue kind y) := by
   let z := OperandReader.advance (v 11) len (l::following kind r bs) 1 a
   have cursor : OperandReader (v 11) p len z (following kind r bs) :=
@@ -85,8 +85,8 @@ theorem FetchCode.run (code : FetchCode (loadLinked text 0) policy operand)
     obtain ⟨span, same, n, u, frame, step⟩ := code.first.success image call (by decide)
       back bytes clear
     have top := active.stack.top
-    have input' := slotKeepsReader cursor top above apart (by decide : 560+16 ≤ 576) same
-    have changed := read.span top (by decide : 560+16 ≤ 576) same
+    have input' := slotKeepsReader cursor top above apart (by decide : 576+16 ≤ 592) same
+    have changed := read.span top (by decide : 576+16 ≤ 592) same
     have route := code.selectKind image step frame op
     have held := frame.keep (.put_reg _ 10 39 rfl) (fun _ _ _ => rfl)
     conv at input' => arg 5; unfold following
@@ -98,7 +98,7 @@ theorem FetchCode.run (code : FetchCode (loadLinked text 0) policy operand)
         data.keep ?_, input', span, ?_, safeOfRetained top keep, ?_, rfl,
         route.then_tail image (by decide) exit⟩
       · exact fun k lo hi => changed k (by omega) (by omega)
-      · apply empty.second (other := 560) (by simp [Retained]) (by decide) (by decide)
+      · apply empty.second (other := 576) (by simp [Retained]) (by decide) (by decide)
           (by decide) top above
         exact fun k slot pos => (same k slot).trans (store_outside _ _ _ _ _ pos)
       simp [Safe]
@@ -114,8 +114,8 @@ theorem Linked.run (linked : Linked text bytes addr policy operand source)
     (wire : Mapped domain len p) (input : OperandReader (v 11) p len m (l::following kind r bs))
     (apart : p+len ≤ base v ∨ v 2 ≤ p)
     (rom : Link.Rodata domain addr bytes m) (safe : addr+bytes.length ≤ base v ∨ v 2 ≤ addr)
-    (first : Resolve text domain s v pc (policy+22) 560 source m l x)
-    (second : Resolve text domain s v pc (policy+30) 544 source m r y) :
+    (first : Resolve text domain s v pc (policy+22) 576 source m l x)
+    (second : Resolve text domain s v pc (policy+30) 560 source m r y) :
     Result text domain s v pc policy p len m work bs x (rightValue kind y) := by
   have table := linked.target (m := saved v m) (domain := domain)
     ⟨rom.mapped, fun j hj => (saved.keep stack.room (by omega)).trans (rom.bytes j hj)⟩ kind
@@ -125,8 +125,8 @@ theorem Linked.run (linked : Linked text bytes addr policy operand source)
   exact linked.fetch.run linked.reader entry.toLayout image start frame op empty data
     header above below wire
     (slotKeepsReader (input.keep (fun _ live => saved.keep stack.room (by omega)))
-      stack.top above apart (by decide : 544+16 ≤ 576) same) apart
-    (initial.span stack.top (by decide : 544+16 ≤ 576) same) first second
+      stack.top above apart (by decide : 560+16 ≤ 592) same) apart
+    (initial.span stack.top (by decide : 560+16 ≤ 592) same) first second
 
 end
 

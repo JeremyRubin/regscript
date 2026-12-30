@@ -22,18 +22,18 @@ theorem priced.price (right : w 10 = y) (limit : max x y ≤ 520) :
   exact Nat.shiftRight_eq_div_pow _ _
 
 theorem ChargeCode.balance (code : ChargeCode (loadLinked text 0) policy)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+277) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+271) w m)
     (active : Active domain v w pc m) (data : VerifyMachine domain v m work)
-    (first : readLE m 8 (base v+568) = x) (right : w 10 = y) (limit : max x y ≤ 520) :
+    (first : readLE m 8 (base v+584) = x) (right : w 10 = y) (limit : max x y ≤ 520) :
     Link.AtPC text domain s (fuel+6)
-      (if work.remaining.toNat < VM.units (x+y) then policy+854 else policy+283)
+      (if work.remaining.toNat < VM.units (x+y) then policy+848 else policy+277)
       (priced rv w x work.remaining.toNat) m := by
   have := active.stack.top
   have := active.stack.fits 2
   have := data.room
   apply hit.then_segment image (by decide)
   rw [code.cost, active.sp, active.machine,
-    show rv.plus (base v) 568 = base v+568 from Nat.mod_eq_of_lt (by omega),
+    show rv.plus (base v) 584 = base v+584 from Nat.mod_eq_of_lt (by omega),
     show rv.plus (v 10) 20 = v 10+20 from Nat.mod_eq_of_lt (by omega)]
   refine Link.Reaches.load (fun k lo hi => active.stack.mapped k (by omega) (by omega)) first ?_
   refine Link.Reaches.load (fun k lo hi => data.mapped k (by omega) (by omega)) data.left ?_
@@ -42,11 +42,11 @@ theorem ChargeCode.balance (code : ChargeCode (loadLinked text 0) policy)
   split <;> exact Link.Reaches.tail _ _ _ _
 
 theorem ChargeCode.pay (code : ChargeCode (loadLinked text 0) policy)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+283) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+277) w m)
     (active : Active domain v w pc m) (data : VerifyMachine domain v m work)
     (balance : w 12 = work.remaining.toNat) (amount : w 13 = VM.units (x+y))
     (limit : max x y ≤ 520) (enough : VM.units (x+y) ≤ work.remaining.toNat) :
-    Link.AtPC text domain s (fuel+5) (policy+288)
+    Link.AtPC text domain s (fuel+5) (policy+282)
       (paid rv w work.spent.toNat) (receipt v m (bodyCost work (VM.units (x+y)))) := by
   have := data.room
   apply hit.then_segment image (by decide)
