@@ -23,9 +23,9 @@ def StoreFault (t : Registers) (a : RAM) : Prop :=
 variable {domain : Nat → Prop} {s : Cpu} {w t : Registers} {m a : RAM} {fuel : Nat}
 
 theorem LoopState.store (h : LoopState domain w m t a (t 13))
-    (hit : Link.AtPC text domain s fuel (9011+152) t a)
+    (hit : Link.AtPC text domain s fuel (9461+152) t a)
     (room : t 13 < t 15) (live : 0 < t 19) (value : t 23 ≤ t 19+1) :
-    ∃ n pc u, n ≤ 934 ∧ Link.AtPC text domain s (fuel+n) (9011+pc) u (storedFrequency t a) ∧
+    ∃ n pc u, n ≤ 934 ∧ Link.AtPC text domain s (fuel+n) (9461+pc) u (storedFrequency t a) ∧
       (((pc = 20 ∨ (pc = 21 ∧ u 11 = 0)) ∧ Fixed w u ∧ StoreFault t a) ∨
         (LoopState domain w m u (storedFrequency t a) (u 13) ∧ t 13 < u 13 ∧
           u 19 + (t 23 - 1 + ZstdFse.tailSlot (t 23)) = t 19 ∧

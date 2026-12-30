@@ -29,7 +29,7 @@ private theorem Literal.Plain.save (plain : Plain domain w o tag unused pos left
   · exact (read_same _ _ fun i l _ => space.stack.keep m i (by omega)).trans plain.count
   exact fun i h => (space.stack.keep _ _ (by omega)).trans (plain.data i h)
 
-theorem literalPlainRun (hit : Link.AtPC text domain s fuel 8319 w m)
+theorem literalPlainRun (hit : Link.AtPC text domain s fuel 8769 w m)
     (space : Region domain w o) (link : w 1 = address pc) (size : pos+w 13 ≤ o.size)
     (tape : w 2 ≤ o.start) (hist : o.History m seed bytes pos)
     (plain : Plain domain w o tag unused pos (w 13) src m bytes) (above : w 2 ≤ src) :

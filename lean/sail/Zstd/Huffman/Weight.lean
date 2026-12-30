@@ -26,16 +26,16 @@ private theorem weightSign (b : Nat) (ok : b < 256) :
   rw [show sx 8 b / 2^63 = 1 by unfold sx; split <;> omega,Nat.xor_self] at hi
   omega
 
-theorem zstdNoTree (hit : Link.AtPC text domain s fuel (6833+211) t a)
+theorem zstdNoTree (hit : Link.AtPC text domain s fuel (7283+211) t a)
     (fits : t 10+8 < 2^64) (mapped : Mapped domain 4 (t 10+8))
     (noTree : readLE a 4 (t 10+8) = 0) :
-    Link.AtPC text domain s (fuel+2) (6833+503) (put t 11 0) a := by
+    Link.AtPC text domain s (fuel+2) (7283+503) (put t 11 0) a := by
   apply hit.then_segment verifier_image (by decide)
   rw [← Verifier.code,zstd_weights.tree,show rv.plus (t 10) 8 = t 10+8 from Nat.mod_eq_of_lt fits]
   exact Link.Reaches.load mapped noTree (Link.Reaches.tail _ _ _ _)
 
-theorem zstdWeightEmpty (hit : Link.AtPC text domain s fuel (6833+79) t a)
-    (empty : t 23 = 0) : Link.AtPC text domain s (fuel+1) (6833+502) t a := by
+theorem zstdWeightEmpty (hit : Link.AtPC text domain s fuel (7283+79) t a)
+    (empty : t 23 = 0) : Link.AtPC text domain s (fuel+1) (7283+502) t a := by
   apply hit.then_segment verifier_image (by decide)
   rw [← Verifier.code,zstd_weights.empty,if_pos empty]
   exact Link.Reaches.tail _ _ _ _
@@ -73,14 +73,14 @@ private theorem weightRegs.state (header work : Nat) (live : 0 < t 23)
   omega
 
 private theorem WeightCode.readHeader {text : List Nat}
-    (code : WeightCode (loadLinked text 0) 6833) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (6833+79) t a)
+    (code : WeightCode (loadLinked text 0) 7283) (image : Link.Image text)
+    (hit : Link.AtPC text domain s fuel (7283+79) t a)
     (live : 0 < t 23) (fit : t 12+t 23 < 2^64) (mapped : Mapped domain 1 (t 12))
     (frame : t 10 < 2^64) (base : Mapped domain 8 (t 10))
     (tag : readLE a 1 (t 12) = header) (ptr : readLE a 8 (t 10) = work) :
     ∃ j, WeightHeader t j header work ∧ Link.AtPC text domain s (fuel+6)
-      (if header < 128 then 6833+85 else 6833+281) j a := by
-  have start : Link.AtPC text domain s (fuel+1) (6833+80) t a := by
+      (if header < 128 then 7283+85 else 7283+281) j a := by
+  have start : Link.AtPC text domain s (fuel+1) (7283+80) t a := by
     apply hit.then_segment image (by decide)
     rw [code.empty,if_neg (Nat.ne_of_gt live)]
     exact Link.Reaches.tail _ _ _ _
@@ -98,17 +98,17 @@ private theorem WeightCode.readHeader {text : List Nat}
   rw [if_neg raw,if_pos ((weightSign header small).mpr raw)]
   exact Link.Reaches.tail _ _ _ _
 
-theorem zstdWeightHeader (hit : Link.AtPC text domain s fuel (6833+79) t a)
+theorem zstdWeightHeader (hit : Link.AtPC text domain s fuel (7283+79) t a)
     (live : 0 < t 23) (fit : t 12+t 23 < 2^64) (mapped : Mapped domain 1 (t 12))
     (frame : t 10 < 2^64) (base : Mapped domain 8 (t 10))
     (tag : readLE a 1 (t 12) = header) (ptr : readLE a 8 (t 10) = work) :
     ∃ j, WeightHeader t j header work ∧ Link.AtPC text domain s (fuel+6)
-      (if header < 128 then 6833+85 else 6833+281) j a :=
+      (if header < 128 then 7283+85 else 7283+281) j a :=
   zstd_weights.readHeader verifier_image hit live fit mapped frame base tag ptr
 
-theorem zstdWeightFseCheck (hit : Link.AtPC text domain s fuel (6833+85) t a)
+theorem zstdWeightFseCheck (hit : Link.AtPC text domain s fuel (7283+85) t a)
     (value : t 21 = rv.signed 8 header) (small : header < 128) :
-    Link.AtPC text domain s (fuel+1) (if t 23 < header then 6833+502 else 6833+86) t a := by
+    Link.AtPC text domain s (fuel+1) (if t 23 < header then 7283+502 else 7283+86) t a := by
   have byte : rv.signed 8 header = header := if_pos small
   apply hit.then_segment verifier_image (by decide)
   rw [← Verifier.code,zstd_weights.check,value,byte]

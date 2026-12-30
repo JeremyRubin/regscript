@@ -35,7 +35,7 @@ theorem CodedFrame.state (ctx : CodedFrame domain v m w u a body)
   exact fun i lo _ => scratch.outside ctx.input.space i (.inr (by omega))
 
 theorem CodedFrame.sizes (ctx : CodedFrame domain v m w u a body)
-    (hit : Link.AtPC text domain s fuel 6833 u (frameRAM v a))
+    (hit : Link.AtPC text domain s fuel 7283 u (frameRAM v a))
     (h : DirectEntry domain v) (link : v 1 = address pc)
     (coded : 1 < Block.kind (Block.byte u (frameRAM v a))) :
     let mem := frameRAM v a
@@ -43,7 +43,7 @@ theorem CodedFrame.sizes (ctx : CodedFrame domain v m w u a body)
     else if Block.decodedSize u mem = 0 ∨ u 14 < Block.decodedSize u mem ∨
         Block.codedLeft u mem < Block.encodedSize u mem then DirectFailure domain v pc s
     else if Block.kind (Block.byte u mem) = 2 then
-      ∃ r k, Block.CodedSizes u r mem ∧ Link.AtPC text domain s k (6833+79) r (Block.codedRAM u mem)
+      ∃ r k, Block.CodedSizes u r mem ∧ Link.AtPC text domain s k (7283+79) r (Block.codedRAM u mem)
     else DirectFailure domain v pc s := by
   dsimp only
   split
@@ -74,7 +74,7 @@ theorem CodedFrame.sizes (ctx : CodedFrame domain v m w u a body)
     (ctx.callers h scratch) rfl pop
 
 theorem zstdDirectReuse {first : Byte} {tail : List Byte}
-    (entry : Ready s v (ptr 6551)) (ram : Covers s m domain) (link : v 1 = address pc)
+    (entry : Ready s v (ptr 7001)) (ram : Covers s m domain) (link : v 1 = address pc)
     (h : LiteralEntry domain v m (first::tail)) (reuse : first.toNat%4 = 3) :
     Link.ThroughFills text domain (DirectFailure domain v pc) s := by
   apply (zstdInspectBody entry ram link h).map

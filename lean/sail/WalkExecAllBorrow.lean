@@ -40,7 +40,7 @@ def ReadsPointer (text : List Nat) (domain : Nat → Prop) (v : Registers) (m : 
 theorem Cells.resolve (cells : Cells e lengths storage st a)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
-    (rom : 0x194dc ≤ 0x19188+e.bytes.length)
+    (rom : 0x19be4 ≤ 0x19890+e.bytes.length)
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ e.workspace)
     (endPtr : e.workspace+(3080+15*e.width) < 2^64)

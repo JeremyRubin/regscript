@@ -22,8 +22,8 @@ def bucket (op : Alu) (w : Registers) :=
 
 def target (op : Alu) (w : Registers) (dest : Nat) :=
   let offset := op.left (w 7) 2
-  let t := put (put w 7 offset) 28 0x19000
-  let base := op.plus 0x19000 0x188
+  let t := put (put w 7 offset) 28 0x1a000
+  let base := op.plus 0x1a000 (2^64-1904)
   let t := put (put t 28 base) 7 (op.plus base offset)
   put t 7 (op.signed 32 dest)
 
@@ -38,7 +38,7 @@ structure Dispatch (code : List Insn) (start : Nat) : Prop where
     let t := bucket op w
     if t 28 < t 7 then .tail (address (start+145)) t else .tail (address (start+74)) t
   jump : ∀ op w, runSegment code op 6 (start+74) w =
-    .read 4 (op.plus (op.plus (op.plus 0x19000 0x188) (op.left (w 7) 2)) 0) fun dest =>
+    .read 4 (op.plus (op.plus (op.plus 0x1a000 (2^64-1904)) (op.left (w 7) 2)) 0) fun dest =>
       let t := target op w dest
       dispatch code.length (jalrTarget (t 7) 0) t (runSegment code op 0)
   group : ∀ op w, runSegment code op 2 (start+165) w =
@@ -55,7 +55,7 @@ def destination (i : Fin 14) : Nat :=
   | 9 => 217
   | _ => 145
 
-def slot (i : Fin 14) := 0x19188 + 4 * i.val
+def slot (i : Fin 14) := 0x19890 + 4 * i.val
 
 structure Jump (domain : Nat → Prop) (start : Nat) (m : RAM) (i : Fin 14) : Prop where
   mapped : Mapped domain 4 (slot i)
@@ -66,7 +66,7 @@ def Table (domain : Nat → Prop) (start : Nat) (m : RAM) :=
   ∀ i, Jump domain start m i
 
 theorem Table.of_rodata {domain : Nat → Prop} {m : RAM} {start : Nat} {bytes : List Nat}
-    (rom : Link.Rodata domain 0x19188 bytes m) (within : 56 ≤ bytes.length)
+    (rom : Link.Rodata domain 0x19890 bytes m) (within : 56 ≤ bytes.length)
     (words : ∀ i : Fin 14, readLE (Link.dataBytes bytes) 4 (4 * i.val) =
       address (start + destination i) ∧ address (start + destination i) < 2^31) :
     Table domain start m := by
@@ -86,7 +86,7 @@ private theorem Dispatch.indirect (code : Dispatch (loadLinked text 0) start)
     Link.AtPC text domain s (fuel+6) (start + destination i)
       (target rv w (address (start + destination i))) m := by
   have addr : ∀ j : Fin 14,
-      rv.plus (rv.plus (rv.plus 0x19000 0x188) (rv.left j.val 2)) 0 = slot j := by
+      rv.plus (rv.plus (rv.plus 0x1a000 (2^64-1904)) (rv.left j.val 2)) 0 = slot j := by
     decide +kernel
   apply hit.then_segment image (by decide)
   rw [code.jump, index, addr]

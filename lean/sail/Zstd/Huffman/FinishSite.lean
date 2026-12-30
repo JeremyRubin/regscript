@@ -24,7 +24,7 @@ theorem LoopFrame.drainSite (ctx : LoopFrame domain v m w u a)
     (space : TablesStorage domain v m) (buffers : ResidentBuffers v)
     (apart : v 13+v 14 ≤ v 10 ∨ v 10+9216 ≤ v 13)
     (fit : pos+n ≤ v 14) (output : LoopOutput domain v u z pos)
-    (call : Block.FinalCall u t n) (hit : Link.AtPC text domain s fuel 8319 t z) :
+    (call : Block.FinalCall u t n) (hit : Link.AtPC text domain s fuel 8769 t z) :
     Emit.CodedSite domain t z (v 10) (v 11) (v 11+v 12) (v 13) pos := by
   have := ctx.call.sp
   have := ctx.call.output

@@ -24,7 +24,7 @@ private theorem raw (ctx : Context domain mode v w)
     (ok : Accepted x (input.size-c.offset) count (limit o.size out.size))
     (plain : kind x ≠ 2)
     (nest : Nested w t (start+c.offset) (input.size-c.offset) count x (limit o.size out.size))
-    (hit : Link.AtPC text domain s fuel 8319 t (callRAM w z (start+c.offset) x)) :
+    (hit : Link.AtPC text domain s fuel 8769 t (callRAM w z (start+c.offset) x)) :
     ThroughPages domain o.visit o.arg
       (NestedReturn domain v w t a x (WireEffect o start input aux seed z c out)) s := by
   obtain ⟨block,oneOk,lit⟩ := plainOne act eq ok plain
@@ -58,7 +58,7 @@ theorem wireStep (ctx : Context domain mode v w)
     (frame : Frame v w a z) (act : Active o start input aux seed z c out)
     (exec : RunsCompressed domain v w o start input aux seed a)
     (loop : Loop w t (start+c.offset) (input.size-c.offset) count) (small : count ≤ 4000000)
-    (hit : Link.AtPC text domain s fuel (6589+64) t z) :
+    (hit : Link.AtPC text domain s fuel (7039+64) t z) :
     ThroughPages domain o.visit o.arg
       (Step domain mode v w a (start+c.offset) (input.size-c.offset) count
         (readLE z 3 (start+c.offset)) (limit (v 14) out.size)

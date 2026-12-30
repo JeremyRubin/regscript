@@ -26,14 +26,14 @@ def offset : Nat → Nat
   | 13 => 95         -- SIGHASH
   | _ => 423
 
-def slot (i : Fin 15) := 0x194fc + 4 * i.val
+def slot (i : Fin 15) := 0x19c04 + 4 * i.val
 
 def Table (domain : Nat → Prop) (m : RAM) (start : Nat) :=
   ∀ i : Fin 15, Mapped domain 4 (slot i) ∧
     readLE m 4 (slot i) = address (start + offset i.val) ∧
     address (start + offset i.val) < 2^31
 
-theorem Table.ofData (rom : Link.Rodata domain 0x19188 bytes m)
+theorem Table.ofData (rom : Link.Rodata domain 0x19890 bytes m)
     (within : 944 ≤ bytes.length)
     (words : ∀ i : Fin 15, readLE (Link.dataBytes bytes) 4 (884 + 4 * i.val) =
       address (start + offset i.val) ∧ address (start + offset i.val) < 2^31) :
@@ -50,8 +50,8 @@ def test (op : Alu) (w : Registers) :=
 def jump (op : Alu) (w : Registers) (dest : Nat) :=
   let t := put w 9 (op.plus (w 13) 0)
   let shift := op.left (w 12) 2
-  let t := put (put t 11 shift) 13 0x19000
-  let addr := op.plus 0x19000 0x4fc
+  let t := put (put t 11 shift) 13 0x1a000
+  let addr := op.plus 0x1a000 (2^64-1020)
   let t := put (put t 13 addr) 11 (op.plus addr shift)
   put t 11 (op.signed 32 dest)
 
@@ -61,7 +61,7 @@ structure Entry (code : List Insn) (start : Nat) : Prop extends Layout code star
     if op.plus 0 14 < w 12 then .tail (address (start+423)) t
     else .tail (address (start+14)) t
   select : ∀ op w, runSegment code op 7 (start+14) w =
-    .read 4 (op.plus (op.plus (op.plus 0x19000 0x4fc) (op.left (w 12) 2)) 0) fun dest =>
+    .read 4 (op.plus (op.plus (op.plus 0x1a000 (2^64-1020)) (op.left (w 12) 2)) 0) fun dest =>
       let t := jump op w dest
       dispatch code.length (jalrTarget (t 11) 0) t (runSegment code op 0)
 
@@ -71,7 +71,7 @@ private theorem indirect (code : Entry (loadLinked text 0) start) (image : Link.
     Link.AtPC text domain s (fuel+7) (start+offset i.val)
       (jump rv w (address (start+offset i.val))) m := by
   have addr : ∀ j : Fin 15,
-      rv.plus (rv.plus (rv.plus 0x19000 0x4fc) (rv.left j.val 2)) 0 = slot j := by
+      rv.plus (rv.plus (rv.plus 0x1a000 (2^64-1020)) (rv.left j.val 2)) 0 = slot j := by
     decide +kernel
   obtain ⟨mapped, word, small⟩ := table i
   apply hit.then_segment image (by decide)

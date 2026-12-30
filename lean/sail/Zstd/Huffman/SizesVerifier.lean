@@ -8,7 +8,7 @@ open Verifier ZstdOp
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem zstd_huffman_sizes : Block.SizesCode code 6833 := by
+theorem zstd_huffman_sizes : Block.SizesCode code 7283 := by
   constructor <;> intro op w <;> rfl
 
 run_cmd auditExecution (allowPlatform := true)

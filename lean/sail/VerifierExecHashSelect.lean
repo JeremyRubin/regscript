@@ -8,7 +8,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem hash_select : HashOp.SelectCode code 5908 2234 3450 := by
+theorem hash_select : HashOp.SelectCode code 6182 2472 3688 := by
   exact ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl,
     ⟨fun _ _ => rfl, rfl⟩, ⟨fun _ _ => rfl, rfl⟩, ⟨fun _ _ => rfl, rfl⟩⟩
 

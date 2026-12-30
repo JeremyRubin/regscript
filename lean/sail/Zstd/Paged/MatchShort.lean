@@ -15,10 +15,10 @@ variable {domain : Nat → Prop} {o : Output} {m a z : RAM} {s : Cpu}
 variable {dst src n k width step : Nat}
 
 
-private theorem chooseLane.next {yes no : Nat} (step : chooseLane code 8788 pc yes no width)
-    (hit : Link.AtPC text domain s fuel (8788+pc) t m) (len : t 8 = n)
+private theorem chooseLane.next {yes no : Nat} (step : chooseLane code 9238 pc yes no width)
+    (hit : Link.AtPC text domain s fuel (9238+pc) t m) (len : t 8 = n)
     (small : width < 2^64) :
-    Link.AtPC text domain s (fuel+2) (if n < width then 8788+no else 8788+yes)
+    Link.AtPC text domain s (fuel+2) (if n < width then 9238+no else 9238+yes)
       (put t 10 (rv.plus 0 width)) m := by
   have test := step rv t
   dsimp only at test
@@ -33,7 +33,7 @@ private theorem CopyRegs.temp (regs : CopyRegs w t dst dist n) (x : Nat) :
 
 theorem Span.short (h : Span domain dst src dist n) (regs : CopyRegs w t dst dist n)
     (source : t 21 = src) (apart : n ≤ dist) (before : t 25 = n-2)
-    (lo : 2 ≤ n) (hi : n ≤ 64) (hit : Link.AtPC text domain s fuel (8788+119) t m) :
+    (lo : 2 ≤ n) (hi : n ≤ 64) (hit : Link.AtPC text domain s fuel (9238+119) t m) :
     Link.ThroughMemory text domain (Done domain w (period m dst src dist n)) s := by
   have test := pairCode.w32.next hit regs.n (by decide)
   have a := regs.temp (rv.plus 0 32)

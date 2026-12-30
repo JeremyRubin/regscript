@@ -38,7 +38,7 @@ theorem pending.step {c : Zstd.Code} (old : ByteArray) (n : Nat)
   rw [if_neg valid,if_neg (by omega)]
 
 private theorem symbols (n : Nat) (old : ByteArray)
-    (hit : Link.AtPC Verifier.text domain s fuel (if n = 0 then 8319+329 else 8319+314) u m)
+    (hit : Link.AtPC Verifier.text domain s fuel (if n = 0 then 8769+329 else 8769+314) u m)
     (table : CodeTable domain m (u 18) work lookup log)
     (span : OutputSpan domain (u 18) work (u 10) n)
     (count : u 28 = u 10+n)
@@ -50,7 +50,7 @@ private theorem symbols (n : Nat) (old : ByteArray)
       Appended old output a (u 10) n ∧
       pending lookup log input left used old n =
         (if v 7 ≤ left then some (left-v 7,output) else none) ∧
-      Link.AtPC Verifier.text domain s k (8319+329) v a := by
+      Link.AtPC Verifier.text domain s k (8769+329) v a := by
   induction n generalizing u m used old fuel with
   | zero =>
     refine ⟨fuel,u,m,old,rfl,by omega,fun _ _ => rfl,fun _ _ => rfl,
@@ -86,7 +86,7 @@ private theorem symbols (n : Nat) (old : ByteArray)
     rw [pending.step old n table.short (by omega) width picked,model]
 
 theorem group (old : ByteArray)
-    (hit : Link.AtPC Verifier.text domain s fuel (8319+314) u m)
+    (hit : Link.AtPC Verifier.text domain s fuel (8769+314) u m)
     (table : CodeTable domain m (u 18) work lookup log)
     (span : OutputSpan domain (u 18) work (u 10) n) (live : 0 < n) (cap : n ≤ 5)
     (count : u 28 = u 10+n) (current : u 5 = Block.window input left 0)
@@ -97,9 +97,9 @@ theorem group (old : ByteArray)
       Appended old output a (u 10) n ∧
       Zstd.scalar lookup log input left old n =
         (if v 7 ≤ left then some (left-v 7,output) else none) ∧
-      Link.AtPC Verifier.text domain s k (8319+329) v a := by
+      Link.AtPC Verifier.text domain s k (8769+329) v a := by
   have entry : Link.AtPC Verifier.text domain s fuel
-      (if n = 0 then 8319+329 else 8319+314) u m := by rw [if_neg (by omega)]; exact hit
+      (if n = 0 then 8769+329 else 8769+314) u m := by rw [if_neg (by omega)]; exact hit
   have word : u 5 = slli (Zstd.look input left) 0 := current
   simpa only [Nat.zero_add,pending,if_pos (Nat.zero_le left),Nat.sub_zero] using
     symbols n old entry table span count word debit bits offset (by omega)

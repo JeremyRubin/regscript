@@ -70,7 +70,7 @@ def DirectStreamResult (domain : Nat → Prop) (v : Registers) (m : RAM) (pc lit
       Block.TablesReady u (frameRAM v a) (v 10) r z tables tail ∧
       Block.StartInput domain u r z ∧ Block.startExit u z = 825 ∧
       Block.StartReady u r z b ∧ Block.startLeft u z = left ∧
-      Link.AtPC text domain s n (6833+825) b (Block.startRAM u r z)
+      Link.AtPC text domain s n (7283+825) b (Block.startRAM u r z)
 
 theorem DirectTablesResult.start {decoded : Option (Block.ThreeTables × ByteArray)}
     (res : DirectTablesResult domain v m pc literals count decoded s)

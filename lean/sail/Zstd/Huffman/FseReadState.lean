@@ -15,7 +15,7 @@ set_option maxHeartbeats 200000
 structure WeightKept (w t : Registers) (a : RAM) (v : Registers) (b : RAM) : Prop
     extends Fixed w v where
   keptRegs : ∀ i, volatile i = false → i ≠ 1 → i ≠ 26 → v i = t i
-  link : v 1 = address (6833+98)
+  link : v 1 = address (7283+98)
   out : v 26 = t 13
   limit : readLE b 8 (sp w+88) = t 14
   frame : readLE b 8 (sp w+80) = t 10
@@ -45,12 +45,12 @@ def WeightReturn (domain : Nat → Prop) (w t : Registers) (a : RAM)
     (decoded : Option (Zstd.Table × ByteArray)) (s : Cpu) : Prop :=
   ∃ n v b, WeightKept w t a v b ∧
     match decoded with
-    | none => Link.AtPC text domain s n (6833+502) v b
+    | none => Link.AtPC text domain s n (7283+502) v b
     | some (table,rest) =>
       WeightTable w t a b table rest ∧
       if rest.size = 0 ∨ Zstd.byteAt rest (rest.size-1) = 0 then
-        Link.AtPC text domain s n (6833+502) v b
-      else WeightStream t v rest ∧ Link.AtPC text domain s n (6833+106) v b
+        Link.AtPC text domain s n (7283+502) v b
+      else WeightStream t v rest ∧ Link.AtPC text domain s n (7283+106) v b
 
 variable {domain : Nat → Prop} {w t r u v : Registers} {a b m : RAM}
   {table : Zstd.Table} {rest : ByteArray}

@@ -9,7 +9,7 @@ open Verifier WalkBatch.Preflight
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem exec_constant : ConstantCode text walkStart 4778 :=
+theorem exec_constant : ConstantCode text walkStart 5016 :=
   ⟨⟨_, _, walk_constant⟩, by intro op w; rfl, rfl, by intro op w; rfl⟩
 
 run_cmd auditExecution (allowPlatform := true)

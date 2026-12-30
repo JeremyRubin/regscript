@@ -33,7 +33,7 @@ structure HeaderCode (c : List Insn) : Prop where
     .write 8 (op.plus (w 2) 40) 0 <|
     .tail (address (48+75)) w)
   tagArgs : readAt c (48+75) 55
-  tagCall : Replay.callTarget c (48+77) = some (address 2234)
+  tagCall : Replay.callTarget c (48+77) = some (address 2472)
   tagOK : testReader c (48+79)
   tag : ∀ op w, runSegment c op 5 (48+80) w =
     .read 1 (op.plus (w 2) 55) fun b =>
@@ -50,7 +50,7 @@ structure HeaderCode (c : List Insn) : Prop where
   compact : ∀ op w, runSegment c op 1 (48+87) w =
     if w 11 ≠ w 23 then .tail (address (48+89)) w else .tail (address (48+88)) w
   wordArgs : readAt c (48+91) 20
-  wordCall : Replay.callTarget c (48+93) = some (address 2246)
+  wordCall : Replay.callTarget c (48+93) = some (address 2484)
   wordOK : testReader c (48+95)
   contribution : ∀ op w, runSegment c op 2 (48+96) w =
     .read 4 (op.plus (w 2) 20) fun v =>
@@ -62,7 +62,7 @@ structure HeaderCode (c : List Insn) : Prop where
     let t := put (put w 10 b) 27 h
     if h < w 22 then .tail (address (48+87)) t else .tail (address (48+101)) t
   extraArgs : readAt c (48+101) 54
-  extraCall : Replay.callTarget c (48+103) = some (address 2234)
+  extraCall : Replay.callTarget c (48+103) = some (address 2472)
   extraOK : testReader c (48+105)
   banks : ∀ op w, runSegment c op 2 (48+106) w =
     let n := op.plus (w 27) (2^64-63)

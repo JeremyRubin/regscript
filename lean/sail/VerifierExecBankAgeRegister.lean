@@ -9,7 +9,7 @@ open Verifier
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem bank_age_register : BankOp.Age.RegisterCode code 2437 := by
+theorem bank_age_register : BankOp.Age.RegisterCode code 2675 := by
   refine ⟨?_, ?_, ?_, ?span, fun _ => rfl, ?_, ?_⟩
   case span => intro shadow; cases shadow <;> as_aux_lemma => exact fun _ _ => rfl
   all_goals as_aux_lemma => exact fun _ _ => rfl

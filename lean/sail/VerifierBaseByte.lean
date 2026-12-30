@@ -10,7 +10,7 @@ open Verifier
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem base_op_byte : BaseOp.ByteCode code 3851 2234 := by
+theorem base_op_byte : BaseOp.ByteCode code 4089 2472 := by
   constructor
   · exact ⟨fun _ _ => rfl, by decide +kernel⟩
   · exact ⟨fun _ _ => rfl, by decide +kernel⟩

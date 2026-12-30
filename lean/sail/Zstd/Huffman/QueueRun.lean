@@ -23,9 +23,9 @@ def emitter : Site where
   kept := PartKept
   trans p q := fun i h => (q i h).trans (p i h)
   ready u _ := u 11 = 63 ∧ u 12 = 64 ∧ u 13 = 4096 ∧ u 14 = 8
-  entry := 8319+249
-  accept := 8319+360
-  reject := 8319+360
+  entry := 8769+249
+  accept := 8769+360
+  reject := 8769+360
   ok v := v 20 = 1
   failed v := v 20 = 0
 

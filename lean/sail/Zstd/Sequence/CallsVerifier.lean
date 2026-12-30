@@ -8,7 +8,7 @@ open Verifier ZstdOp
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem zstd_table_calls : Block.CallsCode code 6833 8697 := by
+theorem zstd_table_calls : Block.CallsCode code 7283 9147 := by
   constructor
   all_goals first | intro op w; rfl | decide +kernel
 

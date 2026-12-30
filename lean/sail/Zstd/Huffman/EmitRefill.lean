@@ -13,22 +13,22 @@ set_option maxHeartbeats 300000
 variable {domain : Nat → Prop} {u v : Registers} {m : RAM} {s : Cpu}
   {input : ByteArray} {base n left fuel : Nat}
 
-private theorem loadWindow (hit : Link.AtPC Verifier.text domain s fuel (8319+263) u m)
+private theorem loadWindow (hit : Link.AtPC Verifier.text domain s fuel (8769+263) u m)
     (limit : u 11 = 63) (step : u 14 = 8) (count : (u 5+7)/8 = n)
     (small : u 5 < 2^30) (fits : base+n < 2^64)
     (safe : u 16+16 < 2^64) (slot : Mapped domain 8 (u 16+16))
     (ptr : readLE m 8 (u 16+16) = base) (bytes : Mapped domain n base) :
     ∃ k v, v 28 = readLE m (min n 8) (base+(n-8)) * 256^(8-n) ∧
-      RefillKept u v ∧ Link.AtPC Verifier.text domain s k (8319+301) v m := by
+      RefillKept u v ∧ Link.AtPC Verifier.text domain s k (8769+301) v m := by
   obtain ⟨_,left,size,_⟩ := Block.lookCount.values (u := put u 15 (u 5)) small
   change refillCount rv u 6 = u 5+7 at left
   change refillCount rv u 7 = (u 5+7)/8 at size
-  have code : RefillCode (loadLinked Verifier.text 0) 8319 := zstd_emit_refill
+  have code : RefillCode (loadLinked Verifier.text 0) 8769 := zstd_emit_refill
   have branch := code.count rv u
   dsimp only at branch
   rw [limit,left] at branch
   suffices ∃ k v, v 28 = readLE m (min n 8) (base+(n-8)) * 256^(8-n) ∧
-      RefillKept (refillCount rv u) v ∧ Link.AtPC Verifier.text domain s k (8319+301) v m by
+      RefillKept (refillCount rv u) v ∧ Link.AtPC Verifier.text domain s k (8769+301) v m by
     obtain ⟨k,v,value,same,done⟩ := this
     refine ⟨k,v,value,?_,done⟩
     intro i free
@@ -48,14 +48,14 @@ private theorem loadWindow (hit : Link.AtPC Verifier.text domain s fuel (8319+26
   exact ⟨_,code.wideRun verifier_image ready (size.trans count)
     (by omega) fits safe slot ptr bytes⟩
 
-theorem refill (hit : Link.AtPC Verifier.text domain s fuel (8319+263) u m)
+theorem refill (hit : Link.AtPC Verifier.text domain s fuel (8769+263) u m)
     (limit : u 11 = 63) (step : u 14 = 8) (count : u 5 = left)
     (small : left < 2^30) (bound : left ≤ 8 * input.size) (fits : base + input.size < 2^64)
     (safe : u 16+16 < 2^64) (slot : Mapped domain 8 (u 16+16))
     (ptr : readLE m 8 (u 16+16) = base) (bytes : Mapped domain input.size base)
     (data : ∀ i < input.size, (m (base + i)).toNat = Zstd.byteAt input i) :
     ∃ k v, rv.left (v 28) (rv.mask (rv.subWord 0 (v 5)) 7 % 64) = Block.window input left 0 ∧
-      RefillKept u v ∧ Link.AtPC Verifier.text domain s k (8319+301) v m := by
+      RefillKept u v ∧ Link.AtPC Verifier.text domain s k (8769+301) v m := by
   obtain ⟨k,v,word,keep,path⟩ := loadWindow (n := (left+7)/8) (base := base) hit limit step
     (by rw [count]) (by omega) (by omega) safe slot ptr (fun i lo hi => bytes i lo (by omega))
   refine ⟨k,v,?_,keep,path⟩

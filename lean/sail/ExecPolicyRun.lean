@@ -17,7 +17,7 @@ open Verifier
 variable {take p len offset : Nat} {b : UInt8} {bs : List UInt8} {i : Fin 47}
   {bytes : List Nat}
 
-theorem Target.ofData (rom : Link.Rodata domain 0x19188 bytes m)
+theorem Target.ofData (rom : Link.Rodata domain 0x19890 bytes m)
     (within : 968 + 4 * i.val + 4 ≤ bytes.length)
     (word : readLE (Link.dataBytes bytes) 4 (968 + 4 * i.val) = address (policy+offset))
     (small : address (policy+offset) < 2^31) :

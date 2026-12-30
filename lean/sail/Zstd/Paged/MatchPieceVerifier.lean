@@ -10,7 +10,7 @@ noncomputable section
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem pieceCode : PieceCode code 8788 := by
+theorem pieceCode : PieceCode code 9238 := by
   constructor <;> intro op w <;> rfl
 
 end

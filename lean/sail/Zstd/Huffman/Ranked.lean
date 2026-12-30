@@ -71,12 +71,12 @@ theorem CodedFrame.ranked (ctx : CodedFrame domain v m w u a body)
     (h : DirectEntry domain v) (link : v 1 = address pc)
     (input : Histogram.Input domain t z ws) (fixed : Fixed u t)
     (frame : t 10 = u 10) (callers : Callers v u (frameRAM v a) z)
-    (result : Histogram.Result text domain s 6833 t z ws) :
+    (result : Histogram.Result text domain s 7283 t z ws) :
     if Histogram.valid ws ∧ LastWeight.valid ws then
       ∃ r j c d k, Histogram.Base t r ∧ Histogram.Bins t z c ws ∧
         LastWeight.Keep r j ∧ LastWeight.Stable t c d ws ∧ LastWeight.Success t j d ws ∧
         (∀ i x, (LastWeight.full ws)[i]? = some x → (d (t 2+212 + i)).toNat = x) ∧
-        Fixed u j ∧ Callers v u (frameRAM v a) d ∧ Link.AtPC text domain s k (6833+597) j d
+        Fixed u j ∧ Callers v u (frameRAM v a) d ∧ Link.AtPC text domain s k (7283+597) j d
     else DirectFailure domain v pc s := by
   have run := ctx.counted h link fixed callers result
   split at run

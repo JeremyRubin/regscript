@@ -161,6 +161,26 @@ from `lean/` after `lake build`.
 
 ## Linked RV64 verifier
 
+**Coverage of the revised link.** The [entry gate](RegScript/RV/Verifier/Entry.lean),
+[funded return](RegScript/RV/Verifier/PooledEntry.lean) and
+[batch ID decision](RegScript/RV/Verifier/BatchId.lean) refer to the current
+bytes. The [header tests](RegScript/RV/Verifier/Markers.lean) locate the
+table entry for the effect group and follow both retired timelock bytes
+from that destination to SUCCESS without an operand read.
+The [Schnorr checks](RegScript/RV/Verifier/Schnorr.lean) cover
+the callback status, the literal comparison, the register length gate
+and the final word comparison. They start at internal program counters
+with the indicated register values. They do not prove the entire handler.
+
+The execution inventory below describes the previous end-to-end proof
+at `837759d68` wherever it depends on the old instruction loop,
+directory traversal, reserved timelocks or Boolean-result signature
+handler. The new compiler layout separates `walk_header` from traversal
+and changes the policy frame. Full Sail execution of both verifier
+entries through return is still open. The RV64 link covers the internal
+kernels. See the [host boundary](RegScript/CSource/HostStatus.lean) for
+the source checks on the public service adapter.
+
 [check_rv64.py](check_rv64.py) links the packed release verifier and
 portable compact decoder at `0x10000` and assembles [four memory
 routines](../interpreter/rv64/memory.S) into the same RV64 proof image.
@@ -170,11 +190,11 @@ and the positions of the entry points. The regular Lake target checks
 the machine model against the verifier and decoder bytes.
 The [layout proof](RegScript/RV/Verifier/Code.lean)
 accounts for four bytes of alignment padding before the read-only data
-at `0x19188`. Rebuilding the image requires Clang and LLD.
+at `0x19890`. Rebuilding the image requires Clang and LLD.
 
 The [separate Sail build](sail/README.md) checks decoding and encoding
-at **9,354 instruction positions**. The verifier and decoder supply
-9,313 of these. Four jumps at `0x40000` through `0x4000c` lead to
+at **9,804 instruction positions**. The verifier and decoder supply
+9,763 of these. Four jumps at `0x40000` through `0x4000c` lead to
 37 instructions starting at `0x40020`. The intervening addresses
 remain external targets for `malloc`, `calloc`, `realloc` and `free`.
 The [fetch proof](sail/Libc/Fetch.lean) places both code regions in
@@ -3961,8 +3981,10 @@ The [transaction theorem](RegScript/ScheduledPool.lean) compares the
 with the [transaction rules](RegScript/ReleasePool.lean). The source
 pass supplies C records with the original serialized witness size
 and authenticated program. The imported loop reads the declaration
-again. The specification uses the declaration from authentication.
-The proof relates the two before the ordered execution pass.
+again. [`admitted_cost`](RegScript/CSource/Reserve/Transaction.lean)
+specializes that loop to the one authenticated record at the requested
+index. The ticks and surcharge agree with the declaration used for
+admission, including an explicit zero.
 Both sides rely on the host for the correspondence between inputs,
 spent outputs and serialized witnesses. A host that labels a RegScript
 spend as unrelated bypasses verification. The host checks other spends
@@ -4180,10 +4202,10 @@ rejects scheduled candidates. The [scheduled path](RegScript/Scheduled.lean)
 additionally enforces VM reads. [`repack`](RegScript/ScheduledRepack.lean)
 proves a greedy replacement exists for a successful scheduled spend.
 The [transaction proof](RegScript/ScheduledTransactionRepack.lean) uses
-the actual input balance after the preceding receipts. It assumes a
-raw miss on the replacement to preserve every receipt and both final
-balances. It does not establish any particular encoder's output or an
-execution bound for a relay node.
+the selected input’s own allowance. It assumes a
+raw miss on the equal-length replacement to preserve every receipt
+and the final block weight balance. It does not establish any particular
+encoder's output or an execution bound for a relay node.
 
 ## Historical 4HALF
 

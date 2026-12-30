@@ -17,12 +17,12 @@ variable {domain : Nat → Prop} {u v r w : Registers} {m a : RAM} {s : Cpu}
   {work log base next : Nat} {lookup : Nat → Option Zstd.Code}
   {input old output : ByteArray}
 
-private theorem checkEnd (hit : Link.AtPC Verifier.text domain s fuel (8319+186) u m)
+private theorem checkEnd (hit : Link.AtPC Verifier.text domain s fuel (8769+186) u m)
     (cur : Cursor domain m (u 9) idx total segment 0 left)
     (src : u 13 = u 9+16 * idx) :
     Link.AtPC Verifier.text domain s (fuel+2)
-      (if left ≠ 0 then 8319+347 else 8319+188) (put u 13 left) m := by
-  have code : AdvanceCode (loadLinked Verifier.text 0) 8319 := zstd_paged_literal_advance
+      (if left ≠ 0 then 8769+347 else 8769+188) (put u 13 left) m := by
+  have code : AdvanceCode (loadLinked Verifier.text 0) 8769 := zstd_paged_literal_advance
   have := cur.valid
   have := cur.small
   have := cur.fits
@@ -33,14 +33,14 @@ private theorem checkEnd (hit : Link.AtPC Verifier.text domain s fuel (8319+186)
   rw [show rv.signed 32 left = left from if_pos (by omega)]
   split <;> exact Link.Reaches.tail _ _ _ _
 
-private theorem boundary (hit : Link.AtPC Verifier.text domain s fuel (8319+185) u m)
+private theorem boundary (hit : Link.AtPC Verifier.text domain s fuel (8769+185) u m)
     (cur : Cursor domain m (u 9) idx total segment available left)
     (src : u 13 = u 9+16 * idx) (avail : u 14 = available) :
     if available = 0 ∧ left ≠ 0 then
-      ∃ k v, SelectKept u v ∧ Link.AtPC Verifier.text domain s k (8319+347) v m
+      ∃ k v, SelectKept u v ∧ Link.AtPC Verifier.text domain s k (8769+347) v m
     else
       ∃ k v, SelectKept u v ∧ v 14 = (if available = 0 then min segment total else available) ∧
-        Link.AtPC Verifier.text domain s k (8319+96) v
+        Link.AtPC Verifier.text domain s k (8769+96) v
           (advanceRAM m (u 9) idx total segment available) := by
   have branch := zstd_paged_literal_advance.someLeft rv u
   rw [avail] at branch
@@ -68,10 +68,10 @@ private theorem boundary (hit : Link.AtPC Verifier.text domain s fuel (8319+185)
   exact ⟨_,u,fun _ _ => rfl,avail,hit.then_tail verifier_image (by decide) branch⟩
 
 private theorem reloadAvailable
-    (hit : Link.AtPC Verifier.text domain s fuel (8319+184) u m)
+    (hit : Link.AtPC Verifier.text domain s fuel (8769+184) u m)
     (cur : Cursor domain m (u 9) idx total segment available left) :
-    Link.AtPC Verifier.text domain s (fuel+1) (8319+185) (put u 14 available) m := by
-  have code : AdvanceCode (loadLinked Verifier.text 0) 8319 := zstd_paged_literal_advance
+    Link.AtPC Verifier.text domain s (fuel+1) (8769+185) (put u 14 available) m := by
+  have code : AdvanceCode (loadLinked Verifier.text 0) 8769 := zstd_paged_literal_advance
   have := cur.symbols
   have := cur.bound
   have := cur.fits
@@ -81,15 +81,15 @@ private theorem reloadAvailable
   rw [show rv.signed 32 available = available from if_pos (by omega)]
   exact Link.Reaches.tail _ _ _ _
 
-theorem advance (hit : Link.AtPC Verifier.text domain s fuel (8319+184) u m)
+theorem advance (hit : Link.AtPC Verifier.text domain s fuel (8769+184) u m)
     (cur : Cursor domain m (u 9) idx total segment available left)
     (src : u 13 = u 9+16 * idx) (count : u 12 ≤ u 11) (small : u 11 < 2^31) :
     if available = 0 ∧ left ≠ 0 then
-      ∃ k v, Preserved u v ∧ Link.AtPC Verifier.text domain s k (8319+347) v m
+      ∃ k v, Preserved u v ∧ Link.AtPC Verifier.text domain s k (8769+347) v m
     else
       ∃ k v, Preserved u v ∧ v 10 = u 10 ∧ v 11 = u 11-u 12 ∧
         v 14 = nextAvailable total segment available ∧
-        Link.AtPC Verifier.text domain s k (if u 11 = u 12 then 8319+206 else 8319+98) v
+        Link.AtPC Verifier.text domain s k (if u 11 = u 12 then 8769+206 else 8769+98) v
           (advanceRAM m (u 9) idx total segment available) := by
   have path := reloadAvailable hit cur
   have stable : SelectKept u (put u 14 available) := by
@@ -104,7 +104,7 @@ theorem advance (hit : Link.AtPC Verifier.text domain s fuel (8319+184) u m)
   rw [if_neg test]
   obtain ⟨j,r,same,avail,more⟩ := run
   have regs := stable.trans same
-  have code : AdvanceCode (loadLinked Verifier.text 0) 8319 := zstd_paged_literal_advance
+  have code : AdvanceCode (loadLinked Verifier.text 0) 8769 := zstd_paged_literal_advance
   have branch := code.more rv r
   dsimp only at branch
   rw [regs 11 (by decide),regs 12 (by decide),Block.wordDifference count small] at branch

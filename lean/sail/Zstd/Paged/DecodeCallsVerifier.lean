@@ -8,7 +8,7 @@ open Verifier
 set_option maxRecDepth 65536
 set_option maxHeartbeats 15000000
 
-theorem zstd_paged_calls : ZstdOp.Paged.Decode.CallsCode code 6589 := by
+theorem zstd_paged_calls : ZstdOp.Paged.Decode.CallsCode code 7039 := by
   exact ⟨fun _ _ => rfl, by decide +kernel, fun _ _ => rfl, fun _ _ => rfl,
     fun _ _ => rfl, by decide +kernel, fun _ _ => rfl, fun _ _ => rfl,
     by decide +kernel, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl⟩

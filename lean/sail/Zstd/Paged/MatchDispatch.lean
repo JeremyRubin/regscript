@@ -26,18 +26,18 @@ private theorem lessTwo (n delta : Nat) (neg : delta = 2^64-2) (small : n ≤ 20
 
 private theorem sizeRun (op : Alu) (count : w 8 = n) (threshold : w 24 = 62) :
     let x := op.addWord n (2^64-2)
-    runSegment code op 2 (8788+117) w =
-      if 62 < x then .tail (address (8788+129)) (put w 25 x)
-      else .tail (address (8788+119)) (put w 25 x) := by
+    runSegment code op 2 (9238+117) w =
+      if 62 < x then .tail (address (9238+129)) (put w 25 x)
+      else .tail (address (9238+119)) (put w 25 x) := by
   rw [pairCode.size, count,threshold]
   rfl
 
 private theorem Span.choose (h : Span domain dst src dist n) (regs : CopyRegs w w dst dist n)
     (source : w 21 = src) (apart : n ≤ dist)
-    (next : Link.AtPC text domain s fuel (8788+117) w m)
-    (x : Nat) (size : runSegment code rv 2 (8788+117) w =
-      if 62 < x then .tail (address (8788+129)) (put w 25 x)
-      else .tail (address (8788+119)) (put w 25 x))
+    (next : Link.AtPC text domain s fuel (9238+117) w m)
+    (x : Nat) (size : runSegment code rv 2 (9238+117) w =
+      if 62 < x then .tail (address (9238+129)) (put w 25 x)
+      else .tail (address (9238+119)) (put w 25 x))
     (small : ¬62 < x → x = n-2 ∧ 2 ≤ n ∧ n ≤ 64) :
     Link.ThroughMemory text domain (Done domain w (period m dst src dist n)) s := by
   have updated : CopyRegs w (put w 25 x) dst dist n := regs.keep (by
@@ -52,7 +52,7 @@ private theorem Span.choose (h : Span domain dst src dist n) (regs : CopyRegs w 
 theorem Span.copy (h : Span domain dst src dist n)
     (count : w 8 = n) (distance : w 9 = dist) (threshold : w 24 = 62)
     (target : w 20 = dst) (source : w 21 = src)
-    (hit : Link.AtPC text domain s fuel (8788+116) w m) :
+    (hit : Link.AtPC text domain s fuel (9238+116) w m) :
     Link.ThroughMemory text domain (Done domain w (period m dst src dist n)) s := by
   have test := pairCode.distance rv w
   rw [distance,count] at test

@@ -19,7 +19,7 @@ variable {domain : Nat → Prop} {o : Output} {m a z initial bytes : RAM} {s : C
 variable {work lo hi src tag : Nat} {p rest : Pending} {data buf : ByteArray}
 
 theorem Start.inlineCopy (h : Start domain o w m initial work lo hi lit len dist p input)
-    (run : Block.IterRuns) (hit : Link.AtPC text domain s fuel (6833+1214) w m) :
+    (run : Block.IterRuns) (hit : Link.AtPC text domain s fuel (7283+1214) w m) :
     Link.ThroughMemory text domain (LiteralResult domain w m work lo hi (o.address input.size)
       lit p) s := by
   cases p with

@@ -62,7 +62,7 @@ def BankBody (e : Main) (lengths storage : Nat)
 
 theorem CallBody.step (call : CallBody svc e lengths storage effects defs l)
     (banks : BankBody e lengths storage effects defs bank)
-    (address : e.addr = 0x19188)
+    (address : e.addr = 0x19890)
     (code : ControlCode e.text e.bytes e.addr e.site e.start l policy take reader)
     (packed : PackedCode e.text e.start byte policy slice product bank)
     (guard : Batch.Guard (loadLinked e.text 0) l)

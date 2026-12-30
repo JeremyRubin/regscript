@@ -22,13 +22,13 @@ def Started (domain : Nat → Prop) (mode : Mode) (v : Registers) (m : RAM)
   ∃ w a p k r, Context domain mode v w ∧ Call domain mode v m w a ∧
     Parsed v w a body ∧ v 11 ≠ 0 ∧ Packet body (v 14) p ∧
     Loop w r (dataPtr v p) p.payload.length (blocks (v 14)) ∧
-    Link.AtPC text domain s k (6589+64) r (startRAM v w a body)
+    Link.AtPC text domain s k (7039+64) r (startRAM v w a body)
 
 variable {domain : Nat → Prop} {s : Cpu} {m a z : RAM} {mode : Mode}
   {v w t u : Registers} {fuel pc : Nat} {body : List Byte}
 
 private theorem rejectNull (ctx : Context domain mode v w) (call : Call domain mode v m w a)
-    (hit : Link.AtPC text domain s fuel 6589 w a) (null : v 11 = 0) :
+    (hit : Link.AtPC text domain s fuel 7039 w a) (null : v 11 = 0) :
     Back domain mode v w a 0 s := by
   let dummy := List.replicate (v 12) (0 : Byte)
   have source : Input domain mode v m dummy := by

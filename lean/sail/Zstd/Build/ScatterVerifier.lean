@@ -9,7 +9,7 @@ open Verifier ZstdOp
 set_option maxRecDepth 65536
 set_option maxHeartbeats 10000000
 
-theorem zstd_build_scatter : Build.ScatterCode code 9204 := by
+theorem zstd_build_scatter : Build.ScatterCode code 9654 := by
   constructor <;> intro op w <;> rfl
 
 run_cmd auditExecution (allowPlatform := true)

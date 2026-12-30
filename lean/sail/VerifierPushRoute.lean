@@ -8,7 +8,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem push_route : PushOp.Route code 3006 3197 := by
+theorem push_route : PushOp.Route code 3244 3435 := by
   refine ⟨?_, by decide +kernel⟩ <;> intro op w <;> rfl
 
 run_cmd auditExecution (allowPlatform := true)

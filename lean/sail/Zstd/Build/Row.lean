@@ -18,9 +18,9 @@ variable {domain : Nat → Prop} {s : Cpu} {w t : Registers} {m : RAM}
 
 private theorem Frame.rowLog (h : Frame domain w log freq) (r : RowState w t log i)
     (pos : 0 < state) (bound : state < 2 * 2^log) (counter : t 7 = state)
-    (hit : Link.AtPC text domain s fuel (if 2 ≤ state then 9204+68 else 9204+105) t m) :
+    (hit : Link.AtPC text domain s fuel (if 2 ≤ state then 9654+68 else 9654+105) t m) :
     ∃ n u, n ≤ 23 ∧ RowState w u log i ∧ u 7 = state ∧ u 28 = state.log2 ∧
-      Link.AtPC text domain s (fuel+n) (9204+91) u m := by
+      Link.AtPC text domain s (fuel+n) (9654+91) u m := by
   have limit := h.limit
   split at hit
   · have spread := hit.then_tail verifier_image (by decide) (zstd_build_row.spread rv t)
@@ -41,10 +41,10 @@ private theorem Frame.rowLog (h : Frame domain w log freq) (r : RowState w t log
 private theorem Frame.writeRow (h : Frame domain w log freq) (r : RowState w t log i)
     (inside : i < 2^log) (pos : 0 < state) (bound : state < 2 * 2^log)
     (counter : t 7 = state) (power : t 28 = state.log2)
-    (hit : Link.AtPC text domain s fuel (9204+91) t
+    (hit : Link.AtPC text domain s fuel (9654+91) t
       (storeLE m 2 (counters w + 2 * x) (state+1))) :
     ∃ u, RowState w u log (i+1) ∧
-      Link.AtPC text domain s (fuel+7) (if i+1 = 2^log then 9204+107 else 9204+98) u
+      Link.AtPC text domain s (fuel+7) (if i+1 = 2^log then 9654+107 else 9654+98) u
         (rowMemory w m log i x state) := by
   obtain ⟨base,bits⟩ := h.rowFields r pos bound counter power
   have dest := h.dest
@@ -66,7 +66,7 @@ private theorem Frame.writeRow (h : Frame domain w log freq) (r : RowState w t l
     simp at free
     simp only [rowFinish,put,free,↓reduceIte]
   apply hit.then_segment verifier_image (by decide)
-  change Link.Reaches domain (runSegment code rv 7 (9204+91) t) _ _
+  change Link.Reaches domain (runSegment code rv 7 (9654+91) t) _ _
   rw [zstd_build_row.write,first,last]
   refine Link.Reaches.store base (Link.Reaches.store bits ?_)
   have done : rowFinish rv t 10 = t 5 ↔ i+1 = 2^log := by rw [next,r.last]; omega
@@ -76,9 +76,9 @@ private theorem Frame.writeRow (h : Frame domain w log freq) (r : RowState w t l
 theorem Frame.row (h : Frame domain w log freq) (r : RowState w t log i)
     (inside : i < 2^log) (symb : x < freq.length) (pos : 0 < state) (bound : state < 2 * 2^log)
     (symbol : readLE m 1 (sym w i) = x) (read : readLE m 2 (counters w + 2 * x) = state)
-    (hit : Link.AtPC text domain s fuel (9204+98) t m) :
+    (hit : Link.AtPC text domain s fuel (9654+98) t m) :
     ∃ n u, n ≤ 37 ∧ RowState w u log (i+1) ∧
-      Link.AtPC text domain s (fuel+n) (if i+1 = 2^log then 9204+107 else 9204+98) u
+      Link.AtPC text domain s (fuel+n) (if i+1 = 2^log then 9654+107 else 9654+98) u
         (rowMemory w m log i x state) := by
   obtain ⟨_,a,n,loaded⟩ := h.fetchRow r inside symb bound symbol read hit
   obtain ⟨k,_,steps,b,val,power,counted⟩ := h.rowLog a pos bound n loaded

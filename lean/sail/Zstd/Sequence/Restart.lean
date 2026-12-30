@@ -102,7 +102,7 @@ theorem DirectAdvanced.restart (res : DirectAdvanced domain v m n q cmd f tag da
       Block.LoopRegs u b (v 10) (v 14-n-cmd.length) (cmd.next q) ∧
       RestartSlots domain v u (frameRAM v a) final (cmd.next q) cmd.history
         (literalSource v f + if tag = 0 then cmd.literals else 0) tag (n-cmd.literals) cmd.size ∧
-      OutputCommand v final data tag cmd ∧ Link.AtPC text domain s k (6833+958) b final := by
+      OutputCommand v final data tag cmd ∧ Link.AtPC text domain s k (7283+958) b final := by
   obtain ⟨w,u,t,a,r,z,k,b,ctx,region,ok,regs,mem,span,loop,advanced,output,done⟩ := res
   have rs := ctx.restartSlots h workAbove inputAbove outputAbove inputSep workSep
     region ok regs mem span advanced

@@ -34,9 +34,9 @@ theorem ExtraReady.resolve {hist : Nat × Nat × Nat}
     (keep : TransitionKept w j) (bits : j 31 = commandLeft q l o d x y)
     (init : HistorySlots domain u a hist) (positive : 0 < hist.1)
     (allowed : o.symbol ≤ 17) (enough : o.symbol ≤ q.left)
-    (hit : Link.AtPC text domain s fuel (6833+1144) j (commandRAM u a q l o d x y)) :
+    (hit : Link.AtPC text domain s fuel (7283+1144) j (commandRAM u a q l o d x y)) :
     ∃ k r z, Resolved domain u w r (commandRAM u a q l o d x y) z (commandLeft q l o d x y)
-      (commandHistory q o.symbol x y lb hist) ∧ Link.AtPC text domain s k (6833+1182) r z := by
+      (commandHistory q o.symbol x y lb hist) ∧ Link.AtPC text domain s k (7283+1182) r z := by
   have h : HistorySlots domain u (commandRAM u a q l o d x y) hist := by
     unfold commandRAM
     split

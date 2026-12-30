@@ -8,13 +8,13 @@ open Verifier
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-private theorem product_add1_number : ProductOp.NumberCode code 4482 .add1 := by
+private theorem product_add1_number : ProductOp.NumberCode code 4720 .add1 := by
   constructor <;> intros <;> rfl
 
-private theorem product_add2_number : ProductOp.NumberCode code 4482 .add2 := by
+private theorem product_add2_number : ProductOp.NumberCode code 4720 .add2 := by
   constructor <;> intros <;> rfl
 
-theorem product_number_code (arg : ProductOp.Operand) : ProductOp.NumberCode code 4482 arg := by
+theorem product_number_code (arg : ProductOp.Operand) : ProductOp.NumberCode code 4720 arg := by
   cases arg
   · exact product_left_number
   · exact product_right_number

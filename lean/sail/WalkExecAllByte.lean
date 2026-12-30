@@ -17,7 +17,7 @@ variable {e : Main} {k : Scope} {lengths storage slots pos : Nat}
   {effects : ReleaseControl.Effects State} {defs : List Routine}
 
 theorem Control.packedBytes (ctrl : Control e (Cells e lengths storage))
-    (origin : e.addr = 0x19188)
+    (origin : e.addr = 0x19890)
     (code : ControlCode e.text e.bytes e.addr e.site e.start site policy take reader)
     (dispatch : MoveCode e.text e.start byte policy)
     (linked : PolicyOp.ByteOp.Linked e.text e.bytes e.addr policy operand source)
@@ -27,7 +27,7 @@ theorem Control.packedBytes (ctrl : Control e (Cells e lengths storage))
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ e.workspace)
     (endPtr : e.workspace+(3080+15*e.width) < 2^64)
-    (rom : 0x194dc ≤ 0x19188+e.bytes.length)
+    (rom : 0x19be4 ≤ 0x19890+e.bytes.length)
     (loops : RunCode (loadLinked e.text 0) policy)
     (out : WriterCode (loadLinked e.text 0) policy)
     (model : ByteEffects effects)

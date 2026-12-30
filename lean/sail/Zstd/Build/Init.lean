@@ -42,8 +42,8 @@ private theorem InitCode.loop (code : InitCode (loadLinked text 0) start) (image
     exact ⟨k+j,r,b,by rw [← Nat.add_assoc]; exact out,regs',mem'⟩
 
 theorem initTable (h : Frame domain w log freq) (data : Frequencies w m freq)
-    (hit : Link.AtPC Verifier.text domain s fuel 9204 w m) :
-    ∃ k t a, Link.AtPC Verifier.text domain s (fuel+k) (9204+29) t a ∧
+    (hit : Link.AtPC Verifier.text domain s fuel 9654 w m) :
+    ∃ k t a, Link.AtPC Verifier.text domain s (fuel+k) (9654+29) t a ∧
       Fixed w t log ∧ t 15 = (positive freq).length ∧
       Counters w a (freq.map Int.natAbs).toArray ∧
       Symbols w a (positive freq).length (rare freq) ∧ Outside w log m a := by

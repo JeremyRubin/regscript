@@ -9,10 +9,10 @@ open Verifier
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-private theorem cellCall : Replay.callTarget code (2437+46) = some (address 3100) := by
+private theorem cellCall : Replay.callTarget code (2675+46) = some (address 3338) := by
   decide +kernel
 
-theorem bank_edit_read : BankOp.EditReadCode code 2437 3100 := by
+theorem bank_edit_read : BankOp.EditReadCode code 2675 3338 := by
   refine ⟨?_, ?_, ?_, ?_, ?_, cellCall, by decide, ?_, ?_⟩
   · intro front; cases front <;> as_aux_lemma => exact fun _ _ => rfl
   all_goals as_aux_lemma => exact fun _ _ => rfl

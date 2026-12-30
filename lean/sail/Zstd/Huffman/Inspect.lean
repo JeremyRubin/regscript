@@ -18,11 +18,11 @@ variable {domain : Nat → Prop} {s : Cpu} {v w u t r : Registers} {m a z : RAM}
 
 
 theorem zstdInspectBody {first : Byte} {tail : List Byte}
-    (entry : Ready s v (ptr 6551)) (ram : Covers s m domain) (link : v 1 = address pc)
+    (entry : Ready s v (ptr 7001)) (ram : Covers s m domain) (link : v 1 = address pc)
     (h : LiteralEntry domain v m (first::tail)) :
     Link.ThroughFills text domain (fun back => if (first::tail).length ≤ v 14 then
       ∃ w u a k, CodedFrame domain v m w u a (first::tail) ∧
-        Link.AtPC text domain back k 6833 u (frameRAM v a)
+        Link.AtPC text domain back k 7283 u (frameRAM v a)
       else DirectFailure domain v pc back) s := by
   let body := first::tail
   have prefixEq : prefixResult (v 11) (sizeField (v 14) ++ body) =
@@ -49,7 +49,7 @@ theorem zstdInspectBody {first : Byte} {tail : List Byte}
   exact ⟨w,u,_,_,⟨args,frame,call,input,layout,rfl,bytes⟩,hit⟩
 
 theorem CodedFrame.truncated (ctx : CodedFrame domain v m w u a body)
-    (hit : Link.AtPC text domain s fuel 6833 u (frameRAM v a))
+    (hit : Link.AtPC text domain s fuel 7283 u (frameRAM v a))
     (h : DirectEntry domain v) (link : v 1 = address pc)
     (short : u 12 < Block.headerBytes (Block.byte u (frameRAM v a))) :
     DirectFailure domain v pc s := by

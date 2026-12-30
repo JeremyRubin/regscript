@@ -8,7 +8,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem segment_plural : SegmentOp.PluralCode code 3474 := by
+theorem segment_plural : SegmentOp.PluralCode code 3712 := by
   refine ⟨?_, ?_, ?_, ?_,
     ?_, ?_, ?_, ?_,
     ?_, ?_, ?_, ?_⟩

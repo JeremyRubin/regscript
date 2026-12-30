@@ -34,7 +34,7 @@ def ResolveResult (domain : Nat → Prop) (s : Cpu) (limit frame : Nat) (w : Reg
   ∃ fuel r z, fuel ≤ limit ∧ r 23 = next.1 ∧ ResolveKept w r ∧
     RecentAt domain z frame next.1 next.2.1 next.2.2 ∧
     (∀ i, i < frame+24 ∨ frame+36 ≤ i → z i = m i) ∧
-    Link.AtPC text domain s fuel (6833+1182) r z
+    Link.AtPC text domain s fuel (7283+1182) r z
 
 variable {domain : Nat → Prop} {s : Cpu} {w t : Registers} {m z : RAM}
   {fuel limit stack frame first second third d : Nat} {next : Nat × Nat × Nat}
@@ -66,7 +66,7 @@ private theorem lowWord {v : Nat} (small : v < 2^31) : rv.low (rv.signed 32 v) =
   exact Nat.mod_eq_of_lt (by omega)
 
 theorem RecentAt.install (h : RecentAt domain m frame first second third)
-    (hit : Link.AtPC text domain s fuel (6833+1179) w m) (ptr : w 10 = frame)
+    (hit : Link.AtPC text domain s fuel (7283+1179) w m) (ptr : w 10 = frame)
     (dist : w 23 = d) (small : d < 2^31) (time : fuel+3 ≤ limit) :
     ResolveResult domain s limit frame w m (d,first,third) := by
   let r := put w 11 (rv.signed 32 first)
@@ -96,7 +96,7 @@ theorem RecentAt.install (h : RecentAt domain m frame first second third)
     (Link.Reaches.store (lowWord h.low) (Link.Reaches.tail _ _ _ _))
 
 theorem RecentAt.rotate (h : RecentAt domain m frame first second third)
-    (hit : Link.AtPC text domain s fuel (6833+1177) w m) (ptr : w 10 = frame)
+    (hit : Link.AtPC text domain s fuel (7283+1177) w m) (ptr : w 10 = frame)
     (dist : w 23 = d) (small : d < 2^31) (time : fuel+5 ≤ limit) :
     ResolveResult domain s limit frame w m (d,first,second) := by
   let r := put w 11 (rv.signed 32 second)
@@ -107,7 +107,7 @@ theorem RecentAt.rotate (h : RecentAt domain m frame first second third)
     refine ⟨h.fits,h.region,?_,?_,read_store _ _ _ _ (by omega),h.low,h.mid,h.mid⟩
     · exact (wordApart _ _ (by omega)).trans h.one
     exact (wordApart _ _ (by omega)).trans h.two
-  have done : Link.AtPC text domain s (fuel+2) (6833+1179) r a := by
+  have done : Link.AtPC text domain s (fuel+2) (7283+1179) r a := by
     apply hit.then_segment verifier_image (by decide)
     rw [resolveLinked.rotate,ptr,
       show rv.plus frame 28 = frame+28 from Nat.mod_eq_of_lt (by omega),

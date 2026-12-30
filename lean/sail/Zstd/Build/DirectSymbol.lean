@@ -21,7 +21,7 @@ private theorem readAway {n p size addr val : Nat}
     readLE (storeLE m size addr val) n p = readLE m n p :=
   read_same _ _ (fun i lo hi => store_outside _ _ _ _ _ (by omega))
 
-private theorem singleRow (call : FirstTable w m t 6833) (space : FirstStorage domain w m)
+private theorem singleRow (call : FirstTable w m t 7283) (space : FirstStorage domain w m)
     (valid : llSymbol w m < 36) :
     Build.TableAt (readLE m 8 (w 10)) (installedLL w t m) ⟨0,#[⟨0,llSymbol w m,0⟩]⟩ ∧
       readLE (installedLL w t m) 4 (w 10+12) = 0 := by
@@ -42,7 +42,7 @@ private theorem singleRow (call : FirstTable w m t 6833) (space : FirstStorage d
   · rw [readAway,readAway,read_store] <;> omega
   rw [readAway,read_store] <;> omega
 
-private theorem singleCursor (call : FirstTable w m t 6833) (input : Input domain w)
+private theorem singleCursor (call : FirstTable w m t 7283) (input : Input domain w)
     (space : FirstStorage domain w m) (more : modeIndex w m+1 < w 12) :
     readLE (installedLL w t m) 8 (sp w+192) = w 11+w 12-(symbolLeft w m-1) ∧
       readLE (installedLL w t m) 8 (sp w+200) = symbolLeft w m-1 := by
@@ -61,7 +61,7 @@ private theorem singleCursor (call : FirstTable w m t 6833) (input : Input domai
   rw [readAway,readAway,readAway,readAway,read_store] <;>
     first | omega | unfold symbolLeft; omega
 
-private theorem singleKept (call : FirstTable w m t 6833) (input : Input domain w)
+private theorem singleKept (call : FirstTable w m t 7283) (input : Input domain w)
     (space : FirstStorage domain w m) : FirstKept w m (installedLL w t m) := by
   apply FirstKept.ofCaller input space
   intro i _ cursor log out
@@ -70,8 +70,8 @@ private theorem singleKept (call : FirstTable w m t 6833) (input : Input domain 
   repeat rw [store_outside _ _ _ _ _ (by omega)]
   exact Table.taken.keep (by rw [call.data]; omega)
 
-private theorem singleTable (hit : Link.AtPC text domain s 240 8697 t (tableRAM w m))
-    (input : Input domain w) (link : w 1 = address pc) (call : FirstTable w m t 6833)
+private theorem singleTable (hit : Link.AtPC text domain s 240 9147 t (tableRAM w m))
+    (input : Input domain w) (link : w 1 = address pc) (call : FirstTable w m t 7283)
     (layout : FirstLayout domain w m) (mode : modeByte w m/64 = 1)
     (present : modeIndex w m < w 12) :
     if (llInput w m).size = 0 ∨ 36 ≤ llSymbol w m then Rejected domain s 240 pc w m
@@ -83,7 +83,7 @@ private theorem singleTable (hit : Link.AtPC text domain s 240 8697 t (tableRAM 
     exact zstdFirstMissing hit input link call mode (by unfold symbolLeft at empty; omega)
   have more : modeIndex w m+1 < w 12 := by unfold symbolLeft at empty; omega
   have span : 0x690 ≤ rodata.length := by decide +kernel
-  have base : dataAddress = 0x19188 := rfl
+  have base : dataAddress = 0x19890 := rfl
   have := layout.away
   have := layout.space.dest
   have run := zstdFirstSymbol hit input link call mode more layout.rom (by omega)
@@ -108,7 +108,7 @@ end Block
 
 theorem DirectFirst.symbol (ctx : DirectFirst domain v m w u t a)
     (h : DirectEntry domain v) (link : v 1 = address pc)
-    (hit : Link.AtPC text domain s 240 8697 t (Block.tableRAM u (frameRAM v a)))
+    (hit : Link.AtPC text domain s 240 9147 t (Block.tableRAM u (frameRAM v a)))
     (mode : Block.modeByte u (frameRAM v a)/64 = 1) :
     let input := Block.llInput u (frameRAM v a)
     let sym := Block.llSymbol u (frameRAM v a)

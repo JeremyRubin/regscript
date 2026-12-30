@@ -18,14 +18,14 @@ variable {domain : Nat → Prop} {s : Cpu} {w t : Registers} {m : RAM}
 private theorem Input.last (h : Input domain w p d n) (active : Active w t p)
     (widthReg : t 23 = width) (advance : t 19 = n-width) (fits : width ≤ n) (short : n ≤ d)
     (src : readLE m 8 (w 2+32) = p-d)
-    (hit : Link.AtPC text domain s fuel (6833+944) t m) :
+    (hit : Link.AtPC text domain s fuel (7283+944) t m) :
     Link.ThroughMemory text domain
       (Done domain w (Link.moveBytes m (p+(n-width)) (p-d+(n-width)) width)) s := by
   let v := lastArgs rv t (p-d)
   have := h.room
   have := h.stack
   have := h.backed
-  have args : Link.AtPC text domain s (fuel+4) (6833+948) v m := by
+  have args : Link.AtPC text domain s (fuel+4) (7283+948) v m := by
     apply hit.then_segment verifier_image (by decide)
     rw [pair.last,active.stack,show rv.plus (w 2) 32 = w 2+32 from Nat.mod_eq_of_lt (by omega)]
     exact Link.Reaches.load h.slot src (Link.Reaches.tail _ _ _ _)
@@ -75,13 +75,13 @@ private theorem Pair.post (lane : Pair) (h : Input domain w p d n)
 theorem Input.paired (h : Input domain w p d n) (active : Active w t p)
     (remaining : t 19 = n-2) (lane : Pair) (fits : lane.width ≤ n) (cover : n ≤ 2*lane.width)
     (short : n ≤ d) (src : readLE m 8 (w 2+32) = p-d)
-    (hit : Link.AtPC text domain s fuel (6833+lane.pc) t m) :
+    (hit : Link.AtPC text domain s fuel (7283+lane.pc) t m) :
     Link.ThroughMemory text domain (Done domain w (nativeSchedule.run m p d n)) s := by
   let v := pairArgs rv t lane.width (p-d)
   have := h.room
   have := h.stack
   have := h.backed
-  have args : Link.AtPC text domain s (fuel+4) (6833+lane.pc+4) v m := by
+  have args : Link.AtPC text domain s (fuel+4) (7283+lane.pc+4) v m := by
     apply hit.then_segment verifier_image (by decide)
     rw [pair.first lane,active.stack,show rv.plus (w 2) 32 = w 2+32 from Nat.mod_eq_of_lt (by omega)]
     exact Link.Reaches.load h.slot src (Link.Reaches.tail _ _ _ _)

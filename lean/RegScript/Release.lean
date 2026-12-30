@@ -59,7 +59,7 @@ import RegScript.FourHNativeSymbolBounds
 import RegScript.CSource.Batch.Footprint
 import RegScript.CSourceReleaseAccounting
 
-/-! Release source-linked verifier, pooled accounting and compact Zstd
+/-! Release source-linked verifier, per-input accounting and compact Zstd
 decoding. Also builds the historical 4HALF proofs used by Nano. -/
 
 namespace RegScript.CSource.Clang.Release

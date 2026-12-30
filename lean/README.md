@@ -6,7 +6,7 @@
 | --- | --- |
 | Main results | [Headline](RegScript/Headline.lean) and [RV64](HeadlineRV64.lean) state the main comparisons. The [proof map](RegScript/README.md) links each to its proof. |
 | Release | [RegScript.Release](RegScript/Release.lean) is the default Lake target. |
-| RV64 execution | [Sail](sail/README.md) builds separately. The three CheckSail files connect it to release modules. |
+| RV64 execution | [Sail](sail/README.md) builds separately. The three CheckSail files target the release modules. The [port is incomplete](sail/README.md#which-image-is-checked). |
 | Development | [Lake](lakefile.toml) lists the executables and optional libraries. [Additional roots](proof-roots.toml) separate the tools, experiments and historical examples. |
 
 Run `python3 -B check_graph.py` from this directory to count the local
@@ -453,7 +453,7 @@ to see the executable specification reject it.
 
 | Component | Checked property |
 | --- | --- |
-| Linked RV64 verifier | [9,354 instruction words](PROOF_TRUST.md#linked-rv64-verifier) with Sail fetch and conditional simulation, including the [four linked memory routines](sail/README.md#how-does-a-memory-call-run). The [standalone](CheckSailStandalone.lean) and [pooled](CheckSailRelease.lean) proofs check execution through return for arbitrary program bytes with the release service table, 520-byte registers and the documented ABI and host contracts. |
+| Linked RV64 verifier | The [9,804-word image](PROOF_TRUST.md#linked-rv64-verifier) includes the [four memory routines](sail/README.md#how-does-a-memory-call-run). The entry, batch selection and [Schnorr verdict paths](RegScript/RV/Verifier/Schnorr.lean) have machine-code checks. Full standalone and funded execution through return remain open for this image. |
 | Linked compact Zstd | [All four public calls](PROOF_TRUST.md#compact-zstd-in-the-release-image) agree with the reference ABI under the stated host and memory contracts. The proofs cover rejection and, on success, the size, output bytes, enabled page deliveries and decoder last-use entries. |
 | Linked RV64 helpers | [33 entries, including eight linked callers](PROOF_TRUST.md#linked-rv64-helpers) have machine-byte proofs covering readers, pricing, budget and cache updates, and Zstd operations. The [paged match proof](PROOF_TRUST.md#how-far-does-the-match-proof-run) covers the wire result, slot contents, last-use updates and every page delivered through return, including early rejection. The [literal copy proof](PROOF_TRUST.md#which-literal-copies-are-verified) covers raw and repeated copies and arbitrary splits of a Huffman request on a contiguous destination. The [literal emitter](PROOF_TRUST.md#how-far-does-literal-emission-run) covers contiguous and paged output through return, including the cursor and pages delivered before a failed fragment. The [paired proof](PROOF_TRUST.md#can-a-match-consume-the-output-of-the-literal-emitter) passes the emitter’s RAM to the match and preserves unread literals in decoding mode. These separate helper images model `memcpy`, `memset` and the visitor as external calls. [Sail checks](sail/README.md) also cover the eight leaves without data accesses. |
 | Word encoding | All 64 bits survive big-endian register serialization, `LOAD32` zero-extends four little-endian bytes, and canonical CompactSize round-trips every unsigned word. [Encoding](RegScript/WordEncoding.lean) |
@@ -494,10 +494,14 @@ The CLI keeps the full decoded program, builds an expiry array once
 and checks the pages touched by each field.
 
 [`Scheduled.sourceTransaction_eq`](RegScript/ScheduledPool.lean) compares
-all outcomes from reservation through settlement. `transaction_iff`
+all outcomes from weight admission through settlement. `transaction_iff`
 characterizes the ordered sequence of successful receipts.
 `conservation` proves that each receipt’s spent and remaining ticks sum
-to four times that input’s allowance. The host supplies the ordered spent
+to four times that input’s allowance.
+[`admitted_cost`](RegScript/CSource/Reserve/Transaction.lean) checks
+that re-reading the selected input through the imported C reservation
+loop gives exactly its meter and weight surcharge.
+The host supplies the ordered spent
 outputs and witnesses, identifies participating inputs, verifies other
 spends and enforces block weight. [Mixed spend tests](RegScript/ScheduledExamples.lean)
 
@@ -1380,9 +1384,9 @@ check that altered instructions break the expected proofs.
 CI also runs `python3 -B sail/check.py` in a separate job.
 The [Sail checks](sail/README.md) build pinned external Lean sources
 and compare decoding, encoding and execution on the RV64IM profile.
-Every execution proof uses the same release link. The public checks
-compare the linked decoder and both verifier entries with the release
-models. The standalone proof imports the pooled execution proof.
+Every execution proof uses the same release link. The final comparison
+with the release models requires a new execution proof for the instruction
+loop and policy handler. The standalone proof imports the pooled execution proof.
 See the [path inventory](PROOF_TRUST.md#linked-rv64-verifier) for coverage.
 The first run needs network access.
 

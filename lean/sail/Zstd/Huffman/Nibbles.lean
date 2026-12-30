@@ -58,10 +58,10 @@ theorem Code.run (code : Code (loadLinked text 0) start) (image : Link.Image tex
 end Nibbles
 
 theorem zstdNibbles {domain : Nat → Prop} {s : Cpu} {t : Registers} {m : RAM}
-    {fuel header : Nat} (hit : Link.AtPC text domain s fuel (6833+281) t m)
+    {fuel header : Nat} (hit : Link.AtPC text domain s fuel (7283+281) t m)
     (signed : t 21 = rv.signed 8 header) (high : 128 ≤ header) (small : header < 256)
     (layout : Nibbles.Layout domain t (header-127)) :
-    Nibbles.Result text domain s fuel 6833 t m header :=
+    Nibbles.Result text domain s fuel 7283 t m header :=
   zstd_huffman_nibbles.run verifier_image hit signed high small layout
 
 end

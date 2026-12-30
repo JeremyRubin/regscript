@@ -72,7 +72,7 @@ private theorem parsed.below (h : LiteralEntry domain v m body) (w : Registers)
 
 theorem DirectStorage.first (space : DirectStorage domain v m)
     (h : LiteralEntry domain v m body) (size : body.length ≤ 131072)
-    (call : BlockCall v w u (parsed v w m (sizeField (v 14) ++ body)) 6589) :
+    (call : BlockCall v w u (parsed v w m (sizeField (v 14) ++ body)) 7039) :
     Block.FirstLayout domain u (frameRAM v (parsed v w m (sizeField (v 14) ++ body))) := by
   have layout := h.layout w size
   have := h.top

@@ -151,7 +151,7 @@ def write_image(target, output, check):
         target.write_text(output)
 
 
-# Public LP64 entry points. Keep the optional transport decoder in the
+# LP64 kernel entry points. Keep the optional transport decoder in the
 # same address space, even though the interpreter accepts decoded spans.
 PUBLIC = ("rs_verify", "rs_verify_pooled", "rs_reserve_transaction",
           "rs_workspace_create_memory", "rs_workspace_destroy", "rs_workspace_error",

@@ -47,19 +47,19 @@ private theorem Common.emitKeep (regs : Common w t u input left second n)
   simp [Live] at live
   simp [live]
 
-theorem emit (hit : Link.AtPC Verifier.text domain s fuel (6833+704) u m)
+theorem emit (hit : Link.AtPC Verifier.text domain s fuel (7283+704) u m)
     (h : Layout domain w t a input table) (regs : State w t u input left first second n)
     (rows : Build.TableAt (sp w+472) m table) (idx : first < 2^table.log)
     (found : table.entries[first]? = some e) (small : e.symbol < 12) (room : n < 254) :
     ∃ v, Read w t v input left second n e ∧ Link.AtPC Verifier.text domain s (fuel+9)
-      (if left < e.bits then 6833+729 else 6833+713) v
+      (if left < e.bits then 7283+729 else 7283+713) v
       (storeLE m 1 (sp w+212+n) e.symbol) := by
   have := h.capacity
   have := h.block.top
   have := h.block.fits 2
-  have code : EmitCode (loadLinked Verifier.text 0) 6833 := zstd_huffman_weights_emit
+  have code : EmitCode (loadLinked Verifier.text 0) 7283 := zstd_huffman_weights_emit
   let r := loaded rv u e.symbol e.bits e.base
-  have read : Link.AtPC Verifier.text domain s (fuel+6) (6833+710) r m := by
+  have read : Link.AtPC Verifier.text domain s (fuel+6) (7283+710) r m := by
     obtain ⟨base,symbol,bits⟩ := rows.2 first e found
     let p := sp w+472+4*first
     have addr (k : Nat) (ok : k ≤ 3) : rv.plus p k = p+k :=

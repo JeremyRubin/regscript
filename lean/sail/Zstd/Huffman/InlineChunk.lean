@@ -24,15 +24,15 @@ def RunResult (domain : Nat → Prop) (u : Registers) (m : RAM) (s : Cpu)
   match out with
   | none => ∃ k v a, GroupKept u v ∧
       (∀ i, (i < u 11 ∨ u 11+n ≤ i) → (i < u 13+8 ∨ u 13+12 ≤ i) → a i = m i) ∧
-      Link.AtPC Verifier.text domain s k (6833+502) v a
+      Link.AtPC Verifier.text domain s k (7283+502) v a
   | some (next,output) => ∃ k v a, GroupKept u v ∧
       v 16 = next ∧ v 11 = u 11+n ∧ v 14 = u 14-n ∧
       next ≤ left ∧ readLE a 4 (u 13+8) = next ∧ Appended old output a (u 11) n ∧
       (∀ i, (i < u 11 ∨ u 11+n ≤ i) → (i < u 13+8 ∨ u 13+12 ≤ i) → a i = m i) ∧
-      Link.AtPC Verifier.text domain s k (if n < u 14 then 6833+1271 else 6833+1343) v a
+      Link.AtPC Verifier.text domain s k (if n < u 14 then 7283+1271 else 7283+1343) v a
 
 theorem chunkRun (old : ByteArray)
-    (hit : Link.AtPC Verifier.text domain s fuel (6833+1309) u m)
+    (hit : Link.AtPC Verifier.text domain s fuel (7283+1309) u m)
     (table : CodeTable domain m (u 15) work lookup log)
     (span : OutputSpan domain (u 15) work (u 11) (min 5 (u 14)))
     {p : Nat} (src : u 13 = p+16)
