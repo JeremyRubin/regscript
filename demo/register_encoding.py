@@ -142,3 +142,9 @@ def sha256stream(dst, state, *segments, finalize=False):
     if not 0 <= state < 128 or len(segments) > 64:
         raise ValueError("invalid stream state selector or selector count")
     return bytes([_header(0xb0, dst), 0x31, state | (128 if finalize else 0), len(segments), *segments])
+
+
+def tapbranch(dst, node, bank, count):
+    if not 0 <= dst < 15:
+        raise ValueError("PATH TAPBRANCH requires a register")
+    return bytes([0xb0 + dst, 0x32, node, _region(bank), count])

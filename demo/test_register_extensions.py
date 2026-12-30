@@ -5,10 +5,10 @@ from hashlib import sha256
 import unittest
 
 from register_deque import ARRAY_FLAG, BankOp, bank_op, bank_source, deque_program
-from register_encoding import branch, constant, sha256stream, specstr, trim, trim_all
+from register_encoding import branch, constant, sha256stream, specstr, tapbranch, trim, trim_all
 from register_policy import word
 from register_vm import scan_program, stack_items
-from script_vm import ScriptFailure, tagged_hash
+from script_vm import ScriptFailure, p2mr_root, tagged_hash
 from test_register_packed import run_packed
 
 
@@ -101,3 +101,40 @@ class StreamingTests(unittest.TestCase):
         self.assertEqual(run(deque_program([], main)).registers[0], sha256(bytes(1024)).digest())
         with self.assertRaises(ScriptFailure):
             scan_program(deque_program([], branch(0x10, main[:-1])), extensions=True)
+
+
+class TapBranchTests(unittest.TestCase):
+    def test_fold_wrapped_bank_in_two_steps(self):
+        a, b, leaf = (bytes([i]) * 32 for i in (1, 255, 2))
+        body = b"".join(constant(0, item) + bank_op(BankOp.WRITE, 0, 0)
+                        for item in (bytes(32), a, b))
+        body += constant(0, leaf) + tapbranch(0, 0, 0, 0x11)
+        body += bank_op(BankOp.COUNT, 0, 1) + tapbranch(2, 0, 0, 1)
+        vm = run(deque_program([(32, 2)], body))
+        self.assertEqual(vm.registers[:3], [p2mr_root(leaf, b"\xdb" + a), word(1),
+                                           p2mr_root(leaf, b"\xdb" + a + b)])
+        self.assertEqual((vm.banks[0].count, vm.calls, vm.blocks), (0, 2, 6))
+
+    def test_bounds_and_exact_funding(self):
+        for count in (0, 128):
+            body = constant(1, word(count)) + tapbranch(0, 0x2c, 0, 1)
+            code = deque_program([(ARRAY_FLAG + 32, 128)], body)
+            ticks = (len(code) + 7) // 8 + 1 + 2 + 2 + (count + 9) // 8 + 4 * count
+            vm = run(code, budget=ticks)
+            self.assertEqual(vm.registers[0], p2mr_root(bytes(32), b"\xdb" + bytes(count * 32)))
+            self.assertEqual((vm.banks[0].count, vm.budget), (128 - count, 0))
+            with self.assertRaisesRegex(ScriptFailure, "budget"):
+                run(code, budget=ticks - 1)
+        for width, count in ((32, 129), (16, 0), (552, 0)):
+            body = constant(1, word(count)) + tapbranch(0, 0x2c, 0, 1)
+            with self.assertRaises(ScriptFailure):
+                run(deque_program([(ARRAY_FLAG + width, 129)], body))
+        with self.assertRaises(ScriptFailure):
+            run(deque_program([(32, 1)], tapbranch(0, 0x2c, 0, 0x11)))
+
+    def test_path_scan(self):
+        header = bytes.fromhex("bf 32 2c 00 10")
+        code = deque_program([], branch(0x10, header))
+        self.assertTrue(scan_program(code)[2])
+        with self.assertRaises(ScriptFailure):
+            scan_program(code, extensions=True)

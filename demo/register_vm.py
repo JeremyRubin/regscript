@@ -22,7 +22,7 @@ from register_policy import (
     unpack_word, value_op, word, word_value,
 )
 from register_sha256 import SHA256_IV, stream, tagged_state
-from script_vm import ScriptFailure, cast_to_bool, decode_script_num, encode_script_num
+from script_vm import ScriptFailure, cast_to_bool, decode_script_num, encode_script_num, tagged_hash
 from vector_hash import map_chains, map_hashes
 from witness_stream import MAX_PAGES, WitnessStream, WitnessStreamError, read_cost
 
@@ -466,6 +466,10 @@ def _scan_packed(reader, directory, extensions, routine=None, loops=0, branches=
             elif extensions and op == 0x31:
                 reader.skip(1)
                 reader.skip(reader.byte())
+            elif extensions and op == 0x32:
+                if dst == STACK_DEST:
+                    raise ScriptFailure("PATH TAPBRANCH requires a register")
+                reader.skip(3)
             elif 0x40 <= op <= 0xa6:
                 _scan_memory(reader, dst, op, directory.cursor_banks)
             elif 0xb0 <= op <= 0xbf:
@@ -1266,6 +1270,22 @@ class PackedMachine(_BankOperations):
             self.calls += 1
             self.blocks += blocks
             return result
+        if kind == 0x32:
+            node = self.raw(reader.byte(), iteration)
+            bank = self.bank(reader.byte())
+            depth = number()
+            if len(node) != 32 or bank.width != 32 or bank.variable:
+                raise ScriptFailure("PATH TAPBRANCH requires a 32-byte node and fixed u256 bank")
+            if depth > min(128, bank.count):
+                raise ScriptFailure("invalid TapBranch depth")
+            self.debit(1 + _units(2 + depth, 8) + 4 * depth)
+            for level in range(depth):
+                sibling = bank.peek(bank.count - 1 - level)
+                node = tagged_hash(b"TapBranch", min(node, sibling) + max(node, sibling))
+            bank.trim(depth, 0)
+            self.calls += depth
+            self.blocks += 3 * depth
+            return node
         if kind == 0xa2:
             region = reader.byte()
             if region >= 128:
