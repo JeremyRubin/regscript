@@ -37,7 +37,7 @@ theorem BaseOperands.first (fields : BaseOperands b args rest)
     simp only [List.length_cons] at width
     split <;> split at width <;> omega
 
-def afterFirstByte (kind : Nat) := if kind = 0 then 144 else if kind = 9 then 219 else 100
+def afterFirstByte (kind : Nat) := if kind = 0 then 175 else if kind = 9 then 250 else 131
 
 private theorem present {domain : Nat → Prop} {text : List Nat} {byte fuel pc kind : Nat}
     {x : UInt8} {xs : Bytes}
