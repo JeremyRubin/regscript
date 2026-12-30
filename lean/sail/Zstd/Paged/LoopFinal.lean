@@ -22,7 +22,7 @@ theorem finalCall (drain : Drain.Runs) (h : Space domain u work o initial pc)
     (spills : Spills u base m) (stored : p.Stored domain (sp u) (u 10) work (u 11) (u 11+u 12) m)
     (history : o.History m seed (Zstd.memory out) out.size)
     (cap : out.size+p.count ≤ o.size) (entropy : Entropy domain u work m state)
-    (call : Sequences.Emit u r p.count 7224) (hit : Link.AtPC text domain s k 8710 r m) :
+    (call : Sequences.Emit u r p.count 7227) (hit : Link.AtPC text domain s k 8713 r m) :
     ThroughPages domain o.visit o.arg (Result domain u work o pc seed m out p.count
       (p.drain.map fun lit => (out ++ lit.data,state,[]))) s := by
   have start := drain (w := r) (pc := 7474) (work := work) (lo := u 11)

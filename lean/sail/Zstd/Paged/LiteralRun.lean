@@ -26,7 +26,7 @@ def Literal.Result (domain : Nat → Prop) (o : Output) (w : Registers) (m : RAM
     (v 10 = 1 ∧ I stop 0 z events ∨ v 10 = 0 ∧ failed z events)
 
 private theorem loop (plan : Strategy domain o w I failed) (space : Region domain w o)
-    (link : w 1 = address pc) (hit : Link.AtPC text domain s fuel (8710+41) t a)
+    (link : w 1 = address pc) (hit : Link.AtPC text domain s fuel (8713+41) t a)
     (r : Regs w t left) (saved : Spills w m a) (prev : Literal.Outside w o m a)
     (state : I pos left a pages)
     (size : pos+left ≤ o.size) (live : 0 < left) :
@@ -43,14 +43,14 @@ private theorem loop (plan : Strategy domain o w I failed) (space : Region domai
       obtain ⟨k,u,after,path⟩ := countdown resume regs count (by omega) piece.fits
       have stop : pos+n+(left-n) = pos+left := by omega
       by_cases zero : left-n = 0
-      · change Link.AtPC text domain back k (if left-n = 0 then 8710+376 else 8710+41) u z at path
+      · change Link.AtPC text domain back k (if left-n = 0 then 8713+376 else 8713+41) u z at path
         rw [if_pos zero] at path
         obtain ⟨j,x,keep,value,endPC⟩ := leave (ok := true) path space.stack link after spills
         apply ThroughPages.done
         refine ⟨j,x,z,keep,endPC,kept,.inl ⟨value,?_⟩⟩
         rw [List.append_nil,show pos+left = pos+n by omega,← zero]
         exact fresh
-      change Link.AtPC text domain back k (if left-n = 0 then 8710+376 else 8710+41) u z at path
+      change Link.AtPC text domain back k (if left-n = 0 then 8713+376 else 8713+41) u z at path
       rw [if_neg zero] at path
       have rest := ih (left-n) (by omega) path after spills kept fresh (by omega) (by omega)
       apply rest.map
@@ -62,7 +62,7 @@ private theorem loop (plan : Strategy domain o w I failed) (space : Region domai
     rw [List.append_nil]
     exact ⟨k,x,z,keep,endPC,kept,.inr ⟨value,bad⟩⟩
 
-theorem literalRun (hit : Link.AtPC text domain s fuel 8710 w m)
+theorem literalRun (hit : Link.AtPC text domain s fuel 8713 w m)
     (space : Region domain w o) (link : w 1 = address pc) (size : pos+w 13 ≤ o.size)
     (plan : Strategy domain o w I failed) (initial : I pos (w 13) (Emit.saved w m) []) :
     ThroughPages domain o.visit o.arg (Result domain o w m pc (pos+w 13) I failed) s := by

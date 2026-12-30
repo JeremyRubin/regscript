@@ -8,7 +8,7 @@ open Verifier
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem bank_push : BankOp.PushCode code 2523 3283 := by
+theorem bank_push : BankOp.PushCode code 2526 3286 := by
   refine ⟨?_, ?_, ?_, ?_, rfl, fun _ => rfl⟩
   all_goals as_aux_lemma => exact fun _ _ => rfl
 

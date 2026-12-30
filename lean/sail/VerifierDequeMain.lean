@@ -42,7 +42,7 @@ theorem implicit_preflight {domain : Nat → Prop} {v w caller : Registers} {s :
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem layout_calls : WalkBatch.Preflight.LayoutCalls code routineScanSite 2332 2320 := by
+theorem layout_calls : WalkBatch.Preflight.LayoutCalls code routineScanSite 2335 2323 := by
   constructor
   · intro p op w; cases p <;> rfl
   · intro p; cases p <;> decide +kernel

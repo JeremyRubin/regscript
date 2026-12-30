@@ -20,9 +20,9 @@ variable {domain : Nat → Prop} {s : Cpu} {v w u : Registers} {m a : RAM}
   {fuel pc n declared : Nat} {b : Byte} {f : RunForm}
 
 private theorem invalidBlock (h : RepeatEntry domain v m f n b)
-    (frame : ReturnFrame v w m (frameRAM v a)) (call : BlockCall v w u a 6980)
+    (frame : ReturnFrame v w m (frameRAM v a)) (call : BlockCall v w u a 6983)
     (layout : LiteralLayout v a (f.payload n b))
-    (hit : Link.AtPC text domain s fuel 7224 u (frameRAM v a))
+    (hit : Link.AtPC text domain s fuel 7227 u (frameRAM v a))
     (bad : n = 0 ∨ v 14 < n) :
     Block.Rejected domain s fuel 7099 u (frameRAM v a) := by
   obtain ⟨input, bytes⟩ := Block.LiteralInput.fromCall h.toLiteralEntry layout frame call hit
@@ -39,7 +39,7 @@ private theorem invalidBlock (h : RepeatEntry domain v m f n b)
     exact result
   exact Block.zstdBlockOverrun hit input call.link raw (.inl (by omega))
 
-theorem zstdRepeatVerdict (entry : Ready s v (ptr 6942)) (ram : Covers s m domain)
+theorem zstdRepeatVerdict (entry : Ready s v (ptr 6945)) (ram : Covers s m domain)
     (link : v 1 = address pc) (h : RepeatEntry domain v m f n b) :
     Link.ThroughFills text domain (fun back => ∃ r z, Preserved v r ∧
       r 10 = (decide (f.width+2 ≤ v 14 ∧ n = v 14)).toNat ∧
@@ -66,12 +66,12 @@ theorem zstdRepeatVerdict (entry : Ready s v (ptr 6942)) (ram : Covers s m domai
 
 /-- A direct wire declaration that disagrees with the caller's nonzero size
   cannot reach compressed_block, independent of the literal header. -/
-theorem zstdRepeatWrongSize (entry : Ready s v (ptr 6942)) (ram : Covers s m domain)
+theorem zstdRepeatWrongSize (entry : Ready s v (ptr 6945)) (ram : Covers s m domain)
     (link : v 1 = address pc) (h : DirectEntry domain v)
     (source : Source domain v m (repeatBody declared f n b))
     (small : declared ≤ 131072) (mismatch : declared ≠ v 14) :
     Link.ThroughFills text domain (fun back =>
-      ∃ w r, Arguments v w 6942 ∧ Preserved v r ∧ r 10 = 0 ∧
+      ∃ w r, Arguments v w 6945 ∧ Preserved v r ∧ r 10 = 0 ∧
         Link.AtPC text domain back 143 pc r (parsed v w m (repeatBody declared f n b))) s := by
   apply zstdMismatch entry ram link h source
   have := h.size

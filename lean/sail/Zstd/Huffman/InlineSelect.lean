@@ -15,11 +15,11 @@ variable {domain : Nat → Prop} {u v w : Registers} {m a : RAM} {s : Cpu}
   {input old output : ByteArray} {lookup : Nat → Option Zstd.Code}
   {work frame dst log n left used fuel : Nat}
 
-private theorem chooseCount (hit : Link.AtPC Verifier.text domain s fuel (7224+1309) u m)
+private theorem chooseCount (hit : Link.AtPC Verifier.text domain s fuel (7227+1309) u m)
     (count : u 14 = n) (small : n < 2^31) :
     ∃ k v, v 17 = min 5 n ∧ (∀ i, i ∉ [5,17] → v i = u i) ∧
-      Link.AtPC Verifier.text domain s k (7224+1313) v m := by
-  have code : ChunkCode (loadLinked Verifier.text 0) 7224 := zstd_inline_chunk
+      Link.AtPC Verifier.text domain s k (7227+1313) v m := by
+  have code : ChunkCode (loadLinked Verifier.text 0) 7227 := zstd_inline_chunk
   have trace := code.choose rv u
   dsimp only at trace
   rw [count,show rv.plus 0 5 = 5 from rfl] at trace
@@ -52,14 +52,14 @@ private theorem aligned (op : Alu) (u : Registers) :
   simp at stable
   simp only [align,put,stable,↓reduceIte]
 
-theorem selectGroup (hit : Link.AtPC Verifier.text domain s fuel (7224+1309) u m)
+theorem selectGroup (hit : Link.AtPC Verifier.text domain s fuel (7227+1309) u m)
     (count : u 14 = n) (live : 0 < n) (small : n < 2^31)
     (fits : u 11+min 5 n < 2^64)
     (word : rv.left (u 6) (rv.mask (rv.subWord 0 (u 16)) 7 % 64) = Block.window input left 0) :
     ∃ k v, v 16 = Block.window input left 0 ∧ v 17 = min 5 n ∧ v 5 = 0 ∧
       v 6 = u 11+min 5 n ∧ (∀ i, i ∉ [5,6,16,17] → v i = u i) ∧
-      Link.AtPC Verifier.text domain s k (7224+1322) v m := by
-  have code : ChunkCode (loadLinked Verifier.text 0) 7224 := zstd_inline_chunk
+      Link.AtPC Verifier.text domain s k (7227+1322) v m := by
+  have code : ChunkCode (loadLinked Verifier.text 0) 7227 := zstd_inline_chunk
   obtain ⟨k,t,width,keep,path⟩ := chooseCount hit count small
   obtain ⟨value,n',zero,limit,same⟩ := aligned rv t
   rw [keep 6 (by decide),keep 16 (by decide),word] at value

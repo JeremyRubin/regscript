@@ -9,7 +9,7 @@ noncomputable section
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem frameCode : FrameCode code 9179 := by
+theorem frameCode : FrameCode code 9182 := by
   constructor <;> intro op w <;> rfl
 
 end

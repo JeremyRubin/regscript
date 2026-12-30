@@ -8,7 +8,7 @@ open Verifier ZstdOp
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem zstd_sequence_advance : Block.AdvanceCode code 7224 9160 := by
+theorem zstd_sequence_advance : Block.AdvanceCode code 7227 9163 := by
   constructor
   all_goals first | intro op w; rfl | decide +kernel
 

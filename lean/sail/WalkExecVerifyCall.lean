@@ -36,7 +36,7 @@ variable {t u r : Registers} {fuel operand : Nat}
 theorem verifyHandled : Effect.handles 0x52 := by unfold Effect.handles; decide
 
 structure VerifyBlocks (text bytes : List Nat) (addr policy : Nat) : Prop where
-  address : addr = 0x197a0
+  address : addr = 0x197b0
   constants : SourceOp.Data bytes
   handler : ∃ operand source, PolicyOp.VerifyHandler text bytes addr policy operand source ∧
     SourceOp.Code (loadLinked text 0) source ∧ SourceOp.AccessCode (loadLinked text 0) source

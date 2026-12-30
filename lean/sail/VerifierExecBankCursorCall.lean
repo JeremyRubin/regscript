@@ -9,7 +9,7 @@ open Verifier
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem bank_cursor_call : BankOp.Cursor.CallCode code 2523 2332 := by
+theorem bank_cursor_call : BankOp.Cursor.CallCode code 2526 2335 := by
   refine ⟨?_, rfl, fun _ => rfl, ?_, rfl, fun _ => rfl,
     ?_, ?_, ?_, ?_, ?_, ?_, fun _ => rfl, fun _ => rfl⟩
   all_goals as_aux_lemma => exact fun _ _ => rfl

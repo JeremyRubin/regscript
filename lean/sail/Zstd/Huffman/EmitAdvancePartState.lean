@@ -69,9 +69,9 @@ def PartResult (domain : Nat → Prop) (u : Registers) (m : RAM) (s : Cpu)
   let n := min (u 8) available
   match out with
   | none => ∃ k v a, PartKept u v ∧ v 20 = 0 ∧ PartOutside u m a idx n ∧
-      Link.AtPC Verifier.text domain s k (8710+360) v a
+      Link.AtPC Verifier.text domain s k (8713+360) v a
   | some (next,output) => ∃ k v a, PartDone u v m a old output idx total segment available left n next ∧
-      Link.AtPC Verifier.text domain s k (if u 8 = n then 8710+360 else 8710+249) v a
+      Link.AtPC Verifier.text domain s k (if u 8 = n then 8713+360 else 8713+249) v a
 
 end
 

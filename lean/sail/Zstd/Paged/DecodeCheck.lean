@@ -47,12 +47,12 @@ theorem setup.frame (ctx : Context domain mode v w) : Frame v w a (setup v w a) 
   rw [setup, store_outside _ _ _ _ _ (by omega), store_outside _ _ _ _ _ (by omega)]
 
 theorem toReader (ctx : Context domain mode v w) (call : Call domain mode v m w a)
-    (hit : Link.AtPC text domain s fuel 6980 w a) :
+    (hit : Link.AtPC text domain s fuel 6983 w a) :
     (v 10 = 0 ∨ v 13 = 0) ∧ Back domain mode v w a 0 s ∨
-    v 10 ≠ 0 ∧ v 13 ≠ 0 ∧ ∃ t, ReaderRegs v w t ∧ t 1 = address (6980+28) ∧
+    v 10 ≠ 0 ∧ v 13 ≠ 0 ∧ ∃ t, ReaderRegs v w t ∧ t 1 = address (6983+28) ∧
       t 10 = base w+136 ∧ t 11 = w 13+16 ∧
-      Link.AtPC text domain s (fuel+28) 6853 t (setup v w a) := by
-  have code : DecodeCode (loadLinked text 0) 6980 6853 := zstd_decode
+      Link.AtPC text domain s (fuel+28) 6856 t (setup v w a) := by
+  have code : DecodeCode (loadLinked text 0) 6983 6856 := zstd_decode
   have := ctx.fits 2
   have := ctx.top
   have := ctx.bounds
@@ -68,7 +68,7 @@ theorem toReader (ctx : Context domain mode v w) (call : Call domain mode v m w 
     intro i _ ne _
     simp only [r, put, ne, ↓reduceIte]
   have enter : Link.AtPC text domain s (fuel+17)
-      (if v 10 = 0 then 6980+127 else 6980+17) r (setup v w a) := by
+      (if v 10 = 0 then 6983+127 else 6983+17) r (setup v w a) := by
     apply hit.then_segment verifier_image (k := 17) (by decide)
     rw [code.enter, move, call.body, call.len, call.work]
     dsimp only
@@ -85,7 +85,7 @@ theorem toReader (ctx : Context domain mode v w) (call : Call domain mode v m w 
   rename_i work
   let b := put (put r 8 (w 13)) 11 (v 13)
   have output : Link.AtPC text domain s (fuel+20)
-      (if v 13 = 0 then 6980+126 else 6980+20) b (setup v w a) := by
+      (if v 13 = 0 then 6983+126 else 6983+20) b (setup v w a) := by
     apply enter.then_segment verifier_image (k := 3) (by decide)
     rw [code.output, show r 13 = w 13 from rfl,
       show rv.plus (w 13) 0 = w 13 from Nat.mod_eq_of_lt (by omega)]
@@ -100,7 +100,7 @@ theorem toReader (ctx : Context domain mode v w) (call : Call domain mode v m w 
     exact .inl ⟨.inr null, frame.reject ctx hold output⟩
   rename_i dst
   let c := put b 11 (v 14)
-  have width : Link.AtPC text domain s (fuel+22) (6980+22) c (setup v w a) := by
+  have width : Link.AtPC text domain s (fuel+22) (6983+22) c (setup v w a) := by
     apply output.then_segment verifier_image (k := 2) (by decide)
     rw [code.size, show b 8 = w 13 from rfl,
       show rv.plus (w 13) 12 = w 13+12 from Nat.mod_eq_of_lt (by omega)]
@@ -110,7 +110,7 @@ theorem toReader (ctx : Context domain mode v w) (call : Call domain mode v m w 
     dsimp only
     rw [show rv.signed 32 (v 14) = v 14 from if_pos (by omega), if_neg (by omega)]
     exact Link.Reaches.tail _ _ _ _
-  let t := put (prefixRegs rv c) 1 (address (6980+28))
+  let t := put (prefixRegs rv c) 1 (address (6983+28))
   have next := width.then_tail verifier_image (by decide) (code.prepare _ _)
   have tape : rv.plus (w 13) 16 = w 13+16 := Nat.mod_eq_of_lt (by omega)
   have kept : Fixed w t := by

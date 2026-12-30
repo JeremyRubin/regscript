@@ -19,11 +19,11 @@ variable {domain : Nat → Prop} {s : Cpu} {v w u b : Registers} {m a initial z 
   {hist : Nat × Nat × Nat} {l o d : Zstd.Entry}
 
 def Block.IterationFailure (domain : Nat → Prop) (u : Registers) (z : RAM) (s : Cpu) :=
-  ∃ k r, Block.Fixed u r ∧ (Link.AtPC text domain s k (7224+502) r z ∨
-    r 11 = 0 ∧ Link.AtPC text domain s k (7224+503) r z)
+  ∃ k r, Block.Fixed u r ∧ (Link.AtPC text domain s k (7227+502) r z ∨
+    r 11 = 0 ∧ Link.AtPC text domain s k (7227+503) r z)
 
 open Classical in
-theorem Block.iterate {work : Nat} (hit : Link.AtPC text domain s fuel (7224+958) b z)
+theorem Block.iterate {work : Nat} (hit : Link.AtPC text domain s fuel (7227+958) b z)
     (region : Block.Region domain u initial work)
     (regs : Block.LoopRegs u b work room q)
     (st : Block.StateSlots u work z q.input q.tables q.ll q.off q.ml)
@@ -42,7 +42,7 @@ theorem Block.iterate {work : Nat} (hit : Link.AtPC text domain s fuel (7224+958
     else
       ∃ k r j, Block.ExtraReady u r work room n q o.symbol x y mb lb ∧
         Block.TransitionKept r j ∧ j 31 = Block.commandLeft q l o d x y ∧
-        Link.AtPC text domain s k (7224+1144) j (Block.commandRAM u z q l o d x y) := by
+        Link.AtPC text domain s k (7227+1144) j (Block.commandRAM u z q l o d x y) := by
   unfold SequenceStart.badRequest SequenceStart.truncated
   by_cases bad : 17 < o.symbol
   · rw [if_pos (.inl (.inl bad))]
@@ -113,7 +113,7 @@ theorem Block.iterate {work : Nat} (hit : Link.AtPC text domain s fuel (7224+958
   exact ready
 
 open Classical in
-theorem zstdIterate (hit : Link.AtPC text domain s fuel (7224+958) b z)
+theorem zstdIterate (hit : Link.AtPC text domain s fuel (7227+958) b z)
     (ctx : LoopFrame domain v m w u a) (h : DirectEntry domain v)
     (link : v 1 = address pc) (region : Block.Region domain u initial (v 10))
     (regs : Block.LoopRegs u b (v 10) room q)
@@ -131,7 +131,7 @@ theorem zstdIterate (hit : Link.AtPC text domain s fuel (7224+958) b z)
     else
       ∃ k r j, Block.ExtraReady u r (v 10) room n q o.symbol x y mb lb ∧
         Block.TransitionKept r j ∧ j 31 = Block.commandLeft q l o d x y ∧
-        Link.AtPC text domain s k (7224+1144) j (Block.commandRAM u z q l o d x y) := by
+        Link.AtPC text domain s k (7227+1144) j (Block.commandRAM u z q l o d x y) := by
   have := h.small
   have path := Block.iterate hit region regs mem.state mem.rom mem.remaining bounds size live count
     (by omega) ll off ml lit mat mx ly mBase lBase llBits ofBits mlBits

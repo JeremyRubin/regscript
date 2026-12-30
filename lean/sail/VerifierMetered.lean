@@ -92,13 +92,13 @@ theorem deque_sources {svc : Option Link.Services} {extra : Nat → Prop}
           (ReleaseInterpreter.runWithEffects services ReleaseControl.frame host program stream
             work.remaining.toNat)) s := by
   have code : ControlCode text rodata dataAddress routineScanSite walkStart batchId
-      4957 2302 batchId.reader :=
+      4960 2305 batchId.reader :=
     ⟨walk_headers, walk_scan.toLayout, exec_effect, policy_exec_entry, take_leaf, exec_driver,
       exec_finish, walk_repeat, walk_continuations⟩
   have linked : BranchCode text rodata dataAddress walkStart batchId.reader :=
     ⟨rfl, source_data, _, _, exec_if, source_registers, source_banks, source_slots⟩
-  have blocks : VerifyBlocks text rodata dataAddress 4957 :=
-    ⟨rfl, source_data, 3536, 3367, ⟨policy_verify_code, operand_code, policy_verify_target⟩,
+  have blocks : VerifyBlocks text rodata dataAddress 4960 :=
+    ⟨rfl, source_data, 3539, 3370, ⟨policy_verify_code, operand_code, policy_verify_target⟩,
       source_code, source_registers, source_banks, source_slots⟩
   apply (deque_main entry ram input space header).map
   intro back run

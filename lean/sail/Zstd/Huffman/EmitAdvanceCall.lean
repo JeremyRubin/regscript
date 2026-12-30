@@ -87,16 +87,16 @@ theorem CodedResident.position (h : CodedResident domain w m base kind pos avail
   rw [Nat.add_comm pos]
   exact read_store (saved w m) 4 (w 11+8) (w 13+pos) (by omega)
 
-theorem CallStack.save (hit : Link.AtPC Verifier.text domain s fuel 8710 w m)
+theorem CallStack.save (hit : Link.AtPC Verifier.text domain s fuel 8713 w m)
     (h : CallStack domain w) :
-    Link.AtPC Verifier.text domain s (fuel+16) (if w 13 = 0 then 8710+360 else 8710+16)
+    Link.AtPC Verifier.text domain s (fuel+16) (if w 13 = 0 then 8713+360 else 8713+16)
       (put (put w 2 (sp w)) 20 1) (saved w m) := by
   have := h.top
   have := h.fits 2
   have move : rv.plus (w 2) (2^64-112) = sp w := by
     change (w 2+(2^64-112)) % 2^64 = _
     omega
-  have code : EntryCode (loadLinked Verifier.text 0) 8710 := zstd_emit_entry
+  have code : EntryCode (loadLinked Verifier.text 0) 8713 := zstd_emit_entry
   apply hit.then_segment verifier_image (by decide)
   rw [code.enter,move]
   dsimp only

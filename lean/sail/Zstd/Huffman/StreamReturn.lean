@@ -35,7 +35,7 @@ theorem Block.Streams.Stable.above (same : Block.Streams.Stable t z b)
 theorem CodedFrame.streamReject (ctx : CodedFrame domain v m w u a body)
     (h : DirectEntry domain v) (link : v 1 = address pc)
     (fixed : Block.Fixed u t) (callers : Block.Callers v u (frameRAM v a) z)
-    (fail : Block.Streams.Reject text domain s 7224 t z) :
+    (fail : Block.Streams.Reject text domain s 7227 t z) :
     DirectFailure domain v pc s := by
   obtain ⟨k,r,b,same,stable,done⟩ := fail
   have hold := ctx.keep h callers (stable.above fixed)

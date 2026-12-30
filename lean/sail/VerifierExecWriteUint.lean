@@ -8,7 +8,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem write_uint_code : Uint.Code code 4635 3092 := by
+theorem write_uint_code : Uint.Code code 4638 3095 := by
   exact ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl,
     fun _ _ => rfl, by decide +kernel, fun _ => rfl, fun _ _ => rfl, fun _ _ => rfl⟩
 

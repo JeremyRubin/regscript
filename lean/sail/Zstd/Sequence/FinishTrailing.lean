@@ -35,7 +35,7 @@ theorem DirectFirst.finishTrailing (ctx : DirectFirst domain v m w u t a)
     (fixed : Block.Fixed u b) (mem : ReturnBytes v u (frameRAM v a) z)
     (frame : b 18 = u 10) (output : b 8 = u 13) (bits : b 31 = left)
     (trail : Trailing domain v u z pos n src tag)
-    (hit : Link.AtPC text domain s fuel (7224+1480) b z) :
+    (hit : Link.AtPC text domain s fuel (7227+1480) b z) :
     Link.ThroughMemory text domain (TrailingResult domain v z pc left pos n src tag) s := by
   by_cases consumed : left = 0
   · rw [consumed] at bits ⊢

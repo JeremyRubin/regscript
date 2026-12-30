@@ -52,7 +52,7 @@ theorem BaseCall.run (code : BaseCall (loadLinked text 0) site l)
     (scanner : Base.Scanner text bytes addr l)
     (hit : Link.AtPC text domain s fuel site w m) (frame : Frame domain v pc w m)
     (h : Caller domain v pc p len) (input : OperandReader (v 12) p len m bs)
-    (rom : Link.Rodata domain addr bytes m) (safe : 0x199c4 ≤ v 2-288 ∨ v 2 ≤ 0x199b4)
+    (rom : Link.Rodata domain addr bytes m) (safe : 0x199d4 ≤ v 2-288 ∨ v 2 ≤ 0x199c4)
     (rd : w 12 = v 12) (upper : w 15 = b.toNat / 16)
     (family : b.toNat / 16 ∈ [0,4,6,7,13,14]) :
     ∃ cost t a, Frame domain v pc t a ∧ Outside v a m ∧

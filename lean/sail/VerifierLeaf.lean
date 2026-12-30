@@ -11,16 +11,16 @@ open Verifier
 set_option maxRecDepth 32768
 set_option maxHeartbeats 2000000
 
-theorem byte_leaf : Link.Leaf text 2320 rsByteBytes :=
+theorem byte_leaf : Link.Leaf text 2323 rsByteBytes :=
   ⟨verifier_image, by decide +kernel⟩
 
-theorem uleb_leaf : Link.Leaf text 2332 ulebBytes :=
+theorem uleb_leaf : Link.Leaf text 2335 ulebBytes :=
   ⟨verifier_image, by decide +kernel⟩
 
-theorem take_leaf : Link.Leaf text 2302 rsTakeBytes :=
+theorem take_leaf : Link.Leaf text 2305 rsTakeBytes :=
   ⟨verifier_image, by decide +kernel⟩
 
-theorem compact_leaf : Link.Leaf text 2389 rsCompactBytes :=
+theorem compact_leaf : Link.Leaf text 2392 rsCompactBytes :=
   ⟨verifier_image, by decide +kernel⟩
 
 run_cmd auditExecution (allowPlatform := true)

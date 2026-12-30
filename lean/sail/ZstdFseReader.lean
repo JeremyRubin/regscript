@@ -41,14 +41,14 @@ def LateResult (domain : Nat → Prop) (w : Registers) (m : RAM) (pc : Nat) (s :
     ((∃ b, Returned domain s n pc w b 0 ∧
       (∀ i, i < sp w+14 ∨ sp w+120 ≤ i → b i = initRAM w m i) ∧ LateFailure domain w m) ∨
     ∃ t z b, BuilderInput domain w m t z b ∧
-      Link.AtPC text domain s n 9595 (buildRegs z 9402) (committedInput z b))
+      Link.AtPC text domain s n 9598 (buildRegs z 9405) (committedInput z b))
 
 variable {domain : Nat → Prop} {s : Cpu} {w t z : Registers} {m b : RAM} {pc fuel : Nat}
 
 theorem BuilderInput.args (call : BuilderInput domain w m t z b) :
-    let v := buildRegs z 9402
+    let v := buildRegs z 9405
     v 10 = w 11 ∧ v 11 = log w m ∧ v 12 = sp w+14 ∧ v 13 = z 13 ∧
-      v 1 = address (9402+191) ∧ 2 ≤ z 13 ∧ z 13 ≤ w 14 := by
+      v 1 = address (9405+191) ∧ 2 ≤ z 13 ∧ z 13 ≤ w 14 := by
   have h := call.state
   have := h.nonzero
   have := call.enough
@@ -84,7 +84,7 @@ theorem BuilderInput.normalized (call : BuilderInput domain w m t z b) :
 
 theorem InitReady.run (ready : InitReady w m t) (h : ReaderInput domain w m)
     (link : w 1 = address pc) (nonempty : size w m ≠ 0)
-    (hit : Link.AtPC text domain s 18 (9402+68) t (initRAM w m)) :
+    (hit : Link.AtPC text domain s 18 (9405+68) t (initRAM w m)) :
     LateResult domain w m pc s := by
   have entry := LoopState.initial h.frame ready h.alphabet nonempty h.fits h.mapped
   obtain ⟨n,off,z,b,steps,last,error | ⟨rfl,empty,state,trace⟩⟩ :=
@@ -107,7 +107,7 @@ theorem InitReady.run (ready : InitReady w m t) (h : ReaderInput domain w m)
     exact ⟨18+n+8,by omega,.inr ⟨t,z,b,⟨ready,state,empty,by omega,trace⟩,
       finish (by rw [state.cursor]; exact h.frame.bound) (by omega)⟩⟩
 
-theorem zstdReadFse (h : ReaderInput domain w m) (hit : Link.AtPC text domain s fuel 9402 w m)
+theorem zstdReadFse (h : ReaderInput domain w m) (hit : Link.AtPC text domain s fuel 9405 w m)
     (link : w 1 = address pc) :
     if size w m = 0 ∨ src w m = 0 ∨ w 13 < log w m then Rejected domain s fuel pc w m
     else Link.ThroughFills text domain (LateResult domain w m pc) s := by

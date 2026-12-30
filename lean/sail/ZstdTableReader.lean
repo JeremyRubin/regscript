@@ -34,41 +34,41 @@ theorem params (i : Nat) :
   unfold maxLog defaultLog defaultSize defaultData alphabet
   split <;> split <;> decide
 
-theorem ptrPlus {base i : Nat} (small : base ≤ 0x19e18) (idx : i < 3) :
+theorem ptrPlus {base i : Nat} (small : base ≤ 0x19e28) (idx : i < 3) :
     rv.plus base (i*4) = base + i*4 ∧ rv.plus (base + i*4) 0 = base + i*4 :=
   ⟨Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)⟩
 
 private theorem limitValues (op : Alu) (w : Registers) :
-    limits op w 10 = op.plus (op.plus 0x1a000 (2^64-0x210)) (w 16) ∧
-    limits op w 16 = op.plus (op.plus 0x1a000 (2^64-0x21c)) (w 16) := ⟨rfl,rfl⟩
+    limits op w 10 = op.plus (op.plus 0x1a000 (2^64-0x200)) (w 16) ∧
+    limits op w 16 = op.plus (op.plus 0x1a000 (2^64-0x20c)) (w 16) := ⟨rfl,rfl⟩
 
 private theorem readerValues (op : Alu) (w : Registers) (log size x : Nat) :
     let r := put (reader op w log size) 6 x
     r 10 = op.plus (w 11) 0 ∧ r 11 = op.plus (w 12) 0 ∧ r 12 = op.plus (w 15) 0 ∧
     r 13 = op.signed 32 log ∧ r 14 = op.signed 32 size := ⟨rfl,rfl,rfl,rfl,rfl⟩
 
-private theorem entered (hit : Link.AtPC text domain s fuel 9088 w m)
+private theorem entered (hit : Link.AtPC text domain s fuel 9091 w m)
     (mode : w 14 = 2) (idx : w 13 < 3) (rom : Constants domain m (w 13)) :
-    Link.AtPC text domain s (fuel+18) (9088+44)
+    Link.AtPC text domain s (fuel+18) (9091+44)
       (reader rv (limits rv (upper w)) (maxLog (w 13)) (alphabet (w 13))) m := by
   have start := zstd_sequence_table.higher verifier_image hit (by omega) (by omega)
   rw [if_neg (by omega)] at start
   have load := start.then_tail verifier_image (by decide) (zstd_sequence_table.bounds _ _)
   obtain ⟨hi, lo⟩ := limitValues rv (upper w)
   have off : upper w 16 = w 13*4 := enter.offset idx
-  obtain ⟨p, p0⟩ := ptrPlus (base := 0x19df0) (by decide) idx
-  obtain ⟨q, q0⟩ := ptrPlus (base := 0x19de4) (by decide) idx
-  rw [off, show rv.plus 0x1a000 (2^64-0x210) = 0x19df0 from rfl, p] at hi
-  rw [off, show rv.plus 0x1a000 (2^64-0x21c) = 0x19de4 from rfl, q] at lo
+  obtain ⟨p, p0⟩ := ptrPlus (base := 0x19e00) (by decide) idx
+  obtain ⟨q, q0⟩ := ptrPlus (base := 0x19df4) (by decide) idx
+  rw [off, show rv.plus 0x1a000 (2^64-0x200) = 0x19e00 from rfl, p] at hi
+  rw [off, show rv.plus 0x1a000 (2^64-0x20c) = 0x19df4 from rfl, q] at lo
   apply load.then_segment verifier_image (k := 5) (by decide)
   rw [← Verifier.code, zstd_sequence_table.read, hi, lo, p0, q0]
   exact Link.Reaches.load rom.max.1 rom.max.2
     (Link.Reaches.load rom.symbols.1 rom.symbols.2 (Link.Reaches.tail _ _ _ _))
 
-theorem zstdReadFse (hit : Link.AtPC text domain s fuel 9088 w m)
+theorem zstdReadFse (hit : Link.AtPC text domain s fuel 9091 w m)
     (mode : w 14 = 2) (idx : w 13 < 3) (rom : Link.Rodata domain dataAddress rodata m)
     (bound : logAddress w < 2^64) :
-    ∃ t, ReaderCall w t ∧ Link.AtPC text domain s (fuel+20) 9402 t m := by
+    ∃ t, ReaderCall w t ∧ Link.AtPC text domain s (fuel+20) 9405 t m := by
   have before := entered hit mode idx (Constants.release rom idx)
   let r := limits rv (upper w)
   let u := reader rv r (maxLog (w 13)) (alphabet (w 13))
@@ -89,7 +89,7 @@ theorem zstdReadFse (hit : Link.AtPC text domain s fuel 9088 w m)
     exact upper.keep w i q
   obtain ⟨size, max, _⟩ := params (w 13)
   obtain ⟨input, table, log, logMax, symbols⟩ :=
-    readerValues rv r (maxLog (w 13)) (alphabet (w 13)) (auipc (address (9088+44)) 0)
+    readerValues rv r (maxLog (w 13)) (alphabet (w 13)) (auipc (address (9091+44)) 0)
   refine ⟨_, ⟨keep.trans (Preserved.put_reg _ _ _ rfl), input.trans ?_, table.trans ?_,
     log.trans ?_, logMax.trans (signedSmall max), symbols.trans (signedSmall size)⟩, done⟩
   · rw [show r 11 = w 11 from rfl]

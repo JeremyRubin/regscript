@@ -38,7 +38,7 @@ private theorem readOtherWord (m : RAM) (p v q : Nat) (apart : p+8 ≤ q ∨ q+8
     readLE (storeLE m 8 p v) 8 q = readLE m 8 q :=
   read_same _ _ fun i lo hi => store_outside _ _ _ _ _ (by omega)
 
-private theorem saved (entry : Ready s v (ptr 6833))
+private theorem saved (entry : Ready s v (ptr 6836))
     (h : SizeInput domain v m body)
     (safe : ∀ i, (i < sp v+8 ∨ sp v+32 ≤ i) → parsed v m body i = before v m i)
     (x : Nat × Nat) (mem : x ∈ sizeSlots) :
@@ -63,7 +63,7 @@ private theorem saved (entry : Ready s v (ptr 6833))
   simp only [sizeSlots,List.mem_cons,List.not_mem_nil,or_false] at mem
   rcases mem with rfl | rfl <;> simp (disch := omega) only [before,read_store,readOtherWord]
 
-theorem zstdSize (entry : Ready s v (ptr 6833)) (ram : Covers s m domain)
+theorem zstdSize (entry : Ready s v (ptr 6836)) (ram : Covers s m domain)
     (link : v 1 = address pc) (h : SizeInput domain v m body) :
     let answer := query (v 10) (v 12) body
     let a := sizeRAM v m body
@@ -78,7 +78,7 @@ theorem zstdSize (entry : Ready s v (ptr 6833)) (ram : Covers s m domain)
   obtain ⟨word,eq,_⟩ := entry.gprs 1
   change word.toNat = v 2 at eq
   have small : v 2 < 2^64 := by rw [← eq]; exact word.isLt
-  have code : SizeCode (loadLinked Verifier.text 0) 6833 6853 := zstd_size
+  have code : SizeCode (loadLinked Verifier.text 0) 6836 6856 := zstd_size
   have fixed (i : Nat) (quiet : volatile i = false) (ne : i ≠ 2)
       (free : i ∉ sizeSlots.map Prod.fst) : u i = v i := by
     simp [sizeSlots] at free

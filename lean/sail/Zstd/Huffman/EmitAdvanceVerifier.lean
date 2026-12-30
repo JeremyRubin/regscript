@@ -8,7 +8,7 @@ open Verifier ZstdOp
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem zstd_emit_advance : Emit.AdvanceCode code 8710 := by
+theorem zstd_emit_advance : Emit.AdvanceCode code 8713 := by
   exact ⟨fun _ _ => rfl,fun _ _ => rfl,fun _ _ => rfl,
     fun _ _ => rfl,fun _ _ => rfl,fun _ _ => rfl,
     fun _ _ => rfl,fun _ _ => rfl⟩

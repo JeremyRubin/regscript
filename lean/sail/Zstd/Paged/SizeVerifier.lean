@@ -8,7 +8,7 @@ open Verifier
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem zstd_size : ZstdOp.Paged.SizeCode code 6833 6853 := by
+theorem zstd_size : ZstdOp.Paged.SizeCode code 6836 6856 := by
   exact ⟨fun _ _ => rfl, by decide +kernel, fun _ _ => rfl,
     fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl⟩
 

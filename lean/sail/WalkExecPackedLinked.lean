@@ -9,7 +9,7 @@ open Verifier WalkBatch.Preflight
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem exec_packed : PackedCode text walkStart 2320 4957 3709 4661 2523 := by
+theorem exec_packed : PackedCode text walkStart 2323 4960 3712 4664 2526 := by
   refine ⟨exec_move, ⟨walk_policy.slice.entry.mode, ?_, by decide +kernel⟩,
     ⟨walk_policy.product.scan, ?_, by decide +kernel⟩, ⟨_, bank_entry⟩,
     ?_, by decide +kernel, ?_⟩

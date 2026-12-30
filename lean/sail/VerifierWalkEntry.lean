@@ -5,7 +5,7 @@ namespace RegScript.RV64.SailProof
 
 open Verifier
 
-def walkStart : Nat := 1337
+def walkStart : Nat := 1340
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in

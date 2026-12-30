@@ -6,7 +6,7 @@ namespace RegScript.RV64.SailProof
 
 open Verifier
 
-theorem policy_script_decode : PolicyOp.Unpack.Decode text 6045 :=
+theorem policy_script_decode : PolicyOp.Unpack.Decode text 6048 :=
   policy_script_decode_code.run verifier_image
 
 run_cmd auditExecution (allowPlatform := true)

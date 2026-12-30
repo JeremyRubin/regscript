@@ -8,7 +8,7 @@ open Verifier ZstdOp
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem zstd_weight_fse_call : Block.WeightFseCode code 7224 9402 := by
+theorem zstd_weight_fse_call : Block.WeightFseCode code 7227 9405 := by
   constructor
   · intro op t; rfl
   decide +kernel

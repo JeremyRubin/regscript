@@ -38,7 +38,7 @@ private theorem moveModel {st : State}
 
 theorem ValueWriter.move
     (write : ValueWriter e lengths storage effects defs writer)
-    (ctrl : Control e (Cells e lengths storage)) (address : e.addr = 0x197a0)
+    (ctrl : Control e (Cells e lengths storage)) (address : e.addr = 0x197b0)
     (code : ControlCode e.text e.bytes e.addr e.site e.start l policy take reader)
     (dispatch : MoveCode e.text e.start byte policy)
     (linked : PolicyOp.Move.Linked e.text e.bytes policy operand source writer cell)
@@ -47,7 +47,7 @@ theorem ValueWriter.move
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ e.workspace)
     (endPtr : e.workspace+(3080+15*e.width) < 2^64)
-    (rom : 0x19af4 ≤ 0x197a0+e.bytes.length)
+    (rom : 0x19b04 ≤ 0x197b0+e.bytes.length)
     (copy : CopyEffects effects) (push : PushEffects effects) (family : b.toNat / 16 = 11) :
     OrdinaryStep e (Cells e lengths storage) effects defs k pos b [0x15,sel] rest := by
   intro st s a z work calls cursor w paid

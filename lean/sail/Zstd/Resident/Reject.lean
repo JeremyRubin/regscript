@@ -17,7 +17,7 @@ set_option maxRecDepth 8192
 
 theorem zstdResidentReject {domain : Nat → Prop} {s : Cpu} {v : Registers}
     {m : RAM} {pc : Nat} {input : List Byte}
-    (entry : Ready s v (ptr 6942)) (ram : Covers s m domain) (link : v 1 = address pc)
+    (entry : Ready s v (ptr 6945)) (ram : Covers s m domain) (link : v 1 = address pc)
     (h : DirectEntry domain v) (source : Source domain v m input)
     (bad : ¬ ResidentPrefix (v 14) input) :
     Link.ThroughMemory text domain (DirectFailure domain v pc) s := by

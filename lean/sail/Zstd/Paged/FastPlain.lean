@@ -26,13 +26,13 @@ def LiteralResult (domain : Nat → Prop) (w : Registers) (m : RAM)
   ∃ k t a, Block.CopyMatch.Held w t ∧ t 23 = w 23 ∧ Spill (w 2) dst lit m a ∧
     readLE a 8 (w 2+32) = lit * 2^32 ∧
     match p.take lit with
-    | none => Link.AtPC text domain s k (7224+502) t a
+    | none => Link.AtPC text domain s k (7227+502) t a
     | some (b,q) => t 12 = dst ∧ Emit.Appended .empty b a dst lit ∧
         q.Stored domain (w 2) (w 18) work lo hi a ∧
-        Link.AtPC text domain s k (7224+1368) t a
+        Link.AtPC text domain s k (7227+1368) t a
 
 theorem Start.plain (h : Start domain o w m initial work lo hi lit len dist
-    (.plain tag src data) input) (hit : Link.AtPC text domain s fuel (7224+1214) w m) :
+    (.plain tag src data) input) (hit : Link.AtPC text domain s fuel (7227+1214) w m) :
     Link.ThroughMemory text domain (LiteralResult domain w m work lo hi (o.address input.size)
       lit (.plain tag src data)) s := by
   have raw := h.raw

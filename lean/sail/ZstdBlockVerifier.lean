@@ -10,16 +10,16 @@ open Verifier ZstdOp
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem zstd_block_entry : Block.EntryCode code 7224 := by
+theorem zstd_block_entry : Block.EntryCode code 7227 := by
   constructor <;> intro op w <;> rfl
 
-theorem zstd_block_return : Block.ReturnCode code 7224 := by
+theorem zstd_block_return : Block.ReturnCode code 7227 := by
   constructor <;> intro op w <;> rfl
 
-theorem zstd_block_plain : Block.PlainCode code 7224 := by
+theorem zstd_block_plain : Block.PlainCode code 7227 := by
   constructor <;> intro op w <;> rfl
 
-theorem zstd_block_sequence : Block.SequenceCode code 7224 8710 := by
+theorem zstd_block_sequence : Block.SequenceCode code 7227 8713 := by
   exact ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl,
     fun _ _ => rfl, by decide +kernel, fun _ _ => rfl⟩
 

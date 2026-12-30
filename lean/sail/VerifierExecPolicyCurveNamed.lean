@@ -8,7 +8,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem policy_curve_named : PolicyOp.Curve.Named.Code text 4957 2389 := by
+theorem policy_curve_named : PolicyOp.Curve.Named.Code text 4960 2392 := by
   refine ⟨compact_leaf, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> intros <;> rfl
 
 run_cmd auditExecution (allowPlatform := true)

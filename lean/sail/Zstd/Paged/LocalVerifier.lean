@@ -8,7 +8,7 @@ open Verifier ZstdOp.Paged
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem zstd_local_advance : LocalCode code 9160 :=
+theorem zstd_local_advance : LocalCode code 9163 :=
   ⟨fun _ _ => rfl,fun _ _ => rfl,fun _ _ => rfl⟩
 
 run_cmd auditExecution (allowPlatform := true)

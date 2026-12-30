@@ -9,7 +9,7 @@ open Verifier ZstdOp
 set_option maxRecDepth 65536
 set_option maxHeartbeats 10000000
 
-theorem zstd_fse_init : Fse.InitCode code 9402 := by
+theorem zstd_fse_init : Fse.InitCode code 9405 := by
   exact ⟨fun _ _ => rfl, by decide +kernel, fun _ _ => rfl⟩
 
 run_cmd auditExecution (allowPlatform := true)

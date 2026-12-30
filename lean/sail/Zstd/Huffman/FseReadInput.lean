@@ -36,7 +36,7 @@ structure WeightReader (domain : Nat → Prop) (t r : Registers) (a : RAM) : Pro
 variable {domain : Nat → Prop} {s : Cpu} {w t r : Registers} {a : RAM} {fuel : Nat}
 
 private theorem readerFits (h : Input domain w) (fixed : Fixed w r)
-    (hit : Link.AtPC text domain s fuel 9402 r a) : ∀ i, r i < 2^64 := by
+    (hit : Link.AtPC text domain s fuel 9405 r a) : ∀ i, r i < 2^64 := by
   obtain ⟨_,_,ready,_⟩ := hit
   intro i
   by_cases physical : 0 < i ∧ i < 32
@@ -48,12 +48,12 @@ private theorem readerFits (h : Input domain w) (fixed : Fixed w r)
   rw [fixed.kept i (by simp [volatile]; omega) (by omega) (by simp [slots]; omega)]
   exact h.fits i
 
-theorem zstdWeightReader (hit : Link.AtPC text domain s fuel (7224+86) t a)
+theorem zstdWeightReader (hit : Link.AtPC text domain s fuel (7227+86) t a)
     (h : Input domain w) (fixed : Fixed w t)
     (room : 320 ≤ sp w) (stack : Mapped domain 320 (sp w-320))
     (above : w 2 ≤ w 11) (start : w 11 ≤ t 22) (stop : t 22+t 21 ≤ w 11+w 12) :
     ∃ r, WeightFseCall t r a ∧ WeightReader domain t r a ∧
-      Link.AtPC text domain s (fuel+12) 9402 r (weightFseRAM t a) := by
+      Link.AtPC text domain s (fuel+12) 9405 r (weightFseRAM t a) := by
   have := h.top
   have := h.fits 2
   have := h.range

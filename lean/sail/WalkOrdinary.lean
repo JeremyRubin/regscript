@@ -12,7 +12,7 @@ set_option maxHeartbeats 1200000
 
 structure Constants (domain : Nat → Prop) (v : Registers) (addr : Nat) (data : List Nat)
     (m : RAM) : Prop extends Link.Rodata domain addr data m where
-  covers : addr ≤ 0x197a0 ∧ 0x199c4 ≤ addr+data.length
+  covers : addr ≤ 0x197b0 ∧ 0x199d4 ≤ addr+data.length
   stack : addr+data.length ≤ v 2-288 ∨ v 2 ≤ addr
   cursor : addr+data.length ≤ v 12+16 ∨ v 12+24 ≤ addr
 
@@ -43,7 +43,7 @@ theorem Constants.keep (rom : Constants domain v addr bytes m) (same : Outside v
   exact (same _ (by omega) (by omega)).trans (rom.bytes i bound)
 
 theorem Constants.safe (rom : Constants domain v addr bytes m) :
-    0x199c4 ≤ v 2-288 ∨ v 2 ≤ 0x199b4 := by
+    0x199d4 ≤ v 2-288 ∨ v 2 ≤ 0x199c4 := by
   have := rom.stack
   have := rom.covers
   omega

@@ -91,7 +91,7 @@ theorem deque_exit : WalkBatch.Preflight.DequeExit code routineScanSite := by
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem main_span : WalkBatch.Preflight.MainSpan code routineScanSite 2302 := by
+theorem main_span : WalkBatch.Preflight.MainSpan code routineScanSite 2305 := by
   constructor
   · decide +kernel
   · intro op w; rfl
@@ -100,7 +100,7 @@ theorem main_span : WalkBatch.Preflight.MainSpan code routineScanSite 2302 := by
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem body_spans : WalkBatch.Preflight.BodySpans code routineScanSite 2302 := by
+theorem body_spans : WalkBatch.Preflight.BodySpans code routineScanSite 2305 := by
   constructor
   · decide +kernel
   · intro op w; rfl

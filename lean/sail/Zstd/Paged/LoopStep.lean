@@ -20,7 +20,7 @@ variable {domain : Nat → Prop} {o : Output} {s : Cpu} {u r b t : Registers}
 theorem advance (route : Route.Runs) (h : Space domain u work o initial pc)
     (mem : Active domain u work o base seed m stream p out room recent)
     (regs : LoopRegs u b work room (Tables.project stream))
-    (live : 0 < stream.count) (hit : Link.AtPC text domain s k (7224+958) b m) :
+    (live : 0 < stream.count) (hit : Link.AtPC text domain s k (7227+958) b m) :
     ThroughPages domain o.visit o.arg
       (Progress domain u work o pc base seed m stream p out room recent) s := by
   have small := mem.fit

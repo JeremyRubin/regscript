@@ -8,7 +8,7 @@ open Verifier ZstdOp.Block.Sequences
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem zstd_sequence_gate : Gate code 7224 := by
+theorem zstd_sequence_gate : Gate code 7227 := by
   exact ⟨fun _ _ => rfl⟩
 
 run_cmd auditExecution (allowPlatform := true)

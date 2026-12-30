@@ -36,7 +36,7 @@ theorem Layout.space (h : Layout domain base p wire slots width program addr byt
   ⟨h.small, h.widthBound, Nat.le_of_lt h.capacity, h.arena, outside h.room sp machine h.gap⟩
 
 theorem Layout.moveSpace
-    (h : Layout domain base p wire slots width program 0x197a0 bytes m)
+    (h : Layout domain base p wire slots width program 0x197b0 bytes m)
     (sp : w 2 = base) (machine : w 10 = base+80) :
     MoveSpace domain (dequeView w) wire program.length bytes.length p width ∧
       (p+workspaceSize slots width ≤ dequeView w 2-execStackDepth ∨ base+512 ≤ p) := by
@@ -54,7 +54,7 @@ theorem Layout.moveSpace
 
 theorem Layout.deque (h : Layout domain base p wire slots width program addr bytes
       (debitRAM m base program.length ticks))
-    (coverage : addr ≤ 0x197a0 ∧ 0x199c4 ≤ addr+bytes.length)
+    (coverage : addr ≤ 0x197b0 ∧ 0x199d4 ≤ addr+bytes.length)
     (stack : Stack domain base caller pc m) (sp : w 2 = base) (machine : w 10 = base+80)
     (fits : ∀ i, w i < 2^64) (link : w 1 = address dest)
     (arg : w 11 = wire) (length : w 12 = program.length)

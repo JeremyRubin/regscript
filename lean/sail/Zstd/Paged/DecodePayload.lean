@@ -25,10 +25,10 @@ variable {domain : Nat → Prop} {s : Cpu} {m a z : RAM} {mode : Mode}
 variable {data len count x : Nat}
 
 private theorem choose (decoded : Decoded w t data len count x)
-    (small : size x ≤ 16384) (hit : Link.AtPC text domain s fuel (6980+81) t z) :
+    (small : size x ≤ 16384) (hit : Link.AtPC text domain s fuel (6983+81) t z) :
     ∃ k u, Selected w u data count x ∧ u 12 = len ∧
-      Link.AtPC text domain s k (6980+86) u z := by
-  have code : HeaderCode (loadLinked text 0) 6980 := zstd_paged_header
+      Link.AtPC text domain s k (6983+86) u z := by
+  have code : HeaderCode (loadLinked text 0) 6983 := zstd_paged_header
   let b := payloadRegs rv t
   have core : Core w b := by
     unfold b payloadRegs
@@ -39,7 +39,7 @@ private theorem choose (decoded : Decoded w t data len count x)
     rw [decoded.header,Nat.shiftRight_eq_div_pow]
     rfl
   have select : Link.AtPC text domain s (fuel+4)
-      (if kind x ≠ 1 then 6980+86 else 6980+85) b z := by
+      (if kind x ≠ 1 then 6983+86 else 6983+85) b z := by
     apply hit.then_segment verifier_image (k := 4) (by decide)
     rw [code.payload]
     change Link.Reaches domain (if b 25 ≠ b 10 then _ else _) _ _
@@ -67,20 +67,20 @@ private theorem minusThree {delta : Nat} (lo : 3 ≤ len) (hi : len < 2^64)
 
 theorem payloadSize (ctx : Context domain mode v w) (frame : Frame v w a z)
     (loop : Loop w t data len count) (span : Span domain data len)
-    (hit : Link.AtPC text domain s fuel (6980+64) t z) :
+    (hit : Link.AtPC text domain s fuel (6983+64) t z) :
     let raw := readLE z 3 data
     (¬Valid raw len count ∧ Back domain mode v w a 0 s) ∨
     Valid raw len count ∧ ∃ k u, Selected w u data count raw ∧ u 9 = len-3 ∧
-      Link.AtPC text domain s k (6980+88) u z := by
+      Link.AtPC text domain s k (6983+88) u z := by
   intro raw
   rcases readHeader ctx frame loop span hit with reject |
       ⟨budget,room,supported,positive,small,b,decoded,read⟩
   · exact .inl reject
   obtain ⟨k,r,header,rest,next⟩ := choose decoded small read
-  have code : HeaderCode (loadLinked text 0) 6980 := zstd_paged_header
+  have code : HeaderCode (loadLinked text 0) 6983 := zstd_paged_header
   let u := put r 9 (len-3)
   have test : Link.AtPC text domain s (k+2)
-      (if len-3 < payload raw then 6980+126 else 6980+88) u z := by
+      (if len-3 < payload raw then 6983+126 else 6983+88) u z := by
     apply next.then_segment verifier_image (k := 2) (by decide)
     rw [code.fits,rest,minusThree room (by have := span.fits; omega) rfl]
     change Link.Reaches domain (if u 9 < u 27 then _ else _) _ _

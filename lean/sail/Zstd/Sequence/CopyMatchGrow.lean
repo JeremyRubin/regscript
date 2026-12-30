@@ -19,9 +19,9 @@ variable {domain : Nat → Prop} {s : Cpu} {w t : Registers} {m : RAM}
 
 private theorem Input.choose (h : Input domain w p d n) (active : Active w t p)
     (amount : t 19 = k) (less : k < n)
-    (hit : Link.AtPC text domain s fuel (7224+1412) t m) :
+    (hit : Link.AtPC text domain s fuel (7227+1412) t m) :
     ∃ j r, Active w r p ∧ r 19 = k ∧ r 23 = min k (n-k) ∧
-      Link.AtPC text domain s j (7224+1402) r m := by
+      Link.AtPC text domain s j (7227+1402) r m := by
   have := h.total
   have test := grow.choose rv t
   dsimp only at test
@@ -33,8 +33,8 @@ private theorem Input.choose (h : Input domain w p d n) (active : Active w t p)
     intro i free
     simp at free
     simp only [v,put,free,↓reduceIte]
-  change runSegment _ _ _ _ _ = if k < n-k then .tail (address (7224+1402)) v
-    else .tail (address (7224+1415)) v at test
+  change runSegment _ _ _ _ _ = if k < n-k then .tail (address (7227+1402)) v
+    else .tail (address (7227+1415)) v at test
   split at test
   · next low =>
     rw [Nat.min_eq_left (by omega : k ≤ n-k)]
@@ -52,9 +52,9 @@ private theorem Input.choose (h : Input domain w p d n) (active : Active w t p)
 
 private theorem Input.extended (h : Input domain w p d n) (active : Active w t p)
     (amount : t 19 = k) (count : t 23 = step) (fits : k+step ≤ n)
-    (ready : Ready s t (ptr (7224+1410))) (ram : Covers s m domain) :
+    (ready : Ready s t (ptr (7227+1410))) (ram : Covers s m domain) :
     ∃ r, Active w r p ∧ r 19 = k+step ∧
-      Link.AtPC text domain s 2 (if k+step ≥ n then 7224+950 else 7224+1412) r m := by
+      Link.AtPC text domain s 2 (if k+step ≥ n then 7227+950 else 7227+1412) r m := by
   have := h.total
   have sum : rv.addWord step k = k+step := by
     change addw step k = _
@@ -62,8 +62,8 @@ private theorem Input.extended (h : Input domain w p d n) (active : Active w t p
   have test := grow.update rv t
   dsimp only at test
   rw [amount,count,sum,active.len,h.len] at test
-  change runSegment _ _ _ _ _ = if k+step ≥ n then .tail (address (7224+950)) (put t 19 (k+step))
-    else .tail (address (7224+1412)) (put t 19 (k+step)) at test
+  change runSegment _ _ _ _ _ = if k+step ≥ n then .tail (address (7227+950)) (put t 19 (k+step))
+    else .tail (address (7227+1412)) (put t 19 (k+step)) at test
   refine ⟨put t 19 (k+step),active.update ?_,rfl,?_⟩
   · intro i free
     simp at free
@@ -77,9 +77,9 @@ private theorem Input.extended (h : Input domain w p d n) (active : Active w t p
 private theorem Input.extendCall (h : Input domain w p d n) (active : Active w t p)
     (amount : t 19 = k) (count : t 23 = step) (fits : k+step ≤ n) (short : step ≤ k)
     (period : d ∣ k)
-    (hit : Link.AtPC text domain s fuel (7224+1402) t (nativeSchedule.run m p d k)) :
+    (hit : Link.AtPC text domain s fuel (7227+1402) t (nativeSchedule.run m p d k)) :
     Link.ThroughMemory text domain (fun back => ∃ r, Active w r p ∧ r 19 = k+step ∧
-      Link.AtPC text domain back 2 (if k+step ≥ n then 7224+950 else 7224+1412) r
+      Link.AtPC text domain back 2 (if k+step ≥ n then 7227+950 else 7227+1412) r
         (nativeSchedule.run m p d (k+step))) s := by
   let v := extendArgs rv t
   have := h.room
@@ -110,7 +110,7 @@ private theorem Input.extendCall (h : Input domain w p d n) (active : Active w t
 theorem Input.loop (h : Input domain w p d n) {s : Cpu} {t : Registers} {fuel k : Nat}
     (active : Active w t p)
     (amount : t 19 = k) (less : k < n) (nonzero : 0 < k) (period : d ∣ k)
-    (hit : Link.AtPC text domain s fuel (7224+1412) t (nativeSchedule.run m p d k)) :
+    (hit : Link.AtPC text domain s fuel (7227+1412) t (nativeSchedule.run m p d k)) :
     Link.ThroughMemory text domain (Done domain w (nativeSchedule.run m p d n)) s := by
   obtain ⟨j,r,a,b,c,ready⟩ := h.choose active amount less hit
   apply (h.extendCall a b c (by omega) (by omega) period ready).bind

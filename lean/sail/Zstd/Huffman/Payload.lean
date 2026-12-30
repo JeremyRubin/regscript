@@ -64,11 +64,11 @@ end Block
 
 theorem CodedFrame.weight (ctx : CodedFrame domain v m w u a body)
     (h : DirectEntry domain v) (sizes : Block.CodedSizes u t (frameRAM v a))
-    (hit : Link.AtPC text domain s fuel (7224+79) t (Block.codedRAM u (frameRAM v a)))
+    (hit : Link.AtPC text domain s fuel (7227+79) t (Block.codedRAM u (frameRAM v a)))
     (live : 0 < t 23)
     (tag : readLE (Block.codedRAM u (frameRAM v a)) 1 (t 12) = header) :
     ∃ r, Block.WeightHeader t r header (v 10) ∧ Link.AtPC text domain s (fuel+6)
-      (if header < 128 then 7224+85 else 7224+281) r (Block.codedRAM u (frameRAM v a)) := by
+      (if header < 128 then 7227+85 else 7227+281) r (Block.codedRAM u (frameRAM v a)) := by
   obtain ⟨fits,base,ptr,_⟩ := ctx.state h (Block.codedRAM.scratch _ _)
   obtain ⟨lo,hi⟩ := sizes.extent live
   have := ctx.input.range
@@ -81,13 +81,13 @@ theorem CodedFrame.packed (ctx : CodedFrame domain v m w u a body)
     (h : DirectEntry domain v) (link : v 1 = address pc)
     (sizes : Block.CodedSizes u t (frameRAM v a)) (live : 0 < t 23)
     (desc : Block.WeightHeader t r header (v 10)) (high : 128 ≤ header) (small : header < 256)
-    (hit : Link.AtPC text domain s fuel (7224+281) r (Block.codedRAM u (frameRAM v a))) :
+    (hit : Link.AtPC text domain s fuel (7227+281) r (Block.codedRAM u (frameRAM v a))) :
     let n := header-127
     let mem := Block.codedRAM u (frameRAM v a)
     if r 23 < (n+1)/2 then DirectFailure domain v pc s
     else ∃ j k, Block.Nibbles.State r j n n ∧ Block.Fixed u j ∧
       Block.Scratch u (frameRAM v a) (Block.Nibbles.unpack r mem n) ∧
-      Link.AtPC text domain s k (7224+303) j (Block.Nibbles.unpack r mem n) := by
+      Link.AtPC text domain s k (7227+303) j (Block.Nibbles.unpack r mem n) := by
   have done := Block.zstdNibbles hit desc.byte high small
     (desc.layout ctx.input sizes live small)
   have fixed := desc.fixed sizes.toFixed

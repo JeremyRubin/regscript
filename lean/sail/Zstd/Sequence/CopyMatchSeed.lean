@@ -15,9 +15,9 @@ set_option maxHeartbeats 500000
 variable {domain : Nat → Prop} {s : Cpu} {w t : Registers} {m : RAM} {p d n fuel : Nat}
 
 private theorem Input.limit (h : Input domain w p d n) (active : Active w t p)
-    (dist : t 23 = d) (hit : Link.AtPC text domain s fuel (7224+1391) t m) :
+    (dist : t 23 = d) (hit : Link.AtPC text domain s fuel (7227+1391) t m) :
     ∃ j r, Active w r p ∧ r 19 = min n d ∧ r 23 = d ∧
-      Link.AtPC text domain s j (7224+1394) r m := by
+      Link.AtPC text domain s j (7227+1394) r m := by
   have := h.narrow
   have := h.total
   have test := grow.limit rv t
@@ -45,7 +45,7 @@ private theorem Input.limit (h : Input domain w p d n) (active : Active w t p)
 
 theorem Input.seed (h : Input domain w p d n) (active : Active w t p)
     (dist : t 23 = d) (src : readLE m 8 (w 2+32) = p-d)
-    (hit : Link.AtPC text domain s fuel (7224+1391) t m) :
+    (hit : Link.AtPC text domain s fuel (7227+1391) t m) :
     Link.ThroughMemory text domain (Done domain w (nativeSchedule.run m p d n)) s := by
   obtain ⟨j,r,same,seed,offset,load⟩ := h.limit active dist hit
   let v := seedArgs rv r (p-d)
@@ -53,7 +53,7 @@ theorem Input.seed (h : Input domain w p d n) (active : Active w t p)
   have := h.backed
   have := h.room
   have := h.stack
-  have args : Link.AtPC text domain s (j+4) (7224+1398) v m := by
+  have args : Link.AtPC text domain s (j+4) (7227+1398) v m := by
     apply load.then_segment verifier_image (by decide)
     rw [grow.seed,same.stack,show rv.plus (w 2) 32 = w 2+32 from Nat.mod_eq_of_lt (by omega)]
     exact Link.Reaches.load h.slot src (Link.Reaches.tail _ _ _ _)

@@ -17,8 +17,8 @@ set_option maxHeartbeats 350000
 
 variable {domain : Nat → Prop} {s : Cpu} {w t u : Registers} {m : RAM} {fuel pc : Nat}
 
-theorem FirstTable.readerInput (input : Input domain w) (call : FirstTable w m t 7224)
-    (args : Table.ReaderCall t u) (hit : Link.AtPC text domain s fuel 9402 u (tableRAM w m))
+theorem FirstTable.readerInput (input : Input domain w) (call : FirstTable w m t 7227)
+    (args : Table.ReaderCall t u) (hit : Link.AtPC text domain s fuel 9405 u (tableRAM w m))
     (room : 208 ≤ sp w) (stack : Mapped domain 208 (sp w-208)) :
     Fse.Input domain u := by
   have pos := args.input.trans call.data
@@ -42,7 +42,7 @@ theorem FirstTable.readerInput (input : Input domain w) (call : FirstTable w m t
   rw [args.kept i q, call.kept i q (by omega) (by simp [slots]; omega)]
   exact input.fits i
 
-theorem FirstTable.readerCursor (input : Input domain w) (call : FirstTable w m t 7224)
+theorem FirstTable.readerCursor (input : Input domain w) (call : FirstTable w m t 7227)
     (args : Table.ReaderCall t u) (present : modeIndex w m < w 12) :
     Fse.src u (tableRAM w m) = symbolPtr w m ∧
     Fse.size u (tableRAM w m) = symbolLeft w m := by
@@ -59,13 +59,13 @@ theorem llByte (input : Input domain w) (ptr : Fse.src u (tableRAM w m) = symbol
   omega
 
 private theorem classify {a : RAM} {p n x : Nat} (h : Fse.Input domain u)
-    (hit : Link.AtPC text domain s fuel 9402 u a) (link : u 1 = address pc)
+    (hit : Link.AtPC text domain s fuel 9405 u a) (link : u 1 = address pc)
     (ptr : Fse.src u a = p) (size : Fse.size u a = n) (nz : p ≠ 0)
     (limit : u 13 = 9)
     (mapped : n ≠ 0 → Mapped domain 1 p ∧ (p < Fse.sp u ∨ u 2 ≤ p))
     (peek : n ≠ 0 → Fse.byte u a = x) :
     if n = 0 ∨ x%16 > 4 then Fse.Rejected domain s fuel pc u a
-    else Link.AtPC text domain s (fuel+20) (9402+35)
+    else Link.AtPC text domain s (fuel+20) (9405+35)
       (Fse.logRegs rv (Fse.initial u a) x) (Fse.saved u a) := by
   have run := Fse.zstdReadHeader h hit link
   rw [size, ptr] at run
@@ -82,10 +82,10 @@ private theorem classify {a : RAM} {p n x : Nat} (h : Fse.Input domain u)
   rw [if_neg (by omega)] at run
   exact run
 
-theorem FirstTable.readerRejected (call : FirstTable w m t 7224)
+theorem FirstTable.readerRejected (call : FirstTable w m t 7227)
     (input : Input domain w) (link : w 1 = address pc)
     (args : Table.ReaderCall t u) (h : Fse.Input domain u)
-    (run : Fse.Rejected domain s (fuel+20) (7224+165) u (tableRAM w m)) :
+    (run : Fse.Rejected domain s (fuel+20) (7227+165) u (tableRAM w m)) :
     ∃ r, Preserved w r ∧ r 10 = 0 ∧ Link.AtPC text domain s (fuel+73) pc r
       (Fse.saved u (tableRAM w m)) := by
   have base : u 2 = sp w := (args.kept 2 rfl).trans call.stack
@@ -97,8 +97,8 @@ theorem FirstTable.readerRejected (call : FirstTable w m t 7224)
   rw [if_pos status] at fail
   exact fail
 
-theorem zstdFirstFse (hit : Link.AtPC text domain s fuel 9088 t (tableRAM w m))
-    (input : Input domain w) (link : w 1 = address pc) (call : FirstTable w m t 7224)
+theorem zstdFirstFse (hit : Link.AtPC text domain s fuel 9091 t (tableRAM w m))
+    (input : Input domain w) (link : w 1 = address pc) (call : FirstTable w m t 7227)
     (mode : modeByte w m/64 = 2) (bound : w 10+12 < 2^64)
     (rom : Link.Rodata domain dataAddress rodata m)
     (away : dataAddress+rodata.length ≤ sp w ∨ w 2 ≤ dataAddress)
@@ -109,7 +109,7 @@ theorem zstdFirstFse (hit : Link.AtPC text domain s fuel 9088 t (tableRAM w m))
     let a := tableRAM w m
     if symbolLeft w m = 0 ∨ llSymbol w m%16 > 4 then
       ∃ r, Preserved w r ∧ r 10 = 0 ∧ Link.AtPC text domain s (fuel+73) pc r (Fse.saved u a)
-    else Link.AtPC text domain s (fuel+40) (9402+35)
+    else Link.AtPC text domain s (fuel+40) (9405+35)
       (Fse.logRegs rv (Fse.initial u a) (llSymbol w m)) (Fse.saved u a) := by
   obtain ⟨r, args, ret, reader⟩ := zstdFirstReader hit input call mode bound rom away
   have h := call.readerInput input args reader room stack

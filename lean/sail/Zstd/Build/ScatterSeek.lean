@@ -29,11 +29,11 @@ private theorem movePos (h : Frame domain w log freq) {p : Nat} (inside : p < 2^
     exact Nat.mod_lt _ (Nat.two_pow_pos _)
 
 theorem ScatterState.seek (reg : ScatterState w t log high symbol)
-    (hit : Link.AtPC text domain s fuel (9595+47) t m) (h : Frame domain w log freq)
+    (hit : Link.AtPC text domain s fuel (9598+47) t m) (h : Frame domain w log freq)
     (inside : t 17 < 2^log)
     (order : walk log high (advance log (t 17)) left cap = some slots) :
     ∃ k u rem, k + 3*rem ≤ 3*(cap+1) ∧
-      Link.AtPC text domain s (fuel+k) (9595+50) u m ∧
+      Link.AtPC text domain s (fuel+k) (9598+50) u m ∧
       ScatterState w u log high symbol ∧ u 7 = t 7 ∧ u 28 = t 28 ∧
       u 17 < high ∧ walk log high (u 17) left rem = some slots := by
   induction cap using Nat.strongRecOn generalizing t fuel with
@@ -54,7 +54,7 @@ theorem ScatterState.seek (reg : ScatterState w t log high symbol)
       exact ⟨3, r, cap, by omega, hit.then_tail verifier_image (by decide) test,
         same, rfl, rfl, below, order⟩
     rw [if_pos (Nat.le_of_not_gt below)] at test
-    have more : Link.AtPC text domain s (fuel+3) (9595+47) r m :=
+    have more : Link.AtPC text domain s (fuel+3) (9598+47) r m :=
       hit.then_tail verifier_image (by decide) test
     cases cap with
     | zero =>

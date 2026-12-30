@@ -66,7 +66,7 @@ theorem LoopFrame.drainCoded (ctx : LoopFrame domain v m w u a) (run : Emit.Runs
       tree idx width ss)
     (bytes : ∀ i, i < out.size → out[i]? = some (z (v 13 + i)))
     (call : Block.FinalCall u t (remaining ss))
-    (hit : Link.AtPC text domain s fuel 8710 t z) :
+    (hit : Link.AtPC text domain s fuel 8713 t z) :
     residentResult domain v pc
       (if out.size+remaining ss = v 14 then
         (drain .empty ss).map fun final => out ++ final.data

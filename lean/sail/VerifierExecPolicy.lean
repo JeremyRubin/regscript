@@ -8,19 +8,19 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem policy_layout : PolicyOp.Layout code 4957 := by
+theorem policy_layout : PolicyOp.Layout code 4960 := by
   constructor <;> intro op w <;> rfl
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem policy_exec_entry : PolicyOp.Entry code 4957 := by
+theorem policy_exec_entry : PolicyOp.Entry code 4960 := by
   refine ⟨policy_layout, ?_, ?_⟩ <;> intro op w <;> rfl
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem policy_unassigned {domain : Nat → Prop} {m : RAM}
     (rom : Link.Rodata domain dataAddress rodata m) (i : Fin 47)
-    (retired : i.val = 30 ∨ i.val = 31) : PolicyOp.Target domain m 4957 i 849 := by
+    (retired : i.val = 30 ∨ i.val = 31) : PolicyOp.Target domain m 4960 i 849 := by
   rcases retired with h | h
   · have eq : i = ⟨30, by decide⟩ := Fin.ext h
     subst i

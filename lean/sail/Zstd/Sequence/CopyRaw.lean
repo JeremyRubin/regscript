@@ -54,12 +54,12 @@ theorem RawCopy.read (h : RawCopy domain w m dst src n) (i : Nat) (inside : i < 
   rw [copyRawRAM, store_outside _ _ _ _ _ (by omega), Link.moveBytes.read i inside,
     store_outside _ _ _ _ _ (by omega)]
 
-private theorem copyCode : CopyRawCode (loadLinked text 0) 7224 := zstd_sequence_copy_raw
+private theorem copyCode : CopyRawCode (loadLinked text 0) 7227 := zstd_sequence_copy_raw
 
 private theorem RawCopy.advance (h : RawCopy domain w m dst src n) (same : Restores w t) :
-    Link.Reaches domain (runSegment (loadLinked text 0) rv 3 (7224+1362) t)
+    Link.Reaches domain (runSegment (loadLinked text 0) rv 3 (7227+1362) t)
       (Link.moveBytes (storeLE m 8 (w 2+8) n) dst src n)
-      ⟨address (7224+1164),put (put t 10 n) 10 (src+n),copyRawRAM w m dst src n⟩ := by
+      ⟨address (7227+1164),put (put t 10 n) 10 (src+n),copyRawRAM w m dst src n⟩ := by
   have := h.stack
   have := h.above
   have := h.bound
@@ -82,8 +82,8 @@ private theorem keepAdvance (same : Restores w t) (src n : Nat) :
   exact (keep i quiet).trans (same i free quiet)
 
 private theorem RawCopy.inline (h : RawCopy domain w m dst src 1)
-    (hit : Link.AtPC text domain s fuel (7224+1238) w m) :
-    ∃ t, Restores w t ∧ Link.AtPC text domain s (fuel+9) (7224+1164) t
+    (hit : Link.AtPC text domain s fuel (7227+1238) w m) :
+    ∃ t, Restores w t ∧ Link.AtPC text domain s (fuel+9) (7227+1164) t
       (copyRawRAM w m dst src 1) := by
   have := h.stack
   have := h.bound
@@ -95,7 +95,7 @@ private theorem RawCopy.inline (h : RawCopy domain w m dst src 1)
     intro i _ quiet
     exact (((Preserved.put_reg w 11 (m src).toNat rfl).trans
       (Preserved.put_reg _ 10 dst rfl)).trans (Preserved.put_reg _ 10 1 rfl)) i quiet
-  have hit' : Link.AtPC text domain s (fuel+6) (7224+1362) t
+  have hit' : Link.AtPC text domain s (fuel+6) (7227+1362) t
       (storeLE (storeLE m 1 dst (m src).toNat) 8 (w 2+8) 1) := by
     apply hit.then_segment verifier_image (by decide)
     rw [copyCode.byte, h.pointer, show rv.plus src 0 = src from Nat.mod_eq_of_lt (by omega)]
@@ -120,14 +120,14 @@ private theorem RawCopy.inline (h : RawCopy domain w m dst src 1)
   exact ⟨_,keepAdvance same src 1,hit'.then_segment verifier_image (by decide) (h.advance same)⟩
 
 private theorem RawCopy.call (h : RawCopy domain w m dst src n)
-    (hit : Link.AtPC text domain s fuel (7224+1355) w m) :
+    (hit : Link.AtPC text domain s fuel (7227+1355) w m) :
     ∃ t, Restores w t ∧ t 10 = dst ∧ t 11 = src ∧ t 12 = n ∧
-      Link.CopyCall domain t (7224+1362) ∧
+      Link.CopyCall domain t (7227+1362) ∧
       Link.AtPC text domain s (fuel+7) 49152 t (storeLE m 8 (w 2+8) n) := by
   have := h.stack
   have := h.bound
   let r := put (put (put (put w 10 (n*2^32)) 12 n) 10 dst) 11 src
-  have prep : Link.AtPC text domain s (fuel+5) (7224+1360) r (storeLE m 8 (w 2+8) n) := by
+  have prep : Link.AtPC text domain s (fuel+5) (7227+1360) r (storeLE m 8 (w 2+8) n) := by
     apply hit.then_segment verifier_image (by decide)
     rw [copyCode.args, show rv.plus (w 2) 32 = w 2+32 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun i lo hi => h.frame i (by omega) (by omega)) h.high ?_
@@ -148,10 +148,10 @@ private theorem RawCopy.call (h : RawCopy domain w m dst src n)
     (Preserved.put_reg _ 10 dst rfl)).trans (Preserved.put_reg _ 11 src rfl)) i quiet
 
 theorem zstdCopyRaw
-    (hit : Link.AtPC text domain s fuel (if n ≠ 1 then 7224+1355 else 7224+1238) w m)
+    (hit : Link.AtPC text domain s fuel (if n ≠ 1 then 7227+1355 else 7227+1238) w m)
     (h : RawCopy domain w m dst src n) :
     Link.ThroughMemory text domain (fun back => ∃ k t, Restores w t ∧
-      Link.AtPC text domain back k (7224+1164) t (copyRawRAM w m dst src n)) s := by
+      Link.AtPC text domain back k (7227+1164) t (copyRawRAM w m dst src n)) s := by
   split at hit
   · obtain ⟨r, same, target, source, len, valid, called⟩ := h.call hit
     apply Link.ThroughMemory.copy called valid
@@ -165,10 +165,10 @@ theorem zstdCopyRaw
   subst n
   exact .done ⟨_,h.inline hit⟩
 
-theorem zstdCopyDone (hit : Link.AtPC text domain s fuel (7224+1164) w m)
+theorem zstdCopyDone (hit : Link.AtPC text domain s fuel (7227+1164) w m)
     (stack : w 2+112 ≤ 2^64) (frame : Mapped domain 112 (w 2))
     (target : readLE m 8 (w 2+24) = dst) (enough : w 22 ≤ w 24) (small : w 24 < 2^31) :
-    ∃ r, Preserved w r ∧ r 12 = dst ∧ Link.AtPC text domain s (fuel+3) (7224+1368) r
+    ∃ r, Preserved w r ∧ r 12 = dst ∧ Link.AtPC text domain s (fuel+3) (7227+1368) r
       (storeLE m 4 (w 2+108) (w 24 - w 22)) := by
   let left := rv.subWord (w 24) (w 22)
   have low : rv.low left = w 24 - w 22 := by

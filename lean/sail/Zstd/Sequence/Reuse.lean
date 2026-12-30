@@ -63,7 +63,7 @@ theorem Available.keep (saved : Available u work a i prior) (h : Region domain u
 private theorem Destination.repeat (dst : Destination u r work i) (h : Region domain u m work)
     (on : readLE a 1 (u 10+36) = 1) (row : Installed u work a i table)
     (cur : Cursor u a input) (link : r 1 = address pc) (mode : r 14 = 3)
-    (hit : Link.AtPC text domain s fuel 9088 r a) :
+    (hit : Link.AtPC text domain s fuel 9091 r a) :
     Table.Result domain r a pc input (some (table,input)) s := by
   have := h.above
   have := h.dest
@@ -83,7 +83,7 @@ theorem Destination.execute (dst : Destination u r work i) (h : Region domain u 
     {parse : Table.Parser} (run : Table.Executes parse) (previous : Nat → Option Zstd.Table)
     (saved : Available u work a i (previous i)) (idx : i < 3)
     (stable : Stable u m work a setup) (cur : Cursor u a input)
-    (link : r 1 = address pc) (mode : r 14 < 4) (hit : Link.AtPC text domain s fuel 9088 r a) :
+    (link : r 1 = address pc) (mode : r 14 < 4) (hit : Link.AtPC text domain s fuel 9091 r a) :
     Link.ThroughFills text domain (Table.Result domain r a pc input
       (Table.withPrior parse previous i (r 14) input)) s := by
   have simple (fresh : r 14 = 3 → readLE a 1 (u 10+36) = 0) :

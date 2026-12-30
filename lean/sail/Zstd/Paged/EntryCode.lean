@@ -57,7 +57,7 @@ structure VisitCode (code : List Insn) (start : Nat) : Prop where
     .write 8 (op.plus (w 2) 168) (w 9) <|
     .write 8 (op.plus (w 2) 176) (w 8) <|
     .tail (address (start+38)) (callRegs op w 8 21 22 20))
-  call : Replay.callTarget code (start+38) = some (address 6980)
+  call : Replay.callTarget code (start+38) = some (address 6983)
   pop : Link.Epilogue code (start+40) 256 visitSlots
 
 def planRegs (op : Alu) (v : Registers) (sp : Nat) :=
@@ -95,7 +95,7 @@ structure PlanCode (code : List Insn) (start : Nat) : Prop where
     if w 11 ≠ next then .tail (address (start+33)) t else .tail (address (start+37)) t
   ready : ∀ op w, runSegment code op 4 (start+37) w =
     .tail (address (start+41)) (callRegs op w 0 19 18 9)
-  call : Replay.callTarget code (start+41) = some (address 6980)
+  call : Replay.callTarget code (start+41) = some (address 6983)
   pop : Link.Epilogue code (start+43) 240 planSlots
 
 end

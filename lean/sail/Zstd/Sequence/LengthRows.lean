@@ -7,7 +7,7 @@ open Verifier
 variable {domain : Nat → Prop} {s : Cpu} {w : Registers} {m : RAM}
   {fuel ll ml work : Nat}
 
-theorem zstdLengthRows (hit : Link.AtPC text domain s fuel (7224+1011) w m)
+theorem zstdLengthRows (hit : Link.AtPC text domain s fuel (7227+1011) w m)
     (stack : w 2+80 < 2^64) (llSlot : Mapped domain 8 (w 2+72))
     (llState : readLE m 8 (w 2+72) = ll) (mlSlot : Mapped domain 8 (w 2+64))
     (mlState : readLE m 8 (w 2+64) = ml) (llSmall : ll < 512) (mlSmall : ml < 512)
@@ -16,7 +16,7 @@ theorem zstdLengthRows (hit : Link.AtPC text domain s fuel (7224+1011) w m)
     ∃ r, r 13 = readLE m 1 (work+4*ll+2) ∧ r 14 = work+3072+4*ml ∧ r 15 = work+4*ll ∧
       r 16 = readLE m 1 (work+3072+4*ml+2) ∧
       (∀ i, i ∉ [13,14,15,16] → r i = w i) ∧
-      Link.AtPC text domain s (fuel+10) (7224+1021) r m :=
+      Link.AtPC text domain s (fuel+10) (7227+1021) r m :=
   zstd_sequence_length_rows.run verifier_image hit stack llSlot llState mlSlot mlState
     llSmall mlSmall llBase mlBase fits table
 

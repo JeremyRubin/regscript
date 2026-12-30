@@ -35,7 +35,7 @@ def Outcome (domain : Nat → Prop) (u : Registers) (m : RAM) (work pc : Nat)
     (prior : Option Zstd.Huffman) (s : Cpu) :=
   (wire u m prior = none ∧ Coded.Rejected domain u m work pc s) ∨
   ∃ k t z base tail p next, Success domain u m work prior t z base tail p next ∧
-    Link.AtPC text domain s k (7224+130) t z
+    Link.AtPC text domain s k (7227+130) t z
 
 variable {tail : ByteArray} {p : Pending}
 

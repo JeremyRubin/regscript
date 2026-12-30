@@ -14,8 +14,8 @@ noncomputable section
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1500000
 
-def blockPC (x : Nat) := if kind x = 2 then 7224 else 8710
-def resumePC (x : Nat) := if kind x = 2 then 6980+58 else 6980+112
+def blockPC (x : Nat) := if kind x = 2 then 7227 else 8713
+def resumePC (x : Nat) := if kind x = 2 then 6983+58 else 6983+112
 
 def literalRAM (w : Registers) (z : RAM) (data x : Nat) :=
   let empty := Link.fillBytes z (base w+16) 0 80
@@ -93,14 +93,14 @@ private theorem blockKeep (op : Alu) (t : Registers) (addr : Nat) :
 theorem compressed (ctx : Context domain mode v w) (span : Span domain data len)
     (valid : Valid x len count) (bounded : bound ≤ 16384) (tag : kind x = 2)
     (chunk : Chunk w t data len count x bound)
-    (hit : Link.AtPC text domain s fuel (6980+51) t z) :
+    (hit : Link.AtPC text domain s fuel (6983+51) t z) :
     Preparing domain mode v w a z data len count x bound s := by
-  have code : CallsCode (loadLinked text 0) 6980 := zstd_paged_calls
+  have code : CallsCode (loadLinked text 0) 6983 := zstd_paged_calls
   have := valid.2.1
   have := valid.size
   have := span.fits
   have := ctx.fits 13
-  let r := put (compressedRegs rv t) 1 (address (6980+58))
+  let r := put (compressedRegs rv t) 1 (address (6983+58))
   have ready := hit.then_tail verifier_image (by decide) (code.block _ _)
   have back := ready.then_tail verifier_image (by decide) (Replay.direct_call code.compressed _)
   have kept : Chunk w r data len count x bound := chunk.call (blockKeep rv t _)

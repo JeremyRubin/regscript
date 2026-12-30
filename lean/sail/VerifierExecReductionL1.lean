@@ -7,7 +7,7 @@ open Verifier BaseOp.ReductionLoop
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 12000000 in
-theorem reduction_l1 : L1Code code 3937 := by
+theorem reduction_l1 : L1Code code 3940 := by
   constructor
   · intro op w; rfl
   · intro op w; rfl

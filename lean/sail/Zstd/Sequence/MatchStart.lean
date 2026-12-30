@@ -31,7 +31,7 @@ def MatchStart (domain : Nat → Prop) (v r : Registers) (z : RAM)
   ∃ k t, Block.LiteralKept r t ∧
     Block.CopyMatch.Input domain t (v 13+cmd.literals) cmd.distance cmd.length ∧
     readLE a 8 (t 2+32) = t 22 * 2^32 ∧ OutputLiterals v a data tag cmd.literals ∧
-    Link.AtPC text domain s k (7224+1368) t a
+    Link.AtPC text domain s k (7227+1368) t a
 
 theorem matchInput {a : RAM} {body : List Byte} (h : LiteralEntry domain v m body)
     (endPtr : v 13+v 14 < 2^64) (valid : Block.CopyBounds n (v 14) cmd)

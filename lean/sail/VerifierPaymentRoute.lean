@@ -7,7 +7,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem batch_register : Batch.RegisterPath code 3092 3104 := by
+theorem batch_register : Batch.RegisterPath code 3095 3104 := by
   constructor
   · intro op w; rfl
   · intro op w; rfl

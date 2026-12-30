@@ -26,11 +26,11 @@ private theorem low (hit : Link.AtPC text domain s fuel pc w m) (i : Nat) (reg :
   rw [← eq]
   exact Nat.mod_eq_of_lt word.isLt
 
-theorem literals (hit : Link.AtPC text domain s fuel (7224+1195) w m)
+theorem literals (hit : Link.AtPC text domain s fuel (7227+1195) w m)
     (room : w 2+96 < 2^64) :
-    if w 22 = 0 then Link.AtPC text domain s (fuel+1) (7224+1203) w m
-    else ∃ t, Restores w t ∧ t 1 = address (7224+1202) ∧ t 10 = w 18 ∧ t 11 = w 8 ∧
-      t 12 = w 2+96 ∧ t 13 = w 22 ∧ Link.AtPC text domain s (fuel+7) 8710 t m := by
+    if w 22 = 0 then Link.AtPC text domain s (fuel+1) (7227+1203) w m
+    else ∃ t, Restores w t ∧ t 1 = address (7227+1202) ∧ t 10 = w 18 ∧ t 11 = w 8 ∧
+      t 12 = w 2+96 ∧ t 13 = w 22 ∧ Link.AtPC text domain s (fuel+7) 8713 t m := by
   have check := zstd_paged_route.needed rv w
   split
   · rename_i zero
@@ -41,7 +41,7 @@ theorem literals (hit : Link.AtPC text domain s fuel (7224+1195) w m)
   have start := hit.then_tail verifier_image (by decide) check
   have args := start.then_tail verifier_image (by decide) (zstd_paged_route.literals rv w)
   have call := args.then_tail verifier_image (by decide) (Replay.direct_call zstd_paged_route.emit _)
-  refine ⟨put (litArgs rv w) 1 (address (7224+1202)),?_,rfl,low hit 18 (by decide),low hit 8 (by decide),
+  refine ⟨put (litArgs rv w) 1 (address (7227+1202)),?_,rfl,low hit 18 (by decide),low hit 8 (by decide),
     Nat.mod_eq_of_lt room,low hit 22 (by decide),call⟩
   intro i ne quiet
   simp [volatile] at quiet
@@ -49,26 +49,26 @@ theorem literals (hit : Link.AtPC text domain s fuel (7224+1195) w m)
   simp at free
   simp only [litArgs,put,free,↓reduceIte]
 
-theorem afterLiterals (hit : Link.AtPC text domain s fuel (7224+1202) w m) :
-    Link.AtPC text domain s (fuel+1) (if w 10 = 0 then 7224+502 else 7224+1203) w m := by
+theorem afterLiterals (hit : Link.AtPC text domain s fuel (7227+1202) w m) :
+    Link.AtPC text domain s (fuel+1) (if w 10 = 0 then 7227+502 else 7227+1203) w m := by
   have test := zstd_paged_route.afterLiterals rv w
   split at test <;> split <;> first | contradiction | exact hit.then_tail verifier_image (by decide) test
 
-theorem matchCall (hit : Link.AtPC text domain s fuel (7224+1203) w m) :
-    ∃ t, Restores w t ∧ t 1 = address (7224+1208) ∧ t 10 = w 8 ∧ t 11 = w 23 ∧ t 12 = w 21 ∧
-      Link.AtPC text domain s (fuel+5) 9179 t m := by
+theorem matchCall (hit : Link.AtPC text domain s fuel (7227+1203) w m) :
+    ∃ t, Restores w t ∧ t 1 = address (7227+1208) ∧ t 10 = w 8 ∧ t 11 = w 23 ∧ t 12 = w 21 ∧
+      Link.AtPC text domain s (fuel+5) 9182 t m := by
   have args := hit.then_tail verifier_image (by decide) (zstd_paged_route.copy rv w)
   have call := args.then_tail verifier_image (by decide) (Replay.direct_call zstd_paged_route.paged _)
-  refine ⟨put (matchArgs rv w) 1 (address (7224+1208)),?_,rfl,low hit 8 (by decide),low hit 23 (by decide),low hit 21 (by decide),call⟩
+  refine ⟨put (matchArgs rv w) 1 (address (7227+1208)),?_,rfl,low hit 8 (by decide),low hit 23 (by decide),low hit 21 (by decide),call⟩
   intro i ne quiet
   simp [volatile] at quiet
   have free : i ∉ [1,10,11,12] := by simp; omega
   simp at free
   simp only [matchArgs,put,free,↓reduceIte]
 
-theorem afterMatch (hit : Link.AtPC text domain s fuel (7224+1208) w m) :
-    if w 10 = 0 then Link.AtPC text domain s (fuel+2) (7224+502) w m
-    else Link.AtPC text domain s (fuel+1) (7224+954) w m := by
+theorem afterMatch (hit : Link.AtPC text domain s fuel (7227+1208) w m) :
+    if w 10 = 0 then Link.AtPC text domain s (fuel+2) (7227+502) w m
+    else Link.AtPC text domain s (fuel+1) (7227+954) w m := by
   have test := zstd_paged_route.afterMatch rv w
   split
   · rename_i zero

@@ -18,9 +18,9 @@ variable {dst src n k width step : Nat}
 
 private theorem Span.limit (h : Span domain dst src dist n)
     (regs : CopyRegs w t dst dist n) (source : t 21 = src)
-    (hit : Link.AtPC text domain s fuel (9179+129) t m) :
+    (hit : Link.AtPC text domain s fuel (9182+129) t m) :
     ∃ j r, CopyRegs w r dst dist n ∧ r 21 = src ∧ r 22 = min dist n ∧
-      Link.AtPC text domain s j (9179+132) r m := by
+      Link.AtPC text domain s j (9182+132) r m := by
   have := h.narrow
   have := h.small
   have test := growCode.limit rv t
@@ -46,7 +46,7 @@ private theorem Span.limit (h : Span domain dst src dist n)
 
 theorem Span.seed (h : Span domain dst src dist n)
     (regs : CopyRegs w t dst dist n) (source : t 21 = src)
-    (hit : Link.AtPC text domain s fuel (9179+129) t m) :
+    (hit : Link.AtPC text domain s fuel (9182+129) t m) :
     Link.ThroughMemory text domain (Done domain w (period m dst src dist n)) s := by
   obtain ⟨_,r,next,input,amount,go⟩ := h.limit regs source hit
   let v := seedArgs rv r
@@ -74,7 +74,7 @@ theorem Span.seed (h : Span domain dst src dist n)
   intro back u ready ram same
   have restored := active.restore same
   rw [period.seed m dst src (Nat.min_le_left dist n)] at ram
-  have resume : Resume domain back (9179+137) u (period m dst src dist (min dist n)) :=
+  have resume : Resume domain back (9182+137) u (period m dst src dist (min dist n)) :=
     .inl ⟨ready,ram⟩
   have test := growCode.overlap rv u
   rw [restored.dist,restored.n] at test

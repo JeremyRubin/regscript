@@ -17,9 +17,9 @@ variable {domain : Nat → Prop} {o : Output} {m a z : RAM} {s : Cpu}
 variable {dst src n k width step : Nat}
 
 private theorem Span.choose (h : Span domain dst src dist n) (regs : CopyRegs w t dst dist n)
-    (amount : t 22 = k) (less : k < n) (hit : Link.AtPC text domain s fuel (9179+148) t m) :
+    (amount : t 22 = k) (less : k < n) (hit : Link.AtPC text domain s fuel (9182+148) t m) :
     ∃ j r, CopyRegs w r dst dist n ∧ r 22 = k ∧ r 21 = min k (n-k) ∧
-      Link.AtPC text domain s j (9179+139) r m := by
+      Link.AtPC text domain s j (9182+139) r m := by
   have := h.narrow
   have test := growCode.remainder rv t
   dsimp only at test
@@ -30,8 +30,8 @@ private theorem Span.choose (h : Span domain dst src dist n) (regs : CopyRegs w 
   let v := put (put t 10 (n-k)) 21 k
   have same : CopyRegs w v dst dist n := regs.keep (by
     intro i free; simp at free; simp only [v,put,free,↓reduceIte])
-  change runSegment _ _ _ _ _ = if k < n-k then .tail (address (9179+139)) v
-    else .tail (address (9179+151)) v at test
+  change runSegment _ _ _ _ _ = if k < n-k then .tail (address (9182+139)) v
+    else .tail (address (9182+151)) v at test
   split at test
   · rw [Nat.min_eq_left (by omega : k ≤ n-k)]
     exact ⟨_,v,same,amount,rfl,hit.then_tail verifier_image (by decide) test⟩
@@ -49,9 +49,9 @@ private theorem Span.choose (h : Span domain dst src dist n) (regs : CopyRegs w 
 private theorem Span.extended (h : Span domain dst src dist n)
     (regs : CopyRegs w t dst dist n)
     (amount : t 22 = k) (count : t 21 = step) (fits : k+step ≤ n)
-    (hit : Resume domain s (9179+146) t m) :
+    (hit : Resume domain s (9182+146) t m) :
     ∃ j r, CopyRegs w r dst dist n ∧ r 22 = k+step ∧
-      Link.AtPC text domain s j (if k+step ≥ n then 9179+194 else 9179+148) r m := by
+      Link.AtPC text domain s j (if k+step ≥ n then 9182+194 else 9182+148) r m := by
   have := h.narrow
   have sum : rv.addWord step k = k+step := by
     change addw step k = _
@@ -59,8 +59,8 @@ private theorem Span.extended (h : Span domain dst src dist n)
   have test := growCode.advance rv t
   dsimp only at test
   rw [amount,count,sum,regs.n] at test
-  change runSegment _ _ _ _ _ = if k+step ≥ n then .tail (address (9179+194)) (put t 22 (k+step))
-    else .tail (address (9179+148)) (put t 22 (k+step)) at test
+  change runSegment _ _ _ _ _ = if k+step ≥ n then .tail (address (9182+194)) (put t 22 (k+step))
+    else .tail (address (9182+148)) (put t 22 (k+step)) at test
   have next : CopyRegs w (put t 22 (k+step)) dst dist n := regs.keep (by
     intro j free; simp at free; simp only [put,free,↓reduceIte])
   split at test <;> rename_i enough
@@ -74,9 +74,9 @@ private theorem Span.extended (h : Span domain dst src dist n)
 private theorem Span.extend (h : Span domain dst src dist n)
     (regs : CopyRegs w t dst dist n) (amount : t 22 = k) (count : t 21 = step)
     (fits : k+step ≤ n) (positive : 0 < step) (short : step ≤ k) (full : dist ∣ k)
-    (hit : Link.AtPC text domain s fuel (9179+139) t (period m dst src dist k)) :
+    (hit : Link.AtPC text domain s fuel (9182+139) t (period m dst src dist k)) :
     Link.ThroughMemory text domain (fun back => ∃ j r, CopyRegs w r dst dist n ∧ r 22 = k+step ∧
-      Link.AtPC text domain back j (if k+step ≥ n then 9179+194 else 9179+148) r
+      Link.AtPC text domain back j (if k+step ≥ n then 9182+194 else 9182+148) r
         (period m dst src dist (k+step))) s := by
   let v := growArgs rv t
   have := h.room
@@ -110,7 +110,7 @@ private theorem Span.extend (h : Span domain dst src dist n)
 theorem Span.grow (h : Span domain dst src dist n) {s : Cpu} {t : Registers} {fuel k : Nat}
     (regs : CopyRegs w t dst dist n) (amount : t 22 = k)
     (less : k < n) (positive : 0 < k) (full : dist ∣ k)
-    (hit : Link.AtPC text domain s fuel (9179+148) t (period m dst src dist k)) :
+    (hit : Link.AtPC text domain s fuel (9182+148) t (period m dst src dist k)) :
     Link.ThroughMemory text domain (Done domain w (period m dst src dist n)) s := by
   obtain ⟨_,_,a,b,c,ready⟩ := h.choose regs amount less hit
   apply (h.extend a b c (by omega) (by omega) (by omega) full ready).bind

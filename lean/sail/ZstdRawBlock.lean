@@ -49,7 +49,7 @@ def copied (w t : Registers) (m : RAM) (dst : Nat) :=
     (Link.moveBytes (Emit.advanced t (prepared w m)) dst ptr (t 13)))
 
 theorem LiteralInput.rawResult (h : LiteralInput domain w m dst 0)
-    (call : EmitCall w m t 7224)
+    (call : EmitCall w m t 7227)
     (emitter : Emit.Resident domain t (prepared w m) dst (w 11+width w m) 0) :
     (∀ i, sp w+744 ≤ i → i < w 2 → copied w t m dst i = prepared w m i) ∧
       Written w m (copied w t m dst) dst 0 := by
@@ -70,7 +70,7 @@ theorem LiteralInput.rawResult (h : LiteralInput domain w m dst 0)
     (prepared.scratch w m).outside h.space _ (.inr (by omega)), if_pos trivial]
 
 private theorem inlineMove (h : LiteralInput domain w m dst 0)
-    (call : EmitCall w m t 7224) (one : t 13 = 1)
+    (call : EmitCall w m t 7227) (one : t 13 = 1)
     (emitter : Emit.Resident domain t (prepared w m) dst (w 11+width w m) 0) :
     let src := w 11+width w m
     let after := Emit.advanced t (prepared w m)
@@ -89,7 +89,7 @@ private theorem inlineMove (h : LiteralInput domain w m dst 0)
     simp
   rw [store_outside _ _ _ _ _ (by omega), Link.moveBytes, if_neg (by omega)]
 
-theorem zstdRawBlock (hit : Link.AtPC text domain s fuel 7224 w m)
+theorem zstdRawBlock (hit : Link.AtPC text domain s fuel 7227 w m)
     (h : LiteralInput domain w m dst 0) (link : w 1 = address pc)
     (apart : 1 < literalCount w m →
       w 11+width w m+literalCount w m ≤ dst ∨ dst+literalCount w m ≤ w 11+width w m) :

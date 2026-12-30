@@ -18,16 +18,16 @@ def Result (domain : Nat → Prop) (u : Registers) (work : Nat) (m : RAM) (n : N
     (decoded : Option (Option Zstd.SeqStream)) (s : Cpu) :=
   match decoded with
   | none => ∃ k r z, Fixed u r ∧ Sequences.Retained u work m z ∧
-      (Link.AtPC text domain s k (7224+502) r z ∨
-        r 11 = 0 ∧ Link.AtPC text domain s k (7224+503) r z)
-  | some none => ∃ k r, Sequences.Emit u r n 7224 ∧ Link.AtPC text domain s k 8710 r m
+      (Link.AtPC text domain s k (7227+502) r z ∨
+        r 11 = 0 ∧ Link.AtPC text domain s k (7227+503) r z)
+  | some none => ∃ k r, Sequences.Emit u r n 7227 ∧ Link.AtPC text domain s k 8713 r m
   | some (some stream) =>
     let q := project stream
     0 < stream.count ∧ stream.count ≤ (u 14-n)/3 ∧ q.Bounds ∧ stream.input.size ≤ 131072 ∧
     ∃ k r z, LoopRegs u r work (u 14-n) q ∧
       StateSlots u work z q.input q.tables q.ll q.off q.ml ∧
       readLE z 1 (u 10+36) = 1 ∧ Sequences.Retained u work m z ∧
-      Link.AtPC text domain s k (7224+958) r z
+      Link.AtPC text domain s k (7227+958) r z
 
 variable {domain : Nat → Prop} {u v : Registers} {work fuel n base : Nat} {m z : RAM}
   {s : Cpu} {input : ByteArray} {prior : Zstd.SeqState}
@@ -38,7 +38,7 @@ theorem Prior.next {stream : Zstd.SeqStream} (recent : Zstd.Recent)
     (flag : readLE z 1 (u 10+36) = 1) : Prior u work z ⟨some stream.tables,recent⟩ :=
   ⟨flag,slots.ll,slots.off,slots.ml⟩
 
-theorem header (hit : Link.AtPC text domain s fuel (7224+130) v m)
+theorem header (hit : Link.AtPC text domain s fuel (7227+130) v m)
     (h : Compressed domain u m work) (rom : Link.Rodata domain dataAddress rodata m)
     (below : dataAddress+rodata.length ≤ sp u-320)
     (entry : Sequences.Entry domain u v m input base n)

@@ -37,7 +37,7 @@ private theorem inlineMove (h : Resident domain w m base src 0 pos)
     simp [storeLE]
   rw [store_outside _ _ _ _ _ (by omega), Link.moveBytes, if_neg (by omega)]
 
-theorem zstdEmit (hit : Link.AtPC text domain s fuel 8710 w m)
+theorem zstdEmit (hit : Link.AtPC text domain s fuel 8713 w m)
     (h : Resident domain w m base src kind pos) (link : w 1 = address pc)
     (mapped : Mapped domain (if kind = 0 then w 13 else 1) src)
     (source : w 2 ≤ src) (away : src < w 11+8 ∨ w 11+12 ≤ src)
