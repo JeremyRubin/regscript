@@ -1,5 +1,6 @@
 import RegScript.Verifier.Programs.Batch
 import RegScript.Verifier.Programs.Extensions
+import RegScript.Verifier.Programs.ExtensionOps
 import RegScript.BlockPrograms
 import RegScript.CellPrograms
 import RegScript.ChargePrograms
@@ -69,7 +70,8 @@ def main (args : List String) : IO Unit := do
     ("../interpreter/scan.h", Verifier.regions [Verifier.Walk.startWalk, Verifier.Walk.walk,
       Verifier.Batch.scanDequeRoutine, Verifier.Batch.directory.layout]),
     ("../interpreter/pages.c", Verifier.regions [Verifier.Batch.pageRead, Verifier.Batch.scanDecoded]),
-    ("../interpreter/extensions.c", [("initial_states", Verifier.Extended.table)]),
+    ("../interpreter/extensions.c", [("initial_states", Verifier.Extended.table)] ++
+      Verifier.regions Verifier.ExtensionOps.programs),
     ("../interpreter/verify.c", (Verifier.Walk.sourcePrograms.filter
         (fun p => p.name != "start_walk" && p.name != "walk")).map Verifier.Extended.region ++
       Verifier.regions (Verifier.Batch.sourcePrograms.filter

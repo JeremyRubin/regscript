@@ -1,5 +1,6 @@
 import RegScript.Verifier.Source.PackedWalk
 import RegScript.Verifier.Programs.Extensions
+import RegScript.Verifier.Programs.ExtensionOps
 
 /-! Check the extended walk independently of the base walk. This checks
 the calls and their guard conditions at the generated C boundary. -/
@@ -19,5 +20,21 @@ theorem policy_source :
 theorem constant_source :
     cTree! "verify.c" "packed_constant" ["-D_FORTIFY_SOURCE=0", "-DRS_EXTENSIONS"] =
       (constant.apply Walk.packedConstant).tree false := rfl
+
+theorem extension_source :
+    cTree! "extensions.c" "rs_extension" ["-D_FORTIFY_SOURCE=0", "-DRS_EXTENSIONS"] =
+      ExtensionOps.extension.tree false := rfl
+
+theorem specstr_source :
+    cTree! "extensions.c" "rs_initial_state" ["-D_FORTIFY_SOURCE=0", "-DRS_EXTENSIONS"] =
+      ExtensionOps.specstr.tree false := rfl
+
+theorem stream_source :
+    cTree! "extensions.c" "stream_sha256" ["-D_FORTIFY_SOURCE=0", "-DRS_EXTENSIONS"] =
+      ExtensionOps.stream.tree false := rfl
+
+theorem tapbranch_source :
+    cTree! "extensions.c" "tapbranch" ["-D_FORTIFY_SOURCE=0", "-DRS_EXTENSIONS"] =
+      ExtensionOps.tapbranch.tree false := rfl
 
 end RegScript.RestrictedC.Verifier.Extended

@@ -14,11 +14,13 @@ static const uint8_t initial_states[7][40] = {
 };
 /* END Lean: initial_states */
 
+/* BEGIN Lean: rs_initial_state */
 Outcome rs_initial_state(Machine *m, unsigned dst, uint64_t id, bool scan)
 {
     if (scan) return COMPLETE;
     return rs_write_value(m, dst, (RsSpan){initial_states[id - 16], 40}) ? COMPLETE : INVALID;
 }
+/* END Lean: rs_initial_state */
 
 /* Both operands may read the target. Only change its live range once. */
 static bool trim(Machine *m, Reader *r, unsigned region)
@@ -70,13 +72,14 @@ static bool loadpath(Machine *m, Reader *r)
     return true;
 }
 
+/* BEGIN Lean: stream_sha256 */
 static bool stream_sha256(Machine *m, Reader *r, unsigned dst)
 {
     uint8_t mode;
     RsSpan state, parts[64];
     size_t count;
-    if (!rs_byte(r, &mode) || !rs_source(m, mode & 127, &state) ||
-            state.len < 40 || state.len > 103 || !rs_segments(m, r, parts, &count)) return false;
+    if (!rs_byte(r, &mode) || !rs_source(m, mode & 127, &state) || state.len < 40 ||
+            state.len > 103 || !rs_segments(m, r, parts, &count)) return false;
     size_t length = 0;
     for (size_t i = 0; i < count; ++i) length += parts[i].len;
     if (length > 1024) return false;
@@ -91,7 +94,9 @@ static bool stream_sha256(Machine *m, Reader *r, unsigned dst)
     m->result.hash_blocks += (uint32_t)blocks;
     return rs_write_value(m, dst, (RsSpan){out, size});
 }
+/* END Lean: stream_sha256 */
 
+/* BEGIN Lean: tapbranch */
 static bool tapbranch(Machine *m, Reader *r, unsigned dst)
 {
     RsSpan node;
@@ -100,36 +105,37 @@ static bool tapbranch(Machine *m, Reader *r, unsigned dst)
     if (!rs_operand(m, r, &node) || node.len != 32 || !rs_byte(r, &id) ||
             !rs_extension_word(m, r, &count)) return false;
     DequeBank *bank = hash_bank(m, id);
-    if (!bank || count > 128 || count > bank->count ||
-            !debit(m, 1 + units(2 + count, 8) + 4 * count)) return false;
-
-    /* Use the precomputed TapBranch prefix. The receipt accounts for
-     * all three logical blocks per parent, including the saved prefix. */
+    if (!bank || count > 128 || count > bank->count) return false;
+    uint32_t depth = (uint32_t)count;
+    if (!debit(m, 1 + units(2 + (size_t)depth, 8) + 4 * depth)) return false;
+    /* The saved TapBranch prefix still counts as a logical block per parent. */
     RsSpan tag = {initial_states[2], 40};
     uint8_t out[103];
     uint32_t first = bank->first;
-    for (unsigned i = 0; i < count; ++i) {
+    for (unsigned i = 0; i < depth; ++i) {
         RsSpan sibling = {m->deques->arena + bank->offset + 32 * first, 32};
         bool left = memcmp(node.data, sibling.data, 32) <= 0;
-        RsSpan pair[] = {left ? node : sibling, left ? sibling : node};
+        RsSpan pair[2] = {left ? node : sibling, left ? sibling : node};
         if (rs_sha256_resume(tag, pair, 2, true, out) != 32) return false;
         node = (RsSpan){out, 32};
         if (++first == bank->capacity) first = 0;
     }
-    bank->count -= (uint32_t)count;
+    bank->count -= depth;
     bank->first = bank->count ? first : 0;
-    m->result.hash_calls += (uint32_t)count;
-    m->result.hash_blocks += 3 * (uint32_t)count;
+    m->result.hash_calls += depth;
+    m->result.hash_blocks += 3 * depth;
     return rs_write_value(m, dst, node);
 }
+/* END Lean: tapbranch */
 
 /* A scan consumes the complete operand bytes, even in untaken branches.
  * Only execution reads banks, invokes host services or spends work ticks. */
+/* BEGIN Lean: rs_extension */
 Outcome rs_extension(Machine *m, Reader *r, uint8_t op, unsigned dst, bool scan)
 {
     uint8_t field;
     bool ok;
-    switch (op) {
+    switch ((unsigned)op) {
     case 0x5f:
         if (!rs_byte(r, &field)) return INVALID;
         ok = scan ? rs_take(r, field & 128 ? 0 : 2, NULL) : trim(m, r, field);
@@ -143,8 +149,8 @@ Outcome rs_extension(Machine *m, Reader *r, uint8_t op, unsigned dst, bool scan)
         ok = scan ? rs_take(r, field >= RS_TX_INPUT_LEAFHASH ? 1 : 0, NULL) : txget(m, r, dst, field);
         break;
     case 0x31:
-        ok = scan ? rs_take(r, 1, NULL) && rs_byte(r, &field) && rs_take(r, field, NULL)
-                  : stream_sha256(m, r, dst);
+        ok = scan ? rs_take(r, 1, NULL) && rs_byte(r, &field) && rs_take(r, field, NULL) : stream_sha256(m,
+                r, dst);
         break;
     case 0x32:
         if (dst >= RS_REGISTERS) return INVALID;
@@ -155,3 +161,4 @@ Outcome rs_extension(Machine *m, Reader *r, uint8_t op, unsigned dst, bool scan)
     }
     return ok ? COMPLETE : INVALID;
 }
+/* END Lean: rs_extension */
