@@ -445,7 +445,7 @@ def check_public_entry(directory, env):
                           "dispatch := [.increment, .debit 1]")
             text = change(text, "argumentUnit := 8", "argumentUnit := 4")
             text = change(text, "clearByte := 0", "clearByte := 1")
-            marker = '(.load status))\n                (.convert .integral u (.enumVal "SUCCESS_MARKER"))'
+            marker = '(.convert .integral u (.enumVal "SUCCESS_MARKER"))'
             text = change(text, marker, marker.replace("SUCCESS_MARKER", "INVALID"))
             text = change(text, '(.enumVal "MAX_IF")', '(.enumVal "MAX_REPEAT")')
             slots = '(.op ">=" i (.load (.arrow "call_count" u (.load d)))'
@@ -720,8 +720,8 @@ private def paths :""")
     compile_module("CSourceDequeControl.lean")
     compile_module("CSource/Directory/Plan.lean")
     expect_failure(scratch("CSource/Workspace/BankError.lean"), "bankError_eq", env)
-    expect_failure(scratch("CSource/Directory/Control.lean"), "scan_eq", env,
-                   "cursorFill_eq", "owns_eq", "allocate_eq", "release_eq")
+    expect_failure(scratch("CSource/Directory/Control.lean"), "routine_decision", env,
+                   "scan_eq", "cursorFill_eq", "owns_eq", "allocate_eq", "release_eq")
     compile_module("CSource/Directory/Banks.lean")
     expect_failure(scratch("CSource/Directory/Placement.lean"), "fields", env)
     compile_module("CSource/Directory/Routines.lean")
