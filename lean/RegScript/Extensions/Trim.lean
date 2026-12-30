@@ -1,46 +1,53 @@
 import RegScript.ReleaseMachine
 
 /-! Proposed TRIM operands after the unassigned instruction header.
-Only the exact pair of b0 selectors encodes ALL. -/
+Bit 7 of the region byte selects ALL and bit 6 is reserved. -/
 namespace RegScript.Extensions.Trim
 
 open ReleaseMachine
 
-/-- Match the encoded selectors separately from their numeric values. -/
-def trimmed (xs : List Bytes) (a b : UInt8) (front back : Nat) : Option (List Bytes) := do
-  if a = 0x10 ∧ b = 0x10 then return []
+def trimmed (xs : List Bytes) (front back : Nat) : Option (List Bytes) := do
   guard (front ≤ xs.length ∧ back ≤ xs.length - front)
   return (xs.drop front).take (xs.length - front - back)
 
-theorem zero_counts (xs : List Bytes) (a b : UInt8) :
-    trimmed xs a b 0 0 = some (if a = 0x10 ∧ b = 0x10 then [] else xs) := by
-  by_cases h : a = 0x10 ∧ b = 0x10 <;> simp [trimmed, h, guard]
+theorem zero_counts (xs : List Bytes) : trimmed xs 0 0 = some xs := by
+  simp [trimmed, guard]
 
-theorem keep_middle (left middle right : List Bytes) {a b : UInt8}
-    (counts : ¬(a = 0x10 ∧ b = 0x10)) :
-    trimmed (left ++ middle ++ right) a b left.length right.length = some middle := by
+theorem keep_middle (left middle right : List Bytes) :
+    trimmed (left ++ middle ++ right) left.length right.length = some middle := by
   have fits : left.length ≤ left.length + middle.length + right.length ∧
       right.length ≤ left.length + middle.length + right.length - left.length := by omega
   have len : left.length + middle.length + right.length - left.length - right.length =
       middle.length := by omega
-  simp [trimmed, counts, List.append_assoc, ← Nat.add_assoc, fits, len, guard]
-
-private def count (ord : Option Nat) (sel : UInt8) : Op Nat := do
-  let n ← liftM (ReleaseWords.numeric sel (← source ord sel))
-  return n.toNat
+  simp [trimmed, List.append_assoc, ← Nat.add_assoc, fits, len, guard]
 
 def trim (ord : Option Nat) : Op Unit := do
   debit 1
-  let id := (← codeByte).toNat
-  guard (id < 64)
-  let bank ← bank id
-  let a ← codeByte
-  let b ← codeByte
-  let front ← count ord a
-  let back ← count ord b
-  let values ← liftM (trimmed bank.values a b front back)
-  setBank id {bank with values}
+  let region ← codeByte
+  guard (region &&& 0x40 = 0)
+  let id := (region &&& 0x3f).toNat
+  let target ← bank id
+  let values ← if region &&& 0x80 != 0 then pure [] else do
+    let front ← ReleaseWords.readNumber (effects ord)
+    let back ← ReleaseWords.readNumber (effects ord)
+    liftM (trimmed target.values front.toNat back.toNat)
+  setBank id {target with values}
   modify fun s => {s with dispatched := s.dispatched + 1}
+
+/-- ALL consumes only the region byte, preserving the next instruction. -/
+theorem clear (s : State) (ord : Option Nat) (region : UInt8) (tail : Bytes)
+    (b : Bank) (code : s.code = region :: tail) (funded : 1 ≤ s.remaining)
+    (valid : region &&& 0x40 = 0) (all : region &&& 0x80 ≠ 0)
+    (target : s.banks[(region &&& 0x3f).toNat]? = some b) :
+    trim ord s = some ((), {s with
+      code := tail
+      banks := s.banks.set (region &&& 0x3f).toNat {b with values := []}
+      remaining := s.remaining - 1
+      dispatched := s.dispatched + 1}) := by
+  simp at target
+  simp [trim, debit, codeByte, bank, setBank, code, funded, valid, all, target,
+    bind, StateT.bind, pure, guard, StateT.pure]
+  rfl
 
 private def cells := [ReleaseWords.word 1, ReleaseWords.word 2, ReleaseWords.word 0]
 
@@ -52,7 +59,12 @@ private def run (code : Bytes) (ticks := 1) (ord : Option Nat := none) :
   guard (s.code.isEmpty ∧ s.remaining = 0 ∧ s.dispatched = 1 ∧ s.ages = [2])
   return (← s.banks[0]?).values
 
-#guard run [0, 0x10, 0x10] == some []
+#guard run [0x80] == some []
+#guard run [0x80] 0 == none
+#guard run [0x81] == none
+#guard run [0x40, 0x10, 0x10] == none
+#guard run [0xc0] == none
+#guard run [0, 0x10, 0x10] == some cells
 #guard run [0, 0, 1] == some cells
 #guard run [0, 0x10, 0] == some cells
 #guard run [0, 0x20, 0x28] == some cells

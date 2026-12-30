@@ -192,28 +192,29 @@ program or space for a second path.
 newest `back` entries of any memory bank. `TRIM bank ALL` empties it,
 including when it is already empty. Both forms cost one dispatch tick.
 
-After the unassigned header, encode one region byte (0–63) and two
-[scalar selectors](register-script.md#scalar-and-vector-operands). Reserve the
-exact selector pair `10 10` (`b0 b0`) for `ALL`. Use `ALL` in assembly
-and disassembly to make the destructive operation explicit.
+The byte after the unassigned header selects the bank in bits 0–5.
+Bit 6 is reserved and must be zero. Bit 7 selects `ALL`. When set,
+the instruction ends at the region byte. When clear, two
+[scalar selectors](register-script.md#scalar-and-vector-operands)
+follow for the front and back counts.
 
 | Assembly | Operand bytes (hex) | Effect |
 | --- | --- | --- |
-| `TRIM m0 ALL;` or `TRIM m0 b0 b0;` | `00 10 10` | Discard every entry |
-| `TRIM m0 b2 b1;` | `00 12 11` | Discard the oldest two and newest one |
-| `TRIM m0 r0 r1;` | `00 00 01` | Keep everything if both registers hold zero words |
-| `TRIM m0 i b0;` | `00 30 10` | Keep everything on iteration zero |
+| `TRIM m0 ALL;` | `80` | Discard every entry |
+| `TRIM m63 ALL;` | `bf` | Discard every entry in bank 63 |
+| `TRIM m0 b0 b0;` | `00 10 10` | Keep every entry |
+| `TRIM m0 b2 b3;` | `00 12 13` | Discard the oldest two and newest three |
+| `TRIM m0 r0 r1;` | `00 00 01` | Keep every entry if both registers hold zero words |
 
-For every other pair, read both unsigned word sources before changing
-the bank. Two zero values leave the bank intact. This includes
-zero strings and a mix of literal and computed zeros. A compiler must
-preserve this distinction when folding constants.
-
+For the counted form, read both unsigned word sources before changing
+the bank. Literal and computed counts have identical semantics.
 For live count `n`, fail if `front > n` or `back > n − front`. Keep
-the remaining entries in order. Preserve capacity and cursor ages.
-A ring implementation can advance the start by `front` modulo capacity
-and reduce the count by both amounts. When empty, set the start and
-count to zero. No payload or slot length needs clearing.
+the remaining entries in order.
+
+Both forms preserve capacity and cursor ages. A ring implementation can
+advance the start by `front` modulo capacity and reduce the count by
+both amounts for a counted trim. When either form empties the bank,
+set the start and count to zero. No payload or slot length needs clearing.
 
 ## Streaming SHA-256
 
@@ -357,9 +358,10 @@ authenticated the selected path. Native copying and witness
 authentication across inputs remain integration work.
 
 [Trim.lean](lean/RegScript/Extensions/Trim.lean) proves the zero-count
-rule and retention of the middle entries. Operand tests cover literal
-and computed zeros, reads from the target bank, excessive counts,
-truncated operands and insufficient funding.
+rule and retention of the middle entries. It also proves that `ALL`
+empties the selected bank and consumes only the region byte after the
+header. Operand tests cover both forms, the reserved bit, reads from
+the target bank, excessive counts, truncation and insufficient funding.
 
 [StreamingSha.lean](lean/RegScript/Extensions/StreamingSha.lean)
 proves the state size and encoding round trip, agreement across
