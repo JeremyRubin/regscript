@@ -145,6 +145,13 @@ static bool numeric_operand(Machine *m, Reader *r, uint64_t *out)
 }
 /* END Lean: numeric_operand */
 
+#ifdef RS_EXTENSIONS
+bool rs_extension_word(Machine *m, Reader *r, uint64_t *out)
+{
+    return numeric_operand(m, r, out);
+}
+#endif
+
 /* BEGIN Lean: rs_packed_product */
 bool rs_packed_product(Machine *m, Reader *r, unsigned op, unsigned dst)
 {

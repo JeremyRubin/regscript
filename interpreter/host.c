@@ -32,6 +32,24 @@ static bool sighash(void *user, uint8_t flag, uint32_t site, uint8_t out[32])
     return verdict(c, c->host->sighash(c->host->user, flag, site, out));
 }
 
+#ifdef RS_EXTENSIONS
+static bool transaction(void *user, unsigned field, uint64_t index, RsSpan *value)
+{
+    Call *c = user;
+    if (!c->host->transaction) return verdict(c, RS_HOST_ERROR);
+    if (!verdict(c, c->host->transaction(c->host->user, field, index, value))) return false;
+    /* Only script fields have arbitrary length. Malformed service replies
+     * are host failures. A well-formed script may exceed the register limit. */
+    if (value->len && !value->data) return verdict(c, RS_HOST_ERROR);
+    static const uint8_t width[] = {4, 4, 4, 4, 4, 1, 32, 36, 4, 8, 0, 8, 0};
+    if (field == RS_TX_INPUT_PATH)
+        return completed(c, value->len <= 4096 && value->len % 32 == 0);
+    if (field >= sizeof(width) || (width[field] && value->len != width[field]))
+        return verdict(c, RS_HOST_ERROR);
+    return completed(c, field != RS_TX_HAS_ANNEX || value->data[0] <= 1);
+}
+#endif
+
 static bool domain(void *user, RsSpan descriptor)
 {
     Call *c = user;
@@ -93,6 +111,9 @@ RsStatus rs_verify_spend(RsWorkspace *w, const RsHost *host, const RsSpan *items
     RsVerifier v = {.user = &call, .version = host->version, .lock_time = host->lock_time,
         .sequence = host->sequence, .authenticate = authenticate, .sighash = sighash,
         .domain = domain, .digest = digest, .chain = host->chain ? chain : NULL, .schnorr = schnorr};
+#ifdef RS_EXTENSIONS
+    v.transaction = transaction;
+#endif
     RsPageReads reads;
     if (decoded) {
         if (!items[1].len || items[1].data[0] != 4) return RS_INVALID;

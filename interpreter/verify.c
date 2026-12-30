@@ -190,6 +190,9 @@ static Outcome packed_constant(Machine *m, Reader *r, unsigned dst, bool scan)
     ++r->pos;
     uint64_t id;
     if (!rs_compact(r, &id)) return INVALID;
+#ifdef RS_EXTENSIONS
+    if (id >= 16 && id <= 22) return rs_initial_state(m, dst, id, scan);
+#endif
     if (id > 6) return SUCCESS_MARKER;
     if (scan) return COMPLETE;
     static const uint8_t strings[7][32] = {{0xae, 0xea, 0x8f, 0xdc, 0x42, 0x8, 0x98, 0x31,
@@ -219,6 +222,9 @@ static Outcome packed_policy(Machine *m, Reader *r, unsigned dst, bool scan)
 {
     uint8_t kind;
     if (!rs_byte(r, &kind)) return INVALID;
+#ifdef RS_EXTENSIONS
+    if (kind >= 0x30 && kind <= 0x32) return rs_extension(m, r, kind, dst, scan);
+#endif
     if (kind == 0 || kind == 0x16 || kind == 0x17) {
         RsSlice slice;
         return (scan ? rs_slice_fields(r, kind, &slice) : rs_packed_slice(m, r, kind, dst)) ? COMPLETE : INVALID;
@@ -263,6 +269,9 @@ static Outcome packed_instruction(Machine *m, WalkState *s, uint8_t header, bool
 {
     Reader *r = &s->reader;
     unsigned op = header >> 4, dst = header & 15;
+#ifdef RS_EXTENSIONS
+    if (header == 0x5f || header == 0xcf) return rs_extension(m, r, header, dst, scan);
+#endif
     if (op == 8 || op == 15 || header == 0xcf) return SUCCESS_MARKER;
     if (op == 2) return packed_constant(m, r, dst, scan);
     if (op == OP_REPEAT) return packed_control(m, s, header, scan);

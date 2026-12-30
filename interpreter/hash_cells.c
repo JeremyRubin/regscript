@@ -8,7 +8,12 @@ typedef struct {
     uint32_t dispatch;
     size_t used;
     bool dirty;
+#ifdef RS_EXTENSIONS
+    /* A full SHA256STREAM vector can accompany a 63-byte pending tail. */
+    uint8_t scratch[1024 + 40 + 63];
+#else
     uint8_t scratch[2 * RS_VALUE_BYTES];
+#endif
 } HashCells;
 
 static bool cell_hash(Machine *m, RsSpan value, uint8_t hash[32])

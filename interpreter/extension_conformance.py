@@ -1,0 +1,157 @@
+"""Compare actual extension spends and receipts with the Python VM."""
+import ctypes as C
+from hashlib import sha256
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+
+from conformance import (CellStore, Chain, Digest, HostServices, Result, Schnorr, Span,
+                         StatusAuthenticate, StatusDomain, StatusSighash, file_store, python_digest)
+from fips205_spend import make_p2mr_transaction
+from register_auth import TxInput, tx_field
+from register_deque import ARRAY_FLAG, BankOp, bank_op, deque_program
+from register_encoding import (
+    TxField, branch, constant, loadpath, sha256stream, specstr, tapbranch, trim, trim_all, txget, verify_equal,
+)
+from register_policy import word
+from register_vm import DEQUE_LEAF_VERSION, execute_register, stack_items
+from script_vm import ScriptFailure, tagged_hash
+
+INVALID, VALID, ERROR = range(3)
+QUERY = C.CFUNCTYPE(C.c_int, C.c_void_p, C.c_uint, C.c_uint64, C.POINTER(Span))
+
+
+class Services(HostServices):
+    _fields_ = [("transaction", QUERY)]
+
+
+def check(lib, workspace, program, *, peer=None, bad_reply=None, status=VALID):
+    tx = make_p2mr_transaction(program, leaf_version=DEQUE_LEAF_VERSION)
+    ctx = tx.context
+    current = TxInput.selected(ctx, ctx.authenticate_leaf(program, tx.control_block), tx.control_block)
+    inputs = (current,) if peer is None else (current, peer)
+    items = (Span * 3)(Span.of(b""), Span.of(program), Span.of(tx.control_block))
+    replies = []
+
+    def read(_, field, index, out):
+        if bad_reply is not None:
+            value = bad_reply
+        elif field == 13:
+            if index >= len(inputs) or inputs[index].leaf_hash is None:
+                return INVALID
+            value = inputs[index].siblings
+        else:
+            try:
+                value = tx_field(ctx, inputs, TxField(field), index)
+            except ScriptFailure:
+                return INVALID
+        replies.append(Span.of(value))
+        out[0] = replies[-1]
+        return VALID
+
+    host = Services(None, ctx.version, ctx.lock_time, int.from_bytes(ctx.input_sequence, "little"),
+                    StatusAuthenticate(lambda *_: VALID), StatusSighash(lambda *_: ERROR),
+                    StatusDomain(lambda *_: ERROR), Digest(python_digest), Chain(),
+                    Schnorr(lambda *_: False), QUERY(read))
+    result = Result()
+    actual = lib.rs_verify_spend_extensions(workspace, C.byref(host), items, 3, None, C.byref(result))
+    assert actual == status, (program.hex(), actual, status)
+    if status != VALID:
+        assert not any(bytes(result))
+    if status == ERROR:
+        return
+    try:
+        expected = execute_register(program, [b""], tx.control_block, sighash_context=ctx,
+                                    extensions=True, tx_inputs=inputs)
+    except ScriptFailure:
+        if status != INVALID:
+            raise
+    else:
+        assert status == VALID and result.report() == expected, (program.hex(), result.report(), expected)
+
+
+def cases(lib, w):
+    def run(body, banks=(), **kw):
+        check(lib, w, deque_program(banks, body), **kw)
+
+    # The scanner must advance over these operands even in skipped code.
+    for body in (trim_all(0), loadpath(0, 0x10), txget(0, TxField.INPUT_AMOUNT, 0x10),
+                 tapbranch(0, 0, 0, 0x11), sha256stream(0, 0, 0xf0), specstr(0, 16)):
+        assert lib.rs_scan_program_extensions(w, Span.of(deque_program([], body))) == 1
+        run(branch(0x10, body))
+        run(branch(0x10, body[:-1]), status=INVALID)
+    for body in (b"\xb0\x30\x0d", specstr(0, 23)):
+        assert lib.rs_scan_program_extensions(w, Span.of(deque_program([], body))) == 2
+        run(body + b"\x52\x20")
+
+    for field in TxField:
+        run(txget(0, field, 0x10 if field >= TxField.INPUT_LEAFHASH else None))
+    run(txget(0, TxField.OUTPUT_SCRIPT, 0x11), status=INVALID)
+    run(txget(0, TxField.INPUT_AMOUNT, 0x10), bad_reply=b"", status=ERROR)
+    run(loadpath(0, 0x10), [(32, 128)], bad_reply=bytes(31), status=ERROR)
+    for size in (520, 521):
+        peer = TxInput(bytes(36), bytes(4), 0, bytes(size))
+        run(txget(1, TxField.INPUT_SCRIPT, 0x11), peer=peer, status=VALID if size == 520 else INVALID)
+
+    # Loading a replacement path must discard even a full scratch bank.
+    for depth in (0, 2, 128):
+        node = bytes([2]) * 32
+        siblings = [bytes([i]) * 32 for i in range(depth)]
+        peer = TxInput(bytes(36), bytes(4), 0, b"", node, b"".join(siblings))
+        for sibling in siblings:
+            node = tagged_hash(b"TapBranch", b"".join(sorted((node, sibling))))
+        body = (txget(0, TxField.INPUT_LEAFHASH, 0x11) + loadpath(0, 0x11)
+                + bank_op(BankOp.COUNT, 0, 1) + verify_equal(1, word(depth))
+                + tapbranch(0, 0, 0, 1) + verify_equal(0, node)
+                + bank_op(BankOp.COUNT, 0, 2) + verify_equal(2, word(0)))
+        run(body, [(ARRAY_FLAG + 32, 256)], peer=peer)
+    for shape in ((32, 127), (31, 128), (552, 128)):
+        run(loadpath(0, 0x10), [shape], status=INVALID)
+    run(loadpath(0, 0x10) + tapbranch(0, 0x2c, 0, 0x12), [(32, 128)], status=INVALID)
+
+    run(trim(0, 0x10, 0x10) + trim(0, 0x12, 0x13) + bank_op(BankOp.COUNT, 0, 0)
+        + verify_equal(0, word(3)) + trim_all(0) + bank_op(BankOp.COUNT, 0, 0)
+        + verify_equal(0, word(0)), [(ARRAY_FLAG + 8, 8)])
+    run(constant(0, word(2**64-1)) + trim(0, 0x11, 0), [(ARRAY_FLAG + 8, 8)], status=INVALID)
+    run(b"\x5f\xc0", status=INVALID)
+
+    for i, tag in enumerate((b"TapLeaf", b"TapBranch", b"TapSighash", b"TapTweak",
+                             b"BIP0340/challenge", b"RegisterScript/BIP340SCHNORR/expand"), 17):
+        run(specstr(0, i) + constant(15, b"a") + constant(15, b"b")
+            + sha256stream(0, 0, stack_items(2), finalize=True)
+            + verify_equal(0, tagged_hash(tag, b"ab")))
+    for n in (0, 55, 56, 63, 64, 65, 127, 128, 520):
+        # The largest saved state plus a full vector must fit external-cell scratch.
+        prefix = bytes(i % 251 for i in range(n))
+        run(specstr(0, 16) + constant(1, prefix) + sha256stream(0, 0, 1)
+            + constant(1, bytes(512)) + sha256stream(0, 0, 1, 1, finalize=True)
+            + verify_equal(0, sha256(prefix + bytes(1024)).digest()))
+    run(specstr(0, 16) + sha256stream(0, 0, 0x21, 0x21, 0x21, 0x21, 0x10), status=INVALID)
+    overflow = bytes(32) + ((1 << 61) - 1).to_bytes(8, "little") + bytes(63)
+    for malformed in (overflow, bytes(39), bytes(41)):
+        run(constant(0, malformed) + sha256stream(0, 0, 0x10), status=INVALID)
+
+
+def main():
+    lib = C.CDLL(str(Path(sys.argv[1]).resolve()))
+    lib.rs_workspace_create_memory.argtypes = [C.c_size_t]
+    lib.rs_workspace_create_memory.restype = C.c_void_p
+    lib.rs_workspace_create_hash_cells.argtypes = [C.c_size_t, C.POINTER(CellStore)]
+    lib.rs_workspace_create_hash_cells.restype = C.c_void_p
+    lib.rs_workspace_destroy.argtypes = [C.c_void_p]
+    lib.rs_scan_program_extensions.argtypes = [C.c_void_p, Span]
+    lib.rs_verify_spend_extensions.argtypes = [
+        C.c_void_p, C.POINTER(Services), C.POINTER(Span), C.c_size_t, C.POINTER(Span), C.POINTER(Result)]
+    with TemporaryDirectory() as directory:
+        store = file_store(Path(directory))
+        for workspace in (lib.rs_workspace_create_memory(0), lib.rs_workspace_create_hash_cells(0, C.byref(store))):
+            assert workspace
+            try:
+                cases(lib, workspace)
+            finally:
+                lib.rs_workspace_destroy(workspace)
+    print("Extended C and Python spends agree with resident and external cells.")
+
+
+if __name__ == "__main__":
+    main()

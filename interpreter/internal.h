@@ -29,6 +29,9 @@ typedef struct {
     /* Return true and set *valid for either mathematical result. */
     bool (*schnorr)(void *, const RsCurve *, RsSpan pk, RsSpan sig, RsSpan msg, bool *valid);
     RsPageReads *pages;
+#ifdef RS_EXTENSIONS
+    bool (*transaction)(void *, unsigned field, uint64_t index, RsSpan *value);
+#endif
 } RsVerifier;
 
 typedef struct {
@@ -194,6 +197,14 @@ static inline void rs_resume(Machine *m, Reader *r, const ReturnFrame *saved)
     r->pos = saved->resume;
 }
 /* END Lean: rs_resume */
+
+typedef enum { INVALID, COMPLETE, SUCCESS_MARKER, WALK_MORE } Outcome;
+
+#ifdef RS_EXTENSIONS
+bool rs_extension_word(Machine *, Reader *, uint64_t *);
+Outcome rs_extension(Machine *, Reader *, uint8_t op, unsigned dst, bool scan);
+Outcome rs_initial_state(Machine *, unsigned dst, uint64_t id, bool scan);
+#endif
 
 bool rs_take(Reader *r, size_t n, RsSpan *out);
 bool rs_byte(Reader *r, uint8_t *out);

@@ -66,6 +66,20 @@ $(BUILD)/bank_allocation_test: bank_allocation_test.c verify.c \
 $(BUILD)/packed_test: packed_test.c packed.h $(HEADERS) $(BUILD)/libregister_script.a | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(LDFLAGS) $< "$(BUILD)/libregister_script.a" -o "$@"
 
+# The extension grammar consumes reserved SUCCESS markers. Keep the
+# library and its public verifier entry points separate from the base.
+EXTENDED = $(CORE) host.c extensions.c sha256.c hash_cells.c
+
+.PHONY: extensions check-extensions
+extensions: $(BUILD)/libregister_extensions.so
+
+$(BUILD)/libregister_extensions.so: $(EXTENDED) $(HEADERS) sha256.h hash_cells.h Makefile | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) -DRS_EXTENSIONS -fPIC -shared $(LDFLAGS) $(EXTENDED) -o "$@"
+
+check-extensions: $(BUILD)/libregister_extensions.so
+	$(PYTHON) -B extension_conformance.py "$<"
+	cd ../demo && $(PYTHON) -B -m unittest test_register_extensions
+
 .PHONY: check-packed
 check-packed: $(BUILD)/packed_test $(CHECK_LIBRARY)
 	"$<"

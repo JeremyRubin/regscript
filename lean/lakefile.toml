@@ -98,6 +98,16 @@ path = "../interpreter/widerepeat.h"
 [[lean_lib]]
 name = "RegScript"
 
+[[input_file]]
+name = "extensionC"
+path = "../interpreter/extensions.c"
+
+[[lean_lib]]
+name = "RegScriptExtensionSource"
+roots = ["RegScript.Extensions.Source"]
+needs = ["verifierC", "scanHeader", "packedHeader", "vmInternalHeader", "vmPublicHeader",
+  "policyHeader", "extensionC"]
+
 [[lean_lib]]
 name = "RegScriptHostStatus"
 roots = ["RegScript.CSource.HostStatus"]
