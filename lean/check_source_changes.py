@@ -14,9 +14,12 @@ ROOT = LEAN.parent
 
 
 def check_coverage():
-    """Every implementation in a release translation unit must be generated."""
+    """Check every generated body and pin the handwritten boundary in pages.c."""
+    pages = ROOT / "interpreter/pages.c"
+    handwritten = {"rs_page_reads_init", "page_span", "rs_page_instruction", "rs_scan_program"}
     units = [ROOT / "interpreter" / f"{name}.c"
              for name in ("verify", "memory", "workspace", "values", "hash", "policy")]
+    units.append(pages)
     units.append(ROOT / "p2mr-program-compression/z16.c")
     covered = set()
     for unit in units:
@@ -38,6 +41,9 @@ def check_coverage():
             source = path.read_bytes()
             region = re.search(rb"/\* BEGIN Lean: " + name.encode() + rb" \*/\n(.*?)\n"
                                rb"/\* END Lean: " + name.encode() + rb" \*/", source, re.S)
+            if path == pages and name in handwritten and not region:
+                handwritten.remove(name)
+                continue
             start = decl["range"]["begin"]
             begin = start.get("expansionLoc", start)["offset"]
             loc = decl["range"]["end"]
@@ -45,6 +51,8 @@ def check_coverage():
             if not region or not region.start(1) <= begin <= end < region.end(1):
                 raise RuntimeError(f"{path}:{name} has no corresponding generated body")
             covered.add((path, name))
+    if handwritten:
+        raise RuntimeError(f"Expected handwritten definitions in pages.c: {sorted(handwritten)}")
     # Count included definitions once. Both the verifier and the decoder
     # have a function called field. The portable branch is the same
     # floor_log2 definition built with another preprocessor choice.
@@ -947,7 +955,7 @@ theorem marker_eq (k : Nat) :
                 ("capacity, first, count;", "capacity, count, first;", "descriptor_types"))
         check_c(root, env, "BankSource", "interpreter/memory.c",
                 ("age < target->count", "age <= target->count", "op_tree"))
-        check_c(root, env, "CSourceDriver", "interpreter/verify.c",
+        check_c(root, env, "CSourceDriver", "interpreter/scan.h",
                 ("WALK_MORE } Outcome;", "WALK_MORE = 3 } Outcome;", None))
         check_c(root, env, "CSourceVerifierInput", "interpreter/register_script.h",
                 ("RS_MAX_WITNESS = 4000000", "RS_MAX_WITNESS = 4000 * 1000", None))

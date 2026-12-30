@@ -7,19 +7,25 @@ with one cursor array for the entire program. The
 give the commands for rebuilding and independently checking the proofs.
 
 The [generator](GenerateC.lean) writes **124 verifier functions**
-from the six [core translation units](../interpreter/Makefile), including
-helpers in [internal.h](../interpreter/internal.h) and [packed.h](../interpreter/packed.h), and all **31 functions** and
-**seven sequence tables** in [the compact decoder](../p2mr-program-compression/z16.c).
-The committed C builds without Lean. Platform selection, record layouts,
-headers, [page checks](../interpreter/pages.c) and the optional host
-backends remain separate.
+across seven [translation units](../interpreter/Makefile) and their
+local headers, plus **31 functions** and **seven sequence tables** in
+[the compact decoder](../p2mr-program-compression/z16.c).
+The committed C builds without Lean. Platform selection, record layouts
+and the optional host backends remain separate.
+
+In [pages.c](../interpreter/pages.c), Lean generates `rs_page_read` and
+`rs_scan_decoded`. Review the four handwritten functions separately.
+`rs_page_reads_init` builds the page lifetimes, `page_span` checks them,
+`rs_page_instruction` identifies the spans to check and `rs_scan_program`
+sets up the public scan.
 
 Use the [review checklist](#reviewing-a-change) to check three separate claims.
 
 1. **Did we compile the intended source?** `lake exe generate_c --check`
    compares each marked region byte for byte. The [coverage test](check_source_changes.py)
    enumerates Clang function definitions in the release units and checks
-   that each lies inside its own region. This catches an unmarked helper.
+   that each lies inside its own region, except for the four functions
+   above. The test rejects additions to or omissions from that list.
 2. **How did the compiler parse it?** A Lean function predicts a typed
    syntax tree from the program without calling the printer. The kernel
    compares that tree with [Clang's JSON](RegScript/CSourceTree.lean)
