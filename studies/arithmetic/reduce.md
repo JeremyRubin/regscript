@@ -44,6 +44,52 @@ done
 clang -arch x86_64 -O2 -std=c11 -S interpreter/values.c -o build/reduce/sse2.s
 ```
 
+## Plain C experiment
+
+The [alternate kernels](reduce-plain.h) let the compiler specialize
+the two operand forms of L0, L2SQ, LINF, DOT and HAMMING before the
+loop. For L1, a variable-length loop over two byte arrays gave Clang
+`psadbw` with only four input bytes per load. A fixed inner loop over
+16 bytes filled both inputs of the instruction. For a broadcast, one
+16-byte array holds copies of the pivot. Advancing its pointer by zero
+lets both forms share the same loop and the same 0–15 byte tail.
+
+The expression `abs(x[i] - y[i])` works because C promotes both bytes
+to `int` before subtraction. The largest L1 sum is 520 × 255 = 132,600,
+which fits the `uint32_t` accumulator. Both operands are read-only.
+The experiment uses no intrinsics, `restrict`, macros or loop pragmas.
+
+At both `-O2` and `-O3`, Apple Clang 16.0.0, Clang 21.1.8 and MinGW
+GCC 16.1.0 emitted `psadbw` for x86-64 and `vpsadbw` with `-mavx2`
+in `values.c`. All three also vectorized both forms of the other five
+modes. Clang still adds the two partial sums and transfers the result
+to a scalar register every 16 bytes. The release SSE2 loop keeps the
+running sum in a vector. A native x86-64 benchmark is needed to
+compare their costs.
+
+To inspect the experiment and run the packed tests on macOS, build a
+temporary copy of the interpreter sources. The test passed with both
+Clang versions on ARM64 and on x86-64 under Rosetta. GCC was checked
+by inspecting assembly only.
+
+```sh
+d=build/reduce/plain
+mkdir -p "$d"
+cp interpreter/values.c interpreter/packed_test.c "$d/"
+{
+    sed -e '/^#if defined(__aarch64__)/,/^#endif/d' \
+        -e '/BEGIN Lean: byte_distance/,$d' interpreter/packed.h
+    echo '#include "reduce-plain.h"'
+    echo '#endif'
+} > "$d/packed.h"
+clang -arch x86_64 -O3 -std=c11 -Iinterpreter -Istudies/arithmetic \
+    -S "$d/values.c" -o "$d/values.s"
+grep -B2 -A4 psadbw "$d/values.s"
+clang -arch x86_64 -O3 -std=c11 -Iinterpreter -Istudies/arithmetic \
+    "$d/packed_test.c" interpreter/memory.c -o "$d/test"
+"$d/test"
+```
+
 ## Resident verifier timings
 
 The Apple ARM64 [baseline](../pricing/packed-baseline.csv) and
