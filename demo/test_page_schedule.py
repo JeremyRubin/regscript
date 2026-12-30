@@ -8,7 +8,7 @@ from page_schedule import PAGE_BYTES, PagePlan, PageSchedule, fifo_schedule, sch
 from program_alternatives import analyze_for_alternative
 from program_schedule import analyze_schedule, analyze_zstd, explain_stock
 from register_deque import BLOCK_COMPUTE_LIMIT, Routine, batch, call_routine, deque_program
-from register_encoding import branch, constant, program_slice, verify_equal
+from register_encoding import branch, constant, program_slice, trim_all, verify_equal
 from register_validation import RegisterInput, verify_register_transaction
 from register_vm import DEQUE_LEAF_VERSION, PolicyOp, policy_arg, policy_op
 from schedule_report import report as schedule_report
@@ -137,6 +137,16 @@ class ProgramScheduleTests(unittest.TestCase):
         self.assertEqual(match.expiry[1], 1)
         with self.assertRaises(ValueError):
             analyze_schedule(code, match_expiry=match.expiry[:-1])
+
+    def test_extension_before_page_zero_read(self):
+        code = _large(trim_all(0) + program_slice(0, 0, 1))
+        self.assertEqual(analyze_schedule(code).tape, b"\x00")
+        self.assertEqual(analyze_schedule(code, extensions=True).tape, b"\x01")
+        self.assertEqual(explain_stock(code, 64, extensions=True)[0].execution_until, 64)
+        # Calling the entire 64-page routine from page 64 needs all
+        # occupied slots. The offline assembler report must see that call.
+        blocked = _large(trim_all(0) + call_routine(0))
+        self.assertEqual(schedule_report(blocked, "check")["arrival"], 64)
 
     def test_zstd_size_and_capacity_are_independent(self):
         from p2mr_transport import decode_program, execution_schedule

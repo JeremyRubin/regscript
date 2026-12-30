@@ -25,7 +25,7 @@ class Alternative:
     item: bytes = field(repr=False)
 
 
-def _group_routines(program, directory):
+def _group_routines(program, directory, extensions):
     """Pack bodies in last static call order with unused bodies first."""
     spans = directory.routines
     if len(set(spans)) != len(spans):
@@ -42,7 +42,7 @@ def _group_routines(program, directory):
             # With zero arity the ID ends every parsed call record.
             last[program[pos - 1]] = pos
 
-    scan_program(program, event=record)
+    scan_program(program, event=record, extensions=extensions)
     order = sorted(range(len(spans)), key=last.__getitem__)
     if not movable or order == list(range(len(spans))):
         return None
@@ -54,7 +54,7 @@ def _group_routines(program, directory):
         if kind == "call":
             main[pos - 1 - directory.main_start] = new_id[program[pos - 1]]
 
-    scan_program(program, event=retarget)
+    scan_program(program, event=retarget, extensions=extensions)
     bodies = []
     for old in order:
         start, end = spans[old]
@@ -63,7 +63,7 @@ def _group_routines(program, directory):
     return deque_program(directory.regions, main, routines=bodies, contribution=directory.contribution)
 
 
-def _split_pairs(program, older):
+def _split_pairs(program, older, extensions):
     """Remove late batch terminator reads without moving subsequent code."""
     trial = bytearray(program)
     previous = first = None
@@ -84,7 +84,7 @@ def _split_pairs(program, older):
             left, right = min(left, pos - 3), pos + 1
         previous = pos
 
-    scan_program(program, event=visit)
+    scan_program(program, event=visit, extensions=extensions)
     if not right:
         return None
 
@@ -99,11 +99,11 @@ def _split_pairs(program, older):
             if offset < right and left < offset + length * (256 if indexed else 1):
                 overlaps = True
 
-    scan_program(program, event=check)
+    scan_program(program, event=check, extensions=extensions)
     return None if overlaps else bytes(trial)
 
 
-def alternatives(result: ScheduleResult) -> Iterator[Alternative]:
+def alternatives(result: ScheduleResult, *, extensions=False) -> Iterator[Alternative]:
     """Try same-leaf encodings and two size-preserving layout changes.
 
     Each suggestion is shorter than raw and has a universal tape. The
@@ -113,18 +113,18 @@ def alternatives(result: ScheduleResult) -> Iterator[Alternative]:
     if len(program) <= WHOLE_LIMIT:
         return
     try:
-        directory, _, marker = scan_program(program)
+        directory, _, marker = scan_program(program, extensions=extensions)
     except ScriptFailure:
         return
     if marker:
         return
 
     if result.scope == "execution and matches" and result.answer != "yes":
-        execution = analyze_schedule(program)
+        execution = analyze_schedule(program, extensions=extensions)
         if execution.answer == "yes":
             # A short copy can pin an entire page. Zstd's minMatch is a
             # search hint, so check the actual matches and tape again.
-            tuned = analyze_zstd(program, min_match=6)
+            tuned = analyze_zstd(program, min_match=6, extensions=extensions)
             if tuned.item is not None:
                 yield Alternative("min6", "Set Zstd minMatch to 6", tuned.schedule, tuned.item)
 
@@ -137,21 +137,21 @@ def alternatives(result: ScheduleResult) -> Iterator[Alternative]:
     if not directory.routines or any(directory.arities):
         return
     for method, change, build in (
-        ("split", "Split two-record batches", lambda: _split_pairs(program, set(result.older))),
-        ("group", "Group independent routines by last call", lambda: _group_routines(program, directory)),
+        ("split", "Split two-record batches", lambda: _split_pairs(program, set(result.older), extensions)),
+        ("group", "Group independent routines by last call", lambda: _group_routines(program, directory, extensions)),
     ):
         trial = build()
         if trial is None or trial == program:
             continue
         assert len(trial) == len(program)
-        _, _, success_marker = scan_program(trial)
+        _, _, success_marker = scan_program(trial, extensions=extensions)
         if success_marker:
             continue
-        candidate = analyze_zstd(trial)
+        candidate = analyze_zstd(trial, extensions=extensions)
         if candidate.item is not None:
             yield Alternative(method, change, candidate.schedule, candidate.item)
 
 
-def analyze_for_alternative(result: ScheduleResult) -> Alternative | None:
+def analyze_for_alternative(result: ScheduleResult, *, extensions=False) -> Alternative | None:
     """Prefer a same-leaf encoding. None means the bounded search found no candidate."""
-    return next(alternatives(result), None)
+    return next(alternatives(result, extensions=extensions), None)

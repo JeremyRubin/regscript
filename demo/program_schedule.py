@@ -306,7 +306,8 @@ class ZstdResult:
     item: bytes | None
 
 
-def analyze_zstd(program: bytes, *, examples: tuple[RegisterInput, ...] = (), min_match: int = 0) -> ZstdResult:
+def analyze_zstd(program: bytes, *, examples: tuple[RegisterInput, ...] = (), min_match: int = 0,
+                 extensions=False) -> ZstdResult:
     """Try one stock encoding. Offer an item only if shorter and universally scheduled.
 
     The encoded size includes the selector, prefix, tape and blocks. If no
@@ -319,8 +320,8 @@ def analyze_zstd(program: bytes, *, examples: tuple[RegisterInput, ...] = (), mi
     matches = PagePlan(len(program))
     body = compact_zstd.encode(program, matches, min_match=min_match)
     if body is None:
-        return ZstdResult(analyze_schedule(program, examples=examples), None, None)
-    result = analyze_schedule(program, match_expiry=matches.expiry, examples=examples)
+        return ZstdResult(analyze_schedule(program, examples=examples, extensions=extensions), None, None)
+    result = analyze_schedule(program, match_expiry=matches.expiry, examples=examples, extensions=extensions)
     size = len(ZSTD) + len(body)
     if result.tape is None or size >= len(program):
         return ZstdResult(result, size, None)
@@ -335,7 +336,7 @@ class PageUse:
     match_until: int | None
 
 
-def explain_stock(program: bytes, arrival: int) -> list[PageUse]:
+def explain_stock(program: bytes, arrival: int, *, extensions=False) -> list[PageUse]:
     """Explain the static upper bound at one arrival, including stock matches.
 
     Each execution location is one possible reason to keep the page.
@@ -349,7 +350,7 @@ def explain_stock(program: bytes, arrival: int) -> list[PageUse]:
     if compact_zstd.encode(program, matches) is None:
         matches = PagePlan(len(program))
     analysis = _Analysis(explain=True)
-    uses = analysis.uses(program)
+    uses = analysis.uses(program, extensions=extensions)
     report = []
     for page in range(arrival):
         execution = uses.get(page, page)

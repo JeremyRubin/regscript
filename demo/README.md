@@ -260,7 +260,10 @@ Use `extensions=True` in [`execute_register`](register_vm.py),
 to run [the additional instructions](../register-script-introspection.md).
 The base grammar treats their headers as structural `SUCCESS` markers.
 A passing base spend therefore provides no evidence that an extension
-check ran.
+check ran. Pass the same flag to `analyze_schedule`, `analyze_zstd`,
+`explain_stock` and `analyze_for_alternative` when planning a program
+that uses these instructions. The offline `schedule.mjs` command uses
+the extended grammar to match its assembler.
 
 The transaction entry point authenticates each RegScript input before
 execution, including the decoded program for a compressed witness. Both
