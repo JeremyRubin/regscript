@@ -115,16 +115,25 @@ siblings may authorize different actions under different parents.
 ### LOADPATH
 
 `LOADPATH bank input` takes a declared region and an unsigned word
-source for the input index. Require an empty, fixed-width `u256` bank
-with room for all `d` siblings, where `0 ≤ d ≤ 128`. Check eligibility,
-shape, capacity and funding before writing. An empty bank may have
-a nonzero ring offset from earlier use. Set its start to slot zero,
-copy the `32 × d` sibling bytes in leaf-to-root order and make exactly
-`d` entries live. Leave cursor ages unchanged. An empty path needs
-no copy. Every nonempty path fits in one contiguous copy.
+source for the input index. Require a fixed-width `u256` bank with
+capacity **at least 128**, even for a path of depth zero. Check the
+selected input, bank shape, capacity and funding before writing.
 
-`EMPTY u256 m0[128];` reserves 4,096 bytes of slot storage, enough
-for every depth. A smaller bank restricts the accepted depth.
+Replace the entire live range, even if the bank is full or a previous
+fold left siblings behind. For depth `d` (0 through 128), start at
+slot zero and copy the `32 × d` sibling bytes in leaf-to-root order
+in one contiguous copy. Make exactly `d` entries live and leave
+cursor ages unchanged. A depth-zero load empties the bank without
+copying any bytes.
+
+Reducing the live count makes trailing slots inaccessible without
+clearing their contents. Growing the live range requires writing
+each new entry before making it readable. The path copy supplies all
+those bytes. No separate clearing pass is needed.
+
+`EMPTY u256 m0[128];` reserves the minimum 4,096 bytes. Larger banks
+retain their capacity for scratch use. A subsequent load discards
+any scratch entries along with the previous path.
 `COUNT r1 m0;` immediately after loading gives the depth as a word.
 The proposed load price is `1 + U(32 × d)` ticks including dispatch.
 
@@ -311,9 +320,10 @@ open.
 
 [TapPath.lean](lean/RegScript/Extensions/TapPath.lean) models the
 authenticated host data as a leaf and up to 128 siblings. It checks
-the copy bound, stable positions and agreement of split folds with
-the host Merkle root. Fixtures cover empty and full paths, capacity,
-funding and subtree replacement. The model assumes the host has
+replacement of the live range, the copy bound, stable positions and
+agreement of split folds with the host Merkle root. Fixtures cover
+empty and full paths, oversized and undersized banks, funding and
+subtree replacement. The model assumes the host has
 authenticated the selected path. Native copying and witness
 authentication across inputs remain integration work.
 

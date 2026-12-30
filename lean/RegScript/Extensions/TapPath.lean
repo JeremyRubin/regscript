@@ -13,15 +13,30 @@ open ReleaseMachine
 private def fixed32 (b : Bank) : Bool :=
   !b.shape.isVariable && b.shape.width == 32
 
-/-- Rebase the empty ring at slot zero. Its logical list then matches
-the order of the contiguous sibling bytes in the control block. -/
+/-- Replace the live range starting at slot zero. Requiring room for
+every permitted depth makes capacity independent of the selected path. -/
 def loadPath (ctx : TxGet.Context) (id input : Nat) : Op Unit := do
   let p ← liftM (ctx.path input)
   let b ← bank id
-  guard (fixed32 b ∧ b.values.isEmpty ∧ p.siblings.length ≤ b.shape.capacity)
+  guard (fixed32 b ∧ 128 ≤ b.shape.capacity)
   debit (1 + VM.units (32 * p.siblings.length))
   modify fun s => {s with dispatched := s.dispatched + 1}
   setBank id {b with values := p.siblings}
+
+/-- Loading depends only on the bank shape, even after a partial fold. -/
+theorem load_replaces {ctx : TxGet.Context} {id input : Nat} {s : State}
+    {p : TxGet.AuthenticatedPath} {b : Bank}
+    (selected : ctx.path input = some p) (target : s.banks[id]? = some b)
+    (shape : fixed32 b ∧ 128 ≤ b.shape.capacity)
+    (funded : 1 + VM.units (32 * p.siblings.length) ≤ s.remaining) :
+    loadPath ctx id input s = some ((), {s with
+      banks := s.banks.set id {b with values := p.siblings}
+      remaining := s.remaining - (1 + VM.units (32 * p.siblings.length))
+      dispatched := s.dispatched + 1}) := by
+  simp [loadPath, bank, debit, setBank, selected, target, shape, funded,
+    bind, StateT.bind, liftM, monadLift, MonadLift.monadLift, StateT.lift,
+    pure, guard, StateT.pure]
+  rfl
 
 def parent (a b : Bytes) :=
   Host.tagged Hash.sha256 "TapBranch" (if a < b then a ++ b else b ++ a)
@@ -97,6 +112,9 @@ private def context (p : TxGet.AuthenticatedPath) : TxGet.Context :=
 
 private def empty : Bank := ⟨⟨32, 128, false⟩, []⟩
 
+private def scratch : Bank := ⟨⟨32, 256, false⟩, List.replicate 256 (List.replicate 32 0)⟩
+private def noSiblings : TxGet.AuthenticatedPath := ⟨path.leaf, [], by simp, by decide⟩
+
 private def load (p : TxGet.AuthenticatedPath) (ticks : Nat) (b : Bank := empty)
     (input : Nat := 0) : Option State := do
   let (_, s) ← loadPath (context p) 0 input {banks := [b], remaining := ticks}
@@ -108,11 +126,13 @@ private def load (p : TxGet.AuthenticatedPath) (ticks : Nat) (b : Bank := empty)
 #guard (load path 8).isNone
 #guard (load path 9 empty 1).isNone
 #guard (load path 9 empty 2).isNone
-#guard (load path 9 {empty with values := [List.replicate 32 0]}).isNone
-#guard (load path 9 ⟨⟨32, 1, false⟩, []⟩).isNone
+#guard (load path 9 scratch).bind (fun s => s.banks[0]?) ==
+  some {scratch with values := path.siblings}
+#guard (load noSiblings 1 {empty with values := path.siblings}).bind (fun s => s.banks[0]?) ==
+  some empty
+#guard (load noSiblings 1 ⟨⟨32, 127, false⟩, []⟩).isNone
 #guard (load path 9 ⟨⟨32, 128, true⟩, []⟩).isNone
 #guard (load path 9 ⟨⟨16, 128, false⟩, []⟩).isNone
-#guard (load ⟨path.leaf, [], by simp, by decide⟩ 1).isSome
 #guard (load ⟨path.leaf, List.replicate 128 (List.replicate 32 0), by simp, by simp⟩ 513).isSome
 
 private def split (ticks k : Nat) (replacement : Option Bytes := none) :

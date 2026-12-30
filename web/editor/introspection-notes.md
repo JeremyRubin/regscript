@@ -194,8 +194,9 @@ the transaction fee in this one-input, one-output design.
 
 These estimates use the original single-sibling accessor. The
 [bank-based draft](../../register-script-introspection.md#loadpath)
-loads the whole path into an empty `u256` region and uses a dynamic
-fold count. Its encoding and byte estimates remain open.
+replaces the contents of a `u256` region of at least 128 slots with
+the whole path and uses a dynamic fold count. Its encoding and byte
+estimates remain open.
 
 In the earlier flat CTV sketch, a 35-byte `CONST` supplies the recovery
 leaf hash. A 94-byte block sorts the replacement and recovery hashes
