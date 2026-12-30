@@ -108,6 +108,12 @@ example have different balances.
 
 ## Reusing the authenticated P2MR path
 
+The [current extension draft](../../register-script-introspection.md#authenticated-script-paths)
+loads all siblings with `LOADPATH` and consumes them from the front
+with `PATH TAPBRANCH`. A partial fold leaves the suffix available
+for a replacement subtree. The estimates below describe an earlier
+design with individual sibling reads.
+
 The depth-one trigger can read its recovery sibling from the control
 block with a hypothetical `GETP2MRPATH`. It then hashes the replacement
 leaf with that sibling using P2MR's sorted `TapBranch` rule. Today's

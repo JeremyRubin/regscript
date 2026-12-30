@@ -72,5 +72,6 @@ if __name__ == "__main__":
     targets = audit(ROOT)
     if args.build:
         subprocess.run(["lake", "build", *targets, "RegScript.TimedHashlock",
-                        "RegScript.Extensions.TxGet", "RegScript.Extensions.StreamingSha"],
+                        "RegScript.Extensions.TxGet", "RegScript.Extensions.TapPath",
+                        "RegScript.Extensions.StreamingSha"],
                        cwd=ROOT, check=True)

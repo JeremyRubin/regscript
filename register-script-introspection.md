@@ -27,7 +27,8 @@ ticks. [Work accounting](register-script.md#work-accounting)
 `TXGET dst field [index]` reads the transaction being validated,
 the previous outputs it spends, the current input index and the
 presence of its annex. The current index selects an existing input.
-The operation cannot read any other input's witness. The selected
+A selected leaf hash is available after script-path authentication.
+`TXGET` cannot read another input's witness arguments. The selected
 field determines whether the index is present.
 
 | Field | Index | Result |
@@ -38,6 +39,7 @@ field determines whether the index is present.
 | `HAS_ANNEX` | None | One byte, `01` if present, `00` otherwise |
 | `INPUT_PREVOUT` | Input | 32-byte transaction ID in wire order followed by the four-byte little-endian output index |
 | `INPUT_SEQUENCE` | Input | Four-byte little-endian sequence |
+| `INPUT_LEAFHASH` | Input | The selected 32-byte [TapLeaf hash](#authenticated-script-paths) |
 | `INPUT_AMOUNT`, `INPUT_SCRIPT` | Input | Amount or scriptPubKey of the spent output |
 | `OUTPUT_AMOUNT`, `OUTPUT_SCRIPT` | Output | Amount or scriptPubKey of the new output |
 
@@ -76,6 +78,104 @@ For a 34-byte script the two reads cost eight ticks together. The two
 comparisons cost another eight ticks. The fragment leaves every other
 output unconstrained. A single-input vault can also check `INPUT_COUNT`
 against `01000000`. Otherwise two inputs could count the same payout.
+
+## Authenticated script paths
+
+`TXGET r0 INPUT_LEAFHASH b0;` reads input zero's selected leaf hash.
+`LOADPATH m0 b0;` loads its entire sibling path into a memory bank.
+Both use the same host-authenticated selection. The input index can
+refer to the executing input or another input in the transaction.
+
+After annex removal and commitment verification, the host exposes
+the following data for each eligible input.
+
+* For [P2MR](https://bips.dev/360/), use the TapLeaf hash of the
+  authenticated program and the sibling bytes following the control
+  byte. Apply the [raw-first rule](p2mr-program-compression.md) before
+  choosing the program.
+* For a [Taproot script-path spend](https://bips.dev/341/), use the
+  selected TapLeaf hash and the siblings after the control byte and
+  32-byte internal key. The fold ends at the script tree root. Checking
+  the output key also requires the Taproot tweak.
+
+An out-of-range index or an input without an authenticated script path
+fails either operation. This includes Taproot key-path spends. A valid
+depth-zero path has a leaf and no siblings. Retain the leaf hash and a
+borrowed span of sibling bytes so repeated reads never rehash programs
+or walk the tree.
+
+Selection alone says nothing about which branch ran inside the selected
+script. Each input must still pass its own spending rules. In particular,
+two scripts can require each other's presence without requiring a
+signature. A delegation policy must establish an independent source of
+authority and bind the relevant subtree. A leaf that depends on its
+siblings may authorize different actions under different parents.
+[Scoped authorization and export rules](scoped-authorization-delegation.md#export-scope)
+
+### LOADPATH
+
+`LOADPATH bank input` takes a declared region and an unsigned word
+source for the input index. Require an empty, fixed-width `u256` bank
+with room for all `d` siblings, where `0 ≤ d ≤ 128`. Check eligibility,
+shape, capacity and funding before writing. An empty bank may have
+a nonzero ring offset from earlier use. Set its start to slot zero,
+copy the `32 × d` sibling bytes in leaf-to-root order and make exactly
+`d` entries live. Leave cursor ages unchanged. An empty path needs
+no copy. Every nonempty path fits in one contiguous copy.
+
+`EMPTY u256 m0[128];` reserves 4,096 bytes of slot storage, enough
+for every depth. A smaller bank restricts the accepted depth.
+`COUNT r1 m0;` immediately after loading gives the depth as a word.
+The proposed load price is `1 + U(32 × d)` ticks including dispatch.
+
+### PATH TAPBRANCH
+
+`PATH TAPBRANCH dst node bank count` takes a register destination,
+a 32-byte scalar node, a fixed-width `u256` bank and an unsigned word
+count. Read both sources before changing the bank. Require the count
+`k` to be at most 128 and at most the live count. Debit before hashing.
+Consume the oldest `k` entries in order. For each sibling, put the
+lexicographically smaller 32-byte value first and compute the
+`TapBranch` tagged hash of the pair. Write the final node to `dst`.
+A zero count copies the starting node and consumes nothing.
+
+The fold can use any bank of this shape, including one populated by
+the script. Only `LOADPATH` obtains data from a transaction. The
+existing [addressed PATH](register-script.md#op-path) keeps its
+witness source, index ordering, static depth and encoding.
+
+For a path of depth `d` followed only by front consumption, original
+level `j` stays at physical slot `j`, byte offset `32 × j`. Its
+ordinary `BREAD` age stays `d − 1 − j` until consumed. After folding
+`k` levels, the next sibling is the front entry at original level
+`k`. If the bank is exhausted, no slots remain readable.
+
+For sizing, use the existing `PATH` work formula with a 128-byte
+logical parent preimage (two copies of the tag digest and two children)
+and no initial leaf hash. This costs `2 + U(2 + k) + 4 × k` ticks
+including dispatch. A precomputed tag state can save one compression
+per level. Both path prices await native measurements.
+
+### Replacing an authenticated subtree
+
+Declare `EMPTY u256 m0[128];` before main. Suppose `r1` holds the
+number of levels up to the target, `r2` the expected subtree root
+and `r5` its replacement. The comparison after the first fold
+checks that the selected path passes through the target. The second
+fold reuses the remaining siblings.
+
+```text
+TXGET r0 INPUT_LEAFHASH b0;
+LOADPATH m0 b0;
+PATH TAPBRANCH r3 r0 m0 r1;
+VERIFY_EQUAL r3 r2;
+COUNT r4 m0;
+PATH TAPBRANCH r3 r5 m0 r4;
+```
+
+For P2MR, `r3` now holds the proposed new root. A covenant must still
+check the output script and value. Neither fold requires a loop in the
+program or space for a second path.
 
 ## Streaming SHA-256
 
@@ -209,6 +309,14 @@ The model specifies field values on a validated transaction. Host
 indexing performance and integration with the bytecode scanner remain
 open.
 
+[TapPath.lean](lean/RegScript/Extensions/TapPath.lean) models the
+authenticated host data as a leaf and up to 128 siblings. It checks
+the copy bound, stable positions and agreement of split folds with
+the host Merkle root. Fixtures cover empty and full paths, capacity,
+funding and subtree replacement. The model assumes the host has
+authenticated the selected path. Native copying and witness
+authentication across inputs remain integration work.
+
 [StreamingSha.lean](lean/RegScript/Extensions/StreamingSha.lean)
 proves the state size and encoding round trip, agreement across
 arbitrary splits, padding costs and agreement with the existing
@@ -221,5 +329,5 @@ assignment, scanning and native integration remain open.
 
 ```sh
 cd lean
-lake build RegScript.Extensions.TxGet RegScript.Extensions.StreamingSha
+lake build RegScript.Extensions.TxGet RegScript.Extensions.TapPath RegScript.Extensions.StreamingSha
 ```

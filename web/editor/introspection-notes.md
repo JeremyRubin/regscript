@@ -192,6 +192,11 @@ the transaction fee in this one-input, one-output design.
 
 ### Sizing the P2MR path operations
 
+These estimates use the original single-sibling accessor. The
+[bank-based draft](../../register-script-introspection.md#loadpath)
+loads the whole path into an empty `u256` region and uses a dynamic
+fold count. Its encoding and byte estimates remain open.
+
 In the earlier flat CTV sketch, a 35-byte `CONST` supplies the recovery
 leaf hash. A 94-byte block sorts the replacement and recovery hashes
 using `SLICE` and `LT`, then hashes them with the `TapBranch`
@@ -266,6 +271,10 @@ read three program bytes and an indexed read four.
 | Current input | `INPUT_INDEX`, `HAS_ANNEX` | Four-byte little-endian index or one byte `00`/`01` |
 | Indexed input | `INPUT_PREVOUT`, `INPUT_SEQUENCE`, `INPUT_AMOUNT`, `INPUT_SCRIPT` | Wire outpoint, four-byte sequence, eight-byte amount, or raw spent scriptPubKey |
 | Indexed output | `OUTPUT_AMOUNT`, `OUTPUT_SCRIPT` | Eight-byte little-endian amount or raw scriptPubKey |
+
+The [selected leaf hash](../../register-script-introspection.md#authenticated-script-paths)
+is also available in the newer draft. The estimates here use the
+selectors above.
 
 Indexed reads take a nonnegative word and fail if it is out of
 bounds. An amount uses Bitcoin's eight-byte little-endian encoding. A
