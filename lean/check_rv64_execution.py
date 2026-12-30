@@ -1,9 +1,10 @@
-"""Cross-check the committed RV64 helper images with Unicorn 2.1.4."""
+"""Cross-check the committed RV64 images with Unicorn 2.1.4."""
 
+import re
 from itertools import product
 from pathlib import Path
 from random import Random
-from struct import pack
+from struct import pack, unpack
 
 from unicorn import (Uc, UC_ARCH_RISCV, UC_MODE_RISCV64, UC_HOOK_CODE,
                       UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE, UC_MEM_READ,
@@ -1262,15 +1263,132 @@ def check_prices():
     execute("declaredChainWork", 26, prices(chains, declared_chain), rng)
 
 
-def check_memory():
-    """Run the memory library at its linked addresses with no call hooks."""
+def memory_image():
     root = Path(__file__).parent / "sail/Libc"
     words = (root / "Words.lean").read_text().split("def words : List Nat := [")[1].split("]")[0]
-    code = b"".join(pack("<I", int(x, 16)) for x in words.split(","))
+    return b"".join(pack("<I", int(x, 16)) for x in words.split(","))
+
+
+def check_verifier():
+    """Call both verifier kernels with the linked memory routines and a mock host."""
+    source = (Path(__file__).parent / "RegScript/RV/Verifier/Image.lean").read_text()
+    addresses = {name: int(addr, 16) for name, addr in
+                 re.findall(r"^def (\w+) : Nat := (0x[0-9a-f]+)$", source, re.M)}
+    arrays = {name: [int(n, 16) for n in values.split(",")] for name, values in
+              re.findall(r"^def (\w+) : List Nat := \[([^\]]+)\]", source, re.M)}
+    blocks = source.split("def blocks : List (List Nat) := [")[1].split("]")[0].split(",")
+    text = b"".join(pack("<I", w) for name in blocks for w in arrays[name.strip()])
+    vm = Uc(UC_ARCH_RISCV, UC_MODE_RISCV64)
+    vm.mem_map(CODE, 0x10000)
+    vm.mem_write(CODE, text)
+    vm.mem_write(addresses["dataAddress"], bytes(arrays["rodata"]))
+    vm.mem_protect(CODE, 0x10000, UC_PROT_READ | UC_PROT_EXEC)
+    vm.mem_map(0x40000, 0x1000)
+    vm.mem_write(0x40000, memory_image())
+    vm.mem_map(RECORD, 0x3000)
+    workspace, stack = 0x50000, 0x100000
+    vm.mem_map(workspace, stack-workspace)
+    auth, schnorr, done = 0x40200, 0x40204, 0x40208
+    host, items, ticks = RECORD, RECORD+128, RECORD+256
+
+    def set_host(pages=0):
+        vm.mem_write(host, pack("<QIII4x7Q", 0, 2, 0, 0, auth, 0, 0, 0, 0, schnorr, pages))
+
+    set_host()
+    vm.mem_write(DATA, b"\xdb")
+    calls = []
+
+    def service(cpu, pc, size, data):
+        if pc == addresses["malloc"]:
+            assert cpu.reg_read(UC_RISCV_REG_A0) < stack - workspace - 0x20000
+            cpu.reg_write(UC_RISCV_REG_A0, workspace)
+        elif pc == addresses["free"]:
+            assert cpu.reg_read(UC_RISCV_REG_A0) == 0
+        elif pc == auth:
+            cpu.reg_write(UC_RISCV_REG_A0, 1)
+        else:
+            calls.append(pc)
+            if verdict is not None:
+                # After the curve and three spans, the result pointer is on the stack.
+                ptr = int.from_bytes(cpu.mem_read(cpu.reg_read(UC_RISCV_REG_SP), 8), "little")
+                cpu.mem_write(ptr, bytes([verdict]))
+            cpu.reg_write(UC_RISCV_REG_A0, int(verdict is not None))
+
+    for pc in (addresses["malloc"], addresses["free"], auth, schnorr):
+        vm.mem_write(pc, pack("<I", 0x00008067))
+        vm.hook_add(UC_HOOK_CODE, service, begin=pc, end=pc)
+    vm.mem_protect(0x40000, 0x1000, UC_PROT_READ | UC_PROT_EXEC)
+
+    def invoke(name, *args):
+        vm.reg_write(UC_RISCV_REG_SP, stack)
+        vm.reg_write(UC_RISCV_REG_RA, done)
+        for i, arg in enumerate(args):
+            vm.reg_write(UC_RISCV_REG_A0+i, arg)
+        before = [vm.reg_read(reg) for reg in PRESERVED if reg != UC_RISCV_REG_RA]
+        vm.emu_start(addresses[name], done, count=2_000_000)
+        assert vm.reg_read(UC_RISCV_REG_PC) == done
+        assert [vm.reg_read(reg) for reg in PRESERVED if reg != UC_RISCV_REG_RA] == before
+        return vm.reg_read(UC_RISCV_REG_A0)
+
+    assert invoke("rs_workspace_create_memory", 1000) == workspace
+
+    # LOADCURVE secp256k1, optional big-endian claim in r0, and zero-filled operands.
+    def signature(selector, register=b""):
+        return bytes.fromhex("00550000") + register + bytes([0xb0+selector, 0x24, 0x2c, 0x2e, 0x2c])
+
+    args = (workspace, host, items, 3)
+    for program, verdict, valid in [
+        (b"\x00\x5a", None, True), (b"\x00\x5b", None, True),
+        (signature(14), False, True), (signature(14), None, False),
+        (signature(15), False, False), (signature(15), True, True),
+        (signature(0, b"\x20\x08" + pack(">Q", 1)), True, True),
+        (signature(0, b"\x20\x08" + pack(">Q", 2)), True, False),
+        (signature(0, b"\x20\x01\x01"), True, False),
+    ]:
+        vm.mem_write(DATA+1, program)
+        vm.mem_write(items, pack("<6Q", 0, 0, DATA+1, len(program), DATA, 1))
+        budget = 4 * (164 + 5 + len(program))
+        calls.clear()
+        assert invoke("rs_verify", *args, OUT) == valid
+        receipt = vm.mem_read(OUT, 20)
+        vm.mem_write(ticks, pack("<I", budget))
+        assert invoke("rs_verify_pooled", *args, len(program), ticks, OUT) == valid
+        assert vm.mem_read(OUT, 20) == receipt
+        assert vm.mem_read(ticks, 4) == receipt[4:8]
+        assert calls == ([] if len(program) == 2 else [schnorr, schnorr])
+        if valid:
+            assert sum(unpack("<II", receipt[:8])) == budget
+        else:
+            assert receipt == bytes(20)
+
+    # The first routine writes an empty constant. An unused second body
+    # puts MAIN's call on page 64. The kernel receives decoded spans and
+    # the host's expiry table. Only a live page zero can supply the callee.
+    pages, decoded = stack, stack + 0x1000
+    vm.mem_map(pages, 0x22000)
+    set_host(pages)
+    full = bytes.fromhex("21fdfc01") + bytes(508)
+    tail = bytes.fromhex("21fdf501") + bytes(501)
+    program = bytes.fromhex("102090ff7f2000") + 255 * full + tail + b"\x5c\x00"
+    assert len(program) == 64 * 2048 + 2
+    vm.mem_write(decoded, program)
+    vm.mem_write(items, pack("<6Q", 0, 0, decoded, len(program), DATA, 1))
+    for evicted in (0, 1):
+        end = [64] * 65
+        end[evicted] = 63
+        vm.mem_write(pages, pack("<65H", *end))
+        vm.mem_write(pages + 2 * ((4_000_000 + 2047) // 2048), bytes(2))
+        vm.mem_write(ticks, pack("<I", 18000))
+        assert invoke("rs_verify_pooled", *args, 9000, ticks, OUT) == (evicted != 0)
+    print("Linked verifier entries matched marker, Schnorr and page lifetime decisions.")
+
+
+def check_memory():
+    """Run the memory library at its linked addresses with no call hooks."""
     vm = Uc(UC_ARCH_RISCV, UC_MODE_RISCV64)
     vm.mem_map(CODE, 0x2000)
     vm.mem_map(0x40000, 0x1000)
-    vm.mem_write(0x40000, code)
+    vm.mem_write(0x40000, memory_image())
     vm.mem_protect(0x40000, 0x1000, UC_PROT_READ | UC_PROT_EXEC)
     vm.mem_map(DATA, 0x1000)
     rng = Random(490)
@@ -1313,6 +1431,7 @@ def check_memory():
 
 if __name__ == "__main__":
     check_memory()
+    check_verifier()
     execute("slot", 20, slots, Random(1923))
     execute("uleb", 54, uleb, Random(128))
     execute("rsByte", 12, rs_byte, Random(12))

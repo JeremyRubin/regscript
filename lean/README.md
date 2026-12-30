@@ -1371,7 +1371,12 @@ and [prove agreement with the corresponding model](PROOF_TRUST.md#linked-rv64-he
 
 For an independent execution check, run
 `python3 -B check_rv64_execution.py` with `unicorn==2.1.4` installed.
-The tests exercise every linked helper. They also run the four memory
+The tests run both verifier entries through return with mock services.
+They compare the verdict and full receipt for retired headers, completed
+Schnorr checks and callback failure. On the funded path, the same call
+from page 64 to a routine on page zero succeeds or fails depending on
+the supplied page lifetimes. The test starts after decompression.
+The tests also exercise every linked helper and run the four memory
 entries directly, including overlapping moves, zero-length calls and a
 comparison that first differs at the last byte. The fixed-path checks compare
 ordered memory accesses and preserved registers and require a case
