@@ -221,6 +221,19 @@ class TransactionTests(unittest.TestCase):
             verify(other_inputs={1: external})
         verify(other_inputs={1: replace(external, leaf_hash=leaf, siblings=sibling)})
 
+    def test_missing_outputs_and_inconsistent_current_path(self):
+        code = deque_program([], txget(0, TxField.OUTPUT_COUNT))
+        tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION)
+        execute = partial(execute_register, code, [b""], tx.control_block, extensions=True)
+        with self.assertRaisesRegex(RuntimeError, "host omitted transaction outputs"):
+            execute(sighash_context=replace(tx.context, outputs=None))
+
+        wrong = TxInput.selected(tx.context, bytes(32), tx.control_block)
+        with self.assertRaisesRegex(RuntimeError, "disagrees with authenticated spend"):
+            execute(sighash_context=tx.context, tx_inputs=(wrong,))
+        with self.assertRaisesRegex(ValueError, "invalid authenticated path"):
+            replace(wrong, siblings=bytes(4096 + 32))
+
     def test_indices_sizes_and_markers(self):
         for body in (loadpath(0, 0x10), txget(0, TxField.INPUT_SCRIPT, 0x10)):
             self.assertTrue(scan_program(deque_program([], body))[2])

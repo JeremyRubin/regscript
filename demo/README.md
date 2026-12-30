@@ -246,12 +246,37 @@ page afterwards exhausts all 64 slots.
 The example starts with 32 zero bytes and computes
 `state = SHA256(state || chunk)` each time. Choose this construction
 only when the protocol calls for that commitment. [`HASH`](../register-script.md#op-hash)
-finalizes each input of up to 1,024 bytes. To reproduce SHA256 of a
-long concatenation, a script would need to carry the internal SHA256
-state across blocks and apply final padding once. The scheduling rule
-works with either computation.
+finalizes each input of up to 1,024 bytes. The optional
+[`SHA256STREAM`](../register-script-introspection.md#streaming-sha-256)
+carries state across chunks and applies padding once for the SHA256
+of their concatenation. The scheduling rule works with either computation.
 
 [Machine-checked bounds and trace assumptions](../lean/README.md#when-a-shared-tape-is-guaranteed)
+
+## Running the proposed packed extensions
+
+Use `extensions=True` in [`execute_register`](register_vm.py),
+`scan_program` or [`verify_register_transaction`](register_validation.py)
+to run [the additional instructions](../register-script-introspection.md).
+The base grammar treats their headers as structural `SUCCESS` markers.
+A passing base spend therefore provides no evidence that an extension
+check ran.
+
+The transaction entry point authenticates each RegScript input before
+execution, including the decoded program for a compressed witness. Both
+`LOADPATH` and `TXGET INPUT_LEAFHASH` use that selection. For an input
+validated separately, pass `other_inputs` keyed by input index with
+[`TxInput` records](register_auth.py). The host supplies only previously
+authenticated paths. Omit the leaf hash for key-path spends.
+
+For output reads the host supplies `SighashContext.outputs` as a tuple
+of `(amount, scriptPubKey)` pairs from the transaction used for sighash.
+The [single-input fixture](fips205_spend.py) populates this field.
+A missing host record raises `RuntimeError`. An out-of-range script
+index or an ineligible path raises `ScriptFailure`.
+
+Run the [extension examples](test_register_extensions.py) with
+`python3 -B -m unittest discover -s demo -p test_register_extensions.py`.
 
 ## Tests and interoperability
 
