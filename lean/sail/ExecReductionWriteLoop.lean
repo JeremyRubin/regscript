@@ -15,13 +15,13 @@ variable {domain : Nat → Prop} {s : Cpu} {v w : Registers} {m : RAM}
   {text : List Nat} {pc start fuel n width k : Nat}
 
 private theorem digitStep (code : ReductionWrite (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+596) w m)
+    (hit : Link.AtPC text domain s fuel (start+676) w m)
     (cur : Cursor domain v w pc m width)
-    (dst : w 10 = base v+1568+k) (small : k < 8) (word : w 12 < 2^64) :
-    let a := storeLE m 1 (base v+1568+k) (w 12%256)
+    (dst : w 10 = base v+528+k) (small : k < 8) (word : w 12 < 2^64) :
+    let a := storeLE m 1 (base v+528+k) (w 12%256)
     ∃ u, Cursor domain v u pc a width ∧ u 12 = w 12 >>> 8 ∧ u 14 = w 12 ∧
-      (k ≠ 0 → u 10 = base v+1568+(k-1)) ∧ Link.AtPC text domain s (fuel+5)
-        (if k = 0 then start+601 else start+596) u a := by
+      (k ≠ 0 → u 10 = base v+528+(k-1)) ∧ Link.AtPC text domain s (fuel+5)
+        (if k = 0 then start+681 else start+676) u a := by
   have := cur.stack.fits 2
   have := cur.stack.top
   have eq (op : Alu) : next op w 10 = op.plus (w 10) (2^64-1) ∧
@@ -30,7 +30,7 @@ private theorem digitStep (code : ReductionWrite (loadLinked text 0) start) (ima
     unfold next
     iterate 2 refine Preserved.trans ?_ (.put_reg _ _ _ rfl)
     exact .put_reg _ _ _ rfl
-  have advance : k ≠ 0 → next rv w 10 = base v+1568+(k-1) := by
+  have advance : k ≠ 0 → next rv w 10 = base v+528+(k-1) := by
     rw [(eq rv).1, dst]
     simp only [rv, add]
     omega
@@ -39,10 +39,10 @@ private theorem digitStep (code : ReductionWrite (loadLinked text 0) start) (ima
     simp only [rv, add]
     omega
   refine ⟨next rv w, ⟨⟨cur.toFrame.keep regs (fun i lo hi => store_outside _ _ _ _ _ (by omega)),
-    cur.machine, cur.dest, cur.reader⟩, cur.size, cur.stop⟩, rfl,
+    cur.machine, cur.dest⟩, cur.size, cur.stop⟩, rfl,
     (eq rv).2.trans (Nat.mod_eq_of_lt word), advance, ?_⟩
   apply hit.then_segment image (by decide)
-  rw [code.digit, dst, show rv.plus (base v+1568+k) 0 = base v+1568+k from Nat.mod_eq_of_lt (by omega)]
+  rw [code.digit, dst, show rv.plus (base v+528+k) 0 = base v+528+k from Nat.mod_eq_of_lt (by omega)]
   refine Link.Reaches.store rfl ?_
   by_cases last : k = 0
   · rw [if_neg (fun ne => ne (stop.mpr last)), if_pos last]
@@ -51,14 +51,14 @@ private theorem digitStep (code : ReductionWrite (loadLinked text 0) start) (ima
   exact Link.Reaches.tail _ _ _ _
 
 private theorem digits (code : ReductionWrite (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+596) w m)
+    (hit : Link.AtPC text domain s fuel (start+676) w m)
     (cur : Cursor domain v w pc m width)
-    (dst : w 10 = base v+1568+k) (small : k < width) (bound : width ≤ 8)
+    (dst : w 10 = base v+528+k) (small : k < width) (bound : width ≤ 8)
     (value : w 12 = n >>> (8*(width-1-k))) (valid : n < 2^64) :
     ∃ f u a, Cursor domain v u pc a width ∧ u 14 = n >>> (8*(width-1)) ∧
-      (∀ i, i < base v+1568 ∨ base v+1568+k < i → a i = m i) ∧
-      (∀ j, j ≤ k → readLE a 1 (base v+1568+j) = (n >>> (8*(width-1-j)))%256) ∧
-      Link.AtPC text domain s f (start+601) u a := by
+      (∀ i, i < base v+528 ∨ base v+528+k < i → a i = m i) ∧
+      (∀ j, j ≤ k → readLE a 1 (base v+528+j) = (n >>> (8*(width-1-j)))%256) ∧
+      Link.AtPC text domain s f (start+681) u a := by
   induction k generalizing fuel w m with
   | zero =>
     have word : w 12 < 2^64 := by rw [value]; exact Nat.lt_of_le_of_lt (Nat.shiftRight_le _ _) valid
@@ -89,15 +89,15 @@ private theorem digits (code : ReductionWrite (loadLinked text 0) start) (image 
     exact bytes j (by omega)
 
 theorem loop (code : ReductionWrite (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+596) w m)
+    (hit : Link.AtPC text domain s fuel (start+676) w m)
     (cur : Cursor domain v w pc m width)
-    (value : w 12 = n) (dst : w 10 = base v+1568+(width-1))
+    (value : w 12 = n) (dst : w 10 = base v+528+(width-1))
     (mapped : Mapped domain 1648 (base v)) (positive : 1 ≤ width) (bound : width ≤ 8)
     (valid : n < 2^64) :
     ∃ f u a, Cursor domain v u pc a width ∧ u 14 = n >>> (8*(width-1)) ∧
-      (∀ i, i < base v+1568 ∨ base v+1576 ≤ i → a i = m i) ∧
-      SourceOp.Borrow domain a (base v+1568) (VM.bigEndian n width) ∧
-      Link.AtPC text domain s f (start+601) u a := by
+      (∀ i, i < base v+528 ∨ base v+536 ≤ i → a i = m i) ∧
+      SourceOp.Borrow domain a (base v+528) (VM.bigEndian n width) ∧
+      Link.AtPC text domain s f (start+681) u a := by
   have := cur.stack.top
   have := cur.stack.fits 2
   obtain ⟨_, t, a, held, high, same, bytes, done⟩ :=
