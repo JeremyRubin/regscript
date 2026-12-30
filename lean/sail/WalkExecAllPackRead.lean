@@ -47,7 +47,7 @@ theorem BaseHandler.packRead
         PolicyOp.Active e.domain t u (e.start+357) m ∧
         PolicyOp.VerifyMachine e.domain t m (Batch.unitCost work) ∧
         PolicyOp.Pair.Span e.domain t m 16 i xs ∧ PolicyOp.Pair.Retained t i xs ∧
-        (kind ≠ 44 → u 12 = format.toNat ∧ readLE m 1 (PolicyOp.base t+543) = format.toNat ∧
+        (kind ≠ 44 → u 12 = format.toNat ∧ readLE m 1 (PolicyOp.base t+544) = format.toNat ∧
           format.toNat ≤ 2) ∧
         Link.AtPC e.text e.domain s fuel (policy+PolicyOp.Pack.offset kind) u m := by
   have shape : packArgs kind sel format ++ rest =

@@ -35,9 +35,9 @@ theorem ConstantEntry.plain
         ExecutionState e.domain e.v a (e.caller 11) e.program e.dir.routines.length
           e.addr e.bytes (bodyCost work (VM.units xs.length)) calls
           (k.reader e.activation e.dir (pos+1+args.length) rest) e.activation.stack ∧
-        WriteCall e s u a writer (policy+700) (b.toNat%16) p xs ∧ u 2+736 = e.v 2 ∧
+        WriteCall e s u a writer (policy+694) (b.toNat%16) p xs ∧ u 2+752 = e.v 2 ∧
         (e.caller 11 ≤ p ∧ p+xs.length ≤ e.caller 11+e.program.length) ∧
-        WriteReturn e u a (policy+700) := by
+        WriteReturn e u a (policy+694) := by
   cases input with
   | special valid => exact (plain rfl).elim
   | @literal tag tail fuel t _ saved call state inputs hit =>

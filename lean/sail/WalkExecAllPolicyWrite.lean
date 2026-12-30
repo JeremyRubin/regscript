@@ -3,7 +3,7 @@ import PolicyDataLiteral
 
 /-! The policy frame reserves a 520-byte buffer for byte operations.
   Numeric operations use its first eight bytes. The writer returns
-  to policy + 700 with the reader and the walker's spills intact. -/
+  to policy + 694 with the reader and the walker's spills intact. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
@@ -58,7 +58,7 @@ theorem Paid.policyWrite {args rest out : Bytes} {cost : Nat}
   have := call.top.trans saved.args.sp
   have := arg.sp
   have written : ReadStep e.v r m := fun i stack _ _ => same i (by omega)
-  have abi : WriteCall e s u r writer (policy+700) (b.toNat%16) (PolicyOp.base t+16) out :=
+  have abi : WriteCall e s u r writer (policy+694) (b.toNat%16) (PolicyOp.base t+16) out :=
     ⟨regs, arg.link, arg.machine.trans (call.machine.trans saved.call.machine),
       arg.dest.trans call.dst, arg.ptr, arg.len, arg.value, _, entered⟩
   refine write (args := args) (rest := rest) paid abi (written.trans changed) ?_

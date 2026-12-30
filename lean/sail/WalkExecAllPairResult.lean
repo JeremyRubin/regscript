@@ -33,7 +33,7 @@ theorem pairResult
     (active : PolicyOp.Active e.domain t w (e.start+357) m)
     (data : PolicyOp.VerifyMachine e.domain t m work)
     (left : PolicyOp.Pair.Span e.domain t m 16 i xs)
-    (right : PolicyOp.Pair.Span e.domain t m 560 j ys)
+    (right : PolicyOp.Pair.Span e.domain t m 576 j ys)
     (hit : Link.AtPC e.text e.domain s fuel (policy+PolicyOp.Pair.block kind.toNat+12) w m)
     (x : xs.length ≤ 520) (y : ys.length ≤ 520) :
     if work.remaining.toNat < pairCost kind xs ys then

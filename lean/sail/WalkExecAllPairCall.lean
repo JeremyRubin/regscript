@@ -29,7 +29,7 @@ def PairReady (e : Main) (k : Scope) (pos : Nat) (rest : Bytes)
       work calls (k.reader e.activation e.dir pos rest) e.activation.stack ∧
     PolicyOp.Active e.domain t u (e.start+357) m ∧
     PolicyOp.VerifyMachine e.domain t m work ∧
-    PolicyOp.Pair.Span e.domain t m 16 i xs ∧ PolicyOp.Pair.Span e.domain t m 560 j ys ∧
+    PolicyOp.Pair.Span e.domain t m 16 i xs ∧ PolicyOp.Pair.Span e.domain t m 576 j ys ∧
     Link.AtPC e.text e.domain s fuel (policy+PolicyOp.Pair.block kind.toNat+12) u m
 
 theorem Paid.pairRead {site : BatchId.Site} {take reader : Nat}

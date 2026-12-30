@@ -92,7 +92,7 @@ theorem ValueWriter.move
       have stack := ready.inner.cellStack hit (by unfold PolicyOp.base; omega)
         (fun i lo hi => space.mapped i (by unfold PolicyOp.base at lo; omega)
           (by unfold PolicyOp.base at hi; omega))
-      have call : WriteCall e s u m writer (policy+700) (b.toNat%16) ptr xs :=
+      have call : WriteCall e s u m writer (policy+694) (b.toNat%16) ptr xs :=
         ⟨stack.fits, ready.inner.link, ready.machine, ready.dest, ready.inner.ptr,
           ready.inner.len, ready.inner.value, ready.hit⟩
       refine write (args := [0x15,sel]) (rest := rest) (cost := VM.units xs.length) paid call changed state
