@@ -104,12 +104,13 @@ theorem verifier_recovered :
     clangTrees = generatedTrees := by
   exact Release.recovered
 
-/-! ## Can the parser recover every program, including the helpers?
+/-! ## Can the parser recover the shared programs and helpers?
 
 `mapM read` parses each tree in order. One failed parse would give
 `none`. The equality to `some` says every parse succeeds and the entire
-list matches, including the helpers at the end. Both checks concern
-syntax. See `scheduled_source_eq` above for execution behavior. -/
+list matches, including the helpers at the end. Verifier/Reduction.lean
+checks the nine REDUCE bodies separately. These checks concern syntax.
+See `scheduled_source_eq` above for execution behavior. -/
 
 open CSource.Clang CSource.Clang.Release RestrictedC.Verifier in
 theorem verifier_round_trip :
@@ -145,11 +146,12 @@ theorem resolve_committed :
   intro ok
   exact ReleaseHost.resolve_committed ok
 
-/-! ## When does a transaction fit? (Admission.lean)
+/-! ## What does the reservation loop return? (Admission.lean)
 
-Given resolved inputs, reservation succeeds exactly when the starting
-balance is within the block limit and covers their total reservation.
-It deducts that total and grants four execution ticks per reserved unit. -/
+The loop sums contributions from a list of resolved inputs. The verifier
+runs it on one selected input at a time. For transaction admission,
+`Scheduled.transaction_iff` in ScheduledPool.lean accounts for effective
+weight and `Scheduled.conservation` checks each input's own allowance. -/
 
 open Compute in
 theorem reserve_eq :
