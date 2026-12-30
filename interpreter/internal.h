@@ -76,6 +76,8 @@ typedef struct {
     Deques *deques;
 } Machine;
 
+int rs_scan_decoded(Machine *m, RsSpan program);
+
 struct RsPageReads {
     uint16_t end[(RS_MAX_WITNESS + 2047) / 2048];
     uint16_t frontier;

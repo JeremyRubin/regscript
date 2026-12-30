@@ -718,3 +718,29 @@ bool rs_verify_pooled(RsWorkspace *w, const RsVerifier *v, const RsSpan *items, 
     return ok;
 }
 /* END Lean: rs_verify_pooled */
+
+/* BEGIN Lean: rs_scan_decoded */
+int rs_scan_decoded(Machine *m, RsSpan program)
+{
+    Reader reader = {program, 0};
+    Deques d = {0};
+    DequeRoutine defs[MAX_ROUTINES];
+    m->deques = &d;
+    RsSpan main;
+    if (!deque_layout(m, &reader, &d.bank_bytes) || !rs_directory_ranges(&reader, defs,
+            d.routine_count) || !rs_take(&reader, program.len - reader.pos, &main)) return RS_SCAN_INVALID;
+    d.routines = defs;
+    for (unsigned i = 0; i < d.routine_count; ++i) {
+        if (i && defs[i].body.data == defs[i - 1].body.data) {
+            defs[i].repeats = defs[i - 1].repeats;
+            defs[i].conditionals = defs[i - 1].conditionals;
+            continue;
+        }
+        Outcome routine = scan_deque_routine(m, &defs[i]);
+        if (routine != COMPLETE) return routine == SUCCESS_MARKER ? RS_SCAN_SUCCESS : RS_SCAN_INVALID;
+    }
+    Outcome status = walk(m, main, true);
+    if (status != COMPLETE) return status == SUCCESS_MARKER ? RS_SCAN_SUCCESS : RS_SCAN_INVALID;
+    return RS_SCAN_COMPLETE;
+}
+/* END Lean: rs_scan_decoded */

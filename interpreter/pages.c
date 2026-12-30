@@ -76,3 +76,13 @@ bool rs_page_instruction(Machine *m, Reader *r, size_t end, bool continuation)
     if (spec.indexed) spec.start += m->ordinal * spec.length;
     return page_span(m, spec.start, spec.length);
 }
+
+RsScan rs_scan_program(RsWorkspace *w, RsSpan decoded)
+{
+    if (!w || !decoded.data || decoded.len > RS_MAX_WITNESS) return RS_SCAN_INVALID;
+    /* A structural scan needs only the directory debit. It has no spend
+     * context and must report markers even in a leaf with BUDGET 0. */
+    Machine m = {.w = w, .result.remaining = UINT32_MAX,
+                 .program_start = decoded.data, .program_length = decoded.len};
+    return (RsScan)rs_scan_decoded(&m, decoded);
+}

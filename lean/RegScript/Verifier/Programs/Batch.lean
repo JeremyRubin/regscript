@@ -848,7 +848,16 @@ def DirectoryRules.ranges (directory : DirectoryRules) : Program :=
                   (.ret (.convert .truth b .no)) .absent)]),
         .ret (.convert .truth b .yes)]⟩
 
-def BatchRules.run (rules : BatchRules) : Program :=
+/-- Generate the same directory and definition scan for the co-signer
+and the execution path. Only the return value on termination differs. -/
+private def BatchRules.preflight (rules : BatchRules) (scanOnly : Bool) : List Stmt :=
+  let failure := if scanOnly then Stmt.ret (.enumVal "RS_SCAN_INVALID")
+    else Stmt.ret (.convert .truth b .no)
+  let stop := fun (outcome : Expr) =>
+    let marker := Expr.op "==" i (.convert .integral u (.load outcome))
+      (.convert .integral u (.enumVal "SUCCESS_MARKER"))
+    Stmt.ret (if scanOnly then .cond i marker (.enumVal "RS_SCAN_SUCCESS") (.enumVal "RS_SCAN_INVALID")
+      else .convert .truth b marker)
   let program : Expr := (.param "program" "RsSpan")
   let m : Expr := (.param "m" "Machine *")
   let d : Expr := (.var "d" "Deques")
@@ -863,16 +872,7 @@ def BatchRules.run (rules : BatchRules) : Program :=
       (.load (depth (.op "-" u (.load idx) (.convert .integral u (.num 1))))))
   let main : Expr := (.var "main" "RsSpan")
   let status : Expr := (.var "status" "Outcome")
-  let cursorBytes : Expr := (.var "cursor_bytes" sz)
-  let w : Expr := (.var "w" "RsWorkspace *")
-  let size : Expr := (.var "size" sz)
-  let reserve : Expr := (.var "reserve" sz)
-  let owned : Expr := (.var "owned" "uint8_t *")
-  let storage : Expr := (.var "storage" "uint8_t *")
-  let ok : Expr := (.var "ok" b)
-  ⟨"run_deque_program", b, "static ", [(.named "m" "Machine *"), (.named "program" "RsSpan")],
-    (.block
-      [
+  [
         (.declare
           [
             (.initialized "reader" "Reader"
@@ -933,7 +933,7 @@ def BatchRules.run (rules : BatchRules) : Program :=
                 [
                   .unary "&" "Reader *" reader,
                   .op "-" sz (.load (.dot "len" sz program)) (.load (.dot "pos" sz reader)),
-                  .unary "&" "RsSpan *" main]))) (.ret (.convert .truth b .no)) .absent,
+                  .unary "&" "RsSpan *" main]))) failure .absent,
         .eval
           (.op "=" "const DequeRoutine *" (.dot "routines" "const DequeRoutine *" d)
             (.convert .noop "const DequeRoutine *" (.convert .array "DequeRoutine *" defs))),
@@ -965,10 +965,7 @@ def BatchRules.run (rules : BatchRules) : Program :=
               .branch
                 (.op "!=" i (.convert .integral u (.load routine))
                   (.convert .integral u (.enumVal "COMPLETE")))
-                (.ret
-                  (.convert .truth b
-                    (.op "==" i (.convert .integral u (.load routine))
-                      (.convert .integral u (.enumVal "SUCCESS_MARKER"))))) .absent]),
+                (stop routine) .absent]),
         (.declare
           [
             (.initialized "status" "Outcome"
@@ -981,12 +978,25 @@ def BatchRules.run (rules : BatchRules) : Program :=
           (.op "!=" i
             (.convert .integral u (.load status))
             (.convert .integral u (.enumVal "COMPLETE")))
-          (.ret
-            (.convert .truth b
-              (.op "==" i
-                (.convert .integral u (.load status))
-                (.convert .integral u (.enumVal "SUCCESS_MARKER")))))
-          .absent),
+          (stop status) .absent)]
+
+def scanDecoded : Program :=
+  ⟨"rs_scan_decoded", i, "", [.named "m" "Machine *", .named "program" "RsSpan"],
+    .block (batchRules.preflight true ++ [.ret (.enumVal "RS_SCAN_COMPLETE")])⟩
+
+def BatchRules.run (rules : BatchRules) : Program :=
+  let m := Expr.param "m" "Machine *"
+  let d := Expr.var "d" "Deques"
+  let main := Expr.var "main" "RsSpan"
+  let cursorBytes : Expr := (.var "cursor_bytes" sz)
+  let w : Expr := (.var "w" "RsWorkspace *")
+  let size : Expr := (.var "size" sz)
+  let reserve : Expr := (.var "reserve" sz)
+  let owned : Expr := (.var "owned" "uint8_t *")
+  let storage : Expr := (.var "storage" "uint8_t *")
+  let ok : Expr := (.var "ok" b)
+  ⟨"run_deque_program", b, "static ", [(.named "m" "Machine *"), (.named "program" "RsSpan")],
+    .block (rules.preflight false ++ [
         (.eval
           (.call "void *" callMemset
             [
@@ -1094,7 +1104,7 @@ def programs := [
   scanDequeRoutine,
   directory.layout,
   directory.ranges,
-  runDequeProgram, pageRead]
+  runDequeProgram, pageRead, scanDecoded]
 
 def sourcePrograms := programs.filter (·.name != directory.ranges.name)
 

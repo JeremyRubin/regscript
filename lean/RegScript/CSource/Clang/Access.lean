@@ -151,7 +151,7 @@ def checked (p : Program) : Bool := (sites p).isSome
 set_option maxRecDepth 32768
 set_option maxHeartbeats 8000000
 
-/-- The first three sites use program addresses. Their interpretation
+/-- The first four sites use program addresses. Their interpretation
 as offsets requires a common backing object. The decoder compares a
 literal pointer with null. Keep the types and both full operands. -/
 def comparisons : List (String × Expr) :=
@@ -167,6 +167,7 @@ def comparisons : List (String × Expr) :=
         (.arrow "body" "const RsSpan" (.load (.var "def" "const DequeRoutine *")))))
       (ProgramReader.readerAt (.load (.var "r" "Reader *")) (.convert .integral sz (.num 0)))),
    ("run_deque_program",.op "==" i (body idx) (body (.op "-" u idx (.convert .integral u (.num 1))))),
+   ("rs_scan_decoded",.op "==" i (body idx) (body (.op "-" u idx (.convert .integral u (.num 1))))),
    ("read_literals",.op "!=" i (.load (.arrow "plain" data (.load (.param "lit" "Literals *"))))
       (.convert .bit data .null))]
 

@@ -24,6 +24,17 @@ int main(void)
 {
     RsWorkspace *w = rs_workspace_create_memory(0);
     assert(w);
+    /* A marker in an unused definition authorizes the whole leaf.
+     * Malformed framing before a marker cannot be skipped. */
+    const uint8_t unused[] = {8, 0x20, 0x5c, 0, 0x52, 0x20};
+    const uint8_t truncated[] = {0, 0x20, 2, 0xf0};
+    const uint8_t fail[] = {0, 0x52, 0x20};
+    const uint8_t legacy[] = {0, 0xb0, 0x10};
+    assert(rs_scan_program(w, (RsSpan){unused, sizeof(unused)}) == RS_SCAN_SUCCESS);
+    assert(rs_scan_program(w, (RsSpan){truncated, sizeof(truncated)}) == RS_SCAN_INVALID);
+    assert(rs_scan_program(w, (RsSpan){fail, sizeof(fail)}) == RS_SCAN_COMPLETE);
+    assert(rs_scan_program(w, (RsSpan){legacy, sizeof(legacy)}) == RS_SCAN_SUCCESS);
+
     /* A two-byte routine and a long unused body put MAIN on page 68.
      * The decoded bytes are resident. Only the tape changes between runs.
      * The decoder checks payloads independently of this execution test. */

@@ -74,6 +74,10 @@ bool rs_reserve_transaction(uint32_t *block_remaining_cu, const RsComputeInput *
                             size_t count, uint32_t *transaction_ticks);
 
 typedef struct RsWorkspace RsWorkspace;
+
+typedef enum { RS_SCAN_INVALID, RS_SCAN_COMPLETE, RS_SCAN_SUCCESS } RsScan;
+/* Inspect all definitions and MAIN without running the program. */
+RsScan rs_scan_program(RsWorkspace *, RsSpan decoded);
 typedef enum {
     RS_WORKSPACE_OK, RS_WORKSPACE_ALLOCATION, RS_WORKSPACE_BACKEND, RS_WORKSPACE_INTEGRITY
 } RsWorkspaceError;

@@ -22,6 +22,9 @@ theorem batch_visit_source : importedVisit = batchRules.visit.tree false := rfl
 theorem page_read_source :
     cTree! "verify.c" "page_read" ["-D_FORTIFY_SOURCE=0"] = pageRead.tree false := rfl
 
+theorem scan_decoded_source :
+    cTree! "verify.c" "rs_scan_decoded" ["-D_FORTIFY_SOURCE=0"] = scanDecoded.tree false := rfl
+
 def importedFrame := cTree! "verify.c" "run_deque_main" ["-D_FORTIFY_SOURCE=0"]
 
 theorem run_deque_main_source : importedFrame = batchRules.frame.tree false := rfl
