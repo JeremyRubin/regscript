@@ -1950,8 +1950,15 @@ The 164 CU base corresponds to the 41 stripped input bytes. Counting
 for everything else bounds execution by 16,000,000 ticks per block.
 For example, a 372 WU transaction whose only input occupies 190 WU
 and declares 4,000,000 CU weighs 4,000,182 WU under this rule and
-cannot fit. A wallet must leave room for overhead, outputs, fees
-and any additional inputs before committing a budget at funding time.
+cannot fit. Before committing a budget at funding time, leave room
+for block and transaction overhead, outputs and any extra inputs
+needed to pay fees. Adding a fee input cannot increase the allowance
+of an existing input.
+
+The draft permits declarations up to 4,000,000 CU. A lower ceiling
+for a single declaration, such as 98% of the block limit (3,920,000 CU),
+remains an open design choice. Wallets would still need to check
+whether the complete spending transaction fits.
 
 Recompression can reduce a default allowance. A declared allowance
 stays fixed, but a shorter witness may now require more excess weight.
@@ -1964,6 +1971,13 @@ An instruction can read an inline source directly from its memory
 slot without copying it into a register. A memory entry used as a
 word must contain eight bytes, with no address alignment requirement. Implementations
 can decode the bytes in big-endian order at any slot offset.
+
+The pricing goal is to bound worst-case validation time. A high price
+can limit the number of useful spends per block even when validation
+is fast. Before activation, compare blocks dominated by one operation
+with mixed workloads across CPUs, including portable and accelerated
+implementations. Include repeated `FILL(0)` initializations with both
+fresh zero-backed memory and reused buffers that need clearing.
 
 The dispatch tick covers every `REDUCE` mode through 520 byte pairs.
 [Byte reduction measurements](studies/arithmetic/reduce.md)
@@ -2067,11 +2081,15 @@ including call targets, until the rules they rely on activate.
 [BIP 342 upgrade mechanism](https://github.com/bitcoin/bips/blob/master/bip-0342.mediawiki#specification)
 
 Relay policy should use effective weight for size limits and fee rates.
-This also limits the work a small transaction can request before failing.
-A tighter ratio between extra and physical weight needs measurements
-of legitimate workloads. Keep spends of unassigned leaf versions out
-of the mempool until the node can check the assigned rules. This policy
-does not make authenticated unknown leaves invalid in a block.
+Check these limits using the authenticated budget headers before
+running scripts. Otherwise a physically small transaction can
+request almost a block of work and fail on its final instruction.
+A separate relay limit on the ratio of extra to physical weight
+remains open pending measurements of legitimate workloads.
+
+Keep spends of unassigned leaf versions out of the mempool until
+the node can check the assigned rules. This policy does not make
+authenticated unknown leaves invalid in a block.
 
 For relay, a node that encounters any `SUCCESS` marker in
 a routine or main should treat the spend as nonstandard before attempting
