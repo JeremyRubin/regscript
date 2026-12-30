@@ -35,12 +35,17 @@
         <article id="register-script">
           <h3><a href="text/register-script.html">P2MR Register Script</a></h3>
           <small>Consensus (soft fork)</small>
-          <p>Defines a leaf version that lets wallets put hash-based signature verifiers in spending programs and gives nodes a shared transaction work budget.</p>
+          <p>Run hash-based signature verifiers in spending programs. Each input has its own work allowance. Reserving extra work increases the transaction’s effective weight.</p>
         </article>
         <article id="p2mr-program-compression">
           <h3><a href="text/p2mr-program-compression.html">Compact Zstd for P2MR programs</a></h3>
           <small>Consensus (soft fork)</small>
-          <p>Send the same committed program raw or compressed. Above 128 KiB, the witness specifies which 2 KiB pages to keep available.</p>
+          <p>Tapscript stays raw. Other leaf versions can carry the same committed program raw or compressed. Above 128 KiB, compressed items specify which 2 KiB pages to retain.</p>
+        </article>
+        <article id="register-script-introspection">
+          <h3><a href="text/register-script-introspection.html">Transaction fields and streaming SHA-256</a></h3>
+          <small>Proposed extension</small>
+          <p>Inspect selected inputs and outputs or hash an ancestor transaction in pieces. The draft includes executable models and leaves opcode assignments open.</p>
         </article>
         <article id="register-script-widerepeat">
           <h3><a href="text/register-script-widerepeat.html">Wide REPEAT</a></h3>
