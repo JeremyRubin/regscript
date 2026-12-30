@@ -28,7 +28,8 @@ run_cmd do
       ``ScheduleFootprint.Layout.trace, ``ScheduleFootprint.Layout.shared,
       ``GoodSchedule.resident, ``Scheduled.transaction_repack, ``Scheduled.resident,
       ``Compute.accepted_block_ticks, ``Compute.effective_weight, ``Compute.funding,
-      ``ReleasePool.register_at, ``Scheduled.sourceTransaction_eq, ``Scheduled.transaction_iff, ``Scheduled.conservation] do
+      ``CSource.Reserve.admitted_cost, ``ReleasePool.register_at,
+      ``Scheduled.sourceTransaction_eq, ``Scheduled.transaction_iff, ``Scheduled.conservation] do
     for ax in ← collectAxioms name do
       unless [``propext, ``Classical.choice, ``Quot.sound].contains ax do
         throwError "unexpected axiom {ax} in {name}"
