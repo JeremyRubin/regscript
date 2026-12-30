@@ -46,12 +46,13 @@ encoding, CompactSize, booleans and dispatch charges follow the base BIP.
 | --- | --- |
 | Load a registered curve | `55 00 CompactSize(id)` |
 | Load explicit parameters | `55 w p a b Gx Gy n` |
-| `BIP340SCHNORR key signature message` | `bD 24 key signature message` |
+| `BIP340SCHNORR D key signature message` | `bD 24 key signature message` |
 
 Each input starts with its own curve register `C` holding registry ID 1.
 Only an executed load replaces it. Its value persists across conditionals
-and loop iterations, including across routine calls. The three signature operands are scalar source
-selectors. The header destination receives the eight-byte boolean
+and loop iterations, including across routine calls. The low nibble `D` selects
+the destination. The three following bytes are scalar source selectors
+for the key, signature and message. The destination receives the eight-byte boolean
 word, `word(1)` for a valid signature and `word(0)` for false.
 
 ### Load and structural scan
@@ -230,10 +231,12 @@ five commit their compute in the directory. All six omit the annex.
 The initial P-521 example has a 251-byte witness and leaves two ticks
 from its 763 CU reservation.
 
-The signed browser examples use the preceding draft's bytecode. From
-`demo`, run `python3 -B -m curves.run default-p521` to sign and
-replay the self-transfer with that encoding. Changing the program
-changes the TapLeaf hash and requires a new signature.
+The signed browser examples and the spend runner use the same
+`0xda` programs. From `demo`, run `python3 -B -m curves.run default-p521`
+to sign and replay the self-transfer with the initial curve. Run
+`python3 -B -m curves.run named-p521` to select the same curve with
+`55 00 01`. The extra instruction changes the TapLeaf hash and
+requires a new signature.
 [Curve spend runner](demo/curves/run.py) · [Browser examples](web/wasm/policy_samples.py) · [Reference verifier](demo/curves/schnorr.py)
 
 For the historical `0xe8` calibration, run
