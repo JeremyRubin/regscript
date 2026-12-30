@@ -1,5 +1,61 @@
 # Byte reduction costs
 
+## Release verifier
+
+The [generated reduction](../../interpreter/packed.h) handles all
+six modes in 16-byte groups on x86 with SSE2 and AArch64 with NEON.
+Unaligned reads stay within the two operands. The portable C switch
+processes the final 0–15 bytes and runs on the entire input for other
+targets. For squared distance and dot product SSE2 zero-extends byte
+pairs to signed 16-bit factors before adding their products into
+32-bit lanes. Even the sum of all lanes fits in 32 bits at 520 bytes.
+The [Lean bound](../../lean/RegScript/ReleaseReduction.lean) applies
+to the mathematical result. The [source check](../../lean/RegScript/Verifier/Reduction.lean)
+covers both vector paths as text.
+
+Compiling the portable implementation in `values.c` for x86-64 macOS
+with Apple Clang 16.0.0 and Clang 21.1.8 gave the same loop reports.
+
+| Optimization | Compiler-vectorized modes | Scalar modes |
+| --- | --- | --- |
+| `-O2` | None | All six |
+| `-O3` | L0, L2SQ, LINF, DOT | L1, HAMMING |
+
+The compiler sees a nullable right operand in the release loop.
+The standalone benchmark below specializes that choice before the
+loop. Its auto-vectorized numbers cannot price the release fallback.
+With SSE2 enabled at `-O2`, the generated assembly includes `psadbw`,
+`pmaddwd`, `pmaxub` and the parallel shifts used for Hamming counts.
+The [native test](../../interpreter/packed_test.c) checks both sources
+and all lengths up to 520. The x86-64 build passed under Rosetta.
+Native x86-64 timing remains open.
+
+Run the following on macOS to inspect the portable and SSE2 builds.
+Use `make -C interpreter check-packed` on a native target to test
+the platform-selected implementation.
+
+```sh
+mkdir -p build/reduce
+for opt in 2 3; do
+    clang -arch x86_64 -O"$opt" -std=c11 -U__SSE2__ \
+        -Rpass=loop-vectorize -Rpass-missed=loop-vectorize \
+        -S interpreter/values.c -o build/reduce/portable-"$opt".s
+done
+clang -arch x86_64 -O2 -std=c11 -S interpreter/values.c -o build/reduce/sse2.s
+```
+
+The one-tick price is provisional. Before fixing it, repeat the
+[whole-verifier measurements](../pricing/README.md#packed-instruction-baseline)
+on native x86-64 and ARM CPUs, including a build with both fast
+paths disabled. Compare blocks dominated by full-width reductions
+with blocks sharing the same effective weight between reductions,
+hashing and signature checks. Report wall time as well as ns/tick
+for each mix. A low average for one program can hide slow modes.
+A future increase in value width requires new measurements and
+a fresh accumulator bound.
+
+## Standalone kernel results
+
 The [standalone benchmark](reduce.cpp) measures six reductions over
 hot, overlapping byte strings on Apple ARM64 (T8132, Apple Clang 16).
 Each cell is the slowest median in nanoseconds across the six modes
@@ -22,7 +78,8 @@ largest NEON median was the two-string squared distance. On the same
 input the compiler-vectorized version was faster (14.78 vs 21.18 ns).
 
 The draft charges one dispatch tick at every length. At four ticks per
-CU, a block reserving 4,000,000 CU has 16 million ticks. Multiplying
+CU, the 4,000,000 WU block limit permits at most 16 million ticks.
+Multiplying
 the largest 520-byte medians by 16 million gives 0.34 s with NEON,
 0.57 s with compiler vectorization and 2.63 s with vectorization
 disabled. These projections allocate every tick to register reductions.

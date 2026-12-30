@@ -1689,7 +1689,7 @@ define `field`. The original generator determines the second check.
 | --- | --- |
 | [81 shared-language bodies](RegScript/Verifier/Recovery.lean) | Recovered records and independently normalized generator records, in order |
 | [32 specialized helpers](RegScript/Verifier/Helpers.lean) | Typed trees projected from the recovered records and the actual inputs to the reader, memory, bank, charging and pricing proofs |
-| [3 reduction helpers](RegScript/Verifier/Reduction.lean) | The portable bodies recovered by Clang and their generated typed statements for each ABI, plus the full generated text including the NEON path |
+| [3 reduction helpers](RegScript/Verifier/Reduction.lean) | The portable bodies recovered by Clang and their generated typed statements for each ABI, plus the full generated text including the NEON and SSE2 paths |
 | [31 compact Zstd functions](RegScript/Zstd/Recovery.lean) | Reconstructed trees and the decoder generators' trees under one shared `size_t` choice |
 
 All four groups reproduce their imported trees. The 32 helpers use
@@ -2275,8 +2275,10 @@ and the proof of `sourceOrdinary_eq`.
   models share the reduction arithmetic. The
   [output proof](RegScript/ReleaseReductionOutput.lean) establishes
   checked serialization of the bounded result. The [source check](RegScript/Verifier/Reduction.lean)
-  covers the generated NEON loop as text. The semantic proof does
-  not verify its vector intrinsics.
+  covers the generated NEON and SSE2 loops as text. The semantic
+  proof excludes vector intrinsics. [Native tests](../interpreter/packed_test.c)
+  compare every mode and both operand forms with independent running
+  totals at lengths 0 through 520, including unaligned inputs.
 * [`JOIN_BITS`](RegScript/CSource/Value/JoinBits.lean) rejects an
   oversized operand before fetching the shift and width. The
   specification checks the lengths later. `joinChecked_eq` covers

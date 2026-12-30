@@ -162,7 +162,9 @@ int main(void)
     const uint32_t maxima[] = {132600, 520, 33813000, 255, 33813000, 4160};
     for (unsigned mode = 0; mode < 6; ++mode) {
         memset(x, mode == 4 ? 255 : 0, sizeof(x));
+        memset(y, 255, sizeof(y));
         CHECK(rs_reduce(mode, (RsSpan){x + 1, RS_VALUE_BYTES}, NULL, 255) == maxima[mode]);
+        CHECK(rs_reduce(mode, (RsSpan){x + 1, RS_VALUE_BYTES}, y + 3, 0) == maxima[mode]);
     }
     return 0;
 }

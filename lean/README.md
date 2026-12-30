@@ -65,8 +65,8 @@ python3 -B -u check_source_changes.py
 
 The [reduction checks](RegScript/Verifier/Reduction.lean) recover the
 portable helpers from Clang and compare the complete generated source
-including the optional NEON loop. The SIMD arithmetic remains outside
-the semantic proof.
+including the optional NEON and SSE2 loops. The SIMD arithmetic
+remains outside the semantic proof.
 
 The [proof review guide](PROOF_TRUST.md) traces the dependencies on
 Clang, handwritten semantics and host services. It shows which C

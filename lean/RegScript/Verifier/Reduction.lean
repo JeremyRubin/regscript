@@ -9,9 +9,10 @@ set_option Elab.async false
 set_option maxRecDepth 8192
 set_option maxHeartbeats 2000000
 
-/-- Clang's NEON intrinsics expand to vector-specific builtins outside
+/-- Clang's NEON and SSE2 intrinsics expand to vector-specific builtins outside
 the scalar IR. Import the portable switch on every host. -/
-def imports := cPrograms! "values.c" "-U__ARM_NEON" ["byte_distance", "byte_popcount", "rs_reduce"]
+def imports := cPrograms! "values.c" "-U__ARM_NEON" "-U__SSE2__"
+  ["byte_distance", "byte_popcount", "rs_reduce"]
 
 theorem recovered (abi : RestrictedC.Verifier.WordABI) :
     imports.map Imported.program = programs.map (Canonical.program abi) ∧
@@ -38,7 +39,7 @@ private def generatedBodies : List String := by
   run_tac (← Elab.Tactic.getMainGoal).assign (toExpr (regions.map Prod.snd))
 
 /-- Check the complete generated implementation, including the optional
-vector loop, even when the host preprocessor excludes that loop. -/
+vector loops, even when the host preprocessor excludes one or both. -/
 theorem generated_source : nativeBodies = generatedBodies := by rfl
 
 end RegScript.CSource.Clang.Reduction

@@ -23,7 +23,7 @@ private def popcountFn := Expr.convert .function "unsigned int (*)(unsigned int)
   (.fn "byte_popcount" "unsigned int (unsigned int)")
 
 /-- The scalar loops consume the whole input in the portable build
-and only the trailing bytes in the NEON build. -/
+and only the trailing bytes in the NEON and SSE2 builds. -/
 def reduce : Program :=
   let lhs := Expr.param "lhs" "RsSpan"
   let rhs := Expr.param "rhs" "const uint8_t *"
@@ -60,7 +60,7 @@ def programs := [distance,popcount,reduce]
 
 /-- The native fast path is checked byte for byte by the generator.
 The typed C recovery proof covers the portable implementation. -/
-private def neon := r#"#if defined(__aarch64__) && defined(__ARM_NEON)
+private def vectorLoops := r#"#if defined(__aarch64__) && defined(__ARM_NEON)
     /* Widen each group before accumulation. Two 255^2 products
      * would already overflow a 16-bit lane. */
     if (lhs.len >= 16) {
@@ -87,11 +87,63 @@ private def neon := r#"#if defined(__aarch64__) && defined(__ARM_NEON)
         } while (lhs.len >= 16);
         result = mode == 3 ? vmaxvq_u8(maxima) : vaddvq_u32(sums);
     }
+#elif defined(__SSE2__)
+    if (lhs.len >= 16) {
+        const __m128i zero = _mm_setzero_si128();
+        __m128i acc = zero;
+        do {
+            __m128i a, b;
+            memcpy(&a, x, 16);
+            if (rhs) memcpy(&b, rhs, 16);
+            else b = _mm_set1_epi8((char)pivot);
+            if (mode == 2 || mode == 3) {
+                a = b = _mm_sub_epi8(_mm_max_epu8(a, b), _mm_min_epu8(a, b));
+            }
+            if (mode == 3) {
+                acc = _mm_max_epu8(acc, a);
+            } else if (mode == 2 || mode == 4) {
+                /* Zero-extension keeps both signed factors in [0,255].
+                 * PMADDWD sums each pair of products into a 32-bit lane. */
+                __m128i lo = _mm_madd_epi16(_mm_unpacklo_epi8(a, zero), _mm_unpacklo_epi8(b, zero));
+                __m128i hi = _mm_madd_epi16(_mm_unpackhi_epi8(a, zero), _mm_unpackhi_epi8(b, zero));
+                acc = _mm_add_epi32(acc, _mm_add_epi32(lo, hi));
+            } else {
+                if (mode == 1) {
+                    a = _mm_andnot_si128(_mm_cmpeq_epi8(a, b), _mm_set1_epi8(1));
+                    b = zero;
+                } else if (mode == 5) {
+                    /* As in byte_popcount, masks exclude bits shifted
+                     * across each byte boundary within the 16-bit lanes. */
+                    __m128i v = _mm_xor_si128(a, b);
+                    v = _mm_sub_epi8(v, _mm_and_si128(_mm_srli_epi16(v, 1), _mm_set1_epi8(0x55)));
+                    v = _mm_add_epi8(_mm_and_si128(v, _mm_set1_epi8(0x33)),
+                                     _mm_and_si128(_mm_srli_epi16(v, 2), _mm_set1_epi8(0x33)));
+                    a = _mm_and_si128(_mm_add_epi8(v, _mm_srli_epi16(v, 4)), _mm_set1_epi8(15));
+                    b = zero;
+                }
+                acc = _mm_add_epi32(acc, _mm_sad_epu8(a, b));
+            }
+            x += 16;
+            if (rhs) rhs += 16;
+            lhs.len -= 16;
+        } while (lhs.len >= 16);
+        if (mode == 3) {
+            acc = _mm_max_epu8(acc, _mm_srli_si128(acc, 8));
+            acc = _mm_max_epu8(acc, _mm_srli_si128(acc, 4));
+            acc = _mm_max_epu8(acc, _mm_srli_si128(acc, 2));
+            acc = _mm_max_epu8(acc, _mm_srli_si128(acc, 1));
+            result = _mm_cvtsi128_si32(acc) & 255;
+        } else {
+            acc = _mm_add_epi32(acc, _mm_srli_si128(acc, 8));
+            acc = _mm_add_epi32(acc, _mm_srli_si128(acc, 4));
+            result = (uint32_t)_mm_cvtsi128_si32(acc);
+        }
+    }
 #endif"#
 
 def regions :=
   let dispatch := "    switch (mode)"
   Verifier.regions [distance,popcount] ++
-    [(reduce.name,reduce.render.replace dispatch (neon ++ "\n" ++ dispatch))]
+    [(reduce.name,reduce.render.replace dispatch (vectorLoops ++ "\n" ++ dispatch))]
 
 end RegScript.RestrictedC.Verifier.Reduction
