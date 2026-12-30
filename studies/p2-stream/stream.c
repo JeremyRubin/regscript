@@ -23,9 +23,13 @@ static bool authorize(Machine *m, bool execute)
 
 #include "verify.c"
 
-bool rs_p2_verify_pooled(RsWorkspace *w, const RsVerifier *v, const RsSpan *items,
-                         size_t count, uint32_t *ticks, RsResult *result,
-                         Z16Page visit, Authorize accept)
+/* Private kernel experiment. The caller has tried raw authentication and
+ * supplies this input's ticks. Decoder callbacks feed a tentative leaf
+ * hash. Join the decoder before authorization and keep all input bytes
+ * immutable through both passes. */
+bool rs_p2_verify(RsWorkspace *w, const RsVerifier *v, const RsSpan *items,
+                  size_t count, uint32_t *ticks, RsResult *result,
+                  Z16Page visit, Authorize accept)
 {
     if (result) *result = (RsResult){0};
     if (w) w->error = RS_WORKSPACE_OK;

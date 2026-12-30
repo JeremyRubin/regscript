@@ -5,13 +5,7 @@
 #include "register_script.h"
 #include "cursor.h"
 
-/* The caller has already tried raw authentication and reserved the pool.
- * Page callbacks on the decoder thread feed a tentative leaf hash. The
- * verifier thread calls authorize only after joining that thread. Keep all
- * input bytes immutable through both passes. */
 typedef bool (*Authorize)(void *user, size_t size, RsSpan control, RsSpan annex);
-bool rs_p2_verify_pooled(RsWorkspace *, const RsVerifier *, const RsSpan *items,
-                         size_t count, uint32_t *ticks, RsResult *, Z16Page, Authorize);
 
 typedef struct { size_t start, len; } Code;
 typedef struct {

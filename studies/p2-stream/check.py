@@ -13,7 +13,8 @@ if not __debug__:
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "interpreter"))
-from conformance import Digest, Host, Parts, Result, Sighash, Span, User, Verifier, python_digest
+from conformance import (Digest, Host, HostServices, Parts, Result, Sighash,
+                         Span, User, Verifier, python_digest)
 
 import basic_zstd
 from compact_zstd import WHOLE_LIMIT, _Page
@@ -24,13 +25,12 @@ from page_schedule import PAGE_BYTES, SLOTS
 from register_auth import RegisterAuth
 from register_deque import Routine, batch, call_routine, deque_program
 from register_encoding import branch, constant, hash_segments, program_slice, verify_equal
-from register_vm import (CODEPOSITION, DEQUE_LEAF_VERSION, PolicyOp, execute_register,
-                         policy_arg, policy_op)
+from register_vm import (BLOCK_COMPUTE_LIMIT, CODEPOSITION, DEQUE_LEAF_VERSION, PolicyOp,
+                         TICKS_PER_CU, execute_register, input_allowance, policy_arg, policy_op)
 from script_vm import ScriptFailure, p2mr_root, witness_size
 
 
 Authorize = C.CFUNCTYPE(C.c_bool, User, C.c_size_t, Span, Span)
-TICKS = 1_000_000
 
 
 @contextmanager
@@ -42,22 +42,23 @@ def verifier(library, *, resident=False):
     lib.rs_workspace_destroy.restype = None
     lib.rs_workspace_error.argtypes = [User]
     lib.rs_workspace_error.restype = C.c_int
-    verify = lib.rs_verify_pooled if resident else lib.rs_p2_verify_pooled
-    args = [User, C.POINTER(Verifier), Parts, C.c_size_t]
     if resident:
-        args.append(C.c_size_t)
-    args += [C.POINTER(C.c_uint32), C.POINTER(Result)]
-    if not resident:
-        args += [_Page, Authorize]
-    verify.argtypes = args
-    verify.restype = C.c_bool
+        verify = lib.rs_verify_spend
+        verify.argtypes = [User, C.POINTER(HostServices), Parts, C.c_size_t, Parts, C.POINTER(Result)]
+        verify.restype = C.c_int
+    else:
+        verify = lib.rs_p2_verify
+        verify.argtypes = [User, C.POINTER(Verifier), Parts, C.c_size_t,
+                           C.POINTER(C.c_uint32), C.POINTER(Result), _Page, Authorize]
+        verify.restype = C.c_bool
     workspace = lib.rs_workspace_create_memory(1000)
     assert workspace
 
     def run(*args):
         accepted = verify(workspace, *args)
         assert lib.rs_workspace_error(workspace) == 0
-        return accepted
+        assert accepted in (0, 1), "resident verification host error"
+        return accepted == 1
 
     try:
         yield run
@@ -121,7 +122,7 @@ class StreamingHost(Host):
 
 
 def check(run, name, program, item, *, stream=b"", annex=None, bad_control=False,
-          failure=None, ticks=TICKS, sites=()):
+          failure=None, sites=()):
     tx = make_p2mr_transaction(program, annex, leaf_version=DEQUE_LEAF_VERSION)
     control = tx.control_block
     if bad_control:
@@ -130,11 +131,14 @@ def check(run, name, program, item, *, stream=b"", annex=None, bad_control=False
     if annex is not None:
         items.append(annex)
 
+    # Malformed transports must fail decoding even with ample ticks.
+    ticks = TICKS_PER_CU * BLOCK_COMPUTE_LIMIT
     decoded = False
     try:
         output = decode_program(item, witness_size(items))
         assert output == program, name
         decoded = True
+        ticks = TICKS_PER_CU * input_allowance(witness_size(items), program)
         expected = execute_register(program, [stream], control, sighash_context=tx.context,
                                     annex=annex, compute_ticks=ticks,
                                     physical_program_bytes=len(item),
@@ -210,8 +214,10 @@ def cases(run):
     check(run, "taken call", code, item, stream=b"\x01x", failure="overwritten page")
     check(run, "authorization denied", code, item, stream=b"\0", bad_control=True,
           failure="commitment mismatch")
-    check(run, "insufficient ticks", code, item, stream=b"\0", ticks=1, failure="budget")
     check(run, "wrong selector", code, b"\x03" + item[1:], failure="unknown P2MR")
+
+    code = deque_program([], pad, contribution=1)
+    check(run, "insufficient declared budget", code, encode_program(code), failure="budget")
 
     code = deque_program([], call_routine(0) + pad)
     check(run, "invalid directory reference", code, basic_zstd.encode_program(code),

@@ -2,8 +2,9 @@
 
 This experiment runs the large compact Zstd path with **128 KiB of
 decoded code**. The normal verifier still receives a contiguous decoded
-program. Its generated C, linked RV64 image and proof targets are
-unchanged. The experimental executable has no machine proof.
+program. The experiment modifies a private copy of the verifier kernel
+and has no machine proof. It leaves the generated C, linked RV64 image
+and proof targets alone.
 
 Run `make -C studies/p2-stream check` from the repository root with a
 C11 compiler, POSIX threads and the [demo dependencies](../../demo/README.md).
@@ -12,10 +13,10 @@ Makefile builds this variant, under `build/p2-stream/`.
 
 ## What happens on a spend
 
-1. The caller has already tried raw authentication and reserved a
-   transaction budget. Supply the original witness with the encoded
-   item, including its selector, and the available ticks. This entry
-   handles decoded programs above 128 KiB only.
+1. The caller has already tried raw authentication. Supply the original
+   witness with the encoded item, including its selector, and this input’s
+   [tick allowance](../../register-script.md#work-accounting). This private
+   entry handles decoded programs above 128 KiB only.
 2. The first pass scans the directory and instruction structure. A
    callback on the decoder thread feeds each page in order into the
    host’s tentative leaf hash. The cursor drains even after an early
@@ -49,13 +50,24 @@ remaining budget and signature digests against the scheduled Python VM.
 They include a stale callee, a skipped call, aliasing, cross-page reads,
 a malformed directory reference and a truncated tail after an early
 success marker. The Python oracle and fixture generator hold the full
-program. The release transaction reservation API also still takes decoded
-spans. A complete streaming node would need to handle admission separately.
+program. They derive ticks from the physical witness and the decoded
+header, including a case where the declared budget runs out during the
+scan. The public `rs_input_cost` also takes a decoded span. A streaming
+node would need to check the header and charge extra weight separately.
+This experiment still uses the private kernel’s boolean callbacks, so it
+cannot distinguish a host failure from an invalid spend.
 
 ## How much does pausing the decoder cost?
 
-Run `make -C studies/p2-stream bench`. These are median microseconds
-over 21 warm runs on an arm64 Mac with Clang at `-O2`. The linear
+Run `make -C studies/p2-stream bench`. The resident path now calls
+`rs_verify_spend` with both the physical witness and the decoded program.
+It derives its own allowance and checks the replacement tape during
+execution. The harness supplies the same allowance to the streaming
+kernel and checks that both verifiers return identical receipts.
+
+The table records the [original benchmark](https://github.com/JeremyRubin/regscript/tree/cf46ae2fc9a4d0bce8db8084f39d927dbf99bf22/studies/p2-stream)
+before the resident verifier checked the tape. Times are median
+microseconds over 21 warm runs on an arm64 Mac with Clang at `-O2`. The linear
 program executes a series of 508-byte constants. The skipped program
 puts those constants in an untaken branch, so the scan still sees the
 whole body but execution skips it.
@@ -70,12 +82,11 @@ whole body but execution skips it.
 | Skipped | 3,999,753 | 521,952 | 517.5 | 713.9 | 767.2 | 4,671.0 |
 
 Resident timing includes a single decode into a preallocated full
-buffer and pooled verification. Streaming includes both passes and
+buffer and verification with a fixed tick balance. Streaming includes both passes and
 worker startup. The middle columns time two decodes without VM reads,
 first directly and then on workers allowed to drain uninterrupted.
 All timings use a C byte comparison in place of transaction cryptography.
-Encoding and fixture preparation happen before timing. The benchmark
-checks that both verifiers produce the same receipt.
+Encoding and fixture preparation happen before timing.
 
 At almost 4 MB, two uninterrupted worker passes took 0.69 ms on the
 linear input, while the streaming verifier took 8.43 ms. The remaining
