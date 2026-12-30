@@ -52,7 +52,11 @@ theorem literals (hit : Link.AtPC text domain s fuel (7227+1195) w m)
 theorem afterLiterals (hit : Link.AtPC text domain s fuel (7227+1202) w m) :
     Link.AtPC text domain s (fuel+1) (if w 10 = 0 then 7227+502 else 7227+1203) w m := by
   have test := zstd_paged_route.afterLiterals rv w
-  split at test <;> split <;> first | contradiction | exact hit.then_tail verifier_image (by decide) test
+  by_cases zero : w 10 = 0
+  · rw [if_pos zero] at test ⊢
+    exact hit.then_tail verifier_image (by decide) test
+  rw [if_neg zero] at test ⊢
+  exact hit.then_tail verifier_image (by decide) test
 
 theorem matchCall (hit : Link.AtPC text domain s fuel (7227+1203) w m) :
     ∃ t, Restores w t ∧ t 1 = address (7227+1208) ∧ t 10 = w 8 ∧ t 11 = w 23 ∧ t 12 = w 21 ∧
