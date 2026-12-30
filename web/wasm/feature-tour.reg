@@ -8,6 +8,7 @@ EMPTY u8 m2[4] CURSORS(c0);
 EMPTY u8 m3[2] CURSORS(c1);
 FILL(0) u16 m4[3];         # Three live entries, each initialized to 0000
 FILL(0) u8 m5[2113];       # Exercise the short and long forms of an age
+EMPTY u256 m6[128];        # Room for a full authenticated path
 
 ROUTINE f0() RETURNS () { MOVE r12 r0; }  # Remember one byte
 ROUTINE f1(r0, r1) RETURNS () {
@@ -161,6 +162,28 @@ MAIN {
     SPECSTR r10 SLH128sPurePrefix;
     SLICE BYTES r4 r10 0 2; VERIFY_EQUAL r4 0x001e;
     CALL f3 EXEC RESTORE;  # Inspect r14 to see the full TapLeaf hash.
+
+    # Compare the reconstructed leaf with the authenticated transaction.
+    # This output has no siblings, so PATH copies the leaf hash unchanged.
+    TXGET r0 INPUT_LEAFHASH b0; VERIFY_EQUAL r0 r14;
+    LOADPATH m6 b0; COUNT r1 m6;
+    PATH TAPBRANCH r2 r0 m6 r1;
+    CONST r3 0x5220; JOIN r3 r3 r2;
+    TXGET r4 INPUT_SCRIPT b0; VERIFY_EQUAL r3 r4;
+
+    # Two ordinary hashes in m6 are scratch data. Keep the first, then clear.
+    PUSH m6 r0; PUSH m6 r2;
+    TRIM m6 b0 b1; TRIM m6 ALL;
+
+    # Midstates have processed two copies of the named tag digest.
+    SPECSTR r0 TapLeafMidstate; SPECSTR r1 TapBranchMidstate;
+    SPECSTR r2 TapSighashMidstate; SPECSTR r3 TapTweakMidstate;
+    SPECSTR r4 BIP0340/challengeMidstate;
+    SPECSTR r5 RegisterScript/BIP340SCHNORR/expandMidstate;
+    SPECSTR r6 SHA256IV;
+    SHA256STREAM UPDATE r6 r6 r0 r1;
+    SHA256STREAM FINALIZE r7 r6 r2 r3 r4 r5;
+    HASH r8 32 r0 r1 r2 r3 r4 r5; VERIFY_EQUAL r7 r8;
 
     # RAW! embeds the three bytes of MOVE r0 r0.
     RAW! 0xb01500;

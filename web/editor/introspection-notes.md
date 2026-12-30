@@ -195,8 +195,10 @@ the transaction fee in this one-input, one-output design.
 These estimates use the original single-sibling accessor. The
 [bank-based draft](../../register-script-introspection.md#loadpath)
 replaces the contents of a `u256` region of at least 128 slots with
-the whole path and uses a dynamic fold count. Its encoding and byte
-estimates remain open.
+the whole path and uses a dynamic fold count. In the playground,
+`LOADPATH m0 b0;` takes three bytes and
+`PATH TAPBRANCH r7 r7 m0 b1;` takes five. These sizes exclude the
+bank declaration and any depth check.
 
 In the earlier flat CTV sketch, a 35-byte `CONST` supplies the recovery
 leaf hash. A 94-byte block sorts the replacement and recovery hashes
@@ -260,8 +262,8 @@ which lets it batch inputs without counting the same value twice.
 
 ### Sizing indexed transaction reads
 
-`TXGET dst field [index]` would copy a field from the validator's
-transaction or spent outputs into a register. This estimate assumes a
+The playground's `TXGET dst field [index]` copies a field from a
+transaction or spent output into a register. The encoding uses a
 two-byte opcode header with the destination, a one-byte field selector,
 and a one-byte scalar operand for indexed fields. That makes a global
 read three program bytes and an indexed read four.

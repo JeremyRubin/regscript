@@ -53,7 +53,10 @@ in **Memory**. Notice that `c1` starts the second visit at age 1.
 Choose **Finish** to inspect `r14`. Routine `f3` reads the program in
 two slices, starting at byte zero and at `@tail`. It hashes the complete
 TapLeaf preimage. This example has no sibling leaves, so that digest
-is also the root committed by the spent output.
+is also the root committed by the spent output. The tour compares it
+to `TXGET INPUT_LEAFHASH`, loads the empty sibling path and checks the
+resulting scriptPubKey with `TXGET INPUT_SCRIPT`. It also hashes six
+saved tag states in two calls and checks the result with `HASH`.
 
 The signed transaction uses a minimum block height and a relative
 block delay. The comments show how the two checks would look for a
@@ -389,8 +392,9 @@ from memory region 0.
 | Transaction signatures | `SIGHASH dst type` (name, number or one-byte register, optional `CODEPOSITION` suffix), `BIP340SCHNORRVERIFY expected key signature message` |
 | Curve selection | `LOADCURVE secp256k1`, `LOADCURVE P-521`, or `LOADCURVE EXPLICIT p a b Gx Gy n` with six equal-width hex literals. |
 
-The editor targets the base leaf (`0xda`) and rejects the mnemonics
-`RIPEMD160`, `SHA1` and `HASH160`. The proposed soft fork within `0xda` assigns
+The editor enables the [experimental instructions](#experimental-instructions)
+below in leaf `0xda`. It rejects the separate legacy-hash mnemonics
+`RIPEMD160`, `SHA1` and `HASH160`. Their proposed soft fork assigns
 `bD 10` to `RIPEMD160` and `bD 0d` to `SHA1`, where `D` is the
 destination nibble. It composes HASH160 from `HASH` with a 32-byte
 output followed by `RIPEMD160`. The header `bD 0f` remains unassigned.
@@ -413,11 +417,56 @@ the word uses two's complement. For example, `SUB r0 b0 b1; PACK r1 r0 scriptnum
 packs the all-ones word as `81` (−1). `PACKCOMPACT` writes CompactSize
 bytes to its destination.
 
-`SPECSTR` loads a [32-byte constant](../../register-script.md#instructions).
+The base `SPECSTR` IDs load [32-byte constants](../../register-script.md#instructions).
 The names `TapLeaf`, `TapBranch`, `TapSighash`, `TapTweak`,
 `BIP0340/challenge` and `RegisterScript/BIP340SCHNORR/expand` select
 tag digests. `SLH128sPurePrefix` supplies the literal prefix for pure
 SLH-DSA. Unassigned numeric IDs trigger `SUCCESS` during the scan.
+
+### Experimental instructions
+
+The playground uses the [extension draft](../../register-script-introspection.md).
+**The base verifier treats these encodings as `SUCCESS`.** It can
+accept the entire program before running any checks, even when a new
+instruction appears only in an unused routine. Use these examples for
+testing only.
+
+| Operation | Assembly |
+| --- | --- |
+| Transaction reads | `TXGET dst field [index]` reads one [transaction field](../../register-script-introspection.md#indexed-transaction-fields). Input and output indices start at zero. |
+| Load siblings | `LOADPATH bank index` replaces all entries in a fixed-width `u256` bank of at least 128 slots. `COUNT` then gives the depth. |
+| Fold siblings | `PATH TAPBRANCH reg node bank count` consumes the oldest `count` hashes in order, up to 128. A count of zero copies the 32-byte node. |
+| Discard entries | `TRIM bank front back` drops entries from the oldest and newest ends. Two zero counts leave the bank unchanged. `TRIM bank ALL` empties it. |
+| SHA-256 | `SHA256STREAM UPDATE dst state [segments…]` saves the next state. `SHA256STREAM FINALIZE dst state [segments…]` returns the digest. |
+
+The browser host exposes one authenticated P2MR input and all the
+outputs in the current example. To try this program, select **Local
+test transaction** and clear **Witness stream**. Step over `LOADPATH`
+to see one sibling in memory. The fold consumes it and leaves the
+root in `r2`. The last check compares the reconstructed P2MR output
+script with the spent coin.
+
+```text
+EMPTY u256 m0[128];
+MAIN {
+  TXGET r0 INPUT_LEAFHASH b0;
+  LOADPATH m0 b0;
+  COUNT r1 m0;
+  PATH TAPBRANCH r2 r0 m0 r1;
+  CONST r3 0x5220;
+  JOIN r3 r3 r2;
+  TXGET r4 INPUT_SCRIPT b0;
+  VERIFY_EQUAL r3 r4;
+}
+```
+
+For streaming hashes, `SPECSTR r0 SHA256IV;` loads the 40-byte
+initial state. Append `Midstate` to any of the six tag names, as in
+`SPECSTR r0 TapLeafMidstate;`, to start after the tagged-hash prefix.
+Each update or finalization accepts up to 64 segments and 1,024 new
+bytes. A script using a witness-supplied state must authenticate the
+state and its byte count before trusting the digest.
+[Streaming format](../../register-script-introspection.md#state-encoding)
 
 ### Assembler directives
 

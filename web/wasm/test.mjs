@@ -26,7 +26,8 @@ function checkFeatureTour(assembly, input, finished) {
   const {records:code} = parseAssembly(assembly);
   const operands = name => code.filter(s => s.op === name).map(s => s.args);
   const modes = (name, field) => new Set(operands(name).map(args => args[field]));
-  const covered = new Set(code.map(({op, args}) => op === "TIMELOCK" ? op + " " + args[0] : op));
+  const covered = new Set(code.map(({op, args}) =>
+    op === "TIMELOCK" || (op === "PATH" && args[0] === "TAPBRANCH") ? op + " " + args[0] : op));
   for (const name of instructionNames) {
     // One transaction cannot use both height and timestamp lock units.
     if (name === "TIMELOCK ABS_TIME" || name === "TIMELOCK REL_TIME512")
@@ -42,7 +43,9 @@ function checkFeatureTour(assembly, input, finished) {
   assert.deepEqual(modes("PACK", 2), new Set(wordFormats));
   assert.deepEqual(modes("UNPACK", 2), new Set(wordFormats));
   assert.deepEqual(modes("LOADCURVE", 0), new Set(["secp256k1", "P-521", "EXPLICIT"]));
-  assert.deepEqual(new Set(operands("PATH").map(args => args[3].split(":")[0])), new Set(["leaf", "node"]));
+  assert.deepEqual(new Set(operands("PATH").filter(args => args[0] !== "TAPBRANCH")
+    .map(args => args[3].split(":")[0])), new Set(["leaf", "node"]));
+  assert.deepEqual(modes("SHA256STREAM", 0), new Set(["UPDATE", "FINALIZE"]));
   const types = modes("SIGHASH", 1);
   for (const flag of sighashNames) assert.ok(types.has(flag), "feature tour covers SIGHASH " + flag);
   assert.ok([...types].some(flag => /^r\d+$/.test(flag)));
@@ -218,6 +221,42 @@ const tagged = (tag, ...parts) => {
   return hash(Buffer.concat([prefix, prefix, ...parts]));
 };
 
+// Exercise the host field adapter on a real two-level control path. The
+// second output follows a multi-byte CompactSize length in the first.
+{
+  const program = assemble(`FILL(0) u256 m0[129]; MAIN {
+    TXGET r0 VERSION; TXGET r1 LOCKTIME;
+    TXGET r2 INPUT_COUNT; TXGET r3 OUTPUT_COUNT;
+    TXGET r4 INPUT_INDEX; TXGET r5 HAS_ANNEX;
+    TXGET r6 INPUT_LEAFHASH b0; TXGET r7 INPUT_PREVOUT b0;
+    TXGET r8 INPUT_SEQUENCE b0; TXGET r9 INPUT_AMOUNT b0;
+    TXGET r10 INPUT_SCRIPT b0;
+    TXGET r11 OUTPUT_AMOUNT b1; TXGET r12 OUTPUT_SCRIPT b1;
+    LOADPATH m0 b0; TRIM m0 b0 b0;
+    PATH TAPBRANCH r13 r6 m0 b1;
+    COUNT r14 m0; PATH TAPBRANCH r14 r13 m0 r14;
+  }`);
+  const leaf = tagged("TapLeaf", Uint8Array.of(0xda, program.length), program);
+  const low = Buffer.alloc(32), high = Buffer.alloc(32, 255);
+  const inner = tagged("TapBranch", low, leaf);
+  const root = tagged("TapBranch", inner, high);
+  const context = {...delayed.context, version:2, lockTime:0x12345678, sequence:0xfffffffd, annexHex:"5001",
+    inputAmount:"100000", controlHex:"db" + low.toString("hex") + high.toString("hex"),
+    spentScriptHex:"5220" + root.toString("hex"),
+    outputHex:"0100000000000000fdfd00" + "51".repeat(253) + "8800000000000000026a00"};
+  const end = runner.debug({program, stream:hex(""), context}, "end");
+  assert.equal(end.state, "accepted");
+  assert.deepEqual(end.registers, [
+    "02000000", "78563412", "01000000", "02000000", "00000000", "01", leaf.toString("hex"),
+    context.outpointHex, "fdffffff", "a086010000000000", context.spentScriptHex,
+    "8800000000000000", "6a00", inner.toString("hex"), root.toString("hex"),
+  ]);
+  assert.equal(end.banks[0].count, 0);
+  const missing = runner.run({program, stream:hex(""), context:{...context, outputHex:"010000000000000000"}});
+  assert.equal(missing.ok, false);
+  assert.throws(() => runner.run({program, stream:hex(""), context:{...context, outputHex:""}}), /Missing serialized/);
+}
+
 // The former result-tape and flat control headers are no longer spendable
 // even when the output commits to the exact historical program.
 for (const [leaf, programHex, streamHex] of [[0xf6, "0100010db02ac0ff08000000000000010202", "02010000"],
@@ -273,6 +312,22 @@ assert.ok(blockResult.ok && !blockResult.successMarker);
 assert.equal(blockResult.dispatches, 5);
 
 for (const name of stringNames) {
+  if (name === "SHA256IV" || name.endsWith("Midstate")) {
+    const data = Buffer.from(Array.from({length:65}, (_, i) => i));
+    const expected = name === "SHA256IV" ? hash(data) : tagged(name.slice(0, -"Midstate".length), data);
+    const program = assemble(`MAIN {
+      SPECSTR r1 ${name};
+      READ r2 62;
+      READ push(m0) 2;
+      READ r3 1;
+      SHA256STREAM UPDATE r1 r1 r2;
+      SHA256STREAM FINALIZE r1 r1 pop(m0):1 r3;
+    }`);
+    const result = runner.debug({program, stream:data}, "end");
+    assert.equal(result.state, "accepted", name);
+    assert.equal(result.registers[1], expected.toString("hex"), name);
+    continue;
+  }
   const expected = name === "SLH128sPurePrefix"
     ? Buffer.from("\x00\x1eBitcoin/P2MR/SLH-DSA-SHA2-128s").toString("hex")
     : createHash("sha256").update(name).digest("hex");

@@ -44,6 +44,9 @@ for (const [number, name, fields] of [
 ]) define(11, number, name, null, fields);
 
 define(11, 36, "BIP340SCHNORRVERIFY", "expectation", "src src src");
+define(11, 0x30, "TXGET", "destination", "txField");
+define(11, 0x31, "SHA256STREAM", "destination", "src vector");
+define(11, 0x32, "PATH TAPBRANCH", "register", "src bank src");
 
 const controls = new Map([
     ["VERIFY", 0x52], ["LOADCURVE", 0x55], ["TIMELOCK ABS_HEIGHT", 0x56],
@@ -51,10 +54,18 @@ const controls = new Map([
 ]);
 const packedControls = new Map([...controls].map(([name, header]) => [header, NAMES.get(name)]));
 
-export const stringNames = ["TapLeaf", "TapBranch", "TapSighash", "TapTweak", "BIP0340/challenge",
+const stringIds = ["TapLeaf", "TapBranch", "TapSighash", "TapTweak", "BIP0340/challenge",
     "RegisterScript/BIP340SCHNORR/expand", "SLH128sPurePrefix"];
+// IDs 7–15 remain unassigned SUCCESS markers.
+stringIds[16] = "SHA256IV";
+stringIds.push(...stringIds.slice(0, 6).map(name => name + "Midstate"));
+export const stringNames = stringIds.filter(Boolean);
+export const txFields = ["VERSION", "LOCKTIME", "INPUT_COUNT", "OUTPUT_COUNT", "INPUT_INDEX", "HAS_ANNEX",
+    "INPUT_LEAFHASH", "INPUT_PREVOUT", "INPUT_SEQUENCE", "INPUT_AMOUNT", "INPUT_SCRIPT", "OUTPUT_AMOUNT", "OUTPUT_SCRIPT"];
+export const indexedField = id => id >= 6 && id < txFields.length;
 export const reductionModes = ["L1", "L0", "L2SQ", "LINF", "DOT", "HAMMING"];
-export const dequeInstructions = ["REDUCE", "MULADD", "ACC", "SPECSTR", ...BANK_OPS, ...memoryDeclarations, "BUDGET", "ROUTINE", "MAIN", "CALL", "BATCH"];
+export const dequeInstructions = ["REDUCE", "MULADD", "ACC", "SPECSTR", "TRIM", "LOADPATH", ...BANK_OPS,
+    ...memoryDeclarations, "BUDGET", "ROUTINE", "MAIN", "CALL", "BATCH"];
 export const instructionNames = [...NAMES.keys(), ...dequeInstructions, "REPEAT", "IF", "ELSE"];
 const SIGHASH = new Map([[0, "DEFAULT"], [1, "ALL"], [2, "NONE"], [3, "SINGLE"],
     [129, "ALL|ANYONECANPAY"], [130, "NONE|ANYONECANPAY"], [131, "SINGLE|ANYONECANPAY"]]);
@@ -68,6 +79,9 @@ export function operandGrammar(name) {
     if (name === "MULADD") return ["destination", "dest", "src", "src", "src", "src"];
     if (name === "ACC") return ["register", "register", "src", "src"];
     if (name === "SPECSTR") return ["destination", "stringId"];
+    if (name === "TRIM") return ["bank", "trimFront", "src"];
+    if (name === "LOADPATH") return ["bank", "src"];
+    if (name === "SHA256STREAM") return ["streamMode", "destination", "src", "vector"];
     if (name === "BWRITE") return ["bank", "age", "register"];
     if (name === "BREAD") return ["register", "bank", "age"];
     if (name === "PUSH" || name === "PUSHFRONT" || name === "WRITE") return ["bank", "register"];
@@ -169,6 +183,7 @@ class Tokens {
         if (this.pos === this.words.length) invalid(`Missing ${label}.`);
         return this.words[this.pos++];
     }
+    get next() { return this.words[this.pos]; }
     get more() { return this.pos < this.words.length; }
     end() { if (this.more) invalid(`Unexpected operand "${this.words[this.pos]}".`); }
 }
@@ -191,6 +206,19 @@ function encodeField(type, tokens, looping, out, deque) {
     const token = tokens.take(type);
     switch (type) {
     case "dest": out.push(register(token, true)); break;
+    case "bank": {
+        const id = directoryId(token, "m", 63);
+        requireRegion(deque, id);
+        out.push(id);
+        break;
+    }
+    case "txField": {
+        const id = txFields.indexOf(token.toUpperCase());
+        if (id < 0) invalid("Unknown TXGET field.");
+        out.push(id);
+        if (indexedField(id)) out.push(source(tokens.take("index"), looping, deque));
+        break;
+    }
     case "src": out.push(source(token, looping, deque)); break;
     case "immediate": out.push(integer(token)); break;
     case "wordFormat": {
@@ -331,7 +359,7 @@ function encodeInstruction(name, tokens, looping, out, deque) {
     if (name === "SPECSTR") {
         const dst = register(tokens.take("destination"), true);
         const token = tokens.take("string ID");
-        const named = stringNames.indexOf(token);
+        const named = stringIds.indexOf(token);
         if (named < 0 && !/^(?:\d+|0x[\da-f]+)$/i.test(token)) invalid("Unknown SPECSTR name.");
         const id = BigInt(named < 0 ? token : named);
         if (id >= 1n << 64n) invalid("SPECSTR ID exceeds uint64.");
@@ -347,10 +375,35 @@ function encodeInstruction(name, tokens, looping, out, deque) {
         return encodeDequeInstruction(name, tokens, looping, out, deque);
     }
 
+    if (name === "TRIM" || name === "LOADPATH") {
+        const id = directoryId(tokens.take("memory region"), "m", 63);
+        requireRegion(deque, id);
+        if (name === "LOADPATH") out.push(0xcf, id, source(tokens.take("input index"), looping, deque));
+        else if (tokens.next?.toUpperCase() === "ALL") {
+            tokens.take("ALL");
+            out.push(0x5f, id | 0x80);
+        } else {
+            const front = source(tokens.take("front"), looping, deque);
+            const back = source(tokens.take("back"), looping, deque);
+            out.push(0x5f, id, front, back);
+        }
+        return;
+    }
+
     if (name === "RAW!") { append(out, literal(tokens.take("hex bytes"), MAX_PROGRAM)); return; }
-    if (name === "TIMELOCK") name += " " + tokens.take("mode").toUpperCase();
+    if (name === "TIMELOCK" || (name === "PATH" && tokens.next?.toUpperCase() === "TAPBRANCH"))
+        name += " " + tokens.take("mode").toUpperCase();
     const spec = NAMES.get(name);
     if (!spec) invalid(`Unknown instruction "${name}".`);
+    if (name === "SHA256STREAM") {
+        const mode = tokens.take("mode").toUpperCase();
+        if (mode !== "UPDATE" && mode !== "FINALIZE") invalid("Use SHA256STREAM UPDATE or FINALIZE.");
+        const dst = register(tokens.take("destination"), true);
+        const state = source(tokens.take("state"), looping, deque);
+        out.push(0xb0 + dst, spec.number, state | (mode === "FINALIZE" ? 128 : 0));
+        encodeField("vector", tokens, looping, out, deque);
+        return;
+    }
     const dst = spec.destination === "expectation" ? expectation(tokens.take("expectation")) :
         spec.destination ? register(tokens.take(spec.destination), spec.destination === "destination") : 0;
     if (name === "DIGITS") {
@@ -599,6 +652,12 @@ class Reserved extends Error {
 function decodeField(type, reader, loops, offset, value = type === "literal" ? reader.length() : reader.byte()) {
     switch (type) {
     case "src": return showSource(value, reader, loops);
+    case "bank":
+        if (value >= 64) reader.fail("Memory region ID exceeds 63.");
+        return `m${value}`;
+    case "txField":
+        if (!txFields[value]) throw new Reserved(offset);
+        return txFields[value] + (indexedField(value) ? " " + showSource(reader.byte(), reader, loops) : "");
     case "dest":
         if (value > 15) reader.fail("Invalid destination.");
         return value === 15 ? "push(m0)" : `r${value}`;
@@ -760,6 +819,19 @@ function decodeBlock(reader, lines, indent, loops, conditionals, parent = null) 
             continue;
         }
         const operation = family === 11 ? reader.byte() : family;
+        if (header === 0x5f || header === 0xcf) {
+            const region = reader.byte();
+            const all = header === 0x5f && (region & 128);
+            const bank = decodeField("bank", reader, loops, start, all ? region & 127 : region);
+            if (header === 0xcf) emit(`LOADPATH ${bank} ${showSource(reader.byte(), reader, loops)};`);
+            else if (all) emit(`TRIM ${bank} ALL;`);
+            else {
+                const front = showSource(reader.byte(), reader, loops);
+                const back = showSource(reader.byte(), reader, loops);
+                emit(`TRIM ${bank} ${front} ${back};`);
+            }
+            continue;
+        }
         if (header === 0x5d) {
             emit("BATCH {");
             let id = reader.byte();
@@ -852,14 +924,15 @@ function decodeBlock(reader, lines, indent, loops, conditionals, parent = null) 
         if (family === 2 && reader.bytes[reader.pos] === 255) {
             reader.byte();
             const id = reader.compact();
-            if (id >= stringNames.length) throw new Reserved(start);
-            emit(`SPECSTR ${dst === 15 ? "push(m0)" : "r" + dst} ${stringNames[id]};`);
+            if (!stringIds[id]) throw new Reserved(start);
+            emit(`SPECSTR ${dst === 15 ? "push(m0)" : "r" + dst} ${stringIds[id]};`);
             continue;
         }
         const packed = packedControls.get(header);
         const spec = packed || (family === 2 ? NAMES.get("CONST") :
             (family === 11 ? POLICY : BASE).get(operation));
         if (family === 11 && controls.has(spec?.name)) throw new Reserved(start);
+        if (spec?.name === "PATH TAPBRANCH" && dst === 15) reader.fail("PATH TAPBRANCH requires a named register.");
         if (!spec || (!packed && !spec.destination && dst) || (spec.destination === "register" && dst === 15))
             throw new Reserved(start);
         const words = [spec.name];
@@ -869,6 +942,12 @@ function decodeBlock(reader, lines, indent, loops, conditionals, parent = null) 
             const length = reader.length();
             if (length) statement.payload = {line:lines.length, start:reader.pos, end:reader.pos + length};
             words.push(decodeField("literal", reader, loops, start, length));
+        } else if (spec.name === "SHA256STREAM") {
+            const state = reader.byte();
+            words.splice(1, 0, state & 128 ? "FINALIZE" : "UPDATE");
+            words.push(showSource(state & 127, reader, loops));
+            const parts = decodeField("vector", reader, loops, start);
+            if (parts) words.push(parts);
         } else if (spec.name === "SIZE") {
             const selector = reader.byte();
             words.push(selector === 15 ? "PROGRAM" : showSource(selector, reader, loops));

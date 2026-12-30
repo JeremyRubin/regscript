@@ -69,6 +69,12 @@ still read seven bytes, but the digest comparison fails.
 [Run the hashlock](playground.html?example=hashlock) ·
 [Follow the three instructions](editor/reference.md)
 
+The playground builds the C verifier with `RS_EXTENSIONS` and uses the
+experimental grammar for assembly, disassembly and scheduling.
+[These instructions](editor/reference.md#experimental-instructions)
+are reserved `SUCCESS` markers in the base verifier. Never rely on them
+to restrict a spend under the base rules.
+
 ### Edit and run
 
 Edit the program under **RegScript**. Choose **Suggestions** or press

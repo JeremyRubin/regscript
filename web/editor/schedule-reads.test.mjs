@@ -6,6 +6,20 @@ import {execution, layouts} from "./schedule-reads.mjs";
 const padding = "UNROLL! _ IN 0..65536 { VERIFY b1; }";
 const pages = Array.from({length:65}, (_, i) => i);
 
+test("the page scanner resumes at the next header after extension operands", () => {
+    const {bytes, sourceAt} = assembleWithMap(`EMPTY u256 m0[128]; MAIN {
+        TXGET r0 INPUT_LEAFHASH b0; LOADPATH m0 b0;
+        PATH TAPBRANCH r0 r0 m0 b0;
+        TRIM m0 b0 b0; TRIM m0 ALL;
+        SPECSTR r1 SHA256IV; SHA256STREAM FINALIZE r1 r1 pop(m0):1 r0;
+        SLICE BYTES r2 PROGRAM 0 2;
+    }`);
+    const {events} = execution(bytes);
+    assert.equal(events.length, 1);
+    assert.equal(events[0].kind, "program");
+    assert.equal(sourceAt(events[0].at - 1).op, "SLICE");
+});
+
 test("IF arms share the incoming frontier and SIZE reads no program pages", () => {
     const code = assemble(`MAIN {
         LOAD32 r0;

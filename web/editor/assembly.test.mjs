@@ -179,13 +179,13 @@ test("unassigned policy bytes terminate the scan in either main or a routine", (
 test("final assembly checks RAW!, skipped code and unused routines for scan failures and SUCCESS", () => {
     assert.throws(() => assembleWithMap("# invalid directory\nRAW! 0x80;"), /Line 2:.*Truncated/);
     assert.deepEqual([...assemble("RAW! 0x005211;")], [0, 0x52, 0x11]);
-    for (const hex of ["005f", "0830b0150053110101f0ff", "08205c005220", "1020005c015220",
+    for (const hex of ["0054", "0830b0150053110101f0ff", "08205c005220", "1020005c015220",
         "1020205c0152115220", "08305d00ff5220", "08205d00"]) {
         const source = disassemble(Buffer.from(hex, "hex"));
         assert.match(source, /SUCCESS/);
         assert.throws(() => assemble(source), /SUCCESS/);
     }
-    assert.throws(() => assemble("MAIN { IF b0 { RAW! 0x5f; } }"), /SUCCESS/);
+    assert.throws(() => assemble("MAIN { IF b0 { RAW! 0x54; } }"), /SUCCESS/);
     assert.throws(() => assemble("MAIN { RAW! 0x5c; RAW! 0x00; }"), /undeclared routine/);
     assert.throws(() => assemble("ROUTINE f0() RETURNS () { RAW! 0x5e00; } MAIN {}"), /RESTORE/);
     assert.throws(() => disassemble(Buffer.from("08415c000001f0", "hex")), /Truncated/);
@@ -394,6 +394,46 @@ test("packed slice selectors, padding and program ranges round-trip", () => {
         assert.throws(() => disassemble(Buffer.from(hex, "hex")), /Nonminimal/);
     for (const operand of ["z0", "z1", "z15"])
         assert.throws(() => assemble(`MAIN { VERIFY ${operand}; }`), /zero vector/);
+});
+
+test("extension forms round-trip with distinct counted and ALL trims", () => {
+    for (const [source, wire] of [
+        ["TRIM m0 ALL;", "5f80"],
+        ["TRIM m0 b0 b0;", "5f001010"],
+        ["TRIM m0 r0 r1;", "5f000001"],
+        ["LOADPATH m0 b0;", "cf0010"],
+        ["PATH TAPBRANCH r3 m0[0] m0 r1;", "b332400001"],
+        ["TXGET r0 INPUT_COUNT;", "b03002"],
+        ["TXGET push(m0) INPUT_LEAFHASH b0;", "bf300610"],
+        ["TXGET r0 OUTPUT_SCRIPT r1;", "b0300c01"],
+        ["SHA256STREAM UPDATE push(m0) r0;", "bf310000"],
+        ["SHA256STREAM FINALIZE r2 m0[2] b4 pop(m0):2;", "b231c2021481"],
+        ["SPECSTR r0 SHA256IV;", "20ff10"],
+        ["SPECSTR r0 TapBranchMidstate;", "20ff12"],
+        ["SPECSTR r1 RegisterScript/BIP340SCHNORR/expandMidstate;", "21ff16"]
+    ]) {
+        assert.equal(encode(source), wire);
+        assert.equal(decode(wire), source);
+    }
+    const banks = Array.from({length:64}, (_, i) => `EMPTY u8 m${i}[1];`).join("\n");
+    const last = assemble(banks + " MAIN { TRIM m63 ALL; VERIFY b1; }");
+    assert.deepEqual([...last.slice(-4)], [0x5f, 0xbf, 0x52, 0x11]);
+    assert.deepEqual(assemble(disassemble(last)), last);
+});
+
+test("extension scans distinguish unknown fields, invalid operands and truncation", () => {
+    for (const body of ["TRIM m0 ALL b0", "TRIM m0 b1", "LOADPATH m1 b0", "PATH TAPBRANCH push(m0) r0 m0 b1",
+        "TXGET r0 INPUT_COUNT b0", "TXGET r0 INPUT_SEQUENCE", "TXGET r1 UNKNOWN",
+        "SHA256STREAM FINISH r0 r1", "SHA256STREAM UPDATE r0 r1 pop(m0):64 b0"])
+        assert.throws(() => encode(body + ";"), AssemblyError);
+    for (const wire of ["5f", "5f0010", "cf00", "b030", "b03006", "b031800202", "b0320000"])
+        assert.throws(() => encode(`IF b0 { RAW! 0x${wire}; }`), /Truncated/);
+    for (const wire of ["b0300d", "20ff0f", "20ff17"]) {
+        assert.match(decode(wire), /SUCCESS/);
+        assert.throws(() => encode(`IF b0 { RAW! 0x${wire}; }`), /SUCCESS/);
+    }
+    for (const wire of ["5fc0", "5f401010", "cf8010", "bf32000010"])
+        assert.throws(() => decode(wire), /region ID|named register/);
 });
 
 test("SPECSTR packs named constants and rejects unassigned uint64 markers", () => {

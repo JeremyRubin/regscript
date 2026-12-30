@@ -61,6 +61,21 @@ test("operand completions follow the instruction grammar", () => {
   assert.equal(context("MAIN { READ r1 7 ¦"), null);
 });
 
+test("transaction, bank and stream completions follow the selected form", () => {
+  assert.deepEqual(words(context("MAIN { TXGET r0 output_s¦")), ["OUTPUT_SCRIPT"]);
+  assert.equal(context("MAIN { TXGET r0 INPUT_COUNT ¦"), null);
+  assert.ok(words(context("MAIN { TXGET r0 INPUT_LEAFHASH ¦")).includes("b0"));
+  assert.match(instructionHelp("PATH TAPBRANCH r3 r1 m0 r2"), /u256/);
+  assert.deepEqual(words(context("MAIN { PATH tap¦")), ["TAPBRANCH"]);
+  assert.deepEqual(words(context("MAIN { PATH TAPBRANCH pu¦")), []);
+  assert.deepEqual(words(context("MAIN { PATH TAPBRANCH r0 r1 ¦")), ["m0"]);
+  assert.deepEqual(words(context("MAIN { TRIM m0 a¦")), ["ALL"]);
+  assert.equal(context("MAIN { TRIM m0 ALL ¦"), null);
+  assert.deepEqual(words(context("MAIN { SHA256STREAM ¦")), ["UPDATE", "FINALIZE"]);
+  assert.equal(words(context("MAIN { SHA256STREAM UPDATE r0 r1 pop(m0):40 pop(m0):¦")).at(-1), "pop(m0):24");
+  assert.deepEqual(words(context("MAIN { SPECSTR r0 tapleaf¦")), ["TapLeaf", "TapLeafMidstate"]);
+});
+
 test("typed byte literals are offered only for literal operands", () => {
   assert.deepEqual(words(context("MAIN { CONST r1 ¦")), ["u64be", "ascii"]);
   assert.deepEqual(words(context("MAIN { VERIFY_EQUAL r0 u¦")), ["u64be"]);
@@ -149,7 +164,7 @@ test("budget accepts a unit-bearing amount and precedes the memory directory", (
 
 test("memory completion matches the initializer to the cell type", () => {
   assert.deepEqual(words(context('FILL(z¦) bytes2* m0[3];')), ['z""']);
-  assert.deepEqual(words(context("FILL(0) ¦")), ["u8", "u16", "u32", "u64"]);
+  assert.deepEqual(words(context("FILL(0) ¦")), ["u8", "u16", "u32", "u64", "u256"]);
   assert.deepEqual(words(context('FILL(z"") ¦')), ["bytes1*", "bytes32*"]);
   assert.deepEqual(words(context('FILL(z"") bytes2* m0[3]; EMPTY u8 ¦')), ["m1[1]"]);
   assert.match(instructionTemplate("FILL"), /^FILL\(‹value:.*›\) /);

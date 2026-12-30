@@ -6,7 +6,7 @@ and withdrawal witnesses take **801 bytes** together in raw form. The proposed
 Tapscript vault takes **316 bytes** for those two inputs because its
 opcodes handle the tree update and payout template directly.
 
-## What RegScript can do today
+## Checking a vault with the base instructions
 
 The program builds the outputs the vault allows. It combines their hash
 with the transaction fields and field hashes supplied in the witness. `SIGHASH DEFAULT`
@@ -108,7 +108,7 @@ example have different balances.
 
 ## Reusing the authenticated P2MR path
 
-The [current extension draft](../../register-script-introspection.md#authenticated-script-paths)
+The [playground extension](../../register-script-introspection.md#authenticated-script-paths)
 uses `LOADPATH` to replace the contents of a `u256` bank of at least
 128 slots with the selected siblings. `COUNT` then gives the depth.
 `PATH TAPBRANCH` consumes siblings from the front. A partial fold
@@ -140,8 +140,9 @@ deeper trees by folding the remaining path in the validator.
 
 ## Reading transaction fields by index
 
-A `TXGET dst field [index]` family could expose the transaction's version,
-locktime and counts, plus individual input and output fields. The vault
+The [experimental playground instructions](reference.md#experimental-instructions)
+include `TXGET dst field [index]` for version, locktime, counts and
+individual input and output fields. The vault
 could read the spent amount, subtract its fee, and compare the result
 and the new P2MR script with output zero.
 [Candidate field semantics and prices](../../register-script-introspection.md#indexed-transaction-fields)
