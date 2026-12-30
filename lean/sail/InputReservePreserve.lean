@@ -24,19 +24,21 @@ variable {p wire slots width stream env : Nat} {ticks : UInt32} {xs : List UInt8
 /-- Scratch for the single reservation may overlap the future deque
     frame. The workspace, rodata and program all lie beyond both. -/
 theorem Writes.layout (writes : Writes base a m)
-    (h : Layout domain base p wire slots width bs dataAddress rodata m) :
-    Layout domain base p wire slots width bs dataAddress rodata a := by
+    (h : Layout domain base env p wire slots width bs dataAddress rodata m) :
+    Layout domain base env p wire slots width bs dataAddress rodata a := by
+  have pages := h.trackerStack
   have gap := h.gap
   have safe := h.wireSafe
   have const := h.constants
   have room := h.room
-  unfold OutsideInput at gap safe const
+  unfold OutsideInput at gap safe const pages
   have := h.headerSize
   have same (k : Nat) (far : k < base - inputStackDepth ∨ base+512 ≤ k) : a k = m k :=
     writes k (by omega) (by omega) (by omega) (by omega)
   refine { h with
     byte := ?_, rom := ⟨h.rom.mapped, ?_⟩,
     header := h.header.keep (fun k lo hi => same k (by omega)),
+    residentPages := (read_same _ _ (fun k lo hi => same k (by omega))).trans h.residentPages,
     external := (read_same _ _ (fun k lo hi => same k (by omega))).trans h.external }
   · intro i b atByte
     have : i < bs.length := (List.getElem?_eq_some_iff.mp atByte).choose

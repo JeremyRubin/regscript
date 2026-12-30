@@ -25,7 +25,7 @@ structure BatchPaid (e : Main) (lengths storage cursor : Nat) (callerRAM : RAM)
     defs[id.toNat]? = some defn ∧ routineUsing frame e.dir (first,wire) = some defn ∧
     Callee e.v m (e.caller 11) e.program e.dir.routines.length id.toNat first wire.length defn.peak
   args : ∃ w fuel, BatchCaller e.domain e.v w e.caller e.pc m e.site e.owner ∧
-    Batch.Arguments e.text e.domain s l w (e.site+253) (poolBase e.v) fuel m
+    Batch.Arguments e.text e.domain s l w (e.site+264) (poolBase e.v) fuel m
       (row e.v id.toNat) arity
 
 variable {e : Main} {lengths storage cursor slots fee p len : Nat} {l : Site}

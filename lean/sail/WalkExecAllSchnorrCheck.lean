@@ -31,7 +31,7 @@ theorem BaseHandler.schnorrCheck
     (paid : Paid e (invariant e (Cells e lengths storage)) k pos b
       ([36,l,r,msg] ++ rest) st s a z work calls cursor w)
     (saved : WalkCaller e.domain e.v w t e.caller e.pc h e.site e.owner)
-    (call : PackedCall e.domain w t (e.site+214) (e.start+357) b 36 h)
+    (call : PackedCall e.domain w t (e.site+216) (e.start+357) b 36 h)
     (spills : WalkSpills e.v m h) (read : ReadStep e.v m a)
     (ready : WriteState e lengths storage k (pos+1+4) rest (dispatchState st) m
       (Batch.unitCost work) (calls+1) cursor)

@@ -62,7 +62,7 @@ theorem Instruction.effect
   have above : range rv u 10 < range rv u 15 :=
     Classical.byContradiction fun no => ok.2.2.2 ((in_range u b hdr).mp no)
   rw [if_pos above] at test
-  have inner : Frame domain w (site+214) (range rv u) m := by
+  have inner : Frame domain w (site+216) (range rv u) m := by
     unfold range u
     iterate 3 refine Frame.write ?_ _ _ (by decide)
     exact frame

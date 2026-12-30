@@ -31,7 +31,7 @@ structure WalkCaller (domain : Nat → Prop) (v w t caller : Registers)
   args : TableArgs domain v w
   call : ExecCall v w site owner
   outer : DequeFrame domain v w caller pc m
-  inner : Frame domain w (site+214) t m
+  inner : Frame domain w (site+216) t m
 
 structure DirectCall (v w : Registers) (start : Nat) (b : UInt8) : Prop extends Visitor v w where
   fits : ∀ i, w i < 2^64

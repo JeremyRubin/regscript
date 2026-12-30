@@ -13,7 +13,7 @@ set_option maxHeartbeats 1200000
 
 open Verifier Verifier.Pooled WalkBatch.Preflight
 
-variable {domain : Nat → Prop} {s : Cpu} {m a : RAM} {w r : Registers}
+variable {env : Nat} {domain : Nat → Prop} {s : Cpu} {m a : RAM} {w r : Registers}
   {base p wire len fuel slots width addr : Nat} {ticks : UInt32}
   {program : List UInt8} {bytes : List Nat}
 
@@ -49,8 +49,8 @@ theorem Stack.entry {pc : Nat} (h : Stack domain base r pc m) (regs : ∀ i, r i
     (hit : Link.AtPC text domain s fuel (inputBase+184) w m)
     (fixed : Fixed base r w)
     (loaded : w 10 = rv.signed 32 ticks.toNat)
-    (fields : SetupFields m base p wire len program.length)
-    (layout : Layout domain base p wire slots width program dataAddress rodata m) :
+    (fields : SetupFields m base p wire len program.length) (table : readLE m 8 (base+88) = env)
+    (layout : Layout domain base env p wire slots width program dataAddress rodata m) :
     if Compute.entry program.length ≤ ticks.toNat then
       DequeEntry domain s r (debitRegs w inputBase wire program.length) (debitRAM m base program.length ticks)
         base p wire slots width len (fuel+16) program ticks
@@ -67,7 +67,7 @@ theorem Stack.entry {pc : Nat} (h : Stack domain base r pc m) (regs : ∀ i, r i
     have safe := layout.keep same.frame
     have input := safe.deque (by decide +kernel) h held.sp machine
       (held.fits regs next) (dest := inputBase+209) rfl rfl
-      rfl fields.workspace enough
+      rfl table fields.workspace enough
     obtain ⟨stack, gap⟩ := safe.moveSpace held.sp machine
     refine ⟨next, input, safe.space held.sp machine, stack, gap, ?_, machine, rfl,
       ?_, ?_, ?_, ?_, ?_, ?_, ?_, held,
@@ -91,13 +91,13 @@ theorem PooledFrame.charge (h : PooledFrame domain base r m)
     (hit : Link.AtPC text domain s fuel (inputBase+184) w m)
     (fixed : Fixed base (args r) w)
     (loaded : w 10 = rv.signed 32 ticks.toNat)
-    (fields : SetupFields m base p wire len program.length)
-    (layout : Layout domain base p wire slots width program dataAddress rodata m) :
+    (fields : SetupFields m base p wire len program.length) (table : readLE m 8 (base+88) = env)
+    (layout : Layout domain base env p wire slots width program dataAddress rodata m) :
     if Compute.entry program.length ≤ ticks.toNat then
       Funded domain s r (debitRegs w inputBase wire program.length) (debitRAM m base program.length ticks)
         base p wire slots width len (fuel+16) program ticks
     else Rejected domain s r := by
-  have branch := h.input.entry (argsFit h.caller h.regs) hit fixed loaded fields layout
+  have branch := h.input.entry (argsFit h.caller h.regs) hit fixed loaded fields table layout
   split
   · rename_i enough
     rw [if_pos enough] at branch

@@ -3,7 +3,7 @@ import WalkExecAllBatchCharge
 import WalkExecAllActivate
 
 /-! The continuation visitor invokes the selected routine without
-    another walk_step frame. Its caller is the driver at site+253. -/
+    another walk_step frame. Its caller is the driver at site+264. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
@@ -44,7 +44,7 @@ def BatchLoaded (e : Main) (lengths storage cursor : Nat) (callerRAM : RAM)
 
 theorem enterVisit
     (call : BatchCaller e.domain e.v w e.caller e.pc m e.site e.owner)
-    (start : Batch.InCall e.text e.domain s w t (e.site+253) (poolBase e.v)
+    (start : Batch.InCall e.text e.domain s w t (e.site+264) (poolBase e.v)
       (row e.v id.toNat) m (l.start+97))
     (ready : CallReady e lengths storage cursor callerRAM cur frames ids st m)
     (state : ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length

@@ -49,13 +49,13 @@ private theorem Driver.visited {back : Cpu} {choice : Decision}
     (d : Driver text domain s v w caller pc m owner (l.start-36))
     (call : BatchCall v w site) (code : DriverCode text site start l)
     (steps : Link.Runs text fuel s back) (same : VisitWrites v a m)
-    (out : Batch.FirstOutcome text domain back l w (site+253) (poolBase v) count a choice) :
+    (out : Batch.FirstOutcome text domain back l w (site+264) (poolBase v) count a choice) :
     VisitOutcome text domain s v caller pc a site owner l count choice := by
   have spills : ∀ k, v 2+22472 ≤ k → k < v 2+22576 → a k = m k :=
     fun k lo hi => same k (by omega) (by omega)
   have resume (t : Registers) (saved : Preserved w t)
-      (hit : Link.AtPC text domain back (Batch.guardSteps w+79) (site+253) t a) :
-      Driver text domain s v t caller pc a owner (site+253) := by
+      (hit : Link.AtPC text domain back (Batch.guardSteps w+79) (site+264) t a) :
+      Driver text domain s v t caller pc a owner (site+264) := by
     obtain ⟨_, run, ready, ram⟩ := hit
     exact d.update (fuel := fuel+(Batch.guardSteps w+79))
       ⟨_, steps.append run, ready, ram⟩ (fun i _ h => saved i h) spills

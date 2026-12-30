@@ -41,23 +41,23 @@ theorem BatchSource.restored (data : BatchSource domain v m origin f wire count)
   unfold poolBase
   exact fun k lo hi => returnRAM.keep (by omega) (.inr (by omega)) (by omega)
 
-theorem Driver.continued (d : Driver text domain s v w caller pc m owner (site+253))
+theorem Driver.continued (d : Driver text domain s v w caller pc m owner (site+264))
     (code : BatchContinue (loadLinked text 0) site l) (image : Link.Image text)
     (complete : w 10 = 1) :
     AtLoop text domain s v caller pc m site owner := by
   obtain ⟨fuel, hit⟩ := d.hit
-  have step : Link.AtPC text domain s (fuel+1) (site+215) w m := by
+  have step : Link.AtPC text domain s (fuel+1) (site+217) w m := by
     apply hit.then_tail image (by decide)
     rw [code.status, complete, d.regs.complete, if_pos rfl]
   exact ⟨_, d.advance step (.refl _)⟩
 
-theorem Driver.rejected (d : Driver text domain s v w caller pc m owner (site+253))
+theorem Driver.rejected (d : Driver text domain s v w caller pc m owner (site+264))
     (code : BatchContinue (loadLinked text 0) site l) (image : Link.Image text)
     (status : ExecExit (loadLinked text 0) site) (exit : DequeExit (loadLinked text 0) site)
     (failure : w 10 ≠ 1) :
     ThroughFree text domain s v caller pc m site owner false := by
   obtain ⟨fuel, hit⟩ := d.hit
-  have step : Link.AtPC text domain s (fuel+1) (site+254) w m := by
+  have step : Link.AtPC text domain s (fuel+1) (site+265) w m := by
     apply hit.then_tail image (by decide)
     rw [code.status, d.regs.complete, if_neg failure]
   have stop := step.then_tail image (by decide) (code.failure w)
@@ -72,7 +72,7 @@ def VisitOutcome (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v caller :
   | .invalid => ThroughFree text domain s v caller pc m site owner false
   | .routine id => id.toNat < count ∧ ∃ w t fuel, TableArgs domain v w ∧
       DequeFrame domain v w caller pc m ∧ ExecRegs v w owner ∧ BatchCall v w site ∧
-      Batch.Active domain w (site+253) (poolBase v) t m ∧ t 10 = id.toNat ∧ t 20 = 1 ∧
+      Batch.Active domain w (site+264) (poolBase v) t m ∧ t 10 = id.toNat ∧ t 20 = 1 ∧
       Link.AtPC text domain s fuel (l.start+14) t m
 
 end Preflight

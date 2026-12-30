@@ -198,7 +198,7 @@ theorem deque_allocate {domain : Nat → Prop} {v w caller : Registers} {s : Cpu
       workspace slots width dir)
     (space : ArenaSpace domain v workspace slots width)
     (request : backing dir slots width = .allocate zero) :
-    ThroughAllocation text domain s (clearLengths m workspace) routineScanSite (storageBytes dir) zero
+    ThroughAllocation text domain s (clearLengths m workspace) (caller 10) routineScanSite (storageBytes dir) zero
       (AllocationResult text domain v caller pc (clearLengths m workspace)
         routineScanSite workspace dir.cursorBanks.length) :=
   live.allocated arena_choice deque_exit verifier_image space request
@@ -219,6 +219,7 @@ theorem exec_entry : WalkBatch.Preflight.ExecEntry code routineScanSite walkStar
   · intro op w; rfl
   · intro op w; rfl
   · intro op w; rfl
+  · intro w; rfl
   · intro op w; rfl
   · decide +kernel
 

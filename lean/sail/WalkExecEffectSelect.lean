@@ -65,7 +65,7 @@ theorem EffectCode.select (code : EffectCode text bytes addr start policy)
     exact (show ∀ i : Fin 16, rv.plus (rv.plus (rv.plus 0x1a000 (2^64-1612)) i.val) 0 =
       0x199b4 + i.val by decide +kernel) ⟨lo b, small⟩
   have inner (op : Alu) :
-      Frame domain w (site+214) (Effect.selected op (Effect.tested op t) kind.toNat) m := by
+      Frame domain w (site+216) (Effect.selected op (Effect.tested op t) kind.toNat) m := by
     unfold Effect.selected Effect.tested
     iterate 8 refine Frame.write ?_ _ _ (by decide)
     exact saved.inner

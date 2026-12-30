@@ -32,8 +32,8 @@ def CallerResult (text : List Nat) (domain : Nat → Prop) (s : Cpu)
 
 def ThroughFree (text : List Nat) (domain : Nat → Prop) (s : Cpu)
     (v caller : Registers) (pc : Nat) (m : RAM) (site owner : Nat) (ok : Bool) :=
-  ∃ fuel w, Link.AtPC text domain s fuel 49159 w m ∧ w 10 = owner ∧ w 1 = address (site+266) ∧
-    ∀ back t a, Ready back t (ptr (site+266)) → Covers back a domain → Restores w t →
+  ∃ fuel w, Link.AtPC text domain s fuel 49159 w m ∧ w 10 = owner ∧ w 1 = address (site+287) ∧
+    ∀ back t a, Ready back t (ptr (site+287)) → Covers back a domain → Restores w t →
       (∀ k, v 2+20544 ≤ k → k < v 2+22576 → a k = m k) →
       CallerResult text domain back caller pc a ok
 
@@ -58,7 +58,7 @@ theorem Cleanup.free (out : Cleanup text domain s v caller pc m site owner ok)
     (image : Link.Image text) :
     ThroughFree text domain s v caller pc m site owner ok := by
   obtain ⟨fuel,w,hit,frame,ptr,fits,result⟩ := out
-  obtain ⟨call, value, link⟩ := freeValues rv w (site+266)
+  obtain ⟨call, value, link⟩ := freeValues rv w (site+287)
   have copy : rv.plus (w 9) 0 = owner := by rw [ptr]; exact Nat.mod_eq_of_lt fits
   refine ⟨fuel+3, _, ?_, value.trans copy, link, ?_⟩
   · apply hit.then_tail image (by decide)

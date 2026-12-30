@@ -55,8 +55,8 @@ private theorem restrictFresh {domain safe fresh : Nat → Prop} {v caller : Reg
     rw [plan] at run
     obtain ⟨_, _, hit, call, resume⟩ := run
     refine ⟨_, _, hit, call, ?_⟩
-    intro p contents fits back t ready ram same value
-    have next := resume p contents fits back t ready ram same value
+    intro p contents fits clear back t ready ram same value
+    have next := resume p contents fits clear back t ready ram same value
     dsimp only at next
     split
     · rename_i null
@@ -952,8 +952,8 @@ def PooledFree (domain : Nat → Prop) (s : Cpu) (r w : Registers) (base p owner
     (result : Option PooledEntry.Receipt) :=
     let v := dequeView w
     ∃ fuel u a, Link.AtPC text domain s fuel 49159 u a ∧
-      u 10 = owner ∧ u 1 = address (routineScanSite+266) ∧
-      ∀ back t z, Ready back t (ptr (routineScanSite+266)) → Covers back z domain → Restores u t →
+      u 10 = owner ∧ u 1 = address (routineScanSite+287) ∧
+      ∀ back t z, Ready back t (ptr (routineScanSite+287)) → Covers back z domain → Restores u t →
         (∀ k, v 2+20544 ≤ k → k < v 2+22576 → z k = a k) →
         (∀ k, v 10+16 ≤ k → k < v 10+36 → z k = a k) →
         Input.CallerMemory base p a z →
@@ -999,7 +999,7 @@ def PooledExecution (svc : Option Link.Services) (domain : Nat → Prop) (s : Cp
         ⟨entry.spent, entry.remaining⟩) ∧
         match preflightDecision program ⟨entry.spent, entry.remaining⟩ with
         | .inl _ => PooledAnswer domain back r result
-        | .inr dir => Input.PooledPaths svc domain back a base p slots width dir
+        | .inr dir => Input.PooledPaths svc domain back a base (r 11) p slots width dir
           (fun owner => FreshSources domain (dequeView w) owner dir (w 11) program.length
             dataAddress rodata.length p slots width ∧
             BorrowedInputs svc (r 11) src len (storageBytes dir) owner ∧
@@ -1091,7 +1091,9 @@ theorem pooled_sources {ports : Option ServicePCs} {user : Nat} {domain : Nat �
     obtain ⟨a, writes, paths⟩ := state
     rw [view.pointer] at paths
     refine ⟨a, writes, Input.liftPaths r (extra := BorrowedInputs (serviceCalls ports user host)
-      (r 11) src length (storageBytes dir)) separate (by omega) workSafe paths ?_ ?_⟩
+      (r 11) src length (storageBytes dir))
+      ((read_same _ _ (input.tableAfterScan space writes)).trans fields.table)
+      machine separate (by omega) workSafe paths ?_ ?_⟩
     · intro cpu failed
       have cleared := separate.cleared fixed.sp machine writes
       have blank := frame.cleared.allocation fixed.sp machine separate.room frame.receiptSafe
@@ -1148,7 +1150,7 @@ theorem pooled_program {ports : Option ServicePCs} {user : Nat} {domain : Nat �
     {base p wire slots width src : Nat} {e : PooledEntry.Input} {ticks : UInt32} {ok : Bool}
     (host : ReleaseMachine.Host)
     (valid : e.admissible ticks = true)
-    (layout : Input.Layout domain base p wire slots width e.decoded dataAddress rodata m)
+    (layout : Input.Layout domain base (r 11) p wire slots width e.decoded dataAddress rodata m)
     (workSafe : Input.OutsideOutput r p (workspaceSize slots width))
     (streamRoom : src + e.stream.length < 2^64)
     (streamStack : e.stream.length ≠ 0 → Input.OutsideInput base src e.stream.length)
@@ -1286,7 +1288,7 @@ theorem pooled_control {ports : Option ServicePCs} {domain : Nat → Prop} {s : 
     (control : Input.AuthSpan domain base (w 5) (w 14) e.control m)
     (annex : Input.AuthSpan domain base (w 7) (w 6) (e.annex.getD []) m)
     (absent : e.annex = none → w 7 = 0)
-    (layout : Input.Layout domain base (w 10) wire slots width e.decoded dataAddress rodata m)
+    (layout : Input.Layout domain base (r 11) (w 10) wire slots width e.decoded dataAddress rodata m)
     (workSafe : Input.OutsideOutput r (w 10) (workspaceSize slots width))
     (callbacks : Compute.entry e.decoded.length ≤ ticks.toNat → ∀ pc, ports = some pc →
       Input.CallbackTable domain base (w 10) slots width (r 11) m (pc.bindHost user host))
@@ -1308,7 +1310,9 @@ theorem pooled_control {ports : Option ServicePCs} {domain : Nat → Prop} {s : 
     change e.decoded.length ≤ 16 * w 29
     rw [physical]
     exact fits
-  have called := frame.authenticate next live auth outside cap ratio output balance safe stream layout
+  have table : Input.declaredRegs w 11 = r 11 := verifier
+  have called := frame.authenticate next live auth outside cap ratio output balance safe stream
+    (table.symm ▸ layout)
   have same : Input.FrameWrites base (Input.authRAM m base w) m := Input.authRAM.keep.frame
   have data := layout.keep same
   refine ⟨by rw [← balance]; exact auth.mapped, mapped,
@@ -1318,8 +1322,7 @@ theorem pooled_control {ports : Option ServicePCs} {domain : Nat → Prop} {s : 
     request.control, request.controlLen, request.annex, request.annexLen⟩, ?_⟩
   intro ok back u ready ram sameRegs answer
   have result := resume ok back u ready ram sameRegs answer
-  have env : Input.declaredRegs w 11 = r 11 := verifier
-  rw [env] at result
+  rw [table] at result
   exact result.map fun _ run =>
     pooled_program host valid data workSafe streamRoom streamStack streamWork run
       (fun _ enough pc on => (callbacks enough pc on).keep same) (fun _ => supported)
@@ -1404,10 +1407,11 @@ structure PooledABI (ports : Option ServicePCs) (domain : Nat → Prop) (s : Cpu
   mapped : r 16 ≠ 0 → Mapped domain 20 (r 16)
   outside : Libc.External refs.callback
   prog : Input.OutsideOutput r refs.wire e.decoded.length
+  tracker : Input.OutsideOutput r (r 11+72) 8
   rom : Input.OutsideOutput r dataAddress rodata.length
   work : Input.OutsideOutput r (r 10) (workspaceSize slots width)
   space : e.admissible ticks = true →
-      Input.Layout domain base (r 10) refs.wire slots width e.decoded dataAddress rodata m
+      Input.Layout domain base (r 11) (r 10) refs.wire slots width e.decoded dataAddress rodata m
   streamMemory : e.admissible ticks = true →
       StreamPayload domain m refs.stream e.stream ∧ refs.stream + e.stream.length < 2^64 ∧
       (e.stream.length ≠ 0 → Input.OutsideInput base refs.stream e.stream.length ∧
@@ -1430,7 +1434,7 @@ theorem pooled_public {ports : Option ServicePCs} {domain : Nat → Prop} {s : C
     (supported : e.admissible ticks = true → Compute.entry e.decoded.length ≤ ticks.toNat →
       SupportedMain ports width e.decoded ticks) :
     PooledPublic ports domain s r m base slots width refs e ticks host := by
-  obtain ⟨ready, ram, bounds, input, sent, mapped, outside, prog, rom, work, space,
+  obtain ⟨ready, ram, bounds, input, sent, mapped, outside, prog, tracker, rom, work, space,
     streamMemory, callbacks⟩ := abi
   have price : Input.physical e.stream.length (r 14) e.control.length e.annex = e.physical := by
     rw [sent]
@@ -1486,9 +1490,9 @@ theorem pooled_public {ports : Option ServicePCs} {domain : Nat → Prop} {s : C
         have extra := data.extra
         rw [none] at extra
         exact site.annex.trans extra.2
-      have layout := (space valid).initialize bounds.top prog rom work.cells.header
+      have layout := (space valid).initialize bounds.top prog rom tracker work.cells.header
       have live := layout.keep same
-      have current : Input.Layout domain base (w 10) refs.wire slots width e.decoded
+      have current : Input.Layout domain base (r 11) (w 10) refs.wire slots width e.decoded
           dataAddress rodata a := by rw [site.workspace]; exact live
       have installed (enough : Compute.entry e.decoded.length ≤ ticks.toNat)
           (pc : ServicePCs) (on : ports = some pc) :

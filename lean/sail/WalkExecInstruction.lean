@@ -36,8 +36,8 @@ structure Instruction (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v w c
   call : ExecCall v w site owner
   frame : DequeFrame domain v w caller pc m
   state : ExecutionState domain v m (caller 11) program count addr bytes work calls cur fs
-  abi : Caller domain w (site+214) (caller 11+cur.first) cur.len
-  hit : AtHandler text domain s start (site+214) w
+  abi : Caller domain w (site+216) (caller 11+cur.first) cur.len
+  hit : AtHandler text domain s start (site+216) w
     (fetched w (caller 11+cur.first) cur.len b bs) m (WalkBatch.handler b)
 
 theorem MeterWrites.table (same : MeterWrites v a m) (entry : DequeCaller domain v caller pc) :

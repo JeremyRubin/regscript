@@ -38,12 +38,12 @@ def VisitLoaded (e : Main) (lengths storage : Nat) (w : Registers) (m : RAM) (l 
         ExecutionState e.domain e.v a (e.caller 11) e.program e.dir.routines.length
           e.addr e.bytes next calls (cur.afterArgs rest) fs ∧
         BatchCaller e.domain e.v w e.caller e.pc a e.site e.owner ∧
-        ∃ t, Batch.InCall e.text e.domain back w t (e.site+253) (poolBase e.v)
+        ∃ t, Batch.InCall e.text e.domain back w t (e.site+264) (poolBase e.v)
           (row e.v id.toNat) a (l.start+97)
 
 theorem loadVisit
     (call : BatchCaller e.domain e.v w e.caller e.pc m e.site e.owner)
-    (start : Batch.Arguments e.text e.domain s l w (e.site+253) (poolBase e.v) fuel m
+    (start : Batch.Arguments e.text e.domain s l w (e.site+264) (poolBase e.v) fuel m
       (row e.v id.toNat) arity)
     (ready : CallReady e lengths storage cursor callerRAM cur frames ids st m)
     (state : ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length
@@ -85,7 +85,7 @@ theorem loadVisit
     ⟨⟨⟨ready.regs.fields, selection, state.budget, operands⟩, balance, ready.regs.view⟩, ready.banks⟩
   obtain ⟨u, active, location, _, step⟩ := start
   rw [if_neg zero] at step
-  have iter : Batch.Iteration e.text e.domain s l w (e.site+253)
+  have iter : Batch.Iteration e.text e.domain s l w (e.site+264)
       (poolBase e.v) (row e.v id.toNat) (fuel+4) arity.toNat arity u m := by
     refine ⟨active, location, by rw [step.1, Nat.zero_add], selection.inputs, ?_⟩
     rw [if_neg zero]

@@ -40,7 +40,7 @@ theorem Paid.policyWrite {args rest out : Bytes} {cost : Nat}
     (move : PolicyOp.Move.Linked e.text e.bytes policy operand source writer cell)
     (write : ValueWriter e lengths storage effects defs writer)
     (saved : WalkCaller e.domain e.v w t e.caller e.pc h e.site e.owner)
-    (call : PackedCall e.domain w t (e.site+214) (e.start+357) b kind h)
+    (call : PackedCall e.domain w t (e.site+216) (e.start+357) b kind h)
     (kept : WalkSpills e.v m h) (changed : ReadStep e.v m z)
     (charged : ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length
       e.addr e.bytes (bodyCost (Batch.unitCost work) cost) (calls+1)

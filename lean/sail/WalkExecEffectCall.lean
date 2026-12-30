@@ -54,7 +54,7 @@ theorem Instruction.policyCall
   have setup := code.setup rv t
   rw [Replay.direct_call code.call] at setup
   have enter := selected.then_tail layout.image (by decide) setup
-  have inner (op : Alu) : Frame domain w (site+214) (transfer op t start) m := by
+  have inner (op : Alu) : Frame domain w (site+216) (transfer op t start) m := by
     unfold transfer
     iterate 5 refine Frame.write ?_ _ _ (by decide)
     exact frame.inner

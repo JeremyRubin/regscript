@@ -19,9 +19,35 @@ def dequeView (caller : Registers) :=
   let bottom := caller 2-22576
   put (put caller 2 bottom) 12 (bottom+10560)
 
+/-- The resident entry reads the optional tracker from the verifier
+    table after the directory scan and bank allocation. -/
+def trackerSlot (m : RAM) (machine : Nat) := readLE m 8 (machine+8) + 72
+
+structure ResidentPages (domain : Nat → Prop) (v : Registers) (workspace : Nat) (m : RAM) : Prop where
+  room : trackerSlot m (v 10)+8 ≤ 2^64
+  mapped : Mapped domain 8 (trackerSlot m (v 10))
+  disabled : readLE m 8 (trackerSlot m (v 10)) = 0
+  safe : OutsideDeque v (trackerSlot m (v 10)) 8
+  clear : trackerSlot m (v 10)+8 ≤ workspace ∨ workspace+1066 ≤ trackerSlot m (v 10)
+
+theorem ResidentPages.keep (pages : ResidentPages domain v workspace m)
+    (pointer : ∀ k, v 10+8 ≤ k → k < v 10+16 → a k = m k)
+    (tracker : ∀ k, trackerSlot m (v 10) ≤ k → k < trackerSlot m (v 10)+8 → a k = m k) :
+    ResidentPages domain v workspace a := by
+  have same : trackerSlot a (v 10) = trackerSlot m (v 10) := by
+    unfold trackerSlot
+    rw [read_same _ _ pointer]
+  constructor <;> rw [same]
+  · exact pages.room
+  · exact pages.mapped
+  · exact (read_same _ _ tracker).trans pages.disabled
+  · exact pages.safe
+  · exact pages.clear
+
 structure DequeInput (domain : Nat → Prop) (v caller : Registers) (pc : Nat) (m : RAM)
     (program : List UInt8) (addr : Nat) (bytes : List Nat) (work : Work) (workspace : Nat)
     : Prop extends DequeCaller domain v caller pc where
+  pages : ResidentPages domain v workspace m
   length : caller 12 = program.length
   short : program.length < 2^32
   nonnull : caller 11 ≠ 0

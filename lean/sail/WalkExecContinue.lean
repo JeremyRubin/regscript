@@ -40,9 +40,9 @@ theorem BatchCaller.visitor (c : BatchCaller domain v w caller pc m site owner) 
   ⟨Nat.le_of_eq c.args.sp, c.call.machine, c.call.reader, c.call.execute⟩
 
 theorem BatchCaller.returned {ok : Bool} (c : BatchCaller domain v w caller pc m site owner)
-    (out : Batch.CallResult text domain s w (site+253) a ok)
+    (out : Batch.CallResult text domain s w (site+264) a ok)
     (spills : ∀ k, v 2+22472 ≤ k → k < v 2+22576 → a k = m k) :
-    ∃ t, Driver text domain s v t caller pc a owner (site+253) ∧ t 10 = ok.toNat := by
+    ∃ t, Driver text domain s v t caller pc a owner (site+264) ∧ t 10 = ok.toNat := by
   obtain ⟨_, t, saved, result, hit⟩ := out
   have held : Restores w t := fun i _ h => saved i h
   exact ⟨t, ⟨⟨_, hit⟩, c.args.restored held hit,
@@ -60,7 +60,7 @@ def Continued (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v w caller : 
 
 theorem BatchCaller.resume (c : BatchCaller domain v w caller pc m site owner)
     (code : DriverCode text site start l) (entry : DequeCaller domain v caller pc)
-    (out : AfterCall text domain s v w (site+253) m origin program count cur fs live peak first len) :
+    (out : AfterCall text domain s v w (site+264) m origin program count cur fs live peak first len) :
     Continued text domain s v w caller pc m site start owner l origin program count
       cur fs live peak first len := by
   unfold Continued

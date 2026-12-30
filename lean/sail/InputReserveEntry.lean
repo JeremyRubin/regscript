@@ -28,7 +28,7 @@ structure Entry (domain : Nat → Prop) (s : Cpu) (r t : Registers) (a : RAM)
     (ticks : UInt32) : Prop
     extends DequeEntry domain s (standaloneArgs r) t a base p wire slots width
       xs.length fuel bs ticks where
-  layout : Layout domain base p wire slots width bs dataAddress rodata a
+  layout : Layout domain base env p wire slots width bs dataAddress rodata a
   caller : Stack domain base (standaloneArgs r) pc a
   receipt : readLE a 8 (base+16) = r 14
   view : StreamView domain (dequeView t) a stream xs.length 0 xs
@@ -47,7 +47,7 @@ theorem Prepared.enter
     (fields : SetupFields z base p wire xs.length bs.length)
     (stack : Stack domain base (standaloneArgs r) pc m)
     (bounds : DirectBounds domain base pc r)
-    (layout : Layout domain base p wire slots width bs dataAddress rodata m)
+    (layout : Layout domain base env p wire slots width bs dataAddress rodata m)
     (input : StreamSource domain base m slot stream xs)
     (safe : xs.length ≠ 0 → OutsideInput base stream xs.length)
     (context : readLE m 8 (base+8) = env) (output : readLE m 8 (base+16) = r 14) :
@@ -56,7 +56,12 @@ theorem Prepared.enter
   have clear : SetupWrites base z m := setup.symm ▸ setupRAM.keep
   have space := writes.layout (layout.keep clear.frame)
   let ticks := (4*cost).toUInt32
-  have next := caller.entry bounds.fits hit fixed balance data space
+  have fits : env < 2^64 := context ▸ read_fits m 8 _
+  have table : readLE a 8 (base+88) = env := by
+    rw [read_same _ _ (other := z) (fun i lo hi =>
+      writes i (by omega) (by omega) (by omega) (by omega)), setup]
+    simp (disch := omega) only [setupRAM, Verifier.read_disjoint, read_store]
+  have next := caller.entry bounds.fits hit fixed balance data table space
   unfold Entered
   split
   · rename_i enough
@@ -69,7 +74,6 @@ theorem Prepared.enter
         exact (debitRAM.read 8 128 (by decide)).trans fields.length
       rw [machine]
       exact (debitRAM.read 8 136 (by decide)).trans fields.pos
-    have fits : env < 2^64 := context ▸ read_fits m 8 _
     have envData := debitRAM.services (ticks := ticks) stack setup fits machine
     have same (i : Nat) (lo : i < base-160 ∨ base ≤ i)
         (hi : i < base+24 ∨ base+432 ≤ i) : debitRAM a base bs.length ticks i = m i :=

@@ -86,12 +86,12 @@ private theorem testLoaded (t : Registers) (read : t 13 = rv.signed 32 depth) (b
   rw [put, if_neg (by decide), read]
   exact not_congr (depthEq byte)
 
-theorem Driver.testDepth (d : Driver text domain s v w caller pc m owner (site+220))
+theorem Driver.testDepth (d : Driver text domain s v w caller pc m owner (site+222))
     (code : ReturnCode (loadLinked text 0) site) (image : Link.Image text)
     (entry : DequeCaller domain v caller pc) (stack : ReturnStack v m (f::fs))
     (num : w 10 = fs.length+1) :
     ∃ t, Driver text domain s v t caller pc m owner
-      (if readLE m 4 (v 2+10548) ≠ f.depth then site+207 else site+228) ∧
+      (if readLE m 4 (v 2+10548) ≠ f.depth then site+266 else site+230) ∧
       PopRegs v t fs.length := by
   obtain ⟨fuel, hit⟩ := d.hit
   have := entry.low
@@ -108,7 +108,7 @@ theorem Driver.testDepth (d : Driver text domain s v w caller pc m owner (site+2
   obtain ⟨addr, read, saved⟩ := indexAddress (v := v) (depth := depth) num small (by omega)
   have test := testLoaded t read byte
   have step : Link.AtPC text domain s (fuel+8)
-      (if depth ≠ f.depth then site+207 else site+228) (put t 14 f.depth) m := by
+      (if depth ≠ f.depth then site+266 else site+230) (put t 14 f.depth) m := by
     apply hit.then_segment image (by decide)
     rw [code.depth, d.args.baseAddress, d.regs.pool, poolBase,
       show rv.plus (v 2+9728) 820 = v 2+10548 from Nat.mod_eq_of_lt (by omega),

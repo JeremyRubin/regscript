@@ -24,7 +24,7 @@ variable {caller : Registers} {bytes : List Nat} {site owner count workspace slo
 theorem MoveSpace.stack (space : MoveSpace domain v origin size romSize workspace width)
     (entry : DequeCaller domain v caller pc)
     (frame : WalkCaller domain v w t caller pc a site owner)
-    (call : PackedCall domain w t (site+214) (start+357) b kind a) :
+    (call : PackedCall domain w t (site+216) (start+357) b kind a) :
     PolicyOp.Stack domain t (start+357) := by
   have := frame.args.sp
   have := call.top
@@ -37,7 +37,7 @@ theorem MoveSpace.stack (space : MoveSpace domain v origin size romSize workspac
   exact entry.stack k (by omega) (by omega)
 
 theorem PackedCall.verifyMachine {ret : Nat}
-    (call : PackedCall domain w t (site+214) ret b kind a)
+    (call : PackedCall domain w t (site+216) ret b kind a)
     (entry : DequeCaller domain v caller pc)
     (frame : WalkCaller domain v w t caller pc a site owner)
     (data : ExecBudget v a work calls) :
@@ -58,7 +58,7 @@ theorem PackedCall.verifyMachine {ret : Nat}
 theorem MoveSpace.resident (space : MoveSpace domain v origin size romSize workspace width)
     (entry : DequeCaller domain v caller pc)
     (frame : WalkCaller domain v w t caller pc a site owner)
-    (call : PackedCall domain w t (site+214) (start+357) b kind a)
+    (call : PackedCall domain w t (site+216) (start+357) b kind a)
     (arena : ArenaSpace domain v workspace slots width)
     (fields : RegisterFields v m workspace width)
     (same : VisitWrites v a m) :

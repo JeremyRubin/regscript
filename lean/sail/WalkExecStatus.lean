@@ -33,22 +33,22 @@ theorem DequeFrame.resultReg (frame : DequeFrame domain v w caller pc m) (value 
   exact frame.fixed k quiet ne free
 
 theorem ExecExit.more (code : ExecExit (loadLinked text 0) site) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (site+214) w m) (regs : ExecRegs v w owner)
+    (hit : Link.AtPC text domain s fuel (site+216) w m) (regs : ExecRegs v w owner)
     (status : w 10 = 3) :
-    Link.AtPC text domain s (fuel+1) (site+215) w m := by
+    Link.AtPC text domain s (fuel+1) (site+217) w m := by
   apply hit.then_tail image (by decide)
   rw [code.status, status, regs.more, if_neg (by simp)]
 
 theorem AtStatus.final (out : AtStatus text domain s v caller pc m site owner status)
     (code : ExecExit (loadLinked text 0) site) (image : Link.Image text)
     (done : status ≠ 3) :
-    ∃ fuel w, Link.AtPC text domain s fuel (if status ≠ 1 then site+262 else site+257) w m ∧
+    ∃ fuel w, Link.AtPC text domain s fuel (if status ≠ 1 then site+283 else site+278) w m ∧
       TableArgs domain v w ∧ DequeFrame domain v w caller pc m ∧ w 9 = owner := by
   obtain ⟨fuel,w,hit,args,frame,regs,value⟩ := out
-  have step : Link.AtPC text domain s (fuel+1) (site+255) w m := by
+  have step : Link.AtPC text domain s (fuel+1) (site+276) w m := by
     apply hit.then_tail image (by decide)
     rw [code.status, value, regs.more, if_pos done]
-  have last : Link.AtPC text domain s (fuel+1+2) (if status ≠ 1 then site+262 else site+257)
+  have last : Link.AtPC text domain s (fuel+1+2) (if status ≠ 1 then site+283 else site+278)
       (put w 11 (rv.plus 0 1)) m := by
     apply step.then_tail image (by decide)
     rw [code.complete, value]
@@ -63,7 +63,7 @@ theorem AtStatus.final (out : AtStatus text domain s v caller pc m site owner st
 
 def Cleanup (text : List Nat) (domain : Nat → Prop) (s : Cpu)
     (v caller : Registers) (pc : Nat) (m : RAM) (site owner : Nat) (ok : Bool) :=
-  ∃ fuel t, Link.AtPC text domain s fuel (site+263) t m ∧ DequeFrame domain v t caller pc m ∧
+  ∃ fuel t, Link.AtPC text domain s fuel (site+284) t m ∧ DequeFrame domain v t caller pc m ∧
     t 9 = owner ∧ owner < 2^64 ∧ t 8 = ok.toNat
 
 theorem AtStatus.failed (out : AtStatus text domain s v caller pc m site owner status)

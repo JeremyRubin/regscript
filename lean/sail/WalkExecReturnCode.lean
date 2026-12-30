@@ -40,22 +40,22 @@ def returnRegs (op : Alu) (w : Registers) (origin first : Nat) :=
   put t 12 (op.plus origin first)
 
 structure ReturnCode (code : List Insn) (site : Nat) : Prop where
-  range : ∀ op w, runSegment code op 3 (site+217) w =
+  range : ∀ op w, runSegment code op 3 (site+219) w =
     .read 8 (op.plus (w 20) 368) fun len =>
     .read 8 (op.plus (w 20) 376) fun pos =>
     let t := put (put w 11 len) 12 pos
-    if pos ≠ len then .tail (address (site+207)) t else .tail (address (site+220)) t
-  depth : ∀ op w, runSegment code op 8 (site+220) w =
+    if pos ≠ len then .tail (address (site+266)) t else .tail (address (site+222)) t
+  depth : ∀ op w, runSegment code op 8 (site+222) w =
     .read 4 (op.plus (w 20) 820) fun depth =>
     .read 8 (op.plus (w 18) 1856) fun table =>
     let t := returnIndex op w depth table
     .read 1 (op.plus (t 14) 12) fun saved =>
     let u := put t 14 saved
-    if u 13 ≠ saved then .tail (address (site+207)) u else .tail (address (site+228)) u
-  pop : ∀ op w, runSegment code op 4 (site+228) w =
+    if u 13 ≠ saved then .tail (address (site+266)) u else .tail (address (site+230)) u
+  pop : ∀ op w, runSegment code op 4 (site+230) w =
     (.write 4 (op.plus (w 18) 1848) (op.low (w 10)) <|
-    .tail (address (site+232)) (returnSlot op w))
-  reader : ∀ op w, runSegment code op 9 (site+232) w =
+    .tail (address (site+234)) (returnSlot op w))
+  reader : ∀ op w, runSegment code op 9 (site+234) w =
     .read 8 (op.plus (w 8) 72) fun origin =>
     .read 4 (op.plus (w 11) 0) fun first =>
     let t := returnRegs op w origin first
@@ -65,14 +65,14 @@ structure ReturnCode (code : List Insn) (site : Nat) : Prop where
     .read 4 (op.plus (w 11) 8) fun pos =>
     .write 8 (op.plus (w 20) 376) pos <|
     let u := put (put t 12 len) 12 pos
-    if w 10 ≠ 0 then .tail (address (site+242)) u else .tail (address (site+241)) u
-  clear : ∀ op w, runSegment code op 1 (site+241) w =
+    if w 10 ≠ 0 then .tail (address (site+244)) u else .tail (address (site+243)) u
+  clear : ∀ op w, runSegment code op 1 (site+243) w =
     (.write 4 (op.plus (w 18) 1872) (op.low 0) <|
-    .tail (address (site+242)) w)
-  batch : ∀ op w, runSegment code op 2 (site+242) w =
+    .tail (address (site+244)) w)
+  batch : ∀ op w, runSegment code op 2 (site+244) w =
     .read 1 (op.plus (w 11) 13) fun flag =>
     let t := put w 10 flag
-    if flag = 0 then .tail (address (site+215)) t else .tail (address (site+244)) t
+    if flag = 0 then .tail (address (site+217)) t else .tail (address (site+246)) t
 
 end Preflight
 

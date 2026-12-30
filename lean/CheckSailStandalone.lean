@@ -131,7 +131,7 @@ structure ABI (domain : Nat → Prop) (s : Cpu) (r : Registers) (m : RAM)
   outside : Libc.External refs.callback
   safe : ReceiptSafe base r
   layout : e.admissible 0 = true →
-    Input.Layout domain base (r 10) refs.wire slots width e.decoded dataAddress rodata
+    Input.Layout domain base (r 11) (r 10) refs.wire slots width e.decoded dataAddress rodata
     (initial m (standaloneArgs r))
   stream : Input.StreamSource domain base (initial m (standaloneArgs r)) (r 12) refs.stream e.stream
   away : e.stream.length ≠ 0 → Input.OutsideInput base refs.stream e.stream.length
@@ -194,7 +194,7 @@ theorem ABI.start (abi : ABI domain s r m base pc slots width refs e)
       ⟨a, (denied ret stack).answer abi.bounds abi.safe clear⟩⟩)
   | true =>
     have path := authenticated ret stack saved pool output abi.bounds
-      (work.symm ▸ (abi.layout valid).keep same) (items.symm ▸ abi.stream.keep same) abi.away
+      (by rw [work, service]; exact (abi.layout valid).keep same) (items.symm ▸ abi.stream.keep same) abi.away
       (price.symm ▸ small) (price.symm ▸ within sent)
     rw [work, service, price] at path
     apply path.map
@@ -340,6 +340,7 @@ private theorem allocated {start cpu : Cpu} {fuel : Nat} {svc : Option Link.Serv
     (blank : Input.ZeroReceipt (standaloneArgs r) a) (status : Input.workspaceOK a (r 10) = true)
     (separate : Input.Separate base (r 10) width 0 0)
     (available : Storage svc domain r base slots width owner refs e dir)
+    (table : readLE (clearLengths z (r 10)) 8 (w 10+8) = r 11)
     (path : ResultPaths svc text domain cpu (dequeView w) w (inputBase+209) z routineScanSite
       (r 10) slots width dir (fun addr => FreshSources domain (dequeView w) addr dir
         (w 11) e.decoded.length dataAddress rodata.length (r 10) slots width ∧
@@ -359,7 +360,7 @@ private theorem allocated {start cpu : Cpu} {fuel : Nat} {svc : Option Link.Serv
   unfold Input.OutsideInput at gap
   have paths := Input.liftPaths (standaloneArgs r) (failed := failed) (done := accepted)
     (extra := BorrowedInputs svc (r 11) refs.stream e.stream.length (storageBytes dir))
-    separate (by omega) abi.workSafe path (fun _ failure => failure)
+    table entry.machine separate (by omega) abi.workSafe path (fun _ failure => failure)
       (fun _ _ space output done => ⟨space, output, done⟩)
   apply Input.Delivers.storage paths available entry.fixed.sp entry.machine entry.arg entry.layout.room
   rintro state addr valid ⟨space, output, done⟩
@@ -450,9 +451,10 @@ private theorem runDeque {start cpu : Cpu} {fuel : Nat}
       (by omega) entry.layout.capacity (supported dir decision) entry.host offset entry.machine
       (by omega) abi.streamRoom safe abi.streamWork host callbacks
     apply Input.Delivers.fills run
-    rintro back ⟨_, _, path⟩
+    rintro back ⟨_, writes, path⟩
     rw [entry.view.pointer] at path
-    exact allocated abi entry blank status separate (available dir decision) path
+    exact allocated abi entry blank status separate (available dir decision)
+      ((read_same _ _ (entry.input.tableAfterScan entry.space writes)).trans entry.host.table) path
 
 /-- A linked execution from rs_verify to its caller, for all program
     bytes at full register width. The host supplies authentication and

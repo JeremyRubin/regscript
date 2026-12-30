@@ -47,7 +47,7 @@ theorem AtWalk.depleted
     rw [Charged, if_pos empty] at result
     obtain ⟨_, t, same, value, _, run, hit, covered⟩ := result
     let a := consumed w cur.len b bs m
-    have next : Link.AtPC text domain s (fuel+26) (site+214) t a :=
+    have next : Link.AtPC text domain s (fuel+26) (site+216) t a :=
       ⟨_, steps.append run, hit, covered⟩
     have held : Restores w t := fun i _ free => same i free
     have writes := (call.consume args entry state.driver head).1

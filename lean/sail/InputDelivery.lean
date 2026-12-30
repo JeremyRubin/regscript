@@ -26,7 +26,7 @@ theorem Delivers.calls {post : Cpu → Prop} (run : Link.ThroughCalls text domai
   | some h => exact Delivers.services run resume
 
 theorem Delivers.storage {extra : Nat → Prop}
-    (run : PooledPaths svc domain s m base p slots width dir
+    (run : PooledPaths svc domain s m base (r 11) p slots width dir
       (fun addr => FreshSources domain (dequeView w) addr dir (w 11) len
         dataAddress rodata.length p slots width ∧ extra addr ∧ OutsideOutput r addr (storageBytes dir))
       failed done)
@@ -44,7 +44,7 @@ theorem Delivers.storage {extra : Nat → Prop}
       Delivers.calls calls fun cpu => resume cpu 0 (.inl rfl)
   | allocate zero =>
     rw [plan] at run
-    obtain ⟨_, _, hit, call, cont⟩ := run
+    obtain ⟨tracker, _, _, hit, call, cont⟩ := run
     obtain ⟨storage, separation⟩ := available zero plan
     have bound : owner < 2^64 := by have := storage.bound; omega
     let a := allocationRAM (clearLengths m p) zero owner (storageBytes dir) (fun _ => 0)
@@ -52,7 +52,11 @@ theorem Delivers.storage {extra : Nat → Prop}
     apply Delivers.call hit (.allocate call result storage.nonzero storage.bound storage.mapped)
       ready data abi
     rw [call.link] at ready
-    have next := cont owner (fun _ => 0) bound back t ready data abi result
+    have clear : AwayFromTracker (clearLengths m p) (base+80) owner (storageBytes dir) := by
+      unfold AwayFromTracker
+      rw [tracker]
+      exact .inr storage.tracker
+    have next := cont owner (fun _ => 0) bound clear back t ready data abi result
     dsimp only at next
     rw [if_neg storage.nonzero] at next
     obtain ⟨sources, output, outside⟩ := storage.fresh stack machine arg room

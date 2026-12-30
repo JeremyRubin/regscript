@@ -31,7 +31,7 @@ def FinishedPaths (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v caller 
   match backing dir slots width with
   | .resident => Finishing text domain s v caller pc site 0 ok
   | .allocate zero =>
-    ThroughAllocation text domain s (clearLengths m workspace) site (storageBytes dir) zero
+    ThroughAllocation text domain s (clearLengths m workspace) (caller 10) site (storageBytes dir) zero
       fun p _ back => if p = 0 then
         CallerResult text domain back caller pc (allocationError (clearLengths m workspace) workspace) false
       else safe p → Finishing text domain back v caller pc site p ok
@@ -56,8 +56,8 @@ theorem StoragePaths.finish {safe : Nat → Prop} {ok : Bool}
     rw [plan] at paths
     obtain ⟨_, _, hit, call, resume⟩ := paths
     refine ⟨_, _, hit, call, ?_⟩
-    intro p contents bound back t ready ram same value
-    have out := resume p contents bound back t ready ram same value
+    intro p contents bound clear back t ready ram same value
+    have out := resume p contents bound clear back t ready ram same value
     dsimp only at out
     split
     · rename_i null

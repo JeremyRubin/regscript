@@ -53,9 +53,9 @@ def ResultAtFree (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v caller :
     the Boolean return value and the successful result in caller memory. -/
 theorem ResultAtFree.resume
     (done : ResultAtFree text domain s v caller pc site owner workspace width size m work answer) :
-    ∃ fuel w a, Link.AtPC text domain s fuel 49159 w a ∧ w 10 = owner ∧ w 1 = address (site+266) ∧
+    ∃ fuel w a, Link.AtPC text domain s fuel 49159 w a ∧ w 10 = owner ∧ w 1 = address (site+287) ∧
       CallerBytes v workspace width owner size m a ∧
-      ∀ back t z, Ready back t (ptr (site+266)) → Covers back z domain → Restores w t →
+      ∀ back t z, Ready back t (ptr (site+287)) → Covers back z domain → Restores w t →
         (∀ k, v 2+20544 ≤ k → k < v 2+22576 → z k = a k) →
         (∀ k, v 10+16 ≤ k → k < v 10+36 → z k = a k) →
         CallerResult text domain back caller pc z answer.isSome ∧

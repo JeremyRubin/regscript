@@ -16,7 +16,7 @@ variable {domain : Nat → Prop} {s : Cpu} {m a : RAM} {w r : Registers}
   {program xs : List UInt8} {bytes : List Nat}
 variable {stream q slot env : Nat} {ok : Bool}
 
-theorem Layout.status (h : Layout domain base p wire slots width program addr bytes m)
+theorem Layout.status (h : Layout domain base env p wire slots width program addr bytes m)
     (same : FrameWrites base a m) : workspaceOK a p = workspaceOK m p := by
   have gap := h.gap
   have := h.headerSize
@@ -45,7 +45,7 @@ theorem PooledFrame.afterAuth (h : PooledFrame domain base r m)
     (pool : readLE m 8 (base+40) = q) (nonnull : q ≠ 0)
     (mapped : Mapped domain 4 q) (safe : q+4 ≤ base+80 ∨ base+432 ≤ q)
     (balance : readLE m 4 q = ticks.toNat)
-    (layout : Layout domain base p wire slots width program dataAddress rodata m) :
+    (layout : Layout domain base env p wire slots width program dataAddress rodata m) :
     Link.ThroughFills text domain
       (fun back => AfterAuth domain back r m base p wire slots width stream env xs program ticks ok)
       s := by

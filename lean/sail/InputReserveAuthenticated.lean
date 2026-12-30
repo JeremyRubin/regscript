@@ -27,7 +27,7 @@ theorem authenticated
     (stack : Stack domain base (standaloneArgs r) pc m)
     (saved : SavedArgs m base w wire bs.length) (pool : w 15 = 0) (output : w 16 = r 14)
     (bounds : DirectBounds domain base pc r)
-    (layout : Layout domain base (w 10) wire slots width bs dataAddress rodata m)
+    (layout : Layout domain base (w 11) (w 10) wire slots width bs dataAddress rodata m)
     (input : StreamSource domain base m (w 12) stream xs)
     (safe : xs.length ≠ 0 → OutsideInput base stream xs.length)
     (small : w 29 ≤ 4000000) (within : bs.length ≤ w 29) :

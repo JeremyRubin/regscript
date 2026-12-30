@@ -66,16 +66,16 @@ private theorem slotAddress (small : n < 255) (room : v 2+22576 < 2^64) :
   have ⟨_, bound⟩ := returnAddress.bound (v := v) small
   exact Nat.mod_eq_of_lt (by change returnAddress v n < _; omega)
 
-theorem Driver.pop (d : Driver text domain s v w caller pc m owner (site+228))
+theorem Driver.pop (d : Driver text domain s v w caller pc m owner (site+230))
     (code : ReturnCode (loadLinked text 0) site) (image : Link.Image text)
     (regs : PopRegs v w n) (small : n < 255) :
-    ∃ t, Driver text domain s v t caller pc (popCount v m n) owner (site+232) ∧
+    ∃ t, Driver text domain s v t caller pc (popCount v m n) owner (site+234) ∧
       t 10 = n ∧ t 11 = returnAddress v n := by
   obtain ⟨fuel, hit⟩ := d.hit
   have room : v 2+22576 < 2^64 := d.frame.top.symm ▸ d.frame.room
   obtain ⟨same, idx, addr⟩ := slotValues rv w
   rw [regs.table, regs.wide, slotAddress small room] at addr
-  have step : Link.AtPC text domain s (fuel+4) (site+232) (returnSlot rv w) (popCount v m n) := by
+  have step : Link.AtPC text domain s (fuel+4) (site+234) (returnSlot rv w) (popCount v m n) := by
     apply hit.then_segment image (by decide)
     rw [code.pop, d.regs.pool, poolBase, regs.index,
       show rv.plus (v 2+8184) 1848 = v 2+10032 from Nat.mod_eq_of_lt (by omega),

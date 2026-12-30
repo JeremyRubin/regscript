@@ -37,7 +37,7 @@ def StoragePaths (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v caller :
   | .resident => toFirst text domain s v caller pc (clearLengths m workspace)
       site start workspace 0 (residentBase workspace width) dir
   | .allocate zero =>
-    ThroughAllocation text domain s (clearLengths m workspace) site (storageBytes dir) zero
+    ThroughAllocation text domain s (clearLengths m workspace) (caller 10) site (storageBytes dir) zero
       fun p a back => if p = 0 then ∃ fuel u, Preserved caller u ∧ u 10 = 0 ∧
         Link.AtPC text domain back fuel pc u (allocationError (clearLengths m workspace) workspace)
       else OutsideDeque v p (storageBytes dir) →
@@ -54,6 +54,7 @@ theorem AtArena.paths
     (live : AtArena text domain s v w caller pc m site program addr bytes workspace slots width dir)
     (code : ExecCode text site start) (entry : DequeCaller domain v caller pc)
     (space : ArenaSpace domain v workspace slots width)
+    (pages : ResidentPages domain v workspace (clearLengths m workspace))
     (decision : preflightDecision program work = .inr dir) :
     StoragePaths text domain s v caller pc m site start workspace slots width dir := by
   obtain ⟨_, _, _, parsed, _⟩ := preflightDecision.complete decision
@@ -62,12 +63,12 @@ theorem AtArena.paths
   unfold StoragePaths
   cases plan : backing dir slots width with
   | resident =>
-    exact (live.resident plan).1.first code.cursor code.entry code.image entry space small fields
+    exact (live.resident plan).1.first code.cursor code.entry code.image entry space small fields pages
   | allocate zero =>
     obtain ⟨_, _, hit, call, resume⟩ := live.allocated code.choice code.exit code.image space plan
     refine ⟨_, _, hit, call, ?_⟩
-    intro p contents fits back t ready ram same value
-    have out := resume p contents fits back t ready ram same value
+    intro p contents fits clear back t ready ram same value
+    have out := resume p contents fits clear back t ready ram same value
     unfold AllocationResult at out
     split
     · rename_i null
@@ -76,8 +77,12 @@ theorem AtArena.paths
     rename_i valid
     rw [if_neg valid] at out
     intro fresh
-    exact (out.fresh fresh).first code.cursor code.entry code.image entry space small
+    apply (out.fresh fresh).first code.cursor code.entry code.image entry space small
       (fields.allocate fresh)
+    have := fresh.2
+    unfold AwayFromTracker at clear
+    rw [← entry.machine] at clear
+    apply pages.keep <;> intro k lo hi <;> exact allocationRAM.outside (by omega)
 
 end Preflight
 

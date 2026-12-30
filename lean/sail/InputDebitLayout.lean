@@ -14,14 +14,14 @@ set_option maxHeartbeats 1200000
 
 open WalkBatch.Preflight
 
-variable {domain : Nat → Prop} {s : Cpu} {m a : RAM} {w r : Registers}
+variable {env : Nat} {domain : Nat → Prop} {s : Cpu} {m a : RAM} {w r : Registers}
   {base p wire len fuel slots width addr : Nat} {ticks : UInt32}
   {program : List UInt8} {bytes : List Nat}
 
 def OutsideInput (base start n : Nat) :=
   start+n ≤ base - inputStackDepth ∨ base+512 ≤ start
 
-structure Layout (domain : Nat → Prop) (base p wire slots width : Nat)
+structure Layout (domain : Nat → Prop) (base env p wire slots width : Nat)
     (program : List UInt8) (addr : Nat) (bytes : List Nat) (m : RAM) : Prop where
   room : inputStackDepth ≤ base
   stack : Mapped domain inputStackDepth (base - inputStackDepth)
@@ -41,23 +41,30 @@ structure Layout (domain : Nat → Prop) (base p wire slots width : Nat)
   header : ArenaHeader m p slots width
   apart : WorkspaceSeparation p slots width wire program.length addr bytes.length
   external : readLE m 8 p = 0
+  trackerRoom : env+80 ≤ 2^64
+  tracker : Mapped domain 8 (env+72)
+  trackerStack : OutsideInput base (env+72) 8
+  trackerWork : AwayFromWorkspace p slots width (env+72) 8
+  residentPages : readLE m 8 (env+72) = 0
 
-theorem Layout.headerSize (_h : Layout domain base p wire slots width program addr bytes m) :
+theorem Layout.headerSize (_h : Layout domain base env p wire slots width program addr bytes m) :
     3080 ≤ workspaceSize slots width := by unfold workspaceSize; omega
 
 theorem SetupWrites.frame (same : SetupWrites base a m) : FrameWrites base a m :=
   fun k away => same k (by omega)
 
-theorem Layout.keep (h : Layout domain base p wire slots width program addr bytes m)
-    (same : FrameWrites base a m) : Layout domain base p wire slots width program addr bytes a := by
+theorem Layout.keep (h : Layout domain base env p wire slots width program addr bytes m)
+    (same : FrameWrites base a m) : Layout domain base env p wire slots width program addr bytes a := by
+  have pages := h.trackerStack
   have gap := h.gap
   have safe := h.wireSafe
   have const := h.constants
-  unfold OutsideInput at gap safe const
+  unfold OutsideInput at gap safe const pages
   have := h.headerSize
   refine { h with
     byte := ?_, rom := ⟨h.rom.mapped, ?_⟩,
     header := h.header.keep (fun k lo hi => same k (by omega)),
+    residentPages := (read_same _ _ (fun k lo hi => same k (by omega))).trans h.residentPages,
     external := (read_same _ _ (fun k lo hi => same k (by omega))).trans h.external }
   · intro i b atByte
     have : i < program.length := List.getElem?_eq_some_iff.mp atByte |>.choose
@@ -65,7 +72,7 @@ theorem Layout.keep (h : Layout domain base p wire slots width program addr byte
   intro i hi
   exact (same _ (by omega)).trans (h.rom.bytes i hi)
 
-theorem Layout.resident (h : Layout domain base p wire slots width program addr bytes m) :
+theorem Layout.resident (h : Layout domain base env p wire slots width program addr bytes m) :
     Resident domain base p m := by
   have := h.room
   have := h.capacity

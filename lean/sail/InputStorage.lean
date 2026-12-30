@@ -20,6 +20,7 @@ structure Storage (domain : Nat → Prop) (r : Registers)
   mapped : Mapped domain size owner
   stack : OutsideInput base owner size
   output : OutsideOutput r owner size
+  tracker : owner+size ≤ r 11+72 ∨ r 11+80 ≤ owner
   workspace : AwayFromWorkspace p slots width owner size
   program : wire+len ≤ owner ∨ owner+size ≤ wire
   constants : dataAddress+rodata.length ≤ owner ∨ owner+size ≤ dataAddress

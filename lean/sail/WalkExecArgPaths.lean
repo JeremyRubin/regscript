@@ -52,8 +52,8 @@ theorem AfterStorage.map {safe : Nat → Prop} {post result : Cpu → RAM → Na
     rw [plan] at run
     obtain ⟨_, _, hit, call, resume⟩ := run
     refine ⟨_, _, hit, call, ?_⟩
-    intro p contents bound back t ready ram same value
-    have out := resume p contents bound back t ready ram same value
+    intro p contents bound clear back t ready ram same value
+    have out := resume p contents bound clear back t ready ram same value
     dsimp only at out
     split
     · rename_i null

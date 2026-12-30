@@ -40,7 +40,7 @@ theorem ReadStep.ordinary (same : ReadStep v a m) (entry : DequeCaller domain v 
 theorem MoveResult.store {p : Nat} {xs : Bytes}
     (result : MoveResult text domain s t start a cur.len workspace width work sel bs xs p)
     (frame : WalkCaller domain v w t caller pc a site owner)
-    (call : PackedCall domain w t (site+214) (start+357) b 0x15 a)
+    (call : PackedCall domain w t (site+216) (start+357) b 0x15 a)
     (kind : VisitWrites v a m)
     (state : ExecutionState domain v a (caller 11) program count 0x197b0 bytes work calls
       (cur.afterId program) fs)

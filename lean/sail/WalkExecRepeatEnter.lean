@@ -33,7 +33,7 @@ theorem Instruction.repeatEnter
     (code : LoopStep text start reader) (finish : ExecFinish text site start)
     (entry : DequeCaller domain v caller pc) (data : LiveFrames v m cur frames ids)
     (limited : ids.length < 4)
-    (paid : Admitted text domain s start (site+214) (caller 11+cur.first) cur.len w x
+    (paid : Admitted text domain s start (site+216) (caller 11+cur.first) cur.len w x
       (repeatPaid w cur.len bs m work x)) :
     ∃ a, ControlWrites v a m ∧ AtLoop text domain s v caller pc a site owner ∧
       ExecutionState domain v a (caller 11) program count addr bytes
