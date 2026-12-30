@@ -73,9 +73,9 @@ private theorem stepSymbol {r : Registers} {x y i : Nat}
 private theorem symbolValues (op : Alu) (w : Registers) (src n : Nat) :
     advance op (put w 13 n) src 16 = w 16 ∧ advance op (put w 13 n) src 10 = src := ⟨rfl,rfl⟩
 
-private theorem savedRegs (w : Registers) (src n x y : Nat) :
-    SymbolRegs w x (put (alphabetPtr rv (symbolRegs w src n) x) 11 y) := by
-  let p := alphabetPtr rv (symbolRegs w src n) x
+private theorem savedRegs (op : Alu) (w : Registers) (src n x y : Nat) :
+    SymbolRegs w x (put (alphabetPtr op (symbolRegs w src n) x) 11 y) := by
+  let p := alphabetPtr op (symbolRegs w src n) x
   have saved : Preserved w p := by
     intro i q
     have away : i ≠ 10 ∧ i ≠ 11 := by simp [volatile] at q; omega
@@ -100,7 +100,7 @@ theorem Code.readSymbol (code : Code (loadLinked text 0) start build) (image : L
   have rom : readLE (taken w m src n) 4 (0x19df4+w 13*4) = y :=
     (read_same _ _ (fun i lo hi => taken.keep (by have := h.separate; omega))).trans h.rom.2
   obtain ⟨off, ptr⟩ := symbolValues rv (enter rv w) src n
-  refine ⟨put p 11 y, savedRegs _ _ _ _ _, ?_⟩
+  refine ⟨put p 11 y, savedRegs rv _ _ _ _ _, ?_⟩
   exact stepSymbol (src := src) (x := x) (y := y) code image loaded index
     (off.trans (enter.offset index)) ptr (by omega)
     h.source value ⟨h.rom.1, rom⟩ (alphabet.small _)

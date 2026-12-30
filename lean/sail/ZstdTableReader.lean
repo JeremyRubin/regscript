@@ -65,6 +65,17 @@ private theorem entered (hit : Link.AtPC text domain s fuel 9091 w m)
   exact Link.Reaches.load rom.max.1 rom.max.2
     (Link.Reaches.load rom.symbols.1 rom.symbols.2 (Link.Reaches.tail _ _ _ _))
 
+private theorem limitArgs (op : Alu) (w : Registers) :
+    let r := limits op (upper w)
+    r 11 = w 11 ∧ r 12 = w 12 ∧ r 15 = enter rv w 15 := ⟨rfl,rfl,rfl⟩
+
+private theorem readerKeep (op : Alu) (w : Registers) (log size : Nat) :
+    Preserved w (reader op (limits op w) log size) := by
+  intro i q
+  have away : i ≠ 10 ∧ i ≠ 11 ∧ i ≠ 12 ∧ i ≠ 13 ∧ i ≠ 14 ∧ i ≠ 16 := by
+    simp [volatile] at q; omega
+  simp only [reader, limits, put, away, ↓reduceIte]
+
 theorem zstdReadFse (hit : Link.AtPC text domain s fuel 9091 w m)
     (mode : w 14 = 2) (idx : w 13 < 3) (rom : Link.Rodata domain dataAddress rodata m)
     (bound : logAddress w < 2^64) :
@@ -81,22 +92,18 @@ theorem zstdReadFse (hit : Link.AtPC text domain s fuel 9091 w m)
   obtain ⟨b, two, _⟩ := ready.gprs ⟨11, by decide⟩
   change a.toNat = w 11 at one
   change b.toNat = w 12 at two
-  have keep : Preserved w u := by
-    intro i q
-    have away : i ≠ 10 ∧ i ≠ 11 ∧ i ≠ 12 ∧ i ≠ 13 ∧ i ≠ 14 ∧ i ≠ 16 := by
-      simp [volatile] at q; omega
-    simp only [u, r, reader, limits, put, away, ↓reduceIte]
-    exact upper.keep w i q
+  have keep := (upper.keep w).trans (readerKeep rv (upper w) (maxLog (w 13)) (alphabet (w 13)))
   obtain ⟨size, max, _⟩ := params (w 13)
   obtain ⟨input, table, log, logMax, symbols⟩ :=
     readerValues rv r (maxLog (w 13)) (alphabet (w 13)) (auipc (address (9091+44)) 0)
+  obtain ⟨src, dst, ptr⟩ := limitArgs rv w
   refine ⟨_, ⟨keep.trans (Preserved.put_reg _ _ _ rfl), input.trans ?_, table.trans ?_,
     log.trans ?_, logMax.trans (signedSmall max), symbols.trans (signedSmall size)⟩, done⟩
-  · rw [show r 11 = w 11 from rfl]
+  · rw [show r 11 = w 11 from src]
     exact Nat.mod_eq_of_lt (one ▸ a.isLt)
-  · rw [show r 12 = w 12 from rfl]
+  · rw [show r 12 = w 12 from dst]
     exact Nat.mod_eq_of_lt (two ▸ b.isLt)
-  rw [show r 15 = enter rv w 15 from rfl, enter.log idx bound]
+  rw [show r 15 = enter rv w 15 from ptr, enter.log idx bound]
   exact Nat.mod_eq_of_lt bound
 
 end
