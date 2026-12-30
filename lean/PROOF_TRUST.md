@@ -579,7 +579,11 @@ host implementations or external storage providers.
   reaches a [checked loop](sail/ExecReductionLoop.lean). The kernel
   checks [the Hamming bit count](sail/ExecReductionHamming.lean)
   on the full byte range. Nonzero addresses for resolved sources
-  distinguish vector reads from a repeated byte.
+  distinguish vector reads from a repeated byte. For L1 the
+  [broadcast proof](sail/ExecReductionL1Fill.lean) checks the call to
+  the linked memory library and preserves the input across the
+  sixteen-byte fill. The [group and tail proofs](sail/ExecReductionL1Run.lean)
+  use both orders of the [word accumulator update](sail/ExecReductionDistance.lean).
   [VERIFY_EQUAL](sail/WalkExecAllVerifyEqual.lean) checks a register
   against a selector or an inline literal. The two source spans may
   overlap. Equal positive lengths use the same [comparison contract](sail/Link/Compare.lean)

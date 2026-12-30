@@ -21,6 +21,12 @@ apply to every prefix. The [source check](../../lean/RegScript/Verifier/Reductio
 compares all nine functions with their Clang trees. The [native test](../../interpreter/packed_test.c)
 checks both forms at every length through 520.
 
+The [Sail execution proof](../../lean/sail/WalkExecAllReduction.lean)
+covers the six linked RV64 loops. It checks the [L1 broadcast](../../lean/sail/ExecReductionL1Fill.lean),
+[group and tail sums](../../lean/sail/ExecReductionL1Run.lean) and
+[result serialization](../../lean/sail/ExecReductionWrite.lean).
+The x86-64 and ARM64 results below come from compiler output and tests.
+
 At `-O2` and `-O3`, Apple Clang 16.0.0, Clang 21.1.8 and MinGW GCC
 16.1.0 emitted `psadbw` for x86-64 and `vpsadbw` with `-mavx2` in
 `values.c`. All three vectorized both forms of the other five modes.

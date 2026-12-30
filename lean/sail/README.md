@@ -50,6 +50,9 @@ check the callback status and expectation comparisons at the new PCs.
 the retired headers on the Sail CPU, starting at the stated internal PCs.
 Only the literal comparison requires a mapped result byte. The word
 comparison starts with both values already loaded.
+The [REDUCE execution proof](WalkExecAllReduction.lean) checks the
+[six linked reduction loops](VerifierExecReductionLoop.lean), including
+the scalar L1 broadcast and the final result width check.
 The full [standalone](#what-does-standalone-verification-prove) and
 [funded](#which-pooled-checks-precede-the-deque) verifier proofs remain
 open. Page probes use the ordinary scan step on a scratch cursor.
@@ -1045,13 +1048,20 @@ invalid range or short budget cannot reach the writer.
 The [linked dispatch](WalkExecAllBaseCalls.lean) follows
 [`OP_REDUCE`](../../interpreter/values.c#L202-L203) into `reduce_bytes`.
 The high flag bit selects a second vector. Otherwise the selector
-byte itself is the pivot. The [loop invariant](ExecReductionLoopIterate.lean)
-tracks the unread suffix and the accumulator for the sum, count,
-sum of squares, maximum, dot product and Hamming distance. For example,
-a vector of 520 byte pairs can contribute at most 520 × 255² to the
-dot product. It therefore fits in the 32-bit accumulator. The
-[output loop](ExecReductionWrite.lean) still checks whether that
-value fits in the requested one to eight bytes.
+byte itself is the pivot. For L0, L2SQ, LINF, DOT and HAMMING, the
+[loop invariant](ExecReductionLoopIterate.lean) tracks a fixed pivot or
+a second cursor alongside the unread suffix and the accumulator. At
+520 pairs the dot product is at most 520 × 255², which fits in 32 bits.
+
+L1 processes [groups of sixteen](ExecReductionL1Group.lean). For a
+pivot, [the linked memset call](ExecReductionL1Fill.lean) fills a
+16-byte stack buffer once. The right cursor advances by zero bytes
+for a pivot and sixteen for a vector. The [group proof](ExecReductionL1Run.lean)
+combines each prefix sum with the remaining fold. The
+[tail](ExecReductionL1Tail.lean) handles zero to fifteen bytes and
+reloads the flags. Both loops use the [signed difference](ExecReductionDistance.lean)
+of two zero-extended bytes. The [output loop](ExecReductionWrite.lean)
+rejects any result that exceeds the requested one to eight bytes.
 
 For [VERIFY_EQUAL](WalkExecAllVerifyEqual.lean), the header selects
 the first register. The [tag reader](ExecVerifyEqualRead.lean) can
