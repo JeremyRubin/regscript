@@ -76,6 +76,13 @@ typedef struct {
     Deques *deques;
 } Machine;
 
+struct RsPageReads {
+    uint16_t end[(RS_MAX_WITNESS + 2047) / 2048];
+    uint16_t frontier;
+};
+bool rs_page_reads_init(RsPageReads *reads, RsSpan compact, size_t decoded_len);
+bool rs_page_instruction(Machine *m, Reader *r, size_t end, bool continuation);
+
 #ifdef RS_STEP_DEBUG
 /* The playground can stop immediately before an instruction. Returning true
  * interrupts this replay; rs_verify still performs its ordinary cleanup. */

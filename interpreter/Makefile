@@ -6,7 +6,7 @@ BUILD ?= build
 CFLAGS ?= -O2
 CONFORMANCE_FLAGS ?=
 WARN = -std=c11 -Wall -Wextra -Wpedantic
-CORE = verify.c workspace.c memory.c values.c policy.c hash.c
+CORE = verify.c workspace.c memory.c values.c policy.c hash.c pages.c
 HEADERS = register_script.h internal.h policy.h packed.h
 OBJECTS = $(CORE:%.c=$(BUILD)/%.o)
 HASH_CELLS = $(BUILD)/hash_cells.o
@@ -71,7 +71,11 @@ check-packed: $(BUILD)/packed_test $(CHECK_LIBRARY)
 	"$<"
 	$(PYTHON) -B packed_conformance.py "$(CHECK_LIBRARY)" $(CONFORMANCE_FLAGS)
 
-check-workspace: $(BUILD)/workspace_test $(BUILD)/bank_allocation_test
+$(BUILD)/pages_test: pages_test.c $(BUILD)/libregister_script.a $(HEADERS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(LDFLAGS) $< "$(BUILD)/libregister_script.a" -o "$@"
+
+check-workspace: $(BUILD)/workspace_test $(BUILD)/bank_allocation_test $(BUILD)/pages_test
+	"$(BUILD)/pages_test"
 	"$(BUILD)/workspace_test"
 	"$(BUILD)/bank_allocation_test"
 

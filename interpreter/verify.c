@@ -466,6 +466,22 @@ static Outcome batch_visit(Machine *m, WalkState *s, unsigned header, bool scan,
 }
 /* END Lean: batch_visit */
 
+/* BEGIN Lean: page_read */
+static bool page_read(Machine *m, Reader *r, bool more)
+{
+    if (r->pos == r->bytes.len) return true;
+    WalkState probe;
+    start_walk(&probe, r->bytes);
+    probe.reader.pos = r->pos;
+    if (more || rs_peek(r) == 0x5d) {
+        if (!more) ++probe.reader.pos;
+        if (more && rs_peek(r) == 0xff) ++probe.reader.pos;
+        else if (batch_visit(m, &probe, 0x5c, true, false) != COMPLETE) return false;
+    } else if (walk_header(m, true, &probe) != COMPLETE) return false;
+    return rs_page_instruction(m, r, probe.reader.pos, more);
+}
+/* END Lean: page_read */
+
 /* Unwind a call before resuming any enclosing IF or REPEAT. A nested
  * CLOBBER call shares the register mapping until we return to main. */
 /* BEGIN Lean: run_deque_main */
@@ -483,8 +499,12 @@ static bool run_deque_main(Machine *m, RsSpan main)
             const ReturnFrame *saved = &d->frames[--d->call_count];
             rs_resume(m, &s.reader, saved);
             if (!d->call_count) d->dirty = d->preserve = 0;
-            if (saved->batch && batch_visit(m, &s, 0x5d, false, true) != COMPLETE) return false;
+            if (saved->batch) {
+                if (m->v->pages && !page_read(m, &s.reader, true)) return false;
+                if (batch_visit(m, &s, 0x5d, false, true) != COMPLETE) return false;
+            }
         } else {
+            if (m->v->pages && !page_read(m, &s.reader, false)) return false;
             Outcome status = walk_step(m, false, &s);
             if (status != WALK_MORE) return status == COMPLETE;
         }

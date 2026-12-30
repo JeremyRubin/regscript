@@ -100,7 +100,7 @@ def file_store(directory):
 class Verifier(C.Structure):
     _fields_ = [("user", User), ("version", C.c_uint32), ("lock_time", C.c_uint32),
                 ("sequence", C.c_uint32), ("authenticate", Authenticate), ("sighash", Sighash),
-                ("digest", Digest), ("chain", Chain), ("domain", Domain), ("schnorr", Schnorr)]
+                ("digest", Digest), ("chain", Chain), ("domain", Domain), ("schnorr", Schnorr), ("pages", C.c_void_p)]
 
 
 class Result(C.Structure):

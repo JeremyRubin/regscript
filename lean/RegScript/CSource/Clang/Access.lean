@@ -24,7 +24,7 @@ private def effect : Expr → Bool
 Indirect calls must use one of the named callback fields. -/
 private def checkCall : Expr → Bool
   | .convert .function _ (.fn name _) =>
-    ["memset","memcpy","memcmp","memmove","malloc","calloc","free","__builtin_clz"].contains name ||
+    ["memset","memcpy","memcmp","memmove","malloc","calloc","free","__builtin_clz","rs_page_instruction"].contains name ||
     Release.allImports.any (fun x => x.program.name == name)
   | .convert .unqual _ (.arrow name _ _) =>
     ["authenticate","finish","sighash","domain","schnorr","digest","chain","fetch","store"].contains name

@@ -70,7 +70,7 @@ to a strictly larger depth or a strictly smaller byte position. -/
 private def resume (frame : Tree) : Option RoutineLoop.Loop := do
   guard (frame.same (batchRules.frame.tree false))
   let .node _ [_,_,.node "CompoundStmt" [_,_,_,_,_,_,_,.node "WhileStmt" [_,
-    .node "CompoundStmt" [.node "IfStmt" [test,_,.node "CompoundStmt" [_,check]]]]]] := frame | none
+    .node "CompoundStmt" [.node "IfStmt" [test,_,.node "CompoundStmt" [_,_,check]]]]]] := frame | none
   let .node "BinaryOperator &&:int" [.node "BinaryOperator &&:int" [active,
         .node "BinaryOperator ==:int" [_,_]],.node "BinaryOperator ==:int" [depth,_]] := test | none
   guard (count "call_count" active && RoutineLoop.counter "depth" depth)

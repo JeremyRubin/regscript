@@ -20,6 +20,8 @@ typedef struct {
     RsSpan descriptor;      /* authenticated inline bytes for an explicit curve */
 } RsCurve;
 
+typedef struct RsPageReads RsPageReads;
+
 /* Services for one transaction input. A callback returning false aborts the
  * execution. Callbacks must set a host-side error for operational failures.
  * All spans are borrowed. Empty spans may have a null data pointer. */
@@ -43,6 +45,7 @@ typedef struct {
     bool (*domain)(void *, RsSpan descriptor);
     /* Return true and set *valid for either mathematical result. */
     bool (*schnorr)(void *, const RsCurve *, RsSpan pk, RsSpan sig, RsSpan msg, bool *valid);
+    RsPageReads *pages;
 } RsVerifier;
 
 typedef struct {

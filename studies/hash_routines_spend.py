@@ -56,7 +56,7 @@ def fresh_spend(variant):
         flags = check_output(["pkg-config", "--cflags", "--libs", "libcrypto"], text=True).split()
         library = staged / "libprefix.so"
         run(["cc", "-std=c11", "-O2", "-fPIC", "-shared", "-o", str(library),
-             "verify.c", "workspace.c", "memory.c", "values.c", "hash.c", "policy.c",
+             "verify.c", "workspace.c", "memory.c", "values.c", "hash.c", "policy.c", "pages.c",
              "openssl_hash.c", *flags], cwd=staged, check=True)
         with closing(Differential(library, True, False)) as vm:
             accepted, result, witness = native_spend(vm, tx, program, stream)

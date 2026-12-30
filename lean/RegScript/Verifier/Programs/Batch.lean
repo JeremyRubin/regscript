@@ -373,6 +373,53 @@ def BatchRules.visit (p : BatchRules) : Program :=
               .eval (.op "=" b more (.convert .truth b .yes))]) (.load batch),
         .ret (.convert .integral "Outcome" (.enumVal "COMPLETE"))]⟩
 
+/-- The ordinary scanner positions a scratch reader after one instruction,
+before a branch body. A BATCH record uses the direct call shape so that
+the next record stays unread until the callee returns. -/
+def pageRead : Program :=
+  let m := Expr.load (.param "m" "Machine *")
+  let r := Expr.load (.param "r" "Reader *")
+  let more := Expr.load (.param "more" b)
+  let probe := Expr.var "probe" "WalkState"
+  let scratch := Expr.unary "&" "WalkState *" probe
+  let pos := Expr.dot "pos" sz (.dot "reader" "Reader" probe)
+  let advance := Stmt.eval (.unary "++" sz pos)
+  let peek := fun (tag : Nat) =>
+    Expr.op "==" i (.convert .integral i (ProgramReader.peek r)) (.hex tag i)
+  let fail := Stmt.ret (.convert .truth b .no)
+  let failed := fun (outcome : Expr) =>
+    Expr.op "!=" i (.convert .integral u outcome) (.convert .integral u (.enumVal "COMPLETE"))
+  let header := Expr.convert .function "Outcome (*)(Machine *, _Bool, WalkState *)"
+    (.fn "walk_header" "Outcome (Machine *, _Bool, WalkState *)")
+  let check := Expr.convert .function "_Bool (*)(Machine *, Reader *, size_t, _Bool)"
+    (.fn "rs_page_instruction" "_Bool (Machine *, Reader *, size_t, _Bool)")
+  ⟨"page_read", b, "static ", [.named "m" "Machine *", .named "r" "Reader *", .named "more" b],
+    .block [
+      .branch (.op "==" i (.load (.arrow "pos" sz r))
+        (.load (.dot "len" sz (.arrow "bytes" "RsSpan" r))))
+        (.ret (.convert .truth b .yes)) .absent,
+      .declare [.named "probe" "WalkState"],
+      .eval (.call "void" callStartWalk [scratch, .load (.arrow "bytes" "RsSpan" r)]),
+      .eval (.op "=" sz pos (.load (.arrow "pos" sz r))),
+      .branch (.op "||" i (.convert .integral i more) (peek 0x5d))
+        (.block [
+          .branch (.unary "!" i more) advance .absent,
+          .branch (.op "&&" i (.convert .integral i more) (peek 0xff)) advance
+            (.branch (failed (.call "Outcome" callBatchVisit
+              [m, scratch, .convert .integral u (.hex 0x5c i), .convert .truth b .yes,
+                .convert .truth b .no])) fail .absent)])
+        (.branch (failed (.call "Outcome" header [m, .convert .truth b .yes, scratch])) fail .absent),
+      .ret (.call b check [m,r,.load pos,more])]⟩
+
+private def pageGuard (m s : Expr) (more : Bool) : Stmt :=
+  let pages := Expr.convert .unqual "RsPageReads *"
+    (.arrow "pages" "RsPageReads *const" (.load (.arrow "v" "const RsVerifier *" (.load m))))
+  let visit := Expr.call b (.convert .function "_Bool (*)(Machine *, Reader *, _Bool)"
+    (.fn "page_read" "_Bool (Machine *, Reader *, _Bool)")) [
+      .load m, .unary "&" "Reader *" (.dot "reader" "Reader" s),
+      .convert .truth b (if more then .yes else .no)]
+  .branch (.op "&&" i pages (.unary "!" i visit)) (.ret (.convert .truth b .no)) .absent
+
 def BatchRules.frame (_p : BatchRules) : Program :=
   let m : Expr := .param "m" "Machine *"
   let d : Expr := .var "d" "Deques *"
@@ -428,10 +475,9 @@ def BatchRules.frame (_p : BatchRules) : Program :=
                         (.op "=" w16 (.arrow "dirty" w16 (.load d))
                           (.op "=" w16 (.arrow "preserve" w16 (.load d))
                             (.convert .integral w16 (.num 0 i))))) .absent,
+                    .branch (.convert .unqual b (.arrow "batch" "const bool" (.load saved)))
+                      (.block [pageGuard m s true,
                     .branch
-                      (.op "&&" i
-                        (.convert .integral i
-                          (.convert .unqual b (.arrow "batch" "const bool" (.load saved))))
                         (.op "!=" i
                           (.convert .integral u
                             (.call "Outcome" callBatchVisit
@@ -441,10 +487,11 @@ def BatchRules.frame (_p : BatchRules) : Program :=
                                 .convert .integral u (.hex 0x5d i),
                                 .convert .truth b .no,
                                 .convert .truth b .yes]))
-                          (.convert .integral u (.enumVal "COMPLETE"))))
-                      (.ret (.convert .truth b .no)) .absent])
+                          (.convert .integral u (.enumVal "COMPLETE")))
+                      (.ret (.convert .truth b .no)) .absent]) .absent])
                 (.block
                   [
+                    pageGuard m s false,
                     .declare
                       [
                         .initialized "status" "Outcome"
@@ -1047,7 +1094,7 @@ def programs := [
   scanDequeRoutine,
   directory.layout,
   directory.ranges,
-  runDequeProgram]
+  runDequeProgram, pageRead]
 
 def sourcePrograms := programs.filter (·.name != directory.ranges.name)
 

@@ -32,7 +32,7 @@ def main():
     args = parser.parse_args()
     compiler = shlex.split(os.environ.get("CC", "cc"))
     native = ROOT / "interpreter"
-    core = [native / (name + ".c") for name in ("workspace", "memory", "values", "hash", "policy")]
+    core = [native / (name + ".c") for name in ("workspace", "memory", "values", "hash", "policy", "pages")]
     report = dict(machine=platform.platform(), compiler=subprocess.check_output(
         [*compiler, "--version"], text=True).splitlines()[0], take=[], layout=[])
     with TemporaryDirectory() as temp:

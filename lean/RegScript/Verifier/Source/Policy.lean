@@ -17,7 +17,8 @@ theorem verifier_type : cStruct! "policy.c" "RsVerifier" =
      ("digest", "_Bool (*)(void *, const RsSpan *, size_t, uint8_t *)"),
      ("chain", "_Bool (*)(void *, const RsSpan *, size_t, RsSpan, unsigned int, unsigned int, unsigned int, uint8_t *)"),
      ("domain", "_Bool (*)(void *, RsSpan)"),
-     ("schnorr", "_Bool (*)(void *, const RsCurve *, RsSpan, RsSpan, RsSpan, _Bool *)")] := rfl
+     ("schnorr", "_Bool (*)(void *, const RsCurve *, RsSpan, RsSpan, RsSpan, _Bool *)"),
+     ("pages", "RsPageReads *")] := rfl
 
 def importedScriptNumber := cTree! "policy.c" "script_number" ["-D_FORTIFY_SOURCE=0"]
 
