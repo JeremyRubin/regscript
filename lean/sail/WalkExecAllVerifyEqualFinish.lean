@@ -31,10 +31,10 @@ theorem BaseHandler.compareEqual
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (abi : BaseArgs e.v t e.start b)
     (mapped : Mapped e.domain 1648 (BaseOp.base t))
-    (hit : Link.AtPC e.text e.domain s fuel (sites.base+286) u m)
+    (hit : Link.AtPC e.text e.domain s fuel (sites.base+317) u m)
     (active : BaseOp.EqualActive e.domain t u (e.start+248) m)
-    (first : readLE m 8 (BaseOp.base t+536) = p) (left : readLE m 8 (BaseOp.base t+544) = xs.length)
-    (second : readLE m 8 (BaseOp.base t+16) = q) (right : readLE m 8 (BaseOp.base t+24) = ys.length)
+    (first : readLE m 8 (BaseOp.base t+528) = p) (left : readLE m 8 (BaseOp.base t+536) = xs.length)
+    (second : readLE m 8 (BaseOp.base t+8) = q) (right : readLE m 8 (BaseOp.base t+16) = ys.length)
     (x : SourceOp.Borrow e.domain m p xs) (y : SourceOp.Borrow e.domain m q ys)
     (cx : SourceOp.MeterClear (t 10) p xs.length) (cy : SourceOp.MeterClear (t 10) q ys.length)
     (limit : max xs.length ys.length ≤ 520) :

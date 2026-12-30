@@ -34,7 +34,7 @@ theorem BaseHandler.sighashWrite
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (live : BaseOp.Sighash.Live e.domain t u (e.start+248) m row)
-    (hit : Link.AtPC e.text e.domain s fuel (sites.base+415) u m)
+    (hit : Link.AtPC e.text e.domain s fuel (sites.base+434) u m)
     (out : SourceOp.Borrow e.domain m (SighashCache.slot t row) d.val) :
     ServiceRun svc (e.model (invariant e (Cells e lengths storage)) effects defs) s
       (writeValue st b d.val) (e.live (invariant e (Cells e lengths storage)) k pos rest) := by
@@ -43,7 +43,7 @@ theorem BaseHandler.sighashWrite
   have := abi.sp
   have := call.sp
   have := call.stack.top
-  have invoke : WriteCall e s r m writer (sites.base+423) (b.toNat%16)
+  have invoke : WriteCall e s r m writer (sites.base+688) (b.toNat%16)
       (SighashCache.slot t row) d.val :=
     ⟨call.fits, call.link, call.arg.trans abi.machine, call.dst.trans abi.dst,
       call.ptr, call.len, call.value, call.hit⟩

@@ -32,7 +32,7 @@ theorem BaseHandler.verifyEqual {rhs : ReleaseEqualFields.Right}
       st s a z work calls cursor w)
     (before : BeforeArgs e.v m a)
     (initial : BaseEntry e sites.base k pos b rhs.wire rest s w t q m (Batch.unitCost work) (calls+1))
-    (invoke : BaseInvoke e.domain t u (e.start+248) (sites.base+272) (t 13) m)
+    (invoke : BaseInvoke e.domain t u (e.start+248) (sites.base+303) (t 13) 528 m)
     (hit : Link.AtPC e.text e.domain s fuel sites.source u m) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s
       (verifyEqualResult k.ids.head? b rhs (dispatchState st))
@@ -67,9 +67,9 @@ theorem BaseHandler.verifyEqual {rhs : ReleaseEqualFields.Right}
     obtain ⟨read, spills, current⟩ := initial.readState entry handler.space handler.arena
       handler.origin before paid keep tail
     have caller := initial.caller.keep spills
-    have first : readLE mem 8 (BaseOp.base t+536) = p :=
+    have first : readLE mem 8 (BaseOp.base t+528) = p :=
       (read_same _ _ fun i lo hi => writes i (by omega) (by omega) (by omega)).trans ptr
-    have size : readLE mem 8 (BaseOp.base t+544) = xs.length :=
+    have size : readLE mem 8 (BaseOp.base t+536) = xs.length :=
       (read_same _ _ fun i lo hi => writes i (by omega) (by omega) (by omega)).trans len
     have x : SourceOp.Borrow e.domain mem p xs :=
       span.keep fun i lo hi => writes i (by omega) (by omega) (by omega)

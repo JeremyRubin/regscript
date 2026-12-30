@@ -75,13 +75,13 @@ theorem BaseHandler.segmentEnter
     (before : BeforeArgs e.v m a)
     (initial : BaseEntry e sites.base k pos b (count::tags) rest s w t r m
       (Batch.unitCost work) (calls+1))
-    (invoke : BaseInvoke e.domain t u (e.start+248) (sites.base+81) (t 11) m)
-    (dest : u 13 = BaseOp.base t+1568)
+    (invoke : BaseInvoke e.domain t u (e.start+248) (sites.base+112) (t 11) 528 m)
+    (dest : u 13 = BaseOp.base t+1560)
     (hit : Link.AtPC e.text e.domain s fuel sites.segments u m) :
     ∃ v h n, Preserved u v ∧ v 14 = count.toNat ∧ SegmentCall e v t ∧
       SegmentState e v lengths storage k (pos+1+1) (tags++rest) (dispatchState st)
         h m (Batch.unitCost work) (calls+1) cursor [] ∧
-      SegmentOp.Frame e.domain v (put v 2 (SegmentOp.base v)) (sites.base+81) h ∧
+      SegmentOp.Frame e.domain v (put v 2 (SegmentOp.base v)) (sites.base+112) h ∧
       Link.AtPC e.text e.domain s n (start+13) (put v 2 (SegmentOp.base v)) h := by
   have ready := dispatched handler paid before initial
   have rd := invoke.input.trans initial.abi.reader

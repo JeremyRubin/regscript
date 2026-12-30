@@ -19,8 +19,8 @@ variable {e : Main} {v w t u : Registers} {s : Cpu} {m a z : RAM}
 
 structure SegmentCall (e : Main) (v t : Registers) : Prop extends SegmentArgs e v where
   sp : v 2 = BaseOp.base t
-  buffer : v 12 = BaseOp.base t+536
-  dest : v 13 = BaseOp.base t+1568
+  buffer : v 12 = BaseOp.base t+528
+  dest : v 13 = BaseOp.base t+1560
 
 def SegmentReturn (e : Main) (s : Cpu) (v : Registers) (pc lengths storage : Nat)
     (k : Scope) (pos : Nat) (wire : Bytes) (a : RAM) (calls : UInt32) (cursor : Nat) :

@@ -32,7 +32,7 @@ theorem BaseHandler.writeJoinBits
     (abi : BaseArgs e.v t e.start b)
     (hit : Link.AtPC e.text e.domain s fuel uint u m)
     (active : BaseOp.ByteCaller e.domain t u (e.start+248) m)
-    (fits : ∀ i, u i < 2^64) (link : u 1 = address (sites.base+488))
+    (fits : ∀ i, u i < 2^64) (link : u 1 = address (sites.base+494))
     (machine : u 10 = t 10) (dst : u 11 = t 13)
     (value : u 12 = n) (size : u 13 = width) (small : width ≤ 255) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s

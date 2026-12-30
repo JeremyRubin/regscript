@@ -44,9 +44,9 @@ theorem BaseHandler.joinReturn
     (write : StepWriter e lengths storage writer)
     (initial : BaseEntry e sites.base k pos b (count::tags) rest s w t r m
       (Batch.unitCost work) (calls+1))
-    (invoke : BaseInvoke e.domain t u (e.start+248) (sites.base+81) (t 11) m)
+    (invoke : BaseInvoke e.domain t u (e.start+248) (sites.base+112) (t 11) 528 m)
     (held : Preserved u v) (args : SegmentCall e v t)
-    (out : SegmentReturn e s v (sites.base+81) lengths storage k (pos+1+(count::tags).length)
+    (out : SegmentReturn e s v (sites.base+112) lengths storage k (pos+1+(count::tags).length)
       rest m (calls+1) cursor (SegmentOp.decode k.ids.head? tags (dispatchState st))) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s
       (joinResult k.ids.head? b tags (dispatchState st))

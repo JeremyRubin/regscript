@@ -45,10 +45,10 @@ private theorem BaseHandler.sighashLookup {r : Register}
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
     (abi : BaseArgs e.v t e.start b)
     (active : BaseOp.ByteCaller e.domain t u (e.start+248) m)
-    (target : u 10 = t 10) (out : u 12 = BaseOp.base t+536)
-    (input : SourceOp.Args u (sites.base+118) r.val.toUInt8)
+    (target : u 10 = t 10) (out : u 12 = BaseOp.base t+528)
+    (input : SourceOp.Args u (sites.base+149) r.val.toUInt8)
     (hit : Link.AtPC e.text e.domain s fuel sites.source u m) :
-    ∃ ptr, SourceOp.Back e.text e.domain s u (sites.base+118) 1
+    ∃ ptr, SourceOp.Back e.text e.domain s u (sites.base+149) 1
         (SourceOp.output u ptr (st.registers r).length m) ∧
       SourceOp.Borrow e.domain (SourceOp.output u ptr (st.registers r).length m) ptr
         (st.registers r) := by
@@ -84,8 +84,8 @@ theorem BaseHandler.sighashFlag
             BaseOp.ByteCaller e.domain t u (e.start+248) h ∧
             u 14 = flag.toNat ∧ u 19 = (VM.CCrypto.sighashSlot flag).toNat ∧
             (if operand &&& 0x40 == 0 then
-              u 12 = 2^64-1 ∧ Link.AtPC e.text e.domain s n (sites.base+404) u h
-            else Link.AtPC e.text e.domain s n (sites.base+398) u h)
+              u 12 = 2^64-1 ∧ Link.AtPC e.text e.domain s n (sites.base+423) u h
+            else Link.AtPC e.text e.domain s n (sites.base+417) u h)
         else e.result none s
     else e.result none s := by
   obtain ⟨x,xs,u,fuel,args,_,active,_,_,field,hit⟩ := ready
@@ -93,16 +93,16 @@ theorem BaseHandler.sighashFlag
   have entry := handler.ctrl.entry
   obtain ⟨mapped,above,_,apart⟩ := initial.readerSpace entry handler.space
   have := initial.active.stack.top
-  have input := BaseOp.readRAM.tail (pos := 16) initial.input (by omega) (by omega)
+  have input := BaseOp.readRAM.tail (pos := 8) initial.input (by omega) (by omega)
   obtain ⟨read,spills,current⟩ := initial.readState entry handler.space handler.arena
     handler.origin before paid (fun i outside rd =>
-      BaseOp.readRAM.keep (pos := 16) i (by omega) rd) input
+      BaseOp.readRAM.keep (pos := 8) i (by omega) rd) input
   have caller := initial.caller.keep spills
   have balance := dispatchState.balance paid.before.balance.symm paid.funded
-  let h := BaseOp.readRAM t 16 (pos+1+([operand]++rest).length) ([operand]++rest) m
+  let h := BaseOp.readRAM t 8 (pos+1+([operand]++rest).length) ([operand]++rest) m
   let fee := bodyCost (Batch.unitCost work) 25
   have charged (enough : 25 ≤ (dispatchState st).remaining)
-      {out : RAM} (same : ∀ i, i < BaseOp.base t+536 ∨ BaseOp.base t+552 ≤ i →
+      {out : RAM} (same : ∀ i, i < BaseOp.base t+528 ∨ BaseOp.base t+544 ≤ i →
         out i = receipt t h fee i) :=
     handler.charge (args := [operand]) (rest := rest) paid current read caller initial.abi enough
       (h := out) (fun i away => same i (by omega))
@@ -122,7 +122,7 @@ theorem BaseHandler.sighashFlag
     exact handler.sighashReject current caller result
   rw [if_pos enough] at result
   have reject (bad : ∃ out : RAM,
-      (∀ i, i < BaseOp.base t+536 ∨ BaseOp.base t+552 ≤ i → out i = receipt t h fee i) ∧
+      (∀ i, i < BaseOp.base t+528 ∨ BaseOp.base t+544 ≤ i → out i = receipt t h fee i) ∧
       PolicyOp.Answer e.text e.domain s t (e.start+248) out false) : e.result none s := by
     obtain ⟨_,same,failed⟩ := bad
     obtain ⟨next,kept⟩ := charged enough same

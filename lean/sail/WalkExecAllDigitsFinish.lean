@@ -49,14 +49,14 @@ theorem WriteState.finishBase {offset : Nat}
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (args : BaseArgs e.v t e.start b) (fits : xs.length ≤ 520)
     (inside : offset + xs.length ≤ 1648)
-    (call : BaseOp.Write e.text e.domain s t u (e.start+248) writer (base+423) m
+    (call : BaseOp.Write e.text e.domain s t u (e.start+248) writer (base+688) m
       (BaseOp.base t+offset) xs) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s (writeValue st b xs)
       (e.live (invariant e (Cells e lengths storage)) k pos rest) := by
   have := args.sp
   have := call.sp
   have := call.stack.top
-  have invoke : WriteCall e s u m writer (base+423) (b.toNat%16) (BaseOp.base t+offset) xs :=
+  have invoke : WriteCall e s u m writer (base+688) (b.toNat%16) (BaseOp.base t+offset) xs :=
     ⟨call.fits, call.link, call.arg.trans args.machine, call.dst.trans args.dst,
       call.ptr, call.len, call.value, call.hit⟩
   have source : WriterSource e u (BaseOp.base t+offset) xs := fun _ => .inl (by omega)

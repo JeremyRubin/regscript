@@ -34,13 +34,13 @@ theorem BaseHandler.equalSelected
     (abi : BaseArgs e.v t e.start b)
     (mapped : Mapped e.domain 1648 (BaseOp.base t))
     (active : BaseOp.EqualActive e.domain t u (e.start+248) m)
-    (first : readLE m 8 (BaseOp.base t+536) = ptr)
-    (left : readLE m 8 (BaseOp.base t+544) = xs.length)
+    (first : readLE m 8 (BaseOp.base t+528) = ptr)
+    (left : readLE m 8 (BaseOp.base t+536) = xs.length)
     (x : SourceOp.Borrow e.domain m ptr xs)
     (cx : SourceOp.MeterClear (t 10) ptr xs.length)
     (apart : ptr+xs.length ≤ BaseOp.base t ∨ t 2 ≤ ptr) (small : xs.length ≤ 520)
-    (target : u 10 = t 10) (out : u 12 = BaseOp.base t+16)
-    (input : SourceOp.Args u (sites.base+285) sel)
+    (target : u 10 = t 10) (out : u 12 = BaseOp.base t+8)
+    (input : SourceOp.Args u (sites.base+316) sel)
     (hit : Link.AtPC e.text e.domain s fuel sites.source u m) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s
       ((SourceOp.value (dispatchState st).registers (dispatchState st).banks k.ids.head? sel).bind
@@ -69,7 +69,7 @@ theorem BaseHandler.equalSelected
     rw [value] at src
     obtain ⟨p, _, ⟨n, r, saved, one, reached⟩, y, cy, _, _, limit⟩ := src
     let mem := SourceOp.output u p ys.length m
-    have same (i : Nat) (away : i < BaseOp.base t+16 ∨ BaseOp.base t+32 ≤ i) :
+    have same (i : Nat) (away : i < BaseOp.base t+8 ∨ BaseOp.base t+24 ≤ i) :
         mem i = m i := SourceOp.output.keep (by omega)
     have held := active.retain saved (a := mem) (by omega) (fun i away _ _ => same i away)
     have next := code.second (ok := true) layout image reached held one
@@ -78,9 +78,9 @@ theorem BaseHandler.equalSelected
     have step : ReadStep e.v mem a :=
       fun i area pos fee => (same i (by omega)).trans (read i area pos fee)
     have := y.room
-    have fields : readLE mem 8 (BaseOp.base t+16) = p ∧
-        readLE mem 8 (BaseOp.base t+24) = ys.length := by
-      rw [← out, show BaseOp.base t+24 = u 12+8 by omega]
+    have fields : readLE mem 8 (BaseOp.base t+8) = p ∧
+        readLE mem 8 (BaseOp.base t+16) = ys.length := by
+      rw [← out, show BaseOp.base t+16 = u 12+8 by omega]
       exact SourceOp.output.fields (by omega) (by omega)
     rw [target] at cy
     exact handler.compareEqual compare paid current step (caller.keep (fun i live =>

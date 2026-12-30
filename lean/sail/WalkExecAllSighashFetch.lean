@@ -46,7 +46,7 @@ theorem BaseHandler.sighashFetch
     (position : u 12 = rv.signed 32 st.cache.site.toNat)
     (hit : Link.AtPC e.text e.domain s fuel
       (if st.cache.mask &&& (1 <<< VM.CCrypto.sighashSlot flag) != 0 then
-        sites.base+415 else sites.base+433) u m) :
+        sites.base+434 else sites.base+439) u m) :
     ServiceRun svc (e.model (invariant e (Cells e lengths storage)) effects defs) s
       (sighashOutput svc.context b flag st)
       (e.live (invariant e (Cells e lengths storage)) k pos rest) := by

@@ -36,11 +36,11 @@ theorem BaseHandler.digitsSource
     (abi : BaseArgs e.v t e.start b)
     (mapped : Mapped e.domain 1648 (BaseOp.base t))
     (active : BaseOp.ByteCaller e.domain t u (e.start+248) m)
-    (target : u 10 = t 10) (out : u 12 = BaseOp.base t+16)
-    (input : SourceOp.Args u (sites.base+235) (hi.toNat/2).toUInt8)
+    (target : u 10 = t 10) (out : u 12 = BaseOp.base t+8)
+    (input : SourceOp.Args u (sites.base+266) (hi.toNat/2).toUInt8)
     (high : readLE m 1 (BaseOp.base t+1583) = hi.toNat)
-    (low : readLE m 1 (BaseOp.base t+1567) = lo.toNat)
-    (offset : readLE m 1 (BaseOp.base t+1568) = off.toNat)
+    (low : readLE m 1 (BaseOp.base t+1559) = lo.toNat)
+    (offset : readLE m 1 (BaseOp.base t+1560) = off.toNat)
     (hit : Link.AtPC e.text e.domain s fuel sites.source u m) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s
       (digitsResult k.ids.head? b hi lo off (dispatchState st))
@@ -92,7 +92,7 @@ theorem BaseHandler.digitsSource
         exact Nat.le_trans (ReleaseDigitFields.bounds hi lo).2.2.1 (by decide))
       (by
         rw [digitsOutput.length]
-        exact Nat.le_trans (Nat.add_le_add_left (ReleaseDigitFields.bounds hi lo).2.2.1 536)
+        exact Nat.le_trans (Nat.add_le_add_left (ReleaseDigitFields.bounds hi lo).2.2.1 528)
           (by decide)) call
 
 end

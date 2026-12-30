@@ -60,8 +60,8 @@ theorem BaseHandler.sighashPosition
     (live : BaseOp.ByteCaller e.domain t u (e.start+248) m)
     (byte : u 14 = flag.toNat) (index : u 19 = (VM.CCrypto.sighashSlot flag).toNat)
     (hit : if operand &&& 0x40 == 0 then
-        u 12 = 2^64-1 ∧ Link.AtPC e.text e.domain s fuel (sites.base+404) u m
-      else Link.AtPC e.text e.domain s fuel (sites.base+398) u m) :
+        u 12 = 2^64-1 ∧ Link.AtPC e.text e.domain s fuel (sites.base+423) u m
+      else Link.AtPC e.text e.domain s fuel (sites.base+417) u m) :
     let position := (VM.codePosition ((e.activation.origin e.dir)+pos) operand).toUInt32
     let i : Fin 7 := ⟨(VM.CCrypto.sighashSlot flag).toNat, ok⟩
     let a := SighashCache.selectRAM t m st.cache position
@@ -72,8 +72,8 @@ theorem BaseHandler.sighashPosition
     ∃ r n, BaseOp.Sighash.Live e.domain t r (e.start+248) a i ∧ r 14 = flag.toNat ∧
       r 12 = rv.signed 32 next.site.toNat ∧
       Link.AtPC e.text e.domain s n
-        (if next.mask &&& (1 <<< VM.CCrypto.sighashSlot flag) != 0 then sites.base+415
-          else sites.base+433) r a := by
+        (if next.mask &&& (1 <<< VM.CCrypto.sighashSlot flag) != 0 then sites.base+434
+          else sites.base+439) r a := by
   intro position i a next
   have entry := handler.ctrl.entry
   have image := handler.move.image

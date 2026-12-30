@@ -30,11 +30,11 @@ theorem BaseHandler.computeJoinBits
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (abi : BaseArgs e.v t e.start b)
     (mapped : Mapped e.domain 1648 (BaseOp.base t))
-    (hit : Link.AtPC e.text e.domain s fuel (sites.base+203) u m)
+    (hit : Link.AtPC e.text e.domain s fuel (sites.base+234) u m)
     (active : BaseOp.ByteCaller e.domain t u (e.start+248) m)
     (amount : u 11 = shift.toNat)
     (size : readLE m 1 (BaseOp.base t+1583) = width.toNat)
-    (high : BaseSpan e t m 536 p xs) (low : BaseSpan e t m 16 q ys)
+    (high : BaseSpan e t m 528 p xs) (low : BaseSpan e t m 8 q ys)
     (small : shift.toNat ≤ 64) (highBound : xs.length ≤ 8) (lowBound : ys.length ≤ 8) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s
       ((joinBitsOutput xs ys shift.toNat width.toNat).bind (writeValue st b))
