@@ -3,6 +3,7 @@ import RegScript.Extensions.TapPath
 import RegScript.Extensions.Trim
 import RegScript.ReleasePartitions
 import RegScript.ReleaseSpend
+import RegScript.Verifier.Programs.Extensions
 
 /-! Extended wire instructions share the directory, structural scan, ordinary
 execution, call stack and tick accounting of the declared-bank interpreter.
@@ -46,6 +47,37 @@ theorem tagged_initial {i : Nat} (bound : i < 6) {h : Bytes}
     initialStates[i + 1]? =
       some (StreamingSha.encode (StreamingSha.stateOf (h ++ h))) := by
   simp [initialStates, bound, tag]
+
+/-- One tagged state absorbs two copies of a 32-byte tag digest, leaving
+no pending bytes. Keep the compression symbolic during kernel checking. -/
+private theorem encoded_block (xs : Bytes) (full : xs.length = 64) :
+    StreamingSha.encode (StreamingSha.stateOf xs) =
+      Sha256Frame.digestBytes (Sha256Core.block (Hash.blockWords Hash.nativeWords)
+        Sha256Frame.initial (Sha256Frame.blockWords 0 Sha256Frame.bigWord xs.toArray 0).toArray) ++
+        [64,0,0,0,0,0,0,0] := by
+  let step := fun (s : StreamingSha.Words) (w : Vector UInt32 16) =>
+    Sha256Core.block (Hash.blockWords Hash.nativeWords) s w.toArray
+  let blocks := Sha256Frame.blockWords 0 Sha256Frame.bigWord xs.toArray
+  change Sha256Frame.digestBytes (((List.range (xs.length / 64)).map blocks).foldl step
+    Sha256Frame.initial) ++ Host.le 8 xs.length ++ xs.drop (64 * (xs.length / 64)) = _
+  have noTail : xs.drop 64 = [] := by rw [← full, List.drop_length]
+  rw [full, show 64 * (64 / 64) = 64 by rfl, noTail, List.append_nil]
+  rw [show List.range (64 / 64) = [0] by rfl, List.map_cons, List.map_nil, List.foldl_cons,
+    List.foldl_nil]
+  dsimp only [step, blocks]
+  rw [show Host.le 8 64 = [64,0,0,0,0,0,0,0] by rfl]
+
+/-- All seven starting states in the generated native table agree with
+the executable interpreter, including their saved byte counts. -/
+theorem generated_initial_states :
+    RestrictedC.Verifier.Extended.initialStates = initialStates := by
+  simp only [RestrictedC.Verifier.Extended.initialStates, initialStates,
+    ReleaseMachine.specialStrings, List.map_cons, List.map_nil, List.cons_append,
+    List.nil_append, List.take_succ_cons, List.take_zero]
+  have pair (msg : Bytes) := encoded_block (Hash.sha256 msg ++ Hash.sha256 msg) (by simp)
+  simp only [pair]
+  simp only [StreamingSha.encode, StreamingSha.initial, List.append_nil]
+  rw [show Host.le 8 0 = List.replicate 8 0 by rfl]
 
 inductive Opcode where
   | trim | loadPath | txGet | stream | tapBranch | initial
