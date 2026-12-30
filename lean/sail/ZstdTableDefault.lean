@@ -96,6 +96,9 @@ private theorem savedWord {p n x : Nat} (h : Predefined domain w m)
   unfold sp at *
   omega
 
+private theorem logRegister (op : Alu) (w : Registers) :
+    defaults op (put (enter rv w) 2 (sp w)) 15 = enter rv w 15 := rfl
+
 private theorem invoke (hit : Link.AtPC text domain s fuel 9091 w m)
     (h : Predefined domain w m) :
     Link.AtPC text domain s (fuel+26) 9598
@@ -109,7 +112,7 @@ private theorem invoke (hit : Link.AtPC text domain s fuel 9091 w m)
   obtain ⟨a, b, c⟩ := paramsAt.addresses idx
   have := h.log
   have ptr : rv.plus (paramsAt w 15) 0 = logAddress w := by
-    rw [show paramsAt w 15 = enter rv w 15 from rfl, enter.log idx (by omega)]
+    rw [show paramsAt w 15 = enter rv w 15 from logRegister rv w, enter.log idx (by omega)]
     exact Nat.mod_eq_of_lt (by omega)
   have bound := (params (w 13)).2.2.1
   have low : rv.low (rv.signed 32 (defaultLog (w 13))) = defaultLog (w 13) := by
