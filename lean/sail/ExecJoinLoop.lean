@@ -17,20 +17,20 @@ variable {domain : Nat → Prop} {s : Cpu} {v w u t : Registers} {m a : RAM}
   {x pre : Bytes} {xs : List Bytes}
 
 private theorem readSpan (code : Code (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+357) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+388) w m)
     (loop : Loop domain v w pc m i total pre.length)
     (mapped : Mapped domain 1648 (base v)) (bound : i < 64)
-    (items : Items domain v m i (x::xs)) (count : readLE m 8 (base v+1568) = n)
-    (num : w 10 = n) (prior : SourceOp.Borrow domain m (base v+16) pre)
+    (items : Items domain v m i (x::xs)) (count : readLE m 8 (base v+1560) = n)
+    (num : w 10 = n) (prior : SourceOp.Borrow domain m (base v+8) pre)
     (fits : pre.length+x.length ≤ 520) :
     Link.ThroughMemory text domain (Copied text domain v pc start m i n total pre x) s := by
   obtain ⟨_, length, body, _⟩ := items
   have := loop.stack.top
   have := loop.stack.fits 2
   have next : Link.AtPC text domain s (fuel+2)
-      (if x.length ≠ 0 then start+347 else start+359) (put w 12 x.length) m := by
+      (if x.length ≠ 0 then start+378 else start+390) (put w 12 x.length) m := by
     apply hit.then_segment image (by decide)
-    rw [code.length, loop.cursor, show rv.plus (base v+544+16 * i) 0 = base v+544+16 * i from
+    rw [code.length, loop.cursor, show rv.plus (base v+536+16 * i) 0 = base v+536+16 * i from
       Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun k lo hi => mapped k (by omega) (by omega)) length ?_
     split <;> exact Link.Reaches.tail _ _ _ _
@@ -46,19 +46,19 @@ private theorem readSpan (code : Code (loadLinked text 0) start)
     by simpa [List.length_eq_zero_iff.mp zero] using prior, skip⟩
 
 private theorem increment {off len : Nat} (code : Code (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+353) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+384) w m)
     (loop : Loop domain v w pc m i total off) (bound : i < 64)
     (num : w 10 = n) (size : w 11 = len) (fits : off+len ≤ 520) :
     ∃ u, Loop domain v u pc m (i+1) total (off+len) ∧ u 10 = n ∧
       Link.AtPC text domain s (fuel+4)
-        (if i+1 ≥ n then start+361 else start+357) u m := by
+        (if i+1 ≥ n then start+392 else start+388) u m := by
   let t := advance rv w
   have := loop.stack.top
   have := loop.stack.fits 2
   have idx : t 19 = i+1 := by
     change rv.plus (w 19) 1 = _
     rw [loop.index]; exact Nat.mod_eq_of_lt (by omega)
-  have ptr : t 21 = base v+544+16 * (i+1) := by
+  have ptr : t 21 = base v+536+16 * (i+1) := by
     change rv.plus (w 21) 16 = _
     rw [loop.cursor]; exact (Nat.mod_eq_of_lt (by omega)).trans (by omega)
   have pos : t 20 = off+len := by
@@ -78,15 +78,15 @@ private theorem increment {off len : Nat} (code : Code (loadLinked text 0) start
 def Done (text : List Nat) (domain : Nat → Prop) (v : Registers)
     (pc start : Nat) (m : RAM) (out : Bytes) (back : Cpu) :=
   ∃ t a k, Live domain v t pc a ∧ t 18 = out.length ∧ Outside v a m ∧
-    SourceOp.Borrow domain a (base v+16) out ∧ Link.AtPC text domain back k (start+361) t a
+    SourceOp.Borrow domain a (base v+8) out ∧ Link.AtPC text domain back k (start+392) t a
 
 private theorem copyLoop (code : Code (loadLinked text 0) start)
     (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (if i ≥ n then start+361 else start+357) w m)
+    (hit : Link.AtPC text domain s fuel (if i ≥ n then start+392 else start+388) w m)
     (loop : Loop domain v w pc m i total pre.length)
     (mapped : Mapped domain 1648 (base v)) (above : v 2 ≤ v 10) (bound : n ≤ 64)
-    (items : Items domain v m i xs) (count : readLE m 8 (base v+1568) = n)
-    (num : w 10 = n) (prior : SourceOp.Borrow domain m (base v+16) pre)
+    (items : Items domain v m i xs) (count : readLE m 8 (base v+1560) = n)
+    (num : w 10 = n) (prior : SourceOp.Borrow domain m (base v+8) pre)
     (remaining : i+xs.length = n) (size : pre.length+xs.flatten.length = total)
     (fits : total ≤ 520) :
     Link.ThroughMemory text domain (Done text domain v pc start m (pre++xs.flatten)) s := by
@@ -110,21 +110,21 @@ private theorem copyLoop (code : Code (loadLinked text 0) start)
     have tail : Items domain v a (i+1) xs :=
       (show Items domain v m (i+1) xs from items.2.2.2).keep loop.stack.top above
         (by omega) (fun k outside _ => keep k outside)
-    have liveCount : readLE a 8 (base v+1568) = n :=
+    have liveCount : readLE a 8 (base v+1560) = n :=
       (read_same _ _ (fun k lo hi => keep k (by omega))).trans count
     refine (ih go step tail liveCount ct' val (by omega) (by rw [List.length_append]; omega)).map ?_
     rintro endAt ⟨r, z, k, held, total', same, out, finish⟩
     exact ⟨r, z, k, held, total', fun j away => (same j away).trans (keep j away), out, finish⟩
 
 theorem Code.copyAll (code : Code (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+341) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+372) w m)
     (live : Live domain v w pc m) (mapped : Mapped domain 1648 (base v))
     (above : v 2 ≤ v 10) (parts : Parts domain v m xs) (count : w 10 = xs.length)
     (size : w 18 = xs.flatten.length) (fits : xs.flatten.length ≤ 520) :
     Link.ThroughMemory text domain (Done text domain v pc start m xs.flatten) s := by
   have := live.stack.top
   have := live.stack.fits 2
-  have prior : SourceOp.Borrow domain m (base v+16) [] :=
+  have prior : SourceOp.Borrow domain m (base v+8) [] :=
     ⟨by simp; omega, by intro k lo hi; simp at hi; omega, by simp⟩
   have test := code.test w
   rw [count] at test
@@ -141,12 +141,12 @@ theorem Code.copyAll (code : Code (loadLinked text 0) start)
     exact live
   have loop : Loop domain v t pc m 0 xs.flatten.length 0 := by
     refine ⟨held, size, rfl, rfl, ?_, ?_⟩
-    · change rv.plus (w 2) 544 = _
+    · change rv.plus (w 2) 536 = _
       rw [live.sp]; exact Nat.mod_eq_of_lt (by omega)
-    change rv.plus (w 2) 16 = _
+    change rv.plus (w 2) 8 = _
     rw [live.sp]; exact Nat.mod_eq_of_lt (by omega)
   have atLoop : Link.AtPC text domain s (fuel+1+5)
-      (if 0 ≥ xs.length then start+361 else start+357) t m := by
+      (if 0 ≥ xs.length then start+392 else start+388) t m := by
     rw [if_neg (by omega)]; exact go
   exact copyLoop (pre := []) code image atLoop loop mapped above parts.bound parts.items parts.count
     count prior (by simp) (by simp) fits

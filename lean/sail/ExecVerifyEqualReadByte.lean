@@ -18,7 +18,7 @@ variable {domain : Nat → Prop} {s : Cpu} {v w u : Registers} {m a z : RAM}
 theorem ByteCall.equal {site offset : Nat}
     (code : ByteCall (loadLinked text 0) site offset byte) (leaf : Link.Leaf text byte rsByteBytes)
     (hit : Link.AtPC text domain s fuel site w m) (active : EqualActive domain v w pc m)
-    (slot : 1568 ≤ offset ∧ offset < 1584) (header : Mapped domain 24 (v 11))
+    (slot : 1560 ≤ offset ∧ offset < 1584) (header : Mapped domain 24 (v 11))
     (above : v 2 ≤ v 11) (wire : Mapped domain len p)
     (apart : p+len ≤ base v ∨ v 2 ≤ p)
     (input : OperandReader (v 11) p len m (tag::bs)) :
@@ -52,14 +52,14 @@ namespace EqualRead
 
 theorem readTag (code : EqualRead (loadLinked text 0) start byte take source)
     (leaf : Link.Leaf text byte rsByteBytes)
-    (hit : Link.AtPC text domain s fuel (start+272) w m)
+    (hit : Link.AtPC text domain s fuel (start+303) w m)
     (active : EqualActive domain v w pc m) (status : w 10 = 1)
     (mapped : Mapped domain 1648 (base v))
     (header : Mapped domain 24 (v 11)) (above : v 2 ≤ v 11) (wire : Mapped domain len p)
     (apart : p+len ≤ base v ∨ v 2 ≤ p) (input : OperandReader (v 11) p len m (tag::bs)) :
     ∃ a k t, EqualScratch v a m ∧ OperandReader (v 11) p len a bs ∧ EqualActive domain v t pc a ∧
       readLE a 1 (base v+1583) = tag.toNat ∧ t 10 = rv.signed 8 tag.toNat ∧
-      Link.AtPC text domain s k (if tag.toNat < 128 then start+280 else start+366) t a := by
+      Link.AtPC text domain s k (if tag.toNat < 128 then start+311 else start+397) t a := by
   have image := leaf.toImage
   have first := code.left w
   rw [status, if_neg (by decide)] at first

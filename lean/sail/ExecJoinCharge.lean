@@ -28,11 +28,11 @@ private theorem feeUnits (w : Registers) (size : w 18 = total) (bound : total �
   rfl
 
 private theorem checkFee (code : Code (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+330) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+361) w m)
     (machine : w 8 = v 10) (data : PolicyOp.VerifyMachine domain v m work)
     (size : w 18 = total) (bound : total ≤ 520) :
     Link.AtPC text domain s (fuel+4)
-      (if work.remaining.toNat < VM.units total then start+334 else start+336)
+      (if work.remaining.toNat < VM.units total then start+365 else start+367)
       (balance rv w work.remaining.toNat) m := by
   have := data.room
   apply hit.then_segment image (by decide)
@@ -54,11 +54,11 @@ private theorem debit.fields {fee : Nat} (w : Registers)
     sub_units work.remaining funded⟩
 
 private theorem payFee {fee : Nat} (code : Code (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+336) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+367) w m)
     (machine : w 8 = v 10) (data : PolicyOp.VerifyMachine domain v m work)
     (left : w 11 = work.remaining.toNat) (cost : w 12 = fee)
     (funded : fee ≤ work.remaining.toNat) :
-    Link.AtPC text domain s (fuel+5) (start+341) (debit rv w work.spent.toNat)
+    Link.AtPC text domain s (fuel+5) (start+372) (debit rv w work.spent.toNat)
       (receipt v m (bodyCost work fee)) := by
   have := data.room
   apply hit.then_segment image (by decide)
@@ -70,14 +70,14 @@ private theorem payFee {fee : Nat} (code : Code (loadLinked text 0) start)
 
 theorem Code.charge (code : Code (loadLinked text 0) start)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+330) w m)
+    (hit : Link.AtPC text domain s fuel (start+361) w m)
     (live : Live domain v w pc m) (data : PolicyOp.VerifyMachine domain v m work)
     (count : w 10 = n) (size : w 18 = total) (bound : total ≤ 520) :
     if work.remaining.toNat < VM.units total then PolicyOp.Answer text domain s v pc m false
     else
       let a := receipt v m (bodyCost work (VM.units total))
       ∃ u k, Live domain v u pc a ∧ u 10 = n ∧ u 18 = total ∧
-        Link.AtPC text domain s k (start+341) u a := by
+        Link.AtPC text domain s k (start+372) u a := by
   have next := checkFee code image hit live.machine data size bound
   let t := balance rv w work.remaining.toNat
   have held : Live domain v t pc m := by

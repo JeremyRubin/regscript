@@ -35,9 +35,9 @@ theorem Code.resumeReader {back : Cpu} {ok : Bool}
     (code : Code (loadLinked text 0) start)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
     (call : ByteCaller domain v u pc m)
-    (result : Batch.CallResult text domain back u (start+81) a ok)
+    (result : Batch.CallResult text domain back u (start+112) a ok)
     (same : ∀ i, base v+1584 ≤ i → i < v 2 → a i = m i) :
-    if ok then ∃ n t, Live domain v t pc a ∧ Link.AtPC text domain back n (start+82) t a
+    if ok then ∃ n t, Live domain v t pc a ∧ Link.AtPC text domain back n (start+113) t a
     else PolicyOp.Answer text domain back v pc a false := by
   obtain ⟨_, t, kept, bit, hit⟩ := result
   have held : Live domain v t pc a := ⟨call.keep kept same, (kept 8 rfl).trans call.machine,
@@ -53,7 +53,7 @@ theorem Code.resumeReader {back : Cpu} {ok : Bool}
 
 theorem Code.abort (code : Code (loadLinked text 0) start)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+334) w m) (live : Live domain v w pc m) :
+    (hit : Link.AtPC text domain s fuel (start+365) w m) (live : Live domain v w pc m) :
     PolicyOp.Answer text domain s v pc m false := by
   have zero := hit.then_tail image (by decide) (code.zero rv w)
   obtain ⟨_, saved, value, done⟩ := (live.set 10 _ (by decide)).finish layout image zero
@@ -61,14 +61,14 @@ theorem Code.abort (code : Code (loadLinked text 0) start)
 
 def Items (domain : Nat → Prop) (v : Registers) (m : RAM) : Nat → List Bytes → Prop
   | _, [] => True
-  | i, x::xs => x.length ≤ 520 ∧ readLE m 8 (base v+544+16 * i) = x.length ∧
-    (x.length ≠ 0 → ∃ p, readLE m 8 (base v+536+16 * i) = p ∧ SourceOp.Borrow domain m p x ∧
+  | i, x::xs => x.length ≤ 520 ∧ readLE m 8 (base v+536+16 * i) = x.length ∧
+    (x.length ≠ 0 → ∃ p, readLE m 8 (base v+528+16 * i) = p ∧ SourceOp.Borrow domain m p x ∧
       (p+x.length ≤ base v ∨ v 2 ≤ p) ∧ SourceOp.MeterClear (v 10) p x.length) ∧
     Items domain v m (i+1) xs
 
 structure Parts (domain : Nat → Prop) (v : Registers) (m : RAM) (xs : List Bytes) : Prop where
   bound : xs.length ≤ 64
-  count : readLE m 8 (base v+1568) = xs.length
+  count : readLE m 8 (base v+1560) = xs.length
   items : Items domain v m 0 xs
 
 theorem Items.bound (items : Items domain v m i xs) : xs.flatten.length ≤ 520*xs.length := by
@@ -82,7 +82,7 @@ theorem Items.bound (items : Items domain v m i xs) : xs.flatten.length ≤ 520*
 
 theorem Items.keep (items : Items domain v m i xs) (top : base v+1648 = v 2)
     (above : v 2 ≤ v 10) (bound : i+xs.length ≤ 64)
-    (same : ∀ k, (k < base v+16 ∨ base v+536 ≤ k) →
+    (same : ∀ k, (k < base v+8 ∨ base v+528 ≤ k) →
       (k < v 10+16 ∨ v 10+24 ≤ k) → a k = m k) :
     Items domain v a i xs := by
   induction xs generalizing i with

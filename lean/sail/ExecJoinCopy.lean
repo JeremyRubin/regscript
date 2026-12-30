@@ -22,8 +22,8 @@ structure Loop (domain : Nat → Prop) (v w : Registers) (pc : Nat) (m : RAM)
   size : w 18 = total
   index : w 19 = i
   offset : w 20 = off
-  cursor : w 21 = base v+544+16 * i
-  output : w 22 = base v+16
+  cursor : w 21 = base v+536+16 * i
+  output : w 22 = base v+8
 
 theorem Loop.set (loop : Loop domain v w pc m i total off) (j val : Nat)
     (ok : volatile j = true ∨ j = 1) :
@@ -34,7 +34,7 @@ theorem Loop.set (loop : Loop domain v w pc m i total off) (j val : Nat)
     rintro rfl <;> simp [volatile] at ok
 
 def Outside (v : Registers) (a m : RAM) :=
-  ∀ k, k < base v+16 ∨ base v+536 ≤ k → a k = m k
+  ∀ k, k < base v+8 ∨ base v+528 ≤ k → a k = m k
 
 theorem Loop.host (loop : Loop domain v w pc m i total off)
     (regs : Restores w t) (keep : Outside v a m) : Loop domain v t pc a i total off := by
@@ -51,10 +51,10 @@ theorem Loop.host (loop : Loop domain v w pc m i total off)
     (regs 21 (by decide) rfl).trans loop.cursor, (regs 22 (by decide) rfl).trans loop.output⟩
 
 private theorem copied (stack : Stack domain v pc) (mapped : Mapped domain 1648 (base v))
-    (prior : SourceOp.Borrow domain m (base v+16) pre) (src : SourceOp.Borrow domain m p x)
+    (prior : SourceOp.Borrow domain m (base v+8) pre) (src : SourceOp.Borrow domain m p x)
     (fits : pre.length+x.length ≤ 520) :
-    SourceOp.Borrow domain (Link.moveBytes m (base v+16+pre.length) p x.length)
-      (base v+16) (pre++x) := by
+    SourceOp.Borrow domain (Link.moveBytes m (base v+8+pre.length) p x.length)
+      (base v+8) (pre++x) := by
   have := stack.top
   have := stack.fits 2
   refine ⟨by rw [List.length_append]; omega, ?_, ?_⟩
@@ -67,63 +67,63 @@ private theorem copied (stack : Stack domain v pc) (mapped : Mapped domain 1648 
     exact prior.bytes _ _ found
   rw [List.getElem?_append_right (by omega)] at found
   have live := (List.getElem?_eq_some_iff.mp found).choose
-  rw [show base v+16+j = base v+16+pre.length+(j-pre.length) by omega, readLE,
+  rw [show base v+8+j = base v+8+pre.length+(j-pre.length) by omega, readLE,
     Link.moveBytes.read _ live]
   exact src.bytes _ _ found
 
 def Copied (text : List Nat) (domain : Nat → Prop) (v : Registers)
     (pc start : Nat) (m : RAM) (i n total : Nat) (pre x : Bytes) (back : Cpu) :=
   ∃ t a k, Loop domain v t pc a i total pre.length ∧ t 10 = n ∧ t 11 = x.length ∧
-    Outside v a m ∧ SourceOp.Borrow domain a (base v+16) (pre++x) ∧
-    Link.AtPC text domain back k (start+353) t a
+    Outside v a m ∧ SourceOp.Borrow domain a (base v+8) (pre++x) ∧
+    Link.AtPC text domain back k (start+384) t a
 
 theorem Code.copySpan (code : Code (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+347) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+378) w m)
     (loop : Loop domain v w pc m i total pre.length)
     (mapped : Mapped domain 1648 (base v)) (bound : i < 64)
-    (size : w 12 = x.length) (len : readLE m 8 (base v+544+16 * i) = x.length)
-    (count : readLE m 8 (base v+1568) = n)
-    (ptr : readLE m 8 (base v+536+16 * i) = p)
-    (prior : SourceOp.Borrow domain m (base v+16) pre) (src : SourceOp.Borrow domain m p x)
+    (size : w 12 = x.length) (len : readLE m 8 (base v+536+16 * i) = x.length)
+    (count : readLE m 8 (base v+1560) = n)
+    (ptr : readLE m 8 (base v+528+16 * i) = p)
+    (prior : SourceOp.Borrow domain m (base v+8) pre) (src : SourceOp.Borrow domain m p x)
     (away : p+x.length ≤ base v ∨ v 2 ≤ p) (fits : pre.length+x.length ≤ 520) :
     Link.ThroughMemory text domain (Copied text domain v pc start m i n total pre x) s := by
   have := loop.stack.top
   have := loop.stack.fits 2
   have := src.room
   let t := put (put w 11 p) 10 (rv.plus (w 22) (w 20))
-  have prep : Link.AtPC text domain s (fuel+2) (start+349) t m := by
+  have prep : Link.AtPC text domain s (fuel+2) (start+380) t m := by
     apply hit.then_segment image (by decide)
-    have prev : rv.plus (base v+544+16 * i) (2^64-8) = base v+536+16 * i := by
+    have prev : rv.plus (base v+536+16 * i) (2^64-8) = base v+528+16 * i := by
       simp only [rv, add]; omega
     rw [code.copy, loop.cursor, prev]
     exact Link.Reaches.load (fun k lo hi => mapped k (by omega) (by omega))
       ptr (Link.Reaches.tail _ _ _ _)
-  let u := put t 1 (address (start+351))
+  let u := put t 1 (address (start+382))
   have call : Link.AtPC text domain s (fuel+2+2) 49152 u m :=
     prep.then_tail image (by decide) (Replay.direct_call code.memcpy _)
   have held : Loop domain v u pc m i total pre.length := by
     unfold u t
     iterate 3 refine Loop.set ?_ _ _ (by decide)
     exact loop
-  have dest : u 10 = base v+16+pre.length := by
+  have dest : u 10 = base v+8+pre.length := by
     change rv.plus (w 22) (w 20) = _
     rw [loop.output, loop.offset]; exact Nat.mod_eq_of_lt (by omega)
   have source : u 11 = p := rfl
   have length : u 12 = x.length := size
-  have abi : Link.CopyCall domain u (start+351) := by
+  have abi : Link.CopyCall domain u (start+382) := by
     refine ⟨⟨rfl, by omega, fun k lo hi => mapped k (by omega) (by omega),
       by omega, fun k lo hi => src.mapped k (by omega) (by omega)⟩, by omega⟩
   refine .copy call abi ?_
   intro back r ready cover regs
   rw [dest, source, length] at cover
-  let a := Link.moveBytes m (base v+16+pre.length) p x.length
+  let a := Link.moveBytes m (base v+8+pre.length) p x.length
   have keep : Outside v a m := fun k outside => if_neg (by omega)
   have after := held.host regs keep
-  have next : Link.AtPC text domain back 2 (start+353) (put (put r 11 x.length) 10 n) a := by
+  have next : Link.AtPC text domain back 2 (start+384) (put (put r 11 x.length) 10 n) a := by
     apply image.segment (by decide) ready cover
     rw [code.resume, after.cursor, after.sp,
-      show rv.plus (base v+544+16 * i) 0 = base v+544+16 * i from Nat.mod_eq_of_lt (by omega),
-      show rv.plus (base v) 1568 = base v+1568 from Nat.mod_eq_of_lt (by omega)]
+      show rv.plus (base v+536+16 * i) 0 = base v+536+16 * i from Nat.mod_eq_of_lt (by omega),
+      show rv.plus (base v) 1560 = base v+1560 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun k lo hi => mapped k (by omega) (by omega))
       ((read_same _ _ (fun k lo hi => keep k (by omega))).trans len) ?_
     exact Link.Reaches.load (fun k lo hi => mapped k (by omega) (by omega))

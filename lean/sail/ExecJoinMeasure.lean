@@ -16,14 +16,14 @@ variable {domain : Nat → Prop} {s : Cpu} {v w u t : Registers} {m a : RAM}
   {x pre : Bytes} {xs : List Bytes}
 
 private theorem sumLoop {acc : Nat} (code : Code (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+88) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+119) w m)
     (live : Live domain v w pc m) (mapped : Mapped domain 1648 (base v))
     (parts : Items domain v m i (x::xs)) (bound : n ≤ 64)
     (remaining : i+1+xs.length = n) (size : acc+x.length+xs.flatten.length < 2^64)
-    (count : w 10 = n) (src : w 11 = base v+544+16 * i)
-    (stop : w 12 = base v+544+16*n) (sum : w 18 = acc) :
+    (count : w 10 = n) (src : w 11 = base v+536+16 * i)
+    (stop : w 12 = base v+536+16*n) (sum : w 18 = acc) :
     ∃ u k, Live domain v u pc m ∧ u 10 = n ∧ u 18 = acc+x.length+xs.flatten.length ∧
-      Link.AtPC text domain s k (start+92) u m := by
+      Link.AtPC text domain s k (start+123) u m := by
   induction xs generalizing i x acc fuel w
   all_goals
     obtain ⟨width, len, value, rest⟩ := parts
@@ -34,7 +34,7 @@ private theorem sumLoop {acc : Nat} (code : Code (loadLinked text 0) start)
       unfold t addLength
       iterate 3 refine Live.set ?_ _ _ (by decide)
       exact live
-    have ptr : t 11 = base v+544+16 * (i+1) := by
+    have ptr : t 11 = base v+536+16 * (i+1) := by
       change rv.plus (w 11) 16 = _
       rw [src]
       exact (Nat.mod_eq_of_lt (by omega)).trans (by omega)
@@ -43,9 +43,9 @@ private theorem sumLoop {acc : Nat} (code : Code (loadLinked text 0) start)
       rw [sum]
       exact (Nat.mod_eq_of_lt (by omega)).trans (by omega)
     have next : Link.AtPC text domain s (fuel+4)
-        (if i+1 = n then start+92 else start+88) t m := by
+        (if i+1 = n then start+123 else start+119) t m := by
       apply hit.then_segment image (by decide)
-      rw [code.sum, src, show rv.plus (base v+544+16 * i) 0 = base v+544+16 * i from
+      rw [code.sum, src, show rv.plus (base v+536+16 * i) 0 = base v+536+16 * i from
         Nat.mod_eq_of_lt (by omega)]
       refine Link.Reaches.load (fun k lo hi => mapped k (by omega) (by omega)) len ?_
       dsimp only
@@ -65,19 +65,19 @@ private theorem shift (bound : n ≤ 64) : rv.left n 4 = 16*n :=
 
 theorem Code.measure (code : Code (loadLinked text 0) start)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+82) w m)
+    (hit : Link.AtPC text domain s fuel (start+113) w m)
     (live : Live domain v w pc m) (mapped : Mapped domain 1648 (base v))
     (parts : Parts domain v m xs) :
     if xs.flatten.length ≤ 520 then
       ∃ u k, Live domain v u pc m ∧ u 10 = xs.length ∧ u 18 = xs.flatten.length ∧
-        Link.AtPC text domain s k (start+330) u m
+        Link.AtPC text domain s k (start+361) u m
     else PolicyOp.Answer text domain s v pc m false := by
   have top := live.stack.top
   have fitsSP := live.stack.fits 2
   have startLoop : Link.AtPC text domain s (fuel+2)
-      (if xs.length = 0 then start+329 else start+84) (put w 10 xs.length) m := by
+      (if xs.length = 0 then start+360 else start+115) (put w 10 xs.length) m := by
     apply hit.then_segment image (by decide)
-    rw [code.count, live.sp, show rv.plus (base v) 1568 = base v+1568 from
+    rw [code.count, live.sp, show rv.plus (base v) 1560 = base v+1560 from
       Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun k lo hi => mapped k (by omega) (by omega)) parts.count ?_
     split <;> exact Link.Reaches.tail _ _ _ _
@@ -100,10 +100,10 @@ theorem Code.measure (code : Code (loadLinked text 0) start)
       unfold t initSum
       iterate 4 refine Live.set ?_ _ _ (by decide)
       exact held
-    have ptr : rv.plus (w 2) 544 = base v+544 := by
+    have ptr : rv.plus (w 2) 536 = base v+536 := by
       rw [live.sp]; exact Nat.mod_eq_of_lt (by omega)
-    have stop : t 12 = base v+544+16*n := by
-      change rv.plus (rv.plus (w 2) 544) (rv.left n 4) = _
+    have stop : t 12 = base v+536+16*n := by
+      change rv.plus (rv.plus (w 2) 536) (rv.left n 4) = _
       rw [ptr, shift cap]; exact Nat.mod_eq_of_lt (by omega)
     obtain ⟨u, _, ready, count, total, next⟩ := sumLoop (acc := 0) code image go active mapped
       parts.items cap (by simp [n, Nat.add_comm]) (by have := parts.bound; omega) rfl ptr stop rfl

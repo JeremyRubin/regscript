@@ -9,7 +9,7 @@ open Verifier
 set_option maxRecDepth 65536
 set_option maxHeartbeats 16000000
 
-private theorem copy_call : Replay.callTarget code (3937+349) = some (address 49152) := by
+private theorem copy_call : Replay.callTarget code (3937+380) = some (address 49152) := by
   decide +kernel
 
 theorem join_code : BaseOp.Join.Code code 3937 := by
