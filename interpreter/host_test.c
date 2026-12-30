@@ -96,13 +96,13 @@ int main(void)
     assert(verify(w, &host, SPAN(tx)) == RS_HOST_ERROR);
     s.hash = RS_VALID;
 
-    /* A failed provider never satisfies a negative expectation. */
-    const uint8_t negative[] = {0, 0x55, 0, 0, 0xbe, 0x24, 0x2c, 0x2e, 0x2c};
-    assert(verify(w, &host, SPAN(negative)) == RS_HOST_ERROR);
+    uint8_t check[] = {0, 0x55, 0, 0, 0xbe, 0x24, 0x2c, 0x2e, 0x2c};
+    assert(verify(w, &host, SPAN(check)) == RS_HOST_ERROR);
     s.available = true;
-    assert(verify(w, &host, SPAN(negative)) == RS_VALID);
+    assert(verify(w, &host, SPAN(check)) == RS_VALID);
+    check[4] = 0xbf;
+    assert(verify(w, &host, SPAN(check)) == RS_INVALID);
     s.valid = true;
-    assert(verify(w, &host, SPAN(negative)) == RS_INVALID);
-
+    assert(verify(w, &host, SPAN(check)) == RS_VALID);
     rs_workspace_destroy(w);
 }
