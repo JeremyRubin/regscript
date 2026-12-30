@@ -421,8 +421,10 @@ decoder against Lean, including size queries and P2 match lifetimes.
 The [scheduled host](../../../lean/RegScript/Scheduled.lean) checks VM
 reads on the same tape during execution. The [lifetime proof](../../../lean/RegScript/ExecutionSchedule.lean)
 combines these reads and the match table and checks the effect of
-changing just the packed schedule. The resident C verifier still
-depends on the host for these checks.
+changing just the packed schedule. The resident [C verifier](../../../interpreter/register_script.h)
+takes the transmitted witness and decoded program separately. Its
+[execution checks](../../../interpreter/pages.c) apply the same tape.
+The caller remains responsible for decoding and checking match sources.
 
 ## Boundaries of the experiment
 

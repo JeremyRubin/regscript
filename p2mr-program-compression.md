@@ -306,12 +306,20 @@ block and remove its three-byte header too. If the result cannot be
 represented by this profile, there is no compressed candidate.
 Check that the final candidate decodes to the original program.
 
-This encoder is a relay convention. Different library versions or
-builds may choose different valid streams. Only peers using the same
-encoder and execution rules can rely on identical normalization.
-Consensus accepts any stream satisfying the
+This profile specifies relay output. An implementation can use any
+encoder that produces byte-identical candidates. Different library
+versions or builds can produce different valid streams. A decoder alone
+cannot establish which stream this policy would select. Updating the
+profile requires coordination between peers that expect identical
+normalization. Consensus accepts any stream satisfying the
 [compressed program format](#compressed-program-format).
 [Reference encoder](demo/compact_zstd.py)
+
+Finding that stream can take substantially more work than checking it.
+Limit time spent encoding unconfirmed transactions and avoid repeating
+the search for variants of the same decoded program. Reuse a match
+parse only for the same encoder profile and decoded bytes. The actual
+execution path still determines which pages must survive.
 
 The [standalone encoder](demo/basic_zstd.py) illustrates how to
 construct valid items without a Zstd library. It uses raw or run-length
@@ -320,7 +328,7 @@ scheduled programs it starts a new block every 2 KiB, so every match
 source is on the destination page. Only execution reads can extend
 a page's lifetime. This costs compression across page boundaries.
 The caller must still check the actual witness size, execution
-schedule and transaction budget. [Worked example](demo/README.md#standalone-compact-zstd-encoder)
+schedule, input allowance and effective weight. [Worked example](demo/README.md#standalone-compact-zstd-encoder)
 
 #### Scheduled placement
 
@@ -352,13 +360,21 @@ Leave each Tapscript item untouched. For each compressible input,
 use its tagged candidate if it exists, is strictly shorter and meets
 the expansion limit at the resulting input witness size. Use the raw
 program otherwise. Preserve all other witness items and transaction fields.
-Validate the resulting **whole transaction** at its physical sizes, including
-leaf-specific budgets and any pooled compute reservation. If this selection
-fails, try the transaction with every such program raw. Reject it for this
-relay policy if neither form passes. This rule requires at most two final
-transaction checks and gives the same outcome regardless of the original
-presentations. A miner can validate a different mixture under the consensus
-rules. [Reference normalization](demo/p2mr_transport.py)
+
+Validate the resulting **whole transaction**. Recompute each changed
+input's serialized witness size `W`, including any change to length
+prefixes. Each RegScript input has its own
+[allowance](register-script.md#work-accounting) of `164 + W` CU unless
+its program declares an absolute `BUDGET`. A smaller witness can leave
+too few ticks for that input. No other input can cover the shortfall.
+Add `max(0, allowance − 164 − W)` for each RegScript input to physical
+transaction weight. Recheck fee rate and limits using effective weight.
+
+If this selection fails, try the transaction with every such program
+raw. Reject it for this relay policy if neither form passes. This
+requires at most two final transaction checks. A miner can validate a
+different mixture and must check the resulting effective block weight.
+[Reference normalization](demo/p2mr_transport.py)
 
 Store, announce and serve the accepted transaction under its actual wtxid.
 The match search is wallet or relay-policy work. A block validator never
@@ -380,12 +396,11 @@ the old node would have overwritten. The old node should skip
 normalization and peer penalties for that difference. Block validation
 still uses the mined witness and the consensus rules the node understands.
 
-A node enforcing canonical encoding on a peer connection may
-disconnect a peer that relays an unconfirmed transaction with a
-noncanonical program item. Compare against the result of the transaction
-selection rule above, including its raw fallback. This is optional
-transaction relay policy. Block download and compact-block
-reconstruction use the mined witness and the consensus encoding rules.
+Compare a received transaction against the selection above, including
+its raw fallback. A node can decline a noncanonical presentation for
+relay. A difference in encoder profile alone is no reason to penalize
+a peer. Block download and compact-block reconstruction use the mined
+witness and the consensus encoding rules.
 [BIP 152](https://github.com/bitcoin/bips/blob/master/bip-0152.mediawiki#specification-for-version-2)
 
 ## Rationale
@@ -465,21 +480,31 @@ reduced 17 witnesses. The rest stayed raw.
 
 ### Witness malleability
 
-For nodes applying the same encoder, execution and relay rules, alternate
-program encodings converge on one relay wtxid when all other
-transaction and witness fields match. Miners can try other
-encodings during block assembly and revalidate the selected witness.
-Mining a different wtxid can reduce compact-block reconstruction hits
-at peers that hold the canonical variant.
+**Anyone can re-encode a signed program** when the leaf permits
+compression. For example, the [signed spend test](demo/test_register_validation.py)
+verifies the same signature with both raw and compressed presentations.
+The txid, fee and decoded leaf stay fixed. The wtxid changes and both
+witnesses can be valid. Physical weight changes with the encoded length.
+Effective weight and fee rate can change too. With a sufficiently high
+absolute allowance, an increase in excess weight can exactly offset the
+bytes saved.
+
+This permits wallets, relays and miners to improve compression after
+signing. Committing to the transmitted bytes in the signature message
+would remove that option and would leave spends requiring no signature
+subject to the same malleability. A new encoding must still satisfy
+all the resource, schedule and execution checks. Rejection of a variant
+says nothing about the validity of another witness for the same txid.
+[BIP 141 transaction IDs](https://github.com/bitcoin/bips/blob/master/bip-0141.mediawiki#transaction-id)
+
+Nodes using the same relay profile and execution rules converge on
+one presentation when all other transaction and witness fields match.
+A separate identifier based on decoded bytes would require a new relay
+agreement. Use the actual wtxid to request or identify an exact witness.
+A miner selecting a different valid presentation can reduce compact-block
+reconstruction hits at peers that hold the relay variant.
 [BIP 339](https://github.com/bitcoin/bips/blob/master/bip-0339.mediawiki) ·
 [BIP 152](https://github.com/bitcoin/bips/blob/master/bip-0152.mediawiki#specification-for-version-2)
-
-A malicious relayer can change the witness weight or supply a bad
-encoding and make that variant invalid. A peer can already do the same
-by editing a signature. In either case the altered witness has a
-different wtxid and leaves the original transaction available for relay.
-[BIP 141 transaction IDs](https://github.com/bitcoin/bips/blob/master/bip-0141.mediawiki#transaction-id) ·
-[BIP 339](https://github.com/bitcoin/bips/blob/master/bip-0339.mediawiki)
 
 ## Verification
 
@@ -489,10 +514,14 @@ proves that `0xc0` accepts exactly a bounded, directly committed item
 for any decoder (`tapscript_raw`). The `resolve_iff` theorem gives both
 directions for all versions, including compressed unassigned leaves.
 The [C decoder](p2mr-program-compression/z16.c)
-checks the compact layout, block contents and match sources. The
-[reference VM](demo/register_validation.py) separately checks execution
-reads under the same schedule. Rebuilding a standard Zstd frame and
-passing a stock decoder is insufficient to validate these rules.
+checks the compact layout, block contents and match sources. For
+RegScript, pass the original witness and the separately decoded bytes
+to [`rs_verify_spend`](interpreter/register_script.h). Its
+[page checks](interpreter/pages.c) and the
+[reference VM](demo/register_validation.py) enforce execution reads on
+the original schedule even when all decoded bytes are resident.
+Rebuilding a standard Zstd frame and passing a stock decoder is
+insufficient to validate these rules.
 [Transport tests](demo/test_p2mr_transport.py) ·
 [Block and limit tests](studies/stark/zstd16/test.c) ·
 [Frame reconstruction](studies/stark/zstd16/test_compact.py)
