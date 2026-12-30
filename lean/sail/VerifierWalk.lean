@@ -3,7 +3,7 @@ import WalkLoopScan
 import WalkLoopRun
 import BaseScan
 
-/-! Instantiate the packed header paths at the release walk_step. -/
+/-! Instantiate the packed header paths at the release rs_walk_step. -/
 namespace RegScript.RV64.SailProof
 
 open Verifier

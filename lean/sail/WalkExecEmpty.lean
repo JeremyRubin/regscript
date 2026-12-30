@@ -1,6 +1,6 @@
 import WalkExecRun
 
-/-! For a zero-length main range the first walk_step exhausts the
+/-! For a zero-length main range the first rs_walk_step exhausts the
   outermost reader. Recover its caller contract and return to the
   run_deque_main status check with no instruction dispatch. -/
 namespace RegScript.RV64.SailProof.WalkBatch

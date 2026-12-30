@@ -1,7 +1,7 @@
 import WalkPreflightOperands
 import WalkIfScan
 
-/-! One packed walk_step call, from its ABI entry through the caller
+/-! One packed rs_walk_step call, from its ABI entry through the caller
   return. Cover all header values and every exhausted range. Preserve
   the exact successor state and grammar validity on WALK_MORE. -/
 namespace RegScript.RV64.SailProof.WalkBatch

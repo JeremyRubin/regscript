@@ -2,7 +2,7 @@ import WalkExecReturnCode
 
 /-! Invariant at the execution loop and its branches. The owner,
   pool, status constants and the saved outer frame must survive a
-  walk_step return as well as each unwind of a suspended reader. -/
+  rs_walk_step return as well as each unwind of a suspended reader. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 
 open BatchId Verifier

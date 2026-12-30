@@ -6,7 +6,7 @@ import WalkLoopBudget
 import WalkExecArgHeader
 
 /-! Run the dispatch, operand reads, body charge and push of REPEAT.
-  Failure reaches the deque cleanup. Success reenters walk_step at
+  Failure reaches the deque cleanup. Success reenters rs_walk_step at
   the first byte of the body with the enclosing calls still live. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 

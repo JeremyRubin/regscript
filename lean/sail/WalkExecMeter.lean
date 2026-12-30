@@ -1,7 +1,7 @@
 import WalkExecBudget
 
 /-! Specialize the caller, meter and pool facts to the registers of
-  the first walk_step call after it consumes a packed header. -/
+  the first rs_walk_step call after it consumes a packed header. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 
 open BatchId Verifier

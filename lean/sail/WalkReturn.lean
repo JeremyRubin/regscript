@@ -1,6 +1,6 @@
 import WalkBatch
 
-/-! The walk_step spill area is above the nested batch frame. Only
+/-! The rs_walk_step spill area is above the nested batch frame. Only
 the reader position word can change outside the nested frame. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 
@@ -43,7 +43,7 @@ theorem Frame.finish (frame : Frame domain caller pc w m)
     exact same i (by omega) (by omega)
 
 /-- Compose the range test, nested scan, status conversion and
-walk_step return. No instruction at the caller's PC is assumed. -/
+rs_walk_step return. No instruction at the caller's PC is assumed. -/
 theorem Branch.through (code : Branch (loadLinked text 0) start l) (image : Link.Image text)
     (headers : Batch.HeaderScan text l)
     (pop : Link.Epilogue (loadLinked text 0) (start+440) 112 slots)

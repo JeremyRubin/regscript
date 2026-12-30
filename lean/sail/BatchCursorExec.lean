@@ -1,6 +1,6 @@
 import BatchCursorRequest
 
-/-! Follow batch_visit through rs_cursor and retain the exact operand index and routine. -/
+/-! Follow rs_batch_visit through rs_cursor and retain the exact operand index and routine. -/
 namespace RegScript.RV64.SailProof.Batch.Cursor
 
 noncomputable section

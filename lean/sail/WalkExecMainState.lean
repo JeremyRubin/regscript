@@ -2,7 +2,7 @@ import WalkExecDriveRun
 import WalkExecNoWork
 
 /-! Recover the driver's program, directory and machine pointers
-  from the caller before the first walk_step. Machine.program_start
+  from the caller before the first rs_walk_step. Machine.program_start
   is an explicit condition on the original machine. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 

@@ -1,7 +1,7 @@
 import WalkExecDriverState
 import WalkExecReader
 
-/-! Supply walk_step with the active reader, including interior
+/-! Supply rs_walk_step with the active reader, including interior
   slices of a routine or branch. Consuming the header advances the
   same driver cursor by one, without touching any return row. -/
 namespace RegScript.RV64.SailProof.WalkBatch

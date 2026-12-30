@@ -91,7 +91,7 @@ theorem Execute.indexed (layout : Execute (loadLinked text 0) l) (image : Link.I
       exact layout.scan.readArity image (start.then_tail image (by decide) next) state
         whereAt field value
 
-/-- Start at batch_visit itself. Keep the post-ID RAM explicit so
+/-- Start at rs_batch_visit itself. Keep the post-ID RAM explicit so
 the next proof can recover the operand reader even on a charged call. -/
 theorem FromEntry.execute (run : FromEntry text l) (image : Link.Image text)
     (layout : Execute (loadLinked text 0) l)

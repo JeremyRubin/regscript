@@ -1,6 +1,6 @@
 import WalkExecDirect
 
-/-! Rejoin walk_step after the direct visitor returns and restore
+/-! Rejoin rs_walk_step after the direct visitor returns and restore
   both caller frames at the linked driver status test. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 

@@ -1,7 +1,7 @@
 import BatchLoop
 
 /-! Compose ID selection and a complete argument list from
-batch_visit entry. The continuation is the definition-order test. -/
+rs_batch_visit entry. The continuation is the definition-order test. -/
 namespace RegScript.RV64.SailProof.Batch
 
 open BatchId ReleaseBatch

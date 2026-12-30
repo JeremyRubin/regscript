@@ -1,6 +1,6 @@
 import BatchHeader
 
-/-! The range check in walk_step, argument shuffle, linked call
+/-! The range check in rs_walk_step, argument shuffle, linked call
 and conversion of COMPLETE to WALK_MORE. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 
@@ -105,7 +105,7 @@ theorem Branch.resume (code : Branch (loadLinked text 0) start l) (image : Link.
     exact last.weaken 1
 
 /-- Start at the unsigned range check, before any call arguments
-have been moved. Finish at the walk_step restore sequence. -/
+have been moved. Finish at the rs_walk_step restore sequence. -/
 theorem Branch.scan (code : Branch (loadLinked text 0) start l) (image : Link.Image text)
     (headers : Batch.HeaderScan text l)
     {d p table origin loops : Nat} {memory : ReleaseControl.Bytes} {r : CSource.Reader}

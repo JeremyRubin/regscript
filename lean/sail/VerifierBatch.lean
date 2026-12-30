@@ -15,7 +15,7 @@ theorem batch_pop : Batch.Pop code batchId := by
   intro op r
   rfl
 
-/-- Start at the ID read in batch_visit. Both rejection and a
+/-- Start at the ID read in rs_batch_visit. Both rejection and a
 continuation terminator return to the saved caller. An in-range ID
 reaches the first descriptor load, before processing arguments. -/
 theorem batch_dispatch {domain : Nat → Prop} {s : Cpu} {v caller : Registers} {m : RAM}

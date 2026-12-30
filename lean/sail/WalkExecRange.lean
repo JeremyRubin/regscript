@@ -1,6 +1,6 @@
 import WalkExecCallStack
 
-/-! A live routine with unread bytes goes straight to walk_step.
+/-! A live routine with unread bytes goes straight to rs_walk_step.
   An exhausted reader needs a second test of the shared frame depth. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 

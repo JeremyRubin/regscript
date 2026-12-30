@@ -1,7 +1,7 @@
 import VerifierWalkHeaders
 import WalkNative
 
-/-! Check the continuation slots and loop revisits at walk_step. -/
+/-! Check the continuation slots and loop revisits at rs_walk_step. -/
 namespace RegScript.RV64.SailProof
 
 open Verifier

@@ -1,6 +1,6 @@
 import WalkSpecial
 
-/-! Stack discipline for field readers called by walk_step. Helpers
+/-! Stack discipline for field readers called by rs_walk_step. Helpers
   can write locals below their spills and outputs in the outer scratch area. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 

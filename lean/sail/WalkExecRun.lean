@@ -2,7 +2,7 @@ import WalkExecPaths
 
 /-! Run from the caller's original machine, program and workspace
   through all scans, allocator branches and cursor clears to the first
-  walk_step call, retaining the scanned directory for later steps. -/
+  rs_walk_step call, retaining the scanned directory for later steps. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 
 open BatchId Verifier

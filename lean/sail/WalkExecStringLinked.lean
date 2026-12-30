@@ -1,7 +1,7 @@
 import WalkExecStringCode
 import WalkExecConstantLinked
 
-/-! Bind the string debit, writer call and result branch to walk_step. -/
+/-! Bind the string debit, writer call and result branch to rs_walk_step. -/
 namespace RegScript.RV64.SailProof
 
 noncomputable section

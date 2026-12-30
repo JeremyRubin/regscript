@@ -1,7 +1,7 @@
 import WalkExecDirectGuard
 import WalkExecDirectReturn
 
-/-! The ID read below walk_step writes neither set of caller spills.
+/-! The ID read below rs_walk_step writes neither set of caller spills.
   Link both the forbidden RESTORE exit and the ordinary read to
   the same execution state as the header dispatch. -/
 namespace RegScript.RV64.SailProof.WalkBatch

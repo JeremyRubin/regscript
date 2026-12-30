@@ -166,7 +166,7 @@ theorem read_status (arities banks wire : Bytes) (marks : Nat → Bool) :
     | parsed cs rest => cases cs <;> rfl
 
 /-- All input suffixes, including malformed lists and structural
-markers. This is the fresh BATCH scan convention of batch_visit. -/
+markers. This is the fresh BATCH scan convention of rs_batch_visit. -/
 def TotalScan (text : List Nat) (l : Site) : Prop :=
   ∀ {s : Cpu} {domain : Nat → Prop} {v : Registers} {m : RAM}
     {pc d p table : Nat} {memory arities banks : Bytes}

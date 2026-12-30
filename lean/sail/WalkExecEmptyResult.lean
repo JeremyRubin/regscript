@@ -1,7 +1,7 @@
 import WalkExecFree
 
 /-! From the main entry boundary, an empty main range reaches
-  free after one walk_step. Compare the original stream counters
+  free after one rs_walk_step. Compare the original stream counters
   even though the intermediate calls and scratch writes changed RAM. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 

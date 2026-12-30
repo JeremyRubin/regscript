@@ -1,7 +1,7 @@
 import WalkExecCallRun
 import WalkExecDriveRun
 
-/-! Join the inlined call to the continuation of batch_visit in the
+/-! Join the inlined call to the continuation of rs_batch_visit in the
   deque driver. A rejected call follows the same owner cleanup as
   an invalid ID. Success may immediately unwind empty callees. -/
 namespace RegScript.RV64.SailProof.WalkBatch

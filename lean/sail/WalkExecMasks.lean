@@ -1,7 +1,7 @@
 import WalkExecReload
 
 /-! Only the outermost routine return clears the adjacent preserve
-  and dirty masks. A batch suspension branches to a fresh batch_visit
+  and dirty masks. A batch suspension branches to a fresh rs_batch_visit
   call with the restored execution reader. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 

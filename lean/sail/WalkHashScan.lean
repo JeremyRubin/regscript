@@ -1,7 +1,7 @@
 import WalkHashSplit
 
 /-! Complete the packed HASH operand scan from the second switch
-  through the field reader, selector skip and walk_step return. -/
+  through the field reader, selector skip and rs_walk_step return. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 
 open BatchId Verifier

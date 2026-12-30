@@ -1,7 +1,7 @@
 import WalkDispatch
 import Link.Spills
 
-/-! Read the active range in walk_step and consume its first byte.
+/-! Read the active range in rs_walk_step and consume its first byte.
 Keep the pointer and position relative to this range. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 

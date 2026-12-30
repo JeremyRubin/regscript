@@ -2,7 +2,7 @@ import WalkExecEffectSelect
 
 /-! Pass the machine, reader, kind and zero destination to
   rs_policy_op. On return rejoin the shared status check and
-  recover the driver registers at the end of walk_step. -/
+  recover the driver registers at the end of rs_walk_step. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 
 open BatchId Verifier

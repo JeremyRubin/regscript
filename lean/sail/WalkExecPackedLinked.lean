@@ -2,7 +2,7 @@ import WalkExecMoveLinked
 import WalkExecPackedCall
 
 /-! Check rs_policy_op, rs_packed_slice, rs_packed_product and
-  rs_deque_op at their actual call sites in the linked walk_step. -/
+  rs_deque_op at their actual call sites in the linked rs_walk_step. -/
 namespace RegScript.RV64.SailProof
 
 open Verifier WalkBatch.Preflight

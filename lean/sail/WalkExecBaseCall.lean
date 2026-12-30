@@ -2,7 +2,7 @@ import WalkExecDirectReturn
 import WalkScanExit
 
 /-! Dispatch the whole packed base family through the execution branch
-  of walk_step. The linked call forwards both header nibbles, the
+  of rs_walk_step. The linked call forwards both header nibbles, the
   machine and the advanced reader. Its return rejoins the status test. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 

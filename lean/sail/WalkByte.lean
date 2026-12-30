@@ -1,6 +1,6 @@
 import WalkCommon
 
-/-! The byte calls in walk_step write into the low 72 bytes of the
+/-! The byte calls in rs_walk_step write into the low 72 bytes of the
   stack frame. The five spills must survive even when a callee returns EOF. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 

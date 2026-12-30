@@ -1,7 +1,7 @@
 import BatchDirectory
 
 /-! The packed release decoder and the linked scanner agree at
-the scan call site for every header handled by batch_visit. -/
+the scan call site for every header handled by rs_batch_visit. -/
 namespace RegScript.RV64.SailProof.Batch
 
 open BatchId ReleaseControl

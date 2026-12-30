@@ -1,6 +1,6 @@
 import VerifierBatch
 import WalkScan
-/-! Bind the header, first jump table and batch branch to walk_step. -/
+/-! Bind the header, first jump table and batch branch to rs_walk_step. -/
 namespace RegScript.RV64.SailProof
 
 open Verifier

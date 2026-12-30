@@ -1,7 +1,7 @@
 import VerifierWalk
 import WalkShared
 
-/-! Link the base operand paths of walk_step to the release scanner. -/
+/-! Link the base operand paths of rs_walk_step to the release scanner. -/
 namespace RegScript.RV64.SailProof
 
 open Verifier

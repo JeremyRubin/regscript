@@ -1,6 +1,6 @@
 import WalkExecUnwind
 
-/-! The continuation call to batch_visit is distinct from a BATCH
+/-! The continuation call to rs_batch_visit is distinct from a BATCH
   header. It passes more=true and branches on COMPLETE directly. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 

@@ -1,7 +1,7 @@
 import WalkExecDepth
 
 /-! Characterize precisely when run_deque_main can pop a call. In
-  every other case immediately reenter walk_step with the same RAM. -/
+  every other case immediately reenter rs_walk_step with the same RAM. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 
 open BatchId Verifier

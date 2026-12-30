@@ -3,7 +3,7 @@ import WalkExecAllBatchCharge
 import WalkExecAllActivate
 
 /-! The continuation visitor invokes the selected routine without
-    another walk_step frame. Its caller is the driver at site+264. -/
+    another rs_walk_step frame. Its caller is the driver at site+264. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section

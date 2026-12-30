@@ -1,7 +1,7 @@
 import WalkLoopMemory
 import RegScript.ReleaseRangeWalk
 
-/-! From walk_step entry through the caller return for REPEAT. Compare the new range and continuation stack to preflight. -/
+/-! From rs_walk_step entry through the caller return for REPEAT. Compare the new range and continuation stack to preflight. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 
 open BatchId Verifier

@@ -1,6 +1,6 @@
 import WalkExecEndWrites
 
-/-! Compose a walk_step on an exhausted range with the return
+/-! Compose a rs_walk_step on an exhausted range with the return
   driver. Only the control transition depends on the frame kind. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 

@@ -1,7 +1,7 @@
 import VerifierWalkRanges
 import WalkLoopEnter
 
-/-! Bind the repeat guard, debit and continuation stores at walk_step. -/
+/-! Bind the repeat guard, debit and continuation stores at rs_walk_step. -/
 namespace RegScript.RV64.SailProof
 
 open Verifier

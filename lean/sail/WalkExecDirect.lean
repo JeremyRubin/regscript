@@ -1,7 +1,7 @@
 import WalkExecInstruction
 
 /-! Route each of the three call headers from the funded dispatch
-  through the linked range test to batch_visit. Retain both caller
+  through the linked range test to rs_batch_visit. Retain both caller
   frames for the two epilogues on the way back. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 

@@ -3,7 +3,7 @@ import WalkExecRoute
 
 /-! Initialize the return-driver invariant from the main slice and
   concrete stack stores. Keep the fee-adjusted meter and jump table
-  in the very same RAM as the first walk_step. -/
+  in the very same RAM as the first rs_walk_step. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 
 open BatchId Verifier

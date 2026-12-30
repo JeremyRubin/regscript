@@ -1,7 +1,7 @@
 import WalkPreflightData
 import WalkPreflightStep
 
-/-! A scan may initialize the reader before it calls walk_step. Keep
+/-! A scan may initialize the reader before it calls rs_walk_step. Keep
   the external inputs independent of every byte in the reader. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 

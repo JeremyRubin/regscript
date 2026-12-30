@@ -131,7 +131,7 @@ theorem FromEntry.head (run : FromEntry text l)
   exact data.reader.after_read (Nat.min_le_right _ _) sep.reader.symm sep.program.symm
     (by omega) (fun i rd sp => same i sp rd)
 
-/-- Start at batch_visit on a fresh BATCH scan. The successful
+/-- Start at rs_batch_visit on a fresh BATCH scan. The successful
 release parse includes at least one record and the terminator. -/
 def SuccessfulScan (text : List Nat) (l : Site) : Prop :=
   ∀ {s : Cpu} {domain : Nat → Prop} {v : Registers} {m : RAM}

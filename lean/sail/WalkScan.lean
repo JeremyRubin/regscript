@@ -1,6 +1,6 @@
 import WalkFrame
 
-/-! Scan one packed call instruction from walk_step entry through
+/-! Scan one packed call instruction from rs_walk_step entry through
 the return to its caller, using the linked jump table. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 
