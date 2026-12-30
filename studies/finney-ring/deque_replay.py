@@ -60,8 +60,8 @@ def replay(tables, layout, roots, execute=execute_register, *, contribution=None
     if len(program) > WHOLE_LIMIT:
         entry = RegisterInput(tx.context, (proof, program, tx.control_block))
         verify_register_transaction((entry,), BLOCK_COMPUTE_LIMIT, plans=plans)
-    item, = relay_programs([program], lambda _, item: witness_size([proof, item, tx.control_block]),
-                           funded, plans=plans)
+    item, = relay_programs([(tx.context.leaf_version, program)],
+                           lambda _, item: witness_size([proof, item, tx.control_block]), funded, plans=plans)
     result, ticks = run(item, proof)
     first = 2 * curve.WIDTH + 1 + 4 * curve.WIDTH + 8 * 32 + 2 * curve.WIDTH
     step = 4 * curve.WIDTH + tables.bits * 32 + curve.WIDTH + 3 * (curve.WIDTH + 1)

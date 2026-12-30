@@ -133,7 +133,8 @@ default budget. Use the pooled API to validate a block.
 
 1. Start the block with `RS_BLOCK_COMPUTE_LIMIT` (4,000,000 CU).
 2. For each transaction, check the program commitments. Try the bytes
-   from the witness first. If the raw commitment check fails, the host
+   from the witness first. Reject a raw miss for Tapscript (`0xc0`).
+   For other leaf versions, including unassigned ones, on a miss the host
    can decode a tagged `0x04` item with compact Zstd and check the decoded
    bytes. Call `z16_size` on the body after the selector and enforce the
    16× expansion bound against the serialized input witness before

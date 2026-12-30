@@ -13,7 +13,8 @@
 ## Abstract
 
 A Pay-to-Merkle-Root (P2MR) output commits to a decoded program.
-A spender can supply it raw or in a restricted Zstandard encoding
+Tapscript (`0xc0`) must arrive raw. For other leaf versions a spender
+can supply the program raw or in a restricted Zstandard encoding
 without changing its signature digest. In a Recursive Stwo replay,
 the batched verifier shrank from 106,243 bytes to 5,831 bytes
 including framing.
@@ -24,8 +25,8 @@ schedule tells the decoder which 2 KiB slot to overwrite as each new
 page arrives. The spender can choose a schedule for the path taken
 by this spend.
 
-Making this rule available to every P2MR leaf version requires
-activating it with BIP 360. This draft also describes a separate leaf
+Allowing compression for unassigned leaf versions requires activating
+this rule with BIP 360. This draft also describes a separate leaf
 version that could add compression in a later soft fork.
 [BIP 360](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki#script-validation)
 
@@ -56,12 +57,14 @@ block and `X` the supplied leaf item.
 
 1. Compute the ordinary TapLeaf hash of `X` using `v` and check its
    Merkle path. If the path authenticates, set `P = X`.
-2. If the path fails to authenticate, apply the
+2. If the path fails to authenticate and `v = 0xc0`, **fail the input**.
+   Do not parse a compression header or decode any bytes for Tapscript.
+3. For any other version on a raw miss, apply the
    [resource limits](#resource-limits) and decode `X` using the
    [compressed program format](#compressed-program-format). Stream
    the decoded program `P` into the ordinary TapLeaf hash using `v`
    and check the same path. Fail if decoding or authentication fails.
-3. Apply the leaf-version rules for `v` to the authenticated `P`.
+4. Apply the leaf-version rules for `v` to the authenticated `P`.
    Pass the authenticated form (raw or compact Zstd) and any
    schedule along with `P`. Raw authentication takes precedence even
    when the first byte is a compression selector.
@@ -73,14 +76,17 @@ witness = [arguments..., X, control_block, optional annex]
 
 The compressed header provides the decoded length before hashing.
 Authentication precedes dispatch for every leaf version, including
-unassigned versions and depth-zero spends. The signature digest,
+unassigned versions and depth-zero spends. For an unassigned version
+a raw miss still requires a well-formed encoding and a valid path for
+the decoded bytes. This allows older nodes to authenticate spends
+after a later soft fork assigns execution rules. The signature digest,
 control block and output commitment are identical across encodings of
 the same leaf.
 [BIP 360 script validation](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki#script-validation)
 
 ### Compressed program format
 
-After a raw authentication miss, accept only **compact Zstd**, selector
+On a raw miss with `v ≠ 0xc0`, accept only **compact Zstd**, selector
 `04`. Read the shortest Bitcoin CompactSize for `D`, the decoded byte
 length. Require `1 ≤ D ≤ 4,000,000` and apply the
 [resource limits](#resource-limits) **before** allocating output or
@@ -193,8 +199,8 @@ kind. Raw and run-length blocks preserve the state.
 
 For `D > 131072`, partition the decoded program into consecutive
 2,048-byte pages numbered from zero. Define `page(x) = floor(x / 2048)`.
-The final page may be short. All leaf versions enforce the match
-rules below. A leaf may also require the same schedule to support
+The final page may be short. All compressed items must satisfy the
+match rules below. A leaf may also require the same schedule to support
 [execution reads](register-script.md#execution-page-reads).
 
 #### Slot choices
@@ -342,7 +348,7 @@ read rules. [Reference planner and checker](demo/page_schedule.py)
 
 #### Selecting the transaction
 
-Form the normalized transaction as follows. For each compressible input,
+Leave each Tapscript item untouched. For each compressible input,
 use its tagged candidate if it exists, is strictly shorter and meets
 the expansion limit at the resulting input witness size. Use the raw
 program otherwise. Preserve all other witness items and transaction fields.
@@ -361,8 +367,10 @@ needs to run it to accept a compressed block.
 
 #### Peer policy
 
-A node following this relay policy should decline to relay a transaction
-whose [RegScript scan](register-script.md#scan-for-success) stops at
+A node following this relay policy should keep spends of unassigned
+leaf versions out of its mempool. An upgraded node can admit such
+spends after checking the assigned rules. Likewise, decline to relay
+a transaction whose [RegScript scan](register-script.md#scan-for-success) stops at
 any `SUCCESS` marker, including a call to the same or a later routine
 body. Do this before comparing canonical presentations.
 An older node can authenticate the program yet lack
@@ -411,22 +419,18 @@ backward calls. Each pass has the bound above. There is no additional
 charge per page or per decode. RegScript still charges its ordinary
 entry cost on the entire decoded program.
 
-A 4 MB per-program cap alone can admit many decompressions in one block.
-Tapscript charges signature operations with non-empty signatures,
-while ordinary opcodes and parsing incur no per-operation debit.
-An unassigned leaf version can also succeed without execution charges.
-A block-wide decoded-byte budget could replace the per-input ratio
-and permit higher compression ratios when sufficient block budget
-remains.
-[BIP 342 resource limits](https://github.com/bitcoin/bips/blob/master/bip-0342.mediawiki#resource-limits)
+A 4 MB per-program cap alone would admit many decompressions in
+one block. The expansion ratio bounds decoding and authentication
+even for an unassigned version that succeeds without execution. Any
+future assignment must also bound execution on expanded programs.
 
-The common encoding rule uses actual witness size to preserve the
-Tapscript signature-operation budget on raw spends. Compression can
-leave fewer signature operations funded, so canonical relay can fall
-back to an all-raw transaction when the compact selection fails that budget. Crediting
-the decoded size would increase the number of signature operations
-available per unit of block weight. The separate hash leaf has an
-encoding-independent execution budget from activation.
+Tapscript limits signature operations with non-empty signatures.
+Ordinary instructions such as `OP_RIPEMD160` can each process up to
+520 bytes without a separate work debit. Allowing compact Tapscript
+would increase the number of such instructions per block even if the
+signature-operation budget stayed fixed. Requiring raw authentication
+keeps their program bytes fully counted in block weight.
+[BIP 342 resource limits](https://github.com/bitcoin/bips/blob/master/bip-0342.mediawiki#resource-limits)
 
 A successful decode performs at most `floor(D / 3)` match sequences.
 The block count cap also limits entropy table rebuilds for highly
@@ -480,7 +484,11 @@ different wtxid and leaves the original transaction available for relay.
 ## Verification
 
 The [reference transport](demo/p2mr_transport.py) checks physical
-size and authentication. Its [C decoder](p2mr-program-compression/z16.c)
+size and authentication. The [Lean resolver](lean/RegScript/ReleaseTransport.lean)
+proves that `0xc0` accepts exactly a bounded, directly committed item
+for any decoder (`tapscript_raw`). The `resolve_iff` theorem gives both
+directions for all versions, including compressed unassigned leaves.
+The [C decoder](p2mr-program-compression/z16.c)
 checks the compact layout, block contents and match sources. The
 [reference VM](demo/register_validation.py) separately checks execution
 reads under the same schedule. Rebuilding a standard Zstd frame and
@@ -694,29 +702,31 @@ Merkle-path rules to authenticate it at every depth. The authenticated
 Only the preceding arguments form the execution stack.
 
 After authenticating the leaf item, hash `X`. If `SHA256(X) == H`,
-use `X` verbatim, regardless of its first byte. On a mismatch, try the
+use `X` verbatim, regardless of its first byte. A mismatch for inner
+version `0xc0` fails the input. For any other inner version on a
+mismatch, try the
 [compressed program format](#compressed-program-format) and stream its
 output into SHA256. Require the decoded digest to equal `H` and the
 decoder to finish successfully before applying the rules for `v`,
 including any early-success rules. A malformed encoding or a second
 digest mismatch fails the input.
 
-Initially, `v = 0xc0` selects Tapscript. For an unassigned inner
+Initially, `v = 0xc0` selects raw Tapscript. For an unassigned inner
 version, validation succeeds after the commitment and decoding checks,
 following the P2MR upgrade convention. Script positions refer to the
 decoded program. For a witness-derived execution budget, use the
 serialized size of the witness with `X` replaced by an empty item.
 For Tapscript signatures, the sighash extension uses the outer
-`tapleaf_hash` above and the code separator position in `P`. The same
-signature therefore authorizes every valid transport encoding of `P`.
+`tapleaf_hash` above and the code separator position in `P`.
 [BIP 360](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki#script-validation) ·
 [BIP 342](https://github.com/bitcoin/bips/blob/master/bip-0342.mediawiki#common-signature-message-extension)
 
 ## Test Vectors
 
 These examples give complete program items in hexadecimal. They
-assume a raw authentication miss and sufficient physical witness
-size. Spaces and line breaks separate bytes for display.
+assume a raw authentication miss for a version other than `0xc0`
+and sufficient physical witness size, except where stated otherwise.
+Spaces and line breaks separate bytes for display.
 
 ### Resident items
 
@@ -770,17 +780,25 @@ TapLeaf da = e24d8bfd65161b63d8abd4cc979baa7b18f07a4e9d89f45a921955a78f22ccd8
 
 For a spendable Tapscript example, let `P` be 31 `OP_NOP` bytes (`61`)
 followed by `OP_TRUE` (`51`). The raw item is exactly `P`. The canonical
-compressed item is `04 20 1061510100221002`. At depth
+encoder produces `04 20 1061510100221002`. At depth
 zero with control block `c1` and no arguments or annex, the serialized
-witnesses occupy 36 and 14 bytes respectively. Both open the same leaf.
+witnesses occupy 36 and 14 bytes respectively. The 36-byte raw witness
+opens this leaf. Reject the 14-byte witness before decoding.
 
 ```text
 TapLeaf = 93479595b5c48351c9bb1d9aa446c427cfb7024400e4de5aa25f3075519b1d1a
 ```
 
+For an unassigned version `ce` and control block `cf`, both
+presentations authenticate against the following leaf.
+
+```text
+TapLeaf = 05a17d3e6249552271eaba1c5246badefe478f9b0552b219087e930ecb978df3
+```
+
 For the separate hash-leaf alternative, take `ee` as the illustrative
-outer version and `c0` as the inner one. Under that construction the same
-raw and compressed programs give 70- and 48-byte witnesses.
+outer version and `c0` as the inner one. Accept the 70-byte raw
+witness and reject the 48-byte compressed witness.
 
 ```text
 H       = 34498fb521d4d121e3c3f268dc1370336928a804a06830bb3fa54ce8dc2f9317

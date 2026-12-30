@@ -9,7 +9,8 @@ that are stronger than equality of the two public observations. -/
 open Lean RegScript
 
 run_cmd do
-  for name in [``ReleaseTransport.authenticate_valid, ``ReleaseTransport.schedule_bounds,
+  for name in [``ReleaseTransport.tapscript_raw, ``ReleaseTransport.resolve_iff,
+      ``ReleaseTransport.authenticate_valid, ``ReleaseTransport.schedule_bounds,
       ``ZstdTransport.native_eq, ``Zstd.PageRead.program_span, ``ExecutionReads.trace_exists,
       ``ExecutionReads.Trace.physical, ``ExecutionReads.Trace.feasible_iff,
       ``UniversalSchedule.solve_spec, ``UniversalSchedule.schedule_spec,

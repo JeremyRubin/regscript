@@ -87,7 +87,7 @@ def transport_report(program, stream, tx, raw):
             raise ValueError("program presentation changed the executed ticks")
         return True
 
-    item, = relay_programs((program,), physical, accepts, plans=plans)
+    item, = relay_programs(((tx.context.leaf_version, program),), physical, accepts, plans=plans)
     codec = "raw" if item == program else "zstd-p2" if len(program) > WHOLE_LIMIT else "zstd"
     return codec, len(item), physical(0, item)
 

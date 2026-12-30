@@ -23,6 +23,7 @@ def resolve (decode : Decoder) (spent : Output) (version : UInt8)
     (path item : Bytes) (physical : Nat) : Option Selection := do
   guard (item.length ≤ physical ∧ physical ≤ Compute.blockLimit)
   if committed spent version path item then return ⟨⟨item, none⟩, false⟩
+  guard (version ≠ 0xc0)
   let decoded ← decode ⟨item.toArray⟩ physical
   guard (committed spent version path decoded.program)
   return ⟨decoded, true⟩
@@ -33,6 +34,16 @@ theorem raw_first (decode : Decoder) {spent version path item physical}
     resolve decode spent version path item physical = some ⟨⟨item, none⟩, false⟩ := by
   simp [resolve, guard, fits, raw]
 
+/-- Tapscript authenticates only the physical bytes, independently of
+the supplied decoder. A raw miss fails even for a valid compact item. -/
+theorem tapscript_raw (decode : Decoder) (spent : Output) (path item : Bytes) (physical : Nat) :
+    resolve decode spent 0xc0 path item physical =
+      if item.length ≤ physical ∧ physical ≤ Compute.blockLimit ∧ committed spent 0xc0 path item
+      then some ⟨⟨item, none⟩, false⟩ else none := by
+  by_cases fits : item.length ≤ physical ∧ physical ≤ Compute.blockLimit
+  · cases raw : committed spent 0xc0 path item <;> simp [resolve, guard, failure, fits, raw]
+  · simp [resolve, guard, failure, fits, ← and_assoc]
+
 /-- Both directions, including which exact candidate can be selected
 when the original witness item fails the raw check. -/
 theorem resolve_iff {decode spent version path item physical result} :
@@ -40,7 +51,7 @@ theorem resolve_iff {decode spent version path item physical result} :
     item.length ≤ physical ∧ physical ≤ Compute.blockLimit ∧
       committed spent version path result.program ∧
       (result = ⟨⟨item, none⟩, false⟩ ∨
-        (committed spent version path item = false ∧ result.compact ∧
+        (version ≠ 0xc0 ∧ committed spent version path item = false ∧ result.compact ∧
           decode ⟨item.toArray⟩ physical = some result.toCandidate)) := by
   constructor
   · intro ok
@@ -53,16 +64,16 @@ theorem resolve_iff {decode spent version path item physical result} :
         exact ⟨raw, Or.inl rfl⟩
       | false =>
         simp [resolve, guard, fits, raw, Option.bind_eq_some_iff] at ok
-        obtain ⟨c, decoded, valid, rfl⟩ := ok
-        exact ⟨valid, Or.inr ⟨rfl, rfl, decoded⟩⟩
+        obtain ⟨eligible, c, decoded, valid, rfl⟩ := ok
+        exact ⟨valid, Or.inr ⟨eligible, rfl, rfl, decoded⟩⟩
     · simp [resolve, guard, failure, fits] at ok
-  · rintro ⟨room, cap, valid, rfl | ⟨miss, form, decoded⟩⟩
+  · rintro ⟨room, cap, valid, rfl | ⟨eligible, miss, form, decoded⟩⟩
     · exact raw_first decode ⟨room, cap⟩ valid
     · obtain ⟨candidate, compact⟩ := result
       change compact = true at form
       subst compact
       change committed _ _ _ candidate.program = true at valid
-      simp [resolve, guard, room, cap, miss, decoded, valid]
+      simp [resolve, guard, room, cap, eligible, miss, decoded, valid]
 
 structure Input where
   envelope : ReleaseHost.Envelope
@@ -217,7 +228,7 @@ theorem authenticate_valid {decode spent witness input}
   obtain ⟨fits, cap, valid, choice⟩ := resolve_iff.mp resolved
   refine ⟨f.item, f.path, shape, annex, aligned, bound, rfl, fits, cap, rfl, valid,
     ⟨hdr, rest, parsed, rfl⟩, ?_⟩
-  rcases choice with rfl | ⟨miss, _, decoded⟩
+  rcases choice with rfl | ⟨_, miss, _, decoded⟩
   · exact Or.inl ⟨rfl, rfl⟩
   · exact Or.inr ⟨miss, decoded⟩
 

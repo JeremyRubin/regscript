@@ -26,14 +26,23 @@ class TransportTests(unittest.TestCase):
             with self.subTest(program_bytes=len(program)):
                 self.assertEqual(encode_program(program), item)
                 for sibling in (None, bytes(range(32))):
-                    tx = make_p2mr_transaction(program, leaf_version=0xc0, sibling_hash=sibling)
-                    for presentation in (program, item):
-                        physical = witness_size([presentation, tx.control_block])
-                        self.assertEqual(resolve_program(presentation, tx.control_block, tx.context, physical), program)
+                    for version in (0xc0, 0xda, 0xce):  # Tapscript, RegScript, unassigned
+                        tx = make_p2mr_transaction(program, leaf_version=version, sibling_hash=sibling)
+                        control = tx.control_block
+                        size = witness_size([program, control])
+                        self.assertEqual(resolve_program(program, control, tx.context, size), program)
+                        physical = witness_size([item, control])
+                        if version == 0xc0:
+                            with self.assertRaisesRegex(ScriptFailure, "raw P2MR commitment"):
+                                resolve_program(item, control, tx.context, physical)
+                        else:
+                            self.assertEqual(resolve_program(item, control, tx.context, physical), program)
                     self.assertEqual(decoded_size(item, physical), len(program))
                     self.assertEqual(decode_program(item, physical), program)
         tx = make_p2mr_transaction(b"\x61" * 31 + b"\x51", leaf_version=0xc0, sibling_hash=None)
         self.assertEqual(tx.output_program.hex(), "93479595b5c48351c9bb1d9aa446c427cfb7024400e4de5aa25f3075519b1d1a")
+        tx = make_p2mr_transaction(b"\x61" * 31 + b"\x51", leaf_version=0xce, sibling_hash=None)
+        self.assertEqual(tx.output_program.hex(), "05a17d3e6249552271eaba1c5246badefe478f9b0552b219087e930ecb978df3")
         for raw in (b"", b"\x04", b"\x05", item):
             tx = make_p2mr_transaction(raw, leaf_version=0xc0)
             self.assertEqual(resolve_program(raw, tx.control_block, tx.context,
@@ -66,6 +75,8 @@ class TransportTests(unittest.TestCase):
             for physical in (minimum - 1, len(item) - 1, LIMIT + 1):
                 with self.assertRaises(ScriptFailure):
                     decoded_size(item, physical)
+        tx = make_p2mr_transaction(b"\x61" * 31 + b"\x51", leaf_version=0xce, sibling_hash=None)
+        self.assertEqual(tx.output_program.hex(), "05a17d3e6249552271eaba1c5246badefe478f9b0552b219087e930ecb978df3")
         for raw in (b"", bytes(range(128)), bytes(LIMIT + 1)):
             self.assertIsNone(encode_program(raw))
 
@@ -76,6 +87,9 @@ class TransportTests(unittest.TestCase):
         self.assertEqual(encode_program(program), BOUNDARY)
         tx = make_p2mr_transaction(program, leaf_version=0xc0, sibling_hash=None)
         self.assertEqual(tx.output_program.hex(), "f2c0d97ad970e891201098ca29ef1257a89fc010b5fd893e023cd70c42ecd462")
+        with self.assertRaisesRegex(ScriptFailure, "raw P2MR commitment"):
+            resolve_program(BOUNDARY, tx.control_block, tx.context, 8193)
+        tx = make_p2mr_transaction(program, leaf_version=0xce, sibling_hash=None)
         self.assertEqual(resolve_program(BOUNDARY, tx.control_block, tx.context, 8193), program)
         with self.assertRaisesRegex(ScriptFailure, "expansion limit"):
             resolve_program(BOUNDARY, tx.control_block, tx.context, 8192)
@@ -117,31 +131,34 @@ class TransportTests(unittest.TestCase):
         # Retaining page 0 changes the first eligible slot to 1.
         planned = BOUNDARY[:6] + b"\x01" + BOUNDARY[7:]
         for size, selected in ((8193, planned), (8192, program)):
-            self.assertEqual(relay_programs((program,), lambda i, x: size, lambda items: True,
+            self.assertEqual(relay_programs(((0xda, program),), lambda i, x: size, lambda items: True,
                                             plans={0: plan}), (selected,))
         for offset in range(PAGE_BYTES, WHOLE_LIMIT, PAGE_BYTES):
             plan.touch(offset)
         self.assertIsNone(encode_program(program, plan=plan))
-        self.assertEqual(relay_programs((program,), lambda i, x: 8193, lambda items: True,
+        self.assertEqual(relay_programs(((0xda, program),), lambda i, x: 8193, lambda items: True,
                                         plans={0: plan}), (program,))
 
     def test_transaction_relay(self):
-        programs = (b"A" * 511, b"B" * 511, b"\x51")
+        programs = (b"A" * 511, b"B" * 511, b"C" * 511)
+        leaves = ((0xda, programs[0]), (0xda, programs[1]), (0xc0, programs[2]))
         encoded = tuple(encode_program(p) for p in programs)
         def physical(index, item):
             return witness_size([bytes(100), item, b"\xc1"])
+        with self.assertRaisesRegex(ScriptFailure, "unknown P2MR leaf version"):
+            relay_programs(((0xce, programs[0]),), physical, lambda items: True)
         compact = encoded[:2] + programs[2:]
-        self.assertEqual(relay_programs(programs, physical, lambda items: True), compact)
+        self.assertEqual(relay_programs(leaves, physical, lambda items: True), compact)
         tried = []
         def raw_only(items):
             tried.append(items)
             return items == programs
-        self.assertEqual(relay_programs(programs, physical, raw_only), programs)
+        self.assertEqual(relay_programs(leaves, physical, raw_only), programs)
         self.assertEqual(tried, [compact, programs])
         with self.assertRaisesRegex(ScriptFailure, "no standard"):
-            relay_programs(programs, physical, lambda items: False)
+            relay_programs(leaves, physical, lambda items: False)
         # Input zero's short physical witness cannot fund 511 decoded bytes.
-        result = relay_programs(programs, lambda i, item: len(item) + 4 if i == 0 else physical(i, item),
+        result = relay_programs(leaves, lambda i, item: len(item) + 4 if i == 0 else physical(i, item),
                                 lambda items: True)
         self.assertEqual(result, (programs[0], encoded[1], programs[2]))
 

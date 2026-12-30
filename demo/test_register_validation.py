@@ -75,7 +75,8 @@ class TransactionValidationTests(unittest.TestCase):
             plans = {}
             check(call, code, plans)
             self.assertIsNone(plans[0].encode())
-            self.assertEqual(relay_programs((code,), lambda i, x: 9000, lambda xs: xs == (code,),
+            self.assertEqual(relay_programs(((DEQUE_LEAF_VERSION, code),),
+                                            lambda i, x: 9000, lambda xs: xs == (code,),
                                             plans=plans), (code,))
 
     def test_same_signature_raw_and_zstd(self):
