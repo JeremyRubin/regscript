@@ -19,6 +19,20 @@ private theorem scaleSymbol {p i : Nat} (ptr : p ≤ 0x19d40) (sym : i < 53) :
   rw [slli,Nat.shiftLeft_eq]
   omega
 
+private theorem literalTest (code : ExtraCode (loadLinked text 0) start)
+    (op : Alu) (w : Registers) (n base : Nat) :
+    let t := literalRegs op w n base
+    runSegment (loadLinked text 0) op 7 (start+1041) (extraAlign op w n base) =
+      if t 24 < t 22 then .tail (address (start+502)) t else .tail (address (start+1048)) t :=
+  code.literal op (extraAlign op w n base)
+
+private theorem matchTest (code : ExtraCode (loadLinked text 0) start)
+    (op : Alu) (w : Registers) (base : Nat) :
+    let t := matchRegs op w base
+    runSegment (loadLinked text 0) op 6 (start+1053) (extraLoadML op w base) =
+      if t 27 < t 21 then .tail (address (start+503)) t else .tail (address (start+1059)) t :=
+  code.matchLength op (extraLoadML op w base)
+
 theorem ExtraCode.length (code : ExtraCode (loadLinked text 0) start) (image : Link.Image text)
     (hit : Link.AtPC text domain s fuel (start+1032) w a)
     (stack : w 2+108 < 2^64) (slot : Mapped domain 4 (w 2+108))
@@ -36,7 +50,7 @@ theorem ExtraCode.length (code : ExtraCode (loadLinked text 0) start) (image : L
     rw [addr]
     exact Link.Reaches.load mapped entry (Link.Reaches.tail _ _ _ _)
   intro t
-  have test := code.literal rv (extraAlign rv w n base)
+  have test := literalTest code rv w n base
   change runSegment _ _ _ _ _ = if t 24 < t 22 then .tail (address (start+502)) t
     else .tail (address (start+1048)) t at test
   split <;> split at test <;> first | contradiction | exact load.then_tail image (by decide) test
@@ -54,7 +68,7 @@ theorem ExtraCode.matchSize (code : ExtraCode (loadLinked text 0) start) (image 
     rw [code.loadML,addr]
     exact Link.Reaches.load mapped entry (Link.Reaches.tail _ _ _ _)
   intro t
-  have test := code.matchLength rv (extraLoadML rv w base)
+  have test := matchTest code rv w base
   change runSegment _ _ _ _ _ = if t 27 < t 21 then .tail (address (start+503)) t
     else .tail (address (start+1059)) t at test
   split <;> split at test <;> first | contradiction | exact load.then_tail image (by decide) test
