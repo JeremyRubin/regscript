@@ -44,6 +44,31 @@ For memory safety, start with [discarded loads](#can-a-discarded-load-still-faul
 [placement independence](#does-changing-addresses-change-the-result)
 and [remaining failure modes](#what-could-still-slip-through).
 
+## Extended instructions
+
+The release counts above describe the base build. The opt-in build
+adds [four generated functions](RegScript/Verifier/Programs/ExtensionOps.lean),
+[three changes to dispatch and a constant table](RegScript/Verifier/Programs/Extensions.lean).
+Run `lake exe generate_c --check` for both sets of marked regions.
+[Source](RegScript/Extensions/Source.lean) compares the extended walk,
+scanner, constant lookup and two hash handlers with Clang's typed
+trees. [BankSource](RegScript/Extensions/BankSource.lean) checks the
+trees for the handwritten bank, field and numeric operand helpers.
+Its ring proofs assume admitted storage and successfully read counts.
+
+[Instructions](RegScript/Extensions/Instructions.lean) checks framing
+and interprets mixed programs. [Operation proofs](../register-script-introspection.md#verification)
+address state encoding, costs, field selection and the effect of
+changing the live range. The host must supply authenticated paths
+and a consistent transaction. The C callback adapter and portable
+SHA-256 implementation are tested separately. The source checks
+establish the shape of these handlers. A proof relating every C
+execution to the Lean interpreter remains open.
+
+The [extension Sail replay](sail/README.md#extended-verifier) checks
+the separately linked text. The release's address-specific handler
+proofs apply only to the base image.
+
 ## Host status
 
 The [public adapter](../interpreter/host.c) distinguishes

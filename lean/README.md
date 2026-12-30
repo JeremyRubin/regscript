@@ -22,6 +22,17 @@ policy dispatch, scan and patched lookback comparisons depend on old
 C sources. Use the [historical checkout](#reproduce-the-previous-complete-c-source-theorem)
 for those comparisons.
 
+## Extended instructions
+
+The [extension specification](../register-script-introspection.md#verification)
+lists the proof and test commands. [Instructions](RegScript/Extensions/Instructions.lean)
+combines the five new operations with the base interpreter, reusing
+the control flow and budget. Build `RegScriptExtensionSource` to check
+the generated walk and the C handler trees with `RS_EXTENSIONS`.
+The [trust boundary](PROOF_TRUST.md#extended-instructions) and the
+[separate RV64 check](sail/README.md#extended-verifier) apply to this
+configuration. The default release retains the base encodings.
+
 ## Coverage of the current release
 
 The [interpreter](RegScript/ReleaseInterpreter.lean) creates an implicit

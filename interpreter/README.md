@@ -32,6 +32,43 @@ checks the C initializer against six SHA256 tag digests and the literal
 SLH-DSA prefix. The first unassigned ID, 7, ends the structural scan
 with SUCCESS.
 
+## Extended instructions
+
+The [experimental assignments](../register-script-introspection.md#encoding-and-scanning)
+use bytes that authorize the whole script during a **base** scan.
+Select the same grammar for assembly, scanning, execution and signing.
+The normal library keeps the base rules.
+
+```sh
+make -C interpreter extensions
+make -C interpreter check-extensions
+```
+
+Compile the host with `-DRS_EXTENSIONS` and link
+`interpreter/build/libregister_extensions.so`. The header maps
+`rs_scan_program` and `rs_verify_spend` to distinct extension symbols
+so linking the base library by mistake fails. The extra
+`RsHost.transaction` callback returns a borrowed `RsSpan` valid until
+the next callback. Supply fields from the same transaction, spent
+outputs and input selection used for signature checks. Keep the data
+independent of the verifier workspace.
+
+* Use the [wire field codes](../register-script-introspection.md#indexed-transaction-fields)
+  for `TXGET`. The verifier passes zero as the index for direct fields.
+* For `RS_TX_INPUT_PATH`, return authenticated sibling bytes in
+  leaf-to-root order, with no control byte or internal key. A valid
+  empty path returns `RS_VALID` and length zero.
+* Return `RS_INVALID` for a missing index or ineligible path.
+  Report unavailable data or service failures as `RS_HOST_ERROR`.
+  The wrapper also reports malformed fixed widths, annex flags and
+  path lengths as host errors. A valid script over 520 bytes fails
+  the script read without invalidating other fields.
+
+`SHA256STREAM` and `PATH TAPBRANCH` use the bundled portable SHA-256
+implementation. The [benchmarks](../studies/pricing/extensions.md)
+compare it with whole-message hashing. The [conformance suite](extension_conformance.py)
+exercises the resident and external-storage backends against Python.
+
 ## Building and testing
 
 Build the library and run the conformance suite from the repository root.

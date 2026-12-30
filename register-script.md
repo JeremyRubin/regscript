@@ -2549,8 +2549,10 @@ Run the signed policy tests from the repository root with
 ## Further reading
 
 [Transaction fields and streaming SHA-256](register-script-introspection.md)
-explores indexed transaction reads and incremental hashing for covenants.
-Those operations have no assigned encoding in this leaf.
+defines experimental encodings for a separate opt-in verifier.
+Under the base rules in this document, those encodings remain
+structural `SUCCESS` markers. Wallets cannot rely on the extra
+checks under these rules.
 
 The [assembly guide](web/editor/reference.md) walks through a hashlock
 and a signed spending program. The [replay guide](demo/README.md)

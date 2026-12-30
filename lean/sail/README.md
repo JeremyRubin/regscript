@@ -68,6 +68,25 @@ of [page probes](../../interpreter/pages.c) with a nonnull tracker.
 The [four decoder calls](#what-do-the-paged-abi-proofs-cover)
 are separate. The linked kernel excludes the public C host adapter.
 
+## Extended verifier
+
+From the repository root, after building `build/sail-replay` as above,
+run the following commands with Clang, LLD and Unicorn available.
+
+```sh
+python3 -B lean/check_extension_sail.py build/sail-replay
+python3 -B lean/check_rv64_execution.py --extensions
+```
+
+The [Sail check](../check_extension_sail.py) builds fresh RV64IM text
+with `RS_EXTENSIONS`. It reuses base block proofs only where Lean
+checks both the starting word index and the bytes. It checks the other
+words against the pinned encoder and decoder and applies the linked
+simulation theorem. This assumes a ready CPU, coverage of the accessed
+RAM and an exit established in the linked execution model. It leaves
+the proof of that exit for each new handler open. The separate Unicorn
+test executes selected programs with exact and insufficient funding.
+
 ## How does a C function reach Sail?
 
 [Readers.lean](Readers.lean) composes the imported C semantics with

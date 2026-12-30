@@ -8,12 +8,14 @@ transaction in pieces. [Vault example and size estimates](web/editor/introspecti
 
 ## Scope and deployment
 
-The [executable models](#verification) define the operations below.
-The draft assigns no wire opcodes. The base assembler, verifier and
-release proofs cover the [base language](register-script.md). A
-future assignment in `0xda` must use a reserved `SUCCESS` encoding.
-Before activation that marker can accept an entire leaf during
-scanning. Wallets must wait for activation before relying on a check.
+The [extended verifier](interpreter/README.md#extended-instructions)
+and [Python interpreter](demo/README.md#running-the-proposed-packed-extensions)
+implement the following experimental assignments. The playground
+uses these assignments too. **The base language treats the new
+headers and constant IDs as structural `SUCCESS` markers.** Encountering
+one can authorize the whole script during scanning, even in unused
+code. Never rely on these checks before activation. No activation is
+specified here.
 
 Apply the base destination and operand rules. Read the sources before
 writing any destination. Prices below include dispatch and use
@@ -21,6 +23,31 @@ writing any destination. Prices below include dispatch and use
 work. An insufficient balance fails that input. An input inspecting
 many outputs may need an explicit `BUDGET`. Those outputs supply no
 ticks. [Work accounting](register-script.md#work-accounting)
+
+## Encoding and scanning
+
+All opcode and operand bytes here use hexadecimal notation. Use the
+[base selector encodings](register-script.md#scalar-and-vector-operands).
+The low nibble `dst` selects a register or, where allowed, a push to
+`m0`. A bank byte selects a declared bank numbered 0 through 63.
+
+| Assembly | Bytes |
+| --- | --- |
+| `TRIM bank ALL` | `5f 80+bank` |
+| `TRIM bank front back` | `5f bank front back` |
+| `LOADPATH bank input` | `cf bank input` |
+| `TXGET dst field [index]` | `b0+dst 30 field [index]` |
+| `SHA256STREAM mode dst state segments…` | `b0+dst 31 state_with_mode q selectors…` |
+| `PATH TAPBRANCH dst node bank count` | `b0+dst 32 node bank count` |
+| `SPECSTR dst id` | `20+dst ff CompactSize(id)` |
+
+The scanner consumes the full encoding, including skipped instructions.
+Truncation fails the scan. `bf 32` also fails the scan because this
+fold requires a register destination. A `TXGET` field above `0c` is
+a structural `SUCCESS` marker, including `0d`, which is used only by
+the host API for `LOADPATH`. Unassigned constant IDs keep the same
+`SUCCESS` behavior. Check scalar selectors, bank numbers and shapes,
+the reserved `TRIM` bit and live counts only when executing.
 
 ## Indexed transaction fields
 
@@ -31,23 +58,32 @@ A selected leaf hash is available after script-path authentication.
 `TXGET` cannot read another input's witness arguments. The selected
 field determines whether the index is present.
 
-| Field | Index | Result |
-| --- | --- | --- |
-| `VERSION`, `LOCKTIME` | None | Four transaction bytes in wire order |
-| `INPUT_COUNT`, `OUTPUT_COUNT` | None | Count as four little-endian bytes |
-| `INPUT_INDEX` | None | Current index as four little-endian bytes |
-| `HAS_ANNEX` | None | One byte, `01` if present, `00` otherwise |
-| `INPUT_PREVOUT` | Input | 32-byte transaction ID in wire order followed by the four-byte little-endian output index |
-| `INPUT_SEQUENCE` | Input | Four-byte little-endian sequence |
-| `INPUT_LEAFHASH` | Input | The selected 32-byte [TapLeaf hash](#authenticated-script-paths) |
-| `INPUT_AMOUNT`, `INPUT_SCRIPT` | Input | Amount or scriptPubKey of the spent output |
-| `OUTPUT_AMOUNT`, `OUTPUT_SCRIPT` | Output | Amount or scriptPubKey of the new output |
+| Byte | Field | Index | Result |
+| --- | --- | --- | --- |
+| `00` | `VERSION` | None | Four transaction bytes in wire order |
+| `01` | `LOCKTIME` | None | Four transaction bytes in wire order |
+| `02` | `INPUT_COUNT` | None | Four-byte little-endian count |
+| `03` | `OUTPUT_COUNT` | None | Four-byte little-endian count |
+| `04` | `INPUT_INDEX` | None | Current index as four little-endian bytes |
+| `05` | `HAS_ANNEX` | None | One byte, `01` if present, `00` otherwise |
+| `06` | `INPUT_LEAFHASH` | Input | The selected 32-byte [TapLeaf hash](#authenticated-script-paths) |
+| `07` | `INPUT_PREVOUT` | Input | 32-byte transaction ID in wire order followed by the four-byte little-endian output index |
+| `08` | `INPUT_SEQUENCE` | Input | Four-byte little-endian sequence |
+| `09` | `INPUT_AMOUNT` | Input | Amount of the spent output |
+| `0a` | `INPUT_SCRIPT` | Input | ScriptPubKey of the spent output |
+| `0b` | `OUTPUT_AMOUNT` | Output | Amount of the new output |
+| `0c` | `OUTPUT_SCRIPT` | Output | ScriptPubKey of the new output |
 
 Indices start at zero. Use a base
 [word source](register-script.md#arithmetic-and-comparisons) interpreted
 as an unsigned integer. An out-of-range index fails. Amounts are eight
 little-endian bytes in satoshis. Use `UNPACK ... ule` to turn a count,
 amount or index into an arithmetic word.
+
+Use [`TIMELOCK`](register-script.md#timelocks) for a minimum delay
+or maturity requirement. An equality check on `INPUT_SEQUENCE`
+constrains every bit of the sequence. Reading `LOCKTIME` alone
+does not check that the executing input has a nonfinal sequence.
 
 A script read returns raw bytes without the CompactSize prefix. An
 empty script yields the empty string. A script longer than 520 bytes
@@ -135,7 +171,7 @@ those bytes. No separate clearing pass is needed.
 retain their capacity for scratch use. A subsequent load discards
 any scratch entries along with the previous path.
 `COUNT r1 m0;` immediately after loading gives the depth as a word.
-The proposed load price is `1 + U(32 × d)` ticks including dispatch.
+The load costs `1 + U(32 × d)` ticks including dispatch.
 
 ### PATH TAPBRANCH
 
@@ -163,7 +199,7 @@ For sizing, use the existing `PATH` work formula with a 128-byte
 logical parent preimage (two copies of the tag digest and two children)
 and no initial leaf hash. This costs `2 + U(2 + k) + 4 × k` ticks
 including dispatch. A precomputed tag state can save one compression
-per level. Both path prices await native measurements.
+per level. See the [native measurements](studies/pricing/extensions.md).
 
 ### Replacing an authenticated subtree
 
@@ -192,7 +228,7 @@ program or space for a second path.
 newest `back` entries of any memory bank. `TRIM bank ALL` empties it,
 including when it is already empty. Both forms cost one dispatch tick.
 
-The byte after the unassigned header selects the bank in bits 0–5.
+The byte after the `5f` header selects the bank in bits 0–5.
 Bit 6 is reserved and must be zero. Bit 7 selects `ALL`. When set,
 the instruction ends at the region byte. When clear, two
 [scalar selectors](register-script.md#scalar-and-vector-operands)
@@ -242,7 +278,7 @@ Write the destination after reading all operands. It can reuse the
 state register. Keeping the state in a separate register allows
 multiple finalizations with different suffixes.
 
-### Candidate layout
+### Instruction layout
 
 Use a two-byte family `b` header and the ordinary counted vector.
 The low seven bits of the state byte select the scalar source. Bit 7
@@ -252,12 +288,12 @@ byte `q` counts encoded selectors, including one per group. Read exactly
 vector fails the scan.
 
 ```text
-b0+dst  kind  state_with_mode  q  selectors…
+b0+dst  31  state_with_mode  q  selectors…
 ```
 
 This costs `4 + q` program bytes. For example, the operands after the
 header for `SHA256STREAM FINALIZE r1 r0 r2 r3;` are `80 02 02 03`.
-The draft leaves `kind` and the new constant IDs unassigned.
+The full instruction is `b1 31 80 02 02 03`.
 
 ### State encoding
 
@@ -286,13 +322,23 @@ bytes. Scripts must also enforce field order, lengths and serialization.
 
 ### Initial and tagged states
 
-The proposed `SPECSTR r0 SHA256IV;` loads the standard initial words
+`SPECSTR r0 SHA256IV;` loads the standard initial words
 and a zero byte count. For a fixed tag, let `h = SHA256(tag)`. The
 tagged starting state has processed the single block `h || h` without
 padding. Its count is 64 and it has no pending bytes. Both starting
 states occupy 40 bytes.
 
-For example, given two ordered 32-byte child hashes in `r2` and `r3`:
+| Constant ID (decimal) | Name |
+| ---: | --- |
+| 16 | `SHA256IV` |
+| 17 | `TapLeafMidstate` |
+| 18 | `TapBranchMidstate` |
+| 19 | `TapSighashMidstate` |
+| 20 | `TapTweakMidstate` |
+| 21 | `BIP0340/challengeMidstate` |
+| 22 | `RegisterScript/BIP340SCHNORR/expandMidstate` |
+
+For example, this hashes two ordered 32-byte child hashes in `r2` and `r3`.
 
 ```text
 SPECSTR r0 TapBranchMidstate;
@@ -307,14 +353,14 @@ Only common starting states need short IDs. A compiler can emit any
 other authenticated 40-byte tag state with `CONST`.
 [Hash continuation study](studies/hash-midstate.md#interface-choice)
 
-### Proposed work
+### Work accounting
 
 Use the [HASH accounting rules](register-script.md#work-accounting)
 for vector traversal and compression. Let `m` be the expanded segment
 count and `n` the sum of the incoming pending length and all new byte
 lengths. Each call pays for the blocks it processes. A saved prefix
-incurs no further compression charge. The following prices are draft
-estimates pending native measurements.
+incurs no further compression charge. These prices apply to the extended
+interpreter, including when the implementation uses portable SHA-256.
 
 | Operation | Ticks including dispatch |
 | --- | --- |
@@ -344,9 +390,8 @@ transaction types and wire encoders as the
 `read_iff` checks the selected bytes, value bound and exact price.
 The indexed-read theorems cover missing inputs and outputs. Vectors
 exercise 520- and 521-byte scripts and the independent amount read.
-The model specifies field values on a validated transaction. Host
-indexing performance and integration with the bytecode scanner remain
-open.
+The model specifies field values on a validated transaction. The host supplies the
+index and authenticates its data against the spending transaction.
 
 [TapPath.lean](lean/RegScript/Extensions/TapPath.lean) models the
 authenticated host data as a leaf and up to 128 siblings. It checks
@@ -354,8 +399,8 @@ replacement of the live range, the copy bound, stable positions and
 agreement of split folds with the host Merkle root. Fixtures cover
 empty and full paths, oversized and undersized banks, funding and
 subtree replacement. The model assumes the host has
-authenticated the selected path. Native copying and witness
-authentication across inputs remain integration work.
+authenticated the selected path. The native verifier uses one copy
+for a nonempty path and relies on the same host guarantee.
 
 [Trim.lean](lean/RegScript/Extensions/Trim.lean) proves the zero-count
 rule and retention of the middle entries. It also proves that `ALL`
@@ -370,11 +415,25 @@ SHA-256 and tagged hash definitions. It runs both modes after the
 header using the base vector reader. Tests cover grouped pops, the
 segment and byte limits, a tagged branch, both sides of the 55/56-byte
 padding boundary, malformed states and the 1,025-byte example above.
-The model starts with the selected state already loaded. Constant ID
-assignment, scanning and native integration remain open.
+
+[Instructions.lean](lean/RegScript/Extensions/Instructions.lean)
+runs programs mixing the base instructions and these operations with
+the same control flow and meter. Its framing proofs relate the scan
+to operand consumption on execution. [Source.lean](lean/RegScript/Extensions/Source.lean)
+checks the generated dispatch, scanner, starting state lookup and hash
+handlers against Clang. [BankSource.lean](lean/RegScript/Extensions/BankSource.lean)
+checks the bank and transaction handlers and proves bounds on the
+ring arithmetic. See the [proof boundaries](lean/PROOF_TRUST.md#extended-instructions)
+for the host and machine-code assumptions.
+
+Run the native and Python conformance cases, then check the models and
+source proofs from the repository root.
 
 ```sh
+make -C interpreter check-extensions
 cd lean
-lake build RegScript.Extensions.TxGet RegScript.Extensions.TapPath
-lake build RegScript.Extensions.Trim RegScript.Extensions.StreamingSha
+lake build RegScript.Extensions.Instructions RegScriptExtensionSource
+lake env leanchecker RegScript.Extensions.Instructions
+lake env leanchecker RegScript.Extensions.Source
+lake env leanchecker RegScript.Extensions.BankSource
 ```
