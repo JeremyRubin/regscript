@@ -25,43 +25,43 @@ def peek (op : Alu) (w : Registers) (p sel : Nat) :=
   put (put (put (put w 11 p) 11 (op.plus p (w 10))) 11 sel) 12 (op.plus 0 15)
 
 structure Code (code : List Insn) (policy operand word : Nat) : Prop where
-  check : ∀ op w, runSegment code op 3 (policy+306) w =
+  check : ∀ op w, runSegment code op 3 (policy+353) w =
     .read 8 (op.plus (w 19) 8) fun len =>
     .read 8 (op.plus (w 19) 16) fun pos =>
       let t := put (put w 11 len) 10 pos
-      if len ≤ pos then .tail (address (policy+489)) t else .tail (address (policy+309)) t
-  select : ∀ op w, runSegment code op 5 (policy+309) w =
+      if len ≤ pos then .tail (address (policy+483)) t else .tail (address (policy+356)) t
+  select : ∀ op w, runSegment code op 5 (policy+356) w =
     .read 8 (op.plus (w 19) 0) fun p =>
     .read 1 (op.plus (op.plus p (w 10)) 0) fun b =>
       let t := peek op w p b
-      if b ≠ t 12 then .tail (address (policy+489)) t else .tail (address (policy+314)) t
-  program : ∀ op w, runSegment code op 3 (policy+314) w =
+      if b ≠ t 12 then .tail (address (policy+483)) t else .tail (address (policy+361)) t
+  program : ∀ op w, runSegment code op 3 (policy+361) w =
     let next := op.plus (w 10) 1
     .write 8 (op.plus (w 19) 16) next <|
     .read 8 (op.plus (w 8) 80) fun size =>
-      .tail (address (policy+317)) (put (put w 10 next) 12 size)
-  restore : ∀ op w, runSegment code op 9 (policy+317) w =
+      .tail (address (policy+364)) (put (put w 10 next) 12 size)
+  restore : ∀ op w, runSegment code op 9 (policy+364) w =
     Spill.restore op (w 2) (fun t =>
-      .tail (address (policy+326)) (put t 2 (op.plus (t 2) 624))) slots (Unary.arguments op w)
-  jump : Link.tailTarget code (policy+326) = some (address word)
-  setup : ∀ op w, runSegment code op 5 (policy+489) w =
-    runSegment code op 2 (policy+492) (verifyArgs op w)
-  call : Replay.callTarget code (policy+492) = some (address operand)
-  room : address (policy+494) < 2^64
-  status : ∀ w, runSegment code rv 1 (policy+494) w =
-    if w 10 = 0 then .tail (address (policy+855)) w else .tail (address (policy+495)) w
-  load : ∀ op w, runSegment code op 1 (policy+495) w =
+      .tail (address (policy+373)) (put t 2 (op.plus (t 2) 640))) slots (Unary.arguments op w)
+  jump : Link.tailTarget code (policy+373) = some (address word)
+  setup : ∀ op w, runSegment code op 5 (policy+483) w =
+    runSegment code op 2 (policy+486) (verifyArgs op w)
+  call : Replay.callTarget code (policy+486) = some (address operand)
+  room : address (policy+488) < 2^64
+  status : ∀ w, runSegment code rv 1 (policy+488) w =
+    if w 10 = 0 then .tail (address (policy+849)) w else .tail (address (policy+489)) w
+  load : ∀ op w, runSegment code op 1 (policy+489) w =
     .read 8 (op.plus (w 2) 24) fun n =>
-      .tail (address (policy+496)) (put w 12 n)
-  write : ∀ op w, runSegment code op 4 (policy+496) w =
-    runSegment code op 2 (policy+498) (Unary.arguments op w)
-  target : Replay.callTarget code (policy+498) = some (address word)
-  resume : ∀ w, runSegment code rv 1 (policy+500) w = .tail (address (policy+855)) w
+      .tail (address (policy+490)) (put w 12 n)
+  write : ∀ op w, runSegment code op 4 (policy+490) w =
+    runSegment code op 2 (policy+492) (Unary.arguments op w)
+  target : Replay.callTarget code (policy+492) = some (address word)
+  resume : ∀ w, runSegment code rv 1 (policy+494) w = .tail (address (policy+849)) w
 
 structure Linked (text bytes : List Nat) (addr policy operand source word : Nat) : Prop where
   code : Code (loadLinked text 0) policy operand word
   reader : SourceOp.OperandCode (loadLinked text 0) operand source
-  target : ∀ {domain m}, Link.Rodata domain addr bytes m → Target domain m policy 11 306
+  target : ∀ {domain m}, Link.Rodata domain addr bytes m → Target domain m policy 11 353
 
 end
 

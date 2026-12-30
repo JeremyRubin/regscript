@@ -10,7 +10,7 @@ open Verifier
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 private theorem policy_unary_target :
-    Replay.callTarget code (4957+910) = some (address 6028) := by
+    Replay.callTarget code (4957+904) = some (address 6028) := by
   decide +kernel
 
 set_option maxRecDepth 65536 in

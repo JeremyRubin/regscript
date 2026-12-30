@@ -15,20 +15,20 @@ variable {domain : Nat → Prop} {v w : Registers} {s : Cpu} {m : RAM}
   {work : Work} {sel : UInt8} {bs : List UInt8}
 
 theorem Code.read (code : Code (loadLinked text 0) policy operand word)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+306) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+353) w m)
     (frame : Active domain v w pc m)
     (header : Mapped domain 24 (v 11)) (wire : Mapped domain len p)
     (input : OperandReader (v 11) p len m (sel::bs)) :
     ∃ t, Active domain v t pc m ∧ t 10 = len-(sel::bs).length ∧
       Link.AtPC text domain s (fuel+3+5)
-        (if sel = 15 then policy+314 else policy+489) t m := by
+        (if sel = 15 then policy+361 else policy+483) t m := by
   let pos := len-(sel::bs).length
   let r := put (put w 11 len) 10 pos
   have := input.room
   have := input.range
   have left := input.remaining
   have earlier : pos < len := by unfold pos; rw [List.length_cons] at left ⊢; omega
-  have next : Link.AtPC text domain s (fuel+3) (policy+309) r m := by
+  have next : Link.AtPC text domain s (fuel+3) (policy+356) r m := by
     apply hit.then_segment image (by decide)
     rw [code.check, frame.reader,
       show rv.plus (v 11) 8 = v 11+8 from Nat.mod_eq_of_lt (by omega),
