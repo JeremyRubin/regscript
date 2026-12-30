@@ -96,6 +96,12 @@ covers NOT, VERIFY, BOOLAND, BOOLOR, XOR, AND, OR, INVERT and BYTEREV.
 The recorded comparisons use the prices at the time of measurement.
 Run `packed.py --policy` with a rebuilt verifier for current receipts.
 
+## Opt-in extensions
+
+The [extension study](extensions.md) measures individual dispatches
+of TRIM, TXGET, LOADPATH, PATH TAPBRANCH and SHA256STREAM. It includes
+indexed transaction fixtures and both portable and Core HASH controls.
+
 ## Historical flat-leaf measurements
 
 The earlier flat-leaf price allowed a block’s worth of explicit
