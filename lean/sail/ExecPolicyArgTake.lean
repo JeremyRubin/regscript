@@ -68,7 +68,7 @@ private theorem Code.transfer (code : Code text policy compact take)
   have := frame.stack.top
   have := frame.stack.fits 2
   let t := put (put w 12 p) 13 rest.length
-  have next : Link.AtPC text domain s (fuel+3) (policy+696) t m := by
+  have next : Link.AtPC text domain s (fuel+3) (policy+690) t m := by
     apply hit.then_segment image (by decide)
     rw [code.common.payload, frame.sp,
       show rv.plus (base v) 16 = base v+16 from Nat.mod_eq_of_lt (by omega),

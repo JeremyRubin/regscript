@@ -17,7 +17,7 @@ variable {text : List Nat} {domain : Nat → Prop} {s : Cpu} {v w : Registers} {
   {pc policy compact take fuel p total pos n : Nat} {work : Work} {bs : List UInt8}
 
 private theorem meter (active : Active domain v w pc m) (data : VerifyMachine domain v m work) :
-    VerifyMachine domain (stream v) (Compact.after (v 10+40) (base v+560) p total bs m) work := by
+    VerifyMachine domain (stream v) (Compact.after (v 10+40) (base v+576) p total bs m) work := by
   have := data.above
   have := active.stack.top
   have machine : stream v 10 = v 10 := rfl
@@ -31,7 +31,7 @@ private theorem Code.fund (code : Code text policy compact take)
     (hit : Link.AtPC text domain s fuel (policy+179) w m)
     (live : Active domain (stream v) w pc m)
     (data : VerifyMachine domain (stream v) m work)
-    (zero : w 10 = 0) (value : readLE m 8 (base v+560) = n) :
+    (zero : w 10 = 0) (value : readLE m 8 (base v+576) = n) :
     if 520 < n ∨ work.remaining.toNat < VM.units n then Answer text domain s v pc m false
     else ∃ f t, Active domain (stream v) t pc (receipt v m (bodyCost work (VM.units n))) ∧
       t 11 = n ∧ Link.AtPC text domain s f (policy+191) t (receipt v m (bodyCost work (VM.units n))) := by
@@ -58,7 +58,7 @@ theorem Code.read (code : Code text policy compact take)
     (data : VerifyMachine domain v m work)
     (input : StreamView domain v m p total pos bs) (room : p+total < 2^64)
     (apart : ∀ i, p+pos ≤ i → i < p+total → i < v 10 ∨ v 10+352 ≤ i) :
-    let a := Compact.after (v 10+40) (base v+560) p total bs m
+    let a := Compact.after (v 10+40) (base v+576) p total bs m
     match VM.readCompact bs with
     | none => Answer text domain s v pc a false
     | some (n, rest) =>
@@ -77,19 +77,19 @@ theorem Code.read (code : Code text policy compact take)
   have selected : Active domain (stream v) r pc m := redirect active data.room
   have setup := start.then_tail image (by decide) (code.common.length rv r)
   have call := setup.then_tail image (by decide) (Replay.direct_call code.common.read _)
-  let t := put (put (put r 11 (rv.plus (r 2) 560)) 10 (rv.plus (r 19) 0)) 1 (address (policy+176))
+  let t := put (put (put r 11 (rv.plus (r 2) 576)) 10 (rv.plus (r 19) 0)) 1 (address (policy+176))
   have reader : t 10 = v 10+40 := by
     change rv.plus (r 19) 0 = _
     rw [show r 19 = v 10+40 from selected.reader]
     exact Nat.mod_eq_of_lt (by omega)
-  have dst : t 11 = base v+560 := by
-    change rv.plus (r 2) 560 = _
+  have dst : t 11 = base v+576 := by
+    change rv.plus (r 2) 576 = _
     rw [show r 2 = base v from active.sp]
     exact Nat.mod_eq_of_lt (by omega)
   obtain ⟨u, kept, status, back, result⟩ := stream_compact (pc := policy+176) code.length call
     rfl reader dst (fun i lo hi => data.mapped i (by omega) (by omega)) input room data.room
     (by omega) apart
-  let a := Compact.after (v 10+40) (base v+560) p total bs m
+  let a := Compact.after (v 10+40) (base v+576) p total bs m
   have args : Active domain (stream v) t pc m :=
     ⟨((selected.put 11 _ (by decide)).put 10 _ (by decide)).put 1 _ (by decide),
       selected.machine, selected.dest, selected.kind, selected.reader⟩

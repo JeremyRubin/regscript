@@ -32,7 +32,7 @@ structure Code (code : List Insn) (policy take : Nat) : Prop where
   balance : ∀ op w, runSegment code op 2 (policy+42) w =
     .read 4 (op.plus (w 8) 20) fun n =>
       let x := op.signed 32 n
-      if x = 0 then .tail (address (policy+855)) (put w 10 x)
+      if x = 0 then .tail (address (policy+849)) (put w 10 x)
       else .tail (address (policy+44)) (put w 10 x)
   debit : ∀ op w, runSegment code op 5 (policy+44) w =
     .read 4 (op.plus (w 8) 16) fun n =>
@@ -44,10 +44,10 @@ structure Code (code : List Insn) (policy take : Nat) : Prop where
     .tail (address (policy+52)) (args op w)
   call : Replay.callTarget code (policy+52) = some (address take)
   status : ∀ w, runSegment code rv 1 (policy+54) w =
-    if w 10 = 0 then .tail (address (policy+855)) w else .tail (address (policy+55)) w
+    if w 10 = 0 then .tail (address (policy+849)) w else .tail (address (policy+55)) w
   size : ∀ op w, runSegment code op 2 (policy+55) w =
     .read 8 (op.plus (w 2) 24) fun len =>
-      if len = 0 then .tail (address (policy+678)) (put w 12 len)
+      if len = 0 then .tail (address (policy+672)) (put w 12 len)
       else .tail (address (policy+57)) (put w 12 len)
   pointer : ∀ op w, runSegment code op 4 (policy+57) w =
     .read 8 (op.plus (w 2) 16) fun p =>
@@ -56,7 +56,7 @@ structure Code (code : List Insn) (policy take : Nat) : Prop where
     .read 1 (op.plus (w 12) 0) fun b =>
       let t := advance op w b
       if t 12 ≠ w 11 then .tail (address (policy+61)) t else .tail (address (policy+66)) t
-  jump : ∀ w, runSegment code rv 1 (policy+66) w = .tail (address (policy+679)) w
+  jump : ∀ w, runSegment code rv 1 (policy+66) w = .tail (address (policy+673)) w
 
 end
 

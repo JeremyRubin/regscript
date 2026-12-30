@@ -14,15 +14,15 @@ variable {text bytes : List Nat} {domain : Nat → Prop} {s : Cpu} {v w : Regist
   {pc policy fuel addr : Nat} {m : RAM}
 
 def start (kind : Nat) :=
-  if kind = 1 then 170 else if kind = 43 then 205 else if kind = 42 then 42 else 237
+  if kind = 1 then 170 else if kind = 43 then 199 else if kind = 42 then 42 else 231
 
 structure Route (text bytes : List Nat) (addr policy : Nat) : Prop where
   table : ∀ {domain m}, Link.Rodata domain addr bytes m → ∀ i : Fin 47,
     i.val = 1 ∨ 42 ≤ i.val → Target domain m policy i (if i.val = 1 then 170 else 38)
   compact : ∀ w, runSegment (loadLinked text 0) rv 2 (policy+38) w =
-    .tail (address (if w 18 = 43 then policy+205 else policy+40)) (put w 10 43)
+    .tail (address (if w 18 = 43 then policy+199 else policy+40)) (put w 10 43)
   narrow : ∀ w, runSegment (loadLinked text 0) rv 2 (policy+40) w =
-    .tail (address (if w 18 ≠ 42 then policy+237 else policy+42)) (put w 10 42)
+    .tail (address (if w 18 ≠ 42 then policy+231 else policy+42)) (put w 10 42)
 
 private theorem Active.temp (active : Active domain v w pc m) (n : Nat) :
     Active domain v (put w 10 n) pc m :=
