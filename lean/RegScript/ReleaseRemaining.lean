@@ -160,7 +160,7 @@ private theorem boundaryBound (ord : Option Nat) (op : UInt8) (dst : Nat) :
 private theorem curveBound (host : Host) : Bounded (curve false host) := by
   simp only [curve,setCurve,ReleaseEffects.choose_eq,ReleaseEffects.compactCode_eq,ReleaseEffects.takeCode_eq,effectCode];fuel_steps
 private theorem signatureBound (host : Host) (ords : List Nat) (dst : Nat) : Bounded (verifySchnorr false host ords dst) := by
-  simp only [verifySchnorr,signature,finishSignature,getCurve,Bool.false_eq_true,if_false];fuel_steps
+  simp only [verifySchnorr,signature,finishSignature,checkVerdict,getCurve,Bool.false_eq_true,if_false];fuel_steps
 private theorem bytesBound (ords : List Nat) (dst : Nat) (k : CPolicyBytes.Kind) : Bounded (bytesOp false ords dst k) := by
   simp only [bytesOp,ReleaseEffects.choose_eq,effectWrite];fuel_steps
 attribute [local simp] arithmeticBound boundaryBound curveBound signatureBound bytesBound

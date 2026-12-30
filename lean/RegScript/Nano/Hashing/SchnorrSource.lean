@@ -10,12 +10,12 @@ def checkResult (host : ReleaseMachine.Host) (dst : Nat) (st : State) (pk sig ms
   let (w,fee) := VM.schnorrParams st.curve
   if pk.length=w ∧ sig.length=2*w ∧ msg.length=32 then
     (WalkMeter.chargeState st fee 0).bind fun paid =>
-      (host.schnorr st.curve pk sig msg).bind fun v => (ReleaseMachine.write dst (ReleaseWords.predicate v) paid).map Prod.snd
+      (host.schnorr st.curve pk sig msg).bind fun v => FramedPolicy.finish (ReleaseMachine.checkVerdict dst v paid)
   else none
 
-private theorem chargeWrite (dst cost : Nat) (st : State) (verdict : Unit → Option Bool) (empty : st.code=[]) :
+private theorem chargeCheck (dst cost : Nat) (st : State) (verdict : Unit → Option Bool) :
     FramedPolicy.finish (finishSignature dst cost verdict st)=
-      (WalkMeter.chargeState st cost 0).bind (fun paid => (verdict ()).bind fun v => (ReleaseMachine.write dst (ReleaseWords.predicate v) paid).map Prod.snd) := by
+      (WalkMeter.chargeState st cost 0).bind (fun paid => (verdict ()).bind fun v => FramedPolicy.finish (ReleaseMachine.checkVerdict dst v paid)) := by
   by_cases enough : cost≤st.remaining
   · let paid := WalkMeter.paid st cost 0
     have fee : debit cost st=some ((),paid) := by simp [debit,enough,paid,WalkMeter.paid]
@@ -24,26 +24,19 @@ private theorem chargeWrite (dst cost : Nat) (st : State) (verdict : Unit → Op
     rw [fee]
     cases check : verdict () with
     | none => rfl
-    | some v =>
-      change FramedPolicy.finish (ReleaseMachine.write dst (ReleaseWords.predicate v) paid)=(ReleaseMachine.write dst (ReleaseWords.predicate v) paid).map Prod.snd
-      cases stored : ReleaseMachine.write dst (ReleaseWords.predicate v) paid with
-      | none => rfl
-      | some q =>
-        obtain ⟨u,next⟩ := q;cases u
-        have code : next.code=[] := (congrArg State.code (MountedTrace.writeFields _ _ _ _ stored)).trans empty
-        simp [FramedPolicy.finish,code,guard]
+    | some _ => rfl
   · rw [WalkMeter.chargeState,if_neg enough]
     change FramedPolicy.finish ((debit cost st).bind _)=none
     rw [debit,if_neg enough];rfl
 
-theorem signatureSource (host : ReleaseMachine.Host) (dst : Nat) (st : State) (pk sig msg : Bytes) (empty : st.code=[]) :
+theorem signatureSource (host : ReleaseMachine.Host) (dst : Nat) (st : State) (pk sig msg : Bytes) :
     FramedPolicy.finish (ReleaseMachine.signature false host dst st.curve pk sig msg st)=checkResult host dst st pk sig msg := by
   let d := st.curve
   rcases shape : VM.schnorrParams st.curve with ⟨w,cost⟩
   rw [ReleaseMachine.signature,checkResult,shape]
   by_cases dims : pk.length=w ∧ sig.length=2*w ∧ msg.length=32
   · simp only [Bool.false_eq_true,if_false,guard,if_pos dims]
-    exact chargeWrite dst cost st (fun _ => host.schnorr st.curve pk sig msg) empty
+    exact chargeCheck dst cost st (fun _ => host.schnorr st.curve pk sig msg)
   · simp [dims,guard,failure,bind,StateT.bind,StateT.failure,FramedPolicy.finish]
 
 private theorem flatFinish (x : Option α) (k : α → Option (Unit × State)) :
@@ -86,8 +79,6 @@ theorem rawSchnorrSource (host : ReleaseMachine.Host) (os : List Nat) (offset : 
       | none => rfl
       | some z =>
         obtain ⟨msg,v⟩ := z
-        have ufit : StoreFrame.fits bs cs {u with code:=[]} := secondStep ▸ tfit
-        have last := (sourceResult {u with code:=[]} ufit _ _ _ _ third).2
-        exact signatureSource host _ v pk sig msg (congrArg State.code last)
+        exact signatureSource host _ v pk sig msg
 
 end RegScript.NanoBase.WalkCurve

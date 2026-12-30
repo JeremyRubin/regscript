@@ -2018,7 +2018,13 @@ The [physical signature action](RegScript/CSource/Physical/Policy.lean)
 uses the stored argument for the length checks, work estimate and call.
 The [host adapter](RegScript/CSourceReleaseCurve.lean) derives the
 domain from the supplied argument. A failed callback aborts execution.
-A completed check can return a false signature verdict.
+A completed check can return a false signature verdict. For
+`BIP340SCHNORRVERIFY`, the [release proofs](RegScript/ReleasePolicy.lean)
+separate an absent verdict from a false one. They connect the eight-byte
+big-endian comparison with the exact predicate word and show that either
+a literal or a register expectation leaves the state unchanged on a match.
+The [symbolic proof](RegScript/Nano/Symbolic/Schnorr.lean) enforces the
+same test in the accepting path condition.
 
 The [work proofs](RegScript/CSource/Policy/Work.lean) connect these
 prices to the imported `units` helper on both 32-bit and 64-bit

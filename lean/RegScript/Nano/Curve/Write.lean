@@ -1,21 +1,26 @@
 import RegScript.Nano.Curve.Scratch
 import RegScript.Nano.Mounted.Row
+import RegScript.Nano.Program.FramedPolicy
 
 set_option maxRecDepth 8192
 namespace RegScript.NanoBase.RawSpend
 open TransactionFields MountedTrace OperandFrame CandidateProbe ControlBranch
 
-theorem writeVerdict (s : PresentedFrame.Shape) (tx : Host.Tx) (idx : UInt32) (refs os)
+set_option maxHeartbeats 500000
+set_option allowUnsafeReducibility true
+attribute [local irreducible] StoreFrame.size PresentedScan.cap PresentedScan.size RawSpend.cells MeteredCall.Size
+
+theorem compareVerdict (s : PresentedFrame.Shape) (tx : Host.Tx) (idx : UInt32) (refs os)
     (i : Input s (TransactionArm.extra (shape tx))) (ctx : i.context=Context tx idx)
     (g : Frame (TransactionArm.M (shape tx) s)) (st : ReleaseMachine.State) (held : holds i refs os g st)
-    (dst : Nat) (v : Bool)
+    (empty : st.code = []) (dst : Nat) (v : Bool)
     (borrow : ∀ slot,i.borrowed=some slot → before slot (PresentedWalk.extension s 64 cells (TransactionArm.span (shape tx))) ∧
       before slot (MountedSeed.store s (TransactionArm.extra (shape tx)))) :
     let t := shape tx
     let row := curveRow t s 0
     let out := row.put g (BankProgram.encodeValue 520 (ReleaseWords.predicate v))
-    Option.Rel (holds i refs os) (eval (WalkValue.write (MountedSeed.store s (TransactionArm.extra t)) row (by decide) dst) out)
-      ((ReleaseMachine.write dst (ReleaseWords.predicate v) st).map Prod.snd) := by
+    Option.Rel (holds i refs os) (eval (WalkCurve.checkVerdict (MountedSeed.store s (TransactionArm.extra t)) row dst v) out)
+      (FramedPolicy.finish (ReleaseMachine.checkVerdict dst v st)) := by
   dsimp only
   let t := shape tx;let row := curveRow t s 0
   let out := row.put g (BankProgram.encodeValue 520 (ReleaseWords.predicate v))
@@ -29,7 +34,37 @@ theorem writeVerdict (s : PresentedFrame.Shape) (tx : Host.Tx) (idx : UInt32) (r
   have changed := curveChange s tx idx refs os g out st st.curve i ctx held (selectedCurve tx idx s out _ _ active)
     (fun j off => fixed _ (by change (curveState t s).localPin j=none at off;simp [row,curveRow,WalkCurve.argument,Layout.inside,off]))
     (fun l hit => (borrow l hit).1)
-  have apart := beforeCurveRow t s 0 _ (before_symm _ _ (PresentedWalk.extension_store s 64 cells (TransactionArm.span t)))
-  exact writeRow i refs os out st row (before_symm _ _ apart) changed dst (ReleaseWords.predicate v) read room (fun l hit => (borrow l hit).2)
+  have done : FramedPolicy.finish (some ((),st)) = some st := by
+    simp [FramedPolicy.finish,empty,guard]
+  unfold WalkCurve.checkVerdict
+  by_cases reg : dst < 14
+  · rw [dif_pos reg, ReleaseMachine.register_verdict dst reg]
+    let slot : Fin 15 := ⟨dst, by omega⟩
+    let grid := MountedSeed.store s (TransactionArm.extra t)
+    let source := grid.inside ((StoreFrame.store 64 cells).register slot)
+    have get : valueOf source out = st.registers slot := by
+      rw [valueOf, Layout.inside_get]
+      exact changed.1.values.reg slot
+    have size : (st.registers slot).length ≤ 520 := by
+      have fit := held.1.fits
+      simp only [StoreFrame.fits,Bool.and_eq_true,decide_eq_true_eq,List.all_eq_true,List.mem_finRange,forall_const] at fit
+      exact fit.1.2 slot
+    rw [WalkEqual.finish_eq source row _ out _ _ get read size room (by
+      intro f ran
+      cases ran
+      exact ⟨get, read⟩)]
+    change Option.Rel _ (if st.registers slot = ReleaseWords.predicate v then some out else none) _
+    split
+    · change Option.Rel _ (some out) (FramedPolicy.finish (some ((),st)))
+      rw [done]
+      exact .some changed
+    · exact .none
+  · rw [dif_neg reg, ReleaseMachine.checkVerdict, if_neg reg]
+    simp only [guard]
+    split
+    · change Option.Rel _ (some out) (FramedPolicy.finish (some ((),st)))
+      rw [done]
+      exact .some changed
+    · exact .none
 
 end RegScript.NanoBase.RawSpend

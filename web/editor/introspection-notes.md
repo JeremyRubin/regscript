@@ -306,7 +306,7 @@ or tree operations.
 
 | Spend | Estimated program bytes | Other witness bytes | Total bytes |
 | --- | ---: | ---: | ---: |
-| Vault trigger | 334 | 135 | 469 |
+| Vault trigger | 332 | 135 | 467 |
 | Delayed withdrawal | 124 | 37 | 161 |
 | Vault recovery | 122 | 37 | 159 |
 
@@ -315,7 +315,7 @@ to compare the 34-byte script literal and the amount, for 46 more
 bytes. The withdrawal adds a two-byte relative timelock. The trigger
 uses 110 bytes to construct the revised withdrawal leaf, 80 to load
 the recovery hash and compute the branch, 20 to build and check the
-output and 48 to verify the hot-key signature.
+output and 46 to verify the hot-key signature.
 
 #### Earlier flat CTV sketch
 
@@ -354,7 +354,7 @@ program bytes, rounded up. Transaction weight measures block space.
 
 | Spend | Program + other witness = total bytes | Transaction weight / vB | Instructions executed | VM ticks spent |
 | --- | ---: | ---: | ---: | ---: |
-| Vault trigger | 309 + 239 = 548 | 926 / 232 | 49 | 396 |
+| Vault trigger | 307 + 239 = 546 | 924 / 231 | 48 | 394 |
 | Trigger constructing CTV withdrawal | 451 + 246 = 697 | 1,075 / 269 | — | — |
 | Trigger constructing APOAS withdrawal | 479 + 246 = 725 | 1,103 / 276 | — | — |
 | CTV trigger with indexed transaction reads (sketch) | 290 + 135 = 425 | 803 / 201 | — | — |
@@ -381,13 +381,13 @@ The withdrawal and recovery keep their raw programs.
 
 | Spend | Raw program | Selected program item | Selected witness |
 | --- | ---: | ---: | ---: |
-| Vault trigger | 309 | 259 | 498 |
+| Vault trigger | 307 | 257 | 496 |
 | Delayed withdrawal | 114 | 114 | 255 |
 | Vault recovery | 117 | 117 | 258 |
 | Counter with P2MR state leaf | 183 | 177 | 287 |
 | Counter with `OP_RETURN` caboose | 145 | 134 | 283 |
 
-The two selected vault witnesses total 753 bytes. The caboose saves
+The two selected vault witnesses total 751 bytes. The caboose saves
 four witness bytes over the state leaf with compression, but its
 additional output still costs 48 weight units.
 
@@ -405,7 +405,7 @@ stream's length prefix. That saves 28 bytes overall relative to the
 Tapscript withdrawal.
 
 The totals include the published witnesses’ item counts and length
-prefixes. Both triggers check one Schnorr signature. The 309-byte
+prefixes. Both triggers check one Schnorr signature. The 307-byte
 RegScript trigger embeds 82 bytes of the withdrawal program to build
 the next leaf at spend time. `OP_VAULT` handles this inside the opcode,
 along with checking the updated Taproot key and accounting for value.

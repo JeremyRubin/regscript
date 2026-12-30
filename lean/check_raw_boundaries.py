@@ -12,7 +12,7 @@ from bench_vm import LEAN, ROOT, call_batch_bank, encode_transaction, hash_chain
 from fips205_spend import make_p2mr_transaction
 from inline_repeat import compact_size
 from register_deque import deque_program
-from register_encoding import branch, verify, verify_equal
+from register_encoding import branch, schnorr_verify, verify_equal
 from register_fips205 import emit
 from register_policy import PolicyOp, WordFormat, word
 from register_vm import DEQUE_LEAF_VERSION, Op, policy_arg, policy_op
@@ -44,8 +44,7 @@ def cases():
     # and (r=0,s=2) fails for x=0 and a 32-byte zero message.
     schnorr = (bytes([0x55, 1, 15, 0, 1, 0, 1, 7])
                + emit(Op.READ, 0, 1) + emit(Op.READ, 1, 2) + emit(Op.READ, 2, 32)
-               + policy_op(PolicyOp.BIP340SCHNORR, 3, 0, 1, 2)
-               + verify(3))
+               + schnorr_verify(0, 1, 2))
     yield "explicit-curve", deque_program([], schnorr), bytes((0, 0, 1)) + bytes(32), bytes((0, 0, 2)) + bytes(32)
 
     program, siblings = hash_chain_path()

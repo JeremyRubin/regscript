@@ -11,9 +11,9 @@ from curves.run import deque_spend
 from fips205_spend import SIBLING_HASH, make_p2mr_transaction
 from policy_spends import transaction
 from register_deque import BankOp, Routine, bank_op, call_routine, deque_program
-from register_encoding import constant, hash_segments, load_builtin_curve, verify, verify_equal
+from register_encoding import constant, hash_segments, load_builtin_curve, schnorr_verify, verify_equal
 from register_fips205 import emit
-from register_vm import Op, PolicyOp, DEQUE_LEAF_VERSION, policy_op
+from register_vm import Op, DEQUE_LEAF_VERSION
 
 
 def samples():
@@ -24,21 +24,19 @@ def samples():
                + emit(Op.READ, 0, 32) + emit(Op.READ, 1, 64)
                + hash_segments(2, len(commitment), 0)
                + verify_equal(2, commitment)
-               + emit(Op.SIGHASH, 3, 0) + policy_op(PolicyOp.BIP340SCHNORR, 4, 0, 1, 3)
-               + verify(4))
+               + emit(Op.SIGHASH, 3, 0) + schnorr_verify(0, 1, 3))
     program = deque_program([], program)
     for name, sibling in (("signed-key-hash", SIBLING_HASH), ("signed-key-hash-depth-zero", None)):
         tx = make_p2mr_transaction(program, bytes([0x50, 1, 2]), leaf_version=DEQUE_LEAF_VERSION,
                                    sibling_hash=sibling)
         sig = bip340.schnorr_sign(tx.context.digest(program, 0xffffffff), secret, bytes(32))
-        yield name, signed_sample({}, program, key + sig, tx, 240 + (len(program) + 7) // 8)
+        yield name, signed_sample({}, program, key + sig, tx, 238 + (len(program) + 7) // 8)
 
     secret = (3).to_bytes(32, "big")
     prefix = load_builtin_curve(SECP256K1) + constant(0, bip340.pubkey_gen(secret))
 
     def verify_signature(reg, flag=0):
-        return (emit(Op.SIGHASH, 3, flag) + policy_op(PolicyOp.BIP340SCHNORR, 4, 0, reg, 3)
-                + verify(4))
+        return emit(Op.SIGHASH, 3, flag) + schnorr_verify(0, reg, 3)
 
     # Fill the two slots with the committed keys, then verify in insertion order.
     secrets = [(n).to_bytes(32, "big") for n in (1, 3)]
@@ -66,8 +64,8 @@ def samples():
     digest = tx.context.digest(program, 0xffffffff)
     messages = [sha256(b"RS/role/v1" + role + digest).digest() for role in (b"\x01", b"\x02")]
     stream = b"".join(bip340.schnorr_sign(message, secret, bytes(32)) for message in messages)
-    labels = signed_sample({}, program, stream, tx, 494)
-    assert labels["expected"]["dispatches"] == 17
+    labels = signed_sample({}, program, stream, tx, 490)
+    assert labels["expected"]["dispatches"] == 15
     yield "signature-labels", dict(labels, assembly=source)
 
     # The policy tests generate fresh signing keys. Their public programs and

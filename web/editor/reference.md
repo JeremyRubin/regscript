@@ -378,7 +378,7 @@ from memory region 0.
 | Byte operations | `XOR`, `AND`, `OR` take `dst a b`. `SIZE`, `INVERT`, `BYTEREV` take `dst src`. |
 | Program reads | `SIZE dst PROGRAM`, `SLICE BYTES dst PROGRAM start length`, `SLICE BYTES dst PROGRAM @name[lo..hi]` |
 | Time constraints | `TIMELOCK mode amount` with `ABS_HEIGHT`, `ABS_TIME`, `REL_BLOCKS` or `REL_TIME512`. Use a scalar Script number, as in `TIMELOCK REL_BLOCKS b2;`. |
-| Transaction signatures | `SIGHASH dst type` (name, number or one-byte register, optional `CODEPOSITION` suffix), `BIP340SCHNORR dst key signature message` |
+| Transaction signatures | `SIGHASH dst type` (name, number or one-byte register, optional `CODEPOSITION` suffix), `BIP340SCHNORRVERIFY expected key signature message` |
 | Curve selection | `LOADCURVE secp256k1`, `LOADCURVE P-521`, or `LOADCURVE EXPLICIT p a b Gx Gy n` with six equal-width hex literals. |
 
 The editor targets the base leaf (`0xda`) and rejects the mnemonics
@@ -390,6 +390,11 @@ All three two-byte headers are `SUCCESS` markers in the base leaf.
 The historical RIPEMD-160 header `bD 0c` now selects `MULADD`.
 [Scan rules](../../register-script.md#scan-for-success) ·
 [Proposed legacy hash extension](../../register-script-legacy-hashes.md)
+
+`BIP340SCHNORRVERIFY 1 r0 r1 r2;` requires a valid signature. Use
+`0` to require a well-framed invalid signature or `r0` through `r13`
+to compare with the exact eight-byte word `0` or `1` already in that
+register. The check leaves the registers unchanged.
 
 Arithmetic operands in registers occupy eight big-endian bytes. Arithmetic
 also accepts the numerical values of the byte, zero and ordinal selectors.

@@ -33,7 +33,7 @@ def curve (host : Host) : Action ctx (ReleaseMachine.curve true host) := by
 
 private def finishSignature (dst cost : Nat) (verdict : Unit → Option Bool) :
     Action ctx (ReleaseMachine.finishSignature dst cost verdict) := by
-  unfold ReleaseMachine.finishSignature
+  unfold ReleaseMachine.finishSignature ReleaseMachine.checkVerdict
   opcodeSteps
 
 /-- SCHNORR reads the same stored argument for operand lengths, work

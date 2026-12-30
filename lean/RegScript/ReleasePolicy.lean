@@ -27,9 +27,57 @@ def curve (fromC : Bool) (host : Host) : Op Unit := do
     guard (host.domain w fields)
     setCurve (.explicit w fields)
 
-def finishSignature (dst cost : Nat) (verdict : Unit → Option Bool) : Op Unit := do
+/-- The low nibble selects an exact eight-byte predicate word, or a
+literal false (14) or true (15). Neither form writes the result. -/
+def checkVerdict (expected : Nat) (valid : Bool) : Op Unit := do
+  if expected < 14 then
+    let value ← source none expected.toUInt8
+    guard (value = ReleaseWords.predicate valid)
+  else
+    guard (expected = 14 + valid.toNat)
+
+def finishSignature (expected cost : Nat) (verdict : Unit → Option Bool) : Op Unit := do
   debit cost
-  write dst (ReleaseWords.predicate (← liftM (verdict ())))
+  checkVerdict expected (← liftM (verdict ()))
+
+theorem host_failure (expected cost : Nat) (s : State) :
+    finishSignature expected cost (fun _ => none) s = none := by
+  unfold finishSignature
+  simp only [bind, StateT.bind]
+  cases debit cost s <;> rfl
+
+theorem literal_verdict (valid : Bool) (s : State) :
+    checkVerdict (14 + valid.toNat) valid s = some ((), s) ∧
+      checkVerdict (14 + (!valid).toNat) valid s = none := by
+  cases valid <;> exact ⟨rfl,rfl⟩
+
+/-- The generated handler reads a big-endian uint64 only after
+checking the width. Together these tests enforce the exact word. -/
+theorem expected_word (value : Bytes) (valid : Bool) :
+    value.length = 8 ∧ WordBytes.read value false = valid.toNat.toUInt64 ↔
+      value = ReleaseWords.predicate valid := by
+  rw [WordBytes.read_eq]
+  constructor
+  · rintro ⟨width,read⟩
+    have bound := unsigned_lt value
+    rw [width] at bound
+    have eq : unsigned value = valid.toNat := by
+      have same := congrArg UInt64.toNat read
+      cases valid <;> simpa [Nat.mod_eq_of_lt bound] using same
+    have bytes := bigEndian_unsigned value
+    rw [width,eq] at bytes
+    cases valid <;> exact bytes.symm
+  · rintro rfl
+    cases valid <;> exact ⟨rfl,rfl⟩
+
+theorem register_verdict (expected : Nat) (reg : expected < 14) (valid : Bool) (s : State) :
+    checkVerdict expected valid s =
+      if s.registers ⟨expected, by omega⟩ = ReleaseWords.predicate valid then some ((),s) else none := by
+  have selected : source none expected.toUInt8 s = some (s.registers ⟨expected, by omega⟩,s) := by
+    simp [source, Nat.mod_eq_of_lt (show expected < 256 by omega), show expected < 15 by omega]
+    rfl
+  simp only [checkVerdict, if_pos reg, bind, StateT.bind, selected, Option.bind_some, guard]
+  split <;> rfl
 
 def signature (fromC : Bool) (host : Host) (dst : Nat) (d : Domain) (pk sig msg : Bytes) : Op Unit :=
   if fromC then fun s =>

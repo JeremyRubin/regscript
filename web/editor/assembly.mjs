@@ -30,7 +30,7 @@ for (const [number, name, fields] of [
     [0, "CONST", "literal"], [1, "ARG", ""], [2, "EQUAL", "src src"],
     [4, "ADD", "src src"], [5, "SUB", "src src"], [6, "NUMEQUAL", "src src"], [7, "LT", "src src"],
     [8, "BOOLAND", "src src"], [9, "BOOLOR", "src src"], [10, "NOT", "src"], [11, "SIZE", "src"],
-    [21, "MOVE", "src"], [32, "MUL", "dest src src"], [36, "BIP340SCHNORR", "src src src"],
+    [21, "MOVE", "src"], [32, "MUL", "dest src src"],
     [37, "XOR", "src src"], [38, "AND", "src src"], [39, "OR", "src src"],
     [40, "INVERT", "src"], [41, "BYTEREV", "src"], [42, "LOAD32", ""],
     [43, "LOADCOMPACT", ""], [44, "PACKCOMPACT", "src"],
@@ -42,6 +42,8 @@ for (const [number, name, fields] of [
     [28, "TIMELOCK ABS_TIME", "src"],
     [29, "TIMELOCK REL_TIME512", "src"], [35, "LOADCURVE", "curve"]
 ]) define(11, number, name, null, fields);
+
+define(11, 36, "BIP340SCHNORRVERIFY", "expectation", "src src src");
 
 const controls = new Map([
     ["VERIFY", 0x52], ["LOADCURVE", 0x55], ["TIMELOCK ABS_HEIGHT", 0x56],
@@ -113,6 +115,13 @@ function register(token, allowPush) {
     const match = /^r(\d+)$/i.exec(token);
     if (!match) invalid(`Expected r0 through r14${allowPush ? " or " + push : ""}, received "${token}".`);
     return integer(match[1], 0, 14);
+}
+
+function expectation(token) {
+    if (token === "0" || token === "1") return 14 + Number(token);
+    const id = register(token, false);
+    if (id >= 14) invalid("Schnorr checks expect 0, 1 or a register r0 through r13.");
+    return id;
 }
 
 function requireRegion(context, id) {
@@ -342,7 +351,8 @@ function encodeInstruction(name, tokens, looping, out, deque) {
     if (name === "TIMELOCK") name += " " + tokens.take("mode").toUpperCase();
     const spec = NAMES.get(name);
     if (!spec) invalid(`Unknown instruction "${name}".`);
-    const dst = spec.destination ? register(tokens.take(spec.destination), spec.destination === "destination") : 0;
+    const dst = spec.destination === "expectation" ? expectation(tokens.take("expectation")) :
+        spec.destination ? register(tokens.take(spec.destination), spec.destination === "destination") : 0;
     if (name === "DIGITS") {
         const src = source(tokens.take("source"), looping, deque);
         const offset = integer(tokens.take("offset"));
@@ -853,7 +863,8 @@ function decodeBlock(reader, lines, indent, loops, conditionals, parent = null) 
         if (!spec || (!packed && !spec.destination && dst) || (spec.destination === "register" && dst === 15))
             throw new Reserved(start);
         const words = [spec.name];
-        if (spec.destination) words.push(dst === 15 ? "push(m0)" : `r${dst}`);
+        if (spec.destination === "expectation") words.push(dst >= 14 ? String(dst - 14) : `r${dst}`);
+        else if (spec.destination) words.push(dst === 15 ? "push(m0)" : `r${dst}`);
         if (family === 2) {
             const length = reader.length();
             if (length) statement.payload = {line:lines.length, start:reader.pos, end:reader.pos + length};

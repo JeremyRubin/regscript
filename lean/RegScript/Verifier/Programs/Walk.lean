@@ -317,7 +317,7 @@ def scanPolicy : Program :=
                                       (.eval (.op "=" u arity (.convert .integral u (.num 2 i)))))))))))))))),
               .stop,
               (.label
-                (.enumVal "P_BIP340SCHNORR")
+                (.enumVal "P_BIP340SCHNORRVERIFY")
                 (.eval (.op "=" u arity (.convert .integral u (.num 3 i))))),
               .stop,
               (.fallback (.ret (.convert .integral "Outcome" (.enumVal "SUCCESS_MARKER"))))])),

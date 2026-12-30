@@ -15,7 +15,8 @@ from p2mr_transport import WHOLE_LIMIT, ZSTD, decode_program, encode_program
 from policy_spends import transaction
 from register_deque import Routine, call_routine, deque_program
 from register_encoding import Reduction, reduce_bytes
-from register_encoding import branch, constant, digits, load_builtin_curve, timelock, verify, verify_equal
+from register_encoding import (branch, constant, digits, load_builtin_curve, schnorr_verify, timelock,
+                               verify, verify_equal)
 from register_fips205 import emit
 from register_policy import TimelockMode
 from register_validation import RegisterInput, verify_register_transaction
@@ -216,8 +217,7 @@ def transaction_cases():
     secret = (1).to_bytes(32, "big")
     main = (call_routine(0) + load_builtin_curve(0)
             + constant(0, bip340.pubkey_gen(secret)) + emit(Op.READ, 1, 64)
-            + emit(Op.SIGHASH, 2, 0) + policy_op(PolicyOp.BIP340SCHNORR, 3, 0, 1, 2)
-            + verify(3))
+            + emit(Op.SIGHASH, 2, 0) + schnorr_verify(0, 1, 2))
     program = paged_program(main)
     item = choose(encode_program(program), program, 1)
     small = deque_program([], b"", contribution=1)

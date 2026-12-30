@@ -14,19 +14,21 @@ theorem writeBytes_eq (dst : Nat) (bs : Bytes) :
   simpa only [writeBytes, literal_eq] using
     (writeLast_eq (env := env) (ctx := ctx) dst (bs.map literal))
 
-private def truthWord (p : Predicate) : Value :=
+def truthWord (p : Predicate) : Value :=
   List.replicate 7 (literal 0) ++ [HeaderFacts.select (predicateBit p) (literal 1) (literal 0)]
 
 def writeTruth (dst : Nat) (p : Predicate) : Handler :=
   lastStep (write dst (truthWord p))
 
+theorem truthWord_eq (p : Predicate) (b : Bool) (ok : p.eval env = b) :
+    readValue env (truthWord p) = ReleaseWords.predicate b := by
+  simp only [truthWord, readValue, List.map_append, List.map_singleton, byte,
+    HeaderFacts.select_eq, predicateBit_eq, ok]
+  cases b <;> rfl
+
 theorem writeTruth_eq (dst : Nat) (p : Predicate) (b : Bool) (ok : p.eval env = b) :
     Correct env ctx (writeTruth dst p) (ReleaseMachine.write dst (ReleaseWords.predicate b)) := by
-  have value : readValue env (truthWord p) = ReleaseWords.predicate b := by
-    simp only [truthWord, readValue, List.map_append, List.map_singleton, byte,
-      HeaderFacts.select_eq, predicateBit_eq, ok]
-    cases b <;> rfl
-  rw [← value]
+  rw [← truthWord_eq p b ok]
   exact writeLast_eq _ _
 
 theorem truth_eq (v : Value) :

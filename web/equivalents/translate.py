@@ -301,7 +301,7 @@ class Verifier:
                 stem = self.read_labels.get(dst, "bytes")
                 if instruction + 1 < len(code):
                     next_op, params = code[instruction + 1][:2]
-                    if next_op == "BIP340SCHNORR" and params[2] == dst:
+                    if next_op == "BIP340SCHNORRVERIFY" and params[2] == dst:
                         stem = "signature"
                     elif next_op == "HASH" and params[2:] == [dst]:
                         stem = "preimage"
@@ -322,7 +322,9 @@ class Verifier:
             elif op == "TIMELOCK":
                 timelock(b, dst, g(a[0]))
                 continue
-            elif op == "BIP340SCHNORR":
+            elif op == "BIP340SCHNORRVERIFY":
+                if dst != "1":
+                    raise ValueError("Signature translation requires a literal positive check")
                 public, sig = map(g, a[:2])
                 native = self.reg.get(a[2]) == TransactionDigest(0xFFFFFFFF)
                 if self.curve == ["secp256k1"]:
@@ -349,7 +351,7 @@ class Verifier:
                     from curve_source import verify_curve
 
                     verify_curve(b, self.curve, public, sig, g(a[2]))
-                v = uint(1, 1)
+                continue
             elif op == "VERIFY":
                 checked = g(dst)
                 if checked.data != b"\x01":

@@ -10,7 +10,7 @@ from fixtures import VECTOR_DIR, load_vector
 from inline_repeat import read_compact_size
 from p2mr_transport import WHOLE_LIMIT, ZSTD, decode_program, encode_program, relay_programs
 from register_deque import Routine, batch, call_routine, deque_program
-from register_encoding import branch, constant, load_builtin_curve, verify
+from register_encoding import branch, constant, load_builtin_curve, schnorr_verify
 from register_fips205 import emit
 from register_validation import RegisterInput, verify_register_transaction
 from register_vm import (
@@ -154,7 +154,7 @@ class TransactionValidationTests(unittest.TestCase):
         secret = (1).to_bytes(32, "big")
         body = (load_builtin_curve(0) + constant(0, bip340.pubkey_gen(secret))
                 + emit(Op.READ, 1, 64) + emit(Op.SIGHASH, 2, 0)
-                + policy_op(PolicyOp.BIP340SCHNORR, 3, 0, 1, 2) + verify(3))
+                + schnorr_verify(0, 1, 2))
         first = spending_input(deque_program([], body, contribution=64))
         second = spending_input(deque_program([], b"", contribution=64), index=1)
         contexts = [first.context, second.context]

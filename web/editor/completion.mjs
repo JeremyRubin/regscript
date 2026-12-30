@@ -35,7 +35,7 @@ const descriptions = {
   SIZE: "Return the byte length of the source.",
   MOVE: "Copy a value to the destination.",
   MUL: "Multiply two 64-bit words and write the low and high halves to their destinations.",
-  BIP340SCHNORR: "Return the result of verifying an x-only Schnorr signature on the selected curve.",
+  BIP340SCHNORRVERIFY: "Require the x-only Schnorr check to match the expected result.",
   XOR: "Combine corresponding bits, setting each result bit when exactly one input bit is set.",
   AND: "Keep each bit that is set in both inputs.",
   OR: "Keep each bit that is set in either input.",
@@ -86,14 +86,14 @@ const mnemonics = [...new Set(instructionNames.map(name => name.split(" ")[0])),
 const timelocks = instructionNames.filter(name => name.startsWith("TIMELOCK ")).map(name => name.split(" ")[1]);
 const registers = Array.from({length: 15}, (_, i) => `r${i}`);
 const sources = [...registers, ...Array.from({length: 16}, (_, i) => `b${i}`)];
-const labels = {destination:"dst", register:"register", dest:"highDst", src:"src", vector:"[segments…]",
+const labels = {destination:"dst", expectation:"expected", register:"register", dest:"highDst", src:"src", vector:"[segments…]",
   rhs:"value", node:"node", digestWidth:"digestBytes", immediate:"number", readLength:"byteCount",
   stringId:"id", literal:"value", widths:"counterBytes:digestBytes", hashType:"flag", curve:"domain", sliceMode:"mode",
   pathMode:"mode:depth", count:"count", lastOrdinal:"last ordinal", lockMode:"mode", curveField:"hex",
   wordFormat:"format", bank:"region", age:"age", routine:"routine", routineId:"fN", initializer:"value",
   memoryType:"type", memorySlot:"mN[count]", argument:"argument", label:"name"};
 const operandTypes = {
-  destination:"reg|push(m0)", dest:"reg|push(m0)", register:"reg",
+  destination:"reg|push(m0)", dest:"reg|push(m0)", register:"reg", expectation:"0|1|r0–r13",
   src:"scalar", rhs:"scalar|bytes", vector:"scalar|pop", node:"scalar|witness",
   pad:"keyword", sliceMode:"bits|bytes|bits[i]|bytes[i]", immediate:"u8", digestWidth:"uint",
   readLength:"uint", count:"uint", lastOrdinal:"u8", range:"inclusive range",
@@ -118,7 +118,7 @@ const argumentNames = {
   MULADD: ["lowDst", "highDst", "a", "b", "c", "d"],
   ACC: ["lo", "hi", "a", "b"],
   MUL: ["lowDst", "highDst", "a", "b"],
-  BIP340SCHNORR: ["dst", "publicKey", "signature", "message"],
+  BIP340SCHNORRVERIFY: ["expected", "publicKey", "signature", "message"],
 };
 const controlGrammar = {
   SLICE:["sliceMode","destination","src","immediate","immediate","pad","immediate"], "DATA!":["label","literal"],
@@ -180,6 +180,7 @@ function argumentOptions(field, insideLoop, prefix, room, banks, routines, bankS
     case "wordRange": return ["0..4", "0..16"];
     case "stride": return ["1", "2", "4"];
     case "computeUnits": return /^\d+$/.test(prefix) ? [prefix + "CU"] : ["763CU"];
+    case "expectation": return ["1", "0", ...registers.slice(0, 14)];
     case "register": return registers;
     case "dest": case "destination": return [...registers, ...(banks ? ["push(m0)"] : [])];
     case "src": return scalar;
@@ -214,6 +215,7 @@ function argumentOptions(field, insideLoop, prefix, room, banks, routines, bankS
 function operandHelp(field, name, arg) {
   switch (field) {
     case "dest": case "destination": return "Choose r0–r14 to store the result, or push(m0) to append it to memory.";
+    case "expectation": return "Require a valid (1) or invalid (0) signature, or read the expected word from r0–r13.";
     case "register": return "Choose a named register from r0 through r14.";
     case "argument": return "Use a byte literal or a cursor. c0 keeps its age. c0=0, c0+=1 and c0-=1 update it before reading.";
     case "bank": return "Choose a declared memory region by its zero-based ID.";

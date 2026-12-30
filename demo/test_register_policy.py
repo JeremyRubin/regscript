@@ -81,7 +81,7 @@ class RegisterPolicyTest(unittest.TestCase):
         key = wots.CompactKey(wots.P2MR_PROFILE)
         secrets = [n.to_bytes(32, "big") for n in (1, 2, 3)]
         code = threshold_program(key, [bip340.pubkey_gen(secret) for secret in secrets])
-        self.assertEqual(len(code), 232)
+        self.assertEqual(len(code), 230)
         ctx, control = signing_context(code, None, lock_time=1)
         digest = ctx.digest(code, 0xffffffff)
         proof = key.public_seed + key.sign_once(digest)
@@ -95,7 +95,7 @@ class RegisterPolicyTest(unittest.TestCase):
         for present in ((0, 1), (0, 2), (1, 2)):
             with self.subTest(present=present):
                 slots = [sig if i in present else b"" for i, sig in enumerate(signatures)]
-                self.assertEqual(spend(proof, slots), 850)
+                self.assertEqual(spend(proof, slots), 848)
         a, b, c = signatures
         for slots in ((b"", b"", b""), (b"", b, b""), (a, b, c),
                       (a, b, bytes(64)), (a, b, a), (a, b, b"\x00")):
@@ -115,7 +115,7 @@ class RegisterPolicyTest(unittest.TestCase):
         signer = bip340.pubkey_gen(secret)
         preimage = bytes(range(32))
         code = recovery_program(key, signer, preimage, mode)
-        self.assertEqual(len(code), 183)
+        self.assertEqual(len(code), 181)
         ctx, control = signing_context(code, None, lock_time=0)
 
         def with_sequence(number):
@@ -136,11 +136,11 @@ class RegisterPolicyTest(unittest.TestCase):
         sig = bip340.schnorr_sign(mature.digest(code, 0xffffffff), secret, bytes(32))
 
         # The WOTS branch reads no recovery fields and imposes no delay.
-        self.assertEqual(spend(early, argument(b"\x01") + proof), 672)
+        self.assertEqual(spend(early, argument(b"\x01") + proof), 670)
         for selector in (b"\x00", b"\x02", b"\x80", b"\x01\x00"):
             with self.subTest(selector=selector), self.assertRaises(ScriptFailure):
                 spend(early, argument(selector) + proof)
-        self.assertEqual(spend(mature, argument(b"") + preimage + signer + sig), 349)
+        self.assertEqual(spend(mature, argument(b"") + preimage + signer + sig), 347)
         with self.assertRaisesRegex(ScriptFailure, "timelock"):
             spend(early, argument(b"") + preimage + signer + early_sig)
         with self.assertRaises(ScriptFailure):

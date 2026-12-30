@@ -13,6 +13,18 @@ test("unsupported leaves cannot bypass the release scan", () => {
     assert.throws(() => disassemble(Uint8Array.of(0), 0xe8), /0xda/);
 });
 
+test("Schnorr checks encode the expectation in the low nibble", () => {
+    for (const [expected, header] of [["r0", "b0"], ["r13", "bd"], ["0", "be"], ["1", "bf"]]) {
+        const source = `BIP340SCHNORRVERIFY ${expected} r14 r1 r2;`;
+        const hex = header + "240e0102";
+        assert.equal(encode(source), hex);
+        assert.equal(decode(hex), source);
+    }
+    for (const bad of ["r14", "push(m0)", "2", "b1"])
+        assert.throws(() => encode(`BIP340SCHNORRVERIFY ${bad} r0 r1 r2;`), AssemblyError);
+    assert.throws(() => encode("BIP340SCHNORR r3 r0 r1 r2;"), AssemblyError);
+});
+
 test("word loads and conversions round-trip with explicit encodings", () => {
     const source = ["LOAD32 r1;", "LOADCOMPACT push(m0);", "PACKCOMPACT r2 r1;",
         "UNPACK r3 r2 scriptnum;", "PACK r4 r3 ule;", "UNPACK r5 b3 ube;"].join("\n");

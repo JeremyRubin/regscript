@@ -196,14 +196,14 @@ explicit counters.
 
 Let `C_other` count primitive hash calls outside scalar `CHAIN`. Each
 of those calls pays at least one additional unit for dispatch, setup or
-segments. Let `V` count well-framed `BIP340SCHNORR` checks using
+segments. Let `V` count well-framed `BIP340SCHNORRVERIFY` checks using
 registered secp256k1 (ID 0), and let `Q` count `SIGHASH` requests.
 Including dispatch, these cost 200 and 26 units respectively, so
 `F + C_other + 200V + 26Q ≤ B`. This gives an upper bound of 80,000
 registered secp256k1 checks. Each check reads its 32-byte message from a
 source. Computing one transaction digest and checking `k` signatures
 against it costs `26 + 200k` units for those instructions. This excludes
-the curve load, operand preparation and enforcement of the results.
+the curve load and operand preparation. Each check enforces its result.
 Signatures of the wrong length fail before curve verification. A
 well-framed invalid signature pays the full verification charge.
 Explicit secp256k1 parameters pay the width-dependent tariff.
@@ -498,7 +498,7 @@ For example, `DEFAULT`, `ALL`, `DEFAULT` at the unset position require two
 requests. Changing to a header offset invalidates all seven slots,
 and returning to the unset position makes the next `DEFAULT` miss again.
 Each invocation pays the full charge even on a cache hit. Reading the offset takes constant time.
-`BIP340SCHNORR` consumes the supplied message directly. Stack Script can
+`BIP340SCHNORRVERIFY` consumes the supplied message directly. Stack Script can
 likewise use many code separators. Reuse transaction aggregates across
 sites and ensure P2MR selects the precomputation in the host validator.
 [Register digest cache](demo/register_auth.py) · [Signature context](demo/script_vm.py) · [BIP 341 common signature message](https://bips.dev/341/#common-signature-message) ·

@@ -1045,6 +1045,16 @@ def schnorrHandler (spec : SchnorrSpec) : Program :=
   let measured : Expr := (.var "measured" sz)
   let valid : Expr := (.var "valid" b)
   let dst : Expr := (.param "dst" u)
+  let expected := Expr.var "expected" "RsSpan"
+  let read := Expr.call b callRsSource
+    [.load m, .cast .integral w8 (.load dst), .unary "&" "RsSpan *" expected]
+  let matchesRegister := Expr.op "&&" i
+    (.op "&&" i (.convert .integral i read)
+      (.op "==" i (.load (.dot "len" sz expected)) (.convert .integral sz (.num 8 i))))
+    (.op "==" i (.call w64 callReadUnsigned [.load expected, .convert .truth b .no])
+      (.cast .integral w64 (.load valid)))
+  let matchesLiteral := Expr.op "==" i (.load dst)
+    (.op "+" u (.num 14 u) (.cast .integral u (.load valid)))
   let operand : SignatureOperand → Expr
     | .key => .load pk
     | .signature => .load sig
@@ -1052,7 +1062,8 @@ def schnorrHandler (spec : SchnorrSpec) : Program :=
   ⟨"schnorr", b, "static ", [(.named "m" "Machine *"), (.named "r" "Reader *"), (.named "dst" u)],
     (.block
       [
-        (.declare [(.named "pk" "RsSpan"), (.named "sig" "RsSpan"), (.named "msg" "RsSpan")]),
+        (.declare [(.named "pk" "RsSpan"), (.named "sig" "RsSpan"), (.named "msg" "RsSpan"),
+          (.named "expected" "RsSpan")]),
         (.declare [(.named "valid" b)]),
         (.branch
           (.op "||" i
@@ -1146,7 +1157,8 @@ def schnorrHandler (spec : SchnorrSpec) : Program :=
                       operand spec.second,
                       operand spec.third,
                       (.unary "&" "_Bool *" valid)])))
-              (.convert .integral i (.call b callPutBool [(.load m), (.load dst), (.load valid)])))))])⟩
+              (.group (.cond i (.op "<" i (.load dst) (.convert .integral u (.num 14 i)))
+                matchesRegister matchesLiteral)))))])⟩
 
 def schnorr : Program := schnorrHandler {
   signatureFactor := 2, messageWidth := 32, limbWidth := 8, factor := 10, bias := 4
@@ -1532,7 +1544,7 @@ def rsPolicyOp : Program :=
                                   (.load a)]))))))))),
               (.label (.enumVal "P_LOADCURVE") (.ret (.call b callLoadCurve [(.load m), (.load r)]))),
               (.label
-                (.enumVal "P_BIP340SCHNORR")
+                (.enumVal "P_BIP340SCHNORRVERIFY")
                 (.ret (.call b callSchnorr [(.load m), (.load r), (.load dst)]))),
               (.fallback (.ret (.convert .truth b .no)))]))])⟩
 

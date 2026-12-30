@@ -384,7 +384,7 @@ missingSignature.stream = missingSignature.stream.slice(0, 64);
 failedAt(missingSignature, "0040"); // The second READ of a 64-byte signature.
 const wrongSecondSignature = lightningInput(timeout);
 wrongSecondSignature.stream[127] ^= 1;
-failedAt(wrongSecondSignature, "5200");
+failedAt(wrongSecondSignature, "bf24020003");
 const earlyTimeout = lightningInput(timeout);
 earlyTimeout.context.lockTime--;
 failedAt(earlyTimeout, "56");
@@ -463,7 +463,7 @@ failedAt({...withdraw, context: {...withdraw.context, sequence: withdraw.context
 
 const wrongSignature = trigger.stream.slice();
 wrongSignature[wrongSignature.length - 1] ^= 1;
-failedAt({...trigger, stream: wrongSignature}, "520a");
+failedAt({...trigger, stream: wrongSignature}, "bf2408090e");
 const redirected = recover.context.outputHex.slice(0, -2) + "00";
 failedAt({...recover, context: {...recover.context, outputHex: redirected}}, "ce0d");
 // The digest still authenticates both prehashed openings.
@@ -524,7 +524,7 @@ for (const kind of [0x0d, 0x0e, 0x0f, 0x10]) {
 }
 // The explicit-domain schedule is defined even over a composite modulus.
 const ringDomain = "55010f0001000107";  // p=15, a=0, b=1, G=(0,1), n=7
-const ringCheck = "00020120b2241000015202";
+const ringCheck = "00020120bf24100001";
 assert.ok(local(ringDomain + ringCheck, "0001" + "00".repeat(32)).ok);
 assert.equal(local(ringDomain + ringCheck, "0002" + "00".repeat(32)).ok, false);
 for (const descriptor of [
@@ -534,6 +534,9 @@ for (const descriptor of [
   "010f0001000101",             // Order is too small.
 ]) assert.equal(local("55" + descriptor).ok, false, descriptor);
 const zeroMessage = "00".repeat(32);
+const requireInvalid = "00020120be24100001";
+assert.ok(local(ringDomain + requireInvalid, "0002" + zeroMessage).ok);
+assert.equal(local(ringDomain + requireInvalid, "0001" + zeroMessage).ok, false);
 for (const signature of ["0f01", "0007"])
   assert.equal(local(ringDomain + ringCheck, signature + zeroMessage).ok, false);
 assert.equal(local("5501110202000613" + ringCheck, "0001" + zeroMessage).ok, false,

@@ -917,9 +917,8 @@ strings are false. Both the single byte `80` and the word for 128 are
 true under this conversion. Only the latter is a valid register input
 to `IF`. The `scriptnum` codec retains its own minimal encoding rules.
 
-`EQUAL`, `NUMEQUAL`, `LT`, `NOT`, `BOOLAND`, `BOOLOR` and
-`BIP340SCHNORR` write exactly `word(0)` for false or `word(1)` for
-true. These results can feed arithmetic, `IF` and `VERIFY` directly.
+`EQUAL`, `NUMEQUAL`, `LT`, `NOT`, `BOOLAND` and `BOOLOR` write exactly
+`word(0)` for false or `word(1)` for true. These results can feed arithmetic, `IF` and `VERIFY` directly.
 
 | Assembly | Execution |
 | --- | --- |
@@ -1056,11 +1055,11 @@ the parent address usable in an enclosing tree.
 | <a id="op-sighash"></a>`SIGHASH (dst:dest) (type:hash-type)` | Return the 32-byte transaction signature digest for the selected hash type. |
 | `LOADCURVE (curve:curve-name)` | Select the named curve. |
 | `LOADCURVE EXPLICIT (p:curve-field) (a:curve-field) (b:curve-field) (Gx:curve-field) (Gy:curve-field) (n:curve-field)` | Install six explicit parameters in `C`. Each assembly parameter is a hex literal and all six have the same byte width. |
-| `BIP340SCHNORR (dst:dest) (key:scalar__w) (signature:scalar__2w) (message:scalar__32)` | Verify an x-only Schnorr signature on `C` over the supplied 32-byte message and return a boolean. |
+| `BIP340SCHNORRVERIFY (expected:expectation) (key:scalar__w) (signature:scalar__2w) (message:scalar__32)` | Require the x-only Schnorr verdict on `C` over the supplied 32-byte message to match `expected`. |
 
 In these signatures, `w` is the selected curve’s coordinate width in
 bytes. The companion curve BIP specifies the supported domains and
-signature algorithm for `LOADCURVE` and `BIP340SCHNORR`.
+signature algorithm for `LOADCURVE` and `BIP340SCHNORRVERIFY`.
 [Curve instructions](register-curves.md#specification)
 
 `SIGHASH` accepts a hash type by name, by number or from a register.
@@ -1104,14 +1103,23 @@ in one program commit to different offsets. A single instruction shared
 by two branches commits to the same offset on either path. See
 [Separating signature messages](#separating-signature-messages) for a routine that distinguishes its callers.
 
-To require a Schnorr transaction signature, supply this digest as the
-message operand of `BIP340SCHNORR` and enforce the returned boolean
-with `VERIFY`. Use `LOADCURVE secp256k1;` to select that curve. Multiple
-signature checks can use the same digest.
+To authorize a transaction with a Schnorr signature, supply the digest
+as the last operand of `BIP340SCHNORRVERIFY` and use the literal `1` as
+the first operand. Use `LOADCURVE secp256k1;` to select that curve.
+Multiple signature checks can use the same digest.
 
-A well-framed invalid signature returns false. An incorrect operand
-length fails execution. A policy that allows an absent signature must
-decide how to handle its empty slot before executing the check.
+The expectation is a literal `1` (valid), a literal `0` (invalid), or
+a register from `r0` through `r13`. A register must already hold exactly
+`word(1)` or `word(0)`. The instruction writes no result. A mismatch,
+an incorrect operand length or a host failure fails execution for every
+expectation. Handle an absent signature before executing the check.
+
+A fraud proof can require a well-framed invalid signature with `0`.
+For example, Alice signs a claim that Bob's signature is valid, committing
+to Bob's key, message and exact signature bytes. Check Alice's signature
+with `1` and Bob's with `0`. Any well-framed failing signature meets the
+negative expectation. Without a commitment to its bytes, a third party
+could substitute another invalid signature and change the wtxid.
 [Curve verification](register-curves.md#signature-verification) ·
 [Signed secp256k1 example](web/wasm/policy_samples.py)
 
@@ -1565,7 +1573,7 @@ bit 7 for `leaf` and clear it for `node`. The last field is
 | `SIGHASH (dst:dest) (type:hash-type)` | `d0+dst type` |
 | `LOADCURVE (curve:curve-name)` | `55 00 CompactSize(id)` |
 | `LOADCURVE EXPLICIT (p:curve-field) (a:curve-field) (b:curve-field) (Gx:curve-field) (Gy:curve-field) (n:curve-field)` | `55 width p a b Gx Gy n` |
-| `BIP340SCHNORR (dst:dest) (key:scalar__w) (signature:scalar__2w) (message:scalar__32)` | `b0+dst 24 scalar(key) scalar(signature) scalar(message)` |
+| `BIP340SCHNORRVERIFY (expected:expectation) (key:scalar__w) (signature:scalar__2w) (message:scalar__32)` | `b0+expected 24 scalar(key) scalar(signature) scalar(message)` |
 | `TIMELOCK ABS_HEIGHT (amount:scalar[0..=5])` | `56 scalar(amount)` |
 | `TIMELOCK REL_BLOCKS (amount:scalar[0..=5])` | `57 scalar(amount)` |
 | `TIMELOCK ABS_TIME (amount:scalar[0..=5])` | `58 scalar(amount)` |
@@ -1592,7 +1600,11 @@ constraints. [Curve encoding](register-curves.md#specification)
 Headers `5a` and `5b` are single-byte `SUCCESS` markers. Either one
 ends the scan and makes the leaf nonstandard for relay.
 
-The 49-byte secp256k1 program encodes as follows. The key is
+The low nibble of the `BIP340SCHNORRVERIFY` header encodes the expectation.
+Use `0` through `d` for `r0` through `r13`, `e` for literal `0` and `f`
+for literal `1`.
+
+The 47-byte secp256k1 program encodes as follows. The key is
 the 32-byte x-only public key committed in the leaf.
 
 | Program bytes (hex) | Assembly or directory field |
@@ -1602,8 +1614,7 @@ the 32-byte x-only public key committed in the leaf.
 | `20 20 <32-byte key>` | `CONST r0 0x…;` with the key as a hex literal |
 | `01 40` | `READ r1 64;` |
 | `d2 00` | `SIGHASH r2 DEFAULT;` |
-| `b3 24 00 01 02` | `BIP340SCHNORR r3 r0 r1 r2;` |
-| `52 03` | `VERIFY r3;` |
+| `bf 24 00 01 02` | `BIP340SCHNORRVERIFY 1 r0 r1 r2;` |
 
 ### Costing and static analysis
 
@@ -1826,7 +1837,7 @@ length `L` of those segments.
 | `MUL` | 1 for the full product, including both writes |
 | `MULADD` | 2 for the product, both additions and both writes |
 | `LOADCURVE` | Zero for an ID. For an explicit descriptor of width `w`, `U(1 + 6w) + 4 × U(w)²`. |
-| `BIP340SCHNORR` | 199 for ID 0, 2,999 for ID 1 or the initial selection, and `max((10w + 4) × U(w)², 199 + w × (50 + 4 × ceil(w/4)²))` for explicit parameters. |
+| `BIP340SCHNORRVERIFY` | 199 for ID 0, 2,999 for ID 1 or the initial selection, and `max((10w + 4) × U(w)², 199 + w × (50 + 4 × ceil(w/4)²))` for explicit parameters. |
 | `READ`, `JOIN_BITS`, both forms of `SIZE`, `ADD`, `SUB`, `NUMEQUAL`, `LT`, `REDUCE`, `IF`, `TIMELOCK` | Zero |
 
 An inline memory selector (`40–7f`) costs the same as a register
@@ -2126,8 +2137,7 @@ selected, the routine executes
 READ r1 64;
 SIGHASH r2 DEFAULT;
 HASH r3 32 r4 r5 r2;
-BIP340SCHNORR r6 r0 r1 r3;
-VERIFY r6;
+BIP340SCHNORRVERIFY 1 r0 r1 r3;
 ```
 
 The signer signs `SHA256("RS/role/v1" || role || digest)` for each role.
@@ -2453,9 +2463,9 @@ for the signed examples.
 | Standard SLH-DSA-SHA2-128s | 182 | 8,205 |
 | `TIMELOCK ABS_HEIGHT b1;` and SLH-DSA-SHA2-128s | 184 | 8,207 |
 | `CONST r0 0x00f15365; TIMELOCK ABS_TIME r0;` and SLH-DSA-SHA2-128s | 190 | 8,213 |
-| `TIMELOCK ABS_HEIGHT b1;`, WOTS and exactly two of three Schnorr cosignatures | 232 | 850 |
-| WOTS, or Schnorr recovery with `TIMELOCK REL_BLOCKS b2;` and a SHA-256 hashlock | 183 | 672 (WOTS), 349 (recovery) |
-| WOTS, or Schnorr recovery with `TIMELOCK REL_TIME512 b2;` and a SHA-256 hashlock | 183 | 672 (WOTS), 349 (recovery) |
+| `TIMELOCK ABS_HEIGHT b1;`, WOTS and exactly two of three Schnorr cosignatures | 230 | 848 |
+| WOTS, or Schnorr recovery with `TIMELOCK REL_BLOCKS b2;` and a SHA-256 hashlock | 181 | 670 (WOTS), 347 (recovery) |
+| WOTS, or Schnorr recovery with `TIMELOCK REL_TIME512 b2;` and a SHA-256 hashlock | 181 | 670 (WOTS), 347 (recovery) |
 
 The 182-byte SLH-DSA program costs at most 13,012 ticks. Relative to
 the 197-byte example, the entry charge falls from 25 to 23 ticks and
@@ -2479,8 +2489,8 @@ The cosigner example selects secp256k1 and uses `SIGHASH` with
 `DEFAULT` once for all three keys. It reads one length-prefixed
 signature slot per key in program order with `ARG`. An empty slot
 consists of a single `00` length byte and contributes zero.
-For each occupied slot the program requires `BIP340SCHNORR` to
-return true before counting the signature. Exactly two valid
+For each occupied slot the program runs `BIP340SCHNORRVERIFY` with
+expectation `1` before counting the signature. Exactly two valid
 signatures satisfy the cosigner condition.
 A third signature fails the count if valid and fails verification if
 invalid. The WOTS and SLH-DSA verifiers enforce root equality with
@@ -2495,8 +2505,8 @@ requires two 512-second intervals (1,024 seconds), with
 `nSequence = 0x00400002`. Each recovery branch also checks the SHA-256
 digest of a 32-byte preimage and the first 20 bytes of SHA-256 of the
 supplied x-only key.
-It reads the 64-byte signature directly and enforces `BIP340SCHNORR`
-on secp256k1 over the digest for the `DEFAULT` hash type.
+It reads the 64-byte signature directly and runs `BIP340SCHNORRVERIFY`
+with expectation `1` on secp256k1 over the digest for the `DEFAULT` hash type.
 [Signed policy tests](demo/test_register_policy.py)
 
 A minimum threshold tests whether the verified signature count falls

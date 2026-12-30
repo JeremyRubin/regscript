@@ -16,7 +16,7 @@ from finney_spend import TEST_SECRET, _receipt, _work_quote
 from fips205_spend import make_p2mr_transaction
 from inline_repeat import compact_size
 from register_deque import deque_program
-from register_encoding import constant, load_builtin_curve, verify
+from register_encoding import constant, load_builtin_curve, schnorr_verify
 from register_fips205 import emit
 from register_vm import BLOCK_COMPUTE_LIMIT, TICKS_PER_CU
 from register_vm import register_witness_for_work, register_work_budget, DEQUE_LEAF_VERSION, STACK_LEAF_VERSION, Op, PolicyOp, execute_register, policy_const, policy_op
@@ -57,8 +57,10 @@ def compile_program(domain_or_id, public_x, *, packed=False):
     key, signature, message, valid = range(4)
     return b"".join((
         load, (constant if packed else policy_const)(key, public_x), emit(Op.READ, signature, 2 * domain.width),
-        emit(Op.SIGHASH, message, 0), policy_op(PolicyOp.BIP340SCHNORR, valid, key, signature, message),
-        verify(valid) if packed else policy_op(PolicyOp.VERIFY, 0, valid),
+        emit(Op.SIGHASH, message, 0),
+        schnorr_verify(key, signature, message) if packed else (
+            policy_op(PolicyOp.BIP340SCHNORR, valid, key, signature, message)
+            + policy_op(PolicyOp.VERIFY, 0, valid)),
     ))
 
 

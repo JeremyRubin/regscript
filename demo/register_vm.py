@@ -1236,7 +1236,11 @@ class PackedMachine(_BankOperations):
             return word(total)
         if kind == 0x24:
             fields = [self.raw(reader.byte(), iteration) for _ in range(3)]
-            return word(check_bip340schnorr(self.curve_register, *fields, debit=self.debit))
+            valid = check_bip340schnorr(self.curve_register, *fields, debit=self.debit)
+            expected = self.registers[dst] if dst < 14 else word(dst - 14)
+            if expected != word(valid):
+                raise ScriptFailure("Schnorr verification failed")
+            return None
         if kind == 0xa2:
             region = reader.byte()
             if region >= 128:

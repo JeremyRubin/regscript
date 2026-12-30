@@ -100,6 +100,17 @@ def verify(source):
     return bytes([0x52, source])
 
 
+def schnorr_verify(key, signature, message, *, expected=True):
+    """Require a literal boolean or the exact word in a register r0 through r13."""
+    if isinstance(expected, bool):
+        code = 14 + int(expected)
+    elif 0 <= expected < 14:
+        code = expected
+    else:
+        raise ValueError("invalid Schnorr expectation register")
+    return bytes([0xb0 + code, 0x24, key, signature, message])
+
+
 def load_builtin_curve(curve):
     return bytes([0x55, 0]) + compact_size(curve)
 

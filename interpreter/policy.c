@@ -255,7 +255,7 @@ static bool load_curve(Machine *m, Reader *r)
 /* BEGIN Lean: schnorr */
 static bool schnorr(Machine *m, Reader *r, unsigned dst)
 {
-    RsSpan pk, sig, msg;
+    RsSpan pk, sig, msg, expected;
     bool valid;
     if (!rs_operand(m, r, &pk) || !rs_operand(m, r, &sig) || !rs_operand(m, r, &msg)) return false;
     size_t w = m->curve.width;
@@ -268,7 +268,8 @@ static bool schnorr(Machine *m, Reader *r, unsigned dst)
     if (m->curve.id == 0) price = 199;
     if (m->curve.id == 1) price = 2999;
     return debit(m, price) && m->v->schnorr && m->v->schnorr(m->v->user, &m->curve, pk, sig,
-            msg, &valid) && put_bool(m, dst, valid);
+            msg, &valid) && (dst < 14 ? rs_source(m, (uint8_t)dst, &expected) &&
+            expected.len == 8 && read_unsigned(expected, false) == (uint64_t)valid : dst == 14u + (unsigned)valid);
 }
 /* END Lean: schnorr */
 
@@ -359,7 +360,7 @@ bool rs_policy_op(Machine *m, Reader *r, unsigned kind, unsigned dst)
         return rs_operand(m, r, &a) && timelock(m->v, kind, a);
     case P_LOADCURVE:
         return load_curve(m, r);
-    case P_BIP340SCHNORR:
+    case P_BIP340SCHNORRVERIFY:
         return schnorr(m, r, dst);
     default:
         return false;

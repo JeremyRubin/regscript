@@ -311,7 +311,7 @@ class Differential:
 
 def host_contract_tests(vm):
     """Check the host/VM failure boundary without invoking the Python VM."""
-    from register_encoding import constant, hash_segments, verify, verify_equal
+    from register_encoding import constant, hash_segments, schnorr_verify, verify, verify_equal
     from register_policy import PolicyOp
     from register_vm import policy_op
 
@@ -566,8 +566,7 @@ def host_contract_tests(vm):
 
         def test_schnorr_failure_cannot_be_negated(self):
             program = bytes(1) + constant(0, (3).to_bytes(66, "big")) + constant(1, bytes(132))
-            program += constant(2, bytes(32)) + policy_op(PolicyOp.BIP340SCHNORR, 0, 0, 1, 2)
-            program += policy_op(PolicyOp.NOT, 0, 0) + verify(0)
+            program += constant(2, bytes(32)) + schnorr_verify(0, 1, 2, expected=False)
             verifier = Verifier()
             verifier.authenticate = Authenticate(lambda *_: True)
             host = Host(None)

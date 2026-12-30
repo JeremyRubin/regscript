@@ -4,7 +4,7 @@ namespace RegScript.NanoBase.WalkCurve
 open OperandFrame ControlBranch
 
 /-- The curve selector and six maximum-width parameters persist across
-calls. The adjacent three operand rows are private to CHECKSCHNORR. -/
+calls. The adjacent three operand rows are private to BIP340SCHNORRVERIFY. -/
 abbrev width := (8+6*66*8)+(3*Width)
 
 def mode (t : Layout width m) := t.inside (Layout.slice 0 (by decide) : Layout 8 width)

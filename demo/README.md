@@ -279,7 +279,7 @@ The FIPS spends set an absolute block height or Unix timestamp. The
 Schnorr recovery spends set a relative delay of two blocks or two
 512-second intervals. Their recovery branch loads secp256k1 by ID,
 computes the transaction digest with `SIGHASH` and verifies its signature
-with `BIP340SCHNORR`. Each example also signs a transaction whose lock
+with `BIP340SCHNORRVERIFY`. Each example also signs a transaction whose lock
 falls short of the required value and checks that the VM rejects it.
 [Timelock programs and witness sizes](../register-script.md#signed-spending-policy-examples)
 

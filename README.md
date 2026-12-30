@@ -45,7 +45,7 @@ encodings whose measurements require the cited Git revisions.
 
 | Draft | Layer | What it specifies |
 | --- | --- | --- |
-| [Register Script curve instructions](register-curves.md) | Consensus (soft fork) | `LOADCURVE` selects a named or explicit domain. `BIP340SCHNORR` checks an x-only signature over a 32-byte message. |
+| [Register Script curve instructions](register-curves.md) | Consensus (soft fork) | `LOADCURVE` selects a named or explicit domain. `BIP340SCHNORRVERIFY` requires the expected verdict for an x-only signature over a 32-byte message. |
 | [Legacy Cryptographic Hashes for RegScript](register-script-legacy-hashes.md) | Consensus (soft fork) | Optional `0xda` upgrade for RIPEMD-160 and SHA-1, with Bitcoin HASH160 composed from SHA256 and RIPEMD-160 |
 | [Standard SLH-DSA-SHA2-128s](slh-dsa-sha2-128s-script.md) | Applications | A 182-byte program that checks a standard signature on the transaction digest |
 | [Certified subtree directory](compact-slh-signatures.md) | Applications | Save 416 signature bytes per spend by enrolling 512 subtrees before funding |
@@ -136,8 +136,8 @@ to reproduce it.
 
 ## Transaction introspection costs
 
-The vault trigger and withdrawal total **803 raw witness bytes**
-or **753 bytes** with compact Zstd on the trigger.
+The vault trigger and withdrawal total **801 raw witness bytes**
+or **751 bytes** with compact Zstd on the trigger.
 The published Tapscript pair totals **316 bytes** for the corresponding
 inputs. Each cell below shows **raw program bytes + other witness bytes =
 total bytes**. The estimates for template digests use the earlier flat
@@ -145,7 +145,7 @@ encoding.
 
 | Spend | RegScript today | Tapscript comparison | Flat template-digest projection |
 | --- | ---: | --- | --- |
-| Vault trigger | 309 + 239 = 548 | 41 + 170 = 211 with `OP_VAULT` | 451 + 246 = 697 for CTV, 479 + 246 = 725 for APOAS |
+| Vault trigger | 307 + 239 = 546 | 41 + 170 = 211 with `OP_VAULT` | 451 + 246 = 697 for CTV, 479 + 246 = 725 for APOAS |
 | Delayed withdrawal | 114 + 141 = 255 | 37 + 68 = 105 with CSV and CTV | **40 + 37 = 77** with CTV, or with APOAS before an input-count check |
 | Vault recovery | 117 + 141 = 258 | 34 + 69 = 103 with `OP_VAULT_RECOVER` | 181 + 148 = 329, flat encoding |
 | Counter with state in the output commitment | 182 + 110 = 292 | 20 + 38 = 58 for a single-leaf CCV counter | — |
@@ -356,8 +356,8 @@ optional fresh-signature tests. [Replay guide and vector provenance](demo/README
 - [GreatRSI and Register Script](studies/greatrsi.md) compares the two 67-chain Winternitz verifiers, measures what changes in the 580-byte spending path, and identifies what an exact port of GreatRSI would require.
 - A 96-byte Schnorr signature on Finney-384 verifies using six-word field multiplication and two tagged SHA-256 hashes. The self-transfer weighs 130,788 WU with no funding annex. An earlier trial with two modular integer instructions weighs 30,358 WU with signed lookup windows or 299,211 WU with only the 96-byte signature as an argument. [Signed spend](studies/finney384.md) · [Carry and instruction experiments](studies/finney-carries.md) · [Wide modular arithmetic trials](studies/finney-modular/README.md)
 - A historical experiment verified a 132-byte P-521 Schnorr signature with the earlier 64-bit instruction semantics. Its Mersenne field removes three quotient witnesses per point addition. The signed self-transfer weighs 649,226 WU, or 71,087 WU with the experimental wide operations and signed 18-bit windows. [Matched P-521 and Finney spends](studies/p521.md)
-- The default P-521 signature check uses an 85-byte program and spends 3,050 ticks. The program reserves 763 CU, and the signed witness takes 254 bytes. Loading the same curve through explicit parameters costs 80,271 ticks. [Curve BIP and signed spends](register-curves.md#reference-implementation-and-test-vectors)
-- Signed FIPS spends use `TIMELOCK ABS_HEIGHT` (200 program bytes) or `ABS_TIME` (207 bytes). The WOTS-or-Schnorr policy uses `REL_BLOCKS` or `REL_TIME512` on its recovery branch (193 bytes in either case). [Signed policy examples](register-script.md#signed-spending-policy-examples)
+- The default P-521 signature check uses an 80-byte program and spends 3,047 ticks. The program reserves 762 CU, and the signed witness takes 249 bytes. Loading the same curve through explicit parameters costs 80,268 ticks. [Curve BIP and signed spends](register-curves.md#reference-implementation-and-test-vectors)
+- Signed FIPS spends use `TIMELOCK ABS_HEIGHT` (184 program bytes) or `ABS_TIME` (190 bytes). The WOTS-or-Schnorr policy uses `REL_BLOCKS` or `REL_TIME512` on its recovery branch (181 bytes in either case). [Signed policy examples](register-script.md#signed-spending-policy-examples)
 - [Layered-ring design comparisons](studies/layered-ring.md) show how the 590-byte verifier reduces the two-layer witness by 102 bytes and what smaller trees save the signer.
 - [Validation cost analysis](validation-dos-audit.md) derives block-wide work bounds, identifies measured Python workloads and lists the native benchmarks still required to calibrate the tariff.
 - [Explored designs and primitives](studies/README.md) compares byte-escape compression, macros, stack opcodes and alternative register layouts, with their signed fixtures.

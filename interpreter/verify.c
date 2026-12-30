@@ -96,7 +96,7 @@ static Outcome scan_policy(Reader *r, unsigned kind)
     case P_UNPACK:
         arity = 2;
         break;
-    case P_BIP340SCHNORR:
+    case P_BIP340SCHNORRVERIFY:
         arity = 3;
         break;
     default:

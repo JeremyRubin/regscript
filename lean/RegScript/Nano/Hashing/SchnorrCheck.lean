@@ -15,12 +15,12 @@ private abbrev extra := TransactionArm.extra
 private abbrev span := TransactionArm.span
 
 /-- Once all three operands have been captured, the stored domain,
-actual counters and destination determine the whole release step. -/
+actual counters and expectation determine the whole release step. -/
 theorem checkCurve (s : PresentedFrame.Shape) (tx : Host.Tx) (idx : UInt32) (refs os)
     (i : Input s (extra (shape tx))) (ctx : i.context=Context tx idx)
     (f : Frame (TransactionArm.M (shape tx) s)) (st : ReleaseMachine.State) (old : holds i refs os f st)
     (host : ReleaseMachine.Host) (real : ∀ d pk sig msg,host.schnorr d pk sig msg=some (VM.Schnorr.verify Hash.sha256 d pk sig msg))
-    (dst : Nat) (pk sig msg : Bytes) (a : valueOf (curveRow (shape tx) s 0) f=pk)
+    (empty : st.code = []) (dst : Nat) (pk sig msg : Bytes) (a : valueOf (curveRow (shape tx) s 0) f=pk)
     (b : valueOf (curveRow (shape tx) s 1) f=sig) (c : valueOf (curveRow (shape tx) s 2) f=msg)
     (borrow : ∀ slot,i.borrowed=some slot → before slot (PresentedWalk.extension s 64 cells (span (shape tx))) ∧
       before slot (MountedSeed.store s (extra (shape tx)))) (safe : BorrowedSafe i) :
@@ -53,14 +53,18 @@ theorem checkCurve (s : PresentedFrame.Shape) (tx : Host.Tx) (idx : UInt32) (ref
     have charge := charge i safe refs os f st old cost 0 bound
     change Option.Rel _ ((run (PresentedWalk.cost s 64 cells (span t) cost 0) f).bind _) ((WalkMeter.chargeState st cost 0).bind _)
     rw [costBody];apply thenStep charge
-    intro g paid ran _ held
+    intro g paid ran charged held
     have body : run (p.fee cost) f=some g := (costBody s 64 cells (span t) cost f).trans ran
     have dom := selected g (curveAfterFee t s f g (fixed g body))
     have af : valueOf (WalkCurve.argument curve 0) g=pk := (same g body 0).trans a
     have bf : valueOf (WalkCurve.argument curve 1) g=sig := (same g body 1).trans b
     have cf : valueOf (WalkCurve.argument curve 2) g=msg := (same g body 2).trans c
     rw [dom,af,bf,cf,real,Option.bind_some]
-    exact writeVerdict s tx idx refs os i ctx g paid held.1 dst _ borrow
+    have code : paid.code = [] := by
+      unfold WalkMeter.chargeState at charged
+      split at charged <;> cases charged
+      exact empty
+    exact compareVerdict s tx idx refs os i ctx g paid held.1 code dst _ borrow
   · rw [if_neg dims,if_neg dims];exact .none
 
 end RegScript.NanoBase.RawSpend

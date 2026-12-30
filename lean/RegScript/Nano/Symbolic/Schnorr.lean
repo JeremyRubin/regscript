@@ -6,11 +6,37 @@ namespace RegScript.NanoBase.Symbolic.Frame
 open Std.Tactic.BVDecide ShaMessage
 open ReleaseMachine (Host)
 
+def checkVerdict (dst : Nat) (p : Predicate) : Handler :=
+  if dst < 14 then selected [] dst.toUInt8 fun v => require (equal v (truthWord p))
+  else require (if dst = 14 then .not p else if dst = 15 then p else .const false)
+
+theorem checkVerdict_eq {env : BVExpr.Assignment} {ctx : VM.Context}
+    (dst : Nat) (p : Predicate) (b : Bool) (ok : p.eval env = b) :
+    Correct env ctx (checkVerdict dst p) (ReleaseMachine.checkVerdict dst b) := by
+  unfold checkVerdict ReleaseMachine.checkVerdict
+  split
+  · apply selected_eq []
+    intro v
+    apply require_eq
+    rw [equal_eq]
+    change readValue env v = readValue env (truthWord p) ↔ _
+    rw [truthWord_eq p b ok]
+  · apply require_eq
+    split
+    · rename_i h
+      subst dst
+      cases b <;> simp [BVLogicalExpr.eval_not, ok]
+    · split
+      · rename_i h
+        subst dst
+        cases b <;> simp [ok]
+      · cases b <;> simp_all [BVLogicalExpr.eval]
+
 def signature (dst : Nat) (d : VM.Domain) (pk sig msg : Value) : Handler :=
   let (width,cost) := VM.schnorrParams d
   ensure (pk.length = width ∧ sig.length = 2*width ∧ msg.length = 32) <|
     charge cost fun args s =>
-      writeTruth dst (CurveSignature.expression (CurveSignature.shape d)
+      checkVerdict dst (CurveSignature.expression (CurveSignature.shape d)
         ((CurveSignature.raw d).map literal) pk sig msg) args s
 
 def verifySignature (d : VM.Domain) (pk sig msg : Bytes) : Option Bool :=
@@ -32,7 +58,7 @@ theorem signature_eq (dst : Nat) (d : VM.Domain) (pk sig msg : Value) :
     apply charge_eq
     simp only [show ∀ b : Bool, (liftM (some b) : ReleaseMachine.Op Bool) = pure b
       from fun _ => rfl, pure_bind]
-    exact writeTruth_eq dst _ _ (CurveSignature.expression_eq d _ pk sig msg env (literal_eq env _))
+    exact checkVerdict_eq dst _ _ (CurveSignature.expression_eq d _ pk sig msg env (literal_eq env _))
 
 def schnorr (os : List Nat) (dst : Nat) : Handler :=
   operand os fun pk => operand os fun sig => operand os fun msg =>

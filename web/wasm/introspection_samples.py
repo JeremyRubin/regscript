@@ -171,8 +171,7 @@ CONST r8 0x{recovery_leaf.hex()};
 LOADCURVE secp256k1;
 CONST r8 0x{bip340.pubkey_gen(HOT_KEY).hex()};
 READ r9 64;
-BIP340SCHNORR r10 r8 r9 r14;
-VERIFY r10;
+BIP340SCHNORRVERIFY 1 r8 r9 r14;
 """)
     trigger = assemble_program(trigger_source)
     pending = b"\x52\x20" + branch(tapleaf(withdraw), recovery_leaf)
@@ -228,8 +227,7 @@ CONST r8 0x{recovery_leaf.hex()};
 LOADCURVE secp256k1;
 CONST r8 0x{bip340.pubkey_gen(HOT_KEY).hex()};
 READ r9 64;
-BIP340SCHNORR r10 r8 r9 r14;
-VERIFY r10;
+BIP340SCHNORRVERIFY 1 r8 r9 r14;
 """)
     quine = assemble_program(quine_source)
     quine_tx = spending_tx(quine, (recovery_leaf,), FUNDING_OUTPOINT, AMOUNT, txout(AMOUNT - FEE, pending))
