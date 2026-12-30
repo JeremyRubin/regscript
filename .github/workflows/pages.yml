@@ -116,7 +116,7 @@ jobs:
         name: Install verification tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang elan llvm libzstd-dev libssl-dev libsecp256k1-dev pkg-config
+          sudo apt-get install -y clang elan lld llvm libzstd-dev libssl-dev libsecp256k1-dev pkg-config
       - name: Identify the pinned Sail model and Lean toolchain
         id: sail
         run: |
@@ -129,6 +129,8 @@ jobs:
           key: sail-model-${{ steps.sail.outputs.key }}
       - name: Check RV64 operations against the pinned Sail model
         run: python3 -B lean/sail/check.py --jobs 2 --model-cache build/sail-model --output build/sail-replay
+      - name: Check the extended verifier link against Sail
+        run: python3 -B lean/check_extension_sail.py build/sail-replay
       - uses: ./.github/actions/release-lean
       - name: Check Zstd and both public verifiers against the release
         working-directory: lean
@@ -166,6 +168,8 @@ jobs:
           PYTHONPATH=demo python3 -B -c 'from fips205_adapter import has_slh_dsa; raise SystemExit(not has_slh_dsa())'
           cc -O3 -std=c11 -pthread demo/wct_tree.c $(pkg-config --cflags --libs libcrypto) -o "$RUNNER_TEMP/wct_tree"
           WCT_TREE="$RUNNER_TEMP/wct_tree" bash .github/check-native.sh check-native CONFORMANCE_FLAGS=--require-all
+      - name: Compare the extended C and Python verifiers
+        run: bash .github/check-native.sh check-extensions
   rv64-helpers:
     needs: verification-scope
     if: needs.verification-scope.outputs.docs != 'true'
@@ -183,6 +187,7 @@ jobs:
           python3 -B check_rv64.py --check
           python3 -m pip install --only-binary=:all: unicorn==2.1.4
           python3 -B check_rv64_execution.py
+          python3 -B check_rv64_execution.py --extensions
   release-build:
     needs: verification-scope
     if: needs.verification-scope.outputs.docs != 'true'
