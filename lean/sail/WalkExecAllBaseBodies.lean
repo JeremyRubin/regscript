@@ -52,13 +52,13 @@ def BaseReady (e : Main) (sites : BaseSites) (kind pos : Nat) (args rest : Bytes
   | 4 | 10 =>
     let z := if kind = 4 then m else reductionRAM t m
     ∃ u fuel, BaseInvoke e.domain t u (e.start+248)
-      (sites.base + if kind = 4 then 174 else 42) (t 11) z ∧
+      (sites.base + if kind = 4 then 205 else 42) (t 11) (if kind = 4 then 528 else 8) z ∧
       Link.AtPC e.text e.domain s fuel sites.operand u z
   | 6 =>
-    ∃ u fuel, BaseInvoke e.domain t u (e.start+248) (sites.base+81) (t 11) m ∧
-      u 13 = BaseOp.base t+1568 ∧ Link.AtPC e.text e.domain s fuel sites.segments u m
+    ∃ u fuel, BaseInvoke e.domain t u (e.start+248) (sites.base+112) (t 11) 528 m ∧
+      u 13 = BaseOp.base t+1560 ∧ Link.AtPC e.text e.domain s fuel sites.segments u m
   | 12 =>
-    ∃ u fuel, BaseInvoke e.domain t u (e.start+248) (sites.base+272) (t 13) m ∧
+    ∃ u fuel, BaseInvoke e.domain t u (e.start+248) (sites.base+303) (t 13) 528 m ∧
       Link.AtPC e.text e.domain s fuel sites.source u m
   | _ => False
 
