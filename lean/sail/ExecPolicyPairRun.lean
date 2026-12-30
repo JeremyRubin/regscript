@@ -23,7 +23,7 @@ def Result (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
     | some left, some right => ∃ fuel w i j,
         Active domain v w pc a ∧ VerifyMachine domain v a work ∧
         OperandReader (v 11) p len a rest ∧
-        Span domain v a 16 i left ∧ Span domain v a 560 j right ∧
+        Span domain v a 16 i left ∧ Span domain v a 576 j right ∧
         Link.AtPC text domain s fuel (start+12) w a
     | _, _ => Answer text domain s v pc a false
 
@@ -31,7 +31,7 @@ def Resolve (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
     (pc start source : Nat) (m : RAM) (l r : UInt8) (x y : Option Bytes) :=
   (∀ {a t n}, Scratch v a m → Call domain v t pc start 16 l a →
     Link.AtPC text domain s n source t a → First text domain s v t (start+5) a x) ∧
-  (∀ {a t n}, Scratch v a m → Call domain v t pc (start+6) 560 r a →
+  (∀ {a t n}, Scratch v a m → Call domain v t pc (start+6) 576 r a →
     Link.AtPC text domain s n source t a → SourceOp.Reads text domain s t (start+11) a y)
 
 private theorem Code.secondRead (code : Code (loadLinked text 0) policy operand start)
@@ -43,7 +43,7 @@ private theorem Code.secondRead (code : Code (loadLinked text 0) policy operand 
     (wire : Mapped domain len p) (input : OperandReader (v 11) p len a (r::bs))
     (apart : p+len ≤ base v ∨ v 2 ≤ p)
     (writes : Scratch v a m) (left : Span domain v a 16 q xs) (keep : Retained v q xs)
-    (resolve : ∀ {z t n}, Scratch v z m → Call domain v t pc (start+6) 560 r z →
+    (resolve : ∀ {z t n}, Scratch v z m → Call domain v t pc (start+6) 576 r z →
       Link.AtPC text domain s n source t z → SourceOp.Reads text domain s t (start+11) z y) :
     Result text domain s v pc start p len m work bs (some xs) y := by
   let z := OperandReader.advance (v 11) len (r::bs) 1 a
@@ -59,10 +59,10 @@ private theorem Code.secondRead (code : Code (loadLinked text 0) policy operand 
     obtain ⟨span, same, n, u, frame, endPC⟩ := code.second.success image call (by decide)
       back bytes clear
     have top := active.stack.top
-    have changed := read.span top (by decide : 560+16 ≤ 576) same
+    have changed := read.span top (by decide : 576+16 ≤ 592) same
     refine ⟨_, changed, n, u, q, j, frame, data.keep ?_,
-      slotKeepsReader cursor top above apart (by decide : 560+16 ≤ 576) same,
-      left.second (other := 560) keep (by decide) (by decide) (by decide) top above ?_, span, endPC⟩
+      slotKeepsReader cursor top above apart (by decide : 576+16 ≤ 592) same,
+      left.second (other := 576) keep (by decide) (by decide) (by decide) top above ?_, span, endPC⟩
     · exact fun i lo hi => changed i (by omega) (by omega)
     exact fun i slot pos => (same i slot).trans (store_outside _ _ _ _ _ pos)
 
@@ -90,8 +90,8 @@ theorem Code.run (code : Code (loadLinked text 0) policy operand start)
       back bytes clear
     have top := active.stack.top
     exact code.secondRead reader layout image step frame data header above below wire
-      (slotKeepsReader cursor top above apart (by decide : 16+16 ≤ 576) same) apart
-      (read.span top (by decide : 16+16 ≤ 576) same) span keep resolve.2
+      (slotKeepsReader cursor top above apart (by decide : 16+16 ≤ 592) same) apart
+      (read.span top (by decide : 16+16 ≤ 592) same) span keep resolve.2
 
 theorem Linked.run (linked : Linked text bytes addr policy operand source)
     (entry : Entry (loadLinked text 0) policy) (image : Link.Image text)

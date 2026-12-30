@@ -25,7 +25,7 @@ structure Call (domain : Nat → Prop) (v t : Registers) (pc start offset : Nat)
 theorem Site.fetch (site : Site (loadLinked text 0) policy operand start offset)
     (reader : SourceOp.OperandCode (loadLinked text 0) operand source)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel start w m)
-    (active : Active domain v w pc m) (space : offset+16 ≤ 576)
+    (active : Active domain v w pc m) (space : offset+16 ≤ 592)
     (room : v 10+352 ≤ 2^64) (above : v 2 ≤ v 11)
     (header : Mapped domain 24 (v 11)) (wire : Mapped domain len p)
     (input : OperandReader (v 11) p len m (sel::bs)) :
@@ -85,7 +85,7 @@ structure Span (domain : Nat → Prop) (v : Registers) (m : RAM) (offset p : Nat
 
 theorem Site.success (site : Site (loadLinked text 0) policy operand start offset)
     (image : Link.Image text) (call : Call domain v t pc start offset sel m)
-    (space : offset+16 ≤ 576)
+    (space : offset+16 ≤ 592)
     (back : SourceOp.Back text domain s t (start+5) 1 (SourceOp.output t p bs.length m))
     (bytes : SourceOp.Borrow domain (SourceOp.output t p bs.length m) p bs)
     (clear : SourceOp.MeterClear (t 10) p bs.length) :

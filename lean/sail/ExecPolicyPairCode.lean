@@ -19,16 +19,16 @@ structure Site (code : List Insn) (policy operand start offset : Nat) : Prop whe
   target : Replay.callTarget code (start+3) = some (address operand)
   room : address (start+5) < 2^64
   status : ∀ w, runSegment code rv 1 (start+5) w =
-    if w 10 = 0 then .tail (address (policy+855)) w else .tail (address (start+6)) w
+    if w 10 = 0 then .tail (address (policy+849)) w else .tail (address (start+6)) w
 
 structure Code (code : List Insn) (policy operand start : Nat) : Prop where
   first : Site code policy operand start 16
-  second : Site code policy operand (start+6) 560
+  second : Site code policy operand (start+6) 576
 
-def block (k : Nat) := if k = 2 then 328 else 106
+def block (k : Nat) := if k = 2 then 375 else 106
 
 structure Linked (text bytes : List Nat) (addr policy operand source : Nat) : Prop where
-  equal : Code (loadLinked text 0) policy operand (policy+328)
+  equal : Code (loadLinked text 0) policy operand (policy+375)
   bool : Code (loadLinked text 0) policy operand (policy+106)
   reader : SourceOp.OperandCode (loadLinked text 0) operand source
   target : ∀ {domain m}, Link.Rodata domain addr bytes m → ∀ i : Fin 47,

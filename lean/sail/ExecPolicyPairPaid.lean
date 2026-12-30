@@ -15,8 +15,8 @@ open Verifier WalkBatch CSource.Charge
 variable {domain : Nat → Prop} {v : Registers} {m : RAM}
   {i offset : Nat} {xs : Bytes} {work : Work}
 
-theorem Span.paid (span : Span domain v m offset i xs) (top : base v+624 = v 2)
-    (above : v 2 ≤ v 10) (inside : offset+16 ≤ 576) (next : Work) :
+theorem Span.paid (span : Span domain v m offset i xs) (top : base v+640 = v 2)
+    (above : v 2 ≤ v 10) (inside : offset+16 ≤ 592) (next : Work) :
     Span domain v (receipt v m next) offset i xs := by
   have clear := span.clear
   unfold SourceOp.MeterClear at clear
