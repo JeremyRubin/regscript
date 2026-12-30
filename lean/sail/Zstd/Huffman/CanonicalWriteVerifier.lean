@@ -8,7 +8,7 @@ open Verifier ZstdOp
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem zstd_huffman_canonical_write : Block.Canonical.WriteCode code 7376 := by
+theorem zstd_huffman_canonical_write : Block.Canonical.WriteCode code 7224 := by
   intro op r
   rfl
 

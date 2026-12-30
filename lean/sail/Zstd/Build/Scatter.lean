@@ -21,12 +21,12 @@ private theorem positive_cons (f : Int) (fs : List Int) (symbol : Nat) :
 
 private theorem ScatterState.symbols (reg : ScatterState w t log high symbol)
     (h : Frame domain w log freq) (limit : high ≤ 2^log)
-    (hit : Link.AtPC text domain s fuel (9747+39) t m) (data : Frequencies w m freq)
+    (hit : Link.AtPC text domain s fuel (9595+39) t m) (data : Frequencies w m freq)
     (fs : List Int) (live : 0 < fs.length) (len : symbol+fs.length = freq.length)
     (read : ∀ i, fs[i]? = freq[symbol + i]?)
     (order : ScatterOrder log high (t 17) (positive fs symbol).length cap slots) :
     ∃ k u, k ≤ 8*fs.length + 5*(positive fs symbol).length + 3*cap ∧
-      Link.AtPC text domain s (fuel+k) (9747+53) u
+      Link.AtPC text domain s (fuel+k) (9595+53) u
         (place w (slots.zip (positive fs symbol)) m) ∧ Fixed w u log := by
   induction fs generalizing symbol t m fuel cap slots with
   | nil => simp at live
@@ -81,9 +81,9 @@ private theorem initialOrder (h : Frame domain w log freq) :
 
 theorem scatterBound (h : Frame domain w log freq) (data : Frequencies w m freq)
     (fixed : Fixed w t log) (high : t 15 = (positive freq).length)
-    (hit : Link.AtPC text domain s fuel (9747+29) t m) :
+    (hit : Link.AtPC text domain s fuel (9595+29) t m) :
     ∃ k u, k ≤ 8 + 8*freq.length + 5*(positive freq).length + 3*2^log ∧
-      Link.AtPC text domain s (fuel+k) (9747+53) u (place w (edits log freq) m) ∧
+      Link.AtPC text domain s (fuel+k) (9595+53) u (place w (edits log freq) m) ∧
       Fixed w u log := by
   have := h.valid.total
   obtain ⟨start, pos⟩ := ScatterState.initial h fixed high
@@ -100,8 +100,8 @@ theorem scatterBound (h : Frame domain w log freq) (data : Frequencies w m freq)
 
 theorem scatter (h : Frame domain w log freq) (data : Frequencies w m freq)
     (fixed : Fixed w t log) (high : t 15 = (positive freq).length)
-    (hit : Link.AtPC text domain s fuel (9747+29) t m) :
-    ∃ k u, Link.AtPC text domain s (fuel+k) (9747+53) u (place w (edits log freq) m) ∧
+    (hit : Link.AtPC text domain s fuel (9595+29) t m) :
+    ∃ k u, Link.AtPC text domain s (fuel+k) (9595+53) u (place w (edits log freq) m) ∧
       Fixed w u log := by
   obtain ⟨k,u,_,done⟩ := scatterBound h data fixed high hit
   exact ⟨k,u,done⟩

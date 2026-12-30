@@ -9,7 +9,7 @@ open Verifier
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem bank_age_word : BankOp.Age.WordCode code 2675 2484 := by
+theorem bank_age_word : BankOp.Age.WordCode code 2523 2332 := by
   refine ⟨?_, rfl, fun _ => rfl, ?_, fun _ => rfl, fun _ => rfl⟩
   all_goals as_aux_lemma => exact fun _ _ => rfl
 

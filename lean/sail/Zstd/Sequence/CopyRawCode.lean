@@ -26,8 +26,8 @@ structure CopyRawCode (code : List Insn) (start : Nat) : Prop where
     .read 8 (op.plus (w 2) 8) fun len =>
       let ptr := op.plus (w 19) len
       .write 8 (op.plus (w 2) 96) ptr <|
-        .tail (address (start+1365)) (put (put w 10 len) 10 ptr)
-  finish : ∀ op w, runSegment code op 3 (start+1365) w =
+        .tail (address (start+1164)) (put (put w 10 len) 10 ptr)
+  finish : ∀ op w, runSegment code op 3 (start+1164) w =
     let left := op.subWord (w 24) (w 22)
     .write 4 (op.plus (w 2) 108) (op.low left) <|
     .read 8 (op.plus (w 2) 24) fun dst =>

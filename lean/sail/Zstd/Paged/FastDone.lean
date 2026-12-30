@@ -22,13 +22,13 @@ def Answer (domain : Nat → Prop) (o : Output) (w : Registers) (m initial : RAM
     (pos lit len dist : Nat) (input : Zstd.Bytes) (back : Cpu) (events : List Delivery) :=
   let a := matched o m (w 2) pos lit len dist
   let final := o.after a pos (lit+len)
-  ∃ v output, Block.CopyMatch.Held w v ∧ Resume domain back (7376+954) v final ∧
+  ∃ v output, Block.CopyMatch.Held w v ∧ Resume domain back (7224+954) v final ∧
     Zstd.wireCopy (some o.slot) input dist len = some output ∧ output.size = pos+(lit+len) ∧
     o.History final initial (Zstd.memory output) output.size ∧
     o.stream (Zstd.memory input) pos ++ events = o.stream (Zstd.memory output) output.size
 
 theorem ReadyMatch.finish (h : ReadyMatch domain o w m initial pos lit len dist input)
-    (hit : Link.AtPC text domain s fuel (7376+1368) w m) :
+    (hit : Link.AtPC text domain s fuel (7224+1368) w m) :
     ThroughPages domain o.visit o.arg (Answer domain o w m initial pos lit len dist input) s := by
   have copied := Block.zstdCopyMatch hit h.copy (by rw [h.literals,h.count])
   apply ThroughPages.memory copied
@@ -44,7 +44,7 @@ theorem ReadyMatch.finish (h : ReadyMatch domain o w m initial pos lit len dist 
     (Zstd.memory input) (pos+lit) dist len) (by rw [← Nat.add_assoc]; exact buf)
   refine ⟨v,output,?_,resume,answer,total,?_,?_⟩
   · intro i ne quiet free
-    exact (keep i ne quiet).trans ((show put t 1 (address (7376+954)) i = t i from
+    exact (keep i ne quiet).trans ((show put t 1 (address (7224+954)) i = t i from
       if_neg ne).trans (hold i ne quiet free))
   · rw [total]
     exact final.congr fun i hi => same i (by omega)

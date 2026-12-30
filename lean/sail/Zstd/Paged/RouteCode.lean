@@ -42,12 +42,12 @@ structure Code (code : List Insn) (start : Nat) : Prop where
     if w 22 = 0 then .tail (address (start+1203)) w else .tail (address (start+1196)) w
   literals : ∀ op w, runSegment code op 4 (start+1196) w =
     .tail (address (start+1200)) (litArgs op w)
-  emit : Replay.callTarget code (start+1200) = some (address 8862)
+  emit : Replay.callTarget code (start+1200) = some (address 8710)
   afterLiterals : ∀ op w, runSegment code op 1 (start+1202) w =
     if w 10 = 0 then .tail (address (start+502)) w else .tail (address (start+1203)) w
   copy : ∀ op w, runSegment code op 3 (start+1203) w =
     .tail (address (start+1206)) (matchArgs op w)
-  paged : Replay.callTarget code (start+1206) = some (address 9331)
+  paged : Replay.callTarget code (start+1206) = some (address 9179)
   afterMatch : ∀ op w, runSegment code op 1 (start+1208) w =
     if w 10 ≠ 0 then .tail (address (start+954)) w else .tail (address (start+1209)) w
   failure : ∀ op w, runSegment code op 1 (start+1209) w = .tail (address (start+502)) w

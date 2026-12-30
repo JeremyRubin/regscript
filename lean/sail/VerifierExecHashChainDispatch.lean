@@ -13,7 +13,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem hash_chain_dispatch : HashOp.ChainDispatch code 6275 6743 := by
+theorem hash_chain_dispatch : HashOp.ChainDispatch code 6123 6591 := by
   exact ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, rfl⟩
 
 end

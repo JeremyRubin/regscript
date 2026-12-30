@@ -28,7 +28,7 @@ def DirectRequest (domain : Nat → Prop) (v : Registers) (m : RAM) (literals : 
     Block.TablesReady u (frameRAM v a) (v 10) r z q.tables q.input ∧
     Block.StartInput domain u r z ∧ Block.startExit u z = 825 ∧ q.Bounds ∧
     Block.ExtraReady u b (v 10) (v 14-literals) literals q off x y mb lb ∧
-    Link.AtPC text domain s n (if q.count = 1 then 7376+1144 else 7376+1062) b
+    Link.AtPC text domain s n (if q.count = 1 then 7224+1144 else 7224+1062) b
       (Block.loopRAM u r z q)
 
 open Classical in

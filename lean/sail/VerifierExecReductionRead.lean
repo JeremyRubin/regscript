@@ -9,7 +9,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem reduction_read : BaseOp.ReductionRead code 4089 2472 3519 := by
+theorem reduction_read : BaseOp.ReductionRead code 3937 2320 3367 := by
   exact ⟨fun _ => rfl, ⟨fun _ _ => rfl, by decide +kernel⟩, fun _ => rfl,
     ⟨fun _ _ => rfl, by decide +kernel⟩, fun _ => rfl, fun _ _ => rfl,
     fun _ _ => rfl, fun _ _ => rfl, by decide +kernel, by decide, fun _ => rfl,
@@ -18,7 +18,7 @@ theorem reduction_read : BaseOp.ReductionRead code 4089 2472 3519 := by
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem reduction_table {domain : Nat → Prop} {m : RAM}
-    (rom : Link.Rodata domain dataAddress rodata m) : BaseOp.ReductionTable domain m 4089 :=
+    (rom : Link.Rodata domain dataAddress rodata m) : BaseOp.ReductionTable domain m 3937 :=
   BaseOp.ReductionTable.ofData rom (by decide +kernel) (by decide +kernel)
 
 run_cmd auditExecution (allowPlatform := true)

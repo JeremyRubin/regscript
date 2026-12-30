@@ -19,13 +19,13 @@ open Verifier WalkBatch.Preflight
 
 structure ReplayCode : Prop where
   control : ControlCode text rodata dataAddress routineScanSite walkStart batchId
-    5109 2454 batchId.reader
+    4957 2302 batchId.reader
   branch : BranchCode text rodata dataAddress walkStart batchId.reader
-  verify : VerifyBlocks text rodata dataAddress 5109
-  move : MoveCode text walkStart 2472 5109
-  linked : PolicyOp.Move.Linked text rodata 5109 3688 3519 3244 3256
-  access : SourceOp.AccessCode code 3519
-  packed : PackedCode text walkStart 2472 5109 3861 4813 2675
+  verify : VerifyBlocks text rodata dataAddress 4957
+  move : MoveCode text walkStart 2320 4957
+  linked : PolicyOp.Move.Linked text rodata 4957 3536 3367 3092 3104
+  access : SourceOp.AccessCode code 3367
+  packed : PackedCode text walkStart 2320 4957 3709 4661 2523
   guard : Batch.Guard code batchId
   invoke : Batch.Invoke text batchId
   execute : Batch.Execute code batchId
@@ -33,12 +33,12 @@ structure ReplayCode : Prop where
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem verifier_replay : ReplayCode := by
-  have access : SourceOp.AccessCode code 3519 := ⟨source_registers, source_banks, source_slots⟩
+  have access : SourceOp.AccessCode code 3367 := ⟨source_registers, source_banks, source_slots⟩
   exact {
     control := ⟨walk_headers, walk_scan.toLayout, exec_effect, policy_reserve_code,
       exec_driver, exec_finish, walk_repeat, walk_continuations⟩
-    branch := ⟨rfl, source_data, 2541, 3519, exec_if, access⟩
-    verify := ⟨rfl, source_data, 3688, 3519, ⟨policy_verify_code, operand_code, policy_verify_target⟩,
+    branch := ⟨rfl, source_data, 2389, 3367, exec_if, access⟩
+    verify := ⟨rfl, source_data, 3536, 3367, ⟨policy_verify_code, operand_code, policy_verify_target⟩,
       source_code, access⟩
     move := exec_move
     linked := policy_move_linked

@@ -20,7 +20,7 @@ def LiteralChanges (stack dst n : Nat) (m a : RAM) :=
   ∀ i, (i < stack+24 ∨ stack+40 ≤ i) → (i < stack+108 ∨ stack+188 ≤ i) →
     (i < dst ∨ dst+n ≤ i) → a i = m i
 
-theorem iterLiterals (run : IterRuns) (hit : Link.AtPC text domain s fuel (7376+1214) w m)
+theorem iterLiterals (run : IterRuns) (hit : Link.AtPC text domain s fuel (7224+1214) w m)
     (h : CopyDispatchInput domain w m base pos n)
     (q : Queue domain m (w 2+96) (w 18) work lo hi tree idx width ss)
     (out : Targets domain (w 2+96) (w 18) work lo hi (base+pos) n)
@@ -28,10 +28,10 @@ theorem iterLiterals (run : IterRuns) (hit : Link.AtPC text domain s fuel (7376+
     ∃ k t a, IterHeld w t ∧ LiteralChanges (w 2) (base+pos) n m a ∧
       readLE a 8 (w 2+32) = n * 2^32 ∧
       match copy .empty n ss with
-      | none => Link.AtPC text domain s k (7376+502) t a
+      | none => Link.AtPC text domain s k (7224+502) t a
       | some (bytes,rest) => t 12 = base+pos ∧ Appended .empty bytes a (base+pos) n ∧
           (∃ j, Queue domain a (w 2+96) (w 18) work lo hi tree j width rest) ∧
-          Link.AtPC text domain s k (7376+1368) t a := by
+          Link.AtPC text domain s k (7224+1368) t a := by
   by_cases zero : n = 0
   · subst n
     obtain ⟨t,_,dst,keep,go⟩ := zstdDispatchZero hit h

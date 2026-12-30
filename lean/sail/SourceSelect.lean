@@ -70,7 +70,7 @@ theorem Code.first (code : Code (loadLinked text 0) source) (image : Link.Image 
 theorem Code.small (code : Code (loadLinked text 0) source) (image : Link.Image text)
     (hit : Selected text domain s v m sel (source+25)) (abi : Args v pc sel)
     (lo : 16 ≤ sel.toNat) (hi : sel.toNat < 32) :
-    Back text domain s v pc 1 (output v (0x19c44+(sel.toNat-16)) 1 m) := by
+    Back text domain s v pc 1 (output v (0x199e4+(sel.toNat-16)) 1 m) := by
   obtain ⟨_, w, f, entry⟩ := hit
   have saved : Preserved v (literalRegs rv w) := by
     unfold literalRegs
@@ -79,10 +79,10 @@ theorem Code.small (code : Code (loadLinked text 0) source) (image : Link.Image 
   refine code.oneByte image (entry.then_tail image (by decide) (code.literal rv w))
     abi saved f.dest ?_ rfl
   have pointer (op : Alu) : literalRegs op w 11 =
-      op.plus (op.plus (op.plus 0x1a000 (2^64-956)) (w 11)) (2^64-16) := rfl
-  rw [pointer, f.selector, show rv.plus 0x1a000 (2^64-956) = 0x19c44 from rfl]
+      op.plus (op.plus (op.plus 0x1a000 (2^64-1564)) (w 11)) (2^64-16) := rfl
+  rw [pointer, f.selector, show rv.plus 0x1a000 (2^64-1564) = 0x199e4 from rfl]
   exact (show ∀ i : Fin 32, 16 ≤ i.val →
-    rv.plus (rv.plus 0x19c44 i.val) (2^64-16) = 0x19c44+(i.val-16)
+    rv.plus (rv.plus 0x199e4 i.val) (2^64-16) = 0x199e4+(i.val-16)
       by decide +kernel) ⟨_,hi⟩ lo
 
 end

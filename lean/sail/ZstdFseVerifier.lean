@@ -9,7 +9,7 @@ open Verifier ZstdOp
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem zstd_read_fse : Fse.Code code 9554 := by
+theorem zstd_read_fse : Fse.Code code 9402 := by
   constructor <;> intro op w <;> rfl
 
 run_cmd auditExecution (allowPlatform := true)

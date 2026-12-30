@@ -21,11 +21,11 @@ variable {domain : Nat → Prop} {s : Cpu} {v w caller : Registers} {m : RAM}
   {file : Register → Bytes} {banks : List ReleaseMachine.Bank}
 
 theorem Instruction.sizeCall
-    (step : Instruction text domain s v w caller pc m site start owner program count 0x19a00 bytes
+    (step : Instruction text domain s v w caller pc m site start owner program count 0x197a0 bytes
       work calls cur fs b (11::sel::bs))
-    (code : ControlCode text bytes 0x19a00 site start l policy take reader)
+    (code : ControlCode text bytes 0x197a0 site start l policy take reader)
     (dispatch : MoveCode text start byte policy)
-    (linked : PolicyOp.Size.Linked text bytes 0x19a00 policy operand source word)
+    (linked : PolicyOp.Size.Linked text bytes 0x197a0 policy operand source word)
     (move : PolicyOp.Move.Linked text bytes policy operand source writer cell)
     (access : SourceOp.AccessCode (loadLinked text 0) source)
     (entry : DequeCaller domain v caller pc)
@@ -38,7 +38,7 @@ theorem Instruction.sizeCall
     | none => FailedRange text domain s v caller pc m site owner
     | some n =>
       ∃ a z t, ReadStep v a m ∧
-        ExecutionState domain v a (caller 11) program count 0x19a00 bytes
+        ExecutionState domain v a (caller 11) program count 0x197a0 bytes
           work calls ((cur.afterId program).afterId program) fs ∧
         WalkCaller domain v w t caller pc z site owner ∧
         PackedCall domain w t (site+214) (start+357) b 11 z ∧ WalkSpills v a z ∧
@@ -95,7 +95,7 @@ theorem Instruction.sizeCall
       changed.spills, result⟩
     have := space.room
     have := space.wire
-    have clear : PolicySpace domain v (caller 11) program.length 0x19a00 bytes.length :=
+    have clear : PolicySpace domain v (caller 11) program.length 0x197a0 bytes.length :=
       ⟨by omega, fun i lo hi => space.mapped i (by omega) (by omega), by omega, by omega⟩
     apply changed.executed entry clear state
     have cursor := state.driver.unread

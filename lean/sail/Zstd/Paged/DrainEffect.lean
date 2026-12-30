@@ -36,7 +36,7 @@ def Runs :=
     o.History m initial (Zstd.memory old) old.size →
     old.size+p.count ≤ o.size →
     (∀ i, w i < 2^64) → w 2 = sp → w 1 = address pc → w 11 = o.ptr →
-    w 12 = sp+96 → w 13 = p.count → Link.AtPC text domain s k 8862 w m →
+    w 12 = sp+96 → w 13 = p.count → Link.AtPC text domain s k 8710 w m →
     ThroughPages domain o.visit o.arg (Effect domain o w m initial p old pc) s
 
 end

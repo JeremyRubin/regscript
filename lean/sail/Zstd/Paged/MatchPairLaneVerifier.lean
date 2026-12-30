@@ -10,12 +10,12 @@ noncomputable section
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem pairStart : ∀ (l : Lane) op w, runSegment code op 4 (9331+l.pc) w =
-    .tail (address (9331+l.pc+4)) (l.args op w) := by
+theorem pairStart : ∀ (l : Lane) op w, runSegment code op 4 (9179+l.pc) w =
+    .tail (address (9179+l.pc+4)) (l.args op w) := by
   intro l; cases l <;> exact fun _ _ => rfl
 
-theorem pairNext : ∀ (l : Lane) op w, runSegment code op l.steps (9331+l.pc+6) w =
-    .tail (address (9331+189)) (l.after op w) := by
+theorem pairNext : ∀ (l : Lane) op w, runSegment code op l.steps (9179+l.pc+6) w =
+    .tail (address (9179+189)) (l.after op w) := by
   intro l; cases l <;> exact fun _ _ => rfl
 
 end

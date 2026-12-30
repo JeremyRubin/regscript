@@ -29,7 +29,7 @@ private theorem freshValues (op : Alu) (w : Registers) :
   simp only [put,free,↓reduceIte]
 
 theorem RecentAt.fresh (h : RecentAt domain m frame first second third)
-    (hit : Link.AtPC text domain s fuel (7376+1162) w m) (ptr : w 18 = frame)
+    (hit : Link.AtPC text domain s fuel (7224+1162) w m) (ptr : w 18 = frame)
     (new : 3 < w 23) (small : w 23 < 2^31) (time : fuel+8 ≤ limit) :
     ResolveResult domain s limit frame w m (w 23-3,first,second) := by
   have := h.fits
@@ -43,7 +43,7 @@ theorem RecentAt.fresh (h : RecentAt domain m frame first second third)
 
 theorem RecentAt.keep (h : RecentAt domain m frame first second third)
     (slot : RecentSlot domain m (w 2) frame)
-    (hit : Link.AtPC text domain s fuel (7376+1159) w m) (time : fuel+3 ≤ limit) :
+    (hit : Link.AtPC text domain s fuel (7224+1159) w m) (time : fuel+3 ≤ limit) :
     ResolveResult domain s limit frame w m (first,second,third) := by
   have := h.fits
   have := slot.fits
@@ -70,14 +70,14 @@ private theorem minusValues (op : Alu) (w : Registers) (frame first : Nat) :
 
 theorem RecentAt.minus (h : RecentAt domain m frame first second third)
     (slot : RecentSlot domain m (w 2) frame)
-    (hit : Link.AtPC text domain s fuel (7376+1165) w m) (ptr : w 18 = frame)
+    (hit : Link.AtPC text domain s fuel (7224+1165) w m) (ptr : w 18 = frame)
     (positive : 0 < first) (time : fuel+10 ≤ limit) :
     ResolveResult domain s limit frame w m (first-1,first,second) := by
   have := h.fits
   have := h.low
   have := slot.fits
   let r := resolveMinus rv w (frame+24) first
-  have done : Link.AtPC text domain s (fuel+5) (7376+1177) r m := by
+  have done : Link.AtPC text domain s (fuel+5) (7224+1177) r m := by
     apply hit.then_segment verifier_image (by decide)
     rw [resolveLinked.minus,show rv.plus (w 2) 16 = w 2+16 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load slot.slot slot.ptr ?_
@@ -92,7 +92,7 @@ theorem RecentAt.minus (h : RecentAt domain m frame first second third)
 
 theorem RecentAt.pick (h : RecentAt domain m frame first second third)
     (slot : RecentSlot domain m (w 2) frame)
-    (hit : Link.AtPC text domain s fuel (7376+1170) w m) (ptr : w 18 = frame)
+    (hit : Link.AtPC text domain s fuel (7224+1170) w m) (ptr : w 18 = frame)
     (index : w 11 = 1 ∨ w 11 = 2) (time : fuel+12 ≤ limit) :
     ResolveResult domain s limit frame w m
       ((if w 11 = 1 then second else third),first,if w 11 = 1 then third else second) := by
@@ -110,7 +110,7 @@ theorem RecentAt.pick (h : RecentAt domain m frame first second third)
     change rv.plus (w 18) 0 = _
     rw [ptr]
     exact Nat.mod_eq_of_lt (by omega)
-  have done : Link.AtPC text domain s (fuel+7) (if w 11 = 1 then 7376+1179 else 7376+1177) r m := by
+  have done : Link.AtPC text domain s (fuel+7) (if w 11 = 1 then 7224+1179 else 7224+1177) r m := by
     apply hit.then_segment verifier_image (by decide)
     rw [resolveLinked.pick,show rv.plus (w 2) 16 = w 2+16 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load slot.slot slot.ptr ?_

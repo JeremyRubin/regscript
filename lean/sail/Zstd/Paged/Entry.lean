@@ -4,7 +4,7 @@ import Zstd.Paged.EntryVerifier
 import Zstd.Paged.EntryPlanVerifier
 
 /-! The public P2 wrappers either return false or enter the common
-    decoder at word 7132. Its return value and all of its RAM changes
+    decoder at word 6980. Its return value and all of its RAM changes
     survive the wrapper epilogue. -/
 namespace RegScript.RV64.SailProof.ZstdOp.Paged
 

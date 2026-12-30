@@ -17,7 +17,7 @@ variable {domain : Nat → Prop} {s : Cpu} {v w u t : Registers} {m a : RAM} {pc
 
 theorem DirectFirst.predefined (ctx : DirectFirst domain v m w u t a)
     (h : DirectEntry domain v) (pc : Nat)
-    (hit : Link.AtPC text domain s 240 9240 t (Block.tableRAM u (frameRAM v a)))
+    (hit : Link.AtPC text domain s 240 9088 t (Block.tableRAM u (frameRAM v a)))
     (mode : Block.modeByte u (frameRAM v a)/64 = 0) :
     ∃ table, Zstd.wireBuildFse 6 Zstd.Wire.llDefault = some table ∧
       DirectFseResult domain v m pc (some (table,Block.llInput u (frameRAM v a))) s := by
@@ -48,7 +48,7 @@ theorem DirectFirst.predefined (ctx : DirectFirst domain v m w u t a)
 
 theorem DirectFirst.repeatMode (ctx : DirectFirst domain v m w u t a)
     (h : DirectEntry domain v) (link : v 1 = address pc)
-    (hit : Link.AtPC text domain s 240 9240 t (Block.tableRAM u (frameRAM v a)))
+    (hit : Link.AtPC text domain s 240 9088 t (Block.tableRAM u (frameRAM v a)))
     (mode : Block.modeByte u (frameRAM v a)/64 = 3) :
     DirectFailure domain v pc s := by
   have bad := Block.directReuse h ctx.call ctx.input hit ctx.first mode

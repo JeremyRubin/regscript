@@ -81,7 +81,7 @@ theorem resume
         ⟨h.spills ctx keep,flags.1,flags.2.1,bounds,size,by omega,positive,budgets.1,budgets.2,
           ⟨slots,same.offsets ctx recent,pending.count,same.rom ctx ls.region.below ls.region.rom⟩,
           flag,pending,same.history ctx ls.area tape history⟩
-      rw [← show Loop.dest stream.count = 7376+958 from if_neg (by omega)] at path
+      rw [← show Loop.dest stream.count = 7224+958 from if_neg (by omega)] at path
       have route : Route.Runs := Route.execute (Emit.Inline.traverse Emit.Inline.part)
       apply (Loop.run route Drain.run ls mem regs path).map
       intro back ds result

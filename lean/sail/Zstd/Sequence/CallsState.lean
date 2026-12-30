@@ -50,7 +50,7 @@ private theorem shared (h : Input domain u) (fixed : Fixed u v) (frame : v 18 = 
   exact ⟨Nat.mod_eq_of_lt (h.fits 10),Nat.mod_eq_of_lt (by omega)⟩
 
 theorem NextCall.offset {n : Nat} (h : Input domain u)
-    (first : Sequences.TableCall u t m mp n count mode 7376)
+    (first : Sequences.TableCall u t m mp n count mode 7224)
     (same : Preserved t v) (bound : readLE m 8 (u 10)+2048 < 2^64) :
     NextCall u (put (offsetArgs rv v b) 1 (address ret)) (readLE m 8 (u 10))
       mp count (u 14-n) 1 (b/16%4) ret := by
@@ -81,7 +81,7 @@ theorem NextCall.offset {n : Nat} (h : Input domain u)
     offsets,(same 26 rfl).trans first.count,(same 27 rfl).trans first.room⟩
 
 theorem NextCall.matchLength (h : Input domain u)
-    (prev : NextCall u t work mp count room 1 mode (7376+177))
+    (prev : NextCall u t work mp count room 1 mode (7224+177))
     (same : Preserved t v) (bound : work+3072 < 2^64) :
     NextCall u (put (matchArgs rv v b) 1 (address ret)) work mp count room 2 (b/4%4) ret := by
   have fixed := prev.toFixed.keep same

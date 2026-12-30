@@ -14,7 +14,7 @@ set_option maxHeartbeats 1200000
 open Verifier
 
 set_option maxRecDepth 65536 in
-theorem exec_if : WalkBatch.Conditional.Execution text walkStart baseSite.byte 2541 3519 :=
+theorem exec_if : WalkBatch.Conditional.Execution text walkStart baseSite.byte 2389 3367 :=
   ⟨walk_if, if_truth, source_code⟩
 
 end

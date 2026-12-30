@@ -40,7 +40,7 @@ structure CopyDispatchCode (code : List Insn) (start : Nat) : Prop where
       .tail (address (start+1232)) (copyFill op w src byte size dst)
   memset : Replay.callTarget code (start+1232) = some (address 49153)
   resume : ∀ op w, runSegment code op 1 (start+1234) w =
-    .tail (address (start+1365)) w
+    .tail (address (start+1164)) w
   raw : ∀ op w, runSegment code op 3 (start+1235) w =
     .read 8 (op.plus (w 2) 96) fun src =>
       let t := put (put w 19 src) 10 (op.plus 0 1)

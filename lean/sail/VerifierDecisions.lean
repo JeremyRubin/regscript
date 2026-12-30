@@ -25,11 +25,11 @@ private theorem result_load {t : Trace} {dest a value : Nat} {after : Registers}
 
 theorem timelock_success {header : Nat} (marker : header = 0x5a ∨ header = 0x5b)
     (byte : v 14 = header) (low : v 8 = header % 16)
-    (entry : Ready s v (ptr (walkHeader+127))) (ram : Covers s m domain) :
-    ∃ t, t 10 = 2 ∧ Link.AtPC text domain s 10 (walkHeader+391) t m := by
+    (entry : Ready s v (ptr (walkStep+165))) (ram : Covers s m domain) :
+    ∃ t, t 10 = 2 ∧ Link.AtPC text domain s 10 (walkStep+440) t m := by
   obtain ⟨t, path, result⟩ := timelock_markers v header marker byte low
   refine ⟨t, result, verifier_image.segment (by decide) entry ram ?_⟩
-  change Link.Reaches domain (runSegment code rv 10 (walkHeader+127) v) m _
+  change Link.Reaches domain (runSegment code rv 10 (walkStep+165) v) m _
   rw [path]
   exact ⟨trivial, rfl⟩
 

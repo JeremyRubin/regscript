@@ -7,9 +7,9 @@ namespace RegScript.RV64.SailProof.ZstdOp.Block
 open Verifier
 
 theorem zstdCodedHeader {domain : Nat → Prop} {s : Cpu} {w : Registers} {m : RAM} {fuel : Nat}
-    (hit : Link.AtPC text domain s fuel 7376 w m) (h : Input domain w)
+    (hit : Link.AtPC text domain s fuel 7224 w m) (h : Input domain w)
     (coded : 1 < kind (byte w m)) (enough : codedWidth (byte w m) ≤ w 12) :
-    ∃ t, CodedHeader w t m ∧ Link.AtPC text domain s (fuel+45) (7376+60) t (tagMem w m) :=
+    ∃ t, CodedHeader w t m ∧ Link.AtPC text domain s (fuel+45) (7224+60) t (tagMem w m) :=
   zstd_coded_header.run zstd_block_entry verifier_image hit h coded enough
 
 run_cmd auditExecution (allowPlatform := true)

@@ -9,7 +9,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem segment_single : SegmentOp.SingleCode code 3712 3519 := by
+theorem segment_single : SegmentOp.SingleCode code 3560 3367 := by
   exact ⟨fun _ => rfl, fun _ _ => rfl, rfl, fun _ => rfl, fun _ _ => rfl, fun _ _ => rfl⟩
 
 run_cmd auditExecution (allowPlatform := true)

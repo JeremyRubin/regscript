@@ -24,7 +24,7 @@ variable {domain : Nat → Prop} {v caller : Registers} {text bytes : List Nat}
 theorem SourceExecution.flow {svc : Option Link.Services} {extra : Nat → Prop}
     (entry : DequeCaller domain v caller pc)
     (arena : ArenaSpace domain v workspace slots width)
-    (apart : WorkspaceSeparation workspace slots width (caller 11) program.length 0x19a00 bytes.length)
+    (apart : WorkspaceSeparation workspace slots width (caller 11) program.length 0x197a0 bytes.length)
     (decision : preflightDecision program work = .inr dir)
     (parsed : ReleaseDirectory.parse program = some (dir,fee))
     (enough : fee ≤ work.remaining.toNat)
@@ -34,14 +34,14 @@ theorem SourceExecution.flow {svc : Option Link.Services} {extra : Nat → Prop}
     (remaining : length = pos + stream.length)
     (model : MeteredEffects ((services {host with program}).located dir))
     (effect : CopyEffects ((services {host with program}).located dir))
-    (code : ControlCode text bytes 0x19a00 site start l policy take reader)
-    (linked : BranchCode text bytes 0x19a00 start reader)
-    (blocks : VerifyBlocks text bytes 0x19a00 policy)
+    (code : ControlCode text bytes 0x197a0 site start l policy take reader)
+    (linked : BranchCode text bytes 0x197a0 start reader)
+    (blocks : VerifyBlocks text bytes 0x197a0 policy)
     (move : MoveCode text start byte policy)
     (literal : PolicyOp.Move.Linked text bytes policy operand source writer cell)
     (access : SourceOp.AccessCode (loadLinked text 0) source)
     (space : MoveSpace domain v (caller 11) program.length bytes.length workspace width) :
-    SourceExecution svc extra text domain v caller pc site start program dir 0x19a00 bytes
+    SourceExecution svc extra text domain v caller pc site start program dir 0x197a0 bytes
       (bodyCost work fee) (readLE initial 4 (v 10+24)).toUInt32 workspace slots width length pos initial
       work (ReleaseInterpreter.runWithEffects services ReleaseControl.frame host program stream
         work.remaining.toNat) := by

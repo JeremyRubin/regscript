@@ -10,25 +10,25 @@ open Verifier
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem bank_replace_fee : BankOp.EditFeeCode code 2675 (2675+50) 19 14 := by
+theorem bank_replace_fee : BankOp.EditFeeCode code 2523 (2523+50) 19 14 := by
   constructor <;> intro op w <;> rfl
 
-theorem bank_front_fee : BankOp.EditFeeCode code 2675 (2675+373) 10 12 := by
+theorem bank_front_fee : BankOp.EditFeeCode code 2523 (2523+373) 10 12 := by
   constructor <;> intro op w <;> rfl
 
-private theorem replaceCall : Replay.callTarget code (2675+65) = some (address 3379) := by
+private theorem replaceCall : Replay.callTarget code (2523+65) = some (address 3227) := by
   decide +kernel
 
-private theorem frontCall : Replay.callTarget code (2675+392) = some (address 3379) := by
+private theorem frontCall : Replay.callTarget code (2523+392) = some (address 3227) := by
   decide +kernel
 
-theorem bank_replace : BankOp.ReplaceCode code 2675 3379 := by
+theorem bank_replace : BankOp.ReplaceCode code 2523 3227 := by
   exact ⟨fun _ _ => rfl, replaceCall⟩
 
-theorem bank_front : BankOp.FrontCode code 2675 3379 := by
+theorem bank_front : BankOp.FrontCode code 2523 3227 := by
   exact ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, frontCall⟩
 
-theorem bank_edit_return : BankOp.EditReturnCode code 2675 := by
+theorem bank_edit_return : BankOp.EditReturnCode code 2523 := by
   constructor <;> intro op w <;> rfl
 
 run_cmd auditExecution (allowPlatform := true)

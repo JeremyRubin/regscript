@@ -16,13 +16,13 @@ set_option maxHeartbeats 400000
 variable {domain : Nat → Prop} {s : Cpu} {m a : RAM} {u v w : Registers}
   {src total tag fuel : Nat}
 
-theorem plainCode : PlainCode (loadLinked text 0) 8862 := zstd_paged_literal_plain
+theorem plainCode : PlainCode (loadLinked text 0) 8710 := zstd_paged_literal_plain
 
 def Done (domain : Nat → Prop) (u : Registers) (m : RAM) (src total tag : Nat) (s : Cpu) :=
-  ∃ k v, Restores u v ∧ Link.AtPC text domain s k (8862+206) v (plainRAM u m src total tag)
+  ∃ k v, Restores u v ∧ Link.AtPC text domain s k (8710+206) v (plainRAM u m src total tag)
 
 theorem drain (h : PlainInput domain u m src total tag) (same : Restores u v)
-    (hit : Link.AtPC text domain s fuel (8862+203) v (plainData u m src tag)) :
+    (hit : Link.AtPC text domain s fuel (8710+203) v (plainData u m src tag)) :
     Done domain u m src total tag s := by
   have := h.above
   have := h.small
@@ -43,7 +43,7 @@ theorem drain (h : PlainInput domain u m src total tag) (same : Restores u v)
   exact Link.Reaches.store rfl (Link.Reaches.tail _ _ _ _)
 
 theorem afterRaw (h : PlainInput domain u m src total 0) (same : Restores u v)
-    (size : v 10 = u 20) (hit : Link.AtPC text domain s fuel (8862+200) v
+    (size : v 10 = u 20) (hit : Link.AtPC text domain s fuel (8710+200) v
       (Link.moveBytes m (u 11+u 10) src (u 20))) :
     Done domain u m src total 0 s := by
   have := h.above
@@ -64,7 +64,7 @@ theorem afterRaw (h : PlainInput domain u m src total 0) (same : Restores u v)
 
 theorem rawOne (h : PlainInput domain u m src total 0) (same : Preserved u v)
     (dst : v 10 = u 11+u 10) (source : v 11 = src) (one : u 20 = 1)
-    (hit : Link.AtPC text domain s fuel (8862+88) v m) :
+    (hit : Link.AtPC text domain s fuel (8710+88) v m) :
     Done domain u m src total 0 s := by
   have := h.room
   have := (h.raw rfl).1
@@ -75,7 +75,7 @@ theorem rawOne (h : PlainInput domain u m src total 0) (same : Preserved u v)
     simp only [w,put,non,↓reduceIte,same i quiet]
   have data : Mapped domain 1 src := by rw [← one]; exact h.source
   have load : readLE m 1 src = (m src).toNat := by simp [readLE]
-  have ready : Link.AtPC text domain s (fuel+4) (8862+200) w
+  have ready : Link.AtPC text domain s (fuel+4) (8710+200) w
       (storeLE m 1 (u 11+u 10) (m src).toNat) := by
     apply hit.then_segment verifier_image (by decide)
     rw [plainCode.byte,source,show rv.plus src 0 = src from Nat.mod_eq_of_lt (by omega)]

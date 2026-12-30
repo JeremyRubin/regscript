@@ -18,9 +18,9 @@ open Verifier
 
 theorem zstdSequence {domain : Nat → Prop} {s : Cpu} {u v : Registers}
     {a : RAM} {input : ByteArray} {base n fuel : Nat}
-    (hit : Link.AtPC text domain s fuel (7376+130) v a)
+    (hit : Link.AtPC text domain s fuel (7224+130) v a)
     (h : Entry domain u v a input base n) :
-    Result text domain s 7376 8862 9240 u a input base n (header input n (u 14)) := by
+    Result text domain s 7224 8710 9088 u a input base n (header input n (u 14)) := by
   rw [header.eq h.within]
   have test := zstd_sequence_gate.check rv v
   rw [h.left] at test

@@ -29,7 +29,7 @@ theorem installed (h : Coded.Header u m t)
       newTree 0 width ss)
     (agree : wire u m prior = (drain .empty ss).map
       (fun lit => (lit,some newTree,bytes m (t 9) (t 18))))
-    (hit : Link.AtPC text domain s fuel (7376+130) j a) : Outcome domain u m work pc prior s := by
+    (hit : Link.AtPC text domain s fuel (7224+130) j a) : Outcome domain u m work pc prior s := by
   have := h.bounds
   have := bytes.size m (t 9) (t 18)
   have count : remaining ss = t 8 := queue.count.symm.trans done.count
@@ -50,7 +50,7 @@ def Setups :=
     Outcome domain u m work pc prior s
 
 theorem reuse (setup : Setups) (ctx : Compressed domain u m work)
-    (hit : Link.AtPC text domain s fuel 7376 u m) (link : u 1 = address pc)
+    (hit : Link.AtPC text domain s fuel 7224 u m) (link : u 1 = address pc)
     (prev : Coded.Previous domain u m work prior) (tag : kind (byte u m) = 3) :
     Outcome domain u m work pc prior s := by
   have run := Coded.priorTree ctx hit link tag prev

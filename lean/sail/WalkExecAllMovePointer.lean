@@ -19,7 +19,7 @@ variable {domain : Nat → Prop} {v t caller : Registers} {m : RAM} {s : Cpu} {t
 
 def DirectPointer (v : Registers) (workspace width p : Nat) (xs : Bytes) :=
   (workspace+3080 ≤ p ∧ p+xs.length ≤ workspace+3080+15*width) ∨
-  (p = v 10+64 ∧ xs.length = 1) ∨ (0x19c44 ≤ p ∧ p+xs.length ≤ 0x19d54) ∨
+  (p = v 10+64 ∧ xs.length = 1) ∨ (0x199e4 ≤ p ∧ p+xs.length ≤ 0x19af4) ∨
   (v 2+10590 ≤ p ∧ p+xs.length ≤ v 2+18390)
 
 private theorem immediatePointer
@@ -53,7 +53,7 @@ private theorem immediatePointer
     rw [if_pos zeros] at route
     have bound := RestrictedC.zeroLength_bound sel.toNat
     have span := common.zeroSpan image route abi input.constants
-    refine ⟨0x19c54, ?_, (input.constants.zeroSpan _ bound).stored ?_, ?_, .inr (.inr (.inl ?_))⟩
+    refine ⟨0x199f4, ?_, (input.constants.zeroSpan _ bound).stored ?_, ?_, .inr (.inr (.inl ?_))⟩
     · rwa [List.length_replicate]
     · rw [List.length_replicate]; omega
     · unfold MeterClear; rw [List.length_replicate]; omega

@@ -20,7 +20,7 @@ open Literal
 
 variable {initial bytes : RAM} {J : Input} {failed : Failure}
 
-theorem literalHistory (hit : Link.AtPC text domain s fuel 8862 w m)
+theorem literalHistory (hit : Link.AtPC text domain s fuel 8710 w m)
     (space : Region domain w o) (link : w 1 = address pc) (size : pos+w 13 ≤ o.size)
     (tape : w 2 ≤ o.start) (hist : o.History m initial bytes pos)
     (supply : Supply domain o w initial (o.stream bytes pos) J failed)

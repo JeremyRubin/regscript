@@ -11,7 +11,7 @@ open Verifier
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem policy_arith_result : PolicyOp.Arith.ResultCode code 5109 := by
+theorem policy_arith_result : PolicyOp.Arith.ResultCode code 4957 := by
   exact ⟨⟨fun _ => rfl, fun _ => rfl, fun _ => rfl⟩, fun _ _ => rfl, fun _ _ => rfl,
     fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl,
     fun _ _ => rfl⟩

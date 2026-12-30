@@ -8,7 +8,7 @@ open Verifier ZstdOp
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem zstd_sequence_look : Block.LookCode code 7376 := by
+theorem zstd_sequence_look : Block.LookCode code 7224 := by
   constructor <;> intro op u <;> rfl
 
 run_cmd auditExecution (allowPlatform := true)

@@ -8,10 +8,10 @@ open Verifier ZstdOp.Emit.Inline
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem zstd_inline_wide : WideCode code 7376 := by
+theorem zstd_inline_wide : WideCode code 7224 := by
   exact ⟨fun _ _ => rfl,fun _ _ => rfl⟩
 
-theorem zstd_inline_refill : RefillCode code 7376 := by
+theorem zstd_inline_refill : RefillCode code 7224 := by
   exact ⟨zstd_inline_wide,
     fun _ _ => rfl,
     fun _ _ => rfl,

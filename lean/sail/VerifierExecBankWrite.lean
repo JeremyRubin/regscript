@@ -7,7 +7,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem bank_write : BankOp.WriteCode code 2675 3244 := by
+theorem bank_write : BankOp.WriteCode code 2523 3092 := by
   exact ⟨by decide +kernel, fun _ => rfl⟩
 
 run_cmd auditExecution (allowPlatform := true)

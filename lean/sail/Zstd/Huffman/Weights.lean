@@ -55,7 +55,7 @@ private theorem initialState (kept : WeightKept w t m u a)
     init.table.trans (congrArg (· + 472) kept.stack),
     init.weights.trans (congrArg (· + 212) kept.stack),init.limit,init.step⟩,current.symm⟩
 
-theorem run (hit : Link.AtPC Verifier.text domain s fuel (7376+519) u a)
+theorem run (hit : Link.AtPC Verifier.text domain s fuel (7224+519) u a)
     (h : Input domain w) (kept : WeightKept w t m u a)
     (ready : WeightTable w t m a table input) (valid : Valid table)
     (marker : Zstd.startBits input = some left) (enough : 2*table.log ≤ left)

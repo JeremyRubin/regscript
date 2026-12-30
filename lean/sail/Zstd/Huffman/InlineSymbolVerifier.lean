@@ -8,7 +8,7 @@ open Verifier ZstdOp.Emit.Inline
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem zstd_inline_symbol : SymbolCode code 7376 := by
+theorem zstd_inline_symbol : SymbolCode code 7224 := by
   exact ⟨fun _ _ => rfl⟩
 
 run_cmd auditExecution (allowPlatform := true)

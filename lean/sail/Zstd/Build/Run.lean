@@ -19,7 +19,7 @@ variable {domain : Nat → Prop} {w : Registers} {log fuel pc : Nat} {freq : Lis
   {s : Cpu} {m : RAM}
 
 theorem Frame.run (h : Frame domain w log freq) (data : Frequencies w m freq)
-    (link : w 1 = address pc) (hit : Link.AtPC text domain s fuel 9747 w m) :
+    (link : w 1 = address pc) (hit : Link.AtPC text domain s fuel 9595 w m) :
     ∃ n u a table, Preserved w u ∧ Link.AtPC text domain s (fuel+n) pc u a ∧
       Outside w log m a ∧ Zstd.buildFse log freq = some table ∧ table.log = log ∧
       Entries w a table.entries ∧ table.entries.size = 2^log := by

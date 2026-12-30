@@ -14,14 +14,14 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem policy_verify_code : PolicyOp.VerifyCode code 5109 3688 := by
+theorem policy_verify_code : PolicyOp.VerifyCode code 4957 3536 := by
   constructor <;> intros <;> first | rfl | decide +kernel
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem policy_verify_target {domain : Nat → Prop} {m : RAM}
-    (rom : Link.Rodata domain 0x19a00 rodata m) :
-    PolicyOp.Target domain m 5109 19 140 := by
+    (rom : Link.Rodata domain 0x197a0 rodata m) :
+    PolicyOp.Target domain m 4957 19 140 := by
   exact PolicyOp.Target.ofData rom (by decide +kernel) (by decide +kernel) (by decide)
 
 end

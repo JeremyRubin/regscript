@@ -8,13 +8,13 @@ namespace RegScript.RV64.SailProof.ZstdOp.Block
 noncomputable section
 
 def extraLLAddress (op : Alu) (w : Registers) :=
-  op.plus (op.plus 0x1a000 (2^64-0x70)) (op.left (w 13) 2)
+  op.plus (op.plus 0x1a000 (2^64-0x2d0)) (op.left (w 13) 2)
 
 def extraAlign (op : Alu) (w : Registers) (room ll : Nat) :=
   let pad := op.subWord 0 (w 31)
   let v := put (put (put w 5 pad) 13 (op.left (w 13) 2)) 24 (op.signed 32 room)
   let v := put (put v 5 (op.mask pad 7)) 28 0x1a000
-  let v := put (put v 28 (op.plus 0x1a000 (2^64-0x70))) 28 (extraLLAddress op w)
+  let v := put (put v 28 (op.plus 0x1a000 (2^64-0x2d0))) 28 (extraLLAddress op w)
   put (put v 13 (op.left (w 11) (v 5 % 64))) 5 (op.signed 32 ll)
 
 def extraLiteral (op : Alu) (w : Registers) :=
@@ -26,11 +26,11 @@ def extraLiteral (op : Alu) (w : Registers) :=
   put v 22 (op.addWord (w 5) (v 29))
 
 def extraMLAddress (op : Alu) (w : Registers) :=
-  op.plus (op.plus 0x1a000 (2^64-0x17c)) (op.left (w 16) 2)
+  op.plus (op.plus 0x1a000 (2^64-0x3dc)) (op.left (w 16) 2)
 
 def extraLoadML (op : Alu) (w : Registers) (ml : Nat) :=
   let v := put (put w 16 (op.left (w 16) 2)) 5 0x1a000
-  let v := put (put v 5 (op.plus 0x1a000 (2^64-0x17c))) 16 (extraMLAddress op w)
+  let v := put (put v 5 (op.plus 0x1a000 (2^64-0x3dc))) 16 (extraMLAddress op w)
   put v 16 (op.signed 32 ml)
 
 def extraMatch (op : Alu) (w : Registers) :=

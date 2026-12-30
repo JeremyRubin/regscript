@@ -76,8 +76,8 @@ def ReadFault (t : Registers) (a : RAM) :=
   FieldShort t ∨ ∃ r, FieldReady t a r ∧ ValueInput r ∧ ValueShort r
 
 theorem LoopState.read (h : LoopState domain w m t a (t 13)) (live : 0 < t 19)
-    (hit : Link.AtPC text domain s fuel (9554+68) t a) :
-    ∃ n pc u, n ≤ 84 ∧ Link.AtPC text domain s (fuel+n) (9554+pc) u a ∧
+    (hit : Link.AtPC text domain s fuel (9402+68) t a) :
+    ∃ n pc u, n ≤ 84 ∧ Link.AtPC text domain s (fuel+n) (9402+pc) u a ∧
       (((pc = 20 ∨ pc = 21 ∧ u 11 = 0) ∧ Fixed w u ∧ ReadFault t a) ∨
         (pc = 152 ∧ LoopState domain w m u a (u 13) ∧ ∃ r, Frequency t a r u)) := by
   obtain ⟨j,r,bj,check⟩ := zstdFseField hit h.masks live h.small h.pos h.fits h.mapped h.cached h.bits

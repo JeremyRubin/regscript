@@ -9,10 +9,10 @@ open Verifier
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem product_left_number : ProductOp.NumberCode code 4813 .left := by
+theorem product_left_number : ProductOp.NumberCode code 4661 .left := by
   constructor <;> intros <;> rfl
 
-theorem product_right_number : ProductOp.NumberCode code 4813 .right := by
+theorem product_right_number : ProductOp.NumberCode code 4661 .right := by
   constructor <;> intros <;> rfl
 
 run_cmd auditExecution (allowPlatform := true)

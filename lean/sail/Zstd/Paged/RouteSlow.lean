@@ -22,7 +22,7 @@ variable {r u : Registers} {pages : List Delivery}
 
 theorem Input.slow (h : Input domain o w m initial work lo hi p old step)
     (slow : ¬Local old.size step.literals step.length step.distance)
-    (hit : Link.AtPC text domain s k (7376+1195) w m) :
+    (hit : Link.AtPC text domain s k (7224+1195) w m) :
     ThroughPages domain o.visit o.arg (Effect domain o w m initial work lo hi p old step) s := by
   have := h.area.state
   have := h.area.record
@@ -35,7 +35,7 @@ theorem Input.slow (h : Input domain o w m initial work lo hi p old step)
     exact ready.finish h slow start
   obtain ⟨t,keep,link,state,ptr,desc,count,go⟩ := start
   have stack := keep 2 (by decide) rfl
-  have req : Drain.Request domain o t m initial work lo hi p old (7376+1202) :=
+  have req : Drain.Request domain o t m initial work lo hi p old (7224+1202) :=
     ⟨by rw [stack,state]; exact h.area,by rw [stack,state]; exact h.stored,h.history,
       by rw [count]; exact h.fits,by rw [count]; have := h.size; omega,
       restoredFits go keep h.regs,link,ptr.trans h.ptr,by rw [desc,stack]⟩

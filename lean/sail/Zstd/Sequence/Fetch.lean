@@ -40,9 +40,9 @@ theorem LoopRegs.fetch (regs : LoopRegs u v work room q)
     (size : q.input.size ≤ 131072)
     (ll : q.tables.ll.entries[q.ll]? = some l) (off : q.tables.off.entries[q.off]? = some o)
     (ml : q.tables.ml.entries[q.ml]? = some d) (allowed : o.symbol ≤ 17)
-    (hit : Link.AtPC text domain s fuel (7376+958) v a) :
+    (hit : Link.AtPC text domain s fuel (7224+958) v a) :
     ∃ t, Fetched u v t work a q l o d ∧
-      Link.AtPC text domain s (fuel+8+refillSteps (nextBytes q)+10) (7376+1021) t a := by
+      Link.AtPC text domain s (fuel+8+refillSteps (nextBytes q)+10) (7224+1021) t a := by
   obtain ⟨e,b,found,sym,ptr,same,guarded⟩ := regs.offset region st bounds hit
   have eq := Option.some.inj (found.symm.trans off)
   subst e

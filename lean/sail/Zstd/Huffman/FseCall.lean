@@ -16,7 +16,7 @@ def weightFseRAM (t : Registers) (a : RAM) :=
 structure WeightFseCall (t r : Registers) (a : RAM) : Prop where
   kept : ∀ i, i ∉ [1,10,11,12,13,14,26] → r i = t i
   stack : r 2 = t 2
-  link : r 1 = address (7376+98)
+  link : r 1 = address (7224+98)
   input : r 10 = t 2+728
   table : r 11 = t 2+472
   log : r 12 = t 2+468
@@ -51,9 +51,9 @@ theorem weightFseRAM.outside (i : Nat) (spill : i < t 2+80 ∨ t 2+96 ≤ i)
   repeat rw [store_outside _ _ _ _ _ (by omega)]
 
 private theorem weightArgs (op : Alu) (t : Registers) :
-    let r := put (weightFseArgs op t) 1 (address (7376+98))
+    let r := put (weightFseArgs op t) 1 (address (7224+98))
     (∀ i, i ∉ [1,10,11,12,13,14,26] → r i = t i) ∧
-    r 1 = address (7376+98) ∧ r 10 = op.plus (t 2) 728 ∧
+    r 1 = address (7224+98) ∧ r 10 = op.plus (t 2) 728 ∧
     r 11 = op.plus (t 2) 472 ∧ r 12 = op.plus (t 2) 468 ∧
     r 13 = op.plus 0 6 ∧ r 14 = op.plus 0 12 ∧ r 26 = op.plus (t 13) 0 := by
   refine ⟨?_,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩
@@ -62,9 +62,9 @@ private theorem weightArgs (op : Alu) (t : Registers) :
   simp only [weightFseArgs,put,free,↓reduceIte]
 
 private theorem WeightFseCode.run {text : List Nat}
-    (code : WeightFseCode (loadLinked text 0) 7376 9554) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (7376+86) t a) (space : t 2+848 < 2^64) :
-    ∃ r, WeightFseCall t r a ∧ Link.AtPC text domain s (fuel+12) 9554 r (weightFseRAM t a) := by
+    (code : WeightFseCode (loadLinked text 0) 7224 9402) (image : Link.Image text)
+    (hit : Link.AtPC text domain s fuel (7224+86) t a) (space : t 2+848 < 2^64) :
+    ∃ r, WeightFseCall t r a ∧ Link.AtPC text domain s (fuel+12) 9402 r (weightFseRAM t a) := by
   have fit (i : Nat) (pos : 0 < i) (phys : i < 32) : t i < 2^64 := by
     obtain ⟨_,_,ready,_⟩ := hit
     obtain ⟨v,val,_⟩ := ready.gprs ⟨i-1,by omega⟩
@@ -74,7 +74,7 @@ private theorem WeightFseCode.run {text : List Nat}
     exact v.isLt
   have add (k : Nat) (small : k < 848) : rv.plus (t 2) k = t 2+k :=
     Nat.mod_eq_of_lt (by omega)
-  have before : Link.AtPC text domain s (fuel+10) (7376+96) (weightFseArgs rv t)
+  have before : Link.AtPC text domain s (fuel+10) (7224+96) (weightFseArgs rv t)
       (weightFseRAM t a) := by
     apply hit.then_segment image (k := 10) (by decide)
     rw [code.args,add 88 (by decide),add 80 (by decide),add 728 (by decide),add 736 (by decide)]
@@ -106,10 +106,10 @@ private theorem WeightFseCode.run {text : List Nat}
   rw [input,weightFseRAM]
   exact read_store _ 8 _ _ (fit 21 (by decide) (by decide))
 
-theorem zstdWeightFseCall (hit : Link.AtPC Verifier.text domain s fuel (7376+86) t a)
+theorem zstdWeightFseCall (hit : Link.AtPC Verifier.text domain s fuel (7224+86) t a)
     (space : t 2+848 < 2^64) :
     ∃ r, WeightFseCall t r a ∧
-      Link.AtPC Verifier.text domain s (fuel+12) 9554 r (weightFseRAM t a) :=
+      Link.AtPC Verifier.text domain s (fuel+12) 9402 r (weightFseRAM t a) :=
   zstd_weight_fse_call.run verifier_image hit space
 
 end

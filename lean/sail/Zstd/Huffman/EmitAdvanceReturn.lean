@@ -12,12 +12,12 @@ set_option maxHeartbeats 400000
 variable {domain : Nat → Prop} {u v t w : Registers} {m a : RAM} {s : Cpu}
   {base kind pos available fuel pc : Nat}
 
-theorem codedReturn (hit : Link.AtPC Verifier.text domain s fuel (8862+360) t a)
+theorem codedReturn (hit : Link.AtPC Verifier.text domain s fuel (8710+360) t a)
     (h : CallStack domain w) (link : w 1 = address pc) (regs : Protected w t)
     (stack : ∀ i, sp w+8 ≤ i → i < w 2 → a i = saved w m i) :
     ∃ v, Preserved w v ∧ v 10 = t 20 ∧
       Link.AtPC Verifier.text domain s (fuel+16) pc v a := by
-  have code : ReturnCode (loadLinked Verifier.text 0) 8862 := zstd_emit_return
+  have code : ReturnCode (loadLinked Verifier.text 0) 8710 := zstd_emit_return
   have fits : t 20 < 2^64 := by
     obtain ⟨_,_,ready,_⟩ := hit
     obtain ⟨word,value,_⟩ := ready.gprs ⟨19,by decide⟩
@@ -42,7 +42,7 @@ theorem codedReturn (hit : Link.AtPC Verifier.text domain s fuel (8862+360) t a)
     (m := m) h.fits inside (by decide) x mem)
   exact fun i lo hi => stack i (by omega) (by omega)
 
-theorem empty (hit : Link.AtPC Verifier.text domain s fuel 8862 w m)
+theorem empty (hit : Link.AtPC Verifier.text domain s fuel 8710 w m)
     (h : CallStack domain w) (link : w 1 = address pc) (zero : w 13 = 0) :
     ∃ v, Preserved w v ∧ v 10 = 1 ∧
       Link.AtPC Verifier.text domain s (fuel+32) pc v (saved w m) := by

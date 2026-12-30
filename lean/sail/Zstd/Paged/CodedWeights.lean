@@ -29,17 +29,17 @@ def Started (domain : Nat → Prop) (u r : Registers) (a : RAM)
     (decoded : Option (Zstd.Table × ByteArray × Nat)) (s : Cpu) : Prop :=
   ∃ k v b, WeightKept u r a v b ∧
     match decoded with
-    | none => Link.AtPC text domain s k (7376+502) v b
+    | none => Link.AtPC text domain s k (7224+502) v b
     | some (table,rest,left) =>
       WeightTable u r a b table rest ∧ Weights.Valid table ∧
       Zstd.startBits rest = some left ∧ 2*table.log ≤ left ∧
       v 10 = r 22+r 21-rest.size ∧ v 13 = left ∧ v 14 = 2*table.log ∧
       v 16 = table.log ∧ v 12 = left%8 ∧
-      Link.AtPC text domain s k (7376+519) v b
+      Link.AtPC text domain s k (7224+519) v b
 
 def ReadWeights :=
   ∀ {domain : Nat → Prop} {u r : Registers} {a : RAM} {s : Cpu} {fuel : Nat},
-    Link.AtPC text domain s fuel (7376+86) r a → Input domain u → Fixed u r →
+    Link.AtPC text domain s fuel (7224+86) r a → Input domain u → Fixed u r →
     320 ≤ sp u → Mapped domain 320 (sp u-320) → u 2 ≤ u 11 →
     u 11 ≤ r 22 → r 22+r 21 ≤ u 11+u 12 → r 21 < 128 →
     Link.ThroughFills text domain (Started domain u r a (start (weightInput r a))) s
@@ -64,7 +64,7 @@ def Loaded (domain : Nat → Prop) (u : Registers) (m : RAM) (work pc : Nat) (t 
   match result with
   | none => Rejected domain u m work pc s
   | some ws => ∃ j z, WeightList domain u t j (codedRAM u m) z ws n work ∧
-      Histogram.Result text domain s 7376 j z ws
+      Histogram.Result text domain s 7224 j z ws
 
 def Before (u : Registers) (m z : RAM) :=
   ∀ i, (i < sp u-320 ∨ sp u+744 ≤ i) → (i < u 10+8 ∨ u 10+12 ≤ i) →
@@ -72,7 +72,7 @@ def Before (u : Registers) (m z : RAM) :=
 
 theorem failAt (ctx : Compressed domain u m work) (link : u 1 = address pc)
     (fixed : Fixed u t) (held : Before u m z)
-    (hit : Link.AtPC text domain s fuel (7376+502) t z) : Rejected domain u m work pc s := by
+    (hit : Link.AtPC text domain s fuel (7224+502) t z) : Rejected domain u m work pc s := by
   have := ctx.input.top
   have := ctx.frame
   have pop := hit.then_tail verifier_image (by decide) (zstd_block_return.reject rv _)

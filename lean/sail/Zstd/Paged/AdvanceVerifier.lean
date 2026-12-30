@@ -7,10 +7,10 @@ open Verifier ZstdOp.Paged
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem zstd_literal_advance : AdvanceCode code (8862+206) (8862+30) 19 20 := by
+theorem zstd_literal_advance : AdvanceCode code (8710+206) (8710+30) 19 20 := by
   exact ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl⟩
 
-theorem zstd_match_advance : AdvanceCode code (9331+194) (9331+29) 18 8 := by
+theorem zstd_match_advance : AdvanceCode code (9179+194) (9179+29) 18 8 := by
   exact ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl⟩
 
 run_cmd auditExecution (allowPlatform := true)

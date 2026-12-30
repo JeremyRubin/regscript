@@ -470,6 +470,7 @@ static Outcome batch_visit(Machine *m, WalkState *s, unsigned header, bool scan,
 static bool page_read(Machine *m, Reader *r, bool more)
 {
     if (r->pos == r->bytes.len) return true;
+    /* On a nonempty range a successful scan step consumes one header and returns WALK_MORE. */
     WalkState probe;
     start_walk(&probe, r->bytes);
     probe.reader.pos = r->pos;
@@ -477,7 +478,7 @@ static bool page_read(Machine *m, Reader *r, bool more)
         if (!more) ++probe.reader.pos;
         if (more && rs_peek(r) == 0xff) ++probe.reader.pos;
         else if (batch_visit(m, &probe, 0x5c, true, false) != COMPLETE) return false;
-    } else if (walk_header(m, true, &probe) != COMPLETE) return false;
+    } else if (walk_step(m, true, &probe) != WALK_MORE) return false;
     return rs_page_instruction(m, r, probe.reader.pos, more);
 }
 /* END Lean: page_read */

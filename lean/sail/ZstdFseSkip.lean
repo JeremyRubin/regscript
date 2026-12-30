@@ -95,10 +95,10 @@ private theorem SkipCode.consume (code : SkipCode (loadLinked text 0) start)
   rw [if_neg (by assumption)] at shift
   exact (updated.then_tail image (by decide) shift).then_tail image (by decide) (code.done rv _)
 
-theorem zstdFseSkip (hit : Link.AtPC Verifier.text domain s fuel (9554+166) w m)
+theorem zstdFseSkip (hit : Link.AtPC Verifier.text domain s fuel (9402+166) w m)
     (h : SkipInput domain w) :
     ∃ t, SkipResult w m t ∧
-      Link.AtPC Verifier.text domain s (fuel+17) (9554+skipExit w m) t m := by
+      Link.AtPC Verifier.text domain s (fuel+17) (9402+skipExit w m) t m := by
   have step := zstd_fse_skip.prepare verifier_image hit h
   split at step
   · rename_i exhausted

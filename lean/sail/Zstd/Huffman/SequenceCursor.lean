@@ -41,12 +41,12 @@ private theorem Entry.suffixCursor (h : Entry domain u v m input base n)
   exact congrArg (fun x : UInt8 => x.toNat) (ByteArray.getElem_extract ..).symm
 
 theorem TableCall.tables (call : TableCall u t m (base+width input) n
-      (number input) (Sequences.mode input) 7376)
+      (number input) (Sequences.mode input) 7224)
     (h : Entry domain u v m input base n) (region : Region domain u m work)
     (lo : u 11 ≤ base) (endPtr : base + input.size = u 11+u 12) (present : width input < input.size)
     {previous : Nat → Option Zstd.Table}
     (prior : ∀ i, i < 3 → Available u work m i (previous i))
-    (exec : Table.Executes parse) (hit : Link.AtPC text domain s fuel 9240 t (advanced u m input base)) :
+    (exec : Table.Executes parse) (hit : Link.AtPC text domain s fuel 9088 t (advanced u m input base)) :
     Link.ThroughFills text domain (fun back => TablesResult domain u m work
       (readTables (Table.withPrior parse previous) (Sequences.mode input) (suffix input))
       back (setup u m input base n)) s := by

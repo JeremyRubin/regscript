@@ -19,7 +19,7 @@ variable {domain : Nat → Prop} {s : Cpu} {m : RAM} {v w : Registers} {pc : Nat
 /-- Only the pointer field of the input record is read for a null
     input. In particular, the length register is unconstrained. -/
 private theorem nullInput (h : DirectEntry domain v) (link : v 1 = address pc)
-    (args : Arguments v w 7094) (hit : Link.AtPC text domain s 8 7132 w (direct v m))
+    (args : Arguments v w 6942) (hit : Link.AtPC text domain s 8 6980 w (direct v m))
     (null : v 11 = 0) : DirectFailure domain v pc s := by
   have := h.top
   have := h.innerTop
@@ -45,13 +45,13 @@ private theorem nullInput (h : DirectEntry domain v) (link : v 1 = address pc)
     exact fun i lo hi => h.localStack i (by omega) (by omega)
   obtain ⟨u, same, result, cpu', more, final⟩ :=
     zstd_prefix.invoke entry ram ret run ⟨source, trivial⟩ reads
-  have reached : Link.AtPC text domain s (8+28+81) (7132+28) u (setup v w m) :=
+  have reached : Link.AtPC text domain s (8+28+81) (6980+28) u (setup v w m) :=
     ⟨cpu', steps.append more, final⟩
   have frame : ReturnFrame v w m (setup v w m) := ⟨args.fits h hit, fun _ _ => rfl⟩
-  have tested : Link.AtPC text domain s (8+28+81+2) (7132+126)
+  have tested : Link.AtPC text domain s (8+28+81+2) (6980+126)
       (put u 11 (v 14)) (setup v w m) := by
     apply reached.then_segment verifier_image (k := 2) (by decide)
-    change Link.Reaches domain (runSegment code rv 2 (7132+28) u) (setup v w m) _
+    change Link.Reaches domain (runSegment code rv 2 (6980+28) u) (setup v w m) _
     rw [zstd_decode.compare, (regs.keep same).out,
       show rv.plus (stack v+8) 12 = stack v+20 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun i lo hi => h.mapped i (by omega) (by omega)) (frame.size h) ?_
@@ -64,7 +64,7 @@ private theorem nullInput (h : DirectEntry domain v) (link : v 1 = address pc)
     (liveRegs.keep (Preserved.put_reg _ 10 _ rfl)) frame reject
   exact ⟨_, r, _, hold, zero, back⟩
 
-theorem zstdResidentGuard (entry : Ready s v (ptr 7094)) (ram : Covers s m domain)
+theorem zstdResidentGuard (entry : Ready s v (ptr 6942)) (ram : Covers s m domain)
     (link : v 1 = address pc) (h : Entry domain v)
     (room : 256 ≤ stack v) (localStack : Mapped domain 256 (inner v))
     (bad : v 10 = 0 ∨ v 11 = 0 ∨ v 13 = 0 ∨ v 14 = 0 ∨ 131072 < v 14) :

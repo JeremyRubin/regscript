@@ -32,10 +32,10 @@ theorem TablesReady.initialSlots {setup : TableSetup u m}
 theorem LoopRegs.offset (regs : LoopRegs u v work room q)
     (region : Region domain u m work)
     (slots : StateSlots u work a q.input q.tables q.ll q.off q.ml) (bounds : q.Bounds)
-    (hit : Link.AtPC text domain s fuel (7376+958) v a) :
+    (hit : Link.AtPC text domain s fuel (7224+958) v a) :
     ∃ e r, q.tables.off.entries[q.off]? = some e ∧ r 10 = e.symbol ∧
       r 12 = work+2048+4*q.off ∧ (∀ i, i ∉ [10,11,12] → r i = v i) ∧
-      Link.AtPC text domain s (fuel+8) (if 17 < e.symbol then 7376+502 else 7376+966) r a := by
+      Link.AtPC text domain s (fuel+8) (if 17 < e.symbol then 7224+502 else 7224+966) r a := by
   have := region.input.top
   have := region.input.fits 2
   have := region.dest

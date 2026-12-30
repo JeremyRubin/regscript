@@ -15,13 +15,13 @@ set_option maxHeartbeats 450000
 variable {domain : Nat → Prop} {o : Output} {m : RAM} {s : Cpu}
   {w t u : Registers} {fuel pos i : Nat}
 
-theorem targetCode : TargetCode (loadLinked text 0) 8862 := zstd_paged_literal_target
+theorem targetCode : TargetCode (loadLinked text 0) 8710 := zstd_paged_literal_target
 
-private theorem selectSlot (hit : Link.AtPC text domain s fuel (8862+50) w m)
+private theorem selectSlot (hit : Link.AtPC text domain s fuel (8710+50) w m)
     (h : o.Layout domain) (st : o.Stored m) (ptr : w 19 = o.ptr) (threshold : w 22 = 3)
     (value : w 12 = pos) (live : pos < o.size) :
     ∃ k t, Preserved w t ∧ t 10 = w 10 ∧ t 11 = pos/2048 ∧ t 12 = o.slot (pos/2048) ∧
-      Link.AtPC text domain s k (8862+69) t m := by
+      Link.AtPC text domain s k (8710+69) t m := by
   have := h.limit
   have index : pageIndex rv w 11 = pos/2048 := by
     change w 12 >>> 11 = _
@@ -34,7 +34,7 @@ private theorem selectSlot (hit : Link.AtPC text domain s fuel (8862+50) w m)
     exact ((Preserved.put_reg _ 11 _ rfl).trans (Preserved.put_reg _ 13 _ rfl)).trans
       (Preserved.put_reg _ 12 _ rfl)
   have test : Link.AtPC text domain s (fuel+4)
-      (if pos/2048 < 64 then 8862+69 else 8862+54) (pageIndex rv w) m := by
+      (if pos/2048 < 64 then 8710+69 else 8710+54) (pageIndex rv w) m := by
     apply hit.then_segment verifier_image (by decide)
     rw [targetCode.first]
     dsimp only
@@ -89,11 +89,11 @@ private theorem installed (h : o.Layout domain) (w : Registers)
   unfold Output.owner
   exact (Nat.mod_eq_of_lt (by omega : o.ptr+2 * o.slot i+24 < 2^64)).trans (by omega)
 
-theorem install (hit : Link.AtPC text domain s fuel (8862+50) w m)
+theorem install (hit : Link.AtPC text domain s fuel (8710+50) w m)
     (h : o.Layout domain) (st : o.Stored m) (ptr : w 19 = o.ptr) (threshold : w 22 = 3)
     (value : w 12 = pos) (live : pos < o.size) (boundary : pos%2048 = 0) :
     ∃ k t, Preserved w t ∧ t 10 = w 10 ∧ t 11 = o.page (pos/2048) ∧
-      Link.AtPC text domain s k (8862+76) t (o.install m pos) := by
+      Link.AtPC text domain s k (8710+76) t (o.install m pos) := by
   have := h.limit
   have := h.recordTop
   obtain ⟨k,u,keep,same,index,slot,path⟩ := selectSlot hit h st ptr threshold value live

@@ -55,12 +55,12 @@ theorem BuilderInput.finish (call : BuilderInput domain w m t z b) (h : ReaderIn
     (valid : Zstd.BuildFse.Valid (log w m) counts.toList)
     (acc : Accounts w z (committedInput z b) counts)
     (expected : Zstd.buildFse (log w m) counts.toList = some table)
-    (hit : Link.AtPC text domain s fuel 9747 (buildRegs z 9554) (committedInput z b)) :
+    (hit : Link.AtPC text domain s fuel 9595 (buildRegs z 9402) (committedInput z b)) :
     Success domain s pc w m table (z 9) := by
   have mem := space.toBuilderSpace
   obtain ⟨frame,data⟩ := call.frame valid acc mem limit
   obtain ⟨k,u,a,actual,kept,ret,keep,result,depth,entries,size⟩ :=
-    frame.run data (show buildRegs z 9554 1 = address (9554+191) from rfl) hit
+    frame.run data (show buildRegs z 9402 1 = address (9402+191) from rfl) hit
   have eq := Option.some.inj (result.symm.trans expected)
   subst actual
   obtain ⟨stable,next,left⟩ := call.intact mem limit h keep
@@ -77,7 +77,7 @@ theorem BuilderInput.finish (call : BuilderInput domain w m t z b) (h : ReaderIn
   intro i lo cur out dst
   have := h.frame.top
   have := Nat.pow_le_pow_right (by decide : 0 < 2) limit
-  have stack : buildRegs z 9554 2 = sp w := call.state.fixed.stack
+  have stack : buildRegs z 9402 2 = sp w := call.state.fixed.stack
   have away : i < sp w+14 ∨ sp w+120 ≤ i := by omega
   rw [keep i (by unfold Build.sp; omega) (by rw [call.args.1]; omega),
     committedInput.keep (by rw [call.state.cursor]; exact cur),call.state.keep i away,

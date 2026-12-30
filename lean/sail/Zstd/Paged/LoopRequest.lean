@@ -48,7 +48,7 @@ theorem Active.input (mem : Active domain u work o base seed m stream p out room
     (regs : Iter.Regs u b work room p.count (stream.count-1) cmd)
     (keep : Iter.Kept u m a) (fitting : cmd.step.literals ≤ p.count)
     (live : 3 ≤ cmd.step.length) (bound : cmd.step.length ≤ room)
-    (hit : Link.AtPC text domain s k (7376+1182) b a) :
+    (hit : Link.AtPC text domain s k (7224+1182) b a) :
     Route.Input domain o b a seed work (u 11) (u 11+u 12) p out cmd.step := by
   have := h.region.input.top
   have := h.region.frame

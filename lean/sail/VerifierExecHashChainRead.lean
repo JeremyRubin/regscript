@@ -8,7 +8,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem hash_chain_read : HashOp.ChainReadCode code 6275 2472 3688 3700 := by
+theorem hash_chain_read : HashOp.ChainReadCode code 6123 2320 3536 3548 := by
   exact ⟨⟨fun _ => rfl⟩, ⟨fun _ _ => rfl, rfl⟩,
     ⟨fun _ => rfl⟩, ⟨fun _ _ => rfl, rfl⟩,
     ⟨fun _ => rfl⟩, ⟨fun _ _ => rfl, rfl⟩, ⟨fun _ => rfl⟩,

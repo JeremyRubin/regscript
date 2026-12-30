@@ -83,9 +83,9 @@ def Result (domain : Nat → Prop) (w t : Registers) (a : RAM) (s : Cpu)
     (result : Option (List Nat)) : Prop :=
   match result with
   | none => ∃ n v b, Saved w t v ∧ (∀ i, i < sp w+212 ∨ sp w+466 ≤ i → b i = a i) ∧
-      Link.AtPC Verifier.text domain s n (7376+502) v b
+      Link.AtPC Verifier.text domain s n (7224+502) v b
   | some ws => ∃ n v b, Finished domain w t v a b ws ∧
-      Link.AtPC Verifier.text domain s n (7376+309) v b
+      Link.AtPC Verifier.text domain s n (7224+309) v b
 
 end
 

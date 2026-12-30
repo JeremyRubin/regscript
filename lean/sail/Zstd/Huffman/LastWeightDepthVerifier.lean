@@ -7,7 +7,7 @@ open Verifier ZstdOp
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem zstd_huffman_last_depth : Block.LastWeight.LogCode code (7376+342) 16 17 17 := by
+theorem zstd_huffman_last_depth : Block.LastWeight.LogCode code (7224+342) 16 17 17 := by
   refine ⟨zstd_huffman_last_depth_spread,?_,?_⟩ <;> intro op t <;> rfl
 
 run_cmd auditExecution (allowPlatform := true)

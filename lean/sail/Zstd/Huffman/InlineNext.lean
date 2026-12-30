@@ -36,11 +36,11 @@ private theorem advanceFields (op : Alu) (u : Registers) (idx segment total : Na
   simp at free
   simp only [nextStream,put,free,↓reduceIte]
 
-private theorem increment (hit : Link.AtPC Verifier.text domain s fuel (7376+1347) u m)
+private theorem increment (hit : Link.AtPC Verifier.text domain s fuel (7224+1347) u m)
     (cur : Cursor domain m (u 2+96) idx total segment 0 0) :
     ∃ k v, SelectKept u v ∧ v 14 = min segment total ∧
-      Link.AtPC Verifier.text domain s k (7376+1248) v (storeLE m 4 (u 2+96+80) (idx+1)) := by
-  have code : AdvanceCode (loadLinked Verifier.text 0) 7376 := zstd_inline_advance
+      Link.AtPC Verifier.text domain s k (7224+1248) v (storeLE m 4 (u 2+96+80) (idx+1)) := by
+  have code : AdvanceCode (loadLinked Verifier.text 0) 7224 := zstd_inline_advance
   have desc := cur.toDescriptor
   have := cur.valid
   have := cur.bound
@@ -52,7 +52,7 @@ private theorem increment (hit : Link.AtPC Verifier.text domain s fuel (7376+134
   rw [show rv.signed 32 total = total from if_pos cur.bound] at count
   let v := nextStream rv u idx segment total
   have step : Link.AtPC Verifier.text domain s (fuel+6)
-      (if segment < total then 7376+1248 else 7376+1353) v
+      (if segment < total then 7224+1248 else 7224+1353) v
       (storeLE m 4 (u 2+96+80) (idx+1)) := by
     apply hit.then_segment verifier_image (by decide)
     rw [code.select,show rv.plus (u 2) 176 = u 2+96+80 from Nat.mod_eq_of_lt (by omega),
@@ -77,12 +77,12 @@ private theorem increment (hit : Link.AtPC Verifier.text domain s fuel (7376+134
   simp at free
   exact if_neg free.1
 
-theorem installNext (hit : Link.AtPC Verifier.text domain s fuel (7376+1347) u m)
+theorem installNext (hit : Link.AtPC Verifier.text domain s fuel (7224+1347) u m)
     (cur : Cursor domain m (u 2+96) idx total segment 0 0) :
     ∃ k v, SelectKept u v ∧ v 14 = min segment total ∧
-      Link.AtPC Verifier.text domain s k (7376+1249) v
+      Link.AtPC Verifier.text domain s k (7224+1249) v
         (advanceRAM m (u 2+96) idx total segment 0) := by
-  have code : AdvanceCode (loadLinked Verifier.text 0) 7376 := zstd_inline_advance
+  have code : AdvanceCode (loadLinked Verifier.text 0) 7224 := zstd_inline_advance
   obtain ⟨k,v,same,value,ready⟩ := increment hit cur
   have := cur.bound
   have := cur.fits
@@ -92,14 +92,14 @@ theorem installNext (hit : Link.AtPC Verifier.text domain s fuel (7376+1347) u m
     show rv.low (min segment total) = min segment total from Nat.mod_eq_of_lt (by omega)]
   exact Link.Reaches.store rfl (Link.Reaches.tail _ _ _ _)
 
-theorem continueRun (hit : Link.AtPC Verifier.text domain s fuel (7376+1249) u m)
+theorem continueRun (hit : Link.AtPC Verifier.text domain s fuel (7224+1249) u m)
     (slot : Mapped domain 8 (u 2+24)) (fits : u 2+24 < 2^64)
     (count : u 12 ≤ u 10) (small : u 10 < 2^31) (limit : u 14 < 2^31) :
     ∃ v, Block.IterHeld u v ∧ v 10 = u 10-u 12 ∧ v 11 = u 11 ∧
       v 12 = readLE m 8 (u 2+24) ∧ v 15 = u 14 ∧
       Link.AtPC Verifier.text domain s (fuel+4)
-        (if u 10 = u 12 then 7376+1368 else 7376+1253) v m := by
-  have code : AdvanceCode (loadLinked Verifier.text 0) 7376 := zstd_inline_advance
+        (if u 10 = u 12 then 7224+1368 else 7224+1253) v m := by
+  have code : AdvanceCode (loadLinked Verifier.text 0) 7224 := zstd_inline_advance
   let v := put (put (put u 10 (u 10-u 12)) 15 (u 14)) 12 (readLE m 8 (u 2+24))
   refine ⟨v,?_,rfl,rfl,rfl,rfl,?_⟩
   · intro i hi

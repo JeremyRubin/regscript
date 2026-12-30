@@ -67,9 +67,9 @@ private theorem LoopState.afterSkip (h : LoopState domain w m t a (t 22))
 /-- A strict increase of s6 gives a decreasing bound on repeated skips.
     The final two instructions copy the count into a3 and return to +68. -/
 theorem LoopState.repeatSkip (h : LoopState domain w m t a (t 22))
-    (hit : Link.AtPC text domain s fuel (9554+166) t a) (live : 0 < t 19)
+    (hit : Link.AtPC text domain s fuel (9402+166) t a) (live : 0 < t 19)
     (k : Nat) (bound : 53 < t 22+k) :
-    ∃ n pc u, n ≤ 17*k+2 ∧ Link.AtPC text domain s (fuel+n) (9554+pc) u a ∧
+    ∃ n pc u, n ≤ 17*k+2 ∧ Link.AtPC text domain s (fuel+n) (9402+pc) u a ∧
       (((pc = 20 ∨ (pc = 21 ∧ u 11 = 0)) ∧ Fixed w u ∧ SkipFault t a) ∨
         (LoopState domain w m u a (u 13) ∧ t 22 ≤ u 13 ∧
           u 19 = t 19 ∧ u 14 = t 14 ∧ SkipRun t a u ∧ n ≤ 17 * (u 13 - t 22) + 19 ∧ pc = 68)) := by

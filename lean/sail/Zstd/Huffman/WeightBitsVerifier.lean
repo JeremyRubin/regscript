@@ -8,7 +8,7 @@ open Verifier ZstdOp
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem zstd_weight_bits : Block.WeightBitsCode code 7376 := by
+theorem zstd_weight_bits : Block.WeightBitsCode code 7224 := by
   exact ⟨fun _ _ => rfl,fun _ _ => rfl,fun _ _ => rfl,
     fun _ _ => rfl,fun _ _ => rfl,fun _ _ => rfl⟩
 

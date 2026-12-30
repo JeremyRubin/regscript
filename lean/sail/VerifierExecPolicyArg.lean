@@ -8,7 +8,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem policy_arg_code : PolicyOp.Arg.Code text 5109 2541 2454 := by
+theorem policy_arg_code : PolicyOp.Arg.Code text 4957 2389 2302 := by
   refine ⟨policy_const_code, compact_leaf, take_leaf, ?_⟩
   intro op w
   rfl

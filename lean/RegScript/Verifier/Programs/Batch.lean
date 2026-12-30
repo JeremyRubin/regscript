@@ -387,10 +387,8 @@ def pageRead : Program :=
   let peek := fun (tag : Nat) =>
     Expr.op "==" i (.convert .integral i (ProgramReader.peek r)) (.hex tag i)
   let fail := Stmt.ret (.convert .truth b .no)
-  let failed := fun (outcome : Expr) =>
-    Expr.op "!=" i (.convert .integral u outcome) (.convert .integral u (.enumVal "COMPLETE"))
-  let header := Expr.convert .function "Outcome (*)(Machine *, _Bool, WalkState *)"
-    (.fn "walk_header" "Outcome (Machine *, _Bool, WalkState *)")
+  let failed := fun (success : String) (outcome : Expr) =>
+    Expr.op "!=" i (.convert .integral u outcome) (.convert .integral u (.enumVal success))
   let check := Expr.convert .function "_Bool (*)(Machine *, Reader *, size_t, _Bool)"
     (.fn "rs_page_instruction" "_Bool (Machine *, Reader *, size_t, _Bool)")
   ⟨"page_read", b, "static ", [.named "m" "Machine *", .named "r" "Reader *", .named "more" b],
@@ -398,6 +396,7 @@ def pageRead : Program :=
       .branch (.op "==" i (.load (.arrow "pos" sz r))
         (.load (.dot "len" sz (.arrow "bytes" "RsSpan" r))))
         (.ret (.convert .truth b .yes)) .absent,
+      .comment "On a nonempty range a successful scan step consumes one header and returns WALK_MORE.",
       .declare [.named "probe" "WalkState"],
       .eval (.call "void" callStartWalk [scratch, .load (.arrow "bytes" "RsSpan" r)]),
       .eval (.op "=" sz pos (.load (.arrow "pos" sz r))),
@@ -405,10 +404,11 @@ def pageRead : Program :=
         (.block [
           .branch (.unary "!" i more) advance .absent,
           .branch (.op "&&" i (.convert .integral i more) (peek 0xff)) advance
-            (.branch (failed (.call "Outcome" callBatchVisit
+            (.branch (failed "COMPLETE" (.call "Outcome" callBatchVisit
               [m, scratch, .convert .integral u (.hex 0x5c i), .convert .truth b .yes,
                 .convert .truth b .no])) fail .absent)])
-        (.branch (failed (.call "Outcome" header [m, .convert .truth b .yes, scratch])) fail .absent),
+        (.branch (failed "WALK_MORE" (.call "Outcome" callWalkStep
+          [m, .convert .truth b .yes, scratch])) fail .absent),
       .ret (.call b check [m,r,.load pos,more])]⟩
 
 private def pageGuard (m s : Expr) (more : Bool) : Stmt :=

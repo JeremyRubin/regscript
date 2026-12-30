@@ -12,34 +12,34 @@ set_option maxRecDepth 65536
 set_option maxHeartbeats 4000000
 
 private def jumped (op : Alu) (v : Registers) (dest : Nat) :=
-  let offset := op.left (v 6) 2
-  let table := op.plus 0x1a000 (2^64-1536)
-  let w := put (put (put v 6 offset) 7 0x1a000) 7 table
-  put (put w 6 (op.plus table offset)) 6 (op.signed 32 dest)
+  let offset := op.left (v 7) 2
+  let table := op.plus 0x19000 0x7a0
+  let w := put (put (put v 7 offset) 28 0x19000) 28 table
+  put (put w 7 (op.plus table offset)) 7 (op.signed 32 dest)
 
 private theorem jump (op : Alu) (v : Registers) :
-    runSegment code op 6 (walkHeader+39) v =
-      .read 4 (op.plus (op.plus (op.plus 0x1a000 (2^64-1536)) (op.left (v 6) 2)) 0) fun dest =>
+    runSegment code op 6 (walkStep+74) v =
+      .read 4 (op.plus (op.plus (op.plus 0x19000 0x7a0) (op.left (v 7) 2)) 0) fun dest =>
         dispatch code.length (jalrTarget (op.signed 32 dest) 0) (jumped op v dest)
           (runSegment code op 0) := rfl
 
 theorem timelock_dispatch {domain : Nat → Prop} {s : Cpu} {v : Registers} {m : RAM}
     (marker : v 14 = 0x5a ∨ v 14 = 0x5b)
-    (index : v 6 = 3) (low : v 8 = v 14 % 16)
-    (entry : Ready s v (ptr (walkHeader+39))) (ram : Covers s m domain)
+    (index : v 7 = 3) (low : v 8 = v 14 % 16)
+    (entry : Ready s v (ptr (walkStep+74))) (ram : Covers s m domain)
     (rom : Link.Rodata domain dataAddress rodata m) :
-    ∃ t, t 10 = 2 ∧ Link.AtPC text domain s 16 (walkHeader+391) t m := by
-  let target := address (walkHeader+127)
-  have atGroup : Link.AtPC text domain s 6 (walkHeader+127) (jumped rv v target) m := by
+    ∃ t, t 10 = 2 ∧ Link.AtPC text domain s 16 (walkStep+440) t m := by
+  let target := address (walkStep+165)
+  have atGroup : Link.AtPC text domain s 6 (walkStep+165) (jumped rv v target) m := by
     refine verifier_image.segment (by decide) entry ram ?_
-    change Link.Reaches domain (runSegment code rv 6 (walkHeader+39) v) m _
+    change Link.Reaches domain (runSegment code rv 6 (walkStep+74) v) m _
     have load := rom.load (offset := 12) (n := 4) (by decide +kernel)
-    have slot : rv.plus (rv.plus (rv.plus 0x1a000 (2^64-1536)) (rv.left (v 6) 2)) 0 =
+    have slot : rv.plus (rv.plus (rv.plus 0x19000 0x7a0) (rv.left (v 7) 2)) 0 =
         dataAddress+12 := by rw [index]; decide
     rw [jump, slot]
     refine Link.Reaches.load load.1 (load.2.trans effect_table.2) ?_
     dsimp only
-    rw [show jalrTarget (rv.signed 32 (address (walkHeader+127))) 0 = target by rfl]
+    rw [show jalrTarget (rv.signed 32 (address (walkStep+165))) 0 = target by rfl]
     unfold target
     rw [dispatch_zero]
     exact ⟨trivial, rfl⟩

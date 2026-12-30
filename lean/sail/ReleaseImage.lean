@@ -45,8 +45,8 @@ namespace RegScript.RV64.SailProof
 open Verifier
 
 theorem entry_points : rs_verify = address 0 ∧ rs_verify_pooled = address 5 ∧
-    z16_size = address 6985 ∧ z16_decode = address 7094 ∧
-    z16_decode_p2 = address 7274 ∧ z16_plan = address 7324 := by decide +kernel
+    z16_size = address 6833 ∧ z16_decode = address 6942 ∧
+    z16_decode_p2 = address 7122 ∧ z16_plan = address 7172 := by decide +kernel
 
 run_cmd auditExecution (allowPlatform := true)
 

@@ -25,14 +25,14 @@ private theorem markerFields (op : Alu) (v : Registers) (p byte : Nat) :
   simp only [weightMarkerRegs,put,other,↓reduceIte]
 
 private theorem WeightReadCode.stream {text : List Nat}
-    (code : WeightReadCode (loadLinked text 0) 7376) (image : Link.Image text)
+    (code : WeightReadCode (loadLinked text 0) 7224) (image : Link.Image text)
     (h : Input domain w) (start : w 11 ≤ t 22) (stop : t 22+t 21 ≤ w 11+w 12)
     (info : WeightTable w t a b table rest) (ready : WeightKept w t a v b)
-    (status : v 10 = 1) (hit : Link.AtPC text domain s fuel (7376+98) v b) :
+    (status : v 10 = 1) (hit : Link.AtPC text domain s fuel (7224+98) v b) :
     ∃ k u, WeightKept w t a u b ∧
       if rest.size = 0 ∨ Zstd.byteAt rest (rest.size-1) = 0 then
-        Link.AtPC text domain s k (7376+502) u b
-      else WeightStream t u rest ∧ Link.AtPC text domain s k (7376+106) u b := by
+        Link.AtPC text domain s k (7224+502) u b
+      else WeightStream t u rest ∧ Link.AtPC text domain s k (7224+106) u b := by
   have := h.top
   have := h.fits 2
   have := h.range
@@ -42,7 +42,7 @@ private theorem WeightReadCode.stream {text : List Nat}
   have accepted := hit.then_tail image (by decide) check
   let x := put v 13 rest.size
   have left : Link.AtPC text domain s (fuel+3)
-      (if rest.size = 0 then 7376+502 else 7376+101) x b := by
+      (if rest.size = 0 then 7224+502 else 7224+101) x b := by
     apply accepted.then_segment image (k := 2) (by decide)
     rw [code.length,ready.stack,show rv.plus (sp w) 736 = sp w+736 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun i lo hi => h.mapped i (by omega) (by omega)) info.length ?_
@@ -68,7 +68,7 @@ private theorem WeightReadCode.stream {text : List Nat}
     omega
   let u := weightMarkerRegs rv x p byte
   have done : Link.AtPC text domain s (fuel+8)
-      (if byte = 0 then 7376+502 else 7376+106) u b := by
+      (if byte = 0 then 7224+502 else 7224+106) u b := by
     apply left.then_segment image (k := 5) (by decide)
     rw [code.marker,keep.stack,show rv.plus (sp w) 728 = sp w+728 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun i lo hi => h.mapped i (by omega) (by omega)) info.cursor ?_
@@ -94,9 +94,9 @@ private theorem WeightReadCode.stream {text : List Nat}
 theorem WeightFseCall.afterReader (call : WeightFseCall t r a)
     (h : Input domain w) (fixed : Fixed w t) (above : w 2 ≤ w 11)
     (start : w 11 ≤ t 22) (stop : t 22+t 21 ≤ w 11+w 12)
-    (reply : Fse.ReaderReturn domain r (weightFseRAM t a) (7376+98) (weightInput t a) decoded s) :
+    (reply : Fse.ReaderReturn domain r (weightFseRAM t a) (7224+98) (weightInput t a) decoded s) :
     WeightReturn domain w t a decoded s := by
-  have code : WeightReadCode (loadLinked text 0) 7376 := zstd_weight_read
+  have code : WeightReadCode (loadLinked text 0) 7224 := zstd_weight_read
   have stack := call.stack.trans fixed.stack
   have input := call.input
   have dst := call.table

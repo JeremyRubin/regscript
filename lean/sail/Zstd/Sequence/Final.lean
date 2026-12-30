@@ -20,14 +20,14 @@ variable {domain : Nat → Prop} {s : Cpu} {u t r : Registers} {m a : RAM} {fuel
 
 namespace Emit
 
-theorem zstdEmitEmpty (hit : Link.AtPC text domain s fuel 8862 t a)
+theorem zstdEmitEmpty (hit : Link.AtPC text domain s fuel 8710 t a)
     (fits : ∀ i, t i < 2^64) (link : t 1 = address pc) (empty : t 13 = 0)
     (room : 112 ≤ t 2) (mapped : Mapped domain 112 (sp t)) :
     ∃ r, Preserved t r ∧ r 10 = 1 ∧ Link.AtPC text domain s (fuel+32) pc r (saved t a) := by
   have top : sp t+112 = t 2 := Nat.sub_add_cancel room
   have := fits 2
   let w := put (put t 2 (sp t)) 20 1
-  have entered : Link.AtPC text domain s (fuel+16) (8862+360) w (saved t a) := by
+  have entered : Link.AtPC text domain s (fuel+16) (8710+360) w (saved t a) := by
     have move : rv.plus (t 2) (2^64-112) = sp t := by
       change (t 2+(2^64-112)) % 2^64 = _
       omega
@@ -55,14 +55,14 @@ end Emit
 namespace Block
 
 structure FinalCall (u t : Registers) (n : Nat) : Prop extends Fixed u t where
-  link : t 1 = address 7626
+  link : t 1 = address 7474
   state : t 10 = u 10
   output : t 11 = u 13
   literals : t 12 = sp u+96
   count : t 13 = n
 
 theorem FinalCall.regs (call : FinalCall u t n) (stack : Stack domain u)
-    (hit : Link.AtPC text domain s fuel 8862 t a) : ∀ i, t i < 2^64 := by
+    (hit : Link.AtPC text domain s fuel 8710 t a) : ∀ i, t i < 2^64 := by
   obtain ⟨_,_,ready,_⟩ := hit
   intro i
   by_cases physical : 0 < i ∧ i < 32
@@ -73,7 +73,7 @@ theorem FinalCall.regs (call : FinalCall u t n) (stack : Stack domain u)
   rw [call.kept i (by simp [volatile]; omega) (by omega) (by simp [slots]; omega)]
   exact stack.fits i
 
-theorem zstdFinalReject (hit : Link.AtPC text domain s fuel (7376+1480) t a)
+theorem zstdFinalReject (hit : Link.AtPC text domain s fuel (7224+1480) t a)
     (stack : Stack domain u) (link : u 1 = address pc) (fixed : Fixed u t)
     (spills : ∀ i, sp u+744 ≤ i → i < u 2 → a i = saved u m i) (extra : t 31 ≠ 0) :
     ∃ r, Preserved u r ∧ r 10 = 0 ∧ Link.AtPC text domain s (fuel+18) pc r a := by
@@ -84,18 +84,18 @@ theorem zstdFinalReject (hit : Link.AtPC text domain s fuel (7376+1480) t a)
   exact zstd_block_return.finish verifier_image stack link pop
     (fixed.keep (Preserved.put_reg _ 11 _ rfl)) (show 0 < 2^64 by decide) spills
 
-theorem zstdFinalEmit (hit : Link.AtPC text domain s fuel (7376+1480) t a)
+theorem zstdFinalEmit (hit : Link.AtPC text domain s fuel (7224+1480) t a)
     (stack : Stack domain u) (fixed : Fixed u t) (empty : t 31 = 0)
     (state : t 18 = u 10) (output : t 8 = u 13)
     (count : readLE a 4 (sp u+108) = n) (small : n < 2^31) :
-    ∃ r, FinalCall u r n ∧ Link.AtPC text domain s (fuel+8) 8862 r a := by
+    ∃ r, FinalCall u r n ∧ Link.AtPC text domain s (fuel+8) 8710 r a := by
   have step := zstd_sequence_final.check rv t
   rw [if_neg (fun ne => ne empty)] at step
   have suffix := hit.then_tail verifier_image (by decide) step
   have := stack.top
   have := stack.fits 2
   let v := put (put (put (put t 13 n) 12 (sp u+96)) 10 (u 10)) 11 (u 13)
-  have args : Link.AtPC text domain s (fuel+6) (7376+248) v a := by
+  have args : Link.AtPC text domain s (fuel+6) (7224+248) v a := by
     apply suffix.then_segment verifier_image (k := 5) (by decide)
     rw [← Verifier.code,zstd_sequence_final.prepare,fixed.stack,
       show rv.plus (sp u) 108 = sp u+108 from Nat.mod_eq_of_lt (by omega)]
@@ -107,13 +107,13 @@ theorem zstdFinalEmit (hit : Link.AtPC text domain s fuel (7376+1480) t a)
       show rv.plus (u 13) 0 = u 13 from Nat.mod_eq_of_lt (stack.fits 13)]
     exact Link.Reaches.tail _ _ _ _
   have called := args.then_tail verifier_image (by decide) (Replay.direct_call zstd_block_sequence.call _)
-  refine ⟨put v 1 (address 7626),⟨?_,rfl,rfl,rfl,rfl,rfl⟩,called⟩
+  refine ⟨put v 1 (address 7474),⟨?_,rfl,rfl,rfl,rfl,rfl⟩,called⟩
   have same : Fixed u v := (((fixed.put (i := 13) (by decide) (by decide) n).put (i := 12)
     (by decide) (by decide) _).put (i := 10) (by decide) (by decide) _).put (i := 11)
       (by decide) (by decide) _
   exact same.put (i := 1) (by decide) (by decide) _
 
-theorem zstdFinalAfterEmit (hit : Link.AtPC text domain s fuel 7626 t a)
+theorem zstdFinalAfterEmit (hit : Link.AtPC text domain s fuel 7474 t a)
     (stack : Stack domain u) (link : u 1 = address pc) (fixed : Fixed u t)
     (spills : ∀ i, sp u+744 ≤ i → i < u 2 → a i = saved u m i) :
     ∃ r, Preserved u r ∧ r 10 = t 10 ∧ Link.AtPC text domain s (fuel+18) pc r a := by
@@ -128,7 +128,7 @@ theorem zstdFinalAfterEmit (hit : Link.AtPC text domain s fuel 7626 t a)
   exact zstd_block_return.finish verifier_image stack link pop
     (fixed.keep (Preserved.put_reg _ 11 _ rfl)) fits spills
 
-theorem zstdFinalEmpty (hit : Link.AtPC text domain s fuel (7376+1480) t a)
+theorem zstdFinalEmpty (hit : Link.AtPC text domain s fuel (7224+1480) t a)
     (stack : Stack domain u) (link : u 1 = address pc) (fixed : Fixed u t)
     (spills : ∀ i, sp u+744 ≤ i → i < u 2 → a i = saved u m i)
     (empty : t 31 = 0) (state : t 18 = u 10) (output : t 8 = u 13)

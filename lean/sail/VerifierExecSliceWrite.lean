@@ -8,7 +8,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem slice_write_code : SliceOp.WriteCode code 3861 3244 := by
+theorem slice_write_code : SliceOp.WriteCode code 3709 3092 := by
   constructor <;> intros <;> first | rfl | decide +kernel
 
 run_cmd auditExecution (allowPlatform := true)

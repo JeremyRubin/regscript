@@ -28,13 +28,13 @@ variable {mode : Mode} {w : Registers} {start x count : Nat} {input : ByteArray}
 def Starts :=
   ∀ {domain : Nat → Prop} {u : Registers} {m : RAM} {work pc fuel : Nat} {s : Cpu}
     {prior : Option Zstd.Huffman},
-    Compressed domain u m work → Link.AtPC text domain s fuel 7376 u m → u 1 = address pc →
+    Compressed domain u m work → Link.AtPC text domain s fuel 7224 u m → u 1 = address pc →
     Coded.Previous domain u m work prior →
     Link.ThroughFills text domain (Outcome domain u m work pc prior) s
 
 theorem Site.run (site : Site domain mode v w u initial seed m o start input c out count x)
     (startCode : Starts) (tables : Table.Executes Tables.parse)
-    (hit : Link.AtPC text domain s fuel 7376 u m) :
+    (hit : Link.AtPC text domain s fuel 7224 u m) :
     ThroughPages domain o.visit o.arg (Back domain v w u initial seed m o start input c out x) s := by
   have prev := site.current.entropy
   have header := startCode site.block hit site.call.link (prev.previous u site.call.state)

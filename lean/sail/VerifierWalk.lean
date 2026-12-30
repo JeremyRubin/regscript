@@ -8,7 +8,7 @@ namespace RegScript.RV64.SailProof
 
 open Verifier
 
-def baseSite : Base.Site := ⟨walkStart+672, batchId.reader, 2454⟩
+def baseSite : Base.Site := ⟨walkStart+721, batchId.reader, 2302⟩
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in

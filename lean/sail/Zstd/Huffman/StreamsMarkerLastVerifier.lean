@@ -8,7 +8,7 @@ open Verifier ZstdOp.Block.Streams
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem zstd_streams_marker_last : MarkerCode code (7376+898) (7376+1444) 15 16 15 16 17 := by
+theorem zstd_streams_marker_last : MarkerCode code (7224+898) (7224+1444) 15 16 15 16 17 := by
   exact ⟨fun _ _ => rfl,fun _ _ => rfl,fun _ _ => rfl,fun _ _ => rfl,fun _ _ => rfl⟩
 
 run_cmd auditExecution (allowPlatform := true)

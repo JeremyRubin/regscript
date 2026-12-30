@@ -15,8 +15,8 @@ set_option maxHeartbeats 250000
 
 variable {domain : Nat → Prop} {s : Cpu} {w t u r z : Registers} {m b : RAM} {fuel pc : Nat}
 
-theorem FirstTable.fseInput (call : FirstTable w m t 7376) (input : Input domain w)
-    (args : Table.ReaderCall t u) (hit : Link.AtPC text domain s fuel 9554 u (tableRAM w m))
+theorem FirstTable.fseInput (call : FirstTable w m t 7224) (input : Input domain w)
+    (args : Table.ReaderCall t u) (hit : Link.AtPC text domain s fuel 9402 u (tableRAM w m))
     (present : modeIndex w m < w 12) (room : 208 ≤ sp w)
     (stack : Mapped domain 208 (sp w-208)) (above : w 2 ≤ w 10)
     (source : w 2 ≤ w 11 ∨ w 11+w 12 ≤ sp w-208) :
@@ -42,17 +42,17 @@ theorem FirstTable.fseInput (call : FirstTable w m t 7376) (input : Input domain
 structure FirstFseBuild (domain : Nat → Prop) (w : Registers) (m : RAM)
     (u r z : Registers) (b : RAM) : Prop where
   reader : Fse.BuilderInput domain u (tableRAM w m) r z b
-  table : Fse.buildRegs z 9554 10 = readLE m 8 (w 10)
+  table : Fse.buildRegs z 9402 10 = readLE m 8 (w 10)
   limit : llSymbol w m % 16 ≤ 4
-  depth : Fse.buildRegs z 9554 11 = llSymbol w m % 16 + 5
-  localTable : Fse.buildRegs z 9554 12 = sp w-208+14
-  count : 2 ≤ Fse.buildRegs z 9554 13 ∧ Fse.buildRegs z 9554 13 ≤ 36
+  depth : Fse.buildRegs z 9402 11 = llSymbol w m % 16 + 5
+  localTable : Fse.buildRegs z 9402 12 = sp w-208+14
+  count : 2 ≤ Fse.buildRegs z 9402 13 ∧ Fse.buildRegs z 9402 13 ≤ 36
   next : readLE (Fse.committedInput z b) 8 (sp w+192) = z 21
   left : readLE (Fse.committedInput z b) 8 (sp w+200) = z 9
   consumed : symbolPtr w m < z 21
   endPtr : z 21 + z 9 = w 11 + w 12
 
-private theorem FirstTable.build (call : FirstTable w m t 7376) (input : Input domain w)
+private theorem FirstTable.build (call : FirstTable w m t 7224) (input : Input domain w)
     (args : Table.ReaderCall t u) (present : modeIndex w m < w 12)
     (source : w 2 ≤ w 11 ∨ w 11+w 12 ≤ sp w-208) (nonempty : symbolLeft w m ≠ 0)
     (limit : llSymbol w m % 16 ≤ 4) (build : Fse.BuilderInput domain u (tableRAM w m) r z b) :
@@ -79,14 +79,14 @@ def FirstFseResult (domain : Nat → Prop) (w : Registers) (m : RAM) (pc : Nat)
       (∀ i, i < Fse.sp u+14 ∨ Fse.sp u+120 ≤ i → b i = Fse.initRAM u (tableRAM w m) i) ∧
       Fse.LateFailure domain u (tableRAM w m)) ∨
     ∃ r z b, FirstFseBuild domain w m u r z b ∧
-      Link.AtPC text domain back n 9747 (Fse.buildRegs z 9554) (Fse.committedInput z b))
+      Link.AtPC text domain back n 9595 (Fse.buildRegs z 9402) (Fse.committedInput z b))
 
-private theorem FirstTable.finishFse (call : FirstTable w m t 7376)
+private theorem FirstTable.finishFse (call : FirstTable w m t 7224)
     (input : Input domain w) (link : w 1 = address pc) (args : Table.ReaderCall t u)
     (h : Fse.ReaderInput domain u (tableRAM w m)) (above : w 2 ≤ w 10)
     (source : w 2 ≤ w 11 ∨ w 11+w 12 ≤ sp w-208) (present : modeIndex w m < w 12)
     (nonempty : symbolLeft w m ≠ 0) (limit : llSymbol w m % 16 ≤ 4)
-    (late : Fse.LateResult domain u (tableRAM w m) (7376+165) s) :
+    (late : Fse.LateResult domain u (tableRAM w m) (7224+165) s) :
     FirstFseResult domain w m pc u s := by
   obtain ⟨n,bound,⟨b,⟨v,same,status,done⟩,keep,failAt⟩ | ⟨r,z,b,build,hit⟩⟩ := late
   · have base : u 2 = sp w := (args.kept 2 rfl).trans call.stack
@@ -101,7 +101,7 @@ private theorem FirstTable.finishFse (call : FirstTable w m t 7376)
   exact ⟨n,bound,.inr ⟨r,z,b,call.build input args present source nonempty limit build,hit⟩⟩
 
 private theorem readWithTest {a : RAM} {test : Prop} [Decidable test]
-    (h : Fse.ReaderInput domain u a) (hit : Link.AtPC text domain s fuel 9554 u a)
+    (h : Fse.ReaderInput domain u a) (hit : Link.AtPC text domain s fuel 9402 u a)
     (link : u 1 = address pc)
     (invalid : (Fse.size u a = 0 ∨ Fse.src u a = 0 ∨ u 13 < Fse.log u a) ↔ test) :
     if test then Fse.Rejected domain s fuel pc u a
@@ -113,8 +113,8 @@ private theorem readWithTest {a : RAM} {test : Prop} [Decidable test]
   rw [if_neg (mt invalid.mp (by assumption))] at run
   exact run
 
-theorem zstdFirstFseRead (hit : Link.AtPC text domain s fuel 9240 t (tableRAM w m))
-    (input : Input domain w) (link : w 1 = address pc) (call : FirstTable w m t 7376)
+theorem zstdFirstFseRead (hit : Link.AtPC text domain s fuel 9088 t (tableRAM w m))
+    (input : Input domain w) (link : w 1 = address pc) (call : FirstTable w m t 7224)
     (mode : modeByte w m/64 = 2) (bound : w 10+12 < 2^64)
     (rom : Link.Rodata domain dataAddress rodata m)
     (away : dataAddress+rodata.length ≤ sp w ∨ w 2 ≤ dataAddress)

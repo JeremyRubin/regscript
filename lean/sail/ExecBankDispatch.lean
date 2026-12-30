@@ -19,14 +19,14 @@ def arm : Nat → Nat
   | 5 => 168
   | _ => 146
 
-def slot (op : Nat) := 0x19c24 + 4 * op
+def slot (op : Nat) := 0x199c4 + 4 * op
 
 structure Target (domain : Nat → Prop) (m : RAM) (start op : Nat) : Prop where
   mapped : Mapped domain 4 (slot op)
   word : readLE m 4 (slot op) = address (start+arm op)
   small : address (start+arm op) < 2^31
 
-theorem Target.ofData (rom : Link.Rodata domain 0x19a00 bytes m)
+theorem Target.ofData (rom : Link.Rodata domain 0x197a0 bytes m)
     (within : 548 + 4*op + 4 ≤ bytes.length)
     (word : readLE (Link.dataBytes bytes) 4 (548 + 4*op) = address (start+arm op))
     (small : address (start+arm op) < 2^31) : Target domain m start op := by
@@ -37,7 +37,7 @@ theorem Target.ofData (rom : Link.Rodata domain 0x19a00 bytes m)
 def jump (alu : Alu) (w : Registers) (dest : Nat) :=
   let scaled := alu.left (w 19) 2
   let t := put (put w 12 scaled) 14 0x1a000
-  let base := alu.plus 0x1a000 (2^64-988)
+  let base := alu.plus 0x1a000 (2^64-1596)
   let t := put (put t 14 base) 12 (alu.plus base scaled)
   put t 12 (alu.signed 32 dest)
 
@@ -51,7 +51,7 @@ structure Dispatch (code : List Insn) (bytes : List Nat) (addr start : Nat) : Pr
     let t := put w 12 (alu.plus 0 7)
     if t 12 < t 19 then .tail (address (start+71)) t else .tail (address (start+20)) t
   select : ∀ alu w, runSegment code alu 6 (start+20) w =
-    .read 4 (alu.plus (alu.plus (alu.plus 0x1a000 (2^64-988)) (alu.left (w 19) 2)) 0) fun dest =>
+    .read 4 (alu.plus (alu.plus (alu.plus 0x1a000 (2^64-1596)) (alu.left (w 19) 2)) 0) fun dest =>
       let t := jump alu w dest
       dispatch code.length (jalrTarget (t 12) 0) t (runSegment code alu 0)
   target : ∀ {domain m}, Link.Rodata domain addr bytes m → ∀ i : Fin 8, Target domain m start i.val
@@ -72,8 +72,8 @@ private theorem Dispatch.enter (code : Dispatch (loadLinked text 0) bytes addr s
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+20) w m)
     (valid : op < 8) (index : w 19 = op) (target : Target domain m start op) :
     Link.AtPC text domain s (fuel+6) (start+arm op) (jump rv w (address (start+arm op))) m := by
-  have place : rv.plus (rv.plus (rv.plus 0x1a000 (2^64-988)) (rv.left op 2)) 0 = slot op :=
-    (show ∀ i : Fin 8, rv.plus (rv.plus (rv.plus 0x1a000 (2^64-988)) (rv.left i.val 2)) 0 =
+  have place : rv.plus (rv.plus (rv.plus 0x1a000 (2^64-1596)) (rv.left op 2)) 0 = slot op :=
+    (show ∀ i : Fin 8, rv.plus (rv.plus (rv.plus 0x1a000 (2^64-1596)) (rv.left i.val 2)) 0 =
       slot i.val by decide +kernel) ⟨op,valid⟩
   apply hit.then_segment image (by decide)
   rw [code.select, index, place]

@@ -32,7 +32,7 @@ private theorem encoded_read (x : Nat) :
 
 private theorem BuilderInput.frequencies (call : BuilderInput domain w m t z b)
     (acc : Accounts w z (committedInput z b) counts) :
-    Build.Frequencies (buildRegs z 9554) (committedInput z b) counts.toList := by
+    Build.Frequencies (buildRegs z 9402) (committedInput z b) counts.toList := by
   intro i f read
   have lt := (List.getElem?_eq_some_iff.mp read).choose
   rw [Array.length_toList, acc.size] at lt
@@ -43,11 +43,11 @@ theorem BuilderInput.frame (call : BuilderInput domain w m t z b)
     (valid : Zstd.BuildFse.Valid (log w m) counts.toList)
     (acc : Accounts w z (committedInput z b) counts)
     (space : BuilderSpace domain w) (validLog : log w m ≤ w 13) :
-    Build.Frame domain (buildRegs z 9554) (log w m) counts.toList ∧
-      Build.Frequencies (buildRegs z 9554) (committedInput z b) counts.toList := by
+    Build.Frame domain (buildRegs z 9402) (log w m) counts.toList ∧
+      Build.Frequencies (buildRegs z 9402) (committedInput z b) counts.toList := by
   obtain ⟨table,depth,input,count,_⟩ := call.args
   have size : counts.toList.length = z 13 := by rw [Array.length_toList, acc.size]
-  have frame : buildRegs z 9554 2 = sp w := call.state.fixed.stack
+  have frame : buildRegs z 9402 2 = sp w := call.state.fixed.stack
   have := call.state.input.top
   have := call.state.input.fits 2
   have := valid.cap
@@ -57,7 +57,7 @@ theorem BuilderInput.frame (call : BuilderInput domain w m t z b)
   have := Nat.pow_le_pow_right (by decide : 0 < 2) validLog
   refine ⟨⟨valid, depth, count.trans size.symm, by omega, by omega, ?_, ?_, by omega, ?_,
     by omega, .inr (by omega), .inr (by omega), .inl (by omega)⟩, call.frequencies acc⟩
-  · have stack : Build.sp (buildRegs z 9554) = w 2 - 320 := by
+  · have stack : Build.sp (buildRegs z 9402) = w 2 - 320 := by
       unfold Build.sp
       omega
     rw [stack]
@@ -67,17 +67,17 @@ theorem BuilderInput.frame (call : BuilderInput domain w m t z b)
 
 private theorem BuilderInput.untouched (call : BuilderInput domain w m t z b)
     (validLog : log w m ≤ w 13)
-    (outside : Build.Outside (buildRegs z 9554) (log w m) (committedInput z b) final)
+    (outside : Build.Outside (buildRegs z 9402) (log w m) (committedInput z b) final)
     (i : Nat) (above : sp w ≤ i) (away : i < w 11 ∨ w 11 + 4 * 2^(w 13) ≤ i) :
     final i = committedInput z b i := by
   have := Nat.pow_le_pow_right (by decide : 0 < 2) validLog
-  have frame : buildRegs z 9554 2 = sp w := call.state.fixed.stack
+  have frame : buildRegs z 9402 2 = sp w := call.state.fixed.stack
   exact outside i (.inr (by omega)) (by rw [call.args.1]; omega)
 
 theorem BuilderInput.intact (call : BuilderInput domain w m t z b)
     (space : BuilderSpace domain w) (validLog : log w m ≤ w 13)
     (h : ReaderInput domain w m)
-    (outside : Build.Outside (buildRegs z 9554) (log w m) (committedInput z b) final) :
+    (outside : Build.Outside (buildRegs z 9402) (log w m) (committedInput z b) final) :
     SpillsIntact w m final ∧ readLE final 8 (w 10) = z 21 ∧ readLE final 8 (w 10+8) = z 9 := by
   have := h.frame.top
   have := h.frame.above
@@ -95,7 +95,7 @@ theorem BuilderInput.intact (call : BuilderInput domain w m t z b)
 theorem BuilderInput.storedLog (call : BuilderInput domain w m t z b)
     (space : BuilderSpace domain w) (validLog : log w m ≤ w 13)
     (h : ReaderInput domain w m)
-    (outside : Build.Outside (buildRegs z 9554) (log w m) (committedInput z b) final)
+    (outside : Build.Outside (buildRegs z 9402) (log w m) (committedInput z b) final)
     (separate : w 12+4 ≤ w 10 ∨ w 10+16 ≤ w 12) :
     readLE final 4 (w 12) = log w m := by
   have := h.frame.top
@@ -112,7 +112,7 @@ theorem BuilderInput.storedLog (call : BuilderInput domain w m t z b)
 theorem BuilderInput.source (call : BuilderInput domain w m t z b)
     (space : BuilderSpace domain w) (validLog : log w m ≤ w 13)
     (h : ReaderInput domain w m)
-    (outside : Build.Outside (buildRegs z 9554) (log w m) (committedInput z b) final)
+    (outside : Build.Outside (buildRegs z 9402) (log w m) (committedInput z b) final)
     (data : w 2 ≤ src w m ∨ src w m + size w m ≤ w 2-320)
     (dst : w 11 + 4 * 2^(w 13) ≤ src w m ∨ src w m + size w m ≤ w 11)
     (away : w 12+4 ≤ src w m ∨ src w m + size w m ≤ w 12)
@@ -122,8 +122,8 @@ theorem BuilderInput.source (call : BuilderInput domain w m t z b)
   have := h.frame.top
   have := space.room
   have := Nat.pow_le_pow_right (by decide : 0 < 2) validLog
-  have frame : buildRegs z 9554 2 = sp w := call.state.fixed.stack
-  have stack : i < Build.sp (buildRegs z 9554) ∨ buildRegs z 9554 2 ≤ i := by
+  have frame : buildRegs z 9402 2 = sp w := call.state.fixed.stack
+  have stack : i < Build.sp (buildRegs z 9402) ∨ buildRegs z 9402 2 ≤ i := by
     unfold Build.sp
     omega
   have localOut : i < sp w+14 ∨ sp w+120 ≤ i := by omega

@@ -10,7 +10,7 @@ open Verifier ZstdOp
 set_option maxRecDepth 65536
 set_option maxHeartbeats 10000000
 
-theorem zstd_fse_store : Fse.StoreCode code 9554 9747 := by
+theorem zstd_fse_store : Fse.StoreCode code 9402 9595 := by
   constructor
   all_goals first | (intro op w; rfl) | decide +kernel
 

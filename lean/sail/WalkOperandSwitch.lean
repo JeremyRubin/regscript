@@ -19,7 +19,7 @@ def operandPC : Nat → Nat
   | 12 => 403
   | _ => 371
 
-def operandSlot (i : Fin 12) := 0x19a38 + 4 * i.val
+def operandSlot (i : Fin 12) := 0x197d8 + 4 * i.val
 
 def OperandTable (domain : Nat → Prop) (start : Nat) (m : RAM) :=
   ∀ i : Fin 12, Mapped domain 4 (operandSlot i) ∧
@@ -31,8 +31,8 @@ def operandIndex (op : Alu) (w : Registers) :=
 
 def operandTarget (op : Alu) (w : Registers) (dest : Nat) :=
   let delta := op.left (w 10) 2
-  let addr := op.plus 0x1a000 (2^64-1480)
-  let t := put (put (put w 10 delta) 11 0x1a000) 11 addr
+  let addr := op.plus 0x19000 0x7d8
+  let t := put (put (put w 10 delta) 11 0x19000) 11 addr
   put (put t 10 (op.plus addr delta)) 10 (op.signed 32 dest)
 
 structure OperandSwitch (text bytes : List Nat) (addr start : Nat) : Prop where
@@ -42,7 +42,7 @@ structure OperandSwitch (text bytes : List Nat) (addr start : Nat) : Prop where
     let t := operandIndex op w
     if t 11 < t 10 then .tail (address (start+371)) t else .tail (address (start+149)) t
   jump : ∀ op w, runSegment (loadLinked text 0) op 6 (start+149) w =
-    .read 4 (op.plus (op.plus (op.plus 0x1a000 (2^64-1480)) (op.left (w 10) 2)) 0) fun dest =>
+    .read 4 (op.plus (op.plus (op.plus 0x19000 0x7d8) (op.left (w 10) 2)) 0) fun dest =>
       let t := operandTarget op w dest
       dispatch (loadLinked text 0).length (jalrTarget (t 10) 0) t
         (runSegment (loadLinked text 0) op 0)
@@ -52,7 +52,7 @@ structure OperandSwitch (text bytes : List Nat) (addr start : Nat) : Prop where
 variable {domain : Nat → Prop} {v w : Registers} {pc p len start d fuel addr : Nat}
   {m : RAM} {s : Cpu} {text bytes : List Nat} {bs : List UInt8} {b : UInt8}
 
-theorem OperandTable.of_rodata (rom : Link.Rodata domain 0x19a00 bytes m)
+theorem OperandTable.of_rodata (rom : Link.Rodata domain 0x197a0 bytes m)
     (within : 104 ≤ bytes.length)
     (words : ∀ i : Fin 12, readLE (Link.dataBytes bytes) 4 (56 + 4 * i.val) =
       address (start + operandPC (i.val+1)) ∧ address (start + operandPC (i.val+1)) < 2^31) :
@@ -69,7 +69,7 @@ private theorem OperandSwitch.indirect (code : OperandSwitch text bytes addr sta
       (operandTarget rv w (address (start + operandPC (i.val+1)))) m := by
   obtain ⟨mapped, value, positive⟩ := table i
   have slot : ∀ j : Fin 12,
-      rv.plus (rv.plus (rv.plus 0x1a000 (2^64-1480)) (rv.left j.val 2)) 0 = operandSlot j := by
+      rv.plus (rv.plus (rv.plus 0x19000 0x7d8) (rv.left j.val 2)) 0 = operandSlot j := by
     decide +kernel
   apply hit.then_segment image (by decide)
   rw [code.jump, index, slot]

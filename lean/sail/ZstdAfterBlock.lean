@@ -32,9 +32,9 @@ def blockResult (v t : Registers) (z : RAM) :=
 
 private theorem checkPosition (h : DirectEntry domain v)
     (regs : LocalRegs v w t) (frame : ReturnFrame v w m z)
-    (hit : Link.AtPC Verifier.text domain s fuel (7132+120) t z) :
+    (hit : Link.AtPC Verifier.text domain s fuel (6980+120) t z) :
     ∃ r, LocalRegs v w r ∧ r 10 = (decide (readLE z 4 (stack v+16) = v 14)).toNat ∧
-      Link.AtPC Verifier.text domain s (fuel+5) (7132+127) r z := by
+      Link.AtPC Verifier.text domain s (fuel+5) (6980+127) r z := by
   have := h.top
   have := h.fits 2
   let pos := readLE z 4 (stack v+16)
@@ -60,10 +60,10 @@ private theorem checkPosition (h : DirectEntry domain v)
 /-- Conditional on the block having returned with an intact caller
   frame. Its body and memory effects are separate execution obligations. -/
 theorem zstdAfterBlock (h : DirectEntry domain v) (link : v 1 = address pc)
-    (args : Arguments v w 7094) (frame : ReturnFrame v w m (frameRAM v a))
-    (call : BlockCall v w u a 7132) (same : Preserved u t)
+    (args : Arguments v w 6942) (frame : ReturnFrame v w m (frameRAM v a))
+    (call : BlockCall v w u a 6980) (same : Preserved u t)
     (keep : ∀ i, live v i → z i = frameRAM v a i)
-    (hit : Link.AtPC Verifier.text domain s fuel 7251 t z) :
+    (hit : Link.AtPC Verifier.text domain s fuel 7099 t z) :
     ∃ r, Preserved v r ∧ r 10 = blockResult v t z ∧
       Link.AtPC Verifier.text domain s (fuel+29) pc r z := by
   have regs := call.toLocalRegs.keep same

@@ -14,7 +14,7 @@ open Verifier
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem baseCalls : BaseCalls code 4089 3688 3700 3519 := by
+theorem baseCalls : BaseCalls code 3937 3536 3548 3367 := by
   exact ⟨⟨fun _ _ => rfl, by decide +kernel⟩, fun _ _ => rfl,
     ⟨fun _ _ => rfl, by decide +kernel⟩, fun _ _ => rfl, by decide +kernel,
     fun _ _ => rfl, by decide +kernel⟩

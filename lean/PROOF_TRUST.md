@@ -186,8 +186,8 @@ to CPU steps on this image. They do not prove the entire handler.
 The execution inventory below describes the previous end-to-end proof
 at `837759d68` wherever it depends on the old instruction loop,
 directory traversal, reserved timelocks or Boolean-result signature
-handler. The new compiler layout separates `walk_header` from traversal
-and changes the policy frame. Full Sail execution of both verifier
+handler. Page probes share `walk_step` with the scanner and execution loop.
+The compiler now separates the directory reader and changes the policy frame. Full Sail execution of both verifier
 entries through return is still open. The RV64 link covers the internal
 kernels. See the [host boundary](RegScript/CSource/HostStatus.lean) for
 the source checks on the public service adapter.
@@ -201,11 +201,11 @@ and the positions of the entry points. The regular Lake target checks
 the machine model against the verifier and decoder bytes.
 The [layout proof](RegScript/RV/Verifier/Code.lean)
 places the read-only data immediately after the last instruction
-at `0x19a00`. Rebuilding the image requires Clang and LLD.
+at `0x197a0`. Rebuilding the image requires Clang and LLD.
 
 The [separate Sail build](sail/README.md) checks decoding and encoding
-at **9,897 instruction positions**. The verifier and decoder supply
-9,856 of these. Four jumps at `0x40000` through `0x4000c` lead to
+at **9,745 instruction positions**. The verifier and decoder supply
+9,704 of these. Four jumps at `0x40000` through `0x4000c` lead to
 37 instructions starting at `0x40020`. The intervening addresses
 remain external targets for `malloc`, `calloc`, `realloc` and `free`.
 The [fetch proof](sail/Libc/Fetch.lean) places both code regions in

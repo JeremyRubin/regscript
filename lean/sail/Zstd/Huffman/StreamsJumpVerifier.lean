@@ -8,11 +8,11 @@ open Verifier ZstdOp.Block.Streams
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem zstd_streams_jump : ∀ second, JumpCode code 7376 second := by
+theorem zstd_streams_jump : ∀ second, JumpCode code 7224 second := by
   intro second
   cases second <;> exact ⟨fun _ _ => rfl,fun _ _ => rfl⟩
 
-theorem zstd_streams_end : EndCode code 7376 := by
+theorem zstd_streams_end : EndCode code 7224 := by
   exact ⟨fun _ _ => rfl,fun _ _ => rfl,fun _ _ => rfl,fun _ _ => rfl,fun _ _ => rfl⟩
 
 run_cmd auditExecution (allowPlatform := true)

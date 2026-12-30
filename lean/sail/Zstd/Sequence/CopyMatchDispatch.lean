@@ -36,8 +36,8 @@ private theorem lengthTest (n delta : Nat) (pos : 0 < n) (small : n < 2^31)
 private theorem route {x : Nat} {r : Registers} {z : RAM}
     (test : 62 < x ↔ n < 2 ∨ 64 < n) :
     Link.Reaches domain
-      (if 62 < x then .tail (address (7376+1391)) r else .tail (address (7376+1378)) r) z
-      ⟨address (if n < 2 ∨ 64 < n then 7376+1391 else 7376+1378),r,z⟩ := by
+      (if 62 < x then .tail (address (7224+1391)) r else .tail (address (7224+1378)) r) z
+      ⟨address (if n < 2 ∨ 64 < n then 7224+1391 else 7224+1378),r,z⟩ := by
   by_cases take : 62 < x
   · rw [if_pos take,if_pos (test.mp take)]
     exact Link.Reaches.tail _ _ _ _
@@ -45,12 +45,12 @@ private theorem route {x : Nat} {r : Registers} {z : RAM}
   exact Link.Reaches.tail _ _ _ _
 
 private theorem entryRun {v : Registers} (h : Input domain w p d n)
-    (hit : Link.AtPC text domain s fuel (7376+1368) w m)
+    (hit : Link.AtPC text domain s fuel (7224+1368) w m)
     (count : readLE m 8 (w 2+32) = w 22 * 2^32)
     (eq : setup rv w (w 22 * 2^32) = v) (source : v 10 = p-d)
     (test : 62 < v 19 ↔ n < 2 ∨ 64 < n) :
     Link.AtPC text domain s (fuel+10)
-      (if n < 2 ∨ 64 < n then 7376+1391 else 7376+1378) (put v 10 (rv.plus 0 62))
+      (if n < 2 ∨ 64 < n then 7224+1391 else 7224+1378) (put v 10 (rv.plus 0 62))
         (spilled m (w 2) p d) := by
   have := h.stack
   apply hit.then_segment verifier_image (by decide)
@@ -61,7 +61,7 @@ private theorem entryRun {v : Registers} (h : Input domain w p d n)
   exact Link.Reaches.store source (route test)
 
 private theorem startOfValues {v : Registers} (h : Input domain w p d n)
-    (hit : Link.AtPC text domain s fuel (7376+1368) w m)
+    (hit : Link.AtPC text domain s fuel (7224+1368) w m)
     (count : readLE m 8 (w 2+32) = w 22 * 2^32)
     (run : setup rv w (w 22 * 2^32) = v)
     (dst : v 24 = rv.plus (w 12) (rv.right (w 22 * 2^32) 32))
@@ -70,7 +70,7 @@ private theorem startOfValues {v : Registers} (h : Input domain w p d n)
     (same : ∀ i, i ∉ [10,19,24] → v i = w i) :
     ∃ r, Active w r p ∧ r 23 = d ∧ (2 ≤ n → r 19 = n-2) ∧
       Link.AtPC text domain s (fuel+10)
-        (if n < 2 ∨ 64 < n then 7376+1391 else 7376+1378) r (spilled m (w 2) p d) := by
+        (if n < 2 ∨ 64 < n then 7224+1391 else 7224+1378) r (spilled m (w 2) p d) := by
   let r := put v 10 (rv.plus 0 62)
   have := h.total
   have := h.stack
@@ -99,11 +99,11 @@ private theorem startOfValues {v : Registers} (h : Input domain w p d n)
   exact entryRun h hit count run src ok
 
 theorem Input.start (h : Input domain w p d n)
-    (hit : Link.AtPC text domain s fuel (7376+1368) w m)
+    (hit : Link.AtPC text domain s fuel (7224+1368) w m)
     (count : readLE m 8 (w 2+32) = w 22 * 2^32) :
     ∃ r, Active w r p ∧ r 23 = d ∧ (2 ≤ n → r 19 = n-2) ∧
       Link.AtPC text domain s (fuel+10)
-        (if n < 2 ∨ 64 < n then 7376+1391 else 7376+1378) r (spilled m (w 2) p d) := by
+        (if n < 2 ∨ 64 < n then 7224+1391 else 7224+1378) r (spilled m (w 2) p d) := by
   obtain ⟨dst,src,size,same⟩ := setupValues rv w (w 22 * 2^32)
   exact startOfValues h hit count rfl dst src size same
 

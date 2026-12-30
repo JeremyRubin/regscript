@@ -13,7 +13,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem policy_word_route : PolicyOp.Words.Route text rodata dataAddress 5109 := by
+theorem policy_word_route : PolicyOp.Words.Route text rodata dataAddress 4957 := by
   refine ⟨?_, ?_, ?_⟩
   · intro domain m rom i cases
     have split : i = 1 ∨ i = 42 ∨ i = 43 ∨ i = 44 ∨ i = 45 ∨ i = 46 := by
