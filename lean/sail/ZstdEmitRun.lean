@@ -84,10 +84,10 @@ theorem zstdEmitRaw (hit : Link.AtPC text domain s fuel 8713 w m)
     (apart : src+w 13 ≤ dst+offset ∨ dst+offset+w 13 ≤ src) :
     let after := Link.moveBytes (advancedAt w m offset) (dst+offset) src (w 13)
     ∃ r, Link.AtPC text domain s (fuel+37) 49152 r (advancedAt w m offset) ∧
-      Link.MoveCall domain r 9064 ∧ r 10 = dst+offset ∧ r 11 = src ∧ r 12 = w 13 ∧
+      Link.MoveCall domain r (8713+354) ∧ r 10 = dst+offset ∧ r 11 = src ∧ r 12 = w 13 ∧
       (r 11+r 12 ≤ r 10 ∨ r 10+r 12 ≤ r 11) ∧
-      (∃ back t, Ready back t (ptr 9064) ∧ Covers back after domain ∧ Restores r t ∧ t 10 = dst+offset) ∧
-      ∀ back t, Ready back t (ptr 9064) → Covers back after domain → Restores r t →
+      (∃ back t, Ready back t (ptr (8713+354)) ∧ Covers back after domain ∧ Restores r t ∧ t 10 = dst+offset) ∧
+      ∀ back t, Ready back t (ptr (8713+354)) → Covers back after domain → Restores r t →
         ∃ u, Preserved w u ∧ u 10 = 1 ∧
           Link.AtPC text domain back 22 pc u (drained w (shifted w src after)) := by
   have fit : dst+offset < 2^64 := by have := h.positive; have := output.bound; omega

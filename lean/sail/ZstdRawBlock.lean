@@ -15,11 +15,11 @@ set_option maxHeartbeats 1500000
 inductive WithCopy (domain : Nat → Prop) (dst src n : Nat) (post : Cpu → Prop) : Cpu → Prop where
   | done {s} : n ≤ 1 → post s → WithCopy domain dst src n post s
   | call {s fuel w m} : 1 < n → Link.AtPC text domain s fuel 49152 w m →
-      Link.MoveCall domain w 9064 → w 10 = dst → w 11 = src → w 12 = n →
+      Link.MoveCall domain w (8713+354) → w 10 = dst → w 11 = src → w 12 = n →
       (src+n ≤ dst ∨ dst+n ≤ src) →
-      (∃ back t, Ready back t (ptr 9064) ∧ Covers back (Link.moveBytes m dst src n) domain ∧
+      (∃ back t, Ready back t (ptr (8713+354)) ∧ Covers back (Link.moveBytes m dst src n) domain ∧
         Restores w t ∧ t 10 = dst) →
-      (∀ back t, Ready back t (ptr 9064) → Covers back (Link.moveBytes m dst src n) domain →
+      (∀ back t, Ready back t (ptr (8713+354)) → Covers back (Link.moveBytes m dst src n) domain →
         Restores w t → post back) → WithCopy domain dst src n post s
 
 variable {domain : Nat → Prop} {s : Cpu} {dst src n fuel pc : Nat} {post other : Cpu → Prop}
