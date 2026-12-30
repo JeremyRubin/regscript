@@ -99,7 +99,13 @@ opcodes cut native verification time by 69% relative to the compact
 shared routine. RegScript retains both `CHAIN` and `PATH` for that
 performance benefit. [Combined study and fresh signed spend](hash-routines.md)
 
-A possible instruction interface would export a block-aligned state as eight big-endian state words and
+The [streaming SHA-256 extension draft](../register-script-introspection.md#streaming-sha-256)
+specifies a register encoding for arbitrary chunk boundaries. Its
+executable model checks that even an unaligned split yields the same
+digest as a single call. The measurements here cover a narrower
+interface with block-aligned reuse.
+
+That interface would export a block-aligned state as eight big-endian state words and
 the checked count of bytes already absorbed. An empty starting context
 would denote the ordinary SHA-256 IV. An absorb instruction could
 process complete 64-byte blocks into another context. Finalization
