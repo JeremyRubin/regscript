@@ -202,7 +202,7 @@ Both signed vectors spend the same 100,000-satoshi P2MR prevout and pay 90,000 s
 
 | Path | Program B | Stream B | Witness B | Transaction WU | Executed ticks | Default CU |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Stateful | 193 | 659 | 891 | 1,269 | 1,213 | 1,055 |
+| Stateful | 193 | 659 | 891 | 1,269 | 1,205 | 1,055 |
 | Stateless | 197 | 5,776 | 6,012 | 6,390 | 6,284 | 6,176 |
 
 Both signed spends use the raw program and omit the annex and

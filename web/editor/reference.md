@@ -82,6 +82,12 @@ witness gives a default of 564 CU, so this declaration adds 199 weight
 units. A smaller allowance gives no weight discount. Unused ticks expire
 when this input finishes.
 
+One dispatch costs one tick. It covers the full cost of `REDUCE`,
+`NOT`, `VERIFY`, `BOOLAND`, `BOOLOR`, `XOR`, `AND`, `OR`, `INVERT` and
+`BYTEREV` even at 520 bytes. `EQUAL` and `VERIFY_EQUAL` also charge one
+tick per eight bytes of the longer input, rounded up.
+[Work accounting](../../register-script.md#work-accounting)
+
 ## Memory and shared code
 
 A memory region holds a sequence of values. Its declaration sets

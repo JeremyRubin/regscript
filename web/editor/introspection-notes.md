@@ -354,17 +354,17 @@ program bytes, rounded up. Transaction weight measures block space.
 
 | Spend | Program + other witness = total bytes | Transaction weight / vB | Instructions executed | VM ticks spent |
 | --- | ---: | ---: | ---: | ---: |
-| Vault trigger | 307 + 239 = 546 | 924 / 231 | 48 | 394 |
+| Vault trigger | 307 + 239 = 546 | 924 / 231 | 48 | 390 |
 | Trigger constructing CTV withdrawal | 451 + 246 = 697 | 1,075 / 269 | — | — |
 | Trigger constructing APOAS withdrawal | 479 + 246 = 725 | 1,103 / 276 | — | — |
 | CTV trigger with indexed transaction reads (sketch) | 290 + 135 = 425 | 803 / 201 | — | — |
-| Delayed withdrawal | 114 + 141 = 255 | 633 / 159 | 22 | 104 |
+| Delayed withdrawal | 114 + 141 = 255 | 633 / 159 | 22 | 100 |
 | Delayed withdrawal with CTV digest (sketch) | 40 + 37 = 77 | 455 / 114 | — | — |
 | Delayed withdrawal with APOAS (sketch, before input-count check) | 40 + 37 = 77 | 455 / 114 | — | — |
-| Vault recovery | 117 + 141 = 258 | 636 / 159 | 22 | 105 |
+| Vault recovery | 117 + 141 = 258 | 636 / 159 | 22 | 101 |
 | Vault recovery with indexed transaction reads (sketch) | 132 + 37 = 169 | 547 / 137 | — | — |
-| Counter with P2MR state leaf | 183 + 110 = 293 | 671 / 168 | 72 | 227 |
-| Counter with `OP_RETURN` caboose | 145 + 149 = 294 | 720 / 180 | 33 | 157 |
+| Counter with P2MR state leaf | 183 + 110 = 293 | 671 / 168 | 72 | 223 |
+| Counter with `OP_RETURN` caboose | 145 + 149 = 294 | 720 / 180 | 33 | 153 |
 
 The caboose reuses the contract script and checks one parent TXID.
 Its raw witness costs one more byte than the P2MR state leaf, which

@@ -342,7 +342,7 @@ The signed depth-one vector uses ring seed
 `6a4baf3152878f872733bf862a1c7a47` and upper root
 `87f06aef1511878a6984540e46a7f414`. Its TapLeaf hash is `a17f9c031e03df7d610a60ca51b4f8559f245c89ebb325b099aec2178bf7a8b9`.
 The transaction digest is `1236b6c5704d76c362e7db7b721ad008378420a4cc1fb815c9ea0f983b7ae987`.
-The signed spend uses 3,385 ticks and its wtxid is
+The signed spend uses 3,383 ticks and its wtxid is
 `8c957207d8e4c9acf2553e54e7d48c0dce53baeda85cbf30cf28fa9e5c4e0d61`.
 
 Run `python3 demo/deque_signatures.py ring` to replay the signed spend and `python3 demo/deque_signatures.py --generate ring` to regenerate it. The earlier flat verifier and its route counters are retained in the benchmark.

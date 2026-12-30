@@ -115,7 +115,7 @@ With 16-bit digits and four roots per block, fused operands add four encoded byt
 
 For the 16-bit four-root case, we decoded 4HALF, authenticated the depth-one leaf, calculated the actual sighash and verified the signed program in C. In 30 rotating batches of four validations after six warm-up batches, the median thread CPU times for LIFO, explicit ring reads and fused ring operands were 6.20, 5.88 and 5.63 ms. The median paired change from LIFO to fused was −7.6% in thread CPU time. These times include decoding and use the raw program's work allowance. Under the historical tariff the 2,488-byte fused stream spent 233,719 work units against a compact witness allowance of 186,536. Under the release schedule that execution needs 61,177 CU against a 46,634 CU default. The packed four-root example declares 62,000 CU in a
 72,788-byte program. The compact Zstd item occupies 2,352 bytes
-and the witness 46,333 bytes. Both VMs verify its signature in 167,409 ticks.
+and the witness 46,333 bytes. Both VMs verify its signature in 167,310 ticks.
 The historical timings use the original program.
 [Funded physical replay](finney-ring/README.md) · [Earlier direct-compiler benchmark](finney-ring/README.md) · [Per-program counters](declared-deque-results.json)
 

@@ -28,7 +28,7 @@ the generated slices, local proofs and verifier image checks. Omit
 
 ## Which image is checked?
 
-The RV64 proof image has **9,748 instructions**. [The linker script](../check_rv64.py)
+The RV64 proof image has **9,769 instructions**. [The linker script](../check_rv64.py)
 places the [verifier and portable decoder](../RegScript/RV/Verifier/Image.lean)
 at `0x10000`. The [memory routines](../../interpreter/rv64/memory.S)
 add four entry jumps at `0x40000` and 37 instructions starting at
@@ -98,7 +98,7 @@ The RV64 byte check remains a separate build step.
 
 [SailImages.lean](SailImages.lean) proves a round trip for **2,815 instruction
 occurrences across 33 helper images**. For the release link,
-[Verifier.lean](Verifier.lean) checks all 9,707 verifier and decoder
+[Verifier.lean](Verifier.lean) checks all 9,728 verifier and decoder
 words and [Libc/Fetch.lean](Libc/Fetch.lean) checks all 41 memory
 instructions. These checks include code after a return.
 
@@ -109,7 +109,7 @@ instructions. These checks include code after a return.
 | [Linked functions and callees](../RegScript/RVLinkedImages.lean) | `loadLinked` | 6 | 954 |
 | [Transaction reservation and readers](../RegScript/RV/Reserve/Image.lean) | `loadLinked` | 1 | 200 |
 | [Literal loader and entropy callees](../RegScript/RV/Load/Image.lean) | `loadLinked` | 1 | 1,078 |
-| [Verifier and portable decoder](../RegScript/RV/Verifier/Code.lean) with [memory routines](Libc/Words.lean) | `loadLinked` | 1 | 9,748 |
+| [Verifier and portable decoder](../RegScript/RV/Verifier/Code.lean) with [memory routines](Libc/Words.lean) | `loadLinked` | 1 | 9,769 |
 
 For the verifier and decoder, [check.py](check.py) generates a proof
 per block of up to 128 words. Lean requires their concatenation to
@@ -561,7 +561,7 @@ input slice.
 Failure returns zero to the public caller. The [unwind proof](Zstd/Sequence/Failure.lean)
 uses the preserved spill slots and live bytes in the two outer frames.
 A rejected stream may already have changed the input cursor, table rows,
-logs or `have_sequences` flag. Success reaches word 8185, the first
+logs or `have_sequences` flag. Success reaches word 8206, the first
 offset-symbol lookup in the sequence loop.
 
 The [storage assumptions](Zstd/Sequence/Layout.lean) reserve 5,120 bytes
@@ -570,7 +570,7 @@ above the stack, separate from the input. The three tables use 2,048,
 the stack. The block, reader and builder together require 1,168 mapped
 bytes below the inner decoder frame. The narrower
 [`zstdDirectLiteralLengths`](../CheckSailImage.lean) proof needs only the
-first 2,048 bytes of table storage and stops at word 7393.
+first 2,048 bytes of table storage and stops at word 7414.
 
 | Mode | What the proof checks for each alphabet |
 | --- | --- |
@@ -612,7 +612,7 @@ three rows, length bases and field widths from that header.
 | Another sequence follows | [Check the remaining bits](Zstd/Sequence/Transition.lean), then update the literal, match and offset indices in that order. A short read returns zero. |
 | New or repeated offset | [Update the three distances](Zstd/Sequence/Resolve.lean) using the original aligned word. |
 | Zero distance or source beyond the pending literals | [Return zero](Zstd/Sequence/Distance.lean) before any output write. |
-| Valid command with a reachable source | Reach word 8441 with the [command and saved state](Zstd/Sequence/CopyState.lean) ready for the first copy. |
+| Valid command with a reachable source | Reach word 8462 with the [command and saved state](Zstd/Sequence/CopyState.lean) ready for the first copy. |
 
 The [transition window](Zstd/Sequence/TransitionWindow.lean) can reuse
 the original 64-bit load when the extra fields and the next three
@@ -632,12 +632,12 @@ the [literal copy](Zstd/Sequence/MatchStart.lean), the
 [match](Zstd/Sequence/CopyMatch.lean) and the
 [position update](Zstd/Sequence/Advanced.lean). A terminal command
 goes through the [suffix](Zstd/Sequence/Suffix.lean) and the public
-size check. Otherwise the next iteration starts at word 8185.
+size check. Otherwise the next iteration starts at word 8206.
 
 ### What does the resident ABI proof cover?
 
 [`zstdResidentABI`](../CheckSailImage.lean) follows the linked
-`z16_decode` from word 6945 to its caller. It compares the return
+`z16_decode` from word 6966 to its caller. It compares the return
 flag with [`residentABI`](../RegScript/ZstdABI.lean) for arbitrary
 input bytes, pointers and 64-bit capacities. On success it also
 requires every output byte to agree. The proof checks preserved
@@ -661,7 +661,7 @@ capacity and a nonempty body no larger than that capacity. The
 [other inputs](Zstd/Resident/Reject.lean) return false. After that
 check, `zstdResidentBody` handles all four literal kinds. The
 independent size query [`zstdSizeABI`](../CheckSailImage.lean)
-starts at word 6836 and covers both resident and P2 prefixes.
+starts at word 6857 and covers both resident and P2 prefixes.
 It checks the stored result and the exact write footprint.
 
 The [reference loop](../RegScript/Zstd/Sequence/Resident.lean)
@@ -716,10 +716,10 @@ later pages. Both calls reject malformed input.
 
 | Entry in the [release link](ReleaseImage.lean) | [Theorem](../CheckSailImage.lean) | What success establishes |
 | --- | --- | --- |
-| `z16_size` at word 6836 | `zstdSizeABI` | The size field and the exact write footprint |
-| `z16_decode` at word 6945 | `zstdResidentABI` | Every byte of the resident output |
-| `z16_decode_p2` at word 7125 | `zstdPagedABI` | The enabled visitor's complete page sequence and all 131,072 final buffer bytes |
-| `z16_plan` at word 7175 | `zstdPlanABI` | The little-endian 16-bit last-use entry for every logical page |
+| `z16_size` at word 6857 | `zstdSizeABI` | The size field and the exact write footprint |
+| `z16_decode` at word 6966 | `zstdResidentABI` | Every byte of the resident output |
+| `z16_decode_p2` at word 7146 | `zstdPagedABI` | The enabled visitor's complete page sequence and all 131,072 final buffer bytes |
+| `z16_plan` at word 7196 | `zstdPlanABI` | The little-endian 16-bit last-use entry for every logical page |
 
 Each proof starts with the CPU ready at the entry word and checks
 the return to the caller, including the status and preserved registers.
@@ -793,7 +793,7 @@ reads impose [separate scheduling requirements](../RegScript/Scheduled.lean).
 [`read_fse_agrees`](../CheckSailImage.lean) compares three executions
 for the same input. The wire parser gives the expected result, the
 interpreter runs the recovered C declaration, and Sail executes the
-release instructions starting at word 9405. Both outcomes return to
+release instructions starting at word 9426. Both outcomes return to
 the caller. Failure returns zero and leaves the input cursor unchanged.
 The log may already have been written. Success returns one, commits
 the cursor and log, and puts the expected base, symbol and bit count
@@ -820,7 +820,7 @@ the guarantee includes the published log.
    checks the exact fields and skips. The [failure proof](ZstdFseWireReject.lean)
    accounts for the machine checking the alphabet after each skip
    while the wire parser checks the accumulated run.
-3. The [table builder](Zstd/Build/Run.lean) starts at word 9598.
+3. The [table builder](Zstd/Build/Run.lean) starts at word 9619.
    It puts rare symbols at the back, scatters positive symbols
    across the remaining slots and fills the transition entries.
    The [placement proof](Zstd/Build/Placed.lean) removes any
@@ -875,11 +875,11 @@ handles exhaustion before any funded handler proof is needed.
 | MOVE to destination 15 | [Complete bank-zero push](WalkExecAllPushRun.lean), including a full queue, width mismatch and reads from the queue being extended. |
 | Base operations | All [11 routes](WalkExecAllBaseBodies.lean) use linked bodies, including the four that consult the service table. |
 | Constants | [Inline literals](WalkExecAllLiteralBody.lean) and [all seven string IDs](WalkExecAllStringBody.lean) reach every destination. The proof covers oversized literals, short budgets and failed pushes. |
-| NOT | [Read, charge and invert](WalkExecAllNot.lean) for every selector and destination. A missing operand or insufficient work fails. Policy kind `0x03` is an early SUCCESS marker. |
+| NOT | [Read and invert](WalkExecAllNot.lean) for every selector and destination. A missing operand or insufficient work fails. Policy kind `0x03` is an early SUCCESS marker. |
 | SIZE | [Write the length](WalkExecAllSize.lean) to any destination. Selector 15 reads the decoded program length. Other selectors must resolve an operand. Neither path charges for its bytes. |
 | EQUAL | [Compare both spans](ExecPolicyPairEqualFinish.lean) after charging for the longer one. Different lengths and two empty inputs skip the `memcmp` call. |
-| BOOLAND, BOOLOR | [Charge the combined length](ExecPolicyPairBool.lean) before the [short-circuit scans](ExecPolicyPairShort.lean). A missing second operand fails even if the first determines the result. |
-| XOR, AND, OR | [Pad the shorter input with zeros](ExecPolicyByteBinary.lean) and write exactly the longer length. The charge uses both lengths. |
+| BOOLAND, BOOLOR | [Resolve both selectors](WalkExecAllPairRead.lean) before the [short-circuit scans](ExecPolicyPairShort.lean). A missing second operand fails even if the first determines the result. |
+| XOR, AND, OR | [Pad the shorter input with zeros](ExecPolicyByteBinary.lean) and write exactly the longer length. Dispatch covers the common prefix and the suffix. |
 | INVERT, BYTEREV | [Read one selector](ExecPolicyByteOperands.lean) and [write the full result](ExecPolicyByteUnary.lean), including the empty value. |
 | ADD, SUB, NUMEQUAL, LT | [Read two numbers](ExecPolicyArithOperands.lean), check widths, then [write the eight-byte result](WalkExecAllArith.lean) to any destination. The header covers the charge. |
 | MUL, MULADD | [Verify both product words](ExecProductCompute.lean) and [the ordered writes](WalkExecAllProductWrite.lean), including an aliased register, two pushes or a failed second push. |
@@ -1465,7 +1465,7 @@ execution even if earlier copies have already occurred.
 In the [two-visit example](WalkExecFlowExamples.lean), each visit
 copies register 0 to 1 and then writes seven to 0. The first copy
 is empty and the second copies seven. VERIFY on 1 succeeds. Including
-REPEAT and VERIFY, main costs eleven work units over six dispatches.
+REPEAT and VERIFY, main costs ten work units over six dispatches.
 The [failed read proof](WalkExecMoveMissing.lean) reaches cleanup
 for any unavailable MOVE source. This includes invalid selectors,
 an inactive ordinal and a missing bank slot. The static checker
@@ -1474,18 +1474,18 @@ witness. The [full MOVE proof](WalkExecAllMove.lean) also handles
 successful bank reads and writes.
 
 [VERIFY](WalkExecVerifyRun.lean) reads a selector with the shared
-[operand reader](SourceOperand.lean). The policy handler charges
-`ceil(length / 8)` after the dispatch charge. Its [truth
+[operand reader](SourceOperand.lean). The dispatch costs one unit. The [truth
 test](ExecPolicyTruth.lean) accepts any span containing a nonzero
 byte, including a final `0x80`. An empty or all-zero value fails.
-The [memory proof](ExecPolicyVerifyCharge.lean) checks that updating
-the two work counters cannot change the bytes being tested.
+The [handler proof](ExecPolicyVerifyRun.lean) preserves the work
+balance. NOT, BOOLAND and BOOLOR share the first-byte shortcut and
+OR reduction. They also cost one dispatch each.
 
 The [VERIFY example](WalkExecVerifyExamples.lean) loops 256 times.
 IF selects literal one when the ordinal is zero and the ordinal
 itself on every later visit. The loop header costs two work units.
-Each visit costs one for IF and two for VERIFY. The proof checks
-**770 work units and 513 dispatches**. It also checks a failure
+Each visit costs one for IF and one for VERIFY. The proof checks
+**514 work units and 513 dispatches**. It also checks a failure
 after a successful VERIFY and one outside the loop.
 
 For a full program use `SupportedMain.ofBytes` with a proof of
@@ -1509,7 +1509,7 @@ wire bytes `01 88 10 03`, admitting one array of three eight-byte
 elements. Its three-visit loop tests modes six and seven on every
 visit, running VERIFY once and skipping the other arm. A final IF tests
 age two. Admission costs one unit. The loop header costs three, each
-visit costs four and the final IF costs one. The main takes **16 work
+visit costs three and the final IF costs one. The main takes **13 work
 units and 11 dispatches**. Two more programs fail on the fourth lookup
 in a three-element array and on a mode-six read just after loop exit.
 
@@ -1517,12 +1517,12 @@ The [checked examples](WalkExecMeteredExamples.lean) use main bytes
 after admission. For `50 02 06 53 30 02 00 52 11 52 11` the six-byte
 loop body tests the ordinal. Visit zero selects the empty false arm.
 Visits one and two each execute VERIFY on literal one. The header
-costs two units, the visits cost one, three and three, and the final
-VERIFY costs two. That gives **11 work units and 7 dispatches**.
+costs two units, the visits cost one, two and two, and the final
+VERIFY costs one. That gives **8 work units and 7 dispatches**.
 
 Main bytes `50 02 05 50 01 02 52 11 52 11` run a two-visit loop three
-times, then a final VERIFY. Each inner loop costs six units. The
-outer header and suffix each cost two. The total is **22 work units
+times, then a final VERIFY. Each inner loop costs four units. The
+outer header costs two and the suffix costs one. The total is **15 work units
 and 11 dispatches**.
 
 [`release_short_call`](../CheckSailRelease.lean) proves a false return
@@ -1825,7 +1825,7 @@ CLOBBER (`5c`), BATCH (`5d`) or RESTORE (`5e`) in packed scan mode.
 The [entry proof](WalkEntry.lean) saves five registers and advances
 the reader once. The [dispatch proof](WalkDispatch.lean) checks the
 high nibble, computes index 3 and follows the sign-extended word at
-`0x197bc`. [Mapped read-only data](Link/Rodata.lean) ties that word
+`0x1980c`. [Mapped read-only data](Link/Rodata.lean) ties that word
 to the bytes of the same link. The range check then reaches the
 [nested call](WalkBatch.lean).
 

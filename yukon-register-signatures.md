@@ -45,7 +45,7 @@ Yukon entry uses a 16-byte key. Compact WCT uses 32 bytes.
 | Compact WCT, radix 64 | 203 | 2,520 | 2,762 | 2,754 | 2,092 |
 | Winternitz code trees (WCT5) | 214 | 3,068 | 3,337 | 3,326 | 2,602 |
 | Fixed-sum hypertree with FORS | 160 | 4,320 | 4,535 | 4,535 | 3,502 |
-| Fixed-sum hypertree with guarded graph | 310 | 3,120 | 3,487 | 3,469 | 5,500 |
+| Fixed-sum hypertree with guarded graph | 310 | 3,120 | 3,487 | 3,469 | 5,452 |
 
 The table reports the signed executions. Each fits the default
 `164 + W` CU for its smaller physical witness, at four ticks per CU.
@@ -333,7 +333,7 @@ consumption of this item.
 The remaining witness items are the program, control block and optional
 annex. The signed graph witness occupies 3,487 bytes raw or 3,469 bytes
 with the tagged compact Zstd item. The latter funds 3,633 CU and the
-verification spends 5,500 ticks.
+verification spends 5,452 ticks.
 
 Each program uses provisional leaf version `0xda`. Prefix the instruction body below with the memory directory from this table. All offsets in the body listings count from the first instruction after that directory.
 

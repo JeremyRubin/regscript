@@ -98,7 +98,7 @@ Each RegScript input gets `164 + W` compute units (CU) by default, where
 declare an absolute allowance in its header. Each CU buys four ticks
 for that input alone.
 The 891-byte stateful SHRINCS witness contributes 1,055 CU and spends
-1,213 ticks. The 6,012-byte fallback contributes 6,176 CU and spends
+1,205 ticks. The 6,012-byte fallback contributes 6,176 CU and spends
 6,284 ticks. Both fit individually. [Work accounting][work] · [Signed examples][shrincs]
 
 GSR pools work across eligible inputs. Its proposed prices draw on

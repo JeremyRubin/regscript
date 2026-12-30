@@ -90,9 +90,11 @@ programs in the [size study](../program-sizes.csv).
 The results characterize this implementation and machine. They do
 not establish portable upper bounds.
 
-A separate [portable C experiment](policy-loops.md) measures full truth
-scans, early exits and unequal byte strings in 39 programs. It preserves
-the current prices and compares both builds against the same receipts.
+The [portable C study](policy-loops.md) measures full truth scans,
+early exits and unequal byte strings in 39 programs. Dispatch now
+covers NOT, VERIFY, BOOLAND, BOOLOR, XOR, AND, OR, INVERT and BYTEREV.
+The recorded comparisons use the prices at the time of measurement.
+Run `packed.py --policy` with a rebuilt verifier for current receipts.
 
 ## Historical flat-leaf measurements
 

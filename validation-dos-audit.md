@@ -258,7 +258,14 @@ or uses `FILL` needs a separate allocation of up to 520,000 bytes. The
 hash-backed reserve covers at most 32,000 bank bytes.
 [In-memory workspace](interpreter/README.md#memory-bound) · [Hash-backed workspace](interpreter/hash-cells.md#workspace-size)
 
-Hash segment lists can consume at most 64 result-stack entries from the top. Native policy instructions can access deeper values
+The current `0xda` leaf charges one dispatch for each truth test or
+byte operation in the [portable loop study](studies/pricing/policy-loops.md).
+Each reads at most two 520-byte spans. The eight-byte-per-unit bound
+below excludes these instructions in the current draft.
+
+In the archived scalar implementation at provisional version `0xe8`,
+hash segment lists can consume at most 64 result-stack entries from
+the top. Native policy instructions can access deeper values
 as described below. Several bulk operations also have a cumulative
 bound. `JOIN` and `SLICE` output, comparison width and loop-body byte
 length each cost at least one unit per eight bytes. The same bound
@@ -285,9 +292,7 @@ can charge the increase in `ceil(m/8)` before transferring each group.
 Add the witness stream, program, annex, scratch storage and
 allocator overhead when sizing workers. Queueing a separate materialized
 VM or decompressed Script for every input would change peak memory
-substantially. This section describes the archived scalar implementation at provisional
-version `0xe8`. The current draft specifies the RegScript leaf at
-`0xda`. The compressed stack design had a separate tariff.
+substantially. The compressed stack design had a separate tariff.
 [Register Script rules](register-script.md#work-accounting) ·
 [Compressed stack tariff](studies/resource-accounting.md#scope)
 

@@ -212,12 +212,11 @@ and [memory words](sail/Libc/Words.lean), including the read-only data
 and the positions of the entry points. The regular Lake target checks
 the machine model against the verifier and decoder bytes.
 The [layout proof](RegScript/RV/Verifier/Code.lean)
-places four bytes of alignment padding after the text. Read-only data begins
-at `0x197b0`. Rebuilding the image requires Clang and LLD.
+places read-only data immediately after the text at `0x19800`. Rebuilding the image requires Clang and LLD.
 
 The [separate Sail build](sail/README.md) checks decoding and encoding
-at **9,748 instruction positions**. The verifier and decoder supply
-9,707 of these. Four jumps at `0x40000` through `0x4000c` lead to
+at **9,769 instruction positions**. The verifier and decoder supply
+9,728 of these. Four jumps at `0x40000` through `0x4000c` lead to
 37 instructions starting at `0x40020`. The intervening addresses
 remain external targets for `malloc`, `calloc`, `realloc` and `free`.
 The [fetch proof](sail/Libc/Fetch.lean) places both code regions in
@@ -529,17 +528,19 @@ initialization. The driver keeps the null value in saved register `s3`.
   path derives the latter from [machine setup](sail/InputSetup.lean)
   and [preserves it through admission](sail/InputDebitRun.lean). It requires no extra host reply.
   [EQUAL, BOOLAND and BOOLOR](sail/WalkExecAllPair.lean) resolve both
-  operands before charging or writing. [The two spans](sail/WalkExecAllPairRead.lean)
+  operands before computing the result. [The two spans](sail/WalkExecAllPairRead.lean)
   can alias. The [Boolean loops](sail/ExecPolicyPairShort.lean) may skip
-  scanning the second value after charging for both. EQUAL uses the
+  scanning the second value. Only EQUAL charges for length. It uses the
   [comparison contract](sail/Link/Compare.lean) for nonempty values of
   equal length. The [writer](sail/WalkExecAllPairWrite.lean) accepts
   every return satisfying that contract.
   [XOR, AND, OR, INVERT and BYTEREV](sail/WalkExecAllByte.lean)
   derive the 520-byte bound from the live cells. The linked loops
   [construct the output in the frame](sail/ExecPolicyBytePrefix.lean)
-  before calling the same writer. They require no additional host
-  contract. The scanner supplies exactly one or two selectors.
+  before calling the same writer. Binary operations combine the common
+  prefix and use the memory routines to copy or clear a nonempty suffix.
+  As with NOT and the Boolean pair, dispatch covers this work. The
+  scanner supplies exactly one or two selectors.
   [ADD, SUB, NUMEQUAL and LT](sail/WalkExecAllArith.lean) use the
   [numeric reader](sail/ExecPolicyNumber.lean) twice. The second
   [jump table](sail/ExecPolicyArithResultDispatch.lean) and the
@@ -886,8 +887,8 @@ initialization. The driver keeps the null value in saved register `s3`.
   each body once. Its [soundness proof](sail/WalkExecFlowCompose.lean)
   supplies a path for each incoming file and loop ordinal.
   [VERIFY](sail/WalkExecVerifyInstruction.lean)
-  checks the shared operand reader and truth test. The proof separates
-  each live source from both meter stores and derives the
+  checks the shared operand reader and truth test. The handler leaves
+  the post-dispatch balance unchanged. The proof derives the
   [initial rows](sail/WalkExecBankRows.lean) from preflight
   and the bank plan, including the implicit empty queue. The
   [allocator contract](sail/WalkExecBankAllocate.lean) requires
@@ -2026,7 +2027,7 @@ lookup requires the same ABI as the rest of the verifier.
 
 | C operation | What the Lean checks establish |
 | --- | --- |
-| [`truth`](RegScript/CSource/Policy/Truth.lean) and [`byteop`](RegScript/CSource/Policy/Bytes.lean) | [Packed truth](RegScript/CSourceValueOperations.lean) accepts any nonzero byte, including `0x80`. [Predicates](RegScript/ReleaseWords.lean) write eight-byte zero or one. The separate flat-script proof uses the sign mask. Byte operations check the reverse offset, padding and binary operators within the 520-byte limit. |
+| [`truth`](RegScript/CSource/Policy/Truth.lean) and [`byteop`](RegScript/CSource/Policy/Bytes.lean) | [Packed truth](RegScript/CSourceValueOperations.lean) accepts any nonzero byte, including `0x80`. [Predicates](RegScript/ReleaseWords.lean) write eight-byte zero or one. The separate flat-script proof uses the sign mask. The [byte proof](RegScript/CSourceValueOperations.lean) equates the common prefix and suffix loops with zero extension. Dispatch covers both truth tests and byte operations on spans up to 520 bytes. |
 | [`script_number`](RegScript/CSource/Policy/Number.lean) and [`encode_script_number`](RegScript/CSource/Policy/Encode.lean) | The [reader](RegScript/CSourcePolicyExecNumber.lean) uses at most eight magnitude bytes and shifts by less than 64 bits. The [writer](RegScript/CSourcePolicyExecWord.lean) reserves space for a possible sign byte. |
 | [`word_boundary`](RegScript/CSource/Policy/Boundary.lean) | Clang represents the encoder's output parameter as a pointer. The [caller proof](RegScript/CSource/Policy/Conversions.lean) checks that its actual nine-byte array holds every signed or CompactSize output. |
 | [`timelock`](RegScript/CSource/Policy/Timelock.lean) | [Execution](RegScript/CSourceTimelockValue.lean) uses the decoded number width, time threshold and sequence fields. Both shift counts are below 32. |
@@ -2089,10 +2090,7 @@ same test in the accepting path condition.
 
 The [work proofs](RegScript/CSource/Policy/Work.lean) connect these
 prices to the imported `units` helper on both 32-bit and 64-bit
-`size_t`. Two 520-byte inputs cost at most 130 ticks for `byteop`.
-The physical debit uses the 64-bit calculation after each successful
-operand read has established its length bound. An explicit curve
-descriptor costs at most 374 ticks even when the
+`size_t`. An explicit curve descriptor costs at most 374 ticks even when the
 domain callback rejects it. The signature price uses two different
 rounding widths, four and eight bytes, before the named overrides.
 
@@ -2516,7 +2514,7 @@ named theorems when Lean checks the changed program.
 | Reduce the depth mask, hash five leaf spans and shift the index twice | `HashPath.inputs`, `first` and `rounds` |
 | Reverse both unsigned byte traversals | `UnsignedWord.read_layout` and `write_layout` |
 | Return false when a nonzero byte is found | `PolicyTruth.decoded` and `round_trip` |
-| Change the byte price, reverse offset and XOR operator | `PolicyBytes.tariff`, `reversed` and `operators` |
+| Change the AND suffix fill, reverse offset and XOR operator | `PolicyBytes.padding`, `reversed` and `operators` |
 | Shift by four bits when reading or writing a signed number | `ScriptNumber.geometry` and `ScriptEncode.layout` |
 | Change the timelock input width, threshold and sequence shift | `PolicyLock.number`, `boundary` and `fields` |
 | Read five explicit fields | `Curves.loading_eq` |
