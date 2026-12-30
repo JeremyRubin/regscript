@@ -21,6 +21,7 @@ from register_policy import (
     BYTE_ARITY, PolicyOp, TimelockMode, VALUE_ARITY, byte_op, hash_work, multiply_words, pack_word,
     unpack_word, value_op, word, word_value,
 )
+from register_sha256 import SHA256_IV, stream, tagged_state
 from script_vm import ScriptFailure, cast_to_bool, decode_script_num, encode_script_num
 from vector_hash import map_chains, map_hashes
 from witness_stream import MAX_PAGES, WitnessStream, WitnessStreamError, read_cost
@@ -400,7 +401,8 @@ def _scan_packed(reader, directory, extensions, routine=None, loops=0, branches=
         elif family == 2:
             if reader.pos < reader.end and reader.data[reader.pos] == 255:
                 reader.skip(1)
-                if reader.size() >= len(_SPECIAL_STRINGS):
+                identifier = reader.size()
+                if identifier not in _SPECIAL_STRINGS or (identifier >= 16 and not extensions):
                     return True
             else:
                 reader.skip(reader.size())
@@ -461,6 +463,9 @@ def _scan_packed(reader, directory, extensions, routine=None, loops=0, branches=
                 flags, offset, size, _ = _slice_fields(reader, op)
                 if event and op in (0x16, 0x17):
                     event(reader.pos, "program", offset, size, bool(flags & 64))
+            elif extensions and op == 0x31:
+                reader.skip(1)
+                reader.skip(reader.byte())
             elif 0x40 <= op <= 0xa6:
                 _scan_memory(reader, dst, op, directory.cursor_banks)
             elif 0xb0 <= op <= 0xbf:
@@ -1125,10 +1130,16 @@ class _BankOperations(_Machine):
 
 
 _ZERO_STRINGS = tuple(map(bytes, ZERO_LENGTHS))
-_SPECIAL_STRINGS = tuple(sha256(tag).digest() for tag in (
+_SPECIAL_DIGESTS = tuple(sha256(tag).digest() for tag in (
     b"TapLeaf", b"TapBranch", b"TapSighash", b"TapTweak", b"BIP0340/challenge",
     b"RegisterScript/BIP340SCHNORR/expand",
-)) + (b"\x00\x1eBitcoin/P2MR/SLH-DSA-SHA2-128s",)
+))
+_SPECIAL_STRINGS = {
+    **dict(enumerate(_SPECIAL_DIGESTS)),
+    6: b"\x00\x1eBitcoin/P2MR/SLH-DSA-SHA2-128s",
+    16: SHA256_IV,
+    **{17 + i: tagged_state(digest) for i, digest in enumerate(_SPECIAL_DIGESTS)},
+}
 
 
 def _reduce_bytes(left, right, mode, width):
@@ -1247,6 +1258,14 @@ class PackedMachine(_BankOperations):
             if expected != word(valid):
                 raise ScriptFailure("Schnorr verification failed")
             return None
+        if kind == 0x31:
+            flags = reader.byte()
+            state = self.raw(flags & 0x7f, iteration)
+            parts = self.segments(reader, iteration)
+            result, blocks = stream(state, parts, bool(flags & 128), self.debit)
+            self.calls += 1
+            self.blocks += blocks
+            return result
         if kind == 0xa2:
             region = reader.byte()
             if region >= 128:
@@ -1309,8 +1328,10 @@ class PackedMachine(_BankOperations):
         if op == 2:
             if r.data[r.pos] == 255:
                 r.byte()
-                self.debit(4)
-                return _SPECIAL_STRINGS[r.size()]
+                identifier = r.size()
+                if identifier < 16:
+                    self.debit(4)
+                return _SPECIAL_STRINGS[identifier]
             return super().policy_value(PolicyOp.CONST, dst, r, iteration)
         if op == 3:
             return self.slice_value(r, iteration)
