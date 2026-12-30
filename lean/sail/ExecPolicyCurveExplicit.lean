@@ -18,13 +18,13 @@ variable {domain : Nat → Prop} {s : Cpu} {v w t : Registers} {m a : RAM}
 
 theorem ExplicitCode.prepare (code : ExplicitCode (loadLinked text 0) policy take)
     (layout : Layout (loadLinked text 0) policy) (leaf : Link.Leaf text take rsTakeBytes)
-    (hit : Link.AtPC text domain s fuel (policy+372) w m) (live : Live domain v w pc m)
+    (hit : Link.AtPC text domain s fuel (policy+419) w m) (live : Live domain v w pc m)
     (state : VerifyMachine domain v m work)
     (header : Mapped domain 24 (v 11)) (above : v 2 ≤ v 11) (below : v 11+24 ≤ v 10)
     (input : OperandReader (v 11) p len m (fields++rest)) (apart : p+len ≤ base v ∨ v 2 ≤ p)
     (nonnull : p ≠ 0) (bound : (width::(fields++rest)).length ≤ len)
     (pos : w 9 = len-(width::(fields++rest)).length) (size : w 10 = width.toNat)
-    (savedWidth : readLE m 1 (base v+560) = width.toNat)
+    (savedWidth : readLE m 1 (base v+576) = width.toNat)
     (data : SourceOp.Borrow domain m (p+(len-(width::(fields++rest)).length)) (width::fields))
     (positive : 1 ≤ width.toNat) (small : width.toNat ≤ 66) (count : fields.length = 6*width.toNat)
     (ptr : readLE m 8 (v 10+8) = table) :
@@ -34,7 +34,7 @@ theorem ExplicitCode.prepare (code : ExplicitCode (loadLinked text 0) policy tak
       let a := paidFields v m p len width fields rest work
       ∃ n t, Live domain v t pc a ∧ t 9 = len-(width::(fields++rest)).length ∧
         t 18 = fields.length ∧ t 12 = table ∧ t 11 = p ∧
-        readLE a 1 (base v+560) = width.toNat ∧ Link.AtPC text domain s n (policy+401) t a := by
+        readLE a 1 (base v+576) = width.toNat ∧ Link.AtPC text domain s n (policy+448) t a := by
   have image := leaf.toImage
   have := live.stack.top
   have := state.above
@@ -49,7 +49,7 @@ theorem ExplicitCode.prepare (code : ExplicitCode (loadLinked text 0) policy tak
   let z := fieldRAM v m p len fields rest
   have held (i : Nat) (lo : v 10 ≤ i) (_hi : i < v 10+352) : z i = m i :=
     fieldRAM.keep live.stack i (by omega) (by omega)
-  have keepWidth : readLE z 1 (base v+560) = width.toNat := by
+  have keepWidth : readLE z 1 (base v+576) = width.toNat := by
     refine (read_same _ _ ?_).trans savedWidth
     exact fun i lo hi => Take.outside _ _ _ _ _ _ _ _ (by omega) (.inr (by omega))
   have priced := code.checkPrice layout image step current (state.keep held)
@@ -72,13 +72,13 @@ theorem ExplicitCode.prepare (code : ExplicitCode (loadLinked text 0) policy tak
 
 theorem ExplicitCode.run {h : Link.Services} (code : ExplicitCode (loadLinked text 0) policy take)
     (layout : Layout (loadLinked text 0) policy) (leaf : Link.Leaf text take rsTakeBytes)
-    (hit : Link.AtPC text domain s fuel (policy+372) w m) (live : Live domain v w pc m)
+    (hit : Link.AtPC text domain s fuel (policy+419) w m) (live : Live domain v w pc m)
     (state : VerifyMachine domain v m work)
     (header : Mapped domain 24 (v 11)) (above : v 2 ≤ v 11) (below : v 11+24 ≤ v 10)
     (input : OperandReader (v 11) p len m (fields++rest)) (apart : p+len ≤ base v ∨ v 2 ≤ p)
     (nonnull : p ≠ 0) (bound : (width::(fields++rest)).length ≤ len)
     (pos : w 9 = len-(width::(fields++rest)).length) (size : w 10 = width.toNat)
-    (savedWidth : readLE m 1 (base v+560) = width.toNat)
+    (savedWidth : readLE m 1 (base v+576) = width.toNat)
     (data : SourceOp.Borrow domain m (p+(len-(width::(fields++rest)).length)) (width::fields))
     (positive : 1 ≤ width.toNat) (small : width.toNat ≤ 66) (count : fields.length = 6*width.toNat)
     (ptr : readLE m 8 (v 10+8) = table)

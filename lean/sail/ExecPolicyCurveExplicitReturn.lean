@@ -58,15 +58,15 @@ theorem installExplicit.view (room : v 10+352 ≤ 2^64) (mapped : Mapped domain 
 theorem ExplicitCode.finish {ok : Bool}
     (code : ExplicitCode (loadLinked text 0) policy take)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (ready : Ready s w (ptr (policy+409))) (mem : Covers s m domain)
+    (ready : Ready s w (ptr (policy+456))) (mem : Covers s m domain)
     (frame : Frame domain v w pc m) (machine : w 8 = v 10)
     (room : v 10+352 ≤ 2^64) (above : v 2 ≤ v 10)
-    (data : w 9 = p) (size : w 18 = len) (savedWidth : readLE m 1 (base v+560) = width.toNat)
+    (data : w 9 = p) (size : w 18 = len) (savedWidth : readLE m 1 (base v+576) = width.toNat)
     (status : w 10 = ok.toNat) :
     if ok then Answer text domain s v pc (installExplicit v m width p len) true
     else Answer text domain s v pc m false := by
   have branch : Link.AtPC text domain s 1
-      (if w 10 = 0 then policy+855 else policy+410) w m := by
+      (if w 10 = 0 then policy+849 else policy+457) w m := by
     apply image.segment (by decide) ready mem
     rw [code.answer]
     split <;> exact Link.Reaches.tail _ _ _ _
@@ -88,7 +88,7 @@ theorem ExplicitCode.finish {ok : Bool}
   refine out.answer (fuel := 1+8) layout image ?_ rfl
   apply branch.then_segment image (by decide)
   rw [code.install, frame.sp, machine, data, size,
-    show rv.plus (base v) 560 = base v+560 from Nat.mod_eq_of_lt (by omega),
+    show rv.plus (base v) 576 = base v+576 from Nat.mod_eq_of_lt (by omega),
     show rv.plus (v 10) 320 = v 10+320 from Nat.mod_eq_of_lt (by omega),
     show rv.plus (v 10) 324 = v 10+324 from Nat.mod_eq_of_lt (by omega),
     show rv.plus (v 10) 328 = v 10+328 from Nat.mod_eq_of_lt (by omega),
@@ -106,12 +106,12 @@ theorem ExplicitCode.service {h : Link.Services}
     (pos : 1 ≤ width.toNat) (small : width.toNat ≤ 66) (size : fields.length = 6*width.toNat)
     (data : SourceOp.Borrow domain m p (width::fields))
     (room : v 10+352 ≤ 2^64) (above : v 2 ≤ v 10)
-    (savedWidth : readLE m 1 (base v+560) = width.toNat) :
+    (savedWidth : readLE m 1 (base v+576) = width.toNat) :
     Link.ThroughServices text domain h (fun back =>
       if h.domain width.toNat fields then
         Answer text domain back v pc (installExplicit v m width p (fields.length+1)) true
       else Answer text domain back v pc m false) s := by
-  have call : Link.ServiceCall h domain w m (policy+409) h.domainPC (h.domain width.toNat fields)
+  have call : Link.ServiceCall h domain w m (policy+456) h.domainPC (h.domain width.toNat fields)
       (fun a => a = m) := by
     refine .checkDomain request.link request.context pos small size request.length ?_
     rw [request.data, show width.toNat.toUInt8 = width by simp]
