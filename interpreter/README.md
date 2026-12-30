@@ -75,6 +75,18 @@ cc -O3 -std=c11 -pthread demo/wct_tree.c $(pkg-config --cflags --libs libcrypto)
 WCT_TREE="$PWD/build/wct_tree" make -C interpreter check-native CONFORMANCE_FLAGS=--require-all
 ```
 
+For pricing measurements against Bitcoin Core, add a C++20 compiler and
+run the [Core SHA-256 benchmark](../studies/pricing/README.md#bitcoin-core-sha-256).
+The optional target uses the [pinned sources](vendor/bitcoin-core/README.md)
+and the same C interpreter as the OpenSSL benchmark. The library,
+conformance runner and WebAssembly build keep their existing dependencies.
+
+```sh
+make -C interpreter bench-core
+interpreter/build/regscript_bench_core --sha256
+make -C interpreter check-bench-core
+```
+
 The separate transport check compares the complete set of signed
 examples, execution ticks and physical witness sizes with the
 [recorded results](../demo/vectors/deque-transport.txt) using Zstd 1.5.7.

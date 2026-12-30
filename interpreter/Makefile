@@ -97,3 +97,49 @@ check-native: $(CHECK_NATIVE_LIBRARY) check-workspace $(BUILD)/packed_test check
 	$(PYTHON) -B packed_conformance.py "$<" --openssl --native-curve $(CONFORMANCE_FLAGS)
 	$(PYTHON) -B conformance.py "$<" --openssl --native-curve $(CONFORMANCE_FLAGS)
 	cd ../demo && $(PYTHON) -B -m curves.check_native_cases "$(abspath $(BUILD)/curve_equation)"
+
+# Optional benchmark with Bitcoin Core's SHA-256 dispatcher. Keep ISA flags
+# local to the transforms that SHA256AutoDetect selects at runtime.
+CXXFLAGS ?= $(CFLAGS)
+CORE_SHA_SRC = vendor/bitcoin-core/src
+CORE_SHA_ARCH ?= $(shell uname -m)
+CORE_SHA_HEADERS = $(wildcard $(CORE_SHA_SRC)/crypto/*.h $(CORE_SHA_SRC)/compat/*.h) $(CORE_SHA_SRC)/attributes.h
+CORE_SHA_OBJECTS = $(BUILD)/core-sha256.o
+ifneq (,$(filter arm64 aarch64,$(CORE_SHA_ARCH)))
+CORE_SHA_DEFS = -DENABLE_ARM_SHANI
+CORE_SHA_OBJECTS += $(BUILD)/core-sha256_arm_shani.o
+$(BUILD)/core-sha256_arm_shani.o: ISA = -march=armv8-a+crypto
+else ifneq (,$(filter x86_64 amd64,$(CORE_SHA_ARCH)))
+CORE_SHA_DEFS = -DENABLE_SSE41 -DENABLE_AVX2 -DENABLE_X86_SHANI
+CORE_SHA_OBJECTS += $(addprefix $(BUILD)/core-sha256_,sse4.o sse41.o avx2.o x86_shani.o)
+$(BUILD)/core-sha256_sse41.o: ISA = -msse4.1
+$(BUILD)/core-sha256_avx2.o: ISA = -mavx -mavx2
+$(BUILD)/core-sha256_x86_shani.o: ISA = -msse4.1 -msha
+else
+CORE_SHA_DEFS = -DDISABLE_OPTIMIZED_SHA256
+endif
+
+.PHONY: bench-core check-bench-core
+bench-core: $(BUILD)/regscript_bench_core
+
+check-bench-core: $(BUILD)/regscript_bench_core
+	"$<" --sha256
+	$(PYTHON) -B ../studies/pricing/signed.py "$<" --samples 1
+
+$(BUILD)/core-%.o: $(CORE_SHA_SRC)/crypto/%.cpp $(CORE_SHA_HEADERS) Makefile | $(BUILD)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -std=c++20 -I$(CORE_SHA_SRC) $(CORE_SHA_DEFS) $(ISA) -c $< -o "$@"
+
+$(BUILD)/bench_core.o: bench_core.cpp bench_core.h register_script.h sha256.h $(CORE_SHA_HEADERS) Makefile | $(BUILD)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -std=c++20 -Wall -Wextra -I$(CORE_SHA_SRC) -c $< -o "$@"
+
+$(BUILD)/core-benchmark.o: benchmark.c bench_core.h ../web/wasm/one_input_host.h $(HEADERS) $(CURVE_HEADERS) Makefile | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) -DRS_BENCH_CORE -I. -c $< -o "$@"
+
+$(BUILD)/core-%.o: %.c $(CURVE_HEADERS) register_script.h Makefile | $(BUILD)
+	@mkdir -p "$(@D)"
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $$($(PKG_CONFIG) --cflags $(CRYPTO)) -c $< -o "$@"
+
+$(BUILD)/regscript_bench_core: $(BUILD)/core-benchmark.o $(BUILD)/bench_core.o \
+        $(patsubst %.c,$(BUILD)/core-%.o,$(filter-out sha256.c,$(CURVE))) \
+        $(CORE_SHA_OBJECTS) $(BUILD)/libregister_script.a
+	$(CXX) $(CXXFLAGS) $(LDFLAGS) $^ $$($(PKG_CONFIG) --libs $(CRYPTO)) -o "$@"

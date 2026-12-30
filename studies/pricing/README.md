@@ -1,5 +1,41 @@
 # Register Script work pricing
 
+## Bitcoin Core SHA-256
+
+Use `bench-core` for new SHA-256 pricing measurements. It links the
+[pinned Bitcoin Core sources](../../interpreter/vendor/bitcoin-core/README.md)
+into the C benchmark with a [C++20 adapter](../../interpreter/bench_core.cpp).
+The native curve backend still requires libcrypto and libsecp256k1.
+From the repository root, build both benchmarks in a fresh directory.
+
+```sh
+make -C interpreter BUILD=build/pricing CC=clang CXX=clang++ CFLAGS=-O3 bench-core bench
+b=interpreter/build/pricing/regscript_bench_core
+"$b" --sha256
+python3 -B studies/pricing/packed.py "$b" --traversal
+python3 -B studies/pricing/signed.py "$b"
+```
+
+Record the output of `--sha256` alongside timings. Bitcoin Core selects
+the implementation and runs its self-test before timing starts. The build
+enables runtime dispatch on ARM64 and x86-64. For the standard C++ path,
+use `CORE_SHA_ARCH=standard` with a separate `BUILD` directory. For cross
+builds, set `CORE_SHA_ARCH` to the compiler target architecture. Use
+`regscript_bench` in the same directory to repeat the OpenSSL measurements.
+
+The adapter follows the P2MR integration's `Digest` and `Chain` callbacks.
+It streams nonempty spans through `CSHA256`, then copies the prepared
+prefix for each chain round. The transaction harness and explicit curve
+code also use `CSHA256` for calls to `sha256_segments`. The OpenSSL build
+uses the portable C implementation for those calls.
+
+The signed replay checks balances, dispatches, hash calls and compression
+blocks against Python. It uses the repository's [one-input transaction
+host](../../web/wasm/one_input_host.h) and native signature adapters.
+Bitcoin Core's transaction caches, script engine and block validation
+are outside the measurement. The OpenSSL studies below retain their
+original build instructions.
+
 ## Current packed leaf
 
 The [work schedule](../../register-script.md#work-accounting) charges

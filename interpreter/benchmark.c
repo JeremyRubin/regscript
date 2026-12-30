@@ -1,6 +1,10 @@
 #define _POSIX_C_SOURCE 200809L
 #include "native_curve.h"
+#ifdef RS_BENCH_CORE
+#include "bench_core.h"
+#else
 #include "openssl_hash.h"
+#endif
 #include "../web/wasm/one_input_host.h"
 
 #include <errno.h>
@@ -121,6 +125,13 @@ static uint64_t nanoseconds(void)
 
 int main(int argc, char **argv)
 {
+#ifdef RS_BENCH_CORE
+    const char *implementation = rs_core_sha256_init();
+    if (argc == 2 && strcmp(argv[1], "--sha256") == 0) {
+        puts(implementation);
+        return 0;
+    }
+#endif
     bool single = argc > 1 && strcmp(argv[argc - 1], "--single-pass") == 0;
     if (single) --argc;
     bool tx_mode = argc == 3 && strcmp(argv[2], "--transaction") == 0;
@@ -137,7 +148,11 @@ int main(int argc, char **argv)
     fixture.digest = read_bytes();
     if (fixture.digest.len != 32) fail("expected a 32-byte default SIGHASH");
     RsVerifier verifier = {.user = &fixture, .authenticate = authenticated, .sighash = fixed_sighash,
+#ifdef RS_BENCH_CORE
+                           .digest = rs_core_digest, .chain = rs_core_chain,
+#else
                            .digest = rs_openssl_digest, .chain = rs_openssl_chain,
+#endif
                            .domain = rs_native_domain, .schnorr = rs_native_schnorr};
     verifier.version = read_number();
     verifier.lock_time = read_number();
