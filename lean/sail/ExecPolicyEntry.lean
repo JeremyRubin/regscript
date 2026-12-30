@@ -37,7 +37,7 @@ def jump (op : Alu) (w : Registers) (dest : Nat) :=
 structure Entry (code : List Insn) (policy : Nat) : Prop extends Layout code policy where
   guard : ∀ op w, runSegment code op 5 (policy+7) w =
     let t := test op w
-    if op.plus 0 46 < w 12 then .tail (address (policy+855)) t
+    if op.plus 0 46 < w 12 then .tail (address (policy+849)) t
     else .tail (address (policy+12)) t
   select : ∀ op w, runSegment code op 8 (policy+12) w =
     .read 4 (op.plus (op.plus (op.plus 0x1a000 (2^64-1176)) (op.left (w 12) 2)) 0) fun dest =>
@@ -69,10 +69,10 @@ structure Active (domain : Nat → Prop) (v w : Registers) (pc : Nat) (m : RAM) 
   kind : w 18 = v 12
   reader : w 19 = v 11
 
-theorem Entry.run (code : Entry (loadLinked text 0) policy) (image : Link.Image text)
+theorem Entry.dispatch (code : Entry (loadLinked text 0) policy) (image : Link.Image text)
     (hit : Link.AtPC text domain s fuel policy v m) (stack : Stack domain v pc)
     (index : v 12 = i.val) (table : Target domain (saved v m) policy i offset) :
-    ∃ w, Active domain v w pc (saved v m) ∧
+    ∃ w, Active domain v w pc (saved v m) ∧ w 10 = 0 ∧
       Link.AtPC text domain s (fuel+20) (policy+offset) w (saved v m) := by
   obtain ⟨pushed, frame⟩ := code.enter image hit stack
   let r := put v 2 (base v)
@@ -85,13 +85,21 @@ theorem Entry.run (code : Entry (loadLinked text 0) policy) (image : Link.Image 
   dsimp only at testStep
   rw [if_neg small] at testStep
   have selected := indirect code image (pushed.then_tail image (by decide) testStep) table index
-  refine ⟨_, ⟨?_, eq 10, eq 13, eq 12, eq 11⟩, selected⟩
+  refine ⟨_, ⟨?_, eq 10, eq 13, eq 12, eq 11⟩, rfl, selected⟩
   have kept (op : Alu) (d : Nat) :
       Frame domain v (jump op (test op r) d) pc (saved v m) := by
     unfold jump test
     iterate 11 refine Frame.put ?_ _ _ (by decide)
     exact frame
   exact kept _ _
+
+theorem Entry.run (code : Entry (loadLinked text 0) policy) (image : Link.Image text)
+    (hit : Link.AtPC text domain s fuel policy v m) (stack : Stack domain v pc)
+    (index : v 12 = i.val) (table : Target domain (saved v m) policy i offset) :
+    ∃ w, Active domain v w pc (saved v m) ∧
+      Link.AtPC text domain s (fuel+20) (policy+offset) w (saved v m) := by
+  obtain ⟨w, active, _, next⟩ := code.dispatch image hit stack index table
+  exact ⟨w, active, next⟩
 
 end
 
