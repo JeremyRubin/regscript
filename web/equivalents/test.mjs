@@ -133,15 +133,15 @@ for (const [id, raw, tagged, witness, taggedWitness] of [
 }
 
 for (const [id, raw, tagged, argumentsBytes] of [
-  ["lightning-htlc-success", 88, undefined, 96],
-  ["lightning-htlc-timeout", 95, undefined, 128],
+  ["lightning-htlc-success", 86, undefined, 96],
+  ["lightning-htlc-timeout", 93, undefined, 128],
 ]) {
   const [reg] = catalog.find(entry => entry.id === id).sizes;
   assert.deepEqual([reg.script, reg.taggedProgram, reg.arguments], [raw, tagged, argumentsBytes], id);
 }
 
 for (const [id, bytes, argumentsBytes] of [
-  ["introspection-vault-trigger", 498, 200],
+  ["introspection-vault-trigger", 496, 200],
   ["introspection-vault-withdraw", 255, 104],
   ["introspection-vault-recover", 258, 104],
   ["introspection-matt-counter", 287, 73],
