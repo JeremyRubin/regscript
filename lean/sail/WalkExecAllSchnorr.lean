@@ -1,9 +1,8 @@
 import WalkExecAllSchnorrCheck
-import WalkExecAllSchnorrModel
 import WalkExecAllServiceView
 
-/-! Replay all three selectors and every service result through the
-  final register or bank write under the physical access invariant. -/
+/-! Replay all three selectors and check the service verdict against
+  the selected expectation under the physical access invariant. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
@@ -19,15 +18,14 @@ variable {e : Main} {k : Scope} {st : State} {s : Cpu} {w t u q : Registers}
   {policy writer cell take reader : Nat} {sites : BaseSites}
   {site : BatchId.Site} {effects : ReleaseControl.Effects State} {defs : List Routine}
 
-variable {svc : Link.Services} {byte slice product bank putBool : Nat} {l r msg : UInt8}
+variable {svc : Link.Services} {byte slice product bank : Nat} {l r msg : UInt8}
 
 theorem BaseHandler.schnorr
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (packed : PackedCode e.text e.start byte policy slice product bank)
     (input : PolicyOp.Schnorr.ReadCode e.text e.bytes e.addr policy sites.operand)
-    (code : PolicyOp.Schnorr.Code (loadLinked e.text 0) policy putBool)
-    (put : PolicyOp.PutBool.Code (loadLinked e.text 0) putBool writer)
-    (write : ValueWriter e lengths storage effects defs writer)
+    (code : PolicyOp.Schnorr.Code (loadLinked e.text 0) policy)
+    (claim : PolicyOp.Schnorr.ClaimCode (loadLinked e.text 0) policy sites.source)
     (model : SchnorrEffects svc.schnorr effects) (family : b.toNat/16 = 11)
     (paid : Paid e (invariant e (Cells e lengths storage)) k pos b
       ([36,l,r,msg] ++ rest) st s a z work calls cursor w)
@@ -67,7 +65,7 @@ theorem BaseHandler.schnorr
   let cost := (VM.schnorrParams st.curve).2
   change ServiceRun _ _ _ (if pk.length ≠ width ∨ signature.length ≠ 2*width ∨ data.length ≠ 32
     then none else if (dispatchState st).remaining < cost then none
-    else signatureWrite (dispatchState st) b cost (svc.schnorr st.curve pk signature data)) _
+    else signatureCheck (dispatchState st) b cost (svc.schnorr st.curve pk signature data)) _
   dsimp only at run
   split <;> rename_i bad
   · rw [if_pos bad] at run
@@ -80,7 +78,7 @@ theorem BaseHandler.schnorr
   rw [if_neg (show ¬(Batch.unitCost work).remaining.toNat < cost by omega)] at run
   apply Link.ThroughServices.bind run
   intro back result
-  exact (handler.schnorrWrite code.unary put write paid saved call spills same ready
+  exact (handler.schnorrCheck claim paid saved call spills same ready
     active.stack.top (Nat.le_of_not_gt short) result).services
 
 end

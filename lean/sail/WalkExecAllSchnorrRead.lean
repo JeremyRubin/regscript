@@ -49,9 +49,9 @@ theorem BaseHandler.schnorrRead
       PolicyOp.Active e.domain t u (e.start+357) m ∧
       PolicyOp.VerifyMachine e.domain t m (Batch.unitCost work) ∧
       PolicyOp.Pair.Span e.domain t m 16 i pk ∧ PolicyOp.Pair.Retained t i pk ∧
-      PolicyOp.Pair.Span e.domain t m 560 j sig ∧ PolicyOp.Pair.Retained t j sig ∧
-      PolicyOp.Pair.Span e.domain t m 544 d msg ∧ PolicyOp.Pair.Retained t d msg ∧
-      Link.AtPC e.text e.domain s fuel (policy+454) u m
+      PolicyOp.Pair.Span e.domain t m 576 j sig ∧ PolicyOp.Pair.Retained t j sig ∧
+      PolicyOp.Pair.Span e.domain t m 560 d msg ∧ PolicyOp.Pair.Retained t d msg ∧
+      Link.AtPC e.text e.domain s fuel (policy+318) u m
     | _, _, _ => e.result none s := by
   have target : PackedPolicy.target 36 = 466 := by decide +kernel
   have entry := handler.ctrl.entry
@@ -67,7 +67,7 @@ theorem BaseHandler.schnorrRead
   have := input.rom
   have := machine.above
   rw [handler.origin] at state code
-  have resolve {start offset : Nat} {sel : UInt8} (inside : offset+16 ≤ 576) :
+  have resolve {start offset : Nat} {sel : UInt8} (inside : offset+16 ≤ 592) :
       PolicyOp.Schnorr.Resolve e.text e.domain s t (e.start+357) start sites.source offset h sel
         (SourceOp.value st.registers st.banks k.ids.head? sel) :=
     paid.data.2.resolveSpan handler.ctrl handler.move handler.access handler.space handler.arena
