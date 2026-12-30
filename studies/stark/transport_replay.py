@@ -34,8 +34,9 @@ def transport_spend(leaf, annex=None):
                                  sibling_hash=None, output_scriptpubkey=None)
 
 
-def check_spend(vm, transaction, wire, stream):
-    from conformance import Authenticate, Digest, Host, Result, Span, Verifier, python_digest
+def check_spend(vm, transaction, wire, stream, *, decoded=None):
+    from conformance import (Digest, Host, HostServices, Result, Schnorr, Span, StatusAuthenticate,
+                             StatusDomain, StatusSighash, python_digest)
     from script_vm import serialize_witness
 
     host = Host(transaction.context)
@@ -45,18 +46,26 @@ def check_spend(vm, transaction, wire, stream):
         attempts.append(candidate.len)
         return host.authenticate(user, candidate, control, annex)
 
-    verifier = Verifier()
-    verifier.authenticate = host.callback(Authenticate, authenticate)
-    verifier.digest = host.callback(Digest, python_digest)
+    context = transaction.context
+    services = HostServices(user=None, version=context.version, lock_time=context.lock_time,
+                            sequence=int.from_bytes(context.input_sequence, "little"),
+                            authenticate=host.callback(StatusAuthenticate, authenticate),
+                            sighash=host.callback(StatusSighash, host.sighash),
+                            domain=host.callback(StatusDomain, host.domain),
+                            digest=host.callback(Digest, python_digest),
+                            schnorr=host.callback(Schnorr, host.schnorr))
     witness = [stream, wire, transaction.control_block]
     if transaction.context.annex is not None:
         witness.append(transaction.context.annex)
     spans = (Span * len(witness))(*map(Span.of, witness))
     result = Result()
-    valid = vm.verify(verifier, spans, C.byref(result))
+    program = None if decoded is None else Span.of(decoded)
+    status = vm.lib.rs_verify_spend(vm.workspace, services, spans, len(witness), program, result)
     if host.error:
         raise host.error
-    return valid, attempts, host.program, result.report(), serialize_witness(witness)
+    if status not in (0, 1):
+        raise RuntimeError("C verification host error")
+    return status == 1, attempts, host.program, result.report(), serialize_witness(witness)
 
 
 def replay_presentations(vm, tx, program, encoded, proof, out, expected=None):

@@ -13,7 +13,11 @@ both check the program commitment and run the proof through leaf `0xda`.
 
 The [current transport replay](../p2mr-program-compression.md#compression-measurements)
 uses compact Zstd. Both interpreters agree on the verifier's
-execution receipt and all 9,491 hash inputs. Both layouts reserve
+execution receipt and all 9,491 hash inputs. The transcript comparison
+runs both resident kernels with the same tick balance. A separate
+`rs_verify_spend` replay gives the native verifier the physical item and
+decoded program to check the input allowance and page schedule against
+the Python transaction verifier. Both layouts reserve
 38,566 bytes for memory entries. The batched layout declares 22
 program-wide cursors. Their 88 bytes of age storage are separate
 from the memory slots. The scheduled plain-call item includes 24 bytes of
