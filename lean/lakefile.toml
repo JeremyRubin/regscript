@@ -99,6 +99,10 @@ path = "../interpreter/widerepeat.h"
 name = "RegScript"
 
 [[input_file]]
+name = "sha256Header"
+path = "../interpreter/sha256.h"
+
+[[input_file]]
 name = "extensionC"
 path = "../interpreter/extensions.c"
 
@@ -106,7 +110,7 @@ path = "../interpreter/extensions.c"
 name = "RegScriptExtensionSource"
 roots = ["RegScript.Extensions.Source", "RegScript.Extensions.BankSource"]
 needs = ["verifierC", "scanHeader", "packedHeader", "vmInternalHeader", "vmPublicHeader",
-  "policyHeader", "policyC", "extensionC"]
+  "policyHeader", "policyC", "sha256Header", "extensionC"]
 
 [[lean_lib]]
 name = "RegScriptHostStatus"
