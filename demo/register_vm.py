@@ -383,7 +383,7 @@ _PACKED_OPERANDS = {
 }
 
 
-def _scan_packed(reader, directory, routine=None, loops=0, branches=0, event=None):
+def _scan_packed(reader, directory, extensions, routine=None, loops=0, branches=0, event=None):
     if loops > MAX_REPEAT_DEPTH or branches > MAX_IF_DEPTH:
         raise ScriptFailure("control nesting limit")
     if routine is not None:
@@ -415,7 +415,7 @@ def _scan_packed(reader, directory, routine=None, loops=0, branches=0, event=Non
             body = _Reader(reader.data, *reader.span(reader.byte()))
             if event:
                 event(body.pos, "repeat", body.end, count)
-            if _scan_packed(body, directory, routine, loops + 1, branches, event):
+            if _scan_packed(body, directory, extensions, routine, loops + 1, branches, event):
                 return True
         elif header == 0x53:
             selector = reader.byte()
@@ -424,7 +424,7 @@ def _scan_packed(reader, directory, routine=None, loops=0, branches=0, event=Non
                 event(yes[0], "if", yes[1], no[1], selector)
             for start, end in (yes, no):
                 body = _Reader(reader.data, start, end)
-                if _scan_packed(body, directory, routine, loops, branches + 1, event):
+                if _scan_packed(body, directory, extensions, routine, loops, branches + 1, event):
                     return True
         elif header == 0x55:
             width = reader.byte()
@@ -440,7 +440,7 @@ def _scan_packed(reader, directory, routine=None, loops=0, branches=0, event=Non
                     return True
                 if event:
                     event(reader.pos, "call", *directory.routines[number])
-        elif header == 0x5f:
+        elif extensions and header == 0x5f:
             if not reader.byte() & 0x80:
                 reader.skip(2)
         elif family in (6, 14):
@@ -476,8 +476,11 @@ def _scan_packed(reader, directory, routine=None, loops=0, branches=0, event=Non
     return False
 
 
-def scan_program(code, *, debit=None, event=None):
+def scan_program(code, *, debit=None, event=None, extensions=False):
     """Return directory, routine depth summaries and structural SUCCESS.
+
+    Extension headers are SUCCESS markers unless the caller enables their
+    grammar for this entire program, including unused routines.
 
     Optional planning events mark the end of each contiguous execution
     read before a jump, loop, branch or PROGRAM access. Discard them on
@@ -491,10 +494,10 @@ def scan_program(code, *, debit=None, event=None):
             routines.append(routines[-1])
             continue
         routine = _Routine(0, 0, start, end)
-        if _scan_packed(_Reader(code, start, end), directory, routine, event=event):
+        if _scan_packed(_Reader(code, start, end), directory, extensions, routine, event=event):
             return directory, routines, True
         routines.append(routine)
-    return directory, routines, _scan_packed(reader, directory, event=event)
+    return directory, routines, _scan_packed(reader, directory, extensions, event=event)
 
 
 def _scan_success(code, start, end, repeat_depth=0, if_depth=0, routine=None):
@@ -1154,9 +1157,9 @@ def _reduce_bytes(left, right, mode, width):
 class PackedMachine(_BankOperations):
     packed = True
 
-    def execute(self, code):
+    def execute(self, code, *, extensions=False):
         self.debit(_units(len(code), 8))
-        self.directory, self.routines, success = scan_program(code, debit=self.debit)
+        self.directory, self.routines, success = scan_program(code, debit=self.debit, extensions=extensions)
         if success:
             return
         self.banks = self.directory.allocate()
@@ -1428,7 +1431,7 @@ def _run_routines(vm, program, physical):
 
 
 def execute_register(program, initial_stack, control_block, *, sighash_context, annex=None, research=False,
-                     compute_ticks=None, physical_program_bytes=None, schedule=None, plan=None):
+                     compute_ticks=None, physical_program_bytes=None, schedule=None, plan=None, extensions=False):
     """Run a single-input spend or one input of an admitted transaction.
 
     For an admitted input compute_ticks is its own allowance in ticks.
@@ -1482,7 +1485,7 @@ def execute_register(program, initial_stack, control_block, *, sighash_context, 
         machine = machine_type(initial_stack, sighash_context, leaf_hash, annex_hash, budget, research=research)
         if version == DEQUE_LEAF_VERSION:
             machine.page_reads = tuple(t for t in (schedule, plan) if t is not None)
-            machine.execute(program)
+            machine.execute(program, extensions=extensions)
         elif version == ROUTINE_LEAF_VERSION:
             _run_routines(machine, program, physical)
             machine.finish()

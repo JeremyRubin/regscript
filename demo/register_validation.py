@@ -29,7 +29,7 @@ class RegisterInput:
         return size, resolve_program(item, control, self.context, size)
 
 
-def verify_register_transaction(inputs, block_remaining_weight, *, plans=None):
+def verify_register_transaction(inputs, block_remaining_weight, *, plans=None, extensions=False):
     """Return remaining block weight and receipts in input order.
 
     First debit the block for everything except the RegScript inputs:
@@ -67,7 +67,8 @@ def verify_register_transaction(inputs, block_remaining_weight, *, plans=None):
             receipt = execute_register(program, [stream], control, sighash_context=entry.context,
                                        annex=entry.context.annex, compute_ticks=allowances[len(receipts)],
                                        physical_program_bytes=len(item),
-                                       schedule=execution_schedule(item, program), plan=plan)
+                                       schedule=execution_schedule(item, program), plan=plan,
+                                       extensions=extensions)
             if plan is not None:
                 plans[index] = plan
             receipts.append(receipt)

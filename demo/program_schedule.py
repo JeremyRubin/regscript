@@ -48,7 +48,7 @@ class _Limit(Exception):
     pass
 
 
-def _pinned_uses(program):
+def _pinned_uses(program, extensions):
     """A linear scan for programs too large to summarize precisely.
 
     Without PROGRAM reads, main advances even through IFs and batch
@@ -71,7 +71,7 @@ def _pinned_uses(program):
         elif kind != "if":
             eligible = False
 
-    _, _, marker = scan_program(program, event=event)
+    _, _, marker = scan_program(program, event=event, extensions=extensions)
     if marker:
         return {}
     if not eligible:
@@ -201,16 +201,16 @@ class _Analysis:
         self.cache[key] = frontier, last, reads
         return self.cache[key]
 
-    def uses(self, program):
+    def uses(self, program, *, extensions=False):
         self.size = len(program)
         try:
-            directory, _, marker = scan_program(program, event=self.event)
+            directory, _, marker = scan_program(program, event=self.event, extensions=extensions)
             if marker:
                 return {}
             _, last, self.reads = self.summarize(directory.main_start, self.size)
             return last
         except _Limit:
-            uses = _pinned_uses(program)
+            uses = _pinned_uses(program, extensions)
             if uses is None:
                 raise
             return uses
@@ -238,7 +238,7 @@ def _check_inputs(program, examples):
         raise ValueError(f"supply at most {SLOTS} single-input examples")
 
 
-def analyze_schedule(program: bytes, *, match_expiry=None,
+def analyze_schedule(program: bytes, *, match_expiry=None, extensions=False,
                      examples: tuple[RegisterInput, ...] = ()) -> ScheduleResult:
     """Return a universal tape, a witnessed obstruction, or an inconclusive result.
 
@@ -265,7 +265,7 @@ def analyze_schedule(program: bytes, *, match_expiry=None,
     upper = PagePlan(len(program))
     upper.expiry[:] = lower.expiry
     try:
-        uses = _Analysis().uses(program)
+        uses = _Analysis().uses(program, extensions=extensions)
     except ScriptFailure as error:
         return ScheduleResult(program, "uncertain", scope, f"structural scan failed: {error}")
     except _Limit as error:
@@ -288,7 +288,7 @@ def analyze_schedule(program: bytes, *, match_expiry=None,
         plans = {}
         try:
             entry.context.authenticate_leaf(program, entry.witness[2])
-            verify_register_transaction((entry,), BLOCK_COMPUTE_LIMIT, plans=plans)
+            verify_register_transaction((entry,), BLOCK_COMPUTE_LIMIT, plans=plans, extensions=extensions)
         except ScriptFailure:
             continue
         successful.append(index)
