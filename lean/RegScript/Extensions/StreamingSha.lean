@@ -1,4 +1,6 @@
+import RegScript.Base
 import RegScript.Hash
+import RegScript.ReleasePolicy
 import RegScript.Transaction
 
 /-! A bounded SHA-256 continuation carried entirely in a register.
@@ -43,19 +45,6 @@ def extend (s : State) (xs : Bytes) : State :=
 
 def digest (s : State) : Bytes :=
   Sha256Frame.digestBytes (consume s.words (s.pending ++ Sha256Frame.suffix s.count))
-
-/-- Include dispatch, copying and every invocation of the block function.
-The price depends only on lengths and can be debited before compression. -/
-def update (s : State) (xs : Bytes) : Option (State × Nat) := do
-  guard (valid s ∧ xs.length ≤ 520 ∧ s.count + xs.length < 2^61)
-  let n := s.pending.length + xs.length
-  let ticks := 1 + VM.units (40 + n) + n / 64 + VM.units (40 + n % 64)
-  return (extend s xs, ticks)
-
-def finish (s : State) : Option (Bytes × Nat) := do
-  guard (valid s)
-  let n := s.pending.length
-  return (digest s, 1 + VM.units (40 + n) + (n + 9 + 63) / 64 + VM.units 32)
 
 theorem encoded_size (s : State) (ok : valid s) :
     (encode s).length = 40 + s.count % 64 ∧ (encode s).length ≤ 103 := by
@@ -157,17 +146,6 @@ theorem stateOf_valid (xs : Bytes) (size : xs.length < 2^61) : valid (stateOf xs
   simp only [valid, stateOf, tail, List.length_drop]
   omega
 
-theorem update_eq (xs ys : Bytes) (chunk : ys.length ≤ 520)
-    (size : xs.length + ys.length < 2^61) :
-    (update (stateOf xs) ys).map Prod.fst = some (stateOf (xs ++ ys)) := by
-  have ok := stateOf_valid xs (by omega)
-  have bound : (stateOf xs).count + ys.length < 2^61 := size
-  simp [update, guard, ok, chunk, bound, extend_eq]
-
-theorem finish_eq (xs : Bytes) (size : xs.length < 2^61) :
-    (finish (stateOf xs)).map Prod.fst = some (Hash.sha256 xs) := by
-  simp [finish, guard, stateOf_valid xs size, digest_eq]
-
 theorem update_valid (s : State) (xs : Bytes) (ok : valid s)
     (size : s.count + xs.length < 2^61) : valid (extend s xs) := by
   have pending := ok.2
@@ -182,54 +160,141 @@ theorem final_blocks (s : State) (ok : valid s) :
   simp [Sha256Frame.suffix, ok.2]
   omega
 
-def start : Bytes × Nat := (encode initial, 1 + VM.units 40)
+inductive Mode where
+  | update
+  | finalize
 
-theorem start_eq : start = (encode (stateOf []), 6) := by rfl
+/-- Only the pending prefix and this vector need compression. -/
+def blocks (mode : Mode) (n : Nat) : Nat :=
+  match mode with
+  | .update => n / 64
+  | .finalize => VM.blocks n
 
-def updateBytes (raw xs : Bytes) : Option (Bytes × Nat) := do
-  let s ← decode raw
-  let (next, ticks) ← update s xs
-  return (encode next, ticks)
+/-- The charge computed from segment lengths covers exactly the blocks
+absorbed by the update and the suffix padded with the full byte count. -/
+theorem finalize_blocks (s : State) (parts : List Bytes) (ok : valid s)
+    (size : s.count + parts.flatten.length < 2^61) :
+    let next := extend s parts.flatten
+    blocks .finalize (s.pending.length + (parts.map List.length).sum) =
+      (s.pending ++ parts.flatten).length / 64 +
+      (next.pending ++ Sha256Frame.suffix next.count).length / 64 := by
+  dsimp only
+  rw [final_blocks _ (update_valid s _ ok size), List.length_append, ← List.length_flatten]
+  simp only [blocks, VM.blocks, extend, tail, List.length_drop, List.length_append]
+  omega
 
-def finishBytes (raw : Bytes) : Option (Bytes × Nat) := do
-  let s ← decode raw
-  finish s
+def result (mode : Mode) (s : State) (parts : List Bytes) : Bytes :=
+  let next := extend s parts.flatten
+  match mode with
+  | .update => encode next
+  | .finalize => digest next
 
-theorem continue_encoded (xs ys : Bytes) (chunk : ys.length ≤ 520)
-    (size : xs.length + ys.length < 2^61) :
-    (updateBytes (encode (stateOf xs)) ys).map Prod.fst =
-      some (encode (stateOf (xs ++ ys))) := by
-  have ok := stateOf_valid xs (by omega)
-  have bound : (stateOf xs).count + ys.length < 2^61 := size
-  simp [updateBytes, decode_encode _ ok, update, guard, ok, chunk, bound, extend_eq]
+/-- The caller has consumed the two-byte header. Charge dispatch here
+because the experimental instruction has no release dispatch entry. -/
+def stream (dst : Nat) (ord : Option Nat) : ReleaseMachine.Op Unit := do
+  ReleaseMachine.debit 1
+  modify fun s => {s with dispatched := s.dispatched + 1}
+  let flag ← ReleaseMachine.codeByte
+  let mode := if flag < 128 then Mode.update else Mode.finalize
+  let raw ← ReleaseMachine.source ord (flag &&& 0x7f)
+  let s ← liftM (decode raw)
+  let parts ← ReleaseMachine.segments ord
+  let len := (parts.map List.length).sum
+  guard (parts.all (fun part => part.length ≤ 520) ∧ len ≤ 1024 ∧ s.count + len < 2^61)
+  let work := blocks mode (s.pending.length + len)
+  ReleaseMachine.debit (VM.units parts.length + work)
+  ReleaseMachine.hashCount 1 work
+  ReleaseMachine.write dst (result mode s parts)
 
-theorem finish_encoded (xs : Bytes) (size : xs.length < 2^61) :
-    (finishBytes (encode (stateOf xs))).map Prod.fst = some (Hash.sha256 xs) := by
-  simp only [finishBytes, decode_encode _ (stateOf_valid xs size), Option.bind_eq_bind, Option.bind_some]
-  exact finish_eq xs size
+theorem continue_encoded (xs : Bytes) (parts : List Bytes)
+    (size : xs.length + parts.flatten.length < 2^61) :
+    decode (result .update (stateOf xs) parts) = some (stateOf (xs ++ parts.flatten)) := by
+  simp only [result, extend_eq]
+  exact decode_encode _ (stateOf_valid _ (by simpa using size))
 
-private def run (chunks : List Bytes) : Option (Bytes × Nat) := do
-  let mut s := start.1
-  let mut total := start.2
-  for chunk in chunks do
-    let (next, work) ← updateBytes s chunk
-    s := next
-    total := total + work
-  let (out, ticks) ← finishBytes s
-  return (out, total + ticks)
+theorem finish_encoded (xs : Bytes) (parts : List Bytes) :
+    result .finalize (stateOf xs) parts = Hash.sha256 (xs ++ parts.flatten) := by
+  simp only [result, extend_eq, digest_eq]
 
-#guard run [] == some
-  (VM.bigEndian 0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 32, 17)
-#guard run [List.replicate 55 0] == some
-  (VM.bigEndian 0x02779466cdec163811d078815c633f21901413081449002f24aa3e80f0b88ef7 32, 49)
-#guard run [List.replicate 56 0] == some
-  (VM.bigEndian 0xd4817aa5497628e7c77e6b606107042bbba3130888c5f47a375e6179be789fbb 32, 50)
-#guard run [List.replicate 520 0, List.replicate 505 0] == some
-  (VM.bigEndian 0xc55b90509b8cb9bac53fbdddfc93d4e572685c509f1218423c43a5d6013bbd48 32, 188)
-#guard run [List.replicate 521 0] == none
-#guard finishBytes (start.1.take 39) == none
-#guard finishBytes (start.1 ++ [0]) == none
-#guard finishBytes (encode {initial with count := 2^61}) == none
-#guard updateBytes (encode ⟨initial.words, 2^61 - 1, List.replicate 63 0⟩) [1] == none
+/-- A precomputed tag state includes the full first block in the count. -/
+def taggedState (tag : String) : State :=
+  let h := Hash.sha256 tag.toUTF8.data.toList
+  stateOf (h ++ h)
+
+theorem tagged_eq (tag : String) (parts : List Bytes) :
+    result .finalize (taggedState tag) parts = Host.tagged Hash.sha256 tag parts.flatten := by
+  unfold taggedState Host.tagged
+  exact finish_encoded _ _
+
+theorem tagged_size (tag : String) :
+    (taggedState tag).count = 64 ∧ (encode (taggedState tag)).length = 40 := by
+  have ok : valid (taggedState tag) := stateOf_valid _ (by simp)
+  rw [(encoded_size _ ok).1]
+  simp [taggedState, stateOf]
+
+/- Exercise the operand bytes after the unassigned header, with r0
+holding the initial state and also receiving the result. -/
+private def machine (code : Bytes) (ticks : Nat) (xs : Bytes := [])
+    (s : State := initial) : ReleaseMachine.State :=
+  { code, remaining := ticks, registers := fun r => if r.val = 0 then encode s else xs }
+
+private def run (m : ReleaseMachine.State) : Option (Bytes × Nat) := do
+  let (_, out) ← stream 0 none m
+  guard out.code.isEmpty
+  return (out.registers 0, out.remaining)
+
+#guard run (machine [0x80, 0] 2) == some
+  (VM.bigEndian 0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 32, 0)
+#guard run (machine [0x80, 1, 1] 5 (List.replicate 55 0)) == some
+  (VM.bigEndian 0x02779466cdec163811d078815c633f21901413081449002f24aa3e80f0b88ef7 32, 0)
+#guard run (machine [0x80, 1, 1] 6 (List.replicate 56 0)) == some
+  (VM.bigEndian 0xd4817aa5497628e7c77e6b606107042bbba3130888c5f47a375e6179be789fbb 32, 0)
+
+-- z256, z256, z8 supply 520 bytes. The last 505 come from r1.
+private def splitMessage : Option (Bytes × Nat) := do
+  let (_, m) ← stream 0 none (machine [0, 3, 0x21, 0x21, 0x28, 0x80, 1, 1] 25
+    (List.replicate 505 0))
+  run m
+
+#guard splitMessage == some
+  (VM.bigEndian 0xc55b90509b8cb9bac53fbdddfc93d4e572685c509f1218423c43a5d6013bbd48 32, 0)
+
+private def branch (ticks : Nat) : ReleaseMachine.State :=
+  { machine [0x80, 1, 0x81] ticks [] (taggedState "TapBranch") with
+    banks := [⟨⟨32, 2, false⟩, [List.replicate 32 0, List.replicate 32 1]⟩] }
+
+#guard run (branch 6) == some
+  (VM.bigEndian 0xf4c726824c00da5b61a25587621008d7a6d46a4d7e9f8f50faf018f066482312 32, 0)
+#guard run (branch 5) == none
+
+-- The same tagged hash with two separate register selectors.
+private def registerBranch : ReleaseMachine.State :=
+  { branch 6 with
+    code := [0x80, 2, 2, 3]
+    registers := fun r =>
+      if r.val = 0 then encode (taggedState "TapBranch")
+      else List.replicate 32 (if r.val = 2 then 0 else 1) }
+
+#guard run registerBranch == run (branch 6)
+
+-- One group costs one selector read and two passes over its members.
+private def emptyBank (selectors : Bytes) (ticks : Nat) : ReleaseMachine.State :=
+  { machine (0 :: selectors.length.toUInt8 :: selectors) ticks with
+    banks := [⟨⟨1, 64, true⟩, List.replicate 64 []⟩] }
+
+#guard run (emptyBank [0x88] 6) == some (encode initial, 0)
+#guard run (emptyBank [0xbf, 0x20] 100) == none
+
+#guard run (machine [0x80, 4, 0x21, 0x21, 0x21, 0x21] 21) == some
+  (VM.bigEndian 0x5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef 32, 0)
+#guard run (machine [0, 5, 0x21, 0x21, 0x21, 0x21, 0x10] 100) == none
+#guard run (machine [0, 1, 1] 100 (List.replicate 521 0)) == none
+#guard run (machine (0 :: 64 :: List.replicate 64 0x20) 25) == some (encode initial, 0)
+#guard run (machine (0 :: 65 :: List.replicate 65 0x20) 100) == none
+#guard run (machine [0x80, 2, 1] 100) == none
+#guard decode ((encode initial).take 39) |>.isNone
+#guard decode (encode initial ++ [0]) |>.isNone
+#guard decode (encode {initial with count := 2^61}) |>.isNone
+#guard run (machine [0x80, 1, 0x11] 100 [] ⟨initial.words, 2^61 - 1, List.replicate 63 0⟩) == none
 
 end RegScript.Extensions.StreamingSha

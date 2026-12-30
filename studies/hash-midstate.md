@@ -100,9 +100,10 @@ shared routine. RegScript retains both `CHAIN` and `PATH` for that
 performance benefit. [Combined study and fresh signed spend](hash-routines.md)
 
 The [streaming SHA-256 extension draft](../register-script-introspection.md#streaming-sha-256)
-specifies a register encoding for arbitrary chunk boundaries. Its
-executable model checks that even an unaligned split yields the same
-digest as a single call. The measurements here cover a narrower
+lets both `SHA256STREAM` modes consume vectors. Its executable
+model checks that an unaligned split yields the same digest as a
+single call and that a precomputed tag state preserves the tagged
+hash. The measurements here cover a narrower
 interface with block-aligned reuse.
 
 That interface would export a block-aligned state as eight big-endian state words and

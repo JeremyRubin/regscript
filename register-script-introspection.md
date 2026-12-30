@@ -79,22 +79,46 @@ against `01000000`. Otherwise two inputs could count the same payout.
 
 ## Streaming SHA-256
 
-A bridge can verify a serialized ancestor transaction longer than
-the 1,024-byte input limit of one `HASH`. A script can also hash a
-sequence of output amounts retrieved with `TXGET`. The operations
-below keep a SHA-256 midstate and any pending bytes in an ordinary
-register. They require no hidden state or changes to `HASH`, `CHAIN`
-or `PATH`. [Hash continuation study](studies/hash-midstate.md#interface-choice)
+`SHA256STREAM` hashes a vector of segments in each call. A bridge can
+hash an ancestor transaction longer than the 1,024-byte input limit
+of one [HASH](register-script.md#op-hash). A script can also hash
+several fields straight from registers without first joining them
+into a 520-byte value.
 
 | Operation | Result |
 | --- | --- |
-| `SHA256INIT dst` | The initial state with count zero and no pending bytes |
-| `SHA256UPDATE dst state chunk` | The state after absorbing the next 0–520 bytes |
-| `SHA256FINAL dst state` | The full 32-byte SHA-256 digest, with standard final padding |
+| `SHA256STREAM UPDATE dst state segments…` | The continuation after absorbing all segments |
+| `SHA256STREAM FINALIZE dst state segments…` | The 32-byte SHA-256 digest after absorbing all segments and padding once |
 
-Read `state` and `chunk` as scalar values. The destination can reuse
-the state register. Keeping a copy allows a script to hash two
-different suffixes after the same prefix.
+Read the scalar `state` first. Resolve the
+[vector](register-script.md#scalar-and-vector-sources) from left to
+right using the same rules as `HASH`, including `pop(m0):N` in
+oldest-to-newest order. Each call accepts up to 64 expanded segments
+and 1,024 **new** bytes. The saved state and pending bytes are outside
+that limit. An empty vector leaves the state unchanged on update and
+finalizes the saved prefix on finalization. An empty scalar still
+counts as one segment.
+
+Write the destination after reading all operands. It can reuse the
+state register. Keeping the state in a separate register allows
+multiple finalizations with different suffixes.
+
+### Candidate layout
+
+Use a two-byte family `b` header and the ordinary counted vector.
+The low seven bits of the state byte select the scalar source. Bit 7
+selects `UPDATE` when clear and `FINALIZE` when set. The following
+byte `q` counts encoded selectors, including one per group. Read exactly
+`q` selector bytes, even when the instruction is skipped. A truncated
+vector fails the scan.
+
+```text
+b0+dst  kind  state_with_mode  q  selectors…
+```
+
+This costs `4 + q` program bytes. For example, the operands after the
+header for `SHA256STREAM FINALIZE r1 r0 r2 r3;` are `80 02 02 03`.
+The draft leaves `kind` and the new constant IDs unassigned.
 
 ### State encoding
 
@@ -105,50 +129,72 @@ different suffixes after the same prefix.
 | 40 | `c mod 64` | Pending bytes in input order |
 
 Require exactly `40 + (c mod 64)` bytes and `c < 2^61`, so the bit
-length fits in 64 bits. Reject an update if the new count would reach
-or exceed that limit. Every state fits in 103 bytes.
+length fits in 64 bits. Both modes reject a new count at or above
+that limit. Every state fits in 103 bytes.
 
-`SHA256INIT` writes the standard SHA-256 initial words. For an update,
-append the chunk to the pending bytes, process all complete 64-byte
-blocks in order from the supplied chaining words, increment `c` by
-the chunk length and save the remaining bytes. For finalization,
-append `80` in hex, the minimum number of zero bytes needed to reach
-56 bytes modulo 64, then `BE(8 × c, 8)` to the pending bytes. Process
-the resulting one or two blocks and return the eight final words in
-big-endian order.
+Append the segments to the pending bytes, without lengths or delimiters.
+Process all complete 64-byte blocks in order from the supplied chaining
+words and increment `c` by the sum of the segment lengths. An update
+saves the remaining bytes. Finalization appends `80` in hex, the
+minimum number of zero bytes needed to reach 56 bytes modulo 64, then
+`BE(8 × c, 8)` using the updated count. Process the resulting one or
+two padding blocks and return the eight final words in big-endian order.
 
-The state format checks framing alone. A script that needs the hash
-of a particular message must start from `SHA256INIT` or authenticate
-a saved state for its intended prefix, including the count and pending
-bytes. A continuation supplied by the witness can contain arbitrary
-chaining words. The digest commits to the concatenation, so scripts
-must also enforce the field order, lengths and serialization.
+The format checks framing alone. A witness can supply arbitrary chaining
+words. Start from the standard initial state or authenticate the entire
+saved state for the intended prefix, including its count and pending
+bytes. Scripts must also enforce field order, lengths and serialization.
 
-### Work
+### Initial and tagged states
 
-Let `p` be the pending length before an operation and `n` the sum of
-`p` and the chunk length for an update. The input pays to read and
-write the state and for every compression block. Reusing a state
-pays again for every subsequent update or finalization.
+The proposed `SPECSTR r0 SHA256IV;` loads the standard initial words
+and a zero byte count. For a fixed tag, let `h = SHA256(tag)`. The
+tagged starting state has processed the single block `h || h` without
+padding. Its count is 64 and it has no pending bytes. Both starting
+states occupy 40 bytes.
+
+For example, given two ordered 32-byte child hashes in `r2` and `r3`:
+
+```text
+SPECSTR r0 TapBranchMidstate;
+SHA256STREAM FINALIZE r1 r0 r2 r3;
+```
+
+With a one-byte constant ID this takes nine program bytes, the same as
+`SPECSTR r0 TapBranch; HASH r1 32 r0 r0 r2 r3;`. The saved prefix
+reduces the number of compression blocks from three to two. Existing
+`SPECSTR` names such as `TapBranch` keep their 32-byte digest values.
+Only common starting states need short IDs. A compiler can emit any
+other authenticated 40-byte tag state with `CONST`.
+[Hash continuation study](studies/hash-midstate.md#interface-choice)
+
+### Proposed work
+
+Use the [HASH accounting rules](register-script.md#work-accounting)
+for vector traversal and compression. Let `m` be the expanded segment
+count and `n` the sum of the incoming pending length and all new byte
+lengths. Each call pays for the blocks it processes. A saved prefix
+incurs no further compression charge. The following prices are draft
+estimates pending native measurements.
 
 | Operation | Ticks including dispatch |
 | --- | --- |
-| `SHA256INIT` | `1 + U(40)` |
-| `SHA256UPDATE` | `1 + U(40 + n) + floor(n / 64) + U(40 + (n mod 64))` |
-| `SHA256FINAL` | `1 + U(40 + p) + ceil((p + 9) / 64) + U(32)` |
+| New 40-byte `SPECSTR` starting state | `1` |
+| `SHA256STREAM UPDATE` | `1 + U(q) + 2 × U(m) + floor(n / 64)` |
+| `SHA256STREAM FINALIZE` | `1 + U(q) + 2 × U(m) + ceil((n + 9) / 64)` |
 
-For example, suppose `r1` and `r2` contain 520 and 505 zero bytes.
+For example, suppose `r1` contains 505 zero bytes.
 
 ```text
-SHA256INIT r0;
-SHA256UPDATE r0 r0 r1;
-SHA256UPDATE r0 r0 r2;
-SHA256FINAL r0 r0;
+SPECSTR r0 SHA256IV;
+SHA256STREAM UPDATE r0 r0 z256 z256 z8;
+SHA256STREAM FINALIZE r0 r0 r1;
 ```
 
-The updates each process eight blocks. They leave eight and one
-pending bytes respectively. The four operations cost 6, 85, 85 and
-12 ticks, for 188 ticks total. The digest is
+The update processes eight blocks and retains eight bytes. Finalization
+processes eight more full blocks and one padding block. The instructions
+cost 1, 12 and 13 ticks, for 26 ticks total before program entry.
+The digest of these 1,025 zero bytes is
 `c55b90509b8cb9bac53fbdddfc93d4e572685c509f1218423c43a5d6013bbd48`.
 
 ## Verification
@@ -164,11 +210,14 @@ indexing performance and integration with the bytecode scanner remain
 open.
 
 [StreamingSha.lean](lean/RegScript/Extensions/StreamingSha.lean)
-proves the state size and encoding round trip, the result of splitting
-an input at any byte, the number of padding blocks, and agreement
-with [the existing SHA-256](lean/RegScript/Hash.lean). The model runs
-the 1,025-byte example above, the empty message, both sides of the
-55/56-byte padding boundary and several invalid encodings.
+proves the state size and encoding round trip, agreement across
+arbitrary splits, padding costs and agreement with the existing
+SHA-256 and tagged hash definitions. It runs both modes after the
+header using the base vector reader. Tests cover grouped pops, the
+segment and byte limits, a tagged branch, both sides of the 55/56-byte
+padding boundary, malformed states and the 1,025-byte example above.
+The model starts with the selected state already loaded. Constant ID
+assignment, scanning and native integration remain open.
 
 ```sh
 cd lean
