@@ -15,7 +15,7 @@ private theorem arithmetic_left :
   constructor <;> intros <;> first | rfl | decide +kernel
 
 private theorem arithmetic_right :
-    PolicyOp.Arith.ReadCode code 4957 (4957+521) 2320 3367 := by
+    PolicyOp.Arith.ReadCode code 4957 (4957+515) 2320 3367 := by
   constructor <;> intros <;> first | rfl | decide +kernel
 
 theorem policy_arith_input :

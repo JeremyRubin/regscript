@@ -30,7 +30,7 @@ def ArithReady (e : Main) (k : Scope) (pos : Nat) (rest : Bytes)
       work calls (k.reader e.activation e.dir pos rest) e.activation.stack ∧
     PolicyOp.Frame e.domain t u (e.start+357) m ∧
     PolicyOp.VerifyMachine e.domain t m work ∧ u 8 = t 10 ∧ u 9 = t 13 ∧ u 18 = t 12 ∧
-    u 20 = x.toNat ∧ u 10 = y.toNat ∧ Link.AtPC e.text e.domain s fuel (policy+825) u m
+    u 20 = x.toNat ∧ u 10 = y.toNat ∧ Link.AtPC e.text e.domain s fuel (policy+819) u m
 
 theorem Paid.arithRead {site : BatchId.Site} {take reader : Nat}
     (paid : Paid e (invariant e (Cells e lengths storage)) k pos b (kind::l::r::rest)

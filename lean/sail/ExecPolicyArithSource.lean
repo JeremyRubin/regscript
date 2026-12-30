@@ -22,7 +22,7 @@ def Loaded (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v w : Registers)
     | none => Answer text domain s v pc a false
     | some xs => ∃ n u i,
       Active domain v u pc a ∧ u 20 = w 20 ∧ OperandReader (v 11) p len a bs ∧
-      readLE a 1 (base v+560) = sel.toNat ∧ Span domain v a 16 i xs ∧
+      readLE a 1 (base v+576) = sel.toNat ∧ Span domain v a 16 i xs ∧
       Link.AtPC text domain s n (site+11) u a
 
 theorem ReadCode.fetch (code : ReadCode (loadLinked text 0) policy site byte source)
@@ -62,10 +62,10 @@ theorem ReadCode.fetch (code : ReadCode (loadLinked text 0) policy site byte sou
       (show i < 2^64 by omega) (show xs.length < 2^64 by omega)
     rw [call.out] at fields
     rw [call.machine] at clear
-    exact ⟨_, read.span top (by decide : 16+16 ≤ 576) same, n+1, r, i,
+    exact ⟨_, read.span top (by decide : 16+16 ≤ 592) same, n+1, r, i,
       call.active.keep keep (fun k lo _ => same k (by omega)),
       (keep 20 rfl).trans (fixed.trans saved),
-      slotKeepsReader tail top above apart (by decide : 16+16 ≤ 576) same,
+      slotKeepsReader tail top above apart (by decide : 16+16 ≤ 592) same,
       (read_same _ _ (fun k lo hi => same k (by omega))).trans tag,
       ⟨fields.1, fields.2, bytes, clear⟩, back.then_tail leaf.toImage (by decide) test⟩
 

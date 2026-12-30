@@ -17,7 +17,7 @@ variable {domain : Nat → Prop} {s : Cpu} {v w t : Registers} {m a : RAM}
   {sel kind l r : UInt8} {bs : Bytes} {work : Work} {x y : Option Bytes}
 
 def taggedRAM (v : Registers) (len : Nat) (sel : UInt8) (bs : Bytes) (m : RAM) :=
-  storeLE (OperandReader.advance (v 11) len (sel::bs) 1 m) 1 (base v+560) sel.toNat
+  storeLE (OperandReader.advance (v 11) len (sel::bs) 1 m) 1 (base v+576) sel.toNat
 
 theorem ReadCode.tag (code : ReadCode (loadLinked text 0) policy site byte source)
     (leaf : Link.Leaf text byte rsByteBytes) (hit : Link.AtPC text domain s fuel site w m)
@@ -26,7 +26,7 @@ theorem ReadCode.tag (code : ReadCode (loadLinked text 0) policy site byte sourc
     (apart : p+len ≤ base v ∨ v 2 ≤ p) (input : OperandReader (v 11) p len m (sel::bs)) :
     let z := taggedRAM v len sel bs m
     ∃ u, Active domain v u pc z ∧ u 20 = w 20 ∧ OperandReader (v 11) p len z bs ∧
-      readLE z 1 (base v+560) = sel.toNat ∧
+      readLE z 1 (base v+576) = sel.toNat ∧
       Link.AtPC text domain s (fuel+4+12+1) (site+5) u z := by
   have linked := code.setup rv w
   rw [Replay.direct_call code.read] at linked
@@ -39,8 +39,8 @@ theorem ReadCode.tag (code : ReadCode (loadLinked text 0) policy site byte sourc
     change rv.plus (w 19) 0 = _
     rw [active.reader]
     exact Nat.mod_eq_of_lt (active.stack.fits 11)
-  have dst : r 11 = base v+560 := by
-    change rv.plus (w 2) 560 = _
+  have dst : r 11 = base v+576 := by
+    change rv.plus (w 2) 576 = _
     rw [active.sp]
     exact Nat.mod_eq_of_lt (by omega)
   obtain ⟨u, keep, ok, done, tail, stored⟩ := operand_byte leaf start (pc := site+4)
@@ -61,7 +61,7 @@ theorem ReadCode.tag (code : ReadCode (loadLinked text 0) policy site byte sourc
 theorem ReadCode.invoke (code : ReadCode (loadLinked text 0) policy site byte source)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel (site+5) w m)
     (active : Active domain v w pc m) (room : v 10+352 ≤ 2^64)
-    (tag : readLE m 1 (base v+560) = sel.toNat) :
+    (tag : readLE m 1 (base v+576) = sel.toNat) :
     ∃ t, Call domain v t pc (site+5) 16 sel m ∧ t 20 = w 20 ∧
       Link.AtPC text domain s (fuel+5) source t m := by
   let t := put (sourceArgs rv w sel.toNat) 1 (address (site+10))
@@ -83,7 +83,7 @@ theorem ReadCode.invoke (code : ReadCode (loadLinked text 0) policy site byte so
   refine ⟨t, ⟨frame, ⟨rfl, code.room, rfl, by rw [machine]; exact room,
     by omega⟩, machine, out⟩, rfl, ?_⟩
   apply hit.then_segment image (by decide)
-  rw [code.args, active.sp, show rv.plus (base v) 560 = base v+560 from
+  rw [code.args, active.sp, show rv.plus (base v) 576 = base v+576 from
     Nat.mod_eq_of_lt (by omega)]
   refine Link.Reaches.load (fun k lo hi => active.stack.mapped k (by omega) (by omega)) tag ?_
   rw [Replay.direct_call code.call]

@@ -38,7 +38,7 @@ private theorem Prepared.write (prepared : Prepared text domain s v pc policy m 
 
 theorem ResultCode.run (code : ResultCode (loadLinked text 0) policy)
     (move : Move.Code (loadLinked text 0) policy operand writer) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+825) w m)
+    (hit : Link.AtPC text domain s fuel (policy+819) w m)
     (frame : Frame domain v w pc m) (machine : w 8 = v 10) (dst : w 9 = v 13)
     (kindReg : w 18 = v 12) (left : w 20 = x.toNat) (right : w 10 = y.toNat)
     (op : v 12 = kind.toNat) (simple : Simple kind) :
