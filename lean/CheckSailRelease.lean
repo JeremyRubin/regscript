@@ -454,7 +454,7 @@ theorem releaseSchnorr (host : ReleaseMachine.Host) (dir : ReleaseControl.Direct
   change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b [36,l,r,q] st = _
   rw [ReleaseMachine.ordinary, ReleaseMachine.execute,
     if_pos (show (ReleaseMachine.family b).val = 11 from family)]
-  exact SchnorrEffects.store host.schnorr ords.head? b l r q st clean
+  exact SchnorrEffects.check host.schnorr ords.head? b l r q st clean
 
 open WalkBatch.Preflight.Replay in
 theorem releaseTimelock (host : ReleaseMachine.Host) (dir : ReleaseControl.Directory) :

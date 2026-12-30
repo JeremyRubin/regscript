@@ -41,6 +41,7 @@ import VerifierExecPolicySchnorrLengths
 import VerifierExecPolicySchnorrPrice
 import VerifierExecPolicySchnorrCall
 import VerifierExecPolicySchnorrReturn
+import VerifierExecPolicySchnorrClaim
 
 /-! Bind the operations that read the verifier table to the same release image,
   dispatch tables and writer as the ordinary proof. -/
@@ -97,11 +98,10 @@ theorem Setup.serviceSteps {act : Activation}
     exact base.timelock policy_timelock_read policy_timelock_amount policy_timelock_check
       installed locks family assigned which
   intro installed k pos b l r msg rest family st s a z budget calls cursor w paid
-  have code : PolicyOp.Schnorr.Code Verifier.code 4957 6028 :=
-    ⟨policy_schnorr_lengths, policy_schnorr_price, policy_schnorr_call, policy_schnorr_return,
-      policy_unary_code⟩
-  exact base.schnorr verifier_replay.packed policy_schnorr_read code policy_put_bool
-    (step.value base.control base.ctrl.entry base.space base.arena) signature family paid
+  have code : PolicyOp.Schnorr.Code Verifier.code 4957 :=
+    ⟨policy_schnorr_lengths, policy_schnorr_price, policy_schnorr_call, policy_schnorr_return⟩
+  exact base.schnorr verifier_replay.packed policy_schnorr_read code policy_schnorr_claim
+    signature family paid
     (paid.before.services installed)
 
 end
