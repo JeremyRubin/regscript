@@ -30,7 +30,7 @@ private theorem LiteralSpan.copied (h : LiteralSpan domain w a base pos n src ta
     (hit : Link.AtPC text domain s fuel (7227+1214) w a) :
     let m := literalData w a (base+pos) src n tag
     Link.ThroughMemory text domain (fun back => ∃ k t, LiteralKept w t ∧
-      readLE m 8 (w 2+24) = base+pos ∧ Link.AtPC text domain back k (7227+1164) t m) s := by
+      readLE m 8 (w 2+24) = base+pos ∧ Link.AtPC text domain back k (7227+1365) t m) s := by
   intro m
   by_cases raw : tag = 0
   · subst tag
@@ -78,7 +78,7 @@ private theorem LiteralSpan.copied (h : LiteralSpan domain w a base pos n src ta
     rw [same i free quiet]
     simp [volatile] at quiet
     exact hold i (by simp; omega)
-  exact verifier_image.segment (by decide : 0 < 1) ready mem (dest := address (7227+1164))
+  exact verifier_image.segment (by decide : 0 < 1) ready mem (dest := address (7227+1365))
     (v := t) (after := m) (by
       have code : CopyDispatchCode (loadLinked text 0) 7227 := zstd_sequence_copy_dispatch
       rw [code.resume]

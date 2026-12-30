@@ -44,7 +44,7 @@ theorem zstdDispatchRLE (hit : Link.AtPC text domain s fuel (7227+1214) w m)
   zstd_sequence_copy_dispatch.fillRun verifier_image hit h live kind source byte away room output
 
 theorem zstdDispatchResume (hit : Link.AtPC text domain s fuel (7227+1234) w m) :
-    Link.AtPC text domain s (fuel+1) (7227+1164) w m :=
+    Link.AtPC text domain s (fuel+1) (7227+1365) w m :=
   hit.then_tail verifier_image (by decide) (zstd_sequence_copy_dispatch.resume rv w)
 
 end
