@@ -1,4 +1,5 @@
 import WalkExecAllTimelockFinish
+import WalkExecAllPolicyFinish
 import ExecPolicyTimelockAmount
 import ExecPolicyTimelockCheck
 
@@ -50,15 +51,16 @@ theorem BaseHandler.timelock
     cases amount : PolicyNumber.timelockAmount xs with
     | none =>
       rw [amount] at decoded
-      exact ready.timelockFinish handler caller spills (ok := false) decoded
+      exact ready.policyFinish handler (ok := false)
+        (caller.verifyStatus handler.control.effect spills decoded)
     | some n =>
       rw [amount] at decoded
       obtain ⟨_, _, frame, pointer, value, op, next⟩ := decoded
       obtain ⟨_, _, restored, bit, done⟩ :=
         compare.run layout image next frame input pointer value op which
       rw [Option.bind_some]
-      exact ready.timelockFinish handler caller spills
-        (restored.answer layout image done bit)
+      exact ready.policyFinish handler
+        (caller.verifyStatus handler.control.effect spills (restored.answer layout image done bit))
 
 end
 

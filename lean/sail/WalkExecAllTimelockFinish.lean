@@ -30,26 +30,6 @@ theorem WriteState.timelockInput {svc : Link.Services}
   obtain ⟨live, away⟩ := installed.table.safe i (by omega)
   exact ready.kept i live away
 
-theorem WriteState.timelockFinish {ok : Bool}
-    (ready : WriteState e lengths storage k pos rest st m work calls cursor)
-    (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
-    (caller : WalkCaller e.domain e.v w t e.caller e.pc z e.site e.owner)
-    (spills : WalkSpills e.v m z)
-    (answer : PolicyOp.Answer e.text e.domain s t (e.start+430) m ok) :
-    Run (e.model (invariant e (Cells e lengths storage)) effects defs) s
-      (if ok then some st else none)
-      (e.live (invariant e (Cells e lengths storage)) k pos rest) := by
-  have code := handler.control
-  have status := caller.verifyStatus code.effect spills answer
-  cases ok
-  · have failed := (status.failed code.finish.status code.finish.image (by decide) (by decide)).free
-      code.finish.status code.finish.exit code.finish.image
-    exact Link.ThroughMemory.done ⟨m, failed, ready.kept, by simp⟩
-  have loop := status.more code.driver.status code.driver.image
-  have walk := loop.cursor code.driver handler.ctrl.entry ready.state
-  exact Link.ThroughMemory.done ⟨m, _, _, cursor, ⟨⟨walk, ready.frames⟩, ready.root,
-    ready.bound, ready.head, ready.idle, ready.stream, ready.remaining, ready.words, ready.kept,
-    ready.metadata⟩, ready.backed, ready.cells⟩
 
 end
 
