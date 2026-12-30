@@ -53,7 +53,7 @@ theorem path_max {pre width size depth leaf : Nat}
   unfold path; omega
 
 /-- Physical bytes are the serialized witness bytes of the actual presentation.
-The mixed transaction counts its other inputs' default contributions as well. -/
+The host accounts for unrelated inputs entirely in ordinary Bitcoin weight. -/
 inductive Input where
   | other (physical : Nat)
   | register (physical : Nat) (declared : Option Nat)
@@ -63,6 +63,8 @@ def Input.participates : Input → Bool
   | .other _ => false
   | .register .. => true
 
+/-- Arithmetic of the internal C reader. For transaction admission each
+authenticated RegScript input is priced separately, never as a mixed list. -/
 def Input.contribution : Input → Nat
   | .other bytes => 164 + bytes
   | .register bytes amount => amount.getD (164 + bytes)
@@ -70,8 +72,41 @@ def Input.contribution : Input → Nat
 def reservation (inputs : List Input) :=
   if inputs.any Input.participates then (inputs.map Input.contribution).sum else 0
 
+def Input.allowance : Input → Option Nat
+  | .other _ => none
+  | .register bytes amount => some (amount.getD (164 + bytes))
+
+def Input.base : Input → Nat
+  | .other _ => 0
+  | .register bytes _ => 164 + bytes
+
+def Input.extra (x : Input) := x.allowance.getD 0 - x.base
+
+def Input.weight (x : Input) := x.base + x.extra
+
+def inputWeight (xs : List Input) := (xs.map Input.weight).sum
+
+def allowances (xs : List Input) := xs.filterMap Input.allowance
+
+theorem funding (xs : List Input) :
+    (allowances xs).sum ≤ inputWeight xs := by
+  induction xs with
+  | nil => exact Nat.le_refl _
+  | cons x xs ih =>
+    cases x <;> simp [allowances, List.filterMap_cons, inputWeight, Input.weight, Input.base,
+      Input.extra, Input.allowance] at * <;> omega
+
+theorem effective_weight (xs : List Input) (rest : Nat) :
+    rest + inputWeight xs = rest + (xs.map Input.base).sum + (xs.map Input.extra).sum := by
+  induction xs generalizing rest with
+  | nil => simp [inputWeight]
+  | cons x xs ih =>
+    specialize ih rest
+    simp only [inputWeight, List.map_cons, List.sum_cons, Input.weight] at *
+    omega
+
 /-- Debit before each step. Insufficient funds reject that step. The same
-transition works for CU admissions in a block and tick debits in a transaction. -/
+transition works for weight admission in a block and tick debits in an input. -/
 def debitAll : Nat → List Nat → Option Nat
   | available, [] => some available
   | available, amount :: rest =>
@@ -93,37 +128,47 @@ theorem debitAll_exact (charges : List Nat) (available : Nat) :
         simp [enough, h₁, ih, h₂]
       · simp [enough, h₁]
 
+/-- The host supplies all physical weight outside the RegScript inputs,
+including ordinary inputs, outputs, counts, marker, flag and overhead. -/
 structure Transaction where
+  otherWeight : Nat
   inputs : List Input
   debits : List Nat
 
-def Transaction.valid (tx : Transaction) : Bool :=
-  (debitAll (4 * reservation tx.inputs) tx.debits).isSome
+def Transaction.weight (tx : Transaction) := tx.otherWeight + inputWeight tx.inputs
 
-/-- A successful block admission accounts the full reservation of every
-transaction exactly once, even when its debits use only part of it. -/
-def admitBlock (txs : List Transaction) :=
-  debitAll blockLimit (txs.map (fun tx => reservation tx.inputs))
+inductive Paid : List Nat → List Nat → Prop where
+  | nil : Paid [] []
+  | cons {n cu charges units} : n ≤ 4 * cu → Paid charges units → Paid (n :: charges) (cu :: units)
+
+def Transaction.valid (tx : Transaction) : Prop :=
+  Paid tx.debits (allowances tx.inputs)
+
+theorem spent_bound {debits units : List Nat}
+    (checked : Paid debits units) :
+    debits.sum ≤ 4 * units.sum := by
+  induction checked with
+  | nil => simp
+  | cons _ _ ih => simp only [List.sum_cons]; omega
+
+def admitBlock (txs : List Transaction) := debitAll blockLimit (txs.map Transaction.weight)
 
 theorem accepted_block_ticks {txs : List Transaction} {left : Nat}
     (admitted : admitBlock txs = some left)
-    (checked : ∀ tx ∈ txs, tx.valid = true) :
+    (checked : ∀ tx ∈ txs, tx.valid) :
     (txs.map (fun tx => tx.debits.sum)).sum ≤ 4 * (blockLimit - left) := by
-  have bound (tx : Transaction) (ht : tx ∈ txs) :
-      tx.debits.sum ≤ 4 * reservation tx.inputs := by
-    have := checked tx ht
-    simp only [Transaction.valid, debitAll_exact] at this
-    split at this <;> simp_all
   have sumBound : (txs.map (fun tx => tx.debits.sum)).sum ≤
-      4 * (txs.map (fun tx => reservation tx.inputs)).sum := by
-    clear admitted checked
+      4 * (txs.map Transaction.weight).sum := by
+    clear admitted
     induction txs with
     | nil => simp
     | cons head tail ih =>
-      have hh := bound head (by simp)
-      have rest := ih (fun tx ht => bound tx (by simp [ht]))
-      simp only [List.map_cons, List.sum_cons, Nat.mul_add]; omega
-  simp only [admitBlock, debitAll_exact] at admitted
+      have hh := spent_bound (checked head (by simp))
+      have cover := funding head.inputs
+      have rest := ih (fun tx ht => checked tx (by simp [ht]))
+      simp only [List.map_cons, List.sum_cons, Transaction.weight] at *
+      omega
+  rw [admitBlock, debitAll_exact] at admitted
   split at admitted <;> simp_all <;> omega
 
 /-- Shortest unsigned LEB128 contributions fit in at most four bytes. Each
