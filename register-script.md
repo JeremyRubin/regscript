@@ -2254,11 +2254,14 @@ values, directory data and scan scratch space are additional storage.
 
 ## Verification
 
-Register Script has a formal specification in Lean. At revision
-`837759d68`, Lean proves that both the C source model and the compiled
-RISC-V verifier return the specified verdict and work totals.
-The proofs assume the node supplies the required memory and services.
-[Follow a six-block hashlock through both proofs](posts/checking-the-regscript-binary.md).
+Register Script has a formal specification in Lean. The
+[linked RISC-V proofs](lean/PROOF_TRUST.md#public-verifier-execution)
+check the verdict and work totals through return for both resident
+verifier entries. They require a null page tracker and assume the node
+supplies the stated memory and services.
+
+The [six-block hashlock walkthrough](posts/checking-the-regscript-binary.md)
+traces both the C source proof and the machine proof at `837759d68`.
 
 [![The Lean program generates the C verifier. The C source model and the compiled RISC-V instructions are each checked against the same Lean specification.](posts/regscript-verifier-proof.svg)](posts/checking-the-regscript-binary.md#proof-map)
 

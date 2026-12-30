@@ -189,12 +189,13 @@ checks the width before reading any claim byte and matches exactly the
 [canonical predicate](sail/ExecPolicySchnorrWord.lean). Neither form writes
 a register or pushes to a bank.
 
-The execution inventory below describes the previous end-to-end proof
-at `837759d68` wherever it depends on the old instruction loop
-or directory traversal. Page probes share `walk_step` with the scanner and execution loop.
-The compiler now separates the directory reader and changes the policy frame. Full Sail execution of both verifier
-entries through return is still open. The RV64 link covers the internal
-kernels. See the [host boundary](RegScript/CSource/HostStatus.lean) for
+The [public entry proofs](#public-verifier-execution) follow both
+resident verifier entries through return. The driver reads the page
+tracker once after directory scanning and bank setup. With a null
+tracker the [ordinary](sail/WalkExecInvoke.lean) and
+[batch](sail/WalkExecBatchCode.lean) paths skip the probe. A nonnull
+tracker invokes a separate page check outside these execution proofs.
+The RV64 link covers the internal kernels. See the [host boundary](RegScript/CSource/HostStatus.lean) for
 the source checks on the public service adapter.
 
 [check_rv64.py](check_rv64.py) links the packed release verifier and
@@ -205,12 +206,12 @@ and [memory words](sail/Libc/Words.lean), including the read-only data
 and the positions of the entry points. The regular Lake target checks
 the machine model against the verifier and decoder bytes.
 The [layout proof](RegScript/RV/Verifier/Code.lean)
-places the read-only data immediately after the last instruction
-at `0x197a0`. Rebuilding the image requires Clang and LLD.
+places four bytes of alignment padding after the text. Read-only data begins
+at `0x197b0`. Rebuilding the image requires Clang and LLD.
 
 The [separate Sail build](sail/README.md) checks decoding and encoding
-at **9,745 instruction positions**. The verifier and decoder supply
-9,704 of these. Four jumps at `0x40000` through `0x4000c` lead to
+at **9,748 instruction positions**. The verifier and decoder supply
+9,707 of these. Four jumps at `0x40000` through `0x4000c` lead to
 37 instructions starting at `0x40020`. The intervening addresses
 remain external targets for `malloc`, `calloc`, `realloc` and `free`.
 The [fetch proof](sail/Libc/Fetch.lean) places both code regions in
@@ -368,6 +369,14 @@ cover arbitrary program bytes, including failed scans,
 early SUCCESS and all opcode families. They do not verify arbitrary
 host implementations or external storage providers.
 
+For admissible inputs the [resident layout](sail/InputDebitLayout.lean)
+includes a mapped eight-byte null pointer at byte 72 of the verifier
+table. The [scan](sail/WalkExecRun.lean) preserves both the table address
+and the pointer. [New bank storage](sail/InputStorage.lean) must miss
+that slot even when no service callbacks are installed. The
+[entry proof](sail/WalkExecFirst.lean) follows the loads after cursor
+initialization. The driver keeps the null value in saved register `s3`.
+
 * [`Standalone.execute`](CheckSailStandalone.lean) starts at `rs_verify`
   with a [backed direct witness](sail/InputStandaloneSelect.lean) of
   three or four spans. It checks the caller's return PC, preserved
@@ -433,8 +442,8 @@ host implementations or external storage providers.
   sufficient condition for a smaller set of configurations.
   Success publishes all five requested words. Failure zeroes the balance
   and [all 20 output bytes](sail/InputReceiptBytes.lean). The receipt
-  must avoid the balance, stack, program, read-only data and the whole
-  workspace, including resident bank storage. The workspace end
+  must avoid the balance, stack, program, read-only data, tracker
+  slot and the whole workspace, including resident bank storage. The workspace end
   pointer must fit in 64 bits. The public layout reserves
   [24,512 bytes below the input frame](sail/WalkExecStackBounds.lean).
   This includes the 22,576-byte deque frame and 1,936 bytes for
@@ -491,7 +500,7 @@ host implementations or external storage providers.
   The optional external hash-cell backend has a different layout and
   falls outside this theorem. The [execution stack bound](sail/WalkExecStackBounds.lean)
   reserves 1,936 bytes below the 22,576-byte deque frame. It allows
-  112 bytes for `walk_step`, 1,648 for `rs_base_op`, 96 for the segment
+  112 bytes for `rs_walk_step`, 1,648 for `rs_base_op`, 96 for the segment
   reader, 16 for `write_uint` and a conservative 64 bytes for the
   48-byte cell writer.
   [Main induction](sail/WalkExecAllRange.lean) covers every scanned
@@ -627,7 +636,7 @@ host implementations or external storage providers.
   and bank ID to the live deque. [Age decoding](sail/WalkExecAllBankIndexed.lean)
   includes ordinal, register, immediate and cursor operands. The
   [bank route](sail/WalkExecPackedDispatch.lean) starts 417 instructions
-  into `walk_step` and resumes at offset 475. The [cursor path](sail/WalkExecAllBankCursor.lean)
+  into `rs_walk_step` and resumes at offset 475. The [cursor path](sail/WalkExecAllBankCursor.lean)
   runs inside `rs_deque_op`. It uses the bank binding validated during
   preflight and writes the new 32-bit age on success. BREAD and BWRITE
   check the live count before accessing the slot. WRITE on a full
@@ -711,7 +720,7 @@ host implementations or external storage providers.
   addresses and reaches the next ID or returns the corresponding
   status through the saved caller. [`batch_scan_headers`](sail/VerifierBatch.lean)
   connects [all three scan headers](sail/BatchHeader.lean) to
-  `ReleaseControl.frame` from `batch_visit` entry, after the header read.
+  `ReleaseControl.frame` from `rs_batch_visit` entry, after the header read.
   It derives the marker comparison from a
   [loaded directory](sail/BatchDirectory.lean).
   The caller must establish the common relocation base, field
@@ -725,7 +734,7 @@ host implementations or external storage providers.
   and an instruction bound. The [execution loop](sail/WalkExecAllArgBankLoop.lean)
   proves age updates and value writes under the live cell invariant.
 * [`walk_scan`](sail/VerifierWalkEntry.lean) binds the [scan proof](sail/WalkScan.lean)
-  to the linked `walk_step` entry for those three headers. It proves
+  to the linked `rs_walk_step` entry for those three headers. It proves
   the status at the caller and the exact unread suffix on WALK_MORE.
   The linked code computes the jump-table slot. The caller supplies
   [the mapped data section](sail/Link/Rodata.lean) and protects that
@@ -746,7 +755,7 @@ host implementations or external storage providers.
   for the other headers.
 * [The linked base scanner](sail/BaseScan.lean) checks all sixteen
   families against the imported C switch, including the fixed-width
-  array, zero-width mask, byte calls and span bounds. From `walk_step`
+  array, zero-width mask, byte calls and span bounds. From `rs_walk_step`
   entry the [operand proof](sail/WalkOperands.lean) covers eleven base
   families and immediate markers outside the constant, control and
   policy families. It checks six shared and five specialized readers
@@ -774,7 +783,7 @@ host implementations or external storage providers.
   to a preflight step. The [common frame proof](RegScript/CSource/Header/EffectFrame.lean)
   accounts for the implicit selector.
 * [Packed POLICY preflight](sail/WalkPolicyScan.lean) starts at
-  `walk_step` and covers every selector, including a missing byte.
+  `rs_walk_step` and covers every selector, including a missing byte.
   [Long slices](sail/WalkLongScan.lean) require non-null program
   data. The caller supplies a non-null deque pointer, its cursor
   count of at most 255 and [mapped bank bytes](sail/WalkBankCursor.lean)
@@ -1703,7 +1712,7 @@ currently targets LP64.
 | Production file | Program and independent tree check |
 | --- | --- |
 | [verify.c](../interpreter/verify.c) control flow | [Driver](RegScript/Verifier/Programs/Walk.lean) · [Trees](RegScript/Verifier/Source/Walk.lean) · [Literal bounds](RegScript/CSourcePolicyRead.lean) · [Repeat charge](RegScript/CSourceCharge.lean) |
-| [verify.c](../interpreter/verify.c) routines and batches | [Directory and batch programs](RegScript/Verifier/Programs/Batch.lean) · [Trees](RegScript/Verifier/Source/Batch.lean) |
+| [verify.c](../interpreter/verify.c), [scan.h](../interpreter/scan.h) and [pages.c](../interpreter/pages.c) routines and batches | [Directory and batch programs](RegScript/Verifier/Programs/Batch.lean) · [Trees](RegScript/Verifier/Source/Batch.lean) |
 | [workspace.c](../interpreter/workspace.c) and [internal.h](../interpreter/internal.h) | [Allocator](RegScript/Verifier/Programs/Workspace.lean) · [Trees](RegScript/Verifier/Source/Workspace.lean) · [Charging](RegScript/ChargePrograms.lean) · [Trees](RegScript/ChargeTrees.lean) |
 | [memory.c](../interpreter/memory.c) | [Cursor](RegScript/Verifier/Source/Stack.lean) · [Cells](RegScript/CellTrees.lean) · [Segments](RegScript/MemoryTrees.lean) · [Operands](RegScript/OperandTrees.lean) · [Bank storage](RegScript/DequeTrees.lean) · [Bank operations](RegScript/DequeOpTrees.lean) |
 | [values.c](../interpreter/values.c) | [Programs](RegScript/Verifier/Programs/Value.lean) · [Trees](RegScript/Verifier/Source/Value.lean) |
@@ -1714,9 +1723,9 @@ Count imports by translation unit and function name. Both
 `values.c` and `z16.c` define `field`. The former extracts up to eight bits
 from a span in [the value reader](RegScript/CSource/Value/Field.lean).
 The latter consumes high bits of a word in [the sequence reader](RegScript/ZstdSequences.lean).
-The verifier has 30 definitions in `verify.c`, 24 in `memory.c`, 5 in
+The verifier has 24 definitions in `verify.c`, 2 in `pages.c`, 24 in `memory.c`, 5 in
 `workspace.c`, 11 in `values.c`, 17 in `policy.c` and 14 in `hash.c`.
-The headers add 8 in `internal.h` and 15 in `packed.h`. The decoder has 31 in `z16.c`.
+The headers add 4 in `scan.h`, 8 in `internal.h` and 15 in `packed.h`. The decoder has 31 in `z16.c`.
 Each has a `cTree!` import.
 
 The [directory scan](RegScript/Verifier/Programs/Batch.lean) generates
@@ -1816,7 +1825,7 @@ Together they cover 34 of the 83 shared-language bodies.
 
 | Parser group (includes shared headers) | Functions | Kernel checks |
 | --- | ---: | --- |
-| [`verify.c`](RegScript/CSource/Walk/Parser.lean) | 40 | Four shared helpers, six program readers, [ten batch and scan functions](RegScript/CSource/Batch/Parser.lean) and twenty walk and entry functions |
+| [`verify.c`](RegScript/CSource/Walk/Parser.lean) and `pages.c` | 40 | Four shared helpers, six program readers, [ten batch and scan functions](RegScript/CSource/Batch/Parser.lean) and twenty walk and entry functions |
 | [`memory.c`](RegScript/CSource/Memory/Parser.lean) | 24 | [Twelve memory services](RegScript/CSource/Memory/Imports.lean), eleven deque operations and the cursor reader |
 | [`workspace.c`](RegScript/CSource/Workspace/Parser.lean) | 5 | Workspace parser proofs matched to the five imported records |
 | [`values.c`](RegScript/CSource/Value/Parser.lean) | 14 | Value operations, field readers and the base dispatcher |
@@ -2446,6 +2455,7 @@ named theorems when Lean checks the changed program.
 | Charge for argument copies in units of four bytes | `loadArgument_eq` |
 | Fill the age array with byte `01` at entry | `cursorFill_eq` |
 | Admit a direct call with ID equal to the routine count | `HeaderInvoke.outside_eq` |
+| Replace the configured page tracker with a null pointer | `run_deque_main_source` |
 | Allow a call to its own stored body | `batch_visit_source` |
 | Return INVALID after a successful call | `HeaderInvoke.result_eq` |
 | Reject every bank destination except the reserved one | `HeaderBank.allowed` |
@@ -2740,7 +2750,7 @@ tests such as `if (!p)` are separate from these five sites.
 | Function | Result after relocation |
 | --- | --- |
 | `rs_program_position` | [Subtracting the program base](RegScript/CSource/Walk/Relocation.lean) returns the same exact offset within the same program allocation. |
-| `batch_visit` | [The ordering guard](RegScript/CSource/Walk/Comparisons.lean) compares routine starts to the reader origin. Advancing the cursor does not change that origin. |
+| `rs_batch_visit` | [The ordering guard](RegScript/CSource/Walk/Comparisons.lean) compares routine starts to the reader origin. Advancing the cursor does not change that origin. |
 | `run_deque_program` and `rs_scan_decoded` | [Adjacent descriptors](RegScript/CSource/Walk/Comparisons.lean) have equal body pointers exactly when the positioned scan inputs agree. This uses the parsed directory and live routine ranges. |
 | `read_literals` | [The raw or repeated literal null test](RegScript/CSource/Clang/LiteralPointer.lean) follows the payload-fit decision. An empty raw payload at the end can return a nonnull pointer. |
 
@@ -3051,7 +3061,7 @@ tree. Whether an arbitrary step program yields well-scoped C is a
 separate question.
 
 [`Step.call_eq`](RegScript/CSource/Walk/Evaluation.lean) applies this
-proof to the [imported `walk_step` selected by name](RegScript/CSource/Walk/Code.lean).
+proof to the [imported `rs_walk_step` selected by name](RegScript/CSource/Walk/Code.lean).
 It compares the result with evaluating the release code supplied to
 the generator, including helper effects and missing results.
 
@@ -3973,7 +3983,7 @@ separately connects reported reads to a forward slot buffer. The
 executable holds the decoded bytes in memory. The proof does not
 establish a memory bound for the Base process.
 
-In the C implementation [`page_read`](../interpreter/verify.c) uses a
+In the C implementation [`rs_page_read`](../interpreter/pages.c) uses a
 copy of the program reader to determine each instruction span before
 execution. A batch probes one record at a time, resuming the schedule
 after each callee and checking the terminator. The [tree check](RegScript/Verifier/Source/Batch.lean)

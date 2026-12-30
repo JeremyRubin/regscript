@@ -135,10 +135,11 @@ to the same instruction must authorize different actions. The BIP
 follows a six-block hashlock from the spending rules through generated
 C to the return register of the compiled RISC-V verifier at `837759d68`.
 
-For the revised verifier, Sail checks the linked instructions and
-individual paths. The [execution inventory](lean/PROOF_TRUST.md#linked-rv64-verifier)
-identifies the remaining work on the instruction loop, directory and
-policy handler before both entry points are proved through return.
+For the current verifier, the [Sail proofs](lean/PROOF_TRUST.md#public-verifier-execution)
+follow both standalone and pooled entry points through return. They
+assume resident memory, a null page tracker and the stated host
+services. The [decoder proofs](lean/PROOF_TRUST.md#compact-zstd-in-the-release-image)
+cover four separate entry points in the same image.
 
 | Review question | Where to start |
 | --- | --- |
