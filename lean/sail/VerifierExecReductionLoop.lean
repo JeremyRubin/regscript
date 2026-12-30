@@ -1,29 +1,32 @@
-import ExecReductionLoopCode
+import VerifierExecReductionL1
 
-/-! Each reduction mode is bound to its own linked entry point,
-  two input byte loads and accumulator update. -/
+/-! Check scalar and vector branches against the linked base switch. -/
 namespace RegScript.RV64.SailProof
 
-open Verifier
+open Verifier BaseOp.ReductionLoop
 
-set_option maxRecDepth 65536 in
-set_option maxHeartbeats 16000000 in
-theorem reduction_loop_code : BaseOp.ReductionLoop.Code code 3937 := by
+set_option maxRecDepth 65536
+set_option maxHeartbeats 16000000
+
+theorem reduction_control : Control code 3937 := by
   constructor
-  · constructor
-    · intro mode different w
-      cases mode <;> first | contradiction | rfl
-    · intro w; rfl
-    · intro w; rfl
-    · intro w; rfl
-    · intro mode op w; cases mode <;> rfl
-    · intro mode op w; cases mode <;> rfl
-    · intro mode op w; cases mode <;> rfl
-    intro mode w; cases mode <;> rfl
-  · constructor <;> intro op w <;> rfl
-  · intro square
-    cases square <;> constructor <;> intro op w <;> rfl
-  constructor <;> intro op w <;> rfl
+  · intro k op w; cases k <;> rfl
+  · intro k b op w; cases k <;> cases b <;> rfl
+  · intro op w; rfl
+  · intro k b op w; cases k <;> cases b <;> rfl
+  · intro k b w; cases k <;> cases b <;> rfl
+  intro k b op w; cases k <;> cases b <;> rfl
+
+theorem reduction_arithmetic : Arithmetic code 3937 := by
+  constructor
+  intro k other b op w
+  cases k <;> cases b <;> first | contradiction | rfl
+
+theorem reduction_maximum : Maximum code 3937 := by
+  constructor <;> intro b op w <;> cases b <;> rfl
+
+theorem reduction_loop_code : BaseOp.ReductionLoop.Code code 3937 :=
+  ⟨⟨reduction_control, reduction_arithmetic, reduction_maximum⟩, reduction_l1⟩
 
 run_cmd auditExecution (allowPlatform := true)
 

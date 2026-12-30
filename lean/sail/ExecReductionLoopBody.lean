@@ -1,89 +1,90 @@
 import ExecReductionLoopArithmetic
-import ExecReductionLoopDistance
 import ExecReductionLoopMaximum
 
-/-! The right operand comes from either the pivot register or the
-  current vector byte. Both cases feed the same per-mode step. -/
+/-! The right input is either a fixed pivot or an equally long span.
+    Both forms leave the flags available for serialization. -/
 namespace RegScript.RV64.SailProof.BaseOp.ReductionLoop
 
 noncomputable section
 
-set_option maxRecDepth 2048
-set_option maxHeartbeats 300000
+set_option maxRecDepth 8192
+set_option maxHeartbeats 1200000
 
 open ReleaseReduction
 
-variable {domain : Nat → Prop} {w : Registers} {s : Cpu} {m : RAM}
-  {text : List Nat} {start fuel acc : Nat} {x y : UInt8} {xs : List UInt8} {mode : Mode}
+variable {domain : Nat → Prop} {s : Cpu} {v w t : Registers} {m : RAM}
+  {text : List Nat} {pc start fuel acc i : Nat} {k : Kind} {vector : Bool}
+  {x y flags : UInt8} {xs ys : List UInt8}
 
-private theorem Control.select (code : Control (loadLinked text 0) start)
-    (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+head mode) w m)
-    (rhs : (w 11 = 0 ∧ w 12 = y.toNat) ∨
-      (w 11 ≠ 0 ∧ Mapped domain 1 (rv.plus (w 16) 0) ∧ readLE m 1 (rv.plus (w 16) 0) = y.toNat)) :
-    ∃ n, Link.AtPC text domain s n (start+body mode) (put w (operand mode) y.toNat) m := by
-  have test := code.pivot mode rv w
-  dsimp only at test
-  rcases rhs with ⟨zero, pivot⟩|⟨nonzero, mapped, read⟩
-  · rw [if_pos zero, pivot, show rv.plus y.toNat 0 = y.toNat from Nat.mod_eq_of_lt
-        (by have := y.toNat_lt; omega)] at test
-    exact ⟨_, hit.then_tail image (by decide) test⟩
-  rw [if_neg nonzero] at test
-  have load := hit.then_tail image (by decide) test
-  let t := put w (operand mode) (rv.plus (w 12) 0)
-  have ptr : t 16 = w 16 := by cases mode <;> rfl
-  have replace : put t (operand mode) y.toNat = put w (operand mode) y.toNat := by
-    funext i
-    by_cases h : i = operand mode <;> simp only [t, put, h, ↓reduceIte]
-  refine ⟨fuel+2+fetch mode, ?_⟩
-  apply load.then_segment image (by cases mode <;> decide)
-  rw [code.vector]
-  change Link.Reaches domain (.read 1 (rv.plus (t 16) 0) fun z =>
-    .tail (address (start+body mode)) (put t (operand mode) z)) m _
-  rw [ptr]
-  refine Link.Reaches.load mapped read ?_
-  rw [replace]
-  exact Link.Reaches.tail _ _ _ _
+def Right (domain : Nat → Prop) (m : RAM) (w : Registers) (vector : Bool) (ys : List UInt8) :=
+  if vector then SourceOp.Borrow domain m (w 19) ys
+  else ∃ pivot : UInt8, ys = List.replicate ys.length pivot ∧ w 11 = pivot.toNat
 
-private theorem Code.bodyStep (code : Code (loadLinked text 0) start)
-    (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+body mode) w m)
-    (source : SourceOp.Borrow domain m (w 13) (x::xs))
-    (rhs : w (operand mode) = y.toNat)
-    (total : w (accumulator mode) = acc)
-    (bound : ReleaseReduction.step mode acc (x,y) < 2^32)
-    (small : mode = .linf → acc ≤ 255) :
-    Stepped text domain s start mode w m (ReleaseReduction.step mode acc (x,y)) := by
-  cases mode with
-  | l1 => exact (code.distance false).run image hit source rhs total bound
-  | l2sq => exact (code.distance true).run image hit source rhs total bound
-  | linf => exact code.maximum.run image hit source rhs total (small rfl)
-  | l0 | dot | hamming => exact code.arithmetic.run image (by decide) hit source rhs total bound
+theorem Right.first (r : Right domain m w vector (y::ys)) : Operand domain m w vector y := by
+  unfold Right at r
+  unfold Operand
+  split at r
+  · rename_i vec
+    rw [if_pos vec]
+    exact firstByte r
+  rename_i scalar
+  rw [if_neg scalar]
+  obtain ⟨pivot, eq, reg⟩ := r
+  rw [List.length_cons, List.replicate_succ] at eq
+  rw [(List.cons.inj eq).1, reg]
 
-theorem Code.pair (code : Code (loadLinked text 0) start)
+theorem Right.tail (r : Right domain m w vector (y::ys)) (a : Applied k vector w t acc) :
+    Right domain m t vector ys := by
+  have right := a.right
+  unfold Right at *
+  cases vector <;> simp only [Bool.false_eq_true, ↓reduceIte] at *
+  · obtain ⟨pivot, eq, reg⟩ := r
+    rw [List.length_cons, List.replicate_succ] at eq
+    exact ⟨pivot, (List.cons.inj eq).2, right.trans reg⟩
+  have := r.room
+  rw [List.length_cons] at this
+  rw [right, show rv.plus (w 19) 1 = w 19+1 from Nat.mod_eq_of_lt (by omega)]
+  exact r.tail
+
+theorem Loops.pair (code : Loops (loadLinked text 0) start)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+head k vector) w m)
+    (left : SourceOp.Borrow domain m (w 18) (x::xs)) (right : Operand domain m w vector y)
+    (total : w (accReg k vector) = acc) (bound : acc ≤ limit i k.mode) (small : i < 520) :
+    Stepped text domain s start k vector w m (ReleaseReduction.step k.mode acc (x,y)) := by
+  by_cases maximum : k = .linf
+  · subst k
+    exact code.maximum.run image hit left right total bound
+  have next : ReleaseReduction.step k.mode acc (x,y) ≤ limit (i+1) k.mode :=
+    fold_bound k.mode [(x,y)] i acc bound
+  exact code.arithmetic.run image maximum hit left right total
+    (by cases k <;> simp only [Kind.mode, limit] at next ⊢ <;> omega)
+
+def Done (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers) (pc start : Nat)
+    (m : RAM) (flags : UInt8) (total : Nat) :=
+  ∃ n t, Writer domain v t pc m ∧ t 10 = flags.toNat ∧ t 12 = total ∧
+    Link.AtPC text domain s n (start+669) t m
+
+theorem Control.result (code : Control (loadLinked text 0) start)
     (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+head mode) w m)
-    (source : SourceOp.Borrow domain m (w 13) (x::xs))
-    (rhs : (w 11 = 0 ∧ w 12 = y.toNat) ∨
-      (w 11 ≠ 0 ∧ Mapped domain 1 (rv.plus (w 16) 0) ∧ readLE m 1 (rv.plus (w 16) 0) = y.toNat))
-    (total : w (accumulator mode) = acc)
-    (bound : ReleaseReduction.step mode acc (x,y) < 2^32)
-    (small : mode = .linf → acc ≤ 255) :
-    Stepped text domain s start mode w m (ReleaseReduction.step mode acc (x,y)) := by
-  obtain ⟨_, go⟩ := code.control.select image hit rhs
-  let t := put w (operand mode) y.toNat
-  have left : t 13 = w 13 := by cases mode <;> rfl
-  have right : t 16 = w 16 := by cases mode <;> rfl
-  have picked : t (operand mode) = y.toNat := if_pos rfl
-  have before : t (accumulator mode) = acc := by cases mode <;> exact total
-  rw [← left] at source
-  obtain ⟨u, n, step, done⟩ := code.bodyStep image go source picked before bound small
-  refine ⟨u, n, ⟨?_, step.left.trans (congrArg (rv.plus · 1) left),
-      step.right.trans (congrArg (rv.plus · 1) right), step.result, step.next⟩, done⟩
-  intro i h5 h13 h14 h16 h17
-  apply (step.stable i h5 h13 h14 h16 h17).trans
-  have ne : i ≠ operand mode := by unfold operand; split <;> assumption
-  exact if_neg ne
+    (hit : Link.AtPC text domain s fuel (start+exitSite k vector) w m)
+    (active : Writer domain v w pc m) (flag : w 10 = flags.toNat)
+    (total : w (accReg k vector) = acc) (bound : acc ≤ limit i k.mode) (small : i ≤ 520) :
+    Done text domain s v pc start m flags acc := by
+  have pos : 0 < exitSteps k vector := by cases k <;> cases vector <;> decide
+  have stable : Stable w (finished k vector rv w) := by
+    intro j h11 h12 _ _ _ _
+    cases k <;> cases vector <;> simp [finished, wide, accReg, put, h11, h12]
+  refine ⟨_, _, stable.writer active, ?_, ?_, hit.then_tail image pos (code.finish k vector rv w)⟩
+  · exact (stable 10 (by decide) (by decide) (by decide) (by decide) (by decide)
+      (by decide)).trans flag
+  have low (n : Nat) (h : n ≤ 520*8) : rv.right (rv.left n 48) 48 = n := by
+    simp only [rv, slli, Nat.shiftLeft_eq, Nat.shiftRight_eq_div_pow]
+    omega
+  have byte (n : Nat) (h : n ≤ 255) : rv.mask n 255 = n :=
+    (Nat.and_two_pow_sub_one_eq_mod n 8).trans (Nat.mod_eq_of_lt (by omega))
+  rw [← total]
+  cases k <;> cases vector <;> simp only [Kind.mode, limit] at bound <;>
+    first | rfl | exact byte _ (by omega) | exact low _ (by omega)
 
 end
 

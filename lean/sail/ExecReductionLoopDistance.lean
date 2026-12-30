@@ -1,90 +1,108 @@
+import ExecReductionL1Code
 import ExecReductionLoopStep
 
-/-! Both distance loops subtract the smaller byte from the larger.
-  The square and the sum fit before narrowing to a machine word. -/
+/-! Both L1 loops read a byte from each pointer, update the sum,
+    and compare the advanced right pointer with its end. -/
 namespace RegScript.RV64.SailProof.BaseOp.ReductionLoop
 
 noncomputable section
 
-set_option maxRecDepth 1024
-set_option maxHeartbeats 120000
+set_option maxRecDepth 8192
+set_option maxHeartbeats 1200000
 
 open ReleaseReduction
 
-variable {domain : Nat → Prop} {w : Registers} {s : Cpu} {m : RAM}
-  {text : List Nat} {start fuel acc : Nat} {x y : UInt8} {xs : List UInt8} {square : Bool}
+variable {domain : Nat → Prop} {s : Cpu} {w t : Registers} {m : RAM}
+  {text : List Nat} {start fuel acc i : Nat} {full : Bool}
+  {x y : UInt8} {xs ys : List UInt8}
 
-def norm (square : Bool) : Mode := if square then .l2sq else .l1
+def changes (full : Bool) : List Nat :=
+  if full then [5,6,12,16,17] else [10,11,12,13,18]
 
-private theorem difference (code : Distance (loadLinked text 0) start square)
-    (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start + if square then 522 else 394) w m)
-    (source : SourceOp.Borrow domain m (w 13) (x::xs)) (rhs : w 17 = y.toNat) :
-    ∃ n, Link.AtPC text domain s n (start + if square then 514 else 387)
-      (put (put w 5 x.toNat) 17 ((x.toNat-y.toNat)+(y.toNat-x.toNat))) m := by
-  obtain ⟨mapped, byte⟩ := firstByte source
-  let t := put w 5 x.toNat
-  by_cases h : x.toNat ≥ y.toNat
-  · have next : Link.AtPC text domain s (fuel+2) (start + if square then 513 else 386) t m := by
-      apply hit.then_segment image (by decide)
-      rw [code.load]
-      refine Link.Reaches.load mapped byte ?_
-      rw [rhs, if_pos h]
-      exact Link.Reaches.tail _ _ _ _
-    have go := code.forward rv t
-    rw [show t 5 = x.toNat from rfl, show t 17 = y.toNat from rhs, subtract x.toNat_lt h] at go
-    rw [Nat.sub_eq_zero_of_le h, Nat.add_zero]
-    exact ⟨_, next.then_tail image (by decide) go⟩
-  have next : Link.AtPC text domain s (fuel+2) (start + if square then 524 else 396) t m := by
-    apply hit.then_segment image (by decide)
-    rw [code.load]
-    refine Link.Reaches.load mapped byte ?_
-    rw [rhs, if_neg h]
-    exact Link.Reaches.tail _ _ _ _
-  have go := code.reverse rv t
-  rw [show t 5 = x.toNat from rfl, show t 17 = y.toNat from rhs, subtract y.toNat_lt (by omega)] at go
-  rw [Nat.sub_eq_zero_of_le (by omega : x.toNat ≤ y.toNat), Nat.zero_add]
-  exact ⟨_, next.then_tail image (by decide) go⟩
+def Kept (full : Bool) (w t : Registers) :=
+  ∀ i, i ∉ changes full → t i = w i
 
-private theorem distanceStep (total : w 14 = acc) (bound : ReleaseReduction.step (norm square) acc (x,y) < 2^32) :
-    let diff := (x.toNat-y.toNat)+(y.toNat-x.toNat)
-    let t := put (put w 5 x.toNat) 17 diff
-    Applied (norm square) w (distanceRegs square rv t) (ReleaseReduction.step (norm square) acc (x,y)) := by
-  intro diff t
-  have := x.toNat_lt
-  have := y.toNat_lt
-  have d : diff ≤ 255 := by unfold diff; omega
-  have sq := Nat.mul_le_mul d d
-  cases square with
-  | false =>
-    change acc+diff < 2^32 at bound
-    have sum : rv.plus diff (w 14) = acc+diff := by
-      rw [total]
-      exact (Nat.mod_eq_of_lt (by omega : diff+acc < 2^64)).trans (Nat.add_comm _ _)
-    refine ⟨?_, rfl, rfl, sum, sum⟩
-    intro i h5 h13 h14 h16 h17
-    simp only [distanceRegs, t, put, h5, h13, h14, h16, h17, Bool.false_eq_true, ↓reduceIte]
-  | true =>
-    change acc+diff*diff < 2^32 at bound
-    have sum : rv.plus (rv.mul diff diff) (w 14) = acc+diff*diff := by
-      rw [total, show rv.mul diff diff = diff*diff from Nat.mod_eq_of_lt (by omega)]
-      exact (Nat.mod_eq_of_lt (by omega : diff*diff+acc < 2^64)).trans (Nat.add_comm _ _)
-    refine ⟨?_, rfl, rfl, sum, sum⟩
-    intro i h5 h13 h14 h16 h17
-    simp only [distanceRegs, t, put, h5, h13, h14, h16, h17, ↓reduceIte]
+private theorem fields (op : Alu) (w : Registers) (full : Bool) (x y : Nat) :
+    let t := summed full op w x y
+    let d := op.minus x y
+    Kept full w t ∧ t (lhs full) = op.plus (w (lhs full)) 1 ∧
+      t (rhs full) = op.plus (w (rhs full)) 1 ∧
+      t 12 = (if full then op.subWord (magnitude op d) (op.subWord (sign d) (w 12))
+        else op.plus (op.subWord (w 12) (sign d)) (magnitude op d)) := by
+  refine ⟨?_, ?_⟩
+  · intro i away
+    cases full <;> simp [changes] at away <;>
+      simp [summed, lhs, rhs, advance, put, away]
+  cases full <;> exact ⟨rfl, rfl, rfl⟩
 
-theorem Distance.run (code : Distance (loadLinked text 0) start square)
-    (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+body (norm square)) w m)
-    (source : SourceOp.Borrow domain m (w 13) (x::xs))
-    (rhs : w (operand (norm square)) = y.toNat) (total : w (accumulator (norm square)) = acc)
-    (bound : ReleaseReduction.step (norm square) acc (x,y) < 2^32) :
-    Stepped text domain s start (norm square) w m (ReleaseReduction.step (norm square) acc (x,y)) := by
-  have applyStep := distanceStep (w := w) (by cases square <;> exact total) bound
-  cases square <;> {
-    obtain ⟨_, next⟩ := difference code image hit source rhs
-    exact ⟨_, _, applyStep, next.then_tail image (by decide) (code.add rv _)⟩
-  }
+private theorem sumStep (code : L1Code (loadLinked text 0) start)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+pairSite full) w m)
+    (left : SourceOp.Borrow domain m (w (lhs full)) (x::xs))
+    (right : SourceOp.Borrow domain m (w (rhs full)) (y::ys))
+    (stop : w (stopReg full) = w (rhs full)+(y::ys).length)
+    (total : w 12 = acc) (small : acc ≤ 520*255) :
+    ∃ t, Kept full w t ∧ t (lhs full) = w (lhs full)+1 ∧ t (rhs full) = w (rhs full)+1 ∧
+      t 12 = ReleaseReduction.step .l1 acc (x,y) ∧
+      Link.AtPC text domain s (fuel+10)
+        (start + (if ys = [] then (if full then 100 else 597) else pairSite full)) t m := by
+  obtain ⟨keep, a, b, update⟩ := fields rv w full x.toNat y.toNat
+  have leftRoom := left.room
+  have rightRoom := right.room
+  rw [List.length_cons] at leftRoom rightRoom stop
+  rw [show rv.plus (w (lhs full)) 1 = w (lhs full)+1 from Nat.mod_eq_of_lt (by omega)] at a
+  rw [show rv.plus (w (rhs full)) 1 = w (rhs full)+1 from Nat.mod_eq_of_lt (by omega)] at b
+  rw [total] at update
+  refine ⟨_, keep, a, b, update.trans ?_, hit.then_segment image (by decide) ?_⟩
+  · split
+    · exact (accumulate x y acc small).1
+    exact (accumulate x y acc small).2
+  rw [code.pair]
+  obtain ⟨mx, bx⟩ := firstByte left
+  obtain ⟨my, by'⟩ := firstByte right
+  refine Link.Reaches.load mx bx (Link.Reaches.load my by' ?_)
+  dsimp only
+  rw [b]
+  by_cases done : ys = []
+  · rw [if_pos done, if_neg (by simp [done] at stop; omega)]
+    exact .tail _ _ _ _
+  have := List.length_pos_iff.mpr done
+  rw [if_neg done, if_pos (by omega)]
+  exact .tail _ _ _ _
+
+theorem L1Code.bytes (code : L1Code (loadLinked text 0) start)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+pairSite full) w m)
+    (left : SourceOp.Borrow domain m (w (lhs full)) xs)
+    (right : SourceOp.Borrow domain m (w (rhs full)) ys)
+    (stop : w (stopReg full) = w (rhs full)+ys.length)
+    (live : xs ≠ []) (size : ys.length = xs.length)
+    (total : w 12 = acc) (bound : acc ≤ i*255) (small : i+xs.length ≤ 520) :
+    ∃ t n, Kept full w t ∧ t 12 = (xs.zip ys).foldl (ReleaseReduction.step .l1) acc ∧
+      Link.AtPC text domain s n (start + (if full then 100 else 597)) t m := by
+  induction xs generalizing w fuel acc i ys with
+  | nil => contradiction
+  | cons x xs ih =>
+    cases ys with
+    | nil => simp at size
+    | cons y ys =>
+      obtain ⟨t, kept, a, b, value, next⟩ := sumStep code image hit left right stop total (by omega)
+      rw [List.zip_cons_cons, List.foldl_cons]
+      simp only [List.length_cons, Nat.succ.injEq] at size
+      by_cases last : ys = []
+      · rw [if_pos last] at next
+        subst ys
+        exact ⟨_, _, kept, by simpa using value, next⟩
+      rw [if_neg last] at next
+      have endPtr : t (stopReg full) = t (rhs full)+ys.length := by
+        rw [kept _ (by cases full <;> decide), b, stop, List.length_cons]
+        omega
+      have limit : ReleaseReduction.step .l1 acc (x,y) ≤ (i+1)*255 :=
+        fold_bound .l1 [(x,y)] i acc bound
+      have := List.length_pos_iff.mpr last
+      rw [List.length_cons] at small
+      obtain ⟨u, n, same, result, done⟩ := ih next (by rw [a]; exact left.tail)
+        (by rw [b]; exact right.tail) endPtr (List.length_pos_iff.mp (by omega))
+        size value limit (by omega)
+      exact ⟨u, n, fun j h => (same j h).trans (kept j h), result, done⟩
 
 end
 
