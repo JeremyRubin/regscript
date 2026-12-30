@@ -146,10 +146,12 @@ choices favor different programs even before choosing a tariff.
 Bitcoin block capacity and validation time require a separate comparison.
 The GreatRSI interpreter omits the GSR variable-operation budget. The
 later GSR draft specifies a **transaction-wide** pool of 10,000 varops
-per weight unit. The published register draft uses an **input-local**
-pool of 656 plus four times the serialized witness bytes and charges executed loop
-bodies, operand handling and hash work. Its FIPS upper bound is 7,701
-of 33,544 available units. The two VMs price different operations. Neither
+per weight unit. The historical register draft gave each input 656 plus
+four times the serialized witness bytes and charged executed loop bodies,
+operand handling and hash work. Its FIPS upper bound was 7,701 of 33,544
+available units. The [current draft](../register-script.md#work-accounting)
+retains that default and permits an absolute input allowance, counting
+excess work toward effective weight. The two VMs price different operations. Neither
 a throughput ratio nor a comparison of worst-case validation time
 follows from the 38.7× one-time witness-size ratio.
 [GreatRSI limitations][upstream] · [GSR varops draft][varops] ·

@@ -127,11 +127,15 @@ weight bound, that change would raise the aggregate ceiling to about
 48.73 million units. The adopted schedule keeps the 656-unit credit and has the
 P-521 spender fund the extra work. [Draft signed receipts](../custom-curve/README.md#signed-spends)
 
-From the repository root, replay the six signed transactions and check
-the hash charges at padding boundaries. With `--bench`, also run the
-native block-scale workloads above.
+The flat-leaf receipts require the interpreter from the original study.
+From the repository root, export that revision to replay the six signed
+transactions and check the hash charges at padding boundaries. Include
+`--bench` for the native block-scale workloads above.
 
 ```sh
+mkdir -p build/pricing-92a27c25
+git archive 92a27c25 | tar -x -C build/pricing-92a27c25
+cd build/pricing-92a27c25
 python3 -B studies/pricing/replay.py --bench
 ```
 

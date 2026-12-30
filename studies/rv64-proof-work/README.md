@@ -215,8 +215,10 @@ return](../../lean/sail/InputFinish.lean) in each link. Both images also
 check the [MOVE transfers and dispatch target](../../lean/sail/PolicyDataCode.lean)
 and [direct Zstd entry](../../lean/sail/ZstdEntry.lean).
 
-On the release image the [pooled comparison](../../lean/CheckSailRelease.lean)
-starts at `rs_verify_pooled`. It checks witness sizing, annex selection,
+On the release image the [kernel comparison](../../lean/CheckSailRelease.lean)
+starts at the private `rs_verify_pooled` entry with a supplied tick balance.
+The public `rs_verify_spend` host wrapper computes each input’s allowance
+outside that proof. The comparison checks witness sizing, annex selection,
 the authentication request and both host replies. It also covers
 [early scan returns](../../lean/sail/WalkExecEarlyResult.lean) and
 [unfunded dispatch](../../lean/sail/WalkExecSpent.lean) for any opcode.

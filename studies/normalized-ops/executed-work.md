@@ -8,7 +8,10 @@ digest. The revised charge covers repeated prefix work so both hosts
 can use the same price.
 [Measured samples](sha_cost.csv) · [Hash implementations](../../interpreter/hash.c)
 
-The current draft adopted the entry and chain charges. It prices an
+The current draft adopted the entry and chain charges. It gives each
+input its own allowance and counts excess CU toward effective weight.
+The transaction pool and separate block reservation test below belong
+to the historical proposal. The current draft prices an
 optional initial `PATH` hash at the same rate as a parent hash. The
 historical tables charge that first hash separately at its exact price.
 [Current rules](../../register-script.md#work-accounting) ·
@@ -190,7 +193,8 @@ over all reachable operations and states, including the prefix of a
 failing execution. If each charged step takes at most `a × ticks` and
 all remaining block work takes at most `H`, a mixed block takes at most
 `a × 16,000,000 + H`. Summing over a single budget gives this result
-directly. The samples measure candidate values of `a`. Establishing an
+directly. The same estimate applies when the sum of individual input
+allowances is bounded by effective block weight. The samples measure candidate values of `a`. Establishing an
 upper bound also requires covering every operation and bounding `H`.
 
 An absolute wall time requires a specified CPU, implementation and host

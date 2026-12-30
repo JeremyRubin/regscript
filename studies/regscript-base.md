@@ -1,7 +1,10 @@
 # RegScript Base
 
-This study describes the verifier at `65981536`. For the replacement of
-`SIGSITE`, see [Why make position optional?](../register-script.md#why-make-position-optional).
+This study describes the verifier at `65981536`. Its tables retain the
+old Boolean Schnorr result and `SIGSITE` semantics. The current leaf
+[checks an expected Schnorr verdict](../register-curves.md#signature-verification),
+[makes position optional](../register-script.md#why-make-position-optional)
+and [funds each input independently](../register-script.md#work-accounting).
 
 RegScript Base is a reference verifier you can run. Give it a transaction,
 the outputs it spends, an input index, the witness, and the available
@@ -204,7 +207,7 @@ therefore preserves the enclosing operation at an exact budget boundary.
 For the complete declared leaf, `BaseMode.verify_eq` equates the public
 result of the executable Base entry to the source-linked C verifier
 model for the same transaction, selected input, witness and incoming
-uint32 pool balance. The result includes rejection or acceptance, balance
+uint32 tick balance. The result includes rejection or acceptance, balance
 and all five receipt counters. The theorem assumes the modeled resident
 workspace is available, host services meet their contracts and
 finalization succeeds for this runner. The caller supplies the already
