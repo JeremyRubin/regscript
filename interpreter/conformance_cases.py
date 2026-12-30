@@ -76,7 +76,11 @@ class InstructionCases(unittest.TestCase):
                 run_program(code, bytes(range(last + 1)))
 
     def test_policy_values_and_register_aliases(self):
-        for a, b in ((b"", b"\x80"), (b"\x82", b"\x01"), (b"\x80\0", b"\x81")):
+        last = bytes(519) + b"\x80"
+        pattern = bytes(range(256)) * 2 + bytes(range(8))
+        for a, b in ((b"", b"\x80"), (b"\x82", b"\x01"), (b"\x80\0", b"\x81"),
+                     (bytes(520), last), (last, last), (bytes(511), bytes(520)),
+                     (pattern, pattern[9:]), (pattern[9:], pattern)):
             inputs = constant(0, a) + constant(1, b)
             for op, result in ((PolicyOp.EQUAL, a == b), (PolicyOp.BOOLAND, any(a) and any(b)),
                                (PolicyOp.BOOLOR, any(a) or any(b)), (PolicyOp.NOT, not any(a))):
@@ -86,7 +90,14 @@ class InstructionCases(unittest.TestCase):
                        PolicyOp.XOR, PolicyOp.AND, PolicyOp.OR):
                 args = (0,) if op in (PolicyOp.INVERT, PolicyOp.BYTEREV, PolicyOp.SIZE) else (0, 1)
                 value = value_op(op, (a, b)[:len(args)], lambda _: None)
-                run_program(inputs + policy_op(op, 0, *args) + verify_equal(0, value))
+                run_program(inputs + policy_op(op, 0, *args) + constant(2, value) + verify_equal(0, 2))
+
+        run_program(constant(0, last) + verify(0))
+        with self.assertRaises(ScriptFailure):
+            run_program(constant(0, bytes(520)) + verify(0))
+        # Both sources and the destination may name the same full register.
+        run_program(constant(0, pattern) + policy_op(PolicyOp.XOR, 0, 0, 0)
+                    + constant(1, bytes(520)) + verify_equal(0, 1))
 
     def test_join_bits_scan_width(self):
         code = emit(Op.JOIN_BITS, 0, byte(1), byte(2), 8, 2)
