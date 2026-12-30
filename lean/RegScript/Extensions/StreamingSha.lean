@@ -189,11 +189,9 @@ def result (mode : Mode) (s : State) (parts : List Bytes) : Bytes :=
   | .update => encode next
   | .finalize => digest next
 
-/-- The caller has consumed the two-byte header. Charge dispatch here
-because the experimental instruction has no release dispatch entry. -/
+/-- The control layer charges dispatch. Read the state before any
+group pop can consume the slot containing it. -/
 def stream (dst : Nat) (ord : Option Nat) : ReleaseMachine.Op Unit := do
-  ReleaseMachine.debit 1
-  modify fun s => {s with dispatched := s.dispatched + 1}
   let flag ← ReleaseMachine.codeByte
   let mode := if flag < 128 then Mode.update else Mode.finalize
   let raw ← ReleaseMachine.source ord (flag &&& 0x7f)
@@ -232,7 +230,7 @@ theorem tagged_size (tag : String) :
   rw [(encoded_size _ ok).1]
   simp [taggedState, stateOf]
 
-/- Exercise the operand bytes after the unassigned header, with r0
+/- Exercise the operand bytes after the header, with r0
 holding the initial state and also receiving the result. -/
 private def machine (code : Bytes) (ticks : Nat) (xs : Bytes := [])
     (s : State := initial) : ReleaseMachine.State :=
@@ -243,16 +241,16 @@ private def run (m : ReleaseMachine.State) : Option (Bytes × Nat) := do
   guard out.code.isEmpty
   return (out.registers 0, out.remaining)
 
-#guard run (machine [0x80, 0] 2) == some
+#guard run (machine [0x80, 0] 1) == some
   (VM.bigEndian 0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 32, 0)
-#guard run (machine [0x80, 1, 1] 5 (List.replicate 55 0)) == some
+#guard run (machine [0x80, 1, 1] 4 (List.replicate 55 0)) == some
   (VM.bigEndian 0x02779466cdec163811d078815c633f21901413081449002f24aa3e80f0b88ef7 32, 0)
-#guard run (machine [0x80, 1, 1] 6 (List.replicate 56 0)) == some
+#guard run (machine [0x80, 1, 1] 5 (List.replicate 56 0)) == some
   (VM.bigEndian 0xd4817aa5497628e7c77e6b606107042bbba3130888c5f47a375e6179be789fbb 32, 0)
 
 -- z256, z256, z8 supply 520 bytes. The last 505 come from r1.
 private def splitMessage : Option (Bytes × Nat) := do
-  let (_, m) ← stream 0 none (machine [0, 3, 0x21, 0x21, 0x28, 0x80, 1, 1] 25
+  let (_, m) ← stream 0 none (machine [0, 3, 0x21, 0x21, 0x28, 0x80, 1, 1] 23
     (List.replicate 505 0))
   run m
 
@@ -263,33 +261,33 @@ private def branch (ticks : Nat) : ReleaseMachine.State :=
   { machine [0x80, 1, 0x81] ticks [] (taggedState "TapBranch") with
     banks := [⟨⟨32, 2, false⟩, [List.replicate 32 0, List.replicate 32 1]⟩] }
 
-#guard run (branch 6) == some
+#guard run (branch 5) == some
   (VM.bigEndian 0xf4c726824c00da5b61a25587621008d7a6d46a4d7e9f8f50faf018f066482312 32, 0)
-#guard run (branch 5) == none
+#guard run (branch 4) == none
 
 -- The same tagged hash with two separate register selectors.
 private def registerBranch : ReleaseMachine.State :=
-  { branch 6 with
+  { branch 5 with
     code := [0x80, 2, 2, 3]
     registers := fun r =>
       if r.val = 0 then encode (taggedState "TapBranch")
       else List.replicate 32 (if r.val = 2 then 0 else 1) }
 
-#guard run registerBranch == run (branch 6)
+#guard run registerBranch == run (branch 5)
 
 -- One group costs one selector read and two passes over its members.
 private def emptyBank (selectors : Bytes) (ticks : Nat) : ReleaseMachine.State :=
   { machine (0 :: selectors.length.toUInt8 :: selectors) ticks with
     banks := [⟨⟨1, 64, true⟩, List.replicate 64 []⟩] }
 
-#guard run (emptyBank [0x88] 6) == some (encode initial, 0)
+#guard run (emptyBank [0x88] 5) == some (encode initial, 0)
 #guard run (emptyBank [0xbf, 0x20] 100) == none
 
-#guard run (machine [0x80, 4, 0x21, 0x21, 0x21, 0x21] 21) == some
+#guard run (machine [0x80, 4, 0x21, 0x21, 0x21, 0x21] 20) == some
   (VM.bigEndian 0x5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef 32, 0)
 #guard run (machine [0, 5, 0x21, 0x21, 0x21, 0x21, 0x10] 100) == none
 #guard run (machine [0, 1, 1] 100 (List.replicate 521 0)) == none
-#guard run (machine (0 :: 64 :: List.replicate 64 0x20) 25) == some (encode initial, 0)
+#guard run (machine (0 :: 64 :: List.replicate 64 0x20) 24) == some (encode initial, 0)
 #guard run (machine (0 :: 65 :: List.replicate 65 0x20) 100) == none
 #guard run (machine [0x80, 2, 1] 100) == none
 #guard decode ((encode initial).take 39) |>.isNone

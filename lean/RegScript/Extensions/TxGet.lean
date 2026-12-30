@@ -1,6 +1,6 @@
 import RegScript.Transaction
 
-/-! Candidate field reads for an opt-in extension. The transaction and
+/-! Indexed transaction field reads. The transaction and
 spent outputs have already passed the host's structural checks. -/
 namespace RegScript.Extensions.TxGet
 

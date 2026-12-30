@@ -1,0 +1,323 @@
+import RegScript.Extensions.StreamingSha
+import RegScript.Extensions.TapPath
+import RegScript.Extensions.Trim
+import RegScript.ReleasePartitions
+import RegScript.ReleaseSpend
+
+/-! Extended wire instructions share the directory, structural scan, ordinary
+execution, call stack and tick accounting of the declared-bank interpreter.
+The input provider supplies authenticated paths for eligible script spends. -/
+namespace RegScript.Extensions
+
+open ReleaseMachine
+
+/-- Whether a field carries an index is a property of its wire selector. -/
+inductive Query where
+  | direct (field : TxGet.Field)
+  | indexed (field : Nat → TxGet.Field)
+
+def query : UInt8 → Option Query
+  | 0 => some (.direct .version)
+  | 1 => some (.direct .lockTime)
+  | 2 => some (.direct .inputCount)
+  | 3 => some (.direct .outputCount)
+  | 4 => some (.direct .inputIndex)
+  | 5 => some (.direct .hasAnnex)
+  | 6 => some (.indexed .inputLeafHash)
+  | 7 => some (.indexed .inputPrevout)
+  | 8 => some (.indexed .inputSequence)
+  | 9 => some (.indexed .inputAmount)
+  | 10 => some (.indexed .inputScript)
+  | 11 => some (.indexed .outputAmount)
+  | 12 => some (.indexed .outputScript)
+  | _ => none
+
+/-- The first six base constants already contain the tag digests. -/
+def initialStates : List Bytes :=
+  StreamingSha.encode StreamingSha.initial ::
+    (ReleaseMachine.specialStrings.take 6).map fun h =>
+      StreamingSha.encode (StreamingSha.stateOf (h ++ h))
+
+theorem initialStates_length : initialStates.length = 7 := by
+  simp [initialStates, specialStrings_length, ReleaseConstantFields.lastID]
+
+theorem tagged_initial {i : Nat} (bound : i < 6) {h : Bytes}
+    (tag : ReleaseMachine.specialStrings[i]? = some h) :
+    initialStates[i + 1]? =
+      some (StreamingSha.encode (StreamingSha.stateOf (h ++ h))) := by
+  simp [initialStates, bound, tag]
+
+inductive Opcode where
+  | trim | loadPath | txGet | stream | tapBranch | initial
+  deriving DecidableEq, Repr
+
+/-- Newly assigned SPECSTR IDs are single-byte CompactSizes. The base
+reader continues to reject nonminimal encodings and handle other IDs. -/
+def opcode (header : UInt8) (tail : Bytes) : Option Opcode :=
+  if header = 0x5f then some .trim
+  else if header = 0xcf then some .loadPath
+  else if header.toNat / 16 = 11 then
+    match tail.head? with
+    | some 0x30 => some .txGet
+    | some 0x31 => some .stream
+    | some 0x32 => some .tapBranch
+    | _ => none
+  else if header.toNat / 16 = 2 then
+    match tail with
+    | escape :: id :: _ => if escape = 0xff ∧ 16 ≤ id ∧ id ≤ 22 then some .initial else none
+    | _ => none
+  else none
+
+/-- Consume the family-b kind as part of the operands. The vector limit,
+selector validity, bank availability and funding are execution checks. -/
+def Opcode.frame (op : Opcode) (dst : Nat) (wire : Bytes) : Option Wire.Frame :=
+  match op with
+  | .trim => do
+    let region ← wire.head?
+    Wire.fixed (if region &&& 0x80 = 0 then 3 else 1) wire
+  | .loadPath | .initial => Wire.fixed 2 wire
+  | .txGet => do
+    let field ← wire[1]?
+    match query field with
+    | none => some .success
+    | some (.direct _) => Wire.fixed 2 wire
+    | some (.indexed _) => Wire.fixed 3 wire
+  | .stream => Wire.vector 2 wire
+  | .tapBranch => if dst < 15 then Wire.fixed 4 wire else none
+
+def reader : ReleaseControl.FrameReader := fun d definition loops header tail =>
+  match opcode header tail with
+  | some op => (op.frame (header.toNat % 16) tail).map ReleaseControl.Frame.ordinary
+  | none => ReleaseControl.frame d definition loops header tail
+
+theorem Opcode.frame_parts (op : Opcode) (dst : Nat) (wire : Bytes) (f : Wire.Frame)
+    (read : op.frame dst wire = some f) : f.partitions wire := by
+  have fixed (n : Nat) (ok : Wire.fixed n wire = some f) : f.partitions wire := by
+    rw [Wire.CPolicyFrame.fixed_prefix] at ok
+    split at ok <;> cases ok
+    exact (List.take_append_drop n wire).symm
+  cases op <;> simp only [Opcode.frame] at read
+  · obtain ⟨_,_,hit⟩ := Option.bind_eq_some_iff.mp read
+    exact fixed _ hit
+  · exact fixed _ read
+  · obtain ⟨_,_,hit⟩ := Option.bind_eq_some_iff.mp read
+    split at hit <;> first | exact fixed _ hit | (cases hit; trivial)
+  · unfold Wire.vector at read
+    split at read <;> first | exact fixed _ read | contradiction
+  · split at read <;> first | exact fixed _ read | contradiction
+  · exact fixed _ read
+
+/-- Every mixed-program frame still partitions exactly its physical
+interval, including operands in skipped branches and unused routines. -/
+theorem reader_parts (d : ReleaseControl.Directory) (definition : Option Nat) (loops : Nat)
+    (header : UInt8) (tail : Bytes) (f : ReleaseControl.Frame)
+    (read : reader d definition loops header tail = some f) :
+    (f.physical tail).partitions tail := by
+  unfold reader at read
+  split at read
+  · obtain ⟨fr,ok,rfl⟩ := Option.map_eq_some_iff.mp read
+    exact Opcode.frame_parts _ _ _ fr ok
+  · exact ReleaseControl.frame_parts _ _ _ _ _ _ read
+
+private theorem opcode_append {header : UInt8} {args : Bytes} {op : Opcode}
+    (chosen : opcode header args = some op) (rest : Bytes) :
+    opcode header (args ++ rest) = some op := by
+  by_cases trim : header = 0x5f
+  · simpa [opcode, trim] using chosen
+  by_cases load : header = 0xcf
+  · simpa [opcode, load] using chosen
+  match args with
+  | _::_::_ => simpa [opcode] using chosen
+  | [a] =>
+    by_cases family : header.toNat / 16 = 11
+    · simpa [opcode, family] using chosen
+    simp [opcode, trim, load, family] at chosen
+  | [] => simp [opcode, trim, load] at chosen
+
+private theorem framed_opcode {header : UInt8} {wire args rest : Bytes} {op : Opcode}
+    (chosen : opcode header wire = some op)
+    (read : op.frame (header.toNat % 16) wire = some (.op args rest)) :
+    opcode header args = some op := by
+  have splitWire : wire = args ++ rest := Opcode.frame_parts _ _ _ _ read
+  have long {n : Nat} (ok : Wire.fixed n wire = some (.op args rest)) (large : 2 ≤ n) :
+      opcode header args = some op := by
+    have len : args.length = n := by
+      rw [Wire.CPolicyFrame.fixed_prefix] at ok
+      split at ok <;> cases ok
+      simp [Nat.min_eq_left (by assumption : n ≤ wire.length)]
+    rw [splitWire] at chosen
+    cases args with
+    | nil => simp at len; omega
+    | cons a tail =>
+      cases tail with
+      | nil => simp at len; omega
+      | cons b more =>
+        have same : opcode header ((a::b::more) ++ rest) = opcode header (a::b::more) := by
+          simp [opcode]
+        exact same.symm.trans chosen
+  cases op <;> simp only [Opcode.frame] at read
+  · by_cases trim : header = 0x5f
+    · simp [opcode, trim]
+    unfold opcode at chosen
+    repeat' first | split at chosen | contradiction
+  · exact long read (by decide)
+  · obtain ⟨_,_,hit⟩ := Option.bind_eq_some_iff.mp read
+    split at hit
+    · cases hit
+    · exact long hit (by decide)
+    · exact long hit (by decide)
+  · unfold Wire.vector at read
+    split at read <;> first | contradiction | exact long read (by omega)
+  · split at read <;> first | contradiction | exact long read (by decide)
+  · exact long read (by decide)
+
+/-- Classifying the framed operand bytes during execution gives the
+same handler as classifying the entire unread program during preflight. -/
+theorem reader_matches_execution (d : ReleaseControl.Directory) (definition : Option Nat)
+    (loops : Nat) (header : UInt8) (tail args rest : Bytes)
+    (read : reader d definition loops header tail = some (.ordinary (.op args rest))) :
+    opcode header args = opcode header tail := by
+  have parts : tail = args ++ rest := reader_parts _ _ _ _ _ _ read
+  unfold reader at read
+  cases chosen : opcode header tail with
+  | some op =>
+    simp [chosen] at read
+    exact framed_opcode chosen read
+  | none =>
+    cases hit : opcode header args with
+    | none => rfl
+    | some op =>
+      rw [parts, opcode_append hit] at chosen
+      contradiction
+
+private def region : Op Nat := do
+  let id := (← codeByte).toNat
+  guard (id < 64)
+  return id
+
+def txGet (ctx : TxGet.Context) (ord : Option Nat) (dst : Nat) : Op Unit := do
+  let selector ← liftM (query (← codeByte))
+  let field ← match selector with
+    | .direct field => pure field
+    | .indexed field => do pure (field (← ReleaseWords.readNumber (effects ord)).toNat)
+  let (value, ticks) ← liftM (TxGet.read ctx field)
+  debit (ticks - 1)
+  write dst value
+
+/-- Execution begins after the primary header. The shared instruction
+loop has already charged one dispatch tick, including for TRIM ALL. -/
+def Opcode.perform (op : Opcode) (ctx : TxGet.Context) (ord : Option Nat) (dst : Nat) :
+    Op Unit := do
+  match op with
+  | .trim => Trim.trim ord
+  | .loadPath =>
+    let bank ← region
+    TapPath.loadPath ctx bank (← ReleaseWords.readNumber (effects ord)).toNat
+  | .txGet =>
+    let _ ← codeByte
+    Extensions.txGet ctx ord dst
+  | .stream =>
+    let _ ← codeByte
+    StreamingSha.stream dst ord
+  | .tapBranch =>
+    let _ ← codeByte
+    let node ← source ord (← codeByte)
+    let bank ← region
+    let count ← ReleaseWords.readNumber (effects ord)
+    if valid : dst < 15 then TapPath.tapBranch ⟨dst, valid⟩ node bank count.toNat
+    else failure
+  | .initial =>
+    let _ ← codeByte
+    let id := (← codeByte).toNat
+    write dst (← liftM initialStates[id - 16]?)
+
+def services (ctx : TxGet.Context) (host : ReleaseMachine.Host) : ReleaseControl.Effects State :=
+  {ReleaseInterpreter.effects host with
+    ordinary := fun ords offset header args =>
+      match opcode header args with
+      | some op => framed (op.perform ctx ords.head? (header.toNat % 16)) args
+      | none => ordinary host ords offset header args}
+
+def run (ctx : TxGet.Context) :=
+  ReleaseInterpreter.runWithEffects (services ctx) reader
+
+/-- The validated transaction, current index and annex are shared with
+SIGHASH. The host supplies the selected paths from that same transaction. -/
+def execute (tx : Host.Tx) (idx : UInt32) (e : ReleaseHost.Envelope)
+    (paths : Fin tx.inputs.length → Option TxGet.AuthenticatedPath) (ticks : Nat) :
+    Option State := do
+  if h : idx.toNat < tx.inputs.length then
+    let input := tx.inputs[idx.toNat]
+    let ctx := ReleaseHost.context tx idx input e
+    let entry := Compute.entry e.program.length
+    guard (entry ≤ ticks)
+    let host : ReleaseMachine.Host := {
+      context := ctx, program := e.program, schnorr := fun d pk sig msg => some (ctx.schnorr d pk sig msg) }
+    run ⟨tx, ⟨idx.toNat,h⟩, e.annex.isSome, paths⟩ host e.program e.stream (ticks-entry)
+  else none
+
+private def testTx : Host.Tx :=
+  ⟨2, 0, [⟨Vector.replicate 32 0, 7, ⟨1000, [0x51]⟩, 0xfffffffd⟩],
+    [⟨258, [0x51, 0x00]⟩, ⟨300, [0x51]⟩]⟩
+
+private def selected : TxGet.AuthenticatedPath :=
+  ⟨Vector.replicate 32 2, [List.replicate 32 1, List.replicate 32 255], by simp, by decide⟩
+
+private def spend (program : Bytes) (ticks : Nat := 100) : Option State :=
+  let env : ReleaseHost.Envelope := ⟨program, [], selected.leaf.toArray.toList, none, 0, none⟩
+  execute testTx 0 env (fun _ => some selected) ticks
+
+-- TXGET, LOADPATH, COUNT, PATH TAPBRANCH, then reload and trim the bank.
+private def foldPath : Bytes :=
+  [1, 32, 128, 1, 0xb0, 0x30, 6, 0x10, 0xcf, 0, 0x10, 0xb1, 0x90,
+   0xb2, 0x32, 0, 0, 1, 0xcf, 0, 0x10, 0x5f, 0, 0x10, 0x10, 0x5f, 0x80, 0xb3, 0x90]
+
+#guard (spend foldPath 43).map (fun s =>
+    (s.remaining, s.dispatched, s.hashCalls, s.hashBlocks, s.registers 1, s.registers 2,
+     s.registers 3)) == some (0, 8, 2, 6, ReleaseWords.word 2,
+    VM.bigEndian 0xec8334cc23395f82c5bfabdc4d439911a67d923420c6d0478e954a8075e393c0 32,
+    ReleaseWords.word 0)
+#guard (spend foldPath 42).isNone
+
+-- Stream 1024 zeros and finalize with a further byte using the updated r0.
+private def longHash : Bytes :=
+  [0, 0x20, 0xff, 16, 0xb0, 0x31, 0, 4, 0x21, 0x21, 0x21, 0x21, 0xb1, 0x31, 0x80, 1, 0x10]
+
+#guard (spend longHash 29).map (fun s =>
+    (s.remaining, s.dispatched, s.hashBlocks, s.registers 1)) == some (0, 3, 17,
+    VM.bigEndian 0xc55b90509b8cb9bac53fbdddfc93d4e572685c509f1218423c43a5d6013bbd48 32)
+#guard (spend longHash 28).isNone
+
+-- TXGET pushes two leaf hashes. The grouped pop feeds the TapBranch state.
+private def tagged : Bytes :=
+  [0, 0x20, 0xff, 18, 0xbf, 0x30, 6, 0x10, 0xbf, 0x30, 6, 0x10, 0xb1, 0x31, 0x80, 1, 0x81]
+
+#guard (spend tagged 20).map (fun s =>
+    (s.remaining, s.hashBlocks, s.registers 1)) == some (0, 2,
+    VM.bigEndian 0xf56b1ce9dd5a4ce442b0bfb2a78757ec51b4be11f71daa56dd9ccb5a9f038c5d 32)
+#guard (spend tagged 19).isNone
+
+-- Indexed reads inside a loop and a called routine use the same transaction.
+#guard (spend [0, 0x50, 1, 4, 0xb1, 0x30, 11, 0x30] 7).map (fun s =>
+    (s.registers 1, s.remaining)) == some (Host.le 8 300, 0)
+#guard (spend [8, 0x40, 0xb1, 0x30, 11, 0x10, 0x5c, 0] 5).map (fun s =>
+    (s.registers 1, s.remaining)) == some (Host.le 8 258, 0)
+
+-- Only an unassigned field or string can short-circuit the failing VERIFY.
+#guard (spend [0, 0xb0, 0x30, 13, 0x52, 0x20] 1).map State.dispatched == some 0
+#guard (spend [0, 0x20, 0xff, 23, 0x52, 0x20] 1).map State.dispatched == some 0
+#guard (spend [0, 0xb0, 0x30, 0, 0x52, 0x20]).isNone
+#guard (spend [0, 0x20, 0xff, 16, 0x52, 0x20]).isNone
+#guard (spend [0, 0x20, 0xff, 0xfd, 16, 0]).isNone
+#guard (spend [0, 0xb0, 0x30, 6]).isNone
+#guard (spend [0, 0xb0, 0x30, 6, 0x11]).isNone
+#guard (spend [0, 0x5f, 0x80] 1).isNone
+#guard (spend [0, 0x5f, 0xc0]).isNone
+
+-- Dead arms still need complete frames, even when a selector looks like SUCCESS.
+#guard (spend [0, 0x53, 0x11, 0, 2, 0xcf, 0]).isNone
+#guard (spend [0, 0x53, 0x11, 0, 5, 0xbf, 0x32, 0, 0, 0]).isNone
+#guard (spend [0, 0x53, 0x11, 0, 5, 0xb0, 0x31, 0, 2, 0xf0]).isNone
+#guard (spend [0, 0x53, 0x11, 0, 5, 0xb0, 0x31, 0, 1, 0xf0]).map State.dispatched == some 1
+
+end RegScript.Extensions
