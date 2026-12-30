@@ -1,6 +1,8 @@
-"""Cross-check the committed RV64 images with Unicorn 2.1.4."""
+"""Run the release images or a fresh extension build with Unicorn 2.1.4."""
 
 import re
+from argparse import ArgumentParser
+from hashlib import sha256
 from itertools import product
 from pathlib import Path
 from random import Random
@@ -1269,8 +1271,7 @@ def memory_image():
     return b"".join(pack("<I", int(x, 16)) for x in words.split(","))
 
 
-def check_verifier():
-    """Call both verifier kernels with the linked memory routines and a mock host."""
+def release_image():
     source = (Path(__file__).parent / "RegScript/RV/Verifier/Image.lean").read_text()
     addresses = {name: int(addr, 16) for name, addr in
                  re.findall(r"^def (\w+) : Nat := (0x[0-9a-f]+)$", source, re.M)}
@@ -1278,21 +1279,90 @@ def check_verifier():
               re.findall(r"^def (\w+) : List Nat := \[([^\]]+)\]", source, re.M)}
     blocks = source.split("def blocks : List (List Nat) := [")[1].split("]")[0].split(",")
     text = b"".join(pack("<I", w) for name in blocks for w in arrays[name.strip()])
+    return addresses, text, bytes(arrays["rodata"]), memory_image()
+
+
+def extension_image():
+    """Link the opt-in implementation in isolation from the committed images."""
+    from tempfile import TemporaryDirectory
+    import check_rv64 as rv
+
+    with TemporaryDirectory() as directory:
+        work = Path(directory).resolve()
+        (work / "string.h").write_text(rv.STRING_H)
+        (work / "stdlib.h").write_text(rv.STDLIB_H)
+        text, const, data, entries = rv.verifier(work, extensions=True)
+        addresses = dict(zip(rv.PUBLIC + rv.LIBC, entries, strict=True))
+        addresses["dataAddress"] = const
+        libc = (work / "linked.bin").read_bytes()[rv.MEMORY_BASE - CODE:]
+        return addresses, text, data, libc
+
+
+def check_extensions(vm, invoke, args, ticks, fields):
+    """Use explicit receipts and independently hashed equality literals."""
+    def run(program, allowance, expected=None):
+        vm.mem_write(DATA+1, program)
+        vm.mem_write(args[2], pack("<6Q", 0, 0, DATA+1, len(program), DATA, 1))
+        vm.mem_write(ticks, pack("<I", allowance))
+        valid = invoke("rs_verify_pooled", *args, len(program), ticks, OUT)
+        assert valid == (expected is not None), (program.hex(), allowance, valid)
+        receipt = unpack("<5I", vm.mem_read(OUT, 20))
+        assert receipt == (expected or (0, 0, 0, 0, 0)), (program.hex(), receipt, expected)
+        assert vm.mem_read(ticks, 4) == pack("<I", receipt[1])
+
+    def check(program, cost, dispatches, calls=0, blocks=0):
+        spent = units(len(program)) + cost
+        run(program, spent, (spent, 0, dispatches, calls, blocks))
+        run(program, spent - 1)
+
+    # Three pushed values, counted zero, a two-sided trim and ALL.
+    program = bytes.fromhex("00 2f 01 61 2f 01 62 2f 01 63")
+    for trim, count in [("5f001010", 3), ("5f001111", 1), ("5f80", 0)]:
+        program += bytes.fromhex(trim + "b090 c088") + pack(">Q", count)
+    check(program, 3 * 2 + 3 * 4, 12)
+
+    # Read and fold another input's siblings from the front. Verify the
+    # resulting root using hashlib, independently of the linked SHA-256.
+    tag = sha256(b"TapBranch").digest()
+    leaf, low, high = b"b" * 32, bytes(32), b"\xff" * 32
+    fields[6, 1], fields[13, 1] = leaf, low + high
+    parent = sha256(tag * 2 + low + leaf).digest()
+    root = sha256(tag * 2 + parent + high).digest()
+    path = bytes.fromhex("01 20 80 01 b0 30 06 11 cf 00 11 b1 90 b0 32 00 00 01 c0 a0")
+    check(path + root, 1 + 5 + 9 + 1 + 11 + 5, 5, 2, 6)
+
+    # Save two grouped pops in r0, then finalize in place with a suffix.
+    program = bytes.fromhex("00 20 ff 10 2f 01 61 2f 01 62 b0 31 00 01 81 b0 31 80 01 13 c0 a0")
+    check(program + sha256(b"ab\x03").digest(), 1 + 2 + 2 + 4 + 5 + 5, 6, 2, 1)
+
+    for bad in ("00 5f c0", "00 b0 30 06 12", "00 b0 31 00 01", "00 bf 32 00 00 10",
+                "01 20 7f cf 00 11"):
+        run(bytes.fromhex(bad), 100)
+    print("Extended RV64 verifier matched five opcodes, exact funding and rejection cases.")
+
+
+def check_verifier(*, extensions=False):
+    """Call verifier kernels with the linked memory routines and a mock host."""
+    addresses, text, data, libc = extension_image() if extensions else release_image()
     vm = Uc(UC_ARCH_RISCV, UC_MODE_RISCV64)
     vm.mem_map(CODE, 0x10000)
     vm.mem_write(CODE, text)
-    vm.mem_write(addresses["dataAddress"], bytes(arrays["rodata"]))
+    vm.mem_write(addresses["dataAddress"], data)
     vm.mem_protect(CODE, 0x10000, UC_PROT_READ | UC_PROT_EXEC)
     vm.mem_map(0x40000, 0x1000)
-    vm.mem_write(0x40000, memory_image())
+    vm.mem_write(0x40000, libc)
     vm.mem_map(RECORD, 0x3000)
     workspace, stack = 0x50000, 0x100000
     vm.mem_map(workspace, stack-workspace)
     auth, schnorr, done = 0x40200, 0x40204, 0x40208
     host, items, ticks = RECORD, RECORD+128, RECORD+256
 
+    transaction, borrowed = 0x4020c, RECORD + 512
+    fields = {}
+
     def set_host(pages=0):
-        vm.mem_write(host, pack("<QIII4x7Q", 0, 2, 0, 0, auth, 0, 0, 0, 0, schnorr, pages))
+        layout = pack("<QIII4x7Q", 0, 2, 0, 0, auth, 0, 0, 0, 0, schnorr, pages)
+        vm.mem_write(host, layout + (pack("<Q", transaction) if extensions else b""))
 
     set_host()
     vm.mem_write(DATA, b"\xdb")
@@ -1306,6 +1376,13 @@ def check_verifier():
             assert cpu.reg_read(UC_RISCV_REG_A0) == 0
         elif pc == auth:
             cpu.reg_write(UC_RISCV_REG_A0, 1)
+        elif pc == transaction:
+            field, index, out = (cpu.reg_read(UC_RISCV_REG_A0+i) for i in (1, 2, 3))
+            value = fields.get((field, index))
+            if value is not None:
+                cpu.mem_write(borrowed, value)
+                cpu.mem_write(out, pack("<QQ", borrowed, len(value)))
+            cpu.reg_write(UC_RISCV_REG_A0, int(value is not None))
         else:
             calls.append(pc)
             if verdict is not None:
@@ -1314,7 +1391,10 @@ def check_verifier():
                 cpu.mem_write(ptr, bytes([verdict]))
             cpu.reg_write(UC_RISCV_REG_A0, int(verdict is not None))
 
-    for pc in (addresses["malloc"], addresses["free"], auth, schnorr):
+    services = [addresses["malloc"], addresses["free"], auth, schnorr]
+    if extensions:
+        services.append(transaction)
+    for pc in services:
         vm.mem_write(pc, pack("<I", 0x00008067))
         vm.hook_add(UC_HOOK_CODE, service, begin=pc, end=pc)
     vm.mem_protect(0x40000, 0x1000, UC_PROT_READ | UC_PROT_EXEC)
@@ -1337,6 +1417,9 @@ def check_verifier():
         return bytes.fromhex("00550000") + register + bytes([0xb0+selector, 0x24, 0x2c, 0x2e, 0x2c])
 
     args = (workspace, host, items, 3)
+    if extensions:
+        check_extensions(vm, invoke, args, ticks, fields)
+        return
     for program, verdict, valid in [
         (b"\x00\x5a", None, True), (b"\x00\x5b", None, True),
         (signature(14), False, True), (signature(14), None, False),
@@ -1446,6 +1529,11 @@ def check_memory():
 
 
 if __name__ == "__main__":
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument("--extensions", action="store_true", help="only run the opt-in verifier")
+    if parser.parse_args().extensions:
+        check_verifier(extensions=True)
+        raise SystemExit
     check_memory()
     check_verifier()
     execute("slot", 20, slots, Random(1923))
