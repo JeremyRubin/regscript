@@ -891,7 +891,13 @@ theorem marker_eq (k : Nat) :
                 ("rs_program_position(m, r, r->pos - 2)", "rs_program_position(m, r, r->pos - 1)", "sighash_source"),
                 ("m->cached_flags = 0;", "m->cached_flags = 1;", "sighash_source"),
                 ("value.len != 1) return false;", "value.len > 1) return false;", "sighash_source"))
+        check_c(root, env, "CSource/HostStatus", "interpreter/host.c",
+                ("status != RS_VALID && status != RS_INVALID", "status == RS_HOST_ERROR", "verdict_step"),
+                ("if (!success) call->failed", "if (success) call->failed", "completed_step"),
+                ("call.failed || rs_workspace_error", "call.failed && rs_workspace_error", "finish_eq"))
         check_c(root, env, "Verifier/Source/Batch", "interpreter/verify.c",
+                ("r, probe.reader.pos, more", "r, r->pos, more", "page_read_source"),
+                ("return RS_SCAN_COMPLETE;", "return RS_SCAN_SUCCESS;", "scan_decoded_source"),
                 ("scan ? NULL : &age", "scan ? &age : NULL", "batch_argument_source"),
                 ("code >> 12", "code >> 11", "deque_layout_source"),
                 ("memset(d.ages, 0, cursor_bytes)", "memset(d.ages, 1, cursor_bytes)",
