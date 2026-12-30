@@ -6,12 +6,13 @@ with one cursor array for the entire program. The
 [coverage notes](README.md#coverage-of-the-current-release)
 give the commands for rebuilding and independently checking the proofs.
 
-The [generator](GenerateC.lean) writes **116 verifier functions**
+The [generator](GenerateC.lean) writes **118 verifier functions**
 from the six [core translation units](../interpreter/Makefile), including
 helpers in [internal.h](../interpreter/internal.h) and [packed.h](../interpreter/packed.h), and all **31 functions** and
 **seven sequence tables** in [the compact decoder](../p2mr-program-compression/z16.c).
 The committed C builds without Lean. Platform selection, record layouts,
-headers and the optional host backends remain separate.
+headers, [page checks](../interpreter/pages.c) and the optional host
+backends remain separate.
 
 Use the [review checklist](#reviewing-a-change) to check three separate claims.
 
@@ -1667,10 +1668,17 @@ Count imports by translation unit and function name. Both
 `values.c` and `z16.c` define `field`. The former extracts up to eight bits
 from a span in [the value reader](RegScript/CSource/Value/Field.lean).
 The latter consumes high bits of a word in [the sequence reader](RegScript/ZstdSequences.lean).
-The verifier has 28 definitions in `verify.c`, 24 in `memory.c`, 5 in
+The verifier has 30 definitions in `verify.c`, 24 in `memory.c`, 5 in
 `workspace.c`, 11 in `values.c`, 17 in `policy.c` and 14 in `hash.c`.
-The headers add 2 in `internal.h` and 9 in `packed.h`. The decoder has 31 in `z16.c`.
+The headers add 8 in `internal.h` and 9 in `packed.h`. The decoder has 31 in `z16.c`.
 Each has a `cTree!` import.
+
+The [directory scan](RegScript/Verifier/Programs/Batch.lean) generates
+both the execution preflight and `rs_scan_decoded` from the same rules.
+The latter reports a complete scan, an early marker or invalid framing.
+[`scan_decoded_source`](RegScript/Verifier/Source/Batch.lean) checks the
+generated tree. Review the public [co-signer wrapper](../interpreter/pages.c)
+separately. A complete scan provides no execution verdict.
 
 The verifier accepts only the declared leaf. The [two functions with debug callbacks](RegScript/Verifier/Source/Debug.lean)
 are checked with `RS_STEP_DEBUG` both defined and absent. The execution proofs use
@@ -1678,7 +1686,7 @@ the ordinary build.
 
 ### Which functions come back as Lean programs?
 
-Lean imports **116 generated verifier functions** and **31 compact
+Lean imports **118 generated verifier functions** and **31 compact
 decoder functions** as typed [`Verifier.Program` records](RegScript/Verifier/IR.lean).
 The [coverage test](check_source_changes.py) compares their names
 with the functions found by Clang, counting an included definition
@@ -1687,7 +1695,7 @@ define `field`. The original generator determines the second check.
 
 | Functions | What the kernel compares |
 | --- | --- |
-| [81 shared-language bodies](RegScript/Verifier/Recovery.lean) | Recovered records and independently normalized generator records, in order |
+| [83 shared-language bodies](RegScript/Verifier/Recovery.lean) | Recovered records and independently normalized generator records, in order |
 | [32 specialized helpers](RegScript/Verifier/Helpers.lean) | Typed trees projected from the recovered records and the actual inputs to the reader, memory, bank, charging and pricing proofs |
 | [3 reduction helpers](RegScript/Verifier/Reduction.lean) | The portable bodies recovered by Clang and their generated typed statements for each ABI, plus the full generated text including the NEON and SSE2 paths |
 | [31 compact Zstd functions](RegScript/Zstd/Recovery.lean) | Reconstructed trees and the decoder generators' trees under one shared `size_t` choice |
@@ -1704,14 +1712,14 @@ outside this fragment. The compact decoder has [its own checks](#compact-zstd).
    typed Lean program. The parser runs during elaboration. Each
    proposal must carry a kernel proof that projecting it reproduces
    every node of the imported tree.
-2. For the 81 shared-language bodies, [normalization](RegScript/CSource/Clang/Canonical.lean) operates on
+2. For the 83 shared-language bodies, [normalization](RegScript/CSource/Clang/Canonical.lean) operates on
    the original Lean records independently of the parser and printer.
    It removes comments, disabled debug statements, grouping and
    initializer designators, keeps resolved array types and accounts for
    literal spelling and integer conversions. A single LP64 word ABI
    must explain the entire list.
 3. [`normalize_preserves_trees`](RegScript/Verifier/Projection.lean)
-   checks all 81 original generator trees against the normalized
+   checks all 83 original generator trees against the normalized
    projections on both LP64 targets. This step does not import C.
    `Clang.Release.recovered` compares the ordered records and relates
    Clang's source trees directly to the original generators. Each
@@ -1737,7 +1745,7 @@ This caught a bug in the first version of the reader.
 
 Yes. [`Clang.Release.declarations`](RegScript/CSource/Clang/Release.lean)
 checks the actual input and output of `readDeclaration` for all
-147 generated functions and the alternate portable `floor_log2`.
+149 generated functions and the alternate portable `floor_log2`.
 For every record, the result must contain both its inline attribute
 flag and its entire program. This checks the parser the importer
 ran during elaboration, including its treatment of the last child.
@@ -1750,7 +1758,7 @@ can produce identical trees, for example by changing a comment.
 The separate generator check compares source bytes.
 
 The [verifier round trip](RegScript/Verifier/Parsing.lean) parses
-the generated trees in order. The result must be the 81 normalized
+the generated trees in order. The result must be the 83 normalized
 programs followed by the 32 specialized helper records. The
 [decoder round trip](RegScript/Zstd/Parser.lean) checks the 31
 decoder projections and proves the portable alternative separately.
@@ -1758,16 +1766,17 @@ The [value](RegScript/CSource/Value/Agreement.lean),
 [hash](RegScript/CSource/Hash/Agreement.lean) and
 [policy](RegScript/CSource/Policy/Agreement.lean) proofs also check
 the individual handlers against name lookup on arbitrary trees.
-Together they cover 34 of the 81 shared-language bodies.
+Together they cover 34 of the 83 shared-language bodies.
 
 | Parser group (includes shared headers) | Functions | Kernel checks |
 | --- | ---: | --- |
-| [`verify.c`](RegScript/CSource/Walk/Parser.lean) | 32 | Four shared helpers, [eight batch functions](RegScript/CSource/Batch/Parser.lean) and twenty walk and entry functions |
+| [`verify.c`](RegScript/CSource/Walk/Parser.lean) | 40 | Four shared helpers, six program readers, [ten batch and scan functions](RegScript/CSource/Batch/Parser.lean) and twenty walk and entry functions |
 | [`memory.c`](RegScript/CSource/Memory/Parser.lean) | 24 | [Twelve memory services](RegScript/CSource/Memory/Imports.lean), eleven deque operations and the cursor reader |
 | [`workspace.c`](RegScript/CSource/Workspace/Parser.lean) | 5 | Workspace parser proofs matched to the five imported records |
 | [`values.c`](RegScript/CSource/Value/Parser.lean) | 14 | Value operations, field readers and the base dispatcher |
 | [`policy.c`](RegScript/CSource/Policy/Parser.lean) | 18 | Numeric, byte, curve, signature and timelock operations and their dispatcher |
 | [`hash.c`](RegScript/CSource/Hash/Parser.lean) | 14 | Five pricing helpers and nine other functions |
+| [`packed.h`](RegScript/Verifier/Reduction.lean) | 3 | Portable reduction helpers |
 
 [`check_clang_table`](RegScript/CSource/Clang/Table.lean) creates
 one proof per function and combines them into a proof for every
@@ -1820,7 +1829,7 @@ platform ABI remain assumptions.
 
 C can reuse a `static` function name in different translation units.
 The [switch reader](RegScript/CSource/Dispatch/Switch.lean) uses
-a [table](RegScript/CSource/Dispatch/Table.lean) of 81 [imported
+a [table](RegScript/CSource/Dispatch/Table.lean) of 83 [imported
 functions](RegScript/Verifier/Imports.lean). Lean checks that the names
 are distinct and lookup returns the corresponding program for each row.
 [`Resolves`](RegScript/CSource/Dispatch/Resolution.lean) requires lookup
@@ -1829,7 +1838,7 @@ a decoder to the tree rebuilt from that program. The [lookup proof](RegScript/CS
 relates this search to the parser on arbitrary trees. The 32 functions in the [separate helper
 list](RegScript/Verifier/Helpers.lean) do not participate in that search.
 
-For each of the 81 generators, [`generator_iff`](RegScript/CSource/Dispatch/Generator.lean)
+For each of the 83 generators, [`generator_iff`](RegScript/CSource/Dispatch/Generator.lean)
 lets a reviewer start with any typed tree. The kernel reader returns
 the program stored under the generator's name if and only if that tree
 equals the generator's projection for the release ABI. The proof uses
@@ -2535,7 +2544,7 @@ return. There are two parts to the proof.
 
 1. **Static coverage.** [Inventory.release](RegScript/CSource/Fault/Inventory.lean)
    compares the ordered tree of compiled operations with a separate
-   projection of the imported Clang tree. This covers 147 release
+   projection of the imported Clang tree. This covers 149 release
    definitions plus the alternate portable `floor_log2`. It includes
    both arms of branches and the bodies of loops. The comparison omits
    unevaluated `sizeof` operands and constant case selectors. The
@@ -2672,13 +2681,13 @@ distinction.
 checks the complete typed expressions for pointer comparisons and
 pointer differences in the imported release bodies. It excludes
 unevaluated `sizeof` operands. Pointer offsets, assignments and truth
-tests such as `if (!p)` are separate from these four operators.
+tests such as `if (!p)` are separate from these five sites.
 
 | Function | Result after relocation |
 | --- | --- |
 | `rs_program_position` | [Subtracting the program base](RegScript/CSource/Walk/Relocation.lean) returns the same exact offset within the same program allocation. |
 | `batch_visit` | [The ordering guard](RegScript/CSource/Walk/Comparisons.lean) compares routine starts to the reader origin. Advancing the cursor does not change that origin. |
-| `run_deque_program` | [Adjacent descriptors](RegScript/CSource/Walk/Comparisons.lean) have equal body pointers exactly when the positioned scan inputs agree. This uses the parsed directory and live routine ranges. |
+| `run_deque_program` and `rs_scan_decoded` | [Adjacent descriptors](RegScript/CSource/Walk/Comparisons.lean) have equal body pointers exactly when the positioned scan inputs agree. This uses the parsed directory and live routine ranges. |
 | `read_literals` | [The raw or repeated literal null test](RegScript/CSource/Clang/LiteralPointer.lean) follows the payload-fit decision. An empty raw payload at the end can return a nonnull pointer. |
 
 The [mutation test](check_source_changes.py) adds a comparison to
@@ -3890,10 +3899,13 @@ including any accelerated `CHAIN` implementation.
 [`Scheduled.source_eq`](RegScript/Scheduled.lean) covers both sizes
 of compact Zstd. The [transport](RegScript/ZstdTransport.lean) compares
 the size query and resident or paged C entry model with the wire rules.
-[`authenticate_scheduled`](RegScript/ReleaseTransport.lean) identifies
-the exact witness item supplying both the authenticated program and the
-tape after a raw miss. The leaf commits to the program. Different valid
-tapes can present the same program.
+[`resolve_iff`](RegScript/ReleaseTransport.lean) checks both directions
+of raw-first authentication with a supplied version and path.
+`tapscript_raw` excludes decoding for `0xc0` even when a decoder would
+succeed. Unassigned versions permit both forms. For `0xda`,
+`authenticate_scheduled` identifies the exact witness item supplying
+both the authenticated program and the tape after a raw miss. The
+leaf commits to the program. Different valid tapes can present it.
 
 For P2 the [source side](RegScript/ExecutionVerifier.lean) adds a
 byte-at-a-time host check before publishing the resident C receipt.
@@ -3906,6 +3918,18 @@ affect both sides. The [trace theorem](RegScript/ExecutionTrace.lean)
 separately connects reported reads to a forward slot buffer. The
 executable holds the decoded bytes in memory. The proof does not
 establish a memory bound for the Base process.
+
+In the C implementation [`page_read`](../interpreter/verify.c) uses a
+copy of the program reader to determine each instruction span before
+execution. A batch probes one record at a time, resuming the schedule
+after each callee and checking the terminator. The [tree check](RegScript/Verifier/Source/Batch.lean)
+covers this generated code. The separate [`rs_page_instruction`](../interpreter/pages.c)
+checks the span before visiting any `PROGRAM` source pages.
+[`span_reader`](RegScript/ExecutionVerifier.lean) proves the logical
+span rule equivalent to byte reads. It does not verify the handwritten
+C expiry table, the helper’s selection of source spans or the connection
+from those calls to the logical trace. Review this boundary with the
+[eviction test](../interpreter/pages_test.c).
 
 The [transaction theorem](RegScript/ScheduledPool.lean) compares the
 [imported reservation pass](RegScript/CSource/Reserve/Transaction.lean)
@@ -4165,7 +4189,7 @@ already on disk. Rebuild first so a source edit reaches the kernel.
 - [ ] **Caller obligations.** Check [available storage](RegScript/CSourceDeclaredWorkspace.lean),
   buffer separation, ABI, C shifts and overflow. Review the host's
   authentication, hash and signature services and successful cleanup.
-  For P2, check page lifetimes and the host's execution reads. The
+  For P2, check decoder match lifetimes and the VM's execution reads. The
   compiler and linked libraries remain trusted for a production build.
 - [ ] **Observable results.** Add an input that distinguishes the
   changed behavior to the relevant [spend](check_spends.py),
