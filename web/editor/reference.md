@@ -382,7 +382,7 @@ from memory region 0.
 | Curve selection | `LOADCURVE secp256k1`, `LOADCURVE P-521`, or `LOADCURVE EXPLICIT p a b Gx Gy n` with six equal-width hex literals. |
 
 The editor targets the base leaf (`0xda`) and rejects the mnemonics
-`RIPEMD160`, `SHA1` and `HASH160`. The proposed extension assigns
+`RIPEMD160`, `SHA1` and `HASH160`. The proposed soft fork within `0xda` assigns
 `bD 10` to `RIPEMD160` and `bD 0d` to `SHA1`, where `D` is the
 destination nibble. It composes HASH160 from `HASH` with a 32-byte
 output followed by `RIPEMD160`. The header `bD 0f` remains unassigned.

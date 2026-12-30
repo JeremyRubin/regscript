@@ -205,8 +205,9 @@ API reports whether the spend passed. If the host needs to distinguish
 an outage from a rejected spend, it records its operational error separately.
 
 The [legacy hash proposal](../register-script-legacy-hashes.md) assigns
-RIPEMD160 and SHA1 to a separate leaf. It composes HASH160 from SHA256
-and RIPEMD160. In this release the proposed headers are SUCCESS markers. The scanner stops before execution
+RIPEMD160 and SHA1 to markers in `0xda` by a later soft fork. It composes
+HASH160 from SHA256 and RIPEMD160. In this release the proposed
+headers are SUCCESS markers. The scanner stops before execution
 and never passes them to a host callback.
 
 The optional hash backend processes segments directly and snapshots a

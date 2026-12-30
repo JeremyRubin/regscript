@@ -13,9 +13,10 @@
 ## Abstract
 
 A RegScript output could require the same key bytes committed to by a
-P2WPKH output. This draft reserves a separate P2MR leaf for checking
-existing HASH160, RIPEMD-160 and SHA-1 commitments. The leaf version
-number and activation are open. [Base RegScript draft](register-script.md)
+P2WPKH output. This draft assigns two existing `SUCCESS` markers in
+the RegScript leaf (`0xda`) to check RIPEMD-160 and SHA-1 commitments.
+Composing SHA-256 with RIPEMD-160 checks HASH160. Activation is open.
+[Base RegScript draft](register-script.md)
 
 ## Motivation
 
@@ -28,16 +29,14 @@ system has already chosen RIPEMD-160 or SHA-1 for its commitment.
 
 ## Specification
 
-Apply the base RegScript rules after authenticating the extension leaf.
-This leaf assigns two hexadecimal headers to hash instructions.
-In the base leaf both headers are `SUCCESS` markers.
-The base scanner stops at the header, before reading a selector.
-A verifier must select the rules for the authenticated leaf before
-scanning any routine or main program.
-
-On the extension leaf, scan each assigned two-byte header and one
-scalar source selector. The header `bD 0f` remains a `SUCCESS` marker
-for every destination on both leaves.
+Apply the base rules for `0xda`, including its directory, `BUDGET`,
+admission charges, execution limits and transport checks. This proposal
+changes only the meaning of `bD 10` and `bD 0d`. Before activation
+either header ends the base scan with `SUCCESS`, before the selector.
+After activation scan the two-byte header and one scalar source selector
+at every instruction boundary, including in unused routines. A missing
+selector fails that scan. The header `bD 0f` remains a `SUCCESS` marker
+for every destination.
 
 To execute the instruction, read the selected string of `L` bytes, with
 `L` in 0 through 520. Debit the work and write the 20 digest bytes in
@@ -63,7 +62,7 @@ costs three ticks. [Base work accounting](register-script.md#work-accounting)
 Use the base [`HASH` instruction](register-script.md#op-hash) to
 produce all 32 bytes of SHA256. Feed those raw bytes directly into
 RIPEMD160. For example, with the public key in `r1` and the result
-in `r0`, the extension program can use the following two instructions.
+in `r0`, an upgraded program can use the following two instructions.
 
 ```text
 HASH r0 32 r1;
@@ -109,8 +108,8 @@ needs its own interoperability case.
 
 ## Test vectors
 
-Each main fragment writes a digest to `r0` in the proposed extension
-leaf. Prefix it with `00` for an empty directory,
+After activation each main fragment writes a digest to `r0` on the
+`0xda` leaf. Prefix it with `00` for an empty directory,
 and supply an empty witness stream. With input `abc`, first load `r0`
 with `20 03 61 62 63`, then replace the source selector `20` with `00`.
 The last row checks the composition. Its second instruction always
@@ -124,12 +123,17 @@ reads the full digest from `r0`.
 
 ## Backward compatibility and deployment
 
-A distinct version permits separate
-soft-fork activation under the P2MR future-leaf rules. The leaf version
-is part of the TapLeaf commitment, so a wallet must choose the version
-before funding and use it when signing. An authenticated unknown leaf
-can succeed before activation. Wallets must wait for enforcement before
-relying on these checks. [RegScript deployment](register-script.md#backward-compatibility-and-deployment) ·
+This extension can activate by soft fork. The authenticated program,
+TapLeaf hash, signature context and input allowance stay the same. The
+original rules already admit the marked program after the common checks.
+Upgraded nodes can require additional framing, execution and debits,
+all within the same allowance. Recognizing a digest instruction never
+changes the amount reserved by this or any other input.
+
+Older nodes should keep marked programs out of their mempools. They can
+accept them in blocks under the original rules without executing any
+digest instruction. Wallets must wait for enforcement before relying
+on these checks. [RegScript deployment](register-script.md#backward-compatibility-and-deployment) ·
 [BIP 360](https://bips.dev/360/)
 
 ## Copyright

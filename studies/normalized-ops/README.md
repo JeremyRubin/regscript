@@ -112,7 +112,7 @@ alone and excludes dispatch, authentication and transaction processing.
 On this host a 520-byte RIPEMD-160 call took roughly 6.3 times as long
 as SHA-256. The earlier scanner rounded this ratio up to seven digest
 units per RIPEMD-160 block. The measurements inform the proposed legacy
-hash leaf. A worst-case end-to-end validation time across programs or
+hash extension within `0xda`. A worst-case end-to-end validation time across programs or
 machines remains unestablished.
 [Legacy Cryptographic Hashes for RegScript](../../register-script-legacy-hashes.md)
 
