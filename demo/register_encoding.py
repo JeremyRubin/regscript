@@ -3,6 +3,7 @@
 from enum import IntEnum
 
 from inline_repeat import compact_size
+from register_deque import MAX_BANKS
 from register_policy import TimelockMode
 
 
@@ -117,3 +118,17 @@ def load_builtin_curve(curve):
 
 def timelock(mode, source):
     return bytes([0x56 + tuple(TimelockMode).index(mode), source])
+
+
+def _region(bank):
+    if not 0 <= bank < MAX_BANKS:
+        raise ValueError("invalid region")
+    return bank
+
+
+def trim(bank, front, back):
+    return bytes([0x5f, _region(bank), front, back])
+
+
+def trim_all(bank):
+    return bytes([0x5f, 0x80 | _region(bank)])

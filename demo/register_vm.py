@@ -440,6 +440,9 @@ def _scan_packed(reader, directory, routine=None, loops=0, branches=0, event=Non
                     return True
                 if event:
                     event(reader.pos, "call", *directory.routines[number])
+        elif header == 0x5f:
+            if not reader.byte() & 0x80:
+                reader.skip(2)
         elif family in (6, 14):
             if family == 14:
                 reader.skip(4)
@@ -1276,6 +1279,15 @@ class PackedMachine(_BankOperations):
                     for i in range(STACK_DEST):
                         if not (mask >> i) & 1:
                             self.registers[i] = saved[i]
+        elif header == 0x5f:
+            region = r.byte()
+            if region & 0x40:
+                raise ScriptFailure("reserved trim flag")
+            bank = self.bank(region & 0x3f)
+            if region & 0x80:
+                bank.trim(0, bank.count)
+            else:
+                bank.trim(self.number(r.byte(), iteration), self.number(r.byte(), iteration))
         else:
             raise ScriptFailure("unassigned control reached execution")
 
