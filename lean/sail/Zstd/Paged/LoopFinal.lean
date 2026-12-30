@@ -25,7 +25,7 @@ theorem finalCall (drain : Drain.Runs) (h : Space domain u work o initial pc)
     (call : Sequences.Emit u r p.count 7248) (hit : Link.AtPC text domain s k 8734 r m) :
     ThroughPages domain o.visit o.arg (Result domain u work o pc seed m out p.count
       (p.drain.map fun lit => (out ++ lit.data,state,[]))) s := by
-  have start := drain (w := r) (pc := 7477) (work := work) (lo := u 11)
+  have start := drain (w := r) (pc := (7248+250)) (work := work) (lo := u 11)
     (hi := u 11+u 12) (sp := sp u) (p := p) (old := out) (o := o) (by rw [call.state]; exact h.area)
     (by rw [call.state]; exact stored) history cap
     (Route.fixedFits hit call.toFixed h.region.input.fits) call.stack call.link

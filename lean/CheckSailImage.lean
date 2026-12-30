@@ -1334,7 +1334,7 @@ theorem zstdDirectBadPayload {domain : Nat → Prop} {s : Cpu} {v : Registers} {
   obtain ⟨input,bytes⟩ := Block.LiteralInput.fromCall h layout frame call hit
   obtain ⟨kind,width,count⟩ := Block.headerAt plain fits bytes
   have raw := Nat.le_trans (Nat.le_of_eq kind) plain
-  have fail : Block.Rejected domain back 138 7102 u
+  have fail : Block.Rejected domain back 138 (7004+119) u
       (frameRAM v (parsed v w m (sizeField (v 14) ++ body))) := by
     by_cases enough : n ≤ u 14
     case neg => exact Block.zstdBlockOverrun hit input call.link raw (.inl (by rw [count]; omega))

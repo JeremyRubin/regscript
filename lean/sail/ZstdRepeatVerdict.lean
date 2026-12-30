@@ -24,7 +24,7 @@ private theorem invalidBlock (h : RepeatEntry domain v m f n b)
     (layout : LiteralLayout v a (f.payload n b))
     (hit : Link.AtPC text domain s fuel 7248 u (frameRAM v a))
     (bad : n = 0 ∨ v 14 < n) :
-    Block.Rejected domain s fuel 7102 u (frameRAM v a) := by
+    Block.Rejected domain s fuel (7004+119) u (frameRAM v a) := by
   obtain ⟨input, bytes⟩ := Block.LiteralInput.fromCall h.toLiteralEntry layout frame call hit
   have run := Block.runAt h.fitsCount bytes
   have raw : Block.kind (Block.byte u (frameRAM v a)) ≤ 1 := by rw [run.mode]; decide

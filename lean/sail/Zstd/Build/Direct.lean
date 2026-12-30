@@ -97,7 +97,7 @@ def DirectFailure (domain : Nat → Prop) (v : Registers) (pc : Nat) (back : Cpu
     overlap any live byte of the two enclosing decoder frames. -/
 theorem DirectFirst.reject (ctx : DirectFirst domain v m w u t a)
     (h : DirectEntry domain v) (link : v 1 = address pc)
-    (bad : Block.FirstReturn domain u t (frameRAM v a) 7102 none s) :
+    (bad : Block.FirstReturn domain u t (frameRAM v a) (7004+119) none s) :
     DirectFailure domain v pc s := by
   obtain ⟨n,z,⟨r,same,status,back⟩,_,_,stable⟩ := bad
   have := h.innerTop
@@ -126,7 +126,7 @@ def DirectFseResult (domain : Nat → Prop) (v : Registers) (m : RAM) (pc : Nat)
 
 theorem DirectFirst.finish {decoded : Option (Zstd.Table × ByteArray)}
     (ctx : DirectFirst domain v m w u t a) (h : DirectEntry domain v) (link : v 1 = address pc)
-    (reply : Block.FirstReturn domain u t (frameRAM v a) 7102 decoded s) :
+    (reply : Block.FirstReturn domain u t (frameRAM v a) (7004+119) decoded s) :
     DirectFseResult domain v m pc decoded s := by
   cases decoded with
   | none => exact ctx.reject h link reply

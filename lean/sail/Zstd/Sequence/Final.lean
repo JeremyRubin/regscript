@@ -55,7 +55,7 @@ end Emit
 namespace Block
 
 structure FinalCall (u t : Registers) (n : Nat) : Prop extends Fixed u t where
-  link : t 1 = address 7477
+  link : t 1 = address (7248+250)
   state : t 10 = u 10
   output : t 11 = u 13
   literals : t 12 = sp u+96
@@ -107,13 +107,13 @@ theorem zstdFinalEmit (hit : Link.AtPC text domain s fuel (7248+1480) t a)
       show rv.plus (u 13) 0 = u 13 from Nat.mod_eq_of_lt (stack.fits 13)]
     exact Link.Reaches.tail _ _ _ _
   have called := args.then_tail verifier_image (by decide) (Replay.direct_call zstd_block_sequence.call _)
-  refine ⟨put v 1 (address 7477),⟨?_,rfl,rfl,rfl,rfl,rfl⟩,called⟩
+  refine ⟨put v 1 (address (7248+250)),⟨?_,rfl,rfl,rfl,rfl,rfl⟩,called⟩
   have same : Fixed u v := (((fixed.put (i := 13) (by decide) (by decide) n).put (i := 12)
     (by decide) (by decide) _).put (i := 10) (by decide) (by decide) _).put (i := 11)
       (by decide) (by decide) _
   exact same.put (i := 1) (by decide) (by decide) _
 
-theorem zstdFinalAfterEmit (hit : Link.AtPC text domain s fuel 7477 t a)
+theorem zstdFinalAfterEmit (hit : Link.AtPC text domain s fuel (7248+250) t a)
     (stack : Stack domain u) (link : u 1 = address pc) (fixed : Fixed u t)
     (spills : ∀ i, sp u+744 ≤ i → i < u 2 → a i = saved u m i) :
     ∃ r, Preserved u r ∧ r 10 = t 10 ∧ Link.AtPC text domain s (fuel+18) pc r a := by

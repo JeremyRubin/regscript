@@ -72,7 +72,7 @@ theorem zstdBlockSequences (hit : Link.AtPC text domain s fuel 7248 w m)
     (h : Input domain w) (raw : kind (byte w m) ≤ 1)
     (limit : literalCount w m ≤ w 14) (room : used w m < w 12)
     (many : sequenceByte w m ≠ 0) :
-    ∃ u, HeadRegs w m u ∧ Link.AtPC text domain s (fuel+57) 7362 u (prepared w m) := by
+    ∃ u, HeadRegs w m u ∧ Link.AtPC text domain s (fuel+57) (7248+135) u (prepared w m) := by
   obtain ⟨u, regs, go⟩ := zstd_block_sequence.readCount zstd_block_entry zstd_block_plain
     verifier_image hit h raw limit room
   rw [if_neg many] at go
@@ -102,7 +102,7 @@ theorem zstdBlockNoSequences (hit : Link.AtPC text domain s fuel 7248 w m)
 theorem zstdBlockAfterEmit (h : Input domain w) (link : w 1 = address pc)
     (call : EmitCall w m t 7248) (same : Preserved t u)
     (keep : ∀ i, sp w+744 ≤ i → i < w 2 → a i = prepared w m i)
-    (hit : Link.AtPC text domain s fuel 7477 u a) :
+    (hit : Link.AtPC text domain s fuel (7248+250) u a) :
     ∃ r, Preserved w r ∧ r 10 = u 10 ∧ Link.AtPC text domain s (fuel+18) pc r a := by
   have fits : u 10 < 2^64 := by
     obtain ⟨_, _, entry, _⟩ := hit

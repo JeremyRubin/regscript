@@ -63,7 +63,7 @@ theorem zstdAfterBlock (h : DirectEntry domain v) (link : v 1 = address pc)
     (args : Arguments v w 6966) (frame : ReturnFrame v w m (frameRAM v a))
     (call : BlockCall v w u a 7004) (same : Preserved u t)
     (keep : ∀ i, live v i → z i = frameRAM v a i)
-    (hit : Link.AtPC Verifier.text domain s fuel 7102 t z) :
+    (hit : Link.AtPC Verifier.text domain s fuel (7004+119) t z) :
     ∃ r, Preserved v r ∧ r 10 = blockResult v t z ∧
       Link.AtPC Verifier.text domain s (fuel+29) pc r z := by
   have regs := call.toLocalRegs.keep same
