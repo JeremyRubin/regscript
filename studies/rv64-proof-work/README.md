@@ -170,14 +170,10 @@ deque entry through cleanup or the next driver decision. The
 [execution boundaries](../../lean/sail/README.md#how-far-does-a-routine-call-run)
 describe the register relation and capacity assumptions.
 
-[SailExec.lean](SailExec.lean) replays the call from `walk_step`
-to `rs_policy_op` and its two reserved jump-table entries. The
-handler calls the reader selected for each link. The [sequence
-proof](../../lean/sail/WalkExecReservedList.lean) follows arbitrary
-RES1 and RES2 pairs through budget exhaustion or the final stream
-check. Both layouts compare the caller's return bit to the release
-interpreter under the dispatch and ordinary effect laws. The
-[release build](../../lean/CheckSailRelease.lean) proves both laws.
+[SailExec.lean](SailExec.lean) used the former two-byte handlers.
+Its sequence and call examples require the historical checkout above.
+The [current linked dispatch](../../lean/sail/VerifierMarkerDispatch.lean)
+recognizes both headers as SUCCESS before any operand read.
 
 [SailTruth.lean](SailTruth.lean) checks the IF helper, its call
 to `rs_source` and the constant tables on both links. The
@@ -330,13 +326,6 @@ The [induction](../../lean/sail/ExecReductionLoopIterate.lean) is common
 to all six loops. The Hamming case first takes the XOR of two bytes.
 This leaves only 256 possible inputs to the [bit counter](../../lean/sail/ExecReductionHamming.lean).
 Splitting that byte into two nibbles keeps kernel evaluation shallow.
-
-Both images also check a [call through return](../../lean/sail/WalkExecSingleMain.lean)
-with zero or more literal arguments. The body and main suffix can
-each contain reserved pairs. The proof follows the return stack,
-including the terminator read on a single-record BATCH. It covers
-CLOBBER and RESTORE and compares the caller's Boolean under the
-release effect laws.
 
 The [main preflight proof](../../lean/sail/WalkPreflightMain.lean)
 starts nine words before the loop. The second proposed `walk_step`

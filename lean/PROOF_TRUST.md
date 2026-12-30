@@ -181,12 +181,17 @@ the callback status, the literal comparison, the register length gate
 and the final word comparison. They start at internal program counters
 with the indicated register values. The [Sail execution checks](sail/VerifierDecisions.lean)
 lift the marker path, failed callback and literal and word comparisons
-to CPU steps on this image. They do not prove the entire handler.
+to CPU steps on this image. The [handler proof](sail/WalkExecAllSchnorr.lean)
+covers operand reads, pricing, the host call and both expectation paths.
+A failed callback returns false without loading the output. A completed
+callback can satisfy a negative expectation. The [register comparison](sail/ExecPolicySchnorrClaim.lean)
+checks the width before reading any claim byte and matches exactly the
+[canonical predicate](sail/ExecPolicySchnorrWord.lean). Neither form writes
+a register or pushes to a bank.
 
 The execution inventory below describes the previous end-to-end proof
-at `837759d68` wherever it depends on the old instruction loop,
-directory traversal, reserved timelocks or Boolean-result signature
-handler. Page probes share `walk_step` with the scanner and execution loop.
+at `837759d68` wherever it depends on the old instruction loop
+or directory traversal. Page probes share `walk_step` with the scanner and execution loop.
 The compiler now separates the directory reader and changes the policy frame. Full Sail execution of both verifier
 entries through return is still open. The RV64 link covers the internal
 kernels. See the [host boundary](RegScript/CSource/HostStatus.lean) for
@@ -670,7 +675,7 @@ host implementations or external storage providers.
   [pooled execution](sail/InputExecution.lean) now carry one fixed
   host from entry to return. The 520-byte cell proof uses the
   [original table](sail/InputServiceTable.lean) across initialization
-  and either bank placement. LOADCURVE and BIP340SCHNORR are proved
+  and either bank placement. LOADCURVE and BIP340SCHNORRVERIFY are proved
   under this contract. The byte checker can still use memory-only
   execution. The host's implementations remain outside the proof.
 * [Reader proofs](sail/Readers.lean) compare restricted Clang imports
@@ -820,17 +825,14 @@ host implementations or external storage providers.
   allocation failure. The public theorem above adds funded execution
   and full receipts. See the
   [check commands](sail/README.md#how-far-does-execution-agree-with-the-release-interpreter).
-* [`release_reserved`](CheckSailRelease.lean) covers a successful
-  scan followed by any number of RES1 and RES2 pairs in main.
-  The [linked proof](sail/VerifierReserved.lean) checks the kind
-  table, the call into the policy handler, the one-byte read and
-  the return to the driver. It requires [736 mapped stack bytes](sail/WalkExecEffectMemory.lean)
-  below the deque frame disjoint from the program and constants,
-  the original program base, matching stream counters and the
-  [allocation contract](sail/WalkExecMainFinish.lean). It compares
-  the returned Boolean, including exhaustion within the sequence.
-* [`release_metered`](CheckSailRelease.lean) extends this main
-  language to four nested REPEAT and 32 nested IF frames. It assumes
+* The [linked group dispatch](sail/VerifierMarkerDispatch.lean) sends
+  `5a` and `5b` to SUCCESS without reading an operand. The
+  [control](sail/WalkExecControlBytes.lean) and [flow](sail/WalkExecFlowBytes.lean)
+  classifiers exclude both bytes from the paid range witnesses.
+  The walker and [policy frame](sail/WalkExecEffectMemory.lean)
+  use 752 bytes below the deque before any nested call.
+* [`release_metered`](CheckSailRelease.lean) handles four nested
+  REPEAT and 32 nested IF frames. It assumes
   a zero initial outer ordinal. The [linked execution](sail/WalkExecMeteredRange.lean)
   tracks saved ranges, ordinal bytes, the active flag in live loops,
   work and dispatch counts. [Release replay](sail/WalkExecMeteredReplay.lean)
@@ -863,7 +865,7 @@ host implementations or external storage providers.
 * [`release_sources`](CheckSailRelease.lean) starts at deque entry
   given a successful preflight decision. For a funded main it accepts
   either full-state replay at width 520 with services or a proof of
-  `MainRange`. The latter covers resident MOVEs, reserved pairs, IF,
+  `MainRange`. The latter covers resident MOVEs, IF,
   REPEAT and VERIFY, including missing or invalid conditions and
   zero-width loops. The [program check](sail/WalkExecProgramBytes.lean) examines
   each body once. Its [soundness proof](sail/WalkExecFlowCompose.lean)
@@ -911,16 +913,6 @@ host implementations or external storage providers.
   is at least the starting budget. This includes exact payment for
   the arguments followed by a failed first callee debit. Bank operands
   and external stores remain outside the argument loop.
-* [`release_reserved_call`](CheckSailRelease.lean) covers a funded
-  first CLOBBER, RESTORE or single-record BATCH with zero or more
-  literal arguments when the routine and main suffix contain only
-  RES1 and RES2. It combines the call and policy stack assumptions.
-  The [interpreter calculation](sail/WalkExecSingleResult.lean)
-  uses RESTORE's preservation of the stream, balance and operand
-  cursor. The [machine path](sail/WalkExecReservedPaths.lean)
-  checks the return bit under the allocation, fill, copy and free
-  contracts. The comparison stops short of final register equality,
-  full receipts and further BATCH records.
 * The [register writers](sail/VerifierPayment.lean) assume mapped
   fields and a separate stack frame. [ThroughMoves](sail/Link/Move.lean)
   models `memmove` with an input snapshot and checks
