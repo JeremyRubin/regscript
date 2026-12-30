@@ -1361,6 +1361,22 @@ def check_verifier():
         else:
             assert receipt == bytes(20)
 
+    # The last byte alone is true. With a one-byte literal, XOR and OR
+    # must copy the suffix, while AND must clear it. Alias r0 on reversal.
+    program = (bytes.fromhex("00 20 fd0802") + bytes(519) + b"\x80" +
+               bytes.fromhex("b1 25 00 11  b2 26 00 11  b3 27 11 00  c1 03"  # XOR, AND, OR, equality
+                             " b2 0a 02  b2 08 00 02  b2 09 10 02  52 02"   # NOT, BOOLAND, BOOLOR, VERIFY
+                             " b0 29 00  b0 28 00  21 fd0802") +             # BYTEREV, INVERT, constant
+               b"\x7f" + b"\xff" * 519 + bytes.fromhex("c0 01"))
+    vm.mem_write(DATA+1, program)
+    vm.mem_write(items, pack("<6Q", 0, 0, DATA+1, len(program), DATA, 1))
+    # Two constants, two full-width comparisons and nine dispatches.
+    cost = (len(program) + 7) // 8 + 4 * (1 + 520 // 8) + 9
+    for allowance in (cost, cost - 1):
+        vm.mem_write(ticks, pack("<I", allowance))
+        assert invoke("rs_verify_pooled", *args, len(program), ticks, OUT) == (allowance == cost)
+        assert vm.mem_read(OUT, 8) == (pack("<II", cost, 0) if allowance == cost else bytes(8))
+
     # The first routine writes an empty constant. An unused second body
     # puts MAIN's call on page 64. The kernel receives decoded spans and
     # the host's expiry table. Only a live page zero can supply the callee.

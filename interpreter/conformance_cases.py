@@ -5,7 +5,7 @@ import unittest
 
 from fips205_spend import make_p2mr_transaction
 from indexed_hash import merkle_path
-from register_deque import BankOp, bank_op, deque_program
+from register_deque import BankOp, bank_op, bank_source, deque_program
 from register_encoding import branch, constant, hash_segments, verify, verify_equal, zeros
 from register_fips205 import ITERATION, NEXT_ITEM, byte, emit, static_repeat
 from register_policy import PolicyOp, WordFormat, value_op, word
@@ -74,6 +74,26 @@ class InstructionCases(unittest.TestCase):
                 # READ r0 1; VERIFY_EQUAL r0 i
                 code = bytes([0x50, last, 4, 0, 1, 0xc0, 0x30])
                 run_program(code, bytes(range(last + 1)))
+
+    def test_dispatch_only_policy_work(self):
+        setup = constant(0, b"\xff" * 520)
+        def execution_ticks(body):
+            scan = (len(deque_program([], body)) + 7) // 8
+            return run_program(body).budget_spent - scan
+
+        base = execution_ticks(setup)
+        for op in (PolicyOp.NOT, PolicyOp.VERIFY, PolicyOp.BOOLAND, PolicyOp.BOOLOR,
+                   PolicyOp.XOR, PolicyOp.AND, PolicyOp.OR, PolicyOp.INVERT, PolicyOp.BYTEREV):
+            with self.subTest(op=op):
+                unary = op in (PolicyOp.NOT, PolicyOp.INVERT, PolicyOp.BYTEREV)
+                args = (0,) if unary else (0, 0)
+                body = verify(0) if op == PolicyOp.VERIFY else policy_op(op, 1, *args)
+                self.assertEqual(execution_ticks(setup + body), base + 1)
+
+    def test_boolean_short_circuit_still_resolves_both_operands(self):
+        for op, first in ((PolicyOp.BOOLAND, 0), (PolicyOp.BOOLOR, 1)):
+            with self.subTest(op=op), self.assertRaises(ScriptFailure):
+                run_program(policy_op(op, 0, byte(first), bank_source(0, 0)))
 
     def test_policy_values_and_register_aliases(self):
         last = bytes(519) + b"\x80"
