@@ -36,6 +36,36 @@ Bitcoin Core's transaction caches, script engine and block validation
 are outside the measurement. The OpenSSL studies below retain their
 original build instructions.
 
+### Core timings on Apple M4
+
+At `a20a5440`, Apple Clang 16.0.0 with `-O3` selected
+`arm_shani(1way;2way)`. All [69 traversal programs](core-traversal.csv)
+and [56 signed spends](core-signed.csv) matched their expected balances.
+Both tables report five-sample medians. The traversal runner times
+eight warm verifications per sample. The signed runner measures the
+first verification separately and records its warm iteration count.
+
+A separate comparison shuffled backend order on the same inputs and
+calibrated each batch to roughly 2 ms. Each entry is the median of
+five warm samples in nanoseconds per operation. The first
+four rows divide verification time by 256 instructions. Each `CHAIN`
+or `PATH` entry covers the entire instruction including its inner loop.
+The final two rows time one complete signed verification.
+
+| Workload | Core, accelerated | OpenSSL build | Core, standard C++ |
+| --- | ---: | ---: | ---: |
+| HASH, one byte | 51 | 54 | 179 |
+| HASH, 64 one-byte segments | 414 | 727 | 658 |
+| CHAIN, eight one-byte prefix segments, 255 rounds | 10,594 | 9,609 | 42,238 |
+| PATH, 127 parents, 16-byte nodes | 9,688 | 9,344 | 41,555 |
+| FIPS 205 | 118,353 | 117,214 | 449,500 |
+| WOTS-08 | 78,480 | 82,385 | 312,571 |
+
+The accelerated Core build saved time on fragmented HASH inputs.
+On this machine the two accelerated builds were within 1% on FIPS
+205. The signed harness also changes the transaction hash provider
+between builds. These measurements do not bound other CPUs or hosts.
+
 ## Current packed leaf
 
 The [work schedule](../../register-script.md#work-accounting) charges
