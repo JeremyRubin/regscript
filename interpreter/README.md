@@ -13,7 +13,19 @@ The six core translation units and their local includes use
 Edit the corresponding programs before changing a marked region.
 The [proof review guide](../lean/PROOF_TRUST.md#resident-verifier)
 maps each file to its checks. The ordinary C build uses the committed
-sources and has no Lean runtime dependency.
+sources and has no Lean runtime dependency. A C++ host such as Bitcoin
+Core can link the generated C directly through the public header. The
+source checks cover the marked C bodies. A translated implementation
+or a native build for a different architecture needs its own evidence.
+
+Before approving a leaf, a co-signer can call
+`rs_scan_program(workspace, decoded)` on the exact decoded bytes.
+`RS_SCAN_INVALID` means malformed framing. `RS_SCAN_SUCCESS` means
+the scan reached a marker that authorizes the whole leaf, even in
+unused code. Decline both results. `RS_SCAN_COMPLETE` only clears
+this structural check. Review the program and its authorization
+conditions separately. The scanner shares the verifier’s directory
+and instruction parsing and needs no transaction services.
 
 The [SPECSTR lookup](../register-script.md#instructions) copies a
 precomputed 32-byte value. The [table proof](../lean/RegScript/CSource/Value/ConstantTags.lean)
@@ -219,6 +231,13 @@ signatures on the same curve can reuse an `RsNativeCurve` on a worker.
 Explicit descriptors retain the explicit-domain rules and tariff even if
 their bytes match a registered curve.
 [Hash callbacks](openssl_hash.h) · [Curve callbacks and prepared domains](native_curve.h)
+
+A Bitcoin Core integration would need a separate, audited P-521
+backend. The OpenSSL measurements illustrate attainable throughput.
+Benchmark the chosen backend across target CPUs before fixing the
+named tariff. The generic explicit-curve path has different costs and
+cannot justify that price. The verifier’s source checks do not prove
+the arithmetic of a replacement library.
 
 ## Memory bound
 
