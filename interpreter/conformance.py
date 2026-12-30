@@ -34,6 +34,10 @@ class Span(C.Structure):
         return C.string_at(self.data, self.len)
 
 
+class InputCost(C.Structure):
+    _fields_ = [("ticks", C.c_uint32), ("extra_weight", C.c_uint32)]
+
+
 class ComputeInput(C.Structure):
     _fields_ = [("physical_witness_bytes", C.c_size_t), ("program", C.POINTER(Span))]
 
@@ -200,6 +204,8 @@ class Differential:
                                         Parts, C.POINTER(Result)]
         lib.rs_verify_spend.restype = C.c_int
         ticks = C.POINTER(C.c_uint32)
+        lib.rs_input_cost.argtypes = [C.c_size_t, Span, C.POINTER(InputCost)]
+        lib.rs_input_cost.restype = C.c_int
         lib.rs_reserve_transaction.argtypes = [ticks, C.POINTER(ComputeInput), C.c_size_t, ticks]
         lib.rs_reserve_transaction.restype = C.c_bool
         lib.rs_verify_pooled.argtypes = [C.c_void_p, C.POINTER(Verifier), Parts, C.c_size_t,
@@ -464,7 +470,7 @@ def host_contract_tests(vm):
                 self.assertIsNone(host.error)
                 self.assertEqual((ok, result.spent, result.remaining, result.dispatches), expected)
 
-        def test_compact_zstd_to_authenticated_shared_pool(self):
+        def test_compact_zstd_physical_input_allowance(self):
             from fips205_spend import make_p2mr_transaction
             from fixtures import load_vector
             from p2mr_transport import decode_program, encode_program
@@ -484,8 +490,17 @@ def host_contract_tests(vm):
             control = Span.of(tx.control_block)
             self.assertFalse(host.authenticate(None, Span.of(item), control, Span()))
             self.assertTrue(host.authenticate(None, decoded, control, Span()))
-            entries = (ComputeInput * 1)(ComputeInput(size, C.pointer(decoded)))
             reservation = size + 164
+            cost = InputCost()
+            self.assertEqual(vm.lib.rs_input_cost(size, decoded, C.byref(cost)), 1)
+            self.assertEqual((cost.ticks, cost.extra_weight), (4 * reservation, 0))
+            wire = (Span * 3)(Span.of(stream), Span.of(item), control)
+            public = Result()
+            self.assertTrue(vm.spend(host, wire, public, C.byref(decoded)))
+            self.assertEqual((public.spent, public.remaining), (8238, cost.ticks - 8238))
+
+            # Exercise both stores of the singleton kernel independently.
+            entries = (ComputeInput * 1)(ComputeInput(size, C.pointer(decoded)))
             block, ticks = C.c_uint32(reservation - 1), C.c_uint32(7)
             self.assertFalse(vm.lib.rs_reserve_transaction(C.byref(block), entries, len(entries), C.byref(ticks)))
             self.assertEqual((block.value, ticks.value), (reservation - 1, 7))
