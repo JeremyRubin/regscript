@@ -22,20 +22,20 @@ def args (op : Alu) (w : Registers) (pos : Nat) :=
 
 structure ReadCode (text bytes : List Nat) (addr policy byte : Nat) : Prop where
   target : ∀ {domain m}, Link.Rodata domain addr bytes m →
-    Target domain m policy ⟨35, by decide⟩ 409
-  setup : ∀ op w, runSegment (loadLinked text 0) op 5 (policy+409) w =
+    Target domain m policy ⟨35, by decide⟩ 385
+  setup : ∀ op w, runSegment (loadLinked text 0) op 5 (policy+385) w =
     .read 8 (op.plus (w 19) 16) fun pos =>
-      runSegment (loadLinked text 0) op 2 (policy+412) (args op w pos)
-  call : Replay.callTarget (loadLinked text 0) (policy+412) = some (address byte)
-  status : ∀ w, runSegment (loadLinked text 0) rv 1 (policy+414) w =
-    if w 10 = 0 then .tail (address (policy+849)) w else .tail (address (policy+415)) w
-  width : ∀ w, runSegment (loadLinked text 0) rv 2 (policy+415) w =
+      runSegment (loadLinked text 0) op 2 (policy+388) (args op w pos)
+  call : Replay.callTarget (loadLinked text 0) (policy+388) = some (address byte)
+  status : ∀ w, runSegment (loadLinked text 0) rv 1 (policy+390) w =
+    if w 10 = 0 then .tail (address (policy+876)) w else .tail (address (policy+391)) w
+  width : ∀ w, runSegment (loadLinked text 0) rv 2 (policy+391) w =
     .read 1 (rv.plus (w 2) 576) fun width =>
       let t := put w 10 width
-      if width = 0 then .tail (address (policy+695)) t else .tail (address (policy+417)) t
-  bound : ∀ w, runSegment (loadLinked text 0) rv 2 (policy+417) w =
+      if width = 0 then .tail (address (policy+721)) t else .tail (address (policy+393)) t
+  bound : ∀ w, runSegment (loadLinked text 0) rv 2 (policy+393) w =
     let t := put w 11 66
-    if 66 < w 10 then .tail (address (policy+848)) t else .tail (address (policy+419)) t
+    if 66 < w 10 then .tail (address (policy+875)) t else .tail (address (policy+395)) t
 
 end
 

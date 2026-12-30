@@ -53,7 +53,7 @@ example (dir : ReleaseControl.Directory) :
     let verify := fun file => (Tests.sources file (ReleaseInterpreter.initialBanks dir.banks)).verify
     let first := copyFile (fun _ => []) 0xbe [0]
     let last := copyFile (copyFile first 0xb0 [3]) 0xbe [1]
-    verify first 14 none = none ∧ verify last 14 none = some 1 ∧ verify last 0 none = some 1 :=
+    verify first 14 none = none ∧ verify last 14 none = some 0 ∧ verify last 0 none = some 0 :=
   ⟨rfl, rfl, rfl⟩
 
 -- A VERIFY selector may itself equal the MOVE kind byte.
@@ -65,25 +65,25 @@ example :
     let p : List UInt8 := [0,0xbe,0x15,0x11,0xb0,0x15,14,0xb0,0x15,0,0xbe,0x15,1,0x52,0]
     (programDecision p).isRight = true ∧ programBytes 1 p = true := by decide +kernel
 
--- Four MOVEs cost seven units. VERIFY adds a dispatch and a one-unit read.
+-- Four MOVEs cost seven units. VERIFY adds one dispatch.
 example (dir : ReleaseControl.Directory) :
     let first := copyFile (fun _ => []) 0xbe [1]
     let copied := copyFile (copyFile first 0xb0 [1]) 0xb0 [1]
     let last := copyFile copied 0xbe []
     let test := Tests.sources last (ReleaseInterpreter.initialBanks dir.banks)
     Flow 1 (ReleaseInterpreter.initialBanks dir.banks) [] 0 (fun _ => [])
-      [0xbe,0x15,0x11,0xb0,0x15,14,0xb0,0x15,0,0xbe,0x15,1,0x52,0] (some ⟨last,9,5⟩) ∧
-      test.verify 0 none = some 1 ∧ test.verify 14 none = none := by
+      [0xbe,0x15,0x11,0xb0,0x15,14,0xb0,0x15,0,0xbe,0x15,1,0x52,0] (some ⟨last,8,5⟩) ∧
+      test.verify 0 none = some 0 ∧ test.verify 14 none = none := by
   intro first copied last test
   refine ⟨?_, ?_, ?_⟩
-  refine .copy (out := some ⟨last,7,4⟩) rfl (by decide) (.literal (by decide) (by decide)) ?_
-  refine .copy (xs := [1]) (out := some ⟨last,5,3⟩) rfl (by decide)
+  refine .copy (out := some ⟨last,6,4⟩) rfl (by decide) (.literal (by decide) (by decide)) ?_
+  refine .copy (xs := [1]) (out := some ⟨last,4,3⟩) rfl (by decide)
     (.register (by decide) rfl (by decide)) ?_
-  refine .copy (xs := [1]) (out := some ⟨last,3,2⟩) rfl (by decide)
+  refine .copy (xs := [1]) (out := some ⟨last,2,2⟩) rfl (by decide)
     (.register (by decide) rfl (by decide)) ?_
-  refine .copy (xs := []) (out := some ⟨last,2,1⟩) rfl (by decide)
+  refine .copy (xs := []) (out := some ⟨last,1,1⟩) rfl (by decide)
     (.register (by decide) rfl (by decide)) ?_
-  refine .verify (fee := 1) (out := some ⟨last,0,0⟩) rfl ?_
+  refine .verify (fee := 0) (out := some ⟨last,0,0⟩) rfl ?_
   exact .metered .nil
   · unfold test last copied first; rfl
   · unfold test last; rfl

@@ -17,7 +17,7 @@ variable {domain : Nat → Prop} {s : Cpu} {v w : Registers} {m : RAM}
 
 theorem Code.run (code : Code (loadLinked text 0) policy)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+239) w m) (active : Active domain v w pc m)
+    (hit : Link.AtPC text domain s fuel (policy+225) w m) (active : Active domain v w pc m)
     (state : VerifyMachine domain v m work) (span : Pair.Span domain v m 16 p xs) :
     let out := ReleaseWords.compact (VM.unsigned xs).toUInt64
     ∃ z, (∀ i, i < base v+576 ∨ base v+585 ≤ i → z i = m i) ∧
@@ -26,7 +26,7 @@ theorem Code.run (code : Code (loadLinked text 0) policy)
       else
         let a := receipt v z (bodyCost work (VM.units out.length))
         ∃ k u, Active domain v u pc a ∧ u 12 = base v+576 ∧ u 13 = out.length ∧
-          SourceOp.Borrow domain a (base v+576) out ∧ Link.AtPC text domain s k (policy+690) u a := by
+          SourceOp.Borrow domain a (base v+576) out ∧ Link.AtPC text domain s k (policy+747) u a := by
   have := active.stack.top
   have := active.stack.fits 2
   have := state.above
@@ -34,7 +34,7 @@ theorem Code.run (code : Code (loadLinked text 0) policy)
   have live : Active domain v t pc m :=
     active.keep (Preserved.trans (.put_reg _ _ _ rfl) (.put_reg _ _ _ rfl)) (fun _ _ _ => rfl)
   have next : Link.AtPC text domain s (fuel+3)
-      (if xs.length ≠ 8 then policy+848 else policy+242) t m := by
+      (if xs.length ≠ 8 then policy+875 else policy+228) t m := by
     apply hit.then_segment image (by decide)
     rw [code.size, active.sp, show rv.plus (base v) 24 = base v+24 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun i lo hi => active.stack.mapped i (by omega) (by omega)) span.size ?_

@@ -1,7 +1,7 @@
 import WalkExecVerifyInstruction
 import WalkExecMeteredCost
 
-/-! Compare the dispatch and input charges with release replay for
+/-! Compare the dispatch charge with release replay for
   one VERIFY. A false or unresolved operand cannot continue. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 

@@ -48,7 +48,7 @@ import WalkExecAllByte
 import VerifierPolicyByteFetch
 import VerifierPolicyByteUnary
 import VerifierPolicyByteBinary
-import VerifierPolicyByteCharge
+import VerifierPolicyByteDispatch
 import VerifierPolicyByteWriter
 import WalkExecAllArith
 import VerifierPolicyArithRead
@@ -168,7 +168,7 @@ theorem Setup.constantArgs (env : Setup domain v caller pc program workspace slo
     ArgSpace domain v workspace width dataAddress rodata.length := by
   have := env.stack.rom
   exact env.arena.argSpace env.args.toWriteSpace env.args.away (by decide)
-    (by unfold OutsideWrite; change 0x197b0 + rodata.length ≤ _ ∨ _ ≤ 0x197b0; omega)
+    (by unfold OutsideWrite; change 0x19800 + rodata.length ≤ _ ∨ _ ≤ 0x19800; omega)
     env.input.constants env.apart.rom
 
 variable {act : Activation}
@@ -187,7 +187,7 @@ theorem Setup.handlers
   have step : StepWriter e lengths storage 3095 :=
     StepWriter.run (e := e) linked.linked.store push_route push_code linked.control.driver.image
       entry env.stack env.arena env.apart env.gap rfl resident
-  have rom : 0x19b04 ≤ 0x197b0+rodata.length := by decide +kernel
+  have rom : 0x19b54 ≤ 0x19800+rodata.length := by decide +kernel
   have base : BaseHandler e lengths storage slots batchId 4960 2305 batchId.reader
       releaseBaseSites 3095 3107 :=
     ⟨ctrl, rfl, linked.control, releaseBaseLinks.reads, linked.linked, linked.access,
@@ -217,7 +217,7 @@ theorem Setup.core
   obtain ⟨base,step⟩ := env.handlers (act := act) (owner := owner) (dir := dir) (length := length)
     (lengths := lengths) (storage := storage) resident
   have ctrl : Control e (Cells e lengths storage) := base.ctrl
-  have rom : 0x19b04 ≤ 0x197b0+rodata.length := base.rom
+  have rom : 0x19b54 ≤ 0x19800+rodata.length := base.rom
   have write : ValueWriter e lengths storage effects defs 3095 :=
     step.value linked.control entry env.stack env.arena
   have slice : SliceHandler e lengths storage slots effects batchId 4960 2305 batchId.reader
@@ -258,7 +258,7 @@ theorem Setup.core
   · intro k pos b kind l r rest family
     exact ctrl.packedBytes rfl linked.control linked.move policy_byte_linked linked.linked
       linked.access env.stack env.arena env.gap env.endPtr rom
-      ⟨policy_byte_charge_code, policy_byte_binary, policy_byte_unary⟩ policy_byte_writer_code
+      ⟨policy_byte_dispatch_code, policy_byte_binary, policy_byte_unary⟩ policy_byte_writer_code
       byteOps write family
   · intro k pos b kind l r rest family simple
     exact ctrl.packedArith rfl linked.control linked.move policy_arith_input policy_number_code

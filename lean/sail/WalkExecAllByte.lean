@@ -17,7 +17,7 @@ variable {e : Main} {k : Scope} {lengths storage slots pos : Nat}
   {effects : ReleaseControl.Effects State} {defs : List Routine}
 
 theorem Control.packedBytes (ctrl : Control e (Cells e lengths storage))
-    (origin : e.addr = 0x197b0)
+    (origin : e.addr = 0x19800)
     (code : ControlCode e.text e.bytes e.addr e.site e.start site policy take reader)
     (dispatch : MoveCode e.text e.start byte policy)
     (linked : PolicyOp.ByteOp.Linked e.text e.bytes e.addr policy operand source)
@@ -27,7 +27,7 @@ theorem Control.packedBytes (ctrl : Control e (Cells e lengths storage))
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ e.workspace)
     (endPtr : e.workspace+(3080+15*e.width) < 2^64)
-    (rom : 0x19b04 ≤ 0x197b0+e.bytes.length)
+    (rom : 0x19b54 ≤ 0x19800+e.bytes.length)
     (loops : RunCode (loadLinked e.text 0) policy)
     (out : WriterCode (loadLinked e.text 0) policy)
     (model : ByteEffects effects)
@@ -41,7 +41,7 @@ theorem Control.packedBytes (ctrl : Control e (Cells e lengths storage))
   rw [model _ _ _ _ _ _ (dispatchState st) family paid.data.2.clean bound]
   change Run _ _ ((SourceOp.value st.registers st.banks k.ids.head? l).bind fun xs =>
     (rightValue kind (SourceOp.value st.registers st.banks k.ids.head? r)).bind fun ys =>
-      pricedWrite (dispatchState st) b (kind.output xs ys) (VM.units (xs.length+ys.length))) _
+      writeValue (dispatchState st) b (kind.output xs ys)) _
   have reject (failed : FailedRange e.text e.domain s e.v e.caller e.pc z e.site e.owner) :=
     paid.before.reject (failed.prepend paid.writes.control.range)
   cases left : SourceOp.value st.registers st.banks k.ids.head? l <;>

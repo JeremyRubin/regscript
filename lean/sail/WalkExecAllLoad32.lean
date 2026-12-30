@@ -64,7 +64,7 @@ theorem BaseHandler.load32
   obtain ⟨_, r, live, value, next⟩ := step
   obtain ⟨_, frame, machine, dest, pointer, span, prepared⟩ :=
     upper.run handler.move.image next live.toFrame live.machine live.dest value
-  obtain ⟨_, v, call, regs, entered⟩ := PolicyOp.Load32.write store handler.move.move.handler
+  obtain ⟨_, v, call, regs, entered⟩ := PolicyOp.Load32.write true store handler.move.move.handler
     handler.move.image prepared frame machine dest pointer span
   have size : (ReleaseWords.word (VM.unsigned (st.stream.take 4).reverse)).length = 8 := by
     simp [ReleaseWords.word]

@@ -25,7 +25,7 @@ def DirectHeaderResult (domain : Nat → Prop) (v : Registers) (m : RAM) (pc lit
       Block.TablesReady u (frameRAM v a) (v 10) r z q.tables q.input ∧
       Block.StartInput domain u r z ∧ Block.startExit u z = 825 ∧ q.Bounds ∧
       Block.LoopRegs u b (v 10) (v 14-literals) q ∧
-      Link.AtPC text domain s n (7227+958) b (Block.loopRAM u r z q)
+      Link.AtPC text domain s n (7248+958) b (Block.loopRAM u r z q)
 
 theorem DirectStreamResult.initial {domain : Nat → Prop} {v : Registers} {m : RAM}
     {pc literals count : Nat} {s : Cpu} {decoded : Option (Block.ThreeTables × ByteArray × Nat)}
@@ -49,7 +49,7 @@ open Classical in
 theorem zstdThroughHeader {parse : Table.Parser} (exec : Table.Executes parse)
     {domain : Nat → Prop} {s : Cpu} {v : Registers} {m : RAM}
     {pc n tag : Nat} {f : RunForm} {head : Byte} {tail data : List Byte}
-    (entry : Ready s v (ptr 6945)) (ram : Covers s m domain) (link : v 1 = address pc)
+    (entry : Ready s v (ptr 6966)) (ram : Covers s m domain) (link : v 1 = address pc)
     (h : LiteralEntry domain v m (f.header tag n ++ (data ++ head::tail)))
     (space : TablesStorage domain v m) (plain : tag ≤ 1) (fits : n < f.capacity)
     (payload : data.length = if tag = 0 then n else 1) (many : head.toNat ≠ 0) :

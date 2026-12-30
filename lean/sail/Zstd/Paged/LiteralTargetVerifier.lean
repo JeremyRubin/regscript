@@ -8,7 +8,7 @@ open Verifier ZstdOp.Paged.Literal
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem zstd_paged_literal_target : TargetCode code 8713 := by
+theorem zstd_paged_literal_target : TargetCode code 8734 := by
   exact ⟨fun _ _ => rfl,
     fun _ _ => rfl,
     fun _ _ => rfl,

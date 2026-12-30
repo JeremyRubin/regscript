@@ -8,7 +8,7 @@ open Verifier ZstdOp
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem zstd_coded_header : Block.CodedHeaderCode code 7227 := by
+theorem zstd_coded_header : Block.CodedHeaderCode code 7248 := by
   constructor <;> intro op w <;> rfl
 
 run_cmd auditExecution (allowPlatform := true)

@@ -28,8 +28,8 @@ def Selected (domain : Nat → Prop) (s : Cpu) (w : Registers) (m : RAM) (pos : 
   ∃ k t, (∀ i, i ∉ [10,11,12,13] → t i = w i) ∧
     if Local pos (w 22) (w 21) (w 23) then
       t 10 = pos%2048 ∧ t 11 = pos%2048+w 22 ∧ t 12 = 152 ∧
-      Link.AtPC text domain s k (if w 23 = 0 then 7227+502 else 7227+1214) t m
-    else Link.AtPC text domain s k (7227+1195) t m
+      Link.AtPC text domain s k (if w 23 = 0 then 7248+502 else 7248+1214) t m
+    else Link.AtPC text domain s k (7248+1195) t m
 
 private theorem decrement (x delta : Nat) (small : x < 2^31) (neg : delta = 2^64-1) :
     rv.addWord x delta = (if x = 0 then 2^64-1 else x-1) := by
@@ -38,14 +38,14 @@ private theorem decrement (x delta : Nat) (small : x < 2^31) (neg : delta = 2^64
   split <;> split <;> omega
 
 private theorem checking (op : Alu) (u : Registers) :
-    runSegment code op 2 (7227+1212) u =
+    runSegment code op 2 (7248+1212) u =
       let diff := op.addWord (u 23) (2^64-1)
-      if diff ≥ u 11 then .tail (address (7227+502)) (put u 13 diff)
-      else .tail (address (7227+1214)) (put u 13 diff) := by
+      if diff ≥ u 11 then .tail (address (7248+502)) (put u 13 diff)
+      else .tail (address (7248+1214)) (put u 13 diff) := by
   rw [zstd_paged_route.check]
   rfl
 
-theorem current (hit : Link.AtPC text domain s fuel (7227+1193) t m)
+theorem current (hit : Link.AtPC text domain s fuel (7248+1193) t m)
     (same : ∀ i, i ∉ [10,11,12,13] → t i = w i)
     (x : t 10 = pos%2048) (y : t 11 = pos%2048+w 22)
     (here : Local pos (w 22) (w 21) (w 23)) :

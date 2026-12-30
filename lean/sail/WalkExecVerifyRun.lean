@@ -1,7 +1,7 @@
 import WalkExecVerifyInstruction
 import WalkExecBranchRun
 
-/-! Combine VERIFY's dispatch and byte charges. A missing or
+/-! VERIFY costs one dispatch. A missing or
   false operand rejects at every budget, including zero. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 

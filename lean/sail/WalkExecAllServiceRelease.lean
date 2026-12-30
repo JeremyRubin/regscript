@@ -82,7 +82,7 @@ theorem Setup.serviceSteps {act : Activation}
         hash_path_return, hash_vector_call, hash_write⟩ hash_select hash_path_read
       hash_path_node hash_path_fee step installed path
   · intro installed k pos b args rest st s a z budget calls cursor w t r m family paid before initial ready
-    exact base.chain (start := 3563) (helper := 6594)
+    exact base.chain (start := 3563) (helper := 6615)
       ⟨hash_layout, hash_chain_dispatch, hash_chain_return, hash_vector_call, hash_write,
         hash_rounds_layout, hash_rounds_code⟩ hash_select hash_chain_read
       ⟨segment_count, segment_layout, segment_charge, segment_select, segment_plural, segment_single⟩

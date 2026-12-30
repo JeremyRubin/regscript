@@ -23,7 +23,7 @@ def maskRegs (op : Alu) (w : Registers) :=
   put (put t 10 (op.right hi (w 11 % 64))) 10 (invalid op (w 11))
 
 def lookup (op : Alu) (w : Registers) :=
-  let base := op.plus 0x1a000 (2^64-1596)
+  let base := op.plus 0x1a000 (2^64-1516)
   put (put (put w 10 0x1a000) 10 base) 10 (op.plus base (w 11))
 
 structure Fixed (code : List Insn) (l : Site) : Prop where
@@ -37,13 +37,13 @@ structure Fixed (code : List Insn) (l : Site) : Prop where
     .read 1 (op.plus (t 10) 0) fun n => .tail (address (l.start+45)) (put t 11 n)
 
 structure Widths (domain : Nat → Prop) (m : RAM) : Prop where
-  mapped : Mapped domain 16 0x199c4
-  values : ∀ i, i < 16 → readLE m 1 (0x199c4 + i) = width i
+  mapped : Mapped domain 16 0x19a14
+  values : ∀ i, i < 16 → readLE m 1 (0x19a14 + i) = width i
 
 variable {domain : Nat → Prop} {v w : Registers} {pc p len fuel : Nat}
   {s : Cpu} {m a : RAM} {text bytes : List Nat} {l : Site} {bs : List UInt8}
 
-theorem Widths.of_rodata (rom : Link.Rodata domain 0x197b0 bytes m)
+theorem Widths.of_rodata (rom : Link.Rodata domain 0x19800 bytes m)
     (within : 548 ≤ bytes.length)
     (eq : ∀ i : Fin 16, readLE (Link.dataBytes bytes) 1 (532 + i.val) = width i.val) :
     Widths domain m := by
@@ -54,7 +54,7 @@ theorem Widths.of_rodata (rom : Link.Rodata domain 0x197b0 bytes m)
   exact load.2.trans (eq ⟨i, bound⟩)
 
 theorem Widths.saved (h : Widths domain m) (r : Resources domain v p len pc)
-    (safe : 0x199d4 ≤ base v ∨ v 2 ≤ 0x199c4) :
+    (safe : 0x19a24 ≤ base v ∨ v 2 ≤ 0x19a14) :
     Widths domain (Base.saved v m) := by
   refine ⟨h.mapped, fun i bound => (read_same _ _ ?_).trans (h.values i bound)⟩
   exact fun j lo hi => r.unchanged j (by omega)
@@ -74,11 +74,11 @@ theorem Fixed.read (code : Fixed (loadLinked text 0) l) (image : Link.Image text
   apply hit.then_segment image (by decide)
   rw [code.load]
   have addr (alu : Alu) :
-      lookup alu w 10 = alu.plus (alu.plus 0x1a000 (2^64-1596)) (w 11) := rfl
+      lookup alu w 10 = alu.plus (alu.plus 0x1a000 (2^64-1516)) (w 11) := rfl
   dsimp only
-  rw [addr, op, show rv.plus 0x1a000 (2^64-1596) = 0x199c4 by rfl,
-    show rv.plus 0x199c4 (v 11) = 0x199c4 + v 11 from Nat.mod_eq_of_lt (by omega),
-    show rv.plus (0x199c4 + v 11) 0 = 0x199c4 + v 11 from Nat.mod_eq_of_lt (by omega)]
+  rw [addr, op, show rv.plus 0x1a000 (2^64-1516) = 0x19a14 by rfl,
+    show rv.plus 0x19a14 (v 11) = 0x19a14 + v 11 from Nat.mod_eq_of_lt (by omega),
+    show rv.plus (0x19a14 + v 11) 0 = 0x19a14 + v 11 from Nat.mod_eq_of_lt (by omega)]
   exact Link.Reaches.load (fun i lo hi => table.mapped i (by omega) (by omega))
     (table.values _ bound) (Link.Reaches.tail _ _ _ _)
 

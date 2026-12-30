@@ -40,7 +40,7 @@ theorem ReturnCode.service (code : ReturnCode (loadLinked text 0) policy)
     (q : message.length = 32) :
     Link.ThroughServices text domain h
       (Result text domain v pc policy m (h.schnorr d pk signature message)) s := by
-  have call : Link.ServiceCall h domain w (argument v m) (policy+957) h.schnorrPC
+  have call : Link.ServiceCall h domain w (argument v m) (policy+967) h.schnorrPC
       (h.schnorr d pk signature message).isSome
       (Link.predicateRAM (argument v m) (base v+543) (h.schnorr d pk signature message)) := by
     refine .checkSignature args.link args.context ?_ ?_ (args.pkLen.trans k.symm)

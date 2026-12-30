@@ -8,10 +8,10 @@ open Verifier
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem dispatch : DispatchCode (loadLinked text 0) 7227 := by
+theorem dispatch : DispatchCode (loadLinked text 0) 7248 := by
   constructor <;> intro op w <;> rfl
 
-theorem pair : PairCode (loadLinked text 0) 7227 := by
+theorem pair : PairCode (loadLinked text 0) 7248 := by
   constructor
   · intro lane op w; cases lane <;> rfl
   · intro lane; cases lane <;> rfl
@@ -19,10 +19,10 @@ theorem pair : PairCode (loadLinked text 0) 7227 := by
   · intro op w; rfl
   · rfl
 
-theorem grow : GrowCode (loadLinked text 0) 7227 := by
+theorem grow : GrowCode (loadLinked text 0) 7248 := by
   constructor <;> first | rfl | intro op w; rfl
 
-theorem finish : FinishCode (loadLinked text 0) 7227 := by
+theorem finish : FinishCode (loadLinked text 0) 7248 := by
   intro op w
   rfl
 

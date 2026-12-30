@@ -11,7 +11,7 @@ set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
 private theorem policy_equal_operands :
-    PolicyOp.Pair.Code code 4960 3539 (4960+375) := by
+    PolicyOp.Pair.Code code 4960 3539 (4960+351) := by
   constructor <;> constructor <;> intros <;> first | rfl | decide +kernel
 
 private theorem policy_bool_operands :

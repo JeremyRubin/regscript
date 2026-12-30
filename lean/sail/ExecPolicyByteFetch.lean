@@ -12,12 +12,12 @@ set_option maxHeartbeats 1200000
 
 open Verifier VM.CPolicyBytes
 
-open Pair CSource.Charge
+open Pair
 
 variable {domain : Nat → Prop} {s : Cpu} {v w t : Registers} {m a : RAM}
   {text bytes : List Nat} {pc policy fuel i j : Nat} {xs ys : Bytes} {kind : Kind}
 variable {source operand addr p len : Nat} {l r : UInt8} {bs : Bytes}
-  {work : Work} {x y : Option Bytes}
+  {x y : Option Bytes}
 
 def following (kind : Kind) (r : UInt8) (bs : Bytes) :=
   if kind.binary then r::bs else bs
@@ -26,15 +26,15 @@ def rightValue (kind : Kind) (y : Option Bytes) : Option Bytes :=
   if kind.binary then y else some []
 
 def Result (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
-    (pc policy p len : Nat) (m : RAM) (work : Work) (rest : Bytes) (x y : Option Bytes) :=
+    (pc policy p len : Nat) (m : RAM) (rest : Bytes) (x y : Option Bytes) :=
   ∃ a, Scratch v a m ∧
     match x, y with
     | some left, some right => ∃ fuel w i j,
-        Active domain v w pc a ∧ VerifyMachine domain v a work ∧
+        Active domain v w pc a ∧
         OperandReader (v 11) p len a rest ∧
         Span domain v a 576 i left ∧ Span domain v a 560 j right ∧
         Safe v i left ∧ Safe v j right ∧ w 10 = right.length ∧
-        Link.AtPC text domain s fuel (policy+271) w a
+        Link.AtPC text domain s fuel (policy+257) w a
     | _, _ => Answer text domain s v pc a false
 
 def Resolve (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
@@ -75,7 +75,7 @@ theorem FetchCode.start (code : FetchCode (loadLinked text 0) policy operand)
 theorem FetchCode.selectKind (code : FetchCode (loadLinked text 0) policy operand)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+28) w m)
     (active : Active domain v w pc m) (op : v 12 = kind.code.toNat) :
-    Link.AtPC text domain s (fuel+2) (if kind.binary then policy+30 else policy+270)
+    Link.AtPC text domain s (fuel+2) (if kind.binary then policy+30 else policy+256)
       (put w 10 39) m := by
   have route := code.select rv w
   dsimp only at route

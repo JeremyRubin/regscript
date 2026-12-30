@@ -27,11 +27,11 @@ variable {l : Site} {sel : UInt8} {left right mid stop pos compact source : Nat}
   {yes : Bool} {rest body : List UInt8} {z : RAM}
 
 theorem Instruction.branchReply {value : Option (List UInt8)}
-    (step : Instruction text domain s v w caller pc m site start owner program count 0x197b0 bytes
+    (step : Instruction text domain s v w caller pc m site start owner program count 0x19800 bytes
       work calls cur fs 0x53 (sel::bs))
     (entry : DequeCaller domain v caller pc) (data : LiveFrames v m cur frames ids)
     (room : ifs frames < 32) (head : cur.rest program = sel::bs) (read : x.Read bs)
-    (headers : Headers text bytes 0x197b0 start)
+    (headers : Headers text bytes 0x19800 start)
     (code : Conditional.Execution text start reader compact source)
     (constants : SourceOp.Data bytes)
     (resolve : Conditional.Resolve text domain w m source (currentOrdinal v m) sel value) :
@@ -58,7 +58,7 @@ theorem Instruction.branchReply {value : Option (List UInt8)}
     omega
 
 theorem Instruction.branchInvalid
-    (step : Instruction text domain s v w caller pc m site start owner program count 0x197b0 bytes
+    (step : Instruction text domain s v w caller pc m site start owner program count 0x19800 bytes
       work calls cur fs 0x53 (sel::bs))
     (finish : ExecFinish text site start)
     (reply : Conditional.BranchReply text domain s w (site+216) m n len pos mid stop none) :

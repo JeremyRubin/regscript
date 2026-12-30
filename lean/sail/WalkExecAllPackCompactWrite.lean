@@ -41,7 +41,7 @@ theorem BaseHandler.finishPack
         ∃ n u, PolicyOp.Active e.domain t u (e.start+357) r ∧
           u 12 = PolicyOp.base t+576 ∧ u 13 = out.length ∧
           SourceOp.Borrow e.domain r (PolicyOp.base t+576) out ∧
-          Link.AtPC e.text e.domain s n (policy+690) u r) :
+          Link.AtPC e.text e.domain s n (policy+747) u r) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s
       (if xs.length ≠ 8 then none else packWrite (dispatchState st) b out out.length)
       (e.live (invariant e (Cells e lengths storage)) k (pos+1+args.length) rest) := by
@@ -77,7 +77,7 @@ theorem BaseHandler.finishPack
     live.toFrame live.machine live.dest ptr len value
   have fits := PolicyOp.Size.AtWord.fits hit live.stack.fits (fun i other =>
     arg.fixed i (by simp [volatile]; omega) (by omega) (by simp [PolicyOp.slots]; omega))
-  have abi : WriteCall e s v _ writer (policy+694) (b.toNat%16) (PolicyOp.base t+576) out :=
+  have abi : WriteCall e s v _ writer (policy+751) (b.toNat%16) (PolicyOp.base t+576) out :=
     ⟨fits, arg.link, arg.machine.trans machine, arg.dest.trans dst,
       arg.ptr, arg.len, arg.value, _, hit⟩
   have := arg.sp

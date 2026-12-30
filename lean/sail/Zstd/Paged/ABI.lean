@@ -68,7 +68,7 @@ theorem ThroughPages.disabled {visit arg : Nat} {post : Cpu → List Delivery �
     unfold address origin at eq
     omega
 
-theorem visit (entry : Ready s v (ptr 7125)) (ram : Covers s m domain) (link : v 1 = address pc)
+theorem visit (entry : Ready s v (ptr 7146)) (ram : Covers s m domain) (link : v 1 = address pc)
     (h : Memory domain .visit v m body) (exec : Executes domain .visit v m body) :
     ThroughPages domain (v 15) (v 16)
       (VisitResult domain v m pc body ((response .visit v body).map (·.output.toList))) s := by
@@ -86,7 +86,7 @@ theorem visit (entry : Ready s v (ptr 7125)) (ram : Covers s m domain) (link : v
   simp only [Array.toArray_toList,Array.length_toList]
   exact buf
 
-theorem plan (entry : Ready s v (ptr 7175)) (ram : Covers s m domain) (link : v 1 = address pc)
+theorem plan (entry : Ready s v (ptr 7196)) (ram : Covers s m domain) (link : v 1 = address pc)
     (h : Memory domain .plan v m body) (exec : Executes domain .plan v m body) :
     Link.ThroughMemory text domain (PlanResult domain v pc ((response .plan v body).map
       (fun r => (List.range (pages (v 14))).map (Zstd.Native.lastUse r.trace)))) s := by

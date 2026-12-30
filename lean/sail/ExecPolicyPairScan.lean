@@ -1,8 +1,9 @@
 import ExecPolicyPairScanCode
-import ExecPolicyTruth
+import ExecPolicyUnary
 
-/-! Truth short-circuits at the first nonzero byte. The machine
-  counts the remaining bytes after the byte being inspected. -/
+/-! Both Boolean operators use the same right-hand truth test.
+    A nonzero first byte skips the OR loop. The AND path jumps
+    to the shared final instruction, while OR falls through. -/
 namespace RegScript.RV64.SailProof.PolicyOp.Pair
 
 noncomputable section
@@ -12,108 +13,72 @@ set_option maxHeartbeats 1200000
 
 open Verifier
 
-variable {domain : Nat → Prop} {v w t u : Registers} {s : Cpu} {m a : RAM}
-  {text bytes : List Nat} {pc policy fuel source first addr p len : Nat}
-  {sel : UInt8} {bs : List UInt8}
+variable {domain : Nat → Prop} {v w : Registers} {s : Cpu} {m : RAM}
+  {text : List Nat} {pc policy fuel first loop jumps j putBool : Nat} {ys : Bytes}
 
-theorem LeftCode.scan {loop stop one : Nat} {b : UInt8}
-    (code : LeftCode (loadLinked text 0) loop stop one) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel loop w m)
-    (value : SourceOp.Borrow domain m p (b::bs)) (cursor : w 12 = p)
-    (limit : w 11 = (b::bs).length) :
-    ∃ n t, Preserved w t ∧ t 10 = w 10 ∧ Link.AtPC text domain s n
-      (if ReleaseWords.truth (b::bs) then one else stop) t m := by
-  induction bs generalizing w p fuel b with
-  | _ =>
-    have room := value.room
-    rw [List.length_cons] at room limit
-    let r := put w 13 b.toNat
-    have held : Preserved w r := .put_reg _ _ _ rfl
-    have step : Link.AtPC text domain s (fuel+2) (if b.toNat ≠ 0 then one else loop+2) r m := by
-      apply hit.then_segment image (by decide)
-      rw [code.byte,cursor,show rv.plus p 0 = p from Nat.mod_eq_of_lt (by omega)]
-      refine Link.Reaches.load (fun k lo hi =>
-        value.mapped k lo (by rw [List.length_cons]; omega)) (value.bytes 0 b rfl) ?_
-      dsimp only
-      split <;> exact Link.Reaches.tail _ _ _ _
-    by_cases nonzero : b.toNat ≠ 0
-    · rw [if_pos nonzero] at step
-      have ne : b ≠ 0 := fun eq => nonzero (by rw [eq]; rfl)
-      exact ⟨_,_,held,rfl,by simpa [ReleaseWords.truth,beq_eq_false_iff_ne.mpr ne] using step⟩
-    rw [if_neg nonzero] at step
-    have facts (op : Alu) : let u := leftNext op r;
-        Preserved w u ∧ u 10 = w 10 ∧ u 11 = op.plus (w 11) (2^64-1) ∧ u 12 = op.plus (w 12) 1 :=
-      ⟨(held.trans (.put_reg _ _ _ rfl)).trans (.put_reg _ _ _ rfl),rfl,rfl,rfl⟩
-    obtain ⟨keep,len,rest,ptr⟩ := facts rv
-    rw [limit, predecessor (by omega)] at rest
-    have more := code.next rv r
-    dsimp only at more
-    rw [rest] at more
-    have zero : b = 0 := UInt8.toNat_inj.mp (Decidable.byContradiction nonzero)
-    rw [zero]
-    first
-    | rw [if_neg (by simp)] at more
-      exact ⟨_,_,keep,len,step.then_tail image (by decide) more⟩
-    | rename_i c cs ih
-      rw [if_pos (by simp)] at more
-      rw [List.length_cons] at room
-      rw [cursor,show rv.plus p 1 = p+1 from Nat.mod_eq_of_lt (by omega)] at ptr
-      obtain ⟨n,t',same,size,back⟩ := ih (step.then_tail image (by decide) more) value.tail ptr rest
-      exact ⟨n,t',keep.trans same,size.trans len,back⟩
-
-private theorem nextFacts (op : Alu) (w : Registers) (x : Nat) :
-    let r := rightNext op (rightByte op w x)
-    Preserved w r ∧ r 13 = op.plus (w 10) 0 ∧ r 11 = op.plus (w 11) 1 ∧
-      r 10 = op.plus (w 10) (2^64-1) ∧ r 12 = op.ltU 0 x := by
-  refine ⟨?_,rfl,rfl,rfl,rfl⟩
-  unfold rightNext rightByte
-  iterate 5 refine Preserved.trans ?_ (.put_reg _ _ _ rfl)
-  exact .refl _
-
-theorem RightCode.scan {b : UInt8}
-    (code : RightCode (loadLinked text 0) policy first) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (first+3) w m)
-    (value : SourceOp.Borrow domain m p (b::bs)) (cursor : w 11 = p)
-    (limit : w 10 = bs.length) :
-    ∃ n t, Preserved w t ∧ t 12 = (ReleaseWords.truth (b::bs)).toNat ∧
-      Link.AtPC text domain s n (policy+902) t m := by
-  induction bs generalizing w p fuel b with
-  | _ =>
-    have room := value.room
+theorem ShortCircuit.right (code : ShortCircuit (loadLinked text 0) policy)
+    (writer : Unary.Code (loadLinked text 0) policy putBool) (image : Link.Image text)
+    (test : RightCode (loadLinked text 0) policy first loop jumps)
+    (hit : Link.AtPC text domain s fuel first w m) (active : Active domain v w pc m)
+    (right : Span domain v m 576 j ys) :
+    Unary.AtPut text domain s v pc policy putBool m (ReleaseWords.truth ys) := by
+  have := active.stack.top
+  have := active.stack.fits 2
+  let t := put w 12 ys.length
+  have length : Link.AtPC text domain s (fuel+2)
+      (if ys.length = 0 then policy+1022 else first+2) t m := by
+    apply hit.then_segment image (by decide)
+    rw [test.size, active.sp,
+      show rv.plus (base v) 584 = base v+584 from Nat.mod_eq_of_lt (by omega)]
+    refine Link.Reaches.load (fun i lo hi => active.stack.mapped i (by omega) (by omega)) right.size ?_
+    split <;> exact Link.Reaches.tail _ _ _ _
+  have current : Active domain v t pc m := active.temp rfl
+  cases ys with
+  | nil =>
+    simp only [List.length_nil, ↓reduceIte] at length
+    exact writer.transfer image length current.toFrame current.machine current.dest rfl
+  | cons b bs =>
+    rw [if_neg (by simp)] at length
+    have room := right.value.room
     rw [List.length_cons] at room
-    let r := rightByte rv w b.toNat
-    have held : Preserved w r := (Preserved.put_reg w 14 b.toNat rfl).trans (.put_reg _ _ _ rfl)
-    have step : Link.AtPC text domain s (fuel+3)
-        (if b.toNat ≠ 0 then policy+902 else first+6) r m := by
-      apply hit.then_segment image (by decide)
-      rw [code.byte,cursor,show rv.plus p 0 = p from Nat.mod_eq_of_lt (by omega)]
-      refine Link.Reaches.load (fun k lo hi =>
-        value.mapped k lo (by rw [List.length_cons]; omega)) (value.bytes 0 b rfl) ?_
+    let u := put (put t 10 j) 11 b.toNat
+    have byte : Link.AtPC text domain s (fuel+2+3)
+        (if b.toNat = 0 then loop else policy+596) u m := by
+      apply length.then_segment image (by decide)
+      rw [test.first, current.sp,
+        show rv.plus (base v) 576 = base v+576 from Nat.mod_eq_of_lt (by omega)]
+      refine Link.Reaches.load (fun i lo hi => active.stack.mapped i (by omega) (by omega)) right.pointer ?_
       dsimp only
+      rw [show rv.plus j 0 = j from Nat.mod_eq_of_lt (by omega)]
+      refine Link.Reaches.load (fun k lo hi => right.value.mapped k lo (by rw [List.length_cons]; omega))
+        (right.value.bytes 0 b rfl) ?_
       split <;> exact Link.Reaches.tail _ _ _ _
-    by_cases nonzero : b.toNat ≠ 0
-    · rw [if_pos nonzero] at step
-      have ne : b ≠ 0 := fun eq => nonzero (by rw [eq]; rfl)
-      have bit : r 12 = 1 := if_pos (Nat.pos_of_ne_zero nonzero)
-      exact ⟨_,_,held,by simp [ReleaseWords.truth,beq_eq_false_iff_ne.mpr ne,bit],step⟩
-    rw [if_neg nonzero] at step
-    obtain ⟨keep,count,ptr,rest,answer⟩ := nextFacts rv w b.toNat
-    rw [show rv.plus (w 10) 0 = w 10 from Nat.mod_eq_of_lt (by omega),limit] at count
-    have more := code.next rv (rightByte rv w b.toNat)
-    dsimp only at more
-    rw [count] at more
-    have zero : b = 0 := UInt8.toNat_inj.mp (Decidable.byContradiction nonzero)
-    first
-    | rw [if_neg (by simp)] at more
-      have endScan := step.then_tail image (by decide) more
-      exact ⟨_,_,keep, by rw [answer,zero]; rfl,endScan.then_tail image (by decide) (code.done _)⟩
-    | rename_i c cs ih
-      rw [if_pos (by simp)] at more
-      rw [List.length_cons] at room limit
-      rw [cursor,show rv.plus p 1 = p+1 from Nat.mod_eq_of_lt (by omega)] at ptr
-      rw [limit, predecessor (by omega)] at rest
-      obtain ⟨n,t',same,bit,back⟩ := ih (step.then_tail image (by decide) more) value.tail ptr rest
-      exact ⟨n,t',keep.trans same,by rw [zero]; exact bit,back⟩
+    have live : Active domain v u pc m := (current.temp rfl).temp rfl
+    split at byte
+    · rename_i zero
+      let r := put u 12 (rv.plus j (b::bs).length)
+      have start : Link.AtPC text domain s (fuel+2+3+1) (loop+1) r m :=
+        byte.then_tail image (by decide) (test.init rv u)
+      obtain ⟨_,t',held,_,bit,back⟩ := test.scan.run (.inl ⟨rfl,rfl,rfl⟩) image start right.value rfl
+        (show rv.plus j (b::bs).length = _ from Nat.mod_eq_of_lt right.value.room)
+      have frame : Active domain v r pc m := live.temp rfl
+      have same := frame.keep held (a := m) (fun _ _ _ => rfl)
+      have last := back.then_tail image (Nat.succ_pos jumps) (test.finish rv t')
+      apply writer.transfer image last (same.toFrame.put 12 _ (.inl rfl)) same.machine same.dest
+      change rv.ltU 0 (t' 11) = _
+      rw [show r 11 = 0 from zero] at bit
+      by_cases h : t' 11 = 0
+      · rw [ReleaseWords.truth, ((bit.mp h).2),h]; rfl
+      have no : (b::bs).all (· == 0) = false :=
+        Bool.eq_false_iff.mpr (fun all => h (bit.mpr ⟨rfl,all⟩))
+      rw [ReleaseWords.truth,no]
+      exact if_pos (Nat.pos_of_ne_zero h)
+    · rename_i ne
+      have nz : b ≠ 0 := fun eq => ne (by rw [eq]; rfl)
+      have last := byte.then_tail image (by decide) (code.one rv u)
+      apply writer.transfer image last (live.toFrame.put 12 _ (.inl rfl)) live.machine live.dest
+      simp [ReleaseWords.truth,beq_eq_false_iff_ne.mpr nz]
+      rfl
 
 end
 

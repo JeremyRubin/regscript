@@ -663,7 +663,6 @@ private theorem releaseVerify (host : ReleaseMachine.Host) (dir : ReleaseControl
   change (do
     let (_, u) ← (do
       let xs ← ReleaseMachine.source ords.head? sel
-      ReleaseMachine.debit (VM.units xs.length)
       guard (ReleaseWords.truth xs) : ReleaseMachine.Op Unit) {st with code := []}
     guard u.code.isEmpty
     return u) = _
@@ -671,9 +670,9 @@ private theorem releaseVerify (host : ReleaseMachine.Host) (dir : ReleaseControl
   cases SourceOp.value st.registers st.banks ords.head? sel with
   | none => rfl
   | some xs =>
-    simp only [Option.map_some, Option.bind_some, ReleaseMachine.debit]
-    cases ReleaseWords.truth xs <;> by_cases enough : VM.units xs.length ≤ st.remaining <;>
-      simp [enough, guard, failure, pure, StateT.failure, StateT.pure, meteredCost, clean]
+    simp only [Option.map_some, Option.bind_some]
+    cases ReleaseWords.truth xs <;>
+      simp [guard, failure, pure, StateT.failure, StateT.pure, meteredCost, clean]
 
 /-- The retired headers terminate the scan even at end of input. Match
     the release frame to the Sail status from the linked group switch. -/

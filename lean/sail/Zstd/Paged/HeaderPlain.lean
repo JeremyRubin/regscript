@@ -48,7 +48,7 @@ private theorem plainStored (ctx : Compressed domain u m work)
   have := ctx.data
   exact (prepared.scratch u m).outside ctx.input.space _ (.inr (by omega))
 
-theorem plain (ctx : Compressed domain u m work) (hit : Link.AtPC text domain s fuel 7227 u m)
+theorem plain (ctx : Compressed domain u m work) (hit : Link.AtPC text domain s fuel 7248 u m)
     (link : u 1 = address pc) (prev : Coded.Previous domain u m work prior)
     (raw : kind (byte u m) ≤ 1) : Outcome domain u m work pc prior s := by
   have go := plainHeader ctx link hit raw

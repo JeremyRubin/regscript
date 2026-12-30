@@ -19,34 +19,34 @@ private theorem overwrite (w : Registers) (x y : Nat) :
 /-- With no result the machine goes straight to the false epilogue.
 The trace contains no read, even if an older result is still on the stack. -/
 theorem unavailable (w : Registers) (failed : w 10 = 0) :
-    runSegment code rv 1 (policy+957) w = .tail (address (policy+849)) w := by
-  have branch : runSegment code rv 1 (policy+957) w =
-      if w 10 = 0 then .tail (address (policy+849)) w else .tail (address (policy+958)) w := rfl
+    runSegment code rv 1 (policy+967) w = .tail (address (policy+876)) w := by
+  have branch : runSegment code rv 1 (policy+967) w =
+      if w 10 = 0 then .tail (address (policy+876)) w else .tail (address (policy+968)) w := rfl
   rw [branch, if_pos failed]
 
 theorem select (w : Registers) (done : w 10 = 1) :
-    runSegment code rv 3 (policy+957) w =
+    runSegment code rv 3 (policy+967) w =
       let t := put w 10 13
-      if 13 < w 9 then .tail (address (policy+1066)) t else .tail (address (policy+960)) t := by
-  have branch : runSegment code rv 3 (policy+957) w =
-      if w 10 = 0 then runSegment code rv 2 (policy+849) w else
+      if 13 < w 9 then .tail (address (policy+1087)) t else .tail (address (policy+970)) t := by
+  have branch : runSegment code rv 3 (policy+967) w =
+      if w 10 = 0 then runSegment code rv 2 (policy+876) w else
       let t := put w 10 13
-      if 13 < w 9 then .tail (address (policy+1066)) t else .tail (address (policy+960)) t := rfl
+      if 13 < w 9 then .tail (address (policy+1087)) t else .tail (address (policy+970)) t := rfl
   rw [branch, if_neg (by omega)]
 
 /-- Literal expectations e and f compare against the completed verdict.
 No register-write service or Boolean destination participates. -/
 theorem literal (w : Registers) (expected valid : Bool)
     (selector : w 9 = 14 + expected.toNat) :
-    (runSegment code rv 5 (policy+1066) w).reaches
+    (runSegment code rv 5 (policy+1087) w).reaches
       [.read 1 (rv.plus (w 2) 543) valid.toNat]
-      (fun t => t = .tail (address (policy+849)) (put w 10 (expected == valid).toNat)) := by
-  have body : runSegment code rv 5 (policy+1066) w =
+      (fun t => t = .tail (address (policy+876)) (put w 10 (expected == valid).toNat)) := by
+  have body : runSegment code rv 5 (policy+1087) w =
       .read 1 (rv.plus (w 2) 543) fun bit =>
         let t := put w 10 bit
         let t := put t 10 (rv.join bit 14)
         let t := put t 10 (rv.xor (w 9) (rv.join bit 14))
-        .tail (address (policy+849)) (put t 10 (rv.ltU (t 10) 1)) := rfl
+        .tail (address (policy+876)) (put t 10 (rv.ltU (t 10) 1)) := rfl
   rw [body]
   cases valid <;> cases expected <;>
     simp [Trace.reaches, selector, overwrite, rv, sltu, show ∀ w x, put w 10 x 10 = x from fun _ _ => rfl]
@@ -54,20 +54,20 @@ theorem literal (w : Registers) (expected valid : Bool)
 /-- On the register path, even a successful source lookup must have
 returned a full eight-byte word before any byte of the claim is read. -/
 theorem register_width (w : Registers) :
-    runSegment code rv 3 (policy+968) w =
+    runSegment code rv 3 (policy+978) w =
       .read 8 (rv.plus (w 2) 552) fun n =>
         let t := put (put w 11 n) 12 8
-        if n ≠ 8 then .tail (address (policy+849)) t else .tail (address (policy+971)) t := rfl
+        if n ≠ 8 then .tail (address (policy+876)) t else .tail (address (policy+981)) t := rfl
 
 /-- Both register and literal checks reach the same equality test.
 The register path has assembled the big-endian word into a0, with
 the callback result in a2. -/
 theorem register_compare (w : Registers) :
-    runSegment code rv 4 (policy+995) w =
-      .tail (address (policy+849)) (put w 10 (if w 10 = w 12 then 1 else 0)) := by
-  have body : runSegment code rv 4 (policy+995) w =
+    runSegment code rv 4 (policy+1005) w =
+      .tail (address (policy+876)) (put w 10 (if w 10 = w 12 then 1 else 0)) := by
+  have body : runSegment code rv 4 (policy+1005) w =
       let diff := rv.xor (w 10) (w 12)
-      .tail (address (policy+849)) (put (put w 10 diff) 10 (rv.ltU diff 1)) := rfl
+      .tail (address (policy+876)) (put (put w 10 diff) 10 (rv.ltU diff 1)) := rfl
   have eq : (w 10 ^^^ w 12) < 1 ↔ w 10 = w 12 := by
     constructor
     · intro h

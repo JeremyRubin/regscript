@@ -9,9 +9,9 @@ open Verifier
 
 theorem zstdSingle {domain : Nat → Prop} {s : Cpu} {v : Registers} {m : RAM}
     {input : ByteArray} {fuel : Nat}
-    (hit : Link.AtPC text domain s fuel (7227+213) v m)
+    (hit : Link.AtPC text domain s fuel (7248+213) v m)
     (h : Input domain v m input) (single : v 19 = 0) :
-    Result text domain s 7227 v m
+    Result text domain s 7248 v m
       ((Zstd.startBits input).map (cursor v (setup v m (v 8)) 112 0)) := by
   have ready := zstd_streams_prefix.beginSetup verifier_image h hit
   rw [if_pos single] at ready

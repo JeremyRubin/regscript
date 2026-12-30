@@ -16,7 +16,7 @@ set_option maxHeartbeats 400000
 variable {domain : Nat → Prop} {s : Cpu} {w : Registers} {m : RAM} {input : ByteArray}
   {left off fuel : Nat}
 
-theorem resolveLinked : ResolveCode (loadLinked text 0) 7227 := zstd_sequence_resolve
+theorem resolveLinked : ResolveCode (loadLinked text 0) 7248 := zstd_sequence_resolve
 
 def offsetValue (input : ByteArray) (left off : Nat) :=
   2^off + Zstd.bitRead input (left-off) off
@@ -46,12 +46,12 @@ private theorem resolveValue.eq (symbol : w 10 = off) (word : w 13 = window inpu
   unfold offsetValue at *
   rw [addw,Nat.mod_eq_of_lt (by omega),sx,if_pos (by omega)]
 
-theorem zstdResolveOffset (hit : Link.AtPC text domain s fuel (7227+1144) w m)
+theorem zstdResolveOffset (hit : Link.AtPC text domain s fuel (7248+1144) w m)
     (stack : w 2+48 < 2^64) (symbol : w 10 = off) (word : w 13 = window input left 0)
     (small : off ≤ 17) (enough : off ≤ left) :
     ∃ r, r 23 = offsetValue input left off ∧
       (∀ i, i ∉ [10,11,13,23] → r i = w i) ∧
-      Link.AtPC text domain s (fuel+9) (if 3 < r 23 then 7227+1162 else 7227+1153) r
+      Link.AtPC text domain s (fuel+9) (if 3 < r 23 then 7248+1162 else 7248+1153) r
         (storeLE m 8 (w 2+40) (w 31)) := by
   refine ⟨resolveValue rv w,resolveValue.eq symbol word small enough,?_,?_⟩
   · intro i free

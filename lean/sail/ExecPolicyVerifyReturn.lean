@@ -20,43 +20,35 @@ open WalkBatch CSource.Charge
 variable {work : Work} {n : Nat}
 
 def TruthResult (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
-    (pc : Nat) (m : RAM) (work : Work) (value : Option (List UInt8))
+    (pc : Nat) (m : RAM) (value : Option (List UInt8))
     (success : RAM → Bool → Prop) :=
   ∃ a, (∀ i, (i < base v+16 ∨ base v+32 ≤ i) → a i = m i) ∧
     match value with
     | none => Answer text domain s v pc a false
     | some xs =>
-      if work.remaining.toNat < VM.units xs.length then Answer text domain s v pc a false
-      else success (receipt v a (bodyCost work (VM.units xs.length)))
-        (ReleaseWords.truth xs)
+      success a (ReleaseWords.truth xs)
 
 def VerifyResult (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
-    (pc : Nat) (m : RAM) (work : Work) (value : Option (List UInt8)) :=
-  TruthResult text domain s v pc m work value (Answer text domain s v pc)
+    (pc : Nat) (m : RAM) (value : Option (List UInt8)) :=
+  TruthResult text domain s v pc m value (Answer text domain s v pc)
 
 theorem TruthResult.map {value : Option (List UInt8)} {success next : RAM → Bool → Prop}
-    (out : TruthResult text domain s v pc m work value success)
+    (out : TruthResult text domain s v pc m value success)
     (resume : ∀ {a bit}, success a bit → next a bit) :
-    TruthResult text domain s v pc m work value next := by
+    TruthResult text domain s v pc m value next := by
   obtain ⟨a, same, result⟩ := out
   refine ⟨a, same, ?_⟩
   cases value with
   | none => exact result
-  | some xs =>
-    dsimp only at result ⊢
-    split
-    · next short => rwa [if_pos short] at result
-    next enough =>
-      rw [if_neg enough] at result
-      exact resume result
+  | some xs => exact resume result
 
 theorem VerifyCall.finish {value : Option (List UInt8)}
     (call : VerifyCall domain v t pc policy sel m)
     (code : VerifyCode (loadLinked text 0) policy operand)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
     (data : VerifyMachine domain v m work)
-    (read : SourceOp.Reads text domain s t (policy+145) m value) :
-    TruthResult text domain s v pc m work value (Tested text domain s v pc policy) := by
+    (read : SourceOp.Reads text domain s t (policy+147) m value) :
+    TruthResult text domain s v pc m value (Tested text domain s v pc policy) := by
   cases value with
   | none =>
     obtain ⟨_, w, kept, zero, hit⟩ := read
@@ -65,7 +57,7 @@ theorem VerifyCall.finish {value : Option (List UInt8)}
     exact ⟨m, fun _ _ => rfl, (call.active.toFrame.keep kept (fun _ _ _ => rfl)).answer
       layout image (hit.then_tail image (by decide) status) zero⟩
   | some xs =>
-    obtain ⟨p, ⟨_, w, kept, one, hit⟩, bytes, clear⟩ := read
+    obtain ⟨p, ⟨_, w, kept, one, hit⟩, bytes, _⟩ := read
     let a := SourceOp.output t p xs.length m
     have same (i : Nat) (away : i < base v+16 ∨ base v+32 ≤ i) : a i = m i :=
       SourceOp.output.keep (by rw [call.out]; omega)
@@ -79,9 +71,8 @@ theorem VerifyCall.finish {value : Option (List UInt8)}
     have fields := SourceOp.output.fields (v := t) (m := m)
       (show p < 2^64 by omega) (show xs.length < 2^64 by omega)
     rw [call.out] at fields
-    rw [call.machine] at clear
-    exact ⟨a, same, code.charge layout image (hit.then_tail image (by decide) status) held
-      (data.keep (fun i lo hi => same i (by omega))) fields.1 fields.2 bytes clear⟩
+    exact ⟨a, same, code.test image (hit.then_tail image (by decide) status) held
+      fields.1 fields.2 bytes⟩
 
 end
 

@@ -54,8 +54,8 @@ theorem startExit.wire (input : ByteArray) (len : startSize u m = input.size)
   split <;> split <;> simp <;> omega
 
 theorem startBits (h : StartInput domain u t m)
-    (hit : Link.AtPC text domain s fuel (7227+189) t m) :
-    ∃ k v, Fixed u v ∧ Link.AtPC text domain s (fuel+k) (7227+startExit u m) v (startRAM u t m) ∧
+    (hit : Link.AtPC text domain s fuel (7248+189) t m) :
+    ∃ k v, Fixed u v ∧ Link.AtPC text domain s (fuel+k) (7248+startExit u m) v (startRAM u t m) ∧
       (startExit u m = 825 → StartReady u t m v) := by
   have mark := zstd_sequence_start.mark verifier_image h hit
   have fixed : Fixed u (sizeRegs u t m) :=

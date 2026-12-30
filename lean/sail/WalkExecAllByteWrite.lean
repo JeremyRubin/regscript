@@ -24,7 +24,7 @@ variable {e : Main} {k : Scope} {st : State} {s : Cpu} {w : Registers}
 theorem Paid.byteWrite
     (paid : Paid e (invariant e (Cells e lengths storage)) k pos b (VM.CPolicyBytes.args kind l r ++ rest)
       st s a z work calls cursor w)
-    (origin : e.addr = 0x197b0)
+    (origin : e.addr = 0x19800)
     (code : ControlCode e.text e.bytes e.addr e.site e.start site policy take reader)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
@@ -36,30 +36,21 @@ theorem Paid.byteWrite
     (ready : ByteReady e k (pos+1+(VM.CPolicyBytes.args kind l r).length) rest s w z
       (Batch.unitCost work) (calls+1) policy b kind xs ys) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s
-      (pricedWrite (dispatchState st) b (kind.output xs ys) (VM.units (xs.length+ys.length)))
+      (writeValue (dispatchState st) b (kind.output xs ys))
       (e.live (invariant e (Cells e lengths storage)) k (pos+1+(VM.CPolicyBytes.args kind l r).length) rest) := by
-  obtain ⟨h, t, m, _, _, _, _, saved, call, spills, read, state, active, data,
+  obtain ⟨h, t, m, _, _, _, _, saved, call, spills, read, state, active,
     first, second, leftSafe, rightSafe, right, hit⟩ := ready
-  have result := run.run code.policyEntry.toLayout code.finish.image hit active data
-    first second leftSafe rightSafe right (by omega) call.kind unary
-  have balance := dispatchState.balance paid.before.balance.symm paid.funded
+  have result := run.run code.finish.image hit active first second leftSafe rightSafe
+    right (by omega) call.kind unary
   have fits : (kind.output xs ys).length ≤ 520 := by
     rw [output_length]
     split <;> omega
-  rw [pricedWrite, if_pos fits]
-  split
-  · rename_i enough
-    rw [if_neg (by omega)] at result
-    have machine := call.machine.trans saved.call.machine
-    obtain ⟨kept, changed, charged⟩ := policyMeter
-      (next := bodyCost (Batch.unitCost work) (VM.units (xs.length+ys.length)))
-      entry machine spills read state
-    exact paid.policyWrite (args := VM.CPolicyBytes.args kind l r) (rest := rest)
-      origin code entry space move write saved call kept changed charged fits enough
-      (result.write writerCode move.move.handler move.image)
-  rw [if_pos (by omega)] at result
-  exact Link.ThroughMemory.done (paid.policyReject code read
-    (saved.packedPolicyStatus code.effect spills result))
+  apply Link.ThroughMemory.bind result
+  intro back done
+  have free : bodyCost (Batch.unitCost work) 0 = Batch.unitCost work := by simp [bodyCost]
+  exact paid.policyWrite (args := VM.CPolicyBytes.args kind l r) (rest := rest) (cost := 0)
+    origin code entry space move write saved call spills read (by rw [free]; exact state)
+    fits (Nat.zero_le _) (done.write writerCode move.move.handler move.image)
 
 end
 

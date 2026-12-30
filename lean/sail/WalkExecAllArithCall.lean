@@ -30,12 +30,12 @@ def ArithReady (e : Main) (k : Scope) (pos : Nat) (rest : Bytes)
       work calls (k.reader e.activation e.dir pos rest) e.activation.stack ∧
     PolicyOp.Frame e.domain t u (e.start+357) m ∧
     PolicyOp.VerifyMachine e.domain t m work ∧ u 8 = t 10 ∧ u 9 = t 13 ∧ u 18 = t 12 ∧
-    u 20 = x.toNat ∧ u 10 = y.toNat ∧ Link.AtPC e.text e.domain s fuel (policy+819) u m
+    u 20 = x.toNat ∧ u 10 = y.toNat ∧ Link.AtPC e.text e.domain s fuel (policy+846) u m
 
 theorem Paid.arithRead {site : BatchId.Site} {take reader : Nat}
     (paid : Paid e (invariant e (Cells e lengths storage)) k pos b (kind::l::r::rest)
       st s a z work calls cursor w)
-    (origin : e.addr = 0x197b0)
+    (origin : e.addr = 0x19800)
     (code : ControlCode e.text e.bytes e.addr e.site e.start site policy take reader)
     (dispatch : MoveCode e.text e.start byte policy)
     (linked : PolicyOp.Arith.InputCode e.text e.bytes e.addr policy byte source)
@@ -47,7 +47,7 @@ theorem Paid.arithRead {site : BatchId.Site} {take reader : Nat}
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ e.workspace)
     (endPtr : e.workspace+(3080+15*e.width) < 2^64)
-    (rom : 0x19b04 ≤ 0x197b0+e.bytes.length)
+    (rom : 0x19b54 ≤ 0x19800+e.bytes.length)
     (family : b.toNat / 16 = 11) (simple : PolicyOp.Arith.Simple kind) :
     match number st k.ids.head? l, number st k.ids.head? r with
     | some x, some y => ArithReady e k (pos+1+3) rest s w z (Batch.unitCost work)

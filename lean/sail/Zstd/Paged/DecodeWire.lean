@@ -73,7 +73,7 @@ theorem wirePacket (link : v 1 = address pc) (ctx : Context domain mode v w)
     (exec : RunsCompressed domain v w (output mode v w p) (dataPtr v p) (pack p.payload)
       aux (seedBytes v m) a)
     (loop : Loop w t (dataPtr v p) p.payload.length (blocks (v 14)))
-    (hit : Link.AtPC text domain s fuel (6983+64) t (startRAM v w a body)) :
+    (hit : Link.AtPC text domain s fuel (7004+64) t (startRAM v w a body)) :
     let o := output mode v w p
     ThroughPages domain o.visit o.arg
       (WireReturn domain mode v m pc o (Zstd.payload Zstd.wire p)) s := by

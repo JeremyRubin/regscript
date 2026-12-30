@@ -67,7 +67,7 @@ theorem BaseHandler.loadCompact
     rename_i funded
     rw [if_neg (by omega)] at result
     obtain ⟨_, r, out, frame, pointer, bytes, written, next⟩ := result
-    obtain ⟨_, v, call, regs, entered⟩ := PolicyOp.Load32.write store handler.move.move.handler
+    obtain ⟨_, v, call, regs, entered⟩ := PolicyOp.Load32.write false store handler.move.move.handler
       handler.move.image next frame.toFrame frame.machine frame.dest pointer bytes
     obtain ⟨size, suffix, _⟩ := loadCompactSpan parsed
     have len := view.remaining

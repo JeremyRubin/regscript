@@ -12,8 +12,8 @@ structure Code (text : List Nat) (policy compact take : Nat) : Prop where
   common : Const.Code (loadLinked text 0) policy compact take
   length : Link.Leaf text compact rsCompactBytes
   span : Link.Leaf text take rsTakeBytes
-  select : ∀ op w, runSegment (loadLinked text 0) op 1 (policy+171) w =
-    .tail (address (policy+172)) (put w 19 (op.plus (w 8) 40))
+  select : ∀ op w, runSegment (loadLinked text 0) op 1 (policy+156) w =
+    .tail (address (policy+157)) (put w 19 (op.plus (w 8) 40))
 
 /-- s3 names the selected reader. Changing the caller's volatile
     reader argument does not change any saved policy register. -/

@@ -89,11 +89,6 @@ private theorem selected_size (ord : Option Nat) (sel : UInt8) :
   rw [read,Option.map_some] at same
   exact source_value_size _ same.symm
 
-private def byteDebit {a b : Nat} (ha : a ≤ 520) (hb : b ≤ 520) :
-    Action ctx (ReleaseMachine.debit (ByteValues.cost (a+b))) := by
-  rw [← (PolicyWork.byte_price .word64 ha hb).2.1]
-  exact debit _
-
 def bytesOp (ords : List Nat) (dst : Nat) (kind : CPolicyBytes.Kind) :
     Action ctx (ReleaseMachine.bytesOp true ords dst kind) := by
   unfold ReleaseMachine.bytesOp
@@ -102,11 +97,11 @@ def bytesOp (ords : List Nat) (dst : Nat) (kind : CPolicyBytes.Kind) :
   · simp only [binary,decide_true,↓reduceIte]
     apply withPair ords.head?
     intro a b ha hb
-    exact bindAction (byteDebit ha hb) fun _ => write _ _
+    exact write _ _
   · simp only [binary,decide_false,Bool.false_eq_true,↓reduceIte]
     apply withOperand
     intro a ha
-    exact bindAction (byteDebit ha (Nat.zero_le 520)) fun _ => write _ _
+    exact write _ _
 
 private def writeBool (ord : Option Nat) (dst : Nat) (v : Bool) :
     Action ctx (ReleaseMachine.write dst (ReleaseWords.predicate v)) where
@@ -189,15 +184,12 @@ def policyArm (host : Host) (ords : List Nat) (op : UInt8) (dst : Nat) (a : Rele
   case binaryTruth =>
     apply withPair ords.head?
     intro a b ha hb
-    rw [← PolicyInline.binary_fee .word64 ha hb]
-    apply bindAction (debit _); intro _
     exact evaluated (k := fun v => ReleaseMachine.write dst (ReleaseWords.predicate v))
       (PolicyInline.combine op a b) (PolicyInline.combine_eq op a b) (writeBool ords.head? dst)
   case unaryTruth =>
     apply withOperand
     intro a ha
-    rw [← PolicyInline.unary_fee .word64 ha]
-    exact bindAction (debit _) fun _ => test ords.head? op dst a
+    exact test ords.head? op dst a
   case move => exact move ords.head? dst
   case schnorr => exact schnorr host ords dst
   case loadCurve => exact curve host

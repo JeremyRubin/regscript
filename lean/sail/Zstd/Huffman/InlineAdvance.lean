@@ -15,12 +15,12 @@ variable {domain : Nat → Prop} {u v r w : Registers} {m a : RAM} {s : Cpu}
   {work log base next : Nat} {lookup : Nat → Option Zstd.Code}
   {input old output : ByteArray}
 
-private theorem checkEnd (hit : Link.AtPC Verifier.text domain s fuel (7227+1345) u m)
+private theorem checkEnd (hit : Link.AtPC Verifier.text domain s fuel (7248+1345) u m)
     (cur : Cursor domain m (u 2+96) idx total segment 0 left)
     (src : u 13 = u 2+96+16 * idx+16) :
     Link.AtPC Verifier.text domain s (fuel+2)
-      (if left ≠ 0 then 7227+502 else 7227+1347) (put u 13 left) m := by
-  have code : AdvanceCode (loadLinked Verifier.text 0) 7227 := zstd_inline_advance
+      (if left ≠ 0 then 7248+502 else 7248+1347) (put u 13 left) m := by
+  have code : AdvanceCode (loadLinked Verifier.text 0) 7248 := zstd_inline_advance
   have := cur.valid
   have := cur.small
   have := cur.fits
@@ -31,14 +31,14 @@ private theorem checkEnd (hit : Link.AtPC Verifier.text domain s fuel (7227+1345
   rw [show rv.signed 32 left = left from if_pos (by omega)]
   split <;> exact Link.Reaches.tail _ _ _ _
 
-private theorem boundary (hit : Link.AtPC Verifier.text domain s fuel (7227+1344) u m)
+private theorem boundary (hit : Link.AtPC Verifier.text domain s fuel (7248+1344) u m)
     (cur : Cursor domain m (u 2+96) idx total segment available left)
     (src : u 13 = u 2+96+16 * idx+16) (avail : u 14 = available) :
     if available = 0 ∧ left ≠ 0 then
-      ∃ k v, SelectKept u v ∧ Link.AtPC Verifier.text domain s k (7227+502) v m
+      ∃ k v, SelectKept u v ∧ Link.AtPC Verifier.text domain s k (7248+502) v m
     else
       ∃ k v, SelectKept u v ∧ v 14 = (if available = 0 then min segment total else available) ∧
-        Link.AtPC Verifier.text domain s k (7227+1249) v
+        Link.AtPC Verifier.text domain s k (7248+1249) v
           (advanceRAM m (u 2+96) idx total segment available) := by
   have branch := zstd_inline_advance.someLeft rv u
   rw [avail] at branch
@@ -66,10 +66,10 @@ private theorem boundary (hit : Link.AtPC Verifier.text domain s fuel (7227+1344
   exact ⟨_,u,fun _ _ => rfl,avail,hit.then_tail verifier_image (by decide) branch⟩
 
 private theorem reloadAvailable
-    (hit : Link.AtPC Verifier.text domain s fuel (7227+1343) u m)
+    (hit : Link.AtPC Verifier.text domain s fuel (7248+1343) u m)
     (cur : Cursor domain m (u 2+96) idx total segment available left) :
-    Link.AtPC Verifier.text domain s (fuel+1) (7227+1344) (put u 14 available) m := by
-  have code : AdvanceCode (loadLinked Verifier.text 0) 7227 := zstd_inline_advance
+    Link.AtPC Verifier.text domain s (fuel+1) (7248+1344) (put u 14 available) m := by
+  have code : AdvanceCode (loadLinked Verifier.text 0) 7248 := zstd_inline_advance
   have := cur.symbols
   have := cur.bound
   have := cur.fits
@@ -79,16 +79,16 @@ private theorem reloadAvailable
   rw [show rv.signed 32 available = available from if_pos (by omega)]
   exact Link.Reaches.tail _ _ _ _
 
-theorem advance (hit : Link.AtPC Verifier.text domain s fuel (7227+1343) u m)
+theorem advance (hit : Link.AtPC Verifier.text domain s fuel (7248+1343) u m)
     (cur : Cursor domain m (u 2+96) idx total segment available left)
     (src : u 13 = u 2+96+16 * idx+16) (slot : Mapped domain 8 (u 2+24))
     (count : u 12 ≤ u 10) (small : u 10 < 2^31) :
     if available = 0 ∧ left ≠ 0 then
-      ∃ k v, Block.IterHeld u v ∧ Link.AtPC Verifier.text domain s k (7227+502) v m
+      ∃ k v, Block.IterHeld u v ∧ Link.AtPC Verifier.text domain s k (7248+502) v m
     else
       ∃ k v, Block.IterHeld u v ∧ v 11 = u 11 ∧ v 10 = u 10-u 12 ∧
         v 12 = readLE m 8 (u 2+24) ∧ v 15 = nextAvailable total segment available ∧
-        Link.AtPC Verifier.text domain s k (if u 10 = u 12 then 7227+1368 else 7227+1253) v
+        Link.AtPC Verifier.text domain s k (if u 10 = u 12 then 7248+1368 else 7248+1253) v
           (advanceRAM m (u 2+96) idx total segment available) := by
   have path := reloadAvailable hit cur
   have stable : SelectKept u (put u 14 available) := by

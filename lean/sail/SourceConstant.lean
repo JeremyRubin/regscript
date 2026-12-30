@@ -17,18 +17,18 @@ variable {domain : Nat → Prop} {v w t u : Registers} {s : Cpu} {m a : RAM}
 variable {flag : Nat}
 
 private theorem index (selector : w 11 = sel.toNat) :
-    rv.plus (tableRegs rv w 10) 0 = 0x19b04+2*(sel.toNat%16) := by
+    rv.plus (tableRegs rv w 10) 0 = 0x19b54+2*(sel.toNat%16) := by
   have formula (op : Alu) : tableRegs op w 10 =
-      op.plus (op.plus 0x1a000 (2^64-1276)) (op.left (op.mask (w 11) 15) 1) := rfl
+      op.plus (op.plus 0x1a000 (2^64-1196)) (op.left (op.mask (w 11) 15) 1) := rfl
   rw [formula, selector]
   exact (show ∀ i : Fin 256,
-    rv.plus (rv.plus 0x19b04 (rv.left (rv.mask i.val 15) 1)) 0 =
-      0x19b04+2*(i.val%16) by decide +kernel) sel.toFin
+    rv.plus (rv.plus 0x19b54 (rv.left (rv.mask i.val 15) 1)) 0 =
+      0x19b54+2*(i.val%16) by decide +kernel) sel.toFin
 
 theorem Code.zeroSpan (code : Code (loadLinked text 0) source) (image : Link.Image text)
     (hit : Selected text domain s v m sel (source+36)) (abi : Args v pc sel)
     (data : Tables domain m) :
-    Back text domain s v pc 1 (output v 0x19a04 (RestrictedC.zeroLength sel.toNat) m) := by
+    Back text domain s v pc 1 (output v 0x19a54 (RestrictedC.zeroLength sel.toNat) m) := by
   obtain ⟨fuel, w, f, entry⟩ := hit
   let t := put (tableRegs rv w) 10 (RestrictedC.zeroLength sel.toNat)
   have result : Link.AtPC text domain s (fuel+6) (source+42) t m := by
@@ -38,7 +38,7 @@ theorem Code.zeroSpan (code : Code (loadLinked text 0) source) (image : Link.Ima
     rw [index f.selector]
     obtain ⟨ok, len⟩ := data.length sel
     exact Link.Reaches.load ok len (Link.Reaches.tail _ _ _ _)
-  let u := put (put t 11 0x1a000) 11 0x19a04
+  let u := put (put t 11 0x1a000) 11 0x19a54
   have saved : Preserved v u := by
     unfold u t tableRegs
     iterate 8 refine Preserved.trans ?_ (.put_reg _ _ _ rfl)
@@ -46,7 +46,7 @@ theorem Code.zeroSpan (code : Code (loadLinked text 0) source) (image : Link.Ima
   have := abi.room
   refine ⟨fuel+6+2+4, put u 10 1, saved.trans (.put_reg _ _ _ rfl), rfl, ?_⟩
   apply (result.then_tail image (by decide) (code.zeroPtr t)).then_segment image (by decide)
-  rw [code.zeroWrite, abi.target saved, dispatch_zero, show put (put t 11 0x1a000) 11 0x19a04 13 = v 12 from f.dest,
+  rw [code.zeroWrite, abi.target saved, dispatch_zero, show put (put t 11 0x1a000) 11 0x19a54 13 = v 12 from f.dest,
     show rv.plus (v 12) 0 = v 12 from Nat.mod_eq_of_lt (by omega),
     show rv.plus (v 12) 8 = v 12+8 from Nat.mod_eq_of_lt (by omega)]
   exact Link.Reaches.store rfl (Link.Reaches.store rfl (Link.Reaches.tail _ _ _ _))

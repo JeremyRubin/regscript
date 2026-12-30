@@ -28,7 +28,7 @@ def DirectCopied (domain : Nat → Prop) (v : Registers) (m : RAM) (n : Nat)
     Block.LiteralSpan domain r z (v 13) 0 cmd.literals (literalSource v f) tag ∧
     Block.CopyMatch.Held r b ∧ b 10 = u 13 ∧ b 11 = cmd.literals+cmd.length ∧
     OutputCommand v (matchRAM v r z f tag cmd) data tag cmd ∧
-    Link.AtPC text domain s k (7227+952) b (matchRAM v r z f tag cmd)
+    Link.AtPC text domain s k (7248+952) b (matchRAM v r z f tag cmd)
 
 theorem DirectMatch.copy (res : DirectMatch domain v m n q cmd f tag data s) :
     Link.ThroughMemory text domain (DirectCopied domain v m n q cmd f tag data) s := by

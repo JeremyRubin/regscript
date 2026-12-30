@@ -39,13 +39,13 @@ theorem size (ws : List Nat) (pc : Nat) :
     exact congrArg Nat.succ (ih (pc+1))
 
 set_option maxRecDepth 8192 in
-theorem word_count : words.length = 9707 := by
+theorem word_count : words.length = 9728 := by
   rw [words, List.length_flatten]
   decide +kernel
 
-theorem code_length : code.length = 9707 := (size words 0).trans word_count
+theorem code_length : code.length = 9728 := (size words 0).trans word_count
 
-theorem layout : rs_verify = origin ∧ dataAddress = address code.length + 4 ∧
+theorem layout : rs_verify = origin ∧ dataAddress = address code.length ∧
     dataAddress + rodata.length ≤ memcpy ∧ free < 2^64 := by
   rw [code_length]
   decide +kernel

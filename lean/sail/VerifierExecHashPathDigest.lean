@@ -8,7 +8,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 12000000 in
-theorem hash_path_digest : HashOp.PathDigestCode code 6126 := by
+theorem hash_path_digest : HashOp.PathDigestCode code 6147 := by
   refine ⟨⟨fun _ _ => rfl, ?_, fun _ => rfl, fun _ _ => rfl, by decide +kernel⟩,
     ⟨fun _ _ => rfl, ?_, fun _ => rfl, fun _ _ => rfl, by decide +kernel⟩⟩
   all_goals as_aux_lemma => exact fun _ _ => rfl

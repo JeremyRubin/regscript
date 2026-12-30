@@ -19,7 +19,7 @@ def Returned (text : List Nat) (domain : Nat → Prop) (v : Registers)
 def EntryResult (text : List Nat) (domain : Nat → Prop) (mode : Mode) (v : Registers)
     (m : RAM) (pc : Nat) (s : Cpu) :=
   (¬mode.Admit v ∧ Returned text domain v pc 0 (mode.saved v m) s) ∨
-  ∃ k w a, Call domain mode v m w a ∧ Link.AtPC text domain s k 6983 w a
+  ∃ k w a, Call domain mode v m w a ∧ Link.AtPC text domain s k 7004 w a
 
 theorem Entry.pop (h : Entry domain mode v)
     (code : Link.Epilogue (loadLinked text 0) mode.ret mode.size mode.slots)

@@ -4,10 +4,11 @@ import ExecPolicyPairEqual
 import ExecPolicyPairBool
 import ExecPolicyPairShort
 import Link.Memory
+import ExecSegmentChargeMath
 
-/-! Once both reads succeed the length bounds determine the exact
-  fee. Only EQUAL with two nonempty operands of equal length calls
-  memcmp before reaching the Boolean writer. -/
+/-! After both reads, BOOLAND and BOOLOR preserve the receipt.
+  EQUAL charges for the longer operand and calls memcmp only for
+  nonempty operands of equal length. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
@@ -65,18 +66,10 @@ theorem pairResult
     rw [tag]
     rcases pair with rfl | rfl | rfl <;> decide
   rw [offset] at hit
-  have result := logic.charge layout image hit active data left right (by omega)
-  simp only [pairCost, pairBit, eq, ↓reduceIte]
-  split
-  · rename_i short
-    rw [if_pos short] at result
-    exact result
-  rename_i funded
-  rw [if_neg funded] at result
-  obtain ⟨u, ready, next⟩ := result
-  have out := scan.run unary image next ready.toActive ready.first ready.second
-    ready.leftSize ready.rightSize ready.ptr
+  obtain ⟨u, ready, ptr, size, next⟩ := logic.start image hit active left
+  have out := scan.run unary image next ready left right ptr size
   simp only [andOp] at out
+  simp only [pairCost, pairBit, eq, ↓reduceIte, Nat.not_lt_zero, SegmentOp.freeReceipt data]
   exact .done out
 
 end

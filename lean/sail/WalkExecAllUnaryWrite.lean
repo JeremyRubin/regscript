@@ -29,7 +29,7 @@ theorem unaryWrite
       e.addr e.bytes work calls (k.reader e.activation e.dir pos rest) e.activation.stack)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
-    (origin : e.addr = 0x197b0)
+    (origin : e.addr = 0x19800)
     (control : ControlCode e.text e.bytes e.addr e.site e.start l policy take reader)
     (unary : PolicyOp.Unary.Code (loadLinked e.text 0) policy putBool)
     (code : PolicyOp.PutBool.Code (loadLinked e.text 0) putBool writer) :

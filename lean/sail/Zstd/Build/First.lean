@@ -52,8 +52,8 @@ theorem llInput.byte (w : Registers) (m : RAM) (i : Nat) (inside : i < (llInput 
   rw [Zstd.byteAt,getElem?_pos _ i inside]
   simp [llInput,ByteArray.getElem_eq_getElem_data]
 
-theorem FirstTable.readerSetup (call : FirstTable w m t 7227) (h : Input domain w)
-    (args : Table.ReaderCall t u) (hit : Link.AtPC text domain s fuel 9405 u (tableRAM w m))
+theorem FirstTable.readerSetup (call : FirstTable w m t 7248) (h : Input domain w)
+    (args : Table.ReaderCall t u) (hit : Link.AtPC text domain s fuel 9426 u (tableRAM w m))
     (present : modeIndex w m < w 12) (space : FirstStorage domain w m) :
     FirstReader domain w m u := by
   have base : u 2 = sp w := (args.kept 2 rfl).trans call.stack
@@ -110,7 +110,7 @@ def FirstReturn (domain : Nat → Prop) (w t : Registers) (m : RAM) (pc : Nat)
       readLE b 8 (sp w+192) = symbolPtr w m ∧ readLE b 8 (sp w+200) = symbolLeft w m ∧
       (∀ i, sp w ≤ i → (i < w 10+12 ∨ w 10+16 ≤ i) → b i = tableRAM w m i)
   | some (table,rest) => ∃ n v b left, Preserved t v ∧ v 10 = 1 ∧
-      Link.AtPC text domain back n (7227+166) v b ∧
+      Link.AtPC text domain back n (7248+166) v b ∧
       Build.TableAt (readLE m 8 (w 10)) b table ∧ readLE b 4 (w 10+12) = table.log ∧
       left < symbolLeft w m ∧ readLE b 8 (sp w+192) = w 11+w 12-left ∧
       readLE b 8 (sp w+200) = left ∧
@@ -135,10 +135,10 @@ theorem FirstKept.ofCaller (h : Input domain w) (space : FirstStorage domain w m
   exact read_same _ _ (fun i lo hi => orig i (by omega) (by omega) (by omega))
 
 theorem FirstTable.readerReturn {decoded : Option (Zstd.Table × ByteArray)}
-    (call : FirstTable w m t 7227) (h : Input domain w) (link : w 1 = address pc)
+    (call : FirstTable w m t 7248) (h : Input domain w) (link : w 1 = address pc)
     (args : Table.ReaderCall t u) (present : modeIndex w m < w 12)
     (space : FirstStorage domain w m)
-    (back : Fse.ReaderReturn domain u (tableRAM w m) (7227+165) (llInput w m) decoded s) :
+    (back : Fse.ReaderReturn domain u (tableRAM w m) (7248+165) (llInput w m) decoded s) :
     FirstReturn domain w t m pc decoded s := by
   have base : u 2 = sp w := (args.kept 2 rfl).trans call.stack
   have out : u 12 = w 10+12 := by rw [args.log,Table.logAddress,call.state,call.ll]

@@ -37,9 +37,9 @@ theorem PolicyRead.range (same : PolicyRead v a m) : RangeWrites v a m :=
   fun k scratch cursor _ _ => same k (by omega) (by omega)
 
 theorem ExecutionState.operandInputs {depth : Nat}
-    (state : ExecutionState domain v m (caller 11) program count 0x197b0 bytes work calls cur fs)
+    (state : ExecutionState domain v m (caller 11) program count 0x19800 bytes work calls cur fs)
     (entry : DequeCaller domain v caller pc) (data : SourceOp.Data bytes)
-    (rom : 0x197b0+bytes.length ≤ v 2-depth ∨ v 2+22576 ≤ 0x197b0)
+    (rom : 0x19800+bytes.length ≤ v 2-depth ∨ v 2+22576 ≤ 0x19800)
     (writes : PolicyRead v a m) (machine : t 10 = v 10)
     (scratch : v 2-depth ≤ t 12 ∧ t 12+16 ≤ v 2) (deep : 752 ≤ depth := by decide) :
     SourceOp.Inputs domain t a (currentOrdinal v m) := by

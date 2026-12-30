@@ -49,7 +49,7 @@ theorem ProductReady.compute {start : Nat}
     (ready : ProductReady e k start (l::r::ProductOp.inputs kind c d rest) s w a
       (bodyCost (Batch.unitCost work) (ProductOp.fee kind)) (calls+1) product b kind high)
     (paid : Paid e (invariant e (Cells e lengths storage)) k pos b bs st s a z work calls cursor w)
-    (origin : e.addr = 0x197b0)
+    (origin : e.addr = 0x19800)
     (control : ControlCode e.text e.bytes e.addr e.site e.start site policy take reader)
     (packed : PackedCode e.text e.start byte policy slice product bank)
     (linked : ProductLinks e.text product byte source writer)

@@ -11,7 +11,7 @@ open Verifier ZstdOp.Block.Streams
 set_option maxRecDepth 65536
 set_option maxHeartbeats 9000000
 
-theorem zstd_streams_part (p : Part) : PartCode code 7227 p := by
+theorem zstd_streams_part (p : Part) : PartCode code 7248 p := by
   cases p with
   | first => exact ⟨fun _ _ => rfl,fun _ _ => rfl,zstd_streams_marker_first⟩
   | second => exact ⟨fun _ _ => rfl,fun _ _ => rfl,zstd_streams_marker_second⟩

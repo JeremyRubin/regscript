@@ -19,7 +19,7 @@ variable {o : Output} {s : Cpu} {w t v : Registers} {k pc pos len dist : Nat}
   {initial z : RAM} {old made : Zstd.Bytes}
 
 theorem Request.raw (h : Request domain o w m initial work lo hi (.plain tag src data) old pc)
-    (hit : Link.AtPC text domain s k 8713 w m) :
+    (hit : Link.AtPC text domain s k 8734 w m) :
     ThroughPages domain o.visit o.arg
       (Returned domain o w m initial work lo hi (.plain tag src data) old pc) s := by
   have raw : Pending.Plain (w 2) lo hi tag src m data := h.stored

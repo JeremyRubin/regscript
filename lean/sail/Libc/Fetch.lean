@@ -25,7 +25,7 @@ private theorem bytes_length (ws : List Nat) :
     omega
 
 private theorem aligned : (Verifier.text ++ gap).length = 4*49152 := by
-  have len : Verifier.text.length = 4*9707 := by
+  have len : Verifier.text.length = 4*9728 := by
     rw [Verifier.text, bytes_length, Verifier.word_count]
   have fit := Verifier.layout.2.2.1
   simp only [gap, List.length_append, List.length_replicate, len]

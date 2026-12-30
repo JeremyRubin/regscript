@@ -52,7 +52,7 @@ theorem StreamOp.finish
   rw [op.machine] at advance
   have ready := charged.consume entry handler.space handler.arena handler.origin (n := n) ok
     (fun i area pos => stores i (by omega) (by rw [op.machine]; exact pos)) advance
-  have abi : WriteCall e s u z writer (policy+694) (b.toNat%16) ptr xs :=
+  have abi : WriteCall e s u z writer (policy+751) (b.toNat%16) ptr xs :=
     ⟨regs, arg.link, arg.machine.trans op.machine, arg.dest.trans op.dst,
       arg.ptr, arg.len, arg.value, _, hit⟩
   apply WriteOutcome.finish (write ready abi (by omega) source fits) handler.control entry

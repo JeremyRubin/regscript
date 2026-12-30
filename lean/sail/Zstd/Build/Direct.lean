@@ -16,12 +16,12 @@ set_option maxHeartbeats 1500000
 
 structure DirectFirst (domain : Nat → Prop) (v : Registers) (m : RAM)
     (w u t : Registers) (a : RAM) : Prop where
-  args : Arguments v w 6945
+  args : Arguments v w 6966
   frame : ReturnFrame v w m (frameRAM v a)
-  call : BlockCall v w u a 6983
+  call : BlockCall v w u a 7004
   input : Block.Input domain u
   layout : Block.FirstLayout domain u (frameRAM v a)
-  first : Block.FirstTable u (frameRAM v a) t 7227
+  first : Block.FirstTable u (frameRAM v a) t 7248
   endPtr : u 11 + u 12 = v 11 + v 12
   present : Block.modeIndex u (frameRAM v a) < u 12
   dst : readLE (frameRAM v a) 8 (stack v+8) = v 13
@@ -34,7 +34,7 @@ structure DirectFirst (domain : Nat → Prop) (v : Registers) (m : RAM)
 variable {domain : Nat → Prop} {s : Cpu} {v w u t : Registers} {m a : RAM}
   {pc n tag : Nat} {f : RunForm} {head mode : Byte} {tail data : List Byte}
 
-theorem zstdToFirst (entry : Ready s v (ptr 6945)) (ram : Covers s m domain)
+theorem zstdToFirst (entry : Ready s v (ptr 6966)) (ram : Covers s m domain)
     (h : LiteralEntry domain v m (f.header tag n ++ (data ++ head::tail)))
     (space : DirectStorage domain v m) (plain : tag ≤ 1) (fits : n < f.capacity)
     (payload : data.length = if tag = 0 then n else 1) (many : head.toNat ≠ 0)
@@ -48,7 +48,7 @@ theorem zstdToFirst (entry : Ready s v (ptr 6945)) (ram : Covers s m domain)
         v 11 ≤ u 11 ∧ u 12 ≤ v 14 ∧
         Block.literalCount u (frameRAM v a) = n ∧
         Block.sequenceCount u (frameRAM v a) = Block.directCount head tail ∧
-        Link.AtPC text domain back 240 9091 t (Block.tableRAM u (frameRAM v a))) s := by
+        Link.AtPC text domain back 240 9112 t (Block.tableRAM u (frameRAM v a))) s := by
   let body := f.header tag n ++ (data ++ head::tail)
   have prefixEq : prefixResult (v 11) (sizeField (v 14) ++ body) = v 14 := by
     have := h.space
@@ -118,7 +118,7 @@ def DirectFseResult (domain : Nat → Prop) (v : Registers) (m : RAM) (pc : Nat)
   | none => DirectFailure domain v pc back
   | some (table,rest) => ∃ w u t a k r z,
       DirectFirst domain v m w u t a ∧ Preserved t r ∧ r 10 = 1 ∧
-      Link.AtPC text domain back k (7227+166) r z ∧
+      Link.AtPC text domain back k (7248+166) r z ∧
       Build.TableAt (v 10) z table ∧ readLE z 4 (inner v+108) = table.log ∧
       readLE z 8 (Block.sp u+192) = v 11+v 12-rest.size ∧
       readLE z 8 (Block.sp u+200) = rest.size ∧

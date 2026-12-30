@@ -1834,8 +1834,8 @@ length `L` of those segments.
 | `LOAD32` | 1 |
 | `LOADCOMPACT`, `PACKCOMPACT` | `U(CompactSize encoding bytes)` |
 | `UNPACK`, `PACK` | `U(max(input bytes, output bytes))` |
-| `NOT`, `VERIFY`, `BOOLAND`, `BOOLOR` | `U(sum of operand byte lengths)` |
-| `XOR`, `AND`, `OR`, `INVERT`, `BYTEREV` | `U(sum of operand byte lengths)`, charged before producing the result |
+| `NOT`, `VERIFY`, `BOOLAND`, `BOOLOR` | Zero |
+| `XOR`, `AND`, `OR`, `INVERT`, `BYTEREV` | Zero |
 | `MUL` | 1 for the full product, including both writes |
 | `MULADD` | 2 for the product, both additions and both writes |
 | `LOADCURVE` | Zero for an ID. For an explicit descriptor of width `w`, `U(1 + 6w) + 4 × U(w)²`. |

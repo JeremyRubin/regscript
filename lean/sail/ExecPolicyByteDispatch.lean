@@ -1,8 +1,7 @@
-import ExecPolicyByteChargePrice
+import ExecPolicyByteDispatchCode
 
-/-! A funded byte operation selects the output width before branching
-  to BYTEREV, INVERT or the binary loop. The receipt stores leave both
-  borrowed input spans unchanged. -/
+/-! Select the output width and branch to BYTEREV, INVERT or the
+  binary loop, leaving the machine receipt and input spans intact. -/
 namespace RegScript.RV64.SailProof.PolicyOp.ByteOp
 
 noncomputable section
@@ -10,18 +9,18 @@ noncomputable section
 set_option maxRecDepth 8192
 set_option maxHeartbeats 400000
 
-open Verifier WalkBatch CSource.Charge
+open Verifier
 
 variable {domain : Nat → Prop} {v w : Registers} {s : Cpu} {m : RAM}
-  {text : List Nat} {pc policy fuel i j : Nat} {work : Work} {xs ys : Bytes}
+  {text : List Nat} {pc policy fuel i j : Nat} {xs ys : Bytes}
 
-private theorem ChargeCode.width (code : ChargeCode (loadLinked text 0) policy)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+282) w m)
+private theorem DispatchCode.width (code : DispatchCode (loadLinked text 0) policy)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+258) w m)
     (active : Active domain v w pc m)
     (first : Pair.Span domain v m 576 i xs) (second : Pair.Span domain v m 560 j ys)
     (leftSafe : Safe v i xs) (rightSafe : Safe v j ys)
     (right : w 10 = ys.length) (left : w 11 = xs.length) (limit : max xs.length ys.length ≤ 520) :
-    ∃ n u, Ready domain v u pc m i j xs ys ∧ Link.AtPC text domain s n (policy+285) u m := by
+    ∃ n u, Ready domain v u pc m i j xs ys ∧ Link.AtPC text domain s n (policy+261) u m := by
   have select := code.sizes rv w
   dsimp only at select
   rw [right, left, show rv.plus xs.length 0 = xs.length from Nat.mod_eq_of_lt (by omega)] at select
@@ -47,11 +46,11 @@ private theorem Ready.tag (ready : Ready domain v w pc m i j xs ys) (kind : Nat)
     ready.first, ready.second, ready.leftSafe, ready.rightSafe,
     ready.rightSize, ready.leftSize, ready.size, ready.bound⟩
 
-private theorem ChargeCode.dispatch (code : ChargeCode (loadLinked text 0) policy)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+285) w m)
+private theorem DispatchCode.dispatch (code : DispatchCode (loadLinked text 0) policy)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+261) w m)
     (ready : Ready domain v w pc m i j xs ys) :
     ∃ n u, Ready domain v u pc m i j xs ys ∧ Link.AtPC text domain s n
-      (if v 12 = 41 then policy+570 else if v 12 = 40 then policy+289 else policy+582) u m := by
+      (if v 12 = 41 then policy+471 else if v 12 = 40 then policy+265 else policy+483) u m := by
   have rev := code.reverse rv w
   dsimp only at rev
   rw [ready.kind, show put w 12 (rv.plus 0 41) 12 = 41 from rfl] at rev
@@ -73,43 +72,26 @@ private theorem ChargeCode.dispatch (code : ChargeCode (loadLinked text 0) polic
   rw [if_neg kind] at inv
   exact ⟨_, _, (ready.tag _).tag _, next.then_tail image (by decide) inv⟩
 
-theorem ChargeCode.run (code : ChargeCode (loadLinked text 0) policy)
-    (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+271) w m)
-    (active : Active domain v w pc m) (data : VerifyMachine domain v m work)
+theorem DispatchCode.run (code : DispatchCode (loadLinked text 0) policy)
+    (image : Link.Image text)
+    (hit : Link.AtPC text domain s fuel (policy+257) w m)
+    (active : Active domain v w pc m)
     (first : Pair.Span domain v m 576 i xs) (second : Pair.Span domain v m 560 j ys)
     (leftSafe : Safe v i xs) (rightSafe : Safe v j ys)
     (right : w 10 = ys.length) (limit : max xs.length ys.length ≤ 520) :
-    if work.remaining.toNat < VM.units (xs.length+ys.length) then Answer text domain s v pc m false
-    else
-      let a := receipt v m (bodyCost work (VM.units (xs.length+ys.length)))
-      ∃ n u, Ready domain v u pc a i j xs ys ∧ Link.AtPC text domain s n
-        (if v 12 = 41 then policy+570 else if v 12 = 40 then policy+289 else policy+582) u a := by
-  have check := code.balance image hit active data first.size right limit
-  let r := priced rv w xs.length work.remaining.toNat
-  have held : Active domain v r pc m := by
-    apply active.keep _ (fun _ _ _ => rfl)
-    unfold r priced
-    iterate 4 refine Preserved.trans ?_ (.put_reg _ _ _ rfl)
-    exact .put_reg _ _ _ rfl
-  split
-  · rename_i short
-    rw [if_pos short] at check
-    exact held.toFrame.abort layout image check
-  rename_i enough
-  rw [if_neg enough] at check
-  have step := code.pay image check held data rfl (priced.price right limit) limit
-    (Nat.le_of_not_lt enough)
-  let next := bodyCost work (VM.units (xs.length+ys.length))
-  have := data.above
-  have live : Active domain v (paid rv r work.spent.toNat) pc (receipt v m next) := by
-    apply held.keep _ (fun k lo hi => receipt_outside _ _ _ _ (by omega))
-    unfold paid
-    iterate 2 refine Preserved.trans ?_ (.put_reg _ _ _ rfl)
-    exact .put_reg _ _ _ rfl
-  obtain ⟨_, _, ready, branch⟩ := code.width image step live
-    (first.paid active.stack.top data.above (by decide) next)
-    (second.paid active.stack.top data.above (by decide) next) leftSafe rightSafe right rfl limit
+    ∃ n u, Ready domain v u pc m i j xs ys ∧ Link.AtPC text domain s n
+      (if v 12 = 41 then policy+471 else if v 12 = 40 then policy+265 else policy+483) u m := by
+  have step : Link.AtPC text domain s (fuel+1) (policy+258) (put w 11 xs.length) m := by
+    have := active.stack.top
+    have := active.stack.fits 2
+    apply hit.then_segment image (by decide)
+    rw [code.left, active.sp,
+      show rv.plus (base v) 584 = base v+584 from Nat.mod_eq_of_lt (by omega)]
+    exact Link.Reaches.load (fun k lo hi => active.stack.mapped k (by omega) (by omega))
+      first.size (.tail _ _ _ _)
+  obtain ⟨_, _, ready, branch⟩ := code.width image step
+    (active.keep (.put_reg _ _ _ rfl) (fun _ _ _ => rfl))
+    first second leftSafe rightSafe right rfl limit
   exact code.dispatch image branch ready
 
 end

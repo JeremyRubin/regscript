@@ -9,7 +9,7 @@ noncomputable section
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem pairCode : PairCode code 9182 := by
+theorem pairCode : PairCode code 9203 := by
   exact ⟨fun _ _ => rfl,fun _ _ => rfl,fun _ _ => rfl,fun _ _ => rfl,
     fun _ _ => rfl,fun _ _ => rfl,pairStart,fun l => by cases l <;> exact rfl,
     pairNext,fun _ _ => rfl,rfl⟩

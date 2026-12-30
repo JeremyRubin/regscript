@@ -20,7 +20,7 @@ variable {domain : Nat → Prop} {s : Cpu} {u w : Registers} {m a : RAM}
   {work fuel off x y step : Nat} {q : SequenceStart}
 
 theorem zstdTransitionWindow
-    (hit : Link.AtPC text domain s fuel (if w 7 < 58 then 7227+1100 else 7227+1072) w a)
+    (hit : Link.AtPC text domain s fuel (if w 7 < 58 then 7248+1100 else 7248+1072) w a)
     (total : w 7 = off+x+y+step) (pos : w 1 = q.left-(off+x+y))
     (word : w 28 = window q.input q.left (off+x)) (shift : w 6 = y)
     (limit : w 19 = 63) (stack : w 2 = sp u) (region : Region domain u m work)
@@ -30,7 +30,7 @@ theorem zstdTransitionWindow
     ∃ n r left used, r 6 = window q.input left used ∧ r 31 = left-used ∧ r 31 = w 1 ∧
       used+step ≤ 57 ∧ used+step ≤ left ∧
       (∀ i, i ∉ [6,7,19,23,28,29,30,31] → r i = w i) ∧
-      Link.AtPC text domain s n (7227+1123) r a := by
+      Link.AtPC text domain s n (7248+1123) r a := by
   have := bounds.remaining
   by_cases reuse : w 7 < 58
   · rw [if_pos reuse] at hit

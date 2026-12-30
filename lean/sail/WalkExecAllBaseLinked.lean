@@ -14,7 +14,7 @@ set_option maxHeartbeats 1200000
 open Verifier
 
 def releaseBaseSites : BaseSites :=
-  { base := 3940, byte := 2323, hash := 6126, slice := 3712,
+  { base := 3940, byte := 2323, hash := 6147, slice := 3712,
     operand := 3539, segments := 3551, source := 3370 }
 
 theorem releaseBaseLinks : BaseLinks text rodata dataAddress walkStart releaseBaseSites :=

@@ -10,8 +10,8 @@ set_option maxRecDepth 65536
 set_option maxHeartbeats 4000000
 
 theorem zstd_fse_result (op : Alu) (w : Registers) :
-    runSegment code op 1 (9405+21) w =
-      .tail (address (9405+22)) (put w 10 (op.plus (w 11) 0)) := by rfl
+    runSegment code op 1 (9426+21) w =
+      .tail (address (9426+22)) (put w 10 (op.plus (w 11) 0)) := by rfl
 
 run_cmd auditExecution (allowPlatform := true)
 

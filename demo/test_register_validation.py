@@ -125,7 +125,7 @@ class TransactionValidationTests(unittest.TestCase):
 
         entry = RegisterInput(tx.context, tuple(witness))
         left, (receipt,) = verify_register_transaction((entry,), 62000)
-        self.assertEqual((left, receipt.budget_spent, receipt.budget_remaining), (0, 167409, 80591))
+        self.assertEqual((left, receipt.budget_spent, receipt.budget_remaining), (0, 167310, 80690))
         self.assertEqual((receipt.decoded_positions, receipt.hash_calls), (82527, 827))
         changed = bytearray(proof)
         changed[95] ^= 1  # Low byte of the signature scalar.

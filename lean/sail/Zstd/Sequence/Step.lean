@@ -18,7 +18,7 @@ namespace Block
 
 def TableFailed (domain : Nat → Prop) (u : Registers) (m : RAM) (work : Nat) (s : Cpu)
     (setup : TableSetup u m := .plain u m) :=
-  ∃ fuel v z, Fixed u v ∧ Stable u m work z setup ∧ Link.AtPC text domain s fuel (7227+502) v z
+  ∃ fuel v z, Fixed u v ∧ Stable u m work z setup ∧ Link.AtPC text domain s fuel (7248+502) v z
 
 def AfterTable (domain : Nat → Prop) (u : Registers) (m : RAM) (work : Nat)
     (setup : TableSetup u m) (r : Registers) (a : RAM) (index pc : Nat)
@@ -33,9 +33,9 @@ def AfterTable (domain : Nat → Prop) (u : Registers) (m : RAM) (work : Nat)
 variable {domain : Nat → Prop} {s : Cpu} {u r v : Registers} {m a z : RAM}
   {setup : TableSetup u m} {input : ByteArray} {work index pc fuel : Nat} {parse : Table.Parser}
 
-private theorem checkStatus (link : pc = 7227+165 ∨ pc = 7227+177 ∨ pc = 7227+188)
+private theorem checkStatus (link : pc = 7248+165 ∨ pc = 7248+177 ∨ pc = 7248+188)
     (hit : Link.AtPC text domain s fuel pc v z) :
-    if v 10 = 0 then Link.AtPC text domain s (fuel+1) (7227+502) v z
+    if v 10 = 0 then Link.AtPC text domain s (fuel+1) (7248+502) v z
     else Link.AtPC text domain s (fuel+1) (pc+1) v z := by
   rcases link with rfl | rfl | rfl
   · have test := zstd_block_count.failed rv v
@@ -50,9 +50,9 @@ private theorem checkStatus (link : pc = 7227+165 ∨ pc = 7227+177 ∨ pc = 722
 theorem Destination.step (dst : Destination u r work index) (h : Region domain u m work)
     (run : Table.Executes parse) {previous : Nat → Option Zstd.Table}
     (saved : Available u work a index (previous index)) (idx : index < 3) (mode : r 14 < 4)
-    (link : r 1 = address pc) (ret : pc = 7227+165 ∨ pc = 7227+177 ∨ pc = 7227+188)
+    (link : r 1 = address pc) (ret : pc = 7248+165 ∨ pc = 7248+177 ∨ pc = 7248+188)
     (stable : Stable u m work a setup) (cur : Cursor u a input)
-    (hit : Link.AtPC text domain s fuel 9091 r a) :
+    (hit : Link.AtPC text domain s fuel 9112 r a) :
     Link.ThroughFills text domain
       (AfterTable domain u m work setup r a index pc
         (Table.withPrior parse previous index (r 14) input)) s := by

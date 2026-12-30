@@ -44,13 +44,13 @@ theorem ExtraReady.transition (extra : ExtraReady u w work room n q o.symbol x y
     (lit : l.bits ≤ 9) (ofs : o.bits ≤ 9) (mat : d.bits ≤ 9)
     (allowed : o.symbol ≤ 17) (mx : x ≤ 16) (ly : y ≤ 16)
     (available : o.symbol+x+y ≤ q.left)
-    (hit : Link.AtPC text domain s fuel (7227+1062) w a) :
+    (hit : Link.AtPC text domain s fuel (7248+1062) w a) :
     let left := q.left-(o.symbol+x+y)
     if left < l.bits+d.bits+o.bits then
-      ∃ r, Fixed u r ∧ Link.AtPC text domain s (fuel+6) (7227+502) r a
+      ∃ r, Fixed u r ∧ Link.AtPC text domain s (fuel+6) (7248+502) r a
     else
       ∃ k r, TransitionKept w r ∧ r 31 = left-(l.bits+d.bits+o.bits) ∧
-        Link.AtPC text domain s k (7227+1144) r (nextRAM a (sp u) q.input left l o d) := by
+        Link.AtPC text domain s k (7248+1144) r (nextRAM a (sp u) q.input left l o d) := by
   intro left
   obtain ⟨lr,orr,dr⟩ := st.transitionRows region bounds ll off ml lit ofs mat
   rw [← extra.llRow] at lr

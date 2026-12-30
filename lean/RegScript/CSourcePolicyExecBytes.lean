@@ -6,7 +6,7 @@ open VM MixedExec ByteValues
 
 def byteOp (e : Env σ) (s : State σ) (ord : Option UInt8) (dst : Nat) (kind : UInt8) :=
   inputs e s ord (kind ≤ limit) fun a b next => do
-    let w ← pay (Charge.spanUnits e.abi (borrowLen a + borrowLen b) PolicyBytes.rules.divisor) next.work
+    let w ← pay (Charge.spanUnits e.abi (borrowLen a + borrowLen b) 8) next.work
     let len := if borrowLen a > borrowLen b then borrowLen a else borrowLen b
     guard (len ≤ 520)
     writeBytes e {next with work := w} dst (output kind len (a.bytes next.cells.memory) (b.bytes next.cells.memory))
@@ -31,7 +31,7 @@ theorem byteOp_eq (e : Env σ) (s : State σ) (ord : Option UInt8) (dst : Nat)
   rw [binary_eq]
   apply inputs_eq e s ord k.binary a b tail good wire
   intro code x y bx bys endCode valid vx vy ex ey boundX boundY unary
-  rw [borrowLen_eq vx, borrowLen_eq vy, ex, ey, show PolicyBytes.rules.divisor = 8 from rfl,
+  rw [borrowLen_eq vx, borrowLen_eq vy, ex, ey,
     spanUnits_pair _ _ (by omega)]
   apply relBind (pay_eq e {s with code} _ valid small)
   intro w vm h

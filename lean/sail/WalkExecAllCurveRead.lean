@@ -45,7 +45,7 @@ theorem BaseHandler.curveRead
           u 9 = len-(width::(fields++rest)).length ∧ u 10 = width.toNat ∧
           readLE m 1 (PolicyOp.base t+576) = width.toNat ∧
           SourceOp.Borrow e.domain m (p+(len-(width::(fields++rest)).length)) (width::fields) ∧
-          Link.AtPC e.text e.domain s fuel (if width = 0 then policy+695 else policy+419) u m := by
+          Link.AtPC e.text e.domain s fuel (if width = 0 then policy+721 else policy+395) u m := by
   obtain ⟨width, fields, rfl, shape⟩ := curveFields framed
   refine ⟨width, fields, rfl, shape, ?_⟩
   obtain ⟨_, _, fuel, t, caller, call, stack, state, inputs, hit⟩ := initial

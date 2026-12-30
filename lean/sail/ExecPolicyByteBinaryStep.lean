@@ -1,8 +1,7 @@
 import ExecPolicyByteBinaryLoop
-import ExecPolicyBytePrefix
 
-/-! One pass appends the corresponding byte of the padded output.
-  The countdown branch chooses the next read or the writer. -/
+/-! The three loops share an invariant and stop at the shorter length.
+  Each path rejoins the length check, even for an empty input. -/
 namespace RegScript.RV64.SailProof.PolicyOp.ByteOp
 
 noncomputable section
@@ -15,46 +14,53 @@ open Verifier VM.CPolicyBytes
 variable {domain : Nat → Prop} {v w : Registers} {s : Cpu} {m a : RAM}
   {text : List Nat} {pc policy fuel i j k : Nat} {xs ys : Bytes} {kind : Kind}
 
-private theorem BinaryCode.emit {b : UInt8} {dest left : Nat}
-    (code : BinaryCode (loadLinked text 0) policy)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+592) w a)
-    (ptr : w 16 = dest) (room : dest < 2^64) (byte : w 7 = b.toNat)
-    (count : binaryNext rv w 6 = left) :
-    Link.AtPC text domain s (fuel+7) (if left = 0 then policy+614 else policy+599)
-      (binaryNext rv w) (storeLE a 1 dest b.toNat) := by
-  apply hit.then_segment image (by decide)
-  rw [code.write, ptr, byte, show rv.plus dest 0 = dest from Nat.mod_eq_of_lt room]
-  refine Link.Reaches.store (show rv.byte b.toNat = b.toNat from Nat.mod_eq_of_lt b.toNat_lt) ?_
-  dsimp only
-  rw [count]
-  split <;> exact Link.Reaches.tail _ _ _ _
-
-theorem BinaryCode.step (code : BinaryCode (loadLinked text 0) policy)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+599) w a)
-    (loop : BinaryLoop domain v w pc m i j xs ys k)
+private theorem BinaryPath.loop (path : BinaryPath (loadLinked text 0) policy kind)
+    (image : Link.Image text)
+    (hit : Link.AtPC text domain s fuel (policy + binaryEntry kind + 5) w a)
+    (state : BinaryLoop domain v w pc m i j xs ys k)
     (pre : Prefix v m a (kind.output xs ys) k)
-    (op : v 12 = kind.code.toNat) (binary : kind.binary = true)
-    (live : k < max xs.length ys.length) :
-    ∃ n t z, BinaryLoop domain v t pc m i j xs ys (k+1) ∧
-      Prefix v m z (kind.output xs ys) (k+1) ∧
-      Link.AtPC text domain s n
-        (if max xs.length ys.length - (k+1) = 0 then policy+614 else policy+599) t z := by
-  let x := xs[k]?.getD 0
-  let y := ys[k]?.getD 0
-  let b := byteAt kind.code x y
-  have expected : (kind.output xs ys)[k]? = some b := by
-    have direct : kind ≠ .reverse := by rintro rfl; contradiction
-    rw [output_byte kind xs ys k (by rwa [output_length, if_pos binary]), if_neg direct]
-  obtain ⟨_, read⟩ := code.byte image hit (loop.kind.trans op) binary loop.maskTag loop.joinTag
-    loop.index loop.leftSize loop.rightSize loop.leftPtr loop.rightPtr
-    (pre.keep loop.first.value loop.leftSafe) (pre.keep loop.second.value loop.rightSafe)
-  have next := loop.next live x y b
-  have := loop.stack.top
-  have := loop.stack.fits 2
-  have small := Nat.lt_of_lt_of_le live loop.bound
-  have written := code.emit (b := b) (w := binaryBytes w x y b) image read
-    loop.writePtr (by omega) rfl next.count
-  exact ⟨_, _, _, next, pre.step small expected, written⟩
+    (binary : kind.binary = true)
+    (remaining : Nat) (count : min xs.length ys.length = k+(remaining+1)) :
+    ∃ n t z, Ready domain v t pc m i j xs ys ∧ t 12 = min xs.length ys.length ∧
+      Prefix v m z (kind.output xs ys) (min xs.length ys.length) ∧
+      Link.AtPC text domain s n (policy + binaryEntry kind + 13) t z := by
+  induction remaining generalizing fuel w a k with
+  | _ =>
+    obtain ⟨n, t, z, next, bytes, branch⟩ :=
+      path.advance image hit state pre binary (by omega)
+    first
+    | rw [if_pos (by omega)] at branch
+      rw [show k+1 = min xs.length ys.length by omega] at bytes
+      exact ⟨_, _, _, next.toReady, next.common, bytes, branch⟩
+    | rename_i remaining ih
+      rw [if_neg (by omega)] at branch
+      exact ih branch next bytes (by omega)
+
+theorem BinaryPath.run (path : BinaryPath (loadLinked text 0) policy kind)
+    (image : Link.Image text)
+    (hit : Link.AtPC text domain s fuel (policy + binaryEntry kind) w m)
+    (ready : Ready domain v w pc m i j xs ys) (common : w 12 = min xs.length ys.length)
+    (binary : kind.binary = true) :
+    ∃ n t z, Ready domain v t pc m i j xs ys ∧ t 12 = min xs.length ys.length ∧
+      Prefix v m z (kind.output xs ys) (min xs.length ys.length) ∧
+      Link.AtPC text domain s n (policy+691) t z := by
+  have branch := path.empty w
+  rw [common] at branch
+  have bytes := Prefix.start v m (kind.output xs ys)
+  cases n : min xs.length ys.length with
+  | zero =>
+    rw [if_pos n] at branch
+    exact ⟨_, _, _, ready, common.trans n, bytes, hit.then_tail image (k := 1) (by decide) branch⟩
+  | succ left =>
+    rw [if_neg (by omega)] at branch
+    have start := path.start image (hit.then_tail image (k := 1) (by decide) branch) ready
+    obtain ⟨_, t, _, live, len, pre, exit⟩ :=
+      path.loop image start (ready.start common) bytes binary left (by omega)
+    rw [n] at len pre
+    by_cases join : kind = .or
+    · subst kind
+      exact ⟨_, _, _, live, len, pre, exit⟩
+    exact ⟨_, _, _, live, len, pre, exit.then_tail image (k := 1) (by decide) (path.exit join t)⟩
 
 end
 

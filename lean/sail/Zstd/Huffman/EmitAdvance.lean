@@ -12,12 +12,12 @@ set_option maxHeartbeats 300000
 variable {domain : Nat → Prop} {u v r w : Registers} {m a : RAM} {s : Cpu}
   {ptr idx total segment available left n fuel : Nat}
 
-private theorem checkEnd (hit : Link.AtPC Verifier.text domain s fuel (8713+337) u m)
+private theorem checkEnd (hit : Link.AtPC Verifier.text domain s fuel (8734+337) u m)
     (cur : Cursor domain m (u 9) idx total segment 0 left)
     (src : u 16 = u 9+16 * idx) :
     Link.AtPC Verifier.text domain s (fuel+2)
-      (if left ≠ 0 then 8713+347 else 8713+339) (put u 16 left) m := by
-  have code : AdvanceCode (loadLinked Verifier.text 0) 8713 := zstd_emit_advance
+      (if left ≠ 0 then 8734+347 else 8734+339) (put u 16 left) m := by
+  have code : AdvanceCode (loadLinked Verifier.text 0) 8734 := zstd_emit_advance
   have := cur.valid
   have := cur.small
   have := cur.fits
@@ -28,14 +28,14 @@ private theorem checkEnd (hit : Link.AtPC Verifier.text domain s fuel (8713+337)
   rw [show rv.signed 32 left = left from if_pos (by omega)]
   split <;> exact Link.Reaches.tail _ _ _ _
 
-private theorem boundary (hit : Link.AtPC Verifier.text domain s fuel (8713+336) u m)
+private theorem boundary (hit : Link.AtPC Verifier.text domain s fuel (8734+336) u m)
     (cur : Cursor domain m (u 9) idx total segment available left)
     (src : u 16 = u 9+16 * idx) (avail : u 5 = available) :
     if available = 0 ∧ left ≠ 0 then
-      ∃ k v, SelectKept u v ∧ Link.AtPC Verifier.text domain s k (8713+347) v m
+      ∃ k v, SelectKept u v ∧ Link.AtPC Verifier.text domain s k (8734+347) v m
     else
       ∃ k v, SelectKept u v ∧ v 5 = (if available = 0 then min segment total else available) ∧
-        Link.AtPC Verifier.text domain s k (8713+245) v
+        Link.AtPC Verifier.text domain s k (8734+245) v
           (advanceRAM m (u 9) idx total segment available) := by
   have branch := zstd_emit_advance.someLeft rv u
   rw [avail] at branch
@@ -63,14 +63,14 @@ private theorem boundary (hit : Link.AtPC Verifier.text domain s fuel (8713+336)
   exact ⟨_,u,fun _ _ => rfl,avail,hit.then_tail verifier_image (by decide) branch⟩
 
 private theorem reloadAvailable
-    (hit : Link.AtPC Verifier.text domain s fuel (if u 15 = 0 then 8713+336 else 8713+335) u m)
+    (hit : Link.AtPC Verifier.text domain s fuel (if u 15 = 0 then 8734+336 else 8734+335) u m)
     (cur : Cursor domain m (u 9) idx total segment available left)
     (empty : u 15 = 0 → u 5 = available) :
     ∃ k v, (∀ i, i ≠ 5 → v i = u i) ∧ v 5 = available ∧
-      Link.AtPC Verifier.text domain s k (8713+336) v m := by
+      Link.AtPC Verifier.text domain s k (8734+336) v m := by
   split at hit <;> rename_i test
   · exact ⟨_,u,fun _ _ => rfl,empty test,hit⟩
-  have code : AdvanceCode (loadLinked Verifier.text 0) 8713 := zstd_emit_advance
+  have code : AdvanceCode (loadLinked Verifier.text 0) 8734 := zstd_emit_advance
   have := cur.symbols
   have := cur.bound
   refine ⟨fuel+1,put u 5 available,fun i ne => if_neg ne,rfl,?_⟩
@@ -81,15 +81,15 @@ private theorem reloadAvailable
   exact Link.Reaches.tail _ _ _ _
 
 theorem advance
-    (hit : Link.AtPC Verifier.text domain s fuel (if u 15 = 0 then 8713+336 else 8713+335) u m)
+    (hit : Link.AtPC Verifier.text domain s fuel (if u 15 = 0 then 8734+336 else 8734+335) u m)
     (cur : Cursor domain m (u 9) idx total segment available left)
     (src : u 16 = u 9+16 * idx) (empty : u 15 = 0 → u 5 = available)
     (count : u 15 ≤ u 8) (small : u 8 < 2^31) :
     if available = 0 ∧ left ≠ 0 then
-      ∃ k v, AdvanceKept u v ∧ Link.AtPC Verifier.text domain s k (8713+347) v m
+      ∃ k v, AdvanceKept u v ∧ Link.AtPC Verifier.text domain s k (8734+347) v m
     else
       ∃ k v, Advanced u v total segment available ∧
-        Link.AtPC Verifier.text domain s k (if u 8 = u 15 then 8713+360 else 8713+249) v
+        Link.AtPC Verifier.text domain s k (if u 8 = u 15 then 8734+360 else 8734+249) v
           (advanceRAM m (u 9) idx total segment available) := by
   obtain ⟨k,v,keep,val,path⟩ := reloadAvailable hit cur empty
   have stable : SelectKept u v := by intro i hi; simp at hi; exact keep i hi.1

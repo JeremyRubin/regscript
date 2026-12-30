@@ -1,7 +1,7 @@
 import ExecPolicyPairRun
 import WalkCharges
 
-/-! Charging a pair preserves both borrowed operands, the frame
+/-! Charging EQUAL preserves both borrowed operands, the frame
   descriptors and the packed-mode pointer. -/
 namespace RegScript.RV64.SailProof.PolicyOp.Pair
 

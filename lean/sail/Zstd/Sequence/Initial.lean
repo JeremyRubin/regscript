@@ -117,10 +117,10 @@ theorem TablesReady.initial {setup : TableSetup u m}
     (ready : TablesReady u m work t z tables tail setup)
     (h : StartInput domain u t z) (ok : startExit u z = 825)
     (load : StartReady u t z v) (num : setup.count = count)
-    (hit : Link.AtPC text domain s fuel (7227+825) v (startRAM u t z)) :
+    (hit : Link.AtPC text domain s fuel (7248+825) v (startRAM u t z)) :
     let q := firstStates count (tables,tail,startLeft u z)
     ∃ k b, LoopRegs u b work (u 14-setup.literals) q ∧
-      Link.AtPC text domain s (fuel+k) (7227+958) b (loopRAM u t z q) := by
+      Link.AtPC text domain s (fuel+k) (7248+958) b (loopRAM u t z q) := by
   intro q
   obtain ⟨k,r,value,keep,path⟩ := load.look h ok hit
   have init := ready.prepare h ok load keep value

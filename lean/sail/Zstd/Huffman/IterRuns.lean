@@ -16,16 +16,16 @@ def IterRun (domain : Nat → Prop) (s : Cpu) (u : Registers) (m : RAM)
     (result : Option (ByteArray × List Segment)) : Prop :=
   ∃ k t a, IterHeld u t ∧ Emit.Untouched (u 2+96) dst (u 22) m a ∧
     match result with
-    | none => Link.AtPC text domain s k (7227+502) t a
+    | none => Link.AtPC text domain s k (7248+502) t a
     | some (output,rest) => t 12 = dst ∧ Appended old output a dst (u 22) ∧
         (∃ j, Queue domain a (u 2+96) (u 18) work lo hi tree j width rest) ∧
-        Link.AtPC text domain s k (7227+1368) t a
+        Link.AtPC text domain s k (7248+1368) t a
 
 def IterRuns : Prop :=
   ∀ {domain : Nat → Prop} {s : Cpu} {u : Registers} {m : RAM}
     {work lo hi dst idx width fuel : Nat} {tree : Zstd.Huffman} {ss : List Segment}
     (old : ByteArray),
-    Link.AtPC text domain s fuel (7227+1244) u m →
+    Link.AtPC text domain s fuel (7248+1244) u m →
     Queue domain m (u 2+96) (u 18) work lo hi tree idx width ss →
     Targets domain (u 2+96) (u 18) work lo hi dst (u 22) →
     Mapped domain 8 (u 2+24) → readLE m 8 (u 2+24) = dst →

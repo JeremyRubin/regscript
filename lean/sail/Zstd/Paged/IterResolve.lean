@@ -35,12 +35,12 @@ theorem Slots.resolve (mem : Slots domain u work z q recent n)
     (allowed : o.symbol ≤ 17) (enough : o.symbol ≤ q.left)
     (extra : ExtraReady u r work room n q o.symbol x y mb lb)
     (keep : TransitionKept r j) (bits : j 31 = commandLeft q l o d x y)
-    (hit : Link.AtPC text domain s fuel (7227+1144) j (commandRAM u z q l o d x y))
+    (hit : Link.AtPC text domain s fuel (7248+1144) j (commandRAM u z q l o d x y))
     (description : view cmd = iterCommand q (distances recent) l o d x y mb lb) :
     ∃ k b a, Regs u b work room n (q.count-1) cmd ∧
       Slots domain u work a ((view cmd).next q) cmd.recent n ∧
       readLE a 8 (sp u+40) = cmd.left ∧ Kept u z a ∧
-      Link.AtPC text domain s k (7227+1182) b a := by
+      Link.AtPC text domain s k (7248+1182) b a := by
   have slots := mem.historySlots region
   obtain ⟨k,b,a,res,go⟩ := extra.resolve keep bits slots positive allowed enough hit
   have idx := mem.state.commandIndices (x := x) (y := y) region bounds ll off ml lit ofs mat

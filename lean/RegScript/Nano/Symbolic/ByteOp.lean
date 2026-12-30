@@ -48,9 +48,8 @@ theorem byteOutput_eq (env : BVExpr.Assignment) (k : Kind) (a b : Value) :
 def byteOp (os : List Nat) (dst : Nat) (k : Kind) : Handler :=
   operand os fun a =>
     if k.binary then
-      operand os fun b => charge (VM.units (a.length+b.length))
-        (lastStep (write dst (byteOutput k a b)))
-    else charge (VM.units a.length) (lastStep (write dst (byteOutput k a [])))
+      operand os fun b => lastStep (write dst (byteOutput k a b))
+    else lastStep (write dst (byteOutput k a []))
 
 theorem byteOp_eq (env : BVExpr.Assignment) (ctx : VM.Context)
     (os : List Nat) (dst : Nat) (k : Kind) :
@@ -59,13 +58,12 @@ theorem byteOp_eq (env : BVExpr.Assignment) (ctx : VM.Context)
     CSource.ReleaseEffects.operand_eq, CSource.ReleaseEffects.choose_eq, Bool.false_eq_true,
     ↓reduceIte]
   refine operand_eq os fun a => ?_
-  have len (v : Value) : (readValue env v).length = v.length := List.length_map _
   split
   · refine operand_eq os fun b => ?_
-    rw [len, len, ← byteOutput_eq]
-    exact charge_eq _ (writeLast_eq _ _)
-  · rw [len, show ([] : Bytes) = readValue env [] from rfl, ← byteOutput_eq]
-    exact charge_eq _ (writeLast_eq _ _)
+    rw [← byteOutput_eq]
+    exact writeLast_eq _ _
+  · rw [show ([] : Bytes) = readValue env [] from rfl, ← byteOutput_eq]
+    exact writeLast_eq _ _
 
 theorem byteArm_eq (env : BVExpr.Assignment) (host : ReleaseMachine.Host)
     (os : List Nat) (dst : Nat) (k : Kind) :

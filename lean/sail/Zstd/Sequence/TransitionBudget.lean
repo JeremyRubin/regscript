@@ -7,7 +7,7 @@ open Verifier
 variable {domain : Nat → Prop} {s : Cpu} {w : Registers} {m : RAM}
   {fuel ll off ml : Nat}
 
-theorem zstdTransitionBudget (hit : Link.AtPC text domain s fuel (7227+1062) w m)
+theorem zstdTransitionBudget (hit : Link.AtPC text domain s fuel (7248+1062) w m)
     (llAddr : w 15+3 < 2^64) (llByte : Mapped domain 1 (w 15+3))
     (llRead : readLE m 1 (w 15+3) = ll)
     (offAddr : w 12+3 < 2^64) (offByte : Mapped domain 1 (w 12+3))
@@ -20,11 +20,11 @@ theorem zstdTransitionBudget (hit : Link.AtPC text domain s fuel (7227+1062) w m
       (∀ i, i ∉ [1,5,7,11,16,17,29] → r i = w i) ∧
       if w 31 < ll+off+ml then
         r 1 = w 1 ∧ r 7 = w 7 ∧ r 29 = w 29 ∧
-        Link.AtPC text domain s (fuel+6) (7227+502) r m
+        Link.AtPC text domain s (fuel+6) (7248+502) r m
       else
         r 1 = w 31 ∧ r 7 = w 7+(ll+off+ml) ∧ r 29 = 58 ∧
         Link.AtPC text domain s (fuel+10)
-          (if w 7+(ll+off+ml) < 58 then 7227+1100 else 7227+1072) r m :=
+          (if w 7+(ll+off+ml) < 58 then 7248+1100 else 7248+1072) r m :=
   zstd_sequence_transition_budget.run verifier_image hit llAddr llByte llRead offAddr offByte
     offRead mlAddr mlByte mlRead llSmall offSmall mlSmall used left
 

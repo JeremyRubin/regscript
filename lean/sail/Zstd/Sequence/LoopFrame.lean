@@ -6,9 +6,9 @@ namespace RegScript.RV64.SailProof.ZstdOp
 
 structure LoopFrame (domain : Nat → Prop) (v : Registers) (m : RAM)
     (w u : Registers) (a : RAM) : Prop where
-  args : Arguments v w 6945
+  args : Arguments v w 6966
   frame : ReturnFrame v w m (frameRAM v a)
-  call : BlockCall v w u a 6983
+  call : BlockCall v w u a 7004
   input : Block.Input domain u
 
 variable {domain : Nat → Prop} {v w u t : Registers} {m a : RAM}

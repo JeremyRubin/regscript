@@ -8,7 +8,7 @@ open Verifier ZstdOp
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem zstd_weight_read : Block.WeightReadCode code 7227 := by
+theorem zstd_weight_read : Block.WeightReadCode code 7248 := by
   constructor <;> intro op v <;> rfl
 
 run_cmd auditExecution (allowPlatform := true)

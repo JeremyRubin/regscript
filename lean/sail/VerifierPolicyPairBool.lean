@@ -1,8 +1,7 @@
 import VerifierPolicyPair
 import ExecPolicyPairBoolCode
 
-/-! Check the fee and kind branch immediately following the two
-  Boolean operand reads in the linked policy function. -/
+/-! Check the kind branch following the two Boolean operand reads. -/
 namespace RegScript.RV64.SailProof
 
 open Verifier

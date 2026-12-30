@@ -34,14 +34,14 @@ private theorem room_eq (pos : Nat) : rv.minus 2048 (pos%2048) = 2048-pos%2048 :
   omega
 
 private theorem clip {text : List Nat} (image : Link.Image text)
-    (code : Literal.TargetCode (loadLinked text 0) 8713) (r : Registers)
+    (code : Literal.TargetCode (loadLinked text 0) 8734) (r : Registers)
     (path : Link.AtPC text domain s fuel
-      (if w 8 < 2048-pos%2048 then 8713+47 else 8713+46) r m)
+      (if w 8 < 2048-pos%2048 then 8734+47 else 8734+46) r m)
     (mask : r 10 = pos%2048) (left : r 11 = 2048-pos%2048) (position : r 12 = pos)
     (size : r 20 = w 8) (keep : ∀ i, i ≠ 20 → volatile i = false → r i = w i) :
     ∃ k t, (∀ i, i ≠ 20 → volatile i = false → t i = w i) ∧
       t 20 = min (w 8) (2048-pos%2048) ∧ t 10 = pos%2048 ∧ t 12 = pos ∧
-      Link.AtPC text domain s k (8713+47) t m := by
+      Link.AtPC text domain s k (8734+47) t m := by
   by_cases less : w 8 < 2048-pos%2048
   · rw [if_pos less] at path
     rw [Nat.min_eq_left (by omega)]
@@ -56,19 +56,19 @@ private theorem clip {text : List Nat} (image : Link.Image text)
   exact keep i ne quiet
 
 private theorem fragment {text : List Nat} (image : Link.Image text)
-    (code : Literal.TargetCode (loadLinked text 0) 8713) (hit : Link.AtPC text domain s fuel (8713+41) w m)
+    (code : Literal.TargetCode (loadLinked text 0) 8734) (hit : Link.AtPC text domain s fuel (8734+41) w m)
     (h : o.Layout domain) (atPos : o.At m pos) (ptr : w 19 = o.ptr)
     (length : w 8 < 2^31) (page : w 26 = 2048) :
     ∃ k t, (∀ i, i ≠ 20 → volatile i = false → t i = w i) ∧
       t 20 = min (w 8) (2048-pos%2048) ∧ t 10 = pos%2048 ∧ t 12 = pos ∧
-      Link.AtPC text domain s k (8713+47) t m := by
+      Link.AtPC text domain s k (8734+47) t m := by
   let r := Literal.room rv w pos
   obtain ⟨mask,left,position,size,keep⟩ := room_values rv w pos
   rw [offset_eq] at mask
   rw [page,offset_eq,room_eq] at left
   rw [show rv.plus (w 8) 0 = w 8 from Nat.mod_eq_of_lt (by omega)] at size
   have path : Link.AtPC text domain s (fuel+5)
-      (if w 8 < 2048-pos%2048 then 8713+47 else 8713+46) r m := by
+      (if w 8 < 2048-pos%2048 then 8734+47 else 8734+46) r m := by
     have := h.recordTop
     apply hit.then_segment image (by decide)
     rw [code.size,ptr,show rv.plus o.ptr 8 = o.ptr+8 from Nat.mod_eq_of_lt (by omega)]
@@ -78,12 +78,12 @@ private theorem fragment {text : List Nat} (image : Link.Image text)
     split <;> exact Link.Reaches.tail _ _ _ _
   exact clip image code r path mask left position size keep
 
-theorem literalDestination (hit : Link.AtPC text domain s fuel (8713+41) w m)
+theorem literalDestination (hit : Link.AtPC text domain s fuel (8734+41) w m)
     (h : o.Layout domain) (st : o.Stored m) (atPos : o.At m pos) (live : pos < o.size)
     (ptr : w 19 = o.ptr) (length : w 8 < 2^31) (three : w 22 = 3) (page : w 26 = 2048) :
     ∃ k t, (∀ i, i ≠ 20 → volatile i = false → t i = w i) ∧
       t 20 = min (w 8) (2048-pos%2048) ∧ t 11 = o.page (pos/2048) ∧ t 10 = pos%2048 ∧
-      Link.AtPC text domain s k (8713+76) t (o.install m pos) := by
+      Link.AtPC text domain s k (8734+76) t (o.install m pos) := by
   obtain ⟨k,t,keep,size,offset,value,path⟩ := fragment verifier_image Literal.targetCode hit h atPos ptr length page
   have step := Literal.targetCode.test rv t
   rw [offset] at step

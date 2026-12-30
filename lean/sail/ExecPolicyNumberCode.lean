@@ -12,9 +12,9 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 1200000
 
 def reg (side : Bool) := if side then 10 else 20
-def entry (side : Bool) := if side then 526 else 78
-def signed (side : Bool) := if side then 799 else 495
-def done (side : Bool) := if side then 819 else 515
+def entry (side : Bool) := if side then 535 else 78
+def signed (side : Bool) := if side then 826 else 504
+def done (side : Bool) := if side then 846 else 524
 
 def sourceReg (side : Bool) := if side then 10 else 11
 def lengthReg (side : Bool) := if side then 11 else 10
@@ -49,7 +49,7 @@ structure Code (code : List Insn) (policy : Nat) (side : Bool) : Prop where
   width : ∀ w, runSegment code rv 3 (policy+entry side+3) w =
     .read 8 (rv.plus (w 2) 24) fun len =>
       let t := sized side w len
-      if len ≠ 8 then .tail (address (policy+848)) t
+      if len ≠ 8 then .tail (address (policy+875)) t
       else .tail (address (policy+entry side+6)) t
   direct : ∀ w, runSegment code rv 1 (policy+entry side+6) w =
     .tail (address (policy+signed side+12)) w
@@ -60,7 +60,7 @@ structure Code (code : List Insn) (policy : Nat) (side : Bool) : Prop where
       else .tail (address (policy+signed side+5)) t
   check : ∀ w, runSegment code rv 2 (policy+signed side+5) w =
     let t := put w 12 8
-    if w (lengthReg side) ≠ 8 then .tail (address (policy+848)) t
+    if w (lengthReg side) ≠ 8 then .tail (address (policy+875)) t
     else .tail (address (policy+signed side+7)) t
   zero : ∀ w, runSegment code rv 4 (policy+signed side+7) w =
     let t := masked side w

@@ -18,7 +18,7 @@ from register_deque import (
 )
 from register_encoding import ZERO_LENGTHS
 from register_policy import (
-    PolicyOp, TimelockMode, VALUE_ARITY, hash_work, multiply_words, pack_word,
+    BYTE_ARITY, PolicyOp, TimelockMode, VALUE_ARITY, byte_op, hash_work, multiply_words, pack_word,
     unpack_word, value_op, word, word_value,
 )
 from script_vm import ScriptFailure, cast_to_bool, decode_script_num, encode_script_num
@@ -1210,16 +1210,16 @@ class PackedMachine(_BankOperations):
             if kind == 5:
                 return word(a - b)
             return word(a == b if kind == 6 else a < b)
+        if kind in BYTE_ARITY:
+            return byte_op(kind, [self.raw(reader.byte(), iteration) for _ in range(BYTE_ARITY[kind])])
         if kind in (2, 8, 9, 10):
             a = self.raw(reader.byte(), iteration)
             if kind == 10:
-                self.debit(_units(len(a), 8))
                 return word(not any(a))
             b = self.raw(reader.byte(), iteration)
             if kind == 2:
                 self.debit(_units(max(len(a), len(b)), 8))
                 return word(a == b)
-            self.debit(_units(len(a) + len(b), 8))
             return word((any(a) and any(b)) if kind == 8 else (any(a) or any(b)))
         if kind == 11:
             selector = reader.byte()
@@ -1255,7 +1255,6 @@ class PackedMachine(_BankOperations):
         iteration = ordinals[-1] if ordinals else None
         if header == 0x52:
             value = self.raw(r.byte(), iteration)
-            self.debit(_units(len(value), 8))
             if not any(value):
                 raise ScriptFailure("verification failed")
         elif header == 0x53:

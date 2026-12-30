@@ -2,7 +2,7 @@ import WalkExecVerifySource
 import WalkExecControlCode
 
 /-! Call the linked VERIFY policy from a funded packed dispatch.
-  The post-header budget is the input to the span charge. -/
+  The handler leaves the post-dispatch meter unchanged. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 
 open BatchId Verifier
@@ -36,7 +36,7 @@ variable {t u r : Registers} {fuel operand : Nat}
 theorem verifyHandled : Effect.handles 0x52 := by unfold Effect.handles; decide
 
 structure VerifyBlocks (text bytes : List Nat) (addr policy : Nat) : Prop where
-  address : addr = 0x197b0
+  address : addr = 0x19800
   constants : SourceOp.Data bytes
   handler : ∃ operand source, PolicyOp.VerifyHandler text bytes addr policy operand source ∧
     SourceOp.Code (loadLinked text 0) source ∧ SourceOp.AccessCode (loadLinked text 0) source
@@ -69,7 +69,7 @@ theorem Instruction.verifyCall
     (reads : OperandReads text domain v m file banks) :
     ∃ t, WalkCaller domain v w t caller pc m site owner ∧ EffectCall v t start 19 ∧
       PolicyOp.VerifyResult text domain s t (start+430)
-        (PolicyOp.verifyRAM t cur.len (sel::bs) m) work
+        (PolicyOp.verifyRAM t cur.len (sel::bs) m)
         (SourceOp.value file banks (currentOrdinal v m) sel) := by
   have eq := linked.address
   subst addr

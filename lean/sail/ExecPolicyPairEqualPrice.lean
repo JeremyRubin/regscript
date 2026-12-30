@@ -16,15 +16,15 @@ variable {domain : Nat → Prop} {v w : Registers} {s : Cpu} {m : RAM}
   {text : List Nat} {pc policy fuel x y left : Nat} {work : Work}
 
 private theorem EqualCode.select (code : EqualCode (loadLinked text 0) policy)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+387) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+363) w m)
     (active : Active domain v w pc m)
     (first : readLE m 8 (base v+24) = x) (second : readLE m 8 (base v+584) = y) :
-    ∃ n, Link.AtPC text domain s n (policy+392) (equalSizes w x y (max x y)) m := by
+    ∃ n, Link.AtPC text domain s n (policy+368) (equalSizes w x y (max x y)) m := by
   have := active.stack.top
   have := active.stack.fits 2
   have smallX : x < 2^64 := first ▸ read_fits m 8 (base v+24)
   have smallY : y < 2^64 := second ▸ read_fits m 8 (base v+584)
-  have peek : Link.AtPC text domain s (fuel+4) (if y < x then policy+392 else policy+391)
+  have peek : Link.AtPC text domain s (fuel+4) (if y < x then policy+368 else policy+367)
       (equalSizes w x y x) m := by
     apply hit.then_segment image (by decide)
     rw [code.sizes, active.sp,
@@ -56,12 +56,12 @@ theorem equalPriced.price (limit : max x y ≤ 520) :
   exact Nat.shiftRight_eq_div_pow _ _
 
 theorem EqualCode.balance (code : EqualCode (loadLinked text 0) policy)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+387) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+363) w m)
     (active : Active domain v w pc m) (data : VerifyMachine domain v m work)
     (first : readLE m 8 (base v+24) = x) (second : readLE m 8 (base v+584) = y)
     (limit : max x y ≤ 520) :
     ∃ n, Link.AtPC text domain s n
-      (if work.remaining.toNat < VM.units (max x y) then policy+848 else policy+396)
+      (if work.remaining.toNat < VM.units (max x y) then policy+875 else policy+372)
       (equalPriced rv (equalSizes w x y (max x y)) work.remaining.toNat) m := by
   obtain ⟨n, ready⟩ := code.select image hit active first second
   have := data.room
@@ -74,12 +74,12 @@ theorem EqualCode.balance (code : EqualCode (loadLinked text 0) policy)
   split <;> exact Link.Reaches.tail _ _ _ _
 
 theorem EqualCode.pay (code : EqualCode (loadLinked text 0) policy)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+396) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+372) w m)
     (active : Active domain v w pc m) (data : VerifyMachine domain v m work)
     (first : w 12 = x) (second : w 10 = y) (balance : w 11 = work.remaining.toNat)
     (amount : w 13 = VM.units (max x y)) (limit : max x y ≤ 520)
     (enough : VM.units (max x y) ≤ work.remaining.toNat) :
-    Link.AtPC text domain s (fuel+6) (if x ≠ y then policy+901 else policy+402)
+    Link.AtPC text domain s (fuel+6) (if x ≠ y then policy+732 else policy+378)
       (equalPaid rv w work.spent.toNat) (receipt v m (bodyCost work (VM.units (max x y)))) := by
   have := data.room
   apply hit.then_segment image (by decide)

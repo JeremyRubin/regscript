@@ -35,9 +35,9 @@ private theorem Frame.complete (h : Frame domain w log freq)
     (state : RowState w t log out.size) (size : out.size + symbols.length = 2^log)
     (shape : next.size = freq.length) (live : Live log next symbols)
     (data : Symbols w m out.size symbols) (counts : Counters w m next) (made : Entries w m out)
-    (hit : Link.AtPC text domain s fuel (if out.size = 2^log then 9598+107 else 9598+98) t m) :
+    (hit : Link.AtPC text domain s fuel (if out.size = 2^log then 9619+107 else 9619+98) t m) :
     ∃ k u a result, k ≤ 37 * symbols.length ∧ Preserved (put w 2 (sp w)) u ∧
-      Link.AtPC text domain s (fuel+k) (9598+107) u a ∧ Outside w log m a ∧
+      Link.AtPC text domain s (fuel+k) (9619+107) u a ∧ Outside w log m a ∧
       forIn symbols (next,out) (reference log) = some result ∧
       Entries w a result.2 ∧ result.2.size = 2^log := by
   induction symbols generalizing t m next out fuel with
@@ -79,7 +79,7 @@ theorem Frame.finish (h : Frame domain w log freq) (fixed : Fixed w t log)
     (data : Symbols w m 0 (tableSymbols log freq).toList)
     (size : (tableSymbols log freq).size = 2^log)
     (live : Live log (freq.map Int.natAbs).toArray (tableSymbols log freq).toList)
-    (hit : Link.AtPC text domain s fuel (9598+53) t m) :
+    (hit : Link.AtPC text domain s fuel (9619+53) t m) :
     ∃ k u a result, Preserved w u ∧ Link.AtPC text domain s (fuel+k) pc u a ∧
       Outside w log m a ∧ forIn (tableSymbols log freq) ((freq.map Int.natAbs).toArray,#[])
         (reference log) = some result ∧ Entries w a result.2 ∧ result.2.size = 2^log := by

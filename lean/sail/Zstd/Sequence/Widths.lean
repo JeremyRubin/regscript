@@ -32,9 +32,9 @@ theorem Fetched.widths (fetch : Fetched u v r work a q l o d)
     (regs : LoopRegs u v work room q)
     (rom : Link.Rodata domain dataAddress rodata a)
     (lit : l.symbol < 36) (mat : d.symbol < 53) (allowed : o.symbol ≤ 17)
-    (hit : Link.AtPC text domain s fuel (7227+1021) r a) :
+    (hit : Link.AtPC text domain s fuel (7248+1021) r a) :
     ∃ b, WidthsReady u v b work a q l o d ∧
-      Link.AtPC text domain s (fuel+11) (if q.left < b 7 then 7227+502 else 7227+1032) b a := by
+      Link.AtPC text domain s (fuel+11) (if q.left < b 7 then 7248+502 else 7248+1032) b a := by
   obtain ⟨b,_,ll,sum,ml,x,y,small,same,done⟩ :=
     zstdLengthWidths hit (by rw [fetch.length]; exact lit) (by rw [fetch.matchLen]; exact mat)
       (by rw [fetch.offset]; exact allowed) rom
@@ -65,7 +65,7 @@ theorem DirectHeaderResult.widths
       Block.StartInput domain u r z ∧ Block.startExit u z = 825 ∧ q.Bounds ∧
       Block.LoopRegs u b (v 10) (v 14-literals) q ∧
       Block.WidthsReady u b p (v 10) (Block.loopRAM u r z q) q l o d ∧
-      Link.AtPC text domain s n (if q.left < p 7 then 7227+502 else 7227+1032) p
+      Link.AtPC text domain s n (if q.left < p 7 then 7248+502 else 7248+1032) p
         (Block.loopRAM u r z q) := by
   obtain ⟨w,u,t,a,n,r,z,b,ctx,region,num,ready,input,ok,bounds,regs,hit⟩ := res
   have slots := ready.initialSlots region ok bounds

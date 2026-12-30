@@ -18,7 +18,7 @@ variable {domain : Nat → Prop} {s : Cpu} {v w t : Registers} {m a : RAM}
 
 theorem ExplicitCode.prepare (code : ExplicitCode (loadLinked text 0) policy take)
     (layout : Layout (loadLinked text 0) policy) (leaf : Link.Leaf text take rsTakeBytes)
-    (hit : Link.AtPC text domain s fuel (policy+419) w m) (live : Live domain v w pc m)
+    (hit : Link.AtPC text domain s fuel (policy+395) w m) (live : Live domain v w pc m)
     (state : VerifyMachine domain v m work)
     (header : Mapped domain 24 (v 11)) (above : v 2 ≤ v 11) (below : v 11+24 ≤ v 10)
     (input : OperandReader (v 11) p len m (fields++rest)) (apart : p+len ≤ base v ∨ v 2 ≤ p)
@@ -34,7 +34,7 @@ theorem ExplicitCode.prepare (code : ExplicitCode (loadLinked text 0) policy tak
       let a := paidFields v m p len width fields rest work
       ∃ n t, Live domain v t pc a ∧ t 9 = len-(width::(fields++rest)).length ∧
         t 18 = fields.length ∧ t 12 = table ∧ t 11 = p ∧
-        readLE a 1 (base v+576) = width.toNat ∧ Link.AtPC text domain s n (policy+448) t a := by
+        readLE a 1 (base v+576) = width.toNat ∧ Link.AtPC text domain s n (policy+424) t a := by
   have image := leaf.toImage
   have := live.stack.top
   have := state.above
@@ -72,7 +72,7 @@ theorem ExplicitCode.prepare (code : ExplicitCode (loadLinked text 0) policy tak
 
 theorem ExplicitCode.run {h : Link.Services} (code : ExplicitCode (loadLinked text 0) policy take)
     (layout : Layout (loadLinked text 0) policy) (leaf : Link.Leaf text take rsTakeBytes)
-    (hit : Link.AtPC text domain s fuel (policy+419) w m) (live : Live domain v w pc m)
+    (hit : Link.AtPC text domain s fuel (policy+395) w m) (live : Live domain v w pc m)
     (state : VerifyMachine domain v m work)
     (header : Mapped domain 24 (v 11)) (above : v 2 ≤ v 11) (below : v 11+24 ≤ v 10)
     (input : OperandReader (v 11) p len m (fields++rest)) (apart : p+len ≤ base v ∨ v 2 ≤ p)

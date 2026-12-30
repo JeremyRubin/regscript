@@ -33,10 +33,10 @@ def Complete (domain : Nat → Prop) (w : Registers) (m : RAM) (t : Registers) (
 variable {domain : Nat → Prop} {s : Cpu} {w t u : Registers} {m a : RAM} {fuel : Nat}
 
 theorem LoopState.distribution (h : LoopState domain w m t a (t 13))
-    (hit : Link.AtPC text domain s fuel (9405+68) t a) (live : 0 < t 19)
+    (hit : Link.AtPC text domain s fuel (9426+68) t a) (live : 0 < t 19)
     (k : Nat) (room : 53 < t 13+k) :
     ∃ n off z b, n ≤ 117 * (53 - t 13) + 1018 ∧
-      Link.AtPC text domain s (fuel+n) (9405+off) z b ∧
+      Link.AtPC text domain s (fuel+n) (9426+off) z b ∧
       ((Failed w m off z b ∧ Aborted domain w m t a) ∨ Complete domain w m t a off z b) := by
   induction k generalizing t a fuel with
   | zero =>

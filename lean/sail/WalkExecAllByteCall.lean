@@ -28,15 +28,14 @@ def ByteReady (e : Main) (k : Scope) (pos : Nat) (rest : Bytes)
     ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length e.addr e.bytes
       work calls (k.reader e.activation e.dir pos rest) e.activation.stack ∧
     PolicyOp.Active e.domain t u (e.start+357) m ∧
-    PolicyOp.VerifyMachine e.domain t m work ∧
     PolicyOp.Pair.Span e.domain t m 576 i xs ∧ PolicyOp.Pair.Span e.domain t m 560 j ys ∧
     Safe t i xs ∧ Safe t j ys ∧ u 10 = ys.length ∧
-    Link.AtPC e.text e.domain s fuel (policy+271) u m
+    Link.AtPC e.text e.domain s fuel (policy+257) u m
 
 theorem Paid.byteRead {site : BatchId.Site} {take reader : Nat}
     (paid : Paid e (invariant e (Cells e lengths storage)) k pos b (VM.CPolicyBytes.args kind l r ++ rest)
       st s a z work calls cursor w)
-    (origin : e.addr = 0x197b0)
+    (origin : e.addr = 0x19800)
     (code : ControlCode e.text e.bytes e.addr e.site e.start site policy take reader)
     (dispatch : MoveCode e.text e.start byte policy)
     (linked : PolicyOp.ByteOp.Linked e.text e.bytes e.addr policy operand source)
@@ -47,7 +46,7 @@ theorem Paid.byteRead {site : BatchId.Site} {take reader : Nat}
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ e.workspace)
     (endPtr : e.workspace+(3080+15*e.width) < 2^64)
-    (rom : 0x19b04 ≤ 0x197b0+e.bytes.length)
+    (rom : 0x19b54 ≤ 0x19800+e.bytes.length)
     (family : b.toNat / 16 = 11) :
     match SourceOp.value st.registers st.banks k.ids.head? l,
         rightValue kind (SourceOp.value st.registers st.banks k.ids.head? r) with
@@ -80,8 +79,8 @@ theorem Paid.byteRead {site : BatchId.Site} {take reader : Nat}
     ((paid.writes.ordinal ctrl.entry).trans (paid.before.walk.2.ordinal paid.before.idle))
   have := args.rom
   have := machine.above
-  obtain ⟨m, scratch, result⟩ := linked.run move.move.entry move.image hit stack call.kind machine
-    args.header args.above args.below args.wire args.input args.apart state.rom.toRodata (by omega)
+  obtain ⟨m, scratch, result⟩ := linked.run move.move.entry move.image hit stack call.kind machine.room
+    args.header args.above args.wire args.input args.apart state.rom.toRodata (by omega)
     (x := SourceOp.value st.registers st.banks k.ids.head? l)
     (y := SourceOp.value st.registers st.banks k.ids.head? r)
     (paid.data.2.resolveSpan ctrl move access space arena gap endPtr rom
@@ -101,11 +100,11 @@ theorem Paid.byteRead {site : BatchId.Site} {take reader : Nat}
   · exact reject result
   · exact reject result
   · exact reject result
-  obtain ⟨fuel, u, i, j, active, budget, cursor, first, second, safe, safe', size, next⟩ := result
+  obtain ⟨fuel, u, i, j, active, cursor, first, second, safe, safe', size, next⟩ := result
   have changed : ReadStep e.v m z := fun i stack pos _ =>
     (held i (by omega) pos).trans (writes i (by omega) pos)
   refine ⟨h, t, m, u, fuel, i, j, saved, call, held.spills, changed, ?_,
-    active, budget, first, second, safe, safe', size, next⟩
+    active, first, second, safe, safe', size, next⟩
   have old := step.state
   rw [← origin] at old
   rw [← shape] at old

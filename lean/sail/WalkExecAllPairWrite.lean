@@ -3,7 +3,7 @@ import WalkExecAllPairCall
 import WalkExecAllUnaryWrite
 import WalkExecAllValueWriter
 
-/-! Charge a successfully read pair and write the eight-byte result.
+/-! Write the eight-byte result after accounting for any EQUAL fee.
   The memcmp call preserves all mapped memory, including the
   receipt, both policy spills and the current reader. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
@@ -42,7 +42,7 @@ theorem policyMeter {next : Work} {h : RAM}
 theorem Paid.pairWrite
     (paid : Paid e (invariant e (Cells e lengths storage)) k pos b (kind::l::r::rest)
       st s a z work calls cursor w)
-    (origin : e.addr = 0x197b0)
+    (origin : e.addr = 0x19800)
     (code : ControlCode e.text e.bytes e.addr e.site e.start site policy take reader)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)

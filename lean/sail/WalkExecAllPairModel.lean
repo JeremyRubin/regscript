@@ -1,7 +1,7 @@
 import WalkExecAllConstantModel
 
-/-! EQUAL charges for the longer input. BOOLAND and BOOLOR charge
-  for both inputs together. Both reads precede any debit or write. -/
+/-! EQUAL charges for the longer input. Dispatch covers BOOLAND and
+  BOOLOR. Both reads precede any debit or write by the handler. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
@@ -14,7 +14,7 @@ def PairPredicate (kind : UInt8) : Prop :=
   kind = 2 ∨ kind = 8 ∨ kind = 9
 
 def pairCost (kind : UInt8) (xs ys : Bytes) : Nat :=
-  VM.units (if kind = 2 then max xs.length ys.length else xs.length + ys.length)
+  if kind = 2 then VM.units (max xs.length ys.length) else 0
 
 def pairBit (kind : UInt8) (xs ys : Bytes) : Bool :=
   if kind = 2 then xs == ys
@@ -46,7 +46,7 @@ theorem PairEffects.store (ords : List Nat) (b kind l r : UInt8) (st : State)
       let (_, u) ← (do
         let xs ← ReleaseWords.operand (ReleaseMachine.effects ords.head?)
         let ys ← ReleaseWords.operand (ReleaseMachine.effects ords.head?)
-        ReleaseMachine.debit (pairCost kind xs ys)
+        if kind = 2 then ReleaseMachine.debit (pairCost kind xs ys)
         ReleaseMachine.write (b.toNat % 16) (pairValue kind xs ys) :
           ReleaseMachine.Op Unit) {st with code := [l,r]}
       guard u.code.isEmpty
@@ -63,13 +63,20 @@ theorem PairEffects.store (ords : List Nat) (b kind l r : UInt8) (st : State)
     | none => rfl
     | some ys =>
       have fits : (pairValue kind xs ys).length ≤ 520 := by rw [pairValue.length]; decide
-      simp only [Option.map_some, Option.bind_some, ReleaseMachine.debit, pricedWrite, fits, ↓reduceIte]
-      split
-      · let charged := {st with remaining := st.remaining - pairCost kind xs ys}
-        have same : {charged with code := []} = charged := by unfold charged; rw [← clean]
-        exact (writeValue.store charged b _ fits).trans
-          (congrArg (fun t => writeValue t b (pairValue kind xs ys)) same)
-      rfl
+      by_cases eq : kind = 2
+      · subst kind
+        simp only [Option.map_some, Option.bind_some, ↓reduceIte, StateT.bind, ReleaseMachine.debit,
+          pricedWrite, fits]
+        split
+        · let charged := {st with remaining := st.remaining - pairCost 2 xs ys}
+          have same : {charged with code := []} = charged := by unfold charged; rw [← clean]
+          exact (writeValue.store charged b _ fits).trans
+            (congrArg (fun t => writeValue t b (pairValue 2 xs ys)) same)
+        rfl
+      simp only [Option.map_some, Option.bind_some, pairCost, eq, ↓reduceIte, pricedWrite,
+        fits, Nat.zero_le, Nat.sub_zero]
+      exact (writeValue.store st b _ fits).trans
+        (congrArg (fun t => writeValue t b (pairValue kind xs ys)) (show {st with code := []} = st by rw [← clean]))
 
 end
 

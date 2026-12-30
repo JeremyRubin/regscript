@@ -41,7 +41,7 @@ theorem DirectFirst.returnBytes (ctx : DirectFirst domain v m w u t a)
 theorem LoopFrame.unwindZero (ctx : LoopFrame domain v m w u a)
     (h : DirectEntry domain v) (link : v 1 = address pc) (fixed : Block.Fixed u r)
     (mem : ReturnBytes v u (frameRAM v a) z)
-    (zero : r 11 = 0) (hit : Link.AtPC text domain s fuel (7227+503) r z) : DirectFailure domain v pc s := by
+    (zero : r 11 = 0) (hit : Link.AtPC text domain s fuel (7248+503) r z) : DirectFailure domain v pc s := by
   obtain ⟨b,same,status,back⟩ := zstd_block_return.finish verifier_image ctx.input.toStack
     ctx.call.link hit fixed (by rw [zero]; decide) mem.spills
   obtain ⟨out,kept,result,done⟩ :=
@@ -53,20 +53,20 @@ theorem LoopFrame.unwindZero (ctx : LoopFrame domain v m w u a)
 theorem LoopFrame.unwind (ctx : LoopFrame domain v m w u a)
     (h : DirectEntry domain v) (link : v 1 = address pc) (fixed : Block.Fixed u r)
     (mem : ReturnBytes v u (frameRAM v a) z)
-    (hit : Link.AtPC text domain s fuel (7227+502) r z) : DirectFailure domain v pc s := by
+    (hit : Link.AtPC text domain s fuel (7248+502) r z) : DirectFailure domain v pc s := by
   have pop := hit.then_tail verifier_image (by decide) (zstd_block_return.reject _ _)
   exact ctx.unwindZero h link (fixed.keep (Preserved.put_reg _ 11 _ rfl)) mem rfl pop
 
 theorem DirectFirst.unwindZero (ctx : DirectFirst domain v m w u t a)
     (h : DirectEntry domain v) (link : v 1 = address pc) (fixed : Block.Fixed u r)
     (mem : ReturnBytes v u (frameRAM v a) z)
-    (zero : r 11 = 0) (hit : Link.AtPC text domain s fuel (7227+503) r z) : DirectFailure domain v pc s :=
+    (zero : r 11 = 0) (hit : Link.AtPC text domain s fuel (7248+503) r z) : DirectFailure domain v pc s :=
   ctx.loopFrame.unwindZero h link fixed mem zero hit
 
 theorem DirectFirst.unwind (ctx : DirectFirst domain v m w u t a)
     (h : DirectEntry domain v) (link : v 1 = address pc) (fixed : Block.Fixed u r)
     (mem : ReturnBytes v u (frameRAM v a) z)
-    (hit : Link.AtPC text domain s fuel (7227+502) r z) : DirectFailure domain v pc s :=
+    (hit : Link.AtPC text domain s fuel (7248+502) r z) : DirectFailure domain v pc s :=
   ctx.loopFrame.unwind h link fixed mem hit
 
 theorem DirectFirst.tableFailure (ctx : DirectFirst domain v m w u t a)

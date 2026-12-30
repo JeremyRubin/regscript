@@ -61,7 +61,7 @@ theorem finish (ctx : Compressed domain u m work) (link : u 1 = address pc)
     exact checked
 
 theorem freshTree (read : ReadWeights) (model : Ranks build)
-    (ctx : Compressed domain u m work) (hit : Link.AtPC text domain s fuel 7227 u m)
+    (ctx : Compressed domain u m work) (hit : Link.AtPC text domain s fuel 7248 u m)
     (link : u 1 = address pc) (tag : kind (byte u m) = 2) :
     if invalid u m then Rejected domain u m work pc s
     else ∃ t, Header u m t ∧ Link.ThroughFills text domain (Fresh domain u m work pc t build) s := by

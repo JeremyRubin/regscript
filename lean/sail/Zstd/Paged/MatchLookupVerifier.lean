@@ -9,7 +9,7 @@ noncomputable section
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem lookupCode : LookupCode code 9182 := by
+theorem lookupCode : LookupCode code 9203 := by
   constructor <;> intro l op w <;> cases l <;> rfl
 
 end

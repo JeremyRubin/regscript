@@ -125,19 +125,17 @@ def bytesOp (fromC : Bool) (ords : List Nat) (dst : Nat) (k : CPolicyBytes.Kind)
   let a ← input fromC ords
   if (if fromC then decide (k.code ≤ ByteValues.limit) else k.binary) then
     let b ← input fromC ords
-    debit (if fromC then ByteValues.cost (a.length + b.length) else units (a.length + b.length))
     (ReleaseEffects.choose fromC ords.head?).write dst (if fromC then ByteValues.output k.code (max a.length b.length) a b else k.output a b)
   else
-    debit (if fromC then ByteValues.cost a.length else units a.length)
     (ReleaseEffects.choose fromC ords.head?).write dst (if fromC then ByteValues.output k.code a.length a [] else k.output a [])
 
 theorem bytesOp_eq (ords : List Nat) (dst : Nat) (k : CPolicyBytes.Kind) :
     bytesOp true ords dst k = bytesOp false ords dst k := by
   by_cases binary : k.binary = true
   · have eq (a b : Bytes) := ByteValues.byte_eq k a b (by simp [binary])
-    simp [bytesOp, input, ByteValues.binary_eq, ByteValues.cost_eq, binary, eq]
+    simp [bytesOp, input, ByteValues.binary_eq, binary, eq]
   · have eq (a : Bytes) := ByteValues.byte_eq k a [] (by simp)
-    simp [bytesOp, input, ByteValues.binary_eq, ByteValues.cost_eq, binary] <;> simp_all
+    simp [bytesOp, input, ByteValues.binary_eq, binary] <;> simp_all
 
 private def lockMode : UInt8 → Option CTimelock.Mode
   | 0x11 => some .height | 0x12 => some .blocks | 0x1c => some .time
@@ -177,13 +175,11 @@ def runArm (fromC : Bool) (host : Host) (ords : List Nat) (op : UInt8) (dst : Na
   | .binaryTruth => do
     let a ← input fromC ords
     let b ← input fromC ords
-    debit (units (a.length+b.length))
     let truth := if fromC then TruthValue.packed else ReleaseWords.truth
     let both := if fromC then ReleaseRoute.Test.conjunction.matchesKind op else op == 0x08
     (ReleaseEffects.choose fromC ords.head?).write dst (ReleaseWords.predicate (if both then truth a && truth b else truth a || truth b))
   | .unaryTruth => do
     let a ← input fromC ords
-    debit (units a.length)
     let b := if fromC then TruthValue.packed a else ReleaseWords.truth a
     let verify := if fromC then ReleaseRoute.Test.verify.matchesKind op else op == 0x13
     if verify then guard b else

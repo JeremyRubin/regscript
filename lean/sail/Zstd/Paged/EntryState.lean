@@ -13,11 +13,11 @@ inductive Mode
   | visit | plan
   deriving DecidableEq
 
-def Mode.start : Mode → Nat | .visit => 7125 | .plan => 7175
+def Mode.start : Mode → Nat | .visit => 7146 | .plan => 7196
 def Mode.size : Mode → Nat | .visit => 256 | .plan => 240
 def Mode.offset : Mode → Nat | .visit => 8 | .plan => 0
 def Mode.slots : Mode → List (Nat × Nat) | .visit => visitSlots | .plan => planSlots
-def Mode.ret : Mode → Nat | .visit => 7125+40 | .plan => 7175+43
+def Mode.ret : Mode → Nat | .visit => 7146+40 | .plan => 7196+43
 def Mode.stack (mode : Mode) (v : Registers) := v 2-mode.size
 def Mode.output (mode : Mode) (v : Registers) := mode.stack v+mode.offset
 

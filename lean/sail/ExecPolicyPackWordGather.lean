@@ -29,18 +29,18 @@ private theorem gather.value (w : Registers) (p : Nat) (a b c d e f g h : UInt8)
 
 theorem WordCode.read (code : WordCode (loadLinked text 0) policy helper)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+746) w m)
+    (hit : Link.AtPC text domain s fuel (policy+775) w m)
     (active : Active domain v w pc m) (span : Pair.Span domain v m 16 p xs) :
     if xs.length ≠ 8 then Answer text domain s v pc m false
     else ∃ t, Active domain v t pc m ∧ t 11 = (VM.unsigned xs).toUInt64.toNat ∧ t 12 = w 12 ∧
-      Link.AtPC text domain s (fuel+3+23) (policy+772) t m := by
+      Link.AtPC text domain s (fuel+3+23) (policy+801) t m := by
   have := active.stack.top
   have := active.stack.fits 2
   let u := put (put w 10 xs.length) 11 8
   have live : Active domain v u pc m :=
     active.keep (Preserved.trans (.put_reg _ _ _ rfl) (.put_reg _ _ _ rfl)) (fun _ _ _ => rfl)
   have next : Link.AtPC text domain s (fuel+3)
-      (if xs.length ≠ 8 then policy+848 else policy+749) u m := by
+      (if xs.length ≠ 8 then policy+875 else policy+778) u m := by
     apply hit.then_segment image (by decide)
     rw [code.size, active.sp, show rv.plus (base v) 24 = base v+24 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun i lo hi => active.stack.mapped i (by omega) (by omega)) span.size ?_

@@ -186,10 +186,10 @@ static bool arithmetic(Machine *m, Reader *r, unsigned kind, unsigned dst)
 /* BEGIN Lean: truth */
 static bool truth(RsSpan a)
 {
-    for (size_t i = 0; i < a.len; ++i) {
-        if (a.data[i]) return true;
-    }
-    return false;
+    if (a.len && a.data[0]) return true;
+    uint8_t bits = 0;
+    for (size_t i = 0; i < a.len; ++i) bits |= a.data[i];
+    return bits != 0;
 }
 /* END Lean: truth */
 
@@ -200,29 +200,30 @@ static bool byteop(Machine *m, Reader *r, unsigned kind, unsigned dst)
     uint8_t result[520];
     if (!rs_operand(m, r, &a)) return false;
     if (kind <= P_OR && !rs_operand(m, r, &b)) return false;
-    if (!debit(m, units(a.len + b.len, 8))) return false;
     size_t len = a.len > b.len ? a.len : b.len;
     if (kind == P_BYTEREV) {
         for (size_t i = 0; i < len; ++i) result[i] = a.data[len - 1 - i];
     } else if (kind == P_INVERT) {
         for (size_t i = 0; i < len; ++i) result[i] = (uint8_t)~a.data[i];
     } else {
-        for (size_t i = 0; i < len; ++i) {
-            uint8_t x = i < a.len ? a.data[i] : 0;
-            uint8_t y = i < b.len ? b.data[i] : 0;
-            switch (kind) {
-            case P_XOR:
-                result[i] = x ^ y;
-                break;
-            case P_AND:
-                result[i] = x & y;
-                break;
-            case P_OR:
-                result[i] = x | y;
-                break;
-            default:
-                return false;
-            }
+        size_t common = a.len < b.len ? a.len : b.len;
+        switch (kind) {
+        case P_XOR:
+            for (size_t i = 0; i < common; ++i) result[i] = a.data[i] ^ b.data[i];
+            break;
+        case P_AND:
+            for (size_t i = 0; i < common; ++i) result[i] = a.data[i] & b.data[i];
+            break;
+        case P_OR:
+            for (size_t i = 0; i < common; ++i) result[i] = a.data[i] | b.data[i];
+            break;
+        default:
+            return false;
+        }
+        if (common < len) {
+            RsSpan longer = a.len > b.len ? a : b;
+            if (kind == P_AND) memset(result + common, 0, len - common);
+            else memcpy(result + common, longer.data + common, len - common);
         }
     }
     return rs_write_value(m, dst, (RsSpan){result, len});
@@ -335,13 +336,12 @@ bool rs_policy_op(Machine *m, Reader *r, unsigned kind, unsigned dst)
         return put_bool(m, dst, a.len == b.len && (!a.len || !memcmp(a.data, b.data, a.len)));
     case P_BOOLAND:
     case P_BOOLOR:
-        if (!rs_operand(m, r, &a) || !rs_operand(m, r, &b) || !debit(m, units(a.len + b.len,
-                8))) return false;
+        if (!rs_operand(m, r, &a) || !rs_operand(m, r, &b)) return false;
         value = kind == P_BOOLAND ? truth(a) && truth(b) : truth(a) || truth(b);
         return put_bool(m, dst, value);
     case P_NOT:
     case P_VERIFY:
-        if (!rs_operand(m, r, &a) || !debit(m, units(a.len, 8))) return false;
+        if (!rs_operand(m, r, &a)) return false;
         value = truth(a);
         if (kind == P_VERIFY) return value;
         return put_bool(m, dst, !value);

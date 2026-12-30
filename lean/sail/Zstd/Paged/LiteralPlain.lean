@@ -18,7 +18,7 @@ namespace Literal
 
 private theorem rawMany (h : PlainInput domain u m src total 0) (same : Preserved u v)
     (dst : v 10 = u 11+u 10) (source : v 11 = src)
-    (hit : Link.AtPC text domain s fuel (8713+196) v m) :
+    (hit : Link.AtPC text domain s fuel (8734+196) v m) :
     Link.ThroughMemory text domain (Done domain u m src total 0) s := by
   have := h.small
   have := h.fits
@@ -27,12 +27,12 @@ private theorem rawMany (h : PlainInput domain u m src total 0) (same : Preserve
   rw [same 20 rfl,show rv.plus (u 20) 0 = u 20 from Nat.mod_eq_of_lt (by omega)] at prep
   have start := hit.then_tail verifier_image (by decide) prep
   have call := start.then_tail verifier_image (by decide) (Replay.direct_call plainCode.memcpy _)
-  let w := put (put v 12 (u 20)) 1 (address (8713+199))
+  let w := put (put v 12 (u 20)) 1 (address (8734+199))
   have held : Restores u w := by
     intro i free quiet
     have non : i ≠ 12 := by simp [volatile] at quiet; omega
     simp only [w,put,free,non,↓reduceIte,same i quiet]
-  have valid : Link.CopyCall domain w (8713+199) := by
+  have valid : Link.CopyCall domain w (8734+199) := by
     refine ⟨⟨rfl,?_,?_,?_,?_⟩,?_⟩
     · change v 10+u 20 ≤ _
       rw [dst]
@@ -54,7 +54,7 @@ private theorem rawMany (h : PlainInput domain u m src total 0) (same : Preserve
   rw [dst,source] at ram
   have keep : Restores u t := fun i ne quiet => (restored i ne quiet).trans (held i ne quiet)
   let a := Link.moveBytes m (u 11+u 10) src (u 20)
-  have copied : Link.AtPC text domain back 1 (8713+200) (put t 10 (u 20)) a := by
+  have copied : Link.AtPC text domain back 1 (8734+200) (put t 10 (u 20)) a := by
     apply verifier_image.segment (after := a) (v := put t 10 (u 20)) (by decide) ready ram
     rw [plainCode.copied,keep 20 (by decide) rfl,show rv.plus (u 20) 0 = u 20
       from Nat.mod_eq_of_lt (by omega)]
@@ -63,10 +63,10 @@ private theorem rawMany (h : PlainInput domain u m src total 0) (same : Preserve
     (Preserved.put_reg _ 10 _ rfl i quiet).trans (keep i ne quiet)) rfl copied)
 
 theorem raw (h : PlainInput domain u m src total 0) (same : Preserved u v)
-    (dst : v 10 = u 11+u 10) (hit : Link.AtPC text domain s fuel (8713+86) v m) :
+    (dst : v 10 = u 11+u 10) (hit : Link.AtPC text domain s fuel (8734+86) v m) :
     Link.ThroughMemory text domain (Done domain u m src total 0) s := by
   have path : Link.AtPC text domain s (fuel+2)
-      (if u 20 ≠ 1 then 8713+196 else 8713+88) (put v 11 src) m := by
+      (if u 20 ≠ 1 then 8734+196 else 8734+88) (put v 11 src) m := by
     apply hit.then_segment verifier_image (by decide)
     rw [plainCode.raw,same 9 rfl,h.desc.addr 0 (by decide)]
     refine Link.Reaches.load (fun i lo hi => h.desc.mapped i lo (by omega)) h.pointer ?_
@@ -80,17 +80,17 @@ theorem raw (h : PlainInput domain u m src total 0) (same : Preserved u v)
 
 theorem repeated (h : PlainInput domain u m src total 1) (same : Preserved u v)
     (dst : v 10 = u 11+u 10) (one : v 12 = 1)
-    (hit : Link.AtPC text domain s fuel (8713+79) v m) :
+    (hit : Link.AtPC text domain s fuel (8734+79) v m) :
     Link.ThroughMemory text domain (Done domain u m src total 1) s := by
   have := h.small
   have := h.fits
   have bound : src < 2^64 := h.pointer ▸ read_fits _ 8 _
-  have code : DispatchCode (loadLinked text 0) 8713 := zstd_paged_literal_dispatch
+  have code : DispatchCode (loadLinked text 0) 8734 := zstd_paged_literal_dispatch
   have branch := code.kind rv v
   rw [one,same 21 rfl,h.one,if_neg (by simp)] at branch
   have start := hit.then_tail verifier_image (by decide) branch
   let r := put (put (put v 11 src) 11 (m src).toNat) 12 (u 20)
-  have prep : Link.AtPC text domain s (fuel+4) (8713+83) r m := by
+  have prep : Link.AtPC text domain s (fuel+4) (8734+83) r m := by
     apply start.then_segment verifier_image (k := 3) (by decide)
     rw [plainCode.fill,same 9 rfl,h.desc.addr 0 (by decide)]
     refine Link.Reaches.load (fun i lo hi => h.desc.mapped i lo (by omega)) h.pointer ?_
@@ -99,13 +99,13 @@ theorem repeated (h : PlainInput domain u m src total 1) (same : Preserved u v)
     refine Link.Reaches.load (show Mapped domain 1 src from h.source) load ?_
     rw [same 20 rfl,show rv.plus (u 20) 0 = u 20 from Nat.mod_eq_of_lt (by omega)]
     exact Link.Reaches.tail _ _ _ _
-  let w := put r 1 (address (8713+85))
+  let w := put r 1 (address (8734+85))
   have call := prep.then_tail verifier_image (by decide) (Replay.direct_call plainCode.memset _)
   have held : Restores u w := by
     intro i free quiet
     have non : i ≠ 11 ∧ i ≠ 12 := by simp [volatile] at quiet; omega
     simp only [w,r,put,free,non,↓reduceIte,same i quiet]
-  have valid : Link.FillCall domain w (8713+85) := by
+  have valid : Link.FillCall domain w (8734+85) := by
     refine ⟨rfl,?_,?_⟩
     · change v 10+u 20 ≤ _
       rw [dst]
@@ -117,7 +117,7 @@ theorem repeated (h : PlainInput domain u m src total 1) (same : Preserved u v)
   intro back t ready ram restored
   change Covers back (Link.fillBytes m (v 10) (m src).toNat (u 20)) domain at ram
   rw [dst] at ram
-  have done : Link.AtPC text domain back 1 (8713+203) t (plainData u m src 1) := by
+  have done : Link.AtPC text domain back 1 (8734+203) t (plainData u m src 1) := by
     apply verifier_image.segment (after := plainData u m src 1) (v := t) (by decide) ready ram
     rw [plainCode.filled]
     exact Link.Reaches.tail _ _ _ _
@@ -125,10 +125,10 @@ theorem repeated (h : PlainInput domain u m src total 1) (same : Preserved u v)
 
 end Literal
 
-theorem literalPlain (hit : Link.AtPC text domain s fuel (8713+76) u m)
+theorem literalPlain (hit : Link.AtPC text domain s fuel (8734+76) u m)
     (h : PlainInput domain u m src total tag) :
     Link.ThroughMemory text domain (fun back => ∃ k v, Restores u v ∧
-      Link.AtPC text domain back k (8713+206) v (plainRAM u m src total tag)) s := by
+      Link.AtPC text domain back k (8734+206) v (plainRAM u m src total tag)) s := by
   have := h.room
   have := h.live
   have := h.plain

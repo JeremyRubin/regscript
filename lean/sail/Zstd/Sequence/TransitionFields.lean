@@ -17,12 +17,12 @@ set_option maxHeartbeats 600000
 variable {domain : Nat → Prop} {s : Cpu} {w : Registers} {m : RAM} {input : ByteArray}
   {fuel left used width base n ll off ml llBase offBase mlBase : Nat}
 
-theorem zstdTransitionReuse (hit : Link.AtPC text domain s fuel (7227+1100) w m)
+theorem zstdTransitionReuse (hit : Link.AtPC text domain s fuel (7248+1100) w m)
     (small : w 1 < 2^31) (word : w 28 = window input left used)
     (shift : w 6 = width) (bound : width < 64) :
     ∃ r, r 6 = window input left (used+width) ∧ r 31 = w 1 ∧
       (∀ i, i ∉ [6,31] → r i = w i) ∧
-      Link.AtPC text domain s (fuel+3) (7227+1123) r m := by
+      Link.AtPC text domain s (fuel+3) (7248+1123) r m := by
   refine ⟨transitionReuse rv w,?_,Nat.mod_eq_of_lt (show w 1 < 2^64 by omega),?_,
     hit.then_tail verifier_image (by decide) (zstd_sequence_transition_fields.reuse rv w)⟩
   · change rv.left (w 28) (w 6 % 64) = _
@@ -31,14 +31,14 @@ theorem zstdTransitionReuse (hit : Link.AtPC text domain s fuel (7227+1100) w m)
   simp at free
   simp only [transitionReuse,put,free,↓reduceIte]
 
-theorem zstdTransitionAlign (hit : Link.AtPC text domain s fuel (7227+1119) w m)
+theorem zstdTransitionAlign (hit : Link.AtPC text domain s fuel (7248+1119) w m)
     (pos : w 1 = left) (small : left < 2^31)
     (word : w 6 = readLE m (min n 8) (base+(n-8)) * 256^(8-n))
     (bytes : ∀ i, i < input.size → (m (base + i)).toNat = Zstd.byteAt input i)
     (count : (left+7)/8 = n) (bound : n ≤ input.size) :
     ∃ r, r 6 = window input left 0 ∧ r 31 = w 1 ∧
       (∀ i, i ∉ [6,7,31] → r i = w i) ∧
-      Link.AtPC text domain s (fuel+4) (7227+1123) r m := by
+      Link.AtPC text domain s (fuel+4) (7248+1123) r m := by
   refine ⟨transitionAlign rv w,?_,Nat.mod_eq_of_lt (show w 1 < 2^64 by omega),?_,
     hit.then_tail verifier_image (by decide) (zstd_sequence_transition_fields.align rv w)⟩
   · change rv.left (w 6) (rv.mask (rv.subWord 0 (w 1)) 7 % 64) = _
@@ -68,7 +68,7 @@ private theorem index_eq (input : ByteArray) (b : base < 2^16)
   unfold add
   omega
 
-theorem zstdTransitionFields (hit : Link.AtPC text domain s fuel (7227+1123) w m)
+theorem zstdTransitionFields (hit : Link.AtPC text domain s fuel (7248+1123) w m)
     (stack : w 2+88 < 2^64)
     (llAddr : w 15 < 2^64) (llRow : Mapped domain 2 (w 15)) (llRead : readLE m 2 (w 15) = llBase)
     (offAddr : w 12 < 2^64) (offRow : Mapped domain 2 (w 12)) (offRead : readLE m 2 (w 12) = offBase)
@@ -82,7 +82,7 @@ theorem zstdTransitionFields (hit : Link.AtPC text domain s fuel (7227+1123) w m
     let o := offBase + Zstd.bitRead input (w 31-(ll+ml+off)) off
     ∃ r, r 15 = l ∧ r 14 = d ∧ r 12 = o ∧ r 31 = w 31-(ll+ml+off) ∧
       (∀ i, i ∉ [5,6,7,12,14,15,16,17,28,31] → r i = w i) ∧
-      Link.AtPC text domain s (fuel+21) (7227+1144) r (transitionRAM m (w 2) l o d) := by
+      Link.AtPC text domain s (fuel+21) (7248+1144) r (transitionRAM m (w 2) l o d) := by
   have lBound : llBase < 2^16 := llRead ▸ read_fits m 2 _
   have dBound : mlBase < 2^16 := mlRead ▸ read_fits m 2 _
   have oBound : offBase < 2^16 := offRead ▸ read_fits m 2 _

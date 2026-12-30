@@ -34,27 +34,27 @@ theorem timelock_success {header : Nat} (marker : header = 0x5a ∨ header = 0x5
   exact ⟨trivial, rfl⟩
 
 theorem schnorr_failed (failed : v 10 = 0)
-    (entry : Ready s v (ptr (Schnorr.policy+957))) (ram : Covers s m domain) :
-    Link.AtPC text domain s 1 (Schnorr.policy+849) v m := by
+    (entry : Ready s v (ptr (Schnorr.policy+967))) (ram : Covers s m domain) :
+    Link.AtPC text domain s 1 (Schnorr.policy+876) v m := by
   refine verifier_image.segment (by decide) entry ram ?_
-  change Link.Reaches domain (runSegment code rv 1 (Schnorr.policy+957) v) m _
+  change Link.Reaches domain (runSegment code rv 1 (Schnorr.policy+967) v) m _
   rw [Schnorr.unavailable v failed]
   exact ⟨trivial, rfl⟩
 
 set_option maxRecDepth 65536 in
 theorem schnorr_literal {expected valid : Bool} (selector : v 9 = 14 + expected.toNat)
-    (entry : Ready s v (ptr (Schnorr.policy+1066))) (ram : Covers s m domain)
+    (entry : Ready s v (ptr (Schnorr.policy+1087))) (ram : Covers s m domain)
     (mapped : Mapped domain 1 (rv.plus (v 2) 543))
     (value : readLE m 1 (rv.plus (v 2) 543) = valid.toNat) :
-    Link.AtPC text domain s 5 (Schnorr.policy+849) (put v 10 (expected == valid).toNat) m := by
+    Link.AtPC text domain s 5 (Schnorr.policy+876) (put v 10 (expected == valid).toNat) m := by
   refine verifier_image.segment (by decide) entry ram ?_
-  refine result_load (t := runSegment code rv 5 (Schnorr.policy+1066) v) mapped value ?_
+  refine result_load (t := runSegment code rv 5 (Schnorr.policy+1087) v) mapped value ?_
   exact Schnorr.literal v expected valid selector
 
-theorem schnorr_word (entry : Ready s v (ptr (Schnorr.policy+995))) (ram : Covers s m domain) :
-    Link.AtPC text domain s 4 (Schnorr.policy+849) (put v 10 (if v 10 = v 12 then 1 else 0)) m := by
+theorem schnorr_word (entry : Ready s v (ptr (Schnorr.policy+1005))) (ram : Covers s m domain) :
+    Link.AtPC text domain s 4 (Schnorr.policy+876) (put v 10 (if v 10 = v 12 then 1 else 0)) m := by
   refine verifier_image.segment (by decide) entry ram ?_
-  change Link.Reaches domain (runSegment code rv 4 (Schnorr.policy+995) v) m _
+  change Link.Reaches domain (runSegment code rv 4 (Schnorr.policy+1005) v) m _
   rw [Schnorr.register_compare]
   exact ⟨trivial, rfl⟩
 

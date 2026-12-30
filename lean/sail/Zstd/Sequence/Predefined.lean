@@ -36,7 +36,7 @@ private theorem Site.params (site : Site domain w m input) (mode : w 14 = 0) :
   have := site.location
   have := site.dest
   have span : 0x690 ≤ rodata.length := by decide +kernel
-  have base : dataAddress = 0x197b0 := rfl
+  have base : dataAddress = 0x19800 := rfl
   have loc : sp w = w 2-16 := rfl
   exact ⟨site.index, mode, by omega, fun i lo hi => site.stack i (by omega) (by omega),
     site.rom, .inl (by omega), by omega, .inr (by omega)⟩
@@ -84,7 +84,7 @@ private theorem Site.predefinedWrites (site : Site domain w m input)
     keep i (.inr (by omega)) (.inl (by omega)) (.inl (by omega)))).trans site.len
 
 theorem Site.predefined (site : Site domain w m input) (link : w 1 = address pc)
-    (mode : w 14 = 0) (hit : Link.AtPC text domain s fuel 9091 w m) :
+    (mode : w 14 = 0) (hit : Link.AtPC text domain s fuel 9112 w m) :
     ∃ table, Zstd.wireBuildFse (defaultLog (w 13)) (defaultFreq (w 13)) = some table ∧
       Result domain w m pc input (some (table,input)) s := by
   have fits : address pc < 2^64 := link ▸ site.regs 1

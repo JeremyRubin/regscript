@@ -50,13 +50,14 @@ theorem Prefix.active (pre : Prefix v m a out n) (live : Active domain v w pc m)
   live.keep (.refl _) fun k lo _ => pre.same k (by omega)
 
 theorem Prefix.done (pre : Prefix v m a out out.length)
-    (live : Active domain v w pc a) (size : w 13 = out.length)
-    (hit : Link.AtPC text domain s fuel (policy+614) w a) :
+    (live : Frame domain v w pc a) (machine : w 8 = v 10) (dest : w 9 = v 13)
+    (size : w 13 = out.length)
+    (hit : Link.AtPC text domain s fuel (policy+746) w a) :
     Done text domain s v pc policy m out := by
   have := pre.bound
   have := live.stack.top
   have := live.stack.fits 2
-  refine ⟨_, w, a, live, size, ⟨by omega,
+  refine ⟨_, w, a, live, machine, dest, size, ⟨by omega,
     fun k lo hi => live.stack.mapped k (by omega) (by omega), ?_⟩, pre.same, hit⟩
   exact fun j b item => pre.bytes j b (List.getElem?_eq_some_iff.mp item).choose item
 

@@ -17,8 +17,8 @@ set_option maxHeartbeats 1500000
 
 variable {domain : Nat → Prop} {s : Cpu} {w t v : Registers} {m a : RAM} {fuel pc : Nat}
 
-theorem zstdFirstReuse (hit : Link.AtPC text domain s fuel 9091 t (tableRAM w m))
-    (input : Input domain w) (link : w 1 = address pc) (call : FirstTable w m t 7227)
+theorem zstdFirstReuse (hit : Link.AtPC text domain s fuel 9112 t (tableRAM w m))
+    (input : Input domain w) (link : w 1 = address pc) (call : FirstTable w m t 7248)
     (mode : modeByte w m/64 = 3) (above : w 2 ≤ w 10) (bound : w 10+36 < 2^64)
     (mapped : Mapped domain 1 (w 10+36)) (empty : readLE m 1 (w 10+36) = 0) :
     Rejected domain s fuel pc w m := by
@@ -45,9 +45,9 @@ theorem noPreviousTable (v : Registers) (a : RAM) :
   simp [readLE]
 
 theorem directReuse {r : Registers} (h : DirectEntry domain v)
-    (block : BlockCall v r w a 6983) (input : Input domain w)
-    (hit : Link.AtPC text domain s fuel 9091 t (tableRAM w (frameRAM v a)))
-    (call : FirstTable w (frameRAM v a) t 7227) (mode : modeByte w (frameRAM v a)/64 = 3) :
+    (block : BlockCall v r w a 7004) (input : Input domain w)
+    (hit : Link.AtPC text domain s fuel 9112 t (tableRAM w (frameRAM v a)))
+    (call : FirstTable w (frameRAM v a) t 7248) (mode : modeByte w (frameRAM v a)/64 = 3) :
     Rejected domain s fuel 7102 w (frameRAM v a) := by
   have := h.innerTop
   have := h.top

@@ -57,28 +57,22 @@ private theorem total_eq (x y : BVExpr 10) (a : BVExpr.Assignment) :
 
 def tariff (op : Op) (x y : Row) : BVExpr 64 :=
   match op with
-  | .size => .const 0
+  | .move => total (length x) (.const 0)
   | .logic .equal => total (ValueBytes.longest x y) (.const 0)
-  | _ => total (length x) (if binary op then length y else .const 0)
+  | _ => .const 0
 
 def cost (op : Op) (x y : Bytes) : Nat :=
   match op with
-  | .size => 0
+  | .move => VM.units x.length
   | .logic .equal => VM.units (max x.length y.length)
-  | _ => VM.units (x.length + (if binary op then y.length else 0))
+  | _ => 0
 
 theorem tariff_eq (op : Op) (x y : Row) (a : BVExpr.Assignment) :
     ((tariff op x y).eval a).toNat = cost op (read (x.eval a)) (read (y.eval a)) := by
   cases op with
-  | size => rfl
-  | move | verify => simp only [tariff,cost,binary,total_eq,length_read];rfl
-  | bytes k =>
-    simp only [tariff,cost,total_eq,length_read,binary]
-    by_cases h : k.binary=true <;> simp [h]
-
-  | logic k =>
-    cases k <;> simp only [tariff,cost,binary,LogicRow.binary,total_eq,ValueBytes.longest_eq,length_read]
-    all_goals first | rfl | simp
+  | size | verify | bytes => rfl
+  | move => simp [tariff,cost,total_eq,length_read]
+  | logic k => cases k <;> simp [tariff,cost,total_eq,ValueBytes.longest_eq,length_read]
 
 def writes : Op → Bool
   | .verify => false

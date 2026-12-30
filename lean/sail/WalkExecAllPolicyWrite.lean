@@ -2,8 +2,9 @@ import WalkExecAllPairWrite
 import PolicyDataLiteral
 
 /-! The policy frame reserves a 520-byte buffer for byte operations.
-  Numeric operations use its first eight bytes. The writer returns
-  to policy + 694 with the reader and the walker's spills intact. -/
+  Numeric operations use its first eight bytes. A binary tail can
+  resume after memcpy or memset before entering the writer. The writer
+  returns to policy + 751 with the reader and walker spills intact. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
@@ -30,10 +31,10 @@ theorem Paid.policyReject {wire : Bytes}
     code.finish.status code.finish.exit code.finish.image
   exact paid.before.reject ⟨_, read.range.trans paid.writes.control.range, failed⟩
 
-theorem Paid.policyWrite {args rest out : Bytes} {cost : Nat}
+theorem Paid.policyWrite {args rest out : Bytes} {cost : Nat} {start : Cpu}
     (paid : Paid e (invariant e (Cells e lengths storage)) k pos b (args ++ rest)
-      st s a z work calls cursor w)
-    (origin : e.addr = 0x197b0)
+      st start a z work calls cursor w)
+    (origin : e.addr = 0x19800)
     (code : ControlCode e.text e.bytes e.addr e.site e.start site policy take reader)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
@@ -58,7 +59,7 @@ theorem Paid.policyWrite {args rest out : Bytes} {cost : Nat}
   have := call.top.trans saved.args.sp
   have := arg.sp
   have written : ReadStep e.v r m := fun i stack _ _ => same i (by omega)
-  have abi : WriteCall e s u r writer (policy+694) (b.toNat%16) (PolicyOp.base t+16) out :=
+  have abi : WriteCall e s u r writer (policy+751) (b.toNat%16) (PolicyOp.base t+16) out :=
     ⟨regs, arg.link, arg.machine.trans (call.machine.trans saved.call.machine),
       arg.dest.trans call.dst, arg.ptr, arg.len, arg.value, _, entered⟩
   refine write (args := args) (rest := rest) paid abi (written.trans changed) ?_

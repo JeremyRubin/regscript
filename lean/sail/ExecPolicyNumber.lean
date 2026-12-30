@@ -110,14 +110,14 @@ private theorem Code.nonregister (code : Code (loadLinked text 0) policy side)
 
 theorem Code.run (code : Code (loadLinked text 0) policy side)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy + if side then 526 else 78) w m)
+    (hit : Link.AtPC text domain s fuel (policy + if side then 535 else 78) w m)
     (active : Active domain v w pc m) (tag : readLE m 1 (base v+576) = sel.toNat)
     (span : Pair.Span domain v m 16 i xs) :
     match ReleaseWords.numeric sel xs with
     | none => Answer text domain s v pc m false
     | some x => ∃ n t, Frame domain v t pc m ∧ t 8 = v 10 ∧ t 9 = v 13 ∧ t 18 = v 12 ∧
         (if side then t 20 = w 20 else t 19 = v 11) ∧ t (if side then 10 else 20) = x.toNat ∧
-        Link.AtPC text domain s n (policy + if side then 819 else 515) t m := by
+        Link.AtPC text domain s n (policy + if side then 846 else 524) t m := by
   have := active.stack.top
   have := active.stack.fits 2
   let t := tagged side w sel.toNat
@@ -144,7 +144,7 @@ theorem Code.run (code : Code (loadLinked text 0) policy side)
   let u := sized side t xs.length
   have saved : Live domain v w u pc m side := (live.temp (sourceReg side) _ (by cases side <;> rfl)).temp (lengthReg side) _ (by cases side <;> rfl)
   have check : Link.AtPC text domain s (fuel+3+3)
-      (if xs.length ≠ 8 then policy+848 else policy+entry side+6) u m := by
+      (if xs.length ≠ 8 then policy+875 else policy+entry side+6) u m := by
     apply step.then_segment image (by decide)
     rw [code.width, live.sp, show rv.plus (base v) 24 = base v+24 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun k lo hi => active.stack.mapped k (by omega) (by omega)) span.size ?_

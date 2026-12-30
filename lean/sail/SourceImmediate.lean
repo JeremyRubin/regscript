@@ -45,8 +45,8 @@ structure Inputs (domain : Nat → Prop) (v : Registers) (m : RAM) (ord : Option
   ordinal : ∀ i, ord = some i → readLE m 1 (v 10+64) = i
   constants : Tables domain m
   away : v 12+16 ≤ v 10 ∨ v 10+352 ≤ v 12
-  safe : v 12+16 ≤ 0x199f4 ∨ 0x19b04 ≤ v 12
-  meter : v 10+24 ≤ 0x199f4 ∨ 0x19b04 ≤ v 10+16
+  safe : v 12+16 ≤ 0x19a44 ∨ 0x19b54 ≤ v 12
+  meter : v 10+24 ≤ 0x19a44 ∨ 0x19b54 ≤ v 10+16
 
 theorem Inputs.current (data : Inputs domain v m (some len)) (abi : Args v pc sel) :
     Borrow domain (output v (v 10+64) 1 m) (v 10+64) [len.toUInt8] := by
@@ -85,7 +85,7 @@ theorem Code.immediate (code : Code (loadLinked text 0) source) (image : Link.Im
     rw [if_pos zeros] at route
     have result := code.zeroSpan image route abi data.constants
     have bound := RestrictedC.zeroLength_bound sel.toNat
-    refine ⟨0x19a04, ?_, (data.constants.zeroSpan _ bound).stored ?_, ?_⟩
+    refine ⟨0x19a54, ?_, (data.constants.zeroSpan _ bound).stored ?_, ?_⟩
     · rwa [List.length_replicate]
     · rw [List.length_replicate]; omega
     unfold MeterClear

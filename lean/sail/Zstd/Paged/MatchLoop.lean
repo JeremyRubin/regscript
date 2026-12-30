@@ -19,9 +19,9 @@ variable {domain : Nat → Prop} {o : Output} {m a z : RAM} {s : Cpu}
 def LoopResult (domain : Nat → Prop) (w : Registers) (result : Nat × RAM × List Delivery)
     (s : Cpu) (events : List Delivery) :=
   events = result.2.2 ∧ ∃ k r, Fixed w r ∧ r 19 = result.1 ∧
-    Link.AtPC text domain s k (9182+207) r result.2.1
+    Link.AtPC text domain s k (9203+207) r result.2.1
 
-theorem loop (hit : Link.AtPC text domain s fuel (9182+40) t m)
+theorem loop (hit : Link.AtPC text domain s fuel (9203+40) t m)
     (h : o.Layout domain) (st : o.Stored m) (atPos : o.At m pos)
     (visit : o.visit ≠ 0 → ∃ pc, o.visit = address pc)
     (active : Active w t o dist len)

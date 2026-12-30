@@ -2,7 +2,7 @@ import ExecPolicyPairMemory
 
 /-! Return the failure flag immediately for either missing operand.
   A successful pair supplies the exact cursor, work fields and both
-  live spans at the start of the opcode-specific fee calculation. -/
+  live spans before the comparison or truth scans. -/
 namespace RegScript.RV64.SailProof.PolicyOp.Pair
 
 noncomputable section

@@ -21,10 +21,10 @@ private theorem remaining (n : Nat) : rv.minus 2048 (n%2048) = 2048-n%2048 := by
   unfold sub
   omega
 
-private theorem destinationLength (hit : Link.AtPC text domain s fuel (9182+103) t m)
+private theorem destinationLength (hit : Link.AtPC text domain s fuel (9203+103) t m)
     (h : Prepared w t o pos dist len) (bound : len ≤ 4000000) :
     ∃ k u, u 8 = min len (2048-pos%2048) ∧ (∀ j, j ∉ [8,10] → u j = t j) ∧
-      Link.AtPC text domain s k (9182+107) u m := by
+      Link.AtPC text domain s k (9203+107) u m := by
   let a := put (put t 10 (2048-pos%2048)) 8 len
   have test := pieceCode.dest rv t
   dsimp only at test
@@ -48,11 +48,11 @@ private theorem destinationLength (hit : Link.AtPC text domain s fuel (9182+103)
   simp at free
   simp only [a,put,free,↓reduceIte]
 
-private theorem sourceLength (hit : Link.AtPC text domain s fuel (9182+107) t m)
+private theorem sourceLength (hit : Link.AtPC text domain s fuel (9203+107) t m)
     (page : t 27 = 2048) (src : t 12 = pos-dist)
     (size : t 8 = min len (2048-pos%2048)) :
     ∃ k u, u 8 = ZstdMatch.pieceLength pos dist len ∧ u 10 = (pos-dist)%2048 ∧
-      (∀ j, j ∉ [8,10,12] → u j = t j) ∧ Link.AtPC text domain s k (9182+111) u m := by
+      (∀ j, j ∉ [8,10,12] → u j = t j) ∧ Link.AtPC text domain s k (9203+111) u m := by
   let off := (pos-dist)%2048
   let a := put (put t 10 off) 12 (2048-off)
   have test := pieceCode.src rv t
@@ -80,13 +80,13 @@ private theorem sourceLength (hit : Link.AtPC text domain s fuel (9182+107) t m)
   simp at free
   simp only [a,put,free,↓reduceIte]
 
-theorem piece (hit : Link.AtPC text domain s fuel (9182+103) t m)
+theorem piece (hit : Link.AtPC text domain s fuel (9203+103) t m)
     (layout : o.Layout domain) (st : o.Stored m)
     (h : Prepared w t o pos dist len) (bound : len ≤ 4000000) :
     ∃ k u, u 8 = ZstdMatch.pieceLength pos dist len ∧
       u 20 = o.address pos ∧ u 21 = o.address (pos-dist) ∧
       (∀ j, j ∉ [8,10,12,20,21] → u j = t j) ∧
-      Link.AtPC text domain s k (9182+116) u m := by
+      Link.AtPC text domain s k (9203+116) u m := by
   obtain ⟨_,_,n,same,go⟩ := destinationLength hit h bound
   obtain ⟨k,r,count,off,keep,load⟩ := sourceLength (pos := pos) (dist := dist) go
     ((same 27 (by decide)).trans h.page) ((same 12 (by decide)).trans h.source) n
@@ -110,7 +110,7 @@ theorem piece (hit : Link.AtPC text domain s fuel (9182+103) t m)
     simp at free
     simp only [positionRegs,put,free,↓reduceIte,old]
   apply load.then_segment verifier_image (by decide)
-  have code : PieceCode (loadLinked text 0) 9182 := pieceCode
+  have code : PieceCode (loadLinked text 0) 9203 := pieceCode
   rw [code.pointers,kept 18 (by decide),h.output,
     show rv.plus o.ptr 0 = o.ptr from Nat.mod_eq_of_lt (by omega)]
   exact Link.Reaches.load (fun j l b => layout.record j (by omega) (by omega)) st.base

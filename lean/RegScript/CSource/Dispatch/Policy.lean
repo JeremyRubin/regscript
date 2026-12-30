@@ -91,11 +91,11 @@ private def Arm.code : Arm → List Stmt
     [guardFail failedPair, guardFail (neg charge),
       putBool (boolVal (.op "&&" i (.op "==" i a bLen) (.group (.op "||" i (neg a) same))))]
   | .binaryTruth =>
-    [guardFail (.op "||" i failedPair (neg (debit (.op "+" sz (length left) (length right))))),
+    [guardFail failedPair,
      .eval (.op "=" b value (boolVal (.cond i (isOp Test.conjunction.label) (truthPair "&&") (truthPair "||")))),
      putBool (.load value)]
   | .unaryTruth =>
-    [guardFail (.op "||" i (neg (operand left)) (neg (debit (length left)))),
+    [guardFail (neg (operand left)),
      .eval (.op "=" b value (truth left)), .branch (isOp Test.verify.label) (.ret (.load value)) .absent,
      putBool (boolVal (neg (.load value)))]
   | .size =>

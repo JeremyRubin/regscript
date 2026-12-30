@@ -16,15 +16,15 @@ variable {domain : Nat → Prop} {text : List Nat} {s : Cpu} {m : RAM}
 
 private theorem planTail (op : Alu) (v : Registers) (sp : Nat) :
     let t := capRegs op (planRegs op v sp) 20 21
-    (if t 13 < t 14 then Trace.tail (address (7175+43)) t else .tail (address (7175+19)) t) =
-    (if biased op (op.plus (v 14) 0) < threshold op then Trace.tail (address (7175+43)) t
-      else .tail (address (7175+19)) t) := rfl
+    (if t 13 < t 14 then Trace.tail (address (7196+43)) t else .tail (address (7196+19)) t) =
+    (if biased op (op.plus (v 14) 0) < threshold op then Trace.tail (address (7196+43)) t
+      else .tail (address (7196+19)) t) := rfl
 
 private theorem planGate {n : Nat} (fit : n < 2^64) (r : Registers) (a : RAM) :
     Link.Reaches domain
-      (if biased rv (rv.plus n 0) < threshold rv then .tail (address (7175+43)) r
-        else .tail (address (7175+19)) r) a
-      ⟨address (if 131072 < n ∧ n ≤ 4000000 then 7175+19 else 7175+43), r, a⟩ := by
+      (if biased rv (rv.plus n 0) < threshold rv then .tail (address (7196+43)) r
+        else .tail (address (7196+19)) r) a
+      ⟨address (if 131072 < n ∧ n ≤ 4000000 then 7196+19 else 7196+43), r, a⟩ := by
   by_cases ok : 131072 < n ∧ n ≤ 4000000
   · rw [if_neg (Nat.not_lt_of_ge ((capTest fit).mpr ok)), if_pos ok]
     exact Link.Reaches.tail _ _ _ _
@@ -34,11 +34,11 @@ private theorem planGate {n : Nat} (fit : n < 2^64) (r : Registers) (a : RAM) :
 private def savedPlan (v : Registers) := planRegs rv v (Mode.plan.stack v)
 private def checkedPlan (v : Registers) := capRegs rv (savedPlan v) 20 21
 private def planRequest (v : Registers) :=
-  put (planClear rv (checkedPlan v)) 1 (address (7175+27))
+  put (planClear rv (checkedPlan v)) 1 (address (7196+27))
 
 private theorem planArgs (h : Entry domain .plan v) (same : Restores (planRequest v) w)
     (fixed : ∀ i, i ≠ 8 → i ≠ 10 → t i = indexRegs rv w i) :
-    Arguments .plan v (put (callRegs rv t 0 19 18 9) 1 (address (7175+43))) := by
+    Arguments .plan v (put (callRegs rv t 0 19 18 9) 1 (address (7196+43))) := by
   have sp : t 2 = Mode.plan.stack v :=
     (fixed 2 (by decide) (by decide)).trans (same 2 (by decide) rfl)
   refine ⟨rfl, sp, ?_, ?_, ?_, ?_, ?_⟩
@@ -73,9 +73,9 @@ private theorem planArgs (h : Entry domain .plan v) (same : Restores (planReques
   simp only [planRequest, planClear, checkedPlan, capRegs, savedPlan, planRegs,
     put, ne, other, ↓reduceIte]
 
-private theorem planAdmitted (code : PlanCode (loadLinked text 0) 7175) (image : Link.Image text)
+private theorem planAdmitted (code : PlanCode (loadLinked text 0) 7196) (image : Link.Image text)
     (h : Entry domain .plan v) (good : Mode.plan.Admit v) (table : Table domain v)
-    (enter : Link.AtPC text domain s 19 (7175+19) (checkedPlan v) (Mode.plan.saved v m)) :
+    (enter : Link.AtPC text domain s 19 (7196+19) (checkedPlan v) (Mode.plan.saved v m)) :
     Link.ThroughFills text domain (EntryResult text domain .plan v m pc) s := by
   let sp := Mode.plan.stack v
   have top : sp+240 = v 2 := h.top
@@ -87,7 +87,7 @@ private theorem planAdmitted (code : PlanCode (loadLinked text 0) 7175) (image :
   have dest : planRequest v 10 = sp+8 := Nat.mod_eq_of_lt (by omega : sp+8 < 2^64)
   have byte : planRequest v 11 = 0 := rfl
   have length : planRequest v 12 = 168 := rfl
-  have valid : Link.FillCall domain (planRequest v) (7175+27) := by
+  have valid : Link.FillCall domain (planRequest v) (7196+27) := by
     refine ⟨rfl,?_,?_⟩
     · rw [dest,length]; omega
     rw [dest,length]
@@ -100,7 +100,7 @@ private theorem planAdmitted (code : PlanCode (loadLinked text 0) 7175) (image :
   have dst : w 8 = v 15 := (same 8 (by decide) rfl).trans (Nat.mod_eq_of_lt (h.fits 15))
   have size : w 20 = v 14 := (same 20 (by decide) rfl).trans (Nat.mod_eq_of_lt (h.fits 14))
   have base : w 21 = v 13 := (same 21 (by decide) rfl).trans (Nat.mod_eq_of_lt (h.fits 13))
-  have written : Link.AtPC text domain back 6 (7175+33) (indexRegs rv w)
+  have written : Link.AtPC text domain back 6 (7196+33) (indexRegs rv w)
       (Mode.plan.written v m) := by
     apply image.segment (v := indexRegs rv w) (after := Mode.plan.written v m)
       (by decide) ready mem
@@ -122,8 +122,8 @@ private theorem planAdmitted (code : PlanCode (loadLinked text 0) 7175) (image :
   exact .done (.inr ⟨_,_,_, Call.ofInit h good (planArgs h same fixed) (fun _ => table)
     (fun _ => indices) (fun i far => rest i (far rfl)), called⟩)
 
-theorem PlanCode.invoke (code : PlanCode (loadLinked text 0) 7175) (image : Link.Image text)
-    (h : Entry domain .plan v) (entry : Ready s v (ptr 7175))
+theorem PlanCode.invoke (code : PlanCode (loadLinked text 0) 7196) (image : Link.Image text)
+    (h : Entry domain .plan v) (entry : Ready s v (ptr 7196))
     (ram : Covers s m domain) (link : v 1 = address pc)
     (space : Mode.plan.Admit v → Table domain v) :
     Link.ThroughFills text domain (EntryResult text domain .plan v m pc) s := by
@@ -133,10 +133,10 @@ theorem PlanCode.invoke (code : PlanCode (loadLinked text 0) 7175) (image : Link
   have move : rv.plus (v 2) (2^64-240) = sp := by
     change (v 2+(2^64-240)) % 2^64 = _
     omega
-  have enter : Link.AtPC text domain s 11 (if v 15 = 0 then 7175+43 else 7175+11)
+  have enter : Link.AtPC text domain s 11 (if v 15 = 0 then 7196+43 else 7196+11)
       (savedPlan v) (Mode.plan.saved v m) := by
     apply image.segment (v := savedPlan v) (after := Mode.plan.saved v m)
-      (dest := address (if v 15 = 0 then 7175+43 else 7175+11)) (by decide) entry ram
+      (dest := address (if v 15 = 0 then 7196+43 else 7196+11)) (by decide) entry ram
     rw [code.enter, move]
     apply Link.Reaches.save (size := 240) (by omega) (by decide)
     split <;> exact Link.Reaches.tail _ _ _ _
@@ -150,7 +150,7 @@ theorem PlanCode.invoke (code : PlanCode (loadLinked text 0) 7175) (image : Link
     simp only [savedPlan, planRegs, put, other, ne, ↓reduceIte]
   rename_i nonnull
   have check : Link.AtPC text domain s 19
-      (if 131072 < v 14 ∧ v 14 ≤ 4000000 then 7175+19 else 7175+43)
+      (if 131072 < v 14 ∧ v 14 ≤ 4000000 then 7196+19 else 7196+43)
       (checkedPlan v) (Mode.plan.saved v m) := by
     apply enter.then_segment image (k := 8) (by decide)
     rw [code.size]

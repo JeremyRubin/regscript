@@ -1,9 +1,6 @@
-import ExecPolicyPairBoolPrice
-import ExecPolicyPairPaid
+import ExecPolicyPairBoolCode
 
-/-! A failed Boolean pair charge takes the same epilogue as a missing
-  operand. A funded charge preserves both live spans for the chosen
-  short-circuit byte scan. -/
+/-! Boolean operators branch directly to the appropriate truth scan. -/
 namespace RegScript.RV64.SailProof.PolicyOp.Pair
 
 noncomputable section
@@ -11,69 +8,32 @@ noncomputable section
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1200000
 
-open Verifier WalkBatch CSource.Charge
+open Verifier
 
 variable {domain : Nat → Prop} {v w : Registers} {s : Cpu} {m : RAM}
-  {text : List Nat} {pc policy fuel i j : Nat}
-  {xs ys : Bytes} {work : Work}
+  {text : List Nat} {pc policy fuel i j putBool : Nat} {xs ys : Bytes}
 
-structure BoolReady (domain : Nat → Prop) (v w : Registers) (pc : Nat) (m : RAM)
-    (work : Work) (i j : Nat) (xs ys : Bytes) : Prop extends Active domain v w pc m where
-  data : VerifyMachine domain v m work
-  first : Span domain v m 16 i xs
-  second : Span domain v m 576 j ys
-  rightSize : w 10 = ys.length
-  leftSize : w 11 = xs.length
-  ptr : w 12 = i
-  tag : w 14 = 8
-
-private theorem boolPriced.keep (op : Alu) (x y left : Nat) :
-    Preserved w (boolPriced op w x y left) := by
-  unfold boolPriced
-  iterate 5 refine Preserved.trans ?_ (.put_reg _ _ _ rfl)
-  exact .put_reg _ _ _ rfl
-
-private theorem boolPaid.ready (active : Active domain v w pc m)
-    (data : VerifyMachine domain v m work) (first : Span domain v m 16 i xs)
-    (second : Span domain v m 576 j ys) (right : w 10 = ys.length) (left : w 11 = xs.length)
-    (next : Work) : BoolReady domain v (boolPaid rv w work.spent.toNat i)
-      pc (receipt v m next) next i j xs ys := by
-  have top := active.stack.top
-  have := data.above
-  have kept (op : Alu) (spent : Nat) : Preserved w (boolPaid op w spent i) := by
-    unfold boolPaid
-    iterate 4 refine Preserved.trans ?_ (.put_reg _ _ _ rfl)
-    exact .put_reg _ _ _ rfl
-  refine ⟨active.keep (kept _ _) (fun k lo hi => receipt_outside _ _ _ _ (by omega)),
-    machinePaid data next, first.paid top data.above (by decide) next,
-    second.paid top data.above (by decide) next, right, left, rfl, rfl⟩
-
-theorem BoolCode.charge (code : BoolCode (loadLinked text 0) policy)
-    (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+118) w m) (active : Active domain v w pc m)
-    (data : VerifyMachine domain v m work) (first : Span domain v m 16 i xs)
-    (second : Span domain v m 576 j ys) (limit : xs.length+ys.length ≤ 2*520) :
-    if work.remaining.toNat < VM.units (xs.length+ys.length) then Answer text domain s v pc m false
-    else
-      let paid := bodyCost work (VM.units (xs.length+ys.length))
-      ∃ t, BoolReady domain v t pc (receipt v m paid) paid i j xs ys ∧
-        Link.AtPC text domain s (fuel+15) (if v 12 = 8 then policy+133 else policy+726) t
-          (receipt v m paid) := by
-  have checked := code.balance image hit active data first.size second.size limit
-  let t := boolPriced rv w xs.length ys.length work.remaining.toNat
-  have held : Active domain v t pc m :=
-    active.keep (boolPriced.keep _ _ _ _) (fun _ _ _ => rfl)
-  split
-  · rename_i short
-    rw [if_pos short] at checked
-    exact held.toFrame.abort layout image checked
-  rename_i funded
-  rw [if_neg funded] at checked
-  have amount : t 13 = VM.units (xs.length+ys.length) := boolPriced.price limit
-  have enough := Nat.le_of_not_lt funded
-  have debit := code.pay (x := xs.length) (y := ys.length) image checked held data
-    first.pointer rfl amount limit enough
-  exact ⟨_, boolPaid.ready held data first second rfl rfl _, debit⟩
+theorem BoolCode.start (code : BoolCode (loadLinked text 0) policy)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+118) w m)
+    (active : Active domain v w pc m) (first : Span domain v m 16 i xs) :
+    ∃ t, Active domain v t pc m ∧ t 10 = i ∧ t 11 = xs.length ∧
+      Link.AtPC text domain s (fuel+4) (if v 12 = 8 then policy+122 else policy+581) t m := by
+  have := active.stack.top
+  have := active.stack.fits 2
+  refine ⟨put (put (put w 10 i) 11 xs.length) 12 8,
+    ((active.temp rfl).temp rfl).temp rfl,rfl,rfl,?_⟩
+  apply hit.then_segment image (by decide)
+  rw [code.select, active.sp, show rv.plus (base v) 16 = base v+16 from Nat.mod_eq_of_lt (by omega),
+    show rv.plus (base v) 24 = base v+24 from Nat.mod_eq_of_lt (by omega)]
+  refine Link.Reaches.load (fun k lo hi => active.stack.mapped k (by omega) (by omega)) first.pointer ?_
+  refine Link.Reaches.load (fun k lo hi => active.stack.mapped k (by omega) (by omega)) first.size ?_
+  dsimp only
+  rw [active.kind,show rv.plus 0 8 = 8 from rfl,ite_not]
+  by_cases tag : v 12 = 8
+  · rw [if_pos (show v 12 = put (put (put w 10 i) 11 xs.length) 12 8 12 from tag),if_pos tag]
+    exact Link.Reaches.tail _ _ _ _
+  rw [if_neg (show v 12 ≠ put (put (put w 10 i) 11 xs.length) 12 8 12 from tag),if_neg tag]
+  exact Link.Reaches.tail _ _ _ _
 
 end
 

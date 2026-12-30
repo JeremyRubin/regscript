@@ -20,7 +20,7 @@ set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem policy_unassigned {domain : Nat → Prop} {m : RAM}
     (rom : Link.Rodata domain dataAddress rodata m) (i : Fin 47)
-    (retired : i.val = 30 ∨ i.val = 31) : PolicyOp.Target domain m 4960 i 849 := by
+    (retired : i.val = 30 ∨ i.val = 31) : PolicyOp.Target domain m 4960 i 876 := by
   rcases retired with h | h
   · have eq : i = ⟨30, by decide⟩ := Fin.ext h
     subst i

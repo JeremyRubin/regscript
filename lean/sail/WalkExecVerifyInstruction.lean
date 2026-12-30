@@ -35,7 +35,7 @@ variable {t u r : Registers} {fuel operand : Nat}
 
 def verifyCost (value : Option (List UInt8)) : Option Nat := do
   let xs ← value
-  if ReleaseWords.truth xs then some (VM.units xs.length) else none
+  if ReleaseWords.truth xs then some 0 else none
 
 def verifyFunded (value : Option (List UInt8)) (balance : Nat) : Option Nat := do
   let n ← verifyCost value
@@ -71,22 +71,16 @@ theorem Instruction.verify
     rw [value] at answer
     dsimp only at answer
     simp only [verifyFunded, verifyCost, bind, Option.bind_some]
-    split at answer
-    · rename_i short
-      cases truth : ReleaseWords.truth xs <;>
-        simp only [Bool.false_eq_true, ↓reduceIte, Option.bind_none, Option.bind_some, short] <;>
-        exact ⟨a, writes.range, reject writes.spills answer⟩
-    rename_i enough
-    obtain ⟨change, kept, done⟩ :=
-      state.verifyMeter (next := bodyCost work (VM.units xs.length)) entry call.machine writes
     cases truth : ReleaseWords.truth xs with
     | false =>
       rw [truth] at answer
-      exact ⟨_, change.range, reject kept answer⟩
+      exact ⟨_, writes.range, reject writes.spills answer⟩
     | true =>
       rw [truth] at answer
-      simp only [↓reduceIte, Option.bind_some, if_neg enough]
-      exact ⟨_, change, frame.verifyStatus code.effect kept answer, done⟩
+      simp only [↓reduceIte, Option.bind_some, Nat.not_lt_zero]
+      refine ⟨a, fun i sp pos _ => writes i (by omega) pos,
+        frame.verifyStatus code.effect writes.spills answer, ?_⟩
+      simpa [bodyCost] using state
 
 end Preflight
 

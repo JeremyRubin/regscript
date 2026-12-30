@@ -25,7 +25,7 @@ theorem DirectHeaderResult.startLoop
       Block.Region domain u (frameRAM v a) (v 10) ∧ q.Bounds ∧ q.input.size ≤ 131072 ∧
       Block.LoopRegs u b (v 10) (v 14-n) q ∧
       RestartSlots domain v u (frameRAM v a) z q (1,4,8) (literalSource v f) tag n 0 spill ∧
-      Link.AtPC text domain s k (7227+958) b z := by
+      Link.AtPC text domain s k (7248+958) b z := by
   obtain ⟨w,u,t,a,k,r,z,b,ctx,region,num,ready,input,ok,bounds,regs,hit⟩ := res
   have := ctx.input.top
   have := ctx.call.sp

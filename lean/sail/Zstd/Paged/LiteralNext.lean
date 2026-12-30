@@ -38,11 +38,11 @@ private theorem advanceFields (op : Alu) (u : Registers) (idx segment total : Na
   simp at free
   simp only [nextStream,put,free,↓reduceIte]
 
-private theorem increment (hit : Link.AtPC Verifier.text domain s fuel (8713+188) u m)
+private theorem increment (hit : Link.AtPC Verifier.text domain s fuel (8734+188) u m)
     (cur : Cursor domain m (u 9) idx total segment 0 0) :
     ∃ k v, SelectKept u v ∧ v 14 = min segment total ∧
-      Link.AtPC Verifier.text domain s k (8713+95) v (storeLE m 4 (u 9+80) (idx+1)) := by
-  have code : AdvanceCode (loadLinked Verifier.text 0) 8713 := zstd_paged_literal_advance
+      Link.AtPC Verifier.text domain s k (8734+95) v (storeLE m 4 (u 9+80) (idx+1)) := by
+  have code : AdvanceCode (loadLinked Verifier.text 0) 8734 := zstd_paged_literal_advance
   have desc := cur.toDescriptor
   have := cur.valid
   have := cur.bound
@@ -54,7 +54,7 @@ private theorem increment (hit : Link.AtPC Verifier.text domain s fuel (8713+188
   rw [show rv.signed 32 total = total from if_pos cur.bound] at count
   let v := nextStream rv u idx segment total
   have step : Link.AtPC Verifier.text domain s (fuel+6)
-      (if segment < total then 8713+95 else 8713+194) v
+      (if segment < total then 8734+95 else 8734+194) v
       (storeLE m 4 (u 9+80) (idx+1)) := by
     apply hit.then_segment verifier_image (by decide)
     rw [code.select,cur.toDescriptor.addr 80 (by decide),
@@ -79,12 +79,12 @@ private theorem increment (hit : Link.AtPC Verifier.text domain s fuel (8713+188
   simp at free
   exact if_neg free.1
 
-theorem installNext (hit : Link.AtPC Verifier.text domain s fuel (8713+188) u m)
+theorem installNext (hit : Link.AtPC Verifier.text domain s fuel (8734+188) u m)
     (cur : Cursor domain m (u 9) idx total segment 0 0) :
     ∃ k v, SelectKept u v ∧ v 14 = min segment total ∧
-      Link.AtPC Verifier.text domain s k (8713+96) v
+      Link.AtPC Verifier.text domain s k (8734+96) v
         (advanceRAM m (u 9) idx total segment 0) := by
-  have code : AdvanceCode (loadLinked Verifier.text 0) 8713 := zstd_paged_literal_advance
+  have code : AdvanceCode (loadLinked Verifier.text 0) 8734 := zstd_paged_literal_advance
   obtain ⟨k,v,same,value,ready⟩ := increment hit cur
   have := cur.bound
   have := cur.fits

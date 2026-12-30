@@ -30,7 +30,7 @@ theorem Storage.setup (store : Storage domain mode v m)
     (coded : kind x = 2)
     (nest : Nested w u (dataPtr v p+c.offset) ((pack p.payload).size-c.offset) count x
       (Decode.limit (v 14) out.size))
-    (hit : Link.AtPC text domain s fuel 7227 u z) :
+    (hit : Link.AtPC text domain s fuel 7248 u z) :
     Compressed domain u z (v 10) ∧
     Area domain (output mode v w p) (Block.sp u) (u 10) (v 10) (u 11) (u 11+u 12) ∧
     dataAddress+rodata.length ≤ Block.sp u-320 := by

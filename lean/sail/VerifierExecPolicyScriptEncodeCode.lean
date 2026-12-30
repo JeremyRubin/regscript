@@ -8,7 +8,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem policy_script_encode_code : PolicyOp.ScriptEncode.Code code 6099 := by
+theorem policy_script_encode_code : PolicyOp.ScriptEncode.Code code 6120 := by
   constructor <;> intros <;> rfl
 
 run_cmd auditExecution (allowPlatform := true)

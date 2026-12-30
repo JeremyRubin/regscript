@@ -22,10 +22,10 @@ def cursorRAM (r : Registers) (z : RAM) (input : ByteArray) :=
 
 theorem Ready.rejectStreams (ready : Ready domain u m work t r z tree)
     (ctx : Compressed domain u m work) (link : u 1 = address pc)
-    (bad : Streams.Reject text domain s 7227 r z) : Rejected domain u m work pc s := by
+    (bad : Streams.Reject text domain s 7248 r z) : Rejected domain u m work pc s := by
   obtain ⟨k,v,b,keep,stable,exit⟩ := bad
   have fixed := keep.fixed ready.toFixed
-  have pop : ∃ k j, Fixed u j ∧ j 11 = 0 ∧ Link.AtPC text domain s k (7227+503) j b := by
+  have pop : ∃ k j, Fixed u j ∧ j 11 = 0 ∧ Link.AtPC text domain s k (7248+503) j b := by
     rcases exit with fail | ⟨zero,finish⟩
     · exact ⟨_,_,fixed.keep (Preserved.put_reg _ 11 _ rfl),rfl,
         fail.then_tail verifier_image (by decide) (zstd_block_return.reject rv v)⟩
@@ -40,14 +40,14 @@ def Setup (domain : Nat → Prop) (u : Registers) (m : RAM) (work pc : Nat)
   match cursorRAM r z (bytes m (r 12) (r 23)) with
   | none => Rejected domain u m work pc s
   | some a => ∃ k j, Installed domain u m work t r j z a tree ∧
-      Link.AtPC text domain s k (7227+130) j a
+      Link.AtPC text domain s k (7248+130) j a
 
 theorem Ready.setup (ready : Ready domain u m work t r z tree)
     (ctx : Compressed domain u m work) (h : Header u m t) (link : u 1 = address pc)
-    (hit : Link.AtPC text domain s fuel (7227+213) r z) :
+    (hit : Link.AtPC text domain s fuel (7248+213) r z) :
     Setup domain u m work pc t r z tree s := by
   let input := bytes m (r 12) (r 23)
-  have check : Streams.Result text domain s 7227 r z (cursorRAM r z input) := by
+  have check : Streams.Result text domain s 7248 r z (cursorRAM r z input) := by
     unfold cursorRAM
     split
     · exact Streams.zstdSingle hit (ready.input ctx h) ‹_›
@@ -64,7 +64,7 @@ theorem Ready.setup (ready : Ready domain u m work t r z tree)
     obtain ⟨stable,k,j,keep,path⟩ := check
     exact ⟨k,j,ready.install ctx h keep stable,path⟩
 
-theorem priorTree (ctx : Compressed domain u m work) (hit : Link.AtPC text domain s fuel 7227 u m)
+theorem priorTree (ctx : Compressed domain u m work) (hit : Link.AtPC text domain s fuel 7248 u m)
     (link : u 1 = address pc) (tag : kind (byte u m) = 3)
     {prior : Option Zstd.Huffman} (prev : Previous domain u m work prior) :
     if invalid u m then Rejected domain u m work pc s

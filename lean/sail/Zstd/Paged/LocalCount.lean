@@ -17,11 +17,11 @@ variable {domain : Nat → Prop} {o : Output} {v w u : Registers} {m a : RAM}
 
 variable {pc : Nat}
 
-theorem localCount (hit : Link.AtPC text domain s fuel 9163 w m)
+theorem localCount (hit : Link.AtPC text domain s fuel 9184 w m)
     (h : Fragment domain o m pos n) (ptr : w 10 = o.ptr) (count : w 11 = n)
     (link : w 1 = address pc) :
     ∃ v, Local o w v pos n pc ∧ Link.AtPC text domain s (fuel+5)
-      (if o.visit = 0 then 9163+18 else 9163+5) v (o.after m pos n) := by
+      (if o.visit = 0 then 9184+18 else 9184+5) v (o.after m pos n) := by
   let v := Block.advanceRegs rv w pos o.visit
   have := h.small
   have prev : v 12 = pos := if_pos (by omega : pos < 2^31)
@@ -50,7 +50,7 @@ theorem localCount (hit : Link.AtPC text domain s fuel 9163 w m)
   split <;> exact Link.Reaches.tail _ _ _ _
 
 theorem Local.silent (r : Local o w v pos n pc)
-    (hit : Link.AtPC text domain s fuel (9163+18) v (o.after m pos n))
+    (hit : Link.AtPC text domain s fuel (9184+18) v (o.after m pos n))
     (quiet : ¬(o.visit ≠ 0 ∧ due o.size (pos+n))) :
     ThroughPages domain o.visit o.arg (Advanced domain o w m pos n pc) s := by
   have ret := zstd_sequence_advance.ret rv v

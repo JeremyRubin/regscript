@@ -56,7 +56,7 @@ variable {domain : Nat → Prop} {s : Cpu} {m a z : RAM} {mode : Mode}
   {v w t u : Registers} {fuel pc : Nat} {body : List Byte}
 
 theorem context (h : Entry domain mode v) (call : Call domain mode v m w a)
-    (hit : Link.AtPC text domain s fuel 6983 w a)
+    (hit : Link.AtPC text domain s fuel 7004 w a)
     (room : 256 ≤ w 2) (stack : Mapped domain 256 (base w)) : Context domain mode v w := by
   refine ⟨h, call.toArguments, ?_, call.valid.1, room, stack⟩
   obtain ⟨_, _, ready, _⟩ := hit
@@ -115,7 +115,7 @@ theorem Frame.keep (frame : Frame v w a m)
     (frame.saved x mem)
 
 theorem Frame.popAt (frame : Frame v w a z) (ctx : Context domain mode v w)
-    (fixed : Fixed w t) (hit : Link.AtPC text domain s fuel (6983+127) t z) :
+    (fixed : Fixed w t) (hit : Link.AtPC text domain s fuel (7004+127) t z) :
     BackAt domain mode v w a z (t 10) s := by
   have saved : ∀ x ∈ decodeSlots, x.2+8 ≤ 256 ∧ Mapped domain 8 (t 2+x.2) ∧
       readLE z 8 (t 2+x.2) = w x.1 := by
@@ -129,7 +129,7 @@ theorem Frame.popAt (frame : Frame v w a z) (ctx : Context domain mode v w)
   exact ⟨_,r,hold,result,frame.caller,back⟩
 
 theorem Frame.rejectAt (frame : Frame v w a z) (ctx : Context domain mode v w)
-    (fixed : Fixed w t) (hit : Link.AtPC text domain s fuel (6983+126) t z) :
+    (fixed : Fixed w t) (hit : Link.AtPC text domain s fuel (7004+126) t z) :
     BackAt domain mode v w a z 0 s :=
   frame.popAt ctx (fixed.update (by decide : 10 ∈ decodeSlots.map Prod.fst ∨ volatile 10 = true))
     (hit.then_tail verifier_image (by decide) (zstd_decode.reject _ _))
@@ -140,12 +140,12 @@ theorem BackAt.forget {value : Nat} (back : BackAt domain mode v w a z value s) 
   exact ⟨k,r,z,hold,result,live,hit⟩
 
 theorem Frame.pop (frame : Frame v w a z) (ctx : Context domain mode v w)
-    (fixed : Fixed w t) (hit : Link.AtPC text domain s fuel (6983+127) t z) :
+    (fixed : Fixed w t) (hit : Link.AtPC text domain s fuel (7004+127) t z) :
     Back domain mode v w a (t 10) s :=
   (frame.popAt ctx fixed hit).forget
 
 theorem Frame.reject (frame : Frame v w a z) (ctx : Context domain mode v w)
-    (fixed : Fixed w t) (hit : Link.AtPC text domain s fuel (6983+126) t z) :
+    (fixed : Fixed w t) (hit : Link.AtPC text domain s fuel (7004+126) t z) :
     Back domain mode v w a 0 s :=
   (frame.rejectAt ctx fixed hit).forget
 

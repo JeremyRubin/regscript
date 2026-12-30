@@ -28,38 +28,38 @@ def writeArgs (op : Alu) (w : Registers) :=
   put (put w 10 (op.plus (w 8) 0)) 11 (op.plus (w 9) 0)
 
 structure Code (code : List Insn) (policy operand writer : Nat) : Prop where
-  setup : ∀ op w, runSegment code op 5 (policy+465) w =
-    runSegment code op 2 (policy+468) (verifyArgs op w)
-  call : Replay.callTarget code (policy+468) = some (address operand)
-  room : address (policy+470) < 2^64
-  status : ∀ w, runSegment code rv 1 (policy+470) w =
-    if w 10 = 0 then .tail (address (policy+849)) w else .tail (address (policy+471)) w
-  cost : ∀ op w, runSegment code op 5 (policy+471) w =
+  setup : ∀ op w, runSegment code op 5 (policy+441) w =
+    runSegment code op 2 (policy+444) (verifyArgs op w)
+  call : Replay.callTarget code (policy+444) = some (address operand)
+  room : address (policy+446) < 2^64
+  status : ∀ w, runSegment code rv 1 (policy+446) w =
+    if w 10 = 0 then .tail (address (policy+876)) w else .tail (address (policy+447)) w
+  cost : ∀ op w, runSegment code op 5 (policy+447) w =
     .read 8 (op.plus (w 2) 24) fun n =>
     .read 4 (op.plus (w 8) 20) fun left =>
       let t := priced op w n left
-      if left < t 10 then .tail (address (policy+848)) t else .tail (address (policy+476)) t
-  debit : ∀ op w, runSegment code op 7 (policy+476) w =
+      if left < t 10 then .tail (address (policy+875)) t else .tail (address (policy+452)) t
+  debit : ∀ op w, runSegment code op 7 (policy+452) w =
     .read 4 (op.plus (w 8) 16) fun spent =>
     .read 8 (op.plus (w 2) 16) fun ptr =>
       let t := paid op w spent ptr
       .write 4 (op.plus (w 8) 16) (op.low (t 10)) <|
       .write 4 (op.plus (w 8) 20) (op.low (t 11)) <|
-        .tail (address (policy+690)) t
-  write : ∀ op w, runSegment code op 4 (policy+690) w =
-    runSegment code op 2 (policy+692) (writeArgs op w)
-  target : Replay.callTarget code (policy+692) = some (address writer)
-  resume : ∀ w, runSegment code rv 1 (policy+694) w = .tail (address (policy+849)) w
+        .tail (address (policy+747)) t
+  write : ∀ op w, runSegment code op 4 (policy+747) w =
+    runSegment code op 2 (policy+749) (writeArgs op w)
+  target : Replay.callTarget code (policy+749) = some (address writer)
+  resume : ∀ w, runSegment code rv 1 (policy+751) w = .tail (address (policy+876)) w
 
 structure Handler (text bytes : List Nat) (addr policy operand source writer : Nat) : Prop where
   entry : Entry (loadLinked text 0) policy
   handler : Code (loadLinked text 0) policy operand writer
   reader : SourceOp.OperandCode (loadLinked text 0) operand source
-  target : ∀ {domain m}, Link.Rodata domain addr bytes m → Target domain m policy 21 465
+  target : ∀ {domain m}, Link.Rodata domain addr bytes m → Target domain m policy 21 441
 
 theorem Code.finish {ok : Bool} (code : Code (loadLinked text 0) policy operand writer)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+694) w m)
+    (hit : Link.AtPC text domain s fuel (policy+751) w m)
     (frame : Frame domain v w pc m) (result : w 10 = ok.toNat) :
     Answer text domain s v pc m ok := by
   exact frame.answer layout image (hit.then_tail image (by decide) (code.resume w)) result

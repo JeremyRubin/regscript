@@ -22,7 +22,7 @@ theorem ConstantEntry.string
     (constant : ConstantCode e.text e.start policy)
     (code : StringCode (loadLinked e.text 0) e.start writer)
     (control : ControlCode e.text e.bytes e.addr e.site e.start l policy take reader)
-    (entry : DequeCaller e.domain e.v e.caller e.pc) (origin : e.addr = 0x197b0) :
+    (entry : DequeCaller e.domain e.v e.caller e.pc) (origin : e.addr = 0x19800) :
     if work.remaining.toNat < 4 then
       FailedRange e.text e.domain s e.v e.caller e.pc z e.site e.owner
     else

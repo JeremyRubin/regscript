@@ -24,10 +24,10 @@ private def bankExample : ReleaseControl.Directory :=
 
 private def wire : List UInt8 := [1,0x88,0x10,3] ++ bankExample.main
 
-example : preflightDecision wire ⟨0,17⟩ = .inr bankExample := by decide +kernel
+example : preflightDecision wire ⟨0,14⟩ = .inr bankExample := by decide +kernel
 
 private theorem oneVisit (i : Nat) (bound : i ≤ 2) :
-    MeteredRange (initialTest bankExample) [i] 0 loopBytes 4 3 := by
+    MeteredRange (initialTest bankExample) [i] 0 loopBytes 3 3 := by
   have first : BranchPrefix.Read ⟨0,2,[0x52,0x11,0x53,0x47,2,0,0x52,0x11]⟩
       [0,2,0x52,0x11,0x53,0x47,2,0,0x52,0x11] :=
     ⟨⟨[2,0x52,0x11,0x53,0x47,2,0,0x52,0x11], rfl, rfl⟩, by decide⟩
@@ -36,12 +36,12 @@ private theorem oneVisit (i : Nat) (bound : i ≤ 2) :
   have results : (initialTest bankExample).branch 0x46 (some i) = some false ∧
       (initialTest bankExample).branch 0x47 (some i) = some false := by
     rcases (show i = 0 ∨ i = 1 ∨ i = 2 by omega) with rfl | rfl | rfl <;> decide +kernel
-  exact .branch (yes := false) (by decide) first results.1 (.verify (fee := 1) rfl .nil)
+  exact .branch (yes := false) (by decide) first results.1 (.verify (fee := 0) rfl .nil)
     (.branch (yes := false) (by decide) second results.2 .nil .nil)
 
-example : MeteredRange (initialTest bankExample) [] 0 bankExample.main 16 11 := by
+example : MeteredRange (initialTest bankExample) [] 0 bankExample.main 13 11 := by
   have last : BranchPrefix.Read ⟨0,0,[]⟩ [0,0] := ⟨⟨[0], rfl, rfl⟩, by decide⟩
-  exact .loop (x := ⟨2,12,loopBytes ++ fixedBytes⟩) (fees := fun _ => 4) (dispatches := fun _ => 3)
+  exact .loop (x := ⟨2,12,loopBytes ++ fixedBytes⟩) (fees := fun _ => 3) (dispatches := fun _ => 3)
     (by decide) rfl (by decide) oneVisit (.branch (yes := false) (by decide) last rfl .nil .nil)
 
 example : (initialTest bankExample).branch 0x46 none = none ∧
@@ -76,8 +76,8 @@ example : preflightDecision ([1,0x88,0x10,3] ++ afterLoop.main) ⟨0,20⟩ =
     the mode-six read cannot resolve to the newest array element. -/
 example : RejectedRange (initialTest afterLoop) [] 0 afterLoop.main := by
   exact .loopTail (x := ⟨0,2,[0x52,0x11,0x53,0x46,0,0]⟩)
-    (fees := fun _ => 2) (dispatches := fun _ => 1) (by decide) rfl (by decide)
-    (fun _ _ => .verify (fee := 1) rfl .nil) (.invalid (by decide) emptyIf rfl)
+    (fees := fun _ => 1) (dispatches := fun _ => 1) (by decide) rfl (by decide)
+    (fun _ _ => .verify (fee := 0) rfl .nil) (.invalid (by decide) emptyIf rfl)
 
 /-- A zero-width loop is framed, but execution rejects it. -/
 example : RejectedRange (initialTest bankExample) [] 0 [0x50,255,0] :=

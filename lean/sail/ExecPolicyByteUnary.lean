@@ -54,7 +54,8 @@ private theorem scan {w : Registers} {a : RAM} {fuel n : Nat}
   rw [if_neg (by omega)] at step
   have endPtr := step.then_tail image (by decide) (path.finish _)
   rw [show n+1 = ((kind rev).output xs []).length by rw [length]; omega] at wrote
-  exact wrote.done (wrote.active next.live) (next.size.trans (length rev xs).symm) endPtr
+  exact wrote.done (wrote.active next.live).toFrame next.live.machine next.live.dest
+    (next.size.trans (length rev xs).symm) endPtr
 termination_by xs.length - n
 decreasing_by omega
 
@@ -71,7 +72,7 @@ private theorem run (path : UnaryPath (loadLinked text 0) policy rev first loop 
   · rw [if_pos (size.trans empty)] at edge
     have full := (length rev xs).trans empty
     exact (show Prefix v m m ((kind rev).output xs []) ((kind rev).output xs []).length by
-      rw [full]; exact pre).done ready.toActive (size.trans (length rev xs).symm)
+      rw [full]; exact pre).done ready.toFrame ready.machine ready.dest (size.trans (length rev xs).symm)
         (hit.then_tail image (by decide) edge)
   rw [if_neg (by omega)] at edge
   have next := hit.then_tail image (by decide) edge
@@ -90,7 +91,7 @@ end UnaryPath
 
 theorem UnaryCode.run {kind : Kind} (code : UnaryCode (loadLinked text 0) policy)
     (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (if v 12 = 41 then policy+570 else policy+289) w m)
+    (hit : Link.AtPC text domain s fuel (if v 12 = 41 then policy+471 else policy+265) w m)
     (ready : Ready domain v w pc m i j xs []) (op : v 12 = kind.code.toNat)
     (unary : kind.binary = false) : Done text domain s v pc policy m (kind.output xs []) := by
   rw [op] at hit

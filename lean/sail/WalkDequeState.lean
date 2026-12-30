@@ -56,7 +56,7 @@ structure DequeInput (domain : Nat → Prop) (v caller : Registers) (pc : Nat) (
   byte : ∀ i b, program[i]? = some b → readLE m 1 (caller 11 + i) = b.toNat
   wireSafe : OutsideDeque v (caller 11) program.length
   rom : Link.Rodata domain addr bytes m
-  covers : addr ≤ 0x197b0 ∧ 0x199d4 ≤ addr+bytes.length
+  covers : addr ≤ 0x19800 ∧ 0x19a24 ≤ addr+bytes.length
   constants : OutsideDeque v addr bytes.length
   pointer : readLE m 8 (caller 10) = workspace
   space : workspace+1066 < 2^64
@@ -92,7 +92,7 @@ structure MoveSpace (domain : Nat → Prop) (v : Registers)
   room : execStackDepth ≤ v 2
   mapped : Mapped domain (execStackDepth-288) (v 2-execStackDepth)
   wire : origin+size ≤ v 2-execStackDepth ∨ v 2+22576 ≤ origin
-  rom : 0x197b0+romSize ≤ v 2-execStackDepth ∨ v 2+22576 ≤ 0x197b0 ∧ v 10+352 ≤ 0x197b0
+  rom : 0x19800+romSize ≤ v 2-execStackDepth ∨ v 2+22576 ≤ 0x19800 ∧ v 10+352 ≤ 0x19800
   cells : workspace+(3080+15*width) ≤ v 2-execStackDepth ∨ v 2+22576 ≤ workspace
 
 structure StreamCounters (v : Registers) (m : RAM) (length pos : Nat) : Prop where

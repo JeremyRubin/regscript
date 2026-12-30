@@ -41,7 +41,7 @@ def DirectTransition (domain : Nat → Prop) (v : Registers) (m : RAM) (literals
     Block.StartInput domain u r z ∧ Block.startExit u z = 825 ∧ q.Bounds ∧
     Block.ExtraReady u b (v 10) (v 14-literals) literals q o.symbol x y mb lb ∧
     Block.TransitionKept b j ∧ j 31 = Block.commandLeft q l o d x y ∧
-    Link.AtPC text domain s n (7227+1144) j
+    Link.AtPC text domain s n (7248+1144) j
       (Block.commandRAM u (Block.loopRAM u r z q) q l o d x y)
 
 open Classical in
