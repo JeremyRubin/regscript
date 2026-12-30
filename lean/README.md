@@ -4,6 +4,7 @@
 
 | Purpose | Entry point |
 | --- | --- |
+| Main results | [Headline](RegScript/Headline.lean) and [RV64](HeadlineRV64.lean) state the main comparisons. The [proof map](RegScript/README.md) links each to its proof. |
 | Release | [RegScript.Release](RegScript/Release.lean) is the default Lake target. |
 | RV64 execution | [Sail](sail/README.md) builds separately. The three CheckSail files connect it to release modules. |
 | Development | [Lake](lakefile.toml) lists the executables and optional libraries. [Additional roots](proof-roots.toml) separate the tools, experiments and historical examples. |
@@ -1393,7 +1394,8 @@ export LEAN_PATH="$PWD/.lake/build/lib/lean:$PWD/../build/sail-replay"
 lean --tstack=400000 -DwarningAsError=true CheckSailImage.lean
 lean -j1 --tstack=400000 -DwarningAsError=true -DElab.async=false \
   -o ../build/sail-replay/CheckSailRelease.olean CheckSailRelease.lean
-lean -j1 --tstack=400000 -DwarningAsError=true -DElab.async=false CheckSailStandalone.lean
+lean -j1 --tstack=400000 -DwarningAsError=true -DElab.async=false -o ../build/sail-replay/CheckSailStandalone.olean CheckSailStandalone.lean
+lean -j1 --tstack=400000 -DwarningAsError=true -DElab.async=false HeadlineRV64.lean
 ```
 
 ### Generating the verifier and compact decoder

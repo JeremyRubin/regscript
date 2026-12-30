@@ -120,6 +120,7 @@ C to the return register of the compiled RISC-V verifier.
 | Review question | Where to start |
 | --- | --- |
 | How do branches become circuits? | [Symbolic joins and clocked NanoBase](posts/clocking-nanobase.md) |
+| What are the main theorems? | [Headline](lean/RegScript/Headline.lean), [RV64](lean/HeadlineRV64.lean) and [proof map](lean/RegScript/README.md) |
 | Which rules does Lean check? | [Release proofs and formal model](lean/README.md#coverage-of-the-current-release) |
 | Which bytes run on RV64? | [Linked verifier](lean/PROOF_TRUST.md#linked-rv64-verifier) and [decoder](lean/PROOF_TRUST.md#compact-zstd-in-the-release-image) |
 | What must the node supply? | [Host contracts](lean/PROOF_TRUST.md#public-verifier-execution) and [resident execution](interpreter/README.md#embedding-the-vm) |

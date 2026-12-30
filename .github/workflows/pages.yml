@@ -137,7 +137,8 @@ jobs:
           lean --tstack=400000 -DwarningAsError=true CheckSailImage.lean
           lean -j1 --tstack=400000 -DwarningAsError=true -DElab.async=false \
             -o ../build/sail-replay/CheckSailRelease.olean CheckSailRelease.lean
-          lean -j1 --tstack=400000 -DwarningAsError=true -DElab.async=false CheckSailStandalone.lean
+          lean -j1 --tstack=400000 -DwarningAsError=true -DElab.async=false -o ../build/sail-replay/CheckSailStandalone.olean CheckSailStandalone.lean
+          lean -j1 --tstack=400000 -DwarningAsError=true -DElab.async=false HeadlineRV64.lean
   packed-arm64:
     needs: verification-scope
     if: needs.verification-scope.outputs.docs != 'true'
