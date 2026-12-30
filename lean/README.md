@@ -457,9 +457,9 @@ to see the executable specification reject it.
 | Linked compact Zstd | [All four public calls](PROOF_TRUST.md#compact-zstd-in-the-release-image) agree with the reference ABI under the stated host and memory contracts. The proofs cover rejection and, on success, the size, output bytes, enabled page deliveries and decoder last-use entries. |
 | Linked RV64 helpers | [33 entries, including eight linked callers](PROOF_TRUST.md#linked-rv64-helpers) have machine-byte proofs covering readers, pricing, budget and cache updates, and Zstd operations. The [paged match proof](PROOF_TRUST.md#how-far-does-the-match-proof-run) covers the wire result, slot contents, last-use updates and every page delivered through return, including early rejection. The [literal copy proof](PROOF_TRUST.md#which-literal-copies-are-verified) covers raw and repeated copies and arbitrary splits of a Huffman request on a contiguous destination. The [literal emitter](PROOF_TRUST.md#how-far-does-literal-emission-run) covers contiguous and paged output through return, including the cursor and pages delivered before a failed fragment. The [paired proof](PROOF_TRUST.md#can-a-match-consume-the-output-of-the-literal-emitter) passes the emitter’s RAM to the match and preserves unread literals in decoding mode. These separate helper images model `memcpy`, `memset` and the visitor as external calls. [Sail checks](sail/README.md) also cover the eight leaves without data accesses. |
 | Word encoding | All 64 bits survive big-endian register serialization, `LOAD32` zero-extends four little-endian bytes, and canonical CompactSize round-trips every unsigned word. [Encoding](RegScript/WordEncoding.lean) |
-| Program header and compute pool | For every byte string, the C parser model and the specification agree on acceptance, memory region count, contribution, and bytes left unread. An accepted ULEB32 value has one encoding. A series of debits succeeds exactly when the budget covers it. Block execution uses at most four ticks per reserved CU. [Header proof](RegScript/Header.lean) · [Compute rules](RegScript/Compute.lean) |
-| Transaction budget in C | The C driver may stop adding contributions as soon as the total exceeds the limit. It returns the same result as adding the entire transaction first. On valid witness sizes, the running sum fits in 32 bits. [Imported function](RegScript/CSource/Reserve/Entry.lean) · [Arithmetic](RegScript/Admission.lean) |
-| Scheduled transactions | Admission uses authenticated declarations and the physical witness sizes. A successful transaction spends the full block reservation and accounts for every tick as spent or remaining. [Ordered inputs](RegScript/ReleasePool.lean) · [Combined theorem](RegScript/ScheduledPool.lean) |
+| Program header and effective weight | For every byte string, the C parser model and the specification agree on acceptance, memory region count, contribution, and bytes left unread. An accepted ULEB32 value has one encoding. A series of debits succeeds exactly when the budget covers it. Each input must cover its own debits. Block execution uses at most four ticks per unit of effective weight. [Header proof](RegScript/Header.lean) · [Compute rules](RegScript/Compute.lean) |
+| Internal budget reader in C | The standalone C verifier calls this kernel on one input. The kernel may stop adding contributions as soon as the total exceeds the limit. It returns the same result as adding the entire transaction first. On valid witness sizes, the running sum fits in 32 bits. [Imported function](RegScript/CSource/Reserve/Entry.lean) · [Arithmetic](RegScript/Admission.lean) |
+| Scheduled transactions | Admission uses authenticated declarations and the physical witness sizes. Each successful input accounts for its own allowance, including unused ticks. [Ordered inputs](RegScript/ReleasePool.lean) · [Combined theorem](RegScript/ScheduledPool.lean) |
 | C verifier | The standalone and pooled proofs compare acceptance and five work counters using the same cursor workspace throughout execution. On pooled success, ticks used plus ticks left equal the starting balance. Failure clears the balance and work counters. [Verifier](RegScript/CSourceReleaseVerifier.lean) · [Accounting](RegScript/CSourceReleaseAccounting.lean) |
 | SHA-256 work charges | The C charge calculations agree with the specification on permitted sizes. The chain charge counts the SHA-256 blocks in each full preimage. Pricing the initial Merkle leaf at the parent rate rounds up by at most one tick. [C pricing](RegScript/CSourceCompute.lean) · [Zero-round example and proof](PROOF_TRUST.md#where-can-c-hash-pricing-disagree-with-natural-numbers) · [Charge bounds](RegScript/Compute.lean) |
 | Memory regions and routines | The directory limits the shared arena to 520,000 bytes. The directory fixes the cursor bindings and the stored body addresses for nested calls. [Arena and verifier body](RegScript/CSource/Physical/Body.lean) · [Routine execution](RegScript/CSource/ExecRange/Declared.lean) · [Directory spans](RegScript/Nano/Directory/Spans.lean) |
@@ -496,8 +496,8 @@ and checks the pages touched by each field.
 [`Scheduled.sourceTransaction_eq`](RegScript/ScheduledPool.lean) compares
 all outcomes from reservation through settlement. `transaction_iff`
 characterizes the ordered sequence of successful receipts.
-`conservation` proves that the ticks spent plus the final balance
-equal four times the reserved CU. The host supplies the ordered spent
+`conservation` proves that each receipt’s spent and remaining ticks sum
+to four times that input’s allowance. The host supplies the ordered spent
 outputs and witnesses, identifies participating inputs, verifies other
 spends and enforces block weight. [Mixed spend tests](RegScript/ScheduledExamples.lean)
 
@@ -521,7 +521,7 @@ schedule must satisfy both sets of reads. For a successful spend,
 [`transaction_repack`](RegScript/ScheduledTransactionRepack.lean)
 constructs a greedy replacement of the same length. If the changed
 item misses the raw commitment it preserves every transaction
-receipt and both balances. To check from `lean/`, run
+receipt and the block weight balance. To check from `lean/`, run
 
 ```sh
 lake build RegScript.GoodDecode RegScript.PageSchedule RegScript.ExecutionSchedule
@@ -557,12 +557,12 @@ Lean reads the C declarations through
 Clang and models how the verifier reads and writes bytes, runs
 instructions, and updates counters. The other side parses the program
 and runs it on the specification’s registers and memory regions. The two sides
-agree on acceptance, the transaction balance, and five counters. The
+agree on acceptance, the input balance, and five counters. The
 counters record work spent, work remaining, instructions executed, hash
 calls, and SHA compression blocks.
 
 The standalone verifier reserves work for one raw input. The pooled
-verifier receives the transaction’s balance, the decoded program, and
+verifier receives the input’s balance, the decoded program, and
 the program item’s transmitted length. The transaction theorem checks
 the program against the spent output. It tries the raw bytes first and
 tries compact Zstd only if the raw bytes fail to match. The default
@@ -772,13 +772,14 @@ rejection with a zero balance and zero receipt. The runner verifies one
 input of a supplied transaction. Supply every input and spent output for
 signature hashing. Transaction IDs use serialized outpoint byte order.
 Amounts are integer satoshis, scripts and witness items are hex strings,
-and `ticks` is the admitted transaction balance available at this input.
+and `ticks` is the allowance in ticks for this input.
 JSON parsing errors terminate the process with an input error.
 [CLI](BaseRunner.lean) · [Resident modes](RegScript/Resident.lean) · [C and Base entry equivalence](RegScript/BaseModeProof.lean)
 
 Pass `--transaction` to [reserve and settle](RegScript/ScheduledPool.lean)
 a whole transaction. Replace `inputIndex`, `ticks` and the top-level
-`witness` with `blockRemaining` in CU. Give each input its own
+`witness` with `blockRemaining` in WU after charging the header, counts,
+other inputs, outputs and all other weight outside the RegScript inputs. Give each input its own
 `witness` array and an explicit `regscript` boolean. For unrelated
 inputs, `[]` means a serialized empty stack and `null` means no
 witness field. The host supplies this classification and verifies all
@@ -787,8 +788,8 @@ serialize every sibling stack.
 
 For the example above, set `blockRemaining` to 1000 and move the same
 witness into the input with `regscript` set to true. The reservation
-is 190 CU, leaving 810 CU in the block. The transaction starts with
-760 ticks. The single receipt spends 5, leaving a `balance` of 755.
+costs 190 WU, leaving 810 WU. The input starts with 760 ticks.
+The single receipt spends 5, leaving `remaining` equal to 755.
 The runner lists `receipts` in participating input order.
 A failed transaction returns
 `{"ok":false}` without publishing partial receipts.

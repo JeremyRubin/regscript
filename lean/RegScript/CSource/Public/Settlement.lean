@@ -11,16 +11,16 @@ contributions reserve enough block units for the entire input list. -/
 def failure (ctx : Context) (tx : Host.Tx) (inputs : List Input)
     (block : Nat) (w : Workspace) : Option (Nat × BatchCursor.Request) := do
   let charges ← ReleasePool.resolve ZstdTransport.decode tx inputs
-  let (_,ticks) ← Admission.reserve block charges
-  denied ctx tx 0 inputs ticks.toUInt32 w
+  let (_,units) ← ReleasePool.admit block charges
+  denied ctx tx 0 inputs units w
 
 noncomputable def settle (a : Allocator) (c : Cleanup) (ctx : Context)
     (decode : ZstdTransport.Decoder) (tx : Host.Tx) (inputs : List Input) (block : Nat)
     (w : Workspace) (bytes : Nat) (fields : Store) :
     Option (Result (Option ReleasePool.Result)) := do
-  let some (left,ticks) := Reserve.admit decode tx inputs block | return ⟨none,fields,[]⟩
-  let reply ← run a c ctx decode tx bytes 0 inputs ticks.toUInt32 w fields
-  return ⟨reply.value.map (fun (rs,t) => ⟨left,t,rs⟩),reply.fields,reply.trace⟩
+  let some (left,units) := Reserve.admit decode tx inputs block | return ⟨none,fields,[]⟩
+  let reply ← run a c ctx decode tx bytes 0 inputs units w fields
+  return ⟨reply.value.map (fun rs => ⟨left,rs⟩),reply.fields,reply.trace⟩
 
 theorem settle_eq (a : Allocator) (c : Cleanup) (ctx : Context)
     (tx : Host.Tx) (inputs : List Input) (block : Nat) (w : Workspace) (bytes slots : Nat)
@@ -35,16 +35,16 @@ theorem settle_eq (a : Allocator) (c : Cleanup) (ctx : Context)
   | none => rfl
   | some charges =>
     simp only [bind,Option.bind_some]
-    cases Admission.reserve block charges with
+    cases ReleasePool.admit block charges with
     | none => rfl
     | some pair =>
-      obtain ⟨left,ticks⟩ := pair
+      obtain ⟨left,units⟩ := pair
       simp only [Option.bind_some,run_eq a c ctx tx bytes slots _ _ _ w size]
-      cases denied ctx tx 0 inputs ticks.toUInt32 w with
+      cases denied ctx tx 0 inputs units w with
       | some => rfl
-      | none => cases ReleasePool.run Scheduled.verify tx 0 inputs ticks.toUInt32 <;> rfl
+      | none => cases ReleasePool.run Scheduled.verify tx 0 inputs units <;> rfl
 
-/-- One constructor, the imported reservation, all participating calls,
+/-- One constructor, weight admission, all participating calls,
 a single error query and destruction. Allocation failure is distinct
 from ordinary transaction rejection even though both drop all receipts. -/
 theorem transaction (a : Allocator) (fits : a.fits) (pre : UInt64) (s : Workspace.Storage)
@@ -70,8 +70,8 @@ theorem available {ctx : Context} {w : Workspace} (first : w.available)
   | some pair =>
     obtain ⟨j,q⟩ := pair
     simp only [failure,bind,Option.bind_eq_some_iff] at failed
-    obtain ⟨_,_,⟨_,ticks⟩,_,missing⟩ := failed
-    obtain ⟨_,bound,pos,hi,origin⟩ := denied_bounds (ticks := ticks.toUInt32) missing
+    obtain ⟨_,_,⟨_,units⟩,_,missing⟩ := failed
+    obtain ⟨_,bound,pos,hi,origin⟩ := denied_bounds (units := units) missing
     rcases origin with null | ⟨k,_,lt,null⟩
     · obtain ⟨_,ok⟩ := first q.bytes hi pos
       rw [ok] at null

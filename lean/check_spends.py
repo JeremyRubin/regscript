@@ -20,7 +20,7 @@ from signature_samples import samples as signature_samples
 from wct_samples import samples as wct_samples
 from inline_repeat import read_compact_size
 from p2mr_transport import encode_program
-from register_vm import DEQUE_LEAF_VERSION, Op, TICKS_PER_CU, transaction_reservation
+from register_vm import DEQUE_LEAF_VERSION, Op, TICKS_PER_CU, input_allowance
 from script_vm import witness_size
 from fips205_spend import make_p2mr_transaction
 from register_deque import ARRAY_FLAG, BankOp, Routine, bank_op, call_routine, deque_program
@@ -126,7 +126,7 @@ def compact_cases(cases):
             continue
         witness = [stream, item, *tail]
         physical = witness_size(witness)
-        ticks = TICKS_PER_CU * transaction_reservation([(physical, program)])
+        ticks = TICKS_PER_CU * input_allowance(physical, program)
         if ticks < case["spent"]:
             raise ValueError(f"{name}: encoded spend exceeds its reservation")
         yield {**case, "name": "Zstd " + name, "witness": list(map(list, witness)),

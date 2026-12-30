@@ -2,8 +2,8 @@ import RegScript.ReleaseHost
 import RegScript.ReleaseInterpreter
 import RegScript.Schnorr
 
-/-! Execute one authenticated declared-bank input against the transaction's
-remaining tick balance. The host uses its authenticated decoded leaf for
+/-! Execute one authenticated declared-bank input against its own
+admitted tick balance. The host uses its authenticated decoded leaf for
 SIGHASH and its original physical witness for admission. -/
 namespace RegScript.ReleaseHost
 

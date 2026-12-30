@@ -7,12 +7,13 @@ audit also counts work outside it, including authentication, transaction
 hashing, and decompression. Relay limits govern how often a peer can
 submit candidates for validation.
 
-Each participating transaction reserves the sum of its inputs' compute
-contributions from the block's 4,000,000 CU. An input contributes
-`164 + W` CU by default, where `W` is its serialized witness size. An
-authenticated RegScript header can declare a different contribution.
-RegScript inputs draw from the transaction's shared balance at four
-ticks per CU. [Release work accounting](register-script.md#work-accounting)
+Each RegScript input gets four ticks per CU. Its allowance is `164 + W`
+by default, where `W` is the serialized witness size. An authenticated
+header can set a different absolute amount. The block counts the larger
+of the allowance and physical weight for that input, plus all remaining
+physical weight. A mixed transaction cannot reuse weight that already
+pays for Tapscript, and unused ticks expire at input exit.
+[Release work accounting](register-script.md#work-accounting)
 
 The verifier charges `ceil(D/8)` ticks before running a program of `D`
 decoded bytes. It then charges for each executed instruction, including
@@ -75,7 +76,7 @@ On a 32-byte value the deployed one-byte double-SHA-256 opcode performs
 two compressions and returns another 32-byte value. This yields close to
 **eight million explicit SHA-256 compressions** at block scale after
 fixed framing. The register ceiling of 16,000,000 counts funded units.
-Dispatch and setup draw on that same pool and reduce the units
+Dispatch and setup consume some of those ticks and reduce the units
 available for hashing. The 40M tapscript ceiling assumes the
 maximum operand size at each position. These figures alone give no
 worst-case time ratio. [Bitcoin Core double SHA-256](https://github.com/bitcoin/bitcoin/blob/master/src/hash.h#L28) ·
@@ -117,7 +118,13 @@ over 4M WU is 390 ns/WU, while 3.48 s is 870 ns/WU. The RegScript pricing study 
 
 ## Where the register bound comes from
 
-Let `w_i` be the serialized physical witness of an executing register
+For the current leaf let `a_i` be the absolute allowance. Execution
+spends at most `4 × sum(a_i)` ticks. Since each allowance is bounded
+by the effective weight of its own input, the same sum is at most
+four times the effective weight of the block left after every other
+byte is charged. [Per-input and block proofs](lean/RegScript/Compute.lean)
+
+For the historical scalar leaf below, let `w_i` be the serialized physical witness of an executing register
 input, including its framing, program, control block and annex.
 Its outpoint, empty scriptSig length and sequence cost at least 41 base
 bytes, or 164 WU. With depth-zero execution under BIP 360 PR 2388, the
@@ -315,7 +322,7 @@ The VM debits the signature charge after checking lengths and before
 key lifting, challenge hashing or group arithmetic. It charges the same
 amount on a well-framed invalid signature. The block budget divided by
 the check price bounds the count before other debits.
-[General pool bound](#where-the-register-bound-comes-from)
+[General work bound](#where-the-register-bound-comes-from)
 
 | Selection | Work per check | Checks per block, upper bound |
 | --- | ---: | ---: |

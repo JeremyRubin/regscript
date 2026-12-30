@@ -6,7 +6,7 @@ offer a 577-byte witness with a fresh one-time key and an 8,205-byte
 standard SLH-DSA path for transaction replacement or backup recovery.
 The wallet commits to both verifiers when it funds the output. Nodes
 run either program with the same instruction set and charge its work
-against a shared transaction budget. [Two-branch policy](p2mr-hybrid-signatures.md)
+against that input’s budget. [Two-branch policy](p2mr-hybrid-signatures.md)
 
 ## Website and playground
 
@@ -38,7 +38,7 @@ encodings whose measurements require the cited Git revisions.
 | Draft | Layer | What it specifies |
 | --- | --- | --- |
 | [P2MR Register Script](register-script.md) | Consensus (soft fork) | A new leaf version with instructions for writing signature verifiers and a work budget for running them |
-| [Compact Zstd for P2MR](p2mr-program-compression.md) | Consensus (soft fork) | Send a program raw or compressed under the same output commitment |
+| [Compact Zstd for P2MR](p2mr-program-compression.md) | Consensus (soft fork) | Send a program raw or compressed under the same output commitment, except for raw-only Tapscript |
 | [Wide REPEAT](register-script-widerepeat.md) | Consensus (soft fork) | Run a loop body longer than 255 bytes, still with at most 256 iterations |
 
 ### Hashes and signature verification
@@ -46,7 +46,7 @@ encodings whose measurements require the cited Git revisions.
 | Draft | Layer | What it specifies |
 | --- | --- | --- |
 | [Register Script curve instructions](register-curves.md) | Consensus (soft fork) | `LOADCURVE` selects a named or explicit domain. `BIP340SCHNORR` checks an x-only signature over a 32-byte message. |
-| [Legacy Cryptographic Hashes for RegScript](register-script-legacy-hashes.md) | Consensus (soft fork) | Optional leaf for RIPEMD-160 and SHA-1, with Bitcoin HASH160 composed from SHA256 and RIPEMD-160 |
+| [Legacy Cryptographic Hashes for RegScript](register-script-legacy-hashes.md) | Consensus (soft fork) | Optional `0xda` upgrade for RIPEMD-160 and SHA-1, with Bitcoin HASH160 composed from SHA256 and RIPEMD-160 |
 | [Standard SLH-DSA-SHA2-128s](slh-dsa-sha2-128s-script.md) | Applications | A 182-byte program that checks a standard signature on the transaction digest |
 | [Certified subtree directory](compact-slh-signatures.md) | Applications | Save 416 signature bytes per spend by enrolling 512 subtrees before funding |
 | [Compact one-time Winternitz](one-time-wots.md) | Applications | A 577-byte witness with a key the wallet retires before signing |
@@ -78,11 +78,14 @@ size table below uses paths with one sibling hash (depth one).
 [Delegation vector](scoped-authorization-delegation.md#test-vectors)
 
 The separate BIP 360 compression proposal tries the raw commitment
-first. Compact Zstd uses the entire decoded prefix for matches through
+first. Tapscript must authenticate raw. Unassigned versions retain
+compression for future upgrades. Compact Zstd uses the entire decoded prefix for matches through
 128 KiB. Larger programs use a 16 KiB match window and a schedule for
 64 slots of 2 KiB each. Register Script
 checks [execution reads](register-script.md#execution-page-reads) and uses the
-physical witness size for its default compute contribution.
+physical witness size for its default allowance. Each input spends only
+its own ticks. A declaration above the default adds the difference to
+[effective block weight](register-script.md#work-accounting).
 [P2MR program compression draft](p2mr-program-compression.md)
 
 The separate [Wide REPEAT draft](register-script-widerepeat.md) adds a

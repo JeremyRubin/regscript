@@ -212,7 +212,7 @@ def cases():
 
 
 def transaction_cases():
-    """A zero declaration, a serialized empty sibling and a signed P2 input."""
+    """A one-CU declaration, a serialized empty sibling and a signed P2 input."""
     secret = (1).to_bytes(32, "big")
     main = (call_routine(0) + load_builtin_curve(0)
             + constant(0, bip340.pubkey_gen(secret)) + emit(Op.READ, 1, 64)
@@ -220,8 +220,8 @@ def transaction_cases():
             + verify(3))
     program = paged_program(main)
     item = choose(encode_program(program), program, 1)
-    zero = deque_program([], b"", contribution=0)
-    first = make_p2mr_transaction(zero, leaf_version=DEQUE_LEAF_VERSION)
+    small = deque_program([], b"", contribution=1)
+    first = make_p2mr_transaction(small, leaf_version=DEQUE_LEAF_VERSION)
     last = make_p2mr_transaction(program, ANNEX, leaf_version=DEQUE_LEAF_VERSION)
     ctx = last.context
     scripts = [first.context.input_scriptpubkey, b"\x51", ctx.input_scriptpubkey]
@@ -237,17 +237,17 @@ def transaction_cases():
                   sha_scriptpubkeys=sha256(b"".join(compact_size(len(s)) + s for s in scripts)).digest())
     context = replace(ctx, input_index=2, input_outpoint=prevouts[2], sha_single_output=None, **shared)
     signature = bip340.schnorr_sign(context.digest(program, 0xffffffff), secret, bytes(32))
-    zero_input = RegisterInput(replace(first.context, **shared), (b"", zero, first.control_block))
+    first_input = RegisterInput(replace(first.context, **shared), (b"", small, first.control_block))
     signed = RegisterInput(context, (signature, item, last.control_block, ANNEX))
-    inputs[0]["witness"] = [x.hex() for x in zero_input.witness]
+    inputs[0]["witness"] = [x.hex() for x in first_input.witness]
     inputs[2]["witness"] = [x.hex() for x in signed.witness]
-    left, receipts = verify_register_transaction([zero_input, 1, signed], 10000)
+    left, receipts = verify_register_transaction([first_input, 1, signed], 10000)
     request = dict(version=2, lockTime=0, inputs=inputs, outputs=[dict(amount=90000, script="51")],
                    blockRemaining=10000)
     expected = [dict(spent=r.budget_spent, remaining=r.budget_remaining, dispatches=r.decoded_positions,
                      hashCalls=r.hash_calls, hashBlocks=r.hash_compression_blocks) for r in receipts]
-    ok = dict(ok=True, blockRemaining=left, balance=expected[-1]["remaining"], receipts=expected)
-    yield "shared ticks", request, ok
+    ok = dict(ok=True, blockRemaining=left, receipts=expected)
+    yield "independent input allowances", request, ok
 
     def schedule(slot):
         changed = replace(signed, witness=(signature, choose(item, program, slot), last.control_block, ANNEX))
@@ -255,7 +255,7 @@ def transaction_cases():
         return changed, request | dict(inputs=[*inputs[:2], final])
 
     alternative, same_leaf = schedule(2)
-    assert verify_register_transaction([zero_input, 1, alternative], 10000) == (left, receipts)
+    assert verify_register_transaction([first_input, 1, alternative], 10000) == (left, receipts)
     yield "same signature with a different tape", same_leaf, ok
     reject = dict(ok=False)
     yield "short block", request | dict(blockRemaining=10000-left-1), reject

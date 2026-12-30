@@ -8,7 +8,7 @@ from pathlib import Path
 from deque_compiler import compile_program
 from deque_replay import spend
 from page_schedule import PagePlan, PageSchedule
-from register_vm import BLOCK_COMPUTE_LIMIT, execute_register, reserve_transaction
+from register_vm import execute_register, TICKS_PER_CU, input_allowance
 from replay import upstream_fixture
 from script_vm import witness_size
 
@@ -61,7 +61,7 @@ def replay(upstream):
             physical = witness_size([proof, bytes(item), tx.control_block])
             if item != int(row["item_bytes"]) or physical != int(row["witness_bytes"]) or size > 16 * physical:
                 raise ValueError(f"size mismatch for {codec}")
-            _, ticks = reserve_transaction([(physical, program)], BLOCK_COMPUTE_LIMIT)
+            ticks = TICKS_PER_CU * input_allowance(physical, program)
             paid = execute_register(program, [proof], tx.control_block, sighash_context=tx.context,
                                     compute_ticks=ticks, physical_program_bytes=item,
                                     schedule=schedule if tape else None)

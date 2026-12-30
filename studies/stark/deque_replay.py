@@ -12,7 +12,7 @@ from compact_zstd import restore
 from page_schedule import schedule_size
 from p2mr_transport import WHOLE_LIMIT, encode_program
 from register_validation import RegisterInput, verify_register_transaction
-from register_vm import BLOCK_COMPUTE_LIMIT, DEQUE_LEAF_VERSION, reserve_transaction, scan_program
+from register_vm import BLOCK_COMPUTE_LIMIT, DEQUE_LEAF_VERSION, TICKS_PER_CU, input_allowance, scan_program
 from replay import upstream_fixture
 from routines.release_replay import Differential, TRANSCRIPT, check_invalid, check_transcript
 from script_vm import serialize_witness
@@ -48,7 +48,7 @@ def replay(vm, upstream, output, *, batched=True, diagnostic=None):
     size, decoded = entry.resolve()
     if decoded != program or decompress(restore(stream)) != program:
         raise ValueError("compact Zstd decoder did not recover the committed program")
-    _, ticks = reserve_transaction([(size, decoded)], BLOCK_COMPUTE_LIMIT)
+    ticks = TICKS_PER_CU * input_allowance(size, decoded)
     result = check_transcript(vm, decoded, proof, tx, compute_ticks=ticks,
                               physical_program_bytes=len(item))
     # The native comparison runs on resident code. The Python transport

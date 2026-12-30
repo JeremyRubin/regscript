@@ -21,9 +21,9 @@ check for height 1 adds two program bytes.
 
 Programs read witness bytes in order and use registers and declared
 memory for intermediate values. Counted loops and shared routines let
-them reuse code. Nodes charge verification to a budget shared by the
-transaction's Register Script inputs. A block limits how much work its
-transactions can reserve.
+them reuse code. Each Register Script input has its own work budget.
+Reserving more work than its physical weight covers increases the
+transaction’s effective weight.
 
 ## Copyright
 
@@ -54,8 +54,8 @@ depth-one example takes 8,205 bytes without an annex.
 A short program can describe a large number of hash operations. Nodes
 check the storage declarations against a fixed memory limit and charge
 for the decoded program size and the work its instructions perform.
-RegScript inputs share the transaction's reserved work. A block-wide
-limit bounds the sum of those reservations.
+An input cannot borrow unused work from any other input. The block
+weight limit includes the cost of extra reservations.
 [Storage and routine rules](#declared-memory-and-shared-code) ·
 [Work accounting](#work-accounting)
 
@@ -89,7 +89,7 @@ collection of byte strings. A node can determine the program's
 [memory layout](#declared-memory-and-shared-code) before execution.
 
 A program can describe a repeated calculation once. Each repetition
-draws on the transaction's [work budget](#work-accounting).
+draws on the input’s [work budget](#work-accounting).
 [Ordinary execution](#entry-and-exit) succeeds only if the program
 finishes within budget, passes every check and consumes the entire
 witness stream.
@@ -322,7 +322,7 @@ work balances is exact.
 Declare up to 64 memory regions followed by up to 255 routines.
 Region and routine IDs advance from zero in declaration order. Main
 may be empty. An optional `BUDGET` declaration comes first and
-specifies the input's compute contribution.
+specifies the input’s absolute compute allowance.
 
 With no memory declarations, the program has one empty region `m0`
 with **1,000 slots**. Each slot can hold any register value, including
@@ -1749,23 +1749,37 @@ and checks register contents, memory entries and witness reads.
 
 #### Work accounting
 
-Count each input's physical serialized witness bytes `W`, including the item
-count, length prefixes, transmitted program and any annex. Use zero for an
-input without a serialized witness field. In a transaction containing a
-`da` input, a sibling with an empty witness serializes a one-byte zero
-item count and contributes 165 CU. [BIP 144 serialization](https://bips.dev/144/#serialization)
+For each `0xda` input, let `W` be its serialized witness size, including
+the item count, length prefixes, transmitted program and any annex.
+The input also occupies 41 stripped bytes (164 WU). Authenticate the
+decoded program and read its directory header before executing scripts.
+An explicit `BUDGET` sets the absolute allowance in compute units (CU).
+It can be 0 through 4,000,000 inclusive. An explicit zero cannot fund
+even the mandatory program entry debit.
 
-If the transaction contains a `da` input, reserve a shared work budget
-before executing any RegScript program. Add one contribution per input.
-Use the amount in an authenticated, decoded `da` header when present. It
-can specify 0 through 4,000,000 compute units (CU). For all other inputs,
-use `164 + W` CU and apply their own execution rules. A transaction with
-no participating input reserves zero. Reject the block if its total
-reservations exceed **4,000,000 CU**. Apply Bitcoin’s block-weight and
-signature-operation limits independently.
+```text
+base_i      = 164 + W_i
+allowance_i = BUDGET_i if present, otherwise base_i
+extra_i     = max(0, allowance_i - base_i)
+ticks_i     = 4 * allowance_i
+effective_transaction_weight = physical_transaction_weight + sum(extra_i)
+effective_block_weight       = physical_block_weight + sum(extra_i)
+```
 
-Initialize one transaction balance to **four ticks per reserved CU**.
-Debit the shared balance in ticks, with no per-input rounding. Each
+Sum over `0xda` inputs in the transaction or block respectively. Reject
+a block with effective weight above **4,000,000 WU**. Include the full
+physical block weight, including the header, transaction count and
+coinbase. Apply the ordinary signature-operation limits. A smaller
+declaration saves no physical weight. Unused ticks give no refund.
+
+Only an authenticated `0xda` header supplies an allowance under this
+rule. Other inputs, including unassigned versions and the empty witness
+of a sibling, count at physical weight and supply no ticks. Future
+activations must preserve each existing allowance and weight charge.
+They may impose additional restrictions. Never reinterpret a later
+leaf’s bytes as a contribution to a `0xda` input.
+
+Debit each input’s own balance before performing the work. Each
 participating input pays `ceil(D/8)` once for its authenticated decoded
 program of `D` bytes, including a program that reaches structural
 `SUCCESS`. Debit one tick per encoded region descriptor and per routine
@@ -1774,9 +1788,8 @@ Their encoded declarations are included in `D`. The default layout
 has no region descriptor charge.
 Debit one tick per executed instruction, including each executed
 `REPEAT`, `CALL` and `IF`. An unaffordable debit fails the transaction
-before the priced operation. Unused ticks expire with the transaction.
-The entire reservation counts against the block limit. Future opcodes
-in this leaf draw on the same balance.
+before the priced operation. Unused ticks expire at input exit.
+Future opcodes in this leaf draw on the same input balance.
 
 Use `U(x) = ceil(x/8)`, with `U(0) = 0`. For a SHA256 message of `x`
 bytes use `B(x) = ceil((x + 9)/64)`. All debits below **add** to
@@ -1919,14 +1932,20 @@ each intersected page once in increasing order is sufficient.
 
 ### Why these work prices
 
-The 164 CU default base corresponds to the 41 stripped bytes of a
-transaction input. With only default contributions the total reservations
-fit under physical block weight. A smaller physical encoding reduces its
-default contribution. An explicit header lets a protocol reserve the
-compute its verifier requires independently of the transport choice.
-The 4,000,000 CU cap limits admitted execution to 16,000,000 ticks per
-block. Transaction-hash construction, decoding and ordinary Bitcoin
-validation have their own costs. [Measurements and limits](studies/normalized-ops/executed-work.md)
+The 164 CU base corresponds to the 41 stripped input bytes. Counting
+`max(164 + W, allowance)` for each RegScript input and physical weight
+for everything else bounds execution by 16,000,000 ticks per block.
+For example, a 372 WU transaction whose only input occupies 190 WU
+and declares 4,000,000 CU weighs 4,000,182 WU under this rule and
+cannot fit. A wallet must leave room for overhead, outputs, fees
+and any additional inputs before committing a budget at funding time.
+
+Recompression can reduce a default allowance. A declared allowance
+stays fixed, but a shorter witness may now require more excess weight.
+Recheck every changed input and the effective weight after re-encoding.
+Transaction hashing, decoding and ordinary Bitcoin validation have
+their own costs. [Measurements and limits](studies/normalized-ops/executed-work.md) ·
+[Block bound](lean/RegScript/Compute.lean)
 
 An instruction can read an inline source directly from its memory
 slot without copying it into a register. A memory entry used as a
@@ -2034,6 +2053,13 @@ data. Wallets should check every leaf they fund for `SUCCESS` markers,
 including call targets, until the rules they rely on activate.
 [BIP 342 upgrade mechanism](https://github.com/bitcoin/bips/blob/master/bip-0342.mediawiki#specification)
 
+Relay policy should use effective weight for size limits and fee rates.
+This also limits the work a small transaction can request before failing.
+A tighter ratio between extra and physical weight needs measurements
+of legitimate workloads. Keep spends of unassigned leaf versions out
+of the mempool until the node can check the assigned rules. This policy
+does not make authenticated unknown leaves invalid in a block.
+
 For relay, a node that encounters any `SUCCESS` marker in
 a routine or main should treat the spend as nonstandard before attempting
 [program normalization](p2mr-program-compression.md#peer-policy).
@@ -2120,14 +2146,20 @@ rules. P2MR validators that implement BIP 360 alone accept authenticated
 future leaf versions. Enforcing the new rules requires a soft fork.
 The example version and tariff are proposed parameters. Activation and a
 final assignment require separate coordination. The curve instructions, the
-pooled compute reservations and 64-bit numeric rules are part of the
+per-input allowances and 64-bit numeric rules are part of the
 initial leaf definition. Increasing the allowance after activation could
 admit spends that failed the active work limit.
+
+The [legacy hash draft](register-script-legacy-hashes.md) would assign
+the `bD 10` and `bD 0d` success markers in `0xda` under a later soft fork.
+Both versions of the rules read the same header and charge the same
+effective weight.
 
 ### Program transport
 
 The [compression draft](p2mr-program-compression.md) tries raw
-authentication first. Compressed programs use compact Zstd (`04`).
+authentication first. Tapscript (`0xc0`) is raw only. Unassigned versions
+can authenticate a compressed program. Compressed programs use compact Zstd (`04`).
 Through 131,072 decoded bytes one compressed block can use the full
 output as history. Larger programs use blocks of at most 16 KiB and a
 schedule for 64 slots of 2 KiB each. Entry costs `U(D)` for every

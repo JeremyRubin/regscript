@@ -70,7 +70,6 @@ private def verifyTransaction (j : Json) : Except String Json := do
   let some result := Scheduled.transaction tx (← inputs.mapM presentation) block
     | return Json.mkObj [("ok", toJson false)]
   return Json.mkObj [("ok", toJson true), ("blockRemaining", toJson result.blockRemaining),
-    ("balance", toJson result.ticks.toNat),
     ("receipts", toJson (result.receipts.map (Json.mkObj ∘ counters)))]
 
 def main (args : List String) : IO Unit := do

@@ -2,9 +2,10 @@
 
 from dataclasses import dataclass
 
+from inline_repeat import MAX_BLOCK_WEIGHT
 from page_schedule import PagePlan
 from p2mr_transport import WHOLE_LIMIT, execution_schedule, resolve_program
-from register_vm import DEQUE_LEAF_VERSION, execute_register, reserve_transaction
+from register_vm import DEQUE_LEAF_VERSION, TICKS_PER_CU, execute_register, input_allowance
 from script_vm import ScriptFailure, SighashContext, witness_size
 
 
@@ -28,27 +29,35 @@ class RegisterInput:
         return size, resolve_program(item, control, self.context, size)
 
 
-def verify_register_transaction(inputs, block_remaining_cu, *, plans=None):
-    """Check the participating leaves and return (remaining block CU, receipts).
+def verify_register_transaction(inputs, block_remaining_weight, *, plans=None):
+    """Return remaining block weight and receipts in input order.
 
-    The host supplies all inputs of one transaction in order. An integer
-    instead of RegisterInput is the physical witness size of an input checked
-    under other consensus rules. An empty sibling witness in a SegWit
-    transaction occupies one byte. Use zero for an absent witness field.
-    The host checks block weight and other input types independently.
-    For relay, pass an empty dictionary and use its page plans only after
-    the transaction succeeds. Keys are transaction input indices.
+    First debit the block for everything except the RegScript inputs:
+    header, counts, transaction overhead, outputs and all other inputs.
+    Pass the physical witness size for each unrelated input to preserve
+    indexing. It buys no ticks. Keep relay plans only on success.
     """
+    if type(block_remaining_weight) is not int or not 0 <= block_remaining_weight <= MAX_BLOCK_WEIGHT:
+        raise ScriptFailure("invalid block weight balance")
     inputs = tuple(inputs)
-    if any(isinstance(entry, RegisterInput) and entry.context.input_index != index
-           for index, entry in enumerate(inputs)):
-        raise ScriptFailure("RegScript context belongs to a different input index")
+    allowances = []
+    for index, entry in enumerate(inputs):
+        if not isinstance(entry, RegisterInput):
+            if type(entry) is not int or not 0 <= entry <= MAX_BLOCK_WEIGHT:
+                raise ScriptFailure("invalid physical witness size")
+            continue
+        if entry.context.input_index != index:
+            raise ScriptFailure("RegScript context belongs to a different input index")
+        # Authenticate before reading BUDGET. Resolve again on execution so
+        # this pass never retains a transaction's worth of decoded programs.
+        size, program = entry.resolve()
+        amount = input_allowance(size, program)
+        del program
+        block_remaining_weight -= max(164 + size, amount)
+        if block_remaining_weight < 0:
+            raise ScriptFailure("block weight limit exceeded")
+        allowances.append(TICKS_PER_CU * amount)
 
-    # Resolve authenticated contributions before executing any script. Decode
-    # again on execution to avoid retaining all decoded programs in a transaction.
-    contributions = (entry.resolve() if isinstance(entry, RegisterInput) else (entry, None)
-                     for entry in inputs)
-    block_after, ticks = reserve_transaction(contributions, block_remaining_cu)
     receipts = []
     for index, entry in enumerate(inputs):
         if isinstance(entry, RegisterInput):
@@ -56,12 +65,11 @@ def verify_register_transaction(inputs, block_remaining_cu, *, plans=None):
             stream, item, control = entry.witness[:3]
             plan = PagePlan(len(program)) if plans is not None and len(program) > WHOLE_LIMIT else None
             receipt = execute_register(program, [stream], control, sighash_context=entry.context,
-                                       annex=entry.context.annex, compute_ticks=ticks,
+                                       annex=entry.context.annex, compute_ticks=allowances[len(receipts)],
                                        physical_program_bytes=len(item),
                                        schedule=execution_schedule(item, program), plan=plan)
             if plan is not None:
                 plans[index] = plan
-            ticks = receipt.budget_remaining
             receipts.append(receipt)
             del program
-    return block_after, receipts
+    return block_remaining_weight, receipts

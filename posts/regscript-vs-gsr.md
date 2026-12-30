@@ -93,25 +93,24 @@ information that GSR exposes directly.
 
 ## Who pays for verification?
 
-Each input contributes `164 + W` compute units (CU) by default, where
+Each RegScript input gets `164 + W` compute units (CU) by default, where
 `W` counts bytes in the serialized witness. A RegScript program can
-declare a different contribution in its header. The validator adds the
-input contributions to a shared budget of four ticks per CU.
+declare an absolute allowance in its header. Each CU buys four ticks
+for that input alone.
 The 891-byte stateful SHRINCS witness contributes 1,055 CU and spends
 1,213 ticks. The 6,012-byte fallback contributes 6,176 CU and spends
 6,284 ticks. Both fit individually. [Work accounting][work] · [Signed examples][shrincs]
 
-GSR also pools work across eligible inputs. Its proposed prices draw on
+GSR pools work across eligible inputs. Its proposed prices draw on
 native benchmarks across 14 systems. RegScript still needs comparable
 measurements to calibrate its prices. [GSR budget][budget] · [BIP 440 benchmarks][440] · [RegScript validation analysis][audit]
 
 ## Why the default starts at 164 CU
 
-Each input carries at least 164 WU outside its witness. At one CU per WU
-for those bytes and its witness, a block consisting entirely of defaults
-fits the four-million-CU cap whenever it fits Bitcoin's block weight
-limit. With declarations, validators check both totals. A compute-heavy
-spend can declare more in its program. The P-521 example declares 763 CU.
+Each native input carries 164 WU outside its witness. A default
+allowance fits within that input’s weight. A higher declaration adds
+the excess to block weight, while a lower declaration earns no discount.
+The P-521 example declares 763 CU.
 [Curve pricing][curves] · [Block-wide work bound][block-work]
 
 [regscript]: ../register-script.md

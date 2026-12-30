@@ -16,7 +16,7 @@ from sample_common import assemble_program
 from sizes import gsr_program
 from ladder import parse
 from page_schedule import schedule_size
-from register_vm import TICKS_PER_CU, transaction_reservation
+from register_vm import TICKS_PER_CU, input_allowance
 from script_vm import compact_size, witness_size
 
 
@@ -46,7 +46,7 @@ class Sample:
         if n > 16 * physical:
             return 0, 0
         if self.spent is not None:
-            ticks = TICKS_PER_CU * transaction_reservation([(physical, self.program)])
+            ticks = TICKS_PER_CU * input_allowance(physical, self.program)
             if ticks < self.spent:
                 return 0, 0
         return n - size, saved
@@ -107,7 +107,7 @@ def samples(directory, *, gsr=False):
         if kind in ("signed", "introspection"):
             expected = fixture["expected"]
             spent = expected["spent"]
-            ticks = TICKS_PER_CU * transaction_reservation([(physical, program)])
+            ticks = TICKS_PER_CU * input_allowance(physical, program)
             if physical != expected["witnessBytes"] or ticks != spent + expected["remaining"]:
                 raise ValueError(f"{name}: raw witness or budget mismatch")
         yield Sample(name, kind, program, physical, spent)

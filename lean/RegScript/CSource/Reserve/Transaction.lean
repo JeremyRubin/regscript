@@ -53,40 +53,27 @@ private theorem records_eq (decode : Decoder) (pairs : List (Host.Input × Relea
       | none => simp
       | some rs => simp [List.mapM_cons]
 
-private def call (block : UInt32) (rs : List Record) : Option (Nat × Nat) :=
-  (run source ⟨some block,true,true,rs.length⟩ rs).get (by rw [run_eq _ _ _ (by simp)]; rfl)
-
-/-- Preserve the host's input and serialization checks. Pass a backed
-array to the imported reservation function before the execution pass.
-Reject a block balance outside the ABI range before narrowing it. -/
+/-- The host resolves each authenticated record using the imported
+directory reader. Pass an allowance per RegScript input to execution. -/
 def admit (decode : Decoder) (tx : Host.Tx) (inputs : List ReleasePool.Input)
-    (block : Nat) : Option (Nat × Nat) := do
+    (block : Nat) : Option (Nat × List Nat) := do
   guard (inputs.length = tx.inputs.length ∧ inputs.length ≤ 2^32)
   guard (inputs.all ReleasePool.Input.serialized || !inputs.any ReleasePool.Input.serialized)
   let rs ← (tx.inputs.zip inputs).mapM (record decode)
-  guard (block < 2^32)
-  call block.toUInt32 rs
-
-private theorem call_eq (rs : List Record) (block : Nat) :
-    ((guard (block < 2^32) : Option Unit).bind fun _ => call block.toUInt32 rs) =
-      (rs.mapM resolve).bind (Admission.reserve block) := by
-  by_cases fits : block < 2^32
-  · simp [call, run_eq _ _ true (by simp), UInt32.toNat_ofNat_of_lt' fits, fits, guard]
-  have high : ¬block ≤ Compute.blockLimit := by unfold Compute.blockLimit; omega
-  cases rs.mapM resolve <;> simp [guard, fits, failure, Admission.reserve_eq, high]
+  let charges ← rs.mapM resolve
+  ReleasePool.admit block charges
 
 theorem admit_eq (decode : Decoder) (tx : Host.Tx) (inputs : List ReleasePool.Input) (block : Nat) :
     admit decode tx inputs block =
-      (ReleasePool.resolve decode tx inputs).bind (Admission.reserve block) := by
+      (ReleasePool.resolve decode tx inputs).bind (ReleasePool.admit block) := by
   unfold admit ReleasePool.resolve
   rw [← records_eq]
-  simp only [call_eq, bind, Option.bind_assoc]
+  simp only [bind, Option.bind_assoc]
 
 def transaction (decode : Decoder) (verify : ReleasePool.Verify) (tx : Host.Tx)
     (inputs : List ReleasePool.Input) (block : Nat) : Option ReleasePool.Result := do
-  let (left,ticks) ← admit decode tx inputs block
-  let (receipts,final) ← ReleasePool.run verify tx 0 inputs ticks.toUInt32
-  return ⟨left,final,receipts⟩
+  let (left,units) ← admit decode tx inputs block
+  return ⟨left,← ReleasePool.run verify tx 0 inputs units⟩
 
 theorem transaction_eq (decode : Decoder) (verify : ReleasePool.Verify) :
     transaction decode verify = ReleasePool.verifyTransaction decode verify := by

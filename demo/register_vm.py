@@ -251,38 +251,16 @@ class _Reader:
         return self.span(yes_size), self.span(no_size)
 
 
-def transaction_reservation(inputs):
-    """CU reserved by one transaction. Supply (physical witness size, decoded
-    authenticated 0xda program or None) for every input, including siblings."""
-    total = 0
-    participating = False
-    for physical, program in inputs:
-        if type(physical) is not int or not 0 <= physical <= MAX_BLOCK_WEIGHT:
-            raise ScriptFailure("invalid physical witness size")
-        contribution = None
-        if program is not None:
-            if not isinstance(program, bytes) or len(program) > min(MAX_BLOCK_WEIGHT, 16 * physical):
-                raise ScriptFailure("invalid decoded register program size")
-            _, _, contribution = read_directory_header(_Reader(program, 0, len(program)))
-            participating = True
-        total += 164 + physical if contribution is None else contribution
-        # A streaming host can release this decoded buffer before the next input.
-        del program
-    if not participating:
-        return 0
-    if total > BLOCK_COMPUTE_LIMIT:
-        raise ScriptFailure("transaction compute reservation exceeds block limit")
-    return total
-
-
-def reserve_transaction(inputs, block_remaining_cu):
-    """Return the new block balance (CU) and admitted transaction balance (ticks)."""
-    if type(block_remaining_cu) is not int or not 0 <= block_remaining_cu <= BLOCK_COMPUTE_LIMIT:
-        raise ScriptFailure("invalid block compute balance")
-    reserved = transaction_reservation(inputs)
-    if reserved > block_remaining_cu:
-        raise ScriptFailure("block compute budget exhausted")
-    return block_remaining_cu - reserved, TICKS_PER_CU * reserved
+def input_allowance(physical, program):
+    """Absolute CU for one authenticated RegScript input."""
+    if type(physical) is not int or not 0 <= physical <= MAX_BLOCK_WEIGHT:
+        raise ScriptFailure("invalid physical witness size")
+    if not isinstance(program, bytes) or len(program) > min(MAX_BLOCK_WEIGHT, 16 * physical):
+        raise ScriptFailure("invalid decoded register program size")
+    _, _, amount = read_directory_header(_Reader(program, 0, len(program)))
+    if 164 + physical > MAX_BLOCK_WEIGHT:
+        raise ScriptFailure("input exceeds block weight")
+    return 164 + physical if amount is None else amount
 
 
 @dataclass
@@ -1438,8 +1416,8 @@ def execute_register(program, initial_stack, control_block, *, sighash_context, 
                      compute_ticks=None, physical_program_bytes=None, schedule=None, plan=None):
     """Run a single-input spend or one input of an admitted transaction.
 
-    For a pooled 0xda input, the caller passes the remaining transaction
-    ticks and carries budget_remaining to the next input. External transport
+    For an admitted input compute_ticks is its own allowance in ticks.
+    Low-level meter tests may supply an exact step limit. External transport
     must validate the transmitted item before substituting its decoded bytes
     and supplying the original payload length and authenticated schedule.
     A relay can record page requirements in plan during this same execution.
@@ -1463,11 +1441,11 @@ def execute_register(program, initial_stack, control_block, *, sighash_context, 
         raise ScriptFailure("register witness requires exactly one stream item")
     if compute_ticks is not None and (version != DEQUE_LEAF_VERSION or type(compute_ticks) is not int
                                        or not 0 <= compute_ticks <= BLOCK_COMPUTE_LIMIT * TICKS_PER_CU):
-        raise ScriptFailure("invalid transaction compute balance")
+        raise ScriptFailure("invalid input compute balance")
     if physical_program_bytes is None:
         physical_program_bytes = len(program)
     elif compute_ticks is None or type(physical_program_bytes) is not int:
-        raise ScriptFailure("transmitted program length requires a pooled input")
+        raise ScriptFailure("transmitted program length requires an admitted input")
     if not 0 <= physical_program_bytes <= MAX_BLOCK_WEIGHT:
         raise ScriptFailure("oversize transmitted program")
     physical = len(compact_size(len(initial_stack) + 2 + (annex is not None)))
@@ -1480,7 +1458,7 @@ def execute_register(program, initial_stack, control_block, *, sighash_context, 
     leaf_hash = sighash_context.authenticate_leaf(program, c)
     annex_hash = None if annex is None else sha256(compact_size(len(annex)) + annex).digest()
     if version == DEQUE_LEAF_VERSION:
-        budget = (TICKS_PER_CU * transaction_reservation([(physical, program)])
+        budget = (TICKS_PER_CU * input_allowance(physical, program)
                   if compute_ticks is None else compute_ticks)
     else:
         budget = physical + 50 if research else register_work_budget(physical)

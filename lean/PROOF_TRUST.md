@@ -2807,7 +2807,7 @@ It does not trace every store or allocator effect through one shared
 C heap. Extension layout and external backend behavior remain outside
 the memory workspace result.
 
-### How does the verifier reserve a transaction budget?
+### How does the verifier determine an input allowance?
 
 [`Reserve.run_eq`](RegScript/CSource/Reserve/Entry.lean) interprets
 [the imported function](RegScript/CSourceReserve.lean) for an arbitrary
@@ -3864,13 +3864,13 @@ with the integrated reader before determining whether execution can
 reach a bank request.
 
 [`Public.Pool.transaction`](RegScript/CSource/Public/Settlement.lean)
-wraps the entire transaction in one workspace lifetime. The imported
-reservation runs before any execution. The [second pass](RegScript/CSource/Public/Pool.lean)
-skips unrelated inputs, passes the remaining ticks to the next
-participating input and stops on the first failure. An allocation
+wraps the entire transaction in one workspace lifetime. The host verifies all headers
+and charges effective weight before any execution. The [second pass](RegScript/CSource/Public/Pool.lean)
+skips unrelated inputs, supplies each participating input’s own
+allowance and stops on the first failure. An allocation
 failure discards all transaction receipts and leaves the error for
 the host. Otherwise the result agrees with `Scheduled.transaction`,
-including the block remainder, final ticks and ordered receipts on
+including the weight remainder and ordered receipts on
 success. `denied_bounds` bounds the input index and byte count.
 `available` excludes this failure when all bounded requests succeed.
 
