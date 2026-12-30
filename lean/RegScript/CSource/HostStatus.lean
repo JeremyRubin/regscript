@@ -101,6 +101,60 @@ theorem verdict_step (failed : Bool) (status : Nat) :
 theorem completed_step (failed success : Bool) :
     step completed failed 0 success = some (success, failed || !success) := rfl
 
+/-- Check the integer constants in the translation unit that computes
+the public surcharge. The reservation proof imports its own copy. -/
+elab "hostCostLimits!" : term => do
+  let file ← Lean.getFileName
+  let names := ["RS_MAX_WITNESS", "RS_BLOCK_COMPUTE_LIMIT", "RS_TICKS_PER_CU"]
+  return Lean.toExpr (← names.mapM fun n => clangEnum n file "host.c")
+
+theorem cost_layout :
+    hostCostLimits! = [4000000,4000000,4] ∧
+    cStruct! "host.c" "RsComputeInput" =
+      [("physical_witness_bytes",sz),("program","const RsSpan *")] ∧
+    cStruct! "host.c" "RsInputCost" = [("ticks",w32),("extra_weight",w32)] :=
+  ⟨rfl,rfl,rfl⟩
+
+/-- Reserve just this input against the block limit. Preserve its ticks
+and charge only the allowance in excess of its physical weight. -/
+private def inputCost : Program :=
+  let physical := Expr.load (.param "physical" sz)
+  let program := Expr.param "program" "RsSpan"
+  let out := Expr.load (.param "out" "RsInputCost *")
+  let status := fun name => Stmt.ret (.convert .integral "RsStatus" (.enumVal name))
+  let invalid := status "RS_INVALID"
+  let fixed := Expr.num 164 u
+  let ticks := Expr.var "ticks" w32
+  let base := Expr.load (.var "base" w32)
+  let allowance := Expr.load (.var "allowance" w32)
+  let extra := Expr.cond w32 (.op ">" i allowance base) (.op "-" w32 allowance base)
+    (.convert .integral w32 (.num 0 i))
+  let args := "(uint32_t *, const RsComputeInput *, size_t, uint32_t *)"
+  let reserve := Expr.convert .function (b ++ " (*)" ++ args)
+    (.fn "rs_reserve_transaction" (b ++ " " ++ args))
+  ⟨"rs_input_cost","RsStatus","",[
+    .named "physical" sz,.named "program" "RsSpan",.named "out" "RsInputCost *"],.block [
+    .branch (.op "||" i (.unary "!" i out) (.op "&&" i (.load (.dot "len" sz program))
+      (.unary "!" i (.load (.dot "data" "const uint8_t *" program))))) (status "RS_HOST_ERROR") .absent,
+    .branch (.op ">" i physical (.convert .integral sz
+      (.op "-" u (.convert .integral u (.enumVal "RS_MAX_WITNESS")) fixed))) invalid .absent,
+    .declare [.initialized "input" "const RsComputeInput" (.init "RsComputeInput"
+      [physical,.convert .noop "const RsSpan *" (.unary "&" "RsSpan *" program)])],
+    .declare [.initialized "available" w32 (.convert .integral w32 (.enumVal "RS_BLOCK_COMPUTE_LIMIT")),
+      .named "ticks" w32],
+    .branch (.unary "!" i (.call b reserve [
+      .unary "&" "uint32_t *" (.var "available" w32),
+      .unary "&" "const RsComputeInput *" (.var "input" "const RsComputeInput"),
+      .convert .integral sz (.num 1 i),.unary "&" "uint32_t *" ticks])) invalid .absent,
+    .declare [.initialized "base" w32 (.op "+" u fixed (.cast .integral w32 physical))],
+    .declare [.initialized "allowance" w32 (.op "/" w32 (.load ticks)
+      (.convert .integral w32 (.enumVal "RS_TICKS_PER_CU")))],
+    .eval (.op "=" "RsInputCost" (.unary "*" "RsInputCost" out)
+      (.load (.literal "RsInputCost" (.init "RsInputCost" [.load ticks,extra])))),
+    status "RS_VALID"]⟩
+
+theorem input_cost_source : cTree! "host.c" "rs_input_cost" [] = inputCost.tree := rfl
+
 def spend := cTree! "host.c" "rs_verify_spend" []
 
 /-- Select the result guards, checking that the flag starts clear and
@@ -215,7 +269,7 @@ theorem classify (replies : List Reply) (workspace : Nat) (ok : Bool) :
 open Lean in
 run_cmd do
   for name in [``status_codes,``call_fields,``verdict_adapters,``completion_adapters,``verdict_step,
-      ``completed_step,``required_services,``workspace_codes,``finish_eq,``classify] do
+      ``completed_step,``cost_layout,``input_cost_source,``required_services,``workspace_codes,``finish_eq,``classify] do
     for ax in ← collectAxioms name do
       unless [``propext,``Classical.choice,``Quot.sound].contains ax do
         throwError "unexpected axiom {ax} in {name}"

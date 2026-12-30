@@ -49,6 +49,13 @@ validation can reject the input. The other three callbacks report
 completion. A successful Schnorr service can write a negative verdict
 through its output pointer.
 
+`cost_layout` and `input_cost_source` check the constants, field order
+and complete Clang tree of `rs_input_cost`. The wrapper reserves one
+input, returns its ticks and reports only the allowance above `164 + W`
+as extra weight. This checks the source against a typed syntax tree.
+The [reservation proof](RegScript/CSource/Reserve/Entry.lean) covers
+the callee's execution.
+
 `verdict_step` and `completed_step` evaluate the two imported status
 helpers. `classify` proves that any reported service failure or nonzero
 workspace error overrides either kernel result. This holds for every

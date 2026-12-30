@@ -894,6 +894,7 @@ theorem marker_eq (k : Nat) :
         check_c(root, env, "CSource/HostStatus", "interpreter/host.c",
                 ("status != RS_VALID && status != RS_INVALID", "status == RS_HOST_ERROR", "verdict_step"),
                 ("if (!success) call->failed", "if (success) call->failed", "completed_step"),
+                ("allowance - base", "allowance + base", "input_cost_source"),
                 ("call.failed || rs_workspace_error", "call.failed && rs_workspace_error", "finish_eq"))
         check_c(root, env, "Verifier/Source/Batch", "interpreter/verify.c",
                 ("r, probe.reader.pos, more", "r, r->pos, more", "page_read_source"),
