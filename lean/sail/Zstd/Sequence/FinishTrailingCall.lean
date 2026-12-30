@@ -69,7 +69,7 @@ theorem DirectFirst.afterTrailing (ctx : DirectFirst domain v m w u t a)
       (i < Block.sp u+96 ∨ Block.sp u+112 ≤ i) →
       (i < v 13+pos ∨ v 13+pos+n ≤ i) → out i = z i)
     (suffix : ∀ i, i < n → out (v 13+pos + i) = z (src + if tag = 0 then i else 0))
-    (hit : Link.AtPC text domain s fuel 7474 b out) :
+    (hit : Link.AtPC text domain s fuel 7477 b out) :
     TrailingResult domain v z pc 0 pos n src tag s := by
   have := h.top
   have := h.innerTop

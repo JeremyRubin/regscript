@@ -20,7 +20,7 @@ variable {domain : Nat → Prop} {s : Cpu} {w t u v : Registers} {m a : RAM}
 theorem rejectedDirect (h : DirectEntry domain v) (link : v 1 = address pc)
     (args : Arguments v w 6945) (frame : ReturnFrame v w m (frameRAM v a))
     (call : BlockCall v w u a 6983)
-    (bad : Rejected domain s fuel 7099 u (frameRAM v a)) :
+    (bad : Rejected domain s fuel 7102 u (frameRAM v a)) :
     ∃ r z, Preserved v r ∧ r 10 = 0 ∧ Link.AtPC text domain s (fuel+105) pc r z := by
   obtain ⟨t, z, same, status, outside, back⟩ := bad
   have hold : ∀ i, live v i → z i = frameRAM v a i := by

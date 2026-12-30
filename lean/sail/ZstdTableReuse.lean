@@ -48,7 +48,7 @@ theorem directReuse {r : Registers} (h : DirectEntry domain v)
     (block : BlockCall v r w a 6983) (input : Input domain w)
     (hit : Link.AtPC text domain s fuel 9091 t (tableRAM w (frameRAM v a)))
     (call : FirstTable w (frameRAM v a) t 7227) (mode : modeByte w (frameRAM v a)/64 = 3) :
-    Rejected domain s fuel 7099 w (frameRAM v a) := by
+    Rejected domain s fuel 7102 w (frameRAM v a) := by
   have := h.innerTop
   have := h.top
   have := h.fits 2

@@ -92,7 +92,7 @@ theorem Written.finish {tag : Nat} {z : RAM} {t : Registers}
     (written : Written u (frameRAM v a) z (v 13) tag) (h : LiteralEntry domain v m body)
     (link : v 1 = address pc) (args : Arguments v w 6945) (frame : ReturnFrame v w m (frameRAM v a))
     (call : BlockCall v w u a 6983) (count : literalCount u (frameRAM v a) = n)
-    (same : Preserved u t) (ok : t 10 = 1) (returned : Link.AtPC text domain s fuel 7099 t z) :
+    (same : Preserved u t) (ok : t 10 = 1) (returned : Link.AtPC text domain s fuel 7102 t z) :
     ∃ r, Preserved v r ∧ r 10 = (decide (n = v 14)).toNat ∧
       Link.AtPC text domain s (fuel+29) pc r z := by
   have := h.top

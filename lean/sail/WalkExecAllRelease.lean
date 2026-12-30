@@ -177,7 +177,7 @@ theorem Setup.handlers
     (env : Setup domain v caller pc program workspace slots width initial work)
     (resident : width = 520) :
     let e := releaseAt domain v caller pc owner program dir workspace width length initial work act
-    BaseHandler e lengths storage slots batchId 4960 2305 batchId.reader releaseBaseSites 3095 3104 ∧
+    BaseHandler e lengths storage slots batchId 4960 2305 batchId.reader releaseBaseSites 3095 3107 ∧
       StepWriter e lengths storage 3095 := by
   intro e
   have linked := verifier_replay
@@ -189,7 +189,7 @@ theorem Setup.handlers
       entry env.stack env.arena env.apart env.gap rfl resident
   have rom : 0x19b04 ≤ 0x197b0+rodata.length := by decide +kernel
   have base : BaseHandler e lengths storage slots batchId 4960 2305 batchId.reader
-      releaseBaseSites 3095 3104 :=
+      releaseBaseSites 3095 3107 :=
     ⟨ctrl, rfl, linked.control, releaseBaseLinks.reads, linked.linked, linked.access,
       env.stack, env.arena, env.gap, env.endPtr, rom⟩
   exact ⟨base,step⟩
@@ -221,7 +221,7 @@ theorem Setup.core
   have write : ValueWriter e lengths storage effects defs 3095 :=
     step.value linked.control entry env.stack env.arena
   have slice : SliceHandler e lengths storage slots effects batchId 4960 2305 batchId.reader
-      releaseBaseSites.slice 3539 3370 3095 3104 :=
+      releaseBaseSites.slice 3539 3370 3095 3107 :=
     ⟨ctrl, rfl, linked.control,
       ⟨⟨slice_entry_code, take_leaf, slice_decode_code, slice_charge_code⟩,
         slice_source_code, slice_range_code, slice_pad_code, slice_bits_code, slice_write_code⟩,

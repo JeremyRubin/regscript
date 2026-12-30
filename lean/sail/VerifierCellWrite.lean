@@ -8,7 +8,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem cell_layout : CellWrite.Layout code 3104 := by
+theorem cell_layout : CellWrite.Layout code 3107 := by
   constructor
   · intro op w; rfl
   · intro op w; rfl
@@ -16,12 +16,12 @@ theorem cell_layout : CellWrite.Layout code 3104 := by
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem cell_select : CellWrite.Select code 3104 := by
+theorem cell_select : CellWrite.Select code 3107 := by
   constructor <;> intro op w <;> rfl
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem cell_shadow : CellWrite.ShadowCode code 3104 := by
+theorem cell_shadow : CellWrite.ShadowCode code 3107 := by
   constructor
   · intro op w; rfl
   · intro op w; rfl
@@ -35,7 +35,7 @@ set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem write_shadow {domain : Nat → Prop} {v : Registers} {s : Cpu} {m : RAM}
     {pc fuel machine d index p n mask shadow dirty : Nat}
-    (hit : Link.AtPC text domain s fuel 3104 v m)
+    (hit : Link.AtPC text domain s fuel 3107 v m)
     (args : CellWrite.Request domain v pc m machine d index p n mask)
     (data : CellWrite.Shadow domain v m machine d shadow dirty)
     (source : n ≠ 0 → CellWrite.Region domain v p n) (preserve : 2 ^ index &&& mask ≠ 0) :
@@ -46,7 +46,7 @@ theorem write_shadow {domain : Nat → Prop} {v : Registers} {s : Cpu} {m : RAM}
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem cell_resident : CellWrite.ResidentCode code 3104 := by
+theorem cell_resident : CellWrite.ResidentCode code 3107 := by
   constructor
   · intro op w; rfl
   · intro op w; rfl
@@ -63,7 +63,7 @@ set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem write_resident {domain : Nat → Prop} {v : Registers} {s : Cpu} {m : RAM}
     {pc fuel machine d index p n mask workspace width : Nat}
-    (hit : Link.AtPC text domain s fuel 3104 v m)
+    (hit : Link.AtPC text domain s fuel 3107 v m)
     (args : CellWrite.Request domain v pc m machine d index p n mask)
     (data : CellWrite.Resident domain v m machine workspace width)
     (source : n ≠ 0 → CellWrite.Region domain v p n) (ordinary : 2 ^ index &&& mask = 0)
@@ -77,12 +77,12 @@ set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem write_wide {domain : Nat → Prop} {v : Registers} {s : Cpu} {m : RAM}
     {pc fuel machine d index p n mask workspace width table target : Nat}
-    (hit : Link.AtPC text domain s fuel 3104 v m)
+    (hit : Link.AtPC text domain s fuel 3107 v m)
     (args : CellWrite.Request domain v pc m machine d index p n mask)
     (data : CellWrite.Resident domain v m machine workspace width)
     (backend : CellWrite.External domain v m workspace table target)
     (ordinary : 2 ^ index &&& mask = 0) (wide : width < n) :
-    ∃ t, CellWrite.StoreCall domain v t pc (CellWrite.saved v m) 3104 machine workspace width index p n ∧
+    ∃ t, CellWrite.StoreCall domain v t pc (CellWrite.saved v m) 3107 machine workspace width index p n ∧
       Link.AtPC text domain s (fuel+13+10+6) target t (CellWrite.saved v m) :=
   cell_resident.wide cell_layout cell_select verifier_image hit args data backend ordinary wide
 

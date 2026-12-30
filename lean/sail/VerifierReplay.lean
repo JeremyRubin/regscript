@@ -23,7 +23,7 @@ structure ReplayCode : Prop where
   branch : BranchCode text rodata dataAddress walkStart batchId.reader
   verify : VerifyBlocks text rodata dataAddress 4960
   move : MoveCode text walkStart 2323 4960
-  linked : PolicyOp.Move.Linked text rodata 4960 3539 3370 3095 3104
+  linked : PolicyOp.Move.Linked text rodata 4960 3539 3370 3095 3107
   access : SourceOp.AccessCode code 3370
   packed : PackedCode text walkStart 2323 4960 3712 4664 2526
   guard : Batch.Guard code batchId
