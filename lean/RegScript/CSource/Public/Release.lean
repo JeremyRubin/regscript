@@ -348,6 +348,8 @@ run_cmd do
       ``Curves.verify_round_trip, ``Curves.estimates_fit, ``Curves.schnorrInputs_eq,
       ``Physical.StoredCurve.named_domain, ``Physical.StoredCurve.explicit_domain,
       ``Physical.StoredCurve.canonical, ``Curves.services_domain, ``Curves.services_schnorr,
+      ``ReleaseMachine.host_failure, ``ReleaseMachine.literal_verdict,
+      ``ReleaseMachine.expected_word, ``ReleaseMachine.register_verdict,
       ``ReleaseMachine.signature_eq, ``WordBoundary.round_trip, ``ReleaseBoundary.signed_buffer,
       ``ReleaseBoundary.compact_buffer, ``ReleaseBoundary.execute_eq,
       ``ChainCall.program, ``ChainCall.imported, ``ChainCall.code_eq, ``ChainCall.rounds_eq,

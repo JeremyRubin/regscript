@@ -847,9 +847,10 @@ on the raw signed key-hash spend, including exact
 and insufficient funding and a changed signature. Run
 `python3 -B check_raw_boundaries.py --nano-raw` after building the
 benchmark executables to replay CompactSize, a skipped repeat before
-a positioned SIGHASH, an explicit curve, and direct and batched calls
-over a shared memory region. The positioned case checks the digest
-against a witness and rejects the unpositioned digest. The Lean release
+a positioned SIGHASH, literal and register Schnorr expectations on
+an explicit curve, and direct and batched calls over a shared memory
+region. The positioned case checks the digest against a witness
+and rejects the unpositioned digest. The Lean release
 and Nano interpreters use the header offset for the positioned case.
 The harness prints a limit separately from a measured latency. The
 `--nano-hash` and `--nano-frame` flags isolate earlier substitutions.
@@ -1295,17 +1296,19 @@ generation and cryptographic library internals remain in the trust boundary.
 
 ### Curve provider assumption
 
-The C verifier obtains explicit-domain validation and Schnorr verification
-through `RsVerifier.domain` and `RsVerifier.schnorr`. The Lean proof takes
-a provider satisfying `Curves.Implements`. It checks the selected curve,
-the ordered key, signature and message spans, their required lengths, the
-work charge and the output of the C handlers using the VM's operand and
-write operations. A completed invalid signature writes the empty byte string.
-Provider failure aborts before the destination write. The reference provider
-satisfies the contract for any Lean cryptographic context.
-[Provider contract and handler proofs](RegScript/CSourceCurves.lean)
+The release verifier obtains explicit-domain validation and Schnorr
+verdicts through the curve provider. `BIP340SCHNORRVERIFY` compares
+a successful reply with the literal expectation or the exact
+eight-byte predicate word in a register. A provider failure aborts
+even if the expected verdict is false. Neither form writes a result.
+The proof checks the selected curve, the ordered key, signature and
+message spans, their required lengths and the work charge.
+[Provider contract and handler proofs](RegScript/CSourceCurves.lean) ·
+[Release comparison](RegScript/ReleasePolicy.lean) ·
+[Physical signature action](RegScript/CSource/Physical/Policy.lean)
 
-The optional `NativeCurves.implements` theorem checks how the production
+The following adapter proofs concern the historical flat leaf, which
+wrote a Script Boolean. `NativeCurves.implements` checks how its
 native adapters select and call libsecp256k1 for secp256k1, the P-521 backend,
 or the explicit-domain equation. The hypotheses cover curve opening,
 successful resource operations and the three backends' verdicts. This
