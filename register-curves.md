@@ -113,10 +113,12 @@ with a negative verdict. The assigned tariff applies across validator backends.
 
 Let $w$ be the selected coordinate width. Require a $w$-byte key, a
 $2w$-byte signature and a 32-byte message. An incorrect operand length
-fails the input even when the expectation is zero. A host failure never
-supplies a verdict. For well-framed operands the following procedure
-returns false on any failed check. Integers and coordinates use unsigned
-big-endian encoding. Retain leading zero bytes when hashing.
+fails the input even when the expectation is zero. If the signature
+service cannot complete the check, abort validation without a consensus
+verdict. A service failure can never satisfy an expectation of zero.
+For well-framed operands the following procedure returns false on any
+failed check. Integers and coordinates use unsigned big-endian encoding.
+Retain leading zero bytes when hashing.
 
 1. Parse the key as $x$ and split the signature into two equal-width
    fields, $r$ and $s$. Require $x<p$, $r<p$, $s<n$ and $p\equiv3\pmod4$.

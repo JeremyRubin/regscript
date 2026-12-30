@@ -1110,9 +1110,11 @@ Multiple signature checks can use the same digest.
 
 The expectation is a literal `1` (valid), a literal `0` (invalid), or
 a register from `r0` through `r13`. A register must already hold exactly
-`word(1)` or `word(0)`. The instruction writes no result. A mismatch,
-an incorrect operand length or a host failure fails execution for every
-expectation. Handle an absent signature before executing the check.
+`word(1)` or `word(0)`. The instruction writes no result. A mismatch
+or an incorrect operand length fails the input. If the signature service
+cannot complete the check, abort validation without a consensus verdict.
+A service failure can never satisfy an expectation of `0`. Handle an
+absent signature before executing the check.
 
 A fraud proof can require a well-framed invalid signature with `0`.
 For example, Alice signs a claim that Bob's signature is valid, committing
