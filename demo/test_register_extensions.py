@@ -1,13 +1,20 @@
 """Execution, scan and cost checks for additional packed instructions."""
 
+from dataclasses import replace
 from functools import partial
 from hashlib import sha256
 import unittest
 
-from register_deque import ARRAY_FLAG, BankOp, bank_op, bank_source, deque_program
-from register_encoding import branch, constant, sha256stream, specstr, tapbranch, trim, trim_all
+from fips205_spend import make_p2mr_transaction
+from p2mr_transport import encode_program
+from register_auth import TxInput
+from register_deque import ARRAY_FLAG, BLOCK_COMPUTE_LIMIT, BankOp, bank_op, bank_source, deque_program
+from register_encoding import (
+    TxField, branch, constant, loadpath, sha256stream, specstr, tapbranch, trim, trim_all, txget, verify_equal,
+)
 from register_policy import word
-from register_vm import scan_program, stack_items
+from register_validation import RegisterInput, verify_register_transaction
+from register_vm import DEQUE_LEAF_VERSION, PackedMachine, execute_register, scan_program, stack_items
 from script_vm import ScriptFailure, p2mr_root, tagged_hash
 from test_register_packed import run_packed
 
@@ -138,3 +145,98 @@ class TapBranchTests(unittest.TestCase):
         self.assertTrue(scan_program(code)[2])
         with self.assertRaises(ScriptFailure):
             scan_program(code, extensions=True)
+
+
+class TransactionTests(unittest.TestCase):
+    def test_every_field(self):
+        body = b"".join(txget(i, field, 0x10 if i >= 6 else None) for i, field in enumerate(TxField))
+        code = deque_program([], body)
+        tx = make_p2mr_transaction(code, b"\x50\x42", leaf_version=DEQUE_LEAF_VERSION)
+        context = tx.context
+        leaf = context.authenticate_leaf(code, tx.control_block)
+        inputs = (TxInput.selected(context, leaf, tx.control_block),)
+        expected = [
+            bytes.fromhex("02000000"), bytes(4), bytes.fromhex("01000000"), bytes.fromhex("01000000"),
+            bytes(4), b"\x01", leaf, context.input_outpoint, context.input_sequence,
+            (100_000).to_bytes(8, "little"), context.input_scriptpubkey,
+            tx.serialized_output[:8], b"\x51",
+        ]
+        ticks = (len(code) + 7) // 8 + sum(1 + (len(v) + 7) // 8 for v in expected)
+        vm = PackedMachine([b""], context, leaf, None, ticks, research=False)
+        vm.execute(code, extensions=True, tx_inputs=inputs)
+        self.assertEqual((vm.registers[:13], vm.budget), (expected, 0))
+        with self.assertRaisesRegex(ScriptFailure, "budget"):
+            execute_register(code, [b""], tx.control_block, sighash_context=context, annex=context.annex,
+                             compute_ticks=ticks - 1, extensions=True)
+
+    def test_current_path_and_replacement(self):
+        # A scratch bank begins full and its physical start moves before the first load.
+        main = (trim(0, 0x11, 0x10) + loadpath(0, 0x10) + loadpath(0, 0x10)
+                + bank_op(BankOp.COUNT, 0, 1) + verify_equal(1, word(1))
+                + txget(2, TxField.INPUT_LEAFHASH, 0x10) + tapbranch(2, 2, 0, 1)
+                + txget(3, TxField.INPUT_SCRIPT, 0x10) + constant(4, b"\x52\x20")
+                + bytes([0x64, 2, 4, 2]) + verify_equal(3, 4))
+        code = deque_program([(ARRAY_FLAG + 32, 256)], main)
+        tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION)
+        receipt = execute_register(code, [b""], tx.control_block, sighash_context=tx.context, extensions=True)
+        self.assertEqual((receipt.hash_calls, receipt.hash_compression_blocks), (1, 3))
+        for width, slots in ((32, 127), (552, 128), (16, 128), (ARRAY_FLAG + 32, 128)):
+            code = deque_program([(width, slots)], loadpath(0, 0x10)
+                                 + bank_op(BankOp.COUNT, 0, 1) + verify_equal(1, word(0)))
+            tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
+            if width == ARRAY_FLAG + 32:
+                execute_register(code, [b""], tx.control_block, sighash_context=tx.context, extensions=True)
+            else:
+                with self.assertRaisesRegex(ScriptFailure, "LOADPATH"):
+                    execute_register(code, [b""], tx.control_block, sighash_context=tx.context, extensions=True)
+
+    def test_another_register_input(self):
+        other = deque_program([], constant(0, bytes(100)))
+        peer = make_p2mr_transaction(other, leaf_version=DEQUE_LEAF_VERSION)
+        item = encode_program(other)
+        second = RegisterInput(replace(peer.context, input_index=1), (b"", item, peer.control_block))
+        body = (txget(0, TxField.INPUT_LEAFHASH, 0x11) + loadpath(0, 0x11)
+                + tapbranch(1, 0, 0, 0x11) + verify_equal(1, peer.output_program))
+        code = deque_program([(32, 128)], body)
+        tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION)
+        first = RegisterInput(tx.context, (b"", code, tx.control_block))
+        _, (a, b) = verify_register_transaction((first, second), BLOCK_COMPUTE_LIMIT, extensions=True)
+        self.assertEqual((a.decoded_positions, b.decoded_positions), (4, 1))
+        with self.assertRaises(ScriptFailure):
+            verify_register_transaction((first, replace(second, witness=(b"", item, b"\xdb"))),
+                                        BLOCK_COMPUTE_LIMIT, extensions=True)
+
+    def test_external_host_path_and_missing_fields(self):
+        leaf, sibling = bytes(32), bytes(range(32))
+        body = (txget(0, TxField.INPUT_LEAFHASH, 0x11) + verify_equal(0, leaf)
+                + loadpath(0, 0x11) + bank_op(BankOp.POP, 0, 0) + verify_equal(0, sibling))
+        code = deque_program([(32, 128)], body)
+        tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION)
+        first = RegisterInput(tx.context, (b"", code, tx.control_block))
+        verify = partial(verify_register_transaction, (first, 123), BLOCK_COMPUTE_LIMIT, extensions=True)
+        external = TxInput(bytes(36), bytes(4), 0, b"\x51\x20" + bytes(32))
+        with self.assertRaisesRegex(RuntimeError, "host omitted"):
+            verify()
+        with self.assertRaisesRegex(ScriptFailure, "no authenticated"):
+            verify(other_inputs={1: external})
+        verify(other_inputs={1: replace(external, leaf_hash=leaf, siblings=sibling)})
+
+    def test_indices_sizes_and_markers(self):
+        for body in (loadpath(0, 0x10), txget(0, TxField.INPUT_SCRIPT, 0x10)):
+            self.assertTrue(scan_program(deque_program([], body))[2])
+            with self.assertRaises(ScriptFailure):
+                scan_program(deque_program([], branch(0x10, body[:-1])), extensions=True)
+        self.assertTrue(scan_program(bytes.fromhex("00 b0 30 0d"), extensions=True)[2])
+        code = deque_program([], txget(15, TxField.OUTPUT_SCRIPT, 0x10))
+        for size in (0, 520, 521):
+            tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION, output_scriptpubkey=bytes(size))
+            if size <= 520:
+                execute_register(code, [b""], tx.control_block, sighash_context=tx.context, extensions=True)
+            else:
+                with self.assertRaisesRegex(ScriptFailure, "exceeds"):
+                    execute_register(code, [b""], tx.control_block, sighash_context=tx.context, extensions=True)
+        for field in (TxField.INPUT_AMOUNT, TxField.OUTPUT_SCRIPT):
+            code = deque_program([], txget(0, field, 0x11))
+            tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION)
+            with self.assertRaisesRegex(ScriptFailure, "out of range"):
+                execute_register(code, [b""], tx.control_block, sighash_context=tx.context, extensions=True)

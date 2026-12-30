@@ -7,6 +7,22 @@ from register_deque import MAX_BANKS
 from register_policy import TimelockMode
 
 
+class TxField(IntEnum):
+    VERSION = 0
+    LOCKTIME = 1
+    INPUT_COUNT = 2
+    OUTPUT_COUNT = 3
+    INPUT_INDEX = 4
+    HAS_ANNEX = 5
+    INPUT_LEAFHASH = 6
+    INPUT_PREVOUT = 7
+    INPUT_SEQUENCE = 8
+    INPUT_AMOUNT = 9
+    INPUT_SCRIPT = 10
+    OUTPUT_AMOUNT = 11
+    OUTPUT_SCRIPT = 12
+
+
 class Reduction(IntEnum):
     L1 = 0
     L0 = 1
@@ -148,3 +164,15 @@ def tapbranch(dst, node, bank, count):
     if not 0 <= dst < 15:
         raise ValueError("PATH TAPBRANCH requires a register")
     return bytes([0xb0 + dst, 0x32, node, _region(bank), count])
+
+
+def txget(dst, field, index=None):
+    field = TxField(field)
+    if (index is not None) != (field >= TxField.INPUT_LEAFHASH):
+        raise ValueError("wrong index arity for TXGET field")
+    header = bytes([_header(0xb0, dst), 0x30, field])
+    return header if index is None else header + bytes([index])
+
+
+def loadpath(bank, index):
+    return bytes([0xcf, _region(bank), index])

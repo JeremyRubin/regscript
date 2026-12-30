@@ -35,19 +35,23 @@ def decode_program(item, physical_size):
     return output
 
 
-def resolve_program(item, control, context, physical_size):
-    """Return the authenticated decoded program. Even a tagged item can be raw."""
+def resolve_leaf(item, control, context, physical_size):
+    """Return the authenticated program and its leaf hash, trying raw bytes first."""
     if not len(item) <= physical_size <= LIMIT:
         raise ScriptFailure("invalid physical witness size")
     if not valid_control_size(len(control)) or control[0] != (context.leaf_version | 1):
         raise ScriptFailure("invalid P2MR control block")
-    if context.input_scriptpubkey == b"\x52\x20" + p2mr_root(context.tapleaf_hash(item), control):
-        return item
+    leaf = context.tapleaf_hash(item)
+    if context.input_scriptpubkey == b"\x52\x20" + p2mr_root(leaf, control):
+        return item, leaf
     if context.leaf_version == TAPSCRIPT:
         raise ScriptFailure("Tapscript requires a raw P2MR commitment")
     program = decode_program(item, physical_size)
-    context.authenticate_leaf(program, control)
-    return program
+    return program, context.authenticate_leaf(program, control)
+
+
+def resolve_program(item, control, context, physical_size):
+    return resolve_leaf(item, control, context, physical_size)[0]
 
 
 def execution_schedule(item, program):

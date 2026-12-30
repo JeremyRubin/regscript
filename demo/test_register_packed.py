@@ -85,12 +85,14 @@ class PackedScanTests(unittest.TestCase):
 
 def run_packed(code, payload=b"", budget=680, *, extensions=False):
     from fips205_spend import make_p2mr_transaction
+    from register_auth import TxInput
     from register_vm import DEQUE_LEAF_VERSION, PackedMachine
 
     tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
     leaf = tx.context.authenticate_leaf(code, tx.control_block)
     vm = PackedMachine([payload], tx.context, leaf, None, budget, research=False)
-    vm.execute(code, extensions=extensions)
+    inputs = (TxInput.selected(tx.context, leaf, tx.control_block),) if extensions else ()
+    vm.execute(code, extensions=extensions, tx_inputs=inputs)
     return vm
 
 

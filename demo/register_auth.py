@@ -1,5 +1,8 @@
 """Transaction digest caching and timelock checks for an authenticated register leaf."""
 
+from dataclasses import dataclass
+
+from register_encoding import TxField
 from register_policy import TimelockMode
 from script_vm import ScriptFailure, SighashContext, tagged_hash
 
@@ -9,6 +12,93 @@ SEQUENCE_FINAL = 0xFFFFFFFF
 SEQUENCE_DISABLE = 1 << 31
 SEQUENCE_TYPE = 1 << 22
 SEQUENCE_MASK = 0xFFFF
+
+
+@dataclass(frozen=True)
+class TxInput:
+    """Host-validated spent output and input data, indexed by transaction position.
+
+    A script-path host supplies the authenticated leaf and sibling bytes
+    after removing the control byte and any Taproot internal key. Key-path
+    spends and other ineligible inputs have no leaf.
+    """
+
+    prevout: bytes | None
+    sequence: bytes | None
+    amount: int | None
+    script: bytes | None
+    leaf_hash: bytes | None = None
+    siblings: bytes | memoryview = b""
+
+    def __post_init__(self):
+        if self.prevout is not None and len(self.prevout) != 36:
+            raise ValueError("expected a 36-byte outpoint")
+        if self.sequence is not None and len(self.sequence) != 4:
+            raise ValueError("expected a four-byte sequence")
+        if self.leaf_hash is None:
+            if self.siblings:
+                raise ValueError("missing path leaf hash")
+        elif len(self.leaf_hash) != 32 or len(self.siblings) > 4096 or len(self.siblings) % 32:
+            raise ValueError("invalid authenticated path")
+
+    @classmethod
+    def selected(cls, context, leaf_hash, control):
+        return cls(context.input_outpoint, context.input_sequence, context.input_amount,
+                   context.input_scriptpubkey, leaf_hash, memoryview(control)[1:])
+
+
+def _input(inputs, index):
+    if index >= len(inputs):
+        raise ScriptFailure("transaction input index out of range")
+    if inputs[index] is None:
+        raise RuntimeError("host omitted transaction input data")
+    return inputs[index]
+
+
+def selected_path(inputs, index):
+    entry = _input(inputs, index)
+    if entry.leaf_hash is None:
+        raise ScriptFailure("input has no authenticated script path")
+    return entry
+
+
+def tx_field(context, inputs, field, index):
+    """Distinguish an absent field in the transaction from missing host data."""
+    if field == TxField.VERSION:
+        return context.version.to_bytes(4, "little")
+    if field == TxField.LOCKTIME:
+        return context.lock_time.to_bytes(4, "little")
+    if field == TxField.INPUT_COUNT:
+        return len(inputs).to_bytes(4, "little")
+    if field == TxField.INPUT_INDEX:
+        return context.input_index.to_bytes(4, "little")
+    if field == TxField.HAS_ANNEX:
+        return bytes([context.annex is not None])
+    if field == TxField.INPUT_LEAFHASH:
+        return selected_path(inputs, index).leaf_hash
+    if field in (TxField.OUTPUT_COUNT, TxField.OUTPUT_AMOUNT, TxField.OUTPUT_SCRIPT):
+        outputs = context.outputs
+        if outputs is None:
+            raise RuntimeError("host omitted transaction outputs")
+        if field == TxField.OUTPUT_COUNT:
+            return len(outputs).to_bytes(4, "little")
+        if index >= len(outputs):
+            raise ScriptFailure("transaction output index out of range")
+        amount, script = outputs[index]
+        return amount.to_bytes(8, "little") if field == TxField.OUTPUT_AMOUNT else script
+
+    entry = _input(inputs, index)
+    if field == TxField.INPUT_PREVOUT:
+        value = entry.prevout
+    elif field == TxField.INPUT_SEQUENCE:
+        value = entry.sequence
+    elif field == TxField.INPUT_AMOUNT:
+        value = entry.amount
+    else:
+        value = entry.script
+    if value is None:
+        raise RuntimeError("host omitted " + field.name)
+    return value.to_bytes(8, "little") if field == TxField.INPUT_AMOUNT else value
 
 
 class RegisterAuth:

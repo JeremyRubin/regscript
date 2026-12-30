@@ -11,12 +11,12 @@ from curves.schnorr import check_bip340schnorr
 from indexed_hash import IndexedHashError, chain, chainset, merkle_path
 from inline_repeat import MAX_BLOCK_WEIGHT, compact_size, read_compact_size
 from page_schedule import PAGE_BYTES
-from register_auth import RegisterAuth
+from register_auth import RegisterAuth, TxInput, selected_path, tx_field
 from register_deque import (
     BLOCK_COMPUTE_LIMIT, CURSOR_AGE, EXTENDED,
     BankOp, DequeBank, read_directory, read_directory_header,
 )
-from register_encoding import ZERO_LENGTHS
+from register_encoding import ZERO_LENGTHS, TxField
 from register_policy import (
     BYTE_ARITY, PolicyOp, TimelockMode, VALUE_ARITY, byte_op, hash_work, multiply_words, pack_word,
     unpack_word, value_op, word, word_value,
@@ -463,6 +463,12 @@ def _scan_packed(reader, directory, extensions, routine=None, loops=0, branches=
                 flags, offset, size, _ = _slice_fields(reader, op)
                 if event and op in (0x16, 0x17):
                     event(reader.pos, "program", offset, size, bool(flags & 64))
+            elif extensions and op == 0x30:
+                field = reader.byte()
+                if field > TxField.OUTPUT_SCRIPT:
+                    return True
+                if field >= TxField.INPUT_LEAFHASH:
+                    reader.skip(1)
             elif extensions and op == 0x31:
                 reader.skip(1)
                 reader.skip(reader.byte())
@@ -478,6 +484,8 @@ def _scan_packed(reader, directory, extensions, routine=None, loops=0, branches=
                 reader.skip(_PACKED_OPERANDS[op])
             else:
                 return True
+        elif extensions and header == 0xcf:
+            reader.skip(2)
         elif family == 12 and dst != STACK_DEST:
             _equality_source(reader)
         else:
@@ -1172,7 +1180,8 @@ def _reduce_bytes(left, right, mode, width):
 class PackedMachine(_BankOperations):
     packed = True
 
-    def execute(self, code, *, extensions=False):
+    def execute(self, code, *, extensions=False, tx_inputs=()):
+        self.tx_inputs = tx_inputs
         self.debit(_units(len(code), 8))
         self.directory, self.routines, success = scan_program(code, debit=self.debit, extensions=extensions)
         if success:
@@ -1262,6 +1271,14 @@ class PackedMachine(_BankOperations):
             if expected != word(valid):
                 raise ScriptFailure("Schnorr verification failed")
             return None
+        if kind == 0x30:
+            field = TxField(reader.byte())
+            index = number() if field >= TxField.INPUT_LEAFHASH else None
+            value = tx_field(self.context, self.tx_inputs, field, index)
+            if len(value) > MAX_ITEM:
+                raise ScriptFailure("TXGET result exceeds 520 bytes")
+            self.debit(_units(len(value), 8))
+            return value
         if kind == 0x31:
             flags = reader.byte()
             state = self.raw(flags & 0x7f, iteration)
@@ -1368,6 +1385,18 @@ class PackedMachine(_BankOperations):
             return _reduce_bytes(left, right, (flags >> 3) & 15, (flags & 7) + 1)
         if op == 11:
             return self.policy_value(r.byte(), dst, r, iteration)
+        if op == 12 and dst == STACK_DEST:
+            bank = self.bank(r.byte())
+            if bank.width != 32 or bank.variable or bank.capacity < 128:
+                raise ScriptFailure("LOADPATH requires at least 128 fixed u256 slots")
+            index = self.number(r.byte(), iteration)
+            path = selected_path(self.tx_inputs, index).siblings
+            self.debit(_units(len(path), 8))
+            # Publish only the freshly copied prefix, regardless of the old head.
+            bank.storage[:len(path)] = path
+            bank.head = 0
+            bank.count = len(path) // 32
+            return None
         if op == 12:
             source = _equality_source(r)
             rhs = source if isinstance(source, bytes) else self.raw(source, iteration)
@@ -1472,7 +1501,8 @@ def _run_routines(vm, program, physical):
 
 
 def execute_register(program, initial_stack, control_block, *, sighash_context, annex=None, research=False,
-                     compute_ticks=None, physical_program_bytes=None, schedule=None, plan=None, extensions=False):
+                     compute_ticks=None, physical_program_bytes=None, schedule=None, plan=None,
+                     extensions=False, tx_inputs=None):
     """Run a single-input spend or one input of an admitted transaction.
 
     For an admitted input compute_ticks is its own allowance in ticks.
@@ -1480,6 +1510,9 @@ def execute_register(program, initial_stack, control_block, *, sighash_context, 
     must validate the transmitted item before substituting its decoded bytes
     and supplying the original payload length and authenticated schedule.
     A relay can record page requirements in plan during this same execution.
+    With extensions enabled, a multi-input host supplies the authenticated
+    tx_inputs in transaction order, including the current selected path.
+    Omitting tx_inputs describes a single-input transaction.
     Any failure rejects the transaction.
     """
     c = control_block
@@ -1526,7 +1559,14 @@ def execute_register(program, initial_stack, control_block, *, sighash_context, 
         machine = machine_type(initial_stack, sighash_context, leaf_hash, annex_hash, budget, research=research)
         if version == DEQUE_LEAF_VERSION:
             machine.page_reads = tuple(t for t in (schedule, plan) if t is not None)
-            machine.execute(program, extensions=extensions)
+            if extensions:
+                current = TxInput.selected(sighash_context, leaf_hash, c)
+                if tx_inputs is None:
+                    tx_inputs = (current,)
+                index = sighash_context.input_index
+                if index >= len(tx_inputs) or tx_inputs[index] != current:
+                    raise RuntimeError("host input data disagrees with authenticated spend")
+            machine.execute(program, extensions=extensions, tx_inputs=tx_inputs)
         elif version == ROUTINE_LEAF_VERSION:
             _run_routines(machine, program, physical)
             machine.finish()
