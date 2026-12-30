@@ -11,7 +11,8 @@ open Lean RegScript
 run_cmd do
   for name in [``ReleaseTransport.tapscript_raw, ``ReleaseTransport.resolve_iff,
       ``ReleaseTransport.authenticate_valid, ``ReleaseTransport.schedule_bounds,
-      ``ZstdTransport.native_eq, ``Zstd.PageRead.program_span, ``ExecutionReads.trace_exists,
+      ``ZstdTransport.native_eq, ``Zstd.PageRead.program_span, ``ExecutionReads.span_append,
+      ``ExecutionReads.trace_exists,
       ``ExecutionReads.Trace.physical, ``ExecutionReads.Trace.feasible_iff,
       ``UniversalSchedule.solve_spec, ``UniversalSchedule.schedule_spec,
       ``UniversalSchedule.bounds_of_observations, ``UniversalSchedule.assess_none_iff,

@@ -6,6 +6,16 @@ namespace RegScript.ExecutionReads
 
 open Zstd.PageRead
 
+/-- The resident verifier can check a BATCH header and its first call
+record in one span. No callee runs between these adjacent fields.
+Splitting at any byte preserves both failure and the next frontier. -/
+theorem span_append (tape : ByteArray) (size frontier start left right : Nat) :
+    span tape size frontier start (left + right) =
+      (span tape size frontier start left).bind fun f =>
+        span tape size f (start + left) right := by
+  simp only [span_eq, List.range_add, List.map_append, List.map_map, Function.comp_def,
+    Nat.add_assoc, check_append]
+
 def offsets (fields : Fields) : List Nat :=
   fields.flatMap fun ⟨pos,len⟩ => (List.range len).map (pos + ·)
 
