@@ -44,6 +44,25 @@ done
 clang -arch x86_64 -O2 -std=c11 -S interpreter/values.c -o build/reduce/sse2.s
 ```
 
+## Resident verifier timings
+
+The Apple ARM64 [baseline](../pricing/packed-baseline.csv) and
+[NEON replay](../pricing/packed-neon.csv) measured preauthenticated
+programs with 4,096 reductions on pairs of 520-byte registers. Each
+program spent 4,377 ticks including setup and loop costs. The medians
+below include the VM dispatch, operand reads and result writes.
+
+| Mode | Baseline ns/tick | NEON ns/tick | Baseline at 16M ticks | NEON at 16M ticks |
+| --- | ---: | ---: | ---: | ---: |
+| HAMMING | 434.801 | 34.384 | 6.96 s | 0.55 s |
+| L2SQ | 208.962 | 40.838 | 3.34 s | 0.65 s |
+
+The last two columns extrapolate the measured rates to the block tick
+limit. The runs reused hot operands and a workspace and shared the
+machine with a Lean build. They predate SSE2 support and omit transaction
+validation. The [block audit](../../validation-dos-audit.md) bounds how
+many reductions can share the budget with other operations.
+
 The one-tick price is provisional. Before fixing it, repeat the
 [whole-verifier measurements](../pricing/README.md#packed-instruction-baseline)
 on native x86-64 and ARM CPUs, including a build with both fast
@@ -79,8 +98,7 @@ input the compiler-vectorized version was faster (14.78 vs 21.18 ns).
 
 The draft charges one dispatch tick at every length. At four ticks per
 CU, the 4,000,000 WU block limit permits at most 16 million ticks.
-Multiplying
-the largest 520-byte medians by 16 million gives 0.34 s with NEON,
+Multiplying the largest 520-byte medians by 16 million gives 0.34 s with NEON,
 0.57 s with compiler vectorization and 2.63 s with vectorization
 disabled. These projections allocate every tick to register reductions.
 Loops can reuse the same encoded instructions even without compression.

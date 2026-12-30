@@ -30,6 +30,23 @@ loops and calls return to earlier instructions.
 [Executed-work bounds](studies/normalized-ops/executed-work.md#what-can-be-maximized-exactly) ·
 [Program transport](p2mr-program-compression.md)
 
+**Full-width reductions share the same limit.** Each `REDUCE` can
+process 520 byte pairs for one dispatch tick, including when both
+operands come from memory. Let `R` count reductions, `S` count named
+secp256k1 checks, and `H` count padded SHA-256 blocks in `HASH`,
+`CHAIN` and `PATH`. The [tariff](register-script.md#work-accounting) implies
+
+```text
+R + 200 × S + ceil(86 × H / 85) ≤ 16,000,000 ticks
+```
+
+At most 8.32 billion byte pairs can reach `REDUCE` in a block. With
+40,000 named secp256k1 checks that ceiling falls to 4.16 billion pairs,
+before entry, loop and other charges. These are logical pairs. Reusing
+hot registers and reading different memory slots can cost different
+amounts of time. The [resident timings](studies/arithmetic/reduce.md#resident-verifier-timings)
+show how much vector support can change time per tick.
+
 The comparisons and signed measurements below use the earlier scalar
 leaf (`0xe8`), which budgeted each input separately. The slowest median
 among the near-full-block workloads was 1.25 s on the tested Apple M4.
@@ -196,16 +213,17 @@ explicit counters.
 
 Let `C_other` count primitive hash calls outside scalar `CHAIN`. Each
 of those calls pays at least one additional unit for dispatch, setup or
-segments. Let `V` count well-framed `BIP340SCHNORRVERIFY` checks using
-registered secp256k1 (ID 0), and let `Q` count `SIGHASH` requests.
+segments. Let `V` count well-framed signature checks using registered
+secp256k1 (ID 0), and let `Q` count `SIGHASH` requests.
 Including dispatch, these cost 200 and 26 units respectively, so
 `F + C_other + 200V + 26Q ≤ B`. This gives an upper bound of 80,000
 registered secp256k1 checks. Each check reads its 32-byte message from a
 source. Computing one transaction digest and checking `k` signatures
 against it costs `26 + 200k` units for those instructions. This excludes
-the curve load and operand preparation. Each check enforces its result.
-Signatures of the wrong length fail before curve verification. A
-well-framed invalid signature pays the full verification charge.
+the curve load and operand preparation. The scalar leaf returned the
+verdict. The current `BIP340SCHNORRVERIFY` requires it to match the
+supplied expectation. Signatures of the wrong length fail before curve
+verification. A well-framed invalid signature pays the full charge.
 Explicit secp256k1 parameters pay the width-dependent tariff.
 [Curve charges](register-curves.md#registry-and-work) · [Digest computation](demo/register_auth.py)
 
@@ -693,7 +711,10 @@ The following work remains before selecting activation parameters.
    same hardware as the baseline. Compare Schnorr, ordinary hashing and
    deep stack movement on tapscript with their register counterparts.
    Include register dispatch, branch selection, segment handling,
-   indexed hash rounds, and SIGHASH cache misses across positions. Measure witness
-   decoding and cold spent-output access for both. Publish results
+   indexed hash rounds, and SIGHASH cache misses across positions.
+   Compare blocks dominated by 520-byte `REDUCE` with blocks mixing
+   reductions, hashes and signature checks at the same effective weight.
+   Test SSE2, NEON and portable builds. Measure witness decoding and
+   cold spent-output access for both script systems. Publish results
    for slower supported hardware and multiple worker counts before
    selecting the tariff.
