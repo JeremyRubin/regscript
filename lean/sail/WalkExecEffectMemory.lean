@@ -26,10 +26,10 @@ variable {origin : Nat}
 
 /-- Extra stack below the caller's existing 288 mapped bytes. -/
 structure PolicySpace (domain : Nat → Prop) (v : Registers) (origin size addr n : Nat) : Prop where
-  room : 736 ≤ v 2
-  mapped : Mapped domain 448 (v 2-736)
-  wire : origin+size ≤ v 2-736 ∨ v 2+22576 ≤ origin
-  rom : addr+n ≤ v 2-736 ∨ v 2+22576 ≤ addr
+  room : 752 ≤ v 2
+  mapped : Mapped domain 464 (v 2-752)
+  wire : origin+size ≤ v 2-752 ∨ v 2+22576 ≤ origin
+  rom : addr+n ≤ v 2-752 ∨ v 2+22576 ≤ addr
 
 theorem EffectCall.stack (call : EffectCall v t start kind)
     (entry : DequeCaller domain v caller pc)
@@ -47,7 +47,7 @@ theorem EffectCall.stack (call : EffectCall v t start kind)
 /-- A policy read may use its stack and advance the position
     word. Neither the rest of the reader nor the driver changes. -/
 def PolicyRead (v : Registers) (a m : RAM) :=
-  ∀ k, (k < v 2-736 ∨ v 2-112 ≤ k) → (k < v 2+10104 ∨ v 2+10112 ≤ k) → a k = m k
+  ∀ k, (k < v 2-752 ∨ v 2-112 ≤ k) → (k < v 2+10104 ∨ v 2+10112 ≤ k) → a k = m k
 
 theorem PolicyRead.spills (same : PolicyRead v a m) : WalkSpills v a m :=
   fun k h => same k (by omega) (by omega)

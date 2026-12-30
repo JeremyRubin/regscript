@@ -75,7 +75,7 @@ theorem MoveSpace.resident (space : MoveSpace domain v origin size romSize works
   have room := arena.room
   have gap := arena.safe.2
   unfold workspaceSize at room gap
-  have base : PolicyOp.base t = t 2-624 := rfl
+  have base : PolicyOp.base t = t 2-640 := rfl
   have pool : poolBase v = v 2+8184 := rfl
   refine ⟨by omega, fun k lo hi => space.mapped k (by omega) (by omega),
     ?_, by omega, fun k lo hi => entry.stack k (by omega) (by omega), ?_, ?_, by omega,

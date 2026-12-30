@@ -23,7 +23,7 @@ variable {e : Main} {lengths storage slots : Nat} {st : State} {a z : RAM}
     callee's spills. Empty sources need no address separation. -/
 structure SourcePointer (e : Main) (a : RAM) (lengths storage : Nat)
     (st : State) (xs : Bytes) (p : Nat) : Prop where
-  outside : xs.length ≠ 0 → p+xs.length ≤ e.v 2-execStackDepth ∨ e.v 2-736 ≤ p
+  outside : xs.length ≠ 0 → p+xs.length ≤ e.v 2-execStackDepth ∨ e.v 2-752 ≤ p
   source : DirectPointer e.v e.workspace e.width p xs ∨
     BankPointer e.domain e.v a lengths storage st.banks p xs
 

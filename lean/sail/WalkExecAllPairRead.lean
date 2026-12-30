@@ -36,7 +36,7 @@ theorem Cells.resolveSpan {pc start offset : Nat} {args : Bytes} {sel : UInt8}
     (sp : t 2+112 = e.v 2) (rd : t 11 = e.v 2+10088) (machine : t 10 = e.v 10)
     (state : ExecutionState e.domain e.v z (e.caller 11) e.program e.dir.routines.length
       0x197a0 e.bytes work calls (k.reader e.activation e.dir pos args) e.activation.stack)
-    (inside : offset+16 ≤ 576)
+    (inside : offset+16 ≤ 592)
     {mem : RAM} {u : Registers} {n : Nat}
     (same : PolicyOp.Pair.Scratch t mem z)
     (invoked : PolicyOp.Pair.Call e.domain t u pc start offset sel mem)
