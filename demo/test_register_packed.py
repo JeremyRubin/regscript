@@ -44,6 +44,12 @@ class PackedScanTests(unittest.TestCase):
         self.assertFalse(scan_program(program)[2])
         self.assertEqual(program, deque_spend(profile)[0])
 
+    def test_unassigned_control_headers(self):
+        for header in (0x5a, 0x5b):
+            code = bytes([0, header])
+            self.assertTrue(scan_program(code)[2])
+            self.assertEqual(run_packed(code + b"\x52", b"unread").dispatched, 0)
+
     def test_every_secondary_header(self):
         reserved = {3, *range(13, 21), *range(24, 36), *range(47, 64),
                     *range(167, 176), *range(192, 256)}

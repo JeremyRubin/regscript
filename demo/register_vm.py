@@ -414,7 +414,7 @@ def _scan_packed(reader, directory, routine=None, loops=0, branches=0, event=Non
     while reader.pos < reader.end:
         header = reader.byte()
         family, dst = divmod(header, 16)
-        if family == 0 or family == 13 or header == 0x52 or 0x56 <= header <= 0x5b:
+        if family == 0 or family == 13 or header == 0x52 or 0x56 <= header <= 0x59:
             reader.skip(1)
         elif family == 1:
             _, count = _hash_shape(reader)
@@ -1285,8 +1285,6 @@ class PackedMachine(_BankOperations):
         elif 0x56 <= header <= 0x59:
             mode = tuple(TimelockMode)[header - 0x56]
             super().policy_value(mode, 0, r, iteration)
-        elif header in (0x5a, 0x5b):
-            r.byte()
         elif header in (0x5c, 0x5d, 0x5e):
             # Arguments are writes in the callee's frame. Only main can save one.
             saved = self.registers.copy() if header == 0x5e else None

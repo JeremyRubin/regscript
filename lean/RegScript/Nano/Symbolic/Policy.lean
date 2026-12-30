@@ -25,16 +25,6 @@ private theorem byteKind_code (op : UInt8) (h : wireArm op = .byteop) :
       (byteKind i.val.toUInt8).code = i.val.toUInt8 := by decide +kernel
   simpa using codes ⟨op.toNat, op.toNat_lt⟩ (by simpa using h)
 
-def reserved : Handler := nextByte fun _ => lastStep Paths.done
-
-theorem reserved_eq (env : BVExpr.Assignment) (ctx : VM.Context) :
-    Correct env ctx reserved (do let _ ← ReleaseMachine.codeByte; pure ()) := by
-  unfold reserved
-  apply nextByte_eq
-  intro _
-  apply lastStep_eq
-  exact fun _ _ _ h => .some h
-
 def lockMode (op : UInt8) : VM.CTimelock.Mode :=
   match op with
   | 0x11 => .height
@@ -65,7 +55,6 @@ def arm (host : Host) (os : List Nat) (op : UInt8) (dst : Nat) : Handler :=
   | .size => sizeValue host.program os dst
   | .move => moveValue os dst
   | .timelock => timelock host.context os (lockMode op)
-  | .reserved => reserved
   | .loadCurve => curve host
   | .schnorr => schnorr os dst
   | .reject => fun _ _ => .reject
@@ -113,7 +102,6 @@ theorem arm_eq {env : BVExpr.Assignment} {host : Host}
     have result := timelock_eq env host os (lockMode op) dst
     rw [lockMode_code op route] at result
     exact result
-  | reserved => exact reserved_eq env host.context
   | loadCurve => exact curve_eq env host
   | schnorr => exact schnorr_eq env host ok os dst
   | reject => intro args s t _; exact .none

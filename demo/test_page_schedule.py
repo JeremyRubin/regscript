@@ -182,7 +182,7 @@ class ProgramScheduleTests(unittest.TestCase):
     def test_if_arms_share_the_incoming_frontier(self):
         # The true arm jumps forward to page 64. The false arm starts in
         # page zero and streams forward. Neither path needs a backward read.
-        code = deque_program([], _CONDITION + branch(1, program_slice(0, 131072, 1), _PADDING + b"\x5a\0" * 8))
+        code = deque_program([], _CONDITION + branch(1, program_slice(0, 131072, 1), _PADDING + constant(0, b"") * 8))
         self.assert_covers(code, b"\0", b"\0", b"\x01x")
         # Literal zero skips a call which would exhaust the pool.
         self.assert_covers(_large(branch(0x10, call_routine(0))), b"\0")
@@ -194,7 +194,7 @@ class ProgramScheduleTests(unittest.TestCase):
         for call, tape in ((call_routine(0), b"\0"), (batch([(0, [])]), b"\x02")):
             pad = PAGE_BYTES - len(deque_program([], call, routines=[fn]))
             prefix = constant(0, b"x") if pad % 2 else b""
-            prefix += b"\x5a\0" * ((pad - len(prefix)) // 2)
+            prefix += constant(0, b"") * ((pad - len(prefix)) // 2)
             main = prefix + call + branch(0x10, _PADDING)
             self.assert_covers(deque_program([], main, routines=[fn]), tape)
 
@@ -311,7 +311,7 @@ class ProgramScheduleTests(unittest.TestCase):
     def test_repeat_retains_one_extra_page_across_tiny_calls(self):
         # Each two-byte routine starts on its own page. Skip the intervening
         # filler routines and make all 63 calls in a single 126-byte body.
-        pair = b"\x5a\0"
+        pair = constant(0, b"")
         routines = [Routine(pair), Routine(pair * (PAGE_BYTES // 2 - 1))] * 63
         calls = b"".join(call_routine(2 * i) for i in range(63))
         prefix = deque_program([], b"", routines=routines)
@@ -352,7 +352,7 @@ class ProgramScheduleTests(unittest.TestCase):
         # starts on page 63 and calls a routine on pages 0..62 from 64.
         hot = constant(0, bytes(508)) * (62 * 4)
         prefix = deque_program([], b"", routines=[Routine(hot)])
-        prefix += b"\x5a\0" * ((64 * PAGE_BYTES - 4 - len(prefix)) // 2)
+        prefix += constant(0, b"") * ((64 * PAGE_BYTES - 4 - len(prefix)) // 2)
         body = batch([(0, [])])
         skipped = branch(0x10, batch([(0, [])] * 100_001))
         once = prefix + bytes([0x50, 0, len(body)]) + body + skipped

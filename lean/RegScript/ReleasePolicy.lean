@@ -145,7 +145,6 @@ def runArm (fromC : Bool) (host : Host) (ords : List Nat) (op : UInt8) (dst : Na
     let mode ← liftM (lockMode op)
     if fromC then liftM (PolicyExec.Timelock.evaluate mode host.context a)
     else liftM (VM.timelock host.context mode.op a)
-  | .reserved => do let _ ← (ReleaseEffects.choose fromC ords.head?).codeByte; pure ()
   | .loadCurve => curve fromC host
   | .schnorr => verifySchnorr fromC host ords dst
   | .reject => failure

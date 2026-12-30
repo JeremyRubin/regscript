@@ -68,8 +68,7 @@ def lock_cases():
         (TimelockMode.REL_BLOCKS, 2, 0, 2),
         (TimelockMode.REL_TIME512, 2, 0, (1 << 22) | 2),
     ):
-        # Opcode-looking operands of reserved effects must be skipped.
-        body = bytes.fromhex("5af05b52") + timelock(mode, 0) + verify(0x11)
+        body = timelock(mode, 0) + verify(0x11)
         program = deque_program([], constant(0, encode_script_num(amount)) + call_routine(0),
                                 routines=[Routine(body)])
         req, expected = exact_budget(program, b"", transaction(program, lock_time, sequence))
@@ -145,6 +144,8 @@ def routine_marker_cases():
     # nonempty witness stream. All directory entries are still paid for.
     for name, marker in (
         ("header", b"\x80"),
+        ("control 5a", b"\x5a"),
+        ("control 5b", b"\x5b"),
         ("policy", bytes.fromhex("b003")),
         ("reserved broadcast REDUCE", bytes.fromhex("a0ffff30")),
         ("reserved vector REDUCE", bytes.fromhex("afffffff")),

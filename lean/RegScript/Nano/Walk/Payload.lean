@@ -116,9 +116,6 @@ def plan (p : Ports n m bs cs) (stack : 0<bs) (next : UInt8 → Nat → Nat → 
   match head.toNat/16 with
   | 0 => read p stack dst pc len
   | 2 => constantPlan p stack dst pc len
-  | 5 => if head=90 ∨ head=91 then
-      if len=2 then .action .skip else WalkValue.fail
-    else next head pc len
   | 11 => .word (byteAt p p.code (pc+1)) 255 fun
     | 1 => argument p stack dst len
     | 42 => readWord p stack dst false len

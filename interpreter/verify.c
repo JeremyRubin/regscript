@@ -77,8 +77,6 @@ static Outcome scan_policy(Reader *r, unsigned kind)
     case P_REL_BLOCKS:
     case P_ABS_TIME:
     case P_REL_TIME512:
-    case P_RES1:
-    case P_RES2:
     case P_INVERT:
     case P_BYTEREV:
     case P_PACKCOMPACT:
@@ -272,7 +270,7 @@ static Outcome packed_control(Machine *m, WalkState *s, unsigned header, bool sc
     }
     if (header >= 0x5c && header <= 0x5e) return batch_visit(m, s, header, scan, false);
     static const uint8_t effects[16] = {[2] = P_VERIFY, [5] = P_LOADCURVE, [6] = P_ABS_HEIGHT,
-            [7] = P_REL_BLOCKS, [8] = P_ABS_TIME, [9] = P_REL_TIME512, [10] = P_RES1, [11] = P_RES2};
+            [7] = P_REL_BLOCKS, [8] = P_ABS_TIME, [9] = P_REL_TIME512};
     unsigned kind = effects[header & 15];
     if (!kind) return SUCCESS_MARKER;
     if (scan) return scan_policy(r, kind);

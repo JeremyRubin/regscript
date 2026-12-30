@@ -281,18 +281,14 @@ def scanPolicy : Program :=
                             (.label
                               (.enumVal "P_REL_TIME512")
                               (.label
-                                (.enumVal "P_RES1")
+                                (.enumVal "P_INVERT")
                                 (.label
-                                  (.enumVal "P_RES2")
+                                  (.enumVal "P_BYTEREV")
                                   (.label
-                                    (.enumVal "P_INVERT")
-                                    (.label
-                                      (.enumVal "P_BYTEREV")
-                                      (.label
-                                        (.enumVal "P_PACKCOMPACT")
-                                        (.eval
-                                          (.op "=" u arity
-                                            (.convert .integral u (.num 1 i))))))))))))))))),
+                                    (.enumVal "P_PACKCOMPACT")
+                                    (.eval
+                                      (.op "=" u arity
+                                        (.convert .integral u (.num 1 i))))))))))))))),
               .stop,
               (.label
                 (.enumVal "P_EQUAL")
@@ -797,7 +793,7 @@ private def effectTable : Binding :=
   ⟨"effects", "const uint8_t[16]", some (.init "const uint8_t[16]" [.filling [
     unused, unused, unused, effect 2 "P_VERIFY", unused, unused, effect 5 "P_LOADCURVE",
     effect 6 "P_ABS_HEIGHT", effect 7 "P_REL_BLOCKS", effect 8 "P_ABS_TIME",
-    effect 9 "P_REL_TIME512", effect 10 "P_RES1", effect 11 "P_RES2"]]), some "16", true⟩
+    effect 9 "P_REL_TIME512"]]), some "16", true⟩
 
 def packedConstant : Program :=
   let r : Expr := .param "r" "Reader *"

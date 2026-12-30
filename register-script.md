@@ -1589,10 +1589,8 @@ For `LOADCURVE EXPLICIT`, `width` is the byte length of each
 of the six equal-width fields. The curve BIP defines the descriptor
 constraints. [Curve encoding](register-curves.md#specification)
 
-Operations `5a xx` and `5b xx` reserve timelock modes
-for future soft forks. Each consumes an operand byte of any value
-and continues with registers, memory regions and witness cursor unchanged.
-Wallets should use assigned modes when constructing spending policies.
+Headers `5a` and `5b` are single-byte `SUCCESS` markers. Either one
+ends the scan and makes the leaf nonstandard for relay.
 
 The 49-byte secp256k1 program encodes as follows. The key is
 the 32-byte x-only public key committed in the leaf.
@@ -1687,7 +1685,7 @@ as `SUCCESS`. All ranges are inclusive and hexadecimal.
 | First byte | Second byte | Reserved symbols |
 | --- | --- | --- |
 | `80–8f` or `f0–ff` | None required | 32 headers in two unused primary families |
-| `51`, `54`, `5f`, or `cf` | None required | Four unused headers in families `5` and `c` |
+| `51`, `54`, `5a`, `5b`, `5f`, or `cf` | None required | Six unused headers in families `5` and `c` |
 | `b0–bf` | `03`, `0d–14`, `18–23`, `2f–3f`, `a7–af`, or `c0–ff` | 111 unassigned operations, each with all 16 low nibbles |
 
 On reading the first complete marker in a routine or main, stop the
@@ -1991,7 +1989,7 @@ with an absolute age on its first access. Packing the count into
 the width code leaves declarations without cursors unchanged. The
 first 63 cursor IDs use a one-byte selector in either mode.
 
-Of the 36 one-byte `SUCCESS` headers, 32 form two complete families,
+Of the 38 one-byte `SUCCESS` headers, 32 form two complete families,
 `80–8f` and `f0–ff`. Each leaves room for a future instruction to
 select any register or `push(m0)` in its first byte. Compared with
 a two-byte header, this saves one byte per encoded occurrence.
@@ -2261,7 +2259,7 @@ Each row gives **main only**. Prefix it with `00` for the complete program.
 | `b0 25 11 13 c0 81 02` | Succeed after execution. The XOR of the one-byte constants `01` and `03` is `02`. |
 | `b0 13` | Succeed at the two-byte marker. |
 | `5c 00 f0` | Fail during the scan. The empty directory declares no routine `f0`. |
-| `5a 80 52 20` | Fail during execution. The reserved timelock consumes `80` as its operand and the subsequent `VERIFY` fails. |
+| `5a 80 52 20` | Succeed at the single-byte marker `5a`, before the failing `VERIFY`. |
 
 ### Directory and position examples
 

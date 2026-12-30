@@ -21,7 +21,6 @@ import RegScript.Nano.Curve.Rejected
 import RegScript.Nano.Raw.Schnorr
 import RegScript.Nano.Mounted.WordRead
 import RegScript.Nano.Mounted.Literal
-import RegScript.Nano.Values.ReservedAtom
 import RegScript.Nano.Payload.Read
 
 namespace RegScript.NanoBase.RawSpend
@@ -66,8 +65,6 @@ inductive DataAtom : Atom → Prop
     DataAtom (.ordinary h [255,id])
   | readNumber (h : UInt8) (compact : Bool) (group : h.toNat/16=11) :
     DataAtom (.ordinary h [if compact then 43 else 42])
-  | reserved (h argument : UInt8) (packed : h=90 ∨ h=91) :
-    DataAtom (.ordinary h [argument])
   | read (h n : UInt8) (header : h.toNat/16=0) : DataAtom (.ordinary h [n])
   | transaction {op : Atom} (covered : TransactionAtom op) : DataAtom op
   | bank (dst kind id age) : DataAtom (.bank dst kind id age)
@@ -176,8 +173,6 @@ private theorem dataStep (s : PresentedFrame.Shape) (tx : Host.Tx) (idx : UInt32
   | readNumber head compact group =>
     exact readNumberAtom i v.layout.1 auth inputStream.1 inputStream.2 (handlers sh s) callee call refs os f st h _ head
       compact pc len w ifs _ group tok regions.payload regions.meter
-  | reserved head argument packed =>
-    exact reservedAtom i (handlers sh s) callee call refs os f st h _ head argument pc len w ifs _ packed tok
   | read head width family =>
     exact readAtom i v.layout.1 auth inputStream.1 inputStream.2 (handlers sh s) callee call refs os f st h _ head width
       pc len w ifs _ family tok regions.payload

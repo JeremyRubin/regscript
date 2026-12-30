@@ -808,11 +808,6 @@ function decodeBlock(reader, lines, indent, loops, conditionals, parent = null) 
             emit("}");
             continue;
         }
-        if (header === 0x5a || header === 0x5b) {
-            reader.byte();
-            emit(`RAW! ${hex(reader.bytes.subarray(start, reader.pos))}; # reserved TIMELOCK mode`);
-            continue;
-        }
         if (family === 9) {
             const fields = reader.byte() * 256 + reader.byte();
             const src = showSource(fields >>> 9, reader, loops);

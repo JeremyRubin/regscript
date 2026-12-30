@@ -7,7 +7,7 @@ namespace RegScript.CSource.ReleaseRoute
 header has handled IF and upgrade markers. -/
 inductive Arm where
   | literal | boundary | arithmetic | byteop | equal | binaryTruth | unaryTruth
-  | size | move | timelock | reserved
+  | size | move | timelock
   | loadCurve | schnorr | reject
   deriving DecidableEq, Repr, Lean.ToExpr
 
@@ -109,7 +109,6 @@ private def Arm.code : Arm → List Stmt
   | .move => [chain (operand left) [debit (length left),put left]]
   | .timelock => [chain (operand left)
       [invoke "timelock" [.load (.arrow "v" "const RsVerifier *" m),kind,.load left]]]
-  | .reserved => [.ret (invoke "rs_take" [r,.convert .integral sz (.num 1),address left])]
   | .loadCurve => [.ret (invoke "load_curve" [m,r])]
   | .schnorr => [.ret (invoke "schnorr" [m,r,dst])]
   | .reject => [rejectStmt]
@@ -118,7 +117,7 @@ local elab "policyArms!" : term => do
   return Lean.toExpr (← readArms "policy.c" "rs_policy_op"
     [.literal, .boundary, .arithmetic, .byteop, .equal, .binaryTruth,
      .unaryTruth, .size, .move, .timelock,
-     .reserved, .loadCurve, .schnorr] Arm.code)
+     .loadCurve, .schnorr] Arm.code)
 
 private def arms : Arms Arm := policyArms!
 
@@ -166,7 +165,6 @@ def wireArm (kind : UInt8) : Arm := match kind.toNat with
   | 0x0b => .size
   | 0x15 => .move
   | 0x11 | 0x1c | 0x12 | 0x1d => .timelock
-  | 0x1e | 0x1f => .reserved
   | 0x23 => .loadCurve
   | 0x24 => .schnorr
   | _ => .reject

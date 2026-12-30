@@ -357,9 +357,6 @@ bool rs_policy_op(Machine *m, Reader *r, unsigned kind, unsigned dst)
     case P_REL_BLOCKS:
     case P_REL_TIME512:
         return rs_operand(m, r, &a) && timelock(m->v, kind, a);
-    case P_RES1:
-    case P_RES2:
-        return rs_take(r, 1, &a);
     case P_LOADCURVE:
         return load_curve(m, r);
     case P_BIP340SCHNORR:

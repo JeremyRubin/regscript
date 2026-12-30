@@ -1530,13 +1530,6 @@ def rsPolicyOp : Program :=
                                   (.load (.arrow "v" "const RsVerifier *" (.load m))),
                                   (.load kind),
                                   (.load a)]))))))))),
-              (.label
-                (.enumVal "P_RES1")
-                (.label
-                  (.enumVal "P_RES2")
-                  (.ret
-                    (.call b callRsTake
-                      [(.load r), (.convert .integral sz (.num 1 i)), (.unary "&" "RsSpan *" a)])))),
               (.label (.enumVal "P_LOADCURVE") (.ret (.call b callLoadCurve [(.load m), (.load r)]))),
               (.label
                 (.enumVal "P_BIP340SCHNORR")

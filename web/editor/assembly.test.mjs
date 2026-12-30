@@ -31,6 +31,10 @@ test("accidental success markers and malformed assembly get source line diagnost
         ["REPEAT(0..=256) {\n}", 1], ["IF r0 {\nRAW! 0x00;", 1],
         ["IF b1 {\n} ELSE {\n} ELSE {\n}", 3], ["REPEAT(0..=2) {\n}", 2]
     ]) assert.throws(() => assemble(`MAIN { ${source} }`), e => e instanceof AssemblyError && e.line === line, source);
+    for (const marker of ["5a", "5b"]) {
+        assert.throws(() => encode(`RAW! 0x${marker};`), /SUCCESS/);
+        assert.throws(() => encode(`IF b0 { RAW! 0x${marker}52; }`), /SUCCESS/);
+    }
     assert.throws(() => decode("b0"), /Truncated/);
     assert.throws(() => decode("20fd0000"), /Nonminimal/);
 });
@@ -565,8 +569,8 @@ test("embedded previews preserve exact bytes and leave opaque payloads alone", (
     assert.deepEqual(assemble(source.replace("DATA! @check 0x0101c181bb;", view)), bytes);
     assert.equal(embedded[1].asCode(), null);
     assert.deepEqual(bytes, assemble(source));
-    // Empty, truncated, reserved timelock, undeclared bank and missing loop ordinal.
-    for (const data of ["", "53", "5a80", "b061", "b01530"])
+    // Empty, truncated, SUCCESS markers, undeclared bank and missing loop ordinal.
+    for (const data of ["", "53", "5a", "5b80", "b061", "b01530"])
         assert.equal(assembleWithMap(`MAIN { DATA! @raw 0x${data}; }`).embedded[0].asCode(), null);
 });
 
