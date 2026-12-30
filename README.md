@@ -133,7 +133,12 @@ to the same instruction must authorize different actions. The BIP
 
 [How Lean checks the RegScript binary](posts/checking-the-regscript-binary.md)
 follows a six-block hashlock from the spending rules through generated
-C to the return register of the compiled RISC-V verifier.
+C to the return register of the compiled RISC-V verifier at `837759d68`.
+
+For the revised verifier, Sail checks the linked instructions and
+individual paths. The [execution inventory](lean/PROOF_TRUST.md#linked-rv64-verifier)
+identifies the remaining work on the instruction loop, directory and
+policy handler before both entry points are proved through return.
 
 | Review question | Where to start |
 | --- | --- |
