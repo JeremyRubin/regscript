@@ -65,8 +65,12 @@ def main (args : List String) : IO Unit := do
   let files := [
     ("../interpreter/internal.h", [("units", unitsC), ("debit", debitC)] ++
       Verifier.regions Verifier.ProgramReader.programs),
-    ("../interpreter/verify.c", Verifier.regions Verifier.Walk.sourcePrograms ++
-      Verifier.regions Verifier.Batch.sourcePrograms ++
+    ("../interpreter/scan.h", Verifier.regions [Verifier.Walk.startWalk, Verifier.Walk.walk,
+      Verifier.Batch.scanDequeRoutine, Verifier.Batch.directory.layout]),
+    ("../interpreter/verify.c", Verifier.regions (Verifier.Walk.sourcePrograms.filter
+        (fun p => p.name != "start_walk" && p.name != "walk")) ++
+      Verifier.regions (Verifier.Batch.sourcePrograms.filter
+        (fun p => p.name != "scan_deque_routine" && p.name != "deque_layout")) ++
       [("skip_literal", skipLiteralC), ("charge_repeat", chargeRepeatC)]),
     ("../interpreter/workspace.c", Verifier.regions Verifier.Workspace.programs),
     ("../interpreter/memory.c", Verifier.regions Verifier.Stack.programs ++ [

@@ -7,7 +7,7 @@ CFLAGS ?= -O2
 CONFORMANCE_FLAGS ?=
 WARN = -std=c11 -Wall -Wextra -Wpedantic
 CORE = verify.c workspace.c memory.c values.c policy.c hash.c pages.c
-HEADERS = register_script.h internal.h policy.h packed.h
+HEADERS = register_script.h internal.h policy.h packed.h scan.h
 OBJECTS = $(CORE:%.c=$(BUILD)/%.o) $(BUILD)/host.o
 HASH_CELLS = $(BUILD)/hash_cells.o
 CURVE_KERNELS = generated/curve_kernels.c

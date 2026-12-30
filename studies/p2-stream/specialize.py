@@ -49,6 +49,7 @@ def specialize(name):
     if name != "verify.c":
         return c
 
+    c = replace(c, '#include "scan.h"', (SOURCE / "scan.h").read_text())
     # This reader checks pages directly as bytes arrive.
     c = c[:c.index("/* BEGIN Lean: page_read */")] + c[c.index("/* END Lean: page_read */") + len("/* END Lean: page_read */"):]
     for more in ("false", "true"):

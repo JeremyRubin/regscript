@@ -901,7 +901,6 @@ theorem marker_eq (k : Nat) :
                 ("r, probe.reader.pos, more", "r, r->pos, more", "page_read_source"),
                 ("return RS_SCAN_COMPLETE;", "return RS_SCAN_SUCCESS;", "scan_decoded_source"),
                 ("scan ? NULL : &age", "scan ? &age : NULL", "batch_argument_source"),
-                ("code >> 12", "code >> 11", "deque_layout_source"),
                 ("memset(d.ages, 0, cursor_bytes)", "memset(d.ages, 1, cursor_bytes)",
                  "run_deque_program_source"),
                 ("id >= d->routine_count", "id > d->routine_count", "batch_visit_source"),
@@ -910,6 +909,8 @@ theorem marker_eq (k : Nat) :
                 ("more && id == 255", "more && id == 254", "batch_visit_source"),
                 ("d->call_count >= d->routine_count", "d->call_count > d->routine_count",
                  "call_deque_routine_source"))
+        check_c(root, env, "Verifier/Source/Batch", "interpreter/scan.h",
+                ("code >> 12", "code >> 11", "deque_layout_source"))
         check_c(root, env, "Verifier/Source/Batch", "interpreter/packed.h",
                 ("ext < 15", "ext < 14", "rs_directory_ranges_source"),
                 ("mask >= 32768", "mask > 32768", "rs_directory_ranges_source"))
