@@ -26,7 +26,7 @@ theorem start_release_iff (tree : Tree) :
   (decodeHandler.unique initial_eq).trans (Dispatch.generator_iff start_mem tree).symm
 
 theorem step_release_iff (tree : Tree) :
-    decodeStep tree = some Step.body ↔ Clang.read tree = Dispatch.lookup "walk_step" :=
+    decodeStep tree = some Step.body ↔ Clang.read tree = Dispatch.lookup "rs_walk_step" :=
   (decodeHandler.unique body_eq).trans (Dispatch.generator_iff step_mem tree).symm
 
 theorem driver_release_iff (tree : Tree) :

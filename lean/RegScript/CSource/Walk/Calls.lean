@@ -38,7 +38,7 @@ def startCall (span : Tree → Bool) : Tree → Bool
 def stepCall (scan : Tree → Bool) : Tree → Bool
   | .node "CallExpr:Outcome" [
       .node "ImplicitCastExpr FunctionToPointerDecay:Outcome (*)(Machine *, _Bool, WalkState *)"
-        [.node "DeclRefExpr FunctionDecl walk_step:Outcome (Machine *, _Bool, WalkState *)" []],
+        [.node "DeclRefExpr FunctionDecl rs_walk_step:Outcome (Machine *, _Bool, WalkState *)" []],
       m,flag,p] =>
     DirectoryLoop.machine m && scan flag && localAddress p
   | _ => false

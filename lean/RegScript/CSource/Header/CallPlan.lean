@@ -24,7 +24,7 @@ def decodeWith (visit : Stmt) : Stmt → Option Plan
       (.op "<=" "int" hi (.convert .integral "unsigned int" (.num last "int"))))
       (.ret (.call "Outcome"
         (.convert .function "Outcome (*)(Machine *, WalkState *, unsigned int, _Bool, _Bool)"
-          (.fn "batch_visit" "Outcome (Machine *, WalkState *, unsigned int, _Bool, _Bool)"))
+          (.fn "rs_batch_visit" "Outcome (Machine *, WalkState *, unsigned int, _Bool, _Bool)"))
         [m,s,h,flag,.convert .truth "_Bool" (.num 0 "int")])) .absent => do
     guard (machine m && state s && header lo && header hi && header h && scan flag)
     let .block [_,_,.declare [⟨"batch","_Bool",some (.convert .truth "_Bool"

@@ -248,7 +248,7 @@ static Outcome packed_control(Machine *m, WalkState *s, unsigned header, bool sc
         ++s->depth;
         return COMPLETE;
     }
-    if (header >= 0x5c && header <= 0x5e) return batch_visit(m, s, header, scan, false);
+    if (header >= 0x5c && header <= 0x5e) return rs_batch_visit(m, s, header, scan, false);
     static const uint8_t effects[16] = {[2] = P_VERIFY, [5] = P_LOADCURVE, [6] = P_ABS_HEIGHT,
             [7] = P_REL_BLOCKS, [8] = P_ABS_TIME, [9] = P_REL_TIME512};
     unsigned kind = effects[header & 15];
@@ -313,8 +313,8 @@ static inline Outcome walk_header(Machine *m, bool scan, WalkState *s)
 
 /* One transition either consumes a header, resumes a saved range, or
  * returns the terminal outcome of the pass. */
-/* BEGIN Lean: walk_step */
-static inline Outcome walk_step(Machine *m, bool scan, WalkState *s)
+/* BEGIN Lean: rs_walk_step */
+Outcome rs_walk_step(Machine *m, bool scan, WalkState *s)
 {
     Reader *r = &s->reader;
     if (r->pos != r->bytes.len) {
@@ -348,7 +348,7 @@ static inline Outcome walk_step(Machine *m, bool scan, WalkState *s)
     --s->depth;
     return WALK_MORE;
 }
-/* END Lean: walk_step */
+/* END Lean: rs_walk_step */
 
 /* Store the caller's bounded reader and keep the shared IF and REPEAT
  * frames in place. Each nested target starts strictly earlier. */
@@ -391,8 +391,8 @@ static bool batch_argument(Machine *m, Reader *r, unsigned reg, bool scan)
 
 /* Scan the whole list or execute one record. A terminator is allowed
  * only after a complete batch record. */
-/* BEGIN Lean: batch_visit */
-static Outcome batch_visit(Machine *m, WalkState *s, unsigned header, bool scan, bool more)
+/* BEGIN Lean: rs_batch_visit */
+Outcome rs_batch_visit(Machine *m, WalkState *s, unsigned header, bool scan, bool more)
 {
     Deques *d = m->deques;
     Reader *r = &s->reader;
@@ -420,24 +420,7 @@ static Outcome batch_visit(Machine *m, WalkState *s, unsigned header, bool scan,
     } while (batch);
     return COMPLETE;
 }
-/* END Lean: batch_visit */
-
-/* BEGIN Lean: page_read */
-static bool page_read(Machine *m, Reader *r, bool more)
-{
-    if (r->pos == r->bytes.len) return true;
-    /* On a nonempty range a successful scan step consumes one header and returns WALK_MORE. */
-    WalkState probe;
-    start_walk(&probe, r->bytes);
-    probe.reader.pos = r->pos;
-    if (more || rs_peek(r) == 0x5d) {
-        if (!more) ++probe.reader.pos;
-        if (more && rs_peek(r) == 0xff) ++probe.reader.pos;
-        else if (batch_visit(m, &probe, 0x5c, true, false) != COMPLETE) return false;
-    } else if (walk_step(m, true, &probe) != WALK_MORE) return false;
-    return rs_page_instruction(m, r, probe.reader.pos, more);
-}
-/* END Lean: page_read */
+/* END Lean: rs_batch_visit */
 
 /* Unwind a call before resuming any enclosing IF or REPEAT. A nested
  * CLOBBER call shares the register mapping until we return to main. */
@@ -447,6 +430,7 @@ static bool run_deque_main(Machine *m, RsSpan main)
     ReturnFrame frames[MAX_ROUTINES];
     RegisterShadow shadow;
     Deques *d = m->deques;
+    RsPageReads *pages = m->v->pages;
     d->frames = frames;
     d->shadow = &shadow;
     WalkState s;
@@ -457,12 +441,12 @@ static bool run_deque_main(Machine *m, RsSpan main)
             rs_resume(m, &s.reader, saved);
             if (!d->call_count) d->dirty = d->preserve = 0;
             if (saved->batch) {
-                if (m->v->pages && !page_read(m, &s.reader, true)) return false;
-                if (batch_visit(m, &s, 0x5d, false, true) != COMPLETE) return false;
+                if (pages && !rs_page_read(m, &s.reader, true)) return false;
+                if (rs_batch_visit(m, &s, 0x5d, false, true) != COMPLETE) return false;
             }
         } else {
-            if (m->v->pages && !page_read(m, &s.reader, false)) return false;
-            Outcome status = walk_step(m, false, &s);
+            if (pages && !rs_page_read(m, &s.reader, false)) return false;
+            Outcome status = rs_walk_step(m, false, &s);
             if (status != WALK_MORE) return status == COMPLETE;
         }
     }
@@ -615,29 +599,3 @@ bool rs_verify_pooled(RsWorkspace *w, const RsVerifier *v, const RsSpan *items, 
     return ok;
 }
 /* END Lean: rs_verify_pooled */
-
-/* BEGIN Lean: rs_scan_decoded */
-int rs_scan_decoded(Machine *m, RsSpan program)
-{
-    Reader reader = {program, 0};
-    Deques d = {0};
-    DequeRoutine defs[MAX_ROUTINES];
-    m->deques = &d;
-    RsSpan main;
-    if (!deque_layout(m, &reader, &d.bank_bytes) || !rs_directory_ranges(&reader, defs,
-            d.routine_count) || !rs_take(&reader, program.len - reader.pos, &main)) return RS_SCAN_INVALID;
-    d.routines = defs;
-    for (unsigned i = 0; i < d.routine_count; ++i) {
-        if (i && defs[i].body.data == defs[i - 1].body.data) {
-            defs[i].repeats = defs[i - 1].repeats;
-            defs[i].conditionals = defs[i - 1].conditionals;
-            continue;
-        }
-        Outcome routine = scan_deque_routine(m, &defs[i]);
-        if (routine != COMPLETE) return routine == SUCCESS_MARKER ? RS_SCAN_SUCCESS : RS_SCAN_INVALID;
-    }
-    Outcome status = walk(m, main, true);
-    if (status != COMPLETE) return status == SUCCESS_MARKER ? RS_SCAN_SUCCESS : RS_SCAN_INVALID;
-    return RS_SCAN_COMPLETE;
-}
-/* END Lean: rs_scan_decoded */

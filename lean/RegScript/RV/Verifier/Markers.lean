@@ -9,10 +9,10 @@ namespace RegScript.RV64.Verifier
 set_option maxRecDepth 65536
 set_option maxHeartbeats 6000000
 
-def walkStep := 1337
+def walkStep := 1340
 
 theorem effect_table :
-    dataAddress = 0x197a0 ∧
+    dataAddress = 0x197b0 ∧
     readLE (fun i => (rodata[i]?.getD 0).toUInt8) 4 12 = address (walkStep+165) := by
   decide +kernel
 

@@ -8,7 +8,7 @@ def scanTag : PreflightResult → Status
   | .complete => .complete
   | .marker => .marker
 
-/-- Interface for a scan-mode implementation of walk_step. A continuing
+/-- Interface for a scan-mode implementation of rs_walk_step. A continuing
 call must restore the relation for the next physical cursor and frame stack. -/
 def ScanStepAgrees (wire : Bytes) (step : σ → Status × σ) (R : σ → Scan.State → Prop) : Prop :=
   ∀ c s, R c s → match Scan.step wire s with

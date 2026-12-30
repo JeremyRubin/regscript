@@ -17,7 +17,7 @@ theorem row (i : Fin Release.batch.length) :
   simp only [Release.imports,List.mem_append,mem,or_true,true_or]
 
 theorem argument : Resolves "batch_argument" importedArgument := row ⟨1,by decide⟩
-theorem visit : Resolves "batch_visit" importedVisit := row ⟨2,by decide⟩
+theorem visit : Resolves "rs_batch_visit" importedVisit := row ⟨2,by decide⟩
 theorem frame : Resolves "run_deque_main" importedFrame := row ⟨3,by decide⟩
 
 theorem layout : Resolves "deque_layout" importedLayout := row ⟨5,by decide⟩

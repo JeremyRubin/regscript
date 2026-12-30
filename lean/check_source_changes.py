@@ -897,9 +897,10 @@ theorem marker_eq (k : Nat) :
                 ("if (!success) call->failed", "if (success) call->failed", "completed_step"),
                 ("allowance - base", "allowance + base", "input_cost_source"),
                 ("call.failed || rs_workspace_error", "call.failed && rs_workspace_error", "finish_eq"))
-        check_c(root, env, "Verifier/Source/Batch", "interpreter/verify.c",
+        check_c(root, env, "Verifier/Source/Batch", "interpreter/pages.c",
                 ("r, probe.reader.pos, more", "r, r->pos, more", "page_read_source"),
-                ("return RS_SCAN_COMPLETE;", "return RS_SCAN_SUCCESS;", "scan_decoded_source"),
+                ("return RS_SCAN_COMPLETE;", "return RS_SCAN_SUCCESS;", "scan_decoded_source"))
+        check_c(root, env, "Verifier/Source/Batch", "interpreter/verify.c",
                 ("scan ? NULL : &age", "scan ? &age : NULL", "batch_argument_source"),
                 ("memset(d.ages, 0, cursor_bytes)", "memset(d.ages, 1, cursor_bytes)",
                  "run_deque_program_source"),

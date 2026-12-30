@@ -6,7 +6,7 @@ open Driver ReleaseExecHeader
 abbrev Machine (σ : Type) := Step.State σ
 abbrev Transition (σ : Type) := Machine σ → Option (Status × Machine σ)
 
-/-- The callee while-loop checks its baseline before entering walk_step. -/
+/-- The callee while-loop checks its baseline before entering rs_walk_step. -/
 def guarded (floor : Nat) (step : Transition σ) (s : Machine σ) :=
   if floor < s.depth.toNat ∨ s.pos < s.limit then step s else none
 

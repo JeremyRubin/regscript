@@ -162,7 +162,7 @@ def comparisons : List (String × Expr) :=
   [("rs_program_position",.op "-" "long"
       (ProgramReader.readerAt (.load (.param "r" "Reader *")) (.load (.param "offset" sz)))
       (.load (.arrow "program_start" data (.load (.param "m" "Machine *"))))),
-   ("batch_visit",.op ">=" i
+   ("rs_batch_visit",.op ">=" i
       (.convert .unqual data (.dot "data" "const uint8_t *const"
         (.arrow "body" "const RsSpan" (.load (.var "def" "const DequeRoutine *")))))
       (ProgramReader.readerAt (.load (.var "r" "Reader *")) (.convert .integral sz (.num 0)))),

@@ -24,8 +24,9 @@ typedef struct {
 
 enum { MAX_ROUTINES = 255 };
 
-static inline Outcome walk_step(Machine *m, bool scan, WalkState *s);
-static Outcome batch_visit(Machine *m, WalkState *s, unsigned header, bool scan, bool more);
+Outcome rs_walk_step(Machine *m, bool scan, WalkState *s);
+Outcome rs_batch_visit(Machine *m, WalkState *s, unsigned header, bool scan, bool more);
+bool rs_page_read(Machine *m, Reader *r, bool more);
 
 /* BEGIN Lean: start_walk */
 static inline void start_walk(WalkState *s, RsSpan program)
@@ -43,7 +44,7 @@ static Outcome walk(Machine *m, RsSpan program, bool scan)
     start_walk(&s, program);
     Outcome outcome;
     do {
-        outcome = walk_step(m, scan, &s);
+        outcome = rs_walk_step(m, scan, &s);
     } while (outcome == WALK_MORE);
     return outcome;
 }
@@ -57,7 +58,7 @@ static Outcome scan_deque_routine(Machine *m, DequeRoutine *def)
     s.definition = true;
     def->conditionals = def->repeats = 0;
     while (s.depth || s.reader.pos < s.reader.bytes.len) {
-        Outcome status = walk_step(m, true, &s);
+        Outcome status = rs_walk_step(m, true, &s);
         if (status != WALK_MORE) return status;
         if (s.loops > def->repeats) def->repeats = s.loops;
         unsigned conditionals = s.depth - s.loops;

@@ -67,10 +67,11 @@ def main (args : List String) : IO Unit := do
       Verifier.regions Verifier.ProgramReader.programs),
     ("../interpreter/scan.h", Verifier.regions [Verifier.Walk.startWalk, Verifier.Walk.walk,
       Verifier.Batch.scanDequeRoutine, Verifier.Batch.directory.layout]),
+    ("../interpreter/pages.c", Verifier.regions [Verifier.Batch.pageRead, Verifier.Batch.scanDecoded]),
     ("../interpreter/verify.c", Verifier.regions (Verifier.Walk.sourcePrograms.filter
         (fun p => p.name != "start_walk" && p.name != "walk")) ++
       Verifier.regions (Verifier.Batch.sourcePrograms.filter
-        (fun p => p.name != "scan_deque_routine" && p.name != "deque_layout")) ++
+        (fun p => !["scan_deque_routine", "deque_layout", "rs_page_read", "rs_scan_decoded"].contains p.name)) ++
       [("skip_literal", skipLiteralC), ("charge_repeat", chargeRepeatC)]),
     ("../interpreter/workspace.c", Verifier.regions Verifier.Workspace.programs),
     ("../interpreter/memory.c", Verifier.regions Verifier.Stack.programs ++ [

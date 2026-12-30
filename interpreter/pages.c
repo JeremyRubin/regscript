@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 #include "internal.h"
-#include "packed.h"
+#include "scan.h"
 
 enum { PAGE_SIZE = 2048, PAGE_SLOTS = 64 };
 
@@ -76,6 +76,49 @@ bool rs_page_instruction(Machine *m, Reader *r, size_t end, bool continuation)
     if (spec.indexed) spec.start += m->ordinal * spec.length;
     return page_span(m, spec.start, spec.length);
 }
+
+/* BEGIN Lean: rs_page_read */
+bool rs_page_read(Machine *m, Reader *r, bool more)
+{
+    if (r->pos == r->bytes.len) return true;
+    /* On a nonempty range a successful scan step consumes one header and returns WALK_MORE. */
+    WalkState probe;
+    start_walk(&probe, r->bytes);
+    probe.reader.pos = r->pos;
+    if (more || rs_peek(r) == 0x5d) {
+        if (!more) ++probe.reader.pos;
+        if (more && rs_peek(r) == 0xff) ++probe.reader.pos;
+        else if (rs_batch_visit(m, &probe, 0x5c, true, false) != COMPLETE) return false;
+    } else if (rs_walk_step(m, true, &probe) != WALK_MORE) return false;
+    return rs_page_instruction(m, r, probe.reader.pos, more);
+}
+/* END Lean: rs_page_read */
+
+/* BEGIN Lean: rs_scan_decoded */
+static int rs_scan_decoded(Machine *m, RsSpan program)
+{
+    Reader reader = {program, 0};
+    Deques d = {0};
+    DequeRoutine defs[MAX_ROUTINES];
+    m->deques = &d;
+    RsSpan main;
+    if (!deque_layout(m, &reader, &d.bank_bytes) || !rs_directory_ranges(&reader, defs,
+            d.routine_count) || !rs_take(&reader, program.len - reader.pos, &main)) return RS_SCAN_INVALID;
+    d.routines = defs;
+    for (unsigned i = 0; i < d.routine_count; ++i) {
+        if (i && defs[i].body.data == defs[i - 1].body.data) {
+            defs[i].repeats = defs[i - 1].repeats;
+            defs[i].conditionals = defs[i - 1].conditionals;
+            continue;
+        }
+        Outcome routine = scan_deque_routine(m, &defs[i]);
+        if (routine != COMPLETE) return routine == SUCCESS_MARKER ? RS_SCAN_SUCCESS : RS_SCAN_INVALID;
+    }
+    Outcome status = walk(m, main, true);
+    if (status != COMPLETE) return status == SUCCESS_MARKER ? RS_SCAN_SUCCESS : RS_SCAN_INVALID;
+    return RS_SCAN_COMPLETE;
+}
+/* END Lean: rs_scan_decoded */
 
 RsScan rs_scan_program(RsWorkspace *w, RsSpan decoded)
 {

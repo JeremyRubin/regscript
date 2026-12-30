@@ -188,6 +188,8 @@ def verifier(work):
   . = 0x10000;
   .text : {{
     *(.text.rs_verify) *(.text.rs_verify_pooled) *(.text.rs_reserve_transaction)
+    *(.text.verify_input) *(.text.run_deque_program)
+    *(.text.rs_page_read) *(.text.rs_batch_visit) *(.text.rs_walk_step)
     *(.text .text.*)
   }}
   .rodata : {{ *(.rodata .rodata.* .srodata .srodata.*) }}

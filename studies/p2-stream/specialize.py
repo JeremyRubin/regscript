@@ -51,9 +51,9 @@ def specialize(name):
 
     c = replace(c, '#include "scan.h"', (SOURCE / "scan.h").read_text())
     # This reader checks pages directly as bytes arrive.
-    c = c[:c.index("/* BEGIN Lean: page_read */")] + c[c.index("/* END Lean: page_read */") + len("/* END Lean: page_read */"):]
+    c = replace(c, "    RsPageReads *pages = m->v->pages;\n", "")
     for more in ("false", "true"):
-        c = replace(c, f"if (m->v->pages && !page_read(m, &s.reader, {more})) return false;", "")
+        c = replace(c, f"if (pages && !rs_page_read(m, &s.reader, {more})) return false;", "")
     c = c[:c.index("/* BEGIN Lean: rs_reserve_transaction */")]
     c = replace(c, "if (rs_peek(r) != 255) {", """uint8_t tag;
     if (!rs_peek(r, &tag)) return INVALID;

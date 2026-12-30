@@ -6,7 +6,7 @@ namespace RegScript.RestrictedC.Verifier.Walk
 
 private def callBatchVisit : Expr :=
   .convert .function "Outcome (*)(Machine *, WalkState *, unsigned int, _Bool, _Bool)"
-    (.fn "batch_visit" "Outcome (Machine *, WalkState *, unsigned int, _Bool, _Bool)")
+    (.fn "rs_batch_visit" "Outcome (Machine *, WalkState *, unsigned int, _Bool, _Bool)")
 
 private def callChargeRepeat : Expr :=
   (.convert .function "_Bool (*)(Machine *, uint8_t)"
@@ -94,7 +94,7 @@ private def callWalkHeader : Expr :=
     (.fn "walk_header" "Outcome (Machine *, _Bool, WalkState *)"))
 private def callWalkStep : Expr :=
   (.convert .function "Outcome (*)(Machine *, _Bool, WalkState *)"
-    (.fn "walk_step" "Outcome (Machine *, _Bool, WalkState *)"))
+    (.fn "rs_walk_step" "Outcome (Machine *, _Bool, WalkState *)"))
 
 def skipVector : Program :=
   let r : Expr := (.param "r" "Reader *")
@@ -1264,7 +1264,7 @@ def lowerStep : Step.Code → List Stmt
       (.branch (stepTest d) (.block (lowerStep y)) .absent)]
 
 def stepHandler (body : Step.Code) : Program :=
-  ⟨"walk_step", "Outcome", "static inline ", [
+  ⟨"rs_walk_step", "Outcome", "", [
       .named "m" "Machine *", .named "scan" b,
       .named "s" "WalkState *"],
     .block (lowerStep body)⟩

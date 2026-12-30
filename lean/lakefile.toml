@@ -8,6 +8,10 @@ name = "verifierC"
 path = "../interpreter/verify.c"
 
 [[input_file]]
+name = "pagesC"
+path = "../interpreter/pages.c"
+
+[[input_file]]
 name = "scanHeader"
 path = "../interpreter/scan.h"
 
@@ -103,7 +107,7 @@ needs = ["hostC", "vmInternalHeader", "vmPublicHeader"]
 name = "RegScriptReleaseSource"
 roots = ["RegScript.Admission", "RegScript.Header", "RegScript.PooledEntry",
   "RegScript.CSourceCompute", "RegScript.Deque", "RegScript.RoutineDepth"]
-needs = ["verifierC", "scanHeader", "packedHeader", "vmMemoryC", "hashC", "vmInternalHeader", "vmPublicHeader", "policyHeader"]
+needs = ["verifierC", "pagesC", "scanHeader", "packedHeader", "vmMemoryC", "hashC", "vmInternalHeader", "vmPublicHeader", "policyHeader"]
 
 [[input_file]]
 name = "transportCpp"
@@ -200,7 +204,7 @@ roots = ["RegScript.BankSource",
   "RegScript.CSourceVerifierInput",
   "RegScript.CSource.Policy.WordBytes",
   "RegScript.ReleaseBatch"]
-needs = ["policyC", "verifierC", "scanHeader", "packedHeader", "vmMemoryC", "workspaceC", "hashC", "valuesC",
+needs = ["policyC", "verifierC", "pagesC", "scanHeader", "packedHeader", "vmMemoryC", "workspaceC", "hashC", "valuesC",
   "vmInternalHeader", "vmPublicHeader", "policyHeader"]
 
 # These modules quote Clang declarations from the production sources.
@@ -221,7 +225,7 @@ roots = ["RegScript.CSource.Hash.PathRounds",
   "RegScript.CSource.Walk.Evaluation",
   "RegScript.CSourceWideRepeat",
   "RegScript.CSourceWrite"]
-needs = ["verifierC", "scanHeader", "packedHeader", "vmMemoryC", "workspaceC", "hashC", "hashCellsC",
+needs = ["verifierC", "pagesC", "scanHeader", "packedHeader", "vmMemoryC", "workspaceC", "hashC", "hashCellsC",
   "hashCellsHeader", "policyC", "valuesC", "vmInternalHeader", "vmPublicHeader",
   "policyHeader", "wideRepeatHeader"]
 

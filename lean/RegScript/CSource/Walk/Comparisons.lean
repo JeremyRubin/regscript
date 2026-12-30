@@ -56,7 +56,7 @@ private theorem bodyAddress_eq (parsed : ReleaseDirectory.parse program = some (
 
 private def visit (a : Placement program) (d : Directory) (definition : Bool)
     (r : Reader) (id : Nat) : Program → Option Bool
-  | ⟨"batch_visit",_,_,_,.block xs⟩ => do
+  | ⟨"rs_batch_visit",_,_,_,.block xs⟩ => do
     let .doLoop (.block ys) _ ← xs[5]? | none
     let .branch (.op "&&" "int"
       (.convert .integral "int" (.load (.arrow "definition" "_Bool" (.load (.param "s" "WalkState *")))))

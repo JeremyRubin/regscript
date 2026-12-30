@@ -4,7 +4,7 @@ import RegScript.CSourceReleaseScan
 namespace RegScript.CSource.RoutineWalk
 open Native Wire Driver
 
-/-- Actual loop guard and maxima recorded after every continuing walk_step. -/
+/-- Actual loop guard and maxima recorded after every continuing rs_walk_step. -/
 def pending (c : Step.State μ) : Bool := c.depth != 0 || c.pos < c.limit
 
 def depths (c : Step.State μ) : RoutineDepth.Frames := ⟨c.loops.toNat, (c.depth-c.loops).toNat⟩
@@ -73,7 +73,7 @@ private theorem runs_of_native (decoder : ScanEngine.Decoder) (wire : Bytes)
       obtain ⟨out, trace, ok⟩ := ih rel (decoder.grammar.valid_next safe act) finished
       exact ⟨out.map (depths t :: ·), .next live call trace, by cases out <;> exact ok⟩
 
-/-- Definition preflight stops before another walk_step when its reader and
+/-- Definition preflight stops before another rs_walk_step when its reader and
 frames are exhausted. The permitted status is achieved on exactly those
 inputs accepted by the recursive definition parser. -/
 theorem scan (d : ReleaseControl.Directory) (start : Nat) (wire : Bytes) (scratch : Scratch) (m : μ)
