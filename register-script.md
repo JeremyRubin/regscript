@@ -1219,8 +1219,8 @@ witness is `03 00 01 00 01 db`.
 
 #### Program directory
 
-Bit 7 of the first byte indicates an explicit compute contribution.
-When set, read the contribution in 0–4,000,000 CU immediately after
+Bit 7 of the first byte indicates an explicit compute allowance.
+When set, read the allowance in 0–4,000,000 CU immediately after
 that byte. When clear, calculate the default from the physical witness
 size. Admission can read this field before parsing the declarations.
 
@@ -1232,16 +1232,16 @@ region descriptors.
 | Value of `h` (decimal) | Region count | Routine count |
 | --- | --- | --- |
 | 0–62 | `h & 7` | `h >> 3` |
-| 63–127 | `h − 63` | Read one byte after the optional contribution. |
+| 63–127 | `h − 63` | Read one byte after the optional allowance. |
 
 Require the first form whenever both counts are below eight, except
 when both equal seven. For example, one region and one routine give
-`09`. Seven of each give `46 07` with the default contribution.
+`09`. Seven of each give `46 07` with the default allowance.
 Reject a longer encoding of a pair that fits the first form.
 
 ```text
 header
-if header & 128: ULEB128(contribution_CU)
+if header & 128: ULEB128(allowance_CU)
 if (header & 127) >= 63: routine_count
 (ULEB128(width_code), ULEB128(slot_count)) × region_count
 routine_descriptor × routine_count
@@ -1858,8 +1858,8 @@ Charge every executed call, including repeated calls to shared code.
 
 A signature digest cache hit does not change the charge. For the
 [empty program at depth zero](#witness-and-leaf-framing), a six-byte
-witness contributes 170 CU by default. A single-input transaction
-spends one entry tick and leaves 679 ticks.
+witness gives this input 170 CU by default. It spends one entry tick
+and leaves 679 ticks.
 
 For **CHAIN**, let `p` be the number of expanded prefix segments, `P`
 their total byte length, `w` the counter width, `n` the digest width and
@@ -2173,7 +2173,7 @@ can authenticate a compressed program. Compressed programs use compact Zstd (`04
 Through 131,072 decoded bytes one compressed block can use the full
 output as history. Larger programs use blocks of at most 16 KiB and a
 schedule for 64 slots of 2 KiB each. Entry costs `U(D)` for every
-presentation. The default compute contribution depends
+presentation. The default compute allowance depends
 on physical witness size, so relay rechecks the entire transaction.
 
 The schedule travels with the witness. A compiler can arrange code
@@ -2305,7 +2305,7 @@ Each row gives **main only**. Prefix it with `00` for the complete program.
 
 ### Directory and position examples
 
-These rows give **complete programs**. Assume the default contribution
+These rows give **complete programs**. Assume the default allowance
 unless the first byte sets bit 7.
 
 | Program bytes (hex) | Result |
@@ -2323,7 +2323,7 @@ unless the first byte sets bit 7.
 | `08 10 b0 f0` | Fail at `b0` in the routine. Its operation byte cannot come from main. |
 | `10 10 10 f0` | Reject the directory before scanning `f0`. Only one byte remains for two routine bodies. |
 | `00 d2 41` | The `SIGHASH` position is 1. |
-| `80 80 01 d2 41` | The contribution is 128 CU. The `SIGHASH` position is 3. |
+| `80 80 01 d2 41` | The allowance is 128 CU. The `SIGHASH` position is 3. |
 | `08 20 d2 41 5c 00 5c 00` | Both calls use the same `SIGHASH` at position 2. |
 
 ### Call and batch examples
@@ -2522,6 +2522,10 @@ Run the signed policy tests from the repository root with
 `python3 -m unittest discover -s demo -p test_register_policy.py`.
 
 ## Further reading
+
+[Transaction fields and streaming SHA-256](register-script-introspection.md)
+explores indexed transaction reads and incremental hashing for covenants.
+Those operations have no assigned encoding in this leaf.
 
 The [assembly guide](web/editor/reference.md) walks through a hashlock
 and a signed spending program. The [replay guide](demo/README.md)

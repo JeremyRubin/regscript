@@ -260,11 +260,12 @@ python3 -m unittest discover -s demo
 ```
 
 Give `verify_register_transaction` the inputs in transaction order and
-the block’s remaining compute units (CU). For each RegScript input,
-provide the witness items. For other inputs, provide the serialized
-witness size. The host checks the raw or compressed program commitment,
-reserves CU, and runs the participating inputs with one shared budget.
-The returned block balance charges the full reservation. The signed WCT
+the remaining block weight after accounting for everything except
+the RegScript inputs. For each RegScript input provide the witness
+items. For other inputs provide the serialized witness size to preserve
+indexing. The host authenticates each raw or compressed program and
+charges the greater of that input’s physical weight and its absolute
+allowance before execution. Each input can spend only its own ticks. The signed WCT
 test spends the same output with both raw and compressed programs.
 [Transaction entry](register_validation.py) · [Mixed-input tests](test_register_validation.py)
 

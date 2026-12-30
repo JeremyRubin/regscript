@@ -66,8 +66,8 @@ The editor selects the first operand hint. Type a value and press Tab to
 advance. Fill any remaining placeholders before running the program.
 An underscore is a valid operand only in the index slot of `UNROLL!`.
 
-Inputs contribute work to a budget shared across the transaction. Use
-`BUDGET` at the start of a program to set this input’s contribution.
+Each input pays for its own execution. Put `BUDGET` at the start of a
+program to set its absolute allowance.
 [Work accounting](../../register-script.md#work-accounting)
 
 ```text
@@ -76,9 +76,11 @@ EMPTY u128 m0[16];
 MAIN {}
 ```
 
-This input contributes 763 compute units (3,052 ticks). Without a budget
-declaration, the input contributes 164 CU plus one CU per byte in its
-serialized witness.
+This input can spend 763 compute units (3,052 ticks). The default is
+164 CU plus one CU per serialized witness byte. For example, a 400-byte
+witness gives a default of 564 CU, so this declaration adds 199 weight
+units. A smaller allowance gives no weight discount. Unused ticks expire
+when this input finishes.
 
 ## Memory and shared code
 

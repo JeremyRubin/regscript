@@ -52,7 +52,7 @@ const descriptions = {
   "UNROLL!": "Expand the body at assembly time. Each copy loads the index as an eight-byte big-endian word unless you choose _.",
   IF: "Take the first branch for any nonzero word.",
   ELSE: "Start the false branch of the enclosing IF.",
-  BUDGET: "Declare this input’s contribution to the shared transaction budget. Each compute unit funds four ticks.",
+  BUDGET: "Set this input’s allowance at four ticks per CU. Any excess above the default adds weight.",
   EMPTY: "Declare memory with no live cells.",
   FILL: 'Start every cell live. Use FILL(0) for fixed-width cells or FILL(z"") for variable-width cells.',
   ROUTINE: "List parameters from r0 in order, then RETURNS with the registers kept by RESTORE.",

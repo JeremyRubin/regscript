@@ -41,6 +41,12 @@ encodings whose measurements require the cited Git revisions.
 | [Compact Zstd for P2MR](p2mr-program-compression.md) | Consensus (soft fork) | Send a program raw or compressed under the same output commitment, except for raw-only Tapscript |
 | [Wide REPEAT](register-script-widerepeat.md) | Consensus (soft fork) | Run a loop body longer than 255 bytes, still with at most 256 iterations |
 
+### Proposed extensions
+
+[Transaction fields and streaming SHA-256](register-script-introspection.md)
+models bounded indexed reads and hashing across several instructions.
+The draft leaves opcode assignments and activation open.
+
 ### Hashes and signature verification
 
 | Draft | Layer | What it specifies |

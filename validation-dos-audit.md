@@ -376,7 +376,7 @@ $n$ ordinary instructions and $n$ calls to it can fit in $O(n)$ bytes.
 Completing all calls requires $n^2$ body dispatches and at least $n^2$
 ticks. With insufficient funding, execution stops at the failed debit.
 For example, a single routine of $n$ empty constants written to register
-zero, invoked by $n$ direct calls with a 100,000 CU contribution, gives
+zero, invoked by $n$ direct calls with a 100,000 CU allowance, gives
 the following receipts in both the C and Python interpreters.
 
 | $n$ | Decoded bytes | Dispatches | Ticks spent |

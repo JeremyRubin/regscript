@@ -87,8 +87,8 @@ may fail in the new one.
 Select **Run script** or press **Ctrl/Command+Enter**. The result shows
 whether the spend passed, how many instructions ran, and how much hashing
 and work it used. For a current RegScript program, each compute unit (CU)
-adds four ticks. The default contribution is 164 CU plus one CU per byte
-of serialized witness. Assembly errors identify the source line.
+adds four ticks. Each input defaults to 164 CU plus one CU per byte
+of its serialized witness. Assembly errors identify the source line.
 [Work accounting](../register-script.md#work-accounting)
 
 ### Debug a spend
