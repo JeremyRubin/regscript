@@ -171,7 +171,7 @@ check_inventory Clang.Helpers.reader 4 as reader
 check_inventory Clang.Helpers.memory 12 as memory
 check_inventory Clang.Helpers.banks 11 as banks
 check_inventory Clang.Helpers.pricing 5 as pricing
-check_inventory Clang.Reduction.imports 3 as reduction
+check_inventory Clang.Reduction.imports 9 as reduction
 check_inventory Zstd.Recovery.imports 31 as decoder
 check_inventory Zstd.Recovery.portable 1 as portable
 
