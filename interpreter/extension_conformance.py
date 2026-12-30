@@ -7,9 +7,9 @@ from tempfile import TemporaryDirectory
 
 from conformance import (CellStore, Chain, Digest, HostServices, Result, Schnorr, Span,
                          StatusAuthenticate, StatusDomain, StatusSighash, file_store, python_digest)
-from fips205_spend import make_p2mr_transaction
+from fips205_spend import SIBLING_HASH, make_p2mr_transaction
 from register_auth import TxInput, tx_field
-from register_deque import ARRAY_FLAG, BankOp, bank_op, deque_program
+from register_deque import ARRAY_FLAG, CURSOR_UNIT, BankOp, Cursor, bank_op, deque_program
 from register_encoding import (
     TxField, branch, constant, loadpath, sha256stream, specstr, tapbranch, trim, trim_all, txget, verify_equal,
 )
@@ -88,7 +88,15 @@ def cases(lib, w):
         run(txget(0, field, 0x10 if field >= TxField.INPUT_LEAFHASH else None))
     run(txget(0, TxField.OUTPUT_SCRIPT, 0x11), status=INVALID)
     run(txget(0, TxField.INPUT_AMOUNT, 0x10), bad_reply=b"", status=ERROR)
-    run(loadpath(0, 0x10), [(32, 128)], bad_reply=bytes(31), status=ERROR)
+    for length in (31, 129 * 32):
+        run(loadpath(0, 0x10), [(32, 128)], bad_reply=bytes(length), status=ERROR)
+
+    # An empty script is readable even when the input has no selected path.
+    peer = TxInput(bytes(36), bytes(4), 0, b"")
+    run(txget(15, TxField.INPUT_SCRIPT, 0x11) + bank_op(BankOp.POP, 0, 0)
+        + verify_equal(0, b""), peer=peer)
+    run(txget(0, TxField.INPUT_LEAFHASH, 0x11), peer=peer, status=INVALID)
+    run(loadpath(0, 0x11), [(32, 128)], peer=peer, status=INVALID)
     for size in (520, 521):
         peer = TxInput(bytes(36), bytes(4), 0, bytes(size))
         run(txget(1, TxField.INPUT_SCRIPT, 0x11), peer=peer, status=VALID if size == 520 else INVALID)
@@ -105,6 +113,15 @@ def cases(lib, w):
                 + tapbranch(0, 0, 0, 1) + verify_equal(0, node)
                 + bank_op(BankOp.COUNT, 0, 2) + verify_equal(2, word(0)))
         run(body, [(ARRAY_FLAG + 32, 256)], peer=peer)
+
+    # After a partial fold, a shorter replacement preserves the old cursor
+    # age. Only moving it back into the new live range permits another read.
+    banks = [(CURSOR_UNIT + 32, 128)]
+    peer = TxInput(bytes(36), bytes(4), 0, b"", bytes(32), bytes(range(96)))
+    replace = (loadpath(0, 0x11) + bank_op(BankOp.READ, 0, 0, Cursor(0, 1))
+               + tapbranch(0, 0, 0, 0x11) + loadpath(0, 0x10))
+    run(replace + bank_op(BankOp.READ, 0, 0, Cursor(0)), banks, peer=peer, status=INVALID)
+    run(replace + bank_op(BankOp.READ, 0, 0, Cursor(0, -1)) + verify_equal(0, SIBLING_HASH), banks, peer=peer)
     for shape in ((32, 127), (31, 128), (552, 128)):
         run(loadpath(0, 0x10), [shape], status=INVALID)
     run(loadpath(0, 0x10) + tapbranch(0, 0x2c, 0, 0x12), [(32, 128)], status=INVALID)
