@@ -41,6 +41,9 @@ The instruction count excludes those slots.
 and [batch ID](../RegScript/RV/Verifier/BatchId.lean) checks use the
 current image. The [header proof](../RegScript/RV/Verifier/Markers.lean)
 checks the SUCCESS path for `5a` and `5b` after group dispatch.
+[The linked dispatch](VerifierMarkerDispatch.lean) starts with the group
+index and low nibble in registers. It reads the jump target from mapped
+memory and reaches the SUCCESS epilogue in 16 instructions.
 The [Schnorr decisions](../RegScript/RV/Verifier/Schnorr.lean)
 check the callback status and expectation comparisons at the new PCs.
 [VerifierDecisions](VerifierDecisions.lean) follows those decisions and

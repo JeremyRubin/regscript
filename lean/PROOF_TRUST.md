@@ -173,7 +173,9 @@ from `lean/` after `lake build`.
 [batch ID decision](RegScript/RV/Verifier/BatchId.lean) refer to the current
 bytes. The [header tests](RegScript/RV/Verifier/Markers.lean) locate the
 table entry for the effect group and follow both retired timelock bytes
-from that destination to SUCCESS without an operand read.
+from that destination to SUCCESS without an operand read. The
+[mapped table proof](sail/VerifierMarkerDispatch.lean) starts with
+the header already split and checks the indirect jump on the Sail CPU.
 The [Schnorr checks](RegScript/RV/Verifier/Schnorr.lean) cover
 the callback status, the literal comparison, the register length gate
 and the final word comparison. They start at internal program counters
