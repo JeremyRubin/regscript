@@ -44,12 +44,12 @@ structure VerifyCode (code : List Insn) (policy operand : Nat) : Prop where
   call : Replay.callTarget code (policy+143) = some (address operand)
   room : address (policy+145) < 2^64
   status : ∀ w, runSegment code rv 1 (policy+145) w =
-    if w 10 = 0 then .tail (address (policy+855)) w else .tail (address (policy+146)) w
+    if w 10 = 0 then .tail (address (policy+849)) w else .tail (address (policy+146)) w
   cost : ∀ op w, runSegment code op 5 (policy+146) w =
     .read 8 (op.plus (w 2) 24) fun n =>
     .read 4 (op.plus (w 8) 20) fun left =>
       let t := costRegs op w n left
-      if left < t 12 then .tail (address (policy+854)) t else .tail (address (policy+151)) t
+      if left < t 12 then .tail (address (policy+848)) t else .tail (address (policy+151)) t
   debit : ∀ op w, runSegment code op 6 (policy+151) w =
     .read 4 (op.plus (w 8) 16) fun spent =>
       let t := chargedRegs op w spent
@@ -68,7 +68,7 @@ structure VerifyCode (code : List Insn) (policy operand : Nat) : Prop where
     if t 13 ≠ 0 then .tail (address (policy+159)) t else .tail (address (policy+166)) t
   verify : ∀ op w, runSegment code op 2 (policy+166) w =
     let t := put w 11 (op.plus 0 19)
-    if w 18 = t 11 then .tail (address (policy+855)) t else .tail (address (policy+168)) t
+    if w 18 = t 11 then .tail (address (policy+849)) t else .tail (address (policy+168)) t
 
 end
 

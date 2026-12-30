@@ -36,7 +36,7 @@ theorem VerifyCode.balance (code : VerifyCode (loadLinked text 0) policy operand
     (balance : readLE m 4 (v 10+20) = work.remaining.toNat)
     (size : readLE m 8 (base v+24) = n) (unitsEq : units rv n = VM.units n) :
     Link.AtPC text domain s (fuel+5)
-      (if work.remaining.toNat < VM.units n then policy+854 else policy+151)
+      (if work.remaining.toNat < VM.units n then policy+848 else policy+151)
       (costRegs rv w n work.remaining.toNat) m := by
   have := frame.stack.top
   have := frame.stack.fits 2

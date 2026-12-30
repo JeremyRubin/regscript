@@ -17,14 +17,14 @@ variable {domain : Nat → Prop} {v w t u : Registers} {s : Cpu} {m a : RAM}
 
 theorem Frame.answer {ok : Bool} (frame : Frame domain v w pc m)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+855) w m) (bit : w 10 = ok.toNat) :
+    (hit : Link.AtPC text domain s fuel (policy+849) w m) (bit : w 10 = ok.toNat) :
     Answer text domain s v pc m ok := by
   obtain ⟨t, held, result, out⟩ := frame.finish layout image hit
   exact ⟨_, t, held, result.trans bit, out⟩
 
 theorem Frame.abort (frame : Frame domain v w pc m)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+854) w m) :
+    (hit : Link.AtPC text domain s fuel (policy+848) w m) :
     Answer text domain s v pc m false :=
   (frame.put 10 _ (by decide)).answer layout image
     (hit.then_tail image (by decide) (layout.fail rv w)) rfl
@@ -42,7 +42,7 @@ theorem VerifyCode.result {ok : Bool}
     (hit.then_tail image (by decide) step) bit
 
 theorem Active.keep (h : Active domain v w pc m) (regs : Preserved w t)
-    (same : ∀ k, base v+576 ≤ k → k < v 2 → a k = m k) : Active domain v t pc a :=
+    (same : ∀ k, base v+592 ≤ k → k < v 2 → a k = m k) : Active domain v t pc a :=
   ⟨h.toFrame.keep regs same, (regs 8 rfl).trans h.machine, (regs 9 rfl).trans h.dest,
     (regs 18 rfl).trans h.kind, (regs 19 rfl).trans h.reader⟩
 
