@@ -15,16 +15,16 @@ variable {domain : Nat → Prop} {v w : Registers} {s : Cpu} {m : RAM}
   {text bytes : List Nat} {pc start fuel : Nat} {i : Fin 15}
 
 def offset : Nat → Nat
-  | 0 => 137         -- READ
+  | 0 => 168         -- READ
   | 1 | 7 | 14 => 21 -- HASH, PATH, CHAIN
-  | 3 => 154         -- SLICE
-  | 4 => 169         -- JOIN_BITS
-  | 6 => 75          -- JOIN
-  | 9 => 214         -- DIGITS
+  | 3 => 185         -- SLICE
+  | 4 => 200         -- JOIN_BITS
+  | 6 => 106         -- JOIN
+  | 9 => 245         -- DIGITS
   | 10 => 35         -- REDUCE
-  | 12 => 267        -- VERIFY_EQUAL
-  | 13 => 95         -- SIGHASH
-  | _ => 423
+  | 12 => 298        -- VERIFY_EQUAL
+  | 13 => 126        -- SIGHASH
+  | _ => 688
 
 def slot (i : Fin 15) := 0x19b14 + 4 * i.val
 
@@ -58,7 +58,7 @@ def jump (op : Alu) (w : Registers) (dest : Nat) :=
 structure Entry (code : List Insn) (start : Nat) : Prop extends Layout code start where
   guard : ∀ op w, runSegment code op 5 (start+9) w =
     let t := test op w
-    if op.plus 0 14 < w 12 then .tail (address (start+423)) t
+    if op.plus 0 14 < w 12 then .tail (address (start+688)) t
     else .tail (address (start+14)) t
   select : ∀ op w, runSegment code op 7 (start+14) w =
     .read 4 (op.plus (op.plus (op.plus 0x1a000 (2^64-1260)) (op.left (w 12) 2)) 0) fun dest =>
