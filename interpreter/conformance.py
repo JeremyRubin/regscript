@@ -245,6 +245,23 @@ class Differential:
             raise RuntimeError(f"C workspace error {error}")
         return valid
 
+    def spend(self, host, wire, result, decoded=None):
+        context = host.context
+        sequence = int.from_bytes(context.input_sequence or b"\xff" * 4, "little")
+        services = HostServices(None, context.version, context.lock_time, sequence,
+                                host.callback(StatusAuthenticate, host.authenticate),
+                                host.callback(StatusSighash, host.sighash),
+                                host.callback(StatusDomain, self.domain or host.domain),
+                                self.digest or host.callback(Digest, python_digest), self.chain,
+                                self.schnorr or host.callback(Schnorr, host.schnorr))
+        status = self.lib.rs_verify_spend(self.workspace, C.byref(services), wire,
+                                          len(wire), decoded, C.byref(result))
+        if host.error is not None:
+            raise host.error
+        if status not in (0, 1):
+            raise RuntimeError("C verification host error")
+        return status == 1
+
     def execute(self, program, initial_stack, control_block, *, sighash_context, annex=None, research=False,
                 compute_ticks=None, physical_program_bytes=None, schedule=None, plan=None):
         context = sighash_context
@@ -256,26 +273,18 @@ class Differential:
             items.append(annex)
         wire = (Span * len(items))(*(Span.of(value) for value in items))
         host = Host(context)
-        sequence = int.from_bytes(context.input_sequence or b"\xff" * 4, "little")
-        crypto = (self.digest or host.callback(Digest, python_digest), self.chain,
-                  self.schnorr or host.callback(Schnorr, host.schnorr))
         result = Result()
         if compute_ticks is None:
-            services = HostServices(None, context.version, context.lock_time, sequence,
-                                    host.callback(StatusAuthenticate, host.authenticate),
-                                    host.callback(StatusSighash, host.sighash),
-                                    host.callback(StatusDomain, self.domain or host.domain), *crypto)
-            status = self.lib.rs_verify_spend(self.workspace, C.byref(services), wire,
-                                              len(wire), None, C.byref(result))
-            if status == 2:
-                raise host.error or RuntimeError("C verification host error")
-            valid = status == 1
+            valid = self.spend(host, wire, result)
         else:
             # Exact-meter tests supply the decoded bytes and initial ticks.
+            sequence = int.from_bytes(context.input_sequence or b"\xff" * 4, "little")
             verifier = Verifier(None, context.version, context.lock_time, sequence,
                                 host.callback(Authenticate, host.authenticate),
-                                host.callback(Sighash, host.sighash), crypto[0], crypto[1],
-                                self.domain or host.callback(Domain, host.domain), crypto[2])
+                                host.callback(Sighash, host.sighash),
+                                self.digest or host.callback(Digest, python_digest), self.chain,
+                                self.domain or host.callback(Domain, host.domain),
+                                self.schnorr or host.callback(Schnorr, host.schnorr))
             remaining = C.c_uint32(compute_ticks)
             physical = len(program) if physical_program_bytes is None else physical_program_bytes
             valid = self.lib.rs_verify_pooled(self.workspace, C.byref(verifier), wire, len(wire),
@@ -300,8 +309,8 @@ class Differential:
             raise AssertionError(f"C {result.report()} differs from reference {expected}")
         self.accepted += 1
         if schedule is not None or plan is not None:
-            # The release C ABI covers the resident comparison above.
-            # Apply the proposed transport read rules in the reference.
+            # An exact-meter call has only the length of the original item.
+            # Test the public ABI with the actual tape in test_compact_page_reads.
             return self.reference(program, initial_stack, control_block, sighash_context=context,
                                   annex=annex, compute_ticks=compute_ticks,
                                   physical_program_bytes=physical_program_bytes,
@@ -310,7 +319,7 @@ class Differential:
 
 
 def host_contract_tests(vm):
-    """Check the host/VM failure boundary without invoking the Python VM."""
+    """Check the host/VM failure boundary and compact witness handling."""
     from register_encoding import constant, hash_segments, schnorr_verify, verify, verify_equal
     from register_policy import PolicyOp
     from register_vm import policy_op
@@ -499,6 +508,73 @@ def host_contract_tests(vm):
             self.assertFalse(vm.lib.rs_verify_pooled(vm.workspace, C.byref(verifier), items, 3, len(item),
                                                      C.byref(ticks), C.byref(result)))
             self.assertEqual((result.spent, result.remaining, ticks.value), (0, 0, 0))
+
+        def test_compact_page_reads(self):
+            from basic_zstd import encode_program
+            from fips205_spend import make_p2mr_transaction
+            from inline_repeat import compact_size
+            from p2mr_transport import WHOLE_LIMIT, execution_schedule, resolve_program
+            from register_deque import Routine, batch, deque_program
+            from register_encoding import branch, program_slice
+            from register_fips205 import static_repeat
+            from script_vm import witness_size
+
+            annex = b"\x50" + bytes(8192)
+
+            def check(code, *choices):
+                tx = make_p2mr_transaction(code, annex, leaf_version=register_vm.DEQUE_LEAF_VERSION)
+                # Page-local matches leave every choice available to the VM.
+                candidate = encode_program(code)
+                offset = 1 + len(compact_size(len(code)))
+                for slot, valid in choices:
+                    with self.subTest(main=code[-12:].hex(), slot=slot):
+                        item = candidate[:offset] + bytes([slot]) + candidate[offset + 1:]
+                        items = [b"", item, tx.control_block, annex]
+                        size = witness_size(items)
+                        decoded = resolve_program(item, tx.control_block, tx.context, size)
+                        self.assertEqual(decoded, code)
+                        wire = (Span * len(items))(*map(Span.of, items))
+                        result = Result(1, 2, 3, 4, 5)
+                        accepted = vm.spend(Host(tx.context), wire, result, C.byref(Span.of(decoded)))
+                        self.assertEqual(accepted, valid)
+
+                        def reference():
+                            return vm.reference(code, [b""], tx.control_block, sighash_context=tx.context,
+                                                annex=annex, compute_ticks=4 * (164 + size),
+                                                physical_program_bytes=len(item),
+                                                schedule=execution_schedule(item, code))
+
+                        if valid:
+                            self.assertEqual(result.report(), reference())
+                        else:
+                            with self.assertRaisesRegex(ScriptFailure, "overwritten page"):
+                                reference()
+                            self.assertEqual(result.report(), Result().report())
+
+            def ending(main, before):
+                # An unused body places MAIN just before the page 64 boundary.
+                padding = constant(0, bytes(508)) * 255 + constant(0, bytes(493 - before))
+                routines = [Routine(verify(0x11)), Routine(padding)]
+                code = deque_program([(1, 1)] * 4, main, routines=routines)
+                self.assertEqual(len(code) - len(main), WHOLE_LIMIT - before)
+                return code
+
+            # The final operand can evict the PROGRAM source on page zero.
+            check(ending(program_slice(0, 0, 5), 3), (0, False), (1, True))
+
+            # A batch reads the terminator after returning from page zero.
+            # Only a second visit needs the callee after that eviction.
+            record = batch([(0, [])])
+            check(ending(static_repeat(1, record), 5), (0, True))
+            check(ending(static_repeat(2, record), 5), (0, False), (1, True), (63, False))
+            check(ending(batch([(0, []), (0, [])]), 2), (0, False), (1, True))
+
+            # The second indexed read crosses into page 64. The next
+            # instruction still needs page zero, even if it skips its arm.
+            read = program_slice(0, WHOLE_LIMIT - 1, 1, indexed=True)
+            skip = branch(0x10, constant(0, bytes(508)) * 256)
+            check(deque_program([], static_repeat(1, read) + skip), (0, True))
+            check(deque_program([], static_repeat(2, read) + skip), (0, False), (1, True))
 
         def test_repeated_verification_with_full_cell_operands(self):
             program = bytes(1) + constant(0, bytes(520)) + policy_op(PolicyOp.EQUAL, 1, 0, 0)
