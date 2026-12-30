@@ -1,3 +1,4 @@
+import VerifierWalkConstant
 import VerifierPolicy
 import WalkEffectScan
 import WalkPolicyKind
@@ -10,7 +11,7 @@ open Verifier
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem policy_sites : WalkBatch.PolicySites text rodata dataAddress walkStart
-    (walkStart+725) baseSite.byte policyCompact baseSite.take := by
+    policyStart baseSite.byte policyCompact baseSite.take := by
   refine ⟨policy_scan, walk_scan_exit,
     ⟨?_, by decide +kernel⟩, WalkBatch.policyReturn_jump walk_scan_exit ?_,
     ⟨?_, by decide +kernel⟩, WalkBatch.policyReturn_jump walk_scan_exit ?_⟩
@@ -19,7 +20,7 @@ theorem policy_sites : WalkBatch.PolicySites text rodata dataAddress walkStart
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem walk_effect :
-    WalkBatch.Effect.Scanner text rodata dataAddress walkStart (walkStart+725)
+    WalkBatch.Effect.Scanner text rodata dataAddress walkStart policyStart
       baseSite.byte policyCompact baseSite.take batchId := by
   refine ⟨policy_sites, walk_batch_branch, ⟨?_, ?_⟩, ?_⟩
   · intro op w; rfl

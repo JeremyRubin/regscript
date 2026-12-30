@@ -1928,6 +1928,8 @@ These results cover scanning. Execution calls `rs_base_op`.
 
 [`policy_scan.run`](PolicyScan.lean) starts at the linked
 `scan_policy` and returns to its caller for every selector byte.
+The [binding](VerifierPolicy.lean) checks the current link at word
+2,263 independently of the walker that calls it.
 The [guard and jump table](PolicyEntry.lean) check 47 signed
 targets in mapped memory. Larger selectors take the default marker
 path. The caller supplies the reader, program and stack mappings,
@@ -1944,7 +1946,7 @@ The [release format](../RegScript/CSourceReleaseFrame.lean) includes
 five word operations. Selectors `2a` and `2b` take zero operands,
 `2c` takes one, and `2d` and `2e` take two.
 
-The [two linked calls](WalkPolicyCall.lean) to `scan_policy` check the
+At the previous revision, the [two linked calls](WalkPolicyCall.lean) to `scan_policy` checked the
 reader and kind arguments, result branches and stack effects.
 A packed policy header [reads the kind](WalkPolicyKind.lean) into
 stack slot 40. A control effect takes its kind from the header.

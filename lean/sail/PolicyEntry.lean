@@ -15,8 +15,8 @@ set_option maxHeartbeats 1200000
 
 def route : Nat → Nat
   | 0 => 17
-  | 1 => 14
-  | 2 => 16
+  | 1 => 16
+  | 2 => 14
   | 3 => 37
   | 4 => 39
   | 6 => 26
