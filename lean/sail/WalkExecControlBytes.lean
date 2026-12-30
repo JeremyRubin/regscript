@@ -1,6 +1,6 @@
 import WalkExecSourceCompose
 
-/-! Recognize control and reserved instructions by checking each
+/-! Recognize control instructions and VERIFY by checking each
   encoded body once. No execution trace or selector results are input. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 
@@ -51,7 +51,13 @@ def controlBytes : Nat → Nat → Nat → List UInt8 → Bool
           controlBytes fuel loops (depth+1) (x.arm false) &&
           controlBytes fuel loops depth x.tail
     else if op = 0x52 then controlBytes fuel loops depth rest
-    else (op == 0x5a || op == 0x5b) && controlBytes fuel loops depth rest
+    else false
+
+/-- SUCCESS terminates the scan before a paid control range starts. -/
+theorem controlBytes.marker (fuel loops depth : Nat) (op : UInt8)
+    (marker : op = 0x5a ∨ op = 0x5b) (rest : Bytes) :
+    controlBytes fuel loops depth (op::rest) = false := by
+  rcases marker with rfl | rfl <;> cases fuel <;> cases rest <;> rfl
 
 theorem controlBytes.sound {fuel : Nat}
     (ok : controlBytes fuel ids.length depth bs = true) :
@@ -85,8 +91,7 @@ theorem controlBytes.sound {fuel : Nat}
       split at ok
       · subst op
         exact .verify (ih ok)
-      simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at ok
-      exact .pair ok.1 (ih ok.2)
+      contradiction
 
 theorem SourceRange.ofBytes (ok : controlBytes bs.length 0 0 bs = true) :
     SourceRange answers [] 0 bs :=

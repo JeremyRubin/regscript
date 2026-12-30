@@ -30,16 +30,6 @@ theorem MeteredRange.range {ords : List Nat} {answers : Tests}
       meteredCost cost ticks st := by
   induction ops generalizing d pos fuel st with
   | nil => simp [ReleaseReplay.range, meteredCost]
-  | @pair ords depth _ _ _ _ _ kind _ ih =>
-    cases fuel with
-    | zero => simp at room
-    | succ fuel =>
-      rw [ReleaseReplay.range, kind.frame]
-      simp only [bind, Option.bind_some, model.pair kind ords depth data.clean, Option.map_eq_bind,
-        Option.bind_assoc, Function.comp_def]
-      apply meteredCost.bind data
-      intro u h
-      exact ih d (by simp only [List.length_cons] at room; omega) h
   | @verify ords depth cost ticks fee sel bs paid _ tail =>
     cases fuel with
     | zero => simp at room

@@ -50,7 +50,7 @@ private theorem BaseHandler.readStream
   have machine := abi.machine.trans entry.machine
   have := active.stack.top
   have result := code.run (n := width) (p := p) (pos := cursor) (stream := st.stream)
-    layout handler.control.reserve.leaf store hit active zero size mapped
+    layout handler.control.takeLeaf store hit active zero size mapped
     (fun i lo hi => entry.mapped i (by omega) (by omega))
     (by rw [machine]; exact entry.room) (by omega)
     (by rw [abi.machine]; exact ptr)

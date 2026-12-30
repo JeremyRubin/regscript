@@ -34,9 +34,6 @@ inductive Flow (width : Nat) (banks : List ReleaseMachine.Bank) :
   | rejected {ids depth file bs} :
       RejectedRange (Tests.sources file banks) ids depth bs →
       Flow width banks ids depth file bs none
-  | pair {ids depth file op arg bs out} :
-      IsReserved op → Flow width banks ids depth file bs out →
-      Flow width banks ids depth file (op::arg::bs) (flowCharge 1 1 out)
   | verify {ids : List Nat} {depth file sel bs fee out} :
       (Tests.sources file banks).verify sel ids.head? = some fee →
       Flow width banks ids depth file bs out →

@@ -28,14 +28,6 @@ theorem Flow.range (ops : Flow width banks ids depth file bs out)
     rw [pay.range model definition d room data.exactReads.metered]
     simp [flowCost, ← data.regs]
   | rejected bad => exact bad.range model definition d room data.exactReads
-  | @pair ids depth _ _ _ _ _ kind _ tail =>
-    cases fuel with
-    | zero => simp at room
-    | succ fuel =>
-      rw [ReleaseReplay.range, kind.frame]
-      simp only [bind, Option.bind_some, model.pair kind ids depth data.clean, Option.map_eq_bind,
-        Option.bind_assoc, Function.comp_def]
-      exact data.bind fun _ h => tail d (by simp only [List.length_cons] at room; omega) h
   | @verify ids depth _ _ _ _ _ paid _ tail =>
     cases fuel with
     | zero => simp at room

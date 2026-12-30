@@ -240,9 +240,7 @@ theorem Setup.core
     slice.bodies releaseBaseLinks linked.packed⟩
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     ctrl.verify linked.control env.stack.toPolicySpace (fun h => h.clean)
-    linked.verify meter.verifyPolicy,
-    fun kind => ctrl.reserved linked.control env.stack.toPolicySpace (fun h => h.clean)
-      meter.reserved kind, ?_⟩
+    linked.verify meter.verifyPolicy, ?_⟩
   · intro k pos b sel rest family
     exact write.move ctrl rfl linked.control linked.move linked.linked linked.access
       env.stack env.arena env.gap env.endPtr rom copy push family

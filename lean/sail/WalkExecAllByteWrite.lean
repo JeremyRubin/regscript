@@ -40,7 +40,7 @@ theorem Paid.byteWrite
       (e.live (invariant e (Cells e lengths storage)) k (pos+1+(VM.CPolicyBytes.args kind l r).length) rest) := by
   obtain ⟨h, t, m, _, _, _, _, saved, call, spills, read, state, active, data,
     first, second, leftSafe, rightSafe, right, hit⟩ := ready
-  have result := run.run code.reserve.entry.toLayout code.finish.image hit active data
+  have result := run.run code.policyEntry.toLayout code.finish.image hit active data
     first second leftSafe rightSafe right (by omega) call.kind unary
   have balance := dispatchState.balance paid.before.balance.symm paid.funded
   have fits : (kind.output xs ys).length ≤ 520 := by

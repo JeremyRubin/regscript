@@ -61,7 +61,7 @@ theorem Paid.pairWrite
       (e.live (invariant e (Cells e lengths storage)) k (pos+1+3) rest) := by
   obtain ⟨h, t, mem, _, _, _, _, saved, call, spills, read, state, active, data,
     left, right, hit⟩ := ready
-  have run := pairResult (e := e) equal finish logic scan unary code.reserve.entry.toLayout
+  have run := pairResult (e := e) equal finish logic scan unary code.policyEntry.toLayout
     code.finish.image pair call.kind active data left right hit x y
   have balance := dispatchState.balance paid.before.balance.symm paid.funded
   have fits : (pairValue kind xs ys).length ≤ 520 := by rw [pairValue.length]; decide

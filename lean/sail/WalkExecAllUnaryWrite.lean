@@ -37,7 +37,7 @@ theorem unaryWrite
       ExecutionState e.domain e.v a (e.caller 11) e.program e.dir.routines.length
         e.addr e.bytes work calls (k.reader e.activation e.dir pos rest) e.activation.stack ∧
       WriteCall e s u a writer (putBool+14) (b.toNat%16) (u 2) (ReleaseWords.predicate bit) ∧
-      u 2+(112+624+16) = e.v 2 ∧ WriteReturn e u a (putBool+14) := by
+      u 2+(112+640+16) = e.v 2 ∧ WriteReturn e u a (putBool+14) := by
   obtain ⟨_, v, frame, hit⟩ := put
   have machine := frame.machine.trans (call.machine.trans saved.call.machine)
   have := frame.sp
@@ -72,7 +72,7 @@ theorem unaryWrite
     fun i live => PolicyOp.PutBool.saved.keep room (by omega)
   apply (saved.keep spills).packedPolicyStatus control.effect
     (fun i live => (same i live).trans (outer i live))
-  apply frame.resume unary control.reserve.entry.toLayout control.finish.image
+  apply frame.resume unary control.policyEntry.toLayout control.finish.image
     (arg.resume code control.finish.image result (fun i lo hi => low i lo (by omega)))
   exact fun i lo hi => (low i (by omega) (by omega)).trans (PolicyOp.PutBool.saved.keep room (by omega))
 

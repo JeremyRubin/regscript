@@ -51,10 +51,10 @@ private theorem PackedBody.step
   exact body paid writes hit
 
 private theorem timelockKind (assigned : ReleaseEffectFields.kind b = some kind)
-    (verify : b ≠ 0x52) (reserved : ¬ IsReserved b) (curve : kind ≠ 35) :
+    (verify : b ≠ 0x52) (curve : kind ≠ 35) :
     kind = 17 ∨ kind = 18 ∨ kind = 28 ∨ kind = 29 := by
   unfold ReleaseEffectFields.kind at assigned
-  split at assigned <;> simp_all [IsReserved]
+  split at assigned <;> simp_all
 
 theorem LinkedBase.other {svc : Link.Services}
     (known : LinkedBase e data effects defs sites)
@@ -81,11 +81,11 @@ theorem LinkedBase.other {svc : Link.Services}
   · intro k pos b args rest go fields
     exact BaseStep.paid (known.step hash path chain sighash slices.short links go) links.reads.toBaseDispatch entry
       (by have := space.room; omega) go fields
-  · intro k pos b kind args rest _ family assigned verify reserved read
+  · intro k pos b kind args rest _ family assigned verify read
     by_cases curve : kind = 35
     · subst kind
       exact load family assigned read
-    have which := timelockKind assigned verify reserved curve
+    have which := timelockKind assigned verify curve
     unfold ReleaseEffectFields.frame at read
     rw [if_pos curve] at read
     obtain ⟨sel,rfl⟩ := List.length_eq_one_iff.mp (fixedWidth read)

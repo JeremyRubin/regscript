@@ -1,6 +1,6 @@
 import WalkExecAllOrdinary
 import WalkExecAllControl
-import WalkExecReserved
+import WalkExecEffectMemory
 
 /-! A funded ordinary body resumes immediately after its scanned
   arguments. This interface is independent of the set of handlers. -/

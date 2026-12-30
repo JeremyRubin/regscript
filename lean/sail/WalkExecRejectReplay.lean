@@ -57,14 +57,6 @@ theorem RejectedRange.range {ords : List Nat}
       simp only [bind, Option.bind_some, model.verify ords depth data.clean,
         data.metered.agrees.verify paid, Option.map_eq_bind, Option.bind_assoc, Function.comp_def]
       exact meteredCost.reject data fun _ h => tail d (by simp only [List.length_cons] at room; omega) h
-  | @pair ords depth _ _ _ kind _ ih =>
-    cases fuel with
-    | zero => simp at room
-    | succ fuel =>
-      rw [ReleaseReplay.range, kind.frame]
-      simp only [bind, Option.bind_some, model.pair kind ords depth data.clean, Option.map_eq_bind,
-        Option.bind_assoc, Function.comp_def]
-      exact meteredCost.reject data fun u h => ih d (by simp only [List.length_cons] at room; omega) h
   | @arm ords depth sel bs x yes _ read selected _ arm =>
     cases fuel with
     | zero => simp at room

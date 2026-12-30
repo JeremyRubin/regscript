@@ -91,14 +91,14 @@ theorem Instruction.verifyCall
   have := step.state.driver.bounds.2
   have := space.wire
   have := space.rom
-  refine ⟨t, frame, call, policyCode.run code.reserve.entry code.layout.image hit stack call.op
+  refine ⟨t, frame, call, policyCode.run code.policyEntry code.layout.image hit stack call.op
     data (by rw [rd]; exact abi.header) (by omega) (by omega) abi.program input
     (by omega) step.state.rom.toRodata (by omega) ?_⟩
   intro u n invoked next
   have writes : PolicyRead v (PolicyOp.verifyRAM t cur.len (sel::bs) m) m :=
     fun i scratch pos => PolicyOp.verifyRAM.keep stack (by omega) (by omega)
   have machine := invoked.machine.trans call.machine
-  have scratch : v 2-736 ≤ u 12 ∧ u 12+16 ≤ v 2 := by rw [invoked.out]; omega
+  have scratch : v 2-752 ≤ u 12 ∧ u 12+16 ≤ v 2 := by rw [invoked.out]; omega
   exact reads writes.range machine (by omega) common access code.layout.image next invoked.args
     (step.state.operandInputs entry linked.constants space.rom writes machine scratch)
 

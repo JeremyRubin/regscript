@@ -64,7 +64,7 @@ theorem BaseHandler.pathTake
   have fits : cursor+st.stream.length < 2^64 := sizeRead ▸ read_fits m 8 _
   obtain ⟨_, steps, atCall, ram⟩ := hit
   obtain ⟨t, held, status, back, more, result⟩ :=
-    verifier_take handler.control.reserve.leaf atCall ram link (by omega) (by omega) fits (by omega)
+    verifier_take handler.control.takeLeaf atCall ram link (by omega) (by omega) fits (by omega)
       (fun i lo hi => entry.mapped i (by omega) (by omega)) (data := p)
       (by rw [rd, abi.machine]; exact ptr)
       (by rw [rd, abi.machine]; exact sizeRead)

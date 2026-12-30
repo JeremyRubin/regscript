@@ -58,11 +58,6 @@ theorem RejectedRange.execute
     rintro a u c writes ⟨after, kept⟩
     exact tail (cur := (cur.afterId program).afterId program) after deep level
       (Suspended.rest_after (Suspended.rest_after head)) (reads.keep writes) kept
-  | pair kind _ ih =>
-    apply (before.reserved (track := True) code entry space deep head kind (fun _ => idle)).reject
-    rintro a u c writes ⟨after, active⟩
-    exact ih after deep level (Suspended.rest_after (Suspended.rest_after head))
-      (reads.keep writes) (active trivial)
   | @arm ids depth sel bs x yes room read selected _ arm =>
     obtain ⟨inside, _, _⟩ := before.1.2.driver.branchSlices (yes := yes) head read
     apply (before.branchStart (track := True) code linked entry

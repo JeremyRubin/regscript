@@ -1,5 +1,8 @@
 import WalkExecRepeatSlice
-import WalkExecReservedList
+import WalkExecUnread
+import WalkExecComplete
+import WalkExecCallee
+import WalkLoopBudget
 import WalkExecArgHeader
 
 /-! Run the dispatch, operand reads, body charge and push of REPEAT.
@@ -26,6 +29,17 @@ variable {domain : Nat → Prop} {v w caller : Registers} {s : Cpu} {m a : RAM}
 open Native.Execute
 variable {frames : List Saved} {ids : List Nat} {f : Suspended}
 variable {l : Site}
+
+theorem bodyCost.unit (work : Work) (n : Nat) :
+    bodyCost (Batch.unitCost work) n = bodyCost work (n+1) := by
+  have cast : (n+1).toUInt32 = 1+n.toUInt32 := by
+    rw [Nat.add_comm]
+    exact UInt32.ofNat_add 1 n
+  unfold bodyCost Batch.unitCost
+  rw [cast, UInt32.add_assoc]
+  congr 1
+  apply UInt32.toBitVec_inj.mp
+  simp only [UInt32.toBitVec_sub, UInt32.toBitVec_add, BitVec.sub_sub]
 
 theorem BeforeArgs.control (same : BeforeArgs v a m) : ControlWrites v a m :=
   fun k sp fields fee _ => same k sp (by omega) fee

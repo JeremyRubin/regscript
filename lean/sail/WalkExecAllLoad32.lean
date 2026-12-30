@@ -42,7 +42,7 @@ theorem BaseHandler.load32
   obtain ⟨view, _, apart⟩ := op.view
   obtain ⟨_, _, nonnull, bytes, _⟩ := op.ready.streamView
   have step := code.run (stream := st.stream) handler.move.move.entry.toLayout
-    handler.control.reserve.leaf hit active data view.pointer (view.size.trans view.remaining)
+    handler.control.takeLeaf hit active data view.pointer (view.size.trans view.remaining)
     view.position nonnull bytes (fun i lo hi => apart i lo (by rw [view.remaining]; omega))
   have balance := dispatchState.balance paid.before.balance.symm paid.funded
   rw [model.narrow _ _ _ (dispatchState st) family paid.data.2.clean, load32Result,

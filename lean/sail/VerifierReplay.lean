@@ -35,7 +35,7 @@ set_option maxHeartbeats 8000000 in
 theorem verifier_replay : ReplayCode := by
   have access : SourceOp.AccessCode code 3367 := ⟨source_registers, source_banks, source_slots⟩
   exact {
-    control := ⟨walk_headers, walk_scan.toLayout, exec_effect, policy_reserve_code,
+    control := ⟨walk_headers, walk_scan.toLayout, exec_effect, policy_exec_entry, take_leaf,
       exec_driver, exec_finish, walk_repeat, walk_continuations⟩
     branch := ⟨rfl, source_data, 2389, 3367, exec_if, access⟩
     verify := ⟨rfl, source_data, 3536, 3367, ⟨policy_verify_code, operand_code, policy_verify_target⟩,

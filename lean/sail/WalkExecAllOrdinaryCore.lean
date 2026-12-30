@@ -5,8 +5,7 @@ import ExecPolicyArithResultCode
 
 /-! Apply ordinary handler proofs to the actual byte prefix supplied
   by the scanner. The core covers MOVE, NOT, SIZE, paired predicates, byte
-  operations, arithmetic, products, constants, VERIFY and both
-  reserved effects. Other families provide their own local steps. -/
+  operations, arithmetic, products, constants and VERIFY. Other families provide their own local steps. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
@@ -46,7 +45,6 @@ structure OrdinaryCore (e : Main) (data : Payload) (effects : ReleaseControl.Eff
     (kind::ops).length = ReleaseProduct.width kind →
     OrdinaryStep e data effects defs k pos b (kind::ops) rest
   verify : ∀ {k pos sel rest}, OrdinaryStep e data effects defs k pos 0x52 [sel] rest
-  reserved : ∀ {k pos b x rest}, IsReserved b → OrdinaryStep e data effects defs k pos b [x] rest
   constant : ∀ {k pos b args rest}, handler b = 80 → b.toNat / 16 = 2 →
     ReleaseConstantFields.frame (args ++ rest) = some (.op args rest) →
     ReleaseConstantFields.Shape args → OrdinaryStep e data effects defs k pos b args rest
@@ -82,7 +80,7 @@ structure OrdinaryOther (svc : Link.Services) (e : Main) (data : Payload)
   base : ∀ {k pos b args rest}, handler b = 145 → BaseOperands b args rest →
     ServiceOrdinaryStep svc e data effects defs k pos b args rest
   effect : ∀ {k pos b kind args rest}, handler b = 165 → Effect.handles b →
-    ReleaseEffectFields.kind b = some kind → b ≠ 0x52 → ¬ IsReserved b →
+    ReleaseEffectFields.kind b = some kind → b ≠ 0x52 →
     ReleaseEffectFields.frame kind (args ++ rest) = some (.op args rest) →
     ServiceOrdinaryStep svc e data effects defs k pos b args rest
   slice : ∀ {k pos b kind form ops rest}, handler b = 217 → b.toNat / 16 = 11 →
@@ -94,12 +92,13 @@ structure OrdinaryOther (svc : Link.Services) (e : Main) (data : Payload)
     ServiceOrdinaryStep svc e data effects defs k pos b (36::ops) rest
 
 private theorem oneEffect (assigned : ReleaseEffectFields.kind b = some kind)
-    (single : b = 0x52 ∨ IsReserved b)
+    (single : b = 0x52)
     (read : ReleaseEffectFields.frame kind (args ++ rest) = some (.op args rest)) :
     ∃ x, args = [x] := by
   have short : kind ≠ 0x23 := by
     rintro rfl
-    rcases single with rfl | rfl | rfl <;> contradiction
+    subst b
+    contradiction
   unfold ReleaseEffectFields.frame at read
   rw [if_pos short] at read
   exact List.length_eq_one_iff.mp (fixedWidth read)
@@ -114,13 +113,10 @@ theorem OrdinaryCore.applyRoute (core : OrdinaryCore e data effects defs)
   | constant go family read shape => exact PaidStep.services (core.constant go family read shape)
   | effect go family assigned read =>
     by_cases verify : b = 0x52
-    · obtain ⟨x, rfl⟩ := oneEffect assigned (.inl verify) read
+    · obtain ⟨x, rfl⟩ := oneEffect assigned verify read
       subst b
       exact PaidStep.services core.verify
-    by_cases reserved : IsReserved b
-    · obtain ⟨x, rfl⟩ := oneEffect assigned (.inr reserved) read
-      exact PaidStep.services (core.reserved reserved)
-    exact other.effect go family assigned verify reserved read
+    exact other.effect go family assigned verify read
   | slice go family target tag read => exact PaidStep.services (other.slice go family target tag read)
   | product _ family target product width =>
     exact PaidStep.services (core.product family target product width)

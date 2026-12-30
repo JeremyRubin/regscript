@@ -48,7 +48,7 @@ theorem deque_metered {domain : Nat → Prop} {caller : Registers} {s : Cpu}
             work.remaining.toNat).isSome) s :=
   (deque_main entry ram input space header).map fun _ run =>
     run.metered input space apart decision base counters outer ops remaining services host model
-      ⟨walk_headers, walk_scan.toLayout, exec_effect, policy_reserve_code, exec_driver,
+      ⟨walk_headers, walk_scan.toLayout, exec_effect, policy_exec_entry, take_leaf, exec_driver,
         exec_finish, walk_repeat, walk_continuations⟩
       ⟨rfl, source_data, _, _, exec_if, source_registers, source_banks, source_slots⟩ stack
 
@@ -93,7 +93,7 @@ theorem deque_sources {svc : Option Link.Services} {extra : Nat → Prop}
             work.remaining.toNat)) s := by
   have code : ControlCode text rodata dataAddress routineScanSite walkStart batchId
       4957 2302 batchId.reader :=
-    ⟨walk_headers, walk_scan.toLayout, exec_effect, policy_reserve_code, exec_driver,
+    ⟨walk_headers, walk_scan.toLayout, exec_effect, policy_exec_entry, take_leaf, exec_driver,
       exec_finish, walk_repeat, walk_continuations⟩
   have linked : BranchCode text rodata dataAddress walkStart batchId.reader :=
     ⟨rfl, source_data, _, _, exec_if, source_registers, source_banks, source_slots⟩

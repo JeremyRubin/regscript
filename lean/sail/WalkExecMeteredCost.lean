@@ -1,5 +1,5 @@
 import WalkExecMeteredRange
-import WalkExecReservedReplay
+import WalkExecReplay
 
 /-! Characterize the release state change of an executed range.
   Sequential ranges add costs. A fold over ordinals adds
@@ -70,7 +70,6 @@ def VerifyEffects (e : ReleaseControl.Effects ReleaseMachine.State) :=
 structure MeteredEffects (e : ReleaseControl.Effects ReleaseMachine.State) : Prop where
   debit : ∀ n st, e.debit n st = (ReleaseMachine.debit n st).map Prod.snd
   dispatch : ∀ st, e.dispatch st = {st with dispatched := st.dispatched+1}
-  reserved : ReservedEffects e
   verifyPolicy : VerifyEffects e
   source : ∀ ids sel st, e.source ids sel st = ReleaseMachine.source ids.head? sel st
 
@@ -82,17 +81,6 @@ theorem MeteredEffects.unit (model : MeteredEffects e) : UnitDispatch e := by
     rfl
   rw [if_pos (by omega)]
   rfl
-
-theorem MeteredEffects.pair (model : MeteredEffects e) (kind : IsReserved b)
-    (ords : List Nat) (ifs : Nat) (clean : st.code = []) :
-    ReleaseReplay.enter e call ords ifs pos b st (.ordinary (.op [arg] bs)) =
-      (meteredCost 1 1 st).map .atom := by
-  rw [kind.enter model.unit model.reserved, meteredCost]
-  split
-  · rw [if_neg (by omega)]
-    rfl
-  rw [if_pos (by omega)]
-  simp [dispatchState, clean]
 
 theorem MeteredEffects.loop (model : MeteredEffects e) (ords : List Nat) (ifs : Nat)
     (fits : x.width.toNat ≤ x.rest.length) (positive : x.width.toNat ≠ 0) :

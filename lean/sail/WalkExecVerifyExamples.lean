@@ -51,7 +51,7 @@ example : MeteredRange (initialTest verifyLoop) [] 0 verifyLoop.main 770 513 :=
 
 /-- Literal one continues, but zero does not. The suffix needs no
     execution witness. -/
-example : RejectedRange (initialTest verifyLoop) [] 0 [0x52,0x11,0x52,0x10,0x5a,0] :=
+example : RejectedRange (initialTest verifyLoop) [] 0 [0x52,0x11,0x52,0x10,0x52,0x11] :=
   .verifyTail (fee := 1) rfl (.verifyFailed rfl)
 
 example : RejectedRange (initialTest verifyLoop) [] 0 [0x52,0x30] := .verifyFailed rfl

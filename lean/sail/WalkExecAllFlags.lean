@@ -3,7 +3,7 @@ import WalkExecVerifyRun
 import WalkExecMeteredCost
 
 /-! Read one byte after the paid header, then resume the same scope.
-  Both reserved effects and VERIFY leave the source values intact. -/
+  VERIFY leaves the source values intact. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
@@ -53,22 +53,6 @@ variable (ctrl : Control e data)
   (clean : ∀ {st a}, data st a → st.code = [])
 
 include ctrl code space clean
-
-theorem Control.reserved (model : ReservedEffects effects) (kind : IsReserved b) :
-    PaidStep e (invariant e data) effects defs k pos b (sel::rest)
-      (effects.ordinary k.ids pos b [sel]) (e.live (invariant e data) k (pos+2) rest) := by
-  intro st s a z work calls cursor w paid
-  have positive := paid.funded
-  rw [paid.before.balance] at positive
-  obtain ⟨m, same, status, state⟩ := paid.op.reserved code.layout code.effect code.reserve
-    ctrl.entry space kind (Suspended.rest_after paid.before.head)
-  have writes : ReadStep e.v m z := fun i sp pos _ => same i (by omega) pos
-  rw [model _ _ _ _ _ kind]
-  have eq : {dispatchState st with code := []} = chargedState st 1 1 := by
-    rw [← clean paid.data.2]
-    rfl
-  rw [eq]
-  exact .done (paid.resumeFlag ctrl code.driver (by omega) writes status state)
 
 theorem Control.verify (linked : VerifyBlocks e.text e.bytes e.addr policy)
     (model : VerifyEffects effects) :

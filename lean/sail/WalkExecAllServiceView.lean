@@ -1,7 +1,7 @@
 import ExecPolicySchnorrAccess
 import WalkExecAllState
 import WalkExecEffectMemory
-import WalkExecReservedRun
+import WalkExecReadStep
 
 /-! The verifier table and descriptor are caller data. Operand reads can
   overwrite spills, the instruction cursor and the fee counters. The

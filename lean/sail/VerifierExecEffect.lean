@@ -1,6 +1,6 @@
 import VerifierExecPolicy
 import VerifierBankLayout
-import WalkExecReservedRun
+import WalkExecReadStep
 
 /-! Bind the walker's execution-mode dispatch into rs_policy_op. -/
 namespace RegScript.RV64.SailProof
