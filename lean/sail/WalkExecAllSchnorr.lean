@@ -1,4 +1,4 @@
-import WalkExecAllSchnorrWrite
+import WalkExecAllSchnorrCheck
 import WalkExecAllSchnorrModel
 import WalkExecAllServiceView
 
