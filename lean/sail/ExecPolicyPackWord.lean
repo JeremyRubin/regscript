@@ -29,7 +29,7 @@ theorem packExists (valid : format.toNat ≤ 2) (x : UInt64) :
 
 private theorem WordCode.convert (code : WordCode (loadLinked text 0) policy helper)
     (encode : Unpack.Encode text helper) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+778) w m) (active : Active domain v w pc m)
+    (hit : Link.AtPC text domain s fuel (policy+772) w m) (active : Active domain v w pc m)
     (word : w 11 = x.toNat) (choice : w 12 = format.toNat)
     (packed : ReleaseWords.pack format x = some out) (small : out.length ≤ 9) :
     WordReady text domain s v pc policy m out := by
@@ -69,18 +69,18 @@ private theorem WordCode.convert (code : WordCode (loadLinked text 0) policy hel
 theorem WordCode.run (code : WordCode (loadLinked text 0) policy helper)
     (encode : Unpack.Encode text helper)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+752) w m) (active : Active domain v w pc m)
+    (hit : Link.AtPC text domain s fuel (policy+746) w m) (active : Active domain v w pc m)
     (state : VerifyMachine domain v m work) (span : Pair.Span domain v m 16 p xs)
     (choice : w 12 = format.toNat)
     (packed : ReleaseWords.pack format (VM.unsigned xs).toUInt64 = some out)
     (small : out.length ≤ 9) :
-    ∃ z, (∀ i, i < base v+560 ∨ base v+569 ≤ i → z i = m i) ∧
+    ∃ z, (∀ i, i < base v+576 ∨ base v+585 ≤ i → z i = m i) ∧
       if xs.length ≠ 8 ∨ work.remaining.toNat < VM.units (max 8 out.length) then
         Answer text domain s v pc z false
       else
         let a := receipt v z (bodyCost work (VM.units (max 8 out.length)))
-        ∃ k u, Active domain v u pc a ∧ u 12 = base v+560 ∧ u 13 = out.length ∧
-          SourceOp.Borrow domain a (base v+560) out ∧ Link.AtPC text domain s k (policy+696) u a := by
+        ∃ k u, Active domain v u pc a ∧ u 12 = base v+576 ∧ u 13 = out.length ∧
+          SourceOp.Borrow domain a (base v+576) out ∧ Link.AtPC text domain s k (policy+690) u a := by
   have read := code.read layout image hit active span
   by_cases len : xs.length = 8
   · rw [if_neg (fun ne => ne len)] at read

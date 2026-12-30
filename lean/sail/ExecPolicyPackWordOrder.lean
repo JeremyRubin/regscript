@@ -18,12 +18,12 @@ variable {domain : Nat → Prop} {s : Cpu} {v w : Registers} {m : RAM}
 
 variable {f : Nat} {b : UInt8} {a : RAM}
 
-def firstByte (v : Registers) (f j : Nat) := base v+560+(if f = 1 then j else 0)
+def firstByte (v : Registers) (f j : Nat) := base v+576+(if f = 1 then j else 0)
 
 private theorem ordered.extend
     (stack : Stack domain v pc) (small : j+(xs.length+1) ≤ 8)
     (read : SourceOp.Borrow domain a (firstByte v f (j+1)) (ordered f xs))
-    (stored : readLE a 1 (base v+560+(if f = 1 then j else xs.length)) = b.toNat) :
+    (stored : readLE a 1 (base v+576+(if f = 1 then j else xs.length)) = b.toNat) :
     SourceOp.Borrow domain a (firstByte v f j) (ordered f (b::xs)) := by
   have := stack.top
   have := stack.fits 2
@@ -42,7 +42,7 @@ private theorem ordered.extend
     rintro (_|i) c found
     · cases found
       exact stored
-    rw [show base v+560+j+(i+1) = base v+560+(j+1) + i by omega]
+    rw [show base v+576+j+(i+1) = base v+576+(j+1) + i by omega]
     exact read.bytes i c found
   rw [if_neg little] at stored
   rw [if_neg little, if_neg little] at read ⊢
@@ -63,12 +63,12 @@ private theorem ordered.extend
 
 private theorem WordCode.order (code : WordCode (loadLinked text 0) policy helper)
     (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (if xs.length = 0 then policy+979 else policy+799) w m)
+    (hit : Link.AtPC text domain s fuel (if xs.length = 0 then policy+1010 else policy+793) w m)
     (cur : Emitting domain v w pc m f n j xs.length) (digits : ReleaseWords.magnitudeLE n = xs) :
     let p := firstByte v f j
     ∃ k t z, Active domain v t pc z ∧ t 13 = j+xs.length ∧
       (∀ i, i < p ∨ p+xs.length ≤ i → z i = m i) ∧
-      SourceOp.Borrow domain z p (ordered f xs) ∧ Link.AtPC text domain s k (policy+979) t z := by
+      SourceOp.Borrow domain z p (ordered f xs) ∧ Link.AtPC text domain s k (policy+1010) t z := by
   induction xs generalizing n j fuel w m with
   | nil =>
     rw [List.length_nil, if_pos rfl] at hit
@@ -108,12 +108,12 @@ private theorem WordCode.order (code : WordCode (loadLinked text 0) policy helpe
     by_cases little : f = 1 <;> simp only [firstByte, little, ↓reduceIte] at lo hi ⊢ <;> omega
 
 theorem WordCode.unsigned (code : WordCode (loadLinked text 0) policy helper)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+780) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+774) w m)
     (active : Active domain v w pc m) (value : w 11 = x.toNat) (nz : x.toNat ≠ 0) :
     let out := ordered (w 12) (ReleaseWords.magnitudeLE x.toNat)
     ∃ k t z, Active domain v t pc z ∧ t 13 = out.length ∧
-      (∀ i, i < base v+560 ∨ base v+569 ≤ i → z i = m i) ∧
-      SourceOp.Borrow domain z (base v+560) out ∧ Link.AtPC text domain s k (policy+979) t z := by
+      (∀ i, i < base v+576 ∨ base v+585 ≤ i → z i = m i) ∧
+      SourceOp.Borrow domain z (base v+576) out ∧ Link.AtPC text domain s k (policy+1010) t z := by
   have fits (k y : Nat) (small : y < 256^k) : (ReleaseWords.magnitudeLE y).length ≤ k := by
     induction k generalizing y with
     | zero =>
@@ -131,7 +131,7 @@ theorem WordCode.unsigned (code : WordCode (loadLinked text 0) policy helper)
     fun h => nz (magnitude.empty.mp (List.length_eq_zero_iff.mp h))
   obtain ⟨g, u, z, live, size, same, data, endPC⟩ :=
     code.order image (by rw [if_neg nonempty]; exact first) cur rfl
-  rw [show firstByte v (w 12) 0 = base v+560 by simp [firstByte]] at same data
+  rw [show firstByte v (w 12) 0 = base v+576 by simp [firstByte]] at same data
   rw [Nat.zero_add] at size
   exact ⟨g, u, z, live, size.trans (ordered.length _ _).symm,
     fun i away => same i (by omega), data, endPC⟩

@@ -17,23 +17,23 @@ variable {domain : Nat → Prop} {s : Cpu} {v w : Registers} {m : RAM}
   {helper : Nat}
 
 private theorem WordCode.payWord (code : WordCode (loadLinked text 0) policy helper)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+1029) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+1060) w m)
     (live : Active domain v w pc m) (state : VerifyMachine domain v m work)
     (amount : w 10 = n) (balance : w 11 = work.remaining.toNat) (small : n ≤ 32)
     (paid : n ≤ work.remaining.toNat) :
     let z := receipt v m (bodyCost work n)
-    ∃ t, Active domain v t pc z ∧ t 12 = base v+560 ∧ t 13 = w 13 ∧
-      Link.AtPC text domain s (fuel+8) (policy+696) t z := by
+    ∃ t, Active domain v t pc z ∧ t 12 = base v+576 ∧ t 13 = w 13 ∧
+      Link.AtPC text domain s (fuel+8) (policy+690) t z := by
   have := state.room
   have := state.above
   have := live.stack.top
-  let t := put (wordPaid rv w work.spent.toNat) 12 (rv.plus (w 2) 560)
+  let t := put (wordPaid rv w work.spent.toNat) 12 (rv.plus (w 2) 576)
   refine ⟨t, ?_, ?_, rfl, ?_⟩
   · apply live.keep _ (fun i _ hi => receipt_outside _ _ _ _ (by omega))
     unfold t wordPaid
     iterate 3 refine Preserved.trans ?_ (.put_reg _ _ _ rfl)
     exact .put_reg _ _ _ rfl
-  · change rv.plus (w 2) 560 = _
+  · change rv.plus (w 2) 576 = _
     rw [live.sp]
     exact Nat.mod_eq_of_lt (by omega)
   have fields (op : Alu) : wordPaid op w work.spent.toNat 10 =
@@ -51,21 +51,21 @@ private theorem WordCode.payWord (code : WordCode (loadLinked text 0) policy hel
 
 theorem WordCode.charge (code : WordCode (loadLinked text 0) policy helper)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+1027) w m) (live : Active domain v w pc m)
+    (hit : Link.AtPC text domain s fuel (policy+1058) w m) (live : Active domain v w pc m)
     (state : VerifyMachine domain v m work) (price : w 10 = VM.units (max 8 xs.length))
     (size : w 13 = xs.length)
-    (value : SourceOp.Borrow domain m (base v+560) xs) (small : xs.length ≤ 9) :
+    (value : SourceOp.Borrow domain m (base v+576) xs) (small : xs.length ≤ 9) :
     if work.remaining.toNat < VM.units (max 8 xs.length) then Answer text domain s v pc m false
     else
       let z := receipt v m (bodyCost work (VM.units (max 8 xs.length)))
-      ∃ k u, Active domain v u pc z ∧ u 12 = base v+560 ∧ u 13 = xs.length ∧
-        SourceOp.Borrow domain z (base v+560) xs ∧ Link.AtPC text domain s k (policy+696) u z := by
+      ∃ k u, Active domain v u pc z ∧ u 12 = base v+576 ∧ u 13 = xs.length ∧
+        SourceOp.Borrow domain z (base v+576) xs ∧ Link.AtPC text domain s k (policy+690) u z := by
   have := state.room
   have := state.above
   have := live.stack.top
   let u := put w 11 work.remaining.toNat
   have check : Link.AtPC text domain s (fuel+2)
-      (if work.remaining.toNat < VM.units (max 8 xs.length) then policy+854 else policy+1029) u m := by
+      (if work.remaining.toNat < VM.units (max 8 xs.length) then policy+848 else policy+1060) u m := by
     apply hit.then_segment image (by decide)
     rw [code.check, live.machine,
       show rv.plus (v 10) 20 = v 10+20 from Nat.mod_eq_of_lt (by omega)]
