@@ -1,7 +1,7 @@
 import ExecPolicyVerifyCharge
 import ExecPolicyPairFetch
 
-/-! The compact serializer reuses the output buffer at sp+560.
+/-! The compact serializer reuses the output buffer at sp+576.
   All eight source bytes are loaded before the first store. -/
 namespace RegScript.RV64.SailProof.PolicyOp.Pack
 
@@ -10,9 +10,9 @@ noncomputable section
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1200000
 
-def octets (op : Alu) (sp : Nat)
+def octets (op : Alu) (sp slot : Nat)
     (next : Nat → Nat → Nat → Nat → Nat → Nat → Nat → Nat → Nat → Trace) : Trace :=
-  .read 8 (op.plus sp 16) fun p =>
+  .read 8 (op.plus sp slot) fun p =>
   .read 1 (op.plus p 0) fun a =>
   .read 1 (op.plus p 1) fun b =>
   .read 1 (op.plus p 2) fun c =>
@@ -47,7 +47,7 @@ def marker (op : Alu) (w : Registers) :=
   put t 11 (op.xor (t 11) (2^64-1))
 
 def bounds (op : Alu) (w : Registers) :=
-  let t := put (put w 11 (op.plus (w 2) 561)) 12 (op.plus (w 2) 560)
+  let t := put (put w 11 (op.plus (w 2) 577)) 12 (op.plus (w 2) 576)
   put t 12 (op.plus (t 12) (w 13))
 
 def digit (op : Alu) (w : Registers) :=
@@ -63,49 +63,49 @@ def compactPaid (op : Alu) (w : Registers) (spent : Nat) :=
   put t 11 (op.plus (t 12) (w 11))
 
 structure Code (code : List Insn) (policy : Nat) : Prop where
-  size : ∀ w, runSegment code rv 3 (policy+245) w =
+  size : ∀ w, runSegment code rv 3 (policy+239) w =
     .read 8 (rv.plus (w 2) 24) fun len =>
       let t := put (put w 10 len) 11 8
-      if len ≠ 8 then .tail (address (policy+854)) t else .tail (address (policy+248)) t
-  word : ∀ op w, runSegment code op 23 (policy+248) w =
-    octets op (w 2) fun p a b c d e f g h =>
-      .tail (address (policy+271)) (assemble op w p a b c d e f g h)
-  threshold : ∀ w, runSegment code rv 2 (policy+271) w =
-    if 252 < w 10 then .tail (address (policy+749)) (put w 15 252)
-    else .tail (address (policy+273)) (put w 15 252)
-  tiny : ∀ w, runSegment code rv 3 (policy+273) w =
-    .write 1 (rv.plus (w 2) 560) (rv.byte (w 13)) (
-      .tail (address (policy+850)) (put w 13 1))
-  high : ∀ w, runSegment code rv 1 (policy+749) w =
-    if w 14 = 0 then .tail (address (policy+831)) w else .tail (address (policy+750)) w
-  nine : ∀ w, runSegment code rv 2 (policy+750) w =
-    .tail (address (policy+832)) (put w 13 9)
-  five : ∀ w, runSegment code rv 1 (policy+831) w =
-    .tail (address (policy+832)) (put w 13 5)
-  low : ∀ w, runSegment code rv 1 (policy+832) w =
-    if w 12 ≠ 0 then .tail (address (policy+836)) w else .tail (address (policy+833)) w
-  three : ∀ op w, runSegment code op 3 (policy+833) w =
-    .tail (address (policy+842)) (put (put w 13 (op.plus 0 3)) 11 (op.plus 0 (2^64-3)))
-  large : ∀ op w, runSegment code op 6 (policy+836) w =
-    .tail (address (policy+842)) (marker op w)
-  tag : ∀ op w, runSegment code op 4 (policy+842) w =
-    .write 1 (op.plus (w 2) 560) (op.byte (w 11)) (
-      .tail (address (policy+846)) (bounds op w))
-  emit : ∀ op w, runSegment code op 4 (policy+846) w =
+      if len ≠ 8 then .tail (address (policy+848)) t else .tail (address (policy+242)) t
+  word : ∀ op w, runSegment code op 23 (policy+242) w =
+    octets op (w 2) 16 fun p a b c d e f g h =>
+      .tail (address (policy+265)) (assemble op w p a b c d e f g h)
+  threshold : ∀ w, runSegment code rv 2 (policy+265) w =
+    if 252 < w 10 then .tail (address (policy+743)) (put w 15 252)
+    else .tail (address (policy+267)) (put w 15 252)
+  tiny : ∀ w, runSegment code rv 3 (policy+267) w =
+    .write 1 (rv.plus (w 2) 576) (rv.byte (w 13)) (
+      .tail (address (policy+844)) (put w 13 1))
+  high : ∀ w, runSegment code rv 1 (policy+743) w =
+    if w 14 = 0 then .tail (address (policy+825)) w else .tail (address (policy+744)) w
+  nine : ∀ w, runSegment code rv 2 (policy+744) w =
+    .tail (address (policy+826)) (put w 13 9)
+  five : ∀ w, runSegment code rv 1 (policy+825) w =
+    .tail (address (policy+826)) (put w 13 5)
+  low : ∀ w, runSegment code rv 1 (policy+826) w =
+    if w 12 ≠ 0 then .tail (address (policy+830)) w else .tail (address (policy+827)) w
+  three : ∀ op w, runSegment code op 3 (policy+827) w =
+    .tail (address (policy+836)) (put (put w 13 (op.plus 0 3)) 11 (op.plus 0 (2^64-3)))
+  large : ∀ op w, runSegment code op 6 (policy+830) w =
+    .tail (address (policy+836)) (marker op w)
+  tag : ∀ op w, runSegment code op 4 (policy+836) w =
+    .write 1 (op.plus (w 2) 576) (op.byte (w 11)) (
+      .tail (address (policy+840)) (bounds op w))
+  emit : ∀ op w, runSegment code op 4 (policy+840) w =
     .write 1 (op.plus (w 11) 0) (op.byte (w 10)) (
       let t := digit op w
-      if t 11 ≠ w 12 then .tail (address (policy+846)) t
-      else .tail (address (policy+850)) t)
-  price : ∀ op w, runSegment code op 4 (policy+850) w =
+      if t 11 ≠ w 12 then .tail (address (policy+840)) t
+      else .tail (address (policy+844)) t)
+  price : ∀ op w, runSegment code op 4 (policy+844) w =
     .read 4 (op.plus (w 8) 20) fun left =>
       let t := compactPrice op w left
-      if left ≥ t 11 then .tail (address (policy+863)) t else .tail (address (policy+854)) t
-  pay : ∀ op w, runSegment code op 7 (policy+863) w =
+      if left ≥ t 11 then .tail (address (policy+857)) t else .tail (address (policy+848)) t
+  pay : ∀ op w, runSegment code op 7 (policy+857) w =
     .read 4 (op.plus (w 8) 16) fun spent =>
       let t := compactPaid op w spent
       .write 4 (op.plus (w 8) 16) (op.low (t 11)) <|
       .write 4 (op.plus (w 8) 20) (op.low (t 10)) <|
-        .tail (address (policy+696)) (put t 12 (op.plus (w 2) 560))
+        .tail (address (policy+690)) (put t 12 (op.plus (w 2) 576))
 
 end
 

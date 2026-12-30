@@ -21,12 +21,13 @@ theorem octets.split (len : xs.length = 8) :
   subst t
   exact ⟨a,b,c,d,e,f,g,h,rfl⟩
 
-theorem octets.reaches {a b c d e f g h : UInt8} {exit : Link.Exit}
+theorem octets.reaches {slot : Nat} {a b c d e f g h : UInt8} {exit : Link.Exit}
     {next : Nat → Nat → Nat → Nat → Nat → Nat → Nat → Nat → Nat → Trace}
-    (active : Active domain v w pc m) (span : Pair.Span domain v m 16 p [a,b,c,d,e,f,g,h])
+    (active : Active domain v w pc m) (span : Pair.Span domain v m slot p [a,b,c,d,e,f,g,h])
+    (inside : slot+8 ≤ 640)
     (done : Link.Reaches domain
       (next p a.toNat b.toNat c.toNat d.toNat e.toNat f.toNat g.toNat h.toNat) m exit) :
-    Link.Reaches domain (octets rv (w 2) next) m exit := by
+    Link.Reaches domain (octets rv (w 2) slot next) m exit := by
   have := active.stack.top
   have := active.stack.fits 2
   have room : p+8 < 2^64 := span.value.room
@@ -35,7 +36,7 @@ theorem octets.reaches {a b c d e f g h : UInt8} {exit : Link.Exit}
       (by simp only [List.length_cons,List.length_nil]; omega)
   have offset (i : Nat) (ok : i < 8) : rv.plus p i = p + i := Nat.mod_eq_of_lt (by omega)
   unfold octets
-  rw [active.sp, show rv.plus (base v) 16 = base v+16 from Nat.mod_eq_of_lt (by omega)]
+  rw [active.sp, show rv.plus (base v) slot = base v+slot from Nat.mod_eq_of_lt (by omega)]
   refine Link.Reaches.load (fun i lo hi => active.stack.mapped i (by omega) (by omega)) span.pointer ?_
   rw [offset 0 (by decide)]
   refine Link.Reaches.load (mapped 0 (by decide)) (span.value.bytes 0 a rfl) ?_
