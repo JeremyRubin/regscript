@@ -5,7 +5,7 @@ namespace RegScript.ScheduledExamples
 
 open ReleasePool
 
--- The first spend declares one CU and runs VERIFY 1.
+-- One CU funds four ticks. Entry and VERIFY 1 each use one.
 private def first : Bytes := [0x80, 1, 0x52, 0x11]
 
 -- TIMELOCK REL_BLOCKS 2 followed by a 32-byte zero literal. The compact
@@ -33,13 +33,13 @@ private def mixed := witnesses compact
 #guard resolve ZstdTransport.decode (tx 2) mixed ==
   some [.register 9 (some 1), .other 1, .register 19 none]
 #guard Scheduled.transaction (tx 2) mixed 400 == some ⟨44,
-  [{spent := 3, remaining := 1, dispatches := 1},
+  [{spent := 2, remaining := 2, dispatches := 1},
    {spent := 11, remaining := 721, dispatches := 2}]⟩
 
 -- Sending the same leaf raw reserves another 23 CU. Execution still
 -- charges the same decoded bytes and instructions.
 #guard Scheduled.transaction (tx 2) (witnesses last) 400 == some ⟨21,
-  [{spent := 3, remaining := 1, dispatches := 1},
+  [{spent := 2, remaining := 2, dispatches := 1},
    {spent := 11, remaining := 813, dispatches := 2}]⟩
 
 -- Only input 2 meets the relative lock. Changing just its sequence
