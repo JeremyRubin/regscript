@@ -699,11 +699,13 @@ def parse_args(description, *, tests=False):
 def main():
     args = parse_args(__doc__, tests=True)
 
-    def compare_release(*args, sighash_context, **kwargs):
-        # Some demo tests compare multiple leaf versions. Only release spends
-        # participate in the C comparison, including in those mixed tests.
-        run = check.execute if sighash_context.leaf_version == register_vm.DEQUE_LEAF_VERSION else check.reference
-        return run(*args, sighash_context=sighash_context, **kwargs)
+    def compare_release(*args, sighash_context, extensions=False, tx_inputs=None, **kwargs):
+        # The base library sees extension headers as SUCCESS. Compare those
+        # spends against the extended library in extension_conformance.py.
+        if not extensions and sighash_context.leaf_version == register_vm.DEQUE_LEAF_VERSION:
+            return check.execute(*args, sighash_context=sighash_context, **kwargs)
+        return check.reference(*args, sighash_context=sighash_context, extensions=extensions,
+                               tx_inputs=tx_inputs, **kwargs)
 
     with (closing(Differential(args.library, args.openssl, args.native_curve,
                                args.prealloc, args.off_device)) as check,
