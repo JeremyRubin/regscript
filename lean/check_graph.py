@@ -73,5 +73,5 @@ if __name__ == "__main__":
     if args.build:
         subprocess.run(["lake", "build", *targets, "RegScript.TimedHashlock",
                         "RegScript.Extensions.TxGet", "RegScript.Extensions.TapPath",
-                        "RegScript.Extensions.StreamingSha"],
+                        "RegScript.Extensions.Trim", "RegScript.Extensions.StreamingSha"],
                        cwd=ROOT, check=True)

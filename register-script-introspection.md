@@ -186,6 +186,35 @@ For P2MR, `r3` now holds the proposed new root. A covenant must still
 check the output script and value. Neither fold requires a loop in the
 program or space for a second path.
 
+## TRIM
+
+`TRIM bank front back` discards the oldest `front` entries and the
+newest `back` entries of any memory bank. `TRIM bank ALL` empties it,
+including when it is already empty. Both forms cost one dispatch tick.
+
+After the unassigned header, encode one region byte (0–63) and two
+[scalar selectors](register-script.md#scalar-and-vector-operands). Reserve the
+exact selector pair `10 10` (`b0 b0`) for `ALL`. Use `ALL` in assembly
+and disassembly to make the destructive operation explicit.
+
+| Assembly | Operand bytes (hex) | Effect |
+| --- | --- | --- |
+| `TRIM m0 ALL;` or `TRIM m0 b0 b0;` | `00 10 10` | Discard every entry |
+| `TRIM m0 b2 b1;` | `00 12 11` | Discard the oldest two and newest one |
+| `TRIM m0 r0 r1;` | `00 00 01` | Keep everything if both registers hold zero words |
+| `TRIM m0 i b0;` | `00 30 10` | Keep everything on iteration zero |
+
+For every other pair, read both unsigned word sources before changing
+the bank. Two zero values leave the bank intact. This includes
+zero strings and a mix of literal and computed zeros. A compiler must
+preserve this distinction when folding constants.
+
+For live count `n`, fail if `front > n` or `back > n − front`. Keep
+the remaining entries in order. Preserve capacity and cursor ages.
+A ring implementation can advance the start by `front` modulo capacity
+and reduce the count by both amounts. When empty, set the start and
+count to zero. No payload or slot length needs clearing.
+
 ## Streaming SHA-256
 
 `SHA256STREAM` hashes a vector of segments in each call. A bridge can
@@ -327,6 +356,11 @@ subtree replacement. The model assumes the host has
 authenticated the selected path. Native copying and witness
 authentication across inputs remain integration work.
 
+[Trim.lean](lean/RegScript/Extensions/Trim.lean) proves the zero-count
+rule and retention of the middle entries. Operand tests cover literal
+and computed zeros, reads from the target bank, excessive counts,
+truncated operands and insufficient funding.
+
 [StreamingSha.lean](lean/RegScript/Extensions/StreamingSha.lean)
 proves the state size and encoding round trip, agreement across
 arbitrary splits, padding costs and agreement with the existing
@@ -339,5 +373,6 @@ assignment, scanning and native integration remain open.
 
 ```sh
 cd lean
-lake build RegScript.Extensions.TxGet RegScript.Extensions.TapPath RegScript.Extensions.StreamingSha
+lake build RegScript.Extensions.TxGet RegScript.Extensions.TapPath
+lake build RegScript.Extensions.Trim RegScript.Extensions.StreamingSha
 ```
