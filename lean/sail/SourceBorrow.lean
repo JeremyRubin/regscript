@@ -37,6 +37,16 @@ theorem Borrow.take (value : Borrow domain m p bs) (len : Nat) :
   rw [List.getElem?_take, if_pos (by omega)] at found
   exact value.bytes i b found
 
+theorem Borrow.drop (value : Borrow domain m p bs) {n : Nat} (bound : n ≤ bs.length) :
+    Borrow domain m (p+n) (bs.drop n) := by
+  have := value.room
+  refine ⟨by rw [List.length_drop]; omega,
+    fun i lo hi => value.mapped i (by omega) (by rw [List.length_drop] at hi; omega), ?_⟩
+  intro i x found
+  rw [List.getElem?_drop] at found
+  rw [Nat.add_assoc]
+  exact value.bytes _ x found
+
 theorem Borrow.tail (value : Borrow domain m p (b::bs)) :
     Borrow domain m (p+1) bs := by
   have := value.room
