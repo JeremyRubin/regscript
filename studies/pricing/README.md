@@ -3,10 +3,10 @@
 ## Current packed leaf
 
 The [work schedule](../../register-script.md#work-accounting) charges
-a program against the transaction reservation. The following studies
-measure the default native build on Apple M4. Each uses complete
-verifications, including setup. An individual row reports the time
-per charged tick for that workload.
+each input against its own allowance. Excess declared compute adds to
+effective weight. The following studies measure the default native
+build on Apple M4. Each uses complete verifications, including setup.
+An individual row reports the time per charged tick for that workload.
 
 | Workloads | Coverage |
 | ---: | --- |
@@ -31,7 +31,7 @@ The earlier flat-leaf price allowed a block’s worth of explicit
 The revised price accounts for operand width, and the explicit backend
 uses fixed-capacity arithmetic. The historical study uses the old per-input
 budget of 656 units plus four per serialized witness byte. The current
-draft reserves work across the transaction.
+draft lets each input declare an absolute allowance.
 [Current work accounting](../../register-script.md#work-accounting) ·
 [Legacy hash extension](../../register-script-legacy-hashes.md) ·
 [Replay](replay.py)
@@ -168,6 +168,8 @@ and paired operands and all modes, the largest medians were 36.9
 ns/tick at 35 bytes and 52.0 ns/tick at 520 bytes. The vector path
 reads full 16-byte groups, then uses the scalar loop for the tail.
 These figures do not bound portable builds or cold memory traffic.
+The release also includes an SSE2 path. [Compiler reports and limits
+of the current calibration](../arithmetic/reduce.md#release-verifier)
 
 ### Packed replay and additional operations
 
@@ -297,6 +299,56 @@ so entry work includes every literal. These are whole-program rates.
 ```sh
 python3 -B studies/pricing/packed.py interpreter/build/regscript_bench --traversal
 ```
+
+### Memory per active verifier
+
+The arena limits slot storage independently of the 520-byte value
+limit. A 520,000-byte arena can hold 520,000 fixed one-byte entries,
+1,000 fixed 520-byte entries, or 996 explicit variable entries of up
+to 520 bytes with two-byte lengths. A long witness consumed once in
+order does not need an equally large arena. Increasing the arena would
+benefit programs that need random access to more live data.
+[Value width and integer width](../arithmetic/README.md#which-limits-would-wider-values-change)
+
+The following sizes use Apple Clang 16 on arm64. They count storage
+requests and selected C object sizes before allocator overhead.
+
+| In-memory verifier component | Bytes |
+| --- | ---: |
+| Workspace header including lengths and cursor ages | 3,080 |
+| Fifteen registers | 7,800 |
+| Full preallocated reserve | 520,000 |
+| Additional fresh arena for a full `FILL` declaration | 520,000 |
+| `Machine` and `Deques` | 352 + 1,880 |
+| 255 routine descriptors and 255 return frames | 8,160 + 4,080 |
+| Saved registers for `RESTORE` | 7,830 |
+| Page-read schedule | 3,910 |
+
+The first three rows total 530,880 bytes. A full `FILL` arena can
+bring the live allocation requests to 1,050,880 bytes even before
+control state. With no bank preallocation the corresponding total
+is 530,880 bytes. The final four rows add 26,212 bytes in named
+objects. The actual stack also depends on compiler layout and nested
+calls. The host supplies program storage separately. A flat decoded
+program can require up to 4,000,000 bytes even when its execution
+respects the page schedule.
+[Workspace layout](../../interpreter/internal.h) ·
+[Allocation policy](../../interpreter/README.md#memory-bound)
+
+For comparison, 1,000 Tapscript items of 520 bytes hold 520,000
+bytes of payload. In an illustrative C++ representation, each
+`std::vector<unsigned char>` occupied 24 bytes with libc++ on the
+same target. Exactly 1,000 such descriptors and two vector headers
+add 24,048 bytes before spare capacity and per-item allocator overhead.
+Neither calculation gives peak node RSS. A useful comparison would
+include witness parsing, program buffers, allocator peaks and backend
+scratch at the same worker count for both implementations.
+
+`FILL` costs one tick per descriptor with no per-slot charge. The
+implementation can acquire fresh zero-backed pages without visiting
+every slot. The OS may defer work until first touch. Calibration
+should time initialization alone and initialization followed by a
+read or write on every page, including concurrent workers.
 
 ### Indexed reads across the arena
 
