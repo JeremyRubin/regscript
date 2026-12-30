@@ -77,7 +77,7 @@ jobs:
           pkg-config --cflags libcrypto libsecp256k1 > "$RUNNER_TEMP/curve-flags"
           pkg-config --cflags libcrypto > "$RUNNER_TEMP/hash-flags"
           {
-            /usr/bin/clang -std=c11 -E -P ../interpreter/{hash,hash_cells,host,memory,pages,policy,values,verify,workspace}.c
+            /usr/bin/clang -std=c11 -E -P ../interpreter/{hash,hash_cells,memory,policy,values,verify,workspace}.c
             /usr/bin/clang -std=c11 -E -P @"$RUNNER_TEMP/curve-flags" ../interpreter/native_curve.c
             /usr/bin/clang -std=c11 -E -P @"$RUNNER_TEMP/hash-flags" ../interpreter/openssl_hash.c
             /usr/bin/clang -std=c11 -E -P -I ../interpreter -D_FORTIFY_SOURCE=0 ../studies/stark/lookback/lz4.c
