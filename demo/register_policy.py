@@ -99,11 +99,31 @@ def pack_word(data: bytes, fmt: int) -> bytes:
     value = word_value(data)
     return value.to_bytes((value.bit_length() + 7) // 8, "little" if fmt == WordFormat.UNSIGNED_LE else "big")
 
-VALUE_ARITY = {
-    **dict.fromkeys(_NUMERIC, 2),
+BYTE_ARITY = {
     **dict.fromkeys(_BITWISE, 2),
     PolicyOp.INVERT: 1,
     PolicyOp.BYTEREV: 1,
+}
+
+
+def byte_op(op: PolicyOp, inputs: Sequence[bytes]) -> bytes:
+    value = inputs[0]
+    if op in _BITWISE:
+        other = inputs[1]
+        # Little-endian bit vectors align byte zero and implicitly right-pad
+        # the shorter operand. Restore the wire width even for an all-zero result.
+        bits = _BITWISE[op](int.from_bytes(value, "little"), int.from_bytes(other, "little"))
+        return bits.to_bytes(max(len(value), len(other)), "little")
+    if op == PolicyOp.INVERT:
+        return value.translate(_INVERT_BYTES)
+    if op == PolicyOp.BYTEREV:
+        return value[::-1]
+    raise ScriptFailure("invalid byte operation")
+
+
+VALUE_ARITY = {
+    **dict.fromkeys(_NUMERIC, 2),
+    **BYTE_ARITY,
     **dict.fromkeys(_HASH_CALLS, 1),
     PolicyOp.EQUAL: 2,
     PolicyOp.BOOLAND: 2,
@@ -159,16 +179,8 @@ def value_op(op: PolicyOp, inputs: Sequence[bytes], debit: Callable[[int], None]
         return encode_script_num(value == inputs[1])
 
     debit((sum(map(len, inputs)) + 7) // 8)
-    if op in _BITWISE:
-        other = inputs[1]
-        # Little-endian bit vectors align byte zero and implicitly right-pad
-        # the shorter operand. Restore the wire width even for an all-zero result.
-        bits = _BITWISE[op](int.from_bytes(value, "little"), int.from_bytes(other, "little"))
-        return bits.to_bytes(max(len(value), len(other)), "little")
-    if op == PolicyOp.INVERT:
-        return value.translate(_INVERT_BYTES)
-    if op == PolicyOp.BYTEREV:
-        return value[::-1]
+    if op in BYTE_ARITY:
+        return byte_op(op, inputs)
 
     # Script truth also recognizes a final sign bit on an otherwise zero value.
     truth = cast_to_bool(value)
