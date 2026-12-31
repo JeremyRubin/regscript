@@ -45,14 +45,13 @@ result you need.
 | Scheduled execution | [`Scheduled.active_resident`](RegScript/ScheduledActive.lean) connects the two modes on resident inputs. [`activeRun_success`](RegScript/ExecutionActive.lean) projects successful scheduled reads to ordinary execution. |
 | Physical C source model | [`Public.active_resident` and `Public.active_scheduled`](RegScript/CSource/Public/Active.lean) compare the published results with Base and the scheduled verifier under the workspace and host contracts. |
 | Whole transactions | [`Public.active_transaction`](RegScript/CSource/Public/ActivePool.lean) compares admission, path lookup and ordered verification with [`Scheduled.activeTransaction`](RegScript/ScheduledActivePool.lean). |
+| Scalar witness receipt | [Public pins](RegScript/Nano/Raw/ActivePlan.lean) specialize a program for the stream. [Packed execution](RegScript/Nano/Raw/Packed.lean) proves the same 161-bit result. |
 | Symbolic witness acceptance | [`Spend.rows_eq`](RegScript/Nano/Symbolic/Spend.lean) compares the compiled predicate with public execution for an authenticated envelope and the same input paths. |
 
 The [active physical model](RegScript/CSource/Physical/README.md)
 traverses byte ranges recursively. Its correspondence to the native C
 driver’s individual stack transitions remains open. The linked RV64
-return proofs cover the image at `ab2b8ee1`. The closed scalar
-`--nano-raw` circuit still uses the historical instruction grammar and
-4HALF decoder. See [how CI checks the active models](#replay-current-spend-fixtures).
+return proofs cover the image at `ab2b8ee1`. See [how CI checks the active models](#replay-current-spend-fixtures).
 
 The [Base interpreter](RegScript/ReleaseInterpreter.lean) creates an implicit
 1,000-cell queue when the directory declares no memory. Up to 255
@@ -88,7 +87,7 @@ Run the following checks from `lean/` to rebuild and replay the release.
 
 ```sh
 lake exe generate_c --check
-lake build RegScript.Release RegScript.Nano.Symbolic.Checks
+lake build RegScript.Release RegScript.Nano.Symbolic.Checks RegScript.Nano.Raw.ActiveChecks
 lake env lean -DwarningAsError=true CheckActive.lean
 lake env leanchecker --fresh RegScript.Release
 python3 -B -u check_source_changes.py
@@ -478,7 +477,7 @@ check that the generated C is current and replay the proofs in Lean's
 kernel.
 
 ```sh
-lake build RegScript.Release RegScript.Nano.Symbolic.Checks generate_c
+lake build RegScript.Release RegScript.Nano.Symbolic.Checks RegScript.Nano.Raw.ActiveChecks generate_c
 lake exe generate_c --check
 lake env lean -DwarningAsError=true CheckActive.lean
 lake env leanchecker --fresh RegScript.Release
@@ -914,30 +913,29 @@ adds the source model under its workspace assumption. The two
 instructions. `--nano-hash` uses Nano SHA-256. `--nano-frame` also
 uses the compiled Nano reader and commitment comparison.
 
-Pass `--nano-raw` only to study the historical scalar circuit. It uses
-the earlier instruction grammar and 4HALF decoder. A newly assigned
-opcode can look like a SUCCESS marker to that reader. The CLI accepts
-a selector-prefixed item in this mode only if it authenticates as raw.
-For each input shape, `RawSpend.program` expresses the whole verifier as one
-program over bits. Give it the original transaction, witness, and
-starting balance. It checks the program against the
-spent output, scans the code, sets up the memory regions, and runs the instructions.
-It computes hashes, signature sites, and curve results within the program
-and returns the complete 161-bit receipt. Its basic operations include
-literals, NAND, sequences, branches, bounded loops, and rejection.
-[Raw verifier](RegScript/Nano/Raw/Verifier.lean) · [Original inputs](RegScript/Nano/Raw/Spend.lean) ·
-[Bit evaluator](RegScript/Nano/Circuit/Machine.lean) · [Lowering and proofs](../studies/regscript-base.md#from-base-to-bit-registers)
+Pass `--nano-packed` to run the active witness circuit with packed values
+between instructions. It shares the admission checks, scanner and
+control compiler with `--nano-raw`, which expands the stream circuit into
+individual gates. Both accept raw and resident compact Zstd presentations.
+They take the authenticated paths supplied to Base.
 
-For this historical model, `RawSpend.verify_eq` proves that scalar
-Nano and `BaseMode.verify` return the same receipt for every transaction,
-input index, witness item list and tick budget. `RawSpend.program_eq`
-states the result on the original transaction and witness pins of the
-closed bit program. Scanner membership supplies the instruction proof
-for every reachable main and routine opcode, including PATH inside IF,
-REPEAT, CALL or BATCH. `RawSpend.cSource_eq` relates that observation to
-the earlier source model with workspace available and successful host
-finalization.
-[All-input theorems](RegScript/Nano/Program/Receipt.lean) · [Scanner membership](RegScript/Nano/Program/Membership.lean) · [PATH instruction](RegScript/Nano/Path/Atom.lean)
+The [public projection](RegScript/Nano/Raw/ActivePlan.lean) reads the
+transaction, input index, path service, item, control, optional annex
+and balance from bit frames. Those values and the stream length
+specialize one program shared by **all** stream contents of that length.
+The program can change when the public values change.
+[`staged_program_eq`](RegScript/Nano/Raw/ActivePlan.lean) proves the result
+for any initial scratch and output pins. [`program_eq` and `verify_eq`](RegScript/Nano/Raw/Active.lean)
+connect the 161 output bits to Base, including rejection, malformed
+witness lists, early markers and all five counters.
+[`Packed.verify_eq`](RegScript/Nano/Raw/Packed.lean) proves packed execution
+returns exactly the same observation as the expanded circuit.
+
+The historical [`RawSpend.program`](RegScript/Nano/Raw/Verifier.lean)
+fixes only the input shapes and includes the earlier 4HALF decoder
+and instruction grammar. Its [receipt proof](RegScript/Nano/Program/Receipt.lean)
+targets `BaseMode.verify`. The active CLI uses `BaseMode.active` as its
+reference.
 
 From `lean/`, run `python3 -B bench_modes.py --single-pass` to check
 one authenticated spend per mode on each workload. Omit `--single-pass`
@@ -950,22 +948,18 @@ before starting the timer. The suite includes both SHRINCS paths, the
 counterpart and a TXGET, LOADPATH and TAPBRANCH example.
 
 Use `--nano-hash` or `--nano-frame` to time the partial substitutions.
-For the historical scalar evaluator, select a compatible workload,
-for example `python3 -B bench_modes.py --nano-raw --spend empty-main --single-pass`.
-The benchmark reports a disagreement if the historical scanner treats
-an assigned operation as a marker. It does not skip incompatible cases.
+Use `--nano-packed` to time the active witness evaluator on signed
+programs. To expand a small circuit, run
+`python3 -B bench_modes.py --nano-raw --spend empty-main --single-pass`.
+Expanding a large signature circuit can exhaust time or memory.
 
-The scalar evaluator keeps its bits in a tree indexed by storage address.
-A copy between separate ranges can share the source frame. A write
-replaces only the addressed bits. When the ranges overlap, the evaluator
-copies the bits in the same order as the gates.
-[Frame store](RegScript/Nano/Storage/PinStore.lean) · [Scalar copies](RegScript/Nano/Storage/CheckedLoad.lean)
-
-The default [spend replay](check_spends.py) separately checks scalar
-Nano on raw controls and a signed key-hash spend, including exact
-funding, insufficient funding and a changed signature. Adding
-`--nano-raw` to the replay attempts **all** raw fixtures with this
-historical evaluator and can expose differences on active bytecode.
+The [spend replay](check_spends.py) checks packed execution on every
+signed raw and compact fixture. It also checks expanded circuits on
+small programs. The [circuit tests](RegScript/Nano/Raw/ActiveChecks.lean)
+exercise direct CHAIN, TXGET, TRIM, LOADPATH, TAPBRANCH, framed
+hashing and rejection using literal expected receipts.
+Adding `--nano-raw` to the replay requests expansion on every signed
+presentation as well.
 For more scalar tests, run `python3 -B check_raw_boundaries.py --nano-raw`
 after building the benchmark executables. The checks cover CompactSize,
 a skipped repeat before a positioned SIGHASH, literal and register
@@ -984,7 +978,7 @@ builds the C library with Make and needs `libcrypto` and `libsecp256k1`
 available through `pkg-config`.
 
 ```sh
-lake build RegScript.Release RegScript.Nano.Symbolic.Checks
+lake build RegScript.Release RegScript.Nano.Symbolic.Checks RegScript.Nano.Raw.ActiveChecks
 lake env lean -DwarningAsError=true CheckActive.lean
 ```
 
@@ -997,15 +991,16 @@ first and reuses it for the symbolic checks. [CheckActive](CheckActive.lean)
 requires `Headline.base_active` and `Spend.rows_eq` to prove the stated
 receipt and circuit properties against `ReleaseHost.execute`. It also
 checks the resident, scheduled and whole-transaction source comparisons
-and agreement with the three active Nano modes. It permits only
+and agreement with integrated Nano, both partial substitutions and
+the packed and expanded scalar evaluators. It permits only
 `propext`, `Classical.choice` and `Quot.sound` in those proofs. The
 [release kernel replay](#checking-the-release-proofs) is a separate job.
 
-**Compare every signed receipt.** The replay uses one corpus for all
-active modes, including every smaller compact Zstd presentation with
-its own physical reservation. Native C, Python and
+**Compare every signed receipt.** The replay uses one corpus for the
+resident, scheduled, integrated and packed executions, including every
+smaller compact Zstd presentation with its own physical reservation. Native C, Python and
 [public Lean](ReplaySpends.lean) require an ordinary scan for signed
-fixtures. Each active single-input CLI mode must match the verdict, marker
+fixtures. Each of these modes must match the verdict, marker
 flag, balance and all five counters. The job checks full funding, exact
 funding, one tick short and a changed program for every presentation.
 It also checks a changed key-hash signature. The replay step still runs
@@ -1022,9 +1017,9 @@ execute 265 instructions, spend 1,454 ticks and reject at 1,453 ticks
 on both raw and compact presentations.
 
 The local migration replay matched 57 raw and 15 compact spends in
-native C and public Lean. Scheduled, Base, Nano hash, Nano frame and
-integrated Nano each matched all 289 checks on these presentations.
-The separate historical scalar tests do not define the active corpus.
+native C and public Lean. Scheduled, Base, Nano hash, Nano frame,
+integrated Nano and packed Nano each matched all 289 checks on these
+presentations.
 
 For the other checks, run the following commands separately.
 

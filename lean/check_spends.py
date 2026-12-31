@@ -166,12 +166,12 @@ def compact_cases(cases):
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--nano-raw", action="store_true",
-                     help="also run every supported signed fixture through the closed raw evaluator")
+                     help="also expand the full witness circuit on every signed presentation")
     args = cli.parse_args()
     modes = [("Scheduled", []), ("Base", ["--base"]),
              ("Nano hash", ["--nano-hash"]), ("Nano frame and hash", ["--nano-frame"]),
-             ("Nano verifier", ["--nano"])]
-    raw_mode = ("Raw Nano", ["--nano-raw"])
+             ("Nano verifier", ["--nano"]), ("Packed Nano", ["--nano-packed"])]
+    raw_mode = ("Scalar Nano", ["--nano-raw"])
     subprocess.run(["lake", "build", "regscript_base", "replay_spends"], cwd=ROOT, check=True)
     # The exporters run the Python VM. Lean authenticates the witness, runs
     # the declared-bank program and compares each public receipt counter.
@@ -225,10 +225,11 @@ def main():
     lines = "".join(json.dumps(case) + "\n" for case in all_cases)
     subprocess.run([ROOT / ".lake/build/bin/replay_spends"], input=lines, text=True, cwd=ROOT, check=True)
     print(f"Public Lean matched {len(cases)} raw and {len(compact)} compact Zstd spends.")
-    # The scalar circuit has its own historical decoder and runs raw leaves only.
-    signed = cases if args.nano_raw else [case for case in cases if case["name"] == "signed-key-hash"]
-    check_base(signed, [raw_mode])
     check_base(all_cases, modes)
+    # Packed.verify_eq proves the full scalar result for the same public
+    # inputs. Expanding every gate at once can exhaust memory on signatures.
+    if args.nano_raw:
+        check_base(all_cases, [raw_mode])
 
 
 if __name__ == "__main__":

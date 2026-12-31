@@ -4174,10 +4174,17 @@ adds the physical model and its assumptions. The separate
 [`RawSpend.program_eq`](RegScript/Nano/Program/Receipt.lean) proves the
 receipt of a [Lean bit program](RegScript/Nano/Base.lean) against
 [`BaseMode.verify`](RegScript/BaseMode.lean), which uses historical 4HALF.
-The [CLI](RegScript/Resident.lean) uses compact Zstd for integrated Nano
-and restricts the closed program to raw presentations. That program
-retains the earlier grammar and can return a marker at an assigned
-instruction. The CLI reports which exit it took.
+The [CLI](RegScript/Resident.lean) uses the active reader and compact
+Zstd for all resident modes. [`RawSpend.Active.staged_program_eq`](RegScript/Nano/Raw/ActivePlan.lean)
+specializes the program using actual public input values and the
+stream length. The same body works for every stream of that length.
+The public-input specialization runs in Lean. The
+[scalar execution](RegScript/Nano/Symbolic/ReceiptBody.lean) runs the
+resulting gates and decodes all 161 receipt pins. The
+[packed execution](RegScript/Nano/Raw/Packed.lean) uses concrete values
+between instructions. Its proof relates both executions for arbitrary
+inputs. CI runs the packed evaluator over the entire signed corpus and
+checks expanded gates on [small cases](RegScript/Nano/Raw/ActiveChecks.lean).
 
 ## Compact Zstd
 

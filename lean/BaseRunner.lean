@@ -60,8 +60,7 @@ private def verify (run : Resident.Verify) (reader : ReleaseControl.FrameReader)
   let idx ← u32 j "inputIndex"
   let witness ← (← items j "witness").mapM bytes
   let result := run tx idx witness (Scheduled.singlePaths tx idx witness) (← u32 j "ticks")
-  -- Report the selected verifier's scan, even when its grammar differs
-  -- from the current public scan. A failed spend has no success reason.
+  -- A failed spend has no success reason.
   let marker ← if result.ok then do
       let some input := tx.inputs[idx.toNat]? | throw "accepted a missing input"
       let some routed := ReleaseTransport.authenticate ZstdTransport.decode input.spent witness
@@ -99,9 +98,10 @@ def main (args : List String) : IO Unit := do
     | ["--transaction"] => pure verifyTransaction
     | ["--nano-hash"] => pure (verify Resident.nanoHash Extensions.reader)
     | ["--nano"] => pure (verify Resident.nano NanoBase.ActiveScan.reader)
-    | ["--nano-raw"] => pure (verify Resident.rawOnly ReleaseControl.frame)
+    | ["--nano-packed"] => pure (verify Resident.packed Extensions.reader)
+    | ["--nano-raw"] => pure (verify Resident.scalar Extensions.reader)
     | ["--nano-frame"] => pure (verify Resident.nanoFrame NanoBase.ActiveScan.reader)
-    | _ => throw (IO.userError "usage: regscript_base [--scan|--base|--transaction|--nano|--nano-raw|--nano-hash|--nano-frame]")
+    | _ => throw (IO.userError "usage: regscript_base [--scan|--base|--transaction|--nano|--nano-packed|--nano-raw|--nano-hash|--nano-frame]")
   let stdin ← IO.getStdin
   let stdout ← IO.getStdout
   repeat

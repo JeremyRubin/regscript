@@ -48,7 +48,8 @@ def main():
               "fips", "fips-reconstructed")
     parser.add_argument("--spend", choices=spends, action="append", help="measure only the selected spend (repeatable)")
     backend = parser.add_mutually_exclusive_group()
-    backend.add_argument("--nano-raw", action="store_true", help="time the historical scalar program (use --spend for a compatible workload)")
+    backend.add_argument("--nano-packed", action="store_true", help="time the packed witness evaluator")
+    backend.add_argument("--nano-raw", action="store_true", help="time the active scalar witness circuit")
     backend.add_argument("--nano-hash", action="store_true", help="time only the Nano SHA substitution")
     backend.add_argument("--nano-frame", action="store_true",
                         help="include Nano frame dispatch, integer digits and commitment comparison")
@@ -60,6 +61,8 @@ def main():
     nano_mode = "--nano"
     if args.nano_raw:
         nano_mode = "--nano-raw"
+    elif args.nano_packed:
+        nano_mode = "--nano-packed"
     elif args.nano_hash:
         nano_mode = "--nano-hash"
     elif args.nano_frame:
@@ -84,6 +87,7 @@ def main():
     cases["hash-chain-path"] = signed_sample({}, program, stream, tx, 27)
     cases["tapbranch"] = authenticated_path()
     label = {"--nano": "Integrated Nano", "--nano-raw": "Scalar Nano",
+             "--nano-packed": "Packed Nano",
              "--nano-frame": "Partial Nano", "--nano-hash": "Nano SHA"}[nano_mode]
     print(f"| Spend | {label} (µs) | Base (µs) | Regular C (µs) | Nano/Base | Base/C | Nano/C |")
     print("| --- | ---: | ---: | ---: | ---: | ---: | ---: |")

@@ -20,13 +20,13 @@ Boolean gates. The C interpreter can call an optimized hash function.
 [![The RegScript BIP specifies the language used by Base, the Lean reference verifier, and the C interpreter. NanoBase expresses Base’s rules in bits. Lean proves both NanoBase and the C source model return the same receipt as Base.](regscript-verification-layers.svg){: .article-diagram}](regscript-verification-layers.svg)
 
 The dashed lines mark the proof connections. Lean proves that the
-integrated Nano evaluator (`--nano`) and the closed bit program behind
+integrated Nano evaluator (`--nano`) and the witness circuit behind
 `--nano-raw` return the same **receipt** as Base. The receipt records
 whether the spend passes and how much work it uses, including hash
 calls. The theorems cover the whole spend, from matching the program
 to the output commitment through running its instructions.
 [Integrated Nano proof](../lean/RegScript/Nano/Verifier.lean) ·
-[Closed bit program proof](../lean/RegScript/Nano/Program/Receipt.lean)
+[Witness circuit proof](../lean/RegScript/Nano/Raw/ActivePlan.lean)
 
 Lean also proves the same receipt equality for the source-linked C
 model under the workspace and host assumptions. Applying that result
@@ -126,21 +126,18 @@ libsecp256k1, and its `CHAIN` accelerator.
 
 The Nano column uses `--nano`. Lean runs the verifier and calls faster
 word-based evaluators for several bit circuits. The `--nano-raw` mode
-expresses the whole verifier as one bounded bit program. Its inputs are
-the transaction fields, input index, witness, and budget. It finds the
-spent output, checks the program commitment, prepares the memory regions, and
-runs the program and any routines it calls. The CLI limits `--nano-raw`
-to raw witnesses. Base and `--nano` also accept resident compact Zstd
-through the same C decoder. A register
-write records only the bits it updates. Lean checks that these evaluators
-follow the bit-level rules.
-[Integrated verifier](../lean/RegScript/Nano/Verifier.lean) · [Closed bit-register program](../lean/RegScript/Nano/Raw/Verifier.lean)
+takes the public input values and stream length and constructs a
+bit program for every possible stream of that length. Its 161 output
+bits give the verification receipt. The `--nano-packed` mode reuses
+the control compiler and materializes register and bank values between
+instructions. Lean proves the two evaluations agree. Both accept raw
+and compact Zstd inputs.
+[Integrated verifier](../lean/RegScript/Nano/Verifier.lean) · [Witness circuit](../lean/RegScript/Nano/Raw/ActivePlan.lean) · [Packed evaluation](../lean/RegScript/Nano/Raw/Packed.lean)
 
-The scalar evaluator has its own timings. Even a one-byte `READ` must
-pass the scan, check the budget, write a register, and check for leftover
-witness bytes. The current signed key-hash spend executes eight instructions,
-computes a transaction digest, and verifies a Schnorr signature. It uses
-246 ticks and leaves 1,126. It records one hash call and one SHA-256 block.
+### Historical scalar measurements
+
+The timings below describe the earlier shape-only circuit, grammar
+and fixtures. They do not measure the active witness circuit.
 
 Using the newer storage layout, `--nano-raw` verified the full FIPS 205
 spend in **12.592 seconds** on arm64 macOS with Lean 4.33.1. The same
@@ -182,15 +179,14 @@ separate replay at `1400f1a1` took 1,881.708 seconds including startup.
 
 All four verifiers reject the `CALL` and `BATCH` example when the second
 witness byte changes. Run these commands from `lean/` to time the hash,
-routine, and signature examples. The current SHRINCS and FIPS programs
-use integrated Nano. The historical scalar circuit cannot decode their
-direct `CHAIN` operands.
+routine, and signature examples. Use packed execution for the current SHRINCS
+and FIPS programs. Expanding all their gates at once can exhaust memory.
 
 ```sh
 python3 -B bench_modes.py --nano-raw --spend hash-chain-path --samples 3
 python3 -B bench_modes.py --nano-raw --spend call-batch-bank --samples 3
-python3 -B bench_modes.py --spend shrincs-stateful --samples 1
-python3 -B bench_modes.py --spend fips --single-pass
+python3 -B bench_modes.py --nano-packed --spend shrincs-stateful --samples 1
+python3 -B bench_modes.py --nano-packed --spend fips --single-pass
 ```
 
 The last command times one verification in each mode and checks all seven

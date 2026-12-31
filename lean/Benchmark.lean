@@ -34,7 +34,7 @@ private structure Case where
   spend : Option TxCase
   expected : Option UInt32
 
-private def readCase (transaction scalar : Bool) : IO Case := do
+private def readCase (transaction : Bool) : IO Case := do
   let input ← IO.getStdin
   let line := fun (name : String) => do
     let s ← input.getLine
@@ -64,8 +64,6 @@ private def readCase (transaction scalar : Bool) : IO Case := do
       let marker := some (outcome == "success")
       unless ReleaseHost.scan program == marker do
         throw (IO.userError "public structural SUCCESS differs from the fixture")
-      if scalar && ReleaseHost.scanUsing ReleaseControl.frame program != marker then
-        throw (IO.userError "scalar structural SUCCESS differs from the fixture")
       pure (some remaining)
     | "reject" => do
       unless remaining == 0 do throw (IO.userError "expected zero remaining work for rejection")
@@ -174,13 +172,14 @@ def main (args : List String) : IO Unit := do
     | [count, "--transaction"] => pure (count, true, Resident.base)
     | [count, "--transaction", "--nano-hash"] => pure (count, true, Resident.nanoHash)
     | [count, "--transaction", "--nano"] => pure (count, true, Resident.nano)
-    | [count, "--transaction", "--nano-raw"] => pure (count, true, Resident.rawOnly)
+    | [count, "--transaction", "--nano-packed"] => pure (count, true, Resident.packed)
+    | [count, "--transaction", "--nano-raw"] => pure (count, true, Resident.scalar)
     | [count, "--transaction", "--nano-frame"] => pure (count, true, Resident.nanoFrame)
-    | _ => throw (IO.userError "usage: regscript_bench ITERATIONS [--transaction [--nano|--nano-raw|--nano-hash|--nano-frame]] [--single-pass]")
+    | _ => throw (IO.userError "usage: regscript_bench ITERATIONS [--transaction [--nano|--nano-packed|--nano-raw|--nano-hash|--nano-frame]] [--single-pass]")
   let some n := count.toNat? | throw (IO.userError "expected a positive iteration count")
   if n == 0 || n ≥ UInt32.size then throw (IO.userError "iteration count must fit a positive uint32")
   if single && n != 1 then throw (IO.userError "single pass requires one iteration")
-  let input ← IO.mkRef (← readCase transaction (options.contains "--nano-raw"))
+  let input ← IO.mkRef (← readCase transaction)
   unless single do runOnce verify input
   let start ← IO.monoNanosNow
   for _ in [:n] do runOnce verify input
