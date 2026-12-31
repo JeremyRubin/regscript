@@ -22,9 +22,12 @@ enum { MAX_INPUT = 4100000 };
  * byte. Index once per replay so TXGET in a loop never scans a prefix. */
 static uint32_t output_offsets[MAX_INPUT / 9], output_count;
 
-static bool index_outputs(const Tx *tx)
+/* Both hosts supply a contiguous output list. Split off the first
+ * output for SIGHASH_SINGLE while indexing the complete list. */
+static bool index_outputs(Tx *tx)
 {
     RsSpan first = tx->fields[FIRST_OUTPUT];
+    if (first.len > MAX_INPUT || tx->fields[OTHER_OUTPUTS].len > MAX_INPUT - first.len) return false;
     Reader r = {.bytes = {first.data, first.len + tx->fields[OTHER_OUTPUTS].len}};
     output_count = 0;
     while (r.pos < r.bytes.len) {
@@ -33,7 +36,10 @@ static bool index_outputs(const Tx *tx)
         if (!rs_take(&r, 8, NULL) || !rs_compact(&r, &size) || size > r.bytes.len - r.pos)
             return false;
         r.pos += (size_t)size;
-        if (!output_count && r.pos != first.len) return false;
+        if (!output_count) {
+            tx->fields[FIRST_OUTPUT].len = r.pos;
+            tx->fields[OTHER_OUTPUTS] = (RsSpan){first.data + r.pos, r.bytes.len - r.pos};
+        }
         output_offsets[output_count++] = (uint32_t)start;
     }
     return output_count > 0;
@@ -55,7 +61,7 @@ static RsStatus transaction_field(void *user, unsigned field, uint64_t index, Rs
         return RS_VALID;
     }
     if (index) return RS_INVALID;
-    /* WebAssembly stores the uint32_t fields in wire order. */
+    /* Both hosts use a little-endian ABI. */
     switch (field) {
     case RS_TX_VERSION: *value = (RsSpan){(const uint8_t *)&tx->version, 4}; break;
     case RS_TX_LOCKTIME: *value = (RsSpan){(const uint8_t *)&tx->lock_time, 4}; break;

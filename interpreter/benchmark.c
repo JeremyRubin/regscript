@@ -9,7 +9,6 @@
 
 #include <errno.h>
 #include <inttypes.h>
-#include "internal.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -94,6 +93,13 @@ static bool fixed_sighash(void *user, uint8_t flag, uint32_t site, uint8_t out[3
     return true;
 }
 
+static bool transaction(void *user, unsigned field, uint64_t index, RsSpan *value)
+{
+    RsStatus status = transaction_field(user, field, index, value);
+    if (status == RS_HOST_ERROR) fail("invalid transaction field");
+    return status == RS_VALID;
+}
+
 static void verify(RsWorkspace *workspace, const RsVerifier *verifier, const Fixture *fixture)
 {
     RsResult result;
@@ -172,7 +178,8 @@ int main(int argc, char **argv)
         for (size_t i = 0; i < 4; ++i) fixture.tx.fields[i] = fixture.witness[i];
         for (size_t i = OUTPOINT; i <= FIRST_OUTPUT; ++i) fixture.tx.fields[i] = read_bytes();
         if (fixture.tx.fields[OUTPOINT].len != 36 || fixture.tx.fields[AMOUNT].len != 8 ||
-            fixture.tx.fields[SPENT_SCRIPT].len != 34) fail("invalid transaction fixture");
+            fixture.tx.fields[SPENT_SCRIPT].len != 34 || !index_outputs(&fixture.tx))
+            fail("invalid transaction fixture");
         fixture.ticks = read_number();
         fixture.expected.spent = read_number();
         fixture.expected.dispatches = read_number();
@@ -181,6 +188,7 @@ int main(int argc, char **argv)
         verifier.user = &fixture.tx;
         verifier.authenticate = authenticate;
         verifier.sighash = sighash;
+        verifier.transaction = transaction;
     }
     if (fgetc(stdin) != EOF || ferror(stdin)) fail("unexpected input after fixture");
 
