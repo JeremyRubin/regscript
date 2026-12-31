@@ -17,10 +17,12 @@ private theorem markerReceipt (input : PooledEntry.Input) (t : UInt32) (host : R
     let heads := EntryProgram.heads input
     PooledEntry.pooled input t (ReleaseInterpreter.bodyServices ReleaseInterpreter.run host (fun _ _ _ => true) true) =
       publish (EntryProgram.expected s heads.1 heads.2 input.decoded.length t.toNat 0) := by
-  obtain ⟨main,dir,scanned⟩ := FlatMarker.sound input.decoded hdr tail header fast
+  obtain ⟨main,dir,scanned,_⟩ := FlatMarker.sound input.decoded hdr tail header fast
   have body (balance : Nat) : ReleaseInterpreter.run host input.decoded input.stream balance =
-      some ({stream := input.stream, remaining := balance} : ReleaseMachine.State) := by
-    simp [ReleaseInterpreter.run,ReleaseInterpreter.runWithEffects,dir,scanned,guard,ReleaseControl.definitionsUsing,ReleaseControl.scanDefinitions]
+      some ({banks := ReleaseInterpreter.initialBanks [], stream := input.stream, remaining := balance} : ReleaseMachine.State) := by
+    simp [ReleaseInterpreter.run,ReleaseInterpreter.runUsing,ReleaseInterpreter.runWithEffects,dir,
+      scanned,guard,ReleaseControl.definitionsUsing,ReleaseControl.scanDefinitions,
+      ReleaseDirectory.Directory.cursorBanks]
   dsimp only
   rw [publish, EntryProgram.expected_entry]
   unfold PooledEntry.pooled PooledEntry.verifyInput
