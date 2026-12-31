@@ -10,16 +10,6 @@ noncomputable section
 
 open Link
 
-/-- A zero result for equal ranges, or an exact witness to the first
-mismatch. The subtraction fits both the RV64 register and the signed C int. -/
-def Compared (m : RAM) (p q n result : Nat) : Prop :=
-  (result = 0 ∧ ∀ i < n, readLE m 1 (p + i) = readLE m 1 (q + i)) ∨
-    ∃ i < n, (∀ j < i, readLE m 1 (p + j) = readLE m 1 (q + j)) ∧
-      readLE m 1 (p + i) ≠ readLE m 1 (q + i) ∧
-      result = sub (readLE m 1 (p + i)) (readLE m 1 (q + i)) ∧
-      (BitVec.ofNat 32 result).toInt =
-        (readLE m 1 (p + i) : Int) - (readLE m 1 (q + i) : Int)
-
 variable {m : RAM} {p q n x y : Nat} {v w : Registers}
 
 private theorem prepend (eq : readLE m 1 p = readLE m 1 q)
@@ -49,11 +39,12 @@ private theorem checked_sub (hx : x < 256) (hy : y < 256) (ne : x ≠ y) :
 
 theorem Compared.result (h : Compared m (w 10) (w 11) (w 12) (v 10)) :
     CompareResult m w v := by
+  have detail := h
   rcases h with ⟨zero, all⟩ | ⟨i, bound, _, ne, value, _⟩
-  · exact ⟨by rw [zero]; rfl, iff_of_true (by rw [zero]; rfl) all⟩
+  · exact ⟨by rw [zero]; rfl, iff_of_true (by rw [zero]; rfl) all, detail⟩
   · have result := checked_sub (read_fits _ 1 _) (read_fits _ 1 _) ne
     rw [← value] at result
-    exact ⟨result.1, iff_of_false result.2 (fun h => ne (h i bound))⟩
+    exact ⟨result.1, iff_of_false result.2 (fun h => ne (h i bound)), detail⟩
 
 variable {domain : Nat → Prop} {pc : Nat}
 
