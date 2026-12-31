@@ -864,10 +864,11 @@ replaces only the addressed bits. When the ranges overlap, the evaluator
 copies the bits in the same order as the gates.
 [Frame store](RegScript/Nano/Storage/PinStore.lean) · [Scalar copies](RegScript/Nano/Storage/CheckedLoad.lean)
 
-The 167-byte verifier uses the active CHAIN witness and indexed-digit
-operands. `ReplaySpends.lean` checks its signed receipts through
+The 167-byte FIPS verifier and both SHRINCS paths use the active
+CHAIN witness and indexed-digit operands. `ReplaySpends.lean` checks
+their signed receipts through
 `ReleaseHost.execute`, including exact funding, one tick short and
-changes to the signature and transaction. It derives the public key
+changes to the signature and transaction. For FIPS it derives the public key
 from the authenticated program and verifies the stream independently
 with `SLH128s.verify`. The earlier Base and Nano models compare the
 embedded and reconstructed fixed-slot examples instead.
@@ -912,7 +913,7 @@ checks the program commitment for each spend. It computes the BIP 341
 digest and the budget for the serialized witness, then compares ticks
 left, instructions executed, hash calls, and SHA compression blocks with
 the expected results. The counter example checks commitments to two
-outputs. In the signed key-hash and SLH-DSA examples, changing the locktime
+outputs. In the signed key-hash, SLH-DSA and SHRINCS examples, changing the locktime
 makes the original signature fail. [Authenticated execution](RegScript/ReleaseSpend.lean) ·
 [Spend replay](ReplaySpends.lean)
 

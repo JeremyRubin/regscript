@@ -75,7 +75,8 @@ private def check (r : Receipt) : IO Unit := do
     let some edited := message {tx with lockTime := tx.lockTime + 1}
       | throw (fail "missing edited transaction digest")
     unless edited != msg do throw (fail "changing locktime preserved the digest")
-    if ["fips", "fips-funded", "hybrid-fips", "fips-abs-height", "fips-abs-time"].contains r.name then
+    let pureSLH := ["fips", "fips-funded", "hybrid-fips", "fips-abs-height", "fips-abs-time"].contains r.name
+    if pureSLH then
       -- The default directory and optional timelock precede the two
       -- 16-byte CONST instructions for PK.seed and PK.root.
       let timelockBytes := if r.name == "fips-abs-height" then 2 else if r.name == "fips-abs-time" then 8 else 0
@@ -85,14 +86,17 @@ private def check (r : Receipt) : IO Unit := do
       unless envelope.program.head? == some 0 && body.length == 166 && body.take 36 == header &&
           SLH128s.verify key msg envelope.stream && !(SLH128s.verify key edited envelope.stream) do
         throw (fail "Pure SHA2-128s signature or embedded key differs")
+    -- These templates read WOTS states straight from the witness. Check
+    -- both funding boundaries here, since Base predates these operands.
+    if pureSLH || ["shrincs-stateful", "shrincs-stateless"].contains r.name then
       let run := fun e ticks => ReleaseHost.execute tx 0 e (fun _ => some path) ticks
       unless ((run envelope r.spent).map (·.remaining)) == some 0 &&
           (run envelope (r.spent - 1)).isNone do
-        throw (fail "incorrect SHA2-128s budget boundary")
+        throw (fail "incorrect signature budget boundary")
       let sig := envelope.stream
       let damaged := sig.set 0 (sig[0]! ^^^ 1)
       if (run {envelope with stream := damaged} (4*cu)).isSome then
-        throw (fail "accepted a changed SHA2-128s randomizer")
+        throw (fail "accepted a changed signature randomizer")
       if (ReleaseHost.execute {tx with lockTime := tx.lockTime + 1} 0 envelope
           (fun _ => some path) (4*cu)).isSome then
         throw (fail "accepted a changed transaction")

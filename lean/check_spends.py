@@ -149,7 +149,8 @@ def main():
              chain(wct_samples(), policy_samples(), signature_samples(),
                    lightning_samples(), introspection_samples())]
     # ReplaySpends selects signature mutation checks by fixture name.
-    direct_chain = {"fips", "fips-funded", "hybrid-fips", "fips-abs-height", "fips-abs-time"}
+    direct_chain = {"fips", "fips-funded", "hybrid-fips", "fips-abs-height", "fips-abs-time",
+                    "shrincs-stateful", "shrincs-stateless"}
     required = direct_chain | {"signed-key-hash", "signed-key-hash-depth-zero"}
     missing = required - {case["name"] for case in cases}
     if missing:

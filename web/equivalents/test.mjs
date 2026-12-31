@@ -7,6 +7,7 @@ import {witnessPlacements} from "../witness-sizes.mjs";
 const directory = join(process.argv[2], "equivalents");
 const loops = [
   ["fips", [14, 7, 35, 9]],
+  ["shrincs-stateful", [32]],
   ["shrincs-stateless", [10, 5]],
   ["ring", [44]],
   ["yukon-graph", [12]],
@@ -106,9 +107,9 @@ assert.ok(home.includes(`${fips[0].script} B`));
 assert.ok(home.includes(`${grouped(fips[0].witness)}-byte witness`));
 assert.ok(guide.includes(`${fips[0].script}-byte program`));
 assert.ok(proof.includes(`${fips[0].script}-byte verifier`));
-for (const id of ["hybrid-wots", "hybrid-fips"]) {
+for (const id of ["hybrid-wots", "hybrid-fips", "shrincs-stateful", "shrincs-stateless"]) {
   const [reg] = catalog.find(entry => entry.id === id).sizes;
-  assert.ok(home.includes(`${grouped(reg.witness)} B witness`), id);
+  if (id.startsWith("hybrid-")) assert.ok(home.includes(`${grouped(reg.witness)} B witness`), id);
   assert.ok(guide.includes(`${grouped(reg.witness)}-byte`), id);
 }
 for (const [id, label] of [["fips", "SLH-DSA-SHA2-128s"], ["wots-04", "Winternitz 0x04"], ["wots-08", "Winternitz 0x08"]]) {
@@ -126,6 +127,8 @@ for (const [id, raw, tagged, witness, taggedWitness] of [
   ["fips", 167, undefined, 8062, undefined],
   ["fips-embedded", 273, 224, 8170, 8119],
   ["fips-reconstructed", 211, undefined, 8106, undefined],
+  ["shrincs-stateful", 186, undefined, 884, undefined],
+  ["shrincs-stateless", 192, undefined, 6007, undefined],
 ]) {
   const [reg] = catalog.find(entry => entry.id === id).sizes;
   assert.deepEqual([reg.script, reg.taggedProgram, reg.witness, reg.taggedWitness],

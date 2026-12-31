@@ -174,24 +174,29 @@ class Verifier:
         return self.b.witness(n, name)
 
     def chain_batch(self, count, code):
-        if [op for op, *_ in code] != ["SLICE", "READ", "CHAIN"]:
+        if not code or code[-1][0] != "CHAIN":
             return False
-        (_, take, _, _), (_, read, _, _), (_, run, _, _) = code
-        digit, mode, source, *window = take
-        node, node_size = read
-        dst, opening, start, end, widths, *prefix = run
-        if (mode != "bytes[i]" or window != ["0", "1", "1"] or [dst, opening, start] != ["push(m0)", node, digit]
-                or len({source, node, digit}) != 3 or prefix[-1:] != ["i"]
-                or {node, digit, "i"}.intersection(prefix[:-1])):
+        dst, opening, start, end, widths, *prefix = code[-1][1]
+        if dst != "push(m0)" or prefix[-1:] != ["i"] or "i" in prefix[:-1]:
             return False
         counter, size = map(int, widths.split(":"))
-        if int(node_size) != size:
+        if len(code) == 1 and opening == "witness" and start.endswith("[i]"):
+            source = start[:-3]
+        elif [op for op, *_ in code] == ["SLICE", "READ", "CHAIN"]:
+            digit, mode, source, *window = code[0][1]
+            node, node_size = code[1][1]
+            if (mode != "bytes[i]" or window != ["0", "1", "1"] or [opening, start] != [node, digit]
+                    or len({source, node, digit}) != 3 or {node, digit}.intersection(prefix[:-1])
+                    or int(node_size) != size):
+                return False
+        else:
             return False
         digits = self.get(source)
         prefix = sha_prefix(self.b, self.vector(prefix[:-1]))
         openings = self.read(count * size, "chain_openings")
-        self.reg[digit] = ByteSlice(digits, count - 1, 1)
-        self.reg[node] = ByteSlice(openings, (count - 1) * size, size)
+        if len(code) == 3:
+            self.reg[digit] = ByteSlice(digits, count - 1, 1)
+            self.reg[node] = ByteSlice(openings, (count - 1) * size, size)
         digits = slice_bits(self.b, digits, 0, 8 * count, count)
         self.stack.append(ChainBatch(prefix, digits, openings, count, int(end), counter, size))
         return True
@@ -466,6 +471,10 @@ class Verifier:
                     v = ring_address(b, val)
             elif op == "SIZE":
                 v = LittleEndian(uint(g(a[0]).width, 8))
+            elif op == "COUNT" and a == ["m0"]:
+                count = sum(item.count if isinstance(item, (ChainBatch, PackedCells)) else 1
+                            for item in self.stack)
+                v = LittleEndian(uint(count, 8))
             elif op == "NOT":
                 v = negate(b, self.flag(g(a[0])))
             elif op == "XOR":
@@ -476,14 +485,18 @@ class Verifier:
                 x, y = map(g, a)
                 assert x.data is not None and y.data is not None and x.width == y.width == 1
                 v = uint(x.data[0] | y.data[0], 1)
+            elif op == "AND":
+                # SHRINCS masks a one-byte leaf index with LE64(1).
+                index = g(a[0])
+                assert index.width == 1 and self.number(a[1]) == uint(1, 8)
+                v = LittleEndian(slice_bits(b, index, 7, 1, 8))
             elif op == "BWRITE":
                 # A one-bit age replaces one of the two children.
                 age, src = a
-                prev, params = code[instruction - 2][:2]
-                assert code[instruction - 1][:2] == ("BYTEREV", [age, age])
+                prev, params = code[instruction - 1][:2]
+                assert prev == "AND" and params[0] == age
                 assert dst == "m0" and len(self.stack) == 2
-                assert prev == "SLICE" and params[:2] == [age, "bits"] and params[4:] == ["1", "8"]
-                flag, sibling = self.flag(g(age)), g(src)
+                flag, sibling = self.flag(self.number(age)), g(src)
                 older, newer = self.stack
                 self.stack = [Phi(flag, sibling, older), Phi(flag, newer, sibling)]
                 continue

@@ -48,8 +48,8 @@ GROUPS = [
             ("hybrid-fips", "Two-path wallet · SLH-DSA recovery", "Spend the same output with the wallet’s reusable recovery key."),
         ]),
         ("shrincs-signatures", [
-            ("shrincs-stateful", "SHRINCS · BXMSS-8", "Spend with one of the key’s 256 one-time signing positions."),
-            ("shrincs-stateless", "SHRINCS · stateless fallback", "Spend the same output with a signature that needs no record of prior signing positions."),
+            ("shrincs-stateful", "SHRINCS · BXMSS-8", "Use the bitcoin0 signing context and one of the key’s 256 one-time positions."),
+            ("shrincs-stateless", "SHRINCS · stateless fallback", "Use the same bitcoin0 context and key without tracking prior signing positions."),
         ]),
     ]),
     ("Code trees and layered rings", [
