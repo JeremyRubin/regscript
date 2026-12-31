@@ -1,6 +1,5 @@
 import RegScript.CSource.Policy.Unsigned
 import RegScript.ReleaseWords
-import Std.Tactic.BVDecide
 
 /-! Interpret the two loops in policy.c on a backed immutable input span
 and exclusive writable output span. Widths are at most eight in the
@@ -81,7 +80,12 @@ private theorem readOctets (a b c d e f g h : UInt8) :
   simp only [List.reverse_cons, List.reverse_nil, List.cons_append,
     List.nil_append, List.foldl_cons, List.foldl_nil, ↓reduceIte,
     show (8 : Nat).toUInt64 = 8 from rfl]
-  bv_decide
+  simp only [UInt64.shiftLeft_zero, UInt64.zero_shiftLeft, UInt64.zero_or, UInt64.shiftLeft_or]
+  simp (disch := decide) only [← UInt64.shiftLeft_add, UInt64.reduceAdd]
+  have mirror (p q r s t u v w : UInt64) :
+      p ||| q ||| r ||| s ||| t ||| u ||| v ||| w =
+      w ||| v ||| u ||| t ||| s ||| r ||| q ||| p := by ac_rfl
+  exact mirror _ _ _ _ _ _ _ _
 
 theorem readFixed_eq (bs : Bytes) (width : bs.length = 8) :
     readFixed bs 8 8 = some (unsigned bs.reverse).toUInt64 := by
