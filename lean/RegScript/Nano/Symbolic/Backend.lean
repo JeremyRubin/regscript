@@ -17,7 +17,7 @@ def backend (ops : Ordinary) : Program.Backend State where
 
 theorem services_eq (env : BVExpr.Assignment) (host : Host) :
     Calls.Correct env (Represents env host.context) services (ReleaseInterpreter.effects host) := by
-  refine ⟨fun k _ _ h => debit_eq k h, fun _ _ h => {h with},
+  refine ⟨fun k _ _ h => debit_eq k h, fun _ _ h => dispatch_eq h,
     fun sel n _ _ h => move_eq sel n h, ?_, fun dst v _ _ h => write_eq dst v h,
     fun mask _ _ _ _ h r => restore_eq mask h r⟩
   intro id age s t h

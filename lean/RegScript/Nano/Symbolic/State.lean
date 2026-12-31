@@ -15,13 +15,17 @@ structure State where
   ages : List Nat
   stream : Value
   remaining : Ticks
+  dispatched : BVExpr 32 := .const 0
+  hashCalls : BVExpr 32 := .const 0
+  hashBlocks : BVExpr 32 := .const 0
   curve : VM.Domain := .named 1
 
 def Bank.read (env : BVExpr.Assignment) (b : Bank) : ReleaseMachine.Bank :=
   ⟨b.shape,b.values.map (readValue env)⟩
 
-/-- The digest cache is an optimization. Only hits for the current site
-must match the host. Dispatch and hash statistics do not affect acceptance. -/
+/-- Only digest cache hits for the current site matter. Statistics are
+observed at the width of the public receipt. The remaining balance stays
+exact since subsequent debits use it for admission. -/
 structure RepresentsCode (env : BVExpr.Assignment) (ctx : VM.Context) (args : Bytes)
     (s : State) (t : ReleaseMachine.State) : Prop where
   registers : ∀ r, readValue env (s.registers r) = t.registers r
@@ -32,6 +36,9 @@ structure RepresentsCode (env : BVExpr.Assignment) (ctx : VM.Context) (args : By
   curve : s.curve = t.curve
   cache : t.cache.view.Agrees ctx
   code : t.code = args
+  dispatched : s.dispatched.eval env = BitVec.ofNat 32 t.dispatched
+  hashCalls : s.hashCalls.eval env = BitVec.ofNat 32 t.hashCalls
+  hashBlocks : s.hashBlocks.eval env = BitVec.ofNat 32 t.hashBlocks
 
 abbrev Represents (env : BVExpr.Assignment) (ctx : VM.Context) := RepresentsCode env ctx []
 
@@ -49,7 +56,8 @@ theorem literal_eq (env : BVExpr.Assignment) (xs : Bytes) :
 theorem start_eq (w : Vector UInt8 n) (ctx : VM.Context) (d : ReleaseControl.Directory)
     (ticks : Nat) :
     Represents (assignment w) ctx (start d n ticks) (Program.initial d w.toList ticks) := by
-  refine ⟨fun _ => rfl,?_,rfl,bytes_eq w,rfl,rfl,Native.DigestCache.empty_agrees _ _ _,rfl⟩
+  refine ⟨fun _ => rfl,?_,rfl,bytes_eq w,rfl,rfl,Native.DigestCache.empty_agrees _ _ _,rfl,
+    rfl,rfl,rfl⟩
   simp only [start,Program.initial,List.map_map,Function.comp_def,Bank.read,literal_eq]
   simp
 
@@ -84,6 +92,19 @@ theorem debit_eq {args : Bytes} (k : Nat) (h : RepresentsCode env ctx args s t) 
     cases he : (s.remaining.charge k).eval env with
     | none => exact .none
     | some x => rw [he] at ok; contradiction
+
+def bump (x : BVExpr 32) (n : Nat) : BVExpr 32 :=
+  .bin x .add (.const (BitVec.ofNat 32 n))
+
+theorem bump_eq {x : BVExpr 32} {k : Nat} (n : Nat) (h : x.eval env = BitVec.ofNat 32 k) :
+    (bump x n).eval env = BitVec.ofNat 32 (k+n) := by
+  simp only [bump, BVExpr.eval_bin, BVBinOp.eval_add, BVExpr.eval_const, h, BitVec.ofNat_add]
+
+def dispatch (s : State) : State := {s with dispatched := bump s.dispatched 1}
+
+theorem dispatch_eq (h : Represents env ctx s t) :
+    Represents env ctx (dispatch s) {t with dispatched := t.dispatched + 1} :=
+  {h with dispatched := bump_eq 1 h.dispatched}
 
 def restore (mask : Nat) (saved result : State) : State :=
   {result with registers := fun r =>

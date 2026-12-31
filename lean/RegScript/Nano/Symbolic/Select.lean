@@ -106,7 +106,10 @@ private def merge (p : BVExpr 1) (a b : State) : State :=
   {a with registers := fun r => regs[r.val]
           banks := a.banks.zipWith (mergeBank p) b.banks
           stream := if a.stream = b.stream then a.stream else value p a.stream b.stream
-          remaining := Ticks.select p a.remaining b.remaining}
+          remaining := Ticks.select p a.remaining b.remaining
+          dispatched := HeaderFacts.select p a.dispatched b.dispatched
+          hashCalls := HeaderFacts.select p a.hashCalls b.hashCalls
+          hashBlocks := HeaderFacts.select p a.hashBlocks b.hashBlocks}
 
 private theorem merge_eq (env : BVExpr.Assignment) (ctx : VM.Context)
     (p : BVExpr 1) (a b : State) (t : ReleaseMachine.State) (same : compatible a b)
@@ -121,7 +124,7 @@ private theorem merge_eq (env : BVExpr.Assignment) (ctx : VM.Context)
     split
     · rename_i eq; simp [eq]
     · exact value_eq env p _ _ stream
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, h.cache, h.code⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, h.cache, h.code, ?_, ?_, ?_⟩
   · intro r
     simp only [merge, Vector.getElem_ofFn, Fin.eta, value_eq env p _ _ (lengths r)]
     split at h <;> rename_i arm <;> simp only [arm, ↓reduceIte] <;> exact h.registers r
@@ -139,6 +142,12 @@ private theorem merge_eq (env : BVExpr.Assignment) (ctx : VM.Context)
     split at h
     · exact h.curve
     · exact curve.trans h.curve
+  · simp only [merge, HeaderFacts.select_eq]
+    split at h <;> rename_i arm <;> simp only [arm, ↓reduceIte] <;> exact h.dispatched
+  · simp only [merge, HeaderFacts.select_eq]
+    split at h <;> rename_i arm <;> simp only [arm, ↓reduceIte] <;> exact h.hashCalls
+  · simp only [merge, HeaderFacts.select_eq]
+    split at h <;> rename_i arm <;> simp only [arm, ↓reduceIte] <;> exact h.hashBlocks
 
 -- Only credit an immediate vector hash when its direct register inputs
 -- differ and both preimages already contain symbolic bytes. Selecting

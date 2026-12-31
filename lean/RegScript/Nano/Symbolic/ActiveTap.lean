@@ -57,6 +57,7 @@ def tapBranch (dst : Register) (node : Value) (id : Nat) (x : BVExpr 64) : Handl
     ensure (fixed32 b ∧ node.length = 32 ∧ n ≤ 128 ∧ n ≤ b.values.length) <|
     charge (Compute.path 128 n 0) <|
     ensure ((b.values.take n).all fun h => h.length == 32) <|
+    counted n (Compute.blocks 128 * n) <|
     replaceBank id {b with values := b.values.drop n} <|
     lastStep (write dst.val (roots[n]?.getD []))
 

@@ -98,7 +98,7 @@ private def streamResult (f : StreamingSha.Fields) (dst : Nat) (s : Midstate.Sta
   let n := parts.flatten.length
   let work := StreamingSha.blocks f.mode (s.pending.length + n)
   let out := Midstate.result f.mode s parts
-  let body := charge (VM.units parts.length + work) <| lastStep <| write dst <|
+  let body := charge (VM.units parts.length + work) <| counted 1 work <| lastStep <| write dst <|
     match f.mode with
     | .update => out
     | .finalize => out.take f.width

@@ -1,5 +1,6 @@
 import Lean.Util.CollectAxioms
 import RegScript.Nano.Verifier
+import RegScript.Nano.Raw.ActivePlan
 import RegScript.CSource.Public.ActivePool
 import RegScript.Nano.Symbolic.Spend
 
@@ -7,7 +8,7 @@ import RegScript.Nano.Symbolic.Spend
 proof. A proof about two implementations of an earlier grammar can pass
 kernel replay while disagreeing with the authenticated public spend.
 Check resident and scheduled receipts plus the compiled witness predicate.
-The historical closed 4HALF circuit has a separate entry point. -/
+Require both the 161 output pins and the public scalar verifier. -/
 
 namespace RegScript
 open CSource
@@ -69,6 +70,10 @@ private theorem residentAgreement (env : ReleaseVerifier.Environment)
   · rw [BaseMode.activeNanoFrame_eq]
   · rw [BaseMode.activeNanoHash_eq]
 
+private theorem scalarAgreement :
+    NanoBase.RawSpend.Active.verify ZstdHost.decode = BaseMode.active ZstdHost.decode :=
+  NanoBase.RawSpend.Active.verify_eq _
+
 private theorem scheduledAgreement (env : ReleaseVerifier.Environment)
     (available : env.workspace.available) (initial : FourHNative.Memory) :
     Public.activeScheduled env initial = Scheduled.active :=
@@ -91,6 +96,8 @@ run_cmd do
       unless ← Meta.isDefEq proof.type (mkConst claim) do
         logError m!"{name} does not prove {claim.getString!} against ReleaseHost.execute."
   for thm in ``residentAgreement :: ``scheduledAgreement :: ``transactionAgreement ::
+      ``scalarAgreement :: ``NanoBase.RawSpend.Active.program_eq ::
+      ``NanoBase.RawSpend.Active.staged_program_eq ::
       required.map Prod.fst do
     unless (← getEnv).contains thm do continue
     for ax in ← collectAxioms thm do

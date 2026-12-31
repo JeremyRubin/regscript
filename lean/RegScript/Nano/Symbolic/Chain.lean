@@ -22,7 +22,8 @@ def chainBody (dst : Nat) (state : Value) (start : BVExpr 64) (stop width size :
       let digest := chainRounds pre width size start 0 stop state
       lengths start (fun first =>
         charge (Compute.chain pre.length parts.length width size (stop-first))
-          (lastStep (write dst digest)) args s) (stop+1)
+          (counted (stop-first) ((stop-first) * VM.blocks (pre.length+width+size))
+            (lastStep (write dst digest))) args s) (stop+1)
 
 def chain (os : List Nat) (dst : Nat) : Handler :=
   operand os fun state => operand os fun start =>

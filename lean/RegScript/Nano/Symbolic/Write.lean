@@ -85,7 +85,7 @@ theorem writeChecked_eq (dst : Nat) (out : Option Checked) (h : RepresentsCode e
 
 def services : Calls.Services State where
   debit := debit
-  dispatch := id
+  dispatch := dispatch
   peek := peek
   move := move
   write := write
