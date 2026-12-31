@@ -133,18 +133,22 @@ jobs:
         with:
           path: build/sail-model
           key: sail-model-${{ steps.sail.outputs.key }}
-      - name: Check out the model matching the address-specific RV64 proofs
+      - name: Check current RV64 instruction fetch, entry and dispatch
+        run: |
+          python3 -B lean/sail/check.py --jobs 2 --model-cache build/sail-model \
+            --output build/sail-replay --target VerifierLeaf VerifierSourceOperand \
+            VerifierExecExtension VerifierMarkerDispatch VerifierPooled VerifierEntry \
+            VerifierInput VerifierInputDebit VerifierBatch
+      - name: Check out the historical verifier and its matching return proofs
         uses: actions/checkout@v6
         with:
           ref: ab2b8ee1d68123b41f3e72db9322a485ff42f56c
           path: build/rv64-base
           persist-credentials: false
-      - name: Check RV64 operations against the pinned Sail model
+      - name: Replay all historical RV64 proofs in their original tree
         run: |
-          python3 -B lean/sail/check.py --release build/rv64-base/lean \
-            --jobs 2 --model-cache build/sail-model --output build/sail-replay
-      - name: Check the active verifier link against Sail
-        run: python3 -B lean/check_extension_sail.py build/sail-replay
+          python3 -B build/rv64-base/lean/sail/check.py --jobs 2 \
+            --model-cache build/sail-model --output build/sail-historical
       - name: Reproduce the address-specific image and its release model
         working-directory: build/rv64-base/lean
         run: |
@@ -152,13 +156,13 @@ jobs:
           lake exe generate_c --check
           lake build RegScript.Release
       - name: Check Zstd and both pinned public verifiers against their model
-        working-directory: lean
+        working-directory: build/rv64-base/lean
         run: |
-          export LEAN_PATH="$PWD/../build/rv64-base/lean/.lake/build/lib/lean:$PWD/../build/sail-replay"
+          export LEAN_PATH="$PWD/.lake/build/lib/lean:$PWD/../../sail-historical"
           lean --tstack=400000 -DwarningAsError=true CheckSailImage.lean
           lean -j1 --tstack=400000 -DwarningAsError=true -DElab.async=false \
-            -o ../build/sail-replay/CheckSailRelease.olean CheckSailRelease.lean
-          lean -j1 --tstack=400000 -DwarningAsError=true -DElab.async=false -o ../build/sail-replay/CheckSailStandalone.olean CheckSailStandalone.lean
+            -o ../../sail-historical/CheckSailRelease.olean CheckSailRelease.lean
+          lean -j1 --tstack=400000 -DwarningAsError=true -DElab.async=false -o ../../sail-historical/CheckSailStandalone.olean CheckSailStandalone.lean
           lean -j1 --tstack=400000 -DwarningAsError=true -DElab.async=false HeadlineRV64.lean
   packed-arm64:
     needs: verification-scope

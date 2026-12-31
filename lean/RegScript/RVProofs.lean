@@ -2,7 +2,7 @@ import Lean.Util.CollectAxioms
 import RegScript.RVImage
 import RegScript.RV.Verifier.BatchId
 import RegScript.RV.Verifier.CompactResult
-import RegScript.RV.Verifier.Markers
+import RegScript.RV.Verifier.Extension
 import RegScript.RV.Verifier.Null
 import RegScript.RV.Verifier.OperandWord
 import RegScript.RV.Verifier.PooledEntry
@@ -61,6 +61,15 @@ run_cmd do
       e.isAppOf ``Trace.drive && e.getAppArgs[0]?.any fun t =>
         t.isAppOf ``linked && t.getAppArgs[0]?.any (·.isConstOf ``Verifier.text)).isSome do
     throwError "missing execution from the linked verifier entry"
+  for name in [``Verifier.extension_header, ``Verifier.extension_policy,
+      ``Verifier.extension_result, ``Verifier.timelock_markers] do
+    let result := conclusion (← getConstInfo name).type
+    unless (result.find? fun e => e.isAppOf ``runSegment &&
+        e.getAppArgs[0]?.any (·.isConstOf ``Verifier.code)).isSome do
+      throwError "missing linked walk-step execution in {name}"
+    for ax in ← collectAxioms name do
+      unless [``propext, ``Classical.choice, ``Quot.sound].contains ax do
+        throwError "unexpected axiom {ax} in {name}"
   -- Pin the byte-RAM results separately from the register transfers.
   for name in [``RegScript.RVOffset.drive_resolve, ``RegScript.RVOffset.drive_step] do
     let result := conclusion (← getConstInfo name).type

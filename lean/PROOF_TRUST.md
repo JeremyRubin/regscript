@@ -268,10 +268,10 @@ binary with the [committed SHA-256 digest](RegScript/RV/Verifier/current.sha256)
 [Sail and Unicorn](sail/README.md#extended-verifier) use this same
 check before testing the current link.
 
-**Address-specific results at `ab2b8ee1`.** The [entry gate](RegScript/RV/Verifier/Entry.lean),
+**Current verifier.** The [entry gate](RegScript/RV/Verifier/Entry.lean),
 [funded return](RegScript/RV/Verifier/PooledEntry.lean) and
 [batch ID decision](RegScript/RV/Verifier/BatchId.lean) refer to the
-[pinned image](RegScript/RV/Verifier/Image.lean). The [header tests](RegScript/RV/Verifier/Markers.lean) locate the
+[current image](RegScript/RV/Verifier/Image.lean). The [header tests](RegScript/RV/Verifier/Markers.lean) locate the
 table entry for the effect group and follow both retired timelock bytes
 from that destination to SUCCESS without an operand read. The
 [mapped table proof](sail/VerifierMarkerDispatch.lean) starts with
@@ -298,16 +298,16 @@ tracker invokes a separate page check outside these execution proofs.
 The RV64 link covers the internal kernels. See the [host boundary](RegScript/CSource/HostStatus.lean) for
 the source checks on the public service adapter.
 
-The [pinned verifier and decoder](RegScript/RV/Verifier/Image.lean)
+The [current verifier and decoder](RegScript/RV/Verifier/Image.lean)
 start at `0x10000`. The [layout proof](RegScript/RV/Verifier/Code.lean)
-places read-only data immediately after the text at `0x19800`. The
+places read-only data immediately after the text at `0x1b4f0`. The
 [memory words](sail/Libc/Words.lean) encode the four linked
-[memory routines](../interpreter/rv64/memory.S). To reproduce the
-pinned verifier from C, run the link check in a checkout of `ab2b8ee1`.
+[memory routines](../interpreter/rv64/memory.S). The link check regenerates and compares both the instruction
+blocks and the read-only data in this checkout.
 
 The [separate Sail build](sail/README.md) checks decoding and encoding
-at **9,769 instruction positions**. The verifier and decoder supply
-9,728 of these. Four jumps at `0x40000` through `0x4000c` lead to
+at **11,580 verifier and decoder instruction positions**. The memory
+routines contribute another 41. Four jumps at `0x40000` through `0x4000c` lead to
 37 instructions starting at `0x40020`. The intervening addresses
 remain external targets for `malloc`, `calloc`, `realloc` and `free`.
 The [fetch proof](sail/Libc/Fetch.lean) places both code regions in

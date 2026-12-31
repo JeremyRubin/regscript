@@ -1,17 +1,13 @@
 # RV64 instruction checks against Sail
 
-The address-specific proofs use the release model linked at `ab2b8ee1`.
-From the repository root, run
+From the repository root, check the [current verifier](#extended-verifier)
+with the commands below. The checker uses this checkout for the image,
+the Lean model and the proofs. With `--target` it builds the specified
+modules and their imports. Without that option it attempts every proof
+in this directory, including the return proofs still being ported.
 
-```sh
-git worktree add --detach build/rv64-base ab2b8ee1d68123b41f3e72db9322a485ff42f56c
-python3 -B lean/sail/check.py --release build/rv64-base/lean --output build/sail-replay
-```
-
-The checker reads the local proof files here, checks that the two
-`Image.lean` files match and resolves their RegScript imports in that
-worktree. The [active verifier check](#extended-verifier) builds its
-own image from the current sources.
+CI separately checks the complete [historical return proofs](../README.md#checking-the-linked-rv64-helpers)
+in the checkout of `ab2b8ee1` that supplies their machine code.
 
 This separate
 check needs Git, Python 3.9 or later, Clang and the toolchain in
@@ -42,8 +38,8 @@ the generated slices, local proofs and verifier image checks. Omit
 ## Which image is checked?
 
 For the active `0xda` interpreter, run the [current link checks](#extended-verifier).
-The address-specific proofs in this directory use the earlier image
-from `ab2b8ee1`, with **9,769 instructions**. [The linker script](../check_rv64.py)
+The current image contains **11,580 verifier and decoder instructions**
+and **41 memory instructions**. [The linker script](../check_rv64.py)
 places the [verifier and portable decoder](../RegScript/RV/Verifier/Image.lean)
 at `0x10000`. The [memory routines](../../interpreter/rv64/memory.S)
 add four entry jumps at `0x40000` and 37 instructions starting at
@@ -54,11 +50,11 @@ The instruction count excludes those slots.
 
 **Execution coverage.** The [entry](../RegScript/RV/Verifier/Entry.lean)
 and [batch ID](../RegScript/RV/Verifier/BatchId.lean) checks use the
-pinned image. The [header proof](../RegScript/RV/Verifier/Markers.lean)
+current image. The [header proof](../RegScript/RV/Verifier/Markers.lean)
 checks the SUCCESS path for `5a` and `5b` after group dispatch.
 [The linked dispatch](VerifierMarkerDispatch.lean) starts with the group
 index and low nibble in registers. It reads the jump target from mapped
-memory and reaches the SUCCESS epilogue in 16 instructions.
+memory and reaches the SUCCESS epilogue in 18 instructions.
 The [Schnorr decisions](../RegScript/RV/Verifier/Schnorr.lean)
 check the callback status and expectation comparisons at the new PCs.
 [VerifierDecisions](VerifierDecisions.lean) follows those decisions and
@@ -85,25 +81,29 @@ are separate. The linked kernel excludes the public C host adapter.
 
 ## Extended verifier
 
-From the repository root, after building `build/sail-replay` as above,
-use the [release toolchain](../README.md#checking-the-linked-rv64-helpers)
-with Clang 21.1.8, LLD 21 and Unicorn 2.1.4. All three commands rebuild the
-active verifier and check the [flat image digest](../RegScript/RV/Verifier/current.sha256).
+Use the [release toolchain](../README.md#checking-the-linked-rv64-helpers)
+with Clang 21.1.8, LLD 21 and Unicorn 2.1.4. Choose a fresh output directory.
 
 ```sh
 python3 -B lean/check_rv64.py --check
-python3 -B lean/check_extension_sail.py build/sail-replay
+python3 -B lean/sail/check.py --output build/sail-replay \
+  --target VerifierLeaf VerifierSourceOperand VerifierExecExtension \
+  VerifierMarkerDispatch VerifierPooled VerifierEntry VerifierInput \
+  VerifierInputDebit VerifierBatch
 python3 -B lean/check_rv64_execution.py
 ```
 
-The [Sail check](../check_extension_sail.py) checks **11,580 RV64IM words**
-in the current verifier and decoder. It reuses block proofs only where Lean
-checks both the starting word index and the bytes. It checks the other
-words against the pinned encoder and decoder and applies the linked
-simulation theorem. This assumes a ready CPU, coverage of the accessed
-RAM and an exit established in the linked execution model. It leaves
-the proof of that exit for each new handler open. The separate Unicorn
-test executes selected programs with exact and insufficient funding.
+The link check compares the [flat image digest](../RegScript/RV/Verifier/current.sha256)
+and all [instruction words and constants](../RegScript/RV/Verifier/Image.lean).
+[VerifierFetch](VerifierFetch.lean) checks instruction fetch and transfers
+a linked execution to Sail given the entry registers, RAM coverage and
+an exit in the linked model. [Indexed lookup](../RegScript/RV/Verifier/Indexed.lean)
+gives the same trace for every fuel and register file while skipping
+unrelated blocks during proof checking. [Extension dispatch](VerifierExtension.lean)
+covers both call sites. The [stack proof](ExecExtensionFrame.lean)
+checks the 3,904-byte frame and restoration of the saved registers.
+The public return proof for the active verifier is still in progress.
+Unicorn separately exercises selected programs with exact and insufficient funding.
 
 ## How does a C function reach Sail?
 
@@ -146,7 +146,7 @@ instructions. These checks include code after a return.
 | [Linked functions and callees](../RegScript/RVLinkedImages.lean) | `loadLinked` | 6 | 954 |
 | [Transaction reservation and readers](../RegScript/RV/Reserve/Image.lean) | `loadLinked` | 1 | 200 |
 | [Literal loader and entropy callees](../RegScript/RV/Load/Image.lean) | `loadLinked` | 1 | 1,078 |
-| [Verifier and portable decoder](../RegScript/RV/Verifier/Code.lean) with [memory routines](Libc/Words.lean) | `loadLinked` | 1 | 9,769 |
+| [Verifier and portable decoder](../RegScript/RV/Verifier/Code.lean) with [memory routines](Libc/Words.lean) | `loadLinked` | 1 | 11,621 |
 
 For the verifier and decoder, [check.py](check.py) generates a proof
 per block of up to 128 words. Lean requires their concatenation to

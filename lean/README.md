@@ -1523,8 +1523,9 @@ continue to link their platform library.
 
 After an intentional change, omit `--check` to regenerate the helper
 byte lists and [current verifier digest](RegScript/RV/Verifier/current.sha256).
-The verifier words in [Image.lean](RegScript/RV/Verifier/Image.lean)
-stay pinned to the address-specific proofs at `ab2b8ee1`. Inspect the changed instructions and recheck the proofs before
+This also regenerates the instruction words and read-only data in
+[Image.lean](RegScript/RV/Verifier/Image.lean).
+Inspect the changed instructions and recheck the proofs before
 committing. Keep compiler-specific rewrites in a separate definition
 and [prove agreement with the corresponding model](PROOF_TRUST.md#linked-rv64-helpers).
 
@@ -1545,31 +1546,29 @@ callback arguments, slot reuse and tentative writes after failure.
 The [mutation tests](check_source_changes.py)
 check that altered instructions break the expected proofs.
 
-CI checks the address-specific proofs against the release at `ab2b8ee1`.
-The [Sail checks](sail/README.md) build pinned external Lean sources
-and compare decoding, encoding and execution on the RV64IM profile.
-The address-specific proof of return uses that image’s word encoding
-and instruction addresses. The active verifier has a separate linked
-simulation check. The standalone proof imports the pooled execution proof.
+The [current Sail checks](sail/README.md#extended-verifier) compare
+decoding, encoding and execution on the RV64IM profile. The entry
+proofs and extension dispatch now use the same image that the linker
+regenerates. CI replays the historical standalone and pooled return
+theorems inside their own checkout until the port is complete.
 See the [path inventory](PROOF_TRUST.md#linked-rv64-verifier) for coverage.
-The first run needs network access.
 
-To check all six public entry points locally, run these commands
-from `lean/`. Choose a fresh output directory for the Sail build.
-The import order lets Lean resolve shared definitions from the
-release build while checking the linked proofs against them.
+To reproduce the historical results from `lean/`, use a fresh directory.
+The first run needs network access.
 
 ```sh
 git worktree add --detach ../build/rv64-base ab2b8ee1d68123b41f3e72db9322a485ff42f56c
-base="$PWD/../build/rv64-base/lean"
-(cd "$base" && python3 -B check_rv64.py --check && lake exe generate_c --check && lake build RegScript.Release)
-python3 -B sail/check.py --release "$base" --output ../build/sail-replay
-python3 -B check_extension_sail.py ../build/sail-replay
-export LEAN_PATH="$base/.lake/build/lib/lean:$PWD/../build/sail-replay"
+cd ../build/rv64-base/lean
+python3 -B check_rv64.py --check
+lake exe generate_c --check
+lake build RegScript.Release
+python3 -B sail/check.py --output ../../sail-historical
+export LEAN_PATH="$PWD/.lake/build/lib/lean:$PWD/../../sail-historical"
 lean --tstack=400000 -DwarningAsError=true CheckSailImage.lean
 lean -j1 --tstack=400000 -DwarningAsError=true -DElab.async=false \
-  -o ../build/sail-replay/CheckSailRelease.olean CheckSailRelease.lean
-lean -j1 --tstack=400000 -DwarningAsError=true -DElab.async=false -o ../build/sail-replay/CheckSailStandalone.olean CheckSailStandalone.lean
+  -o ../../sail-historical/CheckSailRelease.olean CheckSailRelease.lean
+lean -j1 --tstack=400000 -DwarningAsError=true -DElab.async=false \
+  -o ../../sail-historical/CheckSailStandalone.olean CheckSailStandalone.lean
 lean -j1 --tstack=400000 -DwarningAsError=true -DElab.async=false HeadlineRV64.lean
 ```
 
