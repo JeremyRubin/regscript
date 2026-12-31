@@ -75,12 +75,13 @@ private def verifyTransaction (j : Json) : Except String Json := do
 def main (args : List String) : IO Unit := do
   let run ← match args with
     | [] => pure (verify Scheduled.verify)
+    | ["--base"] => pure (verify Resident.base)
     | ["--transaction"] => pure verifyTransaction
     | ["--nano-hash"] => pure (verify Resident.nanoHash)
     | ["--nano"] => pure (verify Resident.nano)
     | ["--nano-raw"] => pure (verify Resident.rawOnly)
     | ["--nano-frame"] => pure (verify Resident.nanoFrame)
-    | _ => throw (IO.userError "usage: regscript_base [--transaction|--nano|--nano-raw|--nano-hash|--nano-frame]")
+    | _ => throw (IO.userError "usage: regscript_base [--base|--transaction|--nano|--nano-raw|--nano-hash|--nano-frame]")
   let stdin ← IO.getStdin
   let stdout ← IO.getStdout
   repeat

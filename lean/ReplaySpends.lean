@@ -86,13 +86,13 @@ private def check (r : Receipt) : IO Unit := do
       unless envelope.program.head? == some 0 && body.length == 166 && body.take 36 == header &&
           SLH128s.verify key msg envelope.stream && !(SLH128s.verify key edited envelope.stream) do
         throw (fail "Pure SHA2-128s signature or embedded key differs")
-    -- These templates read WOTS states straight from the witness. Check
-    -- both funding boundaries here, since Base predates these operands.
+    -- A scanner can accept early with a smaller receipt. Check both
+    -- boundaries for every program, including compact presentations.
+    let run := fun e ticks => ReleaseHost.execute tx 0 e (fun _ => some path) ticks
+    unless ((run envelope r.spent).map (·.remaining)) == some 0 &&
+        (run envelope (r.spent - 1)).isNone do
+      throw (fail "incorrect execution budget boundary")
     if pureSLH || ["shrincs-stateful", "shrincs-stateless"].contains r.name then
-      let run := fun e ticks => ReleaseHost.execute tx 0 e (fun _ => some path) ticks
-      unless ((run envelope r.spent).map (·.remaining)) == some 0 &&
-          (run envelope (r.spent - 1)).isNone do
-        throw (fail "incorrect signature budget boundary")
       let sig := envelope.stream
       let damaged := sig.set 0 (sig[0]! ^^^ 1)
       if (run {envelope with stream := damaged} (4*cu)).isSome then
