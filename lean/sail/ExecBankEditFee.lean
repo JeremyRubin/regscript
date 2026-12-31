@@ -1,5 +1,5 @@
 import ExecBankFrame
-import ExecJoinCharge
+import ExecDebitWords
 
 /-! Replacement and front insertion both pay for the borrowed
   register in eight-byte units before entering deque_store. -/
@@ -27,7 +27,7 @@ structure EditFeeCode (code : List Insn) (start site machine input : Nat) : Prop
       if t 11 < t 12 then .tail (address (start+71)) t else .tail (address (site+4)) t
   pay : ∀ op w, runSegment code op 5 (site+4) w =
     .read 4 (op.plus (w machine) 16) fun spent =>
-      let t := BaseOp.Join.debit op w spent
+      let t := debitWords op w spent
       .write 4 (op.plus (w machine) 16) (op.low (t 12)) <|
       .write 4 (op.plus (w machine) 20) (op.low (t 11)) <|
         .tail (address (site+9)) t
@@ -41,11 +41,10 @@ private theorem feeUnits (left : Nat) (small : len ≤ 520) :
   rfl
 
 private theorem editDebit (op : Alu) (w : Registers) (spent : Nat) :
-    let t := BaseOp.Join.debit op w spent
-    t 11 = op.subWord (w 11) (w 12) ∧ t 12 = op.plus (op.signed 32 spent) (w 12) ∧
-      Preserved w t ∧ t 14 = w 14 := by
-  refine ⟨rfl,rfl,?_,rfl⟩
-  unfold BaseOp.Join.debit
+    let t := debitWords op w spent
+    Preserved w t ∧ t 14 = w 14 := by
+  refine ⟨?_,rfl⟩
+  unfold debitWords
   iterate 2 refine Preserved.trans ?_ (.put_reg _ _ _ rfl)
   exact .put_reg _ _ _ rfl
 
@@ -80,8 +79,8 @@ theorem EditFeeCode.run (code : EditFeeCode (loadLinked text 0) start site machi
   split
   · rename_i enough
     rw [if_neg (by omega)] at next
-    let u := BaseOp.Join.debit rv r work.spent.toNat
-    obtain ⟨remaining, spent, held, sizeEq⟩ := editDebit rv r work.spent.toNat
+    let u := debitWords rv r work.spent.toNat
+    obtain ⟨held, sizeEq⟩ := editDebit rv r work.spent.toNat
     have preserved := same.trans held
     refine ⟨u, frame.keep preserved (fun i _ hi => receipt_outside _ _ _ _
       (by have := data.above; omega)), preserved, sizeEq, ?_⟩
@@ -90,14 +89,7 @@ theorem EditFeeCode.run (code : EditFeeCode (loadLinked text 0) start site machi
       show rv.plus (v 10) 16 = v 10+16 from Nat.mod_eq_of_lt (by omega),
       show rv.plus (v 10) 20 = v 10+20 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun i lo hi => data.mapped i (by omega) (by omega)) data.spent ?_
-    have debit : rv.low (u 12) = (bodyCost work (VM.units len)).spent.toNat := by
-      unfold u
-      rw [spent, cost]
-      exact PolicyOp.addPrice _ (Nat.lt_of_le_of_lt enough work.remaining.toNat_lt)
-    have left : rv.low (u 11) = (bodyCost work (VM.units len)).remaining.toNat := by
-      unfold u
-      rw [remaining, balance, cost]
-      exact sub_units _ enough
+    obtain ⟨debit, left⟩ := debitWords.fields r balance cost enough
     exact Link.Reaches.store debit (Link.Reaches.store left (.tail _ _ _ _))
   rename_i short
   rw [if_pos (by omega)] at next
