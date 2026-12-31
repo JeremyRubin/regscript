@@ -142,6 +142,12 @@ binary. Both use the [same image digest](lean/RegScript/RV/Verifier/current.sha2
 The [proof guide](lean/PROOF_TRUST.md#extended-instructions)
 explains the remaining assumptions.
 
+**End-to-end agreement is open.** Native C and the public Lean
+interpreter agree on the signed fixtures. The earlier Base and Nano
+models reject seven of those spends and accept the feature tour
+without running its instructions. The [active model check](lean/README.md#replay-current-spend-fixtures)
+requires both the full receipts and proof statements tied to public execution.
+
 The [return proofs](lean/PROOF_TRUST.md#public-verifier-execution)
 for the standalone and pooled entries and [four decoder entries](lean/PROOF_TRUST.md#compact-zstd-in-the-release-image)
 refer to the earlier linked image at `ab2b8ee1`. Those proofs depend

@@ -75,11 +75,47 @@ and a consistent transaction. Tests cover the transaction callback,
 external cell traversal, host digest routing and portable SHA-256.
 A proof relating every C execution to the Lean interpreter remains open.
 
-**Scope of the comparisons below.** The scheduled, Base and Nano
-comparisons use the earlier instruction model. In particular, a proof
-about a fallback case in the shared reader does not establish that a
-header reaches it. The active reader intercepts `HASH` as a stream and
-selects `TXGET` and `PATH TAPBRANCH` before testing policy markers.
+### Which interpreter do the proofs compare?
+
+The [headline theorems](RegScript/Headline.lean) still compare models
+of the earlier instruction set. `scheduled_source_eq` ends at
+`Scheduled.verify`. With the same resident decoder, `source_nano_eq`
+compares the published C source model with `NanoBase.verifyWith`, and
+`nano_base_eq` compares that verifier with `BaseMode.verifyUsing`.
+The source comparisons assume available workspace and the specified
+host services. [Symbolic circuit acceptance](RegScript/Nano/Symbolic/Spend.lean)
+ends at the local `Spend.execute`, which calls `ReleaseInterpreter.run`.
+These results leave agreement with `ReleaseHost.execute` open.
+
+Two examples show why the distinction matters.
+
+- The [generated CHAIN reader](RegScript/Verifier/Programs/ExtensionOps.lean)
+  can read a witness state and an indexed digit. The [modeled handler](RegScript/ReleaseOrdinary.lean)
+  reads two ordinary values even when `fromC` is true. The
+  [Clang comparison](RegScript/CSource/Hash/Chain.lean) checks the
+  generated input statements by re-emitting them. That check alone
+  cannot connect those reads to the modeled execution.
+- [Header dispatch](RegScript/CSource/Header/Dispatch.lean) proves that
+  `LOADPATH` takes precedence over the success marker at `0xcf`. The
+  [earlier scanner](RegScript/CSourceReleaseHeader.lean) still uses the
+  fallback marker test. The active walker also routes `HASH` through
+  the stream handler and checks `TXGET` and `PATH TAPBRANCH` before
+  policy markers. A proof of the fallback needs a separate argument
+  that execution reaches it.
+
+CI runs [active model agreement](README.md#replay-current-spend-fixtures)
+separately from kernel replay. A missing active theorem or a receipt
+mismatch fails that check even if all the earlier theorems pass.
+The [independent checker](CheckActive.lean) requires
+`Headline.base_active` to connect every resident Base receipt to
+`ReleaseHost.execute`. It also checks the conclusion of `Spend.rows_eq`
+against public execution with the host's input paths. The new proofs
+may use only Lean's standard propositional extensionality, choice and
+quotient axioms. The existing integrated Nano comparison also uses
+`bv_decide`. For that dependency alone the checker permits Lean's
+native evaluation of `verifyBVExpr` on the LRAT certificates. This
+relies on the native evaluator and compiler.
+
 The [current RV64 replay](sail/README.md#extended-verifier) checks
 the linked instructions. The address-specific proofs of return below
 refer to the image from `ab2b8ee1`.
@@ -4324,6 +4360,9 @@ already on disk. Rebuild first so a source edit reaches the kernel.
   authentication, hash and signature services and successful cleanup.
   For P2, check decoder match lifetimes and the VM's execution reads. The
   compiler and linked libraries remain trusted for a production build.
+- [ ] **Active interpreter.** Run the [theorem and receipt checks](README.md#replay-current-spend-fixtures).
+  Confirm the statements still target the public interpreter and the
+  comparison includes every signed example.
 - [ ] **Observable results.** Add an input that distinguishes the
   changed behavior to the relevant [spend](check_spends.py),
   [Zstd](check_zstd.py), [schedule](check_scheduled.py) or historical

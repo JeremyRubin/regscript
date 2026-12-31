@@ -515,11 +515,15 @@ The instruction framing proofs relate the scan to operand consumption on executi
 [Source.lean](lean/RegScript/Extensions/Source.lean) checks starting states,
 vector joins, stream and branch handlers against Clang. The
 [walker](lean/RegScript/Verifier/Source/PackedWalk.lean) and
-[hash checks](lean/RegScript/Verifier/Source/Hash.lean) cover dispatch,
-scanning and `CHAIN`. [BankSource.lean](lean/RegScript/Extensions/BankSource.lean)
+[hash checks](lean/RegScript/Verifier/Source/Hash.lean) compare the
+generated dispatch, scanner and `CHAIN` syntax with Clang.
+[BankSource.lean](lean/RegScript/Extensions/BankSource.lean)
 checks the bank and transaction handlers and proves bounds on the
-ring arithmetic. See the [proof boundaries](lean/PROOF_TRUST.md#extended-instructions)
-for the host and machine-code assumptions.
+ring arithmetic. The [whole-spend comparison](lean/README.md#replay-current-spend-fixtures)
+still fails on direct `CHAIN` inputs and on instructions that the
+earlier scanner treats as immediate success. See the
+[proof boundaries](lean/PROOF_TRUST.md#extended-instructions) for the
+host and machine-code assumptions.
 
 Run the native and Python conformance cases, then check the models and
 source proofs from the repository root.
