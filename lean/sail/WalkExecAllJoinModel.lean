@@ -38,7 +38,7 @@ def joinResult (ord : Option Nat) (b count : UInt8) (tags : Bytes) (st : State) 
       pricedWrite after b (combine count xs) (VM.units (combine count xs).length)
     else none
 
-private theorem decodedClean {ord : Option Nat} {tags : Bytes} {st after : State} {xs : List Bytes}
+theorem decodedClean {ord : Option Nat} {tags : Bytes} {st after : State} {xs : List Bytes}
     (clean : st.code = []) (ok : SegmentOp.decode ord tags st = some (xs, after)) :
     after.code = [] := by
   unfold SegmentOp.decode at ok
