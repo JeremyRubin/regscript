@@ -1,6 +1,7 @@
 import RegScript.CSource.Public.Active
 import RegScript.BaseModeProof
 import RegScript.Nano.Program.Receipt
+import RegScript.Nano.Raw.Packed
 import RegScript.Verifier.Parsing
 import RegScript.Zstd.Parser
 import RegScript.ReleaseHost
@@ -15,11 +16,11 @@ import RegScript.CSourceReleaseAccounting
 
 See ReleaseSpend.lean for public execution and ActiveBase.lean for
 `base_active`, the proof for every public receipt field. The linked
-return proofs use the image at `ab2b8ee1`.
+return proofs use the active verifier image.
 
 * Start with `scheduled_source_eq` for the scheduled verifier.
 * See `rv64_model` in ../HeadlineRV64.lean for the linked Sail execution.
-* Compare `nano_base_eq`, `source_nano_eq` and `nano_program_eq` for NanoBase.
+* Compare `nano_base_eq`, `source_nano_eq` and `active_circuit_eq` for NanoBase.
 * Read `verifier_round_trip` and `zstd_round_trip` for the generated C.
 * See `translated_eq` for the interpreter and `pooled_receipt` for accounting.
 
@@ -75,6 +76,16 @@ theorem source_nano_eq :
   intro decode env tx idx witness paths ticks available
   simp only [NanoBase.active_eq, Public.active_published env available]
   rfl
+
+/-! For any shared decoder, the scalar circuit specializes the public
+inputs and takes the witness stream on its variable pins. Packed execution
+produces the same receipt. Both comparisons include rejected inputs. -/
+
+open NanoBase.RawSpend in
+theorem active_circuit_eq (decode : ReleaseHost.Decoder) :
+    Active.verify decode = BaseMode.active decode ∧
+    Active.Packed.verify decode = BaseMode.active decode := by
+  exact ⟨Active.verify_eq decode, (Active.Packed.verify_eq decode).trans (Active.verify_eq decode)⟩
 
 /-! The closed bit program has a separate result for the historical 4HALF
 entry. Observe its output on the transaction and witness bits and compare

@@ -3,9 +3,8 @@
 Start with [ReleaseSpend](ReleaseSpend.lean) for the active interpreter
 and [the proof boundaries](../PROOF_TRUST.md#extended-instructions)
 for coverage. [Headline.lean](Headline.lean) summarizes the active
-verifier comparisons and distinguishes the historical closed circuit.
-[HeadlineRV64.lean](../HeadlineRV64.lean)
-covers the pinned RV64 image at `ab2b8ee1`.
+verifier comparisons. [HeadlineRV64.lean](../HeadlineRV64.lean)
+covers the linked verifier built from this checkout.
 Each statement includes its assumptions and a short proof citing the
 original theorem. To inspect a result in Lean, try
 
@@ -25,7 +24,8 @@ import RegScript.Headline
 | Does the scheduled source model agree with the specification? | [scheduled_source_eq](Headline.lean) | [Public entry](CSource/Public/Active.lean) |
 | Does NanoBase agree with Base for a shared decoder? | [nano_base_eq](Headline.lean) | [Nano verifier](Nano/Verifier.lean) |
 | Does the source entry agree with NanoBase? | [source_nano_eq](Headline.lean) | [Physical body](CSource/Public/Active.lean) |
-| Does the closed bit program return the Base receipt? | [nano_program_eq](Headline.lean) | [Historical 4HALF entry](Nano/Program/Receipt.lean) |
+| Do the scalar and packed witness circuits match Base? | [active_circuit_eq](Headline.lean) | [Scalar receipt](Nano/Raw/Active.lean) and [packed evaluation](Nano/Raw/Packed.lean) |
+| Does the historical 4HALF bit program return the Base receipt? | [nano_program_eq](Headline.lean) | [Historical 4HALF entry](Nano/Program/Receipt.lean) |
 | Do the verifier’s C trees round trip? | [verifier_recovered and verifier_round_trip](Headline.lean) | [Recovery](Verifier/Recovery.lean), [parsing](Verifier/Parsing.lean) and [REDUCE](Verifier/Reduction.lean) |
 | Do the compact decoder declarations round trip? | [zstd_round_trip](Headline.lean) | [Recovery](Zstd/Recovery.lean) and [parsing](Zstd/Parser.lean) |
 
