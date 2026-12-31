@@ -34,7 +34,7 @@ theorem BaseEntry.readerSpace
   simp only [Scope.reader] at stop
   refine ⟨?_, by omega, by rw [initial.abi.machine, entry.machine]; exact entry.room, by omega⟩
   intro i low high
-  by_cases below : i < e.v 2-288
+  by_cases below : i < e.v 2-4000
   · exact space.mapped i (by omega) (by omega)
   exact entry.stack i (by omega) (by omega)
 
@@ -43,7 +43,7 @@ theorem BaseEntry.readState
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
-    (origin : e.addr = 0x19800) (before : BeforeArgs e.v m a)
+    (origin : e.addr = 0x1b4f0) (before : BeforeArgs e.v m a)
     (paid : Paid e (invariant e (Cells e lengths storage)) k pos b (args++rest)
       st s a z work calls cursor w)
     (same : ∀ i, (i < BaseOp.base t ∨ t 2 ≤ i) → (i < t 11+16 ∨ t 11+24 ≤ i) → mem i = m i)

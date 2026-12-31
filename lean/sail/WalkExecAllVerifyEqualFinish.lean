@@ -32,7 +32,7 @@ theorem BaseHandler.compareEqual
     (abi : BaseArgs e.v t e.start b)
     (mapped : Mapped e.domain 1648 (BaseOp.base t))
     (hit : Link.AtPC e.text e.domain s fuel (sites.base+317) u m)
-    (active : BaseOp.EqualActive e.domain t u (e.start+248) m)
+    (active : BaseOp.EqualActive e.domain t u (e.start+258) m)
     (first : readLE m 8 (BaseOp.base t+528) = p) (left : readLE m 8 (BaseOp.base t+536) = xs.length)
     (second : readLE m 8 (BaseOp.base t+8) = q) (right : readLE m 8 (BaseOp.base t+16) = ys.length)
     (x : SourceOp.Borrow e.domain m p xs) (y : SourceOp.Borrow e.domain m q ys)

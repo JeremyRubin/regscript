@@ -32,7 +32,7 @@ theorem BaseHandler.verifyEqual {rhs : ReleaseEqualFields.Right}
       st s a z work calls cursor w)
     (before : BeforeArgs e.v m a)
     (initial : BaseEntry e sites.base k pos b rhs.wire rest s w t q m (Batch.unitCost work) (calls+1))
-    (invoke : BaseInvoke e.domain t u (e.start+248) (sites.base+303) (t 13) 528 m)
+    (invoke : BaseInvoke e.domain t u (e.start+258) (sites.base+303) (t 13) 528 m)
     (hit : Link.AtPC e.text e.domain s fuel sites.source u m) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s
       (verifyEqualResult k.ids.head? b rhs (dispatchState st))

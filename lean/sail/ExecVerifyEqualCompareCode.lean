@@ -29,7 +29,7 @@ structure EqualCompare (code : List Insn) (start : Nat) : Prop where
       .write 4 (op.plus (w 8) 20) (op.low (t 11)) <|
         if w 12 ≠ w 10 then .tail (address (start+365)) t else .tail (address (start+332)) t
   empty : ∀ w, runSegment code rv 1 (start+332) w =
-    if w 12 = 0 then .tail (address (start+495)) w else .tail (address (start+333)) w
+    if w 12 = 0 then .tail (address (start+496)) w else .tail (address (start+333)) w
   args : ∀ op w, runSegment code op 2 (start+333) w =
     .read 8 (op.plus (w 2) 528) fun p =>
     .read 8 (op.plus (w 2) 8) fun q =>
@@ -37,7 +37,7 @@ structure EqualCompare (code : List Insn) (start : Nat) : Prop where
   target : Replay.callTarget code (start+335) = some (address 49155)
   result : ∀ op w, runSegment code op 2 (start+337) w =
     .tail (address (start+688)) (put w 10 (op.ltU (w 10) 1))
-  matchEmpty : ∀ op w, runSegment code op 2 (start+495) w =
+  matchEmpty : ∀ op w, runSegment code op 2 (start+496) w =
     .tail (address (start+688)) (put w 10 (op.plus 0 1))
 
 end
