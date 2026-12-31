@@ -26,7 +26,7 @@ theorem MeteredRange.range {ords : List Nat} {answers : Tests}
     (ops : MeteredRange answers ords depth bs cost ticks)
     (model : MeteredEffects e) (definition : Option Nat) (d : ReleaseControl.Depth)
     (room : bs.length ≤ fuel) (data : MeteredState answers st) :
-    ReleaseReplay.range dir definition e call fuel pos d bs ords depth st =
+    ReleaseReplay.range dir definition e call fuel pos d bs ords depth st Extensions.reader =
       meteredCost cost ticks st := by
   induction ops generalizing d pos fuel st with
   | nil => simp [ReleaseReplay.range, meteredCost]
@@ -44,7 +44,7 @@ theorem MeteredRange.range {ords : List Nat} {answers : Tests}
     | succ fuel =>
       obtain ⟨input, fits⟩ := readLoop.some parsed
       rw [input, List.length_cons, List.length_cons, List.length_cons] at room
-      rw [ReleaseReplay.range, readLoop_release, parsed, Option.map_some, Option.map_some]
+      rw [ReleaseReplay.range, readActiveLoop, parsed, Option.map_some, Option.map_some]
       simp only [bind, Option.bind_some, model.loop ords depth fits positive]
       simp only [Option.map_eq_bind, Option.bind_assoc, Function.comp_def, Prefix.frame,
         Option.bind_some]

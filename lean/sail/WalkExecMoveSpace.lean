@@ -21,19 +21,17 @@ variable {caller : Registers} {bytes : List Nat} {site owner count workspace slo
   {origin size romSize operand source writer cell : Nat} {program : List UInt8} {work : Work}
   {calls : UInt32} {cur : Suspended} {fs : List Suspended} {sel : UInt8}
 
-theorem MoveSpace.stack (space : MoveSpace domain v origin size romSize workspace width)
+theorem MoveSpace.stack {ret : Nat} (space : MoveSpace domain v origin size romSize workspace width)
     (entry : DequeCaller domain v caller pc)
     (frame : WalkCaller domain v w t caller pc a site owner)
-    (call : PackedCall domain w t (site+216) (start+357) b kind a) :
-    PolicyOp.Stack domain t (start+357) := by
+    (call : PackedCall domain w t (site+216) ret b kind a) :
+    PolicyOp.Stack domain t ret := by
   have := frame.args.sp
   have := call.top
   have := space.room
   refine ⟨call.fits, call.resume, by omega, ?_⟩
   intro k lo hi
   unfold PolicyOp.base at lo hi
-  by_cases low : k < v 2-288
-  · exact space.mapped k (by omega) (by omega)
   exact entry.stack k (by omega) (by omega)
 
 theorem PackedCall.verifyMachine {ret : Nat}
@@ -55,10 +53,10 @@ theorem PackedCall.verifyMachine {ret : Nat}
   unfold poolBase
   omega
 
-theorem MoveSpace.resident (space : MoveSpace domain v origin size romSize workspace width)
+theorem MoveSpace.resident {ret : Nat} (space : MoveSpace domain v origin size romSize workspace width)
     (entry : DequeCaller domain v caller pc)
     (frame : WalkCaller domain v w t caller pc a site owner)
-    (call : PackedCall domain w t (site+216) (start+357) b kind a)
+    (call : PackedCall domain w t (site+216) ret b kind a)
     (arena : ArenaSpace domain v workspace slots width)
     (fields : RegisterFields v m workspace width)
     (same : VisitWrites v a m) :
@@ -77,7 +75,7 @@ theorem MoveSpace.resident (space : MoveSpace domain v origin size romSize works
   unfold workspaceSize at room gap
   have base : PolicyOp.base t = t 2-640 := rfl
   have pool : poolBase v = v 2+8184 := rfl
-  refine ⟨by omega, fun k lo hi => space.mapped k (by omega) (by omega),
+  refine ⟨by omega, fun k lo hi => entry.stack k (by omega) (by omega),
     ?_, by omega, fun k lo hi => entry.stack k (by omega) (by omega), ?_, ?_, by omega,
     fun k lo hi => arena.mapped k lo (by unfold workspaceSize; omega),
     by omega, ?_, arena.widthBound.1, arena.widthBound.2⟩

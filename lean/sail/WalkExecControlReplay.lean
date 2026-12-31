@@ -29,31 +29,31 @@ def loopAction (e : ReleaseControl.Effects σ) (body : Bytes) (st : σ) : Option
   e.debit ((body.length+7)/8) charged
 
 theorem branchRange
-    (read : ReleaseControl.frame dir definition d.loops b tail =
+    (read : Extensions.reader dir definition d.loops b tail =
       some (.ordinary (.branch cond n yes no rest))) :
-    ReleaseReplay.range dir definition e call (fuel+1) pos d (b::tail) ids ifs st =
+    ReleaseReplay.range dir definition e call (fuel+1) pos d (b::tail) ids ifs st Extensions.reader =
       (branchAction e ids cond st).bind fun (truth, u) =>
         (if truth then
           ReleaseReplay.range dir definition e call fuel (pos+n)
-            {d with branches := d.branches+1} yes ids (ifs+1) u
+            {d with branches := d.branches+1} yes ids (ifs+1) u Extensions.reader
         else
           ReleaseReplay.range dir definition e call fuel (pos+n+yes.length)
-            {d with branches := d.branches+1} no ids (ifs+1) u).bind
-          (ReleaseReplay.range dir definition e call fuel (pos+n+yes.length+no.length) d rest ids ifs) := by
+            {d with branches := d.branches+1} no ids (ifs+1) u Extensions.reader).bind
+          (fun state => ReleaseReplay.range dir definition e call fuel (pos+n+yes.length+no.length) d rest ids ifs state Extensions.reader) := by
   rw [ReleaseReplay.range, read]
   simp only [ReleaseReplay.enter, branchAction, bind, pure, Option.bind_assoc, Option.bind_some,
     apply_ite (fun result : Option σ => result.bind
-      (ReleaseReplay.range dir definition e call fuel (pos+n+yes.length+no.length) d rest ids ifs))]
+      (fun state => ReleaseReplay.range dir definition e call fuel (pos+n+yes.length+no.length) d rest ids ifs state Extensions.reader))]
 
 theorem loopRange
-    (read : ReleaseControl.frame dir definition d.loops b tail =
+    (read : Extensions.reader dir definition d.loops b tail =
       some (.ordinary (.loop last body rest))) :
-    ReleaseReplay.range dir definition e call (fuel+1) pos d (b::tail) ids ifs st =
+    ReleaseReplay.range dir definition e call (fuel+1) pos d (b::tail) ids ifs st Extensions.reader =
       (loopAction e body st).bind fun u =>
         ((List.range (last.toNat+1)).foldlM (fun state i =>
           ReleaseReplay.range dir definition e call fuel (pos+3)
-            {d with loops := d.loops+1} body (i::ids) ifs state) u).bind
-          (ReleaseReplay.range dir definition e call fuel (pos+3+body.length) d rest ids ifs) := by
+            {d with loops := d.loops+1} body (i::ids) ifs state Extensions.reader) u).bind
+          (fun state => ReleaseReplay.range dir definition e call fuel (pos+3+body.length) d rest ids ifs state Extensions.reader) := by
   rw [ReleaseReplay.range, read]
   simp only [ReleaseReplay.enter, loopAction, bind, pure, Option.bind_assoc, Option.bind_some]
 

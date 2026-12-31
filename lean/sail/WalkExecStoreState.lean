@@ -81,9 +81,9 @@ theorem RegisterWrites.executed (same : RegisterWrites v workspace width a m)
     (arena : ArenaSpace domain v workspace slots width)
     (entry : DequeCaller domain v caller pc)
     (space : MoveSpace domain v origin program.length bytes.length workspace width)
-    (apart : WorkspaceSeparation workspace slots width origin program.length 0x19800 bytes.length)
-    (state : ExecutionState domain v m origin program count 0x19800 bytes work calls cur fs) :
-    ExecutionState domain v a origin program count 0x19800 bytes work calls cur fs := by
+    (apart : WorkspaceSeparation workspace slots width origin program.length 0x1b4f0 bytes.length)
+    (state : ExecutionState domain v m origin program count 0x1b4f0 bytes work calls cur fs) :
+    ExecutionState domain v a origin program count 0x1b4f0 bytes work calls cur fs := by
   have wire := space.wire
   have rom := space.rom
   have input := apart.wire

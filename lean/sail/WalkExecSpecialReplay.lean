@@ -19,19 +19,19 @@ variable {dir : ReleaseControl.Directory} {definition : Option Nat}
 /-- Any successfully framed instruction other than a success marker
     reaches a handler and partitions its input into physical spans. -/
 theorem frameFacts {f : ReleaseControl.Frame}
-    (read : ReleaseControl.frame dir definition loops b tail = some f)
+    (read : Extensions.reader dir definition loops b tail = some f)
     (live : f ≠ .ordinary .success) :
     Pending b ∧ (f.physical tail).partitions tail := by
-  refine ⟨?_, ReleaseControl.frame_parts _ _ _ _ _ _ read⟩
+  refine ⟨?_, Extensions.reader_parts _ _ _ _ _ _ read⟩
   intro marked
-  exact live (Option.some.inj (read.symm.trans (packed_frame dir definition loops tail marked)))
+  exact live (Option.some.inj (read.symm.trans (activeMarker dir definition loops tail marked)))
 
 theorem specialSuffix
-    (read : ReleaseControl.frame dir definition loops b tail = some (.special atom rest))
+    (read : Extensions.reader dir definition loops b tail = some (.special atom rest))
     (room : (b::tail).length ≤ fuel+1) :
     tail = tail.take (tail.length-rest.length) ++ rest ∧ rest.length ≤ fuel := by
   have split : tail = tail.take (tail.length-rest.length) ++ rest :=
-    ReleaseControl.frame_parts _ _ _ _ _ _ read
+    Extensions.reader_parts _ _ _ _ _ _ read
   have size := congrArg List.length split
   rw [List.length_append] at size
   rw [List.length_cons] at room
@@ -39,10 +39,10 @@ theorem specialSuffix
 
 theorem specialRange {σ : Type} {e : ReleaseControl.Effects σ}
     {call : ReleaseControl.Invoke σ} {st : σ}
-    (read : ReleaseControl.frame dir definition d.loops b tail = some (.special atom rest)) :
-    ReleaseReplay.range dir definition e call (fuel+1) pos d (b::tail) ids ifs st =
+    (read : Extensions.reader dir definition d.loops b tail = some (.special atom rest)) :
+    ReleaseReplay.range dir definition e call (fuel+1) pos d (b::tail) ids ifs st Extensions.reader =
       (ReleaseControl.execInstr e call ids ifs st (.atom pos atom)).bind
-        (ReleaseReplay.range dir definition e call fuel (pos+1+tail.length-rest.length) d rest ids ifs) := by
+        (fun state => ReleaseReplay.range dir definition e call fuel (pos+1+tail.length-rest.length) d rest ids ifs state Extensions.reader) := by
   rw [ReleaseReplay.range, read, ReleaseControl.execInstr]
   simp only [ReleaseReplay.enter, bind, pure, Option.bind_assoc, Option.bind_some]
 
@@ -50,11 +50,11 @@ variable {st next : ReleaseMachine.State} {e : ReleaseControl.Effects ReleaseMac
   {call : ReleaseControl.Invoke ReleaseMachine.State}
 
 theorem UnitDispatch.specialRange (dispatch : UnitDispatch e)
-    (read : ReleaseControl.frame dir definition d.loops b tail = some (.special atom rest)) :
-    ReleaseReplay.range dir definition e call (fuel+1) pos d (b::tail) ids ifs st =
+    (read : Extensions.reader dir definition d.loops b tail = some (.special atom rest)) :
+    ReleaseReplay.range dir definition e call (fuel+1) pos d (b::tail) ids ifs st Extensions.reader =
       if st.remaining = 0 then none else
         (ReleaseControl.runAtom e call ids ifs pos (dispatchState st) atom).bind
-          (ReleaseReplay.range dir definition e call fuel (pos+1+tail.length-rest.length) d rest ids ifs) := by
+          (fun state => ReleaseReplay.range dir definition e call fuel (pos+1+tail.length-rest.length) d rest ids ifs state Extensions.reader) := by
   have event : ReleaseControl.execInstr e call ids ifs st (.atom pos atom) =
       ((e.debit 1 st).map e.dispatch).bind (fun u => ReleaseControl.runAtom e call ids ifs pos u atom) := by
     rw [ReleaseControl.execInstr, Option.map_eq_bind, Option.bind_assoc]
@@ -63,17 +63,17 @@ theorem UnitDispatch.specialRange (dispatch : UnitDispatch e)
   split <;> rfl
 
 theorem UnitDispatch.specialNext (dispatch : UnitDispatch e)
-    (read : ReleaseControl.frame dir definition d.loops b tail = some (.special atom rest))
+    (read : Extensions.reader dir definition d.loops b tail = some (.special atom rest))
     (paid : st.remaining ≠ 0)
     (ran : ReleaseControl.runAtom e call ids ifs pos (dispatchState st) atom = some next) :
-    ReleaseReplay.range dir definition e call (fuel+1) pos d (b::tail) ids ifs st =
-      ReleaseReplay.range dir definition e call fuel (pos+1+tail.length-rest.length) d rest ids ifs next := by
+    ReleaseReplay.range dir definition e call (fuel+1) pos d (b::tail) ids ifs st Extensions.reader =
+      ReleaseReplay.range dir definition e call fuel (pos+1+tail.length-rest.length) d rest ids ifs next Extensions.reader := by
   rw [dispatch.specialRange read, if_neg paid, ran, Option.bind_some]
 
 theorem UnitDispatch.specialReject (dispatch : UnitDispatch e)
-    (read : ReleaseControl.frame dir definition d.loops b tail = some (.special atom rest))
+    (read : Extensions.reader dir definition d.loops b tail = some (.special atom rest))
     (stop : st.remaining = 0 ∨ ReleaseControl.runAtom e call ids ifs pos (dispatchState st) atom = none) :
-    ReleaseReplay.range dir definition e call (fuel+1) pos d (b::tail) ids ifs st = none := by
+    ReleaseReplay.range dir definition e call (fuel+1) pos d (b::tail) ids ifs st Extensions.reader = none := by
   rw [dispatch.specialRange read]
   rcases stop with short | rejected
   · rw [if_pos short]

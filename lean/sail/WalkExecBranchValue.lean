@@ -35,7 +35,7 @@ def condition (st : ReleaseMachine.State) (ids : List Nat) (sel : UInt8) :=
 
 theorem MeteredEffects.sourceIf (model : MeteredEffects e)
     (ids : List Nat) (depth pos : Nat) (read : x.Read bs) :
-    (ReleaseControl.frame dir definition ids.length 0x53 (sel::bs)).bind
+    (Extensions.reader dir definition ids.length 0x53 (sel::bs)).bind
         (ReleaseReplay.enter e invoke ids depth pos 0x53 st) =
       if st.remaining = 0 then none
       else (condition st ids sel).map fun yes =>
