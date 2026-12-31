@@ -3677,6 +3677,17 @@ checks the null test and the arguments loaded on the call path. A
 missing provider returns false. The release proofs supply a provider
 from the VM context and require the algorithm's full output width.
 
+The [CHAIN input decoder](RegScript/CSource/Hash/ChainInputs.lean)
+extracts the state marker, witness width mask, resident size limit and
+digit selector range from the C handler. The [physical action](RegScript/CSource/Physical/ActiveChain.lean)
+reads all four fixed bytes before resolving the state. A witness draw
+consumes exactly the encoded node size, even at zero rounds. An indexed
+start requires a loop ordinal and an in-bounds byte. Copying the byte
+before reading the prefix allows a provider to release the digit span.
+A resident state longer than 32 bytes fails before any digit access.
+The proof shows why the final size check in the instruction model also
+rejects every such state.
+
 For `CHAIN`, [`rounds_eq`](RegScript/CSource/Hash/ChainCall.lean)
 uses the comparison of the full start index with the end byte to
 justify narrowing to `unsigned` and subtracting. The same decoder
@@ -3698,7 +3709,7 @@ shared with `PATH` preserves the preceding zeros. Each round
 digests into a separate temporary before copying the result prefix.
 The suffix of the output stays unchanged. A failed digest aborts.
 With equal endpoints the helper would leave the whole output untouched.
-The [caller](RegScript/CSource/Physical/Chain.lean) pays and forwards
+The [caller](RegScript/CSource/Physical/ChainTail.lean) pays and forwards
 the saved span without calling either service.
 
 The public proofs select the portable branch. The handler theorem
@@ -3726,7 +3737,7 @@ The write proof can therefore use the old descriptor for the source
 and the new count for the destination. This argument needs no runtime
 copy of the old table.
 
-[`chain_result`](RegScript/CSource/Physical/Chain.lean) proves the
+[`ChainTail.result_eq`](RegScript/CSource/Physical/ChainTail.lean) proves the
 early return agrees with executing zero rounds and adding zero hash
 work. [`writeResult`](RegScript/CSource/Physical/Result.lean) forwards
 the original pointer in that branch. A positive round count supplies
