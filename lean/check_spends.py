@@ -85,13 +85,14 @@ def base_request(case):
             "witness": [bytes(item).hex() for item in case["witness"]]}
 
 
-def check_base(cases, modes, check_index=False):
+def check_base(cases, modes, check_index=False, *, marker=False):
     fields = ("spent", "remaining", "dispatches", "hashCalls", "hashBlocks")
-    rejected = dict.fromkeys(fields, 0) | {"ok": False, "balance": 0}
+    rejected = dict.fromkeys(fields, 0) | {"ok": False, "balance": 0, "successMarker": False}
     checks = []
     for case in cases:
         request = base_request(case)
         expected = {field: case[field] for field in fields}
+        expected["successMarker"] = marker
         checks.append((case["name"], request, expected | {"ok": True, "balance": case["remaining"]}))
         checks.append((case["name"] + " exact budget", request | {"ticks": case["spent"]},
                        expected | {"ok": True, "balance": 0, "remaining": 0}))
@@ -170,7 +171,10 @@ def main():
         program = deque_program([(1, 2)] * 4, bytes.fromhex(header), routines=(Routine(emit(Op.READ, 0, 1)),))
         tx = make_p2mr_transaction(program, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
         marker = receipt("early-bank-and-routine-" + header, signed_sample({}, program, b"unused", tx, 7))
-        check_base([marker], [modes[0], raw_mode], check_index=True)
+        check_base([marker], [modes[0], raw_mode], check_index=True, marker=True)
+    empty = deque_program([], b"")
+    tx = make_p2mr_transaction(empty, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
+    check_base([receipt("empty-main", signed_sample({}, empty, b"", tx, 1))], [*modes, raw_mode])
     read = deque_program([], emit(Op.READ, 0, 1))
     tx = make_p2mr_transaction(read, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
     ordinary = receipt("read-byte", signed_sample({}, read, b"Z", tx, 2))

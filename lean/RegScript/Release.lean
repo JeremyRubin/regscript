@@ -55,7 +55,7 @@ import RegScript.BankArena
 import RegScript.BankRemoval
 import RegScript.CSourceReleaseBody
 import RegScript.CSource.Batch.Execution
-import RegScript.ReleaseSpend
+import RegScript.ActiveScan
 import RegScript.FourHNativeDecode
 import RegScript.FourHNativeSymbolBounds
 import RegScript.CSource.Batch.Footprint

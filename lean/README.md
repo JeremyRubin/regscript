@@ -807,6 +807,14 @@ and `ticks` is the allowance in ticks for this input.
 JSON parsing errors terminate the process with an input error.
 [CLI](BaseRunner.lean) · [Resident modes](RegScript/Resident.lean) · [C and Base entry equivalence](RegScript/BaseModeProof.lean)
 
+Single-input replies set `successMarker` when the verifier accepted
+through structural SUCCESS. A completed empty main also dispatches zero
+instructions, but leaves this field false. Rejections always leave it
+false. For policy checks on decoded bytecode, pass `--scan` and send
+`{"program":"00f0"}`. The public scanner returns `"success-marker"`,
+`"complete"` or `"invalid"`. Preflight does not verify authentication,
+funding or execution.
+
 Pass `--transaction` to [reserve and settle](RegScript/ScheduledPool.lean)
 a whole transaction. Replace `inputIndex`, `ticks` and the top-level
 `witness` with `blockRemaining` in WU after charging the header, counts,

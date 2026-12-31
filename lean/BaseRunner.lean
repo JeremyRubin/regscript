@@ -1,4 +1,5 @@
 import RegScript.Resident
+import RegScript.ActiveScan
 import RegScript.ScheduledPool
 import Lean.Data.Json
 
@@ -47,12 +48,30 @@ private def counters (r : PooledEntry.Receipt) : List (String × Json) :=
    ("dispatches", toJson r.dispatches.toNat), ("hashCalls", toJson r.hashCalls.toNat),
    ("hashBlocks", toJson r.hashBlocks.toNat)]
 
+private def scan (j : Json) : Except String Json := do
+  let program ← bytes (← j.getObjVal? "program")
+  return toJson <| match ReleaseHost.scan program with
+    | none => "invalid"
+    | some true => "success-marker"
+    | some false => "complete"
+
 private def verify (run : ReleasePool.Verify) (j : Json) : Except String Json := do
   let tx ← transaction j (← items j "inputs")
-  let result := run tx (← u32 j "inputIndex")
-    (← (← items j "witness").mapM bytes) (← u32 j "ticks")
-  return Json.mkObj (("ok", toJson result.ok) :: ("balance", toJson result.balance.toNat) ::
-    counters result.result)
+  let idx ← u32 j "inputIndex"
+  let witness ← (← items j "witness").mapM bytes
+  let result := run tx idx witness (← u32 j "ticks")
+  -- Report the selected verifier's scan, even when its grammar differs
+  -- from the current public scan. A failed spend has no success reason.
+  let marker ← if result.ok then do
+      let some input := tx.inputs[idx.toNat]? | throw "accepted a missing input"
+      let some routed := ReleaseTransport.authenticate ZstdTransport.decode input.spent witness
+        | throw "accepted an unauthenticated program"
+      let some marker := ReleaseHost.scanUsing ReleaseControl.frame routed.envelope.program
+        | throw "accepted malformed bytecode"
+      pure marker
+    else pure false
+  return Json.mkObj (("ok", toJson result.ok) :: ("successMarker", toJson marker) ::
+    ("balance", toJson result.balance.toNat) :: counters result.result)
 
 /-- Classification is an explicit host assertion. An absent witness
 field differs from an empty serialized stack on a sibling input. -/
@@ -75,13 +94,14 @@ private def verifyTransaction (j : Json) : Except String Json := do
 def main (args : List String) : IO Unit := do
   let run ← match args with
     | [] => pure (verify Scheduled.verify)
+    | ["--scan"] => pure scan
     | ["--base"] => pure (verify Resident.base)
     | ["--transaction"] => pure verifyTransaction
     | ["--nano-hash"] => pure (verify Resident.nanoHash)
     | ["--nano"] => pure (verify Resident.nano)
     | ["--nano-raw"] => pure (verify Resident.rawOnly)
     | ["--nano-frame"] => pure (verify Resident.nanoFrame)
-    | _ => throw (IO.userError "usage: regscript_base [--base|--transaction|--nano|--nano-raw|--nano-hash|--nano-frame]")
+    | _ => throw (IO.userError "usage: regscript_base [--scan|--base|--transaction|--nano|--nano-raw|--nano-hash|--nano-frame]")
   let stdin ← IO.getStdin
   let stdout ← IO.getStdout
   repeat

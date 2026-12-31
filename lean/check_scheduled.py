@@ -20,12 +20,12 @@ from register_encoding import (branch, constant, digits, load_builtin_curve, sch
 from register_fips205 import emit
 from register_policy import TimelockMode
 from register_validation import RegisterInput, verify_register_transaction
-from register_vm import DEQUE_LEAF_VERSION, Op, PolicyOp, policy_arg, policy_op
+from register_vm import DEQUE_LEAF_VERSION, Op, PolicyOp, policy_arg, policy_op, scan_program
 from script_vm import encode_script_num
 
 
 ANNEX = b"\x50" + bytes(8192)  # Fund the 16x expansion limit.
-REJECT = dict(ok=False, balance=0, spent=0, remaining=0, dispatches=0, hashCalls=0, hashBlocks=0)
+REJECT = dict(ok=False, successMarker=False, balance=0, spent=0, remaining=0, dispatches=0, hashCalls=0, hashBlocks=0)
 
 
 def funded(program, stream):
@@ -39,7 +39,7 @@ def exact_budget(program, stream, tx):
     request = base_request(case)
     request["ticks"] = case["spent"]
     expected = {key: case[key] for key in ("spent", "dispatches", "hashCalls", "hashBlocks")}
-    return request, expected | dict(ok=True, balance=0, remaining=0)
+    return request, expected | dict(ok=True, successMarker=scan_program(program)[2], balance=0, remaining=0)
 
 
 def present(request, item):

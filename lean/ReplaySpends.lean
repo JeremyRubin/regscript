@@ -1,6 +1,6 @@
 import RegScript.ZstdHost
 import Lean.Data.Json
-import RegScript.ReleaseSpend
+import RegScript.ActiveScan
 import RegScript.SLHSpec
 import RegScript.Schnorr
 
@@ -59,6 +59,8 @@ private def check (r : Receipt) : IO Unit := do
     let some envelope := ReleaseHost.authenticateWith ZstdHost.decode input.spent r.witness
       | throw (fail "invalid leaf commitment, control block or contribution header")
     unless envelope.physical == r.witnessBytes do throw (fail "serialized witness size differs")
+    unless ReleaseHost.scan envelope.program == some false do
+      throw (fail "signed program must reach execution without a SUCCESS marker")
     let cu := Compute.reservation [.register envelope.physical envelope.declared]
     unless cu ≤ Compute.blockLimit && 4*cu == r.spent+r.remaining do
       throw (fail "transaction reservation differs from the execution receipt")
