@@ -7,7 +7,7 @@ open ReleaseExecHeader
 
 /-- The extension dispatch changes only operands of ordinary operations
 and early markers. Control frames retain their original source grammar. -/
-private theorem shape {d : Directory} {defn : Option Nat} {loops : Nat}
+theorem frameShape {d : Directory} {defn : Option Nat} {loops : Nat}
     {h : UInt8} {tail : Bytes} {f : Frame}
     (hit : Extensions.reader d defn loops h tail = some f) :
     ReleaseControl.frame d defn loops h tail = some f ∨
@@ -42,7 +42,7 @@ instance : ReleaseControl.FrameGrammar Extensions.reader where
   inherited := fun _ _ _ _ _ _ => rfl
   loop := by
     intro d defn loops h count tail body rest read
-    rcases shape read with old | bad | ⟨_,_,bad⟩
+    rcases frameShape read with old | bad | ⟨_,_,bad⟩
     · exact ReleaseControl.loop_bytes _ _ _ _ _ _ _ _ old
     · cases bad
     · cases bad
@@ -58,7 +58,7 @@ private theorem action_eq (e : Effects (Machine ctx))
     (hit : Extensions.reader d defn loops h tail = some f) :
     BatchCursor.execute e call d ords ifs pc h tail s f =
       some (ReleaseReplay.enter e call ords ifs pc h s f) := by
-  rcases shape hit with old | rfl | ⟨args,rest,rfl⟩
+  rcases frameShape hit with old | rfl | ⟨args,rest,rfl⟩
   · rw [BatchCursor.execute_eq e ops _ _ _ _ _ _ _ _ _ fits named old,
       ReleaseExecHeader.execute_eq _ _ _ _ _ _ _ _ _ _ _ _ old]
   · simp only [BatchCursor.execute,execute,ReleaseReplay.enter,HeaderProgram.selected_eq,
