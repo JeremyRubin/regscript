@@ -73,6 +73,16 @@ address state encoding, framing, costs, field selection and the effect
 of changing the live range. The host must supply authenticated paths
 and a consistent transaction. Tests cover the transaction callback,
 external cell traversal, host digest routing and portable SHA-256.
+
+[`TxGet.totals_eq`](RegScript/Extensions/TxGet.lean) specifies the
+fields `SPENDING_TOTAL` and `TX_FEE` as eight-byte little-endian
+words costing two ticks each. It assumes a representable input sum
+that covers all outputs. Under those assumptions,
+[`spending_sub_fee`](RegScript/Extensions/Instructions.lean) recovers
+the output sum by subtraction. The host computes or retains the totals
+once per transaction. The equality proofs specify their values and
+leave the cache implementation to the host.
+
 The [active source comparison](RegScript/CSource/Public/Active.lean)
 uses the physical driver and specialized handler models. It does not
 establish a general semantics for arbitrary C, compiler correctness
@@ -495,8 +505,9 @@ initialization. The driver keeps the null value in saved register `s3`.
   48, 56 and 64. The transaction callback occupies offset 80.
 * [`Link.Transaction.value`](sail/Link/Transaction.lean) ties each
   reply to `Extensions.TxGet.Context`. Direct fields use index zero.
-  Indexed fields use the unsigned operand. Selector 13 is internal to
-  LOADPATH and returns the concatenated sibling hashes. Missing fields
+  Indexed fields use the unsigned operand. The private selector
+  `0x100` returns the concatenated sibling hashes for `LOADPATH` and
+  cannot be encoded as a `TXGET` field. Missing fields
   return failure. A successful reply writes a pointer and length to
   the 16-byte descriptor. [`TransactionData`](sail/WalkExecAllTransactionData.lean)
   keeps the borrowed bytes readable across instruction boundaries.
@@ -921,8 +932,9 @@ initialization. The driver keeps the null value in saved register `s3`.
   array, zero-width mask, byte calls and span bounds. From `rs_walk_step`
   entry the [operand proof](sail/WalkOperands.lean) covers the base
   families and immediate markers. The [active extension routes](sail/WalkExtendedScan.lean)
-  check the additional frame lengths and selector assignments. An
-  unassigned TXGET field exits with SUCCESS during the scan. A valid
+  check the additional frame lengths and selector assignments.
+  TXGET fields `06–0c` consume an index. Fields `00–05` and `0d–0e`
+  consume none. Fields `0f–ff` exit with SUCCESS during the scan. A valid
   field still has to resolve at execution time if reached.
   The walker uses [the first](sail/WalkDispatch.lean) and [the second](sail/WalkOperandSwitch.lean)
   linked jump tables. Preflight assumes a matching valid scan state,

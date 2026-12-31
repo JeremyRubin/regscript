@@ -145,6 +145,11 @@ can read the spent amount, subtract its fee, and compare the result
 and the new P2MR script with output zero.
 [Field semantics and prices](../../register-script-introspection.md#indexed-transaction-fields)
 
+For a transaction-wide fee cap, the [signed fee limit](https://jeremyrubin.github.io/regscript/playground.html?example=fee-limit)
+reads `SPENDING_TOTAL` and `TX_FEE` without indices. The vault below
+still checks an individual output because it requires a specific
+recipient and value.
+
 ```text
 TXGET r1 INPUT_AMOUNT b0;
 CONST r2 0xe803;

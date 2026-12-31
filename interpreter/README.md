@@ -51,14 +51,27 @@ independent of the verifier workspace.
 
 * Use the [wire field codes](../register-script-introspection.md#indexed-transaction-fields)
   for `TXGET`. The verifier passes zero as the index for direct fields.
-* For `RS_TX_INPUT_PATH`, return authenticated sibling bytes in
+* Return the host's validated transaction totals in constant time.
+  `RS_TX_SPENDING_TOTAL` (`0x0d`) sums all spent output values, including
+  inputs outside RegScript. `RS_TX_FEE` (`0x0e`) subtracts every new
+  output value from that sum. Each result is eight little-endian bytes
+  in satoshis. Reuse the same cache for every input. A scan on each
+  callback could make repeated reads quadratic.
+* For `RS_TX_INPUT_PATH` (`0x100`), return authenticated sibling bytes in
   leaf-to-root order, with no control byte or internal key. A valid
-  empty path returns `RS_VALID` and length zero.
+  empty path returns `RS_VALID` and length zero. Keep the callback's
+  `unsigned field` intact. Narrowing it to a byte would turn a
+  `LOADPATH` request into `RS_TX_VERSION`.
 * Return `RS_INVALID` for a missing index or ineligible path.
-  Report unavailable data or service failures as `RS_HOST_ERROR`.
+  Report unavailable data, inconsistent totals or service failures
+  as `RS_HOST_ERROR`. Never wrap a sum or a negative fee.
   The wrapper also reports malformed fixed widths, annex flags and
   path lengths as host errors. A valid script over 520 bytes fails
   the script read without invalidating other fields.
+
+Rebuild the host with the [current header](register_script.h). Earlier
+hosts used `0x0d` for sibling paths and earlier scanners accepted
+`0x0d` and `0x0e` as structural `SUCCESS` markers.
 
 On resident storage, finalization from the literal IV uses the host
 digest callback. A framed vector can pass up to 128 spans to the callback,

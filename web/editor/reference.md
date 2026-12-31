@@ -441,8 +441,14 @@ multiple instructions.
 | SHA-256 | `SHA256STREAM UPDATE dst state [FRAMED] [segments…]` saves the next state. `SHA256STREAM FINALIZE dst digestBytes state [FRAMED] [segments…]` returns the first 1–32 digest bytes. |
 
 The browser host exposes one authenticated P2MR input and all the
-outputs in the current example. To try this program, select **Local
-test transaction** and clear **Witness stream**. Step over `LOADPATH`
+outputs in the current example. In [Signed fee limit](https://jeremyrubin.github.io/regscript/playground.html?example=fee-limit),
+`TXGET r0 SPENDING_TOTAL;` reads the sum of all input amounts and
+`TXGET r1 TX_FEE;` reads the transaction fee. Neither takes an index.
+Step through the multiplication and comparison to see the program
+accept exactly 1,000 satoshis in fees on a 100,000-satoshi input.
+
+To try the path example below, select **Local test transaction**
+and clear **Witness stream**. Step over `LOADPATH`
 to see one sibling in memory. The fold consumes it and leaves the
 root in `r2`. The last check compares the reconstructed P2MR output
 script with the spent coin.

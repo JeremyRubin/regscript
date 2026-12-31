@@ -44,6 +44,9 @@ encodings whose measurements require the cited Git revisions.
 The [transaction fields and streaming SHA-256 rules](register-script-introspection.md)
 are part of Register Script. They cover `TXGET`, `LOADPATH`, `PATH TAPBRANCH`,
 `TRIM`, `SHA256STREAM`, framed vectors and direct `CHAIN` inputs.
+The [signed fee limit](https://jeremyrubin.github.io/regscript/playground.html?example=fee-limit)
+uses [`SPENDING_TOTAL` and `TX_FEE`](register-script-introspection.md#transaction-totals)
+to cap the transaction fee at 1% of the value spent.
 [Host integration](interpreter/README.md#transaction-fields-and-hashing) ·
 [Native timings](studies/pricing/extensions.md)
 

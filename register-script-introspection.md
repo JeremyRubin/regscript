@@ -15,6 +15,11 @@ use these instruction layouts. The previous draft's `b0+dst 31` stream
 encoding is unassigned and now signals `SUCCESS`. Reassemble programs
 using that earlier encoding before testing or signing.
 
+**Scanner compatibility.** Earlier drafts treat `TXGET` fields `0d`
+and `0e` as `SUCCESS`. Such a scanner can accept a leaf containing a
+fee limit without executing the limit or checking any signature.
+Use the same field assignments when assembling, signing and verifying.
+
 Apply the usual destination and operand rules. Read the sources before
 writing any destination. Prices below include dispatch and use
 `U(n) = ceil(n / 8)`. Debit the executing input before doing priced
@@ -43,10 +48,11 @@ The low nibble `dst` selects a register or, where allowed, a push to
 
 The scanner consumes the full encoding, including skipped instructions.
 Truncation fails the scan. `bf 32` also fails the scan because this
-fold requires a register destination. A `TXGET` field above `0c` is
-a structural `SUCCESS` marker, including `0d`, which is used only by
-the host API for `LOADPATH`. Unassigned constant IDs keep the same
-`SUCCESS` behavior. Check scalar selectors, bank numbers and shapes,
+fold requires a register destination. For `TXGET`, fields `00–05`
+and `0d–0e` end at the field byte. Fields `06–0c` consume one more
+byte for the index. Fields `0f–ff` are structural `SUCCESS` markers.
+Unassigned constant IDs keep the same `SUCCESS` behavior.
+Check scalar selectors, bank numbers and shapes,
 the reserved `TRIM` bit and live counts only when executing.
 
 ## Indexed transaction fields
@@ -73,6 +79,8 @@ field determines whether the index is present.
 | `0a` | `INPUT_SCRIPT` | Input | ScriptPubKey of the spent output |
 | `0b` | `OUTPUT_AMOUNT` | Output | Amount of the new output |
 | `0c` | `OUTPUT_SCRIPT` | Output | ScriptPubKey of the new output |
+| `0d` | `SPENDING_TOTAL` | None | Sum of the values of all spent outputs |
+| `0e` | `TX_FEE` | None | `SPENDING_TOTAL` minus the sum of all new output values |
 
 Indices start at zero. Use a
 [word source](register-script.md#arithmetic-and-comparisons) interpreted
@@ -99,6 +107,30 @@ start for each index could make a loop over outputs quadratic.
 A host unable to supply validated data must report an operational
 failure separately from a missing index.
 
+### Transaction totals
+
+`SPENDING_TOTAL` and `TX_FEE` cover the entire transaction. Count
+every input regardless of script type, and every output even if its
+script exceeds the cell limit. All inputs see the same totals under
+any `SIGHASH` flags. The host supplies the checked values from
+transaction validation. Share them across all input executions so
+each read takes constant time.
+
+Each read uses three program bytes and two ticks. This ten-byte
+fragment spends five ticks and leaves the total output value in `r2`.
+
+```text
+TXGET r0 SPENDING_TOTAL;
+TXGET r1 TX_FEE;
+SUB r2 r0 r1;
+```
+
+The [signed fee limit](https://jeremyrubin.github.io/regscript/playground.html?example=fee-limit)
+checks that `100 × TX_FEE ≤ SPENDING_TOTAL`. It accepts a fee of
+1,000 satoshis on inputs worth 100,000 satoshis. A fee limit alone
+leaves the destinations unconstrained. This example also requires a
+signature over the transaction.
+
 ## Example
 
 Suppose `r6` holds the expected eight-byte wire amount and `r7` the
@@ -122,6 +154,8 @@ against `01000000`. Otherwise two inputs could count the same payout.
 `LOADPATH m0 b0;` loads its entire sibling path into a memory bank.
 Both use the same host-authenticated selection. The input index can
 refer to the executing input or another input in the transaction.
+The C host serves `LOADPATH` using the private callback selector
+`0x100`, outside the one-byte `TXGET` field space.
 
 After annex removal and commitment verification, the host exposes
 the following data for each eligible input.
@@ -477,6 +511,10 @@ The digest of these 1,025 zero bytes is
 transaction types and wire encoders as the
 [signature message](lean/RegScript/Transaction.lean).
 `read_iff` checks the selected bytes, value bound and exact price.
+For a transaction whose inputs cover the outputs and whose input sum
+fits in 64 bits, `totals_eq` gives both amount words and their prices.
+[`spending_sub_fee`](lean/RegScript/Extensions/Instructions.lean)
+proves that subtracting the fee recovers the output sum without wrapping.
 The indexed-read theorems cover missing inputs and outputs. Vectors
 exercise 520- and 521-byte scripts and the independent amount read.
 The model specifies field values on a validated transaction. The host supplies the
@@ -520,9 +558,10 @@ generated dispatch, scanner and `CHAIN` syntax with Clang.
 [BankSource.lean](lean/RegScript/Extensions/BankSource.lean)
 checks the bank and transaction handlers and proves bounds on the
 ring arithmetic. The [whole-spend comparison](lean/README.md#replay-current-spend-fixtures)
-includes direct `CHAIN` inputs and both presentations of the feature
-tour. Returning early at a SUCCESS marker fails the comparison even if
-the verifier accepts the spend. See the
+includes direct `CHAIN` inputs and both raw and compact presentations of
+the feature tour and signed fee limit. Returning early at a SUCCESS
+marker fails the comparison even if the verifier accepts the spend.
+See the
 [proof boundaries](lean/PROOF_TRUST.md#extended-instructions) for the
 host and machine-code assumptions.
 

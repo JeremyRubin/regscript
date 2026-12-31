@@ -850,8 +850,10 @@ reads and checks seven bytes. Paste it as one line.
 The expected reply has `ok` true, `successMarker` false, 5 ticks spent,
 995 remaining, two dispatches and zero hashes. Change the first witness
 byte to see a rejection with a zero balance and zero receipt. Supply
-every input and spent output for signature hashing and indexed `TXGET`
-fields. In single-input mode only the selected input has a witness, so
+every input, spent output and new output for signature hashing and
+`TXGET`. [`SPENDING_TOTAL` and `TX_FEE`](RegScript/Extensions/TxGet.lean)
+include all inputs and outputs, even when only one input executes.
+In single-input mode only the selected input has a witness, so
 [`Scheduled.singlePaths`](RegScript/ScheduledActive.lean) exposes only
 its authenticated path to `INPUT_LEAFHASH` and `LOADPATH`.
 Transaction IDs use serialized outpoint byte order. Amounts are integer
@@ -876,6 +878,14 @@ request per line.
 | `{"program":"00"}` | `"complete"` | `RS_SCAN_COMPLETE` |
 | `{"program":"00f0"}` | `"success-marker"` | `RS_SCAN_SUCCESS` |
 | `{"program":"00b030"}` | `"invalid"` | `RS_SCAN_INVALID` |
+| `{"program":"00b0300c"}` | `"invalid"` | `RS_SCAN_INVALID` |
+| `{"program":"00b0300d"}` | `"complete"` | `RS_SCAN_COMPLETE` |
+| `{"program":"00b0300e"}` | `"complete"` | `RS_SCAN_COMPLETE` |
+| `{"program":"00b0300f5220"}` | `"success-marker"` | `RS_SCAN_SUCCESS` |
+
+Field `0c` needs an index. The two amount fields `0d` and `0e` end at
+the field byte. An older scanner could mistake either for a marker
+and skip the rest of the program.
 
 The [public scanner](RegScript/ActiveScan.lean) covers unused routines
 and both IF arms. Preflight alone says nothing about authentication,
@@ -1019,10 +1029,13 @@ and accepted after 127 ticks with zero dispatches. The active models
 execute 265 instructions, spend 1,454 ticks and reject at 1,453 ticks
 on both raw and compact presentations.
 
-The local migration replay matched 57 raw and 15 compact spends in
-native C and public Lean. Scheduled, Base, Nano hash, Nano frame,
-integrated Nano and packed Nano each matched all 289 checks on these
-presentations.
+The current corpus includes 58 raw and 16 compact spends for native C
+and public Lean. Scheduled, Base, Nano hash, Nano frame, integrated Nano
+and packed Nano each run 297 checks on these presentations. The
+[signed fee limit](../web/wasm/introspection_samples.py) exercises
+both unindexed amount fields in raw and compact form. It requires
+`100 × TX_FEE ≤ SPENDING_TOTAL` and a signature over the transaction.
+Both forms execute 13 instructions for 257 ticks.
 
 For the other checks, run the following commands separately.
 
@@ -1032,6 +1045,11 @@ python3 -B check_scheduled.py
 python3 -B check_slh.py
 python3 -B check_four_h.py
 ```
+
+[`check_scheduled.py`](check_scheduled.py) checks 62 scheduled inputs,
+13 transactions and nine `TXGET` cases in each of four resident modes.
+A mixed transaction includes an input validated outside RegScript
+in both totals. Changing an output by one satoshi breaks its fee check.
 
 The historical 4HALF differential includes the committed Finney transaction, all
 single-bit mutations and truncations of Moik’s published example, and

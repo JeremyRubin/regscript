@@ -270,6 +270,7 @@ read three program bytes and an indexed read four.
 | Scope | Example selectors | Returned bytes |
 | --- | --- | --- |
 | Transaction | `VERSION`, `LOCKTIME`, `INPUT_COUNT`, `OUTPUT_COUNT` | Four-byte little-endian wire values or counts |
+| Transaction totals | `SPENDING_TOTAL`, `TX_FEE` | Eight-byte little-endian sum of all input amounts or fee in satoshis |
 | Current input | `INPUT_INDEX`, `HAS_ANNEX` | Four-byte little-endian index or one byte `00`/`01` |
 | Indexed input | `INPUT_PREVOUT`, `INPUT_SEQUENCE`, `INPUT_AMOUNT`, `INPUT_SCRIPT` | Wire outpoint, four-byte sequence, eight-byte amount, or raw spent scriptPubKey |
 | Indexed output | `OUTPUT_AMOUNT`, `OUTPUT_SCRIPT` | Eight-byte little-endian amount or raw scriptPubKey |

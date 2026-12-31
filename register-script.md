@@ -944,7 +944,8 @@ interpret each word as an unsigned integer from 0 through $2^{64}-1$.
 
 For example, `ADD r0 b0 b1;` writes `01 00 00 00 00 00 00 00`.
 The one-byte mask in `AND r1 r0 b1;` selects the low bit.
-`TXGET` returns input and output amounts as words.
+`TXGET` returns input and output amounts, `SPENDING_TOTAL` and `TX_FEE`
+as words.
 
 `NOT`, `BOOLAND`, `BOOLOR` and `VERIFY` accept arbitrary byte strings.
 A string is true if it contains any nonzero byte. Empty and all-zero
@@ -1125,6 +1126,12 @@ of the selected input, including when it is another input. A spend
 without an authenticated path fails either read. Use [`TIMELOCK`](#timelocks)
 for threshold checks. Comparing the exact sequence or locktime field
 can impose stronger constraints on the spending transaction.
+
+`SPENDING_TOTAL` sums the values of the previous outputs spent by all
+inputs. `TX_FEE` subtracts the sum of all new output values from that
+total. Both [transaction totals](register-script-introspection.md#transaction-totals)
+are unindexed and cost two ticks each. They include inputs verified
+under other script rules and are independent of the signature hash type.
 
 #### Transaction signatures
 
@@ -1651,7 +1658,7 @@ Exactly `q` selector bytes follow. Use the packed form for `HASH` with
 1–7 selectors. For example, `HASH r1 32 r0;` encodes as `11 3f 00`
 and `HASH r1 32;` as `11 1f 00`.
 
-For `TXGET`, field codes `00–05` have no index. Codes `06–0c` take one
+For `TXGET`, field codes `00–05` and `0d–0e` have no index. Codes `06–0c` take one
 selector for the index. See the [field table](register-script-introspection.md#indexed-transaction-fields).
 For `PATH TAPBRANCH`, the region byte gives the region ID in 0–63.
 
@@ -1814,7 +1821,7 @@ The same rule applies to a [complete call record](#structural-scan)
 that targets its own or a later stored body. In a batch the scan
 stops at that record, before reading the next ID or terminator.
 
-A `TXGET` with field `0d–ff` forms a marker as soon as the field
+A `TXGET` with field `0f–ff` forms a marker as soon as the field
 byte is read. A missing field fails the scan. The encoding `bf 32`
 also fails the scan because `PATH TAPBRANCH` requires a register
 destination.

@@ -289,10 +289,18 @@ validated separately, pass `other_inputs` keyed by input index with
 [`TxInput` records](register_auth.py). The host supplies only previously
 authenticated paths. Omit the leaf hash for key-path spends.
 
-For output reads the host supplies `SighashContext.outputs` as a tuple
+For output reads and `TX_FEE` the host supplies `SighashContext.outputs` as a tuple
 of `(amount, scriptPubKey)` pairs from the transaction used for sighash.
 The [single-input fixture](fips205_spend.py) populates this field.
-A missing host record raises `RuntimeError`. An out-of-range script
+
+Use `txget(0, TxField.SPENDING_TOTAL)` for the sum of all spent
+amounts and `txget(1, TxField.TX_FEE)` for that total less all new
+output amounts. Both return eight-byte little-endian words in satoshis
+and take no index. Supply `TxInput.amount` for every input, including
+those validated separately. [`verify_register_transaction`](register_validation.py)
+shares a [`TxFields` cache](register_auth.py) across the transaction's
+inputs. Each total is computed on its first use. Missing host data,
+overflow and a negative fee raise `RuntimeError`. An out-of-range
 index or an ineligible path raises `ScriptFailure`.
 
 Run the [transaction and hashing examples](test_register_extensions.py) with
