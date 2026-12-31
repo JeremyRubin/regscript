@@ -52,7 +52,7 @@ theorem BaseHandler.schnorr
     keySpan,keySafe,sigSpan,sigSafe,msgSpan,msgSafe,hit⟩ := read
   obtain ⟨_,physical⟩ := view.access handler.ctrl.entry same (call.machine.trans saved.call.machine)
     (call.top.trans saved.args.sp)
-  have reject (failed : PolicyOp.Answer e.text e.domain s t (e.start+357) m false) :
+  have reject (failed : PolicyOp.Answer e.text e.domain s t (e.start+532) m false) :
       e.result none s := by
     have ctrl := handler.control
     have status := saved.packedPolicyStatus ctrl.effect spills failed
