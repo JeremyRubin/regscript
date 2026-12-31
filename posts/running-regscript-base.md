@@ -1,5 +1,9 @@
 # Running the specification of a RegScript spend
 
+The timings and equivalence results below use the earlier instruction
+set. The [active receipt comparison](../lean/README.md#replay-current-spend-fixtures)
+shows where the current programs disagree with those models.
+
 Two verifiers can compute the same hash and still disagree about a spend.
 Suppose a signature check uses the entire work budget. Charge one extra
 tick, the smallest unit of work, and the spend fails.
@@ -163,9 +167,9 @@ used three batches at `e60ede0f`. It calls two routines and visits the
 same two-entry memory region twice.
 
 SHRINCS used one timed batch at `f7c31dc6`. Run the SHRINCS benchmark
-at that revision to use its explicit witness reads. The current SHRINCS
-programs use direct `CHAIN` operands outside the Base and Nano instruction
-set, so the comparison harness now uses the signed WOTS-05 spend.
+at that revision to use its explicit witness reads. Both current
+SHRINCS programs use direct `CHAIN` operands. The benchmark refuses
+to report a timing when a verifier returns the wrong receipt.
 The earlier SHRINCS scalar run used 1,199
 ticks with 3,165 left, executed 180 instructions, and recorded 252 hash
 calls and 512 SHA-256 blocks. The earlier FIPS run spent 8,731 ticks and
@@ -182,7 +186,7 @@ routine, and signature examples.
 ```sh
 python3 -B bench_modes.py --nano-raw --spend hash-chain-path --samples 3
 python3 -B bench_modes.py --nano-raw --spend call-batch-bank --samples 3
-python3 -B bench_modes.py --nano-raw --spend wots-05 --samples 1 --timeout-seconds 900
+python3 -B bench_modes.py --nano-raw --spend shrincs-stateful --samples 1 --timeout-seconds 900
 python3 -B bench_modes.py --nano-raw --spend fips-reconstructed --single-pass --timeout-seconds 60
 ```
 
