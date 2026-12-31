@@ -16,14 +16,14 @@ variable {domain : Nat → Prop} {s : Cpu} {v w : Registers} {m : RAM} {text : L
   {pc start fuel n first stop width size total cost p : Nat} {work : Work}
 
 private theorem ChainFeeCode.paid (code : ChainFeeCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+199) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+294) w m)
     (args : ChainArgs domain v w pc m n first stop width size total)
     (data : PolicyOp.VerifyMachine domain v m work) (index : first ≤ 255)
     (price : w 11 = cost) (left : w 10 = work.remaining.toNat)
     (enough : cost ≤ work.remaining.toNat) :
     let a := receipt v m (bodyCost work cost)
     ∃ t, ChainArgs domain v t pc a n first stop width size total ∧
-      Link.AtPC text domain s (fuel+7) (if first = stop then start+206 else start+303) t a := by
+      Link.AtPC text domain s (fuel+7) (if first = stop then start+301 else start+441) t a := by
   have fields (op : Alu) :
       let t := chainDebit op w work.spent.toNat
       t 11 = op.plus (op.signed 32 work.spent.toNat) (w 11) ∧
@@ -51,11 +51,11 @@ private theorem ChainFeeCode.paid (code : ChainFeeCode (loadLinked text 0) start
   split <;> split <;> first | omega | exact Link.Reaches.tail _ _ _ _
 
 private theorem ChainFeeCode.seedOnly (code : ChainFeeCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+206) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+301) w m)
     (args : ChainArgs domain v w pc m n first first width size total)
     (ptr : readLE m 8 (base v+48) = p) :
     ∃ t, ChainArgs domain v t pc m n first first width size total ∧ t 12 = p ∧
-      Link.AtPC text domain s (fuel+2) (start+333) t m := by
+      Link.AtPC text domain s (fuel+2) (start+514) t m := by
   have := args.stack.top
   have := args.stack.fits 2
   refine ⟨put w 12 p, ⟨args.toFrame.put 12 p (by decide),args.machine,args.dst,args.width,
@@ -67,7 +67,7 @@ private theorem ChainFeeCode.seedOnly (code : ChainFeeCode (loadLinked text 0) s
 
 theorem ChainFeeCode.pay (code : ChainFeeCode (loadLinked text 0) start)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+198) w m)
+    (hit : Link.AtPC text domain s fuel (start+293) w m)
     (args : ChainArgs domain v w pc m n first stop width size total)
     (data : PolicyOp.VerifyMachine domain v m work) (index : first ≤ 255)
     (price : w 11 = cost) (left : w 10 = work.remaining.toNat) (ptr : readLE m 8 (base v+48) = p) :
@@ -75,10 +75,10 @@ theorem ChainFeeCode.pay (code : ChainFeeCode (loadLinked text 0) start)
       let a := receipt v m (bodyCost work cost)
       ∃ u k, ChainArgs domain v u pc a n first stop width size total ∧
         (first = stop → u 12 = p) ∧
-        Link.AtPC text domain s k (if first = stop then start+333 else start+303) u a
+        Link.AtPC text domain s k (if first = stop then start+514 else start+441) u a
     else PolicyOp.Answer text domain s v pc m false := by
   have test : Link.AtPC text domain s (fuel+1)
-      (if work.remaining.toNat < cost then start+287 else start+199) w m := by
+      (if work.remaining.toNat < cost then start+337 else start+294) w m := by
     have branch := code.balance w
     rw [price, left] at branch
     split <;> rename_i cmp

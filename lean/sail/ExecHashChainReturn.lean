@@ -20,30 +20,30 @@ def chainTotals (op : Alu) (w : Registers) (calls blocks : Nat) :=
   put (put t 10 (op.plus (t 10) (w 20))) 11 (op.plus (t 11) (t 12))
 
 structure ChainReturnCode (code : List Insn) (start : Nat) : Prop where
-  external : ReadCheck code (start+314) (start+288)
-  join : ∀ w, runSegment code rv 1 (start+315) w = .tail (address (start+325)) w
-  internal : ReadCheck code (start+324) (start+288)
-  totals : ∀ op w, runSegment code op 8 (start+325) w =
+  external : ReadCheck code (start+452) (start+338)
+  join : ∀ w, runSegment code rv 1 (start+453) w = .tail (address (start+506)) w
+  internal : ReadCheck code (start+505) (start+338)
+  totals : ∀ op w, runSegment code op 8 (start+506) w =
     .read 4 (op.plus (w 9) 28) fun calls =>
     .read 4 (op.plus (w 9) 32) fun blocks =>
       let t := chainTotals op w calls blocks
       .write 4 (op.plus (w 9) 28) (op.low (t 10)) <|
       .write 4 (op.plus (w 9) 32) (op.low (t 11)) <|
-        .tail (address (start+333)) (put t 12 (op.plus (w 2) 152))
+        .tail (address (start+514)) (put t 12 (op.plus (w 2) 152))
 
 variable {domain : Nat → Prop} {text : List Nat} {v w t : Registers} {s : Cpu} {m a : RAM}
   {pc fuel start writer ret p n first stop width size rounds total : Nat}
   {ok : Bool} {xs : Bytes}
 
 private theorem ChainReturnCode.record (code : ChainReturnCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+325) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+506) w m)
     (frame : Frame domain v w pc m) (machine : w 9 = v 10) (dst : w 8 = v 13)
     (len : w 18 = size) (count : w 20 = rounds) (amount : w 21 = VM.blocks total)
     (above : v 2 ≤ v 10) (room : v 10+36 ≤ 2^64) (mapped : Mapped domain 352 (v 10))
     (limit : total ≤ 1024) (bound : rounds ≤ 255) :
     let a := hashReceipt v m rounds (rounds * VM.blocks total)
     ∃ u, Frame domain v u pc a ∧ u 9 = v 10 ∧ u 8 = v 13 ∧
-      u 12 = base v+152 ∧ u 18 = size ∧ Link.AtPC text domain s (fuel+8) (start+333) u a := by
+      u 12 = base v+152 ∧ u 18 = size ∧ Link.AtPC text domain s (fuel+8) (start+514) u a := by
   let t := chainTotals rv w (readLE m 4 (v 10+28)) (readLE m 4 (v 10+32))
   let u := put t 12 (rv.plus (w 2) 152)
   have held : Preserved w u := by
@@ -76,12 +76,12 @@ private theorem ChainReturnCode.record (code : ChainReturnCode (loadLinked text 
 
 private theorem ChainReturnCode.resume (code : ChainReturnCode (loadLinked text 0) start)
     (image : Link.Image text)
-    (back : (Ready s t (ptr (start+314)) ∧ Covers s a domain) ∨
-      ∃ k, Link.AtPC text domain s k (start+324) t a) :
-    ∃ k, Link.AtPC text domain s k (if t 10 = 0 then start+288 else start+325) t a := by
+    (back : (Ready s t (ptr (start+452)) ∧ Covers s a domain) ∨
+      ∃ k, Link.AtPC text domain s k (start+505) t a) :
+    ∃ k, Link.AtPC text domain s k (if t 10 = 0 then start+338 else start+506) t a := by
   rcases back with ⟨ready, ram⟩ | ⟨fuel, hit⟩
   · have checked : Link.AtPC text domain s 1
-        (if t 10 = 0 then start+288 else start+315) t a := by
+        (if t 10 = 0 then start+338 else start+453) t a := by
       apply image.segment (by decide) ready ram
       rw [code.external.test]
       split <;> exact Link.Reaches.tail _ _ _ _
@@ -96,18 +96,17 @@ private theorem ChainReturnCode.resume (code : ChainReturnCode (loadLinked text 
   split <;> exact Link.Reaches.tail _ _ _ _
 
 theorem ChainReturnCode.result (code : ChainReturnCode (loadLinked text 0) start)
-    (layout : Layout (loadLinked text 0) start) (write : WriteCode (loadLinked text 0) start)
-    (target : Replay.callTarget (loadLinked text 0) (start+250) = some (address writer))
+    (layout : Layout (loadLinked text 0) start) (write : WriteCode (loadLinked text 0) start writer)
     (image : Link.Image text) (req : ChainRequest domain v w pc m ret p n first stop width size total)
-    (back : ret = start+314 ∧ Ready s t (ptr (start+314)) ∧ Covers s a domain ∨
-      ret = start+324 ∧ ∃ k, Link.AtPC text domain s k (start+324) t a)
+    (back : ret = start+452 ∧ Ready s t (ptr (start+452)) ∧ Covers s a domain ∨
+      ret = start+505 ∧ ∃ k, Link.AtPC text domain s k (start+505) t a)
     (held : Restores w t) (same : ∀ i, base v+1224 ≤ i → i < v 2 → a i = m i)
     (status : t 10 = ok.toNat)
     (value : ok = true → xs.length = size ∧ SourceOp.Borrow domain a (base v+152) xs)
     (above : v 2 ≤ v 10) (room : v 10+36 ≤ 2^64) (mapped : Mapped domain 352 (v 10))
     (limit : total ≤ 1024) (endBound : stop ≤ 255) (sizeBound : size ≤ 32) :
     if ok then
-      ∃ u, Write text domain s v u pc writer (start+252)
+      ∃ u, Write text domain s v u pc writer (start+188)
         (hashReceipt v a (stop-first) ((stop-first) * VM.blocks total)) (base v+152) xs
     else PolicyOp.Answer text domain s v pc a false := by
   have frame := req.toFrame.resume held same
@@ -122,7 +121,7 @@ theorem ChainReturnCode.result (code : ChainReturnCode (loadLinked text 0) start
     ((held 21 (by decide) rfl).trans req.blocks) above room mapped limit (by omega)
   obtain ⟨length, output⟩ := value rfl
   have := req.stack.top
-  exact write.prepare target image call live machine dst source (len.trans length.symm)
+  exact write.prepare image call live machine dst source (len.trans length.symm)
     (output.keep fun i _ hi => hashReceipt.outside _ _ _ _ i (by omega))
 
 end

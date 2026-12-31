@@ -1,5 +1,5 @@
+import RegScript.RV.Verifier.Indexed
 import ExecHashChainFeeCode
-import VerifierLeaf
 
 /-! Bind the CHAIN prefix sum, validation, price and debit to the release. -/
 namespace RegScript.RV64.SailProof
@@ -8,12 +8,14 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 12000000 in
-theorem hash_chain_fee : HashOp.ChainFeeCode code 6147 := by
+theorem hash_chain_fee : HashOp.ChainFeeCode code 6548 := by
   -- Let the kernel discard the reduction cache between the longer blocks.
-  refine ⟨⟨fun _ => rfl⟩, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl,
-    fun _ _ => rfl, ?_, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl,
-    ?_, ?_, fun _ => rfl, ?_, fun _ _ => rfl⟩
-  all_goals as_aux_lemma => exact fun _ _ => rfl
+  refine ⟨⟨?_⟩, ?_, ?_, ?_,
+    ?_, ?_, ?_, ?_, ?_,
+    ?_, ?_, ?_, ?_, ?_⟩
+  all_goals intros
+  all_goals first | rw [Indexed.replay_eq] | rw [Indexed.direct_eq]
+  all_goals rfl
 
 run_cmd auditExecution (allowPlatform := true)
 

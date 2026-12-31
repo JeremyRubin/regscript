@@ -30,10 +30,10 @@ theorem pathPublish.words (stack : Stack domain v pc) (bound : size ≤ 32) (m :
     read_store _ _ _ _ (by omega)⟩
 
 theorem PathLoopCode.next (code : PathLoopCode (loadLinked text 0) start)
-    (image : Link.Image text) (ready : Ready s w (ptr (start+418))) (cover : Covers s m domain)
+    (image : Link.Image text) (ready : Ready s w (ptr (start+434))) (cover : Covers s m domain)
     (live : PathLevel domain v w pc m index width size depth h) (bound : h ≤ 127) :
     ∃ t, PathLevel domain v t pc (pathPublish v m size) index width size depth (h+1) ∧
-      Link.AtPC text domain s 4 (if h+1 ≠ depth+1 then start+376 else start+422)
+      Link.AtPC text domain s 4 (if h+1 ≠ depth+1 then start+392 else start+438)
         t (pathPublish v m size) := by
   have := live.stack.top
   have := live.stack.fits 2
@@ -52,10 +52,10 @@ theorem PathLoopCode.next (code : PathLoopCode (loadLinked text 0) start)
   split <;> exact Link.Reaches.tail _ _ _ _
 
 theorem PathLoopCode.afterLeaf (code : PathLoopCode (loadLinked text 0) start)
-    (image : Link.Image text) (ready : Ready s w (ptr (start+447))) (cover : Covers s m domain)
+    (image : Link.Image text) (ready : Ready s w (ptr (start+476))) (cover : Covers s m domain)
     (live : PathLive domain v w pc m index width size depth) (cur : w 22 = base v+48) :
     PathLive domain v w pc (pathPublish v m size) index width size depth ∧
-      Link.AtPC text domain s 3 (if depth ≠ 0 then start+367 else start+450)
+      Link.AtPC text domain s 3 (if depth ≠ 0 then start+383 else start+479)
         w (pathPublish v m size) := by
   have := live.stack.top
   have := live.stack.fits 2

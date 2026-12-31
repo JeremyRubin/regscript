@@ -47,7 +47,7 @@ theorem addCounter.accumulate (prior : readLE a 4 p = addCounter m p n) (more : 
     show (n+more).toUInt32 = n.toUInt32 + more.toUInt32 from UInt32.ofNat_add _ _]
 
 /-- HASH rounds the length at +219 and CHAIN repeats the same calculation
-    at +325. PATH rounds before the 1024-byte guard. -/
+    at +506. PATH rounds before the 1024-byte guard. -/
 theorem hashReceipt.padding (room : n ≤ 4000000+80) :
     rv.right (rv.plus n 72) 6 = VM.blocks n := by
   rw [show rv.plus n 72 = n+72 from Nat.mod_eq_of_lt (by omega)]

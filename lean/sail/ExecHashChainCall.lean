@@ -23,7 +23,7 @@ private theorem ChainArgs.addr {i : Nat}
   exact Nat.mod_eq_of_lt (by omega)
 
 theorem ChainDispatch.accelerated (code : ChainDispatch (loadLinked text 0) start helper)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+306) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+444) w m)
     (args : ChainArgs domain v w pc m n first stop width size total)
     (active : first < stop) (endBound : stop ≤ 255) (sizeBound : size ≤ 32)
     (source : readLE m 8 (base v+48) = ptr)
@@ -31,7 +31,7 @@ theorem ChainDispatch.accelerated (code : ChainDispatch (loadLinked text 0) star
     (mapped : Mapped domain 72 table) (room : table+72 ≤ 2^64)
     (field : w 10 = table) (entry : w 6 = address target) :
     let a := storeLE m 8 (base v) (base v+152)
-    ∃ t, ChainRequest domain v t pc a (start+314) ptr n first stop width size total ∧
+    ∃ t, ChainRequest domain v t pc a (start+452) ptr n first stop width size total ∧
       t 10 = user ∧ readLE a 8 (t 2) = base v+152 ∧
       Link.AtPC text domain s (fuel+8) target t a := by
   let t := chainExternal rv w user ptr start
@@ -62,14 +62,14 @@ theorem ChainDispatch.accelerated (code : ChainDispatch (loadLinked text 0) star
   exact Link.Reaches.store (args.addr (i := 152) (by decide)) (.tail _ _ _ _)
 
 theorem ChainDispatch.fallback (code : ChainDispatch (loadLinked text 0) start helper)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+316) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+497) w m)
     (args : ChainArgs domain v w pc m n first stop width size total)
     (active : first < stop) (endBound : stop ≤ 255) (sizeBound : size ≤ 32)
     (source : readLE m 8 (base v+48) = ptr) :
-    ∃ t, ChainRequest domain v t pc m (start+324) ptr n first stop width size total ∧
+    ∃ t, ChainRequest domain v t pc m (start+505) ptr n first stop width size total ∧
       t 10 = v 10 ∧ t 28 = base v+152 ∧ Link.AtPC text domain s (fuel+6+2) helper t m := by
   let u := chainInternal rv w ptr
-  have step : Link.AtPC text domain s (fuel+6) (start+322) u m := by
+  have step : Link.AtPC text domain s (fuel+6) (start+503) u m := by
     apply hit.then_segment image (by decide)
     rw [code.internal, args.addr (i := 48) (by decide)]
     exact Link.Reaches.load (fun i lo hi => args.stack.mapped i (by omega) (by omega))
@@ -80,7 +80,7 @@ theorem ChainDispatch.fallback (code : ChainDispatch (loadLinked text 0) start h
   have machine : rv.plus (w 9) 0 = v 10 := by
     rw [args.machine]
     exact Nat.mod_eq_of_lt (args.stack.fits 10)
-  refine ⟨put u 1 (address (start+324)), ⟨?_, rfl, args.machine, args.dst, args.size, args.rounds,
+  refine ⟨put u 1 (address (start+505)), ⟨?_, rfl, args.machine, args.dst, args.size, args.rounds,
     args.blocks,
     args.addr (i := 184) (by decide), args.count (Nat.ne_of_lt active), rfl, len, index,
     args.stop, args.width⟩, machine, args.addr (i := 152) (by decide), call⟩

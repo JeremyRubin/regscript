@@ -35,11 +35,11 @@ private theorem heightOffset (aligned : base v % 8 = 0) (high : width ≤ 8) :
       (congrArg (· + (width-1)) eq.symm))
 
 theorem PathLoopCode.beginLoop (code : PathLoopCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+367) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+383) w m)
     (live : PathLive domain v w pc m index width size depth)
     (aligned : base v % 8 = 0) (high : width ≤ 8) (small : depth ≤ 127) :
     ∃ t, PathLevel domain v t pc m index width size depth 1 ∧
-      Link.AtPC text domain s (fuel+9) (start+376) t m := by
+      Link.AtPC text domain s (fuel+9) (start+392) t m := by
   have := live.stack.top
   have := live.stack.fits 2
   have plus (n : Nat) (ok : n < 1328) : rv.plus (w 2) n = base v+n := by

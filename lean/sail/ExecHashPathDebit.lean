@@ -18,13 +18,13 @@ variable {domain : Nat → Prop} {text : List Nat} {v w : Registers} {m : RAM} {
   {mode : UInt8} {work paid : Work}
 
 private theorem PathStartCode.vectors (code : PathStartCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+350) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+366) w m)
     (args : PathPrepared domain v w pc m index width size mode paid)
     (ptr : w 15 = pre) (length : w 16 = preLen) (counter : w 17 = base v+88)
     (wide : w 10 = width) (seed : w 14 = node) (len : w 5 = size) :
     let a := pathVectors v m pre preLen node width size
     PathPrepared domain v w pc a index width size mode paid ∧
-      Link.AtPC text domain s (fuel+8) (start+358) w a := by
+      Link.AtPC text domain s (fuel+8) (start+374) w a := by
   have := args.stack.top
   have := args.stack.fits 2
   have addr (i : Nat) (small : i ≤ 240) : rv.plus (w 2) i = base v + i := by
@@ -45,13 +45,13 @@ private theorem leafFlag (mode : UInt8) :
     x.val/128 ≠ 0 by decide +kernel) mode.toFin
 
 private theorem PathStartCode.pay (code : PathStartCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+358) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+374) w m)
     (args : PathPrepared domain v w pc m index width size mode paid)
     (above : v 2 ≤ v 10) (room : v 10+352 ≤ 2^64) :
     let a := pathDebit v m paid
     ∃ t, PathLive domain v t pc a index width size (mode.toNat%128) ∧
       t 11 = base v+80 ∧ Link.AtPC text domain s (fuel+8)
-        (if mode.toNat/128 = 0 then start+366 else start+425) t a := by
+        (if mode.toNat/128 = 0 then start+382 else start+454) t a := by
   let t := pathFlags rv w
   have := args.stack.top
   have := args.stack.fits 2
@@ -80,7 +80,7 @@ private theorem PathStartCode.pay (code : PathStartCode (loadLinked text 0) star
   exact Link.Reaches.tail _ _ _ _
 
 theorem PathStartCode.enter (code : PathStartCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+337) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+353) w m)
     (args : PathPriced domain v w pc m index width size mode (preLen+2*width+2*size) work)
     (data : PolicyOp.VerifyMachine domain v m work)
     (ptr : readLE m 8 (base v+1208) = pre) (length : readLE m 8 (base v+1216) = preLen)
@@ -96,7 +96,7 @@ theorem PathStartCode.enter (code : PathStartCode (loadLinked text 0) start)
     PathHeader v a pre preLen node sibling width size depth leaf ∧
       ∃ t, PathLive domain v t pc a index width size depth ∧ t 11 = base v+80 ∧
         Link.AtPC text domain s (fuel+13+8+8)
-          (if leaf = 0 then start+366 else start+425) t a := by
+          (if leaf = 0 then start+382 else start+454) t a := by
   obtain ⟨_, prepared, p, n, counter, widthEq, q, sizeEq, step⟩ :=
     code.prepare image hit args data ptr length seed len funded
   obtain ⟨live, next⟩ := code.vectors image step prepared p n counter widthEq q sizeEq
