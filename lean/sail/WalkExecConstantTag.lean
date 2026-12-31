@@ -14,26 +14,26 @@ set_option maxHeartbeats 1200000
 open Verifier
 
 def constantArgs (op : Alu) (w : Registers) :=
-  let t := put (put w 10 (op.plus (w 13) 0)) 11 (op.plus (w 12) 0)
-  put (put t 12 (op.plus 0 0)) 13 (op.plus (w 8) 0)
+  let t := put (put w 10 (op.plus (w 19) 0)) 11 (op.plus (w 12) 0)
+  put t 12 (op.plus 0 0)
 
 structure ConstantCode (text : List Nat) (start policy : Nat) : Prop where
   read : ∃ compact take, Constant.Reader text start compact take
-  literal : ∀ op w, runSegment (loadLinked text 0) op 4 (start+351) w =
-    .tail (address (start+355)) (constantArgs op w)
-  call : Replay.callTarget (loadLinked text 0) (start+355) = some (address policy)
-  bound : ∀ op w, runSegment (loadLinked text 0) op 2 (start+330) w =
-    let t := put w 13 (op.plus 0 6)
-    if op.plus 0 6 < w 12 then .tail (address (start+437)) t
-    else .tail (address (start+332)) t
+  literal : ∀ op w, runSegment (loadLinked text 0) op 3 (start+358) w =
+    .tail (address (start+361)) (constantArgs op w)
+  call : Replay.callTarget (loadLinked text 0) (start+361) = some (address policy)
+  bound : ∀ op w, runSegment (loadLinked text 0) op 2 (start+416) w =
+    let t := put w 11 (op.plus 0 6)
+    if op.plus 0 6 < w 12 then .tail (address (start+144)) t
+    else .tail (address (start+418)) t
 
 structure ConstantTag (domain : Nat → Prop) (v w : Registers) (pc pos : Nat)
     (b : UInt8) (m : RAM) : Prop extends Frame domain v pc w m where
-  dst : w 8 = lo b
-  mode : w 11 = 0
+  dst : w 13 = lo b
+  mode : w 8 = 0
   reader : w 12 = v 12
   header : w 16 = pos
-  machine : w 13 = v 10
+  machine : w 19 = v 10
 
 variable {domain : Nat → Prop} {v w : Registers} {s : Cpu} {m : RAM} {text : List Nat}
   {pc p len start policy pos fuel : Nat} {b tag : UInt8} {bs : List UInt8}
@@ -41,35 +41,37 @@ variable {domain : Nat → Prop} {v w : Registers} {s : Cpu} {m : RAM} {text : L
 theorem ConstantCode.peek (code : ConstantCode text start policy)
     (hit : AtHandler text domain s start pc v (fetched v p len b (tag::bs)) m (handler b))
     (caller : Caller domain v pc p len) (input : OperandReader (v 12) p len m (tag::bs))
-    (mode : v 11 = 0) (route : handler b = 80) (family : b.toNat / 16 = 2)
+    (mode : v 11 = 0) (route : handler b = 87) (family : b.toNat / 16 = 2)
     (size : len = pos+1+(tag::bs).length) :
     ∃ k t, ConstantTag domain v t pc pos b m ∧
-      Link.AtPC text domain s k (if tag = 255 then start+316 else start+351) t m := by
+      Link.AtPC text domain s k (if tag = 255 then start+340 else start+358) t m := by
   have ne := (no_control (b := b) (by rw [family]; decide)).1
   have ff := no_cf (b := b) (by rw [family]; decide)
   rw [route] at hit
   obtain ⟨_, _, r⟩ := code.read
   obtain ⟨n, w, keep, frame, first⟩ := hit
-  obtain ⟨flag, rd, _, dst, mach, _⟩ := keep.fields caller ne ff
+  obtain ⟨flag, rd, _, dst, mach, _⟩ := keep.fields caller ne (no_extended (by rw [family]; decide) ff)
   unfold fetched prepared at keep
-  rw [if_neg ne, if_neg ff] at keep
-  have ptr : w 5 = p := keep 5 (by decide) (by decide) (by omega)
+  have ext := no_extended (b := b) (by rw [family]; decide) ff
+  have nibble : hi b = 2 := by exact (Nat.shiftRight_eq_div_pow _ 4).trans family
+  rw [if_neg ne, if_neg ext, if_neg (by omega)] at keep
+  have ptr : w 5 = p := keep 5 (by decide) (by omega) (by omega)
   have cursor : w 16 = pos := by
-    rw [keep 16 (by decide) (by decide) (by omega)]
+    rw [keep 16 (by decide) (by omega) (by omega)]
     change len-(b::tag::bs).length = pos
     rw [List.length_cons]; omega
   have next : w 6 = len-(tag::bs).length := by
-    rw [keep 6 (by decide) (by decide) (by omega)]
+    rw [keep 6 (by decide) (by omega) (by omega)]
     change len-(b::tag::bs).length+1 = _
     rw [List.length_cons]; omega
-  have last : w 17 = len := keep 17 (by decide) (by decide) (by omega)
+  have last : w 17 = len := keep 17 (by decide) (by omega) (by omega)
   have active : len-(tag::bs).length < len := by rw [List.length_cons] at *; omega
   have test := r.code.empty w
   rw [next, last, if_pos (by omega)] at test
   have load := first.then_tail r.leaf.toImage (by decide) test
   let t := Constant.peek rv w tag.toNat
   have selected : Link.AtPC text domain s (n+1+4)
-      (if tag = 255 then start+316 else start+253) t m := by
+      (if tag = 255 then start+340 else start+263) t m := by
     have := input.range
     apply load.then_segment r.leaf.toImage (by decide)
     rw [r.code.peek, ptr, next,
@@ -100,28 +102,21 @@ theorem ConstantCode.peek (code : ConstantCode text start policy)
 
 theorem ConstantCode.plain (code : ConstantCode text start policy)
     (caller : Caller domain v pc p len) (tag : ConstantTag domain v w pc pos b m)
-    (hit : Link.AtPC text domain s fuel (start+351) w m) :
-    ∃ k t, PackedCall domain v t pc (start+357) b 0 m ∧ Link.AtPC text domain s k policy t m := by
+    (hit : Link.AtPC text domain s fuel (start+358) w m) :
+    ∃ k t, PackedCall domain v t pc (start+363) b 0 m ∧ Link.AtPC text domain s k policy t m := by
   obtain ⟨_, _, r⟩ := code.read
   have setup := hit.then_tail r.leaf.toImage (by decide) (code.literal rv w)
-  have entered := setup.then_tail r.leaf.toImage (by decide) (Replay.direct_call code.call _)
-  let t := put (constantArgs rv w) 1 (address (start+357))
-  have frame : Frame domain v pc t m := by
-    unfold t constantArgs
-    iterate 5 refine Frame.write ?_ _ _ (by decide)
+  have frame : Frame domain v pc (constantArgs rv w) m := by
+    unfold constantArgs
+    iterate 3 refine Frame.write ?_ _ _ (by decide)
     exact tag.toFrame
-  refine ⟨_, t, ⟨frame, ?_, rfl, ?_, ?_, rfl, ?_⟩, entered⟩
-  · obtain ⟨_, _, ready, _⟩ := entered
-    exact frame.nested_fits caller.fits (.refl _) ready
-  · change rv.plus (w 13) 0 = _
+  refine PackedCall.invoke r.leaf.toImage code.call caller frame ?_ ?_ rfl tag.dst setup
+  · change rv.plus (w 19) 0 = _
     rw [tag.machine]
     exact Nat.mod_eq_of_lt (caller.fits 10)
-  · change rv.plus (w 12) 0 = _
-    rw [tag.reader]
-    exact Nat.mod_eq_of_lt (caller.fits 12)
-  change rv.plus (w 8) 0 = _
-  rw [tag.dst, show lo b = b.toNat % 16 from Nat.and_two_pow_sub_one_eq_mod _ 4]
-  exact Nat.mod_eq_of_lt (by omega)
+  change rv.plus (w 12) 0 = _
+  rw [tag.reader]
+  exact Nat.mod_eq_of_lt (caller.fits 12)
 
 end
 
