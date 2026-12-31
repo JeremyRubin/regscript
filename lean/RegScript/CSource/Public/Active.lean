@@ -1,4 +1,4 @@
-import RegScript.CSource.Physical.ActiveScan
+import RegScript.CSource.Physical.ActiveNative
 import RegScript.CSource.Public.Observation
 import RegScript.ActiveBase
 import RegScript.ExecutionActive
@@ -11,12 +11,12 @@ open Extensions ReleasePublic PooledEntry ExecutionReads
 /-- The source host checks scheduled reads one byte at a time before
 letting the physical VM allocate a workspace. Resident items have no
 read tape. Both paths use the original control block and annex. -/
-def activeBody (env : ReleaseVerifier.Environment) (ctx : TxGet.Context)
+noncomputable def activeBody (env : ReleaseVerifier.Environment) (ctx : TxGet.Context)
     (schedule : Option ByteArray) (host : ReleaseMachine.Host) : ReceiptBody := fun i entry => do
   if let some tape := schedule then
     let _ ← ExecutionReads.activeBody ctx host i.decoded i.stream entry.remaining.toNat
       (byteReader tape i.decoded.length) 0
-  PhysicalBody.runActive ctx Physical.activeReader env.order env.workspace host i.decoded i.stream entry
+  PhysicalBody.runNative ctx env.order env.workspace env.scratch host i.decoded i.stream entry
 
 private theorem body_eq (env : ReleaseVerifier.Environment) (available : env.workspace.available)
     (ctx : TxGet.Context) (schedule : Option ByteArray) (host : ReleaseMachine.Host)
@@ -24,11 +24,14 @@ private theorem body_eq (env : ReleaseVerifier.Environment) (available : env.wor
     activeBody env ctx schedule host i entry =
       (activeRun ctx schedule host i.decoded i.stream entry.remaining.toNat).map
         (ReleaseInterpreter.bodyReceipt entry) := by
+  have native := PhysicalBody.runNative_eq ctx env.order env.workspace available env.scratch host
+    i.decoded i.stream entry size
+  unfold activeBody
+  simp only [native]
   cases schedule with
-  | none => exact PhysicalBody.active_eq _ _ _ available _ _ _ _ size
+  | none => rfl
   | some tape =>
-    simp only [activeBody, activeRun, ← Zstd.PageRead.span.eq_def, span_reader,
-      PhysicalBody.active_eq _ _ _ available _ _ _ _ size]
+    simp only [activeRun, ← Zstd.PageRead.span.eq_def, span_reader]
     cases h : ExecutionReads.activeBody ctx host i.decoded i.stream entry.remaining.toNat
         (byteReader tape i.decoded.length) 0 with
     | none => rfl

@@ -79,6 +79,18 @@ private theorem packedAgreement :
     NanoBase.RawSpend.Active.Packed.verify ZstdHost.decode = NanoBase.RawSpend.Active.verify ZstdHost.decode :=
   NanoBase.RawSpend.Active.Packed.verify_eq _
 
+/-- The published receipt must use the native frame stack. Comparing
+two recursive byte walkers alone would also give matching receipts. -/
+private theorem nativeDriver (env : ReleaseVerifier.Environment)
+    (ctx : Extensions.TxGet.Context) (schedule : Option ByteArray) (host : ReleaseMachine.Host)
+    (i : PooledEntry.Input) (entry : PooledEntry.Receipt) :
+    Public.activeBody env ctx schedule host i entry = (do
+      if let some tape := schedule then
+        let _ ← ExecutionReads.activeBody ctx host i.decoded i.stream entry.remaining.toNat
+          (ExecutionReads.byteReader tape i.decoded.length) 0
+      PhysicalBody.runNative ctx env.order env.workspace env.scratch host i.decoded i.stream entry) :=
+  rfl
+
 private theorem scheduledAgreement (env : ReleaseVerifier.Environment)
     (available : env.workspace.available) (initial : FourHNative.Memory) :
     Public.activeScheduled env initial = Scheduled.active :=
@@ -101,7 +113,8 @@ run_cmd do
       unless ← Meta.isDefEq proof.type (mkConst claim) do
         logError m!"{name} does not prove {claim.getString!} against ReleaseHost.execute."
   for thm in ``residentAgreement :: ``scheduledAgreement :: ``transactionAgreement ::
-      ``packedAgreement :: ``scalarAgreement :: ``NanoBase.RawSpend.Active.program_eq ::
+      ``nativeDriver :: ``Physical.ActiveWalk.main_eq :: ``PhysicalBody.activeReport_eq ::
+      ``PhysicalBody.runNative_eq :: ``packedAgreement :: ``scalarAgreement :: ``NanoBase.RawSpend.Active.program_eq ::
       ``NanoBase.RawSpend.Active.staged_program_eq ::
       required.map Prod.fst do
     unless (← getEnv).contains thm do continue

@@ -127,7 +127,7 @@ private theorem finish_active {backing : BatchCursor.Storage} {bytes : Nat} (ent
 
 /-- Allocation and release occur only on the ordinary path. The scan
 has already settled markers in the definitions and the main body. -/
-private def stageActive (tx : TxGet.Context) (order : BatchCursor.Order)
+def stageActive (tx : TxGet.Context) (order : BatchCursor.Order)
     (w : DeclaredWorkspace.Workspace) (host : ReleaseMachine.Host) (stream : Bytes)
     (entry : Receipt) (paid : Charge.Funded entry.remaining.toNat) (d : Directory)
     (bounds : ∀ arena, let t := DeclaredWorkspace.table d arena

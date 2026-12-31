@@ -49,8 +49,8 @@ result you need.
 | Symbolic witness acceptance | [`Spend.rows_eq`](RegScript/Nano/Symbolic/Spend.lean) compares the compiled predicate with public execution for an authenticated envelope and the same input paths. |
 
 The [active physical model](RegScript/CSource/Physical/README.md)
-traverses byte ranges recursively. Its correspondence to the native C
-driver’s individual stack transitions remains open. The linked RV64
+executes the driver stack for preflight and execution. The proof
+covers calls, repeats, batch slots and early exits. The linked RV64
 return proofs cover the image at `ab2b8ee1`. See [how CI checks the active models](#replay-current-spend-fixtures).
 
 The [Base interpreter](RegScript/ReleaseInterpreter.lean) creates an implicit
@@ -165,7 +165,7 @@ handwritten interpretation. The following paths are relative to
 
 | Directory | What to review |
 | --- | --- |
-| Active verifier | [Reader](RegScript/CSource/Physical/ActiveReader.lean), [three preflight outcomes](RegScript/CSource/Physical/ActiveScan.lean), [byte traversal](RegScript/CSource/Physical/ActiveRun.lean), [state and effects](RegScript/CSource/Physical/ActiveEngine.lean) and [handler proofs](RegScript/CSource/Physical/README.md) |
+| Active verifier | [Reader](RegScript/CSource/Physical/ActiveReader.lean), [three preflight outcomes](RegScript/CSource/Physical/ActiveScan.lean), [native stack walk](RegScript/CSource/Physical/ActiveWalk.lean), [state and effects](RegScript/CSource/Physical/ActiveEngine.lean) and [handler proofs](RegScript/CSource/Physical/README.md) |
 | `Clang/` | [Declarations](RegScript/CSource/Clang/Declarations.lean), [typed reader](RegScript/CSource/Clang/Verifier.lean), [checked imports](RegScript/CSource/Clang/Import.lean) and [normalization](RegScript/CSource/Clang/Canonical.lean) |
 | `Clang/` inverse checks | [Whole-tree reconstruction](RegScript/CSource/Clang/Inverse.lean) and [ABI-dependent handlers](RegScript/CSource/Clang/WordHandler.lean) |
 | `Clang/` parser proofs | [Tag decoding](RegScript/CSource/Clang/Tags.lean), [decimal literals](RegScript/CSource/Clang/Integer.lean), [one function](RegScript/CSource/Clang/Check.lean), [whole tables](RegScript/CSource/Clang/Table.lean) and [release inventory](RegScript/CSource/Clang/Release.lean) |
@@ -510,7 +510,7 @@ to see the executable specification reject it.
 | Scheduled transactions | Admission uses authenticated declarations and physical witness sizes. Each successful input accounts for its own allowance, including unused ticks. [Ordered inputs](RegScript/ReleasePool.lean) · [Path table and accounting](RegScript/ScheduledActivePool.lean) |
 | C source model for Base | With workspace available, the resident and scheduled source models agree with the corresponding verifiers on verdict, balance and five counters. On success, ticks used plus ticks left equal the starting balance. Failure clears the balance and work counters. [Source comparison](RegScript/CSource/Public/Active.lean) · [Resident accounting](RegScript/ActiveBase.lean) · [Scheduled accounting](RegScript/ScheduledActive.lean) |
 | SHA-256 work charges | The C charge calculations agree with the specification on permitted sizes. The chain charge counts the SHA-256 blocks in each full preimage. Pricing the initial Merkle leaf at the parent rate rounds up by at most one tick. [C pricing](RegScript/CSourceCompute.lean) · [Zero-round example and proof](PROOF_TRUST.md#where-can-c-hash-pricing-disagree-with-natural-numbers) · [Charge bounds](RegScript/Compute.lean) |
-| Memory regions and routines | The directory limits the shared arena to 520,000 bytes. The directory fixes the cursor bindings and the stored body addresses for nested calls. [Physical state](RegScript/CSource/Physical/ActiveEngine.lean) · [Routine execution](RegScript/CSource/Physical/ActiveRun.lean) · [Directory spans](RegScript/Nano/Directory/Spans.lean) |
+| Memory regions and routines | The directory limits the shared arena to 520,000 bytes. The directory fixes the cursor bindings and the stored body addresses for nested calls. [Physical state](RegScript/CSource/Physical/ActiveEngine.lean) · [Routine execution](RegScript/CSource/Physical/ActiveWalk.lean) · [Directory spans](RegScript/Nano/Directory/Spans.lean) |
 | Compact Zstd | For every tagged item and physical size, the C decoder model and executable Lean decoder agree with the wire model on rejection, output bytes and the sequence trace. [Decoding](RegScript/ZstdNativeDecode.lean) · [Four C entry points](RegScript/ZstdABI.lean) · [Proof scope](../studies/stark/zstd16/README.md#what-lean-proves) |
 
 The memory region proof checks that `EMPTY` starts with zero live cells and
@@ -534,14 +534,15 @@ so a wrapped 32-bit counter cannot satisfy it.
 [`Public.active_resident`](RegScript/CSource/Public/Active.lean) connects
 the resident source model to this result. It uses the
 [native Zstd model](RegScript/ZstdABI.lean) for decoding and
-[`PhysicalBody.active_eq`](RegScript/CSource/Physical/ActiveScan.lean)
+[`PhysicalBody.runNative_eq`](RegScript/CSource/Physical/ActiveNative.lean)
 for execution. The latter covers programs up to 4,000,000 bytes with
 workspace available. The [physical reader](RegScript/CSource/Physical/ActiveReader.lean)
-scans main and routine spans. [Execution](RegScript/CSource/Physical/ActiveRun.lean)
+scans main and routine spans. The [native walk](RegScript/CSource/Physical/ActiveWalk.lean)
 rereads the visited byte ranges, including repeat bodies and aliased
 routine calls, with the [physical instruction effects](RegScript/CSource/Physical/ActiveEngine.lean).
-The separate [native driver stack proof](RegScript/CSource/Physical/Body.lean)
-uses the earlier framing rules.
+The proof distinguishes a missing transition from a defined rejection.
+[`activeReport_eq`](RegScript/CSource/Physical/ActiveNative.lean) proves
+the outer driver finishes even when validation fails.
 
 [`ReleaseTransport.raw_first`](RegScript/ReleaseTransport.lean) gives a
 matching raw commitment priority even when the first byte is `04`.

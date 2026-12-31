@@ -92,9 +92,14 @@ decoder. `source_nano_eq` and `scheduled_source_eq` add the source model's
 workspace and host contracts. The [physical reader](RegScript/CSource/Physical/README.md)
 checks bounded programs up to 4,000,000 bytes. The physical machine
 rereads the selected branches, iterations and callees by byte range.
-It models the bank arena, meter and instruction effects. A correspondence
-between recursive traversal and the native C driver's individual stack
-transitions remains open.
+The [header proof](RegScript/CSource/Physical/ActiveHeader.lean)
+connects each physical transition to the selected instruction. The
+[stack proof](RegScript/CSource/Physical/ActiveWalk.lean) follows nested
+calls, loops and batch cursor slots. The [driver proof](RegScript/CSource/Physical/ActiveNative.lean)
+rules out undefined transitions under the workspace assumption and
+relates the resulting receipt to `Extensions.run`. The
+[active check](CheckActive.lean) requires both public execution paths
+to call this driver.
 
 Two regressions illustrate why CI checks the endpoints of each proof.
 
