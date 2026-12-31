@@ -109,7 +109,7 @@ jobs:
   rv64-sail:
     needs: verification-scope
     if: needs.verification-scope.outputs.docs != 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v6
       - &proof-tools
@@ -117,6 +117,13 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y clang elan lld llvm libzstd-dev libssl-dev libsecp256k1-dev pkg-config
+      # The Sail and Unicorn jobs both rebuild the extension link. Check
+      # the compiler against the committed base images before either run.
+      - &rv64-build
+        name: Reproduce the linked RV64 images
+        run: |
+          sudo apt-get install -y clang-21 lld-21
+          python3 -B lean/check_rv64.py --check
       - name: Identify the pinned Sail model and Lean toolchain
         id: sail
         run: |
@@ -179,12 +186,11 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.14'
-      - name: Rebuild and execute the linked RV64 helpers
+      - run: sudo apt-get update
+      - *rv64-build
+      - name: Execute the linked RV64 helpers
         working-directory: lean
         run: |
-          sudo apt-get update
-          sudo apt-get install -y clang-21 lld-21
-          python3 -B check_rv64.py --check
           python3 -m pip install --only-binary=:all: unicorn==2.1.4
           python3 -B check_rv64_execution.py
           python3 -B check_rv64_execution.py --extensions

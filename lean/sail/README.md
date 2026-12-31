@@ -71,9 +71,13 @@ are separate. The linked kernel excludes the public C host adapter.
 ## Extended verifier
 
 From the repository root, after building `build/sail-replay` as above,
-run the following commands with Clang, LLD and Unicorn available.
+use the [release toolchain](../README.md#checking-the-linked-rv64-helpers)
+with Clang 21.1.8, LLD 21 and Unicorn 2.1.4. Both checks build a fresh
+extension link. First confirm that the compiler and linker reproduce
+the committed base images.
 
 ```sh
+python3 -B lean/check_rv64.py --check
 python3 -B lean/check_extension_sail.py build/sail-replay
 python3 -B lean/check_rv64_execution.py --extensions
 ```
