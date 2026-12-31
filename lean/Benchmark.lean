@@ -22,6 +22,7 @@ where
 
 private structure TxCase where
   tx : Host.Tx
+  paths : ReleaseHost.Paths tx
   witness : List Bytes
   ticks : UInt32
   expected : PooledEntry.Observation
@@ -33,7 +34,7 @@ private structure Case where
   spend : Option TxCase
   expected : Option UInt32
 
-private def readCase (nanoHash transaction : Bool) : IO Case := do
+private def readCase (transaction scalar : Bool) : IO Case := do
   let input ← IO.getStdin
   let line := fun (name : String) => do
     let s ← input.getLine
@@ -63,8 +64,8 @@ private def readCase (nanoHash transaction : Bool) : IO Case := do
       let marker := some (outcome == "success")
       unless ReleaseHost.scan program == marker do
         throw (IO.userError "public structural SUCCESS differs from the fixture")
-      unless ReleaseHost.scanUsing ReleaseControl.frame program == marker do
-        throw (IO.userError "Base structural SUCCESS differs from the fixture")
+      if scalar && ReleaseHost.scanUsing ReleaseControl.frame program != marker then
+        throw (IO.userError "scalar structural SUCCESS differs from the fixture")
       pure (some remaining)
     | "reject" => do
       unless remaining == 0 do throw (IO.userError "expected zero remaining work for rejection")
@@ -94,24 +95,64 @@ private def readCase (nanoHash transaction : Bool) : IO Case := do
       let prev : Host.Input := ⟨⟨id,h⟩, (little (outpoint.drop 32)).toUInt32,
         ⟨(little amount).toUInt64, script⟩, sequence⟩
       let tx : Host.Tx := ⟨version, lockTime, [prev], [⟨(little (payment.take 8)).toUInt64, outputScript⟩]⟩
-      pure (some (⟨tx, witness, ticks, ⟨expected.isSome, remaining, receipt⟩⟩ : TxCase))
+      -- The fixture has one input. Build the authenticated path service
+      -- outside the timed loop, including the missing-path rejection case.
+      let selected := (ReleaseHost.authenticateWith ZstdHost.decode prev.spent witness).bind
+        fun e => ReleaseHost.selectedPath e witness
+      pure (some (⟨tx, fun _ => selected, witness, ticks, ⟨expected.isSome, remaining, receipt⟩⟩ : TxCase))
     else throw (IO.userError "invalid outpoint")
     else pure none
   unless (← input.getLine).isEmpty do throw (IO.userError "unexpected input after fixture")
-  let sha := if nanoHash then NanoBase.sha256 else Hash.sha256
+  let sha := Hash.sha256
   let context : VM.Context := {
     sha256 := sha, sha1 := Host.crypto.sha1, ripemd160 := Host.crypto.ripemd160
     schnorr := VM.Schnorr.verify sha, version := version.toNat, lockTime, sequence
     sighash := fun site flag => if site == 0xffffffff && flag == 0 then some digest else none }
   return { context, program, witness, spend, expected }
 
-private def runOnce (verify : Host.Tx → UInt32 → List Bytes → UInt32 → PooledEntry.Observation)
+/-- The standalone C fixture has no transaction callback. Contextual
+instructions fail only on execution. The active reader still frames them
+in skipped arms and identifies unassigned selectors during preflight. -/
+private def standaloneOp (op : Extensions.Opcode) (host : ReleaseMachine.Host)
+    (ord : Option Nat) (dst : Nat) : ReleaseMachine.Op Unit :=
+  match op with
+  | .txGet | .loadPath => failure
+  | .trim => Extensions.Trim.trim ord
+  | .stream => Extensions.StreamingSha.stream dst ord
+  | .join => Extensions.StreamingSha.join dst ord
+  | .chain => Extensions.chain host ord dst
+  | .tapBranch => do
+    let _ ← ReleaseMachine.codeByte
+    let node ← ReleaseMachine.source ord (← ReleaseMachine.codeByte)
+    let id ← Extensions.region
+    let count ← ReleaseWords.readNumber (ReleaseMachine.effects ord)
+    if valid : dst < 15 then Extensions.TapPath.tapBranch ⟨dst, valid⟩ node id count.toNat
+    else failure
+  | .initial => do
+    let _ ← ReleaseMachine.codeByte
+    let id := (← ReleaseMachine.codeByte).toNat
+    ReleaseMachine.write dst (← liftM Extensions.initialStates[id - 16]?)
+
+private theorem standaloneOp_eq (op : Extensions.Opcode) (host : ReleaseMachine.Host)
+    (ord : Option Nat) (dst : Nat) (ctx : Extensions.TxGet.Context) :
+    standaloneOp op host ord dst =
+      if op = .txGet ∨ op = .loadPath then failure else op.perform ctx host ord dst := by
+  cases op <;> rfl
+
+private def standaloneEffects (host : ReleaseMachine.Host) : ReleaseControl.Effects ReleaseMachine.State :=
+  {ReleaseInterpreter.effects host with
+    ordinary := fun ords offset header args =>
+      match Extensions.opcode header args with
+      | some op => ReleaseMachine.framed (standaloneOp op host ords.head? (header.toNat % 16)) args
+      | none => ReleaseMachine.ordinary host ords offset header args}
+
+private def runOnce (verify : Resident.Verify)
     (input : IO.Ref Case) : IO Unit := do
   -- Fetch the operands inside each iteration so the native compiler cannot
   -- hoist the pure scanner or evaluator out of the measurement loop.
   let c ← input.get
   if let some spend := c.spend then
-    let result := verify spend.tx 0 spend.witness spend.ticks
+    let result := verify spend.tx 0 spend.witness spend.paths spend.ticks
     unless result == spend.expected do
       throw (IO.userError s!"expected {repr spend.expected}, got {repr result}")
     return
@@ -119,7 +160,8 @@ private def runOnce (verify : Host.Tx → UInt32 → List Bytes → UInt32 → P
     context := c.context, schnorr := fun d k s m => some (c.context.schnorr d k s m)
     program := c.program }
   let (receipt, ok) := CSource.ReleasePublic.standalone CSource.ReleasePublic.budget
-    ReleaseInterpreter.run host (fun _ _ _ => true) true c.witness
+    (ReleaseInterpreter.runWithEffects standaloneEffects Extensions.reader)
+    host (fun _ _ _ => true) true c.witness
   let result := if ok then some receipt.remaining else none
   unless result == c.expected do
     throw (IO.userError s!"expected {repr c.expected}, got {repr result}")
@@ -127,18 +169,18 @@ private def runOnce (verify : Host.Tx → UInt32 → List Bytes → UInt32 → P
 def main (args : List String) : IO Unit := do
   let single := args.getLast? == some "--single-pass"
   let options := if single then args.dropLast else args
-  let (count, nanoHash, transaction, verify) ← match options with
-    | [count] => pure (count, false, false, Resident.base)
-    | [count, "--transaction"] => pure (count, false, true, Resident.base)
-    | [count, "--transaction", "--nano-hash"] => pure (count, true, true, Resident.nanoHash)
-    | [count, "--transaction", "--nano"] => pure (count, true, true, Resident.nano)
-    | [count, "--transaction", "--nano-raw"] => pure (count, true, true, Resident.rawOnly)
-    | [count, "--transaction", "--nano-frame"] => pure (count, true, true, Resident.nanoFrame)
+  let (count, transaction, verify) ← match options with
+    | [count] => pure (count, false, Resident.base)
+    | [count, "--transaction"] => pure (count, true, Resident.base)
+    | [count, "--transaction", "--nano-hash"] => pure (count, true, Resident.nanoHash)
+    | [count, "--transaction", "--nano"] => pure (count, true, Resident.nano)
+    | [count, "--transaction", "--nano-raw"] => pure (count, true, Resident.rawOnly)
+    | [count, "--transaction", "--nano-frame"] => pure (count, true, Resident.nanoFrame)
     | _ => throw (IO.userError "usage: regscript_bench ITERATIONS [--transaction [--nano|--nano-raw|--nano-hash|--nano-frame]] [--single-pass]")
   let some n := count.toNat? | throw (IO.userError "expected a positive iteration count")
   if n == 0 || n ≥ UInt32.size then throw (IO.userError "iteration count must fit a positive uint32")
   if single && n != 1 then throw (IO.userError "single pass requires one iteration")
-  let input ← IO.mkRef (← readCase nanoHash transaction)
+  let input ← IO.mkRef (← readCase transaction (options.contains "--nano-raw"))
   unless single do runOnce verify input
   let start ← IO.monoNanosNow
   for _ in [:n] do runOnce verify input

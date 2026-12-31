@@ -4,7 +4,7 @@ import os
 from statistics import median
 import subprocess
 
-from bench_vm import LEAN, ROOT, call_batch_bank, encode_transaction, hash_chain_path, positive
+from bench_vm import LEAN, ROOT, authenticated_path, call_batch_bank, encode_transaction, hash_chain_path, positive
 from fips205_spend import make_p2mr_transaction
 from register_deque import deque_program
 from register_fips205 import emit
@@ -43,12 +43,12 @@ def main():
     parser.add_argument("--target-ms", type=positive, default=150)
     parser.add_argument("--timeout-seconds", type=positive,
                         help="time limit per benchmark process, including receipt checks and setup")
-    spends = ("empty-main", "early-success", "read-byte", "call-batch-bank", "hash-chain-path",
+    spends = ("empty-main", "early-success", "read-byte", "call-batch-bank", "hash-chain-path", "tapbranch",
               "signed-key-hash", "wots-05", "shrincs-stateful", "shrincs-stateless",
               "fips", "fips-reconstructed")
     parser.add_argument("--spend", choices=spends, action="append", help="measure only the selected spend (repeatable)")
     backend = parser.add_mutually_exclusive_group()
-    backend.add_argument("--nano-raw", action="store_true", help="time the closed scalar program on original spend inputs")
+    backend.add_argument("--nano-raw", action="store_true", help="time the historical scalar program (use --spend for a compatible workload)")
     backend.add_argument("--nano-hash", action="store_true", help="time only the Nano SHA substitution")
     backend.add_argument("--nano-frame", action="store_true",
                         help="include Nano frame dispatch, integer digits and commitment comparison")
@@ -82,6 +82,7 @@ def main():
     program, stream = hash_chain_path()
     tx = make_p2mr_transaction(program, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
     cases["hash-chain-path"] = signed_sample({}, program, stream, tx, 27)
+    cases["tapbranch"] = authenticated_path()
     label = {"--nano": "Integrated Nano", "--nano-raw": "Scalar Nano",
              "--nano-frame": "Partial Nano", "--nano-hash": "Nano SHA"}[nano_mode]
     print(f"| Spend | {label} (µs) | Base (µs) | Regular C (µs) | Nano/Base | Base/C | Nano/C |")
