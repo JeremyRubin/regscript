@@ -4,7 +4,7 @@ from hashlib import sha256
 
 from register_deque import BankOp, bank_op
 from register_fips205 import BYTE_UNITS, INDEX_BY_ITERATION, ITERATION, LITERAL, byte, emit, static_repeat, zeros
-from register_policy import PolicyOp, WordFormat, word
+from register_policy import PolicyOp, WordFormat, scalar_word
 from register_vm import Op, STACK_DEST, hash_widths, policy_const, policy_if, policy_op, stack_items
 from yukon_wct import Hypertree
 
@@ -37,7 +37,7 @@ def _challenge_header():
     return b"".join((
         emit(Op.SLICE, temp, digest, 0, 32, 4),
         policy_op(PolicyOp.UNPACK, temp, temp, WordFormat.UNSIGNED_LE),
-        policy_const(limit, word(RETRY_THRESHOLD)),
+        policy_const(limit, scalar_word(RETRY_THRESHOLD)),
         policy_op(PolicyOp.LT, temp, temp, limit),
         policy_op(PolicyOp.VERIFY, 0, temp),
         emit(Op.SLICE, position, digest, 32, 33, 5),
@@ -110,7 +110,7 @@ def _study_decode_challenge():
     return b"".join((
         _challenge_header(),
         emit(Op.JOIN_BITS, top_index, second_index, first_index, 8, 8),
-        policy_const(limit, word(WIDTH)),
+        policy_const(limit, scalar_word(WIDTH)),
         policy_op(PolicyOp.LT, temp, top_index, limit),
         policy_op(PolicyOp.VERIFY, 0, temp),
         emit(Op.SLICE, branches, digest, 79, DEPTH, 6),
@@ -174,7 +174,7 @@ def _ring(ring_seed, study, declared):
         emit(Op.JOIN, base, 2, base, position),
         emit(Op.READ, index, 2),
         policy_op(PolicyOp.UNPACK, index, index, WordFormat.UNSIGNED_LE),
-        policy_const(modulus, word(WIDTH)),
+        policy_const(modulus, scalar_word(WIDTH)),
         policy_op(PolicyOp.LT, branch, index, modulus),
         policy_op(PolicyOp.VERIFY, 0, branch),
         policy_op(PolicyOp.PACK, encoded_index, index, WordFormat.SCRIPTNUM),

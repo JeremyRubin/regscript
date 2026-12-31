@@ -593,6 +593,7 @@ def _scan_success(code, start, end, repeat_depth=0, if_depth=0, routine=None):
 
 class _Machine:
     packed = False
+    word_order = "big"  # Archived scalar leaves.
 
     def __init__(self, args, context, leaf_hash, annex_hash, budget, *, research):
         self.page_reads = None
@@ -729,7 +730,7 @@ class _Machine:
 
     def numeric_source(self, selector, iteration):
         value = self.raw(selector, iteration)
-        return word(int.from_bytes(value, "big")) if selector >= 0x10 else value
+        return word(int.from_bytes(value, self.word_order), self.word_order) if selector >= 0x10 else value
 
     def policy_value(self, kind, dst, reader, iteration):
         """Effect-only instructions return None; value instructions write dst."""
@@ -741,18 +742,19 @@ class _Machine:
 
         if kind == PolicyOp.LOAD32:
             self.debit(1)
-            return word(int.from_bytes(self.next_item(4), "little"))
+            return word(int.from_bytes(self.next_item(4), "little"), self.word_order)
         if kind == PolicyOp.LOADCOMPACT:
             value = self.stream.compact_word()
             self.debit(1 + (value >= 1 << 32))
-            return word(value)
+            return word(value, self.word_order)
         if kind == PolicyOp.PACKCOMPACT:
-            result = compact_size(word_value(operand()))
+            result = compact_size(word_value(operand(), self.word_order))
             self.debit(_units(len(result), 8))
             return result
         if kind in (PolicyOp.UNPACK, PolicyOp.PACK):
             value, fmt = operand(), reader.byte()
-            result = unpack_word(value, fmt) if kind == PolicyOp.UNPACK else pack_word(value, fmt)
+            convert = unpack_word if kind == PolicyOp.UNPACK else pack_word
+            result = convert(value, fmt, self.word_order)
             self.debit(_units(max(len(result), len(value)), 8))
             return result
 
@@ -810,9 +812,9 @@ class _Machine:
             self.debit(_units(len(value), 8))
             return value
         if kind == PolicyOp.DEPTH:
-            return word(len(self.stack))
+            return word(len(self.stack), self.word_order)
         if kind in (PolicyOp.PEEK, PolicyOp.TAKE):
-            index = word_value(numeric_operand())
+            index = word_value(numeric_operand(), self.word_order)
             if not 0 <= index < len(self.stack):
                 raise ScriptFailure("register stack index out of range")
             value = self.stack[-1 - index]
@@ -1113,7 +1115,7 @@ class _BankOperations(_Machine):
         if mode == 0xff:
             return reader.routine_uint()
         if 0xc0 <= mode < 0xcf:
-            return word_value(self.registers[mode - 0xc0])
+            return word_value(self.registers[mode - 0xc0], self.word_order)
         if iteration is None:
             raise ScriptFailure("indexed deque age outside repeat")
         if mode < 0x80:
@@ -1155,7 +1157,7 @@ class _BankOperations(_Machine):
                 bank.replace(age, value)
                 return None
             if kind == BankOp.COUNT:
-                return word(bank.count)
+                return word(bank.count, self.word_order)
             if kind in (BankOp.WRITE, BankOp.PUSH):
                 value = self.registers[dst]
                 self.debit(_units(len(value), 8))
