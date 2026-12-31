@@ -88,8 +88,8 @@ test("transaction, bank and stream completions follow the selected form", () => 
 });
 
 test("typed byte literals are offered only for literal operands", () => {
-  assert.deepEqual(words(context("MAIN { CONST r1 ¦")), ["u64be", "ascii"]);
-  assert.deepEqual(words(context("MAIN { VERIFY_EQUAL r0 u¦")), ["u64be"]);
+  assert.deepEqual(words(context("MAIN { CONST r1 ¦")), ["u64le", "u64be", "ascii"]);
+  assert.deepEqual(words(context("MAIN { VERIFY_EQUAL r0 u¦")), ["u64le", "u64be"]);
   assert.deepEqual(words(context("MAIN { DATA! @x as¦")), ["ascii"]);
   assert.deepEqual(words(context("MAIN { MOVE r0 as¦")), []);
   const first = "ROUTINE f0(r0, r1) RETURNS () { VERIFY r1; } MAIN { CALL f0 ARGS ";

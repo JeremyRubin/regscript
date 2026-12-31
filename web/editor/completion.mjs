@@ -86,7 +86,7 @@ export function instructionHelp(line) {
   return Object.hasOwn(descriptions, key) ? descriptions[key] : "";
 }
 
-const typedLiterals = ["u64be", "ascii"];
+const typedLiterals = ["u64le", "u64be", "ascii"];
 const labeledBlocks = ["CODEBLOCK!", "DEADCODE!"];
 const mnemonics = [...new Set(instructionNames.map(name => name.split(" ")[0])), ...directives];
 const timelocks = instructionNames.filter(name => name.startsWith("TIMELOCK ")).map(name => name.split(" ")[1]);
@@ -245,7 +245,7 @@ function operandHelp(field, name, arg) {
     case "initializer": return descriptions.FILL;
     case "memoryType": return "Use uN for a fixed width in bits or bytesW* for a maximum width in bytes.";
     case "memorySlot": return "Name the next memory region and give its positive capacity, such as m0[3].";
-    case "rhs": return "Choose a scalar source or supply bytes with 0x, u64be(n) or ascii(\"text\").";
+    case "rhs": return "Choose a scalar source or supply bytes with 0x, u64le(n), u64be(n) or ascii(\"text\").";
     case "txField": return "Choose a transaction field. Amounts, indices, counts and sequence numbers use wire byte order.";
     case "streamMode": return "UPDATE saves the next state. FINALIZE returns the requested number of digest bytes.";
     case "streamState": return "Use IV to start fresh or supply a saved 40–103 byte state.";
@@ -274,8 +274,8 @@ function operandHelp(field, name, arg) {
     case "sliceMode": return "Choose bits or bytes. Indexed modes advance with the loop index.";
     case "wordFormat": return "Choose a minimal signed Script number, unsigned little-endian, or unsigned big-endian.";
     case "literal": return name === "DATA!" ?
-      "Use 0x for an empty payload, hex pairs, u64be(n) or ascii(\"text\"). Read larger payloads in PROGRAM slices of up to 520 bytes." :
-      "Use 0x followed by hex pairs, u64be(n) or ascii(\"text\").";
+      "Use 0x for an empty payload, hex pairs, u64le(n), u64be(n) or ascii(\"text\"). Read larger payloads in PROGRAM slices of up to 520 bytes." :
+      "Use 0x followed by hex pairs, u64le(n), u64be(n) or ascii(\"text\").";
     case "curveField": return "Type this domain field as big-endian hex with the same width as the other fields.";
     case "immediate": return `Enter ${argumentNames[name]?.[arg] ?? "the immediate operand"} as a decimal or hexadecimal number.`;
     default: return "";
@@ -286,7 +286,7 @@ function valueHelp(word, field) {
   if (word === "TAPBRANCH") return descriptions["PATH TAPBRANCH"];
   if (/^r\d+\[i\]$/.test(word)) return "One byte at the current loop ordinal";
   if (word === "IV") return "Start with the initial SHA-256 state";
-  if (word === "FRAMED") return "Prefix each segment with its eight-byte big-endian length";
+  if (word === "FRAMED") return "Prefix each segment with its eight-byte little-endian length";
   if (field === "txField") return indexedField(txFields.indexOf(word)) ? "Requires a zero-based index" : "No index";
   if (field === "lockMode") return descriptions["TIMELOCK " + word];
   if (field === "bank") return "Memory region " + word.slice(1);
@@ -294,6 +294,7 @@ function valueHelp(word, field) {
   if (/^r\d+$/.test(word)) return "Named register " + word.slice(1);
   if (/^b\d+$/.test(word)) return "One byte with value " + word.slice(1);
   if (/^z\d+$/.test(word)) return word.slice(1) + " zero bytes";
+  if (word === "u64le") return "Eight-byte unsigned little-endian word";
   if (word === "u64be") return "Eight-byte unsigned big-endian word";
   if (word === "ascii") return "Quoted printable ASCII text";
   if (word === "_") return "Omit the index load";
@@ -639,7 +640,7 @@ export function attachCompletion(source, trigger, panel) {
       return;
     }
     const needsSpace = !next || !/[\s,#;{}()]/.test(next);
-    const suffix = next === "(" ? "" : chosen.word === "ascii" ? '("")' : chosen.word === "u64be" ? "()" : "";
+    const suffix = next === "(" ? "" : chosen.word === "ascii" ? '("")' : typedLiterals.includes(chosen.word) ? "()" : "";
     const word = chosen.word + suffix + (needsSpace ? " " : "");
     source.setRangeText(word, start, end, "end");
     if (suffix) {

@@ -980,7 +980,9 @@ test("ASSERT! requires a known span, a comparison and a nonnegative integer", ()
     assert.throws(() => assemble("MAIN { CODEBLOCK! @tag { ASSERT! PROGRAM.length == 1; } }"), /must contain/);
 });
 
-test("u64be spells exactly eight bytes even above Number.MAX_SAFE_INTEGER", () => {
+test("u64le and u64be spell exact bytes even above Number.MAX_SAFE_INTEGER", () => {
+    assert.deepEqual(assemble("MAIN { CONST r0 u64le(0x0102030405060708); CONST r1 U64LE( 1000 ); }"),
+        assemble("MAIN { CONST r0 0x0807060504030201; CONST r1 0xe803000000000000; }"));
     const source = "MAIN { CONST r0 u64be( 0 ) AS @zero; VERIFY_EQUAL r0 U64BE(18446744073709551615); " +
         "DATA! @fee u64be(0x3e8); SLICE BYTES r1 PROGRAM @fee; SLICE BYTES r2 PROGRAM @zero; }";
     const bytes = assemble(source);
@@ -1004,7 +1006,7 @@ test("ASCII punctuation remains data and source spans refer to the original text
 });
 
 test("typed literals reject invalid text, word overflow and numeric operand positions", () => {
-    for (const literal of ["u64be(18446744073709551616)", "u64be(-1)", "u64be(0x10000000000000000)",
+    for (const literal of ["u64le(18446744073709551616)", "u64le(-1)", "u64be(0x10000000000000000)",
         'ascii("🍎")', 'ascii("bad\\n")', 'ascii("bad\t")', 'ascii("unclosed)', 'ascii("a\nb")'])
         assert.throws(() => assemble("MAIN {\n CONST r0 " + literal + "; }"), /Line 2/);
     assert.throws(() => assemble('MAIN { READ r0 ascii("A"); }'), /byte string/);

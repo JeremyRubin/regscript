@@ -13,12 +13,12 @@ export const memoryDeclarations = ["EMPTY", "FILL"];
 
 // Consume quoted punctuation before looking for comments or statement ends.
 // Keep match.index in the original source even when a literal changes size.
-const lexemes = /#[^\r\n]*|\r\n|[\r\n]|(?:ascii\([ \t]*"((?:[^"\\\r\n]|\\["\\])*)"[ \t]*\)|u64be\([ \t]*(\d{1,20}|0x[\da-f]{1,16})[ \t]*\))(?=[\s,#;{}]|$)|[^\s,#;{}]+|[,;{}]/gi;
+const lexemes = /#[^\r\n]*|\r\n|[\r\n]|(?:ascii\([ \t]*"((?:[^"\\\r\n]|\\["\\])*)"[ \t]*\)|u64([lb])e\([ \t]*(\d{1,20}|0x[\da-f]{1,16})[ \t]*\))(?=[\s,#;{}]|$)|[^\s,#;{}]+|[,;{}]/gi;
 
 function byteLiteral(match, op, line) {
     if (!["CONST", "VERIFY_EQUAL", "DATA!", "RAW!", "CALL", "LOADCURVE"].includes(op))
         throw new AssemblyError(line, "Typed literals require a byte string operand.");
-    const [, text, number] = match;
+    const [, text, order, number] = match;
     if (text !== undefined) {
         if (/[^\x20-\x7e]/.test(text))
             throw new AssemblyError(line, "Use printable ASCII and escape only quotes and backslashes.");
@@ -27,9 +27,12 @@ function byteLiteral(match, op, line) {
     }
     if (number !== undefined) {
         const word = BigInt(number);
-        if (word < 2n ** 64n) return "0x" + word.toString(16).padStart(16, "0");
+        if (word < 2n ** 64n) {
+            const hex = word.toString(16).padStart(16, "0");
+            return "0x" + (order.toLowerCase() === "l" ? hex.match(/../g).reverse().join("") : hex);
+        }
     }
-    throw new AssemblyError(line, 'Use ascii("text") or u64be(n) with an unsigned 64-bit integer.');
+    throw new AssemblyError(line, 'Use ascii("text"), u64le(n) or u64be(n) with an unsigned 64-bit integer.');
 }
 
 // Keep compound operands together while allowing whitespace around punctuation.
@@ -82,7 +85,7 @@ export function parseAssembly(text) {
         }
         if (token !== ";" && token !== "{") {
             if (!words.length) { start = line; from = match.index; }
-            words.push(/^(?:ascii|u64be)\(/i.test(token) ? byteLiteral(match, words[0]?.toUpperCase(), line) : token);
+            words.push(/^(?:ascii|u64[lb]e)\(/i.test(token) ? byteLiteral(match, words[0]?.toUpperCase(), line) : token);
             continue;
         }
         const statement = words.join(" ");
