@@ -118,12 +118,12 @@ for (const [id, label] of [["fips", "SLH-DSA-SHA2-128s"], ["wots-04", "Winternit
 }
 
 assert.deepEqual(fips.slice(1).map(({script, taggedProgram}) => [script, taggedProgram]), [
-  [2597, 727],  // GSR, including its macro definitions and calls.
-  [5107, 4522], // Compiled Simplicity program.
+  [2812, 746],  // GSR, including its macro definitions and calls.
+  [5028, 4486], // Compiled Simplicity program.
 ]);
 
 for (const [id, raw, tagged, witness, taggedWitness] of [
-  ["fips", 185, undefined, 8208, undefined],
+  ["fips", 167, undefined, 8062, undefined],
   ["fips-embedded", 273, 224, 8170, 8119],
   ["fips-reconstructed", 211, undefined, 8106, undefined],
 ]) {

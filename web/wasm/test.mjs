@@ -129,8 +129,6 @@ const signed = examples.filter(example => example.kind === "signed");
 for (const {id: name} of signed) {
   const fixture = await readFixture(name);
   const program = hex(fixture.programHex);
-  if (name === "fips" || name === "fips-funded")
-    assert.ok(program.length < 200, name + " exceeds 199 script bytes");
   const leafVersion = parseInt(fixture.context.controlHex.slice(0, 2), 16) & 0xfe;
   assert.equal(leafVersion, 0xda, name + " spends the declared-bank leaf");
   checkNamedAssembly(name, program, leafVersion);
@@ -147,6 +145,12 @@ for (const {id: name} of signed) {
   assert.equal(finished.state, "accepted");
   assert.equal(finished.phase, "exit");
   assert.equal(finished.step, result.dispatches);
+  if (["fips", "fips-funded", "hybrid-fips"].includes(name)) {
+    assert.equal(program.length, 167, name);
+    assert.equal(stream.length, 7856, name + " reads only the standard signature");
+    assert.equal(result.dispatches, 392, name);
+    assert.equal(finished.banks[0].count, 0, name + " consumed all roots and digits");
+  }
   if (name === "feature-tour") {
     checkFeatureTour(fixture.assembly, {program, stream, context: fixture.context}, finished);
     const initial = runner.debug({program, stream, context: fixture.context}, 0);

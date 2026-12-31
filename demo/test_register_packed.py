@@ -284,30 +284,34 @@ class PackedSpendTests(unittest.TestCase):
     def test_slh_spend(self):
         from fips205_adapter import generate_keypair, has_slh_dsa, sign, verify
         from fips205_spend import make_p2mr_transaction
-        from register_fips205 import initial_stack, deque_verifier
-        from register_vm import DEQUE_LEAF_VERSION, PackedMachine
+        from register_fips205 import declared_verifier, deque_verifier
+        from register_stream import FIPS_MAX_WORK
+        from register_vm import DEQUE_LEAF_VERSION, PackedMachine, register_work_budget
         from script_vm import witness_size
 
         if not has_slh_dsa():
             self.skipTest("OpenSSL SLH-DSA-SHA2-128s required")
         private, public = generate_keypair()
-        for opening in ("witness", "embedded", "reconstructed"):
+        for opening in ("default", "embedded", "reconstructed"):
             with self.subTest(opening=opening):
-                code = deque_verifier(public, opening=opening)
-                tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION)
+                code = deque_verifier(public) if opening == "default" else declared_verifier(public, opening=opening)
+                tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
                 message = tx.context.digest(code, 0xffffffff)
                 signature = sign(private, message)
                 self.assertTrue(verify(public, message, signature))
-                stream = b"".join(initial_stack(signature, public)) if opening == "witness" else signature
-                size = witness_size((stream, code, tx.control_block))
-                if opening == "witness":
-                    self.assertEqual((len(code), size), (185, 8208))
+                size = witness_size((signature, code, tx.control_block))
+                if opening == "default":
+                    self.assertEqual((len(code), size), (167, 8030))
                 leaf = tx.context.authenticate_leaf(code, tx.control_block)
-                budget = (size + 164) * 4
-                vm = PackedMachine([stream], tx.context, leaf, None, budget, research=False)
+                budget = register_work_budget(size)
+                vm = PackedMachine([signature], tx.context, leaf, None, budget, research=False)
                 vm.execute(code)
-                if opening == "witness":
-                    self.assertLessEqual(budget - vm.budget, 13020)
-                altered = stream[:-1] + bytes([stream[-1] ^ 1])
+                if opening == "default":
+                    self.assertLessEqual(budget - vm.budget, FIPS_MAX_WORK)
+                    other = sign(private, message, context=b"bitcoin-tx")
+                    self.assertTrue(verify(public, message, other, context=b"bitcoin-tx"))
+                    with self.assertRaisesRegex(ScriptFailure, "equality"):
+                        PackedMachine([other], tx.context, leaf, None, budget, research=False).execute(code)
+                altered = signature[:-1] + bytes([signature[-1] ^ 1])
                 with self.assertRaisesRegex(ScriptFailure, "equality"):
                     PackedMachine([altered], tx.context, leaf, None, budget, research=False).execute(code)

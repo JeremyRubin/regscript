@@ -16,7 +16,7 @@ from register_encoding import (
     CHAIN_WITNESS, IV_SELECTOR, TxField, branch, chain_byte, constant, hash_segments, join_segments,
     loadpath, sha256stream, specstr, tapbranch, trim, trim_all, txget, verify_equal,
 )
-from register_fips205 import deque_verifier, emit, initial_stack, static_repeat
+from register_fips205 import deque_verifier, emit, static_repeat
 from register_policy import PolicyOp, word
 from register_vm import DEQUE_LEAF_VERSION, Op, execute_register, hash_widths, policy_op, stack_items
 from script_vm import ScriptFailure, tagged_hash
@@ -214,10 +214,10 @@ def cases(lib, w):
 
 def signed_slh():
     private, public = generate_keypair()
-    program = deque_verifier(public, direct_chain=True)
+    program = deque_verifier(public)
     tx = make_p2mr_transaction(program, leaf_version=DEQUE_LEAF_VERSION)
     signature = sign(private, tx.context.digest(program, 0xffffffff))
-    return program, b"".join(initial_stack(signature, public))
+    return program, signature
 
 
 def main():
@@ -245,7 +245,7 @@ def main():
                 if signed is not None:
                     program, stream = signed
                     result = check(lib, workspace, program, stream=stream)
-                    assert (len(program), result.decoded_positions) == (179, 388)
+                    assert (len(program), result.decoded_positions) == (167, 392)
                     damaged = stream[:-1] + bytes([stream[-1] ^ 1])
                     check(lib, workspace, program, stream=damaged, status=INVALID)
             finally:

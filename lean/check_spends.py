@@ -136,7 +136,8 @@ def compact_cases(cases):
 
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("--nano-raw", action="store_true", help="also run every signed fixture through the closed raw evaluator")
+    cli.add_argument("--nano-raw", action="store_true",
+                     help="also run every supported signed fixture through the closed raw evaluator")
     args = cli.parse_args()
     modes = [("Base", []), ("Nano hash", ["--nano-hash"]), ("Nano frame and hash", ["--nano-frame"]),
              ("Nano verifier", ["--nano"])]
@@ -148,7 +149,8 @@ def main():
              chain(wct_samples(), policy_samples(), signature_samples(),
                    lightning_samples(), introspection_samples())]
     # ReplaySpends selects signature mutation checks by fixture name.
-    required = {"fips", "fips-funded", "hybrid-fips", "signed-key-hash", "signed-key-hash-depth-zero"}
+    direct_chain = {"fips", "fips-funded", "hybrid-fips", "fips-abs-height", "fips-abs-time"}
+    required = direct_chain | {"signed-key-hash", "signed-key-hash-depth-zero"}
     missing = required - {case["name"] for case in cases}
     if missing:
         raise ValueError(f"Missing signature mutation fixtures: {sorted(missing)}")
@@ -176,16 +178,18 @@ def main():
     tx = make_p2mr_transaction(array, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
     initialized = receipt("zero-filled-array", signed_sample({}, array, b"xy", tx, None))
     check_base([ordinary, alias, initialized], [modes[0], raw_mode], check_index=True)
-    # The closed bit evaluator supports raw spends. Base and integrated
-    # Nano use the Lean compact Zstd decoder on a commitment miss.
-    signed = cases if args.nano_raw else [case for case in cases if case["name"] == "signed-key-hash"]
+    # Base and Nano predate witness reads and indexed digits in CHAIN.
+    # Both fixed-slot FIPS comparisons still run on their shared grammar.
+    shared = [case for case in cases if case["name"] not in direct_chain]
+    signed = shared if args.nano_raw else [case for case in shared if case["name"] == "signed-key-hash"]
     check_base(signed, [raw_mode])
     raw = len(cases)
     compact = list(compact_cases(cases))
     if not {"Zstd fips-embedded", "Zstd wct"} <= {case["name"] for case in compact}:
         raise ValueError("Missing compact SLH-DSA or WCT coverage")
+    shared.extend(case for case in compact if case["name"].removeprefix("Zstd ") not in direct_chain)
+    check_base(shared, modes)
     cases.extend(compact)
-    check_base(cases, modes)
     # The signed tour also uses transaction reads, LOADPATH and streaming
     # SHA-256. Replay it through the public interpreter after the historical
     # circuit comparisons on their common instruction subset.

@@ -10,7 +10,6 @@ from fips205_spend import make_p2mr_transaction
 from fixtures import load_vector
 from inline_repeat import compact_size
 from register_fips205 import deque_verifier
-from register_stream import witness_stream as fips_stream
 from register_vm import DEQUE_LEAF_VERSION, execute_register
 from script_vm import serialize_witness, tagged_hash
 from witness_stream import pack_stream
@@ -66,7 +65,7 @@ def make_vector():
         "wots_public_seed_hex": one_time.public_seed.hex(),
         "wots_commitment_hex": one_time.commitment.hex(),
         "one_time": _spend(tx_w, w, wots.witness_stream(wots.P2MR_PROFILE, one_time.public_seed, sig_w), sig_w),
-        "stateless": _spend(tx_f, f, fips_stream(public_key, sig_f), sig_f),
+        "stateless": _spend(tx_f, f, sig_f, sig_f),
     }
     replay(vector)
     return vector
@@ -91,7 +90,7 @@ def replay(vector):
             stream = wots.witness_stream(wots.P2MR_PROFILE, public_seed, signature)
         else:
             valid = trace_verify(public_key, digest, signature).valid
-            stream = fips_stream(public_key, signature)
+            stream = signature
         if not valid:
             raise ValueError(f"independent signature verification failed for {name}")
         if _spend(tx, code, stream, signature) != record:

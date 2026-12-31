@@ -65,7 +65,8 @@ def workloads():
         tx = make_p2mr_transaction(program, leaf_version=DEQUE_LEAF_VERSION)
         yield name, signed_sample({}, program, stream, tx, work)
     yield "signed-key-hash", next(s for name, s in policy_samples() if name == "signed-key-hash")
-    yield "slh-dsa-128s", next(s for name, s in wct_samples() if name == "fips")
+    # Both benchmark evaluators support the fixed-slot form of CHAIN.
+    yield "slh-dsa-128s", next(s for name, s in wct_samples() if name == "fips-reconstructed")
 
 
 def encode(case, reject=False):

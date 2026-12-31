@@ -43,7 +43,8 @@ def main():
     parser.add_argument("--target-ms", type=positive, default=150)
     parser.add_argument("--timeout-seconds", type=positive,
                         help="time limit per benchmark process, including receipt checks and setup")
-    spends = ("early-success", "read-byte", "call-batch-bank", "hash-chain-path", "signed-key-hash", "shrincs-stateful", "fips")
+    spends = ("early-success", "read-byte", "call-batch-bank", "hash-chain-path",
+              "signed-key-hash", "shrincs-stateful", "fips-reconstructed")
     parser.add_argument("--spend", choices=spends, action="append", help="measure only the selected spend (repeatable)")
     backend = parser.add_mutually_exclusive_group()
     backend.add_argument("--nano-raw", action="store_true", help="time the closed scalar program on original spend inputs")

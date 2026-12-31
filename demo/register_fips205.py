@@ -4,7 +4,11 @@ from enum import IntEnum
 from hashlib import sha256
 
 from compact_fips205 import key_fields
-from register_deque import deque_program
+from register_deque import bank_source, deque_program
+from register_encoding import (
+    CHAIN_WITNESS, Reduction, branch, chain_byte, constant, digits, hash_segments,
+    join_segments, reduce_bytes, slice_value, specstr, verify_equal, zeros as packed_zeros,
+)
 from register_policy import PolicyOp
 from register_vm import LEAF_VERSION, STACK_DEST, Op, hash_widths, indexed_byte, policy_op, stack_items
 
@@ -180,17 +184,60 @@ def initial_stack(signature, public_key):
     return (fields, *(signature[i:i + 16] for i in range(0, len(signature), 16)))
 
 
-def deque_verifier(public_key, *, prefix=b"", opening="witness", directory_root=None, direct_chain=False):
-    """Compile the declared 35-slot SHA2-128s verifier for the packed leaf.
+def deque_verifier(public_key, *, prefix=b""):
+    """Compile the Pure SHA2-128s leaf. The stream is the FIPS signature alone."""
+    if len(public_key) != 32:
+        raise ValueError("expected a 32-byte public key")
+    r = Reg
+    widths = hash_widths(4, 16)
+    # Each group empties m0 before the next one. The largest group is
+    # 35 chain endpoints of 16 bytes each, regardless of the signature.
+    challenge = b"".join((
+        constant(r.SEED, public_key[:16]),
+        constant(r.PUBLIC_ROOT, public_key[16:]),
+        emit(Op.READ, r.R, 16),
+        specstr(STACK_DEST, 6),  # Pure mode, context length and Bitcoin context
+        emit(Op.SIGHASH, STACK_DEST, 0),
+        hash_segments(r.INNER, 32, r.R, r.SEED, r.PUBLIC_ROOT, stack_items(2)),
+        hash_segments(r.DIGEST, 30, r.R, r.SEED, r.INNER, packed_zeros(4)),
+        slice_value(r.TREE, r.DIGEST, 170, 54, 8),
+        slice_value(r.KEYPAIR, r.DIGEST, 231, 9, 4),
+    ))
+    # FORS shares the bottom layer's padded seed, layer byte and tree index.
+    fors = b"".join((
+        join_segments(r.PREFIX, r.ROOTS, byte(3), r.KEYPAIR),
+        static_repeat(14,
+            slice_value(r.INDICES, r.DIGEST, 0, 12, indexed=True),
+            emit(Op.JOIN_BITS, r.INDICES, ITERATION, r.INDICES, 12, 4),
+            emit(Op.PATH, STACK_DEST, r.PREFIX, r.INDICES, 128 + 12, widths, NEXT_ITEM)),
+        hash_segments(r.NODE, 16, r.ROOTS, byte(4), r.KEYPAIR, packed_zeros(8), stack_items(14)),
+    ))
+    checksum = r.METADATA
+    wots = b"".join((
+        digits(STACK_DEST, r.NODE, 0, 4, 32),
+        reduce_bytes(Reduction.L1, checksum, bank_source(0, 0), 15, 2, broadcast=True),
+        # Convert the little-endian sum to FIPS most-significant-first nibbles.
+        policy_op(PolicyOp.BYTEREV, checksum, checksum),
+        digits(STACK_DEST, checksum, 4, 4, 3),
+        join_segments(r.INDICES, stack_items(2)),
+        static_repeat(35,
+            emit(Op.CHAIN, STACK_DEST, CHAIN_WITNESS, chain_byte(r.INDICES), 15, widths,
+                 5, r.ROOTS, byte(0), r.KEYPAIR, packed_zeros(3), ITERATION)),
+        hash_segments(r.NODE, 16, r.ROOTS, byte(1), r.KEYPAIR, packed_zeros(8), stack_items(35)),
+    ))
+    layers = static_repeat(7,
+        join_segments(r.ROOTS, r.SEED, packed_zeros(48), ITERATION, r.TREE),
+        branch(ITERATION, b"", fors),
+        wots,
+        join_segments(r.PREFIX, r.ROOTS, byte(2), packed_zeros(4)),
+        emit(Op.PATH, r.NODE, r.PREFIX, r.KEYPAIR, 9, widths, r.NODE),
+        slice_value(r.KEYPAIR, r.TREE, 55, 9, 4),
+        slice_value(r.TREE, r.TREE, 0, 55, 8))
+    return deque_program([], prefix + challenge + layers + verify_equal(r.NODE, r.PUBLIC_ROOT))
 
-    Published signatures commit to explicit SLICE and READ instructions.
-    Set direct_chain to fold these reads into CHAIN for a new commitment.
-    """
-    from register_encoding import (
-        CHAIN_WITNESS, Reduction, chain_byte, constant, digits, hash_segments, reduce_bytes, slice_value,
-        verify_equal, zeros,
-    )
 
+def declared_verifier(public_key, *, opening, directory_root=None):
+    """Build the fixed-slot opening comparisons or certified-directory study."""
     r = Reg
     padded, header = key_fields(public_key)
     if opening == "witness":
@@ -204,7 +251,7 @@ def deque_verifier(public_key, *, prefix=b"", opening="witness", directory_root=
         ))
     elif opening in ("embedded", "reconstructed"):
         load_pad = (constant(r.PADDED_SEED, padded) if opening == "embedded" else
-                    emit(Op.JOIN, r.PADDED_SEED, 2, r.SEED, zeros(48)))
+                    emit(Op.JOIN, r.PADDED_SEED, 2, r.SEED, packed_zeros(48)))
         metadata = b"".join((constant(r.SEED, header[:16]), load_pad,
                              constant(r.PUBLIC_ROOT, header[16:32]),
                              constant(r.HEADER, header[32:])))
@@ -226,19 +273,15 @@ def deque_verifier(public_key, *, prefix=b"", opening="witness", directory_root=
 
     widths = hash_widths(4, 16)
     checksum = r.METADATA
-    if direct_chain:
-        load = b""
-        state, start = CHAIN_WITNESS, chain_byte(r.INDICES)
-    else:
-        load = (slice_value(checksum, r.INDICES, 0, 1, byte_units=True, indexed=True)
-                + emit(Op.READ, r.R, 16))
-        state, start = r.R, checksum
-    wots = static_repeat(35, load, emit(Op.CHAIN, STACK_DEST, state, start, 15, widths, 5,
-                                       r.ROOTS, byte(0), r.KEYPAIR, zeros(3), ITERATION))
+    wots = static_repeat(35,
+        slice_value(checksum, r.INDICES, 0, 1, byte_units=True, indexed=True),
+        emit(Op.READ, r.R, 16),
+        emit(Op.CHAIN, STACK_DEST, r.R, checksum, 15, widths, 5,
+             r.ROOTS, byte(0), r.KEYPAIR, packed_zeros(3), ITERATION))
     body = b"".join((
-        prefix, metadata, emit(Op.READ, r.R, 16), emit(Op.SIGHASH, r.SIGHASH, 0),
+        metadata, emit(Op.READ, r.R, 16), emit(Op.SIGHASH, r.SIGHASH, 0),
         hash_segments(r.INNER, 32, r.R, r.SEED, r.PUBLIC_ROOT, r.HEADER, r.SIGHASH),
-        hash_segments(r.DIGEST, 30, r.R, r.SEED, r.INNER, zeros(4)),
+        hash_segments(r.DIGEST, 30, r.R, r.SEED, r.INNER, packed_zeros(4)),
         slice_value(r.TREE, r.DIGEST, 170, 54, 8),
         slice_value(r.KEYPAIR, r.DIGEST, 231, 9, 4),
         emit(Op.JOIN, r.PREFIX, 5, r.PADDED_SEED, byte(0), r.TREE, byte(3), r.KEYPAIR),
@@ -247,7 +290,7 @@ def deque_verifier(public_key, *, prefix=b"", opening="witness", directory_root=
             emit(Op.JOIN_BITS, r.INDICES, ITERATION, r.INDICES, 12, 4),
             emit(Op.PATH, STACK_DEST, r.PREFIX, r.INDICES, 128 + 12, widths, NEXT_ITEM)),
         hash_segments(r.NODE, 16, r.PADDED_SEED, byte(0), r.TREE, byte(4), r.KEYPAIR,
-                      zeros(8), stack_items(14)),
+                      packed_zeros(8), stack_items(14)),
         static_repeat(layers,
             emit(Op.JOIN, r.ROOTS, 3, r.PADDED_SEED, ITERATION, r.TREE),
             digits(r.INDICES, r.NODE, 0, 4, 32),
@@ -257,8 +300,8 @@ def deque_verifier(public_key, *, prefix=b"", opening="witness", directory_root=
             digits(checksum, checksum, 4, 4, 3),
             emit(Op.JOIN, r.INDICES, 2, r.INDICES, checksum),
             wots,
-            hash_segments(r.NODE, 16, r.ROOTS, byte(1), r.KEYPAIR, zeros(8), stack_items(35)),
-            emit(Op.JOIN, r.PREFIX, 3, r.ROOTS, byte(2), zeros(4)),
+            hash_segments(r.NODE, 16, r.ROOTS, byte(1), r.KEYPAIR, packed_zeros(8), stack_items(35)),
+            emit(Op.JOIN, r.PREFIX, 3, r.ROOTS, byte(2), packed_zeros(4)),
             emit(Op.PATH, r.NODE, r.PREFIX, r.KEYPAIR, 9, widths, r.NODE),
             slice_value(r.KEYPAIR, r.TREE, 55, 9, 4),
             slice_value(r.TREE, r.TREE, 0, 55, 8)),

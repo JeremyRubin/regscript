@@ -853,15 +853,24 @@ From `lean/`, run `python3 -B bench_modes.py` for the authenticated
 integrated Nano, Base and regular C comparison. Add
 `--nano-raw --samples 3 --timeout-seconds 90` for the scalar entry.
 
-To time one complete FIPS-205 verification in each mode with a
-one-minute process limit, run
-`python3 -B bench_modes.py --nano-raw --spend fips --single-pass --timeout-seconds 60`.
+The historical Base and Nano evaluators use the fixed-slot FIPS-205
+example, which loads each WOTS+ state and digit explicitly. To time
+one complete verification with a one-minute process limit, run
+`python3 -B bench_modes.py --nano-raw --spend fips-reconstructed --single-pass --timeout-seconds 60`.
 
 The scalar evaluator keeps its bits in a tree indexed by storage address.
 A copy between separate ranges can share the source frame. A write
 replaces only the addressed bits. When the ranges overlap, the evaluator
 copies the bits in the same order as the gates.
 [Frame store](RegScript/Nano/Storage/PinStore.lean) · [Scalar copies](RegScript/Nano/Storage/CheckedLoad.lean)
+
+The 167-byte verifier uses the active CHAIN witness and indexed-digit
+operands. `ReplaySpends.lean` checks its signed receipts through
+`ReleaseHost.execute`, including exact funding, one tick short and
+changes to the signature and transaction. It derives the public key
+from the authenticated program and verifies the stream independently
+with `SLH128s.verify`. The earlier Base and Nano models compare the
+embedded and reconstructed fixed-slot examples instead.
 
 The normal `check_spends.py` run compares all seven raw receipt fields
 on the raw signed key-hash spend, including exact

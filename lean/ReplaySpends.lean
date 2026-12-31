@@ -75,21 +75,36 @@ private def check (r : Receipt) : IO Unit := do
     let some edited := message {tx with lockTime := tx.lockTime + 1}
       | throw (fail "missing edited transaction digest")
     unless edited != msg do throw (fail "changing locktime preserved the digest")
-    if ["fips", "fips-funded", "hybrid-fips"].contains r.name then
-      let key := (envelope.stream.drop 64).take 32
-      let sig := envelope.stream.drop 128
-      unless envelope.stream.take 128 == SLH128s.opening key &&
-          SLH128s.verify key msg sig && !(SLH128s.verify key edited sig) do
-        throw (fail "Pure SHA2-128s signature or key opening differs")
+    if ["fips", "fips-funded", "hybrid-fips", "fips-abs-height", "fips-abs-time"].contains r.name then
+      -- The default directory and optional timelock precede the two
+      -- 16-byte CONST instructions for PK.seed and PK.root.
+      let timelockBytes := if r.name == "fips-abs-height" then 2 else if r.name == "fips-abs-time" then 8 else 0
+      let body := envelope.program.drop (1 + timelockBytes)
+      let key := ((body.drop 2).take 16) ++ ((body.drop 20).take 16)
+      let header := [0x24, 16] ++ key.take 16 ++ [0x25, 16] ++ key.drop 16
+      unless envelope.program.head? == some 0 && body.length == 166 && body.take 36 == header &&
+          SLH128s.verify key msg envelope.stream && !(SLH128s.verify key edited envelope.stream) do
+        throw (fail "Pure SHA2-128s signature or embedded key differs")
+      let run := fun e ticks => ReleaseHost.execute tx 0 e (fun _ => some path) ticks
+      unless ((run envelope r.spent).map (·.remaining)) == some 0 &&
+          (run envelope (r.spent - 1)).isNone do
+        throw (fail "incorrect SHA2-128s budget boundary")
+      let sig := envelope.stream
+      let damaged := sig.set 0 (sig[0]! ^^^ 1)
+      if (run {envelope with stream := damaged} (4*cu)).isSome then
+        throw (fail "accepted a changed SHA2-128s randomizer")
+      if (ReleaseHost.execute {tx with lockTime := tx.lockTime + 1} 0 envelope
+          (fun _ => some path) (4*cu)).isSome then
+        throw (fail "accepted a changed transaction")
     if ["signed-key-hash", "signed-key-hash-depth-zero"].contains r.name then
       let key := envelope.stream.take 32
       let sig := envelope.stream.drop 32
       unless VM.Schnorr.verify Hash.sha256 (.named 0) key sig msg &&
           !(VM.Schnorr.verify Hash.sha256 (.named 0) key sig edited) do
         throw (fail "BIP 340 signature differs")
-      let stream :: program :: rest := r.witness | throw (fail "incomplete witness")
-      if (ReleaseHost.authenticateWith ZstdHost.decode input.spent (stream :: (program ++ [0xff]) :: rest)).isSome then
-        throw (fail "changed program authenticated against original output")
+    let stream :: program :: rest := r.witness | throw (fail "incomplete witness")
+    if (ReleaseHost.authenticateWith ZstdHost.decode input.spent (stream :: (program ++ [0xff]) :: rest)).isSome then
+      throw (fail "changed program authenticated against original output")
   else throw (fail "invalid outpoint")
 
 def main : IO Unit := do

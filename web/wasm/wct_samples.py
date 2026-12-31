@@ -4,28 +4,24 @@ from sample_common import recorded_annex, signed_sample, vector
 
 from deque_signatures import TREES, transaction
 from fips205_spend import make_p2mr_transaction
-from register_fips205 import deque_verifier
-from register_stream import witness_stream
+from register_fips205 import declared_verifier, deque_verifier
 from register_vm import DEQUE_LEAF_VERSION
 
 
 def samples():
     fips = vector("fips205_deque_spend")
+    program = deque_verifier(bytes.fromhex(fips["public_key_hex"]))
+    assert program.hex() == fips["program_hex"]
     for name, profile in (("fips", "unpadded"), ("fips-funded", "funded")):
         record = fips[profile]
-        key = bytes.fromhex(record.get("public_key_hex", fips["public_key_hex"]))
-        program = deque_verifier(key)
-        # The BIP's hex listing uses the key that signed the annex-funded spend.
-        if profile == "funded":
-            assert program.hex() == fips["program_hex"]
-        stream = witness_stream(key, bytes.fromhex(record["signature_hex"]))
+        stream = bytes.fromhex(record["signature_hex"])
         tx = make_p2mr_transaction(program, recorded_annex(record), leaf_version=DEQUE_LEAF_VERSION)
         yield name, signed_sample(record, program, stream, tx, record["work"])
 
     fixed = vector("fips205_fixed_openings")
     key = bytes.fromhex(fixed["public_key_hex"])
     for opening in ("embedded", "reconstructed"):
-        program = deque_verifier(key, opening=opening)
+        program = declared_verifier(key, opening=opening)
         tx = make_p2mr_transaction(program, leaf_version=DEQUE_LEAF_VERSION)
         yield "fips-" + opening, signed_sample({}, program, bytes.fromhex(fixed[opening]), tx, None)
 

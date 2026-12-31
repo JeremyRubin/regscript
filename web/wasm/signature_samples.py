@@ -6,7 +6,6 @@ import compact_wots
 from fips205_spend import make_p2mr_transaction
 from p2mr_hybrid_signatures import branch_transaction
 from register_fips205 import deque_verifier
-from register_stream import witness_stream as fips_stream
 from register_vm import DEQUE_LEAF_VERSION
 
 
@@ -32,5 +31,5 @@ def samples():
         assert tx.context.input_scriptpubkey.hex() == hybrid["script_pubkey_hex"]
         signature = bytes.fromhex(record["signature_hex"])
         stream = (compact_wots.witness_stream(compact_wots.P2MR_PROFILE, seed, signature)
-                  if branch == "one_time" else fips_stream(public_key, signature))
+                  if branch == "one_time" else signature)
         yield name, signed_sample(record, code, stream, tx, record["work"])

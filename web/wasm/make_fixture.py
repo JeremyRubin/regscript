@@ -30,9 +30,9 @@ GROUPS = [
     ]),
     ("SLH-DSA and certified directories", [
         ("slh-dsa-sha2-128s-script", [
-            ("fips", "SLH-DSA-SHA2-128s", "Check the public key and context, then verify the 7,856-byte standard signature."),
-            ("fips-embedded", "SLH-DSA · key data in the program", "Read the expanded seed and signing context from the program."),
-            ("fips-reconstructed", "SLH-DSA · smaller seed encoding", "Use the public seed in the program to rebuild the padded seed."),
+            ("fips", "SLH-DSA-SHA2-128s", "Use the embedded public key and SPECSTR signing context to verify a 7,856-byte signature."),
+            ("fips-embedded", "SLH-DSA · literal padded seed", "Read the expanded seed and signing context from the program."),
+            ("fips-reconstructed", "SLH-DSA · literal context", "Rebuild the padded seed and read the signing context from the program."),
             ("fips-funded", "SLH-DSA-SHA2-128s with annex", "Verify the same spending rule with a signed annex."),
         ]),
         ("compact-slh-signatures", [

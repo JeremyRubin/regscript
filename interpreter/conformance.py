@@ -506,11 +506,11 @@ def host_contract_tests(vm):
             from fips205_spend import make_p2mr_transaction
             from fixtures import load_vector
             from p2mr_transport import decode_program, encode_program
-            from register_fips205 import deque_verifier
+            from register_fips205 import declared_verifier
             from script_vm import witness_size
 
             vector = load_vector("fips205_fixed_openings.json")
-            program = deque_verifier(bytes.fromhex(vector["public_key_hex"]), opening="embedded")
+            program = declared_verifier(bytes.fromhex(vector["public_key_hex"]), opening="embedded")
             stream = bytes.fromhex(vector["embedded"])
             tx = make_p2mr_transaction(program, leaf_version=register_vm.DEQUE_LEAF_VERSION)
             item = encode_program(program)

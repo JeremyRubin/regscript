@@ -179,10 +179,10 @@ def certified_directory():
     from compact_fips205 import key_fields
     from fips205_adapter import generate_keypair, sign, verify
     from fips205_spend import SIBLING_HASH
-    from register_fips205 import deque_verifier
+    from register_fips205 import declared_verifier
     private, public = generate_keypair()
     directory = slh.Directory.enroll_screened(private, public)
-    program = deque_verifier(public, directory_root=directory.root)
+    program = declared_verifier(public, opening="witness", directory_root=directory.root)
     certificate = None
     def sign_stream(digest):
         nonlocal certificate
