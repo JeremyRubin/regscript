@@ -41,7 +41,6 @@ def TapBody (svc : Link.Services) (e : Main) (lengths storage : Nat)
     b.toNat / 16 = 11 →
     Extensions.Opcode.tapBranch.frame (b.toNat%16) ((0x32::args)++rest) =
       some (.op (0x32::args) rest) →
-    (∃ ptr, readLE a 8 (e.v 10+8) = ptr ∧ ServiceTable e svc a ptr) →
     ExtensionEntry e lengths storage k (pos+2) (args++rest) b st s a m work calls cursor
       (ext+60) w t u →
     ServiceRun svc (e.model (invariant e (Cells e lengths storage))
