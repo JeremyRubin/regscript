@@ -432,7 +432,8 @@ def check_public_entry(directory, env):
             text = change(text, "⟨0x80, 0xbf, 0, 64, 8⟩", "⟨0x81, 0xbf, 0, 64, 4⟩")
         if name == "DequeOps.lean":
             text = change(text, "0xff, 0xa0, 4, 15, 8, 8", "0xfe, 0xa0, 4, 8, 8, 4")
-            text = change(text, "some 24, some 16, some 8", "some 8, some 16, some 24")
+            # Swap COUNT bytes 1 and 3 without changing the low byte or zero padding.
+            text = change(text, "some 8, some 16, some 24", "some 24, some 16, some 8")
         if name == "Verifier/Programs/Value.lean":
             text = change_values(text)
         if name == "HashPricing.lean":
