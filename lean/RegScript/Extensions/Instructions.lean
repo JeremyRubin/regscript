@@ -80,7 +80,7 @@ theorem generated_initial_states :
   rw [show Host.le 8 0 = List.replicate 8 0 by rfl]
 
 inductive Opcode where
-  | trim | loadPath | txGet | stream | join | tapBranch | initial
+  | trim | loadPath | txGet | stream | join | chain | tapBranch | initial
   deriving DecidableEq, Repr
 
 private def primary (header : UInt8) : Option Opcode :=
@@ -88,6 +88,7 @@ private def primary (header : UInt8) : Option Opcode :=
   else if header = 0xcf then some .loadPath
   else if header.toNat / 16 = 1 then some .stream
   else if header.toNat / 16 = 6 then some .join
+  else if header.toNat / 16 = 14 then some .chain
   else none
 
 /-- Newly assigned SPECSTR IDs are single-byte CompactSizes. The base
@@ -125,6 +126,7 @@ def Opcode.frame (op : Opcode) (dst : Nat) (wire : Bytes) : Option Wire.Frame :=
   | .join => do
     let field ← wire.head?
     Wire.fixed (1 + field.toNat % 128) wire
+  | .chain => Wire.vector 4 wire
   | .tapBranch => if dst < 15 then Wire.fixed 4 wire else none
 
 def reader : ReleaseControl.FrameReader := fun d definition loops header tail =>
@@ -148,6 +150,8 @@ theorem Opcode.frame_parts (op : Opcode) (dst : Nat) (wire : Bytes) (f : Wire.Fr
     exact fixed _ hit
   · obtain ⟨_,_,hit⟩ := Option.bind_eq_some_iff.mp read
     exact fixed _ hit
+  · unfold Wire.vector at read
+    split at read <;> first | exact fixed _ read | contradiction
   · split at read <;> first | exact fixed _ read | contradiction
   · exact fixed _ read
 
@@ -244,10 +248,40 @@ def txGet (ctx : TxGet.Context) (ord : Option Nat) (dst : Nat) : Op Unit := do
   debit (ticks - 1)
   write dst value
 
+/-- An indexed start is local to CHAIN. The selector denotes a single
+byte at the active ordinal, with no wrapping or implicit zero fill. -/
+def chainStart (ord : Option Nat) (sel : UInt8) : Op Bytes := do
+  if 0x31 ≤ sel ∧ sel ≤ 0x3f then
+    let i ← liftM ord
+    let digits ← source ord (sel - 0x31)
+    return [← liftM digits[i]?]
+  source ord sel
+
+/-- Resolve both sources before a vector pop. The width determines
+the witness draw even if the state already reached the last step. -/
+def chain (host : ReleaseMachine.Host) (ord : Option Nat) (dst : Nat) : Op Unit := do
+  let stateSel ← codeByte
+  let startSel ← codeByte
+  let stop := (← codeByte).toNat
+  let packed := (← codeByte).toNat
+  let width := 1 + packed / 32
+  let size := 1 + packed % 32
+  let state ← if stateSel = 0xff then takeStream size else source ord stateSel
+  let start ← chainStart ord startSel
+  withIndex false start fun first => do
+    let parts ← segments ord
+    let pre := parts.flatten.length
+    guard (parts.length ≤ 62 ∧ pre + width + size ≤ 1024 ∧ state.length = size ∧ first ≤ stop)
+    let rounds := stop - first
+    debit (Compute.chain pre parts.length width size rounds)
+    let digest ← liftM (CSource.ReleaseHashRounds.chain false host.context parts width size first stop state)
+    hashCount rounds (rounds * VM.blocks (pre + width + size))
+    write dst digest
+
 /-- Execution begins after the primary header. The shared instruction
 loop has already charged one dispatch tick, including for TRIM ALL. -/
-def Opcode.perform (op : Opcode) (ctx : TxGet.Context) (ord : Option Nat) (dst : Nat) :
-    Op Unit := do
+def Opcode.perform (op : Opcode) (ctx : TxGet.Context) (host : ReleaseMachine.Host)
+    (ord : Option Nat) (dst : Nat) : Op Unit := do
   match op with
   | .trim => Trim.trim ord
   | .loadPath =>
@@ -258,6 +292,7 @@ def Opcode.perform (op : Opcode) (ctx : TxGet.Context) (ord : Option Nat) (dst :
     Extensions.txGet ctx ord dst
   | .stream => StreamingSha.stream dst ord
   | .join => StreamingSha.join dst ord
+  | .chain => Extensions.chain host ord dst
   | .tapBranch =>
     let _ ← codeByte
     let node ← source ord (← codeByte)
@@ -274,7 +309,7 @@ def services (ctx : TxGet.Context) (host : ReleaseMachine.Host) : ReleaseControl
   {ReleaseInterpreter.effects host with
     ordinary := fun ords offset header args =>
       match opcode header args with
-      | some op => framed (op.perform ctx ords.head? (header.toNat % 16)) args
+      | some op => framed (op.perform ctx host ords.head? (header.toNat % 16)) args
       | none => ordinary host ords offset header args}
 
 def run (ctx : TxGet.Context) :=
@@ -302,8 +337,8 @@ private def testTx : Host.Tx :=
 private def selected : TxGet.AuthenticatedPath :=
   ⟨Vector.replicate 32 2, [List.replicate 32 1, List.replicate 32 255], by simp, by decide⟩
 
-private def spend (program : Bytes) (ticks : Nat := 100) : Option State :=
-  let env : ReleaseHost.Envelope := ⟨program, [], selected.leaf.toArray.toList, none, 0, none⟩
+private def spend (program : Bytes) (ticks : Nat := 100) (witness : Bytes := []) : Option State :=
+  let env : ReleaseHost.Envelope := ⟨program, witness, selected.leaf.toArray.toList, none, 0, none⟩
   execute testTx 0 env (fun _ => some selected) ticks
 
 -- TXGET, LOADPATH, COUNT, PATH TAPBRANCH, then reload and trim the bank.
@@ -376,5 +411,17 @@ private def frameSplit : Bytes :=
   some (List.replicate 15 0 ++ [1, 0], VM.bigEndian 0x942aacd38dc88cdcad270e4ca0fa2a14 16, 2)
 #guard (spend [0, 0x60, 0x82, 0x21, 0x21]).isNone
 #guard (spend [0, 0x60, 0x02, 0x21, 0x21]).map (fun s => (s.registers 0).length) == some 512
+
+-- The first digit advances one step. The second returns its witness byte unchanged.
+private def chainDigits : Bytes :=
+  [0, 0x20, 2, 0, 1, 0x50, 1, 6, 0xef, 0xff, 0x31, 1, 0, 0, 0x61, 1, 0x81]
+
+#guard (spend chainDigits 18 [0x42, 0x43]).map (fun s =>
+    (s.remaining, s.dispatched, s.hashCalls, s.hashBlocks, s.registers 1)) ==
+  some (0, 5, 1, 1, [0x87, 0x43])
+#guard (spend chainDigits 17 [0x42, 0x43]).isNone
+#guard (spend chainDigits 18 [0x42]).isNone
+#guard (spend [0, 0x20, 1, 1, 0xe1, 0x10, 0x31, 1, 0, 0]).isNone
+#guard (spend [0, 0x50, 0, 6, 0xe1, 0x10, 0x31, 1, 0, 0]).isNone
 
 end RegScript.Extensions

@@ -279,6 +279,12 @@ field with its eight-byte big-endian byte length, including empty fields
 and each entry in a grouped pop. The prefixes count toward the 520-byte
 JOIN result limit and the SHA-256 compression charge.
 
+For `CHAIN`, pass `CHAIN_WITNESS` as the state to read exactly one
+digest-width witness value, even if no rounds remain. Pass
+`chain_byte(register)` as the starting index to use one byte of that
+register at the innermost loop ordinal. These selectors are specific
+to those two operand positions.
+
 The transaction entry point authenticates each RegScript input before
 execution, including the decoded program for a compressed witness. Both
 `LOADPATH` and `TXGET INPUT_LEAFHASH` use that selection. For an input
@@ -294,6 +300,17 @@ index or an ineligible path raises `ScriptFailure`.
 
 Run the [extension examples](test_register_extensions.py) with
 `python3 -B -m unittest discover -s demo -p test_register_extensions.py`.
+
+The [FIPS 205 compiler](register_fips205.py) accepts
+`deque_verifier(public_key, extensions=True)` to read WOTS chain
+states and indexed digits directly. The witness opening uses 176 program
+bytes and 381 dispatches, down from 182 and 871. With an OpenSSL build
+that supports SLH-DSA-SHA2-128s, run the following from the repository
+root to check a fresh signature and a damaged one on both memory backends.
+
+```sh
+make -C interpreter check-extensions
+```
 
 ## Tests and interoperability
 

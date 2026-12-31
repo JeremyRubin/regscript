@@ -749,6 +749,20 @@ reads a chain state from the witness and pushes its endpoint onto memory region 
 The body is encoded once. The outer program supplies the digit register
 `r12` and the address prefix in `r11`.
 
+The extended `CHAIN` can read the same state and digit directly when
+the program does not need the temporary registers afterward.
+
+```text
+REPEAT(0..=34) {
+  CHAIN push(m0) witness r12[i] 15 4:16 r11 i;
+}
+```
+
+The `witness` state consumes exactly `digestBytes` bytes, even when
+the start equals the end and the chain runs zero rounds. In the start
+position, `r12[i]` selects one byte at the innermost loop ordinal.
+An absent ordinal or an out-of-range index fails.
+
 Write a conditional as `IF src { ... } ELSE { ... }`. The false arm is optional. Any nonzero word selects
 the true arm. Register and memory word operands must be exactly eight
 bytes. Arithmetic and `LT` use unsigned 64-bit words. Predicates return

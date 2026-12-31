@@ -45,6 +45,7 @@ The low nibble `dst` selects a register or, where allowed, a push to
 | `TXGET dst field [index]` | `b0+dst 30 field [index]` |
 | [`SHA256STREAM`](#instruction-layout) | `10+dst width_count [code [state_with_mode [q]]] selectors…` |
 | `JOIN dst [FRAMED] segments…` | `60+dst count_with_framing selectors…` |
+| [`CHAIN`](#chain-inputs) | `e0+dst state start end widths q selectors…` |
 | `PATH TAPBRANCH dst node bank count` | `b0+dst 32 node bank count` |
 | `SPECSTR dst id` | `20+dst ff CompactSize(id)` |
 
@@ -258,6 +259,38 @@ Both forms preserve capacity and cursor ages. A ring implementation can
 advance the start by `front` modulo capacity and reduce the count by
 both amounts for a counted trim. When either form empties the bank,
 set the start and count to zero. No payload or slot length needs clearing.
+
+## CHAIN inputs
+
+The [addressed chain](register-script.md#op-chain) keeps its layout,
+hash preimages, width checks and work price. Two positions gain new
+selectors in the extended grammar.
+
+* A state byte of `ff` selects `witness`. Consume exactly `n` bytes
+  from the witness stream, where `n` is the digest width. Consume the
+  bytes even if the start already equals the end.
+* A start byte in `31–3f` selects `r0[i]` through `r14[i]`. Read the
+  single unsigned byte at the innermost active loop ordinal. A missing
+  loop or out-of-bounds read fails execution. This selection is local
+  to the start operand.
+
+Read state and start before consuming the prefix or writing the
+destination. For example, the WOTS+ loop of the [SLH-DSA
+verifier](slh-dsa-sha2-128s-script.md) can consume each signature
+element and its digit directly.
+
+```text
+REPEAT(0..=34) {
+  CHAIN push(m0) witness r12[i] 15 4:16 r14 b0 r10 z3 i;
+}
+```
+
+The instruction encodes as `ef ff 3d 0f 6f 05 0e 10 0a 23 30`.
+This saves a four-byte indexed `SLICE` and a two-byte `READ` when
+their temporary registers are unused afterwards. Across seven layers
+of 35 chains this removes 490 dispatches and leaves all chain rounds
+unchanged. The optional [signed conformance check](demo/README.md#running-the-proposed-packed-extensions)
+builds a fresh 176-byte program and tests both storage backends.
 
 ## Streaming SHA-256
 
@@ -484,10 +517,12 @@ padding boundary, malformed states and the 1,025-byte example above.
 
 [Instructions.lean](lean/RegScript/Extensions/Instructions.lean)
 runs programs mixing the base instructions and these operations with
-the same control flow and meter. Its framing proofs relate the scan
-to operand consumption on execution. [Source.lean](lean/RegScript/Extensions/Source.lean)
-checks the generated dispatch, scanner, starting state lookup and hash
-handlers against Clang. [BankSource.lean](lean/RegScript/Extensions/BankSource.lean)
+the same control flow and meter. The chain cases include direct witness
+reads, a zero-round result, invalid ordinals and exact funding.
+Its framing proofs relate the scan to operand consumption on execution.
+[Source.lean](lean/RegScript/Extensions/Source.lean) checks dispatch,
+scanning, starting state lookup, vector joins and hash handlers,
+including the extended `CHAIN`, against Clang. [BankSource.lean](lean/RegScript/Extensions/BankSource.lean)
 checks the bank and transaction handlers and proves bounds on the
 ring arithmetic. See the [proof boundaries](lean/PROOF_TRUST.md#extended-instructions)
 for the host and machine-code assumptions.

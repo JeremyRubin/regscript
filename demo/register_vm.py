@@ -16,7 +16,7 @@ from register_deque import (
     BLOCK_COMPUTE_LIMIT, CURSOR_AGE, EXTENDED,
     BankOp, DequeBank, read_directory, read_directory_header,
 )
-from register_encoding import IV_SELECTOR, ZERO_LENGTHS, TxField
+from register_encoding import CHAIN_BYTE_BASE, CHAIN_WITNESS, IV_SELECTOR, ZERO_LENGTHS, TxField
 from register_policy import (
     BYTE_ARITY, PolicyOp, TimelockMode, VALUE_ARITY, byte_op, hash_work, multiply_words, pack_word,
     unpack_word, value_op, word, word_value,
@@ -1001,15 +1001,23 @@ class _Machine:
             elif op == Op.CHAIN and self.context.leaf_version in (
                 SCALAR_LEAF_VERSION, MAP_LEAF_VERSION, *REGISTER_LEAF_VERSIONS,
             ):
-                state = self.raw(r.byte(), iteration)
-                start = self.raw(r.byte(), iteration)
-                chain_end = r.byte()
+                state_src, start_src, chain_end = r.take(3)
                 width, size = self.read_hash_widths(r)
-                if len(start) > 8:
-                    raise ScriptFailure("oversized chain start")
+                state = (self.next_item(size) if self.extensions and state_src == CHAIN_WITNESS
+                         else self.raw(state_src, iteration))
+                if self.extensions and CHAIN_BYTE_BASE <= start_src < CHAIN_BYTE_BASE + STACK_DEST:
+                    digits = self.registers[start_src - CHAIN_BYTE_BASE]
+                    if iteration is None or iteration >= len(digits):
+                        raise ScriptFailure("indexed chain start outside register or loop")
+                    start = digits[iteration]
+                else:
+                    value = self.raw(start_src, iteration)
+                    if len(value) > 8:
+                        raise ScriptFailure("oversized chain start")
+                    start = int.from_bytes(value, "big")
                 prefix = self.segments(r, iteration)
                 try:
-                    hashed = chain(prefix, state, int.from_bytes(start, "big"), chain_end,
+                    hashed = chain(prefix, state, start, chain_end,
                                    width, size, debit=self.debit,
                                    prepared_prefix=(self.context.leaf_version in REGISTER_LEAF_VERSIONS
                                                     and not self.research),

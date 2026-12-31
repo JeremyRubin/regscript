@@ -10,12 +10,15 @@ from p2mr_transport import encode_program
 from register_auth import TxInput
 from register_deque import ARRAY_FLAG, BLOCK_COMPUTE_LIMIT, BankOp, bank_op, bank_source, deque_program
 from register_encoding import (
-    IV_SELECTOR, TxField, branch, constant, hash_segments, join_segments, loadpath, sha256stream,
-    specstr, tapbranch, trim, trim_all, txget, verify_equal,
+    CHAIN_WITNESS, IV_SELECTOR, TxField, branch, chain_byte, constant, hash_segments, join_segments,
+    loadpath, sha256stream, slice_value, specstr, tapbranch, trim, trim_all, txget, verify_equal,
 )
+from register_fips205 import emit, static_repeat
 from register_policy import word
 from register_validation import RegisterInput, verify_register_transaction
-from register_vm import DEQUE_LEAF_VERSION, PackedMachine, execute_register, scan_program, stack_items
+from register_vm import (
+    DEQUE_LEAF_VERSION, Op, PackedMachine, execute_register, hash_widths, scan_program, stack_items,
+)
 from script_vm import ScriptFailure, p2mr_root, tagged_hash
 from test_register_packed import run_packed
 
@@ -182,6 +185,31 @@ class StreamingTests(unittest.TestCase):
         main = specstr(0, 16) + sha256stream(0, 0, stack_items(64), 0x20)
         with self.assertRaisesRegex(ScriptFailure, "too many segments"):
             run(deque_program([(ARRAY_FLAG + 1, 64)], main))
+
+
+class ChainTests(unittest.TestCase):
+    def test_indexed_witness_matches_expansion(self):
+        digits = constant(14, b"\x03\x02\x00")
+        suffix = (3, hash_widths(1, 2), 1, 0x11)
+        finish = join_segments(0, stack_items(3))
+        expanded = static_repeat(3, slice_value(1, 14, 0, 1, byte_units=True, indexed=True),
+                                 emit(Op.READ, 2, 2), emit(Op.CHAIN, 15, 2, 1, *suffix))
+        compact = static_repeat(3, emit(Op.CHAIN, 15, CHAIN_WITNESS, chain_byte(14), *suffix))
+        code = deque_program([], digits + compact + finish)
+        before = run_packed(deque_program([], digits + expanded + finish), b"abcdef")
+        after = run(code, b"abcdef")
+        self.assertEqual(after.registers[0], before.registers[0])
+        self.assertEqual((after.calls, after.blocks, after.dispatched), (4, 4, before.dispatched - 6))
+        with self.assertRaises(ScriptFailure):
+            run_packed(code, b"abcdef")
+
+    def test_chain_source_scope(self):
+        indexed = emit(Op.CHAIN, 1, 0x10, chain_byte(0), 1, hash_widths(1, 1), 0)
+        for bad in (indexed, static_repeat(2, indexed),
+                    static_repeat(1, emit(Op.CHAIN, 1, chain_byte(0), 0x10, 1, 0, 0)),
+                    static_repeat(1, join_segments(1, chain_byte(0)))):
+            with self.assertRaises(ScriptFailure):
+                run(deque_program([], constant(0, b"\x01") + bad))
 
 
 class TapBranchTests(unittest.TestCase):

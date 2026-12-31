@@ -20,6 +20,10 @@ public key and signing context in the program. At depth one, the full
 without an annex.
 [FIPS 205](https://csrc.nist.gov/pubs/fips/205/final)
 
+The [opt-in CHAIN extension](register-script-introspection.md#chain-inputs)
+also has a 176-byte implementation. The program, witness layout and
+costs specified below use the base grammar.
+
 ## Copyright
 
 This document is licensed under BSD-3-Clause.

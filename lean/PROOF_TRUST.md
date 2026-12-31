@@ -51,9 +51,10 @@ adds [six generated functions](RegScript/Verifier/Programs/ExtensionOps.lean),
 [three changes to dispatch and a constant table](RegScript/Verifier/Programs/Extensions.lean).
 Run `lake exe generate_c --check` for both sets of marked regions.
 [Source](RegScript/Extensions/Source.lean) compares the extended walk,
-stream decoder, constant lookup, vector join and two hash handlers with Clang's typed
-trees. [BankSource](RegScript/Extensions/BankSource.lean) checks the
-trees for the handwritten bank, field and numeric operand helpers.
+stream decoder, constant lookup, vector join, hash handlers and
+the extended CHAIN input path with Clang's typed trees.
+[BankSource](RegScript/Extensions/BankSource.lean) checks the trees
+for the handwritten bank, field and numeric operand helpers.
 Its ring proofs assume admitted storage and successfully read counts.
 
 [Instructions](RegScript/Extensions/Instructions.lean) checks framing

@@ -94,7 +94,7 @@ def main (args : List String) : IO Unit := do
     ("../interpreter/packed.h", Verifier.regions [Verifier.Walk.rsDirectoryHeader, Verifier.Batch.directory.ranges] ++
       Verifier.regions Verifier.Value.headerPrograms ++
       Verifier.regions Verifier.Policy.headerPrograms ++ Verifier.regions Verifier.Reduction.programs),
-    ("../interpreter/hash.c", Pricing.regions ++ Verifier.regions Verifier.Hash.programs),
+    ("../interpreter/hash.c", Pricing.regions ++ Verifier.Hash.programs.map Verifier.ExtensionOps.hashRegion),
     ("../p2mr-program-compression/z16.c", [
       ("take", zstdTakeC), ("le16", le16C), ("le32", le32C), ("floor_log2", floorLog2C),
       ("start_bits", startBitsC), ("look", lookC), ("field", fieldC), ("read_field", readFieldC),

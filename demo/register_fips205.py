@@ -179,10 +179,11 @@ def initial_stack(signature, public_key):
     return (fields, *(signature[i:i + 16] for i in range(0, len(signature), 16)))
 
 
-def deque_verifier(public_key, *, prefix=b"", opening="witness", directory_root=None):
+def deque_verifier(public_key, *, prefix=b"", opening="witness", directory_root=None, extensions=False):
     """Compile the declared 35-slot SHA2-128s verifier for the packed leaf."""
     from register_encoding import (
-        Reduction, constant, digits, hash_segments, reduce_bytes, slice_value, verify_equal, zeros,
+        CHAIN_WITNESS, Reduction, chain_byte, constant, digits, hash_segments, reduce_bytes, slice_value,
+        verify_equal, zeros,
     )
 
     r = Reg
@@ -220,11 +221,15 @@ def deque_verifier(public_key, *, prefix=b"", opening="witness", directory_root=
 
     widths = hash_widths(4, 16)
     checksum = r.METADATA
-    wots = static_repeat(35,
-        slice_value(checksum, r.INDICES, 0, 1, byte_units=True, indexed=True),
-        emit(Op.READ, r.R, 16),
-        emit(Op.CHAIN, STACK_DEST, r.R, checksum, 15, widths, 5,
-             r.ROOTS, byte(0), r.KEYPAIR, zeros(3), ITERATION))
+    if extensions:
+        load = b""
+        state, start = CHAIN_WITNESS, chain_byte(r.INDICES)
+    else:
+        load = (slice_value(checksum, r.INDICES, 0, 1, byte_units=True, indexed=True)
+                + emit(Op.READ, r.R, 16))
+        state, start = r.R, checksum
+    wots = static_repeat(35, load, emit(Op.CHAIN, STACK_DEST, state, start, 15, widths, 5,
+                                       r.ROOTS, byte(0), r.KEYPAIR, zeros(3), ITERATION))
     body = b"".join((
         prefix, metadata, emit(Op.READ, r.R, 16), emit(Op.SIGHASH, r.SIGHASH, 0),
         hash_segments(r.INNER, 32, r.R, r.SEED, r.PUBLIC_ROOT, r.HEADER, r.SIGHASH),

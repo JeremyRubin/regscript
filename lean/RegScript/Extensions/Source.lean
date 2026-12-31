@@ -1,3 +1,4 @@
+import RegScript.Verifier.Programs.Hash
 import RegScript.Verifier.Source.PackedWalk
 import RegScript.Verifier.Programs.Extensions
 import RegScript.Verifier.Programs.ExtensionOps
@@ -40,6 +41,10 @@ theorem stream_join_source :
 theorem stream_source :
     cTree! "extensions.c" "stream_sha256" ["-D_FORTIFY_SOURCE=0", "-DRS_EXTENSIONS"] =
       ExtensionOps.stream.tree false := rfl
+
+theorem chain_source :
+    cTree! "hash.c" "chain" ["-D_FORTIFY_SOURCE=0", "-DRS_EXTENSIONS"] =
+      (ExtensionOps.extendedChain Hash.chain).tree false := rfl
 
 theorem tapbranch_source :
     cTree! "extensions.c" "tapbranch" ["-D_FORTIFY_SOURCE=0", "-DRS_EXTENSIONS"] =

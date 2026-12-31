@@ -440,6 +440,21 @@ test("SHA256STREAM encodes mode, width and framing at the selector count boundar
         assert.throws(() => encode(`IF b0 { RAW! 0x${wire}; }`), /Nonzero|Nonminimal|Invalid stream/);
 });
 
+test("CHAIN can read a witness state and start at byte i of a named register", () => {
+    for (const id of [0, 14]) {
+        const body = `CHAIN push(m0) witness r${id}[i] 15 4:16 r11 i;`;
+        const source = `MAIN {\n  REPEAT(0..=34) {\n    ${body}\n  }\n}`;
+        const bytes = assemble(source);
+        assert.deepEqual([...bytes], [0, 0x50, 34, 8, 0xef, 255, 0x31 + id, 15, 0x6f, 2, 11, 48]);
+        assert.equal(disassemble(bytes), source);
+        assert.throws(() => encode(body), /REPEAT/);
+        assert.throws(() => decode(Buffer.from(bytes.slice(4)).toString("hex")), /REPEAT/);
+    }
+    for (const bad of ["CHAIN r0 r1[i] b0 1 1:1", "CHAIN r0 r1 r15[i] 1 1:1",
+        "CHAIN r0 r1 r2[i] 1 1:1 r3[i]", "HASH r2 32 r0[i]"])
+        assert.throws(() => encode(`REPEAT(0..=1) { ${bad}; }`), AssemblyError);
+});
+
 test("extension scans distinguish unknown fields, invalid operands and truncation", () => {
     for (const body of ["TRIM m0 ALL b0", "TRIM m0 b1", "LOADPATH m1 b0", "PATH TAPBRANCH push(m0) r0 m0 b1",
         "TXGET r0 INPUT_COUNT b0", "TXGET r0 INPUT_SEQUENCE", "TXGET r1 UNKNOWN",

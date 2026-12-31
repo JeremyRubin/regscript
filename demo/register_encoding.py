@@ -34,6 +34,8 @@ class Reduction(IntEnum):
 
 ZERO_LENGTHS = (0, 256, 2, 3, 4, 5, 6, 7, 8, 12, 16, 24, 32, 48, 64, 128)
 IV_SELECTOR = 0x20
+CHAIN_BYTE_BASE = 0x31
+CHAIN_WITNESS = 0xff
 
 
 def zeros(length):
@@ -159,6 +161,13 @@ def join_segments(dst, *segments, framed=False):
     if len(segments) > 64:
         raise ValueError("too many join selectors")
     return bytes([_header(0x60, dst), len(segments) | (128 if framed else 0), *segments])
+
+
+def chain_byte(register):
+    """Select the byte at the current loop ordinal as CHAIN's starting index."""
+    if not 0 <= register < 15:
+        raise ValueError("invalid chain digit register")
+    return CHAIN_BYTE_BASE + register
 
 
 def sha256stream(dst, state, *segments, width=None, framed=False):

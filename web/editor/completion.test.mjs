@@ -56,6 +56,9 @@ test("operand completions follow the instruction grammar", () => {
   assert.deepEqual(words(context("MAIN { MUL r0 pu¦")), ["push(m0)"]);
   assert.deepEqual(words(context("MAIN { SIGHASH r3 r1|¦")), ["r1|CODEPOSITION"]);
   assert.equal(words(context("MAIN { JOIN push(m0) r0 pop(m0):¦")).at(-1), "pop(m0):63");
+  assert.deepEqual(words(context("MAIN { CHAIN r0 wi¦")), ["witness"]);
+  assert.deepEqual(words(context("MAIN { CHAIN r0 witness r1[¦")), []);
+  assert.deepEqual(words(context("MAIN { REPEAT(0..=1) { CHAIN r0 witness r1[¦")), ["r1[i]"]);
   assert.match(context("MAIN { LOADCURVE EXPLICIT 0x11 ¦").hint, /same width/);
   assert.match(context("MAIN { READ r1 7¦").hint, /1 to 255/);
   assert.equal(context("MAIN { READ r1 7 ¦"), null);

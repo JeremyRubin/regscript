@@ -23,7 +23,7 @@ for (const [number, name, fields] of [
     [6, "JOIN", "vector"], [7, "PATH", "src src pathMode widths node"],
     [9, "DIGITS", "src immediate immediate immediate"],
     [12, "VERIFY_EQUAL", "rhs"], [13, "SIGHASH", "hashType"],
-    [14, "CHAIN", "src src immediate widths vector"]
+    [14, "CHAIN", "node chainStart immediate widths vector"]
 ]) define(number, number, name, name === "VERIFY_EQUAL" ? "register" : "destination", fields);
 
 for (const [number, name, fields] of [
@@ -247,6 +247,15 @@ function encodeField(type, tokens, looping, out, deque) {
         if (id < 0) invalid("Unknown TXGET field.");
         out.push(id);
         if (indexedField(id)) out.push(source(tokens.take("index"), looping, deque));
+        break;
+    }
+    case "chainStart": {
+        const indexed = /^(r\d+)\[i\]$/i.exec(token);
+        if (!indexed) out.push(source(token, looping, deque));
+        else {
+            if (!looping) invalid("An indexed chain start requires an enclosing REPEAT.");
+            out.push(0x31 + register(indexed[1], false));
+        }
         break;
     }
     case "src": out.push(source(token, looping, deque)); break;
@@ -698,6 +707,10 @@ function decodeStream(reader, loops, start, dst) {
 
 function decodeField(type, reader, loops, offset, value = type === "literal" ? reader.length() : reader.byte()) {
     switch (type) {
+    case "chainStart":
+        if (value < 0x31 || value > 0x3f) return showSource(value, reader, loops);
+        if (!loops && !reader.deque.routine) reader.fail("Indexed chain start outside REPEAT.");
+        return `r${value - 0x31}[i]`;
     case "src": return showSource(value, reader, loops);
     case "bank":
         if (value >= 64) reader.fail("Memory region ID exceeds 63.");

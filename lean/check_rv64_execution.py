@@ -1300,9 +1300,11 @@ def extension_image():
 
 def check_extensions(vm, invoke, args, ticks, fields):
     """Use explicit receipts and independently hashed equality literals."""
-    def run(program, allowance, expected=None):
+    def run(program, allowance, expected=None, stream=b""):
         vm.mem_write(DATA+1, program)
-        vm.mem_write(args[2], pack("<6Q", 0, 0, DATA+1, len(program), DATA, 1))
+        if stream:
+            vm.mem_write(DATA+2048, stream)
+        vm.mem_write(args[2], pack("<6Q", DATA+2048, len(stream), DATA+1, len(program), DATA, 1))
         vm.mem_write(ticks, pack("<I", allowance))
         valid = invoke("rs_verify_pooled", *args, len(program), ticks, OUT)
         assert valid == (expected is not None), (program.hex(), allowance, valid)
@@ -1310,10 +1312,10 @@ def check_extensions(vm, invoke, args, ticks, fields):
         assert receipt == (expected or (0, 0, 0, 0, 0)), (program.hex(), receipt, expected)
         assert vm.mem_read(ticks, 4) == pack("<I", receipt[1])
 
-    def check(program, cost, dispatches, calls=0, blocks=0):
+    def check(program, cost, dispatches, calls=0, blocks=0, stream=b""):
         spent = units(len(program)) + cost
-        run(program, spent, (spent, 0, dispatches, calls, blocks))
-        run(program, spent - 1)
+        run(program, spent, (spent, 0, dispatches, calls, blocks), stream)
+        run(program, spent - 1, stream=stream)
 
     # Three pushed values, counted zero, a two-sided trim and ALL.
     program = bytes.fromhex("00 2f 01 61 2f 01 62 2f 01 63")
@@ -1342,10 +1344,16 @@ def check_extensions(vm, invoke, args, ticks, fields):
     program = bytes.fromhex("00 10 00 c3 20 20 13 10 0f 01 80 c0 90")
     check(program + sha256(framed).digest()[:16], 4 + 2 + 3, 3, 2, 1)
 
+    # Even a zero-round chain consumes the witness element. The indexed
+    # start reads exactly one digit in each iteration.
+    program = bytes.fromhex("00 20 02 01 01 50 01 06 e1 ff 31 01 00 00 c1 81 62")
+    check(program, 2 + 2 + 2 * 3 + 2, 5, stream=b"ab")
+    run(program, 100, stream=b"a")
+
     for bad in ("00 5f c0", "00 b0 30 06 12", "00 10 00 02 00", "00 10 00 01 a0", "00 bf 32 00 00 10",
                 "01 20 7f cf 00 11"):
         run(bytes.fromhex(bad), 100)
-    print("Extended RV64 verifier matched five opcodes, exact funding and rejection cases.")
+    print("Extended RV64 verifier matched stream, join, chain, bank and transaction operations, exact funding and rejection cases.")
 
 
 def check_verifier(*, extensions=False):

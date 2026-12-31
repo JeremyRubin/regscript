@@ -1,4 +1,4 @@
-import RegScript.Verifier.IR
+import RegScript.Verifier.Printer
 
 /-! Generated post-header scan and hash operations. The scanner reads
 selector bytes structurally. Operand values are resolved only on execution. -/
@@ -258,6 +258,61 @@ def tapbranch : Program :=
     .eval (.update "+=" w32 w32 (counter "hash_blocks")
       (.op "*" w32 (.convert .integral w32 (.num 3)) depth)),
     .ret (write (.load node))]⟩
+
+/-- The CHAIN wire length stays fixed. Change only the source resolution,
+leaving the prefix traversal, fee, rounds and result write shared. -/
+private def chainInputs : List Stmt :=
+  let source := fun code name => call "rs_source" b [machine,w8,"RsSpan *"]
+    [m,code,address name span]
+  let src := val "src" w8
+  let digit := val "digit" w8
+  let index := Expr.load (.arrow "ordinal" w8 m)
+  let w := Expr.load (.arrow "w" "RsWorkspace *" m)
+  let external := Expr.load (.arrow "external" "const RsExternalCells *" w)
+  let raw := Expr.var "start_bytes" span
+  let ptr := Expr.load (.dot "data" "const uint8_t *" raw)
+  let selected := Expr.convert .unqual w8 (.index "const uint8_t" ptr index)
+  let width := Expr.op "+" i (.num 1) (.group (.op "&" i (int (val "widths" w8)) (.num 31)))
+  let witness := call "rs_take" b [reader,sz,"RsSpan *"]
+    [.unary "&" reader (.arrow "stream" "Reader" m),.convert .integral sz width,address "state" span]
+  let scalar := call "read_integer" b [span,"uint64_t *"] [.load raw,address "start" w64]
+  let indexed := Expr.op "&&" i (.op ">=" i (int digit) (.hex 0x31)) (.op "<=" i (int digit) (.hex 0x3f))
+  let byteSource := source (byteField (.op "-" i (int digit) (.hex 0x31))) "start_bytes"
+  let vector := call "rs_segments" b [machine,reader,"RsSpan *","size_t *"]
+    [m,r,parts "parts" 64,address "count" sz]
+  [.declare [.named "src" w8,.named "digit" w8],
+   reject (any (bad (read "src")) [bad (read "digit"),bad (read "end"),bad (read "widths")]),
+   .branch (.op "==" i (int src) (.hex 0xff))
+     (.block [reject (bad witness)])
+     (.block [reject (.op "||" i (bad (source src "state"))
+       (.op ">" i (len (.var "state" span)) (c 32)))]),
+   .branch indexed (.block [
+     reject (any (bad (.load (.arrow "in_loop" b m))) [bad byteSource,
+       .op ">=" i (.convert .integral sz index) (len raw)]),
+     .eval (.op "=" w64 (.var "start" w64) (.convert .integral w64 selected)),
+     .comment "The state fits inline. Release a fetched digit string before borrowing the prefix.",
+     .branch external (.eval (.call "void"
+       (.convert .unqual "void (*)(RsWorkspace *)"
+         (.arrow "release_reads" "void (*const)(RsWorkspace *)" external)) [w])) .absent])
+     (.block [reject (.op "||" i (bad (source digit "start_bytes")) (bad scalar))]),
+   reject (bad vector)]
+
+def extendedChain (p : Program) : Program :=
+  match p.body with
+  | .block xs => {p with body := .block (xs.take 4 ++ chainInputs ++ xs.drop 5)}
+  | _ => p
+
+/-- Render the alternate input statements under the extension build
+flag. Both resulting functions are compared to their own Clang trees. -/
+def hashRegion (p : Program) : String × String := Id.run do
+  if p.name != "chain" then return (p.name, p.render)
+  let .block xs := p.body | return (p.name, p.render)
+  let lines := fun stmts =>
+    ((({p with body := .block stmts} : Program).render.splitOn "\n").drop 2).dropLast
+  let header := (p.render.splitOn "\n").take 2
+  return (p.name, String.intercalate "\n" (header ++ lines (xs.take 4) ++
+    ["#ifdef RS_EXTENSIONS"] ++ lines chainInputs ++ ["#else"] ++
+    lines ((xs.drop 4).take 1) ++ ["#endif"] ++ lines (xs.drop 5) ++ ["}"]))
 
 def programs := [specstr, streamFields, streamJoin, stream, tapbranch, extension]
 

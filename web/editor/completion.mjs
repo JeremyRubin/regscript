@@ -101,7 +101,7 @@ const labels = {streamMode:"mode", streamState:"state", destination:"dst", expec
 const operandTypes = {
   txField:"transaction field", streamMode:"UPDATE|FINALIZE", streamState:"IV|reg|bank entry", trimFront:"scalar|ALL",
   destination:"reg|push(m0)", dest:"reg|push(m0)", register:"reg", expectation:"0|1|r0–r13",
-  src:"scalar", rhs:"scalar|bytes", vector:"scalar|pop", node:"scalar|witness",
+  src:"scalar", rhs:"scalar|bytes", vector:"scalar|pop", node:"scalar|witness", chainStart:"scalar|rN[i]",
   pad:"keyword", sliceMode:"bits|bytes|bits[i]|bytes[i]", immediate:"u8", digestWidth:"uint",
   readLength:"uint", count:"uint", lastOrdinal:"u8", range:"inclusive range",
   layout:"property", comparison:"operator", expected:"uint",
@@ -211,6 +211,7 @@ function argumentOptions(field, insideLoop, prefix, room, banks, routines, bankS
       return room > 0 ? [...scalar, ...groups] : [];
     }
     case "node": return [...scalar, "witness"];
+    case "chainStart": return insideLoop ? [...scalar, ...registers.map(reg => reg + "[i]")] : scalar;
     case "digestWidth": return ["32", "16"];
     case "readLength": return ["1", "16", "32", "64"];
     case "count": return ["2", "16", "35"];
@@ -251,7 +252,9 @@ function operandHelp(field, name, arg) {
     case "trimFront": return "Discard this many oldest entries, or choose ALL to empty the bank.";
     case "src": return "Use a register, a byte constant (b0–b15), or a zero vector.";
     case "vector": return "Add sources in order. Use a pop group to consume a suffix in oldest-first order.";
-    case "node": return "Choose a scalar source or witness to read the node from the stream.";
+    case "node": return name === "CHAIN" ? "Use a scalar or witness to read one digest from the stream." :
+      "Choose a scalar source or witness to read the node from the stream.";
+    case "chainStart": return "Use a scalar start index or rN[i] for one byte at the current loop ordinal.";
     case "digestWidth": return "Enter the number of SHA-256 digest bytes to keep, from 1 to 32.";
     case "readLength": return "Enter a byte count from 1 to 255.";
     case "count": return "Enter a digit count.";
@@ -281,6 +284,7 @@ function operandHelp(field, name, arg) {
 
 function valueHelp(word, field) {
   if (word === "TAPBRANCH") return descriptions["PATH TAPBRANCH"];
+  if (/^r\d+\[i\]$/.test(word)) return "One byte at the current loop ordinal";
   if (word === "IV") return "Start with the initial SHA-256 state";
   if (word === "FRAMED") return "Prefix each segment with its eight-byte big-endian length";
   if (field === "txField") return indexedField(txFields.indexOf(word)) ? "Requires a zero-based index" : "No index";

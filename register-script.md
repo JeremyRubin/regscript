@@ -1029,7 +1029,8 @@ be the concatenation of the expanded vector and `p` its number of
 segments. Require `p + 2 ≤ 64` and `len(P) + w + n ≤ 1024`, including
 for a zero-round chain. For each integer `j` from `start` inclusive
 to `end` exclusive set `state = H(P || BE(j,w) || state)`. Return the
-final state.
+final state. The [extension draft](register-script-introspection.md#chain-inputs)
+adds direct witness states and loop-indexed start bytes.
 
 <a id="op-path"></a>**PATH.** In assembly, use `node:depth` to fold an
 existing node or `leaf:depth` to hash the starting value as a leaf first.

@@ -1,21 +1,23 @@
 """Compare actual extension spends and receipts with the Python VM."""
+import argparse
 import ctypes as C
 from hashlib import sha256
 from pathlib import Path
-import sys
 from tempfile import TemporaryDirectory
 
-from conformance import (CellStore, Chain, Digest, HostServices, Result, Schnorr, Span,
+from conformance import (CellStore, Chain, Digest, Host, HostServices, Result, Schnorr, Span,
                          StatusAuthenticate, StatusDomain, StatusSighash, file_store, python_digest)
+from fips205_adapter import generate_keypair, has_slh_dsa, sign
 from fips205_spend import SIBLING_HASH, make_p2mr_transaction
 from register_auth import TxInput, tx_field
 from register_deque import ARRAY_FLAG, CURSOR_UNIT, BankOp, Cursor, bank_op, deque_program
 from register_encoding import (
-    IV_SELECTOR, TxField, branch, constant, hash_segments, join_segments, loadpath, sha256stream,
-    specstr, tapbranch, trim, trim_all, txget, verify_equal,
+    CHAIN_WITNESS, IV_SELECTOR, TxField, branch, chain_byte, constant, hash_segments, join_segments,
+    loadpath, sha256stream, specstr, tapbranch, trim, trim_all, txget, verify_equal,
 )
+from register_fips205 import deque_verifier, emit, initial_stack, static_repeat
 from register_policy import word
-from register_vm import DEQUE_LEAF_VERSION, execute_register, stack_items
+from register_vm import DEQUE_LEAF_VERSION, Op, execute_register, hash_widths, stack_items
 from script_vm import ScriptFailure, tagged_hash
 
 INVALID, VALID, ERROR = range(3)
@@ -26,12 +28,12 @@ class Services(HostServices):
     _fields_ = [("transaction", QUERY)]
 
 
-def check(lib, workspace, program, *, peer=None, bad_reply=None, status=VALID):
+def check(lib, workspace, program, *, stream=b"", peer=None, bad_reply=None, status=VALID):
     tx = make_p2mr_transaction(program, leaf_version=DEQUE_LEAF_VERSION)
     ctx = tx.context
     current = TxInput.selected(ctx, ctx.authenticate_leaf(program, tx.control_block), tx.control_block)
     inputs = (current,) if peer is None else (current, peer)
-    items = (Span * 3)(Span.of(b""), Span.of(program), Span.of(tx.control_block))
+    items = (Span * 3)(Span.of(stream), Span.of(program), Span.of(tx.control_block))
     replies = []
 
     def read(_, field, index, out):
@@ -50,25 +52,30 @@ def check(lib, workspace, program, *, peer=None, bad_reply=None, status=VALID):
         out[0] = replies[-1]
         return VALID
 
+    services = Host(ctx)
     host = Services(None, ctx.version, ctx.lock_time, int.from_bytes(ctx.input_sequence, "little"),
-                    StatusAuthenticate(lambda *_: VALID), StatusSighash(lambda *_: ERROR),
+                    services.callback(StatusAuthenticate, services.authenticate),
+                    services.callback(StatusSighash, services.sighash),
                     StatusDomain(lambda *_: ERROR), Digest(python_digest), Chain(),
                     Schnorr(lambda *_: False), QUERY(read))
     result = Result()
     actual = lib.rs_verify_spend_extensions(workspace, C.byref(host), items, 3, None, C.byref(result))
+    if services.error is not None:
+        raise services.error
     assert actual == status, (program.hex(), actual, status)
     if status != VALID:
         assert not any(bytes(result))
     if status == ERROR:
         return
     try:
-        expected = execute_register(program, [b""], tx.control_block, sighash_context=ctx,
+        expected = execute_register(program, [stream], tx.control_block, sighash_context=ctx,
                                     extensions=True, tx_inputs=inputs)
     except ScriptFailure:
         if status != INVALID:
             raise
     else:
         assert status == VALID and result.report() == expected, (program.hex(), result.report(), expected)
+        return expected
 
 
 def cases(lib, w):
@@ -133,6 +140,25 @@ def cases(lib, w):
     run(constant(0, word(2**64-1)) + trim(0, 0x11, 0), [(ARRAY_FLAG + 8, 8)], status=INVALID)
     run(b"\x5f\xc0", status=INVALID)
 
+    # The first chain is zero rounds but still consumes two witness bytes.
+    chain = emit(Op.CHAIN, 15, CHAIN_WITNESS, chain_byte(14), 3, hash_widths(1, 2), 1, 0x11)
+    body = (constant(14, b"\x03\x02") + static_repeat(2, chain) + join_segments(0, stack_items(2))
+            + verify_equal(0, b"ab" + sha256(b"\x01\x02cd").digest()[:2]))
+    run(body, stream=b"abcd")
+    run(body, stream=b"abc", status=INVALID)
+    run(constant(14, b"\x03") + static_repeat(2, chain), stream=b"abcd", status=INVALID)
+    run(constant(14, b"\x03") + chain, stream=b"ab", status=INVALID)
+    run(emit(Op.CHAIN, 0, CHAIN_WITNESS, 0x11, 1, 0, 0) + verify_equal(0, b"x"), stream=b"x")
+    run(emit(Op.CHAIN, 0, CHAIN_WITNESS, 0x11, 1, 0, 0), status=INVALID)
+    run(constant(0, b"\x00") + static_repeat(1, emit(Op.CHAIN, 1, 0x11, chain_byte(0), 0, 0, 0))
+        + verify_equal(1, b"\x01"))
+    # Recycle external-cell scratch after reading the digit from a large register.
+    left, right, state = b"a" * 480, b"b" * 480, bytes(range(16))
+    chain = emit(Op.CHAIN, 0, CHAIN_WITNESS, chain_byte(14), 2, hash_widths(1, 16), 2, 1, 2)
+    run(constant(14, b"\x01" + bytes(519)) + constant(1, left) + constant(2, right)
+        + static_repeat(1, chain) + verify_equal(0, sha256(left + right + b"\x01" + state).digest()[:16]),
+        stream=state)
+
     for bad in ("10 00 07 80 00", "10 00 c7 00 05 00 00 00 00 00", "10 1f 01 a0",
                 "10 00 c1 a0", "10 01 01 00", "10 00 c8", "10 00 ff"):
         run(branch(0x10, bytes.fromhex(bad)), status=INVALID)
@@ -178,6 +204,13 @@ def cases(lib, w):
         [(ARRAY_FLAG + 520, 64)])
     run(constant(1, data) + sha256stream(1, IV_SELECTOR, *([1] * 64), width=32, framed=True)
         + verify_equal(1, sha256((word(520) + data) * 64).digest()))
+    # Expanded offsets differ from selector offsets after a grouped pop.
+    # Read two distinct external cells across that boundary and overwrite the first.
+    other = data[::-1]
+    transcript = word(len(data)) + data + fields + word(1) + b"\x02" + word(len(other)) + other
+    run(constant(1, data) + constant(2, other) + pushes
+        + sha256stream(1, IV_SELECTOR, 1, stack_items(2), 0x12, 2, width=32, framed=True)
+        + verify_equal(1, sha256(transcript).digest()))
     run(specstr(0, 16) + sha256stream(0, 0, stack_items(64), 0x20),
         [(ARRAY_FLAG + 1, 64)], status=INVALID)
     overflow = bytes(32) + ((1 << 61) - 1).to_bytes(8, "little") + bytes(63)
@@ -186,8 +219,19 @@ def cases(lib, w):
         run(constant(0, malformed) + sha256stream(0, 0, 0x10), status=INVALID)
 
 
+def signed_slh():
+    private, public = generate_keypair()
+    program = deque_verifier(public, extensions=True)
+    tx = make_p2mr_transaction(program, leaf_version=DEQUE_LEAF_VERSION)
+    signature = sign(private, tx.context.digest(program, 0xffffffff))
+    return program, b"".join(initial_stack(signature, public))
+
+
 def main():
-    lib = C.CDLL(str(Path(sys.argv[1]).resolve()))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("library", type=Path)
+    args = parser.parse_args()
+    lib = C.CDLL(str(args.library.resolve()))
     lib.rs_workspace_create_memory.argtypes = [C.c_size_t]
     lib.rs_workspace_create_memory.restype = C.c_void_p
     lib.rs_workspace_create_hash_cells.argtypes = [C.c_size_t, C.POINTER(CellStore)]
@@ -196,12 +240,21 @@ def main():
     lib.rs_scan_program_extensions.argtypes = [C.c_void_p, Span]
     lib.rs_verify_spend_extensions.argtypes = [
         C.c_void_p, C.POINTER(Services), C.POINTER(Span), C.c_size_t, C.POINTER(Span), C.POINTER(Result)]
+    signed = signed_slh() if has_slh_dsa() else None
+    if signed is None:
+        print("Skipping the signed CHAIN example because OpenSSL lacks SLH-DSA")
     with TemporaryDirectory() as directory:
         store = file_store(Path(directory))
         for workspace in (lib.rs_workspace_create_memory(0), lib.rs_workspace_create_hash_cells(0, C.byref(store))):
             assert workspace
             try:
                 cases(lib, workspace)
+                if signed is not None:
+                    program, stream = signed
+                    result = check(lib, workspace, program, stream=stream)
+                    assert (len(program), result.decoded_positions) == (176, 381)
+                    damaged = stream[:-1] + bytes([stream[-1] ^ 1])
+                    check(lib, workspace, program, stream=damaged, status=INVALID)
             finally:
                 lib.rs_workspace_destroy(workspace)
     print("Extended C and Python spends agree with resident and external cells.")

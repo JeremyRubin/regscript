@@ -311,6 +311,21 @@ const blockResult = runner.run({program: block, stream: hex("")});
 assert.ok(blockResult.ok && !blockResult.successMarker);
 assert.equal(blockResult.dispatches, 5);
 
+// The second digit selects a zero-round chain. It still consumes the second witness state.
+{
+  const program = assemble(`MAIN {
+    CONST r0 0x0001;
+    REPEAT(0..=1) { CHAIN push(m0) witness r0[i] 1 1:16 b1 i; }
+    JOIN r1 pop(m0):2;
+  }`);
+  const stream = Buffer.from(Array.from({length:32}, (_, i) => i));
+  const result = runner.debug({program, stream}, "end");
+  const first = hash(Buffer.concat([Buffer.from([1, 0, 0]), stream.subarray(0, 16)]));
+  assert.equal(result.state, "accepted");
+  assert.equal(result.registers[1], Buffer.concat([first.subarray(0, 16), stream.subarray(16)]).toString("hex"));
+  assert.equal(runner.run({program, stream:stream.subarray(0, 31)}).ok, false);
+}
+
 // Each popped value gets a length, including the empty element in the middle.
 {
   const program = assemble(`MAIN {
