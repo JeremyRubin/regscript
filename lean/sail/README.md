@@ -1484,12 +1484,21 @@ the original bytes. Dispatch costs one and the source costs
 `ceil(length / 8)`, zero for an empty register. Each assignment advances the cursor by three bytes.
 The proof follows the [linked writer](WalkExecStoreInstruction.lean)
 through `memmove`, restores the caller and shows that the length and
-payload of every other register remain unchanged. It uses 800 bytes
-below the deque, comprising 112 for the walker, 640 for the policy and
+payload of every other register remain unchanged. It uses 784 bytes
+below the deque, comprising 96 for the walker, 640 for the policy and
 48 for the cell writer. The [shared stack bound](WalkExecStackBounds.lean)
-also covers the 816-byte path through `put_bool`, the 1,824-byte path
-through the base switch, `write_uint` and the cell writer, and the
-1,856-byte path through the base switch and `rs_segment_list`.
+also covers the extension handler and its nested calls.
+
+The [segment readers](VerifierExecSegmentEntry.lean) save six registers
+in a 64-byte frame. CHAIN reads a selector count from the wire. JOIN
+passes the count in a register. Both [loops](VerifierExecSegmentSelect.lean)
+call `append_segment` with a pointer to the current output count. Its
+[16-byte frame](ExecSegmentAppendFrame.lean) preserves the return address
+and machine pointer. A [single source](ExecSegmentSingle.lean) advances
+the count on success. A [plural pop](ExecSegmentPlural.lean) checks the
+remaining space and bank count before shortening bank zero, then writes
+the suffix descriptors in forward order. The [two charges](ExecSegmentChargeCode.lean)
+use the selector count and the expanded descriptor count respectively.
 
 The [byte checker](WalkExecFlowBytes.lean) checks both IF arms and
 each REPEAT body once. Its [soundness proof](WalkExecFlowCompose.lean)

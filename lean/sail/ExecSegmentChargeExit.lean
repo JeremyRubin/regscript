@@ -12,18 +12,18 @@ set_option maxHeartbeats 900000
 open WalkBatch CSource.Charge
 
 variable {domain : Nat → Prop} {v w t : Registers} {s : Cpu} {m : RAM}
-  {text : List Nat} {pc start fuel n : Nat} {work : Work}
+  {text : List Nat} {pc start fuel n : Nat} {work : Work} {route : Route}
 
-private theorem ChargeCode.payExit (code : ChargeCode (loadLinked text 0) start)
+private theorem ChargeCode.payExit (code : ChargeCode (loadLinked text 0) start route)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+142) w m)
+    (hit : Link.AtPC text domain s fuel (start+60) w m)
     (frame : Frame domain v w pc m) (data : PolicyOp.VerifyMachine domain v m work)
     (machine : w 8 = v 10) (left : w 10 = rv.signed 32 work.remaining.toNat)
-    (price : w 11 = n) (funded : n ≤ work.remaining.toNat) :
+    (price : w 12 = n) (funded : n ≤ work.remaining.toNat) :
     PolicyOp.Answer text domain s v pc (receipt v m (bodyCost work n)) true := by
-  let t := put (debit rv w work.spent.toNat) 10 (rv.plus 0 1)
+  let t := put (settle rv w work.spent.toNat) 10 (rv.plus 0 1)
   have paid : Frame domain v t pc m := by
-    unfold t debit
+    unfold t settle
     iterate 4 refine Frame.put ?_ _ _ (by decide)
     exact frame
   refine (paid.charged data.above (bodyCost work n)).answer layout image
@@ -33,16 +33,16 @@ private theorem ChargeCode.payExit (code : ChargeCode (loadLinked text 0) start)
   rw [code.pay, machine, show rv.plus (v 10) 16 = v 10+16 from Nat.mod_eq_of_lt (by omega),
     show rv.plus (v 10) 20 = v 10+20 from Nat.mod_eq_of_lt (by omega)]
   refine Link.Reaches.load (fun i lo hi => data.mapped i (by omega) (by omega)) data.spent ?_
-  obtain ⟨used, balance, _⟩ := debit.fields w left price funded
+  obtain ⟨used, balance, _⟩ := settle.fields w left price funded
   exact Link.Reaches.store used (Link.Reaches.store balance (.tail _ _ _ _))
 
 /-- On both paths, the caller receives the count before the final
     debit is checked. The failure path keeps the original balance. -/
-theorem ChargeCode.finish (code : ChargeCode (loadLinked text 0) start)
+theorem ChargeCode.finish (code : ChargeCode (loadLinked text 0) start route)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+121) w m)
+    (hit : Link.AtPC text domain s fuel (start+45) w m)
     (frame : Frame domain v w pc m) (data : PolicyOp.VerifyMachine domain v m work)
-    (machine : w 8 = v 10) (dest : w 9 = v 13) (total : w 21 = n) (bound : n ≤ 64)
+    (machine : w 8 = v 10) (dest : w 9 = v 13) (total : w 11 = n) (bound : n ≤ 64)
     (left : w 10 = rv.signed 32 work.remaining.toNat)
     (above : v 2 ≤ v 13) (below : v 13+8 ≤ v 10) :
     let a := storeLE m 8 (v 13) n
@@ -50,11 +50,11 @@ theorem ChargeCode.finish (code : ChargeCode (loadLinked text 0) start)
     else PolicyOp.Answer text domain s v pc (receipt v a (bodyCost work (VM.units n))) true := by
   let a := storeLE m 8 (v 13) n
   let t := amount rv w
-  have fields (op : Alu) : amount op w 11 = op.right (op.plus (w 21) 7) 3 ∧
-      amount op w 12 = op.right (op.left (w 10) 32) 32 := ⟨rfl, rfl⟩
-  have price : t 11 = VM.units n := by rw [show t 11 = _ from (fields rv).1, total, exitPrice bound]
+  have fields (op : Alu) : amount op w 12 = op.right (op.plus (w 11) 7) 3 ∧
+      amount op w 13 = op.right (op.left (w 10) 32) 32 := ⟨rfl, rfl⟩
+  have price : t 12 = VM.units n := by rw [show t 12 = _ from (fields rv).1, total, exitPrice bound]
   have step : Link.AtPC text domain s (fuel+6)
-      (if work.remaining.toNat < VM.units n then start+127 else start+142) t a := by
+      (if work.remaining.toNat < VM.units n then start+51 else start+60) t a := by
     apply hit.then_segment image (by decide)
     rw [code.report, dest, show rv.plus (v 13) 0 = v 13 from Nat.mod_eq_of_lt (frame.stack.fits 13)]
     dsimp only
@@ -78,34 +78,40 @@ theorem ChargeCode.finish (code : ChargeCode (loadLinked text 0) start)
     data.keep (fun k lo _ => store_outside _ _ _ _ _ (by omega))
   exact code.payExit layout image step live saved machine left price (Nat.le_of_not_gt enough)
 
-theorem ChargeCode.exit (code : ChargeCode (loadLinked text 0) start)
+theorem ChargeCode.exit (code : ChargeCode (loadLinked text 0) start route)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+120) w m)
+    (hit : Link.AtPC text domain s fuel (start+41) w m)
     (frame : Frame domain v w pc m) (data : PolicyOp.VerifyMachine domain v m work)
-    (machine : w 8 = v 10) (dest : w 9 = v 13) (total : w 21 = n) (bound : n ≤ 64)
+    (machine : w 8 = v 10) (dest : w 9 = v 13) (total : readLE m 8 (base v+8) = n) (bound : n ≤ 64)
     (above : v 2 ≤ v 13) (below : v 13+8 ≤ v 10) :
     let a := storeLE m 8 (v 13) n
     if work.remaining.toNat < VM.units n then PolicyOp.Answer text domain s v pc a false
     else PolicyOp.Answer text domain s v pc (receipt v a (bodyCost work (VM.units n))) true := by
-  let t := put w 10 (rv.signed 32 work.remaining.toNat)
-  have next : Link.AtPC text domain s (fuel+1) (start+121) t m := by
+  let t := put (put w 11 n) 10 (rv.signed 32 work.remaining.toNat)
+  have next : Link.AtPC text domain s (fuel+3) (start+45) t m := by
     have := data.room
     apply hit.then_segment image (by decide)
-    rw [code.load, machine, show rv.plus (v 10) 20 = v 10+20 from Nat.mod_eq_of_lt (by omega)]
+    have := frame.stack.room
+    have := frame.stack.top
+    have := frame.stack.fits 2
+    rw [code.load, machine, frame.sp,
+      show rv.plus (base v) 8 = base v+8 from Nat.mod_eq_of_lt (by omega), show rv.plus (v 10) 20 = v 10+20 from Nat.mod_eq_of_lt (by omega)]
+    refine Link.Reaches.load (fun i lo hi => frame.stack.mapped i (by omega) (by omega)) total ?_
     exact Link.Reaches.load (fun i lo hi => data.mapped i (by omega) (by omega))
       data.left (.tail _ _ _ _)
-  exact code.finish layout image next (frame.put 10 _ (by decide)) data machine dest total
+  exact code.finish layout image next ((frame.put 11 _ (by decide)).put 10 _ (by decide))
+    data machine dest rfl
     bound rfl above below
 
-theorem ChargeCode.zero (code : ChargeCode (loadLinked text 0) start)
+theorem ChargeCode.zero (code : ChargeCode (loadLinked text 0) start route)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+118) w m)
+    (hit : Link.AtPC text domain s fuel (start+44) w m)
     (frame : Frame domain v w pc m) (data : PolicyOp.VerifyMachine domain v m work)
     (machine : w 8 = v 10) (dest : w 9 = v 13) (left : w 10 = rv.signed 32 work.remaining.toNat)
     (above : v 2 ≤ v 13) (below : v 13+8 ≤ v 10) :
     PolicyOp.Answer text domain s v pc (storeLE m 8 (v 13) 0) true := by
   have next := hit.then_tail image (by decide) (code.empty rv w)
-  have done := code.finish layout image next (frame.put 21 _ (by decide)) data machine dest
+  have done := code.finish layout image next (frame.put 11 _ (by decide)) data machine dest
     (n := 0) rfl (by decide) left above below
   have saved : PolicyOp.VerifyMachine domain v (storeLE m 8 (v 13) 0) work :=
     data.keep (fun k lo _ => store_outside _ _ _ _ _ (by omega))

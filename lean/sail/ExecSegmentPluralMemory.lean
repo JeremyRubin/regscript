@@ -1,9 +1,9 @@
 import ExecSegmentPluralCode
 import SourceBankMemory
-import ExecSegmentSelect
+import ExecSegmentSingle
 
-/-! The two writable regions are the count of bank zero and the new
-  segment descriptors. Neither overwrites a borrowed payload or its length. -/
+/-! Each emission updates the local count and a segment descriptor
+  after shortening bank zero. Neither overwrites a borrowed payload or its length. -/
 namespace RegScript.RV64.SailProof.SegmentOp
 
 noncomputable section
@@ -11,7 +11,7 @@ noncomputable section
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1200000
 
-variable {domain : Nat → Prop} {valid : Nat → Nat → Prop} {s : Cpu}
+variable {route : Route} {ret : Nat} {domain : Nat → Prop} {valid : Nat → Nat → Prop} {s : Cpu}
   {v w t u : Registers} {m a z : RAM} {text : List Nat}
   {start pc fuel p pool lengths arena i n k f j first : Nat}
   {b : ReleaseDirectory.Bank} {bank : ReleaseMachine.Bank} {banks : List ReleaseMachine.Bank}
@@ -19,7 +19,7 @@ variable {domain : Nat → Prop} {valid : Nat → Nat → Prop} {s : Cpu}
 
 def PluralWrites (v : Registers) (pool n k : Nat) (a m : RAM) :=
   ∀ r, (r < v 12+16*n ∨ v 12+16*(n+k) ≤ r) →
-    (r < pool+12 ∨ pool+16 ≤ r) → a r = m r
+    (r < pool+12 ∨ pool+16 ≤ r) → (r < base v+8 ∨ base v+16 ≤ r) → a r = m r
 
 def Descriptors (domain : Nat → Prop) (m : RAM) (ptr : Nat) (values : List Bytes)
     (valid : Nat → Nat → Prop) :=
@@ -27,9 +27,9 @@ def Descriptors (domain : Nat → Prop) (m : RAM) (ptr : Nat) (values : List Byt
     ∃ p, readLE m 8 (ptr+16*j) = p ∧ readLE m 8 (ptr+16*j+8) = bs.length ∧
       SourceOp.Borrow domain m p bs ∧ bs.length ≤ 520 ∧ valid p bs.length
 
-def PluralRejected (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
-    (pc start : Nat) (m : RAM) :=
-  ∃ fuel w, Frame domain v w pc m ∧ Link.AtPC text domain s fuel (start+127) w m
+def PluralRejected (route : Route) (text : List Nat) (domain : Nat → Prop) (s : Cpu)
+    (v : Registers) (pc ret start i n : Nat) (m : RAM) :=
+  ∃ fuel w, Nested route domain v w pc ret m i n ∧ Link.AtPC text domain s fuel (start+65) w m
 
 structure FirstRow (domain : Nat → Prop) (v : Registers) (m : RAM)
     (pool lengths arena : Nat) (bank : ReleaseMachine.Bank) (b : ReleaseDirectory.Bank)
@@ -64,30 +64,35 @@ theorem PluralInput.readAgain (input : PluralInput domain v m pool lengths arena
     (writes : PluralWrites v pool 0 64 a m) {q size : Nat} (lo : pool+16 ≤ q) :
     readLE a size q = readLE m size q := by
   have := input.before
-  exact read_same _ _ (fun r l h => writes r (by omega) (by omega))
+  have := input.above
+  exact read_same _ _ (fun r l h => writes r (by omega) (by omega) (by unfold base; omega))
 
-theorem Live.pluralPut (live : Live domain v w pc m i n) (r x : Nat) (ok : volatile r = true) :
-    Live domain v (put w r x) pc m i n :=
+theorem Nested.pluralPut (live : Nested route domain v w pc ret m i n)
+    (r x : Nat) (ok : volatile r = true) :
+    Nested route domain v (put w r x) pc ret m i n :=
   live.keep (.put_reg _ _ _ ok) (fun _ _ _ => rfl)
 
-structure Cursor (domain : Nat → Prop) (v w : Registers) (pc : Nat) (a : RAM)
-    (i n pool lengths : Nat) (b : ReleaseDirectory.Bank) (front f j : Nat) :
-    Prop extends Live domain v w pc a i n where
+structure Cursor (route : Route) (domain : Nat → Prop) (v w : Registers) (pc ret : Nat) (a : RAM)
+    (i n pool lengths : Nat) (b : ReleaseDirectory.Bank) (front f j : Nat) (pending : Bool) :
+    Prop extends Nested route domain v w pc ret a i (j+pending.toNat) where
   row : w 10 = pool
-  pos : w 11 = front+f
-  offset : w 12 = b.offset
-  capacity : w 13 = b.capacity
-  stride : w 14 = b.stride
-  table : w 15 = lengths
-  out : w 16 = v 12+16*j+8
-  stop : w 17 = v 12+16*n+8
+  left : w 11 = n-j
+  parts : w 12 = v 12
+  ptr : w 13 = base v+8
+  offset : w 14 = b.offset
+  capacity : w 15 = b.capacity
+  stride : w 16 = b.stride
+  table : w 17 = lengths
+  pos : w 5 = front+f
+  wordStride : w 6 = b.stride
+  index : pending = true → w 7 = j
 
-theorem Cursor.temp (c : Cursor domain v w pc a i n pool lengths b first f j)
-    (r x : Nat) (ok : r = 5 ∨ r = 6 ∨ r = 7) :
-    Cursor domain v (put w r x) pc a i n pool lengths b first f j := by
+theorem Cursor.temp (c : Cursor route domain v w pc ret a i n pool lengths b first f j true)
+    (r x : Nat) (ok : r = 28 ∨ r = 29 ∨ r = 30) :
+    Cursor route domain v (put w r x) pc ret a i n pool lengths b first f j true := by
   rcases ok with rfl | rfl | rfl <;>
-    exact ⟨c.toLive.pluralPut _ _ rfl, c.row, c.pos, c.offset, c.capacity, c.stride,
-      c.table, c.out, c.stop⟩
+    exact ⟨c.toNested.pluralPut _ _ rfl, c.row, c.left, c.parts, c.ptr, c.offset, c.capacity,
+      c.stride, c.table, c.pos, c.wordStride, c.index⟩
 
 end
 

@@ -1,17 +1,34 @@
 import ExecSegmentChargeCode
-import VerifierExecSegmentEntry
+import VerifierLeaf
+import RegScript.RV.Verifier.Indexed
 
-/-! Bind both segment-list charges to the release image. -/
-namespace RegScript.RV64.SailProof
+/-! Both segment loops charge once on entry and once on return. -/
+namespace RegScript.RV64.SailProof.SegmentOp
 
 open Verifier
 
-set_option maxRecDepth 65536 in
-set_option maxHeartbeats 8000000 in
-theorem segment_charge : SegmentOp.ChargeCode code 3563 := by
-  exact ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl,
-    fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl⟩
+noncomputable section
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 1200000
+
+set_option maxRecDepth 65536
+set_option maxHeartbeats 8000000
+
+theorem list_charge : ChargeCode code 3638 .list := by
+  constructor
+  all_goals first | (rw [Indexed.replay_eq]; intros; rfl) | (rw [Indexed.direct_eq]; rfl) | rfl
+
+theorem counted_charge : ChargeCode code (3564+7) .counted := by
+  constructor
+  all_goals first | (rw [Indexed.replay_eq]; intros; rfl) | (rw [Indexed.direct_eq]; rfl) | rfl
+
+theorem list_entry : ListCode code 3638 := by
+  constructor
+  all_goals first | (rw [Indexed.replay_eq]; intros; rfl) | (rw [Indexed.direct_eq]; rfl) | rfl
+
+end
 
 run_cmd auditExecution (allowPlatform := true)
 
-end RegScript.RV64.SailProof
+end RegScript.RV64.SailProof.SegmentOp

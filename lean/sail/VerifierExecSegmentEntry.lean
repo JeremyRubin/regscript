@@ -1,23 +1,42 @@
 import VerifierLeaf
 import ExecSegmentCount
-import ExecSegmentFrame
+import RegScript.RV.Verifier.Indexed
 
-/-! Bind the segment-count reader and the segment-list frame to the
-  exact reader, tail jump and reload sequence in the release image. -/
-namespace RegScript.RV64.SailProof
+/-! Check both frame layouts and the count read against the release link. -/
+namespace RegScript.RV64.SailProof.SegmentOp
 
 open Verifier
 
-set_option maxRecDepth 65536 in
-set_option maxHeartbeats 8000000 in
-theorem segment_count : SegmentOp.CountCode code 3551 3563 := by
-  constructor <;> intros <;> rfl
+noncomputable section
 
-set_option maxRecDepth 65536 in
-set_option maxHeartbeats 8000000 in
-theorem segment_layout : SegmentOp.Layout code 3563 := by
-  constructor <;> intro op w <;> rfl
+set_option maxRecDepth 8192
+set_option maxHeartbeats 1200000
+
+set_option maxRecDepth 65536
+set_option maxHeartbeats 8000000
+
+theorem counted_enter : Push code 3564 := by
+  constructor
+  all_goals intro op w; rw [Indexed.replay_eq]; rfl
+
+theorem list_enter : Push code 3638 := by
+  constructor
+  all_goals intro op w; rw [Indexed.replay_eq]; rfl
+
+theorem counted_layout : Layout code (3564+7) := by
+  constructor
+  all_goals intro op w; rw [Indexed.replay_eq]; rfl
+
+theorem list_layout : Layout code 3638 := by
+  constructor
+  all_goals intro op w; rw [Indexed.replay_eq]; rfl
+
+theorem counted_prefix : CountCode code 3564 := by
+  constructor
+  all_goals intro op w; rw [Indexed.replay_eq]; rfl
+
+end
 
 run_cmd auditExecution (allowPlatform := true)
 
-end RegScript.RV64.SailProof
+end RegScript.RV64.SailProof.SegmentOp

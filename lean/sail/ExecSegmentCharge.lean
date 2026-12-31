@@ -14,17 +14,14 @@ open WalkBatch CSource.Charge
 variable {domain : Nat → Prop} {v w t : Registers} {s : Cpu} {m : RAM}
   {text : List Nat} {pc start fuel n : Nat} {work : Work}
 
-theorem ChargeCode.enter (code : ChargeCode (loadLinked text 0) start)
+theorem ListCode.enter (code : ListCode (loadLinked text 0) start)
+    (charge : ChargeCode (loadLinked text 0) start .list)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+13) (put v 2 (base v)) m)
+    (hit : Link.AtPC text domain s fuel (start+7) (put v 2 (base v)) m)
     (frame : Frame domain v (put v 2 (base v)) pc m) (data : PolicyOp.VerifyMachine domain v m work)
-    (room : v 12+24 < 2^64) (above : v 2 ≤ v 13) (below : v 13+8 ≤ v 10) :
-    if 64 < v 14 ∨ work.remaining.toNat < VM.units (v 14) then
-      PolicyOp.Answer text domain s v pc m false
-    else if v 14 = 0 then PolicyOp.Answer text domain s v pc (storeLE m 8 (v 13) 0) true
-    else
-      let a := receipt v m (bodyCost work (VM.units (v 14)))
-      ∃ n t, Live domain v t pc a 0 0 ∧ Link.AtPC text domain s n (start+40) t a := by
+    (above : v 2 ≤ v 13) (below : v 13+8 ≤ v 10) :
+    Started .list text domain s v pc start m work := by
+  unfold Started
   let r := put v 2 (base v)
   let w := capped rv r
   have cappedFrame : Frame domain v w pc m := (frame.put 20 _ (by decide)).put 11 _ (by decide)
@@ -37,7 +34,7 @@ theorem ChargeCode.enter (code : ChargeCode (loadLinked text 0) start)
     exact cappedFrame.abort layout image (hit.then_tail image (by decide) cap)
   have small := Nat.le_of_not_gt large
   rw [if_neg large] at cap
-  have next : Link.AtPC text domain s (fuel+3) (start+16) w m :=
+  have next : Link.AtPC text domain s (fuel+3) (start+10) w m :=
     hit.then_tail image (by decide) cap
   let t := balance rv w work.remaining.toNat
   have held : Frame domain v t pc m := by
@@ -47,7 +44,7 @@ theorem ChargeCode.enter (code : ChargeCode (loadLinked text 0) start)
   have price : t 11 = VM.units (v 14) := entryPrice small
   have left : t 10 = rv.signed 32 work.remaining.toNat := rfl
   have step : Link.AtPC text domain s (fuel+3+6)
-      (if VM.units (v 14) ≤ work.remaining.toNat then start+22 else start+127) t m := by
+      (if VM.units (v 14) ≤ work.remaining.toNat then start+16 else start+51) t m := by
     have := data.room
     apply next.then_segment image (by decide)
     rw [code.price, show w 10 = v 10 from rfl,
@@ -63,10 +60,12 @@ theorem ChargeCode.enter (code : ChargeCode (loadLinked text 0) start)
     exact held.abort layout image step
   have enough := Nat.le_of_not_gt short
   rw [if_pos enough] at step
-  rw [if_neg (not_or.mpr ⟨large, short⟩)]
-  exact code.funded layout image step held data
-    (Nat.mod_eq_of_lt (frame.stack.fits 10)) rfl (Nat.mod_eq_of_lt (frame.stack.fits 14))
-    rfl (Nat.mod_eq_of_lt (frame.stack.fits 11)) left price enough room above below
+  have endArgs := step.then_tail image (by decide) (code.args rv t)
+  exact charge.funded layout image endArgs
+    ((held.put 9 _ (by decide)).put 19 _ (by decide)) data
+    (Nat.mod_eq_of_lt (frame.stack.fits 10)) (Nat.mod_eq_of_lt (frame.stack.fits 13))
+    (Nat.mod_eq_of_lt (frame.stack.fits 14)) (Nat.mod_eq_of_lt (frame.stack.fits 12))
+    (Nat.mod_eq_of_lt (frame.stack.fits 11)) left price enough small above below
 
 end
 
