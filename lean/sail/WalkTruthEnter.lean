@@ -27,7 +27,7 @@ def outcome (sel : UInt8) (ord : Option Nat) :=
 
 structure Environment (domain : Nat → Prop) (v : Registers) (m : RAM) (ord : Option Nat) : Prop where
   room : v 10+352 ≤ 2^64
-  inputs : ∀ {a}, Outside v a m → ∀ t : Registers, t 10 = v 10 → t 12 = base v+56 →
+  inputs : ∀ {a}, Outside v a m → ∀ t : Registers, t 10 = v 10 → t 12 = base v+40 →
     SourceOp.Inputs domain t a ord
 
 theorem Environment.keep (env : Environment domain v m ord) (same : Outside v a m) :
@@ -36,19 +36,19 @@ theorem Environment.keep (env : Environment domain v m ord) (same : Outside v a 
 
 theorem Execution.enter (code : Execution text start byte compact source)
     (h : Caller domain v pc p len) (stack : Stack domain v)
-    (apart : v 12+472 ≤ v 2-288 ∨ v 2 ≤ v 12)
+    (apart : v 12+472 ≤ v 2-4000 ∨ v 2 ≤ v 12)
     (small : n < 36) (fits : len < 2^32) (depth : readLE m 4 (v 12+460) = n)
     (env : Environment domain v m ord) (resolve : Resolve text domain v m source ord sel value)
-    (hit : Link.AtPC text domain s fuel (start+479) w m)
-    (live : Frame domain v pc w m) (rd : w 8 = v 12) (machine : w 9 = v 10)
-    (slot : w 15 = v 12+12*n) (splitPC : w 11 = mid) (resume : w 13 = stop)
-    (cond : readLE m 1 (base v+55) = sel.toNat) (cursor : readLE m 8 (v 12+16) = pos)
-    (limit : readLE m 8 (v 12+8) = len) (range : mid ≤ stop) (within : stop ≤ len) :
+    (hit : Link.AtPC text domain s fuel (start+485) w m)
+    (live : Frame domain v pc w m) (rd : w 9 = v 12) (machine : w 18 = v 10)
+    (slot : w 14 = v 12+12*n) (splitPC : w 19 = mid) (resume : w 12 = stop)
+    (cond : readLE m 1 (base v+39) = sel.toNat) (cursor : readLE m 8 (v 12+16) = pos)
+    (limit : readLE m 8 (v 12+8) = len) (within : stop ≤ len) :
     BranchReply text domain s v pc m n len pos mid stop
       (value.bind (ReleaseControl.branchTruth sel)) := by
   have image := code.reader.exit_.image
   obtain ⟨a, frame, same, fields, saved, current, next⟩ := code.truth.saveTarget image hit live
-    h stack small fits range within rd slot splitPC resume cond cursor
+    h stack small fits within rd slot splitPC resume cond cursor
   have test := code.truth.evaluate image code.select next frame h current fields machine
     env.room saved (env.inputs same) same resolve
   exact (test.exit code.reader code.truth h stack apart small fits within

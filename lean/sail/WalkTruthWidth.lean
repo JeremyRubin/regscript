@@ -23,10 +23,10 @@ private theorem widthTest (sel : UInt8) :
 
 theorem TruthCode.test (code : TruthCode (loadLinked text 0) start source)
     (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+489) w m)
-    (value : SourceOp.Borrow domain m p bs) (room : w 2+72 ≤ 2^64)
-    (stack : Mapped domain 16 (w 2+56)) (ptr : readLE m 8 (w 2+56) = p)
-    (size : readLE m 8 (w 2+64) = bs.length) (field : w 9 = sel.toNat) :
+    (hit : Link.AtPC text domain s fuel (start+494) w m)
+    (value : SourceOp.Borrow domain m p bs) (room : w 2+56 ≤ 2^64)
+    (stack : Mapped domain 16 (w 2+40)) (ptr : readLE m 8 (w 2+40) = p)
+    (size : readLE m 8 (w 2+48) = bs.length) (field : w 8 = sel.toNat) :
     Decision text domain s w m start (ReleaseControl.branchTruth sel bs) := by
   let t := widthRegs rv w bs.length
   have held : Preserved w t := by
@@ -35,13 +35,13 @@ theorem TruthCode.test (code : TruthCode (loadLinked text 0) start source)
     exact .refl _
   have test : t 12 < t 10 ↔ needsEight sel = false := by
     have formula (op : Alu) : widthRegs op w bs.length 10 =
-        op.mask (op.plus (w 9) (2^64-64)) 255 := rfl
+        op.mask (op.plus (w 8) (2^64-64)) 255 := rfl
     change 206 < widthRegs rv w bs.length 10 ↔ _
     rw [formula, field, widthTest]
   have step : Link.AtPC text domain s (fuel+5)
-      (if needsEight sel = false then start+496 else start+494) t m := by
+      (if needsEight sel = false then start+501 else start+499) t m := by
     apply hit.then_segment image (by decide)
-    rw [code.width, show rv.plus (w 2) 64 = w 2+64 from Nat.mod_eq_of_lt (by omega)]
+    rw [code.width, show rv.plus (w 2) 48 = w 2+48 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun k lo hi => stack k (by omega) (by omega)) size ?_
     dsimp only
     by_cases skip : needsEight sel = false

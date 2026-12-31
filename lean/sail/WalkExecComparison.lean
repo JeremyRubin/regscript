@@ -45,7 +45,7 @@ theorem MainEntry.compare
     (services : ReleaseMachine.Host → ReleaseControl.Effects ReleaseMachine.State)
     (host : ReleaseMachine.Host) :
     ClosedResult text domain s v caller pc m site workspace slots width program work
-      (ReleaseInterpreter.runWithEffects services ReleaseControl.frame host
+      (ReleaseInterpreter.runWithEffects services Extensions.reader host
         program stream work.remaining.toNat).isSome := by
   unfold ClosedResult
   cases decision : preflightDecision program work with

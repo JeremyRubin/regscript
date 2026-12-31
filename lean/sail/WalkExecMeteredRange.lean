@@ -60,7 +60,7 @@ theorem MeteredRange.execute {track : Prop} {answers : Tests}
     (code : ControlCode text bytes addr site start l policy take reader)
     (linked : BranchCode text bytes addr start reader)
     (entry : DequeCaller domain v caller pc)
-    (space : PolicySpace domain v (caller 11) program.length addr bytes.length)
+    (space : PolicySpace v (caller 11) program.length addr bytes.length)
     (deep : ∀ f ∈ fs, f.depth < cur.depth)
     (level : ifs frames = depth) (head : cur.rest program = bs)
     (reads : RangeInputs text bytes addr policy domain v m track answers) (idle : track → Inactive v m ids) :

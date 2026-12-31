@@ -47,7 +47,7 @@ theorem Instruction.verify
     (code : ControlCode text bytes addr site start l policy take reader)
     (linked : VerifyBlocks text bytes addr policy)
     (entry : DequeCaller domain v caller pc)
-    (space : PolicySpace domain v (caller 11) program.length addr bytes.length)
+    (space : PolicySpace v (caller 11) program.length addr bytes.length)
     (head : cur.rest program = sel::bs)
     (reads : OperandReads text domain v m file banks) :
     ∃ a, match verifyFunded (SourceOp.value file banks (currentOrdinal v m) sel)
@@ -60,7 +60,7 @@ theorem Instruction.verify
   obtain ⟨writes, state⟩ := step.state.verifyRead entry space (call.stack entry space)
     call.sp call.reader head same
   have reject {z} (kept : WalkSpills v z m) (failed : PolicyOp.Answer text domain s t
-      (start+430) z false) : ThroughFree text domain s v caller pc z site owner false :=
+      (start+442) z false) : ThroughFree text domain s v caller pc z site owner false :=
     ((frame.verifyStatus code.effect kept failed).failed code.finish.status code.finish.image
       (by decide) (by decide)).free code.finish.status code.finish.exit code.finish.image
   cases value : SourceOp.value file banks (currentOrdinal v m) sel with

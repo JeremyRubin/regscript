@@ -1,3 +1,4 @@
+import RegScript.Extensions.Instructions
 import WalkExecEmptyPaths
 import RegScript.ReleaseInterpreter.Run
 
@@ -30,7 +31,7 @@ variable {ok : Bool} {stream : List UInt8}
 theorem preflightDecision.returned (early : preflightDecision program work = .inl ok)
     (services : ReleaseMachine.Host → ReleaseControl.Effects ReleaseMachine.State)
     (host : ReleaseMachine.Host) (stream : List UInt8) :
-    (runWithEffects services ReleaseControl.frame host program stream work.remaining.toNat).isSome =
+    (runWithEffects services Extensions.reader host program stream work.remaining.toNat).isSome =
       ok := by
   unfold runWithEffects
   cases parsed : ReleaseDirectory.parse program with
@@ -47,14 +48,14 @@ theorem preflightDecision.returned (early : preflightDecision program work = .in
     · rw [if_neg (by omega), scanDecision] at early
       simp only [bind, Option.bind_some, guard, enough, ↓reduceIte, pure]
       unfold classification at early
-      cases defs : ReleaseControl.definitionsUsing ReleaseControl.frame d with
+      cases defs : ReleaseControl.definitionsUsing Extensions.reader d with
       | none => rw [defs] at early; cases early; rfl
       | some result =>
         rw [defs] at early
         cases result with
         | success => cases early; rfl
         | ready routines =>
-          cases body : ReleaseControl.scan d none d.main with
+          cases body : ReleaseControl.scan d none d.main Extensions.reader with
           | invalid | success | code _ =>
             rw [body] at early
             cases early <;> rfl
@@ -65,12 +66,12 @@ theorem preflightDecision.returned (early : preflightDecision program work = .in
 theorem preflightDecision.empty (live : preflightDecision program work = .inr dir)
     (empty : dir.main = []) (services : ReleaseMachine.Host → ReleaseControl.Effects ReleaseMachine.State)
     (host : ReleaseMachine.Host) (stream : List UInt8) :
-    (runWithEffects services ReleaseControl.frame host program stream work.remaining.toNat).isSome =
+    (runWithEffects services Extensions.reader host program stream work.remaining.toNat).isSome =
       stream.isEmpty := by
   obtain ⟨cost, defs, main, parsed, enough, ready, _⟩ := preflightDecision.complete live
   unfold runWithEffects
   simp only [parsed, bind, Option.bind_some, guard, enough, ↓reduceIte, pure, ready]
-  have scan : ReleaseControl.scan dir none dir.main = .code [] := by
+  have scan : ReleaseControl.scan dir none dir.main Extensions.reader = .code [] := by
     rw [empty]; rfl
   rw [scan]
   cases stream <;> rfl

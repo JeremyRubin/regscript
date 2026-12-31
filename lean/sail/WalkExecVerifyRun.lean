@@ -47,7 +47,7 @@ theorem AtRange.verify
     (code : ControlCode text bytes addr site start l policy take reader)
     (linked : VerifyBlocks text bytes addr policy)
     (entry : DequeCaller domain v caller pc)
-    (space : PolicySpace domain v (caller 11) program.length addr bytes.length)
+    (space : PolicySpace v (caller 11) program.length addr bytes.length)
     (deep : ∀ f ∈ fs, f.depth < cur.depth)
     (head : cur.rest program = 0x52::sel::bs)
     (reads : OperandReads text domain v m file banks) (idle : Inactive v m ids) :

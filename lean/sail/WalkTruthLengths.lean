@@ -21,15 +21,15 @@ variable {left right i j : Nat} {rest body : List UInt8}
 
 theorem Execution.call (code : Execution text start byte compact source)
     (h : Caller domain v pc p len) (stack : Stack domain v)
-    (apart : v 12+472 ≤ v 2-288 ∨ v 2 ≤ v 12)
+    (apart : v 12+472 ≤ v 2-4000 ∨ v 2 ≤ v 12)
     (small : n < 36) (fits : len < 2^32) (depth : readLE m 4 (v 12+460) = n)
     (env : Environment domain v m ord) (resolve : Resolve text domain v m source ord sel value)
     (execute : v 11 = 0)
-    (hit : Link.AtPC text domain s fuel (start+190) w m)
-    (live : Frame domain v pc w m) (rd : w 8 = v 12) (mode : w 18 = v 11)
-    (machine : w 9 = v 10) (selector : readLE m 1 (base v+55) = sel.toNat)
-    (first : readLE m 8 (base v+40) = left)
-    (second : readLE m 8 (base v+32) = right)
+    (hit : Link.AtPC text domain s fuel (start+211) w m)
+    (live : Frame domain v pc w m) (rd : w 9 = v 12) (mode : w 8 = v 11)
+    (machine : w 18 = v 10) (selector : readLE m 1 (base v+39) = sel.toNat)
+    (first : readLE m 8 (base v+24) = left)
+    (second : readLE m 8 (base v+16) = right)
     (input : OperandReader (v 12) p len m bs) (valid : left+right ≤ bs.length) :
     BranchReply text domain s v pc m n len (len-bs.length)
       (len-bs.length+left) (len-bs.length+left+right) (value.bind (ReleaseControl.branchTruth sel)) := by
@@ -51,17 +51,17 @@ theorem Execution.call (code : Execution text start byte compact source)
   rw [if_pos execute] at step
   exact code.enter h stack apart small fits depth env resolve step frame
     (reader.trans original) (addr.trans (arg.trans (ptr.trans machine))) slot
-    (split.trans splitPC) resume selector input.pos input.size (by omega) (by omega)
+    (split.trans splitPC) resume selector input.pos input.size (by omega)
 
 theorem Execution.lengths (code : Execution text start byte compact source)
     (h : Caller domain v pc p len) (stack : Stack domain v)
-    (apart : v 12+472 ≤ v 2-288 ∨ v 2 ≤ v 12)
+    (apart : v 12+472 ≤ v 2-4000 ∨ v 2 ≤ v 12)
     (small : n < 36) (fits : len < 2^32) (depth : readLE m 4 (v 12+460) = n)
     (env : Environment domain v m ord) (resolve : Resolve text domain v m source ord sel value)
     (execute : v 11 = 0)
-    (hit : Link.AtPC text domain s fuel (start+180) w m)
-    (live : Frame domain v pc w m) (rd : w 8 = v 12) (mode : w 18 = v 11)
-    (machine : w 9 = v 10) (selector : readLE m 1 (base v+55) = sel.toNat)
+    (hit : Link.AtPC text domain s fuel (start+201) w m)
+    (live : Frame domain v pc w m) (rd : w 9 = v 12) (mode : w 8 = v 11)
+    (machine : w 18 = v 10) (selector : readLE m 1 (base v+39) = sel.toNat)
     (input : OperandReader (v 12) p len m bs)
     (first : VM.readCompact bs = some (left, rest))
     (second : VM.readCompact rest = some (right, body)) (valid : left+right ≤ body.length) :

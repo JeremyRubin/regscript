@@ -15,23 +15,23 @@ variable {domain : Nat → Prop} {v u w t r : Registers} {s : Cpu} {m a z : RAM}
 variable {yes : Bool}
 
 structure Target (v w : Registers) (a : RAM) (n mid stop : Nat) : Prop where
-  reader : w 8 = v 12
+  reader : w 9 = v 12
   sp : w 2 = base v
-  slot : readLE a 8 (base v+8) = v 12+12*n
-  splitPC : readLE a 8 (base v+16) = mid
-  resume : readLE a 8 (base v+24) = stop
+  slot : readLE a 8 (base v) = v 12+12*n
+  splitPC : w 19 = mid
+  resume : readLE a 8 (base v+8) = stop
 
 theorem Target.keep (data : Target v w a n mid stop) (held : Preserved w t) :
     Target v t a n mid stop :=
-  ⟨(held 8 rfl).trans data.reader, (held 2 rfl).trans data.sp,
-    data.slot, data.splitPC, data.resume⟩
+  ⟨(held 9 rfl).trans data.reader, (held 2 rfl).trans data.sp,
+    data.slot, (held 19 rfl).trans data.splitPC, data.resume⟩
 
 theorem Target.stored (data : Target v w a n mid stop)
-    (same : ∀ i, base v+8 ≤ i → i < base v+32 → z i = a i) :
+    (same : ∀ i, base v ≤ i → i < base v+16 → z i = a i) :
     Target v w z n mid stop :=
   ⟨data.reader, data.sp,
     (read_same _ _ (fun i lo hi => same i lo (by omega))).trans data.slot,
-    (read_same _ _ (fun i lo hi => same i (by omega) (by omega))).trans data.splitPC,
+    data.splitPC,
     (read_same _ _ (fun i lo hi => same i (by omega) (by omega))).trans data.resume⟩
 
 def branchRAM (v : Registers) (n len mid stop : Nat) (yes : Bool) (a : RAM) :=
@@ -58,10 +58,10 @@ theorem Target.record (fields : Target v w a n mid stop)
     {exit : Link.Exit}
     (rest : Link.Reaches domain (k len (v 12+12*n) stop) (recordSlot v n len stop a) exit) :
     Link.Reaches domain
-      (.read 8 (rv.plus (w 8) 8) fun size =>
-       .read 8 (rv.plus (w 2) 8) fun slot =>
+      (.read 8 (rv.plus (w 9) 8) fun size =>
+       .read 8 (rv.plus (w 2) 0) fun slot =>
        .write 4 (rv.plus slot 24) (rv.low size) <|
-       .read 8 (rv.plus (w 2) 24) fun endPos =>
+       .read 8 (rv.plus (w 2) 8) fun endPos =>
        .write 4 (rv.plus slot 28) (rv.low endPos) <|
        .write 4 (rv.plus slot 32) (rv.low 0) (k size slot endPos)) a exit := by
   have := stack.room
@@ -72,7 +72,7 @@ theorem Target.record (fields : Target v w a n mid stop)
   rw [fields.sp, fields.reader,
     show rv.plus (v 12) 8 = v 12+8 from Nat.mod_eq_of_lt (by omega),
     show rv.plus (base v) 8 = base v+8 from Nat.mod_eq_of_lt (by omega),
-    show rv.plus (base v) 24 = base v+24 from Nat.mod_eq_of_lt (by omega)]
+    show rv.plus (base v) 0 = base v from Nat.mod_eq_of_lt (by omega)]
   refine Link.Reaches.load (stack.field (by decide)) limit ?_
   refine Link.Reaches.load (fun i lo hi => h.stack i (by omega) (by omega)) fields.slot ?_
   rw [show rv.plus (v 12+12*n) 24 = v 12+12*n+24 from Nat.mod_eq_of_lt (by omega),

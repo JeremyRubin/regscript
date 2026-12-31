@@ -50,58 +50,46 @@ theorem TruthCode.arm (code : TruthCode (loadLinked text 0) start source)
     exact fun i lo hi => other i (by omega)
   have count : readLE z 4 (v 12+460) = n :=
     (read_same _ _ (fun i lo hi => other i (by omega))).trans depth
-  have rd : rv.plus (t 8) 0 = v 12 := by
+  have rd : rv.plus (t 9) 0 = v 12 := by
     rw [data.reader]
-    exact Nat.mod_eq_of_lt (by omega)
-  have splitPC : rv.plus (t 2) 16 = base v+16 := by
-    rw [data.sp]
     exact Nat.mod_eq_of_lt (by omega)
   cases yes with
   | true =>
-    change Link.AtPC _ _ _ k (start+516) _ _ at done
-    have next : Link.AtPC text domain s (k+3) (start+212)
-        (put (put t 10 (v 12)) 11 mid) z := by
+    change Link.AtPC _ _ _ k (start+521) _ _ at done
+    have next : Link.AtPC text domain s (k+2) (start+233) (put t 10 (v 12)) z := by
       apply done.then_segment image (by decide)
-      rw [code.left, rd, splitPC]
-      exact Link.Reaches.load (fun i lo hi => h.stack i (by omega) (by omega))
-        data.splitPC (Link.Reaches.tail _ _ _ _)
-    exact r.push h next ((frame.write 10 _ (by decide)).write 11 _ (by decide))
-      stack rfl rfl small count
+      rw [code.left, rd]
+      exact Link.Reaches.tail _ _ _ _
+    exact r.push h next (frame.write 10 _ (by decide)) stack rfl data.splitPC small count
   | false =>
-    change Link.AtPC _ _ _ k (start+525) _ _ at done
+    change Link.AtPC _ _ _ k (start+539) _ _ at done
     let out := fun (op : Alu) =>
       let x := op.plus 0 (2^64-1)
       let u := put (put t 10 x) 12 (op.right x 32)
-      let u := put (put (put u 10 (v 12)) 11 mid) 11 stop
-      put u 11 (op.mask stop (u 12))
-    have facts (op : Alu) : out op 10 = v 12 ∧
-        out op 11 = op.mask stop (op.right (op.plus 0 (2^64-1)) 32) ∧ Preserved t (out op) := by
-      refine ⟨rfl, rfl, ?_⟩
-      unfold out
-      iterate 6 refine Preserved.trans ?_ (.put_reg _ _ _ rfl)
-      exact .refl _
-    obtain ⟨reader, size, same⟩ := facts rv
+      let u := put (put u 10 (v 12)) 11 stop
+      put u 19 (op.mask stop (u 12))
+    have reader : out rv 10 = v 12 := rfl
     have bound : stop < 2^32 := by omega
-    have masked : out rv 11 = stop :=
-      size.trans (Nat.and_two_pow_sub_one_of_lt_two_pow bound)
-    have resume : rv.plus (t 2) 24 = base v+24 := by
+    have masked : out rv 19 = stop := Nat.and_two_pow_sub_one_of_lt_two_pow bound
+    have resume : rv.plus (t 2) 8 = base v+8 := by
       rw [data.sp]
       exact Nat.mod_eq_of_lt (by omega)
-    have addr : rv.plus (t 8) 16 = v 12+16 := by
+    have addr : rv.plus (t 9) 16 = v 12+16 := by
       rw [data.reader]
       exact Nat.mod_eq_of_lt (by omega)
-    have next : Link.AtPC text domain s (k+8) (start+212) (out rv)
+    have next : Link.AtPC text domain s (k+7) (start+233) (out rv)
         (storeLE z 8 (v 12+16) mid) := by
       apply done.then_segment image (by decide)
-      rw [code.right, splitPC, addr, rd, resume]
-      refine Link.Reaches.load (fun i lo hi => h.stack i (by omega) (by omega)) data.splitPC ?_
+      rw [code.right, data.splitPC, addr, rd, resume]
       refine Link.Reaches.store rfl ?_
       refine Link.Reaches.load (fun i lo hi => h.stack i (by omega) (by omega))
         ((read_same _ _ (fun i lo hi => store_outside _ _ _ _ _ (by omega))).trans data.resume) ?_
       exact Link.Reaches.tail _ _ _ _
     rw [branchRAM.right]
     refine r.push h next ?_ stack reader masked small ?_
-    · apply frame.keep (fun i _ q => same i q)
+    · unfold out
+      iterate 5 refine Frame.write ?_ _ _ (by decide)
+      apply frame.keep (.refl _)
       have := frame.sp
       exact fun i lo hi => store_outside _ _ _ _ _ (by omega)
     exact (read_same _ _ (fun i lo hi => store_outside _ _ _ _ _ (by omega))).trans count

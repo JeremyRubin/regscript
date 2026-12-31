@@ -26,11 +26,11 @@ private theorem update (acc : Bool) (b : UInt8) :
 
 theorem TruthCode.bytes (code : TruthCode (loadLinked text 0) start source)
     (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+503) w m)
+    (hit : Link.AtPC text domain s fuel (start+508) w m)
     (value : SourceOp.Borrow domain m p (b::bs)) (cursor : w 12 = p)
     (limit : w 11 = p+(b::bs).length) (state : w 10 = bit acc) :
     ∃ n t, Preserved w t ∧ t 10 = bit (acc || (b::bs).any (· != 0)) ∧
-      Link.AtPC text domain s n (start+508) t m := by
+      Link.AtPC text domain s n (start+513) t m := by
   induction bs generalizing w p fuel b acc with
   | _ =>
     have room := value.room
@@ -48,7 +48,7 @@ theorem TruthCode.bytes (code : TruthCode (loadLinked text 0) start source)
       unfold r
       rw [val, state, update]
     have step : Link.AtPC text domain s (fuel+5)
-        (if r 12 ≠ w 11 then start+503 else start+508) r m := by
+        (if r 12 ≠ w 11 then start+508 else start+513) r m := by
       apply hit.then_segment image (by decide)
       rw [code.byte, cursor, show rv.plus p 0 = p from Nat.mod_eq_of_lt (by omega)]
       refine Link.Reaches.load (fun k lo hi =>
