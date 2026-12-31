@@ -1,8 +1,7 @@
 import Lean.Util.CollectAxioms
 import RegScript.Nano.Verifier
-import RegScript.CSource.Public.Active
+import RegScript.CSource.Public.ActivePool
 import RegScript.Nano.Symbolic.Spend
-import RegScript.ScheduledActivePool
 
 /-! Check the *statement* exported by the release independently of its
 proof. A proof about two implementations of an earlier grammar can pass
@@ -75,6 +74,11 @@ private theorem scheduledAgreement (env : ReleaseVerifier.Environment)
     Public.activeScheduled env initial = Scheduled.active :=
   Public.active_scheduled env available initial
 
+private theorem transactionAgreement (env : ReleaseVerifier.Environment)
+    (available : env.workspace.available) (initial : FourHNative.Memory) :
+    Public.activeTransaction env initial = Scheduled.activeTransaction :=
+  Public.active_transaction env available initial
+
 open Lean Elab Command in
 run_cmd do
   let required := [(`RegScript.Headline.base_active, ``activeAgreement),
@@ -86,7 +90,8 @@ run_cmd do
     liftTermElabM do
       unless ← Meta.isDefEq proof.type (mkConst claim) do
         logError m!"{name} does not prove {claim.getString!} against ReleaseHost.execute."
-  for thm in ``residentAgreement :: ``scheduledAgreement :: required.map Prod.fst do
+  for thm in ``residentAgreement :: ``scheduledAgreement :: ``transactionAgreement ::
+      required.map Prod.fst do
     unless (← getEnv).contains thm do continue
     for ax in ← collectAxioms thm do
       if [``propext, ``Classical.choice, ``Quot.sound].contains ax then continue

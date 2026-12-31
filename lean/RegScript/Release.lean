@@ -1,5 +1,5 @@
 import RegScript.Extensions.Source
-import RegScript.CSource.Public.Active
+import RegScript.CSource.Public.ActivePool
 import RegScript.Extensions.BankSource
 import RegScript.Headline
 import RegScript.Nano.Values.ReductionFold
