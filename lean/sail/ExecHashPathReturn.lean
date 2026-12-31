@@ -25,11 +25,11 @@ def pathTotals (op : Alu) (w : Registers) (calls prior leaf rate pad n : Nat) :=
   put (put t 10 (op.plus (op.signed 32 calls) n)) 11 (op.plus (op.signed 32 prior) amount)
 
 structure PathReturnCode (code : List Insn) (start : Nat) : Prop where
-  current : ∀ op w, runSegment code op 2 (start+450) w =
+  current : ∀ op w, runSegment code op 2 (start+479) w =
     .read 8 (op.plus (w 2) 120) fun p =>
     .read 8 (op.plus (w 2) 128) fun n =>
-      .tail (address (start+452)) (put (put w 12 p) 13 n)
-  totals : ∀ op w, runSegment code op 16 (start+452) w =
+      .tail (address (start+481)) (put (put w 12 p) 13 n)
+  totals : ∀ op w, runSegment code op 16 (start+481) w =
     .read 8 (op.plus (w 2) 16) fun rate =>
     .read 8 (op.plus (w 2) 24) fun pad =>
     .read 4 (op.plus (w 9) 28) fun calls =>
@@ -39,9 +39,9 @@ structure PathReturnCode (code : List Insn) (start : Nat) : Prop where
       let t := pathTotals op w calls prior leaf rate pad n
       .write 4 (op.plus (w 9) 28) (op.low (t 10)) <|
       .write 4 (op.plus (w 9) 32) (op.low (t 11)) <|
-        .tail (address (start+248)) t
-  enter : ∀ op w, runSegment code op 2 (start+248) w =
-    .tail (address (start+250)) (put (put w 10 (op.plus (w 9) 0)) 11 (op.plus (w 8) 0))
+        .tail (address (start+184)) t
+  enter : ∀ op w, runSegment code op 2 (start+184) w =
+    .tail (address (start+186)) (put (put w 10 (op.plus (w 9) 0)) 11 (op.plus (w 8) 0))
 
 variable {domain : Nat → Prop} {text : List Nat} {v w : Registers} {s : Cpu} {m : RAM}
   {pc fuel start writer p depth leaf blocks total : Nat} {xs : Bytes}
@@ -67,8 +67,8 @@ private theorem pathCount {size : Nat} (fits : size ≤ total) (cap : total ≤ 
   exact cost
 
 theorem PathReturnCode.result (code : PathReturnCode (loadLinked text 0) start)
-    (target : Replay.callTarget (loadLinked text 0) (start+250) = some (address writer))
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+452) w m)
+    (target : Replay.callTarget (loadLinked text 0) (start+186) = some (address writer))
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+481) w m)
     (frame : Frame domain v w pc m) (machine : w 9 = v 10) (dst : w 8 = v 13)
     (levels : w 20 = depth) (source : w 12 = p) (len : w 13 = xs.length) (span : w 18 = xs.length)
     (saved : PathCounts v m total depth leaf)
@@ -77,7 +77,7 @@ theorem PathReturnCode.result (code : PathReturnCode (loadLinked text 0) start)
     (above : v 2 ≤ v 10) (room : v 10+36 ≤ 2^64) (mapped : Mapped domain 352 (v 10))
     (limit : depth ≤ 127) (flag : leaf ≤ 1) (value : SourceOp.Borrow domain m p xs)
     (clear : depth+leaf = 0 ∧ blocks = 0 ∨ p+xs.length ≤ v 10+28 ∨ v 10+36 ≤ p) :
-    ∃ u, Write text domain s v u pc writer (start+252)
+    ∃ u, Write text domain s v u pc writer (start+188)
       (hashReceipt v m (depth+leaf) blocks) p xs := by
   let t := pathTotals rv w (readLE m 4 (v 10+28)) (readLE m 4 (v 10+32)) leaf
     (VM.blocks total) (total+72) (depth+leaf)
@@ -93,7 +93,7 @@ theorem PathReturnCode.result (code : PathReturnCode (loadLinked text 0) start)
   have bound := frame.stack.fits 2
   have addr (i : Nat) (hi : i ≤ 40) : rv.plus (base v) i = base v + i :=
     Nat.mod_eq_of_lt (by omega)
-  have step : Link.AtPC text domain s (fuel+16) (start+248) t
+  have step : Link.AtPC text domain s (fuel+16) (start+184) t
       (hashReceipt v m (depth+leaf) blocks) := by
     apply hit.then_segment image (by decide)
     rw [code.totals, machine, frame.sp,
@@ -109,7 +109,7 @@ theorem PathReturnCode.result (code : PathReturnCode (loadLinked text 0) start)
     exact Link.Reaches.store calls (.store amount (.tail _ _ _ _))
   have args := step.then_tail image (by decide) (code.enter rv t)
   have call := args.then_tail image (by decide) (Replay.direct_call target _)
-  refine ⟨put (put (put t 10 (rv.plus (t 9) 0)) 11 (rv.plus (t 8) 0)) 1 (address (start+252)),
+  refine ⟨put (put (put t 10 (rv.plus (t 9) 0)) 11 (rv.plus (t 8) 0)) 1 (address (start+188)),
     ?_,rfl,?_,?_,source,len,?_,_,call⟩
   · iterate 3 refine Frame.put ?_ _ _ (by decide)
     exact frame.keep held (fun i _ hi => hashReceipt.outside _ _ _ _ i (by omega))
@@ -121,8 +121,8 @@ theorem PathReturnCode.result (code : PathReturnCode (loadLinked text 0) start)
   exact value.keep fun i lo hi => hashReceipt.outside _ _ _ _ i (by omega)
 
 theorem PathReturnCode.last (code : PathReturnCode (loadLinked text 0) start)
-    (target : Replay.callTarget (loadLinked text 0) (start+250) = some (address writer))
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+450) w m)
+    (target : Replay.callTarget (loadLinked text 0) (start+186) = some (address writer))
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+479) w m)
     (frame : Frame domain v w pc m) (machine : w 9 = v 10) (dst : w 8 = v 13)
     (levels : w 20 = depth) (source : readLE m 8 (base v+120) = p)
     (len : readLE m 8 (base v+128) = xs.length) (span : w 18 = xs.length)
@@ -132,12 +132,12 @@ theorem PathReturnCode.last (code : PathReturnCode (loadLinked text 0) start)
     (above : v 2 ≤ v 10) (room : v 10+36 ≤ 2^64) (mapped : Mapped domain 352 (v 10))
     (limit : depth ≤ 127) (flag : leaf ≤ 1) (value : SourceOp.Borrow domain m p xs)
     (clear : depth+leaf = 0 ∧ blocks = 0 ∨ p+xs.length ≤ v 10+28 ∨ v 10+36 ≤ p) :
-    ∃ u, Write text domain s v u pc writer (start+252)
+    ∃ u, Write text domain s v u pc writer (start+188)
       (hashReceipt v m (depth+leaf) blocks) p xs := by
   let t := put (put w 12 p) 13 xs.length
   have top := frame.stack.top
   have topFits := frame.stack.fits 2
-  have step : Link.AtPC text domain s (fuel+2) (start+452) t m := by
+  have step : Link.AtPC text domain s (fuel+2) (start+481) t m := by
     apply hit.then_segment image (by decide)
     rw [code.current, frame.sp,
       show rv.plus (base v) 120 = base v+120 from Nat.mod_eq_of_lt (by omega),

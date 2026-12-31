@@ -20,13 +20,13 @@ from witness_stream import pack_pages, pack_stream
 
 FLAT_FIPS_FIXED_WORK = 3_886
 MAX_WOTS_ROUNDS = 3_570
-FIPS_FIXED_WORK = 3_667
+FIPS_FIXED_WORK = 2_935
 # Each 15-round chain adds at most ceil(5 * 14 / 8) fragment ticks.
 FIPS_MAX_WORK = FIPS_FIXED_WORK + 2 * MAX_WOTS_ROUNDS + 9 * XMSS_LAYERS * WOTS_CHAINS
 
 
 def witness_stream(public_key, signature):
-    """The 128-byte metadata field precedes the FIPS signature in standard order."""
+    """Archived flat layouts prefix the signature with 128 bytes of metadata."""
     return b"".join(initial_stack(signature, public_key))
 
 
@@ -36,12 +36,15 @@ def _measure(public_key, code, tx, signature, *, research=False):
     trace = trace_verify(public_key, message, signature)
     if not trace.valid:
         raise ValueError("invalid signed register stream vector")
-    stream = witness_stream(public_key, signature)
+    stream = signature if tx.context.leaf_version == DEQUE_LEAF_VERSION else witness_stream(public_key, signature)
     args = pack_pages(stream) if research else pack_stream(stream)
     items = [*args, code, tx.control_block]
     witness = serialize_witness(items + ([annex] if annex is not None else []))
     result = execute_register(code, args, tx.control_block, sighash_context=tx.context,
                               annex=annex, research=research)
+    if tx.context.leaf_version == DEQUE_LEAF_VERSION and (
+            result.hash_calls, result.hash_compression_blocks) != (trace.hash_calls, trace.sha256_blocks):
+        raise ValueError("SHA-256 counts differ from the FIPS reference")
     measurements = {
         "program_bytes": len(code), "witness_bytes": len(witness),
         "dispatches": result.decoded_positions,
@@ -86,7 +89,7 @@ def replay_bip(vector, name="funded"):
     public_key = bytes.fromhex(vector["public_key_hex"])
     code = deque_verifier(public_key)
     if code.hex() != vector["program_hex"]:
-        raise ValueError("BIP program differs from the declared-bank verifier")
+        raise ValueError("BIP program differs from the Pure SHA2-128s verifier")
     sample = vector[name]
     measurements = _replay_program(public_key, code, sample, DEQUE_LEAF_VERSION)
     if any(value != sample[field] for field, value in measurements.items()):

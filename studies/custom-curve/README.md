@@ -4,8 +4,10 @@ On the same P-521 key, signature, and message, the native named-curve
 check took **235.5 µs** and the explicit-parameter check took
 **1,060.2 µs**. Both times include recovering the public point from its
 x-coordinate. These Apple M4 timings and the signed spends below use
-the historical `0xe8` leaf. The curve draft gives the current `0xda`
-work charges and signed vectors.
+the historical `0xe8` leaf, whose signature check returned a Boolean.
+On `0xda`, `BIP340SCHNORRVERIFY` requires the verdict to match the supplied
+expectation and writes no result. The curve draft gives the current work
+charges and signed vectors.
 [Curve draft and current spends](../../register-curves.md) · [Explicit test domains](domain.md)
 
 ## Signed spends

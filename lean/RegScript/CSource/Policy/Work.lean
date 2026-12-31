@@ -6,16 +6,6 @@ import RegScript.CSource.Policy.Schnorr
 namespace RegScript.CSource.PolicyWork
 open VM Charge
 
-/-- The two lengths are added in size_t before units rounds up. The
-unary cases use the same result with b = 0. -/
-theorem byte_price (abi : SizeABI) {a b : Nat} (ha : a ≤ 520) (hb : b ≤ 520) :
-    a + b < 2^32 ∧
-    spanUnits abi (a+b) PolicyBytes.rules.divisor = ByteValues.cost (a+b) ∧
-    ByteValues.cost (a+b) ≤ 130 := by
-  rw [PolicyBytes.tariff, ByteValues.cost_eq, spanUnits_eq_bounded _ _ (by omega)]
-  unfold VM.units
-  omega
-
 /-- Bound the descriptor charge before calling the host, including
 rejected descriptors. A valid domain is not a precondition. -/
 theorem descriptor_price (abi : SizeABI) {w : Nat} (width : w ≤ Curves.loading.maxWidth) :

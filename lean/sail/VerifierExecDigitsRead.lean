@@ -8,7 +8,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem digits_read_code : BaseOp.DigitsRead code 3851 2234 3281 := by
+theorem digits_read_code : BaseOp.DigitsRead code 4169 2336 3383 := by
   exact ⟨⟨fun _ _ => rfl, by decide +kernel⟩, fun _ => rfl,
     ⟨fun _ _ => rfl, by decide +kernel⟩, fun _ => rfl,
     fun _ _ => rfl, by decide +kernel, by decide, fun _ => rfl⟩

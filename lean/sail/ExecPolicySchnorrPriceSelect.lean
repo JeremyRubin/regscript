@@ -17,17 +17,17 @@ variable {domain : Nat → Prop} {v w : Registers} {s : Cpu} {m : RAM}
 
 private theorem Code.readId (code : Code (loadLinked text 0) policy) (image : Link.Image text)
     (first : Bool)
-    (hit : Link.AtPC text domain s fuel (policy + if first then 948 else 480) w m)
+    (hit : Link.AtPC text domain s fuel (policy + if first then 980 else 324) w m)
     (active : Active domain v w pc m) (machine : VerifyMachine domain v m work)
     (id : readLE m 4 (v 10+320) = curveId d) :
     let tag := rv.signed 32 (curveId d)
-    Link.AtPC text domain s (fuel+2) (if tag = 0 then policy+950 else policy+482)
+    Link.AtPC text domain s (fuel+2) (if tag = 0 then policy+982 else policy+326)
       (put w 11 tag) m := by
-  have trace : runSegment (loadLinked text 0) rv 2 (policy + if first then 948 else 480) w =
+  have trace : runSegment (loadLinked text 0) rv 2 (policy + if first then 980 else 324) w =
       .read 4 (rv.plus (w 8) 320) fun n =>
         let tag := rv.signed 32 n
-        if tag = 0 then .tail (address (policy+950)) (put w 11 tag)
-        else .tail (address (policy+482)) (put w 11 tag) := by
+        if tag = 0 then .tail (address (policy+982)) (put w 11 tag)
+        else .tail (address (policy+326)) (put w 11 tag) := by
     cases first
     · exact code.second rv w
     simpa only [ne_eq, ite_not, ↓reduceIte] using code.first rv w
@@ -46,13 +46,13 @@ private theorem computed.active (op : Alu) (active : Active domain v w pc m) :
   exact .put_reg _ _ _ rfl
 
 theorem Code.choose (code : Code (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+464) w m) (active : Active domain v w pc m)
+    (hit : Link.AtPC text domain s fuel (policy+308) w m) (active : Active domain v w pc m)
     (machine : VerifyMachine domain v m work) (id : readLE m 4 (v 10+320) = curveId d)
     (opWidth : w 13 = width) (twice : w 11 = 2*width) (bound : width ≤ 66) :
     let tag := rv.signed 32 (curveId d)
     ∃ n u, Active domain v u pc m ∧ u 10 = max (scaled width) (measured width) ∧
       u 11 = tag ∧ u 13 = w 13 ∧ u 15 = w 15 ∧
-      Link.AtPC text domain s n (if tag = 0 then policy+950 else policy+482) u m := by
+      Link.AtPC text domain s n (if tag = 0 then policy+982 else policy+326) u m := by
   let t := computed rv w
   have step := hit.then_tail image (by decide) (code.compute rv w)
   have live : Active domain v t pc m := computed.active rv active

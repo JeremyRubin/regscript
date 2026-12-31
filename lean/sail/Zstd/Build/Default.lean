@@ -23,7 +23,7 @@ structure FirstDefault (w : Registers) (m a : RAM) (table : Zstd.Table) : Prop w
 
 variable {domain : Nat → Prop} {w t u : Registers} {m a : RAM} {s : Cpu} {fuel pc : Nat}
 
-private theorem FirstTable.defaultWrites (call : FirstTable w m t 6833)
+private theorem FirstTable.defaultWrites (call : FirstTable w m t ZstdPC.block)
     (input : Input domain w) (space : FirstStorage domain w m)
     (args : Table.BuilderCall t u)
     (outside : Build.Outside u 6 (Table.building t (tableRAM w m)) a) :
@@ -53,8 +53,8 @@ private theorem FirstTable.defaultWrites (call : FirstTable w m t 6833)
   rw [outside i (by omega) (by omega), Table.building, Table.saved,
     store_outside _ _ _ _ _ (by omega), store_outside _ _ _ _ _ (by omega)]
 
-theorem zstdFirstDefault (hit : Link.AtPC text domain s fuel 8697 t (tableRAM w m))
-    (input : Input domain w) (link : w 1 = address pc) (call : FirstTable w m t 6833)
+theorem zstdFirstDefault (hit : Link.AtPC text domain s fuel ZstdPC.table t (tableRAM w m))
+    (input : Input domain w) (link : w 1 = address pc) (call : FirstTable w m t ZstdPC.block)
     (mode : modeByte w m/64 = 0) (space : FirstStorage domain w m)
     (rom : Link.Rodata domain dataAddress rodata m)
     (away : dataAddress+rodata.length ≤ sp w-128 ∨ w 2 ≤ dataAddress)
@@ -62,7 +62,7 @@ theorem zstdFirstDefault (hit : Link.AtPC text domain s fuel 8697 t (tableRAM w 
     (tableOut : readLE m 8 (w 10)+256 ≤ dataAddress ∨
       dataAddress+rodata.length ≤ readLE m 8 (w 10)) :
     ∃ n v a table, Preserved t v ∧ v 10 = 1 ∧
-      Link.AtPC text domain s (fuel+n) (6833+166) v a ∧ FirstDefault w m a table := by
+      Link.AtPC text domain s (fuel+n) (ZstdPC.block+166) v a ∧ FirstDefault w m a table := by
   have := input.top
   have := input.fits 2
   have := space.room

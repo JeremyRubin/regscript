@@ -47,7 +47,7 @@ variable {domain : Nat → Prop} {v w t : Registers} {pc p len start reader fuel
   {m : RAM} {s : Cpu} {text : List Nat} {bs : List UInt8} {last width : UInt8} {x : Prefix}
 
 def loopRAM (v : Registers) (len : Nat) (bs : List UInt8) (m : RAM) :=
-  localByte v len 40 bs.tail (localByte v len 56 bs m)
+  localByte v len 24 bs.tail (localByte v len 40 bs m)
 
 structure Body (domain : Nat → Prop) (v : Registers) (pc p len : Nat) (x : Prefix)
     (w : Registers) (m : RAM) : Prop where
@@ -58,7 +58,7 @@ structure Body (domain : Nat → Prop) (v : Registers) (pc p len : Nat) (x : Pre
   width : w 11 = x.width.toNat
   fits : x.width.toNat ≤ x.rest.length
   input : OperandReader (v 12) p len m x.rest
-  last : readLE m 1 (base v+56) = x.last.toNat
+  last : readLE m 1 (base v+40) = x.last.toNat
 
 def ParsedLoop (text : List Nat) (domain : Nat → Prop) (s : Cpu)
     (start pc p len : Nat) (v : Registers) (bs : List UInt8) (m : RAM) :=
@@ -66,21 +66,21 @@ def ParsedLoop (text : List Nat) (domain : Nat → Prop) (s : Cpu)
   | none => Invalid text domain s v pc (loopRAM v len bs m)
   | some x =>
     ∃ cost t, Body domain v pc p len x t (loopRAM v len bs m) ∧
-      Link.AtPC text domain s cost (start+108) t (loopRAM v len bs m)
+      Link.AtPC text domain s cost (start+115) t (loopRAM v len bs m)
 
 theorem Caller.lastByte (h : Caller domain v pc p len) :
-    readLE (loopRAM v len (last :: width :: bs) m) 1 (base v+56) = last.toNat := by
+    readLE (loopRAM v len (last :: width :: bs) m) 1 (base v+40) = last.toNat := by
   have := h.reader
   have := h.top
   have := h.room
   refine (read_same _ _ ?_).trans
-    (localByte.value (v := v) (len := len) (m := m) (bs := width::bs) (pos := 56))
+    (localByte.value (v := v) (len := len) (m := m) (bs := width::bs) (pos := 40))
   intro i lo hi
-  exact localByte.outside (pos := 40) (bs := width::bs) i (by omega) (by omega)
+  exact localByte.outside (pos := 24) (bs := width::bs) i (by omega) (by omega)
 
 private theorem LoopEntry.measured (loop : LoopEntry text start reader)
     (h : Caller domain v pc p len)
-    (hit : Link.AtPC text domain s fuel (start+103) w (loopRAM v len (last::width::bs) m))
+    (hit : Link.AtPC text domain s fuel (start+110) w (loopRAM v len (last::width::bs) m))
     (frame : Frame domain v pc w (loopRAM v len (last::width::bs) m))
     (regs : LoopRegs v w)
     (input : OperandReader (v 12) p len (loopRAM v len (last::width::bs) m) bs) :
@@ -97,7 +97,7 @@ private theorem LoopEntry.measured (loop : LoopEntry text start reader)
   exact loop.reject step live
 
 private theorem LoopEntry.operands (loop : LoopEntry text start reader)
-    (hit : Link.AtPC text domain s fuel (start+90) w m) (frame : Frame domain v pc w m)
+    (hit : Link.AtPC text domain s fuel (start+97) w m) (frame : Frame domain v pc w m)
     (machine : w 10 = v 10) (scan : rv.plus (w 11) 0 = v 11) (rd : w 12 = v 12)
     (h : Caller domain v pc p len) (input : OperandReader (v 12) p len m bs) :
     ParsedLoop text domain s start pc p len v bs m := by
@@ -131,7 +131,7 @@ theorem LoopEntry.read (loop : LoopEntry text start reader)
     else ParsedLoop text domain s start pc p len v bs m := by
   rw [show handler 0x50 = 60 by rfl] at hit
   obtain ⟨cost, u, keep, frame, step⟩ := hit
-  have rd : u 12 = v 12 := keep 12 (by decide) (by decide) (by omega)
+  have rd : u 12 = v 12 := keep 12 (by decide) (by omega) (by omega)
   have guard := loop.guard step stack rd count
   split
   · rename_i full
@@ -139,8 +139,8 @@ theorem LoopEntry.read (loop : LoopEntry text start reader)
     exact loop.reject guard frame.guard
   rename_i valid
   rw [if_neg valid] at guard
-  have flag : u 11 = v 11 := keep 11 (by decide) (by decide) (by omega)
-  have machine : u 10 = v 10 := keep 10 (by decide) (by decide) (by omega)
+  have flag : u 11 = v 11 := keep 11 (by decide) (fun _ => rfl) (by omega)
+  have machine : u 10 = v 10 := keep 10 (by decide) (by omega) (by omega)
   have mode : rv.plus (u 11) 0 = v 11 := by rw [flag]; exact Nat.mod_eq_of_lt (h.fits 11)
   exact loop.operands guard frame.guard machine mode rd h input
 

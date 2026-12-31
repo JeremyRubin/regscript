@@ -23,7 +23,7 @@ theorem Scratch.next (same : Scratch v a m) :
   fun _ area cursor => (store_outside _ _ _ _ _ cursor).trans (same _ area cursor)
 
 theorem Scratch.span {z : RAM} (same : Scratch v a m)
-    (top : base v+624 = v 2) (inside : offset+16 ≤ 576)
+    (top : base v+640 = v 2) (inside : offset+16 ≤ 592)
     (written : ∀ k, k < base v+offset ∨ base v+offset+16 ≤ k → z k = a k) :
     Scratch v z m :=
   fun k area cursor => (written k (by omega)).trans (same _ area cursor)
@@ -41,9 +41,9 @@ def First (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v t : Registers)
       SourceOp.MeterClear (t 10) p value.length ∧ Retained v p value
 
 theorem Span.second {other : Nat} (span : Span domain v m offset p xs)
-    (kept : Retained v p xs) (inside : offset+16 ≤ 576)
-    (slot : other+16 ≤ 576) (apart : offset+16 ≤ other ∨ other+16 ≤ offset)
-    (top : base v+624 = v 2) (above : v 2 ≤ v 11)
+    (kept : Retained v p xs) (inside : offset+16 ≤ 592)
+    (slot : other+16 ≤ 592) (apart : offset+16 ≤ other ∨ other+16 ≤ offset)
+    (top : base v+640 = v 2) (above : v 2 ≤ v 11)
     (same : ∀ k, (k < base v+other ∨ base v+other+16 ≤ k) →
       (k < v 11+16 ∨ v 11+24 ≤ k) → a k = m k) :
     Span domain v a offset p xs := by
@@ -57,8 +57,8 @@ theorem Span.second {other : Nat} (span : Span domain v m offset p xs)
 
 theorem slotKeepsReader
     (input : OperandReader (v 11) p len m bs)
-    (top : base v+624 = v 2) (above : v 2 ≤ v 11)
-    (apart : p+len ≤ base v ∨ v 2 ≤ p) (inside : offset+16 ≤ 576)
+    (top : base v+640 = v 2) (above : v 2 ≤ v 11)
+    (apart : p+len ≤ base v ∨ v 2 ≤ p) (inside : offset+16 ≤ 592)
     (written : ∀ k, k < base v+offset ∨ base v+offset+16 ≤ k → a k = m k) :
     OperandReader (v 11) p len a bs :=
   input.keep (fun i live => written i (by omega))

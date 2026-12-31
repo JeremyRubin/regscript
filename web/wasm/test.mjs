@@ -26,7 +26,8 @@ function checkFeatureTour(assembly, input, finished) {
   const {records:code} = parseAssembly(assembly);
   const operands = name => code.filter(s => s.op === name).map(s => s.args);
   const modes = (name, field) => new Set(operands(name).map(args => args[field]));
-  const covered = new Set(code.map(({op, args}) => op === "TIMELOCK" ? op + " " + args[0] : op));
+  const covered = new Set(code.map(({op, args}) =>
+    op === "TIMELOCK" || (op === "PATH" && args[0] === "TAPBRANCH") ? op + " " + args[0] : op));
   for (const name of instructionNames) {
     // One transaction cannot use both height and timestamp lock units.
     if (name === "TIMELOCK ABS_TIME" || name === "TIMELOCK REL_TIME512")
@@ -42,7 +43,9 @@ function checkFeatureTour(assembly, input, finished) {
   assert.deepEqual(modes("PACK", 2), new Set(wordFormats));
   assert.deepEqual(modes("UNPACK", 2), new Set(wordFormats));
   assert.deepEqual(modes("LOADCURVE", 0), new Set(["secp256k1", "P-521", "EXPLICIT"]));
-  assert.deepEqual(new Set(operands("PATH").map(args => args[3].split(":")[0])), new Set(["leaf", "node"]));
+  assert.deepEqual(new Set(operands("PATH").filter(args => args[0] !== "TAPBRANCH")
+    .map(args => args[3].split(":")[0])), new Set(["leaf", "node"]));
+  assert.deepEqual(modes("SHA256STREAM", 0), new Set(["UPDATE", "FINALIZE"]));
   const types = modes("SIGHASH", 1);
   for (const flag of sighashNames) assert.ok(types.has(flag), "feature tour covers SIGHASH " + flag);
   assert.ok([...types].some(flag => /^r\d+$/.test(flag)));
@@ -81,7 +84,7 @@ assert.match(compact, /UNROLL! r0 IN 1\.\.20000 STEP 2/);
 assert.deepEqual(assemble(compact, unroll.leafVersion), expanded);
 const sum = runner.debug({program: expanded, stream: hex(unroll.streamHex), leafVersion: unroll.leafVersion}, "end");
 assert.equal(sum.state, "accepted");
-assert.equal(sum.registers[1], "0000000005f5e100", "the first 10,000 odd numbers sum to 100,000,000");
+assert.equal(sum.registers[1], "00e1f50500000000", "the first 10,000 odd numbers sum to 100,000,000");
 
 function checkNamedAssembly(name, program, leafVersion) {
   const source = disassemble(program, leafVersion);
@@ -126,8 +129,6 @@ const signed = examples.filter(example => example.kind === "signed");
 for (const {id: name} of signed) {
   const fixture = await readFixture(name);
   const program = hex(fixture.programHex);
-  if (name === "fips" || name === "fips-funded")
-    assert.ok(program.length < 200, name + " exceeds 199 script bytes");
   const leafVersion = parseInt(fixture.context.controlHex.slice(0, 2), 16) & 0xfe;
   assert.equal(leafVersion, 0xda, name + " spends the declared-bank leaf");
   checkNamedAssembly(name, program, leafVersion);
@@ -144,6 +145,12 @@ for (const {id: name} of signed) {
   assert.equal(finished.state, "accepted");
   assert.equal(finished.phase, "exit");
   assert.equal(finished.step, result.dispatches);
+  if (["fips", "fips-funded", "hybrid-fips"].includes(name)) {
+    assert.equal(program.length, 167, name);
+    assert.equal(stream.length, 7856, name + " reads only the standard signature");
+    assert.equal(result.dispatches, 392, name);
+    assert.equal(finished.banks[0].count, 0, name + " consumed all roots and digits");
+  }
   if (name === "feature-tour") {
     checkFeatureTour(fixture.assembly, {program, stream, context: fixture.context}, finished);
     const initial = runner.debug({program, stream, context: fixture.context}, 0);
@@ -218,6 +225,44 @@ const tagged = (tag, ...parts) => {
   return hash(Buffer.concat([prefix, prefix, ...parts]));
 };
 
+// Exercise the host field adapter on a real two-level control path. The
+// second output follows a multi-byte CompactSize length in the first.
+// Subtract its amount directly from the input, borrowing across bytes.
+{
+  const program = assemble(`FILL(0) u256 m0[129]; MAIN {
+    TXGET r0 VERSION; TXGET r1 LOCKTIME;
+    TXGET r2 INPUT_COUNT; TXGET r3 OUTPUT_COUNT;
+    TXGET r4 INPUT_INDEX; TXGET r5 HAS_ANNEX;
+    TXGET r6 INPUT_LEAFHASH b0; TXGET r7 INPUT_PREVOUT b0;
+    TXGET r8 INPUT_SEQUENCE b0; TXGET r9 INPUT_AMOUNT b0;
+    TXGET r10 INPUT_SCRIPT b0;
+    TXGET r11 OUTPUT_AMOUNT b1; TXGET r12 OUTPUT_SCRIPT b1;
+    SUB r13 r9 r11; VERIFY_EQUAL r13 u64le(99768);
+    LOADPATH m0 b0; TRIM m0 b0 b0;
+    PATH TAPBRANCH r13 r6 m0 b1;
+    COUNT r14 m0; PATH TAPBRANCH r14 r13 m0 r14;
+  }`);
+  const leaf = tagged("TapLeaf", Uint8Array.of(0xda, program.length), program);
+  const low = Buffer.alloc(32), high = Buffer.alloc(32, 255);
+  const inner = tagged("TapBranch", low, leaf);
+  const root = tagged("TapBranch", inner, high);
+  const context = {...delayed.context, version:2, lockTime:0x12345678, sequence:0xfffffffd, annexHex:"5001",
+    inputAmount:"100000", controlHex:"db" + low.toString("hex") + high.toString("hex"),
+    spentScriptHex:"5220" + root.toString("hex"),
+    outputHex:"0100000000000000fdfd00" + "51".repeat(253) + "e800000000000000026a00"};
+  const end = runner.debug({program, stream:hex(""), context}, "end");
+  assert.equal(end.state, "accepted");
+  assert.deepEqual(end.registers, [
+    "02000000", "78563412", "01000000", "02000000", "00000000", "01", leaf.toString("hex"),
+    context.outpointHex, "fdffffff", "a086010000000000", context.spentScriptHex,
+    "e800000000000000", "6a00", inner.toString("hex"), root.toString("hex"),
+  ]);
+  assert.equal(end.banks[0].count, 0);
+  const missing = runner.run({program, stream:hex(""), context:{...context, outputHex:"010000000000000000"}});
+  assert.equal(missing.ok, false);
+  assert.throws(() => runner.run({program, stream:hex(""), context:{...context, outputHex:""}}), /Missing serialized/);
+}
+
 // The former result-tape and flat control headers are no longer spendable
 // even when the output commits to the exact historical program.
 for (const [leaf, programHex, streamHex] of [[0xf6, "0100010db02ac0ff08000000000000010202", "02010000"],
@@ -272,7 +317,68 @@ const blockResult = runner.run({program: block, stream: hex("")});
 assert.ok(blockResult.ok && !blockResult.successMarker);
 assert.equal(blockResult.dispatches, 5);
 
+// The second digit selects a zero-round chain. It still consumes the second witness state.
+{
+  const program = assemble(`MAIN {
+    CONST r0 0x0001;
+    REPEAT(0..=1) { CHAIN push(m0) witness r0[i] 1 1:16 b1 i; }
+    JOIN r1 pop(m0):2;
+  }`);
+  const stream = Buffer.from(Array.from({length:32}, (_, i) => i));
+  const result = runner.debug({program, stream}, "end");
+  const first = hash(Buffer.concat([Buffer.from([1, 0, 0]), stream.subarray(0, 16)]));
+  assert.equal(result.state, "accepted");
+  assert.equal(result.registers[1], Buffer.concat([first.subarray(0, 16), stream.subarray(16)]).toString("hex"));
+  assert.equal(runner.run({program, stream:stream.subarray(0, 31)}).ok, false);
+}
+
+// Each popped value gets a length, including the empty element in the middle.
+{
+  const program = assemble(`MAIN {
+    CONST push(m0) 0xaa;
+    MOVE push(m0) z"";
+    CONST r0 0xbbcc;
+    JOIN r1 FRAMED m0[1] m0[0] r0;
+    SHA256STREAM FINALIZE r3 16 IV FRAMED m0[1] m0[0] r0;
+    SHA256STREAM UPDATE r2 IV FRAMED pop(m0):2;
+    SHA256STREAM FINALIZE r2 16 r2 FRAMED r0;
+  }`);
+  const result = runner.debug({program, stream:hex("")}, "end");
+  const fields = Buffer.from("0100000000000000aa00000000000000000200000000000000bbcc", "hex");
+  assert.equal(result.state, "accepted");
+  assert.equal(result.registers[1], fields.toString("hex"));
+  assert.equal(result.registers[2], hash(fields).subarray(0, 16).toString("hex"));
+  assert.equal(result.registers[3], result.registers[2]);
+}
+
+// A raw FINALIZE IV accepts a full vector even when it exceeds 1,024 bytes.
+{
+  const program = assemble(`BUDGET 500CU; MAIN {
+    JOIN r0 z256 z256 z8;
+    HASH r1 32${" r0".repeat(64)};
+  }`);
+  const result = runner.debug({program, stream:hex("")}, "end");
+  assert.equal(result.state, "accepted");
+  assert.equal(result.registers[1], hash(Buffer.alloc(520 * 64)).toString("hex"));
+}
+
 for (const name of stringNames) {
+  if (name === "SHA256IV" || name.endsWith("Midstate")) {
+    const data = Buffer.from(Array.from({length:65}, (_, i) => i));
+    const expected = name === "SHA256IV" ? hash(data) : tagged(name.slice(0, -"Midstate".length), data);
+    const program = assemble(`MAIN {
+      SPECSTR r1 ${name};
+      READ r2 62;
+      READ push(m0) 2;
+      READ r3 1;
+      SHA256STREAM UPDATE r1 r1 r2;
+      SHA256STREAM FINALIZE r1 32 r1 pop(m0):1 r3;
+    }`);
+    const result = runner.debug({program, stream:data}, "end");
+    assert.equal(result.state, "accepted", name);
+    assert.equal(result.registers[1], expected.toString("hex"), name);
+    continue;
+  }
   const expected = name === "SLH128sPurePrefix"
     ? Buffer.from("\x00\x1eBitcoin/P2MR/SLH-DSA-SHA2-128s").toString("hex")
     : createHash("sha256").update(name).digest("hex");
@@ -384,7 +490,7 @@ missingSignature.stream = missingSignature.stream.slice(0, 64);
 failedAt(missingSignature, "0040"); // The second READ of a 64-byte signature.
 const wrongSecondSignature = lightningInput(timeout);
 wrongSecondSignature.stream[127] ^= 1;
-failedAt(wrongSecondSignature, "5200");
+failedAt(wrongSecondSignature, "bf24020003");
 const earlyTimeout = lightningInput(timeout);
 earlyTimeout.context.lockTime--;
 failedAt(earlyTimeout, "56");
@@ -463,7 +569,7 @@ failedAt({...withdraw, context: {...withdraw.context, sequence: withdraw.context
 
 const wrongSignature = trigger.stream.slice();
 wrongSignature[wrongSignature.length - 1] ^= 1;
-failedAt({...trigger, stream: wrongSignature}, "520a");
+failedAt({...trigger, stream: wrongSignature}, "bf2408090e");
 const redirected = recover.context.outputHex.slice(0, -2) + "00";
 failedAt({...recover, context: {...recover.context, outputHex: redirected}}, "ce0d");
 // The digest still authenticates both prehashed openings.
@@ -524,7 +630,7 @@ for (const kind of [0x0d, 0x0e, 0x0f, 0x10]) {
 }
 // The explicit-domain schedule is defined even over a composite modulus.
 const ringDomain = "55010f0001000107";  // p=15, a=0, b=1, G=(0,1), n=7
-const ringCheck = "00020120b2241000015202";
+const ringCheck = "00020120bf24100001";
 assert.ok(local(ringDomain + ringCheck, "0001" + "00".repeat(32)).ok);
 assert.equal(local(ringDomain + ringCheck, "0002" + "00".repeat(32)).ok, false);
 for (const descriptor of [
@@ -534,6 +640,9 @@ for (const descriptor of [
   "010f0001000101",             // Order is too small.
 ]) assert.equal(local("55" + descriptor).ok, false, descriptor);
 const zeroMessage = "00".repeat(32);
+const requireInvalid = "00020120be24100001";
+assert.ok(local(ringDomain + requireInvalid, "0002" + zeroMessage).ok);
+assert.equal(local(ringDomain + requireInvalid, "0001" + zeroMessage).ok, false);
 for (const signature of ["0f01", "0007"])
   assert.equal(local(ringDomain + ringCheck, signature + zeroMessage).ok, false);
 assert.equal(local("5501110202000613" + ringCheck, "0001" + zeroMessage).ok, false,

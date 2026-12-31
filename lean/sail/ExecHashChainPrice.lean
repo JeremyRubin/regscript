@@ -83,17 +83,17 @@ private theorem chainPrice.keep (op : Alu) (w : Registers) (left : Nat) :
 
 theorem ChainFeeCode.compute {work : CSource.Charge.Work}
     (code : ChainFeeCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+178) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+273) w m)
     (args : ChainShape domain v w pc m n first stop width size (pre+width+size))
     (data : PolicyOp.VerifyMachine domain v m work)
     (number : w 12 = n) (count : n ≤ 62) (room : pre+width+size ≤ 1024) (last : stop ≤ 255) :
     ∃ u, ChainArgs domain v u pc m n first stop width size (pre+width+size) ∧
       u 11 = Compute.chain pre n width size (stop-first) ∧ u 10 = work.remaining.toNat ∧
-      Link.AtPC text domain s (fuel+20) (start+198) u m := by
+      Link.AtPC text domain s (fuel+20) (start+293) u m := by
   let b := chainBlocks rv w
   let t := chainPrice rv b work.remaining.toNat
   have next := hit.then_tail image (by decide) (code.blocks rv w)
-  have priced : Link.AtPC text domain s (fuel+20) (start+198) t m := by
+  have priced : Link.AtPC text domain s (fuel+20) (start+293) t m := by
     have := data.room
     apply next.then_segment (k := 10) image (by decide)
     rw [code.price, show chainBlocks rv w 9 = v 10 from args.machine,

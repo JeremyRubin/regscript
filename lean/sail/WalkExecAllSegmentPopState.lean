@@ -45,20 +45,26 @@ theorem WriteState.segmentPop
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (head : st.banks = bank::banks) (bound : k ≤ bank.values.length)
     (scratch : e.v 2-writerDepth ≤ v 12 ∧ v 12+1024 ≤ e.v 2)
+    (baseLo : e.v 2-writerDepth ≤ SegmentOp.bottom v) (above : v 2 ≤ v 12)
     (small : n+k ≤ 64)
     (writes : SegmentOp.PluralWrites v (poolBase e.v) n k a m)
     (count : readLE a 4 (poolBase e.v+12) = bank.values.length-k) :
     WriteState e lengths storage scope pos rest
       {st with banks := {bank with values := bank.values.take (bank.values.length-k)}::banks}
       a work calls cursor := by
-  let z : RAM := fun i => if i < v 12+16*n ∨ v 12+16*(n+k) ≤ i then m i else a i
+  have := handler.space.room
+  unfold SegmentOp.bottom at baseLo
+  let z : RAM := fun i =>
+    if (i < v 12+16*n ∨ v 12+16*(n+k) ≤ i) ∧
+        (i < SegmentOp.bottom v ∨ v 2 ≤ i) then m i else a i
   have entry := handler.ctrl.entry
   have staged := ready.scratch (z := z) entry handler.space handler.arena handler.origin
-    (fun i away => if_pos (by omega))
+    (fun i away => if_pos (by unfold SegmentOp.bottom; omega))
   have same (i : Nat) (away : i < poolBase e.v+12 ∨ poolBase e.v+16 ≤ i) : a i = z i := by
     unfold z
     split
-    · exact writes i (by assumption) away
+    · rename_i kept
+      exact writes i kept.1 away kept.2
     rfl
   have cells := staged.cells.popped entry handler.space handler.arena head bound same count
   have changed := countWrites handler same

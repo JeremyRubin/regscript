@@ -18,7 +18,7 @@ structure Headers (text bytes : List Nat) (addr start : Nat) : Prop where
   push : Entry (loadLinked text 0) start
   cost : Debit (loadLinked text 0) start
   dispatch : Dispatch (loadLinked text 0) start
-  pop : Link.Epilogue (loadLinked text 0) (start+440) 112 slots
+  pop : Link.Epilogue (loadLinked text 0) (start+160) 96 slots
   table : ∀ {domain : Nat → Prop} {m : RAM}, Link.Rodata domain addr bytes m →
     Table domain start m
 
@@ -27,7 +27,7 @@ variable {domain : Nat → Prop} {v w t : Registers} {pc p len start d fuel addr
   {b : UInt8} {bs : List UInt8}
 
 theorem Frame.keep (frame : Frame domain v pc w m) (regs : Restores w t)
-    (same : ∀ i, w 2+72 ≤ i → i < w 2+112 → a i = m i) :
+    (same : ∀ i, w 2+56 ≤ i → i < w 2+96 → a i = m i) :
     Frame domain v pc t a := by
   have sp := regs 2 (by decide) rfl
   refine ⟨by rw [sp, frame.top], frame.room, frame.link, ?_, by rw [sp]; exact frame.mapped, ?_⟩
@@ -41,8 +41,8 @@ theorem Frame.keep (frame : Frame domain v pc w m) (regs : Restores w t)
   exact fun i lo hi => same i (by omega) (by omega)
 
 structure Protected (v : Registers) : Prop where
-  stack : 0x191c0 ≤ v 2-288 ∨ v 2 ≤ 0x19188
-  cursor : 0x191c0 ≤ v 12+16 ∨ v 12+24 ≤ 0x19188
+  stack : 0x1b528 ≤ v 2-4000 ∨ v 2 ≤ 0x1b4f0
+  cursor : 0x1b528 ≤ v 12+16 ∨ v 12+24 ≤ 0x1b4f0
 
 theorem Caller.table (h : Caller domain v pc p len) (data : Table domain start m)
     (safe : Protected v) : Table domain start (consumed v len b bs m) := by
@@ -54,7 +54,7 @@ theorem Caller.table (h : Caller domain v pc p len) (data : Table domain start m
 /-- Only a successful execution debit writes to the three meter words. -/
 structure SeparateMeter (v : Registers) : Prop where
   stack : v 10+28 ≤ v 2-40 ∨ v 2 ≤ v 10+16
-  table : v 10+28 ≤ 0x19188 ∨ 0x191c0 ≤ v 10+16
+  table : v 10+28 ≤ 0x1b4f0 ∨ 0x1b528 ≤ v 10+16
 
 theorem Table.update (data : Table domain start m) (sep : SeparateMeter v) :
     Table domain start (Batch.update v m work calls) := by
@@ -73,13 +73,13 @@ theorem paid_kept (w : Registers) (work : Work) (calls : UInt32) :
 
 theorem prepared_kept (w : Registers) (b : UInt8) : FrameKept w (prepared w b) := by
   intro i _ quiet scratch
-  have ne : i ≠ 7 ∧ i ≠ 10 ∧ i ≠ 13 ∧ i ≠ 15 ∧ i ≠ 28 := by simp [volatile] at quiet; omega
+  have ne : i ≠ 10 ∧ i ≠ 11 ∧ i ≠ 13 ∧ i ≠ 15 := by simp [volatile] at quiet; omega
   unfold prepared
   split
   · exact if_neg ne.2.2.1
   split
-  · simp only [tested, put, ne, ↓reduceIte]
-  simp only [tested, bucket, put, scratch, ne, ↓reduceIte]
+  · simp only [tested, splitFamily, put, scratch, ne, ↓reduceIte]
+  split <;> simp only [tested, splitFamily, bucket, put, scratch, ne, ↓reduceIte]
 
 def DebitRegisters (w t : Registers) :=
   ∀ i, i ≠ 7 → i ≠ 13 → i ≠ 15 → t i = w i
@@ -105,19 +105,21 @@ theorem prepared_paid (regs : DebitRegisters w t) (hdr : w 14 = b.toNat) :
     simp only [put, written, ↓reduceIte, regs i ne written other]
   have step : ∀ j, j ≠ 7 → tested rv t j = tested rv w j := by
     intro j diff
-    have machine := regs 10 (by decide) (by decide) (by decide)
-    by_cases dst : j = 13 ∨ j = 15 ∨ j = 10
-    · rcases dst with rfl | rfl | rfl <;> simp [tested, put, machine]
+    have m := regs 11 (by decide) (by decide) (by decide)
+    have b := regs 14 (by decide) (by decide) (by decide)
+    by_cases dst : j = 13 ∨ j = 15
+    · rcases dst with rfl | rfl <;> simp [tested, splitFamily, put, b]
     simp only [not_or] at dst
-    simp only [tested, put, dst, ↓reduceIte, regs j diff dst.1 dst.2.1]
+    simp only [tested, splitFamily, put, b, m, regs j diff dst.1 dst.2]
   split
   · exact step i ne
-  have eq := step 14 (by decide)
-  simp only [bucket, put, ne, ↓reduceIte, eq, step i ne]
+  have top := step 15 (by decide)
+  have ptr := step 10 (by decide)
+  split <;> simp only [bucket, put, top, ptr, step i ne]
 
 def Routed (text : List Nat) (domain : Nat → Prop) (s : Cpu) (start pc : Nat)
     (v w : Registers) (m : RAM) (b : UInt8) (bs : List UInt8) :=
-  if handler b = 440 then
+  if handler b = 160 then
     (∀ dir current loops, ReleaseControl.frame dir current loops b bs = some (.ordinary .success)) ∧
       ∃ cost t, Preserved v t ∧ t 10 = 2 ∧ Link.AtPC text domain s cost pc t m
   else

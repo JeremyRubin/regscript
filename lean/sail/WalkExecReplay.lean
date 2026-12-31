@@ -1,3 +1,4 @@
+import RegScript.Extensions.Instructions
 import WalkExecArgPaths
 import RegScript.ReleaseReplayCorrect
 
@@ -113,7 +114,7 @@ private theorem frameReject (dispatch : UnitDispatch e) (kind : IsCall b)
     (read : readArgs dir.cursorBanks.length arity.toNat bs = some (args,rest))
     (failed : invokeRecord (ReleaseControl.callEffects e call [] 0) dir.cursorBanks b id args st = none)
     (f : ReleaseControl.Frame)
-    (parsed : ReleaseControl.frame dir none 0 b (id::bs) = some f) :
+    (parsed : Extensions.reader dir none 0 b (id::bs) = some f) :
     f = .ordinary .success ∨
       ∃ a rest, f = .special a rest ∧ ReleaseControl.runAtom e call [] 0 0 st a = none := by
   rcases kind with rfl | rfl | rfl
@@ -122,7 +123,7 @@ private theorem frameReject (dispatch : UnitDispatch e) (kind : IsCall b)
   · exact .inr (directReject (restore := true) inputs read failed f parsed)
 
 theorem firstRejected {main : List ReleaseControl.Instr}
-    (scan : ReleaseControl.scan dir none dir.main = .code main)
+    (scan : ReleaseControl.scan dir none dir.main Extensions.reader = .code main)
     (head : dir.main = b::id::bs) (kind : IsCall b)
     (inputs : (ReleaseControl.arities dir)[id.toNat]? = some arity)
     (read : readArgs dir.cursorBanks.length arity.toNat bs = some (args,rest))
@@ -133,7 +134,7 @@ theorem firstRejected {main : List ReleaseControl.Instr}
   rw [ReleaseReplay.range_eq dir none e call dir.main.length 0 ⟨0,0⟩ dir.main [] main scan]
   simp only [ReleaseControl.execList, List.reverse_nil, Option.bind_some, head, List.length_cons,
     ReleaseReplay.range, bind]
-  cases parsed : ReleaseControl.frame dir none 0 b (id::bs) with
+  cases parsed : Extensions.reader dir none 0 b (id::bs) with
   | none => rfl
   | some f =>
     have step := dispatch st
@@ -153,7 +154,7 @@ theorem firstRejected {main : List ReleaseControl.Instr}
 theorem preflightDecision.rejectRecord
     (live : preflightDecision program work = .inr dir)
     (parsed : ReleaseDirectory.parse program = some (dir,cost))
-    (ready : ReleaseControl.definitionsUsing ReleaseControl.frame dir = some (.ready defs))
+    (ready : ReleaseControl.definitionsUsing Extensions.reader dir = some (.ready defs))
     (head : dir.main = b::id::bs) (kind : IsCall b) (funded : cost < work.remaining.toNat)
     (inputs : (ReleaseControl.arities dir)[id.toNat]? = some arity)
     (read : readArgs dir.cursorBanks.length arity.toNat bs = some (args,rest))
@@ -164,7 +165,7 @@ theorem preflightDecision.rejectRecord
       invokeRecord (ReleaseControl.callEffects ops (ReleaseControl.invoke ops defs) [] 0)
         dir.cursorBanks b id args (dispatchState (mainState dir stream (work.remaining.toNat-cost))) =
           none) :
-    ReleaseInterpreter.runWithEffects services ReleaseControl.frame host program stream
+    ReleaseInterpreter.runWithEffects services Extensions.reader host program stream
       work.remaining.toNat = none := by
   obtain ⟨_, _, main, _, _, _, scan⟩ := preflightDecision.complete live
   have positive : (mainState dir stream (work.remaining.toNat-cost)).remaining ≠ 0 :=

@@ -8,7 +8,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem slice_source_code : SliceOp.SourceCode code 3623 3281 := by
+theorem slice_source_code : SliceOp.SourceCode code 3941 3383 := by
   exact ⟨fun _ _ => rfl, by decide +kernel, by decide⟩
 
 run_cmd auditExecution (allowPlatform := true)

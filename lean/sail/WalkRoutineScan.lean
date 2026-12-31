@@ -39,14 +39,14 @@ theorem RoutineCode.preflight (code : RoutineCode (loadLinked text 0) site start
     (hit : Link.AtPC text domain s fuel (site-8) r m)
     (args : RoutineArgs domain v r slot) (input : RoutineInput domain v m slot p addr bytes wire d dir position)
     (pointer : r 10 = p) (len : r 11 = wire.length) :
-    RoutineResult text domain s v r m slot site (ReleaseControl.scan dir (some position) wire) := by
+    RoutineResult text domain s v r m slot site (ReleaseControl.scan dir (some position) wire Extensions.reader) := by
   have first := code.enter scanner.headers.image args hit pointer len
   have out := code.run scanner args input first (Restores.refl _)
-    (args.initialState input pointer) _ ((grammar dir (some position)).classify_part wire)
-  rw [root_part] at out
+    (args.initialState input pointer) _ ((grammar Extensions.reader dir (some position)).classify_part wire)
+  rw [root_part Extensions.reader] at out
   obtain ⟨cost, t, z, done, saved, same, summary⟩ := out
   refine ⟨cost, t, z, done, saved, same, ?_⟩
-  cases parsed : ReleaseControl.scan dir (some position) wire with
+  cases parsed : ReleaseControl.scan dir (some position) wire Extensions.reader with
   | invalid | success => rw [parsed] at summary; exact summary
   | code body =>
     rw [parsed] at summary

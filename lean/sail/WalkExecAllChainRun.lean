@@ -1,3 +1,4 @@
+import WalkExecAllServiceInitial
 import WalkExecAllChainExternal
 import WalkExecAllChainZero
 import ExecHashRoundsRun
@@ -28,8 +29,7 @@ structure ChainCode (code : List Insn) (start helper writer : Nat) : Prop where
   layout : HashOp.Layout code start
   dispatch : ChainDispatch code start helper
   result : ChainReturnCode code start
-  vector : VectorCallCode code start writer
-  store : HashOp.WriteCode code start
+  store : HashOp.WriteCode code start writer
   frame : Rounds.Layout code helper
   loop : Rounds.LoopCode code helper
 
@@ -41,7 +41,7 @@ theorem BaseHandler.chainRun
     (low : 1 ≤ width) (high : width ≤ 8) (minSize : 1 ≤ size) (maxSize : size ≤ 32)
     (endBound : stop ≤ 255)
     {out : Option (Bytes × Nat × List Bytes × State)}
-    (paid : ChainPaid e s lengths storage k pos rest b prior calls cursor start stop width size out) :
+    (paid : ChainPaid e s lengths storage k pos rest b calls start stop width size out) :
     ServiceRun svc (e.model (invariant e (Cells e lengths storage)) effects defs) s
       (out.bind (chainOutput svc.context b stop width size))
       (e.live (invariant e (Cells e lengths storage)) k pos rest) := by
@@ -49,15 +49,15 @@ theorem BaseHandler.chainRun
   | none => exact Link.ThroughServices.done paid
   | some value =>
     obtain ⟨seed, idx, parts, st⟩ := value
-    obtain ⟨v,w,m,work,fuel,p,caller,abi,ready,descriptors,span,valid,args,zero,hit⟩ := paid
+    obtain ⟨v,w,m,work,fuel,p,cursor,caller,abi,ready,descriptors,span,valid,args,zero,hit⟩ := paid
     obtain ⟨count,limit,len,order⟩ := valid
     rw [Option.bind_some]
     by_cases empty : idx = stop
     · rw [if_pos empty] at hit
       simp only [chainOutput, empty, Nat.sub_self, VM.chainRounds, Option.bind_some,
         Nat.zero_mul, Nat.add_zero]
-      exact handler.chainZero code.layout code.vector code.store write caller ready args hit
-        (zero empty) len maxSize span.origin span.borrow
+      exact handler.chainZero code.layout code.store write caller ready args hit
+        (zero empty) len maxSize span.writer span.borrow
     rw [if_neg empty] at hit
     have active : idx < stop := by omega
     have image := handler.move.image
@@ -67,7 +67,7 @@ theorem BaseHandler.chainRun
       rw [abi.machine]
       exact read_same _ _ fun i lo hi => ready.metadata.pointer i (.inl ⟨lo, hi⟩)
     obtain ⟨_,frame,ptr,entry,next⟩ := code.dispatch.choose image hit args
-      machine.mapped machine.room field table.mapped table.room table.chain
+      machine.mapped machine.room field table.cryptoSlots table.cryptoRoom table.chain
     cases installed : svc.chainPC with
     | none =>
       have null : svc.chainTarget = 0 := by simp [Link.Services.chainTarget, installed]
@@ -81,7 +81,7 @@ theorem BaseHandler.chainRun
       refine run.bind ?_
       rintro back ⟨a,stable,⟨n,u,held,status,step⟩,result⟩
       rw [dest] at result
-      exact handler.chainDone code.layout code.result code.vector code.store write caller
+      exact handler.chainDone code.layout code.result code.store write caller
         abi ready req (.refl _ _) (.inr ⟨rfl,n,step⟩) (fun i _ => held i)
         (chainStable req count stable) status result limit endBound maxSize len
     | some target =>
@@ -89,13 +89,13 @@ theorem BaseHandler.chainRun
         simp [Link.Services.chainTarget, installed]
       rw [addr, if_neg (show address target ≠ 0 by unfold address RV64.origin; omega)] at next
       obtain ⟨t,req,user,out,call⟩ := code.dispatch.accelerated image next frame active
-        endBound maxSize span.ptr table.user (table.chain.trans addr) table.mapped table.room
+        endBound maxSize span.ptr table.user (table.chain.trans addr) table.cryptoSlots table.cryptoRoom
         ptr (entry.trans addr)
       have contract := span.chainCall abi descriptors installed count limit len minSize maxSize
         low high endBound active req user out
       refine Link.ThroughServices.call call contract ?_
       intro back u a live ram held status change
-      refine handler.chainDone code.layout code.result code.vector code.store write caller
+      refine handler.chainDone code.layout code.result code.store write caller
         abi ready req (.external _ _) (.inl ⟨rfl,live,ram⟩) held (.output change maxSize)
         status ?_ limit endBound maxSize len
       intro xs ok

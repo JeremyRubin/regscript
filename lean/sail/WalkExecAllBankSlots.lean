@@ -15,7 +15,7 @@ open ReleaseBatch ReleaseControl Verifier CSource.Charge
 
 variable {e : Main} {m a z : RAM} {lengths storage slots id first next i j p : Nat}
   {b c : ReleaseDirectory.Bank} {bank : ReleaseMachine.Bank} {banks : List ReleaseMachine.Bank}
-  {change : Option (Nat × Bytes)} {values : List Bytes} {st : State} {xs : Bytes}
+  {change : BankChanges} {values : List Bytes} {st : State} {xs : Bytes}
   {site : BatchId.Site} {sites : BaseSites} {policy take reader writer cell : Nat}
 
 theorem BankMemory.fits
@@ -88,7 +88,7 @@ theorem BankMemory.moveBanks
       (item : src.values[j]? = some ys)
       (current : PushOp.Bank e.domain m (poolBase e.v+24 * idx) lengths storage src c start)
       (desc : (residentBanks e.dir.banks)[idx]? = some c)
-      (apart : ∀ i xs, change = some (i, xs) → i < b.capacity →
+      (apart : ∀ i xs, change i xs → i < b.capacity →
         ∀ k, PushOp.SlotByte c lengths storage (Deque.index start j c.capacity) k →
           ¬ PushOp.SlotByte b lengths storage i k) :
       let slot := Deque.index start j c.capacity

@@ -62,7 +62,8 @@ def is_ring_walk(body, tail):
 
     if lines(body) != [
         "SLICE r7 bits[i] r3 0 1 8", "CHAIN r11 r11 b0 4 1:16 b3 r0 i r8",
-        "READ r12 16", "SLICE r14 bytes[i] r13 1 1 1", "SLICE r6 bytes[i] r2 0 2 8", "IF r7",
+        "READ r12 16", "SLICE r14 bytes[i] r13 1 1 1", "SLICE r6 bytes[i] r2 0 2 8",
+        "BYTEREV r6 r6", "IF r7",
     ]:
         return False
     right, left = body[-1][2:]
@@ -72,7 +73,7 @@ def is_ring_walk(body, tail):
             and lines(left) == ["ADD r9 r5 r6", "LT r7 r9 r1", "IF r7", "PACK r9 r9 scriptnum",
                                 "CHAIN r12 r12 r14 4 1:16 b3 r0 i r9", "HASH r11 16 b4 r0 i r8 r11 r12"]
             and not left[2][2] and lines(left[2][3]) == ["SUB r9 r9 r1"]
-            and lines(tail[:4]) == ["VERIFY_EQUAL r5 r4", "JOIN r0 b5 r0",
+            and lines(tail[:5]) == ["BYTEREV r5 r5", "VERIFY_EQUAL r5 r4", "JOIN r0 b5 r0",
                                     "PATH r11 r0 r4 node:14 2:16 r11", "POP r1 m1"])
 
 

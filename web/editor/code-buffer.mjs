@@ -2,7 +2,7 @@
 // Paint just its visible lines so the full signature verifiers stay editable.
 // Highlight and complete partially typed literals without treating the
 // punctuation inside an ASCII string as part of the assembly grammar.
-const typed = /\b(?:[aA][sS][cC][iI][iI]\([ \t]*"(?:[^"\\\r\n]|\\[^\r\n])*"?|[uU]64[bB][eE]\([ \t]*(?:0[xX][\da-fA-F]*|\d*))[ \t]*\)?/.source;
+const typed = /\b(?:[aA][sS][cC][iI][iI]\([ \t]*"(?:[^"\\\r\n]|\\[^\r\n])*"?|[uU]64[lLbB][eE]\([ \t]*(?:0[xX][\da-fA-F]*|\d*))[ \t]*\)?/.source;
 const literalOrComment = new RegExp("#[^\\r\\n]*|" + typed, "g");
 
 export function maskTypedLiterals(text) {

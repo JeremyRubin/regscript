@@ -69,7 +69,7 @@ for (const id of ["p2-forward", "p2-uncertain", "p2-split", "p2-matches"]) {
             assert.equal(trial.method, "min6");
             assert.deepEqual(dependencies(info.vm, info.matches, 64).matches, [63]);
             assert.deepEqual(dependencies(trial.info.vm, trial.info.matches, 64).matches, []);
-            assert.deepEqual(dependencies(trial.info.vm, trial.info.matches, 64).both, [61, 62]);
+            assert.deepEqual(dependencies(trial.info.vm, trial.info.matches, 64).both, [62]);
             assert.ok(trial.item.length < info.size * 1.01);
             const body = Buffer.from(scheduling.min6BodyHex, "hex");
             assert.deepEqual(trial.item, Uint8Array.of(4, ...body));

@@ -489,7 +489,14 @@ inclusion alone cannot establish authorization.
 
 This proposal restricts an unassigned P2MR leaf version. Activation
 requires P2MR with depth-zero validation and a leaf version assignment.
-Until activation, wallets MUST NOT rely on delegation to secure funds.
+Delegation can activate after BIP 360. Until activation, wallets
+MUST NOT rely on delegation to secure funds.
+
+A wallet opts in when it funds the delegating output by committing
+to a tree containing a delegation leaf. The source output can predate
+activation. An ordinary P2MR spend of that output can authorize a later
+input if it [exports the requested hash](#export-scope).
+
 Transaction serialization, weight accounting and spending rules for
 other output types remain unchanged.
 

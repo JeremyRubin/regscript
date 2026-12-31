@@ -92,7 +92,7 @@ private theorem params (d : Domain) :
   | explicit w fields => simp [curveArg, verify_eq, SchnorrSpec.price, SchnorrSpec.estimates, schnorrParams, units, Nat.pow_two, Nat.mul_assoc]
 
 /-- The imported handler checks operand sizes and computes the price before
-passing its deferred provider call to the debit-and-write continuation. -/
+passing its deferred provider call to the charge and verdict continuation. -/
 def schnorrInputs (p : Provider) (arg : CurveArg) (pk sig msg : Bytes)
     (finish : Nat → (Unit → Option Bool) → Option α) : Option α := do
   let v := verify
@@ -126,9 +126,9 @@ theorem schnorrInputs_map (p : Provider) (arg : CurveArg) (pk sig msg : Bytes)
   by_cases ok : (pk.length == arg.width && sig.length == verify.signatureFactor * arg.width &&
     msg.length == verify.messageWidth) = true <;> simp [guard, ok, eq, failure]
 
-/-- The C Schnorr handler at its operand, debit and destination helper
-boundaries. Their effects are supplied by the logical VM operations. A
-missing callback or operational error gives none, before the result write. -/
+/-- Historical flat-leaf model. This client of the shared input and
+price rules writes a Script boolean. The current release checks its
+expectation in ReleaseMachine.finishSignature. -/
 def schnorr (p : Provider) (arg : CurveArg) (f : ExecFrame) (dst : Nat) (a b c : UInt8) (st : Machine) : Option Machine := do
   let pk ← st.source f.ordinals.head? a
   let sig ← st.source f.ordinals.head? b

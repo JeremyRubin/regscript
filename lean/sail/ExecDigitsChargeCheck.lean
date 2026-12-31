@@ -22,7 +22,7 @@ variable {f : Fields}
 
 theorem reject (byteCode : ByteCode (loadLinked text 0) start byte)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+334) w m) (frame : Frame domain v w pc m) :
+    (hit : Link.AtPC text domain s fuel (start+365) w m) (frame : Frame domain v w pc m) :
     PolicyOp.Answer text domain s v pc m false := by
   have zero := hit.then_tail image (by decide) (byteCode.zero rv w)
   obtain ⟨t, kept, bit, done⟩ := (frame.put 10 _ (by decide)).finish layout image zero
@@ -52,7 +52,7 @@ private theorem enough (x : UInt32) {n : Nat} (small : n ≤ 64) :
 
 theorem check (code : DigitsCharge (loadLinked text 0) start)
     (byteCode : ByteCode (loadLinked text 0) start byte) (layout : Layout (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+247) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+278) w m)
     (active : ByteCaller domain v w pc m)
     (width : w 11 = f.width.toNat) (count : w 13 = f.count) (cap : f.count ≤ 64)
     (offset : w 10 = off.toNat) (size : w 14 = len)
@@ -61,14 +61,14 @@ theorem check (code : DigitsCharge (loadLinked text 0) start)
       PolicyOp.Answer text domain s v pc m false
     else ∃ t, ByteCaller domain v t pc m ∧ t 10 = off.toNat ∧ t 11 = f.width.toNat ∧
       t 12 = rv.signed 32 work.remaining.toNat ∧ t 13 = f.count ∧
-      Link.AtPC text domain s (fuel+4+2) (start+253) t m := by
+      Link.AtPC text domain s (fuel+4+2) (start+284) t m := by
   let r := span rv w
   have held : Frame domain v r pc m := by
     unfold r span
     iterate 3 refine Frame.put ?_ _ _ (by decide)
     exact active.toFrame
   have step : Link.AtPC text domain s (fuel+4)
-      (if 8*len < off.toNat+f.width.toNat*f.count then start+334 else start+251) r m := by
+      (if 8*len < off.toNat+f.width.toNat*f.count then start+365 else start+282) r m := by
     apply hit.then_segment image (by decide)
     rw [code.range]
     obtain ⟨first, last⟩ := spanRegs rv w
@@ -83,7 +83,7 @@ theorem check (code : DigitsCharge (loadLinked text 0) start)
   let t := put r 12 (rv.signed 32 work.remaining.toNat)
   have frame : Frame domain v t pc m := held.put 12 _ (by decide)
   have pay : Link.AtPC text domain s (fuel+4+2)
-      (if work.remaining.toNat < f.count then start+334 else start+253) t m := by
+      (if work.remaining.toNat < f.count then start+365 else start+284) t m := by
     have := data.room
     apply step.then_segment image (by decide)
     rw [code.budget, show r 8 = v 10 from active.machine,

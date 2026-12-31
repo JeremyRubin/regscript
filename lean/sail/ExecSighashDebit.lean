@@ -20,7 +20,7 @@ variable {domain : Nat → Prop} {s : Cpu} {v w u : Registers} {m a : RAM}
 
 theorem abort (bytes : ByteCode (loadLinked text 0) start byte)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+334) w m) (active : ByteCaller domain v w pc m) :
+    (hit : Link.AtPC text domain s fuel (start+365) w m) (active : ByteCaller domain v w pc m) :
     PolicyOp.Answer text domain s v pc m false :=
   (active.temp 10 _ (by decide)).failed layout image
     (hit.then_tail image (by decide) (bytes.zero rv w)) rfl
@@ -52,10 +52,10 @@ private theorem selectRegister (src : UInt8) :
   omega
 
 private theorem FlagCode.funds (code : FlagCode (loadLinked text 0) start source)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+100) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+131) w m)
     (active : ByteCaller domain v w pc m) (data : PolicyOp.VerifyMachine domain v m work) :
     Link.AtPC text domain s (fuel+3)
-      (if 25 ≤ work.remaining.toNat then start+103 else start+334)
+      (if 25 ≤ work.remaining.toNat then start+134 else start+365)
       (balanceRegs rv w work.remaining.toNat) m := by
   have := data.room
   apply hit.then_segment image (by decide)
@@ -75,17 +75,17 @@ private theorem FlagCode.funds (code : FlagCode (loadLinked text 0) start source
   split <;> split <;> first | omega | exact Link.Reaches.tail _ _ _ _
 
 private theorem FlagCode.charge (code : FlagCode (loadLinked text 0) start source)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+103) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+134) w m)
     (active : ByteCaller domain v w pc m) (data : PolicyOp.VerifyMachine domain v m work)
     (enough : 25 ≤ work.remaining.toNat) (left : w 10 = rv.signed 32 work.remaining.toNat)
-    (slot : readLE m 1 (base v+16) = operand.toNat)
-    (mapped : Mapped domain 1 (base v+16)) :
+    (slot : readLE m 1 (base v+8) = operand.toNat)
+    (mapped : Mapped domain 1 (base v+8)) :
     let a := receipt v m (bodyCost work 25)
     let src := operand &&& 0xbf
     ∃ u, ByteCaller domain v u pc a ∧ u 14 = src.toNat ∧
       ((16 ≤ src.toNat ∧ src.toNat < 31) → u 11 = src.toNat-16) ∧
       Link.AtPC text domain s (fuel+11)
-        (if 16 ≤ src.toNat ∧ src.toNat < 31 then start+114 else start+124) u a := by
+        (if 16 ≤ src.toNat ∧ src.toNat < 31 then start+145 else start+155) u a := by
   have := data.room
   have := data.above
   have := active.stack.top
@@ -113,7 +113,7 @@ private theorem FlagCode.charge (code : FlagCode (loadLinked text 0) start sourc
   rw [code.debit,active.machine,active.sp,
     show rv.plus (v 10) 16 = v 10+16 from Nat.mod_eq_of_lt (by omega),
     show rv.plus (v 10) 20 = v 10+20 from Nat.mod_eq_of_lt (by omega),
-    show rv.plus (base v) 16 = base v+16 from Nat.mod_eq_of_lt (by omega)]
+    show rv.plus (base v) 8 = base v+8 from Nat.mod_eq_of_lt (by omega)]
   refine Link.Reaches.load (fun i lo hi => data.mapped i (by omega) (by omega)) data.spent
     (.load mapped slot ?_)
   dsimp only
@@ -126,18 +126,18 @@ private theorem FlagCode.charge (code : FlagCode (loadLinked text 0) start sourc
 theorem FlagCode.pay (code : FlagCode (loadLinked text 0) start source)
     (bytes : ByteCode (loadLinked text 0) start byte)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+100) w m)
+    (hit : Link.AtPC text domain s fuel (start+131) w m)
     (active : ByteCaller domain v w pc m)
     (data : PolicyOp.VerifyMachine domain v m work)
-    (slot : readLE m 1 (base v+16) = operand.toNat)
-    (mapped : Mapped domain 1 (base v+16)) :
+    (slot : readLE m 1 (base v+8) = operand.toNat)
+    (mapped : Mapped domain 1 (base v+8)) :
     if 25 ≤ work.remaining.toNat then
       let a := receipt v m (bodyCost work 25)
       let src := operand &&& 0xbf
       ∃ u n, ByteCaller domain v u pc a ∧ u 14 = src.toNat ∧
         ((16 ≤ src.toNat ∧ src.toNat < 31) → u 11 = src.toNat-16) ∧
         Link.AtPC text domain s n
-          (if 16 ≤ src.toNat ∧ src.toNat < 31 then start+114 else start+124) u a
+          (if 16 ≤ src.toNat ∧ src.toNat < 31 then start+145 else start+155) u a
     else PolicyOp.Answer text domain s v pc m false := by
   have funds := code.funds image hit active data
   have live : ByteCaller domain v (balanceRegs rv w work.remaining.toNat) pc m :=

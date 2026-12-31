@@ -1,5 +1,6 @@
 import ExecPolicyLoad32Write
 import VerifierExecPolicy
+import RegScript.RV.Verifier.Indexed
 
 /-! Check the upper word slot and common writer transfer. -/
 namespace RegScript.RV64.SailProof
@@ -13,9 +14,9 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem policy_load32_writer : PolicyOp.Load32.Writer code 4778 := by
+theorem policy_load32_writer : PolicyOp.Load32.Writer code 5333 := by
   intro w
-  rfl
+  simp only [Indexed.replay_eq] <;> rfl
 
 end
 

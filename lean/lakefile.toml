@@ -8,6 +8,22 @@ name = "verifierC"
 path = "../interpreter/verify.c"
 
 [[input_file]]
+name = "pagesC"
+path = "../interpreter/pages.c"
+
+[[input_file]]
+name = "scanHeader"
+path = "../interpreter/scan.h"
+
+[[input_file]]
+name = "packedHeader"
+path = "../interpreter/packed.h"
+
+[[input_file]]
+name = "hostC"
+path = "../interpreter/host.c"
+
+[[input_file]]
 name = "vmMemoryC"
 path = "../interpreter/memory.c"
 
@@ -82,11 +98,30 @@ path = "../interpreter/widerepeat.h"
 [[lean_lib]]
 name = "RegScript"
 
+[[input_file]]
+name = "sha256Header"
+path = "../interpreter/sha256.h"
+
+[[input_file]]
+name = "extensionC"
+path = "../interpreter/extensions.c"
+
+[[lean_lib]]
+name = "RegScriptExtensionSource"
+roots = ["RegScript.Extensions.Source", "RegScript.Extensions.BankSource"]
+needs = ["verifierC", "scanHeader", "packedHeader", "vmInternalHeader", "vmPublicHeader",
+  "policyHeader", "policyC", "sha256Header", "extensionC", "hashC"]
+
+[[lean_lib]]
+name = "RegScriptHostStatus"
+roots = ["RegScript.CSource.HostStatus"]
+needs = ["hostC", "vmInternalHeader", "vmPublicHeader"]
+
 [[lean_lib]]
 name = "RegScriptReleaseSource"
 roots = ["RegScript.Admission", "RegScript.Header", "RegScript.PooledEntry",
   "RegScript.CSourceCompute", "RegScript.Deque", "RegScript.RoutineDepth"]
-needs = ["verifierC", "vmMemoryC", "hashC", "vmInternalHeader", "vmPublicHeader", "policyHeader"]
+needs = ["verifierC", "pagesC", "scanHeader", "packedHeader", "vmMemoryC", "hashC", "vmInternalHeader", "vmPublicHeader", "policyHeader"]
 
 [[input_file]]
 name = "transportCpp"
@@ -183,7 +218,7 @@ roots = ["RegScript.BankSource",
   "RegScript.CSourceVerifierInput",
   "RegScript.CSource.Policy.WordBytes",
   "RegScript.ReleaseBatch"]
-needs = ["policyC", "verifierC", "vmMemoryC", "workspaceC", "hashC", "valuesC",
+needs = ["policyC", "verifierC", "pagesC", "scanHeader", "packedHeader", "vmMemoryC", "workspaceC", "hashC", "valuesC",
   "vmInternalHeader", "vmPublicHeader", "policyHeader"]
 
 # These modules quote Clang declarations from the production sources.
@@ -204,7 +239,7 @@ roots = ["RegScript.CSource.Hash.PathRounds",
   "RegScript.CSource.Walk.Evaluation",
   "RegScript.CSourceWideRepeat",
   "RegScript.CSourceWrite"]
-needs = ["verifierC", "vmMemoryC", "workspaceC", "hashC", "hashCellsC",
+needs = ["verifierC", "pagesC", "scanHeader", "packedHeader", "vmMemoryC", "workspaceC", "hashC", "hashCellsC",
   "hashCellsHeader", "policyC", "valuesC", "vmInternalHeader", "vmPublicHeader",
   "policyHeader", "wideRepeatHeader"]
 

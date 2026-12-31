@@ -9,11 +9,11 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 1000000
 
 theorem batch_visit_debug_source :
-    cTree! "verify.c" "batch_visit" ["-D_FORTIFY_SOURCE=0", "-DRS_STEP_DEBUG"] =
+    cTree! "verify.c" "rs_batch_visit" ["-D_FORTIFY_SOURCE=0", "-DRS_STEP_DEBUG"] =
       Batch.batchRules.visit.tree true := rfl
 
 theorem walk_step_debug_source :
-    cTree! "verify.c" "walk_step" ["-D_FORTIFY_SOURCE=0", "-DRS_STEP_DEBUG"] =
+    cTree! "verify.c" "rs_walk_step" ["-D_FORTIFY_SOURCE=0", "-DRS_STEP_DEBUG"] =
       Walk.walkStep.tree true := rfl
 
 end RegScript.RestrictedC.Verifier

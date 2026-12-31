@@ -56,13 +56,13 @@ def BankBody (e : Main) (lengths storage : Nat)
       some (.special (.bank (b.toNat%16) kind.toNat id age) rest) →
     Paid e (invariant e (Cells e lengths storage)) k pos b (kind::bs) st s a z work calls cursor w →
     BeforeArgs e.v m a →
-    PackedEntry e 417 bankPC k pos b kind bs s w m (Batch.unitCost work) (calls+1) →
+    PackedEntry e 450 bankPC k pos b kind bs s w m (Batch.unitCost work) (calls+1) →
     CellStep e lengths storage effects defs k pos (kind::bs) rest
       (.bank (b.toNat%16) kind.toNat id age) st s
 
 theorem CallBody.step (call : CallBody svc e lengths storage effects defs l)
     (banks : BankBody e lengths storage effects defs bank)
-    (address : e.addr = 0x19188)
+    (address : e.addr = 0x1b4f0)
     (code : ControlCode e.text e.bytes e.addr e.site e.start l policy take reader)
     (packed : PackedCode e.text e.start byte policy slice product bank)
     (guard : Batch.Guard (loadLinked e.text 0) l)
@@ -72,9 +72,9 @@ theorem CallBody.step (call : CallBody svc e lengths storage effects defs l)
     (inputs : ArgSpace e.domain e.v e.workspace e.width (e.caller 11) e.program.length)
     (decision : preflightDecision e.program e.budget = .inr e.dir)
     (parsed : ReleaseDirectory.parse e.program = some (e.dir,fee))
-    (ready : definitionsUsing frame e.dir = some (.ready defs))
+    (ready : definitionsUsing Extensions.reader e.dir = some (.ready defs))
     (meter : UnitDispatch effects)
-    (read : frame e.dir e.activation.definition loops b tail = some (.special atom rest)) :
+    (read : Extensions.reader e.dir e.activation.definition loops b tail = some (.special atom rest)) :
     ServicePaidStep svc e (invariant e (Cells e lengths storage)) effects defs k pos b tail
       (fun u => runAtom effects
         (invokeFuel effects defs (e.dir.routines.length-e.activation.stack.length)) k.ids k.ifs pos u atom)

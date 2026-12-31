@@ -29,6 +29,11 @@ def release (op : Op) (ords : List Nat) (dst : Nat) : ReleaseMachine.Op Unit := 
   let y ← if binary op then input false ords else pure []
   publish op dst x y
 
+private theorem free (next : Unit → ReleaseMachine.Op Unit) :
+    (debit 0 >>= next) = next () := by
+  funext st
+  simp [debit,bind,StateT.bind]
+
 theorem release_eq (op : Op) (host : ReleaseMachine.Host) (ords : List Nat) (dst : Nat)
     (st : ReleaseMachine.State) (plain : op=.size → st.code.head? ≠ some 15) :
     release op ords dst st=runArm false host ords (opcode op) dst (arm op) st := by
@@ -37,10 +42,10 @@ theorem release_eq (op : Op) (host : ReleaseMachine.Host) (ords : List Nat) (dst
     have known : runArm false host ords (opcode (.bytes k)) dst (arm (.bytes k))=bytesOp false ords dst k := by
       cases k <;> rfl
     rw [known]
-    cases k <;> simp [release,publish,bytesOp,ReleaseEffects.choose,
+    cases k <;> simp [release,publish,free,bytesOp,ReleaseEffects.choose,
       binary,cost,writes,result,CPolicyBytes.Kind.binary] <;> rfl
   | logic k =>
-    cases k <;> simp [release,publish,opcode,arm,runArm,ReleaseEffects.choose,
+    cases k <;> simp [release,publish,free,opcode,arm,runArm,ReleaseEffects.choose,
       binary,cost,writes,result,LogicRow.binary,LogicRow.value] <;> rfl
   | size =>
     have off := plain rfl
@@ -53,6 +58,6 @@ theorem release_eq (op : Op) (host : ReleaseMachine.Host) (ords : List Nat) (dst
       simp [release,publish,arm,runArm,ReleaseEffects.choose,binary,cost,writes,result,
         input,ReleaseWords.operand,effects,StateT.bind,StateT.pure,bind,pure,codeByte,code,ne,debit]
   | move | verify =>
-    simp [release,publish,opcode,arm,runArm,ReleaseEffects.choose,binary,cost,writes,result,valid] <;> rfl
+    simp [release,publish,free,opcode,arm,runArm,ReleaseEffects.choose,binary,cost,writes,result,valid] <;> rfl
 
 end RegScript.NanoBase.OrdinaryRow

@@ -56,14 +56,40 @@ test("operand completions follow the instruction grammar", () => {
   assert.deepEqual(words(context("MAIN { MUL r0 pu¦")), ["push(m0)"]);
   assert.deepEqual(words(context("MAIN { SIGHASH r3 r1|¦")), ["r1|CODEPOSITION"]);
   assert.equal(words(context("MAIN { JOIN push(m0) r0 pop(m0):¦")).at(-1), "pop(m0):63");
+  assert.deepEqual(words(context("MAIN { CHAIN r0 wi¦")), ["witness"]);
+  assert.deepEqual(words(context("MAIN { CHAIN r0 witness r1[¦")), []);
+  assert.deepEqual(words(context("MAIN { REPEAT(0..=1) { CHAIN r0 witness r1[¦")), ["r1[i]"]);
   assert.match(context("MAIN { LOADCURVE EXPLICIT 0x11 ¦").hint, /same width/);
   assert.match(context("MAIN { READ r1 7¦").hint, /1 to 255/);
   assert.equal(context("MAIN { READ r1 7 ¦"), null);
 });
 
+test("transaction, bank and stream completions follow the selected form", () => {
+  assert.deepEqual(words(context("MAIN { TXGET r0 output_s¦")), ["OUTPUT_SCRIPT"]);
+  assert.equal(context("MAIN { TXGET r0 INPUT_COUNT ¦"), null);
+  assert.ok(words(context("MAIN { TXGET r0 INPUT_LEAFHASH ¦")).includes("b0"));
+  assert.match(instructionHelp("PATH TAPBRANCH r3 r1 m0 r2"), /u256/);
+  assert.deepEqual(words(context("MAIN { PATH tap¦")), ["TAPBRANCH"]);
+  assert.deepEqual(words(context("MAIN { PATH TAPBRANCH pu¦")), []);
+  assert.deepEqual(words(context("MAIN { PATH TAPBRANCH r0 r1 ¦")), ["m0"]);
+  assert.deepEqual(words(context("MAIN { TRIM m0 a¦")), ["ALL"]);
+  assert.equal(context("MAIN { TRIM m0 ALL ¦"), null);
+  assert.deepEqual(words(context("MAIN { SHA256STREAM ¦")), ["UPDATE", "FINALIZE"]);
+  assert.deepEqual(words(context("MAIN { SHA256STREAM FINALIZE r0 ¦")), ["32", "16"]);
+  assert.deepEqual(words(context("MAIN { SHA256STREAM FINALIZE r0 16 i¦")), ["IV"]);
+  assert.deepEqual(words(context("MAIN { SHA256STREAM UPDATE r0 i¦")), ["IV"]);
+  assert.deepEqual(words(context("MAIN { SHA256STREAM FINALIZE r0 16 IV fr¦")), ["FRAMED"]);
+  assert.deepEqual(words(context("MAIN { JOIN r0 fr¦")), ["FRAMED"]);
+  assert.deepEqual(words(context("MAIN { JOIN r0 r1 fr¦")), []);
+  assert.equal(words(context("MAIN { JOIN r0 FRAMED pop(m0):¦")).at(-1), "pop(m0):64");
+  assert.equal(words(context("MAIN { SHA256STREAM FINALIZE r0 16 IV FRAMED b1 pop(m0):¦")).at(-1), "pop(m0):63");
+  assert.equal(words(context("MAIN { SHA256STREAM UPDATE r0 r1 pop(m0):40 pop(m0):¦")).at(-1), "pop(m0):24");
+  assert.deepEqual(words(context("MAIN { SPECSTR r0 tapleaf¦")), ["TapLeaf", "TapLeafMidstate"]);
+});
+
 test("typed byte literals are offered only for literal operands", () => {
-  assert.deepEqual(words(context("MAIN { CONST r1 ¦")), ["u64be", "ascii"]);
-  assert.deepEqual(words(context("MAIN { VERIFY_EQUAL r0 u¦")), ["u64be"]);
+  assert.deepEqual(words(context("MAIN { CONST r1 ¦")), ["u64le", "u64be", "ascii"]);
+  assert.deepEqual(words(context("MAIN { VERIFY_EQUAL r0 u¦")), ["u64le", "u64be"]);
   assert.deepEqual(words(context("MAIN { DATA! @x as¦")), ["ascii"]);
   assert.deepEqual(words(context("MAIN { MOVE r0 as¦")), []);
   const first = "ROUTINE f0(r0, r1) RETURNS () { VERIFY r1; } MAIN { CALL f0 ARGS ";
@@ -98,7 +124,7 @@ test("UNROLL! suggests an assembly-time range and inherits any runtime ordinal",
   assert.deepEqual(words(context("unr¦")), []);
   assert.deepEqual(words(context("MAIN { UNROLL! r0 IN 0..4 { dat¦")), []);
   assert.deepEqual(words(context("MAIN { UNROLL! r0 IN 0..4 { codeb¦")), []);
-  assert.match(instructionHelp("UNROLL!"), /eight-byte big-endian word/);
+  assert.match(instructionHelp("UNROLL!"), /eight-byte little-endian word/);
   assert.equal(instructionTemplate("UNROLL!"), "UNROLL! ‹index:reg|_› IN 0..‹end:uint64› { }");
   assert.deepEqual(words(context("MAIN { UNROLL! _¦")), ["_"]);
   assert.deepEqual(words(context("MAIN { UNROLL! _ i¦")), ["IN"]);
@@ -149,7 +175,7 @@ test("budget accepts a unit-bearing amount and precedes the memory directory", (
 
 test("memory completion matches the initializer to the cell type", () => {
   assert.deepEqual(words(context('FILL(z¦) bytes2* m0[3];')), ['z""']);
-  assert.deepEqual(words(context("FILL(0) ¦")), ["u8", "u16", "u32", "u64"]);
+  assert.deepEqual(words(context("FILL(0) ¦")), ["u8", "u16", "u32", "u64", "u256"]);
   assert.deepEqual(words(context('FILL(z"") ¦')), ["bytes1*", "bytes32*"]);
   assert.deepEqual(words(context('FILL(z"") bytes2* m0[3]; EMPTY u8 ¦')), ["m1[1]"]);
   assert.match(instructionTemplate("FILL"), /^FILL\(‹value:.*›\) /);

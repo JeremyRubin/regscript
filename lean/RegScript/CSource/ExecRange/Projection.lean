@@ -44,7 +44,8 @@ theorem program_project {view : σ → τ} {p : Effects σ} {q : Effects τ}
   have status := ReleaseControl.scanBytes_eq d none d.main.length ⟨0,0⟩ 0 d.main []
   change _ = (ReleaseControl.scan d none d.main).status at status
   rw [parsed] at status
-  rw [main_eq _ _ _ _ _ size status,call_eq _ _ _ _ bounded,raw_range _ _ _ _ parsed,raw_range _ _ _ _ parsed]
+  rw [main_eq _ _ _ _ _ size status,call_eq _ _ _ _ bounded ReleaseExecHeader.header
+    (fun _ _ _ _ _ => ExecRange.standard _ _ _ _ _ _),raw_range _ _ _ _ parsed,raw_range _ _ _ _ parsed]
   exact ReleaseControl.list_project eq (calls_project eq d defs) _ _ _ _
 
 end RegScript.CSource.DeclaredWalk

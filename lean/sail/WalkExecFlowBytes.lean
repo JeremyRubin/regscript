@@ -31,7 +31,7 @@ def flowBytes (width : Nat) : Nat → Nat → Nat → List UInt8 → Bool
           flowBytes width fuel loops (depth+1) (x.arm true) &&
           flowBytes width fuel loops (depth+1) (x.arm false) &&
           flowBytes width fuel loops depth x.tail
-    else if op = 0x52 ∨ op = 0x5a ∨ op = 0x5b then
+    else if op = 0x52 then
       flowBytes width fuel loops depth rest
     else
       match rest with
@@ -40,6 +40,11 @@ def flowBytes (width : Nat) : Nat → Nat → Nat → List UInt8 → Bool
         decide (op.toNat / 16 = 11 ∧ op.toNat % 16 < 15 ∧ arg = 0x15 ∧
           localSelector width sel) &&
           flowBytes width fuel loops depth tail
+
+theorem flowBytes.marker (width fuel loops depth : Nat) (op : UInt8)
+    (marker : op = 0x5a ∨ op = 0x5b) (rest : Bytes) :
+    flowBytes width fuel loops depth (op::rest) = false := by
+  rcases marker with rfl | rfl <;> cases fuel <;> rcases rest with _ | ⟨_,_ | ⟨_,_⟩⟩ <;> rfl
 
 variable {width depth : Nat} {banks : List ReleaseMachine.Bank} {ids : List Nat}
   {file : Register → Bytes} {bs : Bytes}
@@ -75,10 +80,8 @@ theorem flowBytes.total {fuel : Nat} (ok : flowBytes width fuel ids.length depth
           exact .branch room (branchPrefix.read parsed)
             (fun yes => by cases yes; exact ih right; exact ih left) (ih tail)
       split at ok
-      · rename_i kind
-        rcases kind with rfl | reserved
-        · exact .verify (ih ok)
-        exact .pair reserved (ih ok)
+      · subst op
+        exact .verify (ih ok)
       cases rest with
       | nil => contradiction
       | cons sel tail =>

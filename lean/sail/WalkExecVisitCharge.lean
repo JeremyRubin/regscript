@@ -37,7 +37,7 @@ def VisitDebit (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v caller : R
     debit 1 work = some (true, Batch.unitCost work) ∧
     ∃ w fuel, let a := Batch.update w m (Batch.unitCost work) (calls+1)
       BatchCaller domain v w caller pc a site owner ∧
-      Batch.Arguments text domain s l w (site+253) (poolBase v) fuel a (row v b.toNat) arity
+      Batch.Arguments text domain s l w (site+264) (poolBase v) fuel a (row v b.toNat) arity
 
 theorem VisitOutcome.charge
     (out : VisitOutcome text domain s v caller pc m site owner l count (.routine b))
@@ -56,7 +56,7 @@ theorem VisitOutcome.charge
   · rename_i empty
     rw [if_pos empty] at executed
     obtain ⟨payment, t, saved, zero, back⟩ := executed
-    have result : Batch.CallResult text domain s w (site+253) m false :=
+    have result : Batch.CallResult text domain s w (site+264) m false :=
       ⟨_, _, saved, zero, back⟩
     obtain ⟨_, driver, status⟩ := c.returned result (fun _ _ _ => rfl)
     exact ⟨payment,

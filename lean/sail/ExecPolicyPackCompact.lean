@@ -17,16 +17,16 @@ variable {domain : Nat → Prop} {s : Cpu} {v w : Registers} {m : RAM}
 
 theorem Code.run (code : Code (loadLinked text 0) policy)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+245) w m) (active : Active domain v w pc m)
+    (hit : Link.AtPC text domain s fuel (policy+229) w m) (active : Active domain v w pc m)
     (state : VerifyMachine domain v m work) (span : Pair.Span domain v m 16 p xs) :
-    let out := ReleaseWords.compact (VM.unsigned xs).toUInt64
-    ∃ z, (∀ i, i < base v+560 ∨ base v+569 ≤ i → z i = m i) ∧
+    let out := ReleaseWords.compact (VM.unsigned xs.reverse).toUInt64
+    ∃ z, (∀ i, i < base v+576 ∨ base v+585 ≤ i → z i = m i) ∧
       if xs.length ≠ 8 ∨ work.remaining.toNat < VM.units out.length then
         Answer text domain s v pc z false
       else
         let a := receipt v z (bodyCost work (VM.units out.length))
-        ∃ k u, Active domain v u pc a ∧ u 12 = base v+560 ∧ u 13 = out.length ∧
-          SourceOp.Borrow domain a (base v+560) out ∧ Link.AtPC text domain s k (policy+696) u a := by
+        ∃ k u, Active domain v u pc a ∧ u 12 = base v+576 ∧ u 13 = out.length ∧
+          SourceOp.Borrow domain a (base v+576) out ∧ Link.AtPC text domain s k (policy+767) u a := by
   have := active.stack.top
   have := active.stack.fits 2
   have := state.above
@@ -34,7 +34,7 @@ theorem Code.run (code : Code (loadLinked text 0) policy)
   have live : Active domain v t pc m :=
     active.keep (Preserved.trans (.put_reg _ _ _ rfl) (.put_reg _ _ _ rfl)) (fun _ _ _ => rfl)
   have next : Link.AtPC text domain s (fuel+3)
-      (if xs.length ≠ 8 then policy+854 else policy+248) t m := by
+      (if xs.length ≠ 8 then policy+896 else policy+232) t m := by
     apply hit.then_segment image (by decide)
     rw [code.size, active.sp, show rv.plus (base v) 24 = base v+24 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun i lo hi => active.stack.mapped i (by omega) (by omega)) span.size ?_
@@ -43,9 +43,9 @@ theorem Code.run (code : Code (loadLinked text 0) policy)
   by_cases len : xs.length = 8
   · rw [if_neg (fun ne => ne len)] at next
     obtain ⟨u, held, word, ready⟩ := code.assemble image next live span len
-    have valid : VM.unsigned xs < 2^64 := by
-      have bound := VM.unsigned_lt xs
-      rw [len] at bound
+    have valid : VM.unsigned xs.reverse < 2^64 := by
+      have bound := VM.unsigned_lt xs.reverse
+      rw [List.length_reverse, len] at bound
       exact bound
     obtain ⟨_, _, z, caller, size, same, value, back⟩ := code.encode image ready held word valid
     have bound (x : UInt64) : (ReleaseWords.compact x).length ≤ 9 := by

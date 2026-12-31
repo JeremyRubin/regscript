@@ -7,7 +7,7 @@ namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
 
-set_option maxRecDepth 8192
+set_option maxRecDepth 32768
 set_option maxHeartbeats 400000
 
 open ReleaseBatch ReleaseControl Verifier CSource.Charge

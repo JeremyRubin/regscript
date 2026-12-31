@@ -43,9 +43,9 @@ def unpack (v : BitVec 65) : Option Receipt :=
 
 private theorem unpack_some (spent left : BitVec 32) :
     unpack (1#1 ++ (spent ++ left)) = some {spent := ⟨spent⟩, remaining := ⟨left⟩} := by
-  have high : (1#1 ++ (spent ++ left)).getLsbD 64 = true := by bv_decide
-  have lo : (1#1 ++ (spent ++ left)).extractLsb' 0 32 = left := by bv_decide
-  have mid : (1#1 ++ (spent ++ left)).extractLsb' 32 32 = spent := by bv_decide
+  have high : (1#1 ++ (spent ++ left)).getLsbD 64 = true := by bv_normalize
+  have lo : (1#1 ++ (spent ++ left)).extractLsb' 0 32 = left := by bv_normalize
+  have mid : (1#1 ++ (spent ++ left)).extractLsb' 32 32 = spent := by bv_normalize
   simp only [unpack,high,if_true,lo,mid]
 
 theorem expected_entry (e : Input) (t : UInt32) :

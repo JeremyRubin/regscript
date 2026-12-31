@@ -65,7 +65,7 @@ theorem BatchSource.operand (data : BatchSource domain v m origin f wire count)
 
 theorem BatchCall.first (call : BatchCall v w site) (args : TableArgs domain v w)
     (entry : DequeCaller domain v caller pc) (pool : readLE m 8 (v 10+344) = poolBase v) :
-    Batch.First domain w m (poolBase v) (site+253) := by
+    Batch.First domain w m (poolBase v) (site+264) := by
   have := entry.low
   have := entry.top
   have := entry.machine
@@ -85,7 +85,7 @@ theorem BatchCall.first (call : BatchCall v w site) (args : TableArgs domain v w
 
 theorem BatchSource.input {more : Bool} (data : BatchSource domain v m origin f wire count)
     (entry : DequeCaller domain v caller pc) (saved : Resumed v m origin f)
-    (stack : w 2 ≤ v 2 ∧ v 2 ≤ w 2+112) (reader : w 11 = v 2+10088)
+    (stack : w 2 ≤ v 2 ∧ v 2 ≤ w 2+96) (reader : w 11 = v 2+10088)
     (continuation : w 14 = more.toNat) :
     Batch.Separate w (poolBase v) (origin+f.first) f.len ∧
       Batch.Input domain (Batch.fromCaller w (poolBase v)) m wire f.reader

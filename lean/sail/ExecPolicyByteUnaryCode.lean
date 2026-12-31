@@ -42,19 +42,19 @@ open UnaryPath
 structure UnaryPath (code : List Insn) (policy : Nat)
     (rev : Bool) (first loop exit : Nat) : Prop where
   empty : ∀ w, runSegment code rv 1 first w =
-    if w 13 = 0 then .tail (address (policy+620)) w else .tail (address (first+1)) w
+    if w 13 = 0 then .tail (address (policy+766)) w else .tail (address (first+1)) w
   init : ∀ op w, runSegment code op (setup rev) (first+1) w =
-    .read 8 (op.plus (w 2) 560) fun p => .tail (address loop) (start rev op w p)
+    .read 8 (op.plus (w 2) 576) fun p => .tail (address loop) (start rev op w p)
   byte : ∀ op w, runSegment code op (count rev) loop w =
     .read 1 (op.plus (w (src rev)) 0) fun b =>
     .write 1 (op.plus (w (dst rev)) 0) (op.byte (value rev op b)) <|
       let t := advance rev op w b
       if t (dst rev) ≠ w 12 then .tail (address loop) t else .tail (address exit) t
-  finish : ∀ w, runSegment code rv 1 exit w = .tail (address (policy+620)) w
+  finish : ∀ w, runSegment code rv 1 exit w = .tail (address (policy+766)) w
 
 structure UnaryCode (code : List Insn) (policy : Nat) : Prop where
-  invert : UnaryPath code policy false (policy+295) (policy+299) (policy+305)
-  reverse : UnaryPath code policy true (policy+576) (policy+582) (policy+587)
+  invert : UnaryPath code policy false (policy+269) (policy+273) (policy+279)
+  reverse : UnaryPath code policy true (policy+475) (policy+481) (policy+486)
 
 end
 

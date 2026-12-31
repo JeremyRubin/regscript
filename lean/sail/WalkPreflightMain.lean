@@ -77,7 +77,7 @@ theorem Main.preflight (code : Main (loadLinked text 0) site start)
     (h : MainArgs domain v r m p wire.length) (src : Source domain v p addr bytes wire m)
     (data : Contents domain v m d p dir none) :
     MainResult text domain s v r m site
-      (ReleaseRange.status (ReleaseControl.scan dir none wire).status) := by
+      (ReleaseRange.status (ReleaseControl.scan dir none wire Extensions.reader).status) := by
   have first := code.initScan scanner.headers.image hit src.state h
   have fits : p < 2^64 := h.pointer ▸ read_fits m 8 _
   obtain ⟨cost, t, z, done, saved, change, value⟩ :=

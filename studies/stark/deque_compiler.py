@@ -17,6 +17,14 @@ from routines.field_words import lower as lower_word
 from stwo import AUX, P, PRIME, TMP, lift, optimize
 
 
+def _word_bits(dst, src, offset, width, size):
+    # SLICE numbers bits from the most significant end. Restore the native
+    # word order before feeding the selected field to arithmetic.
+    return (policy_op(PolicyOp.BYTEREV, dst, src)
+            + slice_value(dst, dst, offset, width, size)
+            + policy_op(PolicyOp.BYTEREV, dst, dst))
+
+
 def packed_step(step, args, dsts):
     """Emit packed instructions for both scalar calls and outlined arithmetic."""
     op = step.op
@@ -26,9 +34,9 @@ def packed_step(step, args, dsts):
     if op == "mul":
         return policy_op(0xb0 + AUX, dst, *args)
     if op == "bit":
-        return slice_value(dst, args[0], 63 - step.param, 1, 8)
+        return _word_bits(dst, args[0], 63 - step.param, 1, 8)
     if op == "low_bits":
-        return slice_value(dst, args[0], 64 - step.param, step.param, 8)
+        return _word_bits(dst, args[0], 64 - step.param, step.param, 8)
     if op == "slice":
         return slice_value(dst, args[0], step.param, step.outputs[0].limit, byte_units=True)
     if op == "verify":
@@ -62,13 +70,14 @@ def packed_step(step, args, dsts):
         return select(0, len(step.param))
     if op in ("read", "uint_le", "hash_field", "unsigned_bytes", "bit_window", "mod",
               "add", "sub", "lt", "le", "ge", "and", "not", "cat", "reverse"):
-        return lower_word(step, args, dsts, extract=slice_value, branch=branch)
+        return lower_word(step, args, dsts, extract=_word_bits, branch=branch)
     raise ValueError(f"unsupported packed operation {op}")
 
 
 class Region(Calls):
     """Retain the register ABI chosen by the existing arithmetic outliner."""
     lower = staticmethod(packed_step)
+    word_order = "little"
 
     @staticmethod
     def slice_bytes(dst, src, offset, size, *, indexed=False):

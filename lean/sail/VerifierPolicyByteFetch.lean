@@ -1,5 +1,6 @@
 import VerifierPolicyVerify
 import ExecPolicyByteFetchCode
+import RegScript.RV.Verifier.Indexed
 
 /-! Check all five jump table entries and the linked operand calls. -/
 namespace RegScript.RV64.SailProof
@@ -9,17 +10,19 @@ open Verifier
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-private theorem policy_byte_fetch : PolicyOp.ByteOp.FetchCode code 4778 3450 := by
+private theorem policy_byte_fetch : PolicyOp.ByteOp.FetchCode code 5333 3552 := by
   constructor
-  · intros; rfl
-  · constructor <;> intros <;> first | rfl | decide +kernel
-  · intros; rfl
-  · constructor <;> intros <;> first | rfl | decide +kernel
-  · intros; rfl
-  · intros; rfl
+  · intros; simp only [Indexed.replay_eq] <;> rfl
+  · constructor <;> intros <;>
+      first | (rw [Indexed.replay_eq] <;> rfl) | (rw [Indexed.direct_eq] <;> rfl) | decide +kernel
+  · intros; simp only [Indexed.replay_eq] <;> rfl
+  · constructor <;> intros <;>
+      first | (rw [Indexed.replay_eq] <;> rfl) | (rw [Indexed.direct_eq] <;> rfl) | decide +kernel
+  · intros; simp only [Indexed.replay_eq] <;> rfl
+  · intros; simp only [Indexed.replay_eq] <;> rfl
 
 theorem policy_byte_linked :
-    PolicyOp.ByteOp.Linked text rodata dataAddress 4778 3450 3281 := by
+    PolicyOp.ByteOp.Linked text rodata dataAddress 5333 3552 3383 := by
   refine ⟨policy_byte_fetch, operand_code, ?_⟩
   intro domain m rom kind
   cases kind <;>

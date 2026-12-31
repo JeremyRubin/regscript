@@ -1,5 +1,5 @@
+import RegScript.RV.Verifier.Indexed
 import ExecHashRoundsFrame
-import VerifierLeaf
 
 /-! Check the linked frame and descriptor setup for digest_chain. -/
 namespace RegScript.RV64.SailProof
@@ -9,12 +9,15 @@ open Verifier
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-private theorem rounds_exit : Link.Epilogue code (6376+53) 128 HashOp.Rounds.slots := by
-  exact fun _ _ => rfl
+private theorem rounds_exit : Link.Epilogue code (7066+53) 128 HashOp.Rounds.slots := by
+  unfold Link.Epilogue
+  intros; simp only [Indexed.replay_eq]; rfl
 
-theorem hash_rounds_layout : HashOp.Rounds.Layout code 6376 := by
-  refine ⟨?_, ?_, ?_, fun _ => rfl, fun _ _ => rfl, fun _ _ => rfl, rounds_exit⟩
-  all_goals as_aux_lemma => exact fun _ _ => rfl
+theorem hash_rounds_layout : HashOp.Rounds.Layout code 7066 := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, rounds_exit⟩
+  all_goals intros
+  all_goals first | rw [Indexed.replay_eq] | rw [Indexed.direct_eq]
+  all_goals rfl
 
 run_cmd auditExecution (allowPlatform := true)
 

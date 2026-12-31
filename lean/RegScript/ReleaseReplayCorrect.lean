@@ -24,11 +24,11 @@ executing the instruction tree, for every register/bank state and ordinal.
 The reversed prefix is the caller's partial scan accumulator. -/
 theorem range_eq (d : Directory) (definition : Option Nat) (e : Effects σ) (call : Invoke σ)
     (fuel pos : Nat) (depth : Depth) (wire : Bytes) (rev code : List Instr)
-    (parsed : scanRange d definition fuel pos depth wire rev = .code code)
+    {reader : FrameReader} (parsed : scanRange d definition fuel pos depth wire rev reader = .code code)
     (ords : List Nat) (ifs : Nat) (s : σ) :
     execList e call ords ifs s code =
       (execList e call ords ifs s rev.reverse).bind
-        (range d definition e call fuel pos depth wire ords ifs) := by
+        (fun st => range d definition e call fuel pos depth wire ords ifs st reader) := by
   induction fuel generalizing pos depth wire rev code ords ifs s with
   | zero =>
     cases wire with
@@ -40,7 +40,7 @@ theorem range_eq (d : Directory) (definition : Option Nat) (e : Effects σ) (cal
     | cons h tail =>
       simp only [scanRange] at parsed
       simp only [range]
-      cases head : frame d definition depth.loops h tail with
+      cases head : reader d definition depth.loops h tail with
       | none => rw [head] at parsed; cases parsed
       | some f =>
         rw [head] at parsed
@@ -59,14 +59,14 @@ theorem range_eq (d : Directory) (definition : Option Nat) (e : Effects σ) (cal
             dsimp only at parsed
             split at parsed
             · cases parsed
-            · cases sub : scanRange d definition fuel (pos+3) {depth with loops := depth.loops+1} body [] with
+            · cases sub : scanRange d definition fuel (pos+3) {depth with loops := depth.loops+1} body [] reader with
               | invalid | success => rw [sub] at parsed; cases parsed
               | code inner =>
                 rw [sub] at parsed
                 rw [ih _ _ _ _ _ parsed ords ifs s, exec_snoc, Option.bind_assoc]
                 have bodyEq (st : σ) (ord : Nat) :
                     execList e call (ord::ords) ifs st inner =
-                      range d definition e call fuel (pos+3) {depth with loops := depth.loops+1} body (ord::ords) ifs st :=
+                      range d definition e call fuel (pos+3) {depth with loops := depth.loops+1} body (ord::ords) ifs st reader :=
                   ih _ _ _ _ _ sub _ _ _
                 cases execList e call ords ifs s rev.reverse <;>
                   simp [enter, execInstr, bodyEq, Option.bind_assoc]
@@ -75,19 +75,19 @@ theorem range_eq (d : Directory) (definition : Option Nat) (e : Effects σ) (cal
             split at parsed
             · cases parsed
             · let inner := {depth with branches := depth.branches+1}
-              cases left : scanRange d definition fuel (pos+n) inner yes [] with
+              cases left : scanRange d definition fuel (pos+n) inner yes [] reader with
               | invalid | success => rw [show {depth with branches := depth.branches+1} = inner from rfl, left] at parsed; cases parsed
               | code lc =>
                 rw [show {depth with branches := depth.branches+1} = inner from rfl, left] at parsed
-                cases right : scanRange d definition fuel (pos+n+yes.length) inner no [] with
+                cases right : scanRange d definition fuel (pos+n+yes.length) inner no [] reader with
                 | invalid | success => rw [right] at parsed; cases parsed
                 | code rc =>
                   rw [right] at parsed
                   rw [ih _ _ _ _ _ parsed ords ifs s, exec_snoc, Option.bind_assoc]
                   have lEq (u : σ) : execList e call ords (ifs+1) u lc =
-                      range d definition e call fuel (pos+n) inner yes ords (ifs+1) u := ih _ _ _ _ _ left _ _ _
+                      range d definition e call fuel (pos+n) inner yes ords (ifs+1) u reader := ih _ _ _ _ _ left _ _ _
                   have rEq (u : σ) : execList e call ords (ifs+1) u rc =
-                      range d definition e call fuel (pos+n+yes.length) inner no ords (ifs+1) u := ih _ _ _ _ _ right _ _ _
+                      range d definition e call fuel (pos+n+yes.length) inner no ords (ifs+1) u reader := ih _ _ _ _ _ right _ _ _
                   cases pre : execList e call ords ifs s rev.reverse with
                   | none => rfl
                   | some st =>

@@ -24,7 +24,7 @@ theorem wireLoop (ctx : Context domain mode v w)
     (exec : RunsCompressed domain v w o start input aux seed a)
     (frame : Frame v w a z) (act : Active o start input aux seed z c out)
     (loop : Loop w t (start+c.offset) (input.size-c.offset) count) (small : count ≤ 4000000)
-    (hit : Link.AtPC text domain s fuel (6589+64) t z) :
+    (hit : Link.AtPC text domain s fuel (ZstdPC.decode+64) t z) :
     ThroughPages domain o.visit o.arg
       (Outcome domain mode v w a o seed z out (run o input c out count)) s := by
   induction count generalizing s fuel t z c out with

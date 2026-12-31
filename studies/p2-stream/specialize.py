@@ -20,7 +20,7 @@ def specialize(name):
         c = replace(c, "RsSpan body;", "Code body;")
         c = replace(c, "const uint8_t *program_start;", "P2Program *pages;")
         start = c.index("/* Resident program reader.")
-        end = c.index("bool rs_uleb32(", start)
+        end = c.index("typedef enum { INVALID,", start)
         return c[:start] + '#include "reader.h"\n' + c[end:]
     if name == "memory.c":
         start = c.index("/* BEGIN Lean: rs_take */")
@@ -49,6 +49,11 @@ def specialize(name):
     if name != "verify.c":
         return c
 
+    c = replace(c, '#include "scan.h"', (SOURCE / "scan.h").read_text())
+    # This reader checks pages directly as bytes arrive.
+    c = replace(c, "    RsPageReads *pages = m->v->pages;\n", "")
+    for more in ("false", "true"):
+        c = replace(c, f"if (pages && !rs_page_read(m, &s.reader, {more})) return false;", "")
     c = c[:c.index("/* BEGIN Lean: rs_reserve_transaction */")]
     c = replace(c, "if (rs_peek(r) != 255) {", """uint8_t tag;
     if (!rs_peek(r, &tag)) return INVALID;
@@ -83,5 +88,5 @@ if __name__ == "__main__":
     output = Path(sys.argv[1])
     output.mkdir(parents=True, exist_ok=True)
     for name in ("internal.h", "register_script.h", "packed.h", "policy.h", "workspace.c",
-                 "memory.c", "policy.c", "hash.c", "values.c", "verify.c"):
+                 "memory.c", "policy.c", "hash.c", "values.c", "verify.c", "extensions.c", "sha256.h", "sha256.c"):
         (output / name).write_text(specialize(name))

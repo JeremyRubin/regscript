@@ -45,14 +45,14 @@ private theorem packedRegs (op : Alu) (w : Registers) (hi lo off len : Nat) :
       packed op w hi lo off len 11 = op.plus (op.mask lo 7) 1 := ⟨rfl, rfl⟩
 
 theorem unpack (code : DigitsCharge (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+236) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+267) w m)
     (active : ByteCaller domain v w pc m) (mapped : Mapped domain 1648 (base v))
     (high : readLE m 1 (base v+1583) = hi.toNat)
-    (low : readLE m 1 (base v+1567) = lo.toNat)
-    (offset : readLE m 1 (base v+1568) = off.toNat) (size : readLE m 8 (base v+24) = len) :
+    (low : readLE m 1 (base v+1559) = lo.toNat)
+    (offset : readLE m 1 (base v+1560) = off.toNat) (size : readLE m 8 (base v+16) = len) :
     let f := ReleaseDigitFields.decode hi lo
     ∃ t, ByteCaller domain v t pc m ∧ t 11 = f.width.toNat ∧ t 13 = f.count ∧
-      t 10 = off.toNat ∧ t 14 = len ∧ Link.AtPC text domain s (fuel+11) (start+247) t m := by
+      t 10 = off.toNat ∧ t 14 = len ∧ Link.AtPC text domain s (fuel+11) (start+278) t m := by
   have := active.stack.top
   have := active.stack.fits 2
   have room (i : Nat) (n : i < 1584) : rv.plus (base v) i = base v + i :=
@@ -68,8 +68,8 @@ theorem unpack (code : DigitsCharge (loadLinked text 0) start)
     exact active.toFrame
   refine ⟨t, ⟨live, active.machine, active.dest, active.reader⟩, width, count, rfl, rfl, ?_⟩
   apply hit.then_segment image (by decide)
-  rw [code.fields, active.sp, room 1583 (by decide), room 1567 (by decide),
-    room 1568 (by decide), room 24 (by decide)]
+  rw [code.fields, active.sp, room 1583 (by decide), room 1559 (by decide),
+    room 1560 (by decide), room 16 (by decide)]
   refine Link.Reaches.load (fun i lo hi => mapped i (by omega) (by omega)) high ?_
   refine Link.Reaches.load (fun i lo hi => mapped i (by omega) (by omega)) low ?_
   refine Link.Reaches.load (fun i lo hi => mapped i (by omega) (by omega)) offset ?_

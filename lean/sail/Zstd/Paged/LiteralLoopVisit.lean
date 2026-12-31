@@ -35,11 +35,11 @@ variable {I : Invariant} {failed : Failure} {pages : List Delivery}
 def Visited (domain : Nat → Prop) (o : Output) (w : Registers) (m : RAM) (pos left n : Nat)
     (I : Invariant) (failed : Failure) (pages : List Delivery) (s : Cpu) (events : List Delivery) :=
   ∃ v z, Regs w v left ∧ Spills w m z ∧ Outside w o m z ∧
-    (v 20 = n ∧ I (pos+n) (left-n) z (pages ++ events) ∧ Resume domain s (8319+39) v z ∨
-     failed z (pages ++ events) ∧ ∃ k, Link.AtPC text domain s k (8319+347) v z)
+    (v 20 = n ∧ I (pos+n) (left-n) z (pages ++ events) ∧ Resume domain s (ZstdPC.emit+39) v z ∨
+     failed z (pages ++ events) ∧ ∃ k, Link.AtPC text domain s k (ZstdPC.emit+347) v z)
 
 theorem Strategy.visit (plan : Strategy domain o w I failed) (space : Region domain w o)
-    (hit : Link.AtPC text domain s fuel (8319+41) t a)
+    (hit : Link.AtPC text domain s fuel (ZstdPC.emit+41) t a)
     (r : Regs w t left) (saved : Spills w m a) (prev : Outside w o m a)
     (state : I pos left a pages)
     (size : pos+left ≤ o.size) (live : 0 < left) :

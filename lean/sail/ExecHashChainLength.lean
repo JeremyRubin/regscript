@@ -14,7 +14,7 @@ variable {domain : Nat → Prop} {valid : Nat → Nat → Prop} {s : Cpu}
   {x : Bytes} {xs : List Bytes} {packed : UInt8}
 
 private theorem ChainFeeCode.sumLoop (code : ChainFeeCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+158) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+253) w m)
     (active : Active domain v w pc m)
     (table : SegmentOp.Descriptors domain m (base v+184+16 * i) (x::xs) valid)
     (bound : n ≤ 64) (remaining : i+1+xs.length = n) (size : acc ≤ 520 * i)
@@ -22,7 +22,7 @@ private theorem ChainFeeCode.sumLoop (code : ChainFeeCode (loadLinked text 0) st
     (stop : w 14 = base v+192+16*n) (sum : w 11 = acc) :
     ∃ u k, Active domain v u pc m ∧ u 10 = w 10 ∧ u 19 = w 19 ∧ u 12 = n ∧
       u 11 = acc+x.length+xs.flatten.length ∧ acc+x.length+xs.flatten.length ≤ 520*n ∧
-      Link.AtPC text domain s k (start+162) u m := by
+      Link.AtPC text domain s k (start+257) u m := by
   induction xs generalizing i x acc fuel w
   all_goals
     obtain ⟨p, addr, len, borrow, width, safe⟩ := table 0 x rfl
@@ -43,7 +43,7 @@ private theorem ChainFeeCode.sumLoop (code : ChainFeeCode (loadLinked text 0) st
       rw [sum]
       exact (Nat.mod_eq_of_lt (by omega)).trans (by omega)
     have next : Link.AtPC text domain s (fuel+4)
-        (if i+1 = n then start+162 else start+158) t m := by
+        (if i+1 = n then start+257 else start+253) t m := by
       apply hit.then_segment image (by decide)
       rw [code.sum, src, show rv.plus (base v+192+16 * i) 0 = base v+192+16 * i from
         Nat.mod_eq_of_lt (by omega)]
@@ -65,7 +65,7 @@ private theorem ChainFeeCode.sumLoop (code : ChainFeeCode (loadLinked text 0) st
 
 theorem ChainFeeCode.measure (code : ChainFeeCode (loadLinked text 0) start)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+150) w m)
+    (hit : Link.AtPC text domain s fuel (start+245) w m)
     (active : Active domain v w pc m) (ok : w 10 = 1)
     (count : readLE m 8 (base v+136) = xs.length) (bound : xs.length ≤ 64)
     (table : SegmentOp.Descriptors domain m (base v+184) xs valid)
@@ -73,7 +73,7 @@ theorem ChainFeeCode.measure (code : ChainFeeCode (loadLinked text 0) start)
     if xs.length ≤ 62 then
       ∃ u k, Active domain v u pc m ∧ u 10 = packed.toNat ∧ u 19 = first ∧
         u 12 = xs.length ∧ u 11 = xs.flatten.length ∧ xs.flatten.length ≤ 520*xs.length ∧
-        Link.AtPC text domain s k (start+164) u m
+        Link.AtPC text domain s k (start+259) u m
     else PolicyOp.Answer text domain s v pc m false := by
   have read := code.check.pass image hit ok
   have top := active.stack.top
@@ -84,7 +84,7 @@ theorem ChainFeeCode.measure (code : ChainFeeCode (loadLinked text 0) start)
     iterate 3 refine Active.put ?_ _ _ (by decide)
     exact active
   have firstStep : Link.AtPC text domain s (fuel+1+4)
-      (if xs.length = 0 then start+164 else start+155) r m := by
+      (if xs.length = 0 then start+259 else start+250) r m := by
     apply read.then_segment image (by decide)
     rw [code.count, active.sp, show rv.plus (base v) 136 = base v+136 from
       Nat.mod_eq_of_lt (by omega), show rv.plus (base v) 104 = base v+104 from

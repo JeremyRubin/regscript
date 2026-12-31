@@ -20,7 +20,7 @@ variable {b : Nat}
 private theorem packed (ctx : Compressed domain u m work) (link : u 1 = address pc)
     (h : Header u m t) (live : 0 < t 23) (desc : WeightHeader t r b work)
     (high : 128 ≤ b) (small : b < 256)
-    (hit : Link.AtPC text domain s fuel (6833+281) r (codedRAM u m)) :
+    (hit : Link.AtPC text domain s fuel (ZstdPC.block+281) r (codedRAM u m)) :
     let n := b-127
     Loaded domain u m work pc t ((n+1)/2)
       (if t 23-1 < (n+1)/2 then none else
@@ -64,7 +64,7 @@ private theorem packed (ctx : Compressed domain u m work) (link : u 1 = address 
 
 theorem load (read : ReadWeights) (ctx : Compressed domain u m work)
     (link : u 1 = address pc) (h : Header u m t)
-    (hit : Link.AtPC text domain s fuel (6833+79) t (codedRAM u m)) :
+    (hit : Link.AtPC text domain s fuel (ZstdPC.block+79) t (codedRAM u m)) :
     Link.ThroughFills text domain (Loaded domain u m work pc t
       (span (readLE m 1 (t 12))) (weights m (t 12) (t 23))) s := by
   have scratch := codedRAM.scratch u m

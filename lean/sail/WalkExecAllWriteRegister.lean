@@ -40,7 +40,7 @@ theorem WriteCall.stack {index fuel target : Nat} {t : Registers}
     exact call.fits i
   intro k lo hi
   unfold CellWrite.base at lo hi
-  by_cases old : e.v 2-288 ≤ k
+  by_cases old : e.v 2-4000 ≤ k
   · exact entry.stack k old (by omega)
   exact space.mapped k (by omega) (by omega)
 

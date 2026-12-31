@@ -74,7 +74,7 @@ def reduction (rhs flags : UInt8) (left right : Bytes) : Option Bytes := do
   let mode ← ReleaseReduction.decode (flags.toNat / 8 % 16)
   let other := if flags.toNat < 128 then List.replicate left.length rhs else right
   let n ← ReleaseReduction.reduce mode left other
-  fixed n (flags.toNat % 8 + 1)
+  (fixed n (flags.toNat % 8 + 1)).map List.reverse
 
 theorem reduction_eq : reduction = ReleaseReduction.output := by
   unfold reduction ReleaseReduction.output

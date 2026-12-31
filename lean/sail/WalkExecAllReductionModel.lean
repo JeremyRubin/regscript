@@ -16,7 +16,7 @@ def reductionOutput (r flags : UInt8) (xs ys : Bytes) : Option Bytes := do
   let mode ← ReleaseReduction.decode (flags.toNat / 8 % 16)
   let other := if flags.toNat < 128 then List.replicate xs.length r else ys
   let total ← reduce mode xs other
-  uintOutput total (flags.toNat % 8 + 1)
+  (uintOutput total (flags.toNat % 8 + 1)).map List.reverse
 
 def reductionResult (ord : Option Nat) (b l r flags : UInt8) (st : State) :=
   (SourceOp.value st.registers st.banks ord l).bind fun xs =>
@@ -34,7 +34,8 @@ theorem reductionOutput.small {r flags : UInt8} {xs ys out : Bytes}
   obtain ⟨_, _, _, _, store⟩ := hit
   unfold uintOutput at store
   split at store
-  · cases store
+  · simp only [Option.map_some] at store
+    cases store
     simp only [VM.bigEndian, List.length_map, List.length_reverse, List.length_range]
     omega
   contradiction

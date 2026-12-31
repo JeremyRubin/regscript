@@ -19,7 +19,7 @@ variable {text : List Nat} {domain : Nat → Prop} {s : Cpu} {v w : Registers} {
 
 private theorem Code.invoke (code : Code text policy compact take)
     (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+191) w m)
+    (hit : Link.AtPC text domain s fuel (policy+180) w m)
     (live : Active domain (stream v) w pc m) (len : w 11 = n)
     (stack : Stack domain v pc) (above : v 2 ≤ v 10)
     (top : v 10+352 ≤ 2^64) (header : Mapped domain 24 (v 10+40))
@@ -27,11 +27,11 @@ private theorem Code.invoke (code : Code text policy compact take)
     let z := Take.after m (v 10+40) (base v+16) p pos n rest.length
     ∃ u, Frame domain v u pc z ∧ u 8 = v 10 ∧ u 9 = v 13 ∧
       u 10 = (if n ≤ rest.length then 1 else 0) ∧
-      Link.AtPC text domain s (fuel+22) (policy+195) u z := by
+      Link.AtPC text domain s (fuel+22) (policy+184) u z := by
   have setup := hit.then_tail image (by decide) (code.common.span rv w)
   have call := setup.then_tail image (by decide) (Replay.direct_call code.common.call _)
   have := stack.top
-  let t := put (put (put w 12 (rv.plus (w 2) 16)) 10 (rv.plus (w 19) 0)) 1 (address (policy+195))
+  let t := put (put (put w 12 (rv.plus (w 2) 16)) 10 (rv.plus (w 19) 0)) 1 (address (policy+184))
   have rd : t 10 = v 10+40 := by
     change rv.plus (w 19) 0 = _
     rw [show w 19 = v 10+40 from live.reader]
@@ -45,7 +45,7 @@ private theorem Code.invoke (code : Code text policy compact take)
     rw [← input.remaining, ← input.size]
     exact read_fits m 8 _
   obtain ⟨_, steps, ready, mem⟩ := call
-  obtain ⟨u, kept, status, cpu, done, result⟩ := verifier_take (r := t) (pc := policy+195)
+  obtain ⟨u, kept, status, cpu, done, result⟩ := verifier_take (r := t) (pc := policy+184)
     (data := p) code.span ready mem rfl (by omega) (by omega) fits (by omega)
     (by rw [rd]; exact header) (by rw [rd]; exact input.pointer)
     (by rw [rd]; exact input.size.trans input.remaining) (by rw [rd]; exact input.position)
@@ -59,7 +59,7 @@ private theorem Code.invoke (code : Code text policy compact take)
 
 private theorem Code.transfer (code : Code text policy compact take)
     (handler : Move.Code (loadLinked text 0) policy operand writer) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+196) w m)
+    (hit : Link.AtPC text domain s fuel (policy+185) w m)
     (frame : Frame domain v w pc m) (machine : w 8 = v 10) (dest : w 9 = v 13)
     (ptr : readLE m 8 (base v+16) = p) (len : readLE m 8 (base v+24) = rest.length)
     (value : SourceOp.Borrow domain m p rest) :
@@ -68,7 +68,7 @@ private theorem Code.transfer (code : Code text policy compact take)
   have := frame.stack.top
   have := frame.stack.fits 2
   let t := put (put w 12 p) 13 rest.length
-  have next : Link.AtPC text domain s (fuel+3) (policy+696) t m := by
+  have next : Link.AtPC text domain s (fuel+3) (policy+767) t m := by
     apply hit.then_segment image (by decide)
     rw [code.common.payload, frame.sp,
       show rv.plus (base v) 16 = base v+16 from Nat.mod_eq_of_lt (by omega),
@@ -104,7 +104,7 @@ private theorem payload (input : StreamView domain v m p total pos rest)
 theorem Code.consume (code : Code text policy compact take)
     (layout : Layout (loadLinked text 0) policy)
     (handler : Move.Code (loadLinked text 0) policy operand writer) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+191) w m)
+    (hit : Link.AtPC text domain s fuel (policy+180) w m)
     (live : Active domain (stream v) w pc m) (len : w 11 = n)
     (stack : Stack domain v pc) (above : v 2 ≤ v 10)
     (top : v 10+352 ≤ 2^64) (header : Mapped domain 24 (v 10+40))

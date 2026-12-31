@@ -4,9 +4,11 @@ import compact_zstd
 from compact_zstd import LIMIT, WHOLE_LIMIT
 from inline_repeat import compact_size
 from page_schedule import PageSchedule, schedule_size
+from register_vm import DEQUE_LEAF_VERSION
 from script_vm import ScriptFailure, p2mr_root, valid_control_size
 
 
+TAPSCRIPT = 0xC0
 ZSTD = b"\x04"
 
 
@@ -33,17 +35,23 @@ def decode_program(item, physical_size):
     return output
 
 
-def resolve_program(item, control, context, physical_size):
-    """Return the authenticated decoded program. Even a tagged item can be raw."""
+def resolve_leaf(item, control, context, physical_size):
+    """Return the authenticated program and its leaf hash, trying raw bytes first."""
     if not len(item) <= physical_size <= LIMIT:
         raise ScriptFailure("invalid physical witness size")
     if not valid_control_size(len(control)) or control[0] != (context.leaf_version | 1):
         raise ScriptFailure("invalid P2MR control block")
-    if context.input_scriptpubkey == b"\x52\x20" + p2mr_root(context.tapleaf_hash(item), control):
-        return item
+    leaf = context.tapleaf_hash(item)
+    if context.input_scriptpubkey == b"\x52\x20" + p2mr_root(leaf, control):
+        return item, leaf
+    if context.leaf_version == TAPSCRIPT:
+        raise ScriptFailure("Tapscript requires a raw P2MR commitment")
     program = decode_program(item, physical_size)
-    context.authenticate_leaf(program, control)
-    return program
+    return program, context.authenticate_leaf(program, control)
+
+
+def resolve_program(item, control, context, physical_size):
+    return resolve_leaf(item, control, context, physical_size)[0]
 
 
 def execution_schedule(item, program):
@@ -61,17 +69,25 @@ def encode_program(program, *, plan=None):
     return None if body is None else ZSTD + body
 
 
-def relay_programs(programs, physical_size_for_item, valid, *, plans=None):
+def relay_programs(leaves, physical_size_for_item, valid, *, plans=None):
     """Select presentations for authenticated programs in transaction input order.
 
+    Each leaf is an authenticated (version, program) pair. Unassigned
+    versions have no local relay rules. Tapscript stays raw.
     Supply execution plans by input index for large RegScript programs.
     physical_size_for_item(index, item) counts the serialized witness of that
     input with the replacement. valid(items) rechecks the entire transaction
     with the selected items, including its weight, budgets and leaf predicates.
     """
-    raw = tuple(programs)
+    leaves = tuple(leaves)
+    if any(version not in (TAPSCRIPT, DEQUE_LEAF_VERSION) for version, _ in leaves):
+        raise ScriptFailure("unknown P2MR leaf version for relay")
+    raw = tuple(program for _, program in leaves)
     candidates = []
-    for index, program in enumerate(raw):
+    for index, (version, program) in enumerate(leaves):
+        if version == TAPSCRIPT:
+            candidates.append(program)
+            continue
         plan = plans.get(index) if plans is not None else None
         encoded = encode_program(program, plan=plan)
         if encoded is not None and len(encoded) < len(program):

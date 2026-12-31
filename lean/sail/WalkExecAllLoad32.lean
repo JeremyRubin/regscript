@@ -42,7 +42,7 @@ theorem BaseHandler.load32
   obtain ⟨view, _, apart⟩ := op.view
   obtain ⟨_, _, nonnull, bytes, _⟩ := op.ready.streamView
   have step := code.run (stream := st.stream) handler.move.move.entry.toLayout
-    handler.control.reserve.leaf hit active data view.pointer (view.size.trans view.remaining)
+    handler.control.takeLeaf hit active data view.pointer (view.size.trans view.remaining)
     view.position nonnull bytes (fun i lo hi => apart i lo (by rw [view.remaining]; omega))
   have balance := dispatchState.balance paid.before.balance.symm paid.funded
   rw [model.narrow _ _ _ (dispatchState st) family paid.data.2.clean, load32Result,
@@ -64,7 +64,7 @@ theorem BaseHandler.load32
   obtain ⟨_, r, live, value, next⟩ := step
   obtain ⟨_, frame, machine, dest, pointer, span, prepared⟩ :=
     upper.run handler.move.image next live.toFrame live.machine live.dest value
-  obtain ⟨_, v, call, regs, entered⟩ := PolicyOp.Load32.write store handler.move.move.handler
+  obtain ⟨_, v, call, regs, entered⟩ := PolicyOp.Load32.write true store handler.move.move.handler
     handler.move.image prepared frame machine dest pointer span
   have size : (ReleaseWords.word (VM.unsigned (st.stream.take 4).reverse)).length = 8 := by
     simp [ReleaseWords.word]

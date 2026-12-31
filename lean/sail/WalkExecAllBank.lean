@@ -21,13 +21,13 @@ variable {e : Main} {k : Scope} {pos cursor : Nat} {b kind : UInt8}
   {st : State} {inv : DataInvariant} {policy byte slice product bank route : Nat}
 
 theorem bankRoute (range : 64 ≤ kind.toNat ∧ kind.toNat ≤ 166) :
-    PackedPolicy.target kind = 417 :=
+    PackedPolicy.target kind = 450 :=
   (show ∀ i : Fin 256, 64 ≤ i.val ∧ i.val ≤ 166 →
-    PackedPolicy.target (UInt8.ofFin i) = 417 by decide +kernel) kind.toFin range
+    PackedPolicy.target (UInt8.ofFin i) = 450 by decide +kernel) kind.toFin range
 
-private theorem notMarker (live : PackedPolicy.target kind ≠ 437) :
+private theorem notMarker (live : PackedPolicy.target kind ≠ 144) :
     policyMarker kind.toNat = false :=
-  (show ∀ i : Fin 256, PackedPolicy.target (UInt8.ofFin i) ≠ 437 →
+  (show ∀ i : Fin 256, PackedPolicy.target (UInt8.ofFin i) ≠ 144 →
     policyMarker i.val = false by decide +kernel) kind.toFin live
 
 def PackedEntry (e : Main) (route pc : Nat) (k : Scope) (pos : Nat)
@@ -36,7 +36,7 @@ def PackedEntry (e : Main) (route pc : Nat) (k : Scope) (pos : Nat)
   let cur := k.reader e.activation e.dir (pos+2) bs
   PackedPolicy.target kind = route ∧ policyMarker kind.toNat = false ∧
   ∃ fuel t, WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner ∧
-    PackedCall e.domain w t (e.site+214) (packedResume e.start route) b kind m ∧
+    PackedCall e.domain w t (e.site+216) (packedResume e.start route) b kind m ∧
     ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length
       e.addr e.bytes work calls cur e.activation.stack ∧
     PolicyInputs e.domain t m (e.caller 11+cur.first) cur.len e.bytes.length bs ∧
@@ -44,12 +44,12 @@ def PackedEntry (e : Main) (route pc : Nat) (k : Scope) (pos : Nat)
 
 theorem Paid.enterPacked
     (paid : Paid e inv k pos b (kind::bs) st s a z work calls cursor w)
-    (address : e.addr = 0x19188)
+    (address : e.addr = 0x1b4f0)
     (code : PackedCode e.text e.start byte policy slice product bank)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
     (family : b.toNat / 16 = 11) (target : PackedPolicy.target kind = route)
-    (live : route ≠ 437) (dst : route = 417 → b.toNat % 16 < 15) :
+    (live : route ≠ 144) (dst : route = 450 → b.toNat % 16 < 15) :
     ∃ m, BeforeArgs e.v m a ∧
       PackedEntry e route (packedHandler policy slice product bank route) k pos b kind bs
         s w m (Batch.unitCost work) (calls+1) := by

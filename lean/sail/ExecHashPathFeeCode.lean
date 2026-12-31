@@ -32,18 +32,18 @@ def pathBalance (op : Alu) (w : Registers) (left : Nat) :=
   put (put t 12 fee) 12 (op.plus fee 1)
 
 structure PathFeeCode (code : List Insn) (start : Nat) : Prop where
-  measure : ∀ op w, runSegment code op 5 (start+268) w =
+  measure : ∀ op w, runSegment code op 5 (start+318) w =
     .read 8 (op.plus (w 2) 1216) fun pre =>
-      .tail (address (start+273)) (pathMeasure op w pre)
-  cap : ∀ op w, runSegment code op 2 (start+273) w =
+      .tail (address (start+323)) (pathMeasure op w pre)
+  cap : ∀ op w, runSegment code op 2 (start+323) w =
     let t := put w 11 (op.plus 0 1024)
-    if t 11 < w 12 then .tail (address (start+287)) t else .tail (address (start+275)) t
-  price : ∀ op w, runSegment code op 7 (start+275) w =
-    .tail (address (start+282)) (pathPrice op w)
-  balance : ∀ op w, runSegment code op 5 (start+282) w =
+    if t 11 < w 12 then .tail (address (start+337)) t else .tail (address (start+325)) t
+  price : ∀ op w, runSegment code op 7 (start+325) w =
+    .tail (address (start+332)) (pathPrice op w)
+  balance : ∀ op w, runSegment code op 5 (start+332) w =
     .read 4 (op.plus (w 9) 20) fun left =>
       let t := pathBalance op w left
-      if left ≥ t 12 then .tail (address (start+337)) t else .tail (address (start+287)) t
+      if left ≥ t 12 then .tail (address (start+353)) t else .tail (address (start+337)) t
 
 end
 

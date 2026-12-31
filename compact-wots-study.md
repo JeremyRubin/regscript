@@ -7,7 +7,7 @@ witness at depth one. It looks for base-32 challenge digits summing to
 543 and verifies in 263 chain steps. The smaller profile uses 245 steps.
 [One-time draft](one-time-wots.md) · [Base-64 vector](demo/vectors/deque/wots-0e.json)
 
-The 27-chain example uses 580 witness bytes and omits zero digits at the
+The 27-chain example uses 583 witness bytes and omits zero digits at the
 end of the signed challenge. Each profile stores its 16-byte chain
 endpoints in one memory region. Profile `0x08` declares 695 compute units in a
 two-byte field. [27-chain vector](demo/vectors/deque/wots-27.json)
@@ -20,15 +20,15 @@ python3 demo/deque_signatures.py wots-04 wots-05 wots-08 wots-0c wots-0e wots-27
 
 | Proposed leaf | Program B | Depth-one witness B, no annex | Executed ticks | Signed vector |
 | --- | ---: | ---: | ---: | --- |
-| Profile `0x04` | 90 | 673 | 675 | [Vector](demo/vectors/deque/wots-04.json) |
-| Profile `0x05` | 90 | 577 | 701 | [Vector](demo/vectors/deque/wots-05.json) |
+| Profile `0x04` | 90 | 673 | 679 | [Vector](demo/vectors/deque/wots-04.json) |
+| Profile `0x05` | 90 | 577 | 700 | [Vector](demo/vectors/deque/wots-05.json) |
 | Profile `0x08` | 88 | 415 | 2,757 | [Vector](demo/vectors/deque/wots-08.json) |
-| Profile `0x0c` | 90 | 673 | 557 | [Vector](demo/vectors/deque/wots-0c.json) |
+| Profile `0x0c` | 90 | 673 | 556 | [Vector](demo/vectors/deque/wots-0c.json) |
 | Profile `0x0d` | 90 | 577 | 647 | [Vector](demo/vectors/compact_wots_deque_spend.json) |
-| Profile `0x0e` | 90 | 513 | 586 | [Vector](demo/vectors/deque/wots-0e.json) |
-| 27 chains | 77 | 580 | 482 | [Vector](demo/vectors/deque/wots-27.json) |
-| 28 chains | 77 | 596 | 494 | [Vector](demo/vectors/deque/wots-28.json) |
-| 29 chains | 82 | 617 | 515 | [Vector](demo/vectors/deque/wots-29.json) |
+| Profile `0x0e` | 90 | 513 | 588 | [Vector](demo/vectors/deque/wots-0e.json) |
+| 27 chains | 80 | 583 | 485 | [Vector](demo/vectors/deque/wots-27.json) |
+| 28 chains | 80 | 599 | 497 | [Vector](demo/vectors/deque/wots-28.json) |
+| 29 chains | 85 | 620 | 515 | [Vector](demo/vectors/deque/wots-29.json) |
 
 The comparative study below retains its flat-leaf byte listings, signed spends and original pricing assumptions. The historical 516-byte and 582-byte results use that encoding. [Archived signed comparisons](demo/vectors/compact_wots_spends.json)
 
@@ -65,11 +65,12 @@ requires no search.
 The submitted SHRINCS draft specifies a 548-byte minimum stateful
 signature and a 48-byte public key. It does not specify a Bitcoin
 opcode. For a size comparison, a dedicated SHRINCS check could use a
-50-byte leaf: one byte to push the public key, the 48-byte key and
-one check opcode. This assumes that the check fixes the `bitcoin-tx`
-context, which the RegScript verifier instead embeds as 12 bytes.
-Assuming a default sighash, one signature item and no annex, the
-depth-one witness serializes to **637 bytes**. This is
+50-byte leaf with one byte to push the public key, the 48-byte key
+and one check opcode. This model assumes that the check fixes the
+`bitcoin-tx` context. The [RegScript examples](shrincs-signatures.md)
+embed the ten bytes `0008 || "bitcoin0"` in the program.
+With a default sighash, one signature item and no annex, the modeled
+dedicated leaf gives a **637-byte** depth-one witness. This is
 a hypothetical layout, not a proposed consensus or fee rule. The
 32-byte P2MR root belongs to the output scriptPubKey, not this leaf.
 [Submitted SHRINCS draft](https://github.com/bitcoin/bips/blob/7bfbd444c4dd8b3899413509b4c0fec5a5c3a1de/bip-XXXX.md#overview)
@@ -90,7 +91,7 @@ the proposed restoration of executable depth-zero P2MR leaves, that
 modeled SHRINCS leaf could use a one-byte control block, yielding
 **605 bytes**, or **25 bytes more** than the draft depth-one spend. Our output
 has one compact signing opportunity and a separate standard FIPS leaf.
-The current FIPS fallback uses an 8,205-byte witness at depth one. It
+The current FIPS fallback uses an 8,062-byte witness at depth one. It
 funds every valid round count without an annex.
 With the same depth-one layout and no annex, the 5,777-byte stateless
 SHRINCS signature would occupy a 5,866-byte input witness. Both SHRINCS

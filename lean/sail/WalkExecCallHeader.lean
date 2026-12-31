@@ -1,7 +1,7 @@
 import WalkExecDirectRun
 
 /-! Compose the header debit, packed dispatch and visitor's ID read
-  from one walk_step entry. The ID decision sees the tail after the
+  from one rs_walk_step entry. The ID decision sees the tail after the
   header, with no implicit lookahead beyond the active slice. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 

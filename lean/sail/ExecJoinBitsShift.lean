@@ -18,12 +18,12 @@ variable {domain : Nat → Prop} {v w u : Registers} {s : Cpu} {m r : RAM}
 private theorem combined (code : JoinBitsShift (loadLinked text 0) start word)
     (byteCode : ByteCode (loadLinked text 0) start byte)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+471) w m)
+    (hit : Link.AtPC text domain s fuel (start+477) w m)
     (active : ByteCaller domain v w pc m) (amount : w 11 = shift) (high : w 13 = a)
     (low : w 12 = b) (small : shift ≤ 64) (right : b < 2^64) :
     if b < 2^shift ∧ a*2^shift+b < 2^64 then
       ∃ u n, ByteCaller domain v u pc m ∧ u 12 = a*2^shift+b ∧
-        Link.AtPC text domain s n (start+483) u m
+        Link.AtPC text domain s n (start+489) u m
     else PolicyOp.Answer text domain s v pc m false := by
   let t := put w 10 64
   have held : ByteCaller domain v t pc m :=
@@ -52,14 +52,14 @@ private theorem combined (code : JoinBitsShift (loadLinked text 0) start word)
 theorem run (code : JoinBitsShift (loadLinked text 0) start word)
     (byteCode : ByteCode (loadLinked text 0) start byte)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+471) w m)
+    (hit : Link.AtPC text domain s fuel (start+477) w m)
     (active : ByteCaller domain v w pc m) (mapped : Mapped domain 1648 (base v))
     (amount : w 11 = shift) (high : w 13 = a) (low : w 12 = b)
     (small : shift ≤ 64) (_left : a < 2^64) (right : b < 2^64)
     (size : readLE m 1 (base v+1583) = width.toNat) :
     if b < 2^shift ∧ a*2^shift+b < 2^64 then
-      ∃ u n, ByteCaller domain v u pc m ∧ (∀ i, u i < 2^64) ∧ u 1 = address (start+488) ∧
-        u 10 = v 10 ∧ u 11 = v 13 ∧ u 12 = a*2^shift+b ∧ u 13 = width.toNat ∧
+      ∃ u n, ByteCaller domain v u pc m ∧ (∀ i, u i < 2^64) ∧ u 1 = address (start+495) ∧
+        u 10 = v 10 ∧ u 11 = v 13 ∧ u 12 = a*2^shift+b ∧ u 13 = width.toNat ∧ u 14 = 0 ∧
         Link.AtPC text domain s n word u m
     else PolicyOp.Answer text domain s v pc m false := by
   have result := code.combined byteCode layout image hit active amount high low small right
@@ -69,8 +69,8 @@ theorem run (code : JoinBitsShift (loadLinked text 0) start word)
     obtain ⟨t, n, caller, value, next⟩ := result
     have := caller.stack.top
     have := caller.stack.fits 2
-    let prepared := put (put (put t 13 width.toNat) 10 (v 10)) 11 (v 13)
-    have args : Link.AtPC text domain s (n+3) (start+486) prepared m := by
+    let prepared := put (put (put (put t 13 width.toNat) 10 (v 10)) 11 (v 13)) 14 0
+    have args : Link.AtPC text domain s (n+4) (start+493) prepared m := by
       apply next.then_segment image (by decide)
       rw [code.args, caller.sp, caller.machine, caller.dest,
         show rv.plus (base v) 1583 = base v+1583 from Nat.mod_eq_of_lt (by omega),
@@ -78,14 +78,14 @@ theorem run (code : JoinBitsShift (loadLinked text 0) start word)
         show rv.plus (v 13) 0 = v 13 from Nat.mod_eq_of_lt (caller.stack.fits _)]
       exact Link.Reaches.load (fun i lo hi => mapped i (by omega) (by omega))
         size (Link.Reaches.tail _ _ _ _)
-    let out := put prepared 1 (address (start+488))
+    let out := put prepared 1 (address (start+495))
     have call := args.then_tail image (by decide) (Replay.direct_call code.call _)
     have held : Frame domain v out pc m := by
       unfold out prepared
-      iterate 4 refine Frame.put ?_ _ _ (by decide)
+      iterate 5 refine Frame.put ?_ _ _ (by decide)
       exact caller.toFrame
     refine ⟨out, _, ⟨held, caller.machine, caller.dest, caller.reader⟩,
-      PolicyOp.Size.AtWord.fits call held.stack.fits ?_, rfl, rfl, rfl, value, rfl, call⟩
+      PolicyOp.Size.AtWord.fits call held.stack.fits ?_, rfl, rfl, rfl, value, rfl, rfl, call⟩
     intro i outside
     exact held.fixed i (by simp [volatile]; omega) (by omega) (by simp [slots]; omega)
   rename_i invalid
@@ -95,7 +95,7 @@ theorem run (code : JoinBitsShift (loadLinked text 0) start word)
 theorem finish (code : JoinBitsShift (loadLinked text 0) start word)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
     (active : ByteCaller domain v u pc m)
-    (result : PolicyOp.Answer text domain s u (start+488) r ok)
+    (result : PolicyOp.Answer text domain s u (start+495) r ok)
     (same : ∀ i, u 2 ≤ i → i < v 2 → r i = m i) :
     PolicyOp.Answer text domain s v pc r ok := by
   obtain ⟨_, t, kept, status, hit⟩ := result

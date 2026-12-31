@@ -13,19 +13,21 @@ theorem fieldReductionSeparate (s : PresentedFrame.Shape) (extra : Nat) :
   embedding_before _ _ _ (by intro j;simp [Product.left,Product.right,Layout.slice,Nat.not_le_of_gt j.isLt])
 
 private theorem output_eq (n : Nat) (f : Frame 32) (size : n≤520) :
-    (fun k => (WalkFields.row n (outputBit n) k).read f)=BankProgram.encodeValue 520 (VM.bigEndian (bits f).toNat n) := by
-  have len : (VM.bigEndian (bits f).toNat n).length=n := by simp
+    (fun k => (WalkFields.row n outputBit k).read f)=BankProgram.encodeValue 520 (VM.bigEndian (bits f).toNat n).reverse := by
+  have len : (VM.bigEndian (bits f).toNat n).reverse.length=n := by simp
   rw [←len] at size
-  have enc := WalkFields.row_eq (VM.bigEndian (bits f).toNat n) size (outputBit n) f
+  have enc := WalkFields.row_eq (VM.bigEndian (bits f).toNat n).reverse size outputBit f
   apply Eq.trans _ (enc ?_)
   · rw [len]
   intro i h j hj
-  rw [WalkFields.outputBit _ n i j (by omega) hj]
-  let k := 8*(n-1-i)+j
+  simp only [VM.bigEndian,List.map_reverse,List.reverse_reverse,List.getElem_map,List.getElem_range]
+  change _ = (BitVec.ofNat 8 ((bits f).toNat >>> (8*i))).getLsbD j
+  rw [BitVec.getLsbD_ofNat,Nat.testBit_shiftRight,decide_eq_true hj,Bool.true_and]
+  let k := 8*i+j
   by_cases used : k<32
-  · simp only [outputBit,show 8*(n-1-i)+j=k from rfl,dif_pos used,Source.read]
+  · simp only [outputBit,show 8*i+j=k from rfl,dif_pos used,Source.read]
     exact (bits_at f ⟨k,used⟩).symm
-  · simp only [outputBit,show 8*(n-1-i)+j=k from rfl,dif_neg used,Source.read]
+  · simp only [outputBit,show 8*i+j=k from rfl,dif_neg used,Source.read]
     exact (Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le (bits f).isLt (Nat.pow_le_pow_right (by decide) (by omega : 32≤k)))).symm
 
 private theorem highWord (w : Layout width m) (f : Frame m) (n : Nat) :
@@ -49,14 +51,14 @@ theorem finish_eq (i : Input s extra) (regions : BorrowedRegions i) (refs os) (f
     (old : holds i refs os f st) (dst n total : Nat) (positive : 1≤n) (short : n≤8) (acc : (bits ((sum (reductionArea s cs extra)).get f)).toNat=total) :
     Option.Rel (holds i refs os)
       (eval (finish (MountedSeed.store s extra) (PresentedExecution.ports s cs extra).scratch (reductionArea s cs extra) (by decide) dst n) f)
-      ((CSource.ReleaseFieldOps.fixed total n).bind (fun v => (ReleaseMachine.write dst v st).map Prod.snd)) := by
+      (((CSource.ReleaseFieldOps.fixed total n).map List.reverse).bind (fun v => (ReleaseMachine.write dst v st).map Prod.snd)) := by
   let w := reductionArea s cs extra
   let r := (PresentedExecution.ports s cs extra).scratch
   have tmp : Temporary s extra r := (fieldTemporary s extra).inside _
   have sep : before r w := fun j => fieldReductionSeparate s extra ((Product.right _ Width).pin j)
   have free : before (sum w) r := before_symm _ _ (outside_embedding _ _ _ (outside_embedding _ _ _ sep))
-  let value := VM.bigEndian total n
-  let map := WalkFields.row n (outputBit n)
+  let value := (VM.bigEndian total n).reverse
+  let map := WalkFields.row n outputBit
   let post := (Plan.action ((sum w).load r map (List.finRange Width))).seq (WalkValue.write (MountedSeed.store s extra) r (by decide) dst)
   change (bits ((sum w).get f)).toNat=total at acc
   have encode : (fun k => (map k).read ((sum w).get f))=BankProgram.encodeValue 520 value := by

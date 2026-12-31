@@ -18,20 +18,20 @@ def writerRegs (v : Registers) (start : Nat) :=
   put (args rv (digits rv v (base v))) 1 (address (start+21))
 
 private theorem writerRegs.kept {i : Nat}
-    (link : i ≠ 1) (sp : i ≠ 2) (temp : i ≠ 5) (arg : i < 12 ∨ 17 < i) :
+    (link : i ≠ 1) (sp : i ≠ 2) (arg : i < 12 ∨ 17 < i) :
     writerRegs v start i = v i := by
   unfold writerRegs args digits
-  simp only [put, link, sp, temp, ↓reduceIte]
+  simp only [put, link, sp, ↓reduceIte]
   repeat' first | rfl | rw [if_neg (by omega)]
 
 theorem Code.call (code : Code (loadLinked text 0) start writer)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel start v m)
     (fits : ∀ i, v i < 2^64) (room : 16 ≤ v 2) (value : v 12 = n) :
-    Link.AtPC text domain s (fuel+8+11+2) writer (writerRegs v start) (saved v m n) := by
+    Link.AtPC text domain s (fuel+7+12+2) writer (writerRegs v start) (saved v m n) := by
   have top := fits 2
   have bound : base v+16 = v 2 := Nat.sub_add_cancel room
   let t := digits rv v (base v)
-  have setup : Link.AtPC text domain s (fuel+8) (start+8) t (spill v m) := by
+  have setup : Link.AtPC text domain s (fuel+7) (start+7) t (spill v m) := by
     apply hit.then_segment image (by decide)
     rw [code.enter]
     dsimp only
@@ -40,7 +40,7 @@ theorem Code.call (code : Code (loadLinked text 0) start writer)
     exact Link.Reaches.store rfl (Link.Reaches.tail _ _ _ _)
   have offset (i : Nat) (small : i ≤ 7) : rv.plus (t 2) i = base v + i :=
     Nat.mod_eq_of_lt (by omega : base v + i < 2^64)
-  have step : Link.AtPC text domain s (fuel+8+11) (start+19) (args rv t) (saved v m n) := by
+  have step : Link.AtPC text domain s (fuel+7+12) (start+19) (args rv t) (saved v m n) := by
     apply setup.then_segment image (by decide)
     rw [code.word, offset 0 (by decide), offset 1 (by decide), offset 2 (by decide),
       offset 3 (by decide), offset 4 (by decide), offset 5 (by decide), offset 6 (by decide),
@@ -60,7 +60,7 @@ theorem writerRegs.fits (fits : ∀ i, v i < 2^64)
     rw [Nat.sub_add_cancel physical.1] at eq
     rw [← eq]
     exact word.isLt
-  rw [writerRegs.kept (by omega) (by omega) (by omega) (by omega)]
+  rw [writerRegs.kept (by omega) (by omega) (by omega)]
   exact fits i
 
 theorem Code.resume (code : Code (loadLinked text 0) start writer) (image : Link.Image text)
@@ -78,7 +78,7 @@ theorem Code.resume (code : Code (loadLinked text 0) start writer) (image : Link
       t i = v i := by
     rw [kept i q]
     simp [volatile] at q
-    exact writerRegs.kept (by simpa using out) sp (by omega) (by omega)
+    exact writerRegs.kept (by simpa using out) sp (by omega)
   obtain ⟨_, held, value, endPC⟩ :=
     code.pop.run image done (sp ▸ top) (fits 2) link (by decide) (by decide) (by decide) fixed
       (by

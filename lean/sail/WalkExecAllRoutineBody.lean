@@ -26,7 +26,7 @@ def RoutineBody (svc : Link.Services) (e : Main) (lengths storage : Nat)
     (effects : ReleaseControl.Effects State) (defs : List Routine) (fs : List Suspended) :=
   ∀ {id first wire defn cursor callerRAM f frames} {ids : List Nat} {st s a work calls},
     (e.dir.starts.2.zip e.dir.routines)[id]? = some (first,wire) →
-    defs[id]? = some defn → routineUsing frame e.dir (first,wire) = some defn →
+    defs[id]? = some defn → routineUsing Extensions.reader e.dir (first,wire) = some defn →
     Batch.admitted fs.length e.dir.routines.length ⟨ids.length, ifs frames⟩ defn.peak →
     (∀ g ∈ fs, g.depth ≤ frames.length) →
     CallReady e lengths storage cursor callerRAM (calleeReader f first wire.length)

@@ -19,8 +19,8 @@ theorem ReaderCall.source (call : ReaderCall w t) (m : RAM) :
     Fse.src t m = Table.source w m := by rw [Fse.src,call.input]; rfl
 
 theorem Site.reader (site : Site domain w m input) (link : w 1 = address pc)
-    (mode : w 14 = 2) (hit : Link.AtPC text domain s fuel 8697 w m) :
-    ∃ t, ReaderCall w t ∧ Link.AtPC text domain s (fuel+20) 9011 t m ∧
+    (mode : w 14 = 2) (hit : Link.AtPC text domain s fuel ZstdPC.table w m) :
+    ∃ t, ReaderCall w t ∧ Link.AtPC text domain s (fuel+20) ZstdPC.readFse t m ∧
       t 1 = address pc ∧ Fse.ReaderInput domain t m ∧ Fse.Storage domain t m ∧
       Fse.src t m ≠ 0 ∧ Fse.size t m = input.size := by
   have := site.index

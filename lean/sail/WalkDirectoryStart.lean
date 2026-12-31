@@ -75,7 +75,7 @@ theorem DirectoryLoop.definitions {program : List UInt8} {cost : Nat}
     (parsed : ReleaseDirectory.parse program = some (dir,cost))
     (count : (dir.starts.2.zip dir.routines).length = n) :
     TableResult text domain s v r (installed v m) site 0 n
-      (ReleaseControl.definitionsUsing ReleaseControl.frame dir) := by
+      (ReleaseControl.definitionsUsing Extensions.reader dir) := by
   have table := loop.install scanner.headers.image args hit data
   by_cases none : n = 0
   · rw [if_pos none] at table

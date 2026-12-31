@@ -1,5 +1,10 @@
 # Running the specification of a RegScript spend
 
+The timings and equivalence results below use the earlier instruction
+set. The [active receipt comparison](../lean/README.md#replay-current-spend-fixtures)
+checks current programs against the public interpreter and explains
+how the scanner can accept a spend without executing its instructions.
+
 Two verifiers can compute the same hash and still disagree about a spend.
 Suppose a signature check uses the entire work budget. Charge one extra
 tick, the smallest unit of work, and the spend fails.
@@ -15,13 +20,13 @@ Boolean gates. The C interpreter can call an optimized hash function.
 [![The RegScript BIP specifies the language used by Base, the Lean reference verifier, and the C interpreter. NanoBase expresses Base’s rules in bits. Lean proves both NanoBase and the C source model return the same receipt as Base.](regscript-verification-layers.svg){: .article-diagram}](regscript-verification-layers.svg)
 
 The dashed lines mark the proof connections. Lean proves that the
-integrated Nano evaluator (`--nano`) and the closed bit program behind
+integrated Nano evaluator (`--nano`) and the witness circuit behind
 `--nano-raw` return the same **receipt** as Base. The receipt records
 whether the spend passes and how much work it uses, including hash
 calls. The theorems cover the whole spend, from matching the program
 to the output commitment through running its instructions.
 [Integrated Nano proof](../lean/RegScript/Nano/Verifier.lean) ·
-[Closed bit program proof](../lean/RegScript/Nano/Program/Receipt.lean)
+[Witness circuit proof](../lean/RegScript/Nano/Raw/ActivePlan.lean)
 
 Lean also proves the same receipt equality for the source-linked C
 model under the workspace and host assumptions. Applying that result
@@ -57,11 +62,11 @@ Lean checks the rounds for every starting value and tracks the bytes
 
 Both verifiers charge for the `CHAIN` instruction as a whole. If Base
 charged each round as another instruction, a spend with exactly enough
-ticks could pass in C and fail in Base. For the current 182-byte FIPS 205
-program, the unpadded spend used 8,470 ticks, executed 871 instructions,
-called SHA-256 2,101 times, and processed 4,269 SHA-256 blocks.
-An optimized verifier can check these same counters with the same program
-and witness.
+ticks could pass in C and fail in Base. The current 167-byte FIPS 205 program
+uses a newer `CHAIN` encoding. In the active Lean interpreter, the unpadded spend used 7,815 ticks, executed 392 instructions,
+called SHA-256 2,130 times, and processed 4,326 SHA-256 blocks.
+Base and Nano use the fixed-slot comparison program, whose explicit
+reads fit the older instruction set.
 [Signed SLH-DSA spend](../slh-dsa-sha2-128s-script.md) ·
 [Receipt replay](../lean/check_spends.py)
 
@@ -121,21 +126,18 @@ libsecp256k1, and its `CHAIN` accelerator.
 
 The Nano column uses `--nano`. Lean runs the verifier and calls faster
 word-based evaluators for several bit circuits. The `--nano-raw` mode
-expresses the whole verifier as one bounded bit program. Its inputs are
-the transaction fields, input index, witness, and budget. It finds the
-spent output, checks the program commitment, prepares the memory regions, and
-runs the program and any routines it calls. The CLI limits `--nano-raw`
-to raw witnesses. Base and `--nano` also accept resident compact Zstd
-through the same C decoder. A register
-write records only the bits it updates. Lean checks that these evaluators
-follow the bit-level rules.
-[Integrated verifier](../lean/RegScript/Nano/Verifier.lean) · [Closed bit-register program](../lean/RegScript/Nano/Raw/Verifier.lean)
+takes the public input values and stream length and constructs a
+bit program for every possible stream of that length. Its 161 output
+bits give the verification receipt. The `--nano-packed` mode reuses
+the control compiler and materializes register and bank values between
+instructions. Lean proves the two evaluations agree. Both accept raw
+and compact Zstd inputs.
+[Integrated verifier](../lean/RegScript/Nano/Verifier.lean) · [Witness circuit](../lean/RegScript/Nano/Raw/ActivePlan.lean) · [Packed evaluation](../lean/RegScript/Nano/Raw/Packed.lean)
 
-The scalar evaluator has its own timings. Even a one-byte `READ` must
-pass the scan, check the budget, write a register, and check for leftover
-witness bytes. The current signed key-hash spend executes eight instructions,
-computes a transaction digest, and verifies a Schnorr signature. It uses
-246 ticks and leaves 1,126. It records one hash call and one SHA-256 block.
+### Historical scalar measurements
+
+The timings below describe the earlier shape-only circuit, grammar
+and fixtures. They do not measure the active witness circuit.
 
 Using the newer storage layout, `--nano-raw` verified the full FIPS 205
 spend in **12.592 seconds** on arm64 macOS with Lean 4.33.1. The same
@@ -162,7 +164,11 @@ used three timed batches at `0be17697`. The `CALL` and `BATCH` example
 used three batches at `e60ede0f`. It calls two routines and visits the
 same two-entry memory region twice.
 
-SHRINCS used one timed batch at `f7c31dc6`. Its scalar run used 1,199
+SHRINCS used one timed batch at `f7c31dc6`. Run the SHRINCS benchmark
+at that revision to use its explicit witness reads. Both current
+SHRINCS programs use direct `CHAIN` operands. The benchmark refuses
+to report a timing when a verifier returns the wrong receipt.
+The earlier SHRINCS scalar run used 1,199
 ticks with 3,165 left, executed 180 instructions, and recorded 252 hash
 calls and 512 SHA-256 blocks. The earlier FIPS run spent 8,731 ticks and
 had 24,805 left. It recorded 2,116 hash calls and 4,299 SHA-256 blocks.
@@ -173,17 +179,18 @@ separate replay at `1400f1a1` took 1,881.708 seconds including startup.
 
 All four verifiers reject the `CALL` and `BATCH` example when the second
 witness byte changes. Run these commands from `lean/` to time the hash,
-routine, and signature examples.
+routine, and signature examples. Use packed execution for the current SHRINCS
+and FIPS programs. Expanding all their gates at once can exhaust memory.
 
 ```sh
 python3 -B bench_modes.py --nano-raw --spend hash-chain-path --samples 3
 python3 -B bench_modes.py --nano-raw --spend call-batch-bank --samples 3
-python3 -B bench_modes.py --nano-raw --spend shrincs-stateful --samples 1 --timeout-seconds 900
-python3 -B bench_modes.py --nano-raw --spend fips --single-pass --timeout-seconds 60
+python3 -B bench_modes.py --nano-packed --spend shrincs-stateful --samples 1
+python3 -B bench_modes.py --nano-packed --spend fips --single-pass
 ```
 
 The last command times one verification in each mode and checks all seven
-receipt fields. It skips calibration and warmup so a long scalar spend
+receipt fields. It skips calibration and warmup so a long spend
 only runs once. Parsing the fixture still happens outside the timer.
 
 The native evaluator uses the scan to find instruction ranges, hashes
@@ -220,12 +227,14 @@ the fast C verifier on the same inputs and compare all seven fields.
 `RawSpend.verify_eq` compares the two verifier entry points.
 `RawSpend.program_eq` covers the single bit program. `RawSpend.cSource_eq`
 covers the C source model under the workspace and cleanup assumptions.
-The Lean axiom reports include the native bit-vector decision procedure
-used to prove facts about words and circuits.
+The original Lean axiom reports included a native bit-vector decision
+procedure. The [current checks](../lean/CheckActive.lean) permit only
+propositional extensionality, choice and the quotient axiom in the
+active comparisons.
 [Read the theorem statements](../lean/RegScript/Nano/Program/Receipt.lean) ·
 [Memory region and routine regression spends](../lean/check_raw_boundaries.py)
 
-To reproduce the comparison, run `python3 -B bench_modes.py --samples 5`
+To run the current comparison, use `python3 -B bench_modes.py --samples 5`
 in `lean/`. The harness warms up each executable and chooses how many
 iterations to time. It rotates the execution order across five batches
 and checks the receipt on every iteration.
@@ -251,10 +260,10 @@ Subtract one tick and it fails. The [Base tests](../lean/check_spends.py) check 
 raw spends and their smaller compact Zstd presentations. They also change the program
 while keeping the original control block. Each rejection returns a zero
 balance and zero receipt. The comparison assumes a common decoder.
-Scheduled spends also require VM page checks, which this CLI omits.
-It rejects those compressed items.
+The current default CLI checks scheduled VM page reads as well.
+The resident modes reject scheduled presentations.
 [Operation inventory](../studies/regscript-base.md) ·
-[Authenticated verifier](../lean/RegScript/BaseMode.lean)
+[Authenticated verifier](../lean/RegScript/ActiveBase.lean)
 
 [One circuit, two ways to spend a branch](clocking-nanobase.md) follows
 a witness-dependent choice through the symbolic compiler and the clocked

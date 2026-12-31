@@ -18,7 +18,7 @@ variable {domain : Nat → Prop} {s : Cpu} {m a z : RAM} {w r : Registers}
   {base p owner size : Nat}
 
 def PooledPaths (svc : Option Link.Services) (domain : Nat → Prop) (s : Cpu) (a : RAM)
-    (base p slots width : Nat)
+    (base env p slots width : Nat)
     (dir : ReleaseControl.Directory) (safe : Nat → Prop) (failed : Cpu → Prop)
     (done : Cpu → Nat → Prop) :=
   let complete := fun back owner => Link.ThroughFills text domain
@@ -26,7 +26,8 @@ def PooledPaths (svc : Option Link.Services) (domain : Nat → Prop) (s : Cpu) (
   match backing dir slots width with
   | .resident => complete s 0
   | .allocate zero =>
-    ThroughAllocation text domain s (clearLengths a p) routineScanSite (storageBytes dir) zero
+    trackerSlot (clearLengths a p) (base+80) = env+72 ∧
+    ThroughAllocation text domain s (clearLengths a p) (base+80) routineScanSite (storageBytes dir) zero
       fun owner _ back => if owner = 0 then failed back
         else safe owner → (owner+storageBytes dir ≤ base ∨ base+512 ≤ owner) → complete back owner
 
@@ -34,7 +35,8 @@ variable {slots width n : Nat} {dir : ReleaseControl.Directory} {answer : Option
   {work : CSource.Charge.Work} {failed : Cpu → Prop} {done : Cpu → Nat → Prop}
 
 theorem liftPaths (r : Registers) {svc : Option Link.Services} {extra : Nat → Prop}
-    (separate : Separate base p width 0 0)
+    (table : readLE (clearLengths a p) 8 (w 10+8) = r 11)
+    (machine : w 10 = base+80) (separate : Separate base p width 0 0)
     (gap : p+workspaceSize slots width ≤ base ∨ base+512 ≤ p)
     (output : OutsideOutput r p (workspaceSize slots width))
     (run : ResultPaths svc text domain s (dequeView w) w (inputBase+209) a routineScanSite
@@ -46,7 +48,7 @@ theorem liftPaths (r : Registers) {svc : Option Link.Services} {extra : Nat → 
       OutsideOutput r (bankBase p width owner) (storageBytes dir) →
       ResultAtFree text domain state (dequeView w) w (inputBase+209) routineScanSite
         owner p width (storageBytes dir) m work answer → done state owner) :
-    PooledPaths svc domain s a base p slots width dir
+    PooledPaths svc domain s a base (r 11) p slots width dir
       (fun owner => FreshSources domain (dequeView w) owner dir (w 11) n
         dataAddress rodata.length p slots width ∧ extra owner ∧ OutsideOutput r owner (storageBytes dir)) failed done := by
   unfold ResultPaths AfterStorage at run
@@ -66,9 +68,10 @@ theorem liftPaths (r : Registers) {svc : Option Link.Services} {extra : Nat → 
   | allocate zero =>
     rw [plan] at run
     obtain ⟨_, _, hit, call, resume⟩ := run
-    refine ⟨_, _, hit, call, ?_⟩
-    intro owner contents bound back t state ram same value
-    have out := resume owner contents bound back t state ram same value
+    rw [machine] at table
+    refine ⟨congrArg (· + 72) table, _, _, hit, call, ?_⟩
+    intro owner contents bound clear back t state ram same value
+    have out := resume owner contents bound (by rw [machine]; exact clear) back t state ram same value
     dsimp only at out
     split
     · rename_i null

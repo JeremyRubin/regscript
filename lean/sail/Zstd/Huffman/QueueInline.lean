@@ -25,9 +25,9 @@ def reader (domain : Nat → Prop) (dst : Nat) : Site where
   trans p q := fun i h => (q i h).trans (p i h)
   ready u m := Mapped domain 8 (u 2+24) ∧ readLE m 8 (u 2+24) = dst ∧
     u 25 = 64 ∧ u 20 = 4096 ∧ u 2+188 ≤ u 11
-  entry := 6833+1253
-  accept := 6833+1368
-  reject := 6833+502
+  entry := ZstdPC.block+1253
+  accept := ZstdPC.block+1368
+  reject := ZstdPC.block+502
   ok v := v 12 = dst
   failed _ := True
 

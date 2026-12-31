@@ -5,7 +5,8 @@ import RegScript.PooledEntry
 /-! Transaction-level admission and execution of the declared-bank leaf.
 
 The host supplies the spent outputs and physical witnesses in input order,
-classifies every spend, validates other leaf types and enforces block weight.
+classifies every spend, validates other leaf types and debits all physical
+weight outside the RegScript inputs before passing the remaining WU.
 A false classification as an unrelated input would bypass RegScript checks.
 The host also selects the verifier for the same decoder as admission. -/
 namespace RegScript.ReleasePool
@@ -51,89 +52,99 @@ def resolve (decode : ZstdTransport.Decoder) (tx : Host.Tx) (inputs : List Input
   guard (inputs.all Input.serialized || !inputs.any Input.serialized)
   (tx.inputs.zip inputs).mapM (contribution decode)
 
-/-- The second pass uses the original transaction, witness and input index.
-Only the tick balance passes from one participating spend to the next. -/
-def run (verify : Verify) (tx : Host.Tx) : Nat → List Input → UInt32 →
-    Option (List Receipt × UInt32)
-  | _, [], ticks => some ([], ticks)
-  | i, .other _ :: tail, ticks => run verify tx (i+1) tail ticks
-  | i, .register witness :: tail, ticks => do
-    let ⟨true, next, r⟩ := verify tx i.toUInt32 witness ticks | none
-    let (rs, final) ← run verify tx (i+1) tail next
-    return (r :: rs, final)
+/-- The host has already charged the rest of the transaction. Each
+RegScript input costs its physical weight plus its own excess. -/
+def admit (block : Nat) (charges : List Compute.Input) : Option (Nat × List Nat) :=
+  if block ≤ Compute.blockLimit ∧ Compute.inputWeight charges ≤ block then
+    some (block - Compute.inputWeight charges, Compute.allowances charges)
+  else none
+
+/-- Consume exactly one allowance per participating input. A receipt's
+remaining ticks are local to that input, even if the next one fails. -/
+def run (verify : Verify) (tx : Host.Tx) : Nat → List Input → List Nat →
+    Option (List Receipt)
+  | _, [], [] => some []
+  | i, .other _ :: tail, units => run verify tx (i+1) tail units
+  | i, .register witness :: tail, cu :: units => do
+    let ⟨true, _, r⟩ := verify tx i.toUInt32 witness (4 * cu).toUInt32 | none
+    return r :: (← run verify tx (i+1) tail units)
+  | _, _, _ => none
 
 structure Result where
   blockRemaining : Nat
-  ticks : UInt32
   receipts : List Receipt
   deriving Repr, DecidableEq
 
 def verifyTransaction (decode : ZstdTransport.Decoder) (verify : Verify)
     (tx : Host.Tx) (inputs : List Input) (block : Nat) : Option Result := do
   let charges ← resolve decode tx inputs
-  let (left, ticks) ← Admission.reserve block charges
-  let (receipts, final) ← run verify tx 0 inputs ticks.toUInt32
-  return ⟨left, final, receipts⟩
+  let (left, units) ← admit block charges
+  return ⟨left, ← run verify tx 0 inputs units⟩
 
-/-- Successful receipts form a chain in transaction order, skipping exactly
-the unrelated inputs. No index wraps and each call must have succeeded. -/
 inductive Ordered (verify : Verify) (tx : Host.Tx) :
-    Nat → List Input → UInt32 → List Receipt → UInt32 → Prop
-  | nil (i ticks) : Ordered verify tx i [] ticks [] ticks
-  | other {i w tail ticks rs final} :
-      Ordered verify tx (i+1) tail ticks rs final →
-      Ordered verify tx i (.other w :: tail) ticks rs final
-  | register {i w tail ticks r rs final} :
+    Nat → List Input → List Nat → List Receipt → Prop
+  | nil (i) : Ordered verify tx i [] [] []
+  | other {i w tail units rs} :
+      Ordered verify tx (i+1) tail units rs →
+      Ordered verify tx i (.other w :: tail) units rs
+  | register {i w tail cu units r rs} :
       i.toUInt32.toNat = i →
-      verify tx i.toUInt32 w ticks = ⟨true, r.remaining, r⟩ →
-      Ordered verify tx (i+1) tail r.remaining rs final →
-      Ordered verify tx i (.register w :: tail) ticks (r :: rs) final
+      verify tx i.toUInt32 w (4 * cu).toUInt32 = ⟨true, r.remaining, r⟩ →
+      Ordered verify tx (i+1) tail units rs →
+      Ordered verify tx i (.register w :: tail) (cu :: units) (r :: rs)
 
-theorem Ordered.run_eq {verify tx i inputs ticks rs final}
-    (ordered : Ordered verify tx i inputs ticks rs final) :
-    run verify tx i inputs ticks = some (rs, final) := by
+theorem Ordered.run_eq {verify tx i inputs units rs}
+    (ordered : Ordered verify tx i inputs units rs) :
+    run verify tx i inputs units = some rs := by
   induction ordered with
   | nil => rfl
   | other _ ih => exact ih
-  | register _ accepted _ ih => simp [run, accepted, ih]
+  | register _ accepted _ ih => rw [run, accepted]; simp only [ih]; rfl
 
-theorem run_ordered {verify tx i inputs ticks rs final} (accounts : Accounts verify)
+theorem run_ordered {verify tx i inputs units rs} (accounts : Accounts verify)
     (fits : i + inputs.length ≤ 2^32)
-    (ok : run verify tx i inputs ticks = some (rs, final)) :
-    Ordered verify tx i inputs ticks rs final := by
-  induction inputs generalizing i ticks rs with
-  | nil => cases ok; exact .nil _ _
+    (ok : run verify tx i inputs units = some rs) :
+    Ordered verify tx i inputs units rs := by
+  induction inputs generalizing i units rs with
+  | nil => cases units <;> cases ok; exact .nil _
   | cons head tail ih =>
     simp only [List.length_cons] at fits
     cases head with
     | other => exact .other (ih (by omega) ok)
     | register witness =>
-      rw [run] at ok
-      cases result : verify tx i.toUInt32 witness ticks with
-      | mk accept next r =>
-        rw [result] at ok
-        cases accept
-        · contradiction
-        simp only [bind, Option.bind_eq_some_iff] at ok
-        obtain ⟨⟨rest,t⟩, tailOk, last⟩ := ok
-        cases last
-        have left := (accounts _ _ _ _ _ _ result).1
-        subst next
-        exact .register (UInt32.toNat_ofNat_of_lt' (by change i < 2^32; omega))
-          result (ih (by omega) tailOk)
+      cases units with
+      | nil => contradiction
+      | cons cu rest =>
+        rw [run] at ok
+        cases result : verify tx i.toUInt32 witness (4 * cu).toUInt32 with
+        | mk accept next r =>
+          rw [result] at ok
+          cases accept
+          · contradiction
+          simp only [bind, Option.bind_eq_some_iff] at ok
+          obtain ⟨tailRs, tailOk, last⟩ := ok
+          cases last
+          have left := (accounts _ _ _ _ _ _ result).1
+          subst next
+          exact .register (UInt32.toNat_ofNat_of_lt' (by change i < 2^32; omega))
+            result (ih (by omega) tailOk)
 
 def debits (rs : List Receipt) := rs.map (fun r => r.spent.toNat)
 
-theorem Ordered.conservation {verify tx i inputs ticks rs final} (accounts : Accounts verify)
-    (ordered : Ordered verify tx i inputs ticks rs final) :
-    final.toNat + (debits rs).sum = ticks.toNat := by
+theorem Ordered.conservation {verify tx i inputs units rs} (accounts : Accounts verify)
+    (ordered : Ordered verify tx i inputs units rs) (fits : units.sum ≤ Compute.blockLimit) :
+    Compute.Paid (debits rs) units ∧
+    rs.map (fun r => r.remaining.toNat + r.spent.toNat) = units.map (4 * ·) := by
   induction ordered with
-  | nil => simp [debits]
-  | other _ ih => exact ih
-  | register _ accepted _ ih =>
-    have := (accounts _ _ _ _ _ _ accepted).2
-    simp only [debits, List.map_cons, List.sum_cons] at ih ⊢
-    omega
+  | nil => exact ⟨.nil, rfl⟩
+  | other _ ih => exact ih fits
+  | @register i w tail cu units r rs _ accepted _ ih =>
+    simp only [List.sum_cons, Compute.blockLimit] at fits
+    have exactTicks := (accounts _ _ _ _ _ _ accepted).2
+    have bound : 4 * cu < UInt32.size := by change 4 * cu < 2^32; omega
+    rw [Nat.toUInt32, UInt32.toNat_ofNat_of_lt' bound] at exactTicks
+    obtain ⟨paid, exactTail⟩ := ih (by unfold Compute.blockLimit; omega)
+    exact ⟨.cons (show r.spent.toNat ≤ 4 * cu by omega) paid, by simp [exactTicks, exactTail]⟩
 
 theorem resolve_exact {decode tx inputs charges}
     (ok : resolve decode tx inputs = some charges) :
@@ -197,21 +208,18 @@ theorem register_at {decode tx inputs charges} {i : Nat} {x w}
   obtain ⟨spend, authenticated, _, rfl⟩ := valid
   exact ⟨spend, authenticated, found⟩
 
-/-- Each successful transaction has exactly one reservation and an ordered
-execution starting with all its ticks. The converse rules out extra failure
-modes between authentication, reservation and the verifier calls. -/
+/-- Admission and individual execution are jointly necessary and sufficient. -/
 theorem verifyTransaction_iff {decode verify tx inputs block result} (accounts : Accounts verify) :
     verifyTransaction decode verify tx inputs block = some result ↔
     ∃ charges, resolve decode tx inputs = some charges ∧ block ≤ Compute.blockLimit ∧
-      result.blockRemaining + Compute.reservation charges = block ∧
-      Ordered verify tx 0 inputs (4 * Compute.reservation charges).toUInt32
-        result.receipts result.ticks := by
+      result.blockRemaining + Compute.inputWeight charges = block ∧
+      Ordered verify tx 0 inputs (Compute.allowances charges) result.receipts := by
   constructor
   · intro ok
     simp only [verifyTransaction, bind, Option.bind_eq_some_iff] at ok
-    obtain ⟨charges, resolved, ⟨left, ticks⟩, reserved, ⟨rs, final⟩, ran, eq⟩ := ok
+    obtain ⟨charges, resolved, ⟨left, units⟩, reserved, rs, ran, eq⟩ := ok
     cases eq
-    rw [Admission.reserve_eq] at reserved
+    unfold admit at reserved
     split at reserved
     · rename_i bounds
       cases reserved
@@ -219,31 +227,22 @@ theorem verifyTransaction_iff {decode verify tx inputs block result} (accounts :
         run_ordered accounts (by simpa using (resolve_exact resolved).2.1) ran⟩
     · contradiction
   · rintro ⟨charges, resolved, bounded, exactBlock, ordered⟩
-    have enough : Compute.reservation charges ≤ block := by omega
-    have left : block - Compute.reservation charges = result.blockRemaining := by omega
-    simp only [verifyTransaction, resolved, Admission.reserve_eq,
+    have enough : Compute.inputWeight charges ≤ block := by omega
+    have left : block - Compute.inputWeight charges = result.blockRemaining := by omega
+    simp only [verifyTransaction, resolved, admit,
       if_pos (And.intro bounded enough), left, bind, Option.bind_some, ordered.run_eq]
     rfl
 
-/-- Debit the full CU reservation even when the last input leaves unused
-ticks. Receipt debits in the same order give exactly the final balance. -/
 theorem conservation {decode verify tx inputs block result} (accounts : Accounts verify)
     (ok : verifyTransaction decode verify tx inputs block = some result) :
     ∃ charges, resolve decode tx inputs = some charges ∧ block ≤ Compute.blockLimit ∧
-      result.blockRemaining + Compute.reservation charges = block ∧
-      result.ticks.toNat + (debits result.receipts).sum = 4 * Compute.reservation charges ∧
-      Compute.debitAll (4 * Compute.reservation charges) (debits result.receipts) =
-        some result.ticks.toNat := by
+      result.blockRemaining + Compute.inputWeight charges = block ∧
+      Compute.Paid (debits result.receipts) (Compute.allowances charges) ∧
+      result.receipts.map (fun r => r.remaining.toNat + r.spent.toNat) =
+        (Compute.allowances charges).map (4 * ·) := by
   obtain ⟨charges, resolved, bounded, blockEq, ordered⟩ :=
     (verifyTransaction_iff accounts).mp ok
-  have fits : 4 * Compute.reservation charges < UInt32.size := by
-    change 4 * Compute.reservation charges < 2^32
-    unfold Compute.blockLimit at bounded
-    omega
-  have exactTicks := ordered.conservation accounts
-  rw [Nat.toUInt32, UInt32.toNat_ofNat_of_lt' fits] at exactTicks
-  refine ⟨charges, resolved, bounded, blockEq, exactTicks, ?_⟩
-  rw [Compute.debitAll_exact, if_pos (by omega), show
-    4 * Compute.reservation charges - (debits result.receipts).sum = result.ticks.toNat by omega]
+  have cover := Compute.funding charges
+  exact ⟨charges, resolved, bounded, blockEq, ordered.conservation accounts (by omega)⟩
 
 end RegScript.ReleasePool

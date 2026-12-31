@@ -64,10 +64,10 @@ def Main.handlers (e : Main) (svc : Link.Services) (effects : ReleaseControl.Eff
 theorem Main.run {svc : Link.Services} {effects : ReleaseControl.Effects State} {code : List ReleaseControl.Instr}
     (top : e.activation = .main)
     (parsed : ReleaseDirectory.parse e.program = some (e.dir,fee))
-    (ready : definitionsUsing frame e.dir = some (.ready defs))
+    (ready : definitionsUsing Extensions.reader e.dir = some (.ready defs))
     (handlers : e.handlers svc effects defs stream fee lengths storage)
     (entry : DequeCaller e.domain e.v e.caller e.pc) (finish : ExecFinish e.text e.site e.start)
-    (scan : ReleaseControl.scan e.dir none e.dir.main = .code code)
+    (scan : ReleaseControl.scan e.dir none e.dir.main Extensions.reader = .code code)
     (initial : Boundary e (.root [] 0) 0 e.dir.main (e.initialState stream fee) s a
       (bodyCost e.budget fee) (readLE e.initial 4 (e.v 10+24)).toUInt32 cursor)
     (regs : CallRegisters e.v a e.workspace e.width (fun _ => []))
@@ -84,8 +84,8 @@ theorem Main.run {svc : Link.Services} {effects : ReleaseControl.Effects State} 
   have live : e.live rep (.root [] 0) 0 e.dir.main (e.initialState stream fee) s :=
     ⟨_, _, _, _, initial, install initial regs clear banks rows cursors backing⟩
   have scan' : scanRange e.dir (e.model rep effects defs).definition e.dir.main.length 0
-      ⟨0,0⟩ e.dir.main [] = .code code := by
-    change scanRange e.dir e.activation.definition _ _ _ _ _ = _
+      ⟨0,0⟩ e.dir.main [] Extensions.reader = .code code := by
+    change scanRange e.dir e.activation.definition _ _ _ _ _ Extensions.reader = _
     rw [top]
     exact scan
   have eq : ReleaseControl.invoke effects defs = (e.model rep effects defs).invoke := by
@@ -117,7 +117,7 @@ theorem sourceExecution {svc : Link.Services} {extra : Nat → Prop}
     (gap : workspace+workspaceSize slots width ≤ v 2-execStackDepth ∨ v 2+22576 ≤ workspace)
     (endPtr : workspace+workspaceSize slots width < 2^64)
     (laws : ∀ owner lengths storage defs,
-      definitionsUsing ReleaseControl.frame dir = some (.ready defs) →
+      definitionsUsing Extensions.reader dir = some (.ready defs) →
       let e : Main := ⟨text, domain, v, caller, pc, site, start, owner, program, dir, addr,
         bytes, workspace, width, length, initial, work, .main⟩
       BankPlan domain v dir (caller 11) program.length addr bytes.length workspace slots width
@@ -126,7 +126,7 @@ theorem sourceExecution {svc : Link.Services} {extra : Nat → Prop}
       e.handlers svc ((services {host with program}).located dir) defs stream fee lengths storage) :
     SourceExecution (some svc) extra text domain v caller pc site start program dir addr bytes
       (bodyCost work fee) (readLE initial 4 (v 10+24)).toUInt32 workspace slots width length cursor
-      initial work (ReleaseInterpreter.runWithEffects services ReleaseControl.frame host program stream
+      initial work (ReleaseInterpreter.runWithEffects services Extensions.reader host program stream
         work.remaining.toNat) := by
   obtain ⟨_, defs, code, valid, enough, ready, scan⟩ := preflightDecision.complete decision
   rw [parsed] at valid

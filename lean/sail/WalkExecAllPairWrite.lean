@@ -3,7 +3,7 @@ import WalkExecAllPairCall
 import WalkExecAllUnaryWrite
 import WalkExecAllValueWriter
 
-/-! Charge a successfully read pair and write the eight-byte result.
+/-! Write the eight-byte result after accounting for any EQUAL fee.
   The memcmp call preserves all mapped memory, including the
   receipt, both policy spills and the current reader. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
@@ -42,7 +42,7 @@ theorem policyMeter {next : Work} {h : RAM}
 theorem Paid.pairWrite
     (paid : Paid e (invariant e (Cells e lengths storage)) k pos b (kind::l::r::rest)
       st s a z work calls cursor w)
-    (origin : e.addr = 0x19188)
+    (origin : e.addr = 0x1b4f0)
     (code : ControlCode e.text e.bytes e.addr e.site e.start site policy take reader)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
@@ -61,7 +61,7 @@ theorem Paid.pairWrite
       (e.live (invariant e (Cells e lengths storage)) k (pos+1+3) rest) := by
   obtain ⟨h, t, mem, _, _, _, _, saved, call, spills, read, state, active, data,
     left, right, hit⟩ := ready
-  have run := pairResult (e := e) equal finish logic scan unary code.reserve.entry.toLayout
+  have run := pairResult (e := e) equal finish logic scan unary code.policyEntry.toLayout
     code.finish.image pair call.kind active data left right hit x y
   have balance := dispatchState.balance paid.before.balance.symm paid.funded
   have fits : (pairValue kind xs ys).length ≤ 520 := by rw [pairValue.length]; decide

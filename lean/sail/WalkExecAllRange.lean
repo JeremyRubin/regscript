@@ -16,10 +16,10 @@ variable {svc : Link.Services} {m : Model} {k : Scope} {pos fuel : Nat} {d : Dep
   {rev code : List ReleaseControl.Instr} {st : State} {s : Cpu}
 
 theorem Steps.range (rules : Steps svc m)
-    (scan : scanRange m.dir m.definition fuel pos d wire rev = .code code)
+    (scan : scanRange m.dir m.definition fuel pos d wire rev Extensions.reader = .code code)
     (level : k.depth = d) (live : m.live k pos wire st s) :
     ServiceRun svc m s (ReleaseReplay.range m.dir m.definition m.effects m.invoke fuel pos d wire
-      k.ids k.ifs st) (m.live k (pos+wire.length) []) := by
+      k.ids k.ifs st Extensions.reader) (m.live k (pos+wire.length) []) := by
   induction fuel generalizing pos d wire rev code k st s with
   | zero =>
     cases wire with
@@ -30,11 +30,11 @@ theorem Steps.range (rules : Steps svc m)
     | nil => exact .done live
     | cons b tail =>
       simp only [scanRange] at scan
-      cases read : frame m.dir m.definition d.loops b tail with
+      cases read : Extensions.reader m.dir m.definition d.loops b tail with
       | none => rw [read] at scan; cases scan
       | some f =>
         rw [read] at scan
-        have parts := frame_parts _ _ _ _ _ _ read
+        have parts := Extensions.reader_parts _ _ _ _ _ _ read
         cases f with
         | special atom rest =>
           change tail = tail.take (tail.length-rest.length) ++ rest at parts
@@ -68,7 +68,7 @@ theorem Steps.range (rules : Steps svc m)
             · cases scan
             rename_i room
             cases inner : scanRange m.dir m.definition fuel (pos+3)
-                {d with loops := d.loops+1} body [] with
+                {d with loops := d.loops+1} body [] Extensions.reader with
             | invalid | success => rw [inner] at scan; cases scan
             | code bodyCode =>
               rw [inner] at scan
@@ -78,7 +78,7 @@ theorem Steps.range (rules : Steps svc m)
               intro u t entered
               have visits := rules.fold (step := fun v i =>
                   ReleaseReplay.range m.dir m.definition m.effects m.invoke fuel (pos+3)
-                    {d with loops := d.loops+1} body (i::k.ids) k.ifs v)
+                    {d with loops := d.loops+1} body (i::k.ids) k.ifs v Extensions.reader)
                 (fun _ ready => ih inner (by simp [Scope.depth, level]) ready) entered
               apply visits.bind
               intro v cpu ready
@@ -93,11 +93,11 @@ theorem Steps.range (rules : Steps svc m)
             · cases scan
             rename_i room
             let deeper := {d with branches := d.branches+1}
-            cases left : scanRange m.dir m.definition fuel (pos+n) deeper yes [] with
+            cases left : scanRange m.dir m.definition fuel (pos+n) deeper yes [] Extensions.reader with
             | invalid | success => rw [left] at scan; cases scan
             | code a =>
               rw [left] at scan
-              cases right : scanRange m.dir m.definition fuel (pos+n+yes.length) deeper no [] with
+              cases right : scanRange m.dir m.definition fuel (pos+n+yes.length) deeper no [] Extensions.reader with
               | invalid | success => rw [right] at scan; cases scan
               | code z =>
                 rw [right] at scan
@@ -109,7 +109,7 @@ theorem Steps.range (rules : Steps svc m)
                 have resume {i v cpu} (le : i ≤ stop)
                     (done : m.live (k.arm stop rest) i [] v cpu) :
                     ServiceRun svc m cpu (ReleaseReplay.range m.dir m.definition m.effects m.invoke fuel
-                      stop d rest k.ids k.ifs v) (m.live k (stop+rest.length) []) := by
+                      stop d rest k.ids k.ifs v Extensions.reader) (m.live k (stop+rest.length) []) := by
                   apply Link.ThroughServices.bind (rules.join le done)
                   intro back ready
                   exact ih scan (k := k) (st := v) level ready
@@ -130,7 +130,7 @@ theorem Steps.range (rules : Steps svc m)
 /-- The same local obligations apply at arbitrary routine entries.
     The directory, enclosing ordinals and incoming state are parameters. -/
 theorem Steps.scanned (rules : Steps svc m)
-    (scan : scanRange m.dir m.definition wire.length 0 d wire [] = .code code)
+    (scan : scanRange m.dir m.definition wire.length 0 d wire [] Extensions.reader = .code code)
     (level : k.depth = d) (live : m.live k 0 wire st s) :
     ServiceRun svc m s (execList m.effects m.invoke k.ids k.ifs st code) (m.live k wire.length []) := by
   rw [ReleaseReplay.range_eq _ _ _ _ wire.length 0 d wire [] code scan]

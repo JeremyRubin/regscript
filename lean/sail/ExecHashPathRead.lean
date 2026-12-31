@@ -1,6 +1,7 @@
-import ExecHashChainRead
+import ExecHashHeader
+import ExecHashIndex
 
-/-! PATH and CHAIN share the first two operand calls. PATH decodes the
+/-! PATH reads two operands and decodes the
   index before reading the three immediate bytes, keeping it in s3
   through each rs_byte call. -/
 namespace RegScript.RV64.SailProof.HashOp
@@ -17,16 +18,16 @@ variable {domain : Nat → Prop} {v w : Registers} {s : Cpu} {m : RAM} {text : L
   {b mode packed sel : UInt8}
 
 structure PathReadCode (code : List Insn) (start byte operand : Nat) : Prop where
-  firstCheck : ReadCheck code (start+57) (start+288)
+  firstCheck : ReadCheck code (start+57) (start+338)
   secondCall : OperandCall code (start+58) 136 operand
-  secondCheck : ReadCheck code (start+63) (start+288)
-  index : IndexCode code (start+64) 136 (start+287)
+  secondCheck : ReadCheck code (start+63) (start+338)
+  index : IndexCode code (start+64) 136 (start+337)
   modeCall : BaseOp.ByteCall code (start+76) 103 byte
-  modeCheck : ReadCheck code (start+80) (start+288)
+  modeCheck : ReadCheck code (start+80) (start+338)
   packedCall : BaseOp.ByteCall code (start+81) 102 byte
-  packedCheck : ReadCheck code (start+85) (start+288)
+  packedCheck : ReadCheck code (start+85) (start+338)
   selCall : BaseOp.ByteCall code (start+86) 101 byte
-  selCheck : ReadCheck code (start+90) (start+288)
+  selCheck : ReadCheck code (start+90) (start+338)
 
 def pathRAM (v : Registers) (len : Nat) (mode packed sel : UInt8) (tail : Bytes) (m : RAM) :=
   byteRAM v 101 len sel tail (byteRAM v 102 len packed (sel::tail)

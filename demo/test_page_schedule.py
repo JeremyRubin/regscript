@@ -8,7 +8,7 @@ from page_schedule import PAGE_BYTES, PagePlan, PageSchedule, fifo_schedule, sch
 from program_alternatives import analyze_for_alternative
 from program_schedule import analyze_schedule, analyze_zstd, explain_stock
 from register_deque import BLOCK_COMPUTE_LIMIT, Routine, batch, call_routine, deque_program
-from register_encoding import branch, constant, program_slice, verify_equal
+from register_encoding import branch, constant, program_slice, trim_all, verify_equal
 from register_validation import RegisterInput, verify_register_transaction
 from register_vm import DEQUE_LEAF_VERSION, PolicyOp, policy_arg, policy_op
 from schedule_report import report as schedule_report
@@ -138,6 +138,15 @@ class ProgramScheduleTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             analyze_schedule(code, match_expiry=match.expiry[:-1])
 
+    def test_trim_before_page_zero_read(self):
+        code = _large(trim_all(0) + program_slice(0, 0, 1))
+        self.assertEqual(analyze_schedule(code).tape, b"\x01")
+        self.assertEqual(explain_stock(code, 64)[0].execution_until, 64)
+        # Calling the entire 64-page routine from page 64 needs all
+        # occupied slots. The offline assembler report must see that call.
+        blocked = _large(trim_all(0) + call_routine(0))
+        self.assertEqual(schedule_report(blocked, "check")["arrival"], 64)
+
     def test_zstd_size_and_capacity_are_independent(self):
         from p2mr_transport import decode_program, execution_schedule
 
@@ -182,7 +191,7 @@ class ProgramScheduleTests(unittest.TestCase):
     def test_if_arms_share_the_incoming_frontier(self):
         # The true arm jumps forward to page 64. The false arm starts in
         # page zero and streams forward. Neither path needs a backward read.
-        code = deque_program([], _CONDITION + branch(1, program_slice(0, 131072, 1), _PADDING + b"\x5a\0" * 8))
+        code = deque_program([], _CONDITION + branch(1, program_slice(0, 131072, 1), _PADDING + constant(0, b"") * 8))
         self.assert_covers(code, b"\0", b"\0", b"\x01x")
         # Literal zero skips a call which would exhaust the pool.
         self.assert_covers(_large(branch(0x10, call_routine(0))), b"\0")
@@ -194,7 +203,7 @@ class ProgramScheduleTests(unittest.TestCase):
         for call, tape in ((call_routine(0), b"\0"), (batch([(0, [])]), b"\x02")):
             pad = PAGE_BYTES - len(deque_program([], call, routines=[fn]))
             prefix = constant(0, b"x") if pad % 2 else b""
-            prefix += b"\x5a\0" * ((pad - len(prefix)) // 2)
+            prefix += constant(0, b"") * ((pad - len(prefix)) // 2)
             main = prefix + call + branch(0x10, _PADDING)
             self.assert_covers(deque_program([], main, routines=[fn]), tape)
 
@@ -311,7 +320,7 @@ class ProgramScheduleTests(unittest.TestCase):
     def test_repeat_retains_one_extra_page_across_tiny_calls(self):
         # Each two-byte routine starts on its own page. Skip the intervening
         # filler routines and make all 63 calls in a single 126-byte body.
-        pair = b"\x5a\0"
+        pair = constant(0, b"")
         routines = [Routine(pair), Routine(pair * (PAGE_BYTES // 2 - 1))] * 63
         calls = b"".join(call_routine(2 * i) for i in range(63))
         prefix = deque_program([], b"", routines=routines)
@@ -352,7 +361,7 @@ class ProgramScheduleTests(unittest.TestCase):
         # starts on page 63 and calls a routine on pages 0..62 from 64.
         hot = constant(0, bytes(508)) * (62 * 4)
         prefix = deque_program([], b"", routines=[Routine(hot)])
-        prefix += b"\x5a\0" * ((64 * PAGE_BYTES - 4 - len(prefix)) // 2)
+        prefix += constant(0, b"") * ((64 * PAGE_BYTES - 4 - len(prefix)) // 2)
         body = batch([(0, [])])
         skipped = branch(0x10, batch([(0, [])] * 100_001))
         once = prefix + bytes([0x50, 0, len(body)]) + body + skipped

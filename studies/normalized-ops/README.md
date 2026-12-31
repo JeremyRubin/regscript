@@ -8,8 +8,8 @@ reserved more work even though it finished sooner.
 [Timing samples](timings.json) · [Full counts](corpus.json)
 
 This experiment counted instructions, loop visits, and hash work before
-running an input. The current draft reserves a shared transaction budget
-and charges for work as the program runs.
+running an input. The current draft reserves work separately for each
+input and counts excess reservations toward block weight.
 [Current rules](../../register-script.md#work-accounting) ·
 [Reproduce the earlier measurements](#reproduce)
 
@@ -112,7 +112,7 @@ alone and excludes dispatch, authentication and transaction processing.
 On this host a 520-byte RIPEMD-160 call took roughly 6.3 times as long
 as SHA-256. The earlier scanner rounded this ratio up to seven digest
 units per RIPEMD-160 block. The measurements inform the proposed legacy
-hash leaf. A worst-case end-to-end validation time across programs or
+hash extension within `0xda`. A worst-case end-to-end validation time across programs or
 machines remains unestablished.
 [Legacy Cryptographic Hashes for RegScript](../../register-script-legacy-hashes.md)
 
@@ -190,7 +190,10 @@ numbering. Physical weight and the separate EC charge still apply.
 
 ## Per-input contributions to a transaction compute ceiling
 
-Each input contributes to one transaction compute budget. A RegScript
+This section describes the historical pooling experiment. The
+[current rules](../../register-script.md#work-accounting) give each
+RegScript input an independent budget. Under the experiment, each
+input contributes to one transaction compute budget. A RegScript
 leaf can commit an **absolute** contribution above or below the default
 when the output is constructed. For the provisional one-unit-per-WU scale,
 let `W_i` be the physically serialized witness bytes for input `i`,
@@ -258,7 +261,7 @@ can consume that pool. Reading a new override from previously opaque
 bytes could change the ceiling of a mixed transaction under the old rules.
 Any future format that can set the same reservation must have framing
 recognizable from the outset. Opcode assignments still need compatible
-encodings; the current leaf rejects `SUCCESS` markers in routine definitions.
+encodings; the experimental leaf rejected `SUCCESS` markers in routine definitions.
 [RegScript upgrade rules](../../register-script.md#scan-for-success)
 
 FIPS illustrates when a lower declaration helps. In this study the
@@ -267,8 +270,8 @@ default. Under the normalized operation tariff the scanner proved a
 ceiling of 4,791.
 With 5,000 compute units and enough physical weight left in a block, a
 newly funded leaf with the same body and a 4,791-unit header could fit.
-The current FIPS leaf commits to the default form. Its 8,205-byte
-witness contributes 8,369 CU. The packing benefit depends on the final
+The current FIPS leaf commits to the default form. Its 8,062-byte
+witness contributes 8,226 CU. The packing benefit depends on the final
 tariff and how often compute constrains block construction.
 [FIPS witness](../../slh-dsa-sha2-128s-script.md#test-vector-and-reference-implementation)
 · [Normalized reservations](corpus.json)
@@ -283,8 +286,7 @@ signed 2,000-unit test, the raw and 4HALF witnesses were 419 and 197 bytes;
 both supplied the committed 2,000 units. Changing the amount failed
 authentication against the original output. This prototype implemented reservation arithmetic separately from execution.
 The contemporary release rejected flagged counts. The current pre-activation
-release accepts them and enforces transaction and block balances through
-its pooled-verification API.
+release accepts them and charges excess compute as weight per input.
 [Signed header and 4HALF checks](check_program_header.py)
 
 ## Reproduce

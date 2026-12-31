@@ -19,7 +19,7 @@ def ReturnExpr.eval : ReturnExpr → Status → Status
   | .constant c, _ => c
 
 /-- The supported C subset allocates the two locals, initializes with
-start_walk, assigns the result of walk_step in a do/while, and returns an
+start_walk, assigns the result of rs_walk_step in a do/while, and returns an
 outcome. The generator supplies the calls and the two local identities. -/
 structure Loop where
   repeatOnEqual : Bool

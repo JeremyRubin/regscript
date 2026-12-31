@@ -10,29 +10,30 @@ noncomputable section
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1200000
 
-variable {domain : Nat → Prop} {valid : Nat → Nat → Prop} {s : Cpu}
+variable {route : Route} {ret : Nat} {domain : Nat → Prop} {valid : Nat → Nat → Prop} {s : Cpu}
   {v w t u : Registers} {m a z : RAM} {text : List Nat}
   {start pc fuel p pool lengths arena i n k f j first : Nat}
   {b : ReleaseDirectory.Bank} {bank : ReleaseMachine.Bank} {banks : List ReleaseMachine.Bank}
   {sel : UInt8} {xs : Bytes} {values : List Bytes}
 
-def Found (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
-    (pc start : Nat) (a : RAM) (i n pool lengths : Nat) (b : ReleaseDirectory.Bank)
+def Found (route : Route) (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
+    (pc ret start : Nat) (a : RAM) (i n pool lengths : Nat) (b : ReleaseDirectory.Bank)
     (first f j p size : Nat) :=
-  ∃ fuel t, Cursor domain v t pc a i n pool lengths b first f j ∧ t 5 = p ∧ t 6 = size ∧
-    Link.AtPC text domain s fuel (start+83) t a
+  ∃ fuel t, Cursor route domain v t pc ret a i n pool lengths b first f j true ∧ t 28 = p ∧ t 29 = size ∧
+    Link.AtPC text domain s fuel (start+31) t a
 
 private theorem PluralCode.external (code : PluralCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+79) w a)
-    (c : Cursor domain v w pc a i n pool lengths b first f j)
-    (idx : w 6 = k) (ptr : w 5 = p) (small : k < 520000)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+27) w a)
+    (c : Cursor route domain v w pc ret a i n pool lengths b first f j true)
+    (idx : w 29 = k) (ptr : w 28 = p) (small : k < 520000)
     (room : lengths+2*k+2 ≤ 2^64) (mapped : Mapped domain 2 (lengths+2*k))
     (size : readLE a 2 (lengths+2*k) = xs.length) :
-    Found text domain s v pc start a i n pool lengths b first f j p xs.length := by
+    Found route text domain s v pc ret start a i n pool lengths b first f j p xs.length := by
   have offset : rv.right (rv.left k 32) 31 = 2*k := by
     simp only [rv, slli, Nat.shiftLeft_eq, Nat.shiftRight_eq_div_pow]
     omega
-  have current : Cursor domain v (tableRegs rv w xs.length) pc a i n pool lengths b first f j := by
+  have current : Cursor route domain v (tableRegs rv w xs.length) pc ret a i n pool lengths b
+      first f j true := by
     unfold tableRegs
     iterate 4 refine Cursor.temp ?_ _ _ (by decide)
     exact c
@@ -44,18 +45,18 @@ private theorem PluralCode.external (code : PluralCode (loadLinked text 0) start
   exact Link.Reaches.load mapped size (Link.Reaches.tail _ _ _ _)
 
 private theorem PluralCode.inlineSize (code : PluralCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+104) w a)
-    (c : Cursor domain v w pc a i n pool lengths b first f j)
-    (ptr : w 5 = p) (room : p+2 < 2^64) (mapped : Mapped domain 2 p)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+56) w a)
+    (c : Cursor route domain v w pc ret a i n pool lengths b first f j true)
+    (ptr : w 28 = p) (room : p+2 < 2^64) (mapped : Mapped domain 2 p)
     (size : readLE a 2 p = xs.length) :
-    Found text domain s v pc start a i n pool lengths b first f j (p+2) xs.length := by
+    Found route text domain s v pc ret start a i n pool lengths b first f j (p+2) xs.length := by
   let t := prefixRegs rv w (readLE a 1 (p+1)) (readLE a 1 p)
-  have current : Cursor domain v t pc a i n pool lengths b first f j := by
+  have current : Cursor route domain v t pc ret a i n pool lengths b first f j true := by
     unfold t prefixRegs
     iterate 5 refine Cursor.temp ?_ _ _ (by decide)
     exact c
-  have out : t 5 = p+2 := by
-    change rv.plus (w 5) 2 = _
+  have out : t 28 = p+2 := by
+    change rv.plus (w 28) 2 = _
     rw [ptr]
     exact Nat.mod_eq_of_lt room
   refine ⟨fuel+6, _, current, out, (SourceOp.joinedLength a p).trans size, ?_⟩
@@ -67,34 +68,31 @@ private theorem PluralCode.inlineSize (code : PluralCode (loadLinked text 0) sta
       (rfl : readLE a 1 p = _) (Link.Reaches.tail _ _ _ _))
 
 private theorem PluralCode.declared (code : PluralCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+99) w a)
-    (c : Cursor domain v w pc a i n pool lengths b first f j)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+52) w a)
+    (c : Cursor route domain v w pc ret a i n pool lengths b first f j true)
     (input : PluralInput domain v m pool lengths arena banks valid)
     (writes : PluralWrites v pool 0 64 a m)
     (row : SourceOp.Row domain m pool arena b first k) :
-    ∃ u, Cursor domain v u pc a i n pool lengths b first f j ∧ u 5 = w 5 ∧
-      Link.AtPC text domain s (fuel+3) (if b.stride = b.width then start+102 else start+104) u a := by
+    ∃ u, Cursor route domain v u pc ret a i n pool lengths b first f j true ∧ u 28 = w 28 ∧
+      Link.AtPC text domain s (fuel+2) (if b.stride = b.width then start+54 else start+56) u a := by
   have := row.room
   have := row.limit
   have := Nat.mul_le_mul_right b.stride (show 1 ≤ b.capacity by have := row.cursor; omega)
   have width : b.width < 1024 := Nat.mod_lt _ (by decide)
   have signed : rv.signed 32 b.width = b.width := if_pos (by omega)
-  have stride : rv.addWord b.stride 0 = b.stride := by
-    change sx 32 ((b.stride+0)%2^32) = _
-    rw [Nat.add_zero, Nat.mod_eq_of_lt (by omega), sx, if_pos (by omega)]
-  let u := put (put w 6 b.width) 7 b.stride
-  have current : Cursor domain v u pc a i n pool lengths b first f j :=
-    (c.temp 6 _ (by decide)).temp 7 _ (by decide)
+  let u := put w 29 b.width
+  have current : Cursor route domain v u pc ret a i n pool lengths b first f j true :=
+    c.temp 29 _ (by decide)
   refine ⟨u, current, rfl, ?_⟩
   apply hit.then_segment image (by decide)
-  rw [code.width, c.row, c.stride, stride,
+  rw [code.width, c.row, c.wordStride,
     show rv.plus pool 16 = pool+16 from Nat.mod_eq_of_lt (by omega)]
   have eq : readLE a 4 (pool+16) = b.width := (input.readAgain writes (by omega)).trans row.width
   refine Link.Reaches.load (fun r lo hi => row.mapped r (by omega) (by omega)) eq ?_
   dsimp only
   rw [signed]
-  change Link.Reaches _ (if b.stride ≠ b.width then .tail (address (start+104)) u
-    else .tail (address (start+102)) u) _ _
+  change Link.Reaches _ (if b.stride ≠ b.width then .tail (address (start+56)) u
+    else .tail (address (start+54)) u) _ _
   by_cases fixed : b.stride = b.width
   · rw [if_pos fixed, if_neg (show ¬ b.stride ≠ b.width from fun h => h fixed)]
     exact Link.Reaches.tail _ _ _ _
@@ -102,18 +100,19 @@ private theorem PluralCode.declared (code : PluralCode (loadLinked text 0) start
   exact Link.Reaches.tail _ _ _ _
 
 theorem PluralCode.lookup (code : PluralCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+88) w a)
-    (c : Cursor domain v w pc a i n pool lengths b first f j)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+38) w a)
+    (c : Cursor route domain v w pc ret a i n pool lengths b first f j false)
     (input : PluralInput domain v m pool lengths arena banks valid)
     (writes : PluralWrites v pool 0 64 a m)
     (row : FirstRow domain v m pool lengths arena bank b first valid)
-    (item : bank.values[f]? = some xs) :
+    (item : bank.values[f]? = some xs) (bound : j < 64) :
     let idx := Deque.index first f b.capacity
     let ptr := SourceOp.payloadPtr b lengths (SourceOp.slotPtr arena b idx)
-    Found text domain s v pc start a i n pool lengths b first f j ptr xs.length := by
+    Found route text domain s v pc ret start (increment route v a j) i n pool lengths b first f j ptr xs.length := by
   have live := (List.getElem?_eq_some_iff.mp item).choose
   obtain ⟨t, current, idx, ptr, ready⟩ :=
-    code.locate (bank := bank) image hit c input writes row.data live
+    code.locate (bank := bank) image hit c input writes row.data live bound
+  have writes := increment.stable (route := route) (j := j) c.stack.room writes
   cases (row.values writes f xs item).1 with
   | table present room mapped size _ _ _ =>
     rw [if_neg present] at ready
@@ -125,11 +124,11 @@ theorem PluralCode.lookup (code : PluralCode (loadLinked text 0) start)
     rw [if_pos absent] at ready
     obtain ⟨u, held, same, width⟩ := code.declared image ready current input writes row.data
     rw [if_pos fixed] at width
-    have len : rv.plus (u 14) 0 = xs.length := by
+    have len : rv.plus (u 16) 0 = xs.length := by
       rw [held.stride, fixed, size]
       exact Nat.mod_eq_of_lt (by have := (row.values writes f xs item).2.1; omega)
     simp only [SourceOp.payloadPtr, fixed, ne_eq, not_true_eq_false, and_false, ↓reduceIte]
-    exact ⟨_, _, held.temp 6 _ (by decide), same.trans ptr, len,
+    exact ⟨_, _, held.temp 29 _ (by decide), same.trans ptr, len,
       width.then_tail image (by decide) (code.fixed rv u)⟩
   | prefixed absent variableWidth mapped size borrow _ _ =>
     rw [if_pos absent] at ready

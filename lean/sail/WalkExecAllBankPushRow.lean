@@ -39,7 +39,7 @@ theorem commitRowFields {domain : Nat → Prop} {row storage : Nat}
     let i := Deque.index first bank.values.length d.capacity
     let values := pushedValues bank xs
     ∃ next, (next < d.capacity ∧ values.length ≤ d.capacity ∧
-        BankIndices bank.values values first next d.capacity (some (i,xs))) ∧
+        BankIndices bank.values values first next d.capacity (.slot i xs)) ∧
       readLE a 4 (row+8) = next ∧ readLE a 4 (row+12) = values.length := by
   have := data.row.small
   have := data.row.cursor

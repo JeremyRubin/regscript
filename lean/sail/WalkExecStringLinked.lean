@@ -1,7 +1,7 @@
 import WalkExecStringCode
 import WalkExecConstantLinked
 
-/-! Bind the string debit, writer call and result branch to walk_step. -/
+/-! Bind the string debit, writer call and result branch to rs_walk_step. -/
 namespace RegScript.RV64.SailProof
 
 noncomputable section
@@ -14,9 +14,12 @@ open Verifier WalkBatch.Preflight
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem exec_string : StringCode code walkStart 3006 := by
-  refine ⟨?_, ?_, rfl, fun _ => rfl⟩
-  all_goals as_aux_lemma => exact fun _ _ => rfl
+theorem exec_string : StringCode code walkStart 3108 := by
+  constructor
+  · rw [Indexed.replay_eq]; intros; rfl
+  · rw [Indexed.replay_eq]; intros; rfl
+  · rw [Indexed.direct_eq]; rfl
+  · rw [Indexed.replay_eq]; intros; rfl
 
 end
 

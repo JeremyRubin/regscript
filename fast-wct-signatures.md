@@ -13,7 +13,7 @@
 ## Abstract
 
 Adding 494 bytes to a Winternitz code tree signature cuts the work of
-signing from scratch from about **71 million to 3.04 million SHA-256
+signing from scratch from about **71 million to 3.89 million SHA-256
 compressions** on the signed examples. The three-layer profile uses a
 3,468-byte signature. The five-layer profile uses 3,962 bytes. Shorter
 trees also cut key generation from 326,153 to 235,017 compressions for
@@ -40,9 +40,9 @@ example. [Succinct WCT](yukon-register-signatures.md#compact-winternitz-code-tre
 
 | Profile | Public key | Signature | Depth-one witness | Full P2MR self-transfer |
 | --- | ---: | ---: | ---: | ---: |
-| Succinct WCT, radix 128 | 32 B | 2,424 B | 2,666 B | 2,762 B |
-| This profile | 16 B | 3,468 B | 3,732 B | 3,828 B |
-| Five-layer radix-32 profile | 16 B | 3,962 B | 4,226 B | 4,322 B |
+| Succinct WCT, radix 128 | 32 B | 2,424 B | 2,669 B | 2,765 B |
+| This profile | 16 B | 3,468 B | 3,735 B | 3,831 B |
+| Five-layer radix-32 profile | 16 B | 3,962 B | 4,229 B | 4,325 B |
 | Earlier five-layer fast prototype, as published | 16 B | 4,532 B | 4,795 B | 4,891 B |
 
 ## Specification
@@ -167,16 +167,16 @@ Concatenate the fields in order to form the first witness item. The
 program, control block and optional annex follow.
 Normal register exit enforces consumption of the entire signature.
 
-Replace `<public_key>` with the 16 raw bytes of `pk` in the following 222-byte instruction body. Prepend `01 10 21` for the 225-byte `0xda` program. Memory region 0 holds 33 fixed 16-byte endpoints.
+Replace `<public_key>` with the 16 raw bytes of `pk` in the following 225-byte instruction body. Prepend `01 10 21` for the 228-byte `0xda` program. Memory region 0 holds 33 fixed 16-byte endpoints.
 
 ```text
-00100110d200139f100001023433982d6d020004500444384364093a4300149a
+00100110d200139f100001023433982d6d020004500447384364093a4300149a
 141c0416701d0d3069031b060850030e3cca00010b10ef0b0c1f0f020930ac0a
-1f07bc050c160b10ef0b0c1f0f020914176f1109847f0608092f07176f1c0d84
-38143a063404003a16701f0004770608062f075002513804310f343400311690
-1e00300469031406080c041a901309070c9a150300ac0a0001cc82010450200e
-3cca00010b10ef0b0c0f0f020930176f1509a0bc023012530c0606770608092f
-077706080f2f07176f170007c790
+1f07bc050c16bc290c0b10ef0b0c1f0f020914176f1109847f0608092f07176f
+1c0d8438143a063404003a16701f0004770608062f075002513804310f343400
+3116901e00300469031406080c041a901309070c9a150300ac0a0001cc820401
+50200e3cca00010b10ef0b0c0f0f020930176f1509a0bc023012530c06067706
+08092f077706080f2f07176f170007c790
 <public_key>
 ```
 
@@ -200,7 +200,7 @@ counters in ascending order and fails on exhaustion. Advance each state
 from its digit to step 31, hash the 26 endpoints in order, then fold the
 Merkle path as above. The highest layer has index four. This gives
 `32 + 1,120 + 16 + 5 × (2 + 26 × 16) + 44 × 16 = 3,962` signature
-bytes. Its 225-byte program starts with `01 10 1a`, reserving 26 fixed 16-byte endpoints. [Five-layer vector](demo/vectors/deque/wct-cold.json)
+bytes. Its 228-byte program starts with `01 10 1a`, reserving 26 fixed 16-byte endpoints. [Five-layer vector](demo/vectors/deque/wct-cold.json)
 
 ## Rationale
 
@@ -268,17 +268,18 @@ per layer is `2^132 / [x^260](1 + x + … + x^15)^33`, about 74.4
 trials, where `[x^t]` denotes the coefficient of degree `t`. Each
 forest trial adds two compressions and each upper trial adds one. The
 resulting mean is about **71.48 million** compressions for cold signing.
-The signed vector took 87,885 forest trials and 116 upper trials,
+The signed vector took 49,003 forest trials and 92 upper trials,
 including the passing candidates. Its cold signer therefore uses
-**71,414,052** compressions under this accounting. The earlier fast
+**71,336,264** compressions under this accounting. The earlier fast
 vector took **2,292,584** compressions to sign from scratch. The
 fixed tree work alone exceeds Yukon’s 3,744,996 signing budget.
 
 Every accepted signature requires exactly 185 forest chain steps and
-`3 × (33 × 15 − 260) = 705` upper steps. The 3,732-byte raw witness contributes 3,896 CU. With the 212-byte
-compact Zstd program item the witness occupies 3,719 bytes and contributes
-3,883 CU. Verification uses **2,852 ticks** under either presentation.
-The test vector executes 474 instructions and 1,003 hash calls covering
+`3 × (33 × 15 − 260) = 705` upper steps. The 3,735-byte raw witness
+funds 3,899 CU. With the 215-byte compact Zstd program item the witness
+occupies 3,722 bytes and funds 3,886 CU. Verification uses **2,855 ticks**
+under either presentation.
+The test vector executes 479 instructions and 1,003 hash calls covering
 1,034 compression blocks, excluding the separately charged transaction
 digest.
 [Work accounting](register-script.md#work-accounting)
@@ -286,14 +287,14 @@ digest.
 ### Cold signing with five radix-32 layers
 
 Compared with the published five-layer radix-16 transaction, the new
-profile saves **569 bytes per self-transfer**. Each upper opening
+profile saves **566 bytes per self-transfer**. Each upper opening
 discloses seven fewer 16-byte states and has a two-byte counter.
 The smaller top tree also brings key generation from 326,153 to
 235,017 padded SHA-256 compressions. Every accepted spend executes
 185 forest rounds and `5 × (26 × 31 − 480) = 1,630` upper rounds.
-The 4,226-byte raw witness contributes 4,390 CU. The 208-byte compact Zstd
-program item reduces it to 4,209 bytes and 4,373 CU. Verification uses
-**4,381 ticks**.
+The 4,229-byte raw witness funds 4,393 CU. The 210-byte compact Zstd
+program item reduces it to 4,211 bytes and 4,375 CU. Verification uses
+**4,390 ticks**.
 The archived flat vector cost 6,109 under the earlier tariff
 with per-selector rounding and a separate per-round charge. [Register tariff](register-script.md#work-accounting)
 
@@ -302,9 +303,9 @@ one height-eight top tree. At the reference implementation's prices,
 this costs 3,030,060 fixed compressions including key derivations and
 the disclosed starting states. Add two compressions for each forest
 salt trial and one for each upper trial. The signed vector needed
-69,193 forest trials and 2,598 upper trials in total, giving
-3,171,044 compressions. The 3,891-byte transaction target remains
-431 bytes below this transaction.
+429,608 forest trials and 2,680 upper trials in total, giving
+3,891,956 compressions. The 3,891-byte transaction target remains
+434 bytes below this transaction.
 
 For a distributional comparison, model successive challenges as
 independent uniform digests. Let `p_f = (100640/2^20)^5` and let
@@ -376,11 +377,11 @@ bytes, of which 1,892 are already needed for the other signature fields
 and five counters. That leaves room for at most 118 states even before
 paying for the program, control block or framing. The historical Yukon
 WCT5-H42 uses only 100 upper states, but its verifier takes 2,695 chain
-steps across the forest and upper layers. A 3,795-byte physical witness contributes 3,959 CU by default, or
-15,836 ticks. At one compression block per step those rounds alone take
-at least 2,695 ticks, leaving at most 13,141 for other work. Determining
-whether an exact translation fits requires the chain preimages and the
-rest of the program to be costed together. [WCT5-H42 parameters](https://github.com/Layr-Labs/shrincs.golf/blob/407df772d59e7586c6afce77e397b6d68ee1a542/submission/ShrincsGolfCandidate/Wct5/Params.lean) ·
+steps across the forest and upper layers. A 3,795-byte physical witness
+funds 3,959 CU by default, or 15,836 ticks. At one compression block
+per step those rounds alone take at least 2,695 ticks, leaving at most
+13,141 for other work. Determining whether an exact translation fits
+requires pricing the chain preimages and the rest of the program together. [WCT5-H42 parameters](https://github.com/Layr-Labs/shrincs.golf/blob/407df772d59e7586c6afce77e397b6d68ee1a542/submission/ShrincsGolfCandidate/Wct5/Params.lean) ·
 [Register work accounting](register-script.md#work-accounting)
 
 Yukon bounds the exponential moment of each program's work. For each
@@ -444,7 +445,7 @@ signature scheme. [Interpreter verification](register-script.md#verification) ·
 
 ## Reference Implementation and Test Vectors
 
-Both deterministic examples spend a 100,000-satoshi input, paying 90,000 satoshis back to the same P2MR scriptPubKey with no annex. The grouped profile's transaction is 3,828 bytes and 4,110 WU. Its wtxid is `0163d877f67af4c40a57e9f91cfb6428819f646ce131b53d41df7c1a8e730d0e`. The five-layer transaction is 4,322 bytes and 4,604 WU. Replay both using:
+Both deterministic examples spend a 100,000-satoshi input, paying 90,000 satoshis back to the same P2MR scriptPubKey with no annex. The grouped profile's transaction is 3,831 bytes and 4,113 WU. Its wtxid is `47e7e501b3b84a4b5fb7d0b840191fba6f7f8769685ab7593f34e6beca943505`. The five-layer transaction is 4,325 bytes and 4,607 WU. Replay both using:
 
 ```sh
 python3 demo/deque_signatures.py wct-fast wct-cold

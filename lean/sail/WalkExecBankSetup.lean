@@ -10,7 +10,7 @@ open BatchId Verifier
 
 noncomputable section
 
-set_option maxRecDepth 8192
+set_option maxRecDepth 32768
 set_option maxHeartbeats 1200000
 
 namespace Preflight

@@ -1,11 +1,12 @@
-# Sum the numbers 1 through 20,000 in two stages.
+# Sum the first 20,000 positive even numbers in two stages.
+# The stride keeps the compressed example within the 16× expansion limit.
 BUDGET 30000CU;
 
 ROUTINE f0() RETURNS () {
   # MAIN calls this routine from page 64, so keep pages 0 through 62.
   CODEBLOCK! @hot {
-    ADD r1 b0 b1;
-    UNROLL! r0 IN 2..9217 { ADD r1 r1 r0; }
+    ADD r1 b0 b2;
+    UNROLL! r0 IN 4..18434 STEP 2 { ADD r1 r1 r0; }
   }
   ASSERT! @hot.pages == 63;
 }
@@ -26,6 +27,6 @@ MAIN {
   VERIFY_EQUAL r2 ascii("PAGE!");
 
   # After f0 returns, execution only moves forward.
-  UNROLL! r0 IN 9217..20001 { ADD r1 r1 r0; }
-  VERIFY_EQUAL r1 u64be(200010000);
+  UNROLL! r0 IN 18434..40002 STEP 2 { ADD r1 r1 r0; }
+  VERIFY_EQUAL r1 u64le(400020000);
 }

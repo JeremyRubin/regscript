@@ -18,7 +18,7 @@ variable {domain : Nat → Prop} {v w t : Registers} {pc p len start d fuel addr
   {m a : RAM} {s : Cpu} {text bytes : List Nat} {work : CSource.Charge.Work} {calls : UInt32}
   {b : UInt8} {bs : List UInt8}
 
-abbrev Pending (b : UInt8) := handler b ≠ 440
+abbrev Pending (b : UInt8) := handler b ≠ 160
 
 theorem Headers.scan (code : Headers text bytes addr start) (entry : Ready s v (ptr start))
     (ram : Covers s m domain) (h : Caller domain v pc p len)

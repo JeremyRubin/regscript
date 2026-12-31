@@ -21,14 +21,14 @@ def following (kind format : UInt8) (bs : Bytes) :=
 theorem ReadCode.run (code : ReadCode (loadLinked text 0) policy operand byte)
     (reader : SourceOp.OperandCode (loadLinked text 0) operand source)
     (layout : Layout (loadLinked text 0) policy) (leaf : Link.Leaf text byte rsByteBytes)
-    (hit : Link.AtPC text domain s fuel (policy+237) w a) (active : Active domain v w pc a)
+    (hit : Link.AtPC text domain s fuel (policy+221) w a) (active : Active domain v w pc a)
     (op : v 12 = kind.toNat) (data : VerifyMachine domain v m work)
     (header : Mapped domain 24 (v 11)) (above : v 2 ≤ v 11) (below : v 11+24 ≤ v 10)
     (wire : Mapped domain len p)
     (input : OperandReader (v 11) p len a (sel::following kind format bs))
     (apart : p+len ≤ base v ∨ v 2 ≤ p) (writes : Scratch v a m)
-    (resolve : ∀ {r t n}, Scratch v r m → Call domain v t pc (policy+237) 16 sel r →
-      Link.AtPC text domain s n source t r → First text domain s v t (policy+237+5) r x) :
+    (resolve : ∀ {r t n}, Scratch v r m → Call domain v t pc (policy+221) 16 sel r →
+      Link.AtPC text domain s n source t r → First text domain s v t (policy+221+5) r x) :
     ∃ z, Scratch v z m ∧
       match (generalizing := false) x with
       | none => Answer text domain s v pc z false
@@ -36,7 +36,7 @@ theorem ReadCode.run (code : ReadCode (loadLinked text 0) policy operand byte)
         if kind ≠ 44 ∧ 2 < format.toNat then Answer text domain s v pc z false
         else ∃ n u i, Active domain v u pc z ∧ VerifyMachine domain v z work ∧
           OperandReader (v 11) p len z bs ∧ Span domain v z 16 i xs ∧ Retained v i xs ∧
-          (kind ≠ 44 → u 12 = format.toNat ∧ readLE z 1 (base v+543) = format.toNat ∧
+          (kind ≠ 44 → u 12 = format.toNat ∧ readLE z 1 (base v+544) = format.toNat ∧
             format.toNat ≤ 2) ∧ Link.AtPC text domain s n (policy+offset kind) u z := by
   let z := OperandReader.advance (v 11) len (sel::following kind format bs) 1 a
   have cursor : OperandReader (v 11) p len z (following kind format bs) :=
@@ -53,8 +53,8 @@ theorem ReadCode.run (code : ReadCode (loadLinked text 0) policy operand byte)
     obtain ⟨span, same, n, u, frame, step⟩ := code.site.success image call (by decide)
       back bytes clear
     have top := active.stack.top
-    have input' := slotKeepsReader cursor top above apart (by decide : 16+16 ≤ 576) same
-    have changed := read.span top (by decide : 16+16 ≤ 576) same
+    have input' := slotKeepsReader cursor top above apart (by decide : 16+16 ≤ 592) same
+    have changed := read.span top (by decide : 16+16 ≤ 592) same
     have route := code.compact u
     rw [frame.kind, op] at route
     have held := frame.keep (.put_reg _ 10 44 rfl) (fun _ _ _ => rfl)

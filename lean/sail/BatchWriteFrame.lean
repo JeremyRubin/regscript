@@ -3,7 +3,7 @@ import BatchWriteRoute
 import CellWriteFrame
 
 /-! Derive the write_cell ABI from the linked visitor. The nested
-  call needs a further 48 mapped bytes immediately below batch_visit. -/
+  call needs a further 48 mapped bytes immediately below rs_batch_visit. -/
 namespace RegScript.RV64.SailProof.Batch
 
 open BatchId Verifier

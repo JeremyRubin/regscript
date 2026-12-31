@@ -41,7 +41,7 @@ private def arm (name : String) : Option (List Stmt) := do
 /-- The first argument is the left span length or the literal's
 CompactSize. The pair operations also supply the right length. -/
 inductive Count where
-  | single | literal | longest | sum
+  | single | literal | longest
 
 private def len (name : String) : Expr → Bool
   | .load (.dot "len" "size_t" (.var v "RsSpan")) => name == v
@@ -53,9 +53,6 @@ private def readCount : Expr → Option Count
   | .cond "size_t" (.op ">" "int" a b) x y => do
     guard (len "a" a && len "b" b && len "a" x && len "b" y)
     return .longest
-  | .op "+" "size_t" a b => do
-    guard (len "a" a && len "b" b)
-    return .sum
   | x => do guard (len "a" x); return .single
 
 structure Fee where
@@ -81,23 +78,22 @@ private def readEqual : Option Comparison := do
   let [_,.branch (.unary "!" "int" pay) _ .absent,ret] ← arm "P_EQUAL" | none
   return ⟨← readFee pay,← writeArg ret⟩
 
-private def readBinary : Option Comparison := do
-  let [.branch (.op "||" "int" _ (.unary "!" "int" pay)) _ .absent,
+private def readBinary : Option Expr := do
+  let [.branch (.op "||" "int" (.unary "!" "int" _) (.unary "!" "int" _)) _ .absent,
       .eval (.op "=" "_Bool" (.var "value" "_Bool") v),ret] ← arm "P_BOOLAND" | none
   let .load (.var "value" "_Bool") ← writeArg ret | none
-  return ⟨← readFee pay,v⟩
+  return v
 
 structure Unary where
-  charge : Fee
   value : Expr
   verify : Expr
   output : Expr
 
 private def readUnary : Option Unary := do
-  let [.branch (.op "||" "int" _ (.unary "!" "int" pay)) _ .absent,
+  let [.branch (.unary "!" "int" _) _ .absent,
       .eval (.op "=" "_Bool" (.var "value" "_Bool") v),
       .branch test (.ret (.load (.var "value" "_Bool"))) .absent,ret] ← arm "P_NOT" | none
-  return ⟨← readFee pay,v,test,← writeArg ret⟩
+  return ⟨v,test,← writeArg ret⟩
 
 private def readMove : Option Fee := do
   let [.ret (.convert .truth "_Bool" (.op "&&" "int"
@@ -163,7 +159,6 @@ def Fee.ticks (f : Fee) (abi : Charge.SizeABI) (a : Nat) (b := 0) : Nat :=
     | .single => a
     | .literal => (BitVec.ofNat abi.bits a).toNat
     | .longest => if a > b then a else b
-    | .sum => (BitVec.ofNat abi.bits a + BitVec.ofNat abi.bits b).toNat
   Charge.spanUnits abi n f.width
 
 private theorem fits (abi : Charge.SizeABI) : 1040 < 2^abi.bits := by cases abi <;> decide
@@ -173,19 +168,6 @@ theorem equal_fee (abi : Charge.SizeABI) {a b : Nat} (ha : a ≤ 520) (hb : b �
   change Charge.spanUnits abi (if a > b then a else b) 8 = _
   rw [show (if a > b then a else b) = max a b by split <;> omega]
   exact Charge.spanUnits_eq abi _ (by omega)
-
-theorem binary_fee (abi : Charge.SizeABI) {a b : Nat} (ha : a ≤ 520) (hb : b ≤ 520) :
-    binary.charge.ticks abi a b = units (a+b) := by
-  have room := fits abi
-  change Charge.spanUnits abi (BitVec.ofNat abi.bits a + BitVec.ofNat abi.bits b).toNat 8 = _
-  rw [BitVec.toNat_add,BitVec.toNat_ofNat,BitVec.toNat_ofNat,
-    Nat.mod_eq_of_lt (show a < 2^abi.bits by omega),
-    Nat.mod_eq_of_lt (show b < 2^abi.bits by omega),Nat.mod_eq_of_lt (by omega)]
-  exact Charge.spanUnits_eq_bounded abi _ (by omega)
-
-theorem unary_fee (abi : Charge.SizeABI) {a : Nat} (ha : a ≤ 520) :
-    unary.charge.ticks abi a = units a :=
-  Charge.spanUnits_eq abi _ ha
 
 theorem move_fee (abi : Charge.SizeABI) {a : Nat} (ha : a ≤ 520) :
     move.ticks abi a = units a :=
@@ -255,7 +237,7 @@ theorem compare_eq (a b : Bytes) : compareBytes a b = some (a == b) := by
   · have different : a ≠ b := fun h => eq (congrArg List.length h)
     simp [eq,different]
 
-def combine (op : UInt8) (a b : Bytes) := evaluate op a b none binary.value
+def combine (op : UInt8) (a b : Bytes) := evaluate op a b none binary
 
 theorem combine_eq (op : UInt8) (a b : Bytes) :
     combine op a b = some (if ReleaseRoute.Test.conjunction.matchesKind op

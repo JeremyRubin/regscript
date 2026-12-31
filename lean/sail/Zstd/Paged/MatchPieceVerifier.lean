@@ -1,4 +1,6 @@
-import VerifierFetch
+import RegScript.RV.Verifier.Indexed
+import ZstdPC
+import Verifier
 import Zstd.Paged.MatchPieceCode
 
 namespace RegScript.RV64.SailProof.ZstdOp.Paged.Match
@@ -10,8 +12,8 @@ noncomputable section
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem pieceCode : PieceCode code 8788 := by
-  constructor <;> intro op w <;> rfl
+theorem pieceCode : PieceCode code ZstdPC.copy := by
+  constructor <;> intros <;> rw [Indexed.replay_eq] <;> rfl
 
 end
 

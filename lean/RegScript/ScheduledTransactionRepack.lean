@@ -1,9 +1,8 @@
 import RegScript.ScheduledRepack
-import RegScript.ScheduledPool
+import RegScript.ScheduledActivePool
 
-/-! Lift greedy repacking to a transaction with a shared tick balance.
-The selected call uses the balance left by its actual prefix of inputs.
-Unrelated inputs still count for both indexing and block reservation. -/
+/-! Equal-size repacking keeps the ordered vector of input allowances.
+Unrelated inputs count for indexing, but supply no RegScript ticks. -/
 namespace RegScript.Scheduled
 
 open ReleasePool ReleaseRepack
@@ -59,20 +58,52 @@ private theorem same_admission {tx : Host.Tx} {inputs : List Input} {i : Nat}
   obtain ⟨all, any, mapped⟩ := same_charges spent selected same
   simp only [resolve, List.length_set, all, any, mapped]
 
+/-- Repacking changes the program item at index 1. Authentication still
+selects the same leaf and the control block at index 2 is untouched. -/
+private theorem same_paths {tx : Host.Tx} {inputs : List Input} {i : Nat}
+    {prev witness item input tape}
+    (spent : tx.inputs[i]? = some prev)
+    (selected : inputs[i]? = some (.register witness))
+    (auth : ReleaseTransport.authenticate ZstdTransport.spec prev.spent witness = some input)
+    (changed : ReleaseTransport.authenticate ZstdTransport.spec prev.spent
+      (replaceItem witness item) = some ⟨input.envelope, some tape⟩) :
+    presentedPaths ZstdTransport.decode tx (inputs.set i (.register (replaceItem witness item))) =
+      presentedPaths ZstdTransport.decode tx inputs := by
+  rw [ZstdTransport.decode_eq]
+  apply Array.ext
+  · simp [presentedPaths]
+  intro j newBound oldBound
+  by_cases same : i = j
+  · subst j
+    obtain ⟨lt, eq⟩ := List.getElem?_eq_some_iff.mp spent
+    have inside := (List.getElem?_eq_some_iff.mp selected).choose
+    have old := presentedPaths_register ZstdTransport.spec tx inputs ⟨i,lt⟩ witness selected
+    have new := presentedPaths_register ZstdTransport.spec tx
+      (inputs.set i (.register (replaceItem witness item))) ⟨i,lt⟩ (replaceItem witness item)
+      (List.getElem?_set_self inside)
+    have atFin : tx.inputs[(⟨i,lt⟩ : Fin tx.inputs.length)] = prev := eq
+    simp only [Array.getElem?_eq_getElem newBound, Array.getElem?_eq_getElem oldBound,
+      Option.join_some, atFin, auth, changed, bind, Option.bind_some] at old new
+    rw [new, old]
+    simp only [ReleaseHost.selectedPath, replaceItem, List.getElem?_set_ne (by decide : 1 ≠ 2)]
+  · apply Option.some.inj
+    rw [← Array.getElem?_eq_getElem newBound, ← Array.getElem?_eq_getElem oldBound]
+    simp [presentedPaths, List.zip, List.getElem?_zipWith, same]
+
 /-- Locate a participating input in the ordered execution, together
 with a replacement rule at exactly the balance supplied to this call. -/
-private theorem call_at {v : Verify} {tx start inputs ticks receipts final}
-    (ordered : Ordered v tx start inputs ticks receipts final)
+private theorem call_at {v : Verify} {tx start inputs units receipts}
+    (ordered : Ordered v tx start inputs units receipts)
     {i : Nat} {witness} (selected : inputs[i]? = some (.register witness)) :
-    ∃ before balance, ∃ r : Receipt, ∃ after,
+    ∃ before, ∃ balance : Nat, ∃ r : Receipt, ∃ after,
       receipts = before ++ r :: after ∧
-      run v tx start (inputs.take i) ticks = some (before, balance) ∧
-      v tx (start+i).toUInt32 witness balance = ⟨true, r.remaining, r⟩ ∧
-      ∀ replacement, v tx (start+i).toUInt32 replacement balance = ⟨true, r.remaining, r⟩ →
-        Ordered v tx start (inputs.set i (.register replacement)) ticks receipts final := by
+      units[before.length]? = some balance ∧
+      v tx (start+i).toUInt32 witness (4 * balance).toUInt32 = ⟨true, r.remaining, r⟩ ∧
+      ∀ replacement, v tx (start+i).toUInt32 replacement (4 * balance).toUInt32 = ⟨true, r.remaining, r⟩ →
+        Ordered v tx start (inputs.set i (.register replacement)) units receipts := by
   induction ordered generalizing i with
   | nil => simp at selected
-  | @other start w tail ticks rs final ordered ih =>
+  | @other start w tail units rs ordered ih =>
     cases i with
     | zero => simp at selected
     | succ i =>
@@ -81,57 +112,66 @@ private theorem call_at {v : Verify} {tx start inputs ticks receipts final}
       rw [eq]
       exact ⟨before, balance, r, after, parts, ran, accepted,
         fun other ok => .other (replace other ok)⟩
-  | @register start w tail ticks head rs final index valid ordered ih =>
+  | @register start w tail cu units head rs index valid ordered ih =>
     cases i with
     | zero =>
       cases selected
-      exact ⟨[], ticks, head, rs, rfl, rfl, valid, fun _ ok => .register index ok ordered⟩
+      exact ⟨[], cu, head, rs, rfl, rfl, valid, fun _ ok => .register index ok ordered⟩
     | succ i =>
       obtain ⟨before, balance, r, after, parts, ran, accepted, replace⟩ := ih (i := i) selected
       have eq : start + (i+1) = start + 1 + i := by omega
       rw [eq]
       refine ⟨head :: before, balance, r, after, by rw [parts]; rfl, ?_, accepted,
         fun other ok => .register index valid (replace other ok)⟩
-      simp [run, valid, ran]
+      simpa using ran
 
 /-- A successful transaction admits a greedy replacement for any
 scheduled input. If the new item misses the raw commitment, every
-receipt, the unused tick balance and remaining block CU are identical. -/
+authenticated path, receipt and the remaining block weight are identical. -/
 theorem transaction_repack {tx : Host.Tx} {inputs block result} {idx : UInt32}
     {prev witness input tape}
-    (ok : transaction tx inputs block = some result)
+    (ok : activeTransaction tx inputs block = some result)
     (spent : tx.inputs[idx.toNat]? = some prev)
     (selected : inputs[idx.toNat]? = some (.register witness))
     (auth : ReleaseTransport.authenticate ZstdTransport.spec prev.spent witness = some input)
     (scheduled : input.schedule = some tape) :
-    ∃ before ticks, ∃ r : Receipt, ∃ after old path initial item newTape,
+    ∃ before, ∃ cu : Nat, ∃ r : Receipt, ∃ after old path initial item newTape charges,
       result.receipts = before ++ r :: after ∧
-      run verify tx 0 (inputs.take idx.toNat) (4 * (block - result.blockRemaining)).toUInt32 =
-        some (before, ticks) ∧
-      verify tx idx witness ticks = ⟨true,r.remaining,r⟩ ∧
+      resolve ZstdTransport.spec tx inputs = some charges ∧
+      (Compute.allowances charges)[before.length]? = some cu ∧
+      withPaths (presentedPaths ZstdTransport.decode tx inputs) tx idx witness
+        (4 * cu).toUInt32 = ⟨true,r.remaining,r⟩ ∧
       witness = [input.envelope.stream, old, 0xdb :: path] ++ input.envelope.annex.toList ∧
-      atEntry input.envelope.program.length ticks = some initial ∧
-      Greedy (service tx idx prev input.envelope) input.envelope.stream initial.remaining.toNat
+      atEntry input.envelope.program.length (4 * cu).toUInt32 = some initial ∧
+      Greedy (executionContext spent input.envelope
+        (fun i => (presentedPaths ZstdTransport.decode tx inputs)[i.val]?.join))
+        (service tx idx prev input.envelope) input.envelope.stream initial.remaining.toNat
         (Host.witnessSize witness) old item newTape ∧
       item.length = old.length ∧
       Host.witnessSize (replaceItem witness item) = Host.witnessSize witness ∧
       (ReleaseTransport.committed prev.spent 0xda path item = false →
         ReleaseTransport.authenticate ZstdTransport.spec prev.spent (replaceItem witness item) =
           some ⟨input.envelope, some newTape⟩ ∧
-        transaction tx (inputs.set idx.toNat (.register (replaceItem witness item))) block =
+        presentedPaths ZstdTransport.decode tx
+          (inputs.set idx.toNat (.register (replaceItem witness item))) =
+          presentedPaths ZstdTransport.decode tx inputs ∧
+        activeTransaction tx (inputs.set idx.toNat (.register (replaceItem witness item))) block =
           some result) := by
-  obtain ⟨charges, admitted, bounded, reserved, ordered⟩ := transaction_iff.mp ok
+  obtain ⟨charges, admitted, bounded, reserved, ordered⟩ := activeTransaction_iff.mp ok
   obtain ⟨before, ticks, r, after, parts, ran, accepted, replace⟩ := call_at ordered selected
   have index : (0 + idx.toNat).toUInt32 = idx := by simp
   rw [index] at accepted replace
+  unfold withPaths at accepted
   obtain ⟨old, path, initial, item, newTape, shape, entryOk, greedy, same, size, replay⟩ :=
     repack spent auth scheduled accepted
-  have total : block - result.blockRemaining = Compute.reservation charges := by omega
-  refine ⟨before, ticks, r, after, old, path, initial, item, newTape, parts,
-    by rwa [total], accepted, shape, entryOk, greedy, same, size, ?_⟩
+  refine ⟨before, ticks, r, after, old, path, initial, item, newTape, charges, parts,
+    admitted, ran, accepted, shape, entryOk, greedy, same, size, ?_⟩
   intro miss
   obtain ⟨changed, checked⟩ := replay miss
-  refine ⟨changed, transaction_iff.mpr ⟨charges, ?_, bounded, reserved, replace _ checked⟩⟩
-  rwa [same_admission spent selected auth changed size]
+  have paths := same_paths spent selected auth changed
+  refine ⟨changed, paths, activeTransaction_iff.mpr ⟨charges, ?_, bounded, reserved, ?_⟩⟩
+  · rwa [same_admission spent selected auth changed size]
+  · rw [paths]
+    exact replace _ checked
 
 end RegScript.Scheduled

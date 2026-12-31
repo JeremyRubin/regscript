@@ -1,3 +1,4 @@
+import VerifierFetch
 import ExecPolicyScriptEncode
 import VerifierExecPolicyScriptEncodeCode
 
@@ -6,7 +7,7 @@ namespace RegScript.RV64.SailProof
 
 open Verifier
 
-theorem policy_script_encode : PolicyOp.Unpack.Encode text 5881 :=
+theorem policy_script_encode : PolicyOp.Unpack.Encode text 6521 :=
   policy_script_encode_code.run verifier_image
 
 run_cmd auditExecution (allowPlatform := true)

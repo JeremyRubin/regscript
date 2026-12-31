@@ -33,8 +33,12 @@ private def ripemdF (r : Nat) (b c d : UInt32) : UInt32 :=
 
 private theorem ripemdF_eq : ripemdF = Hash.ripemdF := by
   funext r b c d
+  apply UInt32.toBitVec_inj.mp
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
   rcases r with _|(_|(_|(_|r))) <;>
-    simp only [ripemdF, Hash.ripemdF, choose32_eq, xor32_eq, or32, nand32] <;> bv_decide
+    simp [ripemdF, Hash.ripemdF, choose32_eq, xor32_eq, or32, nand32, hi] <;>
+    cases b.toBitVec[i] <;> cases c.toBitVec[i] <;> simp
 
 def ripemd160 := Hash.ripemd160With words ripemdF
 

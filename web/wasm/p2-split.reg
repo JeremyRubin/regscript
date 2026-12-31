@@ -5,7 +5,7 @@ ROUTINE f1() RETURNS () {
   # Fetch page 64, then return to the code on pages 0 through 62.
   SLICE BYTES r0 PROGRAM @tail[..1];
   UNROLL! r1 IN 0..12900 {}
-  VERIFY_EQUAL r1 u64be(12899);
+  VERIFY_EQUAL r1 u64le(12899);
 }
 MAIN {
   # Place the batch terminator on the final byte of page 63.

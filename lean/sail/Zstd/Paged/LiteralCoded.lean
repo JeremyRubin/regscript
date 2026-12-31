@@ -16,7 +16,7 @@ variable {domain : Nat → Prop} {s : Cpu} {u : Registers} {m : RAM}
   {idx width work lo hi fuel : Nat} {tree : Zstd.Huffman} {ss : List Segment}
 
 theorem literalCoded (old : ByteArray)
-    (hit : Link.AtPC Verifier.text domain s fuel (8319+76) u m)
+    (hit : Link.AtPC Verifier.text domain s fuel (ZstdPC.emit+76) u m)
     (q : Queue domain m (u 9) (u 18) work lo hi tree idx width ss)
     (target : Targets domain (u 9) (u 18) work lo hi (u 11+u 10) (u 20))
     (live : 0 < u 20) (fits : u 20 ≤ remaining ss)
@@ -24,10 +24,10 @@ theorem literalCoded (old : ByteArray)
     (offset : u 25 = 4096) (step : u 27 = 8) :
     ∃ k v a, Preserved u v ∧ Emit.Untouched (u 9) (u 11+u 10) (u 20) m a ∧
       match copy old (u 20) ss with
-      | none => Link.AtPC Verifier.text domain s k (8319+347) v a
+      | none => Link.AtPC Verifier.text domain s k (ZstdPC.emit+347) v a
       | some (output,rest) => Appended old output a (u 11+u 10) (u 20) ∧
           (∃ j, Queue domain a (u 9) (u 18) work lo hi tree j width rest) ∧
-          Link.AtPC Verifier.text domain s k (8319+206) v a := by
+          Link.AtPC Verifier.text domain s k (ZstdPC.emit+206) v a := by
   have kind : ∃ tag, readLE m 4 (u 9+8) = tag ∧ 2 ≤ tag ∧ tag ≤ 3 :=
     ⟨_,rfl,by have := q.kind; omega,by have := q.kind; omega⟩
   obtain ⟨v,keep,dst,n,avail,start⟩ := Literal.codedEntry hit kind q.desc q.avail

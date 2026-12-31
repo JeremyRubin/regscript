@@ -34,9 +34,9 @@ private theorem BaseHandler.readStream
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (abi : BaseArgs e.v t e.start b)
     (mapped : Mapped e.domain 1648 (BaseOp.base t))
-    (active : BaseOp.ByteCaller e.domain t u (e.start+248) m) (zero : u 10 = 0)
-    (size : readLE m 1 (BaseOp.base t+16) = width.toNat)
-    (hit : Link.AtPC e.text e.domain s fuel (sites.base+144) u m) :
+    (active : BaseOp.ByteCaller e.domain t u (e.start+258) m) (zero : u 10 = 0)
+    (size : readLE m 1 (BaseOp.base t+8) = width.toNat)
+    (hit : Link.AtPC e.text e.domain s fuel (sites.base+175) u m) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s (readResult b width st)
       (e.live (invariant e (Cells e lengths storage)) k pos rest) := by
   let p := readLE e.initial 8 (e.v 10+40)
@@ -50,7 +50,7 @@ private theorem BaseHandler.readStream
   have machine := abi.machine.trans entry.machine
   have := active.stack.top
   have result := code.run (n := width) (p := p) (pos := cursor) (stream := st.stream)
-    layout handler.control.reserve.leaf store hit active zero size mapped
+    layout handler.control.takeLeaf store hit active zero size mapped
     (fun i lo hi => entry.mapped i (by omega) (by omega))
     (by rw [machine]; exact entry.room) (by omega)
     (by rw [abi.machine]; exact ptr)
@@ -73,7 +73,7 @@ private theorem BaseHandler.readStream
   have current := handler.consume ready abi (p := p) (n := width.toNat) (by omega)
   have saved : WalkCaller e.domain e.v w t e.caller e.pc a e.site e.owner :=
     caller.keep (fun i spills => BaseOp.ReadStream.outside i (by omega) (by omega))
-  have invoke : WriteCall e s r a writer (sites.base+423) (b.toNat%16) (p+cursor)
+  have invoke : WriteCall e s r a writer (sites.base+688) (b.toNat%16) (p+cursor)
       (st.stream.take width.toNat) :=
     ⟨call.fits, call.link, call.arg.trans abi.machine, call.dst.trans abi.dst,
       call.ptr, call.len, call.value, call.hit⟩
@@ -106,10 +106,10 @@ theorem BaseHandler.read
   have entry := handler.ctrl.entry
   obtain ⟨mapped, above, _, apart⟩ := initial.readerSpace entry handler.space
   have := initial.active.stack.top
-  have input := BaseOp.readRAM.tail (pos := 16) initial.input (by omega) (by omega)
+  have input := BaseOp.readRAM.tail (pos := 8) initial.input (by omega) (by omega)
   obtain ⟨_, spills, current⟩ := initial.readState entry handler.space handler.arena
     handler.origin before paid (fun i outside rd =>
-      BaseOp.readRAM.keep (pos := 16) i (by omega) rd) input
+      BaseOp.readRAM.keep (pos := 8) i (by omega) rd) input
   rw [model.run _ _ _ _ (dispatchState st) family paid.data.2.clean]
   exact handler.readStream code store write current (initial.caller.keep spills) initial.abi
     mapped active zero field hit

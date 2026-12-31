@@ -12,10 +12,11 @@ from compact_zstd import restore
 from page_schedule import schedule_size
 from p2mr_transport import WHOLE_LIMIT, encode_program
 from register_validation import RegisterInput, verify_register_transaction
-from register_vm import BLOCK_COMPUTE_LIMIT, DEQUE_LEAF_VERSION, reserve_transaction, scan_program
+from register_vm import BLOCK_COMPUTE_LIMIT, DEQUE_LEAF_VERSION, TICKS_PER_CU, input_allowance, scan_program
 from replay import upstream_fixture
 from routines.release_replay import Differential, TRANSCRIPT, check_invalid, check_transcript
 from script_vm import serialize_witness
+from transport_replay import check_spend
 
 
 def spend(program, annex=None):
@@ -45,20 +46,20 @@ def replay(vm, upstream, output, *, batched=True, diagnostic=None):
         raise ValueError("the pinned verifier no longer fits the page schedule")
     stream = item[1:]
     entry = RegisterInput(tx.context, (proof, item, tx.control_block))
-    size, decoded = entry.resolve()
+    size, decoded, _ = entry.resolve()
     if decoded != program or decompress(restore(stream)) != program:
         raise ValueError("compact Zstd decoder did not recover the committed program")
-    _, ticks = reserve_transaction([(size, decoded)], BLOCK_COMPUTE_LIMIT)
+    ticks = TICKS_PER_CU * input_allowance(size, decoded)
     result = check_transcript(vm, decoded, proof, tx, compute_ticks=ticks,
                               physical_program_bytes=len(item))
-    # The native comparison runs on resident code. The Python transport
-    # additionally checks the page schedule on executed reads.
+    # The transcript compares resident kernels at an exact tick balance.
+    # Replay the wire item through both entry points for page and funding checks.
+    accepted, _, _, native, transport = check_spend(vm, tx, item, proof, decoded=decoded)
     _, (receipt,) = verify_register_transaction([entry], BLOCK_COMPUTE_LIMIT)
-    if receipt != result:
+    if not accepted or native != receipt or receipt != result:
         raise ValueError("the presentation changed the execution receipt")
     rejected = check_invalid(vm, profile, program, chunks, make_spend=spend)
     raw = serialize_witness([proof, program, tx.control_block])
-    transport = serialize_witness([proof, item, tx.control_block])
     base = 3 * len(tx.serialize())
     report = dict(raw_weight=base + len(tx.serialize(raw)), external_weight=base + len(tx.serialize(transport)),
                   program_bytes=len(program), stream_bytes=len(stream), item_bytes=len(item),

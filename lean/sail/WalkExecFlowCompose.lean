@@ -31,12 +31,6 @@ def FlowTotal (width : Nat) (banks : List ReleaseMachine.Bank)
 theorem FlowTotal.nil : FlowTotal width banks ids depth [] :=
   fun _ bounded => ⟨_, .metered .nil, bounded⟩
 
-theorem FlowTotal.pair (kind : IsReserved op) (tail : FlowTotal width banks ids depth bs) :
-    FlowTotal width banks ids depth (op::arg::bs) := by
-  intro file bounded
-  obtain ⟨_, run, ok⟩ := tail file bounded
-  exact ⟨_, .pair kind run, ok.charge⟩
-
 theorem FlowTotal.verify (tail : FlowTotal width banks ids depth bs) :
     FlowTotal width banks ids depth (0x52::sel::bs) := by
   intro file bounded

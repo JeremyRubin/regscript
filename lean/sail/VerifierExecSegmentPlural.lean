@@ -1,19 +1,26 @@
 import ExecSegmentPluralCode
-import VerifierExecSegmentEntry
+import VerifierLeaf
+import RegScript.RV.Verifier.Indexed
 
-/-! Bind the plural selector and all three length paths to the linked image. -/
-namespace RegScript.RV64.SailProof
+/-! Bind the plural selector and its three length paths. -/
+namespace RegScript.RV64.SailProof.SegmentOp
 
 open Verifier
 
-set_option maxRecDepth 65536 in
-set_option maxHeartbeats 8000000 in
-theorem segment_plural : SegmentOp.PluralCode code 3474 := by
-  refine ⟨?_, ?_, ?_, ?_,
-    ?_, ?_, ?_, ?_,
-    ?_, ?_, ?_, ?_⟩
-  all_goals as_aux_lemma => exact fun _ _ => rfl
+noncomputable section
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 1200000
+
+set_option maxRecDepth 65536
+set_option maxHeartbeats 8000000
+
+theorem segment_plural : PluralCode code 3705 := by
+  constructor
+  all_goals first | (intro op w; rw [Indexed.replay_eq]; rfl) | (rw [Indexed.direct_eq]; rfl)
+
+end
 
 run_cmd auditExecution (allowPlatform := true)
 
-end RegScript.RV64.SailProof
+end RegScript.RV64.SailProof.SegmentOp

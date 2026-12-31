@@ -2,8 +2,7 @@ import ExecPolicyEntry
 import SourceOperand
 import RegScript.RV.Transfer
 
-/-! The VERIFY path calls rs_operand, charges the span
-  in eight-byte units, and tests bytes until the first nonzero. -/
+/-! The policy truth scans share a four-instruction OR loop. -/
 namespace RegScript.RV64.SailProof.PolicyOp
 
 noncomputable section
@@ -20,55 +19,43 @@ variable {domain : Nat → Prop} {v w t u : Registers} {s : Cpu} {m a : RAM}
 def verifyArgs (op : Alu) (w : Registers) :=
   put (put (put w 12 (op.plus (w 2) 16)) 10 (op.plus (w 8) 0)) 11 (op.plus (w 19) 0)
 
-def costRegs (op : Alu) (w : Registers) (n left : Nat) :=
-  let t := put (put w 10 n) 11 left
-  put (put t 12 (op.plus n 7)) 12 (op.right (op.plus n 7) 3)
+def mergeByte (op : Alu) (w : Registers) (acc tmp x : Nat) :=
+  put (put (put w tmp x) 10 (op.plus (w 10) 1)) acc (op.join x (w acc))
 
-def chargedRegs (op : Alu) (w : Registers) (spent : Nat) :=
-  let t := put (put w 13 (op.signed 32 spent)) 11 (op.subWord (w 11) (w 12))
-  put t 12 (op.plus (t 13) (w 12))
-
-def truthRegs (op : Alu) (w : Registers) (ptr : Nat) :=
-  put (put w 11 ptr) 12 (op.plus (w 10) (2^64-1))
-
-def byteRegs (op : Alu) (w : Registers) (b : Nat) :=
-  put (put w 14 b) 10 (op.ltU 0 b)
-
-def nextRegs (op : Alu) (w : Registers) :=
-  let t := put (put w 13 (op.plus (w 12) 0)) 12 (op.plus (w 12) (2^64-1))
-  put t 11 (op.plus (w 11) 1)
+structure ScanCode (code : List Insn) (start acc tmp limit : Nat) : Prop where
+  step : ∀ op w, runSegment code op 4 start w =
+    .read 1 (op.plus (w 10) 0) fun x =>
+      let t := mergeByte op w acc tmp x
+      if t 10 ≠ w limit then .tail (address start) t else .tail (address (start+4)) t
 
 structure VerifyCode (code : List Insn) (policy operand : Nat) : Prop where
-  setup : ∀ op w, runSegment code op 5 (policy+140) w =
-    runSegment code op 2 (policy+143) (verifyArgs op w)
-  call : Replay.callTarget code (policy+143) = some (address operand)
-  room : address (policy+145) < 2^64
-  status : ∀ w, runSegment code rv 1 (policy+145) w =
-    if w 10 = 0 then .tail (address (policy+855)) w else .tail (address (policy+146)) w
-  cost : ∀ op w, runSegment code op 5 (policy+146) w =
+  setup : ∀ op w, runSegment code op 5 (policy+146) w =
+    runSegment code op 2 (policy+149) (verifyArgs op w)
+  call : Replay.callTarget code (policy+149) = some (address operand)
+  room : address (policy+151) < 2^64
+  status : ∀ w, runSegment code rv 1 (policy+151) w =
+    if w 10 = 0 then .tail (address (policy+897)) w else .tail (address (policy+152)) w
+  size : ∀ op w, runSegment code op 2 (policy+152) w =
     .read 8 (op.plus (w 2) 24) fun n =>
-    .read 4 (op.plus (w 8) 20) fun left =>
-      let t := costRegs op w n left
-      if left < t 12 then .tail (address (policy+854)) t else .tail (address (policy+151)) t
-  debit : ∀ op w, runSegment code op 6 (policy+151) w =
-    .read 4 (op.plus (w 8) 16) fun spent =>
-      let t := chargedRegs op w spent
-      .write 4 (op.plus (w 8) 16) (op.low (t 12)) <|
-      .write 4 (op.plus (w 8) 20) (op.low (t 11)) <|
-        if w 10 = 0 then .tail (address (policy+166)) t else .tail (address (policy+157)) t
-  init : ∀ op w, runSegment code op 2 (policy+157) w =
+      let t := put w 12 n
+      if n = 0 then .tail (address (policy+570)) t else .tail (address (policy+154)) t
+  empty : ∀ op w, runSegment code op 2 (policy+570) w =
+    .tail (address (policy+624)) (put w 10 (op.plus 0 0))
+  first : ∀ op w, runSegment code op 3 (policy+154) w =
     .read 8 (op.plus (w 2) 16) fun ptr =>
-      .tail (address (policy+159)) (truthRegs op w ptr)
-  byte : ∀ op w, runSegment code op 3 (policy+159) w =
-    .read 1 (op.plus (w 11) 0) fun b =>
-      let t := byteRegs op w b
-      if b ≠ 0 then .tail (address (policy+166)) t else .tail (address (policy+162)) t
-  next : ∀ op w, runSegment code op 4 (policy+162) w =
-    let t := nextRegs op w
-    if t 13 ≠ 0 then .tail (address (policy+159)) t else .tail (address (policy+166)) t
-  verify : ∀ op w, runSegment code op 2 (policy+166) w =
+    .read 1 (op.plus ptr 0) fun x =>
+      let t := put (put w 10 ptr) 11 x
+      if x = 0 then .tail (address (policy+618)) t else .tail (address (policy+157)) t
+  yes : ∀ op w, runSegment code op 2 (policy+157) w =
+    .tail (address (policy+624)) (put w 10 (op.plus 0 1))
+  init : ∀ op w, runSegment code op 1 (policy+618) w =
+    .tail (address (policy+619)) (put w 12 (op.plus (w 10) (w 12)))
+  loop : ScanCode code (policy+619) 11 13 12
+  bit : ∀ op w, runSegment code op 1 (policy+623) w =
+    .tail (address (policy+624)) (put w 10 (op.ltU 0 (w 11)))
+  verify : ∀ op w, runSegment code op 2 (policy+624) w =
     let t := put w 11 (op.plus 0 19)
-    if w 18 = t 11 then .tail (address (policy+855)) t else .tail (address (policy+168)) t
+    if w 18 = t 11 then .tail (address (policy+897)) t else .tail (address (policy+626)) t
 
 end
 

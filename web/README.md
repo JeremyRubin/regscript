@@ -69,6 +69,11 @@ still read seven bytes, but the digest comparison fails.
 [Run the hashlock](playground.html?example=hashlock) ·
 [Follow the three instructions](editor/reference.md)
 
+The playground assembles, disassembles, schedules and executes the
+same `0xda` programs as the native verifier. Try [transaction field
+reads, path folds and streaming SHA-256](editor/reference.md#transaction-fields-and-hashing)
+in the editor.
+
 ### Edit and run
 
 Edit the program under **RegScript**. Choose **Suggestions** or press
@@ -87,8 +92,8 @@ may fail in the new one.
 Select **Run script** or press **Ctrl/Command+Enter**. The result shows
 whether the spend passed, how many instructions ran, and how much hashing
 and work it used. For a current RegScript program, each compute unit (CU)
-adds four ticks. The default contribution is 164 CU plus one CU per byte
-of serialized witness. Assembly errors identify the source line.
+adds four ticks. Each input defaults to 164 CU plus one CU per byte
+of its serialized witness. Assembly errors identify the source line.
 [Work accounting](../register-script.md#work-accounting)
 
 ### Debug a spend

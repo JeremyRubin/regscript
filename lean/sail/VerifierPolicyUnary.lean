@@ -1,5 +1,6 @@
 import VerifierPolicyVerify
 import ExecPolicyUnaryRun
+import RegScript.RV.Verifier.Indexed
 
 /-! Check the NOT table slot and call to put_bool in
   the same image as the shared VERIFY scan and operand reader. -/
@@ -10,18 +11,18 @@ open Verifier
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 private theorem policy_unary_target :
-    Replay.callTarget code (4778+910) = some (address 5813) := by
-  decide +kernel
+    Replay.callTarget code (5333+1052) = some (address 6453) := by
+  rw [Indexed.direct_eq] <;> rfl
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem policy_unary_code : PolicyOp.Unary.Code code 4778 5813 := by
-  refine ⟨?_, ?_, policy_unary_target, by decide, ?_⟩ <;> intro op w <;> rfl
+theorem policy_unary_code : PolicyOp.Unary.Code code 5333 6453 := by
+  refine ⟨?_, ?_, policy_unary_target, by decide, ?_⟩ <;> intro op w <;> simp only [Indexed.replay_eq] <;> rfl
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem policy_unary_linked :
-    PolicyOp.Unary.Linked text rodata dataAddress 4778 3450 3281 5813 := by
+    PolicyOp.Unary.Linked text rodata dataAddress 5333 3552 3383 6453 := by
   refine ⟨⟨policy_verify_code, operand_code, policy_verify_target⟩, policy_unary_code, ?_⟩
   intro domain m rom
   exact PolicyOp.Target.ofData rom (by decide +kernel) (by decide +kernel) (by decide)

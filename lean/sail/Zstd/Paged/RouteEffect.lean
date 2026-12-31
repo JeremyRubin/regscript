@@ -63,9 +63,9 @@ def Effect (domain : Nat → Prop) (o : Output) (w : Registers) (m initial : RAM
     (back : Cpu) (pages : List Delivery) :=
   ∃ t a, Block.CopyMatch.Held w t ∧ Changes (w 2) o m a ∧
     match run o p old step with
-    | none => ∃ k, Link.AtPC text domain back k (6833+502) t a
+    | none => ∃ k, Link.AtPC text domain back k (ZstdPC.block+502) t a
     | some (made,q) =>
-      Resume domain back (6833+954) t a ∧ made.size = old.size+step.literals+step.length ∧
+      Resume domain back (ZstdPC.block+954) t a ∧ made.size = old.size+step.literals+step.length ∧
       q.Stored domain (w 2) (w 18) work lo hi a ∧
       o.History a initial (Zstd.memory made) made.size ∧
       o.stream (Zstd.memory old) old.size ++ pages = o.stream (Zstd.memory made) made.size ∧
@@ -74,7 +74,7 @@ def Effect (domain : Nat → Prop) (o : Output) (w : Registers) (m initial : RAM
 def Runs :=
   ∀ {domain o w m initial work lo hi p old step s k},
     Input domain o w m initial work lo hi p old step →
-    Link.AtPC text domain s k (6833+1182) w m →
+    Link.AtPC text domain s k (ZstdPC.block+1182) w m →
     ThroughPages domain o.visit o.arg (Effect domain o w m initial work lo hi p old step) s
 
 end

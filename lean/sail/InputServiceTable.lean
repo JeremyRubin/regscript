@@ -18,29 +18,31 @@ open Verifier Verifier.Pooled WalkBatch.Preflight WalkBatch.Preflight.Replay
 structure CallbackTable (domain : Nat → Prop) (base p slots width table : Nat) (m : RAM)
     (svc : Link.Services) : Prop where
   context : PolicyOp.Timelock.Input domain m table svc.context
-  room : table+72 ≤ 2^64
-  mapped : Mapped domain 72 table
+  room : table+88 ≤ 2^64
+  mapped : Mapped domain 88 table
   /-- The caller and the 464-byte entry frame have the same alignment. -/
   aligned : base % 8 = 0
-  stack : OutsideInput base table 72
-  workspace : AwayFromWorkspace p slots width table 72
+  stack : OutsideInput base table 88
+  workspace : AwayFromWorkspace p slots width table 88
   user : readLE m 8 table = svc.user
   sighash : readLE m 8 (table+32) = address svc.sighashPC
   chain : readLE m 8 (table+48) = svc.chainTarget
   digest : readLE m 8 (table+40) = address svc.digestPC
   domain : readLE m 8 (table+56) = address svc.domainPC
   schnorr : readLE m 8 (table+64) = address svc.schnorrPC
+  transaction : readLE m 8 (table+80) = address svc.transactionPC
   sighashExternal : Libc.External svc.sighashPC
   chainExternal : ∀ pc, svc.chainPC = some pc → Libc.External pc
   digestExternal : Libc.External svc.digestPC
   domainExternal : Libc.External svc.domainPC
   schnorrExternal : Libc.External svc.schnorrPC
+  transactionExternal : Libc.External svc.transactionPC
 
 variable {domain : Nat → Prop} {m a : RAM} {r : Registers}
   {base p slots width table storage : Nat} {svc : Link.Services}
 
 private theorem CallbackTable.preserve (h : CallbackTable domain base p slots width table m svc)
-    (same : ∀ i, table ≤ i → i < table+72 → a i = m i) :
+    (same : ∀ i, table ≤ i → i < table+88 → a i = m i) :
     CallbackTable domain base p slots width table a svc := by
   refine { h with
     context := h.context.keep ?_
@@ -49,11 +51,12 @@ private theorem CallbackTable.preserve (h : CallbackTable domain base p slots wi
     chain := (read_same _ _ ?_).trans h.chain
     digest := (read_same _ _ ?_).trans h.digest
     domain := (read_same _ _ ?_).trans h.domain
-    schnorr := (read_same _ _ ?_).trans h.schnorr }
+    schnorr := (read_same _ _ ?_).trans h.schnorr
+    transaction := (read_same _ _ ?_).trans h.transaction }
   all_goals exact fun i lo hi => same i (by omega) (by omega)
 
 theorem CallbackTable.initialize (h : CallbackTable domain base (r 10) slots width table m svc)
-    (top : base+464 = frame r) (out : OutsideOutput r table 72) :
+    (top : base+464 = frame r) (out : OutsideOutput r table 88) :
     CallbackTable domain base (r 10) slots width table (initialized m r) svc := by
   have stack := h.stack
   have work := h.workspace
@@ -82,14 +85,14 @@ theorem CallbackTable.installed {e : Main}
     (room : 22576 ≤ base) (image : e.text = text)
     (plan : BankPlan e.domain e.v e.dir (e.caller 11) e.program.length e.addr e.bytes.length
       e.workspace slots e.width e.owner storage)
-    (fresh : e.owner ≠ 0 → table+72 ≤ e.owner ∨ e.owner+storageBytes e.dir ≤ table) :
+    (fresh : e.owner ≠ 0 → table+88 ≤ e.owner ∨ e.owner+storageBytes e.dir ≤ table) :
     InstalledServices e svc := by
   constructor
   case aligned => have := h.aligned; omega
   case context => rw [pointer]; exact h.context
   rw [pointer]
   refine ⟨h.room, h.mapped, h.user, h.sighash, h.chain, h.digest, h.domain, h.schnorr,
-    ?_, ?_, ?_, ?_, ?_, ?_⟩
+    h.transaction, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [image]
     exact h.sighashExternal.afterText
   · rw [image]
@@ -100,6 +103,8 @@ theorem CallbackTable.installed {e : Main}
     exact h.domainExternal.afterText
   · rw [image]
     exact h.schnorrExternal.afterText
+  · rw [image]
+    exact h.transactionExternal.afterText
   have outside := h.stack
   have work := h.workspace
   unfold OutsideInput at outside

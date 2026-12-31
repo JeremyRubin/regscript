@@ -159,10 +159,18 @@ int main(void)
             }
         }
     }
+    /* A broadcast reuses its 16-byte block even with a nonempty tail. */
+    for (unsigned pivot = 0; pivot <= 255; ++pivot) {
+        memset(y, pivot, sizeof(y));
+        RsSpan lhs = {x + 1, RS_VALUE_BYTES - 1};
+        CHECK(rs_reduce(0, lhs, NULL, pivot) == rs_reduce(0, lhs, y, 0));
+    }
     const uint32_t maxima[] = {132600, 520, 33813000, 255, 33813000, 4160};
     for (unsigned mode = 0; mode < 6; ++mode) {
         memset(x, mode == 4 ? 255 : 0, sizeof(x));
+        memset(y, 255, sizeof(y));
         CHECK(rs_reduce(mode, (RsSpan){x + 1, RS_VALUE_BYTES}, NULL, 255) == maxima[mode]);
+        CHECK(rs_reduce(mode, (RsSpan){x + 1, RS_VALUE_BYTES}, y + 3, 0) == maxima[mode]);
     }
     return 0;
 }

@@ -8,10 +8,10 @@ noncomputable section
 
 structure ReadCode (text bytes : List Nat) (addr policy operand : Nat) : Prop where
   target : ∀ {domain m}, Link.Rodata domain addr bytes m →
-    Target domain m policy ⟨36, by decide⟩ 436
-  key : Pair.Site (loadLinked text 0) policy operand (policy+436) 16
-  signature : Pair.Site (loadLinked text 0) policy operand (policy+442) 560
-  message : Pair.Site (loadLinked text 0) policy operand (policy+448) 544
+    Target domain m policy ⟨36, by decide⟩ 280
+  key : Pair.Site (loadLinked text 0) policy operand (policy+280) 16
+  signature : Pair.Site (loadLinked text 0) policy operand (policy+286) 576
+  message : Pair.Site (loadLinked text 0) policy operand (policy+292) 560
 
 end
 

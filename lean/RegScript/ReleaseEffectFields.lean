@@ -11,8 +11,6 @@ def kind (header : UInt8) : Option UInt8 :=
   | 0x57 => some 0x12
   | 0x58 => some 0x1c
   | 0x59 => some 0x1d
-  | 0x5a => some 0x1e
-  | 0x5b => some 0x1f
   | _ => none
 
 def frame (op : UInt8) (tail : Bytes) : Option Wire.Frame := do
@@ -27,6 +25,8 @@ def control (header : UInt8) (tail : Bytes) : Option Wire.Frame :=
   match kind header with
   | none => some .success
   | some op => frame op tail
+example (tail : Bytes) : control 0x5a tail = some .success := rfl
+example (tail : Bytes) : control 0x5b tail = some .success := rfl
 example : frame 0x13 [0xf0,0x52] = some (.op [0xf0] [0x52]) := rfl
 example : frame 0x12 [] = none := rfl
 example : frame 0x23 [0,1,0x52] = some (.op [0,1] [0x52]) := rfl

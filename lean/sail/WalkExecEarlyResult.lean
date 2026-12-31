@@ -31,7 +31,7 @@ theorem CallerByte.preflight (live : CallerByte v workspace width k)
 private theorem markerState (early : preflightDecision program work = .inl ok)
     (services : ReleaseMachine.Host → ReleaseControl.Effects ReleaseMachine.State)
     (host : ReleaseMachine.Host) (stream : List UInt8) (st : ReleaseMachine.State)
-    (success : runWithEffects services ReleaseControl.frame host program stream
+    (success : runWithEffects services Extensions.reader host program stream
       work.remaining.toNat = some st) :
     ∃ dir cost, ReleaseDirectory.parse program = some (dir, cost) ∧ cost ≤ work.remaining.toNat ∧
       st = mainState dir stream (work.remaining.toNat-cost) := by
@@ -44,14 +44,14 @@ private theorem markerState (early : preflightDecision program work = .inl ok)
     · refine ⟨dir, cost, rfl, enough, ?_⟩
       rw [parsedDecision parsed, if_neg (by omega), scanDecision, classification] at early
       simp only [parsed, bind, Option.bind_some, guard, enough, ↓reduceIte, pure] at success
-      cases defs : ReleaseControl.definitionsUsing ReleaseControl.frame dir with
+      cases defs : ReleaseControl.definitionsUsing Extensions.reader dir with
       | none => rw [defs] at success; contradiction
       | some result =>
         rw [defs] at success early
         cases result with
         | success => exact (Option.some.inj success).symm
         | ready routines =>
-          cases body : ReleaseControl.scan dir none dir.main with
+          cases body : ReleaseControl.scan dir none dir.main Extensions.reader with
           | invalid => rw [body] at success; contradiction
           | success => rw [body] at success; exact (Option.some.inj success).symm
           | code _ => rw [body] at early; cases early
@@ -62,7 +62,7 @@ theorem preflightDecision.words (early : preflightDecision program work = .inl o
     (writes : LocalWrites v a (arenaReference v caller m program work))
     (services : ReleaseMachine.Host → ReleaseControl.Effects ReleaseMachine.State)
     (host : ReleaseMachine.Host) (stream : List UInt8) (st : ReleaseMachine.State)
-    (success : runWithEffects services ReleaseControl.frame host program stream
+    (success : runWithEffects services Extensions.reader host program stream
       work.remaining.toNat = some st) :
     ResultWords v m work st a := by
   obtain ⟨dir, cost, parsed, enough, rfl⟩ := markerState early services host stream st success

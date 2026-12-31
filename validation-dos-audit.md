@@ -7,20 +7,30 @@ audit also counts work outside it, including authentication, transaction
 hashing, and decompression. Relay limits govern how often a peer can
 submit candidates for validation.
 
-Each participating transaction reserves the sum of its inputs' compute
-contributions from the block's 4,000,000 CU. An input contributes
-`164 + W` CU by default, where `W` is its serialized witness size. An
-authenticated RegScript header can declare a different contribution.
-RegScript inputs draw from the transaction's shared balance at four
-ticks per CU. [Release work accounting](register-script.md#work-accounting)
+Each RegScript input gets four ticks per CU. Its allowance is `164 + W`
+by default, where `W` is the serialized witness size. An authenticated
+header can set a different absolute amount. The block counts the larger
+of the allowance and physical weight for that input, plus all remaining
+physical weight. A mixed transaction cannot reuse weight that already
+pays for Tapscript, and unused ticks expire at input exit.
+[Release work accounting](register-script.md#work-accounting)
 
 The verifier charges `ceil(D/8)` ticks before running a program of `D`
 decoded bytes. It then charges for each executed instruction, including
-instructions in loops and shared routines. Base hash instructions can
-process at most 85 SHA-256 compression blocks per 86 ticks, counting the
-full padded hash inputs. A block can therefore fund at most **15,813,953**
-such blocks. The audit counts authentication, transaction hashing, and
-curve work separately.
+instructions in loops and shared routines. Explicit hash instructions
+can process at most 85 logical SHA-256 compression blocks per 86 ticks.
+An empty-prefix [`CHAIN`](studies/normalized-ops/executed-work.md#what-can-be-maximized-exactly)
+can reach this rate with 255 rounds for 258 ticks. A block can therefore
+fund at most **15,813,953** such blocks. The audit counts authentication,
+transaction hashing and curve work separately.
+
+For `SHA256STREAM`, let `m` count expanded segments and `u = ceil(m/8)`.
+Each segment contributes at most 520 bytes plus eight for framing. With
+up to 63 pending bytes and nine bytes for the padding marker and length,
+the call processes at most `ceil((528m + 72)/64) ≤ 66u + 2` blocks.
+Dispatch and segment charges add at least `1 + 2u` ticks beyond the
+blocks, keeping the rate below 85/86. `PATH TAPBRANCH` charges four ticks
+per parent for three logical blocks, including the saved tag block.
 
 Compact Zstd limits each decoded program to 4,000,000 bytes and 16 times the
 size of its serialized witness. Across a block, at most 64 MB can be
@@ -28,6 +38,24 @@ decoded in one pass. A verifier can keep one program in memory while its
 loops and calls return to earlier instructions.
 [Executed-work bounds](studies/normalized-ops/executed-work.md#what-can-be-maximized-exactly) ·
 [Program transport](p2mr-program-compression.md)
+
+**Full-width reductions share the same limit.** Each `REDUCE` can
+process 520 byte pairs for one dispatch tick, including when both
+operands come from memory. Let `R` count reductions, `S` count named
+secp256k1 checks, and `H` count logical SHA-256 blocks in `SHA256STREAM`
+(including `HASH`), `CHAIN` and both forms of `PATH`. The
+[tariff](register-script.md#work-accounting) implies
+
+```text
+R + 200 × S + ceil(86 × H / 85) ≤ 16,000,000 ticks
+```
+
+At most 8.32 billion byte pairs can reach `REDUCE` in a block. With
+40,000 named secp256k1 checks that ceiling falls to 4.16 billion pairs,
+before entry, loop and other charges. These are logical pairs. Reusing
+hot registers and reading different memory slots can cost different
+amounts of time. The [resident timings](studies/arithmetic/reduce.md#resident-verifier-timings)
+show how much vector support can change time per tick.
 
 The comparisons and signed measurements below use the earlier scalar
 leaf (`0xe8`), which budgeted each input separately. The slowest median
@@ -75,7 +103,7 @@ On a 32-byte value the deployed one-byte double-SHA-256 opcode performs
 two compressions and returns another 32-byte value. This yields close to
 **eight million explicit SHA-256 compressions** at block scale after
 fixed framing. The register ceiling of 16,000,000 counts funded units.
-Dispatch and setup draw on that same pool and reduce the units
+Dispatch and setup consume some of those ticks and reduce the units
 available for hashing. The 40M tapscript ceiling assumes the
 maximum operand size at each position. These figures alone give no
 worst-case time ratio. [Bitcoin Core double SHA-256](https://github.com/bitcoin/bitcoin/blob/master/src/hash.h#L28) ·
@@ -117,7 +145,13 @@ over 4M WU is 390 ns/WU, while 3.48 s is 870 ns/WU. The RegScript pricing study 
 
 ## Where the register bound comes from
 
-Let `w_i` be the serialized physical witness of an executing register
+For the current leaf let `a_i` be the absolute allowance. Execution
+spends at most `4 × sum(a_i)` ticks. Since each allowance is bounded
+by the effective weight of its own input, the same sum is at most
+four times the effective weight of the block left after every other
+byte is charged. [Per-input and block proofs](lean/RegScript/Compute.lean)
+
+For the historical scalar leaf below, let `w_i` be the serialized physical witness of an executing register
 input, including its framing, program, control block and annex.
 Its outpoint, empty scriptSig length and sequence cost at least 41 base
 bytes, or 164 WU. With depth-zero execution under BIP 360 PR 2388, the
@@ -189,16 +223,17 @@ explicit counters.
 
 Let `C_other` count primitive hash calls outside scalar `CHAIN`. Each
 of those calls pays at least one additional unit for dispatch, setup or
-segments. Let `V` count well-framed `BIP340SCHNORR` checks using
-registered secp256k1 (ID 0), and let `Q` count `SIGHASH` requests.
+segments. Let `V` count well-framed signature checks using registered
+secp256k1 (ID 0), and let `Q` count `SIGHASH` requests.
 Including dispatch, these cost 200 and 26 units respectively, so
 `F + C_other + 200V + 26Q ≤ B`. This gives an upper bound of 80,000
 registered secp256k1 checks. Each check reads its 32-byte message from a
 source. Computing one transaction digest and checking `k` signatures
 against it costs `26 + 200k` units for those instructions. This excludes
-the curve load, operand preparation and enforcement of the results.
-Signatures of the wrong length fail before curve verification. A
-well-framed invalid signature pays the full verification charge.
+the curve load and operand preparation. The scalar leaf returned the
+verdict. The current `BIP340SCHNORRVERIFY` requires it to match the
+supplied expectation. Signatures of the wrong length fail before curve
+verification. A well-framed invalid signature pays the full charge.
 Explicit secp256k1 parameters pay the width-dependent tariff.
 [Curve charges](register-curves.md#registry-and-work) · [Digest computation](demo/register_auth.py)
 
@@ -233,7 +268,14 @@ or uses `FILL` needs a separate allocation of up to 520,000 bytes. The
 hash-backed reserve covers at most 32,000 bank bytes.
 [In-memory workspace](interpreter/README.md#memory-bound) · [Hash-backed workspace](interpreter/hash-cells.md#workspace-size)
 
-Hash segment lists can consume at most 64 result-stack entries from the top. Native policy instructions can access deeper values
+The current `0xda` leaf charges one dispatch for each truth test or
+byte operation in the [portable loop study](studies/pricing/policy-loops.md).
+Each reads at most two 520-byte spans. The eight-byte-per-unit bound
+below excludes these instructions in the current draft.
+
+In the archived scalar implementation at provisional version `0xe8`,
+hash segment lists can consume at most 64 result-stack entries from
+the top. Native policy instructions can access deeper values
 as described below. Several bulk operations also have a cumulative
 bound. `JOIN` and `SLICE` output, comparison width and loop-body byte
 length each cost at least one unit per eight bytes. The same bound
@@ -260,9 +302,7 @@ can charge the increase in `ceil(m/8)` before transferring each group.
 Add the witness stream, program, annex, scratch storage and
 allocator overhead when sizing workers. Queueing a separate materialized
 VM or decompressed Script for every input would change peak memory
-substantially. This section describes the archived scalar implementation at provisional
-version `0xe8`. The current draft specifies the RegScript leaf at
-`0xda`. The compressed stack design had a separate tariff.
+substantially. The compressed stack design had a separate tariff.
 [Register Script rules](register-script.md#work-accounting) ·
 [Compressed stack tariff](studies/resource-accounting.md#scope)
 
@@ -315,7 +355,7 @@ The VM debits the signature charge after checking lengths and before
 key lifting, challenge hashing or group arithmetic. It charges the same
 amount on a well-framed invalid signature. The block budget divided by
 the check price bounds the count before other debits.
-[General pool bound](#where-the-register-bound-comes-from)
+[General work bound](#where-the-register-bound-comes-from)
 
 | Selection | Work per check | Checks per block, upper bound |
 | --- | ---: | ---: |
@@ -369,7 +409,7 @@ $n$ ordinary instructions and $n$ calls to it can fit in $O(n)$ bytes.
 Completing all calls requires $n^2$ body dispatches and at least $n^2$
 ticks. With insufficient funding, execution stops at the failed debit.
 For example, a single routine of $n$ empty constants written to register
-zero, invoked by $n$ direct calls with a 100,000 CU contribution, gives
+zero, invoked by $n$ direct calls with a 100,000 CU allowance, gives
 the following receipts in both the C and Python interpreters.
 
 | $n$ | Decoded bytes | Dispatches | Ticks spent |
@@ -491,7 +531,7 @@ For example, `DEFAULT`, `ALL`, `DEFAULT` at the unset position require two
 requests. Changing to a header offset invalidates all seven slots,
 and returning to the unset position makes the next `DEFAULT` miss again.
 Each invocation pays the full charge even on a cache hit. Reading the offset takes constant time.
-`BIP340SCHNORR` consumes the supplied message directly. Stack Script can
+`BIP340SCHNORRVERIFY` consumes the supplied message directly. Stack Script can
 likewise use many code separators. Reuse transaction aggregates across
 sites and ensure P2MR selects the precomputation in the host validator.
 [Register digest cache](demo/register_auth.py) · [Signature context](demo/script_vm.py) · [BIP 341 common signature message](https://bips.dev/341/#common-signature-message) ·
@@ -686,7 +726,11 @@ The following work remains before selecting activation parameters.
    same hardware as the baseline. Compare Schnorr, ordinary hashing and
    deep stack movement on tapscript with their register counterparts.
    Include register dispatch, branch selection, segment handling,
-   indexed hash rounds, and SIGHASH cache misses across positions. Measure witness
-   decoding and cold spent-output access for both. Publish results
+   indexed hash rounds, and SIGHASH cache misses across positions.
+   Compare blocks dominated by 520-byte `REDUCE` with blocks mixing
+   reductions, hashes and signature checks at the same effective weight.
+   Test x86-64 and ARM with compiler vectorization enabled and disabled.
+   Measure witness decoding and
+   cold spent-output access for both script systems. Publish results
    for slower supported hardware and multiple worker counts before
    selecting the tariff.

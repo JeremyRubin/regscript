@@ -31,7 +31,7 @@ theorem PooledFrame.streamEntry {q : Nat}
     (pool : readLE m 8 (base+40) = q) (nonnull : q ≠ 0)
     (mapped : Mapped domain 4 q) (safe : q+4 ≤ base+80 ∨ base+432 ≤ q)
     (balance : readLE m 4 q = ticks.toNat)
-    (layout : Layout domain base p wire slots width program dataAddress rodata m) :
+    (layout : Layout domain base env p wire slots width program dataAddress rodata m) :
     Link.ThroughFills text domain (fun back =>
       if Compute.entry program.length ≤ ticks.toNat then
         ∃ t a, SetupWrites base a m ∧
@@ -46,11 +46,14 @@ theorem PooledFrame.streamEntry {q : Nat}
   apply setup.map
   rintro back ⟨t, a, hit, held, loaded, same, fields, eq⟩
   have frame := h.keep (fun k _ _ away => same k away) (h.retain fun k away => same k (by omega))
-  have step := frame.charge hit held loaded fields (layout.keep same.frame)
+  have fits : env < 2^64 := context ▸ read_fits m 8 _
+  have table : readLE a 8 (base+88) = env := by
+    rw [eq]
+    simp (disch := omega) only [setupRAM, Verifier.read_disjoint, read_store]
+  have step := frame.charge hit held loaded fields table (layout.keep same.frame)
   split
   · rename_i enough
     rw [if_pos enough] at step
-    have fits : env < 2^64 := context ▸ read_fits m 8 _
     have machine := step.input.machine.trans step.machine
     exact ⟨_, _, debitRAM.keep.trans same, step, input.debit eq machine step.counters,
       debitRAM.services h.input eq fits machine⟩

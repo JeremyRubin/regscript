@@ -22,10 +22,8 @@ structure WordBoundarySpec where
 inductive ByteOperator where | xor | and | or
 
 structure ByteOpSpec where
-  divisor : Nat
   fromEnd : Nat
-  padA : UInt8
-  padB : UInt8
+  fill : Nat
   xor : ByteOperator
   and : ByteOperator
   or : ByteOperator

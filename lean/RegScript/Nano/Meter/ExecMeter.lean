@@ -1,3 +1,4 @@
+import RegScript.Nano.Circuit.BitFacts
 import RegScript.Nano.Control.Call
 import RegScript.Nano.Circuit.Product
 import RegScript.ReleaseInterpreter
@@ -26,7 +27,7 @@ def unpack (v : BitVec 128) : Counters :=
 theorem unpack_encode (v : Counters) : unpack (encode v) = v := by
   obtain ⟨r,d,c,b⟩ := v
   simp only [unpack,encode,Counters.mk.injEq,UInt32.toBitVec_inj.symm]
-  bv_decide
+  bv_normalize
 
 /-- Delta uses the same four lanes. The low word charges fuel and the
 three high words add dispatches, hash calls and compression blocks. -/
@@ -61,13 +62,14 @@ private theorem update_eq (v : BitVec 257) :
     simp only [expr,update,BVExpr.eval_var,BVExpr.Assignment.get,Lean.RArray.get,BitVec.setWidth_eq,
       BVExpr.eval_append,BVExpr.eval_const,BVExpr.eval_un,BVExpr.eval_extract,BVExpr.eval_bin,BVBinOp.eval_add,
       BVUnOp.eval_not,a,b,current,charge,unpack]
-    bv_decide
+    rw [BitVec.getLsbD_append, if_neg (by decide), Nat.sub_self]
+    exact BitFacts.noBorrow _ _
   have output : (expr.eval (.leaf ⟨v⟩)).extractLsb' 0 128 =
       encode ⟨a.remaining-b.remaining,a.dispatched+b.dispatched,a.calls+b.calls,a.blocks+b.blocks⟩ := by
     simp only [expr,update,BVExpr.eval_var,BVExpr.Assignment.get,Lean.RArray.get,BitVec.setWidth_eq,
       BVExpr.eval_append,BVExpr.eval_const,BVExpr.eval_un,BVExpr.eval_extract,BVExpr.eval_bin,BVBinOp.eval_add,
       BVUnOp.eval_not,a,b,current,charge,unpack,encode]
-    bv_decide
+    bv_normalize
   simp only [answer,select,output,unpack_encode,applyDelta,a,b,decide_eq_true_eq]
 
 theorem update_words (old delta : BVExpr 128) (a : BVExpr.Assignment) :
@@ -145,7 +147,7 @@ theorem fields (a b : Counters) : state (initial a b) = a ∧ delta (initial a b
     rw [word_bit _ (⟨i,hi⟩ : Fin 257)]
     exact Product.pack_left (fun k : Fin 257 => v.getLsbD k.val) (fun _ : Fin p.size => false) ⟨i,hi⟩
   simp only [state,delta,raw,current,charge,v]
-  have lo : ((encode b ++ (0#1 ++ encode a)).extractLsb' 0 128) = encode a := by bv_decide
+  have lo : ((encode b ++ (0#1 ++ encode a)).extractLsb' 0 128) = encode a := by bv_normalize
   simp only [lo,BitVec.extractLsb'_append_eq_left,unpack_encode,and_self]
 
 
@@ -168,7 +170,7 @@ theorem initial_counter (a b d : Counters) :
 theorem encoded_state (f : Frame Width) (i : Fin 128) :
     (encode (state f)).getLsbD i.val=counter.get f i := by
   have inv (x : BitVec 128) : encode (unpack x)=x := by
-    simp only [encode,unpack]; bv_decide
+    simp only [encode,unpack]; bv_normalize
   rw [state,current,inv,BitVec.getLsbD_extractLsb']
   simp only [i.isLt,decide_true,Bool.true_and,Nat.zero_add]
   exact word_bit (caller.get f) ⟨i.val,by have := i.isLt; omega⟩

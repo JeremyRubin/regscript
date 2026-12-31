@@ -44,14 +44,14 @@ theorem AtArena.allocated
     (exit : DequeExit (loadLinked text 0) site) (image : Link.Image text)
     (space : ArenaSpace domain v workspace slots width)
     (request : backing dir slots width = .allocate zero) :
-    ThroughAllocation text domain s (clearLengths m workspace) site (storageBytes dir) zero
+    ThroughAllocation text domain s (clearLengths m workspace) (caller 10) site (storageBytes dir) zero
       (AllocationResult text domain v caller pc (clearLengths m workspace)
         site workspace dir.cursorBanks.length) := by
   have selected := live.selected
   rw [request] at selected
   obtain ⟨fuel, hit, call⟩ := selected
   refine ⟨fuel, w, hit, call, ?_⟩
-  intro p contents fits back t ready ram saved value
+  intro p contents fits _ back t ready ram saved value
   unfold AllocationResult
   split
   · rename_i null

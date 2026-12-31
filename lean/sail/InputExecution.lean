@@ -30,7 +30,7 @@ inductive Reply (domain : Nat → Prop) (callback : Nat) (ok : Bool) (owner : Na
       owner ≠ 0 → owner+n < 2^64 → Mapped domain n owner →
       Reply domain callback ok owner w u m svc (allocPC zero)
         (allocationRAM m zero owner n contents)
-  | free {svc} : w 1 = address (routineScanSite+266) → (w 10 = 0 ∨ w 10 = owner) →
+  | free {svc} : w 1 = address (routineScanSite+287) → (w 10 = 0 ∨ w 10 = owner) →
       Reply domain callback ok owner w u m svc 49159 m
   | service {h pc target status change a} :
       Link.ServiceCall h domain w m pc target status change → u 10 = status.toNat →

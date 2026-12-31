@@ -1,8 +1,8 @@
 # Replaying a proof after the verifier moves
 
 This experiment uses [the 11,293-word verifier](https://github.com/JeremyRubin/regscript/tree/6a7337985f23d0e1b975a54a7aa93aa19fca4c2d).
-Its instruction addresses and stack layouts predate the release-only
-[9,313-word link](../../lean/sail/README.md#which-image-is-checked).
+Its instruction addresses and stack layouts predate the
+[current release link](../../lean/sail/README.md#which-image-is-checked).
 
 Can debug information help find a proof site in an optimized binary
 without making the debug information part of the proof? This experiment
@@ -170,14 +170,10 @@ deque entry through cleanup or the next driver decision. The
 [execution boundaries](../../lean/sail/README.md#how-far-does-a-routine-call-run)
 describe the register relation and capacity assumptions.
 
-[SailExec.lean](SailExec.lean) replays the call from `walk_step`
-to `rs_policy_op` and its two reserved jump-table entries. The
-handler calls the reader selected for each link. The [sequence
-proof](../../lean/sail/WalkExecReservedList.lean) follows arbitrary
-RES1 and RES2 pairs through budget exhaustion or the final stream
-check. Both layouts compare the caller's return bit to the release
-interpreter under the dispatch and ordinary effect laws. The
-[release build](../../lean/CheckSailRelease.lean) proves both laws.
+[SailExec.lean](SailExec.lean) used the former two-byte handlers.
+Its sequence and call examples require the historical checkout above.
+The [current linked dispatch](../../lean/sail/VerifierMarkerDispatch.lean)
+recognizes both headers as SUCCESS before any operand read.
 
 [SailTruth.lean](SailTruth.lean) checks the IF helper, its call
 to `rs_source` and the constant tables on both links. The
@@ -215,8 +211,10 @@ return](../../lean/sail/InputFinish.lean) in each link. Both images also
 check the [MOVE transfers and dispatch target](../../lean/sail/PolicyDataCode.lean)
 and [direct Zstd entry](../../lean/sail/ZstdEntry.lean).
 
-On the release image the [pooled comparison](../../lean/CheckSailRelease.lean)
-starts at `rs_verify_pooled`. It checks witness sizing, annex selection,
+On the release image the [kernel comparison](../../lean/CheckSailRelease.lean)
+starts at the private `rs_verify_pooled` entry with a supplied tick balance.
+The public `rs_verify_spend` host wrapper computes each input’s allowance
+outside that proof. The comparison checks witness sizing, annex selection,
 the authentication request and both host replies. It also covers
 [early scan returns](../../lean/sail/WalkExecEarlyResult.lean) and
 [unfunded dispatch](../../lean/sail/WalkExecSpent.lean) for any opcode.
@@ -264,7 +262,7 @@ reuse that continuation with an eight-byte result on the caller’s stack.
 The [write proof](../../lean/sail/WalkExecAllWriteValue.lean) keeps it
 intact across register spills and bank length updates.
 [EQUAL, BOOLAND and BOOLOR](../../lean/sail/WalkExecAllPair.lean) reuse
-the writer after two source reads. One [induction over bytes](../../lean/sail/ExecPolicyPairScan.lean)
+the writer after two source reads. One [induction over bytes](../../lean/sail/ExecPolicyTruth.lean)
 covers the four loops in BOOLAND and BOOLOR. For equal positive lengths,
 EQUAL [calls `memcmp`](../../lean/sail/ExecPolicyPairEqualFinish.lean).
 The proof checks both arguments and resumes for any reply satisfying
@@ -272,10 +270,10 @@ the [host contract](../../lean/sail/Link/Compare.lean).
 
 The [byte operations](../../lean/sail/WalkExecAllByte.lean) use
 a common [output prefix](../../lean/sail/ExecPolicyBytePrefix.lean).
-The loop invariant only constrains a source pointer while bytes
-remain. This handles zero padding after the shorter input ends and
-the final decrement in BYTEREV, even if the pointer wraps. The next
-load always requires a live byte.
+The binary loops combine the common prefix. For unequal lengths,
+the memory routines copy the longer operand’s suffix for XOR and OR
+or clear the suffix for AND. BYTEREV requires a live source pointer
+only while bytes remain, so the final decrement may wrap.
 
 The [numeric readers](../../lean/sail/ExecPolicyNumberFold.lean)
 accumulate a big-endian value modulo 2^64. The first preserves the
@@ -283,7 +281,7 @@ reader pointer. The second reuses that register and preserves the
 first number. The [second dispatch](../../lean/sail/ExecPolicyArithResult.lean)
 then handles ADD, SUB, NUMEQUAL and LT. Packed MUL and MULADD enter
 a [separate product handler](../../lean/sail/WalkExecAllProduct.lean)
-at word 6065. Kind `0x20` is an early-success marker in packed execution.
+at word 4664. Kind `0x20` is an early-success marker in packed execution.
 
 For the product handler, a proof that a writer returns to the walker
 is too restrictive. The first call returns to the handler, which then
@@ -328,13 +326,6 @@ The [induction](../../lean/sail/ExecReductionLoopIterate.lean) is common
 to all six loops. The Hamming case first takes the XOR of two bytes.
 This leaves only 256 possible inputs to the [bit counter](../../lean/sail/ExecReductionHamming.lean).
 Splitting that byte into two nibbles keeps kernel evaluation shallow.
-
-Both images also check a [call through return](../../lean/sail/WalkExecSingleMain.lean)
-with zero or more literal arguments. The body and main suffix can
-each contain reserved pairs. The proof follows the return stack,
-including the terminator read on a single-record BATCH. It covers
-CLOBBER and RESTORE and compares the caller's Boolean under the
-release effect laws.
 
 The [main preflight proof](../../lean/sail/WalkPreflightMain.lean)
 starts nine words before the loop. The second proposed `walk_step`

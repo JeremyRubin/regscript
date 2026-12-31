@@ -26,11 +26,11 @@ variable {domain : Nat → Prop} {v w : Registers} {pc p len start n j fuel : Na
   {m : RAM} {s : Cpu} {text : List Nat} {x : Prefix} {ord : UInt8}
 
 theorem PushLoop.store (code : PushLoop (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+294) w m)
+    (hit : Link.AtPC text domain s fuel (start+318) w m)
     (regs : PushRegs v len n x ord w) (stack : Stack domain v)
     (small : n < 36) (fits : len < 2^32) (stop : x.stop len ≤ len)
     (count : readLE m 4 (v 12+464) = j) :
-    Link.AtPC text domain s (fuel+7) (if v 11 ≠ 0 then start+305 else start+301)
+    Link.AtPC text domain s (fuel+7) (if v 11 ≠ 0 then start+329 else start+325)
       (put w 5 j) (saveLoop v len n x ord m) := by
   have := stack.room
   have := x.visits_bound v
@@ -54,12 +54,12 @@ theorem PushLoop.store (code : PushLoop (loadLinked text 0) start) (image : Link
   split <;> exact Link.Reaches.tail _ _ _ _
 
 theorem PushLoop.activate (code : PushLoop (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (if v 11 ≠ 0 then start+305 else start+301)
+    (hit : Link.AtPC text domain s fuel (if v 11 ≠ 0 then start+329 else start+325)
       (put w 5 j) m)
     (regs : PushRegs v len n x ord w) (stack : Stack domain v)
     (limited : j < 4) (room : v 10+66 ≤ 2^64) :
     ∃ cost t, Restores w t ∧ t 8 = v 12 ∧ t 14 = x.stop len ∧
-      Link.AtPC text domain s cost (start+305) t (activateLoop v j m) := by
+      Link.AtPC text domain s cost (start+329) t (activateLoop v j m) := by
   unfold activateLoop
   split
   · rename_i scan
@@ -130,11 +130,11 @@ private theorem inc32 (i : Nat) (small : i < 36) :
 
 theorem PushLoop.deepen {stop : Nat}
     (code : PushLoop (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+305) w m)
+    (hit : Link.AtPC text domain s fuel (start+329) w m)
     (rd : w 8 = v 12) (end_ : w 14 = stop) (fits : stop < 2^32)
     (stack : Stack domain v) (small : n < 36) (limited : j < 4)
     (depth : readLE m 4 (v 12+460) = n) (count : readLE m 4 (v 12+464) = j) :
-    Link.AtPC text domain s (fuel+9) (start+314) (deeper rv w n j) (narrow v n j stop m) := by
+    Link.AtPC text domain s (fuel+9) (start+338) (deeper rv w n j) (narrow v n j stop m) := by
   have := stack.room
   apply hit.then_segment image (by decide)
   rw [code.depths, rd,

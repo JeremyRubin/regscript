@@ -2,7 +2,7 @@ import WalkExecSelections
 import WalkExecBankView
 
 /-! Concrete register and bank views supply the exact source
-  outcomes after any number of charged control and reserved steps. -/
+  outcomes after any number of charged control and VERIFY steps. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 
 open BatchId Verifier

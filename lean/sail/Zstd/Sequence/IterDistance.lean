@@ -28,12 +28,12 @@ theorem LoopFrame.iterDistance (ctx : LoopFrame domain v m w u a)
     (good : ¬q.badRequest o.symbol x y mb lb n room)
     (extra : Block.ExtraReady u b (v 10) room n q o.symbol x y mb lb)
     (keep : Block.TransitionKept b j) (bits : j 31 = Block.commandLeft q l o d x y)
-    (hit : Link.AtPC text domain s k (6833+1144) j (Block.commandRAM u z q l o d x y)) :
+    (hit : Link.AtPC text domain s k (ZstdPC.block+1144) j (Block.commandRAM u z q l o d x y)) :
     let cmd := Block.iterCommand q hist l o d x y mb lb
     if cmd.distance = 0 ∨ pos+cmd.literals < cmd.distance then DirectFailure domain v pc s
     else ∃ fuel r A, Block.CopyRegs u r (v 10) room n (q.count-1) cmd pos ∧
       RestartSlots domain v u (frameRAM v a) A (cmd.next q) cmd.history src tag n pos ∧
-      Block.CommandKept v u z A ∧ Link.AtPC text domain s fuel (6833+1214) r A := by
+      Block.CommandKept v u z A ∧ Link.AtPC text domain s fuel (ZstdPC.block+1214) r A := by
   intro cmd
   unfold SequenceStart.badRequest at good
   obtain ⟨k',g,A,record,found⟩ := extra.resolve keep bits (mem.historySlots region) positive

@@ -69,41 +69,66 @@ _WORD_MODULUS = 1 << 64
 _SIGN_BIT = 1 << 63
 
 
-def word(value: int) -> bytes:
-    """The register representation of a 64-bit word, modulo 2^64."""
-    return (value % _WORD_MODULUS).to_bytes(8, "big")
+def word(value: int, byteorder="little") -> bytes:
+    """A 64-bit register word modulo 2^64, little-endian in the 0xda leaf."""
+    return (value % _WORD_MODULUS).to_bytes(8, byteorder)
 
 
-def word_value(data: bytes, *, signed=False) -> int:
+def scalar_word(value: int) -> bytes:
+    """Archived scalar leaves use big-endian words in their signed programs."""
+    return word(value, "big")
+
+
+def word_value(data: bytes, byteorder="little", *, signed=False) -> int:
     if len(data) != 8:
         raise ScriptFailure("expected an eight-byte word")
-    return int.from_bytes(data, "big", signed=signed)
+    return int.from_bytes(data, byteorder, signed=signed)
 
 
-def unpack_word(data: bytes, fmt: int) -> bytes:
+def unpack_word(data: bytes, fmt: int, byteorder="little") -> bytes:
     if fmt == WordFormat.SCRIPTNUM:
         value = decode_script_num(data, 9)
         if not -_SIGN_BIT <= value < _SIGN_BIT:
             raise ScriptFailure("Script number exceeds signed word range")
-        return word(value)
+        return word(value, byteorder)
     if fmt not in (WordFormat.UNSIGNED_LE, WordFormat.UNSIGNED_BE) or len(data) > 8:
         raise ScriptFailure("invalid unsigned word encoding")
-    return word(int.from_bytes(data, "little" if fmt == WordFormat.UNSIGNED_LE else "big"))
+    return word(int.from_bytes(data, "little" if fmt == WordFormat.UNSIGNED_LE else "big"), byteorder)
 
 
-def pack_word(data: bytes, fmt: int) -> bytes:
+def pack_word(data: bytes, fmt: int, byteorder="little") -> bytes:
     if fmt == WordFormat.SCRIPTNUM:
-        return encode_script_num(word_value(data, signed=True))
+        return encode_script_num(word_value(data, byteorder, signed=True))
     if fmt not in (WordFormat.UNSIGNED_LE, WordFormat.UNSIGNED_BE):
         raise ScriptFailure("unknown word format")
-    value = word_value(data)
+    value = word_value(data, byteorder)
     return value.to_bytes((value.bit_length() + 7) // 8, "little" if fmt == WordFormat.UNSIGNED_LE else "big")
 
-VALUE_ARITY = {
-    **dict.fromkeys(_NUMERIC, 2),
+BYTE_ARITY = {
     **dict.fromkeys(_BITWISE, 2),
     PolicyOp.INVERT: 1,
     PolicyOp.BYTEREV: 1,
+}
+
+
+def byte_op(op: PolicyOp, inputs: Sequence[bytes]) -> bytes:
+    value = inputs[0]
+    if op in _BITWISE:
+        other = inputs[1]
+        # Little-endian bit vectors align byte zero and implicitly right-pad
+        # the shorter operand. Restore the wire width even for an all-zero result.
+        bits = _BITWISE[op](int.from_bytes(value, "little"), int.from_bytes(other, "little"))
+        return bits.to_bytes(max(len(value), len(other)), "little")
+    if op == PolicyOp.INVERT:
+        return value.translate(_INVERT_BYTES)
+    if op == PolicyOp.BYTEREV:
+        return value[::-1]
+    raise ScriptFailure("invalid byte operation")
+
+
+VALUE_ARITY = {
+    **dict.fromkeys(_NUMERIC, 2),
+    **BYTE_ARITY,
     **dict.fromkeys(_HASH_CALLS, 1),
     PolicyOp.EQUAL: 2,
     PolicyOp.BOOLAND: 2,
@@ -115,10 +140,10 @@ VALUE_ARITY = {
 
 def multiply_words(left: bytes, right: bytes) -> tuple[bytes, bytes]:
     """Multiply unsigned word patterns and return numerical high and low halves."""
-    a = word_value(left)
-    b = word_value(right)
+    a = word_value(left, "big")
+    b = word_value(right, "big")
     high, low = divmod(a * b, _WORD_MODULUS)
-    return word(high), word(low)
+    return scalar_word(high), scalar_word(low)
 
 
 def hash_work(op: PolicyOp, size: int) -> tuple[int, int]:
@@ -136,7 +161,7 @@ def value_op(op: PolicyOp, inputs: Sequence[bytes], debit: Callable[[int], None]
         raise ScriptFailure("invalid register policy value operation or arity")
     value = inputs[0]
     if op == PolicyOp.SIZE:
-        return word(len(value))
+        return scalar_word(len(value))
     if op in _HASH_CALLS:
         calls, blocks = hash_work(op, len(value))
         ripemd_blocks = blocks if op == PolicyOp.RIPEMD160 else int(op == PolicyOp.HASH160)
@@ -150,25 +175,17 @@ def value_op(op: PolicyOp, inputs: Sequence[bytes], debit: Callable[[int], None]
             return sha256(digest).digest()
         return new_hash("ripemd160", digest).digest()
     if op in _NUMERIC:
-        left = word_value(value, signed=True)
-        right = word_value(inputs[1], signed=True)
+        left = word_value(value, "big", signed=True)
+        right = word_value(inputs[1], "big", signed=True)
         result = _NUMERIC[op](left, right)
-        return encode_script_num(result) if op in (PolicyOp.LT, PolicyOp.NUMEQUAL) else word(result)
+        return encode_script_num(result) if op in (PolicyOp.LT, PolicyOp.NUMEQUAL) else scalar_word(result)
     if op == PolicyOp.EQUAL:
         debit((max(len(value), len(inputs[1])) + 7) // 8)
         return encode_script_num(value == inputs[1])
 
     debit((sum(map(len, inputs)) + 7) // 8)
-    if op in _BITWISE:
-        other = inputs[1]
-        # Little-endian bit vectors align byte zero and implicitly right-pad
-        # the shorter operand. Restore the wire width even for an all-zero result.
-        bits = _BITWISE[op](int.from_bytes(value, "little"), int.from_bytes(other, "little"))
-        return bits.to_bytes(max(len(value), len(other)), "little")
-    if op == PolicyOp.INVERT:
-        return value.translate(_INVERT_BYTES)
-    if op == PolicyOp.BYTEREV:
-        return value[::-1]
+    if op in BYTE_ARITY:
+        return byte_op(op, inputs)
 
     # Script truth also recognizes a final sign bit on an otherwise zero value.
     truth = cast_to_bool(value)

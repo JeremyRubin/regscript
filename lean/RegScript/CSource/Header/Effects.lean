@@ -16,8 +16,6 @@ private def number : String → Option Nat
   | "P_REL_BLOCKS" => some (cEnumValue! "P_REL_BLOCKS")
   | "P_ABS_TIME" => some (cEnumValue! "P_ABS_TIME")
   | "P_REL_TIME512" => some (cEnumValue! "P_REL_TIME512")
-  | "P_RES1" => some (cEnumValue! "P_RES1")
-  | "P_RES2" => some (cEnumValue! "P_RES2")
   | _ => none
 
 private def entry : Expr → Option (List (String × Nat))
@@ -34,7 +32,7 @@ def extract : Program → Option (List (String × Nat))
   | _ => none
 
 def table : List (String × Nat) :=
-  [("[2]",19),("[5]",35),("[6]",17),("[7]",18),("[8]",28),("[9]",29),("[10]",30),("[11]",31)]
+  [("[2]",19),("[5]",35),("[6]",17),("[7]",18),("[8]",28),("[9]",29)]
 
 theorem imported : importedPackedControl = packedControl.tree false ∧
     extract packedControl = some table :=

@@ -1,4 +1,6 @@
-import VerifierFetch
+import RegScript.RV.Verifier.Indexed
+import ZstdPC
+import Verifier
 import ZstdEntry
 
 /-! Check the compact Zstd direct entry against the linked release bytes. -/
@@ -8,9 +10,9 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem zstd_entry : ZstdOp.EntryCode code 6551 6589 := by
-  exact ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, by decide +kernel,
-    fun _ _ => rfl, by decide +kernel, fun _ _ => rfl⟩
+theorem zstd_entry : ZstdOp.EntryCode code ZstdPC.raw ZstdPC.decode := by
+  constructor
+  all_goals first | (intro op w; rw [Indexed.replay_eq]; rfl) | (rw [Indexed.direct_eq]; rfl)
 
 run_cmd auditExecution (allowPlatform := true)
 

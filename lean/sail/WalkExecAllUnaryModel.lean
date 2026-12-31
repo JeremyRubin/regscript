@@ -1,6 +1,6 @@
 import WalkExecAllConstantModel
 
-/-! NOT resolves a source, charges for its length and writes an
+/-! NOT resolves a source and writes an
   eight-byte predicate through the same register or bank writer as constants. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
@@ -20,32 +20,28 @@ def NotEffects (effects : ReleaseControl.Effects State) :=
     b.toNat / 16 = 11 → st.code = [] →
     effects.ordinary ords pos b [10,sel] st =
       (SourceOp.value st.registers st.banks ords.head? sel).bind fun xs =>
-        pricedWrite st b (notValue xs) (VM.units xs.length)
+        pricedWrite st b (notValue xs) 0
 
 theorem notValue.store (ords : List Nat) (b sel : UInt8) (st : State)
     (clean : st.code = []) :
     (do
       let (_, u) ← (do
         let xs ← ReleaseMachine.source ords.head? sel
-        ReleaseMachine.debit (VM.units xs.length)
         ReleaseMachine.write (b.toNat % 16) (notValue xs) :
           ReleaseMachine.Op Unit) {st with code := []}
       guard u.code.isEmpty
       return u) =
       (SourceOp.value st.registers st.banks ords.head? sel).bind fun xs =>
-        pricedWrite st b (notValue xs) (VM.units xs.length) := by
+        pricedWrite st b (notValue xs) 0 := by
   simp only [bind, StateT.bind, SourceOp.value.release]
   cases SourceOp.value st.registers st.banks ords.head? sel with
   | none => rfl
   | some xs =>
     have fits : (notValue xs).length ≤ 520 := by rw [notValue.length]; decide
-    simp only [Option.map_some, Option.bind_some, ReleaseMachine.debit, pricedWrite, fits, ↓reduceIte]
-    split
-    · let charged := {st with remaining := st.remaining - VM.units xs.length}
-      have same : {charged with code := []} = charged := by unfold charged; rw [← clean]
-      exact (writeValue.store charged b _ fits).trans
-        (congrArg (fun t => writeValue t b (notValue xs)) same)
-    rfl
+    simp only [Option.map_some, Option.bind_some, pricedWrite, fits, Nat.zero_le, ↓reduceIte,
+      Nat.sub_zero]
+    exact (writeValue.store st b _ fits).trans
+      (congrArg (fun t => writeValue t b (notValue xs)) (show {st with code := []} = st by rw [← clean]))
 
 end
 

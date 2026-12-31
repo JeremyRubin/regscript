@@ -22,8 +22,9 @@ A sequence can also push the current repetition index.
 
 The output commits to the **compressed bytes**. Changing the encoding
 changes the TapLeaf hash even when both versions expand to the same
-program. The current RegScript proposal checks a commitment to the
-decoded program. [Current program compression draft](../p2mr-program-compression.md)
+program. The [current compression draft](../p2mr-program-compression.md)
+requires raw Tapscript at version `0xc0`. For other versions it checks
+a commitment to the decoded program and permits recompression.
 
 ## Copyright
 

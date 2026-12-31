@@ -1,6 +1,7 @@
-import RegScript.Scheduled
+import RegScript.CSource.Public.Active
 import RegScript.BaseModeProof
 import RegScript.Nano.Program.Receipt
+import RegScript.Nano.Raw.Packed
 import RegScript.Verifier.Parsing
 import RegScript.Zstd.Parser
 import RegScript.ReleaseHost
@@ -13,9 +14,13 @@ import RegScript.CSourceReleaseAccounting
 /-!
 # What does the release verifier guarantee?
 
-* Start with `scheduled_source_eq` for the full scheduled verifier.
+See ReleaseSpend.lean for public execution and ActiveBase.lean for
+`base_active`, the proof for every public receipt field. The linked
+return proofs use the active verifier image.
+
+* Start with `scheduled_source_eq` for the scheduled verifier.
 * See `rv64_model` in ../HeadlineRV64.lean for the linked Sail execution.
-* Compare `nano_base_eq`, `source_nano_eq` and `nano_program_eq` for NanoBase.
+* Compare `nano_base_eq`, `source_nano_eq` and `active_circuit_eq` for NanoBase.
 * Read `verifier_round_trip` and `zstd_round_trip` for the generated C.
 * See `translated_eq` for the interpreter and `pooled_receipt` for accounting.
 
@@ -35,7 +40,7 @@ namespace RegScript.Headline
 
 The scheduled verifier uses the authenticated presentation to choose how
 to read the program. With workspace available, the source model and the
-specification agree as functions of transaction, index, witness and ticks.
+specification agree as functions of transaction, index, witness, paths and ticks.
 
 For the linked RV64 execution see ../HeadlineRV64.lean. Its Sail proof
 compares the return register, balance and optional receipt with the model
@@ -44,10 +49,10 @@ under the public ABI, host service and backing storage assumptions. -/
 theorem scheduled_source_eq :
     ∀ (env : CSource.ReleaseVerifier.Environment) (initial : FourHNative.Memory),
     env.workspace.available →
-    Scheduled.source env initial = Scheduled.verify := by
+    CSource.Public.activeScheduled env initial = Scheduled.active := by
   intro env initial
   intro available
-  exact Scheduled.source_eq env available initial
+  exact CSource.Public.active_scheduled env available initial
 
 /-! ## Does NanoBase agree with Base?
 
@@ -56,20 +61,31 @@ The next comparison adds the source verifier's workspace assumption. -/
 
 theorem nano_base_eq :
     ∀ (decode : ReleaseHost.Decoder),
-    NanoBase.verifyWith decode = BaseMode.verifyUsing decode Hash.sha256 := by
-  exact NanoBase.verifyWith_eq
+    NanoBase.active decode = BaseMode.active decode := by
+  exact NanoBase.active_eq
 
 open CSource in
 theorem source_nano_eq :
     ∀ (decode : ReleaseHost.Decoder) (env : ReleaseVerifier.Environment) (tx : Host.Tx)
-      (idx : UInt32) (witness : List Bytes) (ticks : UInt32),
+      (idx : UInt32) (witness : List Bytes) (paths : ReleaseHost.Paths tx) (ticks : UInt32),
     env.workspace.available →
-    ReleaseHost.presented decode
-      (fun h w n => Public.published (ReleaseVerifier.body env h) true w n ticks)
-      tx idx witness = NanoBase.verifyWith decode tx idx witness ticks := by
-  intro decode env tx idx witness ticks
-  intro available
-  exact BaseMode.verifyNano_eq decode env available tx idx witness ticks
+    (ReleaseHost.withInput tx idx witness paths fun ctx =>
+      ReleaseHost.presented decode
+        (fun h w n => Public.published (Public.activeBody env ctx none h) true w n ticks)
+        tx idx witness) = NanoBase.active decode tx idx witness paths ticks := by
+  intro decode env tx idx witness paths ticks available
+  simp only [NanoBase.active_eq, Public.active_published env available]
+  rfl
+
+/-! For any shared decoder, the scalar circuit specializes the public
+inputs and takes the witness stream on its variable pins. Packed execution
+produces the same receipt. Both comparisons include rejected inputs. -/
+
+open NanoBase.RawSpend in
+theorem active_circuit_eq (decode : ReleaseHost.Decoder) :
+    Active.verify decode = BaseMode.active decode ∧
+    Active.Packed.verify decode = BaseMode.active decode := by
+  exact ⟨Active.verify_eq decode, (Active.Packed.verify_eq decode).trans (Active.verify_eq decode)⟩
 
 /-! The closed bit program has a separate result for the historical 4HALF
 entry. Observe its output on the transaction and witness bits and compare
@@ -104,12 +120,13 @@ theorem verifier_recovered :
     clangTrees = generatedTrees := by
   exact Release.recovered
 
-/-! ## Can the parser recover every program, including the helpers?
+/-! ## Can the parser recover the shared programs and helpers?
 
 `mapM read` parses each tree in order. One failed parse would give
 `none`. The equality to `some` says every parse succeeds and the entire
-list matches, including the helpers at the end. Both checks concern
-syntax. See `scheduled_source_eq` above for execution behavior. -/
+list matches, including the helpers at the end. Verifier/Reduction.lean
+checks the nine REDUCE bodies separately. These checks concern syntax.
+See `scheduled_source_eq` above for execution behavior. -/
 
 open CSource.Clang CSource.Clang.Release RestrictedC.Verifier in
 theorem verifier_round_trip :
@@ -145,11 +162,12 @@ theorem resolve_committed :
   intro ok
   exact ReleaseHost.resolve_committed ok
 
-/-! ## When does a transaction fit? (Admission.lean)
+/-! ## What does the reservation loop return? (Admission.lean)
 
-Given resolved inputs, reservation succeeds exactly when the starting
-balance is within the block limit and covers their total reservation.
-It deducts that total and grants four execution ticks per reserved unit. -/
+The loop sums contributions from a list of resolved inputs. The verifier
+runs it on one selected input at a time. For transaction admission,
+`Scheduled.transaction_iff` in ScheduledPool.lean accounts for effective
+weight and `Scheduled.conservation` checks each input's own allowance. -/
 
 open Compute in
 theorem reserve_eq :

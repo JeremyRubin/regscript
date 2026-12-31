@@ -1,6 +1,6 @@
 import WalkExecDirect
 
-/-! Rejoin walk_step after the direct visitor returns and restore
+/-! Rejoin rs_walk_step after the direct visitor returns and restore
   both caller frames at the linked driver status test. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 
@@ -37,7 +37,7 @@ theorem WalkCaller.keep (c : WalkCaller domain v w t caller pc m site owner)
 
 theorem WalkCaller.returned {ok : Bool} (c : WalkCaller domain v w t caller pc m site owner)
     (code : Layout text start l)
-    (out : Batch.CallResult text domain s (callee start t) (start+277) m ok) :
+    (out : Batch.CallResult text domain s (callee start t) (start+288) m ok) :
     AtStatus text domain s v caller pc m site owner (stepStatus ok.toNat) := by
   obtain ⟨_, r, preserved, value, back⟩ := out
   obtain ⟨_, held, status, step⟩ := code.branch.resume code.image back preserved

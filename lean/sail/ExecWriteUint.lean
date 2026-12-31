@@ -22,13 +22,13 @@ private theorem overflowTest (positive : 1 ≤ width) :
     Nat.not_lt]
 
 private theorem transfer (code : Code (loadLinked text 0) site writer) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (site+18) w m)
+    (hit : Link.AtPC text domain s fuel (site+28) w m)
     (cur : Cursor domain v w pc m width)
     (value : SourceOp.Borrow domain m (v 2-16) (VM.bigEndian n width)) :
-    ∃ u, Write text domain s v u pc writer (site+21) m (VM.bigEndian n width) := by
+    ∃ u, Write text domain s v u pc writer (site+31) m (VM.bigEndian n width) := by
   have setup := hit.then_tail image (by decide) (code.args rv w)
   have call := setup.then_tail image (by decide) (Replay.direct_call code.target _)
-  have held := (cur.toFrame.put 12 (rv.plus (w 2) 0) (by decide)).put 1 (address (site+21)) (by decide)
+  have held := (cur.toFrame.put 12 (rv.plus (w 2) 0) (by decide)).put 1 (address (site+31)) (by decide)
   have := cur.valid 2
   have ptr : rv.plus (w 2) 0 = v 2-16 := by
     rw [cur.sp]
@@ -43,13 +43,13 @@ theorem Code.run (code : Code (loadLinked text 0) site writer) (image : Link.Ima
     (hit : Link.AtPC text domain s fuel site v m)
     (fits : ∀ i, v i < 2^64) (link : v 1 = address pc)
     (mapped : Mapped domain 16 (v 2-16)) (room : 16 ≤ v 2)
-    (value : v 12 = n) (size : v 13 = width) (small : width ≤ 255) :
+    (value : v 12 = n) (size : v 13 = width) (big : v 14 = 0) (small : width ≤ 255) :
     if 1 ≤ width ∧ width ≤ 8 ∧ n < 256^width then
       ∃ a u, (∀ i, i < v 2-16 ∨ v 2 ≤ i → a i = m i) ∧
-        Write text domain s v u pc writer (site+21) a (VM.bigEndian n width)
+        Write text domain s v u pc writer (site+31) a (VM.bigEndian n width)
     else ∃ a, (∀ i, i < v 2-16 ∨ v 2 ≤ i → a i = m i) ∧
         PolicyOp.Answer text domain s v pc a false := by
-  have first := code.start image hit fits link mapped room value size small
+  have first := code.start image hit fits link mapped room value size big small
   by_cases valid : 1 ≤ width ∧ width ≤ 8
   · rw [if_pos valid] at first
     obtain ⟨_, cur, number, dst, step⟩ := first
@@ -59,7 +59,7 @@ theorem Code.run (code : Code (loadLinked text 0) site writer) (image : Link.Ima
       (kept i away).trans (store_outside _ _ _ _ _ (by omega))
     let t := put w 12 (rv.plus 0 256)
     have after : Cursor domain v t pc a width :=
-      ⟨live.toFrame.put 12 _ (by decide), live.arg, live.dst, live.size, live.stop⟩
+      ⟨live.toFrame.put 12 _ (by decide), live.arg, live.dst, live.size, live.big, live.buf, live.neg⟩
     have test := code.overflow rv w
     dsimp only at test
     rw [top, show put w 12 (rv.plus 0 256) 12 = 256 from rfl] at test

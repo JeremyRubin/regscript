@@ -21,7 +21,7 @@ theorem failure (h : Space domain u work o initial pc)
     (outside : Outside u o m a) (seed : RAM) (out : Zstd.Bytes) (n : Nat) (pages : List Delivery) :
     Result domain u work o pc seed m out n none s pages := by
   obtain ⟨_,r,fixed,path⟩ := failed
-  have exit : ∃ k t, Fixed u t ∧ t 11 = 0 ∧ Link.AtPC text domain s k (6833+503) t a := by
+  have exit : ∃ k t, Fixed u t ∧ t 11 = 0 ∧ Link.AtPC text domain s k (ZstdPC.block+503) t a := by
     rcases path with bad | ⟨zero,go⟩
     · have tail := bad.then_tail verifier_image (by decide) (zstd_block_return.reject rv r)
       exact ⟨_,put r 11 (rv.plus 0 0),fixed.keep (Preserved.put_reg _ 11 _ rfl),rfl,tail⟩

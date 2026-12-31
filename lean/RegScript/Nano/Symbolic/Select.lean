@@ -106,7 +106,10 @@ private def merge (p : BVExpr 1) (a b : State) : State :=
   {a with registers := fun r => regs[r.val]
           banks := a.banks.zipWith (mergeBank p) b.banks
           stream := if a.stream = b.stream then a.stream else value p a.stream b.stream
-          remaining := Ticks.select p a.remaining b.remaining}
+          remaining := Ticks.select p a.remaining b.remaining
+          dispatched := HeaderFacts.select p a.dispatched b.dispatched
+          hashCalls := HeaderFacts.select p a.hashCalls b.hashCalls
+          hashBlocks := HeaderFacts.select p a.hashBlocks b.hashBlocks}
 
 private theorem merge_eq (env : BVExpr.Assignment) (ctx : VM.Context)
     (p : BVExpr 1) (a b : State) (t : ReleaseMachine.State) (same : compatible a b)
@@ -121,7 +124,7 @@ private theorem merge_eq (env : BVExpr.Assignment) (ctx : VM.Context)
     split
     · rename_i eq; simp [eq]
     · exact value_eq env p _ _ stream
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, h.cache, h.code⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, h.cache, h.code, ?_, ?_, ?_⟩
   · intro r
     simp only [merge, Vector.getElem_ofFn, Fin.eta, value_eq env p _ _ (lengths r)]
     split at h <;> rename_i arm <;> simp only [arm, ↓reduceIte] <;> exact h.registers r
@@ -139,6 +142,12 @@ private theorem merge_eq (env : BVExpr.Assignment) (ctx : VM.Context)
     split at h
     · exact h.curve
     · exact curve.trans h.curve
+  · simp only [merge, HeaderFacts.select_eq]
+    split at h <;> rename_i arm <;> simp only [arm, ↓reduceIte] <;> exact h.dispatched
+  · simp only [merge, HeaderFacts.select_eq]
+    split at h <;> rename_i arm <;> simp only [arm, ↓reduceIte] <;> exact h.hashCalls
+  · simp only [merge, HeaderFacts.select_eq]
+    split at h <;> rename_i arm <;> simp only [arm, ↓reduceIte] <;> exact h.hashBlocks
 
 -- Only credit an immediate vector hash when its direct register inputs
 -- differ and both preimages already contain symbolic bytes. Selecting
@@ -213,6 +222,8 @@ private theorem protect_eq (env : BVExpr.Assignment) (p : Predicate)
     cases (Paths.split p a b).eval env <;> rfl
 
 def join : Control.Join State := fun rest v p yes no =>
+  let yes := yes ()
+  let no := no ()
   match live yes, live no with
   | some a, some b =>
     if p = nonzero v ∧ compatible a b ∧ worthwhile rest v a b then
@@ -223,14 +234,15 @@ def join : Control.Join State := fun rest v p yes no =>
 theorem join_eq (env : BVExpr.Assignment) (ctx : VM.Context) :
     Control.Joins env (Represents env ctx) join := by
   intro rest v p yes no t h
-  unfold join
+  dsimp only [join]
+  generalize yes () = a₁, no () = b₁ at h ⊢
   split
   · rename_i a b ha hb
     split
     · rename_i ok
       obtain ⟨rfl, same, _⟩ := ok
       rw [protect_eq]
-      cases e : (Paths.split (nonzero v) yes no).eval env <;> rw [e] at h
+      cases e : (Paths.split (nonzero v) a₁ b₁).eval env <;> rw [e] at h
       · exact h
       · rename_i s
         cases h with
@@ -239,8 +251,8 @@ theorem join_eq (env : BVExpr.Assignment) (ctx : VM.Context) :
           apply merge_eq env ctx _ a b _ same
           rw [Paths.eval, ← bit_eq] at e
           split at e
-          · rename_i c; rw [if_pos c, live_eq env yes ha e]; exact rep
-          · rename_i c; rw [if_neg c, live_eq env no hb e]; exact rep
+          · rename_i c; rw [if_pos c, live_eq env a₁ ha e]; exact rep
+          · rename_i c; rw [if_neg c, live_eq env b₁ hb e]; exact rep
     · exact h
   · exact h
 

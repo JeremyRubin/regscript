@@ -42,18 +42,18 @@ theorem BaseHandler.schnorrRead
         SourceOp.value st.registers st.banks k.ids.head? q with
     | some pk, some sig, some msg => ∃ h t m u fuel i j d,
       WalkCaller e.domain e.v w t e.caller e.pc h e.site e.owner ∧
-      PackedCall e.domain w t (e.site+214) (e.start+357) b 36 h ∧
+      PackedCall e.domain w t (e.site+216) (e.start+532) b 36 h ∧
       WalkSpills e.v m h ∧ ReadStep e.v m a ∧
       WriteState e lengths storage k (pos+1+4) rest (dispatchState st) m
         (Batch.unitCost work) (calls+1) cursor ∧
-      PolicyOp.Active e.domain t u (e.start+357) m ∧
+      PolicyOp.Active e.domain t u (e.start+532) m ∧
       PolicyOp.VerifyMachine e.domain t m (Batch.unitCost work) ∧
       PolicyOp.Pair.Span e.domain t m 16 i pk ∧ PolicyOp.Pair.Retained t i pk ∧
-      PolicyOp.Pair.Span e.domain t m 560 j sig ∧ PolicyOp.Pair.Retained t j sig ∧
-      PolicyOp.Pair.Span e.domain t m 544 d msg ∧ PolicyOp.Pair.Retained t d msg ∧
-      Link.AtPC e.text e.domain s fuel (policy+454) u m
+      PolicyOp.Pair.Span e.domain t m 576 j sig ∧ PolicyOp.Pair.Retained t j sig ∧
+      PolicyOp.Pair.Span e.domain t m 560 d msg ∧ PolicyOp.Pair.Retained t d msg ∧
+      Link.AtPC e.text e.domain s fuel (policy+298) u m
     | _, _, _ => e.result none s := by
-  have target : PackedPolicy.target 36 = 466 := by decide +kernel
+  have target : PackedPolicy.target 36 = 482 := by decide +kernel
   have entry := handler.ctrl.entry
   obtain ⟨h, before, _, _, _, t, caller, call, state, input, hit⟩ :=
     paid.enterPacked (kind := 36) (bs := l::r::q::rest) handler.origin packed entry
@@ -67,8 +67,8 @@ theorem BaseHandler.schnorrRead
   have := input.rom
   have := machine.above
   rw [handler.origin] at state code
-  have resolve {start offset : Nat} {sel : UInt8} (inside : offset+16 ≤ 576) :
-      PolicyOp.Schnorr.Resolve e.text e.domain s t (e.start+357) start sites.source offset h sel
+  have resolve {start offset : Nat} {sel : UInt8} (inside : offset+16 ≤ 592) :
+      PolicyOp.Schnorr.Resolve e.text e.domain s t (e.start+532) start sites.source offset h sel
         (SourceOp.value st.registers st.banks k.ids.head? sel) :=
     paid.data.2.resolveSpan handler.ctrl handler.move handler.access handler.space handler.arena
       handler.gap handler.endPtr handler.rom before.control.range ordinal sp rd ptr state inside
@@ -82,7 +82,7 @@ theorem BaseHandler.schnorrRead
     (resolve (by decide)) (resolve (by decide)) (resolve (by decide))
   have held := pairScratch sp rd scratch
   obtain ⟨read, step⟩ := readerChanges paid.writes before held
-  have reject (failed : PolicyOp.Answer e.text e.domain s t (e.start+357) m false) :
+  have reject (failed : PolicyOp.Answer e.text e.domain s t (e.start+532) m false) :
       e.result none s := by
     have ctrl := handler.control
     have status := caller.packedPolicyStatus ctrl.effect held.spills failed

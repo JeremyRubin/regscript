@@ -1,9 +1,11 @@
-"""Cross-check the committed RV64 helper images with Unicorn 2.1.4."""
+"""Run the checked helper images and freshly linked verifier with Unicorn 2.1.4."""
 
+from argparse import ArgumentParser
+from hashlib import sha256
 from itertools import product
 from pathlib import Path
 from random import Random
-from struct import pack
+from struct import pack, unpack
 
 from unicorn import (Uc, UC_ARCH_RISCV, UC_MODE_RISCV64, UC_HOOK_CODE,
                       UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE, UC_MEM_READ,
@@ -1262,15 +1264,234 @@ def check_prices():
     execute("declaredChainWork", 26, prices(chains, declared_chain), rng)
 
 
-def check_memory():
-    """Run the memory library at its linked addresses with no call hooks."""
+def memory_image():
     root = Path(__file__).parent / "sail/Libc"
     words = (root / "Words.lean").read_text().split("def words : List Nat := [")[1].split("]")[0]
-    code = b"".join(pack("<I", int(x, 16)) for x in words.split(","))
+    return b"".join(pack("<I", int(x, 16)) for x in words.split(","))
+
+
+def verifier_image():
+    """Use the same linked program and memory routines as the Sail replay."""
+    from tempfile import TemporaryDirectory
+    import check_rv64 as rv
+
+    with TemporaryDirectory() as directory:
+        work = Path(directory).resolve()
+        (work / "string.h").write_text(rv.STRING_H)
+        (work / "stdlib.h").write_text(rv.STDLIB_H)
+        text, const, data, entries = rv.verifier(work)
+        addresses = dict(zip(rv.PUBLIC + rv.LIBC, entries, strict=True))
+        addresses["dataAddress"] = const
+        libc = (work / "linked.bin").read_bytes()[rv.MEMORY_BASE - CODE:]
+        return addresses, text, data, libc
+
+
+def check_programs(vm, invoke, args, ticks, fields):
+    """Use explicit receipts and independently hashed equality literals."""
+    def run(program, allowance, expected=None, stream=b""):
+        vm.mem_write(DATA+1, program)
+        if stream:
+            vm.mem_write(DATA+2048, stream)
+        vm.mem_write(args[2], pack("<6Q", DATA+2048, len(stream), DATA+1, len(program), DATA, 1))
+        vm.mem_write(ticks, pack("<I", allowance))
+        valid = invoke("rs_verify_pooled", *args, len(program), ticks, OUT)
+        assert valid == (expected is not None), (program.hex(), allowance, valid)
+        receipt = unpack("<5I", vm.mem_read(OUT, 20))
+        assert receipt == (expected or (0, 0, 0, 0, 0)), (program.hex(), receipt, expected)
+        assert vm.mem_read(ticks, 4) == pack("<I", receipt[1])
+
+    def check(program, cost, dispatches, calls=0, blocks=0, stream=b""):
+        spent = units(len(program)) + cost
+        run(program, spent, (spent, 0, dispatches, calls, blocks), stream)
+        run(program, spent - 1, stream=stream)
+
+    # Consume a wire amount in place and carry to the next byte.
+    fields[9, 1] = pack("<Q", 255)
+    check(bytes.fromhex("00 b0 30 09 11 b0 04 00 11 c0 88") + pack("<Q", 256), 2 + 1 + 2, 3)
+    check(bytes.fromhex("00 a0 22 ff 01 c0 82 fe 01"), 1 + 2, 2)
+
+    # Three pushed values, counted zero, a two-sided trim and ALL.
+    program = bytes.fromhex("00 2f 01 61 2f 01 62 2f 01 63")
+    for trim, count in [("5f001010", 3), ("5f001111", 1), ("5f80", 0)]:
+        program += bytes.fromhex(trim + "b090 c088") + pack("<Q", count)
+    check(program, 3 * 2 + 3 * 4, 12)
+
+    # Read and fold another input's siblings from the front. Verify the
+    # resulting root using hashlib, independently of the linked SHA-256.
+    tag = sha256(b"TapBranch").digest()
+    leaf, low, high = b"b" * 32, bytes(32), b"\xff" * 32
+    fields[6, 1], fields[13, 1] = leaf, low + high
+    parent = sha256(tag * 2 + low + leaf).digest()
+    root = sha256(tag * 2 + parent + high).digest()
+    path = bytes.fromhex("01 20 80 01 b0 30 06 11 cf 00 11 b1 90 b0 32 00 00 01 c0 a0")
+    check(path + root, 1 + 5 + 9 + 1 + 11 + 5, 5, 2, 6)
+
+    # Save two grouped pops in r0, then finalize in place with a suffix.
+    program = bytes.fromhex("00 20 ff 10 2f 01 61 2f 01 62 10 00 02 00 81 10 1f 02 80 13 c0 a0")
+    check(program + sha256(b"ab\x03").digest(), 1 + 2 + 2 + 4 + 5 + 5, 6, 2, 1)
+
+    # A literal IV starts the stream. JOIN and UPDATE independently
+    # encode an empty field and a single byte with little-endian lengths.
+    framed = pack("<QQB", 0, 1, 3)
+    check(bytes.fromhex("00 60 82 20 13 c0 91") + framed, 6 + 4, 2)
+    program = bytes.fromhex("00 10 00 c3 20 20 13 10 0f 01 80 c0 90")
+    check(program + sha256(framed).digest()[:16], 4 + 2 + 3, 3, 2, 1)
+
+    # Even a zero-round chain consumes the witness element. The indexed
+    # start reads exactly one digit in each iteration.
+    program = bytes.fromhex("00 20 02 01 01 50 01 06 e1 ff 31 01 00 00 c1 81 62")
+    check(program, 2 + 2 + 2 * 3 + 2, 5, stream=b"ab")
+    run(program, 100, stream=b"a")
+
+    # Assigned headers require their operands even if the old scan would have stopped.
+    for bad in ("00 5f", "00 cf", "00 b0 30", "00 b0 32", "00 5f c0", "00 b0 30 06 12",
+                "00 10 00 02 00", "00 10 00 01 a0", "00 bf 32 00 00 10", "01 20 7f cf 00 11"):
+        run(bytes.fromhex(bad), 100)
+    print("Linked verifier matched stream, join, chain, bank and transaction receipts and rejection cases.")
+
+
+def check_verifier():
+    """Call verifier kernels with the linked memory routines and a mock host."""
+    addresses, text, data, libc = verifier_image()
+    vm = Uc(UC_ARCH_RISCV, UC_MODE_RISCV64)
+    vm.mem_map(CODE, 0x10000)
+    vm.mem_write(CODE, text)
+    vm.mem_write(addresses["dataAddress"], data)
+    vm.mem_protect(CODE, 0x10000, UC_PROT_READ | UC_PROT_EXEC)
+    vm.mem_map(0x40000, 0x1000)
+    vm.mem_write(0x40000, libc)
+    vm.mem_map(RECORD, 0x3000)
+    workspace, stack = 0x50000, 0x100000
+    vm.mem_map(workspace, stack-workspace)
+    auth, schnorr, done = 0x40200, 0x40204, 0x40208
+    host, items, ticks = RECORD, RECORD+128, RECORD+256
+
+    transaction, borrowed = 0x4020c, RECORD + 512
+    fields = {}
+
+    def set_host(pages=0):
+        layout = pack("<QIII4x8Q", 0, 2, 0, 0, auth, 0, 0, 0, 0, schnorr, pages, transaction)
+        vm.mem_write(host, layout)
+
+    set_host()
+    vm.mem_write(DATA, b"\xdb")
+    calls = []
+
+    def service(cpu, pc, size, data):
+        if pc == addresses["malloc"]:
+            assert cpu.reg_read(UC_RISCV_REG_A0) < stack - workspace - 0x20000
+            cpu.reg_write(UC_RISCV_REG_A0, workspace)
+        elif pc == addresses["free"]:
+            assert cpu.reg_read(UC_RISCV_REG_A0) == 0
+        elif pc == auth:
+            cpu.reg_write(UC_RISCV_REG_A0, 1)
+        elif pc == transaction:
+            field, index, out = (cpu.reg_read(UC_RISCV_REG_A0+i) for i in (1, 2, 3))
+            value = fields.get((field, index))
+            if value is not None:
+                cpu.mem_write(borrowed, value)
+                cpu.mem_write(out, pack("<QQ", borrowed, len(value)))
+            cpu.reg_write(UC_RISCV_REG_A0, int(value is not None))
+        else:
+            calls.append(pc)
+            if verdict is not None:
+                # After the curve and three spans, the result pointer is on the stack.
+                ptr = int.from_bytes(cpu.mem_read(cpu.reg_read(UC_RISCV_REG_SP), 8), "little")
+                cpu.mem_write(ptr, bytes([verdict]))
+            cpu.reg_write(UC_RISCV_REG_A0, int(verdict is not None))
+
+    for pc in (addresses["malloc"], addresses["free"], auth, schnorr, transaction):
+        vm.mem_write(pc, pack("<I", 0x00008067))
+        vm.hook_add(UC_HOOK_CODE, service, begin=pc, end=pc)
+    vm.mem_protect(0x40000, 0x1000, UC_PROT_READ | UC_PROT_EXEC)
+
+    def invoke(name, *args):
+        vm.reg_write(UC_RISCV_REG_SP, stack)
+        vm.reg_write(UC_RISCV_REG_RA, done)
+        for i, arg in enumerate(args):
+            vm.reg_write(UC_RISCV_REG_A0+i, arg)
+        before = [vm.reg_read(reg) for reg in PRESERVED if reg != UC_RISCV_REG_RA]
+        vm.emu_start(addresses[name], done, count=2_000_000)
+        assert vm.reg_read(UC_RISCV_REG_PC) == done
+        assert [vm.reg_read(reg) for reg in PRESERVED if reg != UC_RISCV_REG_RA] == before
+        return vm.reg_read(UC_RISCV_REG_A0)
+
+    assert invoke("rs_workspace_create_memory", 1000) == workspace
+
+    # LOADCURVE secp256k1, optional little-endian claim in r0, and zero-filled operands.
+    def signature(selector, register=b""):
+        return bytes.fromhex("00550000") + register + bytes([0xb0+selector, 0x24, 0x2c, 0x2e, 0x2c])
+
+    args = (workspace, host, items, 3)
+    check_programs(vm, invoke, args, ticks, fields)
+    for program, verdict, valid in [
+        (b"\x00\x5a", None, True), (b"\x00\x5b", None, True),
+        (signature(14), False, True), (signature(14), None, False),
+        (signature(15), False, False), (signature(15), True, True),
+        (signature(0, b"\x20\x08" + pack("<Q", 1)), True, True),
+        (signature(0, b"\x20\x08" + pack("<Q", 2)), True, False),
+        (signature(0, b"\x20\x01\x01"), True, False),
+    ]:
+        vm.mem_write(DATA+1, program)
+        vm.mem_write(items, pack("<6Q", 0, 0, DATA+1, len(program), DATA, 1))
+        budget = 4 * (164 + 5 + len(program))
+        calls.clear()
+        assert invoke("rs_verify", *args, OUT) == valid
+        receipt = vm.mem_read(OUT, 20)
+        vm.mem_write(ticks, pack("<I", budget))
+        assert invoke("rs_verify_pooled", *args, len(program), ticks, OUT) == valid
+        assert vm.mem_read(OUT, 20) == receipt
+        assert vm.mem_read(ticks, 4) == receipt[4:8]
+        assert calls == ([] if len(program) == 2 else [schnorr, schnorr])
+        if valid:
+            assert sum(unpack("<II", receipt[:8])) == budget
+        else:
+            assert receipt == bytes(20)
+
+    # The last byte alone is true. With a one-byte literal, XOR and OR
+    # must copy the suffix, while AND must clear it. Alias r0 on reversal.
+    program = (bytes.fromhex("00 20 fd0802") + bytes(519) + b"\x80" +
+               bytes.fromhex("b1 25 00 11  b2 26 00 11  b3 27 11 00  c1 03"  # XOR, AND, OR, equality
+                             " b2 0a 02  b2 08 00 02  b2 09 10 02  52 02"   # NOT, BOOLAND, BOOLOR, VERIFY
+                             " b0 29 00  b0 28 00  21 fd0802") +             # BYTEREV, INVERT, constant
+               b"\x7f" + b"\xff" * 519 + bytes.fromhex("c0 01"))
+    vm.mem_write(DATA+1, program)
+    vm.mem_write(items, pack("<6Q", 0, 0, DATA+1, len(program), DATA, 1))
+    # Two constants, two full-width comparisons and nine dispatches.
+    cost = (len(program) + 7) // 8 + 4 * (1 + 520 // 8) + 9
+    for allowance in (cost, cost - 1):
+        vm.mem_write(ticks, pack("<I", allowance))
+        assert invoke("rs_verify_pooled", *args, len(program), ticks, OUT) == (allowance == cost)
+        assert vm.mem_read(OUT, 8) == (pack("<II", cost, 0) if allowance == cost else bytes(8))
+
+    # The first routine writes an empty constant. An unused second body
+    # puts MAIN's call on page 64. The kernel receives decoded spans and
+    # the host's expiry table. Only a live page zero can supply the callee.
+    pages, decoded = stack, stack + 0x1000
+    vm.mem_map(pages, 0x22000)
+    set_host(pages)
+    full = bytes.fromhex("21fdfc01") + bytes(508)
+    tail = bytes.fromhex("21fdf501") + bytes(501)
+    program = bytes.fromhex("102090ff7f2000") + 255 * full + tail + b"\x5c\x00"
+    assert len(program) == 64 * 2048 + 2
+    vm.mem_write(decoded, program)
+    vm.mem_write(items, pack("<6Q", 0, 0, decoded, len(program), DATA, 1))
+    for evicted in (0, 1):
+        end = [64] * 65
+        end[evicted] = 63
+        vm.mem_write(pages, pack("<65H", *end))
+        vm.mem_write(pages + 2 * ((4_000_000 + 2047) // 2048), bytes(2))
+        vm.mem_write(ticks, pack("<I", 18000))
+        assert invoke("rs_verify_pooled", *args, 9000, ticks, OUT) == (evicted != 0)
+    print("Linked verifier entries matched marker, Schnorr and page lifetime decisions.")
+
+
+def check_memory():
+    """Run the memory library at its linked addresses with no call hooks."""
     vm = Uc(UC_ARCH_RISCV, UC_MODE_RISCV64)
     vm.mem_map(CODE, 0x2000)
     vm.mem_map(0x40000, 0x1000)
-    vm.mem_write(0x40000, code)
+    vm.mem_write(0x40000, memory_image())
     vm.mem_protect(0x40000, 0x1000, UC_PROT_READ | UC_PROT_EXEC)
     vm.mem_map(DATA, 0x1000)
     rng = Random(490)
@@ -1312,7 +1533,9 @@ def check_memory():
 
 
 if __name__ == "__main__":
+    ArgumentParser(description=__doc__).parse_args()
     check_memory()
+    check_verifier()
     execute("slot", 20, slots, Random(1923))
     execute("uleb", 54, uleb, Random(128))
     execute("rsByte", 12, rs_byte, Random(12))

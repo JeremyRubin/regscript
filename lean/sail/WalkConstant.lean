@@ -15,61 +15,79 @@ set_option maxHeartbeats 1200000
 namespace Constant
 
 def peek (op : Alu) (w : Registers) (b : Nat) :=
-  put (put (put w 5 (op.plus (w 5) (w 6))) 10 b) 14 (op.plus 0 255)
+  put (put (put w 5 (op.plus (w 5) (w 6))) 10 b) 11 (op.plus 0 255)
 
 def literal (op : Alu) (w : Registers) :=
-  put (put (put w 11 (op.plus (w 2) 56)) 8 (op.plus (w 12) 0)) 10 (op.plus (w 12) 0)
+  put (put (put w 11 (op.plus (w 2) 40)) 8 (op.plus (w 12) 0)) 10 (op.plus (w 12) 0)
 
 def length (op : Alu) (w : Registers) (len pos k : Nat) :=
   let t := put (put (put w 12 len) 13 pos) 11 k
   put t 12 (op.minus len pos)
 
 def escape (op : Alu) (w : Registers) :=
-  let t := put (put (put w 9 (op.plus (w 11) 0)) 18 (op.plus (w 13) 0)) 16 (op.plus (w 16) 2)
-  put (put t 11 (op.plus (w 2) 56)) 10 (op.plus (w 12) 0)
+  let t := put (put w 9 (op.plus (w 13) 0)) 16 (op.plus (w 16) 2)
+  put (put t 11 (op.plus (w 2) 40)) 10 (op.plus (w 12) 0)
 
 def reserved (op : Alu) (k : Nat) := op.addWord (op.xor (op.ltU k 7) 1) 1
 
+def selector (op : Alu) (w : Registers) (k : Nat) :=
+  put (put (put w 12 k) 10 (op.plus k (2^64-16))) 11 (op.plus 0 6)
+
+def initialArgs (op : Alu) (w : Registers) :=
+  put (put (put w 10 (op.plus (w 19) 0)) 11 (op.plus (w 9) 0)) 13 (op.plus (w 8) 0)
+
 def identify (op : Alu) (w : Registers) (k : Nat) :=
-  let t := put (put w 12 k) 10 (op.ltU k 7)
+  let t := put w 10 (op.ltU k 7)
   put (put t 10 (op.xor (op.ltU k 7) 1)) 10 (reserved op k)
 
 structure Code (code : List Insn) (start compact : Nat) : Prop where
-  empty : ∀ w, runSegment code rv 1 (start+80) w =
-    if w 6 ≠ w 17 then .tail (address (start+249)) w else .tail (address (start+81)) w
-  truncated : ∀ op w, runSegment code op 2 (start+81) w =
-    .tail (address (start+440)) (put w 10 (op.plus 0 0))
-  peek : ∀ op w, runSegment code op 4 (start+249) w =
+  empty : ∀ w, runSegment code rv 1 (start+87) w =
+    if w 6 ≠ w 17 then .tail (address (start+259)) w else .tail (address (start+88)) w
+  truncated : ∀ op w, runSegment code op 2 (start+88) w =
+    .tail (address (start+160)) (put w 10 (op.plus 0 0))
+  peek : ∀ op w, runSegment code op 4 (start+259) w =
     .read 1 (op.plus (op.plus (w 5) (w 6)) 0) fun b =>
       let t := Constant.peek op w b
-      if b = op.plus 0 255 then .tail (address (start+316)) t else .tail (address (start+253)) t
-  mode : ∀ w, runSegment code rv 1 (start+253) w =
-    if w 11 = 0 then .tail (address (start+351)) w else .tail (address (start+254)) w
-  literal : ∀ op w, runSegment code op 5 (start+254) w =
-    runSegment code op 2 (start+257) (Constant.literal op w)
-  count : Replay.callTarget code (start+257) = some (address compact)
-  test : ∀ w, runSegment code rv 1 (start+259) w =
-    if w 10 = 0 then .tail (address (start+437)) w else .tail (address (start+260)) w
-  size : ∀ op w, runSegment code op 5 (start+260) w =
+      if b = op.plus 0 255 then .tail (address (start+340)) t else .tail (address (start+263)) t
+  mode : ∀ w, runSegment code rv 1 (start+263) w =
+    if w 8 = 0 then .tail (address (start+358)) w else .tail (address (start+264)) w
+  literal : ∀ op w, runSegment code op 5 (start+264) w =
+    runSegment code op 2 (start+267) (Constant.literal op w)
+  count : Replay.callTarget code (start+267) = some (address compact)
+  test : ∀ w, runSegment code rv 1 (start+269) w =
+    if w 10 = 0 then .tail (address (start+144)) w else .tail (address (start+270)) w
+  size : ∀ op w, runSegment code op 5 (start+270) w =
     .read 8 (op.plus (w 8) 8) fun len =>
     .read 8 (op.plus (w 8) 16) fun pos =>
-    .read 8 (op.plus (w 2) 56) fun k =>
+    .read 8 (op.plus (w 2) 40) fun k =>
       let t := length op w len pos k
-      if t 12 < k then .tail (address (start+63)) t else .tail (address (start+265)) t
-  tail : ∀ op w, runSegment code op 2 (start+265) w =
-    .tail (address (start+434)) (put w 10 (op.plus (w 8) 0))
-  escape : ∀ op w, runSegment code op 8 (start+316) w =
+      if t 12 < k then .tail (address (start+63)) t else .tail (address (start+275)) t
+  tail : ∀ op w, runSegment code op 2 (start+275) w =
+    .tail (address (start+459)) (put w 10 (op.plus (w 8) 0))
+  escape : ∀ op w, runSegment code op 7 (start+340) w =
     .write 8 (op.plus (w 12) 16) (op.plus (w 16) 2)
-      (runSegment code op 2 (start+322) (Constant.escape op w))
-  id : Replay.callTarget code (start+322) = some (address compact)
-  valid : ∀ w, runSegment code rv 1 (start+324) w =
-    if w 10 = 0 then .tail (address (start+437)) w else .tail (address (start+325)) w
-  classify : ∀ op w, runSegment code op 5 (start+325) w =
-    .read 8 (op.plus (w 2) 56) fun k =>
-      let t := identify op w k
-      if w 9 ≠ 0 then .tail (address (start+437)) t else .tail (address (start+330)) t
+      (runSegment code op 2 (start+345) (Constant.escape op w))
+  id : Replay.callTarget code (start+345) = some (address compact)
+  valid : ∀ w, runSegment code rv 1 (start+347) w =
+    if w 10 = 0 then .tail (address (start+144)) w else .tail (address (start+348)) w
+  classify : ∀ op w, runSegment code op 4 (start+348) w =
+    .read 8 (op.plus (w 2) 40) fun k =>
+      let t := selector op w k
+      if op.plus 0 6 < op.plus k (2^64-16) then .tail (address (start+412)) t else .tail (address (start+352)) t
+  standard : ∀ op w, runSegment code op 4 (start+412) w =
+    let t := identify op w (w 12)
+    if w 8 ≠ 0 then .tail (address (start+144)) t else .tail (address (start+416)) t
+  initial : ∀ op w, runSegment code op 5 (start+352) w =
+    runSegment code op 2 (start+355) (initialArgs op w)
+  call : Replay.callTarget code (start+355) = some (address (start+5968))
+  modeTest : ∀ w, runSegment code rv 1 (start+5968) w =
+    if w 13 = 0 then .tail (address (start+5971)) w else .tail (address (start+5969)) w
+  scanned : ∀ op w, runSegment code op 2 (start+5969) w =
+    dispatch code.length (jalrTarget (w 1) 0) (put w 10 (op.plus 0 1)) (runSegment code op 0)
+  aligned : address (start+357) < 2^64
+  back : ∀ w, runSegment code rv 1 (start+357) w = .tail (address (start+144)) w
   fail : ∀ op w, runSegment code op 2 (start+63) w =
-    .tail (address (start+437)) (put w 10 (op.plus 0 0))
+    .tail (address (start+144)) (put w 10 (op.plus 0 0))
 
 structure Reader (text : List Nat) (start compact take : Nat) : Prop where
   code : Code (loadLinked text 0) start compact
@@ -80,7 +98,7 @@ variable {domain : Nat → Prop} {v w : Registers} {pc p len start compact take 
   {m a : RAM} {s : Cpu} {text : List Nat} {bs rest : List UInt8}
 
 theorem Reader.reject (r : Reader text start compact take)
-    (hit : Link.AtPC text domain s fuel (start+437) w a)
+    (hit : Link.AtPC text domain s fuel (start+144) w a)
     (frame : Frame domain v pc w a) (same : Outside v a m) (zero : w 10 = 0) :
     OperandStep text domain s v pc p len m none := by
   have result := r.tail.exit_.packed hit frame
@@ -96,6 +114,14 @@ theorem literal_frame (read : VM.readCompact bs = some (k,rest))
   split at scan
   · rw [if_pos (by omega)]; exact scan
   rw [if_neg (by omega)]; exact scan
+
+def idFrame (k : Nat) (rest : List UInt8) : Wire.Frame :=
+  if 16 ≤ k ∧ k ≤ 22 then .op [255,k.toUInt8] rest
+  else if k > 6 then .success else .op [255,k.toUInt8] rest
+
+def activeFrame : List UInt8 → Option Wire.Frame
+  | 255::bs => (VM.readCompact bs).map fun (k,rest) => idFrame k rest
+  | bs => ReleaseConstantFields.frame bs
 
 theorem reserved_id (k : Nat) : reserved rv k = if k > 6 then 2 else 1 := by
   change addw (sltu k 7 ^^^ 1) 1 = _

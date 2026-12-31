@@ -56,6 +56,25 @@ theorem fold_bound (mode : Mode) (pairs : List (UInt8 × UInt8)) (i acc : Nat)
     rw [List.foldl_cons,List.length_cons,show i+(tail.length+1)=i+1+tail.length by omega]
     exact ih _ _ (step_bound mode i acc head bound)
 
+/-- Every prefix fits the accumulator used by the corresponding C loop. -/
+def accumulatorBits : Mode → Nat
+  | .linf => 8
+  | .l0 | .hamming => 16
+  | .l1 | .l2sq | .dot => 32
+
+theorem accumulator_bound (mode : Mode) (pairs : List (UInt8 × UInt8))
+    (size : pairs.length ≤ 520) :
+    pairs.foldl (step mode) 0 < 2 ^ accumulatorBits mode := by
+  have upper := fold_bound mode pairs 0 0 (Nat.zero_le _)
+  cases mode <;> simp only [limit, accumulatorBits, Nat.zero_add] at * <;> omega
+
+/-- Splitting off a full L1 group preserves the remaining fold, including
+the final short tail. -/
+theorem l1_group (pairs : List (UInt8 × UInt8)) (sum : Nat) :
+    (pairs.drop 16).foldl (step .l1) ((pairs.take 16).foldl (step .l1) sum) =
+      pairs.foldl (step .l1) sum := by
+  rw [← List.foldl_append, List.take_append_drop]
+
 def reduce (mode : Mode) (lhs rhs : List UInt8) : Option Nat := do
   guard (lhs.length ≤ 520 ∧ rhs.length = lhs.length)
   return (lhs.zip rhs).foldl (step mode) 0

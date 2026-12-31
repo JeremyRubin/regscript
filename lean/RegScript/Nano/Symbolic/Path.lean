@@ -66,6 +66,7 @@ def path (os : List Nat) (dst : Nat) : Handler :=
         let parent := pre.length + 2*width + 2*size
         ensure (parent ≤ 1024) <|
         charge (Compute.path parent depth leaf) <|
+        counted (depth + leaf) (depth * VM.blocks parent + leaf * VM.blocks (parent-size)) <|
         lastStep fun s =>
           let v := if leaf = 0 then node else leafHash pre width size index node
           write dst (pathRounds pre width size 0 index depth v siblings) s)

@@ -42,7 +42,7 @@ theorem Code.ready (code : Code text bytes addr start)
     (args : Args v w) (same : ScanChanges v a m) (state : ScanState v a st)
     (ok : Valid wire.length st) (entry : Ready s w (ptr start)) (ram : Covers s a domain)
     (fits : ∀ i, w i < 2^64) (back : w 1 = address pc) (scan : w 11 = 1) :
-    Reply text domain s w pc a wire ((grammar dir current).step wire st) := by
+    Reply text domain s w pc a wire ((grammar Extensions.reader dir current).step wire st) := by
   obtain ⟨pos, len, fs⟩ := st
   have bounds : pos ≤ len ∧ len ≤ wire.length := ok.window
   have h := mem.caller args fits back bounds.2

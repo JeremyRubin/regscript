@@ -101,7 +101,7 @@ theorem Steps.routineScope
       Steps svc (child.model (invariant child (Cells child lengths storage)) (effects.callee id) defs))
     (parsed : ReleaseDirectory.parse e.program = some (e.dir,fee))
     (row : (e.dir.starts.2.zip e.dir.routines)[id]? = some (first,wire))
-    (compiled : routineUsing frame e.dir (first,wire) = some defn)
+    (compiled : routineUsing Extensions.reader e.dir (first,wire) = some defn)
     (admitted : Batch.admitted fs.length e.dir.routines.length ⟨ids.length, ifs frames⟩ defn.peak)
     (depths : ∀ g ∈ fs, g.depth ≤ frames.length)
     (ready : CallReady e lengths storage cursor callerRAM (calleeReader f first wire.length)
@@ -115,7 +115,7 @@ theorem Steps.routineScope
       (RoutineEnd e lengths storage callerRAM f fs frames ids) := by
   have entry := ready.routineScope walk parsed row depths
   unfold routineUsing at compiled
-  cases scan : ReleaseControl.scan e.dir (some first) wire frame with
+  cases scan : ReleaseControl.scan e.dir (some first) wire Extensions.reader with
   | invalid | success => rw [scan] at compiled; contradiction
   | code code =>
     rw [scan] at compiled

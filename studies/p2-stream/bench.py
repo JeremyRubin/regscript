@@ -16,11 +16,14 @@ from time import perf_counter_ns
 
 from check import Authorize, ROOT, padding, verifier
 from compact_zstd import LIMIT, WHOLE_LIMIT, _Page, _Workspace
-from conformance import Authenticate, Result, Span, Verifier
+from conformance import (Digest, HostServices, Result, Schnorr, Span, StatusAuthenticate,
+                         StatusDomain, StatusSighash, Verifier)
 from p2mr_transport import encode_program
 from page_schedule import PAGE_BYTES, SLOTS
 from register_deque import deque_program
 from register_encoding import branch
+from register_vm import TICKS_PER_CU, input_allowance
+from script_vm import witness_size
 
 
 # Avoid crossing into Python (and acquiring the GIL) on every decoder page.
@@ -35,8 +38,8 @@ void collect(void *out, size_t offset, const uint8_t *page, size_t n) {
 void compare_page(void *expected, size_t offset, const uint8_t *page, size_t n) {
     assert(!memcmp((uint8_t *)expected + offset, page, n));
 }
-bool compare_all(void *expected, RsSpan program, RsSpan control, RsSpan annex) {
-    return !memcmp(expected, program.data, program.len);
+RsStatus compare_all(void *expected, RsSpan program, RsSpan control, RsSpan annex) {
+    return memcmp(expected, program.data, program.len) ? RS_INVALID : RS_VALID;
 }
 """
 
@@ -67,7 +70,10 @@ def benchmark(stream, resident, name, program, host, lib, repeats):
     body = item[1:]
     expected = Span.of(program)
     v = Verifier(user=expected.data)
-    v.authenticate = Authenticate(("compare_all", host))
+    # These fixtures use constants and branches only. Fail on any crypto request.
+    services = HostServices(user=expected.data, authenticate=StatusAuthenticate(("compare_all", host)),
+                            sighash=StatusSighash(lambda *_: 2), domain=StatusDomain(lambda *_: 2),
+                            digest=Digest(lambda *_: False), schnorr=Schnorr(lambda *_: False))
     page = _Page(("compare_page", host))
     authorize = Authorize(lambda _, size, control, annex: size == len(program))
     decode = lib.z16_decode_p2
@@ -76,16 +82,16 @@ def benchmark(stream, resident, name, program, host, lib, repeats):
     work = _Workspace()
     slots = C.create_string_buffer(WHOLE_LIMIT)
     expanded = C.create_string_buffer(len(program))
-    wire = (Span * 3)(Span(), Span.of(item), Span.of(b"\xdb"))
-    full = (Span * 3)(Span(), Span(C.addressof(expanded), len(program)), wire[2])
+    items = [b"", item, b"\xdb"]
+    wire = (Span * 3)(*map(Span.of, items))
+    decoded = Span(C.addressof(expanded), len(program))
     result = Result()
     ticks = C.c_uint32()
-    budget = 2_000_000
+    budget = TICKS_PER_CU * input_allowance(witness_size(items), program)
 
     def flat():
-        ticks.value = budget
         return (decode(work, body, len(body), slots, len(program), collect, expanded)
-                and resident(v, full, 3, len(item), ticks, result))
+                and resident(services, wire, 3, decoded, result))
 
     # Both baselines visit each page only on the first pass, like the VM.
     def raw():

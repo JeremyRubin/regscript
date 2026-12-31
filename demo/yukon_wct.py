@@ -172,6 +172,7 @@ def checksum_chain(digits, state, value, address, *, packed=False):
     return b"".join((
         _distance(value, digits, 31, 8, packed),
         policy_op(PolicyOp.SUB, value, value, byte(WCT_DISTANCE - 31)),
+        policy_op(PolicyOp.BYTEREV, value, value) if packed else b"",
         emit(Op.READ, state, N),
         emit(Op.CHAIN, STACK_DEST, state, value, 31, hash_widths(1, N), 2, address, byte(4))))
 
@@ -218,7 +219,7 @@ def compile_program(profile, load_seed, verify_root, *, packed=False):
         return emit(Op.DIGITS, dst, src, offset, width, count)
 
     branch = enc.branch if packed else policy_if
-    target = _be(profile.target, 2)
+    target = profile.target.to_bytes(2, "little" if packed else "big")
     verify_sum = enc.verify_equal(value, target) if packed else emit(Op.VERIFY_EQUAL, value, LITERAL, 2) + target
 
     def lanes(count, end):

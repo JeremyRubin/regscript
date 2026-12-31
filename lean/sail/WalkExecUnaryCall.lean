@@ -1,15 +1,15 @@
 import WalkExecAllMoveShort
 import ExecPolicyUnaryRun
 
-/-! A charged NOT consumes its packed kind and selector. The packed
+/-! NOT consumes its packed kind and selector. The packed
   kind 3 is a success marker and never reaches this call.
-  Failed lookups and exhausted balances unwind the walker. On success
+  Failed lookups unwind the walker. On success
   the reader, meter and policy spills are ready for put_bool. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight
 
 noncomputable section
 
-set_option maxRecDepth 8192
+set_option maxRecDepth 32768
 set_option maxHeartbeats 1200000
 
 open Verifier CSource.Charge ReleaseBatch
@@ -22,11 +22,11 @@ variable {domain : Nat → Prop} {s : Cpu} {v w caller : Registers} {m : RAM}
   {file : Register → Bytes} {banks : List ReleaseMachine.Bank}
 
 theorem Instruction.unaryCall
-    (step : Instruction text domain s v w caller pc m site start owner program count 0x19188 bytes
+    (step : Instruction text domain s v w caller pc m site start owner program count 0x1b4f0 bytes
       work calls cur fs b (10::sel::bs))
-    (code : ControlCode text bytes 0x19188 site start l policy take reader)
+    (code : ControlCode text bytes 0x1b4f0 site start l policy take reader)
     (dispatch : MoveCode text start byte policy)
-    (linked : PolicyOp.Unary.Linked text bytes 0x19188 policy operand source putBool)
+    (linked : PolicyOp.Unary.Linked text bytes 0x1b4f0 policy operand source putBool)
     (move : PolicyOp.Move.Linked text bytes policy operand source writer cell)
     (access : SourceOp.AccessCode (loadLinked text 0) source)
     (entry : DequeCaller domain v caller pc)
@@ -37,20 +37,17 @@ theorem Instruction.unaryCall
     match SourceOp.value file banks (currentOrdinal v m) sel with
     | none => FailedRange text domain s v caller pc m site owner
     | some xs =>
-      if work.remaining.toNat < VM.units xs.length then
-        FailedRange text domain s v caller pc m site owner
-      else
         ∃ a z t, ReadStep v a m ∧
-          ExecutionState domain v a (caller 11) program count 0x19188 bytes
-            (bodyCost work (VM.units xs.length)) calls ((cur.afterId program).afterId program) fs ∧
+          ExecutionState domain v a (caller 11) program count 0x1b4f0 bytes
+            work calls ((cur.afterId program).afterId program) fs ∧
           WalkCaller domain v w t caller pc z site owner ∧
-          PackedCall domain w t (site+214) (start+357) b 10 z ∧ WalkSpills v a z ∧
-          PolicyOp.Unary.AtPut text domain s t (start+357) policy putBool a
+          PackedCall domain w t (site+216) (start+532) b 10 z ∧ WalkSpills v a z ∧
+          PolicyOp.Unary.AtPut text domain s t (start+532) policy putBool a
             (!(ReleaseWords.truth xs)) := by
   obtain ⟨abi, input⟩ := step.call.active step.args entry step.state.driver
   rw [head] at input
-  obtain ⟨z, same, data, selected⟩ := dispatch.readKind step.hit abi input family
-  have route : PackedPolicy.target 10 = 466 := by decide +kernel
+  obtain ⟨z, same, data, selected⟩ := dispatch.readKind step.hit abi input family (by decide)
+  have route : PackedPolicy.target 10 = 482 := by decide +kernel
   rw [route] at selected
   obtain ⟨_, t, call, hit⟩ := dispatch.transfer selected abi step.call.execute
   obtain ⟨saved, writes, state, args⟩ := step.afterKind entry space head abi same data
@@ -81,11 +78,11 @@ theorem Instruction.unaryCall
   -- The same register-independent memory updates as VERIFY.
   have := space.room
   have := space.wire
-  have clear : PolicySpace domain v (caller 11) program.length 0x19188 bytes.length :=
-    ⟨by omega, fun i lo hi => space.mapped i (by omega) (by omega), by omega, by omega⟩
+  have clear : PolicySpace v (caller 11) program.length 0x1b4f0 bytes.length :=
+    ⟨by omega, by omega, by omega⟩
   obtain ⟨changed, read⟩ := state.verifyRead entry clear stack (call.top.trans saved.args.sp)
     (call.reader.trans saved.call.reader) (Suspended.rest_after head) span
-  have reject (failed : PolicyOp.Answer text domain s t (start+357) a false) :
+  have reject (failed : PolicyOp.Answer text domain s t (start+532) a false) :
       FailedRange text domain s v caller pc m site owner := by
     have status := saved.packedPolicyStatus code.effect changed.spills failed
     exact ⟨_, changed.range.trans writes.range,
@@ -97,18 +94,9 @@ theorem Instruction.unaryCall
     exact reject result
   | some xs =>
     rw [value] at result
-    dsimp only at result ⊢
-    split
-    · next short =>
-        rw [if_pos short] at result
-        exact reject result
-    next enough =>
-      rw [if_neg enough] at result
-      obtain ⟨change, kept, done⟩ :=
-        read.verifyMeter (next := bodyCost work (VM.units xs.length)) entry
-          (call.machine.trans saved.call.machine) changed
-      refine ⟨_, z, t, fun i sp pos fee =>
-        (change i sp pos fee).trans (writes i (by omega) pos), done, saved, call, kept, result⟩
+    exact ⟨_, z, t, fun i sp pos _ =>
+      (changed i (by omega) pos).trans (writes i (by omega) pos),
+      read, saved, call, changed.spills, result⟩
 
 end
 

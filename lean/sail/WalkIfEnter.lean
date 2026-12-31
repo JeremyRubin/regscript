@@ -32,13 +32,13 @@ private theorem truncate (small : pos < 2^32) :
   omega
 
 theorem Reader.checkFirst (r : Reader text start byte compact)
-    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+190) w a)
+    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+211) w a)
     (live : Frame domain v pc w a) (stack : Stack domain v) (fits : len < 2^32)
-    (rd : w 8 = v 12) (first : readLE a 8 (base v+40) = yes)
+    (rd : w 9 = v 12) (first : readLE a 8 (base v+24) = yes)
     (input : OperandReader (v 12) p len a bs) :
     let t := bounds rv w len (len-bs.length) yes
     Frame domain v pc t a ∧ Link.AtPC text domain s (fuel+5)
-      (if bs.length < yes then start+63 else start+195) t a := by
+      (if bs.length < yes then start+63 else start+216) t a := by
   refine ⟨?_, ?_⟩
   · unfold bounds
     iterate 4 refine Frame.write ?_ _ _ (by decide)
@@ -51,28 +51,28 @@ theorem Reader.checkFirst (r : Reader text start byte compact)
   rw [r.entry.first, rd, live.sp,
     show rv.plus (v 12) 8 = v 12+8 from Nat.mod_eq_of_lt (by omega),
     show rv.plus (v 12) 16 = v 12+16 from Nat.mod_eq_of_lt (by omega),
-    show rv.plus (base v) 40 = base v+40 from Nat.mod_eq_of_lt (by omega)]
+    show rv.plus (base v) 24 = base v+24 from Nat.mod_eq_of_lt (by omega)]
   refine Link.Reaches.load (stack.field (by decide)) input.size ?_
   refine Link.Reaches.load (stack.field (by decide)) input.pos ?_
   refine Link.Reaches.load (fun i lo hi => h.stack i (by omega) (by omega)) first ?_
   dsimp only
-  have val (op : Alu) : bounds op w len (len-bs.length) yes 13 = op.minus len (len-bs.length) := rfl
+  have val (op : Alu) : bounds op w len (len-bs.length) yes 12 = op.minus len (len-bs.length) := rfl
   rw [val, remaining fits (by omega), Nat.sub_sub_self input.remaining]
   split <;> exact Link.Reaches.tail _ _ _ _
 
 theorem Reader.checkSecond (r : Reader text start byte compact)
-    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+195) w a)
+    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+216) w a)
     (live : Frame domain v pc w a) (fits : len < 2^32)
-    (size : w 12 = len) (cursor : w 14 = pos) (first : w 11 = yes) (room : pos+yes ≤ len)
-    (second : readLE a 8 (base v+32) = no) :
+    (size : w 11 = len) (cursor : w 13 = pos) (first : w 14 = yes) (room : pos+yes ≤ len)
+    (second : readLE a 8 (base v+16) = no) :
     let t := splitAt rv w no
-    Frame domain v pc t a ∧ t 11 = pos+yes ∧ t 14 = pos+yes ∧
+    Frame domain v pc t a ∧ t 19 = pos+yes ∧ t 13 = pos+yes ∧
       Link.AtPC text domain s (fuel+6)
-        (if len-(pos+yes) < no then start+63 else start+201) t a := by
-  have mid : rv.plus (w 14) (w 11) = pos+yes := by
+        (if len-(pos+yes) < no then start+63 else start+222) t a := by
+  have mid : rv.plus (w 13) (w 14) = pos+yes := by
     rw [cursor, first]; exact Nat.mod_eq_of_lt (by omega)
-  have low (op : Alu) : splitAt op w no 11 =
-      op.right (op.left (op.plus (w 14) (w 11)) 32) 32 := rfl
+  have low (op : Alu) : splitAt op w no 19 =
+      op.right (op.left (op.plus (w 13) (w 14)) 32) 32 := rfl
   have splitPC := low rv
   rw [mid, truncate (by omega)] at splitPC
   refine ⟨?_, splitPC, mid, ?_⟩
@@ -83,10 +83,10 @@ theorem Reader.checkSecond (r : Reader text start byte compact)
   have := h.fits 2
   apply hit.then_segment r.exit_.image (by decide)
   rw [r.entry.second, live.sp,
-    show rv.plus (base v) 32 = base v+32 from Nat.mod_eq_of_lt (by omega)]
+    show rv.plus (base v) 16 = base v+16 from Nat.mod_eq_of_lt (by omega)]
   refine Link.Reaches.load (fun i lo hi => h.stack i (by omega) (by omega)) second ?_
   dsimp only
-  have val (op : Alu) : splitAt op w no 15 = op.minus (w 12) (splitAt op w no 11) := rfl
+  have val (op : Alu) : splitAt op w no 14 = op.minus (w 11) (splitAt op w no 19) := rfl
   rw [val, splitPC, size, remaining fits room]
   split <;> exact Link.Reaches.tail _ _ _ _
 
@@ -96,19 +96,19 @@ private theorem stride (small : n < 36) :
     by decide +kernel) ⟨n,small⟩
 
 theorem Reader.prepare (r : Reader text start byte compact)
-    (hit : Link.AtPC text domain s fuel (start+201) w a)
+    (hit : Link.AtPC text domain s fuel (start+222) w a)
     (live : Frame domain v pc w a) (stack : Stack domain v) (small : n < 36)
-    (depth : readLE a 4 (v 12+460) = n) (rd : w 8 = v 12) (mode : w 18 = v 11)
-    (middle : w 14 = mid) (other : w 13 = no) (room : mid+no < 2^32) :
+    (depth : readLE a 4 (v 12+460) = n) (rd : w 9 = v 12) (mode : w 8 = v 11)
+    (middle : w 13 = mid) (other : w 12 = no) (room : mid+no < 2^32) :
     let t := slotRegs rv w n
-    Frame domain v pc t a ∧ t 15 = v 12+12*n ∧ t 10 = v 12 ∧ t 13 = mid+no ∧
-      Link.AtPC text domain s (fuel+8) (if v 11 = 0 then start+479 else start+209) t a := by
+    Frame domain v pc t a ∧ t 14 = v 12+12*n ∧ t 10 = v 12 ∧ t 12 = mid+no ∧
+      Link.AtPC text domain s (fuel+8) (if v 11 = 0 then start+485 else start+230) t a := by
   have := stack.room
   have facts (op : Alu) :
       let t := slotRegs op w n
       Frame domain v pc t a ∧
-      t 15 = op.plus (w 8) (op.minus (op.left n 4) (op.left n 2)) ∧
-      t 10 = op.plus (w 8) 0 ∧ t 13 = op.plus (w 14) (w 13) := by
+      t 14 = op.plus (w 9) (op.minus (op.left n 4) (op.left n 2)) ∧
+      t 10 = op.plus (w 9) 0 ∧ t 12 = op.plus (w 13) (w 12) := by
     refine ⟨?_, rfl, rfl, rfl⟩
     unfold slotRegs
     iterate 7 refine Frame.write ?_ _ _ (by decide)

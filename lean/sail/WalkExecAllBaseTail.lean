@@ -1,7 +1,7 @@
 import WalkExecAllBase
 import ExecBaseCalls
 
-/-! The base HASH, PATH, CHAIN and short SLICE handlers restore their
+/-! The base PATH, CHAIN and short SLICE handlers restore their
   caller registers and tail-call the linked handler. SLICE changes the operation argument to the short form. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
@@ -75,7 +75,7 @@ theorem BaseForward.run (code : BaseForward (loadLinked text 0) site dest)
 
 theorem BaseEntry.tail (h : BaseEntry e base k pos b args rest s w t r m work calls)
     (code : BaseTails (loadLinked e.text 0) base hash slice) (image : Link.Image e.text)
-    (family : b.toNat/16 = 1 ∨ b.toNat/16 = 7 ∨ b.toNat/16 = 14 ∨ b.toNat/16 = 3) :
+    (family : b.toNat/16 = 7 ∨ b.toNat/16 = 14 ∨ b.toNat/16 = 3) :
     let short := b.toNat/16 = 3
     ∃ u fuel, Preserved t u ∧ u 10 = t 10 ∧ u 11 = t 11 ∧
       u 12 = (if short then 48 else b.toNat/16) ∧ u 13 = t 13 ∧
@@ -91,7 +91,7 @@ theorem BaseEntry.tail (h : BaseEntry e base k pos b args rest s w t r m work ca
     rw [if_pos short, if_pos short]
     exact ⟨u, _, save, machine, reader, kind, dst, done⟩
   have off : BaseOp.offset (b.toNat/16) = 21 := by
-    rcases family with h|h|h|h <;> first | rw [h]; rfl | contradiction
+    rcases family with h|h|h <;> first | rw [h]; rfl | contradiction
   rw [off] at hit
   obtain ⟨u, save, machine, reader, kind, dst, done⟩ := code.hashing.run image hit h.active.byteCaller
   rw [if_neg short, if_neg short]

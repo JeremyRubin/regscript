@@ -22,11 +22,11 @@ private theorem price {left : Nat} (size : w 11 = n) (limit : n ≤ 520) :
   exact Nat.shiftRight_eq_div_pow _ _
 
 theorem Code.balance (code : Code (loadLinked text 0) policy compact take)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+182) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+171) w m)
     (active : Active domain v w pc m) (size : w 11 = n) (limit : n ≤ 520)
     (data : VerifyMachine domain v m work) :
     Link.AtPC text domain s (fuel+4)
-      (if work.remaining.toNat < VM.units n then policy+854 else policy+186)
+      (if work.remaining.toNat < VM.units n then policy+896 else policy+175)
       (priced rv w work.remaining.toNat) m := by
   have := data.room
   have value : priced rv w work.remaining.toNat 12 = VM.units n := price size limit
@@ -38,11 +38,11 @@ theorem Code.balance (code : Code (loadLinked text 0) policy compact take)
   split <;> exact Link.Reaches.tail _ _ _ _
 
 theorem Code.pay (code : Code (loadLinked text 0) policy compact take)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+186) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+175) w m)
     (active : Active domain v w pc m) (data : VerifyMachine domain v m work)
     (balance : w 10 = work.remaining.toNat) (amount : w 12 = VM.units n)
     (limit : n ≤ 520) (enough : VM.units n ≤ work.remaining.toNat) :
-    Link.AtPC text domain s (fuel+5) (policy+191)
+    Link.AtPC text domain s (fuel+5) (policy+180)
       (paid rv w work.spent.toNat) (receipt v m (bodyCost work (VM.units n))) := by
   have := data.room
   apply hit.then_segment image (by decide)
@@ -76,14 +76,14 @@ private theorem paidActive (h : Active domain v w pc m) (data : VerifyMachine do
 
 theorem Code.charge (code : Code (loadLinked text 0) policy compact take)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+182) w m)
+    (hit : Link.AtPC text domain s fuel (policy+171) w m)
     (active : Active domain v w pc m) (size : w 11 = n) (limit : n ≤ 520)
     (data : VerifyMachine domain v m work) :
     if work.remaining.toNat < VM.units n then Answer text domain s v pc m false
     else
       let a := receipt v m (bodyCost work (VM.units n))
       ∃ t, Active domain v t pc a ∧ t 11 = n ∧
-        Link.AtPC text domain s (fuel+9) (policy+191) t a := by
+        Link.AtPC text domain s (fuel+9) (policy+180) t a := by
   have balance := code.balance image hit active size limit data
   let t := priced rv w work.remaining.toNat
   have frame := pricedActive active rv work.remaining.toNat

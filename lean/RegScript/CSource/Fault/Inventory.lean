@@ -161,7 +161,7 @@ local macro "check_inventory " xs:ident count:num &" as " name:ident : command =
 
 check_inventory Clang.Release.programReader 6 as programReader
 check_inventory Clang.Release.walk 20 as walk
-check_inventory Clang.Release.batch 8 as batch
+check_inventory Clang.Release.batch 10 as batch
 check_inventory Clang.Release.workspace 5 as workspace
 check_inventory Clang.Release.stack 1 as stack
 check_inventory Clang.Release.value 14 as value
@@ -171,7 +171,7 @@ check_inventory Clang.Helpers.reader 4 as reader
 check_inventory Clang.Helpers.memory 12 as memory
 check_inventory Clang.Helpers.banks 11 as banks
 check_inventory Clang.Helpers.pricing 5 as pricing
-check_inventory Clang.Reduction.imports 3 as reduction
+check_inventory Clang.Reduction.imports 9 as reduction
 check_inventory Zstd.Recovery.imports 31 as decoder
 check_inventory Zstd.Recovery.portable 1 as portable
 

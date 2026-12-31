@@ -27,7 +27,7 @@ from operations import (
     word_op,
 )
 from source import Body, Library, ProofArray, Value, literal, number, uint
-from slh import fors_depth, fors_public_key, hypertree, is_hypertree
+from slh import fors_depth, fors_public_key, hypertree, is_hypertree, layer_zero_fors
 from transaction import sighash, timelock
 from winternitz import ChainBatch
 from ring import complementary_pairs, is_ring_walk, ring_address, ring_walk
@@ -76,6 +76,13 @@ class ByteSlice:
 
 
 @dataclass(frozen=True)
+class LittleEndian:
+    # Keep the numeric value in the target language until a byte operation
+    # observes the register. A following BYTEREV can use the value directly.
+    number: Value
+
+
+@dataclass(frozen=True)
 class PackedCells:
     value: Value
     count: int
@@ -92,7 +99,16 @@ class Verifier:
         self.messages = {}
         self.read_labels = read_labels or {}
 
+    def number(self, t):
+        value = self.reg.get(t)
+        if isinstance(value, LittleEndian):
+            return value.number
+        raw = self.get(t)
+        return reverse(self.b, raw) if raw.width > 1 else raw
+
     def resolve(self, v):
+        if isinstance(v, LittleEndian):
+            return reverse(self.b, v.number)
         if isinstance(v, ByteSlice):
             return slice_bits(self.b, v.value, 8 * v.offset, 8 * v.size, v.size)
         if isinstance(v, TransactionDigest):
@@ -158,35 +174,40 @@ class Verifier:
         return self.b.witness(n, name)
 
     def chain_batch(self, count, code):
-        if [op for op, *_ in code] != ["SLICE", "READ", "CHAIN"]:
+        if not code or code[-1][0] != "CHAIN":
             return False
-        (_, take, _, _), (_, read, _, _), (_, run, _, _) = code
-        digit, mode, source, *window = take
-        node, node_size = read
-        dst, opening, start, end, widths, *prefix = run
-        if (mode != "bytes[i]" or window != ["0", "1", "1"] or [dst, opening, start] != ["push(m0)", node, digit]
-                or len({source, node, digit}) != 3 or prefix[-1:] != ["i"]
-                or {node, digit, "i"}.intersection(prefix[:-1])):
+        dst, opening, start, end, widths, *prefix = code[-1][1]
+        if dst != "push(m0)" or prefix[-1:] != ["i"] or "i" in prefix[:-1]:
             return False
         counter, size = map(int, widths.split(":"))
-        if int(node_size) != size:
+        if len(code) == 1 and opening == "witness" and start.endswith("[i]"):
+            source = start[:-3]
+        elif [op for op, *_ in code] == ["SLICE", "READ", "CHAIN"]:
+            digit, mode, source, *window = code[0][1]
+            node, node_size = code[1][1]
+            if (mode != "bytes[i]" or window != ["0", "1", "1"] or [opening, start] != [node, digit]
+                    or len({source, node, digit}) != 3 or {node, digit}.intersection(prefix[:-1])
+                    or int(node_size) != size):
+                return False
+        else:
             return False
         digits = self.get(source)
         prefix = sha_prefix(self.b, self.vector(prefix[:-1]))
         openings = self.read(count * size, "chain_openings")
-        self.reg[digit] = ByteSlice(digits, count - 1, 1)
-        self.reg[node] = ByteSlice(openings, (count - 1) * size, size)
+        if len(code) == 3:
+            self.reg[digit] = ByteSlice(digits, count - 1, 1)
+            self.reg[node] = ByteSlice(openings, (count - 1) * size, size)
         digits = slice_bits(self.b, digits, 0, 8 * count, count)
         self.stack.append(ChainBatch(prefix, digits, openings, count, int(end), counter, size))
         return True
 
     def base_five_pairs(self, count, code):
-        if [op for op, *_ in code] != ["SLICE", "ADD", "BREAD", "PUSH"]:
+        if [op for op, *_ in code] != ["SLICE", "BYTEREV", "ADD", "BREAD", "PUSH"]:
             return False
-        (_, take, _, _), (_, add, _, _), (_, read, _, _), (_, push, _, _) = code
+        (_, take, _, _), (_, swap, _, _), (_, add, _, _), (_, read, _, _), (_, push, _, _) = code
         reg, mode, src, start, bits, width = take
         if (reg == src or mode != "bits[i]" or [bits, width] != ["5", "8"]
-                or add != [reg, reg, "i"] or read != [reg, "m0", reg] or push != ["m0", reg]
+                or swap != [reg, reg] or add != [reg, reg, "i"] or read != [reg, "m0", reg] or push != ["m0", reg]
                 or self.stack != [literal(bytes((q, r))) for q in range(5) for r in range(5)]):
             return False
         # The bank age skips earlier results, then counts down from (4, 4).
@@ -254,11 +275,12 @@ class Verifier:
                     self.reg["r7"] = self.graph_walk(count, yes)
                     continue
                 if count == 44 and is_ring_walk(yes, code[instruction + 1:]):
-                    assert g("r1") == uint(16381, 8)
+                    assert self.number("r1") == uint(16381, 8)
                     proof = self.read(16 * count, "ring_openings")
                     self.reg["r5"], self.reg["r11"] = ring_walk(
-                        b, g("r0"), g("r3"), g("r13"), g("r2"), g("r5"), g("r11"), proof,
+                        b, g("r0"), g("r3"), g("r13"), g("r2"), self.number("r5"), g("r11"), proof,
                     )
+                    self.reg["r5"] = LittleEndian(self.reg["r5"])
                     continue
                 depth = fors_depth(count, yes, code[instruction + 1:])
                 if depth:
@@ -268,15 +290,17 @@ class Verifier:
                     self.reg["r13"] = fors_public_key(b, g("r11"), g("r8"), proof, ctx, depth)
                     continue
                 if is_hypertree(yes, code[instruction + 1:]):
-                    seed = g("r2")
-                    if yes[1][0] == "IF":
-                        # SHRINCS shares the first layer's address with FORS.
+                    opening = layer_zero_fors(yes)
+                    if opening:
+                        trees, depth = opening
                         seed = join(b, [g("r4"), g("z48")])
                         address = [seed, uint(0, 1), g("r9")]
                         prefix = join(b, [*address, uint(3, 1), g("r10")])
                         ctx = sha_prefix(b, [*address, uint(4, 1), g("r10"), g("z8")])
-                        proof = self.read(ProofArray(10, (1, 13), 16), "fors")
-                        self.reg["r13"] = fors_public_key(b, prefix, g("r8"), proof, ctx, 13)
+                        proof = self.read(ProofArray(trees, (1, depth), 16), "fors")
+                        self.reg["r13"] = fors_public_key(b, prefix, g("r8"), proof, ctx, depth)
+                    else:
+                        seed = g("r2")
                     proof = self.read(ProofArray(count, (35, 9), 16), "hypertree")
                     self.reg["r13"], self.reg["r10"] = hypertree(
                         b, seed, g("r9"), g("r10"), g("r13"), proof, code[instruction + 1][0] == "HASH",
@@ -301,7 +325,7 @@ class Verifier:
                 stem = self.read_labels.get(dst, "bytes")
                 if instruction + 1 < len(code):
                     next_op, params = code[instruction + 1][:2]
-                    if next_op == "BIP340SCHNORR" and params[2] == dst:
+                    if next_op == "BIP340SCHNORRVERIFY" and params[2] == dst:
                         stem = "signature"
                     elif next_op == "HASH" and params[2:] == [dst]:
                         stem = "preimage"
@@ -310,6 +334,8 @@ class Verifier:
                 v = self.read(OPTIONAL, "cosignature")
             elif op in ("CONST", "MOVE"):
                 v = g(a[0])
+            elif op == "SPECSTR" and a == ["SLH128sPurePrefix"]:
+                v = literal(b"\x00\x1eBitcoin/P2MR/SLH-DSA-SHA2-128s")
             elif op == "SIGHASH":
                 if a == ["DEFAULT"]:
                     v = TransactionDigest(0xffffffff)
@@ -322,7 +348,9 @@ class Verifier:
             elif op == "TIMELOCK":
                 timelock(b, dst, g(a[0]))
                 continue
-            elif op == "BIP340SCHNORR":
+            elif op == "BIP340SCHNORRVERIFY":
+                if dst != "1":
+                    raise ValueError("Signature translation requires a literal positive check")
                 public, sig = map(g, a[:2])
                 native = self.reg.get(a[2]) == TransactionDigest(0xFFFFFFFF)
                 if self.curve == ["secp256k1"]:
@@ -349,14 +377,18 @@ class Verifier:
                     from curve_source import verify_curve
 
                     verify_curve(b, self.curve, public, sig, g(a[2]))
-                v = uint(1, 1)
+                continue
             elif op == "VERIFY":
                 checked = g(dst)
                 if checked.data != b"\x01":
                     b.require(self.flag(checked))
                 continue
             elif op == "VERIFY_EQUAL":
-                left, right = g(dst), g(a[0])
+                # Compare a numeric result with the literal in the target's
+                # byte order, so the verifier only needs to reverse a constant.
+                numeric = isinstance(self.reg.get(dst), LittleEndian) and a[0].startswith("0x")
+                read = self.number if numeric else g
+                left, right = read(dst), read(a[0])
                 if left.data is None or left.data != right.data:
                     b.require(equal(b, left, right))
                 continue
@@ -391,6 +423,8 @@ class Verifier:
             elif op == "REDUCE" and dst == "L1":
                 dst, *a = a
                 v = sum_distances(b, g(a[0]), *map(int, a[1:]))
+                if v.width > 1:
+                    v = LittleEndian(v)
             elif op == "CHAIN":
                 state, start = map(g, a[:2])
                 counter, size = map(int, a[3].split(":"))
@@ -404,9 +438,11 @@ class Verifier:
                 tape = self.read(depth * size, "siblings")
                 v = merkle_path(b, prefix, index, node, tape, depth, width, size, mode == "leaf")
             elif op in ("ADD", "SUB", "LT"):
-                v = word_op(b, op.lower(), *map(g, a))
+                v = word_op(b, op.lower(), *map(self.number, a))
+                if op != "LT":
+                    v = LittleEndian(v)
             elif op in ("EQUAL", "NUMEQUAL"):
-                x, y = map(g, a)
+                x, y = map(self.number if op == "NUMEQUAL" else g, a)
                 if op == "NUMEQUAL":
                     x, y = fit(b, x, 8), fit(b, y, 8)
                 if x.data is not None and y.data is not None:
@@ -414,12 +450,12 @@ class Verifier:
                 else:
                     v = equal(b, x, y)
             elif op == "BYTEREV":
-                v = reverse(b, g(a[0]))
+                v = self.number(a[0])
             elif op == "UNPACK":
-                v = g(a[0])
-                v = fit(b, reverse(b, v) if a[1] == "ule" else v, 8)
+                assert a[1] in ("ule", "ube")
+                v = LittleEndian(fit(b, self.number(a[0]) if a[1] == "ule" else g(a[0]), 8))
             elif op == "PACK":
-                val = g(a[0])
+                val = self.number(a[0])
                 if a[1] == "ube":
                     # Specialize only the proven one-byte case in the two
                     # counters. Preserve PACK's variable width elsewhere.
@@ -434,20 +470,33 @@ class Verifier:
                     assert a[1] == "scriptnum"
                     v = ring_address(b, val)
             elif op == "SIZE":
-                v = uint(g(a[0]).width, 8)
+                v = LittleEndian(uint(g(a[0]).width, 8))
+            elif op == "COUNT" and a == ["m0"]:
+                count = sum(item.count if isinstance(item, (ChainBatch, PackedCells)) else 1
+                            for item in self.stack)
+                v = LittleEndian(uint(count, 8))
             elif op == "NOT":
                 v = negate(b, self.flag(g(a[0])))
+            elif op == "XOR":
+                x, y = map(g, a)
+                assert x.width == 1 and y.data == b"\x01"
+                v = b.emit("sibling", 1, [x], "OP_1 OP_XOR", f"jet::xor_8({x.name}, 1)")
             elif op == "OR":
                 x, y = map(g, a)
                 assert x.data is not None and y.data is not None and x.width == y.width == 1
                 v = uint(x.data[0] | y.data[0], 1)
+            elif op == "AND":
+                # SHRINCS masks a one-byte leaf index with LE64(1).
+                index = g(a[0])
+                assert index.width == 1 and self.number(a[1]) == uint(1, 8)
+                v = LittleEndian(slice_bits(b, index, 7, 1, 8))
             elif op == "BWRITE":
                 # A one-bit age replaces one of the two children.
                 age, src = a
                 prev, params = code[instruction - 1][:2]
+                assert prev == "AND" and params[0] == age
                 assert dst == "m0" and len(self.stack) == 2
-                assert prev == "SLICE" and params[:2] == [age, "bits"] and params[4:] == ["1", "8"]
-                flag, sibling = self.flag(g(age)), g(src)
+                flag, sibling = self.flag(self.number(age)), g(src)
                 older, newer = self.stack
                 self.stack = [Phi(flag, sibling, older), Phi(flag, newer, sibling)]
                 continue

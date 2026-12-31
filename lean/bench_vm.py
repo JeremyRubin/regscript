@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / "web" / "wasm"))
 
 from sample_common import signed_sample
 from fips205_spend import make_p2mr_transaction
-from register_encoding import hash_segments, verify_equal
+from register_encoding import TxField, hash_segments, loadpath, tapbranch, txget, verify_equal
 from register_fips205 import ITERATION, byte, emit, static_repeat
 from register_deque import BankOp, CURSOR_UNIT, Cursor, Routine, bank_op, batch, call_routine, deque_program
 from register_vm import Op, DEQUE_LEAF_VERSION, hash_widths
@@ -51,6 +51,16 @@ def hash_chain_path():
     return deque_program([], merkle), siblings
 
 
+def authenticated_path():
+    # A one-sibling control block. The expected root comes from the witness
+    # so that checking it does not put a circular commitment in the leaf.
+    body = (txget(0, TxField.INPUT_LEAFHASH, byte(0)) + loadpath(0, byte(0))
+            + tapbranch(1, 0, 0, byte(1)) + emit(Op.READ, 2, 32) + verify_equal(1, 2))
+    program = deque_program([(32, 128)], body)
+    tx = make_p2mr_transaction(program, leaf_version=DEQUE_LEAF_VERSION)
+    return signed_sample({}, program, tx.output_program, tx, 27)
+
+
 def workloads():
     read_index = emit(Op.READ, 0, 1) + emit(Op.VERIFY_EQUAL, 0, ITERATION)
     nested = static_repeat(16, static_repeat(8, read_index))
@@ -65,26 +75,30 @@ def workloads():
         tx = make_p2mr_transaction(program, leaf_version=DEQUE_LEAF_VERSION)
         yield name, signed_sample({}, program, stream, tx, work)
     yield "signed-key-hash", next(s for name, s in policy_samples() if name == "signed-key-hash")
-    yield "slh-dsa-128s", next(s for name, s in wct_samples() if name == "fips")
+    signed = dict(wct_samples())
+    yield "shrincs-stateful", signed["shrincs-stateful"]
+    yield "shrincs-stateless", signed["shrincs-stateless"]
+    yield "slh-dsa-128s", signed["fips"]
 
 
-def encode(case, reject=False):
+def encode(case, reject=False, *, marker=False):
     ctx = case["context"]
     expected = case["expected"]
+    outcome = "reject" if reject else "success" if marker else "normal"
     fields = (case["programHex"], case["streamHex"], ctx["controlHex"], ctx["annexHex"],
               expected["sighashHex"], ctx["version"], ctx["lockTime"], ctx["sequence"],
-              "reject" if reject else "normal", 0 if reject else expected["remaining"])
+              outcome, 0 if reject else expected["remaining"])
     return ("\n".join(map(str, fields)) + "\n").encode("ascii")
 
 
-def encode_transaction(case, *, reject=False, script=None, ticks=None):
+def encode_transaction(case, *, reject=False, marker=False, script=None, ticks=None):
     ctx, expected = case["context"], case["expected"]
     fields = [ctx["outpointHex"], int(ctx["inputAmount"]).to_bytes(8, "little").hex(),
               ctx["spentScriptHex"] if script is None else script, ctx["outputHex"],
               expected["spent"] + expected["remaining"] if ticks is None else ticks]
     for field in ("spent", "dispatches", "hashCalls", "hashBlocks"):
         fields.append(0 if reject else expected[field])
-    return encode(case, reject=reject) + ("\n".join(map(str, fields)) + "\n").encode("ascii")
+    return encode(case, reject=reject, marker=marker) + ("\n".join(map(str, fields)) + "\n").encode("ascii")
 
 
 def measure(binary, fixture, iterations):
@@ -144,8 +158,11 @@ def main():
     stream = bytearray.fromhex(slh["streamHex"])
     stream[-1] ^= 1
     rejected = encode({**slh, "streamHex": stream.hex()}, reject=True)
+    # Standalone drivers only have a fixed sighash and no TXGET callback.
+    unbound = encode(authenticated_path(), reject=True)
     for binary in binaries:
         measure(binary, rejected, 1)
+        measure(binary, unbound, 1)
 
     print(f"Median microseconds per verification across {args.samples} batches "
           f"(target {args.target_ms} ms). Both drivers rejected the mutated SLH signature.")

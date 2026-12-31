@@ -8,6 +8,7 @@ EMPTY u8 m2[4] CURSORS(c0);
 EMPTY u8 m3[2] CURSORS(c1);
 FILL(0) u16 m4[3];         # Three live entries, each initialized to 0000
 FILL(0) u8 m5[2113];       # Exercise the short and long forms of an age
+EMPTY u256 m6[128];        # Room for a full authenticated path
 
 ROUTINE f0() RETURNS () { MOVE r12 r0; }  # Remember one byte
 ROUTINE f1(r0, r1) RETURNS () {
@@ -47,7 +48,7 @@ MAIN {
   ADD r3 r1 r2; SUB r3 r3 b1; MUL r4 r5 r3 r1;
   MULADD r6 r7 r1 r2 b1 b1;
   ACC r6 r7 r1 r2;
-  VERIFY_EQUAL r6 0x000000000000000e;
+  VERIFY_EQUAL r6 u64le(14);
   PACK r6 r4 ule; UNPACK r6 r6 ule;
   PACK r6 r6 scriptnum; UNPACK r6 r6 scriptnum;
   PACK r6 r6 ube; UNPACK r6 r6 ube;
@@ -68,7 +69,7 @@ MAIN {
   REDUCE DOT r8 r3 r3 1;     # Same 104 by multiplication
   REDUCE HAMMING r9 r3 z2 1; # Three set bits
   JOIN r10 r4 r5 r6 r7 r8 r9; VERIFY_EQUAL r10 0x0c02680a6803;
-  SLICE BYTES r4 r3 0 1 PAD 8; SIZE r5 r4; VERIFY_EQUAL r5 0x0000000000000008;
+  SLICE BYTES r4 r3 0 1 PAD 8; SIZE r5 r4; VERIFY_EQUAL r5 u64le(8);
   XOR r4 r0 b1; AND r4 r4 r0; OR r4 r4 b1; INVERT r4 r4;
   BYTEREV r4 r3; JOIN r4 r3 r4;
 
@@ -110,7 +111,7 @@ MAIN {
     # Pass 2a in r0, keeping the caller's 03 in r0 on return.
     PUSH m2 r0; CONST r0 0x03;
     CALL f4 ARGS c0 RESTORE;
-    VERIFY_EQUAL r12 0x2a; VERIFY_EQUAL r2 0x0000000000000001;
+    VERIFY_EQUAL r12 0x2a; VERIFY_EQUAL r2 u64le(1);
     PUSH m2 r0;                         # m2 newest first is 03, 2a
     CONST r0 0xa0; PUSH m3 r0;
     CONST r0 0xb1; PUSH m3 r0;          # m3 newest first is b1, a0
@@ -162,6 +163,28 @@ MAIN {
     SLICE BYTES r4 r10 0 2; VERIFY_EQUAL r4 0x001e;
     CALL f3 EXEC RESTORE;  # Inspect r14 to see the full TapLeaf hash.
 
+    # Compare the reconstructed leaf with the authenticated transaction.
+    # This output has no siblings, so PATH copies the leaf hash unchanged.
+    TXGET r0 INPUT_LEAFHASH b0; VERIFY_EQUAL r0 r14;
+    LOADPATH m6 b0; COUNT r1 m6;
+    PATH TAPBRANCH r2 r0 m6 r1;
+    CONST r3 0x5220; JOIN r3 r3 r2;
+    TXGET r4 INPUT_SCRIPT b0; VERIFY_EQUAL r3 r4;
+
+    # Two ordinary hashes in m6 are scratch data. Keep the first, then clear.
+    PUSH m6 r0; PUSH m6 r2;
+    TRIM m6 b0 b1; TRIM m6 ALL;
+
+    # Midstates have processed two copies of the named tag digest.
+    SPECSTR r0 TapLeafMidstate; SPECSTR r1 TapBranchMidstate;
+    SPECSTR r2 TapSighashMidstate; SPECSTR r3 TapTweakMidstate;
+    SPECSTR r4 BIP0340/challengeMidstate;
+    SPECSTR r5 RegisterScript/BIP340SCHNORR/expandMidstate;
+    SPECSTR r6 SHA256IV;
+    SHA256STREAM UPDATE r6 r6 r0 r1;
+    SHA256STREAM FINALIZE r7 16 r6 r2 r3 r4 r5;
+    HASH r8 16 r0 r1 r2 r3 r4 r5; VERIFY_EQUAL r7 r8;
+
     # RAW! embeds the three bytes of MOVE r0 r0.
     RAW! 0xb01500;
     LOADCURVE P-521;
@@ -187,6 +210,6 @@ MAIN {
     LOADCURVE secp256k1;
     CONST r0 0x79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798;
     SIGHASH r2 DEFAULT;
-    READ r1 64; BIP340SCHNORR r3 r0 r1 r2; VERIFY r3;
+    READ r1 64; BIP340SCHNORRVERIFY 1 r0 r1 r2;
   }
 }

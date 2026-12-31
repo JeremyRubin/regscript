@@ -1,7 +1,7 @@
 """Replay authenticated bank, hash, word, positioned SIGHASH and curve spends in each VM.
 
 Build regscript_bench with Lake and make bench in interpreter first. Pass
---nano-raw to include the closed scalar program on original spend inputs.
+--nano-raw to expand the active scalar witness circuit.
 """
 
 import argparse
@@ -12,7 +12,7 @@ from bench_vm import LEAN, ROOT, call_batch_bank, encode_transaction, hash_chain
 from fips205_spend import make_p2mr_transaction
 from inline_repeat import compact_size
 from register_deque import deque_program
-from register_encoding import branch, verify, verify_equal
+from register_encoding import branch, schnorr_verify, verify_equal
 from register_fips205 import emit
 from register_policy import PolicyOp, WordFormat, word
 from register_vm import DEQUE_LEAF_VERSION, Op, policy_arg, policy_op
@@ -42,11 +42,14 @@ def cases():
 
     # On this one-byte explicit domain, the witness (r=0,s=1) verifies
     # and (r=0,s=2) fails for x=0 and a 32-byte zero message.
-    schnorr = (bytes([0x55, 1, 15, 0, 1, 0, 1, 7])
-               + emit(Op.READ, 0, 1) + emit(Op.READ, 1, 2) + emit(Op.READ, 2, 32)
-               + policy_op(PolicyOp.BIP340SCHNORR, 3, 0, 1, 2)
-               + verify(3))
-    yield "explicit-curve", deque_program([], schnorr), bytes((0, 0, 1)) + bytes(32), bytes((0, 0, 2)) + bytes(32)
+    operands = (bytes([0x55, 1, 15, 0, 1, 0, 1, 7])
+                + emit(Op.READ, 0, 1) + emit(Op.READ, 1, 2) + emit(Op.READ, 2, 32))
+    valid, invalid = (bytes((0, 0, s)) + bytes(32) for s in (1, 2))
+    yield "explicit-curve", deque_program([], operands + schnorr_verify(0, 1, 2)), valid, invalid
+    negative = operands + schnorr_verify(0, 1, 2, expected=False)
+    yield "explicit-curve-negative", deque_program([], negative), invalid, valid
+    claimed = operands + emit(Op.READ, 3, 8) + schnorr_verify(0, 1, 2, expected=3)
+    yield "explicit-curve-claim", deque_program([], claimed), valid + word(1), valid + word(2)
 
     program, siblings = hash_chain_path()
     yield "hash-chain-path", program, siblings, siblings[:-1] + bytes([siblings[-1] ^ 1])
@@ -60,7 +63,8 @@ def main():
     args = parser.parse_args()
     lean = LEAN / ".lake/build/bin/regscript_bench"
     regular = ROOT / "interpreter" / os.environ.get("BUILD", "build") / "regscript_bench"
-    modes = {"Regular": [regular], "Base": [lean], "Integrated Nano": [lean, "--nano"]}
+    modes = {"Regular": [regular], "Base": [lean], "Integrated Nano": [lean, "--nano"],
+             "Packed Nano": [lean, "--nano-packed"]}
     if args.nano_raw:
         modes["Scalar Nano"] = [lean, "--nano-raw"]
 

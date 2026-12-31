@@ -139,7 +139,7 @@ def model_key():
     return f"{platform.system()}-{platform.machine()}-{digest.hexdigest()}"
 
 
-def check(work, jobs=1, model_cache=None):
+def check(work, jobs=1, model_cache=None, targets=()):
     # Elaborate local files in place so Clang imports can find the
     # translation unit relative to lean-toolchain.
     sail = LEAN / "sail"
@@ -165,7 +165,7 @@ def check(work, jobs=1, model_cache=None):
             data = source(name) if package in SOURCES else special[name]
             path.write_bytes(data)
         else:
-            root = LEAN if package == "RegScript" else sail
+            root = LEAN if package in ("RegScript", "CheckSailImage") else sail
             path = root / relative
             data = path.read_bytes()
         roots[name] = root
@@ -178,8 +178,12 @@ def check(work, jobs=1, model_cache=None):
                 graph[name].append(module)
                 collect(module)
 
-    for path in sorted(sail.rglob("*.lean")):
-        collect(".".join(path.relative_to(sail).with_suffix("").parts))
+    if targets:
+        for name in targets:
+            collect(name)
+    else:
+        for path in sorted(sail.rglob("*.lean")):
+            collect(".".join(path.relative_to(sail).with_suffix("").parts))
 
     if model_cache is not None:
         model_cache = model_cache / model_key()
@@ -224,6 +228,8 @@ def check(work, jobs=1, model_cache=None):
 
 if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
+    parser.add_argument("--target", nargs="+", metavar="MODULE",
+                        help="check these modules and their imports (default: every Sail proof)")
     parser.add_argument("--output", type=Path, help="keep the checked modules in a new directory")
     parser.add_argument("--jobs", type=int, default=1, help="maximum concurrent Lean processes")
     parser.add_argument("--model-cache", type=Path, help="trusted cache of upstream Lean modules")
@@ -237,7 +243,7 @@ if __name__ == "__main__":
     if args.output:
         work = args.output.resolve()
         work.mkdir(parents=True)
-        check(work, args.jobs, args.model_cache)
+        check(work, args.jobs, args.model_cache, args.target)
     else:
         with tempfile.TemporaryDirectory(dir=BUILD) as temp:
-            check(Path(temp), args.jobs, args.model_cache)
+            check(Path(temp), args.jobs, args.model_cache, args.target)

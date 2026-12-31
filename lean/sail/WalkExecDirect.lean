@@ -1,7 +1,7 @@
 import WalkExecInstruction
 
 /-! Route each of the three call headers from the funded dispatch
-  through the linked range test to batch_visit. Retain both caller
+  through the linked range test to rs_batch_visit. Retain both caller
   frames for the two epilogues on the way back. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 
@@ -31,21 +31,21 @@ structure WalkCaller (domain : Nat → Prop) (v w t caller : Registers)
   args : TableArgs domain v w
   call : ExecCall v w site owner
   outer : DequeFrame domain v w caller pc m
-  inner : Frame domain w (site+214) t m
+  inner : Frame domain w (site+216) t m
 
 structure DirectCall (v w : Registers) (start : Nat) (b : UInt8) : Prop extends Visitor v w where
   fits : ∀ i, w i < 2^64
-  sp : w 2+112 = v 2
-  link : w 1 = address (start+277)
+  sp : w 2+96 = v 2
+  link : w 1 = address (start+288)
   byte : w 12 = b.toNat
   more : w 14 = 0
 
 def IsCall (b : UInt8) := b = 0x5c ∨ b = 0x5d ∨ b = 0x5e
 
 private theorem shuffle (op : Alu) (t : Registers) (start : Nat) :
-    let r := put (args op (range op t)) 1 (address (start+277))
-    r 2 = t 2 ∧ r 10 = op.plus (t 13) 0 ∧ r 11 = op.plus (t 12) 0 ∧
-      r 12 = op.plus (t 14) 0 ∧ r 13 = op.plus (t 11) 0 ∧ r 14 = op.plus 0 0 :=
+    let r := put (args op (range op t)) 1 (address (start+288))
+    r 2 = t 2 ∧ r 10 = op.plus (t 19) 0 ∧ r 11 = op.plus (t 12) 0 ∧
+      r 12 = op.plus (t 14) 0 ∧ r 13 = op.plus (t 8) 0 ∧ r 14 = op.plus 0 0 :=
   ⟨rfl,rfl,rfl,rfl,rfl,rfl⟩
 
 theorem Instruction.direct
@@ -55,7 +55,7 @@ theorem Instruction.direct
     ∃ t fuel, WalkCaller domain v w t caller pc m site owner ∧
       DirectCall v (callee start t) start b ∧
       Link.AtPC text domain s fuel (l.start-36) (callee start t) m := by
-  have route : handler b = 165 := by rcases kind with rfl|rfl|rfl <;> decide
+  have route : handler b = 187 := by rcases kind with rfl|rfl|rfl <;> decide
   obtain ⟨fuel, t, stable, frame, hit⟩ := step.hit
   rw [route] at hit
   obtain ⟨mode, reader, _, _, machine, hdr⟩ := stable.fields step.abi
@@ -73,12 +73,12 @@ theorem Instruction.direct
   have byte : u 14 = b.toNat := hdr
   have enter := code.branch.call code.image jump byte kind
   refine ⟨u, _, ⟨step.args, step.call, step.frame, inner⟩, ?_, enter⟩
-  change u 13 = w 10 at machine
+  change u 19 = w 10 at machine
   change u 12 = w 12 at reader
-  change u 11 = w 11 at mode
+  change u 8 = w 11 at mode
   obtain ⟨sp, x, y, z, exec, more⟩ := shuffle rv u start
-  have top : callee start u 2+112 = v 2 :=
-    (congrArg (·+112) sp).trans (inner.top.trans step.args.sp)
+  have top : callee start u 2+96 = v 2 :=
+    (congrArg (·+96) sp).trans (inner.top.trans step.args.sp)
   obtain ⟨_, _, ready, _⟩ := enter
   refine ⟨⟨by omega, ?_, ?_, ?_⟩, inner.nested_fits step.args.fits (callee_kept u start) ready,
     top, rfl, ?_, more⟩

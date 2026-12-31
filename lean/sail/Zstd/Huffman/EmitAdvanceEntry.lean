@@ -12,12 +12,12 @@ set_option maxHeartbeats 400000
 variable {domain : Nat → Prop} {u v t w : Registers} {m a : RAM} {s : Cpu}
   {base kind pos available fuel pc : Nat}
 
-private theorem selectCoded (hit : Link.AtPC Verifier.text domain s fuel 8319 w m)
+private theorem selectCoded (hit : Link.AtPC Verifier.text domain s fuel ZstdPC.emit w m)
     (h : CodedResident domain w m base kind pos available) :
     ∃ v, Protected w v ∧ v 10 = base+pos ∧ v 9 = w 12 ∧ v 8 = w 13 ∧ v 18 = w 10 ∧
-      Link.AtPC Verifier.text domain s (fuel+31) (8319+238) v (advancedAt w m pos) := by
-  have code : EntryCode (loadLinked Verifier.text 0) 8319 := zstd_emit_entry
-  have transfer : TransferCode (loadLinked Verifier.text 0) 8319 := zstd_emit_transfer
+      Link.AtPC Verifier.text domain s (fuel+31) (ZstdPC.emit+238) v (advancedAt w m pos) := by
+  have code : EntryCode (loadLinked Verifier.text 0) ZstdPC.emit := zstd_emit_entry
+  have transfer : TransferCode (loadLinked Verifier.text 0) ZstdPC.emit := zstd_emit_transfer
   have := h.separate
   have := h.bounds
   have := h.positive
@@ -26,9 +26,9 @@ private theorem selectCoded (hit : Link.AtPC Verifier.text domain s fuel 8319 w 
   have first := h.toCallStack.save hit
   rw [if_neg (by omega)] at first
   let r := put (put w 2 (sp w)) 20 1
-  change Link.AtPC Verifier.text domain s (fuel+16) (8319+16) r (saved w m) at first
+  change Link.AtPC Verifier.text domain s (fuel+16) (ZstdPC.emit+16) r (saved w m) at first
   let t := init rv r 0
-  have second : Link.AtPC Verifier.text domain s (fuel+22) (8319+216) t (saved w m) := by
+  have second : Link.AtPC Verifier.text domain s (fuel+22) (ZstdPC.emit+216) t (saved w m) := by
     apply first.then_segment verifier_image (k := 6) (by decide)
     rw [code.tape,show r 11 = w 11 from rfl,
       show rv.plus (w 11) 16 = w 11+16 from Nat.mod_eq_of_lt (by omega)]
@@ -44,7 +44,7 @@ private theorem selectCoded (hit : Link.AtPC Verifier.text domain s fuel 8319 w 
   have frame : t 18 = w 10 := Nat.mod_eq_of_lt (h.fits 10)
   have signed : rv.signed 32 kind = kind := if_pos (by omega)
   let v := select rv t pos base kind
-  have chosen : Link.AtPC Verifier.text domain s (fuel+29) (8319+223) v (advancedAt w m pos) := by
+  have chosen : Link.AtPC Verifier.text domain s (fuel+29) (ZstdPC.emit+223) v (advancedAt w m pos) := by
     apply second.then_segment verifier_image (k := 7) (by decide)
     rw [code.resident,out,show rv.plus (w 11) 8 = w 11+8 from Nat.mod_eq_of_lt (by omega)]
     have position : readLE (saved w m) 4 (w 11+8) = pos :=
@@ -73,10 +73,10 @@ private theorem selectCoded (hit : Link.AtPC Verifier.text domain s fuel 8319 w 
       i ≠ 19 ∧ i ≠ 20 := by simp [slots] at free; simp [volatile] at quiet; omega
   simp only [v,select,t,init,r,put,ne,other,↓reduceIte]
 
-theorem codedEntry (hit : Link.AtPC Verifier.text domain s fuel 8319 w m)
+theorem codedEntry (hit : Link.AtPC Verifier.text domain s fuel ZstdPC.emit w m)
     (h : CodedResident domain w m base kind pos available) :
     ∃ t, Entered w t base pos available ∧
-      Link.AtPC Verifier.text domain s (fuel+37) (8319+249) t (advancedAt w m pos) := by
+      Link.AtPC Verifier.text domain s (fuel+37) (ZstdPC.emit+249) t (advancedAt w m pos) := by
   obtain ⟨r,regs,dst,lit,len,frame,path⟩ := selectCoded hit h
   have := h.separate
   have read : readLE (advancedAt w m pos) 4 (r 9+88) = available := by

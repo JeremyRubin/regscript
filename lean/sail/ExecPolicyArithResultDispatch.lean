@@ -13,7 +13,7 @@ variable {domain : Nat → Prop} {v w : Registers} {s : Cpu} {m a : RAM}
   {text bytes : List Nat} {pc policy fuel addr : Nat} {kind : UInt8} {x y : UInt64}
 
 theorem Dispatch.run (code : Dispatch (loadLinked text 0) policy)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+825) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+943) w m)
     (frame : Frame domain v w pc m) (op : w 18 = kind.toNat) (simple : Simple kind) :
     ∃ t, Frame domain v t pc m ∧ t 8 = w 8 ∧ t 9 = w 9 ∧ t 20 = w 20 ∧ t 10 = w 10 ∧
       Link.AtPC text domain s (fuel+4) (policy+arm kind) t m := by

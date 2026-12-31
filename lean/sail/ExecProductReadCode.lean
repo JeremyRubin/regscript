@@ -18,13 +18,13 @@ inductive Operand where
   deriving DecidableEq
 
 def Operand.start : Operand → Nat
-  | .left => 38 | .right => 76 | .add1 => 136 | .add2 => 174
+  | .left => 38 | .right => 92 | .add1 => 168 | .add2 => 222
 
 def Operand.reg : Operand → Nat
   | .left => 21 | .right => 10 | .add1 => 19 | .add2 => 10
 
 def Operand.done : Operand → Nat
-  | .left => 76 | .right => 114 | .add1 => 174 | .add2 => 222
+  | .left => 92 | .right => 146 | .add1 => 222 | .add2 => 276
 
 structure Context (domain : Nat → Prop) (v w : Registers) (pc : Nat) (m : RAM) : Prop
     extends Frame domain v w pc m where
@@ -48,14 +48,14 @@ structure ReadCode (code : List Insn) (product site byte source : Nat) : Prop wh
     runSegment code op 2 (site+2) (byteArgs op w)
   read : Replay.callTarget code (site+2) = some (address byte)
   valid : ∀ w, runSegment code rv 1 (site+4) w =
-    if w 10 = 0 then .tail (address (product+199)) w else .tail (address (site+5)) w
+    if w 10 = 0 then .tail (address (product+326)) w else .tail (address (site+5)) w
   args : ∀ op w, runSegment code op 5 (site+5) w =
     .read 1 (op.plus (w 2) 39) fun x =>
       runSegment code op 2 (site+8) (sourceArgs op w x)
   call : Replay.callTarget code (site+8) = some (address source)
   room : address (site+10) < 2^64
   status : ∀ w, runSegment code rv 1 (site+10) w =
-    if w 10 = 0 then .tail (address (product+199)) w else .tail (address (site+11)) w
+    if w 10 = 0 then .tail (address (product+326)) w else .tail (address (site+11)) w
 
 end
 

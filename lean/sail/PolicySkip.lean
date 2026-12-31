@@ -13,9 +13,9 @@ set_option maxHeartbeats 1200000
 
 structure Skip (text : List Nat) (start take : Nat) : Prop extends Exit text start where
   leaf : Link.Leaf text take rsTakeBytes
-  one : ∀ op w, runSegment (loadLinked text 0) op 2 (start+14) w =
+  one : ∀ op w, runSegment (loadLinked text 0) op 1 (start+16) w =
     .tail (address (start+17)) (put w 11 (op.plus 0 1))
-  two : ∀ op w, runSegment (loadLinked text 0) op 1 (start+16) w =
+  two : ∀ op w, runSegment (loadLinked text 0) op 2 (start+14) w =
     .tail (address (start+17)) (put w 11 (op.plus 0 2))
   three : ∀ op w, runSegment (loadLinked text 0) op 2 (start+37) w =
     .tail (address (start+17)) (put w 11 (op.plus 0 3))

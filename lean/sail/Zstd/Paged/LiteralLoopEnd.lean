@@ -19,16 +19,16 @@ variable {domain : Nat → Prop} {o : Output} {m a z : RAM} {s : Cpu}
 def Spills (w : Registers) (m a : RAM) :=
   ∀ i, Emit.sp w+8 ≤ i → i < w 2 → a i = Emit.saved w m i
 
-theorem countdown (hit : Resume domain s (8319+39) t a)
+theorem countdown (hit : Resume domain s (ZstdPC.emit+39) t a)
     (r : Regs w t left) (size : t 20 = n) (bounded : left < 2^31) (fits : n ≤ left) :
     ∃ k u, Regs w u (left-n) ∧ Link.AtPC text domain s k
-      (if left-n = 0 then 8319+376 else 8319+41) u a := by
+      (if left-n = 0 then ZstdPC.emit+376 else ZstdPC.emit+41) u a := by
   have sub : rv.subWord left n = left-n := by
     change subw left n = _
     unfold subw sx
     split <;> omega
   have done : ∃ k, Link.AtPC text domain s k
-      (if left-n = 0 then 8319+376 else 8319+41) (put t 8 (left-n)) a := by
+      (if left-n = 0 then ZstdPC.emit+376 else ZstdPC.emit+41) (put t 8 (left-n)) a := by
     apply hit.then_segment (k := 2) (by decide)
     rw [zstd_paged_literal_loop.count,r.count,size,sub]
     dsimp only
@@ -37,12 +37,12 @@ theorem countdown (hit : Resume domain s (8319+39) t a)
   exact ⟨k,put t 8 (left-n),r.update (fun _ _ ne _ _ => if_neg ne) rfl,path⟩
 
 theorem leave {ok : Bool}
-    (hit : Link.AtPC text domain s fuel (if ok then 8319+376 else 8319+347) t a)
+    (hit : Link.AtPC text domain s fuel (if ok then ZstdPC.emit+376 else ZstdPC.emit+347) t a)
     (stack : Emit.CallStack domain w) (link : w 1 = address pc)
     (r : Regs w t left) (spills : Spills w m a) :
     ∃ k v, Preserved w v ∧ v 10 = ok.toNat ∧ Link.AtPC text domain s k pc v a := by
-  have codePath : runSegment code rv 2 (if ok then 8319+376 else 8319+347) t =
-      .tail (address (8319+360)) (put t 20 ok.toNat) := by
+  have codePath : runSegment code rv 2 (if ok then ZstdPC.emit+376 else ZstdPC.emit+347) t =
+      .tail (address (ZstdPC.emit+360)) (put t 20 ok.toNat) := by
     cases ok
     · exact zstd_paged_literal_loop.fail rv t
     exact zstd_paged_literal_loop.done rv t

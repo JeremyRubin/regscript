@@ -119,9 +119,23 @@ static bool chain(Machine *m, Reader *r, unsigned dst)
     uint8_t end, widths, out[32];
     uint64_t start;
     size_t count;
-    if (!rs_operand(m, r, &state) || !rs_operand(m, r, &start_bytes) || !rs_byte(r, &end) ||
-            !rs_byte(r, &widths) || !read_integer(start_bytes, &start) || !rs_segments(m,
-            r, parts, &count)) return false;
+    uint8_t src, digit;
+    if (!rs_byte(r, &src) || !rs_byte(r, &digit) || !rs_byte(r, &end) || !rs_byte(r,
+            &widths)) return false;
+    if (src == 0xff) {
+        if (!rs_take(&m->stream, 1 + (widths & 31), &state)) return false;
+    } else {
+        if (!rs_source(m, src, &state) || state.len > 32) return false;
+    }
+    if (digit >= 0x31 && digit <= 0x3f) {
+        if (!m->in_loop || !rs_source(m, digit - 0x31, &start_bytes) || m->ordinal >= start_bytes.len) return false;
+        start = start_bytes.data[m->ordinal];
+        /* The state fits inline. Release a fetched digit string before borrowing the prefix. */
+        if (m->w->external) m->w->external->release_reads(m->w);
+    } else {
+        if (!rs_source(m, digit, &start_bytes) || !read_integer(start_bytes, &start)) return false;
+    }
+    if (!rs_segments(m, r, parts, &count)) return false;
     unsigned width = 1 + (widths >> 5), size = 1 + (widths & 31);
     size_t prefix = total_length(parts, count);
     if (count > 62 || prefix + width + size > 1024 || state.len != size || start > end) return false;

@@ -2,13 +2,16 @@
 
 from register_deque import BankOp, bank_op, bank_source, deque_program
 from register_encoding import (
-    Reduction, branch, constant, digits as digits_of, hash_segments, reduce_bytes, slice_value, verify_equal, zeros,
+    CHAIN_WITNESS, Reduction, branch, chain_byte, constant, digits as digits_of, hash_segments,
+    reduce_bytes, slice_value, verify_equal, zeros,
 )
 from register_fips205 import ITERATION, NEXT_ITEM, Reg, byte, emit, static_repeat
 from register_policy import PolicyOp
 from register_vm import STACK_DEST, Op, hash_widths, policy_op, stack_items
-from shrincs_gsr import CONTEXT, FXMSS_TREE, WOTS_CHAIN, WOTS_GRIND, WOTS_PK
+from shrincs_gsr import FXMSS_TREE, WOTS_CHAIN, WOTS_GRIND, WOTS_PK
 
+# Wayscript uses eight ASCII bytes, ending in the digit zero.
+CONTEXT = b"bitcoin0"
 CONTEXT_PREFIX = bytes([0, len(CONTEXT)]) + CONTEXT
 
 
@@ -21,12 +24,10 @@ def _constant_sum(digits, total):
     ))
 
 
-def _recover_tips(count, digits, digit, state, *chain_prefix):
+def _recover_tips(count, digits, *chain_prefix):
     # The ordinal completes the four-byte chain index. CHAIN supplies the step.
     return static_repeat(count,
-        slice_value(digit, digits, 0, 1, byte_units=True, indexed=True),
-        emit(Op.READ, state, 16),
-        emit(Op.CHAIN, STACK_DEST, state, digit, 15, hash_widths(4, 16),
+        emit(Op.CHAIN, STACK_DEST, CHAIN_WITNESS, chain_byte(digits), 15, hash_widths(4, 16),
              len(chain_prefix) + 1, *chain_prefix, ITERATION))
 
 
@@ -56,10 +57,13 @@ def stateful_program(public_key):
         emit(Op.READ, counter, 2),
         hash_segments(digits, 16, padded, prefix, stack_items(2), zeros(8), counter),
         _constant_sum(digits, digit),
-        constant(domain, bytes([WOTS_CHAIN])),
-        _recover_tips(32, digits, digit, state, padded, prefix, domain, zeros(7)),
+        # LE64(16) supplies the chain domain 0x10 and seven zero bytes.
+        policy_op(PolicyOp.SIZE, domain, zeros(WOTS_CHAIN)),
+        _recover_tips(32, digits, padded, prefix, domain),
         constant(domain, bytes([WOTS_PK])),
         hash_segments(STACK_DEST, 16, padded, prefix, domain, zeros(12), stack_items(32)),
+        # Only the WOTS public key remains. COUNT gives the LE64(1) mask.
+        bank_op(BankOp.COUNT, 0, digits),
         constant(domain, bytes([FXMSS_TREE])),
         constant(counter, b"\xf8"),
         # Keep two copies of the node. Age zero replaces the right child,
@@ -67,7 +71,7 @@ def stateful_program(public_key):
         static_repeat(8,
             policy_op(PolicyOp.MOVE, STACK_DEST, top),
             emit(Op.READ, state, 16),
-            slice_value(digit, index, 7, 1, 8),
+            policy_op(PolicyOp.AND, digit, index, digits),
             bank_op(BankOp.BWRITE, 0, state, 0xc0 + digit),
             slice_value(index, index, 0, 7),
             policy_op(PolicyOp.OR, height, counter, ITERATION),
@@ -113,9 +117,10 @@ def stateless_program(public_key):
         branch(ITERATION, b"", fors),
         digits_of(STACK_DEST, r.NODE, 0, 4, 32),
         reduce_bytes(Reduction.L1, r.METADATA, bank_source(0, 0), 15, 2, broadcast=True),
+        policy_op(PolicyOp.BYTEREV, r.METADATA, r.METADATA),
         digits_of(STACK_DEST, r.METADATA, 4, 4, 3),
         emit(Op.JOIN, r.INDICES, 1, stack_items(2)),
-        _recover_tips(35, r.INDICES, r.METADATA, r.R, r.ROOTS, byte(0), r.KEYPAIR, zeros(3)),
+        _recover_tips(35, r.INDICES, r.ROOTS, byte(0), r.KEYPAIR, zeros(3)),
         hash_segments(r.NODE, 16, r.ROOTS, byte(1), r.KEYPAIR, zeros(8), stack_items(35)),
         emit(Op.JOIN, r.PREFIX, 3, r.ROOTS, byte(2), zeros(4)),
         emit(Op.PATH, r.NODE, r.PREFIX, r.KEYPAIR, 9, widths, r.NODE),

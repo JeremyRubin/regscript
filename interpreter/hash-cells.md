@@ -28,7 +28,7 @@ RsWorkspace *workspace = rs_workspace_create_hash_cells(35, &store);
 ```
 
 Check the constructor result before use. Pass the workspace to the
-ordinary `rs_verify` entry point, reuse it across verifications on the
+ordinary `rs_verify_spend` entry point, reuse it across verifications on the
 worker, and release it with `rs_workspace_destroy`. The runner copies
 the callback table. Keep the store context alive until the workspace is
 destroyed. The reserve can range from zero to 1,000. Only named
@@ -45,13 +45,22 @@ determines which representation to read.
 
 A read copies the returned bytes into a trusted buffer. Check their
 length and recompute the digest before the instruction uses them. The
-`RsVerifier.digest` callback must supply trusted SHA-256 for this check.
+`RsHost.digest` callback must supply trusted SHA-256 for this check.
 The store can return arbitrary data. Its callbacks must respect the C
 buffer sizes and lifetimes.
 
 The scratch holds the two largest scalar operands (2 × 520 bytes).
-Valid `HASH` and `CHAIN` vectors total at most 1,024 bytes, and `JOIN`
-outputs at most 520. The other valid `CHAIN` operands fit inline.
+Each `CHAIN` preimage has at most 1,024 bytes and `JOIN` outputs at
+most 520. `CHAIN` can read a digit from a 520-byte register. It releases
+that span before reading the prefix. The chain state fits inline or
+comes from the witness.
+
+`SHA256STREAM`, including the `HASH` spelling, can read 64 full-width
+values. It charges for all blocks using the trusted register lengths,
+then authenticates one external register at a time. It saves the running
+context before releasing each borrowed span. The destination is written
+only after the entire vector has been consumed.
+
 The interpreter reuses the scratch at the next instruction. Reads can
 therefore hold multiple authenticated values at once, including when
 the result overwrites a source register.
@@ -80,12 +89,11 @@ needs a separate allocation. [Core workspace bookkeeping](README.md#memory-bound
 
 ## Errors and testing
 
-If `rs_verify` returns false, check `rs_workspace_error`. Allocation
-failure, backend failure (including missing data or failed cleanup),
-and a wrong nonzero length or SHA256 digest have distinct status from a
-script rejection. A host treating these as local errors should propagate
-them before classifying the spend. The other verifier callbacks continue
-to report their operational failures through the host context.
+`rs_verify_spend` reports `RS_HOST_ERROR` for allocation failure,
+backend failure (including missing data or failed cleanup) and a
+wrong nonzero length or SHA256 digest. Check `rs_workspace_error`
+for the specific storage error. A failed host service also leaves
+the spend unverified. Only `RS_INVALID` indicates script rejection.
 
 The differential runner includes a file-backed adapter. This command
 runs the signed fixtures and the rest of the suite with no reserved bank

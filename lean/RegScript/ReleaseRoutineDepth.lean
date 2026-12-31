@@ -1,4 +1,5 @@
 import RegScript.ReleaseRoutineScan
+import RegScript.ReleaseRepeatBounds
 
 namespace RegScript.ReleaseControl
 
@@ -50,11 +51,11 @@ private theorem fits_nil (base depth : Depth) : fits base depth [] := by simp [f
 
 /-- A callee's lexical peaks accept an inherited caller depth exactly when a
 fresh preflight at that depth can enter every frame of the definition. -/
-theorem shifted_scan (d : Directory) (start : Nat) (base : Depth) (fuel pos : Nat) (depth : Depth)
+theorem shifted_scan {readFrame : FrameReader} [FrameGrammar readFrame] (d : Directory) (start : Nat) (base : Depth) (fuel pos : Nat) (depth : Depth)
     (wire : Bytes) (rev code : List Instr)
-    (parsed : scanRange d (some start) fuel pos depth wire rev = .code code) (live : room base depth) :
+    (parsed : scanRange d (some start) fuel pos depth wire rev readFrame = .code code) (live : room base depth) :
     fits base depth code ↔ fits base depth rev.reverse ∧
-      scanBytes d (some start) fuel (Depth.shift base depth) wire = .complete := by
+      scanBytes d (some start) fuel (Depth.shift base depth) wire readFrame = .complete := by
   induction fuel generalizing pos depth wire rev code with
   | zero =>
     cases wire with
@@ -65,8 +66,8 @@ theorem shifted_scan (d : Directory) (start : Nat) (base : Depth) (fuel pos : Na
     | nil => cases parsed; simp [scanBytes]
     | cons h tail =>
       simp only [scanRange] at parsed
-      simp only [scanBytes, frame_definition_depth d start (Depth.shift base depth).loops depth.loops]
-      cases read : frame d (some start) depth.loops h tail with
+      simp only [scanBytes, FrameGrammar.inherited (read := readFrame) d start (Depth.shift base depth).loops depth.loops]
+      cases read : readFrame d (some start) depth.loops h tail with
       | none => rw [read] at parsed; cases parsed
       | some f =>
         rw [read] at parsed
@@ -82,7 +83,7 @@ theorem shifted_scan (d : Directory) (start : Nat) (base : Depth) (fuel pos : Na
             split at parsed
             · cases parsed
             · let inner := {depth with loops := depth.loops+1}
-              cases sub : scanRange d (some start) fuel (pos+3) inner body [] with
+              cases sub : scanRange d (some start) fuel (pos+3) inner body [] readFrame with
               | invalid | success => rw [show {depth with loops := depth.loops+1} = inner from rfl, sub] at parsed; cases parsed
               | code subcode =>
                 rw [show {depth with loops := depth.loops+1} = inner from rfl, sub] at parsed
@@ -104,17 +105,17 @@ theorem shifted_scan (d : Directory) (start : Nat) (base : Depth) (fuel pos : Na
                   rw [if_neg entered, shiftInner]
                   change ((fits base depth rev.reverse ∧ room base inner ∧ fits base inner subcode) ∧ _) ↔ _
                   simp only [space, true_and, subEq]
-                  cases scanBytes d (some start) fuel (Depth.shift base inner) body <;> simp
+                  cases scanBytes d (some start) fuel (Depth.shift base inner) body readFrame <;> simp
           | branch cond n yes no rest =>
             dsimp only at parsed
             split at parsed
             · cases parsed
             · let inner := {depth with branches := depth.branches+1}
-              cases left : scanRange d (some start) fuel (pos+n) inner yes [] with
+              cases left : scanRange d (some start) fuel (pos+n) inner yes [] readFrame with
               | invalid | success => rw [show {depth with branches := depth.branches+1} = inner from rfl, left] at parsed; cases parsed
               | code leftCode =>
                 rw [show {depth with branches := depth.branches+1} = inner from rfl, left] at parsed
-                cases right : scanRange d (some start) fuel (pos+n+yes.length) inner no [] with
+                cases right : scanRange d (some start) fuel (pos+n+yes.length) inner no [] readFrame with
                 | invalid | success => rw [right] at parsed; cases parsed
                 | code rightCode =>
                   rw [right] at parsed
@@ -138,15 +139,15 @@ theorem shifted_scan (d : Directory) (start : Nat) (base : Depth) (fuel pos : Na
                     change ((fits base depth rev.reverse ∧ room base inner ∧ fits base inner leftCode ∧
                       fits base inner rightCode) ∧ _) ↔ _
                     simp only [space, true_and, yesOK, noOK]
-                    cases scanBytes d (some start) fuel (Depth.shift base inner) yes <;>
-                      cases scanBytes d (some start) fuel (Depth.shift base inner) no <;> simp
+                    cases scanBytes d (some start) fuel (Depth.shift base inner) yes readFrame <;>
+                      cases scanBytes d (some start) fuel (Depth.shift base inner) no readFrame <;> simp
 
-theorem inherited_scan (d : Directory) (start : Nat) (body : Bytes) (code : List Instr)
-    (checked : scan d (some start) body = .code code) (base : Depth)
+theorem inherited_scan {readFrame : FrameReader} [FrameGrammar readFrame] (d : Directory) (start : Nat) (body : Bytes) (code : List Instr)
+    (checked : scan d (some start) body readFrame = .code code) (base : Depth)
     (hl : base.loops ≤ RoutineDepth.repeatLimit) (hb : base.branches ≤ RoutineDepth.conditionalLimit) :
     let peak := RoutineDepth.bounds (traceList ⟨0,0⟩ code)
     peak.loops+base.loops ≤ RoutineDepth.repeatLimit ∧ peak.branches+base.branches ≤ RoutineDepth.conditionalLimit ↔
-      scanBytes d (some start) body.length base body = .complete := by
+      scanBytes d (some start) body.length base body readFrame = .complete := by
   have root := shifted_scan d start base body.length 0 ⟨0,0⟩ body [] code checked (by simpa [room] using And.intro hl hb)
   have zero : Depth.shift base ⟨0,0⟩ = base := by cases base; simp [Depth.shift]
   simp only [List.reverse_nil, fits_nil, true_and, zero] at root

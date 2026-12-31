@@ -40,7 +40,7 @@ theorem scratchOutside (ctx : Compressed domain u m work) (scratch : Scratch u m
 
 theorem reject (ctx : Compressed domain u m work) (link : u 1 = address pc)
     (fixed : Fixed u t) (scratch : Scratch u m a)
-    (hit : Link.AtPC text domain s fuel (6833+502) t a) : Rejected domain u m work pc s := by
+    (hit : Link.AtPC text domain s fuel (ZstdPC.block+502) t a) : Rejected domain u m work pc s := by
   obtain ⟨v,same,value,path⟩ := zstd_block_return.rejectAt verifier_image ctx.input.toStack
     link hit fixed scratch
   exact ⟨_,v,a,same,value,scratchOutside ctx scratch,path⟩

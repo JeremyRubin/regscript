@@ -92,7 +92,7 @@ theorem Invoke.step (code : Invoke (loadLinked text 0) site start)
     (hit : Link.AtPC text domain s fuel site w a) (saved : Restores r w)
     (same : ScanChanges v a m) (state : ScanState v a st) (ok : Valid wire.length st) :
     ∃ cpu, Link.Runs text (fuel+7) s cpu ∧ Args v (invoked site w) ∧
-      Reply text domain cpu (invoked site w) (site+7) a wire ((grammar dir current).step wire st) := by
+      Reply text domain cpu (invoked site w) (site+7) a wire ((grammar Extensions.reader dir current).step wire st) := by
   obtain ⟨cpu, run, entry, ram⟩ := code.enter scanner.headers.image hit
   have args := caller.args (site := site) saved mem.state
   exact ⟨cpu, run, args, scanner.ready mem data args same state ok entry ram
@@ -127,13 +127,13 @@ theorem Invoke.returned (code : Invoke (loadLinked text 0) site start)
     (hit : Link.AtPC text domain s fuel site w a) (saved : Restores r w)
     (same : ScanChanges v a m) (state : ScanState v a st) (ok : Valid wire.length st) :
     ∃ cost t z, Link.AtPC text domain s cost (site+7) t z ∧ Restores r t ∧
-      ScanChanges v z m ∧ post v z wire.length (t 10) ((grammar dir current).step wire st) := by
+      ScanChanges v z m ∧ post v z wire.length (t 10) ((grammar Extensions.reader dir current).step wire st) := by
   obtain ⟨cpu, trace, args, out⟩ := code.step scanner caller mem data hit saved same state ok
   obtain ⟨z, cost, t, abi, ⟨last, steps, entry, ram⟩, changes, effect⟩ := unpack out
   refine ⟨_, t, z, ⟨last, trace.append steps, entry, ram⟩,
     fun i ne quiet => (abi i quiet).trans (kept saved i ne quiet),
     (args.changes changes).trans same, ?_⟩
-  cases move : (grammar dir current).step wire st with
+  cases move : (grammar Extensions.reader dir current).step wire st with
   | inl tag => rw [move] at effect; exact effect
   | inr next =>
     rw [move] at effect

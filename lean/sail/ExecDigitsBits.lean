@@ -20,17 +20,17 @@ variable {domain : Nat → Prop} {s : Cpu} {v w : Registers} {m : RAM}
 
 private theorem loop (code : DigitsBits (loadLinked text 0) start) (image : Link.Image text)
     {n : Nat} (remaining : i+n = count)
-    (hit : Link.AtPC text domain s fuel (if i = count then start+489 else start+320) w m)
+    (hit : Link.AtPC text domain s fuel (if i = count then start+683 else start+351) w m)
     (cur : Cursor domain v w pc m ptr (off + i*width) width count i)
     (borrow : SourceOp.Borrow domain m ptr data)
     (apart : ptr+data.length ≤ base v ∨ v 2 ≤ ptr)
     (small : data.length ≤ 520) (fits : off+width*count ≤ 8*data.length)
     (positive : 1 ≤ width) (bound : width ≤ 8) (limit : count ≤ 64) :
     ∃ k t a, ByteCaller domain v t pc a ∧ t 13 = count ∧
-      (∀ j, j < base v+536 + i ∨ base v+536+count ≤ j → a j = m j) ∧
-      (∀ j, i ≤ j → j < count → readLE a 1 (base v+536 + j) =
+      (∀ j, j < base v+528 + i ∨ base v+528+count ≤ j → a j = m j) ∧
+      (∀ j, i ≤ j → j < count → readLE a 1 (base v+528 + j) =
         (field (unsigned data) (8*data.length) (off+j*width) width).toUInt8.toNat) ∧
-      Link.AtPC text domain s k (start+489) t a := by
+      Link.AtPC text domain s k (start+683) t a := by
   induction n generalizing fuel i w m with
   | zero =>
     rw [if_pos (by omega)] at hit
@@ -44,7 +44,7 @@ private theorem loop (code : DigitsBits (loadLinked text 0) start) (image : Link
     obtain ⟨_, _, live, value, next⟩ :=
       code.extract image hit cur borrow small positive bound range
     let b := (field (unsigned data) (8*data.length) (off + i*width) width).toUInt8
-    let z := storeLE m 1 (base v+536 + i) b.toNat
+    let z := storeLE m 1 (base v+528 + i) b.toNat
     obtain ⟨u, ready, more⟩ := code.write image next live value (by omega) step limit
     have cursor : Cursor domain v u pc z ptr (off+(i+1)*width) width count (i+1) := by
       rw [Nat.succ_mul, ← Nat.add_assoc]
@@ -64,19 +64,19 @@ private theorem loop (code : DigitsBits (loadLinked text 0) start) (image : Link
     exact digits j (by omega) hi
 
 theorem run (code : DigitsBits (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+320) w m)
+    (hit : Link.AtPC text domain s fuel (start+351) w m)
     (active : ByteCaller domain v w pc m) (mapped : Mapped domain 1648 (base v))
     (offReg : w 10 = off) (cursorReg : w 5 = off) (widthReg : w 11 = width)
-    (src : w 12 = ptr) (countReg : w 13 = count) (dst : w 14 = base v+536)
-    (stop : w 15 = base v+536+count) (mask : w 16 = 2^width-1) (eight : w 17 = 8)
+    (src : w 12 = ptr) (countReg : w 13 = count) (dst : w 14 = base v+528)
+    (stop : w 15 = base v+528+count) (mask : w 16 = 2^width-1) (eight : w 17 = 8)
     (borrow : SourceOp.Borrow domain m ptr data) (apart : ptr+data.length ≤ base v ∨ v 2 ≤ ptr)
     (small : data.length ≤ 520) (fits : off+width*count ≤ 8*data.length)
     (positive : 1 ≤ width) (bound : width ≤ 8) (nonempty : 1 ≤ count) (limit : count ≤ 64) :
     ∃ n u z, ByteCaller domain v u pc z ∧ u 13 = count ∧
-      (∀ i, i < base v+536 ∨ base v+536+count ≤ i → z i = m i) ∧
-      SourceOp.Borrow domain z (base v+536) ((List.range count).map fun i =>
+      (∀ i, i < base v+528 ∨ base v+528+count ≤ i → z i = m i) ∧
+      SourceOp.Borrow domain z (base v+528) ((List.range count).map fun i =>
         (field (unsigned data) (8*data.length) (off + i*width) width).toUInt8) ∧
-      Link.AtPC text domain s n (start+489) u z := by
+      Link.AtPC text domain s n (start+683) u z := by
   have cur : Cursor domain v w pc m ptr (off + 0*width) width count 0 := by
     rw [Nat.zero_mul, Nat.add_zero]
     exact ⟨active, offReg, cursorReg, widthReg, src, countReg, dst, stop, mask, eight⟩

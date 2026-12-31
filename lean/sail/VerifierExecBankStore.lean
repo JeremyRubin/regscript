@@ -1,3 +1,4 @@
+import RegScript.RV.Verifier.Indexed
 import ExecBankStore
 import VerifierLeaf
 
@@ -9,12 +10,14 @@ open Verifier
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-private theorem storeMove : Replay.callTarget code (3141+49) = some (address 49154) := by
-  decide +kernel
+private theorem storeMove : Replay.callTarget code (3243+49) = some (address 49154) := by
+  rw [Indexed.direct_eq]; rfl
 
-theorem bank_store : BankStore.Code code 3141 := by
+theorem bank_store : BankStore.Code code 3243 := by
   refine ⟨?_, ?_, ?_, ?_, ⟨?_, ?_, storeMove⟩⟩
-  all_goals first | constructor <;> intro op w <;> rfl | intro op w; rfl
+  all_goals first
+    | constructor <;> intro op w <;> rw [Indexed.replay_eq] <;> rfl
+    | intro op w; rw [Indexed.replay_eq]; rfl
 
 run_cmd auditExecution (allowPlatform := true)
 

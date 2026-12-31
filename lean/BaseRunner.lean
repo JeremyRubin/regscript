@@ -1,5 +1,6 @@
 import RegScript.Resident
-import RegScript.ScheduledPool
+import RegScript.ActiveScan
+import RegScript.ScheduledActivePool
 import Lean.Data.Json
 
 /-! JSON-lines interface for a funded input or transaction admission and execution. -/
@@ -47,12 +48,29 @@ private def counters (r : PooledEntry.Receipt) : List (String × Json) :=
    ("dispatches", toJson r.dispatches.toNat), ("hashCalls", toJson r.hashCalls.toNat),
    ("hashBlocks", toJson r.hashBlocks.toNat)]
 
-private def verify (run : ReleasePool.Verify) (j : Json) : Except String Json := do
+private def scan (j : Json) : Except String Json := do
+  let program ← bytes (← j.getObjVal? "program")
+  return toJson <| match ReleaseHost.scan program with
+    | none => "invalid"
+    | some true => "success-marker"
+    | some false => "complete"
+
+private def verify (run : Resident.Verify) (reader : ReleaseControl.FrameReader) (j : Json) : Except String Json := do
   let tx ← transaction j (← items j "inputs")
-  let result := run tx (← u32 j "inputIndex")
-    (← (← items j "witness").mapM bytes) (← u32 j "ticks")
-  return Json.mkObj (("ok", toJson result.ok) :: ("balance", toJson result.balance.toNat) ::
-    counters result.result)
+  let idx ← u32 j "inputIndex"
+  let witness ← (← items j "witness").mapM bytes
+  let result := run tx idx witness (Scheduled.singlePaths tx idx witness) (← u32 j "ticks")
+  -- A failed spend has no success reason.
+  let marker ← if result.ok then do
+      let some input := tx.inputs[idx.toNat]? | throw "accepted a missing input"
+      let some routed := ReleaseTransport.authenticate ZstdTransport.decode input.spent witness
+        | throw "accepted an unauthenticated program"
+      let some marker := ReleaseHost.scanUsing reader routed.envelope.program
+        | throw "accepted malformed bytecode"
+      pure marker
+    else pure false
+  return Json.mkObj (("ok", toJson result.ok) :: ("successMarker", toJson marker) ::
+    ("balance", toJson result.balance.toNat) :: counters result.result)
 
 /-- Classification is an explicit host assertion. An absent witness
 field differs from an empty serialized stack on a sibling input. -/
@@ -67,21 +85,23 @@ private def verifyTransaction (j : Json) : Except String Json := do
   let inputs ← items j "inputs"
   let tx ← transaction j inputs
   let block ← (← j.getObjVal? "blockRemaining").getNat?
-  let some result := Scheduled.transaction tx (← inputs.mapM presentation) block
+  let some result := Scheduled.activeTransaction tx (← inputs.mapM presentation) block
     | return Json.mkObj [("ok", toJson false)]
   return Json.mkObj [("ok", toJson true), ("blockRemaining", toJson result.blockRemaining),
-    ("balance", toJson result.ticks.toNat),
     ("receipts", toJson (result.receipts.map (Json.mkObj ∘ counters)))]
 
 def main (args : List String) : IO Unit := do
   let run ← match args with
-    | [] => pure (verify Scheduled.verify)
+    | [] => pure (verify Scheduled.active Extensions.reader)
+    | ["--scan"] => pure scan
+    | ["--base"] => pure (verify Resident.base Extensions.reader)
     | ["--transaction"] => pure verifyTransaction
-    | ["--nano-hash"] => pure (verify Resident.nanoHash)
-    | ["--nano"] => pure (verify Resident.nano)
-    | ["--nano-raw"] => pure (verify Resident.rawOnly)
-    | ["--nano-frame"] => pure (verify Resident.nanoFrame)
-    | _ => throw (IO.userError "usage: regscript_base [--transaction|--nano|--nano-raw|--nano-hash|--nano-frame]")
+    | ["--nano-hash"] => pure (verify Resident.nanoHash Extensions.reader)
+    | ["--nano"] => pure (verify Resident.nano NanoBase.ActiveScan.reader)
+    | ["--nano-packed"] => pure (verify Resident.packed Extensions.reader)
+    | ["--nano-raw"] => pure (verify Resident.scalar Extensions.reader)
+    | ["--nano-frame"] => pure (verify Resident.nanoFrame NanoBase.ActiveScan.reader)
+    | _ => throw (IO.userError "usage: regscript_base [--scan|--base|--transaction|--nano|--nano-packed|--nano-raw|--nano-hash|--nano-frame]")
   let stdin ← IO.getStdin
   let stdout ← IO.getStdout
   repeat

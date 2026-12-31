@@ -1,7 +1,7 @@
 import Readers
 import RegScript.RV.BatchId
 
-/-! Execute the routine selection in batch_visit on a checked link.
+/-! Execute the routine selection in rs_batch_visit on a checked link.
 The byte reader updates the cursor before the caller inspects the ID.
 A continuation terminator bypasses the routine count load entirely. -/
 namespace RegScript.RV64.SailProof.Batch

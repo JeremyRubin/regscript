@@ -14,15 +14,15 @@ variable {domain : Nat → Prop} {text : List Nat} {s : Cpu} {m : RAM} {v w : Re
 
 private theorem visitTail (op : Alu) (v : Registers) (sp : Nat) :
     let t := capRegs op (put v 2 sp) 18 19
-    (if t 13 ≥ t 14 then Trace.tail (address (6731+19)) t else .tail (address (6731+17)) t) =
-    (if biased op (op.plus (v 14) 0) ≥ threshold op then Trace.tail (address (6731+19)) t
-      else .tail (address (6731+17)) t) := rfl
+    (if t 13 ≥ t 14 then Trace.tail (address (ZstdPC.paged+19)) t else .tail (address (ZstdPC.paged+17)) t) =
+    (if biased op (op.plus (v 14) 0) ≥ threshold op then Trace.tail (address (ZstdPC.paged+19)) t
+      else .tail (address (ZstdPC.paged+17)) t) := rfl
 
 private theorem visitGate {n : Nat} (fit : n < 2^64) (r : Registers) (a : RAM) :
     Link.Reaches domain
-      (if biased rv (rv.plus n 0) ≥ threshold rv then .tail (address (6731+19)) r
-        else .tail (address (6731+17)) r) a
-      ⟨address (if 131072 < n ∧ n ≤ 4000000 then 6731+19 else 6731+17), r, a⟩ := by
+      (if biased rv (rv.plus n 0) ≥ threshold rv then .tail (address (ZstdPC.paged+19)) r
+        else .tail (address (ZstdPC.paged+17)) r) a
+      ⟨address (if 131072 < n ∧ n ≤ 4000000 then ZstdPC.paged+19 else ZstdPC.paged+17), r, a⟩ := by
   by_cases ok : 131072 < n ∧ n ≤ 4000000
   · rw [if_pos ((capTest fit).mpr ok), if_pos ok]
     exact Link.Reaches.tail _ _ _ _
@@ -31,10 +31,10 @@ private theorem visitGate {n : Nat} (fit : n < 2^64) (r : Registers) (a : RAM) :
 
 private def checkedVisit (v : Registers) := capRegs rv (put v 2 (Mode.visit.stack v)) 18 19
 private def visitRequest (v : Registers) :=
-  put (visitClear rv (checkedVisit v)) 1 (address (6731+30))
+  put (visitClear rv (checkedVisit v)) 1 (address (ZstdPC.paged+30))
 
 private theorem visitArgs (h : Entry domain .visit v) (same : Restores (visitRequest v) w) :
-    Arguments .visit v (put (callRegs rv w 8 21 22 20) 1 (address (6731+40))) := by
+    Arguments .visit v (put (callRegs rv w 8 21 22 20) 1 (address (ZstdPC.paged+40))) := by
   have sp : w 2 = Mode.visit.stack v := same 2 (by decide) rfl
   have := h.top
   have := h.fits 2
@@ -63,8 +63,8 @@ private theorem visitArgs (h : Entry domain .visit v) (same : Restores (visitReq
   rw [same _ other.1 q]
   simp only [visitRequest, visitClear, checkedVisit, capRegs, put, ne, other, ↓reduceIte]
 
-theorem VisitCode.invoke (code : VisitCode (loadLinked text 0) 6731) (image : Link.Image text)
-    (h : Entry domain .visit v) (entry : Ready s v (ptr 6731))
+theorem VisitCode.invoke (code : VisitCode (loadLinked text 0) ZstdPC.paged) (image : Link.Image text)
+    (h : Entry domain .visit v) (entry : Ready s v (ptr ZstdPC.paged))
     (ram : Covers s m domain) (link : v 1 = address pc) :
     Link.ThroughFills text domain (EntryResult text domain .visit v m pc) s := by
   let sp := Mode.visit.stack v
@@ -74,10 +74,10 @@ theorem VisitCode.invoke (code : VisitCode (loadLinked text 0) 6731) (image : Li
     change (v 2+(2^64-256)) % 2^64 = _
     omega
   have enter : Link.AtPC text domain s 17
-      (if 131072 < v 14 ∧ v 14 ≤ 4000000 then 6731+19 else 6731+17)
+      (if 131072 < v 14 ∧ v 14 ≤ 4000000 then ZstdPC.paged+19 else ZstdPC.paged+17)
       (checkedVisit v) (Mode.visit.saved v m) := by
     apply image.segment (v := checkedVisit v) (after := Mode.visit.saved v m)
-      (dest := address (if 131072 < v 14 ∧ v 14 ≤ 4000000 then 6731+19 else 6731+17))
+      (dest := address (if 131072 < v 14 ∧ v 14 ≤ 4000000 then ZstdPC.paged+19 else ZstdPC.paged+17))
       (by decide) entry ram
     rw [code.enter, move]
     apply Link.Reaches.save (size := 256) (by omega) (by decide)
@@ -95,7 +95,7 @@ theorem VisitCode.invoke (code : VisitCode (loadLinked text 0) 6731) (image : Li
       exact Nat.mod_eq_of_lt (by omega)
     have byte : visitRequest v 11 = 0 := rfl
     have length : visitRequest v 12 = 176 := rfl
-    have valid : Link.FillCall domain (visitRequest v) (6731+30) := by
+    have valid : Link.FillCall domain (visitRequest v) (ZstdPC.paged+30) := by
       refine ⟨rfl,?_,?_⟩
       · rw [dest,length]; omega
       rw [dest,length]
@@ -109,7 +109,7 @@ theorem VisitCode.invoke (code : VisitCode (loadLinked text 0) 6731) (image : Li
     have visit : w 9 = v 15 := (same 9 (by decide) rfl).trans (Nat.mod_eq_of_lt (h.fits 15))
     have size : w 18 = v 14 := (same 18 (by decide) rfl).trans (Nat.mod_eq_of_lt (h.fits 14))
     have base : w 19 = v 13 := (same 19 (by decide) rfl).trans (Nat.mod_eq_of_lt (h.fits 13))
-    have written : Link.AtPC text domain back 8 (6731+38) (callRegs rv w 8 21 22 20)
+    have written : Link.AtPC text domain back 8 (ZstdPC.paged+38) (callRegs rv w 8 21 22 20)
         (Mode.visit.written v m) := by
       apply image.segment (v := callRegs rv w 8 21 22 20) (after := Mode.visit.written v m)
         (by decide) ready mem

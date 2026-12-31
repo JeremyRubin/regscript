@@ -6,7 +6,7 @@ from hashlib import sha256
 from finney384 import G, N, P, WIDTH, add, encoded, lift_x, sha256_tag_digest, tagged_hash
 from finney_field import chord_program, chord_witness
 from register_fips205 import BYTE_UNITS, LITERAL, emit, zeros
-from register_policy import PolicyOp, word
+from register_policy import PolicyOp, scalar_word
 from register_vm import Op, hash_widths, policy_const, policy_if, policy_op
 
 
@@ -124,7 +124,7 @@ def _less_than_order(src):
     for i in reversed(range(0, WIDTH, 4)):
         # The highest unequal limb decides. Unsigned 32-bit limbs fit signed LT.
         code.extend(emit(Op.SLICE, current, BYTE_UNITS | src, i, 4, 8))
-        code.extend(policy_const(limit, word(int.from_bytes(order[i:i + 4], "big"))))
+        code.extend(policy_const(limit, scalar_word(int.from_bytes(order[i:i + 4], "big"))))
         code.extend(policy_op(PolicyOp.EQUAL, equal, current, limit))
         code.extend(policy_if(equal, b"", policy_op(PolicyOp.LT, less, current, limit)))
     code.extend(policy_op(PolicyOp.VERIFY, 0, less))

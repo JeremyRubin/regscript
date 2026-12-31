@@ -1,7 +1,7 @@
 import WalkExecReload
 
 /-! Only the outermost routine return clears the adjacent preserve
-  and dirty masks. A batch suspension branches to a fresh batch_visit
+  and dirty masks. A batch suspension branches to a fresh rs_batch_visit
   call with the restored execution reader. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 
@@ -36,9 +36,9 @@ theorem resetMasks.keep {k : Nat} (other : k < v 2+10056 ∨ v 2+10060 ≤ k) :
   exact store_outside _ _ _ _ _ other
 
 theorem Driver.masks
-    (d : Driver text domain s v w caller pc m owner (if n ≠ 0 then site+242 else site+241))
+    (d : Driver text domain s v w caller pc m owner (if n ≠ 0 then site+244 else site+243))
     (code : ReturnCode (loadLinked text 0) site) (image : Link.Image text) :
-    Driver text domain s v w caller pc (resetMasks v m n) owner (site+242) := by
+    Driver text domain s v w caller pc (resetMasks v m n) owner (site+244) := by
   unfold resetMasks
   split
   · rename_i nested
@@ -49,7 +49,7 @@ theorem Driver.masks
   obtain ⟨fuel, hit⟩ := d.hit
   have := d.frame.top
   have := d.frame.room
-  have step : Link.AtPC text domain s (fuel+1) (site+242) w (storeLE m 4 (v 2+10056) 0) := by
+  have step : Link.AtPC text domain s (fuel+1) (site+244) w (storeLE m 4 (v 2+10056) 0) := by
     apply hit.then_segment image (by decide)
     rw [code.clear, d.regs.pool, poolBase,
       show rv.plus (v 2+8184) 1872 = v 2+10056 from Nat.mod_eq_of_lt (by omega)]
@@ -58,9 +58,9 @@ theorem Driver.masks
 
 def AfterPop (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v caller : Registers)
     (pc : Nat) (m : RAM) (site owner : Nat) (batch : Bool) :=
-  ∃ w, Driver text domain s v w caller pc m owner (if batch then site+244 else site+215)
+  ∃ w, Driver text domain s v w caller pc m owner (if batch then site+246 else site+217)
 
-theorem Driver.batch (d : Driver text domain s v w caller pc m owner (site+242))
+theorem Driver.batch (d : Driver text domain s v w caller pc m owner (site+244))
     (code : ReturnCode (loadLinked text 0) site) (image : Link.Image text)
     (entry : DequeCaller domain v caller pc) (row : ReturnRow v m n f) (small : n < 255)
     (slot : w 11 = returnAddress v n) :
@@ -70,7 +70,7 @@ theorem Driver.batch (d : Driver text domain s v w caller pc m owner (site+242))
   have := entry.top
   have := entry.fits 2
   obtain ⟨lo, hi⟩ := returnAddress.bound (v := v) small
-  have step : Link.AtPC text domain s (fuel+2) (if f.batch then site+244 else site+215)
+  have step : Link.AtPC text domain s (fuel+2) (if f.batch then site+246 else site+217)
       (put w 10 f.batch.toNat) m := by
     apply hit.then_segment image (by decide)
     rw [code.batch, slot,

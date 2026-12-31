@@ -4,10 +4,11 @@ import ExecPolicyPairEqual
 import ExecPolicyPairBool
 import ExecPolicyPairShort
 import Link.Memory
+import ExecSegmentChargeMath
 
-/-! Once both reads succeed the length bounds determine the exact
-  fee. Only EQUAL with two nonempty operands of equal length calls
-  memcmp before reaching the Boolean writer. -/
+/-! After both reads, BOOLAND and BOOLOR preserve the receipt.
+  EQUAL charges for the longer operand and calls memcmp only for
+  nonempty operands of equal length. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
@@ -30,17 +31,17 @@ theorem pairResult
     (layout : PolicyOp.Layout (loadLinked e.text 0) policy)
     (image : Link.Image e.text) (pair : PairPredicate kind)
     (tag : t 12 = kind.toNat)
-    (active : PolicyOp.Active e.domain t w (e.start+357) m)
+    (active : PolicyOp.Active e.domain t w (e.start+532) m)
     (data : PolicyOp.VerifyMachine e.domain t m work)
     (left : PolicyOp.Pair.Span e.domain t m 16 i xs)
-    (right : PolicyOp.Pair.Span e.domain t m 560 j ys)
+    (right : PolicyOp.Pair.Span e.domain t m 576 j ys)
     (hit : Link.AtPC e.text e.domain s fuel (policy+PolicyOp.Pair.block kind.toNat+12) w m)
     (x : xs.length ≤ 520) (y : ys.length ≤ 520) :
     if work.remaining.toNat < pairCost kind xs ys then
-      PolicyOp.Answer e.text e.domain s t (e.start+357) m false
+      PolicyOp.Answer e.text e.domain s t (e.start+532) m false
     else
       Link.ThroughMemory e.text e.domain (fun back =>
-        PolicyOp.Unary.AtPut e.text e.domain back t (e.start+357) policy putBool
+        PolicyOp.Unary.AtPut e.text e.domain back t (e.start+532) policy putBool
           (receipt t m (bodyCost work (pairCost kind xs ys))) (pairBit kind xs ys)) s := by
   by_cases eq : kind = 2
   · subst kind
@@ -56,7 +57,7 @@ theorem pairResult
     · exact .done direct
     exact .compare reached call fun back r ready mem regs value =>
       .done (resume back r ready mem regs value)
-  have offset : PolicyOp.Pair.block kind.toNat = 106 := by
+  have offset : PolicyOp.Pair.block kind.toNat = 110 := by
     rcases pair with rfl | rfl | rfl
     · contradiction
     · rfl
@@ -65,18 +66,10 @@ theorem pairResult
     rw [tag]
     rcases pair with rfl | rfl | rfl <;> decide
   rw [offset] at hit
-  have result := logic.charge layout image hit active data left right (by omega)
-  simp only [pairCost, pairBit, eq, ↓reduceIte]
-  split
-  · rename_i short
-    rw [if_pos short] at result
-    exact result
-  rename_i funded
-  rw [if_neg funded] at result
-  obtain ⟨u, ready, next⟩ := result
-  have out := scan.run unary image next ready.toActive ready.first ready.second
-    ready.leftSize ready.rightSize ready.ptr
+  obtain ⟨u, ready, ptr, size, next⟩ := logic.start image hit active left
+  have out := scan.run unary image next ready left right ptr size
   simp only [andOp] at out
+  simp only [pairCost, pairBit, eq, ↓reduceIte, Nat.not_lt_zero, SegmentOp.freeReceipt data]
   exact .done out
 
 end

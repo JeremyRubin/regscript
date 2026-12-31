@@ -1,7 +1,7 @@
 import WalkExecFree
 
 /-! From the main entry boundary, an empty main range reaches
-  free after one walk_step. Compare the original stream counters
+  free after one rs_walk_step. Compare the original stream counters
   even though the intermediate calls and scratch writes changed RAM. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 
@@ -28,7 +28,7 @@ variable {length pos : Nat}
 structure ExecFinish (text : List Nat) (site start : Nat) : Prop where
   image : Link.Image text
   push : Entry (loadLinked text 0) start
-  pop : Link.Epilogue (loadLinked text 0) (start+440) 112 WalkBatch.slots
+  pop : Link.Epilogue (loadLinked text 0) (start+160) 96 WalkBatch.slots
   exhausted : EndCode (loadLinked text 0) start
   status : ExecExit (loadLinked text 0) site
   exit : DequeExit (loadLinked text 0) site
@@ -57,7 +57,7 @@ theorem toFirst.empty
     (space : ArenaSpace domain v workspace slots width) (small : dir.cursorBanks.length ≤ 255)
     (empty : dir.main = []) (stream : StreamCounters v m length pos)
     (fits : caller 11+dir.starts.1 < 2^64)
-    (away : caller 11+dir.starts.1 ≤ v 2-288 ∨ v 2+22576 ≤ caller 11+dir.starts.1) :
+    (away : caller 11+dir.starts.1 ≤ v 2-4000 ∨ v 2+22576 ≤ caller 11+dir.starts.1) :
     Finishing text domain s v caller pc site owner (decide (pos = length)) := by
   unfold toFirst firstRAM at run
   rw [empty, List.length_nil] at run

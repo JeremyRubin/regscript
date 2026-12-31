@@ -28,12 +28,12 @@ private theorem endFields (op : Alu) (u : Registers) (x frame limit : Nat) :
   simp only [restored,terminal,put,live,↓reduceIte]
 
 private theorem FinishCode.readOther {text : List Nat} {d : Zstd.Entry}
-    (code : FinishCode (loadLinked text 0) 6833) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (6833+729) u m)
+    (code : FinishCode (loadLinked text 0) ZstdPC.block) (image : Link.Image text)
+    (hit : Link.AtPC text domain s fuel (ZstdPC.block+729) u m)
     (h : Layout domain w t a input table) (regs : Read w t u input left second n e)
     (rows : Build.TableAt (sp w+472) m table) (idx : second < 2^table.log)
     (found : table.entries[second]? = some d) :
-    Link.AtPC text domain s (fuel+7) (6833+736) (terminal rv u d.symbol) m := by
+    Link.AtPC text domain s (fuel+7) (ZstdPC.block+736) (terminal rv u d.symbol) m := by
   have := h.capacity
   have := h.block.top
   have := h.block.fits 2
@@ -48,10 +48,10 @@ private theorem FinishCode.readOther {text : List Nat} {d : Zstd.Entry}
     value (Link.Reaches.tail _ _ _ _)
 
 private theorem FinishCode.clearBins {text : List Nat}
-    (code : FinishCode (loadLinked text 0) 6833) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (6833+736) v m) (stack : v 2 = u 2)
+    (code : FinishCode (loadLinked text 0) ZstdPC.block) (image : Link.Image text)
+    (hit : Link.AtPC text domain s fuel (ZstdPC.block+736) v m) (stack : v 2 = u 2)
     (top : u 2+520 < 2^64) :
-    Link.AtPC text domain s (fuel+6) (6833+742) v (Histogram.cleared u m) := by
+    Link.AtPC text domain s (fuel+6) (ZstdPC.block+742) v (Histogram.cleared u m) := by
   have addr (x : Nat) (bound : x ≤ 512) : rv.plus (u 2) x = u 2+x :=
     Nat.mod_eq_of_lt (by omega)
   apply hit.then_segment image (by decide)
@@ -61,12 +61,12 @@ private theorem FinishCode.clearBins {text : List Nat}
   exact Link.Reaches.tail _ _ _ _
 
 private theorem FinishCode.storeLast {text : List Nat} {x : Nat}
-    (code : FinishCode (loadLinked text 0) 6833) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (6833+742) v (Histogram.cleared u m))
+    (code : FinishCode (loadLinked text 0) ZstdPC.block) (image : Link.Image text)
+    (hit : Link.AtPC text domain s fuel (ZstdPC.block+742) v (Histogram.cleared u m))
     (h : Layout domain w t a input table) (written : Written w a m done)
     (space : u 2 = sp w) (stack : v 2 = u 2) (symbol : v 10 = x) (small : x < 12)
     (addr : v 28 = sp w+212+n) (count : done.length = n+1) (room : n < 254) :
-    Link.AtPC text domain s (fuel+6) (6833+309) (restored rv v (t 10) (t 14))
+    Link.AtPC text domain s (fuel+6) (ZstdPC.block+309) (restored rv v (t 10) (t 14))
       (finalRAM u m done.length x) := by
   have := h.block.top
   have := h.block.fits 2
@@ -95,7 +95,7 @@ private theorem narrowCount (x : Nat) (bound : x < 254) :
   omega
 
 theorem finish {d : Zstd.Entry}
-    (hit : Link.AtPC Verifier.text domain s fuel (6833+729) u m)
+    (hit : Link.AtPC Verifier.text domain s fuel (ZstdPC.block+729) u m)
     (h : Layout domain w t a input table) (regs : Read w t u input left second n e)
     (written : Written w a m done) (count : done.length = n+1) (room : n < 254)
     (idx : second < 2^table.log) (found : table.entries[second]? = some d)
@@ -104,7 +104,7 @@ theorem finish {d : Zstd.Entry}
   have := h.block.top
   have := h.block.fits 2
   have := regs.stack
-  have code : FinishCode (loadLinked Verifier.text 0) 6833 := zstd_huffman_weights_finish
+  have code : FinishCode (loadLinked Verifier.text 0) ZstdPC.block := zstd_huffman_weights_finish
   have rows := written.tableAt (by omega) h.rows
   have read := code.readOther verifier_image hit h regs rows idx found
   obtain ⟨stack,addr,sym,frame,out,limit,length,sz,keep⟩ := endFields rv u d.symbol (t 10) (t 14)

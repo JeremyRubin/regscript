@@ -5,7 +5,7 @@ preceding eight pages for unrestricted match history. Only older pages
 still needed for execution compete for the other 55 slots. -/
 namespace RegScript.GoodSchedule
 
-open ExecutionReads (Trace)
+open ExecutionReads (ActiveTrace)
 open Zstd
 
 variable {body : List WordEncoding.Byte} {physical : Nat} {result : Zstd.Result}
@@ -27,9 +27,9 @@ success. Different arrivals can have entirely different old pages. -/
 theorem shared_of_lifetimes
     (ok : decodeWith wire (taggedItem body) physical = some result)
     (large : 131072 < result.output.size)
-    (reads : ∀ host args remaining state,
-      ReleaseInterpreter.run host result.output.toList args remaining = some state →
-      ∃ xs, Trace host result.output.toList args remaining xs ∧
+    (reads : ∀ ctx host args remaining state,
+      Extensions.run ctx host result.output.toList args remaining = some state →
+      ∃ xs, ActiveTrace ctx host result.output.toList args remaining xs ∧
         (∀ x ∈ xs, x < result.output.toList.length) ∧
         ∀ p, PageRead.lastUse 0 xs p ≤ last p)
     (room : ∀ i < (result.output.size + 2047) / 2048, (far last i).length ≤ 55) :
@@ -119,9 +119,9 @@ the frontier past it, even if different paths visit different subsets. -/
 theorem automatic_sparse {touched : List Nat}
     (ok : decodeWith wire (taggedItem body) physical = some result)
     (large : 131072 < result.output.size)
-    (reads : ∀ host args remaining state,
-      ReleaseInterpreter.run host result.output.toList args remaining = some state →
-      ∃ xs, Trace host result.output.toList args remaining xs ∧
+    (reads : ∀ ctx host args remaining state,
+      Extensions.run ctx host result.output.toList args remaining = some state →
+      ∃ xs, ActiveTrace ctx host result.output.toList args remaining xs ∧
         ∀ x ∈ xs, x < result.output.toList.length ∧ x / 2048 ∈ touched)
     (small : touched.length ≤ 56) :
     ∃ tape, TapeFits result.output.size tape ∧
@@ -136,8 +136,8 @@ theorem automatic_sparse {touched : List Nat}
       rw [List.length_erase_of_mem member]
       omega
   apply automatic_p2 (back := 0) ok large _ size (by decide)
-  intro host args remaining state success
-  obtain ⟨xs, trace, bounds⟩ := reads _ _ _ _ success
+  intro ctx host args remaining state success
+  obtain ⟨xs, trace, bounds⟩ := reads _ _ _ _ _ success
   refine ⟨xs, trace, fun x hx => (bounds x hx).1, ?_⟩
   apply List.pairwise_iff_forall_sublist.mpr
   intro x y pair

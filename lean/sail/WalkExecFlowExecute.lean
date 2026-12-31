@@ -36,11 +36,6 @@ theorem Flow.execute
   | rejected failed =>
     exact .rejected (failed.execute live.atOp e.code e.linked e.blocks e.entry e.space.toPolicySpace
       deep level head live.reads live.idle)
-  | @pair ids depth file op arg bs out kind _ tail =>
-    apply (live.pair deep head kind).bind (out := out)
-    intro t a w c after
-    have run := tail after deep level (Suspended.rest_after (Suspended.rest_after head))
-    exact run
   | @verify ids depth file sel bs fee out paid _ tail =>
     apply (live.verify deep head paid).bind (out := out)
     intro t a w c after

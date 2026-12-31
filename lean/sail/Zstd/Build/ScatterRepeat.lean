@@ -25,12 +25,12 @@ private theorem place_cons (w : Registers) (p x : Nat) (slots xs : List Nat) (m 
       place w (slots.zip xs) (storeLE m 1 (sym w p) x) := rfl
 
 private theorem ScatterState.repeat (reg : ScatterState w t log high symbol)
-    (hit : Link.AtPC text domain s fuel (9204+44) t m) (h : Frame domain w log freq)
+    (hit : Link.AtPC text domain s fuel (ZstdPC.buildFse+44) t m) (h : Frame domain w log freq)
     (data : Frequencies w m freq) (small : symbol < 53) (limit : high ≤ 2^log)
     (count : t 7 ≤ 512) (copies : Nat) (left : t 28 + (copies+1) = t 7)
     (order : ScatterOrder log high (t 17) (copies+1+tail.length) cap slots) :
     ∃ k u a rem rest, k + 3*rem ≤ 5*(copies+1) + 3*cap ∧
-      Link.AtPC text domain s (fuel+k) (9204+52) u a ∧
+      Link.AtPC text domain s (fuel+k) (ZstdPC.buildFse+52) u a ∧
       Frequencies w a freq ∧ ScatterState w u log high symbol ∧
       ScatterOrder log high (u 17) tail.length rem rest ∧
       place w (rest.zip tail) a =
@@ -64,10 +64,10 @@ theorem ScatterState.copies (reg : ScatterState w t log high symbol)
     (h : Frame domain w log freq) (data : Frequencies w m freq)
     (small : symbol < 53) (limit : high ≤ 2^log)
     {n : Nat} (count : n ≤ 512) (word : n ≠ 0 → t 7 = n)
-    (hit : Link.AtPC text domain s fuel (if n = 0 then 9204+37 else 9204+43) t m)
+    (hit : Link.AtPC text domain s fuel (if n = 0 then ZstdPC.buildFse+37 else ZstdPC.buildFse+43) t m)
     (order : ScatterOrder log high (t 17) (n+tail.length) cap slots) :
     ∃ k u a rem rest, k + 3*rem ≤ 2 + 5*n + 3*cap ∧
-      Link.AtPC text domain s (fuel+k) (9204+37) u a ∧
+      Link.AtPC text domain s (fuel+k) (ZstdPC.buildFse+37) u a ∧
       Frequencies w a freq ∧ ScatterState w u log high symbol ∧
       ScatterOrder log high (u 17) tail.length rem rest ∧
       place w (rest.zip tail) a =

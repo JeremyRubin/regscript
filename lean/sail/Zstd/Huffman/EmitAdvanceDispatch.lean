@@ -1,3 +1,4 @@
+import VerifierFetch
 import Zstd.Huffman.EmitAdvanceState
 import Zstd.Huffman.EmitAdvanceDispatchVerifier
 import Zstd.Sequence.StatesBits
@@ -15,13 +16,13 @@ set_option maxHeartbeats 300000
 variable {domain : Nat → Prop} {u v r w : Registers} {m a : RAM} {s : Cpu}
   {ptr idx total segment available left n fuel : Nat}
 
-theorem advanceEntry (hit : Link.AtPC Verifier.text domain s fuel (8319+238) u m)
+theorem advanceEntry (hit : Link.AtPC Verifier.text domain s fuel (ZstdPC.emit+238) u m)
     (desc : Descriptor domain (u 9)) (read : readLE m 4 (u 9+88) = available)
     (small : available < 2^31) :
     ∃ v, v 17 = available ∧ v 11 = 63 ∧ v 12 = 64 ∧ v 13 = 4096 ∧ v 14 = 8 ∧
       (∀ i, i ∉ [11,12,13,14,17] → v i = u i) ∧
-      Link.AtPC Verifier.text domain s (fuel+6) (8319+249) v m := by
-  have code : DispatchCode (loadLinked Verifier.text 0) 8319 := zstd_emit_dispatch
+      Link.AtPC Verifier.text domain s (fuel+6) (ZstdPC.emit+249) v m := by
+  have code : DispatchCode (loadLinked Verifier.text 0) ZstdPC.emit := zstd_emit_dispatch
   refine ⟨streamEntry rv u available,if_pos small,rfl,rfl,rfl,rfl,?_,?_⟩
   · intro i free
     simp at free
@@ -30,11 +31,11 @@ theorem advanceEntry (hit : Link.AtPC Verifier.text domain s fuel (8319+238) u m
   rw [code.entry,desc.addr 88 (by decide)]
   exact Link.Reaches.load (desc.slot 88 (by decide)) read (Link.Reaches.tail _ _ _ _)
 
-private theorem chooseStream (hit : Link.AtPC Verifier.text domain s fuel (8319+249) u m)
+private theorem chooseStream (hit : Link.AtPC Verifier.text domain s fuel (ZstdPC.emit+249) u m)
     (small : u 8 < 2^31) (avail : u 17 < 2^31) :
     ∃ k v, v 15 = min (u 8) (u 17) ∧ (∀ i, i ≠ 15 → v i = u i) ∧
-      Link.AtPC Verifier.text domain s k (8319+252) v m := by
-  have code : DispatchCode (loadLinked Verifier.text 0) 8319 := zstd_emit_dispatch
+      Link.AtPC Verifier.text domain s k (ZstdPC.emit+252) v m := by
+  have code : DispatchCode (loadLinked Verifier.text 0) ZstdPC.emit := zstd_emit_dispatch
   have branch := code.choose rv u
   dsimp only at branch
   split at branch <;> rename_i test
@@ -58,13 +59,13 @@ private theorem reserveFields (op : Alu) (u : Registers) (idx total : Nat) :
   simp at free
   simp only [reserve,put,free,↓reduceIte]
 
-private theorem reserveRun (hit : Link.AtPC Verifier.text domain s fuel (8319+252) u m)
+private theorem reserveRun (hit : Link.AtPC Verifier.text domain s fuel (ZstdPC.emit+252) u m)
     (cur : Cursor domain m (u 9) idx total segment available left)
     (avail : u 17 = available) (count : u 15 = n) (ok : n ≤ available) :
     ∃ v, v 5 = available-n ∧ v 16 = u 9+16 * idx ∧ (∀ i, i ∉ [5,6,16] → v i = u i) ∧
-      Link.AtPC Verifier.text domain s (fuel+9) (if available = 0 then 8319+336 else 8319+261)
+      Link.AtPC Verifier.text domain s (fuel+9) (if available = 0 then ZstdPC.emit+336 else ZstdPC.emit+261)
         v (takeRAM m (u 9) total available n) := by
-  have code : DispatchCode (loadLinked Verifier.text 0) 8319 := zstd_emit_dispatch
+  have code : DispatchCode (loadLinked Verifier.text 0) ZstdPC.emit := zstd_emit_dispatch
   have desc := cur.toDescriptor
   have := cur.valid
   have := cur.symbols
@@ -97,15 +98,15 @@ structure Dispatched (u v : Registers) (idx n left : Nat) : Prop where
   source : v 16 = u 9+16 * idx
   same : ∀ i, i ∉ [5,6,15,16,17] → v i = u i
 
-theorem dispatch (hit : Link.AtPC Verifier.text domain s fuel (8319+249) u m)
+theorem dispatch (hit : Link.AtPC Verifier.text domain s fuel (ZstdPC.emit+249) u m)
     (cur : Cursor domain m (u 9) idx total segment available left)
     (avail : u 17 = available) (small : u 8 < 2^31) :
     let n := min (u 8) available
     ∃ k v, Dispatched u v idx n (if available = 0 then 0 else left) ∧
-      Link.AtPC Verifier.text domain s k (if available = 0 then 8319+336 else 8319+263)
+      Link.AtPC Verifier.text domain s k (if available = 0 then ZstdPC.emit+336 else ZstdPC.emit+263)
         v (takeRAM m (u 9) total available n) := by
   intro n
-  have code : DispatchCode (loadLinked Verifier.text 0) 8319 := zstd_emit_dispatch
+  have code : DispatchCode (loadLinked Verifier.text 0) ZstdPC.emit := zstd_emit_dispatch
   have := cur.bound
   have := cur.symbols
   have := cur.valid

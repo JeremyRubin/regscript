@@ -3,7 +3,7 @@
 import finney_mul as mul
 from finney384 import P, WIDTH
 from register_fips205 import BYTE_UNITS, emit
-from register_policy import PolicyOp, word
+from register_policy import PolicyOp, scalar_word
 from register_vm import Op, policy_const, policy_if, policy_op
 
 
@@ -19,7 +19,7 @@ def _canonical(src):
     high, limit, equal, valid = 8, 9, 10, 11
     check_low = b"".join((
         emit(Op.SLICE, high, BYTE_UNITS | src, 44, 4, 8),
-        policy_const(limit, word(int.from_bytes(FIELD_BYTES[44:], "big"))),
+        policy_const(limit, scalar_word(int.from_bytes(FIELD_BYTES[44:], "big"))),
         policy_op(PolicyOp.LT, valid, high, limit),
         policy_op(PolicyOp.VERIFY, 0, valid),
     ))

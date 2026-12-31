@@ -6,14 +6,14 @@ BUILD ?= build
 CFLAGS ?= -O2
 CONFORMANCE_FLAGS ?=
 WARN = -std=c11 -Wall -Wextra -Wpedantic
-CORE = verify.c workspace.c memory.c values.c policy.c hash.c
-HEADERS = register_script.h internal.h policy.h packed.h
-OBJECTS = $(CORE:%.c=$(BUILD)/%.o)
+CORE = verify.c workspace.c memory.c values.c policy.c hash.c pages.c extensions.c sha256.c
+HEADERS = register_script.h internal.h policy.h packed.h scan.h sha256.h
+OBJECTS = $(CORE:%.c=$(BUILD)/%.o) $(BUILD)/host.o
 HASH_CELLS = $(BUILD)/hash_cells.o
 CURVE_KERNELS = generated/curve_kernels.c
 CURVE = native_curve.c explicit_curve.c sha256.c $(CURVE_KERNELS)
 CURVE_HEADERS = native_curve.h explicit_curve.h sha256.h curve_kernels.h generated/curve_limb.h
-NATIVE = openssl_hash.c $(CURVE)
+NATIVE = openssl_hash.c $(filter-out sha256.c,$(CURVE))
 CRYPTO = libcrypto libsecp256k1
 
 ifneq ($(filter --off-device,$(CONFORMANCE_FLAGS)),)
@@ -71,11 +71,20 @@ check-packed: $(BUILD)/packed_test $(CHECK_LIBRARY)
 	"$<"
 	$(PYTHON) -B packed_conformance.py "$(CHECK_LIBRARY)" $(CONFORMANCE_FLAGS)
 
-check-workspace: $(BUILD)/workspace_test $(BUILD)/bank_allocation_test
+$(BUILD)/pages_test $(BUILD)/host_test: $(BUILD)/%: %.c $(BUILD)/libregister_script.a $(HEADERS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(LDFLAGS) $< "$(BUILD)/libregister_script.a" -o "$@"
+
+check-workspace: $(BUILD)/workspace_test $(BUILD)/bank_allocation_test $(BUILD)/pages_test $(BUILD)/host_test
+	"$(BUILD)/host_test"
+	"$(BUILD)/pages_test"
 	"$(BUILD)/workspace_test"
 	"$(BUILD)/bank_allocation_test"
 
-check: $(CHECK_LIBRARY) check-workspace check-packed
+.PHONY: check-cells
+check-cells: $(BUILD)/libregister_hash_cells.so
+	$(PYTHON) -B extension_conformance.py "$<"
+
+check: $(CHECK_LIBRARY) check-workspace check-packed check-cells
 	$(PYTHON) -B conformance.py "$<" $(CONFORMANCE_FLAGS)
 
 $(BUILD)/curve_kernel_test: proofs/curve_extraction.c $(CURVE) $(CURVE_HEADERS) register_script.h | $(BUILD)
@@ -87,8 +96,59 @@ check-curve-kernels: $(BUILD)/curve_kernel_test
 $(BUILD)/curve_equation: ../demo/curves/equation.c $(CURVE) $(CURVE_HEADERS) register_script.h | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(LDFLAGS) $(filter %.c,$^) $$($(PKG_CONFIG) --cflags --libs $(CRYPTO)) -o "$@"
 
-check-native: $(CHECK_NATIVE_LIBRARY) check-workspace $(BUILD)/packed_test check-curve-kernels $(BUILD)/curve_equation
+check-native: $(CHECK_NATIVE_LIBRARY) check-workspace check-cells $(BUILD)/packed_test check-curve-kernels $(BUILD)/curve_equation
 	"$(BUILD)/packed_test"
 	$(PYTHON) -B packed_conformance.py "$<" --openssl --native-curve $(CONFORMANCE_FLAGS)
 	$(PYTHON) -B conformance.py "$<" --openssl --native-curve $(CONFORMANCE_FLAGS)
 	cd ../demo && $(PYTHON) -B -m curves.check_native_cases "$(abspath $(BUILD)/curve_equation)"
+
+# Optional benchmark with Bitcoin Core's SHA-256 dispatcher. Keep ISA flags
+# local to the transforms that SHA256AutoDetect selects at runtime.
+CXXFLAGS ?= $(CFLAGS)
+CORE_SHA_SRC = vendor/bitcoin-core/src
+CORE_SHA_ARCH ?= $(shell uname -m)
+CORE_SHA_HEADERS = $(wildcard $(CORE_SHA_SRC)/crypto/*.h $(CORE_SHA_SRC)/compat/*.h) $(CORE_SHA_SRC)/attributes.h
+CORE_SHA_OBJECTS = $(BUILD)/core-sha256.o
+ifneq (,$(filter arm64 aarch64,$(CORE_SHA_ARCH)))
+CORE_SHA_DEFS = -DENABLE_ARM_SHANI
+CORE_SHA_OBJECTS += $(BUILD)/core-sha256_arm_shani.o
+$(BUILD)/core-sha256_arm_shani.o: ISA = -march=armv8-a+crypto
+else ifneq (,$(filter x86_64 amd64,$(CORE_SHA_ARCH)))
+CORE_SHA_DEFS = -DENABLE_SSE41 -DENABLE_AVX2 -DENABLE_X86_SHANI
+CORE_SHA_OBJECTS += $(addprefix $(BUILD)/core-sha256_,sse4.o sse41.o avx2.o x86_shani.o)
+$(BUILD)/core-sha256_sse41.o: ISA = -msse4.1
+$(BUILD)/core-sha256_avx2.o: ISA = -mavx -mavx2
+$(BUILD)/core-sha256_x86_shani.o: ISA = -msse4.1 -msha
+else
+CORE_SHA_DEFS = -DDISABLE_OPTIMIZED_SHA256
+endif
+
+.PHONY: bench-core check-bench-core
+bench-core: $(BUILD)/regscript_bench_core
+
+check-bench-core: $(BUILD)/regscript_bench_core
+	"$<" --sha256
+	$(PYTHON) -B ../studies/pricing/signed.py "$<" --samples 1
+
+$(BUILD)/core-%.o: $(CORE_SHA_SRC)/crypto/%.cpp $(CORE_SHA_HEADERS) Makefile | $(BUILD)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -std=c++20 -I$(CORE_SHA_SRC) $(CORE_SHA_DEFS) $(ISA) -c $< -o "$@"
+
+# Saved contexts use portable SHA-256. Route the benchmark host and
+# curve adapter to the Bitcoin Core one-shot provider.
+$(BUILD)/bench_core.o $(BUILD)/core-benchmark.o $(BUILD)/core-explicit_curve.o: override CPPFLAGS += \
+    -Dsha256_segments=rs_core_sha256_segments
+
+$(BUILD)/bench_core.o: bench_core.cpp bench_core.h register_script.h sha256.h $(CORE_SHA_HEADERS) Makefile | $(BUILD)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -std=c++20 -Wall -Wextra -I$(CORE_SHA_SRC) -c $< -o "$@"
+
+$(BUILD)/core-benchmark.o: benchmark.c bench_core.h ../web/wasm/one_input_host.h $(HEADERS) $(CURVE_HEADERS) Makefile | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) -DRS_BENCH_CORE -I. -c $< -o "$@"
+
+$(BUILD)/core-%.o: %.c $(CURVE_HEADERS) register_script.h Makefile | $(BUILD)
+	@mkdir -p "$(@D)"
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $$($(PKG_CONFIG) --cflags $(CRYPTO)) -c $< -o "$@"
+
+$(BUILD)/regscript_bench_core: $(BUILD)/core-benchmark.o $(BUILD)/bench_core.o \
+        $(patsubst %.c,$(BUILD)/core-%.o,$(filter-out sha256.c,$(CURVE))) \
+        $(CORE_SHA_OBJECTS) $(BUILD)/libregister_script.a
+	$(CXX) $(CXXFLAGS) $(LDFLAGS) $^ $$($(PKG_CONFIG) --libs $(CRYPTO)) -o "$@"

@@ -7,7 +7,7 @@ of old pages and a rolling window. The match and execution windows end
 at the same arrival, so only the larger of the two has to be reserved. -/
 namespace RegScript.GoodSchedule
 
-open ExecutionReads (Trace run)
+open ExecutionReads (ActiveTrace activeRun)
 open WordEncoding (Byte)
 open Zstd
 
@@ -32,8 +32,8 @@ theorem fits_window {pins : Nat → List Nat} {window count slots : Nat} {last :
 /-- One in-bounds trace per resident success is enough. An unreachable
 path need not satisfy the layout rule. -/
 def BoundedReads (program : RegScript.Bytes) (pins : List Nat) (back : Nat) : Prop :=
-  ∀ host args remaining state, ReleaseInterpreter.run host program args remaining = some state →
-    ∃ xs, Trace host program args remaining xs ∧ (∀ x ∈ xs, x < program.length) ∧
+  ∀ ctx host args remaining state, Extensions.run ctx host program args remaining = some state →
+    ∃ xs, ActiveTrace ctx host program args remaining xs ∧ (∀ x ∈ xs, x < program.length) ∧
       ReadWindow.Within (· ∈ pins) back xs
 
 variable {body : List Byte} {physical : Nat} {result : Zstd.Result}
@@ -44,9 +44,9 @@ family only make the capacity condition more conservative. -/
 theorem of_family {family : UniversalSchedule.Family}
     (ok : decodeWith wire (taggedItem body) physical = some result)
     (large : 131072 < result.output.size)
-    (reads : ∀ host args remaining state,
-      ReleaseInterpreter.run host result.output.toList args remaining = some state →
-      ∃ xs, Trace host result.output.toList args remaining xs ∧
+    (reads : ∀ ctx host args remaining state,
+      Extensions.run ctx host result.output.toList args remaining = some state →
+      ∃ xs, ActiveTrace ctx host result.output.toList args remaining xs ∧
         (∀ x ∈ xs, x < result.output.toList.length) ∧ family (PageRead.lastUse 0 xs))
     (fits : let count := (result.output.size + 2047) / 2048
             PageSchedule.Fits 64 count
@@ -59,17 +59,17 @@ theorem of_family {family : UniversalSchedule.Family}
   have format : TapeFits result.output.size tape := ⟨len, pad⟩
   obtain ⟨source, paths⟩ := UniversalSchedule.works_iff.mpr valid
   refine ⟨tape, format, (decoded_iff ok large format).mpr source, ?_⟩
-  intro host args remaining
-  cases h : ReleaseInterpreter.run host result.output.toList args remaining with
+  intro ctx host args remaining
+  cases h : Extensions.run ctx host result.output.toList args remaining with
   | none =>
-    cases scheduled : run (some tape) host result.output.toList args remaining with
+    cases scheduled : activeRun ctx (some tape) host result.output.toList args remaining with
     | none => rfl
     | some state =>
-      have success := ExecutionReads.run_success _ _ _ _ _ _ scheduled
+      have success := ExecutionReads.activeRun_success _ _ _ _ _ _ _ scheduled
       rw [h] at success
       contradiction
   | some state =>
-    obtain ⟨xs, trace, bounds, member⟩ := reads _ _ _ _ h
+    obtain ⟨xs, trace, bounds, member⟩ := reads _ _ _ _ _ h
     apply (trace.accepted tape state).mpr
     refine ⟨h, (PageRead.check_iff_valid tape xs bounds).mpr ?_⟩
     simpa using paths _ member
@@ -87,8 +87,8 @@ theorem automatic
       Preserves result.output.toList (some tape) := by
   let family : UniversalSchedule.Family := fun last => ∀ p, p ∉ pins → last p ≤ p + back
   apply of_family ok large (family := family)
-  · intro host args remaining state h
-    obtain ⟨xs, trace, bounds, order⟩ := reads _ _ _ _ h
+  · intro ctx host args remaining state h
+    obtain ⟨xs, trace, bounds, order⟩ := reads _ _ _ _ _ h
     exact ⟨xs, trace, bounds, ReadWindow.lastUse_le order⟩
   · apply fits_window (pins := fun _ => pins) (window := max back history) (fun _ _ => space)
     intro p i _ hi live free

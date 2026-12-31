@@ -1,8 +1,8 @@
 import WalkExecControlWrites
-import WalkExecReservedRun
+import WalkExecReadStep
 
 /-! Combine frame and receipt updates with the larger scratch
-  used by reserved policy instructions. The rest of RAM survives
+  used by policy operand reads. The rest of RAM survives
   every executed control-flow range. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 

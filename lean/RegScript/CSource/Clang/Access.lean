@@ -23,9 +23,14 @@ private def effect : Expr → Bool
 /-- Check direct callee names against the imports and library functions.
 Indirect calls must use one of the named callback fields. -/
 private def checkCall : Expr → Bool
+  -- The walker calls two handlers checked separately in Extensions.Source.
+  | .convert .function _ (.fn "rs_extension" "Outcome (Machine *, Reader *, uint8_t, unsigned int, _Bool)")
+  | .convert .function _ (.fn "rs_initial_state" "Outcome (Machine *, unsigned int, uint64_t, _Bool)") => true
   | .convert .function _ (.fn name _) =>
-    ["memset","memcpy","memcmp","memmove","malloc","calloc","free","__builtin_clz"].contains name ||
+    ["memset","memcpy","memcmp","memmove","malloc","calloc","free","__builtin_clz","rs_page_instruction"].contains name ||
     Release.allImports.any (fun x => x.program.name == name)
+  | .convert .unqual "void (*)(RsWorkspace *)"
+      (.arrow "release_reads" "void (*const)(RsWorkspace *)" _) => true
   | .convert .unqual _ (.arrow name _ _) =>
     ["authenticate","finish","sighash","domain","schnorr","digest","chain","fetch","store"].contains name
   | .load (.arrow "visit" _ _) => true
@@ -151,7 +156,7 @@ def checked (p : Program) : Bool := (sites p).isSome
 set_option maxRecDepth 32768
 set_option maxHeartbeats 8000000
 
-/-- The first three sites use program addresses. Their interpretation
+/-- The first four sites use program addresses. Their interpretation
 as offsets requires a common backing object. The decoder compares a
 literal pointer with null. Keep the types and both full operands. -/
 def comparisons : List (String × Expr) :=
@@ -162,11 +167,12 @@ def comparisons : List (String × Expr) :=
   [("rs_program_position",.op "-" "long"
       (ProgramReader.readerAt (.load (.param "r" "Reader *")) (.load (.param "offset" sz)))
       (.load (.arrow "program_start" data (.load (.param "m" "Machine *"))))),
-   ("batch_visit",.op ">=" i
+   ("rs_batch_visit",.op ">=" i
       (.convert .unqual data (.dot "data" "const uint8_t *const"
         (.arrow "body" "const RsSpan" (.load (.var "def" "const DequeRoutine *")))))
       (ProgramReader.readerAt (.load (.var "r" "Reader *")) (.convert .integral sz (.num 0)))),
    ("run_deque_program",.op "==" i (body idx) (body (.op "-" u idx (.convert .integral u (.num 1))))),
+   ("rs_scan_decoded",.op "==" i (body idx) (body (.op "-" u idx (.convert .integral u (.num 1))))),
    ("read_literals",.op "!=" i (.load (.arrow "plain" data (.load (.param "lit" "Literals *"))))
       (.convert .bit data .null))]
 

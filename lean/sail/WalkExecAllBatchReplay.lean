@@ -37,7 +37,7 @@ theorem BatchPending.run
     (invoke : Batch.Invoke e.text l)
     (decision : preflightDecision e.program e.budget = .inr e.dir)
     (parsed : ReleaseDirectory.parse e.program = some (e.dir,fee))
-    (compiled : definitionsUsing frame e.dir = some (.ready defs))
+    (compiled : definitionsUsing Extensions.reader e.dir = some (.ready defs))
     (meter : UnitDispatch effects)
     (model : BankArgEffects (callEffects effects
       (invokeFuel effects defs (e.dir.routines.length-fs.length)) ids (ifs frames)))
@@ -73,7 +73,7 @@ theorem BatchPending.replay
     (invoke : Batch.Invoke e.text l)
     (decision : preflightDecision e.program e.budget = .inr e.dir)
     (parsed : ReleaseDirectory.parse e.program = some (e.dir,fee))
-    (compiled : definitionsUsing frame e.dir = some (.ready defs))
+    (compiled : definitionsUsing Extensions.reader e.dir = some (.ready defs))
     (meter : UnitDispatch effects)
     (model : BankArgEffects (callEffects effects
       (invokeFuel effects defs (e.dir.routines.length-e.activation.stack.length)) k.ids k.ifs))

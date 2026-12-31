@@ -26,6 +26,27 @@ theorem Borrow.keep (h : Borrow domain m p bs)
   have := (List.getElem?_eq_some_iff.mp read).choose
   exact (read_same _ _ (fun k lo hi => same k (by omega) (by omega))).trans (h.bytes i b read)
 
+theorem Borrow.take (value : Borrow domain m p bs) (len : Nat) :
+    Borrow domain m p (bs.take len) := by
+  have := value.room
+  refine ⟨by rw [List.length_take]; omega,
+    fun i lo hi => value.mapped i lo (by rw [List.length_take] at hi; omega), ?_⟩
+  intro i b found
+  have := (List.getElem?_eq_some_iff.mp found).choose
+  rw [List.length_take] at this
+  rw [List.getElem?_take, if_pos (by omega)] at found
+  exact value.bytes i b found
+
+theorem Borrow.drop (value : Borrow domain m p bs) {n : Nat} (bound : n ≤ bs.length) :
+    Borrow domain m (p+n) (bs.drop n) := by
+  have := value.room
+  refine ⟨by rw [List.length_drop]; omega,
+    fun i lo hi => value.mapped i (by omega) (by rw [List.length_drop] at hi; omega), ?_⟩
+  intro i x found
+  rw [List.getElem?_drop] at found
+  rw [Nat.add_assoc]
+  exact value.bytes _ x found
+
 theorem Borrow.tail (value : Borrow domain m p (b::bs)) :
     Borrow domain m (p+1) bs := by
   have := value.room
@@ -52,18 +73,18 @@ theorem Borrow.one (fits : p+1 < 2^64) (mapped : Mapped domain 1 p)
   | succ i => simp at read
 
 theorem Tables.small (data : Tables domain m) (i : Nat) (bound : i < 16) :
-    Borrow domain m (0x193cc + i) [i.toUInt8] := by
+    Borrow domain m (0x1b734 + i) [i.toUInt8] := by
   obtain ⟨mapped, value⟩ := data.literal ⟨i, bound⟩
   apply Borrow.one (by omega) mapped
   exact value.trans (by simp [Nat.mod_eq_of_lt (show i < 256 by omega)])
 
 theorem Tables.zeroSpan (data : Tables domain m) (n : Nat) (bound : n ≤ 256) :
-    Borrow domain m 0x193dc (List.replicate n 0) := by
+    Borrow domain m 0x1b744 (List.replicate n 0) := by
   constructor
   · rw [List.length_replicate]; omega
   · intro k lo hi
     rw [List.length_replicate] at hi
-    have mapped := (data.zeros ⟨k-0x193dc, by omega⟩).1
+    have mapped := (data.zeros ⟨k-0x1b744, by omega⟩).1
     dsimp only at mapped
     exact mapped k (by omega) (by omega)
   intro i b read

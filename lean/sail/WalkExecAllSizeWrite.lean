@@ -21,15 +21,15 @@ variable {e : Main} {k : Scope} {pos policy word take reader writer n : Nat}
   {s : Cpu} {w t : Registers} {z m : RAM} {work : Work} {calls : UInt32}
 
 theorem sizeWrite
-    (put : PolicyOp.Size.AtWord e.text e.domain s t (e.start+357) word m n)
+    (put : PolicyOp.Size.AtWord e.text e.domain s t (e.start+532) word m n)
     (saved : WalkCaller e.domain e.v w t e.caller e.pc z e.site e.owner)
-    (top : t 2+112 = e.v 2) (machine : t 10 = e.v 10) (dst : t 13 = b.toNat%16)
+    (top : t 2+96 = e.v 2) (machine : t 10 = e.v 10) (dst : t 13 = b.toNat%16)
     (spills : WalkSpills e.v m z)
     (state : ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length
       e.addr e.bytes work calls (k.reader e.activation e.dir pos rest) e.activation.stack)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
-    (origin : e.addr = 0x19188)
+    (origin : e.addr = 0x1b4f0)
     (control : ControlCode e.text e.bytes e.addr e.site e.start l policy take reader)
     (code : PolicyOp.WriteWord.Code (loadLinked e.text 0) word writer) :
     ∃ a u, ReadStep e.v a m ∧
@@ -47,7 +47,7 @@ theorem sizeWrite
   have frame : PolicyOp.WriteWord.base v+16 = v 2 := Nat.sub_add_cancel room
   have stack : Mapped e.domain 16 (PolicyOp.WriteWord.base v) := by
     intro i lower upper
-    by_cases old : e.v 2-288 ≤ i
+    by_cases old : e.v 2-4000 ≤ i
     · exact entry.stack i old (by omega)
     exact space.mapped i (by omega) (by omega)
   have entered := code.call control.finish.image hit fits room value

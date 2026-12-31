@@ -28,43 +28,41 @@ theorem depthEq {i j : Nat} (branches : i ≤ 32) (limited : j ≤ 4) :
     ⟨i, by omega⟩ ⟨j, by omega⟩
 
 theorem Reader.selectorByte (r : Reader text start byte compact)
-    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+172) w a)
+    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+194) w a)
     (live : Frame domain v pc w a) (input : OperandReader (v 12) p len a bs)
-    (rd : w 12 = v 12) (mode : w 11 = v 11) :
-    let z := localByte v len 55 bs a
+    (rd : w 12 = v 12) (mode : w 8 = v 11) :
+    let z := localByte v len 39 bs a
     ∃ j, Frame domain v pc j z ∧ j 10 = (if bs.head?.isSome then 1 else 0) ∧
-      Link.AtPC text domain s (fuel+7+12) (start+179) j z ∧
-      OperandReader (v 12) p len z bs.tail ∧ j 8 = v 12 ∧ j 18 = v 11 ∧ j 9 = rv.plus (w 13) 0 := by
+      Link.AtPC text domain s (fuel+6+12) (start+200) j z ∧
+      OperandReader (v 12) p len z bs.tail ∧ j 9 = v 12 ∧ j 8 = v 11 ∧ j 18 = rv.plus (w 19) 0 := by
   have call := r.prefix_.args rv w
   rw [Replay.direct_call r.prefix_.call] at call
   have step := hit.then_tail r.exit_.image (by decide) call
-  let t := put (selector rv w) 1 (address (start+179))
+  let t := put (selector rv w) 1 (address (start+200))
   have ready : Frame domain v pc t a := by
     unfold t selector
-    iterate 6 refine Frame.write ?_ _ _ (by decide)
+    iterate 5 refine Frame.write ?_ _ _ (by decide)
     exact live
   have := h.top
   have := h.room
   have := h.fits 2
   have reader : rv.plus (w 12) 0 = v 12 := by
     rw [rd]; exact Nat.mod_eq_of_lt (h.fits 12)
-  have out : t 11 = base v+55 := by
-    change rv.plus (w 2) 55 = _
+  have out : t 11 = base v+39 := by
+    change rv.plus (w 2) 39 = _
     rw [live.sp]; exact Nat.mod_eq_of_lt (by omega)
-  have flag : t 18 = v 11 := by
-    change rv.plus (w 11) 0 = _
-    rw [mode]; exact Nat.mod_eq_of_lt (h.fits 11)
+  have flag : t 8 = v 11 := mode
   obtain ⟨j, abi, frame, status, back, data⟩ :=
-    ready.byte r.byte step (next := start+179) rfl reader out (by decide) h input
-  exact ⟨j, frame, status, back, data, (abi 8 rfl).trans reader,
-    (abi 18 rfl).trans flag, abi 9 rfl⟩
+    ready.byte r.byte step (next := start+200) rfl reader out (by decide) h input
+  exact ⟨j, frame, status, back, data, (abi 9 rfl).trans reader,
+    (abi 8 rfl).trans flag, abi 18 rfl⟩
 
 theorem Reader.readSelector (r : Reader text start byte compact)
-    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+172) w a)
-    (live : Frame domain v pc w a) (stack : Stack domain v) (apart : v 12+472 ≤ v 2-288 ∨ v 2 ≤ v 12)
+    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+194) w a)
+    (live : Frame domain v pc w a) (stack : Stack domain v) (apart : v 12+472 ≤ v 2-4000 ∨ v 2 ≤ v 12)
     (small : fs.length < 36) (fits : len < 2^32) (fields : ScanStack v a fs)
     (input : OperandReader (v 12) p len a bs) (rd : w 12 = v 12)
-    (mode : w 11 = v 11) (scanning : v 11 ≠ 0) (room : ifs fs < 32) :
+    (mode : w 8 = v 11) (scanning : v 11 ≠ 0) (room : ifs fs < 32) :
     ScanReply text domain s v pc a (Conditional.scan len fs bs) := by
   obtain ⟨j, frame, status, back, data, reader, flag, _⟩ :=
     r.selectorByte h hit live input rd mode
@@ -80,7 +78,7 @@ theorem Reader.readSelector (r : Reader text start byte compact)
     rw [if_neg (by omega)] at test
     have := h.room
     have := h.top
-    have same : Outside v (localByte v len 55 (b::rest) a) a :=
+    have same : Outside v (localByte v len 39 (b::rest) a) a :=
       fun i away cursor => localByte.outside i (by omega) cursor
     have next := back.then_tail r.exit_.image (by decide) test
     apply ScanReply.before same.scanChanges
@@ -88,20 +86,20 @@ theorem Reader.readSelector (r : Reader text start byte compact)
       (scanStack fields (by omega) apart same) data reader flag scanning
 
 theorem Reader.checkDepth {i j : Nat} (r : Reader text start byte compact)
-    (hit : Link.AtPC text domain s fuel (start+167) w a)
+    (hit : Link.AtPC text domain s fuel (start+189) w a)
     (live : Frame domain v pc w a) (stack : Stack domain v)
     (branches : i ≤ 32) (limited : j ≤ 4) (rd : w 12 = v 12)
     (total : readLE a 4 (v 12+460) = i+j) (count : readLE a 4 (v 12+464) = j) :
     let t := depth rv w (i+j) j
-    Frame domain v pc t a ∧ t 12 = v 12 ∧ t 11 = w 11 ∧ t 13 = w 13 ∧
-      Link.AtPC text domain s (fuel+5) (if 31 < i then start+63 else start+172) t a := by
+    Frame domain v pc t a ∧ t 12 = v 12 ∧ t 8 = w 8 ∧ t 19 = w 19 ∧
+      Link.AtPC text domain s (fuel+5) (if 31 < i then start+63 else start+194) t a := by
   let t := depth rv w (i+j) j
   have frame (op : Alu) : Frame domain v pc (depth op w (i+j) j) a := by
     unfold depth
     iterate 4 refine Frame.write ?_ _ _ (by decide)
     exact live
   have next : Link.AtPC text domain s (fuel+5)
-      (if 31 < i then start+63 else start+172) t a := by
+      (if 31 < i then start+63 else start+194) t a := by
     have := stack.room
     apply hit.then_segment r.exit_.image (by decide)
     rw [r.prefix_.depth, rd,
@@ -112,19 +110,19 @@ theorem Reader.checkDepth {i j : Nat} (r : Reader text start byte compact)
     dsimp only
     have projected (op : Alu) (n j : Nat) :
         depth op w n j 10 = op.subWord (op.signed 32 n) (op.signed 32 j) ∧
-        depth op w n j 14 = op.plus 0 31 := ⟨rfl,rfl⟩
+        depth op w n j 11 = op.plus 0 31 := ⟨rfl,rfl⟩
     rw [(projected rv _ _).2, (projected rv _ _).1, depthEq branches limited,
       show rv.plus 0 31 = 31 by rfl]
     split <;> exact Link.Reaches.tail _ _ _ _
   exact ⟨frame rv, rd, rfl, rfl, next⟩
 
 theorem Reader.guard (r : Reader text start byte compact)
-    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+167) w a)
-    (live : Frame domain v pc w a) (stack : Stack domain v) (apart : v 12+472 ≤ v 2-288 ∨ v 2 ≤ v 12)
+    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+189) w a)
+    (live : Frame domain v pc w a) (stack : Stack domain v) (apart : v 12+472 ≤ v 2-4000 ∨ v 2 ≤ v 12)
     (branches : ifs fs ≤ 32) (limited : loops fs ≤ 4)
     (fits : len < 2^32) (fields : ScanStack v a fs)
     (input : OperandReader (v 12) p len a bs) (rd : w 12 = v 12)
-    (mode : w 11 = v 11) (scanning : v 11 ≠ 0) :
+    (mode : w 8 = v 11) (scanning : v 11 ≠ 0) :
     ScanReply text domain s v pc a (Conditional.scan len fs bs) := by
   obtain ⟨frame, reader, flag, _, next⟩ :=
     r.checkDepth hit live stack branches limited rd
@@ -142,13 +140,13 @@ theorem Reader.guard (r : Reader text start byte compact)
 theorem Reader.preflight (r : Reader text start byte compact)
     (headers : Headers text bytes addr start) (entry : Ready s v (ptr start))
     (ram : Covers s m domain) (h : Caller domain v pc p len)
-    (stack : Stack domain v) (apart : v 12+472 ≤ v 2-288 ∨ v 2 ≤ v 12)
+    (stack : Stack domain v) (apart : v 12+472 ≤ v 2-4000 ∨ v 2 ≤ v 12)
     (input : OperandReader (v 12) p len m (0x53::bs)) (scanning : v 11 ≠ 0)
     (rom : Constants domain v addr bytes m) (fits : len < 2^32)
     (state : ScanState v m ⟨pos, len, fs⟩) (ok : Valid wire.length ⟨pos, len, fs⟩)
     (wireAt : Native.rangeBytes wire pos len = 0x53::bs)
     (grammar : Grammar) (dir : ReleaseControl.Directory) (current : Option Nat)
-    (read : grammar.read = ReleaseRange.physical dir current) :
+    (read : grammar.read = ReleaseRange.physical Extensions.reader dir current) :
     ScanReply text domain s v pc m (grammar.step wire ⟨pos, len, fs⟩) ∧
       ∀ next, grammar.step wire ⟨pos, len, fs⟩ = .inr next → Valid wire.length next := by
   refine ⟨?_, fun _ eq => grammar.valid_next ok eq⟩
@@ -157,7 +155,7 @@ theorem Reader.preflight (r : Reader text start byte compact)
   have pending : Pending 0x53 := by decide
   obtain ⟨_, w, keep, frame, hit⟩ := headers.scan entry ram h input scanning
     pending ⟨rom.toRodata, rom.protectedTable⟩
-  rw [show handler 0x53 = 165 by decide] at hit
+  rw [show handler 0x53 = 187 by decide] at hit
   have group := headers.dispatch.group rv w
   dsimp only at group
   obtain ⟨mode, rd, _, _, _, hdr⟩ := keep.fields h (by decide) (by decide)

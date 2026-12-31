@@ -17,7 +17,7 @@ variable {domain : Nat → Prop} {u v w : Registers} {m a : RAM} {s : Cpu}
   {work frame dst log n left used fuel : Nat}
 
 private theorem symbols (n : Nat) (old : ByteArray)
-    (hit : Link.AtPC Verifier.text domain s fuel (if n = 0 then 8319+178 else 8319+163) u m)
+    (hit : Link.AtPC Verifier.text domain s fuel (if n = 0 then ZstdPC.emit+178 else ZstdPC.emit+163) u m)
     (table : CodeTable domain m (u 18) work lookup log)
     (span : OutputSpan domain (u 18) work (u 10) n)
     (count : u 5 = u 10+n)
@@ -29,7 +29,7 @@ private theorem symbols (n : Nat) (old : ByteArray)
       Appended old output a (u 10) n ∧
       pending lookup log input left used old n =
         (if v 17 ≤ left then some (left-v 17,output) else none) ∧
-      Link.AtPC Verifier.text domain s k (8319+178) v a := by
+      Link.AtPC Verifier.text domain s k (ZstdPC.emit+178) v a := by
   induction n generalizing u m used old fuel with
   | zero =>
     refine ⟨fuel,u,m,old,rfl,by omega,fun _ _ => rfl,fun _ _ => rfl,
@@ -65,7 +65,7 @@ private theorem symbols (n : Nat) (old : ByteArray)
     rw [pending.step old n table.short (by omega) width picked,model]
 
 theorem group (old : ByteArray)
-    (hit : Link.AtPC Verifier.text domain s fuel (8319+163) u m)
+    (hit : Link.AtPC Verifier.text domain s fuel (ZstdPC.emit+163) u m)
     (table : CodeTable domain m (u 18) work lookup log)
     (span : OutputSpan domain (u 18) work (u 10) n) (live : 0 < n) (cap : n ≤ 5)
     (count : u 5 = u 10+n) (current : u 15 = Block.window input left 0)
@@ -76,9 +76,9 @@ theorem group (old : ByteArray)
       Appended old output a (u 10) n ∧
       Zstd.scalar lookup log input left old n =
         (if v 17 ≤ left then some (left-v 17,output) else none) ∧
-      Link.AtPC Verifier.text domain s k (8319+178) v a := by
+      Link.AtPC Verifier.text domain s k (ZstdPC.emit+178) v a := by
   have entry : Link.AtPC Verifier.text domain s fuel
-      (if n = 0 then 8319+178 else 8319+163) u m := by rw [if_neg (by omega)]; exact hit
+      (if n = 0 then ZstdPC.emit+178 else ZstdPC.emit+163) u m := by rw [if_neg (by omega)]; exact hit
   have word : u 15 = slli (Zstd.look input left) 0 := current
   simpa only [Nat.zero_add,pending,if_pos (Nat.zero_le left),Nat.sub_zero] using
     symbols n old entry table span count word debit bits offset (by omega)

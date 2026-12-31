@@ -29,6 +29,7 @@ def varuint(n):
 
 
 class Calls:
+    word_order = "big"
     lower = staticmethod(lower)
     slice_bytes = staticmethod(slice_bytes)
 
@@ -73,7 +74,7 @@ class Calls:
     def literal_column(self, step):
         values = step.param
         if step.outputs[0].kind == "num":
-            values = tuple(word(int.from_bytes(value, "little")) for value in values)
+            values = tuple(word(int.from_bytes(value, "little"), self.word_order) for value in values)
         width = len(values[0])
         if 0 < width <= 255 and width * len(values) <= MAX_ITEM and all(len(v) == width for v in values):
             # Put the table in the call's literal operand so distinct tables
@@ -112,7 +113,7 @@ class Calls:
                 if end > AUX:
                     raise ValueError("routine arguments or results overlap scratch registers")
                 code = self.lower(step, list(range(arity)), list(range(arity, end)))
-            inputs = call_operands(step, inputs)
+            inputs = call_operands(step, inputs, self.word_order)
             if step.op in ("add", "sub", "mul") and i < len(steps):
                 reduction = steps[i]
                 result, = step.outputs
@@ -186,7 +187,7 @@ def compile_program(profile):
                for slot, values in columns.items()}
     body, _ = share_results(body)
     builder = Calls()
-    builder.call(policy_const(PRIME, word(P)), (), ())
+    builder.call(policy_const(PRIME, word(P, builder.word_order)), (), ())
     builder.steps(prefix, (value for values in columns.values() for value in set(values)))
     builder.repeat(len(queries), columns)
     builder.steps(body)

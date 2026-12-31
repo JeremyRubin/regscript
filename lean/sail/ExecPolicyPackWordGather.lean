@@ -29,18 +29,18 @@ private theorem gather.value (w : Registers) (p : Nat) (a b c d e f g h : UInt8)
 
 theorem WordCode.read (code : WordCode (loadLinked text 0) policy helper)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+752) w m)
+    (hit : Link.AtPC text domain s fuel (policy+795) w m)
     (active : Active domain v w pc m) (span : Pair.Span domain v m 16 p xs) :
     if xs.length ≠ 8 then Answer text domain s v pc m false
-    else ∃ t, Active domain v t pc m ∧ t 11 = (VM.unsigned xs).toUInt64.toNat ∧ t 12 = w 12 ∧
-      Link.AtPC text domain s (fuel+3+23) (policy+778) t m := by
+    else ∃ t, Active domain v t pc m ∧ t 11 = (VM.unsigned xs.reverse).toUInt64.toNat ∧ t 12 = w 12 ∧
+      Link.AtPC text domain s (fuel+3+23) (policy+821) t m := by
   have := active.stack.top
   have := active.stack.fits 2
   let u := put (put w 10 xs.length) 11 8
   have live : Active domain v u pc m :=
     active.keep (Preserved.trans (.put_reg _ _ _ rfl) (.put_reg _ _ _ rfl)) (fun _ _ _ => rfl)
   have next : Link.AtPC text domain s (fuel+3)
-      (if xs.length ≠ 8 then policy+854 else policy+755) u m := by
+      (if xs.length ≠ 8 then policy+896 else policy+798) u m := by
     apply hit.then_segment image (by decide)
     rw [code.size, active.sp, show rv.plus (base v) 24 = base v+24 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun i lo hi => active.stack.mapped i (by omega) (by omega)) span.size ?_
@@ -52,12 +52,12 @@ theorem WordCode.read (code : WordCode (loadLinked text 0) policy helper)
   rename_i valid
   rw [if_neg valid] at next
   have len : xs.length = 8 := by omega
-  have bound : VM.unsigned xs < 2^64 := by
-    have claim := VM.unsigned_lt xs
-    rw [len] at claim
+  have bound : VM.unsigned xs.reverse < 2^64 := by
+    have claim := VM.unsigned_lt xs.reverse
+    rw [List.length_reverse, len] at claim
     exact claim
-  rw [show (VM.unsigned xs).toUInt64.toNat = VM.unsigned xs from Nat.mod_eq_of_lt bound]
-  obtain ⟨a,b,c,d,e,f,g,h,rfl⟩ := octets.split len
+  rw [show (VM.unsigned xs.reverse).toUInt64.toNat = VM.unsigned xs.reverse from Nat.mod_eq_of_lt bound]
+  obtain ⟨h,g,f,e,d,c,b,a,rfl⟩ := octets.split len
   have fields (op : Alu) (p a b c d e f g h : Nat) :
       Active domain v (gather op u p a b c d e f g h) pc m ∧
         gather op u p a b c d e f g h 12 = w 12 := by
@@ -70,7 +70,7 @@ theorem WordCode.read (code : WordCode (loadLinked text 0) policy helper)
   refine ⟨_, held, gather.value _ _ _ _ _ _ _ _ _ _, format, ?_⟩
   apply next.then_segment image (by decide)
   rw [code.word]
-  exact octets.reaches live span (Link.Reaches.tail _ _ _ _)
+  exact octets.reaches live.toFrame span (by decide) (Link.Reaches.tail _ _ _ _)
 
 end
 

@@ -8,7 +8,7 @@ from curves.curve_registry import REGISTRY
 from curves.fixture_signer import bip340
 from register_vm import DEQUE_LEAF_VERSION, register_work_budget, execute_register
 from script_vm import ScriptFailure
-from curves.run import HERE, compile_program, deque_spend, inputs, make_spend, measure
+from curves.run import HERE, compile_program, deque_receipt, deque_spend, inputs, make_spend, measure
 
 
 class NamedSpendTests(unittest.TestCase):
@@ -37,11 +37,15 @@ class NamedSpendTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "rejected the transaction signature"):
                     make_spend(curve, public, code, annex, bytes.fromhex(explicit["signature"]))
 
+    def test_declared_work_counts_toward_transaction_weight(self):
+        receipt = deque_receipt("default-p521")
+        self.assertEqual((receipt["physical_weight"], receipt["effective_weight"]), (627, 976))
+
     def test_current_curve_signature_commits_to_the_deque_leaf(self):
         code, signature, tx = deque_spend("default-p521")
-        self.assertEqual((tx.context.leaf_version, len(code), code[:4]), (DEQUE_LEAF_VERSION, 82, bytes.fromhex("80 fb 05 20")))
+        self.assertEqual((tx.context.leaf_version, len(code), code[:4]), (DEQUE_LEAF_VERSION, 80, bytes.fromhex("80 fa 05 20")))
         result = execute_register(code, [signature], tx.control_block, sighash_context=tx.context, annex=tx.context.annex)
-        self.assertEqual((result.budget_spent, result.budget_remaining), (3050, 2))
+        self.assertEqual((result.budget_spent, result.budget_remaining), (3047, 1))
         old = json.loads((HERE / "named_receipts.json").read_text())["default-p521"]
         with self.assertRaisesRegex(ScriptFailure, "verification failed"):
             execute_register(code, [bytes.fromhex(old["signature"])], tx.control_block,

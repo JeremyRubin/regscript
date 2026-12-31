@@ -33,9 +33,9 @@ def carries (op : Alu) (w : Registers) :=
   put t 21 (op.plus (t 12) (t 10))
 
 structure ProductCode (code : List Insn) (product : Nat) : Prop where
-  multiply : ∀ op w, runSegment code op 22 (product+114) w =
+  multiply : ∀ op w, runSegment code op 22 (product+146) w =
     let t := carries op (limbs op w)
-    if w 19 ≠ t 11 then .tail (address (product+228)) t else .tail (address (product+136)) t
+    if w 19 ≠ t 11 then .tail (address (product+282)) t else .tail (address (product+168)) t
 
 end
 

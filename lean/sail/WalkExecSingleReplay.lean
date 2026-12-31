@@ -25,7 +25,7 @@ variable {work : CSource.Charge.Work} {main : List ReleaseControl.Instr}
 
 theorem IsCall.replay (kind : IsCall b) (dispatch : UnitDispatch e)
     (parsed : ReleaseDirectory.parse program = some (dir,cost))
-    (scan : ReleaseControl.scan dir none dir.main = .code main)
+    (scan : ReleaseControl.scan dir none dir.main Extensions.reader = .code main)
     (head : dir.main = b::id::bs) (funded : st.remaining ≠ 0)
     (inputs : (ReleaseControl.arities dir)[id.toNat]? = some arity)
     (read : readArgs dir.cursorBanks.length arity.toNat bs = some (args,recordTail b rest))
@@ -35,7 +35,7 @@ theorem IsCall.replay (kind : IsCall b) (dispatch : UnitDispatch e)
         (dispatchState st)).bind fun loaded =>
         (call [] 0 id.toNat loaded).bind fun result =>
           ReleaseReplay.range dir none e call (id::bs).length (0+1+(id::bs).length-rest.length)
-            ⟨0,0⟩ rest [] 0 (finishRecord e b mask (dispatchState st) result) := by
+            ⟨0,0⟩ rest [] 0 (finishRecord e b mask (dispatchState st) result) Extensions.reader := by
   obtain ⟨atom, mask, frame, single⟩ := kind.single dispatch parsed inputs read call
   have paid := dispatch st
   rw [if_neg funded] at paid
@@ -50,12 +50,12 @@ theorem IsCall.replay (kind : IsCall b) (dispatch : UnitDispatch e)
 theorem preflightDecision.accept
     (live : preflightDecision program work = .inr dir)
     (parsed : ReleaseDirectory.parse program = some (dir,cost))
-    (ready : ReleaseControl.definitionsUsing ReleaseControl.frame dir = some (.ready defs))
-    (scan : ReleaseControl.scan dir none dir.main = .code main)
+    (ready : ReleaseControl.definitionsUsing Extensions.reader dir = some (.ready defs))
+    (scan : ReleaseControl.scan dir none dir.main Extensions.reader = .code main)
     (services : ReleaseMachine.Host → ReleaseControl.Effects ReleaseMachine.State)
     (host : ReleaseMachine.Host) (stream : Bytes) :
     let ops := (services {host with program}).located dir
-    (ReleaseInterpreter.runWithEffects services ReleaseControl.frame host program stream
+    (ReleaseInterpreter.runWithEffects services Extensions.reader host program stream
       work.remaining.toNat).isSome =
       (ReleaseControl.execList ops (ReleaseControl.invoke ops defs) [] 0
         (mainState dir stream (work.remaining.toNat-cost)) main).any (·.stream.isEmpty) := by

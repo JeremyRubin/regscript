@@ -43,13 +43,13 @@ private theorem reloadValues (op : Alu) (w : Registers) (origin first len pos : 
   have free : k ≠ 12 ∧ k ≠ 13 := by simp [volatile] at quiet; omega
   simp only [returnRegs, put, free, ↓reduceIte]
 
-theorem Driver.reload (d : Driver text domain s v w caller pc m owner (site+232))
+theorem Driver.reload (d : Driver text domain s v w caller pc m owner (site+234))
     (code : ReturnCode (loadLinked text 0) site) (image : Link.Image text)
     (entry : DequeCaller domain v caller pc) (row : ReturnRow v m n f) (small : n < 255)
     (idx : w 10 = n) (slot : w 11 = returnAddress v n)
     (programBase : readLE m 8 (v 10+72) = origin) (fits : origin+f.first < 2^64) :
     ∃ t, Driver text domain s v t caller pc (reloadRAM v m origin f) owner
-      (if n ≠ 0 then site+242 else site+241) ∧ t 11 = returnAddress v n := by
+      (if n ≠ 0 then site+244 else site+243) ∧ t 11 = returnAddress v n := by
   obtain ⟨fuel, hit⟩ := d.hit
   have := entry.low
   have := entry.top
@@ -59,7 +59,7 @@ theorem Driver.reload (d : Driver text domain s v w caller pc m owner (site+232)
   obtain ⟨lo, hi⟩ := returnAddress.bound (v := v) small
   obtain ⟨ptr, same, kept⟩ := reloadValues rv w origin f.first f.len f.pos
   let t := put (put (returnRegs rv w origin f.first) 12 f.len) 12 f.pos
-  have step : Link.AtPC text domain s (fuel+9) (if n ≠ 0 then site+242 else site+241)
+  have step : Link.AtPC text domain s (fuel+9) (if n ≠ 0 then site+244 else site+243)
       t (reloadRAM v m origin f) := by
     apply hit.then_segment image (by decide)
     rw [code.reader, d.args.baseAddress, d.args.machine, slot, idx,

@@ -23,7 +23,7 @@ variable {e : Main} {lengths storage slots : Nat} {st : State} {a z : RAM}
     callee's spills. Empty sources need no address separation. -/
 structure SourcePointer (e : Main) (a : RAM) (lengths storage : Nat)
     (st : State) (xs : Bytes) (p : Nat) : Prop where
-  outside : xs.length ≠ 0 → p+xs.length ≤ e.v 2-execStackDepth ∨ e.v 2-736 ≤ p
+  outside : xs.length ≠ 0 → p+xs.length ≤ e.v 2-execStackDepth ∨ e.v 2-752 ≤ p
   source : DirectPointer e.v e.workspace e.width p xs ∨
     BankPointer e.domain e.v a lengths storage st.banks p xs
 
@@ -40,7 +40,7 @@ def ReadsPointer (text : List Nat) (domain : Nat → Prop) (v : Registers) (m : 
 theorem Cells.resolve (cells : Cells e lengths storage st a)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
-    (rom : 0x194dc ≤ 0x19188+e.bytes.length)
+    (rom : 0x1b844 ≤ 0x1b4f0+e.bytes.length)
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ e.workspace)
     (endPtr : e.workspace+(3080+15*e.width) < 2^64)
@@ -58,9 +58,11 @@ theorem Cells.resolve (cells : Cells e lengths storage st a)
     obtain ⟨p, back, span, clear, away, ptr⟩ :=
       view.read machine scratch common access image hit abi input bank.1 bank.2 value
     exact ⟨p, back, span, clear, away, .inr (ptr.original cells.banks entry all)⟩
-  have registers := cells.regs.afterControl (depth := writerDepth) arena entry (by omega) all
+  have outside := gap.imp_left (fun h => Nat.le_trans h (Nat.sub_le_sub_left
+    (show writerDepth ≤ execStackDepth by decide) _))
+  have registers := cells.regs.afterControl (depth := writerDepth) arena entry outside all
   obtain ⟨p, back, span, clear, ptr⟩ :=
-    registers.movePointer entry arena (by omega) endPtr machine scratch common access
+    registers.movePointer entry arena outside endPtr machine scratch common access
       image hit abi input bank value
   refine ⟨p, back, span, clear, ?_, .inl ptr⟩
   have := space.cells

@@ -1,4 +1,6 @@
-import VerifierFetch
+import RegScript.RV.Verifier.Indexed
+import ZstdPC
+import Verifier
 import Zstd.Paged.LiteralLoopCode
 
 namespace RegScript.RV64.SailProof
@@ -8,8 +10,8 @@ open Verifier ZstdOp.Paged.Literal
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem zstd_paged_literal_loop : LoopCode code 8319 := by
-  exact ⟨fun _ _ => rfl,fun _ _ => rfl,fun _ _ => rfl,fun _ _ => rfl⟩
+theorem zstd_paged_literal_loop : LoopCode code ZstdPC.emit := by
+  constructor <;> intros <;> rw [Indexed.replay_eq] <;> rfl
 
 run_cmd auditExecution (allowPlatform := true)
 

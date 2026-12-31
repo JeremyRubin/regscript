@@ -19,7 +19,7 @@ variable {svc : Link.Services} {m : Model} {s : Cpu} {st : State}
   {fee id first n count : Nat} {ids : List Nat} {ifs : Nat}
 
 private theorem compiledCount {rows : List (Nat × Bytes)}
-    (compiled : rows.mapM (routineUsing frame dir) = some defs) :
+    (compiled : rows.mapM (routineUsing Extensions.reader dir) = some defs) :
     defs.length = rows.length := by
   induction rows generalizing defs with
   | nil => cases compiled; rfl
@@ -30,9 +30,9 @@ private theorem compiledCount {rows : List (Nat × Bytes)}
     exact congrArg Nat.succ (ih more)
 
 theorem routineCount (parsed : ReleaseDirectory.parse program = some (dir, fee))
-    (ready : definitionsUsing frame dir = some (.ready defs)) :
+    (ready : definitionsUsing Extensions.reader dir = some (.ready defs)) :
     defs.length = dir.routines.length := by
-  have count := compiledCount ((ready_iff frame dir _ defs).mp ready)
+  have count := compiledCount ((ready_iff Extensions.reader dir _ defs).mp ready)
   rwa [List.length_zip, (NanoBase.DirectorySpans.facts parsed).starts, Nat.min_self] at count
 
 /-- Admission consumes one unit of call depth. The parent's remaining
@@ -52,7 +52,7 @@ theorem invoke_admission (found : defs[id]? = some defn)
     if_neg (fun ok => valid ok.1)]
 
 theorem invoke_start (parsed : ReleaseDirectory.parse program = some (dir, fee))
-    (ready : definitionsUsing frame dir = some (.ready defs)) :
+    (ready : definitionsUsing Extensions.reader dir = some (.ready defs)) :
     ReleaseControl.invoke effects defs = invokeFuel effects defs (dir.routines.length-0) := by
   rw [ReleaseControl.invoke, routineCount parsed ready, Nat.sub_zero]
 
@@ -71,14 +71,14 @@ def Model.routine (m : Model) (effects : ReleaseControl.Effects State)
 theorem Steps.activate {live : Scope → Nat → Bytes → State → Cpu → Prop}
     (rules : Steps svc (m.routine effects defs n id first live))
     (found : defs[id]? = some defn)
-    (compiled : routineUsing frame m.dir (first,wire) = some defn)
+    (compiled : routineUsing Extensions.reader m.dir (first,wire) = some defn)
     (admitted : Batch.admitted n m.dir.routines.length ⟨ids.length,ifs⟩ defn.peak)
     (entry : live (.root ids ifs) 0 wire st s) :
     ServiceRun svc m s (invokeFuel effects defs (m.dir.routines.length-n) ids ifs id st)
       (live (.root ids ifs) wire.length []) := by
   rw [invoke_admission found, if_pos admitted]
   unfold routineUsing at compiled
-  cases scan : ReleaseControl.scan m.dir (some first) wire frame with
+  cases scan : ReleaseControl.scan m.dir (some first) wire Extensions.reader with
   | invalid | success => rw [scan] at compiled; contradiction
   | code code =>
     rw [scan] at compiled

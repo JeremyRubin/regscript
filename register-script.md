@@ -15,15 +15,15 @@
 This BIP defines Register Script, a spending language for a new
 Pay-to-Merkle-Root (P2MR) leaf version. Wallets can use one instruction
 set to verify different signature schemes, including post-quantum
-schemes. A 182-byte program verifies a standard 7,856-byte
+schemes. A 167-byte program verifies a standard 7,856-byte
 SLH-DSA-SHA2-128s signature on the transaction digest. A block-height
 check for height 1 adds two program bytes.
 
 Programs read witness bytes in order and use registers and declared
 memory for intermediate values. Counted loops and shared routines let
-them reuse code. Nodes charge verification to a budget shared by the
-transaction's Register Script inputs. A block limits how much work its
-transactions can reserve.
+them reuse code. Each Register Script input has its own work budget.
+Reserving more work than its physical weight covers increases the
+transaction’s effective weight.
 
 ## Copyright
 
@@ -46,7 +46,7 @@ sibling hashes to compute Merkle roots. Counted loops encode the repeated
 instructions once. Named registers let each round read the public seed
 and update the current digest directly. The verifier reads the standard
 signature in order from one witness stream. The complete witness in the
-depth-one example takes 8,205 bytes without an annex.
+depth-one example takes 8,062 bytes without an annex.
 [Hashing and Merkle paths](#hashing-and-merkle-paths) ·
 [SLH-DSA example](slh-dsa-sha2-128s-script.md#test-vector-and-reference-implementation) ·
 [Signed timelock examples](#signed-spending-policy-examples)
@@ -54,8 +54,8 @@ depth-one example takes 8,205 bytes without an annex.
 A short program can describe a large number of hash operations. Nodes
 check the storage declarations against a fixed memory limit and charge
 for the decoded program size and the work its instructions perform.
-RegScript inputs share the transaction's reserved work. A block-wide
-limit bounds the sum of those reservations.
+An input cannot borrow unused work from any other input. The block
+weight limit includes the cost of extra reservations.
 [Storage and routine rules](#declared-memory-and-shared-code) ·
 [Work accounting](#work-accounting)
 
@@ -64,6 +64,7 @@ limit bounds the sum of those reservations.
 [Language and execution](#language-and-execution) · [Assembly](#assembly) ·
 [Tokens and operand types](#tokens-and-operand-types) ·
 [Execution rules](#execution-rules) · [Instructions](#instructions) ·
+[Transaction fields and streaming SHA-256](register-script-introspection.md) ·
 [Encoding and operands](#encoding-and-operands) ·
 [Costing and static analysis](#costing-and-static-analysis)
 
@@ -89,7 +90,7 @@ collection of byte strings. A node can determine the program's
 [memory layout](#declared-memory-and-shared-code) before execution.
 
 A program can describe a repeated calculation once. Each repetition
-draws on the transaction's [work budget](#work-accounting).
+draws on the input’s [work budget](#work-accounting).
 [Ordinary execution](#entry-and-exit) succeeds only if the program
 finishes within budget, passes every check and consumes the entire
 witness stream.
@@ -218,7 +219,7 @@ The range operator `..=` includes the upper bound, as in
 offsets with an exclusive end. For example, `@data[0..520]` selects
 the 520 bytes at offsets 0 through 519.
 
-For `scalar__n` in `CHAIN`, the digest width `n` comes from the pair
+In `CHAIN` and addressed `PATH`, the digest width `n` comes from the pair
 `w:n`. Width checks use the bytes supplied by the source. For example,
 `b1` supplies one byte, so it fails the `scalar__8` check in
 `PACKCOMPACT`. As a `word-source` in `ADD`, it supplies the word for 1.
@@ -249,7 +250,10 @@ such as `bytes[i]`, `m0[2]` or `@data[0..8]` are literal.
 | `word-format` | `scriptnum`, `ule` or `ube`. |
 | `width-pair` | `w:n` in decimal, with address width `w` in 1–8 and digest width `n` in 1–32, both in bytes. |
 | `path-mode` | `node:depth` or `leaf:depth`, with decimal depth in 0–127. |
-| `path-node` | A scalar containing the initial `n`-byte node, or `witness` to read that node from the stream. |
+| `initial-value` | A scalar containing the initial `n`-byte value of `CHAIN` or addressed `PATH`, or `witness` to read that value from the stream. |
+| `chain-start` | A scalar of at most eight bytes or `rN[i]` for one byte at the innermost loop ordinal in register `rN`. |
+| `stream-state` | `IV` (also written `z""`) or a register or memory selector for a [serialized SHA-256 context](register-script-introspection.md#state-encoding). |
+| `tx-field` | A [transaction field](register-script-introspection.md#indexed-transaction-fields) such as `INPUT_AMOUNT` or `LOCKTIME`. |
 | `hash-type` | A [signature hash type](#signatures-and-timelock-layouts) given by name, numeric byte or register, with an optional [`CODEPOSITION` suffix](#transaction-signatures). |
 | `string-id` | A name in the `SPECSTR` table or an unsigned 64-bit integer in decimal or hexadecimal. |
 | `curve-name` | `secp256k1` or `P-521`. |
@@ -283,6 +287,13 @@ contributes them in oldest-to-newest order. Resolve operands from
 left to right before writing the result. The expanded vector has
 at most 64 segments.
 
+By default, concatenate the segments in order. For `JOIN` and
+`SHA256STREAM`, the optional `FRAMED` keyword prefixes **each
+expanded segment** with its byte length as an eight-byte little-endian
+word. This includes empty segments and each entry in a grouped pop.
+An empty vector contributes no bytes. No selector count, state or call
+boundary enters the serialization. [Framing examples](register-script-introspection.md#framing)
+
 ### Execution rules
 
 The program directory determines the initial [memory layout](#declared-memory-and-shared-code)
@@ -308,12 +319,15 @@ computed by the program.
 
 #### Values and notation
 
-`||` concatenates byte strings. `BE(x,n)` encodes an unsigned integer
-as exactly `n` big-endian bytes and fails on overflow. Interpret
-unsigned byte strings as big-endian, with the empty string
-representing zero. Bit offsets count from the most significant bit of
-the first byte. Arithmetic on offsets, lengths, widths, counts and
-work balances is exact.
+`||` concatenates byte strings. `LE(x,n)` and `BE(x,n)` encode an unsigned
+integer as exactly `n` bytes in little-endian and big-endian order,
+respectively. Both fail on overflow. A numeric word is `LE(x mod 2^64,8)`.
+
+Bit offsets count from the most significant bit of the first byte.
+`JOIN_BITS` and the address fields of `CHAIN` and addressed `PATH`
+interpret unsigned byte strings in big-endian order, with the empty
+string representing zero. Arithmetic on offsets, lengths, widths,
+counts and work balances is exact.
 
 <a id="declared-deques-and-shared-code"></a>
 
@@ -322,7 +336,7 @@ work balances is exact.
 Declare up to 64 memory regions followed by up to 255 routines.
 Region and routine IDs advance from zero in declaration order. Main
 may be empty. An optional `BUDGET` declaration comes first and
-specifies the input's compute contribution.
+specifies the input’s absolute compute allowance.
 
 With no memory declarations, the program has one empty region `m0`
 with **1,000 slots**. Each slot can hold any register value, including
@@ -422,6 +436,9 @@ position in the deque, regardless of when an entry was inserted.
 | `POP (dst:reg) (region:region-id)` | Remove the newest entry and write it to `dst`. Fail on an empty memory region. |
 | `POPFRONT (dst:reg) (region:region-id)` | Remove the oldest entry and write it to `dst`. Fail on an empty memory region. |
 | `COUNT (dst:reg) (region:region-id)` | Write the live count as an eight-byte word. |
+| `TRIM (region:region-id) (front:word-source) (back:word-source)` | Read both counts, then discard `front` oldest and `back` newest entries. Fail if the total exceeds the live count. Two zeros keep every entry. |
+| `TRIM (region:region-id) ALL` | Empty the region, preserving its capacity and cursor ages. |
+| `LOADPATH (region:region-id) (input:word-source)` | [Replace the live entries](register-script-introspection.md#loadpath) with the selected input's authenticated sibling hashes. Require a fixed-width `u256` region of at least 128 slots. |
 
 Enforce width, fullness and age checks before exposing a result.
 The destination `push(m0)` appends like `PUSH m0`. A `PUSHFRONT`
@@ -433,6 +450,13 @@ A program can use `PUSH` and `POP` at one end and `PUSHFRONT` and
 Either pop can remove the last entry, whichever end supplied it.
 A full `WRITE` evicts the front entry, including one just inserted
 by `PUSHFRONT`. An eviction is permanent.
+
+Neither form of [`TRIM`](register-script-introspection.md#trim) nor
+`LOADPATH` changes the remembered cursor ages. Trimming an empty region
+with zero counts or `ALL` succeeds. Discarded slots are inaccessible
+until written again. `LOADPATH` starts at slot zero, with the sibling
+nearest the leaf at the front. It replaces the live range even in a
+full region. A path of depth zero empties the region.
 
 To use a region as a fixed-size array, declare it with `FILL(0)`, for
 example `FILL(0) u16 m0[8];`. All eight cells start live and contain
@@ -617,7 +641,7 @@ unless stated otherwise.
 [Naming program bytes](#naming-program-bytes) ·
 [Arithmetic and comparisons](#arithmetic-and-comparisons) · [Byte reductions](#byte-reductions) ·
 [Hashing and Merkle paths](#hashing-and-merkle-paths) ·
-[Transaction signatures](#transaction-signatures) · [Timelocks](#timelocks)
+[Transaction fields](#transaction-fields) · [Transaction signatures](#transaction-signatures) · [Timelocks](#timelocks)
 
 #### Constants and witness reads
 
@@ -633,7 +657,7 @@ unless stated otherwise.
 | `UNPACK (dst:dest) (src:scalar) (format:word-format)` | Decode bytes in the selected format and return an eight-byte word. |
 | `PACK (dst:dest) (src:scalar__8) (format:word-format)` | Require an eight-byte value and serialize it in the selected format. |
 
-Each assigned `SPECSTR` loads a 32-byte constant. IDs 0 through 5
+IDs 0 through 6 of `SPECSTR` load 32-byte constants. IDs 0 through 5
 give the SHA256 digest of the exact ASCII name in the table, without a
 terminator. ID 6 gives the two bytes `00 1e` followed by the 30 ASCII
 bytes `Bitcoin/P2MR/SLH-DSA-SHA2-128s`. This is the literal
@@ -649,13 +673,19 @@ bytes `Bitcoin/P2MR/SLH-DSA-SHA2-128s`. This is the literal
 | 5 | `RegisterScript/BIP340SCHNORR/expand` | `7acd81ac18e223ca8d38b0292507a73741164a877c2572a8fd358e77d0ed0e06` |
 | 6 | `SLH128sPurePrefix` | `001e426974636f696e2f50324d522f534c482d4453412d534841322d31323873` |
 
+IDs 16 through 22 load [40-byte SHA-256 starting states](register-script-introspection.md#initial-and-tagged-states).
+ID 16, `SHA256IV`, has the initial SHA-256 words and a byte count of
+zero. For each tag ID `t` from 0 through 5, ID `17 + t` appends
+`Midstate` to the tag name. Its state has absorbed two copies of the
+tag digest without padding, for a byte count of 64.
+
 For example, `SPECSTR r11 TapLeaf;` and `SPECSTR r11 0;` load the
 same digest. To compute the tagged hash of a preimage in `r0`, use
 `HASH r1 32 r11 r11 r0;`. The two occurrences of `r11` supply the
 two copies of the tag digest. An unassigned ID is a structural
 [`SUCCESS` marker](#scan-for-success).
 
-For `scriptnum`, `PACK` interprets the eight-byte big-endian word as
+For `scriptnum`, `PACK` interprets the eight-byte little-endian word as
 a signed two's-complement integer and emits its minimal little-endian
 signed-magnitude Script number. `UNPACK` requires a minimal Script
 number in the signed 64-bit range and returns the corresponding
@@ -713,8 +743,8 @@ to add or remove entries.
 | Assembly | Execution |
 | --- | --- |
 | `SIZE (dst:dest) (src:scalar)` | Return the byte length as an eight-byte word. |
-| `SIZE (dst:dest) PROGRAM` | Return `BE(D,8)`, where `D` is the byte length of the entire authenticated decoded program. |
-| `JOIN (dst:dest) (segments:vector)` | Concatenate the segments. Require at most 520 output bytes. |
+| `SIZE (dst:dest) PROGRAM` | Return `word(D)`, where `D` is the byte length of the entire authenticated decoded program. |
+| `JOIN (dst:dest) [FRAMED] (segments:vector)` | Concatenate the segments with optional [length prefixes](#scalar-and-vector-sources). Require at most 520 bytes in the complete result. |
 | `SLICE (unit:slice-unit) (dst:dest) (src:slice-source) (start:u8) (length:u8) [PAD (out:u8<1..=255>)]` | Extract a field from the source using the units and output width described below. |
 | <a id="op-slice"></a>`SLICE (unit:byte-unit) (dst:dest) PROGRAM (start:program-offset) (length:program-length)` | Copy `length` bytes from the authenticated decoded program. |
 | `SLICE (unit:byte-unit) (dst:dest) PROGRAM (range:program-range)` | Assemble the same instruction using the selected offset and length. |
@@ -900,16 +930,21 @@ as `DATA!` with generated names such as `@data_1`.
 
 #### Arithmetic and comparisons
 
-`IF`, `ADD`, `SUB`, `MUL`, `MULADD`, `NUMEQUAL` and `LT` have
-numeric source positions. A named register in such a position must
-contain exactly eight big-endian bytes, as must a memory value.
-The constants `b0` through `b15` supply 0 through 15. Both `z""` and every
-`zN` constant supply numeric zero. The source `i` supplies
-the active loop ordinal. These immediate values produce eight-byte
-words.
-For an integer `x`, `word(x) = BE(x mod 2^64, 8)`. Byte operations and
+Arithmetic, `IF`, transaction indices, `TRIM` counts and the number
+of `PATH TAPBRANCH` steps use word sources. A register or memory
+value in a word position must contain exactly eight little-endian
+bytes. The constants `b0` through `b15` supply 0 through 15. Both `z""`
+and every `zN` constant supply numeric zero. The source `i` supplies
+the active loop ordinal. These numeric interpretations leave the
+byte strings unchanged in ordinary scalar positions.
+
+For an integer `x`, `word(x) = LE(x mod 2^64, 8)`. Byte operations and
 hashes consume these eight bytes directly. `LT`, `MUL` and `MULADD`
 interpret each word as an unsigned integer from 0 through $2^{64}-1$.
+
+For example, `ADD r0 b0 b1;` writes `01 00 00 00 00 00 00 00`.
+The one-byte mask in `AND r1 r0 b1;` selects the low bit.
+`TXGET` returns input and output amounts as words.
 
 `NOT`, `BOOLAND`, `BOOLOR` and `VERIFY` accept arbitrary byte strings.
 A string is true if it contains any nonzero byte. Empty and all-zero
@@ -917,9 +952,8 @@ strings are false. Both the single byte `80` and the word for 128 are
 true under this conversion. Only the latter is a valid register input
 to `IF`. The `scriptnum` codec retains its own minimal encoding rules.
 
-`EQUAL`, `NUMEQUAL`, `LT`, `NOT`, `BOOLAND`, `BOOLOR` and
-`BIP340SCHNORR` write exactly `word(0)` for false or `word(1)` for
-true. These results can feed arithmetic, `IF` and `VERIFY` directly.
+`EQUAL`, `NUMEQUAL`, `LT`, `NOT`, `BOOLAND` and `BOOLOR` write exactly
+`word(0)` for false or `word(1)` for true. These results can feed arithmetic, `IF` and `VERIFY` directly.
 
 | Assembly | Execution |
 | --- | --- |
@@ -968,7 +1002,7 @@ digit sums, ranges and differences between strings.[^reductions]
 
 | Assembly | Execution |
 | --- | --- |
-| `REDUCE (mode:reduction) (dst:dest) (lhs:scalar[0..=520]) (rhs:reduction-source) (out:u8<1..=8>)` | Reduce the paired bytes as specified below and return `BE(result,out)`. |
+| `REDUCE (mode:reduction) (dst:dest) (lhs:scalar[0..=520]) (rhs:reduction-source) (out:u8<1..=8>)` | Reduce the paired bytes as specified below and return `LE(result,out)`. |
 
 Read `lhs` as a string of $n$ unsigned bytes, $0 \le n \le 520$.
 Pair each byte $x$ with the immediate byte $y$ or with the byte $y$
@@ -994,7 +1028,9 @@ does not fit the requested output width.
     nonzero bytes, `L2SQ` sums squares, `LINF` finds the maximum and
     `HAMMING` counts set bits. With 255, `LINF` gives 255 minus the
     minimum of a nonempty string. For base-16 digits, `REDUCE L1 r0 r1 15 2;`
-    sums the complements for a Winternitz checksum. With two strings,
+    sums the complements for a Winternitz checksum. Use `BYTEREV r0 r0;`
+    before extracting its most significant digits with `DIGITS`.
+    With two strings,
     `L1` measures their sum of absolute differences, `L0` counts differing
     bytes and `HAMMING` counts differing bits. `DOT` computes a weighted
     sum, including a sum over positions selected by a zero-one mask.
@@ -1003,9 +1039,23 @@ does not fit the requested output width.
 
 | Assembly | Execution |
 | --- | --- |
-| <a id="op-hash"></a>`HASH (dst:dest) (n:u8<1..=32>) (segments:vector)` | Hash the concatenated segments with SHA256 and return the first `n` bytes. Require `1 ≤ n ≤ 32` and at most 1,024 preimage bytes. An empty vector hashes the empty string. |
-| `CHAIN (dst:dest) (state:scalar__n) (start:scalar[0..=8]) (end:u8) (widths:width-pair) (segments:vector)` | Apply an addressed hash chain as defined below. |
-| `PATH (dst:dest) (prefix:scalar) (index:scalar[0..=8]) (mode:path-mode) (widths:width-pair) (node:path-node)` | Fold an addressed binary Merkle path as defined below. |
+| `SHA256STREAM UPDATE (dst:dest) (state:stream-state) [FRAMED] (segments:vector)` | Absorb the serialized vector and return the continuation without padding. |
+| `SHA256STREAM FINALIZE (dst:dest) (n:u8<1..=32>) (state:stream-state) [FRAMED] (segments:vector)` | Absorb the serialized vector, apply SHA-256 padding and return the first `n` digest bytes. |
+| <a id="op-hash"></a>`HASH (dst:dest) (n:u8<1..=32>) (segments:vector)` | Shorthand for `SHA256STREAM FINALIZE dst n IV segments…`. An empty vector hashes the empty string. |
+| `CHAIN (dst:dest) (state:initial-value) (start:chain-start) (end:u8) (widths:width-pair) (segments:vector)` | Apply an addressed hash chain as defined below. |
+| `PATH (dst:dest) (prefix:scalar) (index:scalar[0..=8]) (mode:path-mode) (widths:width-pair) (node:initial-value)` | Fold an addressed binary Merkle path as defined below. |
+| `PATH TAPBRANCH (dst:reg) (node:scalar__32) (region:region-id) (count:word-source)` | Consume the oldest `count` siblings of a fixed-width `u256` region and return the [TapBranch fold](register-script-introspection.md#path-tapbranch). |
+
+Read the stream state before resolving the vector. The literal `IV`
+starts a fresh SHA-256 computation. All other state sources must hold a
+[serialized context](register-script-introspection.md#state-encoding)
+of 40–103 bytes, including any pending partial block. An empty register
+fails. Each call accepts up to 64 segments of at most 520 bytes each,
+or 33,280 payload bytes plus up to 512 bytes of framing. The cumulative
+byte count including framing must stay below `2^61` in both modes.
+The [streaming rules](register-script-introspection.md#streaming-sha-256)
+define serialization, compression and padding. Write the destination
+only after reading every source. It may reuse the state register.
 
 For double SHA256, hash the full first digest. For example,
 `HASH r0 32 r1 r2; HASH r0 32 r0;` computes double SHA256 of
@@ -1018,16 +1068,20 @@ in bytes, for example `4:16`. Require `1 ≤ w ≤ 8` and
 `1 ≤ n ≤ 32`. Let `H(x)` be
 the first `n` bytes of SHA256 of `x`.
 
-<a id="op-chain"></a>**CHAIN.** Take the initial `n`-byte state and the starting index from
-their scalar sources. The start source is at most eight bytes. `end` is
+<a id="op-chain"></a>**CHAIN.** Read the initial `n`-byte state from
+a scalar or consume `n` witness bytes for `witness`, even for zero
+rounds. Read `start` as an unsigned scalar of at most eight bytes or
+use `rN[i]` to read one unsigned byte of register `rN` at the innermost
+loop ordinal. The latter fails outside a loop or past the end of the
+register. Read these sources before resolving the prefix. `end` is
 an immediate unsigned byte. Require `start ≤ end ≤ 2^(8w)`. Let `P`
 be the concatenation of the expanded vector and `p` its number of
 segments. Require `p + 2 ≤ 64` and `len(P) + w + n ≤ 1024`, including
 for a zero-round chain. For each integer `j` from `start` inclusive
 to `end` exclusive set `state = H(P || BE(j,w) || state)`. Return the
-final state.
+final state. [WOTS+ loop example](register-script-introspection.md#chain-inputs)
 
-<a id="op-path"></a>**PATH.** In assembly, use `node:depth` to fold an
+<a id="op-path"></a>**Addressed PATH.** In assembly, use `node:depth` to fold an
 existing node or `leaf:depth` to hash the starting value as a leaf first.
 The depth is in 0–127. For the final operand, use a scalar source
 or `witness` to read the starting value from the witness stream.
@@ -1049,6 +1103,29 @@ with `H(P || BE(h,w) || BE(index,w) || left || right)`. Return the final
 node. The index may retain high bits above the folded levels. This makes
 the parent address usable in an enclosing tree.
 
+**PATH TAPBRANCH.** Read the starting node and count before consuming
+siblings. Require `count ≤ 128` and at least that many live entries.
+At each level, take the oldest remaining entry, sort it and the current
+node lexicographically, and compute their tagged `TapBranch` hash in that
+order. A count of zero copies the node. The region may come from
+`LOADPATH` or from ordinary writes. [Subtree replacement example](register-script-introspection.md#replacing-an-authenticated-subtree)
+
+#### Transaction fields
+
+| Assembly | Execution |
+| --- | --- |
+| `TXGET (dst:dest) (field:tx-field) [(index:word-source)]` | Read the selected [transaction field](register-script-introspection.md#indexed-transaction-fields). The field determines whether an index is required. |
+
+Use the same transaction and spent outputs as for `SIGHASH`. Indices
+start at zero. An out-of-range index or a selected script longer than
+520 bytes fails execution. The [field table](register-script-introspection.md#indexed-transaction-fields)
+defines the indices and result bytes. For `INPUT_LEAFHASH` and
+`LOADPATH`, use the [authenticated script path](register-script-introspection.md#authenticated-script-paths)
+of the selected input, including when it is another input. A spend
+without an authenticated path fails either read. Use [`TIMELOCK`](#timelocks)
+for threshold checks. Comparing the exact sequence or locktime field
+can impose stronger constraints on the spending transaction.
+
 #### Transaction signatures
 
 | Assembly | Execution |
@@ -1056,11 +1133,11 @@ the parent address usable in an enclosing tree.
 | <a id="op-sighash"></a>`SIGHASH (dst:dest) (type:hash-type)` | Return the 32-byte transaction signature digest for the selected hash type. |
 | `LOADCURVE (curve:curve-name)` | Select the named curve. |
 | `LOADCURVE EXPLICIT (p:curve-field) (a:curve-field) (b:curve-field) (Gx:curve-field) (Gy:curve-field) (n:curve-field)` | Install six explicit parameters in `C`. Each assembly parameter is a hex literal and all six have the same byte width. |
-| `BIP340SCHNORR (dst:dest) (key:scalar__w) (signature:scalar__2w) (message:scalar__32)` | Verify an x-only Schnorr signature on `C` over the supplied 32-byte message and return a boolean. |
+| `BIP340SCHNORRVERIFY (expected:expectation) (key:scalar__w) (signature:scalar__2w) (message:scalar__32)` | Require the x-only Schnorr verdict on `C` over the supplied 32-byte message to match `expected`. |
 
 In these signatures, `w` is the selected curve’s coordinate width in
 bytes. The companion curve BIP specifies the supported domains and
-signature algorithm for `LOADCURVE` and `BIP340SCHNORR`.
+signature algorithm for `LOADCURVE` and `BIP340SCHNORRVERIFY`.
 [Curve instructions](register-curves.md#specification)
 
 `SIGHASH` accepts a hash type by name, by number or from a register.
@@ -1104,14 +1181,25 @@ in one program commit to different offsets. A single instruction shared
 by two branches commits to the same offset on either path. See
 [Separating signature messages](#separating-signature-messages) for a routine that distinguishes its callers.
 
-To require a Schnorr transaction signature, supply this digest as the
-message operand of `BIP340SCHNORR` and enforce the returned boolean
-with `VERIFY`. Use `LOADCURVE secp256k1;` to select that curve. Multiple
-signature checks can use the same digest.
+To authorize a transaction with a Schnorr signature, supply the digest
+as the last operand of `BIP340SCHNORRVERIFY` and use the literal `1` as
+the first operand. Use `LOADCURVE secp256k1;` to select that curve.
+Multiple signature checks can use the same digest.
 
-A well-framed invalid signature returns false. An incorrect operand
-length fails execution. A policy that allows an absent signature must
-decide how to handle its empty slot before executing the check.
+The expectation is a literal `1` (valid), a literal `0` (invalid), or
+a register from `r0` through `r13`. A register must already hold exactly
+`word(1)` or `word(0)`. The instruction writes no result. A mismatch
+or an incorrect operand length fails the input. If the signature service
+cannot complete the check, abort validation without a consensus verdict.
+A service failure can never satisfy an expectation of `0`. Handle an
+absent signature before executing the check.
+
+A fraud proof can require a well-framed invalid signature with `0`.
+For example, Alice signs a claim that Bob's signature is valid, committing
+to Bob's key, message and exact signature bytes. Check Alice's signature
+with `1` and Bob's with `0`. Any well-framed failing signature meets the
+negative expectation. Without a commitment to its bytes, a third party
+could substitute another invalid signature and change the wtxid.
 [Curve verification](register-curves.md#signature-verification) ·
 [Signed secp256k1 example](web/wasm/policy_samples.py)
 
@@ -1174,7 +1262,7 @@ Numbers in formulas are decimal unless prefixed with `0x`.
 
 A field occupies one byte unless its encoding specifies otherwise.
 Brackets mark a field that is present only under the stated condition,
-such as `[q]` in `HASH`. The notation `BE(x,n)` specifies exactly `n`
+such as `[q]` in `SHA256STREAM`. The notation `BE(x,n)` specifies exactly `n`
 big-endian bytes. `ULEB128(x)` encodes an unsigned 32-bit integer in
 shortest-form LEB128. CompactSize also uses its shortest encoding.
 
@@ -1211,8 +1299,8 @@ witness is `03 00 01 00 01 db`.
 
 #### Program directory
 
-Bit 7 of the first byte indicates an explicit compute contribution.
-When set, read the contribution in 0–4,000,000 CU immediately after
+Bit 7 of the first byte indicates an explicit compute allowance.
+When set, read the allowance in 0–4,000,000 CU immediately after
 that byte. When clear, calculate the default from the physical witness
 size. Admission can read this field before parsing the declarations.
 
@@ -1224,16 +1312,16 @@ region descriptors.
 | Value of `h` (decimal) | Region count | Routine count |
 | --- | --- | --- |
 | 0–62 | `h & 7` | `h >> 3` |
-| 63–127 | `h − 63` | Read one byte after the optional contribution. |
+| 63–127 | `h − 63` | Read one byte after the optional allowance. |
 
 Require the first form whenever both counts are below eight, except
 when both equal seven. For example, one region and one routine give
-`09`. Seven of each give `46 07` with the default contribution.
+`09`. Seven of each give `46 07` with the default allowance.
 Reject a longer encoding of a pair that fits the first form.
 
 ```text
 header
-if header & 128: ULEB128(contribution_CU)
+if header & 128: ULEB128(allowance_CU)
 if (header & 127) >= 63: routine_count
 (ULEB128(width_code), ULEB128(slot_count)) × region_count
 routine_descriptor × routine_count
@@ -1325,10 +1413,12 @@ For memory selectors, `region = (selector − 0x40) div 8` and
 constant age, mode 6 names age `i`, and mode 7 names age
 `count − 1 − i`.
 
-A vector contains `q` selector bytes. In `JOIN` and `CHAIN`,
-`vector(segments)` gives `q` as one byte followed by the selectors.
-[`HASH`](#byte-strings-arithmetic-and-hashing) packs small counts
-with the digest width. Scalar selectors contribute one segment.
+A vector contains `q` selector bytes. In `CHAIN`, `vector(segments)`
+gives `q` as one byte followed by the selectors. For `JOIN`, set bit 7 of
+the count byte for `FRAMED` and clear it otherwise. Its low seven bits
+give `q`. [`SHA256STREAM`](#byte-strings-arithmetic-and-hashing)
+packs small counts with the digest width or mode code.
+Scalar selectors contribute one segment.
 Selectors `80–bf` encode `pop(m0):1` through `pop(m0):64`,
 respectively. On execution both `q` and the number of expanded
 segments must be in 0–64.
@@ -1355,6 +1445,17 @@ requires the entire region byte to equal the cursor’s region ID.
 | `POPFRONT (dst:reg) (region:region-id)` | `b0+dst 80+region` | `b0+dst a4 region` |
 | `COUNT (dst:reg) (region:region-id)` | `b0+dst 90+region` | `b0+dst a5 region` |
 | `BWRITE (region:region-id) (age:entry-age) (src:reg)` | — | `b0+src a6 region age` |
+
+The following operations have a single layout. The region number
+occupies bits 0–5 in each. For `TRIM`, bit 7 selects `ALL` and bit 6
+must be zero. The scanner uses bit 7 to determine the instruction
+length. Check the region and reserved bits during execution.
+
+| Assembly | Wire layout |
+| --- | --- |
+| `TRIM (region:region-id) (front:word-source) (back:word-source)` | `5f region scalar(front) scalar(back)` |
+| `TRIM (region:region-id) ALL` | `5f 80+region` |
+| `LOADPATH (region:region-id) (input:word-source)` | `cf region scalar(input)` |
 
 The first age byte selects the wire layout. Unassigned age bytes
 fail on execution.
@@ -1453,7 +1554,7 @@ bytes. A zero length fails when the loop executes.
 | --- | --- |
 | `SIZE (dst:dest) (src:scalar)` | `b0+dst 0b scalar(src)` |
 | `SIZE (dst:dest) PROGRAM` | `b0+dst 0b 0f` |
-| `JOIN (dst:dest) (segments:vector)` | `60+dst vector(segments)` |
+| `JOIN (dst:dest) [FRAMED] (segments:vector)` | `60+dst count_with_framing selectors` |
 | `SLICE (unit:slice-unit) (dst:dest) (src:slice-source) (start:u8) (length:u8) [PAD (out:u8<1..=255>)]` | `30+dst flags start length` or `b0+dst 00 flags start length out` |
 | `SLICE (unit:byte-unit) (dst:dest) PROGRAM (start:program-offset) (length:program-length)` | `30+dst flags start length` or `b0+dst op BE(fields,4)` |
 | `JOIN_BITS (dst:dest) (high:scalar[0..=8]) (low:scalar[0..=8]) (shift:u8<0..=64>) (out:u8<1..=8>)` | `40+dst scalar(high) scalar(low) shift out` |
@@ -1475,9 +1576,13 @@ bytes. A zero length fails when the loop executes.
 | `NUMEQUAL (dst:dest) (a:word-source) (b:word-source)` | `b0+dst 06 scalar(a) scalar(b)` |
 | `LT (dst:dest) (a:word-source) (b:word-source)` | `b0+dst 07 scalar(a) scalar(b)` |
 | `REDUCE (mode:reduction) (dst:dest) (lhs:scalar[0..=520]) (rhs:reduction-source) (out:u8<1..=8>)` | `a0+dst scalar(lhs) rhs mode_width` |
-| `HASH (dst:dest) (n:u8<1..=32>) (segments:vector)` | `10+dst width_count [q] selectors` |
-| `CHAIN (dst:dest) (state:scalar__n) (start:scalar[0..=8]) (end:u8) (widths:width-pair) (segments:vector)` | `e0+dst scalar(state) scalar(start) end widths vector(segments)` |
-| `PATH (dst:dest) (prefix:scalar) (index:scalar[0..=8]) (mode:path-mode) (widths:width-pair) (node:path-node)` | `70+dst scalar(prefix) scalar(index) mode widths node` |
+| `SHA256STREAM UPDATE (dst:dest) (state:stream-state) [FRAMED] (segments:vector)` | `10+dst 00 code state_with_mode [q] selectors` |
+| `SHA256STREAM FINALIZE (dst:dest) (n:u8<1..=32>) (state:stream-state) [FRAMED] (segments:vector)` | `10+dst width_count [code [state_with_mode [q]]] selectors` |
+| `HASH (dst:dest) (n:u8<1..=32>) (segments:vector)` | Raw `SHA256STREAM FINALIZE` from `IV` |
+| `CHAIN (dst:dest) (state:initial-value) (start:chain-start) (end:u8) (widths:width-pair) (segments:vector)` | `e0+dst state start end widths vector(segments)` |
+| `PATH (dst:dest) (prefix:scalar) (index:scalar[0..=8]) (mode:path-mode) (widths:width-pair) (node:initial-value)` | `70+dst scalar(prefix) scalar(index) mode widths node` |
+| `PATH TAPBRANCH (dst:reg) (node:scalar__32) (region:region-id) (count:word-source)` | `b0+dst 32 scalar(node) region scalar(count)` |
+| `TXGET (dst:dest) (field:tx-field) [(index:word-source)]` | `b0+dst 30 field [scalar(index)]` |
 
 For `REDUCE`, bit 7 of `mode_width` is zero for a literal `rhs` byte
 and one for `scalar(rhs)`. Bits 6–3 give the reduction code and bits
@@ -1537,12 +1642,18 @@ exactly `tag − 0x80` literal bytes. With `ff`, read a one-byte
 length in 127–255 and then that many literal bytes. For example,
 `c1 a0` introduces a 32-byte literal compared with `r1`.
 
-For `HASH`, the digest length is `n = 1 + (width_count & 31)`.
-If `width_count >> 5` is nonzero, it gives the selector count `q`
-directly. Otherwise read one byte for `q`, even for the empty vector.
-Counts 1–7 must use the packed form. Exactly `q` selector bytes follow.
-Each group uses one selector. For example, `HASH r1 32 r0;` encodes as
-`11 3f 00` and `HASH r1 32;` as `11 1f 00`.
+For `SHA256STREAM`, set the low five bits of `width_count` to `n − 1`
+for finalization and zero for an update. Nonzero high three bits give
+`q` directly and select raw finalization from the IV. Otherwise read
+`code` and any state and count bytes according to the
+[stream layout table](register-script-introspection.md#instruction-layout).
+Exactly `q` selector bytes follow. Use the packed form for `HASH` with
+1–7 selectors. For example, `HASH r1 32 r0;` encodes as `11 3f 00`
+and `HASH r1 32;` as `11 1f 00`.
+
+For `TXGET`, field codes `00–05` have no index. Codes `06–0c` take one
+selector for the index. See the [field table](register-script-introspection.md#indexed-transaction-fields).
+For `PATH TAPBRANCH`, the region byte gives the region ID in 0–63.
 
 For `MUL`, the low nibbles of the first and second bytes select
 the low and high destinations, respectively. For example,
@@ -1552,9 +1663,11 @@ For `MULADD`, the third byte gives `highDst`. Values outside `00–0f`
 fail on execution. `ACC r0 r1 r2 r3;` expands to
 `MULADD r0 r1 r2 r3 r0 r1;` and encodes as `b0 0c 01 02 03 00 01`.
 
-For `CHAIN` and `PATH`, the packed `widths` byte gives the byte
+For `CHAIN` and addressed `PATH`, the packed `widths` byte gives the byte
 widths `w = 1 + (widths >> 5)` and `n = 1 + (widths & 31)`.
-For `PATH`, the low seven bits of `mode` carry the depth. Set
+`CHAIN` uses scalar selectors with two exceptions. A state byte of
+`ff` means `witness`. Start bytes `31–3f` select `r0[i]` through `r14[i]`.
+For addressed `PATH`, the low seven bits of `mode` carry the depth. Set
 bit 7 for `leaf` and clear it for `node`. The last field is
 `ff` for `witness`, or the scalar selector for the initial node.
 
@@ -1565,7 +1678,7 @@ bit 7 for `leaf` and clear it for `node`. The last field is
 | `SIGHASH (dst:dest) (type:hash-type)` | `d0+dst type` |
 | `LOADCURVE (curve:curve-name)` | `55 00 CompactSize(id)` |
 | `LOADCURVE EXPLICIT (p:curve-field) (a:curve-field) (b:curve-field) (Gx:curve-field) (Gy:curve-field) (n:curve-field)` | `55 width p a b Gx Gy n` |
-| `BIP340SCHNORR (dst:dest) (key:scalar__w) (signature:scalar__2w) (message:scalar__32)` | `b0+dst 24 scalar(key) scalar(signature) scalar(message)` |
+| `BIP340SCHNORRVERIFY (expected:expectation) (key:scalar__w) (signature:scalar__2w) (message:scalar__32)` | `b0+expected 24 scalar(key) scalar(signature) scalar(message)` |
 | `TIMELOCK ABS_HEIGHT (amount:scalar[0..=5])` | `56 scalar(amount)` |
 | `TIMELOCK REL_BLOCKS (amount:scalar[0..=5])` | `57 scalar(amount)` |
 | `TIMELOCK ABS_TIME (amount:scalar[0..=5])` | `58 scalar(amount)` |
@@ -1589,12 +1702,14 @@ For `LOADCURVE EXPLICIT`, `width` is the byte length of each
 of the six equal-width fields. The curve BIP defines the descriptor
 constraints. [Curve encoding](register-curves.md#specification)
 
-Operations `5a xx` and `5b xx` reserve timelock modes
-for future soft forks. Each consumes an operand byte of any value
-and continues with registers, memory regions and witness cursor unchanged.
-Wallets should use assigned modes when constructing spending policies.
+Headers `5a` and `5b` are single-byte `SUCCESS` markers. Either one
+ends the scan and makes the leaf nonstandard for relay.
 
-The 49-byte secp256k1 program encodes as follows. The key is
+The low nibble of the `BIP340SCHNORRVERIFY` header encodes the expectation.
+Use `0` through `d` for `r0` through `r13`, `e` for literal `0` and `f`
+for literal `1`.
+
+The 47-byte secp256k1 program encodes as follows. The key is
 the 32-byte x-only public key committed in the leaf.
 
 | Program bytes (hex) | Assembly or directory field |
@@ -1604,8 +1719,7 @@ the 32-byte x-only public key committed in the leaf.
 | `20 20 <32-byte key>` | `CONST r0 0x…;` with the key as a hex literal |
 | `01 40` | `READ r1 64;` |
 | `d2 00` | `SIGHASH r2 DEFAULT;` |
-| `b3 24 00 01 02` | `BIP340SCHNORR r3 r0 r1 r2;` |
-| `52 03` | `VERIFY r3;` |
+| `bf 24 00 01 02` | `BIP340SCHNORRVERIFY 1 r0 r1 r2;` |
 
 ### Costing and static analysis
 
@@ -1687,8 +1801,8 @@ as `SUCCESS`. All ranges are inclusive and hexadecimal.
 | First byte | Second byte | Reserved symbols |
 | --- | --- | --- |
 | `80–8f` or `f0–ff` | None required | 32 headers in two unused primary families |
-| `51`, `54`, `5f`, or `cf` | None required | Four unused headers in families `5` and `c` |
-| `b0–bf` | `03`, `0d–14`, `18–23`, `2f–3f`, `a7–af`, or `c0–ff` | 111 unassigned operations, each with all 16 low nibbles |
+| `51`, `54`, `5a`, or `5b` | None required | Four unused headers in family `5` |
+| `b0–bf` | `03`, `0d–14`, `18–23`, `2f`, `31`, `33–3f`, `a7–af`, or `c0–ff` | 109 unassigned operations, each with all 16 low nibbles |
 
 On reading the first complete marker in a routine or main, stop the
 scan and accept the whole leaf, even in an unused routine or unselected
@@ -1699,6 +1813,11 @@ do not apply. Any earlier failure still rejects the leaf.
 The same rule applies to a [complete call record](#structural-scan)
 that targets its own or a later stored body. In a batch the scan
 stops at that record, before reading the next ID or terminator.
+
+A `TXGET` with field `0d–ff` forms a marker as soon as the field
+byte is read. A missing field fails the scan. The encoding `bf 32`
+also fails the scan because `PATH TAPBRANCH` requires a register
+destination.
 
 A complete four-byte `REDUCE` with mode code 6 through 15 also
 forms a marker. A truncated `REDUCE` fails the scan.
@@ -1724,10 +1843,13 @@ pieces. A complete 521-byte `CONST` in an unselected arm passes the
 scan. A 521-byte literal argument to a [call](#calls-and-batches) in
 the same arm fails the scan.
 
-The scan rejects these nonminimal encodings even in an unselected
+The scan rejects the following encodings even in an unselected
 arm or unused routine.
 
-* `HASH` with a separate count byte in 1–7.
+* `SHA256STREAM` with an explicit state byte of `a0` or a separate
+  explicit-state selector count below six. Also reject a nonzero
+  update width and [unassigned stream codes](register-script-introspection.md#instruction-layout)
+  `c8–ff`.
 * `VERIFY_EQUAL` with tag `ff` and a length below 127.
 * Four-byte `SLICE` with a nonzero width code that gives the default.
 * Six-byte `PROGRAM` slice with both immediates in 0–255.
@@ -1751,23 +1873,37 @@ and checks register contents, memory entries and witness reads.
 
 #### Work accounting
 
-Count each input's physical serialized witness bytes `W`, including the item
-count, length prefixes, transmitted program and any annex. Use zero for an
-input without a serialized witness field. In a transaction containing a
-`da` input, a sibling with an empty witness serializes a one-byte zero
-item count and contributes 165 CU. [BIP 144 serialization](https://bips.dev/144/#serialization)
+For each `0xda` input, let `W` be its serialized witness size, including
+the item count, length prefixes, transmitted program and any annex.
+The input also occupies 41 stripped bytes (164 WU). Authenticate the
+decoded program and read its directory header before executing scripts.
+An explicit `BUDGET` sets the absolute allowance in compute units (CU).
+It can be 0 through 4,000,000 inclusive. An explicit zero cannot fund
+even the mandatory program entry debit.
 
-If the transaction contains a `da` input, reserve a shared work budget
-before executing any RegScript program. Add one contribution per input.
-Use the amount in an authenticated, decoded `da` header when present. It
-can specify 0 through 4,000,000 compute units (CU). For all other inputs,
-use `164 + W` CU and apply their own execution rules. A transaction with
-no participating input reserves zero. Reject the block if its total
-reservations exceed **4,000,000 CU**. Apply Bitcoin’s block-weight and
-signature-operation limits independently.
+```text
+base_i      = 164 + W_i
+allowance_i = BUDGET_i if present, otherwise base_i
+extra_i     = max(0, allowance_i - base_i)
+ticks_i     = 4 * allowance_i
+effective_transaction_weight = physical_transaction_weight + sum(extra_i)
+effective_block_weight       = physical_block_weight + sum(extra_i)
+```
 
-Initialize one transaction balance to **four ticks per reserved CU**.
-Debit the shared balance in ticks, with no per-input rounding. Each
+Sum over `0xda` inputs in the transaction or block respectively. Reject
+a block with effective weight above **4,000,000 WU**. Include the full
+physical block weight, including the header, transaction count and
+coinbase. Apply the ordinary signature-operation limits. A smaller
+declaration saves no physical weight. Unused ticks give no refund.
+
+Only an authenticated `0xda` header supplies an allowance under this
+rule. Other inputs, including unassigned versions and the empty witness
+of a sibling, count at physical weight and supply no ticks. Future
+activations must preserve each existing allowance and weight charge.
+They may impose additional restrictions. Never reinterpret a later
+leaf’s bytes as a contribution to a `0xda` input.
+
+Debit each input’s own balance before performing the work. Each
 participating input pays `ceil(D/8)` once for its authenticated decoded
 program of `D` bytes, including a program that reaches structural
 `SUCCESS`. Debit one tick per encoded region descriptor and per routine
@@ -1776,9 +1912,8 @@ Their encoded declarations are included in `D`. The default layout
 has no region descriptor charge.
 Debit one tick per executed instruction, including each executed
 `REPEAT`, `CALL` and `IF`. An unaffordable debit fails the transaction
-before the priced operation. Unused ticks expire with the transaction.
-The entire reservation counts against the block limit. Future opcodes
-in this leaf draw on the same balance.
+before the priced operation. Unused ticks expire at input exit.
+Future opcodes in this leaf draw on the same input balance.
 
 Use `U(x) = ceil(x/8)`, with `U(0) = 0`. For a SHA256 message of `x`
 bytes use `B(x) = ceil((x + 9)/64)`. All debits below **add** to
@@ -1791,18 +1926,24 @@ and `m` the total number of segments they contribute. Charge
 segment even when its value is empty. A group selector contributes
 one segment per selected value. Four scalar selectors therefore cost two
 ticks for traversal. An empty vector costs zero for traversal.
-The following operation charges use `m` and the concatenated byte
-length `L` of those segments.
+For `SHA256STREAM`, let `L` be the incoming pending byte count
+(zero for `IV`) plus the serialized length of the segments, including
+`8 × m` length bytes for `FRAMED`. Charge only the blocks processed by
+the current call. Include the length bytes in the `JOIN` output size.
 
 | Operation | Additional ticks |
 | --- | --- |
-| `HASH` | `B(L) + U(m)` |
+| `SHA256STREAM UPDATE` | `floor(L/64) + U(m)` |
+| `SHA256STREAM FINALIZE`, including `HASH` | `B(L) + U(m)` |
 | `JOIN`, `SLICE` | `U(output bytes)` |
 | `REPEAT` | `U(body bytes)` each time execution enters the loop, plus all executed body instructions |
 | `DIGITS` | Number of digits |
 | `VERIFY_EQUAL`, `EQUAL` | `U(max(len(a),len(b)))` |
 | `SIGHASH` | 25 |
-| `CONST`, `SPECSTR`, `ARG`, `MOVE` | `U(value bytes)` |
+| `CONST`, `SPECSTR` IDs 0–6, `ARG`, `MOVE`, `TXGET` | `U(value bytes)` |
+| `SPECSTR` IDs 16–22, both forms of `TRIM` | Zero |
+| `LOADPATH` | `U(32 × depth)` |
+| `PATH TAPBRANCH` | `1 + U(2 + count) + 4 × count` |
 | `BREAD`, `BWRITE`, `WRITE`, `PUSH`, `PUSHFRONT`, `POP` and `POPFRONT` | `U(value bytes)` |
 | `COUNT` | Zero |
 | `CALL` | `1 + U(value bytes)` per argument, plus all executed callee instructions |
@@ -1810,12 +1951,12 @@ length `L` of those segments.
 | `LOAD32` | 1 |
 | `LOADCOMPACT`, `PACKCOMPACT` | `U(CompactSize encoding bytes)` |
 | `UNPACK`, `PACK` | `U(max(input bytes, output bytes))` |
-| `NOT`, `VERIFY`, `BOOLAND`, `BOOLOR` | `U(sum of operand byte lengths)` |
-| `XOR`, `AND`, `OR`, `INVERT`, `BYTEREV` | `U(sum of operand byte lengths)`, charged before producing the result |
+| `NOT`, `VERIFY`, `BOOLAND`, `BOOLOR` | Zero |
+| `XOR`, `AND`, `OR`, `INVERT`, `BYTEREV` | Zero |
 | `MUL` | 1 for the full product, including both writes |
 | `MULADD` | 2 for the product, both additions and both writes |
 | `LOADCURVE` | Zero for an ID. For an explicit descriptor of width `w`, `U(1 + 6w) + 4 × U(w)²`. |
-| `BIP340SCHNORR` | 199 for ID 0, 2,999 for ID 1 or the initial selection, and `max((10w + 4) × U(w)², 199 + w × (50 + 4 × ceil(w/4)²))` for explicit parameters. |
+| `BIP340SCHNORRVERIFY` | 199 for ID 0, 2,999 for ID 1 or the initial selection, and `max((10w + 4) × U(w)², 199 + w × (50 + 4 × ceil(w/4)²))` for explicit parameters. |
 | `READ`, `JOIN_BITS`, both forms of `SIZE`, `ADD`, `SUB`, `NUMEQUAL`, `LT`, `REDUCE`, `IF`, `TIMELOCK` | Zero |
 
 An inline memory selector (`40–7f`) costs the same as a register
@@ -1836,8 +1977,8 @@ Charge every executed call, including repeated calls to shared code.
 
 A signature digest cache hit does not change the charge. For the
 [empty program at depth zero](#witness-and-leaf-framing), a six-byte
-witness contributes 170 CU by default. A single-input transaction
-spends one entry tick and leaves 679 ticks.
+witness gives this input 170 CU by default. It spends one entry tick
+and leaves 679 ticks.
 
 For **CHAIN**, let `p` be the number of expanded prefix segments, `P`
 their total byte length, `w` the counter width, `n` the digest width and
@@ -1853,7 +1994,7 @@ segment visits once per invocation. The zero-round case pays setup.
 An implementation may prepare the SHA-256 prefix once and copy its
 state on each round.
 
-For **PATH**, `P` is the byte length of the single prefix operand,
+For **addressed PATH**, `P` is the byte length of the single prefix operand,
 `d` is the depth, and `f` is one if the initial leaf is hashed or zero
 otherwise. In addition to dispatch, debit the following once.
 
@@ -1864,7 +2005,10 @@ otherwise. In addition to dispatch, debit the following once.
 Use the parent message price for the optional initial leaf. This
 overestimates its compression count by at most one block. Actual
 digest inputs, child order and the hash-block diagnostic counter use
-the real preimages. Debit the entire loop before the first hash.
+the real preimages. For `PATH TAPBRANCH`, count a 128-byte logical
+preimage for each parent, including the two tag digests. A precomputed
+tag state leaves its price unchanged. Debit the entire fold before the
+first hash.
 [Tariff derivation and corpus comparison](studies/chain-path/pricing.md)
 
 #### Execution page reads
@@ -1921,19 +2065,39 @@ each intersected page once in increasing order is sufficient.
 
 ### Why these work prices
 
-The 164 CU default base corresponds to the 41 stripped bytes of a
-transaction input. With only default contributions the total reservations
-fit under physical block weight. A smaller physical encoding reduces its
-default contribution. An explicit header lets a protocol reserve the
-compute its verifier requires independently of the transport choice.
-The 4,000,000 CU cap limits admitted execution to 16,000,000 ticks per
-block. Transaction-hash construction, decoding and ordinary Bitcoin
-validation have their own costs. [Measurements and limits](studies/normalized-ops/executed-work.md)
+The 164 CU base corresponds to the 41 stripped input bytes. Counting
+`max(164 + W, allowance)` for each RegScript input and physical weight
+for everything else bounds execution by 16,000,000 ticks per block.
+For example, a 372 WU transaction whose only input occupies 190 WU
+and declares 4,000,000 CU weighs 4,000,182 WU under this rule and
+cannot fit. Before committing a budget at funding time, leave room
+for block and transaction overhead, outputs and any extra inputs
+needed to pay fees. Adding a fee input cannot increase the allowance
+of an existing input.
+
+The draft permits declarations up to 4,000,000 CU. A lower ceiling
+for a single declaration, such as 98% of the block limit (3,920,000 CU),
+remains an open design choice. Wallets would still need to check
+whether the complete spending transaction fits.
+
+Recompression can reduce a default allowance. A declared allowance
+stays fixed, but a shorter witness may now require more excess weight.
+Recheck every changed input and the effective weight after re-encoding.
+Transaction hashing, decoding and ordinary Bitcoin validation have
+their own costs. [Measurements and limits](studies/normalized-ops/executed-work.md) ·
+[Block bound](lean/RegScript/Compute.lean)
 
 An instruction can read an inline source directly from its memory
 slot without copying it into a register. A memory entry used as a
 word must contain eight bytes, with no address alignment requirement. Implementations
-can decode the bytes in big-endian order at any slot offset.
+can decode the bytes in little-endian order at any slot offset.
+
+The pricing goal is to bound worst-case validation time. A high price
+can limit the number of useful spends per block even when validation
+is fast. Before activation, compare blocks dominated by one operation
+with mixed workloads across CPUs, including portable and accelerated
+implementations. Include repeated `FILL(0)` initializations with both
+fresh zero-backed memory and reused buffers that need clearing.
 
 The dispatch tick covers every `REDUCE` mode through 520 byte pairs.
 [Byte reduction measurements](studies/arithmetic/reduce.md)
@@ -1995,7 +2159,7 @@ Of the 36 one-byte `SUCCESS` headers, 32 form two complete families,
 `80–8f` and `f0–ff`. Each leaves room for a future instruction to
 select any register or `push(m0)` in its first byte. Compared with
 a two-byte header, this saves one byte per encoded occurrence.
-Family `b` has 111 unassigned operation bytes. The
+Family `b` has 109 unassigned operation bytes. The
 [wide loop proposal](register-script-widerepeat.md) uses the separate
 header `51`.
 
@@ -2023,7 +2187,7 @@ machine words using the existing numeric instructions. After
 `r1` from `r0`, `LT r3 r0 r1;` detects a borrow.
 `MULADD` combines a limb product, a partial sum and a carry in one
 instruction. `MUL` saves three bytes when both addends are zero.
-The standard 182-byte SLH-DSA
+The standard 167-byte SLH-DSA
 program instead uses bit fields, hash chains and Merkle paths. The
 arithmetic study measures the two uses separately.
 [Arithmetic measurements](studies/arithmetic/README.md)
@@ -2035,6 +2199,17 @@ Scanning instruction boundaries preserves every byte value in literal
 data. Wallets should check every leaf they fund for `SUCCESS` markers,
 including call targets, until the rules they rely on activate.
 [BIP 342 upgrade mechanism](https://github.com/bitcoin/bips/blob/master/bip-0342.mediawiki#specification)
+
+Relay policy should use effective weight for size limits and fee rates.
+Check these limits using the authenticated budget headers before
+running scripts. Otherwise a physically small transaction can
+request almost a block of work and fail on its final instruction.
+A separate relay limit on the ratio of extra to physical weight
+remains open pending measurements of legitimate workloads.
+
+Keep spends of unassigned leaf versions out of the mempool until
+the node can check the assigned rules. This policy does not make
+authenticated unknown leaves invalid in a block.
 
 For relay, a node that encounters any `SUCCESS` marker in
 a routine or main should treat the spend as nonstandard before attempting
@@ -2102,8 +2277,7 @@ selected, the routine executes
 READ r1 64;
 SIGHASH r2 DEFAULT;
 HASH r3 32 r4 r5 r2;
-BIP340SCHNORR r6 r0 r1 r3;
-VERIFY r6;
+BIP340SCHNORRVERIFY 1 r0 r1 r3;
 ```
 
 The signer signs `SHA256("RS/role/v1" || role || digest)` for each role.
@@ -2119,21 +2293,29 @@ be repeated at both checks.
 
 This proposal gives an unassigned P2MR leaf version additional validation
 rules. P2MR validators that implement BIP 360 alone accept authenticated
-future leaf versions. Enforcing the new rules requires a soft fork.
+future leaf versions. Register Script can activate with BIP 360 or
+later by soft fork. Raw programs work without the compression proposal.
+
 The example version and tariff are proposed parameters. Activation and a
 final assignment require separate coordination. The curve instructions, the
-pooled compute reservations and 64-bit numeric rules are part of the
+per-input allowances and 64-bit numeric rules are part of the
 initial leaf definition. Increasing the allowance after activation could
 admit spends that failed the active work limit.
+
+The [legacy hash draft](register-script-legacy-hashes.md) would assign
+the `bD 10` and `bD 0d` success markers in `0xda` under a later soft fork.
+Both versions of the rules read the same header and charge the same
+effective weight.
 
 ### Program transport
 
 The [compression draft](p2mr-program-compression.md) tries raw
-authentication first. Compressed programs use compact Zstd (`04`).
+authentication first. Tapscript (`0xc0`) is raw only. Unassigned versions
+can authenticate a compressed program. Compressed programs use compact Zstd (`04`).
 Through 131,072 decoded bytes one compressed block can use the full
 output as history. Larger programs use blocks of at most 16 KiB and a
 schedule for 64 slots of 2 KiB each. Entry costs `U(D)` for every
-presentation. The default compute contribution depends
+presentation. The default compute allowance depends
 on physical witness size, so relay rechecks the entire transaction.
 
 The schedule travels with the witness. A compiler can arrange code
@@ -2192,11 +2374,19 @@ values, directory data and scan scratch space are additional storage.
 
 ## Verification
 
-Register Script has a formal specification in Lean. At revision
-`837759d68`, Lean proves that both the C source model and the compiled
-RISC-V verifier return the specified verdict and work totals.
-The proofs assume the node supplies the required memory and services.
-[Follow a six-block hashlock through both proofs](posts/checking-the-regscript-binary.md).
+Lean specifies the [instruction behavior](register-script-introspection.md#verification)
+and checks the generated C handlers against Clang. Sail checks the
+instructions of the linked RV64 verifier. The [proof guide](lean/PROOF_TRUST.md#extended-instructions)
+describes the assumptions on the host, memory and verifier exits.
+
+The [linked RISC-V return proofs](lean/PROOF_TRUST.md#public-verifier-execution)
+compare the return register, remaining balance and work totals with
+the active model. They assume resident memory with a null page tracker,
+the documented callback table and readable transaction data. The host
+supplies authenticated paths for indexed operations.
+
+The [six-block hashlock walkthrough](posts/checking-the-regscript-binary.md)
+traces both the C source proof and the machine proof at `837759d68`.
 
 [![The Lean program generates the C verifier. The C source model and the compiled RISC-V instructions are each checked against the same Lean specification.](posts/regscript-verifier-proof.svg)](posts/checking-the-regscript-binary.md#proof-map)
 
@@ -2217,7 +2407,7 @@ Each row gives **main only**. Prefix it with `00` for the complete program.
 | `10 1f 00` | Succeed after execution. Hash the empty vector. |
 | `10 1f` | Fail during the scan. The separate selector count is missing. |
 | `10 3f f0` | Fail during execution. The single selector `f0` is unassigned. |
-| `10 1f 01 00 f0` | Fail during the scan. A count of one must be packed into `width_count`. |
+| `10 1f 07 80 01 00 f0` | Fail during the scan. A stream with explicit state `r0` and one selector must use code `02` for raw finalization. |
 | `c0 80` | Succeed after execution. The empty register matches the empty literal. |
 | `53 11 00 04 c0 ff 01 f0` | Fail during the scan. The skipped arm uses a nonminimal literal length. |
 | `30 00 00 00 c0 81 00` | Succeed after execution. A zero-bit slice of `r0` gives one zero byte. |
@@ -2226,20 +2416,20 @@ Each row gives **main only**. Prefix it with `00` for the complete program.
 | `b0 00 00 00 00 01 f0` | Fail during the scan. The short register form can encode this slice. |
 | `b0 00 10 00 01 01 c0 81 00` | Succeed after execution. Slice one bit from the one-byte constant zero. |
 | `90 20 04 00 c0 81 00` | Succeed after execution. Extract one five-bit digit from the one-byte constant zero. |
-| `b0 b1 12 13 c0 88 00 00 00 00 00 00 00 06 c1 28` | Succeed after execution. Multiply two by three and check both eight-byte halves. |
+| `b0 b1 12 13 c0 88 06 00 00 00 00 00 00 00 c1 28` | Succeed after execution. Multiply two by three and check both eight-byte halves. |
 | `b0 05 10 11 b0 0c 01 00 00 00 00 c0 88 ff ff ff ff ff ff ff ff c1 00` | Succeed. All four inputs are the maximum word. Both outputs equal that word. |
-| `b0 0c 00 12 13 14 15 c0 88 00 00 00 00 00 00 00 0f` | Succeed. Both destinations are `r0`, so the low word of `2 × 3 + 4 + 5` remains. |
+| `b0 0c 00 12 13 14 15 c0 88 0f 00 00 00 00 00 00 00` | Succeed. Both destinations are `r0`, so the low word of `2 × 3 + 4 + 5` remains. |
 | `b0 0c f0 10 10 10 10` | Fail on execution. The high destination byte `f0` is invalid. |
 | `b0 0c 01 12 13 14` | Fail during the scan. The fourth source of `MULADD` is missing. |
 | `bf b0` | Fail during the scan. Both source bytes of `MUL` are missing. |
 | `b0 40 f0` | Fail during the scan. The second age byte is missing. |
 | `53 11 00 04 b0 40 f0 ff` | Succeed after execution. Both age bytes are data in the skipped arm. |
 | `54 52 20` | Succeed at the one-byte marker before reaching `VERIFY`. |
-| `b0 0b 21 c0 88 00 00 00 00 00 00 01 00` | Succeed. `SIZE r0 z256;` returns the word for 256. |
+| `b0 0b 21 c0 88 00 01 00 00 00 00 00 00` | Succeed. `SIZE r0 z256;` returns the word for 256. |
 | `60 02 2a 2c c0 2d` | Succeed. Joining `z16` and `z32` produces `z48`. |
 | `b0 04 21 2f c0 28` | Succeed. Adding `z256` and `z128` gives the eight-byte zero word. |
 | `2f 01 11 a0 40 40 00` | Succeed. With the directory prefix, charge one entry tick, two for `CONST` and one for `REDUCE`, totaling four ticks. |
-| `a0 22 ff 01 c0 82 01 fe` | Succeed. `L1` sums two distances of 255. |
+| `a0 22 ff 01 c0 82 fe 01` | Succeed. `L1` sums two distances of 255. |
 | `a0 22 ff 00` | Fail on execution. The sum 510 does not fit in one byte. |
 | `a0 22 11 80` | Fail on execution. The one-byte string `b1` cannot pair with `z2`. |
 | `a0 20 20 98 c0 10` | Succeed. `LINF` of two empty inputs gives a single zero byte. |
@@ -2252,7 +2442,7 @@ Each row gives **main only**. Prefix it with `00` for the complete program.
 | `53 12 00 02 52 20` | Succeed. The immediate `b2` selects the empty true arm. |
 | `20 01 80 53 00 00 00` | Fail on execution. The register holds one byte instead of eight. |
 | `20 01 80 52 00` | Succeed. The byte `80` passes `VERIFY`. |
-| `b0 02 11 11 c0 88 00 00 00 00 00 00 00 01` | Succeed. Equal inputs produce the eight-byte word for one. |
+| `b0 02 11 11 c0 88 01 00 00 00 00 00 00 00` | Succeed. Equal inputs produce the eight-byte word for one. |
 | `b0 07 11 10 c0 28` | Succeed. The false result of `1 < 0` equals `z8`. |
 | `bf 23` | Succeed at an unassigned operation in family `b`. |
 | `bf 40 00 f0` | Fail during the scan. A memory operation requires a named register. |
@@ -2261,11 +2451,11 @@ Each row gives **main only**. Prefix it with `00` for the complete program.
 | `b0 25 11 13 c0 81 02` | Succeed after execution. The XOR of the one-byte constants `01` and `03` is `02`. |
 | `b0 13` | Succeed at the two-byte marker. |
 | `5c 00 f0` | Fail during the scan. The empty directory declares no routine `f0`. |
-| `5a 80 52 20` | Fail during execution. The reserved timelock consumes `80` as its operand and the subsequent `VERIFY` fails. |
+| `5a 80 52 20` | Succeed at the single-byte marker `5a`, before the failing `VERIFY`. |
 
 ### Directory and position examples
 
-These rows give **complete programs**. Assume the default contribution
+These rows give **complete programs**. Assume the default allowance
 unless the first byte sets bit 7.
 
 | Program bytes (hex) | Result |
@@ -2283,7 +2473,7 @@ unless the first byte sets bit 7.
 | `08 10 b0 f0` | Fail at `b0` in the routine. Its operation byte cannot come from main. |
 | `10 10 10 f0` | Reject the directory before scanning `f0`. Only one byte remains for two routine bodies. |
 | `00 d2 41` | The `SIGHASH` position is 1. |
-| `80 80 01 d2 41` | The contribution is 128 CU. The `SIGHASH` position is 3. |
+| `80 80 01 d2 41` | The allowance is 128 CU. The `SIGHASH` position is 3. |
 | `08 20 d2 41 5c 00 5c 00` | Both calls use the same `SIGHASH` at position 2. |
 
 ### Call and batch examples
@@ -2337,8 +2527,8 @@ These complete programs use an empty witness stream.
 
 | Program bytes (hex) | Result |
 | --- | --- |
-| `00 b0 0b 0f` | Succeed. Write `00 00 00 00 00 00 00 04` to `r0`. Charge one entry tick and one dispatch tick. |
-| `00 bf 0b 0f b0 70 c0 88 00 00 00 00 00 00 00 10` | Succeed. Push the size to `m0`, pop it into `r0` and verify the 16-byte program length. |
+| `00 b0 0b 0f` | Succeed. Write `04 00 00 00 00 00 00 00` to `r0`. Charge one entry tick and one dispatch tick. |
+| `00 bf 0b 0f b0 70 c0 88 10 00 00 00 00 00 00 00` | Succeed. Push the size to `m0`, pop it into `r0` and verify the 16-byte program length. |
 | `00 b0 15 0f` | Fail on execution. `MOVE` requires a scalar and `0f` is unassigned there. |
 
 For a routine shared across five states, concatenate `08 30 b0 0b 0f 22`,
@@ -2400,10 +2590,10 @@ interpreters.
 [Signed program sizes](studies/program-sizes.csv) ·
 [Native timings](studies/pricing/README.md#signed-transaction-replay)
 
-From the repository root, replay the 182-byte verifier with
+From the repository root, replay the 167-byte verifier with
 `python3 demo/register_stream.py --bip`. Its unpadded signed example
-uses an 8,205-byte witness. Its 871 instructions plus entry spend 8,470 ticks
-and leave 25,006 ticks under its default reservation.
+uses an 8,062-byte witness. Its 392 instructions plus entry spend 7,815 ticks
+and leave 25,089 ticks under its default reservation.
 [Signed vector](demo/vectors/fips205_deque_spend.json) ·
 [Authenticated memory region and routine cases](demo/test_register_deque.py)
 
@@ -2420,37 +2610,38 @@ for the signed examples.
 
 | Spending condition | Program bytes | Serialized witness bytes |
 | --- | ---: | ---: |
-| Standard SLH-DSA-SHA2-128s | 182 | 8,205 |
-| `TIMELOCK ABS_HEIGHT b1;` and SLH-DSA-SHA2-128s | 184 | 8,207 |
-| `CONST r0 0x00f15365; TIMELOCK ABS_TIME r0;` and SLH-DSA-SHA2-128s | 190 | 8,213 |
-| `TIMELOCK ABS_HEIGHT b1;`, WOTS and exactly two of three Schnorr cosignatures | 232 | 850 |
-| WOTS, or Schnorr recovery with `TIMELOCK REL_BLOCKS b2;` and a SHA-256 hashlock | 183 | 672 (WOTS), 349 (recovery) |
-| WOTS, or Schnorr recovery with `TIMELOCK REL_TIME512 b2;` and a SHA-256 hashlock | 183 | 672 (WOTS), 349 (recovery) |
+| Standard SLH-DSA-SHA2-128s | 167 | 8,062 |
+| `TIMELOCK ABS_HEIGHT b1;` and SLH-DSA-SHA2-128s | 169 | 8,064 |
+| `CONST r0 0x00f15365; TIMELOCK ABS_TIME r0;` and SLH-DSA-SHA2-128s | 175 | 8,070 |
+| `TIMELOCK ABS_HEIGHT b1;`, WOTS and exactly two of three Schnorr cosignatures | 230 | 848 |
+| WOTS, or Schnorr recovery with `TIMELOCK REL_BLOCKS b2;` and a SHA-256 hashlock | 181 | 670 (WOTS), 347 (recovery) |
+| WOTS, or Schnorr recovery with `TIMELOCK REL_TIME512 b2;` and a SHA-256 hashlock | 181 | 670 (WOTS), 347 (recovery) |
 
-The 182-byte SLH-DSA program costs at most 13,012 ticks. Relative to
-the 197-byte example, the entry charge falls from 25 to 23 ticks and
-the charge for entering the outer hypertree loop falls from 10 to
-9 ticks as its body shrinks from 73 to 67 bytes. The seven 32-byte
-checksum reductions now cost one dispatch each, saving 224 ticks.
+The 167-byte SLH-DSA program costs at most 12,280 ticks, including
+21 ticks for entry. The default memory layout has no descriptor
+charge. Each of the seven 32-byte checksum reductions costs one tick.
+Each `BYTEREV` that puts the result in digit order also costs one tick.
 
 Starting main with `56 11` adds `TIMELOCK ABS_HEIGHT b1;`.
 The header `56` selects absolute height and `11` selects the one-byte
-constant with value 1. The extra dispatch raises the upper bound for
-a valid signature to 13,013 ticks. The 8,207-byte witness
-funds 33,484 ticks.
+constant with value 1. The extra dispatch and the increase to 22 entry
+ticks raise the upper bound for a valid signature to 12,282 ticks.
+The 8,064-byte witness funds 32,912 ticks.
 
 The absolute-time example starts main with
 `20 04 00 f1 53 65 58 00`. The first six bytes load the timestamp
 1,700,000,000 into `r0` as a Script number. The final two bytes
 execute `TIMELOCK ABS_TIME r0;`. The check accepts `nLockTime = 1700000000`
-and rejects `nLockTime = 1699999999` for a nonfinal input.
+and rejects `nLockTime = 1699999999` for a nonfinal input. The two
+extra dispatches and the timestamp literal raise the upper bound to
+12,284 ticks, including 22 entry ticks.
 
 The cosigner example selects secp256k1 and uses `SIGHASH` with
 `DEFAULT` once for all three keys. It reads one length-prefixed
 signature slot per key in program order with `ARG`. An empty slot
 consists of a single `00` length byte and contributes zero.
-For each occupied slot the program requires `BIP340SCHNORR` to
-return true before counting the signature. Exactly two valid
+For each occupied slot the program runs `BIP340SCHNORRVERIFY` with
+expectation `1` before counting the signature. Exactly two valid
 signatures satisfy the cosigner condition.
 A third signature fails the count if valid and fails verification if
 invalid. The WOTS and SLH-DSA verifiers enforce root equality with
@@ -2465,8 +2656,8 @@ requires two 512-second intervals (1,024 seconds), with
 `nSequence = 0x00400002`. Each recovery branch also checks the SHA-256
 digest of a 32-byte preimage and the first 20 bytes of SHA-256 of the
 supplied x-only key.
-It reads the 64-byte signature directly and enforces `BIP340SCHNORR`
-on secp256k1 over the digest for the `DEFAULT` hash type.
+It reads the 64-byte signature directly and runs `BIP340SCHNORRVERIFY`
+with expectation `1` on secp256k1 over the digest for the `DEFAULT` hash type.
 [Signed policy tests](demo/test_register_policy.py)
 
 A minimum threshold tests whether the verified signature count falls
@@ -2482,6 +2673,10 @@ Run the signed policy tests from the repository root with
 `python3 -m unittest discover -s demo -p test_register_policy.py`.
 
 ## Further reading
+
+[Transaction fields and streaming SHA-256](register-script-introspection.md)
+gives the wire fields and hash-state formats, along with examples of a
+vault output check, subtree replacement and framed transcripts.
 
 The [assembly guide](web/editor/reference.md) walks through a hashlock
 and a signed spending program. The [replay guide](demo/README.md)

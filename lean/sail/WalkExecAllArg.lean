@@ -36,7 +36,7 @@ theorem BaseHandler.arg
   obtain ⟨t, m, u, _, op, active, data, hit⟩ :=
     handler.streamOp (kind := 1) (rest := rest) packed route family (by decide) paid
   let p := readLE e.initial 8 (e.v 10+40)
-  let mid := Compact.after (t 10+40) (PolicyOp.base t+560) p e.length st.stream m
+  let mid := Compact.after (t 10+40) (PolicyOp.base t+576) p e.length st.stream m
   have := active.stack.top
   have same : StreamStores t mid m :=
     fun i area pos => Compact.outside i pos (by omega)

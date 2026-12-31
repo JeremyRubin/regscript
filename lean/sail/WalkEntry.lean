@@ -1,7 +1,7 @@
 import WalkDispatch
 import Link.Spills
 
-/-! Read the active range in walk_step and consume its first byte.
+/-! Read the active range in rs_walk_step and consume its first byte.
 Keep the pointer and position relative to this range. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 
@@ -12,7 +12,7 @@ noncomputable section
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1200000
 
-def base (v : Registers) := v 2-112
+def base (v : Registers) := v 2-96
 
 def saved (v : Registers) (m : RAM) :=
   applyStores (Spill.saves v (base v) slots) m
@@ -25,7 +25,7 @@ def splitHeader (w : Registers) (p next addr b : Nat) :=
 
 structure Entry (code : List Insn) (start : Nat) : Prop where
   push : ∀ op v, runSegment code op 9 start v =
-    let sp := op.plus (v 2) (2^64-112)
+    let sp := op.plus (v 2) (2^64-96)
     Spill.save op v sp (.read 8 (op.plus (v 12) 8) fun len =>
       .read 8 (op.plus (v 12) 16) fun pos =>
         let t := put (put (put v 2 sp) 17 len) 16 pos
@@ -40,22 +40,23 @@ structure Entry (code : List Insn) (start : Nat) : Prop where
   scan : ∀ w, runSegment code rv 1 (start+47) w =
     if w 11 ≠ 0 then .tail (address (start+58)) w else .tail (address (start+48)) w
 
+/-- The 96-byte frame nests a 3904-byte rs_extension frame even in scan mode. -/
 structure Caller (domain : Nat → Prop) (v : Registers) (pc p len : Nat) : Prop where
   fits : ∀ i, v i < 2^64
   link : v 1 = address pc
-  room : 288 ≤ v 2
-  stack : Mapped domain 288 (v 2-288)
+  room : 4000 ≤ v 2
+  stack : Mapped domain 4000 (v 2-4000)
   header : Mapped domain 24 (v 12)
   program : Mapped domain len p
-  reader : v 12+24 ≤ v 2-288 ∨ v 2 ≤ v 12
-  bytes : p+len ≤ v 2-288 ∨ v 2 ≤ p
+  reader : v 12+24 ≤ v 2-4000 ∨ v 2 ≤ v 12
+  bytes : p+len ≤ v 2-4000 ∨ v 2 ≤ p
 
 variable {domain : Nat → Prop} {v w : Registers} {pc p len pos d : Nat}
   {m : RAM} {text : List Nat} {s : Cpu} {start : Nat} {b : UInt8} {bs : List UInt8}
 
-theorem spills : ∀ x ∈ slots, 72 ≤ x.2 ∧ x.2+8 ≤ 112 := by decide +kernel
+theorem spills : ∀ x ∈ slots, 56 ≤ x.2 ∧ x.2+8 ≤ 96 := by decide +kernel
 
-theorem Caller.top (h : Caller domain v pc p len) : base v+112 = v 2 :=
+theorem Caller.top (h : Caller domain v pc p len) : base v+96 = v 2 :=
   Nat.sub_add_cancel (by have := h.room; omega)
 
 theorem Caller.keep (h : Caller domain v pc p len)
@@ -78,13 +79,13 @@ theorem Entry.inspect (code : Entry (loadLinked text 0) start) (image : Link.Ima
   have := h.room
   have := h.fits 2
   have := r.room
-  have sp : rv.plus (v 2) (2^64-112) = base v := by
-    change (v 2+(2^64-112)) % 2^64 = v 2-112
+  have sp : rv.plus (v 2) (2^64-96) = base v := by
+    change (v 2+(2^64-96)) % 2^64 = v 2-96
     omega
   apply image.segment (by decide : 0 < 9) entry ram
   rw [code.push, sp, show rv.plus (v 12) 8 = v 12+8 from Nat.mod_eq_of_lt (by omega),
     show rv.plus (v 12) 16 = v 12+16 from Nat.mod_eq_of_lt (by omega)]
-  apply Link.Reaches.save (size := 112) (by rw [h.top]; omega) (fun x mem => (spills x mem).2)
+  apply Link.Reaches.save (size := 96) (by rw [h.top]; omega) (fun x mem => (spills x mem).2)
   refine Link.Reaches.load (fun i lo hi => h.header i (by omega) (by omega)) r.size ?_
   refine Link.Reaches.load (fun i lo hi => h.header i (by omega) (by omega)) r.pos ?_
   dsimp only

@@ -27,7 +27,7 @@ theorem Instruction.status {b : UInt8} {status : Nat}
     (step : Instruction text domain s v w caller pc m site start owner program count addr bytes
       work calls cur fs b bs)
     (same : ∀ k, v 2+22472 ≤ k → k < v 2+22576 → a k = m k)
-    (back : ∃ cost t, Preserved w t ∧ t 10 = status ∧ Link.AtPC text domain s cost (site+214) t a) :
+    (back : ∃ cost t, Preserved w t ∧ t 10 = status ∧ Link.AtPC text domain s cost (site+216) t a) :
     AtStatus text domain s v caller pc a site owner status := by
   obtain ⟨_, t, saved, value, hit⟩ := back
   have held : Restores w t := fun i _ free => saved i free
@@ -39,7 +39,7 @@ theorem Instruction.invalid {b : UInt8}
     (step : Instruction text domain s v w caller pc m site start owner program count addr bytes
       work calls cur fs b bs)
     (finish : ExecFinish text site start) (same : VisitWrites v a m)
-    (back : Invalid text domain s w (site+214) a) :
+    (back : Invalid text domain s w (site+216) a) :
     ThroughFree text domain s v caller pc a site owner false := by
   have status := step.status (status := 0) (a := a)
     (fun k lo _ => same k (by omega) (by omega)) back
@@ -59,7 +59,7 @@ theorem Instruction.repeatRead
       | some x =>
         if x.width.toNat = 0 ∨ work.remaining.toNat < VM.units x.width.toNat then
           ThroughFree text domain s v caller pc a site owner false
-        else Admitted text domain s start (site+214) (caller 11+cur.first) cur.len w x
+        else Admitted text domain s start (site+216) (caller 11+cur.first) cur.len w x
           (receipt w a (bodyCost work (VM.units x.width.toNat))) := by
   obtain ⟨abi, input⟩ := step.call.active step.args entry step.state.driver
   rw [head] at input

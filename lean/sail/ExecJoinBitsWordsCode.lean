@@ -9,9 +9,9 @@ noncomputable section
 
 namespace JoinWords
 
-def entry (low : Bool) := if low then 459 else 203
-def done (low : Bool) := if low then 471 else 459
-def slot (low : Bool) := if low then 16 else 536
+def entry (low : Bool) := if low then 465 else 234
+def done (low : Bool) := if low then 477 else 465
+def slot (low : Bool) := if low then 8 else 528
 def acc (low : Bool) := if low then 12 else 13
 def limit (low : Bool) := if low then 14 else 12
 def temp (low : Bool) := if low then 15 else 14

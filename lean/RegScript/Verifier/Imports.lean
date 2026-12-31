@@ -11,13 +11,14 @@ def programReader := cPrograms! "verify.c" [
 def walk := cPrograms! "verify.c" [
   "skip_vector", "scan_base", "packed_policy",
   "scan_policy", "enter_repeat", "enter_branch", "next_repeat",
-  "scan_deque_op", "walk_header", "start_walk", "walk_step", "walk", "rs_directory_header",
+  "scan_deque_op", "walk_header", "start_walk", "rs_walk_step", "walk", "rs_directory_header",
   "rs_reserve_transaction", "verify_input", "rs_verify", "rs_verify_pooled",
   "packed_constant", "packed_control", "packed_instruction"]
 
 def batch := cPrograms! "verify.c" [
-  "call_deque_routine", "batch_argument", "batch_visit", "run_deque_main",
-  "scan_deque_routine", "deque_layout", "rs_directory_ranges", "run_deque_program"]
+  "call_deque_routine", "batch_argument", "rs_batch_visit", "run_deque_main",
+  "scan_deque_routine", "deque_layout", "rs_directory_ranges", "run_deque_program"] ++
+  cPrograms! "pages.c" ["rs_page_read", "rs_scan_decoded"]
 
 def stack := cPrograms! "memory.c" [
   "rs_cursor"]

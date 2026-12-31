@@ -1,5 +1,6 @@
 import VerifierPolicyVerify
 import ExecPolicyPairRun
+import RegScript.RV.Verifier.Indexed
 
 /-! Bind the two operand reads in EQUAL, BOOLAND and BOOLOR
   to the linked policy blocks and their shared source reader. -/
@@ -11,15 +12,17 @@ set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
 private theorem policy_equal_operands :
-    PolicyOp.Pair.Code code 4778 3450 (4778+328) := by
-  constructor <;> constructor <;> intros <;> first | rfl | decide +kernel
+    PolicyOp.Pair.Code code 5333 3552 (5333+355) := by
+  constructor <;> constructor <;> intros <;>
+      first | (rw [Indexed.replay_eq] <;> rfl) | (rw [Indexed.direct_eq] <;> rfl) | decide +kernel
 
 private theorem policy_bool_operands :
-    PolicyOp.Pair.Code code 4778 3450 (4778+106) := by
-  constructor <;> constructor <;> intros <;> first | rfl | decide +kernel
+    PolicyOp.Pair.Code code 5333 3552 (5333+110) := by
+  constructor <;> constructor <;> intros <;>
+      first | (rw [Indexed.replay_eq] <;> rfl) | (rw [Indexed.direct_eq] <;> rfl) | decide +kernel
 
 theorem policy_pair_linked :
-    PolicyOp.Pair.Linked text rodata dataAddress 4778 3450 3281 := by
+    PolicyOp.Pair.Linked text rodata dataAddress 5333 3552 3383 := by
   refine ⟨policy_equal_operands, policy_bool_operands, operand_code, ?_⟩
   intro domain m rom i selected
   rcases selected with h | h | h

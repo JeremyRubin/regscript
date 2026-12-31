@@ -1,7 +1,7 @@
 /* Browser host for one-input P2MR transactions. */
+#include "internal.h"
 #include "one_input_host.h"
 
-enum { MAX_INPUT = 4100000 };
 static uint8_t input[MAX_INPUT];
 static uint32_t lengths[FIELDS];
 static RsResult result;
@@ -28,10 +28,20 @@ static bool digest(void *user, const RsSpan *parts, size_t count, uint8_t *out)
     return true;
 }
 
-static bool domain(void *user, RsSpan descriptor)
+static RsStatus commitment(void *user, RsSpan program, RsSpan control, RsSpan annex)
+{
+    return authenticate(user, program, control, annex) ? RS_VALID : RS_INVALID;
+}
+
+static RsStatus transaction_digest(void *user, uint8_t flag, uint32_t site, uint8_t out[32])
+{
+    return sighash(user, flag, site, out) ? RS_VALID : RS_HOST_ERROR;
+}
+
+static RsStatus domain(void *user, RsSpan descriptor)
 {
     (void)user;
-    return explicit_domain(descriptor.data, descriptor.len) != 0;
+    return explicit_domain(descriptor.data, descriptor.len) ? RS_VALID : RS_INVALID;
 }
 
 static bool schnorr(void *user, const RsCurve *c, RsSpan pk, RsSpan sig, RsSpan msg, bool *valid)
@@ -58,13 +68,17 @@ static unsigned verify(uint32_t version, uint32_t lock_time, uint32_t sequence, 
         used += lengths[i];
     }
     if (lengths[OUTPOINT] != 36 || lengths[AMOUNT] != 8 ||
-        lengths[SPENT_SCRIPT] != (synthetic ? 0u : 34u)) return HOST_ERROR;
+        lengths[SPENT_SCRIPT] != (synthetic ? 0u : 34u) || !index_outputs(&tx) ||
+        tx.fields[FIRST_OUTPUT].len != lengths[FIRST_OUTPUT]) return HOST_ERROR;
     if (!workspace) workspace = rs_workspace_create_memory(RS_STACK_LIMIT);
     if (!workspace) return HOST_ERROR;
-    const RsVerifier verifier = {.user = &tx, .version = version, .lock_time = lock_time,
-        .sequence = sequence, .authenticate = authenticate, .sighash = sighash, .digest = digest,
-        .domain = domain, .schnorr = schnorr};
-    if (rs_verify(workspace, &verifier, tx.fields, lengths[ANNEX] ? 4 : 3, &result)) return ACCEPTED;
+    const RsHost verifier = {.user = &tx, .version = version, .lock_time = lock_time,
+        .sequence = sequence, .authenticate = commitment, .sighash = transaction_digest, .digest = digest,
+        .domain = domain, .schnorr = schnorr, .transaction = transaction_field};
+    RsStatus status = rs_verify_spend(workspace, &verifier, tx.fields, lengths[ANNEX] ? 4 : 3,
+                                      NULL, &result);
+    if (status == RS_HOST_ERROR) return HOST_ERROR;
+    if (status == RS_VALID) return ACCEPTED;
     return tx.error ? tx.error : REJECTED;
 }
 

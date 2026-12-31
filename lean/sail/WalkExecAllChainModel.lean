@@ -1,5 +1,5 @@
-import WalkExecAllPairModel
-import WalkExecAllOrdinaryFields
+import WalkExecAllPathModel
+import RegScript.Extensions.Instructions
 import ExecSegmentModel
 import RegScript.Base
 import RegScript.Compute
@@ -52,15 +52,50 @@ def chainWrite (ctx : VM.Context) (b : UInt8) (seed : Bytes) (first stop width s
     else none
   else none
 
+def chainStart (ord : Option Nat) (sel : UInt8) (st : State) : Option Bytes :=
+  if 0x31 ≤ sel ∧ sel ≤ 0x3f then
+    ord.bind fun i =>
+      (SourceOp.value st.registers st.banks ord (sel - 0x31)).bind fun xs =>
+        xs[i]?.map fun b => [b]
+  else SourceOp.value st.registers st.banks ord sel
+
 def chainResult (ctx : VM.Context) (ord : Option Nat) (b seed start stop packed : UInt8)
     (tags : Bytes) (st : State) : Option State :=
-  (SourceOp.value st.registers st.banks ord seed).bind fun state =>
-    (SourceOp.value st.registers st.banks ord start).bind fun index =>
+  (pathNode ord seed (1 + packed.toNat%32) st).bind fun (state, next) =>
+    (chainStart ord start next).bind fun index =>
       if index.length ≤ 8 then
-        (SegmentOp.decode ord tags st).bind fun (parts, after) =>
+        (SegmentOp.decode ord tags next).bind fun (parts, after) =>
           chainWrite ctx b state (VM.unsigned index) stop.toNat
             (1 + packed.toNat/32) (1 + packed.toNat%32) parts after
       else none
+
+private theorem startSource (ord : Option Nat) (sel : UInt8) (st : State) (rest : Bytes) :
+    Extensions.chainStart ord sel {st with code := rest} =
+      (chainStart ord sel st).map fun xs => (xs, {st with code := rest}) := by
+  unfold Extensions.chainStart chainStart
+  split
+  · cases ord with
+    | none => rfl
+    | some i =>
+      have lifted (s : State) :
+          (liftM (some i) : ReleaseMachine.Op Nat) s = some (i, s) := rfl
+      simp only [bind, StateT.bind, lifted, pure, Option.bind_some, SourceOp.value.release]
+      cases SourceOp.value st.registers st.banks (some i) (sel - 0x31) with
+      | none => rfl
+      | some xs =>
+        simp only [Option.map_some, Option.bind_some]
+        cases xs[i]? <;> rfl
+  exact SourceOp.value.release _ ord sel
+
+private theorem seedSource (ord : Option Nat) (sel : UInt8) (size : Nat) (st : State) (rest : Bytes) :
+    (if sel = 0xff then ReleaseMachine.takeStream size else ReleaseMachine.source ord sel)
+        {st with code := rest} =
+      (pathNode ord sel size st).map fun (xs, after) => (xs, {after with code := rest}) := by
+  rw [nodeSource]
+  unfold pathNode
+  split
+  · cases Wire.span size st.stream <;> rfl
+  cases SourceOp.value st.registers st.banks ord sel <;> rfl
 
 structure ChainEffects (ctx : VM.Context) (effects : ReleaseControl.Effects State) : Prop where
   run : ∀ (ords : List Nat) (pos : Nat) (b seed start stop packed count : UInt8)
@@ -109,10 +144,13 @@ theorem ChainEffects.store (ctx : VM.Context)
     (number : count.toNat = tags.length) (clean : st.code = []) :
     (do
       let (_, u) ← (do
-        let state ← ReleaseWords.operand (ReleaseMachine.effects ord)
-        let index ← ReleaseWords.operand (ReleaseMachine.effects ord)
+        let stateSel ← ReleaseMachine.codeByte
+        let startSel ← ReleaseMachine.codeByte
         let endAt ← ReleaseMachine.codeByte
         let field ← ReleaseMachine.codeByte
+        let state ← if stateSel = 0xff then ReleaseMachine.takeStream (1 + field.toNat%32)
+          else ReleaseMachine.source ord stateSel
+        let index ← Extensions.chainStart ord startSel
         guard (index.length ≤ 8)
         let first := VM.unsigned index
         let parts ← ReleaseMachine.segments ord
@@ -130,29 +168,33 @@ theorem ChainEffects.store (ctx : VM.Context)
           {st with code := seed::start::stop::packed::count::tags}
       guard u.code.isEmpty
       return u) = chainResult ctx ord b seed start stop packed tags st := by
-  have decode : ReleaseMachine.segments ord {st with code := count::tags} =
-      SegmentOp.decode ord tags st := by
-    change ReleaseMachine.segmentList ord count.toNat {st with code := tags} = _
-    rw [number, ← SegmentOp.decode.release, clean, List.append_nil]
   have lifted (v : Option Bytes) (s : State) :
       (liftM v : ReleaseMachine.Op Bytes) s = v.map (fun xs => (xs, s)) := by
     cases v <;> rfl
-  simp only [chainResult, bind, StateT.bind, readSelector]
-  cases SourceOp.value st.registers st.banks ord seed with
+  have byte (s : State) (b : UInt8) (tail : Bytes) :
+      ReleaseMachine.codeByte {s with code := b::tail} = some (b, {s with code := tail}) := rfl
+  simp only [chainResult, bind, pathBranch, StateT.bind, byte, Option.bind_some, pure, seedSource]
+  cases selected : pathNode ord seed (1 + packed.toNat%32) st with
   | none => rfl
-  | some state =>
-    simp only [Option.map_some, Option.bind_some, readSelector]
-    cases SourceOp.value st.registers st.banks ord start with
+  | some pair =>
+    obtain ⟨state, next⟩ := pair
+    have empty := (nodeCode selected).trans clean
+    have decode : ReleaseMachine.segments ord {next with code := count::tags} =
+        SegmentOp.decode ord tags next := by
+      change ReleaseMachine.segmentList ord count.toNat {next with code := tags} = _
+      rw [number, ← SegmentOp.decode.release, empty, List.append_nil]
+    simp only [Option.map_some, Option.bind_some, startSource]
+    cases chainStart ord start next with
     | none => rfl
     | some index =>
-      simp only [Option.map_some, Option.bind_some, ReleaseMachine.codeByte, pure, guard]
+      simp only [Option.map_some, Option.bind_some, guard]
       by_cases narrow : index.length ≤ 8
       · simp only [narrow, ↓reduceIte, StateT.pure, pure, Option.bind_some, decode]
-        cases ok : SegmentOp.decode ord tags st with
+        cases ok : SegmentOp.decode ord tags next with
         | none => rfl
         | some pair =>
           obtain ⟨parts, after⟩ := pair
-          have empty := (decodedCode ok).trans clean
+          have empty := (decodedCode ok).trans empty
           simp only [Option.bind_some, chainWrite, ReleaseMachine.debit]
           generalize hw : 1 + packed.toNat/32 = width
           generalize hs : 1 + packed.toNat%32 = size

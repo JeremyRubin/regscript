@@ -21,8 +21,8 @@ noncomputable def sourceTransaction (env : ReleaseVerifier.Environment)
     (initial : FourHNative.Memory) :=
   Reserve.transaction (ZstdTransport.native initial) (source env initial)
 
-/-- Equality of failure and of all receipts, including block and
-transaction balances. The host supplies the ordered spent outputs,
+/-- Equality of failure and of all receipts, including effective weight and
+per-input balances. The host supplies the ordered spent outputs,
 witnesses and leaf classifications to both sides. -/
 theorem sourceTransaction_eq (env : ReleaseVerifier.Environment)
     (available : env.workspace.available) (initial : FourHNative.Memory) :
@@ -33,19 +33,18 @@ theorem sourceTransaction_eq (env : ReleaseVerifier.Environment)
 theorem transaction_iff {tx inputs block result} :
     transaction tx inputs block = some result ↔
     ∃ charges, resolve ZstdTransport.spec tx inputs = some charges ∧ block ≤ Compute.blockLimit ∧
-      result.blockRemaining + Compute.reservation charges = block ∧
-      Ordered verify tx 0 inputs (4 * Compute.reservation charges).toUInt32
-        result.receipts result.ticks := by
+      result.blockRemaining + Compute.inputWeight charges = block ∧
+      Ordered verify tx 0 inputs (Compute.allowances charges) result.receipts := by
   rw [transaction, ZstdTransport.decode_eq]
   exact verifyTransaction_iff accounts
 
 theorem conservation {tx inputs block result}
     (ok : transaction tx inputs block = some result) :
     ∃ charges, resolve ZstdTransport.spec tx inputs = some charges ∧ block ≤ Compute.blockLimit ∧
-      result.blockRemaining + Compute.reservation charges = block ∧
-      result.ticks.toNat + (debits result.receipts).sum = 4 * Compute.reservation charges ∧
-      Compute.debitAll (4 * Compute.reservation charges) (debits result.receipts) =
-        some result.ticks.toNat := by
+      result.blockRemaining + Compute.inputWeight charges = block ∧
+      Compute.Paid (debits result.receipts) (Compute.allowances charges) ∧
+      result.receipts.map (fun r => r.remaining.toNat + r.spent.toNat) =
+        (Compute.allowances charges).map (4 * ·) := by
   rw [transaction, ZstdTransport.decode_eq] at ok
   exact ReleasePool.conservation accounts ok
 

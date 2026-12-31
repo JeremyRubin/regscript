@@ -1,3 +1,4 @@
+import VerifierFetch
 import Zstd.Huffman.EmitAdvanceState
 import Zstd.Huffman.EmitAdvanceVerifier
 import Zstd.Sequence.StatesBits
@@ -23,11 +24,11 @@ private theorem advanceFields (op : Alu) (u : Registers) (idx segment total : Na
   simp at free
   simp only [nextStream,put,free,↓reduceIte]
 
-private theorem increment (hit : Link.AtPC Verifier.text domain s fuel (8319+339) u m)
+private theorem increment (hit : Link.AtPC Verifier.text domain s fuel (ZstdPC.emit+339) u m)
     (cur : Cursor domain m (u 9) idx total segment 0 0) :
     ∃ k v, SelectKept u v ∧ v 5 = min segment total ∧
-      Link.AtPC Verifier.text domain s k (8319+244) v (storeLE m 4 (u 9+80) (idx+1)) := by
-  have code : AdvanceCode (loadLinked Verifier.text 0) 8319 := zstd_emit_advance
+      Link.AtPC Verifier.text domain s k (ZstdPC.emit+244) v (storeLE m 4 (u 9+80) (idx+1)) := by
+  have code : AdvanceCode (loadLinked Verifier.text 0) ZstdPC.emit := zstd_emit_advance
   have desc := cur.toDescriptor
   have := cur.valid
   have := cur.bound
@@ -38,7 +39,7 @@ private theorem increment (hit : Link.AtPC Verifier.text domain s fuel (8319+339
   rw [show rv.signed 32 total = total from if_pos cur.bound] at count
   let v := nextStream rv u idx segment total
   have step : Link.AtPC Verifier.text domain s (fuel+6)
-      (if segment < total then 8319+244 else 8319+345) v
+      (if segment < total then ZstdPC.emit+244 else ZstdPC.emit+345) v
       (storeLE m 4 (u 9+80) (idx+1)) := by
     apply hit.then_segment verifier_image (by decide)
     rw [code.select,desc.addr 80 (by decide),desc.addr 84 (by decide),desc.addr 12 (by decide)]
@@ -61,12 +62,12 @@ private theorem increment (hit : Link.AtPC Verifier.text domain s fuel (8319+339
   simp at free
   exact if_neg free.1
 
-theorem installNext (hit : Link.AtPC Verifier.text domain s fuel (8319+339) u m)
+theorem installNext (hit : Link.AtPC Verifier.text domain s fuel (ZstdPC.emit+339) u m)
     (cur : Cursor domain m (u 9) idx total segment 0 0) :
     ∃ k v, SelectKept u v ∧ v 5 = min segment total ∧
-      Link.AtPC Verifier.text domain s k (8319+245) v
+      Link.AtPC Verifier.text domain s k (ZstdPC.emit+245) v
         (advanceRAM m (u 9) idx total segment 0) := by
-  have code : AdvanceCode (loadLinked Verifier.text 0) 8319 := zstd_emit_advance
+  have code : AdvanceCode (loadLinked Verifier.text 0) ZstdPC.emit := zstd_emit_advance
   obtain ⟨k,v,same,value,ready⟩ := increment hit cur
   have := cur.bound
   refine ⟨k+1,v,same,value,?_⟩
@@ -84,12 +85,12 @@ private theorem continuation (op : Alu) (u : Registers) :
   simp at free
   simp only [continueStream,put,free,↓reduceIte]
 
-theorem continueRun (hit : Link.AtPC Verifier.text domain s fuel (8319+245) u m)
+theorem continueRun (hit : Link.AtPC Verifier.text domain s fuel (ZstdPC.emit+245) u m)
     (count : u 15 ≤ u 8) (small : u 8 < 2^31) (limit : u 5 < 2^31) :
     ∃ v, AdvanceKept u v ∧ v 8 = u 8-u 15 ∧ v 17 = u 5 ∧ v 20 = 1 ∧
       Link.AtPC Verifier.text domain s (fuel+4)
-        (if u 8 = u 15 then 8319+360 else 8319+249) v m := by
-  have code : AdvanceCode (loadLinked Verifier.text 0) 8319 := zstd_emit_advance
+        (if u 8 = u 15 then ZstdPC.emit+360 else ZstdPC.emit+249) v m := by
+  have code : AdvanceCode (loadLinked Verifier.text 0) ZstdPC.emit := zstd_emit_advance
   have more := code.more rv u
   obtain ⟨keep,remaining,avail,flag⟩ := continuation rv u
   rw [Block.wordDifference count small] at remaining
@@ -103,8 +104,8 @@ theorem continueRun (hit : Link.AtPC Verifier.text domain s fuel (8319+245) u m)
   rw [if_neg (by omega)] at more
   exact hit.then_tail verifier_image (by decide) more
 
-theorem failed (hit : Link.AtPC Verifier.text domain s fuel (8319+347) u m) :
-    Link.AtPC Verifier.text domain s (fuel+2) (8319+360) (put u 20 0) m :=
+theorem failed (hit : Link.AtPC Verifier.text domain s fuel (ZstdPC.emit+347) u m) :
+    Link.AtPC Verifier.text domain s (fuel+2) (ZstdPC.emit+360) (put u 20 0) m :=
   hit.then_tail verifier_image (by decide) (zstd_emit_advance.failed rv _)
 
 end

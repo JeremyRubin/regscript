@@ -39,7 +39,7 @@ static size_t encode_script_number(uint8_t encoded[9], uint64_t bits)
 /* BEGIN Lean: put_bool */
 static bool put_bool(Machine *m, unsigned dst, bool value)
 {
-    uint8_t word[8] = {0, 0, 0, 0, 0, 0, 0, value};
+    uint8_t word[8] = {value, 0, 0, 0, 0, 0, 0, 0};
     return rs_write_value(m, dst, (RsSpan){word, sizeof(word)});
 }
 /* END Lean: put_bool */
@@ -67,7 +67,7 @@ static void encode_unsigned(uint8_t *out, uint64_t value, size_t width, bool lit
 static bool write_word(Machine *m, unsigned dst, uint64_t value)
 {
     uint8_t out[8];
-    encode_unsigned(out, value, sizeof(out), false);
+    encode_unsigned(out, value, sizeof(out), true);
     return rs_write_value(m, dst, (RsSpan){out, sizeof(out)});
 }
 /* END Lean: write_word */
@@ -86,7 +86,7 @@ static bool word_boundary(Machine *m, Reader *r, unsigned kind, unsigned dst)
     if (!rs_operand(m, r, &input)) return false;
     if (kind == P_PACKCOMPACT) {
         if (input.len != 8) return false;
-        value = read_unsigned(input, false);
+        value = read_unsigned(input, true);
         if (value < 253) {
             size = 1;
             out[0] = (uint8_t)value;
@@ -110,7 +110,7 @@ static bool word_boundary(Machine *m, Reader *r, unsigned kind, unsigned dst)
         return debit(m, 1 + (input.len > 8)) && write_word(m, dst, value);
     }
     if (input.len != 8) return false;
-    value = read_unsigned(input, false);
+    value = read_unsigned(input, true);
     if (format == 0) {
         size = encode_script_number(out, value);
     } else {
@@ -134,16 +134,29 @@ static uint64_t product_high(uint64_t a, uint64_t b)
 /* END Lean: product_high */
 
 /* BEGIN Lean: numeric_operand */
-static bool numeric_operand(Machine *m, Reader *r, uint64_t *out)
+static inline bool numeric_operand(Machine *m, Reader *r, uint64_t *out)
 {
     uint8_t selector;
     RsSpan bytes;
     if (!rs_byte(r, &selector) || !rs_source(m, selector, &bytes)) return false;
-    if ((selector < RS_REGISTERS || (selector >= 0x40 && selector <= 0x7f)) && bytes.len != 8) return false;
-    *out = selector >= 0x20 && selector < 0x30 ? 0 : read_unsigned(bytes, false);
+    if (selector < RS_REGISTERS || (selector >= 0x40 && selector <= 0x7f)) {
+        if (bytes.len != 8) return false;
+        uint64_t word = 0;
+        for (unsigned i = 0; i < 8; ++i) word |= (uint64_t)bytes.data[i] << (8 * i);
+        *out = word;
+    } else if (selector >= 0x20 && selector < 0x30) *out = 0;
+    else {
+        if (bytes.len != 1) return false;
+        *out = bytes.data[0];
+    }
     return true;
 }
 /* END Lean: numeric_operand */
+
+bool rs_extension_word(Machine *m, Reader *r, uint64_t *out)
+{
+    return numeric_operand(m, r, out);
+}
 
 /* BEGIN Lean: rs_packed_product */
 bool rs_packed_product(Machine *m, Reader *r, unsigned op, unsigned dst)
@@ -186,10 +199,10 @@ static bool arithmetic(Machine *m, Reader *r, unsigned kind, unsigned dst)
 /* BEGIN Lean: truth */
 static bool truth(RsSpan a)
 {
-    for (size_t i = 0; i < a.len; ++i) {
-        if (a.data[i]) return true;
-    }
-    return false;
+    if (a.len && a.data[0]) return true;
+    uint8_t bits = 0;
+    for (size_t i = 0; i < a.len; ++i) bits |= a.data[i];
+    return bits != 0;
 }
 /* END Lean: truth */
 
@@ -200,29 +213,30 @@ static bool byteop(Machine *m, Reader *r, unsigned kind, unsigned dst)
     uint8_t result[520];
     if (!rs_operand(m, r, &a)) return false;
     if (kind <= P_OR && !rs_operand(m, r, &b)) return false;
-    if (!debit(m, units(a.len + b.len, 8))) return false;
     size_t len = a.len > b.len ? a.len : b.len;
     if (kind == P_BYTEREV) {
         for (size_t i = 0; i < len; ++i) result[i] = a.data[len - 1 - i];
     } else if (kind == P_INVERT) {
         for (size_t i = 0; i < len; ++i) result[i] = (uint8_t)~a.data[i];
     } else {
-        for (size_t i = 0; i < len; ++i) {
-            uint8_t x = i < a.len ? a.data[i] : 0;
-            uint8_t y = i < b.len ? b.data[i] : 0;
-            switch (kind) {
-            case P_XOR:
-                result[i] = x ^ y;
-                break;
-            case P_AND:
-                result[i] = x & y;
-                break;
-            case P_OR:
-                result[i] = x | y;
-                break;
-            default:
-                return false;
-            }
+        size_t common = a.len < b.len ? a.len : b.len;
+        switch (kind) {
+        case P_XOR:
+            for (size_t i = 0; i < common; ++i) result[i] = a.data[i] ^ b.data[i];
+            break;
+        case P_AND:
+            for (size_t i = 0; i < common; ++i) result[i] = a.data[i] & b.data[i];
+            break;
+        case P_OR:
+            for (size_t i = 0; i < common; ++i) result[i] = a.data[i] | b.data[i];
+            break;
+        default:
+            return false;
+        }
+        if (common < len) {
+            RsSpan longer = a.len > b.len ? a : b;
+            if (kind == P_AND) memset(result + common, 0, len - common);
+            else memcpy(result + common, longer.data + common, len - common);
         }
     }
     return rs_write_value(m, dst, (RsSpan){result, len});
@@ -255,7 +269,7 @@ static bool load_curve(Machine *m, Reader *r)
 /* BEGIN Lean: schnorr */
 static bool schnorr(Machine *m, Reader *r, unsigned dst)
 {
-    RsSpan pk, sig, msg;
+    RsSpan pk, sig, msg, expected;
     bool valid;
     if (!rs_operand(m, r, &pk) || !rs_operand(m, r, &sig) || !rs_operand(m, r, &msg)) return false;
     size_t w = m->curve.width;
@@ -268,7 +282,8 @@ static bool schnorr(Machine *m, Reader *r, unsigned dst)
     if (m->curve.id == 0) price = 199;
     if (m->curve.id == 1) price = 2999;
     return debit(m, price) && m->v->schnorr && m->v->schnorr(m->v->user, &m->curve, pk, sig,
-            msg, &valid) && put_bool(m, dst, valid);
+            msg, &valid) && (dst < 14 ? rs_source(m, (uint8_t)dst, &expected) &&
+            expected.len == 8 && read_unsigned(expected, true) == (uint64_t)valid : dst == 14u + (unsigned)valid);
 }
 /* END Lean: schnorr */
 
@@ -334,13 +349,12 @@ bool rs_policy_op(Machine *m, Reader *r, unsigned kind, unsigned dst)
         return put_bool(m, dst, a.len == b.len && (!a.len || !memcmp(a.data, b.data, a.len)));
     case P_BOOLAND:
     case P_BOOLOR:
-        if (!rs_operand(m, r, &a) || !rs_operand(m, r, &b) || !debit(m, units(a.len + b.len,
-                8))) return false;
+        if (!rs_operand(m, r, &a) || !rs_operand(m, r, &b)) return false;
         value = kind == P_BOOLAND ? truth(a) && truth(b) : truth(a) || truth(b);
         return put_bool(m, dst, value);
     case P_NOT:
     case P_VERIFY:
-        if (!rs_operand(m, r, &a) || !debit(m, units(a.len, 8))) return false;
+        if (!rs_operand(m, r, &a)) return false;
         value = truth(a);
         if (kind == P_VERIFY) return value;
         return put_bool(m, dst, !value);
@@ -357,12 +371,9 @@ bool rs_policy_op(Machine *m, Reader *r, unsigned kind, unsigned dst)
     case P_REL_BLOCKS:
     case P_REL_TIME512:
         return rs_operand(m, r, &a) && timelock(m->v, kind, a);
-    case P_RES1:
-    case P_RES2:
-        return rs_take(r, 1, &a);
     case P_LOADCURVE:
         return load_curve(m, r);
-    case P_BIP340SCHNORR:
+    case P_BIP340SCHNORRVERIFY:
         return schnorr(m, r, dst);
     default:
         return false;

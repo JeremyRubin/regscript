@@ -37,7 +37,7 @@ def span (op : Alu) (w : Registers) :=
 def debit (op : Alu) (w : Registers) (spent ptr : Nat) :=
   let neg := op.plus 0 (2^64-1)
   let shift := op.leftWord neg (w 11)
-  let dst := op.plus (w 2) 536
+  let dst := op.plus (w 2) 528
   let t := put (put w 17 (op.subWord (w 12) (w 13))) 5 (op.signed 32 spent)
   let t := put (put (put t 12 ptr) 15 neg) 14 dst
   let t := put (put (put t 16 shift) 15 (op.plus dst (w 13))) 16 (op.xor shift (2^64-1))
@@ -50,26 +50,26 @@ end DigitsCharge
 
 open DigitsCharge in
 structure DigitsCharge (code : List Insn) (start : Nat) : Prop where
-  fields : ∀ op w, runSegment code op 11 (start+236) w =
+  fields : ∀ op w, runSegment code op 11 (start+267) w =
     .read 1 (op.plus (w 2) 1583) fun hi =>
-    .read 1 (op.plus (w 2) 1567) fun lo =>
-    .read 1 (op.plus (w 2) 1568) fun off =>
-    .read 8 (op.plus (w 2) 24) fun len =>
-      .tail (address (start+247)) (packed op w hi lo off len)
-  range : ∀ op w, runSegment code op 4 (start+247) w =
+    .read 1 (op.plus (w 2) 1559) fun lo =>
+    .read 1 (op.plus (w 2) 1560) fun off =>
+    .read 8 (op.plus (w 2) 16) fun len =>
+      .tail (address (start+278)) (packed op w hi lo off len)
+  range : ∀ op w, runSegment code op 4 (start+278) w =
     let t := span op w
-    if t 14 < t 12 then .tail (address (start+334)) t else .tail (address (start+251)) t
-  budget : ∀ op w, runSegment code op 2 (start+251) w =
+    if t 14 < t 12 then .tail (address (start+365)) t else .tail (address (start+282)) t
+  budget : ∀ op w, runSegment code op 2 (start+282) w =
     .read 4 (op.plus (w 8) 20) fun remaining =>
       let t := put w 12 (op.signed 32 remaining)
-      if t 12 < t 13 then .tail (address (start+334)) t else .tail (address (start+253)) t
-  pay : ∀ op w, runSegment code op 14 (start+253) w =
+      if t 12 < t 13 then .tail (address (start+365)) t else .tail (address (start+284)) t
+  pay : ∀ op w, runSegment code op 14 (start+284) w =
     .read 4 (op.plus (w 8) 16) fun spent =>
-    .read 8 (op.plus (w 2) 16) fun ptr =>
+    .read 8 (op.plus (w 2) 8) fun ptr =>
       let t := debit op w spent ptr
       .write 4 (op.plus (w 8) 16) (op.low (t 5)) <|
       .write 4 (op.plus (w 8) 20) (op.low (t 17)) <|
-        .tail (address (start+320)) (loopRegs op t)
+        .tail (address (start+351)) (loopRegs op t)
 
 end
 

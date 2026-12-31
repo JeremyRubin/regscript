@@ -34,7 +34,7 @@ variable {effects : ReleaseBatch.Effects ReleaseMachine.State} {banks : Bytes}
 variable {first : Nat} {peak : RoutineDepth.Frames} {answer : Option ReleaseMachine.State}
 
 def BeforeArgs (v : Registers) (a m : RAM) :=
-  ∀ k, (k < v 2-288 ∨ v 2 ≤ k) → (k < v 2+10104 ∨ v 2+10112 ≤ k) →
+  ∀ k, (k < v 2-4000 ∨ v 2 ≤ k) → (k < v 2+10104 ∨ v 2+10112 ≤ k) →
     (k < v 10+16 ∨ v 10+28 ≤ k) → a k = m k
 
 theorem BeforeArgs.trans (endStep : BeforeArgs v z a) (first : BeforeArgs v a m) :

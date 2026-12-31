@@ -44,11 +44,21 @@ theorem readRAM.tail (input : OperandReader (v 11) p len m bs)
   | nil => exact input
   | cons b bs => exact input.byte _ (.inl below) safe
 
+/-- Once the operands have been decoded, the reader register is free
+    for the reduction loops. The writer still needs the machine and destination. -/
+structure Writer (domain : Nat → Prop) (v u : Registers) (pc : Nat) (m : RAM) : Prop
+    extends Frame domain v u pc m where
+  machine : u 8 = v 10
+  dest : u 9 = v 13
+
 structure ByteCaller (domain : Nat → Prop) (v u : Registers) (pc : Nat) (m : RAM) : Prop
     extends Frame domain v u pc m where
   machine : u 8 = v 10
   dest : u 9 = v 13
   reader : u 18 = v 11
+
+theorem ByteCaller.writer (active : ByteCaller domain v w pc m) : Writer domain v w pc m :=
+  ⟨active.toFrame, active.machine, active.dest⟩
 
 theorem Active.byteCaller (active : Active domain v w pc m) : ByteCaller domain v w pc m :=
   ⟨active.toFrame, active.machine, active.dest, active.reader⟩

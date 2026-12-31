@@ -45,7 +45,7 @@ theorem BatchPending.paidRecord
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (decision : preflightDecision e.program e.budget = .inr e.dir)
     (parsed : ReleaseDirectory.parse e.program = some (e.dir,fee))
-    (compiled : definitionsUsing frame e.dir = some (.ready defs))
+    (compiled : definitionsUsing Extensions.reader e.dir = some (.ready defs))
     (valid : id ≠ 255) (inputs : (arities e.dir)[id.toNat]? = some arity)
     (read : readArgs e.dir.cursorBanks.length arity.toNat bs = some (args,next))
     (step : ∀ {cursor} {cur : Suspended} {m work calls}, cur.first = base → cur.len = limit →
@@ -82,7 +82,7 @@ theorem Records.replay
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (decision : preflightDecision e.program e.budget = .inr e.dir)
     (parsed : ReleaseDirectory.parse e.program = some (e.dir,fee))
-    (compiled : definitionsUsing frame e.dir = some (.ready defs))
+    (compiled : definitionsUsing Extensions.reader e.dir = some (.ready defs))
     (meter : UnitDispatch effects)
     (step : ∀ {id arity : UInt8} {args next cursor} {cur : Suspended} {u t m work calls}, id ≠ 255 →
       (arities e.dir)[id.toNat]? = some arity → cur.first = base → cur.len = limit →

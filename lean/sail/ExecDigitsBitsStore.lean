@@ -15,13 +15,13 @@ variable {domain : Nat → Prop} {s : Cpu} {v w : Registers} {m : RAM}
   {text : List Nat} {pc start fuel ptr width count off i : Nat} {data : Bytes}
 
 theorem write (code : DigitsBits (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+314) w m)
+    (hit : Link.AtPC text domain s fuel (start+345) w m)
     (cur : Cursor domain v w pc m ptr off width count i) {b : UInt8}
     (value : rv.mask (w 6) (w 16) = b.toNat)
     (bits : off+width ≤ 8*520) (space : i < count) (limit : count ≤ 64) :
-    let a := storeLE m 1 (base v+536 + i) b.toNat
+    let a := storeLE m 1 (base v+528 + i) b.toNat
     ∃ t, Cursor domain v t pc a ptr (off+width) width count (i+1) ∧
-      Link.AtPC text domain s (fuel+6) (if i+1 = count then start+489 else start+320) t a := by
+      Link.AtPC text domain s (fuel+6) (if i+1 = count then start+683 else start+351) t a := by
   have := cur.stack.top
   have := cur.stack.fits 2
   have held : Preserved w (advance rv w) := by
@@ -31,7 +31,7 @@ theorem write (code : DigitsBits (loadLinked text 0) start) (image : Link.Image 
   have fields (op : Alu) :
       advance op w 14 = op.plus (w 14) 1 ∧ advance op w 5 = op.plus (w 5) (w 11) ∧
       advance op w 10 = op.plus (w 10) (w 11) := ⟨rfl, rfl, rfl⟩
-  have dst : advance rv w 14 = base v+536+(i+1) := by
+  have dst : advance rv w 14 = base v+528+(i+1) := by
     rw [(fields rv).1, cur.dst, ← Nat.add_assoc]
     exact Nat.mod_eq_of_lt (by omega)
   have pos : advance rv w 10 = off+width := by
@@ -45,7 +45,7 @@ theorem write (code : DigitsBits (loadLinked text 0) start) (image : Link.Image 
     cur.limit, cur.mask, cur.eight⟩, ?_⟩
   apply hit.then_segment image (by decide)
   rw [code.store, cur.dst, value,
-    show rv.plus (base v+536 + i) 0 = base v+536 + i from Nat.mod_eq_of_lt (by omega)]
+    show rv.plus (base v+528 + i) 0 = base v+528 + i from Nat.mod_eq_of_lt (by omega)]
   refine Link.Reaches.store (show rv.byte b.toNat = b.toNat from Nat.mod_eq_of_lt b.toNat_lt) ?_
   dsimp only
   rw [dst, cur.limit]

@@ -1,3 +1,4 @@
+import VerifierFetch
 import Zstd.Huffman.CanonicalRanks
 import Zstd.Huffman.CanonicalWrite
 import Zstd.Huffman.CanonicalRankVerifier
@@ -95,10 +96,10 @@ theorem SymbolCode.loop (code : SymbolCode (loadLinked text 0) start)
 end Canonical
 
 theorem zstdCanonical {domain : Nat → Prop} {v : Registers} {m : RAM} {ws : List Nat}
-    {log fuel : Nat} {s : Cpu} (hit : Link.AtPC text domain s fuel (6833+597) v m)
+    {log fuel : Nat} {s : Cpu} (hit : Link.AtPC text domain s fuel (ZstdPC.block+597) v m)
     (h : Canonical.Input domain v m ws log) :
     ∃ k u b, Canonical.Symbol v u ws log ws.length ∧ Canonical.Progress v m b ws ws log ∧
-      Link.AtPC text domain s k (6833+213) u b := by
+      Link.AtPC text domain s k (ZstdPC.block+213) u b := by
   obtain ⟨k,r,a,reg,mem,go⟩ := zstd_huffman_canonical_rank.run verifier_image hit h
   apply zstd_huffman_canonical_symbol.loop (fuel := k) (s := s) (done := []) (rest := ws)
     zstd_huffman_canonical_write verifier_image h

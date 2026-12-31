@@ -18,7 +18,7 @@ variable {dst src n k width step : Nat}
 private theorem copyLast (span : Span domain dst src dist n) (regs : CopyRegs w t dst dist n)
     (source : t 21 = src) (offset : t 25 = n-width) (amount : t 22 = width)
     (short : n ≤ dist) (fits : width ≤ n) (positive : 0 < width)
-    (hit : Resume domain s (8788+189) t m) :
+    (hit : Resume domain s (ZstdPC.copy+189) t m) :
     Link.ThroughMemory text domain (Done domain w
       (Link.moveBytes m (dst+(n-width)) (src+(n-width)) width)) s := by
   obtain ⟨_,go⟩ := hit.then_tail (by decide) (pairCode.last _ _)
@@ -52,19 +52,19 @@ private theorem widthSub (x k delta : Nat) (neg : delta = 2^64-k)
   unfold addw sx
   split <;> omega
 
-private theorem Lane.resume (lane : Lane) (ready : Ready s r (ptr (8788+lane.pc+4+2)))
+private theorem Lane.resume (lane : Lane) (ready : Ready s r (ptr (ZstdPC.copy+lane.pc+4+2)))
     (ram : Covers s m domain) :
-    Resume domain s (8788+189) (lane.after rv r) m := by
+    Resume domain s (ZstdPC.copy+189) (lane.after rv r) m := by
   by_cases two : lane = .w2
   · subst lane; exact .inl ⟨ready,ram⟩
-  have hit : Resume domain s (8788+lane.pc+6) r m := .inl ⟨ready,ram⟩
+  have hit : Resume domain s (ZstdPC.copy+lane.pc+6) r m := .inl ⟨ready,ram⟩
   exact .inr (hit.then_tail (by simp [Lane.steps,two]) (pairCode.next lane _ _))
 
 theorem copyPair (span : Span domain dst src dist n)
     (regs : CopyRegs w t dst dist n) (source : t 21 = src)
     (short : n ≤ dist) (before : t 25 = n-2)
     (lane : Lane) (fits : lane.width ≤ n) (cover : n ≤ 2*lane.width)
-    (hit : Link.AtPC text domain s fuel (8788+lane.pc) t m) :
+    (hit : Link.AtPC text domain s fuel (ZstdPC.copy+lane.pc) t m) :
     Link.ThroughMemory text domain (Done domain w (period m dst src dist n)) s := by
   have := span.live
   have := span.room

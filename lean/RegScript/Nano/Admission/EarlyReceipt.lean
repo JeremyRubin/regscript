@@ -120,7 +120,7 @@ private theorem tick_eq (vs : Fields UInt8) (ticks : UInt32) :
   change (tickWord f).eval a = _
   simp only [tickWord,BVExpr.eval_append,lane]
   have slices (x : BitVec 32) : (x.extractLsb' 24 8 ++ (x.extractLsb' 16 8 ++
-    (x.extractLsb' 8 8 ++ x.extractLsb' 0 8))) = x := by bv_decide
+    (x.extractLsb' 8 8 ++ x.extractLsb' 0 8))) = x := by bv_normalize
   exact slices ticks.toBitVec
 
 def program (annex : Bool) (w : Sizes) :=

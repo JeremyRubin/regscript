@@ -2,7 +2,7 @@ import WalkExecVerifySource
 import WalkExecControlCode
 
 /-! Call the linked VERIFY policy from a funded packed dispatch.
-  The post-header budget is the input to the span charge. -/
+  The handler leaves the post-dispatch meter unchanged. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 
 open BatchId Verifier
@@ -36,7 +36,7 @@ variable {t u r : Registers} {fuel operand : Nat}
 theorem verifyHandled : Effect.handles 0x52 := by unfold Effect.handles; decide
 
 structure VerifyBlocks (text bytes : List Nat) (addr policy : Nat) : Prop where
-  address : addr = 0x19188
+  address : addr = 0x1b4f0
   constants : SourceOp.Data bytes
   handler : ∃ operand source, PolicyOp.VerifyHandler text bytes addr policy operand source ∧
     SourceOp.Code (loadLinked text 0) source ∧ SourceOp.AccessCode (loadLinked text 0) source
@@ -64,12 +64,12 @@ theorem Instruction.verifyCall
     (code : ControlCode text bytes addr site start l policy take reader)
     (linked : VerifyBlocks text bytes addr policy)
     (entry : DequeCaller domain v caller pc)
-    (space : PolicySpace domain v (caller 11) program.length addr bytes.length)
+    (space : PolicySpace v (caller 11) program.length addr bytes.length)
     (head : cur.rest program = sel::bs)
     (reads : OperandReads text domain v m file banks) :
     ∃ t, WalkCaller domain v w t caller pc m site owner ∧ EffectCall v t start 19 ∧
-      PolicyOp.VerifyResult text domain s t (start+430)
-        (PolicyOp.verifyRAM t cur.len (sel::bs) m) work
+      PolicyOp.VerifyResult text domain s t (start+442)
+        (PolicyOp.verifyRAM t cur.len (sel::bs) m)
         (SourceOp.value file banks (currentOrdinal v m) sel) := by
   have eq := linked.address
   subst addr
@@ -91,7 +91,7 @@ theorem Instruction.verifyCall
   have := step.state.driver.bounds.2
   have := space.wire
   have := space.rom
-  refine ⟨t, frame, call, policyCode.run code.reserve.entry code.layout.image hit stack call.op
+  refine ⟨t, frame, call, policyCode.run code.policyEntry code.layout.image hit stack call.op
     data (by rw [rd]; exact abi.header) (by omega) (by omega) abi.program input
     (by omega) step.state.rom.toRodata (by omega) ?_⟩
   intro u n invoked next

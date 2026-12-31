@@ -1,8 +1,8 @@
 import WalkExecAllConstantModel
 import RegScript.CPolicyBytes
 
-/-! Packed byte operations charge for both input lengths and write
-  the resulting bytes. Unary operations consume one selector. -/
+/-! The packed dispatch debit covers the byte operation. Unary
+  operations consume one selector. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
@@ -20,7 +20,7 @@ def ByteEffects (effects : ReleaseControl.Effects State) :=
     effects.ordinary ords pos b (VM.CPolicyBytes.args kind l r) st =
       (SourceOp.value st.registers st.banks ords.head? l).bind fun xs =>
       (if kind.binary then SourceOp.value st.registers st.banks ords.head? r else some []).bind fun ys =>
-        pricedWrite st b (kind.output xs ys) (VM.units (xs.length+ys.length))
+        writeValue st b (kind.output xs ys)
 
 private theorem readByteSource (ord : Option Nat) (st : State) (sel : UInt8) (rest : Bytes) :
     ReleaseWords.operand (ReleaseMachine.effects ord) {st with code := sel::rest} =
@@ -30,23 +30,16 @@ private theorem readByteSource (ord : Option Nat) (st : State) (sel : UInt8) (re
 private theorem storeBytes (st : State) (b : UInt8) (kind : Kind) (xs ys : Bytes)
     (clean : st.code = []) (left : xs.length ≤ 520) (right : ys.length ≤ 520) :
     (do
-      let (_, u) ← (do
-        ReleaseMachine.debit (VM.units (xs.length+ys.length))
-        ReleaseMachine.write (b.toNat % 16) (kind.output xs ys) :
-          ReleaseMachine.Op Unit) {st with code := []}
+      let (_, u) ← ReleaseMachine.write (b.toNat % 16) (kind.output xs ys) {st with code := []}
       guard u.code.isEmpty
       return u) =
-        pricedWrite st b (kind.output xs ys) (VM.units (xs.length+ys.length)) := by
+        writeValue st b (kind.output xs ys) := by
   have fits : (kind.output xs ys).length ≤ 520 := by
     rw [output_length]
     split <;> omega
-  simp only [bind, StateT.bind, ReleaseMachine.debit, pricedWrite, fits, ↓reduceIte]
-  split
-  · let charged := {st with remaining := st.remaining - VM.units (xs.length+ys.length)}
-    have same : {charged with code := []} = charged := by unfold charged; rw [← clean]
-    exact (writeValue.store charged b _ fits).trans
-      (congrArg (fun t => writeValue t b (kind.output xs ys)) same)
-  rfl
+  have same : {st with code := []} = st := by rw [← clean]
+  exact (writeValue.store st b _ fits).trans
+    (congrArg (fun t => writeValue t b (kind.output xs ys)) same)
 
 theorem ByteEffects.store (ords : List Nat) (b : UInt8) (kind : Kind) (l r : UInt8) (st : State)
     (clean : st.code = [])
@@ -57,14 +50,13 @@ theorem ByteEffects.store (ords : List Nat) (b : UInt8) (kind : Kind) (l r : UIn
         let xs ← ReleaseWords.operand (ReleaseMachine.effects ords.head?)
         let ys ← if kind.binary then ReleaseWords.operand (ReleaseMachine.effects ords.head?)
           else pure []
-        ReleaseMachine.debit (VM.units (xs.length+ys.length))
         ReleaseMachine.write (b.toNat % 16) (kind.output xs ys) :
           ReleaseMachine.Op Unit) {st with code := if kind.binary then [l,r] else [l]}
       guard u.code.isEmpty
       return u) =
       (SourceOp.value st.registers st.banks ords.head? l).bind fun xs =>
       (if kind.binary then SourceOp.value st.registers st.banks ords.head? r else some []).bind fun ys =>
-        pricedWrite st b (kind.output xs ys) (VM.units (xs.length+ys.length)) := by
+        writeValue st b (kind.output xs ys) := by
   cases binary : kind.binary <;> simp only [Bool.false_eq_true, ↓reduceIte, bind, StateT.bind,
     readByteSource]
   · cases first : SourceOp.value st.registers st.banks ords.head? l with

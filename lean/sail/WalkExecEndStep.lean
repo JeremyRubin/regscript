@@ -1,6 +1,6 @@
 import WalkExecEndWrites
 
-/-! Compose a walk_step on an exhausted range with the return
+/-! Compose a rs_walk_step on an exhausted range with the return
   driver. Only the control transition depends on the frame kind. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 
@@ -31,10 +31,10 @@ structure EndAt (domain : Nat → Prop) (t : Cpu) (v w : Registers) (m : RAM)
     Prop where
   args : TableArgs domain v w
   call : ExecCall v w site owner
-  low : 288 ≤ v 2
+  low : 4000 ≤ v 2
   ready : Ready t w (ptr start)
   ram : Covers t m domain
-  abi : Caller domain w (site+214) (origin+cur.first) cur.len
+  abi : Caller domain w (site+216) (origin+cur.first) cur.len
   input : OperandReader (w 12) (origin+cur.first) cur.len m []
   stack : WalkBatch.Stack domain w
   machine : Ordinals w
@@ -54,7 +54,7 @@ theorem Inactive.cons (v : Registers) (m : RAM) (i : Nat) (ids : List Nat) :
 
 def EndBack (text : List Nat) (domain : Nat → Prop) (t : Cpu) (v w : Registers)
     (m : RAM) (site : Nat) (f : Suspended) (next : List Saved) (ids outer : List Nat) :=
-  ∃ a, EndWrites v a m ∧ More text domain t w (site+214) a ∧
+  ∃ a, EndWrites v a m ∧ More text domain t w (site+216) a ∧
     Resident w a ⟨f.pos, f.len, next, outer⟩ ∧ readLE a 1 (w 10+64) = outer.headD 0 ∧
       (outer ≠ [] → readLE a 1 (w 10+65) = 1) ∧ (Inactive w m ids → Inactive w a outer)
 
@@ -97,7 +97,7 @@ theorem AtWalk.resume
     run (t := t) (w := w) ⟨args, call, entry.low, ready, ram, abi, input, stack,
       machine, current, fields.outer, by rw [call.machine]; exact data.active, data.small, data.limited⟩
   have writes := change.control
-  have back : Link.AtPC text domain s (fuel+cost) (site+214) r a :=
+  have back : Link.AtPC text domain s (fuel+cost) (site+216) r a :=
     ⟨_, steps.append tail, hit, mem⟩
   have held : Restores w r := fun i _ free => saved i free
   have out : AtStatus text domain s v caller pc a site owner 3 :=

@@ -43,13 +43,13 @@ theorem BaseEntry.digitsMemory
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
-    (origin : e.addr = 0x19188) (before : BeforeArgs e.v m a)
+    (origin : e.addr = 0x1b4f0) (before : BeforeArgs e.v m a)
     (paid : Paid e (invariant e (Cells e lengths storage)) k pos b ([hi,lo,off]++rest)
       st s a z work calls cursor w) :
     let total := pos+4+rest.length
     let m1 := BaseOp.readRAM t 1583 total (hi::lo::off::rest) m
-    let m2 := BaseOp.readRAM t 1567 total (lo::off::rest) m1
-    let m3 := BaseOp.readRAM t 1568 total (off::rest) m2
+    let m2 := BaseOp.readRAM t 1559 total (lo::off::rest) m1
+    let m3 := BaseOp.readRAM t 1560 total (off::rest) m2
     OperandReader (t 11) (e.caller 11+(e.activation.origin e.dir)) total m3 rest →
       ReadStep e.v m3 a ∧ WalkSpills e.v m3 m ∧
       WriteState e lengths storage k (pos+4) rest (dispatchState st) m3

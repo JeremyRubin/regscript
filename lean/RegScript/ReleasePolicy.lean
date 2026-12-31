@@ -27,9 +27,57 @@ def curve (fromC : Bool) (host : Host) : Op Unit := do
     guard (host.domain w fields)
     setCurve (.explicit w fields)
 
-def finishSignature (dst cost : Nat) (verdict : Unit → Option Bool) : Op Unit := do
+/-- The low nibble selects an exact eight-byte predicate word, or a
+literal false (14) or true (15). Neither form writes the result. -/
+def checkVerdict (expected : Nat) (valid : Bool) : Op Unit := do
+  if expected < 14 then
+    let value ← source none expected.toUInt8
+    guard (value = ReleaseWords.predicate valid)
+  else
+    guard (expected = 14 + valid.toNat)
+
+def finishSignature (expected cost : Nat) (verdict : Unit → Option Bool) : Op Unit := do
   debit cost
-  write dst (ReleaseWords.predicate (← liftM (verdict ())))
+  checkVerdict expected (← liftM (verdict ()))
+
+theorem host_failure (expected cost : Nat) (s : State) :
+    finishSignature expected cost (fun _ => none) s = none := by
+  unfold finishSignature
+  simp only [bind, StateT.bind]
+  cases debit cost s <;> rfl
+
+theorem literal_verdict (valid : Bool) (s : State) :
+    checkVerdict (14 + valid.toNat) valid s = some ((), s) ∧
+      checkVerdict (14 + (!valid).toNat) valid s = none := by
+  cases valid <;> exact ⟨rfl,rfl⟩
+
+/-- The generated handler reads a little-endian uint64 only after
+checking the width. Together these tests enforce the exact word. -/
+theorem expected_word (value : Bytes) (valid : Bool) :
+    value.length = 8 ∧ WordBytes.read value true = valid.toNat.toUInt64 ↔
+      value = ReleaseWords.predicate valid := by
+  rw [WordBytes.read_eq]
+  constructor
+  · rintro ⟨width,read⟩
+    have bound := unsigned_lt value.reverse
+    rw [List.length_reverse, width] at bound
+    have eq : unsigned value.reverse = valid.toNat := by
+      have same := congrArg UInt64.toNat read
+      cases valid <;> simpa [Nat.mod_eq_of_lt bound] using same
+    have bytes := congrArg List.reverse (bigEndian_unsigned value.reverse)
+    rw [List.length_reverse, width, eq, List.reverse_reverse] at bytes
+    cases valid <;> exact bytes.symm
+  · rintro rfl
+    cases valid <;> exact ⟨rfl,rfl⟩
+
+theorem register_verdict (expected : Nat) (reg : expected < 14) (valid : Bool) (s : State) :
+    checkVerdict expected valid s =
+      if s.registers ⟨expected, by omega⟩ = ReleaseWords.predicate valid then some ((),s) else none := by
+  have selected : source none expected.toUInt8 s = some (s.registers ⟨expected, by omega⟩,s) := by
+    simp [source, Nat.mod_eq_of_lt (show expected < 256 by omega), show expected < 15 by omega]
+    rfl
+  simp only [checkVerdict, if_pos reg, bind, StateT.bind, selected, Option.bind_some, guard]
+  split <;> rfl
 
 def signature (fromC : Bool) (host : Host) (dst : Nat) (d : Domain) (pk sig msg : Bytes) : Op Unit :=
   if fromC then fun s =>
@@ -77,19 +125,17 @@ def bytesOp (fromC : Bool) (ords : List Nat) (dst : Nat) (k : CPolicyBytes.Kind)
   let a ← input fromC ords
   if (if fromC then decide (k.code ≤ ByteValues.limit) else k.binary) then
     let b ← input fromC ords
-    debit (if fromC then ByteValues.cost (a.length + b.length) else units (a.length + b.length))
     (ReleaseEffects.choose fromC ords.head?).write dst (if fromC then ByteValues.output k.code (max a.length b.length) a b else k.output a b)
   else
-    debit (if fromC then ByteValues.cost a.length else units a.length)
     (ReleaseEffects.choose fromC ords.head?).write dst (if fromC then ByteValues.output k.code a.length a [] else k.output a [])
 
 theorem bytesOp_eq (ords : List Nat) (dst : Nat) (k : CPolicyBytes.Kind) :
     bytesOp true ords dst k = bytesOp false ords dst k := by
   by_cases binary : k.binary = true
   · have eq (a b : Bytes) := ByteValues.byte_eq k a b (by simp [binary])
-    simp [bytesOp, input, ByteValues.binary_eq, ByteValues.cost_eq, binary, eq]
+    simp [bytesOp, input, ByteValues.binary_eq, binary, eq]
   · have eq (a : Bytes) := ByteValues.byte_eq k a [] (by simp)
-    simp [bytesOp, input, ByteValues.binary_eq, ByteValues.cost_eq, binary] <;> simp_all
+    simp [bytesOp, input, ByteValues.binary_eq, binary] <;> simp_all
 
 private def lockMode : UInt8 → Option CTimelock.Mode
   | 0x11 => some .height | 0x12 => some .blocks | 0x1c => some .time
@@ -129,13 +175,11 @@ def runArm (fromC : Bool) (host : Host) (ords : List Nat) (op : UInt8) (dst : Na
   | .binaryTruth => do
     let a ← input fromC ords
     let b ← input fromC ords
-    debit (units (a.length+b.length))
     let truth := if fromC then TruthValue.packed else ReleaseWords.truth
     let both := if fromC then ReleaseRoute.Test.conjunction.matchesKind op else op == 0x08
     (ReleaseEffects.choose fromC ords.head?).write dst (ReleaseWords.predicate (if both then truth a && truth b else truth a || truth b))
   | .unaryTruth => do
     let a ← input fromC ords
-    debit (units a.length)
     let b := if fromC then TruthValue.packed a else ReleaseWords.truth a
     let verify := if fromC then ReleaseRoute.Test.verify.matchesKind op else op == 0x13
     if verify then guard b else
@@ -145,7 +189,6 @@ def runArm (fromC : Bool) (host : Host) (ords : List Nat) (op : UInt8) (dst : Na
     let mode ← liftM (lockMode op)
     if fromC then liftM (PolicyExec.Timelock.evaluate mode host.context a)
     else liftM (VM.timelock host.context mode.op a)
-  | .reserved => do let _ ← (ReleaseEffects.choose fromC ords.head?).codeByte; pure ()
   | .loadCurve => curve fromC host
   | .schnorr => verifySchnorr fromC host ords dst
   | .reject => failure

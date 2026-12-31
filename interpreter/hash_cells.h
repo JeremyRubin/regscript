@@ -28,7 +28,7 @@ typedef struct {
  * All three callbacks are required. Their table is copied. The user
  * context must remain valid for the life of the workspace.
  * Returns NULL on failure.
- * Use rs_verify and rs_workspace_destroy as for a resident workspace. */
+ * Use rs_verify_spend and rs_workspace_destroy as for a resident workspace. */
 RsWorkspace *rs_workspace_create_hash_cells(size_t prealloc, const RsCellStore *store);
 
 #ifdef __cplusplus

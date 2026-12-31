@@ -5,10 +5,10 @@ import unittest
 
 from fips205_spend import make_p2mr_transaction
 from indexed_hash import merkle_path
-from register_deque import BankOp, bank_op, deque_program
+from register_deque import BankOp, bank_op, bank_source, deque_program
 from register_encoding import branch, constant, hash_segments, verify, verify_equal, zeros
 from register_fips205 import ITERATION, NEXT_ITEM, byte, emit, static_repeat
-from register_policy import PolicyOp, WordFormat, value_op, word
+from register_policy import PolicyOp, WordFormat, byte_op, word
 from inline_repeat import compact_size
 from register_vm import DEQUE_LEAF_VERSION, Op, STACK_DEST, execute_register, hash_widths, policy_op, stack_items
 from script_vm import ScriptFailure, encode_script_num
@@ -75,8 +75,32 @@ class InstructionCases(unittest.TestCase):
                 code = bytes([0x50, last, 4, 0, 1, 0xc0, 0x30])
                 run_program(code, bytes(range(last + 1)))
 
+    def test_dispatch_only_policy_work(self):
+        setup = constant(0, b"\xff" * 520)
+        def execution_ticks(body):
+            scan = (len(deque_program([], body)) + 7) // 8
+            return run_program(body).budget_spent - scan
+
+        base = execution_ticks(setup)
+        for op in (PolicyOp.NOT, PolicyOp.VERIFY, PolicyOp.BOOLAND, PolicyOp.BOOLOR,
+                   PolicyOp.XOR, PolicyOp.AND, PolicyOp.OR, PolicyOp.INVERT, PolicyOp.BYTEREV):
+            with self.subTest(op=op):
+                unary = op in (PolicyOp.NOT, PolicyOp.INVERT, PolicyOp.BYTEREV)
+                args = (0,) if unary else (0, 0)
+                body = verify(0) if op == PolicyOp.VERIFY else policy_op(op, 1, *args)
+                self.assertEqual(execution_ticks(setup + body), base + 1)
+
+    def test_boolean_short_circuit_still_resolves_both_operands(self):
+        for op, first in ((PolicyOp.BOOLAND, 0), (PolicyOp.BOOLOR, 1)):
+            with self.subTest(op=op), self.assertRaises(ScriptFailure):
+                run_program(policy_op(op, 0, byte(first), bank_source(0, 0)))
+
     def test_policy_values_and_register_aliases(self):
-        for a, b in ((b"", b"\x80"), (b"\x82", b"\x01"), (b"\x80\0", b"\x81")):
+        last = bytes(519) + b"\x80"
+        pattern = bytes(range(256)) * 2 + bytes(range(8))
+        for a, b in ((b"", b"\x80"), (b"\x82", b"\x01"), (b"\x80\0", b"\x81"),
+                     (bytes(520), last), (last, last), (bytes(511), bytes(520)),
+                     (pattern, pattern[9:]), (pattern[9:], pattern)):
             inputs = constant(0, a) + constant(1, b)
             for op, result in ((PolicyOp.EQUAL, a == b), (PolicyOp.BOOLAND, any(a) and any(b)),
                                (PolicyOp.BOOLOR, any(a) or any(b)), (PolicyOp.NOT, not any(a))):
@@ -85,8 +109,15 @@ class InstructionCases(unittest.TestCase):
             for op in (PolicyOp.INVERT, PolicyOp.BYTEREV, PolicyOp.SIZE,
                        PolicyOp.XOR, PolicyOp.AND, PolicyOp.OR):
                 args = (0,) if op in (PolicyOp.INVERT, PolicyOp.BYTEREV, PolicyOp.SIZE) else (0, 1)
-                value = value_op(op, (a, b)[:len(args)], lambda _: None)
-                run_program(inputs + policy_op(op, 0, *args) + verify_equal(0, value))
+                value = word(len(a)) if op == PolicyOp.SIZE else byte_op(op, (a, b)[:len(args)])
+                run_program(inputs + policy_op(op, 0, *args) + constant(2, value) + verify_equal(0, 2))
+
+        run_program(constant(0, last) + verify(0))
+        with self.assertRaises(ScriptFailure):
+            run_program(constant(0, bytes(520)) + verify(0))
+        # Both sources and the destination may name the same full register.
+        run_program(constant(0, pattern) + policy_op(PolicyOp.XOR, 0, 0, 0)
+                    + constant(1, bytes(520)) + verify_equal(0, 1))
 
     def test_join_bits_scan_width(self):
         code = emit(Op.JOIN_BITS, 0, byte(1), byte(2), 8, 2)
@@ -100,12 +131,22 @@ class InstructionCases(unittest.TestCase):
         equal = policy_op(PolicyOp.EQUAL, 1, 0, 0)
         run_program(full_cell + equal + verify(1))
 
-        # Two reads of the same external register must both remain valid
-        # until HASH finishes, including when that register is the result.
+        # HASH must read the original cell each time, even when the
+        # preimage exceeds the external scratch and aliases the result.
         hash_pair = hash_segments(0, 32, 0, 0)
         run_program(constant(0, value) + hash_pair + verify_equal(0, sha256(value * 2).digest()))
-        with self.assertRaises(ScriptFailure):
-            run_program(full_cell + hash_segments(0, 32, 0, 0, 0))
+        run_program(full_cell + hash_segments(0, 32, 0, 0, 0)
+                    + verify_equal(0, sha256((value + bytes(8)) * 3).digest()))
+
+    def test_word_byte_order(self):
+        # Use raw byte strings here so a matching change to the assembler
+        # and interpreter cannot hide a reversal at the word boundary.
+        one = policy_op(PolicyOp.ADD, 0, 0x10, 0x11)
+        run_program(one + verify_equal(0, b"\x01" + bytes(7))
+                    + policy_op(PolicyOp.AND, 0, 0, 0x11) + verify(0))
+        run_program(constant(0, bytes.fromhex("ff00000000000000"))
+                    + policy_op(PolicyOp.ADD, 0, 0, 0x11)
+                    + verify_equal(0, bytes.fromhex("0001000000000000")))
 
     def test_word_extrema(self):
         modulus = 1 << 64

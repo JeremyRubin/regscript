@@ -1,4 +1,7 @@
-import WalkExecReservedList
+import WalkExecUnread
+import WalkExecComplete
+import WalkExecCallee
+import WalkLoopBudget
 
 /-! Connect the end of a callee to the driver's next action. It may
   restore several callers or read the next BATCH ID. Preserve the
@@ -47,45 +50,6 @@ theorem Driven.resume
   obtain ⟨z, writes, current, result⟩ := out
   exact ⟨z, writes.table.trans table, fun {_ _} h => writes.stream entry (kept h),
     writes.control shared state.driver.depth current.depth, state.driven entry writes current, result⟩
-
-theorem Entered.reserved
-    (run : Entered text domain s v caller pc m site start owner l program count addr bytes
-      work calls cur fs live peak b first len)
-    (headers : Headers text bytes addr start) (layout : Layout text start l)
-    (code : EffectCode text bytes addr start policy)
-    (handler : PolicyOp.ReserveCode text bytes addr policy take)
-    (driver : DriverCode text site start l)
-    (finish : ExecFinish text site start) (debitCode : Debit (loadLinked text 0) start)
-    (entry : DequeCaller domain v caller pc)
-    (space : PolicySpace domain v (caller 11) program.length addr bytes.length)
-    (wire : (calleeReader cur first len).rest program = bs)
-    (ops : ReservedList bs n) (positive : 0 < len) :
-    if Batch.admitted fs.length count live peak ∧ n ≤ work.remaining.toNat then
-      AtNext text domain s v caller pc m site start owner l program count addr bytes
-        (bodyCost work n) (calls+n.toUInt32) live
-        (drive program count ({cur with batch := decide (b = 0x5d)}::fs)
-        {calleeReader cur first len with pos := len})
-    else ∃ a, ThroughFree text domain s v caller pc a site owner false := by
-  by_cases admitted : Batch.admitted fs.length count live peak
-  · obtain ⟨a, table, kept, shared, walk⟩ := run.walk entry positive admitted
-    have size := walk.2.driver.unread
-    rw [wire, ops.size] at size
-    change 2*n = len-0 at size
-    have body := walk.reservedRange headers layout code handler driver finish debitCode entry
-      space wire ops (by omega)
-    simp only [admitted, true_and]
-    split
-    · rename_i funded
-      rw [if_pos funded] at body
-      obtain ⟨z, same, loop, state⟩ := body
-      exact (loop.run driver entry state.driver).resume entry state (same.control entry shared rfl)
-        ((same.table entry).trans table) (fun {_ _} h => same.stream entry (kept h))
-    rename_i failed
-    rw [if_neg failed] at body
-    exact body
-  rw [if_neg (fun h => admitted h.1)]
-  rw [Entered, if_neg admitted] at run
-  exact ⟨m, run⟩
 
 end Preflight
 

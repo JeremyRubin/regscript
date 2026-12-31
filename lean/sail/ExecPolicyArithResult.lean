@@ -29,7 +29,7 @@ private theorem Prepared.write (prepared : Prepared text domain s v pc policy m 
   obtain ⟨_, t, a, frame, machine, dst, value, len, outside, hit⟩ := prepared
   have setup := code.ptr rv t
   rw [stackOffset frame 16 (by decide)] at setup
-  have next := (hit.then_tail image (by decide) setup).then_tail image (by decide) (code.size rv _)
+  have next := (hit.then_tail image (by decide) setup).then_tail image (by decide) (code.size false rv _)
   have active := ((frame.put 12 (base v+16) (by decide)).put 13 (rv.plus 0 8) (by decide))
   obtain ⟨u, args, entered⟩ := move.transfer image next active machine dst rfl len.symm value
   refine ⟨_, u, a, args, Size.AtWord.fits entered frame.stack.fits ?_, outside, entered⟩
@@ -38,7 +38,7 @@ private theorem Prepared.write (prepared : Prepared text domain s v pc policy m 
 
 theorem ResultCode.run (code : ResultCode (loadLinked text 0) policy)
     (move : Move.Code (loadLinked text 0) policy operand writer) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+825) w m)
+    (hit : Link.AtPC text domain s fuel (policy+943) w m)
     (frame : Frame domain v w pc m) (machine : w 8 = v 10) (dst : w 9 = v 13)
     (kindReg : w 18 = v 12) (left : w 20 = x.toNat) (right : w 10 = y.toNat)
     (op : v 12 = kind.toNat) (simple : Simple kind) :
@@ -48,7 +48,7 @@ theorem ResultCode.run (code : ResultCode (loadLinked text 0) policy)
   obtain ⟨t, active, ma, d, first, second, next⟩ := code.toDispatch.run image hit frame
     (kindReg.trans op) simple
   apply Prepared.write _ code move image
-  rcases simple with rfl | rfl | rfl | rfl
+  rcases simple with rfl | rfl | rfl | rfl <;> simp [arm, result] at next ⊢
   · exact code.add image next active (ma.trans machine) (d.trans dst)
       (first.trans left) (second.trans right)
   · exact code.sub image next active (ma.trans machine) (d.trans dst)

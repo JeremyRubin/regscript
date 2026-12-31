@@ -18,12 +18,22 @@ variable {e : Main} {k : Scope} {pos policy compact take reader operand source w
   {l : BatchId.Site} {b : UInt8} {args rest xs : Bytes}
   {s : Cpu} {w : Registers} {z : RAM} {work : Work} {calls : UInt32}
 
+private theorem literalStatus {ok : Bool} {v t caller : Registers} {m a : RAM}
+    {domain : Nat → Prop} {pc site owner addr start : Nat} {text bytes : List Nat}
+    (frame : WalkCaller domain v w t caller pc m site owner)
+    (code : EffectCode text bytes addr start policy) (saved : WalkSpills v a m)
+    (answer : PolicyOp.Answer text domain s t (start+363) a ok) :
+    AtStatus text domain s v caller pc a site owner (stepStatus ok.toNat) := by
+  obtain ⟨_, u, kept, result, hit⟩ := answer
+  rw [← result]
+  exact (frame.keep saved).policyReturn code code.literalBack kept hit
+
 theorem ConstantEntry.plain
     (input : ConstantEntry e policy k pos b rest s w z work calls args)
     (linked : PolicyOp.Const.Linked e.text e.bytes e.addr policy compact take)
     (move : PolicyOp.Move.Linked e.text e.bytes policy operand source writer cell)
     (control : ControlCode e.text e.bytes e.addr e.site e.start l policy take reader)
-    (entry : DequeCaller e.domain e.v e.caller e.pc) (origin : e.addr = 0x19188)
+    (entry : DequeCaller e.domain e.v e.caller e.pc) (origin : e.addr = 0x1b4f0)
     (nonnull : e.caller 11 ≠ 0)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
     (plain : args.head? ≠ some 255)
@@ -35,9 +45,9 @@ theorem ConstantEntry.plain
         ExecutionState e.domain e.v a (e.caller 11) e.program e.dir.routines.length
           e.addr e.bytes (bodyCost work (VM.units xs.length)) calls
           (k.reader e.activation e.dir (pos+1+args.length) rest) e.activation.stack ∧
-        WriteCall e s u a writer (policy+700) (b.toNat%16) p xs ∧ u 2+736 = e.v 2 ∧
+        WriteCall e s u a writer (policy+771) (b.toNat%16) p xs ∧ u 2+736 = e.v 2 ∧
         (e.caller 11 ≤ p ∧ p+xs.length ≤ e.caller 11+e.program.length) ∧
-        WriteReturn e u a (policy+700) := by
+        WriteReturn e u a (policy+771) := by
   cases input with
   | special valid => exact (plain rfl).elim
   | @literal tag tail fuel t _ saved call state inputs hit =>
@@ -60,7 +70,7 @@ theorem ConstantEntry.plain
     split
     · rename_i bad
       rw [if_pos bad] at result
-      have status := saved.packedPolicyStatus control.effect checked.spills result
+      have status := literalStatus saved control.effect checked.spills result
       exact ⟨_, checked.range, (status.failed control.finish.status control.finish.image
         (by decide) (by decide)).free control.finish.status control.finish.exit control.finish.image⟩
     rename_i ok
@@ -89,7 +99,7 @@ theorem ConstantEntry.plain
       omega
     intro back r ok result same low
     obtain ⟨_, _, kept, value, next⟩ := result
-    apply (saved.keep spills).packedPolicyStatus control.effect same
+    apply literalStatus (saved.keep spills) control.effect same
     exact move.move.handler.finish move.move.entry.toLayout move.image next
       (arg.toFrame.keep kept (fun i lo hi => low i (by omega) (by omega))) value
 

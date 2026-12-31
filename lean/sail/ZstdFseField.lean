@@ -1,3 +1,4 @@
+import VerifierFetch
 import ZstdFseWidth
 import ZstdFseWidthVerifier
 import ZstdFseRefill
@@ -74,15 +75,15 @@ private theorem WidthReady.refilled (h : WidthReady w t) (room : w 13 < w 15)
     by rw [out.word,ptr,av,data],out.fits,?_⟩
   exact fun i a b c d e f g j => (out.kept i a b c d f g j).trans (h.kept i b e g)
 
-theorem zstdFseField (hit : Link.AtPC text domain s fuel (9011+68) w m)
+theorem zstdFseField (hit : Link.AtPC text domain s fuel (ZstdPC.readFse+68) w m)
     (h : WidthMasks w) (live : 0 < w 19) (small : w 19 ≤ 512)
     (pos : 0 < w 21) (fits : w 21 + w 9 < 2^64) (mapped : Mapped domain (w 9) (w 21))
     (cached : w 30 < 8) (bits : w 18 < 2^w 30) :
     ∃ n t, n ≤ 58 ∧
       if FieldShort w then
         (∀ i, i ≠ 11 → i ≠ 22 → i ≠ 23 → i ≠ 24 → t i = w i) ∧
-          Link.AtPC text domain s (fuel+n) (9011+20) t m
-      else FieldReady w m t ∧ Link.AtPC text domain s (fuel+n) (9011+122) t m := by
+          Link.AtPC text domain s (fuel+n) (ZstdPC.readFse+20) t m
+      else FieldReady w m t ∧ Link.AtPC text domain s (fuel+n) (ZstdPC.readFse+122) t m := by
   have check := zstd_fse_width.run verifier_image hit h live small (by omega)
   by_cases full : w 13 ≥ w 15
   · rw [if_pos full] at check

@@ -1,7 +1,7 @@
 import WalkExecConstantTag
 import VerifierWalkConstant
 
-/-! Literal constants share the direct policy call at offset 355.
+/-! Literal constants use the direct policy call at offset 361.
   Assigned IDs instead fall through the bound check to the debit. -/
 namespace RegScript.RV64.SailProof
 
@@ -9,8 +9,12 @@ open Verifier WalkBatch.Preflight
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem exec_constant : ConstantCode text walkStart 4778 :=
-  ⟨⟨_, _, walk_constant⟩, by intro op w; rfl, rfl, by intro op w; rfl⟩
+theorem exec_constant : ConstantCode text walkStart 5333 := by
+  refine ⟨⟨_, _, walk_constant⟩, ?_, ?_, ?_⟩
+  all_goals rw [show loadLinked text 0 = code from rfl]
+  · rw [Indexed.replay_eq]; intros; rfl
+  · rw [Indexed.direct_eq]; rfl
+  · rw [Indexed.replay_eq]; intros; rfl
 
 run_cmd auditExecution (allowPlatform := true)
 

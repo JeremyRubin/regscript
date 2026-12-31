@@ -1,7 +1,7 @@
 import WalkExecVerifyInstruction
 import WalkExecMeteredCost
 
-/-! Compare the dispatch and input charges with release replay for
+/-! Compare the dispatch charge with release replay for
   one VERIFY. A false or unresolved operand cannot continue. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 
@@ -25,7 +25,7 @@ variable {program stream bs : Bytes} {work : CSource.Charge.Work}
 
 theorem verifyFrame (dir : ReleaseControl.Directory) (definition : Option Nat)
     (loops : Nat) (sel : UInt8) (bs : Bytes) :
-    ReleaseControl.frame dir definition loops 0x52 (sel::bs) = some (.ordinary (.op [sel] bs)) := rfl
+    Extensions.reader dir definition loops 0x52 (sel::bs) = some (.ordinary (.op [sel] bs)) := rfl
 
 theorem MeteredEffects.verify {sel : UInt8} (model : MeteredEffects e)
     (ords : List Nat) (ifs : Nat) (clean : st.code = []) :

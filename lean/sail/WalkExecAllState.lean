@@ -96,7 +96,7 @@ structure Metadata (e : Main) (a : RAM) (d : VM.Domain) (c : CSource.Sighash.Cac
   active : ActiveCurve e a d
   cache : SighashCache e.domain e.v a c
   pointer : InputFields e.v a e.initial
-  table : ∀ defs, definitionsUsing frame e.dir = some (.ready defs) →
+  table : ∀ defs, definitionsUsing Extensions.reader e.dir = some (.ready defs) →
     RoutineTable e.domain e.v a e.program (e.caller 11) e.addr e.bytes e.dir defs
 
 theorem Metadata.keep {e : Main} {a z : RAM} {d next : VM.Domain}

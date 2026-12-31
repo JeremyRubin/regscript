@@ -1,7 +1,8 @@
 import WalkLoopMemory
 import RegScript.ReleaseRangeWalk
+import RegScript.Extensions.Instructions
 
-/-! From walk_step entry through the caller return for REPEAT. Compare the new range and continuation stack to preflight. -/
+/-! From rs_walk_step entry through the caller return for REPEAT. Compare the new range and continuation stack to preflight. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 
 open BatchId Verifier
@@ -109,8 +110,9 @@ theorem LoopStep.scan (code : LoopStep text start reader) (headers : Headers tex
 
 theorem release_repeat (dir : ReleaseControl.Directory) (current : Option Nat) (depth : Nat)
     (bs : List UInt8) :
-    ReleaseRange.physical dir current depth 0x50 bs = Wire.frame 0x50 bs := by
-  rw [ReleaseRange.physical, readLoop_release, readLoop_wire]
+    ReleaseRange.physical Extensions.reader dir current depth 0x50 bs = Wire.frame 0x50 bs := by
+  rw [ReleaseRange.physical, show Extensions.reader dir current depth 0x50 bs =
+      ReleaseControl.frame dir current depth 0x50 bs from rfl, readLoop_release, readLoop_wire]
   cases readLoop bs <;> rfl
 
 theorem repeat_step (grammar : Grammar)
@@ -143,7 +145,7 @@ theorem LoopStep.preflight (code : LoopStep text start reader)
     (state : ScanState v m ⟨pos, len, fs⟩) (ok : Valid wire.length ⟨pos, len, fs⟩)
     (wireAt : Native.rangeBytes wire pos len = 0x50 :: bs)
     (grammar : Grammar) (dir : ReleaseControl.Directory) (current : Option Nat)
-    (packed : grammar.read = ReleaseRange.physical dir current) :
+    (packed : grammar.read = ReleaseRange.physical Extensions.reader dir current) :
     let result := grammar.step wire ⟨pos, len, fs⟩
     ScanReply text domain s v pc m result ∧
       ∀ next, result = .inr next → Valid wire.length next := by

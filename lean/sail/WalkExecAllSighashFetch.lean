@@ -40,13 +40,13 @@ theorem BaseHandler.sighashFetch
     (installed : InstalledServices e svc)
     (cache : SighashCache e.domain t m st.cache)
     (ok : (VM.CCrypto.sighashSlot flag).toNat < 7)
-    (live : BaseOp.Sighash.Live e.domain t u (e.start+248) m
+    (live : BaseOp.Sighash.Live e.domain t u (e.start+258) m
       ⟨(VM.CCrypto.sighashSlot flag).toNat, ok⟩)
     (byte : u 14 = flag.toNat)
     (position : u 12 = rv.signed 32 st.cache.site.toNat)
     (hit : Link.AtPC e.text e.domain s fuel
       (if st.cache.mask &&& (1 <<< VM.CCrypto.sighashSlot flag) != 0 then
-        sites.base+415 else sites.base+433) u m) :
+        sites.base+434 else sites.base+439) u m) :
     ServiceRun svc (e.model (invariant e (Cells e lengths storage)) effects defs) s
       (sighashOutput svc.context b flag st)
       (e.live (invariant e (Cells e lengths storage)) k pos rest) := by
@@ -65,7 +65,7 @@ theorem BaseHandler.sighashFetch
   have image := handler.move.image
   obtain ⟨_, active, step, call⟩ :=
     code.invoke (svc := svc) (site := st.cache.site) (flag := flag) image hit live byte position
-      machine.mapped machine.room field table.room table.mapped table.user table.sighash
+      machine.mapped machine.room field table.cryptoRoom table.cryptoSlots table.user table.sighash
   refine Link.ThroughServices.call step call ?_
   intro back r a valid mem held status written
   let reply := (svc.context.sighash st.cache.site.toNat flag).getD []

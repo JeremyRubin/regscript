@@ -4,6 +4,46 @@
 #include "register_script.h"
 #include <string.h>
 
+/* Generated kernels use a boolean stop signal. The public host adapter
+ * classifies failures and derives the per-input meter before entry. */
+typedef struct RsPageReads RsPageReads;
+
+typedef struct {
+    void *user;
+    uint32_t version, lock_time, sequence;
+
+    /* Required. Authenticate this exact program/control against the spent
+     * P2MR output and bind the sighash context to this leaf and annex. */
+    bool (*authenticate)(void *, RsSpan program, RsSpan control, RsSpan annex);
+    bool (*sighash)(void *, uint8_t flag, uint32_t site, uint8_t out[32]);
+
+    /* SHA256 of the concatenated segments. Write all 32 bytes. */
+    bool (*digest)(void *, const RsSpan *, size_t count, uint8_t *out);
+    /* Optional acceleration for [start,end). Write state.len result bytes.
+     * With no callback, CHAIN uses digest for each round. */
+    bool (*chain)(void *, const RsSpan *prefix, size_t count, RsSpan state,
+                  unsigned start, unsigned end, unsigned counter_width, uint8_t *out);
+
+    /* Validate the explicit descriptor under LOADCURVE's rules. */
+    bool (*domain)(void *, RsSpan descriptor);
+    /* Return true and set *valid for either mathematical result. */
+    bool (*schnorr)(void *, const RsCurve *, RsSpan pk, RsSpan sig, RsSpan msg, bool *valid);
+    RsPageReads *pages;
+    bool (*transaction)(void *, unsigned field, uint64_t index, RsSpan *value);
+} RsVerifier;
+
+typedef struct {
+    size_t physical_witness_bytes;
+    const RsSpan *program;
+} RsComputeInput;
+
+bool rs_reserve_transaction(uint32_t *block_remaining_cu, const RsComputeInput *inputs,
+                            size_t count, uint32_t *transaction_ticks);
+
+bool rs_verify(RsWorkspace *, const RsVerifier *, const RsSpan *, size_t, RsResult *);
+bool rs_verify_pooled(RsWorkspace *, const RsVerifier *, const RsSpan *, size_t,
+                      size_t, uint32_t *, RsResult *);
+
 typedef struct RsExternalCells RsExternalCells;
 
 struct RsWorkspace {
@@ -75,6 +115,13 @@ typedef struct {
     RsCurve curve;
     Deques *deques;
 } Machine;
+
+struct RsPageReads {
+    uint16_t end[(RS_MAX_WITNESS + 2047) / 2048];
+    uint16_t frontier;
+};
+bool rs_page_reads_init(RsPageReads *reads, RsSpan compact, size_t decoded_len);
+bool rs_page_instruction(Machine *m, Reader *r, size_t end, bool continuation);
 
 #ifdef RS_STEP_DEBUG
 /* The playground can stop immediately before an instruction. Returning true
@@ -148,6 +195,14 @@ static inline void rs_resume(Machine *m, Reader *r, const ReturnFrame *saved)
     r->pos = saved->resume;
 }
 /* END Lean: rs_resume */
+
+typedef enum { INVALID, COMPLETE, SUCCESS_MARKER, WALK_MORE } Outcome;
+
+bool rs_stream_segments(Machine *, Reader *, unsigned n, RsSpan parts[64], size_t *count,
+                        uint8_t deferred[64]);
+bool rs_extension_word(Machine *, Reader *, uint64_t *);
+Outcome rs_extension(Machine *, Reader *, uint8_t op, unsigned dst, bool scan);
+Outcome rs_initial_state(Machine *, unsigned dst, uint64_t id, bool scan);
 
 bool rs_take(Reader *r, size_t n, RsSpan *out);
 bool rs_byte(Reader *r, uint8_t *out);

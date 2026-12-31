@@ -15,7 +15,7 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 350000
 
 theorem zstdCopyMatch {domain : Nat → Prop} {s : Cpu} {w : Registers} {m : RAM}
-    {fuel p d n : Nat} (hit : Link.AtPC text domain s fuel (6833+1368) w m)
+    {fuel p d n : Nat} (hit : Link.AtPC text domain s fuel (ZstdPC.block+1368) w m)
     (h : CopyMatch.Input domain w p d n)
     (count : readLE m 8 (w 2+32) = w 22 * 2^32) :
     Link.ThroughMemory text domain

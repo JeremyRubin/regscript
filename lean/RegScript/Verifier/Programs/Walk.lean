@@ -1,3 +1,4 @@
+import RegScript.Verifier.Programs.Extensions
 import RegScript.Verifier.Programs.Reader
 import RegScript.WalkControl
 import RegScript.Verifier.Programs.Admission
@@ -6,7 +7,7 @@ namespace RegScript.RestrictedC.Verifier.Walk
 
 private def callBatchVisit : Expr :=
   .convert .function "Outcome (*)(Machine *, WalkState *, unsigned int, _Bool, _Bool)"
-    (.fn "batch_visit" "Outcome (Machine *, WalkState *, unsigned int, _Bool, _Bool)")
+    (.fn "rs_batch_visit" "Outcome (Machine *, WalkState *, unsigned int, _Bool, _Bool)")
 
 private def callChargeRepeat : Expr :=
   (.convert .function "_Bool (*)(Machine *, uint8_t)"
@@ -94,7 +95,7 @@ private def callWalkHeader : Expr :=
     (.fn "walk_header" "Outcome (Machine *, _Bool, WalkState *)"))
 private def callWalkStep : Expr :=
   (.convert .function "Outcome (*)(Machine *, _Bool, WalkState *)"
-    (.fn "walk_step" "Outcome (Machine *, _Bool, WalkState *)"))
+    (.fn "rs_walk_step" "Outcome (Machine *, _Bool, WalkState *)"))
 
 def skipVector : Program :=
   let r : Expr := (.param "r" "Reader *")
@@ -281,18 +282,14 @@ def scanPolicy : Program :=
                             (.label
                               (.enumVal "P_REL_TIME512")
                               (.label
-                                (.enumVal "P_RES1")
+                                (.enumVal "P_INVERT")
                                 (.label
-                                  (.enumVal "P_RES2")
+                                  (.enumVal "P_BYTEREV")
                                   (.label
-                                    (.enumVal "P_INVERT")
-                                    (.label
-                                      (.enumVal "P_BYTEREV")
-                                      (.label
-                                        (.enumVal "P_PACKCOMPACT")
-                                        (.eval
-                                          (.op "=" u arity
-                                            (.convert .integral u (.num 1 i))))))))))))))))),
+                                    (.enumVal "P_PACKCOMPACT")
+                                    (.eval
+                                      (.op "=" u arity
+                                        (.convert .integral u (.num 1 i))))))))))))))),
               .stop,
               (.label
                 (.enumVal "P_EQUAL")
@@ -321,7 +318,7 @@ def scanPolicy : Program :=
                                       (.eval (.op "=" u arity (.convert .integral u (.num 2 i)))))))))))))))),
               .stop,
               (.label
-                (.enumVal "P_BIP340SCHNORR")
+                (.enumVal "P_BIP340SCHNORRVERIFY")
                 (.eval (.op "=" u arity (.convert .integral u (.num 3 i))))),
               .stop,
               (.fallback (.ret (.convert .integral "Outcome" (.enumVal "SUCCESS_MARKER"))))])),
@@ -674,6 +671,7 @@ def packedPolicy : Program :=
         .declare [.named "kind" w8],
         .branch (.unary "!" i (.call b callRsByte [.load r, .unary "&" "uint8_t *" kind]))
           (.ret (.convert .integral "Outcome" (.enumVal "INVALID"))) .absent,
+        Extended.policy,
         .branch
           (.op "||" i
             (.op "||" i (.op "==" i (.convert .integral i (.load kind)) (.num 0 i))
@@ -797,7 +795,7 @@ private def effectTable : Binding :=
   ⟨"effects", "const uint8_t[16]", some (.init "const uint8_t[16]" [.filling [
     unused, unused, unused, effect 2 "P_VERIFY", unused, unused, effect 5 "P_LOADCURVE",
     effect 6 "P_ABS_HEIGHT", effect 7 "P_REL_BLOCKS", effect 8 "P_ABS_TIME",
-    effect 9 "P_REL_TIME512", effect 10 "P_RES1", effect 11 "P_RES2"]]), some "16", true⟩
+    effect 9 "P_REL_TIME512"]]), some "16", true⟩
 
 def packedConstant : Program :=
   let r : Expr := .param "r" "Reader *"
@@ -832,6 +830,7 @@ def packedConstant : Program :=
         .declare [.named "id" w64],
         .branch (.unary "!" i (.call b callRsCompact [.load r, .unary "&" "uint64_t *" id]))
           (.ret (.convert .integral "Outcome" (.enumVal "INVALID"))) .absent,
+        Extended.constant,
         .branch (.op ">" i (.load id) (.convert .integral w64 (.num (stringBytes.length - 1) i)))
           (.ret (.convert .integral "Outcome" (.enumVal "SUCCESS_MARKER"))) .absent,
         .branch (.load scan) (.ret (.convert .integral "Outcome" (.enumVal "COMPLETE"))) .absent,
@@ -956,6 +955,7 @@ def packedInstruction : Program :=
               (.convert .integral u (.op ">>" i (.convert .integral i (.load header)) (.num 4 i))),
             .initialized "dst" u
               (.convert .integral u (.op "&" i (.convert .integral i (.load header)) (.num 15 i)))],
+        Extended.primary,
         .branch
           (.op "||" i
             (.op "||" i (.op "==" i (.load op) (.convert .integral u (.num 8 i)))
@@ -1268,7 +1268,7 @@ def lowerStep : Step.Code → List Stmt
       (.branch (stepTest d) (.block (lowerStep y)) .absent)]
 
 def stepHandler (body : Step.Code) : Program :=
-  ⟨"walk_step", "Outcome", "static inline ", [
+  ⟨"rs_walk_step", "Outcome", "", [
       .named "m" "Machine *", .named "scan" b,
       .named "s" "WalkState *"],
     .block (lowerStep body)⟩

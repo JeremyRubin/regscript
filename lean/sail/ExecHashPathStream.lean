@@ -37,9 +37,9 @@ theorem PathNodeCode.readSource (code : PathNodeCode (loadLinked text 0) start s
   exact args
 
 theorem PathNodeCode.stream (code : PathNodeCode (loadLinked text 0) start source take)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+253) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+303) w m)
     (args : PathArgs domain v w pc m index width size mode) (room : v 10+40 < 2^64) :
-    ∃ t, PathArgs domain v t pc m index width size mode ∧ t 1 = address (start+258) ∧
+    ∃ t, PathArgs domain v t pc m index width size mode ∧ t 1 = address (start+308) ∧
       t 10 = v 10+40 ∧ t 11 = size ∧ t 12 = base v+120 ∧
       Link.AtPC text domain s (fuel+3+2) take t m := by
   have setup := hit.then_tail image (by decide) (code.streamSetup rv w)
@@ -61,10 +61,10 @@ theorem PathNodeCode.stream (code : PathNodeCode (loadLinked text 0) start sourc
 
 theorem PathNodeCode.fromSource (code : PathNodeCode (loadLinked text 0) start source take)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+108) w m)
-    (ok : w 10 = 1) : Link.AtPC text domain s (fuel+1+1) (start+259) w m :=
+    (ok : w 10 = 1) : Link.AtPC text domain s (fuel+1+1) (start+309) w m :=
   (code.sourceCheck.pass image hit ok).then_tail image (by decide) (code.jump w)
 
-theorem ReadCheck.rejectPath (code : ReadCheck (loadLinked text 0) site (start+288))
+theorem ReadCheck.rejectPath (code : ReadCheck (loadLinked text 0) site (start+338))
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
     (hit : Link.AtPC text domain s fuel site w m) (args : PathArgs domain v w pc m index width size mode)
     (failed : w 10 = 0) : PolicyOp.Answer text domain s v pc m false := by
@@ -74,18 +74,18 @@ theorem ReadCheck.rejectPath (code : ReadCheck (loadLinked text 0) site (start+2
 
 theorem PathNodeCode.siblings (code : PathNodeCode (loadLinked text 0) start source take)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+259) w m)
+    (hit : Link.AtPC text domain s fuel (start+309) w m)
     (args : PathArgs domain v w pc m index width size mode)
     (node : readLE m 8 (base v+128) = len) (room : v 10+40 < 2^64) (bound : size ≤ 32) :
     if len = size then
-      ∃ t, PathArgs domain v t pc m index width size mode ∧ t 1 = address (start+267) ∧
+      ∃ t, PathArgs domain v t pc m index width size mode ∧ t 1 = address (start+317) ∧
         t 10 = v 10+40 ∧ t 11 = mode.toNat%128 * size ∧ t 12 = base v+104 ∧
         t 20 = mode.toNat%128 ∧ Link.AtPC text domain s (fuel+2+4+2) take t m
     else PolicyOp.Answer text domain s v pc m false := by
   let r := put w 10 len
   have frame : PathArgs domain v r pc m index width size mode := args.put 10 len (by decide)
   have check : Link.AtPC text domain s (fuel+2)
-      (if len ≠ size then start+287 else start+261) r m := by
+      (if len ≠ size then start+337 else start+311) r m := by
     apply hit.then_segment image (by decide)
     rw [code.size, args.addr (offset := 128) (by decide), args.len]
     refine Link.Reaches.load (fun i lo hi => args.stack.mapped i (by omega) (by omega)) node ?_

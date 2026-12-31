@@ -164,7 +164,7 @@ def ReaderResult (domain : Nat → Prop) (w : Registers) (m : RAM) (fuel pc : Na
         Zstd.buildFse (log w m) counts.toList = some table ∧
         Zstd.BuildFse.invoke (log w m) counts.toList initial = some table ∧
         rest = input.extract (input.size - z 9) input.size ∧
-        Link.AtPC text domain back n 9204 (buildRegs z 9011) (committedInput z b)
+        Link.AtPC text domain back n ZstdPC.buildFse (buildRegs z ZstdPC.readFse) (committedInput z b)
 
 /-- Compare the actual linked read_fse instructions with the parsed
     C declaration and the wire reader for any legal input span. The
@@ -172,7 +172,7 @@ def ReaderResult (domain : Nat → Prop) (w : Registers) (m : RAM) (fuel pc : Na
     The result specifies the call to build_fse, including its expected
     table, without assuming that its machine instructions produce it. -/
 theorem read_fse_to_builder (h : ReaderInput domain w m)
-    (hit : Link.AtPC text domain s fuel 9011 w m) (link : w 1 = address pc)
+    (hit : Link.AtPC text domain s fuel ZstdPC.readFse w m) (link : w 1 = address pc)
     (nonnull : size w m ≠ 0 → src w m ≠ 0) (len : size w m = input.size)
     (bytes : ∀ i, i < input.size → (m (src w m + i)).toNat = Zstd.byteAt input i)
     (away : w 12+4 ≤ src w m ∨ src w m+size w m ≤ w 12)
@@ -212,7 +212,7 @@ theorem read_fse_to_builder (h : ReaderInput domain w m)
     call. The table is read back from RAM at the caller's address.
     No initial table bytes or host-clobbered registers are prescribed. -/
 theorem read_fse_agrees (h : ReaderInput domain w m) (space : Storage domain w m)
-    (hit : Link.AtPC text domain s fuel 9011 w m) (link : w 1 = address pc)
+    (hit : Link.AtPC text domain s fuel ZstdPC.readFse w m) (link : w 1 = address pc)
     (nonnull : size w m ≠ 0 → src w m ≠ 0) (len : size w m = input.size)
     (bytes : ∀ i, i < input.size → (m (src w m + i)).toNat = Zstd.byteAt input i)
     (room : 2^w 13 ≤ initial.size) :
@@ -249,8 +249,8 @@ set_option maxHeartbeats 1000000
     literal-length entries and the exact remaining input. -/
 theorem first_fse_agrees {domain : Nat → Prop} {w t : Registers} {m : RAM}
     {s : Cpu} {fuel pc : Nat} {initial : Array Nat}
-    (hit : Link.AtPC text domain s fuel 8697 t (tableRAM w m))
-    (h : Input domain w) (link : w 1 = address pc) (call : FirstTable w m t 6833)
+    (hit : Link.AtPC text domain s fuel ZstdPC.table t (tableRAM w m))
+    (h : Input domain w) (link : w 1 = address pc) (call : FirstTable w m t ZstdPC.block)
     (mode : modeByte w m/64 = 2) (present : modeIndex w m < w 12)
     (space : FirstStorage domain w m) (room : 512 ≤ initial.size)
     (rom : Link.Rodata domain dataAddress rodata m)
@@ -394,7 +394,7 @@ private theorem llSingle (u : Registers) (a : RAM) :
 private theorem DirectFirst.agrees {domain : Nat → Prop} {v w u t : Registers} {m a : RAM}
     {s : Cpu} {pc : Nat} (ctx : DirectFirst domain v m w u t a)
     (h : DirectEntry domain v) (link : v 1 = address pc)
-    (hit : Link.AtPC text domain s 240 8697 t (Block.tableRAM u (frameRAM v a))) :
+    (hit : Link.AtPC text domain s 240 ZstdPC.table t (Block.tableRAM u (frameRAM v a))) :
     let mode := Block.modeByte u (frameRAM v a)/64
     let input := Block.llInput u (frameRAM v a)
     Link.ThroughFills text domain (DirectFseResult domain v m pc (sequenceTable 0 mode input)) s := by
@@ -431,7 +431,7 @@ open Classical in
     the public caller or resume with the installed table and exact tail. -/
 theorem zstdDirectLiteralLengths {domain : Nat → Prop} {s : Cpu} {v : Registers} {m : RAM}
     {pc n tag : Nat} {f : RunForm} {head : Byte} {tail data : List Byte}
-    (entry : Ready s v (ptr 6551)) (ram : Covers s m domain) (link : v 1 = address pc)
+    (entry : Ready s v (ptr ZstdPC.raw)) (ram : Covers s m domain) (link : v 1 = address pc)
     (h : LiteralEntry domain v m (f.header tag n ++ (data ++ head::tail)))
     (space : DirectStorage domain v m) (plain : tag ≤ 1) (fits : n < f.capacity)
     (payload : data.length = if tag = 0 then n else 1) (many : head.toNat ≠ 0) :
@@ -712,7 +712,7 @@ end
     reaches the sequence loop with the exact initial reference state. -/
 theorem zstdDirectSequenceHeader {domain : Nat → Prop} {s : Cpu} {v : Registers} {m : RAM}
     {pc n tag : Nat} {f : RunForm} {head : Byte} {tail data : List Byte}
-    (entry : Ready s v (ptr 6551)) (ram : Covers s m domain) (link : v 1 = address pc)
+    (entry : Ready s v (ptr ZstdPC.raw)) (ram : Covers s m domain) (link : v 1 = address pc)
     (h : LiteralEntry domain v m (f.header tag n ++ (data ++ head::tail)))
     (space : TablesStorage domain v m) (plain : tag ≤ 1) (fits : n < f.capacity)
     (payload : data.length = if tag = 0 then n else 1) (many : head.toNat ≠ 0) :
@@ -744,7 +744,7 @@ open Classical in
     and the updated bit count. Later checks can still reject a request. -/
 theorem zstdDirectFirstRequest {domain : Nat → Prop} {s : Cpu} {v : Registers} {m : RAM}
     {stream : Zstd.SeqStream} {pc n tag : Nat} {f : RunForm} {head : Byte} {tail data : List Byte}
-    (entry : Ready s v (ptr 6551)) (ram : Covers s m domain) (link : v 1 = address pc)
+    (entry : Ready s v (ptr ZstdPC.raw)) (ram : Covers s m domain) (link : v 1 = address pc)
     (h : LiteralEntry domain v m (f.header tag n ++ (data ++ head::tail)))
     (space : TablesStorage domain v m) (plain : tag ≤ 1) (fits : n < f.capacity)
     (payload : data.length = if tag = 0 then n else 1) (many : head.toNat ≠ 0)
@@ -851,7 +851,7 @@ private theorem stepResult {domain : Nat → Prop} {v : Registers} {m : RAM} {pc
     The successful postcondition stops before the first output byte. -/
 theorem zstdDirectFirstCommand {domain : Nat → Prop} {s : Cpu} {v : Registers} {m : RAM}
     {stream : Zstd.SeqStream} {pc n tag : Nat} {f : RunForm} {head : Byte} {tail data : List Byte}
-    (entry : Ready s v (ptr 6551)) (ram : Covers s m domain) (link : v 1 = address pc)
+    (entry : Ready s v (ptr ZstdPC.raw)) (ram : Covers s m domain) (link : v 1 = address pc)
     (h : LiteralEntry domain v m (f.header tag n ++ (data ++ head::tail)))
     (space : TablesStorage domain v m) (plain : tag ≤ 1) (fits : n < f.capacity)
     (payload : data.length = if tag = 0 then n else 1) (many : head.toNat ≠ 0)
@@ -887,7 +887,7 @@ def directOutputResult (domain : Nat → Prop) (v : Registers) (m : RAM) (pc n :
     A longer stream reaches the next iteration with the first bytes checked. -/
 theorem zstdDirectFirstOutput {domain : Nat → Prop} {s : Cpu} {v : Registers} {m : RAM}
     {stream : Zstd.SeqStream} {pc n tag : Nat} {f : RunForm} {head : Byte} {tail data : List Byte}
-    (entry : Ready s v (ptr 6551)) (ram : Covers s m domain) (link : v 1 = address pc)
+    (entry : Ready s v (ptr ZstdPC.raw)) (ram : Covers s m domain) (link : v 1 = address pc)
     (h : LiteralEntry domain v m (f.header tag n ++ (data ++ head::tail)))
     (space : TablesStorage domain v m) (plain : tag ≤ 1) (fits : n < f.capacity)
     (payload : data.length = if tag = 0 then n else 1) (many : head.toNat ≠ 0)
@@ -947,7 +947,7 @@ private def IterReady (domain : Nat → Prop) (v u : Registers) (before z : RAM)
   ∃ fuel r A, Block.CopyRegs u r (v 10) room n (q.count-1) cmd out.size ∧
     RestartSlots domain v u before A (cmd.next q) cmd.history src tag n out.size ∧
     Block.CommandKept v u z A ∧ PrefixBytes v A out ∧
-    Link.AtPC text domain s fuel (6833+1214) r A
+    Link.AtPC text domain s fuel (ZstdPC.block+1214) r A
 
 private def iterResult (domain : Nat → Prop) (v u : Registers) (before z : RAM)
     (stream : Zstd.SeqStream) (out : Zstd.Bytes) (src tag n room pc : Nat)
@@ -980,7 +980,7 @@ private theorem iterStep {src : Nat} {initial : RAM}
     (mem : RestartSlots domain v u (frameRAM v a) z (projectSequence stream) (distances recent)
       src tag n out.size spill)
     (bytes : PrefixBytes v z out)
-    (hit : Link.AtPC text domain s fuel (6833+958) b z) :
+    (hit : Link.AtPC text domain s fuel (ZstdPC.block+958) b z) :
     iterResult domain v u (frameRAM v a) z stream out src tag n room pc
       (Zstd.seqStep Zstd.seqOps Zstd.bitRead stream.input stream.tables stream.states stream.left
         n room recent (stream.count-1)) s := by
@@ -1090,7 +1090,7 @@ private theorem endLoop {q : SequenceStart} {hist : Nat × Nat × Nat}
     (mem : RestartSlots domain v u (frameRAM v a) z q hist (literalPtr v f tag used)
       tag (lit.size-used) out.size spill)
     (bytes : PrefixBytes v z out)
-    (hit : Link.AtPC text domain s fuel (6833+1480) b z) :
+    (hit : Link.AtPC text domain s fuel (ZstdPC.block+1480) b z) :
     Link.ThroughMemory text domain (residentResult domain v pc
       (if q.left = 0 ∧ out.size+(lit.size-used) = v 14
        then some (out ++ lit.extract used lit.size) else none)) s := by
@@ -1241,7 +1241,7 @@ def residentWire (size : Nat) (body : List Byte) : Option Zstd.Bytes :=
   else none
 
 private theorem residentNonzero {head : Byte}
-    (entry : Ready s v (ptr 6551)) (ram : Covers s m domain) (link : v 1 = address pc)
+    (entry : Ready s v (ptr ZstdPC.raw)) (ram : Covers s m domain) (link : v 1 = address pc)
     (h : LiteralEntry domain v m (f.header tag n ++ (data ++ head::tail)))
     (space : TablesStorage domain v m) (buffers : ResidentBuffers v)
     (plain : tag ≤ 1) (fits : n < f.capacity)
@@ -1282,7 +1282,7 @@ private theorem residentNonzero {head : Byte}
           ready.startLoop h space.above plain fits
         have zero : literalPtr v f tag 0 = literalSource v f := by simp [literalPtr]
         rw [← zero] at slots
-        have pcLoop : Block.iterExit st.count = 6833+958 := by
+        have pcLoop : Block.iterExit st.count = ZstdPC.block+958 := by
           rw [Block.iterExit,if_neg (by omega)]
         rw [← pcLoop] at hit
         exact runResident (lit := literals.data) (out := #[]) (used := 0) ctx h link
@@ -1304,7 +1304,7 @@ variable {domain : Nat → Prop} {s : Cpu} {v : Registers} {m : RAM}
     followed by more bytes. -/
 theorem zstdDirectBadPayload {domain : Nat → Prop} {s : Cpu} {v : Registers} {m : RAM}
     {pc n tag : Nat} {f : RunForm} {rest : List Byte}
-    (entry : Ready s v (ptr 6551)) (ram : Covers s m domain) (link : v 1 = address pc)
+    (entry : Ready s v (ptr ZstdPC.raw)) (ram : Covers s m domain) (link : v 1 = address pc)
     (h : LiteralEntry domain v m (f.header tag n ++ rest))
     (plain : tag ≤ 1) (fits : n < f.capacity)
     (bad : v 14 < n ∨ rest.length ≤ (if tag = 0 then n else 1) ∨
@@ -1334,7 +1334,7 @@ theorem zstdDirectBadPayload {domain : Nat → Prop} {s : Cpu} {v : Registers} {
   obtain ⟨input,bytes⟩ := Block.LiteralInput.fromCall h layout frame call hit
   obtain ⟨kind,width,count⟩ := Block.headerAt plain fits bytes
   have raw := Nat.le_trans (Nat.le_of_eq kind) plain
-  have fail : Block.Rejected domain back 138 6708 u
+  have fail : Block.Rejected domain back 138 (ZstdPC.decode+119) u
       (frameRAM v (parsed v w m (sizeField (v 14) ++ body))) := by
     by_cases enough : n ≤ u 14
     case neg => exact Block.zstdBlockOverrun hit input call.link raw (.inl (by rw [count]; omega))
@@ -1380,7 +1380,7 @@ private theorem WithCopy.memory {domain : Nat → Prop} {s : Cpu} {dst src n : N
     A repeated run succeeds exactly at the declared output size. -/
 theorem zstdDirectZero {domain : Nat → Prop} {s : Cpu} {v : Registers} {m : RAM}
     {pc n tag : Nat} {f : RunForm} {tail data : List Byte} {lit : Zstd.Bytes}
-    (entry : Ready s v (ptr 6551)) (ram : Covers s m domain) (link : v 1 = address pc)
+    (entry : Ready s v (ptr ZstdPC.raw)) (ram : Covers s m domain) (link : v 1 = address pc)
     (h : LiteralEntry domain v m (f.header tag n ++ (data ++ 0::tail)))
     (space : ResidentBuffers v) (plain : tag ≤ 1) (fits : n < f.capacity)
     (payload : data.length = if tag = 0 then n else 1) (size : lit.size = n)
@@ -1466,7 +1466,7 @@ private theorem wire_zero (tail : List Byte) (input : ByteArray)
   rfl
 
 private theorem residentWithCount {head : Byte}
-    (entry : Ready s v (ptr 6551)) (ram : Covers s m domain) (link : v 1 = address pc)
+    (entry : Ready s v (ptr ZstdPC.raw)) (ram : Covers s m domain) (link : v 1 = address pc)
     (h : LiteralEntry domain v m (f.header tag n ++ (data ++ head::tail)))
     (space : TablesStorage domain v m) (buffers : ResidentBuffers v)
     (plain : tag ≤ 1) (fits : n < f.capacity)
@@ -1524,7 +1524,7 @@ private theorem wire_bad_payload {rest : List Byte} {window : Nat}
   rfl
 
 theorem zstdResidentRun {rest : List Byte}
-    (entry : Ready s v (ptr 6551)) (ram : Covers s m domain) (link : v 1 = address pc)
+    (entry : Ready s v (ptr ZstdPC.raw)) (ram : Covers s m domain) (link : v 1 = address pc)
     (h : LiteralEntry domain v m (f.header tag n ++ rest))
     (space : TablesStorage domain v m) (buffers : ResidentBuffers v)
     (plain : tag ≤ 1) (fits : n < f.capacity) :
@@ -1629,7 +1629,7 @@ theorem wireShort (first : Byte) (tail : List Byte) (window : Nat) (plain : firs
     if_pos plain,← plainWidth_wire,fail,Option.bind_none]
 
 private theorem truncatedReturn {first : Byte}
-    (entry : Ready s v (ptr 6551)) (ram : Covers s m domain) (link : v 1 = address pc)
+    (entry : Ready s v (ptr ZstdPC.raw)) (ram : Covers s m domain) (link : v 1 = address pc)
     (h : LiteralEntry domain v m (first::tail))
     (short : (first::tail).length < Block.headerBytes first.toNat) :
     Link.ThroughFills text domain (DirectFailure domain v pc) s := by
@@ -1643,7 +1643,7 @@ private theorem truncatedReturn {first : Byte}
   exact short
 
 theorem zstdResidentPlain {first : Byte}
-    (entry : Ready s v (ptr 6551)) (ram : Covers s m domain) (link : v 1 = address pc)
+    (entry : Ready s v (ptr ZstdPC.raw)) (ram : Covers s m domain) (link : v 1 = address pc)
     (h : LiteralEntry domain v m (first::tail))
     (space : TablesStorage domain v m) (buffers : ResidentBuffers v)
     (plain : first.toNat%4 ≤ 1) :
@@ -1992,13 +1992,13 @@ def WeightStartReturn (domain : Nat → Prop) (w t : Registers) (a : RAM)
     (decoded : Option (Zstd.Table × ByteArray × Nat)) (s : Cpu) : Prop :=
   ∃ k v b, WeightKept w t a v b ∧
     match decoded with
-    | none => Link.AtPC text domain s k (6833+502) v b
+    | none => Link.AtPC text domain s k (ZstdPC.block+502) v b
     | some (table,rest,left) =>
       WeightTable w t a b table rest ∧ table.Valid 12 6 ∧
       Zstd.startBits rest = some left ∧ 2*table.log ≤ left ∧
       v 10 = t 22+t 21-rest.size ∧ v 13 = left ∧ v 14 = 2*table.log ∧
       v 16 = table.log ∧ v 12 = left%8 ∧
-      Link.AtPC text domain s k (6833+519) v b
+      Link.AtPC text domain s k (ZstdPC.block+519) v b
 
 private theorem badWeightMarker {rest : ByteArray}
     (bad : rest.size = 0 ∨ Zstd.byteAt rest (rest.size-1) = 0) :
@@ -2047,7 +2047,7 @@ theorem WeightReturn.start {input : ByteArray}
       exact Zstd.readFse_valid eq
     exact ⟨_,u,b,saved,info,valid,marker,fits,data,count,width,log,shift,path⟩
 
-theorem weight_fse_agrees {payload : List Byte} (hit : Link.AtPC text domain s fuel (6833+86) t a)
+theorem weight_fse_agrees {payload : List Byte} (hit : Link.AtPC text domain s fuel (ZstdPC.block+86) t a)
     (h : Input domain w) (fixed : Fixed w t)
     (room : 320 ≤ sp w) (stack : Mapped domain 320 (sp w-320))
     (above : w 2 ≤ w 11) (start : w 11 ≤ t 22) (stop : t 22+t 21 ≤ w 11+w 12)
@@ -2140,12 +2140,12 @@ theorem TreePacket.rejected (pkt : TreePacket domain v m w u t a body payload re
   simp only [codedLiterals,bad,bind,Option.bind_none]
 
 theorem zstdTreePacket {first : Byte} {tail : List Byte}
-    (entry : Ready s v (ptr 6551)) (ram : Covers s m domain) (link : v 1 = address pc)
+    (entry : Ready s v (ptr ZstdPC.raw)) (ram : Covers s m domain) (link : v 1 = address pc)
     (h : LiteralEntry domain v m (first::tail)) (kind : first.toNat%4 = 2) :
     Link.ThroughFills text domain (fun back =>
       (residentWire (v 14) (first::tail) = none ∧ DirectFailure domain v pc back) ∨
       ∃ w u t a payload rest k, TreePacket domain v m w u t a (first::tail) payload rest ∧
-        Link.AtPC text domain back k (6833+79) t (Block.codedRAM u (frameRAM v a))) s := by
+        Link.AtPC text domain back k (ZstdPC.block+79) t (Block.codedRAM u (frameRAM v a))) s := by
   apply (zstdInspectBody entry ram link h).map
   intro back result
   split at result
@@ -2198,12 +2198,12 @@ def WeightResult (domain : Nat → Prop) (v u t : Registers) (m : RAM)
     (b : Byte) (bytes : List Byte) (back : Cpu) :=
   ∃ ws j z, weightSpan b.toNat ≤ bytes.length ∧ wireWeights b.toNat bytes = some ws ∧
     Block.WeightList domain u t j m z ws (weightSpan b.toNat) (v 10) ∧
-    Block.Histogram.Result text domain back 6833 j z ws
+    Block.Histogram.Result text domain back ZstdPC.block j z ws
 
 theorem TreePacket.packed (pkt : TreePacket domain v m w u t a body (b::bytes) rest)
     (h : DirectEntry domain v) (link : v 1 = address pc) (space : v 10+5120 < 2^64)
     (desc : Block.WeightHeader t r b.toNat (v 10)) (high : 128 ≤ b.toNat)
-    (hit : Link.AtPC text domain s fuel (6833+281) r (Block.codedRAM u (frameRAM v a))) :
+    (hit : Link.AtPC text domain s fuel (ZstdPC.block+281) r (Block.codedRAM u (frameRAM v a))) :
     (residentWire (v 14) body = none ∧ DirectFailure domain v pc s) ∨
     WeightResult domain v u t (Block.codedRAM u (frameRAM v a)) b bytes s := by
   have len := pkt.payloadBytes.len
@@ -2232,7 +2232,7 @@ private theorem TreePacket.reader (pkt : TreePacket domain v m w u t a body (b::
     (h : LiteralEntry domain v m body) (space : TablesStorage domain v m)
     (desc : Block.WeightHeader t r b.toNat (v 10)) (small : b.toNat < 128)
     (enough : b.toNat ≤ bytes.length)
-    (hit : Link.AtPC text domain s fuel (6833+86) r (Block.codedRAM u (frameRAM v a))) :
+    (hit : Link.AtPC text domain s fuel (ZstdPC.block+86) r (Block.codedRAM u (frameRAM v a))) :
     Link.ThroughFills text domain (Block.WeightStartReturn domain u r
       (Block.codedRAM u (frameRAM v a))
       (Block.weightStart (sequenceBytes (bytes.take b.toNat)))) s := by
@@ -2324,7 +2324,7 @@ theorem TreePacket.weights {payload : List Byte}
     (pkt : TreePacket domain v m w u t a body payload rest)
     (h : LiteralEntry domain v m body) (link : v 1 = address pc)
     (space : TablesStorage domain v m)
-    (hit : Link.AtPC text domain s fuel (6833+79) t (Block.codedRAM u (frameRAM v a))) :
+    (hit : Link.AtPC text domain s fuel (ZstdPC.block+79) t (Block.codedRAM u (frameRAM v a))) :
     Link.ThroughFills text domain (fun back =>
       (residentWire (v 14) body = none ∧ DirectFailure domain v pc back) ∨
       ∃ b bytes, payload = b::bytes ∧
@@ -2641,7 +2641,7 @@ theorem TreePacket.build (pkt : TreePacket domain v m w u t a body (b::bytes) re
         Zstd.readHuffman Zstd.wireBuildFse Zstd.bitRead (sequenceBytes (b::bytes)) =
           some (tree,stream) ∧
         TreeInstalled domain v u t q (codedRAM u (frameRAM v a)) d tree stream ∧
-        Link.AtPC text domain s k (6833+213) q d := by
+        Link.AtPC text domain s k (ZstdPC.block+213) q d := by
   obtain ⟨ws,j,z,enough,weights,loaded,run⟩ := result
   have ctx := pkt.toCodedFrame
   have kept := ctx.keep h.toDirectEntry
@@ -2671,7 +2671,7 @@ theorem TreePacket.build (pkt : TreePacket domain v m w u t a body (b::bytes) re
     stream setup with the same tree and remaining bytes. Every active
     table cell has the wire decoder's symbol and bit width. -/
 theorem zstdResidentTree {first : Byte} {tail : List Byte}
-    (entry : Ready s v (ptr 6551)) (ram : Covers s m domain) (link : v 1 = address pc)
+    (entry : Ready s v (ptr ZstdPC.raw)) (ram : Covers s m domain) (link : v 1 = address pc)
     (h : LiteralEntry domain v m (first::tail)) (kind : first.toNat%4 = 2)
     (space : TreeStorage domain v m) :
     Link.ThroughFills text domain (fun back =>
@@ -2681,7 +2681,7 @@ theorem zstdResidentTree {first : Byte} {tail : List Byte}
         Zstd.readHuffman Zstd.wireBuildFse Zstd.bitRead (sequenceBytes payload) =
           some (tree,stream) ∧
         TreeInstalled domain v u t q (Block.codedRAM u (frameRAM v a)) d tree stream ∧
-        Link.AtPC text domain back k (6833+213) q d) s := by
+        Link.AtPC text domain back k (ZstdPC.block+213) q d) s := by
   apply (zstdTreePacket entry ram link h kind).bind
   rintro back (fail | ⟨w,u,t,a,payload,rest,k,pkt,hit⟩)
   · exact .done (.inl fail)
@@ -2983,13 +2983,13 @@ theorem Plan.slice (plan : Plan v m tree input four ss b)
 
 open Verifier in
 theorem installed {s : Cpu} {fuel : Nat} (tree : Zstd.Huffman)
-    (hit : Link.AtPC text domain s fuel (6833+213) v m) (h : Input domain v m input)
+    (hit : Link.AtPC text domain s fuel (ZstdPC.block+213) v m) (h : Input domain v m input)
     (flag : four = true ↔ v 19 ≠ 0) :
     match streams tree input (v 8) four with
-    | none => Reject text domain s 6833 v m
+    | none => Reject text domain s ZstdPC.block v m
     | some segments => ∃ k u b, Plan v m tree input four segments b ∧ Keep v u ∧
-        Link.AtPC text domain s k (6833+130) u b := by
-  have go : Result text domain s 6833 v m (initialRAM v m input four) := by
+        Link.AtPC text domain s k (ZstdPC.block+130) u b := by
+  have go : Result text domain s ZstdPC.block v m (initialRAM v m input four) := by
     cases four with
     | false => exact zstdSingle hit h (by simpa using flag)
     | true => exact zstdFour hit h (flag.mp rfl)
@@ -3104,14 +3104,14 @@ structure CodedSequences (domain : Nat → Prop) (v : Registers) (m : RAM)
 
 open Block in
 theorem zstdCodedSequences {first : Byte} {tail : List Byte}
-    (entry : Ready s v (ptr 6551)) (ram : Covers s m domain) (link : v 1 = address pc)
+    (entry : Ready s v (ptr ZstdPC.raw)) (ram : Covers s m domain) (link : v 1 = address pc)
     (h : LiteralEntry domain v m (first::tail)) (kind : first.toNat%4 = 2)
     (space : TreeStorage domain v m) :
     Link.ThroughFills text domain (fun back =>
       (residentWire (v 14) (first::tail) = none ∧ DirectFailure domain v pc back) ∨
       ∃ w u t q r a z d payload rest tree input ss k,
         CodedSequences domain v m w u t q r a z d (first::tail) payload rest tree input ss ∧
-        Link.AtPC text domain back k (6833+130) r d) s := by
+        Link.AtPC text domain back k (ZstdPC.block+130) r d) s := by
   apply (zstdResidentTree entry ram link h kind space).map
   rintro back (fail | ⟨w,u,t,a,payload,rest,tree,input,q,z,k,pkt,read,installed,hit⟩)
   · exact .inl fail
@@ -3711,7 +3711,7 @@ variable {fuel pc : Nat}
 private theorem CodedSequences.bad
     (ready : CodedSequences domain v m w u t q r a z d body payload rest tree input ss)
     (h : LiteralEntry domain v m body) (link : v 1 = address pc)
-    (fail : Sequences.Reject text domain s 6833 u d (sequenceBytes rest) (t 9)) :
+    (fail : Sequences.Reject text domain s ZstdPC.block u d (sequenceBytes rest) (t 9)) :
     DirectFailure domain v pc s := by
   obtain ⟨k,b,A,fixed,mem,stop⟩ := fail
   have ctx := ready.packet.toCodedFrame
@@ -3746,7 +3746,7 @@ theorem CodedSequences.start
       Link.ThroughMemory text domain (residentResult domain v pc
         (Zstd.Sequence.cursorLoop (v 14) st.input st.tables st.states st.left ss #[]
           (v 14-remaining ss) Zstd.initialSeq.recent st.count)) back)
-    (hit : Link.AtPC text domain s fuel (6833+130) r d) :
+    (hit : Link.AtPC text domain s fuel (ZstdPC.block+130) r d) :
     Link.ThroughMemory text domain (residentResult domain v pc
       (Zstd.Sequence.codedBlock (v 14) (sequenceBytes rest) ss)) s := by
   have entry := ready.entry
@@ -3816,7 +3816,7 @@ theorem CodedSequences.start
           have count : st.count ≤ 131072 := by
             rw [num]
             exact Nat.le_trans (Nat.le_of_lt (Sequences.number.bound _)) (by decide)
-          have pcLoop : iterExit st.count = 6833+958 := if_neg (by omega)
+          have pcLoop : iterExit st.count = ZstdPC.block+958 := if_neg (by omega)
           rw [← pcLoop] at next
           have mem := ready.restart (cmd := projectSequence st) h space queue states keep
           rw [← ready.count] at mem
@@ -3825,7 +3825,7 @@ theorem CodedSequences.start
 
 
 theorem zstdResidentCoded {first : Byte} {tail : List Byte}
-    (entry : Ready s v (ptr 6551)) (ram : Covers s m domain) (link : v 1 = address pc)
+    (entry : Ready s v (ptr ZstdPC.raw)) (ram : Covers s m domain) (link : v 1 = address pc)
     (h : LiteralEntry domain v m (first::tail)) (kind : first.toNat%4 = 2)
     (space : TreeStorage domain v m) (buffers : ResidentBuffers v)
     (apart : v 13+v 14 ≤ v 10 ∨ v 10+9216 ≤ v 13) :
@@ -3861,7 +3861,7 @@ variable {domain : Nat → Prop} {s : Cpu} {v : Registers} {m : RAM}
     with the reference ABI. The block can start with any literal
     kind and need not contain a valid header, table or command. -/
 theorem zstdResidentBody {first : Byte}
-    (entry : Ready s v (ptr 6551)) (ram : Covers s m domain) (link : v 1 = address pc)
+    (entry : Ready s v (ptr ZstdPC.raw)) (ram : Covers s m domain) (link : v 1 = address pc)
     (h : LiteralEntry domain v m (first::tail))
     (space : TreeStorage domain v m) (buffers : ResidentBuffers v)
     (apart : v 13+v 14 ≤ v 10 ∨ v 10+9216 ≤ v 13) :
@@ -3925,7 +3925,7 @@ theorem ResidentMemory.buffers (mappings : ResidentMemory domain v m input) :
 
 /-- The rejected branches never consult the contents of the input,
     even when the declared length would not fit in addressable RAM. -/
-private theorem residentGuard (entry : Ready s v (ptr 6551)) (ram : Covers s m domain)
+private theorem residentGuard (entry : Ready s v (ptr ZstdPC.raw)) (ram : Covers s m domain)
     (link : v 1 = address pc) (h : Entry domain v)
     (room : 256 ≤ stack v) (localStack : Mapped domain 256 (inner v))
     (bad : v 10 = 0 ∨ v 11 = 0 ∨ v 13 = 0 ∨ v 14 = 0 ∨ 131072 < v 14)
@@ -3964,7 +3964,7 @@ private theorem residentABI_reject {cap : Nat} (small : cap ≤ 131072) (nz : ca
     arguments and all four literal kinds. A failed call may have
     written a prefix of the output. -/
 theorem zstdResidentABI
-    (entry : Ready s v (ptr 6551)) (ram : Covers s m domain) (link : v 1 = address pc)
+    (entry : Ready s v (ptr ZstdPC.raw)) (ram : Covers s m domain) (link : v 1 = address pc)
     (h : Entry domain v) (room : 256 ≤ stack v) (localStack : Mapped domain 256 (inner v))
     (memory : v 10 ≠ 0 → v 11 ≠ 0 → v 13 ≠ 0 → 0 < v 14 → v 14 ≤ 131072 →
       ResidentMemory domain v m input) :
@@ -3998,7 +3998,7 @@ open Paged in
     leaves all bytes outside its stack frame unchanged. -/
 theorem zstdSizeABI {domain : Nat → Prop} {s : Cpu} {v : Registers} {m : RAM}
     {body : List Byte} {pc : Nat}
-    (entry : Ready s v (ptr 6442)) (ram : Covers s m domain)
+    (entry : Ready s v (ptr ZstdPC.size)) (ram : Covers s m domain)
     (link : v 1 = address pc) (h : SizeInput domain v m body) :
     let answer := Zstd.Native.sizeABI (if v 10 = 0 then none else some body) (v 12 != 0)
     ∃ t a, Preserved v t ∧ t 10 = (if answer.isSome then 1 else 0) ∧
@@ -4115,7 +4115,7 @@ theorem Ready.queue (ready : Ready domain u m work t r z tree)
     | none => Rejected domain u m work pc s
     | some ss => ∃ k j a width, Installed domain u m work t r j z a tree ∧
         Emit.Queue domain a (Block.sp u+96) (u 10) work (u 11) (u 11+u 12) tree 0 width ss ∧
-        Link.AtPC text domain s k (6833+130) j a := by
+        Link.AtPC text domain s k (ZstdPC.block+130) j a := by
   have model : cursorRAM r z (bytes m (r 12) (r 23)) =
       Streams.initialRAM r z (bytes m (r 12) (r 23)) (r 19 != 0) := by
     by_cases one : r 19 = 0 <;> simp [cursorRAM,Streams.initialRAM,one]
@@ -4170,7 +4170,7 @@ theorem setups : Setups := by
     obtain ⟨_,_,_,_,found,queue,path⟩ := result
     exact installed h found queue eq path
 
-theorem run (ctx : Compressed domain u m work) (hit : Link.AtPC text domain s fuel 6833 u m)
+theorem run (ctx : Compressed domain u m work) (hit : Link.AtPC text domain s fuel ZstdPC.block u m)
     (link : u 1 = address pc) (prev : Coded.Previous domain u m work prior) :
     Link.ThroughFills text domain (Outcome domain u m work pc prior) s :=
   entry setups weightStart.readWeights Coded.wireRead Coded.wireRanks ctx hit link prev
@@ -4231,7 +4231,7 @@ private theorem pagedResponse (mode : Paged.Mode) (v : Registers) (body : List B
     the final slot buffer and each enabled visitor snapshot agree with
     the logical output. Earlier deliveries can survive rejection.
     A non-null host visitor must lie beyond the entire linked image. -/
-theorem zstdPagedABI (entry : Ready s v (ptr 6731)) (ram : Covers s m domain)
+theorem zstdPagedABI (entry : Ready s v (ptr ZstdPC.paged)) (ram : Covers s m domain)
     (link : v 1 = address pc) (h : Paged.Memory domain .visit v m body)
     (external : v 15 ≠ 0 → origin + Libc.linked.length ≤ v 15) :
     Libc.PageRuns domain v pc
@@ -4254,7 +4254,7 @@ theorem zstdPagedABI (entry : Ready s v (ptr 6731)) (ram : Covers s m domain)
 
 /-- The linked planner returns the reference status and, on success,
     the exact little-endian last-use table. No visitor is called. -/
-theorem zstdPlanABI (entry : Ready s v (ptr 6781)) (ram : Covers s m domain)
+theorem zstdPlanABI (entry : Ready s v (ptr ZstdPC.plan)) (ram : Covers s m domain)
     (link : v 1 = address pc) (h : Paged.Memory domain .plan v m body) :
     Libc.Finished domain v pc
       (Zstd.Native.planABI (if v 11 = 0 then none else some body)

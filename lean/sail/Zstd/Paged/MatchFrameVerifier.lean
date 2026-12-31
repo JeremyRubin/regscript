@@ -1,4 +1,6 @@
-import VerifierFetch
+import RegScript.RV.Verifier.Indexed
+import ZstdPC
+import Verifier
 import Zstd.Paged.MatchFrameCode
 
 namespace RegScript.RV64.SailProof.ZstdOp.Paged.Match
@@ -9,8 +11,8 @@ noncomputable section
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem frameCode : FrameCode code 8788 := by
-  constructor <;> intro op w <;> rfl
+theorem frameCode : FrameCode code ZstdPC.copy := by
+  constructor <;> intro op w <;> rw [Indexed.replay_eq] <;> rfl
 
 end
 

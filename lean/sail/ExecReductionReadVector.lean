@@ -15,33 +15,33 @@ variable {domain : Nat → Prop} {s : Cpu} {v w : Registers} {m : RAM}
   {src flags : UInt8}
 
 theorem vector (code : ReductionRead (loadLinked text 0) start byte source)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+447) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+453) w m)
     (active : ByteCaller domain v w pc m) (mapped : Mapped domain 1648 (base v))
     (room : v 10+352 ≤ 2^64) (selector : readLE m 1 (base v+1583) = src.toNat) :
-    ∃ u n, ByteCaller domain v u pc m ∧ u 10 = v 10 ∧ u 12 = base v+16 ∧
-      SourceOp.Args u (start+452) src ∧ Link.AtPC text domain s n source u m := by
-  let t := put (put (put w 11 src.toNat) 12 (base v+16)) 10 (v 10)
+    ∃ u n, ByteCaller domain v u pc m ∧ u 10 = v 10 ∧ u 12 = base v+1560 ∧
+      SourceOp.Args u (start+458) src ∧ Link.AtPC text domain s n source u m := by
+  let t := put (put (put w 11 src.toNat) 12 (base v+1560)) 10 (v 10)
   have := active.stack.top
   have := active.stack.fits 2
-  have args : Link.AtPC text domain s (fuel+3) (start+450) t m := by
+  have args : Link.AtPC text domain s (fuel+3) (start+456) t m := by
     apply hit.then_segment image (by decide)
     rw [code.args, active.sp, active.machine,
       show rv.plus (base v) 1583 = base v+1583 from Nat.mod_eq_of_lt (by omega),
-      show rv.plus (base v) 16 = base v+16 from Nat.mod_eq_of_lt (by omega),
+      show rv.plus (base v) 1560 = base v+1560 from Nat.mod_eq_of_lt (by omega),
       show rv.plus (v 10) 0 = v 10 from Nat.mod_eq_of_lt (active.stack.fits _)]
     exact Link.Reaches.load (fun i lo hi => mapped i (by omega) (by omega))
       selector (Link.Reaches.tail _ _ _ _)
   have call := args.then_tail image (by decide) (Replay.direct_call code.call _)
-  refine ⟨put t 1 (address (start+452)), _, ?_, rfl, rfl, ⟨rfl, code.room, rfl, room, ?_⟩, call⟩
+  refine ⟨put t 1 (address (start+458)), _, ?_, rfl, rfl, ⟨rfl, code.room, rfl, room, ?_⟩, call⟩
   · unfold t
     iterate 4 refine ByteCaller.temp ?_ _ _ (by decide)
     exact active
-  change base v+16+16 ≤ 2^64
+  change base v+1560+16 ≤ 2^64
   omega
 
 theorem absent (code : ReductionRead (loadLinked text 0) start byte source)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+452) w m)
+    (hit : Link.AtPC text domain s fuel (start+458) w m)
     (active : ByteCaller domain v w pc m) (zero : w 10 = 0) :
     PolicyOp.Answer text domain s v pc m false := by
   have test := code.right w
@@ -51,10 +51,10 @@ theorem absent (code : ReductionRead (loadLinked text 0) start byte source)
 theorem resume (code : ReductionRead (loadLinked text 0) start byte source)
     (byteCode : ByteCode (loadLinked text 0) start byte)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+452) w m)
+    (hit : Link.AtPC text domain s fuel (start+458) w m)
     (active : ByteCaller domain v w pc m) (one : w 10 = 1) (mapped : Mapped domain 1648 (base v))
-    (left : readLE m 8 (base v+544) = leftLen) (right : readLE m 8 (base v+24) = rightLen)
-    (flag : readLE m 1 (base v+1567) = flags.toNat) :
+    (left : readLE m 8 (base v+16) = leftLen) (right : readLE m 8 (base v+1568) = rightLen)
+    (flag : readLE m 1 (base v+1559) = flags.toNat) :
     if rightLen ≠ leftLen then PolicyOp.Answer text domain s v pc m false
     else ∃ u n, ByteCaller domain v u pc m ∧ u 10 = flags.toNat ∧
       Link.AtPC text domain s n (start+56) u m := by
@@ -67,11 +67,11 @@ theorem resume (code : ReductionRead (loadLinked text 0) start byte source)
   have := active.stack.top
   have := active.stack.fits 2
   have size : Link.AtPC text domain s (fuel+4)
-      (if rightLen ≠ leftLen then start+334 else start+456) t m := by
+      (if rightLen ≠ leftLen then start+365 else start+462) t m := by
     apply next.then_segment image (k := 3) (by decide)
     rw [code.lengths, active.sp,
-      show rv.plus (base v) 24 = base v+24 from Nat.mod_eq_of_lt (by omega),
-      show rv.plus (base v) 544 = base v+544 from Nat.mod_eq_of_lt (by omega)]
+      show rv.plus (base v) 1568 = base v+1568 from Nat.mod_eq_of_lt (by omega),
+      show rv.plus (base v) 16 = base v+16 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun i lo hi => mapped i (by omega) (by omega)) right ?_
     refine Link.Reaches.load (fun i lo hi => mapped i (by omega) (by omega)) left ?_
     dsimp only
@@ -85,7 +85,7 @@ theorem resume (code : ReductionRead (loadLinked text 0) start byte source)
   refine ⟨_, fuel+6, held.temp 10 flags.toNat (by decide), rfl, ?_⟩
   apply size.then_segment image (k := 2) (by decide)
   rw [code.reload, held.sp,
-    show rv.plus (base v) 1567 = base v+1567 from Nat.mod_eq_of_lt (by omega)]
+    show rv.plus (base v) 1559 = base v+1559 from Nat.mod_eq_of_lt (by omega)]
   exact Link.Reaches.load (fun i lo hi => mapped i (by omega) (by omega))
     flag (Link.Reaches.tail _ _ _ _)
 

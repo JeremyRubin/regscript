@@ -3,8 +3,10 @@
 In the first RegScript verifier, replacing a 35-chain batch instruction
 with a counted loop added just 16 program bytes. It also raised the
 number of executed instructions from 151 to 1,131. The current scalar
-program takes 182 bytes, with an 8,205-byte depth-one witness that funds
-every valid signature without an annex. Each version checks
+program takes 167 bytes. Its 8,062-byte depth-one witness funds
+every valid signature without an annex. Direct [`CHAIN` inputs](../register-script-introspection.md#chain-inputs)
+let the verifier read each 16-byte state and indexed digit in a single
+dispatch. The complete verifier executes 392 instructions. Each version checks
 a standard SLH-DSA-SHA2-128s signature on its P2MR transaction digest.
 
 An earlier flat verifier reused the full prefix blocks within each
@@ -245,7 +247,7 @@ rules for stack effects, control flow, witness consumption and metering.
 ## Where witness framing and read cost go
 
 SegWit serializes an item count and a CompactSize length for each item.
-For this register program, the byte stream is 128 metadata bytes followed
+For the historical register program, the stream is 128 metadata bytes followed
 by 491 signature values of exactly 16 bytes. The program supplies these
 widths. SegWit needs to frame only the 34 canonical pages, the leaf and
 the control block. The data-item length prefixes fall from 492 bytes

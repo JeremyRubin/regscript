@@ -8,7 +8,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem digits_charge_code : BaseOp.DigitsCharge code 3851 := by
+theorem digits_charge_code : BaseOp.DigitsCharge code 4169 := by
   exact ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl⟩
 
 run_cmd auditExecution (allowPlatform := true)

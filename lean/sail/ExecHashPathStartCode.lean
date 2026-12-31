@@ -18,7 +18,7 @@ def pathFlags (op : Alu) (w : Registers) :=
   put (put w 22 flag) 10 (srai flag 56)
 
 structure PathStartCode (code : List Insn) (start : Nat) : Prop where
-  setup : ∀ op w, runSegment code op 13 (start+337) w =
+  setup : ∀ op w, runSegment code op 13 (start+353) w =
     (.write 8 (op.plus (w 2) 16) (w 14) <|
     .write 8 (op.plus (w 2) 24) (w 13) <|
     .write 8 (op.plus (w 2) 40) (w 15) <|
@@ -28,8 +28,8 @@ structure PathStartCode (code : List Insn) (start : Nat) : Prop where
     .read 8 (op.plus (w 2) 1216) fun pre =>
     .read 8 (op.plus (w 2) 120) fun node =>
     .read 8 (op.plus (w 2) 128) fun size =>
-      .tail (address (start+350)) (pathStart op w spent ptr pre node size))
-  descriptors : ∀ op w, runSegment code op 8 (start+350) w =
+      .tail (address (start+366)) (pathStart op w spent ptr pre node size))
+  descriptors : ∀ op w, runSegment code op 8 (start+366) w =
     (.write 8 (op.plus (w 2) 184) (w 15) <|
     .write 8 (op.plus (w 2) 192) (w 16) <|
     .write 8 (op.plus (w 2) 200) (w 17) <|
@@ -38,18 +38,18 @@ structure PathStartCode (code : List Insn) (start : Nat) : Prop where
     .write 8 (op.plus (w 2) 224) (w 10) <|
     .write 8 (op.plus (w 2) 232) (w 14) <|
     .write 8 (op.plus (w 2) 240) (w 5) <|
-      .tail (address (start+358)) w)
-  debit : ∀ op w, runSegment code op 8 (start+358) w =
+      .tail (address (start+374)) w)
+  debit : ∀ op w, runSegment code op 8 (start+374) w =
     let t := pathFlags op w
     .write 8 (op.plus (w 2) 88) 0 <|
     .write 4 (op.plus (w 9) 16) (op.low (w 12)) <|
     .write 4 (op.plus (w 9) 20) (op.low (w 13)) <|
     .write 8 (op.plus (w 2) 248) 0 <|
     .write 8 (op.plus (w 2) 256) 0 <|
-      if op.signedKey (t 10) < op.signedKey 0 then .tail (address (start+425)) t
-      else .tail (address (start+366)) t
-  depth : ∀ w, runSegment code rv 1 (start+366) w =
-    if w 20 = 0 then .tail (address (start+450)) w else .tail (address (start+367)) w
+      if op.signedKey (t 10) < op.signedKey 0 then .tail (address (start+454)) t
+      else .tail (address (start+382)) t
+  depth : ∀ w, runSegment code rv 1 (start+382) w =
+    if w 20 = 0 then .tail (address (start+479)) w else .tail (address (start+383)) w
 
 structure PathLive (domain : Nat → Prop) (v w : Registers) (pc : Nat) (m : RAM)
     (index width size depth : Nat) : Prop extends Frame domain v w pc m where

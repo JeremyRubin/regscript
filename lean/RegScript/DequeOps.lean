@@ -32,7 +32,7 @@ structure BankOpProgram where
 def bankOpProgram : BankOpProgram :=
   ⟨0x40, 0x80, 0xc0, 0xd0, 0xf0, 0xff, 0xa0, 4, 15, 8, 8,
    [.read, .write, .push, .pop, .popFront, .count, .bwrite, .pushFront],
-   [none, none, none, none, some 24, some 16, some 8, some 0]⟩
+   [some 0, some 8, some 16, some 24, none, none, none, none]⟩
 
 def BankOpProgram.address (p : BankOpProgram) (kind : Nat) (tail : List UInt8) :=
   if kind < p.extended then some (kind &&& p.mask, tail)
@@ -86,7 +86,7 @@ def dequeAgeC :=
     "        RsSpan word;",
     s!"        if (!read_cell(m, operand - {hx p.reg}, &word) || word.len != {p.width}) return false;",
     "        *age = 0;",
-    s!"        for (unsigned i = 0; i < {p.width}; ++i) *age = (*age << 8) | word.data[i];",
+    s!"        for (unsigned i = 0; i < {p.width}; ++i) *age = (*age << 8) | word.data[{p.width - 1} - i];",
     "    } else if (!m->in_loop) {",
     "        return false;",
     "    } else if (operand < " ++ hx p.reverse ++ ") {",

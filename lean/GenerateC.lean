@@ -1,4 +1,6 @@
 import RegScript.Verifier.Programs.Batch
+import RegScript.Verifier.Programs.Extensions
+import RegScript.Verifier.Programs.ExtensionOps
 import RegScript.BlockPrograms
 import RegScript.CellPrograms
 import RegScript.ChargePrograms
@@ -65,8 +67,15 @@ def main (args : List String) : IO Unit := do
   let files := [
     ("../interpreter/internal.h", [("units", unitsC), ("debit", debitC)] ++
       Verifier.regions Verifier.ProgramReader.programs),
-    ("../interpreter/verify.c", Verifier.regions Verifier.Walk.sourcePrograms ++
-      Verifier.regions Verifier.Batch.sourcePrograms ++
+    ("../interpreter/scan.h", Verifier.regions [Verifier.Walk.startWalk, Verifier.Walk.walk,
+      Verifier.Batch.scanDequeRoutine, Verifier.Batch.directory.layout]),
+    ("../interpreter/pages.c", Verifier.regions [Verifier.Batch.pageRead, Verifier.Batch.scanDecoded]),
+    ("../interpreter/extensions.c", [("initial_states", Verifier.Extended.table)] ++
+      Verifier.regions Verifier.ExtensionOps.programs),
+    ("../interpreter/verify.c", Verifier.regions (Verifier.Walk.sourcePrograms.filter
+        (fun p => p.name != "start_walk" && p.name != "walk")) ++
+      Verifier.regions (Verifier.Batch.sourcePrograms.filter
+        (fun p => !["scan_deque_routine", "deque_layout", "rs_page_read", "rs_scan_decoded"].contains p.name)) ++
       [("skip_literal", skipLiteralC), ("charge_repeat", chargeRepeatC)]),
     ("../interpreter/workspace.c", Verifier.regions Verifier.Workspace.programs),
     ("../interpreter/memory.c", Verifier.regions Verifier.Stack.programs ++ [
@@ -84,7 +93,7 @@ def main (args : List String) : IO Unit := do
     ("../interpreter/policy.c", Verifier.regions Verifier.Policy.programs),
     ("../interpreter/packed.h", Verifier.regions [Verifier.Walk.rsDirectoryHeader, Verifier.Batch.directory.ranges] ++
       Verifier.regions Verifier.Value.headerPrograms ++
-      Verifier.regions Verifier.Policy.headerPrograms ++ Verifier.Reduction.regions),
+      Verifier.regions Verifier.Policy.headerPrograms ++ Verifier.regions Verifier.Reduction.programs),
     ("../interpreter/hash.c", Pricing.regions ++ Verifier.regions Verifier.Hash.programs),
     ("../p2mr-program-compression/z16.c", [
       ("take", zstdTakeC), ("le16", le16C), ("le32", le32C), ("floor_log2", floorLog2C),

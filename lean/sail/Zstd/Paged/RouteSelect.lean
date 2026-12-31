@@ -20,14 +20,14 @@ private theorem add (x y : Nat) (small : x+y < 2^31) : rv.addWord x y = x+y := b
   change addw _ _ = _
   rw [addw,Nat.mod_eq_of_lt (by omega),sx,if_pos small]
 
-theorem select (hit : Link.AtPC text domain s fuel (6833+1182) w m)
+theorem select (hit : Link.AtPC text domain s fuel (ZstdPC.block+1182) w m)
     (h : o.Layout domain) (st : o.Stored m) (atPos : o.At m pos)
     (ptr : w 8 = o.ptr) (paged : o.start ≠ 0) (size : pos+w 22+w 21 ≤ o.size) :
     Selected domain s w m pos := by
   have := h.recordTop
   have := h.limit
   let a := Block.distanceLoad rv w o.start pos
-  have loaded : Link.AtPC text domain s (fuel+3) (6833+1185) a m := by
+  have loaded : Link.AtPC text domain s (fuel+3) (ZstdPC.block+1185) a m := by
     apply hit.then_segment verifier_image (by decide)
     rw [← Verifier.code,zstd_sequence_distance.load,ptr,
       show rv.plus o.ptr 16 = o.ptr+16 from Nat.mod_eq_of_lt (by omega),

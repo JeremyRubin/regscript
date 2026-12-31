@@ -31,9 +31,9 @@ private theorem unread (stack : Stack domain v pc) (above : v 2 ≤ v 10)
     (apart : ∀ i, p+pos ≤ i → i < p+total →
       (i < base v ∨ v 2 ≤ i) ∧ (i < v 10 ∨ v 10+352 ≤ i))
     (parsed : VM.readCompact bs = some (n, rest))
-    (cursor : readLE (Compact.after (v 10+40) (base v+560) p total bs m) 8 (v 10+56) =
+    (cursor : readLE (Compact.after (v 10+40) (base v+576) p total bs m) 8 (v 10+56) =
       total-rest.length) :
-    let a := Compact.after (v 10+40) (base v+560) p total bs m
+    let a := Compact.after (v 10+40) (base v+576) p total bs m
     pos ≤ total-rest.length ∧ p ≠ 0 ∧
     StreamView domain v (receipt v a (bodyCost work (VM.units n))) p total (total-rest.length) rest := by
   obtain ⟨xs, shape, nonempty⟩ := argumentPrefix parsed
@@ -57,13 +57,13 @@ private theorem unread (stack : Stack domain v pc) (above : v 2 ≤ v 10)
 theorem Code.run (code : Code text policy compact take)
     (layout : Layout (loadLinked text 0) policy)
     (handler : Move.Code (loadLinked text 0) policy operand writer) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+170) w m)
+    (hit : Link.AtPC text domain s fuel (policy+159) w m)
     (active : Active domain v w pc m) (kind : v 12 = 1)
     (data : VerifyMachine domain v m work)
     (input : StreamView domain v m p total pos bs) (room : p+total < 2^64)
     (apart : ∀ i, p+pos ≤ i → i < p+total →
       (i < base v ∨ v 2 ≤ i) ∧ (i < v 10 ∨ v 10+352 ≤ i)) :
-    let a := Compact.after (v 10+40) (base v+560) p total bs m
+    let a := Compact.after (v 10+40) (base v+576) p total bs m
     match VM.readCompact bs with
     | none => Answer text domain s v pc a false
     | some (n, rest) =>

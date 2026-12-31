@@ -49,14 +49,14 @@ private theorem visit (i : Nat) :
     empty cell. Visit one sees the previous write and VERIFY passes. -/
 theorem previousVisit :
     checked repeatMain = true ∧
-    Flow 1 banks [] 0 blank repeatMain (some ⟨files 2,11,6⟩) ∧
+    Flow 1 banks [] 0 blank repeatMain (some ⟨files 2,10,6⟩) ∧
     files 1 1 = [] ∧ files 2 1 = [7] ∧ fee 0 = 3 ∧ fee 1 = 4 ∧
     (∀ r, (files 2 r).length ≤ 1) := by
   refine ⟨by decide +kernel, ?_, rfl, rfl, rfl, rfl, by decide +kernel⟩
   refine .loop (files := files) (fees := fee) (dispatches := fun _ => 2)
     (x := ⟨1,6,[0xb1,0x15,0, 0xb0,0x15,0x17, 0x52,1]⟩)
-    (out := some ⟨files 2,2,1⟩) (by decide) rfl (by decide) (fun i _ => visit i) ?_
-  refine .verify (fee := 1) (out := some ⟨files 2,0,0⟩) rfl ?_
+    (out := some ⟨files 2,1,1⟩) (by decide) rfl (by decide) (fun i _ => visit i) ?_
+  refine .verify (fee := 0) (out := some ⟨files 2,0,0⟩) rfl ?_
   exact .metered .nil
 
 def conditionalMain : Bytes :=
@@ -67,17 +67,17 @@ def conditionalMain : Bytes :=
 theorem selectedArm :
     let final := copyFile blank 0xbe [9]
     checked conditionalMain = true ∧
-    Flow 1 banks [] 0 blank conditionalMain (some ⟨final,5,3⟩) ∧
+    Flow 1 banks [] 0 blank conditionalMain (some ⟨final,4,3⟩) ∧
     final 14 = [9] ∧ (∀ r, (final r).length ≤ 1) := by
   intro final
   refine ⟨by decide +kernel, ?_, rfl, by unfold final; decide +kernel⟩
   refine .branch (x := ⟨3,3,[0xbe,0x15,0x19, 0xbe,0x15,0x10, 0x52,14]⟩)
     (yes := true) (next := final) (cost := 2) (ticks := 1)
-    (out := some ⟨final,2,1⟩) (by decide) (branchPrefix.read rfl) rfl ?_ ?_
+    (out := some ⟨final,1,1⟩) (by decide) (branchPrefix.read rfl) rfl ?_ ?_
   · refine .copy (out := some ⟨final,0,0⟩) rfl (by decide)
       (.literal (by decide) (by decide)) ?_
     exact .metered .nil
-  refine .verify (fee := 1) (out := some ⟨final,0,0⟩) (by unfold final; decide +kernel) ?_
+  refine .verify (fee := 0) (out := some ⟨final,0,0⟩) (by unfold final; decide +kernel) ?_
   exact .metered .nil
 
 /-- Writing a single zero byte succeeds. VERIFY rejects that value
@@ -105,12 +105,12 @@ def ordinalFile : Nat → Register → Bytes
 theorem savedOrdinal :
     let main : Bytes := [0x50,1,3,0xb0,0x15,0x30,0x52,0]
     checked main = true ∧
-    Flow 1 banks [] 0 blank main (some ⟨ordinalFile 2,8,4⟩) ∧
+    Flow 1 banks [] 0 blank main (some ⟨ordinalFile 2,7,4⟩) ∧
     ordinalFile 1 0 = [0] ∧ ordinalFile 2 0 = [1] := by
   intro main
   refine ⟨by decide +kernel, ?_, rfl, rfl⟩
   refine .loop (files := ordinalFile) (fees := fun _ => 2) (dispatches := fun _ => 1)
-    (x := ⟨1,3,[0xb0,0x15,0x30,0x52,0]⟩) (out := some ⟨ordinalFile 2,2,1⟩)
+    (x := ⟨1,3,[0xb0,0x15,0x30,0x52,0]⟩) (out := some ⟨ordinalFile 2,1,1⟩)
     (by decide) rfl (by decide) ?_ ?_
   · intro i _
     change Flow 1 banks [i] 0 (ordinalFile i) [0xb0,0x15,0x30] (some ⟨ordinalFile (i+1),2,1⟩)
@@ -120,7 +120,7 @@ theorem savedOrdinal :
     refine Flow.copy (ids := [i]) (b := 0xb0) (sel := 0x30) (xs := [i.toUInt8])
       (out := some ⟨ordinalFile (i+1),0,0⟩) rfl (by decide) (.ordinal (i := i) rfl rfl) ?_
     exact .metered .nil
-  refine .verify (fee := 1) (out := some ⟨ordinalFile 2,0,0⟩) rfl ?_
+  refine .verify (fee := 0) (out := some ⟨ordinalFile 2,0,0⟩) rfl ?_
   exact .metered .nil
 
 end

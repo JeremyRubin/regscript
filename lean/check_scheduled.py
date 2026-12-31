@@ -13,18 +13,19 @@ from fips205_spend import make_p2mr_transaction
 from inline_repeat import compact_size
 from p2mr_transport import WHOLE_LIMIT, ZSTD, decode_program, encode_program
 from policy_spends import transaction
+from register_auth import TxInput
 from register_deque import Routine, call_routine, deque_program
-from register_encoding import Reduction, reduce_bytes
-from register_encoding import branch, constant, digits, load_builtin_curve, timelock, verify, verify_equal
+from register_encoding import (Reduction, TxField, branch, constant, digits, join_segments, load_builtin_curve,
+                               loadpath, reduce_bytes, schnorr_verify, tapbranch, timelock, txget, verify, verify_equal)
 from register_fips205 import emit
 from register_policy import TimelockMode
 from register_validation import RegisterInput, verify_register_transaction
-from register_vm import DEQUE_LEAF_VERSION, Op, PolicyOp, policy_arg, policy_op
+from register_vm import DEQUE_LEAF_VERSION, Op, PolicyOp, policy_arg, policy_op, scan_program
 from script_vm import encode_script_num
 
 
 ANNEX = b"\x50" + bytes(8192)  # Fund the 16x expansion limit.
-REJECT = dict(ok=False, balance=0, spent=0, remaining=0, dispatches=0, hashCalls=0, hashBlocks=0)
+REJECT = dict(ok=False, successMarker=False, balance=0, spent=0, remaining=0, dispatches=0, hashCalls=0, hashBlocks=0)
 
 
 def funded(program, stream):
@@ -38,7 +39,7 @@ def exact_budget(program, stream, tx):
     request = base_request(case)
     request["ticks"] = case["spent"]
     expected = {key: case[key] for key in ("spent", "dispatches", "hashCalls", "hashBlocks")}
-    return request, expected | dict(ok=True, balance=0, remaining=0)
+    return request, expected | dict(ok=True, successMarker=scan_program(program)[2], balance=0, remaining=0)
 
 
 def present(request, item):
@@ -68,8 +69,7 @@ def lock_cases():
         (TimelockMode.REL_BLOCKS, 2, 0, 2),
         (TimelockMode.REL_TIME512, 2, 0, (1 << 22) | 2),
     ):
-        # Opcode-looking operands of reserved effects must be skipped.
-        body = bytes.fromhex("5af05b52") + timelock(mode, 0) + verify(0x11)
+        body = timelock(mode, 0) + verify(0x11)
         program = deque_program([], constant(0, encode_script_num(amount)) + call_routine(0),
                                 routines=[Routine(body)])
         req, expected = exact_budget(program, b"", transaction(program, lock_time, sequence))
@@ -101,7 +101,8 @@ def digit_cases():
     for count in (1, 32, 33, 64):
         program = deque_program([], policy_arg(0) + digits(1, 0, 0, 8, count) + verify(0x11))
         request, expected = funded(program, stream)
-        assert expected["spent"] == 14 + count
+        # Two entry ticks, three dispatches and eight units for ARG.
+        assert expected["spent"] == 2 + 3 + 8 + count
         yield f"digits count {count}", request, expected
     yield "digits short budget", request | {"ticks": request["ticks"] - 1}, REJECT
 
@@ -132,7 +133,7 @@ def reduction_cases():
     ):
         # DOT reads the input register twice. Other modes broadcast zero.
         op = reduce_bytes(mode, 1, 0, 0, 4, broadcast=mode != Reduction.DOT)
-        body = policy_arg(0) + op + verify_equal(1, total.to_bytes(4, "big")) + verify(0x11)
+        body = policy_arg(0) + op + verify_equal(1, total.to_bytes(4, "little")) + verify(0x11)
         request, expected = funded(deque_program([], body), stream)
         costs.add(expected["spent"])
         yield f"reduce {mode.name}", request, expected
@@ -145,6 +146,8 @@ def routine_marker_cases():
     # nonempty witness stream. All directory entries are still paid for.
     for name, marker in (
         ("header", b"\x80"),
+        ("control 5a", b"\x5a"),
+        ("control 5b", b"\x5b"),
         ("policy", bytes.fromhex("b003")),
         ("reserved broadcast REDUCE", bytes.fromhex("a0ffff30")),
         ("reserved vector REDUCE", bytes.fromhex("afffffff")),
@@ -161,7 +164,40 @@ def routine_marker_cases():
     yield "routine marker short budget", request | {"ticks": request["ticks"] - 1}, REJECT
 
 
+def txget_cases():
+    for name, header, marker in (
+        ("assigned", txget(0, TxField.VERSION), False),
+        ("unassigned", bytes.fromhex("b0300d"), True),
+    ):
+        program = deque_program([], header + policy_arg(1) + verify(1))
+        request, expected = funded(program, b"\x08" + (1).to_bytes(8, "little"))
+        assert expected["successMarker"] == marker
+        yield f"{name} TXGET", request, expected
+        false_stream = (b"\x08" + bytes(8)).hex()
+        failed = request | dict(witness=[false_stream, *request["witness"][1:]])
+        yield f"{name} TXGET before failing VERIFY", failed, expected if marker else REJECT
+
+    path = (txget(0, TxField.INPUT_LEAFHASH, 0x10) + loadpath(0, 0x10) + tapbranch(1, 0, 0, 0x11)
+            + constant(2, b"\x52\x20") + join_segments(2, 2, 1)
+            + txget(3, TxField.INPUT_SCRIPT, 0x10) + verify_equal(2, 3))
+    request, expected = funded(deque_program([(32, 128)], path), b"")
+    yield "current authenticated path", request, expected
+
+
+def documented_input():
+    """Exercise the published bytecode and its commitment after wire changes."""
+    readme = Path(__file__).with_name("README.md").read_text()
+    example = readme.split("### Run RegScript Base\n", 1)[1].split("```json\n", 1)[1]
+    return json.loads(example.split("```", 1)[0])
+
+
 def cases():
+    example = documented_input()
+    yield "documented seven-byte check", example, dict(ok=True, successMarker=False, balance=995,
+        spent=5, remaining=995, dispatches=2, hashCalls=0, hashBlocks=0)
+    stream, *tail = example["witness"]
+    yield "documented check with wrong byte", example | dict(witness=["00" + stream[2:], *tail]), REJECT
+    yield from txget_cases()
     yield from routine_marker_cases()
     yield from reduction_cases()
     yield from digit_cases()
@@ -210,17 +246,68 @@ def cases():
     yield "expired match after success", present(request, stale), REJECT
 
 
+def transaction_result(left, receipts):
+    expected = [dict(spent=r.budget_spent, remaining=r.budget_remaining, dispatches=r.decoded_positions,
+                     hashCalls=r.hash_calls, hashBlocks=r.hash_compression_blocks) for r in receipts]
+    return dict(ok=True, blockRemaining=left, receipts=expected)
+
+
+def sibling_cases():
+    """Input 0 checks input 1's spent output and input 2's authenticated script path."""
+    other = TxInput(bytes(range(32)) + (1).to_bytes(4, "little"), bytes.fromhex("12345678"), 12345, b"\x51")
+    leaf = deque_program([], constant(0, bytes(100)))
+    peer = make_p2mr_transaction(leaf, leaf_version=DEQUE_LEAF_VERSION)
+    fields = ((TxField.INPUT_PREVOUT, other.prevout), (TxField.INPUT_SEQUENCE, other.sequence),
+              (TxField.INPUT_AMOUNT, other.amount.to_bytes(8, "little")), (TxField.INPUT_SCRIPT, other.script))
+    reads = b"".join(txget(0, field, 0x11) + verify_equal(0, value) for field, value in fields)
+    path = (txget(0, TxField.INPUT_LEAFHASH, 0x12) + loadpath(0, 0x12)
+            + tapbranch(1, 0, 0, 0x11) + verify_equal(1, peer.output_program))
+    program = deque_program([(32, 128)], reads + path)
+    current = make_p2mr_transaction(program, leaf_version=DEQUE_LEAF_VERSION)
+    first = RegisterInput(current.context, (b"", program, current.control_block))
+    last = RegisterInput(replace(peer.context, input_index=2, input_outpoint=bytes(range(32)) + (2).to_bytes(4, "little")),
+                         (b"", encode_program(leaf), peer.control_block))
+    expected = transaction_result(*verify_register_transaction([first, 1, last], 10000, other_inputs={1: other}))
+
+    def entry(spend):
+        register = isinstance(spend, RegisterInput)
+        if register:
+            ctx = spend.context
+            spent = TxInput(ctx.input_outpoint, ctx.input_sequence, ctx.input_amount, ctx.input_scriptpubkey)
+        else:
+            spent = spend
+        return dict(txid=spent.prevout[:32].hex(), index=int.from_bytes(spent.prevout[32:], "little"),
+                    sequence=int.from_bytes(spent.sequence, "little"), regscript=register,
+                    spent=dict(amount=spent.amount, script=spent.script.hex()),
+                    witness=[x.hex() for x in spend.witness] if register else [])
+
+    a, b, c = map(entry, (first, other, last))
+    request = dict(version=2, lockTime=0, inputs=[a, b, c], outputs=[dict(amount=90000, script="51")],
+                   blockRemaining=10000)
+    yield "indexed fields, empty sibling stack and compressed peer path", request, expected
+    yield "missing sibling stack during TXGET", request | dict(inputs=[a, b | dict(witness=None), c]), dict(ok=False)
+    yield "wrong sibling sequence", request | dict(inputs=[a, b | dict(sequence=1), c]), dict(ok=False)
+    yield "unclassified path", request | dict(inputs=[a, b, c | dict(regscript=False)]), dict(ok=False)
+    invalid = c | dict(witness=[*c["witness"][:2], "db"])
+    yield "uncommitted peer path", request | dict(inputs=[a, b, invalid]), dict(ok=False)
+
+
 def transaction_cases():
-    """A zero declaration, a serialized empty sibling and a signed P2 input."""
+    """A one-CU declaration, a serialized empty sibling and a signed P2 input."""
+    example = documented_input()
+    example["blockRemaining"] = example.pop("ticks")
+    example["inputs"][example.pop("inputIndex")].update(regscript=True, witness=example.pop("witness"))
+    yield "documented transaction", example, dict(ok=True, blockRemaining=812, receipts=[
+        dict(spent=5, remaining=747, dispatches=2, hashCalls=0, hashBlocks=0)])
+    yield from sibling_cases()
     secret = (1).to_bytes(32, "big")
     main = (call_routine(0) + load_builtin_curve(0)
             + constant(0, bip340.pubkey_gen(secret)) + emit(Op.READ, 1, 64)
-            + emit(Op.SIGHASH, 2, 0) + policy_op(PolicyOp.BIP340SCHNORR, 3, 0, 1, 2)
-            + verify(3))
+            + emit(Op.SIGHASH, 2, 0) + schnorr_verify(0, 1, 2))
     program = paged_program(main)
     item = choose(encode_program(program), program, 1)
-    zero = deque_program([], b"", contribution=0)
-    first = make_p2mr_transaction(zero, leaf_version=DEQUE_LEAF_VERSION)
+    small = deque_program([], b"", contribution=1)
+    first = make_p2mr_transaction(small, leaf_version=DEQUE_LEAF_VERSION)
     last = make_p2mr_transaction(program, ANNEX, leaf_version=DEQUE_LEAF_VERSION)
     ctx = last.context
     scripts = [first.context.input_scriptpubkey, b"\x51", ctx.input_scriptpubkey]
@@ -236,17 +323,15 @@ def transaction_cases():
                   sha_scriptpubkeys=sha256(b"".join(compact_size(len(s)) + s for s in scripts)).digest())
     context = replace(ctx, input_index=2, input_outpoint=prevouts[2], sha_single_output=None, **shared)
     signature = bip340.schnorr_sign(context.digest(program, 0xffffffff), secret, bytes(32))
-    zero_input = RegisterInput(replace(first.context, **shared), (b"", zero, first.control_block))
+    first_input = RegisterInput(replace(first.context, **shared), (b"", small, first.control_block))
     signed = RegisterInput(context, (signature, item, last.control_block, ANNEX))
-    inputs[0]["witness"] = [x.hex() for x in zero_input.witness]
+    inputs[0]["witness"] = [x.hex() for x in first_input.witness]
     inputs[2]["witness"] = [x.hex() for x in signed.witness]
-    left, receipts = verify_register_transaction([zero_input, 1, signed], 10000)
+    left, receipts = verify_register_transaction([first_input, 1, signed], 10000)
     request = dict(version=2, lockTime=0, inputs=inputs, outputs=[dict(amount=90000, script="51")],
                    blockRemaining=10000)
-    expected = [dict(spent=r.budget_spent, remaining=r.budget_remaining, dispatches=r.decoded_positions,
-                     hashCalls=r.hash_calls, hashBlocks=r.hash_compression_blocks) for r in receipts]
-    ok = dict(ok=True, blockRemaining=left, balance=expected[-1]["remaining"], receipts=expected)
-    yield "shared ticks", request, ok
+    ok = transaction_result(left, receipts)
+    yield "independent input allowances", request, ok
 
     def schedule(slot):
         changed = replace(signed, witness=(signature, choose(item, program, slot), last.control_block, ANNEX))
@@ -254,7 +339,7 @@ def transaction_cases():
         return changed, request | dict(inputs=[*inputs[:2], final])
 
     alternative, same_leaf = schedule(2)
-    assert verify_register_transaction([zero_input, 1, alternative], 10000) == (left, receipts)
+    assert verify_register_transaction([first_input, 1, alternative], 10000) == (left, receipts)
     yield "same signature with a different tape", same_leaf, ok
     reject = dict(ok=False)
     yield "short block", request | dict(blockRemaining=10000-left-1), reject
@@ -274,12 +359,16 @@ def compare(cases, *args):
         actual = json.loads(line)
         if actual != expected:
             raise ValueError(f"{name} returned {actual}, expected {expected}")
-    print(f"Matched {len(checks)} {'transaction' if args else 'input'} results.")
+    mode = args[0].removeprefix("--") if args else "scheduled input"
+    print(f"Matched {len(checks)} {mode} results.")
 
 
 def main():
     compare(cases())
     compare(transaction_cases(), "--transaction")
+    controls = list(txget_cases())
+    for mode in ("--base", "--nano", "--nano-hash", "--nano-frame"):
+        compare(controls, mode)
 
 
 if __name__ == "__main__":

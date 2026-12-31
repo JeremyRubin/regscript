@@ -48,14 +48,14 @@ private theorem lengthBits (n : UInt8) :
 
 private theorem extended (code : EqualRead (loadLinked text 0) start byte take source)
     (leaf : Link.Leaf text byte rsByteBytes)
-    (hit : Link.AtPC text domain s fuel (start+370) w m)
+    (hit : Link.AtPC text domain s fuel (start+401) w m)
     (active : EqualActive domain v w pc m) (mapped : Mapped domain 1648 (base v))
     (header : Mapped domain 24 (v 11)) (above : v 2 ≤ v 11) (wire : Mapped domain len p)
     (apart : p+len ≤ base v ∨ v 2 ≤ p)
     (input : OperandReader (v 11) p len m (n::bs)) (large : ¬ n.toNat < 127) :
-    let z := readRAM v 1568 len (n::bs) m
+    let z := readRAM v 1560 len (n::bs) m
     ∃ k t, EqualScratch v z m ∧ OperandReader (v 11) p len z bs ∧ EqualActive domain v t pc z ∧
-      t 11 = n.toNat ∧ Link.AtPC text domain s k (start+378) t z := by
+      t 11 = n.toNat ∧ Link.AtPC text domain s k (start+409) t z := by
   obtain ⟨u, live, _, ok, same, tail, back⟩ :=
     code.length.equal leaf hit active (by decide) header above wire apart input
   have jump := code.long u
@@ -67,7 +67,7 @@ private theorem extended (code : EqualRead (loadLinked text 0) start byte take s
     (live.put 11 n.toNat (by decide)).put 10 (rv.plus 0 126) (by decide), rfl, ?_⟩
   apply next.then_segment leaf.toImage (by decide)
   rw [code.minimum, live.sp,
-    show rv.plus (base v) 1568 = base v+1568 from Nat.mod_eq_of_lt (by omega)]
+    show rv.plus (base v) 1560 = base v+1560 from Nat.mod_eq_of_lt (by omega)]
   refine Link.Reaches.load (fun i lo hi => mapped i (by omega) (by omega)) readRAM.value ?_
   dsimp only
   rw [if_neg (show ¬ put (put u 11 n.toNat) 10 (rv.plus 0 126) 10 ≥ n.toNat from
@@ -76,7 +76,7 @@ private theorem extended (code : EqualRead (loadLinked text 0) start byte take s
 
 theorem literalWidth (code : EqualRead (loadLinked text 0) start byte take source)
     (leaf : Link.Leaf text byte rsByteBytes)
-    (hit : Link.AtPC text domain s fuel (start+366) w m)
+    (hit : Link.AtPC text domain s fuel (start+397) w m)
     (active : EqualActive domain v w pc m)
     (tagSlot : readLE m 1 (base v+1583) = (literalTag n).toNat)
     (field : w 10 = rv.signed 8 (literalTag n).toNat)
@@ -86,11 +86,11 @@ theorem literalWidth (code : EqualRead (loadLinked text 0) start byte take sourc
     (input : OperandReader (v 11) p len m (if n.toNat < 127 then bs else n::bs)) :
     ∃ a k t, EqualScratch v a m ∧ OperandReader (v 11) p len a bs ∧ EqualActive domain v t pc a ∧
       readLE a 1 (base v+1583) = (literalTag n).toNat ∧ t 11 = n.toNat ∧
-      Link.AtPC text domain s k (start+378) t a := by
+      Link.AtPC text domain s k (start+409) t a := by
   have := active.stack.top
   have := active.stack.fits 2
   let t := counted rv w
-  let a := storeLE m 1 (base v+1568) (rv.byte (t 11))
+  let a := storeLE m 1 (base v+1560) (rv.byte (t 11))
   have same : EqualScratch v a m := fun i _ tmp _ => store_outside _ _ _ _ _ (by omega)
   have live : EqualActive domain v t pc a :=
     ((active.put 11 _ (by decide)).put 12 _ (by decide)).retain (.refl _) above same
@@ -100,10 +100,10 @@ theorem literalWidth (code : EqualRead (loadLinked text 0) start byte take sourc
     input.keep fun i scope => store_outside _ _ _ _ _ (by omega)
   obtain ⟨short, width⟩ := lengthBits n
   have branch : Link.AtPC text domain s (fuel+4)
-      (if n.toNat < 127 then start+378 else start+370) t a := by
+      (if n.toNat < 127 then start+409 else start+401) t a := by
     apply hit.then_segment leaf.toImage (by decide)
     rw [code.width, active.sp,
-      show rv.plus (base v) 1568 = base v+1568 from Nat.mod_eq_of_lt (by omega)]
+      show rv.plus (base v) 1560 = base v+1560 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.store rfl ?_
     rw [field, show counted rv w 12 = 2^64-1 from rfl]
     simp only [short]

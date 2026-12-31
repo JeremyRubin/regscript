@@ -1,5 +1,4 @@
 import WalkExecAllRelease
-import WalkExecAllHashBody
 import WalkExecAllPathBody
 import VerifierExecHashPathRead
 import VerifierExecHashPathNodeCode
@@ -10,6 +9,7 @@ import VerifierExecHashPathAddress
 import VerifierExecHashPathDigest
 import VerifierExecHashPathReturn
 import WalkExecAllChainBody
+import VerifierExecSegment
 import WalkExecAllSighashBody
 import VerifierExecSighashFlag
 import VerifierExecSighashCache
@@ -21,10 +21,6 @@ import VerifierExecHashRoundsFrame
 import VerifierExecHashRoundsCode
 import VerifierExecHashFrame
 import VerifierExecHashSelect
-import VerifierExecHashHeader
-import VerifierExecHashLength
-import VerifierExecHashFee
-import VerifierExecHashVectorCall
 import VerifierExecHashWrite
 import WalkExecAllServiceInitial
 import WalkExecAllCurve
@@ -41,6 +37,7 @@ import VerifierExecPolicySchnorrLengths
 import VerifierExecPolicySchnorrPrice
 import VerifierExecPolicySchnorrCall
 import VerifierExecPolicySchnorrReturn
+import VerifierExecPolicySchnorrClaim
 
 /-! Bind the operations that read the verifier table to the same release image,
   dispatch tables and writer as the ordinary proof. -/
@@ -62,7 +59,7 @@ theorem Setup.serviceSteps {act : Activation}
     (env : Setup domain v caller pc program workspace slots width initial work)
     (resident : width = 520)
     (curve : CurveEffects svc.domain effects) (signature : SchnorrEffects svc.schnorr effects)
-    (locks : TimelockEffects svc.context effects) (digest : HashEffects svc.context effects)
+    (locks : TimelockEffects svc.context effects)
     (chain : ChainEffects svc.context effects)
     (sighash : SighashEffects svc.context (act.origin dir) effects)
     (path : PathEffects svc.context effects) :
@@ -71,21 +68,17 @@ theorem Setup.serviceSteps {act : Activation}
   obtain ⟨base,step⟩ := env.handlers (act := act) (owner := owner) (dir := dir) (length := length)
     (lengths := lengths) (storage := storage) resident
   constructor
-  · intro installed k pos b args rest st s a z budget calls cursor w t r m family paid before initial ready
-    exact base.hash (start := 3474) hash_layout hash_select hash_header
-      ⟨segment_count, segment_layout, segment_charge, segment_select, segment_plural, segment_single⟩
-      hash_length hash_fee hash_vector_call hash_write step installed digest family paid before initial ready
   · intro installed
     exact base.path
       ⟨hash_layout, hash_path_start, hash_path_address, hash_path_digest, hash_path_loop,
-        hash_path_return, hash_vector_call, hash_write⟩ hash_select hash_path_read
+        hash_path_return, hash_write⟩ hash_select hash_path_read
       hash_path_node hash_path_fee step installed path
   · intro installed k pos b args rest st s a z budget calls cursor w t r m family paid before initial ready
-    exact base.chain (start := 3474) (helper := 6376)
-      ⟨hash_layout, hash_chain_dispatch, hash_chain_return, hash_vector_call, hash_write,
+    exact base.chain (start := 3638) (helper := 7066)
+      ⟨hash_layout, hash_chain_dispatch, hash_chain_return, hash_write,
         hash_rounds_layout, hash_rounds_code⟩ hash_select hash_chain_read
-      ⟨segment_count, segment_layout, segment_charge, segment_select, segment_plural, segment_single⟩
-      hash_chain_fee step installed chain family paid before initial ready
+      segment_code
+      hash_chain_fee step installed env.external chain family paid before initial ready
   · intro installed
     exact base.sighash sighash_flag_code sighash_cache_code digits_write_code step installed sighash
   · intro installed k pos b args rest family assigned framed st s a z budget calls cursor w paid
@@ -97,11 +90,10 @@ theorem Setup.serviceSteps {act : Activation}
     exact base.timelock policy_timelock_read policy_timelock_amount policy_timelock_check
       installed locks family assigned which
   intro installed k pos b l r msg rest family st s a z budget calls cursor w paid
-  have code : PolicyOp.Schnorr.Code Verifier.code 4778 5813 :=
-    ⟨policy_schnorr_lengths, policy_schnorr_price, policy_schnorr_call, policy_schnorr_return,
-      policy_unary_code⟩
-  exact base.schnorr verifier_replay.packed policy_schnorr_read code policy_put_bool
-    (step.value base.control base.ctrl.entry base.space base.arena) signature family paid
+  have code : PolicyOp.Schnorr.Code Verifier.code 5333 :=
+    ⟨policy_schnorr_lengths, policy_schnorr_price, policy_schnorr_call, policy_schnorr_return⟩
+  exact base.schnorr verifier_replay.packed policy_schnorr_read code policy_schnorr_claim
+    signature family paid
     (paid.before.services installed)
 
 end

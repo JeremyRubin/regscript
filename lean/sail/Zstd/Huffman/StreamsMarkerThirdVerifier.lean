@@ -1,4 +1,6 @@
-import VerifierFetch
+import RegScript.RV.Verifier.Indexed
+import ZstdPC
+import Verifier
 import Zstd.Huffman.StreamsMarkerCode
 
 namespace RegScript.RV64.SailProof
@@ -8,8 +10,8 @@ open Verifier ZstdOp.Block.Streams
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem zstd_streams_marker_third : MarkerCode code (6833+792) (6833+858) 5 6 5 6 7 := by
-  exact ⟨fun _ _ => rfl,fun _ _ => rfl,fun _ _ => rfl,fun _ _ => rfl,fun _ _ => rfl⟩
+theorem zstd_streams_marker_third : MarkerCode code (ZstdPC.block+792) (ZstdPC.block+858) 5 6 5 6 7 := by
+  constructor <;> intros <;> rw [Indexed.replay_eq] <;> rfl
 
 run_cmd auditExecution (allowPlatform := true)
 

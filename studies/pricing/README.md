@@ -1,12 +1,78 @@
 # Register Script work pricing
 
+## Bitcoin Core SHA-256
+
+Use `bench-core` for new SHA-256 pricing measurements. It links the
+[pinned Bitcoin Core sources](../../interpreter/vendor/bitcoin-core/README.md)
+into the C benchmark with a [C++20 adapter](../../interpreter/bench_core.cpp).
+The native curve backend still requires libcrypto and libsecp256k1.
+From the repository root, build both benchmarks in a fresh directory.
+
+```sh
+make -C interpreter BUILD=build/pricing CC=clang CXX=clang++ CFLAGS=-O3 bench-core bench
+b=interpreter/build/pricing/regscript_bench_core
+"$b" --sha256
+python3 -B studies/pricing/packed.py "$b" --traversal
+python3 -B studies/pricing/signed.py "$b"
+```
+
+Record the output of `--sha256` alongside timings. Bitcoin Core selects
+the implementation and runs its self-test before timing starts. The build
+enables runtime dispatch on ARM64 and x86-64. For the standard C++ path,
+use `CORE_SHA_ARCH=standard` with a separate `BUILD` directory. For cross
+builds, set `CORE_SHA_ARCH` to the compiler target architecture. Use
+`regscript_bench` in the same directory to repeat the OpenSSL measurements.
+
+The adapter follows the P2MR integration's `Digest` and `Chain` callbacks.
+It streams nonempty spans through `CSHA256`, then copies the prepared
+prefix for each chain round. The transaction harness and explicit curve
+code also use `CSHA256` for calls to `sha256_segments`. The OpenSSL build
+uses the portable C implementation for those calls.
+
+The signed replay checks balances, dispatches, hash calls and compression
+blocks against Python. It uses the repository's [one-input transaction
+host](../../web/wasm/one_input_host.h) and native signature adapters.
+Bitcoin Core's transaction caches, script engine and block validation
+are outside the measurement. The OpenSSL studies below retain their
+original build instructions.
+
+### Core timings on Apple M4
+
+At `a20a5440`, Apple Clang 16.0.0 with `-O3` selected
+`arm_shani(1way;2way)`. All [69 traversal programs](core-traversal.csv)
+and [56 signed spends](core-signed.csv) matched their expected balances.
+Both tables report five-sample medians. The traversal runner times
+eight warm verifications per sample. The signed runner measures the
+first verification separately and records its warm iteration count.
+
+A separate comparison shuffled backend order on the same inputs and
+calibrated each batch to roughly 2 ms. Each entry is the median of
+five warm samples in nanoseconds per operation. The first
+four rows divide verification time by 256 instructions. Each `CHAIN`
+or `PATH` entry covers the entire instruction including its inner loop.
+The final two rows time one complete signed verification.
+
+| Workload | Core, accelerated | OpenSSL build | Core, standard C++ |
+| --- | ---: | ---: | ---: |
+| HASH, one byte | 51 | 54 | 179 |
+| HASH, 64 one-byte segments | 414 | 727 | 658 |
+| CHAIN, eight one-byte prefix segments, 255 rounds | 10,594 | 9,609 | 42,238 |
+| PATH, 127 parents, 16-byte nodes | 9,688 | 9,344 | 41,555 |
+| FIPS 205 | 118,353 | 117,214 | 449,500 |
+| WOTS-08 | 78,480 | 82,385 | 312,571 |
+
+The accelerated Core build saved time on fragmented HASH inputs.
+On this machine the two accelerated builds were within 1% on FIPS
+205. The signed harness also changes the transaction hash provider
+between builds. These measurements do not bound other CPUs or hosts.
+
 ## Current packed leaf
 
 The [work schedule](../../register-script.md#work-accounting) charges
-a program against the transaction reservation. The following studies
-measure the default native build on Apple M4. Each uses complete
-verifications, including setup. An individual row reports the time
-per charged tick for that workload.
+each input against its own allowance. Excess declared compute adds to
+effective weight. The following studies measure the default native
+build on Apple M4. Each uses complete verifications, including setup.
+An individual row reports the time per charged tick for that workload.
 
 | Workloads | Coverage |
 | ---: | --- |
@@ -24,6 +90,19 @@ programs in the [size study](../program-sizes.csv).
 The results characterize this implementation and machine. They do
 not establish portable upper bounds.
 
+The [portable C study](policy-loops.md) measures full truth scans,
+early exits and unequal byte strings in 39 programs. Dispatch now
+covers NOT, VERIFY, BOOLAND, BOOLOR, XOR, AND, OR, INVERT and BYTEREV.
+The recorded comparisons use the prices at the time of measurement.
+Run `packed.py --policy` with a rebuilt verifier for current receipts.
+
+## Transaction reads, bank operations and SHA-256
+
+The [native study](extensions.md) measures individual dispatches
+of TRIM, TXGET, LOADPATH, PATH TAPBRANCH, JOIN and SHA256STREAM. It
+compares raw and framed vectors, portable C and Bitcoin Core SHA-256,
+and fixed and varying transaction indices.
+
 ## Historical flat-leaf measurements
 
 The earlier flat-leaf price allowed a block’s worth of explicit
@@ -31,7 +110,7 @@ The earlier flat-leaf price allowed a block’s worth of explicit
 The revised price accounts for operand width, and the explicit backend
 uses fixed-capacity arithmetic. The historical study uses the old per-input
 budget of 656 units plus four per serialized witness byte. The current
-draft reserves work across the transaction.
+draft lets each input declare an absolute allowance.
 [Current work accounting](../../register-script.md#work-accounting) ·
 [Legacy hash extension](../../register-script-legacy-hashes.md) ·
 [Replay](replay.py)
@@ -127,11 +206,15 @@ weight bound, that change would raise the aggregate ceiling to about
 48.73 million units. The adopted schedule keeps the 656-unit credit and has the
 P-521 spender fund the extra work. [Draft signed receipts](../custom-curve/README.md#signed-spends)
 
-From the repository root, replay the six signed transactions and check
-the hash charges at padding boundaries. With `--bench`, also run the
-native block-scale workloads above.
+The flat-leaf receipts require the interpreter from the original study.
+From the repository root, export that revision to replay the six signed
+transactions and check the hash charges at padding boundaries. Include
+`--bench` for the native block-scale workloads above.
 
 ```sh
+mkdir -p build/pricing-92a27c25
+git archive 92a27c25 | tar -x -C build/pricing-92a27c25
+cd build/pricing-92a27c25
 python3 -B studies/pricing/replay.py --bench
 ```
 
@@ -160,7 +243,7 @@ python3 -B studies/pricing/packed.py interpreter/build/regscript_bench
 
 ### AArch64 vectorized reductions
 
-The [NEON replay](packed-neon.csv) uses the same 459 programs and
+The historical [NEON replay](packed-neon.csv) uses the same 459 programs and
 default compiler flags. Every raw size, compact size, dispatch count
 and tick count matched the baseline. Register HAMMING at 520 bytes
 fell from 434.8 to 34.4 ns/tick. Across both source types, literal
@@ -168,6 +251,8 @@ and paired operands and all modes, the largest medians were 36.9
 ns/tick at 35 bytes and 52.0 ns/tick at 520 bytes. The vector path
 reads full 16-byte groups, then uses the scalar loop for the tail.
 These figures do not bound portable builds or cold memory traffic.
+The [current release](../arithmetic/reduce.md#release-verifier) uses
+the same generated C on all targets and relies on compiler vectorization.
 
 ### Packed replay and additional operations
 
@@ -297,6 +382,56 @@ so entry work includes every literal. These are whole-program rates.
 ```sh
 python3 -B studies/pricing/packed.py interpreter/build/regscript_bench --traversal
 ```
+
+### Memory per active verifier
+
+The arena limits slot storage independently of the 520-byte value
+limit. A 520,000-byte arena can hold 520,000 fixed one-byte entries,
+1,000 fixed 520-byte entries, or 996 explicit variable entries of up
+to 520 bytes with two-byte lengths. A long witness consumed once in
+order does not need an equally large arena. Increasing the arena would
+benefit programs that need random access to more live data.
+[Value width and integer width](../arithmetic/README.md#which-limits-would-wider-values-change)
+
+The following sizes use Apple Clang 16 on arm64. They count storage
+requests and selected C object sizes before allocator overhead.
+
+| In-memory verifier component | Bytes |
+| --- | ---: |
+| Workspace header including lengths and cursor ages | 3,080 |
+| Fifteen registers | 7,800 |
+| Full preallocated reserve | 520,000 |
+| Additional fresh arena for a full `FILL` declaration | 520,000 |
+| `Machine` and `Deques` | 352 + 1,880 |
+| 255 routine descriptors and 255 return frames | 8,160 + 4,080 |
+| Saved registers for `RESTORE` | 7,830 |
+| Page-read schedule | 3,910 |
+
+The first three rows total 530,880 bytes. A full `FILL` arena can
+bring the live allocation requests to 1,050,880 bytes even before
+control state. With no bank preallocation the corresponding total
+is 530,880 bytes. The final four rows add 26,212 bytes in named
+objects. The actual stack also depends on compiler layout and nested
+calls. The host supplies program storage separately. A flat decoded
+program can require up to 4,000,000 bytes even when its execution
+respects the page schedule.
+[Workspace layout](../../interpreter/internal.h) ·
+[Allocation policy](../../interpreter/README.md#memory-bound)
+
+For comparison, 1,000 Tapscript items of 520 bytes hold 520,000
+bytes of payload. In an illustrative C++ representation, each
+`std::vector<unsigned char>` occupied 24 bytes with libc++ on the
+same target. Exactly 1,000 such descriptors and two vector headers
+add 24,048 bytes before spare capacity and per-item allocator overhead.
+Neither calculation gives peak node RSS. A useful comparison would
+include witness parsing, program buffers, allocator peaks and backend
+scratch at the same worker count for both implementations.
+
+`FILL` costs one tick per descriptor with no per-slot charge. The
+implementation can acquire fresh zero-backed pages without visiting
+every slot. The OS may defer work until first touch. Calibration
+should time initialization alone and initialization followed by a
+read or write on every page, including concurrent workers.
 
 ### Indexed reads across the arena
 

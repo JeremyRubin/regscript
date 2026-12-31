@@ -35,12 +35,17 @@
         <article id="register-script">
           <h3><a href="text/register-script.html">P2MR Register Script</a></h3>
           <small>Consensus (soft fork)</small>
-          <p>Defines a leaf version that lets wallets put hash-based signature verifiers in spending programs and gives nodes a shared transaction work budget.</p>
+          <p>Run hash-based signature verifiers in spending programs. Each input has its own work allowance. Reserving extra work increases the transaction’s effective weight.</p>
         </article>
         <article id="p2mr-program-compression">
           <h3><a href="text/p2mr-program-compression.html">Compact Zstd for P2MR programs</a></h3>
           <small>Consensus (soft fork)</small>
-          <p>Send the same committed program raw or compressed. Above 128 KiB, the witness specifies which 2 KiB pages to keep available.</p>
+          <p>Tapscript stays raw. Other leaf versions can carry the same committed program raw or compressed. Above 128 KiB, compressed items specify which 2 KiB pages to retain.</p>
+        </article>
+        <article id="register-script-introspection">
+          <h3><a href="text/register-script-introspection.html">Transaction fields and streaming SHA-256</a></h3>
+          <small>Part of P2MR Register Script</small>
+          <p>Inspect selected inputs and outputs, fold authenticated paths or hash an ancestor transaction in pieces.</p>
         </article>
         <article id="register-script-widerepeat">
           <h3><a href="text/register-script-widerepeat.html">Wide REPEAT</a></h3>
@@ -50,7 +55,7 @@
       </section>
       <section id="signatures" aria-labelledby="signatures-title">
         <h2 id="signatures-title">Hashes and signature verification</h2>
-        <p>For node validation, see the base leaf’s curve instructions and the separate legacy hash proposal. For wallet signing schemes, start with <a href="#standard-slh">standard SLH-DSA</a>.</p>
+        <p>For node validation, see the base leaf’s curve instructions and the proposed legacy hash upgrade to the same leaf. For wallet signing schemes, start with <a href="#standard-slh">standard SLH-DSA</a>.</p>
         <article id="register-curves">
           <h3><a href="text/register-curves.html">Curve selection and Schnorr verification</a></h3>
           <small>Consensus (soft fork)</small>
@@ -64,7 +69,7 @@
         <article id="standard-slh">
           <h3><a href="text/slh-dsa-sha2-128s-script.html">Standard SLH-DSA-SHA2-128s</a></h3>
           <small>Applications</small>
-          <p>Verify a standard 7,856-byte post-quantum signature on the transaction digest with a 182-byte program.</p>
+          <p>Verify a standard 7,856-byte post-quantum signature on the transaction digest with a 167-byte program.</p>
         </article>
         <article id="certified-directory">
           <h3><a href="text/compact-slh-signatures.html">Certified subtree directory</a></h3>
@@ -98,12 +103,12 @@
         <article id="two-branch">
           <h3><a href="text/p2mr-hybrid-signatures.html">One-time spend with SLH-DSA recovery</a></h3>
           <small>Applications</small>
-          <p>Use a 577-byte witness for the first spend. Keep an 8,205-byte standard SLH-DSA path for replacements or backup recovery.</p>
+          <p>Use a 577-byte witness for the first spend. Keep an 8,062-byte standard SLH-DSA path for replacements or backup recovery.</p>
         </article>
         <article id="shrincs">
           <h3><a href="text/shrincs-signatures.html">Two-path SHRINCS</a></h3>
           <small>Applications</small>
-          <p>Use one of 256 stateful signing positions for an 891-byte witness. The 6,012-byte fallback still works if those positions run out or the wallet loses its records.</p>
+          <p>Use one of 256 stateful signing positions for an 884-byte witness. The 6,007-byte fallback still works if those positions run out or the wallet loses its records.</p>
         </article>
       </section>
       <section id="delegation" aria-labelledby="delegation-title">

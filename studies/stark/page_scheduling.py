@@ -32,7 +32,7 @@ def measure(upstream, program, parser):
     inner = b"\x04" + stream
     item = b"\x05" + len(program).to_bytes(3, "little") + choices + inner
     size = witness_size([proof, item, tx.control_block])
-    _, ticks = vm.reserve_transaction([(size, program)], vm.BLOCK_COMPUTE_LIMIT)
+    ticks = vm.TICKS_PER_CU * vm.input_allowance(size, program)
     receipt = vm.execute_register(program, [proof], tx.control_block, sighash_context=tx.context,
                                   compute_ticks=ticks, physical_program_bytes=len(item),
                                   schedule=schedule)

@@ -1,3 +1,4 @@
+import ZstdPC
 import Zstd.Sequence.CopyMatchCode
 import Zstd.Sequence.CopyMatchRAM
 import VerifierFetch
@@ -41,7 +42,7 @@ def spilled (m : RAM) (stack p d : Nat) := storeLE m 8 (stack+32) (p-d)
 
 def Done (domain : Nat → Prop) (w : Registers) (m : RAM) (s : Cpu) : Prop :=
   ∃ k t, Held w t ∧ t 10 = w 8 ∧ t 11 = w 22+w 21 ∧
-    Link.AtPC text domain s k (6833+952) t m
+    Link.AtPC text domain s k (ZstdPC.block+952) t m
 
 variable {domain : Nat → Prop} {s : Cpu} {w v r t : Registers} {m : RAM}
   {fuel pc p d n k src dst dest : Nat} {post : Cpu → Prop}

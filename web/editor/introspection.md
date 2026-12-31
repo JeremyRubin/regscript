@@ -2,11 +2,11 @@
 
 A vault commits to a payout and gives its recovery key six blocks to
 intervene before the withdrawal. In the RegScript example, the trigger
-and withdrawal witnesses take **803 bytes** together in raw form. The proposed
+and withdrawal witnesses take **789 bytes** together in raw form. The proposed
 Tapscript vault takes **316 bytes** for those two inputs because its
 opcodes handle the tree update and payout template directly.
 
-## What RegScript can do today
+## Checking a vault by reconstructing the digest
 
 The program builds the outputs the vault allows. It combines their hash
 with the transaction fields and field hashes supplied in the witness. `SIGHASH DEFAULT`
@@ -30,9 +30,9 @@ trigger also executes. `DEADCODE!` holds the delay and payout instructions
 needed only by the withdrawal. `SLICE ... PROGRAM` reads those four parts;
 `JOIN` inserts the chosen payout key, and `SPECSTR TapLeaf` supplies the
 hash tag. Step past `JOIN` in the debugger to inspect the leaf preimage.
-This version uses 281 raw program bytes, compared with 309 for the
+This version uses 279 raw program bytes, compared with 301 for the
 literal trigger. The literal trigger still has the smaller compressed
-program item, 259 bytes versus 281 raw bytes for the new variant.
+program item, 255 bytes versus 279 raw bytes for the new variant.
 The published withdrawal fixture spends the literal trigger's output;
 the new trigger signs a separate transaction with the same pending script.
 
@@ -45,10 +45,10 @@ smaller in this comparison. [BIP 345](https://bitcoin.org/bip/345/)
 
 GSR's `OP_TX` reads the spent amount, outputs, and other transaction fields
 directly. The RegScript trigger still needs 104 bytes of input data in its
-witness. With compact Zstd, the trigger program takes **259 bytes** in
-RegScript and **349 bytes** in GSR. The full P2MR witnesses take **498**
-and **485 bytes**, respectively. The RegScript withdrawal stays at 255
-bytes, bringing the pair to **753 bytes**.
+witness. With compact Zstd, the trigger program takes **255 bytes** in
+RegScript and **341 bytes** in GSR. The full P2MR witnesses take **494**
+and **477 bytes**, respectively. The RegScript withdrawal stays at 249
+bytes, bringing the pair to **743 bytes**.
 [Witness breakdown](../size-comparison.html) ·
 [GSR transaction introspection draft](https://github.com/bitcoin/bips/pull/2360)
 
@@ -62,7 +62,7 @@ outside this comparison.
 
 | Vault design | Trigger | Delayed withdrawal | Recovery | Trigger + withdrawal total |
 | --- | ---: | ---: | ---: | ---: |
-| RegScript today (`SIGHASH DEFAULT`) | 309 + 239 = 548 | 114 + 141 = 255 | 117 + 141 = 258 | 423 + 380 = **803** |
+| RegScript today (`SIGHASH DEFAULT`) | 301 + 239 = 540 | 108 + 141 = 249 | 111 + 141 = 252 | 409 + 380 = **789** |
 | Tapscript with proposed `OP_VAULT` and CTV | 41 + 170 = 211 | 37 + 68 = 105 | 34 + 69 = 103 | 78 + 238 = **316** |
 | RegScript with `SIGHASH CTV` withdrawal | 451 + 246 = 697 | 40 + 37 = **77** | 181 + 148 = 329, same leaf | 491 + 283 = **774** |
 | RegScript with `ANYPREVOUTANYSCRIPT` withdrawal | 479 + 246 = 725 | 40 + 37 = 77 before the input-count check | 181 + 148 = 329, same leaf | 519 + 283 = 802 before the input-count check |
@@ -108,9 +108,16 @@ example have different balances.
 
 ## Reusing the authenticated P2MR path
 
+Use [`LOADPATH`](../../register-script-introspection.md#authenticated-script-paths) to replace the contents of a `u256` bank of at least
+128 slots with the selected siblings. `COUNT` then gives the depth.
+`PATH TAPBRANCH` consumes siblings from the front. A partial fold
+leaves the suffix available for a replacement subtree until the next
+load. The estimates below describe an earlier design with individual
+sibling reads.
+
 The depth-one trigger can read its recovery sibling from the control
 block with a hypothetical `GETP2MRPATH`. It then hashes the replacement
-leaf with that sibling using P2MR's sorted `TapBranch` rule. Today's
+leaf with that sibling using P2MR's sorted `TapBranch` rule. Addressed
 `PATH` reads siblings from the witness stream and uses an indexed hash
 format for a different kind of Merkle tree.
 [BIP 360](https://bitcoin.org/bip/360/#script-validation) ·
@@ -132,23 +139,28 @@ deeper trees by folding the remaining path in the validator.
 
 ## Reading transaction fields by index
 
-A `TXGET dst field [index]` family could expose the transaction's version,
-locktime and counts, plus individual input and output fields. The vault
-could read the spent amount, subtract its fee, and compare the result
+Use [`TXGET`](reference.md#transaction-fields-and-hashing) for version,
+locktime, counts and individual input and output fields. The vault
+can read the spent amount, subtract its fee, and compare the result
 and the new P2MR script with output zero.
+[Field semantics and prices](../../register-script-introspection.md#indexed-transaction-fields)
 
 ```text
 TXGET r1 INPUT_AMOUNT b0;
-# Compute the expected amount in r6 and the expected scriptPubKey in r7.
+CONST r2 0xe803;
+UNPACK r2 r2 ule;
+LT r3 r2 r1;
+VERIFY r3;
+SUB r6 r1 r2;
+# Build the expected scriptPubKey in r7.
 TXGET r8 OUTPUT_SCRIPT b0;
 VERIFY_EQUAL r8 r7;
 TXGET r8 OUTPUT_AMOUNT b0;
 VERIFY_EQUAL r8 r6;
 ```
 
-With the current encoding and these proposed reads, the trigger would
-take an estimated **469 raw witness bytes**, the withdrawal **161** and
-recovery **159**. The trigger would still build the withdrawal leaf and
+With these indexed reads, the trigger would take an estimated **461 raw witness bytes**, the withdrawal **155** and
+recovery **153**. The trigger would still build the withdrawal leaf and
 hash the branch in script. The earlier flat CTV sketch below also assumes
 native path operations and a different withdrawal digest.
 
@@ -170,7 +182,7 @@ scriptPubKey. [Selectors, checks and sizing assumptions](introspection-notes.md#
 - **State in a separate output.** An extra output, called a *caboose*, holds
   the counter in an `OP_RETURN` script. RegScript checks the parent
   transaction ID to verify the old value, then puts the incremented value
-  in the new output. The example is 180 vB. The published 309 vB `OP_CAT`
+  in the new output. The example is 179 vB. The published 309 vB `OP_CAT`
   example uses a P2WSH state output and a Schnorr check to bind the
   transaction. [Run the caboose](../playground.html?example=introspection-caboose-counter) · [Signet comparison](introspection-notes.md#published-op_cat-caboose)
 

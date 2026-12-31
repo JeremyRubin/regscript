@@ -14,12 +14,16 @@ theorem hashN_eq (sha : ctx.sha256 = Hash.sha256) (width : Nat) (v : Value) :
     hashN, readValue, List.map_take, digestExpr_eq]
   rfl
 
+def counted (calls blocks : Nat) (k : Handler) : Handler := fun args s =>
+  k args {s with hashCalls := bump s.hashCalls calls, hashBlocks := bump s.hashBlocks blocks}
+
 theorem counted_eq (calls blocks : Nat) {k : Handler} {g : ReleaseMachine.Op Unit}
     (step : Correct env ctx k g) :
-    Correct env ctx k (ReleaseMachine.hashCount calls blocks >>= fun _ => g) := by
+    Correct env ctx (counted calls blocks k) (ReleaseMachine.hashCount calls blocks >>= fun _ => g) := by
   intro args s t h
-  exact step args s {t with hashCalls := t.hashCalls + calls, hashBlocks := t.hashBlocks + blocks}
-    {h with}
+  exact step args {s with hashCalls := bump s.hashCalls calls, hashBlocks := bump s.hashBlocks blocks}
+    {t with hashCalls := t.hashCalls + calls, hashBlocks := t.hashBlocks + blocks}
+    {h with hashCalls := bump_eq calls h.hashCalls, hashBlocks := bump_eq blocks h.hashBlocks}
 
 def hashFields (k : Nat × Nat → Handler) : Handler :=
   nextByte fun field =>
@@ -44,7 +48,7 @@ def hashVector (os : List Nat) (dst : Nat) : Handler :=
     let v := parts.flatten
     ensure (v.length ≤ 1024) <|
       charge (VM.blocks v.length + VM.units parts.length)
-        (lastStep (write dst (hashN width v)))
+        (counted 1 (VM.blocks v.length) (lastStep (write dst (hashN width v))))
 
 theorem hashVector_eq (host : ReleaseMachine.Host) (os : List Nat) (dst : Nat)
     (sha : host.context.sha256 = Hash.sha256) :

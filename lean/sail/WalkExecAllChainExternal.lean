@@ -23,8 +23,8 @@ variable {svc : Link.Services} {prior : State} {seed : Bytes}
   {p idx stop width size total helper target : Nat} {effects : ReleaseControl.Effects State}
   {defs : List Routine}
 
-theorem HashSpan.chainCall
-    (span : HashSpan e lengths storage prior v m 48 p seed)
+theorem ChainSeed.chainCall
+    (span : ChainSeed e v m p seed)
     (abi : BaseArgs e.v v e.start b)
     (descriptors : SegmentOp.Descriptors e.domain m (HashOp.base v+184) parts (SegmentValid e))
     (slot : svc.chainPC = some target)
@@ -32,13 +32,13 @@ theorem HashSpan.chainCall
     (len : seed.length = size) (minSize : 1 ≤ size) (maxSize : size ≤ 32)
     (low : 1 ≤ width) (high : width ≤ 8) (endBound : stop ≤ 255) (order : idx < stop)
     (req : ChainRequest e.domain v w pc (storeLE m 8 (HashOp.base v) (HashOp.base v+152))
-      (start+314) p parts.length idx stop width size total)
+      (start+452) p parts.length idx stop width size total)
     (user : w 10 = svc.user)
     (out : readLE (storeLE m 8 (HashOp.base v) (HashOp.base v+152)) 8 (w 2) =
       HashOp.base v+152) :
     let result := VM.chainRounds svc.context parts.flatten width size idx (stop - idx) seed
     Link.ServiceCall svc e.domain w (storeLE m 8 (HashOp.base v) (HashOp.base v+152))
-      (start+314) target result.isSome
+      (start+452) target result.isSome
       (Link.outputRAM (storeLE m 8 (HashOp.base v) (HashOp.base v+152))
         (HashOp.base v+152) size (result.getD [])) := by
   have := req.stack.top

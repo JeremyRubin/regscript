@@ -18,19 +18,19 @@ function define(family, number, name, destination, fields) {
 }
 
 for (const [number, name, fields] of [
-    [0, "READ", "readLength"], [1, "HASH", "digestWidth vector"],
+    [0, "READ", "readLength"], [1, "SHA256STREAM", "streamMode streamState vector"],
     [3, "SLICE", "slice immediate immediate immediate"], [4, "JOIN_BITS", "src src immediate immediate"],
     [6, "JOIN", "vector"], [7, "PATH", "src src pathMode widths node"],
     [9, "DIGITS", "src immediate immediate immediate"],
     [12, "VERIFY_EQUAL", "rhs"], [13, "SIGHASH", "hashType"],
-    [14, "CHAIN", "src src immediate widths vector"]
+    [14, "CHAIN", "node chainStart immediate widths vector"]
 ]) define(number, number, name, name === "VERIFY_EQUAL" ? "register" : "destination", fields);
 
 for (const [number, name, fields] of [
     [0, "CONST", "literal"], [1, "ARG", ""], [2, "EQUAL", "src src"],
     [4, "ADD", "src src"], [5, "SUB", "src src"], [6, "NUMEQUAL", "src src"], [7, "LT", "src src"],
     [8, "BOOLAND", "src src"], [9, "BOOLOR", "src src"], [10, "NOT", "src"], [11, "SIZE", "src"],
-    [21, "MOVE", "src"], [32, "MUL", "dest src src"], [36, "BIP340SCHNORR", "src src src"],
+    [21, "MOVE", "src"], [32, "MUL", "dest src src"],
     [37, "XOR", "src src"], [38, "AND", "src src"], [39, "OR", "src src"],
     [40, "INVERT", "src"], [41, "BYTEREV", "src"], [42, "LOAD32", ""],
     [43, "LOADCOMPACT", ""], [44, "PACKCOMPACT", "src"],
@@ -43,17 +43,29 @@ for (const [number, name, fields] of [
     [29, "TIMELOCK REL_TIME512", "src"], [35, "LOADCURVE", "curve"]
 ]) define(11, number, name, null, fields);
 
+define(11, 36, "BIP340SCHNORRVERIFY", "expectation", "src src src");
+define(11, 0x30, "TXGET", "destination", "txField");
+define(11, 0x32, "PATH TAPBRANCH", "register", "src bank src");
+
 const controls = new Map([
     ["VERIFY", 0x52], ["LOADCURVE", 0x55], ["TIMELOCK ABS_HEIGHT", 0x56],
     ["TIMELOCK REL_BLOCKS", 0x57], ["TIMELOCK ABS_TIME", 0x58], ["TIMELOCK REL_TIME512", 0x59]
 ]);
 const packedControls = new Map([...controls].map(([name, header]) => [header, NAMES.get(name)]));
 
-export const stringNames = ["TapLeaf", "TapBranch", "TapSighash", "TapTweak", "BIP0340/challenge",
+const stringIds = ["TapLeaf", "TapBranch", "TapSighash", "TapTweak", "BIP0340/challenge",
     "RegisterScript/BIP340SCHNORR/expand", "SLH128sPurePrefix"];
+// IDs 7–15 remain unassigned SUCCESS markers.
+stringIds[16] = "SHA256IV";
+stringIds.push(...stringIds.slice(0, 6).map(name => name + "Midstate"));
+export const stringNames = stringIds.filter(Boolean);
+export const txFields = ["VERSION", "LOCKTIME", "INPUT_COUNT", "OUTPUT_COUNT", "INPUT_INDEX", "HAS_ANNEX",
+    "INPUT_LEAFHASH", "INPUT_PREVOUT", "INPUT_SEQUENCE", "INPUT_AMOUNT", "INPUT_SCRIPT", "OUTPUT_AMOUNT", "OUTPUT_SCRIPT"];
+export const indexedField = id => id >= 6 && id < txFields.length;
 export const reductionModes = ["L1", "L0", "L2SQ", "LINF", "DOT", "HAMMING"];
-export const dequeInstructions = ["REDUCE", "MULADD", "ACC", "SPECSTR", ...BANK_OPS, ...memoryDeclarations, "BUDGET", "ROUTINE", "MAIN", "CALL", "BATCH"];
-export const instructionNames = [...NAMES.keys(), ...dequeInstructions, "REPEAT", "IF", "ELSE"];
+export const dequeInstructions = ["REDUCE", "MULADD", "ACC", "SPECSTR", "TRIM", "LOADPATH", ...BANK_OPS,
+    ...memoryDeclarations, "BUDGET", "ROUTINE", "MAIN", "CALL", "BATCH"];
+export const instructionNames = [...NAMES.keys(), "HASH", ...dequeInstructions, "REPEAT", "IF", "ELSE"];
 const SIGHASH = new Map([[0, "DEFAULT"], [1, "ALL"], [2, "NONE"], [3, "SINGLE"],
     [129, "ALL|ANYONECANPAY"], [130, "NONE|ANYONECANPAY"], [131, "SINGLE|ANYONECANPAY"]]);
 export const zeroSources = ['z""', "z256", "z2", "z3", "z4", "z5", "z6", "z7",
@@ -66,6 +78,10 @@ export function operandGrammar(name) {
     if (name === "MULADD") return ["destination", "dest", "src", "src", "src", "src"];
     if (name === "ACC") return ["register", "register", "src", "src"];
     if (name === "SPECSTR") return ["destination", "stringId"];
+    if (name === "TRIM") return ["bank", "trimFront", "src"];
+    if (name === "LOADPATH") return ["bank", "src"];
+    if (name === "SHA256STREAM") return ["streamMode", "destination", "streamState", "vector"];
+    if (name === "HASH") return ["destination", "digestWidth", "vector"];
     if (name === "BWRITE") return ["bank", "age", "register"];
     if (name === "BREAD") return ["register", "bank", "age"];
     if (name === "PUSH" || name === "PUSHFRONT" || name === "WRITE") return ["bank", "register"];
@@ -115,6 +131,13 @@ function register(token, allowPush) {
     return integer(match[1], 0, 14);
 }
 
+function expectation(token) {
+    if (token === "0" || token === "1") return 14 + Number(token);
+    const id = register(token, false);
+    if (id >= 14) invalid("Schnorr checks expect 0, 1 or a register r0 through r13.");
+    return id;
+}
+
 function requireRegion(context, id) {
     if (id >= context.bankCount) invalid(`Undeclared memory region m${id}.`);
 }
@@ -160,28 +183,81 @@ class Tokens {
         if (this.pos === this.words.length) invalid(`Missing ${label}.`);
         return this.words[this.pos++];
     }
+    get next() { return this.words[this.pos]; }
     get more() { return this.pos < this.words.length; }
     end() { if (this.more) invalid(`Unexpected operand "${this.words[this.pos]}".`); }
 }
 
+function vectorSelectors(tokens, looping, deque) {
+    const segments = [];
+    let expanded = 0;
+    while (tokens.more) {
+        const token = tokens.take("segment");
+        const pop = /^pop\(m0\):(\d+)$/i.exec(token);
+        const count = pop ? integer(pop[1], 1, 64) : 1;
+        expanded += count;
+        if (expanded > 64) invalid("A vector expands to at most 64 segments.");
+        segments.push(pop ? 127 + count : source(token, looping, deque));
+    }
+    return segments;
+}
+
+function encodeStream(name, tokens, looping, out, deque) {
+    const shorthand = name === "HASH";
+    const mode = shorthand ? "FINALIZE" : tokens.take("mode").toUpperCase();
+    if (mode !== "UPDATE" && mode !== "FINALIZE") invalid("Use SHA256STREAM UPDATE or FINALIZE.");
+    const dst = register(tokens.take("destination"), true);
+    const finish = mode === "FINALIZE";
+    const width = finish ? integer(tokens.take("digestWidth"), 1, 32) - 1 : 0;
+    const input = shorthand ? "IV" : tokens.take("state");
+    const state = input.toUpperCase() === "IV" ? 0x20 : source(input, looping, deque);
+    const framed = !shorthand && tokens.next?.toUpperCase() === "FRAMED";
+    if (framed) tokens.take("FRAMED");
+    const segments = vectorSelectors(tokens, looping, deque);
+    const q = segments.length;
+    out.push(0x10 + dst);
+    if (finish && state === 0x20) {
+        if (!framed && q && q < 8) out.push(q * 32 + width);
+        else out.push(width, (framed ? 0x80 : 0) + q);
+    } else {
+        // Counts 1–7 in the second byte select an explicit state.
+        out.push(width, (framed ? 0xc0 : 0) + Math.min(7, q + 1), state | (finish ? 128 : 0));
+        if (q >= 6) out.push(q);
+    }
+    out.push(...segments);
+}
+
 function encodeField(type, tokens, looping, out, deque) {
     if (type === "vector") {
-        const segments = [];
-        let expanded = 0;
-        while (tokens.more) {
-            const token = tokens.take("segment");
-            const pop = /^pop\(m0\):(\d+)$/i.exec(token);
-            const count = pop ? integer(pop[1], 1, 64) : 1;
-            expanded += count;
-            if (expanded > 64) invalid("A vector expands to at most 64 segments.");
-            segments.push(pop ? 127 + count : source(token, looping, deque));
-        }
+        const segments = vectorSelectors(tokens, looping, deque);
         out.push(segments.length, ...segments);
         return;
     }
     const token = tokens.take(type);
     switch (type) {
     case "dest": out.push(register(token, true)); break;
+    case "bank": {
+        const id = directoryId(token, "m", 63);
+        requireRegion(deque, id);
+        out.push(id);
+        break;
+    }
+    case "txField": {
+        const id = txFields.indexOf(token.toUpperCase());
+        if (id < 0) invalid("Unknown TXGET field.");
+        out.push(id);
+        if (indexedField(id)) out.push(source(tokens.take("index"), looping, deque));
+        break;
+    }
+    case "chainStart": {
+        const indexed = /^(r\d+)\[i\]$/i.exec(token);
+        if (!indexed) out.push(source(token, looping, deque));
+        else {
+            if (!looping) invalid("An indexed chain start requires an enclosing REPEAT.");
+            out.push(0x31 + register(indexed[1], false));
+        }
+        break;
+    }
     case "src": out.push(source(token, looping, deque)); break;
     case "immediate": out.push(integer(token)); break;
     case "wordFormat": {
@@ -322,7 +398,7 @@ function encodeInstruction(name, tokens, looping, out, deque) {
     if (name === "SPECSTR") {
         const dst = register(tokens.take("destination"), true);
         const token = tokens.take("string ID");
-        const named = stringNames.indexOf(token);
+        const named = stringIds.indexOf(token);
         if (named < 0 && !/^(?:\d+|0x[\da-f]+)$/i.test(token)) invalid("Unknown SPECSTR name.");
         const id = BigInt(named < 0 ? token : named);
         if (id >= 1n << 64n) invalid("SPECSTR ID exceeds uint64.");
@@ -338,11 +414,29 @@ function encodeInstruction(name, tokens, looping, out, deque) {
         return encodeDequeInstruction(name, tokens, looping, out, deque);
     }
 
+    if (name === "TRIM" || name === "LOADPATH") {
+        const id = directoryId(tokens.take("memory region"), "m", 63);
+        requireRegion(deque, id);
+        if (name === "LOADPATH") out.push(0xcf, id, source(tokens.take("input index"), looping, deque));
+        else if (tokens.next?.toUpperCase() === "ALL") {
+            tokens.take("ALL");
+            out.push(0x5f, id | 0x80);
+        } else {
+            const front = source(tokens.take("front"), looping, deque);
+            const back = source(tokens.take("back"), looping, deque);
+            out.push(0x5f, id, front, back);
+        }
+        return;
+    }
+
     if (name === "RAW!") { append(out, literal(tokens.take("hex bytes"), MAX_PROGRAM)); return; }
-    if (name === "TIMELOCK") name += " " + tokens.take("mode").toUpperCase();
+    if (name === "TIMELOCK" || (name === "PATH" && tokens.next?.toUpperCase() === "TAPBRANCH"))
+        name += " " + tokens.take("mode").toUpperCase();
+    if (name === "SHA256STREAM" || name === "HASH") return encodeStream(name, tokens, looping, out, deque);
     const spec = NAMES.get(name);
     if (!spec) invalid(`Unknown instruction "${name}".`);
-    const dst = spec.destination ? register(tokens.take(spec.destination), spec.destination === "destination") : 0;
+    const dst = spec.destination === "expectation" ? expectation(tokens.take("expectation")) :
+        spec.destination ? register(tokens.take(spec.destination), spec.destination === "destination") : 0;
     if (name === "DIGITS") {
         const src = source(tokens.take("source"), looping, deque);
         const offset = integer(tokens.take("offset"));
@@ -369,13 +463,10 @@ function encodeInstruction(name, tokens, looping, out, deque) {
             integer(tokens.take("shift"), 0, 64), integer(tokens.take("output width"), 1, 8));
         return;
     }
-    if (name === "HASH") {
-        const width = integer(tokens.take("digestWidth"), 1, 32);
-        const vector = [];
-        encodeField("vector", tokens, looping, vector, deque);
-        const count = vector[0];
-        if (count && count < 8) out.push(count * 32 + width - 1, ...vector.slice(1));
-        else out.push(width - 1, ...vector);
+    if (name === "JOIN" && tokens.next?.toUpperCase() === "FRAMED") {
+        tokens.take("FRAMED");
+        const segments = vectorSelectors(tokens, looping, deque);
+        out.push(0x80 + segments.length, ...segments);
         return;
     }
     for (const field of spec.fields) encodeField(field, tokens, looping, out, deque);
@@ -433,7 +524,7 @@ function assembleBody(records, bodySizes, start = 0, end = records.length, deque
                     for (let copy = 0; copy < count; copy++) {
                         if (load) {
                             parent.push(0x20 + dst, 8);
-                            for (let shift = 56n; shift >= 0n; shift -= 8n)
+                            for (let shift = 0n; shift < 64n; shift += 8n)
                                 parent.push(Number((word >> shift) & 255n));
                             word += step;
                         }
@@ -586,9 +677,47 @@ class Reserved extends Error {
     constructor(offset) { super(`Reserved SUCCESS encoding at byte ${offset}.`); this.offset = offset; }
 }
 
+function decodeStream(reader, loops, start, dst) {
+    const field = reader.byte(), width = (field & 31) + 1;
+    let count = field >>> 5, framed = false, finish = true, state = 0x20;
+    if (!count) {
+        const code = reader.byte();
+        if (code > 0xc7) reader.fail("Invalid stream count code.");
+        framed = code >= 0x80;
+        if ((code > 0 && code < 8) || code > 0xc0) {
+            const mode = reader.byte();
+            finish = Boolean(mode & 128);
+            state = mode & 127;
+            if (finish && state === 0x20) reader.fail("Nonminimal explicit IV in FINALIZE.");
+            if (!finish && width !== 1) reader.fail("Nonzero width field in UPDATE.");
+            count = (code & 7) - 1;
+            if (count === 6) {
+                count = reader.byte();
+                if (count < 6) reader.fail("Nonminimal stream selector count.");
+            }
+        } else count = code & 127;
+    }
+    const words = finish && state === 0x20 && !framed ? ["HASH", dst, width] :
+        ["SHA256STREAM", finish ? "FINALIZE" : "UPDATE", dst, ...(finish ? [width] : []),
+         state === 0x20 ? "IV" : showSource(state, reader, loops)];
+    if (framed) words.push("FRAMED");
+    if (count) words.push(decodeField("vector", reader, loops, start, count));
+    return words.join(" ") + ";";
+}
+
 function decodeField(type, reader, loops, offset, value = type === "literal" ? reader.length() : reader.byte()) {
     switch (type) {
+    case "chainStart":
+        if (value < 0x31 || value > 0x3f) return showSource(value, reader, loops);
+        if (!loops && !reader.deque.routine) reader.fail("Indexed chain start outside REPEAT.");
+        return `r${value - 0x31}[i]`;
     case "src": return showSource(value, reader, loops);
+    case "bank":
+        if (value >= 64) reader.fail("Memory region ID exceeds 63.");
+        return `m${value}`;
+    case "txField":
+        if (!txFields[value]) throw new Reserved(offset);
+        return txFields[value] + (indexedField(value) ? " " + showSource(reader.byte(), reader, loops) : "");
     case "dest":
         if (value > 15) reader.fail("Invalid destination.");
         return value === 15 ? "push(m0)" : `r${value}`;
@@ -750,6 +879,19 @@ function decodeBlock(reader, lines, indent, loops, conditionals, parent = null) 
             continue;
         }
         const operation = family === 11 ? reader.byte() : family;
+        if (header === 0x5f || header === 0xcf) {
+            const region = reader.byte();
+            const all = header === 0x5f && (region & 128);
+            const bank = decodeField("bank", reader, loops, start, all ? region & 127 : region);
+            if (header === 0xcf) emit(`LOADPATH ${bank} ${showSource(reader.byte(), reader, loops)};`);
+            else if (all) emit(`TRIM ${bank} ALL;`);
+            else {
+                const front = showSource(reader.byte(), reader, loops);
+                const back = showSource(reader.byte(), reader, loops);
+                emit(`TRIM ${bank} ${front} ${back};`);
+            }
+            continue;
+        }
         if (header === 0x5d) {
             emit("BATCH {");
             let id = reader.byte();
@@ -808,11 +950,6 @@ function decodeBlock(reader, lines, indent, loops, conditionals, parent = null) 
             emit("}");
             continue;
         }
-        if (header === 0x5a || header === 0x5b) {
-            reader.byte();
-            emit(`RAW! ${hex(reader.bytes.subarray(start, reader.pos))}; # reserved TIMELOCK mode`);
-            continue;
-        }
         if (family === 9) {
             const fields = reader.byte() * 256 + reader.byte();
             const src = showSource(fields >>> 9, reader, loops);
@@ -847,31 +984,34 @@ function decodeBlock(reader, lines, indent, loops, conditionals, parent = null) 
         if (family === 2 && reader.bytes[reader.pos] === 255) {
             reader.byte();
             const id = reader.compact();
-            if (id >= stringNames.length) throw new Reserved(start);
-            emit(`SPECSTR ${dst === 15 ? "push(m0)" : "r" + dst} ${stringNames[id]};`);
+            if (!stringIds[id]) throw new Reserved(start);
+            emit(`SPECSTR ${dst === 15 ? "push(m0)" : "r" + dst} ${stringIds[id]};`);
             continue;
         }
         const packed = packedControls.get(header);
         const spec = packed || (family === 2 ? NAMES.get("CONST") :
             (family === 11 ? POLICY : BASE).get(operation));
         if (family === 11 && controls.has(spec?.name)) throw new Reserved(start);
+        if (spec?.name === "PATH TAPBRANCH" && dst === 15) reader.fail("PATH TAPBRANCH requires a named register.");
         if (!spec || (!packed && !spec.destination && dst) || (spec.destination === "register" && dst === 15))
             throw new Reserved(start);
         const words = [spec.name];
-        if (spec.destination) words.push(dst === 15 ? "push(m0)" : `r${dst}`);
+        if (spec.destination === "expectation") words.push(dst >= 14 ? String(dst - 14) : `r${dst}`);
+        else if (spec.destination) words.push(dst === 15 ? "push(m0)" : `r${dst}`);
         if (family === 2) {
             const length = reader.length();
             if (length) statement.payload = {line:lines.length, start:reader.pos, end:reader.pos + length};
             words.push(decodeField("literal", reader, loops, start, length));
+        } else if (spec.name === "SHA256STREAM") {
+            emit(decodeStream(reader, loops, start, words[1]));
+            continue;
+        } else if (spec.name === "JOIN") {
+            const count = reader.byte();
+            if (count & 128) words.push("FRAMED");
+            if (count & 127) words.push(decodeField("vector", reader, loops, start, count & 127));
         } else if (spec.name === "SIZE") {
             const selector = reader.byte();
             words.push(selector === 15 ? "PROGRAM" : showSource(selector, reader, loops));
-        } else if (family === 1) {
-            const field = reader.byte(), count = field >>> 5 || reader.byte();
-            if (field < 32 && count > 0 && count < 8) reader.fail("Nonminimal hash selector count.");
-            words.push(String(1 + (field & 31)));
-            const parts = decodeField("vector", reader, loops, start, count);
-            if (parts) words.push(parts);
         } else for (const field of spec.fields) {
             const text = decodeField(field, reader, loops, start);
             if (text) words.push(text);
@@ -899,13 +1039,14 @@ function indexedRun(lines, at) {
     }
     const span = next - at;
     if (at + 3 * span > lines.length || !lines[next].startsWith(indent)) return null;
-    const first = BigInt(literal), step = BigInt(load.exec(lines[next])[3]) - first;
+    const word = hex => BigInt("0x" + hex.slice(2).match(/../g).reverse().join(""));
+    const first = word(literal), step = word(load.exec(lines[next])[3]) - first;
     if (step <= 0n) return null;
 
     let last = first;
     while (next + span <= lines.length) {
         const head = load.exec(lines[next]);
-        if (!head || head[1] !== indent || head[2] !== reg || BigInt(head[3]) !== last + step) break;
+        if (!head || head[1] !== indent || head[2] !== reg || word(head[3]) !== last + step) break;
         let i = 1;
         while (i < span && lines[at + i] === lines[next + i]) i++;
         if (i !== span) break;

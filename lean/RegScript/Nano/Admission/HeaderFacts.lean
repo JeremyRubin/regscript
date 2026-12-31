@@ -1,3 +1,4 @@
+import RegScript.Nano.Circuit.BitFacts
 import RegScript.Nano.Program.CompiledMerkle
 import RegScript.Compute
 import RegScript.Nano.Directory
@@ -133,7 +134,12 @@ private theorem amount_eq (a : BVExpr.Assignment) (x : BVExpr 28) :
   rw [amountOK, inv_eq]
   change _ = (x.eval a).ule 4000000
   simp only [flag, BVExpr.eval_extract, BVExpr.eval_bin, BVExpr.eval_append, BVExpr.eval_const, BVBinOp.eval_add]
-  bv_decide
+  have top := BitFacts.carry (x.eval a) 264435455#28
+  rw [BitVec.getLsbD_extractLsb', show decide (0 < 1) = true by rfl, Bool.true_and]
+  change (!(((0#1 ++ x.eval a) + (0#1 ++ 264435455#28)).getLsbD 28)) = _
+  rw [top]
+  simp [BitVec.ule, ← decide_not]
+  omega
 
 /-- Bit eight distinguishes an absent routine byte from a present zero. -/
 private def peek : List ByteExpr → BVExpr 9
@@ -184,7 +190,11 @@ theorem extended_eq (a : BVExpr.Assignment) (code : BVExpr 7) :
   change _ = (63#7).ule (code.eval a)
   simp only [extended, flag, BVExpr.eval_extract, BVExpr.eval_bin, BVExpr.eval_append,
     BVExpr.eval_const, BVBinOp.eval_add]
-  bv_decide
+  have top := BitFacts.carry (code.eval a) 65#7
+  rw [BitVec.getLsbD_extractLsb', show decide (0 < 1) = true by rfl, Bool.true_and]
+  change (((0#1 ++ code.eval a) + (0#1 ++ 65#7)).getLsbD 7) = _
+  rw [top]
+  simp [BitVec.ule]
 
 private def canonical (code : BVExpr 7) (n : ByteExpr) : Bit :=
   let large : Bit := .extract 7 1 (.bin (.append (.const 0#1) code rfl : BVExpr 8) .add (.const 57))
@@ -201,7 +211,11 @@ private theorem canonical_eq (a : BVExpr.Assignment) (code : BVExpr 7) (n : Byte
       decide (71 ≤ (code.eval a).toNat) := by
     change _ = (71#7).ule (code.eval a)
     simp only [flag, BVExpr.eval_extract, BVExpr.eval_bin, BVExpr.eval_append, BVExpr.eval_const, BVBinOp.eval_add]
-    bv_decide
+    have top := BitFacts.carry (code.eval a) 57#7
+    rw [BitVec.getLsbD_extractLsb', show decide (0 < 1) = true by rfl, Bool.true_and]
+    change (((0#1 ++ code.eval a) + (0#1 ++ 57#7)).getLsbD 7) = _
+    rw [top]
+    simp [BitVec.ule]
   rw [large]
   apply Bool.eq_iff_iff.mpr
   simp [byte, literal, ← UInt8.toNat_inj, or_assoc, Nat.shiftRight_eq_div_pow]
@@ -252,11 +266,11 @@ private theorem counts_eq (a : BVExpr.Assignment) (code : BVExpr 7) (next : BVEx
   | cons b bs =>
     have present : flag a (.extract 8 1 next) = true := by
       rw [flag,BVExpr.eval_extract,eq,nextByte]
-      exact (show ∀ x : BitVec 8, ((1#1 ++ x).extractLsb' 8 1).getLsbD 0 = true by bv_decide) _
+      exact (show ∀ x : BitVec 8, ((1#1 ++ x).extractLsb' 8 1).getLsbD 0 = true by bv_normalize) _
     have val : ((BVExpr.extract 0 8 next).eval a).toNat = b.val := by
       rw [BVExpr.eval_extract,eq,nextByte]
       change ((1#1 ++ (UInt8.ofFin b).toBitVec).extractLsb' 0 8).toNat = _
-      rw [show ∀ x : BitVec 8, (1#1 ++ x).extractLsb' 0 8 = x by bv_decide]
+      rw [show ∀ x : BitVec 8, (1#1 ++ x).extractLsb' 0 8 = x by bv_normalize]
       rfl
     rw [present,val]
     simp [short,Nat.le_of_not_lt short, Compute.readCounts, fields,guard,failure,
@@ -349,7 +363,7 @@ theorem expression_eq (xs : List ByteExpr) (a : BVExpr.Assignment) :
       (r ++ (b ++ (c ++ (k ++ n)))).getLsbD 35 = c.getLsbD 0 ∧
       (r ++ (b ++ (c ++ (k ++ n)))).extractLsb' 28 7 = k ∧
       (r ++ (b ++ (c ++ (k ++ n)))).extractLsb' 37 8 = r ∧
-      (r ++ (b ++ (c ++ (k ++ n)))).extractLsb' 0 28 = n := by bv_decide
+      (r ++ (b ++ (c ++ (k ++ n)))).extractLsb' 0 28 = n := by bv_normalize
   obtain ⟨vb,vc,vk,vr,vn⟩ := top ((routineCount (pins xs).code (pins xs).extra).eval a) ((pins xs).accepted.eval a)
     ((pins xs).hasDeclared.eval a) ((regionCount (pins xs).code).eval a) ((pins xs).amount.eval a)
   rw [vb,vc,vk,vr,vn,fields_eq]

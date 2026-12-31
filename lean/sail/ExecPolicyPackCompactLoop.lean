@@ -18,25 +18,25 @@ variable {domain : Nat → Prop} {s : Cpu} {v w : Registers} {m : RAM}
 def Encoded (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
     (pc policy : Nat) (m : RAM) (out : Bytes) :=
   ∃ k t z, Active domain v t pc z ∧ t 13 = out.length ∧
-    (∀ i, i < base v+560 ∨ base v+569 ≤ i → z i = m i) ∧
-    SourceOp.Borrow domain z (base v+560) out ∧ Link.AtPC text domain s k (policy+850) t z
+    (∀ i, i < base v+576 ∨ base v+585 ≤ i → z i = m i) ∧
+    SourceOp.Borrow domain z (base v+576) out ∧ Link.AtPC text domain s k (policy+892) t z
 
 private structure Cursor (domain : Nat → Prop) (v w : Registers) (pc : Nat) (m : RAM)
     (width j n : Nat) : Prop extends Active domain v w pc m where
   size : w 13 = width+1
-  stop : w 12 = base v+561+width
-  next : w 11 = base v+561+j
+  stop : w 12 = base v+577+width
+  next : w 11 = base v+577+j
   high : w 10 = n >>> (8*j)
 
 private theorem Code.digitStep (code : Code (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+846) w m)
+    (hit : Link.AtPC text domain s fuel (policy+888) w m)
     (cur : Cursor domain v w pc m width j n) (before : j < width) (small : width ≤ 8) :
-    let a := storeLE m 1 (base v+561+j) ((n >>> (8*j))%256)
+    let a := storeLE m 1 (base v+577+j) ((n >>> (8*j))%256)
     ∃ u, Cursor domain v u pc a width (j+1) n ∧ Link.AtPC text domain s (fuel+4)
-      (if j+1 ≠ width then policy+846 else policy+850) u a := by
+      (if j+1 ≠ width then policy+888 else policy+892) u a := by
   have := cur.stack.top
   have := cur.stack.fits 2
-  have inc : digit rv w 11 = base v+561+(j+1) := by
+  have inc : digit rv w 11 = base v+577+(j+1) := by
     change rv.plus (w 11) 1 = _
     rw [cur.next]
     exact Nat.mod_eq_of_lt (by omega)
@@ -49,7 +49,7 @@ private theorem Code.digitStep (code : Code (loadLinked text 0) policy) (image :
     cur.size, cur.stop, inc, high⟩, ?_⟩
   apply hit.then_segment image (by decide)
   rw [code.emit, cur.next, cur.high,
-    show rv.plus (base v+561+j) 0 = base v+561+j from Nat.mod_eq_of_lt (by omega)]
+    show rv.plus (base v+577+j) 0 = base v+577+j from Nat.mod_eq_of_lt (by omega)]
   refine Link.Reaches.store rfl ?_
   dsimp only
   rw [inc, cur.stop]
@@ -60,12 +60,12 @@ private theorem Code.digitStep (code : Code (loadLinked text 0) policy) (image :
   exact Link.Reaches.tail _ _ _ _
 
 private theorem Code.digits (code : Code (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+846) w m)
+    (hit : Link.AtPC text domain s fuel (policy+888) w m)
     (cur : Cursor domain v w pc m width j n) (remaining : j+k+1 = width) (small : width ≤ 8) :
     ∃ f t a, Active domain v t pc a ∧ t 13 = width+1 ∧
-      (∀ i, i < base v+561+j ∨ base v+561+width ≤ i → a i = m i) ∧
-      (∀ l, j ≤ l → l < width → readLE a 1 (base v+561+l) = (n >>> (8*l))%256) ∧
-      Link.AtPC text domain s f (policy+850) t a := by
+      (∀ i, i < base v+577+j ∨ base v+577+width ≤ i → a i = m i) ∧
+      (∀ l, j ≤ l → l < width → readLE a 1 (base v+577+l) = (n >>> (8*l))%256) ∧
+      Link.AtPC text domain s f (policy+892) t a := by
   induction k generalizing j fuel w m with
   | zero =>
     obtain ⟨u, live, next⟩ := code.digitStep image hit cur (by omega) small
@@ -90,17 +90,17 @@ private theorem Code.digits (code : Code (loadLinked text 0) policy) (image : Li
     exact bytes l (by omega) hi
 
 theorem Code.write (code : Code (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+842) w m) (active : Active domain v w pc m)
+    (hit : Link.AtPC text domain s fuel (policy+884) w m) (active : Active domain v w pc m)
     {tag : UInt8} (size : w 13 = width+1) (first : rv.byte (w 11) = tag.toNat)
     (word : w 10 = n) (pos : 0 < width) (small : width ≤ 8) :
     Encoded text domain s v pc policy m (tag :: (VM.bigEndian n width).reverse) := by
   have := active.stack.top
   have := active.stack.fits 2
-  let a := storeLE m 1 (base v+560) tag.toNat
+  let a := storeLE m 1 (base v+576) tag.toNat
   let u := bounds rv w
-  have start : Link.AtPC text domain s (fuel+4) (policy+846) u a := by
+  have start : Link.AtPC text domain s (fuel+4) (policy+888) u a := by
     apply hit.then_segment image (by decide)
-    rw [code.tag, active.sp, show rv.plus (base v) 560 = base v+560 from Nat.mod_eq_of_lt (by omega)]
+    rw [code.tag, active.sp, show rv.plus (base v) 576 = base v+576 from Nat.mod_eq_of_lt (by omega)]
     exact Link.Reaches.store first (.tail _ _ _ _)
   have same : Preserved w u := by
     unfold u bounds
@@ -108,10 +108,10 @@ theorem Code.write (code : Code (loadLinked text 0) policy) (image : Link.Image 
     exact .put_reg _ _ _ rfl
   have cur : Cursor domain v u pc a width 0 n := by
     refine ⟨active.keep same (fun i lo hi => store_outside _ _ _ _ _ (by omega)), size, ?_, ?_, ?_⟩
-    · change rv.plus (rv.plus (w 2) 560) (w 13) = _
-      rw [active.sp, size, show rv.plus (base v) 560 = base v+560 from Nat.mod_eq_of_lt (by omega)]
-      exact (Nat.mod_eq_of_lt (show base v+560+(width+1) < 2^64 by omega)).trans (by omega)
-    · change rv.plus (w 2) 561 = _
+    · change rv.plus (rv.plus (w 2) 576) (w 13) = _
+      rw [active.sp, size, show rv.plus (base v) 576 = base v+576 from Nat.mod_eq_of_lt (by omega)]
+      exact (Nat.mod_eq_of_lt (show base v+576+(width+1) < 2^64 by omega)).trans (by omega)
+    · change rv.plus (w 2) 577 = _
       rw [active.sp]
       exact Nat.mod_eq_of_lt (by omega)
     · change w 10 = _
@@ -131,7 +131,7 @@ theorem Code.write (code : Code (loadLinked text 0) policy) (image : Link.Image 
     List.getElem?_map, List.getElem?_eq_getElem (by rw [List.length_range]; omega),
     List.getElem_range] at found
   cases found
-  rw [show base v+560+(l+1) = base v+561+l by omega]
+  rw [show base v+576+(l+1) = base v+577+l by omega]
   exact bytes l (by omega) (by omega)
 
 end

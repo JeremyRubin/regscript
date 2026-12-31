@@ -9,6 +9,36 @@ a wide field and doing arithmetic on it place different demands on the
 instruction set.
 [FIPS assembler](../../demo/register_fips205.py) · [Finney multiplier](../../demo/finney_mul.py)
 
+## Which limits would wider values change?
+
+The release has three separate limits. Arithmetic consumes eight-byte
+words. A register or memory slot can contain up to 520 bytes. The
+[arena](../pricing/README.md#memory-per-active-verifier) supplies
+520,000 slot bytes per input. Wider values could reduce the number
+of slots a program uses without increasing its total payload.
+
+A wide public key, polynomial or serialized transaction may span
+several values while still fitting easily in the arena. For instance,
+a 1,024-byte field fits in two 512-byte slots. A verifier that consumes
+it in order can also stream it. Larger values would change the
+[descriptor encoding](../../register-script.md#memory-descriptors).
+The low 12 bits currently use 1–520 for fixed widths, 521–1,040 for
+variable widths and 2,048 as the initial-fill flag. Raising a C
+constant would reinterpret existing descriptors. A new encoding would
+need explicit widths and fresh worst-case measurements for operations
+such as [REDUCE](reduce.md#release-verifier).
+
+Wider arithmetic is a separate extension question. Existing `MUL`
+and `MULADD` keep their 64-bit operands. A candidate wide multiply
+could take operands up to 260 bytes if it writes the entire product
+into one value, or 520 bytes if it writes equal-width low and high
+halves. Both would need a price that accounts for work across both
+operand lengths. A compact sequence of limb operations could instead
+reduce loop and operand traffic. A useful comparison would measure
+complete programs, including carries, conversions and register spills,
+against the [modular arithmetic experiment](../finney-modular/README.md).
+The draft assigns no opcode to either option.
+
 ## Which signed programs use arithmetic?
 
 These counts come from the fixed-word VM at `48891321b`, before the

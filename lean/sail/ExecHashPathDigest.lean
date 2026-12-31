@@ -109,7 +109,7 @@ theorem PathDigestArm.invoke (code : PathDigestArm (loadLinked text 0) start sit
   have keep : Restores w t := fun i ne quiet => (held i ne quiet).trans (regs i ne quiet)
   have live := frame.resume keep (a := a) (fun i lo hi => changes.1 i (by omega))
   have check : Link.AtPC text domain back 1
-      (if reply.length = 32 then site+9 else start+288) t a := by
+      (if reply.length = 32 then site+9 else start+338) t a := by
     apply image.segment (by decide) ready covered
     rw [code.check,status]
     by_cases ok : reply.length = 32

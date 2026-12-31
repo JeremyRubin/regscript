@@ -1,4 +1,4 @@
-import RegScript.Scheduled
+import RegScript.ScheduledActive
 import RegScript.ExecutionSchedule
 import RegScript.ZstdOriginal
 import RegScript.ReleaseRepack
@@ -18,45 +18,54 @@ def service (tx : Host.Tx) (idx : UInt32) (prev : Host.Input)
   let ctx := ReleaseHost.context tx idx prev e
   { context := ctx, program := e.program, schnorr := fun d pk sig msg => some (ctx.schnorr d pk sig msg) }
 
+def executionContext {tx : Host.Tx} {idx : UInt32} {prev}
+    (spent : tx.inputs[idx.toNat]? = some prev) (e : ReleaseHost.Envelope)
+    (paths : ReleaseHost.Paths tx) : Extensions.TxGet.Context :=
+  ⟨tx, ⟨idx.toNat,(List.getElem?_eq_some_iff.mp spent).choose⟩, e.annex.isSome, paths⟩
+
 private theorem entry {tx : Host.Tx} {idx : UInt32} {prev witness input item path}
     (spent : tx.inputs[idx.toNat]? = some prev)
     (auth : ReleaseTransport.authenticate ZstdTransport.spec prev.spent witness = some input)
     (shape : witness = [input.envelope.stream, item, 0xdb :: path] ++ input.envelope.annex.toList)
-    (ticks : UInt32) :
-    verify tx idx witness ticks =
+    (paths : ReleaseHost.Paths tx) (ticks : UInt32) :
+    active tx idx witness paths ticks =
       PooledEntry.pooled (request input.envelope path item.length) ticks
-        (ReleaseInterpreter.bodyServices (ExecutionReads.run input.schedule)
+        (ReleaseInterpreter.bodyServices (ExecutionReads.activeRun
+          (executionContext spent input.envelope paths) input.schedule)
           (service tx idx prev input.envelope) (fun _ _ _ => true) true) := by
-  unfold verify present
-  rw [ZstdTransport.decode_eq, spent]
-  simp only [bind, Option.bind_some, auth]
+  unfold active ReleaseHost.withInput
+  rw [dif_pos (List.getElem?_eq_some_iff.mp spent).choose]
+  unfold present
+  simp only [ZstdTransport.decode_eq, spent, bind, Option.bind_some, auth]
   rw [shape]
   obtain ⟨⟨program, stream, leaf, annex, physical, declared⟩, schedule⟩ := input
   cases annex <;> rfl
 
 /-- The greedy assignment depends on the matches of these blocks
 and the field reads of this execution. -/
-def Greedy (host : ReleaseMachine.Host) (args : Bytes) (remaining physical : Nat)
-    (old new : Bytes) (tape : ByteArray) : Prop :=
+def Greedy (ctx : Extensions.TxGet.Context) (host : ReleaseMachine.Host) (args : Bytes)
+    (remaining physical : Nat) (old new : Bytes) (tape : ByteArray) : Prop :=
   ∃ body result xs choices,
     Zstd.taggedItem body = (⟨old.toArray⟩ : ByteArray) ∧
     Zstd.decodeWith Zstd.wire (Zstd.taggedItem body) physical = some result ∧
-    ExecutionReads.Trace host result.output.toList args remaining xs ∧
+    ExecutionReads.ActiveTrace ctx host result.output.toList args remaining xs ∧
     PageSchedule.greedy 64 (ExecutionReads.lastUse result xs) ((result.output.size+2047)/2048) =
       some choices ∧
     tape = Zstd.packChoices choices ∧
     Zstd.taggedItem (Zstd.retape body tape) = (⟨new.toArray⟩ : ByteArray)
 
-private theorem replay {host : ReleaseMachine.Host} {args program : Bytes} {remaining physical : Nat}
-    {old : Bytes} {tape : ByteArray} {state}
+private theorem replay {ctx : Extensions.TxGet.Context} {host : ReleaseMachine.Host}
+    {args program : Bytes} {remaining physical : Nat} {old : Bytes} {tape : ByteArray} {state}
     (decoded : ZstdTransport.spec ⟨old.toArray⟩ physical = some ⟨program, some tape⟩)
-    (ran : ExecutionReads.run (some tape) host program args remaining = some state) :
-    ∃ item newTape, item.length = old.length ∧ Greedy host args remaining physical old item newTape ∧
+    (ran : ExecutionReads.activeRun ctx (some tape) host program args remaining = some state) :
+    ∃ item newTape, item.length = old.length ∧
+      Greedy ctx host args remaining physical old item newTape ∧
       ZstdTransport.spec ⟨item.toArray⟩ physical = some ⟨program, some newTape⟩ ∧
-      ExecutionReads.run (some newTape) host program args remaining = some state := by
+      ExecutionReads.activeRun ctx (some newTape) host program args remaining = some state := by
   obtain ⟨body, result, oldEq, wire, rfl, large, matchesOk⟩ := Zstd.original decoded
   rw [← oldEq] at wire
-  obtain ⟨xs, trace⟩ := ExecutionReads.trace_exists host result.output.toList args remaining
+  obtain ⟨xs, trace⟩ :=
+    ExecutionReads.activeTrace_exists ctx host result.output.toList args remaining
   obtain ⟨exec, stop, reads⟩ := (trace.accepted tape state).mp ran
   rw [Array.length_toList] at reads
   have bounds := Zstd.PageRead.check_bounds reads
@@ -84,24 +93,26 @@ private theorem replay {host : ReleaseMachine.Host} {args program : Bytes} {rema
 of the same physical size. If the replacement misses the raw
 commitment, the verifier authenticates the original leaf and
 reports exactly the same counters and balance. -/
-theorem repack {tx : Host.Tx} {idx : UInt32} {prev witness input tape ticks} {r : Receipt}
+theorem repack {tx : Host.Tx} {paths : ReleaseHost.Paths tx} {idx : UInt32}
+    {prev witness input tape ticks} {r : Receipt}
     (spent : tx.inputs[idx.toNat]? = some prev)
     (auth : ReleaseTransport.authenticate ZstdTransport.spec prev.spent witness = some input)
     (scheduled : input.schedule = some tape)
-    (ok : verify tx idx witness ticks = ⟨true,r.remaining,r⟩) :
+    (ok : active tx idx witness paths ticks = ⟨true,r.remaining,r⟩) :
     ∃ old path initial item newTape,
       witness = [input.envelope.stream, old, 0xdb :: path] ++ input.envelope.annex.toList ∧
       atEntry input.envelope.program.length ticks = some initial ∧
-      Greedy (service tx idx prev input.envelope) input.envelope.stream initial.remaining.toNat
+      Greedy (executionContext spent input.envelope paths) (service tx idx prev input.envelope)
+        input.envelope.stream initial.remaining.toNat
         (Host.witnessSize witness) old item newTape ∧
       item.length = old.length ∧
       Host.witnessSize (replaceItem witness item) = Host.witnessSize witness ∧
       (ReleaseTransport.committed prev.spent 0xda path item = false →
         ReleaseTransport.authenticate ZstdTransport.spec prev.spent (replaceItem witness item) =
           some ⟨input.envelope, some newTape⟩ ∧
-        verify tx idx (replaceItem witness item) ticks = ⟨true,r.remaining,r⟩) := by
+        active tx idx (replaceItem witness item) paths ticks = ⟨true,r.remaining,r⟩) := by
   obtain ⟨old,path,shape,_,_,decoded⟩ := ReleaseTransport.authenticate_scheduled auth scheduled
-  rw [entry spent auth shape, scheduled] at ok
+  rw [entry spent auth shape paths, scheduled] at ok
   obtain ⟨adm,_,initial,paid,ran,_⟩ := (success_iff ..).mp ok
   simp only [ReleaseInterpreter.bodyServices, request] at ran
   obtain ⟨state, success, counts⟩ := Option.map_eq_some_iff.mp ran
@@ -113,7 +124,7 @@ theorem repack {tx : Host.Tx} {idx : UInt32} {prev witness input tape ticks} {r 
   have newShape : replaceItem witness item =
       [input.envelope.stream, item, 0xdb :: path] ++ input.envelope.annex.toList := by
     simp [replaceItem, shape]
-  rw [entry spent changed newShape, length]
+  rw [entry spent changed newShape paths, length]
   exact (success_iff ..).mpr ⟨adm,rfl,initial,paid,
     Option.map_eq_some_iff.mpr ⟨state,execution,counts⟩,rfl⟩
 

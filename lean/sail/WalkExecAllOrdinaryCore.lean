@@ -5,8 +5,7 @@ import ExecPolicyArithResultCode
 
 /-! Apply ordinary handler proofs to the actual byte prefix supplied
   by the scanner. The core covers MOVE, NOT, SIZE, paired predicates, byte
-  operations, arithmetic, products, constants, VERIFY and both
-  reserved effects. Other families provide their own local steps. -/
+  operations, arithmetic, products, constants and VERIFY. Other families provide their own local steps. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
@@ -42,12 +41,11 @@ structure OrdinaryCore (e : Main) (data : Payload) (effects : ReleaseControl.Eff
   pack : ∀ {k pos b sel format rest}, b.toNat / 16 = 11 →
     OrdinaryStep e data effects defs k pos b [46,sel,format] rest
   product : ∀ {k pos b kind ops rest}, b.toNat / 16 = 11 →
-    PackedPolicy.target kind = 366 → ReleaseProduct.handles kind = true →
+    PackedPolicy.target kind = 407 → ReleaseProduct.handles kind = true →
     (kind::ops).length = ReleaseProduct.width kind →
     OrdinaryStep e data effects defs k pos b (kind::ops) rest
   verify : ∀ {k pos sel rest}, OrdinaryStep e data effects defs k pos 0x52 [sel] rest
-  reserved : ∀ {k pos b x rest}, IsReserved b → OrdinaryStep e data effects defs k pos b [x] rest
-  constant : ∀ {k pos b args rest}, handler b = 80 → b.toNat / 16 = 2 →
+  constant : ∀ {k pos b args rest}, handler b = 87 → b.toNat / 16 = 2 →
     ReleaseConstantFields.frame (args ++ rest) = some (.op args rest) →
     ReleaseConstantFields.Shape args → OrdinaryStep e data effects defs k pos b args rest
 
@@ -58,12 +56,12 @@ def SingleSelector (kind : UInt8) : Prop :=
 def ByteSelector (kind : UInt8) : Prop :=
   ∃ op : VM.CPolicyBytes.Kind, kind = op.code
 
-private theorem policyCases (target : PackedPolicy.target kind = 466)
+private theorem policyCases (target : PackedPolicy.target kind = 482)
     (single : ¬SingleSelector kind) (pair : ¬PairPredicate kind)
     (arith : ¬PolicyOp.Arith.Simple kind) (bytes : ¬ByteSelector kind) :
     (kind = 1 ∨ kind = 42 ∨ kind = 43) ∨ kind = 44 ∨ kind = 45 ∨ kind = 46 ∨ kind = 36 := by
   have all : ∀ i : Fin 256, let c := UInt8.ofFin i
-      PackedPolicy.target c = 466 → ¬(c = 0x15 ∨ c = 10 ∨ c = 11) →
+      PackedPolicy.target c = 482 → ¬(c = 0x15 ∨ c = 10 ∨ c = 11) →
       ¬(c = 2 ∨ c = 8 ∨ c = 9) → ¬(c = 4 ∨ c = 5 ∨ c = 6 ∨ c = 7) →
       c = 37 ∨ c = 38 ∨ c = 39 ∨ c = 40 ∨ c = 41 ∨
         (c = 1 ∨ c = 42 ∨ c = 43) ∨ c = 44 ∨ c = 45 ∨ c = 46 ∨ c = 36 := by
@@ -76,30 +74,38 @@ private theorem policyCases (target : PackedPolicy.target kind = 466)
   · exact (bytes ⟨.reverse, x⟩).elim
   exact rest
 
+def ExtensionBody (svc : Link.Services) (e : Main) (data : Payload)
+    (effects : ReleaseControl.Effects State) (defs : List Routine) :=
+  ∀ {k pos b args rest op}, Extensions.opcode b (args ++ rest) = some op → op ≠ .chain →
+    op.frame (b.toNat % 16) (args ++ rest) = some (.op args rest) →
+    ServiceOrdinaryStep svc e data effects defs k pos b args rest
+
 structure OrdinaryOther (svc : Link.Services) (e : Main) (data : Payload)
     (effects : ReleaseControl.Effects State)
     (defs : List Routine) : Prop where
-  base : ∀ {k pos b args rest}, handler b = 145 → BaseOperands b args rest →
+  extension : ExtensionBody svc e data effects defs
+  base : ∀ {k pos b args rest}, handler b = 167 → BaseOperands b args rest →
     ServiceOrdinaryStep svc e data effects defs k pos b args rest
-  effect : ∀ {k pos b kind args rest}, handler b = 165 → Effect.handles b →
-    ReleaseEffectFields.kind b = some kind → b ≠ 0x52 → ¬ IsReserved b →
+  effect : ∀ {k pos b kind args rest}, handler b = 187 → Effect.handles b →
+    ReleaseEffectFields.kind b = some kind → b ≠ 0x52 →
     ReleaseEffectFields.frame kind (args ++ rest) = some (.op args rest) →
     ServiceOrdinaryStep svc e data effects defs k pos b args rest
-  slice : ∀ {k pos b kind form ops rest}, handler b = 217 → b.toNat / 16 = 11 →
-    PackedPolicy.target kind = 235 → ReleaseSliceFields.policyForm kind = some form →
+  slice : ∀ {k pos b kind form ops rest}, handler b = 238 → b.toNat / 16 = 11 →
+    PackedPolicy.target kind = 313 → ReleaseSliceFields.policyForm kind = some form →
     ReleaseSliceFields.frame form [kind] (ops ++ rest) = some (.op (kind::ops) rest) →
     OrdinaryStep e data effects defs k pos b (kind::ops) rest
-  schnorr : ∀ {k pos b ops rest}, handler b = 217 → b.toNat / 16 = 11 →
+  schnorr : ∀ {k pos b ops rest}, handler b = 238 → b.toNat / 16 = 11 →
     ops.length = 3 →
     ServiceOrdinaryStep svc e data effects defs k pos b (36::ops) rest
 
 private theorem oneEffect (assigned : ReleaseEffectFields.kind b = some kind)
-    (single : b = 0x52 ∨ IsReserved b)
+    (single : b = 0x52)
     (read : ReleaseEffectFields.frame kind (args ++ rest) = some (.op args rest)) :
     ∃ x, args = [x] := by
   have short : kind ≠ 0x23 := by
     rintro rfl
-    rcases single with rfl | rfl | rfl <;> contradiction
+    subst b
+    contradiction
   unfold ReleaseEffectFields.frame at read
   rw [if_pos short] at read
   exact List.length_eq_one_iff.mp (fixedWidth read)
@@ -110,17 +116,15 @@ theorem OrdinaryCore.applyRoute (core : OrdinaryCore e data effects defs)
     (other : OrdinaryOther svc e data effects defs) (route : OrdinaryRoute b args rest) :
     ServiceOrdinaryStep svc e data effects defs k pos b args rest := by
   cases route with
+  | extension selected nonChain fields => exact other.extension selected nonChain fields
   | base go fields => exact other.base go fields
   | constant go family read shape => exact PaidStep.services (core.constant go family read shape)
   | effect go family assigned read =>
     by_cases verify : b = 0x52
-    · obtain ⟨x, rfl⟩ := oneEffect assigned (.inl verify) read
+    · obtain ⟨x, rfl⟩ := oneEffect assigned verify read
       subst b
       exact PaidStep.services core.verify
-    by_cases reserved : IsReserved b
-    · obtain ⟨x, rfl⟩ := oneEffect assigned (.inr reserved) read
-      exact PaidStep.services (core.reserved reserved)
-    exact other.effect go family assigned verify reserved read
+    exact other.effect go family assigned verify read
   | slice go family target tag read => exact PaidStep.services (other.slice go family target tag read)
   | product _ family target product width =>
     exact PaidStep.services (core.product family target product width)
@@ -178,7 +182,7 @@ theorem OrdinaryCore.applyRoute (core : OrdinaryCore e data effects defs)
 
 theorem OrdinaryCore.step (core : OrdinaryCore e data effects defs)
     (other : OrdinaryOther svc e data effects defs)
-    (read : frame e.dir none loops b tail = some (.ordinary (.op args rest))) :
+    (read : Extensions.reader e.dir none loops b tail = some (.ordinary (.op args rest))) :
     ServicePaidStep svc e (invariant e data) effects defs k pos b tail (effects.ordinary k.ids pos b args)
       (e.live (invariant e data) k (pos+1+args.length) rest) := by
   obtain ⟨rfl, route⟩ := decodeOrdinary read

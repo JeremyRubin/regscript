@@ -6,26 +6,36 @@ open ReleaseExecHeader Driver ReleaseControl
 
 /-- A header reader only has to agree at the live frames reached
 after preflight. Agreement includes execution failures. -/
-def OnFrame (e : Effects σ) (call : Invoke σ) (d : Directory) (defn : Option Nat)
-    (outer : List Nat) (wire : Bytes) (read : Transition σ) : Prop :=
+def OnFrame (decode : FrameReader) (e : Effects σ) (call : Invoke σ) (d : Directory)
+    (defn : Option Nat) (outer : List Nat) (wire : Bytes) (read : Transition σ) : Prop :=
   ∀ a h tail f, (ScanEngine.window a).Live wire 4000000 →
     (ScanEngine.window a).unread wire = h :: tail →
-    frame d defn a.loops.toNat h tail = some f →
-    read a = header e call d defn outer wire a
+    decode d defn a.loops.toNat h tail = some f →
+    ∀ ords, activeOrds outer a = some ords → a.pos ≠ a.limit →
+      stepWith read a =
+        some (match (ReleaseReplay.enter e call ords (a.depth-a.loops).toNat a.pos.toNat h
+            a.payload f).bind (materialize a tail f) with
+          | none => (.invalid,a)
+          | some t => (.more,t))
 
 theorem standard (e : Effects σ) (call : Invoke σ) (d : Directory) (defn : Option Nat)
     (outer : List Nat) (wire : Bytes) :
-    OnFrame e call d defn outer wire (header e call d defn outer wire) :=
-  fun _ _ _ _ _ _ _ => rfl
+    OnFrame frame e call d defn outer wire (header e call d defn outer wire) := by
+  intro a h tail f live bytes read ords active inside
+  have obs := step_on_header e call d defn outer ords wire a inside active live (by decide) h tail bytes
+  simp only [read,bind,Option.bind_some] at obs
+  rw [show stepWith _ a = _ from obs]
+  cases (ReleaseReplay.enter e call ords (a.depth-a.loops).toNat a.pos.toNat h
+    a.payload f).bind (materialize a tail f) <;> rfl
 
 /-- The unread interval is the exact immutable argument slice observed
 by the header helper. Malformed operands and failed VM effects return INVALID. -/
-theorem headerAt (e : Effects σ) (call : Invoke σ) (d : Directory) (defn : Option Nat)
+theorem headerAt {decode : FrameReader} (e : Effects σ) (call : Invoke σ) (d : Directory) (defn : Option Nat)
     (outer ords : List Nat) (ifs pos limit : Nat) (wire tail : Bytes) (h : UInt8) (a : Machine σ)
     (at_ : At outer ords ifs pos limit a) (room : pos < limit) (bound : limit ≤ wire.length)
     (size : wire.length ≤ 4000000) (window : Native.rangeBytes wire pos limit = h::tail)
-    (f : Frame) (read : frame d defn ords.length h tail = some f)
-    {reader : Transition σ} (agree : OnFrame e call d defn outer wire reader) :
+    (f : Frame) (read : decode d defn ords.length h tail = some f)
+    {reader : Transition σ} (agree : OnFrame decode e call d defn outer wire reader) :
     stepWith reader a =
       some (match (ReleaseReplay.enter e call ords ifs pos h a.payload f).bind (materialize a tail f) with
       | none => (.invalid,a)
@@ -43,22 +53,8 @@ theorem headerAt (e : Effects σ) (call : Invoke σ) (d : Directory) (defn : Opt
       dsimp [r, ScanEngine.window] <;> simp only [at_.pc, at_.endPC] <;> omega
   have bytes : r.unread wire = h::tail := by
     rw [show r = ScanEngine.window a from rfl, ScanEngine.window_eq, at_.pc, at_.endPC, window]
-  have obs := observe_eq e call d defn ords.length ords ifs wire r a.payload live (by decide)
-  rw [bytes] at obs
-  simp only [read, bind, Option.bind_some] at obs
-  have cursor : r.pos = pos := at_.pc
-  rw [cursor] at obs
-  have same := agree a h tail f live bytes (by rw [at_.repeatDepth]; exact read)
-  rw [stepWith, Step.call_header _ _ _ unequal]
-  simp only [Step.withSourceRepeat,same]
-  simp only [header, at_.active, bind, Option.bind_some, at_.repeatDepth, cond]
-  rw [obs]
-  cases exec : ReleaseReplay.enter e call ords ifs pos h a.payload f with
-  | none => rfl
-  | some action =>
-    change (ScanEngine.window a).unread wire = h::tail at bytes
-    simp only [Option.bind_some, pure, bytes, List.drop_succ_cons, List.drop_zero]
-    cases materialize a tail f action <;> rfl
+  have same := agree a h tail f live bytes (by rw [at_.repeatDepth]; exact read) ords at_.active unequal
+  rwa [cond,at_.pc] at same
 
 /-- An opaque atom advances the reader across its entire operand span and
 preserves active frame metadata and the caller's scratch. -/

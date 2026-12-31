@@ -15,11 +15,11 @@ variable {domain : Nat → Prop} {u v r w : Registers} {m a : RAM} {s : Cpu}
   {work log base next : Nat} {lookup : Nat → Option Zstd.Code}
   {input old output : ByteArray}
 
-private theorem chooseStream (hit : Link.AtPC Verifier.text domain s fuel (6833+1253) u m)
+private theorem chooseStream (hit : Link.AtPC Verifier.text domain s fuel (ZstdPC.block+1253) u m)
     (small : u 10 < 2^31) (avail : u 15 < 2^31) :
     ∃ k v, v 12 = min (u 10) (u 15) ∧ (∀ i, i ≠ 12 → v i = u i) ∧
-      Link.AtPC Verifier.text domain s k (6833+1256) v m := by
-  have code : DispatchCode (loadLinked Verifier.text 0) 6833 := zstd_inline_dispatch
+      Link.AtPC Verifier.text domain s k (ZstdPC.block+1256) v m := by
+  have code : DispatchCode (loadLinked Verifier.text 0) ZstdPC.block := zstd_inline_dispatch
   have branch := code.choose rv u
   dsimp only at branch
   split at branch <;> rename_i test
@@ -43,13 +43,13 @@ private theorem reserveFields (op : Alu) (u : Registers) (idx total : Nat) :
   simp at free
   simp only [reserve,put,free,↓reduceIte]
 
-private theorem reserveRun (hit : Link.AtPC Verifier.text domain s fuel (6833+1256) u m)
+private theorem reserveRun (hit : Link.AtPC Verifier.text domain s fuel (ZstdPC.block+1256) u m)
     (cur : Cursor domain m (u 2+96) idx total segment available left)
     (avail : u 15 = available) (count : u 12 = n) (ok : n ≤ available) (openSlot : 0 < available) :
     ∃ v, v 13 = u 2+96+16 * idx+16 ∧ (∀ i, i ∉ [13,14,16,17] → v i = u i) ∧
-      Link.AtPC Verifier.text domain s (fuel+10) (6833+1266)
+      Link.AtPC Verifier.text domain s (fuel+10) (ZstdPC.block+1266)
         v (takeRAM m (u 2+96) total available n) := by
-  have code : DispatchCode (loadLinked Verifier.text 0) 6833 := zstd_inline_dispatch
+  have code : DispatchCode (loadLinked Verifier.text 0) ZstdPC.block := zstd_inline_dispatch
   have desc := cur.toDescriptor
   have := cur.valid
   have := cur.symbols
@@ -90,14 +90,14 @@ structure Dispatched (u v : Registers) (idx n left : Nat) : Prop where
   limit : v 19 = 63
   step : v 24 = 8
 
-theorem dispatch (hit : Link.AtPC Verifier.text domain s fuel (6833+1253) u m)
+theorem dispatch (hit : Link.AtPC Verifier.text domain s fuel (ZstdPC.block+1253) u m)
     (cur : Cursor domain m (u 2+96) idx total segment available left)
     (avail : u 15 = available) (openSlot : 0 < available) (small : u 10 < 2^31) (frame : u 18 < 2^64) :
     let n := min (u 10) available
     ∃ k v, Dispatched u v idx n left ∧
-      Link.AtPC Verifier.text domain s k (6833+1271) v (takeRAM m (u 2+96) total available n) := by
+      Link.AtPC Verifier.text domain s k (ZstdPC.block+1271) v (takeRAM m (u 2+96) total available n) := by
   intro n
-  have code : DispatchCode (loadLinked Verifier.text 0) 6833 := zstd_inline_dispatch
+  have code : DispatchCode (loadLinked Verifier.text 0) ZstdPC.block := zstd_inline_dispatch
   have := cur.bound
   have := cur.symbols
   have := cur.valid

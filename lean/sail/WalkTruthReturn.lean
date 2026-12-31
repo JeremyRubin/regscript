@@ -25,7 +25,7 @@ theorem TruthCode.returned (code : TruthCode (loadLinked text 0) start source)
     (live : Frame domain v pc w a) (h : Caller domain v pc p len)
     (cursor : readLE a 8 (v 12+16) = pos) (fields : Target v w a n mid stop)
     (call : SourceCall v w start sel)
-    (back : SourceOp.Back text domain s w (start+488) 1 (SourceOp.output w ptr bs.length a))
+    (back : SourceOp.Back text domain s w (start+493) 1 (SourceOp.output w ptr bs.length a))
     (borrow : SourceOp.Borrow domain (SourceOp.output w ptr bs.length a) ptr bs) :
     Evaluated text domain s v pc a start n pos mid stop (ReleaseControl.branchTruth sel bs) := by
   let z := SourceOp.output w ptr bs.length a
@@ -36,7 +36,7 @@ theorem TruthCode.returned (code : TruthCode (loadLinked text 0) start source)
   have := h.fits 2
   have := h.room
   have := h.reader
-  have keep (i : Nat) (away : i < base v+56 ∨ base v+72 ≤ i) : z i = a i :=
+  have keep (i : Nat) (away : i < base v+40 ∨ base v+56 ≤ i) : z i = a i :=
     SourceOp.output.keep (by rw [call.out]; omega)
   have frame : Frame domain v pc t z := by
     apply live.keep (fun i _ q => saved i q)
@@ -46,7 +46,7 @@ theorem TruthCode.returned (code : TruthCode (loadLinked text 0) start source)
   obtain ⟨pt, size⟩ := SourceOp.output.fields (v := w) (m := a)
     (p := ptr) (len := bs.length) (by omega) (by omega)
   rw [call.out] at pt size
-  have selector := (saved 9 rfl).trans call.savedSelector
+  have selector := (saved 8 rfl).trans call.savedSelector
   refine ⟨z, t, frame, fun i lo _ => keep i (by omega),
     (read_same _ _ (fun i lo hi => keep i (by omega))).trans cursor,
     (fields.keep saved).stored (fun i lo hi => keep i (by omega)),

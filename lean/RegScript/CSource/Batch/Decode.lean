@@ -166,7 +166,7 @@ one parses to the corresponding entry in the shared verifier table. -/
 theorem release_iff (arg visit frame access layout run : Tree) :
     read arg visit frame access layout run = some batchRules ↔
       Clang.read arg = Dispatch.lookup "batch_argument" ∧
-      Clang.read visit = Dispatch.lookup "batch_visit" ∧
+      Clang.read visit = Dispatch.lookup "rs_batch_visit" ∧
       Clang.read frame = Dispatch.lookup "run_deque_main" ∧
       Clang.read access = Dispatch.lookup "rs_cursor" ∧
       Clang.read layout = Dispatch.lookup "deque_layout" ∧
@@ -184,7 +184,7 @@ theorem release_iff (arg visit frame access layout run : Tree) :
 /-- Read every body contributing to cursor initialization, calls and charging rules. -/
 def selected : Option BatchRules := do
   let arg ← Dispatch.lookup "batch_argument"
-  let visit ← Dispatch.lookup "batch_visit"
+  let visit ← Dispatch.lookup "rs_batch_visit"
   let frame ← Dispatch.lookup "run_deque_main"
   let access ← Dispatch.lookup "rs_cursor"
   let layout ← Dispatch.lookup "deque_layout"

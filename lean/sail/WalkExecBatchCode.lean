@@ -1,6 +1,6 @@
 import WalkExecUnwind
 
-/-! The continuation call to batch_visit is distinct from a BATCH
+/-! The continuation call to rs_batch_visit is distinct from a BATCH
   header. It passes more=true and branches on COMPLETE directly. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 
@@ -31,15 +31,17 @@ def batchArgs (op : Alu) (w : Registers) :=
   put (put t 10 (op.plus (w 8) 0)) 13 (op.plus 0 0)
 
 structure BatchContinue (code : List Insn) (site : Nat) (l : Site) : Prop where
-  args : ∀ op w, runSegment code op 9 (site+244) w =
-    runSegment code op 2 (site+251) (batchArgs op w)
-  call : Replay.callTarget code (site+251) = some (address (l.start-36))
-  status : ∀ w, runSegment code rv 1 (site+253) w =
-    if w 10 = w 21 then .tail (address (site+215)) w else .tail (address (site+254)) w
-  failure : ∀ w, runSegment code rv 1 (site+254) w = .tail (address (site+262)) w
+  pages : ∀ w, runSegment code rv 1 (site+246) w =
+    if w 19 = 0 then .tail (address (site+255)) w else .tail (address (site+247)) w
+  args : ∀ op w, runSegment code op 9 (site+255) w =
+    runSegment code op 2 (site+262) (batchArgs op w)
+  call : Replay.callTarget code (site+262) = some (address (l.start-36))
+  status : ∀ w, runSegment code rv 1 (site+264) w =
+    if w 10 = w 22 then .tail (address (site+217)) w else .tail (address (site+265)) w
+  failure : ∀ w, runSegment code rv 1 (site+265) w = .tail (address (site+283)) w
 
 structure BatchCall (v w : Registers) (site : Nat) : Prop where
-  link : w 1 = address (site+253)
+  link : w 1 = address (site+264)
   machine : w 10 = v 10
   reader : w 11 = v 2+10088
   kind : w 12 = 0x5d
@@ -65,11 +67,14 @@ theorem AfterPop.continueBatch (run : AfterPop text domain s v caller pc m site 
     AtBatch text domain s v caller pc m site owner l := by
   obtain ⟨w, d⟩ := run
   obtain ⟨fuel, hit⟩ := d.hit
-  have step : Link.AtPC text domain s (fuel+9) (l.start-36)
-      (put (batchArgs rv w) 1 (address (site+253))) m := by
+  have direct : Link.AtPC text domain s (fuel+1) (site+255) w m := by
     apply hit.then_tail image (by decide)
-    rw [if_pos rfl, code.args, Replay.direct_call code.call]
-  obtain ⟨same, link, machine, reader, kind, mode, more⟩ := batchValues rv w (site+253)
+    rw [if_pos rfl, code.pages, d.regs.resident, if_pos rfl]
+  have step : Link.AtPC text domain s (fuel+1+9) (l.start-36)
+      (put (batchArgs rv w) 1 (address (site+264))) m := by
+    apply direct.then_tail image (by decide)
+    rw [code.args, Replay.direct_call code.call]
+  obtain ⟨same, link, machine, reader, kind, mode, more⟩ := batchValues rv w (site+264)
   have := d.frame.top
   have := d.frame.room
   rw [d.args.sp, show rv.plus 8192 1896 = 10088 by decide] at reader

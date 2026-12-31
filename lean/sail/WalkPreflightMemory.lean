@@ -35,7 +35,7 @@ theorem Args.changes (args : Args v w) (same : ScanChanges w a m) : ScanChanges 
 structure Region (domain : Nat → Prop) (v : Registers) (size ptr : Nat) : Prop where
   fits : ptr+size ≤ 2^64
   mapped : Mapped domain size ptr
-  stack : ptr+size ≤ v 2-288 ∨ v 2 ≤ ptr
+  stack : ptr+size ≤ v 2-4000 ∨ v 2 ≤ ptr
   state : ptr+size ≤ v 12 ∨ v 12+472 ≤ ptr
 
 structure Cell (domain : Nat → Prop) (v : Registers) (m : RAM) (size ptr value : Nat) : Prop
@@ -62,10 +62,10 @@ structure Source (domain : Nat → Prop) (v : Registers) (p addr : Nat) (bytes :
   nonnull : p ≠ 0
   rom : Constants domain v addr bytes m
   rodata : addr+bytes.length ≤ v 12 ∨ v 12+472 ≤ addr
-  room : 288 ≤ v 2
-  stack : Mapped domain 288 (v 2-288)
+  room : 4000 ≤ v 2
+  stack : Mapped domain 4000 (v 2-4000)
   state : Stack domain v
-  apart : v 12+472 ≤ v 2-288 ∨ v 2 ≤ v 12
+  apart : v 12+472 ≤ v 2-4000 ∨ v 2 ≤ v 12
   ordinals : Ordinals v
   ordinal : Mapped domain 1 (v 10+64)
 structure Memory (domain : Nat → Prop) (v : Registers) (p addr : Nat) (bytes : List Nat)

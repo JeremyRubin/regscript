@@ -1,115 +1,156 @@
 import ExecReductionLoopSites
+import ExecReductionDistance
 import ExecReductionPopcount
 import ExecBaseByte
 import SourceBorrow
 
-/-! The six loops share a pointer comparison and right-byte selection.
-  Their bodies end immediately before the common comparison shape.
-  Separate the running maximum, the two absolute distances and the
-  three arithmetic bodies that consume a pair without branching. -/
+/-! Control flow for the five byte-at-a-time loops. Wide sums clear
+    a2 before selecting the operand. The narrow vector loops reuse
+    a1, which holds the pivot on the scalar path. -/
 namespace RegScript.RV64.SailProof.BaseOp.ReductionLoop
 
 noncomputable section
 
-open ReleaseReduction
+def selected (k : Kind) (op : Alu) (w : Registers) :=
+  if wide k then put w 12 (op.plus 0 0) else w
 
-def fetch (m : Mode) := if m = .dot ∨ m = .l0 ∨ m = .hamming then 2 else 1
+def checkSite (k : Kind) (vector : Bool) :=
+  if vector then entry k.mode + (if wide k then 2 else 1) else scalar k
 
-def initial (op : Alu) (w : Registers) :=
-  put (put w 15 (op.plus (w 13) (w 15))) 16 (op.plus (w 11) 0)
+def checked (k : Kind) (vector : Bool) (op : Alu) (w : Registers) :=
+  if vector ∨ wide k then w else put w 12 (op.plus 0 0)
+
+def clearSite (k : Kind) (vector : Bool) :=
+  checkSite k vector + (if vector ∨ wide k then 1 else 2)
+
+def initial (k : Kind) (vector : Bool) (op : Alu) (w : Registers) :=
+  let t := if vector ∧ ¬ wide k then put w 11 (op.plus 0 0) else w
+  put t 20 (op.plus (w (cursor vector)) (w 20))
+
+def initSteps (k : Kind) (vector : Bool) :=
+  (if vector ∧ ¬ wide k then 2 else 1) + (if k = .linf then 1 else 0)
+
+def exitSteps (k : Kind) (vector : Bool) :=
+  match k with
+  | .dot | .l2sq => 1
+  | .linf => if vector then 2 else 1
+  | .l0 => 4
+  | .hamming => 3
+
+def finished (k : Kind) (vector : Bool) (op : Alu) (w : Registers) :=
+  let r := accReg k vector
+  if wide k then w
+  else if k = .linf then put w 12 (op.mask (w r) 255)
+  else
+    let a := op.left (w r) 48
+    put (put w r a) 12 (op.right a 48)
 
 structure Control (code : List Insn) (start : Nat) : Prop where
-  zero : ∀ m, m ≠ .linf → ∀ w, runSegment code rv 2 (start+entry m) w =
-    let t := put w 14 0
-    if w 15 = 0 then .tail (address (start+589)) t else .tail (address (start+entry m+2)) t
-  maximum : ∀ w, runSegment code rv 1 (start+526) w =
-    if w 15 = 0 then .tail (address (start+588)) w else .tail (address (start+527)) w
-  empty : ∀ w, runSegment code rv 1 (start+588) w = .tail (address (start+589)) (put w 14 0)
-  clear : ∀ w, runSegment code rv 1 (start+527) w = .tail (address (start+528)) (put w 17 0)
-  setup : ∀ m op w, runSegment code op 3 (start+entry m+2) w =
-    .tail (address (start+head m)) (initial op w)
-  pivot : ∀ m op w, runSegment code op 2 (start+head m) w =
-    let t := put w (operand m) (op.plus (w 12) 0)
-    if w 11 = 0 then .tail (address (start+body m)) t else .tail (address (start+head m+2)) t
-  vector : ∀ m op w, runSegment code op (fetch m) (start+head m+2) w =
-    .read 1 (op.plus (w 16) 0) fun y => .tail (address (start+body m)) (put w (operand m) y)
-  more : ∀ m w, runSegment code rv 1 (start+head m-1) w =
-    if w 13 = w 15 then .tail (address (start+589)) w else .tail (address (start+head m)) w
+  select : ∀ k op w, runSegment code op (if wide k then 2 else 1) (start+entry k.mode) w =
+    let t := selected k op w
+    if w 19 = 0 then .tail (address (start+scalar k)) t
+    else .tail (address (start+checkSite k true)) t
+  check : ∀ k (vector : Bool) op w, runSegment code op (if vector ∨ wide k then 1 else 2)
+      (start+checkSite k vector) w =
+    let t := checked k vector op w
+    if w 20 = 0 then .tail (address (start + (if vector ∧ ¬ wide k then 582 else 670))) t
+    else .tail (address (start+clearSite k vector)) t
+  empty : ∀ op w, runSegment code op 2 (start+582) w =
+    .tail (address (start+670)) (put w 12 (op.plus 0 0))
+  init : ∀ k vector op w, runSegment code op (initSteps k vector) (start+clearSite k vector) w =
+    .tail (address (start+head k vector)) (initial k vector op w)
+  more : ∀ k vector w, runSegment code rv 1 (start+branch k vector) w =
+    if k = .linf then
+      if w (cursor vector) = w 20 then .tail (address (start+exitSite k vector)) w
+      else .tail (address (start+head k vector)) w
+    else
+      if w (cursor vector) ≠ w 20 then .tail (address (start+head k vector)) w
+      else .tail (address (start+exitSite k vector)) w
+  finish : ∀ k vector op w, runSegment code op (exitSteps k vector) (start+exitSite k vector) w =
+    .tail (address (start+670)) (finished k vector op w)
 
-def dotRegs (op : Alu) (w : Registers) (x : Nat) :=
-  let d := op.mul (w 17) x
-  let t := put (put (put w 5 x) 13 (op.plus (w 13) 1)) 17 d
-  put (put t 14 (op.plus d (w 14))) 16 (op.plus (w 16) 1)
+def pairLoads (vector : Bool) (op : Alu) (w : Registers) (next : Nat → Nat → Trace) :=
+  Trace.read 1 (op.plus (w 18) 0) fun x =>
+    if vector then .read 1 (op.plus (w 19) 0) (next x) else next x (w 11)
 
-def l0Regs (op : Alu) (w : Registers) (x : Nat) :=
-  let d := op.xor x (w 17)
-  let nz := op.ltU 0 d
-  let t := put (put (put w 5 x) 13 (op.plus (w 13) 1)) 17 d
-  put (put (put t 17 nz) 14 (op.plus (w 14) nz)) 16 (op.plus (w 16) 1)
+def advance (op : Alu) (w : Registers) (r : Nat) := put w r (op.plus (w r) 1)
 
-def hammingRegs (op : Alu) (w : Registers) (x : Nat) :=
-  let a := op.xor (w 17) x
+def loaded (k : Kind) (vector : Bool) (op : Alu) (w : Registers) (x y : Nat) :=
+  if vector then advance op (put (put w (if wide k then 11 else 12) x) 13 y) 19
+  else advance op (put w 13 x) 18
+
+def squared (op : Alu) (w : Registers) (r tmp x y : Nat) :=
+  let d := op.minus x y
+  let t := put (put w r d) tmp (sign d)
+  let a := magnitude op d
+  let b := op.subWord a (sign d)
+  put (put (put t r a) r b) r (op.mul b b)
+
+def counted (op : Alu) (w : Registers) (r tmp x y : Nat) :=
+  let a := op.xor y x
   let b := op.subWord a (op.mask (op.right a 1) 85)
   let c := op.plus (op.mask (op.right b 2) 51) (op.mask b 51)
-  let d := pop op x (w 17)
-  let t := put (put (put w 5 x) 13 (op.plus (w 13) 1)) 17 a
-  let t := put (put (put t 5 (op.right a 1)) 5 (op.mask (op.right a 1) 85)) 17 b
-  let t := put (put (put t 5 (op.mask b 51)) 17 (op.right b 2)) 17 (op.mask (op.right b 2) 51)
-  let t := put (put (put t 17 c) 5 (op.right c 4)) 17 (op.plus (op.right c 4) c)
-  put (put (put t 17 d) 14 (op.plus d (w 14))) 16 (op.plus (w 16) 1)
+  let t := put (put (put w r a) tmp (op.right a 1)) tmp (op.mask (op.right a 1) 85)
+  let t := put (put (put t r b) tmp (op.mask b 51)) r (op.right b 2)
+  let t := put (put (put t r (op.mask (op.right b 2) 51)) r c) tmp (op.right c 4)
+  put (put t r (op.plus (op.right c 4) c)) r (pop op x y)
+
+def updated (k : Kind) (vector : Bool) (op : Alu) (w : Registers) (x y : Nat) :=
+  let t := loaded k vector op w x y
+  let r := if vector then (if wide k then 11 else 12) else 13
+  let tmp := if vector then 13 else 14
+  let acc := accReg k vector
+  let t := match k with
+    | .dot => put t r (if vector then op.mul y x else op.mul x y)
+    | .l2sq => squared op t r tmp x y
+    | .l0 => put (put t r (op.xor x y)) r (op.ltU 0 (op.xor x y))
+    | .hamming => if vector then counted op t r tmp x y else counted op t r tmp y x
+    | .linf => t
+  let n := if k = .l0 ∨ k = .hamming then op.plus (w acc) (t r) else op.plus (t r) (w acc)
+  let t := put t acc n
+  if vector then advance op t 18 else t
 
 structure Arithmetic (code : List Insn) (start : Nat) : Prop where
-  dot : ∀ op w, runSegment code op 5 (start+498) w =
-    .read 1 (op.plus (w 13) 0) fun x => .tail (address (start+503)) (dotRegs op w x)
-  l0 : ∀ op w, runSegment code op 6 (start+552) w =
-    .read 1 (op.plus (w 13) 0) fun x => .tail (address (start+558)) (l0Regs op w x)
-  hamming : ∀ op w, runSegment code op 15 (start+568) w =
-    .read 1 (op.plus (w 13) 0) fun x => .tail (address (start+583)) (hammingRegs op w x)
+  body : ∀ k, k ≠ .linf → ∀ vector op w,
+    runSegment code op (branch k vector - head k vector) (start+head k vector) w =
+      pairLoads vector op w fun x y =>
+        .tail (address (start+branch k vector)) (updated k vector op w x y)
 
-def distanceRegs (square : Bool) (op : Alu) (w : Registers) :=
-  let t := if square then
-    let d := op.mul (w 17) (w 17)
-    let t := put (put w 17 d) 13 (op.plus (w 13) 1)
-    put t 14 (op.plus d (w 14))
-  else
-    put (put w 14 (op.plus (w 17) (w 14))) 13 (op.plus (w 13) 1)
-  put t 16 (op.plus (w 16) 1)
+def compared (vector : Bool) (op : Alu) (w : Registers) (x y : Nat) :=
+  let r := if vector then 12 else 13
+  let tmp := if vector then 13 else 14
+  let acc := accReg .linf vector
+  let t := if vector then put (put w r x) tmp y else put w r x
+  let d := op.minus x y
+  let t := put (put (put t r d) tmp (sign d)) r (magnitude op d)
+  let n := op.minus (magnitude op d) (sign d)
+  let t := put (put t tmp n) r (op.mask (w acc) 255)
+  put t acc (op.plus n 0)
 
-structure Distance (code : List Insn) (start : Nat) (square : Bool) : Prop where
-  load : ∀ op w, runSegment code op 2 (start + if square then 522 else 394) w =
-    .read 1 (op.plus (w 13) 0) fun x =>
-      if x ≥ w 17 then .tail (address (start + if square then 513 else 386)) (put w 5 x)
-      else .tail (address (start + if square then 524 else 396)) (put w 5 x)
-  forward : ∀ op w, runSegment code op 1 (start + if square then 513 else 386) w =
-    .tail (address (start + if square then 514 else 387)) (put w 17 (op.minus (w 5) (w 17)))
-  reverse : ∀ op w, runSegment code op 2 (start + if square then 524 else 396) w =
-    .tail (address (start + if square then 514 else 387)) (put w 17 (op.minus (w 17) (w 5)))
-  add : ∀ op w, runSegment code op (if square then 4 else 3) (start + if square then 514 else 387) w =
-    .tail (address (start + if square then 518 else 390)) (distanceRegs square op w)
+def retained (vector : Bool) (op : Alu) (w : Registers) :=
+  put w (accReg .linf vector) (op.plus (w (if vector then 12 else 13)) 0)
+
+def moved (vector : Bool) (op : Alu) (w : Registers) :=
+  advance op (if vector then advance op w 19 else w) 18
 
 structure Maximum (code : List Insn) (start : Nat) : Prop where
-  load : ∀ op w, runSegment code op 2 (start+538) w =
-    .read 1 (op.plus (w 13) 0) fun x =>
-      if x < w 14 then .tail (address (start+542)) (put w 5 x)
-      else .tail (address (start+540)) (put w 5 x)
-  forward : ∀ op w, runSegment code op 2 (start+540) w =
-    .tail (address (start+543)) (put w 14 (op.minus (w 5) (w 14)))
-  reverse : ∀ op w, runSegment code op 1 (start+542) w =
-    .tail (address (start+543)) (put w 14 (op.minus (w 14) (w 5)))
-  choose : ∀ op w, runSegment code op 2 (start+543) w =
-    let a := op.addWord (w 17) 0
-    if a < w 14 then .tail (address (start+531)) (put w 17 a)
-    else .tail (address (start+545)) (put w 17 a)
-  retain : ∀ op w, runSegment code op 2 (start+545) w =
-    .tail (address (start+531)) (put w 14 (op.plus (w 17) 0))
-  update : ∀ op w, runSegment code op 3 (start+531) w =
-    .tail (address (start+534))
-      (put (put (put w 13 (op.plus (w 13) 1)) 16 (op.plus (w 16) 1)) 17 (op.plus (w 14) 0))
+  compare : ∀ (vector : Bool) op w,
+    runSegment code op (if vector then 9 else 8) (start+head .linf vector) w =
+      pairLoads vector op w fun x y =>
+        let t := compared vector op w x y
+        if t (if vector then 12 else 13) < t (if vector then 13 else 14)
+        then .tail (address (start + (if vector then 531 else 626))) t
+        else .tail (address (start + (if vector then 543 else 636))) t
+  retain : ∀ (vector : Bool) op w,
+    runSegment code op 2 (start + (if vector then 543 else 636)) w =
+      .tail (address (start + (if vector then 531 else 626))) (retained vector op w)
+  move : ∀ (vector : Bool) op w,
+    runSegment code op (if vector then 2 else 1) (start + (if vector then 531 else 626)) w =
+      .tail (address (start+branch .linf vector)) (moved vector op w)
 
-structure Code (code : List Insn) (start : Nat) : Prop where
+structure Loops (code : List Insn) (start : Nat) : Prop where
   control : Control code start
   arithmetic : Arithmetic code start
-  distance : ∀ square, Distance code start square
   maximum : Maximum code start
 
 end

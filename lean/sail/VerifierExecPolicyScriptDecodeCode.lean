@@ -1,5 +1,6 @@
 import ExecPolicyScriptDecodeCode
 import VerifierExecPolicy
+import RegScript.RV.Verifier.Indexed
 
 /-! Check each block of the linked script_number helper. -/
 namespace RegScript.RV64.SailProof
@@ -13,12 +14,10 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem policy_script_decode_code : PolicyOp.ScriptDecode.Code code 5830 := by
-  exact ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl,
-    fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl,
-    fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ => rfl,
-    fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl,
-    fun _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ => rfl⟩
+theorem policy_script_decode_code : PolicyOp.ScriptDecode.Code code 6470 := by
+  constructor
+  all_goals try unfold PolicyOp.ScriptDecode.reject
+  all_goals intros; simp only [Indexed.replay_eq]; rfl
 
 end
 

@@ -14,9 +14,18 @@ ROOT = LEAN.parent
 
 
 def check_coverage():
-    """Every implementation in a release translation unit must be generated."""
-    units = [ROOT / "interpreter" / f"{name}.c"
-             for name in ("verify", "memory", "workspace", "values", "hash", "policy")]
+    """Check generated definitions and pin the handwritten boundary by file."""
+    interpreter = ROOT / "interpreter"
+    handwritten = {
+        "pages.c": {"rs_page_reads_init", "page_span", "rs_page_instruction", "rs_scan_program"},
+        "memory.c": {"rs_stream_segments"},
+        "policy.c": {"rs_extension_word"},
+        "sha256.h": {"rs_frame_length"},
+        "extensions.c": {"trim", "loadpath", "hash_bank", "txget", "digest_framed", "resume_stream"},
+    }
+    boundary = {}
+    units = [interpreter / f"{name}.c" for name in
+             ("verify", "memory", "workspace", "values", "hash", "policy", "pages", "extensions")]
     units.append(ROOT / "p2mr-program-compression/z16.c")
     covered = set()
     for unit in units:
@@ -38,6 +47,9 @@ def check_coverage():
             source = path.read_bytes()
             region = re.search(rb"/\* BEGIN Lean: " + name.encode() + rb" \*/\n(.*?)\n"
                                rb"/\* END Lean: " + name.encode() + rb" \*/", source, re.S)
+            if path.parent == interpreter and not region:
+                boundary.setdefault(path.name, set()).add(name)
+                continue
             start = decl["range"]["begin"]
             begin = start.get("expansionLoc", start)["offset"]
             loc = decl["range"]["end"]
@@ -45,12 +57,17 @@ def check_coverage():
             if not region or not region.start(1) <= begin <= end < region.end(1):
                 raise RuntimeError(f"{path}:{name} has no corresponding generated body")
             covered.add((path, name))
+    if boundary != handwritten:
+        raise RuntimeError(f"Expected handwritten definitions {handwritten}, got {boundary}")
     # Count included definitions once. Both the verifier and the decoder
     # have a function called field. The portable branch is the same
     # floor_log2 definition built with another preprocessor choice.
-    expected = Counter(("decoder/" if path.name == "z16.c" else "verifier/") + name
-                       for path, name in covered)
-    report = """import RegScript.Verifier.Recovery
+    # Extensions.Source checks the six generated handlers with cTree!
+    # separately from the release recovery lists.
+    groups = {"z16.c": "decoder/", "extensions.c": "extensions/"}
+    expected = Counter(groups.get(path.name, "verifier/") + name for path, name in covered)
+    report = """import RegScript.Extensions.Source
+import RegScript.Verifier.Recovery
 import RegScript.Verifier.Helpers
 import RegScript.Verifier.Reduction
 import RegScript.Zstd.Recovery
@@ -58,6 +75,8 @@ open RegScript.CSource.Clang
 #eval do
   for body in Release.imports ++ Helpers.imports ++ Reduction.imports do
     IO.println ("verifier/" ++ body.program.name)
+  for program in RegScript.RestrictedC.Verifier.ExtensionOps.programs do
+    IO.println ("extensions/" ++ program.name)
   for body in RegScript.Zstd.Recovery.imports do
     IO.println ("decoder/" ++ body.program.name)
 """
@@ -68,7 +87,7 @@ open RegScript.CSource.Clang
     if expected != recovered:
         raise RuntimeError(f"Missing imports {expected - recovered}, "
                            f"unexpected imports {recovered - expected}")
-    print(f"Checked generated regions and recovered bodies for {len(covered)} release functions.")
+    print(f"Checked generated regions and Lean programs for {len(covered)} release functions.")
 
 
 def change(text, before, after):
@@ -356,7 +375,7 @@ def change_policy(text):
     text = change(text, "readOrder : WordOrder := ⟨8, true⟩", "readOrder : WordOrder := ⟨8, false⟩")
     text = change(text, "writeOrder : WordOrder := ⟨8, false⟩", "writeOrder : WordOrder := ⟨8, true⟩")
     text = change_handler(text, "truth", ".ret (.convert .truth b .yes)", ".ret (.convert .truth b .no)")
-    text = change_handler(text, "byteop", "divisor := 8", "divisor := 4")
+    text = change_handler(text, "byteop", "fill := 0", "fill := 1")
     text = change_handler(text, "byteop", "fromEnd := 1", "fromEnd := 0")
     text = change_handler(text, "byteop", "xor := .xor", "xor := .and")
     text = change_handler(text, "scriptNumber", "shift := 8", "shift := 4")
@@ -413,7 +432,8 @@ def check_public_entry(directory, env):
             text = change(text, "⟨0x80, 0xbf, 0, 64, 8⟩", "⟨0x81, 0xbf, 0, 64, 4⟩")
         if name == "DequeOps.lean":
             text = change(text, "0xff, 0xa0, 4, 15, 8, 8", "0xfe, 0xa0, 4, 8, 8, 4")
-            text = change(text, "some 24, some 16, some 8", "some 8, some 16, some 24")
+            # Swap COUNT bytes 1 and 3 without changing the low byte or zero padding.
+            text = change(text, "some 8, some 16, some 24", "some 24, some 16, some 8")
         if name == "Verifier/Programs/Value.lean":
             text = change_values(text)
         if name == "HashPricing.lean":
@@ -437,7 +457,7 @@ def check_public_entry(directory, env):
                           "dispatch := [.increment, .debit 1]")
             text = change(text, "argumentUnit := 8", "argumentUnit := 4")
             text = change(text, "clearByte := 0", "clearByte := 1")
-            marker = '(.load status))\n                (.convert .integral u (.enumVal "SUCCESS_MARKER"))'
+            marker = '(.convert .integral u (.enumVal "SUCCESS_MARKER"))'
             text = change(text, marker, marker.replace("SUCCESS_MARKER", "INVALID"))
             text = change(text, '(.enumVal "MAX_IF")', '(.enumVal "MAX_REPEAT")')
             slots = '(.op ">=" i (.load (.arrow "call_count" u (.load d)))'
@@ -625,7 +645,7 @@ private def paths :""")
     compile_module("Verifier/Source/Policy.lean")
     expect_failure(scratch("CSource/Policy/Unsigned.lean"), "read_layout", env, "write_layout")
     expect_failure(scratch("CSource/Policy/Truth.lean"), "decoded", env, "round_trip")
-    expect_failure(scratch("CSource/Policy/Bytes.lean"), "tariff", env, "reversed", "operators")
+    expect_failure(scratch("CSource/Policy/Bytes.lean"), "padding", env, "reversed", "operators")
     expect_failure(scratch("CSource/Policy/Number.lean"), "geometry", env)
     expect_failure(scratch("CSource/Policy/Encode.lean"), "layout", env)
     expect_failure(scratch("CSource/Policy/Timelock.lean"), "number", env, "boundary", "fields")
@@ -712,8 +732,8 @@ private def paths :""")
     compile_module("CSourceDequeControl.lean")
     compile_module("CSource/Directory/Plan.lean")
     expect_failure(scratch("CSource/Workspace/BankError.lean"), "bankError_eq", env)
-    expect_failure(scratch("CSource/Directory/Control.lean"), "scan_eq", env,
-                   "cursorFill_eq", "owns_eq", "allocate_eq", "release_eq")
+    expect_failure(scratch("CSource/Directory/Control.lean"), "routine_decision", env,
+                   "scan_eq", "cursorFill_eq", "owns_eq", "allocate_eq", "release_eq")
     compile_module("CSource/Directory/Banks.lean")
     expect_failure(scratch("CSource/Directory/Placement.lean"), "fields", env)
     compile_module("CSource/Directory/Routines.lean")
@@ -866,14 +886,25 @@ theorem marker_eq (k : Nat) :
         check_mutations(root, env, marker, "interpreter/verify.c", [
             ("kind >= 0x2f", "kind >= 0x30", "marker_eq"),
         ])
+        # Check the dispatch guards before the marker predicate. Missing a
+        # guard can turn an assigned instruction into a SUCCESS marker.
+        check_c(root, env, "Verifier/Source/PackedWalk", "interpreter/verify.c",
+                ("id >= 16 && id <= 22", "id >= 16 && id < 22", "packed_constant_source"),
+                ("kind == 0x30 || kind == 0x32", "kind == 0x31 || kind == 0x32", "packed_policy_source"),
+                ("op == OP_HASH || op == OP_JOIN", "op == OP_HASH || op == OP_READ", "packed_instruction_source"))
+        check_c(root, env, "Extensions/Source", "interpreter/extensions.c",
+                ("field > RS_TX_OUTPUT_SCRIPT", "field >= RS_TX_OUTPUT_SCRIPT", "extension_source"),
+                ("fields->framed = code >= 0x80", "fields->framed = code >= 0xc1", "stream_fields_source"))
         check_c(root, env, "CSource/Dispatch/Base", "interpreter/internal.h",
                 ("OP_JOIN = 6", "OP_JOIN = 16", "route_eq"),
                 ("OP_PATH = 7", "OP_PATH = 17", "route_eq"))
         check_c(root, env, "Verifier/Reduction", "interpreter/packed.h",
                 ("a < b ? b - a", "a > b ? b - a", "recovered"),
                 ("(x >> 1) & 0x55", "(x >> 1) & 0x54", "recovered"),
-                ("result += d * d", "result += d + d", "recovered"),
-                ("vdupq_n_u8(pivot)", "vdupq_n_u8(0)", "generated_source"))
+                ("sum += d * d", "sum += d + d", "recovered"),
+                ("memset(repeated, pivot,", "memset(repeated, 0,", "recovered"),
+                ("y += step;", "y += 16;", "recovered"),
+                ("reduce_hamming(x, &pivot, n, 0)", "reduce_hamming(x, &pivot, n, 1)", "recovered"))
         subprocess.run(["lean", "tests/Entries.lean"], cwd=LEAN, env=env, check=True)
         check_access(root, env)
         check_ignored_read(root, env)
@@ -890,9 +921,18 @@ theorem marker_eq (k : Nat) :
                 ("rs_program_position(m, r, r->pos - 2)", "rs_program_position(m, r, r->pos - 1)", "sighash_source"),
                 ("m->cached_flags = 0;", "m->cached_flags = 1;", "sighash_source"),
                 ("value.len != 1) return false;", "value.len > 1) return false;", "sighash_source"))
+        check_c(root, env, "CSource/HostStatus", "interpreter/host.c",
+                ("status != RS_VALID && status != RS_INVALID", "status == RS_HOST_ERROR", "verdict_step"),
+                ("if (!success) call->failed", "if (success) call->failed", "completed_step"),
+                ("allowance - base", "allowance + base", "input_cost_source"),
+                ("call.failed || rs_workspace_error", "call.failed && rs_workspace_error", "finish_eq"))
+        check_c(root, env, "Verifier/Source/Batch", "interpreter/pages.c",
+                ("r, probe.reader.pos, more", "r, r->pos, more", "page_read_source"),
+                ("return RS_SCAN_COMPLETE;", "return RS_SCAN_SUCCESS;", "scan_decoded_source"))
         check_c(root, env, "Verifier/Source/Batch", "interpreter/verify.c",
+                ("RsPageReads *pages = m->v->pages;", "RsPageReads *pages = NULL;",
+                 "run_deque_main_source"),
                 ("scan ? NULL : &age", "scan ? &age : NULL", "batch_argument_source"),
-                ("code >> 12", "code >> 11", "deque_layout_source"),
                 ("memset(d.ages, 0, cursor_bytes)", "memset(d.ages, 1, cursor_bytes)",
                  "run_deque_program_source"),
                 ("id >= d->routine_count", "id > d->routine_count", "batch_visit_source"),
@@ -901,6 +941,8 @@ theorem marker_eq (k : Nat) :
                 ("more && id == 255", "more && id == 254", "batch_visit_source"),
                 ("d->call_count >= d->routine_count", "d->call_count > d->routine_count",
                  "call_deque_routine_source"))
+        check_c(root, env, "Verifier/Source/Batch", "interpreter/scan.h",
+                ("code >> 12", "code >> 11", "deque_layout_source"))
         check_c(root, env, "Verifier/Source/Batch", "interpreter/packed.h",
                 ("ext < 15", "ext < 14", "rs_directory_ranges_source"),
                 ("mask >= 32768", "mask > 32768", "rs_directory_ranges_source"))
@@ -934,7 +976,7 @@ theorem marker_eq (k : Nat) :
                 ("capacity, first, count;", "capacity, count, first;", "descriptor_types"))
         check_c(root, env, "BankSource", "interpreter/memory.c",
                 ("age < target->count", "age <= target->count", "op_tree"))
-        check_c(root, env, "CSourceDriver", "interpreter/verify.c",
+        check_c(root, env, "CSourceDriver", "interpreter/internal.h",
                 ("WALK_MORE } Outcome;", "WALK_MORE = 3 } Outcome;", None))
         check_c(root, env, "CSourceVerifierInput", "interpreter/register_script.h",
                 ("RS_MAX_WITNESS = 4000000", "RS_MAX_WITNESS = 4000 * 1000", None))

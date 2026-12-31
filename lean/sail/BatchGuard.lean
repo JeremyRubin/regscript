@@ -1,6 +1,6 @@
 import BatchReturn
 
-/-! Starting at batch_visit, save the caller before testing the RESTORE
+/-! Starting at rs_batch_visit, save the caller before testing the RESTORE
 guard. A definition short-circuits the call-count load. Neither rejected
 case reads a routine ID. -/
 namespace RegScript.RV64.SailProof.Batch

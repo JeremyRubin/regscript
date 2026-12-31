@@ -13,9 +13,8 @@ from inline_repeat import compact_size
 from register_deque import deque_program
 from register_fips205 import byte, deque_verifier, emit, static_repeat
 from register_policy import TimelockMode
-from register_stream import witness_stream as fips_stream
-from register_encoding import (branch, constant, hash_segments, load_builtin_curve, slice_value, timelock,
-                               verify, verify_equal, zeros)
+from register_encoding import (branch, constant, hash_segments, load_builtin_curve, schnorr_verify, slice_value,
+                               timelock, verify, verify_equal, zeros)
 from register_vm import DEQUE_LEAF_VERSION, Op, PolicyOp, execute_register, policy_arg, policy_op
 from script_vm import encode_script_num, serialize_witness
 
@@ -32,8 +31,7 @@ def threshold_2_of_3(public_keys):
         raise ValueError("expected three x-only public keys")
     signature, key, valid, total, digest, omitted = range(6)
     check_supplied = b"".join((
-        policy_op(PolicyOp.BIP340SCHNORR, valid, key, signature, digest),
-        verify(valid),
+        schnorr_verify(key, signature, digest),
         policy_op(PolicyOp.ADD, total, total, byte(1)),
     ))
     return b"".join((
@@ -55,7 +53,7 @@ def threshold_2_of_3(public_keys):
 def recovery_program(key, signer, preimage, mode):
     signer_hash = sha256(signer).digest()[:20]
     expected = sha256(preimage).digest()
-    selector, value, signature, public_key, valid = range(5)
+    selector, value, signature, public_key = range(4)
     schnorr_with_hashlock = b"".join((
         timelock(mode, byte(2)),
         emit(Op.READ, value, 32),
@@ -67,8 +65,7 @@ def recovery_program(key, signer, preimage, mode):
         emit(Op.READ, signature, 64),
         LOAD_SECP256K1,
         emit(Op.SIGHASH, value, 0),
-        policy_op(PolicyOp.BIP340SCHNORR, valid, public_key, signature, value),
-        verify(valid),
+        schnorr_verify(public_key, signature, value),
     ))
     immediate_wots = wots.packed_program(key.profile, key.commitment)
     body = (policy_arg(selector) + policy_op(PolicyOp.SIZE, value, selector)
@@ -110,7 +107,7 @@ def examples():
                              ("fips-abs-time", TimelockMode.ABS_TIME, 1700000000)):
         program = fips_program(public, mode, lock)
         yield name, spend(program, lock, 0xfffffffd,
-                          lambda digest: fips_stream(public, fips205_adapter.sign(private, digest)))
+                          lambda digest: fips205_adapter.sign(private, digest))
 
     secrets = [i.to_bytes(32, "big") for i in (1, 2, 3)]
     keys = [bip340.pubkey_gen(sk) for sk in secrets]

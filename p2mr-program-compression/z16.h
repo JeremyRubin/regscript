@@ -21,7 +21,9 @@ typedef struct {
     uint16_t huffman[2048];
 } Z16Workspace;
 
-/* A body starts at CompactSize(D), after the selector.
+/* The host checks the P2MR control block and raw commitment first.
+ * A raw miss for Tapscript (0xc0) fails without calling the decoder.
+ * A body starts at CompactSize(D), after the selector.
  * Check the size and schedule prefix without decoding the blocks. The
  * caller checks the witness expansion limit before providing storage. */
 bool z16_size(const uint8_t *body, size_t body_size, size_t *decoded_size);

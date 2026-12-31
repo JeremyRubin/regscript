@@ -1,7 +1,7 @@
 import BatchState
 
 /-! Establish the frame for the first routine ID directly from the
-entry to batch_visit. RESTORE has a separate guard before that read. -/
+entry to rs_batch_visit. RESTORE has a separate guard before that read. -/
 namespace RegScript.RV64.SailProof.Batch
 
 open BatchId CSource Verifier

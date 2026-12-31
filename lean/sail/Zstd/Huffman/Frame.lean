@@ -17,9 +17,9 @@ variable {domain : Nat → Prop} {s : Cpu} {v w u t r : Registers} {m a z : RAM}
 
 structure CodedFrame (domain : Nat → Prop) (v : Registers) (m : RAM)
     (w u : Registers) (a : RAM) (body : List Byte) : Prop where
-  args : Arguments v w 6551
+  args : Arguments v w ZstdPC.raw
   frame : ReturnFrame v w m (frameRAM v a)
-  call : BlockCall v w u a 6589
+  call : BlockCall v w u a ZstdPC.decode
   input : Block.Input domain u
   layout : LiteralLayout v a body
   origin : a = parsed v w m (sizeField (v 14) ++ body)
@@ -68,7 +68,7 @@ theorem CodedFrame.keep {b : RAM} (ctx : CodedFrame domain v m w u a body)
 theorem CodedFrame.returnZero (ctx : CodedFrame domain v m w u a body)
     (h : DirectEntry domain v) (link : v 1 = address pc)
     (fixed : Block.Fixed u r) (callers : Block.Callers v u (frameRAM v a) z)
-    (zero : r 11 = 0) (hit : Link.AtPC text domain s fuel (6833+503) r z) :
+    (zero : r 11 = 0) (hit : Link.AtPC text domain s fuel (ZstdPC.block+503) r z) :
     DirectFailure domain v pc s := by
   obtain ⟨b,same,status,back⟩ := zstd_block_return.finish verifier_image ctx.input.toStack
     ctx.call.link hit fixed (by rw [zero]; decide) callers.saved
@@ -81,7 +81,7 @@ theorem CodedFrame.returnZero (ctx : CodedFrame domain v m w u a body)
 theorem CodedFrame.reject (ctx : CodedFrame domain v m w u a body)
     (h : DirectEntry domain v) (link : v 1 = address pc)
     (fixed : Block.Fixed u r) (callers : Block.Callers v u (frameRAM v a) z)
-    (hit : Link.AtPC text domain s fuel (6833+502) r z) :
+    (hit : Link.AtPC text domain s fuel (ZstdPC.block+502) r z) :
     DirectFailure domain v pc s := by
   have pop := hit.then_tail verifier_image (by decide) (zstd_block_return.reject _ _)
   exact ctx.returnZero h link (fixed.keep (Preserved.put_reg _ 11 _ rfl)) callers rfl pop

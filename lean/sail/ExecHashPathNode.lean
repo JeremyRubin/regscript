@@ -45,7 +45,7 @@ private theorem PathNodeCode.check (code : PathNodeCode (loadLinked text 0) star
     let t := pathLimit rv w packed.toNat
     Active domain v t pc m ∧ t 19 = index ∧ t 21 = packed.toNat/32 ∧ t 10 = packed.toNat ∧
       Link.AtPC text domain s (fuel+7)
-        (if index < 256^(1+packed.toNat/32) then start+98 else start+287) t m := by
+        (if index < 256^(1+packed.toNat/32) then start+98 else start+337) t m := by
   have := active.stack.top
   have := active.stack.fits 2
   refine ⟨?_, idx, Nat.shiftRight_eq_div_pow _ _, rfl, ?_⟩
@@ -72,7 +72,7 @@ private theorem PathNodeCode.decode (code : PathNodeCode (loadLinked text 0) sta
     (flags : readLE m 1 (base v+103) = mode.toNat) :
     ∃ t, PathArgs domain v t pc m index (1+packed.toNat/32) (1+packed.toNat%32) mode ∧
       t 11 = sel.toNat ∧ Link.AtPC text domain s (fuel+6)
-        (if sel = 0xff then start+253 else start+104) t m := by
+        (if sel = 0xff then start+303 else start+104) t m := by
   let t := pathDecode rv w sel.toNat mode.toNat
   have := active.stack.top
   have := active.stack.fits 2
@@ -105,7 +105,7 @@ theorem PathNodeCode.validate (code : PathNodeCode (loadLinked text 0) start sou
     if index < 256^(1+packed.toNat/32) then
       ∃ t, PathArgs domain v t pc m index (1+packed.toNat/32) (1+packed.toNat%32) mode ∧
         t 11 = sel.toNat ∧ Link.AtPC text domain s (fuel+7+6)
-          (if sel = 0xff then start+253 else start+104) t m
+          (if sel = 0xff then start+303 else start+104) t m
     else PolicyOp.Answer text domain s v pc m false := by
   obtain ⟨frame, same, high, value, next⟩ := code.check image hit active idx field
   split <;> rename_i ok

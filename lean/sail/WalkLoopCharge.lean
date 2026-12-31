@@ -41,10 +41,10 @@ theorem Body.write (h : Body domain v pc p len x w m) (i n : Nat)
 def Admitted (text : List Nat) (domain : Nat → Prop) (s : Cpu) (start pc p len : Nat)
     (v : Registers) (x : Prefix) (m : RAM) :=
   ∃ cost t, Body domain v pc p len x t m ∧ t 10 = v 10 ∧ t 13 = v 11 ∧
-    Link.AtPC text domain s cost (start+121) t m
+    Link.AtPC text domain s cost (start+128) t m
 
 theorem Fee.scan (fee : Fee (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+108) w m)
+    (hit : Link.AtPC text domain s fuel (start+115) w m)
     (h : Body domain v pc p len x w m) (scan : v 11 ≠ 0) (fits : v 11 < 2^64) (machine : v 10 < 2^64) :
     Admitted text domain s start pc p len v x m := by
   have branch := fee.mode rv w
@@ -55,10 +55,10 @@ theorem Fee.scan (fee : Fee (loadLinked text 0) start) (image : Link.Image text)
     hit.then_tail image (by decide) branch⟩
 
 private theorem Fee.checked (fee : Fee (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+108) w m)
+    (hit : Link.AtPC text domain s fuel (start+115) w m)
     (h : Body domain v pc p len x w m) (exec : v 11 = 0) (machine : v 10 < 2^64) :
     Link.AtPC text domain s (fuel+4)
-      (if x.width.toNat = 0 then start+63 else start+112) (put (put w 10 (v 10)) 13 0) m := by
+      (if x.width.toNat = 0 then start+63 else start+119) (put (put w 10 (v 10)) 13 0) m := by
   have branch := fee.mode rv w
   dsimp only at branch
   rw [h.regs.machine, show rv.plus (v 10) 0 = v 10 from Nat.mod_eq_of_lt machine,
@@ -91,7 +91,7 @@ def ChargeResult (text : List Nat) (domain : Nat → Prop) (s : Cpu) (start pc p
   | some (true, next) => Admitted text domain s start pc p len v x (receipt v m next)
 
 theorem Fee.execute (fee : Fee (loadLinked text 0) start) (loop : LoopEntry text start reader)
-    (hit : Link.AtPC text domain s fuel (start+108) w m)
+    (hit : Link.AtPC text domain s fuel (start+115) w m)
     (h : Body domain v pc p len x w m) (exec : v 11 = 0) (machine : v 10 < 2^64)
     (meter : x.width.toNat ≠ 0 → Meter domain v m work calls)
     (sep : Separate v p len) (abi : SizeABI) :

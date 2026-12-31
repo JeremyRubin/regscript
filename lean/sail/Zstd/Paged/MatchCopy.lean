@@ -55,7 +55,7 @@ theorem Prepared.done (prep : Prepared w t o pos dist len)
   simp [slots] at free
   exact old i (by omega) q (by simp; omega)
 
-theorem copyFragment (hit : Link.AtPC text domain s fuel (8788+103) t (preparedRAM o m pos dist))
+theorem copyFragment (hit : Link.AtPC text domain s fuel (ZstdPC.copy+103) t (preparedRAM o m pos dist))
     (h : o.Layout domain) (st : o.Stored m) (atPos : o.At m pos)
     (prep : Prepared w t o pos dist len)
     (ok : installedOwner o m pos dist = (pos-dist)/2048)
@@ -63,7 +63,7 @@ theorem copyFragment (hit : Link.AtPC text domain s fuel (8788+103) t (preparedR
     (length : 0 < len) (size : pos+len ≤ o.size) :
     let n := pieceLength pos dist len
     Link.ThroughMemory text domain (fun back => ∃ r, Active w r o dist len ∧ r 8 = n ∧
-      r 19 = 1 ∧ Resume domain back (8788+194) r (copied o m pos dist n)) s := by
+      r 19 = 1 ∧ Resume domain back (ZstdPC.copy+194) r (copied o m pos dist n)) s := by
   have := h.limit
   have live : pos < o.size := by omega
   obtain ⟨_,r,count,target,src,same,go⟩ :=

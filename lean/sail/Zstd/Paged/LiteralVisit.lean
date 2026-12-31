@@ -25,9 +25,9 @@ def site : Site where
   kept := Preserved
   trans p q := fun i h => (q i h).trans (p i h)
   ready u _ := u 23 = 63 ∧ u 24 = 64 ∧ u 25 = 4096 ∧ u 27 = 8
-  entry := 8319+98
-  accept := 8319+206
-  reject := 8319+347
+  entry := ZstdPC.emit+98
+  accept := ZstdPC.emit+206
+  reject := ZstdPC.emit+347
   ok _ := True
   failed _ := True
 
@@ -58,7 +58,7 @@ private theorem Dispatched.after (ready : Dispatched u v idx n left)
   simp
   omega
 
-private theorem afterGroup (hit : Link.AtPC Verifier.text domain s fuel (8319+184) v a)
+private theorem afterGroup (hit : Link.AtPC Verifier.text domain s fuel (ZstdPC.emit+184) v a)
     (cur : Cursor domain a (u 9) idx (total-n) segment (available-n) next)
     (hn : min (u 11) available = n) (small : u 11 < 2^31)
     (apart : u 9+92 ≤ u 10 ∨ u 10+n ≤ u 9)

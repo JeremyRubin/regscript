@@ -1,6 +1,6 @@
 import WalkExecDriverState
 
-/-! Follow consecutive returns until walk_step runs again, a new
+/-! Follow consecutive returns until rs_walk_step runs again, a new
   batch ID reaches its descriptor, or the verifier must reject.
   Every recursion removes exactly one saved reader. -/
 namespace RegScript.RV64.SailProof.WalkBatch

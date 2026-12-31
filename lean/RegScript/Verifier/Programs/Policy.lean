@@ -224,8 +224,8 @@ def putBool : Program :=
   let dst : Expr := (.param "dst" u)
   let value : Expr := (.param "value" b)
   let word := Expr.var "word" "uint8_t[8]"
-  let bytes := List.replicate 7 (Expr.convert .integral w8 (.num 0 i)) ++
-    [.convert .integral w8 (.load value)]
+  let bytes := Expr.convert .integral w8 (.load value) ::
+    List.replicate 7 (.convert .integral w8 (.num 0 i))
   ⟨"put_bool", b, "static ", [(.named "m" "Machine *"), (.named "dst" u), (.named "value" b)],
     (.block
       [
@@ -319,7 +319,7 @@ def writeWord : Program :=
               (.convert .array "uint8_t *" vOut),
               (.load value),
               (.sizeOfExpr (.group vOut)),
-              (.convert .truth b .no)])),
+              (.convert .truth b .yes)])),
         (.ret
           (.call b callRsWriteValue
             [
@@ -409,7 +409,7 @@ def wordBoundaryHandler (spec : WordBoundarySpec) : Program :=
                 .absent),
               (.eval
                 (.op "=" w64 value
-                  (.call w64 callReadUnsigned [(.load input), (.convert .truth b .no)]))),
+                  (.call w64 callReadUnsigned [(.load input), (.convert .truth b .yes)]))),
               (.branch
                 (.op "<" i (.load value) (.convert .integral w64 (.num spec.compactTag i)))
                 (.block
@@ -542,7 +542,7 @@ def wordBoundaryHandler (spec : WordBoundarySpec) : Program :=
           (.ret (.convert .truth b .no))
           .absent),
         (.eval
-          (.op "=" w64 value (.call w64 callReadUnsigned [(.load input), (.convert .truth b .no)]))),
+          (.op "=" w64 value (.call w64 callReadUnsigned [(.load input), (.convert .truth b .yes)]))),
         (.branch
           (.op "==" i (.convert .integral i (.load format)) (.num 0 i))
           (.block
@@ -631,13 +631,24 @@ def productHigh : Program :=
                     (.convert .integral w64 (.cast .integral w32 (.load mid)))))
                 (.num 32 i)))))])⟩
 
+/-- A fixed eight-byte loop lets Clang read a word with one unaligned load
+on x86-64 and AArch64. Keep the inline hint so that the width checks fit
+in the arithmetic and product handlers without a call per operand. -/
 def numericOperand : Program :=
   let r : Expr := (.param "r" "Reader *")
   let selector : Expr := (.var "selector" w8)
   let m : Expr := (.param "m" "Machine *")
   let bytes : Expr := (.var "bytes" "RsSpan")
   let vOut : Expr := (.param "out" "uint64_t *")
-  ⟨"numeric_operand", b, "static ", [(.named "m" "Machine *"), (.named "r" "Reader *"), (.named "out" "uint64_t *")],
+  let word := Expr.var "word" w64
+  let index := Expr.var "i" u
+  let byte (n : Expr) := Expr.convert .unqual w8
+    (.index "const uint8_t" (.load (.dot "data" "const uint8_t *" bytes)) n)
+  let width (n : Nat) := Stmt.branch
+    (.op "!=" i (.load (.dot "len" sz bytes)) (.convert .integral sz (.num n i)))
+    (.ret (.convert .truth b .no)) .absent
+  let store (x : Expr) := Stmt.eval (.op "=" w64 (.unary "*" w64 (.load vOut)) x)
+  ⟨"numeric_operand", b, "static inline ", [(.named "m" "Machine *"), (.named "r" "Reader *"), (.named "out" "uint64_t *")],
     (.block
       [
         (.declare [(.named "selector" w8)]),
@@ -649,27 +660,30 @@ def numericOperand : Program :=
               (.call b callRsSource [(.load m), (.load selector), (.unary "&" "RsSpan *" bytes)])))
           (.ret (.convert .truth b .no))
           .absent),
-        (.branch
-          (.op "&&" i
+        .branch
+          (.op "||" i
+            (.op "<" i (.convert .integral i (.load selector)) (.enumVal "RS_REGISTERS"))
             (.group
-              (.op "||" i
-                (.op "<" i (.convert .integral i (.load selector)) (.enumVal "RS_REGISTERS"))
-                (.group
-                  (.op "&&" i
-                    (.op ">=" i (.convert .integral i (.load selector)) (.hex 0x40 i))
-                    (.op "<=" i (.convert .integral i (.load selector)) (.hex 0x7f i))))))
-            (.op "!=" i (.load (.dot "len" sz bytes)) (.convert .integral sz (.num 8 i))))
-          (.ret (.convert .truth b .no))
-          .absent),
-        (.eval
-          (.op "=" w64
-            (.unary "*" w64 (.load vOut))
-            (.cond w64
               (.op "&&" i
-                (.op ">=" i (.convert .integral i (.load selector)) (.hex 0x20 i))
-                (.op "<" i (.convert .integral i (.load selector)) (.hex 0x30 i)))
-              (.convert .integral w64 (.num 0 i))
-              (.call w64 callReadUnsigned [(.load bytes), (.convert .truth b .no)])))),
+                (.op ">=" i (.convert .integral i (.load selector)) (.hex 0x40 i))
+                (.op "<=" i (.convert .integral i (.load selector)) (.hex 0x7f i)))))
+          (.block [
+            width 8,
+            .declare [.initialized "word" w64 (.convert .integral w64 (.num 0 i))],
+            .forLoop
+              (.declare [.initialized "i" u (.convert .integral u (.num 0 i))])
+              (.op "<" i (.load index) (.convert .integral u (.num 8 i)))
+              (.unary "++" u index)
+              (.eval (.update "|=" w64 w64 word
+                (.op "<<" w64 (.cast .integral w64 (byte (.load index)))
+                  (.group (.op "*" u (.convert .integral u (.num 8 i)) (.load index)))))),
+            store (.load word)])
+          (.branch
+            (.op "&&" i
+              (.op ">=" i (.convert .integral i (.load selector)) (.hex 0x20 i))
+              (.op "<" i (.convert .integral i (.load selector)) (.hex 0x30 i)))
+            (store (.convert .integral w64 (.num 0 i)))
+            (.block [width 1, store (.convert .integral w64 (byte (.num 0 i)))])),
         (.ret (.convert .truth b .yes))])⟩
 
 def arithmetic : Program :=
@@ -719,25 +733,24 @@ def arithmetic : Program :=
                         (.op "<" i (.load x) (.load y)))]))),
               (.fallback (.ret (.convert .truth b .no)))]))])⟩
 
-def truth : Program :=
-  let vI : Expr := (.var "i" sz)
-  let a : Expr := (.param "a" "RsSpan")
-  ⟨"truth", b, "static ", [(.named "a" "RsSpan")],
-    (.block
-      [
-        (.forLoop
-          (.declare [(.initialized "i" sz (.convert .integral sz (.num 0 i)))])
-          (.op "<" i (.load vI) (.load (.dot "len" sz a)))
-          (.unary "++" sz vI)
-          (.block
-            [
-              (.branch
-                (.convert .unqual w8
-                  (.index "const uint8_t" (.load (.dot "data" "const uint8_t *" a)) (.load vI)))
-                (.ret (.convert .truth b .yes))
-                .absent)])),
-        (.ret (.convert .truth b .no))])⟩
+private def spanByte (span offset : Expr) : Expr :=
+  .convert .unqual w8 (.index "const uint8_t" (.load (.dot "data" "const uint8_t *" span)) offset)
 
+private def eachByte (bound : Expr) (body : Stmt) : Stmt :=
+  let idx := Expr.var "i" sz
+  .forLoop (.declare [.initialized "i" sz (.convert .integral sz (.num 0 i))])
+    (.op "<" i (.load idx) bound) (.unary "++" sz idx) body
+
+def truth : Program :=
+  let a := Expr.param "a" "RsSpan"
+  let len := Expr.load (.dot "len" sz a)
+  let bits := Expr.var "bits" w8
+  ⟨"truth", b, "static ", [.named "a" "RsSpan"], .block [
+    .branch (.op "&&" i len (.convert .integral i (spanByte a (.num 0 i)))) (.ret (.convert .truth b .yes)) .absent,
+    .declare [.initialized "bits" w8 (.convert .integral w8 (.num 0 i))],
+    eachByte len (.eval (.update "|=" w8 i bits
+      (.convert .integral i (spanByte a (.load (.var "i" sz)))))),
+    .ret (.convert .truth b (.op "!=" i (.convert .integral i (.load bits)) (.num 0 i))) ]⟩
 
 private def operator : ByteOperator → String
   | .xor => "^"
@@ -753,9 +766,23 @@ def byteopHandler (spec : ByteOpSpec) : Program :=
   let vI : Expr := (.var "i" sz)
   let len : Expr := (.var "len" sz)
   let result : Expr := (.var "result" "uint8_t[520]")
-  let x : Expr := (.var "x" w8)
-  let y : Expr := (.var "y" w8)
-  let dst : Expr := (.param "dst" u)
+  let dst : Expr := .param "dst" u
+  let common := Expr.load (.var "common" sz)
+  let left := Expr.load (.dot "len" sz a)
+  let right := Expr.load (.dot "len" sz vB)
+  let buf := Expr.convert .array "uint8_t *" result
+  let binary := fun name op => Stmt.label (.enumVal name)
+    (eachByte common (.eval (.op "=" w8 (.index w8 buf (.load vI))
+      (.convert .integral w8 (.op (operator op) i
+        (.convert .integral i (spanByte a (.load vI)))
+        (.convert .integral i (spanByte vB (.load vI))))))))
+  let out := Expr.convert .bit "void *" (.op "+" "uint8_t *" buf common)
+  let tailLen := Expr.op "-" sz (.load len) common
+  let src := Expr.load (.dot "data" "const uint8_t *" (.var "longer" "RsSpan"))
+  let clear := Expr.convert .function "void *(*)(void *, int, unsigned long)"
+    (.fn "memset" "void *(void *, int, unsigned long)")
+  let copy := Expr.convert .function "void *(*)(void *, const void *, unsigned long)"
+    (.fn "memcpy" "void *(void *, const void *, unsigned long)")
   ⟨"byteop", b, "static ", [(.named "m" "Machine *"), (.named "r" "Reader *"), (.named "kind" u), (.named "dst" u)],
     (.block
       [
@@ -773,17 +800,6 @@ def byteopHandler (spec : ByteOpSpec) : Program :=
           (.op "&&" i
             (.op "<=" i (.load kind) (.convert .integral u (.enumVal "P_OR")))
             (.unary "!" i (.call b callRsOperand [(.load m), (.load r), (.unary "&" "RsSpan *" vB)])))
-          (.ret (.convert .truth b .no))
-          .absent),
-        (.branch
-          (.unary "!" i
-            (.call b callDebit
-              [
-                (.load m),
-                (.call sz callUnits
-                  [
-                    (.op "+" sz (.load (.dot "len" sz a)) (.load (.dot "len" sz vB))),
-                    (.convert .integral sz (.num spec.divisor i))])]))
           (.ret (.convert .truth b .no))
           .absent),
         (.declare
@@ -828,73 +844,20 @@ def byteopHandler (spec : ByteOpSpec) : Program :=
                               (.index "const uint8_t"
                                 (.load (.dot "data" "const uint8_t *" a))
                                 (.load vI)))))))))])
-            (.block
-              [
-                (.forLoop
-                  (.declare [(.initialized "i" sz (.convert .integral sz (.num 0 i)))])
-                  (.op "<" i (.load vI) (.load len))
-                  (.unary "++" sz vI)
-                  (.block
-                    [
-                      (.declare
-                        [
-                          (.initialized "x" w8
-                            (.convert .integral w8
-                              (.cond i
-                                (.op "<" i (.load vI) (.load (.dot "len" sz a)))
-                                (.convert .integral i
-                                  (.convert .unqual w8
-                                    (.index "const uint8_t"
-                                      (.load (.dot "data" "const uint8_t *" a))
-                                      (.load vI))))
-                                (.num spec.padA.toNat i))))]),
-                      (.declare
-                        [
-                          (.initialized "y" w8
-                            (.convert .integral w8
-                              (.cond i
-                                (.op "<" i (.load vI) (.load (.dot "len" sz vB)))
-                                (.convert .integral i
-                                  (.convert .unqual w8
-                                    (.index "const uint8_t"
-                                      (.load (.dot "data" "const uint8_t *" vB))
-                                      (.load vI))))
-                                (.num spec.padB.toNat i))))]),
-                      (.switch
-                        (.load kind)
-                        (.block
-                          [
-                            (.label
-                              (.enumVal "P_XOR")
-                              (.eval
-                                (.op "=" w8
-                                  (.index w8 (.convert .array "uint8_t *" result) (.load vI))
-                                  (.convert .integral w8
-                                    (.op (operator spec.xor) i
-                                      (.convert .integral i (.load x))
-                                      (.convert .integral i (.load y))))))),
-                            .stop,
-                            (.label
-                              (.enumVal "P_AND")
-                              (.eval
-                                (.op "=" w8
-                                  (.index w8 (.convert .array "uint8_t *" result) (.load vI))
-                                  (.convert .integral w8
-                                    (.op (operator spec.and) i
-                                      (.convert .integral i (.load x))
-                                      (.convert .integral i (.load y))))))),
-                            .stop,
-                            (.label
-                              (.enumVal "P_OR")
-                              (.eval
-                                (.op "=" w8
-                                  (.index w8 (.convert .array "uint8_t *" result) (.load vI))
-                                  (.convert .integral w8
-                                    (.op (operator spec.or) i
-                                      (.convert .integral i (.load x))
-                                      (.convert .integral i (.load y))))))),
-                            .stop,
-                            (.fallback (.ret (.convert .truth b .no)))]))]))]))),
+            (.block [
+              .declare [.initialized "common" sz (.cond sz (.op "<" i left right) left right)],
+              .switch (.load kind) (.block [
+                binary "P_XOR" spec.xor, .stop,
+                binary "P_AND" spec.and, .stop,
+                binary "P_OR" spec.or, .stop,
+                .fallback (.ret (.convert .truth b .no))]),
+              .branch (.op "<" i common (.load len)) (.block [
+                .declare [.initialized "longer" "RsSpan"
+                  (.cond "RsSpan" (.op ">" i left right) (.load a) (.load vB))],
+                .branch (.op "==" i (.load kind) (.convert .integral u (.enumVal "P_AND")))
+                  (.eval (.call "void *" clear [out,.num spec.fill i,tailLen]))
+                  (.eval (.call "void *" copy [out,.convert .bit "const void *"
+                    (.op "+" "const uint8_t *" src common),tailLen]))]) .absent]))),
         (.ret
           (.call b callRsWriteValue
             [
@@ -908,7 +871,7 @@ def byteopHandler (spec : ByteOpSpec) : Program :=
                       (.load len)])))]))])⟩
 
 def byteop : Program := byteopHandler {
-  divisor := 8, fromEnd := 1, padA := 0, padB := 0
+  fromEnd := 1, fill := 0
   xor := .xor, and := .and, or := .or }
 
 def loadCurveHandler (spec : CurveLoadSpec) : Program :=
@@ -1045,6 +1008,16 @@ def schnorrHandler (spec : SchnorrSpec) : Program :=
   let measured : Expr := (.var "measured" sz)
   let valid : Expr := (.var "valid" b)
   let dst : Expr := (.param "dst" u)
+  let expected := Expr.var "expected" "RsSpan"
+  let read := Expr.call b callRsSource
+    [.load m, .cast .integral w8 (.load dst), .unary "&" "RsSpan *" expected]
+  let matchesRegister := Expr.op "&&" i
+    (.op "&&" i (.convert .integral i read)
+      (.op "==" i (.load (.dot "len" sz expected)) (.convert .integral sz (.num 8 i))))
+    (.op "==" i (.call w64 callReadUnsigned [.load expected, .convert .truth b .yes])
+      (.cast .integral w64 (.load valid)))
+  let matchesLiteral := Expr.op "==" i (.load dst)
+    (.op "+" u (.num 14 u) (.cast .integral u (.load valid)))
   let operand : SignatureOperand → Expr
     | .key => .load pk
     | .signature => .load sig
@@ -1052,7 +1025,8 @@ def schnorrHandler (spec : SchnorrSpec) : Program :=
   ⟨"schnorr", b, "static ", [(.named "m" "Machine *"), (.named "r" "Reader *"), (.named "dst" u)],
     (.block
       [
-        (.declare [(.named "pk" "RsSpan"), (.named "sig" "RsSpan"), (.named "msg" "RsSpan")]),
+        (.declare [(.named "pk" "RsSpan"), (.named "sig" "RsSpan"), (.named "msg" "RsSpan"),
+          (.named "expected" "RsSpan")]),
         (.declare [(.named "valid" b)]),
         (.branch
           (.op "||" i
@@ -1146,7 +1120,8 @@ def schnorrHandler (spec : SchnorrSpec) : Program :=
                       operand spec.second,
                       operand spec.third,
                       (.unary "&" "_Bool *" valid)])))
-              (.convert .integral i (.call b callPutBool [(.load m), (.load dst), (.load valid)])))))])⟩
+              (.group (.cond i (.op "<" i (.load dst) (.convert .integral u (.num 14 i)))
+                matchesRegister matchesLiteral)))))])⟩
 
 def schnorr : Program := schnorrHandler {
   signatureFactor := 2, messageWidth := 32, limbWidth := 8, factor := 10, bias := 4
@@ -1426,20 +1401,11 @@ def rsPolicyOp : Program :=
                 (.label
                   (.enumVal "P_BOOLOR")
                   (.branch
-                    (.op "||" i
                       (.op "||" i
                         (.unary "!" i
                           (.call b callRsOperand [(.load m), (.load r), (.unary "&" "RsSpan *" a)]))
                         (.unary "!" i
                           (.call b callRsOperand [(.load m), (.load r), (.unary "&" "RsSpan *" vB)])))
-                      (.unary "!" i
-                        (.call b callDebit
-                          [
-                            (.load m),
-                            (.call sz callUnits
-                              [
-                                (.op "+" sz (.load (.dot "len" sz a)) (.load (.dot "len" sz vB))),
-                                (.convert .integral sz (.num 8 i))])])))
                     (.ret (.convert .truth b .no))
                     .absent))),
               (.eval
@@ -1459,15 +1425,8 @@ def rsPolicyOp : Program :=
                 (.label
                   (.enumVal "P_VERIFY")
                   (.branch
-                    (.op "||" i
                       (.unary "!" i
                         (.call b callRsOperand [(.load m), (.load r), (.unary "&" "RsSpan *" a)]))
-                      (.unary "!" i
-                        (.call b callDebit
-                          [
-                            (.load m),
-                            (.call sz callUnits
-                              [(.load (.dot "len" sz a)), (.convert .integral sz (.num 8 i))])])))
                     (.ret (.convert .truth b .no))
                     .absent))),
               (.eval (.op "=" b value (test a))),
@@ -1530,16 +1489,9 @@ def rsPolicyOp : Program :=
                                   (.load (.arrow "v" "const RsVerifier *" (.load m))),
                                   (.load kind),
                                   (.load a)]))))))))),
-              (.label
-                (.enumVal "P_RES1")
-                (.label
-                  (.enumVal "P_RES2")
-                  (.ret
-                    (.call b callRsTake
-                      [(.load r), (.convert .integral sz (.num 1 i)), (.unary "&" "RsSpan *" a)])))),
               (.label (.enumVal "P_LOADCURVE") (.ret (.call b callLoadCurve [(.load m), (.load r)]))),
               (.label
-                (.enumVal "P_BIP340SCHNORR")
+                (.enumVal "P_BIP340SCHNORRVERIFY")
                 (.ret (.call b callSchnorr [(.load m), (.load r), (.load dst)]))),
               (.fallback (.ret (.convert .truth b .no)))]))])⟩
 

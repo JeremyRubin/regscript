@@ -15,9 +15,9 @@
 One Schnorr instruction can check signatures on secp256k1, NIST P-521,
 or a curve whose parameters appear in the committed program. The check
 takes the public key’s x-coordinate and a 32-byte message. The fixed-key
-P-521 example uses an 82-byte program and a 132-byte signature. It costs
-3,050 ticks with the named curve. The same check with explicit P-521
-parameters costs 80,271 ticks under the generic arithmetic tariff.
+P-521 example uses an 80-byte program and a 132-byte signature. It costs
+3,047 ticks with the named curve. The same check with explicit P-521
+parameters costs 80,268 ticks under the generic arithmetic tariff.
 
 ## Copyright
 
@@ -27,7 +27,7 @@ This document is licensed under BSD-3-Clause.
 
 Putting the point operations in one instruction lets a node recover the
 public point once and compute both scalar products together. `LOADCURVE`
-selects the domain for `BIP340SCHNORR`. Named curves can use specialized
+selects the domain for `BIP340SCHNORRVERIFY`. Named curves can use specialized
 backends and work charges. For explicit parameters, nodes must agree on
 the arithmetic even when those parameters fail to define a secure
 curve. A program can verify a transaction digest from `SIGHASH` or pass
@@ -46,14 +46,16 @@ encoding, CompactSize, booleans and dispatch charges follow the base BIP.
 | --- | --- |
 | Load a registered curve | `55 00 CompactSize(id)` |
 | Load explicit parameters | `55 w p a b Gx Gy n` |
-| `BIP340SCHNORR D key signature message` | `bD 24 key signature message` |
+| `BIP340SCHNORRVERIFY expected key signature message` | `bE 24 key signature message` |
 
 Each input starts with its own curve register `C` holding registry ID 1.
 Only an executed load replaces it. Its value persists across conditionals
-and loop iterations, including across routine calls. The low nibble `D` selects
-the destination. The three following bytes are scalar source selectors
-for the key, signature and message. The destination receives the eight-byte boolean
-word, `word(1)` for a valid signature and `word(0)` for false.
+and loop iterations, including across routine calls. The key, signature and message are scalar source
+selectors. The low nibble `E` of the header specifies the expected
+verification result. Values `0` through `d` read registers `r0` through
+`r13`. Values `e` and `f` stand for literal `0` and `1`, respectively.
+Require exactly `word(1)` for a valid signature or `word(0)` for an
+invalid one. Any other value or length fails. The check writes no result.
 
 ### Load and structural scan
 
@@ -88,7 +90,7 @@ The integer $n$ bounds the response and defines challenge reduction.
 The six integers for IDs 0 and 1 are the field prime, curve coefficients,
 affine coordinates of the specified base point and its order in SEC 2,
 version 2.0, sections 2.4.1 and 2.6.1, respectively. Implementations may
-cache these domains. Charge the transaction’s shared RegScript budget.
+cache these domains. Charge the executing input’s allowance.
 The values below are in ticks and include the one-tick instruction
 charge. The initial value of `C` costs zero ticks.
 Let $k=\lceil w/8\rceil$ and $l=\lceil w/4\rceil$.
@@ -105,15 +107,18 @@ Charge for the explicit load before checking the generator equation.
 Charge for verification after checking operand lengths and before any
 key lift, challenge hashing or point arithmetic. Insufficient balance
 fails the input. Each execution pays its full charge, including checks
-that return false. The assigned tariff applies across validator backends.
+with a negative verdict. The assigned tariff applies across validator backends.
 
 ### Signature verification
 
 Let $w$ be the selected coordinate width. Require a $w$-byte key, a
 $2w$-byte signature and a 32-byte message. An incorrect operand length
-fails the input. For well-framed operands the following procedure returns
-false on any failed check. Integers and coordinates use unsigned
-big-endian encoding. Retain leading zero bytes when hashing.
+fails the input even when the expectation is zero. If the signature
+service cannot complete the check, abort validation without a consensus
+verdict. A service failure can never satisfy an expectation of zero.
+For well-framed operands the following procedure returns false on any
+failed check. Integers and coordinates use unsigned big-endian encoding.
+Retain leading zero bytes when hashing.
 
 1. Parse the key as $x$ and split the signature into two equal-width
    fields, $r$ and $s$. Require $x<p$, $r<p$, $s<n$ and $p\equiv3\pmod4$.
@@ -133,7 +138,7 @@ big-endian encoding. Retain leading zero bytes when hashing.
 For ID 0 this is BIP 340 verification for a 32-byte message. The wider
 challenge is a Register Script extension. For transaction authorization,
 the script selects its hash type with `SIGHASH`, passes the resulting
-32-byte digest to `BIP340SCHNORR`, and enforces the result. The
+32-byte digest to `BIP340SCHNORRVERIFY` and requires `1`. The
 signature consists of the fixed-width `r || s` fields. [BIP 340 verification](https://github.com/bitcoin/bips/blob/master/bip-0340.mediawiki#verification) · [Signed Register Script example](register-script.md#transaction-signatures)
 
 ### Explicit point arithmetic
@@ -173,8 +178,8 @@ therefore define observable results.
 
 The named-curve tariffs reflect measurements of the specialized backends.
 The explicit signature tariff reflects the scalar width and the number of
-limbs in a modular product. The default P-521 fixture declares a 763 CU contribution in its program.
-The 4,000,000 CU block limit permits at most 16,000,000 executed ticks. The timing study measured
+limbs in a modular product. The default P-521 fixture declares 762 CU.
+The 4,000,000 WU effective block limit permits at most 16,000,000 executed ticks. The timing study measured
 repeated operations on one Apple M4.
 [Pricing study](studies/pricing/README.md) · [Block limits](validation-dos-audit.md#block-limits-and-pricing)
 
@@ -194,9 +199,9 @@ allowance requires separate consensus analysis. [Deployment](register-script.md#
 ## Verification
 
 The linked interpreter and proofs use the `55` load header above.
-Lean checks those `LOADCURVE` and `BIP340SCHNORR` handlers against
+Lean checks those `LOADCURVE` and `BIP340SCHNORRVERIFY` handlers against
 the corresponding VM rules, including operand lengths, work debits,
-curve selection, and destination writes. The handler proof assumes
+curve selection and the expectation comparison. The handler proof assumes
 the host curve provider satisfies its contract. The native adapter
 proof checks how the verifier routes a request and leaves the
 signature equation verdict to the selected backend.
@@ -212,24 +217,23 @@ differential tests.
 
 ## Reference implementation and test vectors
 
-These figures apply the instruction layouts above to the six depth-one
-examples. They keep the signature lengths and explicit contributions
-fixed and use the raw program in each witness.
+These figures use the raw program in each signed depth-one witness.
 
-| Depth-one spend | Program bytes | Signature bytes | Ticks spent | Contribution, CU | Transaction weight |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| secp256k1, ID 0 | 49 | 64 | 242 | 314 (default) | 528 WU |
-| secp256k1, explicit parameters | 242 | 64 | 10,147 | 2,537 | 721 WU |
-| P-521, initial selection | 82 | 132 | 3,050 | 763 | 629 WU |
-| P-521, ID 1 | 85 | 132 | 3,051 | 763 | 632 WU |
-| P-521, explicit parameters | 481 | 132 | 80,271 | 20,068 | 1,030 WU |
-| Finney-384, explicit parameters | 354 | 96 | 30,511 | 7,628 | 867 WU |
+| Depth-one spend | Program bytes | Signature bytes | Ticks spent | Allowance, CU | Physical weight | Effective weight |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| secp256k1, ID 0 | 47 | 64 | 239 | 312 (default) | 526 WU | 526 WU |
+| secp256k1, explicit parameters | 240 | 64 | 10,144 | 2,536 | 719 WU | 2,750 WU |
+| P-521, initial selection | 80 | 132 | 3,047 | 762 | 627 WU | 976 WU |
+| P-521, ID 1 | 83 | 132 | 3,049 | 763 | 630 WU | 977 WU |
+| P-521, explicit parameters | 479 | 132 | 80,268 | 20,067 | 1,028 WU | 20,281 WU |
+| Finney-384, explicit parameters | 352 | 96 | 30,508 | 7,627 | 865 WU | 7,841 WU |
 
 Each program uses the default memory layout and declares no routines.
-The named secp256k1 spend uses the default contribution. The other
+The named secp256k1 spend uses the default allowance. The other
 five commit their compute in the directory. All six omit the annex.
-The initial P-521 example has a 251-byte witness and leaves two ticks
-from its 763 CU reservation.
+The initial P-521 example has a 249-byte witness and leaves one tick
+from its 762 CU allowance. Its base is 413 WU, so it adds 349 WU to
+the physical transaction weight. [Work accounting](register-script.md#work-accounting)
 
 The signed browser examples and the spend runner use the same
 `0xda` programs. From `demo`, run `python3 -B -m curves.run default-p521`

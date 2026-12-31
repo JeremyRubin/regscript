@@ -43,7 +43,7 @@ theorem BaseHandler.packCompact (code : PolicyOp.Pack.Code (loadLinked e.text 0)
   obtain ⟨t, m, u, _, _, caller, sp, machine, _, dst, changed, ready,
     active, state, span, _, _, hit⟩ := read
   have result := code.run handler.move.move.entry.toLayout handler.move.image hit active state span
-  obtain ⟨_, small, cost⟩ := packFee.compact (VM.unsigned xs).toUInt64
+  obtain ⟨_, small, cost⟩ := packFee.compact (VM.unsigned xs.reverse).toUInt64
   dsimp only at result
   rw [cost] at result
   exact handler.finishPack (args := [44,sel]) (rest := rest) (xs := xs) write paid caller sp

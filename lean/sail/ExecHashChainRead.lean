@@ -1,8 +1,8 @@
 import ExecHashHeader
 import ExecHashIndex
 
-/-! The CHAIN handler reads two spans, then saves stop and the packed
-  widths before checking the index. A wide index skips rs_segments. -/
+/-! CHAIN reads the four header bytes before resolving the seed or
+  index. The two index routes meet at the segment reader. -/
 namespace RegScript.RV64.SailProof.HashOp
 
 noncomputable section
@@ -13,91 +13,131 @@ set_option maxHeartbeats 1200000
 open Verifier
 
 variable {domain : Nat → Prop} {v w : Registers} {s : Cpu} {m : RAM} {text : List Nat}
-  {pc site start fuel byte operand segments p len : Nat} {xs tail : Bytes}
-  {stop packed : UInt8}
-
-structure ReadCheck (code : List Insn) (site exit : Nat) : Prop where
-  test : ∀ w, runSegment code rv 1 site w =
-    if w 10 = 0 then .tail (address exit) w else .tail (address (site+1)) w
-
-theorem ReadCheck.reject (code : ReadCheck (loadLinked text 0) site (start+288))
-    (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel site w m) (active : Active domain v w pc m)
-    (failed : w 10 = 0) : PolicyOp.Answer text domain s v pc m false := by
-  have check := code.test w
-  rw [if_pos failed] at check
-  exact active.toFrame.answer layout image (hit.then_tail image (by decide) check) failed
-
-theorem ReadCheck.pass {exit : Nat} (code : ReadCheck (loadLinked text 0) site exit)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel site w m) (ok : w 10 = 1) :
-    Link.AtPC text domain s (fuel+1) (site+1) w m := by
-  have check := code.test w
-  rw [ok, if_neg (by decide)] at check
-  exact hit.then_tail image (by decide) check
+  {pc site start fuel byte source take segments p len : Nat} {xs tail : Bytes}
+  {seed digit stop packed : UInt8}
 
 def chainSegmentRegs (op : Alu) (w : Registers) :=
   let t := put (put w 12 (op.plus (w 2) 184)) 13 (op.plus (w 2) 136)
   put (put t 10 (op.plus (w 9) 0)) 11 (op.plus (w 18) 0)
 
-structure ChainReadCode (code : List Insn) (start byte operand segments : Nat) : Prop where
-  firstCheck : ReadCheck code (start+115) (start+288)
-  secondCall : OperandCall code (start+116) 1208 operand
-  secondCheck : ReadCheck code (start+121) (start+288)
-  stopCall : BaseOp.ByteCall code (start+122) 120 byte
-  stopCheck : ReadCheck code (start+126) (start+288)
-  packedCall : BaseOp.ByteCall code (start+127) 104 byte
-  packedCheck : ReadCheck code (start+131) (start+288)
-  index : IndexCode code (start+132) 1208 (start+287)
-  setup : ∀ op w, runSegment code op 4 (start+144) w =
-    .tail (address (start+148)) (chainSegmentRegs op w)
-  call : Replay.callTarget code (start+148) = some (address segments)
+def chainTake (op : Alu) (w : Registers) (packed : Nat) :=
+  let t := put (put w 11 packed) 10 (op.plus (w 9) 40)
+  let lo := op.mask packed 31
+  put (put (put t 11 lo) 11 (op.plus lo 1)) 12 (op.plus (w 2) 48)
 
-def chainRAM (v : Registers) (len : Nat) (stop packed : UInt8) (tail : Bytes) (m : RAM) :=
-  byteRAM v 104 len packed tail (byteRAM v 120 len stop (packed::tail) m)
+def chainDigit (op : Alu) (w : Registers) (digit : Nat) :=
+  let index := op.plus digit (2^64-49)
+  let t := put (put w 13 digit) 10 index
+  put (put t 11 (op.mask index 255)) 10 (op.plus 0 14)
 
-theorem chainRAM.keep {i : Nat} (low : i ≠ base v+104) (high : i ≠ base v+120)
-    (rd : i < v 11+16 ∨ v 11+24 ≤ i) : chainRAM v len stop packed tail m i = m i :=
-  (byteRAM.keep low rd).trans (byteRAM.keep high rd)
+def chainLookup (op : Alu) (w : Registers) (p workspace table b : Nat) :=
+  let t := put (put w 12 p) 10 workspace
+  let t := put (put t 12 (op.plus p (w 11))) 11 table
+  put t 19 b
 
-theorem ChainReadCode.second (code : ChainReadCode (loadLinked text 0) start byte operand segments)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+115) w m)
-    (active : Active domain v w pc m) (ok : w 10 = 1) :
-    ∃ n u, Active domain v u pc m ∧ u 1 = address (start+121) ∧ u 10 = v 10 ∧
-      u 11 = v 11 ∧ u 12 = base v+1208 ∧ Link.AtPC text domain s n operand u m :=
-  code.secondCall.enter image (code.firstCheck.pass image hit ok) active (by decide)
+structure ChainReadCode (code : List Insn) (start byte source take segments : Nat) : Prop where
+  firstCheck : ReadCheck code (start+114) (start+338)
+  secondCall : BaseOp.ByteCall code (start+115) 80 byte
+  secondCheck : ReadCheck code (start+119) (start+338)
+  stopCall : BaseOp.ByteCall code (start+120) 120 byte
+  stopCheck : ReadCheck code (start+124) (start+338)
+  packedCall : BaseOp.ByteCall code (start+125) 104 byte
+  packedCheck : ReadCheck code (start+129) (start+338)
+  seed : ∀ op w, runSegment code op 3 (start+130) w =
+    .read 1 (op.plus (w 2) 88) fun sel =>
+      let t := put (put w 11 sel) 10 (op.plus 0 255)
+      if sel = t 10 then .tail (address (start+189)) t else .tail (address (start+133)) t
+  sourceSetup : ∀ op w, runSegment code op 2 (start+133) w =
+    .tail (address (start+135)) (put (put w 12 (op.plus (w 2) 48)) 10 (op.plus (w 9) 0))
+  sourceCall : Replay.callTarget code (start+135) = some (address source)
+  sourceCheck : ∀ op w, runSegment code op 3 (start+137) w =
+    let t := put (put w 11 (op.plus (w 10) 0)) 10 (op.plus 0 0)
+    if t 11 = 0 then .tail (address (start+338)) t else .tail (address (start+140)) t
+  length : ∀ op w, runSegment code op 3 (start+140) w =
+    .read 8 (op.plus (w 2) 56) fun len =>
+      let t := put (put w 11 len) 12 (op.plus 0 32)
+      if t 12 ≥ len then .tail (address (start+197)) t else .tail (address (start+143)) t
+  wide : ∀ w, runSegment code rv 1 (start+143) w = .tail (address (start+338)) w
+  streamSetup : ∀ op w, runSegment code op 5 (start+189) w =
+    .read 1 (op.plus (w 2) 104) fun field =>
+      .tail (address (start+194)) (chainTake op w field)
+  streamCall : Replay.callTarget code (start+194) = some (address take)
+  streamCheck : ReadCheck code (start+196) (start+338)
+  digit : ∀ op w, runSegment code op 5 (start+197) w =
+    .read 1 (op.plus (w 2) 80) fun sel =>
+      let t := chainDigit op w sel
+      if t 10 < t 11 then .tail (address (start+221)) t else .tail (address (start+202)) t
+  loop : ∀ op w, runSegment code op 2 (start+202) w =
+    .read 1 (op.plus (w 9) 65) fun flag =>
+      let t := put w 10 flag
+      if flag = 0 then .tail (address (start+338)) t else .tail (address (start+204)) t
+  indexedSetup : ∀ op w, runSegment code op 2 (start+204) w =
+    .tail (address (start+206)) (put (put w 12 (op.plus (w 2) 1208)) 10 (op.plus (w 9) 0))
+  indexedCall : Replay.callTarget code (start+206) = some (address source)
+  indexedCheck : ReadCheck code (start+208) (start+338)
+  bound : ∀ op w, runSegment code op 3 (start+209) w =
+    .read 1 (op.plus (w 9) 64) fun ordinal =>
+    .read 8 (op.plus (w 2) 1216) fun len =>
+      let t := put (put w 11 ordinal) 10 len
+      if ordinal ≥ len then .tail (address (start+337)) t else .tail (address (start+212)) t
+  lookup : ∀ op w, runSegment code op 6 (start+212) w =
+    .read 8 (op.plus (w 2) 1208) fun p =>
+    .read 8 (op.plus (w 9) 0) fun workspace =>
+    .read 8 (op.plus workspace 0) fun table =>
+    .read 1 (op.plus (op.plus p (w 11)) 0) fun b =>
+      let t := chainLookup op w p workspace table b
+      if table = 0 then .tail (address (start+239)) t else .tail (address (start+218)) t
+  plainSetup : ∀ op w, runSegment code op 3 (start+221) w =
+    let t := put (put w 12 (op.plus (w 2) 1208)) 10 (op.plus (w 9) 0)
+    .tail (address (start+224)) (put t 11 (op.plus (w 13) 0))
+  plainCall : Replay.callTarget code (start+224) = some (address source)
+  plainCheck : ReadCheck code (start+226) (start+338)
+  index : IndexCode code (start+227) 1208 (start+337)
+  setup : ∀ op w, runSegment code op 4 (start+239) w =
+    .tail (address (start+243)) (chainSegmentRegs op w)
+  call : Replay.callTarget code (start+243) = some (address segments)
 
-theorem ChainReadCode.fields (code : ChainReadCode (loadLinked text 0) start byte operand segments)
-    (leaf : Link.Leaf text byte rsByteBytes) (hit : Link.AtPC text domain s fuel (start+121) w m)
-    (active : Active domain v w pc m) (ok : w 10 = 1)
-    (above : v 2 ≤ v 11) (separate : p+len ≤ base v ∨ v 2 ≤ p)
-    (mapped : Mapped domain 24 (v 11)) (wire : Mapped domain len p)
-    (input : OperandReader (v 11) p len m (stop::packed::tail)) :
-    let a := chainRAM v len stop packed tail m
-    ∃ n u, Active domain v u pc a ∧ readLE a 1 (base v+120) = stop.toNat ∧
-      readLE a 1 (base v+104) = packed.toNat ∧ OperandReader (v 11) p len a tail ∧
-      Link.AtPC text domain s n (start+132) u a := by
-  have image := leaf.toImage
-  have first := code.secondCheck.pass image hit ok
-  obtain ⟨_, _, call, link, rd, dst, _, entry⟩ := active.enterByte code.stopCall image first (by decide)
-  obtain ⟨_, back, good, saved, next, _, resume⟩ :=
-    call.readByte leaf entry link rd dst (by decide) above separate mapped wire input
-  have second := code.stopCheck.pass image resume good
-  obtain ⟨_, _, call', link', rd', dst', _, entry'⟩ :=
-    back.enterByte code.packedCall image second (by decide)
-  obtain ⟨_, back', good', saved', next', _, resume'⟩ :=
-    call'.readByte leaf entry' link' rd' dst' (by decide) above separate mapped wire next
-  have := active.stack.top
-  exact ⟨_, _, back',
-    (read_same _ _ (fun i lo hi => byteRAM.keep (by omega) (by omega))).trans saved,
-    saved', next', code.packedCheck.pass image resume' good'⟩
+theorem Active.slot (h : Active domain v w pc m) (offset : Nat) (inside : offset < 1224) :
+    rv.plus (w 2) offset = base v+offset := by
+  rw [h.sp]
+  have := h.stack.top
+  have := h.stack.fits 2
+  exact Nat.mod_eq_of_lt (by omega)
 
-theorem ChainReadCode.enter (code : ChainReadCode (loadLinked text 0) start byte operand segments)
+theorem Active.machineAddr (h : Active domain v w pc m) :
+    rv.plus (w 9) 0 = v 10 := by
+  rw [h.machine]
+  exact Nat.mod_eq_of_lt (h.stack.fits 10)
+
+theorem ChainReadCode.callSegments {first : Nat}
+    (code : ChainReadCode (loadLinked text 0) start byte source take segments)
+    (image : Link.Image text) (next : Link.AtPC text domain s fuel (start+239) w m)
+    (current : Active domain v w pc m) (word : w 19 = first) :
+    ∃ n u, Active domain v u pc m ∧ u 1 = address (start+245) ∧ u 10 = v 10 ∧
+      u 11 = v 11 ∧ u 12 = base v+184 ∧ u 13 = base v+136 ∧ u 19 = first ∧
+      Link.AtPC text domain s n segments u m := by
+  have setup := next.then_tail image (by decide) (code.setup rv w)
+  have call := setup.then_tail image (by decide) (Replay.direct_call code.call _)
+  have := current.stack.top
+  have := current.stack.fits 2
+  have ptrAt (i : Nat) (small : i ≤ 184) : rv.plus (w 2) i = base v + i := by
+    rw [current.sp]
+    exact Nat.mod_eq_of_lt (by omega)
+  refine ⟨_, put (chainSegmentRegs rv w) 1 (address (start+245)), ?_, rfl, ?_, ?_,
+    ptrAt 184 (by decide), ptrAt 136 (by decide), word, call⟩
+  · unfold chainSegmentRegs
+    iterate 5 refine Active.put ?_ _ _ (by decide)
+    exact current
+  · exact (congrArg (rv.plus · 0) current.machine).trans (Nat.mod_eq_of_lt (current.stack.fits 10))
+  exact (congrArg (rv.plus · 0) current.reader).trans (Nat.mod_eq_of_lt (current.stack.fits 11))
+
+theorem ChainReadCode.enter (code : ChainReadCode (loadLinked text 0) start byte source take segments)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+132) w m) (active : Active domain v w pc m)
+    (hit : Link.AtPC text domain s fuel (start+227) w m) (active : Active domain v w pc m)
     (ptr : readLE m 8 (base v+1208) = p) (size : readLE m 8 (base v+1216) = xs.length)
     (value : SourceOp.Borrow domain m p xs) :
     if xs.length ≤ 8 then
-      ∃ n u, Active domain v u pc m ∧ u 1 = address (start+150) ∧ u 10 = v 10 ∧
+      ∃ n u, Active domain v u pc m ∧ u 1 = address (start+245) ∧ u 10 = v 10 ∧
         u 11 = v 11 ∧ u 12 = base v+184 ∧ u 13 = base v+136 ∧ u 19 = VM.unsigned xs ∧
         Link.AtPC text domain s n segments u m
     else PolicyOp.Answer text domain s v pc m false := by
@@ -108,20 +148,7 @@ theorem ChainReadCode.enter (code : ChainReadCode (loadLinked text 0) start byte
     exact index
   rw [if_pos bound] at index
   obtain ⟨_, r, current, word, next⟩ := index
-  have setup := next.then_tail image (by decide) (code.setup rv r)
-  have call := setup.then_tail image (by decide) (Replay.direct_call code.call _)
-  have := current.stack.top
-  have := current.stack.fits 2
-  have ptrAt (i : Nat) (small : i ≤ 184) : rv.plus (r 2) i = base v + i := by
-    rw [current.sp]
-    exact Nat.mod_eq_of_lt (by omega)
-  refine ⟨_, put (chainSegmentRegs rv r) 1 (address (start+150)), ?_, rfl, ?_, ?_,
-    ptrAt 184 (by decide), ptrAt 136 (by decide), word, call⟩
-  · unfold chainSegmentRegs
-    iterate 5 refine Active.put ?_ _ _ (by decide)
-    exact current
-  · exact (congrArg (rv.plus · 0) current.machine).trans (Nat.mod_eq_of_lt (current.stack.fits 10))
-  exact (congrArg (rv.plus · 0) current.reader).trans (Nat.mod_eq_of_lt (current.stack.fits 11))
+  exact code.callSegments image next current word
 
 end
 

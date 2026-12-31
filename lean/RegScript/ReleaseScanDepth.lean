@@ -4,6 +4,8 @@ import RegScript.ReleaseRoutineDepth
 namespace RegScript.CSource.DepthWalk
 open Native Wire ReleaseControl
 
+variable {decode : FrameReader} [FrameGrammar decode]
+
 /-- The parent's outermost end survives every push, pop and IF transition. -/
 def edge (limit : Nat) : List Scan.Saved → Nat
   | [] => limit
@@ -15,21 +17,21 @@ def inside (s : Scan.State) (pad : List Scan.Saved) : Prop :=
   Scan.loops (s.frames++pad) ≤ 4 ∧ Scan.ifs (s.frames++pad) ≤ 32
 
 private theorem reads (d : Directory) (start : Nat) (fs extra : List Scan.Saved) (h : UInt8) (tail : Bytes) :
-    (ReleaseScan.grammar d (some start)).read (Scan.loops (fs++extra)) h tail =
-      (ReleaseScan.grammar d (some start)).read (Scan.loops fs) h tail := by
-  change ReleaseRange.physical d (some start) _ h tail = ReleaseRange.physical d (some start) _ h tail
+    (ReleaseScan.grammar decode d (some start)).read (Scan.loops (fs++extra)) h tail =
+      (ReleaseScan.grammar decode d (some start)).read (Scan.loops fs) h tail := by
+  change ReleaseRange.physical decode d (some start) _ h tail = ReleaseRange.physical decode d (some start) _ h tail
   unfold ReleaseRange.physical
-  rw [frame_definition_depth d start _ (Scan.loops fs)]
+  rw [FrameGrammar.inherited (read := decode) d start _ (Scan.loops fs)]
 
 set_option linter.unusedSimpArgs false in
 /-- Starting with extra inert outer frames simulates an inherited floor until
 one of the two physical frame limits is exceeded. All frame ends and byte
 offsets within the routine stay identical during this comparison. -/
 theorem step_added (d : Directory) (start : Nat) (wire : Bytes) (s n : Scan.State) (pad : List Scan.Saved)
-    (live : inside s pad) (go : (ReleaseScan.grammar d (some start)).step wire s = .inr n) :
+    (live : inside s pad) (go : (ReleaseScan.grammar decode d (some start)).step wire s = .inr n) :
     edge n.limit n.frames = edge s.limit s.frames ∧
-    (inside n pad → (ReleaseScan.grammar d (some start)).step wire (add s pad) = .inr (add n pad)) ∧
-    (¬inside n pad → (ReleaseScan.grammar d (some start)).step wire (add s pad) = .inl .malformed) := by
+    (inside n pad → (ReleaseScan.grammar decode d (some start)).step wire (add s pad) = .inr (add n pad)) ∧
+    (¬inside n pad → (ReleaseScan.grammar decode d (some start)).step wire (add s pad) = .inl .malformed) := by
   obtain ⟨pc,lim,fs⟩ := s
   dsimp only at go live ⊢
   by_cases end_ : pc = lim
@@ -52,7 +54,7 @@ theorem step_added (d : Directory) (start : Nat) (wire : Bytes) (s n : Scan.Stat
       rw [bytes] at go
       dsimp only at go ⊢
       rw [reads]
-      cases rd : (ReleaseScan.grammar d (some start)).read (Scan.loops fs) h tail with
+      cases rd : (ReleaseScan.grammar decode d (some start)).read (Scan.loops fs) h tail with
       | none => rw [rd] at go; cases go
       | some f =>
         rw [rd] at go
@@ -135,12 +137,12 @@ private theorem represented (s : Scan.State) (base : Depth) (limit : Nat) :
 
 private theorem compare_trace (d : Directory) (start : Nat) (wire : Bytes) (base : Depth)
     {s : Scan.State} {visits : List Depth}
-    (trace : Visits (ReleaseScan.grammar d (some start)) wire s visits)
+    (trace : Visits (ReleaseScan.grammar decode d (some start)) wire s visits)
     (safe : Scan.Valid wire.length s) (edgeEq : edge s.limit s.frames = wire.length)
     (live : inside s (padding wire.length base)) :
-      ((ReleaseScan.grammar d (some start)).result wire (add s (padding wire.length base)) = .complete ↔
+      ((ReleaseScan.grammar decode d (some start)).result wire (add s (padding wire.length base)) = .complete ↔
         ∀ v ∈ visits, room base v) := by
-  let g := ReleaseScan.grammar d (some start)
+  let g := ReleaseScan.grammar decode d (some start)
   let pad := padding wire.length base
   induction trace with
   | @done s pc fs =>
@@ -167,18 +169,18 @@ private theorem initial_room (base : Depth) (wire : Bytes) (hl : base.loops ≤ 
   simpa [inside, Scan.initial, loop_pad, if_pad] using And.intro hl hb
 
 private theorem part_complete (d : Directory) (start : Nat) (base : Depth) (wire : Bytes) :
-    (ReleaseScan.grammar d (some start)).part base.branches base.loops wire = .complete ↔
-      scanBytes d (some start) wire.length base wire = .complete := by
-  have eq := ReleaseRange.scanFuel_eq d (some start) wire.length base.branches base.loops wire
-  change ((ReleaseScan.grammar d (some start)).part base.branches base.loops wire) =
-    ReleaseRange.status (scanBytes d (some start) wire.length base wire) at eq
-  cases a : (ReleaseScan.grammar d (some start)).part base.branches base.loops wire <;> rw [a] at eq <;>
-    cases b : scanBytes d (some start) wire.length base wire <;> rw [b] at eq <;> simp_all [ReleaseRange.status]
+    (ReleaseScan.grammar decode d (some start)).part base.branches base.loops wire = .complete ↔
+      scanBytes d (some start) wire.length base wire decode = .complete := by
+  have eq := ReleaseRange.scanFuel_eq decode d (some start) wire.length base.branches base.loops wire
+  change ((ReleaseScan.grammar decode d (some start)).part base.branches base.loops wire) =
+    ReleaseRange.status (scanBytes d (some start) wire.length base wire decode) at eq
+  cases a : (ReleaseScan.grammar decode d (some start)).part base.branches base.loops wire <;> rw [a] at eq <;>
+    cases b : scanBytes d (some start) wire.length base wire decode <;> rw [b] at eq <;> simp_all [ReleaseRange.status]
 
 /-- The peak depths are independent of how the scanner stores its stack. -/
 theorem Visits.maxima {d : Directory} {start : Nat} {wire : Bytes} {visits : List Depth}
-    (ran : Visits (ReleaseScan.grammar d (some start)) wire (Scan.initial wire) visits)
-    {code : List ReleaseControl.Instr} (parsed : ReleaseControl.scan d (some start) wire = .code code) :
+    (ran : Visits (ReleaseScan.grammar decode d (some start)) wire (Scan.initial wire) visits)
+    {code : List ReleaseControl.Instr} (parsed : ReleaseControl.scan d (some start) wire decode = .code code) :
     RoutineDepth.bounds visits = RoutineDepth.bounds (traceList ⟨0,0⟩ code) := by
   let p := RoutineDepth.bounds visits
   let q := RoutineDepth.bounds (traceList ⟨0,0⟩ code)
@@ -191,8 +193,8 @@ theorem Visits.maxima {d : Directory} {start : Nat} {wire : Bytes} {visits : Lis
     exact (RoutineDepth.guard_iff base visits hl hb).trans
       (traced.symm.trans (inherited_scan d start wire code parsed base hl hb).symm)
   have zero : p.loops ≤ 4 ∧ p.branches ≤ 32 := by
-    have accepted := scanBytes_eq d (some start) wire.length ⟨0,0⟩ 0 wire []
-    change _ = (ReleaseControl.scan d (some start) wire).status at accepted
+    have accepted := scanBytes_eq d (some start) wire.length ⟨0,0⟩ 0 wire [] decode
+    change _ = (ReleaseControl.scan d (some start) wire decode).status at accepted
     rw [parsed] at accepted
     have pre := (inherited_scan d start wire code parsed ⟨0,0⟩ (by decide) (by decide)).mpr accepted
     exact (fitsBoth ⟨0,0⟩ (by decide) (by decide)).mpr pre

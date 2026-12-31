@@ -2,11 +2,11 @@
 
 Register Script proposes a way to verify post-quantum signatures in
 Bitcoin spending programs. One Pay-to-Merkle-Root (P2MR) output can
-offer a 577-byte witness with a fresh one-time key and an 8,205-byte
+offer a 577-byte witness with a fresh one-time key and an 8,062-byte
 standard SLH-DSA path for transaction replacement or backup recovery.
 The wallet commits to both verifiers when it funds the output. Nodes
 run either program with the same instruction set and charge its work
-against a shared transaction budget. [Two-branch policy](p2mr-hybrid-signatures.md)
+against that input’s budget. [Two-branch policy](p2mr-hybrid-signatures.md)
 
 ## Website and playground
 
@@ -38,16 +38,22 @@ encodings whose measurements require the cited Git revisions.
 | Draft | Layer | What it specifies |
 | --- | --- | --- |
 | [P2MR Register Script](register-script.md) | Consensus (soft fork) | A new leaf version with instructions for writing signature verifiers and a work budget for running them |
-| [Compact Zstd for P2MR](p2mr-program-compression.md) | Consensus (soft fork) | Send a program raw or compressed under the same output commitment |
+| [Compact Zstd for P2MR](p2mr-program-compression.md) | Consensus (soft fork) | Send a program raw or compressed under the same output commitment, except for raw-only Tapscript |
 | [Wide REPEAT](register-script-widerepeat.md) | Consensus (soft fork) | Run a loop body longer than 255 bytes, still with at most 256 iterations |
+
+The [transaction fields and streaming SHA-256 rules](register-script-introspection.md)
+are part of Register Script. They cover `TXGET`, `LOADPATH`, `PATH TAPBRANCH`,
+`TRIM`, `SHA256STREAM`, framed vectors and direct `CHAIN` inputs.
+[Host integration](interpreter/README.md#transaction-fields-and-hashing) ·
+[Native timings](studies/pricing/extensions.md)
 
 ### Hashes and signature verification
 
 | Draft | Layer | What it specifies |
 | --- | --- | --- |
-| [Register Script curve instructions](register-curves.md) | Consensus (soft fork) | `LOADCURVE` selects a named or explicit domain. `BIP340SCHNORR` checks an x-only signature over a 32-byte message. |
-| [Legacy Cryptographic Hashes for RegScript](register-script-legacy-hashes.md) | Consensus (soft fork) | Optional leaf for RIPEMD-160 and SHA-1, with Bitcoin HASH160 composed from SHA256 and RIPEMD-160 |
-| [Standard SLH-DSA-SHA2-128s](slh-dsa-sha2-128s-script.md) | Applications | A 182-byte program that checks a standard signature on the transaction digest |
+| [Register Script curve instructions](register-curves.md) | Consensus (soft fork) | `LOADCURVE` selects a named or explicit domain. `BIP340SCHNORRVERIFY` requires the expected verdict for an x-only signature over a 32-byte message. |
+| [Legacy Cryptographic Hashes for RegScript](register-script-legacy-hashes.md) | Consensus (soft fork) | Optional `0xda` upgrade for RIPEMD-160 and SHA-1, with Bitcoin HASH160 composed from SHA256 and RIPEMD-160 |
+| [Standard SLH-DSA-SHA2-128s](slh-dsa-sha2-128s-script.md) | Applications | A 167-byte program that checks a standard signature on the transaction digest |
 | [Certified subtree directory](compact-slh-signatures.md) | Applications | Save 416 signature bytes per spend by enrolling 512 subtrees before funding |
 | [Compact one-time Winternitz](one-time-wots.md) | Applications | A 577-byte witness with a key the wallet retires before signing |
 | [Succinct stateless signatures](yukon-register-signatures.md) | Applications | A 2,424-byte Winternitz code tree signature and signed comparison profiles |
@@ -77,12 +83,24 @@ size table below uses paths with one sibling hash (depth one).
 [BIP 360 depth-zero change](https://github.com/bitcoin/bips/pull/2388) ·
 [Delegation vector](scoped-authorization-delegation.md#test-vectors)
 
-The separate BIP 360 compression proposal tries the raw commitment
-first. Compact Zstd uses the entire decoded prefix for matches through
-128 KiB. Larger programs use a 16 KiB match window and a schedule for
-64 slots of 2 KiB each. Register Script
-checks [execution reads](register-script.md#execution-page-reads) and uses the
-physical witness size for its default compute contribution.
+Register Script and [delegation](scoped-authorization-delegation.md#backward-compatibility)
+can activate after BIP 360. A delegating output must opt in at funding.
+An existing P2MR output can serve as its authorization source.
+
+[Compression before leaf dispatch](p2mr-program-compression.md#backward-compatibility)
+changes P2MR authentication and must activate with BIP 360 if adopted.
+A separate [opt-in hash leaf](p2mr-program-compression.md#opt-in-hash-leaf)
+could add compression later.
+
+The common authentication rule tries the raw commitment first.
+Tapscript must authenticate raw. Unassigned versions retain compression
+for future upgrades. Compact Zstd uses the entire decoded prefix for
+matches through 128 KiB. Larger programs use a 16 KiB match window and
+a schedule for 64 slots of 2 KiB each. Register Script checks
+[execution reads](register-script.md#execution-page-reads) and uses the
+physical witness size for its default allowance. Each input spends only
+its own ticks. A declaration above the default adds the difference to
+[effective block weight](register-script.md#work-accounting).
 [P2MR program compression draft](p2mr-program-compression.md)
 
 The separate [Wide REPEAT draft](register-script-widerepeat.md) adds a
@@ -115,14 +133,38 @@ to the same instruction must authorize different actions. The BIP
 
 [How Lean checks the RegScript binary](posts/checking-the-regscript-binary.md)
 follows a six-block hashlock from the spending rules through generated
-C to the return register of the compiled RISC-V verifier.
+C to the return register of the compiled RISC-V verifier at `837759d68`.
+
+For the current `0xda` verifier, Lean checks the
+[instruction rules and C handlers](register-script-introspection.md#verification).
+Sail checks the linked RV64 instructions and Unicorn exercises the
+binary. Both use the [same image digest](lean/RegScript/RV/Verifier/current.sha256).
+The [proof guide](lean/PROOF_TRUST.md#extended-instructions)
+explains the remaining assumptions.
+
+The [active model check](lean/README.md#replay-current-spend-fixtures)
+compares native C, public Lean, Base, scheduled execution and packed
+Nano on the same signed spends. It checks the full receipt and whether
+the scanner returned early at a SUCCESS marker. The feature tour must
+execute 265 instructions. [Lean checks](lean/CheckActive.lean) also tie
+the receipt proofs and symbolic witness predicate to public execution.
+The [physical model](lean/RegScript/CSource/Physical/README.md) rereads
+program bytes and checks the native frame stack for main, direct calls
+and batches. Its receipt proof assumes available workspace.
+
+The [return proofs](lean/PROOF_TRUST.md#public-verifier-execution)
+compare both public RV64 entries with the active model. They cover the
+verdict and optional receipt, plus the remaining balance at the pooled
+entry. The caller supplies resident memory, the specified host
+services and authenticated transaction data. The [decoder proofs](lean/PROOF_TRUST.md#compact-zstd-in-the-release-image)
+cover four entry points in the same linked image.
 
 | Review question | Where to start |
 | --- | --- |
 | How do branches become circuits? | [Symbolic joins and clocked NanoBase](posts/clocking-nanobase.md) |
 | What are the main theorems? | [Headline](lean/RegScript/Headline.lean), [RV64](lean/HeadlineRV64.lean) and [proof map](lean/RegScript/README.md) |
 | Which rules does Lean check? | [Release proofs and formal model](lean/README.md#coverage-of-the-current-release) |
-| Which bytes run on RV64? | [Linked verifier](lean/PROOF_TRUST.md#linked-rv64-verifier) and [decoder](lean/PROOF_TRUST.md#compact-zstd-in-the-release-image) |
+| Which bytes run on RV64? | [Current image check](lean/check_rv64.py) and [linked verifier proofs](lean/PROOF_TRUST.md#linked-rv64-verifier) |
 | What must the node supply? | [Host contracts](lean/PROOF_TRUST.md#public-verifier-execution) and [resident execution](interpreter/README.md#embedding-the-vm) |
 | Which page schedules fit? | [Placement theorem](lean/RegScript/PageSchedule.lean) and [reference host](demo/register_validation.py) |
 | How can I check the proof dependencies? | [Build targets and graph report](lean/README.md#find-the-proof-you-want-to-check) |
@@ -133,8 +175,8 @@ to reproduce it.
 
 ## Transaction introspection costs
 
-The vault trigger and withdrawal total **803 raw witness bytes**
-or **753 bytes** with compact Zstd on the trigger.
+The vault trigger and withdrawal total **789 raw witness bytes**
+or **743 bytes** with compact Zstd on the trigger.
 The published Tapscript pair totals **316 bytes** for the corresponding
 inputs. Each cell below shows **raw program bytes + other witness bytes =
 total bytes**. The estimates for template digests use the earlier flat
@@ -142,11 +184,11 @@ encoding.
 
 | Spend | RegScript today | Tapscript comparison | Flat template-digest projection |
 | --- | ---: | --- | --- |
-| Vault trigger | 309 + 239 = 548 | 41 + 170 = 211 with `OP_VAULT` | 451 + 246 = 697 for CTV, 479 + 246 = 725 for APOAS |
-| Delayed withdrawal | 114 + 141 = 255 | 37 + 68 = 105 with CSV and CTV | **40 + 37 = 77** with CTV, or with APOAS before an input-count check |
-| Vault recovery | 117 + 141 = 258 | 34 + 69 = 103 with `OP_VAULT_RECOVER` | 181 + 148 = 329, flat encoding |
-| Counter with state in the output commitment | 182 + 110 = 292 | 20 + 38 = 58 for a single-leaf CCV counter | — |
-| Counter with state in a second output | 145 + 149 = 294 | 446 + 239 = 685 for the published `OP_CAT` caboose | — |
+| Vault trigger | 301 + 239 = 540 | 41 + 170 = 211 with `OP_VAULT` | 451 + 246 = 697 for CTV, 479 + 246 = 725 for APOAS |
+| Delayed withdrawal | 108 + 141 = 249 | 37 + 68 = 105 with CSV and CTV | **40 + 37 = 77** with CTV, or with APOAS before an input-count check |
+| Vault recovery | 111 + 141 = 252 | 34 + 69 = 103 with `OP_VAULT_RECOVER` | 181 + 148 = 329, flat encoding |
+| Counter with state in the output commitment | 183 + 110 = 293 | 20 + 38 = 58 for a single-leaf CCV counter | — |
+| Counter with state in a second output | 139 + 149 = 288 | 446 + 239 = 685 for the published `OP_CAT` caboose | — |
 
 In the flat encoding, the CTV sketch would reduce the two spends from
 1,107 to 774 bytes. The withdrawal alone would save 28 bytes against
@@ -159,20 +201,21 @@ the Tapscript withdrawal with CSV and CTV.
 
 ## Standard FIPS-205 spend
 
-The current draft fits a standard SLH-DSA-SHA2-128s check into a 182-byte
-program. It calls `CHAIN` once per Winternitz chain in a loop. Its
-three-byte directory reserves 35 slots of 16 bytes, and its 7,984-byte
-witness stream fits in one item. An earlier prototype used one `CHAINS`
-instruction for each set of 35 chains and split its arguments into 34 items.
+The 167-byte SLH-DSA-SHA2-128s program embeds the two 16-byte public
+key fields. `SPECSTR` supplies the Pure signing prefix. The witness
+stream consists of the 7,856-byte signature, in standard order.
+Each [`CHAIN`](register-script-introspection.md#chain-inputs) reads its
+starting value from that stream and its digit from a register. The
+complete verifier dispatches 392 instructions.
 
 | Register verifier | Witness in the signed example | Witness that funds every valid round count |
 | --- | ---: | ---: |
-| Current draft, scalar `REPEAT` and `CHAIN` | 8,205 B, no annex | 8,205 B |
+| Current draft, scalar `REPEAT` and `CHAIN` | 8,062 B, no annex | 8,062 B |
 | Earlier experiment, batched `CHAINS` | 8,253 B, no annex | 13,061 B |
 
-The **8,205-byte witness covers every valid signature without an annex**.
-It reserves 8,369 CU, or 33,476 ticks. The signed example uses 8,470
-ticks and the conservative all-signature bound is 13,012. Each round
+The **8,062-byte witness covers every valid signature without an annex**.
+It reserves 8,226 CU, or 32,904 ticks. The signed example uses 7,815
+ticks and the conservative all-signature bound is 12,280. Each round
 pays for its padded full preimage, including already prepared blocks.
 Repeated visits to prefix segments are grouped once per chain.
 [Scalar BIP vectors](slh-dsa-sha2-128s-script.md#test-vector-and-reference-implementation) ·
@@ -191,10 +234,10 @@ newer entries are ahead of it. Routines share the same memory.
 [Native memory bounds](interpreter/README.md#memory-bound)
 
 The Recursive Stwo example verifies a 224,896-byte proof and hints.
-The batched replay uses a **5,831-byte** compact Zstd item. Plain
-calls use a **17,602-byte** item including 24 bytes of slot choices.
+The batched replay uses a **5,863-byte** compact Zstd item. Plain
+calls use a **17,898-byte** item including 26 bytes of slot choices.
 Both sizes include the selector and decoded length. The respective
-witnesses occupy 230,738 and 242,509 bytes.
+witnesses occupy 230,770 and 242,805 bytes.
 [Transport measurements](p2mr-program-compression.md#compression-measurements) ·
 [Memory measurements](studies/declared-deque-results.md) · [Historical comparison](studies/stark/routines/release.md)
 
@@ -209,18 +252,18 @@ all outputs using the same key.
 
 | Verifier | Decoded program | Signature | Raw witness | Selected witness | Established spend signatures per key | Signing queries in coverage model† |
 | --- | ---: | ---: | ---: | ---: | --- | ---: |
-| Standard SLH-DSA-SHA2-128s | 182 | 7,856 | 8,205 | 8,205 | Up to 2^64 | — |
-| [SHRINCS, BXMSS-8](shrincs-signatures.md) | 193 | 659 | 891 | 891 | 256 leaf indices per key§ | — |
-| [SHRINCS, stateless fallback](shrincs-signatures.md) | 197 | 5,776 | 6,012 | 6,012 | 2⁴⁰ in draft analysis§ | — |
-| Compact Winternitz code trees, radix 128 | 203 | 2,424 | 2,666 | **2,658** | Proof open | 2⁴⁰ |
-| Compact Winternitz code trees, radix 64 | 203 | 2,520 | 2,762 | 2,754 | Proof open | 2⁴⁰ |
-| [Layered ring (RING)](layered-ring-signatures.md) | 561 | 2,526 | 3,128 | 3,104 | Proof open | Unestablished‡ |
-| Grouped Winternitz code trees | 225 | 3,468 | 3,732 | 3,719 | Proof open | 2⁴³ |
-| Five-layer radix-32 code trees for cold signing | 225 | 3,962 | 4,226 | 4,209 | Proof open | 2⁴³ |
-| Winternitz code trees (WCT5) | 214 | 3,068 | 3,337 | 3,326 | Proof open | 2⁴⁰ |
+| Standard SLH-DSA-SHA2-128s | 167 | 7,856 | 8,062 | 8,062 | Up to 2^64 | — |
+| [SHRINCS, BXMSS-8](shrincs-signatures.md) | 186 | 659 | 884 | 884 | 256 leaf indices per key§ | — |
+| [SHRINCS, stateless fallback](shrincs-signatures.md) | 192 | 5,776 | 6,007 | 6,007 | 2⁴⁰ in draft analysis§ | — |
+| Compact Winternitz code trees, radix 128 | 206 | 2,424 | 2,669 | **2,661** | Proof open | 2⁴⁰ |
+| Compact Winternitz code trees, radix 64 | 206 | 2,520 | 2,765 | 2,757 | Proof open | 2⁴⁰ |
+| [Layered ring (RING)](layered-ring-signatures.md) | 573 | 2,526 | 3,140 | 3,115 | Proof open | Unestablished‡ |
+| Grouped Winternitz code trees | 228 | 3,468 | 3,735 | 3,722 | Proof open | 2⁴³ |
+| Five-layer radix-32 code trees for cold signing | 228 | 3,962 | 4,229 | 4,211 | Proof open | 2⁴³ |
+| Winternitz code trees (WCT5) | 217 | 3,068 | 3,340 | 3,329 | Proof open | 2⁴⁰ |
 | Yukon-inspired FORS and fixed-sum hypertree | 160 | 4,320 | 4,535 | 4,535 | Proof open | 2³⁵ |
-| Yukon-inspired guarded graph and fixed-sum hypertree | 310 | 3,120 | 3,487 | 3,469 | Proof open | 2³⁸ |
-| Certified directory | 225 | 7,440 | 7,832 | 7,832 | Up to 2^64 − 65,536 | — |
+| Yukon-inspired guarded graph and fixed-sum hypertree | 309 | 3,120 | 3,486 | 3,469 | Proof open | 2³⁸ |
+| Certified directory | 228 | 7,440 | 7,835 | 7,835 | Up to 2^64 − 65,536 | — |
 | One-time Winternitz draft, 26 radix-32 chains | 90 | 432 | 577 | 577 | **1** | — |
 | One-time Winternitz study, 22 radix-64 chains | 90 | 368 | 513 | 513 | **1** | — |
 
@@ -238,7 +281,8 @@ under an approximate model. A bound meeting the criterion above remains open
 for RING. [RING security considerations](layered-ring-signatures.md#security-considerations)
 
 § SHRINCS signature sizes here omit the one-byte indicator fixed
-by the selected leaf. BXMSS-8 permits one signature per leaf index.
+by the selected leaf. Both programs embed the eight-byte `bitcoin0`
+context. BXMSS-8 permits one signature per leaf index.
 The upstream draft security analysis models up to 2⁴⁰ stateless
 signatures per public key.
 Its reductions and bounds are published but await sufficient independent
@@ -257,7 +301,7 @@ no further signing use. [FIPS 205 §11](https://nvlpubs.nist.gov/nistpubs/FIPS/N
 
 The radix-128 compact profile uses 19 upper chain states per layer,
 saving 96 bytes per self-transfer over radix 64. The signed transaction
-occupies **2,754 bytes (759 vB)** with compact Zstd. Building an upper tree costs
+occupies **2,757 bytes (760 vB)** with compact Zstd. Building an upper tree costs
 5,060,427,776 chain steps, up from 2,906,652,672. Both use the same
 42-bit forest geometry and have open concrete forgery bounds.
 [Compact WCT profiles](yukon-register-signatures.md#how-the-scalar-chain-price-changes-the-choice) ·
@@ -304,7 +348,7 @@ profile reaches that size with much more expensive cold signing.
 
 ### Other signature profiles
 
-The certified directory saves 416 signature bytes and 373 complete
+The certified directory saves 416 signature bytes and 227 complete
 witness bytes per spend in exchange for 360 KiB of reusable public
 enrollment data. The standard-signature
 reduction and the directory draft state their distinct assumptions.
@@ -338,23 +382,23 @@ python3 -m unittest discover -s demo
 The vector replay checks the program against the assembler, reconstructs
 the input digest, verifies the Pure signature with a separate implementation,
 executes the leaf and checks the serialized witness hash. The recorded
-unpadded input executes **871 instructions and spends 8,470 ticks**
+unpadded input executes **392 instructions and spends 7,815 ticks**
 including entry. Replay is offline.
 The guide lists the companion vectors and the OpenSSL prerequisite for
 optional fresh-signature tests. [Replay guide and vector provenance](demo/README.md)
 
 ## Review material
 
-- The 182-byte FIPS verifier uses unsigned field operations. Its program and every other hash-based verifier profiled in the suite omit `MUL`. The arithmetic study measures the benefit of wider numeric operands and multiplication separately on a Finney field limb. [Arithmetic measurements and encoding choices](studies/arithmetic/README.md)
-- The 64-bit word ISA uses eight-byte big-endian registers for arithmetic, fixed four-byte little-endian witness loads, and explicit compact encoding at application boundaries. [Word encodings](register-script.md#constants-and-witness-reads)
+- The 167-byte FIPS verifier uses unsigned field operations. Its program and every other hash-based verifier profiled in the suite omit `MUL`. The arithmetic study measures the benefit of wider numeric operands and multiplication separately on a Finney field limb. [Arithmetic measurements and encoding choices](studies/arithmetic/README.md)
+- Arithmetic, predicates and framed lengths use eight-byte little-endian words. Transaction amounts feed arithmetic directly. `LOAD32` zero-extends four little-endian witness bytes. [Word encodings](register-script.md#constants-and-witness-reads)
 - RegScript retains `CHAIN` and `PATH` for verification speed. On an Apple M4, the historical 199-byte SLH-DSA verifier took 82 µs on the benchmark signature. The compact shared routine using a SHA-256 midstate took 264 µs. [Same-signature benchmark and fresh P2MR spend](studies/hash-routines.md)
 - `XOR`, `AND`, `OR`, `INVERT` and `BYTEREV` operate on byte strings up to 520 bytes. [Encoding and unequal-length behavior](register-script.md#byte-strings-and-bitwise-operations)
 - [Great Script Restoration and Register Script](studies/gsr.md) compares the same SHRINCS signatures in both languages. The historical two-leaf Register Script spends weigh 1,301 WU for BXMSS-8 and 6,425 WU for stateless fallback, versus 1,447 and 6,742 WU on the GSR prototype.
 - [GreatRSI and Register Script](studies/greatrsi.md) compares the two 67-chain Winternitz verifiers, measures what changes in the 580-byte spending path, and identifies what an exact port of GreatRSI would require.
 - A 96-byte Schnorr signature on Finney-384 verifies using six-word field multiplication and two tagged SHA-256 hashes. The self-transfer weighs 130,788 WU with no funding annex. An earlier trial with two modular integer instructions weighs 30,358 WU with signed lookup windows or 299,211 WU with only the 96-byte signature as an argument. [Signed spend](studies/finney384.md) · [Carry and instruction experiments](studies/finney-carries.md) · [Wide modular arithmetic trials](studies/finney-modular/README.md)
 - A historical experiment verified a 132-byte P-521 Schnorr signature with the earlier 64-bit instruction semantics. Its Mersenne field removes three quotient witnesses per point addition. The signed self-transfer weighs 649,226 WU, or 71,087 WU with the experimental wide operations and signed 18-bit windows. [Matched P-521 and Finney spends](studies/p521.md)
-- The default P-521 signature check uses an 85-byte program and spends 3,050 ticks. The program reserves 763 CU, and the signed witness takes 254 bytes. Loading the same curve through explicit parameters costs 80,271 ticks. [Curve BIP and signed spends](register-curves.md#reference-implementation-and-test-vectors)
-- Signed FIPS spends use `TIMELOCK ABS_HEIGHT` (200 program bytes) or `ABS_TIME` (207 bytes). The WOTS-or-Schnorr policy uses `REL_BLOCKS` or `REL_TIME512` on its recovery branch (193 bytes in either case). [Signed policy examples](register-script.md#signed-spending-policy-examples)
+- The default P-521 signature check uses an 80-byte program and spends 3,047 ticks. The program reserves 762 CU, and the signed witness takes 249 bytes. Loading the same curve through explicit parameters costs 80,268 ticks. [Curve BIP and signed spends](register-curves.md#reference-implementation-and-test-vectors)
+- Signed FIPS spends use `TIMELOCK ABS_HEIGHT` (184 program bytes) or `ABS_TIME` (190 bytes). The WOTS-or-Schnorr policy uses `REL_BLOCKS` or `REL_TIME512` on its recovery branch (181 bytes in either case). [Signed policy examples](register-script.md#signed-spending-policy-examples)
 - [Layered-ring design comparisons](studies/layered-ring.md) show how the 590-byte verifier reduces the two-layer witness by 102 bytes and what smaller trees save the signer.
 - [Validation cost analysis](validation-dos-audit.md) derives block-wide work bounds, identifies measured Python workloads and lists the native benchmarks still required to calibrate the tariff.
 - [Explored designs and primitives](studies/README.md) compares byte-escape compression, macros, stack opcodes and alternative register layouts, with their signed fixtures.

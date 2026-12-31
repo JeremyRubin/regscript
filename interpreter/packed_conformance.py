@@ -5,11 +5,12 @@ from contextlib import closing
 from conformance import Differential, parse_args
 from fips205_adapter import generate_keypair, has_slh_dsa, sign
 from register_deque import deque_program
-from register_encoding import branch, constant, digits, verify, verify_equal
-from register_fips205 import initial_stack, deque_verifier
+from register_encoding import branch, constant, digits, schnorr_verify, verify, verify_equal, zeros
+from register_fips205 import declared_verifier, deque_verifier
 from fips205_spend import make_p2mr_transaction
-from register_vm import DEQUE_LEAF_VERSION
-from script_vm import ScriptFailure
+from register_policy import word
+from register_vm import DEQUE_LEAF_VERSION, register_work_budget
+from script_vm import ScriptFailure, witness_size
 from test_register_packed import examples
 
 
@@ -63,6 +64,41 @@ def explicit_curves(check):
                 raise AssertionError((body.hex(), receipt))
 
 
+def schnorr_expectations(check):
+    domain = bytes.fromhex("55 01 0f 00 01 00 01 07")
+    valid, invalid = bytes.fromhex("00 01"), bytes.fromhex("00 02")
+    for expected, claim, signature, accepted in [
+        (True, None, valid, True),
+        (True, None, invalid, False),
+        (False, None, valid, False),
+        (False, None, invalid, True),
+        (False, None, invalid[:1], False),
+        (0, word(1), valid, True),
+        (0, word(0), valid, False),
+        (13, word(0), invalid, True),
+        (13, word(1), invalid, False),
+        (13, word(2), valid, False),
+        (13, b"\x01", valid, False),
+        (13, b"", invalid, False),
+    ]:
+        body = domain + constant(1, signature)
+        if claim is not None:
+            body += constant(expected, claim)
+        body += schnorr_verify(zeros(1), 1, zeros(32), expected=expected)
+        if claim is not None:
+            body += verify_equal(expected, claim)
+        code = deque_program([], body)
+        tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
+        try:
+            check.execute(code, [b""], tx.control_block, sighash_context=tx.context, compute_ticks=4096)
+        except ScriptFailure:
+            if accepted:
+                raise
+        else:
+            if not accepted:
+                raise AssertionError(code.hex())
+
+
 def digit_fields(check):
     # At offset 255, even 64 full bytes fit in this 768-bit source.
     value = bytes(range(96))
@@ -90,21 +126,21 @@ def signed_examples(check, require_all):
         print("Skipping signed examples because OpenSSL lacks SLH-DSA")
         return
     private, public = generate_keypair()
-    for opening in ("witness", "embedded", "reconstructed"):
-        code = deque_verifier(public, opening=opening)
+    for opening in ("default", "embedded", "reconstructed"):
+        code = deque_verifier(public) if opening == "default" else declared_verifier(public, opening=opening)
         tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION)
         signature = sign(private, tx.context.digest(code, 0xffffffff))
-        stream = b"".join(initial_stack(signature, public)) if opening == "witness" else signature
-        receipt = check.execute(code, [stream], tx.control_block, sighash_context=tx.context,
-                                compute_ticks=33476)
+        budget = register_work_budget(witness_size((signature, code, tx.control_block)))
+        receipt = check.execute(code, [signature], tx.control_block, sighash_context=tx.context,
+                                compute_ticks=budget)
         print(opening, len(code), receipt)
-        altered = stream[:-1] + bytes([stream[-1] ^ 1])
+        altered = signature[:-1] + bytes([signature[-1] ^ 1])
         try:
             check.execute(code, [altered], tx.control_block, sighash_context=tx.context,
-                          compute_ticks=33476)
+                          compute_ticks=budget)
         except ScriptFailure:
             continue
-        raise AssertionError("accepted altered SLH-DSA opening")
+        raise AssertionError("accepted altered SLH-DSA signature")
 
 
 if __name__ == "__main__":
@@ -113,5 +149,6 @@ if __name__ == "__main__":
                               args.prealloc, args.off_device)) as check:
         replay(check)
         explicit_curves(check)
+        schnorr_expectations(check)
         digit_fields(check)
         signed_examples(check, args.require_all)

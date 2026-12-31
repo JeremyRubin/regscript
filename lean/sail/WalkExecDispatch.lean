@@ -25,12 +25,25 @@ variable {p n start owner storage : Nat}
 
 variable {calls : UInt32} {b : UInt8} {bs : List UInt8}
 
+theorem activeMarker (dir : ReleaseControl.Directory) (current : Option Nat)
+    (loops : Nat) (bs : List UInt8) (marked : handler b = 160) :
+    Extensions.reader dir current loops b bs = some (.ordinary .success) := by
+  have facts : Extensions.opcode b [] = none ∧ b.toNat/16 ≠ 11 ∧ b.toNat/16 ≠ 2 :=
+    (show ∀ i : Fin 256, let x := UInt8.ofFin i
+      handler x = 160 → Extensions.opcode x [] = none ∧ x.toNat/16 ≠ 11 ∧ x.toNat/16 ≠ 2
+      by decide +kernel) b.toFin marked
+  have same : Extensions.opcode b bs = Extensions.opcode b [] := by
+    unfold Extensions.opcode
+    simp only [facts.2.1, facts.2.2, ↓reduceIte]
+  rw [Extensions.reader, same, facts.1]
+  exact packed_frame dir current loops bs marked
+
 theorem firstPending (decision : preflightDecision program work = .inr dir)
     (head : dir.main = b::bs) : Pending b := by
   intro marked
   obtain ⟨_, _, _, _, _, _, body⟩ := preflightDecision.complete decision
   rw [ReleaseControl.scan, head, List.length_cons, ReleaseControl.scanRange,
-    packed_frame dir none 0 bs marked] at body
+    activeMarker dir none 0 bs marked] at body
   contradiction
 
 def dispatchRAM (w : Registers) (m : RAM) (b : UInt8) (bs : List UInt8)
@@ -43,13 +56,13 @@ def FirstHandler (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v caller :
   ∃ w, TableArgs domain v w ∧ ExecCall v w site owner ∧
     DequeFrame domain v w caller pc (dispatchRAM w m b bs work calls) ∧
     ExecBudget v (dispatchRAM w m b bs work calls) (Batch.unitCost work) (calls+1) ∧
-    AtHandler text domain s start (site+214) w
+    AtHandler text domain s start (site+216) w
       (fetched w p (b::bs).length b bs) (dispatchRAM w m b bs work calls)
       (WalkBatch.handler b)
 
 theorem ExecBudget.paid (budget : ExecBudget v m work calls)
     (call : ExecCall v w site owner) (args : TableArgs domain v w)
-    (entry : DequeCaller domain v caller pc) (abi : Caller domain w (site+214) p (b::bs).length) :
+    (entry : DequeCaller domain v caller pc) (abi : Caller domain w (site+216) p (b::bs).length) :
     ExecBudget v (dispatchRAM w m b bs work calls) (Batch.unitCost work) (calls+1) := by
   obtain ⟨spent, balance, number⟩ := Batch.update_values w (consumed w (b::bs).length b bs m)
     (Batch.unitCost work) (calls+1)

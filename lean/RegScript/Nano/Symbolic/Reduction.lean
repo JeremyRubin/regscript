@@ -49,11 +49,18 @@ theorem fold_eq (mode : Mode) (pairs : List (ByteExpr × ByteExpr)) (acc : BVExp
     rw [eq] at tail
     exact tail
 
+private def little (x : Checked) : Checked := {x with data := x.data.reverse}
+
+private theorem little_eq (x : Checked) (env : BVExpr.Assignment) :
+    (little x).eval env = (x.eval env).map List.reverse := by
+  simp only [Checked.eval,little,List.map_reverse]
+  split <;> rfl
+
 def compile (rhs flags : UInt8) (left right : Value) : Option Checked := do
   let mode ← ReleaseReduction.decode (flags.toNat / 8 % 16)
   let other := if flags.toNat < 128 then List.replicate left.length (literal rhs) else right
   guard (left.length ≤ 520 ∧ other.length = left.length)
-  return fixed (flags.toNat % 8 + 1) (fold mode (left.zip other) (.const 0))
+  return little (fixed (flags.toNat % 8 + 1) (fold mode (left.zip other) (.const 0)))
 
 theorem compile_eq (rhs flags : UInt8) (left right : Value) (env : BVExpr.Assignment) :
     (compile rhs flags left right).bind (Checked.eval env) =
@@ -75,7 +82,7 @@ theorem compile_eq (rhs flags : UInt8) (left right : Value) (env : BVExpr.Assign
     simp only [shape]
     by_cases ok : left.length ≤ 520 ∧ other.length = left.length
     · simp only [if_pos ok,pure,Option.bind_some,List.zip_map]
-      rw [fixed_eq _ _ _ (by omega) (by omega),
+      rw [little_eq, fixed_eq _ _ _ (by omega) (by omega),
         fold_eq mode (left.zip other) (.const 0) env 0
           (by rw [List.length_zip]; omega) (Nat.zero_le _)]
       rfl

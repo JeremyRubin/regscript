@@ -20,7 +20,7 @@ structure Live (domain : Nat → Prop) (v w : Registers) (pc : Nat) (m : RAM) : 
 def Prepared (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
     (pc policy : Nat) (m : RAM) (price : Nat) (x : UInt64) :=
   ∃ fuel w, Live domain v w pc m ∧ w 10 = price ∧ w 18 = x.toNat ∧
-    Link.AtPC text domain s fuel (policy+1012) w m
+    Link.AtPC text domain s fuel (policy+1092) w m
 
 def Converted (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
     (pc policy : Nat) (m : RAM) (price : Nat) (value : Option UInt64) :=
@@ -29,7 +29,7 @@ def Converted (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers
   | some x => Prepared text domain s v pc policy m price x
 
 def Scratch (v : Registers) (a m : RAM) :=
-  ∀ i, i < base v+544 ∨ base v+569 ≤ i → a i = m i
+  ∀ i, i < base v+560 ∨ base v+585 ≤ i → a i = m i
 
 variable {domain : Nat → Prop} {v w t : Registers} {pc : Nat} {m a z : RAM}
 
@@ -51,7 +51,7 @@ theorem Live.active (active : Active domain v w pc m) : Live domain v w pc m :=
 theorem Scratch.trans (last : Scratch v z a) (first : Scratch v a m) : Scratch v z m :=
   fun i away => (last i away).trans (first i away)
 
-theorem Live.offset (live : Live domain v w pc m) (i : Nat) (bound : i ≤ 576) :
+theorem Live.offset (live : Live domain v w pc m) (i : Nat) (bound : i ≤ 592) :
     rv.plus (w 2) i = base v + i := by
   have := live.stack.top
   have := live.stack.fits 2

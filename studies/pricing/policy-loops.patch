@@ -1,0 +1,84 @@
+--- a/interpreter/policy.c
++++ b/interpreter/policy.c
+@@ -186,13 +186,46 @@
+ /* BEGIN Lean: truth */
+ static bool truth(RsSpan a)
+ {
+-    for (size_t i = 0; i < a.len; ++i) {
+-        if (a.data[i]) return true;
+-    }
+-    return false;
++    /* Preserve the first-byte shortcut and reduce the full span on a miss. */
++    if (a.len && a.data[0]) return true;
++    uint8_t bits = 0;
++    for (size_t i = 0; i < a.len; ++i) bits |= a.data[i];
++    return bits != 0;
+ }
+ /* END Lean: truth */
+
++/* Only the temporary output is disjoint. The operands may coincide. */
++static bool transform_bytes(uint8_t *restrict result, unsigned kind, RsSpan a, RsSpan b)
++{
++    size_t common = a.len < b.len ? a.len : b.len;
++    switch (kind) {
++    case P_BYTEREV:
++        for (size_t i = 0; i < a.len; ++i) result[i] = a.data[a.len - 1 - i];
++        return true;
++    case P_INVERT:
++        for (size_t i = 0; i < a.len; ++i) result[i] = (uint8_t)~a.data[i];
++        return true;
++    case P_XOR:
++        for (size_t i = 0; i < common; ++i) result[i] = a.data[i] ^ b.data[i];
++        break;
++    case P_AND:
++        for (size_t i = 0; i < common; ++i) result[i] = a.data[i] & b.data[i];
++        break;
++    case P_OR:
++        for (size_t i = 0; i < common; ++i) result[i] = a.data[i] | b.data[i];
++        break;
++    default:
++        return false;
++    }
++    /* The shorter operand is zero beyond the shared prefix. */
++    if (a.len != b.len) {
++        RsSpan longer = a.len > b.len ? a : b;
++        if (kind == P_AND) memset(result + common, 0, longer.len - common);
++        else memcpy(result + common, longer.data + common, longer.len - common);
++    }
++    return true;
++}
++
+ /* BEGIN Lean: byteop */
+ static bool byteop(Machine *m, Reader *r, unsigned kind, unsigned dst)
+ {
+@@ -202,29 +235,7 @@
+     if (kind <= P_OR && !rs_operand(m, r, &b)) return false;
+     if (!debit(m, units(a.len + b.len, 8))) return false;
+     size_t len = a.len > b.len ? a.len : b.len;
+-    if (kind == P_BYTEREV) {
+-        for (size_t i = 0; i < len; ++i) result[i] = a.data[len - 1 - i];
+-    } else if (kind == P_INVERT) {
+-        for (size_t i = 0; i < len; ++i) result[i] = (uint8_t)~a.data[i];
+-    } else {
+-        for (size_t i = 0; i < len; ++i) {
+-            uint8_t x = i < a.len ? a.data[i] : 0;
+-            uint8_t y = i < b.len ? b.data[i] : 0;
+-            switch (kind) {
+-            case P_XOR:
+-                result[i] = x ^ y;
+-                break;
+-            case P_AND:
+-                result[i] = x & y;
+-                break;
+-            case P_OR:
+-                result[i] = x | y;
+-                break;
+-            default:
+-                return false;
+-            }
+-        }
+-    }
++    if (!transform_bytes(result, kind, a, b)) return false;
+     return rs_write_value(m, dst, (RsSpan){result, len});
+ }
+ /* END Lean: byteop */

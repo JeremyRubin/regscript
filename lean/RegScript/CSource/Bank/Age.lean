@@ -15,7 +15,7 @@ def wordAge (ord : Option UInt8) (operand : UInt8) (extended : UInt32) : Op UInt
   if 192 ≤ n ∧ n < 207 then
     let word ← MemoryServices.source (ord.map UInt8.toNat) (n-192).toUInt8
     guard (word.length = 8)
-    return WordBytes.read word false
+    return WordBytes.read word true
   let i := (← liftM ord).toUInt32
   let x := operand.toUInt32
   if n < 128 then return (x - 64 + i).toUInt64
@@ -29,17 +29,17 @@ private theorem register (ord : Option Nat) (sel : UInt8) :
     UInt64.toNat <$> (do
       let word ← MemoryServices.source ord sel
       guard (word.length = 8)
-      return WordBytes.read word false : Op UInt64) =
+      return WordBytes.read word true : Op UInt64) =
     (do
       let word ← ReleaseMachine.source ord sel
       guard (word.length = 8)
-      return unsigned word : Op Nat) := by
+      return unsigned word.reverse : Op Nat) := by
   rw [← bind_pure_comp, MemoryServices.source_eq, bind_assoc]
   congr 1
   funext word
   by_cases len : word.length = 8
-  · have fits := unsigned_lt word
-    rw [len] at fits
+  · have fits := unsigned_lt word.reverse
+    rw [List.length_reverse, len] at fits
     simp [guard,len,WordBytes.read_eq,UInt64.toNat_ofNat_of_lt' fits]
   · simp [guard,len,failure]; rfl
 

@@ -36,7 +36,7 @@ theorem RejectedRange.execute
     (linked : BranchCode text bytes addr start reader)
     (blocks : VerifyBlocks text bytes addr policy)
     (entry : DequeCaller domain v caller pc)
-    (space : PolicySpace domain v (caller 11) program.length addr bytes.length)
+    (space : PolicySpace v (caller 11) program.length addr bytes.length)
     (deep : ∀ f ∈ fs, f.depth < cur.depth)
     (level : ifs frames = depth) (head : cur.rest program = bs)
     (reads : OperandReads text domain v m file banks) (idle : Inactive v m ids) :
@@ -58,11 +58,6 @@ theorem RejectedRange.execute
     rintro a u c writes ⟨after, kept⟩
     exact tail (cur := (cur.afterId program).afterId program) after deep level
       (Suspended.rest_after (Suspended.rest_after head)) (reads.keep writes) kept
-  | pair kind _ ih =>
-    apply (before.reserved (track := True) code entry space deep head kind (fun _ => idle)).reject
-    rintro a u c writes ⟨after, active⟩
-    exact ih after deep level (Suspended.rest_after (Suspended.rest_after head))
-      (reads.keep writes) (active trivial)
   | @arm ids depth sel bs x yes room read selected _ arm =>
     obtain ⟨inside, _, _⟩ := before.1.2.driver.branchSlices (yes := yes) head read
     apply (before.branchStart (track := True) code linked entry

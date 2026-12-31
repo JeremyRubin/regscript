@@ -1,7 +1,10 @@
 # RegScript Base
 
-This study describes the verifier at `65981536`. For the replacement of
-`SIGSITE`, see [Why make position optional?](../register-script.md#why-make-position-optional).
+This study describes the verifier at `65981536`. Its tables retain the
+old Boolean Schnorr result and `SIGSITE` semantics. The current leaf
+[checks an expected Schnorr verdict](../register-curves.md#signature-verification),
+[makes position optional](../register-script.md#why-make-position-optional)
+and [funds each input independently](../register-script.md#work-accounting).
 
 RegScript Base is a reference verifier you can run. Give it a transaction,
 the outputs it spends, an input index, the witness, and the available
@@ -59,10 +62,17 @@ ticks, dispatches, hash calls and compression blocks.
 | Authentication and curves | One program authenticates the presented witness against the spent output. It takes the raw path first, calls the supplied decoder on a commitment miss, checks the selected header and returns the authenticated program, leaf, stream, control and optional annex. The sighash circuit handles all 256 flag values. A complete Schnorr circuit consumes public key, signature, message and curve bytes. Its proof includes both named curves, explicit domains, square roots, noninvertible coordinates and the final signature decision. |
 | Receipt | The entry circuit checks witness geometry, marker bytes and funding. The execution meter carries fuel, dispatches, hash calls and compression blocks between instructions. The terminal circuit emits all 161 bits of the public result from the funded admission word and final counters. Public verification reads acceptance, spending and the four counter lanes from that output. The linker proves each output bit and preservation of caller registers outside the output and scratch regions. |
 
-The closed bit circuit retains the historical [4HALF](stark/4half.md)
-decoder. Its theorem uses that transport. The current `--nano-raw`
-CLI requires a raw commitment hit so it cannot interpret a compact
-item using the historical format.
+The active [scalar witness program](../lean/RegScript/Nano/Raw/Active.lean)
+uses the public transaction, authenticated paths, item, control, annex,
+balance and stream length to specialize a circuit. `--nano-raw` expands
+the gates for that stream. [`--nano-packed`](../lean/RegScript/Nano/Raw/Packed.lean)
+evaluates the same control program with packed state and has a proof of
+the same result. Both modes accept resident compact Zstd.
+
+### Historical shape-only circuit
+
+The earlier circuit targets the [4HALF](stark/4half.md) decoder and
+the instruction grammar of `BaseMode.verify`.
 
 `RawSpend.program` supplies the complete bit-register program for each
 original transaction and witness shape. The selected input supplies the
@@ -117,7 +127,7 @@ when an instruction reads each operand and charges its work.
 | --- | --- |
 | CONST, MOVE | Copy a bounded value. CONST takes a framed literal from code. MOVE resolves a scalar, which can charge for reading a memory region. Both use ordinary result destinations. |
 | READ, ARG | Advance the stream by a checked length. READ takes a nonzero byte count. ARG consumes a shortest-form CompactSize length and permits lengths from zero through 520. |
-| LOAD32, LOADCOMPACT | Consume four little-endian bytes or one canonical CompactSize respectively. Return an eight-byte big-endian word, including for zero. |
+| LOAD32, LOADCOMPACT | Consume four little-endian bytes or one canonical CompactSize respectively. Return an eight-byte little-endian word, including for zero. |
 | PACKCOMPACT | Require a word. Choose the shortest CompactSize tag and emit its little-endian payload when required. |
 | PACK, UNPACK | Select minimal signed-magnitude Script number, unsigned little-endian, or unsigned big-endian. Preserve the nine-byte signed minimum, empty zero, unsigned input padding and rejection of invalid formats. |
 | SIZE, EQUAL, VERIFY_EQUAL | Encode length as a word, or compare length and all live bytes. EQUAL returns a canonical boolean. VERIFY_EQUAL asserts equality with its scalar or inline literal and has no destination write. |
@@ -204,7 +214,7 @@ therefore preserves the enclosing operation at an exact budget boundary.
 For the complete declared leaf, `BaseMode.verify_eq` equates the public
 result of the executable Base entry to the source-linked C verifier
 model for the same transaction, selected input, witness and incoming
-uint32 pool balance. The result includes rejection or acceptance, balance
+uint32 tick balance. The result includes rejection or acceptance, balance
 and all five receipt counters. The theorem assumes the modeled resident
 workspace is available, host services meet their contracts and
 finalization succeeds for this runner. The caller supplies the already

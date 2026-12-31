@@ -38,7 +38,7 @@ private theorem moveModel {st : State}
 
 theorem ValueWriter.move
     (write : ValueWriter e lengths storage effects defs writer)
-    (ctrl : Control e (Cells e lengths storage)) (address : e.addr = 0x19188)
+    (ctrl : Control e (Cells e lengths storage)) (address : e.addr = 0x1b4f0)
     (code : ControlCode e.text e.bytes e.addr e.site e.start l policy take reader)
     (dispatch : MoveCode e.text e.start byte policy)
     (linked : PolicyOp.Move.Linked e.text e.bytes policy operand source writer cell)
@@ -47,7 +47,7 @@ theorem ValueWriter.move
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ e.workspace)
     (endPtr : e.workspace+(3080+15*e.width) < 2^64)
-    (rom : 0x194dc ≤ 0x19188+e.bytes.length)
+    (rom : 0x1b844 ≤ 0x1b4f0+e.bytes.length)
     (copy : CopyEffects effects) (push : PushEffects effects) (family : b.toNat / 16 = 11) :
     OrdinaryStep e (Cells e lengths storage) effects defs k pos b [0x15,sel] rest := by
   intro st s a z work calls cursor w paid
@@ -90,9 +90,9 @@ theorem ValueWriter.move
       unfold PolicyOp.base at sp
       obtain ⟨_, hit⟩ := ready.hit
       have stack := ready.inner.cellStack hit (by unfold PolicyOp.base; omega)
-        (fun i lo hi => space.mapped i (by unfold PolicyOp.base at lo; omega)
+        (fun i lo hi => ctrl.entry.stack i (by unfold PolicyOp.base at lo; omega)
           (by unfold PolicyOp.base at hi; omega))
-      have call : WriteCall e s u m writer (policy+700) (b.toNat%16) ptr xs :=
+      have call : WriteCall e s u m writer (policy+771) (b.toNat%16) ptr xs :=
         ⟨stack.fits, ready.inner.link, ready.machine, ready.dest, ready.inner.ptr,
           ready.inner.len, ready.inner.value, ready.hit⟩
       refine write (args := [0x15,sel]) (rest := rest) (cost := VM.units xs.length) paid call changed state

@@ -16,7 +16,7 @@ from p2mr_transport import encode_program as compress, decode_program
 from inline_repeat import compact_size
 from register_deque import ARRAY_FLAG, BankOp, CURSOR_UNIT, Cursor, Routine, bank_op, batch, call_routine, deque_program
 from register_encoding import (Reduction, constant, digits, hash_segments, program_slice,
-                               load_builtin_curve, reduce_bytes, slice_value, timelock, verify_equal, zeros)
+                               load_builtin_curve, reduce_bytes, slice_value, timelock, verify, verify_equal, zeros)
 from register_fips205 import static_repeat
 from register_policy import PolicyOp, TimelockMode
 from register_vm import DEQUE_LEAF_VERSION, PackedMachine, hash_widths, policy_arg, policy_op
@@ -101,6 +101,39 @@ def measure(binary, name, n, source, instruction, stream_item=b"", routines=(), 
     visits = 8192 if name in ("PUSH_POP", "PUSHFRONT_POPFRONT", "CALL_SIZE") else 4096
     return time_program(binary, name, n, source, code, stream, visits + 3 + 2 * (source == "memory"),
                         samples=samples)
+
+
+def policy_cases():
+    """Separate full truth scans from early exits and vary the common prefix."""
+    def loop(op, label, a, b=None):
+        setup = constant(0, a)
+        if b is None:
+            instruction = verify(0) if op == PolicyOp.VERIFY else policy_op(op, 2, 0)
+        else:
+            setup += constant(1, b)
+            instruction = policy_op(op, 2, 0, 1)
+        body = static_repeat(256, instruction * 16)
+        code = deque_program([], setup + body, contribution=1_000_000)
+        return op.name, len(a), label, code, b"", 4096 + 2 + (b is not None)
+
+    for n in (8, 511, 520):
+        zero = bytes(n)
+        last = zero[:-1] + b"\x80"
+        data = bytes((i * 37 + 5) % 256 for i in range(n))
+        yield loop(PolicyOp.NOT, "zero", zero)
+        yield loop(PolicyOp.VERIFY, "last", last)
+        yield loop(PolicyOp.BOOLOR, "zero", zero, zero)
+        yield loop(PolicyOp.BOOLAND, "last", last, last)
+        yield loop(PolicyOp.BOOLAND, "first", data, data)
+        second = b"\0" + data[1:]
+        yield loop(PolicyOp.BOOLAND, "second", second, second)
+        for op in (PolicyOp.XOR, PolicyOp.AND, PolicyOp.OR):
+            yield loop(op, "equal-width", data, data[::-1])
+            if n == 520:
+                yield loop(op, "one-byte-right", data, data[:1])
+                yield loop(op, "511-byte-right", data, data[9:])
+        for op in (PolicyOp.INVERT, PolicyOp.BYTEREV):
+            yield loop(op, "register", data)
 
 
 def traversal_cases():
@@ -209,6 +242,7 @@ if __name__ == "__main__":
     parser.add_argument("binary", type=Path)
     parser.add_argument("--samples", type=int, default=5)
     group = parser.add_mutually_exclusive_group()
+    group.add_argument("--policy", action="store_true", help="compare truth scans and byte operations")
     group.add_argument("--arena", action="store_true", help="compare hot, sequential and shuffled cell reads")
     group.add_argument("--traversal", action="store_true", help="measure vectors, indexed hashes and batches")
     group.add_argument("--stream", action="store_true", help="measure stream reads, writes and control")
@@ -217,7 +251,9 @@ if __name__ == "__main__":
     writer = csv.writer(sys.stdout, lineterminator="\n")
     writer.writerow(("op", "bytes", "source", "raw", "compact", "dispatches", "ticks",
                      "ns_per_spend", "ns_per_dispatch", "ns_per_tick"))
-    if args.arena:
+    if args.policy:
+        suite, benchmark = policy_cases, time_program
+    elif args.arena:
         suite, benchmark = arena_cases, time_program
     elif args.traversal:
         suite, benchmark = traversal_cases, time_program

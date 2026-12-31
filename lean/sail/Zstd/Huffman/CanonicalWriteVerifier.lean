@@ -1,4 +1,6 @@
-import VerifierFetch
+import RegScript.RV.Verifier.Indexed
+import ZstdPC
+import Verifier
 import Zstd.Huffman.CanonicalCode
 
 namespace RegScript.RV64.SailProof
@@ -8,8 +10,9 @@ open Verifier ZstdOp
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem zstd_huffman_canonical_write : Block.Canonical.WriteCode code 6833 := by
+theorem zstd_huffman_canonical_write : Block.Canonical.WriteCode code ZstdPC.block := by
   intro op r
+  rw [Indexed.replay_eq]
   rfl
 
 run_cmd auditExecution (allowPlatform := true)

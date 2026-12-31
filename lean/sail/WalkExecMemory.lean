@@ -1,7 +1,6 @@
 import WalkExecLoad
 
-/-! The compiler interleaves the return and shadow pointers with
-  the reader stores. Commute disjoint writes to recover the same
+/-! The execution reader stores the span before its counters. Commute disjoint writes to recover the same
   reader initialization used in the earlier scan. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 
@@ -52,14 +51,18 @@ private theorem swap (m : RAM) (a p x b q y : Nat) (away : q+b ≤ p) :
   exact overwrite _ _ _ _ (fun _ => store_outside _ _ _ _ _ (by omega))
 
 theorem execRAM.order :
-    let a := storeLE (storeLE m 4 (v 2+10548) 0) 4 (v 2+10552) 0
-    let a := mainPointers v (storeLE a 1 (v 2+10556) 0)
-    let a := storeLE a 8 (v 2+10088) p
-    storeLE (storeLE a 8 (v 2+10096) n) 8 (v 2+10104) 0 = execRAM v m p n := by
-  dsimp only [mainPointers]
-  iterate 3 rw [swap _ _ _ _ 8 (v 2+10040) _ (by omega)]
-  iterate 3 rw [swap _ _ _ _ 8 (v 2+10048) _ (by omega)]
-  rfl
+    let a := storeLE (mainPointers v m) 8 (v 2+10088) p
+    let a := storeLE (storeLE a 8 (v 2+10096) n) 8 (v 2+10104) 0
+    let a := storeLE (storeLE a 4 (v 2+10548) 0) 4 (v 2+10552) 0
+    storeLE a 1 (v 2+10556) 0 = execRAM v m p n := by
+  dsimp only
+  unfold execRAM initReader
+  rw [show execView v 12 = v 2+10088 from rfl]
+  dsimp only
+  symm
+  iterate 3 rw [swap _ _ _ _ 8 (v 2+10088) _ (by omega)]
+  iterate 3 rw [swap _ _ _ _ 8 (v 2+10088+8) _ (by omega)]
+  iterate 3 rw [swap _ _ _ _ 8 (v 2+10088+16) _ (by omega)]
 
 theorem execRAM.keep {k : Nat} (stacks : k < v 2+10040 ∨ v 2+10056 ≤ k)
     (reader : k < v 2+10088 ∨ v 2+10560 ≤ k) :

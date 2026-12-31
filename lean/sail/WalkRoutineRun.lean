@@ -77,8 +77,8 @@ theorem RoutineLoop.run (code : RoutineLoop (loadLinked text 0) site start)
     (input : RoutineInput domain v m slot p addr bytes wire d dir position)
     (hit : Link.AtPC text domain s fuel (if active st then site else site-21) w a)
     (saved : Restores r w) (old : RoutineState v slot p wire st peak a m)
-    (n : Nat) (run : (grammar dir (some position)).run wire n st = some result) :
-    RoutineExit text domain s v r m slot site (grammar dir (some position)) wire st peak result := by
+    (n : Nat) (run : (grammar Extensions.reader dir (some position)).run wire n st = some result) :
+    RoutineExit text domain s v r m slot site (grammar Extensions.reader dir (some position)) wire st peak result := by
   induction n generalizing fuel w a st peak with
   | zero => contradiction
   | succ n ih =>
@@ -89,7 +89,7 @@ theorem RoutineLoop.run (code : RoutineLoop (loadLinked text 0) site start)
       obtain ⟨cost, t, z, back, keep, change, effect⟩ :=
         code.returned scanner args.toCallerRegs mem data hit saved
           (fun _ _ _ _ => rfl) old.reader old.valid
-      cases move : (grammar dir (some position)).step wire st with
+      cases move : (grammar Extensions.reader dir (some position)).step wire st with
       | inl status =>
         rw [move] at run effect
         cases Option.some.inj run
@@ -109,7 +109,7 @@ theorem RoutineLoop.run (code : RoutineLoop (loadLinked text 0) site start)
           code.advance scanner.headers.image args old back keep change more valid state
         exact (ih again same current run).before move
     obtain ⟨last, empty⟩ := exhausted old.valid live
-    have done := ((grammar dir (some position)).complete_iff wire st).mpr
+    have done := ((grammar Extensions.reader dir (some position)).complete_iff wire st).mpr
       ⟨last, List.isEmpty_iff.mpr empty⟩
     rw [done] at run
     cases Option.some.inj run

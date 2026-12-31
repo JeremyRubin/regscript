@@ -1,4 +1,4 @@
-import Std.Tactic.BVDecide
+import RegScript.Nano.Circuit.BitFacts
 import RegScript.Nano.Control.Call
 
 namespace RegScript.NanoBase.ReceiptProgram
@@ -38,8 +38,27 @@ private def result (f : Frame size) : UInt32 :=
 theorem calculate_eq (v : BVExpr 128) (a : BVExpr.Assignment) (spent budget finalFuel : UInt32) (over : Bool)
     (input : v.eval a = encode spent budget finalFuel over) :
     (calculate v).eval a = (if over || budget < finalFuel then spent else spent+(budget-finalFuel)).toBitVec := by
-  cases over <;> simp only [calculate,BVExpr.eval_bin,BVExpr.eval_extract,BVExpr.eval_append,BVExpr.eval_un,
-    BVExpr.eval_const,BVExpr.eval_replicate,input,BVUnOp.eval,BVBinOp.eval,encode,Bool.toNat] <;> bv_decide
+  simp only [calculate,BVExpr.eval_bin,BVExpr.eval_extract,BVExpr.eval_append,BVExpr.eval_un,
+    BVExpr.eval_const,BVExpr.eval_replicate,input,BVUnOp.eval,BVBinOp.eval,encode]
+  simp (disch := decide) only [BitVec.extractLsb'_append_eq_of_add_le,
+    BitVec.extractLsb'_append_eq_of_le]
+  simp only [Nat.reduceAdd, Nat.reduceSub, BitVec.extractLsb'_eq_self]
+  have low (x y : BitVec 32) :
+      ((0#1 ++ x) + (~~~(0#1 ++ y) + 1)).extractLsb' 0 32 = x - y := by
+    rw [← BitVec.setWidth_eq_extractLsb' (by decide), BitVec.setWidth_add _ _ (by decide),
+      BitVec.setWidth_add _ _ (by decide), BitVec.setWidth_not (by decide),
+      BitVec.setWidth_append_eq_right, BitVec.setWidth_append_eq_right]
+    exact congrArg (x + ·) (BitVec.neg_eq_not_add y).symm |>.trans (BitVec.add_neg_eq_sub ..)
+  rw [BitFacts.mask, BitVec.not_or, BitVec.getLsbD_and]
+  erw [BitFacts.noBorrow finalFuel.toBitVec budget.toBitVec, low]
+  have bit : (~~~((BitVec.ofNat 32 over.toNat).extractLsb' 0 1)).getLsbD 0 = !over := by
+    cases over <;> decide
+  simp only [bit, UInt32.toNat_toBitVec, ← UInt32.le_iff_toNat_le, ← UInt32.not_lt, decide_not]
+  rw [Bool.and_comm, ← Bool.not_or]
+  cases over || decide (budget < finalFuel) <;>
+    simp only [Bool.not_true, Bool.not_false, Bool.false_eq_true, if_false, if_true,
+      BitVec.and_allOnes, UInt32.toBitVec_add, UInt32.toBitVec_sub]
+  simp
 
 private theorem packed (spent budget finalFuel : UInt32) (over : Bool) :
     expr.eval (.leaf ⟨encode spent budget finalFuel over⟩) =

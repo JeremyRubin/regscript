@@ -38,10 +38,10 @@ private theorem lastByte {b : UInt8} {xs : List UInt8}
 
 private def Decoded (text : List Nat) (domain : Nat → Prop) (s : Cpu)
     (v : Registers) (pc policy : Nat) (m : RAM) (x : UInt64) :=
-  ∃ n t, Active domain v t pc m ∧ t 10 = x.toNat ∧ Link.AtPC text domain s n (policy+679) t m
+  ∃ n t, Active domain v t pc m ∧ t 10 = x.toNat ∧ Link.AtPC text domain s n (policy+723) t m
 
 private theorem decoded {x : UInt64} (h : Active domain v w pc m) (y : w 10 = x.toNat)
-    (done : Link.AtPC text domain s fuel (policy+679) w m) :
+    (done : Link.AtPC text domain s fuel (policy+723) w m) :
     Decoded text domain s v pc policy m x := ⟨_,_,h,y,done⟩
 
 private theorem prev {n : Nat} (pos : n ≠ 0) (fits : n < 2^64) :
@@ -108,7 +108,7 @@ private theorem Code.loop {b : UInt8} {xs : List UInt8} {acc : Nat}
     first
     | rw [List.length_nil] at ptr
       rw [if_neg (by omega)] at step
-      have done := step.then_tail image (k := 1) (v := u) (dest := policy+679)
+      have done := step.then_tail image (k := 1) (v := u) (dest := policy+723)
         (by decide) (code.jump u)
       exact decoded live value done
     | rename_i c cs ih
@@ -159,7 +159,7 @@ theorem Code.decode (code : Code (loadLinked text 0) policy take) (image : Link.
     (pointer : readLE m 8 (base v+16) = p) (size : readLE m 8 (base v+24) = 4)
     (span : SourceOp.Borrow domain m p stream) (width : stream.length = 4) :
     ∃ n t, Active domain v t pc m ∧ t 10 = VM.unsigned stream.reverse ∧
-      Link.AtPC text domain s n (policy+679) t m := by
+      Link.AtPC text domain s n (policy+723) t m := by
   obtain ⟨u, held, stop, ptr, zero, start⟩ := code.beginLoop image hit active positive
     pointer size (by rw [← width]; exact span.room)
   have small : (VM.unsigned stream.reverse).toUInt64.toNat = VM.unsigned stream.reverse := by

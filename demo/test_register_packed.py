@@ -44,10 +44,16 @@ class PackedScanTests(unittest.TestCase):
         self.assertFalse(scan_program(program)[2])
         self.assertEqual(program, deque_spend(profile)[0])
 
+    def test_unassigned_control_headers(self):
+        for header in (0x5a, 0x5b):
+            code = bytes([0, header])
+            self.assertTrue(scan_program(code)[2])
+            self.assertEqual(run_packed(code + b"\x52", b"unread").dispatched, 0)
+
     def test_every_secondary_header(self):
-        reserved = {3, *range(13, 21), *range(24, 36), *range(47, 64),
+        reserved = {3, *range(13, 21), *range(24, 36), 0x2f, 0x31, *range(0x33, 64),
                     *range(167, 176), *range(192, 256)}
-        self.assertEqual(len(reserved), 111)
+        self.assertEqual(len(reserved), 109)
         for op in range(256):
             with self.subTest(op=op):
                 code = bytes([0, 0xb0, op])
@@ -79,12 +85,14 @@ class PackedScanTests(unittest.TestCase):
 
 def run_packed(code, payload=b"", budget=680):
     from fips205_spend import make_p2mr_transaction
+    from register_auth import TxInput
     from register_vm import DEQUE_LEAF_VERSION, PackedMachine
 
     tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
     leaf = tx.context.authenticate_leaf(code, tx.control_block)
     vm = PackedMachine([payload], tx.context, leaf, None, budget, research=False)
-    vm.execute(code)
+    inputs = (TxInput.selected(tx.context, leaf, tx.control_block),)
+    vm.execute(code, tx_inputs=inputs)
     return vm
 
 
@@ -116,7 +124,7 @@ class PackedExecutionTests(unittest.TestCase):
         for mode, maximum in enumerate((132600, 520, 33813000, 255, 33813000, 4160)):
             data = bytes([255 if mode == 4 else 0]) * 520
             code = bytes.fromhex("00 20 fd 08 02") + data + bytes([0xa1, 0, 255, 8 * mode + 3])
-            self.assertEqual(run_packed(code).registers[1], maximum.to_bytes(4, "big"))
+            self.assertEqual(run_packed(code).registers[1], maximum.to_bytes(4, "little"))
 
     def test_inline_price(self):
         code = bytes.fromhex("00 2f 01 11 a0 40 40 00")
@@ -154,7 +162,7 @@ class PackedEncodingTests(unittest.TestCase):
         from register_encoding import Reduction, digits, reduce_bytes
         body = digits(12, 13, 0, 4, 32) + reduce_bytes(Reduction.L1, 0, 12, 15, 2, broadcast=True)
         self.assertEqual(body, bytes.fromhex("9c 1a fb 00 a0 0c 0f 01"))
-        self.assertEqual(run_packed(bytes.fromhex("00 0d 10") + body, bytes(16)).registers[0], b"\x01\xe0")
+        self.assertEqual(run_packed(bytes.fromhex("00 0d 10") + body, bytes(16)).registers[0], b"\xe0\x01")
 
 
 class PackedReceiptTests(unittest.TestCase):
@@ -258,15 +266,15 @@ class PackedReceiptTests(unittest.TestCase):
         from register_encoding import constant, verify_equal
 
         maximum = (1 << 64) - 1
-        load = b"\x00" + constant(0, maximum.to_bytes(8, "big"))
+        load = b"\x00" + constant(0, maximum.to_bytes(8, "little"))
         for high, c, d, addends in ((1, 0, 0, 2 * maximum), (1, 0x11, 0x12, 3), (0, 0x11, 0x12, 3)):
             with self.subTest(high=high, c=c, d=d):
                 total = maximum ** 2 + addends
                 upper, lower = divmod(total, 1 << 64)
                 code = load + bytes([0xb0, 12, high, 0, 0, c, d])
-                code += verify_equal(0, lower.to_bytes(8, "big"))
+                code += verify_equal(0, lower.to_bytes(8, "little"))
                 if high:
-                    code += verify_equal(1, upper.to_bytes(8, "big"))
+                    code += verify_equal(1, upper.to_bytes(8, "little"))
                 self.assertEqual(self.spend(code).decoded_positions, 3 + bool(high))
         with self.assertRaises(ScriptFailure):
             self.spend(load + bytes.fromhex("b0 0c 10 00 00 00 00"))
@@ -276,30 +284,34 @@ class PackedSpendTests(unittest.TestCase):
     def test_slh_spend(self):
         from fips205_adapter import generate_keypair, has_slh_dsa, sign, verify
         from fips205_spend import make_p2mr_transaction
-        from register_fips205 import initial_stack, deque_verifier
-        from register_vm import DEQUE_LEAF_VERSION, PackedMachine
+        from register_fips205 import declared_verifier, deque_verifier
+        from register_stream import FIPS_MAX_WORK
+        from register_vm import DEQUE_LEAF_VERSION, PackedMachine, register_work_budget
         from script_vm import witness_size
 
         if not has_slh_dsa():
             self.skipTest("OpenSSL SLH-DSA-SHA2-128s required")
         private, public = generate_keypair()
-        for opening in ("witness", "embedded", "reconstructed"):
+        for opening in ("default", "embedded", "reconstructed"):
             with self.subTest(opening=opening):
-                code = deque_verifier(public, opening=opening)
-                tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION)
+                code = deque_verifier(public) if opening == "default" else declared_verifier(public, opening=opening)
+                tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
                 message = tx.context.digest(code, 0xffffffff)
                 signature = sign(private, message)
                 self.assertTrue(verify(public, message, signature))
-                stream = b"".join(initial_stack(signature, public)) if opening == "witness" else signature
-                size = witness_size((stream, code, tx.control_block))
-                if opening == "witness":
-                    self.assertEqual((len(code), size), (182, 8205))
+                size = witness_size((signature, code, tx.control_block))
+                if opening == "default":
+                    self.assertEqual((len(code), size), (167, 8030))
                 leaf = tx.context.authenticate_leaf(code, tx.control_block)
-                budget = (size + 164) * 4
-                vm = PackedMachine([stream], tx.context, leaf, None, budget, research=False)
+                budget = register_work_budget(size)
+                vm = PackedMachine([signature], tx.context, leaf, None, budget, research=False)
                 vm.execute(code)
-                if opening == "witness":
-                    self.assertLessEqual(budget - vm.budget, 13012)
-                altered = stream[:-1] + bytes([stream[-1] ^ 1])
+                if opening == "default":
+                    self.assertLessEqual(budget - vm.budget, FIPS_MAX_WORK)
+                    other = sign(private, message, context=b"bitcoin-tx")
+                    self.assertTrue(verify(public, message, other, context=b"bitcoin-tx"))
+                    with self.assertRaisesRegex(ScriptFailure, "equality"):
+                        PackedMachine([other], tx.context, leaf, None, budget, research=False).execute(code)
+                altered = signature[:-1] + bytes([signature[-1] ^ 1])
                 with self.assertRaisesRegex(ScriptFailure, "equality"):
                     PackedMachine([altered], tx.context, leaf, None, budget, research=False).execute(code)

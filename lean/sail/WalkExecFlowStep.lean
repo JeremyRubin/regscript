@@ -52,16 +52,6 @@ theorem FlowLive.metered
     (RangeInputs.sources e.entry e.blocks live.reads) (fun _ => live.idle)
   exact .charged run fun same done => live.control same done.1 (done.2 trivial)
 
-theorem FlowLive.pair
-    (live : FlowLive e cur fs frames ids s m work calls file)
-    (deep : ∀ f ∈ fs, f.depth < cur.depth) (head : cur.rest e.program = b::arg::bs)
-    (kind : IsReserved b) :
-    FlowRun e s m work calls (some ⟨file, 1, 1⟩)
-      (FlowLive e ((cur.afterId e.program).afterId e.program) fs frames ids) := by
-  have run := live.atOp.reserved (track := True) e.code e.entry e.space.toPolicySpace
-    deep head kind (fun _ => live.idle)
-  exact .charged run fun same done => live.control same done.1 (done.2 trivial)
-
 theorem FlowLive.verify {fee : Nat}
     (live : FlowLive e cur fs frames ids s m work calls file)
     (deep : ∀ f ∈ fs, f.depth < cur.depth) (head : cur.rest e.program = 0x52::sel::bs)

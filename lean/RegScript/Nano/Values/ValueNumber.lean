@@ -5,16 +5,6 @@ import RegScript.ReleaseWords
 namespace RegScript.NanoBase.ValueNumber
 open Std.Tactic.BVDecide CompiledMerkle ShaMessage ValueProgram
 
-private def digit (prior : BVExpr 64) (v : ByteExpr) : BVExpr 64 :=
-  .bin (.bin prior .mul (.const 256)) .add (.extract 0 64 v)
-
-private theorem digit_eq (prior : BVExpr 64) (x : ByteExpr) (a : BVExpr.Assignment) (n : Nat)
-    (h : prior.eval a = BitVec.ofNat 64 n) :
-    (digit prior x).eval a = BitVec.ofNat 64 (n*256+(byte a x).toNat) := by
-  simp only [digit,BVExpr.eval_bin,BVExpr.eval_const,BVBinOp.eval_mul,BVBinOp.eval_add,
-    BVExpr.eval_extract,h,BitVec.ofNat_add,BitVec.ofNat_mul]
-  rfl
-
 private def contains (v : Row) (i : Nat) : Bit :=
   if i < 1024 then .extract 10 1 (.bin (.append (.const 0#1) (length v) rfl : BVExpr 11)
     .add (.const (BitVec.ofNat 11 (1023-i)))) else .const 0
@@ -37,29 +27,27 @@ private theorem contains_eq (v : Row) (i : Nat) (a : BVExpr.Assignment) :
     omega
   · simp [flag,contains,fits,show ¬ i < ((length v).eval a).toNat by omega]
 
-/-- Outside the live span the multiplier is one and the digit is zero.
-The prior word enters each stage exactly once, regardless of length. -/
+/-- Each live byte contributes at its fixed little-endian offset.
+Bytes outside the row's logical length contribute zero. -/
 def readPrefix (v : Row) : Nat → BVExpr 64
   | 0 => .const 0
   | i+1 =>
-    let take := contains v i
-    let factor : BVExpr 64 := HeaderFacts.select take (.const 256) (.const 1)
-    let x := HeaderFacts.select take (atByte v i) (.const 0)
-    .bin (.bin (readPrefix v i) .mul factor) .add (.extract 0 64 x)
+    let x := HeaderFacts.select (contains v i) (atByte v i) (.const 0)
+    .bin (.bin (.extract 0 64 x) .mul (.const (BitVec.ofNat 64 (256^i)))) .add (readPrefix v i)
 
 theorem prefix_eq (v : Row) (a : BVExpr.Assignment) (i : Nat) :
-    ((readPrefix v i).eval a) = BitVec.ofNat 64 (VM.unsigned ((read (v.eval a)).take i)) := by
+    ((readPrefix v i).eval a) = BitVec.ofNat 64 (VM.unsigned ((read (v.eval a)).take i).reverse) := by
   induction i with
   | zero => simp [readPrefix,VM.unsigned]
   | succ i ih =>
     simp only [readPrefix,BVExpr.eval_bin,BVBinOp.eval_add,BVBinOp.eval_mul,BVExpr.eval_extract,HeaderFacts.select_eq,
-      contains_eq,BVExpr.eval_const,decide_eq_true_eq]
+      contains_eq,BVExpr.eval_const,decide_eq_true_eq,ih]
     by_cases take : i < (read (v.eval a)).length
-    · rw [if_pos take,if_pos take,List.take_succ_eq_append_getElem take,read_at _ _ _ take]
-      change (digit (readPrefix v i) (atByte v i)).eval a =
-        BitVec.ofNat 64 (VM.unsigned (((read (v.eval a)).take i) ++ [byte a (atByte v i)]))
-      exact (digit_eq _ _ a _ ih).trans (by simp [VM.unsigned,List.foldl_append])
-    · rw [if_neg take,if_neg take,ih,List.take_of_length_le (Nat.le_of_not_lt take),
+    · rw [if_pos take,List.take_succ_eq_append_getElem take,read_at _ _ _ take]
+      simp only [List.reverse_append,List.reverse_singleton,List.singleton_append,VM.unsigned_cons,
+        List.length_reverse,List.length_take,Nat.min_eq_left (Nat.le_of_lt take),BitVec.ofNat_add,BitVec.ofNat_mul]
+      rfl
+    · rw [if_neg take,List.take_of_length_le (Nat.le_of_not_lt take),
         List.take_of_length_le (Nat.le_succ_of_le (Nat.le_of_not_lt take))]
       simp
 
@@ -94,7 +82,8 @@ Selectors and lengths are both wire values. -/
 def result (capacity : Nat) (sel : ByteExpr) (v : Row) : BVExpr 65 :=
   let typed : Bit := .bin (fromRegister sel) .or (fromBank sel)
   let eight := xorZero (.bin (length v) .xor (.const 8))
-  let ok : Bit := .bin (.un .not typed) .or eight
+  let one := xorZero (.bin (length v) .xor (.const 1))
+  let ok := HeaderFacts.select typed eight (.bin (zeros sel) .or one)
   .append ok (HeaderFacts.select (zeros sel) (.const 0) (readPrefix v capacity)) rfl
 
 def decode (v : BitVec 65) : Option UInt64 :=
@@ -110,29 +99,34 @@ theorem result_eq (capacity : Nat) (sel : ByteExpr) (v : Row) (a : BVExpr.Assign
     (fit : Sufficient capacity (byte a sel) (read (v.eval a))) :
     decode ((result capacity sel v).eval a) = ReleaseWords.numeric (byte a sel) (read (v.eval a)) := by
   have flags := selectors sel a
-  have eight : flag a (xorZero (.bin (length v) .xor (.const 8))) = decide ((read (v.eval a)).length = 8) := by
+  have size (n : BitVec 10) : flag a (xorZero (.bin (length v) .xor (.const n))) =
+      decide ((read (v.eval a)).length = n.toNat) := by
     rw [zero_eq,length_read]
-    change decide ((((length v).eval a) ^^^ 8#10).toNat = 0) = decide (((length v).eval a).toNat = 8)
-    have k (x : BitVec 10) : (x ^^^ 8#10 = 0) ↔ x = 8#10 := by bv_decide
+    change decide ((((length v).eval a) ^^^ n).toNat = 0) = decide (((length v).eval a).toNat = n.toNat)
+    have k (x : BitVec 10) : (x ^^^ n = 0) ↔ x = n := by bv_normalize
     apply Bool.eq_iff_iff.mpr
     simp only [decide_eq_true_eq]
-    exact (show (x : BitVec 10) → (x ^^^ 8#10).toNat = (0#10).toNat ↔ x.toNat = (8#10).toNat from
+    exact (show (x : BitVec 10) → (x ^^^ n).toNat = (0#10).toNat ↔ x.toNat = n.toNat from
       fun x => BitVec.toNat_inj.trans ((k x).trans BitVec.toNat_inj.symm)) _
-  have lo (h : BitVec 1) (n : BitVec 64) : (h ++ n).getLsbD 64 = h.getLsbD 0 := by bv_decide
+  have lo (h : BitVec 1) (n : BitVec 64) : (h ++ n).getLsbD 64 = h.getLsbD 0 := by bv_normalize
   have combine (x y : Bit) : flag a (.bin x .or y) = (flag a x || flag a y) := by simp [flag]
-  have neg (x : Bit) : flag a (.un .not x) = !flag a x := by simp [flag]
-  simp only [decode,result,BVExpr.eval_append,lo,BitVec.extractLsb'_append_eq_right,
-    HeaderFacts.select_eq,flags.2.2,prefix_eq,
-    BVExpr.eval_const]
+  have select (p x y : Bit) : flag a (HeaderFacts.select p x y) =
+      if flag a p then flag a x else flag a y := by
+    by_cases h : (p.eval a).getLsbD 0 = true <;> simp only [flag,HeaderFacts.select_eq,h,Bool.false_eq_true,↓reduceIte]
+  simp only [decode,result,BVExpr.eval_append,lo,BitVec.extractLsb'_append_eq_right]
   change (if flag a _ then _ else _) = _
-  rw [combine,neg,combine,eight,flags.1,flags.2.1]
-  rw [← Bool.decide_or]
-  by_cases typed : (byte a sel).toNat < 15 ∨ 64 ≤ (byte a sel).toNat ∧ (byte a sel).toNat < 128 <;>
-    by_cases size : (read (v.eval a)).length = 8 <;>
-    by_cases z : 32 ≤ (byte a sel).toNat ∧ (byte a sel).toNat < 48 <;>
-    simp only [ReleaseWords.numeric,typed,size,z,decide_true,decide_false,Bool.not_true,Bool.not_false,
-      Bool.true_or,Bool.false_or,Bool.false_eq_true,if_true,if_false,guard,bind,pure,failure] <;>
-    first | rfl | (rw [List.take_of_length_le (fit (by simp_all) (by assumption))]; rfl)
+  rw [select,combine,combine,size,size,flags.1,flags.2.1,flags.2.2,← Bool.decide_or]
+  simp only [HeaderFacts.select_eq,flags.2.2,prefix_eq,BVExpr.eval_const]
+  by_cases typed : (byte a sel).toNat < 15 ∨ 64 ≤ (byte a sel).toNat ∧ (byte a sel).toNat < 128
+  · have nz : ¬(32 ≤ (byte a sel).toNat ∧ (byte a sel).toNat < 48) := by omega
+    by_cases width : (read (v.eval a)).length = 8
+    · rw [List.take_of_length_le (fit (fun _ => width) nz)]
+      simp [ReleaseWords.numeric,typed,nz,width,guard]; rfl
+    · simp [ReleaseWords.numeric,typed,width,guard,failure]
+  · by_cases zero : 32 ≤ (byte a sel).toNat ∧ (byte a sel).toNat < 48
+    · simp [ReleaseWords.numeric,typed,zero]
+    · rw [List.take_of_length_le (fit (fun h => (typed h).elim) zero)]
+      by_cases width : (read (v.eval a)).length = 1 <;> simp [ReleaseWords.numeric,typed,zero,width,guard] <;> rfl
 
 /-- Execute the scalar operand reader with the live selector and value
 row in separate input regions. Only the maximum extent selects code. -/
@@ -164,7 +158,9 @@ theorem numeric_eq : numeric = ReleaseWords.numeric := by
 private def packed (sel : UInt8) (bytes : Bytes) : Option UInt64 := do
   let i := sel.toNat
   if i < 15 ∨ 64 ≤ i ∧ i < 128 then guard (bytes.length = 8)
-  return if 32 ≤ i ∧ i < 48 then 0 else (VM.unsigned bytes).toUInt64
+  else if 32 ≤ i ∧ i < 48 then return 0
+  else guard (bytes.length = 1)
+  return (VM.unsigned bytes.reverse).toUInt64
 
 @[csimp] private theorem numeric_packed : numeric = packed := numeric_eq
 

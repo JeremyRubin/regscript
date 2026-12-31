@@ -8,14 +8,14 @@ from pathlib import Path
 from deque_compiler import compile_program
 from deque_replay import spend
 from page_schedule import PagePlan, PageSchedule
-from register_vm import BLOCK_COMPUTE_LIMIT, execute_register, reserve_transaction
+from register_vm import execute_register, TICKS_PER_CU, input_allowance
 from replay import upstream_fixture
 from script_vm import witness_size
 
 
 PROGRAMS = {
-    "batch": "8ed688dcbbf2caff4228eac69aadd59576794cb14ac793f8d41934ff69807343",
-    "plain": "48d4be16ae8bf13e8bef157c48c45bc8e36dd1f8ef5490b557005f9915e83fab",
+    "batch": "44db0cd12f8ee568498b9da90fdc2fc51dbe4416876e480e43deb649eaa225bb",
+    "plain": "827ae15f037d80da1b08eaaf0b82f606debf940a602fae7cf6df8796d24b5646",
 }
 
 
@@ -61,7 +61,7 @@ def replay(upstream):
             physical = witness_size([proof, bytes(item), tx.control_block])
             if item != int(row["item_bytes"]) or physical != int(row["witness_bytes"]) or size > 16 * physical:
                 raise ValueError(f"size mismatch for {codec}")
-            _, ticks = reserve_transaction([(physical, program)], BLOCK_COMPUTE_LIMIT)
+            ticks = TICKS_PER_CU * input_allowance(physical, program)
             paid = execute_register(program, [proof], tx.control_block, sighash_context=tx.context,
                                     compute_ticks=ticks, physical_program_bytes=item,
                                     schedule=schedule if tape else None)

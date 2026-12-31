@@ -23,14 +23,14 @@ theorem address_eq (kind : Nat) (tail : Bytes) : address kind tail =
 
 private def magnitude (v : Bytes) : Option Nat := do
   guard (v.length = program.width)
-  return (WordBytes.read v false).toNat
+  return (WordBytes.read v true).toNat
 
 private theorem magnitude_eq (v : Bytes) : magnitude v = (do
     guard (v.length = 8)
-    return unsigned v) := by
+    return unsigned v.reverse) := by
   by_cases len : v.length = 8
-  · have fits := unsigned_lt v
-    rw [len] at fits
+  · have fits := unsigned_lt v.reverse
+    rw [List.length_reverse, len] at fits
     simp [magnitude, program_eq, bankOpProgram, len, WordBytes.read_eq, UInt64.toNat_ofNat_of_lt' fits, guard]
   · simp [magnitude, program_eq, bankOpProgram, len, guard, failure]
 
@@ -39,7 +39,7 @@ def age (ord : Option Nat) (operand : UInt8) (extended : Nat) : Op Nat := do
     (fun reg => do liftM (magnitude (← MemoryServices.source ord reg))) operand.toNat extended
 
 private theorem liftedMagnitude (v : Bytes) :
-    (liftM (magnitude v) : Op Nat) = (do guard (v.length = 8); return unsigned v) := by
+    (liftM (magnitude v) : Op Nat) = (do guard (v.length = 8); return unsigned v.reverse) := by
   rw [magnitude_eq]
   by_cases ok : v.length = 8 <;> simp [guard, ok, failure] <;> rfl
 

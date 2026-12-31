@@ -1,9 +1,8 @@
 import WalkExecAllHashState
 import WalkExecAllHashWrite
-import WalkExecAllHashVectorInvoke
+import WalkExecAllHashEntry
 import WalkExecAllServiceRun
 import ExecHashPathReturn
-import ExecHashVectorCall
 
 /-! PATH can return the original node only when neither a leaf nor
   a parent was hashed. In that case the two counter stores preserve
@@ -61,8 +60,7 @@ theorem BaseHandler.pathFailed
 theorem BaseHandler.pathDone
     (layout : HashOp.Layout (loadLinked e.text 0) start)
     (code : PathReturnCode (loadLinked e.text 0) start)
-    (vector : VectorCallCode (loadLinked e.text 0) start writer)
-    (store : HashOp.WriteCode (loadLinked e.text 0) start)
+    (store : HashOp.WriteCode (loadLinked e.text 0) start writer)
     (write : StepWriter e lengths storage writer)
     (caller : SliceCaller e v pc b m) (abi : BaseArgs e.v v e.start b)
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
@@ -71,9 +69,9 @@ theorem BaseHandler.pathDone
     (counts : PathCounts v a total depth leaf) (span : w 18 = xs.length)
     (amount : blocks = pathBlocks total xs.length depth leaf)
     (fits : xs.length ≤ total) (cap : total ≤ 1024)
-    (hit : (Link.AtPC e.text e.domain s fuel (start+450) w a ∧
+    (hit : (Link.AtPC e.text e.domain s fuel (start+479) w a ∧
         readLE a 8 (HashOp.base v+120) = p ∧ readLE a 8 (HashOp.base v+128) = xs.length) ∨
-      (Link.AtPC e.text e.domain s fuel (start+452) w a ∧ w 12 = p ∧ w 13 = xs.length))
+      (Link.AtPC e.text e.domain s fuel (start+481) w a ∧ w 12 = p ∧ w 13 = xs.length))
     (limit : depth ≤ 127) (flag : leaf ≤ 1)
     (value : SourceOp.Borrow e.domain a p xs) (size : xs.length ≤ 32)
     (source : p = HashOp.base v+48 ∨
@@ -92,12 +90,12 @@ theorem BaseHandler.pathDone
     rcases source with stack | ⟨zero, empty, _⟩
     · exact .inr (.inl (by omega))
     exact .inl ⟨zero, empty⟩
-  obtain ⟨u, target⟩ : ∃ u, HashOp.Write e.text e.domain s v u pc writer (start+252)
+  obtain ⟨u, target⟩ : ∃ u, HashOp.Write e.text e.domain s v u pc writer (start+188)
       (hashReceipt v a (depth+leaf) blocks) p xs := by
     rcases hit with ⟨step, ptr, len⟩ | ⟨step, ptr, len⟩
-    · exact code.last vector.call handler.move.image step frame machine dst levels ptr len
+    · exact code.last store.call handler.move.image step frame machine dst levels ptr len
         span counts amount fits cap above room data.mapped limit flag value clear
-    exact code.result vector.call handler.move.image step frame machine dst levels ptr len
+    exact code.result store.call handler.move.image step frame machine dst levels ptr len
       span counts amount fits cap above room data.mapped limit flag value clear
   rw [hashReceipt.machine abi.machine] at target
   have charged := current.hashed handler (depth+leaf) blocks

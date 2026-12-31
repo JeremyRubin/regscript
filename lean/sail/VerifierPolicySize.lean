@@ -1,5 +1,6 @@
 import VerifierSourceOperand
 import ExecPolicySizeCode
+import RegScript.RV.Verifier.Indexed
 
 /-! Bind both SIZE paths, including the tail jump and direct call to
   the same word writer, to the release image. -/
@@ -9,13 +10,14 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem policy_size_code : PolicyOp.Size.Code code 4778 3450 4754 := by
-  constructor <;> intros <;> first | rfl | decide +kernel
+theorem policy_size_code : PolicyOp.Size.Code code 5333 3552 5309 := by
+  constructor <;> intros <;>
+      first | (rw [Indexed.replay_eq] <;> rfl) | (rw [Indexed.direct_eq] <;> rfl) | decide +kernel
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem policy_size_linked :
-    PolicyOp.Size.Linked text rodata dataAddress 4778 3450 3281 4754 := by
+    PolicyOp.Size.Linked text rodata dataAddress 5333 3552 3383 5309 := by
   refine ⟨policy_size_code, operand_code, ?_⟩
   intro domain m rom
   exact PolicyOp.Target.ofData rom (by decide +kernel) (by decide +kernel) (by decide)

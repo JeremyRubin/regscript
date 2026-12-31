@@ -16,12 +16,6 @@ namespace Preflight
 variable {answers : Tests} {ids : List Nat} {depth : Nat}
   {bs : List UInt8} {op arg sel : UInt8}
 
-theorem SourceRange.pair (kind : IsReserved op) (tail : SourceRange answers ids depth bs) :
-    SourceRange answers ids depth (op::arg::bs) := by
-  cases tail with
-  | metered paid => exact .metered (.pair kind paid)
-  | rejected bad => exact .rejected (.pair kind bad)
-
 theorem SourceRange.verify (tail : SourceRange answers ids depth bs) :
     SourceRange answers ids depth (0x52::sel::bs) := by
   cases paid : answers.verify sel ids.head? with

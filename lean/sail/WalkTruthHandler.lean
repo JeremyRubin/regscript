@@ -22,13 +22,13 @@ variable {addr : Nat} {bytes : List Nat}
 
 theorem Execution.selector (code : Execution text start byte compact source)
     (h : Caller domain v pc p len) (stack : Stack domain v)
-    (apart : v 12+472 ≤ v 2-288 ∨ v 2 ≤ v 12)
+    (apart : v 12+472 ≤ v 2-4000 ∨ v 2 ≤ v 12)
     (small : n < 36) (fits : len < 2^32) (depth : readLE m 4 (v 12+460) = n)
     (env : Environment domain v m ord) (resolve : Resolve text domain v m source ord sel value)
     (execute : v 11 = 0)
-    (hit : Link.AtPC text domain s fuel (start+172) w m)
+    (hit : Link.AtPC text domain s fuel (start+194) w m)
     (live : Frame domain v pc w m) (rd : w 12 = v 12)
-    (mode : w 11 = v 11) (machine : w 13 = v 10)
+    (mode : w 8 = v 11) (machine : w 19 = v 10)
     (input : OperandReader (v 12) p len m (sel::bs))
     (first : VM.readCompact bs = some (left, rest))
     (second : VM.readCompact rest = some (right, body)) (valid : left+right ≤ body.length) :
@@ -42,9 +42,9 @@ theorem Execution.selector (code : Execution text start byte compact source)
   have next := back.then_tail code.reader.exit_.image (by decide) check
   have := h.top
   have := h.room
-  have same : Outside v (localByte v len 55 (sel::bs) m) m :=
+  have same : Outside v (localByte v len 39 (sel::bs) m) m :=
     fun k lo hi => localByte.outside k (by omega) hi
-  have count : readLE (localByte v len 55 (sel::bs) m) 4 (v 12+460) = n :=
+  have count : readLE (localByte v len 39 (sel::bs) m) 4 (v 12+460) = n :=
     (read_same _ _ (fun k lo hi => same k (by omega) (by omega))).trans depth
   rw [machine, show rv.plus (v 10) 0 = v 10 from Nat.mod_eq_of_lt (h.fits 10)] at saved
   exact (code.lengths h stack apart small fits count (env.keep same) (resolve.keep same) execute next
@@ -53,7 +53,7 @@ theorem Execution.selector (code : Execution text start byte compact source)
 theorem Execution.handler (code : Execution text start byte compact source)
     (headers : Headers text bytes addr start)
     (h : Caller domain v pc p len) (stack : Stack domain v)
-    (apart : v 12+472 ≤ v 2-288 ∨ v 2 ≤ v 12)
+    (apart : v 12+472 ≤ v 2-4000 ∨ v 2 ≤ v 12)
     (fits : len < 2^32) (depth : readLE m 4 (v 12+460) = i+j)
     (loops : readLE m 4 (v 12+464) = j) (room : i < 32) (limited : j ≤ 4)
     (env : Environment domain v m ord) (resolve : Resolve text domain v m source ord sel value)
@@ -65,7 +65,7 @@ theorem Execution.handler (code : Execution text start byte compact source)
     (second : VM.readCompact rest = some (right, body)) (valid : left+right ≤ body.length) :
     BranchReply text domain s v pc m (i+j) len (len-body.length)
       (len-body.length+left) (len-body.length+left+right) (value.bind (ReleaseControl.branchTruth sel)) := by
-  rw [show WalkBatch.handler 0x53 = 165 by decide] at entered
+  rw [show WalkBatch.handler 0x53 = 187 by decide] at entered
   obtain ⟨_, w, keep, frame, hit⟩ := entered
   have group := headers.dispatch.group rv w
   dsimp only at group

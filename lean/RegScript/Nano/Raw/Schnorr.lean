@@ -17,7 +17,7 @@ private theorem readByteSource (p : WalkPayload.Ports n m bs cs) (row : Layout W
   rw [WalkValue.source,WalkValue.route_eq,WalkValue.source,WalkValue.route_eq]
   rfl
 
-/-- CHECKSCHNORR in the public interpreter follows the three selectors
+/-- BIP340SCHNORRVERIFY in the public interpreter follows the three selectors
 on authenticated wires. All domains, alias combinations and verdicts
 are related to the release state, including charged bank operands. -/
 theorem schnorrAtom (s : PresentedFrame.Shape) (tx : Host.Tx) (idx : UInt32) (refs os)
@@ -70,8 +70,10 @@ theorem schnorrAtom (s : PresentedFrame.Shape) (tx : Host.Tx) (idx : UInt32) (re
   change Option.Rel _ (eval (read 2 4 verify) g') _
   rw [show eval (read 2 4 verify) g'=_ from load g' 2 4 _ c cget]
   apply thenStep (capture g' {v' with code:=[]} 2 (framedCode _ _ _ _ _ active' _) here' c)
-  rintro z ⟨msg,u⟩ _ _ ⟨vz,last,_,_,keep⟩
-  exact checkCurve s tx idx refs os i ctx z u last host real (h.toNat%16) pk sig msg
+  rintro z ⟨msg,u⟩ _ found ⟨vz,last,_,_,keep⟩
+  have codeEmpty : u.code = [] := congrArg ReleaseMachine.State.code
+    (sourceResult {v' with code:=[]} active'.1.fits _ _ _ _ found).2
+  exact checkCurve s tx idx refs os i ctx z u last host real codeEmpty (h.toNat%16) pk sig msg
     ((congrArg (BankProgram.decodeRow 520) ((keep 0 (by decide)).trans (prior 0 (by decide)))).trans vx)
     ((congrArg (BankProgram.decodeRow 520) (keep 1 (by decide))).trans vy) vz borrow safe
 

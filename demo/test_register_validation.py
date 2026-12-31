@@ -1,4 +1,4 @@
-"""Authenticate real P2MR witness presentations before pooling their compute."""
+"""Authenticate real P2MR witness presentations before admitting each input."""
 
 from dataclasses import replace
 from hashlib import sha256
@@ -10,7 +10,7 @@ from fixtures import VECTOR_DIR, load_vector
 from inline_repeat import read_compact_size
 from p2mr_transport import WHOLE_LIMIT, ZSTD, decode_program, encode_program, relay_programs
 from register_deque import Routine, batch, call_routine, deque_program
-from register_encoding import branch, constant, load_builtin_curve, verify
+from register_encoding import branch, constant, load_builtin_curve, schnorr_verify
 from register_fips205 import emit
 from register_validation import RegisterInput, verify_register_transaction
 from register_vm import (
@@ -75,12 +75,13 @@ class TransactionValidationTests(unittest.TestCase):
             plans = {}
             check(call, code, plans)
             self.assertIsNone(plans[0].encode())
-            self.assertEqual(relay_programs((code,), lambda i, x: 9000, lambda xs: xs == (code,),
+            self.assertEqual(relay_programs(((DEQUE_LEAF_VERSION, code),),
+                                            lambda i, x: 9000, lambda xs: xs == (code,),
                                             plans=plans), (code,))
 
     def test_same_signature_raw_and_zstd(self):
-        for profile, ticks in (("wct", 2958), ("wct-radix64", 2092), ("wct5", 2602),
-                               ("wct-fast", 2852), ("wct-cold", 4381)):
+        for profile, ticks in (("wct", 2965), ("wct-radix64", 2098), ("wct5", 2608),
+                               ("wct-fast", 2855), ("wct-cold", 4390)):
             vector = load_vector(f"deque/{profile}.json")
             code = bytes.fromhex(vector["program"])
             stream = bytes.fromhex(vector["stream"])
@@ -93,7 +94,7 @@ class TransactionValidationTests(unittest.TestCase):
                     left, (receipt,) = verify_register_transaction((entry,), cu)
                     self.assertEqual((left, receipt.budget_spent, receipt.budget_remaining),
                                      (0, ticks, 4 * cu - ticks))
-                    with self.assertRaisesRegex(ScriptFailure, "block compute"):
+                    with self.assertRaisesRegex(ScriptFailure, "block weight"):
                         verify_register_transaction((entry,), cu - 1)
                     changed = bytes([stream[0] ^ 1]) + stream[1:]
                     with self.assertRaises(ScriptFailure):
@@ -114,7 +115,7 @@ class TransactionValidationTests(unittest.TestCase):
             witness.append(raw[pos:pos + size])
             pos += size
         proof, item, control = witness
-        self.assertEqual((item[:1], len(item), witness_size(witness)), (ZSTD, 2352, 46333))
+        self.assertEqual((item[:1], len(item), witness_size(witness)), (ZSTD, 2373, 46354))
         code = decode_program(item, witness_size(witness))
         self.assertEqual(encode_program(code), item)
         tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION,
@@ -124,30 +125,37 @@ class TransactionValidationTests(unittest.TestCase):
 
         entry = RegisterInput(tx.context, tuple(witness))
         left, (receipt,) = verify_register_transaction((entry,), 62000)
-        self.assertEqual((left, receipt.budget_spent, receipt.budget_remaining), (0, 167409, 80591))
-        self.assertEqual((receipt.decoded_positions, receipt.hash_calls), (82527, 827))
+        self.assertEqual((left, receipt.budget_spent, receipt.budget_remaining), (0, 180095, 67905))
+        self.assertEqual((receipt.decoded_positions, receipt.hash_calls), (94293, 827))
         changed = bytearray(proof)
         changed[95] ^= 1  # Low byte of the signature scalar.
         with self.assertRaisesRegex(ScriptFailure, "register equality failed"):
             verify_register_transaction((replace(entry, witness=(bytes(changed), item, control)),), 62000)
 
-    def test_sibling_pays_and_unused_ticks_stay_in_transaction(self):
+    def test_no_borrowing_from_any_sibling(self):
         zero = spending_input(deque_program([], b"", contribution=0))
         one = spending_input(deque_program([], b"", contribution=1), index=1)
-        with self.assertRaises(ScriptFailure):
-            verify_register_transaction((zero,), 1)
-        left, receipts = verify_register_transaction((zero, one), 1)
-        self.assertEqual((left, [r.budget_remaining for r in receipts]), (0, [3, 2]))
-        left, (receipt,) = verify_register_transaction((zero, witness_size(())), 165)
-        self.assertEqual((left, receipt.budget_remaining), (0, 659))
+        for siblings in ((), (one,), (witness_size(()),), (1_000_000,)):
+            with self.assertRaisesRegex(ScriptFailure, "work budget"):
+                verify_register_transaction((zero, *siblings), BLOCK_COMPUTE_LIMIT)
         self.assertEqual(verify_register_transaction((1, 71), 10), (10, []))
+
+    def test_charge_the_greater_of_weight_and_allowance_per_input(self):
+        small = spending_input(deque_program([], b"", contribution=1))
+        large = spending_input(deque_program([], b"", contribution=1000), index=2)
+        weight = 164 + witness_size(small.witness) + 1000
+        for other in (1, 20_000):
+            left, receipts = verify_register_transaction((small, other, large), weight)
+            self.assertEqual((left, [r.budget_remaining for r in receipts]), (0, [3, 3999]))
+            with self.assertRaisesRegex(ScriptFailure, "block weight"):
+                verify_register_transaction((small, other, large), weight - 1)
 
     def test_signature_commits_to_both_inputs(self):
         secret = (1).to_bytes(32, "big")
         body = (load_builtin_curve(0) + constant(0, bip340.pubkey_gen(secret))
                 + emit(Op.READ, 1, 64) + emit(Op.SIGHASH, 2, 0)
-                + policy_op(PolicyOp.BIP340SCHNORR, 3, 0, 1, 2) + verify(3))
-        first = spending_input(deque_program([], body, contribution=0))
+                + schnorr_verify(0, 1, 2))
+        first = spending_input(deque_program([], body, contribution=64))
         second = spending_input(deque_program([], b"", contribution=64), index=1)
         contexts = [first.context, second.context]
         prevouts = [c.input_outpoint[:32] + i.to_bytes(4, "little") for i, c in enumerate(contexts)]
@@ -161,21 +169,23 @@ class TransactionValidationTests(unittest.TestCase):
         digest = first.context.digest(first.witness[1], 0xffffffff)
         signature = bip340.schnorr_sign(digest, secret, bytes(32))
         first = replace(first, witness=(signature, *first.witness[1:]))
-        left, (signed, payer) = verify_register_transaction((first, second), 64)
-        self.assertEqual((left, payer.budget_remaining), (0, 256 - signed.budget_spent - 1))
+        weight = sum(164 + witness_size(e.witness) for e in (first, second))
+        left, (signed, other) = verify_register_transaction((first, second), weight)
+        self.assertEqual((left, signed.budget_remaining, other.budget_remaining),
+                         (0, 256 - signed.budget_spent, 255))
         changed = sha256(prevouts[0] + bytes(36)).digest()
         with self.assertRaises(ScriptFailure):
             verify_register_transaction(tuple(replace(e, context=replace(e.context, sha_prevouts=changed))
-                                              for e in (first, second)), 64)
+                                              for e in (first, second)), weight)
 
     def test_headers_must_authenticate_before_admission(self):
         zero = spending_input(deque_program([], b"", contribution=0))
         one = spending_input(deque_program([], b"", contribution=1), index=1)
         _, code, control = one.witness
         with self.assertRaises(ScriptFailure):
-            verify_register_transaction((zero, replace(one, witness=(b"", code, control[:-1]))), 1)
+            verify_register_transaction((zero, replace(one, witness=(b"", code, control[:-1]))), BLOCK_COMPUTE_LIMIT)
         oversized = spending_input(deque_program([], b"", contribution=BLOCK_COMPUTE_LIMIT))
-        with self.assertRaisesRegex(ScriptFailure, "block limit"):
+        with self.assertRaisesRegex(ScriptFailure, "block weight"):
             verify_register_transaction((oversized, one), BLOCK_COMPUTE_LIMIT)
         with self.assertRaisesRegex(ScriptFailure, "different input index"):
             verify_register_transaction((one,), 1)

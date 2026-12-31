@@ -51,7 +51,7 @@ theorem BaseHandler.pathData
     have stop := (table.safe (ptr+71) (by omega)).1.stack
     omega
   exact ⟨⟨stack,low,high,positive,bound,limit,frameAlign,data.mapped,data.room,data.above,
-    field,table.mapped,table.room,safe,table.user,table.digest,header.pre,header.preSize,
+    field,table.cryptoSlots,table.cryptoRoom,safe,table.user,table.digest,header.pre,header.preSize,
     header.levelPtr,header.levelLen,header.indexPtr,header.indexLen,preBytes,preSafe,
     header.siblings,siblingBytes,siblingSafe,siblingsLen⟩,
     ⟨PathSaved.refl _ _,Rounds.Counter.initial header.zero high,

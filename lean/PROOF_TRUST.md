@@ -6,19 +6,32 @@ with one cursor array for the entire program. The
 [coverage notes](README.md#coverage-of-the-current-release)
 give the commands for rebuilding and independently checking the proofs.
 
-The [generator](GenerateC.lean) writes **116 verifier functions**
-from the six [core translation units](../interpreter/Makefile), including
-helpers in [internal.h](../interpreter/internal.h) and [packed.h](../interpreter/packed.h), and all **31 functions** and
-**seven sequence tables** in [the compact decoder](../p2mr-program-compression/z16.c).
-The committed C builds without Lean. Platform selection, record layouts,
-headers and the optional host backends remain separate.
+The [generator](GenerateC.lean) writes **130 verifier functions**
+across eight [translation units](../interpreter/Makefile) and their
+local headers, plus **31 functions** and **seven sequence tables** in
+[the compact decoder](../p2mr-program-compression/z16.c).
+The committed C builds without Lean. Platform selection, record layouts
+and the optional host backends remain separate.
+
+In [pages.c](../interpreter/pages.c), Lean generates `rs_page_read` and
+`rs_scan_decoded`. Review the four handwritten functions separately.
+`rs_page_reads_init` builds the page lifetimes, `page_span` checks them,
+`rs_page_instruction` identifies the spans to check and `rs_scan_program`
+sets up the public scan.
+
+Nine other handwritten functions in those units and headers handle
+streamed operands, framing, transaction fields and bank operations.
+The [coverage test](check_source_changes.py) names all thirteen by
+file. The portable [SHA-256 implementation](../interpreter/sha256.c)
+and [host adapter](../interpreter/host.c) are separate translation units.
 
 Use the [review checklist](#reviewing-a-change) to check three separate claims.
 
 1. **Did we compile the intended source?** `lake exe generate_c --check`
    compares each marked region byte for byte. The [coverage test](check_source_changes.py)
    enumerates Clang function definitions in the release units and checks
-   that each lies inside its own region. This catches an unmarked helper.
+   that each lies inside its own region, except for the thirteen
+   listed functions. The test rejects additions to or omissions from that list.
 2. **How did the compiler parse it?** A Lean function predicts a typed
    syntax tree from the program without calling the printer. The kernel
    compares that tree with [Clang's JSON](RegScript/CSourceTree.lean)
@@ -36,6 +49,125 @@ Use the [review checklist](#reviewing-a-change) to check three separate claims.
 For memory safety, start with [discarded loads](#can-a-discarded-load-still-fault),
 [placement independence](#does-changing-addresses-change-the-result)
 and [remaining failure modes](#what-could-still-slip-through).
+
+## Extended instructions
+
+The default `0xda` interpreter runs [one grammar](../register-script-introspection.md).
+[ReleaseHost.execute](RegScript/ReleaseSpend.lean) passes the transaction,
+index, annex flag and authenticated input paths to the
+[instruction reader and evaluator](RegScript/Extensions/Instructions.lean).
+The [signed replay](ReplaySpends.lean) extracts the selected path from
+the same control block used for authentication.
+
+The 130 verifier functions include [six generated handlers](RegScript/Verifier/Programs/ExtensionOps.lean)
+checked by [direct Clang tree equality](RegScript/Extensions/Source.lean).
+The [walker](RegScript/Verifier/Programs/Extensions.lean) dispatches
+streams, joins and bank operations before its shared cases. The
+[CHAIN reader](RegScript/Verifier/Programs/Hash.lean) handles both
+witness and indexed inputs. [BankSource](RegScript/Extensions/BankSource.lean)
+checks trees for handwritten bank, field and numeric operand helpers.
+Its ring proofs assume admitted storage and successfully read counts.
+
+The [operation proofs](../register-script-introspection.md#verification)
+address state encoding, framing, costs, field selection and the effect
+of changing the live range. The host must supply authenticated paths
+and a consistent transaction. Tests cover the transaction callback,
+external cell traversal, host digest routing and portable SHA-256.
+The [active source comparison](RegScript/CSource/Public/Active.lean)
+uses the physical driver and specialized handler models. It does not
+establish a general semantics for arbitrary C, compiler correctness
+or the correctness of a host implementation.
+
+### Which interpreter do the proofs compare?
+
+[Headline.base_active](RegScript/ActiveBase.lean) compares resident Base
+with [public execution](RegScript/ReleaseSpend.lean). It covers a failed
+authentication, a failed admission, a failed execution and every field
+of an accepted receipt. The caller provides the transaction, original
+witness, authenticated path service and input budget. The proof makes
+no workspace assumption. For a successfully authenticated envelope,
+[Spend.rows_eq](RegScript/Nano/Symbolic/Spend.lean) equates compiled
+witness acceptance with that same public execution.
+
+The [headline comparisons](RegScript/Headline.lean) use the active grammar.
+`nano_base_eq` compares integrated Nano with Base for any common resident
+decoder. `source_nano_eq` and `scheduled_source_eq` add the source model's
+workspace and host contracts. The [physical reader](RegScript/CSource/Physical/README.md)
+checks bounded programs up to 4,000,000 bytes. The physical machine
+rereads the selected branches, iterations and callees by byte range.
+The [header proof](RegScript/CSource/Physical/ActiveHeader.lean)
+connects each physical transition to the selected instruction. The
+[stack proof](RegScript/CSource/Physical/ActiveWalk.lean) follows nested
+calls, loops and batch cursor slots. The [driver proof](RegScript/CSource/Physical/ActiveNative.lean)
+rules out undefined transitions under the workspace assumption and
+relates the resulting receipt to `Extensions.run`. The
+[active check](CheckActive.lean) requires both public execution paths
+to call this driver.
+
+Two regressions illustrate why CI checks the endpoints of each proof.
+
+- The [active CHAIN handler](RegScript/CSource/Physical/ActiveChain.lean)
+  reads the state and digit before the prefix. The scalar reader used
+  to require two ordinary values, rejecting signed spends with witness
+  and indexed operands even while its own equivalence proofs passed.
+- The active scanner recognizes assigned instructions before testing
+  for structural SUCCESS. The earlier scanner could accept the feature
+  tour during preflight. [Scan classification](RegScript/ActiveScan.lean)
+  distinguishes that exit from ordinary completion even for a program
+  that executes no instructions. Tests require ordinary completion for
+  each signed fixture and check intentional markers separately.
+
+CI runs [active model agreement](README.md#replay-current-spend-fixtures)
+separately from kernel replay. A missing active theorem or a receipt
+mismatch fails that check even if all the earlier theorems pass.
+The [independent checker](CheckActive.lean) requires
+`Headline.base_active` to connect every resident Base receipt to
+`ReleaseHost.execute`. It also checks the conclusion of `Spend.rows_eq`
+against public execution with the host's input paths. The checker applies
+the same axiom list to every comparison, including the integrated Nano
+verifier and transaction settlement.
+Only Lean's standard propositional extensionality, choice and quotient
+axioms are permitted. The word, meter and circuit proofs use bit and
+carry lemmas and kernel-checked normalization. Nano uses the expression
+types and [circuit translation lemmas](RegScript/Nano/Circuit/Circuit.lean)
+in Lean's `Std.Tactic.BVDecide` library. The proofs do not invoke the
+`bv_decide` tactic or `native_decide`.
+
+The [RV64 replay](sail/README.md#extended-verifier) checks the same
+instruction set on the linked verifier. [HeadlineRV64](HeadlineRV64.lean)
+states the public comparisons with `Scheduled.active`,
+`CSource.Public.activeScheduled` and the standalone and pooled entries.
+The [four Zstd returns](CheckSailImage.lean) use the same image but
+separate caller contracts. The [older C-source theorem](README.md#reproduce-the-previous-complete-c-source-theorem)
+uses its own historical sources. The RV64 checks take no proof or
+machine code from that checkout.
+
+## Host status
+
+The [public adapter](../interpreter/host.c) distinguishes
+`RS_INVALID` (0), `RS_VALID` (1) and `RS_HOST_ERROR` (2).
+[HostStatus](RegScript/CSource/HostStatus.lean) checks the Clang trees
+for the six original callbacks and the guard for missing required services.
+The transaction reader is required only when a program requests its data.
+Authentication, signature message construction and explicit-domain
+validation can reject the input. The other three callbacks report
+completion. A successful Schnorr service can write a negative verdict
+through its output pointer.
+
+`cost_layout` and `input_cost_source` check the constants, field order
+and complete Clang tree of `rs_input_cost`. The wrapper reserves one
+input, returns its ticks and reports only the allowance above `164 + W`
+as extra weight. This checks the source against a typed syntax tree.
+The [reservation proof](RegScript/CSource/Reserve/Entry.lean) covers
+the callee's execution.
+
+`verdict_step` and `completed_step` evaluate the two imported status
+helpers. `classify` proves that any reported service failure or nonzero
+workspace error overrides either kernel result. This holds for every
+sequence of callback replies. The proof starts from those replies, the
+kernel verdict and workspace status. It assumes correct callback
+implementations, valid pointers and storage, and checks selected
+guards in `rs_verify_spend`. It does not verify the whole host adapter.
 
 ## Generated readers
 
@@ -141,20 +273,52 @@ from `lean/` after `lake build`.
 
 ## Linked RV64 verifier
 
-[check_rv64.py](check_rv64.py) links the packed release verifier and
-portable compact decoder at `0x10000` and assembles [four memory
-routines](../interpreter/rv64/memory.S) into the same RV64 proof image.
-It compares the new link with the [verifier and decoder](RegScript/RV/Verifier/Image.lean)
-and [memory words](sail/Libc/Words.lean), including the read-only data
-and the positions of the entry points. The regular Lake target checks
-the machine model against the verifier and decoder bytes.
-The [layout proof](RegScript/RV/Verifier/Code.lean)
-accounts for four bytes of alignment padding before the read-only data
-at `0x19188`. Rebuilding the image requires Clang and LLD.
+The [current link check](check_rv64.py) rebuilds the interpreter,
+decoder and memory routines with Clang and LLD. It compares the flat
+binary with the [committed SHA-256 digest](RegScript/RV/Verifier/current.sha256).
+[Sail and Unicorn](sail/README.md#extended-verifier) use this same
+check before testing the current link.
+
+**Current verifier.** The [entry gate](RegScript/RV/Verifier/Entry.lean),
+[funded return](RegScript/RV/Verifier/PooledEntry.lean) and
+[batch ID decision](RegScript/RV/Verifier/BatchId.lean) refer to the
+[current image](RegScript/RV/Verifier/Image.lean). The [header tests](RegScript/RV/Verifier/Markers.lean) locate the
+table entry for the effect group and follow both retired timelock bytes
+from that destination to SUCCESS without an operand read. The
+[mapped table proof](sail/VerifierMarkerDispatch.lean) starts with
+the header already split and checks the indirect jump on the Sail CPU.
+The [Schnorr checks](RegScript/RV/Verifier/Schnorr.lean) cover
+the callback status, the literal comparison, the register length gate
+and the final word comparison. They start at internal program counters
+with the indicated register values. The [Sail execution checks](sail/VerifierDecisions.lean)
+lift the marker path, failed callback and literal and word comparisons
+to CPU steps on this image. The [handler proof](sail/WalkExecAllSchnorr.lean)
+covers operand reads, pricing, the host call and both expectation paths.
+A failed callback returns false without loading the output. A completed
+callback can satisfy a negative expectation. The [register comparison](sail/ExecPolicySchnorrClaim.lean)
+checks the width before reading any claim byte and matches exactly the
+[canonical predicate](sail/ExecPolicySchnorrWord.lean). Neither form writes
+a register or pushes to a bank.
+
+The [public entry proofs](#public-verifier-execution) follow both
+resident verifier entries through return. The driver reads the page
+tracker once after directory scanning and bank setup. With a null
+tracker the [ordinary](sail/WalkExecInvoke.lean) and
+[batch](sail/WalkExecBatchCode.lean) paths skip the probe. A nonnull
+tracker invokes a separate page check outside these execution proofs.
+The RV64 link covers the internal kernels. See the [host boundary](RegScript/CSource/HostStatus.lean) for
+the source checks on the public service adapter.
+
+The [current verifier and decoder](RegScript/RV/Verifier/Image.lean)
+start at `0x10000`. The [layout proof](RegScript/RV/Verifier/Code.lean)
+places read-only data immediately after the text at `0x1b4f0`. The
+[memory words](sail/Libc/Words.lean) encode the four linked
+[memory routines](../interpreter/rv64/memory.S). The link check regenerates and compares both the instruction
+blocks and the read-only data in this checkout.
 
 The [separate Sail build](sail/README.md) checks decoding and encoding
-at **9,354 instruction positions**. The verifier and decoder supply
-9,313 of these. Four jumps at `0x40000` through `0x4000c` lead to
+at **11,580 verifier and decoder instruction positions**. The memory
+routines contribute another 41. Four jumps at `0x40000` through `0x4000c` lead to
 37 instructions starting at `0x40020`. The intervening addresses
 remain external targets for `malloc`, `calloc`, `realloc` and `free`.
 The [fetch proof](sail/Libc/Fetch.lean) places both code regions in
@@ -312,11 +476,47 @@ cover arbitrary program bytes, including failed scans,
 early SUCCESS and all opcode families. They do not verify arbitrary
 host implementations or external storage providers.
 
+For admissible inputs the [resident layout](sail/InputDebitLayout.lean)
+includes a mapped eight-byte null pointer at byte 72 of the verifier
+table. The [scan](sail/WalkExecRun.lean) preserves both the table address
+and the pointer. [New bank storage](sail/InputStorage.lean) must miss
+that slot even when no service callbacks are installed. The
+[entry proof](sail/WalkExecFirst.lean) follows the loads after cursor
+initialization. The driver keeps the null value in saved register `s3`.
+
+#### What does the caller provide?
+
+* [`ServiceInput`](sail/InputServiceInput.lean) includes the
+  [88-byte table](sail/InputServiceTable.lean), a SHA256 function
+  agreeing with `Hash.sha256` and readable transaction values. The
+  verifier uses the caller's user pointer, transaction version, lock
+  time and sequence. Authentication uses offset 24. SIGHASH, digest,
+  optional CHAIN, domain validation and Schnorr use offsets 32, 40,
+  48, 56 and 64. The transaction callback occupies offset 80.
+* [`Link.Transaction.value`](sail/Link/Transaction.lean) ties each
+  reply to `Extensions.TxGet.Context`. Direct fields use index zero.
+  Indexed fields use the unsigned operand. Selector 13 is internal to
+  LOADPATH and returns the concatenated sibling hashes. Missing fields
+  return failure. A successful reply writes a pointer and length to
+  the 16-byte descriptor. [`TransactionData`](sail/WalkExecAllTransactionData.lean)
+  keeps the borrowed bytes readable across instruction boundaries.
+  `ServicePCs.valueAt` supplies their addresses. The backing must
+  avoid the stack, mutable workspace and allocated bank storage. Pooled
+  initialization also requires separation from the optional receipt.
+* The host supplies the authenticated path lookup for each transaction
+  input. The linked theorem uses it for leaf hashes and sibling paths
+  of indexed inputs. [Transaction verification](RegScript/ScheduledActivePool.lean)
+  separately constructs the lookup from the selected witnesses and
+  checks settlement across inputs. The Sail theorem concerns one
+  selected input.
+
+#### What do the entry proofs establish?
+
 * [`Standalone.execute`](CheckSailStandalone.lean) starts at `rs_verify`
   with a [backed direct witness](sail/InputStandaloneSelect.lean) of
   three or four spans. It checks the caller's return PC, preserved
   registers, verdict and all five words of a requested receipt against
-  the [imported C wrapper and `verify_input`](RegScript/CSource/Public/Release.lean).
+  the [imported wrapper and active physical body](RegScript/CSource/Public/Active.lean).
   The witness carries the program directly. The linked verifier checks
   sizes, annex and control, then asks the host to authenticate. On
   approval it [reserves the budget](sail/InputReserveRun.lean) and
@@ -377,19 +577,19 @@ host implementations or external storage providers.
   sufficient condition for a smaller set of configurations.
   Success publishes all five requested words. Failure zeroes the balance
   and [all 20 output bytes](sail/InputReceiptBytes.lean). The receipt
-  must avoid the balance, stack, program, read-only data and the whole
-  workspace, including resident bank storage. The workspace end
+  must avoid the balance, stack, program, read-only data, tracker
+  slot and the whole workspace, including resident bank storage. The workspace end
   pointer must fit in 64 bits. The public layout reserves
-  [24,512 bytes below the input frame](sail/WalkExecStackBounds.lean).
-  This includes the 22,576-byte deque frame and 1,936 bytes for
-  instruction execution. Linked constants may lie on either side of
-  the stack and caller state.
+  [27,632 bytes below the input frame](sail/WalkExecStackBounds.lean).
+  This includes the 22,576-byte deque frame and 5,056 bytes for
+  instruction execution. On admissible inputs the bottom of this
+  stack must be at or above `0x1bbe0` to protect linked SHA constants.
 * [`PooledPublic.execute`](CheckSailRelease.lean) connects the public
   entry CPU to a returning CPU for either authentication reply. It
   constructs [host returns between Sail segments](sail/InputExecution.lean)
   and checks the public observation against `PooledEntry.pooled`.
   A reached allocation needs [fresh mapped storage](sail/InputStorage.lean)
-  [separate from the stream and any installed service table](sail/WalkExecBankFinish.lean).
+  [separate from the stream, transaction spans and installed table](CheckSailRelease.lean).
   The witness chooses zero contents and leaves RAM unchanged at `free`.
   The allocation and callback implementations remain external.
 * [`scheduled_public` and `scheduled_source`](CheckSailRelease.lean)
@@ -401,11 +601,14 @@ host implementations or external storage providers.
   input is admissible and funded, even if authentication later replies
   false. The theorem constructs the execution given the layout.
   The caller must supply the layout and fresh backing for any reached
-  allocation. On the [source side](RegScript/Scheduled.lean),
-  [workspace availability](RegScript/CSourceDeclaredWorkspace.lean)
-  assumes successful allocation for every size from 1 to 520,000 bytes.
+  allocation. [`scheduled_public`](CheckSailRelease.lean) uses
+  [`Scheduled.active`](RegScript/ScheduledActive.lean).
+  [`scheduled_source`](CheckSailRelease.lean) uses
+  [`CSource.Public.activeScheduled`](RegScript/CSource/Public/Active.lean)
+  with arbitrary initial decoder memory and an
+  [available workspace](RegScript/CSourceDeclaredWorkspace.lean).
   [Selection and decoding](RegScript/ZstdTransport.lean) run on the
-  host. For P2 the [reply](RegScript/ExecutionVerifier.lean) includes
+  host. For P2 the [reply](RegScript/ExecutionActive.lean) includes
   a modeled execution with read checks. Either a body failure or a
   rejected read can therefore stop the linked verifier at its callback.
   The linked proof covers the verifier's execution with that reply.
@@ -434,10 +637,9 @@ host implementations or external storage providers.
   with a service table. Memory layout and service contracts still apply.
   The optional external hash-cell backend has a different layout and
   falls outside this theorem. The [execution stack bound](sail/WalkExecStackBounds.lean)
-  reserves 1,936 bytes below the 22,576-byte deque frame. It allows
-  112 bytes for `walk_step`, 1,648 for `rs_base_op`, 96 for the segment
-  reader, 16 for `write_uint` and a conservative 64 bytes for the
-  48-byte cell writer.
+  reserves 5,056 bytes below the 22,576-byte deque frame. It budgets
+  96 bytes for the walker, 3,904 for `rs_extension`, 272 for TAPBRANCH,
+  288 for SHA256 resume, 432 for update and 64 for nested writes.
   [Main induction](sail/WalkExecAllRange.lean) covers every scanned
   frame and [linked control](sail/WalkExecAllHandlers.lean) supplies
   IF and REPEAT entry and return. [Register MOVE](sail/WalkExecAllMove.lean)
@@ -458,23 +660,25 @@ host implementations or external storage providers.
   path derives the latter from [machine setup](sail/InputSetup.lean)
   and [preserves it through admission](sail/InputDebitRun.lean). It requires no extra host reply.
   [EQUAL, BOOLAND and BOOLOR](sail/WalkExecAllPair.lean) resolve both
-  operands before charging or writing. [The two spans](sail/WalkExecAllPairRead.lean)
+  operands before computing the result. [The two spans](sail/WalkExecAllPairRead.lean)
   can alias. The [Boolean loops](sail/ExecPolicyPairShort.lean) may skip
-  scanning the second value after charging for both. EQUAL uses the
+  scanning the second value. Only EQUAL charges for length. It uses the
   [comparison contract](sail/Link/Compare.lean) for nonempty values of
   equal length. The [writer](sail/WalkExecAllPairWrite.lean) accepts
   every return satisfying that contract.
   [XOR, AND, OR, INVERT and BYTEREV](sail/WalkExecAllByte.lean)
   derive the 520-byte bound from the live cells. The linked loops
   [construct the output in the frame](sail/ExecPolicyBytePrefix.lean)
-  before calling the same writer. They require no additional host
-  contract. The scanner supplies exactly one or two selectors.
+  before calling the same writer. Binary operations combine the common
+  prefix and use the memory routines to copy or clear a nonempty suffix.
+  As with NOT and the Boolean pair, dispatch covers this work. The
+  scanner supplies exactly one or two selectors.
   [ADD, SUB, NUMEQUAL and LT](sail/WalkExecAllArith.lean) use the
   [numeric reader](sail/ExecPolicyNumber.lean) twice. The second
   [jump table](sail/ExecPolicyArithResultDispatch.lean) and the
   packed comparison mode are checked against live memory. The two
   [word store orders](sail/ExecPolicyArithResultMemory.lean) produce
-  the same big-endian layout.
+  the same little-endian layout.
   [Packed MUL and MULADD](sail/WalkExecAllProduct.lean) check the
   high destination, debit one or two units and convert every input
   before writing. The [intermediate writer state](sail/WalkExecAllWriteState.lean)
@@ -528,7 +732,11 @@ host implementations or external storage providers.
   reaches a [checked loop](sail/ExecReductionLoop.lean). The kernel
   checks [the Hamming bit count](sail/ExecReductionHamming.lean)
   on the full byte range. Nonzero addresses for resolved sources
-  distinguish vector reads from a repeated byte.
+  distinguish vector reads from a repeated byte. For L1 the
+  [broadcast proof](sail/ExecReductionL1Fill.lean) checks the call to
+  the linked memory library and preserves the input across the
+  sixteen-byte fill. The [group and tail proofs](sail/ExecReductionL1Run.lean)
+  use both orders of the [word accumulator update](sail/ExecReductionDistance.lean).
   [VERIFY_EQUAL](sail/WalkExecAllVerifyEqual.lean) checks a register
   against a selector or an inline literal. The two source spans may
   overlap. Equal positive lengths use the same [comparison contract](sail/Link/Compare.lean)
@@ -538,12 +746,24 @@ host implementations or external storage providers.
   The caller supplies the low 32 bits of the version, lock time and
   sequence in the verifier table. The [linked comparisons](sail/ExecPolicyTimelockCheck.lean)
   check the absolute threshold or the relative delay and clock bit.
-  [HASH](sail/WalkExecAllHashBody.lean) replays both packed count
-  forms through the shared segment traversal, the 1,024-byte limit
-  and the final debit. The [digest request](sail/WalkExecAllHashVectorInput.lean)
-  uses the actual descriptors and the [return proof](sail/WalkExecAllHashVectorDone.lean)
-  checks the wrapping counters and writes the requested prefix.
-  [CHAIN](sail/WalkExecAllChainBody.lean) covers all byte intervals.
+  [SHA256STREAM](sail/WalkExecAllShaRelease.lean) handles ordinary
+  hashing from the implicit IV and updates or finalization from an
+  encoded state. The [charge proof](sail/WalkExecAllShaCharge.lean)
+  accounts for expanded spans, pending bytes and padding. Implicit-IV
+  finalization [calls the digest service](sail/WalkExecAllShaDigest.lean).
+  The [resume proof](sail/WalkExecAllShaResume.lean) follows the
+  linked [compression](sail/ExecShaCompress.lean) and
+  [padding](sail/ExecShaResumePadding.lean) instructions.
+  [SPECSTR](sail/WalkExecAllInitialState.lean) also supplies the IV
+  and six tagged starting states. The [framing rule](RegScript/Extensions/StreamingSha.lean)
+  prepends an eight-byte little-endian length to each expanded element
+  of a framed JOIN or SHA256STREAM, including an empty element.
+  SHA256STREAM requires a cumulative count below 2⁶¹ bytes.
+  [CHAIN](sail/WalkExecAllChainBody.lean) resolves the
+  [seed or witness bytes](sail/WalkExecAllChainSeed.lean) and
+  [digit or ordinal-indexed byte](sail/WalkExecAllChainDigit.lean)
+  before any prefix pop. It bounds each round's preimage at 1,024
+  bytes.
   A zero-length interval charges setup and uses the original seed.
   With a null accelerator slot, [the linked loop](sail/ExecHashRoundsRun.lean)
   refines `VM.chainRounds` by induction, assuming one SHA256 reply per
@@ -560,14 +780,26 @@ host implementations or external storage providers.
   [PATH](sail/WalkExecAllPathBody.lean) covers both node sources,
   an optional leaf and every encoded depth. The [level induction](sail/ExecHashPathRun.lean)
   reconstructs the ordered input spans on each iteration and
-  assumes the same digest contract as HASH. The linked dispatcher
-  supplies every ordinary operation.
+  uses the digest service. The separate TAPBRANCH route
+  [orders each pair](sail/ExecTapSort.lean) using the signed
+  [difference at the first mismatch](sail/Link/Compare.lean) and
+  [hashes the pair](sail/ExecTapHash.lean) with the
+  [linked tagged state](sail/VerifierExecTapConstants.lean).
+  It consumes the requested oldest 32-byte siblings from the bank.
+* [TXGET](sail/WalkExecAllTxGetBody.lean) and
+  [LOADPATH](sail/WalkExecAllLoadPathBody.lean) use the transaction
+  callback. TXGET checks the 520-byte cell limit and charges before
+  writing. LOADPATH requires a fixed 32-byte bank with capacity at
+  least 128. It replaces the live range from slot zero, including
+  when the path is empty. [TRIM](sail/WalkExecAllTrimBody.lean)
+  removes a prefix and suffix or explicitly clears the bank. It
+  changes the live range without erasing bytes in dead slots.
 * [Bank dispatch](sail/WalkExecAllBankStep.lean) covers all eight operations.
   The [release model](sail/WalkExecAllBankModel.lean) relates each kind
   and bank ID to the live deque. [Age decoding](sail/WalkExecAllBankIndexed.lean)
   includes ordinal, register, immediate and cursor operands. The
-  [bank route](sail/WalkExecPackedDispatch.lean) starts 417 instructions
-  into `walk_step` and resumes at offset 475. The [cursor path](sail/WalkExecAllBankCursor.lean)
+  [bank route](sail/WalkExecPackedDispatch.lean) starts 450 instructions
+  into `rs_walk_step` and resumes at offset 525. The [cursor path](sail/WalkExecAllBankCursor.lean)
   runs inside `rs_deque_op`. It uses the bank binding validated during
   preflight and writes the new 32-bit age on success. BREAD and BWRITE
   check the live count before accessing the slot. WRITE on a full
@@ -615,7 +847,7 @@ host implementations or external storage providers.
   [pooled execution](sail/InputExecution.lean) now carry one fixed
   host from entry to return. The 520-byte cell proof uses the
   [original table](sail/InputServiceTable.lean) across initialization
-  and either bank placement. LOADCURVE and BIP340SCHNORR are proved
+  and either bank placement. LOADCURVE and BIP340SCHNORRVERIFY are proved
   under this contract. The byte checker can still use memory-only
   execution. The host's implementations remain outside the proof.
 * [Reader proofs](sail/Readers.lean) compare restricted Clang imports
@@ -651,7 +883,7 @@ host implementations or external storage providers.
   addresses and reaches the next ID or returns the corresponding
   status through the saved caller. [`batch_scan_headers`](sail/VerifierBatch.lean)
   connects [all three scan headers](sail/BatchHeader.lean) to
-  `ReleaseControl.frame` from `batch_visit` entry, after the header read.
+  `ReleaseControl.frame` from `rs_batch_visit` entry, after the header read.
   It derives the marker comparison from a
   [loaded directory](sail/BatchDirectory.lean).
   The caller must establish the common relocation base, field
@@ -665,14 +897,14 @@ host implementations or external storage providers.
   and an instruction bound. The [execution loop](sail/WalkExecAllArgBankLoop.lean)
   proves age updates and value writes under the live cell invariant.
 * [`walk_scan`](sail/VerifierWalkEntry.lean) binds the [scan proof](sail/WalkScan.lean)
-  to the linked `walk_step` entry for those three headers. It proves
+  to the linked `rs_walk_step` entry for those three headers. It proves
   the status at the caller and the exact unread suffix on WALK_MORE.
   The linked code computes the jump-table slot. The caller supplies
   [the mapped data section](sail/Link/Rodata.lean) and protects that
   slot from spills and cursor writes. Lean checks its value against
   the link. The directory and binding conditions apply after the
   five stack saves and header increment, defined directly on input
-  memory. Changes are confined to the [288 bytes of nested stack
+  memory. Changes are confined to the [4,000 bytes of scan stack
   space](sail/WalkFrame.lean) and the reader position.
 * [Header dispatch](sail/WalkPacked.lean) uses the same fourteen
   [linked table entries](sail/WalkDispatch.lean) for scan and execution.
@@ -686,11 +918,13 @@ host implementations or external storage providers.
   for the other headers.
 * [The linked base scanner](sail/BaseScan.lean) checks all sixteen
   families against the imported C switch, including the fixed-width
-  array, zero-width mask, byte calls and span bounds. From `walk_step`
-  entry the [operand proof](sail/WalkOperands.lean) covers eleven base
-  families and immediate markers outside the constant, control and
-  policy families. It checks six shared and five specialized readers
-  using [the first](sail/WalkDispatch.lean) and [the second](sail/WalkOperandSwitch.lean)
+  array, zero-width mask, byte calls and span bounds. From `rs_walk_step`
+  entry the [operand proof](sail/WalkOperands.lean) covers the base
+  families and immediate markers. The [active extension routes](sail/WalkExtendedScan.lean)
+  check the additional frame lengths and selector assignments. An
+  unassigned TXGET field exits with SUCCESS during the scan. A valid
+  field still has to resolve at execution time if reached.
+  The walker uses [the first](sail/WalkDispatch.lean) and [the second](sail/WalkOperandSwitch.lean)
   linked jump tables. Preflight assumes a matching valid scan state,
   the release physical reader, an active wire range, mapped constants
   and separation from stack and cursor writes.
@@ -699,7 +933,7 @@ host implementations or external storage providers.
   Its output lies in the walker scratch area. Only the framing
   decision and remaining input are exposed to preflight.
   [A continuing step](sail/WalkOperand.lean) recovers the exact
-  next reader and stack. The memory bound allows changes to 288
+  next reader and stack. The memory bound allows changes to 4,000
   bytes of stack and the reader position, including on failure.
   [Packed constants](sail/WalkConstantScan.lean) have the same
   preflight contract. Both branches check CompactSize before using
@@ -714,7 +948,7 @@ host implementations or external storage providers.
   to a preflight step. The [common frame proof](RegScript/CSource/Header/EffectFrame.lean)
   accounts for the implicit selector.
 * [Packed POLICY preflight](sail/WalkPolicyScan.lean) starts at
-  `walk_step` and covers every selector, including a missing byte.
+  `rs_walk_step` and covers every selector, including a missing byte.
   [Long slices](sail/WalkLongScan.lean) require non-null program
   data. The caller supplies a non-null deque pointer, its cursor
   count of at most 255 and [mapped bank bytes](sail/WalkBankCursor.lean)
@@ -754,7 +988,7 @@ host implementations or external storage providers.
   clear and [execution entry](sail/WalkExecRun.lean). The caller supplies
   the separation needed for a successful allocation. The
   [release comparison](CheckSailRelease.lean) uses the actual
-  `ReleaseInterpreter.run` and covers Boolean returns from preflight,
+  `Extensions.run ctx` and covers Boolean returns from preflight,
   empty main and a first instruction whose dispatch debit fails.
   It requires the length and position fields to describe the remaining
   stream. [Completion](sail/WalkExecStream.lean) compares both fields.
@@ -765,17 +999,14 @@ host implementations or external storage providers.
   allocation failure. The public theorem above adds funded execution
   and full receipts. See the
   [check commands](sail/README.md#how-far-does-execution-agree-with-the-release-interpreter).
-* [`release_reserved`](CheckSailRelease.lean) covers a successful
-  scan followed by any number of RES1 and RES2 pairs in main.
-  The [linked proof](sail/VerifierReserved.lean) checks the kind
-  table, the call into the policy handler, the one-byte read and
-  the return to the driver. It requires [736 mapped stack bytes](sail/WalkExecEffectMemory.lean)
-  below the deque frame disjoint from the program and constants,
-  the original program base, matching stream counters and the
-  [allocation contract](sail/WalkExecMainFinish.lean). It compares
-  the returned Boolean, including exhaustion within the sequence.
-* [`release_metered`](CheckSailRelease.lean) extends this main
-  language to four nested REPEAT and 32 nested IF frames. It assumes
+* The [linked group dispatch](sail/VerifierMarkerDispatch.lean) sends
+  `5a` and `5b` to SUCCESS without reading an operand. The
+  [control](sail/WalkExecControlBytes.lean) and [flow](sail/WalkExecFlowBytes.lean)
+  classifiers exclude both bytes from the paid range witnesses.
+  The walker and [policy frame](sail/WalkExecEffectMemory.lean)
+  use 736 bytes below the deque before any nested call.
+* [`release_metered`](CheckSailRelease.lean) handles four nested
+  REPEAT and 32 nested IF frames. It assumes
   a zero initial outer ordinal. The [linked execution](sail/WalkExecMeteredRange.lean)
   tracks saved ranges, ordinal bytes, the active flag in live loops,
   work and dispatch counts. [Release replay](sail/WalkExecMeteredReplay.lean)
@@ -808,21 +1039,21 @@ host implementations or external storage providers.
 * [`release_sources`](CheckSailRelease.lean) starts at deque entry
   given a successful preflight decision. For a funded main it accepts
   either full-state replay at width 520 with services or a proof of
-  `MainRange`. The latter covers resident MOVEs, reserved pairs, IF,
+  `MainRange`. The latter covers resident MOVEs, IF,
   REPEAT and VERIFY, including missing or invalid conditions and
   zero-width loops. The [program check](sail/WalkExecProgramBytes.lean) examines
   each body once. Its [soundness proof](sail/WalkExecFlowCompose.lean)
   supplies a path for each incoming file and loop ordinal.
   [VERIFY](sail/WalkExecVerifyInstruction.lean)
-  checks the shared operand reader and truth test. The proof separates
-  each live source from both meter stores and derives the
+  checks the shared operand reader and truth test. The handler leaves
+  the post-dispatch balance unchanged. The proof derives the
   [initial rows](sail/WalkExecBankRows.lean) from preflight
   and the bank plan, including the implicit empty queue. The
   [allocator contract](sail/WalkExecBankAllocate.lean) requires
   fresh space disjoint from workspace, stack, machine, constants
   and program. Initially live arrays need mapped zeroed bytes
   with a representable end pointer. Both those arrays and the
-  workspace must avoid the 1,936 bytes of execution scratch. The
+  workspace must avoid the 5,056 bytes of execution scratch. The
   workspace end pointer must fit. The initial ordinal and loop flag at
   machine offsets 64 and 65 are zero. The proof compares the Boolean
   result and, on success, [five machine words](sail/WalkExecResultWords.lean).
@@ -856,16 +1087,6 @@ host implementations or external storage providers.
   is at least the starting budget. This includes exact payment for
   the arguments followed by a failed first callee debit. Bank operands
   and external stores remain outside the argument loop.
-* [`release_reserved_call`](CheckSailRelease.lean) covers a funded
-  first CLOBBER, RESTORE or single-record BATCH with zero or more
-  literal arguments when the routine and main suffix contain only
-  RES1 and RES2. It combines the call and policy stack assumptions.
-  The [interpreter calculation](sail/WalkExecSingleResult.lean)
-  uses RESTORE's preservation of the stream, balance and operand
-  cursor. The [machine path](sail/WalkExecReservedPaths.lean)
-  checks the return bit under the allocation, fill, copy and free
-  contracts. The comparison stops short of final register equality,
-  full receipts and further BATCH records.
 * The [register writers](sail/VerifierPayment.lean) assume mapped
   fields and a separate stack frame. [ThroughMoves](sail/Link/Move.lean)
   models `memmove` with an input snapshot and checks
@@ -1656,7 +1877,7 @@ currently targets LP64.
 | Production file | Program and independent tree check |
 | --- | --- |
 | [verify.c](../interpreter/verify.c) control flow | [Driver](RegScript/Verifier/Programs/Walk.lean) · [Trees](RegScript/Verifier/Source/Walk.lean) · [Literal bounds](RegScript/CSourcePolicyRead.lean) · [Repeat charge](RegScript/CSourceCharge.lean) |
-| [verify.c](../interpreter/verify.c) routines and batches | [Directory and batch programs](RegScript/Verifier/Programs/Batch.lean) · [Trees](RegScript/Verifier/Source/Batch.lean) |
+| [verify.c](../interpreter/verify.c), [scan.h](../interpreter/scan.h) and [pages.c](../interpreter/pages.c) routines and batches | [Directory and batch programs](RegScript/Verifier/Programs/Batch.lean) · [Trees](RegScript/Verifier/Source/Batch.lean) |
 | [workspace.c](../interpreter/workspace.c) and [internal.h](../interpreter/internal.h) | [Allocator](RegScript/Verifier/Programs/Workspace.lean) · [Trees](RegScript/Verifier/Source/Workspace.lean) · [Charging](RegScript/ChargePrograms.lean) · [Trees](RegScript/ChargeTrees.lean) |
 | [memory.c](../interpreter/memory.c) | [Cursor](RegScript/Verifier/Source/Stack.lean) · [Cells](RegScript/CellTrees.lean) · [Segments](RegScript/MemoryTrees.lean) · [Operands](RegScript/OperandTrees.lean) · [Bank storage](RegScript/DequeTrees.lean) · [Bank operations](RegScript/DequeOpTrees.lean) |
 | [values.c](../interpreter/values.c) | [Programs](RegScript/Verifier/Programs/Value.lean) · [Trees](RegScript/Verifier/Source/Value.lean) |
@@ -1667,10 +1888,17 @@ Count imports by translation unit and function name. Both
 `values.c` and `z16.c` define `field`. The former extracts up to eight bits
 from a span in [the value reader](RegScript/CSource/Value/Field.lean).
 The latter consumes high bits of a word in [the sequence reader](RegScript/ZstdSequences.lean).
-The verifier has 28 definitions in `verify.c`, 24 in `memory.c`, 5 in
+The verifier has 24 definitions in `verify.c`, 2 in `pages.c`, 24 in `memory.c`, 5 in
 `workspace.c`, 11 in `values.c`, 17 in `policy.c` and 14 in `hash.c`.
-The headers add 2 in `internal.h` and 9 in `packed.h`. The decoder has 31 in `z16.c`.
+The headers add 4 in `scan.h`, 8 in `internal.h` and 15 in `packed.h`. The decoder has 31 in `z16.c`.
 Each has a `cTree!` import.
+
+The [directory scan](RegScript/Verifier/Programs/Batch.lean) generates
+both the execution preflight and `rs_scan_decoded` from the same rules.
+The latter reports a complete scan, an early marker or invalid framing.
+[`scan_decoded_source`](RegScript/Verifier/Source/Batch.lean) checks the
+generated tree. Review the public [co-signer wrapper](../interpreter/pages.c)
+separately. A complete scan provides no execution verdict.
 
 The verifier accepts only the declared leaf. The [two functions with debug callbacks](RegScript/Verifier/Source/Debug.lean)
 are checked with `RS_STEP_DEBUG` both defined and absent. The execution proofs use
@@ -1678,18 +1906,19 @@ the ordinary build.
 
 ### Which functions come back as Lean programs?
 
-Lean imports **116 generated verifier functions** and **31 compact
+Lean imports **124 generated verifier functions** and **31 compact
 decoder functions** as typed [`Verifier.Program` records](RegScript/Verifier/IR.lean).
-The [coverage test](check_source_changes.py) compares their names
-with the functions found by Clang, counting an included definition
+Six more verifier functions use [direct tree comparisons](RegScript/Extensions/Source.lean)
+outside this recovery pass. The [coverage test](check_source_changes.py)
+compares all 161 names with the functions found by Clang, counting an included definition
 once. It counts the verifier and decoder separately because both
 define `field`. The original generator determines the second check.
 
 | Functions | What the kernel compares |
 | --- | --- |
-| [81 shared-language bodies](RegScript/Verifier/Recovery.lean) | Recovered records and independently normalized generator records, in order |
+| [83 shared-language bodies](RegScript/Verifier/Recovery.lean) | Recovered records and independently normalized generator records, in order |
 | [32 specialized helpers](RegScript/Verifier/Helpers.lean) | Typed trees projected from the recovered records and the actual inputs to the reader, memory, bank, charging and pricing proofs |
-| [3 reduction helpers](RegScript/Verifier/Reduction.lean) | The portable bodies recovered by Clang and their generated typed statements for each ABI, plus the full generated text including the NEON path |
+| [9 reduction helpers](RegScript/Verifier/Reduction.lean) | The two byte helpers, six loops and dispatcher recovered by Clang against their generated typed statements for each ABI |
 | [31 compact Zstd functions](RegScript/Zstd/Recovery.lean) | Reconstructed trees and the decoder generators' trees under one shared `size_t` choice |
 
 All four groups reproduce their imported trees. The 32 helpers use
@@ -1704,14 +1933,14 @@ outside this fragment. The compact decoder has [its own checks](#compact-zstd).
    typed Lean program. The parser runs during elaboration. Each
    proposal must carry a kernel proof that projecting it reproduces
    every node of the imported tree.
-2. For the 81 shared-language bodies, [normalization](RegScript/CSource/Clang/Canonical.lean) operates on
+2. For the 83 shared-language bodies, [normalization](RegScript/CSource/Clang/Canonical.lean) operates on
    the original Lean records independently of the parser and printer.
    It removes comments, disabled debug statements, grouping and
    initializer designators, keeps resolved array types and accounts for
    literal spelling and integer conversions. A single LP64 word ABI
    must explain the entire list.
 3. [`normalize_preserves_trees`](RegScript/Verifier/Projection.lean)
-   checks all 81 original generator trees against the normalized
+   checks all 83 original generator trees against the normalized
    projections on both LP64 targets. This step does not import C.
    `Clang.Release.recovered` compares the ordered records and relates
    Clang's source trees directly to the original generators. Each
@@ -1737,7 +1966,7 @@ This caught a bug in the first version of the reader.
 
 Yes. [`Clang.Release.declarations`](RegScript/CSource/Clang/Release.lean)
 checks the actual input and output of `readDeclaration` for all
-147 generated functions and the alternate portable `floor_log2`.
+155 recovered functions and the alternate portable `floor_log2`.
 For every record, the result must contain both its inline attribute
 flag and its entire program. This checks the parser the importer
 ran during elaboration, including its treatment of the last child.
@@ -1750,7 +1979,7 @@ can produce identical trees, for example by changing a comment.
 The separate generator check compares source bytes.
 
 The [verifier round trip](RegScript/Verifier/Parsing.lean) parses
-the generated trees in order. The result must be the 81 normalized
+the generated trees in order. The result must be the 83 normalized
 programs followed by the 32 specialized helper records. The
 [decoder round trip](RegScript/Zstd/Parser.lean) checks the 31
 decoder projections and proves the portable alternative separately.
@@ -1758,16 +1987,17 @@ The [value](RegScript/CSource/Value/Agreement.lean),
 [hash](RegScript/CSource/Hash/Agreement.lean) and
 [policy](RegScript/CSource/Policy/Agreement.lean) proofs also check
 the individual handlers against name lookup on arbitrary trees.
-Together they cover 34 of the 81 shared-language bodies.
+Together they cover 34 of the 83 shared-language bodies.
 
 | Parser group (includes shared headers) | Functions | Kernel checks |
 | --- | ---: | --- |
-| [`verify.c`](RegScript/CSource/Walk/Parser.lean) | 32 | Four shared helpers, [eight batch functions](RegScript/CSource/Batch/Parser.lean) and twenty walk and entry functions |
+| [`verify.c`](RegScript/CSource/Walk/Parser.lean) and `pages.c` | 40 | Four shared helpers, six program readers, [ten batch and scan functions](RegScript/CSource/Batch/Parser.lean) and twenty walk and entry functions |
 | [`memory.c`](RegScript/CSource/Memory/Parser.lean) | 24 | [Twelve memory services](RegScript/CSource/Memory/Imports.lean), eleven deque operations and the cursor reader |
 | [`workspace.c`](RegScript/CSource/Workspace/Parser.lean) | 5 | Workspace parser proofs matched to the five imported records |
 | [`values.c`](RegScript/CSource/Value/Parser.lean) | 14 | Value operations, field readers and the base dispatcher |
 | [`policy.c`](RegScript/CSource/Policy/Parser.lean) | 18 | Numeric, byte, curve, signature and timelock operations and their dispatcher |
 | [`hash.c`](RegScript/CSource/Hash/Parser.lean) | 14 | Five pricing helpers and nine other functions |
+| [`packed.h`](RegScript/Verifier/Reduction.lean) | 9 | Portable reduction helpers |
 
 [`check_clang_table`](RegScript/CSource/Clang/Table.lean) creates
 one proof per function and combines them into a proof for every
@@ -1820,7 +2050,7 @@ platform ABI remain assumptions.
 
 C can reuse a `static` function name in different translation units.
 The [switch reader](RegScript/CSource/Dispatch/Switch.lean) uses
-a [table](RegScript/CSource/Dispatch/Table.lean) of 81 [imported
+a [table](RegScript/CSource/Dispatch/Table.lean) of 83 [imported
 functions](RegScript/Verifier/Imports.lean). Lean checks that the names
 are distinct and lookup returns the corresponding program for each row.
 [`Resolves`](RegScript/CSource/Dispatch/Resolution.lean) requires lookup
@@ -1829,7 +2059,7 @@ a decoder to the tree rebuilt from that program. The [lookup proof](RegScript/CS
 relates this search to the parser on arbitrary trees. The 32 functions in the [separate helper
 list](RegScript/Verifier/Helpers.lean) do not participate in that search.
 
-For each of the 81 generators, [`generator_iff`](RegScript/CSource/Dispatch/Generator.lean)
+For each of the 83 generators, [`generator_iff`](RegScript/CSource/Dispatch/Generator.lean)
 lets a reviewer start with any typed tree. The kernel reader returns
 the program stored under the generator's name if and only if that tree
 equals the generator's projection for the release ABI. The proof uses
@@ -1956,7 +2186,7 @@ lookup requires the same ABI as the rest of the verifier.
 
 | C operation | What the Lean checks establish |
 | --- | --- |
-| [`truth`](RegScript/CSource/Policy/Truth.lean) and [`byteop`](RegScript/CSource/Policy/Bytes.lean) | [Packed truth](RegScript/CSourceValueOperations.lean) accepts any nonzero byte, including `0x80`. [Predicates](RegScript/ReleaseWords.lean) write eight-byte zero or one. The separate flat-script proof uses the sign mask. Byte operations check the reverse offset, padding and binary operators within the 520-byte limit. |
+| [`truth`](RegScript/CSource/Policy/Truth.lean) and [`byteop`](RegScript/CSource/Policy/Bytes.lean) | [Packed truth](RegScript/CSourceValueOperations.lean) accepts any nonzero byte, including `0x80`. [Predicates](RegScript/ReleaseWords.lean) write eight-byte zero or one. The separate flat-script proof uses the sign mask. The [byte proof](RegScript/CSourceValueOperations.lean) equates the common prefix and suffix loops with zero extension. Dispatch covers both truth tests and byte operations on spans up to 520 bytes. |
 | [`script_number`](RegScript/CSource/Policy/Number.lean) and [`encode_script_number`](RegScript/CSource/Policy/Encode.lean) | The [reader](RegScript/CSourcePolicyExecNumber.lean) uses at most eight magnitude bytes and shifts by less than 64 bits. The [writer](RegScript/CSourcePolicyExecWord.lean) reserves space for a possible sign byte. |
 | [`word_boundary`](RegScript/CSource/Policy/Boundary.lean) | Clang represents the encoder's output parameter as a pointer. The [caller proof](RegScript/CSource/Policy/Conversions.lean) checks that its actual nine-byte array holds every signed or CompactSize output. |
 | [`timelock`](RegScript/CSource/Policy/Timelock.lean) | [Execution](RegScript/CSourceTimelockValue.lean) uses the decoded number width, time threshold and sequence fields. Both shift counts are below 32. |
@@ -2009,14 +2239,17 @@ The [physical signature action](RegScript/CSource/Physical/Policy.lean)
 uses the stored argument for the length checks, work estimate and call.
 The [host adapter](RegScript/CSourceReleaseCurve.lean) derives the
 domain from the supplied argument. A failed callback aborts execution.
-A completed check can return a false signature verdict.
+A completed check can return a false signature verdict. For
+`BIP340SCHNORRVERIFY`, the [release proofs](RegScript/ReleasePolicy.lean)
+separate an absent verdict from a false one. They connect the eight-byte
+little-endian comparison with the exact predicate word and show that either
+a literal or a register expectation leaves the state unchanged on a match.
+The [symbolic proof](RegScript/Nano/Symbolic/Schnorr.lean) enforces the
+same test in the accepting path condition.
 
 The [work proofs](RegScript/CSource/Policy/Work.lean) connect these
 prices to the imported `units` helper on both 32-bit and 64-bit
-`size_t`. Two 520-byte inputs cost at most 130 ticks for `byteop`.
-The physical debit uses the 64-bit calculation after each successful
-operand read has established its length bound. An explicit curve
-descriptor costs at most 374 ticks even when the
+`size_t`. An explicit curve descriptor costs at most 374 ticks even when the
 domain callback rejects it. The signature price uses two different
 rounding widths, four and eight bytes, before the named overrides.
 
@@ -2059,6 +2292,13 @@ The [evaluator](RegScript/CSource/Policy/Arithmetic.lean) selects
 the unsigned comparison for declared memory and evaluates the
 explicit 32-bit truncations in the high product. `execute_eq`
 covers all 256 selectors, failed services and aliased destinations.
+
+Register and bank operands require eight bytes. The fixed loop lets
+Clang combine the eight byte accesses into one unaligned load where
+supported. [`readFixed_eq`](RegScript/CSource/Policy/WordBytes.lean)
+proves that the recovered shifts and loads give the little-endian
+word. Zero selectors skip the load. A small literal or loop ordinal
+requires exactly one byte.
 
 The [packed product proof](RegScript/ReleaseProduct.lean) uses the
 same operand reader, high product and word writer. It proves that
@@ -2161,15 +2401,16 @@ domain before converting them to `size_t`.
 
 ### Can the integer writers overwrite neighboring bytes?
 
-Both functions write the low byte before shifting the word. In
-`put_be` the store uses `bytes[--width]`. In `write_uint` it uses
-`out[i - 1]` and the loop decrements `i` afterward. The
-[loop reader](RegScript/CSource/Value/WriteLoop.lean) checks both
-forms on the recovered programs and runs the same descending stores.
+Both functions store the low byte before shifting. In `put_be` the
+store uses `bytes[--width]`. In `write_uint` the counter `i` descends
+from `width` to one. `REDUCE` writes slot `width - i` in little-endian
+order. `JOIN_BITS` writes slot `i - 1` in big-endian order. The
+[loop reader](RegScript/CSource/Value/WriteLoop.lean) checks the
+index expressions and the selected order on the recovered programs.
 
-For any initial buffer with enough room, `fill_eq` proves that the
-first `width` bytes hold the big-endian low bytes and the entire
-suffix is unchanged. The induction tracks the unconsumed high bits
+For any initial buffer with enough room, `fill_eq` and `fillLeft_eq`
+prove that the first `width` bytes hold the low bytes in the selected
+order and the entire suffix is unchanged. The induction tracks the unconsumed high bits
 and checks the index before each store. A zero width performs no
 store in this loop.
 
@@ -2275,8 +2516,12 @@ and the proof of `sourceOrdinary_eq`.
   models share the reduction arithmetic. The
   [output proof](RegScript/ReleaseReductionOutput.lean) establishes
   checked serialization of the bounded result. The [source check](RegScript/Verifier/Reduction.lean)
-  covers the generated NEON loop as text. The semantic proof does
-  not verify its vector intrinsics.
+  compares all six generated loops, both byte helpers and the dispatcher
+  to the recovered Clang trees. The [arithmetic proof](RegScript/ReleaseReduction.lean)
+  bounds every accumulator and proves the L1 fold splits at 16 bytes.
+  Compiler vectorization remains outside these proofs. [Native tests](../interpreter/packed_test.c)
+  compare every mode and both operand forms with independent running
+  totals at lengths 0 through 520, including unaligned inputs.
 * [`JOIN_BITS`](RegScript/CSource/Value/JoinBits.lean) rejects an
   oversized operand before fetching the shift and width. The
   specification checks the lengths later. `joinChecked_eq` covers
@@ -2296,10 +2541,11 @@ and the proof of `sourceOrdinary_eq`.
   return at most 64 spans of at most 520 bytes each. A plural selector
   takes its values from live bank slots. Every partial sum is at most
   33,280 bytes, leaving room to add the two `CHAIN` fields in `size_t`.
-* [`HASH`](RegScript/CSource/Hash/VectorCode.lean) recovers the ordered
-  tests, calls, counter updates and final write. Both `HASH` and
-  [`CHAIN`](RegScript/CSource/Hash/Chain.lean) run the imported
-  `total_length` loop before checking the preimage size. See the
+* The [active vector handlers](RegScript/CSource/Physical/ActiveVectors.lean)
+  interpret packed SHA256STREAM and JOIN fields. The earlier
+  [HASH handler](RegScript/CSource/Hash/VectorCode.lean) and
+  [CHAIN](RegScript/CSource/Hash/Chain.lean) use the imported
+  `total_length` loop. See the
   [execution and callback proofs](#what-do-hash-and-chain-read).
 * [`PATH` admission](RegScript/CSource/Hash/PathInput.lean) checks
   the index before reading the node or siblings. The [bounds proof](RegScript/CSource/Hash/PathBounds.lean)
@@ -2367,7 +2613,7 @@ named theorems when Lean checks the changed program.
 | Reverse the REPEAT and POLICY comparisons | `HeaderDispatch.repeat_eq` and `policy_eq` |
 | Change the header offset, register width check or cache reset | `sighash_source` |
 | Change the expected cache stores | `Sighash.select_site_source` |
-| Change the early marker from `0xcf` to `0xce` | `HeaderDispatch.marker_eq` |
+| Change the fallback marker from `0xcf` to `0xce` | `HeaderDispatch.marker_eq` |
 | Debit two ticks for dispatch | `HeaderDispatch.paid_eq` |
 | Skip the vector prefix twice and ignore the count | `BaseScan.vector_order` |
 | Remove the zero-round guard from `declared_chain_work` | `declared_chain_safe` |
@@ -2381,6 +2627,7 @@ named theorems when Lean checks the changed program.
 | Charge for argument copies in units of four bytes | `loadArgument_eq` |
 | Fill the age array with byte `01` at entry | `cursorFill_eq` |
 | Admit a direct call with ID equal to the routine count | `HeaderInvoke.outside_eq` |
+| Replace the configured page tracker with a null pointer | `run_deque_main_source` |
 | Allow a call to its own stored body | `batch_visit_source` |
 | Return INVALID after a successful call | `HeaderInvoke.result_eq` |
 | Reject every bank destination except the reserved one | `HeaderBank.allowed` |
@@ -2435,7 +2682,7 @@ named theorems when Lean checks the changed program.
 | Reduce the depth mask, hash five leaf spans and shift the index twice | `HashPath.inputs`, `first` and `rounds` |
 | Reverse both unsigned byte traversals | `UnsignedWord.read_layout` and `write_layout` |
 | Return false when a nonzero byte is found | `PolicyTruth.decoded` and `round_trip` |
-| Change the byte price, reverse offset and XOR operator | `PolicyBytes.tariff`, `reversed` and `operators` |
+| Change the AND suffix fill, reverse offset and XOR operator | `PolicyBytes.padding`, `reversed` and `operators` |
 | Shift by four bits when reading or writing a signed number | `ScriptNumber.geometry` and `ScriptEncode.layout` |
 | Change the timelock input width, threshold and sequence shift | `PolicyLock.number`, `boundary` and `fields` |
 | Read five explicit fields | `Curves.loading_eq` |
@@ -2485,9 +2732,12 @@ has several checks for this case.
   including the portable decoder alternative. It visits both arms of a
   branch, call arguments, loop bodies and local initializers. It checks
   operators, direct callee names, callback fields and the bases of
-  dereferences, subscripts and pointer members. It does not resolve
-  calls across translation units. An initialized local needs a later
-  reference in scope. A reference inside `sizeof` does not count.
+  dereferences, subscripts and pointer members. The walker can call
+  `rs_extension` and `rs_initial_state` with their declared signatures.
+  The CHAIN reader can invoke the `release_reads` callback on external
+  cells. This check does not resolve calls across translation units.
+  An initialized local needs a later reference in scope. A reference
+  inside `sizeof` does not count.
   A later assignment can count, so this rule checks references to
   the name. It cannot establish how the program uses the value.
 * [`CellWrite.ignored_load`](RegScript/CSource/Physical/ReadDefined.lean)
@@ -2533,7 +2783,7 @@ return. There are two parts to the proof.
 
 1. **Static coverage.** [Inventory.release](RegScript/CSource/Fault/Inventory.lean)
    compares the ordered tree of compiled operations with a separate
-   projection of the imported Clang tree. This covers 147 release
+   projection of the imported Clang tree. This covers the 155 recovered
    definitions plus the alternate portable `floor_log2`. It includes
    both arms of branches and the bodies of loops. The comparison omits
    unevaluated `sizeof` operands and constant case selectors. The
@@ -2549,8 +2799,11 @@ return. There are two parts to the proof.
    applies the same argument to a nested named call. [Name and
    arity](RegScript/CSource/Fault/Link.lean) uniquely select an internal
    definition for either decoder build, including the two local
-   functions called `field`. The other named calls go through the
-   [eight checked library functions](RegScript/CSource/Fault/Library.lean).
+   functions called `field`. Other named calls go to the
+   [library model](RegScript/CSource/Fault/Library.lean). It implements
+   eight functions. Execution in this model stops at `rs_page_instruction`,
+   `rs_extension` or `rs_initial_state`. Their bodies fall outside the
+   recovered inventory. The return theorem assumes a completed trace.
 
 [Typed accesses](RegScript/CSource/Fault/Primitives.lean) separate
 locations from values. An update requires the load, the computation
@@ -2590,8 +2843,8 @@ distinguish two early false returns from exhaustion of call depth.
 * The checked interpreter follows the imported Clang trees and takes
   one left-to-right operand order. We trust the source extraction,
   preprocessing and Clang types. Other permitted evaluation orders,
-  unsequenced side effects, effective types and the optional SIMD
-  implementation need separate reasoning.
+  unsequenced side effects, effective types and compiler optimizations
+  need separate reasoning.
 * [Runtime](RegScript/CSource/Fault/Execute.lean) and the [ABI](RegScript/CSource/Fault/Values.lean)
   take layouts, encodings, enum values, bindings, lifetime management,
   allocation and host callbacks as inputs. They must supply the correct
@@ -2670,13 +2923,13 @@ distinction.
 checks the complete typed expressions for pointer comparisons and
 pointer differences in the imported release bodies. It excludes
 unevaluated `sizeof` operands. Pointer offsets, assignments and truth
-tests such as `if (!p)` are separate from these four operators.
+tests such as `if (!p)` are separate from these five sites.
 
 | Function | Result after relocation |
 | --- | --- |
 | `rs_program_position` | [Subtracting the program base](RegScript/CSource/Walk/Relocation.lean) returns the same exact offset within the same program allocation. |
-| `batch_visit` | [The ordering guard](RegScript/CSource/Walk/Comparisons.lean) compares routine starts to the reader origin. Advancing the cursor does not change that origin. |
-| `run_deque_program` | [Adjacent descriptors](RegScript/CSource/Walk/Comparisons.lean) have equal body pointers exactly when the positioned scan inputs agree. This uses the parsed directory and live routine ranges. |
+| `rs_batch_visit` | [The ordering guard](RegScript/CSource/Walk/Comparisons.lean) compares routine starts to the reader origin. Advancing the cursor does not change that origin. |
+| `run_deque_program` and `rs_scan_decoded` | [Adjacent descriptors](RegScript/CSource/Walk/Comparisons.lean) have equal body pointers exactly when the positioned scan inputs agree. This uses the parsed directory and live routine ranges. |
 | `read_literals` | [The raw or repeated literal null test](RegScript/CSource/Clang/LiteralPointer.lean) follows the payload-fit decision. An empty raw payload at the end can return a nonnull pointer. |
 
 The [mutation test](check_source_changes.py) adds a comparison to
@@ -2805,7 +3058,7 @@ It does not trace every store or allocator effect through one shared
 C heap. Extension layout and external backend behavior remain outside
 the memory workspace result.
 
-### How does the verifier reserve a transaction budget?
+### How does the verifier determine an input allowance?
 
 [`Reserve.run_eq`](RegScript/CSource/Reserve/Entry.lean) interprets
 [the imported function](RegScript/CSourceReserve.lean) for an arbitrary
@@ -2986,7 +3239,7 @@ tree. Whether an arbitrary step program yields well-scoped C is a
 separate question.
 
 [`Step.call_eq`](RegScript/CSource/Walk/Evaluation.lean) applies this
-proof to the [imported `walk_step` selected by name](RegScript/CSource/Walk/Code.lean).
+proof to the [imported `rs_walk_step` selected by name](RegScript/CSource/Walk/Code.lean).
 It compares the result with evaluating the release code supplied to
 the generator, including helper effects and missing results.
 
@@ -3072,8 +3325,12 @@ recovers the shift, mask, bank interval and debit amount from Clang.
 The [marker decoder](RegScript/CSource/Header/Operands.lean) extracts
 the disjunction of two family tests and a single header test.
 `marker_eq` checks the imported test even for arguments supplied
-independently of the header byte. Families 8 and 15 and the byte
-`0xcf` select this arm.
+independently of the header byte. The [primary test](RegScript/CSource/Header/Arms.lean)
+returns first for `TRIM`, `LOADPATH`, `SHA256STREAM` and `JOIN`.
+`immediate_marker` checks all 256 bytes. Only families 8 and 15
+reach the marker. The `0xcf` byte selects `LOADPATH`.
+The [policy projection](RegScript/CSource/Header/Predicates.lean) checks
+the priority of `TXGET` and `PATH TAPBRANCH` over reserved selectors.
 The parser checks that scan
 mode skips the charge and a failed debit exits before the increment.
 `paid_eq` gives the execution result for any debit and dispatch
@@ -3476,7 +3733,14 @@ whole successor machine with a staged write, including failure.
 
 ### What do HASH and CHAIN read?
 
-The preimage check comes too late to justify reading the span table.
+In the active grammar a short hash is a SHA256STREAM finalization
+from the IV. [ActiveVectors](RegScript/CSource/Physical/ActiveVectors.lean)
+covers that case, explicit states and framed vectors. The selector
+and expanded span counts stay bounded. The 1,024-byte guard in the
+earlier HASH model does not apply to SHA256STREAM.
+
+For the earlier HASH handler and for CHAIN, the preimage check comes
+too late to justify reading the span table.
 [`measured`](RegScript/CSource/Physical/Measured.lean) passes the
 initialized prefix from the actual segment read to the
 [`total_length` interpreter](RegScript/CSource/Hash/Length.lean).
@@ -3499,6 +3763,17 @@ checks the null test and the arguments loaded on the call path. A
 missing provider returns false. The release proofs supply a provider
 from the VM context and require the algorithm's full output width.
 
+The [CHAIN input decoder](RegScript/CSource/Hash/ChainInputs.lean)
+extracts the state marker, witness width mask, resident size limit and
+digit selector range from the C handler. The [physical action](RegScript/CSource/Physical/ActiveChain.lean)
+reads all four fixed bytes before resolving the state. A witness draw
+consumes exactly the encoded node size, even at zero rounds. An indexed
+start requires a loop ordinal and an in-bounds byte. Copying the byte
+before reading the prefix allows a provider to release the digit span.
+A resident state longer than 32 bytes fails before any digit access.
+The proof shows why the final size check in the instruction model also
+rejects every such state.
+
 For `CHAIN`, [`rounds_eq`](RegScript/CSource/Hash/ChainCall.lean)
 uses the comparison of the full start index with the end byte to
 justify narrowing to `unsigned` and subtracting. The same decoder
@@ -3520,7 +3795,7 @@ shared with `PATH` preserves the preceding zeros. Each round
 digests into a separate temporary before copying the result prefix.
 The suffix of the output stays unchanged. A failed digest aborts.
 With equal endpoints the helper would leave the whole output untouched.
-The [caller](RegScript/CSource/Physical/Chain.lean) pays and forwards
+The [caller](RegScript/CSource/Physical/ChainTail.lean) pays and forwards
 the saved span without calling either service.
 
 The public proofs select the portable branch. The handler theorem
@@ -3548,7 +3823,7 @@ The write proof can therefore use the old descriptor for the source
 and the new count for the destination. This argument needs no runtime
 copy of the old table.
 
-[`chain_result`](RegScript/CSource/Physical/Chain.lean) proves the
+[`ChainTail.result_eq`](RegScript/CSource/Physical/ChainTail.lean) proves the
 early return agrees with executing zero rounds and adding zero hash
 work. [`writeResult`](RegScript/CSource/Physical/Result.lean) forwards
 the original pointer in that branch. A positive round count supplies
@@ -3648,7 +3923,7 @@ computed register write and combined batch replay. They also use
 the saved batch pointer and whole-file comparison above. Observing
 a receipt alone can miss a stray write to an unused byte.
 
-The [release audit](RegScript/CSource/Public/Release.lean) follows
+The [earlier entry audit](RegScript/CSource/Public/Release.lean) follows
 references in RegScript proof and definition bodies from each of the
 four entries. It fails the build if an entry loses any of the three
 switch projections, any of the ten value helpers' source and decode
@@ -3746,7 +4021,7 @@ release proof uses LP64.
 
 | Caller | Where the bound comes from |
 | --- | --- |
-| `HASH` | A successful [segment read](RegScript/CSource/Memory/Bounds.lean) produced at most 64 spans. The length guard precedes the debit. |
+| Earlier `HASH` | A successful [segment read](RegScript/CSource/Memory/Bounds.lean) produced at most 64 spans. The length guard precedes the debit. |
 | `CHAIN` | The guard leaves room for two more spans and caps the preimage at 1,024 bytes. The stop byte limits the loop to 255 rounds. [Receipt arithmetic](RegScript/CSource/Charge/Receipt.lean) checks the product before narrowing it. |
 | `PATH` | The [physical handler](RegScript/CSource/Physical/Path.lean) reads a prefix of at most 520 bytes. Two counters and two nodes add at most 80 bytes. The [length and price proofs](RegScript/CSource/Charge/Path.lean) check the unsigned products, LP64 sums and receipt conversion using this read. `before_guard` covers both pricing branches even for prefixes up to 4,000,000 bytes. |
 
@@ -3816,9 +4091,8 @@ preserves the exact bytes of every successful reservation. The
 failure branch uses the actual reply. The receipt-only comparisons
 below still require enough memory.
 
-[`pooled_eq` and `standalone_eq`](RegScript/CSourceReleaseVerifier.lean)
-compare the physical machine model with the executable interpreter for
-the `0xda` leaf. They cover acceptance and receipts under the resident
+For the earlier instruction set, [`pooled_eq` and `standalone_eq`](RegScript/CSourceReleaseVerifier.lean)
+compare the physical machine model with the executable interpreter. They cover acceptance and receipts under the resident
 workspace contract. [`pooled_receipt`](RegScript/CSourceReleaseAccounting.lean)
 also proves that ticks spent plus ticks remaining equal the starting
 balance on success. The table identifies where to review the
@@ -3843,6 +4117,9 @@ result can depend on several kinds of source check.
 
 ## Host and Nano
 
+The active [public entry](RegScript/CSource/Public/Active.lean) compares
+the resident and scheduled verifiers with available workspace. The
+following allocation results use the earlier instruction set.
 [`BaseMode.verifyZstd_eq`](RegScript/BaseModeProof.lean) combines the
 resident decoder and verifier proofs. Both sides use the same
 [transaction wrapper](RegScript/ReleasePresented.lean).
@@ -3862,13 +4139,13 @@ with the integrated reader before determining whether execution can
 reach a bank request.
 
 [`Public.Pool.transaction`](RegScript/CSource/Public/Settlement.lean)
-wraps the entire transaction in one workspace lifetime. The imported
-reservation runs before any execution. The [second pass](RegScript/CSource/Public/Pool.lean)
-skips unrelated inputs, passes the remaining ticks to the next
-participating input and stops on the first failure. An allocation
+wraps the entire transaction in one workspace lifetime. The host verifies all headers
+and charges effective weight before any execution. The [second pass](RegScript/CSource/Public/Pool.lean)
+skips unrelated inputs, supplies each participating input’s own
+allowance and stops on the first failure. An allocation
 failure discards all transaction receipts and leaves the error for
 the host. Otherwise the result agrees with `Scheduled.transaction`,
-including the block remainder, final ticks and ordered receipts on
+including the weight remainder and ordered receipts on
 success. `denied_bounds` bounds the input index and byte count.
 `available` excludes this failure when all bounded requests succeed.
 
@@ -3885,18 +4162,21 @@ balance. A shared mistake in these inputs can leave the equality true.
 The application must supply matching hash, signature and curve services,
 including any accelerated `CHAIN` implementation.
 
-[`Scheduled.source_eq`](RegScript/Scheduled.lean) covers both sizes
-of compact Zstd. The [transport](RegScript/ZstdTransport.lean) compares
+[`Public.active_scheduled`](RegScript/CSource/Public/Active.lean)
+covers both sizes of compact Zstd. The [transport](RegScript/ZstdTransport.lean) compares
 the size query and resident or paged C entry model with the wire rules.
-[`authenticate_scheduled`](RegScript/ReleaseTransport.lean) identifies
-the exact witness item supplying both the authenticated program and the
-tape after a raw miss. The leaf commits to the program. Different valid
-tapes can present the same program.
+[`resolve_iff`](RegScript/ReleaseTransport.lean) checks both directions
+of raw-first authentication with a supplied version and path.
+`tapscript_raw` excludes decoding for `0xc0` even when a decoder would
+succeed. Unassigned versions permit both forms. For `0xda`,
+`authenticate_scheduled` identifies the exact witness item supplying
+both the authenticated program and the tape after a raw miss. The
+leaf commits to the program. Different valid tapes can present it.
 
-For P2 the [source side](RegScript/ExecutionVerifier.lean) adds a
+For P2 the [source side](RegScript/CSource/Public/Active.lean) adds a
 byte-at-a-time host check before publishing the resident C receipt.
-The default Base runner fuses the checks with execution. Both sides
-use the same [instrumented replay](RegScript/ExecutionBody.lean).
+The corresponding [instrumented replay](RegScript/ExecutionActive.lean)
+fuses the checks with execution.
 Review which fields the [range walker](RegScript/ExecutionRange.lean)
 and [batch reader](RegScript/ExecutionBatch.lean) report, including
 absolute offsets, skipped branches and visits. An omitted read could
@@ -3905,27 +4185,86 @@ separately connects reported reads to a forward slot buffer. The
 executable holds the decoded bytes in memory. The proof does not
 establish a memory bound for the Base process.
 
-The [transaction theorem](RegScript/ScheduledPool.lean) compares the
+The default CLI uses [`Scheduled.active`](RegScript/ScheduledActive.lean).
+`active_resident` compares it with `BaseMode.active` on the same transaction,
+witness, paths and budget. The resident verifier rejects scheduled
+presentations. Otherwise the observations agree.
+[`activeBody_projects`](RegScript/ExecutionActive.lean) proves that one
+sequence of logical field reads suffices for every reader, including
+readers that can reject. The active frame reader preserves BATCH record
+boundaries. Preflight scans both branches and unused routines without
+advancing the execution frontier. Structural SUCCESS therefore requires
+no execution pages. `activeRun_success` preserves the unrestricted
+interpreter’s full state on acceptance. `activeUnrestricted` compares
+both success and failure with page constraints disabled.
+
+[`GoodSchedule.Preserves`](RegScript/GoodSchedule.lean) asks for one
+replacement tape that preserves execution for every transaction context,
+including its path provider. The compressed blocks stay fixed.
+[`Layout.shared`](RegScript/ScheduleFootprint.lean) gives a sufficient
+condition using the active parser and a bound on program pages.
+Its certificate is about scheduling. The host still needs to check
+the commitment, funding and validity of the spend.
+
+In the C implementation [`rs_page_read`](../interpreter/pages.c) uses a
+copy of the program reader to determine each instruction span before
+execution. A batch probes one record at a time, resuming the schedule
+after each callee and checking the terminator. The [tree check](RegScript/Verifier/Source/Batch.lean)
+covers this generated code. The separate [`rs_page_instruction`](../interpreter/pages.c)
+checks the span before visiting any `PROGRAM` source pages.
+[`span_reader`](RegScript/ExecutionVerifier.lean) proves the logical
+span rule equivalent to byte reads. It does not verify the handwritten
+C expiry table, the helper’s selection of source spans or the connection
+from those calls to the logical trace. Review this boundary with the
+[eviction test](../interpreter/pages_test.c).
+
+The [earlier transaction theorem](RegScript/ScheduledPool.lean) compares the
 [imported reservation pass](RegScript/CSource/Reserve/Transaction.lean)
 with the [transaction rules](RegScript/ReleasePool.lean). The source
 pass supplies C records with the original serialized witness size
 and authenticated program. The imported loop reads the declaration
-again. The specification uses the declaration from authentication.
-The proof relates the two before the ordered execution pass.
+again. [`admitted_cost`](RegScript/CSource/Reserve/Transaction.lean)
+specializes that loop to the one authenticated record at the requested
+index. The ticks and surcharge agree with the declaration used for
+admission, including an explicit zero.
+
+The [active transaction runner](RegScript/ScheduledActivePool.lean) uses
+the same admission rules. After admission, a separate pass authenticates
+each participating witness and caches only its [selected path](RegScript/ActivePaths.lean).
+Review the control byte, sibling order, path depth and association with
+the original transaction index. `presentedPaths_register` and
+`presentedPaths_other` specify lookup for both input classes, including
+unrelated inputs with empty stacks. `activeTransaction_iff` requires
+successful verification against that same table in input order.
+`active_conservation` checks each receipt against its own allowance.
+[`Public.active_transaction`](RegScript/CSource/Public/ActivePool.lean)
+uses the native decoder model for reservation, path lookup and execution.
+With workspace available, the complete result agrees with the active
+transaction runner, including failure and the block weight remainder.
+
 Both sides rely on the host for the correspondence between inputs,
 spent outputs and serialized witnesses. A host that labels a RegScript
 spend as unrelated bypasses verification. The host checks other spends
 and block weight. The [release audit](RegScript/ScheduledProofs.lean)
 checks the main proof dependencies for unexpected axioms.
 
-[`NanoBase.verifyWith_eq`](RegScript/Nano/Verifier.lean) compares two Lean
-implementations with a common resident decoder. `BaseMode.verifyNano_eq`
-adds the C model and its assumptions. The separate
+[`NanoBase.active_eq`](RegScript/Nano/Verifier.lean) compares two Lean
+implementations with a common resident decoder. [`Headline.source_nano_eq`](RegScript/Headline.lean)
+adds the physical model and its assumptions. The separate
 [`RawSpend.program_eq`](RegScript/Nano/Program/Receipt.lean) proves the
 receipt of a [Lean bit program](RegScript/Nano/Base.lean) against
 [`BaseMode.verify`](RegScript/BaseMode.lean), which uses historical 4HALF.
-The [CLI](RegScript/Resident.lean) uses compact Zstd for integrated Nano
-and restricts the closed program to raw presentations.
+The [CLI](RegScript/Resident.lean) uses the active reader and compact
+Zstd for all resident modes. [`RawSpend.Active.staged_program_eq`](RegScript/Nano/Raw/ActivePlan.lean)
+specializes the program using actual public input values and the
+stream length. The same body works for every stream of that length.
+The public-input specialization runs in Lean. The
+[scalar execution](RegScript/Nano/Symbolic/ReceiptBody.lean) runs the
+resulting gates and decodes all 161 receipt pins. The
+[packed execution](RegScript/Nano/Raw/Packed.lean) uses concrete values
+between instructions. Its proof relates both executions for arbitrary
+inputs. CI runs the packed evaluator over the entire signed corpus and
+checks expanded gates on [small cases](RegScript/Nano/Raw/ActiveChecks.lean).
 
 ## Compact Zstd
 
@@ -4125,14 +4464,16 @@ The [entry proofs](RegScript/ZstdABI.lean) include [P2 page replay](RegScript/Zs
 and [match lifetimes](RegScript/ZstdPlan.lean). Review callback ordering
 and page reuse. The visitor must read each page before reuse and the
 caller must discard provisional output on failure. The [resident decoder](RegScript/ZstdHost.lean)
-rejects scheduled candidates. The [scheduled path](RegScript/Scheduled.lean)
-additionally enforces VM reads. [`repack`](RegScript/ScheduledRepack.lean)
-proves a greedy replacement exists for a successful scheduled spend.
+rejects scheduled candidates. The [active scheduled path](RegScript/ScheduledActive.lean)
+additionally enforces VM reads. [`ActiveTrace.physical`](RegScript/ExecutionTrace.lean)
+relates those reads to the actual pages even with arbitrary initial
+buffer contents. [`repack`](RegScript/ScheduledRepack.lean) proves a
+greedy replacement exists for a successful scheduled spend.
 The [transaction proof](RegScript/ScheduledTransactionRepack.lean) uses
-the actual input balance after the preceding receipts. It assumes a
-raw miss on the replacement to preserve every receipt and both final
-balances. It does not establish any particular encoder's output or an
-execution bound for a relay node.
+the selected input’s own allowance. Under a raw commitment miss on
+the equal-length replacement it preserves the full authenticated path
+table, every receipt and the final block weight balance. It does not establish any particular
+encoder's output or an execution bound for a relay node.
 
 ## Historical 4HALF
 
@@ -4163,8 +4504,11 @@ already on disk. Rebuild first so a source edit reaches the kernel.
 - [ ] **Caller obligations.** Check [available storage](RegScript/CSourceDeclaredWorkspace.lean),
   buffer separation, ABI, C shifts and overflow. Review the host's
   authentication, hash and signature services and successful cleanup.
-  For P2, check page lifetimes and the host's execution reads. The
+  For P2, check decoder match lifetimes and the VM's execution reads. The
   compiler and linked libraries remain trusted for a production build.
+- [ ] **Active interpreter.** Run the [theorem and receipt checks](README.md#replay-current-spend-fixtures).
+  Confirm the statements still target the public interpreter and the
+  comparison includes every signed example.
 - [ ] **Observable results.** Add an input that distinguishes the
   changed behavior to the relevant [spend](check_spends.py),
   [Zstd](check_zstd.py), [schedule](check_scheduled.py) or historical

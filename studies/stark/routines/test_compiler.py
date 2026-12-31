@@ -27,7 +27,7 @@ class SharingTest(unittest.TestCase):
         is_zero = Value(1, "bool", 1)
         zero = Value(2, "literal", 0, b"")
         builder = Calls()
-        builder.call(policy_const(PRIME, word(P)), (), ())
+        builder.call(policy_const(PRIME, word(P, builder.word_order)), (), ())
         builder.steps([Step("read_num", (), (x,), 4), Step("not", (x,), (is_zero,)),
                        Step("num_equal", (is_zero, zero), ())])
         evaluate(builder.serialize(), (128).to_bytes(4, "little"))
@@ -44,7 +44,7 @@ class SharingTest(unittest.TestCase):
             check = Step("num_equal", (result, Value(6, "literal", len(expected), expected)), ())
             for exports in ((), (biased,)):
                 builder = Calls()
-                builder.call(policy_const(PRIME, word(P)), (), ())
+                builder.call(policy_const(PRIME, word(P, builder.word_order)), (), ())
                 builder.steps([*steps, check], exports)
                 self.assertEqual(biased in builder.ids, bool(exports))
                 proof = a.to_bytes(4, "little") + b.to_bytes(4, "little")

@@ -24,8 +24,6 @@ def scan(fixture):
         script, code = "OP_SUCCESS79", "()"
     elif program == "2001f05220":
         script, code = "0xf0 OP_DROP OP_0 OP_VERIFY", "let literal: u8 = 0xf0;\n    assert!(false);"
-    elif program == "5a805220":
-        script, code = "OP_NOP OP_0 OP_VERIFY", "assert!(false);"
     elif state == "rejected":
         script, code = "OP_RETURN", "panic!()"
     elif program == "b0251113c08102":

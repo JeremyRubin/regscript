@@ -1,6 +1,6 @@
 import WalkExecAllBankEditCopy
 import WalkExecAllBankEditPay
-import WalkExecAllHashVectorInvoke
+import WalkExecAllHashEntry
 import WalkExecAllBankModel
 
 /-! A successful indexed copy leaves the descriptor itself unchanged.

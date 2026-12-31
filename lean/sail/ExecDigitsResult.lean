@@ -30,7 +30,7 @@ variable {text : List Nat} {domain : Nat → Prop} {s : Cpu} {v u : Registers} {
 theorem missing (code : DigitsCode (loadLinked text 0) start byte source writer)
     (layout : Layout (loadLinked text 0) start)
     (image : Link.Image text) (active : ByteCaller domain v u pc m)
-    (back : SourceOp.Back text domain s u (start+235) 0 m) :
+    (back : SourceOp.Back text domain s u (start+266) 0 m) :
     PolicyOp.Answer text domain s v pc m false := by
   obtain ⟨_, _, kept, zero, hit⟩ := back
   have next := code.read.branch image hit
@@ -42,11 +42,11 @@ theorem missing (code : DigitsCode (loadLinked text 0) start byte source writer)
 theorem run (code : DigitsCode (loadLinked text 0) start byte source writer)
     (byteCode : ByteCode (loadLinked text 0) start byte) (layout : Layout (loadLinked text 0) start)
     (image : Link.Image text) (active : ByteCaller domain v u pc m)
-    (mapped : Mapped domain 1648 (base v)) (target : u 10 = v 10) (out : u 12 = base v+16)
+    (mapped : Mapped domain 1648 (base v)) (target : u 10 = v 10) (out : u 12 = base v+8)
     (high : readLE m 1 (base v+1583) = hi.toNat)
-    (low : readLE m 1 (base v+1567) = lo.toNat)
-    (offset : readLE m 1 (base v+1568) = off.toNat)
-    (back : SourceOp.Back text domain s u (start+235) 1 (SourceOp.output u ptr xs.length m))
+    (low : readLE m 1 (base v+1559) = lo.toNat)
+    (offset : readLE m 1 (base v+1560) = off.toNat)
+    (back : SourceOp.Back text domain s u (start+266) 1 (SourceOp.output u ptr xs.length m))
     (borrow : SourceOp.Borrow domain (SourceOp.output u ptr xs.length m) ptr xs)
     (clear : SourceOp.MeterClear (u 10) ptr xs.length)
     (apart : ptr+xs.length ≤ base v ∨ v 2 ≤ ptr)
@@ -56,7 +56,7 @@ theorem run (code : DigitsCode (loadLinked text 0) start byte source writer)
       ∃ a, (∀ i, i < base v ∨ v 2 ≤ i → a i = m i) ∧
         PolicyOp.Answer text domain s v pc a false
     else ∃ a w, (∀ i, i < base v ∨ v 2 ≤ i → a i = receipt v m (bodyCost work f.count) i) ∧
-      Write text domain s v w pc writer (start+423) a (base v+536) ((List.range f.count).map
+      Write text domain s v w pc writer (start+688) a (base v+528) ((List.range f.count).map
         fun i => (VM.field (VM.unsigned xs) (8*xs.length)
           (off.toNat + i*f.width.toNat) f.width.toNat).toUInt8) := by
   obtain ⟨_, t, kept, one, hit⟩ := back
@@ -66,16 +66,16 @@ theorem run (code : DigitsCode (loadLinked text 0) start byte source writer)
   have := active.stack.top
   have := data.above
   have := borrow.room
-  have same (i : Nat) (away : i < base v+16 ∨ base v+32 ≤ i) :
+  have same (i : Nat) (away : i < base v+8 ∨ base v+24 ≤ i) :
       SourceOp.output u ptr xs.length m i = m i := SourceOp.output.keep (by omega)
   have live : ByteCaller domain v t pc z :=
     ⟨active.keep kept (fun i lo _ => same i (by omega)), (kept 8 rfl).trans active.machine,
       (kept 9 rfl).trans active.dest, (kept 18 rfl).trans active.reader⟩
-  have hold {i b : Nat} (above : base v+32 ≤ i) (h : readLE m 1 i = b) :
+  have hold {i b : Nat} (above : base v+24 ≤ i) (h : readLE m 1 i = b) :
       readLE z 1 i = b :=
     (read_same _ _ (fun k lo _ => same k (by omega))).trans h
-  have pointer : readLE z 8 (base v+16) = ptr ∧ readLE z 8 (base v+24) = xs.length := by
-    rw [← out, show base v+24 = u 12+8 by omega]
+  have pointer : readLE z 8 (base v+8) = ptr ∧ readLE z 8 (base v+16) = xs.length := by
+    rw [← out, show base v+16 = u 12+8 by omega]
     exact SourceOp.output.fields (by omega) (by omega)
   have charge := code.charge.run byteCode layout image next live mapped
     (hold (by omega) high) (hold (by omega) low) (hold (by omega) offset)

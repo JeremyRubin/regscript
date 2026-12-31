@@ -14,7 +14,7 @@ set_option maxHeartbeats 1200000
 
 open Verifier Verifier.Pooled WalkBatch.Preflight
 
-variable {domain : Nat → Prop} {s : Cpu} {m a : RAM} {w r : Registers}
+variable {env : Nat} {domain : Nat → Prop} {s : Cpu} {m a : RAM} {w r : Registers}
   {base wire len fuel slots width stream : Nat} {ticks : UInt32}
   {program xs : List UInt8}
 variable {callback user : Nat}
@@ -36,7 +36,7 @@ theorem Witness.streamSource {xs : List UInt8}
   omega
 
 theorem Layout.programSpan {p slots width wire addr : Nat} {program : List UInt8}
-    {bytes : List Nat} (h : Layout domain base p wire slots width program addr bytes m) :
+    {bytes : List Nat} (h : Layout domain base env p wire slots width program addr bytes m) :
     AuthSpan domain base wire program.length program m := by
   have gap := h.wireSafe
   unfold OutsideInput at gap
@@ -64,7 +64,7 @@ theorem PooledStack.authenticate (h : PooledStack domain base r m)
     (output : w 16 = frame r+4) (balance : w 15 = r 15)
     (safe : r 15+4 ≤ base ∨ base+464 ≤ r 15)
     (input : StreamSource domain base m (w 12) stream xs)
-    (layout : Layout domain base (w 10) wire slots width program dataAddress rodata m) :
+    (layout : Layout domain base (w 11) (w 10) wire slots width program dataAddress rodata m) :
     let a := authRAM m base w
     ThroughAuth text domain s a w inputBase callback user wire program.length
       (fun ok back => Link.ThroughFills text domain (fun cpu =>

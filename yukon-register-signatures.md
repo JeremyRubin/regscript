@@ -12,9 +12,9 @@
 
 ## Abstract
 
-A 203-byte RegScript verifier checks a **2,424-byte** stateless
+A 206-byte RegScript verifier checks a **2,424-byte** stateless
 Winternitz code tree signature. The full P2MR witness at depth one is
-**2,666 bytes** raw or **2,658 bytes** with compact Zstd, without an
+**2,669 bytes** raw or **2,661 bytes** with compact Zstd, without an
 annex. The signature is 420 bytes shorter
 than the accepted Yukon entry used for comparison. It uses a larger
 public key and two tall trees that are expensive to build from scratch.
@@ -40,22 +40,22 @@ Yukon entry uses a 16-byte key. Compact WCT uses 32 bytes.
 
 | Depth-one verifier | Decoded program B | Signature B | Raw witness B | Selected witness B | Executed ticks |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Standard SLH-DSA-SHA2-128s | 182 | 7,856 | 8,205 | 8,205 | 8,470 |
-| Compact WCT, radix 128 | 203 | **2,424** | 2,666 | **2,658** | 2,958 |
-| Compact WCT, radix 64 | 203 | 2,520 | 2,762 | 2,754 | 2,092 |
-| Winternitz code trees (WCT5) | 214 | 3,068 | 3,337 | 3,326 | 2,602 |
-| Fixed-sum hypertree with FORS | 160 | 4,320 | 4,535 | 4,535 | 3,502 |
-| Fixed-sum hypertree with guarded graph | 310 | 3,120 | 3,487 | 3,469 | 5,500 |
+| Standard SLH-DSA-SHA2-128s | 167 | 7,856 | 8,062 | 8,062 | 7,815 |
+| Compact WCT, radix 128 | 206 | **2,424** | 2,669 | **2,661** | 2,965 |
+| Compact WCT, radix 64 | 206 | 2,520 | 2,765 | 2,757 | 2,098 |
+| Winternitz code trees (WCT5) | 217 | 3,068 | 3,340 | 3,329 | 2,608 |
+| Fixed-sum hypertree with FORS | 160 | 4,320 | 4,535 | 4,535 | 3,510 |
+| Fixed-sum hypertree with guarded graph | 309 | 3,120 | 3,486 | 3,469 | 5,427 |
 
 The table reports the signed executions. Each fits the default
 `164 + W` CU for its smaller physical witness, at four ticks per CU.
-The standard verifier also funds its 13,012-tick upper bound.
+The standard verifier also funds its 12,280-tick upper bound.
 [compact Zstd program presentation](p2mr-program-compression.md) · [Executed examples](demo/deque_signatures.py)
 
 The graph fixes the total number of edge and guard steps per
 row. The WCT profiles fix the number of steps at each selected leaf.
 Witness sizes include the 33-byte control block and all CompactSize
-framing. With compact Zstd the radix-128 transaction takes 2,754 bytes
+framing. With compact Zstd the radix-128 transaction takes 2,757 bytes
 for one input and one 34-byte P2MR output script. The experimental
 profiles still need security analysis. [Standard signature template](slh-dsa-sha2-128s-script.md) ·
 [Security considerations](#security-considerations)
@@ -331,9 +331,9 @@ graph the first witness item is `s || signature`. For compact WCT it
 contains the signature alone. Normal register exit enforces complete
 consumption of this item.
 The remaining witness items are the program, control block and optional
-annex. The signed graph witness occupies 3,487 bytes raw or 3,469 bytes
-with the tagged compact Zstd item. The latter contributes 3,633 CU and the
-verification spends 5,500 ticks.
+annex. The signed graph witness occupies 3,486 bytes raw or 3,469 bytes
+with the tagged compact Zstd item. The latter funds 3,633 CU and the
+verification spends 5,427 ticks.
 
 Each program uses provisional leaf version `0xda`. Prefix the instruction body below with the memory directory from this table. All offsets in the body listings count from the first instruction after that directory.
 
@@ -348,26 +348,26 @@ Each program uses provisional leaf version `0xda`. Prefix the instruction body b
 **Compact WCT.** Concatenate the following fields, substituting the raw
 16-byte public seed for `<s>` and the raw 16-byte root for
 `<top_root>`. The seed starts at byte offset 2 and the root at offset
-184 of the 200-byte instruction body.
+187 of the 203-byte instruction body.
 
 ```text
 2010
 <s>
-0110d200139f100001023433982a6d020004500444384364093a4300149a141c
+0110d200139f100001023433982a6d020004500447384364093a4300149a141c
 0416701d0d3069031b060850030e3cca00010b10ef0b0c1f0f020930ac0a1f07
-bc050c160b10ef0b0c1f0f020914176f1109847f0608092f07176f1c0d845001
-4338042b153434002b16901e00300469031406080c041a901309070c9a14ad00
-ac0a0001cc82044850150e3cca00010b10ef0b0c3f0f020930176f1509957706
-08154f07c790
+bc050c16bc290c0b10ef0b0c1f0f020914176f1109847f0608092f07176f1c0d
+8450014338042b153434002b16901e00300469031406080c041a901309070c9a
+14ad00ac0a0001cc82480450150e3cca00010b10ef0b0c3f0f020930176f1509
+95770608154f07c790
 <top_root>
 ```
 
-For radix 128, use the same 200-byte layout and substitute the following
+For radix 128, use the same 203-byte layout and substitute the following
 bytes in addition to the profile's public seed and top root.
 
-| Zero-based byte offset | 144 | 152 | 153 | 155 | 166 | 175 |
+| Zero-based byte offset | 147 | 155 | 156 | 158 | 169 | 178 |
 | --- | --- | --- | --- | --- | --- | --- |
-| Radix-128 byte (hex) | 96 | 06 | db | 12 | 7f | 92 |
+| Radix-128 byte (hex) | 96 | db | 06 | 12 | 7f | 92 |
 
 Append the 32-byte public commitment directly to the chosen prefix below.
 The final two prefix bytes introduce the literal for the equality check.
@@ -375,12 +375,12 @@ The final two prefix bytes introduce the literal for the equality check.
 **WCT5**
 
 ```text
-00100110d200139f100001023433982a6d020004500447384364093a4300149a
+00100110d200139f100001023433982a6d02000450044a384364093a4300149a
 141c0466020d3069031b060850030e3cca00010b10ef0b0c1f0f020930ac0a1f
-07bc050c160b10ef0b0c1f0f020914176f110984650212067f0508092f07176f
-1c0d845002463804320e34340032660300300469031406080c041a901309070c
-9a14cc00ac0a0001cc82026c50190e3cca00010b10ef0b0c1f0f020930176f15
-0999650216067705080e2f07177f170007c7a0
+07bc050c16bc290c0b10ef0b0c1f0f020914176f110984650212067f0508092f
+07176f1c0d845002463804320e34340032660300300469031406080c041a9013
+09070c9a14cc00ac0a0001cc826c0250190e3cca00010b10ef0b0c1f0f020930
+176f150999650216067705080e2f07177f170007c7a0
 ```
 
 **FORS**
@@ -388,7 +388,7 @@ The final two prefix bytes introduce the literal for the equality check.
 ```text
 00100110d200139f1000010234b31105650311000450090f3643000d4630060d
 037f05068d4fff178f120004895003463804360a343400366503003004690205
-080c041a901309070c9a14ad00ac0a0001cc82042850150f3cca00010b10ef0b
+080c041a901309070c9a14ad00ac0a0001cc82280450150f3cca00010b10ef0b
 0c3f0f03140930176f150995650216057705080a2f07177f170007c7a0
 ```
 
@@ -397,13 +397,13 @@ The final two prefix bytes introduce the literal for the equality check.
 ```text
 00100110d200139f1000010234b311053d03e005500b193843b00439c3000165
 04300d0809b5613d0d04044d0d08040127100000000000000000000000000000
-0000500b6db57136850002660300040638850201990a1918aa0903000b10eb0b
-0a0c0f031b060817af1c06080b075003413ac900013c380701bc0a0c3d080007
-4e0d0c0101e70710030f041d0630080b10eb0b0a030f041d06300e530c080817
-cf1e06300d070b17cf1e06300d0b07b8150d3803e00566031f0004770608050f
-075003463804360a343400366503003004690205080c041a901309070c9a14ad
-00ac0a0001cc82042850150f3cca00010b10ef0b0c3f0f03140930176f150995
-650216057705080a2f07177f170007c7a0
+0000500b6cb57136850002660300040638850201990a1918aa0903000b10eb0b
+0a0c0f031b060817af1c06080b075003403ac900013c080701bc0a0c3d080007
+be250811e70710030f041d0630080b10eb0b0a030f041d06300e530c080817cf
+1e06300d070b17cf1e06300d0b07b8150d3803e00566031f0004770608050f07
+5003463804360a343400366503003004690205080c041a901309070c9a14ad00
+ac0a0001cc82280450150f3cca00010b10ef0b0c3f0f03140930176f15099565
+0216057705080a2f07177f170007c7a0
 ```
 
 ## Rationale
@@ -419,7 +419,7 @@ Register Script can implement both with `DIGITS`, `REDUCE L1`, `CHAIN`,
 signature bytes over FORS in the bottom opening.
 After paying for its larger program, the graph saves
 **1,066 funded witness bytes** at depth one. WCT5 reduces the funded
-witness by 1,209 bytes relative to FORS.
+witness by 1,206 bytes relative to FORS.
 
 For the four-layer FORS and graph profiles a power-of-two radix permits
 direct digit extraction. Every accepted layer performs `22 × 63 − 1064 = 322`
@@ -451,8 +451,8 @@ coefficient of `x^620` in `(1 + x + … + x^31)^26` divided by `2^130`,
 or one in about 10.4 million. Forming an uncached upper tree also
 requires generating 16,384 Winternitz public leaves. On the verifier
 side, there are exactly 185 forest chain steps and 558 upper chain
-steps. The 3,326-byte depth-one witness using compact Zstd contributes 3,490 CU.
-The signed WCT5 execution spends 2,602 of the corresponding 13,960
+steps. The 3,329-byte depth-one witness using compact Zstd funds 3,493 CU.
+The signed WCT5 execution spends 2,608 of the corresponding 13,972
 ticks. The chain round count is fixed. The prefix revisit charge
 depends on their distribution.
 
@@ -480,8 +480,8 @@ upper counter is the coefficient of `x^1096` in
 29.1 million trials per upper opening. The forest salt search is the
 same as in WCT5. Verification completes 185 forest steps and
 `2 × (22 × 63 − 1096) = 580` upper steps on every accepted opening.
-At depth one the 2,754-byte compact witness contributes 2,918 CU. Verification
-spends 2,092 ticks, leaving 9,580. The signed vector executes 286 instructions
+At depth one the 2,757-byte compact witness funds 2,921 CU. Verification
+spends 2,098 ticks, leaving 9,586. The signed vector executes 291 instructions
 and 870 hash calls totaling 887 SHA-256 compression blocks, excluding
 the separately charged transaction digest.
 
@@ -490,7 +490,7 @@ the separately charged transaction digest.
 Six fewer 16-byte upper states save 96 bytes across the two radix-128
 openings. Verification uses
 185 forest rounds and `2 × (19 × 127 − 1,755) = 1,316` upper rounds.
-Their preimages each fit one padded SHA-256 block. The signed execution spends 2,958 ticks, leaving 8,330 of the 11,288
+Their preimages each fit one padded SHA-256 block. The signed execution spends 2,965 ticks, leaving 8,335 of the 11,300
 ticks funded by the compact witness. Lowering the target sum by one adds two
 upper rounds. The exact tick change also depends on the per-chain
 prefix revisits.
@@ -574,7 +574,7 @@ SHRINCSPL-US verifier to a Register Script leaf is a separate requirement.
 [Reproduce all three stages](demo/README.md#replaying-the-certified-yukon-entry) ·
 [Accepted submission](https://www.yukon.org/api/submissions/ecd2db1d-8d63-4042-af66-69ecb5fa5c09)
 
-A 3,891-byte self-transfer with 96 bytes outside the witness contributes
+A 3,891-byte self-transfer with 96 bytes outside the witness funds
 `164 + (3,891 − 96) = 3,959` CU, or 15,836 ticks, by default. With
 SHA-256 over the exact request bytes, issuing a separate `HASH` for
 each request costs at least 4,644 ticks for compression alone. The
@@ -703,7 +703,7 @@ Run the signed examples with the reference interpreter:
 python3 demo/deque_signatures.py wct wct-radix64 wct5 yukon-fors yukon-graph
 ```
 
-With raw programs the two compact WCT self-transfers occupy 2,762 bytes (radix 128) and 2,858 bytes (radix 64). WCT5 occupies 3,433 bytes. With compact Zstd the corresponding sizes are 2,754, 2,850 and 3,422 bytes. The two remaining examples pay to the fixture’s one-byte output script. The historical table below retains the original transaction digests and signer measurements for the flat programs.
+With raw programs the two compact WCT self-transfers occupy 2,765 bytes (radix 128) and 2,861 bytes (radix 64). WCT5 occupies 3,436 bytes. With compact Zstd the corresponding sizes are 2,757, 2,853 and 3,425 bytes. The two remaining examples pay to the fixture’s one-byte output script. The historical table below retains the original transaction digests and signer measurements for the flat programs.
 [Radix 128](demo/vectors/deque/wct.json) · [Radix 64](demo/vectors/deque/wct-radix64.json) · [WCT5](demo/vectors/deque/wct5.json) · [FORS](demo/vectors/deque/yukon-fors.json) · [Guarded graph](demo/vectors/deque/yukon-graph.json)
 
 ### Historical flat-leaf vectors

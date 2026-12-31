@@ -16,7 +16,7 @@ def selectedAge (regs : Fin 15 → Bytes) (ord : Option Nat) (tag : UInt8) (far 
   else if n=255 then some far
   else if valid : 192≤n ∧ n<207 then
     let v := regs ⟨n-192,by omega⟩
-    if v.length=8 then some (VM.unsigned v) else none
+    if v.length=8 then some (VM.unsigned v.reverse) else none
   else ord.bind fun i => relativeAge i n
 
 private theorem liftState (x : Option α) (st : State) :

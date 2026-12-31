@@ -25,18 +25,18 @@ structure CountCode (code : List Insn) (start : Nat) : Prop where
     .read 4 (op.plus (w 12) 464) fun loops =>
       let t := countRegs op w loops
       .write 2 (op.plus (w 13) 34) (op.half (t 17)) <|
-        if t 16 = 0 then .tail (address (start+132)) t else .tail (address (start+27)) t
-  leave : ∀ op w, runSegment code op 3 (start+132) w =
+        if t 16 = 0 then .tail (address (start+147)) t else .tail (address (start+27)) t
+  leave : ∀ op w, runSegment code op 3 (start+147) w =
     let n := op.addWord (w 15) (2^64-1)
     let t := put w 15 n
     .write 4 (op.plus (w 12) 464) (op.low n) <|
-      if w 11 ≠ 0 then .tail (address (start+139)) t else .tail (address (start+135)) t
-  outer : ∀ op w, runSegment code op 4 (start+135) w =
+      if w 11 ≠ 0 then .tail (address (start+154)) t else .tail (address (start+150)) t
+  outer : ∀ op w, runSegment code op 4 (start+150) w =
     let flag := op.ltU 0 (w 15)
     .write 1 (op.plus (w 10) 65) (op.byte flag) <|
     .read 1 (op.plus (w 13) 32) fun ordinal =>
       .write 1 (op.plus (w 10) 64) (op.byte ordinal) <|
-      .tail (address (start+139)) (put (put w 11 flag) 11 ordinal)
+      .tail (address (start+154)) (put (put w 11 flag) 11 ordinal)
 
 variable {domain : Nat → Prop} {v w : Registers} {pc p len start n left j fuel : Nat}
   {m a : RAM} {s : Cpu} {text : List Nat}
@@ -75,7 +75,7 @@ theorem CountCode.step (code : CountCode (loadLinked text 0) start) (image : Lin
     (ptr : w 12 = v 12) (addr : w 13 = v 12+12*n)
     (visits : w 17 = left+1) (fits : left < 65535) (bound : j < 4)
     (loops : readLE m 4 (v 12+464) = j+1) :
-    Link.AtPC text domain s (fuel+8) (if left = 0 then start+132 else start+27)
+    Link.AtPC text domain s (fuel+8) (if left = 0 then start+147 else start+27)
       (countRegs rv w (j+1)) (counted v n left m) := by
   have := stack.room
   apply hit.then_segment image (by decide)
@@ -123,7 +123,7 @@ theorem CountCode.enter (code : CountCode (loadLinked text 0) start)
     (count : readLE m 2 (v 12+12*n+34) = left+1) (bound : j < 4)
     (loops : readLE m 4 (v 12+464) = j+1) :
     ∃ t, Loop v len n j t ∧
-      Link.AtPC text domain s 27 (if left = 0 then start+132 else start+27)
+      Link.AtPC text domain s 27 (if left = 0 then start+147 else start+27)
         t (counted v n left m) := by
   have hit := ranges.locate.enter ranges.image ranges.push ranges.endCode entry ram h input
     stack small depth count

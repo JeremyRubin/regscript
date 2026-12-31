@@ -18,7 +18,7 @@ def ChildSteps (svc : Link.Services) (e : Main) (lengths storage : Nat)
     (effects : ReleaseControl.Effects State) (defs : List Routine) :=
   ∀ {id first wire defn f fs frames callerRAM} {ids : List Nat},
     (e.dir.starts.2.zip e.dir.routines)[id]? = some (first,wire) →
-    defs[id]? = some defn → routineUsing frame e.dir (first,wire) = some defn →
+    defs[id]? = some defn → routineUsing Extensions.reader e.dir (first,wire) = some defn →
     Batch.admitted fs.length e.dir.routines.length ⟨ids.length, ifs frames⟩ defn.peak →
     let child := e.child first f fs frames callerRAM
     RoutineBody svc child lengths storage (effects.callee id) defs (f::fs) →

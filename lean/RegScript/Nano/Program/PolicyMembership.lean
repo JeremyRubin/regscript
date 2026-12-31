@@ -80,8 +80,6 @@ theorem effectMembership (h k : UInt8) (args : Bytes) (kind : ReleaseEffectField
     · exact .transaction (.lock sel .blocks)
     · exact .transaction (.lock sel .time)
     · exact .transaction (.lock sel .intervals)
-    · exact .reserved _ sel (.inl rfl)
-    · exact .reserved _ sel (.inr rfl)
   · unfold ReleaseEffectFields.kind at kind
     split at kind <;> cases kind
     exact curveMembership args curve

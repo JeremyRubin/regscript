@@ -31,7 +31,7 @@ theorem restoredFits (hit : Link.AtPC text domain s k pc t m)
 theorem Before.finish (h : Before domain o w r m a initial work lo hi p old step data rest pages)
     (req : Input domain o w m initial work lo hi p old step)
     (slow : ¬Local old.size step.literals step.length step.distance)
-    (hit : Link.AtPC text domain s k (6833+1203) r a) :
+    (hit : Link.AtPC text domain s k (ZstdPC.block+1203) r a) :
     ThroughPages domain o.visit o.arg (fun back ds =>
       Effect domain o w m initial work lo hi p old step back (pages ++ ds)) s := by
   obtain ⟨t,keep,link,ptr,distance,length,go⟩ := matchCall hit

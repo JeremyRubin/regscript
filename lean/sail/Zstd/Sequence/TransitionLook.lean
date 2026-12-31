@@ -1,3 +1,4 @@
+import VerifierFetch
 import Zstd.Sequence.TransitionLookShort
 import Zstd.Sequence.TransitionLookVerifier
 
@@ -22,13 +23,13 @@ theorem transitionLookSteps_le (n : Nat) : transitionLookSteps n ≤ 53 := by
   · split <;> omega
   decide
 
-theorem zstdTransitionLook (hit : Link.AtPC text domain s fuel (6833+1072) u m)
+theorem zstdTransitionLook (hit : Link.AtPC text domain s fuel (ZstdPC.block+1072) u m)
     (limit : u 19 = 63) (count : (u 1+7)/8 = n) (small : u 1 < 2^30)
     (fits : base+n < 2^64) (stack : u 2+88 < 2^64) (slot : Mapped domain 8 (u 2+88))
     (ptr : readLE m 8 (u 2+88) = base) (bytes : Mapped domain n base) :
     ∃ v, v 6 = readLE m (min n 8) (base+(n-8)) * 256^(8-n) ∧ v 6 < 2^64 ∧
       (∀ i, i ∉ [6,7,19,23,28,29,30,31] → v i = u i) ∧
-      Link.AtPC text domain s (fuel+transitionLookSteps n) (6833+1119) v m := by
+      Link.AtPC text domain s (fuel+transitionLookSteps n) (ZstdPC.block+1119) v m := by
   obtain ⟨_,left,size,_⟩ := lookCount.values (u := put u 15 (u 1)) small
   change transitionCount rv u 6 = u 1+7 at left
   change transitionCount rv u 7 = (u 1+7)/8 at size
@@ -37,7 +38,7 @@ theorem zstdTransitionLook (hit : Link.AtPC text domain s fuel (6833+1072) u m)
   rw [limit,left] at branch
   suffices ∃ v, v 6 = readLE m (min n 8) (base+(n-8)) * 256^(8-n) ∧
       TransitionLookKept (transitionCount rv u) v ∧
-      Link.AtPC text domain s (fuel+transitionLookSteps n) (6833+1119) v m by
+      Link.AtPC text domain s (fuel+transitionLookSteps n) (ZstdPC.block+1119) v m by
     obtain ⟨v,value,same,done⟩ := this
     refine ⟨v,value,?_,?_,done⟩
     · rw [value]

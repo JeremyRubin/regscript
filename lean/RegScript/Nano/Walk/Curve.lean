@@ -1,4 +1,5 @@
 import RegScript.Nano.Walk.CurveState
+import RegScript.Nano.Walk.Equal
 import RegScript.Nano.Curve.Ports
 
 namespace RegScript.NanoBase.WalkCurve
@@ -27,7 +28,18 @@ def operandPins (r : Layout Width m) (n : Nat) (fit : n≤520) : List (Candidate
 def boolean (r : Layout Width m) (v : Bool) : Body m :=
   r.link (Product.constant (BankProgram.encodeValue 520 (ReleaseWords.predicate v)))
 
-def verify (st : Layout (StoreFrame.size bs cs) m) (t : Layout width m) (short : 8≤bs)
+def checkVerdict (st : Layout (StoreFrame.size bs cs) m) (row : Layout Width m)
+    (dst : Nat) (v : Bool) : Plan m :=
+  if h : dst < 14 then
+    let reg := st.inside ((StoreFrame.store bs cs).register ⟨dst, by omega⟩)
+    WalkEqual.finish reg row (fun _ => .skip)
+  else if dst = 14 + v.toNat then .action .skip else WalkValue.fail
+
+def compareVerdict (st : Layout (StoreFrame.size bs cs) m) (row : Layout Width m)
+    (dst : Nat) (v : Bool) : Plan m :=
+  (.action (boolean row v) : Plan m).seq (checkVerdict st row dst v)
+
+def verify (st : Layout (StoreFrame.size bs cs) m) (t : Layout width m) (_short : 8≤bs)
     (fee : Nat → Body m) (dst : Nat) (sh : CurveSignature.Shape) (fields : List (CandidateProbe.BytePins m))
     (w cost : Nat) (bound : w≤66) : Plan m :=
   let pk := argument t 0
@@ -41,7 +53,7 @@ def verify (st : Layout (StoreFrame.size bs cs) m) (t : Layout width m) (short :
       (.action (fee cost) : Plan m).seq ((.checked (CurvePorts.signature sh fields
         (operandPins pk w (by omega)) (operandPins sig (2*w) (by omega)) (operandPins msg 32 (by decide))
         (.literal verdict true) (.literal verdict false)) : Plan m).seq
-          ((.branch verdict (.action (boolean pk true)) (.action (boolean pk false)) : Plan m).seq (WalkValue.write st pk (by omega) dst)))
+          (.branch verdict (compareVerdict st pk dst true) (compareVerdict st pk dst false)))
 
 def selected (st : Layout (StoreFrame.size bs cs) m) (t : Layout width m) (short : 8≤bs)
     (fee : Nat → Body m) (dst : Nat) : Plan m :=
@@ -60,9 +72,8 @@ def signature (st : Layout (StoreFrame.size bs cs) m) (t : Layout width m) (shor
   let read := fun i off next => Plan.word (code (pc+off)) 255 fun sel => WalkValue.source st (argument t i) short fee sel next
   read 0 2 (read 1 3 (read 2 4 (selected st t short fee dst)))
 
-/-- LOADCURVE changes the persistent domain. CHECKSCHNORR reads three
-live operands, charges the selected domain's tariff, and writes its
-Boolean verdict through the ordinary destination routing. -/
+/-- The three captured operands occupy scratch rows. Reuse the key row
+for the verdict comparison, leaving all registers and banks intact. -/
 def plan (st : Layout (StoreFrame.size bs cs) m) (t : Layout width m) (short : 8≤bs)
     (fee : Nat → Body m) (code : UlebSelect.BytePins m) (next : UInt8 → Nat → Nat → Plan m)
     (h : UInt8) (pc len : Nat) : Plan m :=

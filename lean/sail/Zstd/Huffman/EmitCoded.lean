@@ -19,7 +19,7 @@ variable {domain : Nat → Prop} {s : Cpu} {v w u : Registers} {m a : RAM}
   {tree : Zstd.Huffman} {ss rest : List Segment} {old out : ByteArray}
 
 theorem coded (run : Runs) (old : ByteArray)
-    (hit : Link.AtPC Verifier.text domain s fuel 8319 w m)
+    (hit : Link.AtPC Verifier.text domain s fuel ZstdPC.emit w m)
     (h : CodedSite domain w m work lo hi base pos)
     (q : Queue domain m (w 12) (w 10) work lo hi tree idx width ss)
     (link : w 1 = address pc) (fits : w 13 ≤ remaining ss) :

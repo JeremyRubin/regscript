@@ -34,7 +34,7 @@ def importedStartWalk := cTree! "verify.c" "start_walk" ["-D_FORTIFY_SOURCE=0"]
 
 theorem start_walk_source : importedStartWalk = startWalk.tree false := rfl
 
-def importedWalkStep := cTree! "verify.c" "walk_step" ["-D_FORTIFY_SOURCE=0"]
+def importedWalkStep := cTree! "verify.c" "rs_walk_step" ["-D_FORTIFY_SOURCE=0"]
 
 theorem walk_step_source : importedWalkStep = walkStep.tree false := rfl
 

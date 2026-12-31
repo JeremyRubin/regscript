@@ -11,7 +11,7 @@ from fips205_spend import make_p2mr_transaction
 from p2mr_transport import WHOLE_LIMIT, execution_schedule, relay_programs
 from register_deque import deque_program
 from register_validation import RegisterInput, verify_register_transaction
-from register_vm import BLOCK_COMPUTE_LIMIT, DEQUE_LEAF_VERSION, execute_register, reserve_transaction
+from register_vm import BLOCK_COMPUTE_LIMIT, DEQUE_LEAF_VERSION, execute_register, TICKS_PER_CU, input_allowance
 from script_vm import ScriptFailure, serialize_witness, witness_size
 
 
@@ -40,8 +40,8 @@ def replay(tables, layout, roots, execute=execute_register, *, contribution=None
 
     def run(item, candidate):
         entry = RegisterInput(tx.context, (candidate, item, tx.control_block))
-        size, decoded = entry.resolve()
-        _, ticks = reserve_transaction([(size, decoded)], BLOCK_COMPUTE_LIMIT)
+        size, decoded, _ = entry.resolve()
+        ticks = TICKS_PER_CU * input_allowance(size, decoded)
         result = execute(decoded, [candidate], tx.control_block, sighash_context=tx.context,
                          compute_ticks=ticks, physical_program_bytes=len(item),
                          schedule=execution_schedule(item, decoded))
@@ -60,8 +60,8 @@ def replay(tables, layout, roots, execute=execute_register, *, contribution=None
     if len(program) > WHOLE_LIMIT:
         entry = RegisterInput(tx.context, (proof, program, tx.control_block))
         verify_register_transaction((entry,), BLOCK_COMPUTE_LIMIT, plans=plans)
-    item, = relay_programs([program], lambda _, item: witness_size([proof, item, tx.control_block]),
-                           funded, plans=plans)
+    item, = relay_programs([(tx.context.leaf_version, program)],
+                           lambda _, item: witness_size([proof, item, tx.control_block]), funded, plans=plans)
     result, ticks = run(item, proof)
     first = 2 * curve.WIDTH + 1 + 4 * curve.WIDTH + 8 * 32 + 2 * curve.WIDTH
     step = 4 * curve.WIDTH + tables.bits * 32 + curve.WIDTH + 3 * (curve.WIDTH + 1)

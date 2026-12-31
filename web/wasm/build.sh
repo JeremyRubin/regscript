@@ -13,8 +13,8 @@ fi
 mkdir -p "$(dirname -- "$out")"
 "$cc" --target=wasm32-unknown-unknown -std=c11 -DRS_STEP_DEBUG -Oz -ffreestanding -fno-builtin \
     -Wall -Wextra -Wpedantic -Werror -nostdlib -I"$src/include" -I"$core" \
-    "$src/bridge.c" "$src/debug.c" "$core/sha256.c" "$src/freestanding.c" \
+    "$src/bridge.c" "$src/debug.c" "$core/sha256.c" "$core/extensions.c" "$src/freestanding.c" \
     "$core/verify.c" "$core/workspace.c" "$core/memory.c" "$core/values.c" \
-    "$core/policy.c" "$core/hash.c" -Wl,--no-entry -Wl,--strip-all \
+    "$core/policy.c" "$core/hash.c" "$core/pages.c" "$core/host.c" -Wl,--no-entry -Wl,--strip-all \
     -Wl,--export-memory -Wl,--export=play_run -Wl,--export=play_result \
     -Wl,--export=play_debug -Wl,--export=play_normal_exit -Wl,--export=play_snapshot -Wl,--export=play_input -Wl,--export=play_lengths -o "$out"

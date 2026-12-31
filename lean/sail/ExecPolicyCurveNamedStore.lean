@@ -42,7 +42,7 @@ theorem installed.fields (v : Registers) (m : RAM) (id : UInt8) :
   exact read_store _ _ _ _ (by decide)
 
 theorem Code.install (code : Code text policy compact) (layout : Layout (loadLinked text 0) policy)
-    (hit : Link.AtPC text domain s fuel (policy+891) w m) (live : Live domain v w pc m)
+    (hit : Link.AtPC text domain s fuel (policy+933) w m) (live : Live domain v w pc m)
     (room : v 10+352 ≤ 2^64) (above : v 2 ≤ v 10)
     (ok : w 10 = 1) (value : w 11 = id.toNat) (width : w 12 = if id = 0 then 32 else 66) :
     Answer text domain s v pc (installed v m id) true := by

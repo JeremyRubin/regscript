@@ -18,7 +18,7 @@ structure Effects (σ : Type) where
   debit : Nat → Step σ Unit
   write : Nat → Bytes → Step σ Unit
 
-def word (n : Nat) : Bytes := bigEndian n 8
+def word (n : Nat) : Bytes := (bigEndian n 8).reverse
 
 /-- Packed byte predicates treat every nonzero byte, including 0x80, as true. -/
 def truth (xs : Bytes) := !(xs.all (· == 0))
@@ -31,7 +31,9 @@ def operand (e : Effects σ) : Step σ Bytes := do e.source (← e.codeByte)
 def numeric (selector : UInt8) (bs : Bytes) : Option UInt64 := do
   let i := selector.toNat
   if i < 15 ∨ (64 ≤ i ∧ i < 128) then guard (bs.length = 8)
-  return if 32 ≤ i ∧ i < 48 then 0 else (unsigned bs).toUInt64
+  else if 32 ≤ i ∧ i < 48 then return 0
+  else guard (bs.length = 1)
+  return (unsigned bs.reverse).toUInt64
 
 def readNumber (e : Effects σ) : Step σ UInt64 := do
   let i ← e.codeByte
@@ -59,7 +61,7 @@ def compact (x : UInt64) : Bytes :=
   if x < 253 then [x.toUInt8]
   else if x ≤ 65535 then 253 :: (bigEndian x.toNat 2).reverse
   else if x ≤ 4294967295 then 254 :: (bigEndian x.toNat 4).reverse
-  else 255 :: (word x.toNat).reverse
+  else 255 :: word x.toNat
 
 def unpack (format : UInt8) (input : Bytes) : Option UInt64 := do
   match format with
@@ -92,7 +94,7 @@ def boundary (e : Effects σ) (op : UInt8) (dst : Nat) : Step σ Unit := do
   | 0x2c =>
     let input ← operand e
     guard (input.length = 8)
-    let out := compact (unsigned input).toUInt64
+    let out := compact (unsigned input.reverse).toUInt64
     e.debit (units out.length)
     e.write dst out
   | 0x2d =>
@@ -104,7 +106,7 @@ def boundary (e : Effects σ) (op : UInt8) (dst : Nat) : Step σ Unit := do
     let input ← operand e
     let format ← e.codeByte
     guard (input.length = 8)
-    let out ← liftM (pack format (unsigned input).toUInt64)
+    let out ← liftM (pack format (unsigned input.reverse).toUInt64)
     e.debit (units (max 8 out.length))
     e.write dst out
   | _ => failure

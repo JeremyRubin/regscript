@@ -43,9 +43,6 @@ inductive RejectedRange (answers : Tests) :
   | verifyTail {ids : List Nat} {depth fee : Nat} {sel : UInt8} {bs : List UInt8} :
       answers.verify sel ids.head? = some fee → RejectedRange answers ids depth bs →
       RejectedRange answers ids depth (0x52::sel::bs)
-  | pair {ids : List Nat} {depth : Nat} {op arg : UInt8} {bs : List UInt8} :
-      IsReserved op → RejectedRange answers ids depth bs →
-      RejectedRange answers ids depth (op::arg::bs)
   | arm {ids : List Nat} {depth : Nat} {sel : UInt8} {bs : List UInt8}
       {x : BranchPrefix} {yes : Bool} :
       depth < 32 → x.Read bs → answers.branch sel ids.head? = some yes →

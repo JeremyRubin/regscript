@@ -78,7 +78,7 @@ and multi-key bounds for the compact profiles remain open.
 | Operation | GreatRSI | Published Register Script |
 | --- | --- | --- |
 | Winternitz round | XOR the state with a round mask, then hash the seed and masked state | `XOR` computes the 32-byte masked state. A vector `HASH` of the seed and that state computes the exact upstream round. |
-| Public-key check | Concatenate 67 endpoints and compute one SHA-256 over 2,144 bytes | `JOIN` allows 520 output bytes. `HASH` takes up to 64 segments totaling 1,024 bytes. The historical verifier hashes groups of 32, 32 and 3 endpoints, then commits to the groups and seed. |
+| Public-key check | Concatenate 67 endpoints and compute one SHA-256 over 2,144 bytes | `JOIN` allows 520 output bytes. The historical `HASH` accepted up to 64 segments totaling 1,024 bytes. Current [`SHA256STREAM`](../register-script-introspection.md#streaming-sha-256) can absorb all 67 endpoints across calls. The historical verifier hashes groups of 32, 32 and 3 endpoints, then commits to the groups and seed. |
 | Transaction binding | A CAT-based fixed-generator Schnorr check binds the supplied challenge. The Lean model specializes verification to `R = P = G` and omits the BIP 340 challenge tag. | `SIGHASH` derives the digest from the spending transaction, spent outputs, annex, selected TapLeaf and signature site under the selected BIP 341 flags. |
 | Output commitment | P2TR. GreatRSI's PQ argument assumes a future soft fork disabling key-path spending. | Proposed P2MR commits directly to the Merkle root. A single-leaf output commits directly to the TapLeaf hash. |
 
@@ -102,11 +102,11 @@ from the P2MR suite and count raw programs. [Merkle builder and checks][merkle] 
 
 | Application or experiment | Suite result and tradeoff |
 | --- | --- |
-| Standard SLH-DSA-SHA2-128s | A 182-byte program verifies the standard 7,856-byte Pure signature. Its 8,205-byte witness funds every valid signature without an annex. The standard's security claim covers up to 2⁶⁴ signed messages. [FIPS verifier](../slh-dsa-sha2-128s-script.md) · [Security argument](../fips205-reduction.md) |
-| Two-branch wallet and delegation | A fresh one-time key and reusable FIPS recovery key give 577- and 8,205-byte spending paths in one output. Independently, an earlier authorized input can cover later inputs that select a committed subtree. Each additional depth-one delegation witness uses 36 or 37 bytes for the empty or one-byte selector. [Hybrid](../p2mr-hybrid-signatures.md) · [Delegation and host assumptions](../scoped-authorization-delegation.md) |
-| Certified directory | Enrolling 360 KiB of reusable public data reduces the signature to 7,440 bytes and the required witness to 7,832 bytes. Enrollment uses 65,536 signatures from the parent key's allowance. [Directory](../compact-slh-signatures.md) |
-| Succinct and fast Winternitz code trees | The radix-128 succinct profile yields a 203-byte program and 2,666-byte witness. Grouped and cold-signing profiles yield 3,732- and 4,226-byte witnesses with different signing costs. The local profiles have open full-scheme forgery bounds. The accepted 2,844-byte Yukon result is a separate upstream signature and certificate. [Succinct profiles](../yukon-register-signatures.md) · [Fast profiles](../fast-wct-signatures.md) · [Lifetime analysis](../signature-lifetime-analysis.md) |
-| Layered RING | A 561-byte verifier and 2,526-byte signature give a 3,128-byte witness. Cold key generation and signing exceed the Yukon budgets. The proposed key lifetime remains unestablished. [RING](../layered-ring-signatures.md) |
+| Standard SLH-DSA-SHA2-128s | A 167-byte program verifies the standard 7,856-byte Pure signature. Its 8,062-byte witness funds every valid signature without an annex. The standard's security claim covers up to 2⁶⁴ signed messages. [FIPS verifier](../slh-dsa-sha2-128s-script.md) · [Security argument](../fips205-reduction.md) |
+| Two-branch wallet and delegation | A fresh one-time key and reusable FIPS recovery key give 577- and 8,062-byte spending paths in one output. Independently, an earlier authorized input can cover later inputs that select a committed subtree. Each additional depth-one delegation witness uses 36 or 37 bytes for the empty or one-byte selector. [Hybrid](../p2mr-hybrid-signatures.md) · [Delegation and host assumptions](../scoped-authorization-delegation.md) |
+| Certified directory | Enrolling 360 KiB of reusable public data reduces the signature to 7,440 bytes and the required witness to 7,835 bytes. Enrollment uses 65,536 signatures from the parent key's allowance. [Directory](../compact-slh-signatures.md) |
+| Succinct and fast Winternitz code trees | The radix-128 succinct profile yields a 206-byte program and 2,669-byte witness. Grouped and cold-signing profiles yield 3,735- and 4,229-byte witnesses with different signing costs. The local profiles have open full-scheme forgery bounds. The accepted 2,844-byte Yukon result is a separate upstream signature and certificate. [Succinct profiles](../yukon-register-signatures.md) · [Fast profiles](../fast-wct-signatures.md) · [Lifetime analysis](../signature-lifetime-analysis.md) |
+| Layered RING | A 573-byte verifier and 2,526-byte signature give a 3,140-byte witness. Cold key generation and signing exceed the Yukon budgets. The proposed key lifetime remains unestablished. [RING](../layered-ring-signatures.md) |
 | Policy and classical ECC | The draft composes timelocks, hashlocks, Schnorr thresholds and recovery paths with the signature programs. Register Script verifies x-only Schnorr signatures on registered and explicit curves. The registered P-521 check costs 3,000 ticks. The signed transaction with the initial P-521 selection weighs 629 WU. [Policy](../register-script.md#signed-spending-policy-examples) · [Curve BIP](../register-curves.md) · [Signed spends](../register-curves.md#reference-implementation-and-test-vectors) |
 
 ## What the sizes establish about the VM
@@ -115,7 +115,7 @@ Our own FIPS experiments give a closer comparison between stack and
 register designs. For the **same 4,135-byte expanded stack program and
 public key**, static repeats took 387 bytes, local literal macros 326
 and prior-byte copies 330. The current register program verifies the
-same standard in 182 bytes. The compact stack variants already use
+same standard in 167 bytes. The compact stack variants already use
 addressed hashing and bit extraction. The 20,160-byte observation
 describes GreatRSI's particular unrolled generator. It provides no
 lower bound for stack Script, or for a different GSR compiler.
@@ -146,11 +146,15 @@ choices favor different programs even before choosing a tariff.
 Bitcoin block capacity and validation time require a separate comparison.
 The GreatRSI interpreter omits the GSR variable-operation budget. The
 later GSR draft specifies a **transaction-wide** pool of 10,000 varops
-per weight unit. The published register draft uses an **input-local**
-pool of 656 plus four times the serialized witness bytes and charges executed loop
-bodies, operand handling and hash work. Its FIPS upper bound is 7,701
-of 33,544 available units. The two VMs price different operations. Neither
-a throughput ratio nor a comparison of worst-case validation time
+per weight unit. The historical register draft gave each input 656 plus
+four times the serialized witness bytes and charged executed loop bodies,
+operand handling and hash work. Its FIPS upper bound was 7,701 of 33,544
+available units. The [current draft](../register-script.md#work-accounting)
+retains that formula and permits an absolute input allowance, counting
+excess work toward effective weight. The 167-byte verifier needs at
+most 12,280 of the 32,904 default ticks at depth one. The two VMs
+price different operations. Neither a throughput ratio nor a
+comparison of worst-case validation time
 follows from the 38.7× one-time witness-size ratio.
 [GreatRSI limitations][upstream] · [GSR varops draft][varops] ·
 [Register block-cost analysis](../validation-dos-audit.md)

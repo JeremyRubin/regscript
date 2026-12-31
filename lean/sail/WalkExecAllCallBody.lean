@@ -44,7 +44,7 @@ theorem CallBody.ofRoutines {svc : Link.Services} {word : Nat}
     (invoke : Batch.Invoke e.text l) (execute : Batch.Execute (loadLinked e.text 0) l)
     (decision : preflightDecision e.program e.budget = .inr e.dir)
     (parsed : ReleaseDirectory.parse e.program = some (e.dir,fee))
-    (compiled : definitionsUsing frame e.dir = some (.ready defs))
+    (compiled : definitionsUsing Extensions.reader e.dir = some (.ready defs))
     (meter : UnitDispatch effects) (model : RecordEffects effects) (width : e.width = 520)
     (routines : RoutineBody svc e lengths storage effects defs e.activation.stack) :
     CallBody svc e lengths storage effects defs l := by

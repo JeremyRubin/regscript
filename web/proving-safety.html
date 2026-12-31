@@ -20,7 +20,7 @@
         <p class="eyebrow">Lean 4 walkthrough · historical revision e93dc658</p>
         <h1>Prove what a spend requires</h1>
         <p class="lead">Prove once that a spending template requires a matching key and a signature on the transaction. Then use the same proof for any 20-byte key hash a wallet puts in that template.</p>
-        <div class="proof-actions"><a class="button primary" href="#certificate">See what Lean proves</a><a href="posts/checking-the-regscript-binary.html">Read the current verifier proof</a><a href="playground.html?example=signed-key-hash">Run the current signed example</a><a href="#slh-message">Trace the SLH-DSA message</a></div>
+        <div class="proof-actions"><a class="button primary" href="#certificate">See what Lean proves</a><a href="posts/checking-the-regscript-binary.html">Read the binary proof walkthrough</a><a href="playground.html?example=signed-key-hash">Run the current signed example</a><a href="#slh-message">Trace the SLH-DSA message</a></div>
       </div>
       <aside class="theorem-card" aria-labelledby="claim">
         <h2 id="claim">What this template requires</h2>
@@ -118,7 +118,7 @@ lake env lean RegScript/SafetyDemo.lean</code></pre>
 
     <section class="proof-section" id="slh-message" aria-labelledby="slh-title">
       <h2 id="slh-title">Who chooses the message in an SLH-DSA spend?</h2>
-      <p>How can a wallet tell that a signature covers this transaction? Lean follows the transaction digest into the 199-byte SLH-DSA-SHA2-128s verifier at revision <code>e93dc658</code>. The proof applies to every 32-byte key commitment.</p>
+      <p>How can a wallet tell that a signature covers this transaction? Lean follows the transaction digest into the 199-byte SLH-DSA-SHA2-128s verifier at revision <code>e93dc658</code>. The proof covers every 32-byte key commitment in that revision. The current 167-byte verifier embeds the public key and loads the context with <code>SPECSTR</code>. The proof below covers the earlier verifier only.</p>
       <ol class="proof-steps">
         <li><h3>The transaction supplies the message.</h3><p>Every accepted spend executes <code>SIGHASH r7 0</code> at byte 56. Register 7 receives the default 32-byte digest for the input, its authenticated leaf and its optional annex, at the initial signature site <code>0xffffffff</code>. Other sites and modes can return different digests without affecting this run.</p></li>
         <li><h3>The program hashes that message.</h3><p>The witness supplies a public seed, a committed header and the signature randomizer <code>R</code>. At byte 58, <code>r1</code> receives <code>SHA256(R || header || r7)</code>. At byte 64, <code>r8</code> receives the first 30 bytes of <code>SHA256(R || seed || r1 || 00000000)</code>. That value selects the leaves and tree used to verify the signature.</p></li>
@@ -128,7 +128,7 @@ lake env lean RegScript/SafetyDemo.lean</code></pre>
       <p>In the Lean example, two accepted inputs reuse the same witness stream. The proof extracts both transaction digests. Once the binding events above are excluded, they must be equal. A companion theorem lets the streams supply different key data with the same signature. If either stream opens the commitment differently from the specified key, it identifies a SHA-256 collision.</p>
       <pre class="lean-source"><code><!-- checked-slh-example --></code></pre>
       <p>Try changing the transaction while keeping the witness. After building the pinned revision above, run <code>python3 check_spends.py</code> in its <code>lean/</code> directory. Both published spends pass. Raising <code>nLockTime</code> by one changes the digest, and the Lean host and the independent verifier both reject the old signature.</p>
-      <div class="proof-actions"><a class="button" href="playground.html?example=fips">Run the current 182-byte verifier</a><a href="SLHSafetyDemo.lean" download>Download the Lean example</a><a href="https://github.com/JeremyRubin/regscript/blob/e93dc658776461b385918cf1ee5e535a7bd10746/lean/RegScript/SLHTransaction.lean">Transaction-message proof</a><a href="https://github.com/JeremyRubin/regscript/blob/e93dc658776461b385918cf1ee5e535a7bd10746/lean/RegScript/SLHSpends.lean">Two-spend theorem</a><a href="https://github.com/JeremyRubin/regscript/blob/e93dc658776461b385918cf1ee5e535a7bd10746/lean/RegScript/SLHBinding.lean">Cryptographic reduction</a><a href="https://csrc.nist.gov/pubs/fips/205/final">FIPS 205</a></div>
+      <div class="proof-actions"><a class="button" href="playground.html?example=fips">Run the current 167-byte verifier</a><a href="SLHSafetyDemo.lean" download>Download the Lean example</a><a href="https://github.com/JeremyRubin/regscript/blob/e93dc658776461b385918cf1ee5e535a7bd10746/lean/RegScript/SLHTransaction.lean">Transaction-message proof</a><a href="https://github.com/JeremyRubin/regscript/blob/e93dc658776461b385918cf1ee5e535a7bd10746/lean/RegScript/SLHSpends.lean">Two-spend theorem</a><a href="https://github.com/JeremyRubin/regscript/blob/e93dc658776461b385918cf1ee5e535a7bd10746/lean/RegScript/SLHBinding.lean">Cryptographic reduction</a><a href="https://csrc.nist.gov/pubs/fips/205/final">FIPS 205</a></div>
     </section>
 
     <section class="proof-section" id="handwritten-verifier" aria-labelledby="native-title">

@@ -13,16 +13,20 @@ both check the program commitment and run the proof through leaf `0xda`.
 
 The [current transport replay](../p2mr-program-compression.md#compression-measurements)
 uses compact Zstd. Both interpreters agree on the verifier's
-execution receipt and all 9,491 hash inputs. Both layouts reserve
+execution receipt and all 9,491 hash inputs. The transcript comparison
+runs both resident kernels with the same tick balance. A separate
+`rs_verify_spend` replay gives the native verifier the physical item and
+decoded program to check the input allowance and page schedule against
+the Python transaction verifier. Both layouts reserve
 38,566 bytes for memory entries. The batched layout declares 22
 program-wide cursors. Their 88 bytes of age storage are separate
-from the memory slots. The scheduled plain-call item includes 24 bytes of
+from the memory slots. The scheduled plain-call item includes 26 bytes of
 [page choices](stark/page-scheduling.md).
 
 | Layout | Decoded B | Item B | Witness B | Weight WU | Default CU | Executed ticks |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Batched | 106,243 | 5,831 | 230,738 | 231,116 | 230,902 | 711,129 |
-| Plain calls | 195,308 | 17,602 | 242,509 | 242,887 | 242,673 | 696,333 |
+| Batched | 107,020 | 5,863 | 230,770 | 231,148 | 230,934 | 705,448 |
+| Plain calls | 200,383 | 17,898 | 242,805 | 243,183 | 242,969 | 691,191 |
 
 The compiler shares cursor slots between setup and the repeated queries
 when the slots refer to the same region. Each query sets an absolute
@@ -33,9 +37,9 @@ The compiler estimates each region’s compressed operand size with
 level 20 Zstd, starting from the same ages as the encoder. Setup starts
 at zero. Query entry treats each cursor’s previous age as unknown.
 
-Compared with the preceding counted-batch encoding, the batched
-program saves 241 decoded bytes and 57 ticks. The compact item
-grows by five bytes.
+The arithmetic registers hold little-endian words. The compiler uses
+`BYTEREV` around `SLICE` when extracting a numerical bit field because
+`SLICE` counts from the most significant bit of the first byte.
 
 Use Python 3.14, libzstd 1.5.7 and the [pinned fixture](stark/README.md#reproduce).
 Each replay writes `spend.z16.hex` and its raw control `spend.hex`.
@@ -110,8 +114,8 @@ Each row uses a new P2MR commitment and a fresh signature. Both VMs accepted all
 With 16-bit digits and four roots per block, fused operands add four encoded bytes over LIFO and reduce dispatches from 145,768 to 134,154. The fused layout reserves 584 bytes. The straightforward LIFO control uses 4,112 because its alternate memory region accommodates a 96-byte shift register and shorter temporaries at a fixed stride. Individual-root LIFO uses 2,142 bytes and the corresponding rings use 488 bytes. A compiler can split heterogeneous LIFO values into separate typed memory regions.
 
 For the 16-bit four-root case, we decoded 4HALF, authenticated the depth-one leaf, calculated the actual sighash and verified the signed program in C. In 30 rotating batches of four validations after six warm-up batches, the median thread CPU times for LIFO, explicit ring reads and fused ring operands were 6.20, 5.88 and 5.63 ms. The median paired change from LIFO to fused was −7.6% in thread CPU time. These times include decoding and use the raw program's work allowance. Under the historical tariff the 2,488-byte fused stream spent 233,719 work units against a compact witness allowance of 186,536. Under the release schedule that execution needs 61,177 CU against a 46,634 CU default. The packed four-root example declares 62,000 CU in a
-72,788-byte program. The compact Zstd item occupies 2,352 bytes
-and the witness 46,333 bytes. Both VMs verify its signature in 167,409 ticks.
+77,804-byte program. The compact Zstd item occupies 2,373 bytes
+and the witness 46,354 bytes. Both VMs verify its signature in 180,095 ticks.
 The historical timings use the original program.
 [Funded physical replay](finney-ring/README.md) · [Earlier direct-compiler benchmark](finney-ring/README.md) · [Per-program counters](declared-deque-results.json)
 

@@ -48,7 +48,7 @@ theorem pack_eq (env : BVExpr.Assignment) (format : UInt8) (x : BVExpr 64) :
 def packOp (os : List Nat) (dst : Nat) : Handler :=
   operand os fun input => nextByte fun format =>
     ensure (input.length = 8) <|
-    result (pack format (number input)) fun out =>
+    result (pack format (wordNumber input)) fun out =>
       charge (VM.units (max 8 out.length)) (lastStep (write dst out))
 
 theorem packOp_eq (os : List Nat) (dst : Nat) :
@@ -56,8 +56,8 @@ theorem packOp_eq (os : List Nat) (dst : Nat) :
       (ReleaseWords.boundary (ReleaseMachine.effects os.head?) 0x2e dst) := by
   simp only [packOp, ReleaseWords.boundary]
   refine operand_eq os fun v => nextByte_eq fun format => ?_
-  rw [show (readValue env v).length = v.length from List.length_map _, ← number_eq]
-  refine ensure_eq _ fun _ => result_eq _ _ (pack_eq env format (number v)) fun out => ?_
+  rw [show (readValue env v).length = v.length from List.length_map _, ← wordNumber_eq]
+  refine ensure_eq _ fun _ => result_eq _ _ (pack_eq env format (wordNumber v)) fun out => ?_
   rw [show (readValue env out).length = out.length from List.length_map _]
   exact charge_eq _ (writeLast_eq dst out)
 

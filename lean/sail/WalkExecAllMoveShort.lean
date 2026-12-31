@@ -7,8 +7,8 @@ namespace RegScript.RV64.SailProof.WalkBatch.Preflight
 
 noncomputable section
 
-set_option maxRecDepth 8192
-set_option maxHeartbeats 1200000
+set_option maxRecDepth 32768
+set_option maxHeartbeats 4200000
 
 open Verifier CSource.Charge ReleaseBatch
 
@@ -19,9 +19,9 @@ variable {domain : Nat → Prop} {s : Cpu} {v w caller : Registers} {m : RAM}
   {file : Register → Bytes} {banks : List ReleaseMachine.Bank}
 
 theorem Instruction.shortMove
-    (step : Instruction text domain s v w caller pc m site start owner program count 0x19188 bytes
+    (step : Instruction text domain s v w caller pc m site start owner program count 0x1b4f0 bytes
       work calls cur fs b (0x15::sel::bs))
-    (code : ControlCode text bytes 0x19188 site start l policy take reader)
+    (code : ControlCode text bytes 0x1b4f0 site start l policy take reader)
     (move : MoveCode text start byte policy)
     (linked : PolicyOp.Move.Linked text bytes policy operand source writer cell)
     (access : SourceOp.AccessCode (loadLinked text 0) source)
@@ -52,7 +52,9 @@ theorem Instruction.shortMove
       intro u n invoked next
       have same := invoked.target.trans (call.machine.trans step.call.machine)
       have scratch : v 2-writerDepth ≤ u 12 ∧ u 12+16 ≤ v 2 := by rw [invoked.out]; omega
-      have input := state.operandInputs entry linked.constants (by omega) writes same scratch
+      have input := state.operandInputs (depth := writerDepth) entry linked.constants
+        (space.rom.imp (fun h => Nat.le_trans h (Nat.sub_le_sub_left
+          (show writerDepth ≤ execStackDepth by decide) _)) And.left) writes same scratch
       have read := reads (writes.range.trans kind.range) same scratch linked.select access
         linked.image next invoked.args input
       rwa [kind.before.ordinal entry, value] at read)

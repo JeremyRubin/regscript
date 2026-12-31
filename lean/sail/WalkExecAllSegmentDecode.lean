@@ -8,7 +8,7 @@ namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
 
-set_option maxRecDepth 8192
+set_option maxRecDepth 32768
 set_option maxHeartbeats 1200000
 
 open ReleaseBatch ReleaseControl Verifier CSource.Charge SegmentOp
@@ -19,17 +19,16 @@ variable {e : Main} {v w t u : Registers} {s : Cpu} {m a z : RAM}
   {work : Work} {calls : UInt32} {st : State} {parts : List Bytes}
   {sel : UInt8} {tags rest : Bytes}
 
-theorem BaseHandler.segmentDecode
+theorem BaseHandler.segmentDecode {route : SegmentOp.Route} {appendPC : Nat}
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
-    (code : SegmentCode (loadLinked e.text 0) sites.segments start sites.source)
+    (code : LoopCode (loadLinked e.text 0) start appendPC sites.source route)
     (args : SegmentArgs e v)
     (size : v 14 = tags.length)
     (current : SegmentState e v lengths storage k pos (tags++rest) st m a work calls cursor [])
-    (frame : SegmentOp.Frame e.domain v (put v 2 (SegmentOp.base v)) pc m)
-    (hit : Link.AtPC e.text e.domain s fuel (start+13) (put v 2 (SegmentOp.base v)) m) :
+    (answer : Started route e.text e.domain s v pc start m work) :
     SegmentReturn e s v pc lengths storage k (pos+tags.length) rest a calls cursor
       (SegmentOp.decode k.ids.head? tags st) := by
-  have entered := handler.segmentStart code.layout code.charge args current frame hit
+  have entered := handler.segmentStart args current answer
   rw [size] at entered
   unfold SegmentOp.decode
   by_cases bound : tags.length ≤ 64
@@ -47,7 +46,7 @@ theorem BaseHandler.segmentDecode
       obtain ⟨z, w, n, charged, live, loop⟩ := entered
       have endLoop := handler.segmentLoop code args (by omega)
         (by omega) (fun eq => empty (by rw [eq]; rfl)) charged live loop
-      change SegmentResult _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+      change SegmentResult route _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
         (collect st.registers k.ids.head? tags [] st.banks) at endLoop
       cases outcome : collect st.registers k.ids.head? tags [] st.banks with
       | none =>

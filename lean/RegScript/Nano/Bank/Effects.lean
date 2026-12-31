@@ -114,7 +114,8 @@ private theorem operand_eq : operand = CSource.ReleaseEffects.operand := by
 
 specialize_service opInput from ReleaseMachine.input using operand_eq
 specialize_service opCurve from ReleaseMachine.curve using choose_eq, Registers.debit_eq, fetchCode_eq, readCompactCode_eq
-specialize_service opFinishSignature from ReleaseMachine.finishSignature using write_eq, Registers.debit_eq
+specialize_service opCheckVerdict from ReleaseMachine.checkVerdict using source_eq
+specialize_service opFinishSignature from ReleaseMachine.finishSignature using opCheckVerdict_eq, Registers.debit_eq
 specialize_service opSignature from ReleaseMachine.signature using opFinishSignature_eq
 specialize_service opVerifySchnorr from ReleaseMachine.verifySchnorr using opInput_eq, opSignature_eq
 specialize_service byteOperation from ReleaseMachine.bytesOp using opInput_eq, choose_eq, ByteALU.evaluate_eq, Registers.debit_eq

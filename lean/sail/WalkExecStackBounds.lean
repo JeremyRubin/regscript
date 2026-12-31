@@ -9,12 +9,12 @@ noncomputable section
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1200000
 
--- JOIN enters rs_segment_list below walk_step and rs_base_op.
--- Reserve 112 bytes for its 96-byte frame and write_uint's 16 bytes.
-scoped notation "writerDepth" => (112 + 1648 + 112 : Nat)
+-- TAPBRANCH enters the SHA-256 update loop below the walk step,
+-- rs_extension, tapbranch and rs_sha256_resume.
+scoped notation "writerDepth" => (96 + 3904 + 272 + 288 + 432 : Nat)
 -- Reserve 64 bytes below any such caller. The cell writer uses 48.
 scoped notation "execStackDepth" => (writerDepth + 64 : Nat)
--- verify_input also allocates the deque frame above walk_step.
+-- verify_input also allocates the deque frame above rs_walk_step.
 scoped notation "inputStackDepth" => (22576 + execStackDepth : Nat)
 
 end

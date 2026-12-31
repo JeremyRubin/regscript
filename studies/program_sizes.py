@@ -16,7 +16,7 @@ from signature_samples import samples as signatures
 from wct_samples import samples as wct
 from compact_zstd import stock
 from p2mr_transport import decode_program, encode_program
-from register_vm import TICKS_PER_CU, transaction_reservation
+from register_vm import TICKS_PER_CU, input_allowance
 from script_vm import witness_size
 
 
@@ -35,7 +35,7 @@ def sizes(name, sample):
         physical = witness_size(witness)
         if decode_program(compact, physical) != program:
             raise ValueError(f"{name} failed compact round trip")
-        ticks = TICKS_PER_CU * transaction_reservation([(physical, program)])
+        ticks = TICKS_PER_CU * input_allowance(physical, program)
         if len(compact) < len(program) and ticks >= sample["expected"]["spent"]:
             selected = compact
     return len(program), len(frame), len(compact) if compact is not None else "", len(selected)

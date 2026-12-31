@@ -20,8 +20,9 @@ runs:
             '../studies/stark/lookback/*' '../studies/stark/*.patch' ../studies/stark/compressed_vm.inc \
             ../studies/stark/wide_replay.py '../studies/stark/ladder/four_h.*' \
             ../.github/workflows/pages.yml ../.github/actions/release-lean/action.yml
-          /usr/bin/clang -std=c11 -E -P ../interpreter/{hash,hash_cells,memory,policy,values,verify,workspace}.c
+          /usr/bin/clang -std=c11 -E -P ../interpreter/{hash,hash_cells,host,memory,pages,policy,values,verify,workspace}.c
           /usr/bin/clang -std=c11 -E -P -D_FORTIFY_SOURCE=0 -DRS_STEP_DEBUG ../interpreter/verify.c
+          /usr/bin/clang -std=c11 -E -P -D_FORTIFY_SOURCE=0 ../interpreter/{extensions,sha256}.c
           /usr/bin/clang -std=c11 -E -P -D_FORTIFY_SOURCE=0 ../p2mr-program-compression/z16.c
           /usr/bin/clang -std=c11 -E -P -D_FORTIFY_SOURCE=0 -DZ16_FORCE_PORTABLE ../p2mr-program-compression/z16.c
           /usr/bin/clang -std=c++17 -E -P ../studies/stark/ladder/four_h.cpp

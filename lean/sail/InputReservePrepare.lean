@@ -14,7 +14,7 @@ open Verifier
 
 namespace Reservation
 
-variable {domain : Nat → Prop} {s : Cpu} {m a z : RAM} {w t r u : Registers}
+variable {env : Nat} {domain : Nat → Prop} {s : Cpu} {m a z : RAM} {w t r u : Registers}
   {pc fuel f src len total cost base : Nat} {bs : List UInt8} {v : Option Nat}
 
 open WalkBatch.Preflight
@@ -33,7 +33,7 @@ theorem reserveUnits.bound (result : reserveUnits total bs = some cost) : cost �
     contradiction
 
 theorem layoutAccess
-    (layout : Layout domain base p wire slots width bs dataAddress rodata m)
+    (layout : Layout domain base env p wire slots width bs dataAddress rodata m)
     (top : base+464 < 2^64) :
     Access domain (base-160) wire bs.length := by
   have := layout.room
@@ -48,7 +48,7 @@ theorem prepare
     (args : ReserveCall w (reserveRAM m base total) base inputBase total wire bs.length)
     (stack : Stack domain base (standaloneArgs r) pc (reserveRAM m base total))
     (bounds : DirectBounds domain base pc r)
-    (layout : Layout domain base p wire slots width bs dataAddress rodata m)
+    (layout : Layout domain base env p wire slots width bs dataAddress rodata m)
     (fields : SetupFields m base p wire len bs.length)
     (small : total ≤ 4000000) (within : bs.length ≤ total) :
     match reserveUnits total bs with

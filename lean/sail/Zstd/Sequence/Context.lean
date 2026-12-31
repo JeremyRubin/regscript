@@ -54,7 +54,7 @@ theorem Destination.source (dst : Destination u r work index) (cur : Cursor u a 
 theorem Destination.site (dst : Destination u r work index) (h : Region domain u m work)
     (selected : index < 3) (stable : Stable u m work a setup) (cur : Cursor u a input)
     (fresh : r 14 = 3 → readLE a 1 (u 10+36) = 0)
-    (hit : Link.AtPC text domain s fuel 8697 r a) : Table.Site domain r a input := by
+    (hit : Link.AtPC text domain s fuel ZstdPC.table r a) : Table.Site domain r a input := by
   have := tableBounds selected
   have := h.room
   have := h.below

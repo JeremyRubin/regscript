@@ -92,7 +92,7 @@ theorem Steps.enter
     (parsed : ReleaseDirectory.parse e.program = some (e.dir,fee))
     (body : (e.dir.starts.2.zip e.dir.routines)[id]? = some (first,wire))
     (found : defs[id]? = some defn)
-    (compiled : routineUsing frame e.dir (first,wire) = some defn)
+    (compiled : routineUsing Extensions.reader e.dir (first,wire) = some defn)
     (beginBody : Batch.admitted fs.length e.dir.routines.length ⟨ids.length,ifs⟩ defn.peak →
       (calleeReader cur first wire.length).rest e.program = wire →
       ∀ {a}, CallReady e lengths storage cursor callerRAM (calleeReader cur first wire.length)

@@ -3,7 +3,7 @@ import WalkExecBranchRun
 import WalkExecRangeInputs
 import WalkExecVerifyRun
 
-/-! Compute an exact budget for reserved instructions, IF and
+/-! Compute an exact budget for VERIFY, IF and
   REPEAT. Only the selected arm contributes to a visit. The work threshold includes a width charge at each loop
   header. Only actual instructions increment the dispatch count. -/
 namespace RegScript.RV64.SailProof.WalkBatch
@@ -35,9 +35,6 @@ variable {cost ticks rest more depth : Nat} {policy take : Nat}
 
 inductive MeteredRange (answers : Tests) : List Nat → Nat → List UInt8 → Nat → Nat → Prop where
   | nil {ids : List Nat} {depth : Nat} : MeteredRange answers ids depth [] 0 0
-  | pair {ids : List Nat} {depth cost ticks : Nat} {op arg : UInt8} {bs : List UInt8} :
-      IsReserved op → MeteredRange answers ids depth bs cost ticks →
-      MeteredRange answers ids depth (op::arg::bs) (1+cost) (1+ticks)
   | verify {ids : List Nat} {depth cost ticks fee : Nat} {sel : UInt8} {bs : List UInt8} :
       answers.verify sel ids.head? = some fee → MeteredRange answers ids depth bs cost ticks →
       MeteredRange answers ids depth (0x52::sel::bs) ((1+fee)+cost) (1+ticks)
@@ -63,7 +60,7 @@ theorem MeteredRange.execute {track : Prop} {answers : Tests}
     (code : ControlCode text bytes addr site start l policy take reader)
     (linked : BranchCode text bytes addr start reader)
     (entry : DequeCaller domain v caller pc)
-    (space : PolicySpace domain v (caller 11) program.length addr bytes.length)
+    (space : PolicySpace v (caller 11) program.length addr bytes.length)
     (deep : ∀ f ∈ fs, f.depth < cur.depth)
     (level : ifs frames = depth) (head : cur.rest program = bs)
     (reads : RangeInputs text bytes addr policy domain v m track answers) (idle : track → Inactive v m ids) :
@@ -80,11 +77,6 @@ theorem MeteredRange.execute {track : Prop} {answers : Tests}
       congrArg (fun i => {cur with pos := i}) done
     rw [eq]
     exact ChargedRun.zero ⟨before, idle⟩
-  | pair kind _ ih =>
-    apply (before.reserved code entry space deep head kind idle).bind
-    rintro a u c writes ⟨after, active⟩
-    exact ih (cur := (cur.afterId program).afterId program) after deep level (Suspended.rest_after (Suspended.rest_after head))
-      (reads.keep writes) active
   | @verify ids depth cost ticks fee sel bs paid _ tail =>
     obtain ⟨tracked, blocks, file, banks, operands, result⟩ := reads.verify paid
     have run := before.verify code blocks entry space deep head operands (idle tracked)

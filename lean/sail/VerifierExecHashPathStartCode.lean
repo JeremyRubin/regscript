@@ -1,5 +1,5 @@
+import RegScript.RV.Verifier.Indexed
 import ExecHashPathStartCode
-import VerifierLeaf
 
 /-! Bind the PATH descriptor setup, debit and leaf decision. -/
 namespace RegScript.RV64.SailProof
@@ -8,8 +8,11 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem hash_path_start : HashOp.PathStartCode code 5908 := by
-  exact ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ => rfl⟩
+theorem hash_path_start : HashOp.PathStartCode code 6548 := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  all_goals intros
+  all_goals first | rw [Indexed.replay_eq] | rw [Indexed.direct_eq]
+  all_goals rfl
 
 run_cmd auditExecution (allowPlatform := true)
 

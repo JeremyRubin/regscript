@@ -1,5 +1,6 @@
 import ExecPolicyTimelockAmountCode
 import VerifierExecPolicy
+import RegScript.RV.Verifier.Indexed
 
 /-! Bind the timelock amount decoder to the linked policy function. -/
 namespace RegScript.RV64.SailProof
@@ -13,12 +14,8 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem policy_timelock_amount : PolicyOp.Timelock.AmountCode code 4778 := by
-  exact ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl,
-    fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl,
-    fun _ _ => rfl, fun _ _ => rfl, fun _ => rfl, fun _ _ => rfl,
-    fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl,
-    fun _ => rfl, fun _ _ => rfl, fun _ _ => rfl⟩
+theorem policy_timelock_amount : PolicyOp.Timelock.AmountCode code 5333 := by
+  constructor <;> intros <;> simp only [Indexed.replay_eq] <;> rfl
 
 end
 

@@ -155,7 +155,13 @@ private theorem window_mask (b l h : UInt8) (bs : List UInt8) :
     (window (b::l::h::bs)).toNat / 256 % 65536 = l.toFin.val + 256*h.toFin.val := by
   have p : (window (b::l::h::bs)).extractLsb' 8 16 = h.toBitVec ++ l.toBitVec := by
     simp only [window,List.getElem?_cons_succ,List.getElem?_cons_zero,Option.getD_some]
-    bv_decide
+    apply BitVec.eq_of_getLsbD_eq
+    intro i hi
+    rw [BitVec.getLsbD_extractLsb', decide_eq_true hi, Bool.true_and, BitVec.getLsbD_append,
+      if_neg (by omega), Nat.add_sub_cancel_left, BitVec.getLsbD_append, BitVec.getLsbD_append]
+    split
+    · rw [BitVec.getLsbD_append, if_pos (by omega)]
+    · rw [BitVec.getLsbD_append, if_pos (by omega), if_neg (by omega)]
   have n := congrArg BitVec.toNat p
   rw [BitVec.extractLsb'_toNat,Nat.shiftRight_eq_div_pow,BitVec.toNat_append,
     ←Nat.shiftLeft_add_eq_or_of_lt l.toBitVec.isLt,Nat.shiftLeft_eq] at n

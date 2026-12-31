@@ -2,7 +2,7 @@ import WalkExecControlWrites
 import WalkExecUnread
 
 /-! Relate the control frames carried between calls to the stack
-  used by walk_step. Only the machine and reader pointers matter
+  used by rs_walk_step. Only the machine and reader pointers matter
   when the register file changes between invocations. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 

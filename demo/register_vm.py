@@ -11,17 +11,18 @@ from curves.schnorr import check_bip340schnorr
 from indexed_hash import IndexedHashError, chain, chainset, merkle_path
 from inline_repeat import MAX_BLOCK_WEIGHT, compact_size, read_compact_size
 from page_schedule import PAGE_BYTES
-from register_auth import RegisterAuth
+from register_auth import RegisterAuth, TxInput, selected_path, tx_field
 from register_deque import (
     BLOCK_COMPUTE_LIMIT, CURSOR_AGE, EXTENDED,
     BankOp, DequeBank, read_directory, read_directory_header,
 )
-from register_encoding import ZERO_LENGTHS
+from register_encoding import CHAIN_BYTE_BASE, CHAIN_WITNESS, IV_SELECTOR, ZERO_LENGTHS, TxField
 from register_policy import (
-    PolicyOp, TimelockMode, VALUE_ARITY, hash_work, multiply_words, pack_word,
+    BYTE_ARITY, PolicyOp, TimelockMode, VALUE_ARITY, byte_op, hash_work, multiply_words, pack_word,
     unpack_word, value_op, word, word_value,
 )
-from script_vm import ScriptFailure, cast_to_bool, decode_script_num, encode_script_num
+from register_sha256 import SHA256_IV, stream, tagged_state
+from script_vm import ScriptFailure, cast_to_bool, decode_script_num, encode_script_num, tagged_hash
 from vector_hash import map_chains, map_hashes
 from witness_stream import MAX_PAGES, WitnessStream, WitnessStreamError, read_cost
 
@@ -251,38 +252,16 @@ class _Reader:
         return self.span(yes_size), self.span(no_size)
 
 
-def transaction_reservation(inputs):
-    """CU reserved by one transaction. Supply (physical witness size, decoded
-    authenticated 0xda program or None) for every input, including siblings."""
-    total = 0
-    participating = False
-    for physical, program in inputs:
-        if type(physical) is not int or not 0 <= physical <= MAX_BLOCK_WEIGHT:
-            raise ScriptFailure("invalid physical witness size")
-        contribution = None
-        if program is not None:
-            if not isinstance(program, bytes) or len(program) > min(MAX_BLOCK_WEIGHT, 16 * physical):
-                raise ScriptFailure("invalid decoded register program size")
-            _, _, contribution = read_directory_header(_Reader(program, 0, len(program)))
-            participating = True
-        total += 164 + physical if contribution is None else contribution
-        # A streaming host can release this decoded buffer before the next input.
-        del program
-    if not participating:
-        return 0
-    if total > BLOCK_COMPUTE_LIMIT:
-        raise ScriptFailure("transaction compute reservation exceeds block limit")
-    return total
-
-
-def reserve_transaction(inputs, block_remaining_cu):
-    """Return the new block balance (CU) and admitted transaction balance (ticks)."""
-    if type(block_remaining_cu) is not int or not 0 <= block_remaining_cu <= BLOCK_COMPUTE_LIMIT:
-        raise ScriptFailure("invalid block compute balance")
-    reserved = transaction_reservation(inputs)
-    if reserved > block_remaining_cu:
-        raise ScriptFailure("block compute budget exhausted")
-    return block_remaining_cu - reserved, TICKS_PER_CU * reserved
+def input_allowance(physical, program):
+    """Absolute CU for one authenticated RegScript input."""
+    if type(physical) is not int or not 0 <= physical <= MAX_BLOCK_WEIGHT:
+        raise ScriptFailure("invalid physical witness size")
+    if not isinstance(program, bytes) or len(program) > min(MAX_BLOCK_WEIGHT, 16 * physical):
+        raise ScriptFailure("invalid decoded register program size")
+    _, _, amount = read_directory_header(_Reader(program, 0, len(program)))
+    if 164 + physical > MAX_BLOCK_WEIGHT:
+        raise ScriptFailure("input exceeds block weight")
+    return 164 + physical if amount is None else amount
 
 
 @dataclass
@@ -338,13 +317,36 @@ def _call_records(reader, directory, batched, vm=None):
 
 
 def _hash_shape(reader):
+    """Return digest width (None for UPDATE), state selector, framing and count."""
     field = reader.byte()
-    count = field >> 5
-    if not count:
+    width = (field & 31) + 1
+    if field >> 5:
+        return width, IV_SELECTOR, False, field >> 5
+    code = reader.byte()
+    if code > 0xc7:
+        raise ScriptFailure("reserved stream count")
+    if code == 0 or 8 <= code <= 0xc0:
+        return width, IV_SELECTOR, code >= 128, code & 127
+    mode = reader.byte()
+    state = mode & 127
+    if mode & 128:
+        if state == IV_SELECTOR:
+            raise ScriptFailure("explicit IV in stream finalization")
+    elif field:
+        raise ScriptFailure("width on stream update")
+    else:
+        width = None
+    count = (code & 7) - 1
+    if count == 6:
         count = reader.byte()
-        if 1 <= count <= 7:
-            raise ScriptFailure("nonminimal hash selector count")
-    return (field & 31) + 1, count
+        if count < 6:
+            raise ScriptFailure("nonminimal stream selector count")
+    return width, state, code >= 128, count
+
+
+def _join_shape(reader):
+    code = reader.byte()
+    return code & 127, code >= 128
 
 
 def _equality_source(reader):
@@ -414,15 +416,16 @@ def _scan_packed(reader, directory, routine=None, loops=0, branches=0, event=Non
     while reader.pos < reader.end:
         header = reader.byte()
         family, dst = divmod(header, 16)
-        if family == 0 or family == 13 or header == 0x52 or 0x56 <= header <= 0x5b:
+        if family == 0 or family == 13 or header == 0x52 or 0x56 <= header <= 0x59:
             reader.skip(1)
         elif family == 1:
-            _, count = _hash_shape(reader)
+            _, _, _, count = _hash_shape(reader)
             reader.skip(count)
         elif family == 2:
             if reader.pos < reader.end and reader.data[reader.pos] == 255:
                 reader.skip(1)
-                if reader.size() >= len(_SPECIAL_STRINGS):
+                identifier = reader.size()
+                if identifier not in _SPECIAL_STRINGS:
                     return True
             else:
                 reader.skip(reader.size())
@@ -462,9 +465,14 @@ def _scan_packed(reader, directory, routine=None, loops=0, branches=0, event=Non
                     return True
                 if event:
                     event(reader.pos, "call", *directory.routines[number])
-        elif family in (6, 14):
-            if family == 14:
-                reader.skip(4)
+        elif header == 0x5f:
+            if not reader.byte() & 0x80:
+                reader.skip(2)
+        elif family == 6:
+            count, _ = _join_shape(reader)
+            reader.skip(count)
+        elif family == 14:
+            reader.skip(4)
             reader.skip(reader.byte())
         elif family == 7:
             reader.skip(5)
@@ -480,6 +488,16 @@ def _scan_packed(reader, directory, routine=None, loops=0, branches=0, event=Non
                 flags, offset, size, _ = _slice_fields(reader, op)
                 if event and op in (0x16, 0x17):
                     event(reader.pos, "program", offset, size, bool(flags & 64))
+            elif op == 0x30:
+                field = reader.byte()
+                if field > TxField.OUTPUT_SCRIPT:
+                    return True
+                if field >= TxField.INPUT_LEAFHASH:
+                    reader.skip(1)
+            elif op == 0x32:
+                if dst == STACK_DEST:
+                    raise ScriptFailure("PATH TAPBRANCH requires a register")
+                reader.skip(3)
             elif 0x40 <= op <= 0xa6:
                 _scan_memory(reader, dst, op, directory.cursor_banks)
             elif 0xb0 <= op <= 0xbf:
@@ -488,6 +506,8 @@ def _scan_packed(reader, directory, routine=None, loops=0, branches=0, event=Non
                 reader.skip(_PACKED_OPERANDS[op])
             else:
                 return True
+        elif header == 0xcf:
+            reader.skip(2)
         elif family == 12 and dst != STACK_DEST:
             _equality_source(reader)
         else:
@@ -573,6 +593,7 @@ def _scan_success(code, start, end, repeat_depth=0, if_depth=0, routine=None):
 
 class _Machine:
     packed = False
+    word_order = "big"  # Archived scalar leaves.
 
     def __init__(self, args, context, leaf_hash, annex_hash, budget, *, research):
         self.page_reads = None
@@ -649,7 +670,7 @@ class _Machine:
             raise ScriptFailure("expected a byte string")
         return value
 
-    def segments(self, reader, iteration, count=None):
+    def segments(self, reader, iteration, count=None, *, framed=False):
         if count is None:
             count = reader.byte()
         if count > MAX_SEGMENTS:
@@ -679,6 +700,8 @@ class _Machine:
                 parts.extend(self.remove_segments(take))
             else:
                 parts.extend(value)
+        if framed:
+            return [word(len(part)) + part for part in parts]
         return parts
 
     def remove_segments(self, count):
@@ -707,7 +730,7 @@ class _Machine:
 
     def numeric_source(self, selector, iteration):
         value = self.raw(selector, iteration)
-        return word(int.from_bytes(value, "big")) if selector >= 0x10 else value
+        return word(int.from_bytes(value, self.word_order), self.word_order) if selector >= 0x10 else value
 
     def policy_value(self, kind, dst, reader, iteration):
         """Effect-only instructions return None; value instructions write dst."""
@@ -719,18 +742,19 @@ class _Machine:
 
         if kind == PolicyOp.LOAD32:
             self.debit(1)
-            return word(int.from_bytes(self.next_item(4), "little"))
+            return word(int.from_bytes(self.next_item(4), "little"), self.word_order)
         if kind == PolicyOp.LOADCOMPACT:
             value = self.stream.compact_word()
             self.debit(1 + (value >= 1 << 32))
-            return word(value)
+            return word(value, self.word_order)
         if kind == PolicyOp.PACKCOMPACT:
-            result = compact_size(word_value(operand()))
+            result = compact_size(word_value(operand(), self.word_order))
             self.debit(_units(len(result), 8))
             return result
         if kind in (PolicyOp.UNPACK, PolicyOp.PACK):
             value, fmt = operand(), reader.byte()
-            result = unpack_word(value, fmt) if kind == PolicyOp.UNPACK else pack_word(value, fmt)
+            convert = unpack_word if kind == PolicyOp.UNPACK else pack_word
+            result = convert(value, fmt, self.word_order)
             self.debit(_units(max(len(result), len(value)), 8))
             return result
 
@@ -788,9 +812,9 @@ class _Machine:
             self.debit(_units(len(value), 8))
             return value
         if kind == PolicyOp.DEPTH:
-            return word(len(self.stack))
+            return word(len(self.stack), self.word_order)
         if kind in (PolicyOp.PEEK, PolicyOp.TAKE):
-            index = word_value(numeric_operand())
+            index = word_value(numeric_operand(), self.word_order)
             if not 0 <= index < len(self.stack):
                 raise ScriptFailure("register stack index out of range")
             value = self.stack[-1 - index]
@@ -953,7 +977,8 @@ class _Machine:
                     self.run(code, *body, (*ordinals, i), if_depth)
                 continue
             elif op == Op.JOIN:
-                parts = self.segments(r, iteration)
+                count, framed = _join_shape(r) if self.packed else (r.byte(), False)
+                parts = self.segments(r, iteration, count, framed=framed)
                 size = sum(map(len, parts))
                 if size > MAX_ITEM:
                     raise ScriptFailure("joined string exceeds 520 bytes")
@@ -970,15 +995,23 @@ class _Machine:
             elif op == Op.CHAIN and self.context.leaf_version in (
                 SCALAR_LEAF_VERSION, MAP_LEAF_VERSION, *REGISTER_LEAF_VERSIONS,
             ):
-                state = self.raw(r.byte(), iteration)
-                start = self.raw(r.byte(), iteration)
-                chain_end = r.byte()
+                state_src, start_src, chain_end = r.take(3)
                 width, size = self.read_hash_widths(r)
-                if len(start) > 8:
-                    raise ScriptFailure("oversized chain start")
+                state = (self.next_item(size) if self.packed and state_src == CHAIN_WITNESS
+                         else self.raw(state_src, iteration))
+                if self.packed and CHAIN_BYTE_BASE <= start_src < CHAIN_BYTE_BASE + STACK_DEST:
+                    digits = self.registers[start_src - CHAIN_BYTE_BASE]
+                    if iteration is None or iteration >= len(digits):
+                        raise ScriptFailure("indexed chain start outside register or loop")
+                    start = digits[iteration]
+                else:
+                    value = self.raw(start_src, iteration)
+                    if len(value) > 8:
+                        raise ScriptFailure("oversized chain start")
+                    start = int.from_bytes(value, "big")
                 prefix = self.segments(r, iteration)
                 try:
-                    hashed = chain(prefix, state, int.from_bytes(start, "big"), chain_end,
+                    hashed = chain(prefix, state, start, chain_end,
                                    width, size, debit=self.debit,
                                    prepared_prefix=(self.context.leaf_version in REGISTER_LEAF_VERSIONS
                                                     and not self.research),
@@ -1082,7 +1115,7 @@ class _BankOperations(_Machine):
         if mode == 0xff:
             return reader.routine_uint()
         if 0xc0 <= mode < 0xcf:
-            return word_value(self.registers[mode - 0xc0])
+            return word_value(self.registers[mode - 0xc0], self.word_order)
         if iteration is None:
             raise ScriptFailure("indexed deque age outside repeat")
         if mode < 0x80:
@@ -1124,7 +1157,7 @@ class _BankOperations(_Machine):
                 bank.replace(age, value)
                 return None
             if kind == BankOp.COUNT:
-                return word(bank.count)
+                return word(bank.count, self.word_order)
             if kind in (BankOp.WRITE, BankOp.PUSH):
                 value = self.registers[dst]
                 self.debit(_units(len(value), 8))
@@ -1141,10 +1174,16 @@ class _BankOperations(_Machine):
 
 
 _ZERO_STRINGS = tuple(map(bytes, ZERO_LENGTHS))
-_SPECIAL_STRINGS = tuple(sha256(tag).digest() for tag in (
+_SPECIAL_DIGESTS = tuple(sha256(tag).digest() for tag in (
     b"TapLeaf", b"TapBranch", b"TapSighash", b"TapTweak", b"BIP0340/challenge",
     b"RegisterScript/BIP340SCHNORR/expand",
-)) + (b"\x00\x1eBitcoin/P2MR/SLH-DSA-SHA2-128s",)
+))
+_SPECIAL_STRINGS = {
+    **dict(enumerate(_SPECIAL_DIGESTS)),
+    6: b"\x00\x1eBitcoin/P2MR/SLH-DSA-SHA2-128s",
+    16: SHA256_IV,
+    **{17 + i: tagged_state(digest) for i, digest in enumerate(_SPECIAL_DIGESTS)},
+}
 
 
 def _reduce_bytes(left, right, mode, width):
@@ -1167,13 +1206,15 @@ def _reduce_bytes(left, right, mode, width):
         raise ScriptFailure("unassigned reduction reached execution")
     if result.bit_length() > 8 * width:
         raise ScriptFailure("reduction result overflows")
-    return result.to_bytes(width, "big")
+    return result.to_bytes(width, "little")
 
 
 class PackedMachine(_BankOperations):
     packed = True
+    word_order = "little"
 
-    def execute(self, code):
+    def execute(self, code, *, tx_inputs=()):
+        self.tx_inputs = tx_inputs
         self.debit(_units(len(code), 8))
         self.directory, self.routines, success = scan_program(code, debit=self.debit)
         if success:
@@ -1232,16 +1273,16 @@ class PackedMachine(_BankOperations):
             if kind == 5:
                 return word(a - b)
             return word(a == b if kind == 6 else a < b)
+        if kind in BYTE_ARITY:
+            return byte_op(kind, [self.raw(reader.byte(), iteration) for _ in range(BYTE_ARITY[kind])])
         if kind in (2, 8, 9, 10):
             a = self.raw(reader.byte(), iteration)
             if kind == 10:
-                self.debit(_units(len(a), 8))
                 return word(not any(a))
             b = self.raw(reader.byte(), iteration)
             if kind == 2:
                 self.debit(_units(max(len(a), len(b)), 8))
                 return word(a == b)
-            self.debit(_units(len(a) + len(b), 8))
             return word((any(a) and any(b)) if kind == 8 else (any(a) or any(b)))
         if kind == 11:
             selector = reader.byte()
@@ -1258,7 +1299,35 @@ class PackedMachine(_BankOperations):
             return word(total)
         if kind == 0x24:
             fields = [self.raw(reader.byte(), iteration) for _ in range(3)]
-            return word(check_bip340schnorr(self.curve_register, *fields, debit=self.debit))
+            valid = check_bip340schnorr(self.curve_register, *fields, debit=self.debit)
+            expected = self.registers[dst] if dst < 14 else word(dst - 14)
+            if expected != word(valid):
+                raise ScriptFailure("Schnorr verification failed")
+            return None
+        if kind == 0x30:
+            field = TxField(reader.byte())
+            index = number() if field >= TxField.INPUT_LEAFHASH else None
+            value = tx_field(self.context, self.tx_inputs, field, index)
+            if len(value) > MAX_ITEM:
+                raise ScriptFailure("TXGET result exceeds 520 bytes")
+            self.debit(_units(len(value), 8))
+            return value
+        if kind == 0x32:
+            node = self.raw(reader.byte(), iteration)
+            bank = self.bank(reader.byte())
+            depth = number()
+            if len(node) != 32 or bank.width != 32 or bank.variable:
+                raise ScriptFailure("PATH TAPBRANCH requires a 32-byte node and fixed u256 bank")
+            if depth > min(128, bank.count):
+                raise ScriptFailure("invalid TapBranch depth")
+            self.debit(1 + _units(2 + depth, 8) + 4 * depth)
+            for level in range(depth):
+                sibling = bank.peek(bank.count - 1 - level)
+                node = tagged_hash(b"TapBranch", min(node, sibling) + max(node, sibling))
+            bank.trim(depth, 0)
+            self.calls += depth
+            self.blocks += 3 * depth
+            return node
         if kind == 0xa2:
             region = reader.byte()
             if region >= 128:
@@ -1273,7 +1342,6 @@ class PackedMachine(_BankOperations):
         iteration = ordinals[-1] if ordinals else None
         if header == 0x52:
             value = self.raw(r.byte(), iteration)
-            self.debit(_units(len(value), 8))
             if not any(value):
                 raise ScriptFailure("verification failed")
         elif header == 0x53:
@@ -1285,8 +1353,6 @@ class PackedMachine(_BankOperations):
         elif 0x56 <= header <= 0x59:
             mode = tuple(TimelockMode)[header - 0x56]
             super().policy_value(mode, 0, r, iteration)
-        elif header in (0x5a, 0x5b):
-            r.byte()
         elif header in (0x5c, 0x5d, 0x5e):
             # Arguments are writes in the callee's frame. Only main can save one.
             saved = self.registers.copy() if header == 0x5e else None
@@ -1297,26 +1363,40 @@ class PackedMachine(_BankOperations):
                     for i in range(STACK_DEST):
                         if not (mask >> i) & 1:
                             self.registers[i] = saved[i]
+        elif header == 0x5f:
+            region = r.byte()
+            if region & 0x40:
+                raise ScriptFailure("reserved trim flag")
+            bank = self.bank(region & 0x3f)
+            if region & 0x80:
+                bank.trim(0, bank.count)
+            else:
+                bank.trim(self.number(r.byte(), iteration), self.number(r.byte(), iteration))
         else:
             raise ScriptFailure("unassigned control reached execution")
 
     def packed_value(self, op, dst, r, iteration):
         if op == 1:
-            out, count = _hash_shape(r)
-            parts = self.segments(r, iteration, count)
-            size = sum(map(len, parts))
-            if size > 1024:
-                raise ScriptFailure("hash bounds exceeded")
-            blocks = _units(size + 9, 64)
-            self.debit(blocks + _units(len(parts), 8))
+            width, source, framed, count = _hash_shape(r)
+            state = SHA256_IV if source == IV_SELECTOR else self.raw(source, iteration)
+            parts = self.segments(r, iteration, count, framed=framed)
+            if source == IV_SELECTOR and width is not None:
+                size = sum(map(len, parts))
+                blocks = _units(size + 9, 64)
+                self.debit(blocks + _units(len(parts), 8))
+                result = sha256(b"".join(parts)).digest()
+            else:
+                result, blocks = stream(state, parts, width is not None, self.debit)
             self.calls += 1
             self.blocks += blocks
-            return sha256(b"".join(parts)).digest()[:out]
+            return result[:width]
         if op == 2:
             if r.data[r.pos] == 255:
                 r.byte()
-                self.debit(4)
-                return _SPECIAL_STRINGS[r.size()]
+                identifier = r.size()
+                if identifier < 16:
+                    self.debit(4)
+                return _SPECIAL_STRINGS[identifier]
             return super().policy_value(PolicyOp.CONST, dst, r, iteration)
         if op == 3:
             return self.slice_value(r, iteration)
@@ -1333,6 +1413,18 @@ class PackedMachine(_BankOperations):
             return _reduce_bytes(left, right, (flags >> 3) & 15, (flags & 7) + 1)
         if op == 11:
             return self.policy_value(r.byte(), dst, r, iteration)
+        if op == 12 and dst == STACK_DEST:
+            bank = self.bank(r.byte())
+            if bank.width != 32 or bank.variable or bank.capacity < 128:
+                raise ScriptFailure("LOADPATH requires at least 128 fixed u256 slots")
+            index = self.number(r.byte(), iteration)
+            path = selected_path(self.tx_inputs, index).siblings
+            self.debit(_units(len(path), 8))
+            # Publish only the freshly copied prefix, regardless of the old head.
+            bank.storage[:len(path)] = path
+            bank.head = 0
+            bank.count = len(path) // 32
+            return None
         if op == 12:
             source = _equality_source(r)
             rhs = source if isinstance(source, bytes) else self.raw(source, iteration)
@@ -1437,14 +1529,18 @@ def _run_routines(vm, program, physical):
 
 
 def execute_register(program, initial_stack, control_block, *, sighash_context, annex=None, research=False,
-                     compute_ticks=None, physical_program_bytes=None, schedule=None, plan=None):
+                     compute_ticks=None, physical_program_bytes=None, schedule=None, plan=None,
+                     tx_inputs=None):
     """Run a single-input spend or one input of an admitted transaction.
 
-    For a pooled 0xda input, the caller passes the remaining transaction
-    ticks and carries budget_remaining to the next input. External transport
+    For an admitted input compute_ticks is its own allowance in ticks.
+    Low-level meter tests may supply an exact step limit. External transport
     must validate the transmitted item before substituting its decoded bytes
     and supplying the original payload length and authenticated schedule.
     A relay can record page requirements in plan during this same execution.
+    A multi-input host supplies authenticated tx_inputs in transaction
+    order, including the current selected path.
+    Omitting tx_inputs describes a single-input transaction.
     Any failure rejects the transaction.
     """
     c = control_block
@@ -1465,11 +1561,11 @@ def execute_register(program, initial_stack, control_block, *, sighash_context, 
         raise ScriptFailure("register witness requires exactly one stream item")
     if compute_ticks is not None and (version != DEQUE_LEAF_VERSION or type(compute_ticks) is not int
                                        or not 0 <= compute_ticks <= BLOCK_COMPUTE_LIMIT * TICKS_PER_CU):
-        raise ScriptFailure("invalid transaction compute balance")
+        raise ScriptFailure("invalid input compute balance")
     if physical_program_bytes is None:
         physical_program_bytes = len(program)
     elif compute_ticks is None or type(physical_program_bytes) is not int:
-        raise ScriptFailure("transmitted program length requires a pooled input")
+        raise ScriptFailure("transmitted program length requires an admitted input")
     if not 0 <= physical_program_bytes <= MAX_BLOCK_WEIGHT:
         raise ScriptFailure("oversize transmitted program")
     physical = len(compact_size(len(initial_stack) + 2 + (annex is not None)))
@@ -1482,7 +1578,7 @@ def execute_register(program, initial_stack, control_block, *, sighash_context, 
     leaf_hash = sighash_context.authenticate_leaf(program, c)
     annex_hash = None if annex is None else sha256(compact_size(len(annex)) + annex).digest()
     if version == DEQUE_LEAF_VERSION:
-        budget = (TICKS_PER_CU * transaction_reservation([(physical, program)])
+        budget = (TICKS_PER_CU * input_allowance(physical, program)
                   if compute_ticks is None else compute_ticks)
     else:
         budget = physical + 50 if research else register_work_budget(physical)
@@ -1491,7 +1587,13 @@ def execute_register(program, initial_stack, control_block, *, sighash_context, 
         machine = machine_type(initial_stack, sighash_context, leaf_hash, annex_hash, budget, research=research)
         if version == DEQUE_LEAF_VERSION:
             machine.page_reads = tuple(t for t in (schedule, plan) if t is not None)
-            machine.execute(program)
+            current = TxInput.selected(sighash_context, leaf_hash, c)
+            if tx_inputs is None:
+                tx_inputs = (current,)
+            index = sighash_context.input_index
+            if index >= len(tx_inputs) or tx_inputs[index] != current:
+                raise RuntimeError("host input data disagrees with authenticated spend")
+            machine.execute(program, tx_inputs=tx_inputs)
         elif version == ROUTINE_LEAF_VERSION:
             _run_routines(machine, program, physical)
             machine.finish()

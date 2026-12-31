@@ -1,3 +1,4 @@
+import RegScript.Nano.Circuit.BitFacts
 import RegScript.Nano.Storage.PinnedWord
 import RegScript.Nano.Directory.Limit
 
@@ -33,7 +34,8 @@ theorem stage_eq (pos step stop : Word) (a : BVExpr.Assignment) :
       (((0#1 ++ x) + (0#1 ++ y)) : BitVec 33).ule (0#1 ++ z) := by
     simp only [stage,wide,extend,BVExpr.eval_append,BVExpr.eval_const,BVExpr.eval_un,BVExpr.eval_extract,
       BVExpr.eval_bin,BVBinOp.eval_add,BVUnOp.eval_not,x,y,z]
-    bv_decide
+    rw [BitVec.getLsbD_append, if_neg (by decide), Nat.sub_self]
+    exact BitFacts.noBorrow _ _
   change observe ((stage pos step stop).eval a) = if x.toNat+y.toNat≤z.toNat then _ else _
   unfold observe
   rw [compare]

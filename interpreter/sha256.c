@@ -60,16 +60,60 @@ static void update(Sha256 *ctx, const uint8_t *data, size_t len)
     }
 }
 
+static void write_state(const Sha256 *ctx, uint8_t out[32])
+{
+    for (size_t i = 0; i < 32; ++i) out[i] = (uint8_t)(ctx->state[i / 4] >> (24 - 8 * (i % 4)));
+}
+
+static void finalize(Sha256 *ctx, uint8_t out[32])
+{
+    uint64_t bits = ctx->length * 8;
+    static const uint8_t pad[64] = {0x80};
+    update(ctx, pad, 1 + (119 - ctx->length % 64) % 64);
+    uint8_t length[8];
+    for (size_t i = 0; i < 8; ++i) length[7 - i] = (uint8_t)(bits >> (8 * i));
+    update(ctx, length, 8);
+    write_state(ctx, out);
+}
+
 void sha256_segments(const RsSpan *parts, size_t count, uint8_t out[32])
 {
     Sha256 ctx = {.state = {0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,
                             0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19}};
     for (size_t i = 0; i < count; ++i) update(&ctx, parts[i].data, parts[i].len);
-    uint64_t bits = ctx.length * 8;
-    static const uint8_t pad[64] = {0x80};
-    update(&ctx, pad, 1 + (119 - ctx.length % 64) % 64);
-    uint8_t length[8];
-    for (size_t i = 0; i < 8; ++i) length[7 - i] = (uint8_t)(bits >> (8 * i));
-    update(&ctx, length, 8);
-    for (size_t i = 0; i < 32; ++i) out[i] = (uint8_t)(ctx.state[i / 4] >> (24 - 8 * (i % 4)));
+    finalize(&ctx, out);
+}
+
+size_t rs_sha256_resume(RsSpan saved, const RsSpan *parts, size_t count,
+                        bool finish, bool framed, uint8_t out[103])
+{
+    if (saved.len < 40) return 0;
+    Sha256 ctx = {0};
+    for (unsigned i = 0; i < 8; ++i) {
+        for (unsigned j = 0; j < 4; ++j)
+            ctx.state[i] = (ctx.state[i] << 8) | saved.data[4 * i + j];
+        ctx.length |= (uint64_t)saved.data[32 + i] << (8 * i);
+    }
+    if (ctx.length >= (UINT64_C(1) << 61) || saved.len != 40 + ctx.length % 64) return 0;
+    memcpy(ctx.block, saved.data + 40, saved.len - 40);
+    for (size_t i = 0; i < count; ++i) {
+        uint64_t room = (UINT64_C(1) << 61) - ctx.length;
+        if (framed) {
+            if (room <= 8) return 0;
+            uint8_t length[8];
+            rs_frame_length(length, parts[i].len);
+            update(&ctx, length, sizeof length);
+            room -= 8;
+        }
+        if (parts[i].len >= room) return 0;
+        update(&ctx, parts[i].data, parts[i].len);
+    }
+    if (finish) {
+        finalize(&ctx, out);
+        return 32;
+    }
+    write_state(&ctx, out);
+    for (unsigned i = 0; i < 8; ++i) out[32 + i] = (uint8_t)(ctx.length >> (8 * i));
+    memcpy(out + 40, ctx.block, ctx.length % 64);
+    return 40 + ctx.length % 64;
 }

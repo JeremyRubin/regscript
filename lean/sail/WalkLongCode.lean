@@ -18,15 +18,15 @@ namespace LongSlice
 open Slice
 
 def arguments (op : Alu) (w : Registers) :=
-  put (put (put w 10 (op.plus (w 11) 0)) 12 (op.plus (w 2) 56)) 11 (op.plus (w 13) 0)
+  put (put (put w 10 (op.plus (w 11) 0)) 11 (op.plus (w 12) 0)) 12 (op.plus (w 2) 40)
 
 structure Entry (code : List Insn) (start site : Nat) : Prop where
-  mode : ∀ w, runSegment code rv 1 (start+235) w =
-    if w 14 = 0 then .tail (address (start+358)) w else .tail (address (start+236)) w
-  setup : ∀ op w, runSegment code op 5 (start+236) w =
-    runSegment code op 2 (start+239) (arguments op w)
-  call : Replay.callTarget code (start+239) = some (address site)
-  back : ∀ w, runSegment code rv 1 (start+241) w = .tail (address (start+437)) w
+  mode : ∀ w, runSegment code rv 1 (start+313) w =
+    if w 8 = 0 then .tail (address (start+401)) w else .tail (address (start+314)) w
+  setup : ∀ op w, runSegment code op 6 (start+314) w =
+    runSegment code op 2 (start+375) (arguments op w)
+  call : Replay.callTarget code (start+375) = some (address site)
+  back : ∀ w, runSegment code rv 1 (start+377) w = .tail (address (start+144)) w
 
 def unpack (op : Alu) (w : Registers) :=
   let masked := op.mask (w 12) (2^64-65)

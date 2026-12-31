@@ -69,28 +69,43 @@ private def span (x : Tree) : Option SignatureOperand :=
 private def check := callback "schnorr" "void *, const RsCurve *, RsSpan, RsSpan, RsSpan, _Bool *"
 
 private def result : Tree → Bool
-  | .node "ImplicitCastExpr IntegralCast:int" [.node "CallExpr:_Bool" [
-      .node "ImplicitCastExpr FunctionToPointerDecay:_Bool (*)(Machine *, unsigned int, _Bool)"
-        [.node "DeclRefExpr FunctionDecl put_bool:_Bool (Machine *, unsigned int, _Bool)" []],m,dst,v]] =>
-    DirectoryLoop.machine m && destination dst && loaded "valid" "_Bool" v
+  | .node "ConditionalOperator:int" [
+      .node "BinaryOperator <:int" [dst,.node "ImplicitCastExpr IntegralCast:unsigned int"
+        [.node "IntegerLiteral 14:int" []]],
+      .node "BinaryOperator &&:int" [.node "BinaryOperator &&:int" [
+        .node "ImplicitCastExpr IntegralCast:int" [read],.node "BinaryOperator ==:int" [len,n]],
+        .node "BinaryOperator ==:int" [.node "CallExpr:uint64_t" [
+          .node "ImplicitCastExpr FunctionToPointerDecay:uint64_t (*)(RsSpan, _Bool)"
+            [.node "DeclRefExpr FunctionDecl read_unsigned:uint64_t (RsSpan, _Bool)" []],
+          expected,.node "ImplicitCastExpr IntegralToBoolean:_Bool" [.node "IntegerLiteral 1:int" []]],
+          .node "CStyleCastExpr IntegralCast:uint64_t" [v]]],
+      .node "BinaryOperator ==:int" [d,.node "BinaryOperator +:unsigned int" [
+        .node "IntegerLiteral 14:unsigned int" [],.node "CStyleCastExpr IntegralCast:unsigned int" [lit]]]] =>
+    destination dst && destination d &&
+    (source "expected" (.node "UnaryOperator !:int" [read])).any (fun
+      | .node "CStyleCastExpr IntegralCast:uint8_t" [s] => destination s
+      | _ => false) &&
+    length (variableRef "expected" "RsSpan") len && size n == some 8 &&
+    loaded "expected" "RsSpan" expected && loaded "valid" "_Bool" v && loaded "valid" "_Bool" lit
   | _ => false
 
-/-- Keep callback completion distinct from its valid output. Only a
-successful debit and a completed call can reach put_bool. -/
+/-- Only a successful debit and a completed callback can reach the
+comparison. A host failure cannot support a claimed negative verdict. -/
 private def invoke : Tree → Option (SignatureOperand × SignatureOperand × SignatureOperand)
   | .node "ImplicitCastExpr IntegralToBoolean:_Bool" [.node "BinaryOperator &&:int" [
       .node "BinaryOperator &&:int" [.node "BinaryOperator &&:int" [
         .node "ImplicitCastExpr IntegralCast:int" [pay],ptr],
         .node "ImplicitCastExpr IntegralCast:int" [.node "CallExpr:_Bool" [fn,u,
           .node "ImplicitCastExpr NoOp:const RsCurve *" [.node "UnaryOperator &:RsCurve *" [c]],
-          a,b,d,.node "UnaryOperator &:_Bool *" [out]]]],write]] => do
+          a,b,d,.node "UnaryOperator &:_Bool *" [out]]]],comparison]] => do
     guard (price (← debit pay) && check ptr && check fn && user u && curve c &&
-      variableRef "valid" "_Bool" out && result write)
+      variableRef "valid" "_Bool" out && result comparison)
     return (← span a,← span b,← span d)
   | _ => none
 
 private def extractVerify (tree : Tree) : Option SchnorrSpec := do
-  let [.node "DeclStmt" [.node "VarDecl pk:RsSpan" [],.node "VarDecl sig:RsSpan" [],.node "VarDecl msg:RsSpan" []],
+  let [.node "DeclStmt" [.node "VarDecl pk:RsSpan" [],.node "VarDecl sig:RsSpan" [],.node "VarDecl msg:RsSpan" [],
+        .node "VarDecl expected:RsSpan" []],
       .node "DeclStmt" [.node "VarDecl valid:_Bool" []],read,.node "DeclStmt" [.node "VarDecl w:size_t" [w]],
       lengths,.node "DeclStmt" [.node "VarDecl limbs:size_t" [limbs]],
       .node "DeclStmt" [.node "VarDecl price:size_t" [p]],

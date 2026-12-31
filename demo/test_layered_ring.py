@@ -46,8 +46,8 @@ class LayeredRingTest(TestCase):
         body = program(*(bytes.fromhex(record[k]) for k in ("ring_seed_hex", "upper_seed_hex", "upper_root_hex")))
         code, stream, tx, result = replay_packed(load_vector("deque/ring.json"))
         self.assertEqual(code, deque_program([(536, 43), (5, 1)], body))
-        self.assertEqual((len(code), len(stream), result.budget_spent), (561, 2526, 3385))
-        self.assertEqual(transport_report(code, stream, tx, result), ("zstd", 537, 3104))
+        self.assertEqual((len(code), len(stream), result.budget_spent), (573, 2526, 3453))
+        self.assertEqual(transport_report(code, stream, tx, result), ("zstd", 548, 3115))
 
     def test_flat_signed_spend(self):
         record = load_vector(VECTOR)

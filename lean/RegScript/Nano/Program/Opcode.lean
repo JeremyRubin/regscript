@@ -24,7 +24,8 @@ theorem byteOutput_eq : byteOutput = VM.CPolicyBytes.Kind.output := by
   funext k a b
   cases k <;> simp only [byteOutput, VM.CPolicyBytes.Kind.output]
   all_goals congr 1 <;> funext x <;> try funext y
-  all_goals simp only [xorByte, xor32_eq, andByte, orByte, notByte, nand32] <;> bv_decide
+  all_goals simp only [xorByte, xor32_eq, andByte, orByte, notByte, nand32]
+  all_goals first | (rw [show (255 : UInt8) = -1 by decide, UInt8.xor_neg_one]; bv_normalize) | bv_normalize
 
 def truth (v : Bytes) : Bool := !(v.all fun b => byteEq b 0)
 

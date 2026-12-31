@@ -45,7 +45,7 @@ class OutlineTest(unittest.TestCase):
         for values in cases:
             with self.subTest(values=values):
                 builder = Calls()
-                builder.call(policy_const(PRIME, word(P)), (), ())
+                builder.call(policy_const(PRIME, word(P, builder.word_order)), (), ())
                 emit_region(builder, [*reads, *scheduled], outputs)
                 products = [values[a] * values[b] for a, b in pairs]
                 checks = []

@@ -27,20 +27,20 @@ structure PolicyInputs (domain : Nat → Prop) (t : Registers) (m : RAM)
   wire : Mapped domain len p
   input : OperandReader (t 11) p len m bs
   apart : p+len ≤ PolicyOp.base t ∨ t 2 ≤ p
-  rom : 0x19188+romSize ≤ PolicyOp.base t-48 ∨ t 10+352 ≤ 0x19188
+  rom : 0x1b4f0+romSize ≤ PolicyOp.base t-48 ∨ t 10+352 ≤ 0x1b4f0
 
 theorem Instruction.afterKind {kind : UInt8}
-    (step : Instruction text domain s v w caller pc m site start owner program count 0x19188 bytes
+    (step : Instruction text domain s v w caller pc m site start owner program count 0x1b4f0 bytes
       work calls cur fs b (kind::bs))
     (entry : DequeCaller domain v caller pc)
     (space : MoveSpace domain v (caller 11) program.length bytes.length workspace width)
     (head : cur.rest program = kind::bs)
-    (abi : Caller domain w (site+214) (caller 11+cur.first) cur.len)
+    (abi : Caller domain w (site+216) (caller 11+cur.first) cur.len)
     (same : Outside w a m)
     (data : OperandReader (w 12) (caller 11+cur.first) cur.len a bs)
-    (inner : Frame domain w (site+214) t a) (machine : t 10 = w 10) (reader : t 11 = w 12) :
+    (inner : Frame domain w (site+216) t a) (machine : t 10 = w 10) (reader : t 11 = w 12) :
     WalkCaller domain v w t caller pc a site owner ∧ VisitWrites v a m ∧
-    ExecutionState domain v a (caller 11) program count 0x19188 bytes work calls
+    ExecutionState domain v a (caller 11) program count 0x1b4f0 bytes work calls
       (cur.afterId program) fs ∧
     PolicyInputs domain t a (caller 11+cur.first) cur.len bytes.length bs := by
   have := step.args.sp
@@ -75,22 +75,22 @@ theorem Instruction.afterKind {kind : UInt8}
     abi.program, data, by unfold PolicyOp.base; omega, by unfold PolicyOp.base; omega⟩
 
 theorem Instruction.moveCall
-    (step : Instruction text domain s v w caller pc m site start owner program count 0x19188 bytes
+    (step : Instruction text domain s v w caller pc m site start owner program count 0x1b4f0 bytes
       work calls cur fs b (0x15::sel::bs))
     (code : MoveCode text start byte policy)
     (entry : DequeCaller domain v caller pc)
     (space : MoveSpace domain v (caller 11) program.length bytes.length workspace width)
     (head : cur.rest program = 0x15::sel::bs) (family : b.toNat / 16 = 11) :
     ∃ k t a, WalkCaller domain v w t caller pc a site owner ∧
-      PackedCall domain w t (site+214) (start+357) b 0x15 a ∧ VisitWrites v a m ∧
-      ExecutionState domain v a (caller 11) program count 0x19188 bytes work calls
+      PackedCall domain w t (site+216) (start+532) b 0x15 a ∧ VisitWrites v a m ∧
+      ExecutionState domain v a (caller 11) program count 0x1b4f0 bytes work calls
         (cur.afterId program) fs ∧
       PolicyInputs domain t a (caller 11+cur.first) cur.len bytes.length (sel::bs) ∧
       Link.AtPC text domain s k policy t a := by
   obtain ⟨abi, input⟩ := step.call.active step.args entry step.state.driver
   rw [head] at input
-  obtain ⟨a, same, data, selected⟩ := code.readKind step.hit abi input family
-  rw [show PackedPolicy.target 0x15 = 466 by decide +kernel] at selected
+  obtain ⟨a, same, data, selected⟩ := code.readKind step.hit abi input family (by decide)
+  rw [show PackedPolicy.target 0x15 = 482 by decide +kernel] at selected
   obtain ⟨_, t, call, hit⟩ := code.transfer selected abi step.call.execute
   obtain ⟨frame, writes, state, args⟩ := step.afterKind entry space head abi same data
     call.toFrame call.machine call.reader

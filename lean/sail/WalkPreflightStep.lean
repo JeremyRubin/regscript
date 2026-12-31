@@ -1,7 +1,7 @@
 import WalkPreflightOperands
 import WalkIfScan
 
-/-! One packed walk_step call, from its ABI entry through the caller
+/-! One packed rs_walk_step call, from its ABI entry through the caller
   return. Cover all header values and every exhausted range. Preserve
   the exact successor state and grammar validity on WALK_MORE. -/
 namespace RegScript.RV64.SailProof.WalkBatch
@@ -58,24 +58,24 @@ theorem Code.header (code : Code text bytes addr start)
     (fields : Bank.Bindings domain v m d dir.cursorBanks)
     (state : ScanState v m ⟨pos, len, fs⟩) (ok : Native.Scan.Valid wire.length ⟨pos, len, fs⟩)
     (wireAt : Native.rangeBytes wire pos len = b::bs)
-    (apart : v 12+472 ≤ v 2-288 ∨ v 2 ≤ v 12)
+    (apart : v 12+472 ≤ v 2-4000 ∨ v 2 ≤ v 12)
     (stack : Stack domain v) (fits : len < 2^32) (nonnull : p ≠ 0)
     (ordinals : Ordinals v) (mapped : Mapped domain 1 (v 10+64))
     (calls : isCall b → CallData domain v m start p len d b bs dir current) :
-    Reply text domain s v pc m wire ((grammar dir current).step wire ⟨pos, len, fs⟩) := by
+    Reply text domain s v pc m wire ((grammar Extensions.reader dir current).step wire ⟨pos, len, fs⟩) := by
   have active : v 11 ≠ 0 := by omega
   by_cases loop : b = 0x50
   · subst b
     obtain ⟨_, repeatCode⟩ := code.loop
     have out := repeatCode.preflight code.headers entry ram h stack ordinals input active
       ⟨rom.toRodata, rom.protectedTable⟩ mapped fits
-      state ok wireAt (grammar dir current) dir current rfl
+      state ok wireAt (grammar Extensions.reader dir current) dir current rfl
     exact ofControl out
   by_cases branch : b = 0x53
   · subst b
     obtain ⟨_, _, reader⟩ := code.branch
     exact ofControl (reader.preflight code.headers entry ram h stack apart input active
-      rom fits state ok wireAt (grammar dir current) dir current rfl)
+      rom fits state ok wireAt (grammar Extensions.reader dir current) dir current rfl)
   exact ofOperand (code.toFlatCode.preflight entry ram h input scan rom fields state ok
     wireAt apart nonnull loop branch calls)
 
@@ -85,20 +85,20 @@ theorem Code.step (code : Code text bytes addr start)
     (scan : v 11 = 1) (rom : Constants domain v addr bytes m)
     (fields : Bank.Bindings domain v m d dir.cursorBanks)
     (state : ScanState v m ⟨pos, len, fs⟩) (ok : Native.Scan.Valid wire.length ⟨pos, len, fs⟩)
-    (apart : v 12+472 ≤ v 2-288 ∨ v 2 ≤ v 12)
+    (apart : v 12+472 ≤ v 2-4000 ∨ v 2 ≤ v 12)
     (stack : Stack domain v) (fits : len < 2^32) (nonnull : p ≠ 0)
     (ordinals : Ordinals v) (mapped : Mapped domain 1 (v 10+64))
     (calls : ∀ b bs, Native.rangeBytes wire pos len = b::bs → isCall b →
       CallData domain v m start p len d b bs dir current) :
-    Reply text domain s v pc m wire ((grammar dir current).step wire ⟨pos, len, fs⟩) := by
+    Reply text domain s v pc m wire ((grammar Extensions.reader dir current).step wire ⟨pos, len, fs⟩) := by
   cases wireAt : Native.rangeBytes wire pos len with
   | nil =>
     rw [wireAt] at input
     have eq : len = pos := input.pos.symm.trans state.cursor
     subst pos
-    have cont := code.continuations.preflight (grammar dir current) wire entry ram h input stack
+    have cont := code.continuations.preflight (grammar Extensions.reader dir current) wire entry ram h input stack
       (by omega) state ok
-    cases move : (grammar dir current).step wire ⟨len, len, fs⟩ with
+    cases move : (grammar Extensions.reader dir current).step wire ⟨len, len, fs⟩ with
     | inl status =>
       rw [move] at cont
       cases status <;> try contradiction

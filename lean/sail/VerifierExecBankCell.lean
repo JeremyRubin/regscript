@@ -1,3 +1,4 @@
+import RegScript.RV.Verifier.Indexed
 import ExecBankCellCode
 import VerifierLeaf
 
@@ -9,8 +10,8 @@ open Verifier
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem bank_read_cell : BankOp.ReadCellCode code 3100 := by
-  constructor <;> intro op w <;> rfl
+theorem bank_read_cell : BankOp.ReadCellCode code 3202 := by
+  constructor <;> intro op w <;> rw [Indexed.replay_eq] <;> rfl
 
 run_cmd auditExecution (allowPlatform := true)
 

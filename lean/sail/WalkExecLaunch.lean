@@ -59,8 +59,8 @@ theorem StoragePaths.launch
     rw [plan] at paths
     obtain ⟨_, _, hit, call, resume⟩ := paths
     refine ⟨_, _, hit, call, ?_⟩
-    intro p contents bound back t ready ram same value
-    have out := resume p contents bound back t ready ram same value
+    intro p contents bound clear back t ready ram same value
+    have out := resume p contents bound clear back t ready ram same value
     dsimp only at out
     split
     · rename_i null
@@ -82,7 +82,7 @@ theorem MainEntry.launch
     (initial : readLE m 4 (v 10+24) = calls.toNat) (base : readLE m 8 (v 10+72) = caller 11) :
     ∃ a, LocalWrites v a (arenaReference v caller m program work) ∧
       RuntimeDirectory domain v a program (caller 11) addr bytes dir ∧
-      (∀ defs, ReleaseControl.definitionsUsing ReleaseControl.frame dir =
+      (∀ defs, ReleaseControl.definitionsUsing Extensions.reader dir =
         some (ReleaseControl.Definitions.ready defs) → Recorded v 0 a defs) ∧
       Launched text domain s v caller pc a site start workspace slots width dir program addr bytes
         (bodyCost work cost) calls := by

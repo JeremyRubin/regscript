@@ -1,5 +1,5 @@
 import WalkExecMeteredRange
-import WalkExecReservedReplay
+import WalkExecReplay
 
 /-! Characterize the release state change of an executed range.
   Sequential ranges add costs. A fold over ordinals adds
@@ -70,7 +70,6 @@ def VerifyEffects (e : ReleaseControl.Effects ReleaseMachine.State) :=
 structure MeteredEffects (e : ReleaseControl.Effects ReleaseMachine.State) : Prop where
   debit : ∀ n st, e.debit n st = (ReleaseMachine.debit n st).map Prod.snd
   dispatch : ∀ st, e.dispatch st = {st with dispatched := st.dispatched+1}
-  reserved : ReservedEffects e
   verifyPolicy : VerifyEffects e
   source : ∀ ids sel st, e.source ids sel st = ReleaseMachine.source ids.head? sel st
 
@@ -82,17 +81,6 @@ theorem MeteredEffects.unit (model : MeteredEffects e) : UnitDispatch e := by
     rfl
   rw [if_pos (by omega)]
   rfl
-
-theorem MeteredEffects.pair (model : MeteredEffects e) (kind : IsReserved b)
-    (ords : List Nat) (ifs : Nat) (clean : st.code = []) :
-    ReleaseReplay.enter e call ords ifs pos b st (.ordinary (.op [arg] bs)) =
-      (meteredCost 1 1 st).map .atom := by
-  rw [kind.enter model.unit model.reserved, meteredCost]
-  split
-  · rw [if_neg (by omega)]
-    rfl
-  rw [if_pos (by omega)]
-  simp [dispatchState, clean]
 
 theorem MeteredEffects.loop (model : MeteredEffects e) (ords : List Nat) (ifs : Nat)
     (fits : x.width.toNat ≤ x.rest.length) (positive : x.width.toNat ≠ 0) :
@@ -126,11 +114,18 @@ theorem MeteredEffects.branch {sel : UInt8} {yes : Bool} {n : Nat} {l r : Bytes}
   · simp [model.dispatch, model.source, SourceOp.value.release, source, truth]
   rfl
 
+theorem readActiveLoop (dir : ReleaseControl.Directory) (current : Option Nat)
+    (loops : Nat) (bs : List UInt8) :
+    Extensions.reader dir current loops 0x50 bs =
+      ((readLoop bs).map Prefix.frame).map ReleaseControl.Frame.ordinary :=
+  readLoop_release dir current loops bs
+
 theorem BranchPrefix.Read.frame {x : BranchPrefix} (read : x.Read bs)
     (definition : Option Nat) (depth : Nat) (sel : UInt8) :
-    ReleaseControl.frame dir definition depth 0x53 (sel::bs) = some (.ordinary
+    Extensions.reader dir definition depth 0x53 (sel::bs) = some (.ordinary
       (.branch sel (1+1+Wire.compactWidth x.left+Wire.compactWidth x.right)
         (x.arm true) (x.arm false) x.tail)) := by
+  rw [Extensions.reader, show Extensions.opcode 0x53 (sel::bs) = none from rfl]
   simp [ReleaseControl.frame, read.release]
 
 end Preflight

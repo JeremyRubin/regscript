@@ -51,36 +51,36 @@ theorem chainWrite.charge (ctx : VM.Context) (b : UInt8) (xs : Bytes)
   rfl
 
 def ChainPaid (e : Main) (s : Cpu) (lengths storage : Nat) (k : Scope) (pos : Nat)
-    (rest : Bytes) (b : UInt8) (prior : State) (calls : UInt32) (cursor start stop width size : Nat) :
+    (rest : Bytes) (b : UInt8) (calls : UInt32) (start stop width size : Nat) :
     Option (Bytes × Nat × List Bytes × State) → Prop
   | none => e.result none s
   | some (xs, idx, parts, st) =>
-    ∃ v w m work fuel p,
-      SliceCaller e v (e.start+248) b m ∧ BaseArgs e.v v e.start b ∧
+    ∃ v w m work fuel p cursor,
+      SliceCaller e v (e.start+258) b m ∧ BaseArgs e.v v e.start b ∧
       WriteState e lengths storage k pos rest st m work calls cursor ∧
       SegmentOp.Descriptors e.domain m (HashOp.base v+184) parts (SegmentValid e) ∧
-      HashSpan e lengths storage prior v m 48 p xs ∧
+      ChainSeed e v m p xs ∧
       (parts.length ≤ 62 ∧ parts.flatten.length+width+size ≤ 1024 ∧ xs.length = size ∧
         idx ≤ stop) ∧
-      ChainArgs e.domain v w (e.start+248) m parts.length idx stop width size
+      ChainArgs e.domain v w (e.start+258) m parts.length idx stop width size
         (parts.flatten.length+width+size) ∧
       (idx = stop → w 12 = p) ∧
-      Link.AtPC e.text e.domain s fuel (if idx = stop then start+333 else start+303) w m
+      Link.AtPC e.text e.domain s fuel (if idx = stop then start+514 else start+441) w m
 
 theorem BaseHandler.payChain
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (layout : HashOp.Layout (loadLinked e.text 0) start)
     (code : ChainFeeCode (loadLinked e.text 0) start)
-    (input : ChainPrefix e s lengths storage k pos rest b st calls cursor start endByte packed out) :
+    (input : ChainPrefix e s lengths storage k pos rest b calls start endByte packed out) :
     let width := 1+packed.toNat/32
     let size := 1+packed.toNat%32
-    ChainPaid e s lengths storage k pos rest b st calls cursor start endByte.toNat width size
+    ChainPaid e s lengths storage k pos rest b calls start endByte.toNat width size
       (out.bind fun (xs, idx, parts, after) => chainCharge xs idx endByte.toNat width size parts after) := by
   cases out with
   | none => exact input
   | some value =>
     obtain ⟨xs, idx, parts, after⟩ := value
-    obtain ⟨v, u, w, m, a, work, _, p, caller, abi, slots, current, active, ok, first,
+    obtain ⟨v, u, w, m, a, work, _, p, cursor, caller, abi, slots, current, active, ok, first,
       count, stopAt, flags, span, hit⟩ := input
     have table := current.table
     rw [slots.buffer] at table
@@ -113,7 +113,7 @@ theorem BaseHandler.payChain
         have entry := handler.ctrl.entry
         have meter : MeterWrites e.v (receipt v m (bodyCost work cost)) m :=
           fun i away => receipt_outside _ _ _ _ (by omega)
-        exact ⟨v, t, _, _, _, p, caller.keep (meter.spills entry), abi, paid.ready, saved,
+        exact ⟨v, t, _, _, _, p, cursor, caller.keep (meter.spills entry), abi, paid.ready, saved,
           span.keep (fun i lo hi => meter.stack entry i (by omega))
             (span.valid.keep fun i _ away => receipt_outside _ _ _ _ (by omega)),
           valid, frame, zero, step⟩

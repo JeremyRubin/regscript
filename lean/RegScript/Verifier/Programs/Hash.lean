@@ -1,3 +1,4 @@
+import RegScript.Verifier.Programs.ExtensionOps
 import RegScript.Verifier.Programs.HashSpec
 import RegScript.Verifier.IR
 
@@ -322,9 +323,7 @@ def digestChain : Program := digestChainHandler
 
 def chainHandler (spec : ChainSpec) : Program :=
   let m : Expr := (.param "m" "Machine *")
-  let r : Expr := (.param "r" "Reader *")
   let state : Expr := (.var "state" "RsSpan")
-  let startBytes : Expr := (.var "start_bytes" "RsSpan")
   let vEnd : Expr := (.var "end" w8)
   let widths : Expr := (.var "widths" w8)
   let start : Expr := (.var "start" w64)
@@ -343,7 +342,7 @@ def chainHandler (spec : ChainSpec) : Program :=
     | .stop => .convert .integral u (.load vEnd)
     | .width => .load width
   ⟨"chain", b, "static ", [(.named "m" "Machine *"), (.named "r" "Reader *"), (.named "dst" u)],
-    (.block
+    (.block (
       [
         (.declare
           [
@@ -353,31 +352,7 @@ def chainHandler (spec : ChainSpec) : Program :=
         (.declare
           [(.named "end" w8), (.named "widths" w8), (.mk "out" "uint8_t[32]" none (some "32") false)]),
         (.declare [(.named "start" w64)]),
-        (.declare [(.named "count" sz)]),
-        (.branch
-          (.op "||" i
-            (.op "||" i
-              (.op "||" i
-                (.op "||" i
-                  (.op "||" i
-                    (.unary "!" i
-                      (.call b callRsOperand [(.load m), (.load r), (.unary "&" "RsSpan *" state)]))
-                    (.unary "!" i
-                      (.call b callRsOperand
-                        [(.load m), (.load r), (.unary "&" "RsSpan *" startBytes)])))
-                  (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" vEnd)])))
-                (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" widths)])))
-              (.unary "!" i
-                (.call b callReadInteger [(.load startBytes), (.unary "&" "uint64_t *" start)])))
-            (.unary "!" i
-              (.call b callRsSegments
-                [
-                  (.load m),
-                  (.load r),
-                  (.convert .array "RsSpan *" parts),
-                  (.unary "&" "size_t *" count)])))
-          (.ret (.convert .truth b .no))
-          .absent),
+        (.declare [(.named "count" sz)])] ++ ExtensionOps.chainInputs ++ [
         (.declare
           [
             (.initialized "width" u
@@ -488,7 +463,7 @@ def chainHandler (spec : ChainSpec) : Program :=
                   (.init "RsSpan"
                     [
                       (.convert .noop "const uint8_t *" (.convert .array "uint8_t *" vOut)),
-                      (.convert .integral sz (.load size))])))]))])⟩
+                      (.convert .integral sz (.load size))])))]))]))⟩
 
 def chain : Program := chainHandler {
   shift := 5, mask := 31, parts := 62, capacity := 1024

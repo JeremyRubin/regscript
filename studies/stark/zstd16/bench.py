@@ -20,7 +20,7 @@ from deque_compiler import compile_program
 from deque_replay import spend
 from ladder import parse, wire
 from page_schedule import PagePlan, PageSchedule, schedule_size
-from register_vm import BLOCK_COMPUTE_LIMIT, execute_register, reserve_transaction
+from register_vm import execute_register, TICKS_PER_CU, input_allowance
 from replay import upstream_fixture
 from script_vm import witness_size
 from compact_zstd import encode, pack, restore, stock
@@ -106,7 +106,7 @@ def stwo(upstream, out, parser, sizes):
         physical = witness_size([proof, bytes(item), tx.control_block])
         if len(program) > 16 * physical:
             raise ValueError(f"{layout} exceeds expansion limit")
-        _, ticks = reserve_transaction([(physical, program)], BLOCK_COMPUTE_LIMIT)
+        ticks = TICKS_PER_CU * input_allowance(physical, program)
         paid = execute_register(program, [proof], tx.control_block, sighash_context=tx.context,
                                 compute_ticks=ticks, physical_program_bytes=item,
                                 schedule=PageSchedule(len(program), tape) if tape else None)

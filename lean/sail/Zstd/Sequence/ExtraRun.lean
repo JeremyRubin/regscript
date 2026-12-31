@@ -13,48 +13,62 @@ set_option maxHeartbeats 500000
 variable {domain : Nat → Prop} {s : Cpu} {text : List Nat} {w : Registers} {a : RAM}
   {start fuel base n : Nat}
 
-private theorem scaleSymbol {p i : Nat} (ptr : p ≤ 0x19718) (sym : i < 53) :
+private theorem scaleSymbol {p i : Nat} (ptr : p ≤ 0x1bcec) (sym : i < 53) :
     rv.plus (rv.plus p (rv.left i 2)) 0 = p+4 * i := by
   change (((p + slli i 2) % 2^64) + 0) % 2^64 = _
   rw [slli,Nat.shiftLeft_eq]
   omega
 
+private theorem literalTest (code : ExtraCode (loadLinked text 0) start)
+    (op : Alu) (w : Registers) (n base : Nat) :
+    let t := literalRegs op w n base
+    runSegment (loadLinked text 0) op 7 (start+1041) (extraAlign op w n base) =
+      if t 24 < t 22 then .tail (address (start+502)) t else .tail (address (start+1048)) t :=
+  code.literal op (extraAlign op w n base)
+
+private theorem matchTest (code : ExtraCode (loadLinked text 0) start)
+    (op : Alu) (w : Registers) (base : Nat) :
+    let t := matchRegs op w base
+    runSegment (loadLinked text 0) op 6 (start+1053) (extraLoadML op w base) =
+      if t 27 < t 21 then .tail (address (start+503)) t else .tail (address (start+1059)) t :=
+  code.matchLength op (extraLoadML op w base)
+
 theorem ExtraCode.length (code : ExtraCode (loadLinked text 0) start) (image : Link.Image text)
     (hit : Link.AtPC text domain s fuel (start+1032) w a)
     (stack : w 2+108 < 2^64) (slot : Mapped domain 4 (w 2+108))
     (count : readLE a 4 (w 2+108) = n) (lit : w 13 < 36)
-    (mapped : Mapped domain 4 (0x19718+4*w 13))
-    (entry : readLE a 4 (0x19718+4*w 13) = base) :
+    (mapped : Mapped domain 4 (0x1bcec+4*w 13))
+    (entry : readLE a 4 (0x1bcec+4*w 13) = base) :
     let t := literalRegs rv w n base
     Link.AtPC text domain s (fuel+16) (if t 24 < t 22 then start+502 else start+1048) t a := by
   have load : Link.AtPC text domain s (fuel+9) (start+1041) (extraAlign rv w n base) a := by
-    have addr : rv.plus (extraLLAddress rv w) 0 = 0x19718 + 4*w 13 :=
-      scaleSymbol (p := 0x19718) (i := w 13) (by decide) (by omega)
+    have addr : rv.plus (extraLLAddress rv w) 0 = 0x1bcec + 4*w 13 :=
+      scaleSymbol (p := 0x1bcec) (i := w 13) (by decide) (by omega)
     apply hit.then_segment image (by decide)
     rw [code.align,show rv.plus (w 2) 108 = w 2+108 from Nat.mod_eq_of_lt stack]
     refine Link.Reaches.load slot count ?_
     rw [addr]
     exact Link.Reaches.load mapped entry (Link.Reaches.tail _ _ _ _)
   intro t
-  have test := code.literal rv (extraAlign rv w n base)
+  have test := literalTest code rv w n base
   change runSegment _ _ _ _ _ = if t 24 < t 22 then .tail (address (start+502)) t
     else .tail (address (start+1048)) t at test
   split <;> split at test <;> first | contradiction | exact load.then_tail image (by decide) test
 
 theorem ExtraCode.matchSize (code : ExtraCode (loadLinked text 0) start) (image : Link.Image text)
     (hit : Link.AtPC text domain s fuel (start+1048) w a) (mat : w 16 < 53)
-    (mapped : Mapped domain 4 (0x1960c+4*w 16))
-    (entry : readLE a 4 (0x1960c+4*w 16) = base) :
+    (mapped : Mapped domain 4 (0x1bbe0+4*w 16))
+    (entry : readLE a 4 (0x1bbe0+4*w 16) = base) :
     let t := matchRegs rv w base
     Link.AtPC text domain s (fuel+11) (if t 27 < t 21 then start+503 else start+1059) t a := by
   have load : Link.AtPC text domain s (fuel+5) (start+1053) (extraLoadML rv w base) a := by
-    have addr : rv.plus (extraMLAddress rv w) 0 = 0x1960c + 4*w 16 :=
-      scaleSymbol (p := 0x1960c) (by decide) mat
+    have addr : rv.plus (extraMLAddress rv w) 0 = 0x1bbe0 + 4*w 16 :=
+      scaleSymbol (p := 0x1bbe0) (by decide) mat
     apply hit.then_segment image (by decide)
     rw [code.loadML,addr]
     exact Link.Reaches.load mapped entry (Link.Reaches.tail _ _ _ _)
   intro t
-  have test := code.matchLength rv (extraLoadML rv w base)
+  have test := matchTest code rv w base
   change runSegment _ _ _ _ _ = if t 27 < t 21 then .tail (address (start+503)) t
     else .tail (address (start+1059)) t at test
   split <;> split at test <;> first | contradiction | exact load.then_tail image (by decide) test

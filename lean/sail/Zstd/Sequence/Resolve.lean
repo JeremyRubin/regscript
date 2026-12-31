@@ -31,7 +31,7 @@ private theorem repeatIndex (value : 0 < w 23) (repeatCode : w 23 ≤ 3) :
   omega
 
 theorem zstdResolveHistory
-    (hit : Link.AtPC text domain s fuel (if 3 < w 23 then 6833+1162 else 6833+1153) w m)
+    (hit : Link.AtPC text domain s fuel (if 3 < w 23 then ZstdPC.block+1162 else ZstdPC.block+1153) w m)
     (slot : RecentSlot domain m (w 2) frame) (h : RecentAt domain m frame first second third)
     (ptr : w 18 = frame) (positive : 0 < first) (value : 0 < w 23) (small : w 23 < 2^31) :
     ResolveResult domain s (fuel+18) frame w m
@@ -52,8 +52,8 @@ theorem zstdResolveHistory
     have flag : (w 22 == 0).toNat ≤ 1 := by cases (w 22 == 0) <;> decide
     omega
   have test := resolveLinked.index rv w
-  change runSegment _ _ _ _ _ = if t 11 = 3 then .tail (address (6833+1165)) t
-    else .tail (address (6833+1158)) t at test
+  change runSegment _ _ _ _ _ = if t 11 = 3 then .tail (address (ZstdPC.block+1165)) t
+    else .tail (address (ZstdPC.block+1158)) t at test
   simp only [resolveProgram,OffsetProgram.eval,OffsetProgram.index,if_pos old,← idx]
   apply ResolveResult.pre (t := t) _ same
   by_cases dec : t 11 = 3
@@ -75,7 +75,7 @@ theorem zstdResolveHistory
   · simpa only [if_pos one,if_neg (by omega : ¬ t 11 > 1)] using next
   simpa only [if_neg one,if_pos (by omega : t 11 > 1)] using next
 
-theorem zstdResolve (hit : Link.AtPC text domain s fuel (6833+1144) w m)
+theorem zstdResolve (hit : Link.AtPC text domain s fuel (ZstdPC.block+1144) w m)
     (slot : RecentSlot domain m (w 2) frame) (h : RecentAt domain m frame first second third)
     (ptr : w 18 = frame) (apart : w 2+48 ≤ frame+24 ∨ frame+36 ≤ w 2+40)
     (positive : 0 < first) (symbol : w 10 = off) (word : w 13 = window input left 0)
@@ -85,7 +85,7 @@ theorem zstdResolve (hit : Link.AtPC text domain s fuel (6833+1144) w m)
       (∀ i, i ∉ [10,11,12,13,23] → r i = w i) ∧
       RecentAt domain z frame next.1 next.2.1 next.2.2 ∧
       (∀ i, i < frame+24 ∨ frame+36 ≤ i → z i = storeLE m 8 (w 2+40) (w 31) i) ∧
-      Link.AtPC text domain s n (6833+1182) r z := by
+      Link.AtPC text domain s n (ZstdPC.block+1182) r z := by
   obtain ⟨t,value,same,start⟩ := zstdResolveOffset hit slot.fits symbol word small enough
   obtain ⟨pos,bound⟩ := offsetValue.bounds input left small
   have slots : RecentSlot domain (storeLE m 8 (w 2+40) (w 31)) (t 2) frame := by

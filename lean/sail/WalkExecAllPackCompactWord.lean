@@ -54,7 +54,7 @@ theorem BaseHandler.pack {helper : Nat}
   obtain ⟨t, m, u, _, _, caller, sp, machine, _, dst, changed, ready,
     active, state, span, _, fmt, hit⟩ := read
   obtain ⟨choice, _, valid⟩ := fmt (by decide)
-  obtain ⟨out, ok⟩ := PolicyOp.Pack.packExists valid (VM.unsigned xs).toUInt64
+  obtain ⟨out, ok⟩ := PolicyOp.Pack.packExists valid (VM.unsigned xs.reverse).toUInt64
   have small := packBound ok
   have result := wordCode.run encode handler.move.move.entry.toLayout handler.move.image
     hit active state span choice ok small

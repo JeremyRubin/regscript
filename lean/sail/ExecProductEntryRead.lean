@@ -114,7 +114,7 @@ private theorem EntryCode.read (code : EntryCode (loadLinked text 0) product byt
     iterate 3 refine Preserved.trans ?_ (.put_reg _ _ _ rfl)
     exact .put_reg _ _ _ rfl
   have step : Link.AtPC text domain s (fuel+4+12+3+3)
-      (if 16 ≤ high.toNat then product+200 else product+26) t z := by
+      (if 16 ≤ high.toNat then product+327 else product+26) t z := by
     apply read.then_segment leaf.toImage (by decide)
     rw [code.select, show highStatus rv u 2 = base v from live.sp,
       show rv.plus (base v) 15 = base v+15 from Nat.mod_eq_of_lt (by omega)]

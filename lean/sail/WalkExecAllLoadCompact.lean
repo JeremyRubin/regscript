@@ -39,7 +39,7 @@ theorem BaseHandler.loadCompact
   obtain ⟨t, m, u, _, op, active, data, hit⟩ :=
     handler.streamOp (kind := 43) (rest := rest) packed route family (by decide) paid
   let p := readLE e.initial 8 (e.v 10+40)
-  let mid := Compact.after (t 10+40) (PolicyOp.base t+544) p e.length st.stream m
+  let mid := Compact.after (t 10+40) (PolicyOp.base t+560) p e.length st.stream m
   have := active.stack.top
   have same : StreamStores t mid m :=
     fun i area pos => Compact.outside i pos (by omega)
@@ -67,7 +67,7 @@ theorem BaseHandler.loadCompact
     rename_i funded
     rw [if_neg (by omega)] at result
     obtain ⟨_, r, out, frame, pointer, bytes, written, next⟩ := result
-    obtain ⟨_, v, call, regs, entered⟩ := PolicyOp.Load32.write store handler.move.move.handler
+    obtain ⟨_, v, call, regs, entered⟩ := PolicyOp.Load32.write false store handler.move.move.handler
       handler.move.image next frame.toFrame frame.machine frame.dest pointer bytes
     obtain ⟨size, suffix, _⟩ := loadCompactSpan parsed
     have len := view.remaining
