@@ -47,11 +47,11 @@ theorem PathBytes.safe (value : PathBytes e m p xs) (abi : BaseArgs e.v v e.star
   have := (value.outside (e.v 2-execStackDepth) (by omega) (by omega)).1
   omega
 
-private theorem SourcePointer.streamClear
+theorem SourcePointer.countersClear
     (pointer : SourcePointer e a lengths storage st xs p)
     (cells : Cells e lengths storage st a)
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell) :
-    p+xs.length ≤ e.v 10+56 ∨ e.v 10+64 ≤ p := by
+    p+xs.length ≤ e.v 10+16 ∨ e.v 10+64 ≤ p := by
   have entry := handler.ctrl.entry
   rcases pointer.source with direct | stored
   · have outside := handler.arena.safe.2
@@ -89,7 +89,7 @@ theorem HashSpan.pathBytes {offset : Nat} (span : HashSpan e lengths storage st 
     PathBytes e m p xs := by
   obtain ⟨_, cells, source⟩ := span.origin
   refine ⟨span.borrow, fun _ => source.writerSource cells handler.rom, ?_⟩
-  have := source.streamClear cells handler
+  have := source.countersClear cells handler
   obtain ⟨frame, meter⟩ := span.valid
   unfold SourceOp.MeterClear at meter
   exact fun i lo hi => by omega
