@@ -1,5 +1,6 @@
 import ExecBaseCalls
 import VerifierLeaf
+import RegScript.RV.Verifier.Indexed
 
 /-! Check the linked rs_base_op tails into rs_hash_op and rs_packed_slice. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
@@ -11,12 +12,9 @@ set_option maxHeartbeats 1200000
 
 open Verifier
 
-set_option maxRecDepth 65536
-set_option maxHeartbeats 8000000
-
-theorem baseTails : BaseTails code 3940 6147 3712 := by
-  exact ⟨⟨fun _ _ => rfl, by decide +kernel⟩, fun _ _ => rfl,
-    ⟨fun _ _ => rfl, by decide +kernel⟩⟩
+theorem baseTails : BaseTails code 4169 6548 3941 := by
+  exact ⟨⟨by rw [Indexed.replay_eq]; intros; rfl, by rw [Link.tailTarget, Indexed.fetch_eq, Indexed.fetch_eq]; rfl⟩, by rw [Indexed.replay_eq]; intros; rfl,
+    ⟨by rw [Indexed.replay_eq]; intros; rfl, by rw [Link.tailTarget, Indexed.fetch_eq, Indexed.fetch_eq]; rfl⟩⟩
 
 end
 
