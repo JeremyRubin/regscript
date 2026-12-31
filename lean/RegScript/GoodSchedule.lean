@@ -6,21 +6,21 @@ successful execution of the decoded program. The family below ranges
 over semantic witnesses. It requires no enumeration or unique trace. -/
 namespace RegScript.GoodSchedule
 
-open ExecutionReads (Trace run)
+open ExecutionReads (ActiveTrace activeRun)
 open WordEncoding (Byte)
 open Zstd
 
-/-- Preserve the entire result for every host, argument stream and
-starting balance, including rejection. -/
+/-- Preserve the entire result, including rejection, for every transaction
+context, host, argument stream and starting balance. -/
 def Preserves (program : RegScript.Bytes) (schedule : Option ByteArray) : Prop :=
-  ∀ host args remaining, run schedule host program args remaining =
-    ReleaseInterpreter.run host program args remaining
+  ∀ ctx host args remaining, activeRun ctx schedule host program args remaining =
+    Extensions.run ctx host program args remaining
 
 /-- Include every witness for a successful resident run. A failed run
 can have an arbitrary trace and imposes no scheduling requirement. -/
 def Successful (program : RegScript.Bytes) (xs : List Nat) : Prop :=
-  ∃ host args remaining state, Trace host program args remaining xs ∧
-    ReleaseInterpreter.run host program args remaining = some state
+  ∃ ctx host args remaining state, ActiveTrace ctx host program args remaining xs ∧
+    Extensions.run ctx host program args remaining = some state
 
 /-- A capacity bound alone says nothing about a byte past the end of
 the last page. Keep the separate byte bounds from the trace theorem. -/
@@ -45,26 +45,26 @@ theorem preserves_iff (program : RegScript.Bytes) (tape : ByteArray) :
         (∀ x ∈ xs, x < program.length) ∧
           PageSchedule.Valid 64 count (PageRead.lastUse 0 xs)
             (unpackChoices wordRead tape count) := by
-      obtain ⟨host, args, remaining, state, trace, ok⟩ := success
+      obtain ⟨ctx, host, args, remaining, state, trace, ok⟩ := success
       obtain ⟨_, stop, checked⟩ :=
-        (trace.accepted tape state).mp ((same host args remaining).trans ok)
+        (trace.accepted tape state).mp ((same ctx host args remaining).trans ok)
       have bounds := PageRead.check_bounds checked
       exact ⟨bounds, (PageRead.check_iff_valid tape xs bounds).mp ⟨stop, checked⟩⟩
     refine ⟨fun xs success => (covers xs success).1, ?_⟩
     rintro _ ⟨xs, success, rfl⟩
     exact (covers xs success).2
-  · rintro ⟨bounds, fits⟩ host args remaining
-    cases ok : ReleaseInterpreter.run host program args remaining with
+  · rintro ⟨bounds, fits⟩ ctx host args remaining
+    cases ok : Extensions.run ctx host program args remaining with
     | none =>
-      cases scheduled : run (some tape) host program args remaining with
+      cases scheduled : activeRun ctx (some tape) host program args remaining with
       | none => rfl
       | some state =>
-        have success := ExecutionReads.run_success _ _ _ _ _ _ scheduled
+        have success := ExecutionReads.activeRun_success _ _ _ _ _ _ _ scheduled
         rw [ok] at success
         contradiction
     | some state =>
-      obtain ⟨xs, trace⟩ := ExecutionReads.trace_exists host program args remaining
-      have success : Successful program xs := ⟨host, args, remaining, state, trace, ok⟩
+      obtain ⟨xs, trace⟩ := ExecutionReads.activeTrace_exists ctx host program args remaining
+      have success : Successful program xs := ⟨ctx, host, args, remaining, state, trace, ok⟩
       exact (trace.accepted tape state).mpr ⟨ok,
         (PageRead.check_iff_valid tape xs (bounds xs success)).mpr (fits _ ⟨xs, success, rfl⟩)⟩
 
@@ -202,8 +202,8 @@ theorem finite_obstruction
   · rintro ⟨sample, _, member, blocked⟩ ⟨tape, format, decoded, same⟩
     refine blocked ⟨tape, format, decoded, ?_⟩
     intro xs mem
-    obtain ⟨host, args, remaining, state, trace, success⟩ := member xs mem
-    simpa using ((trace.accepted tape state).mp ((same host args remaining).trans success)).2
+    obtain ⟨ctx, host, args, remaining, state, trace, success⟩ := member xs mem
+    simpa using ((trace.accepted tape state).mp ((same ctx host args remaining).trans success)).2
 
 /-- If each successful execution can already pass its own page checks,
 byte bounds follow. The remaining condition for a shared transport item
@@ -212,17 +212,17 @@ decoder's matches are still checked even if no execution succeeds. -/
 theorem transport_iff_of_individual
     (ok : decodeWith wire (taggedItem body) physical = some result)
     (large : 131072 < result.output.size)
-    (each : ∀ host args remaining state,
-      ReleaseInterpreter.run host result.output.toList args remaining = some state →
-        ∃ tape, run (some tape) host result.output.toList args remaining = some state) :
+    (each : ∀ ctx host args remaining state,
+      Extensions.run ctx host result.output.toList args remaining = some state →
+        ∃ tape, activeRun ctx (some tape) host result.output.toList args remaining = some state) :
     (∃ tape, TapeFits result.output.size tape ∧
       ZstdTransport.spec (taggedItem (retape body tape)) physical =
         some ⟨result.output.toList, some tape⟩ ∧
       Preserves result.output.toList (some tape)) ↔
     PageSchedule.Fits 64 ((result.output.size + 2047) / 2048) (envelope result) := by
   have bounds : InBounds result.output.toList := by
-    rintro xs ⟨host, args, remaining, state, trace, success⟩
-    obtain ⟨tape, passes⟩ := each host args remaining state success
+    rintro xs ⟨ctx, host, args, remaining, state, trace, success⟩
+    obtain ⟨tape, passes⟩ := each ctx host args remaining state success
     obtain ⟨_, _, checked⟩ := (trace.accepted tape state).mp passes
     exact PageRead.check_bounds checked
   refine Iff.trans ?_ ((feasible_iff ok large).trans (and_iff_right bounds))
@@ -240,7 +240,7 @@ theorem resident {item : ByteArray}
     (ok : decodeWith wire item physical = some result) (small : result.output.size ≤ 131072) :
     ZstdTransport.spec item physical = some ⟨result.output.toList, none⟩ ∧
       Preserves result.output.toList none := by
-  refine ⟨?_, fun _ _ _ => rfl⟩
+  refine ⟨?_, fun _ _ _ _ => rfl⟩
   unfold decodeWith at ok
   unfold ZstdTransport.spec ZstdTransport.usingReaders
   split at ok <;> try contradiction

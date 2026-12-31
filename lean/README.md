@@ -650,8 +650,9 @@ rejects a call to that page. Skipping the call still passes.
 ### One tape for all spends
 
 [`GoodSchedule`](RegScript/GoodSchedule.lean) asks whether one replacement
-tape can preserve the earlier `ReleaseInterpreter.run` result for **every** host,
-argument stream and starting balance. The question fixes the compressed
+tape can preserve the `Extensions.run` result for **every** transaction
+context, path provider, host, argument stream and starting balance.
+The question fixes the compressed
 blocks and assumes they already decode successfully. Through 128 KiB
 there is no tape. For a larger program, `feasible_iff` requires in-bounds
 reads on successful executions and enough slots at every page arrival.
@@ -769,13 +770,13 @@ pass the exact capacity test.
 [`ScheduleFootprint.Layout.check program pages`](RegScript/ScheduleFootprint.lean)
 takes decoded bytes and a proposed list of up to 56 page numbers,
 counted from zero at the start of the program directory. It uses the
-release parser to check both arms of each `IF` and all possible
+active parser to check both arms of each `IF` and all possible
 `SLICE … PROGRAM` reads. Inside a `REPEAT`, it checks indexed reads
 for every ordinal of the innermost loop. It visits each loop body once
 without expanding nested loops. Uncalled routines can supply data.
 
 If the check returns true, `trace` supplies a bounded trace for
-every host, input and budget. Given a successful P2 decode above
+every transaction context, host, input and budget. Given a successful P2 decode above
 128 KiB, `shared` then proves that one replacement tape preserves
 that decode and every interpreter result. The check says nothing
 about spend validity. It returns false for main code containing

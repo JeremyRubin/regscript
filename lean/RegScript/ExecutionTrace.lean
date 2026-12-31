@@ -31,32 +31,6 @@ theorem replay_eq (tape : ByteArray) (size : Nat) (fields : Fields) (frontier : 
     simp only [offsets, List.flatMap_cons, check_append, byteReader]
     exact congrArg (Option.bind _) (funext ih)
 
-/-- The program, witness and starting state determine a single
-sequence of logical offsets. The schedule may reject that sequence
-but cannot steer the interpreter onto a different path. -/
-def Trace (host : ReleaseMachine.Host) (program stream : Bytes) (remaining : Nat)
-    (xs : List Nat) : Prop :=
-  ∀ (tape : ByteArray) (frontier : Nat),
-    body host program stream remaining (span tape program.length) frontier =
-      (ReleaseInterpreter.run host program stream remaining).bind fun state =>
-        (check tape program.length frontier xs).map (state, ·)
-
-theorem trace_exists (host : ReleaseMachine.Host) (program stream : Bytes) (remaining : Nat) :
-    ∃ xs, Trace host program stream remaining xs := by
-  obtain ⟨fields, eq⟩ := body_projects host program stream remaining
-  exact ⟨offsets fields, fun _ _ => by rw [eq, replay_eq]⟩
-
-variable {host : ReleaseMachine.Host} {program args : Bytes} {remaining : Nat} {xs : List Nat}
-
-theorem Trace.accepted (trace : Trace host program args remaining xs) (tape : ByteArray)
-    (state : ReleaseMachine.State) :
-    run (some tape) host program args remaining = some state ↔
-      ReleaseInterpreter.run host program args remaining = some state ∧
-        ∃ stop, check tape program.length 0 xs = some stop := by
-  rw [run, ← span.eq_def, trace tape 0]
-  cases ReleaseInterpreter.run host program args remaining <;>
-    cases check tape program.length 0 xs <;> simp
-
 /-- The active interpreter fixes its reads once transaction data and
 authenticated sibling paths have also been supplied. -/
 def ActiveTrace (ctx : Extensions.TxGet.Context) (host : ReleaseMachine.Host)
@@ -72,7 +46,8 @@ theorem activeTrace_exists (ctx : Extensions.TxGet.Context) (host : ReleaseMachi
   obtain ⟨fields, eq⟩ := activeBody_projects ctx host program stream remaining
   exact ⟨offsets fields, fun _ _ => by rw [eq, replay_eq]⟩
 
-variable {ctx : Extensions.TxGet.Context}
+variable {ctx : Extensions.TxGet.Context} {host : ReleaseMachine.Host}
+  {program args : Bytes} {remaining : Nat} {xs : List Nat}
 
 theorem ActiveTrace.accepted (trace : ActiveTrace ctx host program args remaining xs)
     (tape : ByteArray) (state : ReleaseMachine.State) :

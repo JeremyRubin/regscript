@@ -4093,9 +4093,9 @@ succeed. Unassigned versions permit both forms. For `0xda`,
 both the authenticated program and the tape after a raw miss. The
 leaf commits to the program. Different valid tapes can present it.
 
-For P2 the [source side](RegScript/ExecutionVerifier.lean) adds a
+For P2 the [source side](RegScript/CSource/Public/Active.lean) adds a
 byte-at-a-time host check before publishing the resident C receipt.
-The corresponding [instrumented replay](RegScript/ExecutionBody.lean)
+The corresponding [instrumented replay](RegScript/ExecutionActive.lean)
 fuses the checks with execution.
 Review which fields the [range walker](RegScript/ExecutionRange.lean)
 and [batch reader](RegScript/ExecutionBatch.lean) report, including
@@ -4117,6 +4117,14 @@ advancing the execution frontier. Structural SUCCESS therefore requires
 no execution pages. `activeRun_success` preserves the unrestricted
 interpreter’s full state on acceptance. `activeUnrestricted` compares
 both success and failure with page constraints disabled.
+
+[`GoodSchedule.Preserves`](RegScript/GoodSchedule.lean) asks for one
+replacement tape that preserves execution for every transaction context,
+including its path provider. The compressed blocks stay fixed.
+[`Layout.shared`](RegScript/ScheduleFootprint.lean) gives a sufficient
+condition using the active parser and a bound on program pages.
+Its certificate is about scheduling. The host still needs to check
+the commitment, funding and validity of the spend.
 
 In the C implementation [`rs_page_read`](../interpreter/pages.c) uses a
 copy of the program reader to determine each instruction span before
