@@ -28,6 +28,7 @@ import RegScript.CSource.Header.Effects
 import RegScript.Nano.Control.ControlProgram
 import RegScript.Nano.Raw.Evaluation
 import RegScript.Nano.Raw.ActivePlan
+import RegScript.Nano.Raw.Packed
 import RegScript.Nano.Scan.Evaluation
 import RegScript.Nano.Program.Receipt
 import RegScript.Nano.Address

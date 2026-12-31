@@ -1,6 +1,7 @@
 import Lean.Util.CollectAxioms
 import RegScript.Nano.Verifier
 import RegScript.Nano.Raw.ActivePlan
+import RegScript.Nano.Raw.Packed
 import RegScript.CSource.Public.ActivePool
 import RegScript.Nano.Symbolic.Spend
 
@@ -74,6 +75,10 @@ private theorem scalarAgreement :
     NanoBase.RawSpend.Active.verify ZstdHost.decode = BaseMode.active ZstdHost.decode :=
   NanoBase.RawSpend.Active.verify_eq _
 
+private theorem packedAgreement :
+    NanoBase.RawSpend.Active.Packed.verify ZstdHost.decode = NanoBase.RawSpend.Active.verify ZstdHost.decode :=
+  NanoBase.RawSpend.Active.Packed.verify_eq _
+
 private theorem scheduledAgreement (env : ReleaseVerifier.Environment)
     (available : env.workspace.available) (initial : FourHNative.Memory) :
     Public.activeScheduled env initial = Scheduled.active :=
@@ -96,7 +101,7 @@ run_cmd do
       unless ← Meta.isDefEq proof.type (mkConst claim) do
         logError m!"{name} does not prove {claim.getString!} against ReleaseHost.execute."
   for thm in ``residentAgreement :: ``scheduledAgreement :: ``transactionAgreement ::
-      ``scalarAgreement :: ``NanoBase.RawSpend.Active.program_eq ::
+      ``packedAgreement :: ``scalarAgreement :: ``NanoBase.RawSpend.Active.program_eq ::
       ``NanoBase.RawSpend.Active.staged_program_eq ::
       required.map Prod.fst do
     unless (← getEnv).contains thm do continue

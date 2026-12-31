@@ -14,15 +14,15 @@ private theorem definitions_eq (d : ReleaseControl.Directory) :
     definitions d = definitionsUsing Extensions.reader d := by
   simp only [definitions, ActiveScan.scan_eq, ActiveScan.reader_eq, definitionsUsing]
 
-/-- Return the complete symbolic exit state. A marker exits before the
+/-- Return the complete exit state. A marker exits before the
 stream check and retains the balance just after the directory charge. -/
-def states (tx : Extensions.TxGet.Context) (ctx : VM.Context) (program : Bytes)
-    (length budget : Nat) : Paths State :=
+def statesWith (b : Program.Backend σ) (empty : σ → Bool)
+    (ctx : VM.Context) (program : Bytes) (length budget : Nat) : Paths σ :=
   match Directory.parse program with
   | none => .reject
   | some (d,cost) =>
     if cost ≤ budget then
-      let entry := start d length (budget-cost)
+      let entry := b.start d length (budget-cost)
       match definitions d with
       | none => .reject
       | some .success => .done entry
@@ -31,17 +31,19 @@ def states (tx : Extensions.TxGet.Context) (ctx : VM.Context) (program : Bytes)
         | .invalid => .reject
         | .success => .done entry
         | .code main => do
-          let c := (backend (activeOrdinary tx)).compiler (releaseHost ctx program) d
+          let c := b.compiler (releaseHost ctx program) d
           let s ← Control.block c (Control.invokeFuel c defs defs.length) [] 0 entry main
-          if s.stream.isEmpty then .done s else .reject
+          if empty s then .done s else .reject
     else .reject
 
-theorem states_eq (tx : Extensions.TxGet.Context) (ctx : VM.Context) (program : Bytes)
-    (budget : Nat) (w : Vector UInt8 n) :
-    Option.Rel (Represents (assignment w) (releaseHost ctx program).context)
-      ((states tx ctx program n budget).eval (assignment w))
+theorem statesWith_eq {b : Program.Backend σ} {empty : σ → Bool}
+    {R : σ → ReleaseMachine.State → Prop} (tx : Extensions.TxGet.Context) (ctx : VM.Context)
+    (program : Bytes) (budget : Nat) (w : Vector UInt8 n)
+    (ok : Program.Correct b (Extensions.services tx) (releaseHost ctx program) w R)
+    (done : ∀ x y, R x y → empty x = y.stream.isEmpty) :
+    Option.Rel R ((statesWith b empty ctx program n budget).eval (assignment w))
       (Extensions.run tx (releaseHost ctx program) program w.toList budget) := by
-  unfold states Extensions.run ReleaseInterpreter.runWithEffects
+  unfold statesWith Extensions.run ReleaseInterpreter.runWithEffects
   simp only [Directory.parse_eq, definitions_eq, ActiveScan.scan_eq, ActiveScan.reader_eq]
   cases ReleaseDirectory.parse program with
   | none => exact .none
@@ -50,7 +52,7 @@ theorem states_eq (tx : Extensions.TxGet.Context) (ctx : VM.Context) (program : 
     simp only [bind, Option.bind_some, guard]
     split
     · simp only [pure, Option.bind_some]
-      have input := start_eq w (releaseHost ctx program).context d (budget-cost)
+      have input := ok.start d (budget-cost)
       cases definitionsUsing Extensions.reader d with
       | none => exact .none
       | some defs =>
@@ -62,17 +64,26 @@ theorem states_eq (tx : Extensions.TxGet.Context) (ctx : VM.Context) (program : 
           | invalid => exact .none
           | success => exact .some input
           | code main =>
-            have ok := (activeBackend_eq tx (releaseHost ctx program) w rfl rfl).compiler d
-            have walked := Control.block_correct ok
-              (Control.invoke_correct ok routines routines.length) [] 0 _ _ input main
+            have walked := Control.block_correct (ok.compiler d)
+              (Control.invoke_correct (ok.compiler d) routines routines.length) [] 0 _ _ input main
             apply Paths.bind_rel walked
             intro x y h
-            have same : x.stream.isEmpty = y.stream.isEmpty := exhausted_eq h
-            rw [same]
+            rw [done x y h]
             cases y.stream.isEmpty with
             | false => exact .none
             | true => exact .some h
     · exact .none
+
+def states (tx : Extensions.TxGet.Context) :=
+  statesWith (backend (activeOrdinary tx)) (fun s => s.stream.isEmpty)
+
+theorem states_eq (tx : Extensions.TxGet.Context) (ctx : VM.Context) (program : Bytes)
+    (budget : Nat) (w : Vector UInt8 n) :
+    Option.Rel (Represents (assignment w) (releaseHost ctx program).context)
+      ((states tx ctx program n budget).eval (assignment w))
+      (Extensions.run tx (releaseHost ctx program) program w.toList budget) :=
+  statesWith_eq tx ctx program budget w
+    (activeBackend_eq tx (releaseHost ctx program) w rfl rfl) (fun _ _ h => exhausted_eq h)
 
 private def remaining : Ticks → BVExpr 32
   | .known k => .const (BitVec.ofNat 32 k)

@@ -69,31 +69,38 @@ private theorem initial_eq (stream program item control : Bytes) (annex : Option
   simp only [initial, EntryProgram.initial_eq, Input.admissible, Input.physical, List.length_replicate]
   rfl
 
+/-- Admission uses the physical presentation and stream length alone. -/
+def prepare (decode : Decoder) (tx : Host.Tx) (idx : UInt32) (paths : ReleaseHost.Paths tx)
+    (n : Nat) (item control : Bytes) (annex : Option Bytes) (ticks : UInt32)
+    (reject : α) (emit : Extensions.TxGet.Context → VM.Context → Bytes → Receipt → α) : α :=
+  if h : idx.toNat < tx.inputs.length then
+    let current := tx.inputs[idx.toNat]
+    let txCtx : Extensions.TxGet.Context := ⟨tx, ⟨idx.toNat,h⟩, annex.isSome, paths⟩
+    match authenticate decode current.spent n item control annex with
+    | none => reject
+    | some e =>
+      match initial n e.program item control annex ticks with
+      | none => reject
+      | some entry =>
+        let vm := context tx idx current e
+        let vm := {vm with sighash := AllSighash.evaluate tx idx e.leaf e.annex}
+        emit txCtx vm e.program entry
+  else reject
+
 /-- The program-specific scalar circuit has only the witness stream on
 its variable pins. The compilation result is also defined for malformed
 presentations, out-of-range input indices and insufficient allowances. -/
 def expression (decode : Decoder) (tx : Host.Tx) (idx : UInt32) (paths : ReleaseHost.Paths tx)
     (n : Nat) (item control : Bytes) (annex : Option Bytes) (ticks : UInt32) : BVExpr 161 :=
-  if h : idx.toNat < tx.inputs.length then
-    let current := tx.inputs[idx.toNat]
-    let txCtx : Extensions.TxGet.Context := ⟨tx, ⟨idx.toNat,h⟩, annex.isSome, paths⟩
-    match authenticate decode current.spent n item control annex with
-    | none => .const 0
-    | some e =>
-      match initial n e.program item control annex ticks with
-      | none => .const 0
-      | some entry =>
-        let vm := context tx idx current e
-        let vm := {vm with sighash := AllSighash.evaluate tx idx e.leaf e.annex}
-        Symbolic.Receipt.circuit txCtx vm e.program n entry
-  else .const 0
+  prepare decode tx idx paths n item control annex ticks (.const 0)
+    (fun txCtx vm p => Symbolic.Receipt.circuit txCtx vm p n)
 
 theorem expression_eq (decode : Decoder) (tx : Host.Tx) (idx : UInt32) (paths : ReleaseHost.Paths tx)
     (w : Vector UInt8 n) (item control : Bytes) (annex : Option Bytes) (ticks : UInt32) :
     FinalReceipt.decode ((expression decode tx idx paths n item control annex ticks).eval
       (ShaMessage.assignment w)) =
     BaseMode.active decode tx idx ([w.toList,item,control] ++ annex.toList) paths ticks := by
-  unfold expression BaseMode.active BaseMode.activeComparing withInput
+  unfold expression prepare BaseMode.active BaseMode.activeComparing withInput
   by_cases h : idx.toNat < tx.inputs.length
   · simp only [dif_pos h, presentedUsing, List.getElem?_eq_getElem h, bind, Option.bind_some]
     have auth := authenticate_eq decode tx.inputs[idx.toNat].spent w.toList item control annex
@@ -142,12 +149,16 @@ theorem spend_eq (decode : Decoder) (tx : Host.Tx) (idx : UInt32) (paths : Relea
   simpa [spend, ReceiptBody.execute_eq]
     using expression_eq decode tx idx paths stream.toArray.toVector item control annex ticks
 
-def verify (decode : Decoder) (tx : Host.Tx) (idx : UInt32) (witness : List Bytes)
+def verifyWith (evaluate : Decoder → (tx : Host.Tx) → UInt32 → ReleaseHost.Paths tx →
+      Bytes → Bytes → Bytes → Option Bytes → UInt32 → Observation)
+    (decode : Decoder) (tx : Host.Tx) (idx : UInt32) (witness : List Bytes)
     (paths : ReleaseHost.Paths tx) (ticks : UInt32) : Observation :=
   match witness with
-  | [stream,item,control] => spend decode tx idx paths stream item control none ticks
-  | [stream,item,control,a] => spend decode tx idx paths stream item control (some a) ticks
+  | [stream,item,control] => evaluate decode tx idx paths stream item control none ticks
+  | [stream,item,control,a] => evaluate decode tx idx paths stream item control (some a) ticks
   | _ => CSource.ReleasePublic.zero
+
+def verify := verifyWith spend
 
 /-- The historical scalar verifier had its own codec and grammar.
 Here all resident decoders share the public raw-first authentication
