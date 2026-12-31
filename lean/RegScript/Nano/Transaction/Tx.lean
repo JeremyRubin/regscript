@@ -13,7 +13,14 @@ def byteLt (a b : UInt8) : Bool :=
 
 theorem byteLt_eq (a b : UInt8) : byteLt a b = decide (a < b) := by
   rw [byteLt, add32_eq, xor32_eq]
-  bv_decide
+  change (b.toUInt32 + (a ^^^ -1).toUInt32).toBitVec.getLsbD 8 = _
+  rw [UInt8.xor_neg_one]
+  simp only [BitVec.getLsbD, Nat.testBit_eq_decide_div_mod_eq, UInt32.toNat_toBitVec,
+    UInt32.toNat_add, UInt8.toNat_toUInt32, UInt8.toNat_not,
+    UInt8.lt_iff_toNat_lt, UInt8.size, decide_eq_decide]
+  have ha := a.toNat_lt
+  have hb := b.toNat_lt
+  omega
 
 def bytesLt : Bytes → Bytes → Bool
   | [], [] | _::_, [] => false
