@@ -31,7 +31,7 @@ theorem BaseHandler.computeJoinBits
     (abi : BaseArgs e.v t e.start b)
     (mapped : Mapped e.domain 1648 (BaseOp.base t))
     (hit : Link.AtPC e.text e.domain s fuel (sites.base+234) u m)
-    (active : BaseOp.ByteCaller e.domain t u (e.start+248) m)
+    (active : BaseOp.ByteCaller e.domain t u (e.start+258) m)
     (amount : u 11 = shift.toNat)
     (size : readLE m 1 (BaseOp.base t+1583) = width.toNat)
     (high : BaseSpan e t m 528 p xs) (low : BaseSpan e t m 8 q ys)
@@ -50,9 +50,9 @@ theorem BaseHandler.computeJoinBits
   split
   · rename_i valid
     rw [if_pos valid] at result
-    obtain ⟨_, _, held, bound, link, machine, dest, value, len, call⟩ := result
+    obtain ⟨_, _, held, bound, link, machine, dest, value, len, big, call⟩ := result
     exact handler.writeJoinBits shiftCode store write ready caller abi call held bound link
-      machine dest value len (by have := width.toNat_lt; omega)
+      machine dest value len big (by have := width.toNat_lt; omega)
   rename_i invalid
   rw [if_neg invalid] at result
   exact ready.failBase handler.control handler.links caller result

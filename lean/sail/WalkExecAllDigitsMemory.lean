@@ -43,7 +43,7 @@ theorem BaseEntry.digitsMemory
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
-    (origin : e.addr = 0x19800) (before : BeforeArgs e.v m a)
+    (origin : e.addr = 0x1b4f0) (before : BeforeArgs e.v m a)
     (paid : Paid e (invariant e (Cells e lengths storage)) k pos b ([hi,lo,off]++rest)
       st s a z work calls cursor w) :
     let total := pos+4+rest.length
