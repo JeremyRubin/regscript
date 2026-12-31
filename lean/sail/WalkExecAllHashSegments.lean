@@ -2,8 +2,7 @@ import WalkExecAllHashEntry
 import WalkExecAllSegmentEnter
 import WalkExecAllSegmentDecode
 
-/-! HASH and CHAIN share a descriptor array. They keep different count
-  words below the array and leave the remaining caller slots intact. -/
+/-! Keep the seed span and CHAIN operands outside the descriptor array. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
@@ -27,39 +26,12 @@ structure HashSlots (e : Main) (v u : Registers) (slot : Nat) : Prop
   dest : u 13 = HashOp.base v+slot
   endCount : slot+8 ≤ 184
 
-theorem BaseHandler.hashSegments
-    (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
-    (code : SegmentCode (loadLinked e.text 0) sites.segments start sites.source)
-    (abi : BaseArgs e.v v e.start b)
-    (ready : WriteState e lengths storage k pos (tags++rest) st m work calls cursor)
-    (frame : HashOp.Active e.domain v u (e.start+248) m)
-    (link : u 1 = address pc) (machine : u 10 = v 10) (readerEq : u 11 = v 11)
-    (buffer : u 12 = HashOp.base v+184) (dest : u 13 = HashOp.base v+slot)
-    (lower : slot+8 ≤ 184) (count : u 14 = tags.length)
-    (hit : Link.AtPC e.text e.domain s fuel start u m) :
-    HashSlots e v u slot ∧
-    SegmentReturn e s u pc lengths storage k (pos+tags.length) rest m calls cursor
-      (SegmentOp.decode k.ids.head? tags st) := by
-  have sp := frame.sp
-  have := frame.stack.top
-  have := abi.sp
-  have args : SegmentArgs e u := by
-    refine ⟨machine.trans abi.machine, readerEq.trans abi.reader, ?_, ?_, ?_, ?_, ?_, ?_⟩
-    all_goals try unfold SegmentOp.base
-    all_goals omega
-  have fits := PolicyOp.Size.AtWord.fits hit frame.stack.fits fun j outside =>
-    frame.fixed j (by simp [volatile]; omega) (by omega) (by simp [HashOp.slots]; omega)
-  obtain ⟨current, stack, entered⟩ := handler.segmentFrame code.layout ready args (by omega)
-    fits link (a := m) (fun _ _ => rfl) hit
-  exact ⟨⟨args, sp, buffer, dest, lower⟩,
-    handler.segmentDecode code args count current stack entered⟩
-
 theorem HashSlots.resume {ok : Bool}
     (slots : HashSlots e v u slot) (abi : BaseArgs e.v v e.start b)
-    (frame : HashOp.Active e.domain v u (e.start+248) m)
+    (frame : HashOp.Active e.domain v u (e.start+258) m)
     (answer : PolicyOp.Answer e.text e.domain s u pc a ok)
     (saved : SegmentSaved e u a m) :
-    ∃ n w, HashOp.Active e.domain v w (e.start+248) a ∧ w 10 = ok.toNat ∧ w 19 = u 19 ∧
+    ∃ n w, HashOp.Active e.domain v w (e.start+258) a ∧ w 10 = ok.toNat ∧ w 19 = u 19 ∧
       Link.AtPC e.text e.domain s n pc w a := by
   obtain ⟨n, w, held, status, hit⟩ := answer
   have := slots.sp

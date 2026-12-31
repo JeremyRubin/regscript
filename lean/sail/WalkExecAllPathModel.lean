@@ -109,13 +109,13 @@ theorem pathLevels_size {ctx : VM.Context} {pre node root : Bytes} {width size l
     obtain ⟨_, hash, after⟩ := Option.bind_eq_some_iff.mp cont
     exact ih (pathHashSize fits hash) after
 
-private theorem pathBranch {α β : Type} (condition : Prop) [Decidable condition]
+theorem pathBranch {α β : Type} (condition : Prop) [Decidable condition]
     (x y : ReleaseMachine.Op α) (f : α → ReleaseMachine.Op β) :
     (if condition then StateT.bind x f else StateT.bind y f) =
       StateT.bind (if condition then x else y) f := by
   split <;> rfl
 
-private theorem nodeSource (ord : Option Nat) (sel : UInt8) (size : Nat) (st : State) :
+theorem nodeSource (ord : Option Nat) (sel : UInt8) (size : Nat) (st : State) :
     (if sel = 0xff then ReleaseMachine.takeStream size else ReleaseMachine.source ord sel) st =
       pathNode ord sel size st := by
   unfold pathNode
@@ -124,7 +124,7 @@ private theorem nodeSource (ord : Option Nat) (sel : UInt8) (size : Nat) (st : S
     cases Wire.span size st.stream <;> rfl
   exact SourceOp.value.release st ord sel
 
-private theorem nodeCode {ord : Option Nat} {sel : UInt8} {size : Nat} {st after : State}
+theorem nodeCode {ord : Option Nat} {sel : UInt8} {size : Nat} {st after : State}
     {node : Bytes} (ok : pathNode ord sel size st = some (node, after)) : after.code = st.code := by
   unfold pathNode at ok
   split at ok

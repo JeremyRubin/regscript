@@ -1,7 +1,8 @@
 import WalkExecAllPathAddress
 import WalkExecAllValueWriter
 import WalkExecAllReadMemory
-import ExecHashVectorReturn
+import ExecHashWrite
+import Link.Digest
 
 /-! The stream cursor and meter may change before hashing. A
   borrowed PATH value survives both writes, even when it aliases

@@ -1,6 +1,6 @@
 import WalkExecAllPathBorrow
 
-/-! Both uses of rs_take write one span and advance the stream. The
+/-! PATH and CHAIN use rs_take to write a span and advance the stream. The
   sibling read may succeed with zero bytes, including at a null input. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
@@ -26,7 +26,7 @@ def PathRead (e : Main) (s : Cpu) (lengths storage : Nat) (k : Scope) (pos : Nat
   | some (xs, after) =>
     ∃ t a p cursor fuel,
       WriteState e lengths storage k pos rest after a work calls cursor ∧
-      PathSlotWrites e v slot a m ∧ PathArgs e.domain v t (e.start+248) a index width size mode ∧
+      PathSlotWrites e v slot a m ∧ PathArgs e.domain v t (e.start+258) a index width size mode ∧
       (slot = 104 → t 20 = mode.toNat%128) ∧
       readLE a 8 (HashOp.base v+slot) = p ∧
       readLE a 8 (HashOp.base v+slot+8) = xs.length ∧ PathBytes e a p xs ∧
@@ -35,18 +35,30 @@ def PathRead (e : Main) (s : Cpu) (lengths storage : Nat) (k : Scope) (pos : Nat
 def pathStream (n : Nat) (st : State) : Option (Bytes × State) :=
   (Wire.span n st.stream).map fun (xs, tail) => (xs, {st with stream := tail})
 
-theorem BaseHandler.pathTake
+def HashTake (e : Main) (s : Cpu) (lengths storage : Nat) (k : Scope) (pos : Nat)
+    (rest : Bytes) (v u : Registers) (m : RAM) (work : Work) (calls : UInt32)
+    (slot ret : Nat) : Option (Bytes × State) → Prop
+  | none => e.result none s
+  | some (xs, after) =>
+    ∃ t a p cursor fuel,
+      WriteState e lengths storage k pos rest after a work calls cursor ∧
+      PathSlotWrites e v slot a m ∧ Preserved u t ∧
+      readLE a 8 (HashOp.base v+slot) = p ∧
+      readLE a 8 (HashOp.base v+slot+8) = xs.length ∧ PathBytes e a p xs ∧
+      Link.AtPC e.text e.domain s fuel ret t a
+
+theorem BaseHandler.hashTake
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (layout : HashOp.Layout (loadLinked e.text 0) start)
-    (check : ReadCheck (loadLinked e.text 0) ret (start+288))
-    (caller : SliceCaller e v (e.start+248) b m) (abi : BaseArgs e.v v e.start b)
+    (check : ReadCheck (loadLinked e.text 0) ret (start+338))
+    (caller : SliceCaller e v (e.start+258) b m) (abi : BaseArgs e.v v e.start b)
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
-    (args : PathArgs e.domain v u (e.start+248) m index width size mode)
+    (args : HashOp.Frame e.domain v u (e.start+258) m)
     (link : u 1 = address ret) (rd : u 10 = v 10+40)
     (amount : u 11 = n) (dest : u 12 = HashOp.base v+slot)
-    (positive : 0 < slot) (inside : slot+16 ≤ 1224) (levels : slot = 104 → u 20 = mode.toNat%128)
+    (positive : 0 < slot) (inside : slot+16 ≤ 1224)
     (hit : Link.AtPC e.text e.domain s fuel take u m) :
-    PathRead e s lengths storage k pos rest v m work calls index width size mode slot (ret+1)
+    HashTake e s lengths storage k pos rest v u m work calls slot (ret+1)
       (pathStream n st) := by
   let p := readLE e.initial 8 (e.v 10+40)
   have image := handler.move.image
@@ -98,8 +110,7 @@ theorem BaseHandler.pathTake
       have room : p+cursor+st.stream.length < 2^64 := payload.room
       exact Nat.mod_eq_of_lt (by omega)
     refine ⟨t, a, p+cursor, cursor+n, _, current, same,
-      args.keep held (fun i lo hi => same i (by omega) (by omega)),
-      fun eq => (held 20 rfl).trans (levels eq), address.trans borrowed, ?_,
+      held, address.trans borrowed, ?_,
       same.bytes abi inside (ready.pathBytes n), check.pass image next status⟩
     rw [List.length_take, Nat.min_eq_left ok]
     exact len
@@ -107,8 +118,40 @@ theorem BaseHandler.pathTake
   rw [if_neg (show min n st.stream.length ≠ n by omega)]
   unfold a Take.after at next
   rw [if_neg ok] at next
+  have reject := check.test t
+  rw [if_pos status] at reject
   exact handler.hashReject caller ready.kept
-    (check.rejectPath layout image next (args.keep held (fun _ _ _ => rfl)) status)
+    ((args.keep held (fun _ _ _ => rfl)).answer layout image
+      (next.then_tail image (by decide) reject) status)
+
+theorem BaseHandler.pathTake
+    (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
+    (layout : HashOp.Layout (loadLinked e.text 0) start)
+    (check : ReadCheck (loadLinked e.text 0) ret (start+338))
+    (caller : SliceCaller e v (e.start+258) b m) (abi : BaseArgs e.v v e.start b)
+    (ready : WriteState e lengths storage k pos rest st m work calls cursor)
+    (args : PathArgs e.domain v u (e.start+258) m index width size mode)
+    (link : u 1 = address ret) (rd : u 10 = v 10+40)
+    (amount : u 11 = n) (dest : u 12 = HashOp.base v+slot)
+    (positive : 0 < slot) (inside : slot+16 ≤ 1224) (levels : slot = 104 → u 20 = mode.toNat%128)
+    (hit : Link.AtPC e.text e.domain s fuel take u m) :
+    PathRead e s lengths storage k pos rest v m work calls index width size mode slot (ret+1)
+      (pathStream n st) := by
+  have read := handler.hashTake layout check caller abi ready args.toFrame link rd amount dest
+    positive inside hit
+  cases result : pathStream n st with
+  | none => rw [result] at read; exact read
+  | some pair =>
+    obtain ⟨xs, after⟩ := pair
+    rw [result] at read
+    obtain ⟨t, a, p, cursor, fuel, current, same, held, address, len, bytes, done⟩ := read
+    have := abi.sp
+    have := handler.ctrl.entry.top
+    have := handler.ctrl.entry.high
+    have := handler.ctrl.entry.machine
+    exact ⟨t, a, p, cursor, fuel, current, same,
+      args.keep held (fun i lo hi => same i (by omega) (by omega)),
+      fun eq => (held 20 rfl).trans (levels eq), address, len, bytes, done⟩
 
 end
 

@@ -9,7 +9,7 @@ namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
 
-set_option maxRecDepth 8192
+set_option maxRecDepth 32768
 set_option maxHeartbeats 750000
 
 open ReleaseBatch ReleaseControl Verifier CSource.Charge
@@ -57,7 +57,7 @@ def HashOperand (e : Main) (s : Cpu) (lengths storage : Nat) (k : Scope)
     (v : Registers) (m : RAM) (offset pc : Nat) (out : Option Bytes) :=
   ∃ a t n, WriteState e lengths storage k pos tail st a work calls cursor ∧
     HashScratch v offset a m ∧ WalkSpills e.v a m ∧
-    HashOp.Active e.domain v t (e.start+248) a ∧ t 10 = out.isSome.toNat ∧
+    HashOp.Active e.domain v t (e.start+258) a ∧ t 10 = out.isSome.toNat ∧
     Link.AtPC e.text e.domain s n pc t a ∧
     ∀ xs, out = some xs → ∃ p, HashSpan e lengths storage st v a offset p xs
 
@@ -65,7 +65,7 @@ theorem BaseHandler.hashOperand
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (abi : BaseArgs e.v v e.start b)
     (ready : WriteState e lengths storage k pos (sel::tail) st m work calls cursor)
-    (frame : HashOp.Active e.domain v u (e.start+248) m)
+    (frame : HashOp.Active e.domain v u (e.start+258) m)
     (link : u 1 = address pc) (machine : u 10 = v 10) (rd : u 11 = v 11)
     (out : u 12 = HashOp.base v+offset) (inside : offset+16 ≤ 1224)
     (hit : Link.AtPC e.text e.domain s fuel sites.operand u m) :
@@ -90,7 +90,7 @@ theorem BaseHandler.hashOperand
     store_outside _ _ _ _ i away
   have remaining : OperandReader (v 11) (e.caller 11+(e.activation.origin e.dir)) (pos+(sel::tail).length)
       mid tail := input.skip (k := 1) (by simp)
-  have live : HashOp.Active e.domain v t (e.start+248) mid :=
+  have live : HashOp.Active e.domain v t (e.start+258) mid :=
     frame.keep regs (fun i _ hi => advance i (by omega))
   have target := (current.trans machine).trans abi.machine
   have scratch : e.v 2-writerDepth ≤ t 12 ∧ t 12+16 ≤ e.v 2 := by omega
@@ -98,7 +98,9 @@ theorem BaseHandler.hashOperand
   rw [handler.origin] at state
   have := handler.space.rom
   have read : PolicyRead e.v mid m := fun i _ pos => advance i (by omega)
-  have data := state.operandInputs entry handler.move.constants (by omega) read target scratch
+  have data := state.operandInputs (depth := writerDepth) entry handler.move.constants
+    (handler.space.rom.imp (fun h => Nat.le_trans h (Nat.sub_le_sub_left
+      (show writerDepth ≤ execStackDepth by decide) _)) And.left) read target scratch
   have args : SourceOp.Args t pc sel :=
     ⟨(regs 1 rfl).trans link, validPC, selector, by rw [target, entry.machine]; exact entry.room, by omega⟩
   have ordinal := ready.frames.ordinal ready.idle

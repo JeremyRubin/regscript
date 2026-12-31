@@ -2,7 +2,6 @@ import WalkExecAllChainPay
 import WalkExecAllHashState
 import WalkExecAllHashWrite
 import ExecHashChainReturn
-import ExecHashVectorCall
 
 /-! The external callback and the digest loop have the same return
   contract. Scratch includes the helper frame below rs_hash_op and
@@ -42,16 +41,15 @@ theorem BaseHandler.chainDone
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (layout : HashOp.Layout (loadLinked e.text 0) start)
     (code : ChainReturnCode (loadLinked e.text 0) start)
-    (vector : VectorCallCode (loadLinked e.text 0) start writer)
-    (store : HashOp.WriteCode (loadLinked e.text 0) start)
+    (store : HashOp.WriteCode (loadLinked e.text 0) start writer)
     (write : StepWriter e lengths storage writer)
-    (caller : SliceCaller e v (e.start+248) b m) (abi : BaseArgs e.v v e.start b)
+    (caller : SliceCaller e v (e.start+258) b m) (abi : BaseArgs e.v v e.start b)
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
-    (req : ChainRequest e.domain v w (e.start+248) z ret p parts.length idx stop width size
+    (req : ChainRequest e.domain v w (e.start+258) z ret p parts.length idx stop width size
       (parts.flatten.length+width+size))
     (setup : ChainScratch v z m)
-    (back : ret = start+314 ∧ Ready s t (ptr (start+314)) ∧ Covers s a e.domain ∨
-      ret = start+324 ∧ ∃ n, Link.AtPC e.text e.domain s n (start+324) t a)
+    (back : ret = start+452 ∧ Ready s t (ptr (start+452)) ∧ Covers s a e.domain ∨
+      ret = start+505 ∧ ∃ n, Link.AtPC e.text e.domain s n (start+505) t a)
     (held : Restores w t) (same : ChainScratch v a z)
     (status : t 10 =
       (VM.chainRounds svc.context parts.flatten width size idx (stop - idx) seed).isSome.toNat)
@@ -84,7 +82,7 @@ theorem BaseHandler.chainDone
   have current := ready.scratch entry handler.space handler.arena handler.origin keep
   have after := caller.keep (a := a) (fun i region =>
     (same i (by omega)).trans (setup i (by omega)))
-  have answer := code.result (ok := out.isSome) (xs := out.getD []) layout store vector.call
+  have answer := code.result (ok := out.isSome) (xs := out.getD []) layout store
     handler.move.image req back held (fun j lo _ => same j (.inr lo)) status read
     machine.above (by have := machine.room; omega) machine.mapped limit endBound sizeBound
   unfold chainOutput

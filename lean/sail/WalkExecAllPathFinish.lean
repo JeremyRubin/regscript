@@ -31,8 +31,7 @@ structure PathCode (code : List Insn) (start writer : Nat) : Prop where
   digest : PathDigestCode code start
   loop : PathLoopCode code start
   result : PathReturnCode code start
-  vector : VectorCallCode code start writer
-  store : HashOp.WriteCode code start
+  store : HashOp.WriteCode code start writer
 
 theorem pathScratch (saved : PathSaved v a m) : PathScratch v a m :=
   fun j away => saved j (by omega) (by omega) (by omega) (by omega)
@@ -67,7 +66,7 @@ theorem BaseHandler.pathFinish
     (current : PathCurrent e.domain v m m width size node)
     (live : PathLive e.domain v w pc m index width size depth)
     (dst : w 11 = HashOp.base v+80)
-    (hit : Link.AtPC e.text e.domain s fuel (if leaf = 0 then start+366 else start+425) w m)
+    (hit : Link.AtPC e.text e.domain s fuel (if leaf = 0 then start+382 else start+454) w m)
     (fits : index < 2^64) (single : leaf ≤ 1) (source : ∀ u, WriterSource e u q node) :
     ServiceRun svc (e.model (invariant e (Cells e lengths storage)) effects defs) s
       (pathOutput svc.context b pre width size index depth leaf node siblings st)
@@ -98,7 +97,7 @@ theorem BaseHandler.pathFinish
       have rows : pathRows svc.context pre width size 0 index depth initial siblings =
           some initial := by rw [empty,pathRows]
       rw [rows, Option.bind_some]
-      refine handler.pathDone code.layout code.result code.vector code.store write caller abi
+      refine handler.pathDone code.layout code.result code.store write caller abi
         ready (pathScratch cur.saved) active.toFrame active.machine active.dst active.levels
         (counts cur.saved) (active.len.trans cur.len.symm) (by rw [cur.len])
         (by rw [cur.len]; omega) header.bound (.inl ⟨step, addr, len.trans cur.len.symm⟩) data.limit single value
@@ -123,7 +122,7 @@ theorem BaseHandler.pathFinish
     | some xs =>
       rw [rows] at finished
       obtain ⟨_,_,same,frame,mac,dest,levels,ptr,len,span,sizeOf,value,done⟩ := finished
-      exact handler.pathDone code.layout code.result code.vector code.store write caller abi
+      exact handler.pathDone code.layout code.result code.store write caller abi
         ready (pathScratch same) frame mac dest levels (counts same) (span.trans sizeOf.symm)
         (by rw [sizeOf]) (by rw [sizeOf]; omega) header.bound (.inr ⟨done,ptr,len.trans sizeOf.symm⟩) data.limit single value
         (by rw [sizeOf]; exact data.bound) (.inl rfl)
