@@ -1,29 +1,21 @@
 # Transaction fields and streaming SHA-256 in RegScript
 
-This opt-in extension draft lets a covenant inspect a selected input
-or output. A vault can check output zero without supplying the rest
+These rules form part of the [Register Script specification](register-script.md#specification)
+for leaf `0xda`. A vault can check output zero without supplying the rest
 of the transaction in its witness or reconstructing the signature
-message. A separate set of operations lets a script hash an ancestor
-transaction in pieces. [Vault example and size estimates](web/editor/introspection.md#reading-transaction-fields-by-index)
+message. A script can also hash an ancestor transaction in pieces.
+[Vault example and size estimates](web/editor/introspection.md#reading-transaction-fields-by-index)
 
-## Scope and deployment
+## Execution
 
-The [extended verifier](interpreter/README.md#extended-instructions)
-and [Python interpreter](demo/README.md#running-the-proposed-packed-extensions)
-implement the following experimental assignments. The playground
-uses these assignments too. **Select the same grammar for assembly,
-signing, scanning and execution.** Base scanners treat the new transaction
-and bank headers and initial state IDs as structural `SUCCESS` markers,
-even in skipped code. The stream and framed vector encodings also
-change existing instruction layouts. Base readers can reject them or
-consume different operand bytes. The draft requires agreement on the
-grammar before activation. It specifies no activation mechanism.
+The [native verifier](interpreter/README.md#transaction-fields-and-hashing),
+[Python interpreter](demo/README.md#transaction-fields-and-hashing)
+and [playground](web/editor/reference.md#transaction-fields-and-hashing)
+use these instruction layouts. The previous draft's `b0+dst 31` stream
+encoding is unassigned and now signals `SUCCESS`. Reassemble programs
+using that earlier encoding before testing or signing.
 
-The previous experimental `b0+dst 31` assignment is now an unassigned
-`SUCCESS` marker. Reassemble any programs made with that draft before
-testing or signing.
-
-Apply the base destination and operand rules. Read the sources before
+Apply the usual destination and operand rules. Read the sources before
 writing any destination. Prices below include dispatch and use
 `U(n) = ceil(n / 8)`. Debit the executing input before doing priced
 work. An insufficient balance fails that input. An input inspecting
@@ -33,7 +25,7 @@ ticks. [Work accounting](register-script.md#work-accounting)
 ## Encoding and scanning
 
 All opcode and operand bytes here use hexadecimal notation. Use the
-[base selector encodings](register-script.md#scalar-and-vector-operands).
+[scalar and vector selectors](register-script.md#scalar-and-vector-operands).
 The low nibble `dst` selects a register or, where allowed, a push to
 `m0`. A bank byte selects a declared bank numbered 0 through 63.
 
@@ -82,7 +74,7 @@ field determines whether the index is present.
 | `0b` | `OUTPUT_AMOUNT` | Output | Amount of the new output |
 | `0c` | `OUTPUT_SCRIPT` | Output | ScriptPubKey of the new output |
 
-Indices start at zero. Use a base
+Indices start at zero. Use a
 [word source](register-script.md#arithmetic-and-comparisons) interpreted
 as an unsigned integer. An out-of-range index fails. Amounts are eight
 little-endian bytes in satoshis. Use `UNPACK ... ule` to turn a count,
@@ -262,9 +254,8 @@ set the start and count to zero. No payload or slot length needs clearing.
 
 ## CHAIN inputs
 
-The [addressed chain](register-script.md#op-chain) keeps its layout,
-hash preimages, width checks and work price. Two positions gain new
-selectors in the extended grammar.
+Two [addressed chain](register-script.md#op-chain) operands accept
+special selectors in addition to ordinary scalar sources.
 
 * A state byte of `ff` selects `witness`. Consume exactly `n` bytes
   from the witness stream, where `n` is the digest width. Consume the
@@ -289,7 +280,7 @@ The instruction encodes as `ef ff 3d 0f 6f 05 0e 10 0a 23 30`.
 This saves a four-byte indexed `SLICE` and a two-byte `READ` when
 their temporary registers are unused afterwards. Across seven layers
 of 35 chains this removes 490 dispatches and leaves all chain rounds
-unchanged. The optional [signed conformance check](demo/README.md#running-the-proposed-packed-extensions)
+unchanged. The [signed conformance check](demo/README.md#transaction-fields-and-hashing)
 builds a fresh 176-byte program and tests both storage backends.
 
 ## Streaming SHA-256
@@ -307,7 +298,7 @@ one call without building an intermediate string in a register.
 The literal `IV` (selector `20`, also spelled `z""`) starts a new stream.
 Every state read from a register or bank must be a serialized context.
 An empty register fails. Use `SPECSTR r0 SHA256IV;` to store a valid
-initial context for dynamic selection. In the extended grammar,
+initial context for dynamic selection. The spelling
 `HASH r1 16 r2 r3;` abbreviates `SHA256STREAM FINALIZE r1 16 IV r2 r3;`.
 They have identical bytes and execute the same instruction.
 
@@ -392,7 +383,6 @@ Execution enforces both the selector and expanded segment limits of 64.
 | `SHA256STREAM FINALIZE r1 32 r0;` | `11 1f 01 80` |
 | `JOIN r2 FRAMED r0 r1;` | `62 82 00 01` |
 
-
 ### State encoding
 
 | Offset | Size | Contents |
@@ -453,17 +443,17 @@ other authenticated 40-byte tag state with `CONST`.
 
 ### Work accounting
 
-Use the [HASH accounting rules](register-script.md#work-accounting)
+Use the [work accounting rules](register-script.md#work-accounting)
 for vector traversal and compression. Let `m` be the expanded segment
 count and `n` the incoming pending length plus the serialized vector
 length. Framing adds `8 × m` bytes. The `JOIN` output limit and copy
-charge include those bytes. Each call pays for the blocks it processes. A saved prefix
-incurs no further compression charge. These prices apply to the extended
-interpreter, including when the implementation uses portable SHA-256.
+charge include those bytes. Each call pays for the blocks it processes.
+A saved prefix incurs no further compression charge. The price is the
+same with a portable or accelerated SHA-256 implementation.
 
 | Operation | Ticks including dispatch |
 | --- | --- |
-| New 40-byte `SPECSTR` starting state | `1` |
+| 40-byte `SPECSTR` starting state | `1` |
 | `SHA256STREAM UPDATE` | `1 + U(q) + 2 × U(m) + floor(n / 64)` |
 | `SHA256STREAM FINALIZE` | `1 + U(q) + 2 × U(m) + ceil((n + 9) / 64)` |
 
@@ -511,18 +501,21 @@ proves the state size and encoding round trip, agreement across
 arbitrary splits, padding costs and agreement with the existing
 SHA-256 and tagged hash definitions. It also proves that framed
 serialization is injective for permitted elements and composes across
-element boundaries. Both modes use the base segment reader. Tests cover grouped pops, the
+element boundaries. Both modes use the same segment reader. Tests cover grouped pops, the
 segment and cumulative length limits, full-width vectors, a tagged branch, both sides of the 55/56-byte
 padding boundary, malformed states and the 1,025-byte example above.
 
 [Instructions.lean](lean/RegScript/Extensions/Instructions.lean)
-runs programs mixing the base instructions and these operations with
-the same control flow and meter. The chain cases include direct witness
+implements the active reader and evaluator. The
+[spend tests](lean/RegScript/ReleaseSpend.lean) combine these instructions
+with branches, loops and work accounting. The chain cases include direct witness
 reads, a zero-round result, invalid ordinals and exact funding.
-Its framing proofs relate the scan to operand consumption on execution.
-[Source.lean](lean/RegScript/Extensions/Source.lean) checks dispatch,
-scanning, starting state lookup, vector joins and hash handlers,
-including the extended `CHAIN`, against Clang. [BankSource.lean](lean/RegScript/Extensions/BankSource.lean)
+The instruction framing proofs relate the scan to operand consumption on execution.
+[Source.lean](lean/RegScript/Extensions/Source.lean) checks starting states,
+vector joins, stream and branch handlers against Clang. The
+[walker](lean/RegScript/Verifier/Source/PackedWalk.lean) and
+[hash checks](lean/RegScript/Verifier/Source/Hash.lean) cover dispatch,
+scanning and `CHAIN`. [BankSource.lean](lean/RegScript/Extensions/BankSource.lean)
 checks the bank and transaction handlers and proves bounds on the
 ring arithmetic. See the [proof boundaries](lean/PROOF_TRUST.md#extended-instructions)
 for the host and machine-code assumptions.
@@ -531,10 +524,10 @@ Run the native and Python conformance cases, then check the models and
 source proofs from the repository root.
 
 ```sh
-make -C interpreter check-extensions
+make -C interpreter check
 cd lean
-lake build RegScript.Extensions.Instructions RegScriptExtensionSource
-lake env leanchecker RegScript.Extensions.Instructions
+lake build RegScript.ReleaseSpend RegScriptExtensionSource
+lake env leanchecker RegScript.ReleaseSpend
 lake env leanchecker RegScript.Extensions.Source
 lake env leanchecker RegScript.Extensions.BankSource
 ```

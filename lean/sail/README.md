@@ -28,7 +28,9 @@ the generated slices, local proofs and verifier image checks. Omit
 
 ## Which image is checked?
 
-The RV64 proof image has **9,769 instructions**. [The linker script](../check_rv64.py)
+For the active `0xda` interpreter, run the [current link checks](#extended-verifier).
+The address-specific proofs in this directory use the earlier image
+from `ab2b8ee1`, with **9,769 instructions**. [The linker script](../check_rv64.py)
 places the [verifier and portable decoder](../RegScript/RV/Verifier/Image.lean)
 at `0x10000`. The [memory routines](../../interpreter/rv64/memory.S)
 add four entry jumps at `0x40000` and 37 instructions starting at
@@ -39,7 +41,7 @@ The instruction count excludes those slots.
 
 **Execution coverage.** The [entry](../RegScript/RV/Verifier/Entry.lean)
 and [batch ID](../RegScript/RV/Verifier/BatchId.lean) checks use the
-current image. The [header proof](../RegScript/RV/Verifier/Markers.lean)
+pinned image. The [header proof](../RegScript/RV/Verifier/Markers.lean)
 checks the SUCCESS path for `5a` and `5b` after group dispatch.
 [The linked dispatch](VerifierMarkerDispatch.lean) starts with the group
 index and low nibble in registers. It reads the jump target from mapped
@@ -72,18 +74,17 @@ are separate. The linked kernel excludes the public C host adapter.
 
 From the repository root, after building `build/sail-replay` as above,
 use the [release toolchain](../README.md#checking-the-linked-rv64-helpers)
-with Clang 21.1.8, LLD 21 and Unicorn 2.1.4. Both checks build a fresh
-extension link. First confirm that the compiler and linker reproduce
-the committed base images.
+with Clang 21.1.8, LLD 21 and Unicorn 2.1.4. All three commands rebuild the
+active verifier and check the [flat image digest](../RegScript/RV/Verifier/current.sha256).
 
 ```sh
 python3 -B lean/check_rv64.py --check
 python3 -B lean/check_extension_sail.py build/sail-replay
-python3 -B lean/check_rv64_execution.py --extensions
+python3 -B lean/check_rv64_execution.py
 ```
 
-The [Sail check](../check_extension_sail.py) builds fresh RV64IM text
-with `RS_EXTENSIONS`. It reuses base block proofs only where Lean
+The [Sail check](../check_extension_sail.py) checks **11,462 RV64IM words**
+in the current verifier and decoder. It reuses block proofs only where Lean
 checks both the starting word index and the bytes. It checks the other
 words against the pinned encoder and decoder and applies the linked
 simulation theorem. This assumes a ready CPU, coverage of the accessed
@@ -514,7 +515,7 @@ and this host replay are outside the linked execution in these theorems.
 
 ### Where does direct compact Zstd execution stop?
 
-> This section applies to the [current image](ReleaseImage.lean).
+> This section applies to the [pinned image](ReleaseImage.lean).
 
 The [linked wrapper](ZstdEntry.lean) rejects requests above 128 KiB.
 For a positive in-range request with nonnull work and output pointers,

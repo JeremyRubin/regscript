@@ -193,7 +193,7 @@ the transaction fee in this one-input, one-output design.
 ### Sizing the P2MR path operations
 
 These estimates use the original single-sibling accessor. The
-[bank-based draft](../../register-script-introspection.md#loadpath)
+[`LOADPATH` instruction](../../register-script-introspection.md#loadpath)
 replaces the contents of a `u256` region of at least 128 slots with
 the whole path and uses a dynamic fold count. In the playground,
 `LOADPATH m0 b0;` takes three bytes and
@@ -203,7 +203,7 @@ bank declaration and any depth check.
 In the earlier flat CTV sketch, a 35-byte `CONST` supplies the recovery
 leaf hash. A 94-byte block sorts the replacement and recovery hashes
 using `SLICE` and `LT`, then hashes them with the `TapBranch`
-tag. `PATH` adds height and parent-index fields and orders siblings by
+tag. Addressed `PATH` adds height and parent-index fields and orders siblings by
 index. A P2MR branch hashes only the two children sorted by byte value.
 [Trigger assembly](../wasm/introspection_samples.py) ·
 [RegScript `PATH`](../../register-script.md#addressed-hashing) ·
@@ -262,7 +262,7 @@ which lets it batch inputs without counting the same value twice.
 
 ### Sizing indexed transaction reads
 
-The playground's `TXGET dst field [index]` copies a field from a
+`TXGET dst field [index]` copies a field from a
 transaction or spent output into a register. The encoding uses a
 two-byte opcode header with the destination, a one-byte field selector,
 and a one-byte scalar operand for indexed fields. That makes a global
@@ -276,15 +276,15 @@ read three program bytes and an indexed read four.
 | Indexed output | `OUTPUT_AMOUNT`, `OUTPUT_SCRIPT` | Eight-byte little-endian amount or raw scriptPubKey |
 
 The [selected leaf hash](../../register-script-introspection.md#authenticated-script-paths)
-is also available in the newer draft. The estimates here use the
-selectors above.
+is available as `INPUT_LEAFHASH`. The estimates here use the selectors
+above.
 
 Indexed reads take a nonnegative word and fail if it is out of
 bounds. An amount uses Bitcoin's eight-byte little-endian encoding. A
 script read returns the script bytes without a length prefix and fails
 if they exceed the VM's 520-byte limit. `INPUT_AMOUNT` and `INPUT_SCRIPT`
 read the previous output selected by that input.
-[Candidate rules and executable model](../../register-script-introspection.md#indexed-transaction-fields) ·
+[Field rules and executable model](../../register-script-introspection.md#indexed-transaction-fields) ·
 [RegScript value limits](../../register-script.md#entry-and-exit) ·
 [BIP 341 spent-output fields](https://bitcoin.org/bip/341/#common-signature-message)
 
@@ -310,7 +310,7 @@ VERIFY_EQUAL r0 b0;
 #### Current encoding with direct reads
 
 Using the [playground programs](../wasm/introspection_samples.py) and
-the proposed read widths, the six guards take 47 bytes. The withdrawal
+the `TXGET` encoding, the six guards take 47 bytes. The withdrawal
 checks sequence 6 instead of `0xfffffffd`. Each program uses one directory
 byte, the guards, four bytes for `INPUT_AMOUNT` and 24 for the existing
 fee calculation. These estimates count raw bytes and assume no new digest

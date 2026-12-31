@@ -1,7 +1,10 @@
 # A reader’s guide to the RegScript proofs
 
-Start with [Headline.lean](Headline.lean) for the default release and
-[HeadlineRV64.lean](../HeadlineRV64.lean) for the separate Sail build.
+Start with [ReleaseSpend](ReleaseSpend.lean) for the active interpreter
+and [the proof boundaries](../PROOF_TRUST.md#extended-instructions)
+for coverage. [Headline.lean](Headline.lean) summarizes comparisons
+for the shared instruction model. [HeadlineRV64.lean](../HeadlineRV64.lean)
+covers the pinned RV64 image at `ab2b8ee1`.
 Each statement includes its assumptions and a short proof citing the
 original theorem. To inspect a result in Lean, try
 

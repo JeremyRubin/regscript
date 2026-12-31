@@ -24,14 +24,18 @@ for those comparisons.
 
 ## Extended instructions
 
-The [extension specification](../register-script-introspection.md#verification)
-lists the proof and test commands. [Instructions](RegScript/Extensions/Instructions.lean)
-combines the five new operations with the base interpreter, reusing
-the control flow and budget. Build `RegScriptExtensionSource` to check
-the generated walk and the C handler trees with `RS_EXTENSIONS`.
-The [trust boundary](PROOF_TRUST.md#extended-instructions) and the
-[separate RV64 check](sail/README.md#extended-verifier) apply to this
-configuration. The default release retains the base encodings.
+[ReleaseHost.execute](RegScript/ReleaseSpend.lean) runs the
+[active instruction set](../register-script-introspection.md#verification)
+with the authenticated transaction and input paths. The default
+`RegScript.Release` target includes the [reader and evaluator](RegScript/Extensions/Instructions.lean),
+[generated C handlers](RegScript/Extensions/Source.lean) and
+[bank helper checks](RegScript/Extensions/BankSource.lean).
+See the [proof boundaries](PROOF_TRUST.md#extended-instructions) and
+[current RV64 replay](sail/README.md#extended-verifier).
+
+The scheduled, Base and Nano comparisons below use the earlier
+instruction model. The linked return proofs refer to the image at
+`ab2b8ee1`. Neither comparison covers the new dispatch paths.
 
 ## Coverage of the current release
 
@@ -465,7 +469,8 @@ to see the executable specification reject it.
 
 | Component | Checked property |
 | --- | --- |
-| Linked RV64 verifier | The [9,769-word image](PROOF_TRUST.md#linked-rv64-verifier) includes the [four memory routines](sail/README.md#how-does-a-memory-call-run). The entry, batch selection and [Schnorr verdict paths](sail/WalkExecAllSchnorr.lean) have machine-code checks, including the [eight-byte register claim](sail/ExecPolicySchnorrClaim.lean). The [standalone and pooled proofs](PROOF_TRUST.md#public-verifier-execution) cover resident execution through return under the stated memory and service contracts, including a mapped null page tracker. |
+| Current RV64 verifier | [Sail checks 11,462 instruction words](sail/README.md#extended-verifier). Unicorn exercises both entries on the [same executable](RegScript/RV/Verifier/current.sha256). |
+| RV64 verifier at `ab2b8ee1` | The [9,769-word image](PROOF_TRUST.md#linked-rv64-verifier) includes the [four memory routines](sail/README.md#how-does-a-memory-call-run). The entry, batch selection and [Schnorr verdict paths](sail/WalkExecAllSchnorr.lean) have machine-code checks, including the [eight-byte register claim](sail/ExecPolicySchnorrClaim.lean). The [standalone and pooled proofs](PROOF_TRUST.md#public-verifier-execution) cover resident execution through return under the stated memory and service contracts, including a mapped null page tracker. |
 | Linked compact Zstd | [All four public calls](PROOF_TRUST.md#compact-zstd-in-the-release-image) agree with the reference ABI under the stated host and memory contracts. The proofs cover rejection and, on success, the size, output bytes, enabled page deliveries and decoder last-use entries. |
 | Linked RV64 helpers | [33 entries, including eight linked callers](PROOF_TRUST.md#linked-rv64-helpers) have machine-byte proofs covering readers, pricing, budget and cache updates, and Zstd operations. The [paged match proof](PROOF_TRUST.md#how-far-does-the-match-proof-run) covers the wire result, slot contents, last-use updates and every page delivered through return, including early rejection. The [literal copy proof](PROOF_TRUST.md#which-literal-copies-are-verified) covers raw and repeated copies and arbitrary splits of a Huffman request on a contiguous destination. The [literal emitter](PROOF_TRUST.md#how-far-does-literal-emission-run) covers contiguous and paged output through return, including the cursor and pages delivered before a failed fragment. The [paired proof](PROOF_TRUST.md#can-a-match-consume-the-output-of-the-literal-emitter) passes the emitter’s RAM to the match and preserves unread literals in decoding mode. These separate helper images model `memcpy`, `memset` and the visitor as external calls. [Sail checks](sail/README.md) also cover the eight leaves without data accesses. |
 | Word encoding | All 64 bits survive big-endian register serialization, `LOAD32` zero-extends four little-endian bytes, and canonical CompactSize round-trips every unsigned word. [Encoding](RegScript/WordEncoding.lean) |
@@ -1355,7 +1360,7 @@ builds with Lean and a host C11 Clang toolchain.
 ### Checking the linked RV64 helpers
 
 The release build checks the [33 helper images](PROOF_TRUST.md#linked-rv64-helpers)
-and the [linked verifier](PROOF_TRUST.md#linked-rv64-verifier)
+and the [pinned verifier](PROOF_TRUST.md#linked-rv64-verifier)
 without a cross compiler. To reproduce the [first two images](RegScript/RVImage.lean),
 [additional leaves](RegScript/RVLeaves.lean) and
 [callers with their callees](RegScript/RVLinkedImages.lean) from the committed C,
@@ -1376,8 +1381,10 @@ functions. The [Sail proofs](sail/README.md#how-does-a-memory-call-run)
 check the code on both sides of these slots. Ordinary native builds
 continue to link their platform library.
 
-After an intentional change, omit `--check` to regenerate the byte
-lists. Inspect the changed instructions and recheck the proofs before
+After an intentional change, omit `--check` to regenerate the helper
+byte lists and [current verifier digest](RegScript/RV/Verifier/current.sha256).
+The verifier words in [Image.lean](RegScript/RV/Verifier/Image.lean)
+stay pinned to the address-specific proofs at `ab2b8ee1`. Inspect the changed instructions and recheck the proofs before
 committing. Keep compiler-specific rewrites in a separate definition
 and [prove agreement with the corresponding model](PROOF_TRUST.md#linked-rv64-helpers).
 

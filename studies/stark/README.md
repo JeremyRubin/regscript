@@ -529,9 +529,11 @@ python3 -B studies/stark/native_bench.py \
 ## RISC Zero with a chained coefficient commitment
 
 The existing RISC Zero fixture hashes a 10,544-byte DEEP coefficient
-vector as one message. The draft `HASH` accepts at most 1,024 input
-bytes. The trial uses the same canonical little-endian Montgomery
-words, split into 976-byte chunks and a shorter final chunk. It starts
+vector as one message. The draft used in this trial limited `HASH` to
+1,024 input bytes. The current [`SHA256STREAM`](../../register-script-introspection.md#streaming-sha-256)
+can hash the original message across calls. The trial splits the same
+canonical little-endian Montgomery words into 976-byte chunks and a
+shorter final chunk. It starts
 from `SHA256(tag || LE32(length) || LE16(chunk size))` and updates
 `state = SHA256(state || chunk)`. The versioned tag includes a final
 zero byte and binds this hash format to the DEEP commitment.

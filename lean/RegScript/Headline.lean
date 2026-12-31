@@ -13,7 +13,11 @@ import RegScript.CSourceReleaseAccounting
 /-!
 # What does the release verifier guarantee?
 
-* Start with `scheduled_source_eq` for the full scheduled verifier.
+See ReleaseSpend.lean for the active instruction set. The scheduled
+and Nano comparisons use the earlier instruction model. The linked
+return proofs use the image at `ab2b8ee1`.
+
+* Start with `scheduled_source_eq` for the scheduled verifier.
 * See `rv64_model` in ../HeadlineRV64.lean for the linked Sail execution.
 * Compare `nano_base_eq`, `source_nano_eq` and `nano_program_eq` for NanoBase.
 * Read `verifier_round_trip` and `zstd_round_trip` for the generated C.

@@ -50,17 +50,16 @@ The store can return arbitrary data. Its callbacks must respect the C
 buffer sizes and lifetimes.
 
 The scratch holds the two largest scalar operands (2 × 520 bytes).
-Base `HASH` and all `CHAIN` vectors total at most 1,024 bytes, and
-`JOIN` outputs at most 520. The extended `CHAIN` can read a digit
-from a 520-byte register. It releases that span before reading the
-prefix. The chain state fits inline or comes from the witness.
+Each `CHAIN` preimage has at most 1,024 bytes and `JOIN` outputs at
+most 520. `CHAIN` can read a digit from a 520-byte register. It releases
+that span before reading the prefix. The chain state fits inline or
+comes from the witness.
 
-The extended `SHA256STREAM`, including the `HASH` spelling, can read
-64 full-width values. It charges
-for all blocks using the trusted register lengths, then authenticates
-one external register at a time. It saves the running context before
-releasing each borrowed span. The destination is written only after
-the entire vector has been consumed.
+`SHA256STREAM`, including the `HASH` spelling, can read 64 full-width
+values. It charges for all blocks using the trusted register lengths,
+then authenticates one external register at a time. It saves the running
+context before releasing each borrowed span. The destination is written
+only after the entire vector has been consumed.
 
 The interpreter reuses the scratch at the next instruction. Reads can
 therefore hold multiple authenticated values at once, including when

@@ -20,9 +20,11 @@ public key and signing context in the program. At depth one, the full
 without an annex.
 [FIPS 205](https://csrc.nist.gov/pubs/fips/205/final)
 
-The [opt-in CHAIN extension](register-script-introspection.md#chain-inputs)
-also has a 176-byte implementation. The program, witness layout and
-costs specified below use the base grammar.
+The verifier specified below uses `READ` and `SLICE` to prepare each
+Winternitz chain. A [176-byte variant](register-script-introspection.md#chain-inputs)
+uses `CHAIN` to read both inputs directly. Both programs use the same
+instruction set. They commit to different program bytes, so the output
+commitment and signature must match the chosen program.
 
 ## Copyright
 

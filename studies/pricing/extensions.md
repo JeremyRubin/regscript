@@ -1,7 +1,8 @@
-# Native cost of the opt-in extensions
+# Native cost of transaction reads, bank operations and SHA-256
 
-The [52 measurements](extensions.csv) cover the [draft
-instructions](../../register-script-introspection.md) and base controls.
+The [52 measurements](extensions.csv) cover [transaction reads, bank
+operations and SHA-256](../../register-script-introspection.md), with
+`VERIFY` and `COUNT` as controls.
 The table shows median CPU time per executed instruction on macOS arm64
 with Apple Clang 16.0.0 at `-O3`. Ticks include dispatch.
 

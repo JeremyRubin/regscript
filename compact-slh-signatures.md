@@ -222,9 +222,9 @@ For applications willing to bound lifetime signatures more tightly,
 the April 2026 initial public draft of NIST SP 800-230 proposes
 SHA2-128-24 at 3,856 bytes and up to `2^24` signatures per signing
 key. It uses different parameters. Its `T_68` hashes a 1,174-byte
-preimage including the padded seed and compressed address, beyond the
-current register `HASH` limit of 1,024 bytes. The present directory
-profile needs no change to that limit.
+preimage including the padded seed and compressed address. If the
+preimage requires more than 64 segments, [streaming SHA-256](register-script-introspection.md#streaming-sha-256)
+can absorb it across calls and apply padding once.
 [NIST SP 800-230 initial public draft](https://csrc.nist.gov/pubs/sp/800/230/ipd)
 
 ## Backward Compatibility

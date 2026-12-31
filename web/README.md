@@ -69,11 +69,10 @@ still read seven bytes, but the digest comparison fails.
 [Run the hashlock](playground.html?example=hashlock) ·
 [Follow the three instructions](editor/reference.md)
 
-The playground builds the C verifier with `RS_EXTENSIONS` and uses the
-experimental grammar for assembly, disassembly and scheduling.
-[These instructions](editor/reference.md#experimental-instructions)
-are reserved `SUCCESS` markers in the base verifier. Never rely on them
-to restrict a spend under the base rules.
+The playground assembles, disassembles, schedules and executes the
+same `0xda` programs as the native verifier. Try [transaction field
+reads, path folds and streaming SHA-256](editor/reference.md#transaction-fields-and-hashing)
+in the editor.
 
 ### Edit and run
 

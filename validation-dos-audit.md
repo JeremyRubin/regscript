@@ -17,11 +17,20 @@ pays for Tapscript, and unused ticks expire at input exit.
 
 The verifier charges `ceil(D/8)` ticks before running a program of `D`
 decoded bytes. It then charges for each executed instruction, including
-instructions in loops and shared routines. Base hash instructions can
-process at most 85 SHA-256 compression blocks per 86 ticks, counting the
-full padded hash inputs. A block can therefore fund at most **15,813,953**
-such blocks. The audit counts authentication, transaction hashing, and
-curve work separately.
+instructions in loops and shared routines. Explicit hash instructions
+can process at most 85 logical SHA-256 compression blocks per 86 ticks.
+An empty-prefix [`CHAIN`](studies/normalized-ops/executed-work.md#what-can-be-maximized-exactly)
+can reach this rate with 255 rounds for 258 ticks. A block can therefore
+fund at most **15,813,953** such blocks. The audit counts authentication,
+transaction hashing and curve work separately.
+
+For `SHA256STREAM`, let `m` count expanded segments and `u = ceil(m/8)`.
+Each segment contributes at most 520 bytes plus eight for framing. With
+up to 63 pending bytes and nine bytes for the padding marker and length,
+the call processes at most `ceil((528m + 72)/64) ≤ 66u + 2` blocks.
+Dispatch and segment charges add at least `1 + 2u` ticks beyond the
+blocks, keeping the rate below 85/86. `PATH TAPBRANCH` charges four ticks
+per parent for three logical blocks, including the saved tag block.
 
 Compact Zstd limits each decoded program to 4,000,000 bytes and 16 times the
 size of its serialized witness. Across a block, at most 64 MB can be
@@ -33,8 +42,9 @@ loops and calls return to earlier instructions.
 **Full-width reductions share the same limit.** Each `REDUCE` can
 process 520 byte pairs for one dispatch tick, including when both
 operands come from memory. Let `R` count reductions, `S` count named
-secp256k1 checks, and `H` count padded SHA-256 blocks in `HASH`,
-`CHAIN` and `PATH`. The [tariff](register-script.md#work-accounting) implies
+secp256k1 checks, and `H` count logical SHA-256 blocks in `SHA256STREAM`
+(including `HASH`), `CHAIN` and both forms of `PATH`. The
+[tariff](register-script.md#work-accounting) implies
 
 ```text
 R + 200 × S + ceil(86 × H / 85) ≤ 16,000,000 ticks

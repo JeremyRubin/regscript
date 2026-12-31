@@ -3,7 +3,9 @@ import CheckSailStandalone
 /-!
 # Does the linked RV64 verifier return the model's result?
 
-Sail companion to RegScript/Headline.lean.
+Sail companion to RegScript/Headline.lean. These return theorems
+use the address-specific image at `ab2b8ee1`. For the current verifier,
+see check_extension_sail.py and sail/README.md.
 
 * Start with `rv64_model` for arbitrary serialized witnesses.
 * Use `rv64_source` for the same comparison with the source verifier.

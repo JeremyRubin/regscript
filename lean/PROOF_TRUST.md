@@ -6,8 +6,8 @@ with one cursor array for the entire program. The
 [coverage notes](README.md#coverage-of-the-current-release)
 give the commands for rebuilding and independently checking the proofs.
 
-The [generator](GenerateC.lean) writes **124 verifier functions**
-across seven [translation units](../interpreter/Makefile) and their
+The [generator](GenerateC.lean) writes **130 verifier functions**
+across eight [translation units](../interpreter/Makefile) and their
 local headers, plus **31 functions** and **seven sequence tables** in
 [the compact decoder](../p2mr-program-compression/z16.c).
 The committed C builds without Lean. Platform selection, record layouts
@@ -19,13 +19,19 @@ In [pages.c](../interpreter/pages.c), Lean generates `rs_page_read` and
 `rs_page_instruction` identifies the spans to check and `rs_scan_program`
 sets up the public scan.
 
+Nine other handwritten functions in those units and headers handle
+streamed operands, framing, transaction fields and bank operations.
+The [coverage test](check_source_changes.py) names all thirteen by
+file. The portable [SHA-256 implementation](../interpreter/sha256.c)
+and [host adapter](../interpreter/host.c) are separate translation units.
+
 Use the [review checklist](#reviewing-a-change) to check three separate claims.
 
 1. **Did we compile the intended source?** `lake exe generate_c --check`
    compares each marked region byte for byte. The [coverage test](check_source_changes.py)
    enumerates Clang function definitions in the release units and checks
-   that each lies inside its own region, except for the four functions
-   above. The test rejects additions to or omissions from that list.
+   that each lies inside its own region, except for the thirteen
+   listed functions. The test rejects additions to or omissions from that list.
 2. **How did the compiler parse it?** A Lean function predicts a typed
    syntax tree from the program without calling the printer. The kernel
    compares that tree with [Clang's JSON](RegScript/CSourceTree.lean)
@@ -46,37 +52,45 @@ and [remaining failure modes](#what-could-still-slip-through).
 
 ## Extended instructions
 
-The release counts above describe the base build. The opt-in build
-adds [six generated functions](RegScript/Verifier/Programs/ExtensionOps.lean),
-[three changes to dispatch and a constant table](RegScript/Verifier/Programs/Extensions.lean).
-Run `lake exe generate_c --check` for both sets of marked regions.
-[Source](RegScript/Extensions/Source.lean) compares the extended walk,
-stream decoder, constant lookup, vector join, hash handlers and
-the extended CHAIN input path with Clang's typed trees.
-[BankSource](RegScript/Extensions/BankSource.lean) checks the trees
-for the handwritten bank, field and numeric operand helpers.
+The default `0xda` interpreter runs [one grammar](../register-script-introspection.md).
+[ReleaseHost.execute](RegScript/ReleaseSpend.lean) passes the transaction,
+index, annex flag and authenticated input paths to the
+[instruction reader and evaluator](RegScript/Extensions/Instructions.lean).
+The [signed replay](ReplaySpends.lean) extracts the selected path from
+the same control block used for authentication.
+
+The 130 verifier functions include [six generated handlers](RegScript/Verifier/Programs/ExtensionOps.lean)
+checked by [direct Clang tree equality](RegScript/Extensions/Source.lean).
+The [walker](RegScript/Verifier/Programs/Extensions.lean) dispatches
+streams, joins and bank operations before its shared cases. The
+[CHAIN reader](RegScript/Verifier/Programs/Hash.lean) handles both
+witness and indexed inputs. [BankSource](RegScript/Extensions/BankSource.lean)
+checks trees for handwritten bank, field and numeric operand helpers.
 Its ring proofs assume admitted storage and successfully read counts.
 
-[Instructions](RegScript/Extensions/Instructions.lean) checks framing
-and interprets mixed programs. [Operation proofs](../register-script-introspection.md#verification)
-address state encoding, costs, field selection and the effect of
-changing the live range. The host must supply authenticated paths
-and a consistent transaction. The C callback adapter, external cell traversal,
-host digest routing and portable SHA-256 implementation are tested
-separately. The source checks
-establish the shape of these handlers. A proof relating every C
-execution to the Lean interpreter remains open.
+The [operation proofs](../register-script-introspection.md#verification)
+address state encoding, framing, costs, field selection and the effect
+of changing the live range. The host must supply authenticated paths
+and a consistent transaction. Tests cover the transaction callback,
+external cell traversal, host digest routing and portable SHA-256.
+A proof relating every C execution to the Lean interpreter remains open.
 
-The [extension Sail replay](sail/README.md#extended-verifier) checks
-the separately linked text. The release's address-specific handler
-proofs apply only to the base image.
+**Scope of the comparisons below.** The scheduled, Base and Nano
+comparisons use the earlier instruction model. In particular, a proof
+about a fallback case in the shared reader does not establish that a
+header reaches it. The active reader intercepts `HASH` as a stream and
+selects `TXGET` and `PATH TAPBRANCH` before testing policy markers.
+The [current RV64 replay](sail/README.md#extended-verifier) checks
+the linked instructions. The address-specific proofs of return below
+refer to the image from `ab2b8ee1`.
 
 ## Host status
 
 The [public adapter](../interpreter/host.c) distinguishes
 `RS_INVALID` (0), `RS_VALID` (1) and `RS_HOST_ERROR` (2).
 [HostStatus](RegScript/CSource/HostStatus.lean) checks the Clang trees
-for all six callbacks and the guard for missing required services.
+for the six original callbacks and the guard for missing required services.
+The transaction reader is required only when a program requests its data.
 Authentication, signature message construction and explicit-domain
 validation can reject the input. The other three callbacks report
 completion. A successful Schnorr service can write a negative verdict
@@ -201,10 +215,16 @@ from `lean/` after `lake build`.
 
 ## Linked RV64 verifier
 
-**Coverage of the revised link.** The [entry gate](RegScript/RV/Verifier/Entry.lean),
+The [current link check](check_rv64.py) rebuilds the interpreter,
+decoder and memory routines with Clang and LLD. It compares the flat
+binary with the [committed SHA-256 digest](RegScript/RV/Verifier/current.sha256).
+[Sail and Unicorn](sail/README.md#extended-verifier) use this same
+check before testing the current link.
+
+**Address-specific results at `ab2b8ee1`.** The [entry gate](RegScript/RV/Verifier/Entry.lean),
 [funded return](RegScript/RV/Verifier/PooledEntry.lean) and
-[batch ID decision](RegScript/RV/Verifier/BatchId.lean) refer to the current
-bytes. The [header tests](RegScript/RV/Verifier/Markers.lean) locate the
+[batch ID decision](RegScript/RV/Verifier/BatchId.lean) refer to the
+[pinned image](RegScript/RV/Verifier/Image.lean). The [header tests](RegScript/RV/Verifier/Markers.lean) locate the
 table entry for the effect group and follow both retired timelock bytes
 from that destination to SUCCESS without an operand read. The
 [mapped table proof](sail/VerifierMarkerDispatch.lean) starts with
@@ -231,15 +251,12 @@ tracker invokes a separate page check outside these execution proofs.
 The RV64 link covers the internal kernels. See the [host boundary](RegScript/CSource/HostStatus.lean) for
 the source checks on the public service adapter.
 
-[check_rv64.py](check_rv64.py) links the packed release verifier and
-portable compact decoder at `0x10000` and assembles [four memory
-routines](../interpreter/rv64/memory.S) into the same RV64 proof image.
-It compares the new link with the [verifier and decoder](RegScript/RV/Verifier/Image.lean)
-and [memory words](sail/Libc/Words.lean), including the read-only data
-and the positions of the entry points. The regular Lake target checks
-the machine model against the verifier and decoder bytes.
-The [layout proof](RegScript/RV/Verifier/Code.lean)
-places read-only data immediately after the text at `0x19800`. Rebuilding the image requires Clang and LLD.
+The [pinned verifier and decoder](RegScript/RV/Verifier/Image.lean)
+start at `0x10000`. The [layout proof](RegScript/RV/Verifier/Code.lean)
+places read-only data immediately after the text at `0x19800`. The
+[memory words](sail/Libc/Words.lean) encode the four linked
+[memory routines](../interpreter/rv64/memory.S). To reproduce the
+pinned verifier from C, run the link check in a checkout of `ab2b8ee1`.
 
 The [separate Sail build](sail/README.md) checks decoding and encoding
 at **9,769 instruction positions**. The verifier and decoder supply
@@ -1777,8 +1794,9 @@ the ordinary build.
 
 Lean imports **124 generated verifier functions** and **31 compact
 decoder functions** as typed [`Verifier.Program` records](RegScript/Verifier/IR.lean).
-The [coverage test](check_source_changes.py) compares their names
-with the functions found by Clang, counting an included definition
+Six more verifier functions use [direct tree comparisons](RegScript/Extensions/Source.lean)
+outside this recovery pass. The [coverage test](check_source_changes.py)
+compares all 161 names with the functions found by Clang, counting an included definition
 once. It counts the verifier and decoder separately because both
 define `field`. The original generator determines the second check.
 
@@ -1834,7 +1852,7 @@ This caught a bug in the first version of the reader.
 
 Yes. [`Clang.Release.declarations`](RegScript/CSource/Clang/Release.lean)
 checks the actual input and output of `readDeclaration` for all
-155 generated functions and the alternate portable `floor_log2`.
+155 recovered functions and the alternate portable `floor_log2`.
 For every record, the result must contain both its inline attribute
 flag and its entire program. This checks the parser the importer
 ran during elaboration, including its treatment of the last child.
@@ -2472,7 +2490,7 @@ named theorems when Lean checks the changed program.
 | Reverse the REPEAT and POLICY comparisons | `HeaderDispatch.repeat_eq` and `policy_eq` |
 | Change the header offset, register width check or cache reset | `sighash_source` |
 | Change the expected cache stores | `Sighash.select_site_source` |
-| Change the early marker from `0xcf` to `0xce` | `HeaderDispatch.marker_eq` |
+| Change the fallback marker from `0xcf` to `0xce` | `HeaderDispatch.marker_eq` |
 | Debit two ticks for dispatch | `HeaderDispatch.paid_eq` |
 | Skip the vector prefix twice and ignore the count | `BaseScan.vector_order` |
 | Remove the zero-round guard from `declared_chain_work` | `declared_chain_safe` |
@@ -2639,7 +2657,7 @@ return. There are two parts to the proof.
 
 1. **Static coverage.** [Inventory.release](RegScript/CSource/Fault/Inventory.lean)
    compares the ordered tree of compiled operations with a separate
-   projection of the imported Clang tree. This covers 155 release
+   projection of the imported Clang tree. This covers the 155 recovered
    definitions plus the alternate portable `floor_log2`. It includes
    both arms of branches and the bodies of loops. The comparison omits
    unevaluated `sizeof` operands and constant case selectors. The
@@ -3178,8 +3196,12 @@ recovers the shift, mask, bank interval and debit amount from Clang.
 The [marker decoder](RegScript/CSource/Header/Operands.lean) extracts
 the disjunction of two family tests and a single header test.
 `marker_eq` checks the imported test even for arguments supplied
-independently of the header byte. Families 8 and 15 and the byte
-`0xcf` select this arm.
+independently of the header byte. The [primary test](RegScript/CSource/Header/Arms.lean)
+returns first for `TRIM`, `LOADPATH`, `SHA256STREAM` and `JOIN`.
+`immediate_marker` checks all 256 bytes. Only families 8 and 15
+reach the marker. The `0xcf` byte selects `LOADPATH`.
+The [policy projection](RegScript/CSource/Header/Predicates.lean) checks
+the priority of `TXGET` and `PATH TAPBRANCH` over reserved selectors.
 The parser checks that scan
 mode skips the charge and a failed debit exits before the increment.
 `paid_eq` gives the execution result for any debit and dispatch

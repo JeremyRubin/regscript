@@ -6,7 +6,7 @@ and withdrawal witnesses take **801 bytes** together in raw form. The proposed
 Tapscript vault takes **316 bytes** for those two inputs because its
 opcodes handle the tree update and payout template directly.
 
-## Checking a vault with the base instructions
+## Checking a vault by reconstructing the digest
 
 The program builds the outputs the vault allows. It combines their hash
 with the transaction fields and field hashes supplied in the witness. `SIGHASH DEFAULT`
@@ -108,8 +108,7 @@ example have different balances.
 
 ## Reusing the authenticated P2MR path
 
-The [playground extension](../../register-script-introspection.md#authenticated-script-paths)
-uses `LOADPATH` to replace the contents of a `u256` bank of at least
+Use [`LOADPATH`](../../register-script-introspection.md#authenticated-script-paths) to replace the contents of a `u256` bank of at least
 128 slots with the selected siblings. `COUNT` then gives the depth.
 `PATH TAPBRANCH` consumes siblings from the front. A partial fold
 leaves the suffix available for a replacement subtree until the next
@@ -118,7 +117,7 @@ sibling reads.
 
 The depth-one trigger can read its recovery sibling from the control
 block with a hypothetical `GETP2MRPATH`. It then hashes the replacement
-leaf with that sibling using P2MR's sorted `TapBranch` rule. Today's
+leaf with that sibling using P2MR's sorted `TapBranch` rule. Addressed
 `PATH` reads siblings from the witness stream and uses an indexed hash
 format for a different kind of Merkle tree.
 [BIP 360](https://bitcoin.org/bip/360/#script-validation) ·
@@ -140,12 +139,11 @@ deeper trees by folding the remaining path in the validator.
 
 ## Reading transaction fields by index
 
-The [experimental playground instructions](reference.md#experimental-instructions)
-include `TXGET dst field [index]` for version, locktime, counts and
-individual input and output fields. The vault
-could read the spent amount, subtract its fee, and compare the result
+Use [`TXGET`](reference.md#transaction-fields-and-hashing) for version,
+locktime, counts and individual input and output fields. The vault
+can read the spent amount, subtract its fee, and compare the result
 and the new P2MR script with output zero.
-[Candidate field semantics and prices](../../register-script-introspection.md#indexed-transaction-fields)
+[Field semantics and prices](../../register-script-introspection.md#indexed-transaction-fields)
 
 ```text
 TXGET r1 INPUT_AMOUNT b0;
@@ -156,8 +154,7 @@ TXGET r8 OUTPUT_AMOUNT b0;
 VERIFY_EQUAL r8 r6;
 ```
 
-With the current encoding and these proposed reads, the trigger would
-take an estimated **467 raw witness bytes**, the withdrawal **161** and
+With these indexed reads, the trigger would take an estimated **467 raw witness bytes**, the withdrawal **161** and
 recovery **159**. The trigger would still build the withdrawal leaf and
 hash the branch in script. The earlier flat CTV sketch below also assumes
 native path operations and a different withdrawal digest.

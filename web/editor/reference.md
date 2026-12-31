@@ -392,8 +392,8 @@ from memory region 0.
 | Transaction signatures | `SIGHASH dst type` (name, number or one-byte register, optional `CODEPOSITION` suffix), `BIP340SCHNORRVERIFY expected key signature message` |
 | Curve selection | `LOADCURVE secp256k1`, `LOADCURVE P-521`, or `LOADCURVE EXPLICIT p a b Gx Gy n` with six equal-width hex literals. |
 
-The editor enables the [experimental instructions](#experimental-instructions)
-below in leaf `0xda`. It rejects the separate legacy-hash mnemonics
+See also [transaction fields and hashing](#transaction-fields-and-hashing).
+The editor rejects the separate legacy-hash mnemonics
 `RIPEMD160`, `SHA1` and `HASH160`. Their proposed soft fork assigns
 `bD 10` to `RIPEMD160` and `bD 0d` to `SHA1`, where `D` is the
 destination nibble. It composes HASH160 from `HASH` with a 32-byte
@@ -417,19 +417,18 @@ the word uses two's complement. For example, `SUB r0 b0 b1; PACK r1 r0 scriptnum
 packs the all-ones word as `81` (−1). `PACKCOMPACT` writes CompactSize
 bytes to its destination.
 
-The base `SPECSTR` IDs load [32-byte constants](../../register-script.md#instructions).
+`SPECSTR` IDs 0–6 load [32-byte constants](../../register-script.md#instructions).
 The names `TapLeaf`, `TapBranch`, `TapSighash`, `TapTweak`,
 `BIP0340/challenge` and `RegisterScript/BIP340SCHNORR/expand` select
 tag digests. `SLH128sPurePrefix` supplies the literal prefix for pure
-SLH-DSA. Unassigned numeric IDs trigger `SUCCESS` during the scan.
+SLH-DSA. IDs 16–22 load [40-byte SHA-256 starting states](../../register-script-introspection.md#initial-and-tagged-states).
+Unassigned numeric IDs trigger `SUCCESS` during the scan.
 
-### Experimental instructions
+### Transaction fields and hashing
 
-The playground uses the [extension draft](../../register-script-introspection.md).
-**Use these examples for testing only.** The base verifier treats some
-extension headers as `SUCCESS`, which can accept the entire program
-before running any checks. The extended hash and vector formats also
-change how the verifier reads instruction boundaries.
+Use [transaction fields and streaming SHA-256](../../register-script-introspection.md)
+to inspect inputs and outputs, fold script paths and hash fields across
+multiple instructions.
 
 | Operation | Assembly |
 | --- | --- |
@@ -749,7 +748,7 @@ reads a chain state from the witness and pushes its endpoint onto memory region 
 The body is encoded once. The outer program supplies the digit register
 `r12` and the address prefix in `r11`.
 
-The extended `CHAIN` can read the same state and digit directly when
+`CHAIN` can read the same state and digit directly when
 the program does not need the temporary registers afterward.
 
 ```text

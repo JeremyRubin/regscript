@@ -99,11 +99,11 @@ opcodes cut native verification time by 69% relative to the compact
 shared routine. RegScript retains both `CHAIN` and `PATH` for that
 performance benefit. [Combined study and fresh signed spend](hash-routines.md)
 
-The [streaming SHA-256 extension draft](../register-script-introspection.md#streaming-sha-256)
+The [streaming SHA-256 specification](../register-script-introspection.md#streaming-sha-256)
 lets both `SHA256STREAM` modes consume vectors. Its executable
 model checks that an unaligned split yields the same digest as a
 single call and that a precomputed tag state preserves the tagged
-hash. See [native extension timings](pricing/extensions.md) for the
+hash. See [native vector timings](pricing/extensions.md) for the
 implemented vector interface. The measurements below cover the earlier
 interface with block-aligned reuse.
 

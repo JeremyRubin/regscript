@@ -41,16 +41,11 @@ encodings whose measurements require the cited Git revisions.
 | [Compact Zstd for P2MR](p2mr-program-compression.md) | Consensus (soft fork) | Send a program raw or compressed under the same output commitment, except for raw-only Tapscript |
 | [Wide REPEAT](register-script-widerepeat.md) | Consensus (soft fork) | Run a loop body longer than 255 bytes, still with at most 256 iterations |
 
-### Proposed extensions
-
-[Transaction fields and streaming SHA-256](register-script-introspection.md)
-covers `TXGET`, `LOADPATH`, `PATH TAPBRANCH`, `TRIM`, `SHA256STREAM` and
-framed vectors plus direct `CHAIN` inputs in an opt-in verifier and
-the playground.
-**Use the same grammar throughout.** The base verifier can accept a
-whole script at a reserved header or parse vector operands differently.
-The draft does not activate them. [Build and test the extension](interpreter/README.md#extended-instructions)
-· [Native timings](studies/pricing/extensions.md)
+The [transaction fields and streaming SHA-256 rules](register-script-introspection.md)
+are part of Register Script. They cover `TXGET`, `LOADPATH`, `PATH TAPBRANCH`,
+`TRIM`, `SHA256STREAM`, framed vectors and direct `CHAIN` inputs.
+[Host integration](interpreter/README.md#transaction-fields-and-hashing) ·
+[Native timings](studies/pricing/extensions.md)
 
 ### Hashes and signature verification
 
@@ -140,18 +135,25 @@ to the same instruction must authorize different actions. The BIP
 follows a six-block hashlock from the spending rules through generated
 C to the return register of the compiled RISC-V verifier at `837759d68`.
 
-For the current verifier, the [Sail proofs](lean/PROOF_TRUST.md#public-verifier-execution)
-follow both standalone and pooled entry points through return. They
-assume resident memory, a null page tracker and the stated host
-services. The [decoder proofs](lean/PROOF_TRUST.md#compact-zstd-in-the-release-image)
-cover four separate entry points in the same image.
+For the current `0xda` verifier, Lean checks the
+[instruction rules and C handlers](register-script-introspection.md#verification).
+Sail checks the linked RV64 instructions and Unicorn exercises the
+binary. Both use the [same image digest](lean/RegScript/RV/Verifier/current.sha256).
+The [proof guide](lean/PROOF_TRUST.md#extended-instructions)
+explains the remaining assumptions.
+
+The [return proofs](lean/PROOF_TRUST.md#public-verifier-execution)
+for the standalone and pooled entries and [four decoder entries](lean/PROOF_TRUST.md#compact-zstd-in-the-release-image)
+refer to the earlier linked image at `ab2b8ee1`. Those proofs depend
+on specific instruction addresses. They assume resident memory,
+a null page tracker and the stated host services.
 
 | Review question | Where to start |
 | --- | --- |
 | How do branches become circuits? | [Symbolic joins and clocked NanoBase](posts/clocking-nanobase.md) |
 | What are the main theorems? | [Headline](lean/RegScript/Headline.lean), [RV64](lean/HeadlineRV64.lean) and [proof map](lean/RegScript/README.md) |
 | Which rules does Lean check? | [Release proofs and formal model](lean/README.md#coverage-of-the-current-release) |
-| Which bytes run on RV64? | [Linked verifier](lean/PROOF_TRUST.md#linked-rv64-verifier) and [decoder](lean/PROOF_TRUST.md#compact-zstd-in-the-release-image) |
+| Which bytes run on RV64? | [Current image check](lean/check_rv64.py) and [earlier linked verifier](lean/PROOF_TRUST.md#linked-rv64-verifier) |
 | What must the node supply? | [Host contracts](lean/PROOF_TRUST.md#public-verifier-execution) and [resident execution](interpreter/README.md#embedding-the-vm) |
 | Which page schedules fit? | [Placement theorem](lean/RegScript/PageSchedule.lean) and [reference host](demo/register_validation.py) |
 | How can I check the proof dependencies? | [Build targets and graph report](lean/README.md#find-the-proof-you-want-to-check) |
@@ -188,11 +190,15 @@ the Tapscript withdrawal with CSV and CTV.
 
 ## Standard FIPS-205 spend
 
-The current draft fits a standard SLH-DSA-SHA2-128s check into a 182-byte
+The published SLH-DSA-SHA2-128s example uses a 182-byte
 program. It calls `CHAIN` once per Winternitz chain in a loop. Its
 three-byte directory reserves 35 slots of 16 bytes, and its 7,984-byte
 witness stream fits in one item. An earlier prototype used one `CHAINS`
 instruction for each set of 35 chains and split its arguments into 34 items.
+
+Using [direct `CHAIN` inputs](register-script-introspection.md#chain-inputs)
+reduces this program to 176 bytes and its dispatch count from 871 to
+381. The table and signed example below use the published program.
 
 | Register verifier | Witness in the signed example | Witness that funds every valid round count |
 | --- | ---: | ---: |
