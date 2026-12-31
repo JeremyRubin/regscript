@@ -11,7 +11,7 @@ def bit (e : BVExpr w) (i : Fin w) : BVLogicalExpr :=
 theorem bit_eq (e : BVExpr w) (i : Fin w) (a : BVExpr.Assignment) :
     (bit e i).eval a=(e.eval a).getLsbD i.val := by
   change (((e.eval a).extractLsb' i.val 1)==1#1) = _
-  have single (x : BitVec 1) : (x==1#1)=x.getLsbD 0 := by bv_decide
+  have single (x : BitVec 1) : (x==1#1)=x.getLsbD 0 := by bv_normalize
   rw [single,BitVec.getLsbD_extractLsb'];simp
 
 private def wire (src : Layout n m) (ps : Lean.RArray (PortProgram.Port n)) (b : BVBit) : Source m :=

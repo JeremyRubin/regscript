@@ -1,3 +1,4 @@
+import RegScript.Nano.Circuit.BitFacts
 import RegScript.BankPlan
 import RegScript.Nano.Program.CompiledMerkle
 import RegScript.Nano.Curve.Root
@@ -29,7 +30,7 @@ theorem le32_eq (a : BVExpr.Assignment) (x : Word) (k : BitVec 32) :
     omega
   simp only [BVExpr.eval_un,BVExpr.eval_extract,BVExpr.eval_bin,BVExpr.eval_append,BVExpr.eval_const,
     BVBinOp.eval_add,BVUnOp.eval_not,digits]
-  bv_decide
+  rw [BitVec.add_comm]; exact BitFacts.le _ _
 
 private theorem le64_eq (a : BVExpr.Assignment) (x : BVExpr 64) (k : BitVec 64) :
     flag a (le64 x k) = decide ((x.eval a).toNat ≤ k.toNat) := by
@@ -43,7 +44,7 @@ private theorem le64_eq (a : BVExpr.Assignment) (x : BVExpr 64) (k : BitVec 64) 
     omega
   simp only [BVExpr.eval_un,BVExpr.eval_extract,BVExpr.eval_bin,BVExpr.eval_append,BVExpr.eval_const,
     BVBinOp.eval_add,BVUnOp.eval_not,digits]
-  bv_decide
+  rw [BitVec.add_comm]; exact BitFacts.le _ _
 
 private theorem pick_eq (p : Bit) (x y : Word) (a : BVExpr.Assignment) :
     (CurveRoot.pick p x y).eval a = if flag a p then x.eval a else y.eval a := CurveRoot.pick_eq ..

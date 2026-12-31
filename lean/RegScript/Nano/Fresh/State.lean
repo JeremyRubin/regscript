@@ -88,12 +88,16 @@ private theorem config_fields (cap word step : BitVec 32) :
       z.getLsbD 0=true ∧ z.getLsbD 1=((0#22 ++ word.extractLsb' 0 10) != step) ∧
       z.extractLsb' 2 10=word.extractLsb' 0 10 ∧
       z.extractLsb' 12 64=(if word.getLsbD 10 then cap.setWidth 64 else 0) ∧
-      z.extractLsb' 76 64=cap.setWidth 64 := by simp only [config];bv_decide
+      z.extractLsb' 76 64=cap.setWidth 64 := by
+    simp (disch := decide) only [config, BitVec.getLsbD_append, BitVec.extractLsb'_append_eq_of_add_le,
+      BitVec.extractLsb'_append_eq_left]
+    cases word.getLsbD 10 <;> simp [BitVec.setWidth_eq_append]
   obtain ⟨present,var,w,n,c⟩ := fields
   refine ⟨present,?_,?_,?_,?_⟩
   · rw [var]
     have narrow : (0#22 ++ word.extractLsb' 0 10).toNat = word.toNat%1024 := by
-      have extend : (0#22 ++ word.extractLsb' 0 10)=(word.extractLsb' 0 10).setWidth 32 := by bv_decide
+      have extend : (0#22 ++ word.extractLsb' 0 10)=(word.extractLsb' 0 10).setWidth 32 :=
+        (BitVec.setWidth_eq_append (by decide : 10 ≤ 32)).symm
       rw [extend,BitVec.toNat_setWidth_of_le (by decide : 10≤32)]
       simp [BitVec.extractLsb'_toNat]
     change ((_ != step) : Bool) = (word.toNat%1024 != step.toNat)
