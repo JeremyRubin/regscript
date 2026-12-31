@@ -2609,9 +2609,12 @@ has several checks for this case.
   including the portable decoder alternative. It visits both arms of a
   branch, call arguments, loop bodies and local initializers. It checks
   operators, direct callee names, callback fields and the bases of
-  dereferences, subscripts and pointer members. It does not resolve
-  calls across translation units. An initialized local needs a later
-  reference in scope. A reference inside `sizeof` does not count.
+  dereferences, subscripts and pointer members. The walker can call
+  `rs_extension` and `rs_initial_state` with their declared signatures.
+  The CHAIN reader can invoke the `release_reads` callback on external
+  cells. This check does not resolve calls across translation units.
+  An initialized local needs a later reference in scope. A reference
+  inside `sizeof` does not count.
   A later assignment can count, so this rule checks references to
   the name. It cannot establish how the program uses the value.
 * [`CellWrite.ignored_load`](RegScript/CSource/Physical/ReadDefined.lean)
@@ -2673,8 +2676,11 @@ return. There are two parts to the proof.
    applies the same argument to a nested named call. [Name and
    arity](RegScript/CSource/Fault/Link.lean) uniquely select an internal
    definition for either decoder build, including the two local
-   functions called `field`. The other named calls go through the
-   [eight checked library functions](RegScript/CSource/Fault/Library.lean).
+   functions called `field`. Other named calls go to the
+   [library model](RegScript/CSource/Fault/Library.lean). It implements
+   eight functions. Execution in this model stops at `rs_page_instruction`,
+   `rs_extension` or `rs_initial_state`. Their bodies fall outside the
+   recovered inventory. The return theorem assumes a completed trace.
 
 [Typed accesses](RegScript/CSource/Fault/Primitives.lean) separate
 locations from values. An update requires the load, the computation
