@@ -103,12 +103,12 @@ theorem result_eq (capacity : Nat) (sel : ByteExpr) (v : Row) (a : BVExpr.Assign
       decide ((read (v.eval a)).length = n.toNat) := by
     rw [zero_eq,length_read]
     change decide ((((length v).eval a) ^^^ n).toNat = 0) = decide (((length v).eval a).toNat = n.toNat)
-    have k (x : BitVec 10) : (x ^^^ n = 0) ↔ x = n := by bv_decide
+    have k (x : BitVec 10) : (x ^^^ n = 0) ↔ x = n := by bv_normalize
     apply Bool.eq_iff_iff.mpr
     simp only [decide_eq_true_eq]
     exact (show (x : BitVec 10) → (x ^^^ n).toNat = (0#10).toNat ↔ x.toNat = n.toNat from
       fun x => BitVec.toNat_inj.trans ((k x).trans BitVec.toNat_inj.symm)) _
-  have lo (h : BitVec 1) (n : BitVec 64) : (h ++ n).getLsbD 64 = h.getLsbD 0 := by bv_decide
+  have lo (h : BitVec 1) (n : BitVec 64) : (h ++ n).getLsbD 64 = h.getLsbD 0 := by bv_normalize
   have combine (x y : Bit) : flag a (.bin x .or y) = (flag a x || flag a y) := by simp [flag]
   have select (p x y : Bit) : flag a (HeaderFacts.select p x y) =
       if flag a p then flag a x else flag a y := by

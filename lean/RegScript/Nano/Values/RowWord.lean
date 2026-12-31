@@ -1,3 +1,4 @@
+import RegScript.Nano.Circuit.BitFacts
 import RegScript.Nano.Values.ValueALU
 import RegScript.CPolicyWord
 
@@ -23,7 +24,7 @@ theorem below_eq (v lim : Word) (a : BVExpr.Assignment) :
   simp only [below,flag,Field.widen,BVExpr.eval_extract,BVExpr.eval_bin,BVExpr.eval_append,BVExpr.eval_un,
     BVExpr.eval_const,BVUnOp.eval_not,BVBinOp.eval_add]
   change _ = decide (v.eval a<lim.eval a)
-  bv_decide
+  exact BitFacts.lt _ _
 
 private def tagged (v : Word) (tag : UInt8) (n : Nat) : Row := fixed (ShaMessage.literal tag :: little v n)
 

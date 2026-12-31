@@ -1,3 +1,4 @@
+import RegScript.Nano.Circuit.BitFacts
 import RegScript.Packed
 import RegScript.Nano.Values.ValueNumber
 
@@ -107,7 +108,7 @@ private theorem equal_eq (x y : Word) (a : BVExpr.Assignment) :
   change (!decide ((x.eval a ^^^ y.eval a).toNat ≠ 0)) = _
   by_cases eq : x.eval a = y.eval a
   · simp [eq]
-  · have nz : x.eval a ^^^ y.eval a ≠ 0 := by bv_decide
+  · have nz : x.eval a ^^^ y.eval a ≠ 0 := by bv_normalize
     have hn : (x.eval a ^^^ y.eval a).toNat ≠ 0 := fun h => nz (BitVec.toNat_inj.mp h)
     have h : UInt64.ofBitVec (x.eval a) ≠ UInt64.ofBitVec (y.eval a) := fun same => eq (congrArg UInt64.toBitVec same)
     rw [beq_eq_false_iff_ne.mpr h]; exact congrArg Bool.not (decide_eq_true hn)
@@ -115,7 +116,7 @@ private theorem equal_eq (x y : Word) (a : BVExpr.Assignment) :
 private theorem less_eq (x y : Word) (a : BVExpr.Assignment) :
     flag a (less x y) = decide (UInt64.ofBitVec (x.eval a) < UInt64.ofBitVec (y.eval a)) := by
   change (((0#1 ++ ~~~(x.eval a))+(0#1 ++ y.eval a)).extractLsb' 64 1).getLsbD 0 = _
-  bv_decide
+  exact BitFacts.lt _ _
 
 theorem alu_eq (op : Kind) (x y : Word) (a : BVExpr.Assignment) :
     observe a (alu op x y) = expected op ⟨x.eval a⟩ ⟨y.eval a⟩ := by
@@ -125,7 +126,7 @@ theorem alu_eq (op : Kind) (x y : Word) (a : BVExpr.Assignment) :
     rfl
   | sub =>
     simp only [observe,alu,expected,Option.map_none,word_eq,BVExpr.eval_bin,BVBinOp.eval_add,BVExpr.eval_un,BVUnOp.eval_not,BVExpr.eval_const]
-    have sub (m n : BitVec 64) : m + (~~~n+1) = m-n := by bv_decide
+    have sub (m n : BitVec 64) : m + (~~~n+1) = m-n := by rw [BitVec.sub_eq_add_neg, BitVec.neg_eq_not_add]; rfl
     rw [sub]; rfl
   | eq => simp only [observe,alu,expected,Option.map_none,boolean_eq,equal_eq]
   | lt => simp only [observe,alu,expected,Option.map_none,boolean_eq,less_eq]

@@ -39,7 +39,7 @@ private theorem sameLength_eq (x y : Row) (a : BVExpr.Assignment) :
   simp only [Field.nat,BVExpr.eval_bin,BVBinOp.eval_xor]
   by_cases h : (length x).eval a=(length y).eval a
   · simp [h]
-  · have bits : (length x).eval a ^^^ (length y).eval a≠0 := by bv_decide
+  · have bits : (length x).eval a ^^^ (length y).eval a≠0 := by bv_normalize
     have nonzero : ((length x).eval a ^^^ (length y).eval a).toNat≠0 := fun zero => bits (BitVec.toNat_inj.mp zero)
     have len : ((length x).eval a).toNat≠((length y).eval a).toNat := fun eq => h (BitVec.toNat_inj.mp eq)
     rw [beq_eq_false_iff_ne.mpr len]; exact congrArg Bool.not (decide_eq_true nonzero)

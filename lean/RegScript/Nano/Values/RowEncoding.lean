@@ -31,7 +31,8 @@ private theorem sameSize_eq (x : Row) (n : Nat) (a : BVExpr.Assignment) (small :
   rw [sameSize,zero_eq,length_read]
   have eqv (u v : BitVec 10) : ((u^^^v).extractLsb' 0 64).toNat=0 ↔ u=v := by
     rw [show (0:Nat)=(0#64).toNat from rfl,BitVec.toNat_inj]
-    bv_decide
+    rw [← BitVec.toNat_inj, BitVec.extractLsb'_toNat, BitVec.toNat_zero, Nat.shiftRight_zero,
+      Nat.mod_eq_of_lt (Nat.lt_trans (u ^^^ v).isLt (by decide)), ← BitVec.toNat_zero (w := 10), BitVec.toNat_inj, BitVec.xor_eq_zero_iff]
   simp only [BVExpr.eval_extract,BVExpr.eval_bin,BVBinOp.eval_xor,BVExpr.eval_const,eqv,←BitVec.toNat_inj,
     BitVec.toNat_ofNat,Nat.mod_eq_of_lt small]
 

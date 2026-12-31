@@ -83,7 +83,7 @@ theorem signed_eq (w : Word) (a : BVExpr.Assignment) :
     rw [HeaderFacts.select_eq,sign,CPolicyEncode.magnitude];split
     · apply BitVec.toNat_inj.mpr
       change ~~~(w.eval a)+1=0-(w.eval a)
-      bv_decide
+      bv_normalize
     · rfl
   rw [signed,HeaderFacts.select_eq,flag,Field.nonzero_eq,CPolicyEncode.encodeBits]
   change read (if decide (n.toNat≠0) then (chunks abs neg 8).eval a else _) = if n=0 then _ else _
