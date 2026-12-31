@@ -12,17 +12,17 @@ structure Backend (σ : Type) where
 
 /-- The circuit inputs are fixed by the stream length. A success marker
 settles the scan before the final stream-exhaustion check. -/
-def predicate (b : Backend σ) (host : Host) (program : Bytes) (length budget : Nat) :
+def predicate (reader : FrameReader) (b : Backend σ) (host : Host) (program : Bytes) (length budget : Nat) :
     Predicate :=
   match ReleaseDirectory.parse program with
   | none => .const false
   | some (d,cost) =>
     if cost ≤ budget then
-      match definitionsUsing frame d with
+      match definitionsUsing reader d with
       | none => .const false
       | some .success => .const true
       | some (.ready defs) =>
-        match scan d none d.main with
+        match scan d none d.main reader with
         | .invalid => .const false
         | .success => .const true
         | .code main =>
@@ -44,10 +44,10 @@ structure Correct (b : Backend σ) (services : Host → Effects State)
 
 variable {b : Backend σ} {services : Host → Effects State} {R : σ → State → Prop}
 
-theorem predicate_eq (host : Host) (program : Bytes) (budget : Nat) (w : Vector UInt8 n)
+theorem predicate_eq (reader : FrameReader) (host : Host) (program : Bytes) (budget : Nat) (w : Vector UInt8 n)
     (ok : Correct b services {host with program} w R) :
-    (predicate b host program n budget).eval (assignment w) =
-      (ReleaseInterpreter.runWithEffects services frame host program w.toList budget).isSome := by
+    (predicate reader b host program n budget).eval (assignment w) =
+      (ReleaseInterpreter.runWithEffects services reader host program w.toList budget).isSome := by
   unfold predicate ReleaseInterpreter.runWithEffects
   cases ReleaseDirectory.parse program with
   | none => rfl
@@ -56,14 +56,14 @@ theorem predicate_eq (host : Host) (program : Bytes) (budget : Nat) (w : Vector 
     simp only [bind,Option.bind_some,guard]
     split
     · simp only [pure,Option.bind_some]
-      cases definitionsUsing frame d with
+      cases definitionsUsing reader d with
       | none => rfl
       | some defs =>
         cases defs with
         | success => rfl
         | ready routines =>
           simp only [Option.bind_some]
-          cases scan d none d.main frame with
+          cases scan d none d.main reader with
           | invalid | success => rfl
           | code main =>
             dsimp only
@@ -82,12 +82,12 @@ theorem predicate_eq (host : Host) (program : Bytes) (budget : Nat) (w : Vector 
               cases t.stream.isEmpty <;> rfl
     · rfl
 
-theorem rows_eq (host : Host) (program : Bytes) (budget : Nat) (w : Vector UInt8 n)
+theorem rows_eq (reader : FrameReader) (host : Host) (program : Bytes) (budget : Nat) (w : Vector UInt8 n)
     (ok : Correct b services {host with program} w R)
     (i : Nat) (rows : Array WordSchedule.Row)
-    (compiled : WordSchedule.compile (predicate b host program n budget) = .ok (i,rows)) :
+    (compiled : WordSchedule.compile (predicate reader b host program n budget) = .ok (i,rows)) :
     (WordSchedule.reconstruct i rows).map (BVLogicalExpr.eval (assignment w)) =
-      some (ReleaseInterpreter.runWithEffects services frame host program w.toList budget).isSome := by
-  rw [WordSchedule.compile_correct _ _ _ compiled,predicate_eq host program budget w ok]
+      some (ReleaseInterpreter.runWithEffects services reader host program w.toList budget).isSome := by
+  rw [WordSchedule.compile_correct _ _ _ compiled,predicate_eq reader host program budget w ok]
 
 end RegScript.NanoBase.Symbolic.Program

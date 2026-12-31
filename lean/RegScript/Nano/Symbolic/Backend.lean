@@ -42,10 +42,10 @@ theorem backend_eq {ops : Ordinary} (host : Host) (w : Vector UInt8 n)
 theorem releaseRows_eq {ops : Ordinary} (host : Host) (program : Bytes) (budget : Nat)
     (w : Vector UInt8 n) (ok : OrdinaryCorrect ops (assignment w) {host with program})
     (i : Nat) (rows : Array WordSchedule.Row)
-    (compiled : WordSchedule.compile (Program.predicate (backend ops) host program n budget) =
+    (compiled : WordSchedule.compile (Program.predicate ReleaseControl.frame (backend ops) host program n budget) =
       .ok (i,rows)) :
     (WordSchedule.reconstruct i rows).map (BVLogicalExpr.eval (assignment w)) =
       some (ReleaseInterpreter.run host program w.toList budget).isSome :=
-  Program.rows_eq host program budget w (backend_eq _ w ok) i rows compiled
+  Program.rows_eq ReleaseControl.frame host program budget w (backend_eq _ w ok) i rows compiled
 
 end RegScript.NanoBase.Symbolic

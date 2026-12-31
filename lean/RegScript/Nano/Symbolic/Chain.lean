@@ -31,7 +31,7 @@ def chain (os : List Nat) (dst : Nat) : Handler :=
   segments os (chainBody dst state (number start) stop.toNat
     (1 + packed.toNat/32) (1 + packed.toNat%32))
 
-private theorem body_eq {env : BVExpr.Assignment} {ctx : VM.Context}
+theorem chainBody_eq {env : BVExpr.Assignment} {ctx : VM.Context}
     (sha : ctx.sha256 = Hash.sha256) (dst : Nat) (state : Value) (start : BVExpr 64)
     (stop width size : Nat) (parts : List Value) (limit : stop ≤ 255)
     (lo : 1 ≤ width) (hi : width ≤ 8) (small : size ≤ 32) :
@@ -83,7 +83,7 @@ theorem chain_eq {env : BVExpr.Assignment} (host : ReleaseMachine.Host)
     simp only [readValue, List.length_flatten, List.map_map, Function.comp_def, List.length_map]
   rw [flatLen, List.length_map, len state, ← index_eq env start short]
   have bound := packed.toNat_lt
-  exact body_eq sha dst state (number start) stop.toNat _ _ parts
+  exact chainBody_eq sha dst state (number start) stop.toNat _ _ parts
     (by have := stop.toNat_lt; omega) (by omega) (by omega) (by omega)
 
 end RegScript.NanoBase.Symbolic.Frame
