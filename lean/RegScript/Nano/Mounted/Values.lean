@@ -24,7 +24,7 @@ private theorem linkedCounters {n m : Nat} (store : Layout n m) (field : Layout 
 private theorem lanes (r : Frame 128) (c : ExecMeter.Counters) (eq : ExecMeter.unpack (bits r)=c) :
     r=fun i => (ExecMeter.encode c).getLsbD i.val := by
   have restore (n : BitVec 128) : ExecMeter.encode (ExecMeter.unpack n)=n := by
-    unfold ExecMeter.encode ExecMeter.unpack;bv_decide
+    unfold ExecMeter.encode ExecMeter.unpack;bv_normalize
   funext i;rw [←eq,restore,bits_at]
 
 theorem stateEffect (s : PresentedFrame.Shape) (extra : Nat) (i : Input s extra) (refs os)

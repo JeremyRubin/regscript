@@ -17,7 +17,11 @@ private theorem bigBits (xs : Bytes) (off : Nat) (j : Fin 32) :
   have packed (a b c d : UInt8) : (Sha256Frame.bigWord a b c d).toBitVec =
       a.toBitVec ++ (b.toBitVec ++ (c.toBitVec ++ d.toBitVec)) := by
     simp only [Sha256Frame.bigWord,UInt32.toBitVec_or,UInt32.toBitVec_shiftLeft,UInt8.toBitVec_toUInt32]
-    bv_decide
+    have pack := BitVec.setWidth_append_append_append_eq_shiftLeft_setWidth_or
+      (b := a.toBitVec) (b' := b.toBitVec) (b'' := c.toBitVec) (b''' := d.toBitVec) (w'''' := 32)
+    rw [BitVec.append_assoc', BitVec.append_assoc']
+    simp [BitVec.shiftLeft_eq']
+    simpa using! pack.symm
   change (Sha256Frame.bigWord (b 0) (b 1) (b 2) (b 3)).toBitVec.getLsbD j.val=_
   rw [packed]
   simp only [BitVec.getLsbD_append]

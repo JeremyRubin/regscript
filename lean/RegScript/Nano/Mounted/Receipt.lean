@@ -1,3 +1,4 @@
+import RegScript.Nano.Circuit.BitFacts
 import RegScript.Nano.Mounted.Trace
 import RegScript.Nano.Raw.Receipt
 import RegScript.Nano.Receipt.ReceiptOutput
@@ -13,7 +14,7 @@ private theorem entryWord (v : BitVec 65) (paid : Receipt) (ok : EntryProgram.un
   rename_i valid
   cases ok
   unfold FinalReceipt.entryWord
-  bv_decide
+  exact BitFacts.assemble _ valid
 
 /-- A completed physical state publishes all seven source fields. The
 entry debit is read from the authenticated scan and the four execution

@@ -8,7 +8,7 @@ def read (old : Layout 128 m) (f : Frame m) := unpack (bits (old.get f))
 
 theorem read_eq (old : Layout 128 m) (f : Frame m) :
     old.get f=fun i => (encode (read old f)).getLsbD i.val := by
-  have inv (v : BitVec 128) : encode (unpack v)=v := by simp only [encode,unpack];bv_decide
+  have inv (v : BitVec 128) : encode (unpack v)=v := by simp only [encode,unpack];bv_normalize
   simp only [read,inv]
   funext i;exact (bits_at _ i).symm
 

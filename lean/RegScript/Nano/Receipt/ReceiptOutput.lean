@@ -48,9 +48,11 @@ theorem observation_eq (e : Receipt) (s : ReleaseMachine.State) :
     observation (entryWord e) (ExecMeter.encode (ExecMeter.ofState s)) (decide (2^32 ≤ s.remaining)) =
       let receipt := ReleaseInterpreter.bodyReceipt e s
       ⟨true,receipt.remaining,receipt⟩ := by
-  have good : (entryWord e).getLsbD 64=true := by unfold entryWord; bv_decide
-  have spent : (entryWord e).extractLsb' 32 32=e.spent.toBitVec := by unfold entryWord; bv_decide
-  have left : (entryWord e).extractLsb' 0 32=e.remaining.toBitVec := by unfold entryWord; bv_decide
+  have good : (entryWord e).getLsbD 64=true := by rw [entryWord, BitVec.getLsbD_append]; rfl
+  have spent : (entryWord e).extractLsb' 32 32=e.spent.toBitVec := by
+    rw [entryWord, BitVec.extractLsb'_append_eq_of_add_le (by decide), BitVec.extractLsb'_append_eq_left]
+  have left : (entryWord e).extractLsb' 0 32=e.remaining.toBitVec := by
+    rw [entryWord, BitVec.extractLsb'_append_eq_of_add_le (by decide), BitVec.extractLsb'_append_eq_right]
   simp only [observation,good,if_true,spent,left,ExecMeter.unpack_encode,ExecMeter.ofState,
     ReceiptProgram.amount_eq,ReleaseInterpreter.bodyReceipt]
 
