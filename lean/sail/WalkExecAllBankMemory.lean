@@ -1,11 +1,11 @@
+import WalkExecAllBankIndices
 import WalkExecAllPushWrites
 import WalkExecAllPushArea
 import WalkExecAllBaseSource
 import WalkExecAllBankRows
 
 /-! A bank edit touches one row's front and length, optional
-  callee scratch, and at most one physical slot. The same footprint
-  covers a pop, an append, a full ring overwrite and an indexed edit. -/
+  callee scratch, and a specified set of installed physical slots. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
@@ -17,7 +17,7 @@ open ReleaseBatch ReleaseControl Verifier CSource.Charge
 
 variable {e : Main} {m a z : RAM} {lengths storage slots id first next i j p : Nat}
   {b c : ReleaseDirectory.Bank} {bank : ReleaseMachine.Bank} {banks : List ReleaseMachine.Bank}
-  {change : Option (Nat × Bytes)} {values : List Bytes} {st : State} {xs : Bytes}
+  {change : BankChanges} {values : List Bytes} {st : State} {xs : Bytes}
   {site : BatchId.Site} {sites : BaseSites} {policy take reader writer cell : Nat}
 
 def BankTouch (v : Registers) (id : Nat) (a m : RAM) :=
@@ -96,13 +96,13 @@ theorem bankSlotOutside
 /-- The new bytes are witnessed by the actual memmove source, after
     the optional length stores. The source itself may alias a slot. -/
 structure BankMemory (e : Main) (id lengths storage : Nat) (b : ReleaseDirectory.Bank)
-    (change : Option (Nat × Bytes)) (a m : RAM) : Prop where
+    (change : BankChanges) (a m : RAM) : Prop where
   control : PushWrites e (e.v 2) a m
   rows : ∀ j, poolBase e.v ≤ j → j < poolBase e.v+1536 →
     (j < poolBase e.v+24 * id+8 ∨ poolBase e.v+24 * id+16 ≤ j) → a j = m j
   stable : ∀ j, (j < e.v 2-execStackDepth ∨ e.v 2+22576 ≤ j) →
-    (∀ i xs, change = some (i, xs) → ¬ PushOp.SlotByte b lengths storage i j) → a j = m j
-  installed : ∀ i xs, change = some (i, xs) →
+    (∀ i xs, change i xs → ¬ PushOp.SlotByte b lengths storage i j) → a j = m j
+  installed : ∀ i xs, change i xs →
     i < b.capacity ∧ PushOp.Accepts lengths b xs.length ∧
     ∃ z p, let dest := SourceOp.slotPtr storage b i
            SourceOp.Borrow e.domain (PushOp.lengthRAM z b lengths i dest xs.length) p xs ∧
@@ -112,8 +112,8 @@ structure BankMemory (e : Main) (id lengths storage : Nat) (b : ReleaseDirectory
 theorem BankMemory.pop
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (small : id < 64) (same : BankTouch e.v id a m) :
-    BankMemory e id lengths storage b none a m := by
-  refine ⟨same.control handler small, ?_, ?_, fun _ _ bad => nomatch bad⟩
+    BankMemory e id lengths storage b .none a m := by
+  refine ⟨same.control handler small, ?_, ?_, fun _ _ bad => False.elim bad⟩
   · exact fun j lo _ => same j (by unfold poolBase at lo; omega)
   exact fun j away _ => same j (by omega) (by unfold poolBase; omega)
 
@@ -129,7 +129,7 @@ theorem BankMemory.store
       (PushOp.lengthRAM z b lengths i (SourceOp.slotPtr storage b i) xs.length) p xs)
     (after : BankTouch e.v id a
       (PushOp.copied z b lengths i (SourceOp.slotPtr storage b i) p xs.length)) :
-    BankMemory e id lengths storage b (some (i, xs)) a m := by
+    BankMemory e id lengths storage b (.slot i xs) a m := by
   have small := Nat.lt_of_lt_of_le (List.getElem?_eq_some_iff.mp found).choose data.rows.limit
   refine ⟨(after.control handler small).append (safe.control.append (before.control handler small)),
     ?_, ?_, ?_⟩

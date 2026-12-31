@@ -18,7 +18,7 @@ open ReleaseBatch ReleaseControl Verifier CSource.Charge
 
 variable {e : Main} {m a z : RAM} {lengths storage slots id first next i j p : Nat}
   {b c : ReleaseDirectory.Bank} {bank : ReleaseMachine.Bank} {banks : List ReleaseMachine.Bank}
-  {change : Option (Nat × Bytes)} {values : List Bytes} {st : State} {xs : Bytes}
+  {values : List Bytes} {st : State} {xs : Bytes}
   {site : BatchId.Site} {sites : BaseSites} {policy take reader writer cell : Nat}
 variable {k : Scope} {pos cursor pc fuel start entry store ret fwd age reg : Nat}
   {s back : Cpu} {v u w : Registers} {rest : Bytes} {work : Work} {calls : UInt32}
@@ -121,7 +121,7 @@ theorem Cells.copyBank
     if bank.shape.accepts xs then
       let i := Deque.index next fwd b.capacity
       ∃ a, StorePreserved e v id a z m ∧
-        BankMemory e id lengths storage b (some (i,xs)) (commit a) m ∧
+        BankMemory e id lengths storage b (.slot i xs) (commit a) m ∧
         Link.ThroughMemory e.text e.domain (fun back =>
           Batch.CallResult e.text e.domain back u ret a true) s
     else
