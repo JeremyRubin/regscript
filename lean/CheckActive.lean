@@ -19,7 +19,7 @@ that truncating a counter to UInt32 cannot establish agreement. -/
 private def activeAgreement : Prop :=
   ∀ (tx : Host.Tx) (idx : UInt32) (witness : List Bytes)
     (paths : Fin tx.inputs.length → Option Extensions.TxGet.AuthenticatedPath) (ticks : UInt32),
-    let actual : PooledEntry.Observation := BaseMode.verifyUsing ZstdHost.decode Hash.sha256 tx idx witness ticks
+    let actual : PooledEntry.Observation := BaseMode.active ZstdHost.decode tx idx witness paths ticks
     let execution : Option ReleaseMachine.State := do
       let input ← tx.inputs[idx.toNat]?
       let e ← ReleaseHost.authenticateWith ZstdHost.decode input.spent witness
