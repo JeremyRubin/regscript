@@ -1,7 +1,8 @@
 import Lean.Util.CollectAxioms
-import RegScript.Headline
+import RegScript.Nano.Verifier
+import RegScript.CSource.Public.Active
 import RegScript.Nano.Symbolic.Spend
-import RegScript.ScheduledProof
+import RegScript.ScheduledActivePool
 
 /-! Check the *statement* exported by the release independently of its
 proof. A proof about two implementations of an earlier grammar can pass
@@ -53,19 +54,26 @@ private def activeRows : Prop :=
 The public spend obligation above has no workspace assumption. -/
 private theorem residentAgreement (env : ReleaseVerifier.Environment)
     (available : env.workspace.available) (tx : Host.Tx) (idx : UInt32)
-    (witness : List Bytes) (ticks : UInt32) :
-    let base := BaseMode.verifyUsing ZstdHost.decode Hash.sha256 tx idx witness ticks
-    ReleaseHost.presented Zstd.Native.resident
-      (fun h w n => Public.published (ReleaseVerifier.body env h) true w n ticks)
-      tx idx witness = base ∧
-    NanoBase.verifyWith ZstdHost.decode tx idx witness ticks = base ∧
+    (witness : List Bytes) (paths : ReleaseHost.Paths tx) (ticks : UInt32) :
+    let base := BaseMode.active ZstdHost.decode tx idx witness paths ticks
+    Public.activeResident env tx idx witness paths ticks = base ∧
+    NanoBase.active ZstdHost.decode tx idx witness paths ticks = base ∧
+    BaseMode.activeNanoFrame ZstdHost.decode tx idx witness paths ticks = base ∧
+    BaseMode.activeNanoHash ZstdHost.decode tx idx witness paths ticks = base ∧
     base = if ((tx.inputs[idx.toNat]?).bind fun input =>
         ReleaseTransport.authenticate ZstdTransport.decode input.spent witness).any
         (fun resolved => resolved.schedule.isSome) then ReleasePublic.zero
-      else Scheduled.verify tx idx witness ticks := by
-  refine ⟨?_, ?_, Scheduled.resident tx idx witness ticks⟩
-  · exact BaseMode.verifyZstd_eq env available tx idx witness ticks
-  · rw [NanoBase.verifyWith_eq]
+      else Scheduled.active tx idx witness paths ticks := by
+  refine ⟨Public.active_resident env available tx idx witness paths ticks,
+    ?_, ?_, ?_, Scheduled.active_resident tx idx witness paths ticks⟩
+  · rw [NanoBase.active_eq]
+  · rw [BaseMode.activeNanoFrame_eq]
+  · rw [BaseMode.activeNanoHash_eq]
+
+private theorem scheduledAgreement (env : ReleaseVerifier.Environment)
+    (available : env.workspace.available) (initial : FourHNative.Memory) :
+    Public.activeScheduled env initial = Scheduled.active :=
+  Public.active_scheduled env available initial
 
 open Lean Elab Command in
 run_cmd do
@@ -78,7 +86,7 @@ run_cmd do
     liftTermElabM do
       unless ← Meta.isDefEq proof.type (mkConst claim) do
         logError m!"{name} does not prove {claim.getString!} against ReleaseHost.execute."
-  for thm in ``residentAgreement :: required.map Prod.fst do
+  for thm in ``residentAgreement :: ``scheduledAgreement :: required.map Prod.fst do
     unless (← getEnv).contains thm do continue
     for ax in ← collectAxioms thm do
       if [``propext, ``Classical.choice, ``Quot.sound].contains ax then continue
