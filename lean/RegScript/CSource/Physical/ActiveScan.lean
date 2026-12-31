@@ -96,12 +96,10 @@ theorem runActive_reader_eq (tx : Extensions.TxGet.Context) (order : BatchCursor
     (program stream : Bytes) (entry : PooledEntry.Receipt) (size : program.length ≤ 4000000) :
     runActive tx activeReader order w host program stream entry =
       runActive tx Extensions.reader order w host program stream entry := by
-  unfold runActive
-  split
-  · rfl
-  · rename_i d cost parsed
-    have main := ReleaseDirectory.slice_size parsed d.main (by simp)
-    simp only [activeDefinitions_eq parsed size,activeScan_eq d none d.main (by omega)]
+  apply runActive_congr
+  intro d cost parsed
+  have main := ReleaseDirectory.slice_size parsed d.main (by simp)
+  exact ⟨activeDefinitions_eq parsed size,activeScan_eq d none d.main (by omega)⟩
 
 theorem active_eq (tx : Extensions.TxGet.Context) (order : BatchCursor.Order)
     (w : DeclaredWorkspace.Workspace) (available : w.available)

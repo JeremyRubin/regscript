@@ -11,9 +11,12 @@ services.
 
 [ActiveReader](ActiveReader.lean) reads extension operands with the C
 cursor and delegates other instructions to the existing header reader.
-[ActiveRun](ActiveRun.lean) uses the parsed control tree and call stack,
-the physical bank arena and the native tick balance. [ActiveEngine](ActiveEngine.lean)
-projects its instruction effects to the active interpreter.
+[ActiveRun](ActiveRun.lean) rereads the selected byte ranges using
+[ReleaseReplay.range](../../ReleaseReplay.lean). Each iteration rereads its
+loop body. Direct and batched calls select the original routine span by
+ID, including aliases. The preflight summary supplies the depth check.
+[ActiveEngine](ActiveEngine.lean) projects the physical bank arena, native
+tick balance and instruction effects to the active interpreter.
 
 - [ActiveChain](ActiveChain.lean) resolves the state and digit before
   prefix reads. [ChainTail](ChainTail.lean) handles debit, zero rounds
@@ -24,6 +27,7 @@ projects its instruction effects to the active interpreter.
   [ActivePath](ActivePath.lean) prove ring updates and the contiguous
   LOADPATH copy.
 
-[Body](Body.lean) contains the separate byte-walker model. Its execution
-proof covers the earlier framing rules. The active receipt proof uses
-the parsed control tree and shares the physical [effects](Effects.lean).
+[Body](Body.lean) models the native driver stack for the earlier framing
+rules. The active receipt proof uses recursive byte traversal and the
+same physical [effects](Effects.lean). It leaves the correspondence to
+the native driver's individual stack transitions open.
