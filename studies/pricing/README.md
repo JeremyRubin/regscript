@@ -99,8 +99,9 @@ Run `packed.py --policy` with a rebuilt verifier for current receipts.
 ## Opt-in extensions
 
 The [extension study](extensions.md) measures individual dispatches
-of TRIM, TXGET, LOADPATH, PATH TAPBRANCH and SHA256STREAM. It includes
-indexed transaction fixtures and both portable and Core HASH controls.
+of TRIM, TXGET, LOADPATH, PATH TAPBRANCH, JOIN and SHA256STREAM. It
+compares raw and framed vectors, portable C and Bitcoin Core SHA-256,
+and fixed and varying transaction indices.
 
 ## Historical flat-leaf measurements
 

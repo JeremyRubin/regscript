@@ -199,6 +199,8 @@ int main(void)
     }
 
     *b = (DequeBank){.capacity = 64, .count = 64, .width = 16, .stride = 16};
+    BENCH("JOIN 2 x 32 B", 11, 0x68, 2, 2, 2);
+    BENCH("JOIN FRAMED 2 x 32 B", 13, 0x68, 0x82, 2, 2);
     BENCH("SHA256STREAM UPDATE 0 B", 1, 0x18, 0, 1, 0);
     BENCH("SHA256STREAM UPDATE 32 B", 4, 0x18, 0, 2, 0, 2);
     BENCH("SHA256STREAM UPDATE 1 B after 63 B", 5, 0x18, 0, 2, 1, 0x11);
