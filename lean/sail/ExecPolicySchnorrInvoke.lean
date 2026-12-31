@@ -18,7 +18,7 @@ variable {domain : Nat → Prop} {s : Cpu} {v w t u : Registers} {m a : RAM}
 def argument (v : Registers) (m : RAM) := storeLE m 8 (base v) (base v+543)
 
 structure Request (v t : Registers) (a : RAM) (policy user key sig msg width : Nat) : Prop where
-  link : t 1 = address (policy+967)
+  link : t 1 = address (policy+1004)
   context : t 10 = user
   curve : t 11 = v 10+320
   pk : t 12 = key
@@ -31,7 +31,7 @@ structure Request (v t : Registers) (a : RAM) (policy user key sig msg width : N
 
 private theorem requestFields (op : Alu) (w : Registers) (user key sig msg policy : Nat) :
     let t := requestRegs op w user key sig msg policy
-    Restores w t ∧ t 1 = address (policy+967) ∧ t 10 = user ∧ t 11 = op.plus (w 8) 320 ∧
+    Restores w t ∧ t 1 = address (policy+1004) ∧ t 10 = user ∧ t 11 = op.plus (w 8) 320 ∧
     t 12 = key ∧ t 13 = w 13 ∧ t 14 = sig ∧ t 15 = w 15 ∧ t 16 = msg ∧ t 17 = op.plus 0 32 := by
   refine ⟨?_,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩
   let a := put (put (put (put w 10 user) 12 key) 14 sig) 16 msg
@@ -59,7 +59,7 @@ theorem resume (active : Active domain v w pc m) (held : Restores w t)
 variable {width : Nat}
 
 theorem CallCode.invoke (code : CallCode (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+958) w m) (live : Active domain v w pc m)
+    (hit : Link.AtPC text domain s fuel (policy+995) w m) (live : Active domain v w pc m)
     (machine : v 10+352 ≤ 2^64) (pkLen : w 13 = width) (sigLen : w 15 = 2*width)
     (ptr : w 12 = table) (room : table < 2^64) (mapped : Mapped domain 8 table)
     (context : readLE m 8 table = user) (pk : readLE m 8 (base v+16) = key)

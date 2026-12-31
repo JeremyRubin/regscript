@@ -19,7 +19,7 @@ variable {domain : Nat → Prop} {v w : Registers} {s : Cpu} {m : RAM} {text : L
 private theorem EntryCode.balance (code : EntryCode (loadLinked text 0) product byte)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel (balancePC product kind) w m)
     (active : Active domain v w pc m) (data : PolicyOp.VerifyMachine domain v m work) :
-    ∃ n, Link.AtPC text domain s n (if work.remaining.toNat < fee kind then product+199 else product+33)
+    ∃ n, Link.AtPC text domain s n (if work.remaining.toNat < fee kind then product+326 else product+33)
       (priced rv w (fee kind) work.remaining.toNat) m := by
   have := data.room
   have pos : rv.plus (w 9) 20 = v 10+20 := by
@@ -31,7 +31,7 @@ private theorem EntryCode.balance (code : EntryCode (loadLinked text 0) product 
   by_cases acc : kind = 12
   · rw [if_pos acc] at hit ⊢
     have start : Link.AtPC text domain s (fuel+3)
-        (if work.remaining.toNat ≥ 2 then product+33 else product+29)
+        (if work.remaining.toNat < 2 then product+326 else product+29)
         (priced rv w 2 work.remaining.toNat) m := by
       apply hit.then_segment image (by decide)
       rw [code.wide, pos]
@@ -39,13 +39,13 @@ private theorem EntryCode.balance (code : EntryCode (loadLinked text 0) product 
       dsimp only
       rw [show priced rv w 2 work.remaining.toNat 10 = 2 from rfl]
       split <;> exact Link.Reaches.tail _ _ _ _
-    by_cases enough : work.remaining.toNat ≥ 2
-    · rw [if_pos enough] at start
-      rw [if_neg (by omega)]
+    by_cases short : work.remaining.toNat < 2
+    · rw [if_pos short] at start
+      rw [if_pos short]
       exact ⟨_, start⟩
-    rw [if_neg enough] at start
-    rw [if_pos (by omega)]
-    exact ⟨_, start.then_tail image (by decide) (code.reject _)⟩
+    rw [if_neg short] at start
+    rw [if_neg short]
+    exact ⟨_, start.then_tail image (by decide) (code.funded _)⟩
   rw [if_neg acc] at hit ⊢
   refine ⟨fuel+3, ?_⟩
   apply hit.then_segment image (by decide)

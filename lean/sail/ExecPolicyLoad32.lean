@@ -52,7 +52,7 @@ theorem Code.run (code : Code (loadLinked text 0) policy take)
       else
         let a := after v z p pos stream.length
         ∃ n t, Active domain v t pc a ∧ t 10 = VM.unsigned (stream.take 4).reverse ∧
-          Link.AtPC text domain s n (policy+703) t a := by
+          Link.AtPC text domain s n (policy+723) t a := by
   have charge := code.charge layout leaf.toImage hit active machine
   split
   · rename_i zero

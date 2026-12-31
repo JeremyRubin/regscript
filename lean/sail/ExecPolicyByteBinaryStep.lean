@@ -43,7 +43,7 @@ theorem BinaryPath.run (path : BinaryPath (loadLinked text 0) policy kind)
     (binary : kind.binary = true) :
     ∃ n t z, Ready domain v t pc m i j xs ys ∧ t 12 = min xs.length ys.length ∧
       Prefix v m z (kind.output xs ys) (min xs.length ys.length) ∧
-      Link.AtPC text domain s n (policy+691) t z := by
+      Link.AtPC text domain s n (policy+711) t z := by
   have branch := path.empty w
   rw [common] at branch
   have bytes := Prefix.start v m (kind.output xs ys)

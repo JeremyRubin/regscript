@@ -91,7 +91,7 @@ end UnaryPath
 
 theorem UnaryCode.run {kind : Kind} (code : UnaryCode (loadLinked text 0) policy)
     (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (if v 12 = 41 then policy+471 else policy+265) w m)
+    (hit : Link.AtPC text domain s fuel (if v 12 = 41 then policy+475 else policy+269) w m)
     (ready : Ready domain v w pc m i j xs []) (op : v 12 = kind.code.toNat)
     (unary : kind.binary = false) : Done text domain s v pc policy m (kind.output xs []) := by
   rw [op] at hit

@@ -1,3 +1,4 @@
+import RegScript.RV.Verifier.Indexed
 import VerifierPolicyVerify
 import ExecProductReadCode
 
@@ -9,20 +10,24 @@ open Verifier ProductOp
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-private theorem product_left : ReadCode code 4664 (4664+38) 2323 3370 := by
-  constructor <;> intros <;> first | rfl | decide +kernel
+private theorem product_left : ReadCode code 4973 (4973+38) 2336 3383 := by
+  constructor <;> intros <;>
+    first | (rw [Indexed.replay_eq] <;> rfl) | (rw [Indexed.direct_eq] <;> rfl) | decide +kernel
 
-private theorem product_right : ReadCode code 4664 (4664+76) 2323 3370 := by
-  constructor <;> intros <;> first | rfl | decide +kernel
+private theorem product_right : ReadCode code 4973 (4973+92) 2336 3383 := by
+  constructor <;> intros <;>
+    first | (rw [Indexed.replay_eq] <;> rfl) | (rw [Indexed.direct_eq] <;> rfl) | decide +kernel
 
-private theorem product_first_addend : ReadCode code 4664 (4664+136) 2323 3370 := by
-  constructor <;> intros <;> first | rfl | decide +kernel
+private theorem product_first_addend : ReadCode code 4973 (4973+168) 2336 3383 := by
+  constructor <;> intros <;>
+    first | (rw [Indexed.replay_eq] <;> rfl) | (rw [Indexed.direct_eq] <;> rfl) | decide +kernel
 
-private theorem product_second_addend : ReadCode code 4664 (4664+174) 2323 3370 := by
-  constructor <;> intros <;> first | rfl | decide +kernel
+private theorem product_second_addend : ReadCode code 4973 (4973+222) 2336 3383 := by
+  constructor <;> intros <;>
+    first | (rw [Indexed.replay_eq] <;> rfl) | (rw [Indexed.direct_eq] <;> rfl) | decide +kernel
 
 theorem product_read (arg : ProductOp.Operand) :
-    ReadCode code 4664 (4664+arg.start) 2323 3370 := by
+    ReadCode code 4973 (4973+arg.start) 2336 3383 := by
   cases arg
   · exact product_left
   · exact product_right

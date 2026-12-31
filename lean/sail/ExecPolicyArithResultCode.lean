@@ -20,19 +20,19 @@ def result (kind : UInt8) (x y : UInt64) : Bytes :=
   else ReleaseWords.predicate (x < y)
 
 def arm (kind : UInt8) :=
-  if kind = 4 then 850 else if kind = 5 then 1035 else if kind = 6 then 1009 else 1052
+  if kind = 4 then 947 else if kind = 5 then 1055 else if kind = 6 then 951 else 1072
 
 structure Dispatch (code : List Insn) (policy : Nat) : Prop where
-  split : ∀ w, runSegment code rv 2 (policy+846) w =
+  split : ∀ w, runSegment code rv 2 (policy+943) w =
     let t := put w 11 5
-    if rv.signedKey 5 < rv.signedKey (w 18) then .tail (address (policy+1007)) t
-    else .tail (address (policy+848)) t
-  numeric : ∀ w, runSegment code rv 2 (policy+848) w =
+    if rv.signedKey 5 < rv.signedKey (w 18) then .tail (address (policy+949)) t
+    else .tail (address (policy+945)) t
+  numeric : ∀ w, runSegment code rv 2 (policy+945) w =
     let t := put w 11 4
-    if w 18 ≠ 4 then .tail (address (policy+1035)) t else .tail (address (policy+850)) t
-  predicate : ∀ w, runSegment code rv 2 (policy+1007) w =
+    if w 18 ≠ 4 then .tail (address (policy+1055)) t else .tail (address (policy+947)) t
+  predicate : ∀ w, runSegment code rv 2 (policy+949) w =
     let t := put w 11 6
-    if w 18 ≠ 6 then .tail (address (policy+1052)) t else .tail (address (policy+1009)) t
+    if w 18 ≠ 6 then .tail (address (policy+1072)) t else .tail (address (policy+951)) t
 
 end
 

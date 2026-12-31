@@ -51,20 +51,20 @@ structure EntryCode (code : List Insn) (product byte : Nat) : Prop extends Layou
   call : Replay.callTarget code (product+18) = some (address byte)
   status : ∀ op w, runSegment code op 3 (product+20) w =
     let t := highStatus op w
-    if t 11 = 0 then .tail (address (product+200)) t else .tail (address (product+23)) t
+    if t 11 = 0 then .tail (address (product+327)) t else .tail (address (product+23)) t
   select : ∀ op w, runSegment code op 3 (product+23) w =
     .read 1 (op.plus (w 2) 15) fun high =>
       let t := highValue op w high
-      if t 12 < high then .tail (address (product+200)) t else .tail (address (product+26)) t
+      if t 12 < high then .tail (address (product+327)) t else .tail (address (product+26)) t
   wide : ∀ op w, runSegment code op 3 (product+26) w =
     .read 4 (op.plus (w 9) 20) fun left =>
       let t := priced op w 2 left
-      if left ≥ t 10 then .tail (address (product+33)) t else .tail (address (product+29)) t
-  reject : ∀ w, runSegment code rv 1 (product+29) w = .tail (address (product+199)) w
+      if left < t 10 then .tail (address (product+326)) t else .tail (address (product+29)) t
+  funded : ∀ w, runSegment code rv 1 (product+29) w = .tail (address (product+33)) w
   narrow : ∀ op w, runSegment code op 3 (product+30) w =
     .read 4 (op.plus (w 9) 20) fun left =>
       let t := priced op w 1 left
-      if left < t 10 then .tail (address (product+199)) t else .tail (address (product+33)) t
+      if left < t 10 then .tail (address (product+326)) t else .tail (address (product+33)) t
   debit : ∀ op w, runSegment code op 5 (product+33) w =
     .read 4 (op.plus (w 9) 16) fun spent =>
       let t := debited op w spent

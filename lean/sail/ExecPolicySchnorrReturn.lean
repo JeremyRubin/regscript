@@ -16,14 +16,14 @@ def compareLiteral (op : Alu) (w : Registers) (bit : Nat) :=
   put t 10 (op.ltU diff 1)
 
 structure ReturnCode (code : List Insn) (policy : Nat) : Prop where
-  status : ∀ w, runSegment code rv 1 (policy+967) w =
-    if w 10 = 0 then .tail (address (policy+876)) w else .tail (address (policy+968)) w
-  select : ∀ w, runSegment code rv 2 (policy+968) w =
-    if 13 < w 9 then .tail (address (policy+1087)) (put w 10 13)
-    else .tail (address (policy+970)) (put w 10 13)
-  literal : ∀ w, runSegment code rv 5 (policy+1087) w =
+  status : ∀ w, runSegment code rv 1 (policy+1004) w =
+    if w 10 = 0 then .tail (address (policy+897)) w else .tail (address (policy+1005)) w
+  select : ∀ w, runSegment code rv 2 (policy+1005) w =
+    if 13 < w 9 then .tail (address (policy+1115)) (put w 10 13)
+    else .tail (address (policy+1007)) (put w 10 13)
+  literal : ∀ w, runSegment code rv 5 (policy+1115) w =
     .read 1 (rv.plus (w 2) 543) fun bit =>
-      .tail (address (policy+876)) (compareLiteral rv w bit)
+      .tail (address (policy+897)) (compareLiteral rv w bit)
 
 variable {domain : Nat → Prop} {s : Cpu} {v w : Registers} {m : RAM}
   {text : List Nat} {pc policy : Nat} {result : Option Bool}
@@ -32,7 +32,7 @@ def Completed (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers
     (pc policy : Nat) (m : RAM) (bit : Bool) : Prop :=
   if v 13 < 14 then
     ∃ n u, Active domain v u pc m ∧ readLE m 1 (base v+543) = bit.toNat ∧
-      Link.AtPC text domain s n (policy+970) u m
+      Link.AtPC text domain s n (policy+1007) u m
   else Answer text domain s v pc m (v 13 == 14 + bit.toNat)
 
 private theorem literalBit (w : Registers) (bit : Bool) (n : Nat) (sel : w 9 = n) :
@@ -51,7 +51,7 @@ private theorem literalBit (w : Registers) (bit : Bool) (n : Nat) (sel : w 9 = n
 
 theorem ReturnCode.run (code : ReturnCode (loadLinked text 0) policy)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (ready : Ready s w (ptr (policy+967))) (mem : Covers s m domain)
+    (ready : Ready s w (ptr (policy+1004))) (mem : Covers s m domain)
     (active : Active domain v w pc m)
     (status : w 10 = result.isSome.toNat)
     (output : ∀ bit, result = some bit → readLE m 1 (base v+543) = bit.toNat) :
@@ -59,7 +59,7 @@ theorem ReturnCode.run (code : ReturnCode (loadLinked text 0) policy)
     | none => Answer text domain s v pc m false
     | some bit => Completed text domain s v pc policy m bit := by
   have branch : Link.AtPC text domain s 1
-      (if w 10 = 0 then policy+876 else policy+968) w m := by
+      (if w 10 = 0 then policy+897 else policy+1005) w m := by
     apply image.segment (by decide) ready mem
     rw [code.status]
     split <;> exact Link.Reaches.tail _ _ _ _
@@ -82,11 +82,11 @@ theorem ReturnCode.run (code : ReturnCode (loadLinked text 0) policy)
     · rw [if_neg (by omega)] at route
       exact ⟨_, t, live, output bit rfl, branch.then_tail image (by decide) route⟩
     rw [if_pos (by omega)] at route
-    have hit : Link.AtPC text domain s (1+2) (policy+1087) t m :=
+    have hit : Link.AtPC text domain s (1+2) (policy+1115) t m :=
       branch.then_tail image (by decide) route
     have := live.stack.top
     have := live.stack.fits 2
-    have next : Link.AtPC text domain s (1+2+5) (policy+876)
+    have next : Link.AtPC text domain s (1+2+5) (policy+897)
         (compareLiteral rv t bit.toNat) m := by
       apply hit.then_segment image (by decide)
       rw [code.literal, live.sp,

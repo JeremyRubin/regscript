@@ -16,13 +16,13 @@ def accumulate (op : Alu) (w : Registers) :=
   let t := put w 20 (op.plus (w 19) (w 20))
   let t := put t 11 (op.ltU (t 20) (w 19))
   let t := put t 20 (op.plus (w 10) (t 20))
-  let t := put t 11 (op.plus (w 21) (t 11))
-  let t := put t 21 (op.ltU (t 20) (w 10))
-  put t 21 (op.plus (t 11) (t 21))
+  let t := put t 10 (op.ltU (t 20) (w 10))
+  let t := put t 10 (op.plus (t 11) (t 10))
+  put t 21 (op.plus (w 21) (t 10))
 
 structure AccumulateCode (code : List Insn) (product : Nat) : Prop where
-  add : ∀ op w, runSegment code op 6 (product+222) w =
-    .tail (address (product+228)) (accumulate op w)
+  add : ∀ op w, runSegment code op 6 (product+276) w =
+    .tail (address (product+282)) (accumulate op w)
 
 variable {domain : Nat → Prop} {w : Registers} {s : Cpu} {m : RAM}
   {text : List Nat} {product fuel : Nat} {x y c d : UInt64}
@@ -55,32 +55,36 @@ private theorem words (p : UInt64 × UInt64) :
     Nat.add_mul_div_left _ _ (by decide), Nat.div_eq_of_lt p.1.toNat_lt, Nat.zero_add]
   exact ⟨rfl, rfl⟩
 
-private theorem accumulate.fields (op : Alu) (w : Registers) :
-    let lo := op.plus (w 19) (w 20)
-    let hi := op.plus (w 21) (op.ltU lo (w 19))
-    let next := op.plus (w 10) lo
-    accumulate op w 20 = next ∧ accumulate op w 21 = op.plus hi (op.ltU next (w 10)) := ⟨rfl, rfl⟩
+private theorem accumulate.fields (w : Registers) :
+    let lo := rv.plus (w 19) (w 20)
+    let hi := rv.plus (w 21) (rv.ltU lo (w 19))
+    let next := rv.plus (w 10) lo
+    accumulate rv w 20 = next ∧ accumulate rv w 21 = rv.plus hi (rv.ltU next (w 10)) := by
+  have assoc (x y z : Nat) : rv.plus x (rv.plus y z) = rv.plus (rv.plus x y) z := by
+    change (x + (y+z)%2^64)%2^64 = ((x+y)%2^64+z)%2^64
+    rw [Nat.add_mod_mod, Nat.mod_add_mod, Nat.add_assoc]
+  exact ⟨rfl, assoc _ _ _⟩
 
 theorem AccumulateCode.run (code : AccumulateCode (loadLinked text 0) product)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (product+222) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (product+276) w m)
     (low : w 20 = x.toNat * y.toNat % 2^64) (high : w 21 = x.toNat * y.toNat / 2^64)
     (first : w 19 = c.toNat) (second : w 10 = d.toNat) :
-    ∃ t, (∀ i, i ≠ 11 → i ≠ 20 → i ≠ 21 → t i = w i) ∧
+    ∃ t, (∀ i, i ≠ 10 → i ≠ 11 → i ≠ 20 → i ≠ 21 → t i = w i) ∧
       t 20 = (x.toNat * y.toNat + c.toNat + d.toNat) % 2^64 ∧
       t 21 = (x.toNat * y.toNat + c.toNat + d.toNat) / 2^64 ∧
-      Link.AtPC text domain s (fuel+6) (product+228) t m := by
+      Link.AtPC text domain s (fuel+6) (product+282) t m := by
   let p := (x*y, highWord x y)
   have lo : w 20 = p.1.toNat := by rw [low]; exact (UInt64.toNat_mul x y).symm
   have hi : w 21 = p.2.toNat := high.trans (highWord_correct x y).symm
-  obtain ⟨l, h⟩ := accumulate.fields rv w
+  obtain ⟨l, h⟩ := accumulate.fields w
   rw [lo, first, second, (addFields p c).1, (addFields (addWord p c) d).1] at l
   rw [lo, hi, first, second, (addFields p c).2, (addFields p c).1,
     (addFields (addWord p c) d).2] at h
   obtain ⟨l', h'⟩ := words (addWord (addWord p c) d)
   rw [show wide (addWord (addWord p c) d) = _ from mulAdd_correct x y c d] at l' h'
   refine ⟨_, ?_, l.trans l', h.trans h', hit.then_tail image (by decide) (code.add rv w)⟩
-  intro i h11 h20 h21
-  simp only [accumulate, put, h11, h20, h21, ↓reduceIte]
+  intro i h10 h11 h20 h21
+  simp only [accumulate, put, h10, h11, h20, h21, ↓reduceIte]
 
 end
 

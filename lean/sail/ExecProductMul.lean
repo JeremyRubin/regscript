@@ -25,11 +25,11 @@ private theorem kept (op : Alu) (w : Registers) (i : Nat) (away : i < 10 ∨ 15 
   iterate 21 rw [skip _ _ (by omega)]
 
 theorem ProductCode.run (code : ProductCode (loadLinked text 0) product)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (product+114) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (product+146) w m)
     (left : w 21 = x.toNat) (right : w 10 = y.toNat) :
     ∃ t, (∀ i, (i < 10 ∨ 15 < i) → i ≠ 20 → i ≠ 21 → t i = w i) ∧
       t 20 = x.toNat * y.toNat % 2^64 ∧ t 21 = x.toNat * y.toNat / 2^64 ∧
-      Link.AtPC text domain s (fuel+22) (if w 19 = 12 then product+136 else product+228) t m := by
+      Link.AtPC text domain s (fuel+22) (if w 19 = 12 then product+168 else product+282) t m := by
   obtain ⟨low, high, tag⟩ := fields rv w
   rw [left, right] at low high
   rw [upper.eq] at high

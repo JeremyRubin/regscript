@@ -71,11 +71,11 @@ private theorem assemble.word (w : Registers) (p : Nat) (a b c d e f g h : UInt8
   omega
 
 theorem Code.assemble (code : Code (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+228) w m) (active : Active domain v w pc m)
+    (hit : Link.AtPC text domain s fuel (policy+232) w m) (active : Active domain v w pc m)
     (span : Pair.Span domain v m 16 p xs) (len : xs.length = 8) :
-    ∃ u, Active domain v u pc m ∧ Word u (VM.unsigned xs) ∧
-      Link.AtPC text domain s (fuel+23) (policy+251) u m := by
-  obtain ⟨a,b,c,d,e,f,g,h,rfl⟩ := octets.split len
+    ∃ u, Active domain v u pc m ∧ Word u (VM.unsigned xs.reverse) ∧
+      Link.AtPC text domain s (fuel+23) (policy+255) u m := by
+  obtain ⟨h,g,f,e,d,c,b,a,rfl⟩ := octets.split len
   let u := Pack.assemble rv w p a.toNat b.toNat c.toNat d.toNat e.toNat f.toNat g.toNat h.toNat
   have held (op : Alu) (p a b c d e f g h : Nat) :
       Active domain v (Pack.assemble op w p a b c d e f g h) pc m := by
@@ -86,7 +86,7 @@ theorem Code.assemble (code : Code (loadLinked text 0) policy) (image : Link.Ima
   refine ⟨u, held _ _ _ _ _ _ _ _ _ _, Pack.assemble.word _ _ _ _ _ _ _ _ _ _, ?_⟩
   apply hit.then_segment image (by decide)
   rw [code.word]
-  exact octets.reaches active span (by decide) (Link.Reaches.tail _ _ _ _)
+  exact octets.reaches active.toFrame span (by decide) (Link.Reaches.tail _ _ _ _)
 
 end
 

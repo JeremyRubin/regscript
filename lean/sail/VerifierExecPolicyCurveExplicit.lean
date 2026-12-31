@@ -1,5 +1,6 @@
 import ExecPolicyCurveExplicitCode
 import VerifierExecPolicy
+import RegScript.RV.Verifier.Indexed
 
 /-! Bind the explicit LOADCURVE path and its callback return. -/
 namespace RegScript.RV64.SailProof
@@ -8,10 +9,10 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem policy_curve_explicit : PolicyOp.Curve.ExplicitCode code 4960 2305 := by
-  exact ⟨fun _ _ => rfl, by decide +kernel, fun _ => rfl, fun _ _ => rfl,
-    fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ => rfl,
-    fun _ _ => rfl⟩
+theorem policy_curve_explicit : PolicyOp.Curve.ExplicitCode code 5333 2318 := by
+  constructor <;> intros
+  all_goals first | rw [Indexed.replay_eq] | rw [Indexed.direct_eq]
+  all_goals rfl
 
 run_cmd auditExecution (allowPlatform := true)
 

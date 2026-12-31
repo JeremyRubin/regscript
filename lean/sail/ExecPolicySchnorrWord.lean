@@ -1,6 +1,6 @@
 import ExecPolicySchnorrReturn
 
-/-! The register claim is eight bytes, assembled in big-endian order.
+/-! The register claim is eight bytes, assembled in little-endian order.
   The comparison accepts exactly the canonical word for the reply. -/
 namespace RegScript.RV64.SailProof.PolicyOp.Schnorr
 
@@ -59,8 +59,8 @@ private theorem expand (a b c d e f g h : UInt8) :
 
 theorem word_eq (a b c d e f g h : UInt8) (bit : Bool) :
     combine rv a.toNat b.toNat c.toNat d.toNat e.toNat f.toNat g.toNat h.toNat = bit.toNat ↔
-      [a,b,c,d,e,f,g,h] = ReleaseWords.predicate bit := by
-  have digits : ReleaseWords.predicate bit = [0,0,0,0,0,0,0,bit.toNat.toUInt8] := by
+      [h,g,f,e,d,c,b,a] = ReleaseWords.predicate bit := by
+  have digits : ReleaseWords.predicate bit = [bit.toNat.toUInt8,0,0,0,0,0,0,0] := by
     cases bit <;> rfl
   rw [expand, digits]
   simp only [List.cons.injEq, and_true]

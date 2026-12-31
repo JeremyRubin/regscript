@@ -1,6 +1,7 @@
 import VerifierSourceOperand
 import ExecPolicyRun
 import ExecPolicyVerifyCode
+import RegScript.RV.Verifier.Indexed
 
 /-! Match the VERIFY jump-table entry and policy handler. -/
 namespace RegScript.RV64.SailProof
@@ -14,16 +15,18 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem policy_verify_code : PolicyOp.VerifyCode code 4960 3539 := by
+theorem policy_verify_code : PolicyOp.VerifyCode code 5333 3552 := by
   constructor
-  case loop => constructor; intros; rfl
-  all_goals intros; first | rfl | decide +kernel
+  case loop => constructor; intros; simp only [Indexed.replay_eq] <;> rfl
+  all_goals intros
+  all_goals first | rw [Indexed.replay_eq] | rw [Indexed.direct_eq] | decide +kernel
+  all_goals rfl
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem policy_verify_target {domain : Nat → Prop} {m : RAM}
-    (rom : Link.Rodata domain 0x19800 rodata m) :
-    PolicyOp.Target domain m 4960 19 142 := by
+    (rom : Link.Rodata domain 0x1b4f0 rodata m) :
+    PolicyOp.Target domain m 5333 19 146 := by
   exact PolicyOp.Target.ofData rom (by decide +kernel) (by decide +kernel) (by decide)
 
 end

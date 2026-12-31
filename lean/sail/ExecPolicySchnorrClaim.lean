@@ -14,19 +14,19 @@ variable {domain : Nat → Prop} {s : Cpu} {v w t : Registers} {m : RAM}
 
 private theorem ClaimCode.word (code : ClaimCode (loadLinked text 0) policy source)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+981) w m)
+    (hit : Link.AtPC text domain s fuel (policy+1018) w m)
     (live : Active domain v w pc m) (span : Pair.Span domain v m 544 p xs)
     (width : xs.length = 8) (value : readLE m 1 (base v+543) = bit.toNat) :
     Answer text domain s v pc m (xs == ReleaseWords.predicate bit) := by
-  obtain ⟨a,b,c,d,e,f,g,h,rfl⟩ := Pack.octets.split width
+  obtain ⟨h,g,f,e,d,c,b,a,rfl⟩ := Pack.octets.split width
   let regs (op : Alu) :=
     claimRegs op w p a.toNat b.toNat c.toNat d.toNat e.toNat f.toNat g.toNat h.toNat bit.toNat
   have := live.stack.top
   have := live.stack.fits 2
-  have next : Link.AtPC text domain s (fuel+24) (policy+1005) (regs rv) m := by
+  have next : Link.AtPC text domain s (fuel+24) (policy+1042) (regs rv) m := by
     apply hit.then_segment image (by decide)
     rw [code.read]
-    refine Pack.octets.reaches live span (by decide) ?_
+    refine Pack.octets.reaches live.toFrame span (by decide) ?_
     rw [live.sp, show rv.plus (base v) 543 = base v+543 from Nat.mod_eq_of_lt (by omega)]
     exact Link.Reaches.load (fun k lo hi => live.stack.mapped k (by omega) (by omega))
       value (.tail _ _ _ _)
@@ -47,7 +47,7 @@ private theorem ClaimCode.word (code : ClaimCode (loadLinked text 0) policy sour
 
 theorem ClaimCode.check (code : ClaimCode (loadLinked text 0) policy source)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+978) w m)
+    (hit : Link.AtPC text domain s fuel (policy+1015) w m)
     (live : Active domain v w pc m) (zero : w 10 = 0)
     (span : Pair.Span domain v m 544 p xs) (value : readLE m 1 (base v+543) = bit.toNat) :
     Answer text domain s v pc m (xs == ReleaseWords.predicate bit) := by
@@ -55,7 +55,7 @@ theorem ClaimCode.check (code : ClaimCode (loadLinked text 0) policy source)
   have := live.stack.top
   have := live.stack.fits 2
   have next : Link.AtPC text domain s (fuel+3)
-      (if xs.length ≠ 8 then policy+876 else policy+981) t m := by
+      (if xs.length ≠ 8 then policy+897 else policy+1018) t m := by
     apply hit.then_segment image (by decide)
     rw [code.size, live.sp,
       show rv.plus (base v) 552 = base v+544+8 from Nat.mod_eq_of_lt (by omega)]

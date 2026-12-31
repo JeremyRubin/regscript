@@ -68,7 +68,7 @@ private theorem Code.pack (code : Code (loadLinked text 0) start writer)
     offset 3 (by decide), offset 4 (by decide), offset 5 (by decide), offset 6 (by decide),
     offset 7 (by decide), show rv.byte bit.toNat = bit.toNat by cases bit <;> rfl]
   iterate 8 refine Link.Reaches.store rfl ?_
-  exact Link.Reaches.tail _ _ _ _
+  cases bit <;> exact Link.Reaches.tail _ _ _ _
 
 theorem Code.call (code : Code (loadLinked text 0) start writer)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel start v m)

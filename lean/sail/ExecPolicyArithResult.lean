@@ -38,7 +38,7 @@ private theorem Prepared.write (prepared : Prepared text domain s v pc policy m 
 
 theorem ResultCode.run (code : ResultCode (loadLinked text 0) policy)
     (move : Move.Code (loadLinked text 0) policy operand writer) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+846) w m)
+    (hit : Link.AtPC text domain s fuel (policy+943) w m)
     (frame : Frame domain v w pc m) (machine : w 8 = v 10) (dst : w 9 = v 13)
     (kindReg : w 18 = v 12) (left : w 20 = x.toNat) (right : w 10 = y.toNat)
     (op : v 12 = kind.toNat) (simple : Simple kind) :
@@ -48,7 +48,7 @@ theorem ResultCode.run (code : ResultCode (loadLinked text 0) policy)
   obtain ⟨t, active, ma, d, first, second, next⟩ := code.toDispatch.run image hit frame
     (kindReg.trans op) simple
   apply Prepared.write _ code move image
-  rcases simple with rfl | rfl | rfl | rfl
+  rcases simple with rfl | rfl | rfl | rfl <;> simp [arm, result] at next ⊢
   · exact code.add image next active (ma.trans machine) (d.trans dst)
       (first.trans left) (second.trans right)
   · exact code.sub image next active (ma.trans machine) (d.trans dst)

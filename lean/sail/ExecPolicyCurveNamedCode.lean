@@ -22,25 +22,25 @@ def checked (op : Alu) (w : Registers) (id : Nat) :=
 
 structure Code (text : List Nat) (policy compact : Nat) : Prop where
   leaf : Link.Leaf text compact rsCompactBytes
-  args : ∀ op w, runSegment (loadLinked text 0) op 2 (policy+721) w =
-    .tail (address (policy+723)) (setup op w)
-  target : Replay.callTarget (loadLinked text 0) (policy+723) = some (address compact)
-  check : ∀ op w, runSegment (loadLinked text 0) op 4 (policy+725) w =
+  args : ∀ op w, runSegment (loadLinked text 0) op 2 (policy+741) w =
+    .tail (address (policy+743)) (setup op w)
+  target : Replay.callTarget (loadLinked text 0) (policy+743) = some (address compact)
+  check : ∀ op w, runSegment (loadLinked text 0) op 4 (policy+745) w =
     .read 8 (op.plus (w 2) 16) fun id =>
       let t := checked op w id
-      if t 10 = 0 then .tail (address (policy+876)) t else .tail (address (policy+729)) t
-  select : ∀ w, runSegment (loadLinked text 0) rv 1 (policy+729) w =
-    if w 11 = 0 then .tail (address (policy+911)) w else .tail (address (policy+730)) w
-  zero : ∀ w, runSegment (loadLinked text 0) rv 1 (policy+911) w =
-    .tail (address (policy+912)) (put w 12 32)
-  one : ∀ w, runSegment (loadLinked text 0) rv 2 (policy+730) w =
-    .tail (address (policy+912)) (put w 12 66)
-  store : ∀ op w, runSegment (loadLinked text 0) op 5 (policy+912) w =
+      if t 10 = 0 then .tail (address (policy+897)) t else .tail (address (policy+749)) t
+  select : ∀ w, runSegment (loadLinked text 0) rv 1 (policy+749) w =
+    if w 11 = 0 then .tail (address (policy+932)) w else .tail (address (policy+750)) w
+  zero : ∀ w, runSegment (loadLinked text 0) rv 1 (policy+932) w =
+    .tail (address (policy+933)) (put w 12 32)
+  one : ∀ w, runSegment (loadLinked text 0) rv 2 (policy+750) w =
+    .tail (address (policy+933)) (put w 12 66)
+  store : ∀ op w, runSegment (loadLinked text 0) op 5 (policy+933) w =
     .write 4 (op.plus (w 8) 320) (op.low (w 11))
       (.write 4 (op.plus (w 8) 324) (op.low (w 12))
       (.write 8 (op.plus (w 8) 328) 0
       (.write 8 (op.plus (w 8) 336) 0
-        (.tail (address (policy+876)) w))))
+        (.tail (address (policy+897)) w))))
 
 end
 
