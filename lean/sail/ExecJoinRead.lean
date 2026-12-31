@@ -84,7 +84,7 @@ theorem Code.resumeReader {back : Cpu} {ok : Bool}
 
 theorem Code.abort (code : Code (loadLinked text 0) start)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+501) w m) (live : Live domain v w pc m tag) :
+    (hit : Link.AtPC text domain s fuel (start+502) w m) (live : Live domain v w pc m tag) :
     PolicyOp.Answer text domain s v pc m false := by
   have zero := hit.then_tail image (by decide) (code.zero rv w)
   obtain ⟨_, saved, value, done⟩ := (live.set 10 _ (by decide)).finish layout image zero

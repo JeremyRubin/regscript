@@ -90,7 +90,7 @@ theorem Shared.metadata (r : Shared text start ext byte take)
   | cons b bs =>
     obtain ⟨n, t, c, live, field, keep, back⟩ := read
     let z := put (put t 10 b.toNat) 11 (rv.plus 0 199)
-    have next : Link.AtPC text domain s (n+3) (if 199 < b.toNat then ext+501 else ext+179) z c := by
+    have next : Link.AtPC text domain s (n+3) (if 199 < b.toNat then ext+502 else ext+179) z c := by
       apply back.then_segment r.exit_.image (by decide)
       rw [code.limit, live.addr (pos := 1240) (by decide)]
       refine Link.Reaches.load (live.local (by decide)) field ?_

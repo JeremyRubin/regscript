@@ -42,8 +42,8 @@ theorem BaseHandler.txGet
       (e.live (invariant e (Cells e lengths storage)) k (pos+1+(0x30::args).length) rest) := by
   obtain ⟨field,sel,rfl,known⟩ := txFields fields
   rw [List.cons_append] at entry
-  obtain ⟨q,c,current,raw⟩ := entry.txField handler simple known
-  have run := handler.txRun route code resolve back write data table current
+  obtain ⟨q,c,current,raw,flag⟩ := entry.txField handler simple known
+  have run := handler.txRun route code resolve back write data table current flag
     (sel := sel) (by rw [raw])
   rw [raw] at run
   have model := txModel svc.transaction host k.ids pos b field sel st work family known

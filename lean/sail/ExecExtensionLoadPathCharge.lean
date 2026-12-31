@@ -36,7 +36,7 @@ theorem Code.pay (code : Code (loadLinked text 0) start byte word)
     (live : Live domain v w pc (pool + 24 * id.toNat) m a)
     (plan : Plan text domain tx v m work id index table pool banks arena data b)
     (valid : id.toNat < banks) (fixed : shape b)
-    (found : tx.value 13 index = some xs) (span : Returned domain a (base v+1240) data xs)
+    (found : tx.value 256 index = some xs) (span : Returned domain a (base v+1240) data xs)
     (size : w 12 = xs.length) (cost : w 10 = VM.units xs.length)
     (left : w 11 = work.remaining.toNat) (enough : VM.units xs.length ≤ work.remaining.toNat) :
     Link.ThroughMemory text domain
@@ -54,7 +54,7 @@ theorem Code.pay (code : Code (loadLinked text 0) start byte word)
       r 11 = op.subWord (w 11) (w 10) ∧ r 12 = w 12 := ⟨rfl,rfl,rfl⟩
   obtain ⟨add,sub,len⟩ := fields rv
   have next : Link.AtPC text domain s (fuel+6)
-      (if xs.length = 0 then start+526 else start+378) t z := by
+      (if xs.length = 0 then start+527 else start+378) t z := by
     apply hit.then_segment image (by decide)
     rw [code.charge,live.machine,spent,remain]
     refine Link.Reaches.load mapped current.spent ?_
@@ -79,7 +79,7 @@ theorem Code.funds (code : Code (loadLinked text 0) start byte word)
     (live : Live domain v w pc (pool + 24 * id.toNat) m a)
     (plan : Plan text domain tx v m work id index table pool banks arena data b)
     (valid : id.toNat < banks) (fixed : shape b)
-    (found : tx.value 13 index = some xs) (span : Returned domain a (base v+1240) data xs)
+    (found : tx.value 256 index = some xs) (span : Returned domain a (base v+1240) data xs)
     (size : w 12 = xs.length) :
     Link.ThroughMemory text domain
       (Done text domain v pc start m work (pool + 24 * id.toNat) (arena+b.offset) data
@@ -97,7 +97,7 @@ theorem Code.funds (code : Code (loadLinked text 0) start byte word)
   have held : Preserved w t := (Preserved.put_reg w 11 work.remaining.toNat rfl).trans
     (.put_reg _ 10 (VM.units xs.length) rfl)
   have next : Link.AtPC text domain s (fuel+3)
-      (if work.remaining.toNat < VM.units xs.length then start+501 else start+372) t a := by
+      (if work.remaining.toNat < VM.units xs.length then start+502 else start+372) t a := by
     apply hit.then_segment image (by decide)
     rw [code.budget,live.machine,remain]
     refine Link.Reaches.load mapped current.left ?_

@@ -40,7 +40,7 @@ theorem StreamFrame.absent (h : StreamFrame domain t u pc m f)
     (image : Link.Image text)
     (hit : Link.AtPC text domain s fuel (ext+227) u m) (ok : u 10 = 0) :
     ∃ v n, StreamFrame domain t v pc m f ∧ v 10 = 0 ∧
-      Link.AtPC text domain s n (ext+502) v m := by
+      Link.AtPC text domain s n (ext+503) v m := by
   have step := code.found rv u
   dsimp only at step
   rw [ok, if_pos (by rfl)] at step
@@ -56,7 +56,7 @@ theorem StreamFrame.loaded (h : StreamFrame domain t u pc m f)
       ∃ v n, StreamFrame domain t v pc m f ∧ v 10 = f.count ∧
         Link.AtPC text domain s n (ext+235) v m
     else ∃ v n, StreamFrame domain t v pc m f ∧ v 10 = 0 ∧
-      Link.AtPC text domain s n (ext+502) v m := by
+      Link.AtPC text domain s n (ext+503) v m := by
   have step := code.found rv u
   dsimp only at step
   rw [ok, if_neg (by decide)] at step
@@ -72,7 +72,7 @@ theorem StreamFrame.loaded (h : StreamFrame domain t u pc m f)
     simp only [rv, add]
     omega
   have check : Link.AtPC text domain s (fuel+3+4)
-      (if 40 ≤ xs.length ∧ xs.length ≤ 103 then ext+234 else ext+502) r m := by
+      (if 40 ≤ xs.length ∧ xs.length ≤ 103 then ext+234 else ext+503) r m := by
     apply first.then_segment image (by decide)
     rw [code.widthCheck, active.addr (i := 1224) (by decide)]
     refine Link.Reaches.load (fun i lo hi => h.stack.mapped i (by omega) (by omega)) size ?_

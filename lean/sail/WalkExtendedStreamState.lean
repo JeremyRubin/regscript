@@ -33,7 +33,7 @@ private theorem Shared.updateWidth (r : Shared text start ext byte take)
       (framed bs (if k = 0 then
         (if b.toNat%8 < 7 then some (b.toNat%8-1) else longBytes bs) else none)) := by
   let z := put (put w 10 (k+1)) 11 (rv.plus 0 1)
-  have next : Link.AtPC text domain s (fuel+3) (if k+1 ≠ 1 then ext+501 else ext+198) z a := by
+  have next : Link.AtPC text domain s (fuel+3) (if k+1 ≠ 1 then ext+502 else ext+198) z a := by
     apply hit.then_segment r.exit_.image (by decide)
     rw [code.update, h.addr (pos := 1237) (by decide)]
     refine Link.Reaches.load (h.local (by decide)) size ?_
@@ -61,7 +61,7 @@ theorem Shared.state (r : Shared text start ext byte take)
     obtain ⟨n, t, c, live, flag, keep, back⟩ := read
     let z := put (put t 10 (rv.signed 8 x.toNat)) 11 (rv.plus 0 (2^64-96))
     have next : Link.AtPC text domain s (n+3)
-        (if 128 ≤ x ∧ x &&& 127 = 32 then ext+501 else ext+194) z c := by
+        (if 128 ≤ x ∧ x &&& 127 = 32 then ext+502 else ext+194) z c := by
       apply back.then_segment r.exit_.image (by decide)
       rw [code.iv, live.addr (pos := 1236) (by decide)]
       refine Link.Reaches.load (live.local (by decide)) flag ?_

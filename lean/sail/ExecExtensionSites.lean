@@ -17,9 +17,9 @@ variable {tx : Link.Transaction} {table pcNext fail machine field index src dst 
   {post : Cpu → Prop} {work : CSource.Charge.Work}
 
 
-def query (start : Nat) : Site := ⟨start+21,start+48,24,8⟩
+def query (start : Nat) : Site := ⟨start+20,start+47,24,8⟩
 
-def path (start : Nat) : Site := ⟨start+356,start+502,192,1240⟩
+def path (start : Nat) : Site := ⟨start+356,start+503,192,1240⟩
 
 variable {writer : Nat}
 
@@ -32,7 +32,7 @@ theorem txgetCall (code : TxGet.Code (loadLinked text 0) start word writer)
 
 private theorem swap (w : Registers) (user index start : Nat) :
     LoadPath.request rv w user index start =
-      argument w user index 13 (rv.plus (w 2) 1240) (start+361) := by
+      argument w user index 256 (rv.plus (w 2) 1240) (start+361) := by
   funext i
   unfold argument LoadPath.request put
   by_cases a : i = 11
@@ -40,7 +40,7 @@ private theorem swap (w : Registers) (user index start : Nat) :
   simp only [if_neg a]
 
 theorem pathCall (code : LoadPath.Code (loadLinked text 0) start byte word) (w : Registers) :
-    callSegment (loadLinked text 0) (path start) w 13 ∧
+    callSegment (loadLinked text 0) (path start) w 256 ∧
     responseSegment (loadLinked text 0) (path start) := by
   refine ⟨?_,code.present rv⟩
   have step := code.invoke rv w

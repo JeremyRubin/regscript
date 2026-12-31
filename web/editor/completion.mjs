@@ -287,7 +287,11 @@ function valueHelp(word, field) {
   if (/^r\d+\[i\]$/.test(word)) return "One byte at the current loop ordinal";
   if (word === "IV") return "Start with the initial SHA-256 state";
   if (word === "FRAMED") return "Prefix each segment with its eight-byte little-endian length";
-  if (field === "txField") return indexedField(txFields.indexOf(word)) ? "Requires a zero-based index" : "No index";
+  if (field === "txField") {
+    if (word === "SPENDING_TOTAL") return "Sum of all spent output amounts in satoshis";
+    if (word === "TX_FEE") return "Spending total minus all new output amounts in satoshis";
+    return indexedField(txFields.indexOf(word)) ? "Requires a zero-based index" : "No index";
+  }
   if (field === "lockMode") return descriptions["TIMELOCK " + word];
   if (field === "bank") return "Memory region " + word.slice(1);
   if (field === "routine" || field === "routineId") return "Routine " + word.slice(1);

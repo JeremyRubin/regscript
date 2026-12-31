@@ -23,9 +23,9 @@ variable {cpu : Cpu} {ptr : Nat}
 
 theorem ExtensionEntry.txWriteCall
     (h : ExtensionEntry e lengths storage k pos (args++rest) b st s a m work calls cursor
-      (ext+414) w t u)
-    (invoke : Write e.text e.domain cpu (entry u ext) v (ext+419) txget writer z ptr xs) :
-    WriteCall e cpu v z writer (txget+48) (b.toNat%16) ptr xs := by
+      (ext+415) w t u)
+    (invoke : Write e.text e.domain cpu (entry u ext) v (ext+420) txget writer z ptr xs) :
+    WriteCall e cpu v z writer (txget+47) (b.toNat%16) ptr xs := by
   refine ⟨?_,invoke.link,invoke.machine.trans (h.state.trans h.machine),
     invoke.destination.trans (h.dest.trans h.dst),invoke.ptr,invoke.length,invoke.span,invoke.hit⟩
   intro i
@@ -45,7 +45,7 @@ theorem ExtensionEntry.txWriteCall
 
 theorem ExtensionEntry.txCommit
     (h : ExtensionEntry e lengths storage k pos (args++rest) b st s a m work calls cursor
-      (ext+414) w t u)
+      (ext+415) w t u)
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (write : StepWriter e lengths storage writer)
     (valid : TransactionSpan e ptr xs ∧ xs.length ≤ 520 ∧ VM.units xs.length ≤ st.remaining)
@@ -53,9 +53,9 @@ theorem ExtensionEntry.txCommit
       (receipt (entry u ext) m (bodyCost work (VM.units xs.length))))
     (after : OperandReader (u 18) (e.caller 11+e.activation.origin e.dir)
       (pos+(args++rest).length) z rest)
-    (invoke : Write e.text e.domain cpu (entry u ext) v (ext+419) txget writer z ptr xs) :
+    (invoke : Write e.text e.domain cpu (entry u ext) v (ext+420) txget writer z ptr xs) :
     Link.ThroughMemory e.text e.domain (fun back => ∃ z' ok,
-      Batch.CallResult e.text e.domain back v (txget+48) z' ok ∧
+      Batch.CallResult e.text e.domain back v (txget+47) z' ok ∧
       (∀ i, v 2 ≤ i → i < t 2 → z' i = z i) ∧
       TxStore e lengths storage k (pos+args.length) rest b st calls cursor w t (some xs) ok z') cpu := by
   obtain ⟨current,saved⟩ := h.txState handler valid.2.2 same after

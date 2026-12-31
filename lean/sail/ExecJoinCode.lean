@@ -24,7 +24,7 @@ structure Calls (code : List Insn) (start byte segments writer : Nat) : Prop whe
     .tail (address (start+46)) (readerArgs op w)
   byteCall : Replay.callTarget code (start+46) = some (address byte)
   success : ∀ w, runSegment code rv 1 (start+48) w =
-    if w 10 = 0 then .tail (address (start+502)) w else .tail (address (start+49)) w
+    if w 10 = 0 then .tail (address (start+503)) w else .tail (address (start+49)) w
   execute : ∀ w, runSegment code rv 1 (start+49) w =
     if w 19 = 0 then .tail (address (start+80)) w else .tail (address (start+50)) w
   parts : ∀ op w, runSegment code op 7 (start+80) w =
@@ -32,7 +32,7 @@ structure Calls (code : List Insn) (start byte segments writer : Nat) : Prop whe
       .tail (address (start+87)) (segmentArgs op w tag)
   listCall : Replay.callTarget code (start+87) = some (address segments)
   writerCall : Replay.callTarget code (start+411) = some (address writer)
-  back : ∀ op w, runSegment code op 1 (start+413) w = .tail (address (start+502)) w
+  back : ∀ op w, runSegment code op 1 (start+413) w = .tail (address (start+503)) w
 
 def overhead (op : Alu) (w : Registers) (n tag : Nat) :=
   let t := put (put w 10 n) 19 (op.signed 8 tag)
@@ -75,7 +75,7 @@ def output (op : Alu) (w : Registers) :=
 
 structure Code (code : List Insn) (start : Nat) : Prop where
   check : ∀ w, runSegment code rv 1 (start+89) w =
-    if w 10 = 0 then .tail (address (start+502)) w else .tail (address (start+90)) w
+    if w 10 = 0 then .tail (address (start+503)) w else .tail (address (start+90)) w
   count : ∀ op w, runSegment code op 6 (start+90) w =
     .read 8 (op.plus (w 20) 0) fun n =>
     .read 1 (op.plus (w 2) 17) fun tag =>
@@ -89,11 +89,11 @@ structure Code (code : List Insn) (start : Nat) : Prop where
       if t 11 ≠ t 12 then .tail (address (start+99)) t else .tail (address (start+103)) t
   limit : ∀ op w, runSegment code op 2 (start+103) w =
     let t := put w 11 (op.plus 0 520)
-    if t 11 < t 18 then .tail (address (start+501)) t else .tail (address (start+105)) t
+    if t 11 < t 18 then .tail (address (start+502)) t else .tail (address (start+105)) t
   fee : ∀ op w, runSegment code op 4 (start+105) w =
     .read 4 (op.plus (w 8) 20) fun left =>
       let t := balance op w left
-      if t 11 < t 12 then .tail (address (start+501)) t else .tail (address (start+109)) t
+      if t 11 < t 12 then .tail (address (start+502)) t else .tail (address (start+109)) t
   pay : ∀ op w, runSegment code op 5 (start+109) w =
     .read 4 (op.plus (w 8) 16) fun spent =>
       let t := debitWords op w spent
@@ -140,8 +140,8 @@ structure Code (code : List Insn) (start : Nat) : Prop where
     .tail (address (start+145)) (put w 11 (op.plus 0 0))
   write : ∀ op w, runSegment code op 4 (start+407) w =
     .tail (address (start+411)) (output op w)
-  zero : ∀ op w, runSegment code op 1 (start+501) w =
-    .tail (address (start+502)) (put w 10 (op.plus 0 0))
+  zero : ∀ op w, runSegment code op 1 (start+502) w =
+    .tail (address (start+503)) (put w 10 (op.plus 0 0))
 
 end
 

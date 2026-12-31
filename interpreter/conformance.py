@@ -20,7 +20,7 @@ import register_vm
 from curves.curve_registry import NAMED_DOMAINS
 from curves.custom_domain import decode_domain
 from curves.schnorr import check_bip340schnorr
-from register_auth import TxInput, selected_path, tx_field
+from register_auth import TxFields, selected_path, tx_field
 from register_encoding import TxField
 from script_vm import ScriptFailure
 
@@ -178,19 +178,15 @@ class Host:
             leaf = self.context.authenticate_leaf(self.program, control.bytes())
         except ScriptFailure:
             return False
-        current = TxInput.selected(self.context, leaf, control.bytes())
-        self.inputs = self.tx_inputs if self.tx_inputs is not None else (current,)
-        index = self.context.input_index
-        if index >= len(self.inputs) or self.inputs[index] != current:
-            raise RuntimeError("host input data disagrees with authenticated spend")
+        self.fields = TxFields.authenticated(self.context, leaf, control.bytes(), self.tx_inputs)
         return True
 
     def transaction(self, _, field, index, output):
         try:
-            if field == 13:  # The internal path request used by LOADPATH.
-                value = selected_path(self.inputs, index).siblings
+            if field == 0x100:  # The internal path request used by LOADPATH.
+                value = selected_path(self.fields.inputs, index).siblings
             else:
-                value = tx_field(self.context, self.inputs, TxField(field), index)
+                value = tx_field(self.context, self.fields, TxField(field), index)
         except ScriptFailure:
             return False
         # The verifier borrows this span through the next callback.
@@ -395,7 +391,7 @@ def host_contract_tests(vm):
                 (b"\x00\xf0", Scan.SUCCESS),
                 (b"\x00\x53\x11\x00\x01\xf0", Scan.SUCCESS),  # Untaken ELSE
                 (forward, Scan.SUCCESS),
-                (b"\x00\xb0\x30\x0d\x52\x20", Scan.SUCCESS),  # Unassigned TXGET field
+                (b"\x00\xb0\x30\x0f\x52\x20", Scan.SUCCESS),  # Unassigned TXGET field
             ):
                 with self.subTest(program=program.hex()):
                     receipt = Result()

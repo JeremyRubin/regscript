@@ -25,7 +25,7 @@ def adjusted (op : Alu) (n : Nat) := op.mask (op.plus n (2^64-8)) 255
 def short (op : Alu) (n : Nat) := op.plus (op.mask n 7) (2^64-1)
 
 structure Stream (code : List Insn) (ext byte : Nat) : Prop where
-  header : ByteCall code byte (ext+26) 1240 (ext+501)
+  header : ByteCall code byte (ext+26) 1240 (ext+502)
   fields : ∀ op w, runSegment code op 10 (ext+31) w =
     .read 1 (op.plus (w 2) 1240) fun n =>
       let t := initialRegs op w n
@@ -38,11 +38,11 @@ structure Stream (code : List Insn) (ext byte : Nat) : Prop where
     if w 19 = 0 then .tail (address (ext+213)) w else .tail (address (ext+42)) w
   size : ∀ op w, runSegment code op 2 (ext+42) w =
     .tail (address (ext+166)) (put w 11 (op.mask (w 10) 255))
-  metadata : ByteCall code byte (ext+171) 1240 (ext+501)
+  metadata : ByteCall code byte (ext+171) 1240 (ext+502)
   limit : ∀ op w, runSegment code op 3 (ext+176) w =
     .read 1 (op.plus (w 2) 1240) fun n =>
       let t := put (put w 10 n) 11 (op.plus 0 199)
-      if op.plus 0 199 < n then .tail (address (ext+501)) t else .tail (address (ext+179)) t
+      if op.plus 0 199 < n then .tail (address (ext+502)) t else .tail (address (ext+179)) t
   flag : ∀ op w, runSegment code op 3 (ext+179) w =
     let t := put w 11 (op.right (w 10) 7)
     .write 1 (op.plus (w 2) 1239) (op.byte (op.right (w 10) 7))
@@ -54,11 +54,11 @@ structure Stream (code : List Insn) (ext byte : Nat) : Prop where
   normal : ∀ op w, runSegment code op 3 (ext+404) w =
     let n := op.mask (w 10) 127
     .write 1 (op.plus (w 2) 1238) (op.byte n) (.tail (address (ext+41)) (put w 10 n))
-  state : ByteCall code byte (ext+186) 1236 (ext+501)
+  state : ByteCall code byte (ext+186) 1236 (ext+502)
   iv : ∀ op w, runSegment code op 3 (ext+191) w =
     .read 1 (op.plus (w 2) 1236) fun n =>
       let t := put (put w 10 (op.signed 8 n)) 11 (op.plus 0 (2^64-96))
-      if op.signed 8 n = op.plus 0 (2^64-96) then .tail (address (ext+501)) t
+      if op.signed 8 n = op.plus 0 (2^64-96) then .tail (address (ext+502)) t
         else .tail (address (ext+194)) t
   sign : ∀ op w, runSegment code op 1 (ext+194) w =
     if op.signedKey (w 10) < op.signedKey 0 then .tail (address (ext+198)) w
@@ -66,18 +66,18 @@ structure Stream (code : List Insn) (ext byte : Nat) : Prop where
   update : ∀ op w, runSegment code op 3 (ext+195) w =
     .read 1 (op.plus (w 2) 1237) fun n =>
       let t := put (put w 10 n) 11 (op.plus 0 1)
-      if n ≠ op.plus 0 1 then .tail (address (ext+501)) t else .tail (address (ext+198)) t
+      if n ≠ op.plus 0 1 then .tail (address (ext+502)) t else .tail (address (ext+198)) t
   simple : ∀ op w, runSegment code op 6 (ext+198) w =
     .read 1 (op.plus (w 2) 1240) fun n =>
       let t := put (put (put (put w 10 n) 10 (op.mask n 7)) 10 (short op n)) 11 (op.plus 0 6)
       .write 1 (op.plus (w 2) 1238) (op.byte (short op n))
         (if short op n ≠ op.plus 0 6 then .tail (address (ext+41)) t else .tail (address (ext+204)) t)
-  large : ByteCall code byte (ext+204) 1238 (ext+501)
+  large : ByteCall code byte (ext+204) 1238 (ext+502)
   long : ∀ op w, runSegment code op 3 (ext+209) w =
     .read 1 (op.plus (w 2) 1238) fun n =>
       let t := put (put w 10 n) 11 (op.plus 0 5)
       if op.plus 0 5 < n then .tail (address (ext+41)) t else .tail (address (ext+212)) t
-  reject : ∀ w, runSegment code rv 1 (ext+212) w = .tail (address (ext+501)) w
+  reject : ∀ w, runSegment code rv 1 (ext+212) w = .tail (address (ext+502)) w
 
 end
 

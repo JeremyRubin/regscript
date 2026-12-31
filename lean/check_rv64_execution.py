@@ -1310,6 +1310,11 @@ def check_programs(vm, invoke, args, ticks, fields):
     check(bytes.fromhex("00 b0 30 09 11 b0 04 00 11 c0 88") + pack("<Q", 256), 2 + 1 + 2, 3)
     check(bytes.fromhex("00 a0 22 ff 01 c0 82 fe 01"), 1 + 2, 2)
 
+    # Both totals omit the index. The following SUB recovers the outputs.
+    fields[13, 0], fields[14, 0] = pack("<Q", 100_000), pack("<Q", 10_000)
+    totals = bytes.fromhex("00 b0 30 0d b1 30 0e b2 05 00 01 c2 88")
+    check(totals + pack("<Q", 90_000), 2 + 2 + 1 + 2, 4)
+
     # Three pushed values, counted zero, a two-sided trim and ALL.
     program = bytes.fromhex("00 2f 01 61 2f 01 62 2f 01 63")
     for trim, count in [("5f001010", 3), ("5f001111", 1), ("5f80", 0)]:
@@ -1320,7 +1325,7 @@ def check_programs(vm, invoke, args, ticks, fields):
     # resulting root using hashlib, independently of the linked SHA-256.
     tag = sha256(b"TapBranch").digest()
     leaf, low, high = b"b" * 32, bytes(32), b"\xff" * 32
-    fields[6, 1], fields[13, 1] = leaf, low + high
+    fields[6, 1], fields[0x100, 1] = leaf, low + high
     parent = sha256(tag * 2 + low + leaf).digest()
     root = sha256(tag * 2 + parent + high).digest()
     path = bytes.fromhex("01 20 80 01 b0 30 06 11 cf 00 11 b1 90 b0 32 00 00 01 c0 a0")

@@ -31,7 +31,7 @@ def TxStore (e : Main) (lengths storage : Nat) (k : Scope) (pos : Nat) (rest : B
 
 theorem ExtensionEntry.txFailure
     (h : ExtensionEntry e lengths storage k pos (args++rest) b st s a m work calls cursor
-      (ext+414) w t u)
+      (ext+415) w t u)
     (same : ExtensionOp.TxGet.Scope (entry u ext) z m) :
     TxStore e lengths storage k (pos+args.length) rest b st calls cursor w t none false z := by
   have := h.caller.inner.top.trans h.caller.args.sp
@@ -45,7 +45,7 @@ theorem ExtensionEntry.txFailure
 
 theorem ExtensionEntry.txState
     (h : ExtensionEntry e lengths storage k pos (args++rest) b st s a m work calls cursor
-      (ext+414) w t u)
+      (ext+415) w t u)
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (enough : VM.units xs.length ≤ st.remaining)
     (same : ExtensionOp.TxGet.Scope (entry u ext) z

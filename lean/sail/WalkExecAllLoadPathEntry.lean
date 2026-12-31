@@ -64,7 +64,7 @@ theorem ExtensionEntry.pathIndex
     (bank : readLE m 1 (ExtensionOp.base t+3288) = id.toNat) :
     let found := number st k.ids.head? sel
     ∃ q z, ExtensionEntry e lengths storage k (pos+1) rest b st s a z work calls cursor
-      (if found.isSome then ext+335 else ext+502) w t q ∧ q 10 = found.isSome.toNat ∧
+      (if found.isSome then ext+335 else ext+503) w t q ∧ q 10 = found.isSome.toNat ∧
       readLE z 1 (ExtensionOp.base t+3288) = id.toNat ∧
       ∀ x, found = some x → readLE z 8 (ExtensionOp.base t+192) = x.toNat := by
   intro found
@@ -114,7 +114,7 @@ theorem ExtensionEntry.pathIndex
   have test := code.ok q
   rw [status] at test
   have finish : Link.AtPC e.text e.domain s (n+1)
-      (if found.isSome then ext+335 else ext+502) q z := by
+      (if found.isSome then ext+335 else ext+503) q z := by
     cases live : found.isSome <;> rw [live] at test
     · rw [if_pos (by decide)] at test; exact done.then_tail image (by decide) test
     rw [if_neg (by decide)] at test; exact done.then_tail image (by decide) test

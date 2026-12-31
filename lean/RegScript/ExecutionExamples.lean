@@ -256,6 +256,8 @@ private def active (slot selector : UInt8) : Option (Nat × Bytes) := do
 
 #guard active 0 0 == none
 #guard active 1 0 == some (3, Host.le 4 2)
-#guard active 0 13 == some (0, [])
+#guard active 1 13 == some (3, Host.le 8 1)
+#guard active 1 14 == some (3, Host.le 8 1)
+#guard active 0 15 == some (0, [])
 
 end RegScript.ExecutionExamples

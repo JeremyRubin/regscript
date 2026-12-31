@@ -406,6 +406,8 @@ test("extension forms round-trip with distinct counted and ALL trims", () => {
         ["TXGET r0 INPUT_COUNT;", "b03002"],
         ["TXGET push(m0) INPUT_LEAFHASH b0;", "bf300610"],
         ["TXGET r0 OUTPUT_SCRIPT r1;", "b0300c01"],
+        ["TXGET r0 SPENDING_TOTAL;", "b0300d"],
+        ["TXGET r1 TX_FEE;", "b1300e"],
         ["SPECSTR r0 SHA256IV;", "20ff10"],
         ["SPECSTR r0 TapBranchMidstate;", "20ff12"],
         ["SPECSTR r1 RegisterScript/BIP340SCHNORR/expandMidstate;", "21ff16"]
@@ -458,13 +460,14 @@ test("CHAIN can read a witness state and start at byte i of a named register", (
 test("extension scans distinguish unknown fields, invalid operands and truncation", () => {
     for (const body of ["TRIM m0 ALL b0", "TRIM m0 b1", "LOADPATH m1 b0", "PATH TAPBRANCH push(m0) r0 m0 b1",
         "TXGET r0 INPUT_COUNT b0", "TXGET r0 INPUT_SEQUENCE", "TXGET r1 UNKNOWN",
+        "TXGET r0 SPENDING_TOTAL b0", "TXGET r1 TX_FEE r0",
         "SHA256STREAM FINISH r0 r1", "SHA256STREAM UPDATE r0 r1 pop(m0):64 b0",
         "SHA256STREAM FINALIZE r0 r1", "SHA256STREAM FINALIZE r0 0 IV", "SHA256STREAM FINALIZE r0 33 IV",
         "JOIN r0 r1 FRAMED", "SHA256STREAM UPDATE r0 IV FRAMED FRAMED"])
         assert.throws(() => encode(body + ";"), AssemblyError);
     for (const wire of ["5f", "5f0010", "cf00", "b030", "b03006", "101f01", "10000720", "101f8200", "6081", "b0320000"])
         assert.throws(() => encode(`IF b0 { RAW! 0x${wire}; }`), /Truncated/);
-    for (const wire of ["b0300d", "b031", "20ff0f", "20ff17"]) {
+    for (const wire of ["b0300f", "b031", "20ff0f", "20ff17"]) {
         assert.match(decode(wire), /SUCCESS/);
         assert.throws(() => encode(`IF b0 { RAW! 0x${wire}; }`), /SUCCESS/);
     }

@@ -52,6 +52,14 @@ private def spend (program : Bytes) (ticks : Nat := 100) (witness : Bytes := [])
 #guard (spend [0, 0xb0, 0x30, 11, 0x10, 0xb0, 4, 0, 0x11]).map (fun s => s.registers 0) ==
   some [3, 1, 0, 0, 0, 0, 0, 0]
 
+-- SPENDING_TOTAL and TX_FEE have no index. Their difference equals
+-- both outputs combined, with exactly five execution ticks.
+private def recoverOutputs : Bytes := [0, 0xb0, 0x30, 13, 0xb1, 0x30, 14, 0xb2, 5, 0, 1]
+#guard (spend recoverOutputs 7).map (fun s =>
+    (s.registers 0, s.registers 1, s.registers 2, s.remaining, s.dispatched)) ==
+      some (Host.le 8 1000, Host.le 8 442, Host.le 8 558, 0, 3)
+#guard (spend recoverOutputs 6).isNone
+
 -- TXGET, LOADPATH, COUNT, PATH TAPBRANCH, then reload and trim the bank.
 private def foldPath : Bytes :=
   [1, 32, 128, 1, 0xb0, 0x30, 6, 0x10, 0xcf, 0, 0x10, 0xb1, 0x90,
@@ -89,7 +97,7 @@ private def tagged : Bytes :=
     (s.registers 1, s.remaining)) == some (Host.le 8 258, 0)
 
 -- Only an unassigned field or string can short-circuit the failing VERIFY.
-#guard (spend [0, 0xb0, 0x30, 13, 0x52, 0x20] 1).map State.dispatched == some 0
+#guard (spend [0, 0xb0, 0x30, 15, 0x52, 0x20] 1).map State.dispatched == some 0
 #guard (spend [0, 0x20, 0xff, 23, 0x52, 0x20] 1).map State.dispatched == some 0
 #guard (spend [0, 0xb0, 0x30, 0, 0x52, 0x20]).isNone
 #guard (spend [0, 0x20, 0xff, 16, 0x52, 0x20]).isNone

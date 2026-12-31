@@ -59,20 +59,20 @@ theorem Live.keep (h : Live domain v w pc rowPtr m a) (regs : Restores w t)
     fun i away => (same i away).trans (h.same i away)⟩
 
 theorem Code.rejecting (code : Code (loadLinked text 0) start byte word)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+501) w a)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+502) w a)
     (frame : Frame domain v w pc a) (same : ∀ i, scratch v i → a i = m i) :
     Done text domain v pc start m work rowPtr dst data none s :=
   ⟨_,put w 10 0,a,frame.put 10 0 (by decide),rfl,hit.then_tail image (by decide) (code.reject _),same⟩
 
 theorem Code.complete (code : Code (loadLinked text 0) start byte word)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+527) w a)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+528) w a)
     (live : Context domain v w pc rowPtr a) (room : rowPtr+24 ≤ 2^64) (high : v 2 ≤ rowPtr)
     (depth : w 10 = xs.length / 32) (bound : xs.length ≤ 4096)
     (before : ∀ i, scratch v i → a i =
       Link.moveBytes (receipt v m (bodyCost work (VM.units xs.length))) dst data xs.length i) :
     Done text domain v pc start m work rowPtr dst data (some xs) s := by
   let z := LoadPath.replace a rowPtr (xs.length/32)
-  have done : Link.AtPC text domain s (fuel+4) (start+502) (put w 10 1) z := by
+  have done : Link.AtPC text domain s (fuel+4) (start+503) (put w 10 1) z := by
     apply hit.then_segment image (by decide)
     rw [code.replace,live.row,depth,
       show rv.plus rowPtr 8 = rowPtr+8 from Nat.mod_eq_of_lt (by omega),
@@ -85,7 +85,7 @@ theorem Code.complete (code : Code (loadLinked text 0) start byte word)
   unfold z LoadPath.replace
   rw [store_outside _ _ _ _ _ (by omega),store_outside _ _ _ _ _ (by omega)]
 
-theorem pathBytes (found : tx.value 13 index = some xs) :
+theorem pathBytes (found : tx.value 256 index = some xs) :
     xs.length ≤ 4096 ∧ xs.length % 32 = 0 := by
   rw [Link.Transaction.path] at found
   obtain ⟨path,_,eq⟩ := Option.map_eq_some_iff.mp found

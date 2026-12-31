@@ -30,7 +30,7 @@ def balance (op : Alu) (w : Registers) (left : Nat) :=
   put t 10 (op.right (t 10) 3)
 
 theorem Code.funds (code : Code (loadLinked text 0) start word writer) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+32) w a) (live : Live domain v w pc p len m a bs)
+    (hit : Link.AtPC text domain s fuel (start+31) w a) (live : Live domain v w pc p len m a bs)
     (access : Access text domain tx v p len table data index a work)
     (returned : Returned domain a (base v+8) data xs) (found : tx.value (v 13) index = some xs)
     (size : w 13 = xs.length) (small : ¬520 < xs.length) :
@@ -45,7 +45,7 @@ theorem Code.funds (code : Code (loadLinked text 0) start word writer) (image : 
     exact Nat.shiftRight_eq_div_pow _ _
   obtain ⟨_,off,_,mapped⟩ := meter access.machine
   have step : Link.AtPC text domain s (fuel+4)
-      (if VM.units xs.length ≤ work.remaining.toNat then start+38 else start+36) t a := by
+      (if VM.units xs.length ≤ work.remaining.toNat then start+37 else start+35) t a := by
     apply hit.then_segment image (by decide)
     rw [code.budget,live.machine,off]
     refine Link.Reaches.load mapped access.machine.left ?_
@@ -68,7 +68,7 @@ theorem Code.funds (code : Code (loadLinked text 0) start word writer) (image : 
     (live.after (held.trans (.put_reg t 10 0 rfl))) rfl
 
 theorem Code.check (code : Code (loadLinked text 0) start word writer) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+29) w a) (live : Live domain v w pc p len m a bs)
+    (hit : Link.AtPC text domain s fuel (start+28) w a) (live : Live domain v w pc p len m a bs)
     (access : Access text domain tx v p len table data index a work)
     (returned : Returned domain a (base v+8) data xs) (found : tx.value (v 13) index = some xs)
     (zero : w 10 = 0) :
@@ -77,7 +77,7 @@ theorem Code.check (code : Code (loadLinked text 0) start word writer) (image : 
   have top : base v+64 = v 2 := live.stack.top
   have := live.fits
   have next : Link.AtPC text domain s (fuel+3)
-      (if 520 < xs.length then start+48 else start+32) t a := by
+      (if 520 < xs.length then start+47 else start+31) t a := by
     apply hit.then_segment image (by decide)
     rw [code.size,live.sp,show rv.plus (base v) 16 = base v+16 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (live.stack.range (n := 8) (i := base v+16)

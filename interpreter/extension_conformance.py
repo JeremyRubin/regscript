@@ -71,18 +71,25 @@ def cases(lib, w):
 
     # The scanner must advance over these operands even in skipped code.
     for body in (trim_all(0), loadpath(0, 0x10), txget(0, TxField.INPUT_AMOUNT, 0x10),
+                 txget(0, TxField.SPENDING_TOTAL), txget(0, TxField.TX_FEE),
                  tapbranch(0, 0, 0, 0x11), sha256stream(0, 0, 0xf0), specstr(0, 16)):
         assert lib.rs_scan_program(w, Span.of(deque_program([], body))) == 1
         run(branch(0x10, body))
         run(branch(0x10, body[:-1]), status=INVALID)
-    for body in (b"\xb0\x30\x0d", b"\xb0\x31", specstr(0, 23)):
+    for body in (b"\xb0\x30\x0f", b"\xb0\x31", specstr(0, 23)):
         assert lib.rs_scan_program(w, Span.of(deque_program([], body))) == 2
         run(body + b"\x52\x20")
 
     for field in TxField:
-        run(txget(0, field, 0x10 if field >= TxField.INPUT_LEAFHASH else None))
+        run(txget(0, field, 0x10 if field.indexed else None))
     run(txget(0, TxField.OUTPUT_SCRIPT, 0x11), status=INVALID)
     run(txget(0, TxField.INPUT_AMOUNT, 0x10), bad_reply=b"", status=ERROR)
+    for field in (TxField.SPENDING_TOTAL, TxField.TX_FEE):
+        run(txget(0, field), bad_reply=bytes(7), status=ERROR)
+    run(txget(0, TxField.SPENDING_TOTAL) + txget(1, TxField.TX_FEE)
+        + policy_op(PolicyOp.SUB, 2, 0, 1) + verify_equal(0, word(100_255))
+        + verify_equal(1, word(10_255)) + verify_equal(2, word(90_000)),
+        peer=TxInput(bytes(36), bytes(4), 255, b""))
     for length in (31, 129 * 32):
         run(loadpath(0, 0x10), [(32, 128)], bad_reply=bytes(length), status=ERROR)
 

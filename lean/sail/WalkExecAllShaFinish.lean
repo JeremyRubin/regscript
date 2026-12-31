@@ -67,7 +67,7 @@ theorem BaseHandler.streamFinish
     (machine : t 10 = e.v 10) (dst : t 13 = b.toNat%16)
     (live : StreamCharged e t u m f ptr raw parts)
     (table : StreamTable e t m parts)
-    (hit : Link.AtPC e.text e.domain s fuel (if flag f = 160 then ext+423 else ext+467) u m) :
+    (hit : Link.AtPC e.text e.domain s fuel (if flag f = 160 then ext+424 else ext+468) u m) :
     ServiceRun svc (e.model (invariant e (Cells e lengths storage)) effects defs) s
       ((Sha.result raw parts (streamFinal f) f.framed).bind fun out =>
         writeValue (streamCharged f raw parts st) b (streamOutput f out))

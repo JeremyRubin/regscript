@@ -26,7 +26,7 @@ theorem Code.checked (code : Code (loadLinked text 0) start byte word)
     (live : Live domain v w pc (pool + 24 * id.toNat) m a)
     (plan : Plan text domain tx v m work id index table pool banks arena data b)
     (valid : id.toNat < banks) (fixed : shape b)
-    (found : tx.value 13 index = some xs) (span : Returned domain a (base v+1240) data xs) :
+    (found : tx.value 256 index = some xs) (span : Returned domain a (base v+1240) data xs) :
     Link.ThroughMemory text domain
       (Done text domain v pc start m work (pool + 24 * id.toNat) (arena+b.offset) data
         (result tx id banks index b work)) s := by
@@ -79,7 +79,7 @@ theorem Code.ask (code : Code (loadLinked text 0) start byte word) (image : Link
       exact fun k lo hi => live.stack.mapped k (by omega) (by omega))
     available ?_
   intro cpu done
-  let z := response tx 13 index data (w 2+1240) a
+  let z := response tx 256 index data (w 2+1240) a
   have saved {t : Registers} (regs : Restores w t) :
       Live domain v t pc (pool + 24 * id.toNat) m z :=
     live.keep regs (fun k away => response.keep (by unfold scratch at away; omega))

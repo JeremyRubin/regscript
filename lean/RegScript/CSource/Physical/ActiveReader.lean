@@ -41,8 +41,8 @@ private theorem field_eq (i : Nat) (wire : Bytes) : field i wire = wire[i]? := b
     simp [room,List.getElem?_eq_none outside]
 
 private def txWidth (selector : UInt8) : Option Nat :=
-  if selector.toNat > 12 then none
-  else some (2 + if selector.toNat ≥ 6 then 1 else 0)
+  if selector.toNat > 14 then none
+  else some (2 + if 6 ≤ selector.toNat ∧ selector.toNat ≤ 12 then 1 else 0)
 
 private theorem txWidth_eq (selector : UInt8) : txWidth selector =
     (query selector).map (fun | .direct _ => 2 | .indexed _ => 3) := by

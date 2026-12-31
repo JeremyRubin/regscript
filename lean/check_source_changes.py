@@ -893,8 +893,11 @@ theorem marker_eq (k : Nat) :
                 ("kind == 0x30 || kind == 0x32", "kind == 0x31 || kind == 0x32", "packed_policy_source"),
                 ("op == OP_HASH || op == OP_JOIN", "op == OP_HASH || op == OP_READ", "packed_instruction_source"))
         check_c(root, env, "Extensions/Source", "interpreter/extensions.c",
-                ("field > RS_TX_OUTPUT_SCRIPT", "field >= RS_TX_OUTPUT_SCRIPT", "extension_source"),
+                ("field > RS_TX_FEE", "field >= RS_TX_FEE", "extension_source"),
+                ("field <= RS_TX_OUTPUT_SCRIPT", "field <= RS_TX_SPENDING_TOTAL", "extension_source"),
                 ("fields->framed = code >= 0x80", "fields->framed = code >= 0xc1", "stream_fields_source"))
+        check_c(root, env, "Extensions/BankSource", "interpreter/extensions.c",
+                ("if (indexed &&", "if (!indexed &&", "txget_source"))
         check_c(root, env, "CSource/Dispatch/Base", "interpreter/internal.h",
                 ("OP_JOIN = 6", "OP_JOIN = 16", "route_eq"),
                 ("OP_PATH = 7", "OP_PATH = 17", "route_eq"))

@@ -30,7 +30,7 @@ theorem BaseHandler.trimReturn {id first cap count p : Nat} {v q : Registers}
     (agree : TrimAgreement st id first cap out answer)
     (frame : ExtensionOp.Frame e.domain t q (e.start+144) z)
     (status : q 10 = answer.isSome.toNat)
-    (hit : Link.AtPC e.text e.domain s fuel (ext+502) q z)
+    (hit : Link.AtPC e.text e.domain s fuel (ext+503) q z)
     (writes : ExtensionOp.Trim.Effect v p (pos+(args++rest).length) (poolBase e.v+24 * id)
       m z rest answer) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s out

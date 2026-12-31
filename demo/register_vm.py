@@ -11,7 +11,7 @@ from curves.schnorr import check_bip340schnorr
 from indexed_hash import IndexedHashError, chain, chainset, merkle_path
 from inline_repeat import MAX_BLOCK_WEIGHT, compact_size, read_compact_size
 from page_schedule import PAGE_BYTES
-from register_auth import RegisterAuth, TxInput, selected_path, tx_field
+from register_auth import RegisterAuth, TxFields, selected_path, tx_field
 from register_deque import (
     BLOCK_COMPUTE_LIMIT, CURSOR_AGE, EXTENDED,
     BankOp, DequeBank, read_directory, read_directory_header,
@@ -490,9 +490,9 @@ def _scan_packed(reader, directory, routine=None, loops=0, branches=0, event=Non
                     event(reader.pos, "program", offset, size, bool(flags & 64))
             elif op == 0x30:
                 field = reader.byte()
-                if field > TxField.OUTPUT_SCRIPT:
+                if field > TxField.TX_FEE:
                     return True
-                if field >= TxField.INPUT_LEAFHASH:
+                if TxField(field).indexed:
                     reader.skip(1)
             elif op == 0x32:
                 if dst == STACK_DEST:
@@ -1214,7 +1214,7 @@ class PackedMachine(_BankOperations):
     word_order = "little"
 
     def execute(self, code, *, tx_inputs=()):
-        self.tx_inputs = tx_inputs
+        self.tx_fields = TxFields.for_inputs(self.context, tx_inputs)
         self.debit(_units(len(code), 8))
         self.directory, self.routines, success = scan_program(code, debit=self.debit)
         if success:
@@ -1306,8 +1306,8 @@ class PackedMachine(_BankOperations):
             return None
         if kind == 0x30:
             field = TxField(reader.byte())
-            index = number() if field >= TxField.INPUT_LEAFHASH else None
-            value = tx_field(self.context, self.tx_inputs, field, index)
+            index = number() if field.indexed else None
+            value = tx_field(self.context, self.tx_fields, field, index)
             if len(value) > MAX_ITEM:
                 raise ScriptFailure("TXGET result exceeds 520 bytes")
             self.debit(_units(len(value), 8))
@@ -1418,7 +1418,7 @@ class PackedMachine(_BankOperations):
             if bank.width != 32 or bank.variable or bank.capacity < 128:
                 raise ScriptFailure("LOADPATH requires at least 128 fixed u256 slots")
             index = self.number(r.byte(), iteration)
-            path = selected_path(self.tx_inputs, index).siblings
+            path = selected_path(self.tx_fields.inputs, index).siblings
             self.debit(_units(len(path), 8))
             # Publish only the freshly copied prefix, regardless of the old head.
             bank.storage[:len(path)] = path
@@ -1538,8 +1538,8 @@ def execute_register(program, initial_stack, control_block, *, sighash_context, 
     must validate the transmitted item before substituting its decoded bytes
     and supplying the original payload length and authenticated schedule.
     A relay can record page requirements in plan during this same execution.
-    A multi-input host supplies authenticated tx_inputs in transaction
-    order, including the current selected path.
+    A multi-input host supplies a shared TxFields view or authenticated
+    tx_inputs in transaction order, including the current selected path.
     Omitting tx_inputs describes a single-input transaction.
     Any failure rejects the transaction.
     """
@@ -1587,13 +1587,8 @@ def execute_register(program, initial_stack, control_block, *, sighash_context, 
         machine = machine_type(initial_stack, sighash_context, leaf_hash, annex_hash, budget, research=research)
         if version == DEQUE_LEAF_VERSION:
             machine.page_reads = tuple(t for t in (schedule, plan) if t is not None)
-            current = TxInput.selected(sighash_context, leaf_hash, c)
-            if tx_inputs is None:
-                tx_inputs = (current,)
-            index = sighash_context.input_index
-            if index >= len(tx_inputs) or tx_inputs[index] != current:
-                raise RuntimeError("host input data disagrees with authenticated spend")
-            machine.execute(program, tx_inputs=tx_inputs)
+            fields = TxFields.authenticated(sighash_context, leaf_hash, c, tx_inputs)
+            machine.execute(program, tx_inputs=fields)
         elif version == ROUTINE_LEAF_VERSION:
             _run_routines(machine, program, physical)
             machine.finish()

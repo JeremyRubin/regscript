@@ -91,7 +91,7 @@ structure Route (code : List Insn) (start trim : Nat) : Prop where
     .tail (address (start+397))
       (put (put (put w 12 (op.mask (w 10) 255)) 10 (op.plus (w 8) 0)) 11 (op.plus (w 18) 0))
   call : Replay.callTarget code (start+397) = some (address trim)
-  resume : ∀ w, runSegment code rv 1 (start+399) w = .tail (address (start+502)) w
+  resume : ∀ w, runSegment code rv 1 (start+399) w = .tail (address (start+503)) w
 
 end
 

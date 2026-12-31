@@ -92,7 +92,10 @@ def check_scan(tour):
         "00": "complete",
         "00b030": "invalid",          # truncated TXGET
         "00b030005220": "complete",  # assigned field
-        "00b0300d5220": "success-marker",
+        "00b0300c": "invalid",       # OUTPUT_SCRIPT needs an index
+        "00b0300d": "complete",      # SPENDING_TOTAL
+        "00b0300e": "complete",      # TX_FEE
+        "00b0300f5220": "success-marker",
         deque_program([], b"", routines=(Routine(b"\xf0"),)).hex(): "success-marker",
         tour["programHex"]: "complete",
     }

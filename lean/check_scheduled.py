@@ -167,7 +167,9 @@ def routine_marker_cases():
 def txget_cases():
     for name, header, marker in (
         ("assigned", txget(0, TxField.VERSION), False),
-        ("unassigned", bytes.fromhex("b0300d"), True),
+        ("spending total", txget(0, TxField.SPENDING_TOTAL), False),
+        ("transaction fee", txget(0, TxField.TX_FEE), False),
+        ("unassigned", bytes.fromhex("b0300f"), True),
     ):
         program = deque_program([], header + policy_arg(1) + verify(1))
         request, expected = funded(program, b"\x08" + (1).to_bytes(8, "little"))
@@ -262,7 +264,12 @@ def sibling_cases():
     reads = b"".join(txget(0, field, 0x11) + verify_equal(0, value) for field, value in fields)
     path = (txget(0, TxField.INPUT_LEAFHASH, 0x12) + loadpath(0, 0x12)
             + tapbranch(1, 0, 0, 0x11) + verify_equal(1, peer.output_program))
-    program = deque_program([(32, 128)], reads + path)
+    # The two register inputs spend 100,000 sats each. The unrelated
+    # input contributes to both cached totals as well.
+    total = 2 * peer.context.input_amount + other.amount
+    totals = (txget(0, TxField.SPENDING_TOTAL) + verify_equal(0, total.to_bytes(8, "little"))
+              + txget(0, TxField.TX_FEE) + verify_equal(0, (total - 90000).to_bytes(8, "little")))
+    program = deque_program([(32, 128)], reads + totals + path)
     current = make_p2mr_transaction(program, leaf_version=DEQUE_LEAF_VERSION)
     first = RegisterInput(current.context, (b"", program, current.control_block))
     last = RegisterInput(replace(peer.context, input_index=2, input_outpoint=bytes(range(32)) + (2).to_bytes(4, "little")),
@@ -286,6 +293,7 @@ def sibling_cases():
                    blockRemaining=10000)
     yield "indexed fields, empty sibling stack and compressed peer path", request, expected
     yield "missing sibling stack during TXGET", request | dict(inputs=[a, b | dict(witness=None), c]), dict(ok=False)
+    yield "changed transaction fee", request | dict(outputs=[dict(amount=89999, script="51")]), dict(ok=False)
     yield "wrong sibling sequence", request | dict(inputs=[a, b | dict(sequence=1), c]), dict(ok=False)
     yield "unclassified path", request | dict(inputs=[a, b, c | dict(regscript=False)]), dict(ok=False)
     invalid = c | dict(witness=[*c["witness"][:2], "db"])

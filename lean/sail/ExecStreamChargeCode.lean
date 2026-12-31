@@ -73,7 +73,7 @@ structure ChargeCode (code : List Insn) (start : Nat) : Prop where
     .read 1 (op.plus (w 2) 1236) fun x0 =>
     .read 4 (op.plus (w 8) 20) fun x1 =>
     let t := feeRegs op w x0 x1
-    if x1 < (op.plus (op.right (op.plus (w 10) (op.mask (srai (op.signed 8 x0) 63) 72)) 6) (op.right (op.plus (w 18) 7) 3)) then .tail (address (start+501)) t else .tail (address (start+270)) t
+    if x1 < (op.plus (op.right (op.plus (w 10) (op.mask (srai (op.signed 8 x0) 63) 72)) 6) (op.right (op.plus (w 18) 7) 3)) then .tail (address (start+502)) t else .tail (address (start+270)) t
   debit : ∀ op w, runSegment code op 12 (start+270) w =
     .read 4 (op.plus (w 8) 16) fun x0 =>
     .read 8 (op.plus (w 8) 0) fun x1 =>
@@ -83,10 +83,10 @@ structure ChargeCode (code : List Insn) (start : Nat) : Prop where
     .read 8 (op.plus x1 0) fun x3 =>
     .read 8 (op.plus (w 2) 1216) fun x4 =>
     let t := debitRegs op w x0 x1 x2 x3 x4
-    if x3 = 0 then .tail (address (start+420)) t else .tail (address (start+282)) t
-  mode : ∀ op w, runSegment code op 3 (start+420) w =
+    if x3 = 0 then .tail (address (start+421)) t else .tail (address (start+282)) t
+  mode : ∀ op w, runSegment code op 3 (start+421) w =
     let t := modeRegs op w
-    if (op.mask (w 12) 255) ≠ (op.plus 0 160) then .tail (address (start+467)) t else .tail (address (start+423)) t
+    if (op.mask (w 12) 255) ≠ (op.plus 0 160) then .tail (address (start+468)) t else .tail (address (start+424)) t
 
 end
 

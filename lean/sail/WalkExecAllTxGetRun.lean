@@ -31,7 +31,8 @@ theorem BaseHandler.txRun
     (data : TransactionData e svc)
     (table : ∃ ptr, readLE a 8 (e.v 10+8) = ptr ∧ ServiceTable e svc a ptr)
     (h : ExtensionEntry e lengths storage k pos (args++rest) b st s a m work calls cursor
-      (ext+414) w t u)
+      (ext+415) w t u)
+    (flag : u 14 = indexFlag (u 13))
     (shape : args = suffix (u 13) sel []) :
     Link.ThroughTransaction e.text e.domain svc.transaction
       (Done e.text e.domain t (e.start+144) ext
@@ -71,7 +72,7 @@ theorem BaseHandler.txRun
       (pos+(args++rest).length) :=
     ⟨by change u 8 + 352 ≤ 2^64; omega, by rw [rd]; exact header, wire, by omega, by omega⟩
   obtain ⟨ptr,src,access,valid⟩ := h.txAccess handler data table headerInfo sel
-  exact route.run code handler.move.image hit h.frame (by omega) (by omega) (by omega)
+  exact route.run code handler.move.image hit flag h.frame (by omega) (by omega) (by omega)
     (fun i lo hi => handler.segmentMapped i (by omega) (by omega)) headerInfo stream words access
     (fun _ same _ => h.txFailure same)
     (fun _ _ _ _ value same after invoke =>

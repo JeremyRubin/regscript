@@ -65,7 +65,7 @@ private theorem selectedTx (family : b.toNat / 16 = 11) (tail : Bytes) :
 
 theorem txModel (tx : Link.Transaction) (host : ReleaseMachine.Host) (ords : List Nat)
     (pos : Nat) (b field sel : UInt8) (st : State) (work : Work)
-    (family : b.toNat/16 = 11) (known : field.toNat ≤ 12) (clean : st.code = [])
+    (family : b.toNat/16 = 11) (known : field.toNat ≤ 14) (clean : st.code = [])
     (balance : work.remaining.toNat = st.remaining) :
     (Extensions.services tx.context host).ordinary ords pos b
       (0x30::field::suffix field.toNat sel []) st =
@@ -81,17 +81,17 @@ theorem txModel (tx : Link.Transaction) (host : ReleaseMachine.Host) (ords : Lis
     exact (Nat.not_lt.mpr known shape).elim
   | some request =>
     rw [q] at shape
-    have below : field.toNat < 13 := by omega
-    have ne : field.toNat ≠ 13 := by omega
+    have below : field.toNat < 15 := by omega
+    have ne : field.toNat ≠ 256 := by omega
     cases request with
     | direct f =>
-      change field.toNat < 6 at shape
-      simp only [shape, ↓reduceIte, suffix, Option.map_some, Option.bind_some,
+      change indexFlag field.toNat = 0 ∧ field.toNat ≤ 14 at shape
+      simp only [shape.1, ↓reduceIte, suffix, Option.map_some, Option.bind_some,
         payload, Link.Transaction.value, ne, below, guard, show field.toNat.toUInt8 = field by simp, q, bind, pure]
       exact txStore tx.context f st b work clean balance
     | indexed f =>
-      change 6 ≤ field.toNat ∧ field.toNat ≤ 12 at shape
-      simp only [Nat.not_lt.mpr shape.1, ↓reduceIte, suffix, Option.map_some, Option.bind_some,
+      change indexFlag field.toNat = 1 ∧ field.toNat ≤ 14 at shape
+      simp only [shape.1, Nat.one_ne_zero, ↓reduceIte, suffix, Option.map_some, Option.bind_some,
         StateT.pure, StateT.bind, number.read st, bind, show ExtensionOp.number
           (SourceOp.value st.registers st.banks ords.head?) = number st ords.head? from rfl]
       cases number st ords.head? sel with

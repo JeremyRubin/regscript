@@ -21,6 +21,12 @@ class TxField(IntEnum):
     INPUT_SCRIPT = 10
     OUTPUT_AMOUNT = 11
     OUTPUT_SCRIPT = 12
+    SPENDING_TOTAL = 13
+    TX_FEE = 14
+
+    @property
+    def indexed(self):
+        return TxField.INPUT_LEAFHASH <= self <= TxField.OUTPUT_SCRIPT
 
 
 class Reduction(IntEnum):
@@ -197,7 +203,7 @@ def tapbranch(dst, node, bank, count):
 
 def txget(dst, field, index=None):
     field = TxField(field)
-    if (index is not None) != (field >= TxField.INPUT_LEAFHASH):
+    if (index is not None) != field.indexed:
         raise ValueError("wrong index arity for TXGET field")
     header = bytes([_header(0xb0, dst), 0x30, field])
     return header if index is None else header + bytes([index])

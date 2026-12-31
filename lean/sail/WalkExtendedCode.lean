@@ -41,12 +41,12 @@ structure Common (code : List Insn) (start ext byte take : Nat) : Prop where
   args : ∀ op w, runSegment code op 3 (start+141) w =
     runSegment code op 2 (start+142) (put w 14 (op.plus (w 8) 0))
   call : Replay.callTarget code (start+142) = some (address ext)
-  zero : ∀ op w, runSegment code op 1 (ext+501) w =
-    .tail (address (ext+502)) (put w 10 (op.plus 0 0))
+  zero : ∀ op w, runSegment code op 1 (ext+502) w =
+    .tail (address (ext+503)) (put w 10 (op.plus 0 0))
   skip : ∀ op w, runSegment code op 4 (ext+166) w =
     runSegment code op 2 (ext+168) (put (put w 10 (op.plus (w 18) 0)) 12 (op.plus 0 0))
   span : Replay.callTarget code (ext+168) = some (address take)
-  back : ∀ w, runSegment code rv 1 (ext+170) w = .tail (address (ext+502)) w
+  back : ∀ w, runSegment code rv 1 (ext+170) w = .tail (address (ext+503)) w
 
 structure Shared (text : List Nat) (start ext byte take : Nat) : Prop where
   exit_ : ScanExit text start
@@ -74,7 +74,7 @@ theorem Scan.store (h : Scan domain v u w pc p len start a m bs) (x : Nat) (low 
   ⟨h.toLive.store x low, h.reader, h.scan⟩
 
 theorem Shared.reject (r : Shared text start ext byte take)
-    (hit : Link.AtPC text domain s fuel (ext+501) w a)
+    (hit : Link.AtPC text domain s fuel (ext+502) w a)
     (h : Live domain v u w pc p len start a m bs) :
     OperandStep text domain s v pc p len m none := by
   have stop := hit.then_tail r.exit_.image (by decide) (r.common.zero rv w)

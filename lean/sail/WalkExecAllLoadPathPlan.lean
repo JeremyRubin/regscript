@@ -80,7 +80,7 @@ theorem ExtensionEntry.pathPlan (h : ExtensionEntry e lengths storage k pos rest
   have pointer : readLE m 8 (e.v 10+8) = readLE e.initial 8 (e.v 10+8) :=
     read_same _ _ (fun i lo hi => h.ready.metadata.pointer i (.inl ⟨lo,hi⟩))
   obtain ⟨host, separate⟩ := table.transactionView pointer h.machine
-  obtain ⟨ptr, span, safe⟩ := data.storage h.ready.kept 13 index h.machine
+  obtain ⟨ptr, span, safe⟩ := data.storage h.ready.kept 256 index h.machine
     (lo := ExtensionOp.base t+1240) (hi := ExtensionOp.base t+1256) (by omega) (by omega)
   obtain ⟨_, _, area⟩ := cells.pushPool handler.space (RangeWrites.refl e.v m)
   have room := fun live valid => (row live).room cells valid

@@ -43,7 +43,10 @@ theorem marker_run (services : ReleaseMachine.Host → ReleaseControl.Effects Re
 #guard scan [0,0xf0] == some true
 #guard scan [0,0xb0,0x30] == none
 #guard scan [0,0xb0,0x30,0,0x52,0x20] == some false
-#guard scan [0,0xb0,0x30,13,0x52,0x20] == some true
+#guard scan [0,0xb0,0x30,12] == none
+#guard scan [0,0xb0,0x30,13] == some false
+#guard scan [0,0xb0,0x30,14] == some false
+#guard scan [0,0xb0,0x30,15,0x52,0x20] == some true
 #guard scan [0,0x53,0x11,0,1,0xf0] == some true
 
 end RegScript.ReleaseHost

@@ -61,7 +61,7 @@ structure Write (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v u : Regis
     (pc start writer : Nat) (m : RAM) (data : Nat) (bs : Bytes) : Prop
     extends Nested.Frame domain v u 64 pc m where
   top : v 2 < 2^64
-  link : u 1 = address (start+48)
+  link : u 1 = address (start+47)
   machine : u 10 = v 10
   destination : u 11 = v 12
   ptr : u 12 = data
@@ -72,14 +72,14 @@ structure Write (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v u : Regis
 theorem Write.finish {ok : Bool} {cpu : Cpu}
     (write : Write text domain s v u pc start writer m data bs)
     (code : Code (loadLinked text 0) start word writer) (image : Link.Image text)
-    (result : Batch.CallResult text domain cpu u (start+48) z ok)
+    (result : Batch.CallResult text domain cpu u (start+47) z ok)
     (same : ∀ i, u 2 ≤ i → i < v 2 → z i = m i) :
     Batch.CallResult text domain cpu v pc z ok := by
   obtain ⟨_,t,held,bit,done⟩ := result
   have top := write.stack.top
   have frame := write.toFrame.keep (a := z) (fun i _ q => held i q)
     (fun i lo hi => same i (by rw [write.sp]; omega) hi)
-  obtain ⟨x,kept,status,back⟩ := frame.finish (start := start+48) code.pop image done write.top
+  obtain ⟨x,kept,status,back⟩ := frame.finish (start := start+47) code.pop image done write.top
   exact ⟨_,x,kept,status.trans bit,back⟩
 
 def Prepared (text : List Nat) (domain : Nat → Prop) (v : Registers)
@@ -91,10 +91,10 @@ def Prepared (text : List Nat) (domain : Nat → Prop) (v : Registers)
       OperandReader (v 11) p len z bs ∧ Write text domain s v t pc start writer z data xs
 
 theorem Code.failure (code : Code (loadLinked text 0) start word writer)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+48) w a)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+47) w a)
     (h : Live domain v w pc p len m a bs) (zero : w 10 = 0) :
     Prepared text domain v pc p len start writer data m work bs none s := by
-  obtain ⟨x,kept,status,back⟩ := h.toFrame.finish (start := start+48) code.pop image hit h.fits
+  obtain ⟨x,kept,status,back⟩ := h.toFrame.finish (start := start+47) code.pop image hit h.fits
   exact ⟨a,h.same,h.data,_,x,kept,status.trans zero,back⟩
 
 end

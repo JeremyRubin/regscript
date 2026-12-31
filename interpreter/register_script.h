@@ -26,7 +26,9 @@ enum {
     RS_TX_VERSION, RS_TX_LOCKTIME, RS_TX_INPUT_COUNT, RS_TX_OUTPUT_COUNT,
     RS_TX_INPUT_INDEX, RS_TX_HAS_ANNEX, RS_TX_INPUT_LEAFHASH, RS_TX_INPUT_PREVOUT,
     RS_TX_INPUT_SEQUENCE, RS_TX_INPUT_AMOUNT, RS_TX_INPUT_SCRIPT,
-    RS_TX_OUTPUT_AMOUNT, RS_TX_OUTPUT_SCRIPT, RS_TX_INPUT_PATH
+    RS_TX_OUTPUT_AMOUNT, RS_TX_OUTPUT_SCRIPT, RS_TX_SPENDING_TOTAL, RS_TX_FEE,
+    /* LOADPATH uses the same service, outside TXGET's one-byte namespace. */
+    RS_TX_INPUT_PATH = 0x100
 };
 
 /* One input's deterministic services. Supply transaction for TXGET
@@ -51,7 +53,9 @@ typedef struct {
     bool (*schnorr)(void *, const RsCurve *, RsSpan pk, RsSpan sig, RsSpan msg, bool *valid);
     /* Required on TXGET and LOADPATH. Return a borrowed span valid until
      * the next callback. The host supplies authenticated paths and fields
-     * from the same transaction as sighash. Missing index/path is invalid. */
+     * from the same transaction as sighash. Return SPENDING_TOTAL and
+     * TX_FEE from the host's validated transaction totals in constant
+     * time. Missing index/path is invalid. */
     RsStatus (*transaction)(void *, unsigned field, uint64_t index, RsSpan *value);
 } RsHost;
 

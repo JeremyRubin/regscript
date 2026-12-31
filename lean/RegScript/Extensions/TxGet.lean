@@ -29,6 +29,15 @@ inductive Field where
   | inputPrevout (i : Nat) | inputSequence (i : Nat)
   | inputAmount (i : Nat) | inputScript (i : Nat)
   | outputAmount (i : Nat) | outputScript (i : Nat)
+  | spendingTotal | txFee
+
+/-- Specification of the host's cached totals. Every spent output counts,
+including inputs verified under other script rules. -/
+def spendingTotal (tx : Host.Tx) : Nat :=
+  (tx.inputs.map fun i => i.spent.amount.toNat).sum
+
+def outputTotal (tx : Host.Tx) : Nat :=
+  (tx.outputs.map fun o => o.amount.toNat).sum
 
 def select (ctx : Context) : Field → Option Bytes
   | .version => some (Host.le 4 ctx.tx.version.toNat)
@@ -44,6 +53,13 @@ def select (ctx : Context) : Field → Option Bytes
   | .inputScript i => (ctx.tx.inputs[i]?).map fun x => x.spent.script
   | .outputAmount i => (ctx.tx.outputs[i]?).map fun x => Host.le 8 x.amount.toNat
   | .outputScript i => (ctx.tx.outputs[i]?).map Host.Output.script
+  | .spendingTotal =>
+    let spent := spendingTotal ctx.tx
+    if spent < 2^64 then some (Host.le 8 spent) else none
+  | .txFee =>
+    let spent := spendingTotal ctx.tx
+    let paid := outputTotal ctx.tx
+    if paid ≤ spent ∧ spent < 2^64 then some (Host.le 8 (spent - paid)) else none
 
 /-- The receipt includes the dispatch tick. A host can check the
 length on a borrowed span and debit the input before copying. -/
@@ -67,6 +83,14 @@ theorem read_iff (ctx : Context) (field : Field) (value : Bytes) (ticks : Nat) :
       rintro rfl
       exact fun ok _ => small ok
 
+/-- A funded transaction with representable amounts exposes both
+words at the ordinary eight-byte price. -/
+theorem totals_eq (ctx : Context) (fits : spendingTotal ctx.tx < 2^64)
+    (funded : outputTotal ctx.tx ≤ spendingTotal ctx.tx) :
+    read ctx .spendingTotal = some (Host.le 8 (spendingTotal ctx.tx), 2) ∧
+    read ctx .txFee = some (Host.le 8 (spendingTotal ctx.tx - outputTotal ctx.tx), 2) := by
+  simp [read_iff, select, fits, funded, Host.le, VM.units]
+
 theorem oversized_output (ctx : Context) (i : Nat) (out : Host.Output)
     (atIndex : ctx.tx.outputs[i]? = some out) (large : 520 < out.script.length) :
     read ctx (.outputScript i) = none := by
@@ -88,6 +112,8 @@ private def exampleTx : Context :=
 
 #guard read exampleTx (.inputLeafHash 0) == none
 #guard read exampleTx .inputCount == some ([1,0,0,0], 2)
+#guard read exampleTx .spendingTotal == some ([0xe8,3,0,0,0,0,0,0], 2)
+#guard read exampleTx .txFee == some ([42,0,0,0,0,0,0,0], 2)
 #guard read exampleTx .hasAnnex == some ([0], 2)
 #guard read exampleTx (.inputAmount 0) == some ([0xe8,3,0,0,0,0,0,0], 2)
 #guard read exampleTx (.inputScript 0) == some ([0x51], 2)

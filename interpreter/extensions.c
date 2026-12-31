@@ -39,10 +39,10 @@ static bool trim(Machine *m, Reader *r, unsigned region)
     return true;
 }
 
-static bool txget(Machine *m, Reader *r, unsigned dst, unsigned field)
+static bool txget(Machine *m, Reader *r, unsigned dst, unsigned field, bool indexed)
 {
     uint64_t index = 0;
-    if (field >= RS_TX_INPUT_LEAFHASH && !rs_extension_word(m, r, &index)) return false;
+    if (indexed && !rs_extension_word(m, r, &index)) return false;
     RsSpan value = {0};
     return m->v->transaction && m->v->transaction(m->v->user, field, index, &value) &&
            value.len <= RS_VALUE_BYTES && debit(m, units(value.len, 8)) &&
@@ -253,8 +253,9 @@ Outcome rs_extension(Machine *m, Reader *r, uint8_t op, unsigned dst, bool scan)
         break;
     case 0x30:
         if (!rs_byte(r, &field)) return INVALID;
-        if (field > RS_TX_OUTPUT_SCRIPT) return SUCCESS_MARKER;
-        ok = scan ? rs_take(r, field >= RS_TX_INPUT_LEAFHASH ? 1 : 0, NULL) : txget(m, r, dst, field);
+        if (field > RS_TX_FEE) return SUCCESS_MARKER;
+        bool indexed = field >= RS_TX_INPUT_LEAFHASH && field <= RS_TX_OUTPUT_SCRIPT;
+        ok = scan ? rs_take(r, indexed ? 1 : 0, NULL) : txget(m, r, dst, field, indexed);
         break;
     case 0x32:
         if (dst >= RS_REGISTERS) return INVALID;

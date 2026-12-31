@@ -11,6 +11,7 @@ enum { STREAM, PROGRAM, CONTROL, ANNEX, OUTPOINT, AMOUNT, SPENT_SCRIPT, FIRST_OU
 enum { REJECTED, ACCEPTED, COMMITMENT_MISMATCH, HOST_ERROR };
 typedef struct {
     RsSpan fields[FIELDS];
+    uint64_t fee;
     uint32_t version, lock_time, sequence;
     unsigned error;
     bool synthetic;
@@ -23,18 +24,23 @@ enum { MAX_INPUT = 4100000 };
 static uint32_t output_offsets[MAX_INPUT / 9], output_count;
 
 /* Both hosts supply a contiguous output list. Split off the first
- * output for SIGHASH_SINGLE while indexing the complete list. */
+ * output for SIGHASH_SINGLE and subtract each amount from the sole
+ * input while indexing. This checks the sum without wrapping. */
 static bool index_outputs(Tx *tx)
 {
     RsSpan first = tx->fields[FIRST_OUTPUT];
     if (first.len > MAX_INPUT || tx->fields[OTHER_OUTPUTS].len > MAX_INPUT - first.len) return false;
     Reader r = {.bytes = {first.data, first.len + tx->fields[OTHER_OUTPUTS].len}};
+    memcpy(&tx->fee, tx->fields[AMOUNT].data, sizeof(tx->fee));
     output_count = 0;
     while (r.pos < r.bytes.len) {
         size_t start = r.pos;
-        uint64_t size;
+        uint64_t amount, size;
         if (!rs_take(&r, 8, NULL) || !rs_compact(&r, &size) || size > r.bytes.len - r.pos)
             return false;
+        memcpy(&amount, r.bytes.data + start, sizeof(amount));
+        if (amount > tx->fee) return false;
+        tx->fee -= amount;
         r.pos += (size_t)size;
         if (!output_count) {
             tx->fields[FIRST_OUTPUT].len = r.pos;
@@ -72,7 +78,9 @@ static RsStatus transaction_field(void *user, unsigned field, uint64_t index, Rs
     case RS_TX_INPUT_LEAFHASH: *value = SPAN(tx->leaf); break;
     case RS_TX_INPUT_PREVOUT: *value = tx->fields[OUTPOINT]; break;
     case RS_TX_INPUT_SEQUENCE: *value = (RsSpan){(const uint8_t *)&tx->sequence, 4}; break;
-    case RS_TX_INPUT_AMOUNT: *value = tx->fields[AMOUNT]; break;
+    case RS_TX_INPUT_AMOUNT:
+    case RS_TX_SPENDING_TOTAL: *value = tx->fields[AMOUNT]; break;
+    case RS_TX_FEE: *value = (RsSpan){(const uint8_t *)&tx->fee, 8}; break;
     case RS_TX_INPUT_SCRIPT: *value = SPAN(tx->script); break;
     case RS_TX_INPUT_PATH:
         *value = (RsSpan){tx->fields[CONTROL].data + 1, tx->fields[CONTROL].len - 1};

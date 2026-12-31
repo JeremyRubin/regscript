@@ -60,8 +60,9 @@ stringIds[16] = "SHA256IV";
 stringIds.push(...stringIds.slice(0, 6).map(name => name + "Midstate"));
 export const stringNames = stringIds.filter(Boolean);
 export const txFields = ["VERSION", "LOCKTIME", "INPUT_COUNT", "OUTPUT_COUNT", "INPUT_INDEX", "HAS_ANNEX",
-    "INPUT_LEAFHASH", "INPUT_PREVOUT", "INPUT_SEQUENCE", "INPUT_AMOUNT", "INPUT_SCRIPT", "OUTPUT_AMOUNT", "OUTPUT_SCRIPT"];
-export const indexedField = id => id >= 6 && id < txFields.length;
+    "INPUT_LEAFHASH", "INPUT_PREVOUT", "INPUT_SEQUENCE", "INPUT_AMOUNT", "INPUT_SCRIPT", "OUTPUT_AMOUNT", "OUTPUT_SCRIPT",
+    "SPENDING_TOTAL", "TX_FEE"];
+export const indexedField = id => id >= 6 && id <= 12;
 export const reductionModes = ["L1", "L0", "L2SQ", "LINF", "DOT", "HAMMING"];
 export const dequeInstructions = ["REDUCE", "MULADD", "ACC", "SPECSTR", "TRIM", "LOADPATH", ...BANK_OPS,
     ...memoryDeclarations, "BUDGET", "ROUTINE", "MAIN", "CALL", "BATCH"];

@@ -104,9 +104,10 @@ The [release execution](../CheckSailRelease.lean) connects
 and the [main walk](WalkExecAllMain.lean) to `Extensions.run`. The proof
 uses the [active extension handlers](WalkExecAllExtensionBody.lean) for
 the same frames consumed in preflight. The scanner consumes the operands
-of an assigned TXGET field even in a skipped arm. An unassigned field
-ends the structural scan with SUCCESS, including inside an unused
-routine. Empty ordinary execution still checks stream exhaustion.
+of an assigned TXGET field even in a skipped arm. Fields `06–0c`
+consume one index byte. Fields `00–05` and `0d–0e` take no index.
+Fields `0f–ff` end the structural scan with SUCCESS, even inside an
+unused routine. Empty ordinary execution still checks stream exhaustion.
 Unicorn separately exercises selected programs with exact and insufficient funding.
 
 ## How does a C function reach Sail?
@@ -980,8 +981,12 @@ The [transaction call](Link/Transaction.lean) passes the user pointer,
 field, index and address of a 16-byte result descriptor. For an
 available field it returns a pointer and length. A missing value
 returns failure. Direct TXGET fields use index zero. Indexed fields
-use the decoded unsigned word. The private selector 13 supplies
-LOADPATH with the concatenated siblings in leaf-to-root order.
+use the decoded unsigned word. Fields `0x0d` and `0x0e` expose
+the host's cached spending total and fee. The model defines both
+from the [same transaction](../RegScript/Extensions/TxGet.lean).
+The private host selector `0x100` supplies `LOADPATH` with the
+concatenated siblings in leaf-to-root order. A one-byte `TXGET`
+field cannot request that path.
 [ServiceInput](InputServiceInput.lean) requires a borrowed span for
 every available value. The caller supplies its address in
 `ServicePCs.valueAt`. The [preservation proof](WalkExecAllTransactionData.lean)

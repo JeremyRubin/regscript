@@ -45,7 +45,7 @@ variable {offset : Nat}
 theorem Plan.paid (plan : Plan text domain tx v m work id index table pool banks arena data b)
     (valid : id.toNat < banks) (fixed : shape b)
     (live : Live domain v w pc (pool + 24 * id.toNat) m a)
-    (found : tx.value 13 index = some xs) (span : Returned domain a (base v+1240) data xs) :
+    (found : tx.value 256 index = some xs) (span : Returned domain a (base v+1240) data xs) :
     Copy domain v pool arena (pool + 24 * id.toNat) b.offset data
       (receipt v a (bodyCost work (VM.units xs.length))) xs := by
   let fee := bodyCost work (VM.units xs.length)

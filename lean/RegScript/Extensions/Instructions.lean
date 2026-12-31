@@ -31,6 +31,8 @@ def query : UInt8 → Option Query
   | 10 => some (.indexed .inputScript)
   | 11 => some (.indexed .outputAmount)
   | 12 => some (.indexed .outputScript)
+  | 13 => some (.direct .spendingTotal)
+  | 14 => some (.direct .txFee)
   | _ => none
 
 /-- The first six base constants already contain the tag digests. -/
@@ -239,7 +241,7 @@ def region : Op Nat := do
   guard (id < 64)
   return id
 
-/-- The eight wire bytes returned by INPUT_AMOUNT and OUTPUT_AMOUNT
+/-- The eight wire bytes returned by amount and fee selectors
 can be read from any register or inline bank without conversion. -/
 theorem amount_numeric (amount : UInt64) (sel : UInt8)
     (stored : sel.toNat < 15 ∨ 64 ≤ sel.toNat ∧ sel.toNat < 128) :
@@ -249,6 +251,27 @@ theorem amount_numeric (amount : UInt64) (sel : UInt8)
   rw [wire]
   have fits : amount.toNat < 256^8 := amount.toNat_lt
   simp [ReleaseWords.numeric, stored, ReleaseWords.word, guard, VM.unsigned_bigEndian _ _ fits]
+
+/-- SUB on the two unindexed amount words recovers the sum of all
+output amounts without modular wraparound. -/
+theorem spending_sub_fee (ctx : TxGet.Context) (fits : TxGet.spendingTotal ctx.tx < 2^64)
+    (funded : TxGet.outputTotal ctx.tx ≤ TxGet.spendingTotal ctx.tx) :
+    (do
+      let (spent, _) ← TxGet.read ctx .spendingTotal
+      let (fee, _) ← TxGet.read ctx .txFee
+      let x ← ReleaseWords.numeric 0 spent
+      let y ← ReleaseWords.numeric 1 fee
+      return ReleaseWords.word (x - y).toNat) = some (Host.le 8 (TxGet.outputTotal ctx.tx)) := by
+  have numeric (n : Nat) (small : n < 2^64) (sel : UInt8) (reg : sel.toNat < 15) :
+      ReleaseWords.numeric sel (Host.le 8 n) = some n.toUInt64 := by
+    simpa only [UInt64.toNat_ofNat_of_lt' small] using amount_numeric n.toUInt64 sel (.inl reg)
+  obtain ⟨spent, fee⟩ := TxGet.totals_eq ctx fits funded
+  have bound : TxGet.spendingTotal ctx.tx - TxGet.outputTotal ctx.tx < 2^64 := by omega
+  simp only [spent, fee, bind, Option.bind_some, numeric _ fits 0 (by decide),
+    numeric _ bound 1 (by decide), pure, Option.some.injEq]
+  rw [← UInt64.ofNat_sub (Nat.sub_le ..), Nat.sub_sub_self funded,
+    UInt64.toNat_ofNat_of_lt' (Nat.lt_of_le_of_lt funded fits)]
+  simp [Host.le, ReleaseWords.word, VM.bigEndian, List.map_reverse]
 
 def txGet (ctx : TxGet.Context) (ord : Option Nat) (dst : Nat) : Op Unit := do
   let selector ← liftM (query (← codeByte))

@@ -27,11 +27,11 @@ theorem BaseHandler.streamMode
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (code : Stream.ChargeCode (loadLinked e.text 0) ext)
     (h : StreamBudget e t u m f ptr raw parts work)
-    (hit : Link.AtPC e.text e.domain s fuel (ext+420)
+    (hit : Link.AtPC e.text e.domain s fuel (ext+421)
       (debitRegs rv u work.spent.toNat e.workspace (fieldWord f) 0 ptr) m)
     (encoding : Encoding args f) :
     ∃ v n, StreamCharged e t v m f ptr raw parts ∧
-      Link.AtPC e.text e.domain s n (if flag f = 160 then ext+423 else ext+467) v m := by
+      Link.AtPC e.text e.domain s n (if flag f = 160 then ext+424 else ext+468) v m := by
   let r := debitRegs rv u work.spent.toNat e.workspace (fieldWord f) 0 ptr
   let v := modeRegs rv r
   have frame : ExtensionOp.Frame e.domain t v (e.start+144) m := by
@@ -72,7 +72,7 @@ theorem BaseHandler.streamCharge
     (count : parts.length ≤ 64) (bound : parts.flatten.length ≤ 520 * parts.length) :
     if streamCost f raw parts ≤ st.remaining then
       ∃ v n, StreamCharged e t v (receipt t m (bodyCost work (streamCost f raw parts))) f ptr raw parts ∧
-        Link.AtPC e.text e.domain s n (if flag f = 160 then ext+423 else ext+467) v
+        Link.AtPC e.text e.domain s n (if flag f = 160 then ext+424 else ext+468) v
           (receipt t m (bodyCost work (streamCost f raw parts)))
     else e.result none s := by
   have checked := handler.streamBudget code finish layout ready caller machine current hit

@@ -60,7 +60,7 @@ theorem loadPathModel (tx : Link.Transaction) (host : ReleaseMachine.Host)
     let out := (Extensions.services tx.context host).ordinary ords pos 0xcf [id,sel] st
     match number st ords.head? sel with
     | none => out = none
-    | some index => PathAgreement st id d (tx.value 13 index.toNat) out
+    | some index => PathAgreement st id d (tx.value 256 index.toNat) out
         (result tx id st.banks.length index.toNat d work) := by
   change (let out := ReleaseMachine.framed (do
     let bank ← Extensions.region
@@ -68,7 +68,7 @@ theorem loadPathModel (tx : Link.Transaction) (host : ReleaseMachine.Host)
     loadPath tx.context bank i.toNat) [id,sel] st
     match number st ords.head? sel with
     | none => out = none
-    | some index => PathAgreement st id d (tx.value 13 index.toNat) out
+    | some index => PathAgreement st id d (tx.value 256 index.toNat) out
         (result tx id st.banks.length index.toNat d work))
   simp only [ReleaseMachine.framed, StateT.run, Extensions.region, ReleaseMachine.codeByte,
     bind, StateT.bind, pure, Option.bind_some, guard, result, balance, Link.Transaction.path]

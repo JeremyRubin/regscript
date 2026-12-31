@@ -25,7 +25,7 @@ def payload (tx : Link.Transaction) (field index : Nat) (work : Work) :=
   (tx.value field index).bind (accept work)
 
 theorem Code.ask (code : Code (loadLinked text 0) start word writer) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+21) w a) (live : Live domain v w pc p len m a bs)
+    (hit : Link.AtPC text domain s fuel (start+20) w a) (live : Live domain v w pc p len m a bs)
     (access : Access text domain tx v p len table data index m work)
     (target : w 14 = address tx.target) (pointer : w 10 = table)
     (input : readLE a 8 (base v+24) = index) :
@@ -69,7 +69,7 @@ def clear (v : Registers) (a : RAM) :=
   storeLE (storeLE a 8 (base v+8) 0) 8 (base v+16) 0
 
 theorem Code.query (code : Code (loadLinked text 0) start word writer) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+16) w a) (live : Live domain v w pc p len m a bs)
+    (hit : Link.AtPC text domain s fuel (start+15) w a) (live : Live domain v w pc p len m a bs)
     (access : Access text domain tx v p len table data index m work)
     (input : readLE a 8 (base v+24) = index) :
     Link.ThroughTransaction text domain tx
@@ -82,7 +82,7 @@ theorem Code.query (code : Code (loadLinked text 0) start word writer) (image : 
   obtain ⟨offset,_,mapped,_,nonnull,_⟩ := current.host.addresses
   let t := put (put w 10 table) 14 (address tx.target)
   let z := clear v a
-  have step : Link.AtPC text domain s (fuel+5) (start+21) t z := by
+  have step : Link.AtPC text domain s (fuel+5) (start+20) t z := by
     apply hit.then_segment image (by decide)
     rw [code.lookup,live.machine,show rv.plus (v 10) 8 = v 10+8 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun k lo hi => current.machine.mapped k (by omega) (by omega))

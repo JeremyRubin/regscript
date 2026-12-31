@@ -32,7 +32,7 @@ private theorem checkFee (code : Code (loadLinked text 0) start)
     (machine : w 8 = v 10) (data : PolicyOp.VerifyMachine domain v m work)
     (size : w 18 = total) (bound : total ≤ 520) :
     Link.AtPC text domain s (fuel+4)
-      (if work.remaining.toNat < VM.units total then start+501 else start+109)
+      (if work.remaining.toNat < VM.units total then start+502 else start+109)
       (balance rv w work.remaining.toNat) m := by
   have := data.room
   apply hit.then_segment image (by decide)

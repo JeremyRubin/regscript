@@ -29,7 +29,7 @@ def StreamReturned (e : Main) (s : Cpu) (w t : Registers) (ext lengths storage :
   | none => e.result none s
   | some out => ∃ v z n, WriteState e lengths storage k pos rest st z work calls cursor ∧
       WalkCaller e.domain e.v w t e.caller e.pc z e.site e.owner ∧
-      StreamOutput e t v z f raw parts out ∧ Link.AtPC e.text e.domain s n (ext+487) v z
+      StreamOutput e t v z f raw parts out ∧ Link.AtPC e.text e.domain s n (ext+488) v z
 
 theorem BaseHandler.streamResume
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
@@ -43,7 +43,7 @@ theorem BaseHandler.streamResume
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (live : StreamCharged e t u m f ptr raw parts)
     (table : StreamTable e t m parts)
-    (hit : Link.AtPC e.text e.domain s fuel (ext+467) u m) :
+    (hit : Link.AtPC e.text e.domain s fuel (ext+468) u m) :
     Link.ThroughMemory e.text e.domain (fun back =>
       StreamReturned e back w t ext lengths storage k pos rest st work calls cursor f raw parts
         (Sha.result raw parts (streamFinal f) f.framed)) s := by
@@ -60,7 +60,7 @@ theorem BaseHandler.streamResume
     (z := z) (fun i away => same i (by omega) (by omega))
   have saved := caller.keep (a := z) (fun i lo => same i (by omega) (by omega))
   have frame : ExtensionOp.Frame e.domain t (resumedRegs rv r) (e.start+144) z :=
-    ((live.frame.put 1 (address (ext+485)) (by decide)).keep kept
+    ((live.frame.put 1 (address (ext+486)) (by decide)).keep kept
       (fun i lo hi => same i (by omega) (by omega))).put 13 _ (.inl rfl)
   have step := finish.resumed rv r
   dsimp only at step

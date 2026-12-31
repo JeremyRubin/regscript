@@ -78,7 +78,7 @@ theorem BaseHandler.streamBudget
   let v := feeRegs rv u (flag f) work.remaining.toNat
   have image := handler.move.image
   have next : Link.AtPC e.text e.domain s (fuel+10)
-      (if work.remaining.toNat < streamCost f raw parts then ext+501 else ext+270) v m := by
+      (if work.remaining.toNat < streamCost f raw parts then ext+502 else ext+270) v m := by
     apply hit.then_segment image (by decide)
     rw [code.fee,current.frame.sp,current.machine,
       show rv.plus (ExtensionOp.base t) 1236 = ExtensionOp.base t+1236 from Nat.mod_eq_of_lt (by omega),

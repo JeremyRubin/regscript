@@ -35,8 +35,9 @@ def extension : Program :=
   let field := val "field" w8
   let readField := requireRead (read "field")
   let trimSize := Expr.cond i (.op "&" i (int field) (.num 128)) (.num 0) (.num 2)
-  let indexSize := Expr.cond i (.op ">=" i (int field) (.enumVal "RS_TX_INPUT_LEAFHASH"))
-    (.num 1) (.num 0)
+  let indexed := Expr.op "&&" i (.op ">=" i (int field) (.enumVal "RS_TX_INPUT_LEAFHASH"))
+    (.op "<=" i (int field) (.enumVal "RS_TX_OUTPUT_SCRIPT"))
+  let indexSize := Expr.cond i (int (val "indexed" b)) (.num 1) (.num 0)
   let vector := fun (kind name : String) => Stmt.branch
     (.op "==" i (.op ">>" i (int (.load (.param "op" w8))) (.num 4)) (.enumVal kind))
     (outcome (handler name [dst, scan])) .absent
@@ -50,9 +51,10 @@ def extension : Program :=
       choose (int (take trimSize)) (handler "trim" [.convert .integral u field]), .stop,
       .label (.hex 0xcf) (choose (int (take (.num 2))) (handler "loadpath" [])), .stop,
       .label (.hex 0x30) readField,
-      .branch (.op ">" i (int field) (.enumVal "RS_TX_OUTPUT_SCRIPT"))
+      .branch (.op ">" i (int field) (.enumVal "RS_TX_FEE"))
         (.ret (.convert .integral "Outcome" (.enumVal "SUCCESS_MARKER"))) .absent,
-      choose (int (take indexSize)) (handler "txget" [dst, .convert .integral u field]), .stop,
+      .declare [.initialized "indexed" b (.convert .truth b indexed)],
+      choose (int (take indexSize)) (handler "txget" [dst, .convert .integral u field, val "indexed" b]), .stop,
       .label (.hex 0x32) (.branch (.op ">=" i dst (.convert .integral u (.enumVal "RS_REGISTERS")))
         fail .absent),
       choose (int (take (.num 3))) (handler "tapbranch" [dst]), .stop, .fallback fail]),

@@ -33,7 +33,7 @@ instance (b : ReleaseDirectory.Bank) : Decidable (shape b) := by unfold shape; i
 def result (tx : Link.Transaction) (id : UInt8) (banks index : Nat)
     (b : ReleaseDirectory.Bank) (work : Work) : Option Bytes := do
   guard (id.toNat < banks ∧ shape b)
-  let xs ← tx.value 13 index
+  let xs ← tx.value 256 index
   guard (VM.units xs.length ≤ work.remaining.toNat)
   return xs
 
@@ -52,10 +52,10 @@ structure Plan (text : List Nat) (domain : Nat → Prop) (tx : Link.Transaction)
     SourceOp.Row domain m (pool + 24 * id.toNat) arena b first count
   storage : readLE m 8 (pool+1584) = arena
   span : id.toNat < banks → shape b →
-    Storage domain (v 10) (base v+1240) (base v+1256) data m (tx.value 13 index)
+    Storage domain (v 10) (base v+1240) (base v+1256) data m (tx.value 256 index)
   target : id.toNat < banks → shape b → Mapped domain 4096 (arena+b.offset)
   outside : id.toNat < banks → shape b → arena+b.offset+4096 ≤ base v ∨ v 2 ≤ arena+b.offset
-  separateData : id.toNat < banks → shape b → ∀ xs, tx.value 13 index = some xs →
+  separateData : id.toNat < banks → shape b → ∀ xs, tx.value 256 index = some xs →
     arena+b.offset+xs.length ≤ data ∨ data+xs.length ≤ arena+b.offset
   separateRow : id.toNat < banks → shape b →
     arena+b.offset+4096 ≤ pool ∨ pool+1592 ≤ arena+b.offset
@@ -74,7 +74,7 @@ def effect (v : Registers) (m : RAM) (work : Work) (rowPtr dst data : Nat) : Opt
 def Done (text : List Nat) (domain : Nat → Prop) (v : Registers) (pc start : Nat)
     (m : RAM) (work : Work) (rowPtr dst data : Nat) (answer : Option Bytes) (s : Cpu) :=
   ∃ n t z, Frame domain v t pc z ∧ t 10 = answer.isSome.toNat ∧
-    Link.AtPC text domain s n (start+502) t z ∧
+    Link.AtPC text domain s n (start+503) t z ∧
     ∀ i, scratch v i → z i = effect v m work rowPtr dst data answer i
 
 end

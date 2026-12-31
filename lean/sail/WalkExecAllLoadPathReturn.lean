@@ -31,7 +31,7 @@ theorem BaseHandler.pathReturn {id : UInt8} {ptr index table : Nat} {back : Cpu}
     (row : id.toNat < st.banks.length → PathRow e st m id lengths storage d)
     (plan : Plan e.text e.domain tx t m work id index table (poolBase e.v)
       st.banks.length storage ptr d)
-    (agree : PathAgreement st id d (tx.value 13 index) out answer)
+    (agree : PathAgreement st id d (tx.value 256 index) out answer)
     (done : Done e.text e.domain t (e.start+144) ext m work (poolBase e.v+24 * id.toNat)
       (storage+d.offset) ptr answer back) :
     match (generalizing := false) out with

@@ -55,13 +55,13 @@ def writeArgs (op : Alu) (w : Registers) (spent data : Nat) :=
   put (put (charged op w spent data) 10 (op.plus (w 9) 0)) 11 (op.plus (w 8) 0)
 
 theorem Code.payment (code : Code (loadLinked text 0) start word writer) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+38) w a)
+    (hit : Link.AtPC text domain s fuel (start+37) w a)
     (live : Live domain v w pc p len m a bs)
     (access : Access text domain tx v p len table data index a work)
     (returned : Returned domain a (base v+8) data xs)
     (priceArg : w 10 = VM.units xs.length)
     (left : w 11 = work.remaining.toNat) (ok : VM.units xs.length ≤ work.remaining.toNat) :
-    Link.AtPC text domain s (fuel+8) (start+46) (writeArgs rv w work.spent.toNat data)
+    Link.AtPC text domain s (fuel+8) (start+45) (writeArgs rv w work.spent.toNat data)
       (receipt v a (bodyCost work (VM.units xs.length))) := by
   let cost := bodyCost work (VM.units xs.length)
   let z := receipt v a cost
@@ -70,7 +70,7 @@ theorem Code.payment (code : Code (loadLinked text 0) start word writer) (image 
   have := live.fits
   obtain ⟨spent,remain,mapped,_⟩ := meter access.machine
   obtain ⟨debit,credit⟩ := price priceArg left ok
-  have ready : Link.AtPC text domain s (fuel+8) (start+46) t z := by
+  have ready : Link.AtPC text domain s (fuel+8) (start+45) t z := by
     apply hit.then_segment image (by decide)
     rw [code.charge,
       show rv.plus (w 9) 16 = v 10+16 by rw [live.machine,spent],
@@ -88,11 +88,11 @@ theorem Code.payment (code : Code (loadLinked text 0) start word writer) (image 
     dsimp only
     rw [spend,balance]
     refine Link.Reaches.store debit (Link.Reaches.store credit ?_)
-    exact Link.Reaches.tail domain (address (start+46)) t z
+    exact Link.Reaches.tail domain (address (start+45)) t z
   exact ready
 
 theorem Code.pay (code : Code (loadLinked text 0) start word writer) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+38) w a)
+    (hit : Link.AtPC text domain s fuel (start+37) w a)
     (live : Live domain v w pc p len m a bs)
     (access : Access text domain tx v p len table data index a work)
     (returned : Returned domain a (base v+8) data xs)
@@ -105,7 +105,7 @@ theorem Code.pay (code : Code (loadLinked text 0) start word writer) (image : Li
   let t := writeArgs rv w work.spent.toNat data
   have := access.machine.above
   have ready := code.payment image hit live access returned priceArg left ok
-  let u := put t 1 (address (start+48))
+  let u := put t 1 (address (start+47))
   have call := ready.then_tail image (by decide) (Replay.direct_call code.commit _)
   have frame : Nested.Frame domain v u 64 pc a := by
     unfold u t writeArgs charged
@@ -118,7 +118,7 @@ theorem Code.pay (code : Code (loadLinked text 0) start word writer) (image : Li
   have argument : u 10 = v 10 := (Nat.mod_eq_of_lt (hit.fits 9 (by decide))).trans live.machine
   have dst : u 11 = v 12 := (Nat.mod_eq_of_lt (hit.fits 8 (by decide))).trans live.destination
   have fields (op : Alu) :
-      let u' := put (writeArgs op w work.spent.toNat data) 1 (address (start+48))
+      let u' := put (writeArgs op w work.spent.toNat data) 1 (address (start+47))
       u' 12 = data ∧ u' 13 = w 13 := ⟨rfl,rfl⟩
   exact ⟨u,z,fun k away cur => paidEq v cost (live.same k away cur),
     live.data.keep (fun k inside => receipt_outside _ _ _ _ (by omega)),

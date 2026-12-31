@@ -43,7 +43,7 @@ theorem Code.widthCheck (code : Code (loadLinked text 0) start byte word)
       plan.directory.room]
   let t := row rv w b.width
   have next : Link.AtPC text domain s (fuel+7)
-      (if b.width ≠ 32 then start+501 else start+346) t m := by
+      (if b.width ≠ 32 then start+502 else start+346) t m := by
     apply hit.then_segment image (by decide)
     rw [code.width,addressEq,
       show rv.plus (pool + 24 * id.toNat) 16 = pool + 24 * id.toNat + 16 from Nat.mod_eq_of_lt (by omega)]
@@ -81,7 +81,7 @@ theorem Code.run (code : Code (loadLinked text 0) start byte word) (image : Link
   have := frame.stack.fits 2
   let t := put (put (put w 9 pool) 10 id.toNat) 11 banks
   have next : Link.AtPC text domain s (fuel+4)
-      (if id.toNat ≥ banks then start+501 else start+339) t m := by
+      (if id.toNat ≥ banks then start+502 else start+339) t m := by
     apply hit.then_segment image (by decide)
     rw [code.bank,machine,field,slot,show rv.plus (base v+3288) 0 = base v+3288 from
       Nat.mod_eq_of_lt (by omega)]

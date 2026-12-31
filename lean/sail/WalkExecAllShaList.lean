@@ -65,7 +65,7 @@ theorem StreamFrame.returned {ok : Bool}
     (answer : PolicyOp.Answer text domain s (SegmentOp.streamArgs u) (ext+243) a ok)
     (saved : ∀ i, ExtensionOp.base t+1236 ≤ i → i < t 2 → a i = m i) :
     ∃ v n, StreamFrame domain t v pc a f ∧ v 10 = ok.toNat ∧
-      Link.AtPC text domain s n (if ok then ext+244 else ext+502) v a := by
+      Link.AtPC text domain s n (if ok then ext+244 else ext+503) v a := by
   obtain ⟨n, v, kept, status, hit⟩ := answer
   have after := h.keep ((SegmentOp.streamArgs.preserved _).trans kept) saved
   refine ⟨v, n+1, after, status, hit.then_tail image (by decide) ?_⟩

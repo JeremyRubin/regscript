@@ -27,7 +27,7 @@ def ReadResult (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v u : Regist
 
 theorem Shared.read {fail : Nat} (r : Shared text start ext byte take)
     (call : ByteCall (loadLinked text 0) byte site pos fail)
-    (failure : fail = ext+501 ∨ fail = ext+502) (low : pos < 3800)
+    (failure : fail = ext+502 ∨ fail = ext+503) (low : pos < 3800)
     (hit : Link.AtPC text domain s fuel site w a)
     (h : Scan domain v u w pc p len start a m bs) :
     ReadResult text domain s v u pc p len start site pos a m bs := by

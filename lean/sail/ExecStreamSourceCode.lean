@@ -57,11 +57,11 @@ structure SourceCode (code : List Insn) (start source segments : Nat) : Prop whe
   sourceCall : Replay.callTarget code (start+225) = some (address source)
   found : ∀ op w, runSegment code op 3 (start+227) w =
     let t := foundRegs op w
-    if (op.plus (w 10) 0) = 0 then .tail (address (start+502)) t else .tail (address (start+230)) t
+    if (op.plus (w 10) 0) = 0 then .tail (address (start+503)) t else .tail (address (start+230)) t
   widthCheck : ∀ op w, runSegment code op 4 (start+230) w =
     .read 8 (op.plus (w 2) 1224) fun x0 =>
     let t := widthCheckRegs op w x0
-    if (op.plus 0 63) < (op.plus x0 (2^64-40)) then .tail (address (start+502)) t else .tail (address (start+234)) t
+    if (op.plus 0 63) < (op.plus x0 (2^64-40)) then .tail (address (start+503)) t else .tail (address (start+234)) t
   reload : ∀ op w, runSegment code op 1 (start+234) w =
     .read 1 (op.plus (w 2) 1238) fun x0 =>
     .tail (address (start+235)) (reloadRegs w x0)
@@ -69,7 +69,7 @@ structure SourceCode (code : List Insn) (start source segments : Nat) : Prop whe
     .tail (address (start+241)) (prepareRegs op w)
   segmentsCall : Replay.callTarget code (start+241) = some (address segments)
   returned : ∀ w, runSegment code rv 1 (start+243) w =
-    if (w 10) = 0 then .tail (address (start+502)) w else .tail (address (start+244)) w
+    if (w 10) = 0 then .tail (address (start+503)) w else .tail (address (start+244)) w
 
 end
 
