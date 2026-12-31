@@ -43,7 +43,7 @@ theorem PackEffects.storeCompact (ord : Option Nat) (b sel : UInt8) (st : State)
   | some xs =>
     simp only [Option.map_some, Option.bind_some, guard]
     by_cases valid : xs.length = 8
-    · have ⟨_, fits, cost⟩ := packFee.compact (VM.unsigned xs).toUInt64
+    · have ⟨_, fits, cost⟩ := packFee.compact (VM.unsigned xs.reverse).toUInt64
       simp only [valid, ne_eq, not_true, ↓reduceIte, StateT.pure, pure, Option.bind_some, cost]
       exact packWrite.store st b _ _ clean fits
     simp only [valid, ne_eq, not_false_eq_true, ↓reduceIte]
@@ -85,7 +85,7 @@ theorem PackEffects.storePack (ord : Option Nat) (b sel format : UInt8) (st : St
     by_cases valid : xs.length = 8
     · simp only [valid, ne_eq, not_true, ↓reduceIte, StateT.pure, pure, Option.bind_some,
         liftOption]
-      cases ok : ReleaseWords.pack format (VM.unsigned xs).toUInt64 with
+      cases ok : ReleaseWords.pack format (VM.unsigned xs.reverse).toUInt64 with
       | none => rfl
       | some out =>
         have fits := packBound ok

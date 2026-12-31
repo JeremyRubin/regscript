@@ -9,7 +9,7 @@ noncomputable section
 
 def Operand.site (arg : Operand) (product : Nat) : PolicyOp.Number.Site :=
   ⟨product+arg.start+11, product+arg.start+22, product+arg.start+49, product+arg.done,
-   product+326, 39, arg.reg⟩
+   product+326, 39, 16, arg.reg⟩
 
 abbrev NumberCode (code : List Insn) (product : Nat) (arg : Operand) :=
   PolicyOp.Number.ReadCode code (arg.site product)

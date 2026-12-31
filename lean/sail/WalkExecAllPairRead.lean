@@ -9,7 +9,7 @@ namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
 
-set_option maxRecDepth 8192
+set_option maxRecDepth 32768
 set_option maxHeartbeats 1200000
 
 open ReleaseBatch ReleaseControl Verifier CSource.Charge
@@ -18,7 +18,7 @@ variable {e : Main} {k : Scope} {st : State} {s : Cpu} {w t : Registers}
   {a z m : RAM} {lengths storage slots pos cursor : Nat} {b kind l r : UInt8}
   {work : Work} {calls : UInt32} {rest : Bytes} {policy byte operand source writer cell : Nat}
 
-theorem pairScratch {v : Registers} (sp : t 2+112 = v 2) (rd : t 11 = v 2+10088)
+theorem pairScratch {v : Registers} (sp : t 2+96 = v 2) (rd : t 11 = v 2+10088)
     (same : PolicyOp.Pair.Scratch t m z) : PolicyRead v m z :=
   fun i stack pos => same i (by unfold PolicyOp.base; omega) (by omega)
 
@@ -31,11 +31,11 @@ theorem Cells.resolveSpan {pc start offset : Nat} {args : Bytes} {sel : UInt8}
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ e.workspace)
     (endPtr : e.workspace+(3080+15*e.width) < 2^64)
-    (rom : 0x19b54 ≤ 0x19800+e.bytes.length)
+    (rom : 0x1b844 ≤ 0x1b4f0+e.bytes.length)
     (before : RangeWrites e.v z a) (ordinal : currentOrdinal e.v z = k.ids.head?)
-    (sp : t 2+112 = e.v 2) (rd : t 11 = e.v 2+10088) (machine : t 10 = e.v 10)
+    (sp : t 2+96 = e.v 2) (rd : t 11 = e.v 2+10088) (machine : t 10 = e.v 10)
     (state : ExecutionState e.domain e.v z (e.caller 11) e.program e.dir.routines.length
-      0x19800 e.bytes work calls (k.reader e.activation e.dir pos args) e.activation.stack)
+      0x1b4f0 e.bytes work calls (k.reader e.activation e.dir pos args) e.activation.stack)
     (inside : offset+16 ≤ 592)
     {mem : RAM} {u : Registers} {n : Nat}
     (same : PolicyOp.Pair.Scratch t mem z)
@@ -73,12 +73,12 @@ theorem Cells.resolvePair {start : Nat}
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ e.workspace)
     (endPtr : e.workspace+(3080+15*e.width) < 2^64)
-    (rom : 0x19b54 ≤ 0x19800+e.bytes.length)
+    (rom : 0x1b844 ≤ 0x1b4f0+e.bytes.length)
     (before : RangeWrites e.v z a) (ordinal : currentOrdinal e.v z = k.ids.head?)
-    (sp : t 2+112 = e.v 2) (rd : t 11 = e.v 2+10088) (machine : t 10 = e.v 10)
+    (sp : t 2+96 = e.v 2) (rd : t 11 = e.v 2+10088) (machine : t 10 = e.v 10)
     (state : ExecutionState e.domain e.v z (e.caller 11) e.program e.dir.routines.length
-      0x19800 e.bytes work calls (k.reader e.activation e.dir pos (l::r::rest)) e.activation.stack) :
-    PolicyOp.Pair.Resolve e.text e.domain s t (e.start+357) start source z l r
+      0x1b4f0 e.bytes work calls (k.reader e.activation e.dir pos (l::r::rest)) e.activation.stack) :
+    PolicyOp.Pair.Resolve e.text e.domain s t (e.start+532) start source z l r
       (SourceOp.value st.registers st.banks k.ids.head? l)
       (SourceOp.value st.registers st.banks k.ids.head? r) := by
   have reads : OperandReads e.text e.domain e.v a st.registers st.banks := ctrl.reads cells

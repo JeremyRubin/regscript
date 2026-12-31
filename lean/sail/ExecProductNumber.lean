@@ -29,7 +29,7 @@ theorem run (code : NumberCode (loadLinked text 0) product arg)
         Link.AtPC text domain s n (product+arg.done) t m := by
   have := active.stack.top
   have := active.stack.fits 2
-  have input : Input domain (w 2) m p xs := by
+  have input : Input domain (w 2) 16 m p xs := by
     rw [active.sp]
     exact ⟨by omega, fun k lo hi => active.stack.mapped k (by omega) (by omega),
       span.pointer, span.size, span.value⟩
