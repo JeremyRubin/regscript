@@ -1,5 +1,6 @@
 import CheckSailRelease
-import RegScript.CSource.Public.Release
+import RegScript.CSource.Public.Code
+import InputServiceInput
 import InputReserveInvalid
 import InputExecution
 import InputCaller
@@ -19,7 +20,8 @@ set_option maxHeartbeats 1200000
 
 variable {domain : Nat → Prop} {s : Cpu} {m a z : RAM} {r w : Registers}
   {base pc slots width src owner : Nat} {refs : Input.Pointers} {items : List (List UInt8)}
-  {e : PooledEntry.Input} {ticks : UInt32} {host : ReleaseMachine.Host} {ok : Bool}
+  {e : PooledEntry.Input} {ticks : UInt32} {ctx : Extensions.TxGet.Context}
+  {host : ReleaseMachine.Host} {ok : Bool}
 
 theorem sourceBudget (e : PooledEntry.Input) :
     budget e.physical e.decoded = CSource.ReleasePublic.budget e := by
@@ -42,21 +44,22 @@ private theorem admitted (valid : e.admissible 0 = true)
   rw [UInt32.toNat_ofNat_of_lt' (show 4*n < 2^32 by omega)]
   omega
 
-def result (host : ReleaseMachine.Host) (e : PooledEntry.Input) (ok : Bool) :
+def result (ctx : Extensions.TxGet.Context) (host : ReleaseMachine.Host) (e : PooledEntry.Input) (ok : Bool) :
     Option PooledEntry.Receipt := do
   guard ok
   let ticks ← budget e.physical e.decoded
   let entry ← PooledEntry.atEntry e.decoded.length ticks
-  let st ← ReleaseInterpreter.run host e.decoded e.stream entry.remaining.toNat
+  let st ← Extensions.run ctx host e.decoded e.stream entry.remaining.toNat
   return ReleaseInterpreter.bodyReceipt entry st
 
-theorem source (auth : CSource.ReleasePublic.Auth) (host : ReleaseMachine.Host)
+theorem source (auth : CSource.ReleasePublic.Auth) (ctx : Extensions.TxGet.Context) (host : ReleaseMachine.Host)
     (packed : CSource.ReleasePublic.unpack items none = some e)
     (valid : e.admissible 0 = true) :
-    let expected := result host e (auth e.decoded e.control e.annex)
-    CSource.ReleasePublic.standalone CSource.ReleasePublic.rawBudget ReleaseReplay.body
+    let expected := result ctx host e (auth e.decoded e.control e.annex)
+    CSource.ReleasePublic.standalone CSource.ReleasePublic.rawBudget (Extensions.run ctx)
       host auth true items = (expected.getD {}, expected.isSome) := by
-  rw [CSource.ReleasePublic.standalone_replay]
+  rw [show CSource.ReleasePublic.rawBudget = CSource.ReleasePublic.budget from
+    funext CSource.ReleasePublic.rawBudget_eq]
   unfold CSource.ReleasePublic.standalone result
   simp only [packed, valid, ← sourceBudget]
   cases auth e.decoded e.control e.annex with
@@ -71,7 +74,7 @@ theorem source (auth : CSource.ReleasePublic.Auth) (host : ReleaseMachine.Host)
       | none => exact ⟨rfl,rfl⟩
       | some entry =>
         simp only [Option.bind_some]
-        cases ReleaseInterpreter.run host e.decoded e.stream entry.remaining.toNat <;> exact ⟨rfl,rfl⟩
+        cases Extensions.run ctx host e.decoded e.stream entry.remaining.toNat <;> exact ⟨rfl,rfl⟩
 
 private theorem direct (packed : CSource.ReleasePublic.unpack items none = some e) :
     e.transmittedLength = e.decoded.length := by
@@ -138,11 +141,12 @@ structure ABI (domain : Nat → Prop) (s : Cpu) (r : Registers) (m : RAM)
   streamRoom : refs.stream + e.stream.length < 2^64
   streamWork : e.stream.length ≠ 0 →
     AwayFromWorkspace (r 10) slots width refs.stream e.stream.length
+  below : e.admissible 0 = true → 0x1bbe0 ≤ base - 22576 - execStackDepth
   workSafe : Input.OutsideOutput (standaloneArgs r) (r 10) (workspaceSize slots width)
 
 def Started (domain : Nat → Prop) (s : Cpu) (r : Registers) (m : RAM)
     (base pc slots width : Nat) (refs : Input.Pointers) (e : PooledEntry.Input) (ok : Bool) :=
-  (∀ host, result host e ok = none) ∧ (∃ a, Answer domain s r a base false) ∨
+  (∀ ctx host, result ctx host e ok = none) ∧ (∃ a, Answer domain s r a base false) ∨
     ok = true ∧ ∃ ticks fuel t a, budget e.physical e.decoded = some ticks ∧
       Compute.entry e.decoded.length ≤ ticks.toNat ∧
       Entry domain s r t a base pc (r 10) refs.wire slots width refs.stream (r 11)
@@ -190,7 +194,7 @@ theorem ABI.start (abi : ABI domain s r m base pc slots width refs e)
   have clear := (initialized (a := a) abi valid (fun k away => same k (by omega))).1
   cases ok with
   | false =>
-    exact .done (.inl ⟨fun _ => rfl,
+    exact .done (.inl ⟨fun _ _ => rfl,
       ⟨a, (denied ret stack).answer abi.bounds abi.safe clear⟩⟩)
   | true =>
     have path := authenticated ret stack saved pool output abi.bounds
@@ -202,7 +206,7 @@ theorem ABI.start (abi : ABI domain s r m base pc slots width refs e)
     cases h : budget e.physical e.decoded with
     | none =>
       rw [h] at step
-      exact .inl ⟨fun host => by simp [result, h, guard],
+      exact .inl ⟨fun _ _ => by simp [result, h, guard],
         ⟨a, step.answer abi.bounds abi.safe clear⟩⟩
     | some ticks =>
       rw [h] at step
@@ -218,30 +222,30 @@ theorem ABI.start (abi : ABI domain s r m base pc slots width refs e)
       rename_i short
       have no : PooledEntry.atEntry e.decoded.length ticks = none := by
         rw [PooledEntry.atEntry_eq, if_neg short]
-      exact .inl ⟨fun host => by simp [result, h, guard, no],
+      exact .inl ⟨fun _ _ => by simp [result, h, guard, no],
         ⟨a, step.answer abi.bounds abi.safe clear⟩⟩
 
 def charged (n : Nat) (ticks : UInt32) : PooledEntry.Receipt :=
   let work := Input.entryWork n ticks
   { spent := work.spent, remaining := work.remaining }
 
-private theorem paid (host : ReleaseMachine.Host)
+private theorem paid (ctx : Extensions.TxGet.Context) (host : ReleaseMachine.Host)
     (price : budget e.physical e.decoded = some ticks)
     (enough : Compute.entry e.decoded.length ≤ ticks.toNat) :
     let entry := charged e.decoded.length ticks
-    result host e true = (ReleaseInterpreter.run host e.decoded e.stream entry.remaining.toNat).map
+    result ctx host e true = (Extensions.run ctx host e.decoded e.stream entry.remaining.toNat).map
       (ReleaseInterpreter.bodyReceipt entry) := by
   have debit : PooledEntry.atEntry e.decoded.length ticks = some (charged e.decoded.length ticks) := by
     rw [PooledEntry.atEntry_eq, if_pos enough]
     rfl
   simp [result, price, debit, guard]
-  cases ReleaseInterpreter.run host e.decoded e.stream
+  cases Extensions.run ctx host e.decoded e.stream
     (charged e.decoded.length ticks).remaining.toNat <;> rfl
 
 private theorem drive {svc : Option Link.Services}
     (abi : ABI domain s r m base pc slots width refs e)
     (sent : e.transmittedLength = e.decoded.length) (valid : e.admissible 0 = true)
-    (host : ReleaseMachine.Host) (ok : Bool)
+    (ctx : Extensions.TxGet.Context) (host : ReleaseMachine.Host) (ok : Bool)
     (resume : ok = true →
       ∀ cpu ticks fuel t a, budget e.physical e.decoded = some ticks →
         Compute.entry e.decoded.length ≤ ticks.toNat →
@@ -250,14 +254,14 @@ private theorem drive {svc : Option Link.Services}
         Input.ZeroReceipt (standaloneArgs r) a → Input.workspaceOK a (r 10) = true →
         (∀ k, (k < base-160 ∨ base+464 ≤ k) → a k = initial m (standaloneArgs r) k) →
         Input.Delivers domain refs.callback ok owner svc cpu
-          (Observation domain r (result host e ok))) :
-    Input.Delivers domain refs.callback ok owner svc s (Observation domain r (result host e ok)) := by
+          (Observation domain r (result ctx host e ok))) :
+    Input.Delivers domain refs.callback ok owner svc s (Observation domain r (result ctx host e ok)) := by
   obtain ⟨_, _, _, request⟩ := abi.start sent valid
   apply Input.Delivers.auth request
   intro back fills
   apply Input.Delivers.fills fills
   rintro cpu (⟨failed, a, rejected⟩ | ⟨approved, ticks, fuel, t, a, price, enough, rest⟩)
-  · rw [failed host]
+  · rw [failed ctx host]
     obtain ⟨state, _, steps, data⟩ := observe (answer := none) rejected (by simp)
     exact ⟨state, .done (Libc.lift steps), data⟩
   exact resume approved cpu ticks fuel t a price enough rest.1 rest.2.1 rest.2.2.1 rest.2.2.2
@@ -324,27 +328,27 @@ private theorem afterDeque {start : Cpu} {fuel addr size : Nat} {svc : Option Li
   obtain ⟨back, _, steps, observed⟩ := observe checked copied
   exact ⟨back, .done (Libc.lift steps), observed⟩
 
-def Storage (svc : Option Link.Services) (domain : Nat → Prop) (r : Registers)
+def Storage (ports : Option ServicePCs) (svc : Option Link.Services) (domain : Nat → Prop) (r : Registers)
     (base slots width owner : Nat) (refs : Input.Pointers) (e : PooledEntry.Input)
     (dir : ReleaseControl.Directory) :=
   ∀ zero, backing dir slots width = .allocate zero →
     Input.Storage domain (standaloneArgs r) base (r 10) slots width refs.wire
       e.decoded.length owner (storageBytes dir) ∧
-    BorrowedInputs svc (r 11) refs.stream e.stream.length (storageBytes dir) owner
+    BorrowedInputs ports svc (r 11) refs.stream e.stream.length (storageBytes dir) owner
 
-private theorem allocated {start cpu : Cpu} {fuel : Nat} {svc : Option Link.Services}
+private theorem allocated {ports : Option ServicePCs} {start cpu : Cpu} {fuel : Nat} {svc : Option Link.Services}
     {body : Option ReleaseMachine.State} {dir : ReleaseControl.Directory}
     (abi : ABI domain s r m base pc slots width refs e)
     (entry : Entry domain start r w a base pc (r 10) refs.wire slots width refs.stream (r 11)
       fuel e.stream e.decoded ticks)
     (blank : Input.ZeroReceipt (standaloneArgs r) a) (status : Input.workspaceOK a (r 10) = true)
     (separate : Input.Separate base (r 10) width 0 0)
-    (available : Storage svc domain r base slots width owner refs e dir)
+    (available : Storage ports svc domain r base slots width owner refs e dir)
     (table : readLE (clearLengths z (r 10)) 8 (w 10+8) = r 11)
     (path : ResultPaths svc text domain cpu (dequeView w) w (inputBase+209) z routineScanSite
       (r 10) slots width dir (fun addr => FreshSources domain (dequeView w) addr dir
         (w 11) e.decoded.length dataAddress rodata.length (r 10) slots width ∧
-        BorrowedInputs svc (r 11) refs.stream e.stream.length (storageBytes dir) addr)
+        BorrowedInputs ports svc (r 11) refs.stream e.stream.length (storageBytes dir) addr)
       a (Input.entryWork e.decoded.length ticks) body) :
     let initial := charged e.decoded.length ticks
     Input.Delivers domain refs.callback ok owner svc cpu
@@ -359,7 +363,7 @@ private theorem allocated {start cpu : Cpu} {fuel : Nat} {svc : Option Link.Serv
   have gap := entry.layout.gap
   unfold Input.OutsideInput at gap
   have paths := Input.liftPaths (standaloneArgs r) (failed := failed) (done := accepted)
-    (extra := BorrowedInputs svc (r 11) refs.stream e.stream.length (storageBytes dir))
+    (extra := BorrowedInputs ports svc (r 11) refs.stream e.stream.length (storageBytes dir))
     table entry.machine separate (by omega) abi.workSafe path (fun _ failure => failure)
       (fun _ _ space output done => ⟨space, output, done⟩)
   apply Input.Delivers.storage paths available entry.fixed.sp entry.machine entry.arg entry.layout.room
@@ -374,29 +378,57 @@ private theorem allocated {start cpu : Cpu} {fuel : Nat} {svc : Option Link.Serv
 /-- Compare the returned register and bytes with evaluation of the
     imported wrapper and verify_input. The two memories can have different
     initial receipt contents. Both calls must agree on its presence. -/
-def Imported (host : ReleaseMachine.Host) (auth : CSource.ReleasePublic.Auth)
+def Imported (ctx : Extensions.TxGet.Context) (host : ReleaseMachine.Host) (auth : CSource.ReleasePublic.Auth)
     (items : List (List UInt8)) (r t : Registers) (a : RAM) :=
   ∀ env : CSource.ReleaseVerifier.Environment, env.workspace.available →
     ∀ out : Option PooledEntry.Receipt, (out.isSome = true ↔ r 14 ≠ 0) →
       (CSource.Public.run .standalone CSource.Public.standaloneCode.val
         ⟨items.length,0⟩ none out).answer
           (CSource.Public.verifyInput CSource.Public.inputCode.val
-            (CSource.ReleaseVerifier.body env host) auth true items) =
+            (CSource.Public.activeBody env ctx none host) auth true items) =
         some ⟨decide (t 10 = 1), none, out.map (fun _ => readReceipt a (r 14)), false⟩
+
+private theorem activeEntry (env : CSource.ReleaseVerifier.Environment)
+    (available : env.workspace.available) (ctx : Extensions.TxGet.Context)
+    (host : ReleaseMachine.Host) (auth : CSource.ReleasePublic.Auth) (items : List Bytes) :
+    CSource.ReleasePublic.standaloneEntry (CSource.Public.activeBody env ctx none host)
+      auth true items =
+    CSource.ReleasePublic.standalone CSource.ReleasePublic.rawBudget (Extensions.run ctx)
+      host auth true items := by
+  unfold CSource.ReleasePublic.standaloneEntry CSource.ReleasePublic.standalone
+  cases CSource.ReleasePublic.unpack items none with
+  | none => rfl
+  | some e =>
+    dsimp only
+    split
+    · rename_i valid
+      have size := CSource.ReleasePublic.decoded_bounded (Bool.and_eq_true _ _ |>.mp valid).1
+      cases CSource.ReleasePublic.rawBudget e with
+      | none => rfl
+      | some ticks =>
+        have body (entry : PooledEntry.Receipt) :
+            CSource.Public.activeBody env ctx none host e entry =
+            (Extensions.run ctx host e.decoded e.stream entry.remaining.toNat).map
+              (ReleaseInterpreter.bodyReceipt entry) :=
+          CSource.PhysicalBody.runNative_eq ctx env.order env.workspace available env.scratch host
+            e.decoded e.stream entry size
+        simp only [PooledEntry.pooled, PooledEntry.verifyInput,
+          CSource.ReleasePublic.services, ReleaseInterpreter.bodyServices, funext body]
+    rfl
 
 private theorem imported {auth : CSource.ReleasePublic.Auth} {t : Registers}
     {answer : Option PooledEntry.Receipt}
     (agrees : CSource.ReleasePublic.standalone CSource.ReleasePublic.rawBudget
-      ReleaseReplay.body host auth true items = (answer.getD {}, answer.isSome))
+      (Extensions.run ctx) host auth true items = (answer.getD {}, answer.isSome))
     (bit : t 10 = answer.isSome.toNat)
     (output : r 14 ≠ 0 → readReceipt a (r 14) = answer.getD {}) :
-    Imported host auth items r t a := by
+    Imported ctx host auth items r t a := by
   intro env available out present
   have verdict : decide (t 10 = 1) = answer.isSome := by
     rw [bit]
     cases answer <;> rfl
-  rw [CSource.Public.imported_standalone env available host auth true items out,
-    ← CSource.ReleasePublic.standalone_replay, agrees, verdict]
+  rw [CSource.Public.standalone_code, CSource.Public.input_code, CSource.Public.standalone_entry,
+    activeEntry env available ctx host auth items, agrees, verdict]
   cases out with
   | none => rfl
   | some prior => rw [output (present.mp rfl)]; rfl
@@ -409,15 +441,17 @@ private theorem runDeque {start cpu : Cpu} {fuel : Nat}
       fuel e.stream e.decoded ticks)
     (blank : Input.ZeroReceipt (standaloneArgs r) a) (status : Input.workspaceOK a (r 10) = true)
     (ready : Ready cpu w (ptr (routineScanSite-365))) (ram : Covers cpu a domain)
-    (host : ReleaseMachine.Host)
+    (ctx : Extensions.TxGet.Context) (host : ReleaseMachine.Host)
+    (below : 0x1bbe0 ≤ base - 22576 - execStackDepth)
     (callbacks : ∀ pc, ports = some pc →
-      Input.CallbackTable domain base (r 10) slots width (r 11) a (pc.bindHost refs.user host))
+      Input.ServiceInput domain base (r 10) slots width (r 11) a (pc.bindHost ctx refs.user host) pc.valueAt)
     (supported : SupportedMain ports width e.decoded ticks)
     (available : ∀ dir, preflightDecision e.decoded (Input.entryWork e.decoded.length ticks) =
-      .inr dir → Storage (serviceCalls ports refs.user host) domain r base slots width owner refs e dir) :
+      .inr dir → Storage ports (serviceCalls ports refs.user ctx host)
+        domain r base slots width owner refs e dir) :
     let initial := charged e.decoded.length ticks
-    let body := ReleaseInterpreter.run host e.decoded e.stream initial.remaining.toNat
-    Input.Delivers domain refs.callback ok owner (serviceCalls ports refs.user host) cpu
+    let body := Extensions.run ctx host e.decoded e.stream initial.remaining.toNat
+    Input.Delivers domain refs.callback ok owner (serviceCalls ports refs.user ctx host) cpu
       (Observation domain r (body.map (ReleaseInterpreter.bodyReceipt initial))) := by
   have top := entry.input.top.trans entry.fixed.sp
   have low := entry.input.low
@@ -435,21 +469,22 @@ private theorem runDeque {start cpu : Cpu} {fuel : Nat}
     obtain ⟨_, _, z, writes, hit, saved, bit⟩ := run
     have kept : CallerBytes (dequeView w) (r 10) width 0 0 a z := fun _ live _ =>
       live.preflight writes
-    refine afterDeque (body := ReleaseInterpreter.run host e.decoded e.stream
+    refine afterDeque (body := Extensions.run ctx host e.decoded e.stream
         (charged e.decoded.length ticks).remaining.toNat)
       abi entry blank status separate (.inl rfl) kept ?_ ?_
-    · have eq := preflightDecision.returned decision ReleaseInterpreter.effects host e.stream
+    · have eq := preflightDecision.returned decision (Extensions.services ctx) host e.stream
       exact ⟨_, _, saved, bit.trans (congrArg Bool.toNat eq.symm), hit⟩
     exact preflightDecision.words decision entry.input.toDequeCaller writes
-      ReleaseInterpreter.effects host e.stream
+      (Extensions.services ctx) host e.stream
   | inr dir =>
     have safe := StreamSafe.pooled (by omega : 22576 ≤ base) entry.fixed.sp entry.machine
       abi.away abi.streamWork
     have run := release_sources ready ram entry.input entry.space entry.layout.header
       (entry.arg.symm ▸ entry.layout.apart) (entry.arg.symm ▸ entry.stack) decision
-      (entry.origin.trans entry.arg.symm) entry.programLength entry.view entry.outer entry.inactive
-      (by omega) entry.layout.capacity (supported dir decision) entry.host offset entry.machine
-      (by omega) abi.streamRoom safe abi.streamWork host callbacks
+      (entry.origin.trans entry.arg.symm) entry.programLength entry.layout.external entry.view
+      entry.outer entry.inactive (by omega) entry.layout.capacity (supported dir decision)
+      entry.host offset entry.machine (by omega) abi.streamRoom safe abi.streamWork
+      (by rw [offset]; exact below) ctx host callbacks
     apply Input.Delivers.fills run
     rintro back ⟨_, writes, path⟩
     rw [entry.view.pointer] at path
@@ -462,36 +497,37 @@ private theorem runDeque {start cpu : Cpu} {fuel : Nat}
     branch is reached. The expected receipt includes every charge. -/
 theorem execute (abi : ABI domain s r m base pc slots 520 refs e)
     (packed : CSource.ReleasePublic.unpack items none = some e)
-    (host : ReleaseMachine.Host) (auth : CSource.ReleasePublic.Auth)
+    (ctx : Extensions.TxGet.Context) (host : ReleaseMachine.Host) (auth : CSource.ReleasePublic.Auth)
     (services : ServicePCs) (owner : Nat)
-    (callbacks : Input.CallbackTable domain base (r 10) slots 520 (r 11)
-      (initial m (standaloneArgs r)) (services.bindHost refs.user host))
+    (callbacks : Input.ServiceInput domain base (r 10) slots 520 (r 11)
+      (initial m (standaloneArgs r)) (services.bindHost ctx refs.user host) services.valueAt)
     (available : e.admissible 0 = true → auth e.decoded e.control e.annex = true →
       ∀ ticks, budget e.physical e.decoded = some ticks →
         Compute.entry e.decoded.length ≤ ticks.toNat →
         ∀ dir, preflightDecision e.decoded (Input.entryWork e.decoded.length ticks) = .inr dir →
-          Storage (some (services.bindHost refs.user host)) domain r base slots 520 owner refs e dir) :
+          Storage (some services) (some (services.bindHost ctx refs.user host))
+            domain r base slots 520 owner refs e dir) :
     let expected := CSource.ReleasePublic.standalone CSource.ReleasePublic.rawBudget
-      ReleaseReplay.body host auth true items
+      (Extensions.run ctx) host auth true items
     ∃ cpu t a, Input.Execution domain refs.callback (auth e.decoded e.control e.annex)
-        owner (some (services.bindHost refs.user host)) s cpu ∧
+        owner (some (services.bindHost ctx refs.user host)) s cpu ∧
       Ready cpu t (BitVec.ofNat 64 (r 1)) ∧ Preserved r t ∧
       t 10 = expected.2.toNat ∧ Covers cpu a domain ∧
-      (r 14 ≠ 0 → readReceipt a (r 14) = expected.1) ∧ Imported host auth items r t a := by
+      (r 14 ≠ 0 → readReceipt a (r 14) = expected.1) ∧ Imported ctx host auth items r t a := by
   have sent := direct packed
   let ok := auth e.decoded e.control e.annex
-  let answer := if e.admissible 0 then result host e ok else none
+  let answer := if e.admissible 0 then result ctx host e ok else none
   have agrees : CSource.ReleasePublic.standalone CSource.ReleasePublic.rawBudget
-      ReleaseReplay.body host auth true items = (answer.getD {}, answer.isSome) := by
+      (Extensions.run ctx) host auth true items = (answer.getD {}, answer.isSome) := by
     unfold answer
     split
-    · exact source auth host packed (by assumption)
+    · exact source auth ctx host packed (by assumption)
     rename_i bad
     simp only [CSource.ReleasePublic.standalone, packed, Bool.eq_false_iff.mpr bad,
       Bool.false_and, Bool.false_eq_true, ↓reduceIte]
     rfl
   rw [agrees]
-  suffices Input.Delivers domain refs.callback ok owner (some (services.bindHost refs.user host))
+  suffices Input.Delivers domain refs.callback ok owner (some (services.bindHost ctx refs.user host))
       s (Observation domain r answer) by
     obtain ⟨cpu, run, t, a, ready, held, bit, ram, output⟩ := this
     exact ⟨cpu, t, a, run, ready, held, bit, ram, output, imported agrees bit output⟩
@@ -499,15 +535,15 @@ theorem execute (abi : ABI domain s r m base pc slots 520 refs e)
   split
   case isFalse => exact rejectInvalid abi sent (Bool.eq_false_iff.mpr (by assumption))
   rename_i valid
-  apply drive abi sent valid host ok
+  apply drive abi sent valid ctx host ok
   intro approved start ticks fuel w a price enough entry blank status same
   obtain ⟨cpu, enter, ready, ram⟩ := entry.hit
-  have body := runDeque abi entry blank status ready ram host (ports := some services)
+  have body := runDeque abi entry blank status ready ram ctx host (abi.below valid) (ports := some services)
     (ok := ok) (owner := owner) (fun _ eq => by cases eq; exact callbacks.afterReservation same)
     SupportedMain.ofServices (available valid approved ticks price enough)
   obtain ⟨state, run, data⟩ := body
   refine ⟨state, run.prepend (Libc.lift enter), ?_⟩
-  rw [approved, paid host price enough]
+  rw [approved, paid ctx host price enough]
   exact data
 
 end
