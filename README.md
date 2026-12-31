@@ -242,8 +242,8 @@ all outputs using the same key.
 | Verifier | Decoded program | Signature | Raw witness | Selected witness | Established spend signatures per key | Signing queries in coverage model† |
 | --- | ---: | ---: | ---: | ---: | --- | ---: |
 | Standard SLH-DSA-SHA2-128s | 167 | 7,856 | 8,062 | 8,062 | Up to 2^64 | — |
-| [SHRINCS, BXMSS-8](shrincs-signatures.md) | 196 | 659 | 894 | 894 | 256 leaf indices per key§ | — |
-| [SHRINCS, stateless fallback](shrincs-signatures.md) | 200 | 5,776 | 6,015 | 6,015 | 2⁴⁰ in draft analysis§ | — |
+| [SHRINCS, BXMSS-8](shrincs-signatures.md) | 186 | 659 | 884 | 884 | 256 leaf indices per key§ | — |
+| [SHRINCS, stateless fallback](shrincs-signatures.md) | 192 | 5,776 | 6,007 | 6,007 | 2⁴⁰ in draft analysis§ | — |
 | Compact Winternitz code trees, radix 128 | 206 | 2,424 | 2,669 | **2,661** | Proof open | 2⁴⁰ |
 | Compact Winternitz code trees, radix 64 | 206 | 2,520 | 2,765 | 2,757 | Proof open | 2⁴⁰ |
 | [Layered ring (RING)](layered-ring-signatures.md) | 573 | 2,526 | 3,140 | 3,115 | Proof open | Unestablished‡ |
@@ -270,7 +270,8 @@ under an approximate model. A bound meeting the criterion above remains open
 for RING. [RING security considerations](layered-ring-signatures.md#security-considerations)
 
 § SHRINCS signature sizes here omit the one-byte indicator fixed
-by the selected leaf. BXMSS-8 permits one signature per leaf index.
+by the selected leaf. Both programs embed the eight-byte `bitcoin0`
+context. BXMSS-8 permits one signature per leaf index.
 The upstream draft security analysis models up to 2⁴⁰ stateless
 signatures per public key.
 Its reductions and bounds are published but await sufficient independent

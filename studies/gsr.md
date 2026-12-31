@@ -9,11 +9,12 @@ input and one output. [GSR measurements][results] ·
 [SHRINCS P2MR specification and signed vectors](../shrincs-signatures.md) ·
 [Historical GreatRSI comparison](greatrsi.md)
 
-This comparison uses SHRINCS at `4cd63a6`, which uses four zero bytes
-in the hash for selecting a stateful signature. The current RegScript
-examples use SHRINCS draft 0.2.0, which uses eight. That change causes the
-old stateful signatures to fail under the submitted draft. The size
-comparison below reflects the earlier programs. [Current comparison](../posts/regscript-vs-gsr.md)
+This historical comparison uses SHRINCS at `4cd63a6`, which uses four
+zero bytes in the hash for selecting a stateful signature. The current
+RegScript programs use eight zero bytes under SHRINCS draft 0.2.0 and
+embed the `bitcoin0` context. The programs measured here use
+`bitcoin-tx`. Changing the context requires fresh signatures on both
+paths. [Current comparison](../posts/regscript-vs-gsr.md)
 
 ## What the SHRINCS transactions measure
 
@@ -186,9 +187,10 @@ valid signature of their respective profile without an annex.
 
 ## Reproduce the comparison
 
-The [standalone SHRINCS replay](../demo/shrincs_spend.py) verifies the
-current committed Register Script witnesses offline. To reproduce the
-historical external comparison, use Python 3.11 or later.
+The [standalone SHRINCS replay](../demo/shrincs_spend.py) verifies
+the historical flat-leaf witnesses offline. For the current `0xda`
+spends, run `python3 demo/deque_signatures.py shrincs-stateful shrincs-stateless`.
+To reproduce the historical external comparison, use Python 3.11 or later.
 From this repository, supply a local clone
 of the public fixture repository pinned below. The replay uses its
 unmodified reference signer, verifier and recorded GSR transaction hex.
