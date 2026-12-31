@@ -333,10 +333,10 @@ jobs:
         id: agreement
         working-directory: lean
         run: |
-          lake build RegScript.Nano.Symbolic.Spend
+          lake build RegScript.Nano.Symbolic.Checks
           lake env lean -DwarningAsError=true CheckActive.lean
       - name: Compare every signed receipt with native C and the Lean verifiers
-        # Keep concrete counterexamples visible while the proof is incomplete.
+        # Keep concrete counterexamples visible even if the proof check fails.
         if: ${{ !cancelled() && steps.agreement.outcome != 'skipped' }}
         working-directory: lean
         env:

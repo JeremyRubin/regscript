@@ -7,8 +7,8 @@ import RegScript.ScheduledActivePool
 /-! Check the *statement* exported by the release independently of its
 proof. A proof about two implementations of an earlier grammar can pass
 kernel replay while disagreeing with the authenticated public spend.
-This check covers resident witnesses. Scheduled read tapes and the
-closed 4HALF circuit have separate entry points. -/
+Check resident and scheduled receipts plus the compiled witness predicate.
+The historical closed 4HALF circuit has a separate entry point. -/
 
 namespace RegScript
 open CSource
