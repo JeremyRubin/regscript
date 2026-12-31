@@ -1,5 +1,5 @@
 import Link.Memory
-import VerifierFetch
+import Verifier
 
 /-! A completed page is observable until the visitor returns. Snapshot
     its bytes at the call, before a later output page can reuse the slot.

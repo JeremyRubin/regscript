@@ -1,4 +1,6 @@
-import VerifierFetch
+import RegScript.RV.Verifier.Indexed
+import ZstdPC
+import Verifier
 import Zstd.Huffman.CanonicalCode
 
 namespace RegScript.RV64.SailProof
@@ -11,9 +13,11 @@ set_option maxHeartbeats 8000000
 open Block.Canonical
 
 theorem zstd_huffman_canonical_entry (op : Alu) (r : Registers) :
-    runSegment code op 8 (7248+624) r =
+    runSegment code op 8 (ZstdPC.block+624) r =
     .read 4 (op.plus (lookup op r) 0) fun idx =>
-      .tail (address (7248+632)) (entry op r idx) := by rfl
+      .tail (address (ZstdPC.block+632)) (entry op r idx) := by
+  rw [Indexed.replay_eq]
+  rfl
 
 run_cmd auditExecution (allowPlatform := true)
 

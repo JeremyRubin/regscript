@@ -46,15 +46,15 @@ private theorem decision (dst n : Nat) :
   change (sltu 0 dst &&& sltu 0 n) = _
   by_cases a : dst = 0 <;> by_cases b : n = 0 <;> simp [sltu,a,b,Nat.pos_of_ne_zero]
 
-theorem sizeTest (hit : Link.AtPC Verifier.text domain s 91 (6857+10) w (parsed v m body))
+theorem sizeTest (hit : Link.AtPC Verifier.text domain s 91 (ZstdPC.size+10) w (parsed v m body))
     (h : SizeInput domain v m body) (keep : Untouched v w)
     (stack : w 2 = sp v) (dst : w 8 = v 12) (value : w 10 = prefixResult (v 10) body) :
     let answer := query (v 10) (v 12) body
     (∀ n, answer = some n → readLE (sizeRAM v m body) 8 (v 12) = n) ∧
       ∃ u, Untouched v u ∧ u 2 = sp v ∧ u 10 = (if answer.isSome then 1 else 0) ∧
-        Link.AtPC Verifier.text domain s 97 (6857+16) u (sizeRAM v m body) := by
+        Link.AtPC Verifier.text domain s 97 (ZstdPC.size+16) u (sizeRAM v m body) := by
   intro answer
-  have code : SizeCode (loadLinked Verifier.text 0) 6857 6877 := zstd_size
+  have code : SizeCode (loadLinked Verifier.text 0) ZstdPC.size ZstdPC.readPrefix := zstd_size
   have flag : test rv w 11 = if answer.isSome then 1 else 0 := by
     change rv.mask (rv.ltU 0 (w 8)) (rv.ltU 0 (w 10)) = _
     rw [dst,value,decision]
@@ -70,7 +70,7 @@ theorem sizeTest (hit : Link.AtPC Verifier.text domain s 91 (6857+10) w (parsed 
     change word.toNat = w 10 at eq
     rw [← value,← eq]
     exact word.isLt
-  have saved : Link.AtPC Verifier.text domain s 96 (6857+15) (test rv w) (sizeRAM v m body) := by
+  have saved : Link.AtPC Verifier.text domain s 96 (ZstdPC.size+15) (test rv w) (sizeRAM v m body) := by
     unfold sizeRAM
     unfold answer at testRun
     cases q : query (v 10) (v 12) body with

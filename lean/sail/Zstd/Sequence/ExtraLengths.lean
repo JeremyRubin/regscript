@@ -25,13 +25,13 @@ theorem WidthsReady.literal (fields : WidthsReady u v w work a q l o d)
     (ml : w 17 = x) (ll : w 6 = y) (enough : w 7 ≤ q.left)
     (size : n < 2^31) (count : readLE a 4 (sp u+108) = n)
     (ref : Zstd.Wire.llBase[l.symbol]? = some base)
-    (hit : Link.AtPC text domain s fuel (7248+1032) w a) :
+    (hit : Link.AtPC text domain s fuel (ZstdPC.block+1032) w a) :
     let t := literalRegs rv w n base
     t 13 = window q.input q.left 0 ∧ t 11 = window q.input q.left o.symbol ∧
       t 28 = window q.input q.left (o.symbol+x) ∧ t 24 = n ∧
       t 22 = literalSize q o.symbol x y base ∧
       Link.AtPC text domain s (fuel+16)
-        (if n < literalSize q o.symbol x y base then 7248+502 else 7248+1048) t a := by
+        (if n < literalSize q o.symbol x y base then ZstdPC.block+502 else ZstdPC.block+1048) t a := by
   intro t
   have stk := (fields.kept 2 (by decide)).trans regs.stack
   have := region.input.top
@@ -58,11 +58,11 @@ theorem matchLength {off symbol : Nat} (rom : Link.Rodata domain dataAddress rod
     (mat : symbol < 53) (idx : w 16 = symbol) (ref : Zstd.Wire.mlBase[symbol]? = some base)
     (word : w 11 = window q.input q.left off) (ml : w 17 = x)
     (small : x ≤ 16) (occ : off+x ≤ 49) (enough : off+x ≤ q.left) (space : w 27 = room)
-    (hit : Link.AtPC text domain s fuel (7248+1048) w a) :
+    (hit : Link.AtPC text domain s fuel (ZstdPC.block+1048) w a) :
     let t := matchRegs rv w base
     t 21 = matchSize q off x base ∧ t 11 = 0 ∧
       Link.AtPC text domain s (fuel+11)
-        (if room < matchSize q off x base then 7248+503 else 7248+1059) t a := by
+        (if room < matchSize q off x base then ZstdPC.block+503 else ZstdPC.block+1059) t a := by
   intro t
   have valid : w 16 < 53 := by rw [idx]; exact mat
   obtain ⟨mapped,arr,low⟩ := mlBase_read rom valid

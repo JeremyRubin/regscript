@@ -15,7 +15,7 @@ set_option maxHeartbeats 600000
 variable {domain : Nat → Prop} {s : Cpu} {v w u t r : Registers} {m a z : RAM}
   {q : SequenceStart} {cmd : CommandView} {pos src tag n room : Nat}
 
-def Block.iterExit (count : Nat) := if count = 0 then 7248+1480 else 7248+958
+def Block.iterExit (count : Nat) := if count = 0 then ZstdPC.block+1480 else ZstdPC.block+958
 
 /-- Advancing the two budgets and dispatching the next sequence
     depend only on the completed match and the three live slots. -/
@@ -27,7 +27,7 @@ theorem LoopFrame.advance {fuel : Nat} {b : Registers} {copied : RAM}
     (position : readLE copied 4 (u 13+8) = pos)
     (cb : readLE copied 8 (u 13+160) = 0)
     (bits : readLE copied 8 (Block.sp u+40) = cmd.left)
-    (hit : Link.AtPC text domain s fuel (7248+952) b copied) :
+    (hit : Link.AtPC text domain s fuel (ZstdPC.block+952) b copied) :
     ∃ j, Block.LoopRegs u j (v 10) (room-cmd.length) (cmd.next q) ∧
       Link.AtPC text domain s (fuel+12) (Block.iterExit (cmd.next q).count) j
         (storeLE copied 4 (u 13+8) (pos+cmd.size)) := by

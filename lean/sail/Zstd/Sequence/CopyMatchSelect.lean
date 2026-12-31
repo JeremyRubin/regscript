@@ -17,10 +17,10 @@ variable {domain : Nat → Prop} {s : Cpu} {w t : Registers} {m : RAM}
 private theorem Active.temp (active : Active w t p) (x : Nat) : Active w (put t 10 x) p :=
   active.update (by intro i free; simp at free; exact if_neg free.1)
 
-private theorem testWidth.next (step : testWidth (loadLinked text 0) 7248 pc width yes no)
-    (hit : Link.AtPC text domain s fuel (7248+pc) t m) (len : t 21 = n)
+private theorem testWidth.next (step : testWidth (loadLinked text 0) ZstdPC.block pc width yes no)
+    (hit : Link.AtPC text domain s fuel (ZstdPC.block+pc) t m) (len : t 21 = n)
     (small : width < 2^64) :
-    Link.AtPC text domain s (fuel+2) (if n < width then 7248+no else 7248+yes)
+    Link.AtPC text domain s (fuel+2) (if n < width then ZstdPC.block+no else ZstdPC.block+yes)
       (put t 10 (rv.plus 0 width)) m := by
   have test := step rv t
   dsimp only at test
@@ -30,10 +30,10 @@ private theorem testWidth.next (step : testWidth (loadLinked text 0) 7248 pc wid
   split <;> split at test <;> first | contradiction | exact hit.then_tail verifier_image (by decide) test
 
 theorem Input.select (h : Input domain w p d n) (active : Active w t p)
-    (hit : Link.AtPC text domain s fuel (7248+1379) t m)
+    (hit : Link.AtPC text domain s fuel (ZstdPC.block+1379) t m)
     (remaining : t 19 = n-2) (lo : 2 ≤ n) (hi : n ≤ 64) :
     ∃ lane : Pair, ∃ k r, lane.width ≤ n ∧ n ≤ 2*lane.width ∧ Active w r p ∧ r 19 = n-2 ∧
-      Link.AtPC text domain s k (7248+lane.pc) r m := by
+      Link.AtPC text domain s k (ZstdPC.block+lane.pc) r m := by
   have test := dispatch.wide rv t
   dsimp only at test
   rw [active.len,h.len,show put t 10 (rv.plus 0 32) 10 = 32 from rfl] at test

@@ -37,7 +37,7 @@ open Classical in
 theorem zstdEnterSequences {α : Type} (read : Nat → ByteArray → Option α)
     (post : Option α → Cpu → Prop) {domain : Nat → Prop} {s : Cpu} {v : Registers} {m : RAM}
     {pc n tag : Nat} {f : RunForm} {head : Byte} {tail data : List Byte}
-    (entry : Ready s v (ptr 6966)) (ram : Covers s m domain) (link : v 1 = address pc)
+    (entry : Ready s v (ptr ZstdPC.raw)) (ram : Covers s m domain) (link : v 1 = address pc)
     (h : LiteralEntry domain v m (f.header tag n ++ (data ++ head::tail)))
     (space : DirectStorage domain v m) (plain : tag ≤ 1) (fits : n < f.capacity)
     (payload : data.length = if tag = 0 then n else 1)
@@ -46,7 +46,7 @@ theorem zstdEnterSequences {α : Type} (read : Nat → ByteArray → Option α)
     (enter : ∀ {back w u t a}, DirectFirst domain v m w u t a → v 11 ≤ u 11 → u 12 ≤ v 14 →
       Block.literalCount u (frameRAM v a) = n →
       Block.sequenceCount u (frameRAM v a) = Block.directCount head tail →
-      Link.AtPC text domain back 240 9112 t (Block.tableRAM u (frameRAM v a)) →
+      Link.AtPC text domain back 240 ZstdPC.table t (Block.tableRAM u (frameRAM v a)) →
       Link.ThroughFills text domain (post (read (Block.modeByte u (frameRAM v a))
         (Block.llInput u (frameRAM v a)))) back) :
     let body := f.header tag n ++ (data ++ head::tail)

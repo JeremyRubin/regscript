@@ -27,10 +27,10 @@ private theorem LiteralSpan.raw (h : LiteralSpan domain w a base pos n src 0) (l
   rw [stk]; exact copyDispatchRAM.count _ _ _ h.small
 
 private theorem LiteralSpan.copied (h : LiteralSpan domain w a base pos n src tag) (live : n ≠ 0)
-    (hit : Link.AtPC text domain s fuel (7248+1214) w a) :
+    (hit : Link.AtPC text domain s fuel (ZstdPC.block+1214) w a) :
     let m := literalData w a (base+pos) src n tag
     Link.ThroughMemory text domain (fun back => ∃ k t, LiteralKept w t ∧
-      readLE m 8 (w 2+24) = base+pos ∧ Link.AtPC text domain back k (7248+1365) t m) s := by
+      readLE m 8 (w 2+24) = base+pos ∧ Link.AtPC text domain back k (ZstdPC.block+1365) t m) s := by
   intro m
   by_cases raw : tag = 0
   · subst tag
@@ -78,16 +78,16 @@ private theorem LiteralSpan.copied (h : LiteralSpan domain w a base pos n src ta
     rw [same i free quiet]
     simp [volatile] at quiet
     exact hold i (by simp; omega)
-  exact verifier_image.segment (by decide : 0 < 1) ready mem (dest := address (7248+1365))
+  exact verifier_image.segment (by decide : 0 < 1) ready mem (dest := address (ZstdPC.block+1365))
     (v := t) (after := m) (by
-      have code : CopyDispatchCode (loadLinked text 0) 7248 := zstd_sequence_copy_dispatch
+      have code : CopyDispatchCode (loadLinked text 0) ZstdPC.block := zstd_sequence_copy_dispatch
       rw [code.resume]
       exact Link.Reaches.tail _ _ _ _)
 
 theorem LiteralSpan.run (h : LiteralSpan domain w a base pos n src tag)
-    (hit : Link.AtPC text domain s fuel (7248+1214) w a) :
+    (hit : Link.AtPC text domain s fuel (ZstdPC.block+1214) w a) :
     Link.ThroughMemory text domain (fun back => ∃ k t, LiteralKept w t ∧ t 12 = base+pos ∧
-      Link.AtPC text domain back k (7248+1368) t (literalRAM w a (base+pos) src n tag)) s := by
+      Link.AtPC text domain back k (ZstdPC.block+1368) t (literalRAM w a (base+pos) src n tag)) s := by
   by_cases empty : n = 0
   · subst n
     obtain ⟨r,_,dst,keep,done⟩ := zstdDispatchZero hit h.toCopyDispatchInput

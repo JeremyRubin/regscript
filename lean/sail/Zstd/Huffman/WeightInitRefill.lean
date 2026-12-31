@@ -1,3 +1,4 @@
+import VerifierFetch
 import Zstd.Huffman.WeightInitRefillShort
 import Zstd.Huffman.WeightInitRefillVerifier
 
@@ -13,12 +14,12 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 400000
 
 theorem zstdWeightRefill {domain : Nat → Prop} {s : Cpu} {u : Registers}
-    {m : RAM} {fuel n : Nat} (hit : Link.AtPC text domain s fuel (7248+713) u m)
+    {m : RAM} {fuel n : Nat} (hit : Link.AtPC text domain s fuel (ZstdPC.block+713) u m)
     (limit : u 12 = 63) (step : u 17 = 8) (count : (u 5+7)/8 = n)
     (small : u 5 < 2^30) (fits : u 10+n < 2^64) (bytes : Mapped domain n (u 10)) :
     ∃ k v, v 28 = readLE m (min n 8) (u 10+(n-8)) * 256^(8-n) ∧
       (∀ i, i ∉ [1,24,25,27,28,29,30,31] → v i = u i) ∧
-      Link.AtPC text domain s k (7248+692) v m := by
+      Link.AtPC text domain s k (ZstdPC.block+692) v m := by
   obtain ⟨_,left,size,_⟩ := lookCount.values (u := put u 15 (u 5)) small
   change weightRefillCount rv u 28 = u 5+7 at left
   change weightRefillCount rv u 29 = (u 5+7)/8 at size
@@ -26,7 +27,7 @@ theorem zstdWeightRefill {domain : Nat → Prop} {s : Cpu} {u : Registers}
   dsimp only at branch
   rw [limit,left] at branch
   suffices ∃ k v, v 28 = readLE m (min n 8) (u 10+(n-8)) * 256^(8-n) ∧
-      WeightRefillKept (weightRefillCount rv u) v ∧ Link.AtPC text domain s k (7248+692) v m by
+      WeightRefillKept (weightRefillCount rv u) v ∧ Link.AtPC text domain s k (ZstdPC.block+692) v m by
     obtain ⟨k,v,value,same,done⟩ := this
     refine ⟨k,v,value,?_,done⟩
     intro i free

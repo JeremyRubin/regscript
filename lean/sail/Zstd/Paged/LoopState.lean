@@ -57,7 +57,7 @@ def Result (domain : Nat → Prop) (u : Registers) (work : Nat) (o : Output) (pc
         o.stream (Zstd.memory out) out.size ++ pages = o.stream (Zstd.memory made) made.size ∧
         Marked o m z out.size left steps
 
-def dest (count : Nat) := if count = 0 then 7248+1480 else 7248+958
+def dest (count : Nat) := if count = 0 then ZstdPC.block+1480 else ZstdPC.block+958
 
 structure Active (domain : Nat → Prop) (u : Registers) (work : Nat)
     (o : Output) (base seed m : RAM) (stream : Zstd.SeqStream) (p : Pending) (out : Zstd.Bytes)

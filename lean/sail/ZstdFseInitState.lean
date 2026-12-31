@@ -62,7 +62,7 @@ theorem initRAM.stored (w : Registers) (m : RAM)
   rw [initRAM, Link.fillBytes, if_neg (by omega)]
 
 def initCall (w : Registers) (m : RAM) :=
-  put (setupRegs rv (logRegs rv (initial w m) (byte w m))) 1 (address (9426+50))
+  put (setupRegs rv (logRegs rv (initial w m) (byte w m))) 1 (address (ZstdPC.readFse+50))
 
 theorem initCall.dest (h : Input domain w) : initCall w m 10 = sp w+14 := by
   have := h.top

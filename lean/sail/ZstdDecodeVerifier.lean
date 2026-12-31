@@ -1,3 +1,5 @@
+import RegScript.RV.Verifier.Indexed
+import ZstdPC
 import ZstdDecode
 import VerifierFetch
 import RegScript.RVLeaves
@@ -11,15 +13,16 @@ open Verifier
 set_option maxRecDepth 65536
 set_option maxHeartbeats 12000000
 
-theorem zstd_prefix : Link.Leaf text 6877 readPrefixBytes :=
+theorem zstd_prefix : Link.Leaf text ZstdPC.readPrefix readPrefixBytes :=
   ⟨verifier_image, by decide +kernel⟩
 
-theorem zstd_decode : ZstdOp.DecodeCode code 7004 6877 := by
-  exact ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, by decide +kernel,
-    fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl⟩
+theorem zstd_decode : ZstdOp.DecodeCode code ZstdPC.decode ZstdPC.readPrefix := by
+  constructor
+  all_goals first | (intro op w; rw [Indexed.replay_eq]; rfl) | (rw [Indexed.direct_eq]; rfl)
 
-theorem zstd_resident : ZstdOp.ResidentCode code 7004 7248 := by
-  exact ⟨fun _ _ => rfl, fun _ _ => rfl, by decide +kernel, fun _ _ => rfl, fun _ _ => rfl⟩
+theorem zstd_resident : ZstdOp.ResidentCode code ZstdPC.decode ZstdPC.block := by
+  constructor
+  all_goals first | (intro op w; rw [Indexed.replay_eq]; rfl) | (rw [Indexed.direct_eq]; rfl)
 
 run_cmd auditExecution (allowPlatform := true)
 

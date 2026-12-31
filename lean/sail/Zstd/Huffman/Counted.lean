@@ -64,11 +64,11 @@ open Classical in
 theorem CodedFrame.counted (ctx : CodedFrame domain v m w u a body)
     (h : DirectEntry domain v) (link : v 1 = address pc)
     (fixed : Block.Fixed u t) (callers : Block.Callers v u (frameRAM v a) z)
-    (result : Block.Histogram.Result text domain s 7248 t z ws) :
+    (result : Block.Histogram.Result text domain s ZstdPC.block t z ws) :
     if Block.Histogram.valid ws then
       ∃ r b k, Block.Histogram.Base t r ∧ Block.Histogram.Bins t z b ws ∧
         r 16 = Block.Histogram.sum ws ∧ Block.Fixed u r ∧ Block.Callers v u (frameRAM v a) b ∧
-        Link.AtPC text domain s k (7248+339) r b
+        Link.AtPC text domain s k (ZstdPC.block+339) r b
     else DirectFailure domain v pc s := by
   obtain ⟨k,r,b,base,stable,checked⟩ := result
   have kept := base.fixed fixed

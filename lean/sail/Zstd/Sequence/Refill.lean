@@ -1,3 +1,4 @@
+import VerifierFetch
 import Zstd.Sequence.RefillShort
 import Zstd.Sequence.RefillVerifier
 
@@ -22,7 +23,7 @@ theorem refillSteps_le (n : Nat) : refillSteps n ≤ 52 := by
   · split <;> omega
   decide
 
-theorem zstdRefill (hit : Link.AtPC text domain s fuel (7248+966) u m)
+theorem zstdRefill (hit : Link.AtPC text domain s fuel (ZstdPC.block+966) u m)
     (limit : u 15 = 63) (count : (u 31+7)/8 = n) (small : u 31 < 2^30)
     (fits : base+n < 2^64) (stack : u 2+88 < 2^64) (slot : Mapped domain 8 (u 2+88))
     (ptr : readLE m 8 (u 2+88) = base) (bytes : Mapped domain n base)
@@ -30,7 +31,7 @@ theorem zstdRefill (hit : Link.AtPC text domain s fuel (7248+966) u m)
     ∃ v, v 11 = readLE m (min n 8) (base+(n-8)) * 256^(8-n) ∧ v 11 < 2^64 ∧
       v 16 = readLE m 8 (u 2+48) ∧ v 19 = 63 ∧
       (∀ i, i ∉ [5,6,11,13,14,15,16,17,19] → v i = u i) ∧
-      Link.AtPC text domain s (fuel+refillSteps n) (7248+1011) v m := by
+      Link.AtPC text domain s (fuel+refillSteps n) (ZstdPC.block+1011) v m := by
   obtain ⟨_,left,size,_⟩ := lookCount.values (u := put u 15 (u 31)) small
   change refillCount rv u 11 = u 31+7 at left
   change refillCount rv u 13 = (u 31+7)/8 at size
@@ -39,7 +40,7 @@ theorem zstdRefill (hit : Link.AtPC text domain s fuel (7248+966) u m)
   rw [limit,left] at branch
   suffices ∃ v, v 11 = readLE m (min n 8) (base+(n-8)) * 256^(8-n) ∧
       v 16 = readLE m 8 (u 2+48) ∧ RefillKept (refillCount rv u) v ∧
-      Link.AtPC text domain s (fuel+refillSteps n) (7248+1011) v m by
+      Link.AtPC text domain s (fuel+refillSteps n) (ZstdPC.block+1011) v m by
     obtain ⟨v,value,table,same,done⟩ := this
     refine ⟨v,value,?_,table,same 19 (by decide),?_,done⟩
     · rw [value]

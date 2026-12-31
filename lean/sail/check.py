@@ -165,7 +165,7 @@ def check(work, jobs=1, model_cache=None, targets=()):
             data = source(name) if package in SOURCES else special[name]
             path.write_bytes(data)
         else:
-            root = LEAN if package == "RegScript" else sail
+            root = LEAN if package in ("RegScript", "CheckSailImage") else sail
             path = root / relative
             data = path.read_bytes()
         roots[name] = root

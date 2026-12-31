@@ -22,7 +22,7 @@ theorem DirectFirst.finishCommand (ctx : DirectFirst domain v m w u t a)
     (fixed : Block.Fixed u b) (mem : ReturnBytes v u (frameRAM v a) z)
     (frame : b 18 = u 10) (output : b 8 = u 13) (bits : b 31 = left)
     (empty : readLE z 4 (Block.sp u+108) = 0) (position : readLE z 4 (u 13+8) = pos)
-    (hit : Link.AtPC text domain s fuel (7248+1480) b z) :
+    (hit : Link.AtPC text domain s fuel (ZstdPC.block+1480) b z) :
     ∃ k r z', Preserved v r ∧ r 10 = (if left = 0 ∧ pos = v 14 then 1 else 0) ∧
       (∀ i, v 2 ≤ i → z' i = z i) ∧ Link.AtPC text domain s k pc r z' := by
   by_cases consumed : left = 0

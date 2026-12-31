@@ -21,7 +21,7 @@ variable {o : Output} {s : Cpu} {w t v : Registers} {k pc pos len dist : Nat}
   {initial z : RAM} {old made : Zstd.Bytes}
 
 theorem Request.emit (h : Request domain o w m initial work lo hi p old pc)
-    (hit : Link.AtPC text domain s k 8734 w m) :
+    (hit : Link.AtPC text domain s k ZstdPC.emit w m) :
     ThroughPages domain o.visit o.arg (Returned domain o w m initial work lo hi p old pc) s := by
   cases p with
   | plain => exact h.raw hit

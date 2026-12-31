@@ -31,7 +31,7 @@ theorem LoopFrame.iterCoded (ctx : LoopFrame domain v m w u a)
     (mem : RestartSlots domain v u (frameRAM v a) z (cmd.next q) cmd.history src 2 n pos)
     (queue : Queue domain z (Block.sp u+96) (u 10) (v 10) (v 11) (v 11+v 12)
       tree idx width ss)
-    (hit : Link.AtPC text domain s fuel (7248+1214) r z) :
+    (hit : Link.AtPC text domain s fuel (ZstdPC.block+1214) r z) :
     Link.ThroughMemory text domain
       (Block.CodedStep domain v u (frameRAM v a) z q cmd pos room src pc tree width
         (copy .empty cmd.literals ss)) s := by

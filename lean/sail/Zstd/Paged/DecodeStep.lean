@@ -35,7 +35,7 @@ variable {data len count pos visit arg : Nat} {effect : Effect}
 theorem step (ctx : Context domain mode v w) (frame : Frame v w a z)
     (output : Position w z (v 14) pos) (loop : Loop w t data len count)
     (span : Span domain data len) (small : count ≤ 4000000)
-    (hit : Link.AtPC text domain s fuel (7004+64) t z)
+    (hit : Link.AtPC text domain s fuel (ZstdPC.decode+64) t z)
     (exec : let x := readLE z 3 data
       let bound := limit (v 14) pos
       ∀ {back k r}, Accepted x len count bound →

@@ -128,7 +128,8 @@ axioms are permitted. The word, meter and circuit proofs use bit and
 carry lemmas and kernel-checked normalization.
 
 The [current RV64 replay](sail/README.md#extended-verifier) checks
-the linked instructions and proves preflight with the active reader.
+the linked instructions, proves preflight with the active reader and
+checks all four [Zstd returns](CheckSailImage.lean).
 The complete verifier return proofs below still refer to the image
 from `ab2b8ee1`.
 

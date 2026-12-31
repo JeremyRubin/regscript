@@ -84,12 +84,12 @@ theorem initReady (h : Input domain w) (nonempty : size w m ≠ 0)
 
 theorem zstdFseInit (h : Input domain w) (nonempty : size w m ≠ 0)
     (room : src w m+1 < 2^64) (bound : log w m ≤ 9)
-    (hit : Link.AtPC text domain s fuel (9426+35)
+    (hit : Link.AtPC text domain s fuel (ZstdPC.readFse+35)
       (logRegs rv (initial w m) (byte w m)) (saved w m)) :
     Link.ThroughFills text domain (fun back => ∃ t, InitReady w m t ∧
-      Link.AtPC text domain back 18 (9426+68) t (initRAM w m)) s := by
+      Link.AtPC text domain back 18 (ZstdPC.readFse+68) t (initRAM w m)) s := by
   let u := logRegs rv (initial w m) (byte w m)
-  have setup : Link.AtPC text domain s (fuel+13) (9426+48) (setupRegs rv u)
+  have setup : Link.AtPC text domain s (fuel+13) (ZstdPC.readFse+48) (setupRegs rv u)
       (storeLE (saved w m) 4 (w 12) (log w m)) := by
     apply hit.then_segment verifier_image (by decide)
     rw [← Verifier.code, zstd_fse_init.setup, logValue,
@@ -103,7 +103,7 @@ theorem zstdFseInit (h : Input domain w) (nonempty : size w m ≠ 0)
   have dest := initCall.dest (m := m) h
   have zero : initCall w m 11 = 0 := rfl
   have len : initCall w m 12 = 106 := rfl
-  have valid : Link.FillCall domain (initCall w m) (9426+50) := by
+  have valid : Link.FillCall domain (initCall w m) (ZstdPC.readFse+50) := by
     have := h.top
     have := h.fits 2
     refine ⟨rfl, ?_, ?_⟩
@@ -118,13 +118,13 @@ theorem zstdFseInit (h : Input domain w) (nonempty : size w m ≠ 0)
   rw [← Verifier.code, zstd_fse_init.masks]
   exact Link.Reaches.tail _ _ _ _
 
-theorem zstdReadInit (h : Input domain w) (hit : Link.AtPC text domain s fuel 9426 w m)
+theorem zstdReadInit (h : Input domain w) (hit : Link.AtPC text domain s fuel ZstdPC.readFse w m)
     (link : w 1 = address pc) (limit : w 13 ≤ 9)
     (input : size w m ≠ 0 → src w m ≠ 0 → Mapped domain 1 (src w m) ∧
       (src w m < sp w ∨ w 2 ≤ src w m) ∧ src w m+1 < 2^64) :
     if size w m = 0 ∨ src w m = 0 ∨ w 13 < log w m then Rejected domain s fuel pc w m
     else Link.ThroughFills text domain (fun back => ∃ t, InitReady w m t ∧
-      Link.AtPC text domain back 18 (9426+68) t (initRAM w m)) s := by
+      Link.AtPC text domain back 18 (ZstdPC.readFse+68) t (initRAM w m)) s := by
   have header := zstdReadHeader h hit link fun size src =>
     ⟨(input size src).1, (input size src).2.1⟩
   split

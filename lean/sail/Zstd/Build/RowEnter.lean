@@ -1,3 +1,4 @@
+import VerifierFetch
 import Zstd.Build.RowState
 import Zstd.Build.RowVerifier
 import ZstdTableEntry
@@ -18,8 +19,8 @@ variable {domain : Nat → Prop} {s : Cpu} {w t u : Registers} {m : RAM}
   {freq : List Int} {log i x state fuel pc : Nat}
 
 theorem Frame.rows (h : Frame domain w log freq) (fixed : Fixed w t log)
-    (hit : Link.AtPC text domain s fuel (9619+53) t m) :
-    ∃ u, RowState w u log 0 ∧ Link.AtPC text domain s (fuel+15) (9619+98) u m := by
+    (hit : Link.AtPC text domain s fuel (ZstdPC.buildFse+53) t m) :
+    ∃ u, RowState w u log 0 ∧ Link.AtPC text domain s (fuel+15) (ZstdPC.buildFse+98) u m := by
   have limit := h.limit
   have dest := h.dest
   have stack := h.stackTop
@@ -63,9 +64,9 @@ theorem RowState.transfer (r : RowState w t log i)
 theorem Frame.fetchRow (h : Frame domain w log freq) (r : RowState w t log i)
     (inside : i < 2^log) (symb : x < freq.length) (bound : state < 2 * 2^log)
     (symbol : readLE m 1 (sym w i) = x) (read : readLE m 2 (counters w + 2 * x) = state)
-    (hit : Link.AtPC text domain s fuel (9619+98) t m) :
+    (hit : Link.AtPC text domain s fuel (ZstdPC.buildFse+98) t m) :
     ∃ u, RowState w u log i ∧ u 7 = state ∧
-      Link.AtPC text domain s (fuel+7) (if 2 ≤ state then 9619+68 else 9619+105) u
+      Link.AtPC text domain s (fuel+7) (if 2 ≤ state then ZstdPC.buildFse+68 else ZstdPC.buildFse+105) u
         (storeLE m 2 (counters w + 2 * x) (state+1)) := by
   have limit := h.limit
   have cap := h.valid.cap
@@ -92,7 +93,7 @@ theorem Frame.fetchRow (h : Frame domain w log freq) (r : RowState w t log i)
     simp at free
     simp only [u,rowIndex,put,free,↓reduceIte]
   apply hit.then_segment verifier_image (by decide)
-  change Link.Reaches domain (runSegment code rv 7 (9619+98) t) m _
+  change Link.Reaches domain (runSegment code rv 7 (ZstdPC.buildFse+98) t) m _
   rw [zstd_build_row.fetch,tag]
   refine Link.Reaches.load ?_ symbol ?_
   · intro j lo hi
@@ -109,7 +110,7 @@ theorem Frame.fetchRow (h : Frame domain w log freq) (r : RowState w t log i)
   split <;> exact Link.Reaches.tail _ _ _ _
 
 theorem Frame.ret (h : Frame domain w log freq) (kept : Preserved (put w 2 (sp w)) t)
-    (link : w 1 = address pc) (hit : Link.AtPC text domain s fuel (9619+107) t m) :
+    (link : w 1 = address pc) (hit : Link.AtPC text domain s fuel (ZstdPC.buildFse+107) t m) :
     ∃ u, Preserved w u ∧ Link.AtPC text domain s (fuel+2) pc u m := by
   have stack : rv.plus (t 2) 112 = w 2 := by
     rw [show t 2 = sp w from kept 2 rfl]
