@@ -1,6 +1,7 @@
 import RegScript.ZstdHost
 import Lean.Data.Json
 import RegScript.ActiveScan
+import RegScript.ActivePaths
 import RegScript.SLHSpec
 import RegScript.Schnorr
 
@@ -40,17 +41,6 @@ private structure Receipt where
   sighash : Bytes
   deriving FromJson
 
-/-- The one-input receipt has already passed authenticateWith. Expose
-the path belonging to that same control block and decoded leaf. -/
-private def selectedPath (e : ReleaseHost.Envelope) (witness : List Bytes) :
-    Option Extensions.TxGet.AuthenticatedPath := do
-  let 0xdb :: path ← witness[2]? | none
-  let siblings := (List.range (path.length / 32)).map fun i => (path.drop (32*i)).take 32
-  if h : e.leaf.length = 32 ∧ path.length = 32 * siblings.length ∧
-      (∀ x ∈ siblings, x.length = 32) ∧ siblings.length ≤ 128 then
-    return ⟨⟨e.leaf.toArray, by simpa using h.1⟩,siblings,h.2.2.1,h.2.2.2⟩
-  else none
-
 private def check (r : Receipt) : IO Unit := do
   let fail (msg : String) := IO.userError s!"{r.name}: {msg}"
   if h : r.txid.size = 32 then
@@ -64,7 +54,7 @@ private def check (r : Receipt) : IO Unit := do
     let cu := Compute.reservation [.register envelope.physical envelope.declared]
     unless cu ≤ Compute.blockLimit && 4*cu == r.spent+r.remaining do
       throw (fail "transaction reservation differs from the execution receipt")
-    let some path := selectedPath envelope r.witness | throw (fail "missing authenticated path")
+    let some path := ReleaseHost.selectedPath envelope r.witness | throw (fail "missing authenticated path")
     let some state := ReleaseHost.execute tx 0 envelope (fun _ => some path) (4*cu)
       | throw (fail "execution rejected the signed witness")
     unless state.remaining == r.remaining && state.dispatched == r.dispatches &&
