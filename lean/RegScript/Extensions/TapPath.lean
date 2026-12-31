@@ -10,7 +10,7 @@ namespace RegScript.Extensions.TapPath
 
 open ReleaseMachine
 
-private def fixed32 (b : Bank) : Bool :=
+def fixed32 (b : Bank) : Bool :=
   !b.shape.isVariable && b.shape.width == 32
 
 /-- Replace the live range starting at slot zero. Requiring room for

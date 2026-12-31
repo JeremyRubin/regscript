@@ -25,16 +25,16 @@ def valid (s : State) : Prop :=
 
 instance (s : State) : Decidable (valid s) := by unfold valid; infer_instance
 
-private abbrev step (s : Words) (w : Vector UInt32 16) :=
+abbrev step (s : Words) (w : Vector UInt32 16) :=
   Sha256Core.block (Hash.blockWords Hash.nativeWords) s w.toArray
 
-private def block (xs : Bytes) (i : Nat) :=
+def block (xs : Bytes) (i : Nat) :=
   Sha256Frame.blockWords 0 Sha256Frame.bigWord xs.toArray i
 
-private def consume (s : Words) (xs : Bytes) : Words :=
+def consume (s : Words) (xs : Bytes) : Words :=
   ((List.range (xs.length / 64)).map (block xs)).foldl step s
 
-private def tail (xs : Bytes) := xs.drop (64 * (xs.length / 64))
+def tail (xs : Bytes) := xs.drop (64 * (xs.length / 64))
 
 def stateOf (xs : Bytes) : State :=
   ⟨consume Sha256Frame.initial xs, xs.length, tail xs⟩
@@ -51,7 +51,7 @@ theorem encoded_size (s : State) (ok : valid s) :
   simp [encode, Sha256Frame.digestBytes, Host.le, ok.2]
   omega
 
-private def unpack (raw : Bytes) : State :=
+def unpack (raw : Bytes) : State :=
   let word := fun i => (VM.littleEndian ((raw.drop i).take 4).reverse).toUInt32
   ⟨⟨word 0, word 4, word 8, word 12, word 16, word 20, word 24, word 28⟩,
    VM.littleEndian ((raw.drop 32).take 8), raw.drop 40⟩
@@ -306,7 +306,7 @@ theorem readFields_prefix {args rest : Bytes} {f : Fields}
   simp [readFields, inside ha (by omega), inside hb (by omega), inside hc (by omega),
     inside hd room, more, state, ok, mode, long, count]
 
-private def readParts (ord : Option Nat) (count : Nat) (framed : Bool) :
+def readParts (ord : Option Nat) (count : Nat) (framed : Bool) :
     ReleaseMachine.Op (List Bytes) := do
   let parts ← ReleaseMachine.segmentList ord count
   guard (parts.all (fun part => part.length ≤ 520))

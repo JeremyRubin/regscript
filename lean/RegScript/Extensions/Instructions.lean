@@ -234,7 +234,7 @@ theorem reader_matches_execution (d : ReleaseControl.Directory) (definition : Op
       rw [parts, opcode_append hit] at chosen
       contradiction
 
-private def region : Op Nat := do
+def region : Op Nat := do
   let id := (← codeByte).toNat
   guard (id < 64)
   return id
