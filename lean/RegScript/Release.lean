@@ -1,3 +1,5 @@
+import RegScript.Extensions.Source
+import RegScript.Extensions.BankSource
 import RegScript.Headline
 import RegScript.Nano.Values.ReductionFold
 import RegScript.ReleaseReduction

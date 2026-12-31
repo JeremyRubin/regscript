@@ -71,8 +71,5 @@ if __name__ == "__main__":
     args = parser.parse_args()
     targets = audit(ROOT)
     if args.build:
-        subprocess.run(["lake", "build", *targets, "RegScript.TimedHashlock",
-                        "RegScript.Extensions.TxGet", "RegScript.Extensions.TapPath",
-                        "RegScript.Extensions.Trim", "RegScript.Extensions.StreamingSha",
-                        "RegScript.Extensions.Instructions"],
+        subprocess.run(["lake", "build", *targets, "RegScript.TimedHashlock"],
                        cwd=ROOT, check=True)

@@ -13,9 +13,6 @@ roots = [
 
 [experiments]
 roots = [
-  "RegScript.Extensions.TxGet", "RegScript.Extensions.TapPath",
-  "RegScript.Extensions.Trim", "RegScript.Extensions.StreamingSha",
-  "RegScript.Extensions.Instructions",
   "RegScript.Nano.Admission.EarlyVerify", "RegScript.Nano.Admission.EnvelopeScan",
   "RegScript.Nano.Admission.SizedProbe", "RegScript.Nano.Mounted.Pick",
   "RegScript.Nano.Signature.Heap", "RegScript.Nano.Walk.Stream",

@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT.parent / "web" / "wasm"))
 
 from introspection_samples import samples as introspection_samples
+from make_fixture import feature_tour
 from lightning_samples import samples as lightning_samples
 from policy_samples import samples as policy_samples
 from signature_samples import samples as signature_samples
@@ -185,9 +186,13 @@ def main():
         raise ValueError("Missing compact SLH-DSA or WCT coverage")
     cases.extend(compact)
     check_base(cases, modes)
+    # The signed tour also uses transaction reads, LOADPATH and streaming
+    # SHA-256. Replay it through the public interpreter after the historical
+    # circuit comparisons on their common instruction subset.
+    cases.append(receipt("feature-tour", feature_tour()))
     lines = "".join(json.dumps(case) + "\n" for case in cases)
     subprocess.run([ROOT / ".lake/build/bin/replay_spends"], input=lines, text=True, cwd=ROOT, check=True)
-    print(f"Lean matched signature digests, witness sizes and receipts for {raw} raw and {len(cases) - raw} compact Zstd spends.")
+    print(f"Lean matched signature digests, witness sizes and receipts for {raw + 1} raw and {len(compact)} compact Zstd spends.")
 
 
 if __name__ == "__main__":
