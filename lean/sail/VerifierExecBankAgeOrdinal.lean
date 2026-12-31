@@ -1,3 +1,4 @@
+import RegScript.RV.Verifier.Indexed
 import ExecBankAgeOrdinalCode
 import VerifierExecBankAge
 
@@ -9,9 +10,8 @@ open Verifier
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem bank_age_ordinal : BankOp.Age.OrdinalCode code 2526 := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  all_goals as_aux_lemma => exact fun _ _ => rfl
+theorem bank_age_ordinal : BankOp.Age.OrdinalCode code 2539 := by
+  constructor <;> intro op w <;> rw [Indexed.replay_eq] <;> rfl
 
 run_cmd auditExecution (allowPlatform := true)
 

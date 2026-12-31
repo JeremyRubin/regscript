@@ -6,7 +6,7 @@ import SourceRingIndex
 
 /-! COUNT uses a signed word load of the live count. The row's arena
   bound makes the upper four bytes zero. The lower four are written
-  high byte first in the standard register format. -/
+  low byte first in the standard register format. -/
 namespace RegScript.RV64.SailProof.BankOp
 
 noncomputable section
@@ -14,7 +14,7 @@ noncomputable section
 set_option maxRecDepth 8192
 set_option maxHeartbeats 800000
 
-open PolicyOp.WriteWord (chunk)
+open PolicyOp.WriteWord (storeBytes)
 
 variable {domain : Nat → Prop} {v w : Registers} {s : Cpu} {m : RAM}
   {text : List Nat} {pc start fuel writer arena first count id pool : Nat}
@@ -28,18 +28,18 @@ def countRow (alu : Alu) (w : Registers) :=
   put (put t 11 offset) 11 (alu.plus (w 8) offset)
 
 def countArgs (alu : Alu) (w : Registers) (n : Nat) :=
-  let t := put (put (put (put w 11 n) 12 (alu.right n 24)) 14 (alu.right n 16)) 15 (alu.right n 8)
+  let t := put (put (put (put w 11 n) 12 (alu.right n 8)) 14 (alu.right n 16)) 15 (alu.right n 24)
   put (put (put t 12 (alu.plus (w 2) 8)) 11 (alu.plus (w 13) 0)) 13 (alu.plus 0 8)
 
 def emitCount (alu : Alu) (sp n : Nat) (next : Trace) : Trace :=
-  .write 1 (alu.plus sp 8) (alu.byte 0) <|
-  .write 1 (alu.plus sp 9) (alu.byte 0) <|
-  .write 1 (alu.plus sp 10) (alu.byte 0) <|
-  .write 1 (alu.plus sp 11) (alu.byte 0) <|
-  .write 1 (alu.plus sp 12) (alu.byte (alu.right n 24)) <|
-  .write 1 (alu.plus sp 13) (alu.byte (alu.right n 16)) <|
-  .write 1 (alu.plus sp 14) (alu.byte (alu.right n 8)) <|
-  .write 1 (alu.plus sp 15) (alu.byte n) next
+  .write 1 (alu.plus sp 8) (alu.byte n) <|
+  .write 1 (alu.plus sp 9) (alu.byte (alu.right n 8)) <|
+  .write 1 (alu.plus sp 10) (alu.byte (alu.right n 16)) <|
+  .write 1 (alu.plus sp 11) (alu.byte (alu.right n 24)) <|
+  .write 1 (alu.plus sp 12) (alu.byte 0) <|
+  .write 1 (alu.plus sp 13) (alu.byte 0) <|
+  .write 1 (alu.plus sp 14) (alu.byte 0) <|
+  .write 1 (alu.plus sp 15) (alu.byte 0) next
 
 structure CountCode (code : List Insn) (start : Nat) : Prop where
   row : ∀ alu w, runSegment code alu 4 (start+168) w =
@@ -50,32 +50,15 @@ structure CountCode (code : List Insn) (start : Nat) : Prop where
       emitCount alu (w 2) n (.tail (address (start+290)) (countArgs alu w n))
 
 def countWord (sp : Nat) (m : RAM) (n : Nat) :=
-  chunk (chunk m (sp+8) n 32) (sp+12) n 0
+  storeBytes m (sp+8) n 8
 
 theorem countWord.keep {sp n k : Nat} (away : k < sp+8 ∨ sp+16 ≤ k) :
-    countWord sp m n k = m k := by
-  unfold countWord chunk
-  iterate 8 rw [store_outside _ _ _ _ _ (by omega)]
+    countWord sp m n k = m k :=
+  storeBytes.keep away
 
 theorem countWord.value {sp n : Nat} (room : sp+16 < 2^64) (mapped : Mapped domain 8 (sp+8)) :
-    SourceOp.Borrow domain (countWord sp m n) (sp+8) (ReleaseWords.word n) := by
-  have size : (ReleaseWords.word n).length = 8 := by simp [ReleaseWords.word]
-  refine ⟨by omega, fun i lo hi => mapped i (by omega) (by omega), ?_⟩
-  intro i b found
-  have bound := (List.getElem?_eq_some_iff.mp found).choose
-  rw [size] at bound
-  rw [ReleaseWords.word, VM.bigEndian, List.getElem?_map, List.getElem?_eq_getElem
-    (by simp; exact bound), List.getElem_reverse, List.getElem_range] at found
-  cases found
-  rw [List.length_range]
-  change _ = (n >>> (8*(8-1 - i))) % 256
-  unfold countWord chunk
-  dsimp only
-  have cases : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 := by omega
-  rcases cases with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;>
-    repeat' first
-      | exact read_store _ 1 _ _ (Nat.mod_lt _ (by decide : (0:Nat) < 256))
-      | rw [RegScript.RV64.Verifier.read_disjoint _ _ _ _ _ _ (by omega)]
+    SourceOp.Borrow domain (countWord sp m n) (sp+8) (ReleaseWords.word n) :=
+  storeBytes.value room mapped
 
 private theorem emitCount.reaches {next : Trace} {endAt : Link.Exit} {sp : Nat}
     (room : sp+16 < 2^64) (small : count ≤ 520000)
@@ -86,13 +69,13 @@ private theorem emitCount.reaches {next : Trace} {endAt : Link.Exit} {sp : Nat}
   rw [offset 8 (by decide), offset 9 (by decide), offset 10 (by decide), offset 11 (by decide),
     offset 12 (by decide), offset 13 (by decide), offset 14 (by decide), offset 15 (by decide)]
   iterate 8 refine Link.Reaches.store rfl ?_
-  unfold countWord chunk at done
+  simp only [countWord, storeBytes] at done
   have upper (shift : Nat) (hi : 32 ≤ shift) : count >>> shift = 0 := by
     rw [Nat.shiftRight_eq_div_pow]
     exact Nat.div_eq_of_lt (Nat.lt_of_lt_of_le (show count < 2^32 by omega)
       (Nat.pow_le_pow_right (by decide) hi))
-  rw [upper (32+24) (by decide), upper (32+16) (by decide), upper (32+8) (by decide),
-    upper 32 (by decide)] at done
+  rw [upper (8*7) (by decide), upper (8*6) (by decide), upper (8*5) (by decide),
+    upper (8*4) (by decide)] at done
   exact done
 
 private theorem countFields (alu : Alu) (w : Registers) (n : Nat) :
