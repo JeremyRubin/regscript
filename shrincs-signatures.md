@@ -225,7 +225,51 @@ python3 demo/deque_signatures.py --generate shrincs --shrincs-reference /path/to
 
 The earlier flat-leaf spends and the pinned GSR comparison remain reproducible. [Flat-leaf replay](demo/shrincs_spend.py) · [GSR comparison](studies/gsr.md#reproduce-the-comparison)
 
+### Choosing the transaction context
+
+[Wayscript, footnote 22](https://github.com/BitcoinWaystone/bips/blob/411ae09456b249a0410ce0a06d2600cd4137f228/bip-wayscript.md#user-content-fn-22)
+uses the eight ASCII bytes `bitcoin0`, ending in `0x30`. The
+[SHRINCS context](https://github.com/SHRINCS/shrincs-bip/blob/main/SHRINCS.md#contexts)
+identifies a signing use. Applications that want the same use can
+agree on those bytes. A distinct context separates applications even
+when a key and message coincide. The vectors here retain `bitcoin-tx`
+for the comparison with SHRINCS-GSR.
+
+For a context of `k` bytes and a 32-byte message, the inner SHA-256
+input is `107 + k` bytes on the stateful path and `98 + k` on the
+stateless path. Both start with the signature randomizer, the public
+seed and the selected root. The stateful path also includes the
+nine-byte leaf position. Both then append the encoded context, the
+opposite root and the message. With nine bytes of minimum SHA-256
+padding, a context of at most 12 bytes keeps both hashes within two
+compression blocks.
+
+| Context | Program bytes S / F | Inner hash bytes S / F | Blocks S / F |
+| --- | ---: | ---: | ---: |
+| `bitcoin0` | 194 / 198 | 115 / 106 | 2 / 2 |
+| `bitcoin-tx` | 196 / 200 | 117 / 108 | 2 / 2 |
+| Raw SHA-256 digest of `bitcoin-tx` | 218 / 222 | 139 / 130 | 3 / 3 |
+
+The context follows signature-specific bytes, so its SHA-256
+midstate cannot be reused. The common first block worth caching
+is `seed || zero(48)` in the addressed hashes. It occurs 250 times
+in the signed stateful example and 1,451 times in the stateless one.
+A verifier can reuse the state after that block while charging for
+all specified blocks. [Midstate measurements](studies/hash-midstate.md)
+
+[`SHA256STREAM UPDATE`](register-script.md#op-hash) can save that
+state for subsequent `SHA256STREAM FINALIZE` calls. `CHAIN` and `PATH`
+take byte prefixes, so a verifier can cache the shared block internally
+without changing their operands or the script.
+
 ### Size experiment with a context constant
+
+A `SPECSTR` assignment for Wayscript could return the ten bytes
+`0008 626974636f696e30`. A three-byte instruction plus an 18-byte
+literal for the opposite root would save seven program bytes on
+either path over the inline `bitcoin0` version. The resulting programs
+would be 187 and 191 bytes. This would require a new assignment and
+fresh signatures.
 
 A one-byte `SPECSTR` ID for the 12 bytes `000a || "bitcoin-tx"`
 would save **9 witness bytes** on either path. The existing 30-byte
