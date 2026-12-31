@@ -11,7 +11,7 @@ open BatchId Verifier
 
 noncomputable section
 
-set_option maxRecDepth 8192
+set_option maxRecDepth 32768
 set_option maxHeartbeats 1200000
 
 namespace Preflight
@@ -43,7 +43,7 @@ theorem preflightDecision.rejected
     (services : ReleaseMachine.Host → ReleaseControl.Effects ReleaseMachine.State)
     (host : ReleaseMachine.Host) (stream : List UInt8)
     (model : MeteredEffects ((services {host with program}).located dir)) :
-    (ReleaseInterpreter.runWithEffects services ReleaseControl.frame host program stream
+    (ReleaseInterpreter.runWithEffects services Extensions.reader host program stream
       work.remaining.toNat).isSome = false := by
   obtain ⟨_, defs, main, parsed, _, ready, scan⟩ := preflightDecision.complete live
   let e := (services {host with program}).located dir
@@ -71,14 +71,14 @@ theorem MainEntry.sources {svc : Option Link.Services} {extra : Nat → Prop}
     (code : ControlCode text bytes addr site start l policy take reader)
     (linked : BranchCode text bytes addr start reader)
     (blocks : VerifyBlocks text bytes addr policy)
-    (stack : PolicySpace domain v (caller 11) program.length addr bytes.length) :
+    (stack : PolicySpace v (caller 11) program.length addr bytes.length) :
     ∃ a, LocalWrites v a (arenaReference v caller m program work) ∧
       ResultPaths svc text domain s v caller pc a site workspace slots width dir
         (fun p => FreshSources domain v p dir (caller 11) program.length addr bytes.length
           workspace slots width ∧
             StreamApart (readLE m 8 (v 10+40)) length p (storageBytes dir) ∧
             (p ≠ 0 → extra p)) m work
-        (ReleaseInterpreter.runWithEffects services ReleaseControl.frame host program stream
+        (ReleaseInterpreter.runWithEffects services Extensions.reader host program stream
           work.remaining.toNat) := by
   obtain ⟨fee, _, _, parsed, enough, _⟩ := preflightDecision.complete decision
   apply run.finishSources input space header apart decision parsed base counters outer inactive

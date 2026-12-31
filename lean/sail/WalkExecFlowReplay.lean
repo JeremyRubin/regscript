@@ -22,7 +22,7 @@ theorem Flow.range (ops : Flow width banks ids depth file bs out)
     (model : MeteredEffects e) (effect : CopyEffects e)
     (definition : Option Nat) (d : ReleaseControl.Depth)
     (room : bs.length ≤ fuel) (data : FlowReplayState banks file st) :
-    ReleaseReplay.range dir definition e call fuel pos d bs ids depth st = flowCost out st := by
+    ReleaseReplay.range dir definition e call fuel pos d bs ids depth st Extensions.reader = flowCost out st := by
   induction ops generalizing d pos fuel st with
   | metered pay =>
     rw [pay.range model definition d room data.exactReads.metered]
@@ -93,7 +93,7 @@ theorem Flow.range (ops : Flow width banks ids depth file bs out)
     | succ fuel =>
       obtain ⟨input, fits⟩ := readLoop.some parsed
       rw [input, List.length_cons, List.length_cons, List.length_cons] at room
-      rw [ReleaseReplay.range, readLoop_release, parsed, Option.map_some, Option.map_some,
+      rw [ReleaseReplay.range, readActiveLoop, parsed, Option.map_some, Option.map_some,
         ← flowCharge.add]
       simp only [bind, Option.bind_some, model.loop ids depth fits positive]
       simp only [Option.map_eq_bind, Option.bind_assoc, Function.comp_def, Prefix.frame,
@@ -113,7 +113,7 @@ theorem Flow.range (ops : Flow width banks ids depth file bs out)
     | succ fuel =>
       obtain ⟨input, fits⟩ := readLoop.some parsed
       rw [input, List.length_cons, List.length_cons, List.length_cons] at room
-      rw [ReleaseReplay.range, readLoop_release, parsed, Option.map_some, Option.map_some]
+      rw [ReleaseReplay.range, readActiveLoop, parsed, Option.map_some, Option.map_some]
       simp only [bind, Option.bind_some, model.loop ids depth fits positive]
       simp only [Option.map_eq_bind, Option.bind_assoc, Function.comp_def, Prefix.frame,
         Option.bind_some]

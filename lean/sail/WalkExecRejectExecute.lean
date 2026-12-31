@@ -36,7 +36,7 @@ theorem RejectedRange.execute
     (linked : BranchCode text bytes addr start reader)
     (blocks : VerifyBlocks text bytes addr policy)
     (entry : DequeCaller domain v caller pc)
-    (space : PolicySpace domain v (caller 11) program.length addr bytes.length)
+    (space : PolicySpace v (caller 11) program.length addr bytes.length)
     (deep : ∀ f ∈ fs, f.depth < cur.depth)
     (level : ifs frames = depth) (head : cur.rest program = bs)
     (reads : OperandReads text domain v m file banks) (idle : Inactive v m ids) :

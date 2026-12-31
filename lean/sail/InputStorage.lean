@@ -8,7 +8,7 @@ namespace RegScript.RV64.SailProof.Input
 
 noncomputable section
 
-set_option maxRecDepth 8192
+set_option maxRecDepth 32768
 set_option maxHeartbeats 1200000
 
 open Verifier WalkBatch.Preflight

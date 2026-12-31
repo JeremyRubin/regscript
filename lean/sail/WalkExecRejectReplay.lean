@@ -26,7 +26,7 @@ theorem RejectedRange.range {ords : List Nat}
     (ops : RejectedRange answers ords depth bs)
     (model : MeteredEffects e) (definition : Option Nat) (d : ReleaseControl.Depth)
     (room : bs.length ≤ fuel) (data : ExactState answers st) :
-    ReleaseReplay.range dir definition e call fuel pos d bs ords depth st = none := by
+    ReleaseReplay.range dir definition e call fuel pos d bs ords depth st Extensions.reader = none := by
   induction ops generalizing d pos fuel st with
   | @invalid ords depth sel bs x _ read missing =>
     cases fuel with
@@ -95,7 +95,7 @@ theorem RejectedRange.range {ords : List Nat}
     cases fuel with
     | zero => simp at room
     | succ fuel =>
-      rw [ReleaseReplay.range, readLoop_release, parsed, Option.map_some, Option.map_some]
+      rw [ReleaseReplay.range, readActiveLoop, parsed, Option.map_some, Option.map_some]
       simp only [bind, Option.bind_some, ReleaseReplay.enter, model.debit, ReleaseMachine.debit]
       split <;> simp [Prefix.frame, empty, guard, failure]
   | @visit ords depth bad bs x fees dispatches _ parsed positive bound body _ stop =>
@@ -104,7 +104,7 @@ theorem RejectedRange.range {ords : List Nat}
     | succ fuel =>
       obtain ⟨input, fits⟩ := readLoop.some parsed
       rw [input, List.length_cons, List.length_cons, List.length_cons] at room
-      rw [ReleaseReplay.range, readLoop_release, parsed, Option.map_some, Option.map_some]
+      rw [ReleaseReplay.range, readActiveLoop, parsed, Option.map_some, Option.map_some]
       simp only [bind, Option.bind_some, model.loop ords depth fits positive]
       simp only [Option.map_eq_bind, Option.bind_assoc, Function.comp_def, Prefix.frame,
         Option.bind_some]
@@ -121,7 +121,7 @@ theorem RejectedRange.range {ords : List Nat}
     | succ fuel =>
       obtain ⟨input, fits⟩ := readLoop.some parsed
       rw [input, List.length_cons, List.length_cons, List.length_cons] at room
-      rw [ReleaseReplay.range, readLoop_release, parsed, Option.map_some, Option.map_some]
+      rw [ReleaseReplay.range, readActiveLoop, parsed, Option.map_some, Option.map_some]
       simp only [bind, Option.bind_some, model.loop ords depth fits positive]
       simp only [Option.map_eq_bind, Option.bind_assoc, Function.comp_def, Prefix.frame,
         Option.bind_some]

@@ -27,7 +27,7 @@ theorem deque_metered {domain : Nat → Prop} {caller : Registers} {s : Cpu}
     (header : ArenaHeader m workspace slots width)
     (apart : WorkspaceSeparation workspace slots width (caller 11) program.length
       dataAddress rodata.length)
-    (stack : PolicySpace domain (dequeView caller) (caller 11) program.length
+    (stack : PolicySpace (dequeView caller) (caller 11) program.length
       dataAddress rodata.length)
     (decision : preflightDecision program work = .inr dir)
     (base : readLE m 8 (dequeView caller 10+72) = caller 11)
@@ -44,7 +44,7 @@ theorem deque_metered {domain : Nat → Prop} {caller : Registers} {s : Cpu}
         FinishedPaths text domain back v caller pc a routineScanSite workspace slots width dir
           (fun p => FreshMain v p (storageBytes dir) (caller 11) program.length
             dataAddress rodata.length)
-          (ReleaseInterpreter.runWithEffects services ReleaseControl.frame host program stream
+          (ReleaseInterpreter.runWithEffects services Extensions.reader host program stream
             work.remaining.toNat).isSome) s :=
   (deque_main entry ram input space header).map fun _ run =>
     run.metered input space apart decision base counters outer ops remaining services host model
@@ -89,16 +89,16 @@ theorem deque_sources {svc : Option Link.Services} {extra : Nat → Prop}
             dataAddress rodata.length workspace slots width ∧
             StreamApart (readLE m 8 (v 10+40)) length p (storageBytes dir) ∧
             (p ≠ 0 → extra p)) m work
-          (ReleaseInterpreter.runWithEffects services ReleaseControl.frame host program stream
+          (ReleaseInterpreter.runWithEffects services Extensions.reader host program stream
             work.remaining.toNat)) s := by
   have code : ControlCode text rodata dataAddress routineScanSite walkStart batchId
-      4960 2305 batchId.reader :=
+      5333 2318 batchId.reader :=
     ⟨walk_headers, walk_scan.toLayout, exec_effect, policy_exec_entry, take_leaf, exec_driver,
       exec_finish, walk_repeat, walk_continuations⟩
   have linked : BranchCode text rodata dataAddress walkStart batchId.reader :=
     ⟨rfl, source_data, _, _, exec_if, source_registers, source_banks, source_slots⟩
-  have blocks : VerifyBlocks text rodata dataAddress 4960 :=
-    ⟨rfl, source_data, 3539, 3370, ⟨policy_verify_code, operand_code, policy_verify_target⟩,
+  have blocks : VerifyBlocks text rodata dataAddress 5333 :=
+    ⟨rfl, source_data, 3552, 3383, ⟨policy_verify_code, operand_code, policy_verify_target⟩,
       source_code, source_registers, source_banks, source_slots⟩
   apply (deque_main entry ram input space header).map
   intro back run
