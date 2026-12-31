@@ -16,12 +16,26 @@ variable {e : Main} {scope : Scope} {st : State} {v : Registers} {m : RAM}
   {work : Work} {calls : UInt32} {policy take rd writer cell : Nat}
   {site : BatchId.Site} {sites : BaseSites}
 
+theorem BaseHandler.residentReads {k : Scope} {rest : Bytes}
+    (handler : BaseHandler e lengths storage slots site policy take rd sites writer cell)
+    (external : readLE e.initial 8 e.workspace = 0)
+    (ready : WriteState e lengths storage k pos rest st m work calls cursor) :
+    readLE m 8 e.workspace = 0 := by
+  have := handler.gap
+  have machine := handler.arena.safe.2
+  have backing := ready.cells.backing.workspace
+  rw [ready.cells.backing.address] at backing
+  unfold workspaceSize at *
+  refine (read_same _ _ ?_).trans external
+  intro i lo hi
+  exact ready.kept i ⟨by omega, by omega, by omega, by omega⟩ (by omega)
+
 theorem WriteState.segmentRead
-    (ready : WriteState e lengths storage scope pos (sel::bs) st m work calls cursor)
+    (ready : WriteState e lengths storage scope pos bs st m work calls cursor)
     (entry : DequeCaller e.domain e.v e.caller e.pc) (reader : v 11 = e.v 2+10088) :
     Mapped e.domain 24 (v 11) ∧
-    Mapped e.domain (pos+(sel::bs).length) (e.caller 11+(e.activation.origin e.dir)) ∧
-    OperandReader (v 11) (e.caller 11+(e.activation.origin e.dir)) (pos+(sel::bs).length) m (sel::bs) := by
+    Mapped e.domain (pos+bs.length) (e.caller 11+(e.activation.origin e.dir)) ∧
+    OperandReader (v 11) (e.caller 11+(e.activation.origin e.dir)) (pos+bs.length) m bs := by
   have state := ready.state.driver
   have data := state.data.source state.bounds
   have := entry.low
@@ -30,7 +44,7 @@ theorem WriteState.segmentRead
   · have window := data.window
     exact fun r lo hi => data.bytes.mapped r lo (Nat.lt_of_lt_of_le hi (Nat.add_le_add_left window.2 _))
   have active : OperandReader (e.v 2+10088) (e.caller 11+(e.activation.origin e.dir))
-      (pos+(sel::bs).length) m ((scope.reader e.activation e.dir pos (sel::bs)).rest e.program) :=
+      (pos+bs.length) m ((scope.reader e.activation e.dir pos bs).rest e.program) :=
     data.operand state.current entry
   rw [ready.head] at active
   exact active
