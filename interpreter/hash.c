@@ -119,7 +119,6 @@ static bool chain(Machine *m, Reader *r, unsigned dst)
     uint8_t end, widths, out[32];
     uint64_t start;
     size_t count;
-#ifdef RS_EXTENSIONS
     uint8_t src, digit;
     if (!rs_byte(r, &src) || !rs_byte(r, &digit) || !rs_byte(r, &end) || !rs_byte(r,
             &widths)) return false;
@@ -137,11 +136,6 @@ static bool chain(Machine *m, Reader *r, unsigned dst)
         if (!rs_source(m, digit, &start_bytes) || !read_integer(start_bytes, &start)) return false;
     }
     if (!rs_segments(m, r, parts, &count)) return false;
-#else
-    if (!rs_operand(m, r, &state) || !rs_operand(m, r, &start_bytes) || !rs_byte(r, &end) ||
-            !rs_byte(r, &widths) || !read_integer(start_bytes, &start) || !rs_segments(m,
-            r, parts, &count)) return false;
-#endif
     unsigned width = 1 + (widths >> 5), size = 1 + (widths & 31);
     size_t prefix = total_length(parts, count);
     if (count > 62 || prefix + width + size > 1024 || state.len != size || start > end) return false;

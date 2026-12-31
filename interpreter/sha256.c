@@ -84,7 +84,6 @@ void sha256_segments(const RsSpan *parts, size_t count, uint8_t out[32])
     finalize(&ctx, out);
 }
 
-#ifdef RS_EXTENSIONS
 size_t rs_sha256_resume(RsSpan saved, const RsSpan *parts, size_t count,
                         bool finish, bool framed, uint8_t out[103])
 {
@@ -118,4 +117,3 @@ size_t rs_sha256_resume(RsSpan saved, const RsSpan *parts, size_t count,
     memcpy(out + 40, ctx.block, ctx.length % 64);
     return 40 + ctx.length % 64;
 }
-#endif

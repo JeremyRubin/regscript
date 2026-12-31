@@ -14,12 +14,18 @@ ROOT = LEAN.parent
 
 
 def check_coverage():
-    """Check every generated body and pin the handwritten boundary in pages.c."""
-    pages = ROOT / "interpreter/pages.c"
-    handwritten = {"rs_page_reads_init", "page_span", "rs_page_instruction", "rs_scan_program"}
-    units = [ROOT / "interpreter" / f"{name}.c"
-             for name in ("verify", "memory", "workspace", "values", "hash", "policy")]
-    units.append(pages)
+    """Check generated definitions and pin the handwritten boundary by file."""
+    interpreter = ROOT / "interpreter"
+    handwritten = {
+        "pages.c": {"rs_page_reads_init", "page_span", "rs_page_instruction", "rs_scan_program"},
+        "memory.c": {"rs_stream_segments"},
+        "policy.c": {"rs_extension_word"},
+        "sha256.h": {"rs_frame_length"},
+        "extensions.c": {"trim", "loadpath", "hash_bank", "txget", "digest_framed", "resume_stream"},
+    }
+    boundary = {}
+    units = [interpreter / f"{name}.c" for name in
+             ("verify", "memory", "workspace", "values", "hash", "policy", "pages", "extensions")]
     units.append(ROOT / "p2mr-program-compression/z16.c")
     covered = set()
     for unit in units:
@@ -41,8 +47,8 @@ def check_coverage():
             source = path.read_bytes()
             region = re.search(rb"/\* BEGIN Lean: " + name.encode() + rb" \*/\n(.*?)\n"
                                rb"/\* END Lean: " + name.encode() + rb" \*/", source, re.S)
-            if path == pages and name in handwritten and not region:
-                handwritten.remove(name)
+            if path.parent == interpreter and not region:
+                boundary.setdefault(path.name, set()).add(name)
                 continue
             start = decl["range"]["begin"]
             begin = start.get("expansionLoc", start)["offset"]
@@ -51,14 +57,17 @@ def check_coverage():
             if not region or not region.start(1) <= begin <= end < region.end(1):
                 raise RuntimeError(f"{path}:{name} has no corresponding generated body")
             covered.add((path, name))
-    if handwritten:
-        raise RuntimeError(f"Expected handwritten definitions in pages.c: {sorted(handwritten)}")
+    if boundary != handwritten:
+        raise RuntimeError(f"Expected handwritten definitions {handwritten}, got {boundary}")
     # Count included definitions once. Both the verifier and the decoder
     # have a function called field. The portable branch is the same
     # floor_log2 definition built with another preprocessor choice.
-    expected = Counter(("decoder/" if path.name == "z16.c" else "verifier/") + name
-                       for path, name in covered)
-    report = """import RegScript.Verifier.Recovery
+    # Extensions.Source checks the six generated handlers with cTree!
+    # separately from the release recovery lists.
+    groups = {"z16.c": "decoder/", "extensions.c": "extensions/"}
+    expected = Counter(groups.get(path.name, "verifier/") + name for path, name in covered)
+    report = """import RegScript.Extensions.Source
+import RegScript.Verifier.Recovery
 import RegScript.Verifier.Helpers
 import RegScript.Verifier.Reduction
 import RegScript.Zstd.Recovery
@@ -66,6 +75,8 @@ open RegScript.CSource.Clang
 #eval do
   for body in Release.imports ++ Helpers.imports ++ Reduction.imports do
     IO.println ("verifier/" ++ body.program.name)
+  for program in RegScript.RestrictedC.Verifier.ExtensionOps.programs do
+    IO.println ("extensions/" ++ program.name)
   for body in RegScript.Zstd.Recovery.imports do
     IO.println ("decoder/" ++ body.program.name)
 """
@@ -76,7 +87,7 @@ open RegScript.CSource.Clang
     if expected != recovered:
         raise RuntimeError(f"Missing imports {expected - recovered}, "
                            f"unexpected imports {recovered - expected}")
-    print(f"Checked generated regions and recovered bodies for {len(covered)} release functions.")
+    print(f"Checked generated regions and Lean programs for {len(covered)} release functions.")
 
 
 def change(text, before, after):
@@ -874,6 +885,15 @@ theorem marker_eq (k : Nat) :
         check_mutations(root, env, marker, "interpreter/verify.c", [
             ("kind >= 0x2f", "kind >= 0x30", "marker_eq"),
         ])
+        # Check the dispatch guards before the marker predicate. Missing a
+        # guard can turn an assigned instruction into a SUCCESS marker.
+        check_c(root, env, "Verifier/Source/PackedWalk", "interpreter/verify.c",
+                ("id >= 16 && id <= 22", "id >= 16 && id < 22", "packed_constant_source"),
+                ("kind == 0x30 || kind == 0x32", "kind == 0x31 || kind == 0x32", "packed_policy_source"),
+                ("op == OP_HASH || op == OP_JOIN", "op == OP_HASH || op == OP_READ", "packed_instruction_source"))
+        check_c(root, env, "Extensions/Source", "interpreter/extensions.c",
+                ("field > RS_TX_OUTPUT_SCRIPT", "field >= RS_TX_OUTPUT_SCRIPT", "extension_source"),
+                ("fields->framed = code >= 0x80", "fields->framed = code >= 0xc1", "stream_fields_source"))
         check_c(root, env, "CSource/Dispatch/Base", "interpreter/internal.h",
                 ("OP_JOIN = 6", "OP_JOIN = 16", "route_eq"),
                 ("OP_PATH = 7", "OP_PATH = 17", "route_eq"))

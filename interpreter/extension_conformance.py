@@ -1,4 +1,4 @@
-"""Compare actual extension spends and receipts with the Python VM."""
+"""Check transaction, bank and hash operations on both storage backends."""
 import argparse
 import ctypes as C
 from hashlib import sha256
@@ -6,10 +6,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from conformance import (CellStore, Chain, Digest, Host, HostServices, Result, Schnorr, Span,
-                         StatusAuthenticate, StatusDomain, StatusSighash, file_store, python_digest)
+                         StatusAuthenticate, StatusDomain, StatusSighash, StatusTransaction, file_store,
+                         python_digest)
 from fips205_adapter import generate_keypair, has_slh_dsa, sign
 from fips205_spend import SIBLING_HASH, make_p2mr_transaction
-from register_auth import TxInput, tx_field
+from register_auth import TxInput
 from register_deque import ARRAY_FLAG, CURSOR_UNIT, BankOp, Cursor, bank_op, deque_program
 from register_encoding import (
     CHAIN_WITNESS, IV_SELECTOR, TxField, branch, chain_byte, constant, hash_segments, join_segments,
@@ -21,11 +22,6 @@ from register_vm import DEQUE_LEAF_VERSION, Op, execute_register, hash_widths, s
 from script_vm import ScriptFailure, tagged_hash
 
 INVALID, VALID, ERROR = range(3)
-QUERY = C.CFUNCTYPE(C.c_int, C.c_void_p, C.c_uint, C.c_uint64, C.POINTER(Span))
-
-
-class Services(HostServices):
-    _fields_ = [("transaction", QUERY)]
 
 
 def check(lib, workspace, program, *, stream=b"", peer=None, bad_reply=None, status=VALID):
@@ -34,32 +30,23 @@ def check(lib, workspace, program, *, stream=b"", peer=None, bad_reply=None, sta
     current = TxInput.selected(ctx, ctx.authenticate_leaf(program, tx.control_block), tx.control_block)
     inputs = (current,) if peer is None else (current, peer)
     items = (Span * 3)(Span.of(stream), Span.of(program), Span.of(tx.control_block))
-    replies = []
+    services = Host(ctx, inputs)
+    if bad_reply is None:
+        transaction = services.transaction
+    else:
+        reply = Span.of(bad_reply)
 
-    def read(_, field, index, out):
-        if bad_reply is not None:
-            value = bad_reply
-        elif field == 13:
-            if index >= len(inputs) or inputs[index].leaf_hash is None:
-                return INVALID
-            value = inputs[index].siblings
-        else:
-            try:
-                value = tx_field(ctx, inputs, TxField(field), index)
-            except ScriptFailure:
-                return INVALID
-        replies.append(Span.of(value))
-        out[0] = replies[-1]
-        return VALID
+        def transaction(_, field, index, out):
+            out[0] = reply
+            return VALID
 
-    services = Host(ctx)
-    host = Services(None, ctx.version, ctx.lock_time, int.from_bytes(ctx.input_sequence, "little"),
-                    services.callback(StatusAuthenticate, services.authenticate),
-                    services.callback(StatusSighash, services.sighash),
-                    StatusDomain(lambda *_: ERROR), Digest(python_digest), Chain(),
-                    Schnorr(lambda *_: False), QUERY(read))
+    host = HostServices(None, ctx.version, ctx.lock_time, int.from_bytes(ctx.input_sequence, "little"),
+                        services.callback(StatusAuthenticate, services.authenticate),
+                        services.callback(StatusSighash, services.sighash),
+                        StatusDomain(lambda *_: ERROR), Digest(python_digest), Chain(),
+                        Schnorr(lambda *_: False), services.callback(StatusTransaction, transaction))
     result = Result()
-    actual = lib.rs_verify_spend_extensions(workspace, C.byref(host), items, 3, None, C.byref(result))
+    actual = lib.rs_verify_spend(workspace, C.byref(host), items, 3, None, C.byref(result))
     if services.error is not None:
         raise services.error
     assert actual == status, (program.hex(), actual, status)
@@ -69,7 +56,7 @@ def check(lib, workspace, program, *, stream=b"", peer=None, bad_reply=None, sta
         return
     try:
         expected = execute_register(program, [stream], tx.control_block, sighash_context=ctx,
-                                    extensions=True, tx_inputs=inputs)
+                                    tx_inputs=inputs)
     except ScriptFailure:
         if status != INVALID:
             raise
@@ -85,11 +72,11 @@ def cases(lib, w):
     # The scanner must advance over these operands even in skipped code.
     for body in (trim_all(0), loadpath(0, 0x10), txget(0, TxField.INPUT_AMOUNT, 0x10),
                  tapbranch(0, 0, 0, 0x11), sha256stream(0, 0, 0xf0), specstr(0, 16)):
-        assert lib.rs_scan_program_extensions(w, Span.of(deque_program([], body))) == 1
+        assert lib.rs_scan_program(w, Span.of(deque_program([], body))) == 1
         run(branch(0x10, body))
         run(branch(0x10, body[:-1]), status=INVALID)
     for body in (b"\xb0\x30\x0d", b"\xb0\x31", specstr(0, 23)):
-        assert lib.rs_scan_program_extensions(w, Span.of(deque_program([], body))) == 2
+        assert lib.rs_scan_program(w, Span.of(deque_program([], body))) == 2
         run(body + b"\x52\x20")
 
     for field in TxField:
@@ -221,7 +208,7 @@ def cases(lib, w):
 
 def signed_slh():
     private, public = generate_keypair()
-    program = deque_verifier(public, extensions=True)
+    program = deque_verifier(public, direct_chain=True)
     tx = make_p2mr_transaction(program, leaf_version=DEQUE_LEAF_VERSION)
     signature = sign(private, tx.context.digest(program, 0xffffffff))
     return program, b"".join(initial_stack(signature, public))
@@ -237,9 +224,9 @@ def main():
     lib.rs_workspace_create_hash_cells.argtypes = [C.c_size_t, C.POINTER(CellStore)]
     lib.rs_workspace_create_hash_cells.restype = C.c_void_p
     lib.rs_workspace_destroy.argtypes = [C.c_void_p]
-    lib.rs_scan_program_extensions.argtypes = [C.c_void_p, Span]
-    lib.rs_verify_spend_extensions.argtypes = [
-        C.c_void_p, C.POINTER(Services), C.POINTER(Span), C.c_size_t, C.POINTER(Span), C.POINTER(Result)]
+    lib.rs_scan_program.argtypes = [C.c_void_p, Span]
+    lib.rs_verify_spend.argtypes = [
+        C.c_void_p, C.POINTER(HostServices), C.POINTER(Span), C.c_size_t, C.POINTER(Span), C.POINTER(Result)]
     signed = signed_slh() if has_slh_dsa() else None
     if signed is None:
         print("Skipping the signed CHAIN example because OpenSSL lacks SLH-DSA")
@@ -257,7 +244,7 @@ def main():
                     check(lib, workspace, program, stream=damaged, status=INVALID)
             finally:
                 lib.rs_workspace_destroy(workspace)
-    print("Extended C and Python spends agree with resident and external cells.")
+    print("C and Python spends agree with resident and external cells.")
 
 
 if __name__ == "__main__":

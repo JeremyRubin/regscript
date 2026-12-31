@@ -261,7 +261,7 @@ def tapbranch : Program :=
 
 /-- The CHAIN wire length stays fixed. Change only the source resolution,
 leaving the prefix traversal, fee, rounds and result write shared. -/
-private def chainInputs : List Stmt :=
+def chainInputs : List Stmt :=
   let source := fun code name => call "rs_source" b [machine,w8,"RsSpan *"]
     [m,code,address name span]
   let src := val "src" w8
@@ -296,23 +296,6 @@ private def chainInputs : List Stmt :=
          (.arrow "release_reads" "void (*const)(RsWorkspace *)" external)) [w])) .absent])
      (.block [reject (.op "||" i (bad (source digit "start_bytes")) (bad scalar))]),
    reject (bad vector)]
-
-def extendedChain (p : Program) : Program :=
-  match p.body with
-  | .block xs => {p with body := .block (xs.take 4 ++ chainInputs ++ xs.drop 5)}
-  | _ => p
-
-/-- Render the alternate input statements under the extension build
-flag. Both resulting functions are compared to their own Clang trees. -/
-def hashRegion (p : Program) : String × String := Id.run do
-  if p.name != "chain" then return (p.name, p.render)
-  let .block xs := p.body | return (p.name, p.render)
-  let lines := fun stmts =>
-    ((({p with body := .block stmts} : Program).render.splitOn "\n").drop 2).dropLast
-  let header := (p.render.splitOn "\n").take 2
-  return (p.name, String.intercalate "\n" (header ++ lines (xs.take 4) ++
-    ["#ifdef RS_EXTENSIONS"] ++ lines chainInputs ++ ["#else"] ++
-    lines ((xs.drop 4).take 1) ++ ["#endif"] ++ lines (xs.drop 5) ++ ["}"]))
 
 def programs := [specstr, streamFields, streamJoin, stream, tapbranch, extension]
 

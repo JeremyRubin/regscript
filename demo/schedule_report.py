@@ -13,7 +13,7 @@ from register_vm import scan_program
 def boundary_hints(program, pages):
     """Suggest moving a small routine only if it accounts for both reads."""
     live = {p.page: p for p in pages}
-    directory, _, _ = scan_program(program, extensions=True)
+    directory, _, _ = scan_program(program)
     for start, stop in dict.fromkeys(directory.routines):
         left = start // PAGE_BYTES
         boundary = (left + 1) * PAGE_BYTES
@@ -34,19 +34,17 @@ def boundary_hints(program, pages):
 
 
 def report(program, action, explain=False):
-    # schedule.mjs assembles the extended grammar. A base scan would
-    # accept at its first extension and miss every execution read.
-    stock = analyze_zstd(program, extensions=True)
+    stock = analyze_zstd(program)
     schedule = stock.schedule
     result = dict(answer=schedule.answer, reason=schedule.reason, scope=schedule.scope,
                   arrival=schedule.arrival, encoded=stock.encoded_size, choices=[])
     if explain and schedule.arrival is not None:
-        pages = explain_stock(program, schedule.arrival, extensions=True)
+        pages = explain_stock(program, schedule.arrival)
         result["pages"] = [asdict(use) for use in pages]
         if action == "suggest":
             result["hints"] = list(boundary_hints(program, pages))
     if action != "check":
-        for alt in alternatives(schedule, extensions=True):
+        for alt in alternatives(schedule):
             result["choices"].append(dict(method=alt.method, change=alt.change, size=len(alt.item)))
             if action == alt.method:
                 result["output"] = (alt.item if alt.schedule.program == program else alt.schedule.program).hex()

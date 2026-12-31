@@ -6,14 +6,14 @@ BUILD ?= build
 CFLAGS ?= -O2
 CONFORMANCE_FLAGS ?=
 WARN = -std=c11 -Wall -Wextra -Wpedantic
-CORE = verify.c workspace.c memory.c values.c policy.c hash.c pages.c
-HEADERS = register_script.h internal.h policy.h packed.h scan.h
+CORE = verify.c workspace.c memory.c values.c policy.c hash.c pages.c extensions.c sha256.c
+HEADERS = register_script.h internal.h policy.h packed.h scan.h sha256.h
 OBJECTS = $(CORE:%.c=$(BUILD)/%.o) $(BUILD)/host.o
 HASH_CELLS = $(BUILD)/hash_cells.o
 CURVE_KERNELS = generated/curve_kernels.c
 CURVE = native_curve.c explicit_curve.c sha256.c $(CURVE_KERNELS)
 CURVE_HEADERS = native_curve.h explicit_curve.h sha256.h curve_kernels.h generated/curve_limb.h
-NATIVE = openssl_hash.c $(CURVE)
+NATIVE = openssl_hash.c $(filter-out sha256.c,$(CURVE))
 CRYPTO = libcrypto libsecp256k1
 
 ifneq ($(filter --off-device,$(CONFORMANCE_FLAGS)),)
@@ -66,20 +66,6 @@ $(BUILD)/bank_allocation_test: bank_allocation_test.c verify.c \
 $(BUILD)/packed_test: packed_test.c packed.h $(HEADERS) $(BUILD)/libregister_script.a | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(LDFLAGS) $< "$(BUILD)/libregister_script.a" -o "$@"
 
-# The extension grammar consumes reserved SUCCESS markers. Keep the
-# library and its public verifier entry points separate from the base.
-EXTENDED = $(CORE) host.c extensions.c sha256.c hash_cells.c
-
-.PHONY: extensions check-extensions
-extensions: $(BUILD)/libregister_extensions.so
-
-$(BUILD)/libregister_extensions.so: $(EXTENDED) $(HEADERS) sha256.h hash_cells.h Makefile | $(BUILD)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) -DRS_EXTENSIONS -fPIC -shared $(LDFLAGS) $(EXTENDED) -o "$@"
-
-check-extensions: $(BUILD)/libregister_extensions.so
-	$(PYTHON) -B extension_conformance.py "$<"
-	cd ../demo && $(PYTHON) -B -m unittest test_register_extensions
-
 .PHONY: check-packed
 check-packed: $(BUILD)/packed_test $(CHECK_LIBRARY)
 	"$<"
@@ -94,7 +80,11 @@ check-workspace: $(BUILD)/workspace_test $(BUILD)/bank_allocation_test $(BUILD)/
 	"$(BUILD)/workspace_test"
 	"$(BUILD)/bank_allocation_test"
 
-check: $(CHECK_LIBRARY) check-workspace check-packed
+.PHONY: check-cells
+check-cells: $(BUILD)/libregister_hash_cells.so
+	$(PYTHON) -B extension_conformance.py "$<"
+
+check: $(CHECK_LIBRARY) check-workspace check-packed check-cells
 	$(PYTHON) -B conformance.py "$<" $(CONFORMANCE_FLAGS)
 
 $(BUILD)/curve_kernel_test: proofs/curve_extraction.c $(CURVE) $(CURVE_HEADERS) register_script.h | $(BUILD)
@@ -106,7 +96,7 @@ check-curve-kernels: $(BUILD)/curve_kernel_test
 $(BUILD)/curve_equation: ../demo/curves/equation.c $(CURVE) $(CURVE_HEADERS) register_script.h | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(LDFLAGS) $(filter %.c,$^) $$($(PKG_CONFIG) --cflags --libs $(CRYPTO)) -o "$@"
 
-check-native: $(CHECK_NATIVE_LIBRARY) check-workspace $(BUILD)/packed_test check-curve-kernels $(BUILD)/curve_equation
+check-native: $(CHECK_NATIVE_LIBRARY) check-workspace check-cells $(BUILD)/packed_test check-curve-kernels $(BUILD)/curve_equation
 	"$(BUILD)/packed_test"
 	$(PYTHON) -B packed_conformance.py "$<" --openssl --native-curve $(CONFORMANCE_FLAGS)
 	$(PYTHON) -B conformance.py "$<" --openssl --native-curve $(CONFORMANCE_FLAGS)
@@ -142,6 +132,11 @@ check-bench-core: $(BUILD)/regscript_bench_core
 
 $(BUILD)/core-%.o: $(CORE_SHA_SRC)/crypto/%.cpp $(CORE_SHA_HEADERS) Makefile | $(BUILD)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -std=c++20 -I$(CORE_SHA_SRC) $(CORE_SHA_DEFS) $(ISA) -c $< -o "$@"
+
+# Saved contexts use portable SHA-256. Route the benchmark host and
+# curve adapter to the Bitcoin Core one-shot provider.
+$(BUILD)/bench_core.o $(BUILD)/core-benchmark.o $(BUILD)/core-explicit_curve.o: override CPPFLAGS += \
+    -Dsha256_segments=rs_core_sha256_segments
 
 $(BUILD)/bench_core.o: bench_core.cpp bench_core.h register_script.h sha256.h $(CORE_SHA_HEADERS) Makefile | $(BUILD)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -std=c++20 -Wall -Wextra -I$(CORE_SHA_SRC) -c $< -o "$@"

@@ -29,8 +29,8 @@ static bool fetch_cell(Machine *m, const uint8_t key[32], size_t len, RsSpan *ou
         cells->dispatch = m->result.dispatches;
         cells->used = 0;
     }
-    /* Binary operations need at most two full operands. Base HASH and
-     * CHAIN accept at most 1024 vector bytes, JOIN at most 520. CHAIN
+    /* Binary operations need at most two full operands. CHAIN accepts
+     * at most 1024 preimage bytes, JOIN at most 520 output bytes. CHAIN
      * releases an indexed digit string before borrowing the prefix.
      * SHA256STREAM releases each external operand before the next. */
     if (len > sizeof(cells->scratch) - cells->used) return false;

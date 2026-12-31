@@ -158,11 +158,18 @@ theorem input_cost_source : cTree! "host.c" "rs_input_cost" [] = inputCost.tree 
 def spend := cTree! "host.c" "rs_verify_spend" []
 
 /-- Select the result guards, checking that the flag starts clear and
-that the verifier receives the address of that same local object. The
+that the verifier receives the address of that same local object and
+the transaction adapter. The
 input-cost and page checks before kernel entry have separate contracts. -/
 private def exits (tree : Tree) : Option (Tree × Tree × Tree) := do
   let .node _ [_,_,_,_,_,_,.node "CompoundStmt" [_,_,required,_,_,_,_,_,_,_,init,services,
-    _,_,_,_,invoke,check,result]] := tree | none
+    reader,_,_,_,_,invoke,check,result]] := tree | none
+  let .node "BinaryOperator =:_Bool (*)(void *, unsigned int, uint64_t, RsSpan *)" [
+    .node "MemberExpr .transaction:_Bool (*)(void *, unsigned int, uint64_t, RsSpan *)" [
+      .node "DeclRefExpr VarDecl v:RsVerifier" []],
+    .node "ImplicitCastExpr FunctionToPointerDecay:_Bool (*)(void *, unsigned int, uint64_t, RsSpan *)" [
+      .node "DeclRefExpr FunctionDecl transaction:_Bool (void *, unsigned int, uint64_t, RsSpan *)" []]]
+      := reader | none
   let .node "DeclStmt" [.node "VarDecl call:Call" [.node "InitListExpr:Call" [
     .node "ImplicitCastExpr LValueToRValue:const RsHost *" [
       .node "DeclRefExpr ParmVarDecl host:const RsHost *" []],
@@ -177,7 +184,8 @@ private def exits (tree : Tree) : Option (Tree × Tree × Tree) := do
       .node "DeclRefExpr VarDecl v:RsVerifier" []]],_,_,_,_,_]]] := invoke | none
   return (required,check,result)
 
-/-- Missing required services are host failures. CHAIN is optional. -/
+/-- Missing required services are host failures. CHAIN is optional.
+The transaction adapter requests a host reader only on a field access. -/
 private def requirements : Stmt :=
   let host := Expr.load (.param "host" "const RsHost *")
   let service := fun name ty args => Expr.convert .unqual (ty ++ " (*)" ++ args)

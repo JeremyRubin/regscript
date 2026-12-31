@@ -393,7 +393,6 @@ bool rs_segment_list(Machine *m, Reader *r, RsSpan parts[64], size_t *count, uns
 }
 /* END Lean: rs_segment_list */
 
-#ifdef RS_EXTENSIONS
 /* A stream can use all 64 slots at full width. Keep the register numbers
  * of external cells until after the compression debit. Popped slots are
  * still resident and remain readable until the single destination write. */
@@ -417,4 +416,3 @@ bool rs_stream_segments(Machine *m, Reader *r, unsigned n, RsSpan parts[64], siz
     *count = used;
     return debit(m, units(used, 8));
 }
-#endif

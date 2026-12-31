@@ -64,6 +64,7 @@ weight limit includes the cost of extra reservations.
 [Language and execution](#language-and-execution) · [Assembly](#assembly) ·
 [Tokens and operand types](#tokens-and-operand-types) ·
 [Execution rules](#execution-rules) · [Instructions](#instructions) ·
+[Transaction fields and streaming SHA-256](register-script-introspection.md) ·
 [Encoding and operands](#encoding-and-operands) ·
 [Costing and static analysis](#costing-and-static-analysis)
 
@@ -218,7 +219,7 @@ The range operator `..=` includes the upper bound, as in
 offsets with an exclusive end. For example, `@data[0..520]` selects
 the 520 bytes at offsets 0 through 519.
 
-For `scalar__n` in `CHAIN`, the digest width `n` comes from the pair
+In `CHAIN` and addressed `PATH`, the digest width `n` comes from the pair
 `w:n`. Width checks use the bytes supplied by the source. For example,
 `b1` supplies one byte, so it fails the `scalar__8` check in
 `PACKCOMPACT`. As a `word-source` in `ADD`, it supplies the word for 1.
@@ -249,7 +250,10 @@ such as `bytes[i]`, `m0[2]` or `@data[0..8]` are literal.
 | `word-format` | `scriptnum`, `ule` or `ube`. |
 | `width-pair` | `w:n` in decimal, with address width `w` in 1–8 and digest width `n` in 1–32, both in bytes. |
 | `path-mode` | `node:depth` or `leaf:depth`, with decimal depth in 0–127. |
-| `path-node` | A scalar containing the initial `n`-byte node, or `witness` to read that node from the stream. |
+| `initial-value` | A scalar containing the initial `n`-byte value of `CHAIN` or addressed `PATH`, or `witness` to read that value from the stream. |
+| `chain-start` | A scalar of at most eight bytes or `rN[i]` for one byte at the innermost loop ordinal in register `rN`. |
+| `stream-state` | `IV` (also written `z""`) or a register or memory selector for a [serialized SHA-256 context](register-script-introspection.md#state-encoding). |
+| `tx-field` | A [transaction field](register-script-introspection.md#indexed-transaction-fields) such as `INPUT_AMOUNT` or `LOCKTIME`. |
 | `hash-type` | A [signature hash type](#signatures-and-timelock-layouts) given by name, numeric byte or register, with an optional [`CODEPOSITION` suffix](#transaction-signatures). |
 | `string-id` | A name in the `SPECSTR` table or an unsigned 64-bit integer in decimal or hexadecimal. |
 | `curve-name` | `secp256k1` or `P-521`. |
@@ -282,6 +286,13 @@ A scalar contributes one segment, even if it is empty. The operand
 contributes them in oldest-to-newest order. Resolve operands from
 left to right before writing the result. The expanded vector has
 at most 64 segments.
+
+By default, concatenate the segments in order. For `JOIN` and
+`SHA256STREAM`, the optional `FRAMED` keyword prefixes **each
+expanded segment** with its byte length as an eight-byte big-endian
+word. This includes empty segments and each entry in a grouped pop.
+An empty vector contributes no bytes. No selector count, state or call
+boundary enters the serialization. [Framing examples](register-script-introspection.md#framing)
 
 ### Execution rules
 
@@ -422,6 +433,9 @@ position in the deque, regardless of when an entry was inserted.
 | `POP (dst:reg) (region:region-id)` | Remove the newest entry and write it to `dst`. Fail on an empty memory region. |
 | `POPFRONT (dst:reg) (region:region-id)` | Remove the oldest entry and write it to `dst`. Fail on an empty memory region. |
 | `COUNT (dst:reg) (region:region-id)` | Write the live count as an eight-byte word. |
+| `TRIM (region:region-id) (front:word-source) (back:word-source)` | Read both counts, then discard `front` oldest and `back` newest entries. Fail if the total exceeds the live count. Two zeros keep every entry. |
+| `TRIM (region:region-id) ALL` | Empty the region, preserving its capacity and cursor ages. |
+| `LOADPATH (region:region-id) (input:word-source)` | [Replace the live entries](register-script-introspection.md#loadpath) with the selected input's authenticated sibling hashes. Require a fixed-width `u256` region of at least 128 slots. |
 
 Enforce width, fullness and age checks before exposing a result.
 The destination `push(m0)` appends like `PUSH m0`. A `PUSHFRONT`
@@ -433,6 +447,13 @@ A program can use `PUSH` and `POP` at one end and `PUSHFRONT` and
 Either pop can remove the last entry, whichever end supplied it.
 A full `WRITE` evicts the front entry, including one just inserted
 by `PUSHFRONT`. An eviction is permanent.
+
+Neither form of [`TRIM`](register-script-introspection.md#trim) nor
+`LOADPATH` changes the remembered cursor ages. Trimming an empty region
+with zero counts or `ALL` succeeds. Discarded slots are inaccessible
+until written again. `LOADPATH` starts at slot zero, with the sibling
+nearest the leaf at the front. It replaces the live range even in a
+full region. A path of depth zero empties the region.
 
 To use a region as a fixed-size array, declare it with `FILL(0)`, for
 example `FILL(0) u16 m0[8];`. All eight cells start live and contain
@@ -617,7 +638,7 @@ unless stated otherwise.
 [Naming program bytes](#naming-program-bytes) ·
 [Arithmetic and comparisons](#arithmetic-and-comparisons) · [Byte reductions](#byte-reductions) ·
 [Hashing and Merkle paths](#hashing-and-merkle-paths) ·
-[Transaction signatures](#transaction-signatures) · [Timelocks](#timelocks)
+[Transaction fields](#transaction-fields) · [Transaction signatures](#transaction-signatures) · [Timelocks](#timelocks)
 
 #### Constants and witness reads
 
@@ -633,7 +654,7 @@ unless stated otherwise.
 | `UNPACK (dst:dest) (src:scalar) (format:word-format)` | Decode bytes in the selected format and return an eight-byte word. |
 | `PACK (dst:dest) (src:scalar__8) (format:word-format)` | Require an eight-byte value and serialize it in the selected format. |
 
-Each assigned `SPECSTR` loads a 32-byte constant. IDs 0 through 5
+IDs 0 through 6 of `SPECSTR` load 32-byte constants. IDs 0 through 5
 give the SHA256 digest of the exact ASCII name in the table, without a
 terminator. ID 6 gives the two bytes `00 1e` followed by the 30 ASCII
 bytes `Bitcoin/P2MR/SLH-DSA-SHA2-128s`. This is the literal
@@ -648,6 +669,12 @@ bytes `Bitcoin/P2MR/SLH-DSA-SHA2-128s`. This is the literal
 | 4 | `BIP0340/challenge` | `7bb52d7a9fef58323eb1bf7a407db382d2f3f2d81bb1224f49fe518f6d48d37c` |
 | 5 | `RegisterScript/BIP340SCHNORR/expand` | `7acd81ac18e223ca8d38b0292507a73741164a877c2572a8fd358e77d0ed0e06` |
 | 6 | `SLH128sPurePrefix` | `001e426974636f696e2f50324d522f534c482d4453412d534841322d31323873` |
+
+IDs 16 through 22 load [40-byte SHA-256 starting states](register-script-introspection.md#initial-and-tagged-states).
+ID 16, `SHA256IV`, has the initial SHA-256 words and a byte count of
+zero. For each tag ID `t` from 0 through 5, ID `17 + t` appends
+`Midstate` to the tag name. Its state has absorbed two copies of the
+tag digest without padding, for a byte count of 64.
 
 For example, `SPECSTR r11 TapLeaf;` and `SPECSTR r11 0;` load the
 same digest. To compute the tagged hash of a preimage in `r0`, use
@@ -714,7 +741,7 @@ to add or remove entries.
 | --- | --- |
 | `SIZE (dst:dest) (src:scalar)` | Return the byte length as an eight-byte word. |
 | `SIZE (dst:dest) PROGRAM` | Return `BE(D,8)`, where `D` is the byte length of the entire authenticated decoded program. |
-| `JOIN (dst:dest) (segments:vector)` | Concatenate the segments. Require at most 520 output bytes. |
+| `JOIN (dst:dest) [FRAMED] (segments:vector)` | Concatenate the segments with optional [length prefixes](#scalar-and-vector-sources). Require at most 520 bytes in the complete result. |
 | `SLICE (unit:slice-unit) (dst:dest) (src:slice-source) (start:u8) (length:u8) [PAD (out:u8<1..=255>)]` | Extract a field from the source using the units and output width described below. |
 | <a id="op-slice"></a>`SLICE (unit:byte-unit) (dst:dest) PROGRAM (start:program-offset) (length:program-length)` | Copy `length` bytes from the authenticated decoded program. |
 | `SLICE (unit:byte-unit) (dst:dest) PROGRAM (range:program-range)` | Assemble the same instruction using the selected offset and length. |
@@ -1002,14 +1029,23 @@ does not fit the requested output width.
 
 | Assembly | Execution |
 | --- | --- |
-| <a id="op-hash"></a>`HASH (dst:dest) (n:u8<1..=32>) (segments:vector)` | Hash the concatenated segments with SHA256 and return the first `n` bytes. Require `1 ≤ n ≤ 32` and at most 1,024 preimage bytes. An empty vector hashes the empty string. |
-| `CHAIN (dst:dest) (state:scalar__n) (start:scalar[0..=8]) (end:u8) (widths:width-pair) (segments:vector)` | Apply an addressed hash chain as defined below. |
-| `PATH (dst:dest) (prefix:scalar) (index:scalar[0..=8]) (mode:path-mode) (widths:width-pair) (node:path-node)` | Fold an addressed binary Merkle path as defined below. |
+| `SHA256STREAM UPDATE (dst:dest) (state:stream-state) [FRAMED] (segments:vector)` | Absorb the serialized vector and return the continuation without padding. |
+| `SHA256STREAM FINALIZE (dst:dest) (n:u8<1..=32>) (state:stream-state) [FRAMED] (segments:vector)` | Absorb the serialized vector, apply SHA-256 padding and return the first `n` digest bytes. |
+| <a id="op-hash"></a>`HASH (dst:dest) (n:u8<1..=32>) (segments:vector)` | Shorthand for `SHA256STREAM FINALIZE dst n IV segments…`. An empty vector hashes the empty string. |
+| `CHAIN (dst:dest) (state:initial-value) (start:chain-start) (end:u8) (widths:width-pair) (segments:vector)` | Apply an addressed hash chain as defined below. |
+| `PATH (dst:dest) (prefix:scalar) (index:scalar[0..=8]) (mode:path-mode) (widths:width-pair) (node:initial-value)` | Fold an addressed binary Merkle path as defined below. |
+| `PATH TAPBRANCH (dst:reg) (node:scalar__32) (region:region-id) (count:word-source)` | Consume the oldest `count` siblings of a fixed-width `u256` region and return the [TapBranch fold](register-script-introspection.md#path-tapbranch). |
 
-The [opt-in streaming draft](register-script-introspection.md#streaming-sha-256)
-uses this same encoding for raw finalization from the IV. It removes
-the separate 1,024-byte input limit in that grammar and adds optional
-length prefixes to hashing and `JOIN`.
+Read the stream state before resolving the vector. The literal `IV`
+starts a fresh SHA-256 computation. All other state sources must hold a
+[serialized context](register-script-introspection.md#state-encoding)
+of 40–103 bytes, including any pending partial block. An empty register
+fails. Each call accepts up to 64 segments of at most 520 bytes each,
+or 33,280 payload bytes plus up to 512 bytes of framing. The cumulative
+byte count including framing must stay below `2^61` in both modes.
+The [streaming rules](register-script-introspection.md#streaming-sha-256)
+define serialization, compression and padding. Write the destination
+only after reading every source. It may reuse the state register.
 
 For double SHA256, hash the full first digest. For example,
 `HASH r0 32 r1 r2; HASH r0 32 r0;` computes double SHA256 of
@@ -1022,17 +1058,20 @@ in bytes, for example `4:16`. Require `1 ≤ w ≤ 8` and
 `1 ≤ n ≤ 32`. Let `H(x)` be
 the first `n` bytes of SHA256 of `x`.
 
-<a id="op-chain"></a>**CHAIN.** Take the initial `n`-byte state and the starting index from
-their scalar sources. The start source is at most eight bytes. `end` is
+<a id="op-chain"></a>**CHAIN.** Read the initial `n`-byte state from
+a scalar or consume `n` witness bytes for `witness`, even for zero
+rounds. Read `start` as an unsigned scalar of at most eight bytes or
+use `rN[i]` to read one unsigned byte of register `rN` at the innermost
+loop ordinal. The latter fails outside a loop or past the end of the
+register. Read these sources before resolving the prefix. `end` is
 an immediate unsigned byte. Require `start ≤ end ≤ 2^(8w)`. Let `P`
 be the concatenation of the expanded vector and `p` its number of
 segments. Require `p + 2 ≤ 64` and `len(P) + w + n ≤ 1024`, including
 for a zero-round chain. For each integer `j` from `start` inclusive
 to `end` exclusive set `state = H(P || BE(j,w) || state)`. Return the
-final state. The [extension draft](register-script-introspection.md#chain-inputs)
-adds direct witness states and loop-indexed start bytes.
+final state. [WOTS+ loop example](register-script-introspection.md#chain-inputs)
 
-<a id="op-path"></a>**PATH.** In assembly, use `node:depth` to fold an
+<a id="op-path"></a>**Addressed PATH.** In assembly, use `node:depth` to fold an
 existing node or `leaf:depth` to hash the starting value as a leaf first.
 The depth is in 0–127. For the final operand, use a scalar source
 or `witness` to read the starting value from the witness stream.
@@ -1053,6 +1092,29 @@ on the other side. Shift the index right by one bit and replace the node
 with `H(P || BE(h,w) || BE(index,w) || left || right)`. Return the final
 node. The index may retain high bits above the folded levels. This makes
 the parent address usable in an enclosing tree.
+
+**PATH TAPBRANCH.** Read the starting node and count before consuming
+siblings. Require `count ≤ 128` and at least that many live entries.
+At each level, take the oldest remaining entry, sort it and the current
+node lexicographically, and compute their tagged `TapBranch` hash in that
+order. A count of zero copies the node. The region may come from
+`LOADPATH` or from ordinary writes. [Subtree replacement example](register-script-introspection.md#replacing-an-authenticated-subtree)
+
+#### Transaction fields
+
+| Assembly | Execution |
+| --- | --- |
+| `TXGET (dst:dest) (field:tx-field) [(index:word-source)]` | Read the selected [transaction field](register-script-introspection.md#indexed-transaction-fields). The field determines whether an index is required. |
+
+Use the same transaction and spent outputs as for `SIGHASH`. Indices
+start at zero. An out-of-range index or a selected script longer than
+520 bytes fails execution. The [field table](register-script-introspection.md#indexed-transaction-fields)
+defines the indices and result bytes. For `INPUT_LEAFHASH` and
+`LOADPATH`, use the [authenticated script path](register-script-introspection.md#authenticated-script-paths)
+of the selected input, including when it is another input. A spend
+without an authenticated path fails either read. Use [`TIMELOCK`](#timelocks)
+for threshold checks. Comparing the exact sequence or locktime field
+can impose stronger constraints on the spending transaction.
 
 #### Transaction signatures
 
@@ -1190,7 +1252,7 @@ Numbers in formulas are decimal unless prefixed with `0x`.
 
 A field occupies one byte unless its encoding specifies otherwise.
 Brackets mark a field that is present only under the stated condition,
-such as `[q]` in `HASH`. The notation `BE(x,n)` specifies exactly `n`
+such as `[q]` in `SHA256STREAM`. The notation `BE(x,n)` specifies exactly `n`
 big-endian bytes. `ULEB128(x)` encodes an unsigned 32-bit integer in
 shortest-form LEB128. CompactSize also uses its shortest encoding.
 
@@ -1341,10 +1403,12 @@ For memory selectors, `region = (selector − 0x40) div 8` and
 constant age, mode 6 names age `i`, and mode 7 names age
 `count − 1 − i`.
 
-A vector contains `q` selector bytes. In `JOIN` and `CHAIN`,
-`vector(segments)` gives `q` as one byte followed by the selectors.
-[`HASH`](#byte-strings-arithmetic-and-hashing) packs small counts
-with the digest width. Scalar selectors contribute one segment.
+A vector contains `q` selector bytes. In `CHAIN`, `vector(segments)`
+gives `q` as one byte followed by the selectors. For `JOIN`, set bit 7 of
+the count byte for `FRAMED` and clear it otherwise. Its low seven bits
+give `q`. [`SHA256STREAM`](#byte-strings-arithmetic-and-hashing)
+packs small counts with the digest width or mode code.
+Scalar selectors contribute one segment.
 Selectors `80–bf` encode `pop(m0):1` through `pop(m0):64`,
 respectively. On execution both `q` and the number of expanded
 segments must be in 0–64.
@@ -1371,6 +1435,17 @@ requires the entire region byte to equal the cursor’s region ID.
 | `POPFRONT (dst:reg) (region:region-id)` | `b0+dst 80+region` | `b0+dst a4 region` |
 | `COUNT (dst:reg) (region:region-id)` | `b0+dst 90+region` | `b0+dst a5 region` |
 | `BWRITE (region:region-id) (age:entry-age) (src:reg)` | — | `b0+src a6 region age` |
+
+The following operations have a single layout. The region number
+occupies bits 0–5 in each. For `TRIM`, bit 7 selects `ALL` and bit 6
+must be zero. The scanner uses bit 7 to determine the instruction
+length. Check the region and reserved bits during execution.
+
+| Assembly | Wire layout |
+| --- | --- |
+| `TRIM (region:region-id) (front:word-source) (back:word-source)` | `5f region scalar(front) scalar(back)` |
+| `TRIM (region:region-id) ALL` | `5f 80+region` |
+| `LOADPATH (region:region-id) (input:word-source)` | `cf region scalar(input)` |
 
 The first age byte selects the wire layout. Unassigned age bytes
 fail on execution.
@@ -1469,7 +1544,7 @@ bytes. A zero length fails when the loop executes.
 | --- | --- |
 | `SIZE (dst:dest) (src:scalar)` | `b0+dst 0b scalar(src)` |
 | `SIZE (dst:dest) PROGRAM` | `b0+dst 0b 0f` |
-| `JOIN (dst:dest) (segments:vector)` | `60+dst vector(segments)` |
+| `JOIN (dst:dest) [FRAMED] (segments:vector)` | `60+dst count_with_framing selectors` |
 | `SLICE (unit:slice-unit) (dst:dest) (src:slice-source) (start:u8) (length:u8) [PAD (out:u8<1..=255>)]` | `30+dst flags start length` or `b0+dst 00 flags start length out` |
 | `SLICE (unit:byte-unit) (dst:dest) PROGRAM (start:program-offset) (length:program-length)` | `30+dst flags start length` or `b0+dst op BE(fields,4)` |
 | `JOIN_BITS (dst:dest) (high:scalar[0..=8]) (low:scalar[0..=8]) (shift:u8<0..=64>) (out:u8<1..=8>)` | `40+dst scalar(high) scalar(low) shift out` |
@@ -1491,9 +1566,13 @@ bytes. A zero length fails when the loop executes.
 | `NUMEQUAL (dst:dest) (a:word-source) (b:word-source)` | `b0+dst 06 scalar(a) scalar(b)` |
 | `LT (dst:dest) (a:word-source) (b:word-source)` | `b0+dst 07 scalar(a) scalar(b)` |
 | `REDUCE (mode:reduction) (dst:dest) (lhs:scalar[0..=520]) (rhs:reduction-source) (out:u8<1..=8>)` | `a0+dst scalar(lhs) rhs mode_width` |
-| `HASH (dst:dest) (n:u8<1..=32>) (segments:vector)` | `10+dst width_count [q] selectors` |
-| `CHAIN (dst:dest) (state:scalar__n) (start:scalar[0..=8]) (end:u8) (widths:width-pair) (segments:vector)` | `e0+dst scalar(state) scalar(start) end widths vector(segments)` |
-| `PATH (dst:dest) (prefix:scalar) (index:scalar[0..=8]) (mode:path-mode) (widths:width-pair) (node:path-node)` | `70+dst scalar(prefix) scalar(index) mode widths node` |
+| `SHA256STREAM UPDATE (dst:dest) (state:stream-state) [FRAMED] (segments:vector)` | `10+dst 00 code state_with_mode [q] selectors` |
+| `SHA256STREAM FINALIZE (dst:dest) (n:u8<1..=32>) (state:stream-state) [FRAMED] (segments:vector)` | `10+dst width_count [code [state_with_mode [q]]] selectors` |
+| `HASH (dst:dest) (n:u8<1..=32>) (segments:vector)` | Raw `SHA256STREAM FINALIZE` from `IV` |
+| `CHAIN (dst:dest) (state:initial-value) (start:chain-start) (end:u8) (widths:width-pair) (segments:vector)` | `e0+dst state start end widths vector(segments)` |
+| `PATH (dst:dest) (prefix:scalar) (index:scalar[0..=8]) (mode:path-mode) (widths:width-pair) (node:initial-value)` | `70+dst scalar(prefix) scalar(index) mode widths node` |
+| `PATH TAPBRANCH (dst:reg) (node:scalar__32) (region:region-id) (count:word-source)` | `b0+dst 32 scalar(node) region scalar(count)` |
+| `TXGET (dst:dest) (field:tx-field) [(index:word-source)]` | `b0+dst 30 field [scalar(index)]` |
 
 For `REDUCE`, bit 7 of `mode_width` is zero for a literal `rhs` byte
 and one for `scalar(rhs)`. Bits 6–3 give the reduction code and bits
@@ -1553,12 +1632,18 @@ exactly `tag − 0x80` literal bytes. With `ff`, read a one-byte
 length in 127–255 and then that many literal bytes. For example,
 `c1 a0` introduces a 32-byte literal compared with `r1`.
 
-For `HASH`, the digest length is `n = 1 + (width_count & 31)`.
-If `width_count >> 5` is nonzero, it gives the selector count `q`
-directly. Otherwise read one byte for `q`, even for the empty vector.
-Counts 1–7 must use the packed form. Exactly `q` selector bytes follow.
-Each group uses one selector. For example, `HASH r1 32 r0;` encodes as
-`11 3f 00` and `HASH r1 32;` as `11 1f 00`.
+For `SHA256STREAM`, set the low five bits of `width_count` to `n − 1`
+for finalization and zero for an update. Nonzero high three bits give
+`q` directly and select raw finalization from the IV. Otherwise read
+`code` and any state and count bytes according to the
+[stream layout table](register-script-introspection.md#instruction-layout).
+Exactly `q` selector bytes follow. Use the packed form for `HASH` with
+1–7 selectors. For example, `HASH r1 32 r0;` encodes as `11 3f 00`
+and `HASH r1 32;` as `11 1f 00`.
+
+For `TXGET`, field codes `00–05` have no index. Codes `06–0c` take one
+selector for the index. See the [field table](register-script-introspection.md#indexed-transaction-fields).
+For `PATH TAPBRANCH`, the region byte gives the region ID in 0–63.
 
 For `MUL`, the low nibbles of the first and second bytes select
 the low and high destinations, respectively. For example,
@@ -1568,9 +1653,11 @@ For `MULADD`, the third byte gives `highDst`. Values outside `00–0f`
 fail on execution. `ACC r0 r1 r2 r3;` expands to
 `MULADD r0 r1 r2 r3 r0 r1;` and encodes as `b0 0c 01 02 03 00 01`.
 
-For `CHAIN` and `PATH`, the packed `widths` byte gives the byte
+For `CHAIN` and addressed `PATH`, the packed `widths` byte gives the byte
 widths `w = 1 + (widths >> 5)` and `n = 1 + (widths & 31)`.
-For `PATH`, the low seven bits of `mode` carry the depth. Set
+`CHAIN` uses scalar selectors with two exceptions. A state byte of
+`ff` means `witness`. Start bytes `31–3f` select `r0[i]` through `r14[i]`.
+For addressed `PATH`, the low seven bits of `mode` carry the depth. Set
 bit 7 for `leaf` and clear it for `node`. The last field is
 `ff` for `witness`, or the scalar selector for the initial node.
 
@@ -1704,8 +1791,8 @@ as `SUCCESS`. All ranges are inclusive and hexadecimal.
 | First byte | Second byte | Reserved symbols |
 | --- | --- | --- |
 | `80–8f` or `f0–ff` | None required | 32 headers in two unused primary families |
-| `51`, `54`, `5a`, `5b`, `5f`, or `cf` | None required | Six unused headers in families `5` and `c` |
-| `b0–bf` | `03`, `0d–14`, `18–23`, `2f–3f`, `a7–af`, or `c0–ff` | 111 unassigned operations, each with all 16 low nibbles |
+| `51`, `54`, `5a`, or `5b` | None required | Four unused headers in family `5` |
+| `b0–bf` | `03`, `0d–14`, `18–23`, `2f`, `31`, `33–3f`, `a7–af`, or `c0–ff` | 109 unassigned operations, each with all 16 low nibbles |
 
 On reading the first complete marker in a routine or main, stop the
 scan and accept the whole leaf, even in an unused routine or unselected
@@ -1716,6 +1803,11 @@ do not apply. Any earlier failure still rejects the leaf.
 The same rule applies to a [complete call record](#structural-scan)
 that targets its own or a later stored body. In a batch the scan
 stops at that record, before reading the next ID or terminator.
+
+A `TXGET` with field `0d–ff` forms a marker as soon as the field
+byte is read. A missing field fails the scan. The encoding `bf 32`
+also fails the scan because `PATH TAPBRANCH` requires a register
+destination.
 
 A complete four-byte `REDUCE` with mode code 6 through 15 also
 forms a marker. A truncated `REDUCE` fails the scan.
@@ -1741,10 +1833,13 @@ pieces. A complete 521-byte `CONST` in an unselected arm passes the
 scan. A 521-byte literal argument to a [call](#calls-and-batches) in
 the same arm fails the scan.
 
-The scan rejects these nonminimal encodings even in an unselected
+The scan rejects the following encodings even in an unselected
 arm or unused routine.
 
-* `HASH` with a separate count byte in 1–7.
+* `SHA256STREAM` with an explicit state byte of `a0` or a separate
+  explicit-state selector count below six. Also reject a nonzero
+  update width and [unassigned stream codes](register-script-introspection.md#instruction-layout)
+  `c8–ff`.
 * `VERIFY_EQUAL` with tag `ff` and a length below 127.
 * Four-byte `SLICE` with a nonzero width code that gives the default.
 * Six-byte `PROGRAM` slice with both immediates in 0–255.
@@ -1821,18 +1916,24 @@ and `m` the total number of segments they contribute. Charge
 segment even when its value is empty. A group selector contributes
 one segment per selected value. Four scalar selectors therefore cost two
 ticks for traversal. An empty vector costs zero for traversal.
-The following operation charges use `m` and the concatenated byte
-length `L` of those segments.
+For `SHA256STREAM`, let `L` be the incoming pending byte count
+(zero for `IV`) plus the serialized length of the segments, including
+`8 × m` length bytes for `FRAMED`. Charge only the blocks processed by
+the current call. Include the length bytes in the `JOIN` output size.
 
 | Operation | Additional ticks |
 | --- | --- |
-| `HASH` | `B(L) + U(m)` |
+| `SHA256STREAM UPDATE` | `floor(L/64) + U(m)` |
+| `SHA256STREAM FINALIZE`, including `HASH` | `B(L) + U(m)` |
 | `JOIN`, `SLICE` | `U(output bytes)` |
 | `REPEAT` | `U(body bytes)` each time execution enters the loop, plus all executed body instructions |
 | `DIGITS` | Number of digits |
 | `VERIFY_EQUAL`, `EQUAL` | `U(max(len(a),len(b)))` |
 | `SIGHASH` | 25 |
-| `CONST`, `SPECSTR`, `ARG`, `MOVE` | `U(value bytes)` |
+| `CONST`, `SPECSTR` IDs 0–6, `ARG`, `MOVE`, `TXGET` | `U(value bytes)` |
+| `SPECSTR` IDs 16–22, both forms of `TRIM` | Zero |
+| `LOADPATH` | `U(32 × depth)` |
+| `PATH TAPBRANCH` | `1 + U(2 + count) + 4 × count` |
 | `BREAD`, `BWRITE`, `WRITE`, `PUSH`, `PUSHFRONT`, `POP` and `POPFRONT` | `U(value bytes)` |
 | `COUNT` | Zero |
 | `CALL` | `1 + U(value bytes)` per argument, plus all executed callee instructions |
@@ -1883,7 +1984,7 @@ segment visits once per invocation. The zero-round case pays setup.
 An implementation may prepare the SHA-256 prefix once and copy its
 state on each round.
 
-For **PATH**, `P` is the byte length of the single prefix operand,
+For **addressed PATH**, `P` is the byte length of the single prefix operand,
 `d` is the depth, and `f` is one if the initial leaf is hashed or zero
 otherwise. In addition to dispatch, debit the following once.
 
@@ -1894,7 +1995,10 @@ otherwise. In addition to dispatch, debit the following once.
 Use the parent message price for the optional initial leaf. This
 overestimates its compression count by at most one block. Actual
 digest inputs, child order and the hash-block diagnostic counter use
-the real preimages. Debit the entire loop before the first hash.
+the real preimages. For `PATH TAPBRANCH`, count a 128-byte logical
+preimage for each parent, including the two tag digests. A precomputed
+tag state leaves its price unchanged. Debit the entire fold before the
+first hash.
 [Tariff derivation and corpus comparison](studies/chain-path/pricing.md)
 
 #### Execution page reads
@@ -2041,11 +2145,11 @@ with an absolute age on its first access. Packing the count into
 the width code leaves declarations without cursors unchanged. The
 first 63 cursor IDs use a one-byte selector in either mode.
 
-Of the 38 one-byte `SUCCESS` headers, 32 form two complete families,
+Of the 36 one-byte `SUCCESS` headers, 32 form two complete families,
 `80–8f` and `f0–ff`. Each leaves room for a future instruction to
 select any register or `push(m0)` in its first byte. Compared with
 a two-byte header, this saves one byte per encoded occurrence.
-Family `b` has 111 unassigned operation bytes. The
+Family `b` has 109 unassigned operation bytes. The
 [wide loop proposal](register-script-widerepeat.md) uses the separate
 header `51`.
 
@@ -2260,11 +2364,16 @@ values, directory data and scan scratch space are additional storage.
 
 ## Verification
 
-Register Script has a formal specification in Lean. The
-[linked RISC-V proofs](lean/PROOF_TRUST.md#public-verifier-execution)
-check the verdict and work totals through return for both resident
-verifier entries. They require a null page tracker and assume the node
-supplies the stated memory and services.
+Lean specifies the [instruction behavior](register-script-introspection.md#verification)
+and checks the generated C handlers against Clang. Sail checks the
+instructions of the linked RV64 verifier. The [proof guide](lean/PROOF_TRUST.md#extended-instructions)
+describes the assumptions on the host, memory and verifier exits.
+
+The [linked RISC-V return proofs](lean/PROOF_TRUST.md#public-verifier-execution)
+establish the verdict and work totals for the earlier image at
+`ab2b8ee1`, with a null page tracker and the stated memory and services.
+A corresponding proof of the full execution through return remains
+open for the current image.
 
 The [six-block hashlock walkthrough](posts/checking-the-regscript-binary.md)
 traces both the C source proof and the machine proof at `837759d68`.
@@ -2288,7 +2397,7 @@ Each row gives **main only**. Prefix it with `00` for the complete program.
 | `10 1f 00` | Succeed after execution. Hash the empty vector. |
 | `10 1f` | Fail during the scan. The separate selector count is missing. |
 | `10 3f f0` | Fail during execution. The single selector `f0` is unassigned. |
-| `10 1f 01 00 f0` | Fail during the scan. A count of one must be packed into `width_count`. |
+| `10 1f 07 80 01 00 f0` | Fail during the scan. A stream with explicit state `r0` and one selector must use code `02` for raw finalization. |
 | `c0 80` | Succeed after execution. The empty register matches the empty literal. |
 | `53 11 00 04 c0 ff 01 f0` | Fail during the scan. The skipped arm uses a nonminimal literal length. |
 | `30 00 00 00 c0 81 00` | Succeed after execution. A zero-bit slice of `r0` gives one zero byte. |
@@ -2555,10 +2664,8 @@ Run the signed policy tests from the repository root with
 ## Further reading
 
 [Transaction fields and streaming SHA-256](register-script-introspection.md)
-defines experimental encodings for a separate opt-in verifier.
-Under the base rules in this document, those encodings remain
-structural `SUCCESS` markers. Wallets cannot rely on the extra
-checks under these rules.
+gives the wire fields and hash-state formats, along with examples of a
+vault output check, subtree replacement and framed transcripts.
 
 The [assembly guide](web/editor/reference.md) walks through a hashlock
 and a signed spending program. The [replay guide](demo/README.md)

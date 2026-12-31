@@ -1,6 +1,5 @@
-"""Run the release images or a fresh extension build with Unicorn 2.1.4."""
+"""Run the checked helper images and freshly linked verifier with Unicorn 2.1.4."""
 
-import re
 from argparse import ArgumentParser
 from hashlib import sha256
 from itertools import product
@@ -1271,19 +1270,8 @@ def memory_image():
     return b"".join(pack("<I", int(x, 16)) for x in words.split(","))
 
 
-def release_image():
-    source = (Path(__file__).parent / "RegScript/RV/Verifier/Image.lean").read_text()
-    addresses = {name: int(addr, 16) for name, addr in
-                 re.findall(r"^def (\w+) : Nat := (0x[0-9a-f]+)$", source, re.M)}
-    arrays = {name: [int(n, 16) for n in values.split(",")] for name, values in
-              re.findall(r"^def (\w+) : List Nat := \[([^\]]+)\]", source, re.M)}
-    blocks = source.split("def blocks : List (List Nat) := [")[1].split("]")[0].split(",")
-    text = b"".join(pack("<I", w) for name in blocks for w in arrays[name.strip()])
-    return addresses, text, bytes(arrays["rodata"]), memory_image()
-
-
-def extension_image():
-    """Link the opt-in implementation in isolation from the committed images."""
+def verifier_image():
+    """Use the same linked program and memory routines as the Sail replay."""
     from tempfile import TemporaryDirectory
     import check_rv64 as rv
 
@@ -1291,14 +1279,14 @@ def extension_image():
         work = Path(directory).resolve()
         (work / "string.h").write_text(rv.STRING_H)
         (work / "stdlib.h").write_text(rv.STDLIB_H)
-        text, const, data, entries = rv.verifier(work, extensions=True)
+        text, const, data, entries = rv.verifier(work)
         addresses = dict(zip(rv.PUBLIC + rv.LIBC, entries, strict=True))
         addresses["dataAddress"] = const
         libc = (work / "linked.bin").read_bytes()[rv.MEMORY_BASE - CODE:]
         return addresses, text, data, libc
 
 
-def check_extensions(vm, invoke, args, ticks, fields):
+def check_programs(vm, invoke, args, ticks, fields):
     """Use explicit receipts and independently hashed equality literals."""
     def run(program, allowance, expected=None, stream=b""):
         vm.mem_write(DATA+1, program)
@@ -1350,15 +1338,16 @@ def check_extensions(vm, invoke, args, ticks, fields):
     check(program, 2 + 2 + 2 * 3 + 2, 5, stream=b"ab")
     run(program, 100, stream=b"a")
 
-    for bad in ("00 5f c0", "00 b0 30 06 12", "00 10 00 02 00", "00 10 00 01 a0", "00 bf 32 00 00 10",
-                "01 20 7f cf 00 11"):
+    # Assigned headers require their operands even if the old scan would have stopped.
+    for bad in ("00 5f", "00 cf", "00 b0 30", "00 b0 32", "00 5f c0", "00 b0 30 06 12",
+                "00 10 00 02 00", "00 10 00 01 a0", "00 bf 32 00 00 10", "01 20 7f cf 00 11"):
         run(bytes.fromhex(bad), 100)
-    print("Extended RV64 verifier matched stream, join, chain, bank and transaction operations, exact funding and rejection cases.")
+    print("Linked verifier matched stream, join, chain, bank and transaction receipts and rejection cases.")
 
 
-def check_verifier(*, extensions=False):
+def check_verifier():
     """Call verifier kernels with the linked memory routines and a mock host."""
-    addresses, text, data, libc = extension_image() if extensions else release_image()
+    addresses, text, data, libc = verifier_image()
     vm = Uc(UC_ARCH_RISCV, UC_MODE_RISCV64)
     vm.mem_map(CODE, 0x10000)
     vm.mem_write(CODE, text)
@@ -1376,8 +1365,8 @@ def check_verifier(*, extensions=False):
     fields = {}
 
     def set_host(pages=0):
-        layout = pack("<QIII4x7Q", 0, 2, 0, 0, auth, 0, 0, 0, 0, schnorr, pages)
-        vm.mem_write(host, layout + (pack("<Q", transaction) if extensions else b""))
+        layout = pack("<QIII4x8Q", 0, 2, 0, 0, auth, 0, 0, 0, 0, schnorr, pages, transaction)
+        vm.mem_write(host, layout)
 
     set_host()
     vm.mem_write(DATA, b"\xdb")
@@ -1406,10 +1395,7 @@ def check_verifier(*, extensions=False):
                 cpu.mem_write(ptr, bytes([verdict]))
             cpu.reg_write(UC_RISCV_REG_A0, int(verdict is not None))
 
-    services = [addresses["malloc"], addresses["free"], auth, schnorr]
-    if extensions:
-        services.append(transaction)
-    for pc in services:
+    for pc in (addresses["malloc"], addresses["free"], auth, schnorr, transaction):
         vm.mem_write(pc, pack("<I", 0x00008067))
         vm.hook_add(UC_HOOK_CODE, service, begin=pc, end=pc)
     vm.mem_protect(0x40000, 0x1000, UC_PROT_READ | UC_PROT_EXEC)
@@ -1432,9 +1418,7 @@ def check_verifier(*, extensions=False):
         return bytes.fromhex("00550000") + register + bytes([0xb0+selector, 0x24, 0x2c, 0x2e, 0x2c])
 
     args = (workspace, host, items, 3)
-    if extensions:
-        check_extensions(vm, invoke, args, ticks, fields)
-        return
+    check_programs(vm, invoke, args, ticks, fields)
     for program, verdict, valid in [
         (b"\x00\x5a", None, True), (b"\x00\x5b", None, True),
         (signature(14), False, True), (signature(14), None, False),
@@ -1544,11 +1528,7 @@ def check_memory():
 
 
 if __name__ == "__main__":
-    parser = ArgumentParser(description=__doc__)
-    parser.add_argument("--extensions", action="store_true", help="only run the opt-in verifier")
-    if parser.parse_args().extensions:
-        check_verifier(extensions=True)
-        raise SystemExit
+    ArgumentParser(description=__doc__).parse_args()
     check_memory()
     check_verifier()
     execute("slot", 20, slots, Random(1923))

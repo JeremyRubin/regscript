@@ -14,14 +14,13 @@ open RestrictedC.MemoryTree
 
 set_option maxRecDepth 8192
 
-/-- Extension counts use the ordinary numeric operand decoder, with the
-same generated body under the extended preprocessor configuration. -/
+/-- Bank counts use the ordinary numeric operand decoder. -/
 theorem numeric_source :
-    cTree! "policy.c" "numeric_operand" ["-D_FORTIFY_SOURCE=0", "-DRS_EXTENSIONS"] =
+    cTree! "policy.c" "numeric_operand" ["-D_FORTIFY_SOURCE=0"] =
       RestrictedC.Verifier.Policy.numericOperand.tree false := rfl
 
 theorem word_source :
-    cTree! "policy.c" "rs_extension_word" ["-D_FORTIFY_SOURCE=0", "-DRS_EXTENSIONS"] =
+    cTree! "policy.c" "rs_extension_word" ["-D_FORTIFY_SOURCE=0"] =
       fn "rs_extension_word" boolean [("m",machineTy), ("r","Reader *"), ("out","uint64_t *")]
         [ret (call "numeric_operand" boolean [machineTy, "Reader *", "uint64_t *"]
           [machine, arg "r" "Reader *", arg "out" "uint64_t *"])] := rfl
@@ -59,7 +58,7 @@ private def trimTree : Tree :=
     yes]
 
 theorem trim_source :
-    cTree! "extensions.c" "trim" ["-D_FORTIFY_SOURCE=0", "-DRS_EXTENSIONS"] = trimTree := rfl
+    cTree! "extensions.c" "trim" ["-D_FORTIFY_SOURCE=0"] = trimTree := rfl
 
 private def nullBank : Tree :=
   .node "ImplicitCastExpr NullToPointer:DequeBank *" [
@@ -78,7 +77,7 @@ private def hashBankTree : Tree :=
         cmp "&&" (fixed "->width") (fixed "->stride"), bank, nullBank])]]
 
 theorem hash_bank_source :
-    cTree! "extensions.c" "hash_bank" ["-D_FORTIFY_SOURCE=0", "-DRS_EXTENSIONS"] =
+    cTree! "extensions.c" "hash_bank" ["-D_FORTIFY_SOURCE=0"] =
       hashBankTree := rfl
 
 private def verifier := getField machine "->v" "const RsVerifier *"
@@ -113,7 +112,7 @@ private def txGetTree : Tree :=
     ret (truth (cmp "&&" (cmp "&&" ok (asTy "int" (charge len 8))) (asTy "int" put)))]
 
 theorem txget_source :
-    cTree! "extensions.c" "txget" ["-D_FORTIFY_SOURCE=0", "-DRS_EXTENSIONS"] =
+    cTree! "extensions.c" "txget" ["-D_FORTIFY_SOURCE=0"] =
       txGetTree := rfl
 
 private def lookup : Tree :=
@@ -150,7 +149,7 @@ private def loadPathTree (name : RestrictedC.SizeName) : Tree :=
     yes]
 
 theorem loadpath_source :
-    ∃ name, cTree! "extensions.c" "loadpath" ["-D_FORTIFY_SOURCE=0", "-DRS_EXTENSIONS"] =
+    ∃ name, cTree! "extensions.c" "loadpath" ["-D_FORTIFY_SOURCE=0"] =
       loadPathTree name := by
   first | exact ⟨.ulong,rfl⟩ | exact ⟨.native,rfl⟩ | exact ⟨.uint,rfl⟩
 

@@ -1,4 +1,4 @@
-import RegScript.Verifier.Source.PackedWalk
+import RegScript.CSource.Header.Arms
 import RegScript.CSource.Walk.Code
 import RegScript.CPolicyFrame
 import RegScript.ReleaseControl
@@ -39,8 +39,15 @@ private def test : Expr → Option (Nat → Bool)
     | _ => none
   | _ => none
 
+def assigned : Nat → Bool := (test HeaderArms.arms.policyKind).get (by rfl)
+
+/-- The imported TXGET and PATH TAPBRANCH test returns before any
+reserved-range check in both scan and execution mode. -/
+theorem assigned_eq (k : Nat) : assigned k = (decide (k = 0x30) || decide (k = 0x32)) := by rfl
+
+/-- Project the shared fallback. The caller must check assigned first. -/
 def decodeMarker (p : Program) : Option (Nat → Bool) := do
-  let .block [_,_,.branch slice _ .absent,.branch product _ .absent,
+  let .block [_,_,_,.branch slice _ .absent,.branch product _ .absent,
       .branch bank _ .absent,.branch marker
         (.ret (.convert .integral "Outcome" (.enumVal "SUCCESS_MARKER"))) .absent,_,_] :=
     p.body | none
@@ -59,5 +66,10 @@ theorem marker_eq (k : Nat) : marker k = ReleaseControl.policyMarker k := by
     simp only [marker_selected,Option.bind_some]
   rw [parsed]
   rfl
+
+theorem assigned_precedes_marker :
+    (!(assigned 0x30) && marker 0x30) = false ∧
+    (!(assigned 0x32) && marker 0x32) = false := by
+  constructor <;> rfl
 
 end RegScript.CSource.HeaderPredicate

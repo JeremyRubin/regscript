@@ -5,8 +5,8 @@ CFLAGS ?= -O2
 INTERPRETER = ../../interpreter
 ZSTD = ../../p2mr-program-compression
 FLAGS = -std=c11 -Wall -Wextra -Wpedantic -fPIC -pthread -I. -I$(BUILD)/src -I$(ZSTD)
-CORE = workspace.c memory.c values.c policy.c hash.c
-INPUTS = $(CORE) verify.c scan.h packed.h internal.h register_script.h policy.h
+CORE = workspace.c memory.c values.c policy.c hash.c extensions.c sha256.c
+INPUTS = $(CORE) verify.c scan.h packed.h internal.h register_script.h policy.h sha256.h
 CURSOR = cursor.c cursor.h $(ZSTD)/z16.c $(ZSTD)/z16.h
 
 .PHONY: all check bench

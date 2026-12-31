@@ -31,8 +31,7 @@ class RegisterInput:
         return size, program, leaf
 
 
-def verify_register_transaction(inputs, block_remaining_weight, *, plans=None,
-                                extensions=False, other_inputs=None):
+def verify_register_transaction(inputs, block_remaining_weight, *, plans=None, other_inputs=None):
     """Return remaining block weight and receipts in input order.
 
     First debit the block for everything except the RegScript inputs:
@@ -40,20 +39,20 @@ def verify_register_transaction(inputs, block_remaining_weight, *, plans=None,
     Pass the physical witness size for each unrelated input to preserve
     indexing. It buys no ticks. Keep relay plans only on success.
 
-    With extensions enabled the host may supply other_inputs, a mapping
-    from unrelated input indices to validated TxInput records. RegScript
-    paths always come from the actual authenticated witness.
+    The host may supply other_inputs, a mapping from unrelated input
+    indices to validated TxInput records. RegScript paths always come
+    from the actual authenticated witness.
     """
     if type(block_remaining_weight) is not int or not 0 <= block_remaining_weight <= MAX_BLOCK_WEIGHT:
         raise ScriptFailure("invalid block weight balance")
     inputs = tuple(inputs)
     allowances = []
-    tx_inputs = [None] * len(inputs) if extensions else None
+    tx_inputs = [None] * len(inputs)
     for index, entry in enumerate(inputs):
         if not isinstance(entry, RegisterInput):
             if type(entry) is not int or not 0 <= entry <= MAX_BLOCK_WEIGHT:
                 raise ScriptFailure("invalid physical witness size")
-            if extensions and other_inputs is not None:
+            if other_inputs is not None:
                 tx_inputs[index] = other_inputs.get(index)
             continue
         if entry.context.input_index != index:
@@ -61,8 +60,7 @@ def verify_register_transaction(inputs, block_remaining_weight, *, plans=None,
         # Authenticate before reading BUDGET. Resolve again on execution so
         # this pass never retains a transaction's worth of decoded programs.
         size, program, leaf = entry.resolve()
-        if extensions:
-            tx_inputs[index] = TxInput.selected(entry.context, leaf, entry.witness[2])
+        tx_inputs[index] = TxInput.selected(entry.context, leaf, entry.witness[2])
         amount = input_allowance(size, program)
         del program
         block_remaining_weight -= max(164 + size, amount)
@@ -80,7 +78,7 @@ def verify_register_transaction(inputs, block_remaining_weight, *, plans=None,
                                        annex=entry.context.annex, compute_ticks=allowances[len(receipts)],
                                        physical_program_bytes=len(item),
                                        schedule=execution_schedule(item, program), plan=plan,
-                                       extensions=extensions, tx_inputs=tx_inputs)
+                                       tx_inputs=tx_inputs)
             if plan is not None:
                 plans[index] = plan
             receipts.append(receipt)

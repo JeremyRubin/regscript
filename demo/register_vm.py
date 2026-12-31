@@ -316,17 +316,13 @@ def _call_records(reader, directory, batched, vm=None):
             return
 
 
-def _hash_shape(reader, extensions):
+def _hash_shape(reader):
     """Return digest width (None for UPDATE), state selector, framing and count."""
     field = reader.byte()
     width = (field & 31) + 1
     if field >> 5:
         return width, IV_SELECTOR, False, field >> 5
     code = reader.byte()
-    if not extensions:
-        if 1 <= code <= 7:
-            raise ScriptFailure("nonminimal hash selector count")
-        return width, IV_SELECTOR, False, code
     if code > 0xc7:
         raise ScriptFailure("reserved stream count")
     if code == 0 or 8 <= code <= 0xc0:
@@ -348,9 +344,9 @@ def _hash_shape(reader, extensions):
     return width, state, code >= 128, count
 
 
-def _join_shape(reader, extensions):
+def _join_shape(reader):
     code = reader.byte()
-    return (code & 127, code >= 128) if extensions else (code, False)
+    return code & 127, code >= 128
 
 
 def _equality_source(reader):
@@ -411,7 +407,7 @@ _PACKED_OPERANDS = {
 }
 
 
-def _scan_packed(reader, directory, extensions, routine=None, loops=0, branches=0, event=None):
+def _scan_packed(reader, directory, routine=None, loops=0, branches=0, event=None):
     if loops > MAX_REPEAT_DEPTH or branches > MAX_IF_DEPTH:
         raise ScriptFailure("control nesting limit")
     if routine is not None:
@@ -423,13 +419,13 @@ def _scan_packed(reader, directory, extensions, routine=None, loops=0, branches=
         if family == 0 or family == 13 or header == 0x52 or 0x56 <= header <= 0x59:
             reader.skip(1)
         elif family == 1:
-            _, _, _, count = _hash_shape(reader, extensions)
+            _, _, _, count = _hash_shape(reader)
             reader.skip(count)
         elif family == 2:
             if reader.pos < reader.end and reader.data[reader.pos] == 255:
                 reader.skip(1)
                 identifier = reader.size()
-                if identifier not in _SPECIAL_STRINGS or (identifier >= 16 and not extensions):
+                if identifier not in _SPECIAL_STRINGS:
                     return True
             else:
                 reader.skip(reader.size())
@@ -444,7 +440,7 @@ def _scan_packed(reader, directory, extensions, routine=None, loops=0, branches=
             body = _Reader(reader.data, *reader.span(reader.byte()))
             if event:
                 event(body.pos, "repeat", body.end, count)
-            if _scan_packed(body, directory, extensions, routine, loops + 1, branches, event):
+            if _scan_packed(body, directory, routine, loops + 1, branches, event):
                 return True
         elif header == 0x53:
             selector = reader.byte()
@@ -453,7 +449,7 @@ def _scan_packed(reader, directory, extensions, routine=None, loops=0, branches=
                 event(yes[0], "if", yes[1], no[1], selector)
             for start, end in (yes, no):
                 body = _Reader(reader.data, start, end)
-                if _scan_packed(body, directory, extensions, routine, loops, branches + 1, event):
+                if _scan_packed(body, directory, routine, loops, branches + 1, event):
                     return True
         elif header == 0x55:
             width = reader.byte()
@@ -469,11 +465,11 @@ def _scan_packed(reader, directory, extensions, routine=None, loops=0, branches=
                     return True
                 if event:
                     event(reader.pos, "call", *directory.routines[number])
-        elif extensions and header == 0x5f:
+        elif header == 0x5f:
             if not reader.byte() & 0x80:
                 reader.skip(2)
         elif family == 6:
-            count, _ = _join_shape(reader, extensions)
+            count, _ = _join_shape(reader)
             reader.skip(count)
         elif family == 14:
             reader.skip(4)
@@ -492,13 +488,13 @@ def _scan_packed(reader, directory, extensions, routine=None, loops=0, branches=
                 flags, offset, size, _ = _slice_fields(reader, op)
                 if event and op in (0x16, 0x17):
                     event(reader.pos, "program", offset, size, bool(flags & 64))
-            elif extensions and op == 0x30:
+            elif op == 0x30:
                 field = reader.byte()
                 if field > TxField.OUTPUT_SCRIPT:
                     return True
                 if field >= TxField.INPUT_LEAFHASH:
                     reader.skip(1)
-            elif extensions and op == 0x32:
+            elif op == 0x32:
                 if dst == STACK_DEST:
                     raise ScriptFailure("PATH TAPBRANCH requires a register")
                 reader.skip(3)
@@ -510,7 +506,7 @@ def _scan_packed(reader, directory, extensions, routine=None, loops=0, branches=
                 reader.skip(_PACKED_OPERANDS[op])
             else:
                 return True
-        elif extensions and header == 0xcf:
+        elif header == 0xcf:
             reader.skip(2)
         elif family == 12 and dst != STACK_DEST:
             _equality_source(reader)
@@ -519,11 +515,8 @@ def _scan_packed(reader, directory, extensions, routine=None, loops=0, branches=
     return False
 
 
-def scan_program(code, *, debit=None, event=None, extensions=False):
+def scan_program(code, *, debit=None, event=None):
     """Return directory, routine depth summaries and structural SUCCESS.
-
-    Extension headers are SUCCESS markers unless the caller enables their
-    grammar for this entire program, including unused routines.
 
     Optional planning events mark the end of each contiguous execution
     read before a jump, loop, branch or PROGRAM access. Discard them on
@@ -537,10 +530,10 @@ def scan_program(code, *, debit=None, event=None, extensions=False):
             routines.append(routines[-1])
             continue
         routine = _Routine(0, 0, start, end)
-        if _scan_packed(_Reader(code, start, end), directory, extensions, routine, event=event):
+        if _scan_packed(_Reader(code, start, end), directory, routine, event=event):
             return directory, routines, True
         routines.append(routine)
-    return directory, routines, _scan_packed(reader, directory, extensions, event=event)
+    return directory, routines, _scan_packed(reader, directory, event=event)
 
 
 def _scan_success(code, start, end, repeat_depth=0, if_depth=0, routine=None):
@@ -600,7 +593,6 @@ def _scan_success(code, start, end, repeat_depth=0, if_depth=0, routine=None):
 
 class _Machine:
     packed = False
-    extensions = False
 
     def __init__(self, args, context, leaf_hash, annex_hash, budget, *, research):
         self.page_reads = None
@@ -983,7 +975,7 @@ class _Machine:
                     self.run(code, *body, (*ordinals, i), if_depth)
                 continue
             elif op == Op.JOIN:
-                count, framed = _join_shape(r, self.extensions)
+                count, framed = _join_shape(r) if self.packed else (r.byte(), False)
                 parts = self.segments(r, iteration, count, framed=framed)
                 size = sum(map(len, parts))
                 if size > MAX_ITEM:
@@ -1003,9 +995,9 @@ class _Machine:
             ):
                 state_src, start_src, chain_end = r.take(3)
                 width, size = self.read_hash_widths(r)
-                state = (self.next_item(size) if self.extensions and state_src == CHAIN_WITNESS
+                state = (self.next_item(size) if self.packed and state_src == CHAIN_WITNESS
                          else self.raw(state_src, iteration))
-                if self.extensions and CHAIN_BYTE_BASE <= start_src < CHAIN_BYTE_BASE + STACK_DEST:
+                if self.packed and CHAIN_BYTE_BASE <= start_src < CHAIN_BYTE_BASE + STACK_DEST:
                     digits = self.registers[start_src - CHAIN_BYTE_BASE]
                     if iteration is None or iteration >= len(digits):
                         raise ScriptFailure("indexed chain start outside register or loop")
@@ -1218,11 +1210,10 @@ def _reduce_bytes(left, right, mode, width):
 class PackedMachine(_BankOperations):
     packed = True
 
-    def execute(self, code, *, extensions=False, tx_inputs=()):
-        self.extensions = extensions
+    def execute(self, code, *, tx_inputs=()):
         self.tx_inputs = tx_inputs
         self.debit(_units(len(code), 8))
-        self.directory, self.routines, success = scan_program(code, debit=self.debit, extensions=extensions)
+        self.directory, self.routines, success = scan_program(code, debit=self.debit)
         if success:
             return
         self.banks = self.directory.allocate()
@@ -1383,13 +1374,11 @@ class PackedMachine(_BankOperations):
 
     def packed_value(self, op, dst, r, iteration):
         if op == 1:
-            width, source, framed, count = _hash_shape(r, self.extensions)
+            width, source, framed, count = _hash_shape(r)
             state = SHA256_IV if source == IV_SELECTOR else self.raw(source, iteration)
             parts = self.segments(r, iteration, count, framed=framed)
             if source == IV_SELECTOR and width is not None:
                 size = sum(map(len, parts))
-                if not self.extensions and size > 1024:
-                    raise ScriptFailure("hash bounds exceeded")
                 blocks = _units(size + 9, 64)
                 self.debit(blocks + _units(len(parts), 8))
                 result = sha256(b"".join(parts)).digest()
@@ -1538,7 +1527,7 @@ def _run_routines(vm, program, physical):
 
 def execute_register(program, initial_stack, control_block, *, sighash_context, annex=None, research=False,
                      compute_ticks=None, physical_program_bytes=None, schedule=None, plan=None,
-                     extensions=False, tx_inputs=None):
+                     tx_inputs=None):
     """Run a single-input spend or one input of an admitted transaction.
 
     For an admitted input compute_ticks is its own allowance in ticks.
@@ -1546,8 +1535,8 @@ def execute_register(program, initial_stack, control_block, *, sighash_context, 
     must validate the transmitted item before substituting its decoded bytes
     and supplying the original payload length and authenticated schedule.
     A relay can record page requirements in plan during this same execution.
-    With extensions enabled, a multi-input host supplies the authenticated
-    tx_inputs in transaction order, including the current selected path.
+    A multi-input host supplies authenticated tx_inputs in transaction
+    order, including the current selected path.
     Omitting tx_inputs describes a single-input transaction.
     Any failure rejects the transaction.
     """
@@ -1595,14 +1584,13 @@ def execute_register(program, initial_stack, control_block, *, sighash_context, 
         machine = machine_type(initial_stack, sighash_context, leaf_hash, annex_hash, budget, research=research)
         if version == DEQUE_LEAF_VERSION:
             machine.page_reads = tuple(t for t in (schedule, plan) if t is not None)
-            if extensions:
-                current = TxInput.selected(sighash_context, leaf_hash, c)
-                if tx_inputs is None:
-                    tx_inputs = (current,)
-                index = sighash_context.input_index
-                if index >= len(tx_inputs) or tx_inputs[index] != current:
-                    raise RuntimeError("host input data disagrees with authenticated spend")
-            machine.execute(program, extensions=extensions, tx_inputs=tx_inputs)
+            current = TxInput.selected(sighash_context, leaf_hash, c)
+            if tx_inputs is None:
+                tx_inputs = (current,)
+            index = sighash_context.input_index
+            if index >= len(tx_inputs) or tx_inputs[index] != current:
+                raise RuntimeError("host input data disagrees with authenticated spend")
+            machine.execute(program, tx_inputs=tx_inputs)
         elif version == ROUTINE_LEAF_VERSION:
             _run_routines(machine, program, physical)
             machine.finish()

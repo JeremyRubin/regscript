@@ -51,9 +51,9 @@ class PackedScanTests(unittest.TestCase):
             self.assertEqual(run_packed(code + b"\x52", b"unread").dispatched, 0)
 
     def test_every_secondary_header(self):
-        reserved = {3, *range(13, 21), *range(24, 36), *range(47, 64),
+        reserved = {3, *range(13, 21), *range(24, 36), 0x2f, 0x31, *range(0x33, 64),
                     *range(167, 176), *range(192, 256)}
-        self.assertEqual(len(reserved), 111)
+        self.assertEqual(len(reserved), 109)
         for op in range(256):
             with self.subTest(op=op):
                 code = bytes([0, 0xb0, op])
@@ -83,7 +83,7 @@ class PackedScanTests(unittest.TestCase):
             scan_program(deque_program([], bytes([0x53, 0x11, len(body), 0]) + body))
 
 
-def run_packed(code, payload=b"", budget=680, *, extensions=False):
+def run_packed(code, payload=b"", budget=680):
     from fips205_spend import make_p2mr_transaction
     from register_auth import TxInput
     from register_vm import DEQUE_LEAF_VERSION, PackedMachine
@@ -91,8 +91,8 @@ def run_packed(code, payload=b"", budget=680, *, extensions=False):
     tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
     leaf = tx.context.authenticate_leaf(code, tx.control_block)
     vm = PackedMachine([payload], tx.context, leaf, None, budget, research=False)
-    inputs = (TxInput.selected(tx.context, leaf, tx.control_block),) if extensions else ()
-    vm.execute(code, extensions=extensions, tx_inputs=inputs)
+    inputs = (TxInput.selected(tx.context, leaf, tx.control_block),)
+    vm.execute(code, tx_inputs=inputs)
     return vm
 
 

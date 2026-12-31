@@ -1,4 +1,4 @@
-"""Check instruction fetch and execution simulation for the extension link."""
+"""Check instruction fetch and execution simulation for the current verifier link."""
 from argparse import ArgumentParser
 import os
 from pathlib import Path
@@ -12,9 +12,9 @@ from sail.check import block_checks
 def check(work, library):
     (work / "string.h").write_text(STRING_H)
     (work / "stdlib.h").write_text(STDLIB_H)
-    image = verifier_source(work, extensions=True)
+    image = verifier_source(work)
     reference = (LEAN / "RegScript/RV/Verifier/Image.lean").read_text()
-    # The proof generator only reuses base blocks after checking equality
+    # The proof generator only reuses pinned blocks after checking equality
     # of both the word index and instruction list inside Lean.
     source = "import VerifierFetch\n" + image.replace("RV64.Verifier", "RV64.SailProof.Extended")
     source += "namespace RegScript.RV64.SailProof.Extended\n"
@@ -46,7 +46,7 @@ end RegScript.RV64.SailProof.Extended
 """
     path = work / "ExtensionImage.lean"
     path.write_text(source)
-    print("Checking extended RV64 link against Sail", flush=True)
+    print("Checking the active RV64 link against Sail", flush=True)
     subprocess.run(["lean", "-j1", "--tstack=400000", "-DwarningAsError=true",
                     "-DElab.async=false", f"--root={work}", path], cwd=LEAN, check=True,
                    env={**os.environ, "LEAN_PATH": str(library)})

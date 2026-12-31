@@ -250,7 +250,7 @@ class SighashContext:
     input_sequence: bytes | None = None
     sha_single_output: bytes | None = None
     # Parsed (amount, scriptPubKey) pairs from the same transaction as sha_outputs.
-    # Needed only when an extension reads output fields.
+    # Needed only when TXGET reads output fields.
     outputs: tuple[tuple[int, bytes], ...] | None = None
 
     def __post_init__(self) -> None:

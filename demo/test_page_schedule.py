@@ -138,11 +138,10 @@ class ProgramScheduleTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             analyze_schedule(code, match_expiry=match.expiry[:-1])
 
-    def test_extension_before_page_zero_read(self):
+    def test_trim_before_page_zero_read(self):
         code = _large(trim_all(0) + program_slice(0, 0, 1))
-        self.assertEqual(analyze_schedule(code).tape, b"\x00")
-        self.assertEqual(analyze_schedule(code, extensions=True).tape, b"\x01")
-        self.assertEqual(explain_stock(code, 64, extensions=True)[0].execution_until, 64)
+        self.assertEqual(analyze_schedule(code).tape, b"\x01")
+        self.assertEqual(explain_stock(code, 64)[0].execution_until, 64)
         # Calling the entire 64-page routine from page 64 needs all
         # occupied slots. The offline assembler report must see that call.
         blocked = _large(trim_all(0) + call_routine(0))

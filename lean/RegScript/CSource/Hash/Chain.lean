@@ -15,18 +15,6 @@ private def width := loaded "width" "unsigned int"
 private def rounds := loaded "rounds" "unsigned int"
 private def pre := loaded "prefix" "size_t"
 
-private def input : Tree → Bool
-  | .node "BinaryOperator ||:int" [.node "BinaryOperator ||:int" [
-      .node "BinaryOperator ||:int" [.node "BinaryOperator ||:int" [
-        .node "BinaryOperator ||:int" [s,a],b],w],
-      .node "UnaryOperator !:int" [.node "CallExpr:_Bool" [
-        .node "ImplicitCastExpr FunctionToPointerDecay:_Bool (*)(RsSpan, uint64_t *)"
-          [.node "DeclRefExpr FunctionDecl read_integer:_Bool (RsSpan, uint64_t *)" []],span,
-        .node "UnaryOperator &:uint64_t *" [index]]]],parts] =>
-    operand "state" s && operand "start_bytes" a && readByte "end" b && readByte "widths" w &&
-    loaded "start_bytes" "RsSpan" span && variableRef "start" "uint64_t" index && segments parts
-  | _ => false
-
 def unpack (op : String) : Tree → Option Nat
   | .node "ImplicitCastExpr IntegralCast:unsigned int" [.node "BinaryOperator +:int" [
       .node "IntegerLiteral 1:int" [],.node tag [x,n]]] => do
@@ -126,13 +114,15 @@ private def extract (tree : Tree) : Option ChainSpec := do
        .node "DeclStmt" [.node "VarDecl end:uint8_t" [],.node "VarDecl widths:uint8_t" [],
          .node "VarDecl out:uint8_t[32]" []],
        .node "DeclStmt" [.node "VarDecl start:uint64_t" []],.node "DeclStmt" [.node "VarDecl count:size_t" []],
-       read,.node "DeclStmt" [.node "VarDecl width:unsigned int" [w],.node "VarDecl size:unsigned int" [s]],
+       -- decodeHandler checks these five input statements by re-emitting
+       -- the entire handler, including both source selection branches.
+       _,_,_,_,_,.node "DeclStmt" [.node "VarDecl width:unsigned int" [w],.node "VarDecl size:unsigned int" [s]],
        .node "DeclStmt" [.node "VarDecl prefix:size_t" [len]],check,
        .node "DeclStmt" [.node "VarDecl rounds:unsigned int" [n]],
        .node "DeclStmt" [.node "VarDecl work:size_t" [price]],pay,empty,
        .node "DeclStmt" [.node "VarDecl ok:_Bool" [run]],done,calls,work,.node "ReturnStmt" [write]] ←
     handler "chain" tree | none
-  guard (input (← DirectoryLoop.reject read) && HashVector.measure len && pricing price)
+  guard (HashVector.measure len && pricing price)
   let (parts,capacity) ← limits (← DirectoryLoop.reject check)
   guard (loaded "work" "size_t" (← failedDebit (← DirectoryLoop.reject pay)) && zeroRounds empty)
   let (accelerated,portable) ← execute run

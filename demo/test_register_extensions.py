@@ -20,17 +20,14 @@ from register_vm import (
     DEQUE_LEAF_VERSION, Op, PackedMachine, execute_register, hash_widths, scan_program, stack_items,
 )
 from script_vm import ScriptFailure, p2mr_root, tagged_hash
-from test_register_packed import run_packed
-
-
-run = partial(run_packed, extensions=True)
+from test_register_packed import run_packed as run
 
 
 class TrimTests(unittest.TestCase):
     def test_trim_and_clear(self):
         self.assertEqual(trim(0, 0x12, 0x13).hex(), "5f001213")
         self.assertEqual(trim_all(63).hex(), "5fbf")
-        self.assertTrue(scan_program(deque_program([], trim_all(0)))[2])
+        self.assertFalse(scan_program(deque_program([], trim_all(0)))[2])
         # Literal and computed zeros preserve the bank. ALL consumes no selectors.
         main = (constant(0, word(0)) + trim(0, 0x10, 0x10) + trim(0, 0, 0)
                 + trim(0, 0x12, 0x13) + bank_op(BankOp.COUNT, 0, 1)
@@ -52,7 +49,7 @@ class TrimTests(unittest.TestCase):
     def test_trim_scan_and_execution_failures(self):
         for bad in (b"\x5f", b"\x5f\x00", b"\x5f\x00\x10"):
             with self.assertRaises(ScriptFailure):
-                scan_program(deque_program([], branch(0x10, bad)), extensions=True)
+                scan_program(deque_program([], branch(0x10, bad)))
         for bad in (b"\x5f\xc0", b"\x5f\x40\x10\x10", trim_all(1), trim(0, 0x10, 0x11)):
             self.assertEqual(run(deque_program([], branch(0x10, bad))).dispatched, 1)
             with self.assertRaises(ScriptFailure):
@@ -60,16 +57,14 @@ class TrimTests(unittest.TestCase):
 
 
 class StreamingTests(unittest.TestCase):
-    def test_extension_assignment(self):
+    def test_stream_assignments(self):
         for body in (specstr(0, 16), specstr(0, 22)):
             code = deque_program([], body)
-            self.assertTrue(scan_program(code)[2])
-            self.assertFalse(scan_program(code, extensions=True)[2])
+            self.assertFalse(scan_program(code)[2])
         for n in (7, 15, 23):
-            self.assertTrue(scan_program(deque_program([], specstr(1, n)), extensions=True)[2])
-        self.assertTrue(scan_program(deque_program([], b"\xb0\x31"), extensions=True)[2])
-        with self.assertRaisesRegex(ScriptFailure, "nonminimal hash"):
-            scan_program(deque_program([], sha256stream(0, IV_SELECTOR)))
+            self.assertTrue(scan_program(deque_program([], specstr(1, n)))[2])
+        self.assertTrue(scan_program(deque_program([], b"\xb0\x31"))[2])
+        self.assertFalse(scan_program(deque_program([], sha256stream(0, IV_SELECTOR)))[2])
 
     def test_stream_forms(self):
         self.assertEqual(sha256stream(1, 0, 2, 3, width=16).hex(), "110f03800203")
@@ -94,7 +89,7 @@ class StreamingTests(unittest.TestCase):
         for bad in ("10 00 07 80 00", "10 00 c7 00 05 00 00 00 00 00", "10 1f 01 a0",
                     "10 00 c1 a0", "10 01 01 00", "10 00 c8", "10 00 ff"):
             with self.assertRaises(ScriptFailure):
-                scan_program(deque_program([], branch(0x10, bytes.fromhex(bad))), extensions=True)
+                scan_program(deque_program([], branch(0x10, bytes.fromhex(bad))))
         for invalid in (sha256stream(1, 0), sha256stream(1, 0x10, width=32),
                         b"\x10\x00\x41" + bytes(65)):
             self.assertEqual(run(deque_program([], branch(0x10, invalid))).dispatched, 1)
@@ -166,10 +161,8 @@ class StreamingTests(unittest.TestCase):
         self.assertEqual(run(deque_program([], main)).registers[0], sha256(bytes(1025)).digest())
         direct = deque_program([], hash_segments(0, 32, 0x21, 0x21, 0x21, 0x21, 0x10))
         self.assertEqual(run(direct).registers[0], sha256(bytes(1025)).digest())
-        with self.assertRaisesRegex(ScriptFailure, "hash bounds"):
-            run_packed(direct)
         with self.assertRaises(ScriptFailure):
-            scan_program(deque_program([], branch(0x10, main[:-1])), extensions=True)
+            scan_program(deque_program([], branch(0x10, main[:-1])))
 
     def test_maximum_vector(self):
         data = bytes(i % 251 for i in range(520))
@@ -196,12 +189,10 @@ class ChainTests(unittest.TestCase):
                                  emit(Op.READ, 2, 2), emit(Op.CHAIN, 15, 2, 1, *suffix))
         compact = static_repeat(3, emit(Op.CHAIN, 15, CHAIN_WITNESS, chain_byte(14), *suffix))
         code = deque_program([], digits + compact + finish)
-        before = run_packed(deque_program([], digits + expanded + finish), b"abcdef")
+        before = run(deque_program([], digits + expanded + finish), b"abcdef")
         after = run(code, b"abcdef")
         self.assertEqual(after.registers[0], before.registers[0])
         self.assertEqual((after.calls, after.blocks, after.dispatched), (4, 4, before.dispatched - 6))
-        with self.assertRaises(ScriptFailure):
-            run_packed(code, b"abcdef")
 
     def test_chain_source_scope(self):
         indexed = emit(Op.CHAIN, 1, 0x10, chain_byte(0), 1, hash_widths(1, 1), 0)
@@ -244,9 +235,8 @@ class TapBranchTests(unittest.TestCase):
     def test_path_scan(self):
         header = bytes.fromhex("bf 32 2c 00 10")
         code = deque_program([], branch(0x10, header))
-        self.assertTrue(scan_program(code)[2])
         with self.assertRaises(ScriptFailure):
-            scan_program(code, extensions=True)
+            scan_program(code)
 
 
 class TransactionTests(unittest.TestCase):
@@ -265,11 +255,11 @@ class TransactionTests(unittest.TestCase):
         ]
         ticks = (len(code) + 7) // 8 + sum(1 + (len(v) + 7) // 8 for v in expected)
         vm = PackedMachine([b""], context, leaf, None, ticks, research=False)
-        vm.execute(code, extensions=True, tx_inputs=inputs)
+        vm.execute(code, tx_inputs=inputs)
         self.assertEqual((vm.registers[:13], vm.budget), (expected, 0))
         with self.assertRaisesRegex(ScriptFailure, "budget"):
             execute_register(code, [b""], tx.control_block, sighash_context=context, annex=context.annex,
-                             compute_ticks=ticks - 1, extensions=True)
+                             compute_ticks=ticks - 1)
 
     def test_current_path_and_replacement(self):
         # A scratch bank begins full and its physical start moves before the first load.
@@ -280,17 +270,17 @@ class TransactionTests(unittest.TestCase):
                 + bytes([0x64, 2, 4, 2]) + verify_equal(3, 4))
         code = deque_program([(ARRAY_FLAG + 32, 256)], main)
         tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION)
-        receipt = execute_register(code, [b""], tx.control_block, sighash_context=tx.context, extensions=True)
+        receipt = execute_register(code, [b""], tx.control_block, sighash_context=tx.context)
         self.assertEqual((receipt.hash_calls, receipt.hash_compression_blocks), (1, 3))
         for width, slots in ((32, 127), (552, 128), (16, 128), (ARRAY_FLAG + 32, 128)):
             code = deque_program([(width, slots)], loadpath(0, 0x10)
                                  + bank_op(BankOp.COUNT, 0, 1) + verify_equal(1, word(0)))
             tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
             if width == ARRAY_FLAG + 32:
-                execute_register(code, [b""], tx.control_block, sighash_context=tx.context, extensions=True)
+                execute_register(code, [b""], tx.control_block, sighash_context=tx.context)
             else:
                 with self.assertRaisesRegex(ScriptFailure, "LOADPATH"):
-                    execute_register(code, [b""], tx.control_block, sighash_context=tx.context, extensions=True)
+                    execute_register(code, [b""], tx.control_block, sighash_context=tx.context)
 
     def test_another_register_input(self):
         other = deque_program([], constant(0, bytes(100)))
@@ -302,11 +292,11 @@ class TransactionTests(unittest.TestCase):
         code = deque_program([(32, 128)], body)
         tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION)
         first = RegisterInput(tx.context, (b"", code, tx.control_block))
-        _, (a, b) = verify_register_transaction((first, second), BLOCK_COMPUTE_LIMIT, extensions=True)
+        _, (a, b) = verify_register_transaction((first, second), BLOCK_COMPUTE_LIMIT)
         self.assertEqual((a.decoded_positions, b.decoded_positions), (4, 1))
         with self.assertRaises(ScriptFailure):
             verify_register_transaction((first, replace(second, witness=(b"", item, b"\xdb"))),
-                                        BLOCK_COMPUTE_LIMIT, extensions=True)
+                                        BLOCK_COMPUTE_LIMIT)
 
     def test_external_host_path_and_missing_fields(self):
         leaf, sibling = bytes(32), bytes(range(32))
@@ -315,7 +305,7 @@ class TransactionTests(unittest.TestCase):
         code = deque_program([(32, 128)], body)
         tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION)
         first = RegisterInput(tx.context, (b"", code, tx.control_block))
-        verify = partial(verify_register_transaction, (first, 123), BLOCK_COMPUTE_LIMIT, extensions=True)
+        verify = partial(verify_register_transaction, (first, 123), BLOCK_COMPUTE_LIMIT)
         external = TxInput(bytes(36), bytes(4), 0, b"\x51\x20" + bytes(32))
         with self.assertRaisesRegex(RuntimeError, "host omitted"):
             verify()
@@ -326,7 +316,7 @@ class TransactionTests(unittest.TestCase):
     def test_missing_outputs_and_inconsistent_current_path(self):
         code = deque_program([], txget(0, TxField.OUTPUT_COUNT))
         tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION)
-        execute = partial(execute_register, code, [b""], tx.control_block, extensions=True)
+        execute = partial(execute_register, code, [b""], tx.control_block)
         with self.assertRaisesRegex(RuntimeError, "host omitted transaction outputs"):
             execute(sighash_context=replace(tx.context, outputs=None))
 
@@ -338,20 +328,20 @@ class TransactionTests(unittest.TestCase):
 
     def test_indices_sizes_and_markers(self):
         for body in (loadpath(0, 0x10), txget(0, TxField.INPUT_SCRIPT, 0x10)):
-            self.assertTrue(scan_program(deque_program([], body))[2])
+            self.assertFalse(scan_program(deque_program([], body))[2])
             with self.assertRaises(ScriptFailure):
-                scan_program(deque_program([], branch(0x10, body[:-1])), extensions=True)
-        self.assertTrue(scan_program(bytes.fromhex("00 b0 30 0d"), extensions=True)[2])
+                scan_program(deque_program([], branch(0x10, body[:-1])))
+        self.assertTrue(scan_program(bytes.fromhex("00 b0 30 0d"))[2])
         code = deque_program([], txget(15, TxField.OUTPUT_SCRIPT, 0x10))
         for size in (0, 520, 521):
             tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION, output_scriptpubkey=bytes(size))
             if size <= 520:
-                execute_register(code, [b""], tx.control_block, sighash_context=tx.context, extensions=True)
+                execute_register(code, [b""], tx.control_block, sighash_context=tx.context)
             else:
                 with self.assertRaisesRegex(ScriptFailure, "exceeds"):
-                    execute_register(code, [b""], tx.control_block, sighash_context=tx.context, extensions=True)
+                    execute_register(code, [b""], tx.control_block, sighash_context=tx.context)
         for field in (TxField.INPUT_AMOUNT, TxField.OUTPUT_SCRIPT):
             code = deque_program([], txget(0, field, 0x11))
             tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION)
             with self.assertRaisesRegex(ScriptFailure, "out of range"):
-                execute_register(code, [b""], tx.control_block, sighash_context=tx.context, extensions=True)
+                execute_register(code, [b""], tx.control_block, sighash_context=tx.context)

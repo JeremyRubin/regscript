@@ -1,3 +1,4 @@
+import RegScript.Verifier.Programs.Extensions
 import RegScript.Verifier.Programs.Reader
 import RegScript.WalkControl
 import RegScript.Verifier.Programs.Admission
@@ -670,6 +671,7 @@ def packedPolicy : Program :=
         .declare [.named "kind" w8],
         .branch (.unary "!" i (.call b callRsByte [.load r, .unary "&" "uint8_t *" kind]))
           (.ret (.convert .integral "Outcome" (.enumVal "INVALID"))) .absent,
+        Extended.policy,
         .branch
           (.op "||" i
             (.op "||" i (.op "==" i (.convert .integral i (.load kind)) (.num 0 i))
@@ -828,6 +830,7 @@ def packedConstant : Program :=
         .declare [.named "id" w64],
         .branch (.unary "!" i (.call b callRsCompact [.load r, .unary "&" "uint64_t *" id]))
           (.ret (.convert .integral "Outcome" (.enumVal "INVALID"))) .absent,
+        Extended.constant,
         .branch (.op ">" i (.load id) (.convert .integral w64 (.num (stringBytes.length - 1) i)))
           (.ret (.convert .integral "Outcome" (.enumVal "SUCCESS_MARKER"))) .absent,
         .branch (.load scan) (.ret (.convert .integral "Outcome" (.enumVal "COMPLETE"))) .absent,
@@ -952,6 +955,7 @@ def packedInstruction : Program :=
               (.convert .integral u (.op ">>" i (.convert .integral i (.load header)) (.num 4 i))),
             .initialized "dst" u
               (.convert .integral u (.op "&" i (.convert .integral i (.load header)) (.num 15 i)))],
+        Extended.primary,
         .branch
           (.op "||" i
             (.op "||" i (.op "==" i (.load op) (.convert .integral u (.num 8 i)))

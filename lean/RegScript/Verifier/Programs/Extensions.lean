@@ -1,13 +1,8 @@
 import RegScript.Verifier.Printer
 import RegScript.Hash
 
-/-! Both grammars share the generated walk. Insert the extra dispatch
-arms after reading the discriminator and before the base SUCCESS test. -/
+/-! Dispatch assigned headers before testing for reserved encodings. -/
 namespace RegScript.RestrictedC.Verifier.Extended
-
-structure Arm where
-  offset : Nat
-  branch : Stmt
 
 private def m := Expr.load (.param "m" "Machine *")
 private def scan := Expr.load (.param "scan" b)
@@ -18,49 +13,30 @@ private def dispatch (test reader kind dest : Expr) : Stmt :=
   let fn := Expr.convert .function ("Outcome (*)" ++ args) (.fn "rs_extension" ("Outcome " ++ args))
   .branch test (.ret (.call "Outcome" fn [m, reader, kind, dest, scan])) .absent
 
-def primary : Arm :=
+def primary : Stmt :=
   let h := Expr.load (.param "header" w8)
   let eq := fun n => Expr.op "==" i (.convert .integral i h) (.hex n)
   let family := fun name => Expr.op "==" i (.load (.var "op" u))
     (.convert .integral u (.enumVal name))
   let test := Expr.op "||" i (.op "||" i (.op "||" i (eq 0x5f) (eq 0xcf))
     (family "OP_HASH")) (family "OP_JOIN")
-  ⟨2, dispatch test
-    (.load (.var "r" "Reader *")) h (.load (.var "dst" u))⟩
+  dispatch test
+    (.load (.var "r" "Reader *")) h (.load (.var "dst" u))
 
-def policy : Arm :=
+def policy : Stmt :=
   let k := Expr.load (.var "kind" w8)
   let cmp := fun op n => Expr.op op i (.convert .integral i k) (.hex n)
-  ⟨2, dispatch (.op "||" i (cmp "==" 0x30) (cmp "==" 0x32))
-    (.load (.param "r" "Reader *")) k dst⟩
+  dispatch (.op "||" i (cmp "==" 0x30) (cmp "==" 0x32))
+    (.load (.param "r" "Reader *")) k dst
 
-def constant : Arm :=
+def constant : Stmt :=
   let id := Expr.load (.var "id" w64)
   let cmp := fun op n => Expr.op op i id (.convert .integral w64 (.num n))
   let args := "(Machine *, unsigned int, uint64_t, _Bool)"
   let fn := Expr.convert .function ("Outcome (*)" ++ args)
     (.fn "rs_initial_state" ("Outcome " ++ args))
-  ⟨5, .branch (.op "&&" i (cmp ">=" 16) (cmp "<=" 22))
-    (.ret (.call "Outcome" fn [m, dst, id, scan])) .absent⟩
-
-def Arm.apply (a : Arm) (p : Program) : Program :=
-  match p.body with
-  | .block xs => {p with body := .block (xs.insertIdx a.offset a.branch)}
-  | _ => p
-
-def region (p : Program) : String × String := Id.run do
-  let arm? := match p.name with
-    | "packed_instruction" => some primary
-    | "packed_policy" => some policy
-    | "packed_constant" => some constant
-    | _ => none
-  let some arm := arm? | return (p.name, p.render)
-  let .block xs := p.body | return (p.name, p.render)
-  let before := ({p with body := .block (xs.take arm.offset)}.render.splitOn "\n").length - 1
-  let lines := p.render.splitOn "\n"
-  let body := lines.take before ++ ["#ifdef RS_EXTENSIONS", "    " ++ arm.branch.render 4,
-    "#endif"] ++ lines.drop before
-  return (p.name, String.intercalate "\n" body)
+  .branch (.op "&&" i (cmp ">=" 16) (cmp "<=" 22))
+    (.ret (.call "Outcome" fn [m, dst, id, scan])) .absent
 
 /-- Compute each tag prefix once while generating C. -/
 def initialStates : List Bytes :=

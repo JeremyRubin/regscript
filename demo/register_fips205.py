@@ -179,8 +179,12 @@ def initial_stack(signature, public_key):
     return (fields, *(signature[i:i + 16] for i in range(0, len(signature), 16)))
 
 
-def deque_verifier(public_key, *, prefix=b"", opening="witness", directory_root=None, extensions=False):
-    """Compile the declared 35-slot SHA2-128s verifier for the packed leaf."""
+def deque_verifier(public_key, *, prefix=b"", opening="witness", directory_root=None, direct_chain=False):
+    """Compile the declared 35-slot SHA2-128s verifier for the packed leaf.
+
+    Published signatures commit to explicit SLICE and READ instructions.
+    Set direct_chain to fold these reads into CHAIN for a new commitment.
+    """
     from register_encoding import (
         CHAIN_WITNESS, Reduction, chain_byte, constant, digits, hash_segments, reduce_bytes, slice_value,
         verify_equal, zeros,
@@ -221,7 +225,7 @@ def deque_verifier(public_key, *, prefix=b"", opening="witness", directory_root=
 
     widths = hash_widths(4, 16)
     checksum = r.METADATA
-    if extensions:
+    if direct_chain:
         load = b""
         state, start = CHAIN_WITNESS, chain_byte(r.INDICES)
     else:

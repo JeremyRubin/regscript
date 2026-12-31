@@ -48,7 +48,7 @@ class _Limit(Exception):
     pass
 
 
-def _pinned_uses(program, extensions):
+def _pinned_uses(program):
     """A linear scan for programs too large to summarize precisely.
 
     Without PROGRAM reads, main advances even through IFs and batch
@@ -71,7 +71,7 @@ def _pinned_uses(program, extensions):
         elif kind != "if":
             eligible = False
 
-    _, _, marker = scan_program(program, event=event, extensions=extensions)
+    _, _, marker = scan_program(program, event=event)
     if marker:
         return {}
     if not eligible:
@@ -201,16 +201,16 @@ class _Analysis:
         self.cache[key] = frontier, last, reads
         return self.cache[key]
 
-    def uses(self, program, *, extensions=False):
+    def uses(self, program):
         self.size = len(program)
         try:
-            directory, _, marker = scan_program(program, event=self.event, extensions=extensions)
+            directory, _, marker = scan_program(program, event=self.event)
             if marker:
                 return {}
             _, last, self.reads = self.summarize(directory.main_start, self.size)
             return last
         except _Limit:
-            uses = _pinned_uses(program, extensions)
+            uses = _pinned_uses(program)
             if uses is None:
                 raise
             return uses
@@ -238,7 +238,7 @@ def _check_inputs(program, examples):
         raise ValueError(f"supply at most {SLOTS} single-input examples")
 
 
-def analyze_schedule(program: bytes, *, match_expiry=None, extensions=False,
+def analyze_schedule(program: bytes, *, match_expiry=None,
                      examples: tuple[RegisterInput, ...] = ()) -> ScheduleResult:
     """Return a universal tape, a witnessed obstruction, or an inconclusive result.
 
@@ -265,7 +265,7 @@ def analyze_schedule(program: bytes, *, match_expiry=None, extensions=False,
     upper = PagePlan(len(program))
     upper.expiry[:] = lower.expiry
     try:
-        uses = _Analysis().uses(program, extensions=extensions)
+        uses = _Analysis().uses(program)
     except ScriptFailure as error:
         return ScheduleResult(program, "uncertain", scope, f"structural scan failed: {error}")
     except _Limit as error:
@@ -288,7 +288,7 @@ def analyze_schedule(program: bytes, *, match_expiry=None, extensions=False,
         plans = {}
         try:
             entry.context.authenticate_leaf(program, entry.witness[2])
-            verify_register_transaction((entry,), BLOCK_COMPUTE_LIMIT, plans=plans, extensions=extensions)
+            verify_register_transaction((entry,), BLOCK_COMPUTE_LIMIT, plans=plans)
         except ScriptFailure:
             continue
         successful.append(index)
@@ -306,8 +306,7 @@ class ZstdResult:
     item: bytes | None
 
 
-def analyze_zstd(program: bytes, *, examples: tuple[RegisterInput, ...] = (), min_match: int = 0,
-                 extensions=False) -> ZstdResult:
+def analyze_zstd(program: bytes, *, examples: tuple[RegisterInput, ...] = (), min_match: int = 0) -> ZstdResult:
     """Try one stock encoding. Offer an item only if shorter and universally scheduled.
 
     The encoded size includes the selector, prefix, tape and blocks. If no
@@ -320,8 +319,8 @@ def analyze_zstd(program: bytes, *, examples: tuple[RegisterInput, ...] = (), mi
     matches = PagePlan(len(program))
     body = compact_zstd.encode(program, matches, min_match=min_match)
     if body is None:
-        return ZstdResult(analyze_schedule(program, examples=examples, extensions=extensions), None, None)
-    result = analyze_schedule(program, match_expiry=matches.expiry, examples=examples, extensions=extensions)
+        return ZstdResult(analyze_schedule(program, examples=examples), None, None)
+    result = analyze_schedule(program, match_expiry=matches.expiry, examples=examples)
     size = len(ZSTD) + len(body)
     if result.tape is None or size >= len(program):
         return ZstdResult(result, size, None)
@@ -336,7 +335,7 @@ class PageUse:
     match_until: int | None
 
 
-def explain_stock(program: bytes, arrival: int, *, extensions=False) -> list[PageUse]:
+def explain_stock(program: bytes, arrival: int) -> list[PageUse]:
     """Explain the static upper bound at one arrival, including stock matches.
 
     Each execution location is one possible reason to keep the page.
@@ -350,7 +349,7 @@ def explain_stock(program: bytes, arrival: int, *, extensions=False) -> list[Pag
     if compact_zstd.encode(program, matches) is None:
         matches = PagePlan(len(program))
     analysis = _Analysis(explain=True)
-    uses = analysis.uses(program, extensions=extensions)
+    uses = analysis.uses(program)
     report = []
     for page in range(arrival):
         execution = uses.get(page, page)

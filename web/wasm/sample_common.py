@@ -87,7 +87,7 @@ def signed_sample(sample, program, stream, tx, expected_work):
     if "sighash_hex" in sample:
         assert sighash == sample["sighash_hex"]
     result = execute_register(program, [stream], tx.control_block, sighash_context=tx.context,
-                              annex=annex, extensions=True)
+                              annex=annex)
     if expected_work is not None:
         assert result.budget_spent == expected_work
     return {

@@ -131,12 +131,12 @@ class InstructionCases(unittest.TestCase):
         equal = policy_op(PolicyOp.EQUAL, 1, 0, 0)
         run_program(full_cell + equal + verify(1))
 
-        # Two reads of the same external register must both remain valid
-        # until HASH finishes, including when that register is the result.
+        # HASH must read the original cell each time, even when the
+        # preimage exceeds the external scratch and aliases the result.
         hash_pair = hash_segments(0, 32, 0, 0)
         run_program(constant(0, value) + hash_pair + verify_equal(0, sha256(value * 2).digest()))
-        with self.assertRaises(ScriptFailure):
-            run_program(full_cell + hash_segments(0, 32, 0, 0, 0))
+        run_program(full_cell + hash_segments(0, 32, 0, 0, 0)
+                    + verify_equal(0, sha256((value + bytes(8)) * 3).digest()))
 
     def test_word_extrema(self):
         modulus = 1 << 64
