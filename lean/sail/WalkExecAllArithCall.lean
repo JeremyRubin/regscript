@@ -35,7 +35,7 @@ def ArithReady (e : Main) (k : Scope) (pos : Nat) (rest : Bytes)
 theorem Paid.arithRead {site : BatchId.Site} {take reader : Nat}
     (paid : Paid e (invariant e (Cells e lengths storage)) k pos b (kind::l::r::rest)
       st s a z work calls cursor w)
-    (origin : e.addr = 0x1b4f0)
+    (origin : e.addr = 0x1b4d0)
     (code : ControlCode e.text e.bytes e.addr e.site e.start site policy take reader)
     (dispatch : MoveCode e.text e.start byte policy)
     (linked : PolicyOp.Arith.InputCode e.text e.bytes e.addr policy byte source)
@@ -47,7 +47,7 @@ theorem Paid.arithRead {site : BatchId.Site} {take reader : Nat}
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ e.workspace)
     (endPtr : e.workspace+(3080+15*e.width) < 2^64)
-    (rom : 0x1b844 ≤ 0x1b4f0+e.bytes.length)
+    (rom : 0x1b824 ≤ 0x1b4d0+e.bytes.length)
     (family : b.toNat / 16 = 11) (simple : PolicyOp.Arith.Simple kind) :
     match number st k.ids.head? l, number st k.ids.head? r with
     | some x, some y => ArithReady e k (pos+1+3) rest s w z (Batch.unitCost work)

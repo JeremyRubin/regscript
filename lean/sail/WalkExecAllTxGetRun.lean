@@ -37,7 +37,7 @@ theorem BaseHandler.txRun
     Link.ThroughTransaction e.text e.domain svc.transaction
       (Done e.text e.domain t (e.start+144) ext
         (TxStore e lengths storage k (pos+args.length) rest b st calls cursor w t)
-        (result svc.transaction (SourceOp.value st.registers st.banks k.ids.head?) (u 13) sel work)) s := by
+        (result svc.transaction (SourceOp.value st.registers st.banks k.ids.head?) (u 13) sel)) s := by
   obtain ⟨_,hit⟩ := h.hit
   let v := entry u ext
   have sp : v 2 = u 2 := rfl
@@ -72,7 +72,7 @@ theorem BaseHandler.txRun
       (pos+(args++rest).length) :=
     ⟨by change u 8 + 352 ≤ 2^64; omega, by rw [rd]; exact header, wire, by omega, by omega⟩
   obtain ⟨ptr,src,access,valid⟩ := h.txAccess handler data table headerInfo sel
-  exact route.run code handler.move.image hit flag h.frame (by omega) (by omega) (by omega)
+  exact route.run code handler.move.image hit flag h.frame (by omega) (by omega)
     (fun i lo hi => handler.segmentMapped i (by omega) (by omega)) headerInfo stream words access
     (fun _ same _ => h.txFailure same)
     (fun _ _ _ _ value same after invoke =>
@@ -86,11 +86,11 @@ theorem BaseHandler.txReturn {value : Option Bytes}
         (TxStore e lengths storage k pos rest b st calls cursor w t) value) s) :
     ServiceRun svc (e.model (invariant e (Cells e lengths storage))
         (Extensions.services svc.txContext host) defs) s
-      (value.bind (txWrite st b)) (e.live (invariant e (Cells e lengths storage)) k pos rest) := by
+      (value.bind (writeValue st b)) (e.live (invariant e (Cells e lengths storage)) k pos rest) := by
   refine run.services.map ?_
   rintro cpu ⟨_,r,z,ok,frame,status,hit,caller,flag,state⟩
   rw [flag] at status
-  cases eq : value.bind (txWrite st b) with
+  cases eq : value.bind (writeValue st b) with
   | none =>
     rw [eq] at status state
     exact handler.extensionReject layout caller frame status hit state

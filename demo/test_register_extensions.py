@@ -267,13 +267,15 @@ class TransactionTests(unittest.TestCase):
             (100_000).to_bytes(8, "little"), context.input_scriptpubkey,
             tx.serialized_output[:8], b"\x51", word(100_000), word(10_000),
         ]
-        ticks = (len(code) + 7) // 8 + sum(1 + (len(v) + 7) // 8 for v in expected)
+        ticks = (len(code) + 7) // 8 + len(expected)
         vm = PackedMachine([b""], context, leaf, None, ticks, research=False)
         vm.execute(code, tx_inputs=inputs)
         self.assertEqual((vm.registers[:len(expected)], vm.budget), (expected, 0))
+        execute = partial(execute_register, code, [b""], tx.control_block,
+                          sighash_context=context, annex=context.annex)
+        self.assertEqual(execute(compute_ticks=ticks).budget_remaining, 0)
         with self.assertRaisesRegex(ScriptFailure, "budget"):
-            execute_register(code, [b""], tx.control_block, sighash_context=context, annex=context.annex,
-                             compute_ticks=ticks - 1)
+            execute(compute_ticks=ticks - 1)
 
     def test_transaction_totals(self):
         total, fee = TxField.SPENDING_TOTAL, TxField.TX_FEE
@@ -400,11 +402,15 @@ class TransactionTests(unittest.TestCase):
         code = deque_program([], txget(15, TxField.OUTPUT_SCRIPT, 0x10))
         for size in (0, 520, 521):
             tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION, output_scriptpubkey=bytes(size))
+            execute = partial(execute_register, code, [b""], tx.control_block, sighash_context=tx.context)
             if size <= 520:
-                execute_register(code, [b""], tx.control_block, sighash_context=tx.context)
+                # One entry tick and one dispatch, including the largest stack write.
+                self.assertEqual(execute(compute_ticks=2).budget_remaining, 0)
+                with self.assertRaisesRegex(ScriptFailure, "budget"):
+                    execute(compute_ticks=1)
             else:
                 with self.assertRaisesRegex(ScriptFailure, "exceeds"):
-                    execute_register(code, [b""], tx.control_block, sighash_context=tx.context)
+                    execute()
         for field in (TxField.INPUT_AMOUNT, TxField.OUTPUT_SCRIPT):
             code = deque_program([], txget(0, field, 0x11))
             tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION)

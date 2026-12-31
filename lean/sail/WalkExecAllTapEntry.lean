@@ -54,7 +54,7 @@ theorem BaseHandler.tapEnter
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (simple : Extended.Simple (loadLinked e.text 0) ext sites.byte)
     (route : Tap.Route (loadLinked e.text 0) ext start)
-    (below : 0x1bbe0 ≤ e.v 2-execStackDepth)
+    (below : 0x1bbc0 ≤ e.v 2-execStackDepth)
     (dst : b.toNat%16 < 15)
     (h : ExtensionEntry e lengths storage k pos rest b st s a m work calls cursor
       (ext+60) w t u) :

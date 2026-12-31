@@ -36,15 +36,15 @@ private theorem base_read {offset count p : Nat} {bases : List Nat}
   exact ⟨mapped,words ⟨i,small⟩⟩
 
 theorem llBase_read (rom : Link.Rodata domain dataAddress rodata m) (lit : i < 36) :
-    Mapped domain 4 (0x1bcec + 4 * i) ∧
-    Zstd.Wire.llBase[i]? = some (readLE m 4 (0x1bcec + 4 * i)) ∧
-    readLE m 4 (0x1bcec + 4 * i) < 2^17 :=
+    Mapped domain 4 (0x1bccc + 4 * i) ∧
+    Zstd.Wire.llBase[i]? = some (readLE m 4 (0x1bccc + 4 * i)) ∧
+    readLE m 4 (0x1bccc + 4 * i) < 2^17 :=
   base_read rom llWords rfl (by decide) lit
 
 theorem mlBase_read (rom : Link.Rodata domain dataAddress rodata m) (mat : i < 53) :
-    Mapped domain 4 (0x1bbe0 + 4 * i) ∧
-    Zstd.Wire.mlBase[i]? = some (readLE m 4 (0x1bbe0 + 4 * i)) ∧
-    readLE m 4 (0x1bbe0 + 4 * i) < 2^17 :=
+    Mapped domain 4 (0x1bbc0 + 4 * i) ∧
+    Zstd.Wire.mlBase[i]? = some (readLE m 4 (0x1bbc0 + 4 * i)) ∧
+    readLE m 4 (0x1bbc0 + 4 * i) < 2^17 :=
   base_read rom mlWords rfl (by decide) mat
 
 end

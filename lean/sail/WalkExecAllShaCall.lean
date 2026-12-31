@@ -28,7 +28,7 @@ theorem BaseHandler.streamCall
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (finish : Stream.FinishCode (loadLinked e.text 0) ext sha writer)
     (bytes : e.bytes = rodata)
-    (below : 0x1bbe0 ≤ e.v 2-execStackDepth)
+    (below : 0x1bbc0 ≤ e.v 2-execStackDepth)
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (live : StreamCharged e t u m f ptr raw parts)

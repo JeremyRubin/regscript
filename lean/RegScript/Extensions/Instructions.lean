@@ -257,8 +257,8 @@ output amounts without modular wraparound. -/
 theorem spending_sub_fee (ctx : TxGet.Context) (fits : TxGet.spendingTotal ctx.tx < 2^64)
     (funded : TxGet.outputTotal ctx.tx ≤ TxGet.spendingTotal ctx.tx) :
     (do
-      let (spent, _) ← TxGet.read ctx .spendingTotal
-      let (fee, _) ← TxGet.read ctx .txFee
+      let spent ← TxGet.read ctx .spendingTotal
+      let fee ← TxGet.read ctx .txFee
       let x ← ReleaseWords.numeric 0 spent
       let y ← ReleaseWords.numeric 1 fee
       return ReleaseWords.word (x - y).toNat) = some (Host.le 8 (TxGet.outputTotal ctx.tx)) := by
@@ -278,8 +278,7 @@ def txGet (ctx : TxGet.Context) (ord : Option Nat) (dst : Nat) : Op Unit := do
   let field ← match selector with
     | .direct field => pure field
     | .indexed field => do pure (field (← ReleaseWords.readNumber (effects ord)).toNat)
-  let (value, ticks) ← liftM (TxGet.read ctx field)
-  debit (ticks - 1)
+  let value ← liftM (TxGet.read ctx field)
   write dst value
 
 /-- An indexed start is local to CHAIN. The selector denotes a single

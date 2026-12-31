@@ -17,12 +17,12 @@ namespace InitialState
 def layout : Helper :=
   ⟨16, 8, [(1,8)], by decide, by decide, by decide, by decide, by decide, by decide⟩
 
-def pointer (id : UInt8) := 0x1b974 + 40 * (id.toNat - 16)
+def pointer (id : UInt8) := 0x1b954 + 40 * (id.toNat - 16)
 
 def args (op : Alu) (t : Registers) :=
   let t := put (put t 13 (op.left (t 12) 3)) 12 (op.left (t 12) 5)
   let t := put (put t 12 (op.plus (t 12) (t 13))) 13 0x1c000
-  let t := put t 13 (op.plus (t 13) (2^64-1676))
+  let t := put t 13 (op.plus (t 13) (2^64-1708))
   let t := put t 12 (op.plus (t 12) (t 13))
   put (put t 12 (op.plus (t 12) (2^64-640))) 13 (op.plus 0 40)
 
@@ -41,11 +41,11 @@ private theorem pointer_eq (index : t 12 = id.toNat) (low : 16 ≤ id.toNat) :
     args rv t 12 = pointer id := by
   have raw (op : Alu) : args op t 12 =
       op.plus (op.plus (op.plus (op.left (t 12) 5) (op.left (t 12) 3))
-        (op.plus 0x1c000 (2^64-1676))) (2^64-640) := rfl
+        (op.plus 0x1c000 (2^64-1708))) (2^64-640) := rfl
   rw [raw, index]
   exact (show ∀ i : Fin 256, 16 ≤ i.val →
     rv.plus (rv.plus (rv.plus (rv.left i.val 5) (rv.left i.val 3))
-      (rv.plus 0x1c000 (2^64-1676))) (2^64-640) = pointer (UInt8.ofFin i) by
+      (rv.plus 0x1c000 (2^64-1708))) (2^64-640) = pointer (UInt8.ofFin i) by
     decide +kernel) id.toFin low
 
 /-- Preserve the outer walk spills and the nested return address

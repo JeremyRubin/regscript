@@ -12,7 +12,7 @@ set_option maxHeartbeats 6000000
 def walkStep := 1340
 
 theorem effect_table :
-    dataAddress = 0x1b4f0 ∧
+    dataAddress = 0x1b4d0 ∧
     readLE (fun i => (rodata[i]?.getD 0).toUInt8) 4 12 = address (walkStep+187) := by
   decide +kernel
 

@@ -33,7 +33,7 @@ structure SliceHandler (e : Main) (lengths storage slots : Nat)
     (effects : ReleaseControl.Effects State) (site : BatchId.Site)
     (policy take reader slice operand source writer cell : Nat) : Prop where
   ctrl : Control e (Cells e lengths storage)
-  origin : e.addr = 0x1b4f0
+  origin : e.addr = 0x1b4d0
   control : ControlCode e.text e.bytes e.addr e.site e.start site policy take reader
   linked : SliceLinks e.text slice take source writer
   move : PolicyOp.Move.Linked e.text e.bytes policy operand source writer cell
@@ -42,7 +42,7 @@ structure SliceHandler (e : Main) (lengths storage slots : Nat)
   arena : ArenaSpace e.domain e.v e.workspace slots e.width
   gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ e.workspace
   endPtr : e.workspace+(3080+15*e.width) < 2^64
-  rom : 0x1b844 ≤ 0x1b4f0+e.bytes.length
+  rom : 0x1b824 ≤ 0x1b4d0+e.bytes.length
   nonnull : e.caller 11 ≠ 0
   length : readLE e.initial 8 (e.v 10+80) = e.program.length
   model : SliceEffects e.program effects

@@ -117,7 +117,7 @@ private def load (p : TxGet.AuthenticatedPath) (ticks : Nat) (b : Bank := empty)
   let (_, s) ← loadPath (context p) 0 input {banks := [b], remaining := ticks}
   return s
 
-#guard TxGet.read (context path) (.inputLeafHash 0) == some (List.replicate 32 2, 5)
+#guard TxGet.read (context path) (.inputLeafHash 0) == some (List.replicate 32 2)
 #guard (load path 8).map (fun s => (s.banks[0]?.map Bank.values, s.remaining)) ==
   some (some path.siblings, 0)
 #guard (load path 7).isNone

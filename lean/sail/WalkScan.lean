@@ -91,8 +91,8 @@ theorem Linked.scan {bytes : List Nat} {data : Nat} (code : Linked text bytes da
     (input : OperandReader (v 12) p r.len m (r.unread memory))
     (scan : v 11 = 1) (kind : b = 0x5c ∨ b = 0x5d ∨ b = 0x5e)
     (rom : Link.Rodata domain data bytes m)
-    (stack : 0x1b500 ≤ v 2-4000 ∨ v 2 ≤ 0x1b4fc)
-    (cursor : 0x1b500 ≤ v 12+16 ∨ v 12+24 ≤ 0x1b4fc)
+    (stack : 0x1b4e0 ≤ v 2-4000 ∨ v 2 ≤ 0x1b4dc)
+    (cursor : 0x1b4e0 ≤ v 12+16 ∨ v 12+24 ≤ 0x1b4dc)
     (restore : b = 0x5e →
       Batch.GuardReads domain (nested start v p r.len b bs) (consumed v r.len b bs m) d ∧
       (current = none → Batch.callCount (consumed v r.len b bs m) d = 0))

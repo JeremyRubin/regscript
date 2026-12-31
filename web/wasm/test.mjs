@@ -237,9 +237,10 @@ const tagged = (tag, ...parts) => {
     TXGET r8 INPUT_SEQUENCE b0; TXGET r9 INPUT_AMOUNT b0;
     TXGET r10 INPUT_SCRIPT b0;
     TXGET r11 OUTPUT_AMOUNT b1; TXGET r12 OUTPUT_SCRIPT b1;
+    TXGET r13 SPENDING_TOTAL; TXGET r14 TX_FEE;
+    VERIFY_EQUAL r13 r9;
+    SUB r13 r13 r14; VERIFY_EQUAL r13 u64le(233);
     SUB r13 r9 r11; VERIFY_EQUAL r13 u64le(99768);
-    TXGET r13 SPENDING_TOTAL; VERIFY_EQUAL r13 r9;
-    TXGET r14 TX_FEE; SUB r13 r13 r14; VERIFY_EQUAL r13 u64le(233);
     LOADPATH m0 b0; TRIM m0 b0 b0;
     PATH TAPBRANCH r13 r6 m0 b1;
     COUNT r14 m0; PATH TAPBRANCH r14 r13 m0 r14;
@@ -248,16 +249,20 @@ const tagged = (tag, ...parts) => {
   const low = Buffer.alloc(32), high = Buffer.alloc(32, 255);
   const inner = tagged("TapBranch", low, leaf);
   const root = tagged("TapBranch", inner, high);
+  const script = "51".repeat(520);
   const context = {...delayed.context, version:2, lockTime:0x12345678, sequence:0xfffffffd, annexHex:"5001",
     inputAmount:"100000", controlHex:"db" + low.toString("hex") + high.toString("hex"),
     spentScriptHex:"5220" + root.toString("hex"),
-    outputHex:"0100000000000000fdfd00" + "51".repeat(253) + "e800000000000000026a00"};
-  const end = runner.debug({program, stream:hex(""), context}, "end");
+    outputHex:"0100000000000000fdfd00" + "51".repeat(253) + "e800000000000000fd0802" + script};
+  const input = {program, stream:hex(""), context};
+  assert.equal(runner.debug(input, 15).spent - runner.debug(input, 0).spent, 15,
+               "all 15 fields cost one dispatch each, including the 520-byte script");
+  const end = runner.debug(input, "end");
   assert.equal(end.state, "accepted");
   assert.deepEqual(end.registers, [
     "02000000", "78563412", "01000000", "02000000", "00000000", "01", leaf.toString("hex"),
     context.outpointHex, "fdffffff", "a086010000000000", context.spentScriptHex,
-    "e800000000000000", "6a00", inner.toString("hex"), root.toString("hex"),
+    "e800000000000000", script, inner.toString("hex"), root.toString("hex"),
   ]);
   assert.equal(end.banks[0].count, 0);
   const overspent = runner.run({program, stream:hex(""), context:{...context, inputAmount:"232"}});

@@ -19,10 +19,6 @@ def request (op : Alu) (w : Registers) (user index field out pc : Nat) :=
   let t := put (put w 10 user) 12 index
   put (put (put t 13 (op.plus (w 2) out)) 11 field) 1 (address pc)
 
-def charged (op : Alu) (w : Registers) (spent data : Nat) :=
-  let t := put (put (put w 14 (op.signed 32 spent)) 11 (op.subWord (w 11) (w 10))) 12 data
-  put t 10 (op.plus (t 14) (w 10))
-
 structure Code (code : List Insn) (start word write : Nat) : Prop where
   push : ∀ op v, runSegment code op 5 start v =
     let f := op.plus (v 2) (2^64-64)
@@ -35,14 +31,14 @@ structure Code (code : List Insn) (start word write : Nat) : Prop where
     .tail (address (start+12)) (put (put w 12 (op.plus (w 2) 24)) 10 (op.plus (w 9) 0))
   read : Replay.callTarget code (start+12) = some (address word)
   valid : ∀ w, runSegment code rv 1 (start+14) w =
-    if w 10 = 0 then .tail (address (start+47)) w else .tail (address (start+15)) w
+    if w 10 = 0 then .tail (address (start+38)) w else .tail (address (start+15)) w
   lookup : ∀ op w, runSegment code op 5 (start+15) w =
     .read 8 (op.plus (w 9) 8) fun table =>
     .read 8 (op.plus table 80) fun target =>
     .write 8 (op.plus (w 2) 8) 0 <|
     .write 8 (op.plus (w 2) 16) 0 <|
       let t := put (put w 10 table) 14 target
-      if target = 0 then .tail (address (start+35)) t else .tail (address (start+20)) t
+      if target = 0 then .tail (address (start+37)) t else .tail (address (start+20)) t
   invoke : ∀ op w, runSegment code op 5 (start+20) w =
     .read 8 (op.plus (w 10) 0) fun user =>
     .read 8 (op.plus (w 2) 24) fun index =>
@@ -50,26 +46,17 @@ structure Code (code : List Insn) (start word write : Nat) : Prop where
         (request op w user index (op.plus (w 18) 0) 8 (start+25)) (runSegment code op 0)
   present : ∀ op w, runSegment code op 3 (start+25) w =
     let t := put (put w 11 (op.plus (w 10) 0)) 10 (op.plus 0 0)
-    if t 11 = 0 then .tail (address (start+47)) t else .tail (address (start+28)) t
+    if t 11 = 0 then .tail (address (start+38)) t else .tail (address (start+28)) t
   size : ∀ op w, runSegment code op 3 (start+28) w =
     .read 8 (op.plus (w 2) 16) fun n =>
       let t := put (put w 13 n) 11 (op.plus 0 520)
-      if t 11 < n then .tail (address (start+47)) t else .tail (address (start+31)) t
-  budget : ∀ op w, runSegment code op 4 (start+31) w =
-    .read 4 (op.plus (w 9) 20) fun left =>
-      let t := put (put w 11 left) 10 (op.plus (w 13) 7)
-      let t := put t 10 (op.right (t 10) 3)
-      if left ≥ t 10 then .tail (address (start+37)) t else .tail (address (start+35)) t
-  reject : ∀ w, runSegment code rv 2 (start+35) w = .tail (address (start+47)) (put w 10 0)
-  charge : ∀ op w, runSegment code op 8 (start+37) w =
-    .read 4 (op.plus (w 9) 16) fun spent =>
+      if t 11 < n then .tail (address (start+38)) t else .tail (address (start+31)) t
+  writerArgs : ∀ op w, runSegment code op 3 (start+31) w =
     .read 8 (op.plus (w 2) 8) fun data =>
-      let t := charged op w spent data
-      .write 4 (op.plus (w 9) 16) (op.low (t 10)) <|
-      .write 4 (op.plus (w 9) 20) (op.low (t 11)) <|
-        .tail (address (start+45)) (put (put t 10 (op.plus (w 9) 0)) 11 (op.plus (w 8) 0))
-  commit : Replay.callTarget code (start+45) = some (address write)
-  pop : Link.Epilogue code (start+47) 64 slots
+      .tail (address (start+34)) (put (put (put w 12 data) 10 (op.plus (w 9) 0)) 11 (op.plus (w 8) 0))
+  commit : Replay.callTarget code (start+34) = some (address write)
+  resume : ∀ w, runSegment code rv 1 (start+36) w = .tail (address (start+38)) w
+  pop : Link.Epilogue code (start+38) 64 slots
 
 structure Route (code : List Insn) (start txget : Nat) : Prop where
   args : ∀ op w, runSegment code op 3 (start+415) w =

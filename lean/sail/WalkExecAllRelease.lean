@@ -167,7 +167,7 @@ theorem Setup.constantArgs (env : Setup domain v caller pc program workspace slo
     ArgSpace domain v workspace width dataAddress rodata.length := by
   have := env.stack.rom
   exact env.arena.argSpace env.args.toWriteSpace env.args.away (by decide)
-    (by unfold OutsideWrite; change 0x1b4f0 + rodata.length ≤ _ ∨ _ ≤ 0x1b4f0; omega)
+    (by unfold OutsideWrite; change 0x1b4d0 + rodata.length ≤ _ ∨ _ ≤ 0x1b4d0; omega)
     env.input.constants env.apart.rom
 
 variable {act : Activation}
@@ -186,7 +186,7 @@ theorem Setup.handlers
   have step : StepWriter e lengths storage 3108 :=
     StepWriter.run (e := e) linked.linked.store push_route push_code linked.control.driver.image
       entry env.stack env.arena env.apart env.gap rfl resident
-  have rom : 0x1b844 ≤ 0x1b4f0+rodata.length := by decide +kernel
+  have rom : 0x1b824 ≤ 0x1b4d0+rodata.length := by decide +kernel
   have base : BaseHandler e lengths storage slots batchId 5333 2318 batchId.reader
       releaseBaseSites 3108 3120 :=
     ⟨ctrl, rfl, linked.control, releaseBaseLinks.reads, linked.linked, linked.access,
@@ -216,7 +216,7 @@ theorem Setup.core
   obtain ⟨base,step⟩ := env.handlers (act := act) (owner := owner) (dir := dir) (length := length)
     (lengths := lengths) (storage := storage) resident
   have ctrl : Control e (Cells e lengths storage) := base.ctrl
-  have rom : 0x1b844 ≤ 0x1b4f0+rodata.length := base.rom
+  have rom : 0x1b824 ≤ 0x1b4d0+rodata.length := base.rom
   have write : ValueWriter e lengths storage effects defs 3108 :=
     step.value linked.control entry env.stack env.arena
   have slice : SliceHandler e lengths storage slots effects batchId 5333 2318 batchId.reader

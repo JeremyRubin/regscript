@@ -17,7 +17,7 @@ variable {tx : Link.Transaction} {table pcNext fail machine field index src dst 
   {post : Cpu → Prop} {work : CSource.Charge.Work}
 
 
-def query (start : Nat) : Site := ⟨start+20,start+47,24,8⟩
+def query (start : Nat) : Site := ⟨start+20,start+38,24,8⟩
 
 def path (start : Nat) : Site := ⟨start+356,start+503,192,1240⟩
 

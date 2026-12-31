@@ -61,7 +61,7 @@ theorem WriteState.finishSlice {value : Option Bytes}
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
-    (origin : e.addr = 0x1b4f0) (write : StepWriter e lengths storage writer)
+    (origin : e.addr = 0x1b4d0) (write : StepWriter e lengths storage writer)
     (caller : SliceCaller e t pc b m)
     (layout : SliceOp.Layout (loadLinked e.text 0) slice)
     (store : SliceOp.WriteCode (loadLinked e.text 0) slice writer)

@@ -1307,13 +1307,13 @@ def check_programs(vm, invoke, args, ticks, fields):
 
     # Consume a wire amount in place and carry to the next byte.
     fields[9, 1] = pack("<Q", 255)
-    check(bytes.fromhex("00 b0 30 09 11 b0 04 00 11 c0 88") + pack("<Q", 256), 2 + 1 + 2, 3)
+    check(bytes.fromhex("00 b0 30 09 11 b0 04 00 11 c0 88") + pack("<Q", 256), 1 + 1 + 2, 3)
     check(bytes.fromhex("00 a0 22 ff 01 c0 82 fe 01"), 1 + 2, 2)
 
     # Both totals omit the index. The following SUB recovers the outputs.
     fields[13, 0], fields[14, 0] = pack("<Q", 100_000), pack("<Q", 10_000)
     totals = bytes.fromhex("00 b0 30 0d b1 30 0e b2 05 00 01 c2 88")
-    check(totals + pack("<Q", 90_000), 2 + 2 + 1 + 2, 4)
+    check(totals + pack("<Q", 90_000), 1 + 1 + 1 + 2, 4)
 
     # Three pushed values, counted zero, a two-sided trim and ALL.
     program = bytes.fromhex("00 2f 01 61 2f 01 62 2f 01 63")
@@ -1329,7 +1329,7 @@ def check_programs(vm, invoke, args, ticks, fields):
     parent = sha256(tag * 2 + low + leaf).digest()
     root = sha256(tag * 2 + parent + high).digest()
     path = bytes.fromhex("01 20 80 01 b0 30 06 11 cf 00 11 b1 90 b0 32 00 00 01 c0 a0")
-    check(path + root, 1 + 5 + 9 + 1 + 11 + 5, 5, 2, 6)
+    check(path + root, 1 + 1 + 9 + 1 + 11 + 5, 5, 2, 6)
 
     # Save two grouped pops in r0, then finalize in place with a suffix.
     program = bytes.fromhex("00 20 ff 10 2f 01 61 2f 01 62 10 00 02 00 81 10 1f 02 80 13 c0 a0")

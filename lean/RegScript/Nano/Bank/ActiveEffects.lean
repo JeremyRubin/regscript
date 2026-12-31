@@ -13,9 +13,9 @@ specialize_service trim from Extensions.Trim.trim using
   trimmed_eq, effects_eq, getBank_eq, putBank_eq
 
 specialize_service txSelect from Extensions.TxGet.select using Auth.le_eq, Auth.prevout_eq
-specialize_service txRead from Extensions.TxGet.read using txSelect_eq, Arithmetic.add_eq
+specialize_service txRead from Extensions.TxGet.read using txSelect_eq
 specialize_service txGet from Extensions.txGet using
-  txRead_eq, effects_eq, Registers.debit_eq, write_eq, Arithmetic.sub_eq
+  txRead_eq, effects_eq, write_eq
 
 specialize_service loadPath from Extensions.TapPath.loadPath using
   getBank_eq, putBank_eq, Registers.debit_eq, Arithmetic.mul_eq

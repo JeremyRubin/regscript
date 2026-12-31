@@ -22,13 +22,13 @@ def tag : Bytes := encode (taggedState "TapBranch")
 
 structure Constants (domain : Nat → Prop) (m : RAM) : Prop where
   words : Sha.Constants domain m
-  state : SourceOp.Borrow domain m 0x1b9c4 tag
+  state : SourceOp.Borrow domain m 0x1b9a4 tag
 
 theorem tag.size : tag.length = 40 := (tagged_size _).2
 
-theorem Constants.keep (ro : Constants domain m) (same : ∀ j, j < 0x1bbe0 → a j = m j) :
+theorem Constants.keep (ro : Constants domain m) (same : ∀ j, j < 0x1bbc0 → a j = m j) :
     Constants domain a :=
-  ⟨Sha.Update.constantsKeep ro.words (p := 0x1bbe0) (by decide) same,
+  ⟨Sha.Update.constantsKeep ro.words (p := 0x1bbc0) (by decide) same,
     ro.state.keep (fun _ _ hi => same _ (by rw [tag.size] at hi; omega))⟩
 
 def order (x y : Bytes) := if x < y then [x,y] else [y,x]

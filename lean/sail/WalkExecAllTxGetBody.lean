@@ -46,9 +46,8 @@ theorem BaseHandler.txGet
   have run := handler.txRun route code resolve back write data table current flag
     (sel := sel) (by rw [raw])
   rw [raw] at run
-  have model := txModel svc.transaction host k.ids pos b field sel st work family known
+  have model := txModel svc.transaction host k.ids pos b field sel st family known
     current.ready.cells.clean
-    (current.ready.state.budget.balance.symm.trans current.ready.words.remaining)
   change (Extensions.services svc.txContext host).ordinary _ _ _ _ _ = _ at model
   rw [model,List.length_cons,List.length_cons,
     show ∀ n : Nat, pos+1+(n+1+1) = pos+2+1+n by omega]

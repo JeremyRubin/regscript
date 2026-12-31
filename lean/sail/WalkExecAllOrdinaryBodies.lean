@@ -38,7 +38,7 @@ structure SliceBodies (e : Main) (data : Payload) (effects : ReleaseControl.Effe
 private theorem PackedBody.step
     (body : PackedBody e data effects defs route (packedHandler policy slice product bank route)
       k pos b kind ops rest)
-    (address : e.addr = 0x1b4f0)
+    (address : e.addr = 0x1b4d0)
     (packed : PackedCode e.text e.start byte policy slice product bank)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
@@ -60,7 +60,7 @@ theorem LinkedBase.other {svc : Link.Services}
     (known : LinkedBase e data effects defs sites)
     (slices : SliceBodies e data effects defs sites)
     (links : BaseLinks e.text e.bytes e.addr e.start sites)
-    (address : e.addr = 0x1b4f0)
+    (address : e.addr = 0x1b4d0)
     (packed : PackedCode e.text e.start byte policy sites.slice product bank)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)

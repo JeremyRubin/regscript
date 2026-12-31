@@ -16,7 +16,7 @@ variable {domain : Nat → Prop} {m a initial : RAM} {v caller : Registers}
   {pc origin size romSize workspace width owner : Nat} {work : Work}
 
 theorem MoveSpace.toPolicySpace (space : MoveSpace domain v origin size romSize workspace width) :
-    PolicySpace v origin size 0x1b4f0 romSize := by
+    PolicySpace v origin size 0x1b4d0 romSize := by
   have := space.room
   have := space.wire
   have := space.rom

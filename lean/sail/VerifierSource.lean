@@ -15,10 +15,10 @@ set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 private theorem zeroPointer (w : Registers) :
     runSegment code rv 2 (3383+42) w =
-      .tail (address (3383+44)) (put (put w 11 0x1b000) 11 0x1b744) := by
+      .tail (address (3383+44)) (put (put w 11 0x1b000) 11 0x1b724) := by
   have trace (op : Alu) : runSegment code op 2 (3383+42) w =
-      .tail (address (3383+44)) (put (put w 11 0x1b000) 11 (op.plus 0x1b000 1860)) := rfl
-  rw [trace, show rv.plus 0x1b000 1860 = 0x1b744 by decide +kernel]
+      .tail (address (3383+44)) (put (put w 11 0x1b000) 11 (op.plus 0x1b000 1828)) := rfl
+  rw [trace, show rv.plus 0x1b000 1828 = 0x1b724 by decide +kernel]
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in

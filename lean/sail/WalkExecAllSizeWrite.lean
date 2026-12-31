@@ -29,7 +29,7 @@ theorem sizeWrite
       e.addr e.bytes work calls (k.reader e.activation e.dir pos rest) e.activation.stack)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
-    (origin : e.addr = 0x1b4f0)
+    (origin : e.addr = 0x1b4d0)
     (control : ControlCode e.text e.bytes e.addr e.site e.start l policy take reader)
     (code : PolicyOp.WriteWord.Code (loadLinked e.text 0) word writer) :
     ∃ a u, ReadStep e.v a m ∧

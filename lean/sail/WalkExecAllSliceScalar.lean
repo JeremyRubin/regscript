@@ -30,7 +30,7 @@ theorem WriteState.scalarSlice
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ e.workspace)
     (endPtr : e.workspace+(3080+15*e.width) < 2^64)
-    (rom : 0x1b844 ≤ 0x1b4f0+e.bytes.length) (origin : e.addr = 0x1b4f0)
+    (rom : 0x1b824 ≤ 0x1b4d0+e.bytes.length) (origin : e.addr = 0x1b4d0)
     (caller : SliceCaller e t pc b m)
     (layout : SliceOp.Layout (loadLinked e.text 0) slice)
     (src : SliceOp.SourceCode (loadLinked e.text 0) slice source)

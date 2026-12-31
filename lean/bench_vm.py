@@ -58,7 +58,7 @@ def authenticated_path():
             + tapbranch(1, 0, 0, byte(1)) + emit(Op.READ, 2, 32) + verify_equal(1, 2))
     program = deque_program([(32, 128)], body)
     tx = make_p2mr_transaction(program, leaf_version=DEQUE_LEAF_VERSION)
-    return signed_sample({}, program, tx.output_program, tx, 27)
+    return signed_sample({}, program, tx.output_program, tx, 23)
 
 
 def workloads():

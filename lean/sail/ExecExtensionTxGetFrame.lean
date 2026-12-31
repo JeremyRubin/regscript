@@ -15,9 +15,9 @@ variable {domain : Nat → Prop} {v w t u : Registers} {m a z : RAM} {s : Cpu}
   {sel : UInt8} {bs xs : Bytes} {value : Option Bytes}
 
 variable {tx : Link.Transaction} {table pcNext fail machine field index src dst data : Nat}
-  {post : Cpu → Prop} {work : CSource.Charge.Work}
+  {post : Cpu → Prop}
 
-open WalkBatch CSource.Charge
+open WalkBatch
 
 variable {writer : Nat} {values : UInt8 → Option Bytes}
 
@@ -61,7 +61,7 @@ structure Write (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v u : Regis
     (pc start writer : Nat) (m : RAM) (data : Nat) (bs : Bytes) : Prop
     extends Nested.Frame domain v u 64 pc m where
   top : v 2 < 2^64
-  link : u 1 = address (start+47)
+  link : u 1 = address (start+36)
   machine : u 10 = v 10
   destination : u 11 = v 12
   ptr : u 12 = data
@@ -72,29 +72,30 @@ structure Write (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v u : Regis
 theorem Write.finish {ok : Bool} {cpu : Cpu}
     (write : Write text domain s v u pc start writer m data bs)
     (code : Code (loadLinked text 0) start word writer) (image : Link.Image text)
-    (result : Batch.CallResult text domain cpu u (start+47) z ok)
+    (result : Batch.CallResult text domain cpu u (start+36) z ok)
     (same : ∀ i, u 2 ≤ i → i < v 2 → z i = m i) :
     Batch.CallResult text domain cpu v pc z ok := by
   obtain ⟨_,t,held,bit,done⟩ := result
   have top := write.stack.top
   have frame := write.toFrame.keep (a := z) (fun i _ q => held i q)
     (fun i lo hi => same i (by rw [write.sp]; omega) hi)
-  obtain ⟨x,kept,status,back⟩ := frame.finish (start := start+47) code.pop image done write.top
+  obtain ⟨x,kept,status,back⟩ := frame.finish (start := start+38) code.pop image
+    (done.then_tail image (by decide) (code.resume _)) write.top
   exact ⟨_,x,kept,status.trans bit,back⟩
 
 def Prepared (text : List Nat) (domain : Nat → Prop) (v : Registers)
-    (pc p len start writer data : Nat) (m : RAM) (work : Work) (bs : Bytes) :
+    (pc p len start writer data : Nat) (m : RAM) (bs : Bytes) :
     Option Bytes → Cpu → Prop
   | none, s => ∃ z, Scope v z m ∧ OperandReader (v 11) p len z bs ∧ Batch.CallResult text domain s v pc z false
   | some xs, s =>
-    ∃ t z, Scope v z (receipt v m (bodyCost work (VM.units xs.length))) ∧
+    ∃ t z, Scope v z m ∧
       OperandReader (v 11) p len z bs ∧ Write text domain s v t pc start writer z data xs
 
 theorem Code.failure (code : Code (loadLinked text 0) start word writer)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+47) w a)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+38) w a)
     (h : Live domain v w pc p len m a bs) (zero : w 10 = 0) :
-    Prepared text domain v pc p len start writer data m work bs none s := by
-  obtain ⟨x,kept,status,back⟩ := h.toFrame.finish (start := start+47) code.pop image hit h.fits
+    Prepared text domain v pc p len start writer data m bs none s := by
+  obtain ⟨x,kept,status,back⟩ := h.toFrame.finish (start := start+38) code.pop image hit h.fits
   exact ⟨a,h.same,h.data,_,x,kept,status.trans zero,back⟩
 
 end

@@ -109,7 +109,7 @@ private def txGetTree : Tree :=
     decl "index" wide (asTy wide (lit 0)),
     test (cmp "&&" indexed (neg (readWord "index"))) no,
     spanDecl "value",
-    ret (truth (cmp "&&" (cmp "&&" ok (asTy "int" (charge len 8))) (asTy "int" put)))]
+    ret (truth (cmp "&&" ok (asTy "int" put)))]
 
 theorem txget_source :
     cTree! "extensions.c" "txget" ["-D_FORTIFY_SOURCE=0"] =

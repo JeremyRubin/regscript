@@ -67,7 +67,7 @@ def check(lib, workspace, program, *, stream=b"", peer=None, bad_reply=None, sta
 
 def cases(lib, w):
     def run(body, banks=(), **kw):
-        check(lib, w, deque_program(banks, body), **kw)
+        return check(lib, w, deque_program(banks, body), **kw)
 
     # The scanner must advance over these operands even in skipped code.
     for body in (trim_all(0), loadpath(0, 0x10), txget(0, TxField.INPUT_AMOUNT, 0x10),
@@ -81,7 +81,8 @@ def cases(lib, w):
         run(body + b"\x52\x20")
 
     for field in TxField:
-        run(txget(0, field, 0x10 if field.indexed else None))
+        receipt = run(txget(0, field, 0x10 if field.indexed else None))
+        assert receipt.budget_spent == 2  # One tick each for entry and dispatch.
     run(txget(0, TxField.OUTPUT_SCRIPT, 0x11), status=INVALID)
     run(txget(0, TxField.INPUT_AMOUNT, 0x10), bad_reply=b"", status=ERROR)
     for field in (TxField.SPENDING_TOTAL, TxField.TX_FEE):
@@ -107,7 +108,9 @@ def cases(lib, w):
     run(loadpath(0, 0x11), [(32, 128)], peer=peer, status=INVALID)
     for size in (520, 521):
         peer = TxInput(bytes(36), bytes(4), 0, bytes(size))
-        run(txget(1, TxField.INPUT_SCRIPT, 0x11), peer=peer, status=VALID if size == 520 else INVALID)
+        receipt = run(txget(1, TxField.INPUT_SCRIPT, 0x11), peer=peer, status=VALID if size == 520 else INVALID)
+        if size == 520:
+            assert receipt.budget_spent == 2
 
     # Loading a replacement path must discard even a full scratch bank.
     for depth in (0, 2, 128):

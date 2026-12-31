@@ -45,8 +45,7 @@ static bool txget(Machine *m, Reader *r, unsigned dst, unsigned field, bool inde
     if (indexed && !rs_extension_word(m, r, &index)) return false;
     RsSpan value = {0};
     return m->v->transaction && m->v->transaction(m->v->user, field, index, &value) &&
-           value.len <= RS_VALUE_BYTES && debit(m, units(value.len, 8)) &&
-           rs_write_value(m, dst, value);
+           value.len <= RS_VALUE_BYTES && rs_write_value(m, dst, value);
 }
 
 static DequeBank *hash_bank(Machine *m, unsigned id)

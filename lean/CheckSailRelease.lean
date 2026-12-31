@@ -845,7 +845,7 @@ theorem release_sources {ports : Option ServicePCs} {user table baseAddr : Nat}
     (streamRoom : src + length < 2^64)
     (streamSafe : StreamSafe (dequeView caller) workspace width src length)
     (streamWork : length ≠ 0 → AwayFromWorkspace workspace slots width src length)
-    (below : 0x1bbe0 ≤ dequeView caller 2 - execStackDepth)
+    (below : 0x1bbc0 ≤ dequeView caller 2 - execStackDepth)
     (ctx : Extensions.TxGet.Context) (host : ReleaseMachine.Host)
     (callbacks : ∀ pc, ports = some pc →
       Input.ServiceInput domain baseAddr workspace slots width table m (pc.bindHost ctx user host) pc.valueAt) :
@@ -1112,7 +1112,7 @@ theorem pooled_sources {ports : Option ServicePCs} {user : Nat} {domain : Nat �
     (streamStack : length ≠ 0 → Input.OutsideInput base src length)
     (streamWork : length ≠ 0 → AwayFromWorkspace p slots width src length)
     (fields : Input.ServiceFields domain (dequeView w) m (r 11))
-    (below : 0x1bbe0 ≤ base - 22576 - execStackDepth)
+    (below : 0x1bbc0 ≤ base - 22576 - execStackDepth)
     (callbacks : ∀ pc, ports = some pc →
       Input.ServiceInput domain base p slots width (r 11) m (pc.bindHost ctx user host) pc.valueAt)
     (machine : w 10 = base+80)
@@ -1237,7 +1237,7 @@ theorem pooled_program {ports : Option ServicePCs} {user : Nat} {domain : Nat �
     (streamRoom : src + e.stream.length < 2^64)
     (streamStack : e.stream.length ≠ 0 → Input.OutsideInput base src e.stream.length)
     (streamWork : e.stream.length ≠ 0 → AwayFromWorkspace p slots width src e.stream.length)
-    (below : 0x1bbe0 ≤ base - 22576 - execStackDepth)
+    (below : 0x1bbc0 ≤ base - 22576 - execStackDepth)
     (run : Input.AfterAuth domain s r m base p wire slots width src (r 11) e.stream e.decoded ticks ok)
     (callbacks : ok = true → Compute.entry e.decoded.length ≤ ticks.toNat →
       ∀ pc, ports = some pc →
@@ -1373,7 +1373,7 @@ theorem pooled_control {ports : Option ServicePCs} {domain : Nat → Prop} {s : 
     (absent : e.annex = none → w 7 = 0)
     (layout : Input.Layout domain base (r 11) (w 10) wire slots width e.decoded dataAddress rodata m)
     (workSafe : Input.OutsideOutput r (w 10) (workspaceSize slots width))
-    (below : 0x1bbe0 ≤ base - 22576 - execStackDepth)
+    (below : 0x1bbc0 ≤ base - 22576 - execStackDepth)
     (callbacks : Compute.entry e.decoded.length ≤ ticks.toNat → ∀ pc, ports = some pc →
       Input.ServiceInput domain base (w 10) slots width (r 11) m (pc.bindHost ctx user host) pc.valueAt)
     (supported : Compute.entry e.decoded.length ≤ ticks.toNat → SupportedMain ports width e.decoded ticks) :
@@ -1503,7 +1503,7 @@ structure PooledABI (ports : Option ServicePCs) (domain : Nat → Prop) (s : Cpu
       (e.stream.length ≠ 0 → Input.OutsideInput base refs.stream e.stream.length ∧
         Input.OutsideOutput r refs.stream e.stream.length ∧
         AwayFromWorkspace (r 10) slots width refs.stream e.stream.length)
-  below : e.admissible ticks = true → 0x1bbe0 ≤ base - 22576 - execStackDepth
+  below : e.admissible ticks = true → 0x1bbc0 ≤ base - 22576 - execStackDepth
   callbacks : e.admissible ticks = true → Compute.entry e.decoded.length ≤ ticks.toNat →
       ∀ pc, ports = some pc →
         Input.ServiceInput domain base (r 10) slots width (r 11) m (pc.bindHost ctx refs.user host) pc.valueAt ∧

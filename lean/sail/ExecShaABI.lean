@@ -28,9 +28,9 @@ def Outside (v : Registers) (p n : Nat) :=
   p+n ≤ base v ∨ v 2 ≤ p ∨ n = 0
 
 structure Constants (domain : Nat → Prop) (m : RAM) : Prop where
-  words : Mapped domain 256 0x1baa0
-  table : ∀ i, i < 64 → readLE m 4 (0x1baa0+4 * i) = Sha256Core.constants[i]!.toNat
-  pad : SourceOp.Borrow domain m 0x1bba0 (0x80 :: List.replicate 63 0)
+  words : Mapped domain 256 0x1ba80
+  table : ∀ i, i < 64 → readLE m 4 (0x1ba80+4 * i) = Sha256Core.constants[i]!.toNat
+  pad : SourceOp.Borrow domain m 0x1bb80 (0x80 :: List.replicate 63 0)
 
 structure Args (domain : Nat → Prop) (v : Registers) (pc : Nat) (m : RAM)
     (saved : Bytes) (parts : List Bytes) (finish framed : Bool) : Prop where
@@ -39,7 +39,7 @@ structure Args (domain : Nat → Prop) (v : Registers) (pc : Nat) (m : RAM)
   room : 720 ≤ v 2
   stack : Mapped domain 720 (base v)
   constants : Constants domain m
-  below : 0x1bbe0 ≤ base v
+  below : 0x1bbc0 ≤ base v
   state : SourceOp.Borrow domain m (v 10) saved
   size : v 11 = saved.length
   safe : Outside v (v 10) saved.length

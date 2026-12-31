@@ -19,7 +19,7 @@ variable {e : Main} {k : Scope} {lengths storage slots pos : Nat}
   {effects : ReleaseControl.Effects State} {defs : List Routine}
 
 theorem Control.packedArith (ctrl : Control e (Cells e lengths storage))
-    (origin : e.addr = 0x1b4f0)
+    (origin : e.addr = 0x1b4d0)
     (code : ControlCode e.text e.bytes e.addr e.site e.start site policy take reader)
     (dispatch : MoveCode e.text e.start byte policy)
     (linked : InputCode e.text e.bytes e.addr policy byte source)
@@ -30,7 +30,7 @@ theorem Control.packedArith (ctrl : Control e (Cells e lengths storage))
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ e.workspace)
     (endPtr : e.workspace+(3080+15*e.width) < 2^64)
-    (rom : 0x1b844 ≤ 0x1b4f0+e.bytes.length)
+    (rom : 0x1b824 ≤ 0x1b4d0+e.bytes.length)
     (finish : ResultCode (loadLinked e.text 0) policy)
     (model : ArithEffects effects)
     (write : ValueWriter e lengths storage effects defs writer)

@@ -32,7 +32,7 @@ structure Predefined (domain : Nat → Prop) (w : Registers) (m : RAM) : Prop wh
   room : 16 ≤ w 2
   stack : Mapped domain 16 (sp w)
   rom : Link.Rodata domain dataAddress rodata m
-  safe : 0x1bde8 ≤ sp w ∨ w 2 ≤ 0x1bda0
+  safe : 0x1bdc8 ≤ sp w ∨ w 2 ≤ 0x1bd80
   log : logAddress w+4 ≤ 2^64
   away : logAddress w+4 ≤ sp w ∨ w 2 ≤ logAddress w
 
@@ -42,14 +42,14 @@ variable {domain : Nat → Prop} {s : Cpu} {w t u : Registers}
 private def paramsAt (w : Registers) := defaults rv (put (enter rv w) 2 (sp w))
 
 private theorem locations (op : Alu) (w : Registers) :
-    defaults op w 10 = op.plus (op.plus 0x1c000 (2^64-0x248)) (w 16) ∧
-    defaults op w 13 = op.plus (op.plus 0x1c000 (2^64-0x230)) (op.left (w 13) 3) ∧
-    defaults op w 16 = op.plus (op.plus 0x1c000 (2^64-0x23c)) (w 16) := ⟨rfl,rfl,rfl⟩
+    defaults op w 10 = op.plus (op.plus 0x1c000 (2^64-0x268)) (w 16) ∧
+    defaults op w 13 = op.plus (op.plus 0x1c000 (2^64-0x250)) (op.left (w 13) 3) ∧
+    defaults op w 16 = op.plus (op.plus 0x1c000 (2^64-0x25c)) (w 16) := ⟨rfl,rfl,rfl⟩
 
 private theorem paramsAt.addresses (idx : w 13 < 3) :
-    rv.plus (paramsAt w 10) 0 = 0x1bdb8+w 13*4 ∧
-    rv.plus (paramsAt w 13) 0 = 0x1bdd0+w 13*8 ∧
-    rv.plus (paramsAt w 16) 0 = 0x1bdc4+w 13*4 := by
+    rv.plus (paramsAt w 10) 0 = 0x1bd98+w 13*4 ∧
+    rv.plus (paramsAt w 13) 0 = 0x1bdb0+w 13*8 ∧
+    rv.plus (paramsAt w 16) 0 = 0x1bda4+w 13*4 := by
   let r := put (enter rv w) 2 (sp w)
   obtain ⟨logs, pointers, sizes⟩ := locations rv r
   change rv.plus (defaults rv r 10) 0 = _ ∧ rv.plus (defaults rv r 13) 0 = _ ∧
@@ -86,7 +86,7 @@ private theorem loadParams (hit : Link.AtPC text domain s fuel ZstdPC.table w m)
   exact pushed.then_tail verifier_image (by decide) (zstd_sequence_table.constants _ _)
 
 private theorem savedWord {p n x : Nat} (h : Predefined domain w m)
-    (word : WordAt domain m n p x) (lo : 0x1bda0 ≤ p) (hi : p+n ≤ 0x1bde8) :
+    (word : WordAt domain m n p x) (lo : 0x1bd80 ≤ p) (hi : p+n ≤ 0x1bdc8) :
     WordAt domain (saved w m) n p x := by
   have top := Nat.sub_add_cancel h.room
   have := h.safe

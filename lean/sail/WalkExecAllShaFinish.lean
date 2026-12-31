@@ -56,7 +56,7 @@ theorem BaseHandler.streamFinish
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (code : StreamCode (loadLinked e.text 0) ext sites.byte sites.source segments sha update writer)
     (write : StepWriter e lengths storage writer)
-    (bytes : e.bytes = rodata) (below : 0x1bbe0 ≤ e.v 2-execStackDepth)
+    (bytes : e.bytes = rodata) (below : 0x1bbc0 ≤ e.v 2-execStackDepth)
     (installed : InstalledServices e svc) (good : svc.context.sha256 = Hash.sha256)
     (encoding : Encoding args f) (iv : flag f = 160 → raw = encode initial)
     (bounded : parts.all (fun x => x.length ≤ 520) = true)

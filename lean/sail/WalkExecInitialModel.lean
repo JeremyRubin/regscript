@@ -68,8 +68,8 @@ theorem borrow {image : List Nat} (rom : Link.Rodata domain dataAddress image m)
   · rw [length]
     intro i lo hi
     apply rom.mapped
-    · change 0x1b4f0 ≤ i; omega
-    change i < 0x1b4f0 + image.length; omega
+    · change 0x1b4d0 ≤ i; omega
+    change i < 0x1b4d0 + image.length; omega
   intro i x get
   have bound := (List.getElem?_eq_some_iff.mp get).choose
   rw [length] at bound
@@ -77,7 +77,7 @@ theorem borrow {image : List Nat} (rom : Link.Rodata domain dataAddress image m)
     (by rw [List.length_range]; exact bound), List.getElem_range] at get
   cases get
   rw [readLE, readLE, Nat.mul_zero, Nat.add_zero, show
-    0x1b974 + 40 * (id.toNat - 16) + i =
+    0x1b954 + 40 * (id.toNat - 16) + i =
       dataAddress + (0x484 + 40 * (id.toNat - 16) + i) by unfold dataAddress; omega,
     rom.bytes _ (by omega)]
 

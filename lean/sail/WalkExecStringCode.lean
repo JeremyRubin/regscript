@@ -18,7 +18,7 @@ variable {domain : Nat → Prop} {v w t u caller : Registers} {s : Cpu} {m a z :
   {text bytes : List Nat} {addr start writer site fuel pc owner : Nat}
   {work : Work} {calls : UInt32} {b id : UInt8}
 
-def specialPtr (id : UInt8) := 0x1b614 + 32 * id.toNat
+def specialPtr (id : UInt8) := 0x1b5f4 + 32 * id.toNat
 
 def stringTest (op : Alu) (t : Registers) (left : Nat) :=
   put (put t 10 (op.signed 32 left)) 11 (op.plus 0 4)
@@ -26,7 +26,7 @@ def stringTest (op : Alu) (t : Registers) (left : Nat) :=
 def stringArgs (op : Alu) (t : Registers) (spent : Nat) :=
   let r := put (put t 11 (op.signed 32 spent)) 10 (op.plus (t 10) (2^64-4))
   let r := put (put r 12 (op.left (t 12) 5)) 11 (op.plus (r 11) 4)
-  let r := put (put r 10 0x1b000) 10 (op.plus 0x1b000 1556)
+  let r := put (put r 10 0x1b000) 10 (op.plus 0x1b000 1524)
   let r := put (put r 12 (op.plus (r 10) (r 12))) 13 (op.plus 0 32)
   put (put r 10 (op.plus (t 19) 0)) 11 (op.plus (t 9) 0)
 

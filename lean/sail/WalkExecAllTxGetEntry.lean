@@ -78,28 +78,6 @@ theorem ExtensionEntry.txTable
     ((read_same _ _ (fun i lo hi => h.before i (by omega) (by omega) (by omega))).trans header)
     (h.state.trans h.machine)⟩
 
-theorem ExtensionEntry.txMachine
-    (h : ExtensionEntry e lengths storage k pos (args++rest) b st s a m work calls cursor
-      (ext+415) w t u)
-    (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell) :
-    PolicyOp.VerifyMachine e.domain (ExtensionOp.TxGet.entry u ext) m work := by
-  have entry := handler.ctrl.entry
-  have := h.caller.inner.top.trans h.caller.args.sp
-  have := h.frame.stack.top
-  have := h.frame.sp
-  have := entry.top
-  have := entry.high
-  have := entry.room
-  have := entry.machine
-  have machine : ExtensionOp.TxGet.entry u ext 10 = e.v 10 := h.state.trans h.machine
-  have sp : ExtensionOp.TxGet.entry u ext 2 = u 2 := rfl
-  have budget := h.ready.state.budget
-  refine ⟨by omega, by omega, fun i lo hi => entry.mapped i (by omega) (by omega),
-    ?_, by rw [machine]; exact budget.spent, by rw [machine]; exact budget.balance⟩
-  rw [machine, budget.pool]
-  unfold poolBase
-  omega
-
 end
 
 run_cmd auditExecution (allowPlatform := true)

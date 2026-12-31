@@ -55,7 +55,7 @@ theorem Scanner.operands (code : Scanner text bytes addr l)
 theorem Scanner.run (code : Scanner text bytes addr l)
     (hit : Link.AtPC text domain s fuel l.start v m) (r : Resources domain v p len pc)
     (input : OperandReader (v 10) p len m bs) (bound : v 11 < 16)
-    (rom : Link.Rodata domain addr bytes m) (safe : 0x1b714 ≤ base v ∨ v 2 ≤ 0x1b704) :
+    (rom : Link.Rodata domain addr bytes m) (safe : 0x1b6f4 ≤ base v ∨ v 2 ≤ 0x1b6e4) :
     ∃ cost u a, Preserved v u ∧ Kept v a m ∧
       Result v p len a (u 10) (suffix (selected (v 11)) bs) ∧
       Link.AtPC text domain s cost pc u a := by
@@ -68,7 +68,7 @@ theorem Scanner.run (code : Scanner text bytes addr l)
 theorem Scanner.frame (code : Scanner text bytes addr l)
     (hit : Link.AtPC text domain s fuel l.start v m) (r : Resources domain v p len pc)
     (input : OperandReader (v 10) p len m bs)
-    (rom : Link.Rodata domain addr bytes m) (safe : 0x1b714 ≤ base v ∨ v 2 ≤ 0x1b704)
+    (rom : Link.Rodata domain addr bytes m) (safe : 0x1b6f4 ≤ base v ∨ v 2 ≤ 0x1b6e4)
     (header : UInt8) (arg : v 11 = header.toNat / 16)
     (family : header.toNat / 16 ∈ [0,4,6,7,13,14]) :
     ∃ cost u a, Preserved v u ∧ Kept v a m ∧ Link.AtPC text domain s cost pc u a ∧

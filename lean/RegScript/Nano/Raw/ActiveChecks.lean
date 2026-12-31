@@ -27,12 +27,12 @@ private def check (code stream : Bytes) (expected : Observation)
 -- TXGET VERSION reaches VERIFY. An unassigned field skips it and the stream check.
 #guard check [0,0xb0,0x30,0,0x52,0x20] [] reject
 #guard check [0,0xb0,0x30,15,0x52,0x20] [0] (paid 1 0)
-#guard check [0,0xb0,0x30,5,0xc0,0x11] [] (paid 5 2) (annex := some [0x50])
+#guard check [0,0xb0,0x30,5,0xc0,0x11] [] (paid 4 2) (annex := some [0x50])
 
 -- Subtract TX_FEE from SPENDING_TOTAL and check the sole output.
 private def totals : Bytes := [0,0xb0,0x30,13,0xb1,0x30,14,0xb2,5,0,1,0xb3,0x30,11,0x10,0xc2,3]
-#guard check totals [] (paid 12 5)
-#guard check totals [] reject (ticks := 11)
+#guard check totals [] (paid 9 5)
+#guard check totals [] reject (ticks := 8)
 
 -- Only the selected arm can charge the SHA256STREAM instruction.
 private def conditional : Bytes := [0,0,8,0x53,0,3,0,0x11,0x20,0x10]
@@ -52,7 +52,7 @@ private def framed : Bytes :=
 
 private def rootOnly : Bytes :=
   [1,32,128,1,0xb0,0x30,6,0x10,0xcf,0,0x10,0xb2,0x32,0,0,0x10,0xc2,0,0x5f,0x80]
-#guard check rootOnly [] (paid 19 5) (some ⟨Vector.replicate 32 2, [], by simp, by decide⟩)
+#guard check rootOnly [] (paid 15 5) (some ⟨Vector.replicate 32 2, [], by simp, by decide⟩)
 #guard check rootOnly [] reject
 
 -- Reject a mismatched raw item, an incomplete sibling, and a bad annex.

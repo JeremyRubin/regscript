@@ -57,7 +57,7 @@ theorem streamStateMask (wire : Encoding args f) :
   cases wire <;> rw [flag_pack] <;> exact eq _
 
 def ivSpan (t : Registers) (m : RAM) :=
-  storeLE (storeLE m 8 (ExtensionOp.base t+1216) 0x1b974) 8 (ExtensionOp.base t+1224) 40
+  storeLE (storeLE m 8 (ExtensionOp.base t+1216) 0x1b954) 8 (ExtensionOp.base t+1224) 40
 
 theorem ivSpan.keep {i : Nat} (out : i < ExtensionOp.base t+1216 ∨ ExtensionOp.base t+1232 ≤ i) :
     ivSpan t m i = m i := by
@@ -71,7 +71,7 @@ theorem StreamFrame.init (h : StreamFrame domain t u pc m f)
     (hit : Link.AtPC text domain s fuel (ext+213) u m) :
     ∃ v, StreamFrame domain t v pc (ivSpan t m) f ∧ v 10 = f.count ∧ v 11 = f.state.toNat ∧
       Link.AtPC text domain s (fuel+10) (if f.state = 32 then ext+235 else ext+223) v (ivSpan t m) := by
-  let r := stateRegs rv u (flag f) 0x1b974 40
+  let r := stateRegs rv u (flag f) 0x1b954 40
   have regs : StreamFrame domain t r pc m f := by
     unfold r stateRegs
     iterate 7 refine StreamFrame.temp ?_ _ _ (.inl rfl)
@@ -85,7 +85,7 @@ theorem StreamFrame.init (h : StreamFrame domain t u pc m f)
     h.addr (i := 1224) (by decide)]
   refine Link.Reaches.load (fun i lo hi => h.stack.mapped i (by omega) (by omega))
     h.fields.modeByte ?_
-  refine Link.Reaches.load ptr.1 (ptr.2.trans (show _ = 0x1b974 by decide +kernel)) ?_
+  refine Link.Reaches.load ptr.1 (ptr.2.trans (show _ = 0x1b954 by decide +kernel)) ?_
   refine Link.Reaches.load len.1 (len.2.trans (show _ = 40 by decide +kernel)) ?_
   refine Link.Reaches.store rfl (Link.Reaches.store rfl ?_)
   dsimp only

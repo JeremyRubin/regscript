@@ -26,7 +26,7 @@ theorem BaseHandler.tapFold
     (code : ExtensionOp.Tap.Code (loadLinked e.text 0) tap sites.byte sites.operand word sha writer)
     (stream : ExtensionOp.Sha.Resume.Code (loadLinked e.text 0) sha update)
     (compress : ExtensionOp.Sha.Update.Code (loadLinked e.text 0) update)
-    (bytes : e.bytes = rodata) (below : 0x1bbe0 ≤ e.v 2-execStackDepth)
+    (bytes : e.bytes = rodata) (below : 0x1bbc0 ≤ e.v 2-execStackDepth)
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
     (caller : TapCaller e w t v b m)
     (hit : Link.AtPC e.text e.domain s fuel (tap+37) u m)

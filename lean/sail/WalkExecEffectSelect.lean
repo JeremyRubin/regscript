@@ -54,7 +54,7 @@ theorem EffectCode.select (code : EffectCode text bytes addr start policy)
   dsimp only at check
   rw [regs.dst, if_neg (mt condition.mp (by rw [assigned]; simp))] at check
   have first := hit.then_tail code.exit.image (by decide) check
-  have data : readLE m 1 (0x1b6f4 + lo b) = kind.toNat := by
+  have data : readLE m 1 (0x1b6d4 + lo b) = kind.toNat := by
     have word := (code.table rom).values ⟨lo b, small⟩
     dsimp only at word
     rw [header, assigned] at word
@@ -62,10 +62,10 @@ theorem EffectCode.select (code : EffectCode text bytes addr start policy)
   let r := Effect.tested rv t
   have dst : r 13 = lo b := regs.dst
   have mode : r 8 = 0 := regs.mode
-  have addrEq : rv.plus (rv.plus (rv.plus 0x1b000 1780) (r 13)) 0 = 0x1b6f4 + lo b := by
+  have addrEq : rv.plus (rv.plus (rv.plus 0x1b000 1748) (r 13)) 0 = 0x1b6d4 + lo b := by
     rw [dst]
-    exact (show ∀ i : Fin 16, rv.plus (rv.plus (rv.plus 0x1b000 1780) i.val) 0 =
-      0x1b6f4 + i.val by decide +kernel) ⟨lo b, small⟩
+    exact (show ∀ i : Fin 16, rv.plus (rv.plus (rv.plus 0x1b000 1748) i.val) 0 =
+      0x1b6d4 + i.val by decide +kernel) ⟨lo b, small⟩
   have inner (op : Alu) :
       Frame domain w (site+216) (Effect.selected op (Effect.tested op t) kind.toNat) m := by
     unfold Effect.selected Effect.tested

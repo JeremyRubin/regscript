@@ -38,7 +38,7 @@ def ProductReady (e : Main) (k : Scope) (pos : Nat) (bs : Bytes) (s : Cpu) (w : 
 theorem Paid.productEntry
     (paid : Paid e (invariant e (Cells e lengths storage)) k pos b
       (kind::(highPrefix kind high ++ bs)) st s a z work calls cursor w)
-    (origin : e.addr = 0x1b4f0)
+    (origin : e.addr = 0x1b4d0)
     (control : ControlCode e.text e.bytes e.addr e.site e.start site policy take reader)
     (packed : PackedCode e.text e.start byte policy slice product bank)
     (code : EntryCode (loadLinked e.text 0) product byte)

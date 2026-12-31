@@ -39,7 +39,7 @@ open ReleaseMachine
 
 private def testTx : Host.Tx :=
   ⟨2, 0, [⟨Vector.replicate 32 0, 7, ⟨1000, [0x51]⟩, 0xfffffffd⟩],
-    [⟨258, [0x51, 0x00]⟩, ⟨300, [0x51]⟩]⟩
+    [⟨258, [0x51, 0x00]⟩, ⟨300, List.replicate 520 1⟩]⟩
 
 private def selected : TxGet.AuthenticatedPath :=
   ⟨Vector.replicate 32 2, [List.replicate 32 1, List.replicate 32 255], by simp, by decide⟩
@@ -52,25 +52,30 @@ private def spend (program : Bytes) (ticks : Nat := 100) (witness : Bytes := [])
 #guard (spend [0, 0xb0, 0x30, 11, 0x10, 0xb0, 4, 0, 0x11]).map (fun s => s.registers 0) ==
   some [3, 1, 0, 0, 0, 0, 0, 0]
 
+-- A 520-byte script takes one dispatch after the entry tick.
+#guard (spend [0, 0xb0, 0x30, 12, 0x11] 2).map (fun s =>
+    (s.registers 0, s.remaining, s.dispatched)) == some (List.replicate 520 1, 0, 1)
+#guard (spend [0, 0xb0, 0x30, 12, 0x11] 1).isNone
+
 -- SPENDING_TOTAL and TX_FEE have no index. Their difference equals
--- both outputs combined, with exactly five execution ticks.
+-- both outputs combined, with exactly three execution ticks.
 private def recoverOutputs : Bytes := [0, 0xb0, 0x30, 13, 0xb1, 0x30, 14, 0xb2, 5, 0, 1]
-#guard (spend recoverOutputs 7).map (fun s =>
+#guard (spend recoverOutputs 5).map (fun s =>
     (s.registers 0, s.registers 1, s.registers 2, s.remaining, s.dispatched)) ==
       some (Host.le 8 1000, Host.le 8 442, Host.le 8 558, 0, 3)
-#guard (spend recoverOutputs 6).isNone
+#guard (spend recoverOutputs 4).isNone
 
 -- TXGET, LOADPATH, COUNT, PATH TAPBRANCH, then reload and trim the bank.
 private def foldPath : Bytes :=
   [1, 32, 128, 1, 0xb0, 0x30, 6, 0x10, 0xcf, 0, 0x10, 0xb1, 0x90,
    0xb2, 0x32, 0, 0, 1, 0xcf, 0, 0x10, 0x5f, 0, 0x10, 0x10, 0x5f, 0x80, 0xb3, 0x90]
 
-#guard (spend foldPath 43).map (fun s =>
+#guard (spend foldPath 39).map (fun s =>
     (s.remaining, s.dispatched, s.hashCalls, s.hashBlocks, s.registers 1, s.registers 2,
      s.registers 3)) == some (0, 8, 2, 6, ReleaseWords.word 2,
     VM.bigEndian 0xec8334cc23395f82c5bfabdc4d439911a67d923420c6d0478e954a8075e393c0 32,
     ReleaseWords.word 0)
-#guard (spend foldPath 42).isNone
+#guard (spend foldPath 38).isNone
 
 -- Stream 1024 zeros from IV, then finalize using the updated r0.
 private def longHash : Bytes :=
@@ -85,15 +90,15 @@ private def longHash : Bytes :=
 private def tagged : Bytes :=
   [0, 0x20, 0xff, 18, 0xbf, 0x30, 6, 0x10, 0xbf, 0x30, 6, 0x10, 0x11, 31, 2, 0x80, 0x81]
 
-#guard (spend tagged 20).map (fun s =>
+#guard (spend tagged 12).map (fun s =>
     (s.remaining, s.hashBlocks, s.registers 1)) == some (0, 2,
     VM.bigEndian 0xf56b1ce9dd5a4ce442b0bfb2a78757ec51b4be11f71daa56dd9ccb5a9f038c5d 32)
-#guard (spend tagged 19).isNone
+#guard (spend tagged 11).isNone
 
 -- Indexed reads inside a loop and a called routine use the same transaction.
-#guard (spend [0, 0x50, 1, 4, 0xb1, 0x30, 11, 0x30] 7).map (fun s =>
+#guard (spend [0, 0x50, 1, 4, 0xb1, 0x30, 11, 0x30] 5).map (fun s =>
     (s.registers 1, s.remaining)) == some (Host.le 8 300, 0)
-#guard (spend [8, 0x40, 0xb1, 0x30, 11, 0x10, 0x5c, 0] 5).map (fun s =>
+#guard (spend [8, 0x40, 0xb1, 0x30, 11, 0x10, 0x5c, 0] 4).map (fun s =>
     (s.registers 1, s.remaining)) == some (Host.le 8 258, 0)
 
 -- Only an unassigned field or string can short-circuit the failing VERIFY.

@@ -41,8 +41,8 @@ theorem Frame.keep (frame : Frame domain v pc w m) (regs : Restores w t)
   exact fun i lo hi => same i (by omega) (by omega)
 
 structure Protected (v : Registers) : Prop where
-  stack : 0x1b528 ≤ v 2-4000 ∨ v 2 ≤ 0x1b4f0
-  cursor : 0x1b528 ≤ v 12+16 ∨ v 12+24 ≤ 0x1b4f0
+  stack : 0x1b508 ≤ v 2-4000 ∨ v 2 ≤ 0x1b4d0
+  cursor : 0x1b508 ≤ v 12+16 ∨ v 12+24 ≤ 0x1b4d0
 
 theorem Caller.table (h : Caller domain v pc p len) (data : Table domain start m)
     (safe : Protected v) : Table domain start (consumed v len b bs m) := by
@@ -54,7 +54,7 @@ theorem Caller.table (h : Caller domain v pc p len) (data : Table domain start m
 /-- Only a successful execution debit writes to the three meter words. -/
 structure SeparateMeter (v : Registers) : Prop where
   stack : v 10+28 ≤ v 2-40 ∨ v 2 ≤ v 10+16
-  table : v 10+28 ≤ 0x1b4f0 ∨ 0x1b528 ≤ v 10+16
+  table : v 10+28 ≤ 0x1b4d0 ∨ 0x1b508 ≤ v 10+16
 
 theorem Table.update (data : Table domain start m) (sep : SeparateMeter v) :
     Table domain start (Batch.update v m work calls) := by

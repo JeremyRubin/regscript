@@ -8,7 +8,7 @@ noncomputable section
 open Verifier
 
 def stateRegs (op : Alu) (w : Registers) (x0 x1 x2 : Nat) :=
-  let y3 := op.plus 0x1c000 (2^64-1392)
+  let y3 := op.plus 0x1c000 (2^64-1424)
   let y5 := op.mask x0 127
   let y6 := op.plus 0 32
   let w := put (put (put w 11 0x1c000) 12 x0) 13 x1
@@ -46,8 +46,8 @@ def prepareRegs (op : Alu) (w : Registers) :=
 structure SourceCode (code : List Insn) (start source segments : Nat) : Prop where
   state : ∀ op w, runSegment code op 10 (start+213) w =
     .read 1 (op.plus (w 2) 1236) fun x0 =>
-    .read 8 (op.plus 0x1c000 (2^64-1392)) fun x1 =>
-    .read 8 (op.plus (op.plus 0x1c000 (2^64-1392)) 8) fun x2 =>
+    .read 8 (op.plus 0x1c000 (2^64-1424)) fun x1 =>
+    .read 8 (op.plus (op.plus 0x1c000 (2^64-1424)) 8) fun x2 =>
     .write 8 (op.plus (w 2) 1216) x1 <|
     .write 8 (op.plus (w 2) 1224) x2 <|
     let t := stateRegs op w x0 x1 x2

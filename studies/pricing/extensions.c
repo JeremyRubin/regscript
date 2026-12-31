@@ -176,16 +176,16 @@ int main(void)
     BENCH("TRIM 2 3", 1, 0x5f, 0, 0x12, 0x13);
     BENCH("TRIM 520000 0 via registers", 1, 0x5f, 0, 6, 7);
 
-    BENCH("TXGET VERSION", 2, 0xb8, 0x30, RS_TX_VERSION);
-    BENCH("TXGET INPUT_AMOUNT", 2, 0xb8, 0x30, RS_TX_INPUT_AMOUNT, 0x10);
-    BENCH("TXGET SPENDING_TOTAL", 2, 0xb8, 0x30, RS_TX_SPENDING_TOTAL);
-    BENCH("TXGET TX_FEE", 2, 0xb8, 0x30, RS_TX_FEE);
-    BENCH("TXGET INPUT_LEAFHASH", 5, 0xb8, 0x30, RS_TX_INPUT_LEAFHASH, 0x10);
-    BENCH("TXGET OUTPUT_SCRIPT 34 B", 6, 0xb8, 0x30, RS_TX_OUTPUT_SCRIPT, 0x10);
+    BENCH("TXGET VERSION", 1, 0xb8, 0x30, RS_TX_VERSION);
+    BENCH("TXGET INPUT_AMOUNT", 1, 0xb8, 0x30, RS_TX_INPUT_AMOUNT, 0x10);
+    BENCH("TXGET SPENDING_TOTAL", 1, 0xb8, 0x30, RS_TX_SPENDING_TOTAL);
+    BENCH("TXGET TX_FEE", 1, 0xb8, 0x30, RS_TX_FEE);
+    BENCH("TXGET INPUT_LEAFHASH", 1, 0xb8, 0x30, RS_TX_INPUT_LEAFHASH, 0x10);
+    BENCH("TXGET OUTPUT_SCRIPT 34 B", 1, 0xb8, 0x30, RS_TX_OUTPUT_SCRIPT, 0x10);
     fields[RS_TX_OUTPUT_SCRIPT].len = 0;
     BENCH("TXGET OUTPUT_SCRIPT 0 B", 1, 0xb8, 0x30, RS_TX_OUTPUT_SCRIPT, 0x10);
     fields[RS_TX_OUTPUT_SCRIPT].len = 520;
-    BENCH("TXGET OUTPUT_SCRIPT 520 B", 66, 0xb8, 0x30, RS_TX_OUTPUT_SCRIPT, 7);
+    BENCH("TXGET OUTPUT_SCRIPT 520 B", 1, 0xb8, 0x30, RS_TX_OUTPUT_SCRIPT, 7);
 
     *b = (DequeBank){.capacity = 128, .count = 128, .width = 32, .stride = 32, .first = 7};
     static const unsigned depths[] = {0, 1, 8, 32, 128};
@@ -247,7 +247,7 @@ int main(void)
     host.transaction = indexed_read;
     mask = 1023;
     for (unsigned i = 0; i <= mask; ++i) indexed[i] = (RsSpan){backing + i * 520, 520};
-    BENCH("TXGET 520 B varying across 1024 scripts", 66, 0xb8, 0x30, RS_TX_OUTPUT_SCRIPT, 7);
+    BENCH("TXGET 520 B varying across 1024 scripts", 1, 0xb8, 0x30, RS_TX_OUTPUT_SCRIPT, 7);
     *b = (DequeBank){.capacity = 128, .count = 128, .width = 32, .stride = 32, .first = 7};
     mask = 511;
     for (unsigned i = 0; i <= mask; ++i) indexed[i] = (RsSpan){backing + i * 4096, 4096};

@@ -29,9 +29,9 @@ theorem ExtensionEntry.txAccess
       (pos+(args++rest).length)) (sel : UInt8) :
     ∃ ptr data, (∀ index, operand (SourceOp.value st.registers st.banks k.ids.head?) (u 13) sel = some index →
       Access e.text e.domain svc.transaction (entry u ext) (e.caller 11+e.activation.origin e.dir)
-        (pos+(args++rest).length) ptr data index m work) ∧
-      ∀ xs, result svc.transaction (SourceOp.value st.registers st.banks k.ids.head?) (u 13) sel work = some xs →
-        TransactionSpan e data xs ∧ xs.length ≤ 520 ∧ VM.units xs.length ≤ st.remaining := by
+        (pos+(args++rest).length) ptr data index m) ∧
+      ∀ xs, result svc.transaction (SourceOp.value st.registers st.banks k.ids.head?) (u 13) sel = some xs →
+        TransactionSpan e data xs ∧ xs.length ≤ 520 := by
   obtain ⟨ptr,slots,clear⟩ := h.txTable handler table
   have regs := handler.ctrl.entry
   have := regs.top
@@ -51,10 +51,8 @@ theorem ExtensionEntry.txAccess
   refine ⟨ptr,src,?_,?_⟩
   · intro i found
     rw [index_eq i found]
-    have := h.ready.state.outside.2
-    have bound : e.activation.origin e.dir + (pos+(args++rest).length) ≤ e.program.length :=
-      h.ready.state.driver.bounds.2
-    refine ⟨h.txMachine handler,input,by omega,by omega,slots,by omega,by omega,storage,?_⟩
+    refine ⟨by omega,fun i lo hi => regs.mapped i (by omega) (by omega),
+      input,by omega,slots,by omega,by omega,storage,?_⟩
     intro xs supplied
     obtain ⟨safe,empty⟩ := valid xs supplied
     by_cases nil : xs = []
@@ -74,11 +72,8 @@ theorem ExtensionEntry.txAccess
   unfold accept at selected
   split at selected
   · contradiction
-  split at selected
-  · cases selected
-    have := h.ready.state.budget.balance.symm.trans h.ready.words.remaining
-    exact ⟨(valid _ supplied).1,by omega,by omega⟩
-  contradiction
+  cases selected
+  exact ⟨(valid _ supplied).1,by omega⟩
 
 end
 

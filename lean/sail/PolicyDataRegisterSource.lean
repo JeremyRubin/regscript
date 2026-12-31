@@ -89,8 +89,8 @@ theorem Linked.register (release : Linked text bytes policy operand source write
     (header : Mapped domain 24 (v 11)) (above : v 2 ≤ v 11) (below : v 11+24 ≤ v 10)
     (wire : Mapped domain len p) (input : OperandReader (v 11) p len m (sel::bs))
     (apart : p+len ≤ base v ∨ v 2 ≤ p)
-    (rom : Link.Rodata domain 0x1b4f0 bytes m)
-    (safe : 0x1b4f0+bytes.length ≤ base v ∨ v 2 ≤ 0x1b4f0)
+    (rom : Link.Rodata domain 0x1b4d0 bytes m)
+    (safe : 0x1b4d0+bytes.length ≤ base v ∨ v 2 ≤ 0x1b4d0)
     (ws : Workspace domain v m d mask workspace width)
     (small : v 13 < 15) (ordinary : 2 ^ v 13 &&& mask = 0)
     (src : RegisterSource domain m d workspace width sel xs) :

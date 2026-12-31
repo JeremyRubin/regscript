@@ -14,17 +14,17 @@ def alphabet (i : Nat) := if i = 0 then 36 else if i = 1 then 32 else 53
 def maxLog (i : Nat) := if i = 1 then 8 else 9
 def defaultLog (i : Nat) := if i = 1 then 5 else 6
 def defaultSize (i : Nat) := if i = 1 then 29 else alphabet i
-def defaultData (i : Nat) := if i = 0 then 0x1bde8 else if i = 1 then 0x1be30 else 0x1be6a
+def defaultData (i : Nat) := if i = 0 then 0x1bdc8 else if i = 1 then 0x1be10 else 0x1be4a
 
 def WordAt (domain : Nat → Prop) (m : RAM) (n p v : Nat) :=
   Mapped domain n p ∧ readLE m n p = v
 
 structure Constants (domain : Nat → Prop) (m : RAM) (i : Nat) : Prop where
-  symbols : WordAt domain m 4 (0x1bda0 + i*4) (alphabet i)
-  max : WordAt domain m 4 (0x1bdac + i*4) (maxLog i)
-  log : WordAt domain m 4 (0x1bdb8 + i*4) (defaultLog i)
-  size : WordAt domain m 4 (0x1bdc4 + i*4) (defaultSize i)
-  ptr : WordAt domain m 8 (0x1bdd0 + i*8) (defaultData i)
+  symbols : WordAt domain m 4 (0x1bd80 + i*4) (alphabet i)
+  max : WordAt domain m 4 (0x1bd8c + i*4) (maxLog i)
+  log : WordAt domain m 4 (0x1bd98 + i*4) (defaultLog i)
+  size : WordAt domain m 4 (0x1bda4 + i*4) (defaultSize i)
+  ptr : WordAt domain m 8 (0x1bdb0 + i*8) (defaultData i)
 
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
@@ -44,10 +44,10 @@ theorem Constants.release {domain : Nat → Prop} {m : RAM} {i : Nat}
   obtain ⟨a, b, c, d, e⟩ := words ⟨i, index⟩
   have := within
   have load (n off p v : Nat) (size : off+n ≤ rodata.length)
-      (addr : 0x1b4f0+off = p) (val : readLE (Link.dataBytes rodata) n off = v) :
+      (addr : 0x1b4d0+off = p) (val : readLE (Link.dataBytes rodata) n off = v) :
       WordAt domain m n p v := by
     obtain ⟨mapped, value⟩ := rom.load size
-    rw [show dataAddress = 0x1b4f0 from rfl, addr] at mapped value
+    rw [show dataAddress = 0x1b4d0 from rfl, addr] at mapped value
     exact ⟨mapped, value.trans val⟩
   exact ⟨load _ (0x8b0 + i*4) _ _ (by omega) (by omega) a,
     load _ (0x8bc + i*4) _ _ (by omega) (by omega) b,

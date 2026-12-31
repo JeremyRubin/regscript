@@ -15,9 +15,9 @@ variable {domain : Nat → Prop} {v w t u : Registers} {m a z : RAM} {s : Cpu}
   {sel : UInt8} {bs xs : Bytes} {value : Option Bytes}
 
 variable {tx : Link.Transaction} {table pcNext fail machine field index src dst data : Nat}
-  {post : Cpu → Prop} {work : CSource.Charge.Work}
+  {post : Cpu → Prop}
 
-open WalkBatch CSource.Charge
+open WalkBatch
 
 variable {writer : Nat} {values : UInt8 → Option Bytes}
 
@@ -29,8 +29,7 @@ abbrev ReadyWords (text : List Nat) (domain : Nat → Prop) (word byte source : 
 def suffix (field : Nat) (sel : UInt8) (bs : Bytes) := if indexFlag field = 0 then bs else sel::bs
 def operand (values : UInt8 → Option Bytes) (field : Nat) (sel : UInt8) :=
   if indexFlag field = 0 then some 0 else (number values sel).map UInt64.toNat
-def result (tx : Link.Transaction) (values : UInt8 → Option Bytes) (field : Nat) (sel : UInt8)
-    (work : Work) := (operand values field sel).bind fun i => payload tx field i work
+def result (tx : Link.Transaction) (values : UInt8 → Option Bytes) (field : Nat) (sel : UInt8) := (operand values field sel).bind fun i => payload tx field i
 
 theorem Code.readIndex (code : Code (loadLinked text 0) start word writer) (image : Link.Image text)
     (hit : Link.AtPC text domain s fuel (start+10) w a)
@@ -38,9 +37,9 @@ theorem Code.readIndex (code : Code (loadLinked text 0) start word writer) (imag
     (words : ReadyWords text domain word byte source v m values) (input : Reader domain v p len)
     (indexed : indexFlag (v 13) ≠ 0)
     (access : ∀ index, operand values (v 13) sel = some index →
-      Access text domain tx v p len table data index m work) :
+      Access text domain tx v p len table data index m) :
     Link.ThroughTransaction text domain tx
-      (Prepared text domain v pc p len start writer data m work bs (result tx values (v 13) sel work)) s := by
+      (Prepared text domain v pc p len start writer data m bs (result tx values (v 13) sel)) s := by
   let t := put (put (put w 12 (rv.plus (w 2) 24)) 10 (rv.plus (w 9) 0)) 1 (address (start+14))
   have entry : Link.AtPC text domain s (fuel+2+2) word t a :=
     (hit.then_tail image (by decide) (code.args rv w)).then_tail image (by decide)
@@ -89,9 +88,9 @@ theorem Code.run (code : Code (loadLinked text 0) start word writer) (image : Li
     (dataIn : OperandReader (v 11) p len m (suffix (v 13) sel bs))
     (words : ReadyWords text domain word byte source v m values)
     (access : ∀ index, operand values (v 13) sel = some index →
-      Access text domain tx v p len table data index m work) :
+      Access text domain tx v p len table data index m) :
     Link.ThroughTransaction text domain tx
-      (Prepared text domain v pc p len start writer data m work bs (result tx values (v 13) sel work)) s := by
+      (Prepared text domain v pc p len start writer data m bs (result tx values (v 13) sel)) s := by
   obtain ⟨entered,frame⟩ := Nested.enter stack image hit code.push
   let w := put v 2 (base v)
   let t := setup rv w

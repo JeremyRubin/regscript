@@ -65,7 +65,7 @@ private theorem Site.oneCursor (site : Site domain w m input) (mode : w 14 = 1) 
 private theorem Site.oneInput (site : Site domain w m input) (mode : w 14 = 1)
     (pos : 0 < input.size) : SymbolInput domain w m (source w m) input.size := by
   have span : 0x8f8 ≤ rodata.length := by decide +kernel
-  have base : dataAddress = 0x1b4f0 := rfl
+  have base : dataAddress = 0x1b4d0 := rfl
   have := site.index
   have := site.below
   have := site.above

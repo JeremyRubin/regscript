@@ -897,7 +897,10 @@ theorem marker_eq (k : Nat) :
                 ("field <= RS_TX_OUTPUT_SCRIPT", "field <= RS_TX_SPENDING_TOTAL", "extension_source"),
                 ("fields->framed = code >= 0x80", "fields->framed = code >= 0xc1", "stream_fields_source"))
         check_c(root, env, "Extensions/BankSource", "interpreter/extensions.c",
-                ("if (indexed &&", "if (!indexed &&", "txget_source"))
+                ("if (indexed &&", "if (!indexed &&", "txget_source"),
+                ("value.len <= RS_VALUE_BYTES && rs_write_value",
+                 "value.len <= RS_VALUE_BYTES && debit(m, units(value.len, 8)) && rs_write_value",
+                 "txget_source"))
         check_c(root, env, "CSource/Dispatch/Base", "interpreter/internal.h",
                 ("OP_JOIN = 6", "OP_JOIN = 16", "route_eq"),
                 ("OP_PATH = 7", "OP_PATH = 17", "route_eq"))

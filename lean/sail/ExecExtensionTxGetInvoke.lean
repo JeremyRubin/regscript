@@ -14,23 +14,51 @@ variable {domain : Nat → Prop} {v w t u : Registers} {m a z : RAM} {s : Cpu}
   {sel : UInt8} {bs xs : Bytes} {value : Option Bytes}
 
 variable {tx : Link.Transaction} {table pcNext fail machine field index src dst data : Nat}
-  {post : Cpu → Prop} {work : CSource.Charge.Work}
+  {post : Cpu → Prop}
 
-open WalkBatch CSource.Charge
+open WalkBatch
 
 variable {writer : Nat} {values : UInt8 → Option Bytes}
 
 
-def payload (tx : Link.Transaction) (field index : Nat) (work : Work) :=
-  (tx.value field index).bind (accept work)
+structure Access (text : List Nat) (domain : Nat → Prop) (tx : Link.Transaction)
+    (v : Registers) (p len table data index : Nat) (m : RAM) : Prop where
+  above : v 2 ≤ v 10
+  mapped : Mapped domain 8 (v 10+8)
+  reader : Reader domain v p len
+  separate : v 10+352 ≤ v 11 ∨ v 11+24 ≤ v 10
+  host : Table text domain tx (v 10) table m
+  stack : table+88 ≤ v 2-112 ∨ v 2 ≤ table
+  header : table+88 ≤ v 11 ∨ v 11+24 ≤ table
+  span : Storage domain (v 10) (v 2-112) (v 2) data m (tx.value (v 13) index)
+  cursor : ∀ xs, tx.value (v 13) index = some xs → data+xs.length ≤ v 11+16 ∨ v 11+24 ≤ data
+
+theorem Access.current (h : Access text domain tx v p len table data index m)
+    (same : Scope v a m) :
+    Access text domain tx v p len table data index a := by
+  have := h.above
+  have := h.separate
+  have := h.header
+  have := h.stack
+  refine {h with
+    host := h.host.keep (fun k lo hi => same k (by omega) (by omega))
+      (fun k lo hi => same k (by omega) (by omega))
+    span := {h.span with span := ?_} }
+  intro xs found
+  have := h.span.separate xs found
+  have := h.cursor xs found
+  exact (h.span.span xs found).keep (fun k lo hi => same k (by omega) (by omega))
+
+def payload (tx : Link.Transaction) (field index : Nat) :=
+  (tx.value field index).bind accept
 
 theorem Code.ask (code : Code (loadLinked text 0) start word writer) (image : Link.Image text)
     (hit : Link.AtPC text domain s fuel (start+20) w a) (live : Live domain v w pc p len m a bs)
-    (access : Access text domain tx v p len table data index m work)
+    (access : Access text domain tx v p len table data index m)
     (target : w 14 = address tx.target) (pointer : w 10 = table)
     (input : readLE a 8 (base v+24) = index) :
     Link.ThroughTransaction text domain tx
-      (Prepared text domain v pc p len start writer data m work bs (payload tx (v 13) index work)) s := by
+      (Prepared text domain v pc p len start writer data m bs (payload tx (v 13) index)) s := by
   have top : base v+64 = v 2 := live.stack.top
   have := live.fits
   have := live.stack.room
@@ -63,29 +91,29 @@ theorem Code.ask (code : Code (loadLinked text 0) start word writer) (image : Li
     exact returned
   unfold payload
   rw [found]
-  exact .done (code.check image ready active (access.current active.same) result found zero)
+  exact .done (code.check image ready active result zero)
 
 def clear (v : Registers) (a : RAM) :=
   storeLE (storeLE a 8 (base v+8) 0) 8 (base v+16) 0
 
 theorem Code.query (code : Code (loadLinked text 0) start word writer) (image : Link.Image text)
     (hit : Link.AtPC text domain s fuel (start+15) w a) (live : Live domain v w pc p len m a bs)
-    (access : Access text domain tx v p len table data index m work)
+    (access : Access text domain tx v p len table data index m)
     (input : readLE a 8 (base v+24) = index) :
     Link.ThroughTransaction text domain tx
-      (Prepared text domain v pc p len start writer data m work bs (payload tx (v 13) index work)) s := by
+      (Prepared text domain v pc p len start writer data m bs (payload tx (v 13) index)) s := by
   have top : base v+64 = v 2 := live.stack.top
   have := live.fits
   have sp : w 2 = base v := live.sp
   have current := access.current live.same
-  have := current.machine.room
+  have := current.reader.machineRoom
   obtain ⟨offset,_,mapped,_,nonnull,_⟩ := current.host.addresses
   let t := put (put w 10 table) 14 (address tx.target)
   let z := clear v a
   have step : Link.AtPC text domain s (fuel+5) (start+20) t z := by
     apply hit.then_segment image (by decide)
     rw [code.lookup,live.machine,show rv.plus (v 10) 8 = v 10+8 from Nat.mod_eq_of_lt (by omega)]
-    refine Link.Reaches.load (fun k lo hi => current.machine.mapped k (by omega) (by omega))
+    refine Link.Reaches.load current.mapped
       current.host.pointer ?_
     rw [offset]
     refine Link.Reaches.load mapped current.host.callback ?_

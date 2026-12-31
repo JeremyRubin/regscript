@@ -17,7 +17,7 @@ variable {domain : Nat → Prop} {v w t u r : Registers} {s : Cpu} {m a z : RAM}
   {sp machine pool idx p q n i : Nat} {xs ys : Bytes}
 
 structure Space (domain : Nat → Prop) (sp : Nat) : Prop where
-  below : 0x1bbe0+720 ≤ sp
+  below : 0x1bbc0+720 ≤ sp
   fits : sp+272 < 2^64
   mapped : Mapped domain 992 (sp-720)
 

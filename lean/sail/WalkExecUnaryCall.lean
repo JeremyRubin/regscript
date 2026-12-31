@@ -22,11 +22,11 @@ variable {domain : Nat → Prop} {s : Cpu} {v w caller : Registers} {m : RAM}
   {file : Register → Bytes} {banks : List ReleaseMachine.Bank}
 
 theorem Instruction.unaryCall
-    (step : Instruction text domain s v w caller pc m site start owner program count 0x1b4f0 bytes
+    (step : Instruction text domain s v w caller pc m site start owner program count 0x1b4d0 bytes
       work calls cur fs b (10::sel::bs))
-    (code : ControlCode text bytes 0x1b4f0 site start l policy take reader)
+    (code : ControlCode text bytes 0x1b4d0 site start l policy take reader)
     (dispatch : MoveCode text start byte policy)
-    (linked : PolicyOp.Unary.Linked text bytes 0x1b4f0 policy operand source putBool)
+    (linked : PolicyOp.Unary.Linked text bytes 0x1b4d0 policy operand source putBool)
     (move : PolicyOp.Move.Linked text bytes policy operand source writer cell)
     (access : SourceOp.AccessCode (loadLinked text 0) source)
     (entry : DequeCaller domain v caller pc)
@@ -38,7 +38,7 @@ theorem Instruction.unaryCall
     | none => FailedRange text domain s v caller pc m site owner
     | some xs =>
         ∃ a z t, ReadStep v a m ∧
-          ExecutionState domain v a (caller 11) program count 0x1b4f0 bytes
+          ExecutionState domain v a (caller 11) program count 0x1b4d0 bytes
             work calls ((cur.afterId program).afterId program) fs ∧
           WalkCaller domain v w t caller pc z site owner ∧
           PackedCall domain w t (site+216) (start+532) b 10 z ∧ WalkSpills v a z ∧
@@ -78,7 +78,7 @@ theorem Instruction.unaryCall
   -- The same register-independent memory updates as VERIFY.
   have := space.room
   have := space.wire
-  have clear : PolicySpace v (caller 11) program.length 0x1b4f0 bytes.length :=
+  have clear : PolicySpace v (caller 11) program.length 0x1b4d0 bytes.length :=
     ⟨by omega, by omega, by omega⟩
   obtain ⟨changed, read⟩ := state.verifyRead entry clear stack (call.top.trans saved.args.sp)
     (call.reader.trans saved.call.reader) (Suspended.rest_after head) span

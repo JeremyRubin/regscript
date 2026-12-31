@@ -29,7 +29,7 @@ private theorem tap_bytes : ∀ i : Fin 40,
 theorem constants {domain : Nat → Prop} {m : RAM}
     (rom : Link.Rodata domain dataAddress rodata m) : Constants domain m := by
   have size : 0x4fc ≤ rodata.length := by decide +kernel
-  have base : dataAddress = 0x1b4f0 := rfl
+  have base : dataAddress = 0x1b4d0 := rfl
   refine ⟨sha_constants rom, ?_⟩
   rw [tag,encoding]
   have len : encoded.length = 40 := rfl
@@ -37,7 +37,7 @@ theorem constants {domain : Nat → Prop} {m : RAM}
   intro i b found
   have bound : i < 40 := (List.getElem?_eq_some_iff.mp found).choose
   have val := (rom.load (offset := 0x4d4 + i) (n := 1) (by omega)).2
-  rw [show dataAddress + (0x4d4 + i) = 0x1b9c4 + i by omega] at val
+  rw [show dataAddress + (0x4d4 + i) = 0x1b9a4 + i by omega] at val
   have loaded := tap_bytes ⟨i,bound⟩
   simp only [found, Option.map_some, Option.some.injEq] at loaded
   exact val.trans loaded

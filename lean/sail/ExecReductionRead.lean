@@ -30,7 +30,7 @@ private theorem indirect (code : ReductionRead (loadLinked text 0) start byte so
   have := active.stack.top
   have := active.stack.fits 2
   have addr : ∀ j : Fin 6,
-      rv.plus (rv.plus (rv.plus 0x1c000 (2^64-1888)) (rv.left j.val 2)) 0 = reductionSlot j := by
+      rv.plus (rv.plus (rv.plus 0x1c000 (2^64-1920)) (rv.left j.val 2)) 0 = reductionSlot j := by
     decide +kernel
   have slot : rv.plus (index rv w) 0 = reductionSlot i := by
     rw [index, idx, addr]

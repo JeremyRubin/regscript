@@ -25,7 +25,7 @@ theorem policy_verify_code : PolicyOp.VerifyCode code 5333 3552 := by
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem policy_verify_target {domain : Nat → Prop} {m : RAM}
-    (rom : Link.Rodata domain 0x1b4f0 rodata m) :
+    (rom : Link.Rodata domain 0x1b4d0 rodata m) :
     PolicyOp.Target domain m 5333 19 146 := by
   exact PolicyOp.Target.ofData rom (by decide +kernel) (by decide +kernel) (by decide)
 

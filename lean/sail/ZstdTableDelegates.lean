@@ -44,7 +44,7 @@ theorem zstdFirstBuilder (hit : Link.AtPC text domain s fuel ZstdPC.table t (tab
     ∃ u, Table.BuilderCall t u ∧ Link.AtPC text domain s (fuel+26) ZstdPC.buildFse u
       (Table.building t (tableRAM w m)) := by
   have span : 0x8f8 ≤ rodata.length := by decide +kernel
-  have base : dataAddress = 0x1b4f0 := rfl
+  have base : dataAddress = 0x1b4d0 := rfl
   have := input.top
   have h : Table.Predefined domain t (tableRAM w m) := by
     refine ⟨by rw [call.ll]; decide, call.mode.trans mode, by rw [call.stack]; exact room, ?_,

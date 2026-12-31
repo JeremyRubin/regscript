@@ -1310,7 +1310,6 @@ class PackedMachine(_BankOperations):
             value = tx_field(self.context, self.tx_fields, field, index)
             if len(value) > MAX_ITEM:
                 raise ScriptFailure("TXGET result exceeds 520 bytes")
-            self.debit(_units(len(value), 8))
             return value
         if kind == 0x32:
             node = self.raw(reader.byte(), iteration)
