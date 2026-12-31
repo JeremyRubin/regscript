@@ -7,7 +7,9 @@ The table shows median CPU time per executed instruction on macOS arm64
 with Apple Clang 16.0.0 at `-O3`. Ticks include dispatch.
 These measurements predate the switch to little-endian numeric words.
 The harness now writes the index and trim counts in little-endian
-order. The workloads and tick charges are unchanged.
+order. It also measures two new two-tick reads, `SPENDING_TOTAL` and
+`TX_FEE`, using precomputed host values. The original CSV predates
+these two fields.
 
 | Operation | Input | Ticks | ns/op |
 | --- | --- | ---: | ---: |
