@@ -2380,10 +2380,10 @@ instructions of the linked RV64 verifier. The [proof guide](lean/PROOF_TRUST.md#
 describes the assumptions on the host, memory and verifier exits.
 
 The [linked RISC-V return proofs](lean/PROOF_TRUST.md#public-verifier-execution)
-establish the verdict and work totals for the earlier image at
-`ab2b8ee1`, with a null page tracker and the stated memory and services.
-A corresponding proof of the full execution through return remains
-open for the current image.
+compare the return register, remaining balance and work totals with
+the active model. They assume resident memory with a null page tracker,
+the documented callback table and readable transaction data. The host
+supplies authenticated paths for indexed operations.
 
 The [six-block hashlock walkthrough](posts/checking-the-regscript-binary.md)
 traces both the C source proof and the machine proof at `837759d68`.

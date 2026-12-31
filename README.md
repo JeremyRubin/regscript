@@ -143,27 +143,28 @@ The [proof guide](lean/PROOF_TRUST.md#extended-instructions)
 explains the remaining assumptions.
 
 The [active model check](lean/README.md#replay-current-spend-fixtures)
-compares native C, public Lean, Base, scheduled execution and integrated
+compares native C, public Lean, Base, scheduled execution and packed
 Nano on the same signed spends. It checks the full receipt and whether
 the scanner returned early at a SUCCESS marker. The feature tour must
 execute 265 instructions. [Lean checks](lean/CheckActive.lean) also tie
 the receipt proofs and symbolic witness predicate to public execution.
 The [physical model](lean/RegScript/CSource/Physical/README.md) rereads
-the program bytes. Proving the native driver's individual stack
-transitions remains open.
+program bytes and checks the native frame stack for main, direct calls
+and batches. Its receipt proof assumes available workspace.
 
 The [return proofs](lean/PROOF_TRUST.md#public-verifier-execution)
-for the standalone and pooled entries and [four decoder entries](lean/PROOF_TRUST.md#compact-zstd-in-the-release-image)
-refer to the earlier linked image at `ab2b8ee1`. Those proofs depend
-on specific instruction addresses. They assume resident memory,
-a null page tracker and the stated host services.
+compare both public RV64 entries with the active model. They cover the
+verdict and optional receipt, plus the remaining balance at the pooled
+entry. The caller supplies resident memory, the specified host
+services and authenticated transaction data. The [decoder proofs](lean/PROOF_TRUST.md#compact-zstd-in-the-release-image)
+cover four entry points in the same linked image.
 
 | Review question | Where to start |
 | --- | --- |
 | How do branches become circuits? | [Symbolic joins and clocked NanoBase](posts/clocking-nanobase.md) |
 | What are the main theorems? | [Headline](lean/RegScript/Headline.lean), [RV64](lean/HeadlineRV64.lean) and [proof map](lean/RegScript/README.md) |
 | Which rules does Lean check? | [Release proofs and formal model](lean/README.md#coverage-of-the-current-release) |
-| Which bytes run on RV64? | [Current image check](lean/check_rv64.py) and [earlier linked verifier](lean/PROOF_TRUST.md#linked-rv64-verifier) |
+| Which bytes run on RV64? | [Current image check](lean/check_rv64.py) and [linked verifier proofs](lean/PROOF_TRUST.md#linked-rv64-verifier) |
 | What must the node supply? | [Host contracts](lean/PROOF_TRUST.md#public-verifier-execution) and [resident execution](interpreter/README.md#embedding-the-vm) |
 | Which page schedules fit? | [Placement theorem](lean/RegScript/PageSchedule.lean) and [reference host](demo/register_validation.py) |
 | How can I check the proof dependencies? | [Build targets and graph report](lean/README.md#find-the-proof-you-want-to-check) |

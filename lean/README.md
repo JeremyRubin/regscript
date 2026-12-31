@@ -6,7 +6,7 @@
 | --- | --- |
 | Main results | [Headline](RegScript/Headline.lean) and [RV64](HeadlineRV64.lean) state the main comparisons. The [proof map](RegScript/README.md) links each to its proof. |
 | Release | [RegScript.Release](RegScript/Release.lean) is the default Lake target. [CheckActive](CheckActive.lean) also checks the [symbolic spend](RegScript/Nano/Symbolic/Spend.lean) against public execution. |
-| RV64 execution | [Sail](sail/README.md) builds separately. The three CheckSail files target the modules at `ab2b8ee1`. The [port is incomplete](sail/README.md#which-image-is-checked). |
+| RV64 execution | [Build Sail separately](#checking-the-linked-rv64-helpers) and check the [linked image](CheckSailImage.lean), [pooled](CheckSailRelease.lean) and [standalone](CheckSailStandalone.lean) returns against this checkout's release. |
 | Development | [Lake](lakefile.toml) lists the executables and optional libraries. [Additional roots](proof-roots.toml) separate the tools, experiments and historical examples. |
 
 Run `python3 -B check_graph.py` from this directory to count the local
@@ -44,14 +44,17 @@ result you need.
 | Resident verdict, balance and five counters | [`Headline.base_active`](RegScript/ActiveBase.lean) compares Base with authenticated public execution after checking admission. [`NanoBase.active_eq`](RegScript/Nano/Verifier.lean) compares integrated Nano with Base for any shared resident decoder. |
 | Scheduled execution | [`Scheduled.active_resident`](RegScript/ScheduledActive.lean) connects the two modes on resident inputs. [`activeRun_success`](RegScript/ExecutionActive.lean) projects successful scheduled reads to ordinary execution. |
 | Physical C source model | [`Public.active_resident` and `Public.active_scheduled`](RegScript/CSource/Public/Active.lean) compare the published results with Base and the scheduled verifier under the workspace and host contracts. |
+| Linked RV64 execution | [`rv64_model` and `rv64_source`](HeadlineRV64.lean) compare a selected input with `Scheduled.active` and the active physical C model. [The public ABI](PROOF_TRUST.md#public-verifier-execution) specifies the caller's memory, services and authenticated paths. |
 | Whole transactions | [`Public.active_transaction`](RegScript/CSource/Public/ActivePool.lean) compares admission, path lookup and ordered verification with [`Scheduled.activeTransaction`](RegScript/ScheduledActivePool.lean). |
 | Scalar witness receipt | [Public pins](RegScript/Nano/Raw/ActivePlan.lean) specialize a program for the stream. [Packed execution](RegScript/Nano/Raw/Packed.lean) proves the same 161-bit result. |
 | Symbolic witness acceptance | [`Spend.rows_eq`](RegScript/Nano/Symbolic/Spend.lean) compares the compiled predicate with public execution for an authenticated envelope and the same input paths. |
 
 The [active physical model](RegScript/CSource/Physical/README.md)
 executes the driver stack for preflight and execution. The proof
-covers calls, repeats, batch slots and early exits. The linked RV64
-return proofs cover the image at `ab2b8ee1`. See [how CI checks the active models](#replay-current-spend-fixtures).
+covers calls, repeats, batch slots and early exits. The [linked RV64
+proofs](sail/README.md#which-image-is-checked) use the same active
+reader and instruction effects. The [signed fixture checks](#replay-current-spend-fixtures)
+also distinguish ordinary completion from structural SUCCESS.
 
 The [Base interpreter](RegScript/ReleaseInterpreter.lean) creates an implicit
 1,000-cell queue when the directory declares no memory. Up to 255
@@ -128,9 +131,9 @@ helpers come from Lean and which still have handwritten models.
    Check which authentication and page reads the host supplies.
 4. [Rebuild and replay the proofs](#checking-the-release-proofs) and run
    the mutation tests. The [linked RV64 proofs](#finding-the-rv64-proofs)
-   cover the four compact decoder entry points and selected verifier
-   paths. The rest of the binary and the toolchain remain in the trust
-   boundary.
+   cover the four compact decoder entry points and both verifier
+   entries. Review the [host boundaries](PROOF_TRUST.md#public-verifier-execution)
+   separately, including the transaction callback and page-read checks.
 
 ### Following a C function through Lean
 
@@ -500,8 +503,7 @@ to see the executable specification reject it.
 
 | Component | Checked property |
 | --- | --- |
-| Current RV64 verifier | [Sail checks 11,580 instruction words](sail/README.md#extended-verifier). Unicorn exercises both entries on the [same executable](RegScript/RV/Verifier/current.sha256). |
-| RV64 verifier at `ab2b8ee1` | The [9,769-word image](PROOF_TRUST.md#linked-rv64-verifier) includes the [four memory routines](sail/README.md#how-does-a-memory-call-run). The entry, batch selection and [Schnorr verdict paths](sail/WalkExecAllSchnorr.lean) have machine-code checks, including the [eight-byte register claim](sail/ExecPolicySchnorrClaim.lean). The [standalone and pooled proofs](PROOF_TRUST.md#public-verifier-execution) cover resident execution through return under the stated memory and service contracts, including a mapped null page tracker. |
+| Current RV64 verifier | [Sail checks 11,580 verifier and decoder words](sail/README.md#extended-verifier) and [41 memory instructions](sail/README.md#how-does-a-memory-call-run). The [standalone and pooled proofs](PROOF_TRUST.md#public-verifier-execution) cover resident execution through return under the memory and service contracts. Unicorn exercises both entries on the [same executable](RegScript/RV/Verifier/current.sha256). |
 | Linked compact Zstd | [All four public calls](PROOF_TRUST.md#compact-zstd-in-the-release-image) agree with the reference ABI under the stated host and memory contracts. The proofs cover rejection and, on success, the size, output bytes, enabled page deliveries and decoder last-use entries. |
 | Linked RV64 helpers | [33 entries, including eight linked callers](PROOF_TRUST.md#linked-rv64-helpers) have machine-byte proofs covering readers, pricing, budget and cache updates, and Zstd operations. The [paged match proof](PROOF_TRUST.md#how-far-does-the-match-proof-run) covers the wire result, slot contents, last-use updates and every page delivered through return, including early rejection. The [literal copy proof](PROOF_TRUST.md#which-literal-copies-are-verified) covers raw and repeated copies and arbitrary splits of a Huffman request on a contiguous destination. The [literal emitter](PROOF_TRUST.md#how-far-does-literal-emission-run) covers contiguous and paged output through return, including the cursor and pages delivered before a failed fragment. The [paired proof](PROOF_TRUST.md#can-a-match-consume-the-output-of-the-literal-emitter) passes the emitter’s RAM to the match and preserves unread literals in decoding mode. These separate helper images model `memcpy`, `memset` and the visitor as external calls. [Sail checks](sail/README.md) also cover the eight leaves without data accesses. |
 | Word encoding | All 64 bits survive little-endian register serialization, `LOAD32` zero-extends four little-endian bytes, and canonical CompactSize round-trips every unsigned word. [Encoding](RegScript/WordEncoding.lean) |
@@ -1500,7 +1502,7 @@ builds with Lean and a host C11 Clang toolchain.
 ### Checking the linked RV64 helpers
 
 The release build checks the [33 helper images](PROOF_TRUST.md#linked-rv64-helpers)
-and the [pinned verifier](PROOF_TRUST.md#linked-rv64-verifier)
+and the [committed verifier image](PROOF_TRUST.md#linked-rv64-verifier)
 without a cross compiler. To reproduce the [first two images](RegScript/RVImage.lean),
 [additional leaves](RegScript/RVLeaves.lean) and
 [callers with their callees](RegScript/RVLinkedImages.lean) from the committed C,
@@ -1546,31 +1548,37 @@ callback arguments, slot reuse and tentative writes after failure.
 The [mutation tests](check_source_changes.py)
 check that altered instructions break the expected proofs.
 
-The [current Sail checks](sail/README.md#extended-verifier) compare
-decoding, encoding and execution on the RV64IM profile. The entry
-proofs and extension dispatch now use the same image that the linker
-regenerates. CI replays the historical standalone and pooled return
-theorems inside their own checkout until the port is complete.
-See the [path inventory](PROOF_TRUST.md#linked-rv64-verifier) for coverage.
+The [Sail checks](sail/README.md#extended-verifier) compare decoding,
+encoding and execution on the RV64IM profile. All three CheckSail
+files use the release and linked image in this checkout. The earlier
+[`e93dc658` C-source comparison](#reproduce-the-previous-complete-c-source-theorem)
+uses its own source tree and has no role in the RV64 build.
 
-To reproduce the historical results from `lean/`, use a fresh directory.
-The first run needs network access.
+From `lean/`, choose a fresh output directory. The first run fetches
+the pinned Sail model and requires network access.
 
 ```sh
-git worktree add --detach ../build/rv64-base ab2b8ee1d68123b41f3e72db9322a485ff42f56c
-cd ../build/rv64-base/lean
 python3 -B check_rv64.py --check
 lake exe generate_c --check
 lake build RegScript.Release
-python3 -B sail/check.py --output ../../sail-historical
-export LEAN_PATH="$PWD/.lake/build/lib/lean:$PWD/../../sail-historical"
+python3 -B sail/check.py --output ../build/sail-replay
+export LEAN_PATH="$PWD/.lake/build/lib/lean:$PWD/../build/sail-replay"
 lean --tstack=400000 -DwarningAsError=true CheckSailImage.lean
 lean -j1 --tstack=400000 -DwarningAsError=true -DElab.async=false \
-  -o ../../sail-historical/CheckSailRelease.olean CheckSailRelease.lean
+  -o ../build/sail-replay/CheckSailRelease.olean CheckSailRelease.lean
 lean -j1 --tstack=400000 -DwarningAsError=true -DElab.async=false \
-  -o ../../sail-historical/CheckSailStandalone.olean CheckSailStandalone.lean
+  -o ../build/sail-replay/CheckSailStandalone.olean CheckSailStandalone.lean
 lean -j1 --tstack=400000 -DwarningAsError=true -DElab.async=false HeadlineRV64.lean
 ```
+
+Read [`HeadlineRV64`](HeadlineRV64.lean) for the four comparisons.
+Given the required layout and host replies, the verifier returns the
+expected verdict, optional receipt and pooled balance. The linked run
+uses resident memory. The host supplies authentication, transaction
+spans, cryptographic services and any P2 read check. The [decoder
+proofs](CheckSailImage.lean) check separate linked entry points.
+The [transaction proof](RegScript/CSource/Public/ActivePool.lean)
+handles admission and settlement across inputs in the source model.
 
 ### Generating the verifier and compact decoder
 

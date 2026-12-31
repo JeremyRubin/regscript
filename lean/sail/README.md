@@ -1,24 +1,19 @@
 # RV64 instruction checks against Sail
 
-From the repository root, check the [current verifier](#extended-verifier)
-with the commands below. The checker uses this checkout for the image,
-the Lean model and the proofs. With `--target` it builds the specified
-modules and their imports. Without that option it attempts every proof
-in this directory, including the return proofs still being ported.
+The [full replay](../README.md#checking-the-linked-rv64-helpers) uses
+this checkout for the image, the Lean model and the proofs. Run
+[check.py](check.py) to build all modules in this directory. Then load
+the [image](../CheckSailImage.lean), [pooled](../CheckSailRelease.lean)
+and [standalone](../CheckSailStandalone.lean) comparisons with the Lake
+release. [HeadlineRV64](../HeadlineRV64.lean) states the resulting
+comparisons. A run with `--target` checks only the selected modules and
+their imports.
 
-CI separately checks the complete [historical return proofs](../README.md#checking-the-linked-rv64-helpers)
-in the checkout of `ab2b8ee1` that supplies their machine code.
-
-This separate
-check needs Git, Python 3.9 or later, Clang and the toolchain in
-[lean-toolchain](../lean-toolchain). The Clang frontend uses
-`REGSCRIPT_CLANG` or `/usr/bin/clang`.
-It caches Git objects in `build/sail` and by default recompiles every
-required module in a fresh directory. The initial fetch needs GitHub access.
-The `rv64-sail` job runs the current targets below. It loads the
-[pooled verifier](../CheckSailRelease.lean) and
-[standalone verifier](../CheckSailStandalone.lean) comparisons
-in the historical checkout while the current return proofs are in progress. See the [local commands](../README.md#checking-the-linked-rv64-helpers).
+The separate Sail build needs Git, Python 3.9 or later, Clang and the
+toolchain in [lean-toolchain](../lean-toolchain). The Clang frontend
+uses `REGSCRIPT_CLANG` or `/usr/bin/clang`. The checker caches Git
+objects in `build/sail` and by default recompiles every required
+module in a fresh directory. The initial fetch needs GitHub access.
 To retain a local build, pass `--output build/sail-replay` with a
 directory that does not yet exist. The normal Lake build has no
 additional dependencies.
@@ -63,7 +58,7 @@ The [Schnorr walker proof](WalkExecAllSchnorr.lean) now follows all three
 operand reads through the fee and the callback. Failure exits before
 the verdict byte is read. A completed call checks a literal or
 [looks up the register](ExecPolicySchnorrLookup.lean). Only an eight-byte
-claim reaches the [big-endian comparison](ExecPolicySchnorrWord.lean).
+claim reaches the [little-endian comparison](ExecPolicySchnorrWord.lean).
 The [linked loads](VerifierExecPolicySchnorrClaim.lean) and
 [walker continuation](WalkExecAllSchnorrCheck.lean) preserve the cells.
 The [REDUCE execution proof](WalkExecAllReduction.lean) checks the
@@ -81,20 +76,12 @@ are separate. The linked kernel excludes the public C host adapter.
 
 ## Extended verifier
 
-Use the [release toolchain](../README.md#checking-the-linked-rv64-helpers)
-with Clang 21.1.8, LLD 21 and Unicorn 2.1.4. Choose a fresh output directory.
+From the repository root, run these image checks with Clang 21.1.8,
+LLD 21 and Unicorn 2.1.4, then follow the [full replay commands](../README.md#checking-the-linked-rv64-helpers).
+The latter build the Sail proofs and check the return theorems.
 
 ```sh
 python3 -B lean/check_rv64.py --check
-python3 -B lean/sail/check.py --output build/sail-replay \
-  --target VerifierLeaf VerifierSourceOperand VerifierExecExtension \
-  VerifierMarkerDispatch VerifierPooled VerifierEntry VerifierInput \
-  VerifierInputDebit VerifierBatch VerifierDequeMain CheckSailImage \
-  VerifierTruth WalkExecBranchMachine WalkExecAllBranch WalkExecAllRange \
-  WalkExecAllMain WalkExecAllAdmission WalkExecInitialModel \
-  VerifierExecExtensionTrim VerifierExecSegmentStream VerifierExecSegment \
-  VerifierExecReductionLoop VerifierExecReductionL1 VerifierExecReductionWrite \
-  VerifierExecWriteUint VerifierExecHashChainDispatch VerifierExecHashPathReturn
 python3 -B lean/check_rv64_execution.py
 ```
 
@@ -112,12 +99,14 @@ reader throughout directory, bank and program scanning. It includes
 the [extension grammar](WalkExtendedScan.lean) and its failure paths.
 [CheckSailImage](../CheckSailImage.lean) proves returns for all four
 Zstd entry points against the same link.
-The execution checks cover [branching](WalkExecAllBranch.lean),
-[range execution](WalkExecAllRange.lean) and the [main walk](WalkExecAllMain.lean)
-under their handler contracts. They also check the [initial SHA states](WalkExecInitialModel.lean),
-[TRIM](ExecExtensionTrim.lean), [stream segments](ExecSegmentStream.lean),
-[REDUCE](ExecReductionLoop.lean) and linked CHAIN and PATH calls.
-Discharging all handler contracts in the public return proof is still in progress.
+The [release execution](../CheckSailRelease.lean) connects
+[branching](WalkExecAllBranch.lean), [range execution](WalkExecAllRange.lean)
+and the [main walk](WalkExecAllMain.lean) to `Extensions.run`. The proof
+uses the [active extension handlers](WalkExecAllExtensionBody.lean) for
+the same frames consumed in preflight. The scanner consumes the operands
+of an assigned TXGET field even in a skipped arm. An unassigned field
+ends the structural scan with SUCCESS, including inside an unused
+routine. Empty ordinary execution still checks stream exhaustion.
 Unicorn separately exercises selected programs with exact and insufficient funding.
 
 ## How does a C function reach Sail?
@@ -402,9 +391,10 @@ retain their own contracts for memory calls.
 of the release link, the entry to `rs_verify`. It constructs a
 [linked execution](InputExecution.lean) back to the caller with the
 nonvolatile registers preserved. The verdict and all five words of an
-optional receipt agree with [evaluation of the imported C wrapper and
-`verify_input`](../RegScript/CSource/Public/Release.lean). A rejected
-call leaves a supplied receipt zeroed.
+optional receipt agree with `Extensions.run` under the standalone
+budget and with the [active physical body](../RegScript/CSource/Public/Active.lean)
+in the imported C entry. A rejected call leaves a supplied receipt
+zeroed.
 
 The witness contains a stream, the program, a control block and an
 optional annex. Standalone verification uses the program length on the
@@ -422,8 +412,8 @@ The theorem covers arbitrary program bytes under `Standalone.ABI` at
 three or four descriptors and the specified stack, workspace and
 buffer separation. The [resident layout](InputDebitLayout.lean)
 requires a mapped null page tracker for admissible inputs.
-The host supplies authentication and service
-replies. The execution assumes successful finalization and fresh
+The host supplies authentication and service replies. The execution
+assumes successful finalization and fresh
 storage if allocation is reached. The source comparison likewise
 assumes an available workspace.
 
@@ -444,7 +434,7 @@ This path assumes a [resident workspace](InputWorkspace.lean) with
 no external provider. It requires both [caller frames](InputPooled.lean)
 at the deque return, including the saved registers and output pointer.
 The [source comparison](#how-far-does-execution-agree-with-the-release-interpreter)
-derives those conditions for both verdicts on the covered subset.
+derives those conditions for both verdicts on the supported paths.
 
 [The four reader embeddings](VerifierLeaf.lean) check the actual
 instruction locations in this link. They let the reader proofs above
@@ -521,8 +511,8 @@ The [public proof](../CheckSailRelease.lean) has two entry points.
 
 | Theorem | Decoder used for selection | Expected observation |
 | --- | --- | --- |
-| `scheduled_public` | [Executable wire decoder](../RegScript/ZstdTransport.lean) | `Scheduled.verify` |
-| `scheduled_source` | Modeled C entry points with arbitrary initial slot bytes | [`Scheduled.source`](../RegScript/Scheduled.lean) |
+| `scheduled_public` | [Executable wire decoder](../RegScript/ZstdTransport.lean) | [`Scheduled.active`](../RegScript/ScheduledActive.lean) |
+| `scheduled_source` | Modeled C entry points with arbitrary initial slot bytes | [`CSource.Public.activeScheduled`](../RegScript/CSource/Public/Active.lean) |
 
 A missing input or failed authentication gives the zero observation
 on the host. On success `Transport.admitted` identifies the exact
@@ -533,17 +523,16 @@ length for physical size. `ScheduledExecution` gives a connected Sail
 run under `PooledABI` and the reached allocation contract. It matches
 the return register, balance and all five words of a requested receipt.
 
-The host supplies decoding and the authentication reply. For raw and
+The caller supplies the transaction and authenticated paths indexed
+by input. The host supplies decoding and the authentication reply. For raw and
 resident programs the reply allows execution. For P2 the
-[host check](../RegScript/ExecutionVerifier.lean) replays the modeled
+[host check](../RegScript/ExecutionActive.lean) replays the modeled
 body with byte-level access checks. A failed body or access can give a
 negative reply before the linked body executes. The separate
 `pooled_public` theorem covers both replies. Native decoder execution
 and this host replay are outside the linked execution in these theorems.
 
 ### Where does direct compact Zstd execution stop?
-
-> This section applies to the [pinned image](ReleaseImage.lean).
 
 The [linked wrapper](ZstdEntry.lean) rejects requests above 128 KiB.
 For a positive in-range request with nonnull work and output pointers,
@@ -896,19 +885,19 @@ the memory layout and host contracts, a service table and 520-byte registers.
 summaries or examples. A [separate classifier](WalkExecProgramBytes.lean)
 can prove support for some programs without that table.
 Both routes use the [same stack layout](WalkExecStackBounds.lean).
-The proof reserves 1,936 bytes of mapped scratch below the
-22,576-byte deque frame. It budgets 112 for the walker, 1,648 for
-the [base switch](WalkExecAllBase.lean), 112 for the segment reader
-and integer writer, and 64 for a nested write. The linked
-[cell writer](CellWriteResidentRun.lean) uses 48 of those 64 bytes.
+The full layout reserves 27,632 bytes below the input frame. This
+includes the 22,576-byte deque frame and 5,056 bytes of execution
+scratch. The deepest path budgets 96 bytes for the walker, 3,904 for
+`rs_extension`, 272 for TAPBRANCH, 288 for SHA256 resume, 432 for
+the update loop and 64 more for nested writes. The public contract
+places the bottom of this stack at or above `0x1bbe0` to protect
+the linked SHA constants.
 
 The [release proof](WalkExecAllRelease.lean) links each opcode to
 the same [dispatch code](VerifierReplay.lean). For example, MOVE
-and VERIFY both call `rs_policy_op` at word 4960. Their return
-addresses are 357 and 430 words from `rs_walk_step`, respectively.
-The [return proof](WalkExecVerifyMemory.lean) checks both return
-addresses and follows [both branches](WalkExecEffectSelect.lean) to
-the common status test at word offset 437.
+and VERIFY both call `rs_policy_op`. The [return proof](WalkExecVerifyMemory.lean)
+checks their distinct return addresses and follows the
+[effect switch](WalkExecEffectSelect.lean) back to the walker.
 
 [Range induction](WalkExecAllRange.lean) splits a successful scan at
 each frame. It carries the current release state, actual Sail CPU,
@@ -925,8 +914,11 @@ handles exhaustion before any funded handler proof is needed.
 | VERIFY | [Complete local execution](WalkExecAllFlags.lean), including failed reads and short budgets. |
 | MOVE to register 0–14 | [All selectors](WalkExecAllMove.lean) at width 520, including [bank values](WalkExecAllMoveBankRead.lean), missing operands and self-copies. |
 | MOVE to destination 15 | [Complete bank-zero push](WalkExecAllPushRun.lean), including a full queue, width mismatch and reads from the queue being extended. |
-| Base operations | All [11 routes](WalkExecAllBaseBodies.lean) use linked bodies, including the four that consult the service table. |
-| Constants | [Inline literals](WalkExecAllLiteralBody.lean) and [all seven string IDs](WalkExecAllStringBody.lean) reach every destination. The proof covers oversized literals, short budgets and failed pushes. |
+| Base operations | The [nine routes](WalkExecAllBaseBodies.lean) and [extension dispatch](WalkExecAllExtensionBody.lean) supply the handler bodies to the active walker. |
+| Constants | [Inline literals](WalkExecAllLiteralBody.lean), [seven string IDs](WalkExecAllStringBody.lean) and [seven SHA256 starting states](WalkExecAllInitialState.lean) use the cell writer. |
+| TXGET | [Select direct or indexed fields](WalkExecAllTxGetBody.lean), handle unavailable data and check the length, debit and destination. |
+| LOADPATH | [Replace the bank](WalkExecAllLoadPathBody.lean) with authenticated siblings. Require fixed 32-byte cells and capacity for at least 128 entries, including for an empty path. |
+| TRIM | [Drop a prefix and suffix or clear the bank](WalkExecAllTrimBody.lean). Two zero counts preserve the live range. ALL uses a distinct encoding. |
 | NOT | [Read and invert](WalkExecAllNot.lean) for every selector and destination. A missing operand or insufficient work fails. Policy kind `0x03` is an early SUCCESS marker. |
 | SIZE | [Write the length](WalkExecAllSize.lean) to any destination. Selector 15 reads the decoded program length. Other selectors must resolve an operand. Neither path charges for its bytes. |
 | EQUAL | [Compare both spans](ExecPolicyPairEqualFinish.lean) after charging for the longer one. Different lengths and two empty inputs skip the `memcmp` call. |
@@ -936,17 +928,18 @@ handles exhaustion before any funded handler proof is needed.
 | ADD, SUB, NUMEQUAL, LT | [Read two numbers](ExecPolicyArithOperands.lean), check widths, then [write the eight-byte result](WalkExecAllArith.lean) to any destination. The header covers the charge. |
 | MUL, MULADD | [Verify both product words](ExecProductCompute.lean) and [the ordered writes](WalkExecAllProductWrite.lean), including an aliased register, two pushes or a failed second push. |
 | SLICE and PROGRAM | [Both entry points](WalkExecAllSliceBodies.lean) cover all short and extended forms. Program reads use the decoded leaf. Scalar reads include zero padding and fields that cross a byte boundary. |
-| HASH | [Decode the width and count](WalkExecAllHashVectorRead.lean), limit input to 1,024 bytes and [check the digest call and write](WalkExecAllHashBody.lean). The host supplies SHA256. |
+| SHA256STREAM | [Decode and charge the vector](WalkExecAllShaBody.lean), then [request a digest](WalkExecAllShaDigest.lean) or [resume hashing](WalkExecAllShaResume.lean). Finalization writes the requested digest prefix. Update writes an encoded state. |
 | SIGHASH | [Charge 25 ticks, resolve the flag and select the code position](WalkExecAllSighashBody.lean). A hit uses the existing digest. On a miss, [publish the cache bit](WalkExecAllSighashFetch.lean) only after a successful 32-byte reply. |
 | PATH | [Read the node and siblings](WalkExecAllPathRead.lean), [price the path](WalkExecAllPathPay.lean) and [run the traversal](WalkExecAllPathBody.lean). The result can be the original node, the hashed leaf, or the last parent. |
-| CHAIN | [Read the seed, start and prefix](WalkExecAllChainRead.lean), [check the shape and charge](WalkExecAllChainPay.lean), then [run the selected implementation](WalkExecAllChainRun.lean). An empty interval writes the original seed, even if a prefix selector popped its slot. |
-| JOIN | [Expand selectors](WalkExecAllSegmentDecode.lean), check the combined length and [write the concatenation](WalkExecAllJoinBody.lean). Both selector and span counts are limited to 64. |
+| PATH TAPBRANCH | [Order the children](ExecTapSort.lean) and [hash each pair](ExecTapHash.lean) from the [linked tagged state](VerifierExecTapConstants.lean). Consume the requested oldest siblings from a fixed 32-byte bank. |
+| CHAIN | Resolve a [seed or witness draw](WalkExecAllChainSeed.lean) and a [start or ordinal-indexed byte](WalkExecAllChainDigit.lean) before the prefix. [Charge and run the interval](WalkExecAllChainBody.lean), including the zero-round case. |
+| JOIN | [Expand selectors](WalkExecAllSegmentDecode.lean) and [write the concatenation](WalkExecAllJoinBody.lean) with optional length prefixes. The result must fit 520 bytes. |
 | JOIN_BITS | [Combine two unsigned words](WalkExecAllJoinBits.lean) with a shift from 0 to 64. Reject oversized inputs, overlapping bits or a value that cannot fit the requested width. |
 | DIGITS | [Decode and extract](WalkExecAllDigitsBody.lean) 1 to 64 fields of 1 to 8 bits. Each result occupies one byte. The charge is the number of fields. |
 | REDUCE | [Run all six modes](WalkExecAllReduction.lean) with a pivot byte or a second vector. Reject unequal lengths or a result too large for the requested width. |
 | READ | [Consume a witness prefix](WalkExecAllRead.lean) and write it to a register or bank. A zero or unavailable length fails before the cursor moves. |
 | ARG | [Read a CompactSize length and borrow the payload](WalkExecAllArg.lean). Accept an empty value. Reject a length above 520, insufficient work or missing bytes. |
-| LOAD32 | [Debit and consume four little-endian bytes](WalkExecAllLoad32.lean). Write the zero-extended value as an eight-byte big-endian word. |
+| LOAD32 | [Debit and consume four little-endian bytes](WalkExecAllLoad32.lean). Write the zero-extended value as an eight-byte little-endian word. |
 | LOADCOMPACT | [Decode a canonical CompactSize](WalkExecAllLoadCompact.lean) and charge one tick through `0xffffffff`, two above it. Write the same word format as LOAD32. |
 | PACKCOMPACT | [Encode an eight-byte word](WalkExecAllPackCompact.lean) as a canonical CompactSize, including the nine-byte form. |
 | PACK | [Convert a word](WalkExecAllPackCompactWord.lean) to a script number or a minimal unsigned magnitude in either byte order. |
@@ -970,18 +963,33 @@ machine, writable cells and both kinds of bank storage. LOADCURVE
 establishes this invariant for its new curve. The other linked handlers
 preserve it, including across register writes and bank pushes.
 
-The [entry contract](InputServiceTable.lean) binds a 72-byte table to
-the caller's context pointer, transaction version, lock time, sequence
-and service callback addresses. Both storage paths keep this table
-intact. The public verifier requires authentication and installed
-service callbacks to [start past both code regions](Libc/Fetch.lean)
-at `0x400b4` or higher. Service replay also requires an eight-byte
-aligned stack. The input frame and walker preserve
-that alignment. In the [PATH loop](ExecHashPathLevel.lean) the compiler
-uses OR to add a byte offset from 0 to 7 to an aligned pointer. The [digest contract](Link/Digest.lean)
-requires a separate 32-byte output buffer and readable spans in
-descriptor order. On success the output must match the host's
-SHA256 result. On failure the buffer contents are unspecified.
+The [88-byte verifier table](InputServiceTable.lean) contains the
+caller context, transaction version, lock time and sequence, the
+authentication and cryptographic entry points, a null page tracker
+at byte 72 and the transaction callback at byte 80. The linked proof
+requires successful SHA256 results to agree with `Hash.sha256`.
+The optional CHAIN accelerator can be null. Authentication and
+installed services [start past both code regions](Libc/Fetch.lean)
+at `0x400b4` or higher. Service replay requires an eight-byte aligned
+stack. In the [PATH loop](ExecHashPathLevel.lean) the compiler uses
+OR to add a byte offset from 0 to 7 to an aligned pointer.
+The [digest contract](Link/Digest.lean) requires a separate 32-byte
+output buffer and readable spans in descriptor order.
+
+The [transaction call](Link/Transaction.lean) passes the user pointer,
+field, index and address of a 16-byte result descriptor. For an
+available field it returns a pointer and length. A missing value
+returns failure. Direct TXGET fields use index zero. Indexed fields
+use the decoded unsigned word. The private selector 13 supplies
+LOADPATH with the concatenated siblings in leaf-to-root order.
+[ServiceInput](InputServiceInput.lean) requires a borrowed span for
+every available value. The caller supplies its address in
+`ServicePCs.valueAt`. The [preservation proof](WalkExecAllTransactionData.lean)
+keeps the bytes readable across setup and execution. A fresh bank
+allocation must avoid these spans, the witness stream and the table.
+The host resolves the requested index against the transaction and
+authenticated paths. The verifier checks the returned length,
+charges for the data and performs the writes.
 
 PATH reads the sibling vector once. The [stream lemma](ExecHashPathLevels.lean)
 relates that read to consuming one sibling at each level, preserving
@@ -1063,7 +1071,7 @@ sources, the descriptors and the saved registers. The writer can then
 replace an input register or append to the bank that supplied it.
 
 The [slice handler](WalkExecAllSlice.lean) begins at
-[word 3712](VerifierExecSliceEntry.lean). The [scanner and operand reader](WalkExecAllSliceRead.lean) agree on the
+[word 3941](VerifierExecSliceEntry.lean). The [scanner and operand reader](WalkExecAllSliceRead.lean) agree on the
 three or four field bytes. An indexed read needs a live loop ordinal.
 The charge is one unit per eight bytes of output, rounded up. A
 [program read](ExecSliceProgram.lean) checks the end position before
@@ -1079,14 +1087,22 @@ emits one to eight bytes in big-endian order, rejecting a value that
 would lose high bits. Its 16-byte stack frame accounts for the extra
 space below the base switch.
 
-[HASH](WalkExecAllHashBody.lean) shares the segment traversal with
-JOIN. Its [header](ExecHashHeader.lean) gives a digest width from one
-to 32 bytes and either an inline count or a canonical extended count.
-The [length loop](ExecHashLength.lean) sums all expanded span lengths
-before the [block and span fee](ExecHashFee.lean). Success records
-one call and the number of padded blocks. The [writer](WalkExecAllHashWrite.lean)
-reads the requested prefix of the 32-byte result. Failed calls leave
-the output buffer unspecified and skip the counter updates.
+[SHA256STREAM](WalkExecAllShaRelease.lean) includes the short form
+for hashing from the implicit IV. The [header](WalkExecAllShaHeader.lean)
+selects the mode, output width, state, framing and count. The
+[charge](WalkExecAllShaCharge.lean) covers expanded spans and blocks,
+including pending bytes and final padding. The ordinary digest route
+uses the installed SHA256 service. The [resume path](WalkExecAllShaResume.lean)
+runs the linked implementation. The [result](WalkExecAllShaRecord.lean)
+includes one hash call and the number of processed blocks. Streaming
+has no 1,024-byte preimage cap. The cumulative count must stay below
+2⁶¹ bytes. CHAIN retains a 1,024-byte limit per round, including its
+prefix, counter and state.
+
+FRAMED applies to both SHA256STREAM and JOIN. The [framing rule](../RegScript/Extensions/StreamingSha.lean)
+prefixes each expanded element, even an empty one, with its eight-byte
+little-endian length. The prefix counts toward the output length or
+hash input. A plural pop therefore frames each of its members.
 
 [JOIN](WalkExecAllJoinBody.lean) charges for the encoded selector
 count, then for the expanded span count, then for the output length.
@@ -1154,7 +1170,7 @@ the current ring layout, including after an earlier pop or overwrite.
 
 The [batch ID proof](BatchId.lean) starts at word 1167 of the
 [verifier image](../RegScript/RV/Verifier/Image.lean). The two argument
-instructions, call to `rs_byte` at word 2323, status branch and ID
+instructions, call to `rs_byte` at word 2336, status branch and ID
 tests run on the same Sail state and RAM. The ID decision needs at
 most 28 instructions. These are bounds on retired instructions,
 independent of consensus work charges.
@@ -1334,7 +1350,7 @@ paths test that register before calling the walker. Scheduled reads
 with a nonnull tracker have separate source and emulator checks.
 
 [`deque_run`](../CheckSailRelease.lean) compares the returned Boolean
-with `ReleaseInterpreter.run` for these paths, given the entry contract,
+with `Extensions.run ctx` for these paths, given the entry contract,
 workspace separation and matching stream counters.
 
 | Path | Observed result |
@@ -1358,9 +1374,8 @@ byte follows. The [policy table](VerifierExecPolicy.lean) separately
 maps the unused internal indices 30 and 31 to the false return.
 
 The [policy frame](ExecPolicyFrame.lean) uses 640 bytes. With the
-walker, [752 mapped bytes](WalkExecEffectMemory.lean) are needed below
-the deque frame, 464 beyond the 288-byte scan region. The input and
-constant bytes must avoid this extra stack space.
+96-byte walker, this occupies [736 bytes](WalkExecEffectMemory.lean)
+of the mapped region below the deque frame before nested calls.
 
 [`release_metered`](../CheckSailRelease.lean) handles nested IF and
 REPEAT with a zero initial outer ordinal.
@@ -2186,6 +2201,6 @@ encoder and by `jump_to`. The proofs impose no value on this flag.
 
 The fetch and retirement loop is handwritten. Hardware instruction
 fetch, traps and virtual memory remain outside the model. The public
-executions require the pinned image, mapped memory and the stated
+executions require the checked image, mapped memory and the stated
 contracts for allocation and callbacks. Running hardware must
 implement those semantics.

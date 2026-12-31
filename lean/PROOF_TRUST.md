@@ -73,7 +73,10 @@ address state encoding, framing, costs, field selection and the effect
 of changing the live range. The host must supply authenticated paths
 and a consistent transaction. Tests cover the transaction callback,
 external cell traversal, host digest routing and portable SHA-256.
-A proof relating every C execution to the Lean interpreter remains open.
+The [active source comparison](RegScript/CSource/Public/Active.lean)
+uses the physical driver and specialized handler models. It does not
+establish a general semantics for arbitrary C, compiler correctness
+or the correctness of a host implementation.
 
 ### Which interpreter do the proofs compare?
 
@@ -125,13 +128,19 @@ the same axiom list to every comparison, including the integrated Nano
 verifier and transaction settlement.
 Only Lean's standard propositional extensionality, choice and quotient
 axioms are permitted. The word, meter and circuit proofs use bit and
-carry lemmas and kernel-checked normalization.
+carry lemmas and kernel-checked normalization. Nano uses the expression
+types and [circuit translation lemmas](RegScript/Nano/Circuit/Circuit.lean)
+in Lean's `Std.Tactic.BVDecide` library. The proofs do not invoke the
+`bv_decide` tactic or `native_decide`.
 
-The [current RV64 replay](sail/README.md#extended-verifier) checks
-the linked instructions, proves preflight with the active reader and
-checks all four [Zstd returns](CheckSailImage.lean).
-The complete verifier return proofs below still refer to the image
-from `ab2b8ee1`.
+The [RV64 replay](sail/README.md#extended-verifier) checks the same
+instruction set on the linked verifier. [HeadlineRV64](HeadlineRV64.lean)
+states the public comparisons with `Scheduled.active`,
+`CSource.Public.activeScheduled` and the standalone and pooled entries.
+The [four Zstd returns](CheckSailImage.lean) use the same image but
+separate caller contracts. The [older C-source theorem](README.md#reproduce-the-previous-complete-c-source-theorem)
+uses its own historical sources. The RV64 checks take no proof or
+machine code from that checkout.
 
 ## Host status
 
@@ -475,11 +484,39 @@ that slot even when no service callbacks are installed. The
 [entry proof](sail/WalkExecFirst.lean) follows the loads after cursor
 initialization. The driver keeps the null value in saved register `s3`.
 
+#### What does the caller provide?
+
+* [`ServiceInput`](sail/InputServiceInput.lean) includes the
+  [88-byte table](sail/InputServiceTable.lean), a SHA256 function
+  agreeing with `Hash.sha256` and readable transaction values. The
+  verifier uses the caller's user pointer, transaction version, lock
+  time and sequence. Authentication uses offset 24. SIGHASH, digest,
+  optional CHAIN, domain validation and Schnorr use offsets 32, 40,
+  48, 56 and 64. The transaction callback occupies offset 80.
+* [`Link.Transaction.value`](sail/Link/Transaction.lean) ties each
+  reply to `Extensions.TxGet.Context`. Direct fields use index zero.
+  Indexed fields use the unsigned operand. Selector 13 is internal to
+  LOADPATH and returns the concatenated sibling hashes. Missing fields
+  return failure. A successful reply writes a pointer and length to
+  the 16-byte descriptor. [`TransactionData`](sail/WalkExecAllTransactionData.lean)
+  keeps the borrowed bytes readable across instruction boundaries.
+  `ServicePCs.valueAt` supplies their addresses. The backing must
+  avoid the stack, mutable workspace and allocated bank storage. Pooled
+  initialization also requires separation from the optional receipt.
+* The host supplies the authenticated path lookup for each transaction
+  input. The linked theorem uses it for leaf hashes and sibling paths
+  of indexed inputs. [Transaction verification](RegScript/ScheduledActivePool.lean)
+  separately constructs the lookup from the selected witnesses and
+  checks settlement across inputs. The Sail theorem concerns one
+  selected input.
+
+#### What do the entry proofs establish?
+
 * [`Standalone.execute`](CheckSailStandalone.lean) starts at `rs_verify`
   with a [backed direct witness](sail/InputStandaloneSelect.lean) of
   three or four spans. It checks the caller's return PC, preserved
   registers, verdict and all five words of a requested receipt against
-  the [imported C wrapper and `verify_input`](RegScript/CSource/Public/Release.lean).
+  the [imported wrapper and active physical body](RegScript/CSource/Public/Active.lean).
   The witness carries the program directly. The linked verifier checks
   sizes, annex and control, then asks the host to authenticate. On
   approval it [reserves the budget](sail/InputReserveRun.lean) and
@@ -543,16 +580,16 @@ initialization. The driver keeps the null value in saved register `s3`.
   must avoid the balance, stack, program, read-only data, tracker
   slot and the whole workspace, including resident bank storage. The workspace end
   pointer must fit in 64 bits. The public layout reserves
-  [24,512 bytes below the input frame](sail/WalkExecStackBounds.lean).
-  This includes the 22,576-byte deque frame and 1,936 bytes for
-  instruction execution. Linked constants may lie on either side of
-  the stack and caller state.
+  [27,632 bytes below the input frame](sail/WalkExecStackBounds.lean).
+  This includes the 22,576-byte deque frame and 5,056 bytes for
+  instruction execution. On admissible inputs the bottom of this
+  stack must be at or above `0x1bbe0` to protect linked SHA constants.
 * [`PooledPublic.execute`](CheckSailRelease.lean) connects the public
   entry CPU to a returning CPU for either authentication reply. It
   constructs [host returns between Sail segments](sail/InputExecution.lean)
   and checks the public observation against `PooledEntry.pooled`.
   A reached allocation needs [fresh mapped storage](sail/InputStorage.lean)
-  [separate from the stream and any installed service table](sail/WalkExecBankFinish.lean).
+  [separate from the stream, transaction spans and installed table](CheckSailRelease.lean).
   The witness chooses zero contents and leaves RAM unchanged at `free`.
   The allocation and callback implementations remain external.
 * [`scheduled_public` and `scheduled_source`](CheckSailRelease.lean)
@@ -564,11 +601,14 @@ initialization. The driver keeps the null value in saved register `s3`.
   input is admissible and funded, even if authentication later replies
   false. The theorem constructs the execution given the layout.
   The caller must supply the layout and fresh backing for any reached
-  allocation. On the [source side](RegScript/Scheduled.lean),
-  [workspace availability](RegScript/CSourceDeclaredWorkspace.lean)
-  assumes successful allocation for every size from 1 to 520,000 bytes.
+  allocation. [`scheduled_public`](CheckSailRelease.lean) uses
+  [`Scheduled.active`](RegScript/ScheduledActive.lean).
+  [`scheduled_source`](CheckSailRelease.lean) uses
+  [`CSource.Public.activeScheduled`](RegScript/CSource/Public/Active.lean)
+  with arbitrary initial decoder memory and an
+  [available workspace](RegScript/CSourceDeclaredWorkspace.lean).
   [Selection and decoding](RegScript/ZstdTransport.lean) run on the
-  host. For P2 the [reply](RegScript/ExecutionVerifier.lean) includes
+  host. For P2 the [reply](RegScript/ExecutionActive.lean) includes
   a modeled execution with read checks. Either a body failure or a
   rejected read can therefore stop the linked verifier at its callback.
   The linked proof covers the verifier's execution with that reply.
@@ -597,10 +637,9 @@ initialization. The driver keeps the null value in saved register `s3`.
   with a service table. Memory layout and service contracts still apply.
   The optional external hash-cell backend has a different layout and
   falls outside this theorem. The [execution stack bound](sail/WalkExecStackBounds.lean)
-  reserves 1,936 bytes below the 22,576-byte deque frame. It allows
-  112 bytes for `rs_walk_step`, 1,648 for `rs_base_op`, 96 for the segment
-  reader, 16 for `write_uint` and a conservative 64 bytes for the
-  48-byte cell writer.
+  reserves 5,056 bytes below the 22,576-byte deque frame. It budgets
+  96 bytes for the walker, 3,904 for `rs_extension`, 272 for TAPBRANCH,
+  288 for SHA256 resume, 432 for update and 64 for nested writes.
   [Main induction](sail/WalkExecAllRange.lean) covers every scanned
   frame and [linked control](sail/WalkExecAllHandlers.lean) supplies
   IF and REPEAT entry and return. [Register MOVE](sail/WalkExecAllMove.lean)
@@ -639,7 +678,7 @@ initialization. The driver keeps the null value in saved register `s3`.
   [jump table](sail/ExecPolicyArithResultDispatch.lean) and the
   packed comparison mode are checked against live memory. The two
   [word store orders](sail/ExecPolicyArithResultMemory.lean) produce
-  the same big-endian layout.
+  the same little-endian layout.
   [Packed MUL and MULADD](sail/WalkExecAllProduct.lean) check the
   high destination, debit one or two units and convert every input
   before writing. The [intermediate writer state](sail/WalkExecAllWriteState.lean)
@@ -707,12 +746,24 @@ initialization. The driver keeps the null value in saved register `s3`.
   The caller supplies the low 32 bits of the version, lock time and
   sequence in the verifier table. The [linked comparisons](sail/ExecPolicyTimelockCheck.lean)
   check the absolute threshold or the relative delay and clock bit.
-  [HASH](sail/WalkExecAllHashBody.lean) replays both packed count
-  forms through the shared segment traversal, the 1,024-byte limit
-  and the final debit. The [digest request](sail/WalkExecAllHashVectorInput.lean)
-  uses the actual descriptors and the [return proof](sail/WalkExecAllHashVectorDone.lean)
-  checks the wrapping counters and writes the requested prefix.
-  [CHAIN](sail/WalkExecAllChainBody.lean) covers all byte intervals.
+  [SHA256STREAM](sail/WalkExecAllShaRelease.lean) handles ordinary
+  hashing from the implicit IV and updates or finalization from an
+  encoded state. The [charge proof](sail/WalkExecAllShaCharge.lean)
+  accounts for expanded spans, pending bytes and padding. Implicit-IV
+  finalization [calls the digest service](sail/WalkExecAllShaDigest.lean).
+  The [resume proof](sail/WalkExecAllShaResume.lean) follows the
+  linked [compression](sail/ExecShaCompress.lean) and
+  [padding](sail/ExecShaResumePadding.lean) instructions.
+  [SPECSTR](sail/WalkExecAllInitialState.lean) also supplies the IV
+  and six tagged starting states. The [framing rule](RegScript/Extensions/StreamingSha.lean)
+  prepends an eight-byte little-endian length to each expanded element
+  of a framed JOIN or SHA256STREAM, including an empty element.
+  SHA256STREAM requires a cumulative count below 2⁶¹ bytes.
+  [CHAIN](sail/WalkExecAllChainBody.lean) resolves the
+  [seed or witness bytes](sail/WalkExecAllChainSeed.lean) and
+  [digit or ordinal-indexed byte](sail/WalkExecAllChainDigit.lean)
+  before any prefix pop. It bounds each round's preimage at 1,024
+  bytes.
   A zero-length interval charges setup and uses the original seed.
   With a null accelerator slot, [the linked loop](sail/ExecHashRoundsRun.lean)
   refines `VM.chainRounds` by induction, assuming one SHA256 reply per
@@ -729,14 +780,26 @@ initialization. The driver keeps the null value in saved register `s3`.
   [PATH](sail/WalkExecAllPathBody.lean) covers both node sources,
   an optional leaf and every encoded depth. The [level induction](sail/ExecHashPathRun.lean)
   reconstructs the ordered input spans on each iteration and
-  assumes the same digest contract as HASH. The linked dispatcher
-  supplies every ordinary operation.
+  uses the digest service. The separate TAPBRANCH route
+  [orders each pair](sail/ExecTapSort.lean) using the signed
+  [difference at the first mismatch](sail/Link/Compare.lean) and
+  [hashes the pair](sail/ExecTapHash.lean) with the
+  [linked tagged state](sail/VerifierExecTapConstants.lean).
+  It consumes the requested oldest 32-byte siblings from the bank.
+* [TXGET](sail/WalkExecAllTxGetBody.lean) and
+  [LOADPATH](sail/WalkExecAllLoadPathBody.lean) use the transaction
+  callback. TXGET checks the 520-byte cell limit and charges before
+  writing. LOADPATH requires a fixed 32-byte bank with capacity at
+  least 128. It replaces the live range from slot zero, including
+  when the path is empty. [TRIM](sail/WalkExecAllTrimBody.lean)
+  removes a prefix and suffix or explicitly clears the bank. It
+  changes the live range without erasing bytes in dead slots.
 * [Bank dispatch](sail/WalkExecAllBankStep.lean) covers all eight operations.
   The [release model](sail/WalkExecAllBankModel.lean) relates each kind
   and bank ID to the live deque. [Age decoding](sail/WalkExecAllBankIndexed.lean)
   includes ordinal, register, immediate and cursor operands. The
-  [bank route](sail/WalkExecPackedDispatch.lean) starts 417 instructions
-  into `rs_walk_step` and resumes at offset 475. The [cursor path](sail/WalkExecAllBankCursor.lean)
+  [bank route](sail/WalkExecPackedDispatch.lean) starts 450 instructions
+  into `rs_walk_step` and resumes at offset 525. The [cursor path](sail/WalkExecAllBankCursor.lean)
   runs inside `rs_deque_op`. It uses the bank binding validated during
   preflight and writes the new 32-bit age on success. BREAD and BWRITE
   check the live count before accessing the slot. WRITE on a full
@@ -841,7 +904,7 @@ initialization. The driver keeps the null value in saved register `s3`.
   slot from spills and cursor writes. Lean checks its value against
   the link. The directory and binding conditions apply after the
   five stack saves and header increment, defined directly on input
-  memory. Changes are confined to the [288 bytes of nested stack
+  memory. Changes are confined to the [4,000 bytes of scan stack
   space](sail/WalkFrame.lean) and the reader position.
 * [Header dispatch](sail/WalkPacked.lean) uses the same fourteen
   [linked table entries](sail/WalkDispatch.lean) for scan and execution.
@@ -856,10 +919,12 @@ initialization. The driver keeps the null value in saved register `s3`.
 * [The linked base scanner](sail/BaseScan.lean) checks all sixteen
   families against the imported C switch, including the fixed-width
   array, zero-width mask, byte calls and span bounds. From `rs_walk_step`
-  entry the [operand proof](sail/WalkOperands.lean) covers eleven base
-  families and immediate markers outside the constant, control and
-  policy families. It checks six shared and five specialized readers
-  using [the first](sail/WalkDispatch.lean) and [the second](sail/WalkOperandSwitch.lean)
+  entry the [operand proof](sail/WalkOperands.lean) covers the base
+  families and immediate markers. The [active extension routes](sail/WalkExtendedScan.lean)
+  check the additional frame lengths and selector assignments. An
+  unassigned TXGET field exits with SUCCESS during the scan. A valid
+  field still has to resolve at execution time if reached.
+  The walker uses [the first](sail/WalkDispatch.lean) and [the second](sail/WalkOperandSwitch.lean)
   linked jump tables. Preflight assumes a matching valid scan state,
   the release physical reader, an active wire range, mapped constants
   and separation from stack and cursor writes.
@@ -868,7 +933,7 @@ initialization. The driver keeps the null value in saved register `s3`.
   Its output lies in the walker scratch area. Only the framing
   decision and remaining input are exposed to preflight.
   [A continuing step](sail/WalkOperand.lean) recovers the exact
-  next reader and stack. The memory bound allows changes to 288
+  next reader and stack. The memory bound allows changes to 4,000
   bytes of stack and the reader position, including on failure.
   [Packed constants](sail/WalkConstantScan.lean) have the same
   preflight contract. Both branches check CompactSize before using
@@ -923,7 +988,7 @@ initialization. The driver keeps the null value in saved register `s3`.
   clear and [execution entry](sail/WalkExecRun.lean). The caller supplies
   the separation needed for a successful allocation. The
   [release comparison](CheckSailRelease.lean) uses the actual
-  `ReleaseInterpreter.run` and covers Boolean returns from preflight,
+  `Extensions.run ctx` and covers Boolean returns from preflight,
   empty main and a first instruction whose dispatch debit fails.
   It requires the length and position fields to describe the remaining
   stream. [Completion](sail/WalkExecStream.lean) compares both fields.
@@ -939,7 +1004,7 @@ initialization. The driver keeps the null value in saved register `s3`.
   [control](sail/WalkExecControlBytes.lean) and [flow](sail/WalkExecFlowBytes.lean)
   classifiers exclude both bytes from the paid range witnesses.
   The walker and [policy frame](sail/WalkExecEffectMemory.lean)
-  use 752 bytes below the deque before any nested call.
+  use 736 bytes below the deque before any nested call.
 * [`release_metered`](CheckSailRelease.lean) handles four nested
   REPEAT and 32 nested IF frames. It assumes
   a zero initial outer ordinal. The [linked execution](sail/WalkExecMeteredRange.lean)
@@ -988,7 +1053,7 @@ initialization. The driver keeps the null value in saved register `s3`.
   fresh space disjoint from workspace, stack, machine, constants
   and program. Initially live arrays need mapped zeroed bytes
   with a representable end pointer. Both those arrays and the
-  workspace must avoid the 1,936 bytes of execution scratch. The
+  workspace must avoid the 5,056 bytes of execution scratch. The
   workspace end pointer must fit. The initial ordinal and loop flag at
   machine offsets 64 and 65 are zero. The proof compares the Boolean
   result and, on success, [five machine words](sail/WalkExecResultWords.lean).
@@ -2476,10 +2541,11 @@ and the proof of `sourceOrdinary_eq`.
   return at most 64 spans of at most 520 bytes each. A plural selector
   takes its values from live bank slots. Every partial sum is at most
   33,280 bytes, leaving room to add the two `CHAIN` fields in `size_t`.
-* [`HASH`](RegScript/CSource/Hash/VectorCode.lean) recovers the ordered
-  tests, calls, counter updates and final write. Both `HASH` and
-  [`CHAIN`](RegScript/CSource/Hash/Chain.lean) run the imported
-  `total_length` loop before checking the preimage size. See the
+* The [active vector handlers](RegScript/CSource/Physical/ActiveVectors.lean)
+  interpret packed SHA256STREAM and JOIN fields. The earlier
+  [HASH handler](RegScript/CSource/Hash/VectorCode.lean) and
+  [CHAIN](RegScript/CSource/Hash/Chain.lean) use the imported
+  `total_length` loop. See the
   [execution and callback proofs](#what-do-hash-and-chain-read).
 * [`PATH` admission](RegScript/CSource/Hash/PathInput.lean) checks
   the index before reading the node or siblings. The [bounds proof](RegScript/CSource/Hash/PathBounds.lean)
@@ -3667,7 +3733,14 @@ whole successor machine with a staged write, including failure.
 
 ### What do HASH and CHAIN read?
 
-The preimage check comes too late to justify reading the span table.
+In the active grammar a short hash is a SHA256STREAM finalization
+from the IV. [ActiveVectors](RegScript/CSource/Physical/ActiveVectors.lean)
+covers that case, explicit states and framed vectors. The selector
+and expanded span counts stay bounded. The 1,024-byte guard in the
+earlier HASH model does not apply to SHA256STREAM.
+
+For the earlier HASH handler and for CHAIN, the preimage check comes
+too late to justify reading the span table.
 [`measured`](RegScript/CSource/Physical/Measured.lean) passes the
 initialized prefix from the actual segment read to the
 [`total_length` interpreter](RegScript/CSource/Hash/Length.lean).
@@ -3850,7 +3923,7 @@ computed register write and combined batch replay. They also use
 the saved batch pointer and whole-file comparison above. Observing
 a receipt alone can miss a stray write to an unused byte.
 
-The [release audit](RegScript/CSource/Public/Release.lean) follows
+The [earlier entry audit](RegScript/CSource/Public/Release.lean) follows
 references in RegScript proof and definition bodies from each of the
 four entries. It fails the build if an entry loses any of the three
 switch projections, any of the ten value helpers' source and decode
@@ -3948,7 +4021,7 @@ release proof uses LP64.
 
 | Caller | Where the bound comes from |
 | --- | --- |
-| `HASH` | A successful [segment read](RegScript/CSource/Memory/Bounds.lean) produced at most 64 spans. The length guard precedes the debit. |
+| Earlier `HASH` | A successful [segment read](RegScript/CSource/Memory/Bounds.lean) produced at most 64 spans. The length guard precedes the debit. |
 | `CHAIN` | The guard leaves room for two more spans and caps the preimage at 1,024 bytes. The stop byte limits the loop to 255 rounds. [Receipt arithmetic](RegScript/CSource/Charge/Receipt.lean) checks the product before narrowing it. |
 | `PATH` | The [physical handler](RegScript/CSource/Physical/Path.lean) reads a prefix of at most 520 bytes. Two counters and two nodes add at most 80 bytes. The [length and price proofs](RegScript/CSource/Charge/Path.lean) check the unsigned products, LP64 sums and receipt conversion using this read. `before_guard` covers both pricing branches even for prefixes up to 4,000,000 bytes. |
 
