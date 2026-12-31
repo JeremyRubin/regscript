@@ -123,16 +123,23 @@ private theorem consume_append (s : Words) (xs ys : Bytes) :
   rw [counts, List.range_add, List.map_append, first, List.foldl_append, List.map_map]
   simp only [Function.comp_def, more_blocks]
 
-/-- Every split position gives the same words, length and pending
-bytes, including a split in the middle of a word or block. -/
-theorem extend_eq (xs ys : Bytes) : extend (stateOf xs) ys = stateOf (xs ++ ys) := by
-  simp only [extend, stateOf, List.length_append]
-  rw [consume_append Sha256Frame.initial xs ys]
+/-- A caller may split the new bytes anywhere, including within the
+    partial block restored from a saved state. -/
+theorem extend_append (s : State) (xs ys : Bytes) :
+    extend (extend s xs) ys = extend s (xs ++ ys) := by
+  simp only [extend, List.length_append, Nat.add_assoc]
+  rw [← List.append_assoc, consume_append s.words (s.pending ++ xs) ys]
   unfold tail
   rw [← List.drop_append_of_le_length (by omega), List.drop_drop]
   congr 2
   simp only [List.length_drop, List.length_append]
   omega
+
+/-- Every split position gives the same words, length and pending
+bytes, including a split in the middle of a word or block. -/
+theorem extend_eq (xs ys : Bytes) : extend (stateOf xs) ys = stateOf (xs ++ ys) := by
+  simpa only [extend, initial, List.nil_append, Nat.zero_add, stateOf] using
+    extend_append initial xs ys
 
 theorem digest_eq (xs : Bytes) : digest (stateOf xs) = Hash.sha256 xs := by
   change _ = Hash.sha256WithBlock step xs
