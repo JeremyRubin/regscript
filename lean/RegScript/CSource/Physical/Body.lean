@@ -20,10 +20,12 @@ abbrev Available (a : ReleaseDirectory.Scanned Def) :=
   ∀ m, let t := DeclaredWorkspace.table a.directory m
     t.valid ∧ t.fits (DeclaredWorkspace.viewBytes a.directory) ∧ DeclaredWorkspace.viewBytes a.directory ≤ 522000
 
-private theorem shape {scratch : Driver.Scratch} {program : Bytes} {ticks : Nat} {a : ReleaseDirectory.Scanned Def}
-    (h : ReleaseDirectory.checkedRows (DeclaredBody.definition scratch) ticks program = some a) : Available a :=
+private theorem shape {read : ReleaseDirectory.Rows (Option Def)} {program : Bytes} {ticks : Nat} {a : ReleaseDirectory.Scanned Def}
+    (h : ReleaseDirectory.checkedRows read ticks program = some a) : Available a :=
   fun m => by
-    obtain ⟨_,parsed,_,_,_⟩ := DeclaredBody.admission_of_native h
+    simp only [ReleaseDirectory.checkedRows,bind,Option.bind_eq_some_iff] at h
+    obtain ⟨⟨d,_⟩,parsed,_,_,_,_,eq⟩ := h
+    cases eq
     exact DeclaredBanks.table_bounds parsed m
 
 /-- An allocation failure is observable via rs_workspace_error, even
@@ -36,15 +38,28 @@ def Report.receipt : Report → Option Receipt
   | .done r => r
   | .failed _ => none
 
+/-- A native control path supplies both passes over the same program.
+The enclosing C driver owns admission, allocation, and all exits. -/
+structure Control where
+  source : ReleaseScan.Source
+  main : {ctx : Physical.Invocation} → Driver.Scratch → Effects (Physical.Machine ctx) →
+    Directory → List Def → Physical.Machine ctx → Option (Option (Physical.Machine ctx))
+
+noncomputable abbrev declaredControl : Control where
+  source := ReleaseScan.standard
+  main := fun scratch e d defs start =>
+    BatchCursor.main scratch e (DeclaredWalk.call scratch e d defs) d start
+
 /-- After admission the debit and scan must both return. A missing
 walk transition or an invalid free cannot produce a report, even
 when the program would otherwise reject. -/
 noncomputable def stage (engine : Engine) (order : BatchCursor.Order) (w : DeclaredWorkspace.Workspace)
     (scratch : Driver.Scratch) (host : ReleaseMachine.Host) (stream : Bytes) (entry : Receipt)
-    (a : ReleaseDirectory.Scanned Def) (valid : Available a) : Option Report := do
+    (a : ReleaseDirectory.Scanned Def) (valid : Available a)
+    (control : Control := declaredControl) : Option Report := do
   let d := a.directory
   match (PhysicalReceipt.initial entry.remaining).pay (entry.remaining.toNat-a.remaining),
-      BatchScratch.preflight scratch d with
+      BatchScratch.preflight scratch d control.source with
   | some paid,some scan =>
     match DequeControl.decideScan DequeControl.plan scan.1 with
     | .succeed => return .done (some (PhysicalReceipt.early entry paid))
@@ -58,8 +73,7 @@ noncomputable def stage (engine : Engine) (order : BatchCursor.Order) (w : Decla
         let banks := DeclaredWorkspace.table d backing.bank
         let start := Physical.startIn order ctx w.resident banks (valid _) paid stream
         let e := @engine ctx d host
-        let call := DeclaredWalk.call scratch e d a.summaries
-        let walked ← BatchCursor.main scratch e call d start
+        let walked ← control.main scratch e d a.summaries start
         let result : Option Receipt := do
           let final ← walked
           guard (DequeControl.plan.drained final.stream.isEmpty)
@@ -70,14 +84,16 @@ noncomputable def stage (engine : Engine) (order : BatchCursor.Order) (w : Decla
 
 noncomputable def report (engine : Engine) (order : BatchCursor.Order)
     (workspace : DeclaredWorkspace.Workspace) (scratch : Driver.Scratch)
-    (host : ReleaseMachine.Host) (program stream : Bytes) (entry : Receipt) : Option Report :=
-  match h : ReleaseDirectory.preflight (DeclaredBody.definition scratch) (DeclaredBody.marker scratch) entry.remaining.toNat program with
+    (host : ReleaseMachine.Host) (program stream : Bytes) (entry : Receipt)
+    (control : Control := declaredControl) : Option Report :=
+  match h : ReleaseDirectory.preflight (fun d b => DeclaredBody.definition scratch d b control.source)
+      (fun d b => DeclaredBody.marker scratch d b control.source) entry.remaining.toNat program with
   | none => some (.done none)
   | some (.marker _ left) => do
     let paid ← (PhysicalReceipt.initial entry.remaining).pay (entry.remaining.toNat-left)
     return .done (some (PhysicalReceipt.early entry paid))
   | some (.ready a) => stage engine order workspace scratch {host with program} stream entry a
-      (shape (ReleaseDirectory.admitted_ready h))
+      (shape (ReleaseDirectory.admitted_ready h)) control
 
 /-- Project the public receipt for clients that assume available storage. -/
 noncomputable def run (engine : Engine) (order : BatchCursor.Order)
@@ -151,7 +167,8 @@ theorem run_eq_of_main (engine : Engine) (model : MainAgrees engine) (ops : Cell
     obtain ⟨paid,hp,amount⟩ := paid_at entry a.remaining (by omega)
     have ran := BatchScratch.preflight_status scratch a.directory mainSize
     simp only [stage,hp,bind,DequeControl.scan_eq,DequeControl.drained_eq,
-      ran,DeclaredBody.classify_eq _ _ mainSize]
+      ran,DeclaredBody.classify_eq _ _ mainSize,
+      show ReleaseScan.standard.decode = ReleaseControl.frame from rfl]
     cases sc : ReleaseControl.scan a.directory none a.directory.main with
     | invalid => rfl
     | success =>

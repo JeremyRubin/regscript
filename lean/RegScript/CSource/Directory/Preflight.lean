@@ -131,8 +131,9 @@ theorem scanRows_map (f : α → β) (scan : σ → Option α) (marker : σ → 
       | none => rfl
       | some a => cases a <;> rfl
 
-def routineMarker (d : Directory) (body : Nat × Bytes) :=
-  match ReleaseControl.scan d (some body.1) body.2 with
+def routineMarker (d : Directory) (body : Nat × Bytes)
+    (reader : ReleaseControl.FrameReader := ReleaseControl.frame) :=
+  match ReleaseControl.scan d (some body.1) body.2 reader with
   | .success => true
   | _ => false
 
@@ -140,20 +141,21 @@ def Admission.ofDefinitions (d : Directory) (n : Nat) : ReleaseControl.Definitio
   | .success => .marker d n
   | .ready defs => .ready ⟨d,defs,n⟩
 
-theorem scanRows_eq (d : Directory) (n : Nat) (xs : List (Nat × Bytes)) :
-    scanRows (ReleaseControl.routine d) (routineMarker d) d n xs =
+theorem scanRows_eq (d : Directory) (n : Nat) (xs : List (Nat × Bytes))
+    (reader : ReleaseControl.FrameReader := ReleaseControl.frame) :
+    scanRows (ReleaseControl.routineUsing reader d) (fun b => routineMarker d b reader) d n xs =
       (ReleaseControl.scanDefinitions ReleaseControl.summarize
-        (fun b => ReleaseControl.scan d (some b.1) b.2) xs).map (Admission.ofDefinitions d n) := by
+        (fun b => ReleaseControl.scan d (some b.1) b.2 reader) xs).map (Admission.ofDefinitions d n) := by
   induction xs with
   | nil => rfl
   | cons x xs ih =>
     rw [scanRows,ReleaseControl.scanDefinitions,ih]
-    unfold ReleaseControl.routine ReleaseControl.routineUsing routineMarker
-    cases ReleaseControl.scan d (some x.1) x.2 with
+    unfold ReleaseControl.routineUsing routineMarker
+    cases ReleaseControl.scan d (some x.1) x.2 reader with
     | invalid | success => rfl
     | code code =>
       cases ReleaseControl.scanDefinitions ReleaseControl.summarize
-        (fun b => ReleaseControl.scan d (some b.1) b.2) xs with
+        (fun b => ReleaseControl.scan d (some b.1) b.2 reader) xs with
       | none => rfl
       | some result => cases result <;> rfl
 
@@ -176,6 +178,6 @@ theorem programPreflight_eq (ticks : Nat) (program : Bytes) :
       x.map (Admission.ofDefinitions d n) = (do
         let defs ← x
         return Admission.ofDefinitions d n defs) := by cases x <;> rfl
-  simp only [scanRows_eq,ReleaseControl.definitionsUsing,mapped]
+  simp only [ReleaseControl.routine,scanRows_eq,ReleaseControl.definitionsUsing,mapped]
 
 end RegScript.ReleaseDirectory

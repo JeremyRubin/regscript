@@ -77,17 +77,17 @@ private theorem runs_of_native (decoder : ScanEngine.Decoder) (wire : Bytes)
 frames are exhausted. The permitted status is achieved on exactly those
 inputs accepted by the recursive definition parser. -/
 theorem scan (d : ReleaseControl.Directory) (start : Nat) (wire : Bytes) (scratch : Scratch) (m : μ)
-    (size : wire.length ≤ 4000000) :
-    ∃ out, Runs (ScanEngine.step (ReleaseScan.decoder d (some start)) wire) (Walk.start wire scratch m) out ∧
-      out.isSome = decide ((ReleaseControl.scan d (some start) wire).status = .complete) := by
-  let decoder := ReleaseScan.decoder d (some start)
+    (size : wire.length ≤ 4000000) (source : ReleaseScan.Source := ReleaseScan.standard) :
+    ∃ out, Runs (ScanEngine.step (ReleaseScan.decoder d (some start) source) wire) (Walk.start wire scratch m) out ∧
+      out.isSome = decide ((ReleaseControl.scan d (some start) wire source.decode).status = .complete) := by
+  let decoder := ReleaseScan.decoder d (some start) source
   obtain ⟨out, trace, ok⟩ := runs_of_native decoder wire size _ (ScanStack.Rep.start
     (Walk.start wire scratch m) _ rfl (UInt64.toNat_ofNat_of_lt' (by change wire.length < 2^64; omega))
     rfl rfl) (Scan.valid_initial wire) (decoder.grammar.classify_part wire)
   refine ⟨out, trace, ok.trans ?_⟩
-  have eq := ReleaseScan.root_part d (some start) wire
+  have eq := ReleaseScan.root_part source.decode d (some start) wire
   change (decoder.grammar.part 0 0 wire) = _ at eq
   cases h : decoder.grammar.part 0 0 wire <;> rw [h] at eq <;>
-    cases k : (ReleaseControl.scan d (some start) wire).status <;> rw [k] at eq <;> first | rfl | contradiction
+    cases k : (ReleaseControl.scan d (some start) wire source.decode).status <;> rw [k] at eq <;> first | rfl | contradiction
 
 end RegScript.CSource.RoutineWalk

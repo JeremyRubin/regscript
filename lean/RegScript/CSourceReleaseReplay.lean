@@ -7,23 +7,24 @@ open ReleaseControl
 
 /-- The cached routine summary and its immutable wire span come from one
 successful scan. The proof field has no runtime representation. -/
-structure Definition (d : Directory) where
+structure Definition (d : Directory) (reader : FrameReader := frame) where
   start : Nat
   bytes : Bytes
   summary : Routine
-  checked : routine d (start, bytes) = some summary
+  checked : routineUsing reader d (start, bytes) = some summary
 
-def definition (d : Directory) (body : Nat × Bytes) : Option (Definition d) :=
-  match h : routine d body with
+def definition (d : Directory) (body : Nat × Bytes) (reader : FrameReader := frame) :
+    Option (Definition d reader) :=
+  match h : routineUsing reader d body with
   | none => none
   | some r => some ⟨body.1,body.2,r,h⟩
 
-theorem Definition.scan_eq {d : Directory} (defn : Definition d) :
-    scan d (some defn.start) defn.bytes = .code defn.summary.code ∧
+theorem Definition.scan_eq {d : Directory} {reader : FrameReader} (defn : Definition d reader) :
+    scan d (some defn.start) defn.bytes reader = .code defn.summary.code ∧
       defn.summary.peak = RoutineDepth.bounds (traceList ⟨0,0⟩ defn.summary.code) := by
   have eq := defn.checked
-  unfold routine routineUsing at eq
-  cases parsed : scan d (some defn.start) defn.bytes with
+  unfold routineUsing at eq
+  cases parsed : scan d (some defn.start) defn.bytes reader with
   | invalid | success => rw [parsed] at eq; cases eq
   | code xs =>
     rw [parsed] at eq
@@ -32,19 +33,19 @@ theorem Definition.scan_eq {d : Directory} (defn : Definition d) :
 
 /-- The incoming call depth bounds nested entries. Consecutive calls
 in one body share the same bound and the same stored directory. -/
-def invokeFuel (e : Effects σ) (d : Directory) (defs : List (Definition d)) : Nat → Invoke σ
+def invokeFuel {reader : FrameReader} (e : Effects σ) (d : Directory) (defs : List (Definition d reader)) : Nat → Invoke σ
   | 0, _, _, _, _ => none
   | fuel+1, ords, ifs, id, s => do
     let defn ← defs[id]?
     guard (defn.summary.peak.loops + ords.length ≤ RoutineDepth.repeatLimit ∧
            defn.summary.peak.branches + ifs ≤ RoutineDepth.conditionalLimit)
     range d (some defn.start) (e.callee id) (invokeFuel e d defs fuel)
-      defn.bytes.length 0 ⟨0,0⟩ defn.bytes ords ifs s
+      defn.bytes.length 0 ⟨0,0⟩ defn.bytes ords ifs s reader
 
-def invoke (e : Effects σ) (d : Directory) (defs : List (Definition d)) : Invoke σ :=
+def invoke {reader : FrameReader} (e : Effects σ) (d : Directory) (defs : List (Definition d reader)) : Invoke σ :=
   invokeFuel e d defs defs.length
 
-private theorem invokeFuel_eq (e : Effects σ) (d : Directory) (defs : List (Definition d)) (fuel : Nat) :
+private theorem invokeFuel_eq {reader : FrameReader} (e : Effects σ) (d : Directory) (defs : List (Definition d reader)) (fuel : Nat) :
     invokeFuel e d defs fuel = ReleaseControl.invokeFuel e (defs.map Definition.summary) fuel := by
   induction fuel with
   | zero => rfl
@@ -62,12 +63,12 @@ private theorem invokeFuel_eq (e : Effects σ) (d : Directory) (defs : List (Def
           defn.scan_eq.1 ords ifs s).symm
       · simp [guard, room, failure]
 
-theorem invoke_eq (e : Effects σ) (d : Directory) (defs : List (Definition d)) :
+theorem invoke_eq {reader : FrameReader} (e : Effects σ) (d : Directory) (defs : List (Definition d reader)) :
     invoke e d defs = ReleaseControl.invoke e (defs.map Definition.summary) := by
   rw [invoke,ReleaseControl.invoke,List.length_map,invokeFuel_eq]
 
-private theorem project (d : Directory) (body : Nat × Bytes) :
-    (definition d body).map Definition.summary = routine d body := by
+theorem project (d : Directory) (body : Nat × Bytes) (reader : FrameReader := frame) :
+    (definition d body reader).map Definition.summary = routineUsing reader d body := by
   unfold definition
   split <;> symm <;> assumption
 
