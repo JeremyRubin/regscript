@@ -3,6 +3,7 @@ import RegScript.Nano.Verifier
 import RegScript.Nano.Raw.ActivePlan
 import RegScript.Nano.Raw.Packed
 import RegScript.CSource.Public.ActivePool
+import RegScript.CSource.Physical.ActiveDiagnostic
 import RegScript.Nano.Symbolic.Spend
 
 /-! Check the *statement* exported by the release independently of its
@@ -91,6 +92,11 @@ private theorem nativeDriver (env : ReleaseVerifier.Environment)
       PhysicalBody.runNative ctx env.order env.workspace env.scratch host i.decoded i.stream entry) :=
   rfl
 
+private theorem diagnosticAgreement (scratch : Driver.Scratch)
+    (program : Bytes) (size : program.length ≤ 4000000) :
+    Physical.ActiveWalk.Diagnostic.scan scratch program = ReleaseHost.scan program :=
+  Physical.ActiveWalk.Diagnostic.scan_eq scratch program size
+
 private theorem scheduledAgreement (env : ReleaseVerifier.Environment)
     (available : env.workspace.available) (initial : FourHNative.Memory) :
     Public.activeScheduled env initial = Scheduled.active :=
@@ -113,8 +119,9 @@ run_cmd do
       unless ← Meta.isDefEq proof.type (mkConst claim) do
         logError m!"{name} does not prove {claim.getString!} against ReleaseHost.execute."
   for thm in ``residentAgreement :: ``scheduledAgreement :: ``transactionAgreement ::
-      ``nativeDriver :: ``Physical.ActiveWalk.main_eq :: ``PhysicalBody.activeReport_eq ::
-      ``PhysicalBody.runNative_eq :: ``packedAgreement :: ``scalarAgreement :: ``NanoBase.RawSpend.Active.program_eq ::
+      ``diagnosticAgreement :: ``nativeDriver :: ``Physical.ActiveWalk.main_eq :: ``PhysicalBody.activeReport_eq ::
+      ``PhysicalBody.runNative_eq :: ``packedAgreement :: ``scalarAgreement ::
+      ``NanoBase.RawSpend.Active.program_eq ::
       ``NanoBase.RawSpend.Active.staged_program_eq ::
       required.map Prod.fst do
     unless (← getEnv).contains thm do continue
