@@ -1,4 +1,4 @@
-import RegScript.Scheduled
+import RegScript.CSource.Public.Active
 import RegScript.BaseModeProof
 import RegScript.Nano.Program.Receipt
 import RegScript.Verifier.Parsing
@@ -13,8 +13,8 @@ import RegScript.CSourceReleaseAccounting
 /-!
 # What does the release verifier guarantee?
 
-See ReleaseSpend.lean for the active instruction set. The scheduled
-and Nano comparisons use the earlier instruction model. The linked
+See ReleaseSpend.lean for public execution and ActiveBase.lean for
+`base_active`, the proof for every public receipt field. The linked
 return proofs use the image at `ab2b8ee1`.
 
 * Start with `scheduled_source_eq` for the scheduled verifier.
@@ -39,7 +39,7 @@ namespace RegScript.Headline
 
 The scheduled verifier uses the authenticated presentation to choose how
 to read the program. With workspace available, the source model and the
-specification agree as functions of transaction, index, witness and ticks.
+specification agree as functions of transaction, index, witness, paths and ticks.
 
 For the linked RV64 execution see ../HeadlineRV64.lean. Its Sail proof
 compares the return register, balance and optional receipt with the model
@@ -48,10 +48,10 @@ under the public ABI, host service and backing storage assumptions. -/
 theorem scheduled_source_eq :
     ∀ (env : CSource.ReleaseVerifier.Environment) (initial : FourHNative.Memory),
     env.workspace.available →
-    Scheduled.source env initial = Scheduled.verify := by
+    CSource.Public.activeScheduled env initial = Scheduled.active := by
   intro env initial
   intro available
-  exact Scheduled.source_eq env available initial
+  exact CSource.Public.active_scheduled env available initial
 
 /-! ## Does NanoBase agree with Base?
 
@@ -60,20 +60,21 @@ The next comparison adds the source verifier's workspace assumption. -/
 
 theorem nano_base_eq :
     ∀ (decode : ReleaseHost.Decoder),
-    NanoBase.verifyWith decode = BaseMode.verifyUsing decode Hash.sha256 := by
-  exact NanoBase.verifyWith_eq
+    NanoBase.active decode = BaseMode.active decode := by
+  exact NanoBase.active_eq
 
 open CSource in
 theorem source_nano_eq :
     ∀ (decode : ReleaseHost.Decoder) (env : ReleaseVerifier.Environment) (tx : Host.Tx)
-      (idx : UInt32) (witness : List Bytes) (ticks : UInt32),
+      (idx : UInt32) (witness : List Bytes) (paths : ReleaseHost.Paths tx) (ticks : UInt32),
     env.workspace.available →
-    ReleaseHost.presented decode
-      (fun h w n => Public.published (ReleaseVerifier.body env h) true w n ticks)
-      tx idx witness = NanoBase.verifyWith decode tx idx witness ticks := by
-  intro decode env tx idx witness ticks
-  intro available
-  exact BaseMode.verifyNano_eq decode env available tx idx witness ticks
+    (ReleaseHost.withInput tx idx witness paths fun ctx =>
+      ReleaseHost.presented decode
+        (fun h w n => Public.published (Public.activeBody env ctx none h) true w n ticks)
+        tx idx witness) = NanoBase.active decode tx idx witness paths ticks := by
+  intro decode env tx idx witness paths ticks available
+  simp only [NanoBase.active_eq, Public.active_published env available]
+  rfl
 
 /-! The closed bit program has a separate result for the historical 4HALF
 entry. Observe its output on the transaction and witness bits and compare
