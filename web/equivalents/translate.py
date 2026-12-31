@@ -27,7 +27,7 @@ from operations import (
     word_op,
 )
 from source import Body, Library, ProofArray, Value, literal, number, uint
-from slh import fors_depth, fors_public_key, hypertree, is_hypertree
+from slh import fors_depth, fors_public_key, hypertree, is_hypertree, layer_zero_fors
 from transaction import sighash, timelock
 from winternitz import ChainBatch
 from ring import complementary_pairs, is_ring_walk, ring_address, ring_walk
@@ -285,15 +285,17 @@ class Verifier:
                     self.reg["r13"] = fors_public_key(b, g("r11"), g("r8"), proof, ctx, depth)
                     continue
                 if is_hypertree(yes, code[instruction + 1:]):
-                    seed = g("r2")
-                    if yes[1][0] == "IF":
-                        # SHRINCS shares the first layer's address with FORS.
+                    opening = layer_zero_fors(yes)
+                    if opening:
+                        trees, depth = opening
                         seed = join(b, [g("r4"), g("z48")])
                         address = [seed, uint(0, 1), g("r9")]
                         prefix = join(b, [*address, uint(3, 1), g("r10")])
                         ctx = sha_prefix(b, [*address, uint(4, 1), g("r10"), g("z8")])
-                        proof = self.read(ProofArray(10, (1, 13), 16), "fors")
-                        self.reg["r13"] = fors_public_key(b, prefix, g("r8"), proof, ctx, 13)
+                        proof = self.read(ProofArray(trees, (1, depth), 16), "fors")
+                        self.reg["r13"] = fors_public_key(b, prefix, g("r8"), proof, ctx, depth)
+                    else:
+                        seed = g("r2")
                     proof = self.read(ProofArray(count, (35, 9), 16), "hypertree")
                     self.reg["r13"], self.reg["r10"] = hypertree(
                         b, seed, g("r9"), g("r10"), g("r13"), proof, code[instruction + 1][0] == "HASH",
@@ -327,6 +329,8 @@ class Verifier:
                 v = self.read(OPTIONAL, "cosignature")
             elif op in ("CONST", "MOVE"):
                 v = g(a[0])
+            elif op == "SPECSTR" and a == ["SLH128sPurePrefix"]:
+                v = literal(b"\x00\x1eBitcoin/P2MR/SLH-DSA-SHA2-128s")
             elif op == "SIGHASH":
                 if a == ["DEFAULT"]:
                     v = TransactionDigest(0xffffffff)
