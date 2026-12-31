@@ -85,6 +85,26 @@ def base_request(case):
             "witness": [bytes(item).hex() for item in case["witness"]]}
 
 
+def check_scan(tour):
+    # Decoded programs need no witness or funding. Check the public
+    # classification even when no execution receipt can be produced.
+    programs = {
+        "00": "complete",
+        "00b030": "invalid",          # truncated TXGET
+        "00b030005220": "complete",  # assigned field
+        "00b0300d5220": "success-marker",
+        deque_program([], b"", routines=(Routine(b"\xf0"),)).hex(): "success-marker",
+        tour["programHex"]: "complete",
+    }
+    requests = "".join(json.dumps({"program": code}) + "\n" for code in programs)
+    runner = ROOT / ".lake/build/bin/regscript_base"
+    result = subprocess.run([runner, "--scan"], input=requests, text=True,
+                            stdout=subprocess.PIPE, check=True)
+    for (code, expected), line in zip(programs.items(), result.stdout.splitlines(), strict=True):
+        if json.loads(line) != expected:
+            raise ValueError(f"scan {code[:24]}: expected {expected}, got {line}")
+
+
 def check_base(cases, modes, check_index=False, *, marker=False):
     fields = ("spent", "remaining", "dispatches", "hashCalls", "hashBlocks")
     rejected = dict.fromkeys(fields, 0) | {"ok": False, "balance": 0, "successMarker": False}
@@ -158,7 +178,9 @@ def main():
     cases = [receipt(name, data) for name, data in
              chain(wct_samples(), policy_samples(), signature_samples(),
                    lightning_samples(), introspection_samples())]
-    cases.append(receipt("feature-tour", feature_tour()))
+    tour = feature_tour()
+    check_scan(tour)
+    cases.append(receipt("feature-tour", tour))
     # ReplaySpends selects signature mutation checks by fixture name.
     required = {"fips", "fips-funded", "hybrid-fips", "fips-abs-height", "fips-abs-time",
                 "shrincs-stateful", "shrincs-stateless", "signed-key-hash", "signed-key-hash-depth-zero",
@@ -171,7 +193,7 @@ def main():
         program = deque_program([(1, 2)] * 4, bytes.fromhex(header), routines=(Routine(emit(Op.READ, 0, 1)),))
         tx = make_p2mr_transaction(program, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
         marker = receipt("early-bank-and-routine-" + header, signed_sample({}, program, b"unused", tx, 7))
-        check_base([marker], [modes[0], raw_mode], check_index=True, marker=True)
+        check_base([marker], [*modes, raw_mode], check_index=True, marker=True)
     empty = deque_program([], b"")
     tx = make_p2mr_transaction(empty, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
     check_base([receipt("empty-main", signed_sample({}, empty, b"", tx, 1))], [*modes, raw_mode])
