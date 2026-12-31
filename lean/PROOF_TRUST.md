@@ -109,12 +109,11 @@ mismatch fails that check even if all the earlier theorems pass.
 The [independent checker](CheckActive.lean) requires
 `Headline.base_active` to connect every resident Base receipt to
 `ReleaseHost.execute`. It also checks the conclusion of `Spend.rows_eq`
-against public execution with the host's input paths. The new proofs
-may use only Lean's standard propositional extensionality, choice and
-quotient axioms. The existing integrated Nano comparison also uses
-`bv_decide`. For that dependency alone the checker permits Lean's
-native evaluation of `verifyBVExpr` on the LRAT certificates. This
-relies on the native evaluator and compiler.
+against public execution with the host's input paths. The checker applies the same axiom
+list to every comparison, including the integrated Nano verifier.
+Only Lean's standard propositional extensionality, choice and quotient
+axioms are permitted. The word, meter and circuit proofs use bit and
+carry lemmas and kernel-checked normalization.
 
 The [current RV64 replay](sail/README.md#extended-verifier) checks
 the linked instructions. The address-specific proofs of return below

@@ -78,17 +78,10 @@ run_cmd do
     liftTermElabM do
       unless ← Meta.isDefEq proof.type (mkConst claim) do
         logError m!"{name} does not prove {claim.getString!} against ReleaseHost.execute."
-  -- Nano's existing bit-vector proofs trust native evaluation of LRAT
-  -- certificates. This exception applies only to that dependency.
-  let nano ← collectAxioms ``NanoBase.verifyWith_eq
   for thm in ``residentAgreement :: required.map Prod.fst do
     unless (← getEnv).contains thm do continue
     for ax in ← collectAxioms thm do
       if [``propext, ``Classical.choice, ``Quot.sound].contains ax then continue
-      if thm == ``residentAgreement && nano.contains ax then
-        if let some (_, lhs, rhs) := (← getConstInfo ax).type.eq? then
-          if lhs.isAppOfArity ``Std.Tactic.BVDecide.Reflect.verifyBVExpr 2 &&
-              rhs.isConstOf ``Bool.true then continue
       logError m!"unexpected axiom {ax} in {thm}"
 
 end RegScript
