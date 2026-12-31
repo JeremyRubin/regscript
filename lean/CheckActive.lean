@@ -46,7 +46,7 @@ private def activeRows : Prop :=
     {decode : ReleaseHost.Decoder} {items : List Bytes} {e : ReleaseHost.Envelope},
     (tx.inputs[idx.toNat]?.bind fun input =>
       ReleaseHost.authenticateWith decode input.spent items) = some e →
-    (NanoBase.Symbolic.Spend.compileRows tx idx e.program e.annex e.stream.length ticks).eval
+    (NanoBase.Symbolic.Spend.compileRows tx idx paths e.program e.annex e.stream.length ticks).eval
       e.stream.toArray.toVector = some (ReleaseHost.execute tx idx e paths ticks).isSome
 
 /-- Keep both ends of the source and Nano comparisons fixed as well.
