@@ -575,12 +575,9 @@ proves the same whole-transaction result with the native decoder model
 and source reservation logic, assuming workspace availability. It
 uses the same witnesses for admission, the path table and execution.
 
-For the earlier instruction set, [`Scheduled.source_eq`](RegScript/Scheduled.lean)
-connects the size query, expansion check, paged decoding, authentication
-and execution. The [execution proof](RegScript/ExecutionTrace.lean)
-relates the field checks to a forward buffer with arbitrary initial
-contents. [`Scheduled.sourceTransaction_eq`](RegScript/ScheduledPool.lean)
-compares all outcomes from weight admission through settlement.
+[`ActiveTrace.physical`](RegScript/ExecutionTrace.lean) relates the
+active field reads to a forward buffer with arbitrary initial contents.
+The trace includes reads in executed branches, loops and routines.
 [`admitted_cost`](RegScript/CSource/Reserve/Transaction.lean) checks
 that re-reading the selected input through the imported C reservation
 loop gives exactly its meter and weight surcharge.
@@ -601,14 +598,16 @@ pages fit at each arrival. `greedy_of_fits` constructs one by choosing
 the lowest available slot. `six_bit_tape` specializes this to 64 slots
 and one six-bit choice per subsequent page. [Packing](RegScript/ZstdPack.lean)
 proves exact recovery of these choices and zero high padding.
-[`Trace.feasible_iff`](RegScript/ExecutionSchedule.lean) applies the
+[`ActiveTrace.feasible_iff`](RegScript/ExecutionSchedule.lean) applies the
 criterion to the actual matches and execution reads. It holds for
 fixed P2 blocks which already decode with some schedule. The new
-schedule must satisfy both sets of reads. For the earlier instruction model,
+schedule must satisfy both sets of reads.
 [`transaction_repack`](RegScript/ScheduledTransactionRepack.lean)
-constructs a greedy replacement of the same length. If the changed
-item misses the raw commitment it preserves every transaction
-receipt and the block weight balance. To check from `lean/`, run
+constructs a greedy replacement of the same length for an accepted
+scheduled input. If the changed item misses the raw commitment, the
+entire table of authenticated paths stays the same. Every input sees
+the same sibling data, every receipt is preserved and the block weight
+balance is unchanged. To check from `lean/`, run
 
 ```sh
 lake build RegScript.GoodDecode RegScript.PageSchedule RegScript.ExecutionSchedule

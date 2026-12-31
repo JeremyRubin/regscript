@@ -1,6 +1,6 @@
 import Lean.Util.CollectAxioms
 import RegScript.ScheduledTransactionRepack
-import RegScript.ScheduledActivePool
+import RegScript.ScheduledPool
 import RegScript.ExecutionExamples
 import RegScript.ScheduleFootprint
 import RegScript.ScheduledExamples
@@ -15,7 +15,9 @@ run_cmd do
       ``ZstdTransport.native_eq, ``Zstd.PageRead.program_span, ``ExecutionReads.span_append,
       ``ExecutionReads.trace_exists, ``ExecutionReads.activeBody_projects,
       ``ExecutionReads.activeRun_success, ``ExecutionReads.activeUnrestricted,
-      ``ExecutionReads.Trace.physical, ``ExecutionReads.Trace.feasible_iff,
+      ``ExecutionReads.activeTrace_exists, ``ExecutionReads.ActiveTrace.accepted,
+      ``ExecutionReads.ActiveTrace.physical, ``ExecutionReads.ActiveTrace.feasible_iff,
+      ``ExecutionReads.ActiveTrace.replacement_iff, ``Scheduled.repack,
       ``UniversalSchedule.solve_spec, ``UniversalSchedule.schedule_spec,
       ``UniversalSchedule.bounds_of_observations, ``UniversalSchedule.assess_none_iff,
       ``UniversalSchedule.assess_spec, ``UniversalSchedule.assess_complete,

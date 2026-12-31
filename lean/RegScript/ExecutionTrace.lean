@@ -1,3 +1,4 @@
+import RegScript.ExecutionActive
 import RegScript.ExecutionVerifier
 
 /-! Relate the actual VM to the forward slot buffer. A trace is a
@@ -56,14 +57,41 @@ theorem Trace.accepted (trace : Trace host program args remaining xs) (tape : By
   cases ReleaseInterpreter.run host program args remaining <;>
     cases check tape program.length 0 xs <;> simp
 
+/-- The active interpreter fixes its reads once transaction data and
+authenticated sibling paths have also been supplied. -/
+def ActiveTrace (ctx : Extensions.TxGet.Context) (host : ReleaseMachine.Host)
+    (program stream : Bytes) (remaining : Nat) (xs : List Nat) : Prop :=
+  ∀ (tape : ByteArray) (frontier : Nat),
+    activeBody ctx host program stream remaining (span tape program.length) frontier =
+      (Extensions.run ctx host program stream remaining).bind fun state =>
+        (check tape program.length frontier xs).map (state, ·)
+
+theorem activeTrace_exists (ctx : Extensions.TxGet.Context) (host : ReleaseMachine.Host)
+    (program stream : Bytes) (remaining : Nat) :
+    ∃ xs, ActiveTrace ctx host program stream remaining xs := by
+  obtain ⟨fields, eq⟩ := activeBody_projects ctx host program stream remaining
+  exact ⟨offsets fields, fun _ _ => by rw [eq, replay_eq]⟩
+
+variable {ctx : Extensions.TxGet.Context}
+
+theorem ActiveTrace.accepted (trace : ActiveTrace ctx host program args remaining xs)
+    (tape : ByteArray) (state : ReleaseMachine.State) :
+    activeRun ctx (some tape) host program args remaining = some state ↔
+      Extensions.run ctx host program args remaining = some state ∧
+        ∃ stop, check tape program.length 0 xs = some stop := by
+  rw [activeRun, ← span.eq_def, trace tape 0]
+  cases Extensions.run ctx host program args remaining <;>
+    cases check tape program.length 0 xs <;> simp
+
 /-- Replace logical reads by the physical replay of all intervening
 pages. A successful execution reads the original bytes in order from
 the installed slots, even with arbitrary initial contents. -/
-theorem Trace.physical (trace : Trace host program args remaining xs) (tape : ByteArray)
-    (initial : FourHNative.Memory) (state : ReleaseMachine.State) (nonempty : 0 < program.length) :
+theorem ActiveTrace.physical (trace : ActiveTrace ctx host program args remaining xs)
+    (tape : ByteArray) (initial : FourHNative.Memory) (state : ReleaseMachine.State)
+    (nonempty : 0 < program.length) :
     let bytes : FourHNative.Memory := fun i => program[i]?.getD 0
-    run (some tape) host program args remaining = some state ↔
-      ReleaseInterpreter.run host program args remaining = some state ∧
+    activeRun ctx (some tape) host program args remaining = some state ↔
+      Extensions.run ctx host program args remaining = some state ∧
         ∃ stop, stream tape program.length bytes (start tape program.length initial bytes) xs =
           some (stateAt tape program.length initial bytes stop, xs.map bytes) := by
   dsimp only

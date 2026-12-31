@@ -4370,13 +4370,14 @@ and [match lifetimes](RegScript/ZstdPlan.lean). Review callback ordering
 and page reuse. The visitor must read each page before reuse and the
 caller must discard provisional output on failure. The [resident decoder](RegScript/ZstdHost.lean)
 rejects scheduled candidates. The [active scheduled path](RegScript/ScheduledActive.lean)
-additionally enforces VM reads. For the earlier instruction set,
-[`repack`](RegScript/ScheduledRepack.lean) proves a greedy replacement
-exists for a successful scheduled spend.
+additionally enforces VM reads. [`ActiveTrace.physical`](RegScript/ExecutionTrace.lean)
+relates those reads to the actual pages even with arbitrary initial
+buffer contents. [`repack`](RegScript/ScheduledRepack.lean) proves a
+greedy replacement exists for a successful scheduled spend.
 The [transaction proof](RegScript/ScheduledTransactionRepack.lean) uses
-the selected input’s own allowance. It assumes a
-raw miss on the equal-length replacement to preserve every receipt
-and the final block weight balance. It does not establish any particular
+the selected input’s own allowance. Under a raw commitment miss on
+the equal-length replacement it preserves the full authenticated path
+table, every receipt and the final block weight balance. It does not establish any particular
 encoder's output or an execution bound for a relay node.
 
 ## Historical 4HALF

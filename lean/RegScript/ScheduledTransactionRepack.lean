@@ -1,5 +1,5 @@
 import RegScript.ScheduledRepack
-import RegScript.ScheduledPool
+import RegScript.ScheduledActivePool
 
 /-! Equal-size repacking keeps the ordered vector of input allowances.
 Unrelated inputs count for indexing, but supply no RegScript ticks. -/
@@ -58,6 +58,38 @@ private theorem same_admission {tx : Host.Tx} {inputs : List Input} {i : Nat}
   obtain ⟨all, any, mapped⟩ := same_charges spent selected same
   simp only [resolve, List.length_set, all, any, mapped]
 
+/-- Repacking changes the program item at index 1. Authentication still
+selects the same leaf and the control block at index 2 is untouched. -/
+private theorem same_paths {tx : Host.Tx} {inputs : List Input} {i : Nat}
+    {prev witness item input tape}
+    (spent : tx.inputs[i]? = some prev)
+    (selected : inputs[i]? = some (.register witness))
+    (auth : ReleaseTransport.authenticate ZstdTransport.spec prev.spent witness = some input)
+    (changed : ReleaseTransport.authenticate ZstdTransport.spec prev.spent
+      (replaceItem witness item) = some ⟨input.envelope, some tape⟩) :
+    presentedPaths ZstdTransport.decode tx (inputs.set i (.register (replaceItem witness item))) =
+      presentedPaths ZstdTransport.decode tx inputs := by
+  rw [ZstdTransport.decode_eq]
+  apply Array.ext
+  · simp [presentedPaths]
+  intro j newBound oldBound
+  by_cases same : i = j
+  · subst j
+    obtain ⟨lt, eq⟩ := List.getElem?_eq_some_iff.mp spent
+    have inside := (List.getElem?_eq_some_iff.mp selected).choose
+    have old := presentedPaths_register ZstdTransport.spec tx inputs ⟨i,lt⟩ witness selected
+    have new := presentedPaths_register ZstdTransport.spec tx
+      (inputs.set i (.register (replaceItem witness item))) ⟨i,lt⟩ (replaceItem witness item)
+      (List.getElem?_set_self inside)
+    have atFin : tx.inputs[(⟨i,lt⟩ : Fin tx.inputs.length)] = prev := eq
+    simp only [Array.getElem?_eq_getElem newBound, Array.getElem?_eq_getElem oldBound,
+      Option.join_some, atFin, auth, changed, bind, Option.bind_some] at old new
+    rw [new, old]
+    simp only [ReleaseHost.selectedPath, replaceItem, List.getElem?_set_ne (by decide : 1 ≠ 2)]
+  · apply Option.some.inj
+    rw [← Array.getElem?_eq_getElem newBound, ← Array.getElem?_eq_getElem oldBound]
+    simp [presentedPaths, List.zip, List.getElem?_zipWith, same]
+
 /-- Locate a participating input in the ordered execution, together
 with a replacement rule at exactly the balance supplied to this call. -/
 private theorem call_at {v : Verify} {tx start inputs units receipts}
@@ -95,10 +127,10 @@ private theorem call_at {v : Verify} {tx start inputs units receipts}
 
 /-- A successful transaction admits a greedy replacement for any
 scheduled input. If the new item misses the raw commitment, every
-receipt and the remaining block weight are identical. -/
+authenticated path, receipt and the remaining block weight are identical. -/
 theorem transaction_repack {tx : Host.Tx} {inputs block result} {idx : UInt32}
     {prev witness input tape}
-    (ok : transaction tx inputs block = some result)
+    (ok : activeTransaction tx inputs block = some result)
     (spent : tx.inputs[idx.toNat]? = some prev)
     (selected : inputs[idx.toNat]? = some (.register witness))
     (auth : ReleaseTransport.authenticate ZstdTransport.spec prev.spent witness = some input)
@@ -107,29 +139,39 @@ theorem transaction_repack {tx : Host.Tx} {inputs block result} {idx : UInt32}
       result.receipts = before ++ r :: after ∧
       resolve ZstdTransport.spec tx inputs = some charges ∧
       (Compute.allowances charges)[before.length]? = some cu ∧
-      verify tx idx witness (4 * cu).toUInt32 = ⟨true,r.remaining,r⟩ ∧
+      withPaths (presentedPaths ZstdTransport.decode tx inputs) tx idx witness
+        (4 * cu).toUInt32 = ⟨true,r.remaining,r⟩ ∧
       witness = [input.envelope.stream, old, 0xdb :: path] ++ input.envelope.annex.toList ∧
       atEntry input.envelope.program.length (4 * cu).toUInt32 = some initial ∧
-      Greedy (service tx idx prev input.envelope) input.envelope.stream initial.remaining.toNat
+      Greedy (executionContext spent input.envelope
+        (fun i => (presentedPaths ZstdTransport.decode tx inputs)[i.val]?.join))
+        (service tx idx prev input.envelope) input.envelope.stream initial.remaining.toNat
         (Host.witnessSize witness) old item newTape ∧
       item.length = old.length ∧
       Host.witnessSize (replaceItem witness item) = Host.witnessSize witness ∧
       (ReleaseTransport.committed prev.spent 0xda path item = false →
         ReleaseTransport.authenticate ZstdTransport.spec prev.spent (replaceItem witness item) =
           some ⟨input.envelope, some newTape⟩ ∧
-        transaction tx (inputs.set idx.toNat (.register (replaceItem witness item))) block =
+        presentedPaths ZstdTransport.decode tx
+          (inputs.set idx.toNat (.register (replaceItem witness item))) =
+          presentedPaths ZstdTransport.decode tx inputs ∧
+        activeTransaction tx (inputs.set idx.toNat (.register (replaceItem witness item))) block =
           some result) := by
-  obtain ⟨charges, admitted, bounded, reserved, ordered⟩ := transaction_iff.mp ok
+  obtain ⟨charges, admitted, bounded, reserved, ordered⟩ := activeTransaction_iff.mp ok
   obtain ⟨before, ticks, r, after, parts, ran, accepted, replace⟩ := call_at ordered selected
   have index : (0 + idx.toNat).toUInt32 = idx := by simp
   rw [index] at accepted replace
+  unfold withPaths at accepted
   obtain ⟨old, path, initial, item, newTape, shape, entryOk, greedy, same, size, replay⟩ :=
     repack spent auth scheduled accepted
   refine ⟨before, ticks, r, after, old, path, initial, item, newTape, charges, parts,
     admitted, ran, accepted, shape, entryOk, greedy, same, size, ?_⟩
   intro miss
   obtain ⟨changed, checked⟩ := replay miss
-  refine ⟨changed, transaction_iff.mpr ⟨charges, ?_, bounded, reserved, replace _ checked⟩⟩
-  rwa [same_admission spent selected auth changed size]
+  have paths := same_paths spent selected auth changed
+  refine ⟨changed, paths, activeTransaction_iff.mpr ⟨charges, ?_, bounded, reserved, ?_⟩⟩
+  · rwa [same_admission spent selected auth changed size]
+  · rw [paths]
+    exact replace _ checked
 
 end RegScript.Scheduled
