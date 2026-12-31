@@ -15,10 +15,10 @@ check needs Git, Python 3.9 or later, Clang and the toolchain in
 `REGSCRIPT_CLANG` or `/usr/bin/clang`.
 It caches Git objects in `build/sail` and by default recompiles every
 required module in a fresh directory. The initial fetch needs GitHub access.
-The `rv64-sail` CI job checks every module here, then loads the
-[image and decoder](../CheckSailImage.lean), [pooled verifier](../CheckSailRelease.lean)
-and [standalone verifier](../CheckSailStandalone.lean) comparisons
-alongside the Lake release. See the [local commands](../README.md#checking-the-linked-rv64-helpers).
+The `rv64-sail` job runs the current targets below. It loads the
+[pooled verifier](../CheckSailRelease.lean) and
+[standalone verifier](../CheckSailStandalone.lean) comparisons
+in the historical checkout while the current return proofs are in progress. See the [local commands](../README.md#checking-the-linked-rv64-helpers).
 To retain a local build, pass `--output build/sail-replay` with a
 directory that does not yet exist. The normal Lake build has no
 additional dependencies.
@@ -89,7 +89,12 @@ python3 -B lean/check_rv64.py --check
 python3 -B lean/sail/check.py --output build/sail-replay \
   --target VerifierLeaf VerifierSourceOperand VerifierExecExtension \
   VerifierMarkerDispatch VerifierPooled VerifierEntry VerifierInput \
-  VerifierInputDebit VerifierBatch VerifierDequeMain CheckSailImage
+  VerifierInputDebit VerifierBatch VerifierDequeMain CheckSailImage \
+  VerifierTruth WalkExecBranchMachine WalkExecAllBranch WalkExecAllRange \
+  WalkExecAllMain WalkExecAllAdmission WalkExecInitialModel \
+  VerifierExecExtensionTrim VerifierExecSegmentStream VerifierExecSegment \
+  VerifierExecReductionLoop VerifierExecReductionL1 VerifierExecReductionWrite \
+  VerifierExecWriteUint VerifierExecHashChainDispatch VerifierExecHashPathReturn
 python3 -B lean/check_rv64_execution.py
 ```
 
@@ -107,7 +112,12 @@ reader throughout directory, bank and program scanning. It includes
 the [extension grammar](WalkExtendedScan.lean) and its failure paths.
 [CheckSailImage](../CheckSailImage.lean) proves returns for all four
 Zstd entry points against the same link.
-The public return proof for the active verifier is still in progress.
+The execution checks cover [branching](WalkExecAllBranch.lean),
+[range execution](WalkExecAllRange.lean) and the [main walk](WalkExecAllMain.lean)
+under their handler contracts. They also check the [initial SHA states](WalkExecInitialModel.lean),
+[TRIM](ExecExtensionTrim.lean), [stream segments](ExecSegmentStream.lean),
+[REDUCE](ExecReductionLoop.lean) and linked CHAIN and PATH calls.
+Discharging all handler contracts in the public return proof is still in progress.
 Unicorn separately exercises selected programs with exact and insufficient funding.
 
 ## How does a C function reach Sail?

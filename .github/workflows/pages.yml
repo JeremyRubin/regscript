@@ -133,12 +133,17 @@ jobs:
         with:
           path: build/sail-model
           key: sail-model-${{ steps.sail.outputs.key }}
-      - name: Check current RV64 fetch, preflight and Zstd returns
+      - name: Check current RV64 preflight, execution paths and Zstd returns
         run: |
           python3 -B lean/sail/check.py --jobs 2 --model-cache build/sail-model \
             --output build/sail-replay --target VerifierLeaf VerifierSourceOperand \
             VerifierExecExtension VerifierMarkerDispatch VerifierPooled VerifierEntry \
-            VerifierInput VerifierInputDebit VerifierBatch VerifierDequeMain CheckSailImage
+            VerifierInput VerifierInputDebit VerifierBatch VerifierDequeMain CheckSailImage \
+            VerifierTruth WalkExecBranchMachine WalkExecAllBranch WalkExecAllRange \
+            WalkExecAllMain WalkExecAllAdmission WalkExecInitialModel \
+            VerifierExecExtensionTrim VerifierExecSegmentStream VerifierExecSegment \
+            VerifierExecReductionLoop VerifierExecReductionL1 VerifierExecReductionWrite \
+            VerifierExecWriteUint VerifierExecHashChainDispatch VerifierExecHashPathReturn
       - name: Check out the historical verifier and its matching return proofs
         uses: actions/checkout@v6
         with:
