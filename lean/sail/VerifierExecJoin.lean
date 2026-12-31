@@ -1,22 +1,25 @@
 import ExecJoinCode
 import VerifierLeaf
+import RegScript.RV.Verifier.Indexed
 
-/-! Bind both JOIN loops, their call sites, and the failure paths. -/
+/-! Bind JOIN to the segment-list reader, both loops, the framed
+length stores and their success and failure branches. -/
 namespace RegScript.RV64.SailProof
 
 open Verifier
 
 set_option maxRecDepth 65536
-set_option maxHeartbeats 16000000
+set_option maxHeartbeats 8000000
 
-private theorem copy_call : Replay.callTarget code (3940+380) = some (address 49152) := by
-  decide +kernel
+theorem join_calls : ExtensionOp.Join.Calls code 7326 2336 3638 3108 := by
+  constructor <;> first
+    | rw [Indexed.replay_eq]; intros; rfl
+    | rw [Indexed.direct_eq]; rfl
 
-theorem join_code : BaseOp.Join.Code code 3940 := by
-  refine ⟨fun _ => rfl, fun _ _ => rfl, ?_, ?_, fun _ _ => rfl, fun _ => rfl,
-    fun _ _ => rfl, ?_, ?_, fun _ => rfl, ?_, fun _ _ => rfl,
-    copy_call, fun _ _ => rfl, ?_, fun _ _ => rfl, fun _ _ => rfl, ?_, fun _ _ => rfl⟩
-  all_goals as_aux_lemma => exact fun _ _ => rfl
+theorem join_code : ExtensionOp.Join.Code code 7326 := by
+  constructor <;> first
+    | rw [Indexed.replay_eq]; intros; rfl
+    | rw [Indexed.direct_eq]; rfl
 
 run_cmd auditExecution (allowPlatform := true)
 
