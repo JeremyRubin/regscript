@@ -76,11 +76,11 @@ def is_hypertree(body, tail):
     def lines(code):
         return [" ".join([op, *args]) for op, args, _, _ in code]
 
-    if len(body) == 12:
+    if len(body) == 13:
         # At ordinal zero, the false arm supplies the initial WOTS message.
-        if lines(body[:6]) != [
+        if lines(body[:7]) != [
             "JOIN r14 r4 z48 i r9", "IF i", "DIGITS push(m0) r13 0 4 32",
-            "REDUCE L1 r0 m0[0] 15 2", "DIGITS push(m0) r0 4 4 3", "JOIN r12 pop(m0):2",
+            "REDUCE L1 r0 m0[0] 15 2", "BYTEREV r0 r0", "DIGITS push(m0) r0 4 4 3", "JOIN r12 pop(m0):2",
         ]:
             return False
         yes, no = body[1][2:]
@@ -88,9 +88,9 @@ def is_hypertree(body, tail):
             "JOIN r11 r14 b3 r10", "REPEAT 9", "HASH r13 16 r14 b4 r10 z8 pop(m0):10",
         ] or _opening_depth(10, no[1][2]) != 13:
             return False
-    elif len(body) != 11 or lines(body[:5]) != [
+    elif len(body) != 12 or lines(body[:6]) != [
         "JOIN r14 r2 i r9", "DIGITS r12 r13 0 4 32", "REDUCE L1 r0 r12 15 2",
-        "DIGITS r0 r0 4 4 3", "JOIN r12 r12 r0",
+        "BYTEREV r0 r0", "DIGITS r0 r0 4 4 3", "JOIN r12 r12 r0",
     ]:
         return False
     if lines(body[-6:]) != [

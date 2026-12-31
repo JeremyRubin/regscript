@@ -80,8 +80,8 @@ class TransactionValidationTests(unittest.TestCase):
                                             plans=plans), (code,))
 
     def test_same_signature_raw_and_zstd(self):
-        for profile, ticks in (("wct", 2958), ("wct-radix64", 2092), ("wct5", 2602),
-                               ("wct-fast", 2852), ("wct-cold", 4381)):
+        for profile, ticks in (("wct", 2965), ("wct-radix64", 2098), ("wct5", 2608),
+                               ("wct-fast", 2855), ("wct-cold", 4390)):
             vector = load_vector(f"deque/{profile}.json")
             code = bytes.fromhex(vector["program"])
             stream = bytes.fromhex(vector["stream"])
@@ -115,7 +115,7 @@ class TransactionValidationTests(unittest.TestCase):
             witness.append(raw[pos:pos + size])
             pos += size
         proof, item, control = witness
-        self.assertEqual((item[:1], len(item), witness_size(witness)), (ZSTD, 2352, 46333))
+        self.assertEqual((item[:1], len(item), witness_size(witness)), (ZSTD, 2373, 46354))
         code = decode_program(item, witness_size(witness))
         self.assertEqual(encode_program(code), item)
         tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION,
@@ -125,8 +125,8 @@ class TransactionValidationTests(unittest.TestCase):
 
         entry = RegisterInput(tx.context, tuple(witness))
         left, (receipt,) = verify_register_transaction((entry,), 62000)
-        self.assertEqual((left, receipt.budget_spent, receipt.budget_remaining), (0, 167310, 80690))
-        self.assertEqual((receipt.decoded_positions, receipt.hash_calls), (82527, 827))
+        self.assertEqual((left, receipt.budget_spent, receipt.budget_remaining), (0, 180095, 67905))
+        self.assertEqual((receipt.decoded_positions, receipt.hash_calls), (94293, 827))
         changed = bytearray(proof)
         changed[95] ^= 1  # Low byte of the signature scalar.
         with self.assertRaisesRegex(ScriptFailure, "register equality failed"):

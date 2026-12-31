@@ -239,6 +239,17 @@ private def region : Op Nat := do
   guard (id < 64)
   return id
 
+/-- The eight wire bytes returned by INPUT_AMOUNT and OUTPUT_AMOUNT
+can be read from any register or inline bank without conversion. -/
+theorem amount_numeric (amount : UInt64) (sel : UInt8)
+    (stored : sel.toNat < 15 ∨ 64 ≤ sel.toNat ∧ sel.toNat < 128) :
+    ReleaseWords.numeric sel (Host.le 8 amount.toNat) = some amount := by
+  have wire : Host.le 8 amount.toNat = ReleaseWords.word amount.toNat := by
+    simp [Host.le, ReleaseWords.word, VM.bigEndian, List.map_reverse]
+  rw [wire]
+  have fits : amount.toNat < 256^8 := amount.toNat_lt
+  simp [ReleaseWords.numeric, stored, ReleaseWords.word, guard, VM.unsigned_bigEndian _ _ fits]
+
 def txGet (ctx : TxGet.Context) (ord : Option Nat) (dst : Nat) : Op Unit := do
   let selector ← liftM (query (← codeByte))
   let field ← match selector with

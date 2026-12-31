@@ -224,8 +224,8 @@ def putBool : Program :=
   let dst : Expr := (.param "dst" u)
   let value : Expr := (.param "value" b)
   let word := Expr.var "word" "uint8_t[8]"
-  let bytes := List.replicate 7 (Expr.convert .integral w8 (.num 0 i)) ++
-    [.convert .integral w8 (.load value)]
+  let bytes := Expr.convert .integral w8 (.load value) ::
+    List.replicate 7 (.convert .integral w8 (.num 0 i))
   ⟨"put_bool", b, "static ", [(.named "m" "Machine *"), (.named "dst" u), (.named "value" b)],
     (.block
       [
@@ -319,7 +319,7 @@ def writeWord : Program :=
               (.convert .array "uint8_t *" vOut),
               (.load value),
               (.sizeOfExpr (.group vOut)),
-              (.convert .truth b .no)])),
+              (.convert .truth b .yes)])),
         (.ret
           (.call b callRsWriteValue
             [
@@ -409,7 +409,7 @@ def wordBoundaryHandler (spec : WordBoundarySpec) : Program :=
                 .absent),
               (.eval
                 (.op "=" w64 value
-                  (.call w64 callReadUnsigned [(.load input), (.convert .truth b .no)]))),
+                  (.call w64 callReadUnsigned [(.load input), (.convert .truth b .yes)]))),
               (.branch
                 (.op "<" i (.load value) (.convert .integral w64 (.num spec.compactTag i)))
                 (.block
@@ -542,7 +542,7 @@ def wordBoundaryHandler (spec : WordBoundarySpec) : Program :=
           (.ret (.convert .truth b .no))
           .absent),
         (.eval
-          (.op "=" w64 value (.call w64 callReadUnsigned [(.load input), (.convert .truth b .no)]))),
+          (.op "=" w64 value (.call w64 callReadUnsigned [(.load input), (.convert .truth b .yes)]))),
         (.branch
           (.op "==" i (.convert .integral i (.load format)) (.num 0 i))
           (.block
@@ -637,6 +637,14 @@ def numericOperand : Program :=
   let m : Expr := (.param "m" "Machine *")
   let bytes : Expr := (.var "bytes" "RsSpan")
   let vOut : Expr := (.param "out" "uint64_t *")
+  let word := Expr.var "word" w64
+  let index := Expr.var "i" u
+  let byte (n : Expr) := Expr.convert .unqual w8
+    (.index "const uint8_t" (.load (.dot "data" "const uint8_t *" bytes)) n)
+  let width (n : Nat) := Stmt.branch
+    (.op "!=" i (.load (.dot "len" sz bytes)) (.convert .integral sz (.num n i)))
+    (.ret (.convert .truth b .no)) .absent
+  let store (x : Expr) := Stmt.eval (.op "=" w64 (.unary "*" w64 (.load vOut)) x)
   ⟨"numeric_operand", b, "static ", [(.named "m" "Machine *"), (.named "r" "Reader *"), (.named "out" "uint64_t *")],
     (.block
       [
@@ -649,27 +657,30 @@ def numericOperand : Program :=
               (.call b callRsSource [(.load m), (.load selector), (.unary "&" "RsSpan *" bytes)])))
           (.ret (.convert .truth b .no))
           .absent),
-        (.branch
-          (.op "&&" i
+        .branch
+          (.op "||" i
+            (.op "<" i (.convert .integral i (.load selector)) (.enumVal "RS_REGISTERS"))
             (.group
-              (.op "||" i
-                (.op "<" i (.convert .integral i (.load selector)) (.enumVal "RS_REGISTERS"))
-                (.group
-                  (.op "&&" i
-                    (.op ">=" i (.convert .integral i (.load selector)) (.hex 0x40 i))
-                    (.op "<=" i (.convert .integral i (.load selector)) (.hex 0x7f i))))))
-            (.op "!=" i (.load (.dot "len" sz bytes)) (.convert .integral sz (.num 8 i))))
-          (.ret (.convert .truth b .no))
-          .absent),
-        (.eval
-          (.op "=" w64
-            (.unary "*" w64 (.load vOut))
-            (.cond w64
               (.op "&&" i
-                (.op ">=" i (.convert .integral i (.load selector)) (.hex 0x20 i))
-                (.op "<" i (.convert .integral i (.load selector)) (.hex 0x30 i)))
-              (.convert .integral w64 (.num 0 i))
-              (.call w64 callReadUnsigned [(.load bytes), (.convert .truth b .no)])))),
+                (.op ">=" i (.convert .integral i (.load selector)) (.hex 0x40 i))
+                (.op "<=" i (.convert .integral i (.load selector)) (.hex 0x7f i)))))
+          (.block [
+            width 8,
+            .declare [.initialized "word" w64 (.convert .integral w64 (.num 0 i))],
+            .forLoop
+              (.declare [.initialized "i" u (.convert .integral u (.num 0 i))])
+              (.op "<" i (.load index) (.convert .integral u (.num 8 i)))
+              (.unary "++" u index)
+              (.eval (.update "|=" w64 w64 word
+                (.op "<<" w64 (.cast .integral w64 (byte (.load index)))
+                  (.group (.op "*" u (.convert .integral u (.num 8 i)) (.load index)))))),
+            store (.load word)])
+          (.branch
+            (.op "&&" i
+              (.op ">=" i (.convert .integral i (.load selector)) (.hex 0x20 i))
+              (.op "<" i (.convert .integral i (.load selector)) (.hex 0x30 i)))
+            (store (.convert .integral w64 (.num 0 i)))
+            (.block [width 1, store (.convert .integral w64 (byte (.num 0 i)))])),
         (.ret (.convert .truth b .yes))])⟩
 
 def arithmetic : Program :=
@@ -1000,7 +1011,7 @@ def schnorrHandler (spec : SchnorrSpec) : Program :=
   let matchesRegister := Expr.op "&&" i
     (.op "&&" i (.convert .integral i read)
       (.op "==" i (.load (.dot "len" sz expected)) (.convert .integral sz (.num 8 i))))
-    (.op "==" i (.call w64 callReadUnsigned [.load expected, .convert .truth b .no])
+    (.op "==" i (.call w64 callReadUnsigned [.load expected, .convert .truth b .yes])
       (.cast .integral w64 (.load valid)))
   let matchesLiteral := Expr.op "==" i (.load dst)
     (.op "+" u (.num 14 u) (.cast .integral u (.load valid)))

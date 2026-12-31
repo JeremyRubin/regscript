@@ -52,6 +52,14 @@ private def previous : Tree → Bool
       [.node "IntegerLiteral 1:int" []]] => loaded "i" "unsigned int" i
   | _ => false
 
+private def slot : Tree → Bool
+  | .node "ConditionalOperator:unsigned int" [
+      .node "ImplicitCastExpr IntegralCast:int" [order],
+      .node "BinaryOperator -:unsigned int" [w,i],prev] =>
+    load "_Bool" (param "little" "_Bool") order && width w &&
+      loaded "i" "unsigned int" i && previous prev
+  | _ => false
+
 private def reverseLoop : Tree → Option (Fin 64)
   | .node "ForStmt" [
       .node "DeclStmt" [.node "VarDecl i:unsigned int" [w]],.node "Empty" [],
@@ -59,7 +67,7 @@ private def reverseLoop : Tree → Option (Fin 64)
         [.node "IntegerLiteral 0:int" []]],
       .node "UnaryOperator --:unsigned int" [.node "DeclRefExpr VarDecl i:unsigned int" []],body] => do
     guard (width w && loaded "i" "unsigned int" i)
-    step (array "out" 8) previous body
+    step (array "out" 8) slot body
   | _ => none
 
 private def finish : Tree → Option UInt64
@@ -73,9 +81,10 @@ private def finish : Tree → Option UInt64
   | _ => none
 
 private def extract : Tree → Option Value.WriteSpec
-  | .node "FunctionDecl static write_uint:_Bool (Machine *, unsigned int, uint64_t, unsigned int)" [
+  | .node "FunctionDecl static write_uint:_Bool (Machine *, unsigned int, uint64_t, unsigned int, _Bool)" [
       .node "ParmVarDecl m:Machine *" [],.node "ParmVarDecl dst:unsigned int" [],
       .node "ParmVarDecl value:uint64_t" [],.node "ParmVarDecl width:unsigned int" [],
+      .node "ParmVarDecl little:_Bool" [],
       .node "CompoundStmt" [.node "DeclStmt" [.node "VarDecl out:uint8_t[8]" []],check,loop,ret]] => do
     guard (bounds (← DirectoryLoop.reject check))
     return ⟨← reverseLoop loop,← finish ret⟩
@@ -117,18 +126,19 @@ theorem round_trip : address (Hash.putBe.tree false) = some addressShift ∧
 theorem byte_step : addressShift.val.toUInt64 = 8 := by rfl
 theorem shared : writer = ⟨addressShift,0⟩ := by rfl
 
-def _root_.RegScript.RestrictedC.Verifier.Value.WriteSpec.run (p : Value.WriteSpec)
+def _root_.RegScript.RestrictedC.Verifier.Value.WriteSpec.run (p : Value.WriteSpec) (little : Bool)
     (v : UInt64) (width : UInt8) : Option Bytes := do
   guard (1 ≤ width.toNat ∧ width.toNat ≤ 8)
   let (rest, bytes) := BaseValue.uintLoop p.shift.val.toUInt64 width.toNat v
   guard (rest = p.remainder)
-  return bytes
+  return if little then bytes.reverse else bytes
 
 /-- No write occurs for an invalid width or a nonzero high part. -/
-theorem run_eq (v : UInt64) (w : UInt8) :
-    writer.run v w =
+theorem run_eq (little : Bool) (v : UInt64) (w : UInt8) :
+    writer.run little v w =
       if 1 ≤ w.toNat ∧ w.toNat ≤ 8 ∧ v.toNat < 256^w.toNat
-      then some (VM.bigEndian v.toNat w.toNat) else none := by
+      then some (if little then (VM.bigEndian v.toNat w.toNat).reverse
+                 else VM.bigEndian v.toNat w.toNat) else none := by
   have loop := BaseValue.uintLoop_eq w.toNat v
   have zero : (BaseValue.uintLoop 8 w.toNat v).1 = 0 ↔ v.toNat < 256^w.toNat := by
     rw [← UInt64.toNat_inj, loop.1, UInt64.toNat_zero, Nat.div_eq_zero_iff]

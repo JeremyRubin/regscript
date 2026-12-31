@@ -5,7 +5,8 @@ from hashlib import sha256
 
 from compact_fips205 import key_fields
 from register_deque import deque_program
-from register_vm import LEAF_VERSION, STACK_DEST, Op, hash_widths, indexed_byte, stack_items
+from register_policy import PolicyOp
+from register_vm import LEAF_VERSION, STACK_DEST, Op, hash_widths, indexed_byte, policy_op, stack_items
 
 ITERATION = 48
 BYTE_UNITS = 128
@@ -251,6 +252,8 @@ def deque_verifier(public_key, *, prefix=b"", opening="witness", directory_root=
             emit(Op.JOIN, r.ROOTS, 3, r.PADDED_SEED, ITERATION, r.TREE),
             digits(r.INDICES, r.NODE, 0, 4, 32),
             reduce_bytes(Reduction.L1, checksum, r.INDICES, 15, 2, broadcast=True),
+            # FIPS 205 reads the three checksum nibbles most significant first.
+            policy_op(PolicyOp.BYTEREV, checksum, checksum),
             digits(checksum, checksum, 4, 4, 3),
             emit(Op.JOIN, r.INDICES, 2, r.INDICES, checksum),
             wots,

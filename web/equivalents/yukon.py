@@ -16,8 +16,8 @@ def is_graph_walk(body, tail):
         return False
     edges = body[-1][2]
     return (lines(edges) == [
-                "SLICE r10 bytes[i] r9 0 1 1", "SLICE r12 bits r8 7 1 8", "NOT r12 r12",
-                "SLICE r13 bits r8 0 7 1", "JOIN_BITS r14 r13 r12 1 1",
+                "SLICE r10 bytes[i] r9 0 1 1", "SLICE r12 bits r8 7 1 1", "NOT r12 r12",
+                "SLICE r13 bits r8 0 7 1", "XOR r14 r8 b1",
                 "CHAIN r7 r7 b0 3 1:16 b13 r6 i r8", "READ r11 16",
                 "CHAIN r11 r11 r10 3 1:16 b13 r6 i r14", "IF r12", "MOVE r8 r13",
             ] and lines(edges[8][2]) == ["HASH r7 16 b14 r6 i r13 r7 r11"]

@@ -86,12 +86,12 @@ def argument (p : Ports n m bs cs) (stack : 0<bs) (dst : Fin 16) (len : Nat) : P
       (fun count used => bytes p stack dst pos used count true) (fun _ => WalkValue.fail)
   else WalkValue.fail
 
-/-- READ_U32 and READ_COMPACT return an eight-byte big-endian word.
+/-- READ_U32 and READ_COMPACT return an eight-byte little-endian word.
 The encoded input bytes are little-endian. -/
 def littleWord (wire : UlebSelect.BytePins n) (pc width : Nat) (j : Fin Width) : Source n :=
   let byte := (j.val-11)/8
-  if 11≤j.val ∧ byte<8 ∧ 7-byte<width then
-    .pin (wire (pc+(7-byte)) ⟨(j.val-11)%8,by omega⟩)
+  if 11≤j.val ∧ byte<8 ∧ byte<width then
+    .pin (wire (pc+byte) ⟨(j.val-11)%8,by omega⟩)
   else constant (ReleaseWords.word 0) j
 
 def word (p : Ports n m bs cs) (stack : 0<bs) (dst : Fin 16)

@@ -51,21 +51,21 @@ theorem literal_verdict (valid : Bool) (s : State) :
       checkVerdict (14 + (!valid).toNat) valid s = none := by
   cases valid <;> exact ⟨rfl,rfl⟩
 
-/-- The generated handler reads a big-endian uint64 only after
+/-- The generated handler reads a little-endian uint64 only after
 checking the width. Together these tests enforce the exact word. -/
 theorem expected_word (value : Bytes) (valid : Bool) :
-    value.length = 8 ∧ WordBytes.read value false = valid.toNat.toUInt64 ↔
+    value.length = 8 ∧ WordBytes.read value true = valid.toNat.toUInt64 ↔
       value = ReleaseWords.predicate valid := by
   rw [WordBytes.read_eq]
   constructor
   · rintro ⟨width,read⟩
-    have bound := unsigned_lt value
-    rw [width] at bound
-    have eq : unsigned value = valid.toNat := by
+    have bound := unsigned_lt value.reverse
+    rw [List.length_reverse, width] at bound
+    have eq : unsigned value.reverse = valid.toNat := by
       have same := congrArg UInt64.toNat read
       cases valid <;> simpa [Nat.mod_eq_of_lt bound] using same
-    have bytes := bigEndian_unsigned value
-    rw [width,eq] at bytes
+    have bytes := congrArg List.reverse (bigEndian_unsigned value.reverse)
+    rw [List.length_reverse, width, eq, List.reverse_reverse] at bytes
     cases valid <;> exact bytes.symm
   · rintro rfl
     cases valid <;> exact ⟨rfl,rfl⟩

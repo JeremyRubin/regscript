@@ -84,7 +84,7 @@ assert.match(compact, /UNROLL! r0 IN 1\.\.20000 STEP 2/);
 assert.deepEqual(assemble(compact, unroll.leafVersion), expanded);
 const sum = runner.debug({program: expanded, stream: hex(unroll.streamHex), leafVersion: unroll.leafVersion}, "end");
 assert.equal(sum.state, "accepted");
-assert.equal(sum.registers[1], "0000000005f5e100", "the first 10,000 odd numbers sum to 100,000,000");
+assert.equal(sum.registers[1], "00e1f50500000000", "the first 10,000 odd numbers sum to 100,000,000");
 
 function checkNamedAssembly(name, program, leafVersion) {
   const source = disassemble(program, leafVersion);
@@ -223,6 +223,7 @@ const tagged = (tag, ...parts) => {
 
 // Exercise the host field adapter on a real two-level control path. The
 // second output follows a multi-byte CompactSize length in the first.
+// Subtract its amount directly from the input, borrowing across bytes.
 {
   const program = assemble(`FILL(0) u256 m0[129]; MAIN {
     TXGET r0 VERSION; TXGET r1 LOCKTIME;
@@ -232,6 +233,7 @@ const tagged = (tag, ...parts) => {
     TXGET r8 INPUT_SEQUENCE b0; TXGET r9 INPUT_AMOUNT b0;
     TXGET r10 INPUT_SCRIPT b0;
     TXGET r11 OUTPUT_AMOUNT b1; TXGET r12 OUTPUT_SCRIPT b1;
+    SUB r13 r9 r11; VERIFY_EQUAL r13 u64le(99768);
     LOADPATH m0 b0; TRIM m0 b0 b0;
     PATH TAPBRANCH r13 r6 m0 b1;
     COUNT r14 m0; PATH TAPBRANCH r14 r13 m0 r14;
@@ -243,13 +245,13 @@ const tagged = (tag, ...parts) => {
   const context = {...delayed.context, version:2, lockTime:0x12345678, sequence:0xfffffffd, annexHex:"5001",
     inputAmount:"100000", controlHex:"db" + low.toString("hex") + high.toString("hex"),
     spentScriptHex:"5220" + root.toString("hex"),
-    outputHex:"0100000000000000fdfd00" + "51".repeat(253) + "8800000000000000026a00"};
+    outputHex:"0100000000000000fdfd00" + "51".repeat(253) + "e800000000000000026a00"};
   const end = runner.debug({program, stream:hex(""), context}, "end");
   assert.equal(end.state, "accepted");
   assert.deepEqual(end.registers, [
     "02000000", "78563412", "01000000", "02000000", "00000000", "01", leaf.toString("hex"),
     context.outpointHex, "fdffffff", "a086010000000000", context.spentScriptHex,
-    "8800000000000000", "6a00", inner.toString("hex"), root.toString("hex"),
+    "e800000000000000", "6a00", inner.toString("hex"), root.toString("hex"),
   ]);
   assert.equal(end.banks[0].count, 0);
   const missing = runner.run({program, stream:hex(""), context:{...context, outputHex:"010000000000000000"}});
@@ -338,7 +340,7 @@ assert.equal(blockResult.dispatches, 5);
     SHA256STREAM FINALIZE r2 16 r2 FRAMED r0;
   }`);
   const result = runner.debug({program, stream:hex("")}, "end");
-  const fields = Buffer.from("0000000000000001aa00000000000000000000000000000002bbcc", "hex");
+  const fields = Buffer.from("0100000000000000aa00000000000000000200000000000000bbcc", "hex");
   assert.equal(result.state, "accepted");
   assert.equal(result.registers[1], fields.toString("hex"));
   assert.equal(result.registers[2], hash(fields).subarray(0, 16).toString("hex"));

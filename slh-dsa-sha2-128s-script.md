@@ -12,16 +12,16 @@
 
 ## Abstract
 
-A 182-byte RegScript program verifies a standard 7,856-byte Pure
+A 185-byte RegScript program verifies a standard 7,856-byte Pure
 SLH-DSA-SHA2-128s signature on the spending input’s TapSighash. Before
 funding the P2MR output, the wallet puts a 32-byte commitment to its
 public key and signing context in the program. At depth one, the full
-8,205-byte witness covers the work of checking any valid signature
+8,208-byte witness covers the work of checking any valid signature
 without an annex.
 [FIPS 205](https://csrc.nist.gov/pubs/fips/205/final)
 
 The verifier specified below uses `READ` and `SLICE` to prepare each
-Winternitz chain. A [176-byte variant](register-script-introspection.md#chain-inputs)
+Winternitz chain. A [179-byte variant](register-script-introspection.md#chain-inputs)
 uses `CHAIN` to read both inputs directly. Both programs use the same
 instruction set. They commit to different program bytes, so the output
 commitment and signature must match the chosen program.
@@ -50,7 +50,7 @@ bytes. Set `K = SHA256(seedpad || header)`.
 
 To construct the Script for `PK`, replace bytes **19 through 50
 inclusive** of the listing below with the raw 32 bytes of `K`. Offsets
-start at zero. The program is always 182 bytes, including the literal.
+start at zero. The program is always 185 bytes, including the literal.
 The register leaf executes these bytes directly. Its native
 `REPEAT` instruction reads a count and the byte length of a body stored
 once in the program. The register VM executes and charges that body on
@@ -59,14 +59,14 @@ witness reads, failure conditions and charges. [Register Script](register-script
 
 The register leaf's version
 `0xda` is provisional. With that version the TapLeaf hash is
-`TaggedHash("TapLeaf", 0xda || 0xb6 || program)`, where `0xb6` is the
-CompactSize encoding of 182. Place the leaf at depth 0 through 128 in
+`TaggedHash("TapLeaf", 0xda || 0xb9 || program)`, where `0xb9` is the
+CompactSize encoding of 185. Place the leaf at depth 0 through 128 in
 the P2MR tree. [Register leaf entry](register-script.md#entry-and-exit)
 
 ### Script
 
 The listing is the complete Script for public key
-`efbfd3d8461c3c601465b43510d9d296c9cd52dd174a2e417a3e73610d719cd0`.
+`d4d277834e4912d3fb7aeb9331f8c34f6a1bc620ea5c2c6802264558669cc053`.
 Read the hex bytes in order, omitting whitespace and comments beginning
 with `#`. Each `REPEAT` gives its last zero-based ordinal and its body's byte
 length. In the comments, `i` is the innermost loop index, `r0` through
@@ -80,8 +80,8 @@ length. In the comments, `i` is the innermost loop index, `r0` through
 03 20                             # READ r3, 32 bytes (Pure-mode context prefix)
 11 9f 02 04 05 03                 # HASH r1, 32 bytes, from seedpad || header
 c1 a0                             # VERIFY_EQUAL r1, following 32-byte literal K
-07 c3 21 fe 1c 1f 3a 1d dd 3f 50 c2 e0 21 d2 70
-c1 c0 77 ff 24 52 c5 06 56 ae 6b 07 b2 3b b5 16
+cd a0 cb 35 c7 ea 91 18 9c bb bb 34 76 1e d0 4f
+fd 31 1e e1 ee 50 9a ea 96 71 5e 2e 6c 46 19 1c
 06 10                             # READ r6, 16 bytes (R)
 d7 00                             # SIGHASH r7, SIGHASH_DEFAULT
 11 bf 06 04 05 03 07              # HASH r1, 32 bytes, from R || header || r7
@@ -95,10 +95,11 @@ d7 00                             # SIGHASH r7, SIGHASH_DEFAULT
 7f 0b 0c 8c 6f ff                 #   PATH to stack, prefix r11, index r12, read and hash leaf, depth 12
 1d ef 02 10 09 14 0a 28 8d        # HASH r13, 16 bytes, seedpad || 0x00 || tree || 0x04 ||
                                   #                    keypair || zero(8) || 14 stack roots
-50 06 43                          # REPEAT 6, body length 67 (hypertree)
+50 06 46                          # REPEAT 6, body length 70 (hypertree)
 6e 03 02 30 09                    #   JOIN r14, seedpad || layer ordinal || tree
 9c 1a fb 00                       #   DIGITS r12, 32 four-bit digits from r13, starting at bit 0
-a0 0c 0f 01                       #   REDUCE L1 r0, sum(15 - digit) over r12, into 2 bytes
+a0 0c 0f 01                       #   REDUCE L1 r0, sum(15 - digit) over r12, into 2 little-endian bytes
+b0 29 00                          #   BYTEREV r0, put the most significant checksum byte first
 90 00 13 04                       #   DIGITS r0, 3 four-bit checksum digits from r0, starting at bit 4
 6c 02 0c 00                       #   JOIN r12, message digits || checksum digits
 50 22 11                          #   REPEAT 34, body length 17 (WOTS+)
@@ -117,7 +118,9 @@ cd 05                             # VERIFY_EQUAL r13, r5 (computed XMSS root equ
 
 `READ` consumes the next bytes from the witness stream. `SLICE` and
 `DIGITS` count bits from the most significant end and encode unsigned
-values in big-endian order. Each digit occupies one byte.
+values in big-endian order. Each digit occupies one byte. `REDUCE` writes
+its checksum in little-endian order. `BYTEREV` restores the FIPS 205
+digit order before `DIGITS` reads the checksum.
 `HASH` hashes its ordered segments with SHA256 and retains the requested
 number of leading bytes. A stack operand consumes the specified number
 of most recent results, oldest first.
@@ -144,15 +147,15 @@ code-separator position to its default. Choose any annex before signing.
 [BIP 341](https://github.com/bitcoin/bips/blob/master/bip-0341.mediawiki#common-signature-message) · [BIP 342](https://github.com/bitcoin/bips/blob/master/bip-0342.mediawiki#signature-validation)
 
 Serialize `seedpad || header || signature` as one 7,984-byte
-witness item. Append the 182-byte program,
+witness item. Append the 185-byte program,
 the P2MR control block, and the annex if present. The signature is in
 FIPS 205 order: `R`, 14 FORS openings, then seven layers each containing
 35 WOTS+ states and nine XMSS siblings. With a depth-one control block
-and no annex, the serialized input witness is 8,205 bytes. Lengths
+and no annex, the serialized input witness is 8,208 bytes. Lengths
 and the witness item count below are hexadecimal CompactSize encodings.
 
 ```text
-03  fd301f <7984-byte stream>  b6 <182-byte program>  21 <33-byte control block>
+03  fd301f <7984-byte stream>  b9 <185-byte program>  21 <33-byte control block>
 ```
 
 ### Alternative key openings
@@ -163,9 +166,9 @@ the TapLeaf and signing digest, so each example has its own signature.
 
 | Key opening | Raw program B | Compact Zstd item B | Witness prefix B | Full witness B (raw / selected) |
 |---|---:|---:|---:|---:|
-| Witness-supplied | 182 | — | 128 | 8,205 / 8,205 |
-| Embedded | 270 | 221 | 0 | 8,167 / 8,116 |
-| Reconstructed | 208 | — | 0 | 8,103 / 8,103 |
+| Witness-supplied | 185 | — | 128 | 8,208 / 8,208 |
+| Embedded | 273 | 224 | 0 | 8,170 / 8,119 |
+| Reconstructed | 211 | — | 0 | 8,106 / 8,106 |
 
 The embedded verifier loads the padded seed, public seed, root and Pure
 context prefix as literals. The reconstructed verifier loads the public seed
@@ -213,7 +216,7 @@ XMSS layers to the final root comparison. For every 32-byte public
 key, `SLH.accepted_verifies` proves that an accepted witness verifies
 under the independent Pure SHA2-128s specification on that digest, or
 exhibits two distinct openings of the committed key header.
-The 182-byte program and RegScript interpreter are outside that proof.
+The 185-byte program and RegScript interpreter are outside that proof.
 [Transaction digest proof](lean/RegScript/SLHTransaction.lean) ·
 [Verifier and key-opening theorem](lean/RegScript/SLHAuthorization.lean)
 
@@ -227,13 +230,13 @@ message hash, FORS or hypertree computation.
 ## Test Vector and Reference Implementation
 
 The listed program has SHA256 digest
-`2b0e5397dbd00760cd392e50af899507f70b59860dc8883d9dda99dd18365a1e`
+`5ee09d2e4825f62d1ff664c670ebbaea86a80945506396e0a7c3fe22c81d3c5f`
 and TapLeaf hash
-`fb0adb5b9b59f5ea4d389251bd4201c5a666f40a3c9e60e084b6ff0e51a2b733`.
-The 8,205-byte depth-one witness funds 8,369 CU, or 33,476 ticks,
+`3815e7f7084898eab17a206ec0aad417ce11c83c040502588e8911ca99d1a4ac`.
+The 8,208-byte depth-one witness funds 8,372 CU, or 33,488 ticks,
 without an annex. Each WOTS+ chain hashes a 102-byte preimage and has
 five prefix segments. For `R` rounds in total, verification costs
-`3,667 + 2R + G` ticks, where `G` sums
+`3,675 + 2R + G` ticks, where `G` sums
 `ceil(5 × max(r − 1, 0) / 8)` over the individual chain lengths `r`.
 For one WOTS+ signature, let `C` be the sum of the 32 message
 digits' remaining rounds. Its three checksum digits encode `C` in
@@ -241,16 +244,16 @@ base 16 and require another `45 − digit_sum(C)` rounds. For
 `0 ≤ C ≤ 480`, the total `C + 45 − digit_sum(C)` reaches 510 at
 `C = 480` (`0x1e0`). The seven layers therefore use at most 3,570
 rounds across 245 chains. Each chain has at most 15 rounds and adds at most
-nine ticks to `G`. This bounds verification by 13,012 ticks and leaves
-at least 20,464 ticks from the default allowance.
+nine ticks to `G`. This bounds verification by 13,020 ticks and leaves
+at least 20,468 ticks from the default allowance.
 [Register work accounting](register-script.md#work-accounting)
 
 | Signed example | Rounds | Nonempty chains | Executed ticks | Annex payload | Serialized witness |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| With annex | 1,935 | 232 | 8,706 | 6,689 B | 14,897 B |
-| Without annex | 1,845 | 221 | 8,470 | 0 B | 8,205 B |
+| With annex | 1,920 | 228 | 8,668 | 6,689 B | 14,900 B |
+| Without annex | 1,905 | 233 | 8,621 | 0 B | 8,208 B |
 
-Both signatures use the listed key. The unpadded spend leaves 25,006 ticks in its budget.
+Both signatures use the listed key. The unpadded spend leaves 24,867 ticks in its budget.
 [Signed vector](demo/vectors/fips205_deque_spend.json) ·
 [Test transaction](demo/fips205_spend.py) · [Compiler](demo/register_fips205.py) ·
 [Spend tests](demo/test_register_stack.py)

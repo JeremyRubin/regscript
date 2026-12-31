@@ -223,7 +223,7 @@ static bool deque_age(Machine *m, Reader *r, unsigned bank, uint8_t operand, uin
         RsSpan word;
         if (!read_cell(m, operand - 0xc0, &word) || word.len != 8) return false;
         *age = 0;
-        for (unsigned i = 0; i < 8; ++i) *age = (*age << 8) | word.data[i];
+        for (unsigned i = 0; i < 8; ++i) *age = (*age << 8) | word.data[7 - i];
     } else if (!m->in_loop) {
         return false;
     } else if (operand < 0x80) {
@@ -288,8 +288,8 @@ bool rs_deque_op(Machine *m, Reader *r, unsigned kind, unsigned reg)
                rs_write_value(m, reg, value);
     case COUNT: {
         uint32_t n = d->banks[bank].count;
-        uint8_t word[8] = {0, 0, 0, 0, (uint8_t)(n >> 24), (uint8_t)(n >> 16),
-                           (uint8_t)(n >> 8), (uint8_t)n};
+        uint8_t word[8] = {(uint8_t)n, (uint8_t)(n >> 8), (uint8_t)(n >> 16), (uint8_t)(n >> 24), 0, 0,
+                           0, 0};
         return rs_write_value(m, reg, (RsSpan){word, sizeof(word)});
     }
     default: return false;

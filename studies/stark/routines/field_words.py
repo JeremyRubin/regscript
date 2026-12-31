@@ -1,20 +1,17 @@
 """Lower the Stwo trace's numerical values to the Register Script word ISA."""
-from register_policy import PolicyOp, WordFormat, unpack_word, word
+from register_policy import PolicyOp, WordFormat, scalar_word, unpack_word
 from stwo import (
     AUX, EMPTY, P, PRIME, TMP, Op, indexed_literal, lower as byte_op, policy_if, policy_op,
     slice_bits, unsigned_le, vector,
 )
 
 
-def word_literal(value):
-    return unpack_word(value, WordFormat.SCRIPTNUM)
-
-
-def call_operands(step, inputs):
+def call_operands(step, inputs, word_order):
     """Only numerical operands enter the ABI as words. Hash data stays opaque."""
     if step.op in ("add", "sub", "unsigned_sub", "mul", "mod", "lt", "le", "ge", "num_equal",
                    "field_routine", "hash_field", "unsigned_bytes", "subtract_if_ge"):
-        return tuple(word_literal(v.literal) if v.literal is not None else v for v in inputs)
+        return tuple(unpack_word(v.literal, WordFormat.SCRIPTNUM, word_order)
+                     if v.literal is not None else v for v in inputs)
     return inputs
 
 
@@ -23,7 +20,7 @@ def lower(step, args, dsts, *, extract=slice_bits, branch=policy_if):
     dst = dsts[0] if dsts else None
     a = args[0] if args else None
     if op == "loop_literal":
-        return indexed_literal(dst, step.param, index_constant=word)
+        return indexed_literal(dst, step.param, index_constant=scalar_word)
     if op == "read_num":
         return (policy_op(PolicyOp.LOAD32, dst) + policy_op(PolicyOp.LT, TMP, dst, PRIME)
                 + policy_op(PolicyOp.VERIFY, 0, TMP))

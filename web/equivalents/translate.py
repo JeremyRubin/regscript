@@ -76,6 +76,13 @@ class ByteSlice:
 
 
 @dataclass(frozen=True)
+class LittleEndian:
+    # Keep the numeric value in the target language until a byte operation
+    # observes the register. A following BYTEREV can use the value directly.
+    number: Value
+
+
+@dataclass(frozen=True)
 class PackedCells:
     value: Value
     count: int
@@ -92,7 +99,16 @@ class Verifier:
         self.messages = {}
         self.read_labels = read_labels or {}
 
+    def number(self, t):
+        value = self.reg.get(t)
+        if isinstance(value, LittleEndian):
+            return value.number
+        raw = self.get(t)
+        return reverse(self.b, raw) if raw.width > 1 else raw
+
     def resolve(self, v):
+        if isinstance(v, LittleEndian):
+            return reverse(self.b, v.number)
         if isinstance(v, ByteSlice):
             return slice_bits(self.b, v.value, 8 * v.offset, 8 * v.size, v.size)
         if isinstance(v, TransactionDigest):
@@ -181,12 +197,12 @@ class Verifier:
         return True
 
     def base_five_pairs(self, count, code):
-        if [op for op, *_ in code] != ["SLICE", "ADD", "BREAD", "PUSH"]:
+        if [op for op, *_ in code] != ["SLICE", "BYTEREV", "ADD", "BREAD", "PUSH"]:
             return False
-        (_, take, _, _), (_, add, _, _), (_, read, _, _), (_, push, _, _) = code
+        (_, take, _, _), (_, swap, _, _), (_, add, _, _), (_, read, _, _), (_, push, _, _) = code
         reg, mode, src, start, bits, width = take
         if (reg == src or mode != "bits[i]" or [bits, width] != ["5", "8"]
-                or add != [reg, reg, "i"] or read != [reg, "m0", reg] or push != ["m0", reg]
+                or swap != [reg, reg] or add != [reg, reg, "i"] or read != [reg, "m0", reg] or push != ["m0", reg]
                 or self.stack != [literal(bytes((q, r))) for q in range(5) for r in range(5)]):
             return False
         # The bank age skips earlier results, then counts down from (4, 4).
@@ -254,11 +270,12 @@ class Verifier:
                     self.reg["r7"] = self.graph_walk(count, yes)
                     continue
                 if count == 44 and is_ring_walk(yes, code[instruction + 1:]):
-                    assert g("r1") == uint(16381, 8)
+                    assert self.number("r1") == uint(16381, 8)
                     proof = self.read(16 * count, "ring_openings")
                     self.reg["r5"], self.reg["r11"] = ring_walk(
-                        b, g("r0"), g("r3"), g("r13"), g("r2"), g("r5"), g("r11"), proof,
+                        b, g("r0"), g("r3"), g("r13"), g("r2"), self.number("r5"), g("r11"), proof,
                     )
+                    self.reg["r5"] = LittleEndian(self.reg["r5"])
                     continue
                 depth = fors_depth(count, yes, code[instruction + 1:])
                 if depth:
@@ -358,7 +375,11 @@ class Verifier:
                     b.require(self.flag(checked))
                 continue
             elif op == "VERIFY_EQUAL":
-                left, right = g(dst), g(a[0])
+                # Compare a numeric result with the literal in the target's
+                # byte order, so the verifier only needs to reverse a constant.
+                numeric = isinstance(self.reg.get(dst), LittleEndian) and a[0].startswith("0x")
+                read = self.number if numeric else g
+                left, right = read(dst), read(a[0])
                 if left.data is None or left.data != right.data:
                     b.require(equal(b, left, right))
                 continue
@@ -393,6 +414,8 @@ class Verifier:
             elif op == "REDUCE" and dst == "L1":
                 dst, *a = a
                 v = sum_distances(b, g(a[0]), *map(int, a[1:]))
+                if v.width > 1:
+                    v = LittleEndian(v)
             elif op == "CHAIN":
                 state, start = map(g, a[:2])
                 counter, size = map(int, a[3].split(":"))
@@ -406,9 +429,11 @@ class Verifier:
                 tape = self.read(depth * size, "siblings")
                 v = merkle_path(b, prefix, index, node, tape, depth, width, size, mode == "leaf")
             elif op in ("ADD", "SUB", "LT"):
-                v = word_op(b, op.lower(), *map(g, a))
+                v = word_op(b, op.lower(), *map(self.number, a))
+                if op != "LT":
+                    v = LittleEndian(v)
             elif op in ("EQUAL", "NUMEQUAL"):
-                x, y = map(g, a)
+                x, y = map(self.number if op == "NUMEQUAL" else g, a)
                 if op == "NUMEQUAL":
                     x, y = fit(b, x, 8), fit(b, y, 8)
                 if x.data is not None and y.data is not None:
@@ -416,12 +441,12 @@ class Verifier:
                 else:
                     v = equal(b, x, y)
             elif op == "BYTEREV":
-                v = reverse(b, g(a[0]))
+                v = self.number(a[0])
             elif op == "UNPACK":
-                v = g(a[0])
-                v = fit(b, reverse(b, v) if a[1] == "ule" else v, 8)
+                assert a[1] in ("ule", "ube")
+                v = LittleEndian(fit(b, self.number(a[0]) if a[1] == "ule" else g(a[0]), 8))
             elif op == "PACK":
-                val = g(a[0])
+                val = self.number(a[0])
                 if a[1] == "ube":
                     # Specialize only the proven one-byte case in the two
                     # counters. Preserve PACK's variable width elsewhere.
@@ -436,9 +461,13 @@ class Verifier:
                     assert a[1] == "scriptnum"
                     v = ring_address(b, val)
             elif op == "SIZE":
-                v = uint(g(a[0]).width, 8)
+                v = LittleEndian(uint(g(a[0]).width, 8))
             elif op == "NOT":
                 v = negate(b, self.flag(g(a[0])))
+            elif op == "XOR":
+                x, y = map(g, a)
+                assert x.width == 1 and y.data == b"\x01"
+                v = b.emit("sibling", 1, [x], "OP_1 OP_XOR", f"jet::xor_8({x.name}, 1)")
             elif op == "OR":
                 x, y = map(g, a)
                 assert x.data is not None and y.data is not None and x.width == y.width == 1
@@ -446,7 +475,8 @@ class Verifier:
             elif op == "BWRITE":
                 # A one-bit age replaces one of the two children.
                 age, src = a
-                prev, params = code[instruction - 1][:2]
+                prev, params = code[instruction - 2][:2]
+                assert code[instruction - 1][:2] == ("BYTEREV", [age, age])
                 assert dst == "m0" and len(self.stack) == 2
                 assert prev == "SLICE" and params[:2] == [age, "bits"] and params[4:] == ["1", "8"]
                 flag, sibling = self.flag(g(age)), g(src)

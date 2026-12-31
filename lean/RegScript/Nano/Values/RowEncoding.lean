@@ -10,8 +10,8 @@ def Format.code : Format → UInt8 | .signed => 0 | .little => 1 | .big => 2
 
 def result (op : Op) (xs : Bytes) : Option Bytes := do
   match op with
-  | .compact => guard (xs.length=8);return ReleaseWords.compact (VM.unsigned xs).toUInt64
-  | .pack fmt => guard (xs.length=8);ReleaseWords.pack fmt.code (VM.unsigned xs).toUInt64
+  | .compact => guard (xs.length=8);return ReleaseWords.compact (VM.unsigned xs.reverse).toUInt64
+  | .pack fmt => guard (xs.length=8);ReleaseWords.pack fmt.code (VM.unsigned xs.reverse).toUInt64
   | .unpack fmt => return ReleaseWords.word (← ReleaseWords.unpack fmt.code xs).toNat
 
 def live (x : Row) (n : Nat) : List ByteExpr := List.ofFn fun i : Fin n => atByte x i.val
@@ -77,7 +77,7 @@ def build (op : Op) (x : Row) (n : Nat) : Row :=
       withPresence (band d.accept (canonical xs (signed d.value))) (ValueALU.word d.value)
     else .const 0
   | .unpack f =>
-    if n≤8 then withPresence (.const 1) (ValueALU.word (input (fixed (match f with | .little => xs.reverse | _ => xs)))) else .const 0
+    if n≤8 then withPresence (.const 1) (ValueALU.word (input (fixed (match f with | .big => xs.reverse | _ => xs)))) else .const 0
 
 def observe (x : BitVec Width) : Option Bytes := if x.getLsbD 0 then some (read x) else none
 
@@ -90,7 +90,7 @@ private theorem observeAccepts (b : Bit) (x : Row) (a : BVExpr.Assignment) :
   rw [presence_eq,read_withPresence]
 
 private theorem packedLive (x : Row) (a : BVExpr.Assignment) (fit : (read (x.eval a)).length≤8) :
-    UInt64.ofBitVec ((input x).eval a)=(VM.unsigned (read (x.eval a))).toUInt64 := by
+    UInt64.ofBitVec ((input x).eval a)=(VM.unsigned (read (x.eval a)).reverse).toUInt64 := by
   rw [input_eq,List.take_of_length_le fit];rfl
 
 theorem build_eq (op : Op) (x : Row) (n : Nat) (a : BVExpr.Assignment) (size : (read (x.eval a)).length=n) :

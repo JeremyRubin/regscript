@@ -54,8 +54,8 @@ class RegisterPolicyTest(unittest.TestCase):
         timestamp = 1_700_000_000
         # TIMELOCK costs one dispatch. Loading the four timestamp bytes costs two more units.
         for mode, threshold, prefix_work, code_bytes, witness_bytes in (
-            (TimelockMode.ABS_HEIGHT, 1, 1, 184, 8207),
-            (TimelockMode.ABS_TIME, timestamp, 3, 190, 8213),
+            (TimelockMode.ABS_HEIGHT, 1, 1, 187, 8210),
+            (TimelockMode.ABS_TIME, timestamp, 3, 193, 8216),
         ):
             with self.subTest(threshold=threshold):
                 code = fips_program(public, mode, threshold)

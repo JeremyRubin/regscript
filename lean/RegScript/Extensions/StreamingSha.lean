@@ -192,15 +192,15 @@ def result (mode : Mode) (s : State) (parts : List Bytes) : Bytes :=
 /-- Lengths describe expanded elements, including empty ones. A group
 selector therefore gives the same message as its members in order. -/
 def frameParts (parts : List Bytes) : List Bytes :=
-  parts.map fun v => VM.bigEndian v.length 8 ++ v
+  parts.map fun v => ReleaseWords.word v.length ++ v
 
 theorem frameParts_length (parts : List Bytes) :
     (frameParts parts).flatten.length = parts.flatten.length + 8 * parts.length := by
   induction parts with
   | nil => rfl
   | cons a as ih =>
-    change ((VM.bigEndian a.length 8 ++ a) ++ (frameParts as).flatten).length = _
-    simp only [List.length_append, VM.bigEndian_length, List.flatten_cons, List.length_cons, ih]
+    change (((VM.bigEndian a.length 8).reverse ++ a) ++ (frameParts as).flatten).length = _
+    simp only [List.length_append, List.length_reverse, VM.bigEndian_length, List.flatten_cons, List.length_cons, ih]
     omega
 
 /-- Any split at an element boundary preserves the serialized bytes. -/
@@ -228,11 +228,11 @@ theorem framed_injective (xs ys : List Bytes)
       simp at this
     | cons y ys =>
       simp only [List.forall_mem_cons] at left right
-      change (VM.bigEndian x.length 8 ++ x) ++ (frameParts xs).flatten =
-             (VM.bigEndian y.length 8 ++ y) ++ (frameParts ys).flatten at eq
+      change ((VM.bigEndian x.length 8).reverse ++ x) ++ (frameParts xs).flatten =
+             ((VM.bigEndian y.length 8).reverse ++ y) ++ (frameParts ys).flatten at eq
       rw [List.append_assoc, List.append_assoc] at eq
       obtain ⟨lens, bodies⟩ := List.append_inj eq (by simp)
-      have length := congrArg VM.unsigned lens
+      have length := congrArg VM.unsigned (List.reverse_inj.mp lens)
       rw [VM.unsigned_bigEndian _ _ (by have := left.1; omega),
         VM.unsigned_bigEndian _ _ (by have := right.1; omega)] at length
       obtain ⟨rfl, rest⟩ := List.append_inj bodies length
@@ -432,7 +432,7 @@ private def fullVector (ticks : Nat) (code : UInt8 := 7) : ReleaseMachine.State 
 
 -- The 64 lengths cost eight further compression blocks.
 #guard run (fullVector 554 0xc7) == some
-  (VM.bigEndian 0x47087ec3c8553d7b9c86833294871f9a4234fe62c825c83cfac2bcdb95538c9c 32, 0)
+  (VM.bigEndian 0x5b8eddd132d7e00b2effff9220e3c70c13163cd782c5151c05c93cbd27d5c23d 32, 0)
 #guard run (fullVector 553 0xc7) == none
 
 #guard run (machine [0, 2, 0, 1] 100 (List.replicate 521 0)) == none
@@ -457,7 +457,7 @@ private def framedBranch : ReleaseMachine.State :=
   { machine [15, 0x81, 0x81] 4 with
     banks := [⟨⟨1, 2, true⟩, [[], [0]]⟩] }
 
-#guard run framedBranch == some (VM.bigEndian 0x942aacd38dc88cdcad270e4ca0fa2a14 16, 0)
+#guard run framedBranch == some (VM.bigEndian 0x5590b4a4eb4b7a9dba75b0176d06fbda 16, 0)
 #guard run (machine [15, 0x82, 0x20, 0x10] 4) == run framedBranch
 
 -- The prefix itself can require an additional compression.

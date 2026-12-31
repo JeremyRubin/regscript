@@ -524,7 +524,7 @@ function assembleBody(records, bodySizes, start = 0, end = records.length, deque
                     for (let copy = 0; copy < count; copy++) {
                         if (load) {
                             parent.push(0x20 + dst, 8);
-                            for (let shift = 56n; shift >= 0n; shift -= 8n)
+                            for (let shift = 0n; shift < 64n; shift += 8n)
                                 parent.push(Number((word >> shift) & 255n));
                             word += step;
                         }
@@ -1039,13 +1039,14 @@ function indexedRun(lines, at) {
     }
     const span = next - at;
     if (at + 3 * span > lines.length || !lines[next].startsWith(indent)) return null;
-    const first = BigInt(literal), step = BigInt(load.exec(lines[next])[3]) - first;
+    const word = hex => BigInt("0x" + hex.slice(2).match(/../g).reverse().join(""));
+    const first = word(literal), step = word(load.exec(lines[next])[3]) - first;
     if (step <= 0n) return null;
 
     let last = first;
     while (next + span <= lines.length) {
         const head = load.exec(lines[next]);
-        if (!head || head[1] !== indent || head[2] !== reg || BigInt(head[3]) !== last + step) break;
+        if (!head || head[1] !== indent || head[2] !== reg || word(head[3]) !== last + step) break;
         let i = 1;
         while (i < span && lines[at + i] === lines[next + i]) i++;
         if (i !== span) break;

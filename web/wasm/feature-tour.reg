@@ -48,7 +48,7 @@ MAIN {
   ADD r3 r1 r2; SUB r3 r3 b1; MUL r4 r5 r3 r1;
   MULADD r6 r7 r1 r2 b1 b1;
   ACC r6 r7 r1 r2;
-  VERIFY_EQUAL r6 0x000000000000000e;
+  VERIFY_EQUAL r6 u64le(14);
   PACK r6 r4 ule; UNPACK r6 r6 ule;
   PACK r6 r6 scriptnum; UNPACK r6 r6 scriptnum;
   PACK r6 r6 ube; UNPACK r6 r6 ube;
@@ -69,7 +69,7 @@ MAIN {
   REDUCE DOT r8 r3 r3 1;     # Same 104 by multiplication
   REDUCE HAMMING r9 r3 z2 1; # Three set bits
   JOIN r10 r4 r5 r6 r7 r8 r9; VERIFY_EQUAL r10 0x0c02680a6803;
-  SLICE BYTES r4 r3 0 1 PAD 8; SIZE r5 r4; VERIFY_EQUAL r5 0x0000000000000008;
+  SLICE BYTES r4 r3 0 1 PAD 8; SIZE r5 r4; VERIFY_EQUAL r5 u64le(8);
   XOR r4 r0 b1; AND r4 r4 r0; OR r4 r4 b1; INVERT r4 r4;
   BYTEREV r4 r3; JOIN r4 r3 r4;
 
@@ -111,7 +111,7 @@ MAIN {
     # Pass 2a in r0, keeping the caller's 03 in r0 on return.
     PUSH m2 r0; CONST r0 0x03;
     CALL f4 ARGS c0 RESTORE;
-    VERIFY_EQUAL r12 0x2a; VERIFY_EQUAL r2 0x0000000000000001;
+    VERIFY_EQUAL r12 0x2a; VERIFY_EQUAL r2 u64le(1);
     PUSH m2 r0;                         # m2 newest first is 03, 2a
     CONST r0 0xa0; PUSH m3 r0;
     CONST r0 0xb1; PUSH m3 r0;          # m3 newest first is b1, a0

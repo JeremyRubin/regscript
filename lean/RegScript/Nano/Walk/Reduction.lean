@@ -7,15 +7,15 @@ open OperandFrame ControlBranch ReleaseReduction
 def highPins (w : Layout width m) (size : Nat) (j : Fin (32-8*size)) :=
   (sum w).pin ⟨8*size+j.val,by have := j.isLt;omega⟩
 
-def outputBit (n byte pin : Nat) : Source 32 :=
-  let bit := 8*(n-1-byte)+pin
+def outputBit (byte pin : Nat) : Source 32 :=
+  let bit := 8*byte+pin
   if h : bit<32 then .pin ⟨bit,h⟩ else .literal false
 
 /-- Reject any nonzero bits above the requested output width. -/
 def finish (st : Layout (StoreFrame.size bs cs) m) (row : Layout Width m) (work : Layout width m)
     (short : 8≤bs) (dst size : Nat) : Plan m :=
   .word (highPins work size) 0 fun _ =>
-    (Plan.action ((sum work).load row (WalkFields.row size (outputBit size)) (List.finRange Width))).seq
+    (Plan.action ((sum work).load row (WalkFields.row size outputBit) (List.finRange Width))).seq
       (WalkValue.write st row (by omega) dst)
 
 def compute (st : Layout (StoreFrame.size bs cs) m) (fields : Layout WalkFields.width m)

@@ -77,7 +77,7 @@ private def result : Tree → Bool
         .node "BinaryOperator ==:int" [.node "CallExpr:uint64_t" [
           .node "ImplicitCastExpr FunctionToPointerDecay:uint64_t (*)(RsSpan, _Bool)"
             [.node "DeclRefExpr FunctionDecl read_unsigned:uint64_t (RsSpan, _Bool)" []],
-          expected,.node "ImplicitCastExpr IntegralToBoolean:_Bool" [.node "IntegerLiteral 0:int" []]],
+          expected,.node "ImplicitCastExpr IntegralToBoolean:_Bool" [.node "IntegerLiteral 1:int" []]],
           .node "CStyleCastExpr IntegralCast:uint64_t" [v]]],
       .node "BinaryOperator ==:int" [d,.node "BinaryOperator +:unsigned int" [
         .node "IntegerLiteral 14:unsigned int" [],.node "CStyleCastExpr IntegralCast:unsigned int" [lit]]]] =>

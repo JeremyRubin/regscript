@@ -108,8 +108,10 @@ theorem compact_eq : compact = ReleaseWords.compact := by
   simp only [show (x.toNat < 65536) ↔ x.toNat ≤ 65535 by omega,
     show (x.toNat < 4294967296) ↔ x.toNat ≤ 4294967295 by omega]
 
-private def word (n : Nat) := Fields.bigEndian n 8
-private theorem word_eq : word = ReleaseWords.word := by funext n; rw [word, Fields.bigEndian_eq]; rfl
+def word (n : Nat) := Auth.le 8 n
+theorem word_eq : word = ReleaseWords.word := by
+  funext n
+  simp [word, Auth.le_eq, Host.le, ReleaseWords.word, VM.bigEndian, List.map_reverse]
 
 specialize_service boundary from ReleaseWords.boundary using compact_eq, pack_eq, unpack_eq, Fields.unsigned_eq, word_eq
 

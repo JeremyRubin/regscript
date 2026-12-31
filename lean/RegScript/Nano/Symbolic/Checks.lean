@@ -60,11 +60,11 @@ private def unpacked (format : UInt8) (n expected : Nat) : Predicate :=
 #guard check (unpacked 2 2 256) #v[1,0] #v[0,1]
 
 private def packed (format : UInt8) (expected : List UInt8) : Predicate :=
-  (Frame.pack format (Frame.number (symbolic 8))).accept fun v => equal v (expected.map literal)
+  (Frame.pack format (Frame.wordNumber (symbolic 8))).accept fun v => equal v (expected.map literal)
 
-#guard check (packed 0 [0,0,0,0,0,0,0,128,128]) #v[128,0,0,0,0,0,0,0] (Vector.replicate 8 0)
+#guard check (packed 0 [0,0,0,0,0,0,0,128,128]) #v[0,0,0,0,0,0,0,128] (Vector.replicate 8 0)
 #guard check (packed 1 []) (Vector.replicate 8 0) #v[0,0,0,0,0,0,0,1]
-#guard check (packed 2 [1,0]) #v[0,0,0,0,0,0,1,0] #v[0,0,0,0,0,0,0,1]
+#guard check (packed 2 [1,0]) #v[0,1,0,0,0,0,0,0] #v[1,0,0,0,0,0,0,0]
 
 -- Encode the public site and flag in test digests so a wrong selection is observable.
 private def digestContext : VM.Context :=

@@ -4,7 +4,7 @@ import RegScript.ReleaseControl
 namespace RegScript.ReleaseMachine
 
 /-- Decode READ's literal, two-byte, ULEB32, register and ordinal-relative
-age forms. A register contains the complete, big-endian 64-bit word. -/
+age forms. A register contains the complete, little-endian 64-bit word. -/
 def bankAge (ord : Option Nat) (operand : UInt8) (extended : Nat) : Op Nat := do
   let n := operand.toNat
   if n < 0x40 then return n
@@ -13,7 +13,7 @@ def bankAge (ord : Option Nat) (operand : UInt8) (extended : Nat) : Op Nat := do
   if 0xc0 ≤ n ∧ n < 0xcf then
     let word ← source ord (n-0xc0).toUInt8
     guard (word.length = 8)
-    return VM.unsigned word
+    return VM.unsigned word.reverse
   let ordinal ← liftM ord
   if n < 0x80 then return n-0x40+ordinal
   if n < 0xc0 then

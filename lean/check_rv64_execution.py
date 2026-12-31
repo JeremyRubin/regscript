@@ -1305,10 +1305,15 @@ def check_programs(vm, invoke, args, ticks, fields):
         run(program, spent, (spent, 0, dispatches, calls, blocks), stream)
         run(program, spent - 1, stream=stream)
 
+    # Consume a wire amount in place and carry to the next byte.
+    fields[9, 1] = pack("<Q", 255)
+    check(bytes.fromhex("00 b0 30 09 11 b0 04 00 11 c0 88") + pack("<Q", 256), 2 + 1 + 2, 3)
+    check(bytes.fromhex("00 a0 22 ff 01 c0 82 fe 01"), 1 + 2, 2)
+
     # Three pushed values, counted zero, a two-sided trim and ALL.
     program = bytes.fromhex("00 2f 01 61 2f 01 62 2f 01 63")
     for trim, count in [("5f001010", 3), ("5f001111", 1), ("5f80", 0)]:
-        program += bytes.fromhex(trim + "b090 c088") + pack(">Q", count)
+        program += bytes.fromhex(trim + "b090 c088") + pack("<Q", count)
     check(program, 3 * 2 + 3 * 4, 12)
 
     # Read and fold another input's siblings from the front. Verify the
@@ -1326,8 +1331,8 @@ def check_programs(vm, invoke, args, ticks, fields):
     check(program + sha256(b"ab\x03").digest(), 1 + 2 + 2 + 4 + 5 + 5, 6, 2, 1)
 
     # A literal IV starts the stream. JOIN and UPDATE independently
-    # encode an empty field and a single byte with big-endian lengths.
-    framed = pack(">QQB", 0, 1, 3)
+    # encode an empty field and a single byte with little-endian lengths.
+    framed = pack("<QQB", 0, 1, 3)
     check(bytes.fromhex("00 60 82 20 13 c0 91") + framed, 6 + 4, 2)
     program = bytes.fromhex("00 10 00 c3 20 20 13 10 0f 01 80 c0 90")
     check(program + sha256(framed).digest()[:16], 4 + 2 + 3, 3, 2, 1)
@@ -1413,7 +1418,7 @@ def check_verifier():
 
     assert invoke("rs_workspace_create_memory", 1000) == workspace
 
-    # LOADCURVE secp256k1, optional big-endian claim in r0, and zero-filled operands.
+    # LOADCURVE secp256k1, optional little-endian claim in r0, and zero-filled operands.
     def signature(selector, register=b""):
         return bytes.fromhex("00550000") + register + bytes([0xb0+selector, 0x24, 0x2c, 0x2e, 0x2c])
 
@@ -1423,8 +1428,8 @@ def check_verifier():
         (b"\x00\x5a", None, True), (b"\x00\x5b", None, True),
         (signature(14), False, True), (signature(14), None, False),
         (signature(15), False, False), (signature(15), True, True),
-        (signature(0, b"\x20\x08" + pack(">Q", 1)), True, True),
-        (signature(0, b"\x20\x08" + pack(">Q", 2)), True, False),
+        (signature(0, b"\x20\x08" + pack("<Q", 1)), True, True),
+        (signature(0, b"\x20\x08" + pack("<Q", 2)), True, False),
         (signature(0, b"\x20\x01\x01"), True, False),
     ]:
         vm.mem_write(DATA+1, program)

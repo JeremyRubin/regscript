@@ -1020,7 +1020,7 @@ test("UNROLL! reloads an eight-byte word even when the body overwrites it", () =
   }
 }`;
     const {bytes, sourceAt} = assembleWithMap(source);
-    const words = ["0000000000000001", "0000000000000004", "0000000000000007"];
+    const words = ["0100000000000000", "0400000000000000", "0700000000000000"];
     assert.equal(Buffer.from(bytes).toString("hex"), "00" + words.map(w => "2008" + w + "b0040011").join(""));
     for (const [i, base] of [1, 15, 29].entries()) {
         assert.equal(sourceAt(base).generated, `CONST r0 0x${words[i]};`);
@@ -1030,7 +1030,7 @@ test("UNROLL! reloads an eight-byte word even when the body overwrites it", () =
         assert.equal(source.slice(op.from, op.to), "ADD r0 r0 b1;");
     }
     assert.deepEqual(assemble("MAIN { UNROLL! r14 IN 0xfffffffffffffffe..18446744073709551616 {} }"),
-        assemble("MAIN { CONST r14 0xfffffffffffffffe; CONST r14 0xffffffffffffffff; }"));
+        assemble("MAIN { CONST r14 0xfeffffffffffffff; CONST r14 0xffffffffffffffff; }"));
 });
 
 test("UNROLL! _ copies only the body and maps every copy to its source", () => {
@@ -1080,13 +1080,13 @@ MAIN {
   SLICE BYTES r2 PROGRAM @span;
   CONST r4 0xab AS @after;
 }`);
-    const inner = "CONST r2 0x0000000000000000; ADD r3 r2 i; CONST r2 0x0000000000000001; ADD r3 r2 i;";
+    const inner = "CONST r2 0x0000000000000000; ADD r3 r2 i; CONST r2 0x0100000000000000; ADD r3 r2 i;";
     const explicit = `ROUTINE f0() RETURNS () {
-  REPEAT(0..=2) { CONST r1 0x0000000000000000; ${inner} CONST r1 0x0000000000000001; ${inner} }
+  REPEAT(0..=2) { CONST r1 0x0000000000000000; ${inner} CONST r1 0x0100000000000000; ${inner} }
 }
 MAIN {
   CODEBLOCK! @span {
-    ${[0, 1, 2].map(i => `CONST r0 0x000000000000000${i}; SLICE BYTES r1 PROGRAM @after;`).join("\n")}
+    ${[0, 1, 2].map(i => `CONST r0 0x0${i}00000000000000; SLICE BYTES r1 PROGRAM @after;`).join("\n")}
   }
   SLICE BYTES r2 PROGRAM @span;
   CONST r4 0xab AS @after;
@@ -1133,8 +1133,8 @@ MAIN {
 test("an indexed run keeps its first word even after identical loads", () => {
     const bytes = assemble(`MAIN {
         ${"CONST r0 0x0000000000000000;".repeat(3)}
-        CONST r0 0x0000000000000001;
-        CONST r0 0x0000000000000002;
+        CONST r0 0x0100000000000000;
+        CONST r0 0x0200000000000000;
     }`);
     const compact = disassemble(bytes);
     assert.match(compact, /UNROLL! r0 IN 0\.\.3/);

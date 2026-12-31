@@ -186,7 +186,7 @@ def packed_program(profile, commitment):
         enc.hash_segments(digits, hash_bytes, byte(2), byte(profile), seed, nonce, sighash),
         split,
         enc.reduce_bytes(enc.Reduction.L1, total, digits, 0, 2, broadcast=True),
-        enc.verify_equal(total, target_sum(profile).to_bytes(2, "big")),
+        enc.verify_equal(total, target_sum(profile).to_bytes(2, "little")),
         emit(Op.JOIN, prefix, 3, byte(0), byte(profile), seed),
         static_repeat(lanes,
             enc.slice_value(digit, digits, 0, 1, byte_units=True, indexed=True),

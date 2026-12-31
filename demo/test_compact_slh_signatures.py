@@ -36,7 +36,7 @@ class CompactSlhTests(unittest.TestCase):
         program, stream, _, receipt = replay_packed(load_vector("deque/compact-slh.json"))
         self.assertEqual(code, program)
         self.assertEqual(code, deque_verifier(stream[64:96], directory_root=code[-32:]))
-        self.assertEqual(receipt.budget_spent, 7195)
+        self.assertEqual(receipt.budget_spent, 7672)
 
     def test_historical_signed_replay(self):
         result = replay(self.fixture)

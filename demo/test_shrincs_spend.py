@@ -39,7 +39,7 @@ class ShrincsSpendTests(unittest.TestCase):
     def test_packed_spends(self):
         spends = [replay_packed(load_vector(f"deque/shrincs-{path}.json"))
                   for path in ("stateful", "stateless")]
-        for i, (indicator, weight) in enumerate(((b"\xf7", 1269), (b"\xff", 6390))):
+        for i, (indicator, weight) in enumerate(((b"\xf7", 1272), (b"\xff", 6393))):
             program, stream, tx, _ = spends[i]
             self.assertEqual(tx.control_block[1:], tapleaf(spends[1 - i][0]))
             witness = serialize_witness([stream, program, tx.control_block])

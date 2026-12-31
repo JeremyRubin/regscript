@@ -2128,7 +2128,7 @@ domain from the supplied argument. A failed callback aborts execution.
 A completed check can return a false signature verdict. For
 `BIP340SCHNORRVERIFY`, the [release proofs](RegScript/ReleasePolicy.lean)
 separate an absent verdict from a false one. They connect the eight-byte
-big-endian comparison with the exact predicate word and show that either
+little-endian comparison with the exact predicate word and show that either
 a literal or a register expectation leaves the state unchanged on a match.
 The [symbolic proof](RegScript/Nano/Symbolic/Schnorr.lean) enforces the
 same test in the accepting path condition.
@@ -2178,6 +2178,13 @@ The [evaluator](RegScript/CSource/Policy/Arithmetic.lean) selects
 the unsigned comparison for declared memory and evaluates the
 explicit 32-bit truncations in the high product. `execute_eq`
 covers all 256 selectors, failed services and aliased destinations.
+
+Register and bank operands require eight bytes. The fixed loop lets
+Clang combine the eight byte accesses into one unaligned load where
+supported. [`readFixed_eq`](RegScript/CSource/Policy/WordBytes.lean)
+proves that the recovered shifts and loads give the little-endian
+word. Zero selectors skip the load. A small literal or loop ordinal
+requires exactly one byte.
 
 The [packed product proof](RegScript/ReleaseProduct.lean) uses the
 same operand reader, high product and word writer. It proves that
@@ -2280,15 +2287,16 @@ domain before converting them to `size_t`.
 
 ### Can the integer writers overwrite neighboring bytes?
 
-Both functions write the low byte before shifting the word. In
-`put_be` the store uses `bytes[--width]`. In `write_uint` it uses
-`out[i - 1]` and the loop decrements `i` afterward. The
-[loop reader](RegScript/CSource/Value/WriteLoop.lean) checks both
-forms on the recovered programs and runs the same descending stores.
+Both functions store the low byte before shifting. In `put_be` the
+store uses `bytes[--width]`. In `write_uint` the counter `i` descends
+from `width` to one. `REDUCE` writes slot `width - i` in little-endian
+order. `JOIN_BITS` writes slot `i - 1` in big-endian order. The
+[loop reader](RegScript/CSource/Value/WriteLoop.lean) checks the
+index expressions and the selected order on the recovered programs.
 
-For any initial buffer with enough room, `fill_eq` proves that the
-first `width` bytes hold the big-endian low bytes and the entire
-suffix is unchanged. The induction tracks the unconsumed high bits
+For any initial buffer with enough room, `fill_eq` and `fillLeft_eq`
+prove that the first `width` bytes hold the low bytes in the selected
+order and the entire suffix is unchanged. The induction tracks the unconsumed high bits
 and checks the index before each store. A zero width performs no
 store in this loop.
 

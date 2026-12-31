@@ -15,7 +15,7 @@
 This BIP defines Register Script, a spending language for a new
 Pay-to-Merkle-Root (P2MR) leaf version. Wallets can use one instruction
 set to verify different signature schemes, including post-quantum
-schemes. A 182-byte program verifies a standard 7,856-byte
+schemes. A 185-byte program verifies a standard 7,856-byte
 SLH-DSA-SHA2-128s signature on the transaction digest. A block-height
 check for height 1 adds two program bytes.
 
@@ -46,7 +46,7 @@ sibling hashes to compute Merkle roots. Counted loops encode the repeated
 instructions once. Named registers let each round read the public seed
 and update the current digest directly. The verifier reads the standard
 signature in order from one witness stream. The complete witness in the
-depth-one example takes 8,205 bytes without an annex.
+depth-one example takes 8,208 bytes without an annex.
 [Hashing and Merkle paths](#hashing-and-merkle-paths) ·
 [SLH-DSA example](slh-dsa-sha2-128s-script.md#test-vector-and-reference-implementation) ·
 [Signed timelock examples](#signed-spending-policy-examples)
@@ -289,7 +289,7 @@ at most 64 segments.
 
 By default, concatenate the segments in order. For `JOIN` and
 `SHA256STREAM`, the optional `FRAMED` keyword prefixes **each
-expanded segment** with its byte length as an eight-byte big-endian
+expanded segment** with its byte length as an eight-byte little-endian
 word. This includes empty segments and each entry in a grouped pop.
 An empty vector contributes no bytes. No selector count, state or call
 boundary enters the serialization. [Framing examples](register-script-introspection.md#framing)
@@ -319,12 +319,15 @@ computed by the program.
 
 #### Values and notation
 
-`||` concatenates byte strings. `BE(x,n)` encodes an unsigned integer
-as exactly `n` big-endian bytes and fails on overflow. Interpret
-unsigned byte strings as big-endian, with the empty string
-representing zero. Bit offsets count from the most significant bit of
-the first byte. Arithmetic on offsets, lengths, widths, counts and
-work balances is exact.
+`||` concatenates byte strings. `LE(x,n)` and `BE(x,n)` encode an unsigned
+integer as exactly `n` bytes in little-endian and big-endian order,
+respectively. Both fail on overflow. A numeric word is `LE(x mod 2^64,8)`.
+
+Bit offsets count from the most significant bit of the first byte.
+`JOIN_BITS` and the address fields of `CHAIN` and addressed `PATH`
+interpret unsigned byte strings in big-endian order, with the empty
+string representing zero. Arithmetic on offsets, lengths, widths,
+counts and work balances is exact.
 
 <a id="declared-deques-and-shared-code"></a>
 
@@ -682,7 +685,7 @@ same digest. To compute the tagged hash of a preimage in `r0`, use
 two copies of the tag digest. An unassigned ID is a structural
 [`SUCCESS` marker](#scan-for-success).
 
-For `scriptnum`, `PACK` interprets the eight-byte big-endian word as
+For `scriptnum`, `PACK` interprets the eight-byte little-endian word as
 a signed two's-complement integer and emits its minimal little-endian
 signed-magnitude Script number. `UNPACK` requires a minimal Script
 number in the signed 64-bit range and returns the corresponding
@@ -740,7 +743,7 @@ to add or remove entries.
 | Assembly | Execution |
 | --- | --- |
 | `SIZE (dst:dest) (src:scalar)` | Return the byte length as an eight-byte word. |
-| `SIZE (dst:dest) PROGRAM` | Return `BE(D,8)`, where `D` is the byte length of the entire authenticated decoded program. |
+| `SIZE (dst:dest) PROGRAM` | Return `word(D)`, where `D` is the byte length of the entire authenticated decoded program. |
 | `JOIN (dst:dest) [FRAMED] (segments:vector)` | Concatenate the segments with optional [length prefixes](#scalar-and-vector-sources). Require at most 520 bytes in the complete result. |
 | `SLICE (unit:slice-unit) (dst:dest) (src:slice-source) (start:u8) (length:u8) [PAD (out:u8<1..=255>)]` | Extract a field from the source using the units and output width described below. |
 | <a id="op-slice"></a>`SLICE (unit:byte-unit) (dst:dest) PROGRAM (start:program-offset) (length:program-length)` | Copy `length` bytes from the authenticated decoded program. |
@@ -927,16 +930,21 @@ as `DATA!` with generated names such as `@data_1`.
 
 #### Arithmetic and comparisons
 
-`IF`, `ADD`, `SUB`, `MUL`, `MULADD`, `NUMEQUAL` and `LT` have
-numeric source positions. A named register in such a position must
-contain exactly eight big-endian bytes, as must a memory value.
-The constants `b0` through `b15` supply 0 through 15. Both `z""` and every
-`zN` constant supply numeric zero. The source `i` supplies
-the active loop ordinal. These immediate values produce eight-byte
-words.
-For an integer `x`, `word(x) = BE(x mod 2^64, 8)`. Byte operations and
+Arithmetic, `IF`, transaction indices, `TRIM` counts and the number
+of `PATH TAPBRANCH` steps use word sources. A register or memory
+value in a word position must contain exactly eight little-endian
+bytes. The constants `b0` through `b15` supply 0 through 15. Both `z""`
+and every `zN` constant supply numeric zero. The source `i` supplies
+the active loop ordinal. These numeric interpretations leave the
+byte strings unchanged in ordinary scalar positions.
+
+For an integer `x`, `word(x) = LE(x mod 2^64, 8)`. Byte operations and
 hashes consume these eight bytes directly. `LT`, `MUL` and `MULADD`
 interpret each word as an unsigned integer from 0 through $2^{64}-1$.
+
+For example, `ADD r0 b0 b1;` writes `01 00 00 00 00 00 00 00`.
+The one-byte mask in `AND r1 r0 b1;` selects the low bit.
+`TXGET` returns input and output amounts as words.
 
 `NOT`, `BOOLAND`, `BOOLOR` and `VERIFY` accept arbitrary byte strings.
 A string is true if it contains any nonzero byte. Empty and all-zero
@@ -994,7 +1002,7 @@ digit sums, ranges and differences between strings.[^reductions]
 
 | Assembly | Execution |
 | --- | --- |
-| `REDUCE (mode:reduction) (dst:dest) (lhs:scalar[0..=520]) (rhs:reduction-source) (out:u8<1..=8>)` | Reduce the paired bytes as specified below and return `BE(result,out)`. |
+| `REDUCE (mode:reduction) (dst:dest) (lhs:scalar[0..=520]) (rhs:reduction-source) (out:u8<1..=8>)` | Reduce the paired bytes as specified below and return `LE(result,out)`. |
 
 Read `lhs` as a string of $n$ unsigned bytes, $0 \le n \le 520$.
 Pair each byte $x$ with the immediate byte $y$ or with the byte $y$
@@ -1020,7 +1028,9 @@ does not fit the requested output width.
     nonzero bytes, `L2SQ` sums squares, `LINF` finds the maximum and
     `HAMMING` counts set bits. With 255, `LINF` gives 255 minus the
     minimum of a nonempty string. For base-16 digits, `REDUCE L1 r0 r1 15 2;`
-    sums the complements for a Winternitz checksum. With two strings,
+    sums the complements for a Winternitz checksum. Use `BYTEREV r0 r0;`
+    before extracting its most significant digits with `DIGITS`.
+    With two strings,
     `L1` measures their sum of absolute differences, `L0` counts differing
     bytes and `HAMMING` counts differing bits. `DOT` computes a weighted
     sum, including a sum over positions selected by a zero-one mask.
@@ -2080,7 +2090,7 @@ their own costs. [Measurements and limits](studies/normalized-ops/executed-work.
 An instruction can read an inline source directly from its memory
 slot without copying it into a register. A memory entry used as a
 word must contain eight bytes, with no address alignment requirement. Implementations
-can decode the bytes in big-endian order at any slot offset.
+can decode the bytes in little-endian order at any slot offset.
 
 The pricing goal is to bound worst-case validation time. A high price
 can limit the number of useful spends per block even when validation
@@ -2177,7 +2187,7 @@ machine words using the existing numeric instructions. After
 `r1` from `r0`, `LT r3 r0 r1;` detects a borrow.
 `MULADD` combines a limb product, a partial sum and a carry in one
 instruction. `MUL` saves three bytes when both addends are zero.
-The standard 182-byte SLH-DSA
+The standard 185-byte SLH-DSA
 program instead uses bit fields, hash chains and Merkle paths. The
 arithmetic study measures the two uses separately.
 [Arithmetic measurements](studies/arithmetic/README.md)
@@ -2406,20 +2416,20 @@ Each row gives **main only**. Prefix it with `00` for the complete program.
 | `b0 00 00 00 00 01 f0` | Fail during the scan. The short register form can encode this slice. |
 | `b0 00 10 00 01 01 c0 81 00` | Succeed after execution. Slice one bit from the one-byte constant zero. |
 | `90 20 04 00 c0 81 00` | Succeed after execution. Extract one five-bit digit from the one-byte constant zero. |
-| `b0 b1 12 13 c0 88 00 00 00 00 00 00 00 06 c1 28` | Succeed after execution. Multiply two by three and check both eight-byte halves. |
+| `b0 b1 12 13 c0 88 06 00 00 00 00 00 00 00 c1 28` | Succeed after execution. Multiply two by three and check both eight-byte halves. |
 | `b0 05 10 11 b0 0c 01 00 00 00 00 c0 88 ff ff ff ff ff ff ff ff c1 00` | Succeed. All four inputs are the maximum word. Both outputs equal that word. |
-| `b0 0c 00 12 13 14 15 c0 88 00 00 00 00 00 00 00 0f` | Succeed. Both destinations are `r0`, so the low word of `2 × 3 + 4 + 5` remains. |
+| `b0 0c 00 12 13 14 15 c0 88 0f 00 00 00 00 00 00 00` | Succeed. Both destinations are `r0`, so the low word of `2 × 3 + 4 + 5` remains. |
 | `b0 0c f0 10 10 10 10` | Fail on execution. The high destination byte `f0` is invalid. |
 | `b0 0c 01 12 13 14` | Fail during the scan. The fourth source of `MULADD` is missing. |
 | `bf b0` | Fail during the scan. Both source bytes of `MUL` are missing. |
 | `b0 40 f0` | Fail during the scan. The second age byte is missing. |
 | `53 11 00 04 b0 40 f0 ff` | Succeed after execution. Both age bytes are data in the skipped arm. |
 | `54 52 20` | Succeed at the one-byte marker before reaching `VERIFY`. |
-| `b0 0b 21 c0 88 00 00 00 00 00 00 01 00` | Succeed. `SIZE r0 z256;` returns the word for 256. |
+| `b0 0b 21 c0 88 00 01 00 00 00 00 00 00` | Succeed. `SIZE r0 z256;` returns the word for 256. |
 | `60 02 2a 2c c0 2d` | Succeed. Joining `z16` and `z32` produces `z48`. |
 | `b0 04 21 2f c0 28` | Succeed. Adding `z256` and `z128` gives the eight-byte zero word. |
 | `2f 01 11 a0 40 40 00` | Succeed. With the directory prefix, charge one entry tick, two for `CONST` and one for `REDUCE`, totaling four ticks. |
-| `a0 22 ff 01 c0 82 01 fe` | Succeed. `L1` sums two distances of 255. |
+| `a0 22 ff 01 c0 82 fe 01` | Succeed. `L1` sums two distances of 255. |
 | `a0 22 ff 00` | Fail on execution. The sum 510 does not fit in one byte. |
 | `a0 22 11 80` | Fail on execution. The one-byte string `b1` cannot pair with `z2`. |
 | `a0 20 20 98 c0 10` | Succeed. `LINF` of two empty inputs gives a single zero byte. |
@@ -2432,7 +2442,7 @@ Each row gives **main only**. Prefix it with `00` for the complete program.
 | `53 12 00 02 52 20` | Succeed. The immediate `b2` selects the empty true arm. |
 | `20 01 80 53 00 00 00` | Fail on execution. The register holds one byte instead of eight. |
 | `20 01 80 52 00` | Succeed. The byte `80` passes `VERIFY`. |
-| `b0 02 11 11 c0 88 00 00 00 00 00 00 00 01` | Succeed. Equal inputs produce the eight-byte word for one. |
+| `b0 02 11 11 c0 88 01 00 00 00 00 00 00 00` | Succeed. Equal inputs produce the eight-byte word for one. |
 | `b0 07 11 10 c0 28` | Succeed. The false result of `1 < 0` equals `z8`. |
 | `bf 23` | Succeed at an unassigned operation in family `b`. |
 | `bf 40 00 f0` | Fail during the scan. A memory operation requires a named register. |
@@ -2517,8 +2527,8 @@ These complete programs use an empty witness stream.
 
 | Program bytes (hex) | Result |
 | --- | --- |
-| `00 b0 0b 0f` | Succeed. Write `00 00 00 00 00 00 00 04` to `r0`. Charge one entry tick and one dispatch tick. |
-| `00 bf 0b 0f b0 70 c0 88 00 00 00 00 00 00 00 10` | Succeed. Push the size to `m0`, pop it into `r0` and verify the 16-byte program length. |
+| `00 b0 0b 0f` | Succeed. Write `04 00 00 00 00 00 00 00` to `r0`. Charge one entry tick and one dispatch tick. |
+| `00 bf 0b 0f b0 70 c0 88 10 00 00 00 00 00 00 00` | Succeed. Push the size to `m0`, pop it into `r0` and verify the 16-byte program length. |
 | `00 b0 15 0f` | Fail on execution. `MOVE` requires a scalar and `0f` is unassigned there. |
 
 For a routine shared across five states, concatenate `08 30 b0 0b 0f 22`,
@@ -2580,10 +2590,10 @@ interpreters.
 [Signed program sizes](studies/program-sizes.csv) ·
 [Native timings](studies/pricing/README.md#signed-transaction-replay)
 
-From the repository root, replay the 182-byte verifier with
+From the repository root, replay the 185-byte verifier with
 `python3 demo/register_stream.py --bip`. Its unpadded signed example
-uses an 8,205-byte witness. Its 871 instructions plus entry spend 8,470 ticks
-and leave 25,006 ticks under its default reservation.
+uses an 8,208-byte witness. Its 878 instructions plus entry spend 8,621 ticks
+and leave 24,867 ticks under its default reservation.
 [Signed vector](demo/vectors/fips205_deque_spend.json) ·
 [Authenticated memory region and routine cases](demo/test_register_deque.py)
 
@@ -2600,24 +2610,25 @@ for the signed examples.
 
 | Spending condition | Program bytes | Serialized witness bytes |
 | --- | ---: | ---: |
-| Standard SLH-DSA-SHA2-128s | 182 | 8,205 |
-| `TIMELOCK ABS_HEIGHT b1;` and SLH-DSA-SHA2-128s | 184 | 8,207 |
-| `CONST r0 0x00f15365; TIMELOCK ABS_TIME r0;` and SLH-DSA-SHA2-128s | 190 | 8,213 |
+| Standard SLH-DSA-SHA2-128s | 185 | 8,208 |
+| `TIMELOCK ABS_HEIGHT b1;` and SLH-DSA-SHA2-128s | 187 | 8,210 |
+| `CONST r0 0x00f15365; TIMELOCK ABS_TIME r0;` and SLH-DSA-SHA2-128s | 193 | 8,216 |
 | `TIMELOCK ABS_HEIGHT b1;`, WOTS and exactly two of three Schnorr cosignatures | 230 | 848 |
 | WOTS, or Schnorr recovery with `TIMELOCK REL_BLOCKS b2;` and a SHA-256 hashlock | 181 | 670 (WOTS), 347 (recovery) |
 | WOTS, or Schnorr recovery with `TIMELOCK REL_TIME512 b2;` and a SHA-256 hashlock | 181 | 670 (WOTS), 347 (recovery) |
 
-The 182-byte SLH-DSA program costs at most 13,012 ticks. Relative to
-the 197-byte example, the entry charge falls from 25 to 23 ticks and
+The 185-byte SLH-DSA program costs at most 13,020 ticks. Relative to
+the 197-byte example, the entry charge falls from 25 to 24 ticks and
 the charge for entering the outer hypertree loop falls from 10 to
-9 ticks as its body shrinks from 73 to 67 bytes. The seven 32-byte
-checksum reductions now cost one dispatch each, saving 224 ticks.
+9 ticks as its body shrinks from 73 to 70 bytes. Each of the seven
+32-byte checksum reductions costs one tick. Each `BYTEREV` that
+puts the result in digit order also costs one tick.
 
 Starting main with `56 11` adds `TIMELOCK ABS_HEIGHT b1;`.
 The header `56` selects absolute height and `11` selects the one-byte
 constant with value 1. The extra dispatch raises the upper bound for
-a valid signature to 13,013 ticks. The 8,207-byte witness
-funds 33,484 ticks.
+a valid signature to 13,021 ticks. The 8,210-byte witness
+funds 33,496 ticks.
 
 The absolute-time example starts main with
 `20 04 00 f1 53 65 58 00`. The first six bytes load the timestamp

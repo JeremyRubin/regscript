@@ -17,8 +17,8 @@ from register_encoding import (
     loadpath, sha256stream, specstr, tapbranch, trim, trim_all, txget, verify_equal,
 )
 from register_fips205 import deque_verifier, emit, initial_stack, static_repeat
-from register_policy import word
-from register_vm import DEQUE_LEAF_VERSION, Op, execute_register, hash_widths, stack_items
+from register_policy import PolicyOp, word
+from register_vm import DEQUE_LEAF_VERSION, Op, execute_register, hash_widths, policy_op, stack_items
 from script_vm import ScriptFailure, tagged_hash
 
 INVALID, VALID, ERROR = range(3)
@@ -85,6 +85,12 @@ def cases(lib, w):
     run(txget(0, TxField.INPUT_AMOUNT, 0x10), bad_reply=b"", status=ERROR)
     for length in (31, 129 * 32):
         run(loadpath(0, 0x10), [(32, 128)], bad_reply=bytes(length), status=ERROR)
+
+    # A peer amount is already a word. Carry through the low byte
+    # without unpacking it or changing the wire order.
+    run(txget(0, TxField.INPUT_AMOUNT, 0x11) + policy_op(PolicyOp.ADD, 0, 0, 0x11)
+        + verify_equal(0, bytes.fromhex("0001000000000000")),
+        peer=TxInput(bytes(36), bytes(4), 255, b""))
 
     # An empty script is readable even when the input has no selected path.
     peer = TxInput(bytes(36), bytes(4), 0, b"")
@@ -239,7 +245,7 @@ def main():
                 if signed is not None:
                     program, stream = signed
                     result = check(lib, workspace, program, stream=stream)
-                    assert (len(program), result.decoded_positions) == (176, 381)
+                    assert (len(program), result.decoded_positions) == (179, 388)
                     damaged = stream[:-1] + bytes([stream[-1] ^ 1])
                     check(lib, workspace, program, stream=damaged, status=INVALID)
             finally:

@@ -281,7 +281,7 @@ run_cmd do
       ``WordLoop.operand_eq, ``WordLoop.index_eq, ``HashExec.readInteger_eq, ``ReleaseMachine.withIndex_eq,
       ``WordWrite.decode_iff, ``WordWrite.emitted, ``WordWrite.release_iff,
       ``WordWrite.round_trip, ``WordWrite.shared, ``WordWrite.run_eq,
-      ``WordStore.programs, ``WordStore.fill_eq, ``WordStore.write_uint, ``WordStore.put_be,
+      ``WordStore.programs, ``WordStore.fill_eq, ``WordStore.fillLeft_eq, ``WordStore.write_uint, ``WordStore.put_be,
       ``WordStore.serialize_eq, ``WordStore.pathBytes_eq, ``HashExec.PathRounds.address_eq,
       ``HashExec.PathRounds.stored_address, ``ReleaseHashRounds.leaf_eq,
       ``ValueJoin.decode_iff, ``ValueJoin.emitted, ``ValueJoin.release_iff,

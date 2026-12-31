@@ -1,5 +1,6 @@
 import RegScript.CSource.Policy.Unsigned
 import RegScript.ReleaseWords
+import Std.Tactic.BVDecide
 
 /-! Interpret the two loops in policy.c on a backed immutable input span
 and exclusive writable output span. Widths are at most eight in the
@@ -61,6 +62,38 @@ theorem read_eq (bs : Bytes) (little : Bool) :
   unfold read
   rw [reads_eq, read_layout]
   exact fold _ 0
+
+/-- The arithmetic reader visits the low byte first. Both the memory
+access and the shift must be in range at each iteration. -/
+def readFixed (bs : Bytes) (width shift : Nat) : Option UInt64 :=
+  (List.range width).foldlM (fun (word : UInt64) i => do
+    guard (shift * i < 64)
+    return word ||| (← bs[i]?).toUInt64 <<< (shift * i).toUInt64) 0
+
+private theorem readOctets (a b c d e f g h : UInt8) :
+    readFixed [a,b,c,d,e,f,g,h] 8 8 = some (read [a,b,c,d,e,f,g,h] true) := by
+  unfold read
+  rw [reads_eq, read_layout]
+  change some ((0 : UInt64) ||| a.toUInt64 <<< 0 ||| b.toUInt64 <<< 8 |||
+    c.toUInt64 <<< 16 ||| d.toUInt64 <<< 24 ||| e.toUInt64 <<< 32 |||
+    f.toUInt64 <<< 40 ||| g.toUInt64 <<< 48 ||| h.toUInt64 <<< 56) = _
+  apply congrArg some
+  simp only [List.reverse_cons, List.reverse_nil, List.cons_append,
+    List.nil_append, List.foldl_cons, List.foldl_nil, ↓reduceIte,
+    show (8 : Nat).toUInt64 = 8 from rfl]
+  bv_decide
+
+theorem readFixed_eq (bs : Bytes) (width : bs.length = 8) :
+    readFixed bs 8 8 = some (unsigned bs.reverse).toUInt64 := by
+  have same : readFixed bs 8 8 = some (read bs true) := by
+    let octet (i : Fin 8) := bs[i.val]'(by omega)
+    have span : bs = List.ofFn octet := by
+      apply List.ext_getElem (by simp [width])
+      intro i _ _
+      simp only [List.getElem_ofFn, octet]
+    rw [span]
+    exact readOctets (octet 0) (octet 1) (octet 2) (octet 3) (octet 4) (octet 5) (octet 6) (octet 7)
+  simpa [read_eq] using same
 
 def fill (n : Nat) (little : Bool) (w : UInt64) (initial : Nat → UInt8) :
     Nat → (Nat → UInt8) × UInt64

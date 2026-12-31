@@ -39,7 +39,7 @@ static size_t encode_script_number(uint8_t encoded[9], uint64_t bits)
 /* BEGIN Lean: put_bool */
 static bool put_bool(Machine *m, unsigned dst, bool value)
 {
-    uint8_t word[8] = {0, 0, 0, 0, 0, 0, 0, value};
+    uint8_t word[8] = {value, 0, 0, 0, 0, 0, 0, 0};
     return rs_write_value(m, dst, (RsSpan){word, sizeof(word)});
 }
 /* END Lean: put_bool */
@@ -67,7 +67,7 @@ static void encode_unsigned(uint8_t *out, uint64_t value, size_t width, bool lit
 static bool write_word(Machine *m, unsigned dst, uint64_t value)
 {
     uint8_t out[8];
-    encode_unsigned(out, value, sizeof(out), false);
+    encode_unsigned(out, value, sizeof(out), true);
     return rs_write_value(m, dst, (RsSpan){out, sizeof(out)});
 }
 /* END Lean: write_word */
@@ -86,7 +86,7 @@ static bool word_boundary(Machine *m, Reader *r, unsigned kind, unsigned dst)
     if (!rs_operand(m, r, &input)) return false;
     if (kind == P_PACKCOMPACT) {
         if (input.len != 8) return false;
-        value = read_unsigned(input, false);
+        value = read_unsigned(input, true);
         if (value < 253) {
             size = 1;
             out[0] = (uint8_t)value;
@@ -110,7 +110,7 @@ static bool word_boundary(Machine *m, Reader *r, unsigned kind, unsigned dst)
         return debit(m, 1 + (input.len > 8)) && write_word(m, dst, value);
     }
     if (input.len != 8) return false;
-    value = read_unsigned(input, false);
+    value = read_unsigned(input, true);
     if (format == 0) {
         size = encode_script_number(out, value);
     } else {
@@ -139,8 +139,16 @@ static bool numeric_operand(Machine *m, Reader *r, uint64_t *out)
     uint8_t selector;
     RsSpan bytes;
     if (!rs_byte(r, &selector) || !rs_source(m, selector, &bytes)) return false;
-    if ((selector < RS_REGISTERS || (selector >= 0x40 && selector <= 0x7f)) && bytes.len != 8) return false;
-    *out = selector >= 0x20 && selector < 0x30 ? 0 : read_unsigned(bytes, false);
+    if (selector < RS_REGISTERS || (selector >= 0x40 && selector <= 0x7f)) {
+        if (bytes.len != 8) return false;
+        uint64_t word = 0;
+        for (unsigned i = 0; i < 8; ++i) word |= (uint64_t)bytes.data[i] << (8 * i);
+        *out = word;
+    } else if (selector >= 0x20 && selector < 0x30) *out = 0;
+    else {
+        if (bytes.len != 1) return false;
+        *out = bytes.data[0];
+    }
     return true;
 }
 /* END Lean: numeric_operand */
@@ -275,7 +283,7 @@ static bool schnorr(Machine *m, Reader *r, unsigned dst)
     if (m->curve.id == 1) price = 2999;
     return debit(m, price) && m->v->schnorr && m->v->schnorr(m->v->user, &m->curve, pk, sig,
             msg, &valid) && (dst < 14 ? rs_source(m, (uint8_t)dst, &expected) &&
-            expected.len == 8 && read_unsigned(expected, false) == (uint64_t)valid : dst == 14u + (unsigned)valid);
+            expected.len == 8 && read_unsigned(expected, true) == (uint64_t)valid : dst == 14u + (unsigned)valid);
 }
 /* END Lean: schnorr */
 

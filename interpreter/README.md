@@ -72,7 +72,7 @@ The second compares the C interpreter with the Python reference on
 acceptance and all five result counters for successful `0xda` spends.
 It exercises malformed framing, success markers in unselected arms,
 aliased operands and slot reuse in a full 1,000-entry bank. Signed
-fixtures include the 182-byte FIPS verifier. The runner also checks
+fixtures include the 185-byte FIPS verifier. The runner also checks
 that both C entry points reject retired control headers before invoking
 the host. [Differential runner](conformance.py) · [Native port cases](conformance_cases.py)
 

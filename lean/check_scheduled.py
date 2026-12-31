@@ -133,7 +133,7 @@ def reduction_cases():
     ):
         # DOT reads the input register twice. Other modes broadcast zero.
         op = reduce_bytes(mode, 1, 0, 0, 4, broadcast=mode != Reduction.DOT)
-        body = policy_arg(0) + op + verify_equal(1, total.to_bytes(4, "big")) + verify(0x11)
+        body = policy_arg(0) + op + verify_equal(1, total.to_bytes(4, "little")) + verify(0x11)
         request, expected = funded(deque_program([], body), stream)
         costs.add(expected["spent"])
         yield f"reduce {mode.name}", request, expected

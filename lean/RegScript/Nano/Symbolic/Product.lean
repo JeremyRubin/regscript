@@ -6,7 +6,7 @@ open Std.Tactic.BVDecide
 variable {env : BVExpr.Assignment} {ctx : VM.Context}
 
 def storePair (lo hi : Nat) (x : BVExpr 128) : Handler :=
-  lastStep fun s => write hi (encode 8 (.extract 64 64 x)) s >>= write lo (encode 8 x)
+  lastStep fun s => write hi (encode 8 (.extract 64 64 x)).reverse s >>= write lo (encode 8 x).reverse
 
 theorem storePair_eq (os : List Nat) (lo hi : Nat) (x : BVExpr 128) :
     Correct env ctx (storePair lo hi x)
@@ -14,17 +14,17 @@ theorem storePair_eq (os : List Nat) (lo hi : Nat) (x : BVExpr 128) :
   unfold storePair ReleaseProduct.store
   apply lastStep_eq
   intro args s t h
-  have high := write_eq hi (encode 8 (.extract 64 64 x)) h
+  have high := write_eq hi (encode 8 (.extract 64 64 x)).reverse h
   have bound : (x.eval env).toNat / 2^64 < 2^64 :=
     (Nat.div_lt_iff_lt_mul (by decide)).mpr (x.eval env).isLt
-  rw [readValue, encode_eq, BVExpr.eval_extract, BitVec.extractLsb'_toNat,
+  rw [readValue, List.map_reverse, encode_eq, BVExpr.eval_extract, BitVec.extractLsb'_toNat,
     Nat.shiftRight_eq_div_pow, Nat.mod_eq_of_lt bound] at high
-  have pair := Paths.bind_rel (f := write lo (encode 8 x))
+  have pair := Paths.bind_rel (f := write lo (encode 8 x).reverse)
     (g := fun u => (ReleaseMachine.write lo (ReleaseWords.word (x.eval env).toNat) u).map Prod.snd)
     (s := RepresentsCode env ctx args) high (by
       intro a b rel
-      have low := write_eq lo (encode 8 x) rel
-      rw [readValue, encode_eq] at low
+      have low := write_eq lo (encode 8 x).reverse rel
+      rw [readValue, List.map_reverse, encode_eq] at low
       exact low)
   simpa only [mapped, Option.bind_map, Function.comp_def, ReleaseWords.word, ReleaseMachine.effects] using pair
 

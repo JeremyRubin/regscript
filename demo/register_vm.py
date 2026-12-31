@@ -1206,11 +1206,12 @@ def _reduce_bytes(left, right, mode, width):
         raise ScriptFailure("unassigned reduction reached execution")
     if result.bit_length() > 8 * width:
         raise ScriptFailure("reduction result overflows")
-    return result.to_bytes(width, "big")
+    return result.to_bytes(width, "little")
 
 
 class PackedMachine(_BankOperations):
     packed = True
+    word_order = "little"
 
     def execute(self, code, *, tx_inputs=()):
         self.tx_inputs = tx_inputs

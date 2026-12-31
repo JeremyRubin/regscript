@@ -14,8 +14,8 @@
 
 One SHRINCS public key gives a wallet 256 stateful signing positions
 and a stateless fallback. A fresh BXMSS-8 position produces a
-**891-byte** raw witness. A wallet that has exhausted those positions or
-lost its signing records can still spend with a **6,012-byte** witness.
+**894-byte** raw witness. A wallet that has exhausted those positions or
+lost its signing records can still spend with a **6,015-byte** witness.
 The P2MR output commits to one RegScript verifier for each path. Both
 sizes include the entire witness without an annex.
 [SHRINCS specification][scheme] · [Register Script](register-script.md)
@@ -70,24 +70,24 @@ The programs embed all 48 public key bytes and the 12-byte encoded
 context `000a || "bitcoin-tx"`. Each stores the context and the
 opposite branch's root together in a single 28-byte literal.
 
-**Stateful program S (193 bytes)**
+**Stateful program S (196 bytes)**
 
 ```text
 002110 <sf_root> 2f01162201f70f102f10 <seed>
 6002402d030164030227032f1c000a626974636f696e2d7478 <sl_root>
 df001fbf43420104811f5f8204050216af0004812805960cfb00a7060000c781
 f0290110501f1137c600010810ef08070f6f0500040927302901111faf000409
-299f2901122501f850071ebf1540081037330701b8a600c733030007b2270530
+299f2901122501f8500721bf1540081037330701b72907b8a600c733030007b2270530
 1fef00022703092981c140
 ```
 
-**Stateless program F (197 bytes)**
+**Stateless program F (200 bytes)**
 
 ```text
 0006102410 <seed> 2510 <sl_root> 2f1c000a626974636f696e2d7478 <sf_root>
-df00119f0604058118970604012439388c243a28b7095004656e04042d300953
+df00119f0604058118970604012439388c243a28b7095004686e04042d300953
 30001e6b030e130a50090f3c48000d4c300c0d047f0b0c8d6fff1daf0e140a28
-899f1afb00a0400f019f0013046c018150221130cc00010610ef06000f6f050e
+899f1afb00a0400f01b029009f0013046c018150221130cc00010610ef06000f6f050e
 100a23301daf0e110a28a26b030e12247d0b0a096f0d3a29370939390037cd05
 ```
 
@@ -197,13 +197,13 @@ management are separate obligations. [Interpreter verification](register-script.
 
 ## Reference Implementation and Test Vectors
 
-Both signed vectors spend the same 100,000-satoshi P2MR prevout and pay 90,000 satoshis back to its scriptPubKey, `5220b53c6ce649811ac3d781be7b8feda14ae511961e1837a8c97732c0464beec126`. The reproducible test key is specific to these vectors. The stateful path uses index 143. The generator verifies both alternatives with the upstream signer.
+Both signed vectors spend the same 100,000-satoshi P2MR prevout and pay 90,000 satoshis back to its scriptPubKey, `52205bd05e54c8ea67e56e17435958469fd875bb392926a50e5c10d9450d9678ddc9`. The reproducible test key is specific to these vectors. The stateful path uses index 143. The generator verifies both alternatives with the upstream signer.
 [Stateful vector](demo/vectors/deque/shrincs-stateful.json) · [Stateless vector](demo/vectors/deque/shrincs-stateless.json)
 
 | Path | Program B | Stream B | Witness B | Transaction WU | Executed ticks | Default CU |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Stateful | 193 | 659 | 891 | 1,269 | 1,205 | 1,055 |
-| Stateless | 197 | 5,776 | 6,012 | 6,390 | 6,284 | 6,176 |
+| Stateful | 196 | 659 | 894 | 1,272 | 1,216 | 1,058 |
+| Stateless | 200 | 5,776 | 6,015 | 6,393 | 5,968 | 6,179 |
 
 Both signed spends use the raw program and omit the annex and
 `BUDGET`. Each input has the default allowance of `164 + W` CU,
@@ -236,8 +236,8 @@ entries together, so the extra operand costs no program bytes.
 The [current table](register-script.md#constants-and-witness-reads)
 has no such ID. For a size measurement only, we signed separate
 transactions using ID 6 and its context `Bitcoin/P2MR/SLH-DSA-SHA2-128s`.
-This produced 184- and 188-byte programs and witnesses of 882 and
-6,003 bytes. These signatures use a different signing domain.
+For the current templates this substitution gives 187- and 191-byte
+programs and witnesses of 885 and 6,006 bytes. These signatures use a different signing domain.
 Using this layout with `bitcoin-tx` requires a new assignment for
 its exact encoded prefix and fresh signatures over the new leaves.
 

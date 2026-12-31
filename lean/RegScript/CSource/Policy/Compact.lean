@@ -69,7 +69,7 @@ private def choose : Tree → Option (Nat × Nat × Nat)
 def pack : Tree → Option (Nat × Nat × Nat × Nat)
   | .node "IfStmt" [test,.node "CompoundStmt" [check,set,encode,ret]] => do
     let w ← width "!=" (← DirectoryLoop.reject check)
-    guard (isKind "==" "P_PACKCOMPACT" test && readInto (fun n => number n == some 0) set)
+    guard (isKind "==" "P_PACKCOMPACT" test && readInto (fun n => number n == some 1) set)
     let (charge,write) ← paid ret
     let (n,k) ← unitCall charge
     guard (count n && w == k && count (← writeSpan out write))

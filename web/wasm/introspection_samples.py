@@ -39,14 +39,12 @@ READ r4 32;
 """
 
 DEDUCT_FEE = f"""\
-# Deduct {FEE:,} sats, enforce a positive remainder and serialize the amount as LE64.
-CONST r7 0x{FEE.to_bytes(2, 'big').hex()};
-UNPACK r7 r7 ube;
-BYTEREV r6 r1;
-LT r11 r7 r6;
+# The input and output amounts are already LE64. Require a positive remainder.
+CONST r7 0x{FEE.to_bytes(2, 'little').hex()};
+UNPACK r7 r7 ule;
+LT r11 r7 r1;
 VERIFY r11;
-SUB r6 r6 r7;
-BYTEREV r6 r6;
+SUB r6 r1 r7;
 """
 
 
@@ -77,12 +75,14 @@ def bind_transaction(sequence=SEQUENCE):
 
 
 TAPBRANCH = """\
-# Compare unsigned chunks in order and stop updating at the first difference.
+# Compare hashes lexicographically. In each chunk the first byte is most significant.
 NUMEQUAL r9 b1 b1;
-REPEAT(0..=7) {
+REPEAT(0..=3) {
   IF r9 {
-    SLICE BYTES[i] r11 r7 0 4 PAD 8;
-    SLICE BYTES[i] r12 r8 0 4 PAD 8;
+    SLICE BYTES[i] r11 r7 0 8;
+    SLICE BYTES[i] r12 r8 0 8;
+    BYTEREV r11 r11;
+    BYTEREV r12 r12;
     LT r10 r11 r12;
     NUMEQUAL r9 r11 r12;
   }
@@ -97,11 +97,11 @@ IF r10 {
 
 INCREMENT = """\
 # The successor of a one-byte counter must still fit in one byte.
-UNPACK r3 r3 ube;
+UNPACK r3 r3 ule;
 ADD r3 r3 b1;
-SLICE BYTES r12 r3 6 1;
+SLICE BYTES r12 r3 1 1;
 VERIFY_EQUAL r12 b0;
-SLICE BYTES r3 r3 7 1;
+SLICE BYTES r3 r3 0 1;
 """
 
 P2MR_TXOUT = """\

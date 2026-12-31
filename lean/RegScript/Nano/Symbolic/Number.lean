@@ -15,17 +15,26 @@ theorem number_eq (v : Value) (env : BVExpr.Assignment) :
     List.map_reverse, List.reverse_reverse, Nat.shiftRight_zero]
   rfl
 
+def wordNumber (v : Value) : BVExpr 64 := number v.reverse
+
+theorem wordNumber_eq (v : Value) (env : BVExpr.Assignment) :
+    value64 env (wordNumber v) = (VM.unsigned (readValue env v).reverse).toUInt64 := by
+  rw [wordNumber,number_eq,readValue,List.map_reverse]
+  rfl
+
 def numeric (sel : UInt8) (v : Value) : Option (BVExpr 64) := do
   let i := sel.toNat
   if i < 15 ∨ (64 ≤ i ∧ i < 128) then guard (v.length = 8)
-  return if 32 ≤ i ∧ i < 48 then .const 0 else number v
+  else if 32 ≤ i ∧ i < 48 then return .const 0
+  else guard (v.length = 1)
+  return wordNumber v
 
 theorem numeric_eq (sel : UInt8) (v : Value) (env : BVExpr.Assignment) :
     (numeric sel v).map (value64 env) = ReleaseWords.numeric sel (readValue env v) := by
   simp only [numeric, ReleaseWords.numeric, show (readValue env v).length = v.length from
     List.length_map _, guard]
   repeat' split
-  all_goals first | rfl | exact congrArg some (number_eq v env)
+  all_goals first | rfl | exact congrArg some (wordNumber_eq v env)
 
 def readNumber (os : List Nat) (k : BVExpr 64 → Handler) : Handler :=
   nextByte fun sel => selected os sel fun v => decoded (numeric sel v) k
@@ -42,13 +51,13 @@ theorem readNumber_eq {env : BVExpr.Assignment} {ctx : VM.Context}
   | none => intro args s t _; exact .none
   | some x => exact step x
 
-def writeWord (dst : Nat) (x : BVExpr 64) : Handler := lastStep (write dst (encode 8 x))
+def writeWord (dst : Nat) (x : BVExpr 64) : Handler := lastStep (write dst (encode 8 x).reverse)
 
 theorem writeWord_eq {env : BVExpr.Assignment} {ctx : VM.Context} (dst : Nat) (x : BVExpr 64) :
     Correct env ctx (writeWord dst x)
       (ReleaseMachine.write dst (ReleaseWords.word (value64 env x).toNat)) := by
-  have result := writeLast_eq (env := env) (ctx := ctx) dst (encode 8 x)
-  rw [readValue, encode_eq] at result
+  have result := writeLast_eq (env := env) (ctx := ctx) dst (encode 8 x).reverse
+  rw [readValue, List.map_reverse, encode_eq] at result
   exact result
 
 end RegScript.NanoBase.Symbolic.Frame

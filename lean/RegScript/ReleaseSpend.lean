@@ -48,6 +48,10 @@ private def spend (program : Bytes) (ticks : Nat := 100) (witness : Bytes := [])
   let env : ReleaseHost.Envelope := ⟨program, witness, selected.leaf.toArray.toList, none, 0, none⟩
   ReleaseHost.execute testTx 0 env (fun _ => some selected) ticks
 
+-- OUTPUT_AMOUNT is already a numeric word. Add one satoshi in place.
+#guard (spend [0, 0xb0, 0x30, 11, 0x10, 0xb0, 4, 0, 0x11]).map (fun s => s.registers 0) ==
+  some [3, 1, 0, 0, 0, 0, 0, 0]
+
 -- TXGET, LOADPATH, COUNT, PATH TAPBRANCH, then reload and trim the bank.
 private def foldPath : Bytes :=
   [1, 32, 128, 1, 0xb0, 0x30, 6, 0x10, 0xcf, 0, 0x10, 0xb1, 0x90,
@@ -115,7 +119,7 @@ private def frameSplit : Bytes :=
    0x12, 15, 0xc2, 0x82, 0x10, 0xc1, 2]
 
 #guard (spend frameSplit).map (fun s => (s.registers 0, s.registers 1, s.hashBlocks)) ==
-  some (List.replicate 15 0 ++ [1, 0], VM.bigEndian 0x942aacd38dc88cdcad270e4ca0fa2a14 16, 2)
+  some (List.replicate 8 0 ++ [1] ++ List.replicate 8 0, VM.bigEndian 0x5590b4a4eb4b7a9dba75b0176d06fbda 16, 2)
 #guard (spend [0, 0x60, 0x82, 0x21, 0x21]).isNone
 #guard (spend [0, 0x60, 0x02, 0x21, 0x21]).map (fun s => (s.registers 0).length) == some 512
 

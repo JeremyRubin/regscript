@@ -69,8 +69,8 @@ _WORD_MODULUS = 1 << 64
 _SIGN_BIT = 1 << 63
 
 
-def word(value: int, byteorder="big") -> bytes:
-    """A 64-bit register word modulo 2^64 in the selected byte order."""
+def word(value: int, byteorder="little") -> bytes:
+    """A 64-bit register word modulo 2^64, little-endian in the 0xda leaf."""
     return (value % _WORD_MODULUS).to_bytes(8, byteorder)
 
 
@@ -79,13 +79,13 @@ def scalar_word(value: int) -> bytes:
     return word(value, "big")
 
 
-def word_value(data: bytes, byteorder="big", *, signed=False) -> int:
+def word_value(data: bytes, byteorder="little", *, signed=False) -> int:
     if len(data) != 8:
         raise ScriptFailure("expected an eight-byte word")
     return int.from_bytes(data, byteorder, signed=signed)
 
 
-def unpack_word(data: bytes, fmt: int, byteorder="big") -> bytes:
+def unpack_word(data: bytes, fmt: int, byteorder="little") -> bytes:
     if fmt == WordFormat.SCRIPTNUM:
         value = decode_script_num(data, 9)
         if not -_SIGN_BIT <= value < _SIGN_BIT:
@@ -96,7 +96,7 @@ def unpack_word(data: bytes, fmt: int, byteorder="big") -> bytes:
     return word(int.from_bytes(data, "little" if fmt == WordFormat.UNSIGNED_LE else "big"), byteorder)
 
 
-def pack_word(data: bytes, fmt: int, byteorder="big") -> bytes:
+def pack_word(data: bytes, fmt: int, byteorder="little") -> bytes:
     if fmt == WordFormat.SCRIPTNUM:
         return encode_script_num(word_value(data, byteorder, signed=True))
     if fmt not in (WordFormat.UNSIGNED_LE, WordFormat.UNSIGNED_BE):

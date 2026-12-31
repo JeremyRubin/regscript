@@ -16,7 +16,7 @@ python3 demo/deque_signatures.py
 
 | Command | What the replay checks |
 | --- | --- |
-| `register_stream.py --bip` | Compiles the committed 182 bytes, recomputes the input sighash, verifies the standard SLH-DSA signature using a separate Python implementation, runs the register VM and compares the serialized witness hash and work counters |
+| `register_stream.py --bip` | Compiles the committed 185 bytes, recomputes the input sighash, verifies the standard SLH-DSA signature using a separate Python implementation, runs the register VM and compares the serialized witness hash and work counters |
 | `compact_wots.py` | Recomputes the 26 chain endpoints and executes the 90-byte verifier on the 577-byte witness |
 | `p2mr_hybrid_signatures.py` | Checks two signed witnesses for the same transaction and spent output, one through the compact Winternitz leaf and one through the standard SLH-DSA leaf |
 | `deque_signatures.py` | Reconstructs the 19 signed application witnesses, compares each serialized witness hash, then executes the RegScript program. Prints the example name, program bytes, witness-stream bytes and work spent. |
@@ -40,12 +40,12 @@ Pass one or more fixture names to select examples, such as
 | `wct`, `wct-radix64`, `wct5`, `wct-fast`, `wct-cold` | The radix-128, radix-64, five-layer, grouped and cold-sign Winternitz code trees. |
 | `yukon-graph`, `yukon-fors` | The annex-free graph witness occupies 3,487 bytes and spends 5,452 ticks. The FORS witness occupies 4,535 bytes and spends 3,502 ticks. |
 | `ring` | The 561-byte RING verifier checks a 2,526-byte signature in a 3,128-byte raw witness or a 3,104-byte compact witness. |
-| `shrincs-stateful`, `shrincs-stateless` | The stateful and fallback leaves spend the same P2MR output with witnesses of 891 and 6,012 bytes. The leaf supplies the signature indicator (`f7` or `ff`). |
+| `shrincs-stateful`, `shrincs-stateless` | The stateful and fallback leaves spend the same P2MR output with witnesses of 894 and 6,015 bytes. The leaf supplies the signature indicator (`f7` or `ff`). |
 
-The unpadded FIPS example reports **182 program bytes, 8,205 witness
-bytes, 871 dispatched instructions and 8,470 ticks**. Its input
-receives 33,476 ticks and finishes with 25,006. The example signed
-with a 6,689-byte annex uses 8,706 ticks on its 14,897-byte witness.
+The unpadded FIPS example reports **185 program bytes, 8,208 witness
+bytes, 878 dispatched instructions and 8,621 ticks**. Its input
+receives 33,488 ticks and finishes with 24,867. The example signed
+with a 6,689-byte annex uses 8,668 ticks on its 14,900-byte witness.
 Both transactions use the same public key and declared memory region of 35 endpoints.
 [Published vector](vectors/fips205_deque_spend.json) · [Application draft](../slh-dsa-sha2-128s-script.md)
 
@@ -267,8 +267,12 @@ starts a new hash. Other sources must supply a serialized context.
 `hash_segments(dst, n, *segments)` encodes raw FINALIZE from the IV.
 Each call accepts up to 64 expanded fields without an additional aggregate byte limit.
 
+Native words in the `0xda` leaf are eight-byte little-endian integers.
+`REDUCE` writes its requested width in the same order. The FIPS verifier
+uses `BYTEREV` before `DIGITS` to read the checksum nibbles in FIPS order.
+
 Pass `framed=True` to `sha256stream` or `join_segments` to prefix each
-field with its eight-byte big-endian byte length, including empty fields
+field with its eight-byte little-endian byte length, including empty fields
 and each entry in a grouped pop. The prefixes count toward the 520-byte
 JOIN result limit and the SHA-256 compression charge.
 
@@ -296,8 +300,8 @@ Run the [transaction and hashing examples](test_register_extensions.py) with
 
 The [FIPS 205 compiler](register_fips205.py) accepts
 `deque_verifier(public_key, direct_chain=True)` to read WOTS chain
-states and indexed digits directly. The witness opening uses 176 program
-bytes and 381 dispatches, down from 182 and 871. With an OpenSSL build
+states and indexed digits directly. The witness opening uses 179 program
+bytes and 388 dispatches, down from 185 and 878. With an OpenSSL build
 that supports SLH-DSA-SHA2-128s, run the following from the repository
 root to check a fresh signature and a damaged one on both memory backends.
 

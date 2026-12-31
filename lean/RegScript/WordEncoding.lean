@@ -16,7 +16,7 @@ def bytesLE : Nat → Word → List Byte
 
 def readLE (bytes : List Byte) : Word := readBE bytes.reverse
 
-def registerBytes (x : Word) := (bytesLE 8 x).reverse
+def registerBytes (x : Word) := bytesLE 8 x
 
 private theorem appendByte (x : Word) (b : Byte) :
     ((x <<< (8#64)) ||| b.zeroExtend 64).toNat = (x.toNat * 256 + b.toNat) % 2 ^ 64 := by
@@ -53,7 +53,7 @@ private theorem byteRoundtrip (n : Nat) (x : Word) (fits : x.toNat < 256 ^ n) :
     omega
 
 /-- All 64 bits, including the sign bit, survive a register write and read. -/
-theorem register_roundtrip (x : Word) : readBE (registerBytes x) = x :=
+theorem register_roundtrip (x : Word) : readLE (registerBytes x) = x :=
   byteRoundtrip 8 x x.isLt
 
 /-- LOAD32 reads exactly four witness bytes and zero-extends the unsigned value. -/

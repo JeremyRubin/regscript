@@ -27,7 +27,7 @@ attribute [local irreducible] PresentedScan.size StoreFrame.size RawSpend.cells 
   PresentedWalk.store PresentedWalk.scanned PresentedWalk.extension
 
 /-- Read a four-byte word or canonical CompactSize from the retained
-witness and publish its eight-byte big-endian value after the debit. -/
+witness and publish its eight-byte little-endian value after the debit. -/
 theorem readNumberAtom (i : Input s extra) (e : ReleaseHost.Envelope) (auth : PresentedFrame.observe s
     ((PresentedAdmission.authenticated s).get i.admission)=some e) (stream : e.stream=i.stream) (cap : i.stream.length<2^64)
     (ops : Handlers (M s extra)) (defs : Bool) (call : Call (M s extra)) (refs os) (f : Frame (M s extra))

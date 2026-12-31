@@ -69,8 +69,8 @@ static uint64_t execute(Machine *m, WalkState *s, unsigned ticks, unsigned count
     for (unsigned i = 0; i < count; ++i) {
         if (vary) {
             unsigned j = (i * 317u) & vary;
-            reg[6] = (uint8_t)(j >> 8);
-            reg[7] = (uint8_t)j;
+            reg[0] = (uint8_t)j;
+            reg[1] = (uint8_t)(j >> 8);
         }
         bank->first = first;
         bank->count = live;
@@ -121,7 +121,7 @@ static void test(Machine *m, const char *label, unsigned ticks, RsSpan code)
 static void set_word(Machine *m, unsigned reg, uint32_t n)
 {
     uint8_t bytes[8] = {0};
-    for (unsigned i = 0; i < 4; ++i) bytes[7 - i] = (uint8_t)(n >> (8 * i));
+    for (unsigned i = 0; i < 4; ++i) bytes[i] = (uint8_t)(n >> (8 * i));
     assert(rs_write_value(m, reg, (RsSpan){bytes, sizeof bytes}));
 }
 

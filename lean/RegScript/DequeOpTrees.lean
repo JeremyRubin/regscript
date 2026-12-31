@@ -26,7 +26,7 @@ private def wordLoop (width : Nat) : Tree :=
   .node "ForStmt" [decl "i" u (uintLit 0), .node "Empty" [], cmp "<" i (uintLit width),
     un "++" u (refVar "i" u), bin "=" wide age (bin "|" wide
       (bin "<<" wide (load wide age) (lit 8))
-      (asTy wide (load byte (subscript (ro byte) data i))))]
+      (asTy wide (load byte (subscript (ro byte) data (bin "-" u (uintLit (width - 1)) i)))))]
 
 def BankOpProgram.ageTree (p : BankOpProgram) : Tree :=
   let sub := fun n => bin "-" u (asTy u input) (ulit n)

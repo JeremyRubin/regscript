@@ -73,9 +73,9 @@ def longer (name : String) : Tree → Option Nat
 
 def writeWord : Tree → Option Tree
   | .node "CallExpr:_Bool" [
-      .node "ImplicitCastExpr FunctionToPointerDecay:_Bool (*)(Machine *, unsigned int, uint64_t, unsigned int)"
-        [.node "DeclRefExpr FunctionDecl write_uint:_Bool (Machine *, unsigned int, uint64_t, unsigned int)" []],
-      m,dst,value,w] => do
+      .node "ImplicitCastExpr FunctionToPointerDecay:_Bool (*)(Machine *, unsigned int, uint64_t, unsigned int, _Bool)"
+        [.node "DeclRefExpr FunctionDecl write_uint:_Bool (Machine *, unsigned int, uint64_t, unsigned int, _Bool)" []],
+      m,dst,value,w,.node "ImplicitCastExpr IntegralToBoolean:_Bool" [.node "IntegerLiteral 0:int" []]] => do
     guard (machine m && destination dst && widened "width" w)
     return value
   | _ => none

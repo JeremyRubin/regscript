@@ -14,10 +14,10 @@ from register_encoding import (
     loadpath, sha256stream, slice_value, specstr, tapbranch, trim, trim_all, txget, verify_equal,
 )
 from register_fips205 import emit, static_repeat
-from register_policy import word
+from register_policy import PolicyOp, WordFormat, word
 from register_validation import RegisterInput, verify_register_transaction
 from register_vm import (
-    DEQUE_LEAF_VERSION, Op, PackedMachine, execute_register, hash_widths, scan_program, stack_items,
+    DEQUE_LEAF_VERSION, Op, PackedMachine, execute_register, hash_widths, policy_op, scan_program, stack_items,
 )
 from script_vm import ScriptFailure, p2mr_root, tagged_hash
 from test_register_packed import run_packed as run
@@ -99,7 +99,7 @@ class StreamingTests(unittest.TestCase):
     def test_framed_pops_and_charge(self):
         # Each pop expands to two fields. One is empty, the other 48 bytes.
         pushes = constant(15, b"") + constant(15, bytes(48))
-        fields = word(0) + word(48) + bytes(48)
+        fields = bytes(8) + (48).to_bytes(8, "little") + bytes(48)
         main = (pushes + join_segments(1, stack_items(2), framed=True)
                 + pushes + sha256stream(2, IV_SELECTOR, stack_items(2), width=16, framed=True))
         code = deque_program([], main)
@@ -240,6 +240,19 @@ class TapBranchTests(unittest.TestCase):
 
 
 class TransactionTests(unittest.TestCase):
+    def test_amount_is_a_native_word(self):
+        # Read a wire amount, add one satoshi, and mask its low bit.
+        body = (txget(0, TxField.INPUT_AMOUNT, 0x10)
+                + policy_op(PolicyOp.ADD, 1, 0, 0x11)
+                + policy_op(PolicyOp.AND, 2, 1, 0x11)
+                + policy_op(PolicyOp.LT, 3, 0, 1)
+                + policy_op(PolicyOp.PACK, 4, 1, WordFormat.UNSIGNED_BE)
+                + policy_op(PolicyOp.UNPACK, 5, 4, WordFormat.UNSIGNED_BE))
+        vm = run(deque_program([], body))
+        incremented = bytes.fromhex("a1 86 01 00 00 00 00 00")
+        one = b"\x01" + bytes(7)
+        self.assertEqual(vm.registers[1:6], [incremented, one, one, b"\x01\x86\xa1", incremented])
+
     def test_every_field(self):
         body = b"".join(txget(i, field, 0x10 if i >= 6 else None) for i, field in enumerate(TxField))
         code = deque_program([], body)

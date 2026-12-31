@@ -347,15 +347,17 @@ accept either case. Immediate sizes and counts accept decimal or hex.
 ### Byte literals
 
 Where an operand takes literal bytes, the playground also accepts
-two typed spellings. Both expand to the same bytes as their hex forms.
+these typed spellings. Each expands to the same bytes as its hex form.
 
 | Source | Bytes | Example |
 | --- | --- | --- |
-| `u64be(100000000)` | `0x0000000005f5e100` | [Check the sum of the first 10,000 odd numbers](../playground.html?example=unroll) |
+| `u64le(100000000)` | `0x00e1f50500000000` | [Check the sum of the first 10,000 odd numbers](../playground.html?example=unroll) |
+| `u64be(100000000)` | `0x0000000005f5e100` | Encode an eight-byte big-endian field |
 | `ascii("RS/role/v1")` | `0x52532f726f6c652f7631` | [Label a signature message](../playground.html?example=signature-labels) |
 
-`u64be` writes exactly eight bytes, most significant first. Its argument
-is an unsigned 64-bit integer in decimal or hex. `ascii` takes printable
+Use `u64le` for RegScript words. It writes the least significant byte
+first. `u64be` writes the most significant byte first. Both take an
+unsigned 64-bit integer in decimal or hex. `ascii` takes printable
 ASCII on one line and adds no terminator. Use `\"` for a quote and
 `\\` for a backslash. Inside the quotes, spaces, `#`, commas, braces
 and semicolons are literal characters. For other bytes use hex.
@@ -378,7 +380,7 @@ from memory region 0.
 | Field extraction | `SLICE unit dst src start length [PAD resultBytes]`. Load a memory source into a register with `BREAD` first. |
 | Field composition | `JOIN_BITS dst high low shift outBytes` with a shift of 0–64 bits and an output of 1–8 bytes. |
 | Digit operations | `DIGITS dst src bitOffset bitWidth count` |
-| Byte reductions | `REDUCE mode dst lhs rhs outBytes` with `L1`, `L0`, `L2SQ`, `LINF`, `DOT` or `HAMMING`. Supply an equal-length source or a numeric byte to repeat. |
+| Byte reductions | `REDUCE mode dst lhs rhs outBytes` with `L1`, `L0`, `L2SQ`, `LINF`, `DOT` or `HAMMING`. Supply an equal-length source or a numeric byte to repeat. Results use little-endian order. |
 | Hash chain | `CHAIN dst state start end counterBytes:digestBytes [prefixSegments…]` |
 | Merkle path | `PATH dst prefix index mode:depth counterBytes:digestBytes node` |
 | Validation | `VERIFY src`, `VERIFY_EQUAL reg src`, `VERIFY_EQUAL reg 0x…` |
@@ -408,7 +410,7 @@ The historical RIPEMD-160 header `bD 0c` now selects `MULADD`.
 to compare with the exact eight-byte word `0` or `1` already in that
 register. The check leaves the registers unchanged.
 
-Arithmetic operands in registers occupy eight big-endian bytes. Arithmetic
+Arithmetic operands in registers occupy eight little-endian bytes. Arithmetic
 also accepts the numerical values of the byte, zero and ordinal selectors.
 `LOAD32` and `LOADCOMPACT` produce words. `PACK` and `UNPACK` name the
 external encoding with `scriptnum` (minimal signed Script number), `ule`
@@ -432,7 +434,7 @@ multiple instructions.
 
 | Operation | Assembly |
 | --- | --- |
-| Transaction reads | `TXGET dst field [index]` reads one [transaction field](../../register-script-introspection.md#indexed-transaction-fields). Input and output indices start at zero. |
+| Transaction reads | `TXGET dst field [index]` reads one [transaction field](../../register-script-introspection.md#indexed-transaction-fields). Input and output indices start at zero. Amounts are eight-byte little-endian words ready for arithmetic. |
 | Load siblings | `LOADPATH bank index` replaces all entries in a fixed-width `u256` bank of at least 128 slots. `COUNT` then gives the depth. |
 | Fold siblings | `PATH TAPBRANCH reg node bank count` consumes the oldest `count` hashes in order, up to 128. A count of zero copies the 32-byte node. |
 | Discard entries | `TRIM bank front back` drops entries from the oldest and newest ends. Two zero counts leave the bank unchanged. `TRIM bank ALL` empties it. |
@@ -470,7 +472,7 @@ SHA-256 length limit of fewer than 2⁶¹ bytes. The editor disassembles
 raw `SHA256STREAM FINALIZE dst digestBytes IV` as `HASH dst digestBytes`.
 
 Use `FRAMED` to distinguish fields of varying lengths. Each expanded
-segment gets an eight-byte big-endian byte length, including every
+segment gets an eight-byte little-endian byte length, including every
 entry from a pop group. Empty segments get a zero length. The saved
 state and the vector itself receive no prefix. The lengths count toward
 the 520-byte result limit for `JOIN` and the compression work for SHA-256.
@@ -567,7 +569,7 @@ execution and Zstd counts once.
 In **Four bytes pin a page**, select **Preview an alternative**. Both
 encodings use stock Zstd at level 20 with the same 16 KiB match window.
 The preview sets `minMatch` to 6. In this example that avoids the
-four-byte copy while keeping useful copies from pages 61 and 62.
+four-byte copy while keeping useful copies from page 62.
 The same 64 slots now cover all 138 pages. The original candidate
 cannot be scheduled. The preview is a usable witness item for the
 same leaf. Other programs can still need page-local compression,
@@ -713,7 +715,9 @@ instructions that the trigger executes and others stored in `DEADCODE!`.
 
 ### Slice widths, paths and signature hashes
 
-Without `PAD`, a byte slice uses its selected length and a bit slice uses the smallest whole-byte width (at least one byte). `PAD 8` requests an eight-byte big-endian result.
+Without `PAD`, a byte slice uses its selected length and a bit slice uses the smallest whole-byte width (at least one byte). `PAD 8` requests an eight-byte big-endian result. To use a big-endian
+field of up to eight bytes in arithmetic, slice it at its original width
+and decode it with `UNPACK dst src ube;`.
 
 `SLICE` modes are `bits`, `bytes`, `bits[i]` and `bytes[i]`. In the
 indexed forms the start advances by `i × length`. For `PATH`, use
@@ -765,7 +769,7 @@ An absent ordinal or an out-of-range index fails.
 Write a conditional as `IF src { ... } ELSE { ... }`. The false arm is optional. Any nonzero word selects
 the true arm. Register and memory word operands must be exactly eight
 bytes. Arithmetic and `LT` use unsigned 64-bit words. Predicates return
-eight-byte zero or one. Byte tests such as `VERIFY` accept any string
+eight-byte little-endian zero or one. Byte tests such as `VERIFY` accept any string
 containing a nonzero byte, including `80`. Blocks may
 nest, with at most four enclosing loops and 32 enclosing conditionals.
 
@@ -783,7 +787,7 @@ MAIN {
   UNROLL! r0 IN 1..20000 STEP 2 {
     ADD r1 r1 r0;
   }
-  VERIFY_EQUAL r1 u64be(100000000);
+  VERIFY_EQUAL r1 u64le(100000000);
 }
 ```
 
@@ -792,8 +796,8 @@ value, starting at the lower bound and stopping **before** the upper
 bound. The range must be nonempty. `STEP` defaults to one and must be
 positive. Each value must fit an unsigned 64-bit word.
 
-The first copy starts with `CONST r0 0x0000000000000001;` and the
-second starts with `CONST r0 0x0000000000000003;`. The body may
+The first copy starts with `CONST r0 0x0100000000000000;` and the
+second starts with `CONST r0 0x0300000000000000;`. The body may
 overwrite `r0`. After the final copy the register keeps whatever
 the last body left in it. An enclosing `REPEAT` still supplies `i`.
 Define labels outside `UNROLL!` so each names a unique byte range.

@@ -8,15 +8,15 @@ open Std.Tactic.BVDecide CompiledMerkle ShaMessage ValueProgram
 
 abbrev Word := BVExpr 64
 
-/-- Numeric words use big-endian bytes in the same physical rows as
+/-- Numeric words use little-endian bytes in the same physical rows as
 ordinary registers and bank slots. -/
 def word (v : Word) : Row :=
-  fixed ((List.range 8).reverse.map fun i => BVExpr.extract (8*i) 8 v)
+  fixed ((List.range 8).map fun i => BVExpr.extract (8*i) 8 v)
 
 theorem word_eq (v : Word) (a : BVExpr.Assignment) :
     read ((word v).eval a) = ReleaseWords.word (v.eval a).toNat := by
   rw [word,fixed_eq _ _ (by simp)]
-  simp only [ReleaseWords.word,VM.bigEndian,List.map_map]
+  simp only [ReleaseWords.word,VM.bigEndian,List.map_reverse,List.reverse_reverse,List.map_map]
   apply List.map_congr_left
   intro i _
   apply UInt8.toNat_inj.mp
@@ -81,7 +81,7 @@ private theorem wrap (z : Nat) : ReleaseWords.word (z%2^64) = ReleaseWords.word 
   have h := VM.bigEndian_unsigned (VM.bigEndian z 8)
   have size : (VM.bigEndian z 8).length = 8 := by simp [VM.bigEndian]
   rw [size,VM.unsigned_bigEndian_mod] at h
-  exact h
+  exact congrArg List.reverse h
 
 theorem mulAdd_eq (a b c d : Word) (env : BVExpr.Assignment) :
     ((mulAdd a b c d).eval env).toNat =

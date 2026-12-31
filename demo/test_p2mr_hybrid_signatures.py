@@ -18,10 +18,10 @@ class HybridSignatureTests(unittest.TestCase):
     def test_real_spends_share_one_scriptpubkey(self):
         report = replay(self.vector)
         self.assertEqual(report["one_time"], dict(program_bytes=90, signature_bytes=432,
-                                                  annex_bytes=0, witness_bytes=577, work=646))
-        self.assertEqual(report["stateless"]["program_bytes"], 182)
+                                                  annex_bytes=0, witness_bytes=577, work=647))
+        self.assertEqual(report["stateless"]["program_bytes"], 185)
         self.assertEqual(report["stateless"]["annex_bytes"], 0)
-        self.assertEqual(report["stateless"]["witness_bytes"], 8205)
+        self.assertEqual(report["stateless"]["witness_bytes"], 8208)
         draft = (Path(__file__).resolve().parents[1] / "p2mr-hybrid-signatures.md").read_text()
         self.assertIn(self.vector["script_pubkey_hex"], draft)
 

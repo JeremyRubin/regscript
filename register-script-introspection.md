@@ -77,8 +77,9 @@ field determines whether the index is present.
 Indices start at zero. Use a
 [word source](register-script.md#arithmetic-and-comparisons) interpreted
 as an unsigned integer. An out-of-range index fails. Amounts are eight
-little-endian bytes in satoshis. Use `UNPACK ... ule` to turn a count,
-amount or index into an arithmetic word.
+little-endian bytes in satoshis and feed arithmetic directly.
+Use `UNPACK ... ule` to zero-extend shorter fields such as counts,
+indices and sequences to eight-byte words.
 
 Use [`TIMELOCK`](register-script.md#timelocks) for a minimum delay
 or maturity requirement. An equality check on `INPUT_SEQUENCE`
@@ -316,7 +317,7 @@ lets several finalizations share a prefix.
 ### Framing
 
 The default serialization concatenates the elements. `FRAMED` prefixes
-**each expanded element** with its unsigned eight-byte big-endian byte
+**each expanded element** with its unsigned eight-byte little-endian byte
 length. A grouped pop contributes one prefix per removed element in
 oldest-to-newest order. An empty element contributes eight zero bytes.
 An empty vector contributes nothing. The state, vector count, selector
@@ -331,7 +332,7 @@ HASH r3 32 r2;
 SHA256STREAM FINALIZE r4 32 IV FRAMED r0 r1;
 ```
 
-The preimage is `0000000000000001 61 0000000000000002 6263`. Splitting
+The preimage is `0100000000000000 61 0200000000000000 6263`. Splitting
 a framed stream between elements preserves the message. Splitting an
 element into two changes its framing. Each call specifies framing
 independently, so a protocol can also append raw fixed-width fields.

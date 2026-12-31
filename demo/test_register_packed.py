@@ -124,7 +124,7 @@ class PackedExecutionTests(unittest.TestCase):
         for mode, maximum in enumerate((132600, 520, 33813000, 255, 33813000, 4160)):
             data = bytes([255 if mode == 4 else 0]) * 520
             code = bytes.fromhex("00 20 fd 08 02") + data + bytes([0xa1, 0, 255, 8 * mode + 3])
-            self.assertEqual(run_packed(code).registers[1], maximum.to_bytes(4, "big"))
+            self.assertEqual(run_packed(code).registers[1], maximum.to_bytes(4, "little"))
 
     def test_inline_price(self):
         code = bytes.fromhex("00 2f 01 11 a0 40 40 00")
@@ -162,7 +162,7 @@ class PackedEncodingTests(unittest.TestCase):
         from register_encoding import Reduction, digits, reduce_bytes
         body = digits(12, 13, 0, 4, 32) + reduce_bytes(Reduction.L1, 0, 12, 15, 2, broadcast=True)
         self.assertEqual(body, bytes.fromhex("9c 1a fb 00 a0 0c 0f 01"))
-        self.assertEqual(run_packed(bytes.fromhex("00 0d 10") + body, bytes(16)).registers[0], b"\x01\xe0")
+        self.assertEqual(run_packed(bytes.fromhex("00 0d 10") + body, bytes(16)).registers[0], b"\xe0\x01")
 
 
 class PackedReceiptTests(unittest.TestCase):
@@ -266,15 +266,15 @@ class PackedReceiptTests(unittest.TestCase):
         from register_encoding import constant, verify_equal
 
         maximum = (1 << 64) - 1
-        load = b"\x00" + constant(0, maximum.to_bytes(8, "big"))
+        load = b"\x00" + constant(0, maximum.to_bytes(8, "little"))
         for high, c, d, addends in ((1, 0, 0, 2 * maximum), (1, 0x11, 0x12, 3), (0, 0x11, 0x12, 3)):
             with self.subTest(high=high, c=c, d=d):
                 total = maximum ** 2 + addends
                 upper, lower = divmod(total, 1 << 64)
                 code = load + bytes([0xb0, 12, high, 0, 0, c, d])
-                code += verify_equal(0, lower.to_bytes(8, "big"))
+                code += verify_equal(0, lower.to_bytes(8, "little"))
                 if high:
-                    code += verify_equal(1, upper.to_bytes(8, "big"))
+                    code += verify_equal(1, upper.to_bytes(8, "little"))
                 self.assertEqual(self.spend(code).decoded_positions, 3 + bool(high))
         with self.assertRaises(ScriptFailure):
             self.spend(load + bytes.fromhex("b0 0c 10 00 00 00 00"))
@@ -301,13 +301,13 @@ class PackedSpendTests(unittest.TestCase):
                 stream = b"".join(initial_stack(signature, public)) if opening == "witness" else signature
                 size = witness_size((stream, code, tx.control_block))
                 if opening == "witness":
-                    self.assertEqual((len(code), size), (182, 8205))
+                    self.assertEqual((len(code), size), (185, 8208))
                 leaf = tx.context.authenticate_leaf(code, tx.control_block)
                 budget = (size + 164) * 4
                 vm = PackedMachine([stream], tx.context, leaf, None, budget, research=False)
                 vm.execute(code)
                 if opening == "witness":
-                    self.assertLessEqual(budget - vm.budget, 13012)
+                    self.assertLessEqual(budget - vm.budget, 13020)
                 altered = stream[:-1] + bytes([stream[-1] ^ 1])
                 with self.assertRaisesRegex(ScriptFailure, "equality"):
                     PackedMachine([altered], tx.context, leaf, None, budget, research=False).execute(code)

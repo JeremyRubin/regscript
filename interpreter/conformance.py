@@ -529,7 +529,7 @@ def host_contract_tests(vm):
             wire = (Span * 3)(Span.of(stream), Span.of(item), control)
             public = Result()
             self.assertTrue(vm.spend(host, wire, public, C.byref(decoded)))
-            self.assertEqual((public.spent, public.remaining), (8238, cost.ticks - 8238))
+            self.assertEqual((public.spent, public.remaining), (8911, cost.ticks - 8911))
 
             # Exercise both stores of the singleton kernel independently.
             entries = (ComputeInput * 1)(ComputeInput(size, C.pointer(decoded)))
@@ -550,7 +550,7 @@ def host_contract_tests(vm):
                                                     C.byref(ticks), C.byref(result)))
             self.assertIsNone(host.error)
             self.assertEqual((result.spent, result.remaining, ticks.value),
-                             (8238, 4 * reservation - 8238, 4 * reservation - 8238))
+                             (8911, 4 * reservation - 8911, 4 * reservation - 8911))
             items[2] = Span.of(bytes([tx.control_block[0]]) + bytes(32))
             self.assertFalse(vm.lib.rs_verify_pooled(vm.workspace, C.byref(verifier), items, 3, len(item),
                                                      C.byref(ticks), C.byref(result)))
