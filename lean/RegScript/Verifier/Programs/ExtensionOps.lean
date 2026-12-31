@@ -163,7 +163,7 @@ def streamJoin : Program :=
     .declare [.initialized "offset" sz (c 0)],
     eachPart fun part => .block [
       .branch framed (.block [
-        .eval (call "rs_frame_length" "void" ["uint8_t *",w64] [ptr,.convert .integral w64 (len part)]),
+        .eval (call "rs_frame_length" "void" ["uint8_t *",sz] [ptr,len part]),
         .eval (.update "+=" sz sz atPos (c 8))]) .absent,
       .branch (len part) (.eval (copy part)) .absent,
       .eval (.update "+=" sz sz atPos (len part))],
