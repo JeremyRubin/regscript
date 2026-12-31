@@ -1,5 +1,6 @@
 import RegScript.Resident
 import RegScript.Concrete
+import RegScript.ActiveScan
 
 /-! Native timing driver for the executable leaf semantics. -/
 open RegScript
@@ -57,11 +58,18 @@ private def readCase (nanoHash transaction : Bool) : IO Case := do
   let outcome ← line "outcome"
   let remaining ← word "remaining work"
   let expected ← match outcome with
-    | "normal" => pure (some remaining)
+    | "normal" | "success" => do
+      -- Check before timing. Empty MAIN and early SUCCESS can have identical receipts.
+      let marker := some (outcome == "success")
+      unless ReleaseHost.scan program == marker do
+        throw (IO.userError "public structural SUCCESS differs from the fixture")
+      unless ReleaseHost.scanUsing ReleaseControl.frame program == marker do
+        throw (IO.userError "Base structural SUCCESS differs from the fixture")
+      pure (some remaining)
     | "reject" => do
       unless remaining == 0 do throw (IO.userError "expected zero remaining work for rejection")
       pure none
-    | _ => throw (IO.userError "expected normal or reject")
+    | _ => throw (IO.userError "expected normal, success or reject")
   let witness := [stream, program, control] ++ (if annex.isEmpty then [] else [annex])
   let size := Host.witnessSize witness
   unless control.head? == some 0xdb && control.length ≤ 4097 &&

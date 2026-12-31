@@ -3,6 +3,7 @@
 import argparse
 from contextlib import closing
 import ctypes as C
+from enum import IntEnum
 import hashlib
 import os
 from pathlib import Path
@@ -22,6 +23,12 @@ from curves.schnorr import check_bip340schnorr
 from register_auth import TxInput, selected_path, tx_field
 from register_encoding import TxField
 from script_vm import ScriptFailure
+
+
+class Scan(IntEnum):
+    INVALID = 0
+    COMPLETE = 1
+    SUCCESS = 2
 
 
 class Span(C.Structure):
@@ -223,6 +230,8 @@ class Differential:
         lib.rs_workspace_destroy.restype = None
         lib.rs_workspace_error.argtypes = [C.c_void_p]
         lib.rs_workspace_error.restype = C.c_int
+        lib.rs_scan_program.argtypes = [C.c_void_p, Span]
+        lib.rs_scan_program.restype = C.c_int
         lib.rs_verify.argtypes = [C.c_void_p, C.POINTER(Verifier), Parts, C.c_size_t, C.POINTER(Result)]
         lib.rs_verify.restype = C.c_bool
         lib.rs_verify_spend.argtypes = [C.c_void_p, C.POINTER(HostServices), Parts, C.c_size_t,
@@ -268,6 +277,10 @@ class Differential:
         self.workspace = None
         if self.directory:
             self.directory.cleanup()
+
+    def scan(self, program):
+        """Classify the decoded program independently of funding and execution."""
+        return Scan(self.lib.rs_scan_program(self.workspace, Span.of(program)))
 
     def verify(self, verifier, wire, result=None):
         valid = self.lib.rs_verify(self.workspace, C.byref(verifier), wire, len(wire), result)
@@ -339,6 +352,9 @@ class Differential:
             raise
         if not valid:
             raise AssertionError(f"C rejected a reference success (expected {expected})")
+        structural = Scan.SUCCESS if register_vm.scan_program(program)[2] else Scan.COMPLETE
+        if self.scan(program) != structural:
+            raise AssertionError(f"C scan disagrees with reference {structural.name}")
         if result.report() != expected:
             raise AssertionError(f"C {result.report()} differs from reference {expected}")
         self.accepted += 1
@@ -368,6 +384,31 @@ def host_contract_tests(vm):
         return vm.verify(verifier, witness, result)
 
     class HostContractTests(unittest.TestCase):
+        def test_scan_distinguishes_success_from_empty_main(self):
+            from register_deque import Routine, call_routine, deque_program
+            verifier = Verifier()
+            verifier.authenticate = Authenticate(lambda *_: True)
+            # Forward calls are markers even inside an otherwise unused definition.
+            forward = deque_program([], b"\x52\x20", routines=(Routine(call_routine(1)), Routine(b"\x52\x20")))
+            for program, scan in (
+                (b"\x00", Scan.COMPLETE),
+                (b"\x00\xf0", Scan.SUCCESS),
+                (b"\x00\x53\x11\x00\x01\xf0", Scan.SUCCESS),  # Untaken ELSE
+                (forward, Scan.SUCCESS),
+                (b"\x00\xb0\x30\x0d\x52\x20", Scan.SUCCESS),  # Unassigned TXGET field
+            ):
+                with self.subTest(program=program.hex()):
+                    receipt = Result()
+                    self.assertTrue(execute(program, verifier, result=C.byref(receipt)))
+                    self.assertEqual(receipt.dispatches, 0)
+                    self.assertEqual(vm.scan(program), scan)
+            self.assertEqual(vm.scan(b"\x00\xb0\x30\x00\x52\x20"), Scan.COMPLETE)
+            self.assertEqual(vm.scan(b"\x00\x20\x01\xf0"), Scan.COMPLETE)  # Literal byte
+            self.assertEqual(vm.scan(b"\x00\x20\x02\xf0"), Scan.INVALID)
+            unfunded = deque_program([], b"\xf0", contribution=0)
+            self.assertEqual(vm.scan(unfunded), Scan.SUCCESS)
+            self.assertFalse(execute(unfunded, verifier))
+
         def test_zero_filled_arrays_on_reused_workspace(self):
             from register_deque import ARRAY_FLAG, BankOp, bank_op, deque_program
             verifier = Verifier()

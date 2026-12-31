@@ -17,7 +17,7 @@
 typedef struct {
     RsSpan witness[4];
     RsSpan digest;
-    bool normal, use_transaction;
+    bool accepted, use_transaction;
     Tx tx;
     uint32_t ticks;
     RsResult expected;
@@ -109,11 +109,8 @@ static void verify(RsWorkspace *workspace, const RsVerifier *verifier, const Fix
         ? rs_verify_pooled(workspace, verifier, fixture->witness, count, fixture->witness[1].len, &ticks, &result)
         : rs_verify(workspace, verifier, fixture->witness, count, &result);
     if (rs_workspace_error(workspace) != RS_WORKSPACE_OK) fail("workspace failure");
-    /* The transaction interface reports both early and ordinary acceptance. */
-    const bool marker = !fixture->use_transaction && accepted &&
-                        fixture->witness[1].len && result.dispatches == 0;
     const RsResult *expected = &fixture->expected;
-    if (marker || accepted != fixture->normal || result.remaining != expected->remaining)
+    if (accepted != fixture->accepted || result.remaining != expected->remaining)
         fail("outcome or remaining work differs from the fixture");
     if (fixture->use_transaction &&
         (ticks != expected->remaining || result.spent != expected->spent ||
@@ -164,8 +161,9 @@ int main(int argc, char **argv)
     verifier.lock_time = read_number();
     verifier.sequence = read_number();
     char *outcome = read_line();
-    fixture.normal = strcmp(outcome, "normal") == 0;
-    if (!fixture.normal && strcmp(outcome, "reject") != 0) fail("expected normal or reject");
+    const bool marker = strcmp(outcome, "success") == 0;
+    fixture.accepted = marker || strcmp(outcome, "normal") == 0;
+    if (!fixture.accepted && strcmp(outcome, "reject") != 0) fail("expected normal, success or reject");
     free(outcome);
     fixture.expected.remaining = read_number();
     if (tx_mode) {
@@ -194,6 +192,11 @@ int main(int argc, char **argv)
 
     RsWorkspace *workspace = rs_workspace_create_memory(RS_STACK_LIMIT);
     if (!workspace) fail("could not allocate workspace");
+    /* A completed empty MAIN and an early SUCCESS both dispatch nothing.
+     * Check the actual exit path once outside the measurement loop. */
+    if (fixture.accepted && rs_scan_program(workspace, fixture.witness[1]) !=
+            (marker ? RS_SCAN_SUCCESS : RS_SCAN_COMPLETE))
+        fail("structural SUCCESS differs from the fixture");
     if (!single) verify(workspace, &verifier, &fixture);
     uint64_t start = nanoseconds();
     for (uint32_t i = 0; i < iterations; ++i) verify(workspace, &verifier, &fixture);

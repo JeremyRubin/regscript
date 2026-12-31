@@ -26,6 +26,16 @@ this structural check. Review the program and its authorization
 conditions separately. The scanner shares the verifier’s directory
 and instruction parsing and needs no transaction services.
 
+For relay policy, check the same decoded span after `rs_verify_spend`
+returns `RS_VALID`. A caller that discourages structural SUCCESS can
+use `rs_scan_program(workspace, decoded) == RS_SCAN_SUCCESS` to identify
+that case. Keep the policy decision separate from consensus acceptance.
+Authentication and funding still apply to every marker. A valid empty
+`MAIN` and early SUCCESS both have zero dispatches, so the counters alone
+cannot identify the exit. The [benchmark](benchmark.c) checks this
+distinction before timing. Its `normal` and `success` fixture labels
+require `RS_SCAN_COMPLETE` and `RS_SCAN_SUCCESS`, respectively.
+
 `SPECSTR` IDs 0–6 load precomputed 32-byte constants. The
 [table proof](../lean/RegScript/CSource/Value/ConstantTags.lean)
 checks the C initializer against six SHA256 tag digests and the literal

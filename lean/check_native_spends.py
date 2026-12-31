@@ -13,10 +13,10 @@ INTERPRETER = ROOT / "interpreter"
 sys.path.insert(0, str(INTERPRETER))
 sys.path.insert(0, str(ROOT / "web" / "wasm"))
 
-from conformance import Differential, Host, Result, Span
+from conformance import Differential, Host, Result, Scan, Span
 from inline_repeat import compact_size
 from p2mr_transport import resolve_program
-from register_vm import DEQUE_LEAF_VERSION, RegisterResult
+from register_vm import DEQUE_LEAF_VERSION, RegisterResult, scan_program
 from sample_common import txout
 from script_vm import ScriptFailure, SighashContext, witness_size
 
@@ -50,6 +50,8 @@ def check_native(cases):
             context = transaction_context(case, items[3] if len(items) == 4 else None)
             physical = witness_size(items)
             program = resolve_program(items[1], items[2], context, physical)
+            if native.scan(program) != Scan.COMPLETE or scan_program(program)[2]:
+                raise ValueError(f"{name}: signed program must execute without a SUCCESS marker")
             if physical != case["witnessBytes"] or context.digest(program, 0xffffffff) != bytes(case["sighash"]):
                 raise ValueError(f"{name}: native host witness size or signature digest differs")
             # rs_verify_spend meters the physical witness, even for a compact leaf.

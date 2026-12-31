@@ -43,7 +43,7 @@ def main():
     parser.add_argument("--target-ms", type=positive, default=150)
     parser.add_argument("--timeout-seconds", type=positive,
                         help="time limit per benchmark process, including receipt checks and setup")
-    spends = ("early-success", "read-byte", "call-batch-bank", "hash-chain-path",
+    spends = ("empty-main", "early-success", "read-byte", "call-batch-bank", "hash-chain-path",
               "signed-key-hash", "wots-05", "shrincs-stateful", "shrincs-stateless",
               "fips", "fips-reconstructed")
     parser.add_argument("--spend", choices=spends, action="append", help="measure only the selected spend (repeatable)")
@@ -70,7 +70,8 @@ def main():
         modes = [(*command, "--single-pass") for command in modes]
     cases = dict(policy_samples())
     cases.update(wct_samples())
-    for name, code, stream, spent in [("early-success", bytes([0xf0]), b"", 1),
+    for name, code, stream, spent in [("empty-main", b"", b"", 1),
+                                      ("early-success", bytes([0xf0]), b"", 1),
                                       ("read-byte", emit(Op.READ, 0, 1), b"Z", 2)]:
         program = deque_program([], code)
         tx = make_p2mr_transaction(program, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
@@ -89,7 +90,7 @@ def main():
         case = cases[name]
         ctx = case["context"]
         expected = case["expected"]
-        data = encode_transaction(case)
+        data = encode_transaction(case, marker=name == "early-success")
         changed = bytearray.fromhex(ctx["spentScriptHex"])
         changed[-1] ^= 1
         invalid = [encode_transaction(case, reject=True, script=changed.hex()),

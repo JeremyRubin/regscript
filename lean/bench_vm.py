@@ -69,23 +69,24 @@ def workloads():
     yield "slh-dsa-128s", next(s for name, s in wct_samples() if name == "fips-reconstructed")
 
 
-def encode(case, reject=False):
+def encode(case, reject=False, *, marker=False):
     ctx = case["context"]
     expected = case["expected"]
+    outcome = "reject" if reject else "success" if marker else "normal"
     fields = (case["programHex"], case["streamHex"], ctx["controlHex"], ctx["annexHex"],
               expected["sighashHex"], ctx["version"], ctx["lockTime"], ctx["sequence"],
-              "reject" if reject else "normal", 0 if reject else expected["remaining"])
+              outcome, 0 if reject else expected["remaining"])
     return ("\n".join(map(str, fields)) + "\n").encode("ascii")
 
 
-def encode_transaction(case, *, reject=False, script=None, ticks=None):
+def encode_transaction(case, *, reject=False, marker=False, script=None, ticks=None):
     ctx, expected = case["context"], case["expected"]
     fields = [ctx["outpointHex"], int(ctx["inputAmount"]).to_bytes(8, "little").hex(),
               ctx["spentScriptHex"] if script is None else script, ctx["outputHex"],
               expected["spent"] + expected["remaining"] if ticks is None else ticks]
     for field in ("spent", "dispatches", "hashCalls", "hashBlocks"):
         fields.append(0 if reject else expected[field])
-    return encode(case, reject=reject) + ("\n".join(map(str, fields)) + "\n").encode("ascii")
+    return encode(case, reject=reject, marker=marker) + ("\n".join(map(str, fields)) + "\n").encode("ascii")
 
 
 def measure(binary, fixture, iterations):
