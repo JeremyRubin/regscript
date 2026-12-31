@@ -39,7 +39,7 @@ theorem ReadCode.convert {site : Site}
     (code : ReadCode (loadLinked text 0) site) (image : Link.Image text)
     (hit : Link.AtPC text domain s fuel site.entry w m)
     (top : w 2+site.slot < 2^64) (mapped : Mapped domain 1 (w 2+site.slot))
-    (tag : readLE m 1 (w 2+site.slot) = sel.toNat) (input : Input domain (w 2) m i xs) :
+    (tag : readLE m 1 (w 2+site.slot) = sel.toNat) (input : Input domain (w 2) site.span m i xs) :
     Converted text domain s w site m (ReleaseWords.numeric sel xs) := by
   let t := tagged w sel.toNat
   have keep : Preserved w t :=
@@ -100,7 +100,7 @@ theorem Code.run (code : Code (loadLinked text 0) policy side)
         Link.AtPC text domain s n (policy + if side then 943 else 596) t m := by
   have := active.stack.top
   have := active.stack.fits 2
-  have input : Input domain (w 2) m i xs := by
+  have input : Input domain (w 2) 16 m i xs := by
     rw [active.sp]
     exact ⟨by omega, fun k lo hi => active.stack.mapped k (by omega) (by omega),
       span.pointer, span.size, span.value⟩

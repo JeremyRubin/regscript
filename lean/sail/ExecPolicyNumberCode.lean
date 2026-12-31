@@ -2,8 +2,8 @@ import ExecPolicyPackCompactBytes
 import RegScript.ReleaseWords
 
 /-! The two arithmetic operands and the four packed-product operands
-  share this numeric conversion. Only the branch sites, selector slot
-  and destination register differ. -/
+  share this numeric conversion with rs_extension_word. The branch
+  sites, stack offsets and destination register differ. -/
 namespace RegScript.RV64.SailProof.PolicyOp.Number
 
 noncomputable section
@@ -18,6 +18,7 @@ structure Site where
   done : Nat
   fail : Nat
   slot : Nat
+  span : Nat
   reg : Nat
 
 def tagged (w : Registers) (sel : Nat) :=
@@ -54,26 +55,26 @@ structure ReadCode (code : List Insn) (site : Site) : Prop where
   zero : ∀ w, runSegment code rv 2 (site.entry+9) w =
     .tail (address site.done) (put w site.reg 0)
   width : ∀ w, runSegment code rv 3 site.wide w =
-    .read 8 (rv.plus (w 2) 24) fun len =>
+    .read 8 (rv.plus (w 2) (site.span+8)) fun len =>
       let t := put (put w 10 len) 11 8
       if len ≠ 8 then .tail (address site.fail) t else .tail (address (site.wide+3)) t
   word : ∀ op w, runSegment code op 24 (site.wide+3) w =
-    Pack.octets .number op (w 2) 16 fun p a b c d e f g h =>
+    Pack.octets .number op (w 2) site.span fun p a b c d e f g h =>
       let t := gather op w p a b c d e f g h
       .tail (address site.done) (put t site.reg (op.join (t 11) (t 10)))
   length : ∀ w, runSegment code rv 3 site.single w =
-    .read 8 (rv.plus (w 2) 24) fun len =>
+    .read 8 (rv.plus (w 2) (site.span+8)) fun len =>
       let t := put (put w 10 len) 11 1
       if len ≠ 1 then .tail (address site.fail) t else .tail (address (site.single+3)) t
   byte : ∀ op w, runSegment code op 2 (site.single+3) w =
-    .read 8 (op.plus (w 2) 16) fun p =>
+    .read 8 (op.plus (w 2) site.span) fun p =>
     .read 1 (op.plus p 0) fun b =>
       .tail (address site.done) (put (put w 10 p) site.reg b)
 
 def operand (policy : Nat) (side : Bool) : Site :=
   ⟨policy + if side then 607 else 78, policy + if side then 846 else 508,
    policy + if side then 938 else 591, policy + if side then 943 else 596,
-   policy+896, 576, if side then 10 else 20⟩
+   policy+896, 576, 16, if side then 10 else 20⟩
 
 abbrev Code (code : List Insn) (policy : Nat) (side : Bool) :=
   ReadCode code (operand policy side)

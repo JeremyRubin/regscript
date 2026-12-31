@@ -1,7 +1,7 @@
 import ExecPolicyNumberCode
 
 /-! A numeric read checks the exact width before loading either
-  one or eight bytes. The same proof applies in both stack frames. -/
+  one or eight bytes. The same proof applies in all three stack frames. -/
 namespace RegScript.RV64.SailProof.PolicyOp.Number
 
 noncomputable section
@@ -52,11 +52,11 @@ private theorem gather.value (w : Registers) (p : Nat) (a b c d e f g h : UInt8)
   rw [show ∀ x : Nat, x.toUInt64.toNat = x%2^64 from fun _ => rfl]
   omega
 
-structure Input (domain : Nat → Prop) (sp : Nat) (m : RAM) (p : Nat) (xs : Bytes) : Prop where
-  top : sp+32 < 2^64
-  mapped : Mapped domain 16 (sp+16)
-  pointer : readLE m 8 (sp+16) = p
-  size : readLE m 8 (sp+24) = xs.length
+structure Input (domain : Nat → Prop) (sp slot : Nat) (m : RAM) (p : Nat) (xs : Bytes) : Prop where
+  top : sp+slot+16 < 2^64
+  mapped : Mapped domain 16 (sp+slot)
+  pointer : readLE m 8 (sp+slot) = p
+  size : readLE m 8 (sp+(slot+8)) = xs.length
   value : SourceOp.Borrow domain m p xs
 
 def Converted (text : List Nat) (domain : Nat → Prop) (s : Cpu)
@@ -69,7 +69,7 @@ variable {domain : Nat → Prop} {w t : Registers} {m : RAM} {s : Cpu} {text : L
 
 private theorem ReadCode.loadWord (code : ReadCode (loadLinked text 0) site)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel (site.wide+3) t m)
-    (saved : Preserved w t) (input : Input domain (w 2) m p xs) (len : xs.length = 8) :
+    (saved : Preserved w t) (input : Input domain (w 2) site.span m p xs) (len : xs.length = 8) :
     Converted text domain s w site m (some (VM.unsigned xs.reverse).toUInt64) := by
   obtain ⟨h,g,f,e,d,c,b,a,rfl⟩ := Pack.octets.split len
   have held (op : Alu) (p a b c d e f g h : Nat) :
@@ -82,7 +82,7 @@ private theorem ReadCode.loadWord (code : ReadCode (loadLinked text 0) site)
   rw [code.word]
   have := input.top
   -- Only the stack address is read from the caller's register file.
-  change Link.Reaches domain (Pack.octets .number rv (t 2) 16 _) m _
+  change Link.Reaches domain (Pack.octets .number rv (t 2) site.span _) m _
   rw [saved 2 rfl]
   refine Pack.octets.load (by omega) (fun i lo hi => input.mapped i lo (by omega))
     input.pointer input.value ?_
@@ -92,14 +92,14 @@ private theorem ReadCode.loadWord (code : ReadCode (loadLinked text 0) site)
 
 private theorem ReadCode.loadByte (code : ReadCode (loadLinked text 0) site)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel (site.single+3) t m)
-    (saved : Preserved w t) (input : Input domain (w 2) m p xs) (len : xs.length = 1) :
+    (saved : Preserved w t) (input : Input domain (w 2) site.span m p xs) (len : xs.length = 1) :
     Converted text domain s w site m (some (VM.unsigned xs.reverse).toUInt64) := by
   obtain ⟨b, rfl⟩ := List.length_eq_one_iff.mp len
   refine ⟨fuel+2, _, saved.trans (.put_reg t 10 p rfl), ?_⟩
   have := input.top
   have room : p+1 < 2^64 := input.value.room
   apply hit.then_segment image (by decide)
-  rw [code.byte, saved 2 rfl, show rv.plus (w 2) 16 = w 2+16 from Nat.mod_eq_of_lt (by omega)]
+  rw [code.byte, saved 2 rfl, show rv.plus (w 2) site.span = w 2+site.span from Nat.mod_eq_of_lt (by omega)]
   refine Link.Reaches.load (fun i lo hi => input.mapped i lo (by omega)) input.pointer ?_
   rw [show rv.plus p 0 = p+0 from Nat.mod_eq_of_lt (by omega)]
   refine Link.Reaches.load input.value.mapped (input.value.bytes 0 b rfl) ?_
@@ -113,7 +113,7 @@ private theorem ReadCode.loadByte (code : ReadCode (loadLinked text 0) site)
 theorem ReadCode.read (wide : Bool) (code : ReadCode (loadLinked text 0) site)
     (image : Link.Image text)
     (hit : Link.AtPC text domain s fuel (if wide then site.wide else site.single) t m)
-    (saved : Preserved w t) (input : Input domain (w 2) m p xs) :
+    (saved : Preserved w t) (input : Input domain (w 2) site.span m p xs) :
     Converted text domain s w site m
       (if xs.length = (if wide then 8 else 1) then some (VM.unsigned xs.reverse).toUInt64 else none) := by
   let width := if wide then 8 else 1
@@ -125,13 +125,13 @@ theorem ReadCode.read (wide : Bool) (code : ReadCode (loadLinked text 0) site)
       (if xs.length ≠ width then site.fail else atSite+3) u m := by
     apply hit.then_segment image (by decide)
     have trace : runSegment (loadLinked text 0) rv 3 atSite t =
-        .read 8 (rv.plus (t 2) 24) fun len =>
+        .read 8 (rv.plus (t 2) (site.span+8)) fun len =>
           let v := put (put t 10 len) 11 width
           if len ≠ width then .tail (address site.fail) v else .tail (address (atSite+3)) v := by
       cases wide
       · exact code.length t
       exact code.width t
-    rw [trace, saved 2 rfl, show rv.plus (w 2) 24 = w 2+24 from Nat.mod_eq_of_lt (by omega)]
+    rw [trace, saved 2 rfl, show rv.plus (w 2) (site.span+8) = w 2+(site.span+8) from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun i lo hi => input.mapped i (by omega) (by omega)) input.size ?_
     dsimp only
     split <;> exact Link.Reaches.tail _ _ _ _
