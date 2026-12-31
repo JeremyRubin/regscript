@@ -2,8 +2,14 @@
 
 [↑ RegScript](../README.md)
 
-Read [Verifier](Verifier.lean) for the verifier model. Follow Original for raw spends,
-Presented for execution inputs and Mounted for execution on the mounted representation.
+Start with [Verifier](Verifier.lean) for the integrated `--nano` model.
+`NanoBase.active_eq` relates its public receipt to `BaseMode.active` for
+the same decoder, transaction, physical witness, authenticated paths and
+tick allowance.
+
+[Raw](Raw/README.md) covers the active `--nano-raw` gate evaluator and
+the equivalent `--nano-packed` walk used for large signatures. For an
+acceptance predicate over a witness stream, see [Symbolic/Spend](Symbolic/Spend.lean).
 Check the build group before relying on an experimental module.
 
 - [Admission](Admission/README.md) — Spend admission
@@ -27,7 +33,7 @@ Check the build group before relying on an experimental module.
 - [Payload](Payload/README.md) — Payload access
 - [Presented](Presented/README.md) — Presented execution
 - [Program](Program/README.md) — Program representation
-- [Raw](Raw/README.md) — Raw evaluation
+- [Raw](Raw/README.md) — Active scalar and packed receipts
 - [Receipt](Receipt/README.md) — Receipt construction
 - [Scan](Scan/README.md) — Program scanning
 - [Segments](Segments/README.md) — Segment assembly

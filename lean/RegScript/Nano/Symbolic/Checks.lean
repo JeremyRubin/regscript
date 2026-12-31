@@ -200,7 +200,7 @@ private def limitCheck : Bool := Id.run do
 private def compareRows (program : Bytes) (n : Nat) (test : Nat → Nat → Bool) : Bool :=
   let b := backend ordinary
   let split := {b with compiler := fun host d =>
-    {b.compiler host d with join := fun _ _ => Paths.split}}
+    {b.compiler host d with join := fun _ _ p a b => Paths.split p (a ()) (b ())}}
   let p := Program.predicate ReleaseControl.frame split (releaseHost digestContext program) program n 10000
   test (Schedule.ofPredicate n p).rows.size (compileRows digestContext program n 10000).rows.size
 
@@ -261,7 +261,7 @@ private def joined (program : Bytes) (n : Nat) : Bool := Id.run do
   let count := fun (compiler : Control.Compiler State) =>
     liveCount (Control.block compiler (Control.invokeFuel compiler [] 0) [] 0
       (start d n (10000-cost)) main)
-  return count {c with join := fun _ _ => Paths.split} == 64 && count c == 1
+  return count {c with join := fun _ _ p a b => Paths.split p (a ()) (b ())} == 64 && count c == 1
 
 #guard joined bankChoices 49
 #guard joined sixChoices 48

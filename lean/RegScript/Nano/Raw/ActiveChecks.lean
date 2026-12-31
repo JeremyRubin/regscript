@@ -29,6 +29,11 @@ private def check (code stream : Bytes) (expected : Observation)
 #guard check [0,0xb0,0x30,13,0x52,0x20] [0] (paid 1 0)
 #guard check [0,0xb0,0x30,5,0xc0,0x11] [] (paid 5 2) (annex := some [0x50])
 
+-- Only the selected arm can charge the SHA256STREAM instruction.
+private def conditional : Bytes := [0,0,8,0x53,0,3,0,0x11,0x20,0x10]
+#guard check conditional [1,0,0,0,0,0,0,0] (paid 9 3 1 1)
+#guard check conditional [0,0,0,0,0,0,0,0] (paid 4 2)
+
 -- Varying only the indexed start wire changes all three cost counters.
 private def directChain : Bytes := [0,0,1,0x50,0,6,0xe1,0xff,0x31,1,0,0]
 #guard check directChain [0,0x42] (paid 9 3 1 1)

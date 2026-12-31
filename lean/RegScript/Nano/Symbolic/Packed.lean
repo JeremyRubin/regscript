@@ -50,7 +50,7 @@ private theorem branch_eq (env : BVExpr.Assignment) (p : Predicate) :
   exact predicateBit_eq env p
 
 private def select (env : BVExpr.Assignment) : Control.Join σ :=
-  fun _ _ p yes no => if branch env p then yes else no
+  fun _ _ p yes no => if branch env p then yes () else no ()
 
 private def compiler (env : BVExpr.Assignment) (e : Effects σ) (d : Directory) : Control.Compiler σ :=
   Calls.compiler d (services env e) (source e)

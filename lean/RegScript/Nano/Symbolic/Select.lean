@@ -222,6 +222,8 @@ private theorem protect_eq (env : BVExpr.Assignment) (p : Predicate)
     cases (Paths.split p a b).eval env <;> rfl
 
 def join : Control.Join State := fun rest v p yes no =>
+  let yes := yes ()
+  let no := no ()
   match live yes, live no with
   | some a, some b =>
     if p = nonzero v ∧ compatible a b ∧ worthwhile rest v a b then
@@ -232,14 +234,15 @@ def join : Control.Join State := fun rest v p yes no =>
 theorem join_eq (env : BVExpr.Assignment) (ctx : VM.Context) :
     Control.Joins env (Represents env ctx) join := by
   intro rest v p yes no t h
-  unfold join
+  dsimp only [join]
+  generalize yes () = a₁, no () = b₁ at h ⊢
   split
   · rename_i a b ha hb
     split
     · rename_i ok
       obtain ⟨rfl, same, _⟩ := ok
       rw [protect_eq]
-      cases e : (Paths.split (nonzero v) yes no).eval env <;> rw [e] at h
+      cases e : (Paths.split (nonzero v) a₁ b₁).eval env <;> rw [e] at h
       · exact h
       · rename_i s
         cases h with
@@ -248,8 +251,8 @@ theorem join_eq (env : BVExpr.Assignment) (ctx : VM.Context) :
           apply merge_eq env ctx _ a b _ same
           rw [Paths.eval, ← bit_eq] at e
           split at e
-          · rename_i c; rw [if_pos c, live_eq env yes ha e]; exact rep
-          · rename_i c; rw [if_neg c, live_eq env no hb e]; exact rep
+          · rename_i c; rw [if_pos c, live_eq env a₁ ha e]; exact rep
+          · rename_i c; rw [if_neg c, live_eq env b₁ hb e]; exact rep
     · exact h
   · exact h
 
