@@ -10,7 +10,7 @@ namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
 
-set_option maxRecDepth 8192
+set_option maxRecDepth 32768
 set_option maxHeartbeats 300000
 
 open ReleaseBatch ReleaseControl Verifier
@@ -18,20 +18,22 @@ open ReleaseBatch ReleaseControl Verifier
 /-- The caller's whole verifier table survives workspace and bank
     writes, including the transaction fields before the callbacks. -/
 structure ServiceTable (e : Main) (svc : Link.Services) (a : RAM) (table : Nat) : Prop where
-  room : table+72 ≤ 2^64
-  mapped : Mapped e.domain 72 table
+  room : table+88 ≤ 2^64
+  mapped : Mapped e.domain 88 table
   user : readLE a 8 table = svc.user
   sighash : readLE a 8 (table+32) = address svc.sighashPC
   chain : readLE a 8 (table+48) = svc.chainTarget
   digest : readLE a 8 (table+40) = address svc.digestPC
   domain : readLE a 8 (table+56) = address svc.domainPC
   schnorr : readLE a 8 (table+64) = address svc.schnorrPC
+  transaction : readLE a 8 (table+80) = address svc.transactionPC
   sighashExternal : (loadLinked e.text 0).length ≤ svc.sighashPC
   chainExternal : ∀ pc, svc.chainPC = some pc → (loadLinked e.text 0).length ≤ pc
   digestExternal : (loadLinked e.text 0).length ≤ svc.digestPC
   domainExternal : (loadLinked e.text 0).length ≤ svc.domainPC
   schnorrExternal : (loadLinked e.text 0).length ≤ svc.schnorrPC
-  safe : ∀ i, (table ≤ i ∧ i < table+72) →
+  transactionExternal : (loadLinked e.text 0).length ≤ svc.transactionPC
+  safe : ∀ i, (table ≤ i ∧ i < table+88) →
     CallerByte e.v e.workspace e.width i ∧
       (i < bankBase e.workspace e.width e.owner ∨
         bankBase e.workspace e.width e.owner+storageBytes e.dir ≤ i)
@@ -43,6 +45,14 @@ structure ServiceView (e : Main) (svc : Link.Services) (st : State) (a : RAM) : 
 variable {e : Main} {svc : Link.Services} {st : State} {t : Registers}
   {a m z : RAM} {table : Nat}
 
+/-- The prefix through the signature checker suffices for the crypto
+    handlers. TXGET and LOADPATH also use the final callback slot. -/
+theorem ServiceTable.cryptoRoom (h : ServiceTable e svc a table) : table+72 ≤ 2^64 :=
+  Nat.le_trans (by omega) h.room
+
+theorem ServiceTable.cryptoSlots (h : ServiceTable e svc a table) : Mapped e.domain 72 table :=
+  fun i lo hi => h.mapped i lo (by omega)
+
 theorem ServiceTable.current (h : ServiceTable e svc a table)
     (kept : CallerBytes e.v e.workspace e.width e.owner (storageBytes e.dir) a m) :
     ServiceTable e svc m table := by
@@ -50,17 +60,19 @@ theorem ServiceTable.current (h : ServiceTable e svc a table)
     (read_same _ _ ?_).trans h.sighash, (read_same _ _ ?_).trans h.chain,
     (read_same _ _ ?_).trans h.digest,
     (read_same _ _ ?_).trans h.domain, (read_same _ _ ?_).trans h.schnorr,
-    h.sighashExternal, h.chainExternal, h.digestExternal, h.domainExternal, h.schnorrExternal, h.safe⟩
+    (read_same _ _ ?_).trans h.transaction,
+    h.sighashExternal, h.chainExternal, h.digestExternal, h.domainExternal, h.schnorrExternal,
+    h.transactionExternal, h.safe⟩
   all_goals
     intro i lo hi
     obtain ⟨live, away⟩ := h.safe i (by omega)
     exact kept i live away
 
 private theorem ServiceTable.apart (h : ServiceTable e svc a table) :
-    (table+72 ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ table) ∧
-    (table+72 ≤ e.v 10 ∨ e.v 10+352 ≤ table) := by
+    (table+88 ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ table) ∧
+    (table+88 ≤ e.v 10 ∨ e.v 10+352 ≤ table) := by
   have low := (h.safe table (by omega)).1
-  have high := (h.safe (table+71) (by omega)).1
+  have high := (h.safe (table+87) (by omega)).1
   exact ⟨by have := low.stack; have := high.stack; omega,
     by have := low.machine; have := high.machine; omega⟩
 
@@ -102,12 +114,12 @@ theorem ServiceView.read (view : ServiceView e svc st a)
 theorem ServiceView.access (view : ServiceView e svc st a)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (changed : ReadStep e.v m a)
-    (machine : t 10 = e.v 10) (sp : t 2+112 = e.v 2) :
+    (machine : t 10 = e.v 10) (sp : t 2+96 = e.v 2) :
     ∃ table, PolicyOp.Schnorr.Access e.text e.domain svc t m st.curve table := by
   have current := view.read entry changed
   obtain ⟨table, ptr, slots⟩ := current.table
   have := slots.apart.2
-  refine ⟨table, by rw [machine]; exact ptr, slots.room, slots.mapped, by omega,
+  refine ⟨table, by rw [machine]; exact ptr, slots.cryptoRoom, slots.cryptoSlots, by omega,
     slots.user, slots.schnorr, slots.schnorrExternal, by rw [machine]; exact current.active.curve, ?_⟩
   rw [machine]
   intro i lo hi
@@ -120,7 +132,7 @@ theorem ServiceView.access (view : ServiceView e svc st a)
 theorem ServiceView.domain (view : ServiceView e svc st a)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (before : BeforeArgs e.v z a) (read : PolicyRead e.v m z)
-    (machine : t 10 = e.v 10) (sp : t 2+112 = e.v 2) (reader : t 11 = e.v 2+10088) :
+    (machine : t 10 = e.v 10) (sp : t 2+96 = e.v 2) (reader : t 11 = e.v 2+10088) :
     ∃ table, readLE m 8 (t 10+8) = table ∧ table+56 < 2^64 ∧
       Mapped e.domain 8 table ∧ Mapped e.domain 8 (table+56) ∧
       readLE m 8 table = svc.user ∧ readLE m 8 (table+56) = address svc.domainPC ∧

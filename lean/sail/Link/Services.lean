@@ -1,4 +1,4 @@
-import SourceBorrow
+import Link.Transaction
 import RegScript.Policy
 import Link.Memory
 
@@ -22,6 +22,11 @@ structure Services where
   schnorrPC : Nat
   domain : Nat → Bytes → Bool
   schnorr : VM.Domain → Bytes → Bytes → Bytes → Option Bool
+  transactionPC : Nat
+  txContext : Extensions.TxGet.Context
+
+def Services.transaction (h : Services) : Transaction :=
+  ⟨h.user, h.transactionPC, h.txContext⟩
 
 /-- A null chain entry selects the linked digest loop. -/
 def Services.chainTarget (h : Services) := (h.chainPC.map address).getD 0

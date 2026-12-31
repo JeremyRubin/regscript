@@ -51,13 +51,20 @@ inductive ServiceCall (h : Services) (domain : Nat → Prop) (w : Registers) (m 
       Mapped domain 8 (w 2) → readLE m 8 (w 2) = out → Mapped domain 1 out →
       ServiceCall h domain w m pc h.schnorrPC (h.schnorr d pk sig msg).isSome
         (predicateRAM m out (h.schnorr d pk sig msg))
+  | transaction {field index out data : Nat} :
+      h.transaction.Call domain w m pc field index out data →
+      ServiceCall h domain w m pc h.transactionPC
+        (h.transaction.value field index).isSome
+        (fun a => a = Transaction.reply m out data (h.transaction.value field index))
 
 variable {h : Services} {domain : Nat → Prop} {s : Cpu} {text : List Nat}
   {w : Registers} {m : RAM} {pc target fuel : Nat} {status : Bool} {change : RAM → Prop}
 
 theorem ServiceCall.link (call : ServiceCall h domain w m pc target status change) :
     w 1 = address pc := by
-  cases call <;> assumption
+  cases call with
+  | transaction args => exact args.link
+  | _ => assumption
 
 theorem ServiceCall.resume (call : ServiceCall h domain w m pc target status change)
     (hit : AtPC text domain s fuel target w m) :
@@ -66,7 +73,7 @@ theorem ServiceCall.resume (call : ServiceCall h domain w m pc target status cha
   obtain ⟨a,legal⟩ : ∃ a, change a := by
     cases call with
     | digest | sighash | chain => exact outputRAM.exists _ _ _ _
-    | checkDomain => exact ⟨_,rfl⟩
+    | checkDomain | transaction => exact ⟨_,rfl⟩
     | checkSignature => exact predicateRAM.exists _ _ _
   obtain ⟨back,t,ready,data,held,bit⟩ :=
     hit.hostReturn a (show status.toNat < 2^64 by cases status <;> decide)
@@ -91,6 +98,16 @@ variable {post other : Cpu → Prop}
 
 theorem ThroughMemory.services (run : ThroughMemory text domain post s) :
     ThroughServices text domain h post s := .memory run (fun _ live => .done live)
+
+theorem ThroughTransaction.services (run : ThroughTransaction text domain h.transaction post s) :
+    ThroughServices text domain h post s := by
+  cases run with
+  | memory exec => exact exec.services
+  | call hit args next =>
+    refine .call hit (.transaction args) ?_
+    intro back t a regs ram held bit change
+    subst a
+    exact (next back t regs ram held bit).services
 
 theorem ThroughServices.bind (run : ThroughServices text domain h post s)
     (step : ∀ t, post t → ThroughServices text domain h other t) :
