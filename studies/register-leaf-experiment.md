@@ -11,8 +11,8 @@ bytes with a third instruction for reading bits.
 [Stack Script comparison](compact-fips205.md)
 
 The [current application draft](../slh-dsa-sha2-128s-script.md) runs
-one `CHAIN` per WOTS+ digit in a **182-byte program**. Packing the
-signature and key material in one stream gives an 8,205-byte depth-one
+one `CHAIN` per WOTS+ digit in a **185-byte program**. Packing the
+signature and key material in one stream gives an 8,208-byte depth-one
 witness. The table below breaks down the earlier batched prototype.
 
 | Serialized witness component | Bytes |

@@ -2,7 +2,7 @@
 
 Register Script proposes a way to verify post-quantum signatures in
 Bitcoin spending programs. One Pay-to-Merkle-Root (P2MR) output can
-offer a 577-byte witness with a fresh one-time key and an 8,205-byte
+offer a 577-byte witness with a fresh one-time key and an 8,208-byte
 standard SLH-DSA path for transaction replacement or backup recovery.
 The wallet commits to both verifiers when it funds the output. Nodes
 run either program with the same instruction set and charge its work
@@ -53,7 +53,7 @@ are part of Register Script. They cover `TXGET`, `LOADPATH`, `PATH TAPBRANCH`,
 | --- | --- | --- |
 | [Register Script curve instructions](register-curves.md) | Consensus (soft fork) | `LOADCURVE` selects a named or explicit domain. `BIP340SCHNORRVERIFY` requires the expected verdict for an x-only signature over a 32-byte message. |
 | [Legacy Cryptographic Hashes for RegScript](register-script-legacy-hashes.md) | Consensus (soft fork) | Optional `0xda` upgrade for RIPEMD-160 and SHA-1, with Bitcoin HASH160 composed from SHA256 and RIPEMD-160 |
-| [Standard SLH-DSA-SHA2-128s](slh-dsa-sha2-128s-script.md) | Applications | A 182-byte program that checks a standard signature on the transaction digest |
+| [Standard SLH-DSA-SHA2-128s](slh-dsa-sha2-128s-script.md) | Applications | A 185-byte program that checks a standard signature on the transaction digest |
 | [Certified subtree directory](compact-slh-signatures.md) | Applications | Save 416 signature bytes per spend by enrolling 512 subtrees before funding |
 | [Compact one-time Winternitz](one-time-wots.md) | Applications | A 577-byte witness with a key the wallet retires before signing |
 | [Succinct stateless signatures](yukon-register-signatures.md) | Applications | A 2,424-byte Winternitz code tree signature and signed comparison profiles |
@@ -164,8 +164,8 @@ to reproduce it.
 
 ## Transaction introspection costs
 
-The vault trigger and withdrawal total **801 raw witness bytes**
-or **751 bytes** with compact Zstd on the trigger.
+The vault trigger and withdrawal total **789 raw witness bytes**
+or **743 bytes** with compact Zstd on the trigger.
 The published Tapscript pair totals **316 bytes** for the corresponding
 inputs. Each cell below shows **raw program bytes + other witness bytes =
 total bytes**. The estimates for template digests use the earlier flat
@@ -173,11 +173,11 @@ encoding.
 
 | Spend | RegScript today | Tapscript comparison | Flat template-digest projection |
 | --- | ---: | --- | --- |
-| Vault trigger | 307 + 239 = 546 | 41 + 170 = 211 with `OP_VAULT` | 451 + 246 = 697 for CTV, 479 + 246 = 725 for APOAS |
-| Delayed withdrawal | 114 + 141 = 255 | 37 + 68 = 105 with CSV and CTV | **40 + 37 = 77** with CTV, or with APOAS before an input-count check |
-| Vault recovery | 117 + 141 = 258 | 34 + 69 = 103 with `OP_VAULT_RECOVER` | 181 + 148 = 329, flat encoding |
-| Counter with state in the output commitment | 182 + 110 = 292 | 20 + 38 = 58 for a single-leaf CCV counter | — |
-| Counter with state in a second output | 145 + 149 = 294 | 446 + 239 = 685 for the published `OP_CAT` caboose | — |
+| Vault trigger | 301 + 239 = 540 | 41 + 170 = 211 with `OP_VAULT` | 451 + 246 = 697 for CTV, 479 + 246 = 725 for APOAS |
+| Delayed withdrawal | 108 + 141 = 249 | 37 + 68 = 105 with CSV and CTV | **40 + 37 = 77** with CTV, or with APOAS before an input-count check |
+| Vault recovery | 111 + 141 = 252 | 34 + 69 = 103 with `OP_VAULT_RECOVER` | 181 + 148 = 329, flat encoding |
+| Counter with state in the output commitment | 183 + 110 = 293 | 20 + 38 = 58 for a single-leaf CCV counter | — |
+| Counter with state in a second output | 139 + 149 = 288 | 446 + 239 = 685 for the published `OP_CAT` caboose | — |
 
 In the flat encoding, the CTV sketch would reduce the two spends from
 1,107 to 774 bytes. The withdrawal alone would save 28 bytes against
@@ -190,24 +190,24 @@ the Tapscript withdrawal with CSV and CTV.
 
 ## Standard FIPS-205 spend
 
-The published SLH-DSA-SHA2-128s example uses a 182-byte
+The published SLH-DSA-SHA2-128s example uses a 185-byte
 program. It calls `CHAIN` once per Winternitz chain in a loop. Its
 three-byte directory reserves 35 slots of 16 bytes, and its 7,984-byte
 witness stream fits in one item. An earlier prototype used one `CHAINS`
 instruction for each set of 35 chains and split its arguments into 34 items.
 
 Using [direct `CHAIN` inputs](register-script-introspection.md#chain-inputs)
-reduces this program to 176 bytes and its dispatch count from 871 to
-381. The table and signed example below use the published program.
+reduces this program to 179 bytes and its dispatch count from 878 to
+388. The table and signed example below use the published program.
 
 | Register verifier | Witness in the signed example | Witness that funds every valid round count |
 | --- | ---: | ---: |
-| Current draft, scalar `REPEAT` and `CHAIN` | 8,205 B, no annex | 8,205 B |
+| Current draft, scalar `REPEAT` and `CHAIN` | 8,208 B, no annex | 8,208 B |
 | Earlier experiment, batched `CHAINS` | 8,253 B, no annex | 13,061 B |
 
-The **8,205-byte witness covers every valid signature without an annex**.
-It reserves 8,369 CU, or 33,476 ticks. The signed example uses 8,470
-ticks and the conservative all-signature bound is 13,012. Each round
+The **8,208-byte witness covers every valid signature without an annex**.
+It reserves 8,372 CU, or 33,488 ticks. The signed example uses 8,621
+ticks and the conservative all-signature bound is 13,020. Each round
 pays for its padded full preimage, including already prepared blocks.
 Repeated visits to prefix segments are grouped once per chain.
 [Scalar BIP vectors](slh-dsa-sha2-128s-script.md#test-vector-and-reference-implementation) ·
@@ -226,10 +226,10 @@ newer entries are ahead of it. Routines share the same memory.
 [Native memory bounds](interpreter/README.md#memory-bound)
 
 The Recursive Stwo example verifies a 224,896-byte proof and hints.
-The batched replay uses a **5,831-byte** compact Zstd item. Plain
-calls use a **17,602-byte** item including 24 bytes of slot choices.
+The batched replay uses a **5,863-byte** compact Zstd item. Plain
+calls use a **17,898-byte** item including 26 bytes of slot choices.
 Both sizes include the selector and decoded length. The respective
-witnesses occupy 230,738 and 242,509 bytes.
+witnesses occupy 230,770 and 242,805 bytes.
 [Transport measurements](p2mr-program-compression.md#compression-measurements) ·
 [Memory measurements](studies/declared-deque-results.md) · [Historical comparison](studies/stark/routines/release.md)
 
@@ -244,18 +244,18 @@ all outputs using the same key.
 
 | Verifier | Decoded program | Signature | Raw witness | Selected witness | Established spend signatures per key | Signing queries in coverage model† |
 | --- | ---: | ---: | ---: | ---: | --- | ---: |
-| Standard SLH-DSA-SHA2-128s | 182 | 7,856 | 8,205 | 8,205 | Up to 2^64 | — |
-| [SHRINCS, BXMSS-8](shrincs-signatures.md) | 193 | 659 | 891 | 891 | 256 leaf indices per key§ | — |
-| [SHRINCS, stateless fallback](shrincs-signatures.md) | 197 | 5,776 | 6,012 | 6,012 | 2⁴⁰ in draft analysis§ | — |
-| Compact Winternitz code trees, radix 128 | 203 | 2,424 | 2,666 | **2,658** | Proof open | 2⁴⁰ |
-| Compact Winternitz code trees, radix 64 | 203 | 2,520 | 2,762 | 2,754 | Proof open | 2⁴⁰ |
-| [Layered ring (RING)](layered-ring-signatures.md) | 561 | 2,526 | 3,128 | 3,104 | Proof open | Unestablished‡ |
-| Grouped Winternitz code trees | 225 | 3,468 | 3,732 | 3,719 | Proof open | 2⁴³ |
-| Five-layer radix-32 code trees for cold signing | 225 | 3,962 | 4,226 | 4,209 | Proof open | 2⁴³ |
-| Winternitz code trees (WCT5) | 214 | 3,068 | 3,337 | 3,326 | Proof open | 2⁴⁰ |
+| Standard SLH-DSA-SHA2-128s | 185 | 7,856 | 8,208 | 8,208 | Up to 2^64 | — |
+| [SHRINCS, BXMSS-8](shrincs-signatures.md) | 196 | 659 | 894 | 894 | 256 leaf indices per key§ | — |
+| [SHRINCS, stateless fallback](shrincs-signatures.md) | 200 | 5,776 | 6,015 | 6,015 | 2⁴⁰ in draft analysis§ | — |
+| Compact Winternitz code trees, radix 128 | 206 | 2,424 | 2,669 | **2,661** | Proof open | 2⁴⁰ |
+| Compact Winternitz code trees, radix 64 | 206 | 2,520 | 2,765 | 2,757 | Proof open | 2⁴⁰ |
+| [Layered ring (RING)](layered-ring-signatures.md) | 573 | 2,526 | 3,140 | 3,115 | Proof open | Unestablished‡ |
+| Grouped Winternitz code trees | 228 | 3,468 | 3,735 | 3,722 | Proof open | 2⁴³ |
+| Five-layer radix-32 code trees for cold signing | 228 | 3,962 | 4,229 | 4,211 | Proof open | 2⁴³ |
+| Winternitz code trees (WCT5) | 217 | 3,068 | 3,340 | 3,329 | Proof open | 2⁴⁰ |
 | Yukon-inspired FORS and fixed-sum hypertree | 160 | 4,320 | 4,535 | 4,535 | Proof open | 2³⁵ |
-| Yukon-inspired guarded graph and fixed-sum hypertree | 310 | 3,120 | 3,487 | 3,469 | Proof open | 2³⁸ |
-| Certified directory | 225 | 7,440 | 7,832 | 7,832 | Up to 2^64 − 65,536 | — |
+| Yukon-inspired guarded graph and fixed-sum hypertree | 309 | 3,120 | 3,486 | 3,469 | Proof open | 2³⁸ |
+| Certified directory | 228 | 7,440 | 7,835 | 7,835 | Up to 2^64 − 65,536 | — |
 | One-time Winternitz draft, 26 radix-32 chains | 90 | 432 | 577 | 577 | **1** | — |
 | One-time Winternitz study, 22 radix-64 chains | 90 | 368 | 513 | 513 | **1** | — |
 
@@ -292,7 +292,7 @@ no further signing use. [FIPS 205 §11](https://nvlpubs.nist.gov/nistpubs/FIPS/N
 
 The radix-128 compact profile uses 19 upper chain states per layer,
 saving 96 bytes per self-transfer over radix 64. The signed transaction
-occupies **2,754 bytes (759 vB)** with compact Zstd. Building an upper tree costs
+occupies **2,757 bytes (760 vB)** with compact Zstd. Building an upper tree costs
 5,060,427,776 chain steps, up from 2,906,652,672. Both use the same
 42-bit forest geometry and have open concrete forgery bounds.
 [Compact WCT profiles](yukon-register-signatures.md#how-the-scalar-chain-price-changes-the-choice) ·
@@ -373,15 +373,15 @@ python3 -m unittest discover -s demo
 The vector replay checks the program against the assembler, reconstructs
 the input digest, verifies the Pure signature with a separate implementation,
 executes the leaf and checks the serialized witness hash. The recorded
-unpadded input executes **871 instructions and spends 8,470 ticks**
+unpadded input executes **878 instructions and spends 8,621 ticks**
 including entry. Replay is offline.
 The guide lists the companion vectors and the OpenSSL prerequisite for
 optional fresh-signature tests. [Replay guide and vector provenance](demo/README.md)
 
 ## Review material
 
-- The 182-byte FIPS verifier uses unsigned field operations. Its program and every other hash-based verifier profiled in the suite omit `MUL`. The arithmetic study measures the benefit of wider numeric operands and multiplication separately on a Finney field limb. [Arithmetic measurements and encoding choices](studies/arithmetic/README.md)
-- The 64-bit word ISA uses eight-byte big-endian registers for arithmetic, fixed four-byte little-endian witness loads, and explicit compact encoding at application boundaries. [Word encodings](register-script.md#constants-and-witness-reads)
+- The 185-byte FIPS verifier uses unsigned field operations. Its program and every other hash-based verifier profiled in the suite omit `MUL`. The arithmetic study measures the benefit of wider numeric operands and multiplication separately on a Finney field limb. [Arithmetic measurements and encoding choices](studies/arithmetic/README.md)
+- Arithmetic, predicates and framed lengths use eight-byte little-endian words. Transaction amounts feed arithmetic directly. `LOAD32` zero-extends four little-endian witness bytes. [Word encodings](register-script.md#constants-and-witness-reads)
 - RegScript retains `CHAIN` and `PATH` for verification speed. On an Apple M4, the historical 199-byte SLH-DSA verifier took 82 µs on the benchmark signature. The compact shared routine using a SHA-256 midstate took 264 µs. [Same-signature benchmark and fresh P2MR spend](studies/hash-routines.md)
 - `XOR`, `AND`, `OR`, `INVERT` and `BYTEREV` operate on byte strings up to 520 bytes. [Encoding and unequal-length behavior](register-script.md#byte-strings-and-bitwise-operations)
 - [Great Script Restoration and Register Script](studies/gsr.md) compares the same SHRINCS signatures in both languages. The historical two-leaf Register Script spends weigh 1,301 WU for BXMSS-8 and 6,425 WU for stateless fallback, versus 1,447 and 6,742 WU on the GSR prototype.

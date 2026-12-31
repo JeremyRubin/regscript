@@ -270,8 +270,8 @@ default. Under the normalized operation tariff the scanner proved a
 ceiling of 4,791.
 With 5,000 compute units and enough physical weight left in a block, a
 newly funded leaf with the same body and a 4,791-unit header could fit.
-The current FIPS leaf commits to the default form. Its 8,205-byte
-witness contributes 8,369 CU. The packing benefit depends on the final
+The current FIPS leaf commits to the default form. Its 8,208-byte
+witness contributes 8,372 CU. The packing benefit depends on the final
 tariff and how often compute constrains block construction.
 [FIPS witness](../../slh-dsa-sha2-128s-script.md#test-vector-and-reference-implementation)
 · [Normalized reservations](corpus.json)

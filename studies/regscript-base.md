@@ -120,7 +120,7 @@ when an instruction reads each operand and charges its work.
 | --- | --- |
 | CONST, MOVE | Copy a bounded value. CONST takes a framed literal from code. MOVE resolves a scalar, which can charge for reading a memory region. Both use ordinary result destinations. |
 | READ, ARG | Advance the stream by a checked length. READ takes a nonzero byte count. ARG consumes a shortest-form CompactSize length and permits lengths from zero through 520. |
-| LOAD32, LOADCOMPACT | Consume four little-endian bytes or one canonical CompactSize respectively. Return an eight-byte big-endian word, including for zero. |
+| LOAD32, LOADCOMPACT | Consume four little-endian bytes or one canonical CompactSize respectively. Return an eight-byte little-endian word, including for zero. |
 | PACKCOMPACT | Require a word. Choose the shortest CompactSize tag and emit its little-endian payload when required. |
 | PACK, UNPACK | Select minimal signed-magnitude Script number, unsigned little-endian, or unsigned big-endian. Preserve the nine-byte signed minimum, empty zero, unsigned input padding and rejection of invalid formats. |
 | SIZE, EQUAL, VERIFY_EQUAL | Encode length as a word, or compare length and all live bytes. EQUAL returns a canonical boolean. VERIFY_EQUAL asserts equality with its scalar or inline literal and has no destination write. |

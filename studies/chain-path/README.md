@@ -1,9 +1,9 @@
 # Do CHAIN and PATH still earn their opcodes?
 
-The current SLH-DSA program takes **182 bytes** with `CHAIN` and
-`PATH`, or **247 bytes** with ordinary hash loops. The entire depth-one
-witness grows by the same 65 bytes. Both program lengths fit in a
-single CompactSize byte.
+The current SLH-DSA program takes **185 bytes** with `CHAIN` and
+`PATH`, or **257 bytes** with ordinary hash loops. The depth-one witness
+grows by 74 bytes. The larger program adds 72 bytes and its CompactSize
+length grows from one byte to three.
 [`CHAIN`](../../register-script.md#op-chain) · [`PATH`](../../register-script.md#op-path)
 
 In the timing study at revision `1540d5c5`, the earlier 197-byte
@@ -27,12 +27,12 @@ raw and compact Zstd witnesses.
 
 | Workload | RegScript with dedicated opcodes | RegScript with ordinary instructions | GSR | Simplicity |
 | --- | ---: | ---: | ---: | ---: |
-| SLH-DSA-SHA2-128s | 8,205 B | 8,270 B | 8,759 B | 12,577 B |
-| Winternitz `0x04` | 673 B | 687 B | 958 B | 2,192 B |
-| Winternitz `0x08` | 415 B | 429 B | 682 B | 1,846 B |
+| SLH-DSA-SHA2-128s | 8,208 B | 8,282 B | 8,760 B | 12,580 B |
+| Winternitz `0x04` | 673 B | 690 B | 956 B | 2,195 B |
+| Winternitz `0x08` | 415 B | 432 B | 679 B | 1,847 B |
 
 The ordinary `0x08` verifier declares 5,000 CU in its program. The
-429-byte witness includes that declaration and needs no annex padding.
+432-byte witness includes that declaration and needs no annex padding.
 To sign and replay the three ordinary programs, use Node.js for the
 playground assembler and an OpenSSL CLI with SLH-DSA support. The
 [replay](ordinary_p2mr.py) checks each fresh signature, runs the

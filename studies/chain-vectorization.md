@@ -3,7 +3,7 @@
 In the first RegScript verifier, replacing a 35-chain batch instruction
 with a counted loop added just 16 program bytes. It also raised the
 number of executed instructions from 151 to 1,131. The current scalar
-program takes 182 bytes, with an 8,205-byte depth-one witness that funds
+program takes 185 bytes, with an 8,208-byte depth-one witness that funds
 every valid signature without an annex. Each version checks
 a standard SLH-DSA-SHA2-128s signature on its P2MR transaction digest.
 

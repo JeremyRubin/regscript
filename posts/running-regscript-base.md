@@ -57,9 +57,9 @@ Lean checks the rounds for every starting value and tracks the bytes
 
 Both verifiers charge for the `CHAIN` instruction as a whole. If Base
 charged each round as another instruction, a spend with exactly enough
-ticks could pass in C and fail in Base. For the current 182-byte FIPS 205
-program, the unpadded spend used 8,470 ticks, executed 871 instructions,
-called SHA-256 2,101 times, and processed 4,269 SHA-256 blocks.
+ticks could pass in C and fail in Base. For the current 185-byte FIPS 205
+program, the unpadded spend used 8,621 ticks, executed 878 instructions,
+called SHA-256 2,161 times, and processed 4,389 SHA-256 blocks.
 An optimized verifier can check these same counters with the same program
 and witness.
 [Signed SLH-DSA spend](../slh-dsa-sha2-128s-script.md) ·
