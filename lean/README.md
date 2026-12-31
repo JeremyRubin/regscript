@@ -6,7 +6,7 @@
 | --- | --- |
 | Main results | [Headline](RegScript/Headline.lean) and [RV64](HeadlineRV64.lean) state the main comparisons. The [proof map](RegScript/README.md) links each to its proof. |
 | Release | [RegScript.Release](RegScript/Release.lean) is the default Lake target. |
-| RV64 execution | [Sail](sail/README.md) builds separately. The three CheckSail files target the release modules. The [port is incomplete](sail/README.md#which-image-is-checked). |
+| RV64 execution | [Sail](sail/README.md) builds separately. The three CheckSail files target the modules at `ab2b8ee1`. The [port is incomplete](sail/README.md#which-image-is-checked). |
 | Development | [Lake](lakefile.toml) lists the executables and optional libraries. [Additional roots](proof-roots.toml) separate the tools, experiments and historical examples. |
 
 Run `python3 -B check_graph.py` from this directory to count the local
@@ -1405,12 +1405,12 @@ callback arguments, slot reuse and tentative writes after failure.
 The [mutation tests](check_source_changes.py)
 check that altered instructions break the expected proofs.
 
-CI also runs `python3 -B sail/check.py` in a separate job.
+CI checks the address-specific proofs against the release at `ab2b8ee1`.
 The [Sail checks](sail/README.md) build pinned external Lean sources
 and compare decoding, encoding and execution on the RV64IM profile.
-Every execution proof uses the same release link. The final comparison
-with the release models requires a new execution proof for the instruction
-loop and policy handler. The standalone proof imports the pooled execution proof.
+The address-specific proof of return uses that image’s word encoding
+and instruction addresses. The active verifier has a separate linked
+simulation check. The standalone proof imports the pooled execution proof.
 See the [path inventory](PROOF_TRUST.md#linked-rv64-verifier) for coverage.
 The first run needs network access.
 
@@ -1420,9 +1420,12 @@ The import order lets Lean resolve shared definitions from the
 release build while checking the linked proofs against them.
 
 ```sh
-lake build RegScript.Release
-python3 -B sail/check.py --output ../build/sail-replay
-export LEAN_PATH="$PWD/.lake/build/lib/lean:$PWD/../build/sail-replay"
+git worktree add --detach ../build/rv64-base ab2b8ee1d68123b41f3e72db9322a485ff42f56c
+base="$PWD/../build/rv64-base/lean"
+(cd "$base" && python3 -B check_rv64.py --check && lake exe generate_c --check && lake build RegScript.Release)
+python3 -B sail/check.py --release "$base" --output ../build/sail-replay
+python3 -B check_extension_sail.py ../build/sail-replay
+export LEAN_PATH="$base/.lake/build/lib/lean:$PWD/../build/sail-replay"
 lean --tstack=400000 -DwarningAsError=true CheckSailImage.lean
 lean -j1 --tstack=400000 -DwarningAsError=true -DElab.async=false \
   -o ../build/sail-replay/CheckSailRelease.olean CheckSailRelease.lean

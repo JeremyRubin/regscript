@@ -139,16 +139,19 @@ def model_key():
     return f"{platform.system()}-{platform.machine()}-{digest.hexdigest()}"
 
 
-def check(work, jobs=1, model_cache=None):
+def check(work, release, jobs=1, model_cache=None):
     # Elaborate local files in place so Clang imports can find the
     # translation unit relative to lean-toolchain.
     sail = LEAN / "sail"
+    image = Path("RegScript/RV/Verifier/Image.lean")
+    if (release / image).read_bytes() != (LEAN / image).read_bytes():
+        raise ValueError("Sail model and address-specific proofs target different images")
     generated = source("LeanRV64D.InstsEnd")
     special = {
         "SailSlice": slice_instructions(generated),
         "FlatSlice": slice_instructions(generated, memory=True),
         "SailDecoder": decoder_prefix(generated),
-        "VerifierChecks": verifier_checks((LEAN / "RegScript/RV/Verifier/Image.lean").read_text()),
+        "VerifierChecks": verifier_checks((release / image).read_text()),
     }
     graph = {}
     roots = {}
@@ -165,7 +168,7 @@ def check(work, jobs=1, model_cache=None):
             data = source(name) if package in SOURCES else special[name]
             path.write_bytes(data)
         else:
-            root = LEAN if package == "RegScript" else sail
+            root = release if package == "RegScript" else sail
             path = root / relative
             data = path.read_bytes()
         roots[name] = root
@@ -199,7 +202,7 @@ def check(work, jobs=1, model_cache=None):
                 return
         print(f"Checking {name}", flush=True)
         subprocess.run(["lean", "-j2", "--tstack=400000", f"--root={root}",
-                        "-o", output, root / relative], cwd=LEAN,
+                        "-o", output, root / relative], cwd=release,
                        env={**os.environ, "LEAN_PATH": str(work)}, check=True)
         if cached is not None:
             cached.parent.mkdir(parents=True, exist_ok=True)
@@ -224,6 +227,7 @@ def check(work, jobs=1, model_cache=None):
 
 if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
+    parser.add_argument("--release", type=Path, help="lean directory of the address-specific verifier")
     parser.add_argument("--output", type=Path, help="keep the checked modules in a new directory")
     parser.add_argument("--jobs", type=int, default=1, help="maximum concurrent Lean processes")
     parser.add_argument("--model-cache", type=Path, help="trusted cache of upstream Lean modules")
@@ -232,12 +236,15 @@ if __name__ == "__main__":
     if args.model_key:
         print(model_key())
         raise SystemExit
+    if not args.release:
+        parser.error("--release must point to the lean directory at ab2b8ee1")
+    release = args.release.resolve()
     BUILD.mkdir(parents=True, exist_ok=True)
     fetch()
     if args.output:
         work = args.output.resolve()
         work.mkdir(parents=True)
-        check(work, args.jobs, args.model_cache)
+        check(work, release, args.jobs, args.model_cache)
     else:
         with tempfile.TemporaryDirectory(dir=BUILD) as temp:
-            check(Path(temp), args.jobs, args.model_cache)
+            check(Path(temp), release, args.jobs, args.model_cache)

@@ -1,6 +1,19 @@
 # RV64 instruction checks against Sail
 
-Run `python3 lean/sail/check.py` from the repository root. This separate
+The address-specific proofs use the release model linked at `ab2b8ee1`.
+From the repository root, run
+
+```sh
+git worktree add --detach build/rv64-base ab2b8ee1d68123b41f3e72db9322a485ff42f56c
+python3 -B lean/sail/check.py --release build/rv64-base/lean --output build/sail-replay
+```
+
+The checker reads the local proof files here, checks that the two
+`Image.lean` files match and resolves their RegScript imports in that
+worktree. The [active verifier check](#extended-verifier) builds its
+own image from the current sources.
+
+This separate
 check needs Git, Python 3.9 or later, Clang and the toolchain in
 [lean-toolchain](../lean-toolchain). The Clang frontend uses
 `REGSCRIPT_CLANG` or `/usr/bin/clang`.
