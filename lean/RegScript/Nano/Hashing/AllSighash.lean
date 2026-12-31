@@ -1,3 +1,4 @@
+import RegScript.Nano.Circuit.BitFacts
 import RegScript.Nano.Program.CompiledSighash
 import RegScript.Nano.Circuit.InputFields
 
@@ -19,7 +20,9 @@ private theorem pick_eq (a : BVExpr.Assignment) (b : ByteExpr) (v : UInt8) (x y 
   have eq : ((same b v).eval a).getLsbD 0 = (byte a b == v) := by
     simp only [same, literal, BVExpr.eval_un, BVExpr.eval_extract, BVExpr.eval_bin, BVExpr.eval_append,
       BVExpr.eval_const, BVUnOp.eval_not, BVBinOp.eval_add, BVBinOp.eval_xor, byte]
-    bv_decide
+    rw [BitFacts.same]
+    apply Bool.eq_iff_iff.mpr
+    rw [beq_iff_eq, beq_iff_eq, ← UInt8.toBitVec_inj]
   have bit (k : BitVec 1) (p q : BitVec 257) :
       (p &&& k.replicate 257) ||| (q &&& ~~~(k.replicate 257)) =
         if k.getLsbD 0 then p else q := by

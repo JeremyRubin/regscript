@@ -1,3 +1,4 @@
+import RegScript.Nano.Circuit.BitFacts
 import RegScript.Nano.Directory.View
 import RegScript.Nano.Original.Admission
 
@@ -84,7 +85,7 @@ private theorem packed_eq (v : BitVec 65) (paid : PooledEntry.Receipt) (ok : Ent
   rename_i flag
   cases ok
   change (1#1 ++ (v.extractLsb' 32 32 ++ v.extractLsb' 0 32))=v
-  bv_decide
+  exact BitFacts.assemble _ flag
 
 /-- Physical data used after admission consists of the public debit, the
 selected program and directory, and the original authenticated channels. -/
