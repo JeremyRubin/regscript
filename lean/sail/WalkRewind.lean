@@ -37,7 +37,7 @@ structure Revisit (code : List Insn) (start : Nat) : Prop where
     .read 1 (op.plus (w 13) 33) fun width =>
       let t := rewound op w pos width
       .write 8 (op.plus (w 12) 16) (t 10) <|
-      .tail (address (start+439)) t
+      .tail (address (start+159)) t
 
 variable {domain : Nat → Prop} {v w : Registers} {pc p len start n j left fuel pos width : Nat}
   {m a : RAM} {s : Cpu} {text : List Nat} {ord : UInt8}
@@ -112,7 +112,7 @@ theorem Revisit.back (code : Revisit (loadLinked text 0) start) (ranges : Ranges
   have narrow : pos < 2^32 := endPos ▸ read_fits a 4 (v 12+12*n+28)
   have value (op : Alu) :
       rewound op w pos width 10 = extendWord op (op.subWord (op.signed 32 pos) width) := rfl
-  have go : Link.AtPC text domain s (fuel+7) (start+439) (rewound rv w pos width)
+  have go : Link.AtPC text domain s (fuel+7) (start+159) (rewound rv w pos width)
       (storeLE a 8 (v 12+16) (pos-width)) := by
     apply hit.then_segment ranges.image (by decide)
     rw [code.rewind, addr, ptr,

@@ -10,14 +10,12 @@ set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem layout_end : WalkBatch.Preflight.BankEnd code routineScanSite := by
   constructor
-  · intro op w; rfl
-  · intro w; rfl
-  · intro op w; rfl
+  all_goals rw [Indexed.replay_eq]; intros; rfl
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem layout_implicit : WalkBatch.Preflight.ImplicitBank code routineScanSite :=
-  ⟨by intro op w; rfl⟩
+  ⟨by rw [Indexed.replay_eq]; intros; rfl⟩
 
 open WalkBatch.Preflight in
 set_option maxRecDepth 65536 in
@@ -42,32 +40,23 @@ theorem implicit_preflight {domain : Nat → Prop} {v w caller : Registers} {s :
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem layout_calls : WalkBatch.Preflight.LayoutCalls code routineScanSite 2335 2323 := by
+theorem layout_calls : WalkBatch.Preflight.LayoutCalls code routineScanSite 2348 2336 := by
   constructor
-  · intro p op w; cases p <;> rfl
-  · intro p; cases p <;> decide +kernel
-  · intro p w; cases p <;> rfl
+  · rw [Indexed.replay_eq]; intro p op w; cases p <;> rfl
+  · rw [Indexed.direct_eq]; intro p; cases p <;> rfl
+  · rw [Indexed.replay_eq]; intro p w; cases p <;> rfl
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem header_declaration : WalkBatch.Preflight.DeclarationCode code routineScanSite := by
   constructor
-  · intro op w; rfl
-  · intro op w; rfl
-  · intro op w; rfl
+  all_goals rw [Indexed.replay_eq]; intros; rfl
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem header_counts : WalkBatch.Preflight.HeaderCountCode code routineScanSite := by
   constructor
-  · intro op w; rfl
-  · intro op w; rfl
-  · intro op w; rfl
-  · intro w; rfl
-  · intro op w; rfl
-  · intro op w; rfl
-  · intro w; rfl
-  · intro op w; rfl
+  all_goals rw [Indexed.replay_eq]; intros; rfl
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
@@ -78,8 +67,7 @@ set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem layout_debit : WalkBatch.Preflight.HeaderDebit code routineScanSite := by
   constructor
-  · intro op w; rfl
-  · intro op w; rfl
+  all_goals rw [Indexed.replay_eq]; intros; rfl
 
 open WalkBatch.Preflight in
 set_option maxRecDepth 65536 in
@@ -100,27 +88,23 @@ theorem header_preflight {domain : Nat → Prop} {v w caller : Registers} {s : C
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem layout_setup : WalkBatch.Preflight.BankSetup code routineScanSite :=
-  ⟨by intro op w; rfl⟩
+  ⟨by rw [Indexed.replay_eq]; intros; rfl⟩
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem layout_test : WalkBatch.Preflight.BankTest code routineScanSite := by
   constructor
-  · intro op w; rfl
-  · intro op w; rfl
-  · intro op w; rfl
-  · decide +kernel
+  · rw [Indexed.replay_eq]; intros; rfl
+  · rw [Indexed.replay_eq]; intros; rfl
+  · rw [Indexed.replay_eq]; intros; rfl
+  · rw [Indexed.direct_eq]; rfl
   · rfl
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem layout_placement : WalkBatch.Preflight.BankPlacement code routineScanSite := by
   constructor
-  · intro op w; rfl
-  · intro op w; rfl
-  · intro op w; rfl
-  · intro op w; rfl
-  · intro op w; rfl
+  all_goals rw [Indexed.replay_eq]; intros; rfl
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
@@ -132,11 +116,11 @@ set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem deque_start : WalkBatch.Preflight.DequeStart code routineScanSite := by
   constructor
-  · intro op w; rfl
-  · intro op w; rfl
-  · decide +kernel
+  · rw [Indexed.replay_eq]; intros; rfl
+  · rw [Indexed.replay_eq]; intros; rfl
+  · rw [Indexed.direct_eq]; rfl
   · rfl
-  · intro op w; rfl
+  · rw [Indexed.replay_eq]; intros; rfl
 
 open WalkBatch.Preflight in
 set_option maxRecDepth 65536 in
@@ -155,23 +139,23 @@ set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem arena_start : WalkBatch.Preflight.ArenaStart code routineScanSite := by
   constructor
-  · intro op w; rfl
-  · decide +kernel
-  · intro op w; rfl
+  · rw [Indexed.replay_eq]; intros; rfl
+  · rw [Indexed.direct_eq]; rfl
+  · rw [Indexed.replay_eq]; intros; rfl
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem arena_choice : WalkBatch.Preflight.ArenaChoice code routineScanSite := by
   constructor
-  · intro op w; rfl
-  · decide +kernel
-  · intro w; rfl
-  · intro op w; rfl
-  · intro op w; rfl
-  · decide +kernel
-  · intro op w; rfl
-  · intro op w; rfl
-  · intro op w; rfl
+  · rw [Indexed.replay_eq]; intros; rfl
+  · rw [Indexed.direct_eq]; rfl
+  · rw [Indexed.replay_eq]; intros; rfl
+  · rw [Indexed.replay_eq]; intros; rfl
+  · rw [Indexed.replay_eq]; intros; rfl
+  · rw [Indexed.direct_eq]; rfl
+  · rw [Indexed.replay_eq]; intros; rfl
+  · rw [Indexed.replay_eq]; intros; rfl
+  · rw [Indexed.replay_eq]; intros; rfl
 
 open WalkBatch.Preflight in
 set_option maxRecDepth 65536 in
@@ -207,21 +191,21 @@ set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem arena_cursor : WalkBatch.Preflight.CursorCode code routineScanSite := by
   constructor
-  · intro op w; rfl
-  · intro op w; rfl
-  · decide +kernel
-  · intro op w; rfl
+  · rw [Indexed.replay_eq]; intros; rfl
+  · rw [Indexed.replay_eq]; intros; rfl
+  · rw [Indexed.direct_eq]; rfl
+  · rw [Indexed.replay_eq]; intros; rfl
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem exec_entry : WalkBatch.Preflight.ExecEntry code routineScanSite walkStart := by
   constructor
-  · intro op w; rfl
-  · intro op w; rfl
-  · intro op w; rfl
-  · intro w; rfl
-  · intro op w; rfl
-  · decide +kernel
+  · rw [Indexed.replay_eq]; intros; rfl
+  · rw [Indexed.replay_eq]; intros; rfl
+  · rw [Indexed.replay_eq]; intros; rfl
+  · rw [Indexed.replay_eq]; intros; rfl
+  · rw [Indexed.replay_eq]; intros; rfl
+  · rw [Indexed.direct_eq]; rfl
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in

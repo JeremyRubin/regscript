@@ -17,8 +17,8 @@ open CSource.ReleaseFrame
 def policyArgs (op : Alu) (w : Registers) (rd arg : Nat) :=
   put (put w 10 (op.plus (w rd) 0)) 11 (op.plus (w arg) 0)
 
-structure PolicyCall (code : List Insn) (site policy rd arg : Nat) : Prop where
-  args : ∀ op w, runSegment code op 4 site w =
+structure PolicyCall (code : List Insn) (entry site steps policy rd arg : Nat) : Prop where
+  args : ∀ op w, runSegment code op (steps+1) entry w =
     runSegment code op 2 (site+2) (policyArgs op w rd arg)
   call : Replay.callTarget code (site+2) = some (address policy)
 
@@ -29,11 +29,11 @@ def PolicyReturn (text : List Nat) (site : Nat) :=
 variable {domain : Nat → Prop} {v w u : Registers}
   {pc p len start policy byte compact take site addr fuel : Nat}
   {m a : RAM} {s : Cpu} {text bytes : List Nat} {bs : List UInt8} {kind : UInt8}
-variable {rd arg : Nat}
+variable {entry steps rd arg : Nat}
 
 theorem policyReturn_jump (exit_ : ScanExit text start)
     (jump : ∀ w, runSegment (loadLinked text 0) rv 1 (site+4) w =
-      .tail (address (start+437)) w) : PolicyReturn text site := by
+      .tail (address (start+144)) w) : PolicyReturn text site := by
   intro domain s v pc fuel w a hit frame
   exact exit_.packed (hit.then_tail exit_.image (by decide) (jump w)) frame
 
@@ -60,10 +60,10 @@ private theorem policy_result {status : Nat} {f : Option Wire.Frame}
       exact ⟨exit_, suffix⟩
     | _ => contradiction
 
-theorem PolicyCall.run (code : PolicyCall (loadLinked text 0) site policy rd arg)
+theorem PolicyCall.run (code : PolicyCall (loadLinked text 0) entry site steps policy rd arg)
     (scanner : Policy.Scanner text bytes addr policy byte compact take)
     (ret : PolicyReturn text site)
-    (hit : Link.AtPC text domain s fuel site w a) (frame : Frame domain v pc w a)
+    (hit : Link.AtPC text domain s fuel entry w a) (frame : Frame domain v pc w a)
     (h : Caller domain v pc p len) (input : OperandReader (v 12) p len a bs)
     (same : Outside v a m) (rom : Constants domain v addr bytes m)
     (reader : w rd = v 12) (selector : w arg = kind.toNat) :
@@ -71,7 +71,7 @@ theorem PolicyCall.run (code : PolicyCall (loadLinked text 0) site policy rd arg
       (Wire.CPolicyFrame.framed (scanPolicyFormat kind).toNat kind bs) := by
   have setup := code.args rv w
   rw [Replay.direct_call code.call] at setup
-  have first := hit.then_tail scanner.tail.image (by decide) setup
+  have first := hit.then_tail scanner.tail.image (Nat.succ_pos _) setup
   have entered := first
   obtain ⟨_, _, ready, _⟩ := entered
   let t := put (policyArgs rv w rd arg) 1 (address (site+4))
@@ -107,10 +107,9 @@ theorem PolicyCall.run (code : PolicyCall (loadLinked text 0) site policy rd arg
 structure PolicySites (text bytes : List Nat) (addr start policy byte compact take : Nat) : Prop where
   scanner : Policy.Scanner text bytes addr policy byte compact take
   exit_ : ScanExit text start
-  effect : PolicyCall (loadLinked text 0) (start+288) policy 12 14
-  effectReturn : PolicyReturn text (start+288)
-  packed : PolicyCall (loadLinked text 0) (start+467) policy 11 13
-  packedReturn : PolicyReturn text (start+467)
+  effect : PolicyCall (loadLinked text 0) (start+299) (start+299) 3 policy 12 13
+  effectReturn : PolicyReturn text (start+299)
+  packed : PolicyCall (loadLinked text 0) (start+483) (start+299) 4 policy 18 13
 
 end
 

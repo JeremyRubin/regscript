@@ -26,7 +26,7 @@ variable {domain : Nat → Prop} {v w t u r : Registers} {site start fuel slot d
 def Previous (domain : Nat → Prop) (v : Registers) (m : RAM) (dir : ReleaseControl.Directory)
     (origin i : Nat) (prior : Option (Nat × List UInt8)) : Prop :=
   ∀ j, i = j+1 → ∃ body code, prior = some body ∧ Row domain v m j origin body ∧
-    ReleaseControl.scan dir (some body.1) body.2 = .code code ∧
+    ReleaseControl.scan dir (some body.1) body.2 Extensions.reader = .code code ∧
     Peaks (row v j) m (ReleaseControl.summarize code).peak
 
 def RowResult (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v r : Registers)
@@ -43,13 +43,13 @@ theorem DirectoryLoop.fresh (loop : DirectoryLoop (loadLinked text 0) site)
     (args : TableArgs domain v r) (fields : Row domain v m i origin body)
     (input : RoutineInput domain v m (row v i) (origin+body.1) addr bytes body.2 d dir body.1)
     (read : ReadRow text domain s v r m site i (origin+body.1)) :
-    RowResult text domain s v r m site i (ReleaseControl.scan dir (some body.1) body.2) := by
+    RowResult text domain s v r m site i (ReleaseControl.scan dir (some body.1) body.2 Extensions.reader) := by
   obtain ⟨_, _, hit, state, dest, pointer, len⟩ :=
     loop.loadLength scanner.headers.image read fields
   obtain ⟨cost, t, z, done, same, changes, summary⟩ := code.preflight scanner hit
     (state.routine args hit dest fields.output) input pointer len
   refine ⟨cost, t, z, done, state.after same, changes, ?_⟩
-  cases parsed : ReleaseControl.scan dir (some body.1) body.2 <;>
+  cases parsed : ReleaseControl.scan dir (some body.1) body.2 Extensions.reader <;>
     rw [parsed] at summary <;> exact summary
 
 theorem DirectoryLoop.visit {prior : Option (Nat × List UInt8)}
@@ -60,7 +60,7 @@ theorem DirectoryLoop.visit {prior : Option (Nat × List UInt8)}
     (input : RoutineInput domain v m (row v i) (origin+body.1) addr bytes body.2 d dir body.1)
     (previous : Previous domain v m dir origin i prior)
     (adjacent : ∀ a, prior = some a → a.1 = body.1 → a = body) :
-    RowResult text domain s v r m site i (ReleaseControl.scan dir (some body.1) body.2) := by
+    RowResult text domain s v r m site i (ReleaseControl.scan dir (some body.1) body.2 Extensions.reader) := by
   have image := scanner.headers.image
   cases i with
   | zero =>

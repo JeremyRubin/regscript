@@ -26,8 +26,8 @@ variable {dir : ReleaseControl.Directory}
 theorem preflightDecision.complete (live : preflightDecision program work = .inr dir) :
     ∃ cost defs main,
       ReleaseDirectory.parse program = some (dir,cost) ∧ cost ≤ work.remaining.toNat ∧
-      ReleaseControl.definitionsUsing ReleaseControl.frame dir = some (.ready defs) ∧
-      ReleaseControl.scan dir none dir.main = .code main := by
+      ReleaseControl.definitionsUsing Extensions.reader dir = some (.ready defs) ∧
+      ReleaseControl.scan dir none dir.main Extensions.reader = .code main := by
   cases parsed : ReleaseDirectory.parse program with
   | none => simp [preflightDecision, programDecision, parsed] at live
   | some pair =>
@@ -41,15 +41,15 @@ theorem preflightDecision.complete (live : preflightDecision program work = .inr
     · rename_i complete
       cases live
       unfold classification at complete
-      cases defs : ReleaseControl.definitionsUsing ReleaseControl.frame dir with
+      cases defs : ReleaseControl.definitionsUsing Extensions.reader dir with
       | none => rw [defs] at complete; contradiction
       | some result =>
         rw [defs] at complete
         cases result with
         | success => contradiction
         | ready routines =>
-          change ReleaseRange.status (ReleaseControl.scan dir none dir.main).status = _ at complete
-          cases body : ReleaseControl.scan dir none dir.main with
+          change ReleaseRange.status (ReleaseControl.scan dir none dir.main Extensions.reader).status = _ at complete
+          cases body : ReleaseControl.scan dir none dir.main Extensions.reader with
           | invalid | success => rw [body] at complete; contradiction
           | code main => exact ⟨cost,routines,main,rfl,by omega,rfl,rfl⟩
     contradiction

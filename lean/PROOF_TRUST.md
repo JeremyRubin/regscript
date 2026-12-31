@@ -128,8 +128,9 @@ axioms are permitted. The word, meter and circuit proofs use bit and
 carry lemmas and kernel-checked normalization.
 
 The [current RV64 replay](sail/README.md#extended-verifier) checks
-the linked instructions. The address-specific proofs of return below
-refer to the image from `ab2b8ee1`.
+the linked instructions and proves preflight with the active reader.
+The complete verifier return proofs below still refer to the image
+from `ab2b8ee1`.
 
 ## Host status
 

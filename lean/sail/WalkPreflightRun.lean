@@ -63,7 +63,7 @@ theorem MainLoop.run (loop : MainLoop (loadLinked text 0) site start)
     (mem : Memory domain v p addr bytes wire m) (data : Directory domain v m d p dir none)
     (hit : Link.AtPC text domain s fuel site w a) (saved : Restores r w)
     (same : ScanChanges v a m) (state : ScanState v a st) (ok : Valid wire.length st)
-    (n : Nat) (run : (grammar dir none).run wire n st = some result) :
+    (n : Nat) (run : (grammar Extensions.reader dir none).run wire n st = some result) :
     Finished text domain s v r m site result := by
   induction n generalizing w a st fuel with
   | zero => contradiction
@@ -71,7 +71,7 @@ theorem MainLoop.run (loop : MainLoop (loadLinked text 0) site start)
     obtain ⟨cost, t, z, back, preserve, change, effect⟩ :=
       loop.returned scanner caller mem data hit saved same state ok
     rw [Grammar.run] at run
-    cases move : (grammar dir none).step wire st with
+    cases move : (grammar Extensions.reader dir none).step wire st with
     | inl status =>
       rw [move] at run effect
       cases Option.some.inj run
@@ -89,10 +89,10 @@ theorem MainLoop.scan (loop : MainLoop (loadLinked text 0) site start)
     (mem : Memory domain v p addr bytes wire m) (data : Directory domain v m d p dir none)
     (hit : Link.AtPC text domain s fuel site r m) (state : ScanState v m (initial wire)) :
     Finished text domain s v r m site
-      (ReleaseRange.status (ReleaseControl.scan dir none wire).status) := by
-  rw [← root_part]
+      (ReleaseRange.status (ReleaseControl.scan dir none wire Extensions.reader).status) := by
+  rw [← root_part Extensions.reader]
   exact loop.run scanner caller again mem data hit (Restores.refl _) (fun _ _ _ _ => rfl)
-    state (valid_initial wire) _ ((grammar dir none).classify_part wire)
+    state (valid_initial wire) _ ((grammar Extensions.reader dir none).classify_part wire)
 
 end Preflight
 

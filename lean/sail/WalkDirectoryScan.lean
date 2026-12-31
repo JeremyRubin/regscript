@@ -22,16 +22,16 @@ variable {domain : Nat → Prop} {v w t u r : Registers} {site start fuel slot d
   {rows : List (Nat × List UInt8)} {defs : List ReleaseControl.Routine}
 
 def classification (dir : ReleaseControl.Directory) : Wire.PreflightResult :=
-  match ReleaseControl.definitionsUsing ReleaseControl.frame dir with
+  match ReleaseControl.definitionsUsing Extensions.reader dir with
   | none => .malformed
   | some .success => .marker
-  | some (.ready _) => ReleaseRange.status (ReleaseControl.scan dir none dir.main).status
+  | some (.ready _) => ReleaseRange.status (ReleaseControl.scan dir none dir.main Extensions.reader).status
 
 def Scanned (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v r : Registers)
     (m : RAM) (site n : Nat) (dir : ReleaseControl.Directory) : Prop :=
   ∃ cost t z, Link.AtPC text domain s cost (exitPC (site+33) (classification dir)) t z ∧
     Steady r t ∧ RowChanges v 0 n z (installed v m) ∧ t 10 = statusCode (classification dir) ∧
-    ∀ defs, ReleaseControl.definitionsUsing ReleaseControl.frame dir = some (.ready defs) →
+    ∀ defs, ReleaseControl.definitionsUsing Extensions.reader dir = some (.ready defs) →
       Recorded v 0 z defs
 
 theorem DirectoryLoop.preflight {program : List UInt8} {cost : Nat}
@@ -48,7 +48,7 @@ theorem DirectoryLoop.preflight {program : List UInt8} {cost : Nat}
   obtain ⟨f, t, a, done, saved, changes, out⟩ :=
     loop.definitions routines scanner args data hit parsed count
   unfold Scanned classification
-  cases read : ReleaseControl.definitionsUsing ReleaseControl.frame dir with
+  cases read : ReleaseControl.definitionsUsing Extensions.reader dir with
   | none =>
     rw [read] at done out
     exact ⟨_, _, _, done, saved, changes, out, by intro defs bad; cases bad⟩

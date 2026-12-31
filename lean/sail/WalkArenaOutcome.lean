@@ -47,7 +47,7 @@ structure AtArena (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v t calle
   args : TableArgs domain v t
   frame : DequeFrame domain v t caller pc (clearLengths a workspace)
   data : RuntimeDirectory domain v a program (caller 11) addr bytes dir
-  records : ∀ defs, ReleaseControl.definitionsUsing ReleaseControl.frame dir = some (.ready defs) →
+  records : ∀ defs, ReleaseControl.definitionsUsing Extensions.reader dir = some (.ready defs) →
     Recorded v 0 a defs
   regs : ArenaRegs t workspace dir.cursorBanks.length
   selected : Selected text domain s t (clearLengths a workspace) site workspace width

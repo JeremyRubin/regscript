@@ -133,12 +133,12 @@ jobs:
         with:
           path: build/sail-model
           key: sail-model-${{ steps.sail.outputs.key }}
-      - name: Check current RV64 instruction fetch, entry and dispatch
+      - name: Check current RV64 fetch, dispatch and preflight
         run: |
           python3 -B lean/sail/check.py --jobs 2 --model-cache build/sail-model \
             --output build/sail-replay --target VerifierLeaf VerifierSourceOperand \
             VerifierExecExtension VerifierMarkerDispatch VerifierPooled VerifierEntry \
-            VerifierInput VerifierInputDebit VerifierBatch
+            VerifierInput VerifierInputDebit VerifierBatch VerifierDequeMain
       - name: Check out the historical verifier and its matching return proofs
         uses: actions/checkout@v6
         with:

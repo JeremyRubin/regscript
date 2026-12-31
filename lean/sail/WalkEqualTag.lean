@@ -23,7 +23,7 @@ def tagged (tag : UInt8) (bs : List UInt8) :=
 
 private theorem Reader.inlineOrLong (r : Reader text start site byte take)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+13) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+407))
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+400))
     (input : OperandReader (v 12) p len a bs) (rd : w 8 = v 12)
     (field : w 10 = rv.signed 8 tag.toNat) (literal_ : ¬ tag.toNat < 128) :
     OperandStep text domain s v pc p len m (tagged tag bs) := by
@@ -75,9 +75,9 @@ private theorem Reader.inlineOrLong (r : Reader text start site byte take)
 
 theorem Reader.classify (r : Reader text start site byte take)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+9) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+407))
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+400))
     (input : OperandReader (v 12) p len a bs) (rd : w 8 = v 12)
-    (out : w 9 = base v+56) (field : readLE a 1 (base v+56) = tag.toNat) :
+    (out : w 9 = base v+40) (field : readLE a 1 (base v+40) = tag.toNat) :
     OperandStep text domain s v pc p len m (tagged tag bs) := by
   have := h.top
   have := h.room
@@ -87,7 +87,7 @@ theorem Reader.classify (r : Reader text start site byte take)
   have step : Link.AtPC text domain s (fuel+2)
       (if tag.toNat < 128 then site+11 else site+13) t a := by
     apply hit.then_segment r.leaf.toImage (by decide)
-    rw [r.code.sign, out, show rv.plus (base v+56) 0 = base v+56 from Nat.mod_eq_of_lt (by omega)]
+    rw [r.code.sign, out, show rv.plus (base v+40) 0 = base v+40 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun i lo hi => h.stack i (by omega) (by omega)) field ?_
     dsimp only
     simp only [(tag_bits tag).1, ite_not]

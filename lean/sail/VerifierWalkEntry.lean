@@ -1,5 +1,6 @@
 import VerifierBatch
 import WalkScan
+import RegScript.RV.Verifier.Indexed
 /-! Bind the header, first jump table and batch branch to rs_walk_step. -/
 namespace RegScript.RV64.SailProof
 
@@ -11,27 +12,23 @@ set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem walk_batch_branch : WalkBatch.Branch code walkStart batchId := by
   constructor
-  · intro op w; rfl
-  · intro op w; rfl
-  · decide +kernel
-  · intro op w; rfl
-  · intro op w; rfl
+  · intro op w; rw [Indexed.replay_eq]; rfl
+  · intro op w; rw [Indexed.replay_eq]; rfl
+  · rw [Indexed.direct_eq]; rfl
+  all_goals intro op w; rw [Indexed.replay_eq]; rfl
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem walk_pop : Link.Epilogue code (walkStart+440) 112 WalkBatch.slots := by
+theorem walk_pop : Link.Epilogue code (walkStart+160) 96 WalkBatch.slots := by
   intro op w
+  rw [Indexed.replay_eq]
   rfl
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem walk_dispatch : WalkBatch.Dispatch code walkStart := by
   constructor
-  · intro op w; rfl
-  · intro op w; rfl
-  · intro op w; rfl
-  · intro op w; rfl
-  · intro op w; rfl
+  all_goals intro op w; rw [Indexed.replay_eq]; rfl
 
 set_option maxRecDepth 65536 in
 theorem walk_jump {domain : Nat → Prop} {m : RAM}
@@ -42,9 +39,9 @@ set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem walk_entry : WalkBatch.Entry code walkStart := by
   constructor
-  · intro op v; rfl
-  · intro op w; rfl
-  · intro w; rfl
+  · intro op v; rw [Indexed.replay_eq]; rfl
+  · intro op w; rw [Indexed.replay_eq]; rfl
+  · intro w; rw [Indexed.replay_eq]; rfl
 
 theorem walk_scan : WalkBatch.Linked text rodata dataAddress walkStart batchId :=
   ⟨⟨verifier_image, walk_entry, walk_dispatch, walk_batch_branch, batch_scan_headers, walk_pop⟩,
