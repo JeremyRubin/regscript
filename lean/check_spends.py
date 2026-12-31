@@ -187,7 +187,7 @@ def main():
     # ReplaySpends selects signature mutation checks by fixture name.
     required = {"fips", "fips-funded", "hybrid-fips", "fips-abs-height", "fips-abs-time",
                 "shrincs-stateful", "shrincs-stateless", "signed-key-hash", "signed-key-hash-depth-zero",
-                "feature-tour"}
+                "fee-limit", "feature-tour"}
     missing = required - {case["name"] for case in cases}
     if missing:
         raise ValueError(f"Missing required spend fixtures: {sorted(missing)}")

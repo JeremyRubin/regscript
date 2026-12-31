@@ -10,7 +10,7 @@ DEMO = Path(__file__).resolve().parents[2] / "demo"
 sys.path.insert(0, str(DEMO))
 
 from fips205_spend import P2mrTransaction
-from inline_repeat import compact_size
+from inline_repeat import compact_size, read_compact_size
 from p2mr_hybrid_signatures import tapleaf
 from register_vm import DEQUE_LEAF_VERSION, execute_register
 from script_vm import SighashContext, serialize_witness, tagged_hash
@@ -50,12 +50,18 @@ def spending_tx(code, path, outpoint, amount, output, *, additional_outputs=(), 
     spent = b"\x52\x20" + root
     control = bytes([DEQUE_LEAF_VERSION | 1]) + b"".join(path)
     seq = sequence.to_bytes(4, "little")
+    outputs = []
+    for raw in (output, *additional_outputs):
+        size, start = read_compact_size(raw, 8, len(raw))
+        if start + size != len(raw):
+            raise ValueError("expected a single serialized output")
+        outputs.append((int.from_bytes(raw[:8], "little"), raw[start:]))
     context = SighashContext(
         2, lock_time, sha256(outpoint).digest(), sha256(amount.to_bytes(8, "little")).digest(),
         sha256(compact_size(len(spent)) + spent).digest(), sha256(seq).digest(),
         sha256(output + b"".join(additional_outputs)).digest(), 0, DEQUE_LEAF_VERSION,
         input_outpoint=outpoint, input_amount=amount, input_scriptpubkey=spent,
-        input_sequence=seq, sha_single_output=sha256(output).digest(),
+        input_sequence=seq, sha_single_output=sha256(output).digest(), outputs=tuple(outputs),
     )
     return P2mrTransaction(context, control, root, output, additional_outputs)
 

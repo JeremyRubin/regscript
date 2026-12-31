@@ -126,6 +126,31 @@ def output_zero(tx):
     return sha256(sha256(stripped).digest()).digest() + bytes(4)
 
 
+def fee_limit():
+    key = bip340.pubkey_gen(HOT_KEY)
+    source = main_source(f"""\
+# Require 100 × fee ≤ total input value. Check both halves of the product.
+TXGET r0 SPENDING_TOTAL;
+TXGET r1 TX_FEE;
+CONST r2 u64le(100);
+MUL r2 r3 r1 r2;
+VERIFY_EQUAL r3 u64le(0);
+LT r2 r0 r2;
+NOT r2 r2;
+VERIFY r2;
+# Require the signer to approve the destinations too.
+LOADCURVE secp256k1;
+CONST r0 0x{key.hex()};
+READ r1 64;
+SIGHASH r2 DEFAULT;
+BIP340SCHNORRVERIFY 1 r0 r1 r2;
+""")
+    program = assemble_program(source)
+    tx = spending_tx(program, (), FUNDING_OUTPOINT, AMOUNT, txout(AMOUNT - FEE, b"\x51\x20" + key))
+    signature = bip340.schnorr_sign(tx.context.digest(program, 0xffffffff), HOT_KEY, bytes(32))
+    return sample(source, program, tx, signature)
+
+
 def quine():
     source = Path(__file__).with_name("quine.reg").read_text()
     program = assemble_program(source)
@@ -309,6 +334,7 @@ HASH r2 32 r2;
 
 
 def samples():
+    yield "fee-limit", fee_limit()
     yield "quine", quine()
     yield from vault()
     yield "introspection-matt-counter", matt_counter()

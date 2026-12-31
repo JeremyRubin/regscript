@@ -238,6 +238,8 @@ const tagged = (tag, ...parts) => {
     TXGET r10 INPUT_SCRIPT b0;
     TXGET r11 OUTPUT_AMOUNT b1; TXGET r12 OUTPUT_SCRIPT b1;
     SUB r13 r9 r11; VERIFY_EQUAL r13 u64le(99768);
+    TXGET r13 SPENDING_TOTAL; VERIFY_EQUAL r13 r9;
+    TXGET r14 TX_FEE; SUB r13 r13 r14; VERIFY_EQUAL r13 u64le(233);
     LOADPATH m0 b0; TRIM m0 b0 b0;
     PATH TAPBRANCH r13 r6 m0 b1;
     COUNT r14 m0; PATH TAPBRANCH r14 r13 m0 r14;
@@ -258,6 +260,8 @@ const tagged = (tag, ...parts) => {
     "e800000000000000", "6a00", inner.toString("hex"), root.toString("hex"),
   ]);
   assert.equal(end.banks[0].count, 0);
+  const overspent = runner.run({program, stream:hex(""), context:{...context, inputAmount:"232"}});
+  assert.match(overspent.reason, /host/);
   const missing = runner.run({program, stream:hex(""), context:{...context, outputHex:"010000000000000000"}});
   assert.equal(missing.ok, false);
   assert.throws(() => runner.run({program, stream:hex(""), context:{...context, outputHex:""}}), /Missing serialized/);
@@ -515,6 +519,11 @@ for (const {id} of examples.filter(example => example.kind === "introspection"))
 const timed = introspection.get("timed-hashlock");
 failedAt({...timed, context: {...timed.context, sequence: 5}}, "5702"); // TIMELOCK REL_BLOCKS r2
 failedAt({...timed, stream: Buffer.from("citcoin")}, "c1a0"); // VERIFY_EQUAL r1 with the digest
+
+const limit = introspection.get("fee-limit");
+// With outputs unchanged, one more input satoshi puts the fee above 1%.
+// Require failure at the fee check, before the signature sees the change.
+failedAt({...limit, context:{...limit.context, inputAmount:"100001"}}, "5202");
 
 const trigger = introspection.get("introspection-vault-trigger");
 const withdraw = introspection.get("introspection-vault-withdraw");
