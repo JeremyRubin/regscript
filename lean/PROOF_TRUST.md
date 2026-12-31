@@ -4073,8 +4073,8 @@ balance. A shared mistake in these inputs can leave the equality true.
 The application must supply matching hash, signature and curve services,
 including any accelerated `CHAIN` implementation.
 
-[`Scheduled.source_eq`](RegScript/Scheduled.lean) covers both sizes
-of compact Zstd. The [transport](RegScript/ZstdTransport.lean) compares
+For the earlier instruction set, [`Scheduled.source_eq`](RegScript/Scheduled.lean)
+covers both sizes of compact Zstd. The [transport](RegScript/ZstdTransport.lean) compares
 the size query and resident or paged C entry model with the wire rules.
 [`resolve_iff`](RegScript/ReleaseTransport.lean) checks both directions
 of raw-first authentication with a supplied version and path.
@@ -4086,8 +4086,8 @@ leaf commits to the program. Different valid tapes can present it.
 
 For P2 the [source side](RegScript/ExecutionVerifier.lean) adds a
 byte-at-a-time host check before publishing the resident C receipt.
-The default Base runner fuses the checks with execution. Both sides
-use the same [instrumented replay](RegScript/ExecutionBody.lean).
+The corresponding [instrumented replay](RegScript/ExecutionBody.lean)
+fuses the checks with execution.
 Review which fields the [range walker](RegScript/ExecutionRange.lean)
 and [batch reader](RegScript/ExecutionBatch.lean) report, including
 absolute offsets, skipped branches and visits. An omitted read could
@@ -4095,6 +4095,19 @@ affect both sides. The [trace theorem](RegScript/ExecutionTrace.lean)
 separately connects reported reads to a forward slot buffer. The
 executable holds the decoded bytes in memory. The proof does not
 establish a memory bound for the Base process.
+
+The default CLI uses [`Scheduled.active`](RegScript/ScheduledActive.lean).
+`active_resident` compares it with `BaseMode.active` on the same transaction,
+witness, paths and budget. The resident verifier rejects scheduled
+presentations. Otherwise the observations agree.
+[`activeBody_projects`](RegScript/ExecutionActive.lean) proves that one
+sequence of logical field reads suffices for every reader, including
+readers that can reject. The active frame reader preserves BATCH record
+boundaries. Preflight scans both branches and unused routines without
+advancing the execution frontier. Structural SUCCESS therefore requires
+no execution pages. `activeRun_success` preserves the unrestricted
+interpreter’s full state on acceptance. `activeUnrestricted` compares
+both success and failure with page constraints disabled.
 
 In the C implementation [`rs_page_read`](../interpreter/pages.c) uses a
 copy of the program reader to determine each instruction span before
@@ -4108,7 +4121,7 @@ C expiry table, the helper’s selection of source spans or the connection
 from those calls to the logical trace. Review this boundary with the
 [eviction test](../interpreter/pages_test.c).
 
-The [transaction theorem](RegScript/ScheduledPool.lean) compares the
+The [earlier transaction theorem](RegScript/ScheduledPool.lean) compares the
 [imported reservation pass](RegScript/CSource/Reserve/Transaction.lean)
 with the [transaction rules](RegScript/ReleasePool.lean). The source
 pass supplies C records with the original serialized witness size
@@ -4117,6 +4130,19 @@ again. [`admitted_cost`](RegScript/CSource/Reserve/Transaction.lean)
 specializes that loop to the one authenticated record at the requested
 index. The ticks and surcharge agree with the declaration used for
 admission, including an explicit zero.
+
+The [active transaction runner](RegScript/ScheduledActivePool.lean) uses
+the same admission rules. After admission, a separate pass authenticates
+each participating witness and caches only its [selected path](RegScript/ActivePaths.lean).
+Review the control byte, sibling order, path depth and association with
+the original transaction index. `presentedPaths_register` and
+`presentedPaths_other` specify lookup for both input classes, including
+unrelated inputs with empty stacks. `activeTransaction_iff` requires
+successful verification against that same table in input order.
+`active_conservation` checks each receipt against its own allowance.
+These proofs cover the Lean transaction entry. The earlier source
+equivalence and replacement-tape proofs use the earlier instruction set.
+
 Both sides rely on the host for the correspondence between inputs,
 spent outputs and serialized witnesses. A host that labels a RegScript
 spend as unrelated bypasses verification. The host checks other spends
@@ -4330,9 +4356,10 @@ The [entry proofs](RegScript/ZstdABI.lean) include [P2 page replay](RegScript/Zs
 and [match lifetimes](RegScript/ZstdPlan.lean). Review callback ordering
 and page reuse. The visitor must read each page before reuse and the
 caller must discard provisional output on failure. The [resident decoder](RegScript/ZstdHost.lean)
-rejects scheduled candidates. The [scheduled path](RegScript/Scheduled.lean)
-additionally enforces VM reads. [`repack`](RegScript/ScheduledRepack.lean)
-proves a greedy replacement exists for a successful scheduled spend.
+rejects scheduled candidates. The [active scheduled path](RegScript/ScheduledActive.lean)
+additionally enforces VM reads. For the earlier instruction set,
+[`repack`](RegScript/ScheduledRepack.lean) proves a greedy replacement
+exists for a successful scheduled spend.
 The [transaction proof](RegScript/ScheduledTransactionRepack.lean) uses
 the selected input’s own allowance. It assumes a
 raw miss on the equal-length replacement to preserve every receipt

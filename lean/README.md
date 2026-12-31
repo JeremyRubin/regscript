@@ -507,20 +507,26 @@ that reads individual bits and copies one byte at a time.
 for each successful resolution, including a raw item beginning with
 `04`. [Resident proof](RegScript/BaseModeProof.lean) · [Authentication](RegScript/ReleaseHost.lean)
 
-For larger compact items, [`Scheduled.source_eq`](RegScript/Scheduled.lean)
-connects the size query, expansion check, paged decoding, authentication
-and execution. An instruction can reach an earlier page only if its
-slot still holds that page. The [execution proof](RegScript/ExecutionTrace.lean)
-relates the field checks to a forward buffer with arbitrary initial
-contents. A successful run reads the original program bytes in order.
-The CLI keeps the full decoded program, builds an expiry array once
-and checks the pages touched by each field.
+For larger compact items, [`Scheduled.active`](RegScript/ScheduledActive.lean)
+checks execution reads as it runs the active instructions. The CLI retains
+the decoded program and builds an expiry array once per scheduled input.
+An instruction can reach an earlier page only if its slot still holds
+that page. [`activeRun_success`](RegScript/ExecutionActive.lean) proves
+that an accepted run produces the same full state as execution without
+page constraints. `activeUnrestricted` also covers failures when the
+reader permits every access.
 
-[`Scheduled.sourceTransaction_eq`](RegScript/ScheduledPool.lean) compares
-all outcomes from weight admission through settlement. `transaction_iff`
-characterizes the ordered sequence of successful receipts.
-`conservation` proves that each receipt’s spent and remaining ticks sum
-to four times that input’s allowance.
+[`Scheduled.activeTransaction_iff`](RegScript/ScheduledActivePool.lean)
+characterizes the ordered receipts after admission. `active_conservation`
+proves that each receipt’s spent and remaining ticks sum to four times
+that input’s allowance.
+
+For the earlier instruction set, [`Scheduled.source_eq`](RegScript/Scheduled.lean)
+connects the size query, expansion check, paged decoding, authentication
+and execution. The [execution proof](RegScript/ExecutionTrace.lean)
+relates the field checks to a forward buffer with arbitrary initial
+contents. [`Scheduled.sourceTransaction_eq`](RegScript/ScheduledPool.lean)
+compares all outcomes from weight admission through settlement.
 [`admitted_cost`](RegScript/CSource/Reserve/Transaction.lean) checks
 that re-reading the selected input through the imported C reservation
 loop gives exactly its meter and weight surcharge.
@@ -593,7 +599,7 @@ verifier receives the input’s balance, the decoded program, and
 the program item’s transmitted length. The transaction theorem checks
 the program against the spent output. It tries the raw bytes first and
 tries compact Zstd only if the raw bytes fail to match. The default
-CLI uses [scheduled verification](RegScript/Scheduled.lean) above
+CLI uses [scheduled verification](RegScript/ScheduledActive.lean) above
 128 KiB for compressed programs. Raw programs of any admitted size
 have no schedule. The Nano modes retain their resident restrictions.
 The [funded tests](check_scheduled.py) change only the first choice
@@ -782,30 +788,33 @@ input ends mid-symbol.
 
 ### Run RegScript Base
 
-Base and Nano implement the earlier instruction set. For active
-`0xda` spends, see [the signed replay](#replay-current-spend-fixtures).
-
 From `lean/`, build the native executable with `lake build regscript_base`.
 The executable uses the Lean decoder and needs no system Zstd installation.
-Run `.lake/build/bin/regscript_base` for `Scheduled.verify`, or add
-`--base` for resident `BaseMode.verifyUsing` with the Zstd decoder.
+Run `.lake/build/bin/regscript_base` for
+[`Scheduled.active`](RegScript/ScheduledActive.lean), or add
+`--base` for resident [`BaseMode.active`](RegScript/ActiveBase.lean).
+Both use the active `0xda` instructions. The default accepts scheduled
+presentations and checks each execution read against the supplied tape.
 Send one JSON object per line on stdin. Each reply is one verification
 receipt. The following request runs a two-instruction example that
 reads and checks seven bytes. Paste it as one line.
 
 ```json
-{"version":2,"lockTime":0,"inputs":[{"txid":"0000000000000000000000000000000000000000000000000000000000000000","index":0,"spent":{"amount":1000,"script":"522001ea84d2ed04bbadf00a860d192f248fcc5ec5f38a6ee171fd10d35c145e447f"},"sequence":4294967295}],"outputs":[{"amount":900,"script":"51"}],"inputIndex":0,"ticks":1000,"witness":["626974636f696e","00000007c0ff07626974636f696e","db"]}
+{"version":2,"lockTime":0,"inputs":[{"txid":"0000000000000000000000000000000000000000000000000000000000000000","index":0,"spent":{"amount":1000,"script":"5220177231c0db5afdf064ab801aa633f418216dd3cbc27d45021d5505b3f4a8371b"},"sequence":4294967295}],"outputs":[{"amount":900,"script":"51"}],"inputIndex":0,"ticks":1000,"witness":["626974636f696e","000007c087626974636f696e","db"]}
 ```
 
-The expected reply has `ok: true`, 5 ticks spent, 995 remaining, two
-dispatches and zero hashes. Change the first witness byte to see a
+The expected reply has `ok` true, `successMarker` false, 5 ticks spent,
+995 remaining, two dispatches and zero hashes. Change the first witness byte to see a
 rejection with a zero balance and zero receipt. The runner verifies one
 input of a supplied transaction. Supply every input and spent output for
-signature hashing. Transaction IDs use serialized outpoint byte order.
+signature hashing and indexed `TXGET` fields. Only the selected input
+has a witness in this mode, so `INPUT_LEAFHASH` and `LOADPATH` can
+access only its authenticated path.
+Transaction IDs use serialized outpoint byte order.
 Amounts are integer satoshis, scripts and witness items are hex strings,
 and `ticks` is the allowance in ticks for this input.
 JSON parsing errors terminate the process with an input error.
-[CLI](BaseRunner.lean) · [Resident modes](RegScript/Resident.lean) · [C and Base entry equivalence](RegScript/BaseModeProof.lean)
+[CLI](BaseRunner.lean) · [Resident modes](RegScript/Resident.lean) · [Signed replay](#replay-current-spend-fixtures)
 
 Single-input replies set `successMarker` when the verifier accepted
 through structural SUCCESS. A completed empty main also dispatches zero
@@ -815,7 +824,7 @@ false. For policy checks on decoded bytecode, pass `--scan` and send
 `"complete"` or `"invalid"`. Preflight does not verify authentication,
 funding or execution.
 
-Pass `--transaction` to [reserve and settle](RegScript/ScheduledPool.lean)
+Pass `--transaction` to [reserve and settle](RegScript/ScheduledActivePool.lean)
 a whole transaction. Replace `inputIndex`, `ticks` and the top-level
 `witness` with `blockRemaining` in WU after charging the header, counts,
 other inputs, outputs and all other weight outside the RegScript inputs. Give each input its own
@@ -823,12 +832,16 @@ other inputs, outputs and all other weight outside the RegScript inputs. Give ea
 inputs, `[]` means a serialized empty stack and `null` means no
 witness field. The host supplies this classification and verifies all
 unrelated inputs. A transaction with any participating input must
-serialize every sibling stack.
+serialize every sibling stack. The runner indexes the authenticated
+paths of participating inputs by their original transaction positions.
+Unrelated inputs retain their ordinary transaction fields and have no
+selected path. Use this mode for a program that reads a sibling’s
+`INPUT_LEAFHASH` or uses `LOADPATH` on another input.
 
 For the example above, set `blockRemaining` to 1000 and move the same
 witness into the input with `regscript` set to true. The reservation
-costs 190 WU, leaving 810 WU. The input starts with 760 ticks.
-The single receipt spends 5, leaving `remaining` equal to 755.
+costs 188 WU, leaving 812 WU. The input starts with 752 ticks.
+The single receipt spends 5, leaving `remaining` equal to 747.
 The runner lists `receipts` in participating input order.
 A failed transaction returns
 `{"ok":false}` without publishing partial receipts.
