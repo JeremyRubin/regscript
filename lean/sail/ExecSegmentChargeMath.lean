@@ -12,21 +12,21 @@ set_option maxHeartbeats 900000
 
 open WalkBatch CSource.Charge
 
-variable {domain : Nat → Prop} {v w t : Registers} {s : Cpu} {m : RAM}
+variable {form : Form} {domain : Nat → Prop} {v w t : Registers} {s : Cpu} {m : RAM}
   {text : List Nat} {pc start fuel n : Nat} {work : Work}
 
-theorem Frame.answer {ok : Bool} (frame : Frame domain v w pc m)
-    (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+52) w m) (bit : w 10 = ok.toNat) :
+theorem Frame.answer {ok : Bool} (frame : Frame form domain v w pc m)
+    (layout : Layout (loadLinked text 0) start form) (image : Link.Image text)
+    (hit : Link.AtPC text domain s fuel (start+form.ret) w m) (bit : w 10 = ok.toNat) :
     PolicyOp.Answer text domain s v pc m ok := by
   obtain ⟨t, held, result, out⟩ := frame.finish layout image hit
   exact ⟨_, t, held, result.trans bit, out⟩
 
-theorem Frame.abort (frame : Frame domain v w pc m)
-    (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+51) w m) :
+theorem Frame.abort (frame : Frame form domain v w pc m)
+    (layout : Layout (loadLinked text 0) start form) (image : Link.Image text)
+    (hit : Link.AtPC text domain s fuel (start+form.fail) w m) :
     PolicyOp.Answer text domain s v pc m false :=
-  (frame.put 10 _ (by decide)).answer layout image
+  (frame.put 10 _ (.inl rfl)).answer layout image
     (hit.then_tail image (by decide) (layout.fail rv w)) rfl
 
 theorem entryPrice (small : n ≤ 64) :
@@ -81,8 +81,8 @@ theorem settle.fields (w : Registers) (left : w 10 = rv.signed 32 work.remaining
     settle rv w work.spent.toNat 10 = rv.signed 32 (bodyCost work n).remaining.toNat := by
   exact debit.fields (put w 11 (w 12)) left price funded
 
-theorem Frame.charged (frame : Frame domain v w pc m)
-    (above : v 2 ≤ v 10) (fee : Work) : Frame domain v w pc (receipt v m fee) := by
+theorem Frame.charged (frame : Frame form domain v w pc m)
+    (above : v 2 ≤ v 10) (fee : Work) : Frame form domain v w pc (receipt v m fee) := by
   apply frame.keep (.refl _)
   intro k lo hi
   unfold receipt

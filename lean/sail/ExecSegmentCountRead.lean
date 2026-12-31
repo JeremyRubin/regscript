@@ -16,8 +16,8 @@ variable {domain : Nat → Prop} {v w t u : Registers} {s : Cpu} {m a c : RAM}
   {text : List Nat} {pc p len start ext byte take fuel site pos k : Nat}
   {bs rest : List UInt8} {b kind : UInt8}
 
-theorem Frame.counted (frame : Frame domain v w pc m) (count : UInt8) :
-    Frame domain (RV64.put v 14 count.toNat) w pc m := by
+theorem Frame.counted (frame : Frame .plain domain v w pc m) (count : UInt8) :
+    Frame .plain domain (RV64.put v 14 count.toNat) w pc m := by
   have stack := frame.stack
   refine ⟨⟨?_, stack.link, stack.room, stack.mapped⟩, frame.sp, ?_, ?_⟩
   · intro i
@@ -30,12 +30,12 @@ theorem Frame.counted (frame : Frame domain v w pc m) (count : UInt8) :
     have ne : i ≠ 14 := by rintro rfl; contradiction
     exact (frame.fixed i fixed sp outside).trans (if_neg ne).symm
   intro x present
-  have ne : x.1 ≠ 14 := (show ∀ r ∈ slots, r.1 ≠ 14 by decide) x present
+  have ne : x.1 ≠ 14 := (show ∀ r ∈ Form.plain.slots, r.1 ≠ 14 by decide) x present
   exact (frame.stored x present).trans (if_neg ne).symm
 
 theorem CountCode.read (code : CountCode (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+7) (put v 2 (base v)) m)
-    (frame : Frame domain v (put v 2 (base v)) pc m)
+    (hit : Link.AtPC text domain s fuel (start+7) (put v 2 (Form.plain.base v)) m)
+    (frame : Frame .plain domain v (put v 2 (Form.plain.base v)) pc m)
     (above : v 2 ≤ v 11) (mapped : Mapped domain 24 (v 11)) (wire : Mapped domain len p)
     (input : OperandReader (v 11) p len m (b::bs)) :
     let a := OperandReader.advance (v 11) len (b::bs) 1 m
@@ -43,7 +43,7 @@ theorem CountCode.read (code : CountCode (loadLinked text 0) start) (image : Lin
       Link.AtPC text domain s (fuel+5+6) (start+18) t a := by
   intro a
   let pos := len-(b::bs).length
-  let w := put v 2 (base v)
+  let w := put v 2 (Form.plain.base v)
   let r := loadedCount rv w len pos
   have left := input.remaining
   have := input.fits
@@ -53,7 +53,7 @@ theorem CountCode.read (code : CountCode (loadLinked text 0) start) (image : Lin
   have earlier : pos < len := by unfold pos; simp only [List.length_cons] at *; omega
   have next : Link.AtPC text domain s (fuel+5) (start+12) r m := by
     apply hit.then_segment image (by decide)
-    rw [code.check, show put v 2 (base v) 11 = v 11 from rfl,
+    rw [code.check, show put v 2 (Form.plain.base v) 11 = v 11 from rfl,
       show rv.plus (v 11) 8 = v 11+8 from Nat.mod_eq_of_lt (by omega),
       show rv.plus (v 11) 16 = v 11+16 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun i lo hi => mapped i (by omega) (by omega)) input.size ?_
@@ -62,7 +62,7 @@ theorem CountCode.read (code : CountCode (loadLinked text 0) start) (image : Lin
     rw [if_neg (Nat.ne_of_lt earlier)]
     exact Link.Reaches.tail _ _ _ _
   let t := readCount rv r p b.toNat
-  have saved : Frame domain v t pc m := by
+  have saved : Frame .plain domain v t pc m := by
     unfold t readCount r loadedCount
     iterate 9 refine Frame.put ?_ _ _ (by decide)
     exact frame

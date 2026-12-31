@@ -16,7 +16,7 @@ variable {route : Route} {ret : Nat} {domain : Nat → Prop} {valid : Nat → Na
   {sel : UInt8} {xs : Bytes} {values : List Bytes}
 
 def SpanWrites (v : Registers) (j n : Nat) (z a : RAM) :=
-  ∀ r, (r < v 12+16*j ∨ v 12+16*n ≤ r) → (r < base v+8 ∨ base v+16 ≤ r) → z r = a r
+  ∀ r, (r < v 12+16*j ∨ v 12+16*n ≤ r) → (r < bottom v ∨ v 2 ≤ r) → z r = a r
 
 theorem SpanWrites.stable (same : SpanWrites v j n z a) (limit : n ≤ 64)
     (writes : PluralWrites v pool 0 64 a m) : PluralWrites v pool 0 64 z m :=
@@ -61,8 +61,8 @@ private theorem offset (room : p+1032 < 2^64) (small : j < 64) :
 
 theorem PluralCode.advance (code : PluralCode (loadLinked text 0) start)
     (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+31) w (increment v a j))
-    (c : Cursor route domain v w pc ret (increment v a j) i n pool lengths b first f j true)
+    (hit : Link.AtPC text domain s fuel (start+31) w (increment route v a j))
+    (c : Cursor route domain v w pc ret (increment route v a j) i n pool lengths b first f j true)
     (input : PluralInput domain v m pool lengths arena banks valid)
     (ptr : w 28 = p) (size : w 29 = k) (room : p+k < 2^64)
     (cursor : first+f < 1040000) (more : j < n) (limit : n ≤ 64) :
@@ -70,9 +70,9 @@ theorem PluralCode.advance (code : PluralCode (loadLinked text 0) start)
       SpanWrites v j (j+1) z a ∧ readLE z 8 (v 12+16*j) = p ∧
       readLE z 8 (v 12+16*j+8) = k ∧
       Link.AtPC text domain s (fuel+7) (if j+1 = n then start+76 else start+38) t z := by
-  let z := emitted (increment v a j) (v 12+16*j) p k
+  let z := emitted (increment route v a j) (v 12+16*j) p k
   let t := emitRegs rv w
-  have unchanged := emitted.same (increment v a j) v j p k
+  have unchanged := emitted.same (increment route v a j) v j p k
   have fields : readLE z 8 (v 12+16*j) = p ∧ readLE z 8 (v 12+16*j+8) = k :=
     emitted.fields (by omega) (by omega)
   have := input.space
@@ -88,7 +88,7 @@ theorem PluralCode.advance (code : PluralCode (loadLinked text 0) start)
     exact .put_reg _ _ _ rfl
   refine ⟨t, z, ⟨live, c.row, left, c.parts, c.ptr, c.offset, c.capacity, c.stride,
     c.table, pos, c.wordStride, by simp⟩, fun r region away =>
-      (unchanged r region).trans (increment.same away), fields.1, fields.2, ?_⟩
+      (unchanged r region).trans (increment.outside c.stack.room away), fields.1, fields.2, ?_⟩
   apply hit.then_segment image (by decide)
   rw [code.emit]
   dsimp only

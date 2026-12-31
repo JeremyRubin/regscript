@@ -17,7 +17,7 @@ def readTag (op : Alu) (w : Registers) (ptr b : Nat) :=
   put (put t 10 (op.plus ptr (w 10))) 11 b
 
 def appendArgs (op : Alu) (route : Route) (w : Registers) :=
-  let t := put (put w 13 (op.plus (w 2) 8)) 10 (op.plus (w 8) 0)
+  let t := put (put w 13 (op.plus (w 2) route.form.delta)) 10 (op.plus (w 8) 0)
   put t 12 (op.plus (w route.parts) 0)
 
 structure SelectCode (code : List Insn) (start appendPC : Nat) (route : Route) : Prop where
@@ -25,7 +25,7 @@ structure SelectCode (code : List Insn) (start appendPC : Nat) (route : Route) :
     .read 8 (op.plus (w route.reader) 8) fun len =>
     .read 8 (op.plus (w route.reader) 16) fun pos =>
       let t := put (put w 11 len) 10 pos
-      if pos = len then .tail (address (start+51)) t else .tail (address (start+28)) t
+      if pos = len then .tail (address (start+route.form.fail)) t else .tail (address (start+28)) t
   select : ∀ op w, runSegment code op 5 (start+28) w =
     .read 8 (op.plus (w route.reader) 0) fun ptr =>
     .write 8 (op.plus (w route.reader) 16) (op.plus (w 10) 1) <|
@@ -35,7 +35,7 @@ structure SelectCode (code : List Insn) (start appendPC : Nat) (route : Route) :
     .tail (address (start+36)) (appendArgs op route w)
   call : RV64.Replay.callTarget code (start+36) = some (address appendPC)
   test : ∀ op w, runSegment code op 1 (start+38) w =
-    if w 10 = 0 then .tail (address (start+52)) w else .tail (address (start+39)) w
+    if w 10 = 0 then .tail (address (start+route.form.ret)) w else .tail (address (start+39)) w
   step : ∀ op w, runSegment code op 2 (start+39) w =
     let k := op.addWord (w route.count) (2^64-1)
     let t := put w route.count k

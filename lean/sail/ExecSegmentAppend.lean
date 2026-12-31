@@ -25,7 +25,7 @@ theorem Nested.fits {atPC : Nat} (h : Nested route domain v w pc ret m i n)
   intro j far
   have quiet : volatile j = false := by simp [volatile]; omega
   exact (fixed j quiet (by omega) (by simp [appendSlots]; omega)).trans
-    (live.fixed j quiet (by omega) (by simp [slots]; omega))
+    (live.fixed j quiet (by omega) (by cases route <;> simp [Route.form, Form.slots] <;> omega))
 
 private theorem signTag (b : UInt8) :
     rv.signedKey (2^64-65) < rv.signedKey (srai (rv.left b.toNat 56) 56) ↔
@@ -38,24 +38,25 @@ theorem AppendCode.enter (code : AppendCode (loadLinked text 0) start)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel start w m)
     (live : Live route domain v w pc m i n) (link : w 1 = address ret)
     (machine : w 10 = v 10) (tag : w 11 = b.toNat) (parts : w 12 = v 12)
-    (ptr : w 13 = base v+8) :
-    let a := nestedSave v w m
+    (ptr : w 13 = route.form.base v+route.form.delta) :
+    let a := nestedSave route v w m
     ∃ t, Nested route domain v t pc ret a i n ∧ t 10 = v 10 ∧ t 11 = b.toNat ∧
-      t 12 = v 12 ∧ t 13 = base v+8 ∧ Link.AtPC text domain s (fuel+3+4)
+      t 12 = v 12 ∧ t 13 = route.form.base v+route.form.delta ∧ Link.AtPC text domain s (fuel+3+4)
         (if 128 ≤ b.toNat ∧ b.toNat < 192 then start+7 else start+62) t a := by
   intro a
   have high := live.stack.fits 2
   have low := live.stack.room
-  have top : bottom v+16 = base v := by unfold bottom base; omega
-  let u := put w 2 (bottom v)
+  have := live.stack.top route.form
+  have := route.form.bounds
+  have top : route.spill v+16 = route.form.base v := by unfold Route.spill; omega
+  let u := put w 2 (route.spill v)
   have pushed : Link.AtPC text domain s (fuel+3) (start+3) u a := by
     apply hit.then_segment image (by decide)
-    rw [code.push, live.sp, show rv.plus (base v) (2^64-16) = bottom v by
-      simp only [rv, add, bottom, base]; omega]
-    have := live.stack.top
+    rw [code.push, live.sp, show rv.plus (route.form.base v) (2^64-16) = route.spill v by
+      simp only [rv, add, Route.spill]; omega]
     exact Link.Reaches.save (size := 16) (by omega) appendSlots.inside (.tail _ _ _ _)
   have fits := PolicyOp.Size.AtWord.fits hit live.stack.fits fun j far =>
-    live.fixed j (by simp [volatile]; omega) (by omega) (by simp [slots]; omega)
+    live.fixed j (by simp [volatile]; omega) (by omega) (by cases route <;> simp [Route.form, Form.slots] <;> omega)
   have held := live.keep (a := a) (.refl _)
     (fun _ lo _ => nestedSave.keep low (.inr lo))
   have saved : Nested route domain v u pc ret a i n :=
@@ -88,7 +89,7 @@ theorem Nested.success (h : Nested route domain v w pc (loop+38) m i n)
 theorem Nested.failure (h : Nested route domain v w pc (loop+38) m i n)
     (code : AppendCode (loadLinked text 0) start)
     (select : SelectCode (loadLinked text 0) loop start route)
-    (layout : Layout (loadLinked text 0) loop) (image : Link.Image text)
+    (layout : Layout (loadLinked text 0) loop route.form) (image : Link.Image text)
     (hit : Link.AtPC text domain s fuel (start+77) w m) (no : w 10 = 0) :
     PolicyOp.Answer text domain s v pc m false := by
   obtain ⟨t, live, ok, back⟩ := h.finish code image hit
@@ -99,7 +100,7 @@ theorem Nested.failure (h : Nested route domain v w pc (loop+38) m i n)
 theorem Nested.abort (h : Nested route domain v w pc (loop+38) m i n)
     (code : AppendCode (loadLinked text 0) start)
     (select : SelectCode (loadLinked text 0) loop start route)
-    (layout : Layout (loadLinked text 0) loop) (image : Link.Image text)
+    (layout : Layout (loadLinked text 0) loop route.form) (image : Link.Image text)
     (hit : Link.AtPC text domain s fuel (start+65) w m) :
     PolicyOp.Answer text domain s v pc m false :=
   (h.changeReg 10 _ (by decide)).failure code select layout image

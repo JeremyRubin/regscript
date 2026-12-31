@@ -21,7 +21,7 @@ structure Prepared (route : Route) (domain : Nat → Prop) (v w : Registers) (pc
   row : w 10 = pool
   amt : w 11 = k
   parts : w 12 = v 12
-  ptr : w 13 = base v+8
+  ptr : w 13 = route.form.base v+route.form.delta
   offset : w 14 = b.offset
   capacity : w 15 = b.capacity
   stride : w 16 = b.stride
@@ -60,7 +60,7 @@ theorem PluralCode.readRow (code : PluralCode (loadLinked text 0) start)
     (input : PluralInput domain v m pool lengths arena banks valid)
     (row : SourceOp.Row domain m pool arena b first f)
     (ptr : w 10 = pool) (amt : w 11 = k) (parts : w 12 = v 12)
-    (cursor : w 13 = base v+8) (size : w 14 = f) (enough : k ≤ f) :
+    (cursor : w 13 = route.form.base v+route.form.delta) (size : w 14 = f) (enough : k ≤ f) :
     let a := storeLE m 4 (pool+12) (f-k)
     ∃ t, Prepared route domain v t pc ret a i n pool lengths b first f k ∧
       Link.AtPC text domain s (fuel+7) (start+24) t a := by

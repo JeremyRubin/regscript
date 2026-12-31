@@ -18,9 +18,9 @@ variable {route : Route} {ret : Nat} {domain : Nat → Prop} {valid : Nat → Na
 private theorem PluralCode.fetchPool (code : PluralCode (loadLinked text 0) start)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+7) w m)
     (live : Nested route domain v w pc ret m i n) (tag : w 11 = 127+k)
-    (machine : w 10 = v 10) (parts : w 12 = v 12) (cursor : w 13 = base v+8)
+    (machine : w 10 = v 10) (parts : w 12 = v 12) (cursor : w 13 = route.form.base v+route.form.delta)
     (input : PluralInput domain v m pool lengths arena banks valid) :
-    ∃ t, Nested route domain v t pc ret m i n ∧ t 10 = pool ∧ t 11 = 127+k ∧ t 12 = v 12 ∧ t 13 = base v+8 ∧
+    ∃ t, Nested route domain v t pc ret m i n ∧ t 10 = pool ∧ t 11 = 127+k ∧ t 12 = v 12 ∧ t 13 = route.form.base v+route.form.delta ∧
       Link.AtPC text domain s (fuel+1+2) (if banks.length = 0 then start+65 else start+10) t m := by
   have := input.room
   have := input.view.room
@@ -47,7 +47,7 @@ private theorem PluralCode.fetchPool (code : PluralCode (loadLinked text 0) star
 private theorem PluralCode.nonempty (code : PluralCode (loadLinked text 0) start)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+10) w m)
     (live : Nested route domain v w pc ret m i n) (ptr : w 10 = pool) (tag : w 11 = 127+k)
-    (parts : w 12 = v 12) (cursor : w 13 = base v+8)
+    (parts : w 12 = v 12) (cursor : w 13 = route.form.base v+route.form.delta)
     (pos : 0 < k) (bound : k ≤ 64) (small : n ≤ 64)
     (input : PluralInput domain v m pool lengths arena (bank::banks) valid) :
     if k ≤ bank.values.length ∧ n+k ≤ 64 then
@@ -61,10 +61,11 @@ private theorem PluralCode.nonempty (code : PluralCode (loadLinked text 0) start
   have capacity : Link.AtPC text domain s (fuel+5)
       (if 64 < n+k then start+65 else start+15) t m := by
     have := live.stack.room
-    have := live.stack.top
+    have := live.stack.top route.form
+    have := route.form.bounds
     have := live.stack.fits 2
     apply hit.then_segment image (by decide)
-    rw [code.limit, cursor, show rv.plus (base v+8) 0 = base v+8 from Nat.mod_eq_of_lt (by omega)]
+    rw [code.limit, cursor, show rv.plus (route.form.base v+route.form.delta) 0 = route.form.base v+route.form.delta from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun d lo hi => live.stack.mapped d (by omega) (by omega)) live.total ?_
     dsimp only
     rw [tag, show rv.plus (127+k) (2^64-127) = k by simp only [rv, add]; omega,
@@ -105,7 +106,7 @@ private theorem PluralCode.nonempty (code : PluralCode (loadLinked text 0) start
 theorem PluralCode.run (code : PluralCode (loadLinked text 0) start)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+7) w m)
     (live : Nested route domain v w pc ret m i n) (tag : w 11 = sel.toNat)
-    (machine : w 10 = v 10) (parts : w 12 = v 12) (cursor : w 13 = base v+8)
+    (machine : w 10 = v 10) (parts : w 12 = v 12) (cursor : w 13 = route.form.base v+route.form.delta)
     (plural : 128 ≤ sel.toNat ∧ sel.toNat < 192) (small : n ≤ 64)
     (input : PluralInput domain v m pool lengths arena banks valid) :
     let k := sel.toNat-127

@@ -53,7 +53,7 @@ structure CountCode (code : List Insn) (header : Nat) : Prop where
     .tail (address (header+25)) (put w 9 (op.plus (w 13) 0))
 
 structure Counted (domain : Nat → Prop) (v w : Registers) (pc : Nat) (m : RAM) :
-    Prop extends Frame domain v w pc m where
+    Prop extends Frame .plain domain v w pc m where
   machine : w 8 = v 10
   dest : w 13 = v 13
   parts : w 18 = v 12
@@ -62,13 +62,13 @@ structure Counted (domain : Nat → Prop) (v w : Registers) (pc : Nat) (m : RAM)
 
 theorem CountCode.enter {work : Work} (code : CountCode (loadLinked text 0) start)
     (charge : ChargeCode (loadLinked text 0) (start+7) .counted)
-    (layout : Layout (loadLinked text 0) (start+7)) (image : Link.Image text)
+    (layout : Layout (loadLinked text 0) (start+7) .plain) (image : Link.Image text)
     (hit : Link.AtPC text domain s fuel (start+18) w m)
     (frame : Counted domain v w pc m) (data : PolicyOp.VerifyMachine domain v m work)
     (above : v 2 ≤ v 13) (below : v 13+8 ≤ v 10) :
     Started .counted text domain s v pc (start+7) m work := by
   let r := put w 10 (rv.plus 0 64)
-  have held : Frame domain v r pc m := frame.toFrame.put 10 _ (by decide)
+  have held : Frame .plain domain v r pc m := frame.toFrame.put 10 _ (by decide)
   have cap := code.cap rv w
   dsimp only at cap
   rw [frame.count, show put w 10 (rv.plus 0 64) 10 = 64 from rfl] at cap
@@ -81,7 +81,7 @@ theorem CountCode.enter {work : Work} (code : CountCode (loadLinked text 0) star
   have next : Link.AtPC text domain s (fuel+2) (start+20) r m :=
     hit.then_tail image (by decide) cap
   let t := countPrice rv r work.remaining.toNat
-  have kept : Frame domain v t pc m := by
+  have kept : Frame .plain domain v t pc m := by
     unfold t countPrice
     iterate 3 refine Frame.put ?_ _ _ (by decide)
     exact held

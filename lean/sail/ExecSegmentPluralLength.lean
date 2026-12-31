@@ -108,11 +108,11 @@ theorem PluralCode.lookup (code : PluralCode (loadLinked text 0) start)
     (item : bank.values[f]? = some xs) (bound : j < 64) :
     let idx := Deque.index first f b.capacity
     let ptr := SourceOp.payloadPtr b lengths (SourceOp.slotPtr arena b idx)
-    Found route text domain s v pc ret start (increment v a j) i n pool lengths b first f j ptr xs.length := by
+    Found route text domain s v pc ret start (increment route v a j) i n pool lengths b first f j ptr xs.length := by
   have live := (List.getElem?_eq_some_iff.mp item).choose
   obtain ⟨t, current, idx, ptr, ready⟩ :=
     code.locate (bank := bank) image hit c input writes row.data live bound
-  have writes := increment.stable (j := j) writes
+  have writes := increment.stable (route := route) (j := j) c.stack.room writes
   cases (row.values writes f xs item).1 with
   | table present room mapped size _ _ _ =>
     rw [if_neg present] at ready

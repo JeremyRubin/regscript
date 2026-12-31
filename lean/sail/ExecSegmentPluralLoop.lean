@@ -16,7 +16,7 @@ variable {route : Route} {ret : Nat} {domain : Nat → Prop} {valid : Nat → Na
   {sel : UInt8} {xs : Bytes} {values : List Bytes}
 
 private theorem Descriptors.cons
-    (above : base v+16 ≤ v 12)
+    (above : v 2 ≤ v 12)
     (tail : Descriptors domain z (v 12+16*(j+1)) values valid)
     (writes : SpanWrites v (j+1) n z a)
     (ptr : readLE a 8 (v 12+16*j) = p)
@@ -56,7 +56,7 @@ theorem PluralCode.copy (code : PluralCode (loadLinked text 0) start)
     have := row.data.cursor
     have := row.data.small
     rw [List.length_cons] at total
-    have above : base v+16 ≤ v 12 := by have := input.above; have := c.stack.top; omega
+    have above : v 2 ≤ v 12 := input.above
     obtain ⟨_, _, found, ptr, len, atOut⟩ := code.lookup image hit c input writes row item (by omega)
     have room := (row.values writes f xs item).1.span.1.room
     obtain ⟨t, z, current, changed, out, size, step⟩ :=

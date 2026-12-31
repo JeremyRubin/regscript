@@ -16,15 +16,15 @@ variable {domain : Nat → Prop} {v w t : Registers} {s : Cpu} {m : RAM}
 
 theorem ListCode.enter (code : ListCode (loadLinked text 0) start)
     (charge : ChargeCode (loadLinked text 0) start .list)
-    (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+7) (put v 2 (base v)) m)
-    (frame : Frame domain v (put v 2 (base v)) pc m) (data : PolicyOp.VerifyMachine domain v m work)
+    (layout : Layout (loadLinked text 0) start .plain) (image : Link.Image text)
+    (hit : Link.AtPC text domain s fuel (start+7) (put v 2 (Form.plain.base v)) m)
+    (frame : Frame .plain domain v (put v 2 (Form.plain.base v)) pc m) (data : PolicyOp.VerifyMachine domain v m work)
     (above : v 2 ≤ v 13) (below : v 13+8 ≤ v 10) :
     Started .list text domain s v pc start m work := by
   unfold Started
-  let r := put v 2 (base v)
+  let r := put v 2 (Form.plain.base v)
   let w := capped rv r
-  have cappedFrame : Frame domain v w pc m := (frame.put 20 _ (by decide)).put 11 _ (by decide)
+  have cappedFrame : Frame .plain domain v w pc m := (frame.put 20 _ (by decide)).put 11 _ (by decide)
   have cap := code.cap rv r
   dsimp only at cap
   rw [show capped rv r 11 = 64 from rfl, show r 14 = v 14 from rfl] at cap
@@ -37,7 +37,7 @@ theorem ListCode.enter (code : ListCode (loadLinked text 0) start)
   have next : Link.AtPC text domain s (fuel+3) (start+10) w m :=
     hit.then_tail image (by decide) cap
   let t := balance rv w work.remaining.toNat
-  have held : Frame domain v t pc m := by
+  have held : Frame .plain domain v t pc m := by
     unfold t balance
     iterate 5 refine Frame.put ?_ _ _ (by decide)
     exact cappedFrame

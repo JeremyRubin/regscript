@@ -34,18 +34,25 @@ private theorem ringFields (op : Alu) (w : Registers) (j arena : Nat) :
     t 28 = op.plus (op.plus arena (w 14)) (op.right (op.left (op.mul (t 29) (w 16)) 32) 32) :=
   ⟨rfl, rfl⟩
 
-theorem increment.same {r : Nat} (away : r < base v+8 ∨ base v+16 ≤ r) :
-    increment v a j r = a r :=
+theorem increment.same {r : Nat} (away : r < route.form.base v+route.form.delta ∨ route.form.base v+route.form.delta+8 ≤ r) :
+    increment route v a j r = a r :=
   store_outside _ _ _ _ _ (by omega)
 
-theorem increment.stable (writes : PluralWrites v pool 0 64 a m) :
-    PluralWrites v pool 0 64 (increment v a j) m :=
-  fun r out row away => (increment.same away).trans (writes r out row away)
+theorem increment.outside {r : Nat} (room : 96 ≤ v 2) (away : r < bottom v ∨ v 2 ≤ r) :
+    increment route v a j r = a r := by
+  have := route.form.bounds
+  apply increment.same
+  unfold Form.base bottom at *
+  omega
+
+theorem increment.stable (room : 96 ≤ v 2) (writes : PluralWrites v pool 0 64 a m) :
+    PluralWrites v pool 0 64 (increment route v a j) m :=
+  fun r out row away => (increment.outside room away).trans (writes r out row away)
 
 private theorem Cursor.ring
     (c : Cursor route domain v w pc ret a i n pool lengths b first f j false)
     (op : Alu) (arena : Nat) (bound : j < 64) :
-    Cursor route domain v (ringRegs op w j arena) pc ret (increment v a j) i n pool lengths b
+    Cursor route domain v (ringRegs op w j arena) pc ret (increment route v a j) i n pool lengths b
       first f j true := by
   have regs : Preserved w (ringRegs op w j arena) := by
     unfold ringRegs
@@ -64,10 +71,10 @@ theorem PluralCode.locate (code : PluralCode (loadLinked text 0) start) (image :
     (row : SourceOp.Row domain m pool arena b first bank.values.length)
     (live : f < bank.values.length) (bound : j < 64) :
     let idx := Deque.index first f b.capacity
-    ∃ t, Cursor route domain v t pc ret (increment v a j) i n pool lengths b first f j true ∧
+    ∃ t, Cursor route domain v t pc ret (increment route v a j) i n pool lengths b first f j true ∧
       t 29 = idx ∧ t 28 = SourceOp.slotPtr arena b idx ∧
       Link.AtPC text domain s (fuel+14)
-        (if lengths = 0 then start+52 else start+27) t (increment v a j) := by
+        (if lengths = 0 then start+52 else start+27) t (increment route v a j) := by
   have pos := SourceOp.wrapped.small row.cursor (Nat.lt_of_lt_of_le live row.live)
   obtain ⟨small, room⟩ := row.slot pos
   obtain ⟨idx, ptr⟩ := ringFields rv w j arena
@@ -78,11 +85,12 @@ theorem PluralCode.locate (code : PluralCode (loadLinked text 0) start) (image :
   have := input.view.room
   apply hit.then_segment image (by decide)
   have := c.stack.room
-  have := c.stack.top
+  have := c.stack.top route.form
+  have := route.form.bounds
   have := c.stack.fits 2
   rw [code.slot, c.row, c.ptr,
-    show rv.plus (base v+8) 0 = base v+8 from Nat.mod_eq_of_lt (by omega), show rv.plus pool 1584 = pool+1584 from Nat.mod_eq_of_lt (by omega)]
-  have total : readLE a 8 (base v+8) = j := c.total
+    show rv.plus (route.form.base v+route.form.delta) 0 = route.form.base v+route.form.delta from Nat.mod_eq_of_lt (by omega), show rv.plus pool 1584 = pool+1584 from Nat.mod_eq_of_lt (by omega)]
+  have total : readLE a 8 (route.form.base v+route.form.delta) = j := c.total
   refine Link.Reaches.load (fun r lo hi => c.stack.mapped r (by omega) (by omega)) total ?_
   have ptrEq : readLE a 8 (pool+1584) = arena :=
     (input.readAgain writes (by omega)).trans input.view.base

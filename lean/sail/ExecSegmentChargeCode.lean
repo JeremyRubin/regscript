@@ -14,19 +14,22 @@ set_option maxHeartbeats 900000
 inductive Route where
   | list
   | counted
+  | stream
 
-def Route.count : Route → Nat | .list => 18 | .counted => 20
-def Route.parts : Route → Nat | .list => 19 | .counted => 18
-def Route.reader : Route → Nat | .list => 20 | .counted => 19
+def Route.form : Route → Form | .stream => .stream | _ => .plain
+
+def Route.count : Route → Nat | .list => 18 | .counted => 20 | .stream => 19
+def Route.parts : Route → Nat | .list => 19 | .counted => 18 | .stream => 18
+def Route.reader : Route → Nat | .list => 20 | .counted => 19 | .stream => 20
 
 structure Live (route : Route) (domain : Nat → Prop) (v w : Registers) (pc : Nat)
-    (m : RAM) (i n : Nat) : Prop extends Frame domain v w pc m where
+    (m : RAM) (i n : Nat) : Prop extends Frame route.form domain v w pc m where
   machine : w 8 = v 10
   dest : w 9 = v 13
   count : w route.count = v 14 - i
   parts : w route.parts = v 12
   reader : w route.reader = v 11
-  total : readLE m 8 (base v+8) = n
+  total : readLE m 8 (route.form.base v+route.form.delta) = n
 
 def capped (op : Alu) (w : Registers) :=
   put (put w 20 (op.plus (w 11) 0)) 11 (op.plus 0 64)
@@ -72,24 +75,24 @@ structure ChargeCode (code : List Insn) (start : Nat) (route : Route) : Prop whe
       let t := debit op w spent
       .write 4 (op.plus (w 8) 16) (op.low (t 11)) <|
       .write 4 (op.plus (w 8) 20) (op.low (t 10)) <|
-      .write 8 (op.plus (w 2) 8) 0 <|
-        if w route.count = 0 then .tail (address (start+44)) t else .tail (address (start+25)) t
-  empty : ∀ op w, runSegment code op 1 (start+44) w =
-    .tail (address (start+45)) (put w 11 (op.plus 0 0))
+      .write 8 (op.plus (w 2) route.form.delta) 0 <|
+        if w route.count = 0 then .tail (address (start+route.form.zero)) t else .tail (address (start+25)) t
+  empty : ∀ op w, runSegment code op 1 (start+route.form.zero) w =
+    .tail (address (start+route.form.report)) (put w 11 (op.plus 0 0))
   load : ∀ op w, runSegment code op 3 (start+41) w =
-    .read 8 (op.plus (w 2) 8) fun used =>
+    .read 8 (op.plus (w 2) route.form.delta) fun used =>
     .read 4 (op.plus (w 8) 20) fun remaining =>
-      .tail (address (start+45)) (put (put w 11 used) 10 (op.signed 32 remaining))
-  report : ∀ op w, runSegment code op 6 (start+45) w =
+      .tail (address (start+route.form.report)) (put (put w 11 used) 10 (op.signed 32 remaining))
+  report : ∀ op w, runSegment code op 6 (start+route.form.report) w =
     let t := amount op w
     .write 8 (op.plus (w 9) 0) (w 11) <|
-      if t 13 ≥ t 12 then .tail (address (start+60)) t else .tail (address (start+51)) t
-  pay : ∀ op w, runSegment code op 7 (start+60) w =
+      if t 13 ≥ t 12 then .tail (address (start+route.form.pay)) t else .tail (address (start+route.form.fail)) t
+  pay : ∀ op w, runSegment code op 7 (start+route.form.pay) w =
     .read 4 (op.plus (w 8) 16) fun spent =>
       let t := settle op w spent
       .write 4 (op.plus (w 8) 16) (op.low (t 11)) <|
       .write 4 (op.plus (w 8) 20) (op.low (t 10)) <|
-        .tail (address (start+52)) (put t 10 (op.plus 0 1))
+        .tail (address (start+route.form.ret)) (put t 10 (op.plus 0 1))
 
 end
 

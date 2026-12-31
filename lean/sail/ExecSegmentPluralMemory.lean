@@ -19,7 +19,7 @@ variable {route : Route} {ret : Nat} {domain : Nat → Prop} {valid : Nat → Na
 
 def PluralWrites (v : Registers) (pool n k : Nat) (a m : RAM) :=
   ∀ r, (r < v 12+16*n ∨ v 12+16*(n+k) ≤ r) →
-    (r < pool+12 ∨ pool+16 ≤ r) → (r < base v+8 ∨ base v+16 ≤ r) → a r = m r
+    (r < pool+12 ∨ pool+16 ≤ r) → (r < bottom v ∨ v 2 ≤ r) → a r = m r
 
 def Descriptors (domain : Nat → Prop) (m : RAM) (ptr : Nat) (values : List Bytes)
     (valid : Nat → Nat → Prop) :=
@@ -65,7 +65,7 @@ theorem PluralInput.readAgain (input : PluralInput domain v m pool lengths arena
     readLE a size q = readLE m size q := by
   have := input.before
   have := input.above
-  exact read_same _ _ (fun r l h => writes r (by omega) (by omega) (by unfold base; omega))
+  exact read_same _ _ (fun r l h => writes r (by omega) (by omega) (by omega))
 
 theorem Nested.pluralPut (live : Nested route domain v w pc ret m i n)
     (r x : Nat) (ok : volatile r = true) :
@@ -78,7 +78,7 @@ structure Cursor (route : Route) (domain : Nat → Prop) (v w : Registers) (pc r
   row : w 10 = pool
   left : w 11 = n-j
   parts : w 12 = v 12
-  ptr : w 13 = base v+8
+  ptr : w 13 = route.form.base v+route.form.delta
   offset : w 14 = b.offset
   capacity : w 15 = b.capacity
   stride : w 16 = b.stride

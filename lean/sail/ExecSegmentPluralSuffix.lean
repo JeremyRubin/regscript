@@ -30,7 +30,7 @@ theorem PluralCode.suffix (code : PluralCode (loadLinked text 0) start)
     (input : PluralInput domain v m pool lengths arena banks valid)
     (row : FirstRow domain v m pool lengths arena bank b first valid)
     (ptr : w 10 = pool) (amt : w 11 = k) (parts : w 12 = v 12)
-    (cursor : w 13 = base v+8) (size : w 14 = bank.values.length)
+    (cursor : w 13 = route.form.base v+route.form.delta) (size : w 14 = bank.values.length)
     (positive : 0 < k) (enough : k ≤ bank.values.length) (limit : n+k ≤ 64) :
     PluralSuccess route text domain s v pc ret start m i n pool k bank valid := by
   let off := bank.values.length-k
@@ -59,7 +59,7 @@ theorem PluralCode.suffix (code : PluralCode (loadLinked text 0) start)
   · intro r outside away local_
     exact (later r outside local_).trans (store_outside _ _ _ _ r (by omega))
   have := input.above
-  exact (read_same _ _ (fun r lo hi => later r (by omega) (by unfold base; omega))).trans
+  exact (read_same _ _ (fun r lo hi => later r (by omega) (by omega))).trans
     (read_store _ _ _ _ (by change bank.values.length-k < 2^32; omega))
 
 end

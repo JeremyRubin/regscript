@@ -16,8 +16,8 @@ variable {domain : Nat → Prop} {s : Cpu} {v w u : Registers} {m a : RAM}
   {text : List Nat} {pc start fuel p len i n : Nat} {sel : UInt8} {bs : Bytes} {route : Route} {appendPC : Nat}
 
 theorem Live.update (h : Live route domain v w pc m i n)
-    (regs : Preserved w u) (same : ∀ k, base v+16 ≤ k → k < v 2 → a k = m k)
-    {j : Nat} (now : readLE a 8 (base v+8) = j) :
+    (regs : Preserved w u) (same : ∀ k, route.form.base v+route.form.delta+8 ≤ k → k < v 2 → a k = m k)
+    {j : Nat} (now : readLE a 8 (route.form.base v+route.form.delta) = j) :
     Live route domain v u pc a i j := by
   exact ⟨h.toFrame.keep regs same,
     (regs 8 rfl).trans h.machine, (regs 9 rfl).trans h.dest,
@@ -26,9 +26,10 @@ theorem Live.update (h : Live route domain v w pc m i n)
     (regs _ (by cases route <;> rfl)).trans h.reader, now⟩
 
 theorem Live.keep (h : Live route domain v w pc m i n)
-    (regs : Preserved w u) (same : ∀ k, base v ≤ k → k < v 2 → a k = m k) :
+    (regs : Preserved w u) (same : ∀ k, route.form.base v ≤ k → k < v 2 → a k = m k) :
     Live route domain v u pc a i n := by
-  have := h.stack.top
+  have := h.stack.top route.form
+  have := route.form.bounds
   exact h.update regs (fun _ lo hi => same _ (by omega) hi)
     ((read_same _ _ fun _ lo hi => same _ (by omega) (by omega)).trans h.total)
 
@@ -101,11 +102,12 @@ theorem SelectCode.invoke (code : SelectCode (loadLinked text 0) start appendPC 
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+33) w m)
     (live : Live route domain v w pc m i n) (tag : w 11 = sel.toNat) :
     ∃ t, Live route domain v t pc m i n ∧ t 1 = address (start+38) ∧ t 10 = v 10 ∧
-      t 11 = sel.toNat ∧ t 12 = v 12 ∧ t 13 = base v+8 ∧
+      t 11 = sel.toNat ∧ t 12 = v 12 ∧ t 13 = route.form.base v+route.form.delta ∧
       Link.AtPC text domain s (fuel+3+2) appendPC t m := by
   have next := hit.then_tail image (by decide) (code.args rv w)
   have call := next.then_tail image (by decide) (RV64.Replay.direct_call code.call _)
-  have := live.stack.top
+  have := live.stack.top route.form
+  have := route.form.bounds
   have := live.stack.fits 2
   let t := appendArgs rv route w
   have nextLive : Live route domain v t pc m i n := by
@@ -120,7 +122,7 @@ theorem SelectCode.invoke (code : SelectCode (loadLinked text 0) start appendPC 
     rw [live.machine]; exact Nat.mod_eq_of_lt (live.stack.fits 10)
   · change rv.plus (w route.parts) 0 = _
     rw [live.parts]; exact Nat.mod_eq_of_lt (live.stack.fits 12)
-  change rv.plus (w 2) 8 = _
+  change rv.plus (w 2) route.form.delta = _
   rw [live.sp]; exact Nat.mod_eq_of_lt (by omega)
 
 end

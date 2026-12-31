@@ -15,19 +15,19 @@ set_option maxHeartbeats 1200000
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem counted_enter : Push code 3564 := by
+theorem counted_enter : Push code 3564 .plain := by
   constructor
   all_goals intro op w; rw [Indexed.replay_eq]; rfl
 
-theorem list_enter : Push code 3638 := by
+theorem list_enter : Push code 3638 .plain := by
   constructor
   all_goals intro op w; rw [Indexed.replay_eq]; rfl
 
-theorem counted_layout : Layout code (3564+7) := by
+theorem counted_layout : Layout code (3564+7) .plain := by
   constructor
   all_goals intro op w; rw [Indexed.replay_eq]; rfl
 
-theorem list_layout : Layout code 3638 := by
+theorem list_layout : Layout code 3638 .plain := by
   constructor
   all_goals intro op w; rw [Indexed.replay_eq]; rfl
 
