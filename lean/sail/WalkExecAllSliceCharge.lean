@@ -36,7 +36,7 @@ def SliceReady (e : Main) (k : Scope) (pos : Nat) (b : UInt8) (rest : Bytes) (s 
 
 theorem SliceEntry.charge
     (initial : SliceEntry e k start b form raw rest s t pc slice m work calls)
-    (origin : e.addr = 0x19800)
+    (origin : e.addr = 0x1b4f0)
     (control : ControlCode e.text e.bytes e.addr e.site e.start site policy take reader)
     (linked : SliceReads e.text slice take)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
