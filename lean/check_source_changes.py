@@ -955,7 +955,7 @@ theorem marker_eq (k : Nat) :
                 ("capacity, first, count;", "capacity, count, first;", "descriptor_types"))
         check_c(root, env, "BankSource", "interpreter/memory.c",
                 ("age < target->count", "age <= target->count", "op_tree"))
-        check_c(root, env, "CSourceDriver", "interpreter/scan.h",
+        check_c(root, env, "CSourceDriver", "interpreter/internal.h",
                 ("WALK_MORE } Outcome;", "WALK_MORE = 3 } Outcome;", None))
         check_c(root, env, "CSourceVerifierInput", "interpreter/register_script.h",
                 ("RS_MAX_WITNESS = 4000000", "RS_MAX_WITNESS = 4000 * 1000", None))

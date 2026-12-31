@@ -1,4 +1,3 @@
-import RegScript.Verifier.Programs.Walk
 import RegScript.Verifier.Printer
 import RegScript.Hash
 
