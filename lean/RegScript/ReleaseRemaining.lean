@@ -1,11 +1,17 @@
-import RegScript.ReleaseInterpreter
+import RegScript.Extensions.Instructions
 
 namespace RegScript.ReleaseMachine
 open CSource VM
 
+/-- Count three units per remaining tick. A paid hash block can add
+one call and one block. Dispatch adds one instruction and leaves room
+for an UPDATE that counts a call even when it compresses no blocks. -/
+private def State.meterTotal (s : State) : Nat :=
+  3 * s.remaining + s.dispatched + s.hashCalls + s.hashBlocks
+
 /-- A successful machine effect may consume part of its input balance. -/
 private def Bounded (op : Op α) : Prop :=
-  ∀ s v t, op s=some (v,t) → t.remaining≤s.remaining
+  ∀ s v t, op s=some (v,t) → t.meterTotal ≤ s.meterTotal
 
 private theorem bindBound (op : Op α) (next : α → Op β) (h : Bounded op) (k : ∀ a,Bounded (next a)) :
     Bounded (op >>= next) := by
@@ -22,7 +28,7 @@ private theorem guardBound (p : Prop) [Decidable p] : Bounded (guard p : Op Unit
   · exact pureBound _
   · intro s v t ran;contradiction
 private theorem getBound : Bounded (get : Op State) := by intro s v t ran;cases ran;exact Nat.le_refl _
-private theorem modifyBound (upd : State → State) (h : ∀ s,(upd s).remaining≤s.remaining) :
+private theorem modifyBound (upd : State → State) (h : ∀ s,(upd s).meterTotal ≤ s.meterTotal) :
     Bounded (modify upd) := by intro s v t ran;cases ran;exact h s
 private theorem failBound : Bounded (failure : Op α) := by intro s v t ran;contradiction
 private theorem foldBound (as : List α) (b : β) (step : β → α → Op β) (h : ∀ x y,Bounded (step x y)) :
@@ -39,10 +45,76 @@ private theorem debitBound (n : Nat) : Bounded (debit n) := by
   intro s v t ran
   unfold debit at ran
   split at ran <;> cases ran
-  exact Nat.sub_le ..
+  simp only [State.meterTotal]; omega
+
+/-- An instruction can use the units released by its preceding
+debit. The credit is local to this proof and never enters the VM. -/
+private def Paid (n : Nat) (op : Op α) : Prop :=
+  ∀ s v t, op s = some (v,t) → t.meterTotal ≤ s.meterTotal + n
+
+private theorem addCredit (n k : Nat) (next : Unit → Op α) (h : Paid (k + 3*n) (next ())) :
+    Paid k (debit n >>= next) := by
+  intro s v t ran
+  change (debit n s).bind _ = _ at ran
+  unfold debit at ran
+  split at ran <;> try contradiction
+  rw [Option.bind_some] at ran
+  have bound := h _ _ _ ran
+  simp only [State.meterTotal] at bound ⊢
+  omega
+
+private theorem payBound (n : Nat) (next : Unit → Op α) (h : Paid (3*n) (next ())) :
+    Bounded (debit n >>= next) :=
+  addCredit n 0 next (by rw [Nat.zero_add]; exact h)
+
+private theorem covered (n : Nat) (op : Op α) (ok : Bounded op) : Paid n op := by
+  intro s v t ran
+  exact Nat.le_trans (ok s v t ran) (Nat.le_add_right ..)
+
+private theorem prefixBound (n : Nat) (op : Op α) (next : α → Op β)
+    (h : Bounded op) (k : ∀ a, Paid n (next a)) : Paid n (op >>= next) := by
+  intro s v t ran
+  obtain ⟨⟨a,u⟩,first,second⟩ := Option.bind_eq_some_iff.mp ran
+  exact Nat.le_trans (k a u v t second) (Nat.add_le_add_right (h s a u first) _)
+
+private theorem counted (n c b : Nat) (next : Unit → Op α)
+    (afford : c + b ≤ n) (rest : Bounded (next ())) :
+    Paid n (hashCount c b >>= next) := by
+  intro s v t ran
+  have bound := rest {s with hashCalls := s.hashCalls+c, hashBlocks := s.hashBlocks+b} v t ran
+  simp only [State.meterTotal] at bound ⊢
+  omega
+
+private theorem chainCost (pre parts w sz rounds : Nat) :
+    rounds + rounds * blocks (pre+w+sz) ≤ 3 * Compute.chain pre parts w sz rounds := by
+  have h := Compute.chain_covers_blocks pre parts w sz rounds
+  have le : rounds ≤ rounds * Compute.blocks (pre+w+sz) :=
+    Nat.le_mul_of_pos_right rounds (by unfold Compute.blocks; omega)
+  change rounds + rounds * Compute.blocks _ ≤ _
+  omega
+
+private theorem pathCost (n sz d leaf : Nat) :
+    d + leaf + (d * blocks n + leaf * blocks (n-sz)) ≤ 3 * Compute.path n d leaf := by
+  have h : blocks (n-sz) ≤ blocks n := by unfold blocks; omega
+  have := Nat.mul_le_mul_left leaf h
+  unfold Compute.path
+  rw [Nat.mul_add (d+leaf), Nat.mul_one, Nat.add_mul]
+  change _ ≤ 3 * (1 + (2+d+7)/8 + (d*blocks n + leaf*blocks n + (d+leaf)))
+  omega
+
+private theorem vectorCost (n parts : Nat) : 1 + blocks n ≤ 3 * (blocks n + units parts) := by
+  unfold blocks; omega
+
+private theorem tapCost (count : Nat) :
+    count + Compute.blocks 128 * count ≤ 3 * Compute.path 128 count 0 := by
+  unfold Compute.path
+  change count + 3 * count ≤ 3 * (1 + (2 + count + 7)/8 + (count+0)*(3+1))
+  omega
+
+private theorem streamCredit (parts work : Nat) : 1 + work ≤ 1 + 3*(units parts + work) := by omega
 
 private theorem taken {read : State → Option (α × β)} (upd : State → β → State)
-    (h : ∀ s a,(upd s a).remaining=s.remaining) :
+    (h : ∀ s a,(upd s a).meterTotal = s.meterTotal) :
     Bounded (fun s => do let (a,b) ← read s; return (a,upd s b)) := by
   intro s v t ran
   obtain ⟨⟨a,b⟩,_,eq⟩ := Option.bind_eq_some_iff.mp ran
@@ -70,11 +142,16 @@ private theorem bankBound (id : Nat) : Bounded (bank id) := by
   obtain ⟨a,_,eq⟩ := Option.bind_eq_some_iff.mp ran
   cases eq;exact Nat.le_refl _
 
-attribute [local irreducible] Bounded
+attribute [local irreducible] Bounded Paid
 
 local macro "fuel_steps" : tactic => `(tactic|
   repeat' first
     | with_reducible first
+        | apply counted
+        | apply addCredit
+        | apply prefixBound
+        | apply covered
+        | apply payBound
         | apply bindBound
         | apply mapBound
         | apply foldBound
@@ -91,6 +168,11 @@ local macro "fuel_steps" : tactic => `(tactic|
         | exact compactCodeBound
         | exact compactStreamBound
         | exact bankBound _
+    | exact chainCost ..
+    | exact pathCost ..
+    | exact vectorCost ..
+    | exact tapCost ..
+    | exact streamCredit ..
     | exact Nat.le_refl _
     | contradiction
     | (dsimp only; split)
@@ -186,7 +268,7 @@ private theorem baseExecution (host : Host) (ord : Option Nat) (offset dst : Nat
     Bounded (baseTarget false host ord offset dst arm) := by
   cases arm with
   | helper k =>
-    cases k <;> simp only [baseTarget,hashVector,ReleaseHashFields.read,ReleaseEffects.segmentList_eq,path,chain,withIndex,joinBits,digits,reduceBytes,verifyEqual,sigHash,hashCount,
+    cases k <;> simp only [baseTarget,hashVector,ReleaseHashFields.read,ReleaseEffects.segmentList_eq,path,chain,withIndex,joinBits,digits,reduceBytes,verifyEqual,sigHash,
       getCache,changeCache,ReleaseEffects.choose_eq,ReleaseEffects.takeCode_eq,ReleaseEffects.segments_eq,effectCode,effectTake,effectSource,effectWrite,
       Bool.false_eq_true,if_false] <;> fuel_steps
   | read | reject => simp only [baseTarget,ReleaseEffects.choose_eq,effectCode,effectTake,effectWrite];fuel_steps
@@ -211,14 +293,47 @@ private theorem executeBound (host : Host) (ords : List Nat) (offset : Nat) (hea
     Bounded (execute host ords offset head) := by
   unfold execute; fuel_steps
 
-attribute [local semireducible] Bounded
+attribute [local semireducible] Bounded Paid
 
 private theorem ordinaryBound (host : Host) (ords : List Nat) (pc : Nat) (h : UInt8) (args : Bytes)
-    (s t : State) (done_ : ordinary host ords pc h args s=some t) : t.remaining≤s.remaining := by
+    (s t : State) (done_ : ordinary host ords pc h args s=some t) : t.meterTotal ≤ s.meterTotal := by
   obtain ⟨⟨_,u⟩,applied,ok⟩ := Option.bind_eq_some_iff.mp done_
   obtain ⟨_,_,same⟩ := Option.bind_eq_some_iff.mp ok
   cases same
   exact executeBound host ords pc h {s with code:=args} () _ applied
+
+open Extensions
+attribute [local irreducible] Bounded Paid
+
+private theorem partsBound (ord : Option Nat) (count : Nat) (framed : Bool) :
+    Bounded (StreamingSha.readParts ord count framed) := by
+  unfold StreamingSha.readParts; fuel_steps
+
+attribute [local simp] partsBound
+private theorem streamCost (ord : Option Nat) (dst : Nat) :
+    Paid 1 (StreamingSha.stream dst ord) := by
+  unfold StreamingSha.stream
+  fuel_steps
+
+private theorem performBound (op : Opcode) (ctx : TxGet.Context) (host : Host)
+    (ord : Option Nat) (dst : Nat) : Paid 1 (op.perform ctx host ord dst) := by
+  cases op with
+  | stream => exact streamCost ord dst
+  | tapBranch =>
+    apply covered
+    have countEq (count : Nat) :
+        (modify (fun s : State =>
+          {s with hashCalls := s.hashCalls + count, hashBlocks := s.hashBlocks + Compute.blocks 128 * count}) : Op Unit) =
+        hashCount count (Compute.blocks 128 * count) := rfl
+    simp only [Opcode.perform, region, TapPath.tapBranch, setBank, countEq]
+    fuel_steps
+  | _ =>
+    apply covered
+    simp only [Opcode.perform, Trim.trim, region, TapPath.loadPath, txGet, StreamingSha.join,
+      Extensions.chain, chainStart, withIndex, Bool.false_eq_true, if_false, setBank]
+    fuel_steps
+
+attribute [local semireducible] Bounded Paid
 
 private abbrev Post (P : α → Prop) (r : Option α) := ∀ a,r=some a → P a
 
@@ -232,49 +347,69 @@ private theorem foldPost (l : List α) (step : β → α → Option β) (P : β 
     exact ih t (stable s a start t first) x rest
 
 private structure Budget (e : ReleaseControl.Effects State) where
-  debit : ∀ n s,Post (fun t => t.remaining≤s.remaining) (e.debit n s)
-  dispatch : ∀ s,(e.dispatch s).remaining≤s.remaining
-  source : ∀ os h s,Post (fun t => t.2.remaining≤s.remaining) (e.source os h s)
-  write : ∀ d bs s,Post (fun t => t.remaining≤s.remaining) (e.write d bs s)
-  move : ∀ selector n s,Post (fun t => t.2.remaining≤s.remaining) (e.move selector n s)
-  ordinary : ∀ os pc h bs s,Post (fun t => t.remaining≤s.remaining) (e.ordinary os pc h bs s)
-  restore : ∀ mask s t, (e.restore mask s t).remaining ≤ t.remaining
-  bank : ∀ os d k id age s,Post (fun t => t.remaining≤s.remaining) (e.bank os d k id age s)
+  debit : ∀ n s,Post (fun t => t.meterTotal ≤ s.meterTotal) (e.debit n s)
+  dispatch : ∀ s u, e.debit 1 s = some u → (e.dispatch u).meterTotal + 1 ≤ s.meterTotal
+  source : ∀ os h s,Post (fun t => t.2.meterTotal ≤ s.meterTotal) (e.source os h s)
+  write : ∀ d bs s,Post (fun t => t.meterTotal ≤ s.meterTotal) (e.write d bs s)
+  move : ∀ selector n s,Post (fun t => t.2.meterTotal ≤ s.meterTotal) (e.move selector n s)
+  ordinary : ∀ os pc h bs s,Post (fun t => t.meterTotal ≤ s.meterTotal + 1) (e.ordinary os pc h bs s)
+  restore : ∀ mask s t, (e.restore mask s t).meterTotal ≤ t.meterTotal
+  bank : ∀ os d k id age s,Post (fun t => t.meterTotal ≤ s.meterTotal) (e.bank os d k id age s)
 
 private theorem effectsBound (host : Host) : Budget (ReleaseInterpreter.effects host) := by
   have sndBound (op : Op Unit) (bound : Bounded op) (s : State) :
-      Post (fun t => t.remaining≤s.remaining) ((op s).map Prod.snd) := by
+      Post (fun t => t.meterTotal ≤ s.meterTotal) ((op s).map Prod.snd) := by
     intro t ran;obtain ⟨⟨_,u⟩,ok,rfl⟩ := Option.map_eq_some_iff.mp ran;exact bound s () u ok
-  exact ⟨fun n => sndBound _ (debitBound n),fun _ => Nat.le_refl _,fun os h s x => sourceBound os.head? h s x.1 x.2,
+  have dispatch (s u : State) (paid : (ReleaseInterpreter.effects host).debit 1 s = some u) :
+      ((ReleaseInterpreter.effects host).dispatch u).meterTotal + 1 ≤ s.meterTotal := by
+    change (debit 1 s).map Prod.snd = some u at paid
+    unfold debit at paid
+    split at paid <;> try contradiction
+    cases paid
+    simp only [ReleaseInterpreter.effects, State.meterTotal]
+    omega
+  exact ⟨fun n => sndBound _ (debitBound n),dispatch,fun os h s x => sourceBound os.head? h s x.1 x.2,
     fun d bs => sndBound _ (writeBound d bs),fun selector n s x => moveCursorBound selector n s x.1 x.2,
-    ordinaryBound host,fun _ _ _ => Nat.le_refl _,fun os d k id age => sndBound _ (bankOpBound os.head? d k id age)⟩
+    fun os pc h bs s t ok => Nat.le_succ_of_le (ordinaryBound host os pc h bs s t ok),fun _ _ _ => Nat.le_refl _,fun os d k id age => sndBound _ (bankOpBound os.head? d k id age)⟩
 
-private theorem locatedBound (host : Host) (d : ReleaseControl.Directory) :
-    Budget ((ReleaseInterpreter.effects host).located d) := by
+private theorem activeBound (ctx : TxGet.Context) (host : Host) :
+    Budget (services ctx host) := by
   have b := effectsBound host
+  refine ⟨b.debit,b.dispatch,b.source,b.write,b.move,?_,b.restore,b.bank⟩
+  intro os pc h bs s t ok
+  cases sel : opcode h bs with
+  | none => simp only [services, sel] at ok; exact b.ordinary os pc h bs s t ok
+  | some op =>
+    simp only [services, sel] at ok
+    obtain ⟨⟨_,u⟩,applied,rest⟩ := Option.bind_eq_some_iff.mp ok
+    obtain ⟨_,_,same⟩ := Option.bind_eq_some_iff.mp rest
+    cases same
+    exact performBound op ctx host os.head? (h.toNat % 16) {s with code := bs} () _ applied
+
+private theorem locatedBound {e : ReleaseControl.Effects State} (b : Budget e) (d : ReleaseControl.Directory) :
+    Budget (e.located d) := by
   exact ⟨b.debit,b.dispatch,b.source,b.write,b.move,fun os pc => b.ordinary os (d.starts.1+pc),b.restore,b.bank⟩
 
-private theorem calleeBound (host : Host) (d : ReleaseControl.Directory) (id : Nat) :
-    Budget (((ReleaseInterpreter.effects host).located d).callee id) := by
-  have b := effectsBound host
+private theorem calleeBound {e : ReleaseControl.Effects State} (b : Budget e) (d : ReleaseControl.Directory) (id : Nat) :
+    Budget ((e.located d).callee id) := by
   exact ⟨b.debit,b.dispatch,b.source,b.write,b.move,
     fun os pc => b.ordinary os (d.starts.2[id]?.getD 0+pc),b.restore,b.bank⟩
 
 private abbrev Calls (call : ReleaseControl.Invoke State) := ∀ os ifs id s,
-  Post (fun t => t.remaining≤s.remaining) (call os ifs id s)
+  Post (fun t => t.meterTotal ≤ s.meterTotal) (call os ifs id s)
 
 private theorem argumentsBound (e : ReleaseBatch.Effects State)
-    (debit : ∀ n s,Post (fun t => t.remaining≤s.remaining) (e.debit n s))
-    (write : ∀ d bs s,Post (fun t => t.remaining≤s.remaining) (e.write d bs s))
-    (move : ∀ selector n s,Post (fun t => t.2.remaining≤s.remaining) (e.move selector n s))
+    (debit : ∀ n s,Post (fun t => t.meterTotal ≤ s.meterTotal) (e.debit n s))
+    (write : ∀ d bs s,Post (fun t => t.meterTotal ≤ s.meterTotal) (e.write d bs s))
+    (move : ∀ selector n s,Post (fun t => t.2.meterTotal ≤ s.meterTotal) (e.move selector n s))
     (banks : Bytes) (as : List ReleaseBatch.Arg) (d : Nat) (st : State) :
-    Post (fun p => p.remaining ≤ st.remaining) (ReleaseBatch.loadArgs e banks as d st) := by
+    Post (fun p => p.meterTotal ≤ st.meterTotal) (ReleaseBatch.loadArgs e banks as d st) := by
   have load (banks : Bytes) (d : Nat) (st : State) (a : ReleaseBatch.Arg) :
-      Post (fun p => p.remaining≤st.remaining) (ReleaseBatch.load e banks d st a) := by
+      Post (fun p => p.meterTotal ≤ st.meterTotal) (ReleaseBatch.load e banks d st a) := by
     intro p ran
     have finish (value : Bytes) (u : State)
         (ok : (do let v ← e.debit (1+(value.length+7)/8) u
-                  e.write d value v)=some p) : p.remaining≤u.remaining := by
+                  e.write d value v)=some p) : p.meterTotal ≤ u.meterTotal := by
       obtain ⟨v,paid,wrote⟩ := Option.bind_eq_some_iff.mp ok
       exact Nat.le_trans (write _ _ _ _ wrote) (debit _ _ _ paid)
     cases a with
@@ -292,21 +427,21 @@ private theorem argumentsBound (e : ReleaseBatch.Effects State)
     exact Nat.le_trans (ih _ _ _ rest) (load _ _ _ _ _ one)
 
 private theorem batchBound (e : ReleaseBatch.Effects State)
-    (debit : ∀ n s,Post (fun t => t.remaining≤s.remaining) (e.debit n s))
-    (dispatch : ∀ s,(e.dispatch s).remaining≤s.remaining)
-    (write : ∀ d bs s,Post (fun t => t.remaining≤s.remaining) (e.write d bs s))
-    (move : ∀ selector n s,Post (fun t => t.2.remaining≤s.remaining) (e.move selector n s))
-    (call : ∀ id s, Post (fun t => t.remaining ≤ s.remaining) (e.call id s))
+    (debit : ∀ n s,Post (fun t => t.meterTotal ≤ s.meterTotal) (e.debit n s))
+    (dispatch : ∀ s u, e.debit 1 s = some u → (e.dispatch u).meterTotal + 1 ≤ s.meterTotal)
+    (write : ∀ d bs s,Post (fun t => t.meterTotal ≤ s.meterTotal) (e.write d bs s))
+    (move : ∀ selector n s,Post (fun t => t.2.meterTotal ≤ s.meterTotal) (e.move selector n s))
+    (call : ∀ id s, Post (fun t => t.meterTotal ≤ s.meterTotal) (e.call id s))
     (b : ReleaseBatch.Batch) (s : State) :
-    Post (fun t => t.remaining ≤ s.remaining) (ReleaseBatch.execute e b s) := by
+    Post (fun t => t.meterTotal ≤ s.meterTotal) (ReleaseBatch.execute e b s) := by
   have invoked (r : ReleaseBatch.Call) (st : State) :
-      Post (fun p => p.remaining ≤ st.remaining) (ReleaseBatch.invoke e b.banks r st) := by
+      Post (fun p => p.meterTotal ≤ st.meterTotal) (ReleaseBatch.invoke e b.banks r st) := by
     intro p ran
     obtain ⟨u,paid,more⟩ := Option.bind_eq_some_iff.mp ran
     obtain ⟨v,loaded,called⟩ := Option.bind_eq_some_iff.mp more
     exact Nat.le_trans (call _ _ _ called)
       (Nat.le_trans (argumentsBound e debit write move _ _ _ _ _ loaded)
-        (Nat.le_trans (dispatch _) (debit _ _ _ paid)))
+        (Nat.le_of_succ_le (dispatch _ _ paid)))
   unfold ReleaseBatch.execute
   induction b.records generalizing s with
   | nil => intro t done_;cases done_;exact Nat.le_refl _
@@ -317,10 +452,10 @@ private theorem batchBound (e : ReleaseBatch.Effects State)
 
 private theorem atomBound (e : ReleaseControl.Effects State) (ok : Budget e)
     (call : ReleaseControl.Invoke State) (calls : Calls call) (os : List Nat) (ifs pc : Nat)
-    (s : State) (a : ReleaseControl.Atom) : Post (fun t => t.remaining≤s.remaining) (ReleaseControl.runAtom e call os ifs pc s a) := by
+    (s : State) (a : ReleaseControl.Atom) : Post (fun t => t.meterTotal ≤ s.meterTotal + 1) (ReleaseControl.runAtom e call os ifs pc s a) := by
   cases a with
   | ordinary h args => exact ok.ordinary os pc h args s
-  | bank d k id age => exact ok.bank os d k id age s
+  | bank d k id age => exact fun t ran => Nat.le_succ_of_le (ok.bank os d k id age s t ran)
   | call d =>
     intro t done_
     obtain ⟨u,loaded,next⟩ := Option.bind_eq_some_iff.mp done_
@@ -328,22 +463,25 @@ private theorem atomBound (e : ReleaseControl.Effects State) (ok : Budget e)
     have spent := Nat.le_trans (calls os ifs d.target.id u v ran)
       (argumentsBound (ReleaseControl.callEffects e call os ifs) ok.debit ok.write ok.move
          d.banks d.target.arguments 0 s u loaded)
+    apply Nat.le_succ_of_le
     cases mask : d.restore with
     | none => rw [mask] at ret; cases ret; exact spent
     | some m => rw [mask] at ret; cases ret; exact Nat.le_trans (ok.restore m s v) spent
-  | batch => exact batchBound _ ok.debit ok.dispatch ok.write ok.move (calls os ifs) _ s
+  | batch b =>
+    exact fun t ran => Nat.le_succ_of_le (batchBound _ ok.debit ok.dispatch ok.write ok.move (calls os ifs) b s t ran)
 
 mutual
   private theorem instrBound (e : ReleaseControl.Effects State) (ok : Budget e) (call : ReleaseControl.Invoke State)
       (calls : Calls call) (os : List Nat) (ifs : Nat) (s : State) (i : ReleaseControl.Instr) :
-      Post (fun t => t.remaining≤s.remaining) (ReleaseControl.execInstr e call os ifs s i) := by
+      Post (fun t => t.meterTotal ≤ s.meterTotal) (ReleaseControl.execInstr e call os ifs s i) := by
     intro t done_
     rw [ReleaseControl.execInstr] at done_
     obtain ⟨u,charged,ran⟩ := Option.bind_eq_some_iff.mp done_
-    have bound := Nat.le_trans (ok.dispatch u) (ok.debit 1 s u charged)
+    have room := ok.dispatch s u charged
+    have bound := Nat.le_of_succ_le room
     cases i with
     | atom pc a =>
-      exact Nat.le_trans (atomBound e ok call calls os ifs pc _ a t ran) bound
+      exact Nat.le_trans (atomBound e ok call calls os ifs pc _ a t ran) room
     | branch sel yes no =>
       obtain ⟨⟨value,v⟩,src,rest⟩ := Option.bind_eq_some_iff.mp ran
       have left := Nat.le_trans (ok.source os sel _ _ src) bound
@@ -354,12 +492,12 @@ mutual
     | loop last len body =>
       obtain ⟨_,_,next⟩ := Option.bind_eq_some_iff.mp ran
       obtain ⟨v,fee,rest⟩ := Option.bind_eq_some_iff.mp next
-      apply foldPost _ _ (fun x : State => x.remaining≤s.remaining) _ v (Nat.le_trans (ok.debit _ _ _ fee) bound) t rest
+      apply foldPost _ _ (fun x : State => x.meterTotal ≤ s.meterTotal) _ v (Nat.le_trans (ok.debit _ _ _ fee) bound) t rest
       intro w ord b x done_;exact Nat.le_trans (listBound e ok call calls (ord::os) ifs w body x done_) b
 
   private theorem listBound (e : ReleaseControl.Effects State) (ok : Budget e) (call : ReleaseControl.Invoke State)
       (calls : Calls call) (os : List Nat) (ifs : Nat) (s : State) (is : List ReleaseControl.Instr) :
-      Post (fun t => t.remaining≤s.remaining) (ReleaseControl.execList e call os ifs s is) := by
+      Post (fun t => t.meterTotal ≤ s.meterTotal) (ReleaseControl.execList e call os ifs s is) := by
     cases is with
     | nil => intro t ran;cases ran;exact Nat.le_refl _
     | cons i is =>
@@ -367,9 +505,9 @@ mutual
       exact Nat.le_trans (listBound e ok call calls os ifs u is t rest) (instrBound e ok call calls os ifs s i u one)
 end
 
-private theorem callsBound (host : Host) (d : ReleaseControl.Directory)
+private theorem callsBound {e : ReleaseControl.Effects State} (b : Budget e) (d : ReleaseControl.Directory)
     (defs : List ReleaseControl.Routine) (fuel : Nat) :
-    Calls (ReleaseControl.invokeFuel ((ReleaseInterpreter.effects host).located d) defs fuel) := by
+    Calls (ReleaseControl.invokeFuel (e.located d) defs fuel) := by
   induction fuel with
   | zero => intro _ _ _ _ _ h; contradiction
   | succ fuel ih =>
@@ -377,16 +515,20 @@ private theorem callsBound (host : Host) (d : ReleaseControl.Directory)
     rw [ReleaseControl.invokeFuel] at invoked
     obtain ⟨r,_,more⟩ := Option.bind_eq_some_iff.mp invoked
     obtain ⟨_,_,exec⟩ := Option.bind_eq_some_iff.mp more
-    exact listBound _ (calleeBound host d id) _ ih os ifs u r.code v exec
+    exact listBound _ (calleeBound b d id) _ ih os ifs u r.code v exec
 
-/-- The body can only spend the balance remaining after directory admission.
-This applies to early success, batch calls, routine execution and every
-ordinary opcode, including any host callback result. -/
-theorem remaining_after_directory (host : Host) (live stream : Bytes) (available cost : Nat) (d : ReleaseControl.Directory)
-    (parsed : ReleaseDirectory.parse live=some (d,cost)) (s : State) (ran : ReleaseInterpreter.run host live stream available=some s) :
-    s.remaining≤available-cost := by
-  change (ReleaseDirectory.parse live).bind _=some s at ran
-  rw [parsed,Option.bind_some] at ran
+
+/-- Early success, an empty main and ordinary completion all conserve
+the initial allowance for the residual balance and public counters. -/
+private theorem runBound {svc : ReleaseMachine.Host → ReleaseControl.Effects State}
+    (ok : ∀ h, Budget (svc h)) (reader : ReleaseControl.FrameReader)
+    (host : Host) (program stream : Bytes) (available : Nat) (s : State)
+    (ran : ReleaseInterpreter.runWithEffects svc reader host program stream available = some s) :
+    ∃ d cost, ReleaseDirectory.parse program = some (d,cost) ∧
+      s.meterTotal ≤ 3 * (available-cost) := by
+  change (ReleaseDirectory.parse program).bind _ = some s at ran
+  obtain ⟨⟨d,cost⟩,parsed,ran⟩ := Option.bind_eq_some_iff.mp ran
+  refine ⟨d,cost,parsed,?_⟩
   obtain ⟨_,_,rest⟩ := Option.bind_eq_some_iff.mp ran
   obtain ⟨defs,_,rest⟩ := Option.bind_eq_some_iff.mp rest
   obtain _ | ⟨defs⟩ := defs
@@ -399,7 +541,27 @@ theorem remaining_after_directory (host : Host) (live stream : Bytes) (available
     obtain ⟨_,_,ret⟩ := Option.bind_eq_some_iff.mp done_
     change some t=some s at ret
     cases Option.some.inj ret
-    apply listBound _ (locatedBound {host with program := live} d) _ _ [] 0 _ _ _ walk
-    exact callsBound _ _ _ _
+    have b := ok {host with program}
+    exact listBound _ (locatedBound b d) _ (callsBound b d _ _) [] 0 _ _ _ walk
+
+theorem activeCounters (ctx : TxGet.Context) (host : Host) (live stream : Bytes)
+    (available : Nat) (s : State) (ran : Extensions.run ctx host live stream available = some s) :
+    s.remaining ≤ available ∧ s.dispatched ≤ 3*available ∧
+      s.hashCalls ≤ 3*available ∧ s.hashBlocks ≤ 3*available := by
+  obtain ⟨_,_,_,bound⟩ := runBound (activeBound ctx) Extensions.reader host live stream available s ran
+  unfold State.meterTotal at bound
+  omega
+
+/-- The body can only spend the balance remaining after directory admission.
+This applies to early success, batch calls, routine execution and every
+ordinary opcode, including any host callback result. -/
+theorem remaining_after_directory (host : Host) (live stream : Bytes) (available cost : Nat) (d : ReleaseControl.Directory)
+    (parsed : ReleaseDirectory.parse live=some (d,cost)) (s : State) (ran : ReleaseInterpreter.run host live stream available=some s) :
+    s.remaining≤available-cost := by
+  obtain ⟨_,_,hit,bound⟩ := runBound effectsBound ReleaseControl.frame host live stream available s ran
+  rw [parsed] at hit
+  cases hit
+  unfold State.meterTotal at bound
+  omega
 
 end RegScript.ReleaseMachine
