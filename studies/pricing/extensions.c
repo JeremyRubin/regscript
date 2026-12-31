@@ -146,7 +146,7 @@ int main(void)
     assert(rs_source(&m, 0, &iv));
     uint8_t saved[103];
     RsSpan pending = {data, 63};
-    assert(rs_sha256_resume(iv, &pending, 1, false, saved) == 103);
+    assert(rs_sha256_resume(iv, &pending, 1, false, false, saved) == 103);
     assert(rs_write_value(&m, 1, (RsSpan){saved, 103}));
     assert(rs_write_value(&m, 2, (RsSpan){data, 32}));
     assert(rs_write_value(&m, 3, (RsSpan){data, 512}));
@@ -199,20 +199,20 @@ int main(void)
     }
 
     *b = (DequeBank){.capacity = 64, .count = 64, .width = 16, .stride = 16};
-    BENCH("SHA256STREAM UPDATE 0 B", 1, 0xb8, 0x31, 0, 0);
-    BENCH("SHA256STREAM UPDATE 32 B", 4, 0xb8, 0x31, 0, 1, 2);
-    BENCH("SHA256STREAM UPDATE 1 B after 63 B", 5, 0xb8, 0x31, 1, 1, 0x11);
-    BENCH("SHA256STREAM UPDATE 64 B (2 x 32 B)", 5, 0xb8, 0x31, 0, 2, 2, 2);
-    BENCH("SHA256STREAM UPDATE 1024 B (2 x 512 B)", 20, 0xb8, 0x31, 0, 2, 3, 3);
-    BENCH("SHA256STREAM FINALIZE 0 B", 2, 0xb8, 0x31, 0x80, 0);
-    BENCH("SHA256STREAM FINALIZE 0 B after 63 B", 3, 0xb8, 0x31, 0x81, 0);
-    BENCH("SHA256STREAM FINALIZE 32 B", 5, 0xb8, 0x31, 0x80, 1, 2);
-    BENCH("SHA256STREAM FINALIZE 64 B (2 x 32 B)", 6, 0xb8, 0x31, 0x80, 2, 2, 2);
-    BENCH("SHA256STREAM FINALIZE 1024 B (2 x 512 B)", 21, 0xb8, 0x31, 0x80, 2, 3, 3);
-    BENCH("SHA256STREAM FINALIZE 1024 B after 63 B (2 x 512 B)", 22, 0xb8, 0x31, 0x81, 2, 3, 3);
-    BENCH("SHA256STREAM FINALIZE 1024 B after 63 B (pop 64)", 36, 0xb8, 0x31, 0x81, 1, 0xbf);
-    uint8_t selectors[68] = {0xb8, 0x31, 0x81, 64};
-    memset(selectors + 4, 4, 64);
+    BENCH("SHA256STREAM UPDATE 0 B", 1, 0x18, 0, 1, 0);
+    BENCH("SHA256STREAM UPDATE 32 B", 4, 0x18, 0, 2, 0, 2);
+    BENCH("SHA256STREAM UPDATE 1 B after 63 B", 5, 0x18, 0, 2, 1, 0x11);
+    BENCH("SHA256STREAM UPDATE 64 B (2 x 32 B)", 5, 0x18, 0, 3, 0, 2, 2);
+    BENCH("SHA256STREAM UPDATE 1024 B (2 x 512 B)", 20, 0x18, 0, 3, 0, 3, 3);
+    BENCH("SHA256STREAM FINALIZE 0 B", 2, 0x18, 0x1f, 1, 0x80);
+    BENCH("SHA256STREAM FINALIZE 0 B after 63 B", 3, 0x18, 0x1f, 1, 0x81);
+    BENCH("SHA256STREAM FINALIZE 32 B", 5, 0x18, 0x1f, 2, 0x80, 2);
+    BENCH("SHA256STREAM FINALIZE 64 B (2 x 32 B)", 6, 0x18, 0x1f, 3, 0x80, 2, 2);
+    BENCH("SHA256STREAM FINALIZE 1024 B (2 x 512 B)", 21, 0x18, 0x1f, 3, 0x80, 3, 3);
+    BENCH("SHA256STREAM FINALIZE 1024 B after 63 B (2 x 512 B)", 22, 0x18, 0x1f, 3, 0x81, 3, 3);
+    BENCH("SHA256STREAM FINALIZE 1024 B after 63 B (pop 64)", 36, 0x18, 0x1f, 2, 0x81, 0xbf);
+    uint8_t selectors[69] = {0x18, 0x1f, 7, 0x81, 64};
+    memset(selectors + 5, 4, 64);
     test(&m, "SHA256STREAM FINALIZE 1024 B after 63 B (64 x 16 B)", 43,
          (RsSpan){selectors, sizeof selectors});
 
@@ -225,6 +225,14 @@ int main(void)
         BENCH(label, 6, 0x18, 0x5f, 2, 2);
         snprintf(label, sizeof label, "HASH 1024 B (%s)", provider);
         BENCH(label, 21, 0x18, 0x5f, 3, 3);
+        snprintf(label, sizeof label, "FINALIZE IV pop 35 x 16 B (%s)", provider);
+        BENCH(label, 21, 0x18, 0x3f, 0xa2);
+        snprintf(label, sizeof label, "FINALIZE IV FRAMED pop 35 x 16 B (%s)", provider);
+        BENCH(label, 26, 0x18, 0x1f, 0x81, 0xa2);
+        snprintf(label, sizeof label, "FINALIZE IV FRAMED 64 x 512 B (%s)", provider);
+        uint8_t full[67] = {0x18, 0x1f, 0xc0};
+        memset(full + 3, 3, 64);
+        test(&m, label, 546, (RsSpan){full, sizeof full});
     }
 
     for (unsigned i = 0; i < sizeof backing; ++i) backing[i] = (uint8_t)(i + 5u);

@@ -182,8 +182,8 @@ MAIN {
     SPECSTR r5 RegisterScript/BIP340SCHNORR/expandMidstate;
     SPECSTR r6 SHA256IV;
     SHA256STREAM UPDATE r6 r6 r0 r1;
-    SHA256STREAM FINALIZE r7 r6 r2 r3 r4 r5;
-    HASH r8 32 r0 r1 r2 r3 r4 r5; VERIFY_EQUAL r7 r8;
+    SHA256STREAM FINALIZE r7 16 r6 r2 r3 r4 r5;
+    HASH r8 16 r0 r1 r2 r3 r4 r5; VERIFY_EQUAL r7 r8;
 
     # RAW! embeds the three bytes of MOVE r0 r0.
     RAW! 0xb01500;

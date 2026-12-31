@@ -1332,10 +1332,17 @@ def check_extensions(vm, invoke, args, ticks, fields):
     check(path + root, 1 + 5 + 9 + 1 + 11 + 5, 5, 2, 6)
 
     # Save two grouped pops in r0, then finalize in place with a suffix.
-    program = bytes.fromhex("00 20 ff 10 2f 01 61 2f 01 62 b0 31 00 01 81 b0 31 80 01 13 c0 a0")
+    program = bytes.fromhex("00 20 ff 10 2f 01 61 2f 01 62 10 00 02 00 81 10 1f 02 80 13 c0 a0")
     check(program + sha256(b"ab\x03").digest(), 1 + 2 + 2 + 4 + 5 + 5, 6, 2, 1)
 
-    for bad in ("00 5f c0", "00 b0 30 06 12", "00 b0 31 00 01", "00 bf 32 00 00 10",
+    # A literal IV starts the stream. JOIN and UPDATE independently
+    # encode an empty field and a single byte with big-endian lengths.
+    framed = pack(">QQB", 0, 1, 3)
+    check(bytes.fromhex("00 60 82 20 13 c0 91") + framed, 6 + 4, 2)
+    program = bytes.fromhex("00 10 00 c3 20 20 13 10 0f 01 80 c0 90")
+    check(program + sha256(framed).digest()[:16], 4 + 2 + 3, 3, 2, 1)
+
+    for bad in ("00 5f c0", "00 b0 30 06 12", "00 10 00 02 00", "00 10 00 01 a0", "00 bf 32 00 00 10",
                 "01 20 7f cf 00 11"):
         run(bytes.fromhex(bad), 100)
     print("Extended RV64 verifier matched five opcodes, exact funding and rejection cases.")

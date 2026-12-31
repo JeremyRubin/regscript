@@ -245,7 +245,7 @@ page afterwards exhausts all 64 slots.
 
 The example starts with 32 zero bytes and computes
 `state = SHA256(state || chunk)` each time. Choose this construction
-only when the protocol calls for that commitment. [`HASH`](../register-script.md#op-hash)
+only when the protocol calls for that commitment. Base [`HASH`](../register-script.md#op-hash)
 finalizes each input of up to 1,024 bytes. The optional
 [`SHA256STREAM`](../register-script-introspection.md#streaming-sha-256)
 carries state across chunks and applies padding once for the SHA256
@@ -258,12 +258,26 @@ of their concatenation. The scheduling rule works with either computation.
 Use `extensions=True` in [`execute_register`](register_vm.py),
 `scan_program` or [`verify_register_transaction`](register_validation.py)
 to run [the additional instructions](../register-script-introspection.md).
-The base grammar treats their headers as structural `SUCCESS` markers.
-A passing base spend therefore provides no evidence that an extension
-check ran. Pass the same flag to `analyze_schedule`, `analyze_zstd`,
+Some extensions use structural `SUCCESS` markers in the base grammar.
+Others change how the scanner reads operands. A passing base spend
+therefore provides no evidence that an extension check ran.
+Pass the same flag to `analyze_schedule`, `analyze_zstd`,
 `explain_stock` and `analyze_for_alternative` when planning a program
 that uses these instructions. The offline `schedule.mjs` command uses
 the extended grammar to match its assembler.
+
+In [`register_encoding.py`](register_encoding.py), use
+`sha256stream(dst, state, *segments)` for UPDATE and pass `width=n`
+for FINALIZE to the first 1–32 digest bytes. The literal `IV_SELECTOR`
+starts a new hash. Other sources must supply a serialized context.
+The extended grammar interprets `hash_segments(dst, n, *segments)`
+as FINALIZE from the IV. Each call accepts up to 64 expanded fields
+without an additional aggregate byte limit.
+
+Pass `framed=True` to `sha256stream` or `join_segments` to prefix each
+field with its eight-byte big-endian byte length, including empty fields
+and each entry in a grouped pop. The prefixes count toward the 520-byte
+JOIN result limit and the SHA-256 compression charge.
 
 The transaction entry point authenticates each RegScript input before
 execution, including the decoded program for a compressed witness. Both

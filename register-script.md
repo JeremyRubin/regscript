@@ -1006,6 +1006,11 @@ does not fit the requested output width.
 | `CHAIN (dst:dest) (state:scalar__n) (start:scalar[0..=8]) (end:u8) (widths:width-pair) (segments:vector)` | Apply an addressed hash chain as defined below. |
 | `PATH (dst:dest) (prefix:scalar) (index:scalar[0..=8]) (mode:path-mode) (widths:width-pair) (node:path-node)` | Fold an addressed binary Merkle path as defined below. |
 
+The [opt-in streaming draft](register-script-introspection.md#streaming-sha-256)
+uses this same encoding for raw finalization from the IV. It removes
+the separate 1,024-byte input limit in that grammar and adds optional
+length prefixes to hashing and `JOIN`.
+
 For double SHA256, hash the full first digest. For example,
 `HASH r0 32 r1 r2; HASH r0 32 r0;` computes double SHA256 of
 `r1 || r2` without storing the concatenation.

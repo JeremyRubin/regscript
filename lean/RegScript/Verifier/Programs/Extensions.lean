@@ -22,13 +22,17 @@ private def dispatch (test reader kind dest : Expr) : Stmt :=
 def primary : Arm :=
   let h := Expr.load (.param "header" w8)
   let eq := fun n => Expr.op "==" i (.convert .integral i h) (.hex n)
-  ⟨2, dispatch (.op "||" i (eq 0x5f) (eq 0xcf))
+  let family := fun name => Expr.op "==" i (.load (.var "op" u))
+    (.convert .integral u (.enumVal name))
+  let test := Expr.op "||" i (.op "||" i (.op "||" i (eq 0x5f) (eq 0xcf))
+    (family "OP_HASH")) (family "OP_JOIN")
+  ⟨2, dispatch test
     (.load (.var "r" "Reader *")) h (.load (.var "dst" u))⟩
 
 def policy : Arm :=
   let k := Expr.load (.var "kind" w8)
   let cmp := fun op n => Expr.op op i (.convert .integral i k) (.hex n)
-  ⟨2, dispatch (.op "&&" i (cmp ">=" 0x30) (cmp "<=" 0x32))
+  ⟨2, dispatch (.op "||" i (cmp "==" 0x30) (cmp "==" 0x32))
     (.load (.param "r" "Reader *")) k dst⟩
 
 def constant : Arm :=

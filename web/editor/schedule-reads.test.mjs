@@ -11,7 +11,9 @@ test("the page scanner resumes at the next header after extension operands", () 
         TXGET r0 INPUT_LEAFHASH b0; LOADPATH m0 b0;
         PATH TAPBRANCH r0 r0 m0 b0;
         TRIM m0 b0 b0; TRIM m0 ALL;
-        SPECSTR r1 SHA256IV; SHA256STREAM FINALIZE r1 r1 pop(m0):1 r0;
+        SHA256STREAM UPDATE r1 IV FRAMED pop(m0):1 r0;
+        SHA256STREAM FINALIZE r1 32 r1 b0 b1 b2 b3 b4 b5;
+        JOIN r2 FRAMED r1 r0;
         SLICE BYTES r2 PROGRAM 0 2;
     }`);
     const {events} = execution(bytes);

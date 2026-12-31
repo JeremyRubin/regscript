@@ -360,7 +360,7 @@ test("packed controls and variable fields use the canonical short encodings", ()
         assert.equal(Buffer.from(wire).toString("hex"), "00" + hex);
         assert.deepEqual(assemble(disassemble(wire)), wire);
     }
-    for (const hex of ["00101f0100", "00c0ff0100", "3f01"])
+    for (const hex of ["00101f078005", "00c0ff0100", "3f01"])
         assert.throws(() => disassemble(Buffer.from(hex, "hex")), /Nonminimal/);
 });
 
@@ -406,8 +406,6 @@ test("extension forms round-trip with distinct counted and ALL trims", () => {
         ["TXGET r0 INPUT_COUNT;", "b03002"],
         ["TXGET push(m0) INPUT_LEAFHASH b0;", "bf300610"],
         ["TXGET r0 OUTPUT_SCRIPT r1;", "b0300c01"],
-        ["SHA256STREAM UPDATE push(m0) r0;", "bf310000"],
-        ["SHA256STREAM FINALIZE r2 m0[2] b4 pop(m0):2;", "b231c2021481"],
         ["SPECSTR r0 SHA256IV;", "20ff10"],
         ["SPECSTR r0 TapBranchMidstate;", "20ff12"],
         ["SPECSTR r1 RegisterScript/BIP340SCHNORR/expandMidstate;", "21ff16"]
@@ -421,14 +419,37 @@ test("extension forms round-trip with distinct counted and ALL trims", () => {
     assert.deepEqual(assemble(disassemble(last)), last);
 });
 
+test("SHA256STREAM encodes mode, width and framing at the selector count boundaries", () => {
+    for (const [source, wire] of [
+        ["SHA256STREAM UPDATE push(m0) r0;", "1f000100"],
+        ["SHA256STREAM UPDATE r0 IV FRAMED;", "1000c120"],
+        ["SHA256STREAM FINALIZE r2 32 m0[2] b4 pop(m0):2;", "121f03c21481"],
+        ["SHA256STREAM FINALIZE r1 16 IV FRAMED r2 r3;", "110f820203"],
+        ["SHA256STREAM FINALIZE r1 1 r0 FRAMED r1 r2 r3 r4 r5;", "1100c6800102030405"],
+        ["SHA256STREAM UPDATE r1 IV r1 r2 r3 r4 r5 r6;", "1100072006010203040506"],
+        ["SHA256STREAM FINALIZE r1 16 r0 FRAMED r1 r2 r3 r4 r5 r6;", "110fc78006010203040506"],
+        ["SHA256STREAM FINALIZE r1 16 IV FRAMED" + " b0".repeat(64) + ";", "110fc0" + "10".repeat(64)],
+        ['JOIN r3 FRAMED z"" pop(m0):2;', "63822081"]
+    ]) {
+        assert.equal(encode(source), wire);
+        assert.equal(decode(wire), source);
+    }
+    assert.equal(encode("SHA256STREAM FINALIZE r1 16 IV r2 r3;"), encode("HASH r1 16 r2 r3;"));
+    assert.equal(encode('SHA256STREAM UPDATE r1 z"";'), encode("SHA256STREAM UPDATE r1 IV;"));
+    for (const wire of ["101f0100", "100001a0", "101fc1a0", "1000c8", "1000c72005"])
+        assert.throws(() => encode(`IF b0 { RAW! 0x${wire}; }`), /Nonzero|Nonminimal|Invalid stream/);
+});
+
 test("extension scans distinguish unknown fields, invalid operands and truncation", () => {
     for (const body of ["TRIM m0 ALL b0", "TRIM m0 b1", "LOADPATH m1 b0", "PATH TAPBRANCH push(m0) r0 m0 b1",
         "TXGET r0 INPUT_COUNT b0", "TXGET r0 INPUT_SEQUENCE", "TXGET r1 UNKNOWN",
-        "SHA256STREAM FINISH r0 r1", "SHA256STREAM UPDATE r0 r1 pop(m0):64 b0"])
+        "SHA256STREAM FINISH r0 r1", "SHA256STREAM UPDATE r0 r1 pop(m0):64 b0",
+        "SHA256STREAM FINALIZE r0 r1", "SHA256STREAM FINALIZE r0 0 IV", "SHA256STREAM FINALIZE r0 33 IV",
+        "JOIN r0 r1 FRAMED", "SHA256STREAM UPDATE r0 IV FRAMED FRAMED"])
         assert.throws(() => encode(body + ";"), AssemblyError);
-    for (const wire of ["5f", "5f0010", "cf00", "b030", "b03006", "b031800202", "b0320000"])
+    for (const wire of ["5f", "5f0010", "cf00", "b030", "b03006", "101f01", "10000720", "101f8200", "6081", "b0320000"])
         assert.throws(() => encode(`IF b0 { RAW! 0x${wire}; }`), /Truncated/);
-    for (const wire of ["b0300d", "20ff0f", "20ff17"]) {
+    for (const wire of ["b0300d", "b031", "20ff0f", "20ff17"]) {
         assert.match(decode(wire), /SUCCESS/);
         assert.throws(() => encode(`IF b0 { RAW! 0x${wire}; }`), /SUCCESS/);
     }

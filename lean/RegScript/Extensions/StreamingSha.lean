@@ -189,20 +189,154 @@ def result (mode : Mode) (s : State) (parts : List Bytes) : Bytes :=
   | .update => encode next
   | .finalize => digest next
 
+/-- Lengths describe expanded elements, including empty ones. A group
+selector therefore gives the same message as its members in order. -/
+def frameParts (parts : List Bytes) : List Bytes :=
+  parts.map fun v => VM.bigEndian v.length 8 ++ v
+
+theorem frameParts_length (parts : List Bytes) :
+    (frameParts parts).flatten.length = parts.flatten.length + 8 * parts.length := by
+  induction parts with
+  | nil => rfl
+  | cons a as ih =>
+    change ((VM.bigEndian a.length 8 ++ a) ++ (frameParts as).flatten).length = _
+    simp only [List.length_append, VM.bigEndian_length, List.flatten_cons, List.length_cons, ih]
+    omega
+
+/-- Any split at an element boundary preserves the serialized bytes. -/
+theorem frameParts_append (a b : List Bytes) :
+    (frameParts (a ++ b)).flatten = (frameParts a).flatten ++ (frameParts b).flatten := by
+  simp [frameParts]
+
+/-- Framing uniquely determines the original list, with no vector count. -/
+theorem framed_injective (xs ys : List Bytes)
+    (left : ∀ x ∈ xs, x.length ≤ 520) (right : ∀ y ∈ ys, y.length ≤ 520)
+    (eq : (frameParts xs).flatten = (frameParts ys).flatten) : xs = ys := by
+  induction xs generalizing ys with
+  | nil =>
+    cases ys with
+    | nil => rfl
+    | cons y ys =>
+      have := congrArg List.length eq
+      rw [frameParts_length, frameParts_length] at this
+      simp at this
+  | cons x xs ih =>
+    cases ys with
+    | nil =>
+      have := congrArg List.length eq
+      rw [frameParts_length, frameParts_length] at this
+      simp at this
+    | cons y ys =>
+      simp only [List.forall_mem_cons] at left right
+      change (VM.bigEndian x.length 8 ++ x) ++ (frameParts xs).flatten =
+             (VM.bigEndian y.length 8 ++ y) ++ (frameParts ys).flatten at eq
+      rw [List.append_assoc, List.append_assoc] at eq
+      obtain ⟨lens, bodies⟩ := List.append_inj eq (by simp)
+      have length := congrArg VM.unsigned lens
+      rw [VM.unsigned_bigEndian _ _ (by have := left.1; omega),
+        VM.unsigned_bigEndian _ _ (by have := right.1; omega)] at length
+      obtain ⟨rfl, rest⟩ := List.append_inj bodies length
+      rw [ih ys left.2 right.2 rest]
+
+structure Fields where
+  mode : Mode
+  width : Nat
+  state : UInt8
+  framed : Bool
+  count : Nat
+  headerSize : Nat
+
+/-- Scanning and execution share this decoder. A separate count in 1–7
+introduces an explicit state, with the final code escaping to a longer
+count. Only a literal IV selects the initial words. -/
+def readFields (wire : Bytes) : Option Fields := do
+  let field := (← wire[0]?).toNat
+  let width := field % 32 + 1
+  if field ≥ 32 then return ⟨.finalize, width, 0x20, false, field / 32, 1⟩
+  let code := (← wire[1]?).toNat
+  if code = 0 ∨ (8 ≤ code ∧ code ≤ 0xc0) then
+    return ⟨.finalize, width, 0x20, decide (128 ≤ code), code % 128, 2⟩
+  guard (code ≤ 0xc7)
+  let flag ← wire[2]?
+  let state := flag &&& 0x7f
+  let mode := if flag < 128 then Mode.update else Mode.finalize
+  guard (if flag < 128 then field = 0 else state ≠ 0x20)
+  let short := code % 8
+  if short < 7 then return ⟨mode, width, state, decide (128 ≤ code), short - 1, 3⟩
+  let count := (← wire[3]?).toNat
+  guard (6 ≤ count)
+  return ⟨mode, width, state, decide (128 ≤ code), count, 4⟩
+
+/-- Execution on the scanner's delimited operand bytes obtains exactly
+the same vector and mode, regardless of what instruction follows. -/
+theorem readFields_prefix {args rest : Bytes} {f : Fields}
+    (parsed : readFields (args ++ rest) = some f)
+    (room : f.headerSize ≤ args.length) : readFields args = some f := by
+  have inside {i : Nat} {x : UInt8} (seen : (args ++ rest)[i]? = some x)
+      (enough : i < args.length) : args[i]? = some x :=
+    (List.getElem?_append_left enough).symm.trans seen
+  dsimp only [readFields] at parsed
+  obtain ⟨a,ha,hit⟩ := Option.bind_eq_some_iff.mp parsed
+  split at hit
+  · rename_i short
+    cases hit
+    simp [readFields, inside ha room, short]
+  rename_i more
+  obtain ⟨b,hb,hit⟩ := Option.bind_eq_some_iff.mp hit
+  split at hit
+  · rename_i iv
+    cases hit
+    change 2 ≤ args.length at room
+    simp [readFields, inside ha (by omega), inside hb room, more, iv]
+  rename_i state
+  obtain ⟨_,ok,hit⟩ := Option.bind_eq_some_iff.mp hit
+  obtain ⟨c,hc,hit⟩ := Option.bind_eq_some_iff.mp hit
+  obtain ⟨_,mode,hit⟩ := Option.bind_eq_some_iff.mp hit
+  split at hit
+  · rename_i short
+    cases hit
+    change 3 ≤ args.length at room
+    simp [readFields, inside ha (by omega), inside hb (by omega), inside hc room, more, state,
+      ok, mode, short]
+  rename_i long
+  obtain ⟨d,hd,hit⟩ := Option.bind_eq_some_iff.mp hit
+  obtain ⟨_,count,hit⟩ := Option.bind_eq_some_iff.mp hit
+  cases hit
+  change 4 ≤ args.length at room
+  simp [readFields, inside ha (by omega), inside hb (by omega), inside hc (by omega),
+    inside hd room, more, state, ok, mode, long, count]
+
+private def readParts (ord : Option Nat) (count : Nat) (framed : Bool) :
+    ReleaseMachine.Op (List Bytes) := do
+  let parts ← ReleaseMachine.segmentList ord count
+  guard (parts.all (fun part => part.length ≤ 520))
+  return if framed then frameParts parts else parts
+
+def join (dst : Nat) (ord : Option Nat) : ReleaseMachine.Op Unit := do
+  let field := (← ReleaseMachine.codeByte).toNat
+  let parts ← readParts ord (field % 128) (decide (128 ≤ field))
+  let len := (parts.map List.length).sum
+  guard (len ≤ 520)
+  ReleaseMachine.debit (VM.units len)
+  ReleaseMachine.write dst parts.flatten
+
 /-- The control layer charges dispatch. Read the state before any
 group pop can consume the slot containing it. -/
 def stream (dst : Nat) (ord : Option Nat) : ReleaseMachine.Op Unit := do
-  let flag ← ReleaseMachine.codeByte
-  let mode := if flag < 128 then Mode.update else Mode.finalize
-  let raw ← ReleaseMachine.source ord (flag &&& 0x7f)
-  let s ← liftM (decode raw)
-  let parts ← ReleaseMachine.segments ord
+  let fields ← liftM (readFields (← get).code)
+  let _ ← ReleaseMachine.takeCode fields.headerSize
+  let s ← if fields.state = 0x20 then pure initial else do
+    liftM (decode (← ReleaseMachine.source ord fields.state))
+  let parts ← readParts ord fields.count fields.framed
   let len := (parts.map List.length).sum
-  guard (parts.all (fun part => part.length ≤ 520) ∧ s.count + len < 2^61)
-  let work := blocks mode (s.pending.length + len)
+  guard (s.count + len < 2^61)
+  let work := blocks fields.mode (s.pending.length + len)
   ReleaseMachine.debit (VM.units parts.length + work)
   ReleaseMachine.hashCount 1 work
-  ReleaseMachine.write dst (result mode s parts)
+  let out := result fields.mode s parts
+  ReleaseMachine.write dst (match fields.mode with
+    | .update => out
+    | .finalize => out.take fields.width)
 
 theorem continue_encoded (xs : Bytes) (parts : List Bytes)
     (size : xs.length + parts.flatten.length < 2^61) :
@@ -241,16 +375,16 @@ private def run (m : ReleaseMachine.State) : Option (Bytes × Nat) := do
   guard out.code.isEmpty
   return (out.registers 0, out.remaining)
 
-#guard run (machine [0x80, 0] 1) == some
+#guard run (machine [31, 1, 0x80] 1) == some
   (VM.bigEndian 0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 32, 0)
-#guard run (machine [0x80, 1, 1] 4 (List.replicate 55 0)) == some
+#guard run (machine [31, 2, 0x80, 1] 4 (List.replicate 55 0)) == some
   (VM.bigEndian 0x02779466cdec163811d078815c633f21901413081449002f24aa3e80f0b88ef7 32, 0)
-#guard run (machine [0x80, 1, 1] 5 (List.replicate 56 0)) == some
+#guard run (machine [31, 2, 0x80, 1] 5 (List.replicate 56 0)) == some
   (VM.bigEndian 0xd4817aa5497628e7c77e6b606107042bbba3130888c5f47a375e6179be789fbb 32, 0)
 
 -- z256, z256, z8 supply 520 bytes. The last 505 come from r1.
 private def splitMessage : Option (Bytes × Nat) := do
-  let (_, m) ← stream 0 none (machine [0, 3, 0x21, 0x21, 0x28, 0x80, 1, 1] 23
+  let (_, m) ← stream 0 none (machine [0, 4, 0x20, 0x21, 0x21, 0x28, 31, 2, 0x80, 1] 23
     (List.replicate 505 0))
   run m
 
@@ -258,7 +392,7 @@ private def splitMessage : Option (Bytes × Nat) := do
   (VM.bigEndian 0xc55b90509b8cb9bac53fbdddfc93d4e572685c509f1218423c43a5d6013bbd48 32, 0)
 
 private def branch (ticks : Nat) : ReleaseMachine.State :=
-  { machine [0x80, 1, 0x81] ticks [] (taggedState "TapBranch") with
+  { machine [31, 2, 0x80, 0x81] ticks [] (taggedState "TapBranch") with
     banks := [⟨⟨32, 2, false⟩, [List.replicate 32 0, List.replicate 32 1]⟩] }
 
 #guard run (branch 5) == some
@@ -268,7 +402,7 @@ private def branch (ticks : Nat) : ReleaseMachine.State :=
 -- The same tagged hash with two separate register selectors.
 private def registerBranch : ReleaseMachine.State :=
   { branch 5 with
-    code := [0x80, 2, 2, 3]
+    code := [31, 3, 0x80, 2, 3]
     registers := fun r =>
       if r.val = 0 then encode (taggedState "TapBranch")
       else List.replicate 32 (if r.val = 2 then 0 else 1) }
@@ -277,32 +411,57 @@ private def registerBranch : ReleaseMachine.State :=
 
 -- One group costs one selector read and two passes over its members.
 private def emptyBank (selectors : Bytes) (ticks : Nat) : ReleaseMachine.State :=
-  { machine (0 :: selectors.length.toUInt8 :: selectors) ticks with
+  { machine (0 :: (selectors.length + 1).toUInt8 :: 0 :: selectors) ticks with
     banks := [⟨⟨1, 64, true⟩, List.replicate 64 []⟩] }
 
 #guard run (emptyBank [0x88] 5) == some (encode initial, 0)
 #guard run (emptyBank [0xbf, 0x20] 100) == none
 
-#guard run (machine [0x80, 4, 0x21, 0x21, 0x21, 0x21] 20) == some
+#guard run (machine [0x9f, 0x21, 0x21, 0x21, 0x21] 20) == some
   (VM.bigEndian 0x5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef 32, 0)
-#guard run (machine [0x80, 5, 0x21, 0x21, 0x21, 0x21, 0x10] 20) == splitMessage
+#guard run (machine [0xbf, 0x21, 0x21, 0x21, 0x21, 0x10] 20) == splitMessage
 
 -- All 64 selectors can read a full register, even with a maximal pending tail.
-private def fullVector (ticks : Nat) : ReleaseMachine.State :=
-  machine (0x80 :: 64 :: List.replicate 64 1) ticks (List.replicate 520 0)
+private def fullVector (ticks : Nat) (code : UInt8 := 7) : ReleaseMachine.State :=
+  machine (31 :: code :: 0x80 :: 64 :: List.replicate 64 1) ticks (List.replicate 520 0)
     (stateOf (List.replicate 63 0))
 
 #guard run (fullVector 546) == some
   (VM.bigEndian 0xd56d9049d6a3c9b4fc5d485ddf51b4c83181b33b4e604fb3b90c42ec546dbc02 32, 0)
 #guard run (fullVector 545) == none
 
-#guard run (machine [0, 1, 1] 100 (List.replicate 521 0)) == none
-#guard run (machine (0 :: 64 :: List.replicate 64 0x20) 24) == some (encode initial, 0)
-#guard run (machine (0 :: 65 :: List.replicate 65 0x20) 100) == none
-#guard run (machine [0x80, 2, 1] 100) == none
+-- The 64 lengths cost eight further compression blocks.
+#guard run (fullVector 554 0xc7) == some
+  (VM.bigEndian 0x47087ec3c8553d7b9c86833294871f9a4234fe62c825c83cfac2bcdb95538c9c 32, 0)
+#guard run (fullVector 553 0xc7) == none
+
+#guard run (machine [0, 2, 0, 1] 100 (List.replicate 521 0)) == none
+#guard run (machine (0 :: 7 :: 0 :: 64 :: List.replicate 64 0x20) 24) == some (encode initial, 0)
+#guard run (machine (0 :: 7 :: 0 :: 65 :: List.replicate 65 0x20) 100) == none
+#guard run (machine [0x5f, 1] 100) == none
 #guard decode ((encode initial).take 39) |>.isNone
 #guard decode (encode initial ++ [0]) |>.isNone
 #guard decode (encode {initial with count := 2^61}) |>.isNone
-#guard run (machine [0x80, 1, 0x11] 100 [] ⟨initial.words, 2^61 - 1, List.replicate 63 0⟩) == none
+#guard run (machine [31, 2, 0x80, 0x11] 100 [] ⟨initial.words, 2^61 - 1, List.replicate 63 0⟩) == none
+
+-- An empty framed field can itself exhaust the bit length.
+#guard run (machine [31, 0xc2, 0x80, 0x20] 100 []
+  ⟨initial.words, 2^61 - 8, List.replicate 56 0⟩) == none
+
+-- Neither an empty register nor a one-byte zero is an implicit IV.
+#guard run (machine [31, 1, 0x81] 1) == none
+#guard run (machine [31, 1, 0x90] 1) == none
+
+-- Each member of a grouped pop has its own length, even the empty member.
+private def framedBranch : ReleaseMachine.State :=
+  { machine [15, 0x81, 0x81] 4 with
+    banks := [⟨⟨1, 2, true⟩, [[], [0]]⟩] }
+
+#guard run framedBranch == some (VM.bigEndian 0x942aacd38dc88cdcad270e4ca0fa2a14 16, 0)
+#guard run (machine [15, 0x82, 0x20, 0x10] 4) == run framedBranch
+
+-- The prefix itself can require an additional compression.
+#guard run (machine [31, 0x83, 0x2a, 0x2a, 0x2a] 4) == none
+#guard run (machine [31, 0x83, 0x2a, 0x2a, 0x2a] 5) |>.isSome
 
 end RegScript.Extensions.StreamingSha

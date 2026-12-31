@@ -10,7 +10,8 @@ from p2mr_transport import encode_program
 from register_auth import TxInput
 from register_deque import ARRAY_FLAG, BLOCK_COMPUTE_LIMIT, BankOp, bank_op, bank_source, deque_program
 from register_encoding import (
-    TxField, branch, constant, loadpath, sha256stream, specstr, tapbranch, trim, trim_all, txget, verify_equal,
+    IV_SELECTOR, TxField, branch, constant, hash_segments, join_segments, loadpath, sha256stream,
+    specstr, tapbranch, trim, trim_all, txget, verify_equal,
 )
 from register_policy import word
 from register_validation import RegisterInput, verify_register_transaction
@@ -57,18 +58,73 @@ class TrimTests(unittest.TestCase):
 
 class StreamingTests(unittest.TestCase):
     def test_extension_assignment(self):
-        self.assertEqual(sha256stream(1, 0, 2, 3, finalize=True).hex(), "b13180020203")
-        for body in (specstr(0, 16), specstr(0, 22), sha256stream(1, 0)):
+        for body in (specstr(0, 16), specstr(0, 22)):
             code = deque_program([], body)
             self.assertTrue(scan_program(code)[2])
             self.assertFalse(scan_program(code, extensions=True)[2])
         for n in (7, 15, 23):
             self.assertTrue(scan_program(deque_program([], specstr(1, n)), extensions=True)[2])
+        self.assertTrue(scan_program(deque_program([], b"\xb0\x31"), extensions=True)[2])
+        with self.assertRaisesRegex(ScriptFailure, "nonminimal hash"):
+            scan_program(deque_program([], sha256stream(0, IV_SELECTOR)))
+
+    def test_stream_forms(self):
+        self.assertEqual(sha256stream(1, 0, 2, 3, width=16).hex(), "110f03800203")
+        self.assertEqual(sha256stream(1, IV_SELECTOR, 2, 3).hex(), "110003200203")
+        self.assertEqual(sha256stream(1, IV_SELECTOR, 2, 3, width=16).hex(), "114f0203")
+        for n in (0, 1, 5, 6, 7, 8, 64):
+            selectors = [0x11] * n
+            self.assertEqual(sha256stream(1, IV_SELECTOR, *selectors, width=32),
+                             hash_segments(1, 32, *selectors))
+            for framed in (False, True):
+                prefix = word(1) if framed else b""
+                expected = sha256((prefix + b"\x01") * n).digest()[:17]
+                main = (sha256stream(0, IV_SELECTOR, *selectors, framed=framed)
+                        + sha256stream(1, 0, width=17)
+                        + sha256stream(2, IV_SELECTOR, *selectors, width=17, framed=framed))
+                vm = run(deque_program([], main))
+                self.assertEqual(vm.registers[1:3], [expected, expected])
+
+    def test_stream_scan_and_source_failures(self):
+        # Reject redundant long counts, explicit FINALIZE IV, widths on UPDATE
+        # and unassigned count codes even when the branch is skipped.
+        for bad in ("10 00 07 80 00", "10 00 c7 00 05 00 00 00 00 00", "10 1f 01 a0",
+                    "10 00 c1 a0", "10 01 01 00", "10 00 c8", "10 00 ff"):
+            with self.assertRaises(ScriptFailure):
+                scan_program(deque_program([], branch(0x10, bytes.fromhex(bad))), extensions=True)
+        for invalid in (sha256stream(1, 0), sha256stream(1, 0x10, width=32),
+                        b"\x10\x00\x41" + bytes(65)):
+            self.assertEqual(run(deque_program([], branch(0x10, invalid))).dispatched, 1)
+            with self.assertRaises(ScriptFailure):
+                run(deque_program([], invalid))
+
+    def test_framed_pops_and_charge(self):
+        # Each pop expands to two fields. One is empty, the other 48 bytes.
+        pushes = constant(15, b"") + constant(15, bytes(48))
+        fields = word(0) + word(48) + bytes(48)
+        main = (pushes + join_segments(1, stack_items(2), framed=True)
+                + pushes + sha256stream(2, IV_SELECTOR, stack_items(2), width=16, framed=True))
+        code = deque_program([], main)
+        ticks = (len(code) + 7) // 8 + 2 * (1 + 7) + (1 + 1 + 1 + 8) + (1 + 1 + 2 + 2)
+        vm = run(code, budget=ticks)
+        self.assertEqual(vm.registers[1:3], [fields, sha256(fields).digest()[:16]])
+        self.assertEqual((vm.blocks, vm.budget, vm.banks[0].count), (2, 0, 0))
+        with self.assertRaisesRegex(ScriptFailure, "budget"):
+            run(code, budget=ticks - 1)
+
+    def test_framed_join_limit(self):
+        for size in (512, 513):
+            main = constant(0, bytes(size)) + join_segments(0, 0, framed=True)
+            if size == 512:
+                self.assertEqual(run(deque_program([], main)).registers[0], word(size) + bytes(size))
+            else:
+                with self.assertRaisesRegex(ScriptFailure, "520 bytes"):
+                    run(deque_program([], main))
 
     def test_split_and_exact_charge(self):
         # Two vector reads, one update and a finalization with an eight-byte tail.
         main = (constant(1, bytes(505)) + specstr(0, 16)
-                + sha256stream(0, 0, 0x21, 0x21, 0x28) + sha256stream(0, 0, 1, finalize=True))
+                + sha256stream(0, 0, 0x21, 0x21, 0x28) + sha256stream(0, 0, 1, width=32))
         code = deque_program([], main)
         ticks = (len(code) + 7) // 8 + 65 + 1 + 12 + 13
         vm = run(code, budget=ticks)
@@ -81,7 +137,7 @@ class StreamingTests(unittest.TestCase):
         tags = (b"TapLeaf", b"TapBranch", b"TapSighash", b"TapTweak", b"BIP0340/challenge",
                 b"RegisterScript/BIP340SCHNORR/expand")
         for n, tag in enumerate(tags, 17):
-            code = deque_program([], specstr(0, n) + sha256stream(1, 0, 0x11, 0x12, finalize=True))
+            code = deque_program([], specstr(0, n) + sha256stream(1, 0, 0x11, 0x12, width=32))
             vm = run(code)
             self.assertEqual(vm.registers[1], tagged_hash(tag, b"\x01\x02"))
             self.assertEqual(vm.blocks, 1)
@@ -90,9 +146,9 @@ class StreamingTests(unittest.TestCase):
         for n in (0, 55, 56, 63, 64, 65, 127, 128, 520):
             prefix = bytes(i % 251 for i in range(n))
             main = (specstr(0, 16) + constant(1, prefix) + sha256stream(0, 0, 1)
-                    + sha256stream(2, 0, finalize=True)
+                    + sha256stream(2, 0, width=32)
                     + constant(15, b"ab") + constant(15, b"cd")
-                    + sha256stream(15, 0, stack_items(2), finalize=True))
+                    + sha256stream(15, 0, stack_items(2), width=32))
             vm = run(deque_program([], main))
             self.assertEqual(vm.registers[2], sha256(prefix).digest())
             self.assertEqual(vm.banks[0].peek(0), sha256(prefix + b"abcd").digest())
@@ -103,14 +159,18 @@ class StreamingTests(unittest.TestCase):
         for initial, segments in ((bytes(39), ()), (bytes(41), ()), (state, (0x11,))):
             with self.assertRaises(ScriptFailure):
                 run(deque_program([], constant(0, initial) + sha256stream(1, 0, *segments)))
-        main = specstr(0, 16) + sha256stream(0, 0, 0x21, 0x21, 0x21, 0x21, 0x10, finalize=True)
+        main = specstr(0, 16) + sha256stream(0, 0, 0x21, 0x21, 0x21, 0x21, 0x10, width=32)
         self.assertEqual(run(deque_program([], main)).registers[0], sha256(bytes(1025)).digest())
+        direct = deque_program([], hash_segments(0, 32, 0x21, 0x21, 0x21, 0x21, 0x10))
+        self.assertEqual(run(direct).registers[0], sha256(bytes(1025)).digest())
+        with self.assertRaisesRegex(ScriptFailure, "hash bounds"):
+            run_packed(direct)
         with self.assertRaises(ScriptFailure):
             scan_program(deque_program([], branch(0x10, main[:-1])), extensions=True)
 
     def test_maximum_vector(self):
         data = bytes(i % 251 for i in range(520))
-        main = constant(1, data) + specstr(0, 16) + sha256stream(0, 0, *([1] * 64), finalize=True)
+        main = constant(1, data) + specstr(0, 16) + sha256stream(0, 0, *([1] * 64), width=32)
         code = deque_program([], main)
         # 64 selectors, 64 expanded segments, 520 data blocks plus padding.
         ticks = (len(code) + 7) // 8 + 66 + 1 + 1 + 8 + 2 * 8 + 521

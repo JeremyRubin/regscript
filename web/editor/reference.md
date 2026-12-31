@@ -56,7 +56,7 @@ TapLeaf preimage. This example has no sibling leaves, so that digest
 is also the root committed by the spent output. The tour compares it
 to `TXGET INPUT_LEAFHASH`, loads the empty sibling path and checks the
 resulting scriptPubKey with `TXGET INPUT_SCRIPT`. It also hashes six
-saved tag states in two calls and checks the result with `HASH`.
+saved tag states in two calls and checks the first 16 digest bytes with `HASH`.
 
 The signed transaction uses a minimum block height and a relative
 block delay. The comments show how the two checks would look for a
@@ -374,7 +374,7 @@ from memory region 0.
 | --- | --- |
 | Stream reads | `READ dst n`, `ARG dst` (CompactSize-prefixed bytes), `LOAD32 dst` (four little-endian bytes), `LOADCOMPACT dst` (CompactSize integer) |
 | Constants, copies | `CONST dst 0x… [AS @name]`, `MOVE dst src`, `SPECSTR dst id` |
-| Hash or concatenate a vector | `HASH dst digestBytes [segments…]`, `JOIN dst [segments…]` |
+| Hash or concatenate a vector | `HASH dst digestBytes [segments…]`, `JOIN dst [FRAMED] [segments…]` |
 | Field extraction | `SLICE unit dst src start length [PAD resultBytes]`. Load a memory source into a register with `BREAD` first. |
 | Field composition | `JOIN_BITS dst high low shift outBytes` with a shift of 0–64 bits and an output of 1–8 bytes. |
 | Digit operations | `DIGITS dst src bitOffset bitWidth count` |
@@ -426,10 +426,10 @@ SLH-DSA. Unassigned numeric IDs trigger `SUCCESS` during the scan.
 ### Experimental instructions
 
 The playground uses the [extension draft](../../register-script-introspection.md).
-**The base verifier treats these encodings as `SUCCESS`.** It can
-accept the entire program before running any checks, even when a new
-instruction appears only in an unused routine. Use these examples for
-testing only.
+**Use these examples for testing only.** The base verifier treats some
+extension headers as `SUCCESS`, which can accept the entire program
+before running any checks. The extended hash and vector formats also
+change how the verifier reads instruction boundaries.
 
 | Operation | Assembly |
 | --- | --- |
@@ -437,7 +437,7 @@ testing only.
 | Load siblings | `LOADPATH bank index` replaces all entries in a fixed-width `u256` bank of at least 128 slots. `COUNT` then gives the depth. |
 | Fold siblings | `PATH TAPBRANCH reg node bank count` consumes the oldest `count` hashes in order, up to 128. A count of zero copies the 32-byte node. |
 | Discard entries | `TRIM bank front back` drops entries from the oldest and newest ends. Two zero counts leave the bank unchanged. `TRIM bank ALL` empties it. |
-| SHA-256 | `SHA256STREAM UPDATE dst state [segments…]` saves the next state. `SHA256STREAM FINALIZE dst state [segments…]` returns the digest. |
+| SHA-256 | `SHA256STREAM UPDATE dst state [FRAMED] [segments…]` saves the next state. `SHA256STREAM FINALIZE dst digestBytes state [FRAMED] [segments…]` returns the first 1–32 digest bytes. |
 
 The browser host exposes one authenticated P2MR input and all the
 outputs in the current example. To try this program, select **Local
@@ -460,13 +460,33 @@ MAIN {
 }
 ```
 
-For streaming hashes, `SPECSTR r0 SHA256IV;` loads the 40-byte
-initial state. Append `Midstate` to any of the six tag names, as in
-`SPECSTR r0 TapLeafMidstate;`, to start after the tagged-hash prefix.
-Each update or finalization accepts up to 64 segments and 1,024 new
-bytes. A script using a witness-supplied state must authenticate the
-state and its byte count before trusting the digest.
-[Streaming format](../../register-script-introspection.md#state-encoding)
+Start a SHA-256 stream with `IV` (the literal `z""`) or supply a
+[40–103 byte saved state](../../register-script-introspection.md#state-encoding).
+An empty register fails. To select the starting state programmatically,
+use `SPECSTR r0 SHA256IV;` or a tag such as `SPECSTR r0 TapLeafMidstate;`.
+Authenticate a witness-supplied state and its byte count before trusting
+the digest. Each call accepts up to 64 expanded segments of up to 520 bytes
+each. The stream can span any number of funded calls subject to the
+SHA-256 length limit of fewer than 2⁶¹ bytes. The editor disassembles
+raw `SHA256STREAM FINALIZE dst digestBytes IV` as `HASH dst digestBytes`.
+
+Use `FRAMED` to distinguish fields of varying lengths. Each expanded
+segment gets an eight-byte big-endian byte length, including every
+entry from a pop group. Empty segments get a zero length. The saved
+state and the vector itself receive no prefix. The lengths count toward
+the 520-byte result limit for `JOIN` and the compression work for SHA-256.
+
+```text
+MAIN {
+  CONST r0 ascii("ab");
+  CONST r1 ascii("c");
+  SHA256STREAM UPDATE r2 IV FRAMED r0;
+  SHA256STREAM FINALIZE r3 16 r2 FRAMED r1;
+  JOIN r4 FRAMED r0 r1;
+  HASH r5 16 r4;
+  VERIFY_EQUAL r3 r5;
+}
+```
 
 ### Assembler directives
 

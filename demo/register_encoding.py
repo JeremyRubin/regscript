@@ -33,6 +33,7 @@ class Reduction(IntEnum):
 
 
 ZERO_LENGTHS = (0, 256, 2, 3, 4, 5, 6, 7, 8, 12, 16, 24, 32, 48, 64, 128)
+IV_SELECTOR = 0x20
 
 
 def zeros(length):
@@ -154,10 +155,29 @@ def specstr(dst, identifier):
     return bytes([_header(0x20, dst), 255]) + compact_size(identifier)
 
 
-def sha256stream(dst, state, *segments, finalize=False):
-    if not 0 <= state < 128 or len(segments) > 64:
+def join_segments(dst, *segments, framed=False):
+    if len(segments) > 64:
+        raise ValueError("too many join selectors")
+    return bytes([_header(0x60, dst), len(segments) | (128 if framed else 0), *segments])
+
+
+def sha256stream(dst, state, *segments, width=None, framed=False):
+    """Absorb new segments, or finalize to a digest prefix when width is given."""
+    count = len(segments)
+    if not 0 <= state < 128 or count > 64:
         raise ValueError("invalid stream state selector or selector count")
-    return bytes([_header(0xb0, dst), 0x31, state | (128 if finalize else 0), len(segments), *segments])
+    if width is not None and not 1 <= width <= 32:
+        raise ValueError("invalid digest width")
+    header = _header(0x10, dst)
+    if width is not None and state == IV_SELECTOR:
+        if not framed:
+            return hash_segments(dst, width, *segments)
+        return bytes([header, width - 1, 128 | count, *segments])
+    code = min(count + 1, 7) | (0xc0 if framed else 0)
+    fields = [header, (width or 1) - 1, code, state | (128 if width is not None else 0)]
+    if count >= 6:
+        fields.append(count)
+    return bytes([*fields, *segments])
 
 
 def tapbranch(dst, node, bank, count):

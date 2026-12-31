@@ -311,6 +311,36 @@ const blockResult = runner.run({program: block, stream: hex("")});
 assert.ok(blockResult.ok && !blockResult.successMarker);
 assert.equal(blockResult.dispatches, 5);
 
+// Each popped value gets a length, including the empty element in the middle.
+{
+  const program = assemble(`MAIN {
+    CONST push(m0) 0xaa;
+    MOVE push(m0) z"";
+    CONST r0 0xbbcc;
+    JOIN r1 FRAMED m0[1] m0[0] r0;
+    SHA256STREAM FINALIZE r3 16 IV FRAMED m0[1] m0[0] r0;
+    SHA256STREAM UPDATE r2 IV FRAMED pop(m0):2;
+    SHA256STREAM FINALIZE r2 16 r2 FRAMED r0;
+  }`);
+  const result = runner.debug({program, stream:hex("")}, "end");
+  const fields = Buffer.from("0000000000000001aa00000000000000000000000000000002bbcc", "hex");
+  assert.equal(result.state, "accepted");
+  assert.equal(result.registers[1], fields.toString("hex"));
+  assert.equal(result.registers[2], hash(fields).subarray(0, 16).toString("hex"));
+  assert.equal(result.registers[3], result.registers[2]);
+}
+
+// A raw FINALIZE IV accepts a full vector even when it exceeds 1,024 bytes.
+{
+  const program = assemble(`BUDGET 500CU; MAIN {
+    JOIN r0 z256 z256 z8;
+    HASH r1 32${" r0".repeat(64)};
+  }`);
+  const result = runner.debug({program, stream:hex("")}, "end");
+  assert.equal(result.state, "accepted");
+  assert.equal(result.registers[1], hash(Buffer.alloc(520 * 64)).toString("hex"));
+}
+
 for (const name of stringNames) {
   if (name === "SHA256IV" || name.endsWith("Midstate")) {
     const data = Buffer.from(Array.from({length:65}, (_, i) => i));
@@ -321,7 +351,7 @@ for (const name of stringNames) {
       READ push(m0) 2;
       READ r3 1;
       SHA256STREAM UPDATE r1 r1 r2;
-      SHA256STREAM FINALIZE r1 r1 pop(m0):1 r3;
+      SHA256STREAM FINALIZE r1 32 r1 pop(m0):1 r3;
     }`);
     const result = runner.debug({program, stream:data}, "end");
     assert.equal(result.state, "accepted", name);

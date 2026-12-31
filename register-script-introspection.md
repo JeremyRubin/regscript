@@ -11,11 +11,17 @@ transaction in pieces. [Vault example and size estimates](web/editor/introspecti
 The [extended verifier](interpreter/README.md#extended-instructions)
 and [Python interpreter](demo/README.md#running-the-proposed-packed-extensions)
 implement the following experimental assignments. The playground
-uses these assignments too. **The base language treats the new
-headers and constant IDs as structural `SUCCESS` markers.** Encountering
-one can authorize the whole script during scanning, even in unused
-code. Never rely on these checks before activation. No activation is
-specified here.
+uses these assignments too. **Select the same grammar for assembly,
+signing, scanning and execution.** Base scanners treat the new transaction
+and bank headers and initial state IDs as structural `SUCCESS` markers,
+even in skipped code. The stream and framed vector encodings also
+change existing instruction layouts. Base readers can reject them or
+consume different operand bytes. The draft requires agreement on the
+grammar before activation. It specifies no activation mechanism.
+
+The previous experimental `b0+dst 31` assignment is now an unassigned
+`SUCCESS` marker. Reassemble any programs made with that draft before
+testing or signing.
 
 Apply the base destination and operand rules. Read the sources before
 writing any destination. Prices below include dispatch and use
@@ -37,7 +43,8 @@ The low nibble `dst` selects a register or, where allowed, a push to
 | `TRIM bank front back` | `5f bank front back` |
 | `LOADPATH bank input` | `cf bank input` |
 | `TXGET dst field [index]` | `b0+dst 30 field [index]` |
-| `SHA256STREAM mode dst state segments…` | `b0+dst 31 state_with_mode q selectors…` |
+| [`SHA256STREAM`](#instruction-layout) | `10+dst width_count [code [state_with_mode [q]]] selectors…` |
+| `JOIN dst [FRAMED] segments…` | `60+dst count_with_framing selectors…` |
 | `PATH TAPBRANCH dst node bank count` | `b0+dst 32 node bank count` |
 | `SPECSTR dst id` | `20+dst ff CompactSize(id)` |
 
@@ -254,47 +261,104 @@ set the start and count to zero. No payload or slot length needs clearing.
 
 ## Streaming SHA-256
 
-`SHA256STREAM` hashes a vector of segments in each call. A bridge can
-hash an ancestor transaction longer than the 1,024-byte input limit
-of one [HASH](register-script.md#op-hash). A script can also hash
-several fields straight from registers without first joining them
-into a 520-byte value.
+Both modes take a vector. A bridge can hash a serialized ancestor
+transaction in pieces. A script can also hash a vector of fields in
+one call without building an intermediate string in a register.
 
 | Operation | Result |
 | --- | --- |
-| `SHA256STREAM UPDATE dst state segments…` | The continuation after absorbing all segments |
-| `SHA256STREAM FINALIZE dst state segments…` | The 32-byte SHA-256 digest after absorbing all segments and padding once |
+| `SHA256STREAM UPDATE dst state [FRAMED] segments…` | The continuation after absorbing all segments |
+| `SHA256STREAM FINALIZE dst n state [FRAMED] segments…` | The first `n` bytes of the digest after padding once, for `1 ≤ n ≤ 32` |
+| `JOIN dst [FRAMED] segments…` | The serialized vector, at most 520 bytes |
 
-Read the scalar `state` first. Resolve the
-[vector](register-script.md#scalar-and-vector-sources) from left to
-right using the same rules as `HASH`, including `pop(m0):N` in
-oldest-to-newest order. Each call accepts up to 64 expanded segments
-of at most 520 bytes each. There is no separate limit on their combined
-length. A full vector can absorb 33,280 new bytes in one instruction.
-The meter charges for the blocks actually processed. An empty vector leaves the state unchanged on update and
-finalizes the saved prefix on finalization. An empty scalar still
-counts as one segment.
+The literal `IV` (selector `20`, also spelled `z""`) starts a new stream.
+Every state read from a register or bank must be a serialized context.
+An empty register fails. Use `SPECSTR r0 SHA256IV;` to store a valid
+initial context for dynamic selection. In the extended grammar,
+`HASH r1 16 r2 r3;` abbreviates `SHA256STREAM FINALIZE r1 16 IV r2 r3;`.
+They have identical bytes and execute the same instruction.
 
-Write the destination after reading all operands. It can reuse the
-state register. Keeping the state in a separate register allows
-multiple finalizations with different suffixes.
+Read the state before resolving the [vector](register-script.md#scalar-and-vector-sources)
+from left to right. Each call accepts up to 64 expanded segments of
+at most 520 bytes each. There is no separate limit on the combined
+input length. A full vector can absorb 33,280 payload bytes, plus
+512 bytes of framing. Charge the blocks processed by this call.
+
+An empty vector leaves the context unchanged on update and finalizes
+the saved prefix on finalization. Write the destination after reading
+all inputs. It can reuse the state register. A separate destination
+lets several finalizations share a prefix.
+
+### Framing
+
+The default serialization concatenates the elements. `FRAMED` prefixes
+**each expanded element** with its unsigned eight-byte big-endian byte
+length. A grouped pop contributes one prefix per removed element in
+oldest-to-newest order. An empty element contributes eight zero bytes.
+An empty vector contributes nothing. The state, vector count, selector
+bytes and call boundaries do not enter the message.
+
+For example, if `r0` holds `61` and `r1` holds `6263`, these instructions
+produce the same digest in `r3` and `r4`.
+
+```text
+JOIN r2 FRAMED r0 r1;
+HASH r3 32 r2;
+SHA256STREAM FINALIZE r4 32 IV FRAMED r0 r1;
+```
+
+The preimage is `0000000000000001 61 0000000000000002 6263`. Splitting
+a framed stream between elements preserves the message. Splitting an
+element into two changes its framing. Each call specifies framing
+independently, so a protocol can also append raw fixed-width fields.
+
+**Design choice.** The eight-byte prefix matches the VM's `SIZE` result
+and has a fixed cost in bytes. CompactSize would take one or three
+bytes at these element sizes and can save compression blocks. Protocols
+that require CompactSize can use `SIZE` and `PACKCOMPACT` with raw
+segments. A framed transcript still needs an application-specific
+domain and field order.
 
 ### Instruction layout
 
-Use a two-byte family `b` header and the ordinary counted vector.
-The low seven bits of the state byte select the scalar source. Bit 7
-selects `UPDATE` when clear and `FINALIZE` when set. The following
-byte `q` counts encoded selectors, including one per group. Read exactly
-`q` selector bytes, even when the instruction is skipped. A truncated
-vector fails the scan.
+All code ranges below are hexadecimal. Let `q` count the encoded
+selectors. A group counts once. For `JOIN`, bit 7 of the count byte
+enables framing and the low seven bits give `q`.
 
 ```text
-b0+dst  31  state_with_mode  q  selectors…
+60+dst  count_with_framing  selectors…
+10+dst  width_count  [code [state_with_mode [q]]]  selectors…
 ```
 
-This costs `4 + q` program bytes. For example, the operands after the
-header for `SHA256STREAM FINALIZE r1 r0 r2 r3;` are `80 02 02 03`.
-The full instruction is `b1 31 80 02 02 03`.
+For SHA-256, the low five bits of `width_count` are `n − 1` for
+finalization and must be zero for an update. Nonzero high three bits
+select raw finalization from the IV with that many selectors. Otherwise
+read a separate `code` byte.
+
+| Code | Operation | Selector count |
+| --- | --- | --- |
+| `00`, `08–7f` | Raw finalization from IV | `code` |
+| `80–c0` | Framed finalization from IV | `code & 127` |
+| `01–06`, `c1–c6` | Explicit state, raw or framed respectively | `(code & 7) − 1` |
+| `07`, `c7` | Explicit state, raw or framed respectively | Read `q` after the state byte, require `q ≥ 6` |
+| `c8–ff` | Invalid during scanning | — |
+
+For an explicit state, bit 7 selects finalization when set and update
+when clear. The low seven bits select the state source. The scanner
+rejects explicit `a0` (finalization from literal IV), a nonzero update
+width field and a nonminimal long count. It consumes exactly `q`
+selectors even in skipped instructions. Truncation fails the scan.
+Execution enforces both the selector and expanded segment limits of 64.
+
+| Assembly | Bytes |
+| --- | --- |
+| `SHA256STREAM FINALIZE r1 16 IV r2 r3;` | `11 4f 02 03` |
+| `SHA256STREAM FINALIZE r1 16 IV FRAMED r2 r3;` | `11 0f 82 02 03` |
+| `SHA256STREAM UPDATE r1 IV r2 r3;` | `11 00 03 20 02 03` |
+| `SHA256STREAM FINALIZE r1 16 r0 r2 r3;` | `11 0f 03 80 02 03` |
+| `SHA256STREAM FINALIZE r1 32 r0;` | `11 1f 01 80` |
+| `JOIN r2 FRAMED r0 r1;` | `62 82 00 01` |
+
 
 ### State encoding
 
@@ -308,13 +372,13 @@ Require exactly `40 + (c mod 64)` bytes and `c < 2^61`, so the bit
 length fits in 64 bits. Both modes reject a new count at or above
 that limit. Every state fits in 103 bytes.
 
-Append the segments to the pending bytes, without lengths or delimiters.
+Append the serialized vector to the pending bytes.
 Process all complete 64-byte blocks in order from the supplied chaining
-words and increment `c` by the sum of the segment lengths. An update
+words and increment `c` by the number of appended bytes, including any prefixes. An update
 saves the remaining bytes. Finalization appends `80` in hex, the
 minimum number of zero bytes needed to reach 56 bytes modulo 64, then
 `BE(8 × c, 8)` using the updated count. Process the resulting one or
-two padding blocks and return the eight final words in big-endian order.
+two padding blocks. Take the requested prefix of the eight big-endian final words.
 
 The format checks framing alone. A witness can supply arbitrary chaining
 words. Start from the standard initial state or authenticate the entire
@@ -343,7 +407,7 @@ For example, this hashes two ordered 32-byte child hashes in `r2` and `r3`.
 
 ```text
 SPECSTR r0 TapBranchMidstate;
-SHA256STREAM FINALIZE r1 r0 r2 r3;
+SHA256STREAM FINALIZE r1 32 r0 r2 r3;
 ```
 
 With a one-byte constant ID this takes nine program bytes, the same as
@@ -358,8 +422,9 @@ other authenticated 40-byte tag state with `CONST`.
 
 Use the [HASH accounting rules](register-script.md#work-accounting)
 for vector traversal and compression. Let `m` be the expanded segment
-count and `n` the sum of the incoming pending length and all new byte
-lengths. Each call pays for the blocks it processes. A saved prefix
+count and `n` the incoming pending length plus the serialized vector
+length. Framing adds `8 × m` bytes. The `JOIN` output limit and copy
+charge include those bytes. Each call pays for the blocks it processes. A saved prefix
 incurs no further compression charge. These prices apply to the extended
 interpreter, including when the implementation uses portable SHA-256.
 
@@ -372,14 +437,13 @@ interpreter, including when the implementation uses portable SHA-256.
 For example, suppose `r1` contains 505 zero bytes.
 
 ```text
-SPECSTR r0 SHA256IV;
-SHA256STREAM UPDATE r0 r0 z256 z256 z8;
-SHA256STREAM FINALIZE r0 r0 r1;
+SHA256STREAM UPDATE r0 IV z256 z256 z8;
+SHA256STREAM FINALIZE r0 32 r0 r1;
 ```
 
 The update processes eight blocks and retains eight bytes. Finalization
 processes eight more full blocks and one padding block. The instructions
-cost 1, 12 and 13 ticks, for 26 ticks total before program entry.
+cost 12 and 13 ticks, for 25 ticks total before program entry.
 The digest of these 1,025 zero bytes is
 `c55b90509b8cb9bac53fbdddfc93d4e572685c509f1218423c43a5d6013bbd48`.
 
@@ -412,8 +476,9 @@ the target bank, excessive counts, truncation and insufficient funding.
 [StreamingSha.lean](lean/RegScript/Extensions/StreamingSha.lean)
 proves the state size and encoding round trip, agreement across
 arbitrary splits, padding costs and agreement with the existing
-SHA-256 and tagged hash definitions. It runs both modes after the
-header using the base vector reader. Tests cover grouped pops, the
+SHA-256 and tagged hash definitions. It also proves that framed
+serialization is injective for permitted elements and composes across
+element boundaries. Both modes use the base segment reader. Tests cover grouped pops, the
 segment and cumulative length limits, full-width vectors, a tagged branch, both sides of the 55/56-byte
 padding boundary, malformed states and the 1,025-byte example above.
 

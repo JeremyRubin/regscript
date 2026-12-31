@@ -37,11 +37,14 @@ def extension : Program :=
   let trimSize := Expr.cond i (.op "&" i (int field) (.num 128)) (.num 0) (.num 2)
   let indexSize := Expr.cond i (.op ">=" i (int field) (.enumVal "RS_TX_INPUT_LEAFHASH"))
     (.num 1) (.num 0)
-  let vector := Expr.op "&&" i (.op "&&" i (int (take (.num 1))) (int (read "field"))) (int (take field))
+  let vector := fun (kind name : String) => Stmt.branch
+    (.op "==" i (.op ">>" i (int (.load (.param "op" w8))) (.num 4)) (.enumVal kind))
+    (outcome (handler name [dst, scan])) .absent
   let fail := Stmt.ret (.convert .integral "Outcome" (.enumVal "INVALID"))
   ⟨"rs_extension", "Outcome", "", [.named "m" machine, .named "r" reader, .named "op" w8,
     .named "dst" u, .named "scan" b], .block [
     .declare [.named "field" w8], .declare [.named "ok" b],
+    vector "OP_HASH" "stream_sha256", vector "OP_JOIN" "stream_join",
     .switch (.cast .integral u (.load (.param "op" w8))) (.block [
       .label (.hex 0x5f) readField,
       choose (int (take trimSize)) (handler "trim" [.convert .integral u field]), .stop,
@@ -50,7 +53,6 @@ def extension : Program :=
       .branch (.op ">" i (int field) (.enumVal "RS_TX_OUTPUT_SCRIPT"))
         (.ret (.convert .integral "Outcome" (.enumVal "SUCCESS_MARKER"))) .absent,
       choose (int (take indexSize)) (handler "txget" [dst, .convert .integral u field]), .stop,
-      .label (.hex 0x31) (choose vector (handler "stream_sha256" [dst])), .stop,
       .label (.hex 0x32) (.branch (.op ">=" i dst (.convert .integral u (.enumVal "RS_REGISTERS")))
         fail .absent),
       choose (int (take (.num 3))) (handler "tapbranch" [dst]), .stop, .fallback fail]),
@@ -74,8 +76,8 @@ private def out := Expr.convert .array "uint8_t *" (.var "out" "uint8_t[103]")
 private def outDecl := Stmt.declare [{name := "out", ty := "uint8_t[103]", bound := some "103"}]
 private def bytes (n : Expr) := Expr.load (.literal span (.init span [.convert .noop "const uint8_t *" out, n]))
 private def resume (state input count final : Expr) :=
-  call "rs_sha256_resume" sz [span,"const RsSpan *",sz,b,"uint8_t *"]
-    [state,.convert .noop "const RsSpan *" input,count,final,out]
+  call "rs_sha256_resume" sz [span,"const RsSpan *",sz,b,b,"uint8_t *"]
+    [state,.convert .noop "const RsSpan *" input,count,final,.convert .truth b .no,out]
 private def counter (name : String) := Expr.dot name w32 (.arrow "result" "RsResult" m)
 private def debit (amount : Expr) := call "debit" b [machine,sz] [m,amount]
 private def units (n : Expr) (width : Nat) := call "units" sz [sz,sz] [n,c width]
@@ -85,43 +87,126 @@ private def len (x : Expr) := Expr.load (.dot "len" sz x)
 private def bad (e : Expr) := Expr.unary "!" i e
 private def any (x : Expr) (xs : List Expr) := xs.foldl (Expr.op "||" i) x
 
+private def fieldsTy := "StreamFields"
+private def fields := Expr.var "fields" fieldsTy
+private def field (name : String) (ty := w8) := Expr.load (.dot name ty fields)
+private def streamArgs := args ++ [.named "scan" b]
+private def ok := Stmt.ret (.convert .truth b .yes)
+private def byteField (x : Expr) := Expr.convert .integral w8 x
+private def flag (x : Expr) := Expr.convert .truth b x
+
+/-- The same header decoder delimits a skipped instruction and the one
+being executed. Short counts are canonical for both state forms. -/
+def streamFields : Program :=
+  let f := Expr.load (.param "fields" "StreamFields *")
+  let member := fun name => Expr.arrow name w8 f
+  let set := fun name rhs => Stmt.eval (.op "=" w8 (member name) (byteField rhs))
+  let framed := fun x => Stmt.eval (.op "=" b (.arrow "framed" b f) (flag x))
+  let readInto := fun name => call "rs_byte" b [reader,"uint8_t *"]
+    [r, .unary "&" "uint8_t *" (member name)]
+  let code := int (val "code" w8)
+  let mode := int (.load (member "mode"))
+  let count := int (.load (member "count"))
+  let width := int (.load (member "width"))
+  ⟨"stream_fields", b, "static ", [.named "r" reader,.named "fields" "StreamFields *"], .block [
+    .declare [.named "code" w8],
+    reject (bad (read "code")),
+    set "width" (.op "+" i (.group (.op "&" i code (.num 31))) (.num 1)),
+    set "count" (.op ">>" i code (.num 5)),
+    set "mode" (.hex 0xa0), framed .no,
+    .branch (.load (member "count")) ok .absent,
+    reject (.op "||" i (bad (read "code")) (.op ">" i code (.hex 0xc7))),
+    framed (.op ">=" i code (.hex 0x80)),
+    .branch (.op "||" i (.op "==" i code (.num 0))
+      (.group (.op "&&" i (.op ">=" i code (.num 8)) (.op "<=" i code (.hex 0xc0)))))
+      (.block [set "count" (.op "&" i code (.num 127)),ok]) .absent,
+    .comment "Only the implicit form may finalize from the literal IV.",
+    reject (any (bad (readInto "mode")) [.op "==" i mode (.hex 0xa0),
+      .group (.op "&&" i (.op "<" i mode (.hex 0x80)) (.op "!=" i width (.num 1)))]),
+    set "count" (.op "-" i (.group (.op "&" i code (.num 7))) (.num 1)),
+    .branch (.op "==" i count (.num 6)) (.block [
+      reject (.op "||" i (bad (readInto "count")) (.op "<" i count (.num 6)))]) .absent,
+    ok]⟩
+
+private def eachPart (body : Expr → Stmt) : Stmt :=
+  let j := Expr.var "i" sz
+  .forLoop (.declare [.initialized "i" sz (c 0)]) (.op "<" i (.load j) (val "count" sz))
+    (.unary "++" sz j) (body (.index span (parts "parts" 64) (.load j)))
+
+def streamJoin : Program :=
+  let code := int (val "code" w8)
+  let q := Expr.op "&" i code (.num 127)
+  let vector := call "rs_segment_list" b [machine,reader,"RsSpan *","size_t *",u]
+    [m,r,parts "parts" 64,address "count" sz,.convert .integral u q]
+  let total := Expr.var "total" sz
+  let atPos := Expr.var "offset" sz
+  let buf := Expr.convert .array "uint8_t *" (.var "out" "uint8_t[520]")
+  let ptr := Expr.op "+" "uint8_t *" buf (.load atPos)
+  let framed := val "framed" b
+  let copy := fun part => Expr.call "void *"
+    (.convert .function "void *(*)(void *, const void *, unsigned long)"
+      (.fn "memcpy" "void *(void *, const void *, unsigned long)"))
+    [.convert .bit "void *" ptr,.convert .bit "const void *" (.load (.dot "data" "const uint8_t *" part)),len part]
+  ⟨"stream_join", b, "static ", streamArgs, .block [
+    .declare [.named "code" w8],
+    reject (bad (read "code")),
+    .branch scan (.ret (take q)) .absent,
+    .declare [{name := "parts",ty := "RsSpan[64]",bound := some "64"}],
+    .declare [.named "count" sz],
+    reject (bad vector),
+    .declare [.initialized "framed" b (flag (.op ">=" i code (.hex 0x80)))],
+    .declare [.initialized "total" sz (.cond sz (int framed) (.op "*" sz (c 8) (val "count" sz)) (c 0))],
+    eachPart fun part => .eval (.update "+=" sz sz total (len part)),
+    reject (.op "||" i (.op ">" i (.load total) (.convert .integral sz (.enumVal "RS_VALUE_BYTES")))
+      (bad (debit (units (.load total) 8)))),
+    .declare [{name := "out",ty := "uint8_t[520]",bound := some "520"}],
+    .declare [.initialized "offset" sz (c 0)],
+    eachPart fun part => .block [
+      .branch framed (.block [
+        .eval (call "rs_frame_length" "void" ["uint8_t *",w64] [ptr,.convert .integral w64 (len part)]),
+        .eval (.update "+=" sz sz atPos (c 8))]) .absent,
+      .branch (len part) (.eval (copy part)) .absent,
+      .eval (.update "+=" sz sz atPos (len part))],
+    .ret (write (.load (.literal span (.init span [.convert .noop "const uint8_t *" buf,.load total]))))]⟩
+
 def stream : Program :=
-  let mode := int (val "mode" w8)
+  let selector := Expr.op "&" i (int (field "mode")) (.num 127)
   let state := Expr.var "state" span
   let data := parts "parts" 64
   let source := call "rs_source" b [machine,w8,"RsSpan *"]
-    [m,.convert .integral w8 (.op "&" i mode (.num 127)), address "state" span]
+    [m,byteField selector,address "state" span]
   let deferred := Expr.convert .array "uint8_t *" (.var "deferred" "uint8_t[64]")
-  let vector := call "rs_stream_segments" b [machine,reader,"RsSpan *","size_t *","uint8_t *"]
-    [m,r,data,address "count" sz,deferred]
+  let vector := call "rs_stream_segments" b [machine,reader,u,"RsSpan *","size_t *","uint8_t *"]
+    [m,r,.convert .integral u (field "count"),data,address "count" sz,deferred]
   let count := val "count" sz
-  let length := Expr.var "length" sz
-  let j := Expr.var "i" sz
   let finish := val "finish" b
-  let n := val "n" sz
+  let n := Expr.var "n" sz
   let blocks := val "blocks" sz
-  ⟨"stream_sha256", b, "static ", args, .block [
-    .declare [.named "mode" w8, {name := "deferred", ty := "uint8_t[64]", bound := some "64"}],
-    .declare [.named "state" span, {name := "parts", ty := "RsSpan[64]", bound := some "64"}],
+  ⟨"stream_sha256", b, "static ", streamArgs, .block [
+    .declare [.named "fields" fieldsTy],
+    reject (bad (call "stream_fields" b [reader,"StreamFields *"] [r,address "fields" fieldsTy])),
+    .branch scan (.ret (take (field "count"))) .absent,
+    .declare [.initialized "state" span (initial (.num 0))],
+    .branch (.op "!=" i (.group selector) (.hex 0x20)) (.block [
+      reject (any (bad source) [.op "<" i (len state) (c 40), .op ">" i (len state) (c 103)])]) .absent,
+    .declare [{name := "parts",ty := "RsSpan[64]",bound := some "64"}],
+    .declare [{name := "deferred", ty := "uint8_t[64]", bound := some "64"}],
     .declare [.named "count" sz],
-    reject (any (bad (read "mode")) [bad source, .op "<" i (len state) (c 40),
-      .op ">" i (len state) (c 103), bad vector]),
-    .declare [.initialized "length" sz (c 0)],
-    .forLoop (.declare [.initialized "i" sz (c 0)]) (.op "<" i (.load j) count) (.unary "++" sz j)
-      (.eval (.update "+=" sz sz length (len (.index span data (.load j))))),
-    .declare [.initialized "finish" b (.convert .truth b
-      (.op "!=" i (.group (.op "&" i mode (.num 128))) (.num 0)))],
-    .declare [.initialized "n" sz (.op "+" sz (.op "-" sz (len state) (c 40)) (.load length))],
+    reject (bad vector),
+    .declare [.initialized "n" sz (.op "-" sz (len state) (c 40))],
+    .branch (field "framed" b) (.eval (.update "+=" sz sz n (.op "*" sz (c 8) count))) .absent,
+    eachPart fun part => .eval (.update "+=" sz sz n (len part)),
+    .declare [.initialized "finish" b (flag (.op ">=" i (int (field "mode")) (.hex 0x80)))],
     .declare [.initialized "blocks" sz (.cond sz (int finish)
-      (units (.op "+" sz n (c 9)) 64) (.op "/" sz n (c 64)))],
+      (units (.op "+" sz (.load n) (c 9)) 64) (.op "/" sz (.load n) (c 64)))],
     reject (bad (debit (.op "+" sz (units count 8) blocks))),
     outDecl, .declare [.initialized "size" sz (call "resume_stream" sz
-      [machine,span,"RsSpan *",sz,"uint8_t *",b,"uint8_t *"]
-      [m,.load state,data,count,deferred,finish,out])],
+      [machine,span,"RsSpan *",sz,"uint8_t *",fieldsTy,"uint8_t *"]
+      [m,.load state,data,count,deferred,.load fields,out])],
     reject (bad (val "size" sz)),
     .eval (.unary "++" w32 (counter "hash_calls")),
     .eval (.update "+=" w32 w32 (counter "hash_blocks") (.cast .integral w32 blocks)),
-    .ret (write (bytes (val "size" sz)))]⟩
+    .ret (write (bytes (.cond sz (int finish) (.convert .integral sz (field "width")) (val "size" sz))))]⟩
 
 def tapbranch : Program :=
   let node := Expr.var "node" span
@@ -174,6 +259,6 @@ def tapbranch : Program :=
       (.op "*" w32 (.convert .integral w32 (.num 3)) depth)),
     .ret (write (.load node))]⟩
 
-def programs := [specstr, stream, tapbranch, extension]
+def programs := [specstr, streamFields, streamJoin, stream, tapbranch, extension]
 
 end RegScript.RestrictedC.Verifier.ExtensionOps

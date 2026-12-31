@@ -35,7 +35,8 @@ with SUCCESS.
 ## Extended instructions
 
 The [experimental assignments](../register-script-introspection.md#encoding-and-scanning)
-use bytes that authorize the whole script during a **base** scan.
+include headers that authorize the whole script during a **base** scan.
+Stream and JOIN operands can also change instruction boundaries.
 Select the same grammar for assembly, scanning, execution and signing.
 The normal library keeps the base rules.
 
@@ -64,8 +65,10 @@ independent of the verifier workspace.
   path lengths as host errors. A valid script over 520 bytes fails
   the script read without invalidating other fields.
 
-`SHA256STREAM` and `PATH TAPBRANCH` use the bundled portable SHA-256
-implementation. The [benchmarks](../studies/pricing/extensions.md)
+On resident storage, finalization from the literal IV uses the host
+digest callback. A framed vector can pass up to 128 spans to the callback,
+one length and value per segment. Saved contexts, external-cell streams
+and `PATH TAPBRANCH` use the portable SHA-256 implementation. The [benchmarks](../studies/pricing/extensions.md)
 compare it with whole-message hashing. The [conformance suite](extension_conformance.py)
 exercises the resident and external-storage backends against Python.
 

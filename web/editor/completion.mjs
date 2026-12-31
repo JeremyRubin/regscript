@@ -8,13 +8,13 @@ const descriptions = {
   HASH: "Hash the segments in order with SHA-256 and keep the requested number of digest bytes.",
   SLICE: "Extract a field by bit or byte position and encode it at the requested output width.",
   JOIN_BITS: "Place the high field above the low field and encode the combined integer.",
-  JOIN: "Join the selected byte strings in order.",
+  JOIN: "Concatenate the segments, optionally with an eight-byte length before each one.",
   PATH: "Read sibling hashes from the witness and compute the Merkle root of an addressed path.",
   "PATH TAPBRANCH": "Fold the oldest hashes in a u256 bank into a 32-byte node, consuming one entry per level.",
   TXGET: "Read a transaction field. Input and output indices start at zero.",
   LOADPATH: "Replace a u256 bank of at least 128 slots with the selected input’s authenticated sibling hashes.",
   TRIM: "Discard the oldest and newest entries, or use ALL to empty the bank.",
-  SHA256STREAM: "Continue a SHA-256 stream from a saved state or finalize it to a 32-byte digest.",
+  SHA256STREAM: "Start or continue SHA-256. Save the next state or return 1–32 digest bytes.",
   DIGITS: "Split a bit field into fixed-width digits, returning one byte per digit.",
   REDUCE: "Reduce paired bytes using a scalar source or a repeated literal byte.",
   MULADD: "Write both halves of the unsigned product plus two addends.",
@@ -92,14 +92,14 @@ const mnemonics = [...new Set(instructionNames.map(name => name.split(" ")[0])),
 const timelocks = instructionNames.filter(name => name.startsWith("TIMELOCK ")).map(name => name.split(" ")[1]);
 const registers = Array.from({length: 15}, (_, i) => `r${i}`);
 const sources = [...registers, ...Array.from({length: 16}, (_, i) => `b${i}`)];
-const labels = {destination:"dst", expectation:"expected", register:"register", dest:"highDst", src:"src", vector:"[segments…]",
+const labels = {streamMode:"mode", streamState:"state", destination:"dst", expectation:"expected", register:"register", dest:"highDst", src:"src", vector:"[segments…]",
   rhs:"value", node:"node", digestWidth:"digestBytes", immediate:"number", readLength:"byteCount",
   stringId:"id", literal:"value", widths:"counterBytes:digestBytes", hashType:"flag", curve:"domain", sliceMode:"mode",
   pathMode:"mode:depth", count:"count", lastOrdinal:"last ordinal", lockMode:"mode", curveField:"hex",
   wordFormat:"format", bank:"region", age:"age", routine:"routine", routineId:"fN", initializer:"value",
   memoryType:"type", memorySlot:"mN[count]", argument:"argument", label:"name"};
 const operandTypes = {
-  txField:"transaction field", streamMode:"UPDATE|FINALIZE", trimFront:"scalar|ALL",
+  txField:"transaction field", streamMode:"UPDATE|FINALIZE", streamState:"IV|reg|bank entry", trimFront:"scalar|ALL",
   destination:"reg|push(m0)", dest:"reg|push(m0)", register:"reg", expectation:"0|1|r0–r13",
   src:"scalar", rhs:"scalar|bytes", vector:"scalar|pop", node:"scalar|witness",
   pad:"keyword", sliceMode:"bits|bytes|bits[i]|bytes[i]", immediate:"u8", digestWidth:"uint",
@@ -119,7 +119,6 @@ const argumentNames = {
   CHAIN: ["dst", "state", "start", "end", "counterBytes:digestBytes", "[prefixSegments…]"],
   "PATH TAPBRANCH": ["dst", "node", "bank", "count"],
   TXGET: ["dst", "field", "[index]"],
-  SHA256STREAM: ["mode", "dst", "state", "[segments…]"],
   TRIM: ["bank", "front", "back"],
   LOADPATH: ["bank", "index"],
   PATH: ["dst", "prefix", "index", "mode:depth", "counterBytes:digestBytes", "node"],
@@ -159,6 +158,8 @@ function signature(name) {
   if (name === "DATA!") return "DATA! @name bytes;";
   if (name === "MAIN" || name === "ELSE") return name + " { ... }";
   if (name === "TRIM") return "TRIM bank (ALL | front back)";
+  if (name === "JOIN") return "JOIN dst [FRAMED] [segments…]";
+  if (name === "SHA256STREAM") return "SHA256STREAM mode dst [digestBytes] state [FRAMED] [segments…]";
   if (name === "TIMELOCK") return "TIMELOCK mode amount";
   if (name.startsWith("TIMELOCK ")) return name + " amount";
   const fields = argumentNames[name] ?? grammar(name).map(field => labels[field]);
@@ -181,6 +182,7 @@ function argumentOptions(field, insideLoop, prefix, room, banks, routines, bankS
     case "stringId": return stringNames;
     case "txField": return txFields;
     case "streamMode": return ["UPDATE", "FINALIZE"];
+    case "streamState": return ["IV", ...registers, ...scalar.filter(word => word.startsWith("m"))];
     case "trimFront": return ["ALL", ...scalar];
     case "bank": return Array.from({length:banks}, (_, i) => `m${i}`);
     case "routine": return Array.from({length:routines}, (_, i) => `f${i}`);
@@ -244,7 +246,8 @@ function operandHelp(field, name, arg) {
     case "memorySlot": return "Name the next memory region and give its positive capacity, such as m0[3].";
     case "rhs": return "Choose a scalar source or supply bytes with 0x, u64be(n) or ascii(\"text\").";
     case "txField": return "Choose a transaction field. Amounts, indices, counts and sequence numbers use wire byte order.";
-    case "streamMode": return "UPDATE saves the next state. FINALIZE pads once and returns the digest.";
+    case "streamMode": return "UPDATE saves the next state. FINALIZE returns the requested number of digest bytes.";
+    case "streamState": return "Use IV to start fresh or supply a saved 40–103 byte state.";
     case "trimFront": return "Discard this many oldest entries, or choose ALL to empty the bank.";
     case "src": return "Use a register, a byte constant (b0–b15), or a zero vector.";
     case "vector": return "Add sources in order. Use a pop group to consume a suffix in oldest-first order.";
@@ -278,6 +281,8 @@ function operandHelp(field, name, arg) {
 
 function valueHelp(word, field) {
   if (word === "TAPBRANCH") return descriptions["PATH TAPBRANCH"];
+  if (word === "IV") return "Start with the initial SHA-256 state";
+  if (word === "FRAMED") return "Prefix each segment with its eight-byte big-endian length";
   if (field === "txField") return indexedField(txFields.indexOf(word)) ? "Requires a zero-based index" : "No index";
   if (field === "lockMode") return descriptions["TIMELOCK " + word];
   if (field === "bank") return "Memory region " + word.slice(1);
@@ -421,6 +426,13 @@ export function completionAt(text, caret) {
   let fields = grammar(name);
   let form = signature(name);
   if (name === "TRIM" && words[2]?.toUpperCase() === "ALL") return null;
+  if (name === "SHA256STREAM" && arg > 0) {
+    const mode = words[1].toUpperCase();
+    if (mode !== "UPDATE" && mode !== "FINALIZE") return null;
+    if (mode === "FINALIZE") fields.splice(2, 0, "digestWidth");
+    form = mode === "FINALIZE" ? "SHA256STREAM FINALIZE dst digestBytes state [FRAMED] [segments…]" :
+      "SHA256STREAM UPDATE dst state [FRAMED] [segments…]";
+  }
   if (name === "TXGET" && arg >= 2 && indexedField(txFields.indexOf(words[2].toUpperCase()))) fields.push("src");
   if (name === "CALL" && arg > 0) {
     const id = /^f(\d+)$/i.exec(words[1]);
@@ -455,8 +467,11 @@ export function completionAt(text, caret) {
   const field = fields[arg] ?? (fields.at(-1) === "vector" ? "vector" : undefined);
   if (!field) return null;
   let room = name === "CHAIN" ? 62 : 64;
+  const framing = name === "JOIN" || name === "SHA256STREAM";
   if (field === "vector") {
-    for (const segment of words.slice(1 + fields.indexOf("vector"))) {
+    const segments = words.slice(1 + fields.indexOf("vector"));
+    if (framing && segments[0]?.toUpperCase() === "FRAMED") segments.shift();
+    for (const segment of segments) {
       const pop = /^pop(?:\(m0\))?:(\d+)$/i.exec(segment);
       room -= pop ? Number(pop[1]) : 1;
     }
@@ -473,6 +488,7 @@ export function completionAt(text, caret) {
       else options.push("c" + id);
     }
   }
+  if (framing && arg === fields.indexOf("vector")) options.push("FRAMED");
   if (name === "PATH" && arg === 0) options.push("TAPBRANCH");
   if (byteSlice && field === "src") options = [...options, "PROGRAM"];
   if (name === "FILL" && field === "memoryType") {
@@ -487,6 +503,7 @@ export function completionAt(text, caret) {
 export function instructionTemplate(name) {
   if (name === "TIMELOCK") return "TIMELOCK ‹mode:timelock mode› ‹amount:scalar›;";
   if (name === "TRIM") return "TRIM ‹bank:mN› ‹ALL or front back›;";
+  if (name === "SHA256STREAM") return "SHA256STREAM ‹mode:UPDATE|FINALIZE› ‹dst:reg|push(m0)› ‹state or digestBytes state› ‹[segments…]:scalar|pop›;";
   if (name === "PAD") return "PAD ‹resultBytes:u8›";
   if (name === "BATCH") return "BATCH { }";
   if (name === "ROUTINE") return "ROUTINE ‹fN:routine›() RETURNS () { }";

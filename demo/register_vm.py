@@ -16,7 +16,7 @@ from register_deque import (
     BLOCK_COMPUTE_LIMIT, CURSOR_AGE, EXTENDED,
     BankOp, DequeBank, read_directory, read_directory_header,
 )
-from register_encoding import ZERO_LENGTHS, TxField
+from register_encoding import IV_SELECTOR, ZERO_LENGTHS, TxField
 from register_policy import (
     BYTE_ARITY, PolicyOp, TimelockMode, VALUE_ARITY, byte_op, hash_work, multiply_words, pack_word,
     unpack_word, value_op, word, word_value,
@@ -316,14 +316,41 @@ def _call_records(reader, directory, batched, vm=None):
             return
 
 
-def _hash_shape(reader):
+def _hash_shape(reader, extensions):
+    """Return digest width (None for UPDATE), state selector, framing and count."""
     field = reader.byte()
-    count = field >> 5
-    if not count:
-        count = reader.byte()
-        if 1 <= count <= 7:
+    width = (field & 31) + 1
+    if field >> 5:
+        return width, IV_SELECTOR, False, field >> 5
+    code = reader.byte()
+    if not extensions:
+        if 1 <= code <= 7:
             raise ScriptFailure("nonminimal hash selector count")
-    return (field & 31) + 1, count
+        return width, IV_SELECTOR, False, code
+    if code > 0xc7:
+        raise ScriptFailure("reserved stream count")
+    if code == 0 or 8 <= code <= 0xc0:
+        return width, IV_SELECTOR, code >= 128, code & 127
+    mode = reader.byte()
+    state = mode & 127
+    if mode & 128:
+        if state == IV_SELECTOR:
+            raise ScriptFailure("explicit IV in stream finalization")
+    elif field:
+        raise ScriptFailure("width on stream update")
+    else:
+        width = None
+    count = (code & 7) - 1
+    if count == 6:
+        count = reader.byte()
+        if count < 6:
+            raise ScriptFailure("nonminimal stream selector count")
+    return width, state, code >= 128, count
+
+
+def _join_shape(reader, extensions):
+    code = reader.byte()
+    return (code & 127, code >= 128) if extensions else (code, False)
 
 
 def _equality_source(reader):
@@ -396,7 +423,7 @@ def _scan_packed(reader, directory, extensions, routine=None, loops=0, branches=
         if family == 0 or family == 13 or header == 0x52 or 0x56 <= header <= 0x59:
             reader.skip(1)
         elif family == 1:
-            _, count = _hash_shape(reader)
+            _, _, _, count = _hash_shape(reader, extensions)
             reader.skip(count)
         elif family == 2:
             if reader.pos < reader.end and reader.data[reader.pos] == 255:
@@ -445,9 +472,11 @@ def _scan_packed(reader, directory, extensions, routine=None, loops=0, branches=
         elif extensions and header == 0x5f:
             if not reader.byte() & 0x80:
                 reader.skip(2)
-        elif family in (6, 14):
-            if family == 14:
-                reader.skip(4)
+        elif family == 6:
+            count, _ = _join_shape(reader, extensions)
+            reader.skip(count)
+        elif family == 14:
+            reader.skip(4)
             reader.skip(reader.byte())
         elif family == 7:
             reader.skip(5)
@@ -469,9 +498,6 @@ def _scan_packed(reader, directory, extensions, routine=None, loops=0, branches=
                     return True
                 if field >= TxField.INPUT_LEAFHASH:
                     reader.skip(1)
-            elif extensions and op == 0x31:
-                reader.skip(1)
-                reader.skip(reader.byte())
             elif extensions and op == 0x32:
                 if dst == STACK_DEST:
                     raise ScriptFailure("PATH TAPBRANCH requires a register")
@@ -574,6 +600,7 @@ def _scan_success(code, start, end, repeat_depth=0, if_depth=0, routine=None):
 
 class _Machine:
     packed = False
+    extensions = False
 
     def __init__(self, args, context, leaf_hash, annex_hash, budget, *, research):
         self.page_reads = None
@@ -650,7 +677,7 @@ class _Machine:
             raise ScriptFailure("expected a byte string")
         return value
 
-    def segments(self, reader, iteration, count=None):
+    def segments(self, reader, iteration, count=None, *, framed=False):
         if count is None:
             count = reader.byte()
         if count > MAX_SEGMENTS:
@@ -680,6 +707,8 @@ class _Machine:
                 parts.extend(self.remove_segments(take))
             else:
                 parts.extend(value)
+        if framed:
+            return [word(len(part)) + part for part in parts]
         return parts
 
     def remove_segments(self, count):
@@ -954,7 +983,8 @@ class _Machine:
                     self.run(code, *body, (*ordinals, i), if_depth)
                 continue
             elif op == Op.JOIN:
-                parts = self.segments(r, iteration)
+                count, framed = _join_shape(r, self.extensions)
+                parts = self.segments(r, iteration, count, framed=framed)
                 size = sum(map(len, parts))
                 if size > MAX_ITEM:
                     raise ScriptFailure("joined string exceeds 520 bytes")
@@ -1181,6 +1211,7 @@ class PackedMachine(_BankOperations):
     packed = True
 
     def execute(self, code, *, extensions=False, tx_inputs=()):
+        self.extensions = extensions
         self.tx_inputs = tx_inputs
         self.debit(_units(len(code), 8))
         self.directory, self.routines, success = scan_program(code, debit=self.debit, extensions=extensions)
@@ -1279,14 +1310,6 @@ class PackedMachine(_BankOperations):
                 raise ScriptFailure("TXGET result exceeds 520 bytes")
             self.debit(_units(len(value), 8))
             return value
-        if kind == 0x31:
-            flags = reader.byte()
-            state = self.raw(flags & 0x7f, iteration)
-            parts = self.segments(reader, iteration)
-            result, blocks = stream(state, parts, bool(flags & 128), self.debit)
-            self.calls += 1
-            self.blocks += blocks
-            return result
         if kind == 0x32:
             node = self.raw(reader.byte(), iteration)
             bank = self.bank(reader.byte())
@@ -1352,16 +1375,21 @@ class PackedMachine(_BankOperations):
 
     def packed_value(self, op, dst, r, iteration):
         if op == 1:
-            out, count = _hash_shape(r)
-            parts = self.segments(r, iteration, count)
-            size = sum(map(len, parts))
-            if size > 1024:
-                raise ScriptFailure("hash bounds exceeded")
-            blocks = _units(size + 9, 64)
-            self.debit(blocks + _units(len(parts), 8))
+            width, source, framed, count = _hash_shape(r, self.extensions)
+            state = SHA256_IV if source == IV_SELECTOR else self.raw(source, iteration)
+            parts = self.segments(r, iteration, count, framed=framed)
+            if source == IV_SELECTOR and width is not None:
+                size = sum(map(len, parts))
+                if not self.extensions and size > 1024:
+                    raise ScriptFailure("hash bounds exceeded")
+                blocks = _units(size + 9, 64)
+                self.debit(blocks + _units(len(parts), 8))
+                result = sha256(b"".join(parts)).digest()
+            else:
+                result, blocks = stream(state, parts, width is not None, self.debit)
             self.calls += 1
             self.blocks += blocks
-            return sha256(b"".join(parts)).digest()[:out]
+            return result[:width]
         if op == 2:
             if r.data[r.pos] == 255:
                 r.byte()

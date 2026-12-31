@@ -72,6 +72,14 @@ test("transaction, bank and stream completions follow the selected form", () => 
   assert.deepEqual(words(context("MAIN { TRIM m0 a¦")), ["ALL"]);
   assert.equal(context("MAIN { TRIM m0 ALL ¦"), null);
   assert.deepEqual(words(context("MAIN { SHA256STREAM ¦")), ["UPDATE", "FINALIZE"]);
+  assert.deepEqual(words(context("MAIN { SHA256STREAM FINALIZE r0 ¦")), ["32", "16"]);
+  assert.deepEqual(words(context("MAIN { SHA256STREAM FINALIZE r0 16 i¦")), ["IV"]);
+  assert.deepEqual(words(context("MAIN { SHA256STREAM UPDATE r0 i¦")), ["IV"]);
+  assert.deepEqual(words(context("MAIN { SHA256STREAM FINALIZE r0 16 IV fr¦")), ["FRAMED"]);
+  assert.deepEqual(words(context("MAIN { JOIN r0 fr¦")), ["FRAMED"]);
+  assert.deepEqual(words(context("MAIN { JOIN r0 r1 fr¦")), []);
+  assert.equal(words(context("MAIN { JOIN r0 FRAMED pop(m0):¦")).at(-1), "pop(m0):64");
+  assert.equal(words(context("MAIN { SHA256STREAM FINALIZE r0 16 IV FRAMED b1 pop(m0):¦")).at(-1), "pop(m0):63");
   assert.equal(words(context("MAIN { SHA256STREAM UPDATE r0 r1 pop(m0):40 pop(m0):¦")).at(-1), "pop(m0):24");
   assert.deepEqual(words(context("MAIN { SPECSTR r0 tapleaf¦")), ["TapLeaf", "TapLeafMidstate"]);
 });

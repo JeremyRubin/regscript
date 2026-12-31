@@ -29,6 +29,14 @@ theorem specstr_source :
     cTree! "extensions.c" "rs_initial_state" ["-D_FORTIFY_SOURCE=0", "-DRS_EXTENSIONS"] =
       ExtensionOps.specstr.tree false := rfl
 
+theorem stream_fields_source :
+    cTree! "extensions.c" "stream_fields" ["-D_FORTIFY_SOURCE=0", "-DRS_EXTENSIONS"] =
+      ExtensionOps.streamFields.tree false := rfl
+
+theorem stream_join_source :
+    cTree! "extensions.c" "stream_join" ["-D_FORTIFY_SOURCE=0", "-DRS_EXTENSIONS"] =
+      ExtensionOps.streamJoin.tree false := rfl
+
 theorem stream_source :
     cTree! "extensions.c" "stream_sha256" ["-D_FORTIFY_SOURCE=0", "-DRS_EXTENSIONS"] =
       ExtensionOps.stream.tree false := rfl

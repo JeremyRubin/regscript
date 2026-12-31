@@ -72,45 +72,133 @@ static bool loadpath(Machine *m, Reader *r)
     return true;
 }
 
+typedef struct {
+    uint8_t mode, width, count;
+    bool framed;
+} StreamFields;
+
+/* BEGIN Lean: stream_fields */
+static bool stream_fields(Reader *r, StreamFields *fields)
+{
+    uint8_t code;
+    if (!rs_byte(r, &code)) return false;
+    fields->width = (code & 31) + 1;
+    fields->count = code >> 5;
+    fields->mode = 0xa0;
+    fields->framed = false;
+    if (fields->count) return true;
+    if (!rs_byte(r, &code) || code > 0xc7) return false;
+    fields->framed = code >= 0x80;
+    if (code == 0 || (code >= 8 && code <= 0xc0)) {
+        fields->count = code & 127;
+        return true;
+    }
+    /* Only the implicit form may finalize from the literal IV. */
+    if (!rs_byte(r, &fields->mode) || fields->mode == 0xa0 || (fields->mode < 0x80 &&
+            fields->width != 1)) return false;
+    fields->count = (code & 7) - 1;
+    if (fields->count == 6) {
+        if (!rs_byte(r, &fields->count) || fields->count < 6) return false;
+    }
+    return true;
+}
+/* END Lean: stream_fields */
+
+/* Prefix spans are internal to the host call. The VM still meters at most
+ * 64 source segments, including each item of a grouped pop. */
+static bool digest_framed(Machine *m, const RsSpan *parts, size_t count, uint8_t *out)
+{
+    uint8_t lengths[64][8];
+    RsSpan spans[128];
+    for (size_t i = 0; i < count; ++i) {
+        rs_frame_length(lengths[i], parts[i].len);
+        spans[2 * i] = (RsSpan){lengths[i], 8};
+        spans[2 * i + 1] = parts[i];
+    }
+    return m->v->digest(m->v->user, spans, 2 * count, out);
+}
+
 /* External reads borrow a small authenticated buffer. Save the running
  * context before recycling it and never fetch a cell after writing dst. */
 static size_t resume_stream(Machine *m, RsSpan state, RsSpan *parts, size_t count,
-                            uint8_t *deferred, bool finish, uint8_t out[103])
+                            uint8_t *deferred, StreamFields fields, uint8_t out[103])
 {
-    if (!m->w->external) return rs_sha256_resume(state, parts, count, finish, out);
+    bool finish = (fields.mode & 128) != 0;
+    if (!m->w->external) {
+        if (fields.mode == 0xa0) {
+            if (!m->v->digest) return 0;
+            bool ok = fields.framed ? digest_framed(m, parts, count, out)
+                                    : m->v->digest(m->v->user, parts, count, out);
+            return ok ? 32 : 0;
+        }
+        return rs_sha256_resume(state, parts, count, finish, fields.framed, out);
+    }
     size_t first = 0;
     for (size_t i = 0; i < count; ++i) {
         if (!deferred[i]) continue;
-        size_t size = rs_sha256_resume(state, parts + first, i - first, false, out);
+        size_t size = rs_sha256_resume(state, parts + first, i - first, false, fields.framed, out);
         if (!size) return 0;
         state = (RsSpan){out, size};
         m->w->external->release_reads(m->w);
         if (!rs_source(m, deferred[i] - 1, &parts[i])) return 0;
         first = i;
     }
-    return rs_sha256_resume(state, parts + first, count - first, finish, out);
+    return rs_sha256_resume(state, parts + first, count - first, finish, fields.framed, out);
 }
 
-/* BEGIN Lean: stream_sha256 */
-static bool stream_sha256(Machine *m, Reader *r, unsigned dst)
+/* BEGIN Lean: stream_join */
+static bool stream_join(Machine *m, Reader *r, unsigned dst, bool scan)
 {
-    uint8_t mode, deferred[64];
-    RsSpan state, parts[64];
+    uint8_t code;
+    if (!rs_byte(r, &code)) return false;
+    if (scan) return rs_take(r, code & 127, NULL);
+    RsSpan parts[64];
     size_t count;
-    if (!rs_byte(r, &mode) || !rs_source(m, mode & 127, &state) || state.len < 40 ||
-            state.len > 103 || !rs_stream_segments(m, r, parts, &count, deferred)) return false;
-    size_t length = 0;
-    for (size_t i = 0; i < count; ++i) length += parts[i].len;
-    bool finish = (mode & 128) != 0;
-    size_t n = state.len - 40 + length;
+    if (!rs_segment_list(m, r, parts, &count, code & 127)) return false;
+    bool framed = code >= 0x80;
+    size_t total = framed ? 8 * count : 0;
+    for (size_t i = 0; i < count; ++i) total += parts[i].len;
+    if (total > RS_VALUE_BYTES || !debit(m, units(total, 8))) return false;
+    uint8_t out[520];
+    size_t offset = 0;
+    for (size_t i = 0; i < count; ++i) {
+        if (framed) {
+            rs_frame_length(out + offset, parts[i].len);
+            offset += 8;
+        }
+        if (parts[i].len) memcpy(out + offset, parts[i].data, parts[i].len);
+        offset += parts[i].len;
+    }
+    return rs_write_value(m, dst, (RsSpan){out, total});
+}
+/* END Lean: stream_join */
+
+/* BEGIN Lean: stream_sha256 */
+static bool stream_sha256(Machine *m, Reader *r, unsigned dst, bool scan)
+{
+    StreamFields fields;
+    if (!stream_fields(r, &fields)) return false;
+    if (scan) return rs_take(r, fields.count, NULL);
+    RsSpan state = {initial_states[0], 40};
+    if ((fields.mode & 127) != 0x20) {
+        if (!rs_source(m, fields.mode & 127, &state) || state.len < 40 || state.len > 103) return false;
+    }
+    RsSpan parts[64];
+    uint8_t deferred[64];
+    size_t count;
+    if (!rs_stream_segments(m, r, fields.count, parts, &count, deferred)) return false;
+    size_t n = state.len - 40;
+    if (fields.framed) n += 8 * count;
+    for (size_t i = 0; i < count; ++i) n += parts[i].len;
+    bool finish = fields.mode >= 0x80;
     size_t blocks = finish ? units(n + 9, 64) : n / 64;
     if (!debit(m, units(count, 8) + blocks)) return false;
     uint8_t out[103];
-    size_t size = resume_stream(m, state, parts, count, deferred, finish, out);
+    size_t size = resume_stream(m, state, parts, count, deferred, fields, out);
     if (!size) return false;
     ++m->result.hash_calls;
     m->result.hash_blocks += (uint32_t)blocks;
-    return rs_write_value(m, dst, (RsSpan){out, size});
+    return rs_write_value(m, dst, (RsSpan){out, finish ? fields.width : size});
 }
 /* END Lean: stream_sha256 */
 
@@ -134,7 +222,7 @@ static bool tapbranch(Machine *m, Reader *r, unsigned dst)
         RsSpan sibling = {m->deques->arena + bank->offset + 32 * first, 32};
         bool left = memcmp(node.data, sibling.data, 32) <= 0;
         RsSpan pair[2] = {left ? node : sibling, left ? sibling : node};
-        if (rs_sha256_resume(tag, pair, 2, true, out) != 32) return false;
+        if (rs_sha256_resume(tag, pair, 2, true, false, out) != 32) return false;
         node = (RsSpan){out, 32};
         if (++first == bank->capacity) first = 0;
     }
@@ -153,6 +241,8 @@ Outcome rs_extension(Machine *m, Reader *r, uint8_t op, unsigned dst, bool scan)
 {
     uint8_t field;
     bool ok;
+    if (op >> 4 == OP_HASH) return stream_sha256(m, r, dst, scan) ? COMPLETE : INVALID;
+    if (op >> 4 == OP_JOIN) return stream_join(m, r, dst, scan) ? COMPLETE : INVALID;
     switch ((unsigned)op) {
     case 0x5f:
         if (!rs_byte(r, &field)) return INVALID;
@@ -165,10 +255,6 @@ Outcome rs_extension(Machine *m, Reader *r, uint8_t op, unsigned dst, bool scan)
         if (!rs_byte(r, &field)) return INVALID;
         if (field > RS_TX_OUTPUT_SCRIPT) return SUCCESS_MARKER;
         ok = scan ? rs_take(r, field >= RS_TX_INPUT_LEAFHASH ? 1 : 0, NULL) : txget(m, r, dst, field);
-        break;
-    case 0x31:
-        ok = scan ? rs_take(r, 1, NULL) && rs_byte(r, &field) && rs_take(r, field, NULL) : stream_sha256(m,
-                r, dst);
         break;
     case 0x32:
         if (dst >= RS_REGISTERS) return INVALID;

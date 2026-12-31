@@ -11,7 +11,8 @@ from fips205_spend import SIBLING_HASH, make_p2mr_transaction
 from register_auth import TxInput, tx_field
 from register_deque import ARRAY_FLAG, CURSOR_UNIT, BankOp, Cursor, bank_op, deque_program
 from register_encoding import (
-    TxField, branch, constant, loadpath, sha256stream, specstr, tapbranch, trim, trim_all, txget, verify_equal,
+    IV_SELECTOR, TxField, branch, constant, hash_segments, join_segments, loadpath, sha256stream,
+    specstr, tapbranch, trim, trim_all, txget, verify_equal,
 )
 from register_policy import word
 from register_vm import DEQUE_LEAF_VERSION, execute_register, stack_items
@@ -80,7 +81,7 @@ def cases(lib, w):
         assert lib.rs_scan_program_extensions(w, Span.of(deque_program([], body))) == 1
         run(branch(0x10, body))
         run(branch(0x10, body[:-1]), status=INVALID)
-    for body in (b"\xb0\x30\x0d", specstr(0, 23)):
+    for body in (b"\xb0\x30\x0d", b"\xb0\x31", specstr(0, 23)):
         assert lib.rs_scan_program_extensions(w, Span.of(deque_program([], body))) == 2
         run(body + b"\x52\x20")
 
@@ -132,27 +133,55 @@ def cases(lib, w):
     run(constant(0, word(2**64-1)) + trim(0, 0x11, 0), [(ARRAY_FLAG + 8, 8)], status=INVALID)
     run(b"\x5f\xc0", status=INVALID)
 
+    for bad in ("10 00 07 80 00", "10 00 c7 00 05 00 00 00 00 00", "10 1f 01 a0",
+                "10 00 c1 a0", "10 01 01 00", "10 00 c8", "10 00 ff"):
+        run(branch(0x10, bytes.fromhex(bad)), status=INVALID)
+    run(sha256stream(0, 0), status=INVALID)
+    run(sha256stream(0, 0x10, width=32), status=INVALID)
+    for n in (0, 5, 6, 7, 8, 64):
+        selectors = [0x11] * n
+        for framed in (False, True):
+            prefix = word(1) if framed else b""
+            expected = sha256((prefix + b"\x01") * n).digest()[:17]
+            run(sha256stream(0, IV_SELECTOR)
+                + sha256stream(1, 0, *selectors, width=17, framed=framed) + verify_equal(1, expected)
+                + sha256stream(1, IV_SELECTOR, *selectors, width=17, framed=framed) + verify_equal(1, expected))
+    pushes = constant(15, b"a") + constant(15, b"")
+    fields = word(1) + b"a" + word(0)
+    run(pushes + join_segments(1, stack_items(2), framed=True) + verify_equal(1, fields)
+        + pushes + sha256stream(1, IV_SELECTOR, stack_items(2), framed=True)
+        + sha256stream(1, 1, 0x12, width=32, framed=True)
+        + verify_equal(1, sha256(fields + word(1) + b"\x02").digest()))
+    run(constant(0, bytes(512)) + join_segments(0, 0, framed=True)
+        + hash_segments(0, 32, 0) + verify_equal(0, sha256(word(512) + bytes(512)).digest()))
+    run(constant(0, bytes(513)) + join_segments(0, 0, framed=True), status=INVALID)
+
     for i, tag in enumerate((b"TapLeaf", b"TapBranch", b"TapSighash", b"TapTweak",
                              b"BIP0340/challenge", b"RegisterScript/BIP340SCHNORR/expand"), 17):
         run(specstr(0, i) + constant(15, b"a") + constant(15, b"b")
-            + sha256stream(0, 0, stack_items(2), finalize=True)
+            + sha256stream(0, 0, stack_items(2), width=32)
             + verify_equal(0, tagged_hash(tag, b"ab")))
     for n in (0, 55, 56, 63, 64, 65, 127, 128, 520):
         prefix = bytes(i % 251 for i in range(n))
         run(specstr(0, 16) + constant(1, prefix) + sha256stream(0, 0, 1)
-            + constant(1, bytes(512)) + sha256stream(0, 0, 1, 1, finalize=True)
+            + constant(1, bytes(512)) + sha256stream(0, 0, 1, 1, width=32)
             + verify_equal(0, sha256(prefix + bytes(1024)).digest()))
     # A maximum-length state and 64 reads of one external value must fit
     # even on a host that keeps only a small amount of scratch memory.
     data = bytes(i % 251 for i in range(520))
+    run(constant(1, data) + hash_segments(0, 32, *([1] * 64))
+        + verify_equal(0, sha256(data * 64).digest()))
     run(specstr(0, 16) + constant(1, data[:63]) + sha256stream(0, 0, 1)
         + constant(1, data) + sha256stream(0, 0, *([1] * 64))
-        + sha256stream(0, 0, stack_items(64), finalize=True)
+        + sha256stream(0, 0, stack_items(64), width=32)
         + verify_equal(0, sha256(data[:63] + data * 64 + bytes(520 * 64)).digest()),
         [(ARRAY_FLAG + 520, 64)])
+    run(constant(1, data) + sha256stream(1, IV_SELECTOR, *([1] * 64), width=32, framed=True)
+        + verify_equal(1, sha256((word(520) + data) * 64).digest()))
     run(specstr(0, 16) + sha256stream(0, 0, stack_items(64), 0x20),
         [(ARRAY_FLAG + 1, 64)], status=INVALID)
     overflow = bytes(32) + ((1 << 61) - 1).to_bytes(8, "little") + bytes(63)
+    run(constant(0, overflow) + sha256stream(1, 0, 0x20, framed=True), status=INVALID)
     for malformed in (overflow, bytes(39), bytes(41)):
         run(constant(0, malformed) + sha256stream(0, 0, 0x10), status=INVALID)
 

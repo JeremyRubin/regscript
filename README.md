@@ -44,9 +44,10 @@ encodings whose measurements require the cited Git revisions.
 ### Proposed extensions
 
 [Transaction fields and streaming SHA-256](register-script-introspection.md)
-implements `TXGET`, `LOADPATH`, `PATH TAPBRANCH`, `TRIM` and
-`SHA256STREAM` in an opt-in verifier and the playground.
-**The base verifier treats these encodings as whole-script SUCCESS.**
+covers `TXGET`, `LOADPATH`, `PATH TAPBRANCH`, `TRIM`, `SHA256STREAM` and
+framed vectors in an opt-in verifier and the playground.
+**Use the same grammar throughout.** The base verifier can accept a
+whole script at a reserved header or parse vector operands differently.
 The draft does not activate them. [Build and test the extension](interpreter/README.md#extended-instructions)
 · [Native timings](studies/pricing/extensions.md)
 

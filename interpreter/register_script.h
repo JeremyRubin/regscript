@@ -48,6 +48,7 @@ typedef struct {
     RsStatus (*domain)(void *, RsSpan descriptor);
 
     /* False always means host error. digest writes all 32 SHA256 bytes.
+     * A framed digest may contain 128 spans (64 lengths and values).
      * chain writes state.len bytes for [start,end), or omit it to use digest.
      * schnorr writes the mathematical verdict, including a valid false result. */
     bool (*digest)(void *, const RsSpan *, size_t count, uint8_t *out);

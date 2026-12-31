@@ -18,7 +18,7 @@ function define(family, number, name, destination, fields) {
 }
 
 for (const [number, name, fields] of [
-    [0, "READ", "readLength"], [1, "HASH", "digestWidth vector"],
+    [0, "READ", "readLength"], [1, "SHA256STREAM", "streamMode streamState vector"],
     [3, "SLICE", "slice immediate immediate immediate"], [4, "JOIN_BITS", "src src immediate immediate"],
     [6, "JOIN", "vector"], [7, "PATH", "src src pathMode widths node"],
     [9, "DIGITS", "src immediate immediate immediate"],
@@ -45,7 +45,6 @@ for (const [number, name, fields] of [
 
 define(11, 36, "BIP340SCHNORRVERIFY", "expectation", "src src src");
 define(11, 0x30, "TXGET", "destination", "txField");
-define(11, 0x31, "SHA256STREAM", "destination", "src vector");
 define(11, 0x32, "PATH TAPBRANCH", "register", "src bank src");
 
 const controls = new Map([
@@ -66,7 +65,7 @@ export const indexedField = id => id >= 6 && id < txFields.length;
 export const reductionModes = ["L1", "L0", "L2SQ", "LINF", "DOT", "HAMMING"];
 export const dequeInstructions = ["REDUCE", "MULADD", "ACC", "SPECSTR", "TRIM", "LOADPATH", ...BANK_OPS,
     ...memoryDeclarations, "BUDGET", "ROUTINE", "MAIN", "CALL", "BATCH"];
-export const instructionNames = [...NAMES.keys(), ...dequeInstructions, "REPEAT", "IF", "ELSE"];
+export const instructionNames = [...NAMES.keys(), "HASH", ...dequeInstructions, "REPEAT", "IF", "ELSE"];
 const SIGHASH = new Map([[0, "DEFAULT"], [1, "ALL"], [2, "NONE"], [3, "SINGLE"],
     [129, "ALL|ANYONECANPAY"], [130, "NONE|ANYONECANPAY"], [131, "SINGLE|ANYONECANPAY"]]);
 export const zeroSources = ['z""', "z256", "z2", "z3", "z4", "z5", "z6", "z7",
@@ -81,7 +80,8 @@ export function operandGrammar(name) {
     if (name === "SPECSTR") return ["destination", "stringId"];
     if (name === "TRIM") return ["bank", "trimFront", "src"];
     if (name === "LOADPATH") return ["bank", "src"];
-    if (name === "SHA256STREAM") return ["streamMode", "destination", "src", "vector"];
+    if (name === "SHA256STREAM") return ["streamMode", "destination", "streamState", "vector"];
+    if (name === "HASH") return ["destination", "digestWidth", "vector"];
     if (name === "BWRITE") return ["bank", "age", "register"];
     if (name === "BREAD") return ["register", "bank", "age"];
     if (name === "PUSH" || name === "PUSHFRONT" || name === "WRITE") return ["bank", "register"];
@@ -188,18 +188,48 @@ class Tokens {
     end() { if (this.more) invalid(`Unexpected operand "${this.words[this.pos]}".`); }
 }
 
+function vectorSelectors(tokens, looping, deque) {
+    const segments = [];
+    let expanded = 0;
+    while (tokens.more) {
+        const token = tokens.take("segment");
+        const pop = /^pop\(m0\):(\d+)$/i.exec(token);
+        const count = pop ? integer(pop[1], 1, 64) : 1;
+        expanded += count;
+        if (expanded > 64) invalid("A vector expands to at most 64 segments.");
+        segments.push(pop ? 127 + count : source(token, looping, deque));
+    }
+    return segments;
+}
+
+function encodeStream(name, tokens, looping, out, deque) {
+    const shorthand = name === "HASH";
+    const mode = shorthand ? "FINALIZE" : tokens.take("mode").toUpperCase();
+    if (mode !== "UPDATE" && mode !== "FINALIZE") invalid("Use SHA256STREAM UPDATE or FINALIZE.");
+    const dst = register(tokens.take("destination"), true);
+    const finish = mode === "FINALIZE";
+    const width = finish ? integer(tokens.take("digestWidth"), 1, 32) - 1 : 0;
+    const input = shorthand ? "IV" : tokens.take("state");
+    const state = input.toUpperCase() === "IV" ? 0x20 : source(input, looping, deque);
+    const framed = !shorthand && tokens.next?.toUpperCase() === "FRAMED";
+    if (framed) tokens.take("FRAMED");
+    const segments = vectorSelectors(tokens, looping, deque);
+    const q = segments.length;
+    out.push(0x10 + dst);
+    if (finish && state === 0x20) {
+        if (!framed && q && q < 8) out.push(q * 32 + width);
+        else out.push(width, (framed ? 0x80 : 0) + q);
+    } else {
+        // Counts 1–7 in the second byte select an explicit state.
+        out.push(width, (framed ? 0xc0 : 0) + Math.min(7, q + 1), state | (finish ? 128 : 0));
+        if (q >= 6) out.push(q);
+    }
+    out.push(...segments);
+}
+
 function encodeField(type, tokens, looping, out, deque) {
     if (type === "vector") {
-        const segments = [];
-        let expanded = 0;
-        while (tokens.more) {
-            const token = tokens.take("segment");
-            const pop = /^pop\(m0\):(\d+)$/i.exec(token);
-            const count = pop ? integer(pop[1], 1, 64) : 1;
-            expanded += count;
-            if (expanded > 64) invalid("A vector expands to at most 64 segments.");
-            segments.push(pop ? 127 + count : source(token, looping, deque));
-        }
+        const segments = vectorSelectors(tokens, looping, deque);
         out.push(segments.length, ...segments);
         return;
     }
@@ -393,17 +423,9 @@ function encodeInstruction(name, tokens, looping, out, deque) {
     if (name === "RAW!") { append(out, literal(tokens.take("hex bytes"), MAX_PROGRAM)); return; }
     if (name === "TIMELOCK" || (name === "PATH" && tokens.next?.toUpperCase() === "TAPBRANCH"))
         name += " " + tokens.take("mode").toUpperCase();
+    if (name === "SHA256STREAM" || name === "HASH") return encodeStream(name, tokens, looping, out, deque);
     const spec = NAMES.get(name);
     if (!spec) invalid(`Unknown instruction "${name}".`);
-    if (name === "SHA256STREAM") {
-        const mode = tokens.take("mode").toUpperCase();
-        if (mode !== "UPDATE" && mode !== "FINALIZE") invalid("Use SHA256STREAM UPDATE or FINALIZE.");
-        const dst = register(tokens.take("destination"), true);
-        const state = source(tokens.take("state"), looping, deque);
-        out.push(0xb0 + dst, spec.number, state | (mode === "FINALIZE" ? 128 : 0));
-        encodeField("vector", tokens, looping, out, deque);
-        return;
-    }
     const dst = spec.destination === "expectation" ? expectation(tokens.take("expectation")) :
         spec.destination ? register(tokens.take(spec.destination), spec.destination === "destination") : 0;
     if (name === "DIGITS") {
@@ -432,13 +454,10 @@ function encodeInstruction(name, tokens, looping, out, deque) {
             integer(tokens.take("shift"), 0, 64), integer(tokens.take("output width"), 1, 8));
         return;
     }
-    if (name === "HASH") {
-        const width = integer(tokens.take("digestWidth"), 1, 32);
-        const vector = [];
-        encodeField("vector", tokens, looping, vector, deque);
-        const count = vector[0];
-        if (count && count < 8) out.push(count * 32 + width - 1, ...vector.slice(1));
-        else out.push(width - 1, ...vector);
+    if (name === "JOIN" && tokens.next?.toUpperCase() === "FRAMED") {
+        tokens.take("FRAMED");
+        const segments = vectorSelectors(tokens, looping, deque);
+        out.push(0x80 + segments.length, ...segments);
         return;
     }
     for (const field of spec.fields) encodeField(field, tokens, looping, out, deque);
@@ -647,6 +666,34 @@ function showSource(value, reader, loops) {
 
 class Reserved extends Error {
     constructor(offset) { super(`Reserved SUCCESS encoding at byte ${offset}.`); this.offset = offset; }
+}
+
+function decodeStream(reader, loops, start, dst) {
+    const field = reader.byte(), width = (field & 31) + 1;
+    let count = field >>> 5, framed = false, finish = true, state = 0x20;
+    if (!count) {
+        const code = reader.byte();
+        if (code > 0xc7) reader.fail("Invalid stream count code.");
+        framed = code >= 0x80;
+        if ((code > 0 && code < 8) || code > 0xc0) {
+            const mode = reader.byte();
+            finish = Boolean(mode & 128);
+            state = mode & 127;
+            if (finish && state === 0x20) reader.fail("Nonminimal explicit IV in FINALIZE.");
+            if (!finish && width !== 1) reader.fail("Nonzero width field in UPDATE.");
+            count = (code & 7) - 1;
+            if (count === 6) {
+                count = reader.byte();
+                if (count < 6) reader.fail("Nonminimal stream selector count.");
+            }
+        } else count = code & 127;
+    }
+    const words = finish && state === 0x20 && !framed ? ["HASH", dst, width] :
+        ["SHA256STREAM", finish ? "FINALIZE" : "UPDATE", dst, ...(finish ? [width] : []),
+         state === 0x20 ? "IV" : showSource(state, reader, loops)];
+    if (framed) words.push("FRAMED");
+    if (count) words.push(decodeField("vector", reader, loops, start, count));
+    return words.join(" ") + ";";
 }
 
 function decodeField(type, reader, loops, offset, value = type === "literal" ? reader.length() : reader.byte()) {
@@ -943,20 +990,15 @@ function decodeBlock(reader, lines, indent, loops, conditionals, parent = null) 
             if (length) statement.payload = {line:lines.length, start:reader.pos, end:reader.pos + length};
             words.push(decodeField("literal", reader, loops, start, length));
         } else if (spec.name === "SHA256STREAM") {
-            const state = reader.byte();
-            words.splice(1, 0, state & 128 ? "FINALIZE" : "UPDATE");
-            words.push(showSource(state & 127, reader, loops));
-            const parts = decodeField("vector", reader, loops, start);
-            if (parts) words.push(parts);
+            emit(decodeStream(reader, loops, start, words[1]));
+            continue;
+        } else if (spec.name === "JOIN") {
+            const count = reader.byte();
+            if (count & 128) words.push("FRAMED");
+            if (count & 127) words.push(decodeField("vector", reader, loops, start, count & 127));
         } else if (spec.name === "SIZE") {
             const selector = reader.byte();
             words.push(selector === 15 ? "PROGRAM" : showSource(selector, reader, loops));
-        } else if (family === 1) {
-            const field = reader.byte(), count = field >>> 5 || reader.byte();
-            if (field < 32 && count > 0 && count < 8) reader.fail("Nonminimal hash selector count.");
-            words.push(String(1 + (field & 31)));
-            const parts = decodeField("vector", reader, loops, start, count);
-            if (parts) words.push(parts);
         } else for (const field of spec.fields) {
             const text = decodeField(field, reader, loops, start);
             if (text) words.push(text);
