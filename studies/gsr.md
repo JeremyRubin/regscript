@@ -152,8 +152,8 @@ valid signature of their respective profile without an annex.
 
 ## What carries over to the rest of the suite
 
-* **Standard FIPS 205.** The current 185-byte program verifies standard
-  SLH-DSA-SHA2-128s, with a 7,856-byte signature and 8,208-byte witness.
+* **Standard FIPS 205.** The current 167-byte program verifies standard
+  SLH-DSA-SHA2-128s, with a 7,856-byte signature and 8,062-byte witness.
   SHRINCS stateless fallback signs a different transcript with different
   tree parameters. The GSR experiment establishes that stack code with
   macros can implement the related SHRINCS construction. The

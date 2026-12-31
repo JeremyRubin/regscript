@@ -87,9 +87,12 @@ standard-signature reconstruction.
 
 ### Signing, signature encoding and verification
 
-Use the transaction digest, Pure signing context, metadata fields
-and depth limits of the 185-byte base template. The register Script
-draft specifies the leaf version, execution and work accounting.
+Use the transaction digest, Pure signing context `C` and depth limits
+of the base template. This directory variant also sends a 128-byte
+opening for its key commitment. Set `seedpad = PK.seed || zero(48)`
+and `header = PK || 0x00 || 0x1e || C`, with `zero(48)` denoting
+48 zero bytes. The Register Script draft specifies the leaf version,
+execution and work accounting.
 [Base template](slh-dsa-sha2-128s-script.md) · [Register Script](register-script.md)
 
 The signed digest commits to the compact program below. Choose the optional
@@ -184,12 +187,13 @@ format and makes no strong-unforgeability claim.
 
 ## Rationale
 
-The standard and directory templates now both fund every valid
-signature without an annex. The directory saves 416 signature bytes
-and adds 43 program bytes. Both streams have a three-byte length
-prefix, giving a net saving of **373 witness bytes per depth-one spend**.
-The earlier tariff rounded
-per selector and charged separately for handling each round. Funding
+Both templates fund every valid signature without an annex.
+The directory saves 416 signature bytes, adds 61 program bytes and
+sends 128 extra bytes to open its key commitment. Both streams have
+a three-byte length prefix. The net saving is **227 witness bytes
+per depth-one spend**.
+The earlier tariff rounded per selector and charged separately for
+handling each round. Funding
 every valid signature then took 11,620 and 10,102 witness bytes
 respectively, a difference of 1,518 bytes. The current saving comes
 entirely from the wire encoding. Both templates keep the FIPS chain
@@ -251,8 +255,8 @@ witnesses to standard SLH-DSA verification remains open.
 | Depth-one spend | Standard scalar template | Directory template |
 | --- | ---: | ---: |
 | Signature on wire | 7,856 B | 7,440 B |
-| Program | 185 B | 228 B |
-| Witness funding all round counts, without annex | 8,208 B | 7,835 B |
+| Program | 167 B | 228 B |
+| Witness funding all round counts, without annex | 8,062 B | 7,835 B |
 
 For the directory template, let `R` count WOTS+ rounds in the six lower
 layers. Each chain has five prefix segments and hashes a 102-byte message.

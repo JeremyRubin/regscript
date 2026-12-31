@@ -61,7 +61,7 @@ the hash chain, `PATH` computes the Merkle root, and `REPEAT` stores the
 loop body once in the program. The program reads the signature in
 order and can keep a seed in one register while updating the hash in
 another. The same design fits a standard SLH-DSA-SHA2-128s verifier in
-185 bytes. Its complete witness is 8,208 bytes, including the 7,856-byte
+167 bytes. Its depth-one witness is 8,062 bytes, including the 7,856-byte
 signature. [`CHAIN`][chain] · [`PATH`][path] · [SLH-DSA verifier][fips]
 
 GSR lets an author define a sequence of stack operations once and call it

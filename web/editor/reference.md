@@ -740,26 +740,16 @@ of a shared routine, see [Separating signature messages](../../register-script.m
 
 ```text
 REPEAT(0..=34) {
-  SLICE BYTES[i] r0 r12 0 1;
-  READ r6 16;
-  CHAIN push(m0) r6 r0 15 4:16 r11 i;
+  CHAIN push(m0) witness r12[i] 15 4:16 r14 b0 r10 z3 i;
 }
 ```
 
 This is the Winternitz loop in the published SLH-DSA verifier. The last ordinal is inclusive, so
 `REPEAT(0..=34)` runs 35 times with `i` from 0 through 34. Each iteration
 reads a chain state from the witness and pushes its endpoint onto memory region 0.
-The body is encoded once. The outer program supplies the digit register
-`r12` and the address prefix in `r11`.
-
-`CHAIN` can read the same state and digit directly when
-the program does not need the temporary registers afterward.
-
-```text
-REPEAT(0..=34) {
-  CHAIN push(m0) witness r12[i] 15 4:16 r11 i;
-}
-```
+The body is encoded once. The outer program supplies the digits in
+`r12`, the padded seed, layer and tree in `r14`, and the leaf index in
+`r10`. The final `i` identifies the chain within the leaf.
 
 The `witness` state consumes exactly `digestBytes` bytes, even when
 the start equals the end and the chain runs zero rounds. In the start

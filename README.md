@@ -2,7 +2,7 @@
 
 Register Script proposes a way to verify post-quantum signatures in
 Bitcoin spending programs. One Pay-to-Merkle-Root (P2MR) output can
-offer a 577-byte witness with a fresh one-time key and an 8,208-byte
+offer a 577-byte witness with a fresh one-time key and an 8,062-byte
 standard SLH-DSA path for transaction replacement or backup recovery.
 The wallet commits to both verifiers when it funds the output. Nodes
 run either program with the same instruction set and charge its work
@@ -53,7 +53,7 @@ are part of Register Script. They cover `TXGET`, `LOADPATH`, `PATH TAPBRANCH`,
 | --- | --- | --- |
 | [Register Script curve instructions](register-curves.md) | Consensus (soft fork) | `LOADCURVE` selects a named or explicit domain. `BIP340SCHNORRVERIFY` requires the expected verdict for an x-only signature over a 32-byte message. |
 | [Legacy Cryptographic Hashes for RegScript](register-script-legacy-hashes.md) | Consensus (soft fork) | Optional `0xda` upgrade for RIPEMD-160 and SHA-1, with Bitcoin HASH160 composed from SHA256 and RIPEMD-160 |
-| [Standard SLH-DSA-SHA2-128s](slh-dsa-sha2-128s-script.md) | Applications | A 185-byte program that checks a standard signature on the transaction digest |
+| [Standard SLH-DSA-SHA2-128s](slh-dsa-sha2-128s-script.md) | Applications | A 167-byte program that checks a standard signature on the transaction digest |
 | [Certified subtree directory](compact-slh-signatures.md) | Applications | Save 416 signature bytes per spend by enrolling 512 subtrees before funding |
 | [Compact one-time Winternitz](one-time-wots.md) | Applications | A 577-byte witness with a key the wallet retires before signing |
 | [Succinct stateless signatures](yukon-register-signatures.md) | Applications | A 2,424-byte Winternitz code tree signature and signed comparison profiles |
@@ -190,24 +190,21 @@ the Tapscript withdrawal with CSV and CTV.
 
 ## Standard FIPS-205 spend
 
-The published SLH-DSA-SHA2-128s example uses a 185-byte
-program. It calls `CHAIN` once per Winternitz chain in a loop. Its
-three-byte directory reserves 35 slots of 16 bytes, and its 7,984-byte
-witness stream fits in one item. An earlier prototype used one `CHAINS`
-instruction for each set of 35 chains and split its arguments into 34 items.
-
-Using [direct `CHAIN` inputs](register-script-introspection.md#chain-inputs)
-reduces this program to 179 bytes and its dispatch count from 878 to
-388. The table and signed example below use the published program.
+The 167-byte SLH-DSA-SHA2-128s program embeds the two 16-byte public
+key fields. `SPECSTR` supplies the Pure signing prefix. The witness
+stream consists of the 7,856-byte signature, in standard order.
+Each [`CHAIN`](register-script-introspection.md#chain-inputs) reads its
+starting value from that stream and its digit from a register. The
+complete verifier dispatches 392 instructions.
 
 | Register verifier | Witness in the signed example | Witness that funds every valid round count |
 | --- | ---: | ---: |
-| Current draft, scalar `REPEAT` and `CHAIN` | 8,208 B, no annex | 8,208 B |
+| Current draft, scalar `REPEAT` and `CHAIN` | 8,062 B, no annex | 8,062 B |
 | Earlier experiment, batched `CHAINS` | 8,253 B, no annex | 13,061 B |
 
-The **8,208-byte witness covers every valid signature without an annex**.
-It reserves 8,372 CU, or 33,488 ticks. The signed example uses 8,621
-ticks and the conservative all-signature bound is 13,020. Each round
+The **8,062-byte witness covers every valid signature without an annex**.
+It reserves 8,226 CU, or 32,904 ticks. The signed example uses 7,815
+ticks and the conservative all-signature bound is 12,280. Each round
 pays for its padded full preimage, including already prepared blocks.
 Repeated visits to prefix segments are grouped once per chain.
 [Scalar BIP vectors](slh-dsa-sha2-128s-script.md#test-vector-and-reference-implementation) ·
@@ -244,7 +241,7 @@ all outputs using the same key.
 
 | Verifier | Decoded program | Signature | Raw witness | Selected witness | Established spend signatures per key | Signing queries in coverage model† |
 | --- | ---: | ---: | ---: | ---: | --- | ---: |
-| Standard SLH-DSA-SHA2-128s | 185 | 7,856 | 8,208 | 8,208 | Up to 2^64 | — |
+| Standard SLH-DSA-SHA2-128s | 167 | 7,856 | 8,062 | 8,062 | Up to 2^64 | — |
 | [SHRINCS, BXMSS-8](shrincs-signatures.md) | 196 | 659 | 894 | 894 | 256 leaf indices per key§ | — |
 | [SHRINCS, stateless fallback](shrincs-signatures.md) | 200 | 5,776 | 6,015 | 6,015 | 2⁴⁰ in draft analysis§ | — |
 | Compact Winternitz code trees, radix 128 | 206 | 2,424 | 2,669 | **2,661** | Proof open | 2⁴⁰ |
@@ -339,7 +336,7 @@ profile reaches that size with much more expensive cold signing.
 
 ### Other signature profiles
 
-The certified directory saves 416 signature bytes and 373 complete
+The certified directory saves 416 signature bytes and 227 complete
 witness bytes per spend in exchange for 360 KiB of reusable public
 enrollment data. The standard-signature
 reduction and the directory draft state their distinct assumptions.
@@ -373,14 +370,14 @@ python3 -m unittest discover -s demo
 The vector replay checks the program against the assembler, reconstructs
 the input digest, verifies the Pure signature with a separate implementation,
 executes the leaf and checks the serialized witness hash. The recorded
-unpadded input executes **878 instructions and spends 8,621 ticks**
+unpadded input executes **392 instructions and spends 7,815 ticks**
 including entry. Replay is offline.
 The guide lists the companion vectors and the OpenSSL prerequisite for
 optional fresh-signature tests. [Replay guide and vector provenance](demo/README.md)
 
 ## Review material
 
-- The 185-byte FIPS verifier uses unsigned field operations. Its program and every other hash-based verifier profiled in the suite omit `MUL`. The arithmetic study measures the benefit of wider numeric operands and multiplication separately on a Finney field limb. [Arithmetic measurements and encoding choices](studies/arithmetic/README.md)
+- The 167-byte FIPS verifier uses unsigned field operations. Its program and every other hash-based verifier profiled in the suite omit `MUL`. The arithmetic study measures the benefit of wider numeric operands and multiplication separately on a Finney field limb. [Arithmetic measurements and encoding choices](studies/arithmetic/README.md)
 - Arithmetic, predicates and framed lengths use eight-byte little-endian words. Transaction amounts feed arithmetic directly. `LOAD32` zero-extends four little-endian witness bytes. [Word encodings](register-script.md#constants-and-witness-reads)
 - RegScript retains `CHAIN` and `PATH` for verification speed. On an Apple M4, the historical 199-byte SLH-DSA verifier took 82 µs on the benchmark signature. The compact shared routine using a SHA-256 midstate took 264 µs. [Same-signature benchmark and fresh P2MR spend](studies/hash-routines.md)
 - `XOR`, `AND`, `OR`, `INVERT` and `BYTEREV` operate on byte strings up to 520 bytes. [Encoding and unequal-length behavior](register-script.md#byte-strings-and-bitwise-operations)

@@ -15,7 +15,7 @@
 This BIP defines Register Script, a spending language for a new
 Pay-to-Merkle-Root (P2MR) leaf version. Wallets can use one instruction
 set to verify different signature schemes, including post-quantum
-schemes. A 185-byte program verifies a standard 7,856-byte
+schemes. A 167-byte program verifies a standard 7,856-byte
 SLH-DSA-SHA2-128s signature on the transaction digest. A block-height
 check for height 1 adds two program bytes.
 
@@ -46,7 +46,7 @@ sibling hashes to compute Merkle roots. Counted loops encode the repeated
 instructions once. Named registers let each round read the public seed
 and update the current digest directly. The verifier reads the standard
 signature in order from one witness stream. The complete witness in the
-depth-one example takes 8,208 bytes without an annex.
+depth-one example takes 8,062 bytes without an annex.
 [Hashing and Merkle paths](#hashing-and-merkle-paths) ·
 [SLH-DSA example](slh-dsa-sha2-128s-script.md#test-vector-and-reference-implementation) ·
 [Signed timelock examples](#signed-spending-policy-examples)
@@ -2187,7 +2187,7 @@ machine words using the existing numeric instructions. After
 `r1` from `r0`, `LT r3 r0 r1;` detects a borrow.
 `MULADD` combines a limb product, a partial sum and a carry in one
 instruction. `MUL` saves three bytes when both addends are zero.
-The standard 185-byte SLH-DSA
+The standard 167-byte SLH-DSA
 program instead uses bit fields, hash chains and Merkle paths. The
 arithmetic study measures the two uses separately.
 [Arithmetic measurements](studies/arithmetic/README.md)
@@ -2590,10 +2590,10 @@ interpreters.
 [Signed program sizes](studies/program-sizes.csv) ·
 [Native timings](studies/pricing/README.md#signed-transaction-replay)
 
-From the repository root, replay the 185-byte verifier with
+From the repository root, replay the 167-byte verifier with
 `python3 demo/register_stream.py --bip`. Its unpadded signed example
-uses an 8,208-byte witness. Its 878 instructions plus entry spend 8,621 ticks
-and leave 24,867 ticks under its default reservation.
+uses an 8,062-byte witness. Its 392 instructions plus entry spend 7,815 ticks
+and leave 25,089 ticks under its default reservation.
 [Signed vector](demo/vectors/fips205_deque_spend.json) ·
 [Authenticated memory region and routine cases](demo/test_register_deque.py)
 
@@ -2610,31 +2610,31 @@ for the signed examples.
 
 | Spending condition | Program bytes | Serialized witness bytes |
 | --- | ---: | ---: |
-| Standard SLH-DSA-SHA2-128s | 185 | 8,208 |
-| `TIMELOCK ABS_HEIGHT b1;` and SLH-DSA-SHA2-128s | 187 | 8,210 |
-| `CONST r0 0x00f15365; TIMELOCK ABS_TIME r0;` and SLH-DSA-SHA2-128s | 193 | 8,216 |
+| Standard SLH-DSA-SHA2-128s | 167 | 8,062 |
+| `TIMELOCK ABS_HEIGHT b1;` and SLH-DSA-SHA2-128s | 169 | 8,064 |
+| `CONST r0 0x00f15365; TIMELOCK ABS_TIME r0;` and SLH-DSA-SHA2-128s | 175 | 8,070 |
 | `TIMELOCK ABS_HEIGHT b1;`, WOTS and exactly two of three Schnorr cosignatures | 230 | 848 |
 | WOTS, or Schnorr recovery with `TIMELOCK REL_BLOCKS b2;` and a SHA-256 hashlock | 181 | 670 (WOTS), 347 (recovery) |
 | WOTS, or Schnorr recovery with `TIMELOCK REL_TIME512 b2;` and a SHA-256 hashlock | 181 | 670 (WOTS), 347 (recovery) |
 
-The 185-byte SLH-DSA program costs at most 13,020 ticks. Relative to
-the 197-byte example, the entry charge falls from 25 to 24 ticks and
-the charge for entering the outer hypertree loop falls from 10 to
-9 ticks as its body shrinks from 73 to 70 bytes. Each of the seven
-32-byte checksum reductions costs one tick. Each `BYTEREV` that
-puts the result in digit order also costs one tick.
+The 167-byte SLH-DSA program costs at most 12,280 ticks, including
+21 ticks for entry. The default memory layout has no descriptor
+charge. Each of the seven 32-byte checksum reductions costs one tick.
+Each `BYTEREV` that puts the result in digit order also costs one tick.
 
 Starting main with `56 11` adds `TIMELOCK ABS_HEIGHT b1;`.
 The header `56` selects absolute height and `11` selects the one-byte
-constant with value 1. The extra dispatch raises the upper bound for
-a valid signature to 13,021 ticks. The 8,210-byte witness
-funds 33,496 ticks.
+constant with value 1. The extra dispatch and the increase to 22 entry
+ticks raise the upper bound for a valid signature to 12,282 ticks.
+The 8,064-byte witness funds 32,912 ticks.
 
 The absolute-time example starts main with
 `20 04 00 f1 53 65 58 00`. The first six bytes load the timestamp
 1,700,000,000 into `r0` as a Script number. The final two bytes
 execute `TIMELOCK ABS_TIME r0;`. The check accepts `nLockTime = 1700000000`
-and rejects `nLockTime = 1699999999` for a nonfinal input.
+and rejects `nLockTime = 1699999999` for a nonfinal input. The two
+extra dispatches and the timestamp literal raise the upper bound to
+12,284 ticks, including 22 entry ticks.
 
 The cosigner example selects secp256k1 and uses `SIGHASH` with
 `DEFAULT` once for all three keys. It reads one length-prefixed

@@ -16,7 +16,7 @@ python3 demo/deque_signatures.py
 
 | Command | What the replay checks |
 | --- | --- |
-| `register_stream.py --bip` | Compiles the committed 185 bytes, recomputes the input sighash, verifies the standard SLH-DSA signature using a separate Python implementation, runs the register VM and compares the serialized witness hash and work counters |
+| `register_stream.py --bip` | Compiles the committed 167 bytes, recomputes the input sighash, verifies the standard SLH-DSA signature using a separate Python implementation, runs the register VM and compares the serialized witness hash and work counters |
 | `compact_wots.py` | Recomputes the 26 chain endpoints and executes the 90-byte verifier on the 577-byte witness |
 | `p2mr_hybrid_signatures.py` | Checks two signed witnesses for the same transaction and spent output, one through the compact Winternitz leaf and one through the standard SLH-DSA leaf |
 | `deque_signatures.py` | Reconstructs the 19 signed application witnesses, compares each serialized witness hash, then executes the RegScript program. Prints the example name, program bytes, witness-stream bytes and work spent. |
@@ -42,11 +42,11 @@ Pass one or more fixture names to select examples, such as
 | `ring` | The 561-byte RING verifier checks a 2,526-byte signature in a 3,128-byte raw witness or a 3,104-byte compact witness. |
 | `shrincs-stateful`, `shrincs-stateless` | The stateful and fallback leaves spend the same P2MR output with witnesses of 894 and 6,015 bytes. The leaf supplies the signature indicator (`f7` or `ff`). |
 
-The unpadded FIPS example reports **185 program bytes, 8,208 witness
-bytes, 878 dispatched instructions and 8,621 ticks**. Its input
-receives 33,488 ticks and finishes with 24,867. The example signed
-with a 6,689-byte annex uses 8,668 ticks on its 14,900-byte witness.
-Both transactions use the same public key and declared memory region of 35 endpoints.
+The unpadded FIPS example reports **167 program bytes, 8,062 witness
+bytes, 392 dispatched instructions and 7,815 ticks**. Its input
+receives 32,904 ticks and finishes with 25,089. The example signed
+with a 6,689-byte annex uses 7,964 ticks on its 14,754-byte witness.
+Both transactions use the same public key and the default memory layout.
 [Published vector](vectors/fips205_deque_spend.json) · [Application draft](../slh-dsa-sha2-128s-script.md)
 
 The application fixtures commit to the RegScript leaf version `0xda`.
@@ -298,12 +298,12 @@ index or an ineligible path raises `ScriptFailure`.
 Run the [transaction and hashing examples](test_register_extensions.py) with
 `python3 -B -m unittest discover -s demo -p test_register_extensions.py`.
 
-The [FIPS 205 compiler](register_fips205.py) accepts
-`deque_verifier(public_key, direct_chain=True)` to read WOTS chain
-states and indexed digits directly. The witness opening uses 179 program
-bytes and 388 dispatches, down from 185 and 878. With an OpenSSL build
-that supports SLH-DSA-SHA2-128s, run the following from the repository
-root to check a fresh signature and a damaged one on both memory backends.
+The [FIPS 205 compiler](register_fips205.py) emits the standard
+verifier with `deque_verifier(public_key)`. Its WOTS+ loop reads
+signature states and indexed digits directly with `CHAIN`. With an
+OpenSSL build that supports SLH-DSA-SHA2-128s, run the following
+from the repository root to check a fresh signature and a damaged
+one on both memory backends.
 
 ```sh
 make -C interpreter check

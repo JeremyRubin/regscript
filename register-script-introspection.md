@@ -282,7 +282,7 @@ This saves a four-byte indexed `SLICE` and a two-byte `READ` when
 their temporary registers are unused afterwards. Across seven layers
 of 35 chains this removes 490 dispatches and leaves all chain rounds
 unchanged. The [signed conformance check](demo/README.md#transaction-fields-and-hashing)
-builds a fresh 176-byte program and tests both storage backends.
+builds a fresh 167-byte program and tests both storage backends.
 
 ## Streaming SHA-256
 

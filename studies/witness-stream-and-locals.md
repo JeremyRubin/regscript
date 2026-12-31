@@ -10,7 +10,9 @@ SLH-DSA-SHA2-128s Pure signature on its own transaction digest.
 
 The experiments below retain their 240-byte page layout for replay.
 The current Register Script draft uses one witness element for the entire
-stream. [Current witness format](../register-script.md#entry-and-exit)
+stream. Its [167-byte SLH-DSA verifier](../slh-dsa-sha2-128s-script.md)
+embeds the key and reads just the 7,856-byte signature.
+[Current witness format](../register-script.md#entry-and-exit)
 
 ## Matched stack experiments
 
@@ -94,7 +96,7 @@ scalar loop and a two-kernel vector map.
 
 The register trial preserves every byte of the 199-byte program and
 activates the new input interpretation in a distinct experimental leaf.
-The wire stream is the 128-byte metadata field followed by the standard
+In this trial the 128-byte metadata field precedes the standard
 7,856-byte signature, in FIPS order. These 7,984 bytes fill 33 full
 pages and one 64-byte final page. Every register read stays within a
 page. The ordinary register leaf and its stream variant therefore make

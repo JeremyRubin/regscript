@@ -28,18 +28,18 @@ signature_valid = slh_verify_internal_SHA2_128s(M', SIG, PK)
 ```
 
 An external Pure signer calls `slh_sign(d(T,i,e,a), C, SK)` and produces
-the standard 7,856-byte signature. The compact Script contains the
-SHA256 digest of `PK.seed || zero48 || PK || 0x00 || 0x1e || C`. Its
-four fixed reads of 64, 16, 16 and 32 bytes and that commitment bind the key and context
-before either enters the FIPS computation. [Pure interface, Algorithms
+the standard 7,856-byte signature. The Script contains both 16-byte
+public key fields as literals. `SPECSTR 6` supplies `0x00 || 0x1e || C`.
+The authenticated program thus fixes the key and signing context
+before execution. [Pure interface, Algorithms
 22 and 24][fips205-pure] · [Compact template](slh-dsa-sha2-128s-script.md)
 
 Every accepting spend through this template yields a standard-valid
 signature on the same digest. Conversely, a standard-valid signature
-supplies an accepting witness when the stream has the right metadata and
-signature in order, the leaf matches its commitment, and the budget
-covers execution. The 8,208-byte depth-one witness supplies 33,488 ticks.
-The current verifier needs at most 13,020 ticks for any valid signature.
+supplies an accepting witness when the stream holds exactly the signature
+in FIPS order, the leaf matches its commitment, and the budget
+covers execution. The 8,062-byte depth-one witness supplies 32,904 ticks.
+The current verifier needs at most 12,280 ticks for any valid signature.
 Fix the annex before signing because it changes the digest.
 [Application BIP](slh-dsa-sha2-128s-script.md)
 
@@ -71,16 +71,15 @@ and key.
 For a wallet that authorizes specific transactions, two distinct covered
 encodings that yield the same signed digest constitute a binding failure
 in TapSighash or its subhashes. Substitution of the committed leaf, key
-or context also requires a binding failure in the Merkle commitment or
-the in-Script metadata digest. For the fixed-path game and faithful
-implementation, these terms give the following bound.
+or context also requires a binding failure in the Merkle commitment.
+For the fixed-path game and faithful implementation, these terms give
+the following bound.
 
 ```text
 Adv(unauthorized covered spend)
   <= Adv(FIPS205-SHA2-128s EUF-CMA)
    + Adv(BIP341/342 digest binding)
-   + Adv(P2MR leaf binding)
-   + Adv(SHA256 key/context commitment binding).
+   + Adv(P2MR leaf binding).
 ```
 
 The bound assumes the FIPS signature claim, binding of the transaction
@@ -120,12 +119,12 @@ give those limits.
 
 ## Compact Script instantiation
 
-The 185-byte scalar template reads 128 bytes of committed metadata
-and then the standard signature in FIPS order. It computes `H_msg`,
-the FORS indices, the WOTS+ digits and checksums, and the XMSS addresses
-from authenticated inputs. For each hypertree layer a bounded loop uses
-`SLICE` to select each digit and `CHAIN` to advance the corresponding
-signature element. The ordered endpoints determine the WOTS+ public key.
+The 167-byte template reads the standard signature in FIPS order.
+It computes `H_msg`, the FORS indices, the WOTS+ digits and checksums,
+and the XMSS addresses from authenticated inputs. At each hypertree
+layer, `CHAIN` uses the loop ordinal to select a digit and consumes
+the corresponding 16-byte signature element even for a zero-round
+chain. The ordered endpoints determine the WOTS+ public key.
 `PATH` folds its authentication path to obtain the XMSS root. The final
 equality check binds the seventh root to the committed `PK.root`.
 [Application BIP](slh-dsa-sha2-128s-script.md) · [Compiler](demo/register_fips205.py)

@@ -1,9 +1,14 @@
 # Do CHAIN and PATH still earn their opcodes?
 
-The current SLH-DSA program takes **185 bytes** with `CHAIN` and
-`PATH`, or **257 bytes** with ordinary hash loops. The depth-one witness
-grows by 74 bytes. The larger program adds 72 bytes and its CompactSize
-length grows from one byte to three.
+The [current SLH-DSA program](../../slh-dsa-sha2-128s-script.md) takes
+**167 bytes** with `CHAIN` and `PATH`. Its 8,062-byte depth-one witness
+includes the signature and no key opening. The ordinary hash loops in
+this study still use a 128-byte key opening.
+
+At revision `e595ccf3`, both programs used that opening. The verifier
+took **185 bytes** with `CHAIN` and `PATH` or **257 bytes** with ordinary
+hash loops. The depth-one witness grew by 74 bytes. The larger program
+added 72 bytes and its CompactSize length grew from one byte to three.
 [`CHAIN`](../../register-script.md#op-chain) · [`PATH`](../../register-script.md#op-path)
 
 In the timing study at revision `1540d5c5`, the earlier 197-byte
@@ -15,15 +20,15 @@ depends on how much work the application spends checking Merkle paths.
 
 A separate comparison measures the cost of charging each invocation for its own operand sizes or for the largest legal loop. [Pricing and static bounds](pricing.md)
 
-## Full witnesses on the current P2MR layout
+## Full witnesses at revision `e595ccf3`
 
 The ordinary FIPS verifier uses a shared routine to pop the running
 node from memory, read a sibling and hash the pair. A second loop
-advances each Winternitz chain with `HASH`. Freshly signed spends
-verify under the release budget with the same P2MR depth as the
-[comparison grid](../../web/size-comparison.html). The RegScript controls
-below use their raw programs. GSR and Simplicity use the smaller of their
-raw and compact Zstd witnesses.
+advances each Winternitz chain with `HASH`. The table preserves the signed controls
+and comparison grid from [that revision](https://github.com/JeremyRubin/regscript/tree/e595ccf32ec02aecb7a35e3dcabda6feaa99b64c).
+RegScript uses raw programs. GSR and Simplicity use the smaller of their
+raw and compact Zstd witnesses. The [live comparison grid](../../web/size-comparison.html)
+uses the current verifier.
 
 | Workload | RegScript with dedicated opcodes | RegScript with ordinary instructions | GSR | Simplicity |
 | --- | ---: | ---: | ---: | ---: |

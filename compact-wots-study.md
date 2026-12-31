@@ -24,7 +24,7 @@ python3 demo/deque_signatures.py wots-04 wots-05 wots-08 wots-0c wots-0e wots-27
 | Profile `0x05` | 90 | 577 | 700 | [Vector](demo/vectors/deque/wots-05.json) |
 | Profile `0x08` | 88 | 415 | 2,757 | [Vector](demo/vectors/deque/wots-08.json) |
 | Profile `0x0c` | 90 | 673 | 556 | [Vector](demo/vectors/deque/wots-0c.json) |
-| Profile `0x0d` | 90 | 577 | 646 | [Vector](demo/vectors/compact_wots_deque_spend.json) |
+| Profile `0x0d` | 90 | 577 | 647 | [Vector](demo/vectors/compact_wots_deque_spend.json) |
 | Profile `0x0e` | 90 | 513 | 588 | [Vector](demo/vectors/deque/wots-0e.json) |
 | 27 chains | 80 | 583 | 485 | [Vector](demo/vectors/deque/wots-27.json) |
 | 28 chains | 80 | 599 | 497 | [Vector](demo/vectors/deque/wots-28.json) |
@@ -90,7 +90,7 @@ the proposed restoration of executable depth-zero P2MR leaves, that
 modeled SHRINCS leaf could use a one-byte control block, yielding
 **605 bytes**, or **25 bytes more** than the draft depth-one spend. Our output
 has one compact signing opportunity and a separate standard FIPS leaf.
-The current FIPS fallback uses an 8,208-byte witness at depth one. It
+The current FIPS fallback uses an 8,062-byte witness at depth one. It
 funds every valid round count without an annex.
 With the same depth-one layout and no annex, the 5,777-byte stateless
 SHRINCS signature would occupy a 5,866-byte input witness. Both SHRINCS

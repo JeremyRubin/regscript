@@ -40,7 +40,7 @@ Yukon entry uses a 16-byte key. Compact WCT uses 32 bytes.
 
 | Depth-one verifier | Decoded program B | Signature B | Raw witness B | Selected witness B | Executed ticks |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Standard SLH-DSA-SHA2-128s | 185 | 7,856 | 8,208 | 8,208 | 8,621 |
+| Standard SLH-DSA-SHA2-128s | 167 | 7,856 | 8,062 | 8,062 | 7,815 |
 | Compact WCT, radix 128 | 206 | **2,424** | 2,669 | **2,661** | 2,965 |
 | Compact WCT, radix 64 | 206 | 2,520 | 2,765 | 2,757 | 2,098 |
 | Winternitz code trees (WCT5) | 217 | 3,068 | 3,340 | 3,329 | 2,608 |
@@ -49,7 +49,7 @@ Yukon entry uses a 16-byte key. Compact WCT uses 32 bytes.
 
 The table reports the signed executions. Each fits the default
 `164 + W` CU for its smaller physical witness, at four ticks per CU.
-The standard verifier also funds its 13,020-tick upper bound.
+The standard verifier also funds its 12,280-tick upper bound.
 [compact Zstd program presentation](p2mr-program-compression.md) · [Executed examples](demo/deque_signatures.py)
 
 The graph fixes the total number of edge and guard steps per
