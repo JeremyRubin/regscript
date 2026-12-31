@@ -8,7 +8,7 @@ namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
 
-set_option maxRecDepth 8192
+set_option maxRecDepth 32768
 set_option maxHeartbeats 900000
 
 open Verifier CSource.Charge SegmentOp
@@ -19,14 +19,14 @@ variable {e : Main} {v w t : Registers} {s : Cpu} {m a : RAM}
   {work : Work} {calls : UInt32} {st : State} {parts : List Bytes}
   {rest : Bytes}
 
-theorem BaseHandler.segmentExit
+theorem BaseHandler.segmentExit {route : SegmentOp.Route}
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
-    (layout : SegmentOp.Layout (loadLinked e.text 0) start)
-    (charge : ChargeCode (loadLinked e.text 0) start)
+    (layout : SegmentOp.Layout (loadLinked e.text 0) start route.form)
+    (charge : ChargeCode (loadLinked e.text 0) start route)
     (args : SegmentArgs e v)
     (current : SegmentState e v lengths storage k pos rest st m a work calls cursor parts)
-    (live : Live e.domain v w pc m (v 14) parts.length)
-    (hit : Link.AtPC e.text e.domain s fuel (start+120) w m) :
+    (live : SegmentOp.Live route e.domain v w pc m (v 14) parts.length)
+    (hit : Link.AtPC e.text e.domain s fuel (start+41) w m) :
     SegmentReturn e s v pc lengths storage k pos rest a calls cursor
       (if VM.units parts.length ≤ st.remaining then
         some (parts, {st with remaining := st.remaining-VM.units parts.length})
@@ -40,7 +40,7 @@ theorem BaseHandler.segmentExit
   have := args.destLo
   have := args.destHi
   have stack := args.stack
-  unfold SegmentOp.base at stack
+  unfold SegmentOp.bottom at stack
   have := current.bound
   have below : v 13+8 ≤ v 10 := by omega
   have stored := current.store (p := v 13) handler args
