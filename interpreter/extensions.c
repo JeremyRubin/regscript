@@ -72,23 +72,41 @@ static bool loadpath(Machine *m, Reader *r)
     return true;
 }
 
+/* External reads borrow a small authenticated buffer. Save the running
+ * context before recycling it and never fetch a cell after writing dst. */
+static size_t resume_stream(Machine *m, RsSpan state, RsSpan *parts, size_t count,
+                            uint8_t *deferred, bool finish, uint8_t out[103])
+{
+    if (!m->w->external) return rs_sha256_resume(state, parts, count, finish, out);
+    size_t first = 0;
+    for (size_t i = 0; i < count; ++i) {
+        if (!deferred[i]) continue;
+        size_t size = rs_sha256_resume(state, parts + first, i - first, false, out);
+        if (!size) return 0;
+        state = (RsSpan){out, size};
+        m->w->external->release_reads(m->w);
+        if (!rs_source(m, deferred[i] - 1, &parts[i])) return 0;
+        first = i;
+    }
+    return rs_sha256_resume(state, parts + first, count - first, finish, out);
+}
+
 /* BEGIN Lean: stream_sha256 */
 static bool stream_sha256(Machine *m, Reader *r, unsigned dst)
 {
-    uint8_t mode;
+    uint8_t mode, deferred[64];
     RsSpan state, parts[64];
     size_t count;
     if (!rs_byte(r, &mode) || !rs_source(m, mode & 127, &state) || state.len < 40 ||
-            state.len > 103 || !rs_segments(m, r, parts, &count)) return false;
+            state.len > 103 || !rs_stream_segments(m, r, parts, &count, deferred)) return false;
     size_t length = 0;
     for (size_t i = 0; i < count; ++i) length += parts[i].len;
-    if (length > 1024) return false;
     bool finish = (mode & 128) != 0;
     size_t n = state.len - 40 + length;
     size_t blocks = finish ? units(n + 9, 64) : n / 64;
     if (!debit(m, units(count, 8) + blocks)) return false;
     uint8_t out[103];
-    size_t size = rs_sha256_resume(state, parts, count, finish, out);
+    size_t size = resume_stream(m, state, parts, count, deferred, finish, out);
     if (!size) return false;
     ++m->result.hash_calls;
     m->result.hash_blocks += (uint32_t)blocks;

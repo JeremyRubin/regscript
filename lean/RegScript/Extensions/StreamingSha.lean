@@ -198,7 +198,7 @@ def stream (dst : Nat) (ord : Option Nat) : ReleaseMachine.Op Unit := do
   let s ← liftM (decode raw)
   let parts ← ReleaseMachine.segments ord
   let len := (parts.map List.length).sum
-  guard (parts.all (fun part => part.length ≤ 520) ∧ len ≤ 1024 ∧ s.count + len < 2^61)
+  guard (parts.all (fun part => part.length ≤ 520) ∧ s.count + len < 2^61)
   let work := blocks mode (s.pending.length + len)
   ReleaseMachine.debit (VM.units parts.length + work)
   ReleaseMachine.hashCount 1 work
@@ -285,7 +285,17 @@ private def emptyBank (selectors : Bytes) (ticks : Nat) : ReleaseMachine.State :
 
 #guard run (machine [0x80, 4, 0x21, 0x21, 0x21, 0x21] 20) == some
   (VM.bigEndian 0x5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef 32, 0)
-#guard run (machine [0, 5, 0x21, 0x21, 0x21, 0x21, 0x10] 100) == none
+#guard run (machine [0x80, 5, 0x21, 0x21, 0x21, 0x21, 0x10] 20) == splitMessage
+
+-- All 64 selectors can read a full register, even with a maximal pending tail.
+private def fullVector (ticks : Nat) : ReleaseMachine.State :=
+  machine (0x80 :: 64 :: List.replicate 64 1) ticks (List.replicate 520 0)
+    (stateOf (List.replicate 63 0))
+
+#guard run (fullVector 546) == some
+  (VM.bigEndian 0xd56d9049d6a3c9b4fc5d485ddf51b4c83181b33b4e604fb3b90c42ec546dbc02 32, 0)
+#guard run (fullVector 545) == none
+
 #guard run (machine [0, 1, 1] 100 (List.replicate 521 0)) == none
 #guard run (machine (0 :: 64 :: List.replicate 64 0x20) 24) == some (encode initial, 0)
 #guard run (machine (0 :: 65 :: List.replicate 65 0x20) 100) == none

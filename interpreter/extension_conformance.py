@@ -138,12 +138,20 @@ def cases(lib, w):
             + sha256stream(0, 0, stack_items(2), finalize=True)
             + verify_equal(0, tagged_hash(tag, b"ab")))
     for n in (0, 55, 56, 63, 64, 65, 127, 128, 520):
-        # The largest saved state plus a full vector must fit external-cell scratch.
         prefix = bytes(i % 251 for i in range(n))
         run(specstr(0, 16) + constant(1, prefix) + sha256stream(0, 0, 1)
             + constant(1, bytes(512)) + sha256stream(0, 0, 1, 1, finalize=True)
             + verify_equal(0, sha256(prefix + bytes(1024)).digest()))
-    run(specstr(0, 16) + sha256stream(0, 0, 0x21, 0x21, 0x21, 0x21, 0x10), status=INVALID)
+    # A maximum-length state and 64 reads of one external value must fit
+    # even on a host that keeps only a small amount of scratch memory.
+    data = bytes(i % 251 for i in range(520))
+    run(specstr(0, 16) + constant(1, data[:63]) + sha256stream(0, 0, 1)
+        + constant(1, data) + sha256stream(0, 0, *([1] * 64))
+        + sha256stream(0, 0, stack_items(64), finalize=True)
+        + verify_equal(0, sha256(data[:63] + data * 64 + bytes(520 * 64)).digest()),
+        [(ARRAY_FLAG + 520, 64)])
+    run(specstr(0, 16) + sha256stream(0, 0, stack_items(64), 0x20),
+        [(ARRAY_FLAG + 1, 64)], status=INVALID)
     overflow = bytes(32) + ((1 << 61) - 1).to_bytes(8, "little") + bytes(63)
     for malformed in (overflow, bytes(39), bytes(41)):
         run(constant(0, malformed) + sha256stream(0, 0, 0x10), status=INVALID)

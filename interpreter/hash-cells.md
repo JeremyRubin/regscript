@@ -52,6 +52,12 @@ buffer sizes and lifetimes.
 The scratch holds the two largest scalar operands (2 × 520 bytes).
 Valid `HASH` and `CHAIN` vectors total at most 1,024 bytes, and `JOIN`
 outputs at most 520. The other valid `CHAIN` operands fit inline.
+The extended `SHA256STREAM` can read 64 full-width values. It charges
+for all blocks using the trusted register lengths, then authenticates
+one external register at a time. It saves the running context before
+releasing each borrowed span. The destination is written only after
+the entire vector has been consumed.
+
 The interpreter reuses the scratch at the next instruction. Reads can
 therefore hold multiple authenticated values at once, including when
 the result overwrites a source register.

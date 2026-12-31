@@ -60,7 +60,7 @@ Its ring proofs assume admitted storage and successfully read counts.
 and interprets mixed programs. [Operation proofs](../register-script-introspection.md#verification)
 address state encoding, costs, field selection and the effect of
 changing the live range. The host must supply authenticated paths
-and a consistent transaction. The C callback adapter and portable
+and a consistent transaction. The C callback adapter, external cell traversal and portable
 SHA-256 implementation are tested separately. The source checks
 establish the shape of these handlers. A proof relating every C
 execution to the Lean interpreter remains open.

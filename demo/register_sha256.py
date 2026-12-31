@@ -54,9 +54,8 @@ def stream(state, parts, finalize, debit):
     count = int.from_bytes(state[32:40], "little")
     if len(state) != 40 + count % 64:
         raise ScriptFailure("malformed SHA256STREAM state")
-    size = sum(map(len, parts))
-    count += size
-    if size > 1024 or count >= 1 << 61:
+    count += sum(map(len, parts))
+    if count >= 1 << 61:
         raise ScriptFailure("SHA256STREAM size limit")
     data = state[40:] + b"".join(parts)
     if finalize:

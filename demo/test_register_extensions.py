@@ -100,14 +100,28 @@ class StreamingTests(unittest.TestCase):
 
     def test_size_limits(self):
         state = bytes(32) + ((1 << 61) - 1).to_bytes(8, "little") + bytes(63)
-        for initial, segments in ((bytes(39), ()), (bytes(41), ()), (state, (0x11,)),
-                                  (bytes(40), (0x21,) * 4 + (0x10,))):
+        for initial, segments in ((bytes(39), ()), (bytes(41), ()), (state, (0x11,))):
             with self.assertRaises(ScriptFailure):
                 run(deque_program([], constant(0, initial) + sha256stream(1, 0, *segments)))
-        main = specstr(0, 16) + sha256stream(0, 0, *(0x21,) * 4, finalize=True)
-        self.assertEqual(run(deque_program([], main)).registers[0], sha256(bytes(1024)).digest())
+        main = specstr(0, 16) + sha256stream(0, 0, 0x21, 0x21, 0x21, 0x21, 0x10, finalize=True)
+        self.assertEqual(run(deque_program([], main)).registers[0], sha256(bytes(1025)).digest())
         with self.assertRaises(ScriptFailure):
             scan_program(deque_program([], branch(0x10, main[:-1])), extensions=True)
+
+    def test_maximum_vector(self):
+        data = bytes(i % 251 for i in range(520))
+        main = constant(1, data) + specstr(0, 16) + sha256stream(0, 0, *([1] * 64), finalize=True)
+        code = deque_program([], main)
+        # 64 selectors, 64 expanded segments, 520 data blocks plus padding.
+        ticks = (len(code) + 7) // 8 + 66 + 1 + 1 + 8 + 2 * 8 + 521
+        vm = run(code, budget=ticks)
+        self.assertEqual(vm.registers[0], sha256(data * 64).digest())
+        self.assertEqual((vm.blocks, vm.budget), (521, 0))
+        with self.assertRaisesRegex(ScriptFailure, "budget"):
+            run(code, budget=ticks - 1)
+        main = specstr(0, 16) + sha256stream(0, 0, stack_items(64), 0x20)
+        with self.assertRaisesRegex(ScriptFailure, "too many segments"):
+            run(deque_program([(ARRAY_FLAG + 1, 64)], main))
 
 
 class TapBranchTests(unittest.TestCase):

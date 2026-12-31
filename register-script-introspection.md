@@ -269,8 +269,9 @@ Read the scalar `state` first. Resolve the
 [vector](register-script.md#scalar-and-vector-sources) from left to
 right using the same rules as `HASH`, including `pop(m0):N` in
 oldest-to-newest order. Each call accepts up to 64 expanded segments
-and 1,024 **new** bytes. The saved state and pending bytes are outside
-that limit. An empty vector leaves the state unchanged on update and
+of at most 520 bytes each. There is no separate limit on their combined
+length. A full vector can absorb 33,280 new bytes in one instruction.
+The meter charges for the blocks actually processed. An empty vector leaves the state unchanged on update and
 finalizes the saved prefix on finalization. An empty scalar still
 counts as one segment.
 
@@ -413,7 +414,7 @@ proves the state size and encoding round trip, agreement across
 arbitrary splits, padding costs and agreement with the existing
 SHA-256 and tagged hash definitions. It runs both modes after the
 header using the base vector reader. Tests cover grouped pops, the
-segment and byte limits, a tagged branch, both sides of the 55/56-byte
+segment and cumulative length limits, full-width vectors, a tagged branch, both sides of the 55/56-byte
 padding boundary, malformed states and the 1,025-byte example above.
 
 [Instructions.lean](lean/RegScript/Extensions/Instructions.lean)

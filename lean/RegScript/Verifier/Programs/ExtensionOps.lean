@@ -91,8 +91,9 @@ def stream : Program :=
   let data := parts "parts" 64
   let source := call "rs_source" b [machine,w8,"RsSpan *"]
     [m,.convert .integral w8 (.op "&" i mode (.num 127)), address "state" span]
-  let vector := call "rs_segments" b [machine,reader,"RsSpan *","size_t *"]
-    [m,r,data,address "count" sz]
+  let deferred := Expr.convert .array "uint8_t *" (.var "deferred" "uint8_t[64]")
+  let vector := call "rs_stream_segments" b [machine,reader,"RsSpan *","size_t *","uint8_t *"]
+    [m,r,data,address "count" sz,deferred]
   let count := val "count" sz
   let length := Expr.var "length" sz
   let j := Expr.var "i" sz
@@ -100,7 +101,7 @@ def stream : Program :=
   let n := val "n" sz
   let blocks := val "blocks" sz
   ⟨"stream_sha256", b, "static ", args, .block [
-    .declare [.named "mode" w8],
+    .declare [.named "mode" w8, {name := "deferred", ty := "uint8_t[64]", bound := some "64"}],
     .declare [.named "state" span, {name := "parts", ty := "RsSpan[64]", bound := some "64"}],
     .declare [.named "count" sz],
     reject (any (bad (read "mode")) [bad source, .op "<" i (len state) (c 40),
@@ -108,14 +109,15 @@ def stream : Program :=
     .declare [.initialized "length" sz (c 0)],
     .forLoop (.declare [.initialized "i" sz (c 0)]) (.op "<" i (.load j) count) (.unary "++" sz j)
       (.eval (.update "+=" sz sz length (len (.index span data (.load j))))),
-    reject (.op ">" i (.load length) (c 1024)),
     .declare [.initialized "finish" b (.convert .truth b
       (.op "!=" i (.group (.op "&" i mode (.num 128))) (.num 0)))],
     .declare [.initialized "n" sz (.op "+" sz (.op "-" sz (len state) (c 40)) (.load length))],
     .declare [.initialized "blocks" sz (.cond sz (int finish)
       (units (.op "+" sz n (c 9)) 64) (.op "/" sz n (c 64)))],
     reject (bad (debit (.op "+" sz (units count 8) blocks))),
-    outDecl, .declare [.initialized "size" sz (resume (.load state) data count finish)],
+    outDecl, .declare [.initialized "size" sz (call "resume_stream" sz
+      [machine,span,"RsSpan *",sz,"uint8_t *",b,"uint8_t *"]
+      [m,.load state,data,count,deferred,finish,out])],
     reject (bad (val "size" sz)),
     .eval (.unary "++" w32 (counter "hash_calls")),
     .eval (.update "+=" w32 w32 (counter "hash_blocks") (.cast .integral w32 blocks)),
