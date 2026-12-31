@@ -25,12 +25,12 @@ structure JoinBitsShift (code : List Insn) (start word : Nat) : Prop where
   join : ∀ op w, runSegment code op 2 (start+487) w =
     let x := op.left (w 13) (w 11%64)
     .tail (address (start+489)) (put (put w 10 x) 12 (op.join (w 12) x))
-  args : ∀ op w, runSegment code op 3 (start+489) w =
+  args : ∀ op w, runSegment code op 4 (start+489) w =
     .read 1 (op.plus (w 2) 1583) fun width =>
-      .tail (address (start+492))
-        (put (put (put w 13 width) 10 (op.plus (w 8) 0)) 11 (op.plus (w 9) 0))
-  call : Replay.callTarget code (start+492) = some (address word)
-  resume : ∀ w, runSegment code rv 1 (start+494) w = .tail (address (start+688)) w
+      .tail (address (start+493))
+        (put (put (put (put w 13 width) 10 (op.plus (w 8) 0)) 11 (op.plus (w 9) 0)) 14 (op.plus 0 0))
+  call : Replay.callTarget code (start+493) = some (address word)
+  resume : ∀ w, runSegment code rv 1 (start+495) w = .tail (address (start+688)) w
 
 end
 

@@ -17,24 +17,24 @@ def setup (op : Alu) (w : Registers) :=
   let high := op.left (w 12) 32
   let off := op.mask (w 10) 7
   let buf := op.plus (w 2) 528
-  let t := put (put (put w 12 high) 10 off) 11 buf
+  let t := put (put w 12 high) 10 off
   let t := put (put t 12 (op.right high 32)) 13 (op.plus off 1)
-  put (put t 10 (op.plus buf off)) 11 (op.plus (w 2) 527)
+  put (put t 10 buf) 11 (op.plus buf (op.plus off 1))
 
 def next (op : Alu) (w : Registers) :=
   let t := put w 14 (op.plus (w 12) 0)
-  put (put t 10 (op.plus (w 10) (2^64-1))) 12 (op.right (w 12) 8)
+  put (put t 10 (op.plus (w 10) 1)) 12 (op.right (w 12) 8)
 
 structure Cursor (domain : Nat → Prop) (v w : Registers) (pc : Nat) (m : RAM)
     (width : Nat) : Prop extends Writer domain v w pc m where
   size : w 13 = width
-  stop : w 11 = base v+527
+  stop : w 11 = base v+528+width
 
 end ReductionWrite
 
 open ReductionWrite in
 structure ReductionWrite (code : List Insn) (start : Nat) : Prop where
-  init : ∀ op w, runSegment code op 7 (start+669) w =
+  init : ∀ op w, runSegment code op 6 (start+670) w =
     .tail (address (start+676)) (setup op w)
   digit : ∀ op w, runSegment code op 5 (start+676) w =
     let t := next op w

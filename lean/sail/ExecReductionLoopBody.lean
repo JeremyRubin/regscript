@@ -62,7 +62,7 @@ theorem Loops.pair (code : Loops (loadLinked text 0) start)
 def Done (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers) (pc start : Nat)
     (m : RAM) (flags : UInt8) (total : Nat) :=
   ∃ n t, Writer domain v t pc m ∧ t 10 = flags.toNat ∧ t 12 = total ∧
-    Link.AtPC text domain s n (start+669) t m
+    Link.AtPC text domain s n (start+670) t m
 
 theorem Control.result (code : Control (loadLinked text 0) start)
     (image : Link.Image text)

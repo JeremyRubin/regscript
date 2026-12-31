@@ -18,7 +18,7 @@ private theorem beginLoop (active : Writer domain v w pc m)
     (value : w 12 = total) (flagsReg : w 10 = flags.toNat) (bound : total < 2^32) :
     let width := flags.toNat%8+1
     Cursor domain v (setup rv w) pc m width ∧ (setup rv w) 12 = total ∧
-      (setup rv w) 10 = base v+528+(width-1) := by
+      (setup rv w) 10 = base v+528 := by
   have := active.stack.top
   have := active.stack.fits 2
   have zeroExtend : rv.right (rv.left total 32) 32 = total := by
@@ -27,20 +27,21 @@ private theorem beginLoop (active : Writer domain v w pc m)
   have offset : rv.mask flags.toNat 7 = flags.toNat%8 := Nat.and_two_pow_sub_one_eq_mod _ 3
   have reg (op : Alu) :
       let t := setup op w
-      t 10 = op.plus (op.plus (w 2) 528) (op.mask (w 10) 7) ∧
-      t 11 = op.plus (w 2) 527 ∧ t 12 = op.right (op.left (w 12) 32) 32 ∧
+      t 10 = op.plus (w 2) 528 ∧
+      t 11 = op.plus (op.plus (w 2) 528) (op.plus (op.mask (w 10) 7) 1) ∧ t 12 = op.right (op.left (w 12) 32) 32 ∧
       t 13 = op.plus (op.mask (w 10) 7) 1 := ⟨rfl, rfl, rfl, rfl⟩
   have held (op : Alu) : Frame domain v (setup op w) pc m := by
     unfold setup
-    iterate 7 refine Frame.put ?_ _ _ (by decide)
+    iterate 6 refine Frame.put ?_ _ _ (by decide)
     exact active.toFrame
   refine ⟨⟨⟨held rv, active.machine, active.dest⟩, ?_, ?_⟩, ?_, ?_⟩
   · rw [(reg rv).2.2.2, flagsReg, offset]
     exact Nat.mod_eq_of_lt (by omega)
-  · rw [(reg rv).2.1, active.sp]
-    exact Nat.mod_eq_of_lt (by omega)
+  · rw [(reg rv).2.1, active.sp, flagsReg, offset]
+    simp only [rv, add]
+    omega
   · rw [(reg rv).2.2.1, value, zeroExtend]
-  rw [(reg rv).1, active.sp, flagsReg, offset]
+  rw [(reg rv).1, active.sp]
   simp only [rv, add]
   omega
 
@@ -52,15 +53,15 @@ private theorem overflowTest (positive : 1 ≤ width) :
     Nat.sub_add_cancel positive, Nat.not_lt]
 
 theorem run (code : ReductionWrite (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+669) w m)
+    (hit : Link.AtPC text domain s fuel (start+670) w m)
     (active : Writer domain v w pc m) (mapped : Mapped domain 1648 (base v))
     (value : w 12 = total) (flagsReg : w 10 = flags.toNat) (bound : total < 2^32) :
     let width := flags.toNat%8+1
     ∃ n u z, Writer domain v u pc z ∧
       (∀ i, i < base v+528 ∨ base v+536 ≤ i → z i = m i) ∧
       if total < 256^width then
-        u 12 = base v+528 ∧ u 13 = (VM.bigEndian total width).length ∧
-        SourceOp.Borrow domain z (base v+528) (VM.bigEndian total width) ∧
+        u 12 = base v+528 ∧ u 13 = (VM.bigEndian total width).reverse.length ∧
+        SourceOp.Borrow domain z (base v+528) (VM.bigEndian total width).reverse ∧
         Link.AtPC text domain s n (start+684) u z
       else Link.AtPC text domain s n (start+365) u z := by
   let width := flags.toNat%8+1
@@ -85,7 +86,7 @@ theorem run (code : ReductionWrite (loadLinked text 0) start) (image : Link.Imag
       have := after.stack.fits 2
       rw [after.sp]
       exact Nat.mod_eq_of_lt (by omega)
-    have size : t 13 = (VM.bigEndian total width).length := by
+    have size : t 13 = (VM.bigEndian total width).reverse.length := by
       simp [live.size, VM.bigEndian, width]
     unfold width at good
     simp only [if_pos good]

@@ -53,10 +53,10 @@ structure Control (code : List Insn) (start : Nat) : Prop where
   check : ∀ k (vector : Bool) op w, runSegment code op (if vector ∨ wide k then 1 else 2)
       (start+checkSite k vector) w =
     let t := checked k vector op w
-    if w 20 = 0 then .tail (address (start + (if vector ∧ ¬ wide k then 581 else 669))) t
+    if w 20 = 0 then .tail (address (start + (if vector ∧ ¬ wide k then 582 else 670))) t
     else .tail (address (start+clearSite k vector)) t
-  empty : ∀ op w, runSegment code op 2 (start+581) w =
-    .tail (address (start+669)) (put w 12 (op.plus 0 0))
+  empty : ∀ op w, runSegment code op 2 (start+582) w =
+    .tail (address (start+670)) (put w 12 (op.plus 0 0))
   init : ∀ k vector op w, runSegment code op (initSteps k vector) (start+clearSite k vector) w =
     .tail (address (start+head k vector)) (initial k vector op w)
   more : ∀ k vector w, runSegment code rv 1 (start+branch k vector) w =
@@ -67,7 +67,7 @@ structure Control (code : List Insn) (start : Nat) : Prop where
       if w (cursor vector) ≠ w 20 then .tail (address (start+head k vector)) w
       else .tail (address (start+exitSite k vector)) w
   finish : ∀ k vector op w, runSegment code op (exitSteps k vector) (start+exitSite k vector) w =
-    .tail (address (start+669)) (finished k vector op w)
+    .tail (address (start+670)) (finished k vector op w)
 
 def pairLoads (vector : Bool) (op : Alu) (w : Registers) (next : Nat → Nat → Trace) :=
   Trace.read 1 (op.plus (w 18) 0) fun x =>
@@ -139,13 +139,13 @@ structure Maximum (code : List Insn) (start : Nat) : Prop where
       pairLoads vector op w fun x y =>
         let t := compared vector op w x y
         if t (if vector then 12 else 13) < t (if vector then 13 else 14)
-        then .tail (address (start + (if vector then 530 else 625))) t
-        else .tail (address (start + (if vector then 542 else 635))) t
+        then .tail (address (start + (if vector then 531 else 626))) t
+        else .tail (address (start + (if vector then 543 else 636))) t
   retain : ∀ (vector : Bool) op w,
-    runSegment code op 2 (start + (if vector then 542 else 635)) w =
-      .tail (address (start + (if vector then 530 else 625))) (retained vector op w)
+    runSegment code op 2 (start + (if vector then 543 else 636)) w =
+      .tail (address (start + (if vector then 531 else 626))) (retained vector op w)
   move : ∀ (vector : Bool) op w,
-    runSegment code op (if vector then 2 else 1) (start + (if vector then 530 else 625)) w =
+    runSegment code op (if vector then 2 else 1) (start + (if vector then 531 else 626)) w =
       .tail (address (start+branch .linf vector)) (moved vector op w)
 
 structure Loops (code : List Insn) (start : Nat) : Prop where

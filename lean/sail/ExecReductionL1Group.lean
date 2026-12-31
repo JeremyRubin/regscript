@@ -125,7 +125,7 @@ theorem L1Code.groupStep (code : L1Code (loadLinked text 0) start)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+85) w m)
     (cur : GroupState domain v w pc m xs ys acc i) (room : 16 ≤ xs.length) :
     ∃ u n, GroupState domain v u pc m (xs.drop 16) (ys.drop 16) (sum16 xs ys acc) (i+16) ∧
-      Link.AtPC text domain s n (start + (if 16 ≤ (xs.drop 16).length then 85 else 585)) u m := by
+      Link.AtPC text domain s n (start + (if 16 ≤ (xs.drop 16).length then 85 else 586)) u m := by
   obtain ⟨t, _, kept, result, back⟩ := one code image hit cur room
   have state := advanceState cur room kept result
   have last : t 14 = 15 := (kept 14 (by decide)).trans cur.last

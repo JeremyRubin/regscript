@@ -9,11 +9,11 @@ open ReleaseReduction
 
 def entry : Mode → Nat
   | .l1 => 70
-  | .l0 => 544
-  | .l2sq => 509
-  | .linf => 525
-  | .dot => 497
-  | .hamming => 557
+  | .l0 => 545
+  | .l2sq => 510
+  | .linf => 526
+  | .dot => 498
+  | .hamming => 558
 
 inductive Kind where
   | dot | l2sq | linf | l0 | hamming
@@ -30,30 +30,30 @@ def wide (k : Kind) := k = .dot ∨ k = .l2sq
 instance (k : Kind) : Decidable (wide k) := by unfold wide; infer_instance
 
 def scalar : Kind → Nat
-  | .dot => 601
-  | .l2sq => 609
-  | .linf => 621
-  | .l0 => 637
-  | .hamming => 647
+  | .dot => 602
+  | .l2sq => 610
+  | .linf => 622
+  | .l0 => 638
+  | .hamming => 648
 
 def head (k : Kind) (vector : Bool) : Nat :=
   match k with
-  | .dot => if vector then 501 else 603
-  | .l2sq => if vector then 513 else 611
-  | .linf => if vector then 533 else 627
-  | .l0 => if vector then 548 else 640
-  | .hamming => if vector then 561 else 650
+  | .dot => if vector then 502 else 604
+  | .l2sq => if vector then 514 else 612
+  | .linf => if vector then 534 else 628
+  | .l0 => if vector then 549 else 641
+  | .hamming => if vector then 562 else 651
 
 def branch (k : Kind) (vector : Bool) : Nat :=
   match k with
-  | .dot => if vector then 507 else 607
-  | .l2sq => if vector then 523 else 619
-  | .linf => if vector then 532 else 626
-  | .l0 => if vector then 555 else 645
-  | .hamming => if vector then 577 else 664
+  | .dot => if vector then 508 else 608
+  | .l2sq => if vector then 524 else 620
+  | .linf => if vector then 533 else 627
+  | .l0 => if vector then 556 else 646
+  | .hamming => if vector then 578 else 665
 
 def exitSite (k : Kind) (vector : Bool) :=
-  if k = .linf then (if vector then 599 else 668) else branch k vector + 1
+  if k = .linf then (if vector then 600 else 669) else branch k vector + 1
 
 def cursor (vector : Bool) := if vector then 19 else 18
 def accReg (k : Kind) (vector : Bool) := if vector ∧ ¬ wide k then 11 else 12

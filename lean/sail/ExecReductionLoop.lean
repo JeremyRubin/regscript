@@ -28,7 +28,7 @@ private theorem beginLoop (code : Control (loadLinked text 0) start)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+entry k.mode) w m)
     (which : vector = decide (w 19 ≠ 0)) :
     if w 20 = 0 then
-      ∃ t n, Stable w t ∧ t 12 = 0 ∧ Link.AtPC text domain s n (start+669) t m
+      ∃ t n, Stable w t ∧ t 12 = 0 ∧ Link.AtPC text domain s n (start+670) t m
     else ∃ n, Link.AtPC text domain s n (start+clearSite k vector) (setup k vector w) m := by
   have sel := code.select k rv w
   have pos : 0 < (if wide k then 2 else 1) := by split <;> decide
