@@ -77,31 +77,37 @@ A proof relating every C execution to the Lean interpreter remains open.
 
 ### Which interpreter do the proofs compare?
 
-The [headline theorems](RegScript/Headline.lean) still compare models
-of the earlier instruction set. `scheduled_source_eq` ends at
-`Scheduled.verify`. With the same resident decoder, `source_nano_eq`
-compares the published C source model with `NanoBase.verifyWith`, and
-`nano_base_eq` compares that verifier with `BaseMode.verifyUsing`.
-The source comparisons assume available workspace and the specified
-host services. [Symbolic circuit acceptance](RegScript/Nano/Symbolic/Spend.lean)
-ends at the local `Spend.execute`, which calls `ReleaseInterpreter.run`.
-These results leave agreement with `ReleaseHost.execute` open.
+[Headline.base_active](RegScript/ActiveBase.lean) compares resident Base
+with [public execution](RegScript/ReleaseSpend.lean). It covers a failed
+authentication, a failed admission, a failed execution and every field
+of an accepted receipt. The caller provides the transaction, original
+witness, authenticated path service and input budget. The proof makes
+no workspace assumption. For a successfully authenticated envelope,
+[Spend.rows_eq](RegScript/Nano/Symbolic/Spend.lean) equates compiled
+witness acceptance with that same public execution.
 
-Two examples show why the distinction matters.
+The [headline comparisons](RegScript/Headline.lean) use the active grammar.
+`nano_base_eq` compares integrated Nano with Base for any common resident
+decoder. `source_nano_eq` and `scheduled_source_eq` add the source model's
+workspace and host contracts. The [physical reader](RegScript/CSource/Physical/README.md)
+checks bounded programs up to 4,000,000 bytes. The physical machine
+rereads the selected branches, iterations and callees by byte range.
+It models the bank arena, meter and instruction effects. A correspondence
+between recursive traversal and the native C driver's individual stack
+transitions remains open.
 
-- The [generated CHAIN reader](RegScript/Verifier/Programs/ExtensionOps.lean)
-  can read a witness state and an indexed digit. The [modeled handler](RegScript/ReleaseOrdinary.lean)
-  reads two ordinary values even when `fromC` is true. The
-  [Clang comparison](RegScript/CSource/Hash/Chain.lean) checks the
-  generated input statements by re-emitting them. That check alone
-  cannot connect those reads to the modeled execution.
-- [Header dispatch](RegScript/CSource/Header/Dispatch.lean) proves that
-  `LOADPATH` takes precedence over the success marker at `0xcf`. The
-  [earlier scanner](RegScript/CSourceReleaseHeader.lean) still uses the
-  fallback marker test. The active walker also routes `HASH` through
-  the stream handler and checks `TXGET` and `PATH TAPBRANCH` before
-  policy markers. A proof of the fallback needs a separate argument
-  that execution reaches it.
+Two regressions illustrate why CI checks the endpoints of each proof.
+
+- The [active CHAIN handler](RegScript/CSource/Physical/ActiveChain.lean)
+  reads the state and digit before the prefix. The scalar reader used
+  to require two ordinary values, rejecting signed spends with witness
+  and indexed operands even while its own equivalence proofs passed.
+- The active scanner recognizes assigned instructions before testing
+  for structural SUCCESS. The earlier scanner could accept the feature
+  tour during preflight. [Scan classification](RegScript/ActiveScan.lean)
+  distinguishes that exit from ordinary completion even for a program
+  that executes no instructions. Tests require ordinary completion for
+  each signed fixture and check intentional markers separately.
 
 CI runs [active model agreement](README.md#replay-current-spend-fixtures)
 separately from kernel replay. A missing active theorem or a receipt
@@ -109,8 +115,9 @@ mismatch fails that check even if all the earlier theorems pass.
 The [independent checker](CheckActive.lean) requires
 `Headline.base_active` to connect every resident Base receipt to
 `ReleaseHost.execute`. It also checks the conclusion of `Spend.rows_eq`
-against public execution with the host's input paths. The checker applies the same axiom
-list to every comparison, including the integrated Nano verifier.
+against public execution with the host's input paths. The checker applies
+the same axiom list to every comparison, including the integrated Nano
+verifier and transaction settlement.
 Only Lean's standard propositional extensionality, choice and quotient
 axioms are permitted. The word, meter and circuit proofs use bit and
 carry lemmas and kernel-checked normalization.
@@ -4004,9 +4011,8 @@ preserves the exact bytes of every successful reservation. The
 failure branch uses the actual reply. The receipt-only comparisons
 below still require enough memory.
 
-[`pooled_eq` and `standalone_eq`](RegScript/CSourceReleaseVerifier.lean)
-compare the physical machine model with the executable interpreter for
-the `0xda` leaf. They cover acceptance and receipts under the resident
+For the earlier instruction set, [`pooled_eq` and `standalone_eq`](RegScript/CSourceReleaseVerifier.lean)
+compare the physical machine model with the executable interpreter. They cover acceptance and receipts under the resident
 workspace contract. [`pooled_receipt`](RegScript/CSourceReleaseAccounting.lean)
 also proves that ticks spent plus ticks remaining equal the starting
 balance on success. The table identifies where to review the
@@ -4031,6 +4037,9 @@ result can depend on several kinds of source check.
 
 ## Host and Nano
 
+The active [public entry](RegScript/CSource/Public/Active.lean) compares
+the resident and scheduled verifiers with available workspace. The
+following allocation results use the earlier instruction set.
 [`BaseMode.verifyZstd_eq`](RegScript/BaseModeProof.lean) combines the
 resident decoder and verifier proofs. Both sides use the same
 [transaction wrapper](RegScript/ReleasePresented.lean).
@@ -4073,7 +4082,7 @@ balance. A shared mistake in these inputs can leave the equality true.
 The application must supply matching hash, signature and curve services,
 including any accelerated `CHAIN` implementation.
 
-For the earlier instruction set, [`Scheduled.source_eq`](RegScript/Scheduled.lean)
+[`Public.active_scheduled`](RegScript/CSource/Public/Active.lean)
 covers both sizes of compact Zstd. The [transport](RegScript/ZstdTransport.lean) compares
 the size query and resident or paged C entry model with the wire rules.
 [`resolve_iff`](RegScript/ReleaseTransport.lean) checks both directions
@@ -4140,8 +4149,10 @@ the original transaction index. `presentedPaths_register` and
 unrelated inputs with empty stacks. `activeTransaction_iff` requires
 successful verification against that same table in input order.
 `active_conservation` checks each receipt against its own allowance.
-These proofs cover the Lean transaction entry. The earlier source
-equivalence and replacement-tape proofs use the earlier instruction set.
+[`Public.active_transaction`](RegScript/CSource/Public/ActivePool.lean)
+uses the native decoder model for reservation, path lookup and execution.
+With workspace available, the complete result agrees with the active
+transaction runner, including failure and the block weight remainder.
 
 Both sides rely on the host for the correspondence between inputs,
 spent outputs and serialized witnesses. A host that labels a RegScript
@@ -4149,14 +4160,16 @@ spend as unrelated bypasses verification. The host checks other spends
 and block weight. The [release audit](RegScript/ScheduledProofs.lean)
 checks the main proof dependencies for unexpected axioms.
 
-[`NanoBase.verifyWith_eq`](RegScript/Nano/Verifier.lean) compares two Lean
-implementations with a common resident decoder. `BaseMode.verifyNano_eq`
-adds the C model and its assumptions. The separate
+[`NanoBase.active_eq`](RegScript/Nano/Verifier.lean) compares two Lean
+implementations with a common resident decoder. [`Headline.source_nano_eq`](RegScript/Headline.lean)
+adds the physical model and its assumptions. The separate
 [`RawSpend.program_eq`](RegScript/Nano/Program/Receipt.lean) proves the
 receipt of a [Lean bit program](RegScript/Nano/Base.lean) against
 [`BaseMode.verify`](RegScript/BaseMode.lean), which uses historical 4HALF.
 The [CLI](RegScript/Resident.lean) uses compact Zstd for integrated Nano
-and restricts the closed program to raw presentations.
+and restricts the closed program to raw presentations. That program
+retains the earlier grammar and can return a marker at an assigned
+instruction. The CLI reports which exit it took.
 
 ## Compact Zstd
 

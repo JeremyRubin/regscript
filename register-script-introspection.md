@@ -520,8 +520,9 @@ generated dispatch, scanner and `CHAIN` syntax with Clang.
 [BankSource.lean](lean/RegScript/Extensions/BankSource.lean)
 checks the bank and transaction handlers and proves bounds on the
 ring arithmetic. The [whole-spend comparison](lean/README.md#replay-current-spend-fixtures)
-still fails on direct `CHAIN` inputs and on instructions that the
-earlier scanner treats as immediate success. See the
+includes direct `CHAIN` inputs and both presentations of the feature
+tour. Returning early at a SUCCESS marker fails the comparison even if
+the verifier accepts the spend. See the
 [proof boundaries](lean/PROOF_TRUST.md#extended-instructions) for the
 host and machine-code assumptions.
 

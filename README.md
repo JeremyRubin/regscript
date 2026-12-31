@@ -142,11 +142,15 @@ binary. Both use the [same image digest](lean/RegScript/RV/Verifier/current.sha2
 The [proof guide](lean/PROOF_TRUST.md#extended-instructions)
 explains the remaining assumptions.
 
-**End-to-end agreement is open.** Native C and the public Lean
-interpreter agree on the signed fixtures. The earlier Base and Nano
-models reject seven of those spends and accept the feature tour
-without running its instructions. The [active model check](lean/README.md#replay-current-spend-fixtures)
-requires both the full receipts and proof statements tied to public execution.
+The [active model check](lean/README.md#replay-current-spend-fixtures)
+compares native C, public Lean, Base, scheduled execution and integrated
+Nano on the same signed spends. It checks the full receipt and whether
+the scanner returned early at a SUCCESS marker. The feature tour must
+execute 265 instructions. [Lean checks](lean/CheckActive.lean) also tie
+the receipt proofs and symbolic witness predicate to public execution.
+The [physical model](lean/RegScript/CSource/Physical/README.md) rereads
+the program bytes. Proving the native driver's individual stack
+transitions remains open.
 
 The [return proofs](lean/PROOF_TRUST.md#public-verifier-execution)
 for the standalone and pooled entries and [four decoder entries](lean/PROOF_TRUST.md#compact-zstd-in-the-release-image)

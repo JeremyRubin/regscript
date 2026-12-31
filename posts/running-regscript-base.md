@@ -2,7 +2,8 @@
 
 The timings and equivalence results below use the earlier instruction
 set. The [active receipt comparison](../lean/README.md#replay-current-spend-fixtures)
-shows where the current programs disagree with those models.
+checks current programs against the public interpreter and explains
+how the scanner can accept a spend without executing its instructions.
 
 Two verifiers can compute the same hash and still disagree about a spend.
 Suppose a signature check uses the entire work budget. Charge one extra
@@ -181,17 +182,19 @@ separate replay at `1400f1a1` took 1,881.708 seconds including startup.
 
 All four verifiers reject the `CALL` and `BATCH` example when the second
 witness byte changes. Run these commands from `lean/` to time the hash,
-routine, and signature examples.
+routine, and signature examples. The current SHRINCS and FIPS programs
+use integrated Nano. The historical scalar circuit cannot decode their
+direct `CHAIN` operands.
 
 ```sh
 python3 -B bench_modes.py --nano-raw --spend hash-chain-path --samples 3
 python3 -B bench_modes.py --nano-raw --spend call-batch-bank --samples 3
-python3 -B bench_modes.py --nano-raw --spend shrincs-stateful --samples 1 --timeout-seconds 900
-python3 -B bench_modes.py --nano-raw --spend fips-reconstructed --single-pass --timeout-seconds 60
+python3 -B bench_modes.py --spend shrincs-stateful --samples 1
+python3 -B bench_modes.py --spend fips --single-pass
 ```
 
 The last command times one verification in each mode and checks all seven
-receipt fields. It skips calibration and warmup so a long scalar spend
+receipt fields. It skips calibration and warmup so a long spend
 only runs once. Parsing the fixture still happens outside the timer.
 
 The native evaluator uses the scan to find instruction ranges, hashes
@@ -228,12 +231,14 @@ the fast C verifier on the same inputs and compare all seven fields.
 `RawSpend.verify_eq` compares the two verifier entry points.
 `RawSpend.program_eq` covers the single bit program. `RawSpend.cSource_eq`
 covers the C source model under the workspace and cleanup assumptions.
-The Lean axiom reports include the native bit-vector decision procedure
-used to prove facts about words and circuits.
+The original Lean axiom reports included a native bit-vector decision
+procedure. The [current checks](../lean/CheckActive.lean) permit only
+propositional extensionality, choice and the quotient axiom in the
+active comparisons.
 [Read the theorem statements](../lean/RegScript/Nano/Program/Receipt.lean) ·
 [Memory region and routine regression spends](../lean/check_raw_boundaries.py)
 
-To reproduce the comparison, run `python3 -B bench_modes.py --samples 5`
+To run the current comparison, use `python3 -B bench_modes.py --samples 5`
 in `lean/`. The harness warms up each executable and chooses how many
 iterations to time. It rotates the execution order across five batches
 and checks the receipt on every iteration.
@@ -259,10 +264,10 @@ Subtract one tick and it fails. The [Base tests](../lean/check_spends.py) check 
 raw spends and their smaller compact Zstd presentations. They also change the program
 while keeping the original control block. Each rejection returns a zero
 balance and zero receipt. The comparison assumes a common decoder.
-Scheduled spends also require VM page checks, which this CLI omits.
-It rejects those compressed items.
+The current default CLI checks scheduled VM page reads as well.
+The resident modes reject scheduled presentations.
 [Operation inventory](../studies/regscript-base.md) ·
-[Authenticated verifier](../lean/RegScript/BaseMode.lean)
+[Authenticated verifier](../lean/RegScript/ActiveBase.lean)
 
 [One circuit, two ways to spend a branch](clocking-nanobase.md) follows
 a witness-dependent choice through the symbolic compiler and the clocked

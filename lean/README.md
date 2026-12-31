@@ -5,7 +5,7 @@
 | Purpose | Entry point |
 | --- | --- |
 | Main results | [Headline](RegScript/Headline.lean) and [RV64](HeadlineRV64.lean) state the main comparisons. The [proof map](RegScript/README.md) links each to its proof. |
-| Release | [RegScript.Release](RegScript/Release.lean) is the default Lake target. |
+| Release | [RegScript.Release](RegScript/Release.lean) is the default Lake target. [CheckActive](CheckActive.lean) also checks the [symbolic spend](RegScript/Nano/Symbolic/Spend.lean) against public execution. |
 | RV64 execution | [Sail](sail/README.md) builds separately. The three CheckSail files target the modules at `ab2b8ee1`. The [port is incomplete](sail/README.md#which-image-is-checked). |
 | Development | [Lake](lakefile.toml) lists the executables and optional libraries. [Additional roots](proof-roots.toml) separate the tools, experiments and historical examples. |
 
@@ -35,13 +35,24 @@ See the [proof boundaries](PROOF_TRUST.md#extended-instructions) and
 
 ## Coverage of the current release
 
-**Active instruction coverage is incomplete.** The scheduled, Base and
-Nano proofs still use the earlier instruction model. CI checks the
-[active theorem statements](CheckActive.lean) and
-[signed receipts](#replay-current-spend-fixtures) separately in
-`active-model-agreement`. That job fails while the models disagree,
-even when the earlier proofs pass kernel replay. The linked return
-proofs cover the image at `ab2b8ee1`.
+The active proofs compare the same `0xda` instructions used by
+[`ReleaseHost.execute`](RegScript/ReleaseSpend.lean). Start with the
+result you need.
+
+| Result | Proof |
+| --- | --- |
+| Resident verdict, balance and five counters | [`Headline.base_active`](RegScript/ActiveBase.lean) compares Base with authenticated public execution after checking admission. [`NanoBase.active_eq`](RegScript/Nano/Verifier.lean) compares integrated Nano with Base for any shared resident decoder. |
+| Scheduled execution | [`Scheduled.active_resident`](RegScript/ScheduledActive.lean) connects the two modes on resident inputs. [`activeRun_success`](RegScript/ExecutionActive.lean) projects successful scheduled reads to ordinary execution. |
+| Physical C source model | [`Public.active_resident` and `Public.active_scheduled`](RegScript/CSource/Public/Active.lean) compare the published results with Base and the scheduled verifier under the workspace and host contracts. |
+| Whole transactions | [`Public.active_transaction`](RegScript/CSource/Public/ActivePool.lean) compares admission, path lookup and ordered verification with [`Scheduled.activeTransaction`](RegScript/ScheduledActivePool.lean). |
+| Symbolic witness acceptance | [`Spend.rows_eq`](RegScript/Nano/Symbolic/Spend.lean) compares the compiled predicate with public execution for an authenticated envelope and the same input paths. |
+
+The [active physical model](RegScript/CSource/Physical/README.md)
+traverses byte ranges recursively. Its correspondence to the native C
+driver’s individual stack transitions remains open. The linked RV64
+return proofs cover the image at `ab2b8ee1`. The closed scalar
+`--nano-raw` circuit still uses the historical instruction grammar and
+4HALF decoder. See [how CI checks the active models](#replay-current-spend-fixtures).
 
 The [Base interpreter](RegScript/ReleaseInterpreter.lean) creates an implicit
 1,000-cell queue when the directory declares no memory. Up to 255
@@ -66,18 +77,19 @@ bounds the bank request separately from the workspace ages. The
 [default queue](RegScript/CSourceDeclaredWorkspace.lean) keeps its
 length words in the workspace.
 
-The [Nano instruction proof](RegScript/Nano/Program/DataProgram.lean)
-covers main and the stored routines by induction on the remaining
-call depth. [Direct and batched calls](RegScript/Nano/Mounted/BatchAtom.lean)
-use the same directory and cursor file. [SIZE PROGRAM](RegScript/Nano/Values/SizeProgram.lean)
-reads the authenticated program length. The [receipt proof](RegScript/Nano/Program/Receipt.lean)
-compares all seven outputs with `BaseMode.verify` using historical 4HALF.
+Integrated Nano uses a [compiled reader](RegScript/Nano/Program/ActiveScan.lean)
+for main and stored routines, a [token walk](RegScript/Nano/Control/Control.lean)
+for execution and [instruction services](RegScript/Nano/Bank/ActiveEffects.lean)
+for the extended operations. [Preflight](RegScript/ActiveScan.lean)
+distinguishes malformed frames, structural SUCCESS and ordinary code
+before execution. An empty main and a marker can have identical counters.
 
 Run the following checks from `lean/` to rebuild and replay the release.
 
 ```sh
 lake exe generate_c --check
-lake build RegScript.Release
+lake build RegScript.Release RegScript.Nano.Symbolic.Checks
+lake env lean -DwarningAsError=true CheckActive.lean
 lake env leanchecker --fresh RegScript.Release
 python3 -B -u check_source_changes.py
 ```
@@ -94,10 +106,10 @@ helpers come from Lean and which still have handwritten models.
 
 ### Reviewing the release
 
-1. Start with the [public entry theorems](RegScript/CSource/Public/Release.lean).
+1. Start with the [active entry theorems](RegScript/CSource/Public/Active.lean).
    Read their hypotheses alongside the [workspace and host requirements](#what-the-proof-assumes).
-   The last check in that file follows theorem bodies to make sure each
-   public proof actually uses the listed source lemmas.
+   The [earlier entry proofs](RegScript/CSource/Public/Release.lean)
+   also check which source lemmas each theorem body uses.
    See [discarded loads](PROOF_TRUST.md#can-a-discarded-load-still-fault)
    for the distinction between the static checks over every imported
    declaration and the memory services checked during execution.
@@ -112,7 +124,8 @@ helpers come from Lean and which still have handwritten models.
    shows how the directory, scanner and execution services interact. Look for
    both a tree equality and a theorem about execution on inputs.
 3. For an encoded witness, follow the [decoder entry points](RegScript/ZstdABI.lean)
-   into the [scheduled transaction proof](RegScript/CSource/Public/Transaction.lean).
+   into the [scheduled source proof](RegScript/CSource/Public/Active.lean)
+   and [transaction accounting](RegScript/ScheduledActivePool.lean).
    Check which authentication and page reads the host supplies.
 4. [Rebuild and replay the proofs](#checking-the-release-proofs) and run
    the mutation tests. The [linked RV64 proofs](#finding-the-rv64-proofs)
@@ -144,7 +157,7 @@ because the scanner would resume two bytes early.
 
 ### Finding the verifier source proofs
 
-Start at [the public observations](RegScript/CSource/Public/Release.lean)
+Start at [the active public observations](RegScript/CSource/Public/Active.lean)
 and follow the [source proof guide](PROOF_TRUST.md#what-runs-directly-from-the-imported-verifier).
 The [handler inventory](PROOF_TRUST.md#which-release-handlers-still-use-printed-c)
 explains which imports use Clang's JSON and where to review the
@@ -153,6 +166,7 @@ handwritten interpretation. The following paths are relative to
 
 | Directory | What to review |
 | --- | --- |
+| Active verifier | [Reader](RegScript/CSource/Physical/ActiveReader.lean), [three preflight outcomes](RegScript/CSource/Physical/ActiveScan.lean), [byte traversal](RegScript/CSource/Physical/ActiveRun.lean), [state and effects](RegScript/CSource/Physical/ActiveEngine.lean) and [handler proofs](RegScript/CSource/Physical/README.md) |
 | `Clang/` | [Declarations](RegScript/CSource/Clang/Declarations.lean), [typed reader](RegScript/CSource/Clang/Verifier.lean), [checked imports](RegScript/CSource/Clang/Import.lean) and [normalization](RegScript/CSource/Clang/Canonical.lean) |
 | `Clang/` inverse checks | [Whole-tree reconstruction](RegScript/CSource/Clang/Inverse.lean) and [ABI-dependent handlers](RegScript/CSource/Clang/WordHandler.lean) |
 | `Clang/` parser proofs | [Tag decoding](RegScript/CSource/Clang/Tags.lean), [decimal literals](RegScript/CSource/Clang/Integer.lean), [one function](RegScript/CSource/Clang/Check.lean), [whole tables](RegScript/CSource/Clang/Table.lean) and [release inventory](RegScript/CSource/Clang/Release.lean) |
@@ -275,31 +289,36 @@ decoder functions to their models.
 
 Import [Symbolic.Spend](RegScript/Nano/Symbolic/Spend.lean) and open
 `RegScript.NanoBase.Symbolic`. For a transaction, use
-`Spend.compileRows tx idx program annex n ticks`. Supply the decoded
-program, the optional annex including its tag, the stream length and
-the remaining ticks before the entry charge. The result is a fixed
-`Schedule n`. Evaluate it with `schedule.eval w` for any `Vector UInt8 n`.
-The stream bytes never enter compilation.
+`Spend.compileRows tx idx paths program annex n ticks`. Supply the
+decoded program, the optional annex including its tag, the stream
+length and the tick balance before the entry charge. `paths` maps
+each input index to its authenticated leaf and siblings, or `none`
+when unavailable. The result is a fixed `Schedule n`. Evaluate it with
+`schedule.eval w` for any `Vector UInt8 n`. Only the length of the
+witness stream enters compilation.
 
-* `Spend.rows_eq` proves acceptance agrees with the local `Spend.execute`
-  after successful authentication of the selected input. This calls
-  `ReleaseInterpreter.run` with the earlier grammar. The compiler derives
-  the 0xda TapLeaf hash and uses the transaction, spent outputs, input
-  index and annex for SIGHASH at each site and flag. Authentication and
-  the initial tick balance remain the caller's responsibility.
-* For a standalone program with a supplied public context,
-  [Symbolic.Dispatch](RegScript/Nano/Symbolic/Dispatch.lean) provides
-  `compileRows ctx program n budget`. This lower-level API trusts the
-  context's digest provider. `circuit_eq` and `dispatchRows_eq` prove
-  acceptance equivalence to `ReleaseInterpreter.run` for all programs
-  and witnesses, including rejection.
+* `Spend.rows_eq` proves that after authenticating the selected input,
+  the result is `some (ReleaseHost.execute tx idx e paths ticks).isSome`
+  for its envelope `e`. The circuit checks acceptance only. The caller
+  authenticates the envelope, supplies the paths and sets the initial
+  balance. The compiler derives the `0xda` TapLeaf hash and computes
+  each SIGHASH from the transaction, spent outputs, site, flag and annex.
+* [`activeCircuit`](RegScript/Nano/Symbolic/ActiveDispatch.lean)
+  takes an explicit transaction context and VM context. It uses
+  `Extensions.reader` for main and routines. Its symbolic handlers cover
+  [direct CHAIN operands](RegScript/Nano/Symbolic/ActiveChain.lean),
+  [framed vectors and SHA256STREAM](RegScript/Nano/Symbolic/ActiveStream.lean)
+  and [authenticated path operations](RegScript/Nano/Symbolic/ActiveTap.lean).
+  `activeCircuit_eq` compares the predicate with `Extensions.run`.
+  The separate [`compileRows ctx program n budget`](RegScript/Nano/Symbolic/Dispatch.lean)
+  uses the earlier grammar and compares with `ReleaseInterpreter.run`.
 * [Word export](RegScript/Nano/Symbolic/Export.lean) checks the shared
   rows by reconstruction. A proved postorder emitter handles any failure
   of the optimization. `Schedule.size_le` bounds the number of rows by
   the unshared expression tree after expanding conditionals. The exporter
   stops counting once it knows the shared schedule fits this bound.
 * To enforce a specific row budget, pass
-  `Spend.circuit tx idx program annex n ticks` as `p` to
+  `Spend.circuit tx idx paths program annex n ticks` as `p` to
   `Schedule.within n p limit`. It stops before emitting an excess row
   and skips the fallback. `Schedule.within_eq` proves the cap and replay
   equivalence on success. An export error says nothing about acceptance.
@@ -367,6 +386,8 @@ reaching a signature check with valid lengths and enough budget.
 
 Run `lake build RegScript.Nano.Symbolic.Checks` for the
 [executable examples](RegScript/Nano/Symbolic/Checks.lean), including
+assigned and reserved TXGET and SPECSTR selectors before a failing
+VERIFY, direct CHAIN operands, framed SHA updates, missing paths,
 transaction and annex changes, row limits, a witness-dependent branch
 and a repeat through ordinal 255.
 
@@ -390,9 +411,9 @@ lake build RegScript.Nano.CPU.Checks RegScript.Nano.CPU.Release
   routed transitions for arbitrary input wires. Materializing that
   composition costs one transition per NanoBase clock.
 * [CPU.processor](RegScript/Nano/CPU/Release.lean) takes transaction
-  and presentation shapes. `CPU.receipt_eq` connects the ROM to Base
-  for a stream, program item, control block and optional annex.
-  This inherits the closed verifier's native proof dependencies.
+  and presentation shapes. `CPU.receipt_eq` connects the historical
+  closed bit program to `BaseMode.verify` for a stream, program item,
+  control block and optional annex. It uses the historical 4HALF decoder.
   The count measures bit operations and control slots. It gives no
   practical size bound in RegScript ticks.
 
@@ -400,13 +421,18 @@ lake build RegScript.Nano.CPU.Checks RegScript.Nano.CPU.Release
 
 The modules live under `RegScript/Nano/`. Declarations keep the
 `RegScript.NanoBase` namespace. Start with the [integrated verifier](RegScript/Nano/Verifier.lean)
-for `--nano`. For the closed bit program, start with the
+for `--nano`. Follow [`ActiveScan.reader_eq`](RegScript/Nano/Program/ActiveScan.lean),
+[`Control.activeRunWithEffects_eq`](RegScript/Nano/Control/Control.lean)
+and [`Bank.activeEffects_eq`](RegScript/Nano/Bank/ActiveEffects.lean)
+to compare the scanner, control flow and instruction effects with the
+active interpreter. For the historical closed bit program, start with the
 [receipt theorem](RegScript/Nano/Program/Receipt.lean) and trace one
 instruction back to the input.
 
 | Question | Where to look |
 | --- | --- |
 | Which inputs reach the program? | [Original spend](RegScript/Nano/Raw/Spend.lean), [directory spans](RegScript/Nano/Directory/Spans.lean) and [scanner membership](RegScript/Nano/Program/Membership.lean) |
+| How do the instructions compose? | [Instruction induction](RegScript/Nano/Program/DataProgram.lean), [direct and batched calls](RegScript/Nano/Mounted/BatchAtom.lean) and [SIZE PROGRAM](RegScript/Nano/Values/SizeProgram.lean) |
 | Which operations does a header select? | [Dispatch](RegScript/Nano/Presented/Walk.lean) combines instruction plans from `Walk/`. For example, follow a [bank instruction](RegScript/Nano/Walk/Bank.lean) into its [mounted read proof](RegScript/Nano/Mounted/BankRead.lean). |
 | Which bits can change? | [Register, bank and cursor layout](RegScript/Nano/Storage/StoreFrame.lean), [writes](RegScript/Nano/Storage/WriteSequence.lean) and [site cache](RegScript/Nano/Site/Cache.lean) |
 | How are the gates evaluated? | [Bit semantics](RegScript/Nano/Base.lean), [vector evaluator](RegScript/Nano/Circuit/Machine.lean) and [raw evaluation](RegScript/Nano/Raw/Evaluation.lean) |
@@ -452,8 +478,9 @@ check that the generated C is current and replay the proofs in Lean's
 kernel.
 
 ```sh
-lake build RegScript.Release generate_c
+lake build RegScript.Release RegScript.Nano.Symbolic.Checks generate_c
 lake exe generate_c --check
+lake env lean -DwarningAsError=true CheckActive.lean
 lake env leanchecker --fresh RegScript.Release
 ```
 
@@ -481,10 +508,10 @@ to see the executable specification reject it.
 | Word encoding | All 64 bits survive little-endian register serialization, `LOAD32` zero-extends four little-endian bytes, and canonical CompactSize round-trips every unsigned word. [Encoding](RegScript/WordEncoding.lean) |
 | Program header and effective weight | For every byte string, the C parser model and the specification agree on acceptance, memory region count, contribution, and bytes left unread. An accepted ULEB32 value has one encoding. A series of debits succeeds exactly when the budget covers it. Each input must cover its own debits. Block execution uses at most four ticks per unit of effective weight. [Header proof](RegScript/Header.lean) · [Compute rules](RegScript/Compute.lean) |
 | Internal budget reader in C | The standalone C verifier calls this kernel on one input. The kernel may stop adding contributions as soon as the total exceeds the limit. It returns the same result as adding the entire transaction first. On valid witness sizes, the running sum fits in 32 bits. [Imported function](RegScript/CSource/Reserve/Entry.lean) · [Arithmetic](RegScript/Admission.lean) |
-| Scheduled transactions | Admission uses authenticated declarations and the physical witness sizes. Each successful input accounts for its own allowance, including unused ticks. [Ordered inputs](RegScript/ReleasePool.lean) · [Combined theorem](RegScript/ScheduledPool.lean) |
-| C source model for Base | The standalone and pooled proofs compare acceptance and five work counters using the same cursor workspace throughout execution. On pooled success, ticks used plus ticks left equal the starting balance. Failure clears the balance and work counters. [Verifier](RegScript/CSourceReleaseVerifier.lean) · [Accounting](RegScript/CSourceReleaseAccounting.lean) |
+| Scheduled transactions | Admission uses authenticated declarations and physical witness sizes. Each successful input accounts for its own allowance, including unused ticks. [Ordered inputs](RegScript/ReleasePool.lean) · [Path table and accounting](RegScript/ScheduledActivePool.lean) |
+| C source model for Base | With workspace available, the resident and scheduled source models agree with the corresponding verifiers on verdict, balance and five counters. On success, ticks used plus ticks left equal the starting balance. Failure clears the balance and work counters. [Source comparison](RegScript/CSource/Public/Active.lean) · [Resident accounting](RegScript/ActiveBase.lean) · [Scheduled accounting](RegScript/ScheduledActive.lean) |
 | SHA-256 work charges | The C charge calculations agree with the specification on permitted sizes. The chain charge counts the SHA-256 blocks in each full preimage. Pricing the initial Merkle leaf at the parent rate rounds up by at most one tick. [C pricing](RegScript/CSourceCompute.lean) · [Zero-round example and proof](PROOF_TRUST.md#where-can-c-hash-pricing-disagree-with-natural-numbers) · [Charge bounds](RegScript/Compute.lean) |
-| Memory regions and routines | The directory limits the shared arena to 520,000 bytes. The directory fixes the cursor bindings and the stored body addresses for nested calls. [Arena and verifier body](RegScript/CSource/Physical/Body.lean) · [Routine execution](RegScript/CSource/ExecRange/Declared.lean) · [Directory spans](RegScript/Nano/Directory/Spans.lean) |
+| Memory regions and routines | The directory limits the shared arena to 520,000 bytes. The directory fixes the cursor bindings and the stored body addresses for nested calls. [Physical state](RegScript/CSource/Physical/ActiveEngine.lean) · [Routine execution](RegScript/CSource/Physical/ActiveRun.lean) · [Directory spans](RegScript/Nano/Directory/Spans.lean) |
 | Compact Zstd | For every tagged item and physical size, the C decoder model and executable Lean decoder agree with the wire model on rejection, output bytes and the sequence trace. [Decoding](RegScript/ZstdNativeDecode.lean) · [Four C entry points](RegScript/ZstdABI.lean) · [Proof scope](../studies/stark/zstd16/README.md#what-lean-proves) |
 
 The memory region proof checks that `EMPTY` starts with zero live cells and
@@ -495,17 +522,32 @@ fixed-width and variable-width values.
 
 ### What the verifier theorem compares
 
-The resident C source model and Base both use the earlier instruction
-set. They receive the decoded program in memory.
-`BaseMode.verifyWith_eq` allows any common decoder.
-`BaseMode.verifyZstd_eq` compares the [C entry model](RegScript/ZstdABI.lean)
-with the executable Lean decoder used by Base. The C caller checks the
-size, applies the expansion limit and supplies the output span. The
-decoder reads the prefix again. Both paths agree with a wire model
-that reads individual bits and copies one byte at a time.
-`ReleaseHost.resolve_committed` requires the output commitment to match
-for each successful resolution, including a raw item beginning with
-`04`. [Resident proof](RegScript/BaseModeProof.lean) · [Authentication](RegScript/ReleaseHost.lean)
+[`Headline.base_active`](RegScript/ActiveBase.lean) starts from a
+transaction, selected input, physical witness, path service and tick
+balance. It authenticates the original witness and checks admission
+using the transmitted program size. [`ReleaseHost.execute`](RegScript/ReleaseSpend.lean)
+charges entry on the decoded program and runs the active instructions.
+Failure gives a false verdict, zero balance and zero counters.
+Success fixes both remaining balances, the amount spent, dispatches,
+hash calls and compression blocks. The theorem compares natural numbers
+so a wrapped 32-bit counter cannot satisfy it.
+
+[`Public.active_resident`](RegScript/CSource/Public/Active.lean) connects
+the resident source model to this result. It uses the
+[native Zstd model](RegScript/ZstdABI.lean) for decoding and
+[`PhysicalBody.active_eq`](RegScript/CSource/Physical/ActiveScan.lean)
+for execution. The latter covers programs up to 4,000,000 bytes with
+workspace available. The [physical reader](RegScript/CSource/Physical/ActiveReader.lean)
+scans main and routine spans. [Execution](RegScript/CSource/Physical/ActiveRun.lean)
+rereads the visited byte ranges, including repeat bodies and aliased
+routine calls, with the [physical instruction effects](RegScript/CSource/Physical/ActiveEngine.lean).
+The separate [native driver stack proof](RegScript/CSource/Physical/Body.lean)
+uses the earlier framing rules.
+
+[`ReleaseTransport.raw_first`](RegScript/ReleaseTransport.lean) gives a
+matching raw commitment priority even when the first byte is `04`.
+The [resident authentication proof](RegScript/ReleaseHost.lean)
+requires the output commitment to match for every successful resolution.
 
 For larger compact items, [`Scheduled.active`](RegScript/ScheduledActive.lean)
 checks execution reads as it runs the active instructions. The CLI retains
@@ -514,12 +556,24 @@ An instruction can reach an earlier page only if its slot still holds
 that page. [`activeRun_success`](RegScript/ExecutionActive.lean) proves
 that an accepted run produces the same full state as execution without
 page constraints. `activeUnrestricted` also covers failures when the
-reader permits every access.
+reader permits every access. [`Public.active_scheduled`](RegScript/CSource/Public/Active.lean)
+compares the source model with `Scheduled.active`, including rejection
+on a missing page. [`Scheduled.active_resident`](RegScript/ScheduledActive.lean)
+proves that resident Base returns the same observation on unscheduled
+inputs and rejects presentations that need a tape.
 
 [`Scheduled.activeTransaction_iff`](RegScript/ScheduledActivePool.lean)
-characterizes the ordered receipts after admission. `active_conservation`
-proves that each receipt’s spent and remaining ticks sum to four times
-that input’s allowance.
+characterizes the ordered receipts after admission. The transaction
+verifier builds a shared table of authenticated paths by original input
+index. `presentedPaths_register` identifies the selected path for each
+participating input and `presentedPaths_other` excludes unrelated inputs.
+`active_conservation` proves that each receipt’s spent and remaining
+ticks sum to four times that input’s allowance.
+
+[`Public.active_transaction`](RegScript/CSource/Public/ActivePool.lean)
+proves the same whole-transaction result with the native decoder model
+and source reservation logic, assuming workspace availability. It
+uses the same witnesses for admission, the path table and execution.
 
 For the earlier instruction set, [`Scheduled.source_eq`](RegScript/Scheduled.lean)
 connects the size query, expansion check, paged decoding, authentication
@@ -550,7 +604,7 @@ proves exact recovery of these choices and zero high padding.
 [`Trace.feasible_iff`](RegScript/ExecutionSchedule.lean) applies the
 criterion to the actual matches and execution reads. It holds for
 fixed P2 blocks which already decode with some schedule. The new
-schedule must satisfy both sets of reads. For a successful spend,
+schedule must satisfy both sets of reads. For the earlier instruction model,
 [`transaction_repack`](RegScript/ScheduledTransactionRepack.lean)
 constructs a greedy replacement of the same length. If the changed
 item misses the raw commitment it preserves every transaction
@@ -585,33 +639,19 @@ lake env leanchecker --fresh RegScript.ZstdFseState
 python3 -B check_zstd.py
 ```
 
-In the release verifier theorem, one side models the C source.
-Lean reads the C declarations through
-Clang and models how the verifier reads and writes bytes, runs
-instructions, and updates counters. The other side parses the program
-and runs it on the specification’s registers and memory regions. The two sides
-agree on acceptance, the input balance, and five counters. The
-counters record work spent, work remaining, instructions executed, hash
-calls, and SHA compression blocks.
-
-The standalone verifier reserves work for one raw input. The pooled
-verifier receives the input’s balance, the decoded program, and
-the program item’s transmitted length. The transaction theorem checks
-the program against the spent output. It tries the raw bytes first and
-tries compact Zstd only if the raw bytes fail to match. The default
-CLI uses [scheduled verification](RegScript/ScheduledActive.lean) above
-128 KiB for compressed programs. Raw programs of any admitted size
-have no schedule. The Nano modes retain their resident restrictions.
+The default CLI uses [scheduled verification](RegScript/ScheduledActive.lean)
+above 128 KiB for compressed programs. Raw programs of any admitted size
+have no schedule. Base and integrated Nano require resident inputs.
 The [funded tests](check_scheduled.py) change only the first choice
 on two presentations that decode to the same program. Evicting page 0
 rejects a call to that page. Skipping the call still passes.
-[Imported entries](RegScript/CSource/Public/Release.lean) · [Physical machine](RegScript/CSourceReleaseVerifier.lean) ·
-[Independent execution](RegScript/ReleaseInterpreter.lean) · [Authenticated transport](RegScript/ReleasePresented.lean)
+[Physical machine](RegScript/CSource/Physical/README.md) ·
+[Independent execution](RegScript/ReleaseInterpreter.lean) · [Authenticated transport](RegScript/ReleaseTransport.lean)
 
 ### One tape for all spends
 
 [`GoodSchedule`](RegScript/GoodSchedule.lean) asks whether one replacement
-tape can preserve the resident interpreter’s result for **every** host,
+tape can preserve the earlier `ReleaseInterpreter.run` result for **every** host,
 argument stream and starting balance. The question fixes the compressed
 blocks and assumes they already decode successfully. Through 128 KiB
 there is no tape. For a larger program, `feasible_iff` requires in-bounds
@@ -760,7 +800,9 @@ proofs that evaluate the generated operations directly from proofs
 that model the behavior of a fixed sequence of C statements.
 
 The release tree checks target LP64. Some individual proofs also
-cover 32-bit `size_t`. The [fresh workspace proofs](RegScript/CSource/Public/Resident.lean)
+cover 32-bit `size_t`. The active source comparisons assume available
+workspace. For the earlier instruction model,
+the [fresh workspace proofs](RegScript/CSource/Public/Resident.lean)
 distinguish three outcomes. A failed constructor prevents the call.
 A failed bank allocation clears the outputs and sets the workspace
 error. Otherwise the verdict and counters agree with the ordinary
@@ -804,25 +846,39 @@ reads and checks seven bytes. Paste it as one line.
 ```
 
 The expected reply has `ok` true, `successMarker` false, 5 ticks spent,
-995 remaining, two dispatches and zero hashes. Change the first witness byte to see a
-rejection with a zero balance and zero receipt. The runner verifies one
-input of a supplied transaction. Supply every input and spent output for
-signature hashing and indexed `TXGET` fields. Only the selected input
-has a witness in this mode, so `INPUT_LEAFHASH` and `LOADPATH` can
-access only its authenticated path.
-Transaction IDs use serialized outpoint byte order.
-Amounts are integer satoshis, scripts and witness items are hex strings,
-and `ticks` is the allowance in ticks for this input.
-JSON parsing errors terminate the process with an input error.
+995 remaining, two dispatches and zero hashes. Change the first witness
+byte to see a rejection with a zero balance and zero receipt. Supply
+every input and spent output for signature hashing and indexed `TXGET`
+fields. In single-input mode only the selected input has a witness, so
+[`Scheduled.singlePaths`](RegScript/ScheduledActive.lean) exposes only
+its authenticated path to `INPUT_LEAFHASH` and `LOADPATH`.
+Transaction IDs use serialized outpoint byte order. Amounts are integer
+satoshis, scripts and witness items are hex strings, and `ticks` is the
+allowance in ticks for this input. JSON parsing errors terminate the
+process with an input error.
 [CLI](BaseRunner.lean) · [Resident modes](RegScript/Resident.lean) · [Signed replay](#replay-current-spend-fixtures)
 
-Single-input replies set `successMarker` when the verifier accepted
-through structural SUCCESS. A completed empty main also dispatches zero
-instructions, but leaves this field false. Rejections always leave it
-false. For policy checks on decoded bytecode, pass `--scan` and send
-`{"program":"00f0"}`. The public scanner returns `"success-marker"`,
-`"complete"` or `"invalid"`. Preflight does not verify authentication,
-funding or execution.
+**How did this input succeed?** Single-input replies set
+`successMarker` when the selected verifier accepted through structural
+SUCCESS. The runner checks that verifier’s reader on the authenticated,
+decoded program. A completed empty main also dispatches zero instructions
+and leaves this field false. Rejections always leave it false.
+[`ReleaseHost.marker_run`](RegScript/ActiveScan.lean) proves that a funded
+marker stops after directory initialization with the stream untouched.
+
+For a policy check on decoded bytecode, pass `--scan` and send one
+request per line.
+
+| Request | Reply | [`rs_scan_program`](../interpreter/register_script.h) |
+| --- | --- | --- |
+| `{"program":"00"}` | `"complete"` | `RS_SCAN_COMPLETE` |
+| `{"program":"00f0"}` | `"success-marker"` | `RS_SCAN_SUCCESS` |
+| `{"program":"00b030"}` | `"invalid"` | `RS_SCAN_INVALID` |
+
+The [public scanner](RegScript/ActiveScan.lean) covers unused routines
+and both IF arms. Preflight alone says nothing about authentication,
+funding or runtime success. [`activePreflight_eq`](RegScript/CSource/Physical/ActiveScan.lean)
+compares all three outcomes with the physical reader.
 
 Pass `--transaction` to [reserve and settle](RegScript/ScheduledActivePool.lean)
 a whole transaction. Replace `inputIndex`, `ticks` and the top-level
@@ -842,22 +898,25 @@ For the example above, set `blockRemaining` to 1000 and move the same
 witness into the input with `regscript` set to true. The reservation
 costs 188 WU, leaving 812 WU. The input starts with 752 ticks.
 The single receipt spends 5, leaving `remaining` equal to 747.
-The runner lists `receipts` in participating input order.
+The runner lists the five counters for each participating input in
+order under `receipts`. Use `--scan` on the decoded programs for
+per-input marker diagnostics in this mode.
 A failed transaction returns
 `{"ok":false}` without publishing partial receipts.
 [Signed example with three inputs](check_scheduled.py)
 
-Pass `--nano` to use the integrated Nano verifier for the single-input JSON.
-It checks the commitment, then runs Nano’s implementations of the scan,
-registers, memory regions, instructions, cryptography, and work accounting.
-`NanoBase.verifyWith_eq` proves the result agrees with Base for the same
-decoder on every transaction, witness, input index, and starting
-balance. The C theorem
-also assumes a resident workspace and successful cleanup.
-[Integrated entry](RegScript/Nano/Verifier.lean) · [C-source theorem](RegScript/BaseModeProof.lean)
+Pass `--nano` for integrated Nano on the same single-input JSON.
+[`NanoBase.active_eq`](RegScript/Nano/Verifier.lean) proves agreement
+with resident Base for any shared decoder, transaction, witness, input
+index, path service and starting balance. [`Headline.source_nano_eq`](RegScript/Headline.lean)
+adds the source model under its workspace assumption. The two
+[partial substitutions](RegScript/ActiveBase.lean) also run the active
+instructions. `--nano-hash` uses Nano SHA-256. `--nano-frame` also
+uses the compiled Nano reader and commitment comparison.
 
-Pass `--nano-raw` to run `RawSpend.verify` on raw inputs. The closed
-bit circuit still models the historical 4HALF decoder. The CLI accepts
+Pass `--nano-raw` only to study the historical scalar circuit. It uses
+the earlier instruction grammar and 4HALF decoder. A newly assigned
+opcode can look like a SUCCESS marker to that reader. The CLI accepts
 a selector-prefixed item in this mode only if it authenticates as raw.
 For each input shape, `RawSpend.program` expresses the whole verifier as one
 program over bits. Give it the original transaction, witness, and
@@ -869,27 +928,32 @@ literals, NAND, sequences, branches, bounded loops, and rejection.
 [Raw verifier](RegScript/Nano/Raw/Verifier.lean) · [Original inputs](RegScript/Nano/Raw/Spend.lean) ·
 [Bit evaluator](RegScript/Nano/Circuit/Machine.lean) · [Lowering and proofs](../studies/regscript-base.md#from-base-to-bit-registers)
 
-For the historical transport, `RawSpend.verify_eq` proves that scalar
-NanoBase and Base return the same receipt for every transaction, input
-index, witness item list and tick budget.
-`RawSpend.program_eq` states the result on the original transaction and
-witness pins of the closed bit program. Scanner membership supplies the
-instruction proof for every reachable main and routine opcode, including
-PATH inside IF, REPEAT, CALL or BATCH. `RawSpend.cSource_eq` connects the
-same observation to the source-linked C entry with its workspace available
-and successful host finalization.
+For this historical model, `RawSpend.verify_eq` proves that scalar
+Nano and `BaseMode.verify` return the same receipt for every transaction,
+input index, witness item list and tick budget. `RawSpend.program_eq`
+states the result on the original transaction and witness pins of the
+closed bit program. Scanner membership supplies the instruction proof
+for every reachable main and routine opcode, including PATH inside IF,
+REPEAT, CALL or BATCH. `RawSpend.cSource_eq` relates that observation to
+the earlier source model with workspace available and successful host
+finalization.
 [All-input theorems](RegScript/Nano/Program/Receipt.lean) · [Scanner membership](RegScript/Nano/Program/Membership.lean) · [PATH instruction](RegScript/Nano/Path/Atom.lean)
 
-From `lean/`, run `python3 -B bench_modes.py` for the authenticated
-integrated Nano, Base and regular C comparison. Its default suite includes
-both SHRINCS paths and the current FIPS program. It stops on receipt
-disagreements. Use `--spend wots-05` to time a shared control or add
-`--nano-raw --samples 3 --timeout-seconds 90` for the scalar entry.
+From `lean/`, run `python3 -B bench_modes.py --single-pass` to check
+one authenticated spend per mode on each workload. Omit `--single-pass`
+for calibrated timings. The [benchmark](bench_modes.py) compares
+integrated Nano, resident Base and native C on the same inputs. It
+checks the preflight result before timing and the receipt on every
+iteration. The Lean driver prepares the authenticated path service
+before starting the timer. The suite includes both SHRINCS paths, the
+167-byte FIPS program with direct CHAIN operands, its fixed-slot
+counterpart and a TXGET, LOADPATH and TAPBRANCH example.
 
-The historical Base and Nano evaluators use the fixed-slot FIPS-205
-example, which loads each WOTS+ state and digit explicitly. To time
-one complete verification with a one-minute process limit, run
-`python3 -B bench_modes.py --nano-raw --spend fips-reconstructed --single-pass --timeout-seconds 60`.
+Use `--nano-hash` or `--nano-frame` to time the partial substitutions.
+For the historical scalar evaluator, select a compatible workload,
+for example `python3 -B bench_modes.py --nano-raw --spend empty-main --single-pass`.
+The benchmark reports a disagreement if the historical scanner treats
+an assigned operation as a marker. It does not skip incompatible cases.
 
 The scalar evaluator keeps its bits in a tree indexed by storage address.
 A copy between separate ranges can share the source frame. A write
@@ -897,51 +961,70 @@ replaces only the addressed bits. When the ranges overlap, the evaluator
 copies the bits in the same order as the gates.
 [Frame store](RegScript/Nano/Storage/PinStore.lean) · [Scalar copies](RegScript/Nano/Storage/CheckedLoad.lean)
 
-The normal `check_spends.py` run compares all seven raw receipt fields
-on the raw signed key-hash spend, including exact
-and insufficient funding and a changed signature. Run
-`python3 -B check_raw_boundaries.py --nano-raw` after building the
-benchmark executables to replay CompactSize, a skipped repeat before
-a positioned SIGHASH, literal and register Schnorr expectations on
-an explicit curve, and direct and batched calls over a shared memory
-region. The positioned case checks the digest against a witness
-and rejects the unpositioned digest. The Lean release
-and Nano interpreters use the header offset for the positioned case.
-The harness prints a limit separately from a measured latency. The
-`--nano-hash` and `--nano-frame` flags isolate earlier substitutions.
+The default [spend replay](check_spends.py) separately checks scalar
+Nano on raw controls and a signed key-hash spend, including exact
+funding, insufficient funding and a changed signature. Adding
+`--nano-raw` to the replay attempts **all** raw fixtures with this
+historical evaluator and can expose differences on active bytecode.
+For more scalar tests, run `python3 -B check_raw_boundaries.py --nano-raw`
+after building the benchmark executables. The checks cover CompactSize,
+a skipped repeat before a positioned SIGHASH, literal and register
+Schnorr expectations on an explicit curve and calls over shared memory.
+The positioned case checks the digest against a witness and rejects
+the unpositioned digest.
 [Measurements and methodology](../posts/running-regscript-base.md#how-fast-are-the-executable-paths)
 
 ### Replay current spend fixtures
 
-From `lean/`, run the two checks in `active-model-agreement` independently.
+From `lean/`, run both parts of the
+[`active-model-agreement` CI job](../.github/workflows/pages.yml).
 The [receipt check](check_spends.py) uses Python 3.14 with
 `compression.zstd` and Node.js. The [native replay](check_native_spends.py)
 builds the C library with Make and needs `libcrypto` and `libsecp256k1`
 available through `pkg-config`.
 
 ```sh
-lake build RegScript.Release RegScript.Nano.Symbolic.Spend
+lake build RegScript.Release RegScript.Nano.Symbolic.Checks
 lake env lean -DwarningAsError=true CheckActive.lean
 ```
 
 ```sh
-python3 -B check_spends.py
+CC=clang python3 -B -u check_spends.py
 ```
 
-The first check requires the [active theorem statements](CheckActive.lean)
-for the resident receipt and symbolic circuit acceptance. It checks
-their [axiom dependencies](PROOF_TRUST.md#extended-instructions).
-The second compares the same signed spends across Python, native C,
-[public Lean](ReplaySpends.lean), the scheduled verifier, resident Base
-and integrated Nano. Any disagreement fails CI, including a wrong work
-count on an accepted spend.
+**Check what the theorems prove.** CI builds `RegScript.Release`
+first and reuses it for the symbolic checks. [CheckActive](CheckActive.lean)
+requires `Headline.base_active` and `Spend.rows_eq` to prove the stated
+receipt and circuit properties against `ReleaseHost.execute`. It also
+checks the resident, scheduled and whole-transaction source comparisons
+and agreement with the three active Nano modes. It permits only
+`propext`, `Classical.choice` and `Quot.sound` in those proofs. The
+[release kernel replay](#checking-the-release-proofs) is a separate job.
 
-**Eight signed examples expose the gap.** Base and Nano reject the
-five SLH-DSA examples and both SHRINCS paths that use direct `CHAIN`
-operands. Both accept `feature-tour` after zero dispatches and 127
-ticks. The active verifier executes 265 instructions and spends 1,454
-ticks. Both raw and compact presentations of `feature-tour` expose
-the same error. With only 1,453 ticks the older models still accept it.
+**Compare every signed receipt.** The replay uses one corpus for all
+active modes, including every smaller compact Zstd presentation with
+its own physical reservation. Native C, Python and
+[public Lean](ReplaySpends.lean) require an ordinary scan for signed
+fixtures. Each active single-input CLI mode must match the verdict, marker
+flag, balance and all five counters. The job checks full funding, exact
+funding, one tick short and a changed program for every presentation.
+It also checks a changed key-hash signature. The replay step still runs
+when the theorem check fails so both kinds of failure remain visible.
+
+**Why these checks matter.** Earlier proofs compared implementations
+that shared the old grammar. The test harness excluded five SLH-DSA
+programs and both SHRINCS paths from the Base and Nano comparison
+because those models lacked direct `CHAIN` operands. It added
+`feature-tour` only after the comparison. The old scanner treated
+an assigned operation in that program as structural SUCCESS
+and accepted after 127 ticks with zero dispatches. The active models
+execute 265 instructions, spend 1,454 ticks and reject at 1,453 ticks
+on both raw and compact presentations.
+
+The local migration replay matched 57 raw and 15 compact spends in
+native C and public Lean. Scheduled, Base, Nano hash, Nano frame and
+integrated Nano each matched all 289 checks on these presentations.
+The separate historical scalar tests do not define the active corpus.
 
 For the other checks, run the following commands separately.
 
@@ -959,17 +1042,13 @@ separate malformed Huffman headers. With a generated Stwo fixture, run
 to check its 5,867-byte tagged item against the original program.
 [Wire differential](check_four_h.py)
 
-[Public Lean replay](ReplaySpends.lean) checks the program commitment
-for each raw and compact Zstd spend. It computes the BIP 341
-digest and the budget for the serialized witness, then compares ticks
-left, instructions executed, hash calls, and SHA compression blocks with
-the expected results. The counter example checks commitments to two
-outputs. Changing the locktime invalidates the signed key-hash,
-SLH-DSA and SHRINCS examples. The replay checks exact funding and one
-tick short for every spend, and a changed signature for the direct
-`CHAIN` examples.
-For standard SLH-DSA it also extracts the public key from the program
-and verifies the signature with `SLH128s.verify`.
+[Public Lean replay](ReplaySpends.lean) checks the program commitment,
+BIP 341 digest, authenticated path, serialized witness budget and work
+counters. For the direct `CHAIN` examples, it also rejects a changed
+signature randomizer and a transaction with a changed locktime. For
+standard SLH-DSA it extracts the embedded public key and checks the
+signature independently with `SLH128s.verify`. The signed key-hash
+controls include a depth-zero spend and an independent BIP 340 check.
 [Authenticated execution](RegScript/ReleaseSpend.lean)
 
 ## Reproduce the previous complete C-source theorem
@@ -1581,10 +1660,13 @@ routine require distinct signatures.
 
 ## Compile the VM to C and measure verification
 
-The benchmark builds the `0xda` standalone verifier through Lean's C
-backend and links it with the Lean runtime. The executable calls the same scanner, evaluator,
-SHA functions and Schnorr verifier used in the model. Lake writes one C
-file per module. Run these commands at the repository root.
+The [standalone benchmark](Benchmark.lean) builds the `0xda` verifier
+through Lean’s C backend and links it with the Lean runtime. It uses
+the active reader and the model’s SHA and Schnorr functions. Neither
+standalone driver has a transaction callback, so executing TXGET or
+LOADPATH fails. Preflight still frames these operations in skipped
+branches. Use [`bench_modes.py`](bench_modes.py) for authenticated
+transaction access. Run these commands at the repository root.
 
 ```sh
 (cd lean && lake build regscript_bench)
@@ -1606,8 +1688,10 @@ transaction hashing are outside the timer. C uses its public `rs_verify`
 entry point, including witness framing and budget calculation, with a
 reused in-memory workspace. Lean runs the corresponding standalone
 entry point with the same witness. Each process warms up once and checks
-acceptance and remaining work on every iteration. Before timing, both drivers must
-also reject the SLH signature with its last authentication byte changed.
+acceptance and remaining work on every iteration. Before timing, both
+drivers must reject the SLH signature with its last authentication
+byte changed and a program that requires transaction access. The
+workloads include both SHRINCS templates and the 167-byte FIPS verifier.
 
 The runner calibrates iterations independently for each implementation
 and alternates which implementation runs first in each paired batch.
