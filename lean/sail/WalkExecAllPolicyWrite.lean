@@ -4,7 +4,7 @@ import PolicyDataLiteral
 /-! The policy frame reserves a 520-byte buffer for byte operations.
   Numeric operations use its first eight bytes. A binary tail can
   resume after memcpy or memset before entering the writer. The writer
-  returns to policy + 751 with the reader and walker spills intact. -/
+  returns to policy + 771 with the reader and walker spills intact. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
@@ -34,20 +34,20 @@ theorem Paid.policyReject {wire : Bytes}
 theorem Paid.policyWrite {args rest out : Bytes} {cost : Nat} {start : Cpu}
     (paid : Paid e (invariant e (Cells e lengths storage)) k pos b (args ++ rest)
       st start a z work calls cursor w)
-    (origin : e.addr = 0x19800)
+    (origin : e.addr = 0x1b4f0)
     (code : ControlCode e.text e.bytes e.addr e.site e.start site policy take reader)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
     (move : PolicyOp.Move.Linked e.text e.bytes policy operand source writer cell)
     (write : ValueWriter e lengths storage effects defs writer)
     (saved : WalkCaller e.domain e.v w t e.caller e.pc h e.site e.owner)
-    (call : PackedCall e.domain w t (e.site+216) (e.start+357) b kind h)
+    (call : PackedCall e.domain w t (e.site+216) (e.start+532) b kind h)
     (kept : WalkSpills e.v m h) (changed : ReadStep e.v m z)
     (charged : ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length
       e.addr e.bytes (bodyCost (Batch.unitCost work) cost) (calls+1)
       (k.reader e.activation e.dir (pos+1+args.length) rest) e.activation.stack)
     (fits : out.length ≤ 520) (enough : cost ≤ (dispatchState st).remaining)
-    (result : ∃ n u r, PolicyOp.Move.Write e.domain t u (e.start+357) policy r
+    (result : ∃ n u r, PolicyOp.Move.Write e.domain t u (e.start+532) policy r
         (PolicyOp.base t+16) out ∧ (∀ i, u i < 2^64) ∧
         (∀ i, i < PolicyOp.base t+16 ∨ PolicyOp.base t+536 ≤ i → r i = m i) ∧
         Link.AtPC e.text e.domain s n writer u r) :
@@ -59,7 +59,7 @@ theorem Paid.policyWrite {args rest out : Bytes} {cost : Nat} {start : Cpu}
   have := call.top.trans saved.args.sp
   have := arg.sp
   have written : ReadStep e.v r m := fun i stack _ _ => same i (by omega)
-  have abi : WriteCall e s u r writer (policy+751) (b.toNat%16) (PolicyOp.base t+16) out :=
+  have abi : WriteCall e s u r writer (policy+771) (b.toNat%16) (PolicyOp.base t+16) out :=
     ⟨regs, arg.link, arg.machine.trans (call.machine.trans saved.call.machine),
       arg.dest.trans call.dst, arg.ptr, arg.len, arg.value, _, entered⟩
   refine write (args := args) (rest := rest) paid abi (written.trans changed) ?_

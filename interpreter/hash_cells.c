@@ -19,7 +19,7 @@ static bool cell_hash(Machine *m, RsSpan value, uint8_t hash[32])
 }
 
 /* A remote object is untrusted. Only expose the locally verified copy,
- * and keep it stable until all operands of this instruction are consumed. */
+ * and keep it stable until its consumer releases the borrowed spans. */
 static bool fetch_cell(Machine *m, const uint8_t key[32], size_t len, RsSpan *out)
 {
     RsWorkspace *w = m->w;
@@ -29,8 +29,10 @@ static bool fetch_cell(Machine *m, const uint8_t key[32], size_t len, RsSpan *ou
         cells->dispatch = m->result.dispatches;
         cells->used = 0;
     }
-    /* Valid binary operations need at most two full operands. HASH and
-     * CHAIN accept at most 1024 vector bytes, JOIN at most 520. */
+    /* Binary operations need at most two full operands. CHAIN accepts
+     * at most 1024 preimage bytes, JOIN at most 520 output bytes. CHAIN
+     * releases an indexed digit string before borrowing the prefix.
+     * SHA256STREAM releases each external operand before the next. */
     if (len > sizeof(cells->scratch) - cells->used) return false;
     uint8_t *copy = cells->scratch + cells->used;
     size_t size = cells->store.get(cells->store.user, key, copy, len);

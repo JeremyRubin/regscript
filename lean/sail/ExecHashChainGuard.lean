@@ -45,9 +45,9 @@ private theorem chainShape.frame (frame : Frame domain v w pc m) :
   exact frame
 
 private theorem ChainFeeCode.roundCount (code : ChainFeeCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+177) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+272) w m)
     (index : w 19 = first) (endAt : w 16 = stop.toNat) (ordered : first ≤ stop.toNat) :
-    Link.AtPC text domain s (fuel+1) (start+178) (put w 20 (stop.toNat-first)) m := by
+    Link.AtPC text domain s (fuel+1) (start+273) (put w 20 (stop.toNat-first)) m := by
   have amount : rv.subWord (w 16) (w 19) = stop.toNat-first := by
     have := stop.toNat_lt
     rw [index,endAt]
@@ -59,7 +59,7 @@ private theorem ChainFeeCode.roundCount (code : ChainFeeCode (loadLinked text 0)
 
 theorem ChainFeeCode.validate (code : ChainFeeCode (loadLinked text 0) start)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+164) w m)
+    (hit : Link.AtPC text domain s fuel (start+259) w m)
     (active : Active domain v w pc m)
     (field : w 10 = packed.toNat) (index : w 19 = first) (count : w 12 = n)
     (sum : w 11 = pre) (room : pre ≤ 520*64)
@@ -68,7 +68,7 @@ theorem ChainFeeCode.validate (code : ChainFeeCode (loadLinked text 0) start)
     let size := 1+packed.toNat%32
     if pre+width+size ≤ 1024 ∧ len = size ∧ first ≤ stop.toNat then
       ∃ u k, ChainShape domain v u pc m n first stop.toNat width size (pre+width+size) ∧
-        u 12 = n ∧ Link.AtPC text domain s k (start+178) u m
+        u 12 = n ∧ Link.AtPC text domain s k (start+273) u m
     else PolicyOp.Answer text domain s v pc m false := by
   let width := 1+packed.toNat/32
   let size := 1+packed.toNat%32
@@ -90,7 +90,7 @@ theorem ChainFeeCode.validate (code : ChainFeeCode (loadLinked text 0) start)
   have next := hit.then_tail image (by decide) test
   let r := put t 13 len
   have checked : Link.AtPC text domain s (fuel+9+2)
-      (if len ≠ size then start+288 else start+175) r m := by
+      (if len ≠ size then start+338 else start+270) r m := by
     apply next.then_segment image (by decide)
     rw [code.seed,live.sp,show rv.plus (base v) 56 = base v+56 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun i lo hi => live.stack.mapped i (by omega) (by omega)) seedLen ?_
@@ -107,7 +107,7 @@ theorem ChainFeeCode.validate (code : ChainFeeCode (loadLinked text 0) start)
   rw [if_neg (fun ne => ne fits)] at checked
   let q := put r 16 stop.toNat
   have stopRead : Link.AtPC text domain s (fuel+9+2+2)
-      (if stop.toNat < first then start+287 else start+177) q m := by
+      (if stop.toNat < first then start+337 else start+272) q m := by
     apply checked.then_segment image (by decide)
     rw [code.stop,held.sp,show rv.plus (base v) 120 = base v+120 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun i lo hi => held.stack.mapped i (by omega) (by omega)) last ?_

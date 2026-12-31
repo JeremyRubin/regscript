@@ -73,7 +73,7 @@ def SourceExecution (svc : Option Link.Services) (extra : Nat → Prop)
     (∀ k, v 10+28 ≤ k → k < v 10+36 → a k = initial k) →
     CallerBytes v workspace width owner (storageBytes dir) initial a →
     StartupFields v a initial →
-    (∀ defs, ReleaseControl.definitionsUsing ReleaseControl.frame dir = some (.ready defs) →
+    (∀ defs, ReleaseControl.definitionsUsing Extensions.reader dir = some (.ready defs) →
       RoutineTable domain v a program (caller 11) addr bytes dir defs) →
     PushRows domain v a workspace lengths storage dir (initialBanks dir.banks) →
     CursorRows v a workspace dir.cursorBanks (List.replicate dir.cursorBanks.length 0) →
@@ -91,7 +91,7 @@ theorem ReadyMain.sources
     (ready : ReadyMain text domain s v caller pc m a site start owner workspace width
       dir program addr bytes work calls)
     (data : RuntimeDirectory domain v m program (caller 11) addr bytes dir)
-    (recorded : ∀ defs, ReleaseControl.definitionsUsing ReleaseControl.frame dir = some (.ready defs) →
+    (recorded : ∀ defs, ReleaseControl.definitionsUsing Extensions.reader dir = some (.ready defs) →
       Recorded v 0 m defs)
     (banks : MoveBanks domain v a workspace width lengths storage (initialBanks dir.banks))
     (rows : PushRows domain v a workspace lengths storage dir (initialBanks dir.banks))
@@ -132,7 +132,7 @@ theorem WithRegisters.finishSources
     (entry : DequeCaller domain v caller pc) (space : ArenaSpace domain v workspace slots width)
     (parsed : ReleaseDirectory.parse program = some (dir,cost))
     (data : RuntimeDirectory domain v m program (caller 11) addr bytes dir)
-    (recorded : ∀ defs, ReleaseControl.definitionsUsing ReleaseControl.frame dir = some (.ready defs) →
+    (recorded : ∀ defs, ReleaseControl.definitionsUsing Extensions.reader dir = some (.ready defs) →
       Recorded v 0 m defs)
     (preserved : ∀ k, CallerByte v workspace width k → clearLengths m workspace k = initial k)
     (stream : StreamCounters v (clearLengths m workspace) length pos)

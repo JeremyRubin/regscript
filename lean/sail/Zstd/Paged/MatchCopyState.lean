@@ -35,7 +35,7 @@ structure CopyRegs (w t : Registers) (dst dist n : Nat) : Prop where
   n : t 8 = n
 
 def Done (domain : Nat → Prop) (w : Registers) (m : RAM) (s : Cpu) :=
-  ∃ r, Held w r ∧ Resume domain s (9203+194) r m
+  ∃ r, Held w r ∧ Resume domain s (ZstdPC.copy+194) r m
 
 variable {domain : Nat → Prop} {o : Output} {m a z : RAM} {s : Cpu}
   {w t u r v : Registers} {fuel pos dist len pc : Nat}

@@ -1,5 +1,5 @@
+import RegScript.RV.Verifier.Indexed
 import ExecHashRoundsCode
-import VerifierLeaf
 
 /-! Bind the digest call, copy and iteration step of the internal CHAIN loop. -/
 namespace RegScript.RV64.SailProof
@@ -13,9 +13,12 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem hash_rounds_code : HashOp.Rounds.LoopCode code 6615 := by
-  exact ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ => rfl, fun _ _ => rfl,
-    rfl, fun _ _ => rfl⟩
+theorem hash_rounds_code : HashOp.Rounds.LoopCode code 7066 := by
+  refine ⟨?_, ?_, ?_, ?_,
+    ?_, ?_⟩
+  all_goals intros
+  all_goals first | rw [Indexed.replay_eq] | rw [Indexed.direct_eq]
+  all_goals rfl
 
 end
 

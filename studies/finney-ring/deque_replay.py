@@ -40,7 +40,7 @@ def replay(tables, layout, roots, execute=execute_register, *, contribution=None
 
     def run(item, candidate):
         entry = RegisterInput(tx.context, (candidate, item, tx.control_block))
-        size, decoded = entry.resolve()
+        size, decoded, _ = entry.resolve()
         ticks = TICKS_PER_CU * input_allowance(size, decoded)
         result = execute(decoded, [candidate], tx.control_block, sighash_context=tx.context,
                          compute_ticks=ticks, physical_program_bytes=len(item),

@@ -18,12 +18,12 @@ structure FetchCode (code : List Insn) (policy operand : Nat) : Prop where
   first : Pair.Site code policy operand (policy+22) 576
   select : ∀ op w, runSegment code op 2 (policy+28) w =
     let t := put w 10 (op.plus 0 39)
-    if t 10 < w 18 then .tail (address (policy+256)) t else .tail (address (policy+30)) t
+    if t 10 < w 18 then .tail (address (policy+260)) t else .tail (address (policy+30)) t
   second : Pair.Site code policy operand (policy+30) 560
   binary : ∀ op w, runSegment code op 2 (policy+36) w =
-    .read 8 (op.plus (w 2) 568) fun n => .tail (address (policy+257)) (put w 10 n)
-  unary : ∀ op w, runSegment code op 1 (policy+256) w =
-    .tail (address (policy+257)) (put w 10 (op.plus 0 0))
+    .read 8 (op.plus (w 2) 568) fun n => .tail (address (policy+261)) (put w 10 n)
+  unary : ∀ op w, runSegment code op 1 (policy+260) w =
+    .tail (address (policy+261)) (put w 10 (op.plus 0 0))
 
 def index (kind : Kind) : Fin 47 := ⟨kind.code.toNat, by cases kind <;> decide⟩
 

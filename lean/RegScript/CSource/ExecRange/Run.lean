@@ -13,15 +13,15 @@ private theorem span_size (wire : Bytes) (pos lim : Nat) (bound : lim ≤ wire.l
 /-- Every preflight-complete range executes the exact production header and
 frame transitions up to its endpoint, under the actual inherited depth. The
 caller can start in the middle of a program with arbitrary lower scratch. -/
-theorem checked (e : Effects σ) (call : Invoke σ) (d : Directory) (defn : Option Nat)
+theorem checked {decode : FrameReader} [FrameGrammar decode] (e : Effects σ) (call : Invoke σ) (d : Directory) (defn : Option Nat)
     (outer : List Nat) (wire : Bytes) {reader : Transition σ}
-    (agree : OnFrame e call d defn outer wire reader) (floor : Nat) (size : wire.length ≤ 4000000) (fuel pos lim : Nat)
+    (agree : OnFrame decode e call d defn outer wire reader) (floor : Nat) (size : wire.length ≤ 4000000) (fuel pos lim : Nat)
     (bs : Bytes) (ords : List Nat) (ifs : Nat) (a : Machine σ)
     (at_ : At outer ords ifs pos lim a) (base : floor ≤ a.depth.toNat) (pcBound : pos ≤ lim) (bound : lim ≤ wire.length)
     (window : rangeBytes wire pos lim = bs) (loopsOk : ords.length ≤ 4) (ifsOk : ifs ≤ 32)
-    (scanned : scanBytes d defn fuel ⟨ords.length,ifs⟩ bs = .complete) :
+    (scanned : scanBytes d defn fuel ⟨ords.length,ifs⟩ bs decode = .complete) :
     Result (guarded floor (stepWith reader)) a lim
-      (ReleaseReplay.range d defn e call fuel pos ⟨ords.length,ifs⟩ bs ords ifs a.payload) := by
+      (ReleaseReplay.range d defn e call fuel pos ⟨ords.length,ifs⟩ bs ords ifs a.payload decode) := by
   have length := (congrArg List.length window).symm.trans (span_size wire pos lim bound)
   induction fuel generalizing pos lim bs ords ifs a with
   | zero =>
@@ -41,9 +41,9 @@ theorem checked (e : Effects σ) (call : Invoke σ) (d : Directory) (defn : Opti
       have narrow : lim < 2^32 := by omega
       let walk := guarded floor (stepWith reader)
       have resume (mid : Nat) (rest : Bytes) (ends : rangeBytes wire mid lim = rest) (fits : mid ≤ lim)
-          (good : scanBytes d defn fuel ⟨ords.length,ifs⟩ rest = .complete)
+          (good : scanBytes d defn fuel ⟨ords.length,ifs⟩ rest decode = .complete)
           (out : Option σ) (run : Result walk a mid out) :
-          Result walk a lim (out.bind (ReleaseReplay.range d defn e call fuel mid ⟨ords.length,ifs⟩ rest ords ifs)) := by
+          Result walk a lim (out.bind (fun u => ReleaseReplay.range d defn e call fuel mid ⟨ords.length,ifs⟩ rest ords ifs u decode)) := by
         apply run.bind
         intro u b _ pc kept pay
         rw [← pay]
@@ -51,7 +51,7 @@ theorem checked (e : Effects σ) (call : Invoke σ) (d : Directory) (defn : Opti
         exact (congrArg List.length ends).symm.trans (span_size wire mid lim bound)
       simp only [scanBytes] at scanned
       simp only [ReleaseReplay.range]
-      cases head : frame d defn ords.length h tail with
+      cases head : decode d defn ords.length h tail with
       | none => rw [head] at scanned; cases scanned
       | some f =>
         rw [head] at scanned
@@ -60,7 +60,7 @@ theorem checked (e : Effects σ) (call : Invoke σ) (d : Directory) (defn : Opti
         have current : a.pos < a.limit := by rw [UInt64.lt_iff_toNat_lt, at_.pc, at_.endPC]; exact inside
         have masked : walk a = stepWith reader a := by simp [walk,guarded,current]
         have once := masked.trans raw
-        have part := frame_parts d defn ords.length h tail f head
+        have part := FrameGrammar.parts (read := decode) d defn ords.length h tail f head
         cases action : ReleaseReplay.enter e call ords ifs pos h a.payload f with
         | none =>
           rw [action] at once
@@ -111,7 +111,7 @@ theorem checked (e : Effects σ) (call : Invoke σ) (d : Directory) (defn : Opti
                 · cases scanned
                 · rename_i under
                   change ¬ords.length ≥ 4 at under
-                  cases childScan : scanBytes d defn fuel ⟨ords.length+1,ifs⟩ body with
+                  cases childScan : scanBytes d defn fuel ⟨ords.length+1,ifs⟩ body decode with
                   | marker | invalid => rw [childScan] at scanned; cases scanned
                   | complete =>
                     rw [childScan] at scanned
@@ -122,9 +122,9 @@ theorem checked (e : Effects σ) (call : Invoke σ) (d : Directory) (defn : Opti
                     rw [headerSize] at after
                     obtain ⟨childRange,tailRange,fits⟩ :=
                       rangeBytes_split wire (pos+3) lim body rest after.2.2 bound after.2.1
-                    let child ord := ReleaseReplay.range d defn e call fuel (pos+3) ⟨ords.length+1,ifs⟩ body (ord::ords) ifs
+                    let child ord st := ReleaseReplay.range d defn e call fuel (pos+3) ⟨ords.length+1,ifs⟩ body (ord::ords) ifs st decode
                     have loop := repeatInstruction reader outer at_ floor base count body rest tail u ifsOk
-                      (Nat.lt_of_not_ge under) (loop_bytes d defn _ h count _ _ _ head) fits narrow moved child
+                      (Nat.lt_of_not_ge under) (FrameGrammar.loop (read := decode) d defn _ h count _ _ _ head) fits narrow moved child
                       (by
                         intro ord c _ atBody
                         apply ih (pos+3) (pos+3+body.length) body (ord::ords) ifs c atBody
@@ -140,11 +140,11 @@ theorem checked (e : Effects σ) (call : Invoke σ) (d : Directory) (defn : Opti
                 · cases scanned
                 · rename_i under
                   change ¬ifs ≥ 32 at under
-                  cases left : scanBytes d defn fuel ⟨ords.length,ifs+1⟩ yes with
+                  cases left : scanBytes d defn fuel ⟨ords.length,ifs+1⟩ yes decode with
                   | marker | invalid => rw [left] at scanned; cases scanned
                   | complete =>
                     rw [left] at scanned
-                    cases right : scanBytes d defn fuel ⟨ords.length,ifs+1⟩ no with
+                    cases right : scanBytes d defn fuel ⟨ords.length,ifs+1⟩ no decode with
                     | marker | invalid => rw [right] at scanned; cases scanned
                     | complete =>
                       rw [right] at scanned
@@ -158,8 +158,8 @@ theorem checked (e : Effects σ) (call : Invoke σ) (d : Directory) (defn : Opti
                       obtain ⟨noRange,endRange,endFits⟩ :=
                         rangeBytes_split _ _ _ no rest midFits bound afterYes
                       let child st := if truth then
-                        ReleaseReplay.range d defn e call fuel (pos+width) ⟨ords.length,ifs+1⟩ yes ords (ifs+1) st
-                        else ReleaseReplay.range d defn e call fuel (pos+width+yes.length) ⟨ords.length,ifs+1⟩ no ords (ifs+1) st
+                        ReleaseReplay.range d defn e call fuel (pos+width) ⟨ords.length,ifs+1⟩ yes ords (ifs+1) st decode
+                        else ReleaseReplay.range d defn e call fuel (pos+width+yes.length) ⟨ords.length,ifs+1⟩ no ords (ifs+1) st decode
                       have run := branchInstruction reader outer ords ifs pos lim width tail yes no rest
                         selector truth u a at_ floor base narrow endFits (Nat.lt_of_not_ge under) loopsOk moved child
                         (by

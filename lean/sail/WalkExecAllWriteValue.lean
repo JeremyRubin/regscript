@@ -28,7 +28,7 @@ theorem StepWriter.run
     (apart : WorkspaceSeparation e.workspace slots e.width (e.caller 11) e.program.length
       e.addr e.bytes.length)
     (gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ e.workspace)
-    (address : e.addr = 0x19800) (width : e.width = 520) :
+    (address : e.addr = 0x1b4f0) (width : e.width = 520) :
     StepWriter e lengths storage writer := by
   intro k pos rest st m work calls cursor s u pc b p xs ready call sp source fits
   by_cases small : b.toNat%16 < 15

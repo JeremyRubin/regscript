@@ -1,7 +1,6 @@
 import RegScript.CSourceLZ4Pull
 import RegScript.CSourceCharge
 import RegScript.CSourceFrontend
-import Std.Tactic.BVDecide
 
 namespace RegScript.CSource.Lookback
 
@@ -147,17 +146,19 @@ private def cWord (a b c d : UInt8) : UInt32 :=
   a.toUInt32 ||| (b.toUInt32 <<< 8) ||| (c.toUInt32 <<< 16) ||| (d.toUInt32 <<< 24)
 
 theorem cWord_refines (a b c d : UInt8) : (cWord a b c d).toNat = word a b c d := by
-  have eq : cWord a b c d =
-      a.toUInt32 + 256 * b.toUInt32 + 65536 * c.toUInt32 + 16777216 * d.toUInt32 := by
-    unfold cWord
-    bv_decide
-  rw [eq]
+  have append (k lo hi : Nat) (fits : lo < 2^k) (room : 2^k * hi < 2^32) :
+      lo ||| ((hi <<< k) % 2^32) = lo + 2^k * hi := by
+    rw [Nat.shiftLeft_eq, Nat.mul_comm, Nat.mod_eq_of_lt room, Nat.or_comm,
+      ← Nat.two_pow_add_eq_or_of_lt fits, Nat.add_comm]
   have ha := a.toNat_lt
   have hb := b.toNat_lt
   have hc := c.toNat_lt
   have hd := d.toNat_lt
-  simp only [word, UInt32.toNat_add, UInt32.toNat_mul, UInt8.toNat_toUInt32, UInt32.reduceToNat]
-  repeat first | rw [Nat.mod_eq_of_lt (by omega)]
+  simp only [cWord, UInt32.toNat_or, UInt32.toNat_shiftLeft, UInt8.toNat_toUInt32,
+    UInt32.reduceToNat, Nat.reduceMod]
+  rw [append 8 _ _ ha (by omega), append 16 _ _ (by omega) (by omega),
+    append 24 _ _ (by omega) (by omega)]
+  rfl
 
 theorem cPayloadSize_refines (packed : UInt32) :
     (packed &&& ~~~(0x80000000 : UInt32)).toNat = packed.toNat % 2^31 := by
@@ -167,10 +168,14 @@ theorem cPayloadSize_refines (packed : UInt32) :
 
 theorem cRawFlag_refines (packed : UInt32) :
     (packed &&& 0x80000000 ≠ 0) ↔ 2^31 ≤ packed.toNat := by
-  have flag : (packed &&& 0x80000000 ≠ 0) ↔ 0x80000000 ≤ packed := by
-    bv_decide
-  rw [flag, UInt32.le_iff_toNat_le]
-  rfl
+  rw [ne_eq, ← UInt32.toNat_inj, UInt32.toNat_and]
+  change (packed.toNat &&& 2^31) ≠ 0 ↔ _
+  have low : (packed.toNat &&& 2^31) % 2^31 = 0 := by
+    rw [Nat.and_mod_two_pow, Nat.mod_self, Nat.and_zero]
+  have high : (packed.toNat &&& 2^31) / 2^31 = packed.toNat / 2^31 % 2 := by
+    rw [Nat.and_div_two_pow, Nat.div_self (by decide), Nat.and_comm, Nat.one_and_eq_mod_two]
+  have := packed.toNat_lt
+  omega
 
 def frameCount (length width : Nat) : Nat := (length + width - 1) / width
 

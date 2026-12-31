@@ -1,4 +1,5 @@
-import {reductionModes, stringNames, zeroSources, instructionNames, operandGrammar, sighashNames, sliceModes, wordFormats} from "./assembly.mjs";
+import {indexedField, txFields, reductionModes, stringNames, zeroSources, instructionNames,
+  operandGrammar, sighashNames, sliceModes, wordFormats} from "./assembly.mjs";
 import {maskTypedLiterals} from "./code-buffer.mjs";
 import {directives, memoryDeclarations} from "./syntax.mjs";
 
@@ -7,16 +8,21 @@ const descriptions = {
   HASH: "Hash the segments in order with SHA-256 and keep the requested number of digest bytes.",
   SLICE: "Extract a field by bit or byte position and encode it at the requested output width.",
   JOIN_BITS: "Place the high field above the low field and encode the combined integer.",
-  JOIN: "Join the selected byte strings in order.",
+  JOIN: "Concatenate the segments, optionally prefixing each with its eight-byte little-endian length.",
   PATH: "Read sibling hashes from the witness and compute the Merkle root of an addressed path.",
+  "PATH TAPBRANCH": "Fold the oldest hashes in a u256 bank into a 32-byte node, consuming one entry per level.",
+  TXGET: "Read a transaction field. Input and output indices start at zero.",
+  LOADPATH: "Replace a u256 bank of at least 128 slots with the selected input’s authenticated sibling hashes.",
+  TRIM: "Discard the oldest and newest entries, or use ALL to empty the bank.",
+  SHA256STREAM: "Start or continue SHA-256. Save the next state or return 1–32 digest bytes.",
   DIGITS: "Split a bit field into fixed-width digits, returning one byte per digit.",
-  REDUCE: "Reduce paired bytes using a scalar source or a repeated literal byte.",
+  REDUCE: "Reduce paired bytes or use a repeated literal byte. Store the result in little-endian order.",
   MULADD: "Write both halves of the unsigned product plus two addends.",
   ACC: "Add both destination words to the unsigned product.",
   VERIFY_EQUAL: "Compare the register’s bytes with the second value and reject if they differ.",
   SIGHASH: "Compute the transaction digest for the selected signature mode.",
   CHAIN: "Run the addressed SHA-256 chain from its starting counter up to the end counter.",
-  SPECSTR: "Load a 32-byte tag digest or the raw SLH-DSA message prefix.",
+  SPECSTR: "Load a tag digest, the raw SLH-DSA message prefix or a 40-byte SHA-256 starting state.",
   CONST: "Write literal bytes from the program to the destination. Execution fails above 520 bytes.",
   ARG: "Read a CompactSize length and then that many bytes from the witness stream.",
   EQUAL: "Return true if the two byte strings match exactly.",
@@ -27,7 +33,7 @@ const descriptions = {
   LOAD32: "Read four little-endian witness bytes into a 64-bit word.",
   LOADCOMPACT: "Read a canonical Bitcoin CompactSize integer into a 64-bit word.",
   PACKCOMPACT: "Write the canonical CompactSize encoding of the source word.",
-  UNPACK: "Decode source bytes into an eight-byte big-endian word.",
+  UNPACK: "Decode source bytes into an eight-byte little-endian word.",
   PACK: "Encode a word as a minimal Script number or unsigned integer.",
   BOOLAND: "Return true if both values are true.",
   BOOLOR: "Return true if either value is true.",
@@ -49,7 +55,7 @@ const descriptions = {
   "TIMELOCK REL_TIME512": "Require a relative sequence lock measured in 512-second units.",
   LOADCURVE: "Select the elliptic curve for subsequent Schnorr checks.",
   REPEAT: "Run once for each index from zero through the last ordinal, inclusive. REPEAT(0..=34) runs 35 times.",
-  "UNROLL!": "Expand the body at assembly time. Each copy loads the index as an eight-byte big-endian word unless you choose _.",
+  "UNROLL!": "Expand the body at assembly time. Each copy loads the index as an eight-byte little-endian word unless you choose _.",
   IF: "Take the first branch for any nonzero word.",
   ELSE: "Start the false branch of the enclosing IF.",
   BUDGET: "Set this input’s allowance at four ticks per CU. Any excess above the default adds weight.",
@@ -76,25 +82,26 @@ const descriptions = {
 
 export function instructionHelp(line) {
   const [name, mode] = line.split("#", 1)[0].trim().toUpperCase().split(/[\s,;(){}]+/);
-  const key = name === "TIMELOCK" && Object.hasOwn(descriptions, `TIMELOCK ${mode}`) ? `TIMELOCK ${mode}` : name;
+  const key = Object.hasOwn(descriptions, `${name} ${mode}`) ? `${name} ${mode}` : name;
   return Object.hasOwn(descriptions, key) ? descriptions[key] : "";
 }
 
-const typedLiterals = ["u64be", "ascii"];
+const typedLiterals = ["u64le", "u64be", "ascii"];
 const labeledBlocks = ["CODEBLOCK!", "DEADCODE!"];
 const mnemonics = [...new Set(instructionNames.map(name => name.split(" ")[0])), ...directives];
 const timelocks = instructionNames.filter(name => name.startsWith("TIMELOCK ")).map(name => name.split(" ")[1]);
 const registers = Array.from({length: 15}, (_, i) => `r${i}`);
 const sources = [...registers, ...Array.from({length: 16}, (_, i) => `b${i}`)];
-const labels = {destination:"dst", expectation:"expected", register:"register", dest:"highDst", src:"src", vector:"[segments…]",
+const labels = {streamMode:"mode", streamState:"state", destination:"dst", expectation:"expected", register:"register", dest:"highDst", src:"src", vector:"[segments…]",
   rhs:"value", node:"node", digestWidth:"digestBytes", immediate:"number", readLength:"byteCount",
   stringId:"id", literal:"value", widths:"counterBytes:digestBytes", hashType:"flag", curve:"domain", sliceMode:"mode",
   pathMode:"mode:depth", count:"count", lastOrdinal:"last ordinal", lockMode:"mode", curveField:"hex",
   wordFormat:"format", bank:"region", age:"age", routine:"routine", routineId:"fN", initializer:"value",
   memoryType:"type", memorySlot:"mN[count]", argument:"argument", label:"name"};
 const operandTypes = {
+  txField:"transaction field", streamMode:"UPDATE|FINALIZE", streamState:"IV|reg|bank entry", trimFront:"scalar|ALL",
   destination:"reg|push(m0)", dest:"reg|push(m0)", register:"reg", expectation:"0|1|r0–r13",
-  src:"scalar", rhs:"scalar|bytes", vector:"scalar|pop", node:"scalar|witness",
+  src:"scalar", rhs:"scalar|bytes", vector:"scalar|pop", node:"scalar|witness", chainStart:"scalar|rN[i]",
   pad:"keyword", sliceMode:"bits|bytes|bits[i]|bytes[i]", immediate:"u8", digestWidth:"uint",
   readLength:"uint", count:"uint", lastOrdinal:"u8", range:"inclusive range",
   layout:"property", comparison:"operator", expected:"uint",
@@ -110,6 +117,10 @@ const argumentNames = {
   SLICE: ["unit", "dst", "src", "start", "length", "PAD", "resultBytes"],
   JOIN_BITS: ["dst", "high", "low", "shift", "outBytes"],
   CHAIN: ["dst", "state", "start", "end", "counterBytes:digestBytes", "[prefixSegments…]"],
+  "PATH TAPBRANCH": ["dst", "node", "bank", "count"],
+  TXGET: ["dst", "field", "[index]"],
+  TRIM: ["bank", "front", "back"],
+  LOADPATH: ["bank", "index"],
   PATH: ["dst", "prefix", "index", "mode:depth", "counterBytes:digestBytes", "node"],
   DIGITS: ["dst", "src", "bitOffset", "bitWidth", "count"],
   REDUCE: ["mode", "dst", "lhs", "rhs", "outBytes"],
@@ -146,6 +157,9 @@ function signature(name) {
   if (name === "ASSERT!") return "ASSERT! property comparison expected;";
   if (name === "DATA!") return "DATA! @name bytes;";
   if (name === "MAIN" || name === "ELSE") return name + " { ... }";
+  if (name === "TRIM") return "TRIM bank (ALL | front back)";
+  if (name === "JOIN") return "JOIN dst [FRAMED] [segments…]";
+  if (name === "SHA256STREAM") return "SHA256STREAM mode dst [digestBytes] state [FRAMED] [segments…]";
   if (name === "TIMELOCK") return "TIMELOCK mode amount";
   if (name.startsWith("TIMELOCK ")) return name + " amount";
   const fields = argumentNames[name] ?? grammar(name).map(field => labels[field]);
@@ -166,11 +180,15 @@ function argumentOptions(field, insideLoop, prefix, room, banks, routines, bankS
     case "reduction": return reductionModes;
     case "reductionSource": return [...scalar, "0", "255"];
     case "stringId": return stringNames;
+    case "txField": return txFields;
+    case "streamMode": return ["UPDATE", "FINALIZE"];
+    case "streamState": return ["IV", ...registers, ...scalar.filter(word => word.startsWith("m"))];
+    case "trimFront": return ["ALL", ...scalar];
     case "bank": return Array.from({length:banks}, (_, i) => `m${i}`);
     case "routine": return Array.from({length:routines}, (_, i) => `f${i}`);
     case "age": return ["0", ...registers, ...(insideLoop ? ["i", "i+1", "1-i", "2i"] : [])];
     case "initializer": return ["(0)", '(z"")'];
-    case "memoryType": return ["u8", "u16", "u32", "u64", "bytes1*", "bytes32*"];
+    case "memoryType": return ["u8", "u16", "u32", "u64", "u256", "bytes1*", "bytes32*"];
     case "memorySlot": return [`m${banks}[1]`];
     case "routineId": return [`f${routines}`];
     case "range": return ["(0..=0)", "(0..=1)", "(0..=34)", "(0..=255)"];
@@ -193,6 +211,7 @@ function argumentOptions(field, insideLoop, prefix, room, banks, routines, bankS
       return room > 0 ? [...scalar, ...groups] : [];
     }
     case "node": return [...scalar, "witness"];
+    case "chainStart": return insideLoop ? [...scalar, ...registers.map(reg => reg + "[i]")] : scalar;
     case "digestWidth": return ["32", "16"];
     case "readLength": return ["1", "16", "32", "64"];
     case "count": return ["2", "16", "35"];
@@ -226,10 +245,16 @@ function operandHelp(field, name, arg) {
     case "initializer": return descriptions.FILL;
     case "memoryType": return "Use uN for a fixed width in bits or bytesW* for a maximum width in bytes.";
     case "memorySlot": return "Name the next memory region and give its positive capacity, such as m0[3].";
-    case "rhs": return "Choose a scalar source or supply bytes with 0x, u64be(n) or ascii(\"text\").";
+    case "rhs": return "Choose a scalar source or supply bytes with 0x, u64le(n), u64be(n) or ascii(\"text\").";
+    case "txField": return "Choose a transaction field. Amounts, indices, counts and sequence numbers use wire byte order.";
+    case "streamMode": return "UPDATE saves the next state. FINALIZE returns the requested number of digest bytes.";
+    case "streamState": return "Use IV to start fresh or supply a saved 40–103 byte state.";
+    case "trimFront": return "Discard this many oldest entries, or choose ALL to empty the bank.";
     case "src": return "Use a register, a byte constant (b0–b15), or a zero vector.";
     case "vector": return "Add sources in order. Use a pop group to consume a suffix in oldest-first order.";
-    case "node": return "Choose a scalar source or witness to read the node from the stream.";
+    case "node": return name === "CHAIN" ? "Use a scalar or witness to read one digest from the stream." :
+      "Choose a scalar source or witness to read the node from the stream.";
+    case "chainStart": return "Use a scalar start index or rN[i] for one byte at the current loop ordinal.";
     case "digestWidth": return "Enter the number of SHA-256 digest bytes to keep, from 1 to 32.";
     case "readLength": return "Enter a byte count from 1 to 255.";
     case "count": return "Enter a digit count.";
@@ -249,8 +274,8 @@ function operandHelp(field, name, arg) {
     case "sliceMode": return "Choose bits or bytes. Indexed modes advance with the loop index.";
     case "wordFormat": return "Choose a minimal signed Script number, unsigned little-endian, or unsigned big-endian.";
     case "literal": return name === "DATA!" ?
-      "Use 0x for an empty payload, hex pairs, u64be(n) or ascii(\"text\"). Read larger payloads in PROGRAM slices of up to 520 bytes." :
-      "Use 0x followed by hex pairs, u64be(n) or ascii(\"text\").";
+      "Use 0x for an empty payload, hex pairs, u64le(n), u64be(n) or ascii(\"text\"). Read larger payloads in PROGRAM slices of up to 520 bytes." :
+      "Use 0x followed by hex pairs, u64le(n), u64be(n) or ascii(\"text\").";
     case "curveField": return "Type this domain field as big-endian hex with the same width as the other fields.";
     case "immediate": return `Enter ${argumentNames[name]?.[arg] ?? "the immediate operand"} as a decimal or hexadecimal number.`;
     default: return "";
@@ -258,12 +283,18 @@ function operandHelp(field, name, arg) {
 }
 
 function valueHelp(word, field) {
+  if (word === "TAPBRANCH") return descriptions["PATH TAPBRANCH"];
+  if (/^r\d+\[i\]$/.test(word)) return "One byte at the current loop ordinal";
+  if (word === "IV") return "Start with the initial SHA-256 state";
+  if (word === "FRAMED") return "Prefix each segment with its eight-byte little-endian length";
+  if (field === "txField") return indexedField(txFields.indexOf(word)) ? "Requires a zero-based index" : "No index";
   if (field === "lockMode") return descriptions["TIMELOCK " + word];
   if (field === "bank") return "Memory region " + word.slice(1);
   if (field === "routine" || field === "routineId") return "Routine " + word.slice(1);
   if (/^r\d+$/.test(word)) return "Named register " + word.slice(1);
   if (/^b\d+$/.test(word)) return "One byte with value " + word.slice(1);
   if (/^z\d+$/.test(word)) return word.slice(1) + " zero bytes";
+  if (word === "u64le") return "Eight-byte unsigned little-endian word";
   if (word === "u64be") return "Eight-byte unsigned big-endian word";
   if (word === "ascii") return "Quoted printable ASCII text";
   if (word === "_") return "Omit the index load";
@@ -392,13 +423,22 @@ export function completionAt(text, caret) {
   let name = words[0].toUpperCase();
   if (!mnemonics.includes(name) || !available(name)) return null;
   let arg = words.length - 1;
-  if (name === "TIMELOCK" && arg > 0) {
+  if (arg > 0 && (name === "TIMELOCK" || (name === "PATH" && words[1].toUpperCase() === "TAPBRANCH"))) {
     name += " " + words[1].toUpperCase();
     if (!instructionNames.includes(name)) return null;
     arg--;
   }
   let fields = grammar(name);
   let form = signature(name);
+  if (name === "TRIM" && words[2]?.toUpperCase() === "ALL") return null;
+  if (name === "SHA256STREAM" && arg > 0) {
+    const mode = words[1].toUpperCase();
+    if (mode !== "UPDATE" && mode !== "FINALIZE") return null;
+    if (mode === "FINALIZE") fields.splice(2, 0, "digestWidth");
+    form = mode === "FINALIZE" ? "SHA256STREAM FINALIZE dst digestBytes state [FRAMED] [segments…]" :
+      "SHA256STREAM UPDATE dst state [FRAMED] [segments…]";
+  }
+  if (name === "TXGET" && arg >= 2 && indexedField(txFields.indexOf(words[2].toUpperCase()))) fields.push("src");
   if (name === "CALL" && arg > 0) {
     const id = /^f(\d+)$/i.exec(words[1]);
     if (!id || Number(id[1]) >= targets) return null;
@@ -432,8 +472,11 @@ export function completionAt(text, caret) {
   const field = fields[arg] ?? (fields.at(-1) === "vector" ? "vector" : undefined);
   if (!field) return null;
   let room = name === "CHAIN" ? 62 : 64;
+  const framing = name === "JOIN" || name === "SHA256STREAM";
   if (field === "vector") {
-    for (const segment of words.slice(1 + fields.indexOf("vector"))) {
+    const segments = words.slice(1 + fields.indexOf("vector"));
+    if (framing && segments[0]?.toUpperCase() === "FRAMED") segments.shift();
+    for (const segment of segments) {
       const pop = /^pop(?:\(m0\))?:(\d+)$/i.exec(segment);
       room -= pop ? Number(pop[1]) : 1;
     }
@@ -450,6 +493,8 @@ export function completionAt(text, caret) {
       else options.push("c" + id);
     }
   }
+  if (framing && arg === fields.indexOf("vector")) options.push("FRAMED");
+  if (name === "PATH" && arg === 0) options.push("TAPBRANCH");
   if (byteSlice && field === "src") options = [...options, "PROGRAM"];
   if (name === "FILL" && field === "memoryType") {
     const type = words[1] === "0" ? "u" : "bytes";
@@ -462,6 +507,8 @@ export function completionAt(text, caret) {
 // Inline placeholders are editable source. A skipped operand stays visibly incomplete.
 export function instructionTemplate(name) {
   if (name === "TIMELOCK") return "TIMELOCK ‹mode:timelock mode› ‹amount:scalar›;";
+  if (name === "TRIM") return "TRIM ‹bank:mN› ‹ALL or front back›;";
+  if (name === "SHA256STREAM") return "SHA256STREAM ‹mode:UPDATE|FINALIZE› ‹dst:reg|push(m0)› ‹state or digestBytes state› ‹[segments…]:scalar|pop›;";
   if (name === "PAD") return "PAD ‹resultBytes:u8›";
   if (name === "BATCH") return "BATCH { }";
   if (name === "ROUTINE") return "ROUTINE ‹fN:routine›() RETURNS () { }";
@@ -593,7 +640,7 @@ export function attachCompletion(source, trigger, panel) {
       return;
     }
     const needsSpace = !next || !/[\s,#;{}()]/.test(next);
-    const suffix = next === "(" ? "" : chosen.word === "ascii" ? '("")' : chosen.word === "u64be" ? "()" : "";
+    const suffix = next === "(" ? "" : chosen.word === "ascii" ? '("")' : typedLiterals.includes(chosen.word) ? "()" : "";
     const word = chosen.word + suffix + (needsSpace ? " " : "");
     source.setRangeText(word, start, end, "end");
     if (suffix) {

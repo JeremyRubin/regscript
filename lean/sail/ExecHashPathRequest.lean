@@ -45,7 +45,7 @@ private theorem PathData.siblingAt
 
 theorem PathLoopCode.request (code : PathLoopCode (loadLinked text 0) start)
     (addr : PathAddressCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+376) w a)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+392) w a)
     (live : PathLevel domain v w pc a index width size depth (h+1))
     (data : PathData domain svc v pc table m pre siblings p sib width size depth)
     (cur : PathCurrent domain v m a width size node)
@@ -54,7 +54,7 @@ theorem PathLoopCode.request (code : PathLoopCode (loadLinked text 0) start)
       PathSaved v z m ∧ Rounds.Counter z (base v+88) width ∧
       Link.DigestInput domain z (base v+184) (base v+152)
         (levelParts pre width h index size node siblings) ∧
-      Link.AtPC text domain s n (start+404) t z := by
+      Link.AtPC text domain s n (start+420) t z := by
   have := data.stack.top
   have := data.high
   have := data.limit

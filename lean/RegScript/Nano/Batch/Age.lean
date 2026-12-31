@@ -25,7 +25,19 @@ theorem expression_eq (x : BitVec 64) : expression.eval (.leaf ⟨x⟩) = expect
     BVExpr.eval_const,BVBinOp.eval_add,BVBinOp.eval_xor,BVUnOp.eval_not]
   rw [show (BVExpr.var (w := 64) 0).eval (.leaf ⟨x⟩) = x from rfl]
   unfold expected
-  bv_decide
+  have sign : x.extractLsb' 32 1 = BitVec.ofBool (x.getLsbD 32) := by
+    apply BitVec.eq_of_getLsbD_eq
+    intro i hi
+    simp [show i = 0 by omega]
+  simp only [sign, BitVec.setWidth_eq_append (by decide : 32 ≤ 33),
+    BitVec.setWidth_eq_append (by decide : 31 ≤ 33)]
+  cases x.getLsbD 32 with
+  | false => simp
+  | true =>
+    rw [if_pos rfl, show ~~~(0#32 ++ BitVec.ofBool true) + 1 = BitVec.allOnes 33 by decide,
+      BitVec.xor_allOnes, BitVec.not_eq_neg_add, BitVec.sub_eq_add_neg, ← BitVec.add_assoc]
+    simp only [BitVec.add_neg_eq_sub]
+    rfl
 
 /-- Only ages in the machine's uint32 domain can address a live bank
 cell. A negative mathematical result maps above every valid index;
@@ -36,7 +48,15 @@ theorem address (old encoded : BitVec 32) (cap : Nat) (bounded : cap<2^32) :
     (raw≤cap ↔ 0≤age ∧ age≤(cap : Int)) ∧ (raw≤cap → (raw : Int)=age) := by
   have formula : expected (encoded ++ old) =
       if encoded.getLsbD 0 then old.setWidth 33-(encoded >>> 1).setWidth 33-1
-      else old.setWidth 33+(encoded >>> 1).setWidth 33 := by unfold expected; bv_decide
+      else old.setWidth 33+(encoded >>> 1).setWidth 33 := by
+    have half : ((encoded ++ old).extractLsb' 33 31).setWidth 33 = (encoded >>> 1).setWidth 33 := by
+      rw [BitVec.extractLsb'_append_eq_of_le (by decide)]
+      apply BitVec.eq_of_toNat_eq
+      simp [BitVec.extractLsb'_toNat, Nat.shiftRight_eq_div_pow]
+      have := encoded.isLt
+      omega
+    simp only [expected, BitVec.extractLsb'_append_eq_right, half, BitVec.getLsbD_append]
+    rfl
   have parity : encoded.getLsbD 0=decide (encoded.toNat%2=1) := by
     exact Nat.testBit_zero encoded.toNat
   have left := old.isLt

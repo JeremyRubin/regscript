@@ -20,20 +20,16 @@ def layout : Helper :=
   ⟨48, 16, [(1,40), (8,32), (9,24), (18,16)], by decide, by decide, by decide,
     by decide, by decide, by decide⟩
 
-def arguments (op : Alu) (w : Registers) :=
-  put w 12 (op.plus (w 13) 0)
-
 structure Entry (code : List Insn) (start site : Nat) : Prop where
-  dst : ∀ op w, runSegment code op 2 (start+417) w =
-    let t := put w 12 (op.plus 0 15)
-    if w 8 = op.plus 0 15 then .tail (address (start+63)) t else .tail (address (start+419)) t
+  dst : ∀ op w, runSegment code op 2 (start+450) w =
+    let t := put w 14 (op.plus 0 15)
+    if w 13 = op.plus 0 15 then .tail (address (start+63)) t else .tail (address (start+452)) t
   reject : ∀ op w, runSegment code op 2 (start+63) w =
-    .tail (address (start+437)) (put w 10 (op.plus 0 0))
-  mode : ∀ op w, runSegment code op 2 (start+419) w =
-    let t := arguments op w
-    if w 14 = 0 then .tail (address (start+472)) t else .tail (address (start+421)) t
-  call : Replay.callTarget code (start+421) = some (address site)
-  back : ∀ w, runSegment code rv 1 (start+423) w = .tail (address (start+437)) w
+    .tail (address (start+144)) (put w 10 (op.plus 0 0))
+  mode : ∀ w, runSegment code rv 1 (start+452) w =
+    if w 8 = 0 then .tail (address (start+523)) w else .tail (address (start+453)) w
+  call : Replay.callTarget code (start+453) = some (address site)
+  back : ∀ w, runSegment code rv 1 (start+455) w = .tail (address (start+144)) w
 
 def initial (op : Alu) (w : Registers) :=
   let t := put (put (put w 18 (op.plus (w 12) 0)) 8 (op.plus (w 11) 0)) 9 (op.plus (w 10) 0)

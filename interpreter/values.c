@@ -69,12 +69,12 @@ static bool digits(Machine *m, Reader *r, unsigned dst)
 /* END Lean: digits */
 
 /* BEGIN Lean: write_uint */
-static bool write_uint(Machine *m, unsigned dst, uint64_t value, unsigned width)
+static bool write_uint(Machine *m, unsigned dst, uint64_t value, unsigned width, bool little)
 {
     uint8_t out[8];
     if (!width || width > sizeof(out)) return false;
     for (unsigned i = width; i > 0; --i) {
-        out[i - 1] = (uint8_t)value;
+        out[little ? width - i : i - 1] = (uint8_t)value;
         value >>= 8;
     }
     return value == 0 && rs_write_value(m, dst, (RsSpan){out, width});
@@ -98,9 +98,9 @@ static bool join_bits(Machine *m, Reader *r, unsigned dst)
     if (!rs_operand(m, r, &high) || !rs_operand(m, r, &low) || high.len > 8 || low.len > 8 ||
             !rs_byte(r, &shift) || !rs_byte(r, &width) || shift > 64) return false;
     uint64_t a = read_uint(high), b = read_uint(low);
-    if (shift == 64) return a == 0 && write_uint(m, dst, b, width);
+    if (shift == 64) return a == 0 && write_uint(m, dst, b, width, false);
     if (b >> shift || a > (UINT64_MAX >> shift)) return false;
-    return write_uint(m, dst, (a << shift) | b, width);
+    return write_uint(m, dst, (a << shift) | b, width, false);
 }
 /* END Lean: join_bits */
 
@@ -130,7 +130,8 @@ static bool reduce_bytes(Machine *m, Reader *r, unsigned dst)
     if (!rs_operand(m, r, &left) || !rs_byte(r, &source) || !rs_byte(r, &flags)) return false;
     if ((flags & 128) && (!rs_source(m, source, &right) || right.len != left.len)) return false;
     unsigned mode = (flags >> 3) & 15;
-    return mode < 6 && write_uint(m, dst, rs_reduce(mode, left, right.data, source), (flags & 7) + 1);
+    return mode < 6 && write_uint(m, dst, rs_reduce(mode, left, right.data, source), (flags & 7) + 1,
+            true);
 }
 /* END Lean: reduce_bytes */
 

@@ -24,12 +24,13 @@ def fips_plain(public):
     commitment = sha256(b"".join(key_fields(public))).hexdigest()
     return assemble_program(f"""
 EMPTY u128 m0[35];
-ROUTINE f0 {{
+ROUTINE f0() RETURNS () {{
     POP r7 m0;
     READ r13 16;
     SLICE BITS r0 r12 31 1 PAD 8;
     SLICE BITS r12 r12 0 31;
     ADD r1 i b1;
+    BYTEREV r1 r1;
     JOIN_BITS r1 r1 r12 32 8;
     IF r0 {{
         HASH push(m0) 16 r11 r1 r13 r7;
@@ -56,17 +57,19 @@ MAIN {{
         JOIN_BITS r12 i r12 12 4;
         READ r13 16;
         HASH push(m0) 16 r11 z4 r12 r13;
-        REPEAT(0..=11) {{ CALL f0; }}
+        REPEAT(0..=11) {{ CALL f0 EXEC CLOBBER; }}
     }}
     HASH r13 16 r2 b0 r9 b4 r10 z8 pop(m0):14;
     REPEAT(0..=6) {{
         JOIN r14 r2 i r9;
         DIGITS r12 r13 0 4 32;
         REDUCE L1 r0 r12 15 2;
+        BYTEREV r0 r0;
         DIGITS r0 r0 4 4 3;
         JOIN r12 r12 r0;
         REPEAT(0..=34) {{
             SLICE BYTES[i] r0 r12 0 1 PAD 8;
+            BYTEREV r0 r0;
             READ r6 16;
             JOIN r11 r14 b0 r10 z3 i z3;
             REPEAT(0..=14) {{
@@ -78,7 +81,7 @@ MAIN {{
         HASH push(m0) 16 r14 b1 r10 z8 pop(m0):35;
         JOIN r11 r14 b2 z4;
         MOVE r12 r10;
-        REPEAT(0..=8) {{ CALL f0; }}
+        REPEAT(0..=8) {{ CALL f0 EXEC CLOBBER; }}
         POP r13 m0;
         SLICE BITS r10 r9 55 9 PAD 4;
         SLICE BITS r9 r9 0 55 PAD 8;
@@ -103,10 +106,11 @@ MAIN {{
     HASH r3 16 b2 b{profile} r0 r1 r2;
     {"DIGITS r3 r3 0 4 32;" if profile == 4 else ""}
     REDUCE L1 r4 r3 0 2;
-    VERIFY_EQUAL r4 0x{params.target:04x};
+    VERIFY_EQUAL r4 0x{params.target.to_bytes(2, "little").hex()};
     JOIN r5 b0 b{profile} r0;
     REPEAT(0..={lanes - 1}) {{
         SLICE BYTES[i] r6 r3 0 1 PAD 8;
+        BYTEREV r6 r6;
         READ r7 16;
         JOIN r8 r5 i;
         REPEAT(0..={end - 1}) {{

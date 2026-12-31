@@ -1,4 +1,5 @@
 import RegScript.CSource.Clang.Import
+import RegScript.CSource.Clang.Equality
 import RegScript.Verifier.Source.Walk
 
 namespace RegScript.CSource.HeaderArms
@@ -10,6 +11,8 @@ set_option maxHeartbeats 4000000
 
 structure Arms where
   split : Stmt
+  primary : Expr
+  policyKind : Expr
   early : Stmt
   charge : Stmt
   sharedRepeat : Nat
@@ -23,7 +26,9 @@ structure Arms where
 deriving Lean.ToExpr
 
 /-- The outer walker handles REPEAT. The instruction, control and policy
-readers contribute the remaining tests and bodies in dispatch order. -/
+readers contribute the remaining tests and bodies in dispatch order.
+Both early returns must call rs_extension with the original scan flag
+before the shared marker tests can run. -/
 def extract (header instruction control policy : Option Program) : Option Arms := do
   let p ← header
   let .block [_,_,charge,
@@ -35,14 +40,18 @@ def extract (header instruction control policy : Option Program) : Option Arms :
         decl,check,fee,enter,depth,loops,
         .ret (.convert .integral "Outcome" (.enumVal "COMPLETE"))] := p.body | none
   let inst ← instruction
-  let .block [_,split,early,_,.branch repeatTest _ .absent,
+  let .block [_,split,first,early,_,.branch repeatTest _ .absent,
         .branch policyTest _ .absent,base,_,_,_] := inst.body | none
+  let .branch primary _ .absent := first | none
+  guard ((first.tree .ullong false).same (RestrictedC.Verifier.Extended.primary.tree .ullong false))
   let ctrl ← control
   let .block [_,.branch (.op "==" _ (.load (.param "header" _)) (.convert .integral _ (.num 83 _)))
         branch .absent,_,_,_,_,_,_] := ctrl.body | none
   let pol ← policy
-  let .block [_,kind,_,_,_,_,test,exec] := pol.body | none
-  return ⟨split,early,charge,sharedRepeat,repeatTest,.block [decl,check,fee,enter,depth,loops],
+  let .block [_,kind,assigned,_,_,_,_,test,exec] := pol.body | none
+  let .branch policyKind _ .absent := assigned | none
+  guard ((assigned.tree .ullong false).same (RestrictedC.Verifier.Extended.policy.tree .ullong false))
+  return ⟨split,primary,policyKind,early,charge,sharedRepeat,repeatTest,.block [decl,check,fee,enter,depth,loops],
           policyTest,kind,branch,.block [test,exec],base⟩
 
 /-- Reuse the kernel-checked parse across the dispatch projections. -/

@@ -90,12 +90,16 @@ theorem Cells.control (entry : DequeCaller e.domain e.v e.caller e.pc)
     (endPtr : e.workspace+(3080+15*e.width) < 2^64)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width) :
     Control e (Cells e lengths storage) := by
+  have outside : e.workspace+workspaceSize slots e.width ≤ e.v 2-writerDepth ∨
+      e.v 2+22576 ≤ e.workspace :=
+    gap.imp_left (fun h => Nat.le_trans h (Nat.sub_le_sub_left
+      (show writerDepth ≤ execStackDepth by decide) _))
   refine ⟨entry, ?_, ?_⟩
   · intro st a z cost ticks data writes _
     exact data.stored entry space arena writes
-      (data.regs.afterControl arena entry (depth := writerDepth) (by omega) writes) rfl rfl data.clean
+      (data.regs.afterControl arena entry (depth := writerDepth) outside writes) rfl rfl data.clean
   intro st a data
-  exact OperandReads.sources entry arena (by omega) endPtr data.regs
+  exact OperandReads.sources entry arena outside endPtr data.regs
     (data.banks (RangeWrites.refl e.v a).store)
 
 theorem Cells.sourceBound (data : Cells e lengths storage st a)

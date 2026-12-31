@@ -1,3 +1,4 @@
+import VerifierFetch
 import Zstd.Huffman.EmitDebitVerifier
 import Zstd.Sequence.StatesBits
 
@@ -14,20 +15,20 @@ variable {domain : Nat → Prop} {u v w : Registers} {m a : RAM} {s : Cpu}
 
   {work frame dst log n left used fuel : Nat}
 
-theorem debit (hit : Link.AtPC Verifier.text domain s fuel (8734+329) u m)
+theorem debit (hit : Link.AtPC Verifier.text domain s fuel (ZstdPC.emit+329) u m)
     (fits : u 16+28 ≤ 2^64) (slot : Mapped domain 4 (u 16+24))
     (value : readLE m 4 (u 16+24) = left) (small : left < 2^31)
     (count : u 17 = n) (chunk : u 6 = min 5 n) (len : n < 2^31) :
     if left < u 7 then
-      Link.AtPC Verifier.text domain s (fuel+2) (8734+347) (put u 5 left) m
+      Link.AtPC Verifier.text domain s (fuel+2) (ZstdPC.emit+347) (put u 5 left) m
     else ∃ v, v 5 = left-u 7 ∧ v 17 = n-min 5 n ∧
       (∀ i, i ∉ [5,17] → v i = u i) ∧
       Link.AtPC Verifier.text domain s (fuel+6)
-        (if 5 < n then 8734+263 else 8734+335) v (storeLE m 4 (u 16+24) (left-u 7)) := by
-  have code : DebitCode (loadLinked Verifier.text 0) 8734 := zstd_emit_debit
+        (if 5 < n then ZstdPC.emit+263 else ZstdPC.emit+335) v (storeLE m 4 (u 16+24) (left-u 7)) := by
+  have code : DebitCode (loadLinked Verifier.text 0) ZstdPC.emit := zstd_emit_debit
   have addr : rv.plus (u 16) 24 = u 16+24 := Nat.mod_eq_of_lt (by omega)
   have reload : Link.AtPC Verifier.text domain s (fuel+2)
-      (if left < u 7 then 8734+347 else 8734+331) (put u 5 left) m := by
+      (if left < u 7 then ZstdPC.emit+347 else ZstdPC.emit+331) (put u 5 left) m := by
     apply hit.then_segment verifier_image (by decide)
     rw [code.reload,addr]
     refine Link.Reaches.load slot value ?_

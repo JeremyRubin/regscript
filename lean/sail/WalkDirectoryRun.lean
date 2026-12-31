@@ -33,7 +33,7 @@ theorem DirectoryLoop.run {prior : Option (Nat × List UInt8)}
     (count : i+rows.length = n) (adjacent : ReleaseDirectory.Adjacent prior rows) :
     TableResult text domain s v r a site i n
       (ReleaseControl.scanDefinitions ReleaseControl.summarize
-        (fun b => ReleaseControl.scan dir (some b.1) b.2) rows) := by
+        (fun b => ReleaseControl.scan dir (some b.1) b.2 Extensions.reader) rows) := by
   induction rows generalizing i prior fuel w a with
   | nil =>
     have end_ : i ≥ n := by simp at count; omega
@@ -54,7 +54,7 @@ theorem DirectoryLoop.run {prior : Option (Nat × List UInt8)}
     obtain ⟨cost, t, z, back, keep, change, value⟩ := loop.visit code scanner args hit state
       fields (data.call same bound found) prev guard
     rw [ReleaseControl.scanDefinitions]
-    cases parsed : ReleaseControl.scan dir (some body.1) body.2 with
+    cases parsed : ReleaseControl.scan dir (some body.1) body.2 Extensions.reader with
     | invalid | success =>
       all_goals
         rw [parsed] at back value

@@ -11,7 +11,12 @@ can recur in different experiments.
 
 ## Program sizes
 
-Across 56 signed examples the raw programs total **9,143 bytes**.
+The table at [revision `ef029c35`](https://github.com/JeremyRubin/regscript/tree/ef029c35dcf9c2d7ec1613dd3ae0fedeadf6d6c4)
+predates the current SLH-DSA and SHRINCS templates. See the
+[current signed sizes](../README.md#measured-sizes) for both.
+
+Across the 56 signed examples in that study the raw programs total
+**9,143 bytes**.
 Compressing each program in its own level-20 Zstd frame totals **8,978
 bytes**. The compact encoder produces 14 smaller funded items. Using
 those items and keeping the other 42 programs raw totals **8,507 bytes**.
@@ -23,9 +28,10 @@ that share a verifier. The corpus gives no estimate of usage frequency.
 [Per-example sizes](program-sizes.csv) leave the compact column blank
 when the encoder returns no candidate. The selected column requires a
 smaller item and adequate transaction funding. The script checks both
-decoders against the original bytes. To reproduce the measurements
-from the repository root, run `python3 studies/program_sizes.py` with
-Python 3.14, Zstd 1.5.7 and the signed example dependencies.
+decoders against the original bytes. To reproduce the measurements,
+check out `ef029c35` and run `python3 studies/program_sizes.py` from
+the repository root with Python 3.14, Zstd 1.5.7 and the signed
+example dependencies.
 
 The [packed leaf timing studies](pricing/README.md#current-packed-leaf)
 cover an earlier set of 54 examples. The signed replay

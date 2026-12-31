@@ -1,7 +1,8 @@
+import ExecSegmentCode
 import WalkExecAllSegmentAppend
 import WalkExecAllSegmentCursor
 import ExecSegmentSelect
-import ExecSegmentCount
+import ExecSegmentCountRead
 
 /-! Run the selector loop for an arbitrary nonempty operand list.
   The loop index counts wire bytes, independently of the number of
@@ -15,19 +16,31 @@ set_option maxHeartbeats 1200000
 
 open ReleaseBatch ReleaseControl Verifier CSource.Charge SegmentOp
 
-variable {e : Main} {v w t u : Registers} {s : Cpu} {m a z : RAM}
+variable {route : SegmentOp.Route} {e : Main} {v w t u : Registers} {s : Cpu} {m a z : RAM}
   {k : Scope} {lengths storage slots pos cursor i fuel pc start : Nat}
   {site : BatchId.Site} {sites : BaseSites} {policy take reader writer cell : Nat}
   {work : Work} {calls : UInt32} {st : State} {parts : List Bytes}
   {sel : UInt8} {tags rest : Bytes}
 
-structure SegmentCode (code : List Insn) (header start source : Nat) : Prop where
-  count : SegmentOp.CountCode code header start
-  layout : SegmentOp.Layout code start
-  charge : SegmentOp.ChargeCode code start
-  select : SegmentOp.SelectCode code start
-  plural : SegmentOp.PluralCode code start
-  single : SegmentOp.SingleCode code start source
+private theorem SegmentState.save (route : SegmentOp.Route)
+    (current : SegmentState e v lengths storage k pos rest st m a work calls cursor parts)
+    (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
+    (args : SegmentArgs e v) (r : Registers) :
+    SegmentState e v lengths storage k pos rest st (nestedSave route v r m)
+      a work calls cursor parts := by
+  have := args.above
+  have := args.hi
+  have := args.stack
+  have := args.floor
+  have := route.form.bounds
+  have top : route.form.base v+route.form.width = v 2 := by unfold Form.base; omega
+  have same (j : Nat) (away : j < bottom v ∨ route.form.base v ≤ j) :
+      nestedSave route v r m j = m j := nestedSave.keep args.floor away
+  refine ⟨current.ready.scratch handler.ctrl.entry handler.space handler.arena handler.origin
+    (fun j away => same j (by omega)), ?_, current.bound, ?_⟩
+  · exact fun j region => (same j (by omega)).trans (current.saved j region)
+  exact current.table.keep (fun j lo hi => same j (by omega))
+    (fun _ _ valid => valid.keep (fun j outside _ => same j (by omega)))
 
 private theorem SegmentState.advance
     (current : SegmentState e v lengths storage k pos (sel::rest) st m a work calls cursor parts)
@@ -49,20 +62,20 @@ private theorem SegmentState.advance
 
 private theorem SegmentResult.banks {banks : List ReleaseMachine.Bank}
     {out : Option (List Bytes × List ReleaseMachine.Bank)}
-    (run : SegmentResult e s v pc start i lengths storage k pos rest
+    (run : SegmentResult route e s v pc start i lengths storage k pos rest
       {st with banks} a work calls cursor out) :
-    SegmentResult e s v pc start i lengths storage k pos rest st a work calls cursor out := by
+    SegmentResult route e s v pc start i lengths storage k pos rest st a work calls cursor out := by
   cases out <;> exact run
 
-theorem BaseHandler.segmentLoop
+theorem BaseHandler.segmentLoop {appendPC : Nat}
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
-    (code : SegmentCode (loadLinked e.text 0) sites.segments start sites.source)
+    (code : LoopCode (loadLinked e.text 0) start appendPC sites.source route)
     (args : SegmentArgs e v) (bound : v 14 ≤ 64) (size : i+tags.length = v 14)
     (more : tags ≠ [])
     (current : SegmentState e v lengths storage k pos (tags++rest) st m a work calls cursor parts)
-    (live : Live e.domain v w pc m i parts.length)
-    (hit : Link.AtPC e.text e.domain s fuel (start+40) w m) :
-    SegmentResult e s v pc (start+120) (v 14) lengths storage k (pos+tags.length)
+    (live : SegmentOp.Live route e.domain v w pc m i parts.length)
+    (hit : Link.AtPC e.text e.domain s fuel (start+25) w m) :
+    SegmentResult route e s v pc (start+41) (v 14) lengths storage k (pos+tags.length)
       rest st a work calls cursor (collect st.registers k.ids.head? tags parts st.banks) := by
   have image := handler.move.image
   induction tags generalizing i pos parts st m w fuel with
@@ -77,8 +90,12 @@ theorem BaseHandler.segmentLoop
       rw [args.reader]
       omega
     obtain ⟨t, next, tag, fetched⟩ := code.select.fetch image hit live above header wire input
-    have step := handler.segmentAppend code.layout code.plural code.single args
-      (current.advance handler args) next tag fetched
+    obtain ⟨r, called, link, machine, selEq, buf, ptr, invoke⟩ :=
+      code.select.invoke image fetched next tag
+    obtain ⟨_, entered, statePtr, byte, buffer, cursorPtr, branch⟩ :=
+      code.app.enter image invoke called link machine selEq buf ptr
+    have step := handler.segmentAppend code.layout code.app code.select code.plural code.single args
+      ((current.advance handler args).save route handler args r) entered statePtr buffer cursorPtr byte branch
     rw [collect]
     cases result : SegmentOp.append st.registers k.ids.head? st.banks parts sel with
     | none =>
@@ -88,7 +105,7 @@ theorem BaseHandler.segmentLoop
       obtain ⟨xs, banks⟩ := pair
       rw [result] at step
       obtain ⟨a', r, _, state, saved, back⟩ := step
-      obtain ⟨u, after, test⟩ := code.select.advance image back saved (by omega)
+      obtain ⟨u, after, test⟩ := code.select.advance image back saved bound (by omega)
       rw [List.length_cons, show pos+(tags.length+1) = pos+1+tags.length by omega]
       by_cases done : tags = []
       · subst tags

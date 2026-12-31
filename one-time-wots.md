@@ -97,8 +97,8 @@ are fixed.
 d2 00                    # SIGHASH r2, DEFAULT
 13 b0 12 1d 00 01 02     # HASH r3, first 17 bytes of H(02 || p || P || R || M)
 93 06 cc 00              # DIGITS r3, 26 consecutive five-bit digits
-a4 03 00 01              # REDUCE L1 r4, sum of digits as two big-endian bytes
-c4 82 02 1f              # VERIFY_EQUAL r4, 543
+a4 03 00 01              # REDUCE L1 r4, sum of digits as two little-endian bytes
+c4 82 1f 02              # VERIFY_EQUAL r4, 543
 65 03 10 1d 00           # JOIN r5, 00 || p || P
 50 19 0e                 # REPEAT 25, 14-byte body
 36 c3 00 01              #   SLICE r6, d[i]
@@ -106,8 +106,8 @@ c4 82 02 1f              # VERIFY_EQUAL r4, 543
 ef 07 06 1f 0f 02 05 30  #   CHAIN to step 31 with prefix r5 || i, push endpoint
 17 9f 11 1d 00 99        # HASH r7, H(01 || p || P || 26 endpoints)
 c7 a0                    # VERIFY_EQUAL r7, following 32-byte Q
-b3 df 53 05 32 5f 81 8b c9 9f 06 a8 fc 60 8a 32
-cc d9 da 0b 07 ef 33 85 82 6f c9 dd 91 5c 5c 0b
+49 53 ac fd 70 ec 8d b2 fb 30 28 4e 29 8a c8 da
+aa 90 2e 71 f7 c3 ce 04 e8 1b bf 05 7b 53 b9 af
 ```
 
 ### Witness and work
@@ -210,13 +210,13 @@ wallet retires each one-time key. [Current interpreter proof scope](lean/README.
 ## Test Vector and Reference Implementation
 
 The signed vector uses the program and commitment
-printed above. Its public seed is `2f4d710a66edc965c24207329a2885e3`.
-The sibling of the selected leaf is the standard 182-byte verifier for
+printed above. Its public seed is `ac0dfa2f11ed8b60fea82230bffc8db3`.
+The sibling of the selected leaf is the standard 167-byte verifier for
 FIPS public key `66fa1856f6acfdf29fbe2db6daa20c4a54da294848e6acb00e438458615eae25`.
 The transaction digest is
-`e7f95483e140c2410bc5bcd707b040f2e9d2b267389db4a5a9d4a5bbb4075bd5`.
+`8b845155e32736bae7ca7ab7fe06a5cd26bb8c55cad2165a9ac83b943c38796e`.
 The witness serializes to 577 bytes with SHA-256 digest
-`189c173384b827d5f2b62b149368f30b01283b6a7ed2fa88a244d9d976cadfc0`.
+`02c986b0661a113639e467299bc1e7110a896962529f714bdf2b7f46d873b410`.
 
 Run `python3 demo/compact_wots.py` from the repository
 root to replay the vector. The reference signer reserves each key in

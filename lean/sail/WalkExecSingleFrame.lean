@@ -32,7 +32,7 @@ theorem IsCall.single (kind : IsCall b) (dispatch : UnitDispatch e)
     (inputs : (ReleaseControl.arities dir)[id.toNat]? = some arity)
     (read : readArgs dir.cursorBanks.length arity.toNat bs = some (args,recordTail b rest))
     (call : ReleaseControl.Invoke ReleaseMachine.State) :
-    ∃ atom mask, ReleaseControl.frame dir none 0 b (id::bs) = some (.special atom rest) ∧
+    ∃ atom mask, Extensions.reader dir none 0 b (id::bs) = some (.special atom rest) ∧
       ∀ st, ReleaseControl.runAtom e call [] 0 0 st atom =
         (invokeRecord (ReleaseControl.callEffects e call [] 0) dir.cursorBanks b id args st).map
           (fun result => finishRecord e b mask st result) := by

@@ -66,7 +66,7 @@ theorem deque_checked {domain : Nat → Prop} {caller : Registers} {s : Cpu}
     (host : ReleaseMachine.Host) :
     Link.ThroughFills text domain (fun back =>
       ClosedResult text domain back (dequeView caller) caller pc m routineScanSite workspace
-        slots width program work (ReleaseInterpreter.runWithEffects services ReleaseControl.frame
+        slots width program work (ReleaseInterpreter.runWithEffects services Extensions.reader
           host program stream work.remaining.toNat).isSome) s :=
   (deque_main entry ram input space data).map
     (fun _ run => run.compare exec_finish input space closed counters remaining services host)
@@ -93,7 +93,7 @@ theorem deque_no_work {domain : Nat → Prop} {caller : Registers} {s : Cpu}
         FinishedPaths text domain back (dequeView caller) caller pc a routineScanSite workspace
           slots width dir
           (fun p => FreshProgram (dequeView caller) p (storageBytes dir) (caller 11) program.length)
-          (ReleaseInterpreter.runWithEffects services ReleaseControl.frame host program stream
+          (ReleaseInterpreter.runWithEffects services Extensions.reader host program stream
             work.remaining.toNat).isSome) s :=
   (deque_main entry ram input space data).map
     (fun _ run => run.noWork exec_finish walk_debit input space separate decision nonempty cost
@@ -119,7 +119,7 @@ theorem deque_dispatch {domain : Nat → Prop} {caller : Registers} {s : Cpu}
     Link.ThroughFills text domain (fun back =>
       ∃ a, LocalWrites (dequeView caller) a (arenaReference (dequeView caller) caller m program work) ∧
         RuntimeDirectory domain (dequeView caller) a program (caller 11) dataAddress rodata dir ∧
-        (∀ defs, ReleaseControl.definitionsUsing ReleaseControl.frame dir =
+        (∀ defs, ReleaseControl.definitionsUsing Extensions.reader dir =
           some (ReleaseControl.Definitions.ready defs) → Recorded (dequeView caller) 0 a defs) ∧
         DispatchPaths text domain back (dequeView caller) caller pc a routineScanSite walkStart
           workspace slots width dir program.length dataAddress rodata.length b bs
@@ -181,7 +181,7 @@ theorem deque_launch {domain : Nat → Prop} {caller : Registers} {s : Cpu}
     Link.ThroughFills text domain (fun back =>
       ∃ a, LocalWrites (dequeView caller) a (arenaReference (dequeView caller) caller m program work) ∧
         RuntimeDirectory domain (dequeView caller) a program (caller 11) dataAddress rodata dir ∧
-        (∀ defs, ReleaseControl.definitionsUsing ReleaseControl.frame dir =
+        (∀ defs, ReleaseControl.definitionsUsing Extensions.reader dir =
           some (ReleaseControl.Definitions.ready defs) → Recorded (dequeView caller) 0 a defs) ∧
         Launched text domain back (dequeView caller) caller pc a routineScanSite walkStart
           workspace slots width dir program dataAddress rodata

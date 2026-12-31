@@ -71,4 +71,15 @@ theorem loop_bytes (d : Directory) (defn : Option Nat) (n : Nat) (h count : UInt
     (read : frame d defn n h tail = some (.ordinary (.loop count body rest))) : body.length < 256 :=
   (loop_operands d defn n h count tail body rest read).2
 
+/-- Properties of a frame reader used by both stack walks. In a routine,
+the absolute start fixes the permitted calls even when an outer caller
+contributes more repeat frames. -/
+class FrameGrammar (read : FrameReader) : Prop where
+  parts : ∀ d defn n h tail f, read d defn n h tail = some f → (f.physical tail).partitions tail
+  loop : ∀ d defn n h count tail body rest,
+    read d defn n h tail = some (.ordinary (.loop count body rest)) → body.length < 256
+  inherited : ∀ d start a b h tail, read d (some start) a h tail = read d (some start) b h tail
+
+instance : FrameGrammar frame := ⟨frame_parts,loop_bytes,fun _ _ _ _ _ _ => rfl⟩
+
 end RegScript.ReleaseControl

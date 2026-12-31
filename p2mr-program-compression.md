@@ -16,7 +16,7 @@ A Pay-to-Merkle-Root (P2MR) output commits to a decoded program.
 Tapscript (`0xc0`) must arrive raw. For other leaf versions a spender
 can supply the program raw or in a restricted Zstandard encoding
 without changing its signature digest. In a Recursive Stwo replay,
-the batched verifier shrank from 106,243 bytes to 5,831 bytes
+the batched verifier shrank from 107,020 bytes to 5,863 bytes
 including framing.
 
 A validator can keep up to 128 KiB of decoded code. Smaller programs
@@ -461,16 +461,16 @@ the same 224,896 bytes of proof and hints with two programs. The
 setup and in a routine that handles one query. Main repeats that
 routine. The plain version spells out individual loads and calls.
 Sizes include all framing. Times are
-median decode times on a shared Apple M4, excluding authentication
-and execution.
+median decode times on a shared Apple M4 under concurrent load, excluding
+authentication and execution.
 
 | Layout | Decoded B | Program item B | Schedule B included | Witness B | Decode µs |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Batched calls | 106,243 | 5,831 | 0 | 230,738 | 22.5 |
-| Plain calls | 195,308 | 17,602 | 24 | 242,509 | 115.7 |
+| Batched calls | 107,020 | 5,863 | 0 | 230,770 | 65.8 |
+| Plain calls | 200,383 | 17,898 | 26 | 242,805 | 399.7 |
 
 The batched program fits in the resident buffer. Plain calls need at
-most 56 of 64 slots for the combined match and execution reads.
+most 57 of 64 slots for the combined match and execution reads.
 [Packed replay measurements](studies/stark/zstd16/README.md#packed-stwo-replay)
 
 In the earlier 76-input RegScript playground study, compact Zstd

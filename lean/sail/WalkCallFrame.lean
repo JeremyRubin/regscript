@@ -55,9 +55,11 @@ private theorem call_form {depth : Nat} (kind : isCall b) :
 
 theorem Returned.operand {depth : Nat} (kind : isCall b)
     (returned : Returned text domain s v pc p len (ReleaseControl.frame dir current depth b bs) m) :
-    OperandStep text domain s v pc p len m (ReleaseRange.physical dir current depth b bs) := by
+    OperandStep text domain s v pc p len m (ReleaseRange.physical Extensions.reader dir current depth b bs) := by
   have shape := call_form (dir := dir) (current := current) (depth := depth) (bs := bs) kind
-  unfold ReleaseRange.physical
+  have ordinary : Extensions.reader dir current depth b bs = ReleaseControl.frame dir current depth b bs := by
+    rcases kind with rfl | rfl | rfl <;> rfl
+  rw [ReleaseRange.physical, ordinary]
   obtain ⟨cost, t, a, abi, status, hit, same, data⟩ := returned
   refine ⟨a, same, ?_⟩
   cases eq : ReleaseControl.frame dir current depth b bs with
@@ -73,11 +75,13 @@ theorem Returned.operand {depth : Nat} (kind : isCall b)
 
 theorem Bank.Cell.field {n ptr value : Nat} (h : Bank.Cell domain v m n ptr value)
     (sp : w 2 = base v) (rd : w 11 = v 12) : Batch.Field domain w n ptr := by
-  have bottom : Batch.base w = v 2-288 :=
-    (congrArg (fun x => x-176) sp).trans (Nat.sub_sub (v 2) 112 176)
+  have bottom : Batch.base w = v 2-272 :=
+    (congrArg (fun x => x-176) sp).trans (Nat.sub_sub (v 2) 96 176)
   refine ⟨h.fits, h.mapped, ?_, by rw [rd]; exact h.reader⟩
   rw [bottom, sp]
-  exact h.stack.imp_right (fun ge => Nat.le_trans (Nat.sub_le _ _) ge)
+  have := h.stack
+  unfold base
+  omega
 
 theorem Bank.Bindings.forCall {banks : List UInt8} (fields : Bank.Bindings domain v m d banks)
     (h : Caller domain v pc p len) :

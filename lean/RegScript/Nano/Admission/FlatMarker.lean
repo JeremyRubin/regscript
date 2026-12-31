@@ -1,40 +1,39 @@
 import RegScript.Nano.Admission.HeaderFacts
-import RegScript.ReleaseInterpreter
+import RegScript.Extensions.Instructions
 
 namespace RegScript.NanoBase.FlatMarker
 open CompiledMerkle ShaMessage Std.Tactic.BVDecide
 
 /-- Unconditional main success families with no operand, independent
 of the directory, registers and witness stream. -/
-def marker (b : UInt8) := b.toNat/16 = 2 || b.toNat/16 = 8 || b.toNat/16 = 15
+def marker (b : UInt8) := b.toNat/16 = 8 || b.toNat/16 = 15
 
 private def isMarker (b : ByteExpr) : Bit :=
   let hi := .bin b .and (literal 0xf0)
-  .bin (.bin (same hi (literal 0x20)) .or (same hi (literal 0x80))) .or (same hi (literal 0xf0))
+  .bin (same hi (literal 0x80)) .or (same hi (literal 0xf0))
 
 private theorem isMarker_eq (a : BVExpr.Assignment) (b : ByteExpr) :
     flag a (isMarker b) = marker (byte a b) := by
   have bor (x y : Bit) : flag a (.bin x .or y) = (flag a x || flag a y) := by simp [flag]
   have family : ∀ v : Fin 256,
-    (((v.val.toUInt8 &&& 240) == 32) || ((v.val.toUInt8 &&& 240) == 128) ||
+    (((v.val.toUInt8 &&& 240) == 128) ||
      ((v.val.toUInt8 &&& 240) == 240)) = marker v.val.toUInt8 := by decide +kernel
   simp only [isMarker,bor,same_eq]
   simpa [byte,literal] using family (byte a b).toFin
 
 private def ending : Bytes → Bool
-  | c::x::_ => (c==0) && marker x
+  | x::_ => marker x
   | _ => false
 
 private def terminal : List ByteExpr → Bit
-  | c::x::_ => band (same c (literal 0)) (isMarker x)
+  | x::_ => isMarker x
   | _ => .const 0
 
 private theorem terminal_eq (a : BVExpr.Assignment) (xs : List ByteExpr) :
     flag a (terminal xs) = ending (xs.map (byte a)) := by
-  rcases xs with _|⟨c,_|⟨x,xs⟩⟩
-  · simp [terminal,ending,flag]
-  · simp [terminal,ending,flag]
-  · simp only [terminal,band_eq,same_eq,isMarker_eq,List.map_cons,ending]; rfl
+  cases xs with
+  | nil => simp [terminal,ending,flag]
+  | cons x _ => exact isMarker_eq a x
 
 private def after : Nat → Bytes → Bool
   | k+1,x::xs => if x.toNat<128 then ending xs else after k xs
@@ -116,28 +115,23 @@ private theorem after_suffix (src : Bytes) (fuel n : Nat) (tail : List Compute.B
 
 private theorem header (bs : Bytes) (hdr : Compute.Header) (tail : List Compute.Byte)
     (ok : Compute.readHeader (bs.map UInt8.toFin) = some (hdr,tail)) (yes : accepts bs) :
-    hdr.banks = 0 ∧ ending (tail.map UInt8.ofFin) := by
+    hdr.banks = 0 ∧ hdr.routines = 0 ∧ ending (tail.map UInt8.ofFin) := by
   cases bs with
   | nil => contradiction
   | cons b bs =>
     by_cases plain : b=0
     · subst b
-      simp only [accepts,if_true] at yes
-      simp only [List.map_cons,Compute.readHeader] at ok
-      have fact : ((0 : UInt8).toFin.val % 128 > 64) = False := by decide
-      simp only [fact,if_false,show (0 : UInt8).toFin.val<128 by decide,if_true] at ok
-      split at ok
-      · contradiction
-      · cases ok; simpa [List.map_map,Function.comp_def] using yes
+      change some (⟨0,0,none⟩,bs.map UInt8.toFin) = some (hdr,tail) at ok
+      cases ok
+      simpa [List.map_map,Function.comp_def,accepts] using yes
     · have declared : b=128 := by
         by_cases marked : b=128
         · exact marked
         · simp [accepts,plain,marked] at yes
       subst b
-      simp only [accepts,show (128 : UInt8) ≠ 0 by decide,if_false,if_true] at yes
-      simp only [List.map_cons,Compute.readHeader] at ok
-      simp only [show ¬(128 : UInt8).toFin.val%128>64 by decide,show ¬(128 : UInt8).toFin.val<128 by decide,
-        if_false,bind] at ok
+      change after 4 bs = true at yes
+      simp only [List.map_cons,Compute.readHeader,
+        show ¬(128 : UInt8).toFin.val<128 by decide, if_false,bind] at ok
       cases h : Compute.readUleb 4 (bs.map UInt8.toFin) with
       | none => simp [h] at ok
       | some p =>
@@ -145,32 +139,52 @@ private theorem header (bs : Bytes) (hdr : Compute.Header) (tail : List Compute.
         simp only [h,Option.bind_some] at ok
         split at ok
         · contradiction
-        · have afterOk := after_suffix bs 4 amount rest h
-          cases ok; exact ⟨rfl,afterOk ▸ yes⟩
+        · change some (⟨0,0,some amount⟩,rest) = some (hdr,tail) at ok
+          cases ok
+          exact ⟨rfl,rfl,(after_suffix bs 4 amount tail h) ▸ yes⟩
 
-/-- On an authenticated program, a match certifies a real release
-directory with no declarations, zero directory debit and an early
-success in main, irrespective of the suffix following the marker. -/
+private theorem marker_frame (d : ReleaseDirectory.Directory) (x : UInt8) (xs : Bytes)
+    (yes : marker x) :
+    ReleaseControl.frame d none 0 x xs = some (.ordinary .success) ∧
+    Extensions.reader d none 0 x xs = some (.ordinary .success) := by
+  have noOp : Extensions.opcode x xs = none := by
+    have table : ∀ b : Fin 256, marker b.val.toUInt8 →
+        Extensions.opcode b.val.toUInt8 [] = none := by decide +kernel
+    have hit : Extensions.opcode x [] = none := by simpa using table x.toFin (by simpa using yes)
+    simp only [marker, Bool.or_eq_true, decide_eq_true_eq] at yes
+    have same : Extensions.opcode x xs = Extensions.opcode x [] := by
+      unfold Extensions.opcode
+      simp only [if_neg (show x.toNat / 16 ≠ 11 by omega), if_neg (show x.toNat / 16 ≠ 2 by omega)]
+    exact same.trans hit
+  have plain : x ≠ 0x5c ∧ x ≠ 0x5e ∧ x ≠ 0x5d ∧ x ≠ 0x53 := by
+    repeat' apply And.intro
+    all_goals intro eq; subst x; contradiction
+  rw [Extensions.reader,noOp]
+  simp only [marker, Bool.or_eq_true, decide_eq_true_eq] at yes
+  rcases yes with fam | fam <;> simp [ReleaseControl.frame,Wire.frame,fam,plain]
+
+/-- The zero-bank, zero-routine header is followed immediately by main.
+Only families that terminate both frame readers qualify. -/
 theorem sound (bs : Bytes) (hdr : Compute.Header) (tail : List Compute.Byte)
     (ok : Compute.readHeader (bs.map UInt8.toFin) = some (hdr,tail)) (yes : accepts bs) :
-    ∃ main, let d : ReleaseDirectory.Directory := ⟨hdr,[],0,[],main,(bs.length-main.length,[])⟩
-      ReleaseDirectory.parse bs = some (d,0) ∧ ReleaseControl.scan d false main = .success := by
-  obtain ⟨banks,done⟩ := header bs hdr tail ok yes
-  rcases tail with _|⟨c,_|⟨x,xs⟩⟩
-  · contradiction
-  · simp [ending] at done
-  · by_cases zero : UInt8.ofFin c=0
-    · have markerOk : marker (UInt8.ofFin x) := by simpa [ending,zero] using done
-      have cZero : c = 0 := by simpa using congrArg UInt8.toFin zero
-      subst c
-      refine ⟨(x::xs).map UInt8.ofFin,?_,?_⟩
-      · have count : Header.readU32 (0::x::xs) = some (0,x::xs) := rfl
-        simp [ReleaseDirectory.parse,ReleaseDirectory.layout,ok,banks,ReleaseDirectory.bankTable,
-          count,ReleaseDirectory.lengths,ReleaseDirectory.splitBodies,ReleaseDirectory.bytes,ReleaseDirectory.positions,guard]
-      · simp only [marker,Bool.or_eq_true,decide_eq_true_eq] at markerOk
-        change (x.val/16 = 2 ∨ x.val/16 = 8) ∨ x.val/16 = 15 at markerOk
-        rcases markerOk with (family|family)|family <;>
-          simp [ReleaseControl.scan,ReleaseControl.scanRange,ReleaseControl.frame,Wire.frame,family]
-    · simp [ending,zero] at done
+    ∃ main, let d : ReleaseDirectory.Directory :=
+      ⟨hdr,[],0,[],main,(bs.length-main.length,[]),[],[]⟩
+      ReleaseDirectory.parse bs = some (d,0) ∧ ReleaseControl.scan d none main = .success ∧
+      ReleaseControl.scan d none main Extensions.reader = .success := by
+  obtain ⟨banks,routines,done⟩ := header bs hdr tail ok yes
+  cases tail with
+  | nil => contradiction
+  | cons x xs =>
+    refine ⟨(x::xs).map UInt8.ofFin,?_,?_⟩
+    · simp [ReleaseDirectory.parse,ReleaseDirectory.layout,ok,banks,routines,ReleaseDirectory.bankTable,
+        ReleaseDirectory.lengths,ReleaseDirectory.splitBodies,ReleaseDirectory.bytes,ReleaseDirectory.positions,guard]
+    · have hit (d : ReleaseDirectory.Directory) := marker_frame d (UInt8.ofFin x) (xs.map UInt8.ofFin) done
+      simp only [ReleaseControl.scan,List.map_cons,List.length_cons,ReleaseControl.scanRange,
+        fun d => (hit d).1, fun d => (hit d).2, and_self]
+
+#guard accepts [0,0xf0]
+#guard accepts [128,1,0x80]
+#guard !accepts [0,0x20,0xff,16]
+#guard !accepts [0,0,0xf0]
 
 end RegScript.NanoBase.FlatMarker

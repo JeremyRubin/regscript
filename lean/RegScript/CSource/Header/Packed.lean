@@ -21,7 +21,7 @@ def extract : Program → Program → Option Arms
       ⟨"scan","_Bool",none,none,false⟩],.block [_,_,call,_,_,_,_,_]⟩,
     ⟨"packed_policy","Outcome","static ",[⟨"m","Machine *",none,none,false⟩,
       ⟨"r","Reader *",none,none,false⟩,⟨"dst","unsigned int",none,none,false⟩,
-      ⟨"scan","_Bool",none,none,false⟩],.block [_,_,_,_,.branch bankTest bank .absent,_,_,_]⟩ =>
+      ⟨"scan","_Bool",none,none,false⟩],.block [_,_,_,_,_,.branch bankTest bank .absent,_,_,_]⟩ =>
     some ⟨call,bankTest,bank⟩
   | _,_ => none
 

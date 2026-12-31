@@ -2,7 +2,7 @@ import WalkExecLiteral
 import BatchWriteResume
 import CellWriteExternal
 
-/-! The direct visitor sits below a 112-byte walk frame. The resumed
+/-! The direct visitor sits below a 96-byte walk frame. The resumed
   visitor starts at the driver's stack pointer. Reserve the additional
   48 bytes for write_cell in either case. -/
 namespace RegScript.RV64.SailProof.WalkBatch
@@ -33,11 +33,11 @@ structure WriteSpace (domain : Nat → Prop) (v : Registers) : Prop where
   extra : Mapped domain 48 (v 2-336)
 
 def OutsideWrite (v : Registers) (p n : Nat) :=
-  p+n ≤ v 2-336 ∨ v 2+22576 ≤ p
+  p+n ≤ v 2-4000 ∨ v 2+22576 ≤ p
 
 structure Writer (v w : Registers) : Prop extends Visitor v w where
   fits : ∀ i, w i < 2^64
-  low : v 2 ≤ w 2+112
+  low : v 2 ≤ w 2+96
 
 theorem DirectCall.writer (call : DirectCall v w start b) : Writer v w :=
   ⟨call.toVisitor, call.fits, Nat.le_of_eq call.sp.symm⟩
@@ -51,7 +51,7 @@ theorem Writer.stackFrame (visit : Writer v w) (entry : DequeCaller domain v cal
   have := visit.stack
   apply arg.stack visit.fits (by omega)
   intro k lo hi
-  by_cases old : v 2-288 ≤ k
+  by_cases old : v 2-4000 ≤ k
   · exact entry.stack k old (by omega)
   exact space.extra k (by omega) (by omega)
 

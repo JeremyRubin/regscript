@@ -26,7 +26,7 @@ theorem ShortCircuit.right (code : ShortCircuit (loadLinked text 0) policy)
   have := active.stack.fits 2
   let t := put w 12 ys.length
   have length : Link.AtPC text domain s (fuel+2)
-      (if ys.length = 0 then policy+1022 else first+2) t m := by
+      (if ys.length = 0 then policy+1050 else first+2) t m := by
     apply hit.then_segment image (by decide)
     rw [test.size, active.sp,
       show rv.plus (base v) 584 = base v+584 from Nat.mod_eq_of_lt (by omega)]
@@ -43,7 +43,7 @@ theorem ShortCircuit.right (code : ShortCircuit (loadLinked text 0) policy)
     rw [List.length_cons] at room
     let u := put (put t 10 j) 11 b.toNat
     have byte : Link.AtPC text domain s (fuel+2+3)
-        (if b.toNat = 0 then loop else policy+596) u m := by
+        (if b.toNat = 0 then loop else policy+589) u m := by
       apply length.then_segment image (by decide)
       rw [test.first, current.sp,
         show rv.plus (base v) 576 = base v+576 from Nat.mod_eq_of_lt (by omega)]

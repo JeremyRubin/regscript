@@ -27,11 +27,11 @@ theorem chainResult.paid (ctx : VM.Context) (ord : Option Nat)
     let width := 1+packed.toNat/32
     let size := 1+packed.toNat%32
     chainResult ctx ord b source first endByte packed tags st =
-      ((chainPrefix ord source first tags st).bind fun (xs, idx, parts, after) =>
+      ((chainPrefix ord source first packed tags st).bind fun (xs, idx, parts, after) =>
         chainCharge xs idx endByte.toNat width size parts after).bind
           (chainOutput ctx b endByte.toNat width size) := by
   rw [chainResult.prefix]
-  cases chainPrefix ord source first tags st with
+  cases chainPrefix ord source first packed tags st with
   | none => rfl
   | some value =>
     obtain ⟨xs, idx, parts, after⟩ := value
@@ -41,11 +41,12 @@ theorem BaseHandler.chain {r : Registers} {args : Bytes}
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (code : ChainCode (loadLinked e.text 0) sites.hash helper writer)
     (select : HashOp.SelectCode (loadLinked e.text 0) sites.hash sites.byte sites.operand)
-    (input : ChainReadCode (loadLinked e.text 0) sites.hash sites.byte sites.operand sites.segments)
+    (input : ChainReadCode (loadLinked e.text 0) sites.hash sites.byte sites.source take sites.segments)
     (segments : SegmentCode (loadLinked e.text 0) sites.segments start sites.source)
     (fee : ChainFeeCode (loadLinked e.text 0) sites.hash)
     (write : StepWriter e lengths storage writer)
     (services : InstalledServices e svc)
+    (external : readLE e.initial 8 e.workspace = 0)
     (model : ChainEffects svc.context effects)
     (family : b.toNat/16 = 14)
     (paid : Paid e (invariant e (Cells e lengths storage)) k pos b (args++rest)
@@ -57,7 +58,7 @@ theorem BaseHandler.chain {r : Registers} {args : Bytes}
       (effects.ordinary k.ids pos b args (dispatchState st))
       (e.live (invariant e (Cells e lengths storage)) k (pos+1+args.length) rest) := by
   obtain ⟨source, first, endByte, packed, count, tags, rfl, size⟩ := chainFields initial.fields family
-  have read := handler.chainRead code.layout select input segments fee.check family size paid
+  have read := handler.chainRead code.layout select input segments fee.check external family size paid
     before initial ready
   have charged := handler.payChain code.layout fee read
   rw [model.run k.ids pos b source first endByte packed count tags (dispatchState st)

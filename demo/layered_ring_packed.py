@@ -39,6 +39,7 @@ def _decode_challenge():
     # already extracted. A field of 25 or greater runs past the stack.
     pairs = static_repeat(18,
         slice_value(first_index, digest, 123, 5, 8, indexed=True),
+        policy_op(PolicyOp.BYTEREV, first_index, first_index),
         policy_op(PolicyOp.ADD, first_index, first_index, ITERATION),
         (bank_op(BankOp.READ, 0, first_index, 0xc0 + first_index) + bank_op(BankOp.PUSH, 0, first_index)))
     blocks = static_repeat(9,
@@ -46,12 +47,13 @@ def _decode_challenge():
         # Five depths sum to eight, so their five complementary starts sum to twelve.
         reduce_bytes(Reduction.L1, fifth, four, 0, 8, broadcast=True),
         policy_op(PolicyOp.SUB, fifth, byte(5 * CHAIN_END - BLOCK_SUM), fifth),
-        # CHAIN rejects a fifth start outside 0..4 when consuming it.
+        # JOIN_BITS consumes a big-endian field. CHAIN rejects starts above 4.
+        policy_op(PolicyOp.BYTEREV, fifth, fifth),
         emit(Op.JOIN_BITS, STACK_DEST, four, fifth, 8, 5))
 
     return b"".join((
         _challenge_header(),
-        # The ring comparison and PATH consume the same big-endian word.
+        # Keep the top index in PATH byte order throughout the walk.
         emit(Op.JOIN_BITS, top_index, second_index, first_index, 8, 8),
         # Only the first 44 of these bits select ring edges.
         slice_value(branches, digest, 79, 48, 6),
@@ -64,7 +66,7 @@ def _ring(ring_seed):
     base, modulus, offsets, branches, top_index, index, offset, branch = range(8)
     encoded_index, sibling_index, _, node, opening, starts, digit = range(8, 15)
     widths = hash_widths(1, N)
-    # SLICE zero-extends each table entry directly into an arithmetic word.
+    # SLICE zero-extends on the left. Reverse the widened field for arithmetic.
     table = b"".join(x.to_bytes(2, "big") for x in RING_OFFSETS)
 
     chain_prefix = (byte(3), base, ITERATION)
@@ -98,6 +100,7 @@ def _ring(ring_seed):
         emit(Op.READ, opening, N),
         slice_value(digit, starts, 1, 1, 1, byte_units=True, indexed=True),
         slice_value(offset, offsets, 0, 2, 8, byte_units=True, indexed=True),
+        policy_op(PolicyOp.BYTEREV, offset, offset),
         conditional(branch, right_child, left_child))
 
     position = 1  # Reuse this register for the modulus while walking the ring.
@@ -116,7 +119,7 @@ def _ring(ring_seed):
         slice_value(digit, starts, 0, 1, 1, byte_units=True),
         emit(Op.CHAIN, node, node, digit, CHAIN_END, widths, 3, byte(1), base, encoded_index),
         hash_segments(node, N, byte(2), base, encoded_index, node),
-        walk, bind_top,
+        walk, policy_op(PolicyOp.BYTEREV, index, index), bind_top,
         emit(Op.JOIN, base, 2, byte(5), base),
         emit(Op.PATH, node, base, top_index, PATH_DEPTH, hash_widths(2, N), node),
         bank_op(BankOp.POP, 1, position)))
@@ -147,7 +150,7 @@ def _hypertree(upper_seed, root):
         hash_segments(digits, N, byte(3), address, node, counter),
         digits_of(digits, digits, 0, tree.digit_bits, tree.lanes),
         reduce_bytes(Reduction.L1, temp, digits, 0, 2, broadcast=True),
-        verify_equal(temp, tree.target.to_bytes(2, "big")),
+        verify_equal(temp, tree.target.to_bytes(2, "little")),
         chains,
         hash_segments(node, N, byte(5), address, stack_items(tree.lanes)),
         merkle_path)

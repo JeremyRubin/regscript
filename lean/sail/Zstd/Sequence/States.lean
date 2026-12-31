@@ -1,3 +1,4 @@
+import VerifierFetch
 import Zstd.Sequence.StatesBits
 import Zstd.Sequence.StatesRun
 import Zstd.Sequence.StatesVerifier
@@ -31,10 +32,10 @@ structure InitialInput (w : Registers) (input : ByteArray) (left ll off ml : Nat
   aligned : stateWord rv w = window input left 0
 
 theorem InitialInput.run (h : InitialInput w input left ll off ml)
-    (hit : Link.AtPC text domain s fuel (7248+913) w m) :
+    (hit : Link.AtPC text domain s fuel (ZstdPC.block+913) w m) :
     let r := initialRegs rv w
     r 31 = left-(ll+off+ml) ∧
-    Link.AtPC text domain s (fuel+24) (7248+958) r
+    Link.AtPC text domain s (fuel+24) (ZstdPC.block+958) r
       (statesRAM m (w 2) (w 18+24) (Zstd.bitRead input (left-ll) ll)
         (Zstd.bitRead input (left-(ll+off)) off) (Zstd.bitRead input (left-(ll+off+ml)) ml)) := by
   have := h.fits

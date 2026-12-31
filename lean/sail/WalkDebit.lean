@@ -23,7 +23,7 @@ structure Debit (code : List Insn) (start : Nat) : Prop where
   check : ∀ op w, runSegment code op 2 (start+48) w =
     .read 4 (op.plus (w 10) 20) fun balance =>
       let t := put w 13 (op.signed 32 balance)
-      if t 13 = 0 then .tail (address (start+81)) t else .tail (address (start+50)) t
+      if t 13 = 0 then .tail (address (start+88)) t else .tail (address (start+50)) t
   pay : ∀ op w, runSegment code op 8 (start+50) w =
     .read 4 (op.plus (w 10) 16) fun spent =>
     .read 4 (op.plus (w 10) 24) fun calls =>
@@ -32,8 +32,8 @@ structure Debit (code : List Insn) (start : Nat) : Prop where
       .write 4 (op.plus (w 10) 20) (op.low (t 13)) <|
       .write 4 (op.plus (w 10) 24) (op.low (t 7)) (.tail (address (start+58)) t)
 
-  exhausted : ∀ op w, runSegment code op 2 (start+81) w =
-    .tail (address (start+440)) (put w 10 (op.plus 0 0))
+  exhausted : ∀ op w, runSegment code op 2 (start+88) w =
+    .tail (address (start+160)) (put w 10 (op.plus 0 0))
 
 structure Meter (domain : Nat → Prop) (v : Registers) (m : RAM)
     (work : Work) (calls : UInt32) : Prop where
@@ -53,7 +53,7 @@ def balance (w : Registers) (work : Work) :=
 theorem Debit.test (layout : Debit (loadLinked text 0) start) (image : Link.Image text)
     (hit : Link.AtPC text domain s fuel (start+48) w m)
     (arg : w 10 = v 10) (r : Meter domain v m work calls) :
-    Link.AtPC text domain s (fuel+2) (if work.remaining.toNat = 0 then start+81 else start+50)
+    Link.AtPC text domain s (fuel+2) (if work.remaining.toNat = 0 then start+88 else start+50)
       (balance w work) m := by
   apply hit.then_segment image (by decide)
   rw [layout.check, arg, show rv.plus (v 10) 20 = v 10+20 from
@@ -110,7 +110,7 @@ def Charged (text : List Nat) (domain : Nat → Prop) (s : Cpu) (start pc fuel :
       (Batch.update v m (Batch.unitCost work) (calls+1))
 
 theorem Debit.run (layout : Debit (loadLinked text 0) start) (image : Link.Image text)
-    (pop : Link.Epilogue (loadLinked text 0) (start+440) 112 slots)
+    (pop : Link.Epilogue (loadLinked text 0) (start+160) 96 slots)
     (hit : Link.AtPC text domain s fuel (start+48) w m)
     (frame : Frame domain v pc w m) (arg : w 10 = v 10) (r : Meter domain v m work calls) :
     Charged text domain s start pc fuel v w m work calls := by
@@ -135,7 +135,7 @@ theorem Debit.run (layout : Debit (loadLinked text 0) start) (image : Link.Image
 
 theorem Debit.packed (layout : Debit (loadLinked text 0) start) (image : Link.Image text)
     (push : Entry (loadLinked text 0) start)
-    (pop : Link.Epilogue (loadLinked text 0) (start+440) 112 slots)
+    (pop : Link.Epilogue (loadLinked text 0) (start+160) 96 slots)
     (entry : Ready s v (ptr start)) (ram : Covers s m domain)
     (h : Caller domain v pc p len) (input : OperandReader (v 12) p len m (b::bs))
     (exec : v 11 = 0) (meter : Meter domain v (consumed v len b bs m) work calls) :

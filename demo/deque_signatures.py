@@ -179,10 +179,10 @@ def certified_directory():
     from compact_fips205 import key_fields
     from fips205_adapter import generate_keypair, sign, verify
     from fips205_spend import SIBLING_HASH
-    from register_fips205 import deque_verifier
+    from register_fips205 import declared_verifier
     private, public = generate_keypair()
     directory = slh.Directory.enroll_screened(private, public)
-    program = deque_verifier(public, directory_root=directory.root)
+    program = declared_verifier(public, opening="witness", directory_root=directory.root)
     certificate = None
     def sign_stream(digest):
         nonlocal certificate
@@ -204,8 +204,8 @@ def shrincs(reference_path):
     reference = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(reference)
     # A separate fixture key keeps the stateful leaf index unique to this spend.
-    seed = (sha256(b"SHRINCS implicit indicator / secret").digest()
-            + sha256(b"SHRINCS implicit indicator / seed").digest()[:16])
+    seed = (sha256(b"RegScript SHRINCS bitcoin0 fixture / secret").digest()
+            + sha256(b"RegScript SHRINCS bitcoin0 fixture / seed").digest()[:16])
     secret, public = reference.shrincs_keygen(seed, bytes([1, 8]))
     policies = [shrincs_packed.stateful_program(public), shrincs_packed.stateless_program(public)]
     for i, (name, position, indicator) in enumerate((

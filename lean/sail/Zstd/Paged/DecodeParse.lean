@@ -27,12 +27,12 @@ structure Parsed (v w : Registers) (a : RAM) (body : List Byte) : Prop where
 
 theorem read (ctx : Context domain mode v w) (call : Call domain mode v m w a)
     (source : Input domain mode v m body)
-    (hit : Link.AtPC text domain s fuel 6877 t (setup v w a))
-    (link : t 1 = address (7004+28)) (cursor : t 10 = base w+136) (out : t 11 = w 13+16) :
+    (hit : Link.AtPC text domain s fuel ZstdPC.readPrefix t (setup v w a))
+    (link : t 1 = address (ZstdPC.decode+28)) (cursor : t 10 = base w+136) (out : t 11 = w 13+16) :
     (∀ i, (i < base w+136 ∨ base w+152 ≤ i) → (i < w 13+16 ∨ w 13+24 ≤ i) →
       parsed v w a body i = setup v w a i) ∧
     ∃ u, Preserved t u ∧ u 10 = prefixResult (v 11) body ∧
-      Link.AtPC text domain s (fuel+81) (7004+28) u (parsed v w a body) := by
+      Link.AtPC text domain s (fuel+81) (ZstdPC.decode+28) u (parsed v w a body) := by
   have := ctx.bounds
   have := ctx.top
   have addr : readLE (setup v w a) 8 (base w+136) = v 11 := by
@@ -66,11 +66,11 @@ theorem read (ctx : Context domain mode v w) (call : Call domain mode v m w a)
     source.endPtr (by omega) (by omega) (by omega) record (source.mapped null) addr len backing
 
 theorem parse (ctx : Context domain mode v w) (call : Call domain mode v m w a)
-    (source : Input domain mode v m body) (hit : Link.AtPC text domain s fuel 7004 w a) :
+    (source : Input domain mode v m body) (hit : Link.AtPC text domain s fuel ZstdPC.decode w a) :
     (v 10 = 0 ∨ v 13 = 0 ∨ prefixResult (v 11) body ≠ v 14) ∧ Back domain mode v w a 0 s ∨
     Parsed v w a body ∧ ∃ t, ReaderRegs v w t ∧ t 10 = v 14 ∧
-      Link.AtPC text domain s (fuel+111) (7004+30) t (parsed v w a body) := by
-  have code : DecodeCode (loadLinked text 0) 7004 6877 := zstd_decode
+      Link.AtPC text domain s (fuel+111) (ZstdPC.decode+30) t (parsed v w a body) := by
+  have code : DecodeCode (loadLinked text 0) ZstdPC.decode ZstdPC.readPrefix := zstd_decode
   have := ctx.bounds
   have := ctx.top
   have := ctx.cap.2
@@ -86,7 +86,7 @@ theorem parse (ctx : Context domain mode v w) (call : Call domain mode v m w a)
     (read_same _ _ (fun i lo hi => rest i (by omega) (by omega))).trans call.fields.size
   have localRegs := regs.keepCall same
   have compared : Link.AtPC text domain s (fuel+111)
-      (if prefixResult (v 11) body ≠ v 14 then 7004+126 else 7004+30)
+      (if prefixResult (v 11) body ≠ v 14 then ZstdPC.decode+126 else ZstdPC.decode+30)
       (put u 11 (v 14)) (parsed v w a body) := by
     apply reached.then_segment verifier_image (k := 2) (by decide)
     rw [code.compare, localRegs.out,

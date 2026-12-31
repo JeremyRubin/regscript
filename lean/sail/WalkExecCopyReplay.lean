@@ -17,8 +17,20 @@ variable {width : Nat} {bs : Bytes} {b sel : UInt8} {xs : Bytes} {file : Registe
 
 theorem assignFrame (dir : ReleaseControl.Directory) (definition : Option Nat)
     (loops : Nat) (family : b.toNat / 16 = 11) :
-    ReleaseControl.frame dir definition loops b (0x15::sel::bs) =
+    Extensions.reader dir definition loops b (0x15::sel::bs) =
       some (.ordinary (.op [0x15,sel] bs)) := by
+  have plain : Extensions.opcode b (0x15::sel::bs) = none := by
+    have empty : Extensions.opcode b [] = none :=
+      (show ∀ i : Fin 256, let x := UInt8.ofFin i
+        x.toNat / 16 = 11 → Extensions.opcode x [] = none by decide +kernel) b.toFin family
+    unfold Extensions.opcode at empty ⊢
+    split
+    · rename_i op eq
+      rw [eq] at empty
+      contradiction
+    rw [if_pos family]
+    rfl
+  rw [Extensions.reader, plain]
   have ne (n : UInt8) (small : n.toNat < 176) : b ≠ n := by rintro rfl; omega
   simp [ReleaseControl.frame, family, ne 0x5c (by decide), ne 0x5e (by decide),
     ne 0x5d (by decide), ne 0x53 (by decide)]
@@ -87,9 +99,9 @@ theorem MeteredEffects.copyRange (model : MeteredEffects e) (effect : CopyEffect
     (dir : ReleaseControl.Directory) (definition : Option Nat)
     (fuel pos : Nat) (d : ReleaseControl.Depth) (ifs : Nat)
     (clean : st.code = []) :
-    ReleaseReplay.range dir definition e call (fuel+1) pos d (b::0x15::sel::bs) ords ifs st =
+    ReleaseReplay.range dir definition e call (fuel+1) pos d (b::0x15::sel::bs) ords ifs st Extensions.reader =
       (meteredCost (1+VM.units xs.length) 1 {st with registers := copyFile st.registers b xs}).bind
-        (ReleaseReplay.range dir definition e call fuel (pos+3) d bs ords ifs) := by
+        (fun state => ReleaseReplay.range dir definition e call fuel (pos+3) d bs ords ifs state Extensions.reader) := by
   rw [ReleaseReplay.range, assignFrame _ _ _ family]
   simp only [bind, Option.bind_some, model.copy effect family dst value ifs pos clean,
     Option.map_eq_bind, Option.bind_assoc, Function.comp_def]
@@ -100,7 +112,7 @@ theorem MeteredEffects.copyFailed (model : MeteredEffects e) (effect : CopyEffec
     (dir : ReleaseControl.Directory) (definition : Option Nat)
     (fuel pos : Nat) (d : ReleaseControl.Depth) (ords : List Nat) (ifs : Nat)
     (read : SourceOp.value st.registers st.banks ords.head? sel = none) (clean : st.code = []) :
-    ReleaseReplay.range dir definition e call (fuel+1) pos d (b::0x15::sel::bs) ords ifs st = none := by
+    ReleaseReplay.range dir definition e call (fuel+1) pos d (b::0x15::sel::bs) ords ifs st Extensions.reader = none := by
   rw [ReleaseReplay.range, assignFrame _ _ _ family]
   simp only [bind, Option.bind_some, ReleaseReplay.enter, model.debit, ReleaseMachine.debit]
   split

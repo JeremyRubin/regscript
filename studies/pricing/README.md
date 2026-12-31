@@ -96,6 +96,13 @@ covers NOT, VERIFY, BOOLAND, BOOLOR, XOR, AND, OR, INVERT and BYTEREV.
 The recorded comparisons use the prices at the time of measurement.
 Run `packed.py --policy` with a rebuilt verifier for current receipts.
 
+## Transaction reads, bank operations and SHA-256
+
+The [native study](extensions.md) measures individual dispatches
+of TRIM, TXGET, LOADPATH, PATH TAPBRANCH, JOIN and SHA256STREAM. It
+compares raw and framed vectors, portable C and Bitcoin Core SHA-256,
+and fixed and varying transaction indices.
+
 ## Historical flat-leaf measurements
 
 The earlier flat-leaf price allowed a block’s worth of explicit

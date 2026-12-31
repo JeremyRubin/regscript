@@ -35,7 +35,7 @@ private theorem receiptBits (v : Frame 65) (paid : PooledEntry.Receipt)
   split at ok <;> first | contradiction | cases ok
   have bits : ExecMeter.encode ⟨⟨raw.extractLsb' 0 32⟩,0,0,0⟩ = (raw.extractLsb' 0 32).setWidth 128 := by
     unfold ExecMeter.encode
-    bv_decide
+    bv_normalize
   rw [bits]
   funext i
   by_cases low : i.val<32

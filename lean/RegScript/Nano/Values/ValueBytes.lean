@@ -1,3 +1,4 @@
+import RegScript.Nano.Circuit.BitFacts
 import RegScript.Nano.Values.ValueALU
 import RegScript.CPolicyBytes
 
@@ -16,7 +17,7 @@ private theorem less_eq (x y : BVExpr 10) (a : BVExpr.Assignment) :
   unfold less flag
   simp only [BVExpr.eval_extract,BVExpr.eval_bin,BVExpr.eval_append,BVExpr.eval_const,BVExpr.eval_un,BVUnOp.eval_not,BVBinOp.eval_add]
   change _ = decide (x.eval a < y.eval a)
-  bv_decide
+  exact BitFacts.lt _ _
 
 def get (v : Row) (i : Fin 520) : ByteExpr :=
   HeaderFacts.select (less (.const (BitVec.ofNat 10 i.val)) (length v)) (atByte v i.val) (.const 0)
@@ -47,7 +48,7 @@ private def opByte (kind : Kind) (x y : ByteExpr) : ByteExpr :=
 
 private theorem opByte_eq (kind : Kind) (x y : ByteExpr) (a : BVExpr.Assignment) :
     byte a (opByte kind x y) = byteAt kind.code (byte a x) (byte a y) := by
-  cases kind <;> first | rfl | (apply UInt8.toBitVec_inj.mp; change ~~~(x.eval a) = (x.eval a) ^^^ 255#8; bv_decide)
+  cases kind <;> first | rfl | (apply UInt8.toBitVec_inj.mp; change ~~~(x.eval a) = (x.eval a) ^^^ 255#8; exact BitVec.xor_allOnes.symm)
 
 def mapped (kind : Kind) (x y : Row) : Row :=
   sized (if kind.binary then longest x y else length x) fun i => opByte kind (get x i) (get y i)

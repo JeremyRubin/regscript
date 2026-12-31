@@ -1,3 +1,4 @@
+import VerifierFetch
 import Zstd.Huffman.LastWeightDepthVerifier
 import Zstd.Huffman.LastWeightWidthVerifier
 import Zstd.Huffman.LastWeightGuardVerifier
@@ -59,11 +60,11 @@ theorem StoreCode.finish (code : StoreCode (loadLinked text 0) start) (image : L
 end LastWeight
 
 theorem zstdLastWeight {domain : Nat → Prop} {t r : Registers} {m a : RAM} {ws : List Nat}
-    {fuel : Nat} {s : Cpu} (hit : Link.AtPC text domain s fuel (7248+339) r a)
+    {fuel : Nat} {s : Cpu} (hit : Link.AtPC text domain s fuel (ZstdPC.block+339) r a)
     (h : Histogram.Input domain t m ws) (base : Histogram.Base t r)
     (bins : Histogram.Bins t m a ws) (total : r 16 = Histogram.sum ws)
     (valid : Histogram.valid ws) (frameTop : t 10+12 ≤ 2^64) (frameSlot : t 2+520 ≤ t 10) :
-    LastWeight.Result text domain s 7248 t r a ws := by
+    LastWeight.Result text domain s ZstdPC.block t r a ws := by
   have input : LastWeight.Input domain t r a ws :=
     ⟨base.keep 2 (by decide),base.keep 10 (by decide),(base.keep 15 (by decide)).trans h.count,
       h.small,h.top,h.bins,bins.read,total,valid,frameTop,frameSlot⟩

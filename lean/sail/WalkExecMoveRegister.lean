@@ -56,16 +56,16 @@ def MoveResult (text : List Nat) (domain : Nat → Prop) (s : Cpu) (t : Register
     (start : Nat) (a : RAM) (len workspace width : Nat) (work : Work)
     (sel : UInt8) (bs xs : List UInt8) (ptr : Nat) :=
   if work.remaining.toNat < VM.units xs.length then
-    PolicyOp.Answer text domain s t (start+357)
+    PolicyOp.Answer text domain s t (start+532)
       (PolicyOp.Move.spanRAM t (PolicyOp.verifyRAM t len (sel::bs) a) ptr xs.length) false
   else ∃ u : Registers, u 2 = PolicyOp.base t ∧
     let z := PolicyOp.Move.charged t a len (sel::bs) work ptr xs.length
     let final := CellWrite.residentRAM (CellWrite.saved u z) workspace width (t 13) ptr xs.length
-    Link.ThroughMoves text domain (PolicyOp.Move.Copied text domain t (start+357) final
+    Link.ThroughMoves text domain (PolicyOp.Move.Copied text domain t (start+532) final
       (workspace+1036+2*t 13) (CellWrite.residentPtr workspace width (t 13)) xs) s
 
 theorem Instruction.moveValue {xs : Bytes}
-    (step : Instruction text domain s v w caller pc m site start owner program count 0x19800 bytes
+    (step : Instruction text domain s v w caller pc m site start owner program count 0x1b4f0 bytes
       work calls cur fs b (0x15::sel::bs))
     (code : MoveCode text start byte policy)
     (linked : PolicyOp.Move.Linked text bytes policy operand source writer cell)
@@ -81,8 +81,8 @@ theorem Instruction.moveValue {xs : Bytes}
     (clear : readLE m 2 (v 2+10056) = 0)
     (value : AssignValue width file (currentOrdinal v m) sel xs) :
     ∃ t a, WalkCaller domain v w t caller pc a site owner ∧
-      PackedCall domain w t (site+216) (start+357) b 0x15 a ∧ VisitWrites v a m ∧
-      ExecutionState domain v a (caller 11) program count 0x19800 bytes work calls
+      PackedCall domain w t (site+216) (start+532) b 0x15 a ∧ VisitWrites v a m ∧
+      ExecutionState domain v a (caller 11) program count 0x1b4f0 bytes work calls
         (cur.afterId program) fs ∧
       xs.length ≤ width ∧ ∃ ptr,
       MoveResult text domain s t start a cur.len workspace width work sel bs xs ptr := by
@@ -99,14 +99,14 @@ theorem Instruction.moveValue {xs : Bytes}
     unfold ordinarySlot
     rw [mask]
     simp [clear]
-  have safe : 0x19800+bytes.length ≤ PolicyOp.base t ∨ t 2 ≤ 0x19800 := by
+  have safe : 0x1b4f0+bytes.length ≤ PolicyOp.base t ∨ t 2 ≤ 0x1b4f0 := by
     have := args.rom
     have := machine.above
     omega
   refine ⟨t, a, frame, call, writes, state, ?_⟩
   cases value with
   | literal lo hi =>
-    refine ⟨arena.widthBound.1, 0x19a44 + (sel.toNat-16), ?_⟩
+    refine ⟨arena.widthBound.1, 0x1b734 + (sel.toNat-16), ?_⟩
     have result := linked.literal hit stack call.kind machine args.header args.above
       args.below args.wire args.input args.apart state.rom.toRodata args.rom
       lo hi resident (by rw [call.dst]; exact small) (by rw [call.dst]; exact ordinary)
@@ -114,7 +114,7 @@ theorem Instruction.moveValue {xs : Bytes}
       show (0+1+7)/8 = 1 by decide, Nat.lt_one_iff]
     exact result
   | zero lo hi fits =>
-    exact ⟨by simpa using fits, 0x19a54,
+    exact ⟨by simpa using fits, 0x1b744,
       linked.zero hit stack call.kind machine args.header args.above
         args.below args.wire args.input args.apart state.rom.toRodata args.rom lo hi
         resident (by rw [call.dst]; exact small) (by rw [call.dst]; exact ordinary) fits⟩

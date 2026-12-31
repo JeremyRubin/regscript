@@ -69,7 +69,7 @@ def field_routine(steps, outputs, *, banks, emit=lower):
             return
         selector = 0x10 + depth
         if depth > 15:
-            code.extend(policy_const(TMP, word(depth)))
+            code.extend(policy_const(TMP, word(depth, "big")))
             selector = TMP
         code.extend(policy_op(PolicyOp.PEEK, reg, selector))
 
@@ -137,7 +137,7 @@ def emit_region(builder, steps, exports=()):
         if outlined:
             for _, step in group:
                 body, = step.param
-                builder.call(body, call_operands(step, step.inputs), step.outputs)
+                builder.call(body, call_operands(step, step.inputs, builder.word_order), step.outputs)
         else:
             span = list(group)
             end = span[-1][0]
@@ -153,7 +153,7 @@ def compile_program(profile):
     columns = {slot: tuple(aliases.get(v, v) for v in values) for slot, values in columns.items()}
     body, _ = outline(body, ())
     builder = Calls()
-    builder.call(policy_const(PRIME, word(P)), (), ())
+    builder.call(policy_const(PRIME, word(P, builder.word_order)), (), ())
     emit_region(builder, prefix, (v for values in columns.values() for v in values))
     builder.repeat(len(queries), columns)
     emit_region(builder, body)

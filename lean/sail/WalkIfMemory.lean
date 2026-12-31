@@ -76,7 +76,7 @@ theorem savedState (small : fs.length < 36) (fits : len < 2^32)
   exact save.outside i (by omega) (by omega)
 
 theorem scanStack (fields : ScanStack v m fs) (small : fs.length ≤ 36)
-    (apart : v 12+472 ≤ v 2-288 ∨ v 2 ≤ v 12) (same : Outside v a m) :
+    (apart : v 12+472 ≤ v 2-4000 ∨ v 2 ≤ v 12) (same : Outside v a m) :
     ScanStack v a fs :=
   fields.keep small fun i lo hi => same i (by omega) (by omega)
 

@@ -23,11 +23,11 @@ def PairReady (e : Main) (k : Scope) (pos : Nat) (rest : Bytes)
     (policy : Nat) (b kind : UInt8) (xs ys : Bytes) :=
   ∃ h t m u fuel i j,
     WalkCaller e.domain e.v w t e.caller e.pc h e.site e.owner ∧
-    PackedCall e.domain w t (e.site+216) (e.start+357) b kind h ∧
+    PackedCall e.domain w t (e.site+216) (e.start+532) b kind h ∧
     WalkSpills e.v m h ∧ ReadStep e.v m z ∧
     ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length e.addr e.bytes
       work calls (k.reader e.activation e.dir pos rest) e.activation.stack ∧
-    PolicyOp.Active e.domain t u (e.start+357) m ∧
+    PolicyOp.Active e.domain t u (e.start+532) m ∧
     PolicyOp.VerifyMachine e.domain t m work ∧
     PolicyOp.Pair.Span e.domain t m 16 i xs ∧ PolicyOp.Pair.Span e.domain t m 576 j ys ∧
     Link.AtPC e.text e.domain s fuel (policy+PolicyOp.Pair.block kind.toNat+12) u m
@@ -35,7 +35,7 @@ def PairReady (e : Main) (k : Scope) (pos : Nat) (rest : Bytes)
 theorem Paid.pairRead {site : BatchId.Site} {take reader : Nat}
     (paid : Paid e (invariant e (Cells e lengths storage)) k pos b (kind::l::r::rest)
       st s a z work calls cursor w)
-    (origin : e.addr = 0x19800)
+    (origin : e.addr = 0x1b4f0)
     (code : ControlCode e.text e.bytes e.addr e.site e.start site policy take reader)
     (dispatch : MoveCode e.text e.start byte policy)
     (linked : PolicyOp.Pair.Linked e.text e.bytes e.addr policy operand source)
@@ -46,7 +46,7 @@ theorem Paid.pairRead {site : BatchId.Site} {take reader : Nat}
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ e.workspace)
     (endPtr : e.workspace+(3080+15*e.width) < 2^64)
-    (rom : 0x19b54 ≤ 0x19800+e.bytes.length)
+    (rom : 0x1b844 ≤ 0x1b4f0+e.bytes.length)
     (family : b.toNat / 16 = 11) (pair : PairPredicate kind) :
     match SourceOp.value st.registers st.banks k.ids.head? l,
         SourceOp.value st.registers st.banks k.ids.head? r with
@@ -59,9 +59,10 @@ theorem Paid.pairRead {site : BatchId.Site} {take reader : Nat}
   rw [origin] at linked
   obtain ⟨abi, input⟩ := step.call.active step.args ctrl.entry step.state.driver
   rw [tail] at input
-  obtain ⟨h, same, data, selected⟩ := dispatch.readKind step.hit abi input family
-  have route : PackedPolicy.target kind = 466 := by
+  have route : PackedPolicy.target kind = 482 := by
     rcases pair with rfl | rfl | rfl <;> decide +kernel
+  obtain ⟨h, same, data, selected⟩ := dispatch.readKind step.hit abi input family
+    (notExtended (by rw [route]; decide))
   rw [route] at selected
   obtain ⟨_, t, call, hit⟩ := dispatch.transfer selected abi step.call.execute
   obtain ⟨saved, writes, state, args⟩ := step.afterKind ctrl.entry space tail abi same data
@@ -84,7 +85,7 @@ theorem Paid.pairRead {site : BatchId.Site} {take reader : Nat}
     (paid.data.2.resolvePair ctrl move access space arena gap endPtr rom
       (writes.range.trans paid.writes.control.range) ordinal sp rd target state)
   have held := pairScratch sp rd scratch
-  have reject (failed : PolicyOp.Answer e.text e.domain s t (e.start+357) m false) :
+  have reject (failed : PolicyOp.Answer e.text e.domain s t (e.start+532) m false) :
       FailedRange e.text e.domain s e.v e.caller e.pc z e.site e.owner := by
     have status := saved.packedPolicyStatus code.effect held.spills failed
     exact ⟨_, held.range.trans writes.range,

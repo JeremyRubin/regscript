@@ -15,20 +15,21 @@ def lastUse (result : Zstd.Result) (xs : List Nat) (page : Nat) : Nat :=
   max (Native.lastUse result.trace page) (PageRead.lastUse 0 xs page)
 
 variable {bodyBytes : List Byte} {physical : Nat} {result : Zstd.Result}
-  {host : ReleaseMachine.Host} {args : RegScript.Bytes} {remaining : Nat} {xs : List Nat}
+  {ctx : Extensions.TxGet.Context} {host : ReleaseMachine.Host} {args : RegScript.Bytes}
+  {remaining : Nat} {xs : List Nat}
 
 /-- A well-formed replacement preserves the complete decode and execution
 exactly when the underlying execution succeeds and the tape covers the
 inclusive last use of every page. -/
-theorem Trace.replacement_iff
-    (trace : Trace host result.output.toList args remaining xs)
+theorem ActiveTrace.replacement_iff
+    (trace : ActiveTrace ctx host result.output.toList args remaining xs)
     (ok : decodeWith wire (taggedItem bodyBytes) physical = some result)
     (large : 131072 < result.output.size) {tape : ByteArray}
     (fits : TapeFits result.output.size tape) (state : ReleaseMachine.State) :
     let count := (result.output.size + 2047) / 2048
     (decodeWith wire (taggedItem (retape bodyBytes tape)) physical = some result ∧
-      run (some tape) host result.output.toList args remaining = some state) ↔
-    ReleaseInterpreter.run host result.output.toList args remaining = some state ∧
+      activeRun ctx (some tape) host result.output.toList args remaining = some state) ↔
+    Extensions.run ctx host result.output.toList args remaining = some state ∧
       (∀ x ∈ xs, x < result.output.size) ∧
       Valid 64 count (lastUse result xs) (unpackChoices wordRead tape count) := by
   obtain ⟨_, decoded, _⟩ := decode_retape ok large fits
@@ -51,14 +52,14 @@ theorem Trace.replacement_iff
 /-- Feasibility for the exact same compressed blocks, same program
 and same VM input. The backward direction uses the lowest free slot
 and packs the choices, including padding of the final byte. -/
-theorem Trace.feasible_iff
-    (trace : Trace host result.output.toList args remaining xs)
+theorem ActiveTrace.feasible_iff
+    (trace : ActiveTrace ctx host result.output.toList args remaining xs)
     (ok : decodeWith wire (taggedItem bodyBytes) physical = some result)
     (large : 131072 < result.output.size) (state : ReleaseMachine.State) :
     (∃ tape, TapeFits result.output.size tape ∧
       decodeWith wire (taggedItem (retape bodyBytes tape)) physical = some result ∧
-      run (some tape) host result.output.toList args remaining = some state) ↔
-    ReleaseInterpreter.run host result.output.toList args remaining = some state ∧
+      activeRun ctx (some tape) host result.output.toList args remaining = some state) ↔
+    Extensions.run ctx host result.output.toList args remaining = some state ∧
       (∀ x ∈ xs, x < result.output.size) ∧
       Fits 64 ((result.output.size + 2047) / 2048) (lastUse result xs) := by
   constructor

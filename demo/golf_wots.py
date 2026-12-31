@@ -159,6 +159,8 @@ def program(commitment, profile=EXPLICIT_TAIL):
 
 def packed_program(commitment, profile):
     import register_encoding as enc
+    from register_policy import PolicyOp
+    from register_vm import policy_op
 
     if len(commitment) != 32:
         raise ValueError("expected a 32-byte key commitment")
@@ -179,6 +181,8 @@ def packed_program(commitment, profile):
         enc.hash_segments(digest, N, sighash, nonce),
         enc.digits(digits, digest, 0, 4, sum_digits),
         enc.reduce_bytes(enc.Reduction.L1, total, digits, 0, 2, broadcast=True),
+        # The public-key commitment includes a big-endian digit sum.
+        policy_op(PolicyOp.BYTEREV, total, total),
         suffix_code,
         static_repeat(profile.lanes,
             enc.slice_value(digit, digits, 0, 1, byte_units=True, indexed=True),

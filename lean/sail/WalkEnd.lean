@@ -16,9 +16,9 @@ structure EndCode (code : List Insn) (start : Nat) : Prop where
     .read 4 (op.plus (w 12) 460) fun depth =>
       let n := op.signed 32 depth
       let t := put w 14 n
-      if n = 0 then .tail (address (start+83)) t else .tail (address (start+11)) t
-  complete : ∀ op w, runSegment code op 2 (start+83) w =
-    .tail (address (start+440)) (put w 10 (op.plus 0 1))
+      if n = 0 then .tail (address (start+90)) t else .tail (address (start+11)) t
+  complete : ∀ op w, runSegment code op 2 (start+90) w =
+    .tail (address (start+160)) (put w 10 (op.plus 0 1))
 
 variable {domain : Nat → Prop} {v : Registers} {pc p len start : Nat}
   {m : RAM} {s : Cpu} {text : List Nat}
@@ -31,7 +31,7 @@ structure Outermost (domain : Nat → Prop) (v : Registers) (m : RAM) : Prop whe
 
 theorem EndCode.finish (code : EndCode (loadLinked text 0) start) (image : Link.Image text)
     (push : Entry (loadLinked text 0) start)
-    (pop : Link.Epilogue (loadLinked text 0) (start+440) 112 slots)
+    (pop : Link.Epilogue (loadLinked text 0) (start+160) 96 slots)
     (entry : Ready s v (ptr start)) (ram : Covers s m domain)
     (h : Caller domain v pc p len) (input : OperandReader (v 12) p len m [])
     (outer : Outermost domain v m) :
@@ -48,7 +48,7 @@ theorem EndCode.finish (code : EndCode (loadLinked text 0) start) (image : Link.
     have := outer.apart
     omega
   let w := put (opened v len len) 14 0
-  have done : Link.AtPC text domain s 11 (start+83) w (saved v m) := by
+  have done : Link.AtPC text domain s 11 (start+90) w (saved v m) := by
     apply hit.then_segment image (k := 2) (by decide)
     rw [code.depth, show opened v len len 12 = v 12 from rfl,
       show rv.plus (v 12) 460 = v 12+460 from Nat.mod_eq_of_lt (by have := outer.room; omega)]
@@ -66,7 +66,7 @@ theorem EndCode.finish (code : EndCode (loadLinked text 0) start) (image : Link.
   have bounds := spills x mem
   have := h.top
   have := h.room
-  refine ⟨bounds.2, ?_, Link.saved_words (size := 112) (base := base v) (m := m) h.fits
+  refine ⟨bounds.2, ?_, Link.saved_words (size := 96) (base := base v) (m := m) h.fits
     (fun y member => (spills y member).2) (by decide +kernel) x mem⟩
   change Mapped domain 8 (base v+x.2)
   exact fun i lo hi => h.stack i (by omega) (by omega)

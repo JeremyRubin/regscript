@@ -1,3 +1,4 @@
+import RegScript.CSource.Physical.ActiveHeader
 import RegScript.ReleaseRoutineDepth
 import BatchInvokeGuard
 
@@ -14,8 +15,8 @@ open ReleaseControl
 
 private theorem scanSame {dir : ReleaseControl.Directory} {first fuel pos : Nat}
     {base other : Depth} {bs : ReleaseBatch.Bytes} {rev left right : List Instr}
-    (a : scanRange dir (some first) fuel pos base bs rev = .code left)
-    (b : scanRange dir (some first) fuel pos other bs rev = .code right) : left = right := by
+    (a : scanRange dir (some first) fuel pos base bs rev Extensions.reader = .code left)
+    (b : scanRange dir (some first) fuel pos other bs rev Extensions.reader = .code right) : left = right := by
   induction fuel generalizing pos base other bs rev left right with
   | zero =>
     cases bs with
@@ -25,8 +26,8 @@ private theorem scanSame {dir : ReleaseControl.Directory} {first fuel pos : Nat}
     cases bs with
     | nil => cases a; cases b; rfl
     | cons h tail =>
-      simp only [scanRange, frame_definition_depth dir first other.loops base.loops] at a b
-      cases read : frame dir (some first) base.loops h tail with
+      simp only [scanRange, FrameGrammar.inherited (read := Extensions.reader) dir first other.loops base.loops] at a b
+      cases read : Extensions.reader dir (some first) base.loops h tail with
       | none => rw [read] at a; cases a
       | some f =>
         rw [read] at a b
@@ -74,15 +75,15 @@ private theorem scanSame {dir : ReleaseControl.Directory} {first fuel pos : Nat}
 
 theorem inheritedCode {dir : ReleaseControl.Directory} {first : Nat} {wire : ReleaseBatch.Bytes}
     {code : List Instr} {base : Depth}
-    (parsed : ReleaseControl.scan dir (some first) wire = .code code)
+    (parsed : ReleaseControl.scan dir (some first) wire Extensions.reader = .code code)
     (room : let peak := RoutineDepth.bounds (traceList ⟨0,0⟩ code)
             peak.loops+base.loops ≤ RoutineDepth.repeatLimit ∧
             peak.branches+base.branches ≤ RoutineDepth.conditionalLimit) :
-    scanRange dir (some first) wire.length 0 base wire [] = .code code := by
+    scanRange dir (some first) wire.length 0 base wire [] Extensions.reader = .code code := by
   dsimp only at room
   have checked := (inherited_scan dir first wire code parsed base (by omega) (by omega)).mp room
-  rw [scanBytes_eq _ _ _ _ 0 _ []] at checked
-  cases res : scanRange dir (some first) wire.length 0 base wire [] with
+  rw [scanBytes_eq _ _ _ _ 0 _ [] Extensions.reader] at checked
+  cases res : scanRange dir (some first) wire.length 0 base wire [] Extensions.reader with
   | invalid | success => rw [res] at checked; cases checked
   | code other => exact congrArg Parsed.code (scanSame res parsed)
 

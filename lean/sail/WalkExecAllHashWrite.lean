@@ -26,15 +26,15 @@ theorem WriteState.finishHash
     (write : StepWriter e lengths storage writer)
     (caller : SliceCaller e v pc b m)
     (layout : HashOp.Layout (loadLinked e.text 0) start)
-    (store : HashOp.WriteCode (loadLinked e.text 0) start)
-    (call : HashOp.Write e.text e.domain s v u pc writer (start+252) m p xs)
+    (store : HashOp.WriteCode (loadLinked e.text 0) start writer)
+    (call : HashOp.Write e.text e.domain s v u pc writer (start+188) m p xs)
     (source : WriterSource e u p xs) (fits : xs.length ≤ 520) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s (writeValue st b xs)
       (e.live (invariant e (Cells e lengths storage)) k pos rest) := by
   have := caller.sp
   have := call.sp
   have := call.stack.top
-  have invoke : WriteCall e s u m writer (start+252) (b.toNat%16) p xs :=
+  have invoke : WriteCall e s u m writer (start+188) (b.toNat%16) p xs :=
     ⟨call.fits, call.link, call.machine.trans caller.machine, call.dst.trans caller.dst,
       call.ptr, call.len, call.value, call.hit⟩
   apply WriteOutcome.finish (write ready invoke (by omega) source fits) control entry
@@ -49,8 +49,8 @@ theorem WriteState.finishHashStack {offset : Nat}
     (write : StepWriter e lengths storage writer)
     (caller : SliceCaller e v pc b m)
     (layout : HashOp.Layout (loadLinked e.text 0) start)
-    (store : HashOp.WriteCode (loadLinked e.text 0) start)
-    (call : HashOp.Write e.text e.domain s v u pc writer (start+252) m
+    (store : HashOp.WriteCode (loadLinked e.text 0) start writer)
+    (call : HashOp.Write e.text e.domain s v u pc writer (start+188) m
       (HashOp.base v+offset) xs)
     (inside : offset+xs.length ≤ 1224) (fits : xs.length ≤ 520) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s (writeValue st b xs)

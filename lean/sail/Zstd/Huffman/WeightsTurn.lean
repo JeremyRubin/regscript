@@ -38,14 +38,14 @@ private theorem turnFields (op : Alu) (u : Registers) :
   simp at free
   simp only [suffix,rotate,put,free,↓reduceIte]
 
-theorem turn (hit : Link.AtPC Verifier.text domain s fuel (7248+713) u m)
+theorem turn (hit : Link.AtPC Verifier.text domain s fuel (ZstdPC.block+713) u m)
     (h : Layout domain w t a input table) (regs : Read w t u input left second n e)
     (bytes : ∀ i, i < input.size → (m (source t input + i)).toNat = Zstd.byteAt input i)
     (size : left ≤ 8 * input.size) (enough : e.bits ≤ left) (small : e.bits ≤ table.log)
     (bound : e.base+2^e.bits ≤ 2^table.log) (other : second < 2^table.log) (room : n < 254) :
     ∃ k v, State w t v input (left-e.bits) second
       (e.base+Zstd.bitRead input (left-e.bits) e.bits) (n+1) ∧
-      Link.AtPC Verifier.text domain s k (if n+1 = 254 then 7248+502 else 7248+704) v m := by
+      Link.AtPC Verifier.text domain s k (if n+1 = 254 then ZstdPC.block+502 else ZstdPC.block+704) v m := by
   have := h.capacity
   have := h.depth
   have := h.size
@@ -56,7 +56,7 @@ theorem turn (hit : Link.AtPC Verifier.text domain s fuel (7248+713) u m)
   obtain ⟨k,r,word,same,ready⟩ := zstdWeightRefill hit regs.limit regs.step count
     (by rw [regs.remaining]; omega) (by rw [regs.data]; omega)
     (by rw [regs.data]; exact fun i lo hi => h.sourceMapped i lo (by omega))
-  have code : TurnCode (loadLinked Verifier.text 0) 7248 := zstd_huffman_weights_turn
+  have code : TurnCode (loadLinked Verifier.text 0) ZstdPC.block := zstd_huffman_weights_turn
   have entered := ready.then_tail verifier_image (by decide) (code.bits _ _)
   obtain ⟨rem,firstIdx,secondIdx,inc,threshold,keep⟩ := turnFields rv r
   rw [regs.data] at word
@@ -71,7 +71,7 @@ theorem turn (hit : Link.AtPC Verifier.text domain s fuel (7248+713) u m)
   dsimp only at turnStep
   rw [inc,threshold] at turnStep
   have step : Link.AtPC Verifier.text domain s (k+12)
-      (if n+1 = 254 then 7248+502 else 7248+704) (rotate rv (suffix rv r)) m := by
+      (if n+1 = 254 then ZstdPC.block+502 else ZstdPC.block+704) (rotate rv (suffix rv r)) m := by
     split <;> rename_i branch
     · rw [if_pos branch] at turnStep
       exact entered.then_tail verifier_image (by decide) turnStep

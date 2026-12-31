@@ -23,9 +23,14 @@ private def effect : Expr → Bool
 /-- Check direct callee names against the imports and library functions.
 Indirect calls must use one of the named callback fields. -/
 private def checkCall : Expr → Bool
+  -- The walker calls two handlers checked separately in Extensions.Source.
+  | .convert .function _ (.fn "rs_extension" "Outcome (Machine *, Reader *, uint8_t, unsigned int, _Bool)")
+  | .convert .function _ (.fn "rs_initial_state" "Outcome (Machine *, unsigned int, uint64_t, _Bool)") => true
   | .convert .function _ (.fn name _) =>
     ["memset","memcpy","memcmp","memmove","malloc","calloc","free","__builtin_clz","rs_page_instruction"].contains name ||
     Release.allImports.any (fun x => x.program.name == name)
+  | .convert .unqual "void (*)(RsWorkspace *)"
+      (.arrow "release_reads" "void (*const)(RsWorkspace *)" _) => true
   | .convert .unqual _ (.arrow name _ _) =>
     ["authenticate","finish","sighash","domain","schnorr","digest","chain","fetch","store"].contains name
   | .load (.arrow "visit" _ _) => true

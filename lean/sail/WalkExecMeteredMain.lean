@@ -46,7 +46,7 @@ theorem preflightDecision.metered {answers : Tests}
     (host : ReleaseMachine.Host)
     (model : MeteredEffects ((services {host with program}).located dir))
     (agrees : MatchesTests answers (mainState dir stream (work.remaining.toNat-fee))) :
-    (ReleaseInterpreter.runWithEffects services ReleaseControl.frame host program stream
+    (ReleaseInterpreter.runWithEffects services Extensions.reader host program stream
       work.remaining.toNat) =
       if cost ≤ (bodyCost work fee).remaining.toNat ∧ pos = length then
         some (meteredState dir stream work fee cost ticks)
@@ -78,7 +78,7 @@ theorem MeteredRange.finish {track : Prop} {answers : Tests}
     (entry : DequeCaller domain v caller pc)
     (code : ControlCode text bytes addr site start l policy take reader)
     (linked : BranchCode text bytes addr start reader)
-    (space : PolicySpace domain v (caller 11) program.length addr bytes.length)
+    (space : PolicySpace v (caller 11) program.length addr bytes.length)
     (reads : RangeInputs text bytes addr policy domain v m track answers)
     (idle : track → Inactive v m []) (stream : StreamCounters v m length pos) :
     ∃ a, ThroughFree text domain s v caller pc a site owner
@@ -117,11 +117,11 @@ theorem MainEntry.metered
     (model : MeteredEffects ((services {host with program}).located dir))
     (code : ControlCode text bytes addr site start l policy take reader)
     (linked : BranchCode text bytes addr start reader)
-    (space : PolicySpace domain v (caller 11) program.length addr bytes.length) :
+    (space : PolicySpace v (caller 11) program.length addr bytes.length) :
     ∃ a, LocalWrites v a (arenaReference v caller m program work) ∧
       FinishedPaths text domain s v caller pc a site workspace slots width dir
         (fun p => FreshMain v p (storageBytes dir) (caller 11) program.length addr bytes.length)
-        (ReleaseInterpreter.runWithEffects services ReleaseControl.frame host program stream
+        (ReleaseInterpreter.runWithEffects services Extensions.reader host program stream
           work.remaining.toNat).isSome := by
   obtain ⟨_, _, _, parsed, _⟩ := preflightDecision.complete decision
   rw [preflightDecision.metered decision parsed ops remaining services host model (MatchesTests.immediate _)]

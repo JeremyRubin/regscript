@@ -12,7 +12,7 @@ from fips205_spend import make_p2mr_transaction
 from policy_spends import argument, fips_program, recovery_program, threshold_program
 from register_deque import deque_program
 from register_policy import TimelockMode
-from register_stream import FIPS_MAX_WORK, witness_stream as fips_stream
+from register_stream import FIPS_MAX_WORK
 from register_encoding import timelock
 from register_vm import (
     register_witness_for_work, DEQUE_LEAF_VERSION, execute_register,
@@ -54,14 +54,14 @@ class RegisterPolicyTest(unittest.TestCase):
         timestamp = 1_700_000_000
         # TIMELOCK costs one dispatch. Loading the four timestamp bytes costs two more units.
         for mode, threshold, prefix_work, code_bytes, witness_bytes in (
-            (TimelockMode.ABS_HEIGHT, 1, 1, 184, 8207),
-            (TimelockMode.ABS_TIME, timestamp, 3, 190, 8213),
+            (TimelockMode.ABS_HEIGHT, 1, 1, 169, 8064),
+            (TimelockMode.ABS_TIME, timestamp, 3, 175, 8070),
         ):
             with self.subTest(threshold=threshold):
                 code = fips_program(public, mode, threshold)
                 self.assertEqual(len(code), code_bytes)
                 ctx, control = signing_context(code, None, threshold)
-                items = pack_stream(fips_stream(public, bytes(fips205_adapter.SIG_BYTES)))
+                items = pack_stream(bytes(fips205_adapter.SIG_BYTES))
                 minimum_witness = register_witness_for_work(FIPS_MAX_WORK + prefix_work)
                 self.assertIsNone(funding_annex([*items, code, control], minimum_witness))
                 for lock_time in (threshold, threshold - 1):
@@ -69,7 +69,7 @@ class RegisterPolicyTest(unittest.TestCase):
                     digest = context.digest(code, 0xffffffff)
                     signature = fips205_adapter.sign(private, digest)
                     self.assertTrue(fips205_adapter.verify(public, digest, signature))
-                    items = pack_stream(fips_stream(public, signature))
+                    items = pack_stream(signature)
                     if lock_time == threshold:
                         execute_register(code, items, control, sighash_context=context)
                         self.assertEqual(witness_size([*items, code, control]), witness_bytes)

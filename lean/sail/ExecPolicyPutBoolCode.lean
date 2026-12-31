@@ -19,14 +19,14 @@ structure Code (code : List Insn) (start writer : Nat) : Prop where
     .write 8 (op.plus sp 8) (v 1) <|
       .tail (address (start+2)) (put v 2 sp)
   word : ∀ op w, runSegment code op 10 (start+2) w =
-    (.write 1 (op.plus (w 2) 0) (op.byte 0) <|
+    (.write 1 (op.plus (w 2) 0) (op.byte (w 12)) <|
     .write 1 (op.plus (w 2) 1) (op.byte 0) <|
     .write 1 (op.plus (w 2) 2) (op.byte 0) <|
     .write 1 (op.plus (w 2) 3) (op.byte 0) <|
     .write 1 (op.plus (w 2) 4) (op.byte 0) <|
     .write 1 (op.plus (w 2) 5) (op.byte 0) <|
     .write 1 (op.plus (w 2) 6) (op.byte 0) <|
-    .write 1 (op.plus (w 2) 7) (op.byte (w 12)) <|
+    .write 1 (op.plus (w 2) 7) (op.byte 0) <|
       .tail (address (start+12)) (args op w))
   target : Replay.callTarget code (start+12) = some (address writer)
   room : address (start+14) < 2^64

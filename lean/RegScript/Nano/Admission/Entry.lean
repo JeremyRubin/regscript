@@ -1,3 +1,4 @@
+import RegScript.Nano.Circuit.BitFacts
 import Std.Tactic.BVDecide
 import RegScript.Nano.Circuit.CircuitWord
 import RegScript.PooledEntry
@@ -64,19 +65,19 @@ private theorem same_eq (x : BVExpr 8) (c : UInt8) (a : BVExpr.Assignment) :
     ((same x c).eval a).getLsbD 0 = (x.eval a == c.toBitVec) := by
   simp only [same,wide,BVExpr.eval_un,BVExpr.eval_extract,BVExpr.eval_bin,BVExpr.eval_append,
     BVExpr.eval_const,BVUnOp.eval_not,BVBinOp.eval_add,BVBinOp.eval_xor]
-  bv_decide
+  exact BitFacts.same _ _
 
 private theorem le32_eq (x y : BVExpr 32) (a : BVExpr.Assignment) :
     ((le x y).eval a).getLsbD 0 = decide ((x.eval a).toNat ≤ (y.eval a).toNat) := by
   change _ = decide (x.eval a ≤ y.eval a)
   simp only [le,wide,BVExpr.eval_un,BVExpr.eval_extract,BVExpr.eval_bin,BVExpr.eval_append,
-    BVExpr.eval_const,BVUnOp.eval_not,BVBinOp.eval_add]; bv_decide
+    BVExpr.eval_const,BVUnOp.eval_not,BVBinOp.eval_add]; exact BitFacts.le _ _
 
 private theorem le33_eq (x y : BVExpr 33) (a : BVExpr.Assignment) :
     ((le x y).eval a).getLsbD 0 = decide ((x.eval a).toNat ≤ (y.eval a).toNat) := by
   change _ = decide (x.eval a ≤ y.eval a)
   simp only [le,wide,BVExpr.eval_un,BVExpr.eval_extract,BVExpr.eval_bin,BVExpr.eval_append,
-    BVExpr.eval_const,BVUnOp.eval_not,BVBinOp.eval_add]; bv_decide
+    BVExpr.eval_const,BVUnOp.eval_not,BVBinOp.eval_add]; exact BitFacts.le _ _
 
 private theorem band_eq (x y : BVExpr 1) (a : BVExpr.Assignment) : ((band x y).eval a).getLsbD 0 =
     ((x.eval a).getLsbD 0 && (y.eval a).getLsbD 0) := by simp [band]
@@ -111,7 +112,11 @@ theorem result_eq (s : Shape) (control annex : BVExpr 8) (decoded ticks director
     apply BitVec.toNat_inj.mp
     simp [spent,total]
   have lim : limit s < 2^32 := Nat.lt_of_le_of_lt (Nat.min_le_left ..) (by decide)
-  have mask (r : BitVec 65) (x : BitVec 1) : r &&& x.replicate 65 = if x.getLsbD 0 then r else 0 := by bv_decide
+  have mask (r : BitVec 65) (x : BitVec 1) : r &&& x.replicate 65 = if x.getLsbD 0 then r else 0 := by
+    rw [BitFacts.mask]
+    split
+    · exact BitVec.and_allOnes
+    · simp
   by_cases ok : s.usable = true
   · simp only [result,ok,Bool.not_true,Bool.false_eq_true,if_false,BVExpr.eval_bin,BVBinOp.eval_and,
       BVExpr.eval_replicate,mask,band_eq,same_eq,le32_eq,le33_eq]
@@ -124,8 +129,8 @@ theorem result_eq (s : Shape) (control annex : BVExpr 8) (decoded ticks director
     change (if ((_ && (_ && (_ && _))) && decide ((cost.eval a).toNat ≤ ((wide ticks).eval a).toNat)) then _ else _) = _
     rw [total,wide_eq]
     simp only [BVExpr.eval_const,BitVec.toNat_ofNat, Nat.mod_eq_of_lt lim]
-    have hc : (UInt8.ofBitVec (control.eval a) == 0xdb) = (control.eval a == 0xdb#8) := by bv_decide
-    have ha : (UInt8.ofBitVec (annex.eval a) == 0x50) = (annex.eval a == 0x50#8) := by bv_decide
+    have hc : (UInt8.ofBitVec (control.eval a) == 0xdb) = (control.eval a == 0xdb#8) := by bv_normalize
+    have ha : (UInt8.ofBitVec (annex.eval a) == 0x50) = (annex.eval a == 0x50#8) := by bv_normalize
     simp only [expected,ok,Bool.true_and,hc,ha,Bool.and_assoc]
     let good := (control.eval a == 0xdb#8) && ((!s.annexLength.isSome || (annex.eval a == 0x50#8)) &&
       (decide (dn ≤ limit s) && (decide (tn ≤ 16000000) && decide ((dn+7)/8+dir ≤ tn))))
@@ -135,7 +140,7 @@ theorem result_eq (s : Shape) (control annex : BVExpr 8) (decoded ticks director
       change 1#1 ++ (spent.eval a ++ (diff ticks spent).eval a) =
         1#1 ++ (BitVec.ofNat 32 ((dn+7)/8+dir) ++ BitVec.ofNat 32 (tn-((dn+7)/8+dir)))
       have diff_eq (x y : BVExpr 32) : (diff x y).eval a = x.eval a - y.eval a := by
-        change x.eval a + (~~~y.eval a + 1) = _; bv_decide
+        change x.eval a + (~~~y.eval a + 1) = _; rw [BitVec.sub_eq_add_neg, BitVec.neg_eq_not_add]; rfl
       rw [diff_eq,low]
       have rem : ticks.eval a - BitVec.ofNat 32 ((dn+7)/8+dir) = BitVec.ofNat 32 (tn-((dn+7)/8+dir)) := by
         apply BitVec.toNat_inj.mp

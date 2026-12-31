@@ -34,7 +34,7 @@ variable {policy take workspace slots width : Nat}
 theorem MeteredEffects.registerIf
     (model : MeteredEffects e) (small : sel.toNat < 15)
     (ids : List Nat) (depth pos : Nat) (read : x.Read bs) :
-    (ReleaseControl.frame dir definition ids.length 0x53 (sel::bs)).bind
+    (Extensions.reader dir definition ids.length 0x53 (sel::bs)).bind
         (ReleaseReplay.enter e invoke ids depth pos 0x53 st) =
       if st.remaining = 0 then none
       else (ReleaseControl.branchTruth sel (st.registers ⟨sel.toNat, small⟩)).map fun yes =>
@@ -62,7 +62,7 @@ theorem AtRange.registerIf
     (balance : work.remaining.toNat = st.remaining) (counter : calls = st.dispatched.toUInt32)
     (model : MeteredEffects e) (invoke : ReleaseControl.Invoke ReleaseMachine.State)
     (dir : ReleaseControl.Directory) (definition : Option Nat) :
-    ∃ a, match (ReleaseControl.frame dir definition ids.length 0x53 (sel::bs)).bind
+    ∃ a, match (Extensions.reader dir definition ids.length 0x53 (sel::bs)).bind
         (ReleaseReplay.enter e invoke ids (ifs frames) cur.pos 0x53 st) with
       | none => RangeWrites v a m ∧ ThroughFree text domain s v caller pc a site owner false
       | some (.branch yes u) =>

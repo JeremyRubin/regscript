@@ -25,7 +25,7 @@ variable {domain : Nat → Prop} {v w : Registers} {s : Cpu} {m : RAM}
 
 theorem RunCode.run (code : RunCode (loadLinked text 0) policy)
     (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+257) w m)
+    (hit : Link.AtPC text domain s fuel (policy+261) w m)
     (active : Active domain v w pc m)
     (first : Pair.Span domain v m 576 i xs) (second : Pair.Span domain v m 560 j ys)
     (leftSafe : Safe v i xs) (rightSafe : Safe v j ys)

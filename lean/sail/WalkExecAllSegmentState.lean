@@ -26,7 +26,8 @@ structure SegmentArgs (e : Main) (v : Registers) : Prop where
   machine : v 10 = e.v 10
   reader : v 11 = e.v 2+10088
   above : v 2 ≤ v 12
-  stack : e.v 2-writerDepth ≤ SegmentOp.base v
+  stack : e.v 2-writerDepth ≤ SegmentOp.bottom v
+  floor : 96 ≤ v 2
   hi : v 12+1024+144 ≤ e.v 2
   destLo : v 2 ≤ v 13
   destHi : v 13+8+144 ≤ e.v 2
@@ -69,14 +70,14 @@ def SegmentFailed (e : Main) (s : Cpu) (v : Registers) (pc : Nat) (a : RAM) :=
   ∃ m, PolicyOp.Answer e.text e.domain s v pc m false ∧ SegmentSaved e v m a ∧
     CallerBytes e.v e.workspace e.width e.owner (storageBytes e.dir) e.initial m
 
-def SegmentResult (e : Main) (s : Cpu) (v : Registers) (pc atWord i lengths storage : Nat)
+def SegmentResult (route : SegmentOp.Route) (e : Main) (s : Cpu) (v : Registers) (pc atWord i lengths storage : Nat)
     (k : Scope) (pos : Nat) (wire : Bytes) (st : State) (a : RAM)
     (work : Work) (calls : UInt32) (cursor : Nat) :
     Option (List Bytes × List ReleaseMachine.Bank) → Prop
   | none => SegmentFailed e s v pc a
   | some (parts, banks) => ∃ m w fuel,
       SegmentState e v lengths storage k pos wire {st with banks} m a work calls cursor parts ∧
-      Live e.domain v w pc m i parts.length ∧ Link.AtPC e.text e.domain s fuel atWord w m
+      Live route e.domain v w pc m i parts.length ∧ Link.AtPC e.text e.domain s fuel atWord w m
 
 theorem SegmentState.failed
     (current : SegmentState e v lengths storage k pos rest st m a work calls cursor parts)
@@ -96,12 +97,13 @@ theorem SegmentState.extend {next : State} {suffix : List Bytes}
   have := args.hi
   have := args.above
   have stack := args.stack
-  unfold SegmentOp.base at stack
+  unfold SegmentOp.bottom at stack
+  have roomLeft := args.floor
   unfold PluralWrites poolBase at writes
-  refine ⟨ready, fun j region => (writes j (by omega) (by omega)).trans (current.saved j region),
+  refine ⟨ready, fun j region => (writes j (by omega) (by omega) (by unfold SegmentOp.bottom; omega)).trans (current.saved j region),
     by rw [List.length_append]; exact room, ?_⟩
-  exact (current.table.keep (fun j lo hi => writes j (by omega) (by omega))
-    (fun _ _ valid => valid.keep (fun j region _ => writes j (by omega) (by omega)))).append added
+  exact (current.table.keep (fun j lo hi => writes j (by omega) (by omega) (by unfold SegmentOp.bottom; omega))
+    (fun _ _ valid => valid.keep (fun j region _ => writes j (by omega) (by omega) (by unfold SegmentOp.bottom; omega)))).append added
 
 end
 

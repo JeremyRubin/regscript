@@ -27,27 +27,27 @@ def enter (e : Effects σ) (call : Invoke σ) (ords : List Nat) (ifs offset : Na
 /-- Execution reads the selected IF range and rereads a REPEAT body for
 every visit. An offset always refers to the immutable enclosing program. -/
 def range (d : Directory) (definition : Option Nat) (e : Effects σ) (call : Invoke σ) :
-    Nat → Nat → Depth → Bytes → List Nat → Nat → σ → Option σ
-  | _, _, _, [], _, _, s => some s
-  | 0, _, _, _::_, _, _, _ => none
-  | fuel+1, pos, depth, h::tail, ords, ifs, s => do
-    let f ← frame d definition depth.loops h tail
+    Nat → Nat → Depth → Bytes → List Nat → Nat → σ → optParam FrameReader frame → Option σ
+  | _, _, _, [], _, _, s, _ => some s
+  | 0, _, _, _::_, _, _, _, _ => none
+  | fuel+1, pos, depth, h::tail, ords, ifs, s, reader => do
+    let f ← reader d definition depth.loops h tail
     let action ← enter e call ords ifs pos h s f
     match f, action with
     | .special _ rest, .atom u =>
-      range d definition e call fuel (pos+1+tail.length-rest.length) depth rest ords ifs u
+      range d definition e call fuel (pos+1+tail.length-rest.length) depth rest ords ifs u reader
     | .ordinary (.op args rest), .atom u =>
-      range d definition e call fuel (pos+1+args.length) depth rest ords ifs u
+      range d definition e call fuel (pos+1+args.length) depth rest ords ifs u reader
     | .ordinary (.loop last body rest), .loop u =>
       let inner := {depth with loops := depth.loops+1}
       let v ← (List.range (last.toNat+1)).foldlM (fun st ord =>
-        range d definition e call fuel (pos+3) inner body (ord::ords) ifs st) u
-      range d definition e call fuel (pos+3+body.length) depth rest ords ifs v
+        range d definition e call fuel (pos+3) inner body (ord::ords) ifs st reader) u
+      range d definition e call fuel (pos+3+body.length) depth rest ords ifs v reader
     | .ordinary (.branch _ n yes no rest), .branch truth u =>
       let inner := {depth with branches := depth.branches+1}
-      let v ← if truth then range d definition e call fuel (pos+n) inner yes ords (ifs+1) u
-        else range d definition e call fuel (pos+n+yes.length) inner no ords (ifs+1) u
-      range d definition e call fuel (pos+n+yes.length+no.length) depth rest ords ifs v
+      let v ← if truth then range d definition e call fuel (pos+n) inner yes ords (ifs+1) u reader
+        else range d definition e call fuel (pos+n+yes.length) inner no ords (ifs+1) u reader
+      range d definition e call fuel (pos+n+yes.length+no.length) depth rest ords ifs v reader
     | _,_ => none
 
 end RegScript.ReleaseReplay

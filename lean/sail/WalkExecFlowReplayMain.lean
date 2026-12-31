@@ -24,7 +24,7 @@ theorem preflightDecision.flow
     (host : ReleaseMachine.Host)
     (model : MeteredEffects ((services {host with program}).located dir))
     (effect : CopyEffects ((services {host with program}).located dir)) :
-    ReleaseInterpreter.runWithEffects services ReleaseControl.frame host program stream
+    ReleaseInterpreter.runWithEffects services Extensions.reader host program stream
       work.remaining.toNat =
       out.bind fun result =>
         if result.cost ≤ (bodyCost work fee).remaining.toNat ∧ pos = length then

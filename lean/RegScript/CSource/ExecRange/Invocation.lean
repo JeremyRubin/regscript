@@ -57,18 +57,18 @@ private theorem main_trace {step : Transition σ} {s out}
     | some b =>
       exact fun close => .again (tag := .more) (Walk.advance_some (unguard act).2) rfl (ih close)
 
-theorem definition_range (e : Effects σ) (call : Invoke σ) (d : Directory) (start fuel off : Nat)
-    (a b : Depth) (bytes : Bytes) :
-    ReleaseReplay.range d (some start) e call fuel off a bytes = ReleaseReplay.range d (some start) e call fuel off b bytes := by
-  induction fuel generalizing off a b bytes with
+theorem definition_range {decode : FrameReader} [FrameGrammar decode] (e : Effects σ) (call : Invoke σ) (d : Directory) (start fuel off : Nat)
+    (a b : Depth) (bytes : Bytes) (ords : List Nat) (ifs : Nat) (s : σ) :
+    ReleaseReplay.range d (some start) e call fuel off a bytes ords ifs s decode =
+      ReleaseReplay.range d (some start) e call fuel off b bytes ords ifs s decode := by
+  induction fuel generalizing off a b bytes ords ifs s with
   | zero => cases bytes <;> rfl
   | succ fuel ih =>
     cases bytes with
     | nil => rfl
     | cons h tail =>
-      funext ords ifs s
-      simp only [ReleaseReplay.range, frame_definition_depth d start a.loops b.loops]
-      cases frame d (some start) b.loops h tail with
+      simp only [ReleaseReplay.range, FrameGrammar.inherited (read := decode) d start a.loops b.loops]
+      cases decode d (some start) b.loops h tail with
       | none => rfl
       | some f =>
         simp only [bind, Option.bind_some]
@@ -83,22 +83,23 @@ theorem definition_range (e : Effects σ) (call : Invoke σ) (d : Directory) (st
           | loop last body rest =>
             cases act <;> first | rfl | skip
             dsimp only
-            rw [ih _ {a with loops := a.loops+1} {b with loops := b.loops+1} body, ih _ a b rest]
+            simp only [ih _ {a with loops := a.loops+1} {b with loops := b.loops+1} body, ih _ a b rest]
           | branch sel n yes no rest =>
             cases act <;> first | rfl | skip
             dsimp only
-            rw [ih _ {a with branches := a.branches+1} {b with branches := b.branches+1} yes,
+            simp only [ih _ {a with branches := a.branches+1} {b with branches := b.branches+1} yes,
               ih _ {a with branches := a.branches+1} {b with branches := b.branches+1} no, ih _ a b rest]
 
 /-- Each definition has fresh local scratch. Machine values and the caller's
 current ordinal are shared. The low frame and ordinal cells remain arbitrary. -/
-theorem callRoutine (e : Effects σ) (call : Invoke σ) (d : Directory) (start : Nat) (wire : Bytes) (code : List Instr)
+theorem callRoutine {decode : FrameReader} [FrameGrammar decode] (e : Effects σ) (call : Invoke σ) (d : Directory) (start : Nat) (wire : Bytes) (code : List Instr)
     (scratch : Scratch) (outer : List Nat) (ifs : Nat) (s : σ) (size : wire.length ≤ 4000000)
-    (r : scan d (some start) wire = .code code)
+    {reader : Transition σ} (agree : OnFrame decode e call d (some start) outer wire reader)
+    (r : scan d (some start) wire decode = .code code)
     (fit : let peak := RoutineDepth.bounds (traceList ⟨0,0⟩ code)
       peak.loops+outer.length ≤ 4 ∧ peak.branches+ifs ≤ 32) :
-    RoutineCall.Runs (ifs+outer.length) (step e call d (some start) outer wire) (RoutineCall.start wire scratch outer ifs s)
-      (ReleaseReplay.range d (some start) e call wire.length 0 ⟨0,0⟩ wire outer ifs s) := by
+    RoutineCall.Runs (ifs+outer.length) (stepWith reader) (RoutineCall.start wire scratch outer ifs s)
+      (ReleaseReplay.range d (some start) e call wire.length 0 ⟨0,0⟩ wire outer ifs s decode) := by
   let c := RoutineCall.start wire scratch outer ifs s
   let depth : Depth := ⟨outer.length,ifs⟩
   have hl : outer.length ≤ 4 := Nat.le_trans (Nat.le_add_left _ _) fit.1
@@ -114,12 +115,12 @@ theorem callRoutine (e : Effects σ) (call : Invoke σ) (d : Directory) (start :
   have loc : At outer outer ifs 0 wire.length c :=
     ⟨rfl, UInt64.toNat_ofNat_of_lt' (by change wire.length < 2^64; omega), loops, floor,
      activeOrds_inherited outer c loops, rfl, rfl⟩
-  have ran := checked e call d (some start) outer wire (standard _ _ _ _ _ _)
+  have ran := checked e call d (some start) outer wire agree
     (ifs+outer.length) size _ 0 wire.length wire outer ifs c loc
     (Nat.le_of_eq floor.symm) (Nat.zero_le _) (Nat.le_refl _) (by simp [Native.rangeBytes]) hl hb scanned
-  rw [definition_range e call d start _ _ depth ⟨0,0⟩ wire] at ran
-  change Result _ c wire.length (ReleaseReplay.range d (some start) e call wire.length 0 ⟨0,0⟩ wire outer ifs s) at ran
-  cases answer : ReleaseReplay.range d (some start) e call wire.length 0 ⟨0,0⟩ wire outer ifs s with
+  rw [definition_range (decode := decode) e call d start _ _ depth ⟨0,0⟩ wire] at ran
+  change Result _ c wire.length (ReleaseReplay.range d (some start) e call wire.length 0 ⟨0,0⟩ wire outer ifs s decode) at ran
+  cases answer : ReleaseReplay.range d (some start) e call wire.length 0 ⟨0,0⟩ wire outer ifs s decode with
   | none => rw [answer] at ran; exact callee_trace ran
   | some v =>
     rw [answer] at ran
@@ -131,13 +132,13 @@ theorem callRoutine (e : Effects σ) (call : Invoke σ) (d : Directory) (start :
 
 /-- The imported unbounded do/while's execution result, including its full
 machine state, after an admitted main preflight on any 4 MB-bounded program. -/
-theorem mainWalk (e : Effects σ) (call : Invoke σ) (d : Directory) (wire : Bytes) (scratch : Scratch) (s : σ)
-    {reader : Transition σ} (agree : OnFrame e call d none [] wire reader)
+theorem mainWalk {decode : FrameReader} [FrameGrammar decode] (e : Effects σ) (call : Invoke σ) (d : Directory) (wire : Bytes) (scratch : Scratch) (s : σ)
+    {reader : Transition σ} (agree : OnFrame decode e call d none [] wire reader)
     (size : wire.length ≤ 4000000)
-    (scanned : scanBytes d none wire.length ⟨0,0⟩ wire = .complete) :
+    (scanned : scanBytes d none wire.length ⟨0,0⟩ wire decode = .complete) :
     ∃ tag t, Walk.Returned (stepWith reader)
       (Walk.start wire scratch s) (tag,t) ∧
-      match ReleaseReplay.range d none e call wire.length 0 ⟨0,0⟩ wire [] 0 s with
+      match ReleaseReplay.range d none e call wire.length 0 ⟨0,0⟩ wire [] 0 s decode with
       | none => tag = .invalid
       | some u => tag = .complete ∧ t.payload = u := by
   let c := Walk.start wire scratch s
@@ -147,8 +148,8 @@ theorem mainWalk (e : Effects σ) (call : Invoke σ) (d : Directory) (wire : Byt
       activeOrds_inherited [] c rfl,rfl,rfl⟩
   have ran := checked e call d none [] wire agree 0 size _ 0 wire.length wire [] 0 c loc
     (Nat.zero_le _) (Nat.zero_le _) (Nat.le_refl _) (by simp [Native.rangeBytes]) (by decide) (by decide) scanned
-  change Result (guarded 0 tr) c wire.length (ReleaseReplay.range d none e call wire.length 0 ⟨0,0⟩ wire [] 0 s) at ran
-  cases answer : ReleaseReplay.range d none e call wire.length 0 ⟨0,0⟩ wire [] 0 s with
+  change Result (guarded 0 tr) c wire.length (ReleaseReplay.range d none e call wire.length 0 ⟨0,0⟩ wire [] 0 s decode) at ran
+  cases answer : ReleaseReplay.range d none e call wire.length 0 ⟨0,0⟩ wire [] 0 s decode with
   | none =>
     rw [answer] at ran
     obtain ⟨t,loop⟩ := main_trace ran

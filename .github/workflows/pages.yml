@@ -109,14 +109,20 @@ jobs:
   rv64-sail:
     needs: verification-scope
     if: needs.verification-scope.outputs.docs != 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v6
       - &proof-tools
         name: Install verification tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang elan llvm libzstd-dev libssl-dev libsecp256k1-dev pkg-config
+          sudo apt-get install -y clang elan lld llvm libzstd-dev libssl-dev libsecp256k1-dev pkg-config
+      # Check the same linked image before running Sail or Unicorn.
+      - &rv64-build
+        name: Reproduce the linked RV64 images
+        run: |
+          sudo apt-get install -y clang-21 lld-21
+          python3 -B lean/check_rv64.py --check
       - name: Identify the pinned Sail model and Lean toolchain
         id: sail
         run: |
@@ -127,17 +133,24 @@ jobs:
         with:
           path: build/sail-model
           key: sail-model-${{ steps.sail.outputs.key }}
-      - name: Check RV64 operations against the pinned Sail model
-        run: python3 -B lean/sail/check.py --jobs 2 --model-cache build/sail-model --output build/sail-replay
-      - uses: ./.github/actions/release-lean
-      - name: Check Zstd and both public verifiers against the release
+      - name: Replay every RV64 proof against the current verifier
+        run: |
+          python3 -B lean/sail/check.py --jobs 2 --model-cache build/sail-model \
+            --output build/sail-replay
+      - name: Build the active verifier model
+        working-directory: lean
+        run: |
+          lake exe generate_c --check
+          lake build RegScript.Release
+      - name: Check the decoder, pooled and standalone returns against the active model
         working-directory: lean
         run: |
           export LEAN_PATH="$PWD/.lake/build/lib/lean:$PWD/../build/sail-replay"
           lean --tstack=400000 -DwarningAsError=true CheckSailImage.lean
           lean -j1 --tstack=400000 -DwarningAsError=true -DElab.async=false \
             -o ../build/sail-replay/CheckSailRelease.olean CheckSailRelease.lean
-          lean -j1 --tstack=400000 -DwarningAsError=true -DElab.async=false -o ../build/sail-replay/CheckSailStandalone.olean CheckSailStandalone.lean
+          lean -j1 --tstack=400000 -DwarningAsError=true -DElab.async=false \
+            -o ../build/sail-replay/CheckSailStandalone.olean CheckSailStandalone.lean
           lean -j1 --tstack=400000 -DwarningAsError=true -DElab.async=false HeadlineRV64.lean
   packed-arm64:
     needs: verification-scope
@@ -175,12 +188,11 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.14'
-      - name: Rebuild and execute the linked RV64 helpers
+      - run: sudo apt-get update
+      - *rv64-build
+      - name: Execute the linked RV64 helpers
         working-directory: lean
         run: |
-          sudo apt-get update
-          sudo apt-get install -y clang-21 lld-21
-          python3 -B check_rv64.py --check
           python3 -m pip install --only-binary=:all: unicorn==2.1.4
           python3 -B check_rv64_execution.py
   release-build:
@@ -300,6 +312,28 @@ jobs:
           monitor=$!
           trap 'kill "$monitor" 2>/dev/null || true' EXIT
           lake env leanchecker --fresh RegScript.Release
+  active-model-agreement:
+    needs: release-build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - *python
+      - *proof-tools
+      - *zstd
+      - uses: ./.github/actions/release-lean
+      - name: Require the source, Base and Nano proofs to reach public execution
+        id: agreement
+        working-directory: lean
+        run: |
+          lake build RegScript.Nano.Symbolic.Checks RegScript.Nano.Raw.ActiveChecks
+          lake env lean -DwarningAsError=true CheckActive.lean
+      - name: Compare every signed receipt with native C and the Lean verifiers
+        # Keep concrete counterexamples visible even if the proof check fails.
+        if: ${{ !cancelled() && steps.agreement.outcome != 'skipped' }}
+        working-directory: lean
+        env:
+          CC: clang
+        run: python3 -B -u check_spends.py
   release-checks:
     needs: release-build
     runs-on: ubuntu-24.04
@@ -311,12 +345,17 @@ jobs:
       - uses: ./.github/actions/release-lean
       - name: Check imports and build every Lake library and executable
         run: python3 -B -u lean/check_graph.py --build
-      - name: Compare spends, schedules and codecs
+      - name: Replay the extension proofs
+        working-directory: lean
+        run: |
+          lake env leanchecker RegScript.Extensions.Instructions
+          lake env leanchecker RegScript.Extensions.Source
+          lake env leanchecker RegScript.Extensions.BankSource
+      - name: Compare SLH-DSA, schedules and codecs
         working-directory: lean
         run: |
           lake build RegScript.SLHSpec RegScript.Schnorr
           python3 -B check_slh.py
-          python3 -B check_spends.py
           python3 -B check_scheduled.py
           python3 -B check_four_h.py
           python3 -B check_zstd.py
@@ -334,7 +373,7 @@ jobs:
           sh interpreter/proofs/check_curve_extraction.sh
   deploy:
     if: github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch
-    needs: [build, transport, kernel-replay, release-checks, source-mutations, historical-proof, rv64-helpers, packed-arm64, native]
+    needs: [build, transport, kernel-replay, active-model-agreement, release-checks, source-mutations, historical-proof, rv64-sail, rv64-helpers, packed-arm64, native]
     runs-on: ubuntu-24.04
     permissions:
       contents: read

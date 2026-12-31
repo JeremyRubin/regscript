@@ -1,3 +1,4 @@
+import RegScript.Nano.Circuit.BitFacts
 import RegScript.Nano.Values.ValueALU
 import RegScript.CPolicyWord
 
@@ -23,7 +24,7 @@ theorem below_eq (v lim : Word) (a : BVExpr.Assignment) :
   simp only [below,flag,Field.widen,BVExpr.eval_extract,BVExpr.eval_bin,BVExpr.eval_append,BVExpr.eval_un,
     BVExpr.eval_const,BVUnOp.eval_not,BVBinOp.eval_add]
   change _ = decide (v.eval a<lim.eval a)
-  bv_decide
+  exact BitFacts.lt _ _
 
 private def tagged (v : Word) (tag : UInt8) (n : Nat) : Row := fixed (ShaMessage.literal tag :: little v n)
 
@@ -55,11 +56,11 @@ theorem compact_eq (v : Word) (a : BVExpr.Assignment) :
       · simp only [large,decide_false,Bool.false_eq_true,if_false,if_neg (show ¬w≤4294967295 by omega),tagged_eq v 255 8 a (by decide)]
         rfl
 
-/-- Reading at most eight live big-endian bytes is sufficient for every
+/-- Reading at most eight live little-endian bytes is sufficient for every
 word boundary. Shape and canonicality are checked separately. -/
 def input (x : Row) : Word := ValueNumber.readPrefix x 8
 
 theorem input_eq (v : Row) (a : BVExpr.Assignment) :
-    ((input v).eval a)=BitVec.ofNat 64 (VM.unsigned ((read (v.eval a)).take 8)) := ValueNumber.prefix_eq ..
+    ((input v).eval a)=BitVec.ofNat 64 (VM.unsigned ((read (v.eval a)).take 8).reverse) := ValueNumber.prefix_eq ..
 
 end RegScript.NanoBase.RowWord

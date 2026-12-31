@@ -57,8 +57,8 @@ private def callVerifyEqual : Expr :=
   (.convert .function "_Bool (*)(Machine *, Reader *, unsigned int)"
     (.fn "verify_equal" "_Bool (Machine *, Reader *, unsigned int)"))
 private def callWriteUint : Expr :=
-  (.convert .function "_Bool (*)(Machine *, unsigned int, uint64_t, unsigned int)"
-    (.fn "write_uint" "_Bool (Machine *, unsigned int, uint64_t, unsigned int)"))
+  (.convert .function "_Bool (*)(Machine *, unsigned int, uint64_t, unsigned int, _Bool)"
+    (.fn "write_uint" "_Bool (Machine *, unsigned int, uint64_t, unsigned int, _Bool)"))
 
 structure FieldSpec where
   available : Nat
@@ -219,7 +219,8 @@ def WriteSpec.handler (spec : WriteSpec) : Program :=
   let value : Expr := (.param "value" w64)
   let m : Expr := (.param "m" "Machine *")
   let dst : Expr := (.param "dst" u)
-  ⟨"write_uint", b, "static ", [(.named "m" "Machine *"), (.named "dst" u), (.named "value" w64), (.named "width" u)],
+  ⟨"write_uint", b, "static ", [(.named "m" "Machine *"), (.named "dst" u), (.named "value" w64),
+      (.named "width" u), (.named "little" b)],
     (.block
       [
         (.declare [(.mk "out" "uint8_t[8]" none (some "8") false)]),
@@ -239,7 +240,9 @@ def WriteSpec.handler (spec : WriteSpec) : Program :=
                 (.op "=" w8
                   (.index w8
                     (.convert .array "uint8_t *" vOut)
-                    (.op "-" u (.load vI) (.convert .integral u (.num 1 i))))
+                    (.cond u (.convert .integral i (.load (.param "little" b)))
+                      (.op "-" u (.load width) (.load vI))
+                      (.op "-" u (.load vI) (.convert .integral u (.num 1 i)))))
                   (.cast .integral w8 (.load value)))),
               (.eval (.update ">>=" w64 w64 value (.num spec.shift.val i)))])),
         (.ret
@@ -339,7 +342,8 @@ def JoinBitsSpec.handler (spec : JoinBitsSpec) : Program :=
                 (.op "==" i (.load a) (.convert .integral w64 (.num spec.empty.toNat i)))
                 (.convert .integral i
                   (.call b callWriteUint
-                    [(.load m), (.load dst), (.load vB), (.convert .integral u (.load width))])))))
+                    [(.load m), (.load dst), (.load vB), (.convert .integral u (.load width)),
+                     (.convert .truth b .no)])))))
           .absent),
         (.branch
           (.op "||" i
@@ -358,7 +362,7 @@ def JoinBitsSpec.handler (spec : JoinBitsSpec) : Program :=
               (.op "|" w64
                 (.group (.op "<<" w64 (.load a) (.convert .integral i (.load shift))))
                 (.load vB)),
-              (.convert .integral u (.load width))]))])⟩
+              (.convert .integral u (.load width)), (.convert .truth b .no)]))])⟩
 
 def joinBits : Program := JoinBitsSpec.handler {
   high := 8, low := 8, limit := 64, full := 64, empty := 0 }
@@ -933,7 +937,8 @@ def reduceBytes : Program :=
                     .convert .integral u
                       (.op "+" i
                         (.group (.op "&" i (.convert .integral i (.load flags)) (.num 7 i)))
-                        (.num 1 i))]))))]⟩
+                        (.num 1 i)),
+                    .convert .truth b .yes]))))]⟩
 
 def rsSliceFields : Program :=
   let form : Expr := .param "form" u

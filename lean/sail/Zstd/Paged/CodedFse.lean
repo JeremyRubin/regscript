@@ -60,7 +60,7 @@ private theorem reply (ctx : Compressed domain u m work) (link : u 1 = address p
 theorem compressed (read : ReadWeights) (ctx : Compressed domain u m work)
     (link : u 1 = address pc) (h : Header u m t) (live : 0 < t 23)
     (desc : WeightHeader t r b work) (small : b < 128)
-    (hit : Link.AtPC text domain s fuel (7248+85) r (codedRAM u m)) :
+    (hit : Link.AtPC text domain s fuel (ZstdPC.block+85) r (codedRAM u m)) :
     Link.ThroughFills text domain (Loaded domain u m work pc t b
       (if t 23-1 < b then none else (start (bytes m (t 12+1) b)).bind weightLoop)) s := by
   have check := zstdWeightFseCheck hit desc.byte small

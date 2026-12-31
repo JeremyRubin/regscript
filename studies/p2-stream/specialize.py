@@ -20,7 +20,7 @@ def specialize(name):
         c = replace(c, "RsSpan body;", "Code body;")
         c = replace(c, "const uint8_t *program_start;", "P2Program *pages;")
         start = c.index("/* Resident program reader.")
-        end = c.index("bool rs_uleb32(", start)
+        end = c.index("typedef enum { INVALID,", start)
         return c[:start] + '#include "reader.h"\n' + c[end:]
     if name == "memory.c":
         start = c.index("/* BEGIN Lean: rs_take */")
@@ -88,5 +88,5 @@ if __name__ == "__main__":
     output = Path(sys.argv[1])
     output.mkdir(parents=True, exist_ok=True)
     for name in ("internal.h", "register_script.h", "packed.h", "policy.h", "workspace.c",
-                 "memory.c", "policy.c", "hash.c", "values.c", "verify.c"):
+                 "memory.c", "policy.c", "hash.c", "values.c", "verify.c", "extensions.c", "sha256.h", "sha256.c"):
         (output / name).write_text(specialize(name))

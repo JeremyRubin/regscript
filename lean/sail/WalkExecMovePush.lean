@@ -8,8 +8,8 @@ namespace RegScript.RV64.SailProof.WalkBatch.Preflight
 
 noncomputable section
 
-set_option maxRecDepth 8192
-set_option maxHeartbeats 1200000
+set_option maxRecDepth 32768
+set_option maxHeartbeats 4200000
 
 open Verifier CSource.Charge ReleaseBatch
 
@@ -23,14 +23,14 @@ structure MoveAtWrite (text : List Nat) (domain : Nat → Prop) (s : Cpu)
     (v w t u caller : Registers) (pc site owner start policy writer : Nat)
     (b : UInt8) (m : RAM) (ptr : Nat) (xs : Bytes) : Prop where
   outer : WalkCaller domain v w t caller pc m site owner
-  inner : PolicyOp.Move.Write domain t u (start+357) policy m ptr xs
-  stack : t 2+112 = v 2
+  inner : PolicyOp.Move.Write domain t u (start+532) policy m ptr xs
+  stack : t 2+96 = v 2
   machine : u 10 = v 10
   dest : u 11 = b.toNat%16
   hit : ∃ fuel, Link.AtPC text domain s fuel writer u m
 
 theorem Instruction.writeMove
-    (step : Instruction text domain s v w caller pc m site start owner program count 0x19800 bytes
+    (step : Instruction text domain s v w caller pc m site start owner program count 0x1b4f0 bytes
       work calls cur fs b (0x15::sel::bs))
     (move : MoveCode text start byte policy)
     (linked : PolicyOp.Move.Linked text bytes policy operand source writer cell)
@@ -42,7 +42,7 @@ theorem Instruction.writeMove
     (enough : VM.units xs.length ≤ work.remaining.toNat)
     (head : cur.rest program = 0x15::sel::bs) :
     ∃ t u z p, safe p ∧ MoveAtWrite text domain s v w t u caller pc site owner start policy writer b z p xs ∧
-      ReadStep v z m ∧ ExecutionState domain v z (caller 11) program count 0x19800 bytes
+      ReadStep v z m ∧ ExecutionState domain v z (caller 11) program count 0x1b4f0 bytes
         (bodyCost work (VM.units xs.length)) calls ((cur.afterId program).afterId program) fs := by
   obtain ⟨_, t, a, frame, call, kind, state, args, hit⟩ :=
     step.moveCall move entry space head family
@@ -62,7 +62,9 @@ theorem Instruction.writeMove
     (by omega)
   have same := invoked.target.trans (call.machine.trans step.call.machine)
   have scratch : v 2-writerDepth ≤ src 12 ∧ src 12+16 ≤ v 2 := by rw [invoked.out]; omega
-  have input := state.operandInputs entry linked.constants (by omega) writes same scratch
+  have input := state.operandInputs (depth := writerDepth) entry linked.constants
+    (space.rom.imp (fun h => Nat.le_trans h (Nat.sub_le_sub_left
+      (show writerDepth ≤ execStackDepth by decide) _)) And.left) writes same scratch
   rw [kind.before.ordinal entry] at input
   obtain ⟨p, back, bytes, clear, pointer⟩ := reads (writes.range.trans kind.range) same scratch
     linked.select access linked.image next invoked.args input

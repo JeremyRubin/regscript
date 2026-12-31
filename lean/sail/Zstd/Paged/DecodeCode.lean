@@ -1,8 +1,9 @@
+import ZstdPC
 import Link.Image
 import RegScript.RV.Transfer
 
 /-! Loop boundaries for the linked multi-block decoder. Offsets refer
-    to the common decoder at word 7004. -/
+    to the common decoder at word ZstdPC.decode. -/
 namespace RegScript.RV64.SailProof.ZstdOp.Paged.Decode
 
 noncomputable section
@@ -93,7 +94,7 @@ def literalRegs (op : Alu) (w : Registers) :=
 structure CallsCode (code : List Insn) (d : Nat) : Prop where
   block : ∀ op w, runSegment code op 5 (d+51) w =
     .tail (address (d+56)) (compressedRegs op w)
-  compressed : Replay.callTarget code (d+56) = some (address 7248)
+  compressed : Replay.callTarget code (d+56) = some (address ZstdPC.block)
   status : ∀ op w, runSegment code op 1 (d+58) w =
     if w 10 = 0 then .tail (address (d+127)) w else .tail (address (d+59)) w
   next : ∀ op w, runSegment code op 5 (d+59) w =
@@ -110,7 +111,7 @@ structure CallsCode (code : List Insn) (d : Nat) : Prop where
     if w 20 < w 18 then .tail (address (d+126)) w else .tail (address (d+106)) w)
   emit : ∀ op w, runSegment code op 4 (d+106) w =
     .tail (address (d+110)) (literalRegs op w)
-  literals : Replay.callTarget code (d+110) = some (address 8734)
+  literals : Replay.callTarget code (d+110) = some (address ZstdPC.emit)
   emitted : ∀ op w, runSegment code op 1 (d+112) w =
     if w 10 ≠ 0 then .tail (address (d+59)) w else .tail (address (d+113)) w
   failure : ∀ op w, runSegment code op 1 (d+113) w = .tail (address (d+127)) w

@@ -26,13 +26,13 @@ theorem BaseHandler.equalLeft
       st s a z work calls cursor w)
     (before : BeforeArgs e.v m a)
     (initial : BaseEntry e sites.base k pos b rhs.wire rest s w t q m (Batch.unitCost work) (calls+1))
-    (invoke : BaseInvoke e.domain t u (e.start+248) (sites.base+303) (t 13) 528 m)
+    (invoke : BaseInvoke e.domain t u (e.start+258) (sites.base+303) (t 13) 528 m)
     (hit : Link.AtPC e.text e.domain s fuel sites.source u m) :
     match SourceOp.value (dispatchState st).registers (dispatchState st).banks
         k.ids.head? (b.toNat%16).toUInt8 with
-    | none => PolicyOp.Answer e.text e.domain s t (e.start+248) m false
+    | none => PolicyOp.Answer e.text e.domain s t (e.start+258) m false
     | some xs => ∃ p r v n, (∀ i, i < BaseOp.base t ∨ t 2 ≤ i → r i = m i) ∧
-        BaseOp.EqualActive e.domain t v (e.start+248) r ∧ v 10 = 1 ∧
+        BaseOp.EqualActive e.domain t v (e.start+258) r ∧ v 10 = 1 ∧
         OperandReader (t 11) (e.caller 11+(e.activation.origin e.dir)) (pos+1+(rhs.wire++rest).length)
           r (rhs.wire++rest) ∧
         readLE r 8 (BaseOp.base t+528) = p ∧ readLE r 8 (BaseOp.base t+536) = xs.length ∧
@@ -57,7 +57,7 @@ theorem BaseHandler.equalLeft
   have src := handler.source cells initial.state ordinal initial.abi invoke.state (by omega) input hit
   have active {v : Registers} {r : RAM} (regs : Preserved u v)
       (same : ∀ i, BaseOp.base t+1584 ≤ i → i < t 2 → r i = m i) :
-      BaseOp.EqualActive e.domain t v (e.start+248) r :=
+      BaseOp.EqualActive e.domain t v (e.start+258) r :=
     ⟨invoke.toFrame.keep regs same, (regs 8 rfl).trans invoke.machine,
       (regs 18 rfl).trans invoke.reader⟩
   cases value : SourceOp.value (dispatchState st).registers (dispatchState st).banks

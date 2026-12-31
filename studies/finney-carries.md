@@ -61,7 +61,8 @@ reversal and joins in the Finney compiler. The same conversion reduced
 the 17-round Yukon radix-35 endpoint test from 2,223 to 2,019 work
 units. In the RING verifier a fixed-message comparison reduced the code
 from 589 to 577 bytes and work from 3,148 to 3,143. The 199-byte FIPS
-program already passes digest bytes directly to its hash instructions.
+program in that trial already passed digest bytes directly to its hash
+instructions.
 [WORD trial patch](finney-word.patch) · [Yukon endpoint](../demo/yukon_register_kernel.py) ·
 [RING compiler](../demo/layered_ring_program.py) · [FIPS program](../slh-dsa-sha2-128s-script.md#script)
 
@@ -88,8 +89,8 @@ It saved 111,358 script bytes under the row compiler, but transaction
 weight rose by 994 WU. Witness bytes fund execution, and the smaller
 program required a larger annex. A longer counted loop would serve
 compact verifier encoding without introducing general calls or jumps.
-The longest loops in the published FIPS and RING verifiers occupy 77
-and 108 bytes respectively and fit the current encoding.
+The longest loop bodies in the current FIPS and RING verifiers occupy
+98 and 107 bytes respectively and fit the one-byte length field.
 
 To reproduce the `WORD` row, run the following in a separate checkout
 at its recorded base. The weight and receipt use the original `50 + W`

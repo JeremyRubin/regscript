@@ -24,8 +24,8 @@ test("assembly distinguishes cursor names from deltas and literal arguments", ()
 });
 
 test("typed byte literals keep escaped quotes, comment markers and markup inside the literal", () => {
-  const html = highlight('u64be( 0xff ) ASCII("x\\"# <y>"); # note', "assembly");
-  assert.equal(html, '<span class="tok-literal">u64be( 0xff )</span> ' +
+  const html = highlight('u64le( 0xff ) ASCII("x\\"# <y>"); # note', "assembly");
+  assert.equal(html, '<span class="tok-literal">u64le( 0xff )</span> ' +
     '<span class="tok-literal">ASCII("x\\"# &lt;y&gt;")</span>; <span class="tok-comment"># note</span>');
 });
 

@@ -12,7 +12,7 @@ private def blocked (s : Step.State μ) : Bytes → Bool
 
 private theorem repeat_full (d : ReleaseControl.Directory) (definition : Option Nat)
     (s : Step.State μ) (full : s.loops.toNat ≥ HeaderControl.loop.limit) (tail : Bytes) :
-    ScanEngine.transition s (ReleaseRange.physical d definition s.loops.toNat 0x50 tail) =
+    ScanEngine.transition s (ReleaseRange.physical ReleaseControl.frame d definition s.loops.toNat 0x50 tail) =
       some (.invalid,s) := by
   have step : ReleaseControl.frame d definition s.loops.toNat 0x50 tail =
       (do return .ordinary (← Wire.frame 0x50 tail)) := by rfl
@@ -28,7 +28,7 @@ private theorem repeat_full (d : ReleaseControl.Directory) (definition : Option 
 
 private theorem branch_full (d : ReleaseControl.Directory) (definition : Option Nat)
     (s : Step.State μ) (full : (s.depth - s.loops).toNat ≥ HeaderControl.branch.limit) (tail : Bytes) :
-    ScanEngine.transition s (ReleaseRange.physical d definition s.loops.toNat 0x53 tail) =
+    ScanEngine.transition s (ReleaseRange.physical ReleaseControl.frame d definition s.loops.toNat 0x53 tail) =
       some (.invalid,s) := by
   have step : ReleaseControl.frame d definition s.loops.toNat 0x53 tail =
       (do return .ordinary (← ReleaseControl.branch tail)) := by
@@ -66,7 +66,7 @@ theorem checkedHeader_eq (d : ReleaseControl.Directory) (definition : Option Nat
     (mode : Step.Mode) :
     checkedHeader d definition mem s = ScanEngine.header (decoder d definition) mem mode s := by
   unfold checkedHeader ScanEngine.header
-  dsimp only [decoder]
+  dsimp only [decoder,standard]
   split
   · rename_i full
     rw [read_eq d definition _ live narrow]

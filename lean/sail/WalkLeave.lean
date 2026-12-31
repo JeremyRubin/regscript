@@ -69,8 +69,8 @@ private theorem lower_loops (small : j < 4) :
 
 theorem CountCode.exit (code : CountCode (loadLinked text 0) start) (image : Link.Image text)
     (stack : Stack domain v) (bound : j < 4) (regs : Loop v len n j w)
-    (hit : Link.AtPC text domain s fuel (start+132) w (counted v n 0 m)) :
-    Link.AtPC text domain s (fuel+3) (if v 11 ≠ 0 then start+139 else start+135)
+    (hit : Link.AtPC text domain s fuel (start+147) w (counted v n 0 m)) :
+    Link.AtPC text domain s (fuel+3) (if v 11 ≠ 0 then start+154 else start+150)
       (put w 15 j) (unloop v n j m) := by
   apply hit.then_segment image (by decide)
   rw [code.leave, regs.loops, regs.reader, regs.mode, (lower_loops bound).1,
@@ -80,11 +80,11 @@ theorem CountCode.exit (code : CountCode (loadLinked text 0) start) (image : Lin
 
 theorem CountCode.reset (code : CountCode (loadLinked text 0) start) (image : Link.Image text)
     (stack : Stack domain v) (machine : Ordinals v) (small : n < 36)
-    (hit : Link.AtPC text domain s fuel (start+135) w a)
+    (hit : Link.AtPC text domain s fuel (start+150) w a)
     (addr : w 13 = v 12+12*n) (loops : w 15 = j) (arg : w 10 = v 10)
     (outer : readLE a 1 (v 12+12*n+32) = ordinal) :
     let t := put (put w 11 (rv.ltU 0 j)) 11 ordinal
-    Link.AtPC text domain s (fuel+4) (start+139) t (outerState v j ordinal a) := by
+    Link.AtPC text domain s (fuel+4) (start+154) t (outerState v j ordinal a) := by
   have := machine.room
   have := stack.room
   have flag : rv.byte (rv.ltU 0 j) = if j = 0 then 0 else 1 := by
@@ -113,7 +113,7 @@ def afterLast (v : Registers) (n j parent pos ordinal : Nat) (m : RAM) :=
 theorem CountCode.last (code : CountCode (loadLinked text 0) start) (ranges : Ranges text start)
     (h : Caller domain v pc p len) (stack : Stack domain v) (small : n < 36)
     (bound : j < 4) (regs : Loop v len n j w)
-    (hit : Link.AtPC text domain s fuel (start+132) w (counted v n 0 m))
+    (hit : Link.AtPC text domain s fuel (start+147) w (counted v n 0 m))
     (fields : Range v n parent pos m)
     (execute : v 11 = 0 → Ordinals v ∧ readLE m 1 (v 12+12*n+32) = ordinal) :
     More text domain s v pc (afterLast v n j parent pos ordinal m) := by

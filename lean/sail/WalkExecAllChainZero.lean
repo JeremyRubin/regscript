@@ -2,7 +2,6 @@ import WalkExecAllHashWrite
 import WalkExecAllBaseSource
 import WalkExecAllServiceRun
 import ExecHashChainFeeCode
-import ExecHashVectorCall
 
 /-! With no rounds the linked CHAIN handler hands the original seed
   directly to the shared value writer. The segment scan may already
@@ -26,23 +25,21 @@ variable {e : Main} {v w : Registers} {s : Cpu} {m : RAM}
 theorem BaseHandler.chainZero
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (layout : HashOp.Layout (loadLinked e.text 0) start)
-    (code : HashOp.VectorCallCode (loadLinked e.text 0) start writer)
-    (store : HashOp.WriteCode (loadLinked e.text 0) start)
+    (store : HashOp.WriteCode (loadLinked e.text 0) start writer)
     (write : StepWriter e lengths storage writer)
     (caller : SliceCaller e v pc b m)
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
     (args : HashOp.ChainArgs e.domain v w pc m n first stop width size total)
-    (hit : Link.AtPC e.text e.domain s fuel (start+333) w m)
+    (hit : Link.AtPC e.text e.domain s fuel (start+514) w m)
     (ptr : w 12 = p) (len : seed.length = size) (fits : size ≤ 32)
-    (origin : ∃ a, Cells e lengths storage old a ∧ SourcePointer e a lengths storage old seed p)
+    (writerSource : ∀ u, WriterSource e u p seed)
     (value : SourceOp.Borrow e.domain m p seed) :
     ServiceRun svc (e.model (invariant e (Cells e lengths storage)) effects defs) s
       (writeValue st b seed) (e.live (invariant e (Cells e lengths storage)) k pos rest) := by
-  obtain ⟨_, cells, pointer⟩ := origin
-  obtain ⟨_, call⟩ := store.prepare code.call handler.move.image hit args.toFrame args.machine
+  obtain ⟨_, call⟩ := store.prepare handler.move.image hit args.toFrame args.machine
     args.dst ptr (args.size.trans len.symm) value
   exact Run.services (ready.finishHash handler.control handler.ctrl.entry write caller layout store
-    call (pointer.writerSource cells handler.rom) (by omega))
+    call (writerSource _) (by omega))
 
 end
 

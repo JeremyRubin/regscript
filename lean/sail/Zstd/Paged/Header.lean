@@ -20,7 +20,7 @@ variable {domain : Nat → Prop} {s : Cpu} {u t v j : Registers} {m a z : RAM}
 
 theorem entry (setup : Setups) (read : ReadWeightsEq) (fse : Coded.ReadWeights)
     (ranks : Coded.Ranks treeOf) (ctx : Compressed domain u m work)
-    (hit : Link.AtPC text domain s fuel 7248 u m) (link : u 1 = address pc)
+    (hit : Link.AtPC text domain s fuel ZstdPC.block u m) (link : u 1 = address pc)
     (prev : Coded.Previous domain u m work prior) :
     Link.ThroughFills text domain (Outcome domain u m work pc prior) s := by
   by_cases raw : kind (byte u m) ≤ 1

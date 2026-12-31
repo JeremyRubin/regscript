@@ -7,13 +7,13 @@ abbrev Call (σ : Type) := List Nat → Nat → Nat → σ → Paths σ
 
 /-- A join sees a terminal suffix only at the top level. Nested blocks,
 loops and callees still have work outside their local instruction list.
-It may share the continuation if the selected state still represents
-the concrete arm, including failure. -/
+The branches are delayed so concrete execution can take one arm while
+symbolic execution can merge the computed states, including failure. -/
 abbrev Join (σ : Type) :=
-  List Instr → Value → Predicate → Paths σ → Paths σ → Paths σ
+  List Instr → Value → Predicate → (Unit → Paths σ) → (Unit → Paths σ) → Paths σ
 
 def Joins (env : BVExpr.Assignment) (R : σ → τ → Prop) (join : Join σ) :=
-  ∀ rest v p yes no t, Option.Rel R ((Paths.split p yes no).eval env) t →
+  ∀ rest v p (yes no : Unit → Paths σ) t, Option.Rel R ((Paths.split p (yes ()) (no ())).eval env) t →
     Option.Rel R ((join rest v p yes no).eval env) t
 
 structure Compiler (σ : Type) where
@@ -39,7 +39,7 @@ mutual
       | none => .reject
       | some p =>
         c.join (if depth = 0 ∧ os = [] then rest else []) v p
-          (block c call os (depth+1) t yes) (block c call os (depth+1) t no)
+          (fun _ => block c call os (depth+1) t yes) (fun _ => block c call os (depth+1) t no)
     | .loop last size body =>
       if size = 0 then .reject else do
         let t ← c.debit ((size+7)/8) s

@@ -47,7 +47,7 @@ theorem VerifyCall.finish {value : Option (List UInt8)}
     (code : VerifyCode (loadLinked text 0) policy operand)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
     (data : VerifyMachine domain v m work)
-    (read : SourceOp.Reads text domain s t (policy+147) m value) :
+    (read : SourceOp.Reads text domain s t (policy+151) m value) :
     TruthResult text domain s v pc m value (Tested text domain s v pc policy) := by
   cases value with
   | none =>

@@ -31,7 +31,7 @@ def MainEntry (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v caller : Re
   | .inl ok => Outcome text domain s v caller pc ref site program (caller 11) addr bytes (.inl ok)
   | .inr dir => ∃ a, LocalWrites v a ref ∧
       RuntimeDirectory domain v a program (caller 11) addr bytes dir ∧
-      (∀ defs, ReleaseControl.definitionsUsing ReleaseControl.frame dir = some (ReleaseControl.Definitions.ready defs) →
+      (∀ defs, ReleaseControl.definitionsUsing Extensions.reader dir = some (ReleaseControl.Definitions.ready defs) →
         Recorded v 0 a defs) ∧
       StoragePaths text domain s v caller pc a site start workspace slots width dir
 

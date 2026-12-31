@@ -71,7 +71,7 @@ def DirectCopy (domain : Nat → Prop) (v : Registers) (m : RAM) (literals : Nat
     Block.CopyBounds literals (v 14) cmd ∧
     Block.CopyRegs u r (v 10) (v 14-literals) literals (q.count-1) cmd ∧
     Block.CopySlots domain v u (frameRAM v a) z q literals cmd ∧
-    Link.AtPC text domain s n (7248+1214) r z
+    Link.AtPC text domain s n (ZstdPC.block+1214) r z
 
 end
 

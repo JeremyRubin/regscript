@@ -90,7 +90,9 @@ private theorem accumulated (xs : Bytes) (bits : UInt8) :
   induction xs generalizing bits with
   | nil => simp
   | cons x xs ih =>
-    have zero : (bits ||| x == 0) = ((bits == 0) && (x == 0)) := by bv_decide
+    have zero : (bits ||| x == 0) = ((bits == 0) && (x == 0)) := by
+      apply Bool.eq_iff_iff.mpr
+      simp
     rw [List.foldl_cons, ih, zero, List.all_cons, Bool.and_assoc]
 
 theorem packed_eq (xs : Bytes) : packed xs = !(xs.all (· == 0)) := by

@@ -22,7 +22,15 @@ typedef struct {
 
 typedef enum { RS_INVALID, RS_VALID, RS_HOST_ERROR } RsStatus;
 
-/* One input's deterministic services. Only chain is optional. Borrowed
+enum {
+    RS_TX_VERSION, RS_TX_LOCKTIME, RS_TX_INPUT_COUNT, RS_TX_OUTPUT_COUNT,
+    RS_TX_INPUT_INDEX, RS_TX_HAS_ANNEX, RS_TX_INPUT_LEAFHASH, RS_TX_INPUT_PREVOUT,
+    RS_TX_INPUT_SEQUENCE, RS_TX_INPUT_AMOUNT, RS_TX_INPUT_SCRIPT,
+    RS_TX_OUTPUT_AMOUNT, RS_TX_OUTPUT_SCRIPT, RS_TX_INPUT_PATH
+};
+
+/* One input's deterministic services. Supply transaction for TXGET
+ * and LOADPATH. The chain accelerator is optional. Borrowed
  * spans remain valid during the callback. Empty spans may have NULL data.
  * Report invalid consensus data as RS_INVALID. An unavailable service or
  * operational failure must return RS_HOST_ERROR, never a negative verdict. */
@@ -34,12 +42,17 @@ typedef struct {
     RsStatus (*domain)(void *, RsSpan descriptor);
 
     /* False always means host error. digest writes all 32 SHA256 bytes.
+     * A framed digest may contain 128 spans (64 lengths and values).
      * chain writes state.len bytes for [start,end), or omit it to use digest.
      * schnorr writes the mathematical verdict, including a valid false result. */
     bool (*digest)(void *, const RsSpan *, size_t count, uint8_t *out);
     bool (*chain)(void *, const RsSpan *prefix, size_t count, RsSpan state,
                   unsigned start, unsigned end, unsigned counter_width, uint8_t *out);
     bool (*schnorr)(void *, const RsCurve *, RsSpan pk, RsSpan sig, RsSpan msg, bool *valid);
+    /* Required on TXGET and LOADPATH. Return a borrowed span valid until
+     * the next callback. The host supplies authenticated paths and fields
+     * from the same transaction as sighash. Missing index/path is invalid. */
+    RsStatus (*transaction)(void *, unsigned field, uint64_t index, RsSpan *value);
 } RsHost;
 
 typedef struct {

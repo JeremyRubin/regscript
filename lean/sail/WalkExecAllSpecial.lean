@@ -48,8 +48,10 @@ private theorem directWire (form : b = 0x5c ∨ b = 0x5e)
     exact .call inputs parsed (.restore found)
 
 theorem decodeSpecial
-    (read : frame dir none loops b tail = some (.special atom rest)) :
+    (read : Extensions.reader dir none loops b tail = some (.special atom rest)) :
     Special dir b tail atom rest := by
+  rcases CSource.Physical.ActiveWalk.frameShape read with read | bad | ⟨_, _, bad⟩
+  all_goals try cases bad
   unfold frame at read
   by_cases form : b = 0x5c ∨ b = 0x5e <;> simp only [form, if_true, if_false] at read
   · exact directWire form read

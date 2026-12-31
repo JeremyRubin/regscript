@@ -1,3 +1,4 @@
+import VerifierFetch
 import Zstd.Paged.Visits
 
 /-! A visitor can return directly to the countdown instruction.

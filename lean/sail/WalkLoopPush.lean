@@ -26,40 +26,40 @@ def deeper (op : Alu) (w : Registers) (depth loops : Nat) :=
   put (put t 10 (op.plus (t 10) 1)) 11 (op.plus (t 11) 1)
 
 structure PushLoop (code : List Insn) (start : Nat) : Prop where
-  locate : ∀ op w, runSegment code op 8 (start+121) w =
+  locate : ∀ op w, runSegment code op 8 (start+128) w =
     .read 4 (op.plus (w 8) 460) fun depth =>
     .read 1 (op.plus (w 10) 64) fun outer =>
       let t := place op w depth outer
-      if w 13 ≠ 0 then .tail (address (start+293)) t else .tail (address (start+129)) t
-  visits : ∀ op w, runSegment code op 3 (start+129) w =
-    .read 1 (op.plus (w 2) 56) fun n =>
-      .tail (address (start+294)) (put (put w 17 n) 17 (op.plus n 1))
-  single : ∀ op w, runSegment code op 1 (start+293) w =
-    .tail (address (start+294)) (put w 17 (op.plus 0 1))
-  save : ∀ op w, runSegment code op 7 (start+294) w =
+      if w 13 ≠ 0 then .tail (address (start+317)) t else .tail (address (start+136)) t
+  visits : ∀ op w, runSegment code op 3 (start+136) w =
+    .read 1 (op.plus (w 2) 40) fun n =>
+      .tail (address (start+318)) (put (put w 17 n) 17 (op.plus n 1))
+  single : ∀ op w, runSegment code op 1 (start+317) w =
+    .tail (address (start+318)) (put w 17 (op.plus 0 1))
+  save : ∀ op w, runSegment code op 7 (start+318) w =
     .read 4 (op.plus (w 8) 464) fun loops =>
     .write 4 (op.plus (w 16) 24) (op.low (w 12)) <|
     .write 4 (op.plus (w 16) 28) (op.low (w 14)) <|
     .write 1 (op.plus (w 16) 32) (op.byte (w 15)) <|
     .write 1 (op.plus (w 16) 33) (op.byte (w 11)) <|
     .write 2 (op.plus (w 16) 34) (op.half (w 17)) <|
-    if w 13 ≠ 0 then .tail (address (start+305)) (put w 5 loops)
-    else .tail (address (start+301)) (put w 5 loops)
-  ordinal : ∀ op w, runSegment code op 4 (start+301) w =
+    if w 13 ≠ 0 then .tail (address (start+329)) (put w 5 loops)
+    else .tail (address (start+325)) (put w 5 loops)
+  ordinal : ∀ op w, runSegment code op 4 (start+325) w =
     let t := put (put w 5 (op.plus (w 8) (w 5))) 11 (op.plus 0 256)
     .write 1 (op.plus (t 5) 456) (op.byte 0) <|
     .write 2 (op.plus (w 10) 64) (op.half (t 11)) <|
-      .tail (address (start+305)) t
-  depths : ∀ op w, runSegment code op 9 (start+305) w =
+      .tail (address (start+329)) t
+  depths : ∀ op w, runSegment code op 9 (start+329) w =
     .read 4 (op.plus (w 8) 460) fun depth =>
     .read 4 (op.plus (w 8) 464) fun loops =>
       let t := deeper op w depth loops
       .write 8 (op.plus (w 8) 8) (t 14) <|
       .write 4 (op.plus (w 8) 460) (op.low (t 10)) <|
       .write 4 (op.plus (w 8) 464) (op.low (t 11)) <|
-        .tail (address (start+314)) t
-  complete : ∀ w, runSegment code rv 4 (start+314) w =
-    .tail (address (start+439)) (put (put w 10 (rv.plus 0 1)) 11 (rv.plus 0 1))
+        .tail (address (start+338)) t
+  complete : ∀ w, runSegment code rv 4 (start+338) w =
+    .tail (address (start+159)) (put (put w 10 (rv.plus 0 1)) 11 (rv.plus 0 1))
 
 variable {domain : Nat → Prop} {v w : Registers} {pc p len start n j fuel : Nat}
   {m : RAM} {s : Cpu} {text : List Nat} {x : Prefix} {ord : UInt8}
@@ -87,12 +87,12 @@ theorem Body.stop (h : Body domain v pc p len x w m) : x.stop len ≤ len := by
   omega
 
 theorem PushLoop.located (code : PushLoop (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+121) w m) (h : Body domain v pc p len x w m)
+    (hit : Link.AtPC text domain s fuel (start+128) w m) (h : Body domain v pc p len x w m)
     (machine : w 10 = v 10) (mode : w 13 = v 11) (stack : Stack domain v)
     (depth : readLE m 4 (v 12+460) = n)
     (room : v 10+66 ≤ 2^64) (mapped : Mapped domain 1 (v 10+64))
     (outer : readLE m 1 (v 10+64) = ord.toNat) :
-    Link.AtPC text domain s (fuel+8) (if v 11 ≠ 0 then start+293 else start+129)
+    Link.AtPC text domain s (fuel+8) (if v 11 ≠ 0 then start+317 else start+136)
       (place rv w n ord.toNat) m := by
   have := stack.room
   apply hit.then_segment image (k := 8) (by decide)
@@ -145,11 +145,11 @@ theorem Body.location (h : Body domain v pc p len x w m) (machine : w 10 = v 10)
   repeat first | exact h.frame | refine Frame.write ?_ _ _ (by decide)
 
 theorem PushLoop.prepare (code : PushLoop (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (if v 11 ≠ 0 then start+293 else start+129) w m)
+    (hit : Link.AtPC text domain s fuel (if v 11 ≠ 0 then start+317 else start+136) w m)
     (frame : Frame domain v pc w m) (regs : SlotRegs v len n x ord w)
-    (last : readLE m 1 (base v+56) = x.last.toNat) (caller : Caller domain v pc p len) :
+    (last : readLE m 1 (base v+40) = x.last.toNat) (caller : Caller domain v pc p len) :
     ∃ cost t, Frame domain v pc t m ∧ PushRegs v len n x ord t ∧
-      Link.AtPC text domain s cost (start+294) t m := by
+      Link.AtPC text domain s cost (start+318) t m := by
   by_cases scan : v 11 ≠ 0
   · rw [if_pos scan] at hit
     have visit : rv.plus 0 1 = x.visits v := by rw [Prefix.visits, if_pos scan]; rfl
@@ -164,11 +164,11 @@ theorem PushLoop.prepare (code : PushLoop (loadLinked text 0) start) (image : Li
   have visit : rv.plus x.last.toNat 1 = x.visits v := by
     rw [Prefix.visits, if_neg scan]
     exact Nat.mod_eq_of_lt (by omega)
-  have done : Link.AtPC text domain s (fuel+3) (start+294)
+  have done : Link.AtPC text domain s (fuel+3) (start+318)
       (put (put w 17 x.last.toNat) 17 (rv.plus x.last.toNat 1)) m := by
     apply hit.then_segment image (by decide)
     rw [code.visits, frame.sp,
-      show rv.plus (base v) 56 = base v+56 from Nat.mod_eq_of_lt (by omega)]
+      show rv.plus (base v) 40 = base v+40 from Nat.mod_eq_of_lt (by omega)]
     exact Link.Reaches.load (fun i lo hi => caller.stack i (by omega) (by omega)) last
       (Link.Reaches.tail _ _ _ _)
   refine ⟨_, _, ?_, ?_, done⟩

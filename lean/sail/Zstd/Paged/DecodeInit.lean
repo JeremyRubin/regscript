@@ -36,18 +36,18 @@ theorem initial.keep {i : Nat} (away : i < base w+96 ∨ base w+136 ≤ i) :
 theorem initial.loop (ctx : Context domain mode v w) (source : Input domain mode v m body)
     (pkt : Packet body (v 14) p) (nz : v 11 ≠ 0)
     (regs : ReaderRegs v w t) (matchSize : t 10 = v 14)
-    (hit : Link.AtPC text domain s fuel (7004+30) t (parsed v w a body)) :
+    (hit : Link.AtPC text domain s fuel (ZstdPC.decode+30) t (parsed v w a body)) :
     ∃ r, Loop w r (dataPtr v p) p.payload.length (blocks (v 14)) ∧
-      Link.AtPC text domain s (fuel+21) (7004+64) r (initial v w (parsed v w a body)) := by
-  have resident : ResidentCode (loadLinked text 0) 7004 7248 := zstd_resident
-  have code : HeaderCode (loadLinked text 0) 7004 := zstd_paged_header
+      Link.AtPC text domain s (fuel+21) (ZstdPC.decode+64) r (initial v w (parsed v w a body)) := by
+  have resident : ResidentCode (loadLinked text 0) ZstdPC.decode ZstdPC.block := zstd_resident
+  have code : HeaderCode (loadLinked text 0) ZstdPC.decode := zstd_paged_header
   let z := parsed v w a body
   obtain ⟨tape,data,len⟩ := pkt.cursor ctx source nz a
   have := ctx.top
   have := ctx.bounds
   have := ctx.cap.2
   let r := frameRegs rv t (v 11+5) p.payload.length
-  have beginFrame : Link.AtPC text domain s (fuel+14) (7004+44) r (initial v w z) := by
+  have beginFrame : Link.AtPC text domain s (fuel+14) (ZstdPC.decode+44) r (initial v w z) := by
     apply hit.then_segment verifier_image (k := 14) (by decide)
     rw [resident.frame, regs.tape, show rv.plus (w 13+16) 0 = w 13+16 from
       Nat.mod_eq_of_lt (by omega)]
@@ -113,11 +113,11 @@ theorem Packet.span (pkt : Packet body (v 14) p) (source : Input domain mode v m
   exact ⟨by omega, by omega, fun i lo hi => source.mapped nz i (by omega) (by omega)⟩
 
 theorem start (ctx : Context domain mode v w) (call : Call domain mode v m w a)
-    (source : Input domain mode v m body) (hit : Link.AtPC text domain s fuel 7004 w a) :
+    (source : Input domain mode v m body) (hit : Link.AtPC text domain s fuel ZstdPC.decode w a) :
     (v 10 = 0 ∨ v 13 = 0 ∨ prefixResult (v 11) body ≠ v 14) ∧ Back domain mode v w a 0 s ∨
     Parsed v w a body ∧ v 11 ≠ 0 ∧ ∃ p r, Packet body (v 14) p ∧
       Loop w r (dataPtr v p) p.payload.length (blocks (v 14)) ∧
-      Link.AtPC text domain s (fuel+132) (7004+64) r (startRAM v w a body) := by
+      Link.AtPC text domain s (fuel+132) (ZstdPC.decode+64) r (startRAM v w a body) := by
   rcases parse ctx call source hit with reject | ⟨ok,t,regs,matchSize,ready⟩
   · exact .inl reject
   obtain ⟨nz,p,pkt⟩ := packet ctx.cap ok.result

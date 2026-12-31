@@ -35,14 +35,14 @@ private theorem literalKeep (op : Alu) (t : Registers) (link : Nat) :
 
 theorem literals (ctx : Context domain mode v w) (frame : Frame v w a z)
     (valid : Valid x len count) (tag : kind x ≠ 2) (chunk : Chunk w t data len count x bound)
-    (hit : Link.AtPC text domain s fuel (7004+97) t z) :
+    (hit : Link.AtPC text domain s fuel (ZstdPC.decode+97) t z) :
     Link.ThroughFills text domain (Preparing domain mode v w a z data len count x bound) s := by
-  have code : CallsCode (loadLinked text 0) 7004 := zstd_paged_calls
+  have code : CallsCode (loadLinked text 0) ZstdPC.decode := zstd_paged_calls
   have := ctx.top
   have := ctx.bounds
   have := valid.size
   have small : kind x < 4 := Nat.mod_lt _ (by decide)
-  let args := put (clearRegs rv t) 1 (address (7004+102))
+  let args := put (clearRegs rv t) 1 (address (ZstdPC.decode+102))
   have request := hit.then_tail verifier_image (by decide) (code.scratch _ _)
   have clear : Link.AtPC text domain s (fuel+5) 49153 args z :=
     request.then_tail verifier_image (by decide) (Replay.direct_call code.clear _)
@@ -51,7 +51,7 @@ theorem literals (ctx : Context domain mode v w) (frame : Frame v w a z)
     rw [chunk.sp,ctx.add 16 (by decide)]
   have zero : args 11 = 0 := rfl
   have length : args 12 = 80 := rfl
-  have safe : Link.FillCall domain args (7004+102) := by
+  have safe : Link.FillCall domain args (ZstdPC.decode+102) := by
     refine ⟨rfl,?_,?_⟩
     · rw [dest,length]; omega
     rw [dest,length]
@@ -61,10 +61,10 @@ theorem literals (ctx : Context domain mode v w) (frame : Frame v w a z)
   rw [dest,zero,length] at mem
   have kept : Chunk w r data len count x bound := (chunk.call (clearKeep rv t _)).call same
   have stored : Link.AtPC text domain back 4
-      (if bound < size x then 7004+126 else 7004+106) r (callRAM w z data x) := by
+      (if bound < size x then ZstdPC.decode+126 else ZstdPC.decode+106) r (callRAM w z data x) := by
     rw [callRAM,if_neg tag]
     apply verifier_image.segment (v := r) (after := literalRAM w z data x)
-      (dest := address (if bound < size x then 7004+126 else 7004+106)) (by decide) ready mem
+      (dest := address (if bound < size x then ZstdPC.decode+126 else ZstdPC.decode+106)) (by decide) ready mem
     rw [code.plain,kept.sp,kept.src,kept.kindReg,kept.sizeReg,kept.maxBytes,
       ctx.add 0 (by decide),ctx.add 8 (by decide),ctx.add 12 (by decide),
       show rv.low (kind x) = kind x from Nat.mod_eq_of_lt (by omega),
@@ -80,7 +80,7 @@ theorem literals (ctx : Context domain mode v w) (frame : Frame v w a z)
       (frame.nested ctx).reject ctx kept.toFixed stored⟩
   have setup := stored.then_tail verifier_image (by decide) (code.emit _ _)
   have called := setup.then_tail verifier_image (by decide) (Replay.direct_call code.literals _)
-  let b := put (literalRegs rv r) 1 (address (7004+112))
+  let b := put (literalRegs rv r) 1 (address (ZstdPC.decode+112))
   have regs : Chunk w b data len count x bound := kept.call (literalKeep rv r _)
   unfold Preparing
   rw [blockPC,if_neg tag]
@@ -95,7 +95,7 @@ theorem literals (ctx : Context domain mode v w) (frame : Frame v w a z)
 
 theorem prepare (ctx : Context domain mode v w) (frame : Frame v w a z)
     (output : Position w z (v 14) pos) (loop : Loop w t data len count)
-    (span : Span domain data len) (hit : Link.AtPC text domain s fuel (7004+64) t z) :
+    (span : Span domain data len) (hit : Link.AtPC text domain s fuel (ZstdPC.decode+64) t z) :
     Link.ThroughFills text domain
       (Preparing domain mode v w a z data len count (readLE z 3 data) (limit (v 14) pos)) s := by
   rcases dispatch ctx frame output loop span hit with ⟨bad,back⟩ | ⟨valid,_,r,chunk,next⟩

@@ -24,8 +24,8 @@ variable (release : Linked text bytes policy operand source writer cell)
     (header : Mapped domain 24 (v 11)) (above : v 2 ≤ v 11) (below : v 11+24 ≤ v 10)
     (wire : Mapped domain len p) (input : OperandReader (v 11) p len m (sel::bs))
     (apart : p+len ≤ base v ∨ v 2 ≤ p)
-    (rom : Link.Rodata domain 0x19800 bytes m)
-    (safe : 0x19800+bytes.length ≤ base v ∨ v 2 ≤ 0x19800)
+    (rom : Link.Rodata domain 0x1b4f0 bytes m)
+    (safe : 0x1b4f0+bytes.length ≤ base v ∨ v 2 ≤ 0x1b4f0)
     (index : sel.toNat = 48)
 
 include release hit stack kind data header above below wire input apart rom safe index

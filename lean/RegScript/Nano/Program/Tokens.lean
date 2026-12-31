@@ -22,6 +22,11 @@ def token (h : UInt8) (tail : Bytes) : Option ReleaseControl.Frame → Token
   | some (.ordinary (.loop last body _)) => .loop last body.length
   | some (.ordinary (.branch cond size yes no _)) => .branch cond size yes.length no.length
 
+def sourceUsing (reader : FrameReader) (d : Directory) (mode : Option Nat) (wire : Bytes) : Reader := fun start len loops =>
+  match (wire.drop start).take len with
+  | [] => .invalid
+  | h::tail => token h tail (reader d mode loops h tail)
+
 def source (d : Directory) (mode : Option Nat) (wire : Bytes) : Reader := fun start len loops =>
   match (wire.drop start).take len with
   | [] => .invalid
@@ -54,17 +59,24 @@ private def parts (bs : Bytes) : ReleaseControl.Frame → Prop
   | .ordinary f => f.partitions bs
   | .special _ r => r <:+ bs
 
-private theorem partition (d : Directory) (mode : Option Nat) (loops : Nat) (h : UInt8) (bs : Bytes) (f : ReleaseControl.Frame)
-    (ok : CompiledScan.read d mode loops h bs=some f) : parts bs f := by
-  rw [CompiledScan.read_eq,Scanner.frame_eq] at ok
-  have bounds := ReleaseControl.frame_parts _ _ _ _ _ _ ok
+def Partitions (reader : FrameReader) : Prop :=
+  ∀ d mode loops h bs f, reader d mode loops h bs = some f →
+    (ReleaseControl.Frame.physical bs f).partitions bs
+
+private theorem compiledParts : Partitions CompiledScan.read := by
+  rw [CompiledScan.read_eq, Scanner.frame_eq]
+  exact ReleaseControl.frame_parts
+
+private theorem partition {reader : FrameReader} (safe : Partitions reader) (d : Directory) (mode : Option Nat) (loops : Nat) (h : UInt8) (bs : Bytes) (f : ReleaseControl.Frame)
+    (ok : reader d mode loops h bs=some f) : parts bs f := by
+  have bounds := safe _ _ _ _ _ _ ok
   cases f with
   | ordinary => exact bounds
   | special a r => exact ⟨_,bounds.symm⟩
 
 theorem special_suffix (d : Directory) (mode : Option Nat) (loops : Nat) (h : UInt8) (tail : Bytes) (a : Atom) (rest : Bytes)
     (read : Scanner.frame d mode loops h tail = some (.special a rest)) : rest <:+ tail :=
-  partition d mode loops h tail (.special a rest) ((congrFun (congrFun (congrFun (congrFun (congrFun
+  partition compiledParts d mode loops h tail (.special a rest) ((congrFun (congrFun (congrFun (congrFun (congrFun
     CompiledScan.read_eq d) mode) loops) h) tail).trans read)
 
 def Token.fits (len : Nat) : Token → Prop
@@ -73,19 +85,20 @@ def Token.fits (len : Nat) : Token → Prop
   | .loop _ n => 3+n≤len
   | .branch _ h y n => 0<h ∧ h+y+n≤len
 
-theorem source_fits (d : Directory) (mode : Option Nat) (wire : Bytes) (start len loops : Nat) :
-    (source d mode wire start len loops).fits len := by
-  unfold source
+theorem sourceUsing_fits {reader : FrameReader} (safe : Partitions reader)
+    (d : Directory) (mode : Option Nat) (wire : Bytes) (start len loops : Nat) :
+    (sourceUsing reader d mode wire start len loops).fits len := by
+  unfold sourceUsing
   have limit : ((wire.drop start).take len).length≤len := by simp; omega
   cases w : (wire.drop start).take len with
   | nil => trivial
   | cons h tail =>
     simp only [w,List.length_cons] at limit
-    change (token h tail (CompiledScan.read d mode loops h tail)).fits len
-    cases hd : CompiledScan.read d mode loops h tail with
+    change (token h tail (reader d mode loops h tail)).fits len
+    cases hd : reader d mode loops h tail with
     | none => trivial
     | some f =>
-      have shape := partition _ _ _ _ _ _ hd
+      have shape := partition safe _ _ _ _ _ _ hd
       cases f with
       | special _ rest =>
         have bound := (show rest <:+ tail from shape).length_le
@@ -110,6 +123,10 @@ theorem source_fits (d : Directory) (mode : Option Nat) (wire : Bytes) (start le
           change 0<head ∧ head+yes.length+no.length≤len
           omega
 
+theorem source_fits (d : Directory) (mode : Option Nat) (wire : Bytes) (start len loops : Nat) :
+    (source d mode wire start len loops).fits len :=
+  sourceUsing_fits compiledParts d mode wire start len loops
+
 /-- The anchored subrange always denotes exactly its bytes in the
 original program. Child bounds use these absolute offsets. -/
 def At (wire : Bytes) (start : Nat) (segment : Bytes) :=
@@ -125,24 +142,25 @@ theorem At.child {wire s : Bytes} {start : Nat} (atS : At wire start s)
   obtain ⟨pre,post,rfl,rfl⟩ := atS
   exact ⟨pre++a,rest++post,by simp,by simp [h,List.append_assoc]⟩
 
-private theorem anchored (d : Directory) (mode : Option Nat) (wire : Bytes) (fuel start : Nat) (s : Bytes)
+private theorem anchored {reader : FrameReader} (safe : Partitions reader)
+    (d : Directory) (mode : Option Nat) (wire : Bytes) (fuel start : Nat) (s : Bytes)
     (depth : Depth) (rev : List Instr) (anchor : At wire start s) :
-    range (source d mode wire) mode.isSome fuel start s.length depth rev =
-      ReleaseControl.scanRange d mode fuel start depth s rev CompiledScan.read := by
+    range (sourceUsing reader d mode wire) mode.isSome fuel start s.length depth rev =
+      ReleaseControl.scanRange d mode fuel start depth s rev reader := by
   induction fuel generalizing start s depth rev with
   | zero => cases s <;> rfl
   | succ fuel ih =>
     cases s with
     | nil => rfl
     | cons h tail =>
-      have read : source d mode wire start (tail.length+1) depth.loops =
-          token h tail (CompiledScan.read d mode depth.loops h tail) := by
-        unfold source; rw [show tail.length+1=(h::tail).length from rfl,anchor.view]
+      have read : sourceUsing reader d mode wire start (tail.length+1) depth.loops =
+          token h tail (reader d mode depth.loops h tail) := by
+        unfold sourceUsing; rw [show tail.length+1=(h::tail).length from rfl,anchor.view]
       simp only [List.length_cons,range,read,ReleaseControl.scanRange]
-      cases hd : CompiledScan.read d mode depth.loops h tail with
+      cases hd : reader d mode depth.loops h tail with
       | none => rfl
       | some f =>
-        have partitioned := partition _ _ _ _ _ _ hd
+        have partitioned := partition safe _ _ _ _ _ _ hd
         cases f with
         | special a r =>
           obtain ⟨pre,joined⟩ := partitioned
@@ -202,14 +220,24 @@ theorem window_eq (d : Directory) (mode : Option Nat) (wire : Bytes) (start len 
     refine ⟨wire.take start,(wire.drop start).drop len,?_,?_⟩
     · simp [Nat.min_eq_left (by omega : start≤wire.length)]
     · simp only [segment,List.append_assoc,List.take_append_drop]
-  simpa only [fit,CompiledScan.read_eq] using anchored d mode wire len start segment ⟨0,0⟩ [] anchoredAt
+  change range (sourceUsing CompiledScan.read d mode wire) _ _ _ _ _ _ = _
+  have hit := anchored compiledParts d mode wire len start segment ⟨0,0⟩ [] anchoredAt
+  rw [fit] at hit
+  rw [← CompiledScan.read_eq]
+  exact hit
 
 def scan (d : Directory) (mode : Option Nat) (wire : Bytes) : Parsed :=
   range (source d mode wire) mode.isSome wire.length 0 wire.length ⟨0,0⟩ []
 
+theorem scanUsing_eq {reader : FrameReader} (safe : Partitions reader)
+    (d : Directory) (mode : Option Nat) (wire : Bytes) :
+    range (sourceUsing reader d mode wire) mode.isSome wire.length 0 wire.length ⟨0,0⟩ [] =
+      ReleaseControl.scan d mode wire reader :=
+  anchored safe d mode wire wire.length 0 wire ⟨0,0⟩ [] ⟨[],[],rfl,by simp⟩
+
 theorem scan_eq (d : Directory) (mode : Option Nat) (wire : Bytes) :
     scan d mode wire = ReleaseControl.scan d mode wire Scanner.frame := by
-  have h := anchored d mode wire wire.length 0 wire ⟨0,0⟩ [] ⟨[],[],rfl,by simp⟩
-  simpa only [scan,ReleaseControl.scan,CompiledScan.read_eq] using h
+  rw [← CompiledScan.read_eq]
+  exact scanUsing_eq compiledParts d mode wire
 
 end RegScript.NanoBase.ProgramTokens

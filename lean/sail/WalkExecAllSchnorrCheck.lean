@@ -31,12 +31,12 @@ theorem BaseHandler.schnorrCheck
     (paid : Paid e (invariant e (Cells e lengths storage)) k pos b
       ([36,l,r,msg] ++ rest) st s a z work calls cursor w)
     (saved : WalkCaller e.domain e.v w t e.caller e.pc h e.site e.owner)
-    (call : PackedCall e.domain w t (e.site+216) (e.start+357) b 36 h)
+    (call : PackedCall e.domain w t (e.site+216) (e.start+532) b 36 h)
     (spills : WalkSpills e.v m h) (read : ReadStep e.v m a)
     (ready : WriteState e lengths storage k (pos+1+4) rest (dispatchState st) m
       (Batch.unitCost work) (calls+1) cursor)
     (top : PolicyOp.base t+640 = t 2) (enough : cost ≤ (dispatchState st).remaining)
-    (out : PolicyOp.Schnorr.Result e.text e.domain t (e.start+357) policy
+    (out : PolicyOp.Schnorr.Result e.text e.domain t (e.start+532) policy
       (receipt t m (bodyCost (Batch.unitCost work) cost)) reply back) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) back
       (signatureCheck (dispatchState st) b cost reply)
@@ -72,7 +72,7 @@ theorem BaseHandler.schnorrCheck
       have check := code.run (xs := st.registers i) handler.move.move.entry.toLayout
         handler.move.image hit active small room value
       have resolve : ∃ a, (∀ j, j < PolicyOp.base t+544 ∨ PolicyOp.base t+560 ≤ j → a j = p j) ∧
-          PolicyOp.Answer e.text e.domain back t (e.start+357) a
+          PolicyOp.Answer e.text e.domain back t (e.start+532) a
             (st.registers i == ReleaseWords.predicate bit) := by
         apply check
         intro v n args ptr out next

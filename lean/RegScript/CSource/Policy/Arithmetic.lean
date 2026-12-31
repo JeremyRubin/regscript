@@ -37,10 +37,13 @@ private def test (sel n : Nat) : Expr → Option Bool
   | _ => none
 
 structure Reader where
-  reject : Expr
+  typed : Expr
+  rejectWord : Expr
+  width : Nat
+  shift : Nat
   zero : Expr
   fallback : UInt64
-  little : Bool
+  rejectByte : Expr
 
 private def order : Expr → Option Bool
   | .convert .truth "_Bool" (.num 0 "int") => some false
@@ -51,12 +54,36 @@ private def reject : Stmt → Option Expr
   | .branch cond (.ret (.convert .truth "_Bool" (.num 0 "int"))) .absent => some cond
   | _ => none
 
+private def stored : Stmt → Option Expr
+  | .eval (.op "=" "uint64_t" (.unary "*" "uint64_t" (.load (.param "out" "uint64_t *"))) rhs) => some rhs
+  | _ => none
+
+private def byteIndex : Expr → Option Expr
+  | .convert .unqual "uint8_t" (.index "const uint8_t"
+      (.load (.dot "data" "const uint8_t *" (.var "bytes" "RsSpan"))) i) => some i
+  | _ => none
+
+private def wordLoop : Stmt → Option (Nat × Nat)
+  | .forLoop
+      (.declare [⟨"i", "unsigned int", some (.convert .integral "unsigned int" (.num 0 "int")), none, false⟩])
+      (.op "<" "int" (.load (.var "i" "unsigned int")) (.convert .integral "unsigned int" (.num n "int")))
+      (.unary "++" "unsigned int" (.var "i" "unsigned int"))
+      (.eval (.update "|=" "uint64_t" "uint64_t" (.var "word" "uint64_t")
+        (.op "<<" "uint64_t" (.cast .integral "uint64_t" x)
+          (.op "*" "unsigned int" (.convert .integral "unsigned int" (.num k "int"))
+            (.load (.var "i" "unsigned int")))))) => do
+    let .load (.var "i" "unsigned int") ← byteIndex x | none
+    return (n, k)
+  | _ => none
+
 private def parseReader (p : Program) : Option Reader := do
-  let ⟨"numeric_operand", "_Bool", "static ", [⟨"m", "Machine *", none, none, false⟩,
+  let ⟨"numeric_operand", "_Bool", "static inline ", [⟨"m", "Machine *", none, none, false⟩,
     ⟨"r", "Reader *", none, none, false⟩, ⟨"out", "uint64_t *", none, none, false⟩],
     .block [.declare [⟨"selector", "uint8_t", none, none, false⟩],
-      .declare [⟨"bytes", "RsSpan", none, none, false⟩], fetch, invalid,
-      .eval (.op "=" "uint64_t" (.unary "*" "uint64_t" (.load (.param "out" "uint64_t *"))) rhs),
+      .declare [⟨"bytes", "RsSpan", none, none, false⟩], fetch,
+      .branch typed (.block [checkWord,
+        .declare [⟨"word", "uint64_t", some (.convert .integral "uint64_t" (.num 0 "int")), none, false⟩],
+        loop, emitWord]) (.branch zero emitZero (.block [checkByte, emitByte])),
       .ret (.convert .truth "_Bool" (.num 1 "int"))]⟩ := p | none
   let .op "||" "int"
       (.unary "!" "int" (.call "_Bool" (.convert .function "_Bool (*)(Reader *, uint8_t *)"
@@ -66,18 +93,22 @@ private def parseReader (p : Program) : Option Reader := do
         (.fn "rs_source" "_Bool (Machine *, uint8_t, RsSpan *)"))
         [.load (.param "m" "Machine *"), .load (.var "selector" "uint8_t"),
          .unary "&" "RsSpan *" (.var "bytes" "RsSpan")])) ← reject fetch | none
-  let .cond "uint64_t" testZero (.convert .integral "uint64_t" (.num k "int"))
-      (.call "uint64_t" (.convert .function "uint64_t (*)(RsSpan, _Bool)"
-        (.fn "read_unsigned" "uint64_t (RsSpan, _Bool)"))
-        [.load (.var "bytes" "RsSpan"), endian]) := rhs | none
-  return ⟨← reject invalid, testZero, k.toUInt64, ← order endian⟩
+  let (width, shift) ← wordLoop loop
+  let .load (.var "word" "uint64_t") ← stored emitWord | none
+  let .convert .integral "uint64_t" (.num k "int") ← stored emitZero | none
+  let .convert .integral "uint64_t" byte ← stored emitByte | none
+  let .num 0 "int" ← byteIndex byte | none
+  return ⟨typed, ← reject checkWord, width, shift, zero, k.toUInt64, ← reject checkByte⟩
 
 def reader := (parseReader PolicyCode.numericOperand.val).get (by rfl)
 
 def Reader.eval (p : Reader) (sel : UInt8) (bs : Bytes) : Option UInt64 := do
-  if ← test sel.toNat bs.length p.reject then failure
+  if ← test sel.toNat bs.length p.typed then
+    if ← test sel.toNat bs.length p.rejectWord then failure
+    else WordBytes.readFixed bs p.width p.shift
   else if ← test sel.toNat bs.length p.zero then return p.fallback
-  else return WordBytes.read bs p.little
+  else if ← test sel.toNat bs.length p.rejectByte then failure
+  else bs[0]?.map UInt8.toUInt64
 
 private def span : Expr → Option (Expr × Expr)
   | .call "_Bool" (.convert .function "_Bool (*)(Machine *, unsigned int, RsSpan)"
@@ -160,17 +191,25 @@ def value (sel : UInt8) (bs : Bytes) := IR.reader.eval sel bs
 
 theorem value_eq (sel : UInt8) (bs : Bytes) : value sel bs = numeric sel bs := by
   let i := sel.toNat
-  change (if (decide (i < 15) || (decide (i ≥ 64) && decide (i ≤ 127))) && (bs.length != 8)
-    then none else if decide (i ≥ 32) && decide (i < 48) then some 0
-    else some (WordBytes.read bs false)) = _
-  rw [WordBytes.read_eq]
+  change (if decide (i < 15) || (decide (i ≥ 64) && decide (i ≤ 127))
+    then (if bs.length != 8 then none else WordBytes.readFixed bs 8 8)
+    else if decide (i ≥ 32) && decide (i < 48) then some 0
+    else if bs.length != 1 then none else bs[0]?.map UInt8.toUInt64) = _
   simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, bne_iff_ne, i]
   by_cases typed : sel.toNat < 15 ∨ 64 ≤ sel.toNat ∧ sel.toNat < 128
   · have h : sel.toNat < 15 ∨ 64 ≤ sel.toNat ∧ sel.toNat ≤ 127 := by omega
-    by_cases width : bs.length = 8 <;> simp [numeric, typed, h, width, guard] <;> split <;> rfl
+    by_cases width : bs.length = 8
+    · simp [numeric, typed, h, width, guard, WordBytes.readFixed_eq bs width]
+    · simp [numeric, typed, h, width, guard, failure]
   · have h : ¬(sel.toNat < 15 ∨ 64 ≤ sel.toNat ∧ sel.toNat ≤ 127) := by omega
-    simp [numeric, typed, h]
-    split <;> rfl
+    by_cases zero : 32 ≤ sel.toNat ∧ sel.toNat < 48
+    · simp [numeric, typed, h, zero]
+    by_cases width : bs.length = 1
+    · obtain ⟨b, rfl⟩ := List.length_eq_one_iff.mp width
+      simp [numeric, typed, h, zero, guard]
+      apply UInt64.toNat.inj
+      simp [unsigned]
+    · simp [numeric, typed, h, zero, width, guard, failure]
 
 def read (e : Effects σ) : Step σ UInt64 := do
   let i ← e.codeByte
@@ -183,7 +222,7 @@ def put (e : Effects σ) (dst : Nat) (x : UInt64) : Step σ Unit :=
   e.write dst (WordBytes.write IR.writer.1 IR.writer.2 x)
 
 theorem put_eq (e : Effects σ) (dst : Nat) (x : UInt64) : put e dst x = e.write dst (word x.toNat) := by
-  change e.write dst (WordBytes.write 8 false x) = _
+  change e.write dst (WordBytes.write 8 true x) = _
   simp [WordBytes.write_eq, word]
 
 def putBool (e : Effects σ) (dst : Nat) (b : Bool) : Step σ Unit :=

@@ -24,7 +24,7 @@ private theorem RegisterCode.decode (shadow : Bool) (code : RegisterCode (loadLi
     (value : SourceOp.Borrow domain m p xs) (away : p+xs.length ≤ base v ∨ v 2 ≤ p) :
     let a := BankOp.span v m p xs.length
     Result text domain s v pc start id op pool a
-      (if xs.length = 8 then some (VM.unsigned xs) else none) := by
+      (if xs.length = 8 then some (VM.unsigned xs.reverse) else none) := by
   intro a
   have := data.stack.top
   have := data.stack.fits 2
@@ -68,7 +68,7 @@ theorem RegisterCode.run (code : RegisterCode (loadLinked text 0) start)
     (source : RegisterSource domain v m pool (tag.toNat-192) xs) :
     ∃ z, (∀ i, i < base v ∨ v 2 ≤ i → z i = m i) ∧
       Result text domain s v pc start id op pool z
-        (if xs.length = 8 then some (VM.unsigned xs) else none) := by
+        (if xs.length = 8 then some (VM.unsigned xs.reverse) else none) := by
   obtain ⟨_,live,sel,next⟩ := code.choose image hit data operand index range source
   obtain ⟨ws,width,arena,slot,value,away⟩ := source.live
   have := data.stack.top

@@ -40,7 +40,7 @@ theorem leave_frame (e : ReleaseBatch.Effects (Machine ctx))
   rw [replayFrame_eq e ops _ _ _ _ fits named]
   cases ReleaseBatch.replayFrame e arities banks wire s <;> rfl
 
-private def execute (e : Effects (Machine ctx)) (call : Invoke (Machine ctx))
+def execute (e : Effects (Machine ctx)) (call : Invoke (Machine ctx))
     (d : Directory) (ords : List Nat) (ifs pc : Nat) (h : UInt8) (tail : Bytes) (s : Machine ctx) (f : Frame) :
     Option (Option (Action (Machine ctx))) :=
   match f with
@@ -51,11 +51,11 @@ private def execute (e : Effects (Machine ctx)) (call : Invoke (Machine ctx))
     return (HeaderCompletion.execute HeaderProgram.selected.batch.result result).map .atom
   | _ => some (ReleaseExecHeader.execute e call d ords ifs pc h tail s f)
 
-private theorem execute_eq (e : Effects (Machine ctx)) (ops : CellServices e.move e.peek e.debit e.write)
+theorem execute_eq (e : Effects (Machine ctx)) (ops : CellServices e.move e.peek e.debit e.write)
     (call : Invoke (Machine ctx)) (d : Directory) (ords : List Nat) (ifs pc : Nat) (h : UInt8) (tail : Bytes)
-    (s : Machine ctx) (f : Frame) {loops : Nat}
+    (s : Machine ctx) (f : Frame) {definition : Option Nat} {loops : Nat}
     (fits : d.cursorBanks.length ≤ ctx.backing.slots) (named : Named (ReleaseControl.arities d))
-    (read : ReleaseControl.frame d none loops h tail = some f) :
+    (read : ReleaseControl.frame d definition loops h tail = some f) :
     execute e call d ords ifs pc h tail s f =
       some (ReleaseExecHeader.execute e call d ords ifs pc h tail s f) := by
   cases f with
@@ -93,8 +93,14 @@ def step (e : Effects (Machine ctx)) (call : Invoke (Machine ctx)) (d : Director
 private theorem bounded (e : Effects (Machine ctx)) (ops : CellServices e.move e.peek e.debit e.write)
     (call : Invoke (Machine ctx)) (d : Directory)
     (fits : d.cursorBanks.length ≤ ctx.backing.slots) (named : Named (ReleaseControl.arities d)) :
-    ExecRange.OnFrame e call d none [] d.main (header e call d) := by
+    ExecRange.OnFrame ReleaseControl.frame e call d none [] d.main (header e call d) := by
   intro a h tail f live bytes read
+  intro ords active inside
+  apply Eq.trans _ (ExecRange.standard e call d none [] d.main a h tail f live bytes read ords active inside)
+  rw [ReleaseExecHeader.stepWith, ReleaseExecHeader.stepWith, Step.call_header _ _ _ inside,
+    Step.call_header _ _ _ inside]
+  simp only [Step.withSourceRepeat]
+  apply congrArg (Option.map _)
   have one : 1 ≤ (ScanEngine.window a).len - (ScanEngine.window a).pos := by
     rw [← Reader.unread_length live,bytes]
     simp

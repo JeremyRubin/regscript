@@ -1,3 +1,4 @@
+import RegScript.CSource.Physical.ActiveHeader
 import WalkExecBranchSlice
 import WalkLoopRead
 import RegScript.ReleasePartitions
@@ -142,10 +143,12 @@ private theorem controlHeader (read : ReleaseControl.frame dir defn loops b tail
     exact False.elim (notPolicy child allowed read)
 
 theorem decodeBranch
-    (read : ReleaseControl.frame dir defn loops b tail = some (.ordinary (.branch cond n yes no rest))) :
+    (read : Extensions.reader dir defn loops b tail = some (.ordinary (.branch cond n yes no rest))) :
     b = 0x53 ∧ ∃ bs, ∃ x : BranchPrefix, tail = cond::bs ∧ x.Read bs ∧
       n = 1+1+Wire.compactWidth x.left+Wire.compactWidth x.right ∧
       yes = x.arm true ∧ no = x.arm false ∧ rest = x.tail := by
+  rcases CSource.Physical.ActiveWalk.frameShape read with read | bad | ⟨_, _, bad⟩
+  all_goals try cases bad
   rcases controlHeader read trivial with rfl | rfl
   · cases tail with
     | nil => contradiction
@@ -164,9 +167,11 @@ theorem decodeBranch
   cases h : readLoop tail <;> rw [h] at read <;> cases read
 
 theorem decodeLoop
-    (read : ReleaseControl.frame dir defn loops b tail = some (.ordinary (.loop last body rest))) :
+    (read : Extensions.reader dir defn loops b tail = some (.ordinary (.loop last body rest))) :
     b = 0x50 ∧ ∃ x, readLoop tail = some x ∧ last = x.last ∧
       body = x.rest.take x.width.toNat ∧ rest = x.rest.drop x.width.toNat := by
+  rcases CSource.Physical.ActiveWalk.frameShape read with read | bad | ⟨_, _, bad⟩
+  all_goals try cases bad
   rcases controlHeader read trivial with rfl | rfl
   · cases tail <;> simp [frame, ReleaseControl.branch, Option.bind_eq_some_iff] at read
   rw [readLoop_release] at read

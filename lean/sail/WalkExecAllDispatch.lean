@@ -65,7 +65,7 @@ theorem ServicePaidStep.dispatch {α : Type} {f : ReleaseControl.Frame}
     (headers : Headers e.text e.bytes e.addr e.start)
     (finish : ExecFinish e.text e.site e.start) (entry : DequeCaller e.domain e.v e.caller e.pc)
     (meter : UnitDispatch effects)
-    (read : frame e.dir none loops b tail = some f) (normal : f ≠ .ordinary .success)
+    (read : Extensions.reader e.dir none loops b tail = some f) (normal : f ≠ .ordinary .success)
     (live : e.live inv k pos (b::tail) st s) :
     ServiceRun svc (e.model inv effects defs) s ((effects.debit 1 st).bind fun u => action (effects.dispatch u)) post := by
   obtain ⟨a, work, calls, cursor, h, data⟩ := live

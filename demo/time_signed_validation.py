@@ -7,7 +7,6 @@ from timeit import repeat
 from compact_slh_signatures import key_fields
 from fips205_spend import SIBLING_HASH, make_p2mr_transaction
 from fixtures import load_vector
-from register_stream import witness_stream
 from register_vm import DEQUE_LEAF_VERSION, STACK_LEAF_VERSION, execute_register
 from script_vm import witness_size
 from witness_stream import pack_stream
@@ -42,8 +41,7 @@ if __name__ == "__main__":
     v = load_vector("fips205_deque_spend.json")
     for name in ("funded", "unpadded"):
         sample = v[name]
-        public_key = bytes.fromhex(v["public_key_hex"])
-        args = pack_stream(witness_stream(public_key, bytes.fromhex(sample["signature_hex"])))
+        args = pack_stream(bytes.fromhex(sample["signature_hex"]))
         measure(f"FIPS 205 ({name})", {**sample, "program_hex": v["program_hex"]},
                 args, sample["annex_bytes"], leaf_version=DEQUE_LEAF_VERSION)
     v = load_vector("compact_slh_spend.json")

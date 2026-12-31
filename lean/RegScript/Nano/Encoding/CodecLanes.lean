@@ -7,13 +7,12 @@ open Std.Tactic.BVDecide ValueProgram CompiledMerkle
 
 def packed (op : Op) (xs : Bytes) : Option Bytes := do
   match op with
-  | .compact => guard (xs.length=8);return Packing.compact (Fields.unsigned xs).toUInt64
-  | .pack fmt => guard (xs.length=8);Packing.pack fmt.code (Fields.unsigned xs).toUInt64
-  | .unpack fmt => return Fields.bigEndian (← Packing.unpack fmt.code xs).toNat 8
+  | .compact => guard (xs.length=8);return Packing.compact (Fields.unsigned xs.reverse).toUInt64
+  | .pack fmt => guard (xs.length=8);Packing.pack fmt.code (Fields.unsigned xs.reverse).toUInt64
+  | .unpack fmt => return Packing.word (← Packing.unpack fmt.code xs).toNat
 
 theorem packed_eq (op : Op) (xs : Bytes) : packed op xs=result op xs := by
-  cases op <;> simp only [packed,result,Packing.compact_eq,Packing.pack_eq,Packing.unpack_eq,Fields.unsigned_eq,Fields.bigEndian_eq]
-  rfl
+  cases op <;> simp only [packed,result,Packing.compact_eq,Packing.pack_eq,Packing.unpack_eq,Packing.word_eq,Fields.unsigned_eq]
 
 theorem resultBound (op : Op) (xs ys : Bytes) (h : result op xs=some ys) : ys.length≤9 := by
   have lenWord (v : Nat) : (ReleaseWords.word v).length=8 := by simp [ReleaseWords.word,VM.bigEndian]
@@ -28,7 +27,7 @@ theorem resultBound (op : Op) (xs ys : Bytes) (h : result op xs=some ys) : ys.le
       · split <;> simp [VM.bigEndian,ReleaseWords.word]
   | pack fmt =>
     by_cases n : xs.length=8 <;> simp [result,n,guard,failure] at h
-    let value := (VM.unsigned xs).toUInt64
+    let value := (VM.unsigned xs.reverse).toUInt64
     have mag := RowWord.magLength value.toNat 8 value.toNat_lt
     cases fmt with
     | signed =>

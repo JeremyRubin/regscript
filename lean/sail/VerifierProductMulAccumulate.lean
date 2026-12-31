@@ -1,3 +1,4 @@
+import RegScript.RV.Verifier.Indexed
 import ExecProductMulAccumulate
 import VerifierLeaf
 
@@ -9,8 +10,8 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem product_accumulate_code : ProductOp.AccumulateCode code 4664 := by
-  exact ⟨fun _ _ => rfl⟩
+theorem product_accumulate_code : ProductOp.AccumulateCode code 4973 := by
+  constructor <;> intros <;> simp only [Indexed.replay_eq] <;> rfl
 
 run_cmd auditExecution (allowPlatform := true)
 

@@ -1,5 +1,6 @@
 """Exercise the scalar register verifier with a main stack of hash operands."""
 
+from dataclasses import replace
 from hashlib import sha256
 from pathlib import Path
 import re
@@ -9,7 +10,7 @@ from fips205_reference import trace_verify
 from fips205_spend import make_p2mr_transaction
 from fixtures import load_vector
 from register_fips205 import LITERAL, deque_verifier, emit, stack_program, static_repeat
-from register_stream import FIPS_FIXED_WORK, FIPS_MAX_WORK, replay, replay_bip, witness_stream
+from register_stream import FIPS_FIXED_WORK, FIPS_MAX_WORK, replay, replay_bip
 from register_vm import (
     register_work_budget, DEQUE_LEAF_VERSION, Op, STACK_DEST, STACK_LEAF_VERSION, STREAM_LEAF_VERSION,
     execute_register, indexed_byte, stack_items,
@@ -48,45 +49,56 @@ class RegisterStackTests(unittest.TestCase):
         listing, = re.findall(r"(?ms)^```text\n(.*?)^```$", section)
         code = bytes.fromhex(" ".join(line.partition("#")[0] for line in listing.splitlines()))
         self.assertEqual(code, bytes.fromhex(vector["program_hex"]))
-        self.assertEqual(replay_bip(vector)["program_bytes"], 182)
+        self.assertEqual(replay_bip(vector)["program_bytes"], 167)
 
         other_key = bytes(range(32))
-        preimage = other_key[:16] + bytes(48) + other_key + b"\x00\x1eBitcoin/P2MR/SLH-DSA-SHA2-128s"
-        expected = code[:19] + sha256(preimage).digest() + code[51:]
+        expected = code[:3] + other_key[:16] + code[19:21] + other_key[16:] + code[37:]
         self.assertEqual(deque_verifier(other_key), expected)
+        for size in (31, 33):
+            with self.subTest(size=size), self.assertRaises(ValueError):
+                deque_verifier(bytes(size))
 
-    def test_key_fields_are_checked_before_the_signature(self):
-        key = self.key
-        code = deque_verifier(key)
-        tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION)
-        metadata = witness_stream(key, bytes(7856))[:128]
-        with self.assertRaisesRegex(ScriptFailure, "stream exhausted"):
-            execute_register(code, [metadata], tx.control_block, sighash_context=tx.context)
-        for offset in (0, 16, 64, 80, 96, 127):
-            changed = bytearray(metadata)
-            changed[offset] ^= 1
-            with self.subTest(offset=offset), self.assertRaisesRegex(ScriptFailure, "equality"):
-                execute_register(code, [bytes(changed)], tx.control_block, sighash_context=tx.context)
-
-    def test_corrupt_wots_element_fails_in_script(self):
+    def test_pure_signature_binds_key_message_and_every_component(self):
         fixture = load_vector("fips205_deque_spend.json")
         key = bytes.fromhex(fixture["public_key_hex"])
         code = deque_verifier(key)
-        sample = fixture["funded"]
-        annex = b"\x50" + bytes(sample["annex_bytes"] - 1)
-        tx = make_p2mr_transaction(code, annex, leaf_version=DEQUE_LEAF_VERSION)
-        sig = bytearray.fromhex(sample["signature_hex"])
-        # Skip R and the 14 FORS openings of one secret and 12 siblings.
-        sig[16 * (1 + 14 * 13)] ^= 1
+        tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION)
+        sig = bytes.fromhex(fixture["unpadded"]["signature_hex"])
+
+        def spend(stream, context=tx.context, **kwargs):
+            return execute_register(code, [stream], tx.control_block, sighash_context=context, **kwargs)
+
+        for offset in (0, 16):
+            changed = bytearray(key)
+            changed[offset] ^= 1
+            with self.subTest(key_offset=offset), self.assertRaisesRegex(ScriptFailure, "commitment mismatch"):
+                tx.context.authenticate_leaf(deque_verifier(bytes(changed)), tx.control_block)
         with self.assertRaisesRegex(ScriptFailure, "equality"):
-            execute_register(code, pack_stream(witness_stream(key, bytes(sig))), tx.control_block,
-                             sighash_context=tx.context, annex=annex)
+            spend(sig, replace(tx.context, lock_time=tx.context.lock_time + 1))
+        # R, FORS secret and sibling, WOTS+ message and checksum chains,
+        # first XMSS sibling and the last sibling in the top layer.
+        wots = 1 + 14 * 13
+        for index in (0, 1, 2, wots, wots + 32, wots + 34, wots + 35, 490):
+            changed = bytearray(sig)
+            changed[16 * index] ^= 1
+            with self.subTest(index=index), self.assertRaisesRegex(ScriptFailure, "equality"):
+                spend(bytes(changed))
+        with self.assertRaisesRegex(ScriptFailure, "stream exhausted"):
+            spend(sig[:-1])
+        with self.assertRaisesRegex(ScriptFailure, "unconsumed witness"):
+            spend(sig + b"\x00")
+
+        work = fixture["unpadded"]["work"]
+        self.assertEqual(spend(sig, compute_ticks=work).budget_remaining, 0)
+        with self.assertRaisesRegex(ScriptFailure, "budget exhausted"):
+            spend(sig, compute_ticks=work - 1)
 
     def test_unpadded_standard_signature(self):
         vector = load_vector("fips205_deque_spend.json")
         self.assertEqual(vector["unpadded"]["annex_bytes"], 0)
         result = replay_bip(vector, "unpadded")
-        self.assertEqual(result["witness_bytes"], 8205)
+        self.assertEqual((result["stream_bytes"], result["witness_bytes"], result["dispatches"]),
+                         (7856, 8062, 392))
         sample = vector["unpadded"]
         trace = trace_verify(bytes.fromhex(vector["public_key_hex"]), bytes.fromhex(sample["sighash_hex"]),
                              bytes.fromhex(sample["signature_hex"]))

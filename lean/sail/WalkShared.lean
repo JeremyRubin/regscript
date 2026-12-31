@@ -1,6 +1,6 @@
 import WalkOperandSwitch
 
-/-! Six packed operand families use ordinary framing, including
+/-! Five packed operand families use ordinary framing, including
   READ and SIGHASH on the two sides of the table bounds check. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 
@@ -14,35 +14,27 @@ set_option maxHeartbeats 1200000
 structure Shared (text bytes : List Nat) (addr start : Nat) (l : Base.Site) : Prop where
   scanner : Base.Scanner text bytes addr l
   exit_ : ScanExit text start
-  call : BaseCall (loadLinked text 0) (start+371) l
-  check : ∀ w, runSegment (loadLinked text 0) rv 1 (start+375) w =
-    .tail (address (start+437)) w
+  call : BaseCall (loadLinked text 0) (start+364) l
+  check : ∀ w, runSegment (loadLinked text 0) rv 1 (start+368) w =
+    .tail (address (start+144)) w
 
-def sharedFamily (n : Nat) := n = 0 ∨ n = 4 ∨ n = 6 ∨ n = 7 ∨ n = 13 ∨ n = 14
+def sharedFamily (n : Nat) := n = 0 ∨ n = 4 ∨ n = 7 ∨ n = 13 ∨ n = 14
 
 variable {domain : Nat → Prop} {v : Registers} {pc p len pos start d addr : Nat}
   {m : RAM} {s : Cpu} {text bytes : List Nat} {bs wire : List UInt8} {b : UInt8} {l : Base.Site}
 
 theorem shared_route (family : sharedFamily (b.toNat / 16)) :
-    handler b = 145 ∧ operandPC (b.toNat / 16) = 371 ∧ b ≠ 0xcf ∧
+    handler b = 167 ∧ operandPC (b.toNat / 16) = 364 ∧ b ≠ 0xcf ∧
       b.toNat / 16 ∈ [0,4,6,7,13,14] := by
-  have ne : b ≠ 0xcf := by
-    intro eq
-    rw [eq] at family
-    exact (by unfold sharedFamily; decide : ¬ sharedFamily 12) family
-  have loop : b ≠ 0x50 := by
-    intro eq
-    rw [eq] at family
-    exact (by unfold sharedFamily; decide : ¬ sharedFamily 5) family
-  rw [handler, if_neg loop, if_neg ne]
-  refine ⟨?_, ?_, ne, ?_⟩
-  · rcases family with h | h | h | h | h | h <;> rw [h] <;> rfl
-  · rcases family with h | h | h | h | h | h <;> rw [h] <;> rfl
-  simpa only [sharedFamily, List.mem_cons, List.not_mem_nil, or_false] using family
+  exact (show ∀ j : Fin 256, let a := UInt8.ofFin j
+      sharedFamily (a.toNat / 16) → handler a = 167 ∧ operandPC (a.toNat / 16) = 364 ∧
+        a ≠ 0xcf ∧ a.toNat / 16 ∈ [0,4,6,7,13,14] by
+    unfold sharedFamily
+    decide +kernel) b.toFin family
 
 theorem shared_physical (dir : ReleaseControl.Directory) (current : Option Nat) (depth : Nat)
     (family : sharedFamily (b.toNat / 16)) :
-    ReleaseRange.physical dir current depth b bs = Wire.frame b bs := by
+    ReleaseRange.physical ReleaseControl.frame dir current depth b bs = Wire.frame b bs := by
   have other : b.toNat / 16 ≠ 1 ∧ b.toNat / 16 ≠ 2 ∧ b.toNat / 16 ≠ 3 ∧
       b.toNat / 16 ≠ 5 ∧ b.toNat / 16 ≠ 9 ∧ b.toNat / 16 ≠ 10 ∧
       b.toNat / 16 ≠ 11 ∧ b.toNat / 16 ≠ 12 := by unfold sharedFamily at family; omega
@@ -80,9 +72,9 @@ theorem Shared.preflight (code : Shared text bytes addr start l)
     {fs : List Native.Scan.Saved} (state : ScanState v m ⟨pos, len, fs⟩)
     (ok : Native.Scan.Valid wire.length ⟨pos, len, fs⟩)
     (wireAt : Native.rangeBytes wire pos len = b::bs)
-    (apart : v 12+472 ≤ v 2-288 ∨ v 2 ≤ v 12)
+    (apart : v 12+472 ≤ v 2-4000 ∨ v 2 ≤ v 12)
     (grammar : Native.Scan.Grammar) (dir : ReleaseControl.Directory) (current : Option Nat)
-    (read : grammar.read = ReleaseRange.physical dir current) :
+    (read : grammar.read = ReleaseRange.physical ReleaseControl.frame dir current) :
     OperandReply text domain s v pc p m wire (grammar.step wire ⟨pos, len, fs⟩) := by
   refine OperandStep.preflight grammar ?_ state ok wireAt input apart
   rw [read, shared_physical dir current _ family]

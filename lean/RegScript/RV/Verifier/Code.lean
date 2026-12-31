@@ -38,12 +38,12 @@ theorem size (ws : List Nat) (pc : Nat) :
     change (_ :: loadLinked (ws.flatMap little) (pc+1)).length = ws.length+1
     exact congrArg Nat.succ (ih (pc+1))
 
-set_option maxRecDepth 8192 in
-theorem word_count : words.length = 9728 := by
+set_option maxRecDepth 16384 in
+theorem word_count : words.length = 11580 := by
   rw [words, List.length_flatten]
   decide +kernel
 
-theorem code_length : code.length = 9728 := (size words 0).trans word_count
+theorem code_length : code.length = 11580 := (size words 0).trans word_count
 
 theorem layout : rs_verify = origin ∧ dataAddress = address code.length ∧
     dataAddress + rodata.length ≤ memcpy ∧ free < 2^64 := by

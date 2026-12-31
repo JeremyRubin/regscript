@@ -74,7 +74,7 @@ theorem invoke_projects (program : Bytes) (p : Plan)
     intro _ _
     refine Projects.bind (Projects.lift _) ?_
     intro _ _
-    exact range_projects ih _ _ _ _ _ _ _ _ _ _
+    exact range_projects ReleaseControl.batch_wire ih _ _ _ _ _ _ _ _ _ _
 
 private theorem replay (host : ReleaseMachine.Host) (program stream : Bytes) (remaining : Nat) :
     ReleaseInterpreter.run host program stream remaining = (do
@@ -141,8 +141,8 @@ theorem body_projects (host : ReleaseMachine.Host) (program stream : Bytes)
     | invalid => exact .lift _
     | success => exact .ret _
     | code _ =>
-      refine Projects.bind (range_projects (invoke_projects program p a.summaries _ defs)
-        _ _ _ _ _ _ _ _ _ _) ?_
+      refine Projects.bind (range_projects ReleaseControl.batch_wire
+        (invoke_projects program p a.summaries _ defs) _ _ _ _ _ _ _ _ _ _) ?_
       intro final _
       exact Projects.bind (Projects.lift _) (fun _ _ => .ret _)
 

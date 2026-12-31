@@ -88,7 +88,7 @@ def plainAge (ord : Option Nat) (tag : UInt8) (extra : Nat) (st : State) : Optio
   else if tag.toNat = 255 then some extra
   else if reg : 192 ≤ tag.toNat ∧ tag.toNat < 207 then
     let xs := st.registers ⟨tag.toNat-192,by omega⟩
-    if xs.length = 8 then some (VM.unsigned xs) else none
+    if xs.length = 8 then some (VM.unsigned xs.reverse) else none
   else BankOp.Age.relative tag.toNat ord
 
 theorem plainAge.release (ord : Option Nat) (tag : UInt8) (extra : Nat) (st : State) :

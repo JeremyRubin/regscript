@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT.parent / "web" / "wasm"))
 
 from introspection_samples import samples as introspection_samples
+from make_fixture import feature_tour
 from lightning_samples import samples as lightning_samples
 from policy_samples import samples as policy_samples
 from signature_samples import samples as signature_samples
@@ -27,6 +28,7 @@ from register_deque import ARRAY_FLAG, BankOp, Routine, bank_op, call_routine, d
 from register_encoding import verify_equal
 from register_fips205 import emit
 from sample_common import signed_sample
+from check_native_spends import check_native
 
 
 def receipt(name, sample):
@@ -83,13 +85,34 @@ def base_request(case):
             "witness": [bytes(item).hex() for item in case["witness"]]}
 
 
-def check_base(cases, modes, check_index=False):
+def check_scan(tour):
+    # Decoded programs need no witness or funding. Check the public
+    # classification even when no execution receipt can be produced.
+    programs = {
+        "00": "complete",
+        "00b030": "invalid",          # truncated TXGET
+        "00b030005220": "complete",  # assigned field
+        "00b0300d5220": "success-marker",
+        deque_program([], b"", routines=(Routine(b"\xf0"),)).hex(): "success-marker",
+        tour["programHex"]: "complete",
+    }
+    requests = "".join(json.dumps({"program": code}) + "\n" for code in programs)
+    runner = ROOT / ".lake/build/bin/regscript_base"
+    result = subprocess.run([runner, "--scan"], input=requests, text=True,
+                            stdout=subprocess.PIPE, check=True)
+    for (code, expected), line in zip(programs.items(), result.stdout.splitlines(), strict=True):
+        if json.loads(line) != expected:
+            raise ValueError(f"scan {code[:24]}: expected {expected}, got {line}")
+
+
+def check_base(cases, modes, check_index=False, *, marker=False):
     fields = ("spent", "remaining", "dispatches", "hashCalls", "hashBlocks")
-    rejected = dict.fromkeys(fields, 0) | {"ok": False, "balance": 0}
+    rejected = dict.fromkeys(fields, 0) | {"ok": False, "balance": 0, "successMarker": False}
     checks = []
     for case in cases:
         request = base_request(case)
         expected = {field: case[field] for field in fields}
+        expected["successMarker"] = marker
         checks.append((case["name"], request, expected | {"ok": True, "balance": case["remaining"]}))
         checks.append((case["name"] + " exact budget", request | {"ticks": case["spent"]},
                        expected | {"ok": True, "balance": 0, "remaining": 0}))
@@ -105,15 +128,22 @@ def check_base(cases, modes, check_index=False):
         changed[1] += "00"
         checks.append((case["name"] + " changed program", request | {"witness": changed}, rejected))
     runner = ROOT / ".lake" / "build" / "bin" / "regscript_base"
+    failures = []
+    requests = "".join(json.dumps(r) + "\n" for _, r, _ in checks)
     for mode, args in modes:
         result = subprocess.run([runner, *args], cwd=ROOT, check=True,
-                                input="".join(json.dumps(r) + "\n" for _, r, _ in checks),
-                                stdout=subprocess.PIPE, text=True)
+                                input=requests, stdout=subprocess.PIPE, text=True)
+        mismatches = 0
         for (name, _, expected), line in zip(checks, result.stdout.splitlines(), strict=True):
             actual = json.loads(line)
             if actual != expected:
-                raise ValueError(f"{name}: {mode} returned {actual}, expected {expected}")
-        print(f"{mode} matched {len(checks)} public verification receipts.")
+                mismatches += 1
+                print(f"{mode} / {name}: returned {actual}, expected {expected}", file=sys.stderr)
+        print(f"{mode} matched {len(checks) - mismatches}/{len(checks)} public verification receipts.")
+        if mismatches:
+            failures.append(f"{mode} ({mismatches})")
+    if failures:
+        raise SystemExit("Receipt mismatches in " + ", ".join(failures))
 
 
 def compact_cases(cases):
@@ -135,28 +165,38 @@ def compact_cases(cases):
 
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("--nano-raw", action="store_true", help="also run every signed fixture through the closed raw evaluator")
+    cli.add_argument("--nano-raw", action="store_true",
+                     help="also expand the full witness circuit on every signed presentation")
     args = cli.parse_args()
-    modes = [("Base", []), ("Nano hash", ["--nano-hash"]), ("Nano frame and hash", ["--nano-frame"]),
-             ("Nano verifier", ["--nano"])]
-    raw_mode = ("Raw Nano", ["--nano-raw"])
+    modes = [("Scheduled", []), ("Base", ["--base"]),
+             ("Nano hash", ["--nano-hash"]), ("Nano frame and hash", ["--nano-frame"]),
+             ("Nano verifier", ["--nano"]), ("Packed Nano", ["--nano-packed"])]
+    raw_mode = ("Scalar Nano", ["--nano-raw"])
     subprocess.run(["lake", "build", "regscript_base", "replay_spends"], cwd=ROOT, check=True)
     # The exporters run the Python VM. Lean authenticates the witness, runs
     # the declared-bank program and compares each public receipt counter.
     cases = [receipt(name, data) for name, data in
              chain(wct_samples(), policy_samples(), signature_samples(),
                    lightning_samples(), introspection_samples())]
+    tour = feature_tour()
+    check_scan(tour)
+    cases.append(receipt("feature-tour", tour))
     # ReplaySpends selects signature mutation checks by fixture name.
-    required = {"fips", "fips-funded", "hybrid-fips", "signed-key-hash", "signed-key-hash-depth-zero"}
+    required = {"fips", "fips-funded", "hybrid-fips", "fips-abs-height", "fips-abs-time",
+                "shrincs-stateful", "shrincs-stateless", "signed-key-hash", "signed-key-hash-depth-zero",
+                "feature-tour"}
     missing = required - {case["name"] for case in cases}
     if missing:
-        raise ValueError(f"Missing signature mutation fixtures: {sorted(missing)}")
+        raise ValueError(f"Missing required spend fixtures: {sorted(missing)}")
     for header in ("bf1a", "bf0f"):
         # Four banks give a raw leaf the compact Zstd selector byte.
         program = deque_program([(1, 2)] * 4, bytes.fromhex(header), routines=(Routine(emit(Op.READ, 0, 1)),))
         tx = make_p2mr_transaction(program, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
         marker = receipt("early-bank-and-routine-" + header, signed_sample({}, program, b"unused", tx, 7))
-        check_base([marker], [modes[0], raw_mode], check_index=True)
+        check_base([marker], [*modes, raw_mode], check_index=True, marker=True)
+    empty = deque_program([], b"")
+    tx = make_p2mr_transaction(empty, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
+    check_base([receipt("empty-main", signed_sample({}, empty, b"", tx, 1))], [*modes, raw_mode])
     read = deque_program([], emit(Op.READ, 0, 1))
     tx = make_p2mr_transaction(read, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
     ordinary = receipt("read-byte", signed_sample({}, read, b"Z", tx, 2))
@@ -175,19 +215,21 @@ def main():
     tx = make_p2mr_transaction(array, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
     initialized = receipt("zero-filled-array", signed_sample({}, array, b"xy", tx, None))
     check_base([ordinary, alias, initialized], [modes[0], raw_mode], check_index=True)
-    # The closed bit evaluator supports raw spends. Base and integrated
-    # Nano use the Lean compact Zstd decoder on a commitment miss.
-    signed = cases if args.nano_raw else [case for case in cases if case["name"] == "signed-key-hash"]
-    check_base(signed, [raw_mode])
-    raw = len(cases)
+    # Use one corpus for all resident verifiers. A newly assigned selector
+    # can look like early success to an older scanner, even on a valid spend.
     compact = list(compact_cases(cases))
-    if not {"Zstd fips-embedded", "Zstd wct"} <= {case["name"] for case in compact}:
-        raise ValueError("Missing compact SLH-DSA or WCT coverage")
-    cases.extend(compact)
-    check_base(cases, modes)
-    lines = "".join(json.dumps(case) + "\n" for case in cases)
+    if not {"Zstd fips-embedded", "Zstd wct", "Zstd feature-tour"} <= {case["name"] for case in compact}:
+        raise ValueError("Missing compact SLH-DSA, WCT or feature tour coverage")
+    all_cases = cases + compact
+    check_native(all_cases)
+    lines = "".join(json.dumps(case) + "\n" for case in all_cases)
     subprocess.run([ROOT / ".lake/build/bin/replay_spends"], input=lines, text=True, cwd=ROOT, check=True)
-    print(f"Lean matched signature digests, witness sizes and receipts for {raw} raw and {len(cases) - raw} compact Zstd spends.")
+    print(f"Public Lean matched {len(cases)} raw and {len(compact)} compact Zstd spends.")
+    check_base(all_cases, modes)
+    # Packed.verify_eq proves the full scalar result for the same public
+    # inputs. Expanding every gate at once can exhaust memory on signatures.
+    if args.nano_raw:
+        check_base(all_cases, [raw_mode])
 
 
 if __name__ == "__main__":

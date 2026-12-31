@@ -12,7 +12,7 @@ abbrev ConditionSafe (i : Input s extra) :=
 
 private theorem encoded (l : Layout 128 m) (f : Frame m) (v : ExecMeter.Counters)
     (raw : ExecMeter.unpack (bits (l.get f))=v) : l.get f=fun i => (ExecMeter.encode v).getLsbD i.val := by
-  have eq (x : BitVec 128) : ExecMeter.encode (ExecMeter.unpack x)=x := by simp only [ExecMeter.encode,ExecMeter.unpack];bv_decide
+  have eq (x : BitVec 128) : ExecMeter.encode (ExecMeter.unpack x)=x := by simp only [ExecMeter.encode,ExecMeter.unpack];bv_normalize
   rw [←raw,eq]
   exact funext fun i => (bits_at _ i).symm
 

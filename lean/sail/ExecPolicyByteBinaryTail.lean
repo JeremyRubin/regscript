@@ -74,7 +74,7 @@ private theorem suffix (binary : kind.binary = true) (copy : kind ≠ .and)
   cases kind <;> first | contradiction | simp [Kind.code, byteAt]
 
 theorem BinaryCode.select (code : BinaryCode (loadLinked text 0) policy)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+734) w a)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+754) w a)
     (ready : Ready domain v w pc m i j xs ys) (common : w 12 = min xs.length ys.length)
     (pre : Prefix v m a (kind.output xs ys) (min xs.length ys.length))
     (binary : kind.binary = true) (copy : kind ≠ .and) :
@@ -83,7 +83,7 @@ theorem BinaryCode.select (code : BinaryCode (loadLinked text 0) policy)
       SourceOp.Borrow domain a p data ∧ Safe v p data ∧
       (kind.output xs ys).length = data.length ∧
       (∀ l, min xs.length ys.length ≤ l → l < (kind.output xs ys).length →
-        (kind.output xs ys)[l]? = data[l]?) ∧ Link.AtPC text domain s n (policy+737) t a := by
+        (kind.output xs ys)[l]? = data[l]?) ∧ Link.AtPC text domain s n (policy+757) t a := by
   have := ready.stack.top
   have := ready.stack.fits 2
   have test := code.longer rv w

@@ -1,3 +1,4 @@
+import VerifierFetch
 import Zstd.Huffman.SequenceModes
 import Zstd.Huffman.SequenceVerifier
 import ZstdSequenceVerifier
@@ -11,16 +12,16 @@ namespace RegScript.RV64.SailProof.ZstdOp.Block.Sequences
 
 noncomputable section
 
-set_option maxRecDepth 8192
+set_option maxRecDepth 16384
 set_option maxHeartbeats 450000
 
 open Verifier
 
 theorem zstdSequence {domain : Nat → Prop} {s : Cpu} {u v : Registers}
     {a : RAM} {input : ByteArray} {base n fuel : Nat}
-    (hit : Link.AtPC text domain s fuel (7248+130) v a)
+    (hit : Link.AtPC text domain s fuel (ZstdPC.block+130) v a)
     (h : Entry domain u v a input base n) :
-    Result text domain s 7248 8734 9112 u a input base n (header input n (u 14)) := by
+    Result text domain s ZstdPC.block ZstdPC.emit ZstdPC.table u a input base n (header input n (u 14)) := by
   rw [header.eq h.within]
   have test := zstd_sequence_gate.check rv v
   rw [h.left] at test

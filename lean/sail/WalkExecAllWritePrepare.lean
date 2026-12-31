@@ -8,7 +8,7 @@ namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
 
-set_option maxRecDepth 8192
+set_option maxRecDepth 32768
 set_option maxHeartbeats 1200000
 
 open ReleaseBatch ReleaseControl Verifier CSource.Charge
@@ -74,7 +74,7 @@ theorem WriteState.scratch
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
-    (address : e.addr = 0x19800)
+    (address : e.addr = 0x1b4f0)
     (same : ∀ i, i < e.v 2-writerDepth ∨ e.v 2 ≤ i → z i = m i) :
     WriteState e lengths storage k pos rest st z work calls cursor := by
   have read : ReadStep e.v z m := fun i away _ _ => same i away

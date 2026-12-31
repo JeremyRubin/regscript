@@ -9,7 +9,7 @@ sides never changed the winner of a single pair.
 
 The measurements use the earlier playground fixtures at `abcaa579`.
 The [current SLH-DSA verifier](../../slh-dsa-sha2-128s-script.md) has a
-182-byte program and an 8,205-byte depth-one witness. See the
+167-byte program and an 8,062-byte depth-one witness. See the
 [comparison grid](../../web/size-comparison.html) for current sizes.
 
 Compression percentages can obscure the result. In the Winternitz

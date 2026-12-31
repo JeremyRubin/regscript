@@ -12,7 +12,7 @@ noncomputable section
 
 open SliceOp (sliceOut)
 
-set_option maxRecDepth 8192
+set_option maxRecDepth 32768
 set_option maxHeartbeats 1200000
 
 open ReleaseBatch ReleaseControl Verifier CSource.Charge
@@ -30,7 +30,7 @@ theorem WriteState.scalarSlice
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ e.workspace)
     (endPtr : e.workspace+(3080+15*e.width) < 2^64)
-    (rom : 0x19b54 ≤ 0x19800+e.bytes.length) (origin : e.addr = 0x19800)
+    (rom : 0x1b844 ≤ 0x1b4f0+e.bytes.length) (origin : e.addr = 0x1b4f0)
     (caller : SliceCaller e t pc b m)
     (layout : SliceOp.Layout (loadLinked e.text 0) slice)
     (src : SliceOp.SourceCode (loadLinked e.text 0) slice source)

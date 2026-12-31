@@ -2,7 +2,7 @@ import ExecSegmentSelectCode
 import RegScript.RV.Verifier.OperandReader
 
 /-! Check the loop counter, advance the reader exactly once and
-  distinguish an ordinary source from a bank suffix. -/
+  pass the next selector to the append function. -/
 namespace RegScript.RV64.SailProof.SegmentOp
 
 noncomputable section
@@ -13,51 +13,54 @@ set_option maxHeartbeats 1200000
 open Verifier
 
 variable {domain : Nat → Prop} {s : Cpu} {v w u : Registers} {m a : RAM}
-  {text : List Nat} {pc start fuel p len i n : Nat} {sel : UInt8} {bs : Bytes}
+  {text : List Nat} {pc start fuel p len i n : Nat} {sel : UInt8} {bs : Bytes} {route : Route} {appendPC : Nat}
 
-theorem Live.keep (h : Live domain v w pc m i n)
-    (regs : Preserved w u) (same : ∀ k, base v ≤ k → k < v 2 → a k = m k) :
-    Live domain v u pc a i n := by
+theorem Live.update (h : Live route domain v w pc m i n)
+    (regs : Preserved w u) (same : ∀ k, route.form.base v+route.form.delta+8 ≤ k → k < v 2 → a k = m k)
+    {j : Nat} (now : readLE a 8 (route.form.base v+route.form.delta) = j) :
+    Live route domain v u pc a i j := by
   exact ⟨h.toFrame.keep regs same,
-    (regs 8 rfl).trans h.machine, (regs 9 rfl).trans h.dest, (regs 18 rfl).trans h.count,
-    (regs 19 rfl).trans h.parts, (regs 20 rfl).trans h.reader, (regs 23 rfl).trans h.first,
-    (regs 24 rfl).trans h.next, (regs 22 rfl).trans h.index, (regs 21 rfl).trans h.total,
-    (regs 25 rfl).trans h.cutoff, (regs 26 rfl).trans h.limit⟩
+    (regs 8 rfl).trans h.machine, (regs 9 rfl).trans h.dest,
+    (regs _ (by cases route <;> rfl)).trans h.count,
+    (regs _ (by cases route <;> rfl)).trans h.parts,
+    (regs _ (by cases route <;> rfl)).trans h.reader, now⟩
 
-theorem SelectCode.advance (code : SelectCode (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+38) w m)
-    (live : Live domain v w pc m i n) (bound : i < 64) :
-    ∃ u, Live domain v u pc m (i+1) n ∧ Link.AtPC text domain s (fuel+2)
-      (if i+1 = v 14 then start+120 else start+40) u m := by
-  have index : rv.addWord (w 22) 1 = i+1 := by
-    rw [live.index]
-    exact (show ∀ j : Fin 64, rv.addWord j.val 1 = j.val+1 by decide +kernel) ⟨i,bound⟩
-  refine ⟨put w 22 (rv.addWord (w 22) 1), ⟨live.toFrame.put _ _ (by decide),
-    live.machine, live.dest, live.count, live.parts, live.reader, live.first, live.next, index,
-    live.total, live.cutoff, live.limit⟩, ?_⟩
+theorem Live.keep (h : Live route domain v w pc m i n)
+    (regs : Preserved w u) (same : ∀ k, route.form.base v ≤ k → k < v 2 → a k = m k) :
+    Live route domain v u pc a i n := by
+  have := h.stack.top route.form
+  have := route.form.bounds
+  exact h.update regs (fun _ lo hi => same _ (by omega) hi)
+    ((read_same _ _ fun _ lo hi => same _ (by omega) (by omega)).trans h.total)
+
+theorem SelectCode.advance (code : SelectCode (loadLinked text 0) start appendPC route)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+39) w m)
+    (live : Live route domain v w pc m i n) (bound : v 14 ≤ 64) (more : i < v 14) :
+    ∃ u, Live route domain v u pc m (i+1) n ∧ Link.AtPC text domain s (fuel+2)
+      (if i+1 = v 14 then start+41 else start+25) u m := by
+  have index : rv.addWord (w route.count) (2^64-1) = v 14 - (i+1) := by
+    rw [live.count]
+    have dec := (show ∀ j : Fin 64, rv.addWord (j.val+1) (2^64-1) = j.val by
+      decide +kernel) ⟨v 14 - (i+1), by omega⟩
+    rw [show v 14 - i = (v 14 - (i+1))+1 by omega]
+    exact dec
+  refine ⟨put w route.count (v 14 - (i+1)), ?_, ?_⟩
+  · cases route <;> exact ⟨live.toFrame.put _ _ (by decide), live.machine, live.dest,
+      rfl, live.parts, live.reader, live.total⟩
   apply hit.then_segment image (by decide)
-  rw [code.step]
+  rw [code.step, index]
   dsimp only
-  rw [show put w 22 (rv.addWord (w 22) 1) 22 = i+1 from index, live.count]
-  split <;> exact .tail _ _ _ _
+  split <;> split <;> first | omega | exact .tail _ _ _ _
 
-private theorem signTag (b : UInt8) :
-    rv.mask (rv.signed 8 b.toNat) 255 = b.toNat ∧
-    (rv.signedKey (2^64-65) < rv.signedKey (rv.signed 8 b.toNat) ↔
-      ¬ (128 ≤ b.toNat ∧ b.toNat < 192)) :=
-  (show ∀ d : Fin 256, rv.mask (rv.signed 8 d.val) 255 = d.val ∧
-    (rv.signedKey (2^64-65) < rv.signedKey (rv.signed 8 d.val) ↔
-      ¬ (128 ≤ d.val ∧ d.val < 192)) by decide +kernel) ⟨b.toNat, b.toNat_lt⟩
-
-theorem SelectCode.fetch (code : SelectCode (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+40) w m)
-    (live : Live domain v w pc m i n) (above : v 2 ≤ v 11)
+theorem SelectCode.fetch (code : SelectCode (loadLinked text 0) start appendPC route) (image : Link.Image text)
+    (hit : Link.AtPC text domain s fuel (start+25) w m)
+    (live : Live route domain v w pc m i n) (above : v 2 ≤ v 11)
     (header : Mapped domain 24 (v 11)) (wire : Mapped domain len p)
     (input : OperandReader (v 11) p len m (sel::bs)) :
     let a := OperandReader.advance (v 11) len (sel::bs) 1 m
-    ∃ t, Live domain v t pc a i n ∧ t 11 = sel.toNat ∧
-      Link.AtPC text domain s (fuel+3+7)
-        (if 128 ≤ sel.toNat ∧ sel.toNat < 192 then start+50 else start+110) t a := by
+    ∃ t, Live route domain v t pc a i n ∧ t 11 = sel.toNat ∧
+      Link.AtPC text domain s (fuel+3+5)
+        (start+33) t a := by
   intro a
   let pos := len-(sel::bs).length
   let r := put (put w 11 len) 10 pos
@@ -67,7 +70,7 @@ theorem SelectCode.fetch (code : SelectCode (loadLinked text 0) start) (image : 
   have := input.range
   have apart := input.separate
   have earlier : pos < len := by unfold pos; simp only [List.length_cons] at *; omega
-  have next : Link.AtPC text domain s (fuel+3) (start+43) r m := by
+  have next : Link.AtPC text domain s (fuel+3) (start+28) r m := by
     apply hit.then_segment image (by decide)
     rw [code.check, live.reader, show rv.plus (v 11) 8 = v 11+8 from Nat.mod_eq_of_lt (by omega),
       show rv.plus (v 11) 16 = v 11+16 from Nat.mod_eq_of_lt (by omega)]
@@ -77,14 +80,13 @@ theorem SelectCode.fetch (code : SelectCode (loadLinked text 0) start) (image : 
     rw [if_neg (Nat.ne_of_lt earlier)]
     exact Link.Reaches.tail _ _ _ _
   let t := readTag rv r p sel.toNat
-  obtain ⟨byte, branch⟩ := signTag sel
-  refine ⟨t, live.keep ?_ ?_, byte, ?_⟩
+  refine ⟨t, live.keep ?_ ?_, rfl, ?_⟩
   · unfold t readTag r
-    iterate 6 refine Preserved.trans ?_ (Preserved.put_reg _ _ _ rfl)
+    iterate 5 refine Preserved.trans ?_ (Preserved.put_reg _ _ _ rfl)
     exact Preserved.put_reg _ _ _ rfl
   · exact fun k _ hi => store_outside _ _ _ _ _ (by omega)
   apply next.then_segment image (by decide)
-  rw [code.select, show r 20 = v 11 from live.reader, show r 10 = pos from rfl,
+  rw [code.select, show r route.reader = v 11 by cases route <;> exact live.reader, show r 10 = pos from rfl,
     show rv.plus (v 11) 0 = v 11 from Nat.mod_eq_of_lt (by omega),
     show rv.plus (v 11) 16 = v 11+16 from Nat.mod_eq_of_lt (by omega),
     show rv.plus pos 1 = pos+1 from Nat.mod_eq_of_lt (by omega)]
@@ -94,14 +96,34 @@ theorem SelectCode.fetch (code : SelectCode (loadLinked text 0) start) (image : 
     show rv.plus (p+pos) 0 = p+pos from Nat.mod_eq_of_lt (by omega)]
   refine Link.Reaches.load (fun k lo hi => wire k (by omega) (by omega))
     ((read_disjoint _ _ _ _ _ _ (by omega)).trans input.head) ?_
-  dsimp only
-  rw [show r 25 = 2^64-65 from live.cutoff,
-    show readTag rv r p sel.toNat 10 = rv.signed 8 sel.toNat from rfl]
-  by_cases plural : 128 ≤ sel.toNat ∧ sel.toNat < 192
-  · rw [if_neg (fun yes => branch.mp yes plural), if_pos plural]
-    exact .tail _ _ _ _
-  rw [if_pos (branch.mpr plural), if_neg plural]
   exact .tail _ _ _ _
+
+theorem SelectCode.invoke (code : SelectCode (loadLinked text 0) start appendPC route)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+33) w m)
+    (live : Live route domain v w pc m i n) (tag : w 11 = sel.toNat) :
+    ∃ t, Live route domain v t pc m i n ∧ t 1 = address (start+38) ∧ t 10 = v 10 ∧
+      t 11 = sel.toNat ∧ t 12 = v 12 ∧ t 13 = route.form.base v+route.form.delta ∧
+      Link.AtPC text domain s (fuel+3+2) appendPC t m := by
+  have next := hit.then_tail image (by decide) (code.args rv w)
+  have call := next.then_tail image (by decide) (RV64.Replay.direct_call code.call _)
+  have := live.stack.top route.form
+  have := route.form.bounds
+  have := live.stack.fits 2
+  let t := appendArgs rv route w
+  have nextLive : Live route domain v t pc m i n := by
+    refine live.keep ?_ (fun _ _ _ => rfl)
+    unfold t appendArgs
+    iterate 2 refine Preserved.trans ?_ (Preserved.put_reg _ _ _ rfl)
+    exact Preserved.put_reg _ _ _ rfl
+  refine ⟨put t 1 (address (start+38)), ?_, rfl, ?_, tag, ?_, ?_, call⟩
+  · cases route <;> exact ⟨nextLive.toFrame.put _ _ (by decide), nextLive.machine,
+      nextLive.dest, nextLive.count, nextLive.parts, nextLive.reader, nextLive.total⟩
+  · change rv.plus (w 8) 0 = _
+    rw [live.machine]; exact Nat.mod_eq_of_lt (live.stack.fits 10)
+  · change rv.plus (w route.parts) 0 = _
+    rw [live.parts]; exact Nat.mod_eq_of_lt (live.stack.fits 12)
+  change rv.plus (w 2) route.form.delta = _
+  rw [live.sp]; exact Nat.mod_eq_of_lt (by omega)
 
 end
 

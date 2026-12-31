@@ -25,7 +25,7 @@ variable {domain : Nat → Prop} {v w caller : Registers} {s : Cpu} {m a : RAM}
 variable {z : RAM} {f : Suspended} {next : Work} {number : UInt32}
 
 def ControlWrites (v : Registers) (a m : RAM) :=
-  ∀ k, (k < v 2-288 ∨ v 2 ≤ k) → (k < v 2+10096 ∨ v 2+10556 ≤ k) →
+  ∀ k, (k < v 2-4000 ∨ v 2 ≤ k) → (k < v 2+10096 ∨ v 2+10556 ≤ k) →
     (k < v 10+16 ∨ v 10+28 ≤ k) → (k < v 10+64 ∨ v 10+66 ≤ k) → a k = m k
 
 theorem ControlWrites.trans (later : ControlWrites v z a) (first : ControlWrites v a m) :

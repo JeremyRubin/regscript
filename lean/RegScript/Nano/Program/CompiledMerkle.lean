@@ -1,3 +1,4 @@
+import RegScript.Nano.Circuit.BitFacts
 import RegScript.Nano.Hashing.ShaMessage
 import RegScript.Transaction
 
@@ -22,21 +23,23 @@ private theorem less_eq (a : BVExpr.Assignment) (x y : ByteExpr) :
   unfold less flag byte
   simp only [BVExpr.eval_extract, BVExpr.eval_bin, BVExpr.eval_append, BVExpr.eval_const,
     BVExpr.eval_un, BVUnOp.eval_not, BVBinOp.eval_add]
-  bv_decide
+  exact BitFacts.lt _ _
 
 theorem same_eq (a : BVExpr.Assignment) (x y : ByteExpr) :
     flag a (same x y) = (byte a x == byte a y) := by
   unfold same flag byte
   simp only [BVExpr.eval_extract, BVExpr.eval_bin, BVExpr.eval_append, BVExpr.eval_const,
     BVExpr.eval_un, BVUnOp.eval_not, BVBinOp.eval_add, BVBinOp.eval_xor]
-  bv_decide
+  rw [BitFacts.same]
+  apply Bool.eq_iff_iff.mpr
+  rw [beq_iff_eq, beq_iff_eq, ← UInt8.toBitVec_inj]
 
 theorem mux_eq (a : BVExpr.Assignment) (p : Bit) (x y : ByteExpr) :
     byte a (mux p x y) = if flag a p then byte a x else byte a y := by
   apply UInt8.toBitVec_inj.mp
   unfold byte mux flag
   split <;> simp_all only [BVExpr.eval_bin, BVExpr.eval_un, BVExpr.eval_replicate, BVBinOp.eval_and,
-    BVUnOp.eval_not, BVBinOp.eval_or] <;> bv_decide
+    BVUnOp.eval_not, BVBinOp.eval_or] <;> rw [BitFacts.mask] <;> simp_all <;> exact BitVec.and_allOnes
 
 theorem band_eq (a : BVExpr.Assignment) (x y : Bit) :
     flag a (band x y) = (flag a x && flag a y) := by simp [band, flag]

@@ -12,12 +12,18 @@ def fixed (n width : Nat) : Option Bytes :=
   if 1 ≤ width ∧ width ≤ 8 ∧ n < 256^width then some (bigEndian n width) else none
 
 theorem serialize_eq (x : UInt64) (w : UInt8) :
-    WordStore.serialize x w = fixed x.toNat w.toNat := by
+    WordStore.serialize false x w = fixed x.toNat w.toNat := by
   rw [WordStore.serialize_eq, WordWrite.run_eq, fixed]
+  split <;> rfl
+
+theorem serialize_le (x : UInt64) (w : UInt8) :
+    WordStore.serialize true x w = (fixed x.toNat w.toNat).map List.reverse := by
+  rw [WordStore.serialize_eq, WordWrite.run_eq, fixed]
+  split <;> rfl
 
 def joined (a b : Bytes) (shift w : UInt8) : Option Bytes := do
   let v ← joinWord (← WordLoop.operand a) (← WordLoop.operand b) shift
-  WordStore.serialize v w
+  WordStore.serialize false v w
 
 def joinedSpec (a b : Bytes) (shift width : Nat) : Option Bytes := do
   guard (shift ≤ 64 ∧ unsigned b < 2^shift)
@@ -31,7 +37,7 @@ theorem joined_eq (a b : Bytes) (shift w : UInt8) (ha : a.length ≤ 8) (hb : b.
   by_cases sh : shift.toNat ≤ 64 <;> by_cases lo : unsigned b < 2^shift.toNat
   all_goals try (solve | simp [joinedSpec, sh, lo, guard, failure, Option.bind])
   simp only [sh, lo, true_and, joinedSpec, guard, and_self, ↓reduceIte, bind, pure, Option.bind_some, Nat.shiftLeft_eq]
-  change ((if x < 2^64 then some x.toUInt64 else none).bind fun r => WordStore.serialize r w) = fixed x w.toNat
+  change ((if x < 2^64 then some x.toUInt64 else none).bind fun r => WordStore.serialize false r w) = fixed x w.toNat
   by_cases fits : x < 2^64
   · rw [if_pos fits, Option.bind_some, serialize_eq, UInt64.toNat_ofNat_of_lt' fits]
   · rw [if_neg fits, Option.bind_none, fixed]

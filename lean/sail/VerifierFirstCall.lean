@@ -30,7 +30,7 @@ theorem deque_first_literals {domain : Nat → Prop} {caller : Registers} {s : C
     (parsed : ReleaseDirectory.parse program = some (dir,cost))
     (initial : readLE m 4 (dequeView caller 10+24) = calls.toNat)
     (base : readLE m 8 (dequeView caller 10+72) = caller 11)
-    (ready : ReleaseControl.definitionsUsing ReleaseControl.frame dir =
+    (ready : ReleaseControl.definitionsUsing Extensions.reader dir =
       some (ReleaseControl.Definitions.ready defs))
     (head : dir.main = b::id::bs) (kind : IsCall b) (funded : cost < work.remaining.toNat)
     (inputs : (ReleaseControl.arities dir)[id.toNat]? = some arity)

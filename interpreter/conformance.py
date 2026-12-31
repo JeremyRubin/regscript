@@ -3,6 +3,7 @@
 import argparse
 from contextlib import closing
 import ctypes as C
+from enum import IntEnum
 import hashlib
 import os
 from pathlib import Path
@@ -19,7 +20,15 @@ import register_vm
 from curves.curve_registry import NAMED_DOMAINS
 from curves.custom_domain import decode_domain
 from curves.schnorr import check_bip340schnorr
+from register_auth import TxInput, selected_path, tx_field
+from register_encoding import TxField
 from script_vm import ScriptFailure
+
+
+class Scan(IntEnum):
+    INVALID = 0
+    COMPLETE = 1
+    SUCCESS = 2
 
 
 class Span(C.Structure):
@@ -104,19 +113,23 @@ def file_store(directory):
 StatusAuthenticate = C.CFUNCTYPE(C.c_int, User, Span, Span, Span)
 StatusSighash = C.CFUNCTYPE(C.c_int, User, C.c_uint8, C.c_uint32, Output)
 StatusDomain = C.CFUNCTYPE(C.c_int, User, Span)
+StatusTransaction = C.CFUNCTYPE(C.c_int, User, C.c_uint, C.c_uint64, Parts)
+Transaction = C.CFUNCTYPE(C.c_bool, User, C.c_uint, C.c_uint64, Parts)
 
 
 class HostServices(C.Structure):
     _fields_ = [("user", User), ("version", C.c_uint32), ("lock_time", C.c_uint32),
                 ("sequence", C.c_uint32), ("authenticate", StatusAuthenticate),
                 ("sighash", StatusSighash), ("domain", StatusDomain),
-                ("digest", Digest), ("chain", Chain), ("schnorr", Schnorr)]
+                ("digest", Digest), ("chain", Chain), ("schnorr", Schnorr),
+                ("transaction", StatusTransaction)]
 
 
 class Verifier(C.Structure):
     _fields_ = [("user", User), ("version", C.c_uint32), ("lock_time", C.c_uint32),
                 ("sequence", C.c_uint32), ("authenticate", Authenticate), ("sighash", Sighash),
-                ("digest", Digest), ("chain", Chain), ("domain", Domain), ("schnorr", Schnorr), ("pages", C.c_void_p)]
+                ("digest", Digest), ("chain", Chain), ("domain", Domain), ("schnorr", Schnorr),
+                ("pages", C.c_void_p), ("transaction", Transaction)]
 
 
 class Result(C.Structure):
@@ -138,8 +151,9 @@ def python_digest(_, parts, count, output):
 class Host:
     """Bitcoin transaction and curve services for a single validation."""
 
-    def __init__(self, context):
+    def __init__(self, context, tx_inputs=None):
         self.context = context
+        self.tx_inputs = tx_inputs
         self.program = None
         self.error = None
 
@@ -151,7 +165,7 @@ class Host:
                 return method(*args)
             except Exception as error:
                 self.error = error
-                return 2 if prototype in (StatusAuthenticate, StatusSighash, StatusDomain) else False
+                return 2 if prototype in (StatusAuthenticate, StatusSighash, StatusDomain, StatusTransaction) else False
         return prototype(checked)
 
     def authenticate(self, _, program, control, annex):
@@ -161,9 +175,27 @@ class Host:
             return False
         self.program = program.bytes()
         try:
-            self.context.authenticate_leaf(self.program, control.bytes())
+            leaf = self.context.authenticate_leaf(self.program, control.bytes())
         except ScriptFailure:
             return False
+        current = TxInput.selected(self.context, leaf, control.bytes())
+        self.inputs = self.tx_inputs if self.tx_inputs is not None else (current,)
+        index = self.context.input_index
+        if index >= len(self.inputs) or self.inputs[index] != current:
+            raise RuntimeError("host input data disagrees with authenticated spend")
+        return True
+
+    def transaction(self, _, field, index, output):
+        try:
+            if field == 13:  # The internal path request used by LOADPATH.
+                value = selected_path(self.inputs, index).siblings
+            else:
+                value = tx_field(self.context, self.inputs, TxField(field), index)
+        except ScriptFailure:
+            return False
+        # The verifier borrows this span through the next callback.
+        self.reply = Span.of(value)
+        output[0] = self.reply
         return True
 
     def sighash(self, _, flag, site, output):
@@ -198,6 +230,8 @@ class Differential:
         lib.rs_workspace_destroy.restype = None
         lib.rs_workspace_error.argtypes = [C.c_void_p]
         lib.rs_workspace_error.restype = C.c_int
+        lib.rs_scan_program.argtypes = [C.c_void_p, Span]
+        lib.rs_scan_program.restype = C.c_int
         lib.rs_verify.argtypes = [C.c_void_p, C.POINTER(Verifier), Parts, C.c_size_t, C.POINTER(Result)]
         lib.rs_verify.restype = C.c_bool
         lib.rs_verify_spend.argtypes = [C.c_void_p, C.POINTER(HostServices), Parts, C.c_size_t,
@@ -244,6 +278,10 @@ class Differential:
         if self.directory:
             self.directory.cleanup()
 
+    def scan(self, program):
+        """Classify the decoded program independently of funding and execution."""
+        return Scan(self.lib.rs_scan_program(self.workspace, Span.of(program)))
+
     def verify(self, verifier, wire, result=None):
         valid = self.lib.rs_verify(self.workspace, C.byref(verifier), wire, len(wire), result)
         error = self.lib.rs_workspace_error(self.workspace)
@@ -259,7 +297,8 @@ class Differential:
                                 host.callback(StatusSighash, host.sighash),
                                 host.callback(StatusDomain, self.domain or host.domain),
                                 self.digest or host.callback(Digest, python_digest), self.chain,
-                                self.schnorr or host.callback(Schnorr, host.schnorr))
+                                self.schnorr or host.callback(Schnorr, host.schnorr),
+                                host.callback(StatusTransaction, host.transaction))
         status = self.lib.rs_verify_spend(self.workspace, C.byref(services), wire,
                                           len(wire), decoded, C.byref(result))
         if host.error is not None:
@@ -269,7 +308,7 @@ class Differential:
         return status == 1
 
     def execute(self, program, initial_stack, control_block, *, sighash_context, annex=None, research=False,
-                compute_ticks=None, physical_program_bytes=None, schedule=None, plan=None):
+                compute_ticks=None, physical_program_bytes=None, schedule=None, plan=None, tx_inputs=None):
         context = sighash_context
         if research or context.leaf_version != register_vm.DEQUE_LEAF_VERSION:
             raise ValueError("the C verifier only supports the 0xda leaf")
@@ -278,7 +317,7 @@ class Differential:
         if annex is not None:
             items.append(annex)
         wire = (Span * len(items))(*(Span.of(value) for value in items))
-        host = Host(context)
+        host = Host(context, tx_inputs)
         result = Result()
         if compute_ticks is None:
             valid = self.spend(host, wire, result)
@@ -290,7 +329,8 @@ class Differential:
                                 host.callback(Sighash, host.sighash),
                                 self.digest or host.callback(Digest, python_digest), self.chain,
                                 self.domain or host.callback(Domain, host.domain),
-                                self.schnorr or host.callback(Schnorr, host.schnorr))
+                                self.schnorr or host.callback(Schnorr, host.schnorr),
+                                None, host.callback(Transaction, host.transaction))
             remaining = C.c_uint32(compute_ticks)
             physical = len(program) if physical_program_bytes is None else physical_program_bytes
             valid = self.lib.rs_verify_pooled(self.workspace, C.byref(verifier), wire, len(wire),
@@ -303,7 +343,8 @@ class Differential:
             raise host.error
         try:
             expected = self.reference(program, initial_stack, control_block, sighash_context=context, annex=annex,
-                                      compute_ticks=compute_ticks, physical_program_bytes=physical_program_bytes)
+                                      compute_ticks=compute_ticks, physical_program_bytes=physical_program_bytes,
+                                      tx_inputs=tx_inputs)
         except ScriptFailure as error:
             if valid:
                 raise AssertionError(f"C accepted, reference rejected: {error}") from error
@@ -311,6 +352,9 @@ class Differential:
             raise
         if not valid:
             raise AssertionError(f"C rejected a reference success (expected {expected})")
+        structural = Scan.SUCCESS if register_vm.scan_program(program)[2] else Scan.COMPLETE
+        if self.scan(program) != structural:
+            raise AssertionError(f"C scan disagrees with reference {structural.name}")
         if result.report() != expected:
             raise AssertionError(f"C {result.report()} differs from reference {expected}")
         self.accepted += 1
@@ -320,7 +364,7 @@ class Differential:
             return self.reference(program, initial_stack, control_block, sighash_context=context,
                                   annex=annex, compute_ticks=compute_ticks,
                                   physical_program_bytes=physical_program_bytes,
-                                  schedule=schedule, plan=plan)
+                                  schedule=schedule, plan=plan, tx_inputs=tx_inputs)
         return result.report()
 
 
@@ -330,16 +374,41 @@ def host_contract_tests(vm):
     from register_policy import PolicyOp
     from register_vm import policy_op
 
-    def execute(program, verifier, control=b"\xdb", annex=None):
+    def execute(program, verifier, control=b"\xdb", annex=None, *, result=None):
         items = [b"", program, control]
         if annex is not None:
             items.append(annex)
         witness = (Span * len(items))(*map(Span.of, items))
         if vm.store is not None and not verifier.digest:
             verifier.digest = vm.digest or Digest(python_digest)
-        return vm.verify(verifier, witness)
+        return vm.verify(verifier, witness, result)
 
     class HostContractTests(unittest.TestCase):
+        def test_scan_distinguishes_success_from_empty_main(self):
+            from register_deque import Routine, call_routine, deque_program
+            verifier = Verifier()
+            verifier.authenticate = Authenticate(lambda *_: True)
+            # Forward calls are markers even inside an otherwise unused definition.
+            forward = deque_program([], b"\x52\x20", routines=(Routine(call_routine(1)), Routine(b"\x52\x20")))
+            for program, scan in (
+                (b"\x00", Scan.COMPLETE),
+                (b"\x00\xf0", Scan.SUCCESS),
+                (b"\x00\x53\x11\x00\x01\xf0", Scan.SUCCESS),  # Untaken ELSE
+                (forward, Scan.SUCCESS),
+                (b"\x00\xb0\x30\x0d\x52\x20", Scan.SUCCESS),  # Unassigned TXGET field
+            ):
+                with self.subTest(program=program.hex()):
+                    receipt = Result()
+                    self.assertTrue(execute(program, verifier, result=C.byref(receipt)))
+                    self.assertEqual(receipt.dispatches, 0)
+                    self.assertEqual(vm.scan(program), scan)
+            self.assertEqual(vm.scan(b"\x00\xb0\x30\x00\x52\x20"), Scan.COMPLETE)
+            self.assertEqual(vm.scan(b"\x00\x20\x01\xf0"), Scan.COMPLETE)  # Literal byte
+            self.assertEqual(vm.scan(b"\x00\x20\x02\xf0"), Scan.INVALID)
+            unfunded = deque_program([], b"\xf0", contribution=0)
+            self.assertEqual(vm.scan(unfunded), Scan.SUCCESS)
+            self.assertFalse(execute(unfunded, verifier))
+
         def test_zero_filled_arrays_on_reused_workspace(self):
             from register_deque import ARRAY_FLAG, BankOp, bank_op, deque_program
             verifier = Verifier()
@@ -367,13 +436,17 @@ def host_contract_tests(vm):
             verifier.digest = Digest(digest)
             # A marker anywhere in the program must suppress the earlier HASH.
             prefix = bytes([0]) + hash_segments(0, 32, 0x10)
+            receipt = Result()
             for kind in (3, *range(0x0d, 0x15), *range(0x18, 0x24)):
                 for dst in range(16):
                     marker = bytes((0xb0 + dst, kind))
-                    self.assertTrue(execute(prefix + marker, verifier))
+                    self.assertTrue(execute(prefix + marker, verifier, result=C.byref(receipt)))
+                    self.assertEqual(receipt.hash_calls, 0)
             self.assertEqual(digest_calls, [])
-            self.assertTrue(execute(prefix, verifier))
-            self.assertEqual(digest_calls, [1])
+            self.assertTrue(execute(prefix, verifier, result=C.byref(receipt)))
+            self.assertEqual(receipt.hash_calls, 1)
+            # External cells use the portable continuation for every stream.
+            self.assertEqual(digest_calls, [] if vm.store else [1])
 
         def test_chain_and_path_precharge_before_native_callbacks(self):
             calls = []
@@ -474,11 +547,11 @@ def host_contract_tests(vm):
             from fips205_spend import make_p2mr_transaction
             from fixtures import load_vector
             from p2mr_transport import decode_program, encode_program
-            from register_fips205 import deque_verifier
+            from register_fips205 import declared_verifier
             from script_vm import witness_size
 
             vector = load_vector("fips205_fixed_openings.json")
-            program = deque_verifier(bytes.fromhex(vector["public_key_hex"]), opening="embedded")
+            program = declared_verifier(bytes.fromhex(vector["public_key_hex"]), opening="embedded")
             stream = bytes.fromhex(vector["embedded"])
             tx = make_p2mr_transaction(program, leaf_version=register_vm.DEQUE_LEAF_VERSION)
             item = encode_program(program)
@@ -497,7 +570,7 @@ def host_contract_tests(vm):
             wire = (Span * 3)(Span.of(stream), Span.of(item), control)
             public = Result()
             self.assertTrue(vm.spend(host, wire, public, C.byref(decoded)))
-            self.assertEqual((public.spent, public.remaining), (8238, cost.ticks - 8238))
+            self.assertEqual((public.spent, public.remaining), (8911, cost.ticks - 8911))
 
             # Exercise both stores of the singleton kernel independently.
             entries = (ComputeInput * 1)(ComputeInput(size, C.pointer(decoded)))
@@ -518,7 +591,7 @@ def host_contract_tests(vm):
                                                     C.byref(ticks), C.byref(result)))
             self.assertIsNone(host.error)
             self.assertEqual((result.spent, result.remaining, ticks.value),
-                             (8238, 4 * reservation - 8238, 4 * reservation - 8238))
+                             (8911, 4 * reservation - 8911, 4 * reservation - 8911))
             items[2] = Span.of(bytes([tx.control_block[0]]) + bytes(32))
             self.assertFalse(vm.lib.rs_verify_pooled(vm.workspace, C.byref(verifier), items, 3, len(item),
                                                      C.byref(ticks), C.byref(result)))
@@ -700,10 +773,9 @@ def main():
     args = parse_args(__doc__, tests=True)
 
     def compare_release(*args, sighash_context, **kwargs):
-        # Some demo tests compare multiple leaf versions. Only release spends
-        # participate in the C comparison, including in those mixed tests.
-        run = check.execute if sighash_context.leaf_version == register_vm.DEQUE_LEAF_VERSION else check.reference
-        return run(*args, sighash_context=sighash_context, **kwargs)
+        execute = (check.execute if sighash_context.leaf_version == register_vm.DEQUE_LEAF_VERSION
+                   else check.reference)
+        return execute(*args, sighash_context=sighash_context, **kwargs)
 
     with (closing(Differential(args.library, args.openssl, args.native_curve,
                                args.prealloc, args.off_device)) as check,

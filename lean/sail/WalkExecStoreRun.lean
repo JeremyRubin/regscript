@@ -6,7 +6,7 @@ namespace RegScript.RV64.SailProof.WalkBatch.Preflight
 
 noncomputable section
 
-set_option maxRecDepth 8192
+set_option maxRecDepth 32768
 set_option maxHeartbeats 1200000
 
 open BatchId Verifier CSource.Charge ReleaseBatch
@@ -28,9 +28,9 @@ theorem Suspended.rest_assign (head : cur.rest program = b::0x15::sel::bs) :
   rest_after (rest_after (rest_after head))
 
 theorem AtRange.assign {xs : Bytes}
-    (before : AtRange text domain s v caller pc site start owner program count 0x19800 bytes
+    (before : AtRange text domain s v caller pc site start owner program count 0x1b4f0 bytes
       cur fs frames ids m work calls)
-    (code : ControlCode text bytes 0x19800 site start l policy take reader)
+    (code : ControlCode text bytes 0x1b4f0 site start l policy take reader)
     (move : MoveCode text start byte policy)
     (linked : PolicyOp.Move.Linked text bytes policy operand source writer cell)
     (registers : SourceOp.RegisterCode (loadLinked text 0) source)
@@ -39,7 +39,7 @@ theorem AtRange.assign {xs : Bytes}
     (space : MoveSpace domain v (caller 11) program.length bytes.length workspace width)
     (arena : ArenaSpace domain v workspace slots width)
     (gap : workspace+workspaceSize slots width ≤ v 2-execStackDepth ∨ v 2+22576 ≤ workspace)
-    (apart : WorkspaceSeparation workspace slots width (caller 11) program.length 0x19800 bytes.length)
+    (apart : WorkspaceSeparation workspace slots width (caller 11) program.length 0x1b4f0 bytes.length)
     (deep : ∀ f ∈ fs, f.depth < cur.depth)
     (regs : CallRegisters v m workspace width file) (idle : Inactive v m ids)
     (family : b.toNat / 16 = 11) (small : b.toNat % 16 < 15)
@@ -49,7 +49,7 @@ theorem AtRange.assign {xs : Bytes}
     if work.remaining.toNat < 1+VM.units xs.length then FailedRange text domain s v caller pc m site owner
     else Link.ThroughMoves text domain (fun back => ∃ z,
       StoreWrites v workspace width z m ∧
-      AtRange text domain back v caller pc site start owner program count 0x19800 bytes
+      AtRange text domain back v caller pc site start owner program count 0x1b4f0 bytes
         (cur.afterAssign program) fs frames ids z (bodyCost work (1+VM.units xs.length)) (calls+1) ∧
       CallRegisters v z workspace width (copyFile file b xs) ∧ Inactive v z ids) s := by
   by_cases empty : work.remaining.toNat = 0

@@ -1,3 +1,4 @@
+import RegScript.RV.Verifier.Indexed
 import Zstd.Huffman.HistogramPrefixVerifier
 
 namespace RegScript.RV64.SailProof
@@ -7,8 +8,8 @@ open Verifier ZstdOp
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem zstd_huffman_histogram : Block.Histogram.Code code 7248 := by
-  refine ⟨zstd_huffman_histogram_prefix,?_,?_,?_,?_⟩ <;> intro op t <;> rfl
+theorem zstd_huffman_histogram : Block.Histogram.Code code ZstdPC.block := by
+  refine ⟨zstd_huffman_histogram_prefix,?_,?_,?_,?_⟩ <;> intro op t <;> rw [Indexed.replay_eq] <;> rfl
 
 run_cmd auditExecution (allowPlatform := true)
 

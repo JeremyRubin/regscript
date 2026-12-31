@@ -34,11 +34,11 @@ theorem WeightStream.start (stream : WeightStream t v rest) :
 theorem WeightStream.bits (stream : WeightStream t v rest)
     (h : Input domain w) (kept : WeightKept w t a v b)
     (ready : WeightTable w t a b table rest) (small : t 21 < 128)
-    (hit : Link.AtPC text domain s fuel (7248+106) v b) :
+    (hit : Link.AtPC text domain s fuel (ZstdPC.block+106) v b) :
     ∃ left r, Zstd.startBits rest = some left ∧ WeightKept w t a r b ∧
       r 10 = t 22+t 21-rest.size ∧ r 13 = left ∧ r 14 = 2*table.log ∧ r 16 = table.log ∧
       r 12 = left%8 ∧ Link.AtPC text domain s (fuel+35)
-        (if left < 2*table.log then 7248+502 else 7248+519) r b := by
+        (if left < 2*table.log then ZstdPC.block+502 else ZstdPC.block+519) r b := by
   have := h.top
   have := h.fits 2
   have := kept.stack

@@ -7,6 +7,7 @@ import {witnessPlacements} from "../witness-sizes.mjs";
 const directory = join(process.argv[2], "equivalents");
 const loops = [
   ["fips", [14, 7, 35, 9]],
+  ["shrincs-stateful", [32]],
   ["shrincs-stateless", [10, 5]],
   ["ring", [44]],
   ["yukon-graph", [12]],
@@ -75,7 +76,7 @@ assert.deepEqual(witnessPlacements(hashlock), [
   {bytes: 84, place: 2}, {bytes: 82, place: 1}, {bytes: 209, place: 3},
 ]);
 assert.deepEqual(witnessPlacements(catalog.find(({id}) => id === "feature-tour").sizes), [
-  {bytes: 894, place: 2}, {bytes: 401, place: 1}, {bytes: 1118, place: 3},
+  {bytes: 967, place: 2}, {bytes: 401, place: 1}, {bytes: 1118, place: 3},
 ]);
 assert.deepEqual(witnessPlacements([{witness: 16}, {witness: 20, taggedWitness: 16}, {witness: 17}]), [
   {bytes: 16, place: 1}, {bytes: 16, place: 1}, {bytes: 17, place: 3},
@@ -87,8 +88,8 @@ assert.deepEqual(benchmarks.map(({comparisonEligible, sizes}) => [
   sizes.map(size => size && [size.witness, size.taggedWitness]),
   witnessPlacements(sizes).map(placement => placement?.place ?? null),
 ]), [
-  [true, [[331152, 230738], [364201, 240341], null], [1, 2, null]],
-  [false, [[420217, 242509], [364201, 240341], null], [2, 1, null]],
+  [true, [[331929, 230770], [364201, 240341], null], [1, 2, null]],
+  [false, [[425292, 242805], [364201, 240341], null], [2, 1, null]],
 ]);
 assert.deepEqual(benchmarks[0].sizes.slice(0, 2).map(({framing, taggedFraming, witnessData}) => [
   framing, taggedFraming, witnessData,
@@ -106,9 +107,9 @@ assert.ok(home.includes(`${fips[0].script} B`));
 assert.ok(home.includes(`${grouped(fips[0].witness)}-byte witness`));
 assert.ok(guide.includes(`${fips[0].script}-byte program`));
 assert.ok(proof.includes(`${fips[0].script}-byte verifier`));
-for (const id of ["hybrid-wots", "hybrid-fips"]) {
+for (const id of ["hybrid-wots", "hybrid-fips", "shrincs-stateful", "shrincs-stateless"]) {
   const [reg] = catalog.find(entry => entry.id === id).sizes;
-  assert.ok(home.includes(`${grouped(reg.witness)} B witness`), id);
+  if (id.startsWith("hybrid-")) assert.ok(home.includes(`${grouped(reg.witness)} B witness`), id);
   assert.ok(guide.includes(`${grouped(reg.witness)}-byte`), id);
 }
 for (const [id, label] of [["fips", "SLH-DSA-SHA2-128s"], ["wots-04", "Winternitz 0x04"], ["wots-08", "Winternitz 0x08"]]) {
@@ -118,14 +119,16 @@ for (const [id, label] of [["fips", "SLH-DSA-SHA2-128s"], ["wots-04", "Winternit
 }
 
 assert.deepEqual(fips.slice(1).map(({script, taggedProgram}) => [script, taggedProgram]), [
-  [2597, 726],  // GSR, including its macro definitions and calls.
-  [5107, 4519], // Compiled Simplicity program.
+  [2812, 746],  // GSR, including its macro definitions and calls.
+  [5028, 4486], // Compiled Simplicity program.
 ]);
 
 for (const [id, raw, tagged, witness, taggedWitness] of [
-  ["fips", 182, undefined, 8205, undefined],
-  ["fips-embedded", 270, 221, 8167, 8116],
-  ["fips-reconstructed", 208, undefined, 8103, undefined],
+  ["fips", 167, undefined, 8062, undefined],
+  ["fips-embedded", 273, 224, 8170, 8119],
+  ["fips-reconstructed", 211, undefined, 8106, undefined],
+  ["shrincs-stateful", 186, undefined, 884, undefined],
+  ["shrincs-stateless", 192, undefined, 6007, undefined],
 ]) {
   const [reg] = catalog.find(entry => entry.id === id).sizes;
   assert.deepEqual([reg.script, reg.taggedProgram, reg.witness, reg.taggedWitness],
@@ -141,11 +144,11 @@ for (const [id, raw, tagged, argumentsBytes] of [
 }
 
 for (const [id, bytes, argumentsBytes] of [
-  ["introspection-vault-trigger", 496, 200],
-  ["introspection-vault-withdraw", 255, 104],
-  ["introspection-vault-recover", 258, 104],
-  ["introspection-matt-counter", 287, 73],
-  ["introspection-caboose-counter", 283, 112],
+  ["introspection-vault-trigger", 494, 200],
+  ["introspection-vault-withdraw", 249, 104],
+  ["introspection-vault-recover", 252, 104],
+  ["introspection-matt-counter", 288, 73],
+  ["introspection-caboose-counter", 279, 112],
 ]) {
   const [reg] = catalog.find(entry => entry.id === id).sizes;
   assert.deepEqual([Math.min(reg.witness, reg.taggedWitness ?? reg.witness), reg.arguments], [bytes, argumentsBytes], id);

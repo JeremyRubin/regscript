@@ -1,3 +1,4 @@
+import VerifierFetch
 import Zstd.Huffman.EmitState
 import Zstd.Huffman.EmitVerifier
 
@@ -66,7 +67,7 @@ private theorem stepFields (op : Alu) (u : Registers) (log work entry : Nat) :
   simp at stable
   simp only [decodeSymbol,put,stable,↓reduceIte]
 
-theorem symbol (hit : Link.AtPC Verifier.text domain s fuel (8734+314) u m)
+theorem symbol (hit : Link.AtPC Verifier.text domain s fuel (ZstdPC.emit+314) u m)
     (table : CodeTable domain m (u 18) work lookup log)
     (count : u 28 = u 10+(n+1)) (fits : u 28 < 2^64)
     (current : u 5 = slli (Zstd.look input left) used) (debit : u 7 = used)
@@ -74,7 +75,7 @@ theorem symbol (hit : Link.AtPC Verifier.text domain s fuel (8734+314) u m)
     ∃ c v, lookup (codeIndex (Zstd.look input left) used log) = some c ∧ c.bits.toNat ≤ 11 ∧
       v 5 = slli (Zstd.look input left) (used+c.bits.toNat) ∧ v 10 = u 10+1 ∧
       v 7 = used+c.bits.toNat ∧ (∀ i, i ∉ [5,7,10,29,30,31] → v i = u i) ∧
-      Link.AtPC Verifier.text domain s (fuel+15) (if n = 0 then 8734+329 else 8734+314) v
+      Link.AtPC Verifier.text domain s (fuel+15) (if n = 0 then ZstdPC.emit+329 else ZstdPC.emit+314) v
         (storeLE m 1 (u 10) c.symbol.toNat) := by
   have within := indexBound (Zstd.look input left) used table.short
   obtain ⟨c,get,width,row⟩ := table.codes _ within
@@ -93,7 +94,7 @@ theorem symbol (hit : Link.AtPC Verifier.text domain s fuel (8734+314) u m)
     change addw used c.bits.toNat = _
     rw [addw,sx,if_pos (by omega)]
     omega
-  have code : SymbolCode (loadLinked Verifier.text 0) 8734 := zstd_emit_symbol
+  have code : SymbolCode (loadLinked Verifier.text 0) ZstdPC.emit := zstd_emit_symbol
   have := table.header
   apply hit.then_segment verifier_image (by decide)
   rw [code.symbol,show rv.plus (u 18) 8 = u 18+8 from Nat.mod_eq_of_lt (by omega),

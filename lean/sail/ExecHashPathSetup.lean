@@ -25,13 +25,13 @@ structure PathPrepared (domain : Nat → Prop) (v w : Registers) (pc : Nat) (m :
   left : rv.low (w 13) = paid.remaining.toNat
 
 private theorem PathStartCode.read (code : PathStartCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+337) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+353) w m)
     (args : PathPriced domain v w pc m index width size mode (preLen+2*width+2*size) work)
     (data : PolicyOp.VerifyMachine domain v m work)
     (ptr : readLE m 8 (base v+1208) = pre) (length : readLE m 8 (base v+1216) = preLen)
     (seed : readLE m 8 (base v+120) = node) (len : readLE m 8 (base v+128) = size) :
     let total := preLen+2*width+2*size
-    Link.AtPC text domain s (fuel+13) (start+350)
+    Link.AtPC text domain s (fuel+13) (start+366)
       (pathStart rv w work.spent.toNat pre preLen node size)
       (pathCounts v m (mode.toNat/128) (mode.toNat%128) total) := by
   have := data.room
@@ -74,7 +74,7 @@ private theorem pathStart.fields (op : Alu) (w : Registers) (spent p n q size : 
       t 10 = w 10 ∧ t 14 = q ∧ t 5 = size := ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩
 
 theorem PathStartCode.prepare (code : PathStartCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+337) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+353) w m)
     (args : PathPriced domain v w pc m index width size mode (preLen+2*width+2*size) work)
     (data : PolicyOp.VerifyMachine domain v m work)
     (ptr : readLE m 8 (base v+1208) = pre) (length : readLE m 8 (base v+1216) = preLen)
@@ -86,7 +86,7 @@ theorem PathStartCode.prepare (code : PathStartCode (loadLinked text 0) start)
     let paid := bodyCost work (Compute.path total (mode.toNat%128) (mode.toNat/128))
     ∃ t, PathPrepared domain v t pc a index width size mode paid ∧ t 15 = pre ∧
       t 16 = preLen ∧ t 17 = base v+88 ∧ t 10 = width ∧ t 14 = node ∧ t 5 = size ∧
-      Link.AtPC text domain s (fuel+13) (start+350) t a := by
+      Link.AtPC text domain s (fuel+13) (start+366) t a := by
   have := args.stack.top
   have := args.stack.fits 2
   let t := pathStart rv w work.spent.toNat pre preLen node size

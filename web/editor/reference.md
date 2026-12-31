@@ -53,7 +53,10 @@ in **Memory**. Notice that `c1` starts the second visit at age 1.
 Choose **Finish** to inspect `r14`. Routine `f3` reads the program in
 two slices, starting at byte zero and at `@tail`. It hashes the complete
 TapLeaf preimage. This example has no sibling leaves, so that digest
-is also the root committed by the spent output.
+is also the root committed by the spent output. The tour compares it
+to `TXGET INPUT_LEAFHASH`, loads the empty sibling path and checks the
+resulting scriptPubKey with `TXGET INPUT_SCRIPT`. It also hashes six
+saved tag states in two calls and checks the first 16 digest bytes with `HASH`.
 
 The signed transaction uses a minimum block height and a relative
 block delay. The comments show how the two checks would look for a
@@ -344,15 +347,17 @@ accept either case. Immediate sizes and counts accept decimal or hex.
 ### Byte literals
 
 Where an operand takes literal bytes, the playground also accepts
-two typed spellings. Both expand to the same bytes as their hex forms.
+these typed spellings. Each expands to the same bytes as its hex form.
 
 | Source | Bytes | Example |
 | --- | --- | --- |
-| `u64be(100000000)` | `0x0000000005f5e100` | [Check the sum of the first 10,000 odd numbers](../playground.html?example=unroll) |
+| `u64le(100000000)` | `0x00e1f50500000000` | [Check the sum of the first 10,000 odd numbers](../playground.html?example=unroll) |
+| `u64be(100000000)` | `0x0000000005f5e100` | Encode an eight-byte big-endian field |
 | `ascii("RS/role/v1")` | `0x52532f726f6c652f7631` | [Label a signature message](../playground.html?example=signature-labels) |
 
-`u64be` writes exactly eight bytes, most significant first. Its argument
-is an unsigned 64-bit integer in decimal or hex. `ascii` takes printable
+Use `u64le` for RegScript words. It writes the least significant byte
+first. `u64be` writes the most significant byte first. Both take an
+unsigned 64-bit integer in decimal or hex. `ascii` takes printable
 ASCII on one line and adds no terminator. Use `\"` for a quote and
 `\\` for a backslash. Inside the quotes, spaces, `#`, commas, braces
 and semicolons are literal characters. For other bytes use hex.
@@ -371,11 +376,11 @@ from memory region 0.
 | --- | --- |
 | Stream reads | `READ dst n`, `ARG dst` (CompactSize-prefixed bytes), `LOAD32 dst` (four little-endian bytes), `LOADCOMPACT dst` (CompactSize integer) |
 | Constants, copies | `CONST dst 0x… [AS @name]`, `MOVE dst src`, `SPECSTR dst id` |
-| Hash or concatenate a vector | `HASH dst digestBytes [segments…]`, `JOIN dst [segments…]` |
+| Hash or concatenate a vector | `HASH dst digestBytes [segments…]`, `JOIN dst [FRAMED] [segments…]` |
 | Field extraction | `SLICE unit dst src start length [PAD resultBytes]`. Load a memory source into a register with `BREAD` first. |
 | Field composition | `JOIN_BITS dst high low shift outBytes` with a shift of 0–64 bits and an output of 1–8 bytes. |
 | Digit operations | `DIGITS dst src bitOffset bitWidth count` |
-| Byte reductions | `REDUCE mode dst lhs rhs outBytes` with `L1`, `L0`, `L2SQ`, `LINF`, `DOT` or `HAMMING`. Supply an equal-length source or a numeric byte to repeat. |
+| Byte reductions | `REDUCE mode dst lhs rhs outBytes` with `L1`, `L0`, `L2SQ`, `LINF`, `DOT` or `HAMMING`. Supply an equal-length source or a numeric byte to repeat. Results use little-endian order. |
 | Hash chain | `CHAIN dst state start end counterBytes:digestBytes [prefixSegments…]` |
 | Merkle path | `PATH dst prefix index mode:depth counterBytes:digestBytes node` |
 | Validation | `VERIFY src`, `VERIFY_EQUAL reg src`, `VERIFY_EQUAL reg 0x…` |
@@ -389,8 +394,9 @@ from memory region 0.
 | Transaction signatures | `SIGHASH dst type` (name, number or one-byte register, optional `CODEPOSITION` suffix), `BIP340SCHNORRVERIFY expected key signature message` |
 | Curve selection | `LOADCURVE secp256k1`, `LOADCURVE P-521`, or `LOADCURVE EXPLICIT p a b Gx Gy n` with six equal-width hex literals. |
 
-The editor targets the base leaf (`0xda`) and rejects the mnemonics
-`RIPEMD160`, `SHA1` and `HASH160`. The proposed soft fork within `0xda` assigns
+See also [transaction fields and hashing](#transaction-fields-and-hashing).
+The editor rejects the separate legacy-hash mnemonics
+`RIPEMD160`, `SHA1` and `HASH160`. Their proposed soft fork assigns
 `bD 10` to `RIPEMD160` and `bD 0d` to `SHA1`, where `D` is the
 destination nibble. It composes HASH160 from `HASH` with a 32-byte
 output followed by `RIPEMD160`. The header `bD 0f` remains unassigned.
@@ -404,7 +410,7 @@ The historical RIPEMD-160 header `bD 0c` now selects `MULADD`.
 to compare with the exact eight-byte word `0` or `1` already in that
 register. The check leaves the registers unchanged.
 
-Arithmetic operands in registers occupy eight big-endian bytes. Arithmetic
+Arithmetic operands in registers occupy eight little-endian bytes. Arithmetic
 also accepts the numerical values of the byte, zero and ordinal selectors.
 `LOAD32` and `LOADCOMPACT` produce words. `PACK` and `UNPACK` name the
 external encoding with `scriptnum` (minimal signed Script number), `ule`
@@ -413,11 +419,75 @@ the word uses two's complement. For example, `SUB r0 b0 b1; PACK r1 r0 scriptnum
 packs the all-ones word as `81` (−1). `PACKCOMPACT` writes CompactSize
 bytes to its destination.
 
-`SPECSTR` loads a [32-byte constant](../../register-script.md#instructions).
+`SPECSTR` IDs 0–6 load [32-byte constants](../../register-script.md#instructions).
 The names `TapLeaf`, `TapBranch`, `TapSighash`, `TapTweak`,
 `BIP0340/challenge` and `RegisterScript/BIP340SCHNORR/expand` select
 tag digests. `SLH128sPurePrefix` supplies the literal prefix for pure
-SLH-DSA. Unassigned numeric IDs trigger `SUCCESS` during the scan.
+SLH-DSA. IDs 16–22 load [40-byte SHA-256 starting states](../../register-script-introspection.md#initial-and-tagged-states).
+Unassigned numeric IDs trigger `SUCCESS` during the scan.
+
+### Transaction fields and hashing
+
+Use [transaction fields and streaming SHA-256](../../register-script-introspection.md)
+to inspect inputs and outputs, fold script paths and hash fields across
+multiple instructions.
+
+| Operation | Assembly |
+| --- | --- |
+| Transaction reads | `TXGET dst field [index]` reads one [transaction field](../../register-script-introspection.md#indexed-transaction-fields). Input and output indices start at zero. Amounts are eight-byte little-endian words ready for arithmetic. |
+| Load siblings | `LOADPATH bank index` replaces all entries in a fixed-width `u256` bank of at least 128 slots. `COUNT` then gives the depth. |
+| Fold siblings | `PATH TAPBRANCH reg node bank count` consumes the oldest `count` hashes in order, up to 128. A count of zero copies the 32-byte node. |
+| Discard entries | `TRIM bank front back` drops entries from the oldest and newest ends. Two zero counts leave the bank unchanged. `TRIM bank ALL` empties it. |
+| SHA-256 | `SHA256STREAM UPDATE dst state [FRAMED] [segments…]` saves the next state. `SHA256STREAM FINALIZE dst digestBytes state [FRAMED] [segments…]` returns the first 1–32 digest bytes. |
+
+The browser host exposes one authenticated P2MR input and all the
+outputs in the current example. To try this program, select **Local
+test transaction** and clear **Witness stream**. Step over `LOADPATH`
+to see one sibling in memory. The fold consumes it and leaves the
+root in `r2`. The last check compares the reconstructed P2MR output
+script with the spent coin.
+
+```text
+EMPTY u256 m0[128];
+MAIN {
+  TXGET r0 INPUT_LEAFHASH b0;
+  LOADPATH m0 b0;
+  COUNT r1 m0;
+  PATH TAPBRANCH r2 r0 m0 r1;
+  CONST r3 0x5220;
+  JOIN r3 r3 r2;
+  TXGET r4 INPUT_SCRIPT b0;
+  VERIFY_EQUAL r3 r4;
+}
+```
+
+Start a SHA-256 stream with `IV` (the literal `z""`) or supply a
+[40–103 byte saved state](../../register-script-introspection.md#state-encoding).
+An empty register fails. To select the starting state programmatically,
+use `SPECSTR r0 SHA256IV;` or a tag such as `SPECSTR r0 TapLeafMidstate;`.
+Authenticate a witness-supplied state and its byte count before trusting
+the digest. Each call accepts up to 64 expanded segments of up to 520 bytes
+each. The stream can span any number of funded calls subject to the
+SHA-256 length limit of fewer than 2⁶¹ bytes. The editor disassembles
+raw `SHA256STREAM FINALIZE dst digestBytes IV` as `HASH dst digestBytes`.
+
+Use `FRAMED` to distinguish fields of varying lengths. Each expanded
+segment gets an eight-byte little-endian byte length, including every
+entry from a pop group. Empty segments get a zero length. The saved
+state and the vector itself receive no prefix. The lengths count toward
+the 520-byte result limit for `JOIN` and the compression work for SHA-256.
+
+```text
+MAIN {
+  CONST r0 ascii("ab");
+  CONST r1 ascii("c");
+  SHA256STREAM UPDATE r2 IV FRAMED r0;
+  SHA256STREAM FINALIZE r3 16 r2 FRAMED r1;
+  JOIN r4 FRAMED r0 r1;
+  HASH r5 16 r4;
+  VERIFY_EQUAL r3 r5;
+}
+```
 
 ### Assembler directives
 
@@ -499,7 +569,7 @@ execution and Zstd counts once.
 In **Four bytes pin a page**, select **Preview an alternative**. Both
 encodings use stock Zstd at level 20 with the same 16 KiB match window.
 The preview sets `minMatch` to 6. In this example that avoids the
-four-byte copy while keeping useful copies from pages 61 and 62.
+four-byte copy while keeping useful copies from page 62.
 The same 64 slots now cover all 138 pages. The original candidate
 cannot be scheduled. The preview is a usable witness item for the
 same leaf. Other programs can still need page-local compression,
@@ -645,7 +715,9 @@ instructions that the trigger executes and others stored in `DEADCODE!`.
 
 ### Slice widths, paths and signature hashes
 
-Without `PAD`, a byte slice uses its selected length and a bit slice uses the smallest whole-byte width (at least one byte). `PAD 8` requests an eight-byte big-endian result.
+Without `PAD`, a byte slice uses its selected length and a bit slice uses the smallest whole-byte width (at least one byte). `PAD 8` requests an eight-byte big-endian result. To use a big-endian
+field of up to eight bytes in arithmetic, slice it at its original width
+and decode it with `UNPACK dst src ube;`.
 
 `SLICE` modes are `bits`, `bytes`, `bits[i]` and `bytes[i]`. In the
 indexed forms the start advances by `i × length`. For `PATH`, use
@@ -668,22 +740,26 @@ of a shared routine, see [Separating signature messages](../../register-script.m
 
 ```text
 REPEAT(0..=34) {
-  SLICE BYTES[i] r0 r12 0 1;
-  READ r6 16;
-  CHAIN push(m0) r6 r0 15 4:16 r11 i;
+  CHAIN push(m0) witness r12[i] 15 4:16 r14 b0 r10 z3 i;
 }
 ```
 
 This is the Winternitz loop in the published SLH-DSA verifier. The last ordinal is inclusive, so
 `REPEAT(0..=34)` runs 35 times with `i` from 0 through 34. Each iteration
 reads a chain state from the witness and pushes its endpoint onto memory region 0.
-The body is encoded once. The outer program supplies the digit register
-`r12` and the address prefix in `r11`.
+The body is encoded once. The outer program supplies the digits in
+`r12`, the padded seed, layer and tree in `r14`, and the leaf index in
+`r10`. The final `i` identifies the chain within the leaf.
+
+The `witness` state consumes exactly `digestBytes` bytes, even when
+the start equals the end and the chain runs zero rounds. In the start
+position, `r12[i]` selects one byte at the innermost loop ordinal.
+An absent ordinal or an out-of-range index fails.
 
 Write a conditional as `IF src { ... } ELSE { ... }`. The false arm is optional. Any nonzero word selects
 the true arm. Register and memory word operands must be exactly eight
 bytes. Arithmetic and `LT` use unsigned 64-bit words. Predicates return
-eight-byte zero or one. Byte tests such as `VERIFY` accept any string
+eight-byte little-endian zero or one. Byte tests such as `VERIFY` accept any string
 containing a nonzero byte, including `80`. Blocks may
 nest, with at most four enclosing loops and 32 enclosing conditionals.
 
@@ -701,7 +777,7 @@ MAIN {
   UNROLL! r0 IN 1..20000 STEP 2 {
     ADD r1 r1 r0;
   }
-  VERIFY_EQUAL r1 u64be(100000000);
+  VERIFY_EQUAL r1 u64le(100000000);
 }
 ```
 
@@ -710,8 +786,8 @@ value, starting at the lower bound and stopping **before** the upper
 bound. The range must be nonempty. `STEP` defaults to one and must be
 positive. Each value must fit an unsigned 64-bit word.
 
-The first copy starts with `CONST r0 0x0000000000000001;` and the
-second starts with `CONST r0 0x0000000000000003;`. The body may
+The first copy starts with `CONST r0 0x0100000000000000;` and the
+second starts with `CONST r0 0x0300000000000000;`. The body may
 overwrite `r0`. After the final copy the register keeps whatever
 the last body left in it. An enclosing `REPEAT` still supplies `i`.
 Define labels outside `UNROLL!` so each names a unique byte range.

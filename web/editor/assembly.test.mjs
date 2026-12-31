@@ -179,13 +179,13 @@ test("unassigned policy bytes terminate the scan in either main or a routine", (
 test("final assembly checks RAW!, skipped code and unused routines for scan failures and SUCCESS", () => {
     assert.throws(() => assembleWithMap("# invalid directory\nRAW! 0x80;"), /Line 2:.*Truncated/);
     assert.deepEqual([...assemble("RAW! 0x005211;")], [0, 0x52, 0x11]);
-    for (const hex of ["005f", "0830b0150053110101f0ff", "08205c005220", "1020005c015220",
+    for (const hex of ["0054", "0830b0150053110101f0ff", "08205c005220", "1020005c015220",
         "1020205c0152115220", "08305d00ff5220", "08205d00"]) {
         const source = disassemble(Buffer.from(hex, "hex"));
         assert.match(source, /SUCCESS/);
         assert.throws(() => assemble(source), /SUCCESS/);
     }
-    assert.throws(() => assemble("MAIN { IF b0 { RAW! 0x5f; } }"), /SUCCESS/);
+    assert.throws(() => assemble("MAIN { IF b0 { RAW! 0x54; } }"), /SUCCESS/);
     assert.throws(() => assemble("MAIN { RAW! 0x5c; RAW! 0x00; }"), /undeclared routine/);
     assert.throws(() => assemble("ROUTINE f0() RETURNS () { RAW! 0x5e00; } MAIN {}"), /RESTORE/);
     assert.throws(() => disassemble(Buffer.from("08415c000001f0", "hex")), /Truncated/);
@@ -360,7 +360,7 @@ test("packed controls and variable fields use the canonical short encodings", ()
         assert.equal(Buffer.from(wire).toString("hex"), "00" + hex);
         assert.deepEqual(assemble(disassemble(wire)), wire);
     }
-    for (const hex of ["00101f0100", "00c0ff0100", "3f01"])
+    for (const hex of ["00101f078005", "00c0ff0100", "3f01"])
         assert.throws(() => disassemble(Buffer.from(hex, "hex")), /Nonminimal/);
 });
 
@@ -394,6 +394,82 @@ test("packed slice selectors, padding and program ranges round-trip", () => {
         assert.throws(() => disassemble(Buffer.from(hex, "hex")), /Nonminimal/);
     for (const operand of ["z0", "z1", "z15"])
         assert.throws(() => assemble(`MAIN { VERIFY ${operand}; }`), /zero vector/);
+});
+
+test("extension forms round-trip with distinct counted and ALL trims", () => {
+    for (const [source, wire] of [
+        ["TRIM m0 ALL;", "5f80"],
+        ["TRIM m0 b0 b0;", "5f001010"],
+        ["TRIM m0 r0 r1;", "5f000001"],
+        ["LOADPATH m0 b0;", "cf0010"],
+        ["PATH TAPBRANCH r3 m0[0] m0 r1;", "b332400001"],
+        ["TXGET r0 INPUT_COUNT;", "b03002"],
+        ["TXGET push(m0) INPUT_LEAFHASH b0;", "bf300610"],
+        ["TXGET r0 OUTPUT_SCRIPT r1;", "b0300c01"],
+        ["SPECSTR r0 SHA256IV;", "20ff10"],
+        ["SPECSTR r0 TapBranchMidstate;", "20ff12"],
+        ["SPECSTR r1 RegisterScript/BIP340SCHNORR/expandMidstate;", "21ff16"]
+    ]) {
+        assert.equal(encode(source), wire);
+        assert.equal(decode(wire), source);
+    }
+    const banks = Array.from({length:64}, (_, i) => `EMPTY u8 m${i}[1];`).join("\n");
+    const last = assemble(banks + " MAIN { TRIM m63 ALL; VERIFY b1; }");
+    assert.deepEqual([...last.slice(-4)], [0x5f, 0xbf, 0x52, 0x11]);
+    assert.deepEqual(assemble(disassemble(last)), last);
+});
+
+test("SHA256STREAM encodes mode, width and framing at the selector count boundaries", () => {
+    for (const [source, wire] of [
+        ["SHA256STREAM UPDATE push(m0) r0;", "1f000100"],
+        ["SHA256STREAM UPDATE r0 IV FRAMED;", "1000c120"],
+        ["SHA256STREAM FINALIZE r2 32 m0[2] b4 pop(m0):2;", "121f03c21481"],
+        ["SHA256STREAM FINALIZE r1 16 IV FRAMED r2 r3;", "110f820203"],
+        ["SHA256STREAM FINALIZE r1 1 r0 FRAMED r1 r2 r3 r4 r5;", "1100c6800102030405"],
+        ["SHA256STREAM UPDATE r1 IV r1 r2 r3 r4 r5 r6;", "1100072006010203040506"],
+        ["SHA256STREAM FINALIZE r1 16 r0 FRAMED r1 r2 r3 r4 r5 r6;", "110fc78006010203040506"],
+        ["SHA256STREAM FINALIZE r1 16 IV FRAMED" + " b0".repeat(64) + ";", "110fc0" + "10".repeat(64)],
+        ['JOIN r3 FRAMED z"" pop(m0):2;', "63822081"]
+    ]) {
+        assert.equal(encode(source), wire);
+        assert.equal(decode(wire), source);
+    }
+    assert.equal(encode("SHA256STREAM FINALIZE r1 16 IV r2 r3;"), encode("HASH r1 16 r2 r3;"));
+    assert.equal(encode('SHA256STREAM UPDATE r1 z"";'), encode("SHA256STREAM UPDATE r1 IV;"));
+    for (const wire of ["101f0100", "100001a0", "101fc1a0", "1000c8", "1000c72005"])
+        assert.throws(() => encode(`IF b0 { RAW! 0x${wire}; }`), /Nonzero|Nonminimal|Invalid stream/);
+});
+
+test("CHAIN can read a witness state and start at byte i of a named register", () => {
+    for (const id of [0, 14]) {
+        const body = `CHAIN push(m0) witness r${id}[i] 15 4:16 r11 i;`;
+        const source = `MAIN {\n  REPEAT(0..=34) {\n    ${body}\n  }\n}`;
+        const bytes = assemble(source);
+        assert.deepEqual([...bytes], [0, 0x50, 34, 8, 0xef, 255, 0x31 + id, 15, 0x6f, 2, 11, 48]);
+        assert.equal(disassemble(bytes), source);
+        assert.throws(() => encode(body), /REPEAT/);
+        assert.throws(() => decode(Buffer.from(bytes.slice(4)).toString("hex")), /REPEAT/);
+    }
+    for (const bad of ["CHAIN r0 r1[i] b0 1 1:1", "CHAIN r0 r1 r15[i] 1 1:1",
+        "CHAIN r0 r1 r2[i] 1 1:1 r3[i]", "HASH r2 32 r0[i]"])
+        assert.throws(() => encode(`REPEAT(0..=1) { ${bad}; }`), AssemblyError);
+});
+
+test("extension scans distinguish unknown fields, invalid operands and truncation", () => {
+    for (const body of ["TRIM m0 ALL b0", "TRIM m0 b1", "LOADPATH m1 b0", "PATH TAPBRANCH push(m0) r0 m0 b1",
+        "TXGET r0 INPUT_COUNT b0", "TXGET r0 INPUT_SEQUENCE", "TXGET r1 UNKNOWN",
+        "SHA256STREAM FINISH r0 r1", "SHA256STREAM UPDATE r0 r1 pop(m0):64 b0",
+        "SHA256STREAM FINALIZE r0 r1", "SHA256STREAM FINALIZE r0 0 IV", "SHA256STREAM FINALIZE r0 33 IV",
+        "JOIN r0 r1 FRAMED", "SHA256STREAM UPDATE r0 IV FRAMED FRAMED"])
+        assert.throws(() => encode(body + ";"), AssemblyError);
+    for (const wire of ["5f", "5f0010", "cf00", "b030", "b03006", "101f01", "10000720", "101f8200", "6081", "b0320000"])
+        assert.throws(() => encode(`IF b0 { RAW! 0x${wire}; }`), /Truncated/);
+    for (const wire of ["b0300d", "b031", "20ff0f", "20ff17"]) {
+        assert.match(decode(wire), /SUCCESS/);
+        assert.throws(() => encode(`IF b0 { RAW! 0x${wire}; }`), /SUCCESS/);
+    }
+    for (const wire of ["5fc0", "5f401010", "cf8010", "bf32000010"])
+        assert.throws(() => decode(wire), /region ID|named register/);
 });
 
 test("SPECSTR packs named constants and rejects unassigned uint64 markers", () => {
@@ -904,7 +980,9 @@ test("ASSERT! requires a known span, a comparison and a nonnegative integer", ()
     assert.throws(() => assemble("MAIN { CODEBLOCK! @tag { ASSERT! PROGRAM.length == 1; } }"), /must contain/);
 });
 
-test("u64be spells exactly eight bytes even above Number.MAX_SAFE_INTEGER", () => {
+test("u64le and u64be spell exact bytes even above Number.MAX_SAFE_INTEGER", () => {
+    assert.deepEqual(assemble("MAIN { CONST r0 u64le(0x0102030405060708); CONST r1 U64LE( 1000 ); }"),
+        assemble("MAIN { CONST r0 0x0807060504030201; CONST r1 0xe803000000000000; }"));
     const source = "MAIN { CONST r0 u64be( 0 ) AS @zero; VERIFY_EQUAL r0 U64BE(18446744073709551615); " +
         "DATA! @fee u64be(0x3e8); SLICE BYTES r1 PROGRAM @fee; SLICE BYTES r2 PROGRAM @zero; }";
     const bytes = assemble(source);
@@ -928,7 +1006,7 @@ test("ASCII punctuation remains data and source spans refer to the original text
 });
 
 test("typed literals reject invalid text, word overflow and numeric operand positions", () => {
-    for (const literal of ["u64be(18446744073709551616)", "u64be(-1)", "u64be(0x10000000000000000)",
+    for (const literal of ["u64le(18446744073709551616)", "u64le(-1)", "u64be(0x10000000000000000)",
         'ascii("🍎")', 'ascii("bad\\n")', 'ascii("bad\t")', 'ascii("unclosed)', 'ascii("a\nb")'])
         assert.throws(() => assemble("MAIN {\n CONST r0 " + literal + "; }"), /Line 2/);
     assert.throws(() => assemble('MAIN { READ r0 ascii("A"); }'), /byte string/);
@@ -942,7 +1020,7 @@ test("UNROLL! reloads an eight-byte word even when the body overwrites it", () =
   }
 }`;
     const {bytes, sourceAt} = assembleWithMap(source);
-    const words = ["0000000000000001", "0000000000000004", "0000000000000007"];
+    const words = ["0100000000000000", "0400000000000000", "0700000000000000"];
     assert.equal(Buffer.from(bytes).toString("hex"), "00" + words.map(w => "2008" + w + "b0040011").join(""));
     for (const [i, base] of [1, 15, 29].entries()) {
         assert.equal(sourceAt(base).generated, `CONST r0 0x${words[i]};`);
@@ -952,7 +1030,7 @@ test("UNROLL! reloads an eight-byte word even when the body overwrites it", () =
         assert.equal(source.slice(op.from, op.to), "ADD r0 r0 b1;");
     }
     assert.deepEqual(assemble("MAIN { UNROLL! r14 IN 0xfffffffffffffffe..18446744073709551616 {} }"),
-        assemble("MAIN { CONST r14 0xfffffffffffffffe; CONST r14 0xffffffffffffffff; }"));
+        assemble("MAIN { CONST r14 0xfeffffffffffffff; CONST r14 0xffffffffffffffff; }"));
 });
 
 test("UNROLL! _ copies only the body and maps every copy to its source", () => {
@@ -1002,13 +1080,13 @@ MAIN {
   SLICE BYTES r2 PROGRAM @span;
   CONST r4 0xab AS @after;
 }`);
-    const inner = "CONST r2 0x0000000000000000; ADD r3 r2 i; CONST r2 0x0000000000000001; ADD r3 r2 i;";
+    const inner = "CONST r2 0x0000000000000000; ADD r3 r2 i; CONST r2 0x0100000000000000; ADD r3 r2 i;";
     const explicit = `ROUTINE f0() RETURNS () {
-  REPEAT(0..=2) { CONST r1 0x0000000000000000; ${inner} CONST r1 0x0000000000000001; ${inner} }
+  REPEAT(0..=2) { CONST r1 0x0000000000000000; ${inner} CONST r1 0x0100000000000000; ${inner} }
 }
 MAIN {
   CODEBLOCK! @span {
-    ${[0, 1, 2].map(i => `CONST r0 0x000000000000000${i}; SLICE BYTES r1 PROGRAM @after;`).join("\n")}
+    ${[0, 1, 2].map(i => `CONST r0 0x0${i}00000000000000; SLICE BYTES r1 PROGRAM @after;`).join("\n")}
   }
   SLICE BYTES r2 PROGRAM @span;
   CONST r4 0xab AS @after;
@@ -1055,8 +1133,8 @@ MAIN {
 test("an indexed run keeps its first word even after identical loads", () => {
     const bytes = assemble(`MAIN {
         ${"CONST r0 0x0000000000000000;".repeat(3)}
-        CONST r0 0x0000000000000001;
-        CONST r0 0x0000000000000002;
+        CONST r0 0x0100000000000000;
+        CONST r0 0x0200000000000000;
     }`);
     const compact = disassemble(bytes);
     assert.match(compact, /UNROLL! r0 IN 0\.\.3/);

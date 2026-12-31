@@ -31,7 +31,7 @@ def FirstLoaded (e : Main) (lengths storage : Nat) (l : Site) (defs : List Routi
       readLE next 2 (e.v 2+10056) = 32767 ^^^ mask) ∧
     CallRegisters e.v next e.workspace e.width (recordState st b).registers ∧
     ∃ first wire defn, (e.dir.starts.2.zip e.dir.routines)[id.toNat]? = some (first,wire) ∧
-      defs[id.toNat]? = some defn ∧ routineUsing frame e.dir (first,wire) = some defn ∧
+      defs[id.toNat]? = some defn ∧ routineUsing Extensions.reader e.dir (first,wire) = some defn ∧
       LoadedRecord e lengths storage next l budget count
         (k.reader e.activation e.dir (pos+2) bs) e.activation.stack
         ⟨k.ids.length, k.ifs⟩ defn.peak b first wire.length rest (some loaded) back

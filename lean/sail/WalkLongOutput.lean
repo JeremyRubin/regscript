@@ -20,13 +20,13 @@ variable {domain : Nat → Prop} {v u w : Registers} {pc p len start site take f
 variable {indexed : Bool}
 
 def flagsRAM (v w : Registers) (a : RAM) :=
-  storeLE (storeLE a 1 (base v+70) (rv.byte (w 12))) 1 (base v+71) (rv.byte (w 11))
+  storeLE (storeLE a 1 (base v+54) (rv.byte (w 12))) 1 (base v+55) (rv.byte (w 11))
 
 def bodyRAM (v w : Registers) (a : RAM) :=
-  let z := storeLE a 4 (base v+56) (rv.low (w 12))
-  let z := storeLE z 4 (base v+60) (rv.low (w 10))
-  let z := storeLE z 4 (base v+64) (rv.low (w 10))
-  storeLE z 2 (base v+68) (rv.half (w 11))
+  let z := storeLE a 4 (base v+40) (rv.low (w 12))
+  let z := storeLE z 4 (base v+44) (rv.low (w 10))
+  let z := storeLE z 4 (base v+48) (rv.low (w 10))
+  storeLE z 2 (base v+52) (rv.half (w 11))
 
 theorem retain {offset size : Nat} (h : Caller domain v pc p len)
     (input : OperandReader (v 12) p len a bs) (small : offset+size ≤ 72) (value : Nat) :
@@ -39,12 +39,12 @@ theorem retain {offset size : Nat} (h : Caller domain v pc p len)
 
 private theorem Long.output (r : Long text start site take)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+37) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+241))
-    (input : OperandReader (v 12) p len a bs) (dst : w 8 = base v+56)
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+377))
+    (input : OperandReader (v 12) p len a bs) (dst : w 8 = base v+40)
     (status : rv.mask (rv.join (w 13) (w 14)) 1 = if programValid f x b d then 1 else 0) :
     OperandStep text domain s v pc p len m
       (ReleaseSliceFields.frame (.program indexed) [k] (f::x::b::d::bs)) := by
-  have addr (i : Nat) (small : i < 16) : rv.plus (w 8) i = base v+56 + i := by
+  have addr (i : Nat) (small : i < 16) : rv.plus (w 8) i = base v+40 + i := by
     rw [dst]; exact Nat.mod_eq_of_lt (by have := h.top; have := h.fits 2; omega)
   have next : Link.AtPC text domain s (fuel+6) (site+105) (put w 11 (rv.join (w 13) (w 14)))
       (bodyRAM v w a) := by
@@ -70,8 +70,8 @@ private theorem Long.output (r : Long text start site take)
 
 theorem Long.decodeProgram (r : Long text start site take)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+22) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+241))
-    (input : OperandReader (v 12) p len a bs) (dst : w 8 = base v+56)
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+377))
+    (input : OperandReader (v 12) p len a bs) (dst : w 8 = base v+40)
     (first : w 13 = f.toNat) (second : w 14 = x.toNat) (third : w 15 = b.toNat) :
     OperandStep text domain s v pc p len m
       (ReleaseSliceFields.frame (.program indexed) [k] (f::x::b::d::bs)) := by
@@ -80,8 +80,8 @@ theorem Long.decodeProgram (r : Long text start site take)
     have := h.fits 2
     apply hit.then_segment r.reader.leaf.toImage (by decide)
     rw [r.program.flags, dst,
-      show rv.plus (base v+56) 14 = base v+70 from Nat.mod_eq_of_lt (by omega),
-      show rv.plus (base v+56) 15 = base v+71 from Nat.mod_eq_of_lt (by omega)]
+      show rv.plus (base v+40) 14 = base v+54 from Nat.mod_eq_of_lt (by omega),
+      show rv.plus (base v+40) 15 = base v+55 from Nat.mod_eq_of_lt (by omega)]
     exact Link.Reaches.store rfl (Link.Reaches.store rfl (Link.Reaches.tail _ _ _ _))
   have live (op : Alu) : Nested layout domain v pc u m (decode op w) (flagsRAM v w a) := by
     unfold decode

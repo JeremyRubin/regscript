@@ -316,6 +316,12 @@ class DequeBank:
             offset += 2
         return bytes(self.storage[offset:offset + size])
 
+    def trim(self, front, back):
+        if front > self.count or back > self.count - front:
+            raise ScriptFailure("trim exceeds live count")
+        self.count -= front + back
+        self.head = (self.head + front) % self.capacity if self.count else 0
+
     def pop(self, *, oldest=False):
         value = self.peek(self.count - 1 if oldest else 0)
         if oldest:

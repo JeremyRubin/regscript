@@ -2,7 +2,7 @@
 
 from finney384 import P, WIDTH
 from register_fips205 import BYTE_UNITS, INDEX_BY_ITERATION, ITERATION, byte, emit, static_repeat, zeros
-from register_policy import PolicyOp, WordFormat, word
+from register_policy import PolicyOp, WordFormat, scalar_word
 from register_vm import Op, STACK_DEST, policy_const, policy_op
 
 
@@ -14,7 +14,7 @@ CARRY_BIAS = 1 << 28
 
 
 def _constant(dst, value):
-    return policy_const(dst, word(value))
+    return policy_const(dst, scalar_word(value))
 
 
 def _mul(lo, hi, left, right):

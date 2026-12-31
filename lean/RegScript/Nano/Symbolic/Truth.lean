@@ -15,7 +15,7 @@ theorem writeBytes_eq (dst : Nat) (bs : Bytes) :
     (writeLast_eq (env := env) (ctx := ctx) dst (bs.map literal))
 
 def truthWord (p : Predicate) : Value :=
-  List.replicate 7 (literal 0) ++ [HeaderFacts.select (predicateBit p) (literal 1) (literal 0)]
+  [HeaderFacts.select (predicateBit p) (literal 1) (literal 0)] ++ List.replicate 7 (literal 0)
 
 def writeTruth (dst : Nat) (p : Predicate) : Handler :=
   lastStep (write dst (truthWord p))

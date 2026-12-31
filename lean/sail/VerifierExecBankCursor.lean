@@ -1,3 +1,4 @@
+import RegScript.RV.Verifier.Indexed
 import ExecBankCursorCode
 import VerifierBatch
 
@@ -9,9 +10,9 @@ open Verifier
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem bank_cursor : BankOp.Cursor.Code code 2485 := by
+theorem bank_cursor : BankOp.Cursor.Code code 2498 := by
   refine ⟨⟨_, batch_cursor⟩, ?_, ?_, ?_, ?_, ?_⟩
-  all_goals as_aux_lemma => exact fun _ _ => rfl
+  all_goals intro op w; rw [Indexed.replay_eq]; rfl
 
 run_cmd auditExecution (allowPlatform := true)
 

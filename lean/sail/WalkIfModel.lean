@@ -1,4 +1,5 @@
 import WalkIfCode
+import RegScript.CSource.Physical.ActiveHeader
 
 /-! The size fields are canonical. Use the physical partition to recover
   the start PC, then bound the two arms in the order the code uses. -/
@@ -47,7 +48,8 @@ def scan (len : Nat) (fs : List Saved) (bs : List UInt8) : Answer :=
     | _::rest => first len fs rest
 
 theorem physical (dir : ReleaseControl.Directory) (current : Option Nat) :
-    ReleaseRange.physical dir current n 0x53 bs = ReleaseControl.branch bs := by
+    ReleaseRange.physical Extensions.reader dir current n 0x53 bs = ReleaseControl.branch bs := by
+  change ReleaseRange.physical ReleaseControl.frame dir current n 0x53 bs = _
   cases eq : ReleaseControl.branch bs <;>
     simp [ReleaseRange.physical, ReleaseControl.frame, eq] <;> rfl
 
@@ -64,15 +66,15 @@ private theorem positioned (dir : ReleaseControl.Directory) {size : Nat} {left r
     (remaining : (0x53 :: bs : List UInt8).length ≤ len)
     (ok : ReleaseControl.branch bs = some (.branch cond size left right tail)) :
     pos+size = len-(left.length+right.length+tail.length) := by
-  have part : ReleaseRange.physical dir none 0 0x53 bs =
+  have part : ReleaseRange.physical Extensions.reader dir none 0 0x53 bs =
       some (.branch cond size left right tail) := (physical dir none).trans ok
-  obtain ⟨pre, width, wireEq⟩ := ReleaseRange.partition dir none 0 0x53 bs _ part
+  obtain ⟨pre, width, wireEq⟩ := ReleaseRange.partition Extensions.reader dir none 0 0x53 bs _ part
   rw [wireEq] at cursor remaining
   simp only [List.length_cons, List.length_append] at cursor remaining
   omega
 
 theorem step (g : Grammar) (dir : ReleaseControl.Directory) (current : Option Nat)
-    (read : g.read = ReleaseRange.physical dir current)
+    (read : g.read = ReleaseRange.physical Extensions.reader dir current)
     (wireAt : Native.rangeBytes wire pos len = 0x53 :: bs)
     (remaining : (0x53 :: bs : List UInt8).length ≤ len)
     (cursor : len-(0x53 :: bs : List UInt8).length = pos) :

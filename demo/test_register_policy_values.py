@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from register_policy import PolicyOp, hash_work, value_op, word
+from register_policy import PolicyOp, hash_work, scalar_word, value_op
 from script_vm import ScriptFailure
 
 
@@ -14,7 +14,7 @@ class RegisterPolicyValuesTest(unittest.TestCase):
     def test_bytes_and_booleans(self):
         self.check(PolicyOp.EQUAL, (b"", b"\0"), b"", 1)
         self.check(PolicyOp.EQUAL, (bytes(520), bytes(520)), b"\x01", 65)
-        self.check(PolicyOp.SIZE, (bytes(520),), word(520), 0)
+        self.check(PolicyOp.SIZE, (bytes(520),), scalar_word(520), 0)
         self.check(PolicyOp.NOT, (b"",), b"\x01", 0)
         self.check(PolicyOp.NOT, (bytes(9),), b"\x01", 2)
         self.check(PolicyOp.NOT, (b"\x80",), b"\x01", 1)
@@ -25,10 +25,10 @@ class RegisterPolicyValuesTest(unittest.TestCase):
         self.check(PolicyOp.BOOLOR, (b"\0", bytes(8) + b"x"), b"\x01", 2)
 
     def test_numeric_operations(self):
-        self.check(PolicyOp.NUMEQUAL, (word(128), word(0)), b"", 0)
-        self.check(PolicyOp.LT, (word(-1), word(0)), b"\x01", 0)
-        self.check(PolicyOp.SUB, (word(1), word(2)), word(-1), 0)
-        self.check(PolicyOp.ADD, (word(0x7fffffff), word(1)), word(0x80000000), 0)
+        self.check(PolicyOp.NUMEQUAL, (scalar_word(128), scalar_word(0)), b"", 0)
+        self.check(PolicyOp.LT, (scalar_word(-1), scalar_word(0)), b"\x01", 0)
+        self.check(PolicyOp.SUB, (scalar_word(1), scalar_word(2)), scalar_word(-1), 0)
+        self.check(PolicyOp.ADD, (scalar_word(0x7fffffff), scalar_word(1)), scalar_word(0x80000000), 0)
 
     def test_binary_byte_operations_preserve_width_and_alignment(self):
         # Three plus five bytes costs one unit in either operand order.
@@ -56,11 +56,11 @@ class RegisterPolicyValuesTest(unittest.TestCase):
         self.check(PolicyOp.BYTEREV, (bytes(519) + b"\x01",), b"\x01" + bytes(519), 65)
 
     def test_signed_word_boundaries(self):
-        maximum = word((1 << 63) - 1)
-        minimum = word(-(1 << 63))
-        self.check(PolicyOp.ADD, (maximum, word(1)), minimum, 0)
-        self.check(PolicyOp.SUB, (minimum, word(1)), maximum, 0)
-        self.check(PolicyOp.ADD, (minimum, minimum), word(0), 0)
+        maximum = scalar_word((1 << 63) - 1)
+        minimum = scalar_word(-(1 << 63))
+        self.check(PolicyOp.ADD, (maximum, scalar_word(1)), minimum, 0)
+        self.check(PolicyOp.SUB, (minimum, scalar_word(1)), maximum, 0)
+        self.check(PolicyOp.ADD, (minimum, minimum), scalar_word(0), 0)
         self.check(PolicyOp.LT, (minimum, maximum), b"\x01", 0)
         self.check(PolicyOp.LT, (maximum, minimum), b"", 0)
         self.check(PolicyOp.NUMEQUAL, (maximum, maximum), b"\x01", 0)
@@ -69,7 +69,7 @@ class RegisterPolicyValuesTest(unittest.TestCase):
         for value in (b"", b"\x01", bytes(7), bytes(9)):
             for op in (PolicyOp.ADD, PolicyOp.SUB, PolicyOp.NUMEQUAL, PolicyOp.LT):
                 with self.subTest(op=op, value=value), self.assertRaises(ScriptFailure):
-                    value_op(op, (word(0), value), lambda n: None)
+                    value_op(op, (scalar_word(0), value), lambda n: None)
 
     def test_hashes_and_funding(self):
         for op, expected, calls in (

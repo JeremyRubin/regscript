@@ -1,3 +1,7 @@
+import RegScript.Extensions.Source
+import RegScript.CSource.Public.ActivePool
+import RegScript.CSource.Physical.ActiveDiagnostic
+import RegScript.Extensions.BankSource
 import RegScript.Headline
 import RegScript.Nano.Values.ReductionFold
 import RegScript.ReleaseReduction
@@ -24,6 +28,8 @@ import RegScript.Nano.Mounted.ProductPlan
 import RegScript.CSource.Header.Effects
 import RegScript.Nano.Control.ControlProgram
 import RegScript.Nano.Raw.Evaluation
+import RegScript.Nano.Raw.ActivePlan
+import RegScript.Nano.Raw.Packed
 import RegScript.Nano.Scan.Evaluation
 import RegScript.Nano.Program.Receipt
 import RegScript.Nano.Address
@@ -53,7 +59,7 @@ import RegScript.BankArena
 import RegScript.BankRemoval
 import RegScript.CSourceReleaseBody
 import RegScript.CSource.Batch.Execution
-import RegScript.ReleaseSpend
+import RegScript.ActiveScan
 import RegScript.FourHNativeDecode
 import RegScript.FourHNativeSymbolBounds
 import RegScript.CSource.Batch.Footprint

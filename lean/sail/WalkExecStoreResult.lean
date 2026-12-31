@@ -16,11 +16,11 @@ variable {domain : Nat → Prop} {m a initial : RAM} {v caller : Registers}
   {pc origin size romSize workspace width owner : Nat} {work : Work}
 
 theorem MoveSpace.toPolicySpace (space : MoveSpace domain v origin size romSize workspace width) :
-    PolicySpace domain v origin size 0x19800 romSize := by
+    PolicySpace v origin size 0x1b4f0 romSize := by
   have := space.room
   have := space.wire
   have := space.rom
-  exact ⟨by omega, fun k lo hi => space.mapped k (by omega) (by omega), by omega, by omega⟩
+  exact ⟨by omega, by omega, by omega⟩
 
 theorem StoreWrites.preserve (writes : StoreWrites v workspace width a m)
     (entry : DequeCaller domain v caller pc)

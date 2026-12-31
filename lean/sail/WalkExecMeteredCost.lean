@@ -114,11 +114,18 @@ theorem MeteredEffects.branch {sel : UInt8} {yes : Bool} {n : Nat} {l r : Bytes}
   · simp [model.dispatch, model.source, SourceOp.value.release, source, truth]
   rfl
 
+theorem readActiveLoop (dir : ReleaseControl.Directory) (current : Option Nat)
+    (loops : Nat) (bs : List UInt8) :
+    Extensions.reader dir current loops 0x50 bs =
+      ((readLoop bs).map Prefix.frame).map ReleaseControl.Frame.ordinary :=
+  readLoop_release dir current loops bs
+
 theorem BranchPrefix.Read.frame {x : BranchPrefix} (read : x.Read bs)
     (definition : Option Nat) (depth : Nat) (sel : UInt8) :
-    ReleaseControl.frame dir definition depth 0x53 (sel::bs) = some (.ordinary
+    Extensions.reader dir definition depth 0x53 (sel::bs) = some (.ordinary
       (.branch sel (1+1+Wire.compactWidth x.left+Wire.compactWidth x.right)
         (x.arm true) (x.arm false) x.tail)) := by
+  rw [Extensions.reader, show Extensions.opcode 0x53 (sel::bs) = none from rfl]
   simp [ReleaseControl.frame, read.release]
 
 end Preflight

@@ -71,12 +71,9 @@ theorem readAge_eq (state : Layout (StoreFrame.size bs cs) m) (bytes : UlebSelec
         · rw [if_pos (by omega),if_pos eight,if_pos eight,Option.bind_some,word,wordPins_value r f (value ▸ eight),value]
           split
           · rfl
-          · next large => exact (outside (VM.unsigned (st.registers i)) (Nat.lt_of_not_ge large)).symm
-        · have reject : (if (st.registers i).length=8 then some (VM.unsigned (st.registers i)) else none)=none := if_neg eight
-          rw [reject,Option.bind_none]
-          split
-          · rfl
-          · rfl
+          · next large => exact (outside _ (Nat.lt_of_not_ge large)).symm
+        · simp only [eight, ↓reduceIte]
+          split <;> rfl
       · rw [dif_neg valid,dif_neg valid]
         exact relative state n ord next f bounds ordinal
 

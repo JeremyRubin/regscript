@@ -73,8 +73,8 @@ theorem Maximum.run (code : Maximum (loadLinked text 0) start)
     exact (fields rv).2.trans (absolute x y).1
   have pos : 0 < (if vector then 9 else 8) := by split <;> decide
   have test : Link.AtPC text domain s (fuel + (if vector then 9 else 8))
-      (start + (if acc < diff then (if vector then 530 else 625)
-        else (if vector then 542 else 635))) t m := by
+      (start + (if acc < diff then (if vector then 531 else 626)
+        else (if vector then 543 else 636))) t m := by
     apply hit.then_segment image pos
     rw [code.compare]
     apply pairLoads.run left right

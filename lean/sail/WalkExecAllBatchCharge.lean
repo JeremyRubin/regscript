@@ -22,7 +22,7 @@ structure BatchPaid (e : Main) (lengths storage cursor : Nat) (callerRAM : RAM)
   selection : Selection e.v m id arity
   target : ∃ first wire defn,
     (e.dir.starts.2.zip e.dir.routines)[id.toNat]? = some (first,wire) ∧
-    defs[id.toNat]? = some defn ∧ routineUsing frame e.dir (first,wire) = some defn ∧
+    defs[id.toNat]? = some defn ∧ routineUsing Extensions.reader e.dir (first,wire) = some defn ∧
     Callee e.v m (e.caller 11) e.program e.dir.routines.length id.toNat first wire.length defn.peak
   args : ∃ w fuel, BatchCaller e.domain e.v w e.caller e.pc m e.site e.owner ∧
     Batch.Arguments e.text e.domain s l w (e.site+264) (poolBase e.v) fuel m
@@ -46,7 +46,7 @@ theorem CallReady.batchCharge
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (decision : preflightDecision e.program e.budget = .inr e.dir)
     (parsed : ReleaseDirectory.parse e.program = some (e.dir,fee))
-    (compiled : definitionsUsing frame e.dir = some (.ready defs))
+    (compiled : definitionsUsing Extensions.reader e.dir = some (.ready defs))
     (inputs : (arities e.dir)[id.toNat]? = some arity) :
     if st.remaining = 0 then e.result none s
     else BatchPaid e lengths storage cursor callerRAM l defs cur fs frames ids id arity

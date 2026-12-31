@@ -1,4 +1,6 @@
-import VerifierFetch
+import RegScript.RV.Verifier.Indexed
+import ZstdPC
+import Verifier
 import Zstd.Huffman.EmitCode
 
 namespace RegScript.RV64.SailProof
@@ -8,8 +10,8 @@ open Verifier ZstdOp
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem zstd_emit_symbol : Emit.SymbolCode code 8734 := by
-  exact ⟨fun _ _ => rfl⟩
+theorem zstd_emit_symbol : Emit.SymbolCode code ZstdPC.emit := by
+  constructor <;> intros <;> rw [Indexed.replay_eq] <;> rfl
 
 run_cmd auditExecution (allowPlatform := true)
 

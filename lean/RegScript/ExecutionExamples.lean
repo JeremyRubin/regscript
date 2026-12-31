@@ -1,5 +1,5 @@
 import RegScript.ExecutionBody
-import RegScript.ZstdPageRead
+import RegScript.ExecutionActive
 
 /-! Exercise the full declared execution body, including directory
 parsing and scans. None of these programs asks for host services. -/
@@ -243,5 +243,19 @@ private def batch (last : UInt8) : Bytes := [0x50,last,4,0x5d,1,3,0xff]
 private def literalRecord : Bytes := [0x5d,0,0,1,42,0xff]
 #guard run 0 (boundary-4) literalRecord == none
 #guard run 1 (boundary-4) literalRecord == some (3, 64)
+
+-- TXGET VERSION executes before the call to alias 1 on page 0. Replacing
+-- that page prevents the call. An unassigned selector ends preflight
+-- before either instruction can issue a logical page read.
+private def active (slot selector : UInt8) : Option (Nat × Bytes) := do
+  let tx : Host.Tx := ⟨2, 0, [⟨Vector.replicate 32 0, 0, ⟨1, [0x51]⟩, 0⟩], []⟩
+  let ctx : Extensions.TxGet.Context := ⟨tx, ⟨0, by decide⟩, false, fun _ => none⟩
+  let code := program boundary [0xb1,0x30,selector,0x5c,1]
+  let s ← ExecutionReads.activeRun ctx (some ⟨#[slot]⟩) host code [] 1000000
+  return (s.dispatched, s.registers 1)
+
+#guard active 0 0 == none
+#guard active 1 0 == some (3, Host.le 4 2)
+#guard active 0 13 == some (0, [])
 
 end RegScript.ExecutionExamples

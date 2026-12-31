@@ -86,6 +86,10 @@ int main(void)
     assert(verify(w, &host, SPAN(marker)) == RS_HOST_ERROR);
     s.auth = RS_VALID;
 
+    const uint8_t version[] = {0, 0xb0, 0x30, RS_TX_VERSION};
+    assert(rs_scan_program(w, SPAN(version)) == RS_SCAN_COMPLETE);
+    assert(verify(w, &host, SPAN(version)) == RS_HOST_ERROR);
+
     const uint8_t hash[] = {0, 0x10, 0x3f, 0x2c}, tx[] = {0, 0xd0, 0};
     assert(verify(w, &host, SPAN(hash)) == RS_VALID);
     s.available = false;

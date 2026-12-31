@@ -10,7 +10,7 @@ to 5,016 bytes. [Fixed spend](../demo/vectors/studies/compact_fips205_hints_spen
 [FIPS 205, Algorithms 8, 11, 13, 17 and 20 and §11.2.1](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.205.pdf)
 
 The [current application draft](../slh-dsa-sha2-128s-script.md) uses a
-182-byte RegScript program and an 8,205-byte depth-one witness for the
+167-byte RegScript program and an 8,062-byte depth-one witness for the
 same signature format.
 
 ## Proposed operations

@@ -46,7 +46,7 @@ def replay(vm, upstream, output, *, batched=True, diagnostic=None):
         raise ValueError("the pinned verifier no longer fits the page schedule")
     stream = item[1:]
     entry = RegisterInput(tx.context, (proof, item, tx.control_block))
-    size, decoded = entry.resolve()
+    size, decoded, _ = entry.resolve()
     if decoded != program or decompress(restore(stream)) != program:
         raise ValueError("compact Zstd decoder did not recover the committed program")
     ticks = TICKS_PER_CU * input_allowance(size, decoded)

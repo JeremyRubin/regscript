@@ -1,7 +1,7 @@
 /* Browser host for one-input P2MR transactions. */
+#include "internal.h"
 #include "one_input_host.h"
 
-enum { MAX_INPUT = 4100000 };
 static uint8_t input[MAX_INPUT];
 static uint32_t lengths[FIELDS];
 static RsResult result;
@@ -68,12 +68,13 @@ static unsigned verify(uint32_t version, uint32_t lock_time, uint32_t sequence, 
         used += lengths[i];
     }
     if (lengths[OUTPOINT] != 36 || lengths[AMOUNT] != 8 ||
-        lengths[SPENT_SCRIPT] != (synthetic ? 0u : 34u)) return HOST_ERROR;
+        lengths[SPENT_SCRIPT] != (synthetic ? 0u : 34u) || !index_outputs(&tx) ||
+        tx.fields[FIRST_OUTPUT].len != lengths[FIRST_OUTPUT]) return HOST_ERROR;
     if (!workspace) workspace = rs_workspace_create_memory(RS_STACK_LIMIT);
     if (!workspace) return HOST_ERROR;
     const RsHost verifier = {.user = &tx, .version = version, .lock_time = lock_time,
         .sequence = sequence, .authenticate = commitment, .sighash = transaction_digest, .digest = digest,
-        .domain = domain, .schnorr = schnorr};
+        .domain = domain, .schnorr = schnorr, .transaction = transaction_field};
     RsStatus status = rs_verify_spend(workspace, &verifier, tx.fields, lengths[ANNEX] ? 4 : 3,
                                       NULL, &result);
     if (status == RS_HOST_ERROR) return HOST_ERROR;

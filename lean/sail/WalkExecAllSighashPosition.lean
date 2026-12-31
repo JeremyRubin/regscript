@@ -57,7 +57,7 @@ theorem BaseHandler.sighashPosition
     (ready : WriteState e lengths storage k (pos+2) rest st m work calls cursor)
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (ok : (VM.CCrypto.sighashSlot flag).toNat < 7)
-    (live : BaseOp.ByteCaller e.domain t u (e.start+248) m)
+    (live : BaseOp.ByteCaller e.domain t u (e.start+258) m)
     (byte : u 14 = flag.toNat) (index : u 19 = (VM.CCrypto.sighashSlot flag).toNat)
     (hit : if operand &&& 0x40 == 0 then
         u 12 = 2^64-1 ∧ Link.AtPC e.text e.domain s fuel (sites.base+423) u m
@@ -69,7 +69,7 @@ theorem BaseHandler.sighashPosition
     WriteState e lengths storage k (pos+2) rest {st with cache := next} a work calls cursor ∧
     WalkCaller e.domain e.v w t e.caller e.pc a e.site e.owner ∧
     SighashCache e.domain t a next ∧
-    ∃ r n, BaseOp.Sighash.Live e.domain t r (e.start+248) a i ∧ r 14 = flag.toNat ∧
+    ∃ r n, BaseOp.Sighash.Live e.domain t r (e.start+258) a i ∧ r 14 = flag.toNat ∧
       r 12 = rv.signed 32 next.site.toNat ∧
       Link.AtPC e.text e.domain s n
         (if next.mask &&& (1 <<< VM.CCrypto.sighashSlot flag) != 0 then sites.base+434

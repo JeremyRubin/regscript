@@ -63,7 +63,7 @@ theorem MainEntry.funded
     (initial : readLE m 4 (v 10+24) = calls.toNat) :
     ∃ a, LocalWrites v a (arenaReference v caller m program work) ∧
       RuntimeDirectory domain v a program (caller 11) addr bytes dir ∧
-      (∀ defs, ReleaseControl.definitionsUsing ReleaseControl.frame dir =
+      (∀ defs, ReleaseControl.definitionsUsing Extensions.reader dir =
         some (ReleaseControl.Definitions.ready defs) → Recorded v 0 a defs) ∧
       DispatchPaths text domain s v caller pc a site start workspace slots width dir
         program.length addr bytes.length b bs (bodyCost work cost) calls := by

@@ -146,8 +146,8 @@ outpoint commitment to authenticate the parent transaction's state.
 With the existing two-byte `SIGHASH` encoding, either sketch would use a
 40-byte flat withdrawal program and 37 other witness bytes for the empty stream,
 depth-one control block and framing, for 77 bytes combined. The current
-withdrawal fixture uses 114 program bytes and 141 other witness bytes,
-for 255 bytes combined. In the CTV sketch, committing
+withdrawal fixture uses 108 program bytes and 141 other witness bytes,
+for 249 bytes combined. In the CTV sketch, committing
 to version 2 and sequence 6 already gives the six-block delay under
 BIP 68. The explicit `TIMELOCK` keeps the policy visible in the script.
 [BIP 68](https://bitcoin.org/bip/68/) ·
@@ -164,11 +164,9 @@ a positive payout and hashes the serialized payout chosen by the hot key.
 
 ```text
 READ r10 32;
-BYTEREV r8 r6;
-LT r11 r7 r8;
+LT r11 r7 r6;
 VERIFY r11;
-SUB r8 r8 r7;
-BYTEREV r8 r8;
+SUB r8 r6 r7;
 CONST r9 0x225120;
 HASH r8 32 r8 r9 r10;
 ```
@@ -176,8 +174,9 @@ HASH r8 32 r8 r9 r10;
 The trigger uses that output hash to calculate the CTV or APOAS digest
 above. It hashes the encoded leaf prefix and the digest together under
 `TapLeaf`, then checks the pending output with the existing remainder of
-the trigger. The replacement encodes to 127 bytes for CTV and 155 for
-APOAS. These are byte estimates. The trigger commits to the proposed
+the trigger. The historical estimates of 127 bytes for CTV and 155 for
+APOAS include two byte reversals that the native little-endian amounts
+now let us omit. The trigger commits to the proposed
 two-byte `SIGHASH` instruction as data.
 
 The recovery leaf computes the cold payout from the actual spent amount.
@@ -193,15 +192,17 @@ the transaction fee in this one-input, one-output design.
 ### Sizing the P2MR path operations
 
 These estimates use the original single-sibling accessor. The
-[bank-based draft](../../register-script-introspection.md#loadpath)
+[`LOADPATH` instruction](../../register-script-introspection.md#loadpath)
 replaces the contents of a `u256` region of at least 128 slots with
-the whole path and uses a dynamic fold count. Its encoding and byte
-estimates remain open.
+the whole path and uses a dynamic fold count. In the playground,
+`LOADPATH m0 b0;` takes three bytes and
+`PATH TAPBRANCH r7 r7 m0 b1;` takes five. These sizes exclude the
+bank declaration and any depth check.
 
 In the earlier flat CTV sketch, a 35-byte `CONST` supplies the recovery
 leaf hash. A 94-byte block sorts the replacement and recovery hashes
 using `SLICE` and `LT`, then hashes them with the `TapBranch`
-tag. `PATH` adds height and parent-index fields and orders siblings by
+tag. Addressed `PATH` adds height and parent-index fields and orders siblings by
 index. A P2MR branch hashes only the two children sorted by byte value.
 [Trigger assembly](../wasm/introspection_samples.py) ·
 [RegScript `PATH`](../../register-script.md#addressed-hashing) ·
@@ -260,8 +261,8 @@ which lets it batch inputs without counting the same value twice.
 
 ### Sizing indexed transaction reads
 
-`TXGET dst field [index]` would copy a field from the validator's
-transaction or spent outputs into a register. This estimate assumes a
+`TXGET dst field [index]` copies a field from a
+transaction or spent output into a register. The encoding uses a
 two-byte opcode header with the destination, a one-byte field selector,
 and a one-byte scalar operand for indexed fields. That makes a global
 read three program bytes and an indexed read four.
@@ -274,15 +275,16 @@ read three program bytes and an indexed read four.
 | Indexed output | `OUTPUT_AMOUNT`, `OUTPUT_SCRIPT` | Eight-byte little-endian amount or raw scriptPubKey |
 
 The [selected leaf hash](../../register-script-introspection.md#authenticated-script-paths)
-is also available in the newer draft. The estimates here use the
-selectors above.
+is available as `INPUT_LEAFHASH`. The estimates here use the selectors
+above.
 
 Indexed reads take a nonnegative word and fail if it is out of
-bounds. An amount uses Bitcoin's eight-byte little-endian encoding. A
+bounds. Bitcoin's eight-byte little-endian amounts can pass directly
+from `TXGET` to arithmetic and back into an output preimage. A
 script read returns the script bytes without a length prefix and fails
 if they exceed the VM's 520-byte limit. `INPUT_AMOUNT` and `INPUT_SCRIPT`
 read the previous output selected by that input.
-[Candidate rules and executable model](../../register-script-introspection.md#indexed-transaction-fields) ·
+[Field rules and executable model](../../register-script-introspection.md#indexed-transaction-fields) ·
 [RegScript value limits](../../register-script.md#entry-and-exit) ·
 [BIP 341 spent-output fields](https://bitcoin.org/bip/341/#common-signature-message)
 
@@ -308,22 +310,22 @@ VERIFY_EQUAL r0 b0;
 #### Current encoding with direct reads
 
 Using the [playground programs](../wasm/introspection_samples.py) and
-the proposed read widths, the six guards take 47 bytes. The withdrawal
+the `TXGET` encoding, the six guards take 47 bytes. The withdrawal
 checks sequence 6 instead of `0xfffffffd`. Each program uses one directory
-byte, the guards, four bytes for `INPUT_AMOUNT` and 24 for the existing
+byte, the guards, four bytes for `INPUT_AMOUNT` and 18 for the existing
 fee calculation. These estimates count raw bytes and assume no new digest
 or tree operations.
 
 | Spend | Estimated program bytes | Other witness bytes | Total bytes |
 | --- | ---: | ---: | ---: |
-| Vault trigger | 332 | 135 | 467 |
-| Delayed withdrawal | 124 | 37 | 161 |
-| Vault recovery | 122 | 37 | 159 |
+| Vault trigger | 326 | 135 | 461 |
+| Delayed withdrawal | 118 | 37 | 155 |
+| Vault recovery | 116 | 37 | 153 |
 
 Recovery adds two indexed reads and two `VERIFY_EQUAL` instructions
 to compare the 34-byte script literal and the amount, for 46 more
 bytes. The withdrawal adds a two-byte relative timelock. The trigger
-uses 110 bytes to construct the revised withdrawal leaf, 80 to load
+uses 104 bytes to construct the revised withdrawal leaf, 86 to load
 the recovery hash and compute the branch, 20 to build and check the
 output and 46 to verify the hot-key signature.
 
@@ -364,23 +366,23 @@ program bytes, rounded up. Transaction weight measures block space.
 
 | Spend | Program + other witness = total bytes | Transaction weight / vB | Instructions executed | VM ticks spent |
 | --- | ---: | ---: | ---: | ---: |
-| Vault trigger | 307 + 239 = 546 | 924 / 231 | 48 | 390 |
+| Vault trigger | 301 + 239 = 540 | 918 / 230 | 44 | 386 |
 | Trigger constructing CTV withdrawal | 451 + 246 = 697 | 1,075 / 269 | — | — |
 | Trigger constructing APOAS withdrawal | 479 + 246 = 725 | 1,103 / 276 | — | — |
 | CTV trigger with indexed transaction reads (sketch) | 290 + 135 = 425 | 803 / 201 | — | — |
-| Delayed withdrawal | 114 + 141 = 255 | 633 / 159 | 22 | 100 |
+| Delayed withdrawal | 108 + 141 = 249 | 627 / 157 | 20 | 97 |
 | Delayed withdrawal with CTV digest (sketch) | 40 + 37 = 77 | 455 / 114 | — | — |
 | Delayed withdrawal with APOAS (sketch, before input-count check) | 40 + 37 = 77 | 455 / 114 | — | — |
-| Vault recovery | 117 + 141 = 258 | 636 / 159 | 22 | 101 |
+| Vault recovery | 111 + 141 = 252 | 630 / 158 | 20 | 98 |
 | Vault recovery with indexed transaction reads (sketch) | 132 + 37 = 169 | 547 / 137 | — | — |
-| Counter with P2MR state leaf | 183 + 110 = 293 | 671 / 168 | 72 | 223 |
-| Counter with `OP_RETURN` caboose | 145 + 149 = 294 | 720 / 180 | 33 | 153 |
+| Counter with P2MR state leaf | 183 + 110 = 293 | 671 / 168 | 66 | 219 |
+| Counter with `OP_RETURN` caboose | 139 + 149 = 288 | 714 / 179 | 31 | 150 |
 
 The caboose reuses the contract script and checks one parent TXID.
-Its raw witness costs one more byte than the P2MR state leaf, which
+Its raw witness costs five fewer bytes than the P2MR state leaf, which
 calls the same routine to reconstruct two sorted Merkle roots.
 Adding the 12-byte `OP_RETURN` output costs another 48 weight units,
-so the caboose costs 49 more weight units for this transition.
+so the caboose costs 43 more weight units for this transition.
 
 ### Compact Zstd presentation
 
@@ -391,14 +393,14 @@ The withdrawal and recovery keep their raw programs.
 
 | Spend | Raw program | Selected program item | Selected witness |
 | --- | ---: | ---: | ---: |
-| Vault trigger | 307 | 257 | 496 |
-| Delayed withdrawal | 114 | 114 | 255 |
-| Vault recovery | 117 | 117 | 258 |
-| Counter with P2MR state leaf | 183 | 177 | 287 |
-| Counter with `OP_RETURN` caboose | 145 | 134 | 283 |
+| Vault trigger | 301 | 255 | 494 |
+| Delayed withdrawal | 108 | 108 | 249 |
+| Vault recovery | 111 | 111 | 252 |
+| Counter with P2MR state leaf | 183 | 178 | 288 |
+| Counter with `OP_RETURN` caboose | 139 | 130 | 279 |
 
-The two selected vault witnesses total 751 bytes. The caboose saves
-four witness bytes over the state leaf with compression, but its
+The two selected vault witnesses total 743 bytes. The caboose saves
+nine witness bytes over the state leaf with compression, but its
 additional output still costs 48 weight units.
 
 ### OP_VAULT and CTV
@@ -415,8 +417,8 @@ stream's length prefix. That saves 28 bytes overall relative to the
 Tapscript withdrawal.
 
 The totals include the published witnesses’ item counts and length
-prefixes. Both triggers check one Schnorr signature. The 307-byte
-RegScript trigger embeds 82 bytes of the withdrawal program to build
+prefixes. Both triggers check one Schnorr signature. The 301-byte
+RegScript trigger embeds 76 bytes of the withdrawal program to build
 the next leaf at spend time. `OP_VAULT` handles this inside the opcode,
 along with checking the updated Taproot key and accounting for value.
 
@@ -501,6 +503,6 @@ Its tapscript encodes 265 instructions, including 53 `OP_CAT` instructions and o
 conditionals. The Schnorr check binds the reconstructed transaction
 digest. The state uses a 43-byte P2WSH output with 330 sats and room for
 a four-byte counter and four-byte randomizer in its committed script.
-The 180 vB RegScript example puts a one-byte counter in a zero-value
+The 179 vB RegScript example puts a one-byte counter in a zero-value
 output and checks the digest directly with `SIGHASH DEFAULT`.
 [Raw transaction and state format](https://github.com/Bitcoin-Wildlife-Sanctuary/covenants-examples/blob/main/src/counter/SIGNET.md#step-6-assemble-the-state-update-transaction-using-test_consistency)

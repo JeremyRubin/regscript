@@ -47,7 +47,7 @@ theorem AtRange.sourceIf
     (balance : work.remaining.toNat = st.remaining) (counter : calls = st.dispatched.toUInt32)
     (model : MeteredEffects e) (invoke : ReleaseControl.Invoke ReleaseMachine.State)
     (dir : ReleaseControl.Directory) (definition : Option Nat) :
-    ∃ a, match (ReleaseControl.frame dir definition ids.length 0x53 (sel::bs)).bind
+    ∃ a, match (Extensions.reader dir definition ids.length 0x53 (sel::bs)).bind
         (ReleaseReplay.enter e invoke ids (ifs frames) cur.pos 0x53 st) with
       | none => RangeWrites v a m ∧ ThroughFree text domain s v caller pc a site owner false
       | some (.branch yes u) =>

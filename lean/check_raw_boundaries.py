@@ -1,7 +1,7 @@
 """Replay authenticated bank, hash, word, positioned SIGHASH and curve spends in each VM.
 
 Build regscript_bench with Lake and make bench in interpreter first. Pass
---nano-raw to include the closed scalar program on original spend inputs.
+--nano-raw to expand the active scalar witness circuit.
 """
 
 import argparse
@@ -63,7 +63,8 @@ def main():
     args = parser.parse_args()
     lean = LEAN / ".lake/build/bin/regscript_bench"
     regular = ROOT / "interpreter" / os.environ.get("BUILD", "build") / "regscript_bench"
-    modes = {"Regular": [regular], "Base": [lean], "Integrated Nano": [lean, "--nano"]}
+    modes = {"Regular": [regular], "Base": [lean], "Integrated Nano": [lean, "--nano"],
+             "Packed Nano": [lean, "--nano-packed"]}
     if args.nano_raw:
         modes["Scalar Nano"] = [lean, "--nano-raw"]
 

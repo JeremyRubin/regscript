@@ -1,3 +1,4 @@
+import VerifierFetch
 import Zstd.Build.ScatterVerifier
 import Zstd.Build.Placement
 
@@ -70,10 +71,10 @@ theorem ScatterState.initial (h : Frame domain w log freq) (fixed : Fixed w t lo
   exact ⟨⟨setupFixed rv fixed, stride.trans step, mask.trans sub, same.trans bound, index⟩, pos⟩
 
 theorem ScatterState.next (reg : ScatterState w t log high symbol)
-    (hit : Link.AtPC text domain s fuel (9619+37) t m)
+    (hit : Link.AtPC text domain s fuel (ZstdPC.buildFse+37) t m)
     (h : Frame domain w log freq) (inside : symbol < freq.length) :
     ScatterState w (put t 16 (symbol+1)) log high (symbol+1) ∧
-      Link.AtPC text domain s (fuel+2) (if symbol+1 = freq.length then 9619+53 else 9619+39)
+      Link.AtPC text domain s (fuel+2) (if symbol+1 = freq.length then ZstdPC.buildFse+53 else ZstdPC.buildFse+39)
         (put t 16 (symbol+1)) m := by
   have := h.valid.cap
   refine ⟨⟨reg.toFixed.scatterKeep ?_, reg.stride, reg.mask, reg.bound, rfl⟩, ?_⟩
@@ -111,11 +112,11 @@ private theorem frequencySign {f : Int} (lo : -1 ≤ f) (hi : f ≤ 512) :
   exact ⟨by omega, fun _ => rfl⟩
 
 theorem ScatterState.load (reg : ScatterState w t log high symbol)
-    (hit : Link.AtPC text domain s fuel (9619+39) t m) (h : Frame domain w log freq)
+    (hit : Link.AtPC text domain s fuel (ZstdPC.buildFse+39) t m) (h : Frame domain w log freq)
     (data : Frequencies w m freq) {f : Int} (head : freq[symbol]? = some f) :
     ∃ u, ScatterState w u log high symbol ∧ u 17 = t 17 ∧
       (f.toNat ≠ 0 → u 7 = f.toNat) ∧
-      Link.AtPC text domain s (fuel+4) (if f.toNat = 0 then 9619+37 else 9619+43) u m := by
+      Link.AtPC text domain s (fuel+4) (if f.toNat = 0 then ZstdPC.buildFse+37 else ZstdPC.buildFse+43) u m := by
   have inside := (List.getElem?_eq_some_iff.mp head).choose
   have limits := h.valid.range f (List.mem_of_getElem? head)
   have := h.limit

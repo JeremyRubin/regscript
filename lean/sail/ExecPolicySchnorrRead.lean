@@ -62,9 +62,9 @@ theorem ReadCode.run (code : ReadCode text bytes addr policy operand)
     (wire : Mapped domain len p) (input : OperandReader (v 11) p len m (l::r::q::bs))
     (apart : p+len ≤ base v ∨ v 2 ≤ p)
     (rom : Link.Rodata domain addr bytes m) (safe : addr+bytes.length ≤ base v ∨ v 2 ≤ addr)
-    (key : Resolve text domain s v pc (policy+276) source 16 m l x)
-    (signature : Resolve text domain s v pc (policy+282) source 576 m r y)
-    (message : Resolve text domain s v pc (policy+288) source 560 m q z) :
+    (key : Resolve text domain s v pc (policy+280) source 16 m l x)
+    (signature : Resolve text domain s v pc (policy+286) source 576 m r y)
+    (message : Resolve text domain s v pc (policy+292) source 560 m q z) :
     ∃ h, Scratch v h m ∧
       match x, y, z with
       | some pk, some sig, some msg => ∃ n u i j d,
@@ -73,7 +73,7 @@ theorem ReadCode.run (code : ReadCode text bytes addr policy operand)
         Span domain v h 16 i pk ∧ Retained v i pk ∧
         Span domain v h 576 j sig ∧ Retained v j sig ∧
         Span domain v h 560 d msg ∧ Retained v d msg ∧
-        Link.AtPC text domain s n (policy+294) u h
+        Link.AtPC text domain s n (policy+298) u h
       | _, _, _ => Answer text domain s v pc h false := by
   have target := code.target (m := saved v m) (domain := domain)
     ⟨rom.mapped, fun i hi => (saved.keep stack.room (by omega)).trans (rom.bytes i hi)⟩

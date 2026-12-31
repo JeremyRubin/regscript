@@ -25,7 +25,7 @@ structure Dispatch (e : Main) (effects : ReleaseControl.Effects State) : Prop wh
   meter : UnitDispatch effects
 
 theorem Dispatch.ordinary (d : Dispatch e effects)
-    (read : frame e.dir none loops b tail = some (.ordinary (.op args rest)))
+    (read : Extensions.reader e.dir none loops b tail = some (.ordinary (.op args rest)))
     (step : ServicePaidStep svc e inv effects defs k pos b tail (effects.ordinary k.ids pos b args)
       (e.live inv k (pos+1+args.length) rest))
     (live : e.live inv k pos (b::tail) st s) :
@@ -35,7 +35,7 @@ theorem Dispatch.ordinary (d : Dispatch e effects)
   step.dispatch d.headers d.finish d.entry d.meter read (by simp) live
 
 theorem Dispatch.special (d : Dispatch e effects)
-    (read : frame e.dir none loops b tail = some (.special atom rest))
+    (read : Extensions.reader e.dir none loops b tail = some (.special atom rest))
     (step : ServicePaidStep svc e inv effects defs k pos b tail
       (fun u => runAtom effects (invokeFuel effects defs (e.dir.routines.length-e.activation.stack.length)) k.ids k.ifs pos u atom)
       (e.live inv k (pos+1+tail.length-rest.length) rest))
@@ -57,7 +57,7 @@ def armPost (e : Main) (inv : DataInvariant) (k : Scope) (start : Nat)
   else e.live inv arm (start+yes.length) no result.2
 
 theorem Dispatch.branch (d : Dispatch e effects)
-    (read : frame e.dir none loops b tail = some (.ordinary (.branch cond n yes no rest)))
+    (read : Extensions.reader e.dir none loops b tail = some (.ordinary (.branch cond n yes no rest)))
     (step : PaidStep e inv effects defs k pos b tail (choose effects k cond)
       (armPost e inv k (pos+n) yes no rest))
     (live : e.live inv k pos (b::tail) st s) :
@@ -71,7 +71,7 @@ def payBody (effects : ReleaseControl.Effects State) (body : Bytes) (st : State)
   effects.debit ((body.length+7)/8) st
 
 theorem Dispatch.loop (d : Dispatch e effects)
-    (read : frame e.dir none loops b tail = some (.ordinary (.loop last body rest)))
+    (read : Extensions.reader e.dir none loops b tail = some (.ordinary (.loop last body rest)))
     (step : PaidStep e inv effects defs k pos b tail (payBody effects body)
       (e.live inv (k.visit (pos+3) last body rest 0) (pos+3) body))
     (live : e.live inv k pos (b::tail) st s) :

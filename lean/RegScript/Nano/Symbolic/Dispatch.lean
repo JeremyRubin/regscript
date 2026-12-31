@@ -72,13 +72,13 @@ def releaseHost (ctx : VM.Context) (program : Bytes) : Host where
 
 /-- Only the witness length is needed to construct the circuit. -/
 def circuit (ctx : VM.Context) (program : Bytes) (length budget : Nat) : Predicate :=
-  Program.predicate (backend ordinary) (releaseHost ctx program)
+  Program.predicate ReleaseControl.frame (backend ordinary) (releaseHost ctx program)
     program length budget
 
 theorem circuit_eq (ctx : VM.Context) (program : Bytes) (budget : Nat) (w : Vector UInt8 n) :
     (circuit ctx program n budget).eval (assignment w) =
       (ReleaseInterpreter.run (releaseHost ctx program) program w.toList budget).isSome :=
-  Program.predicate_eq (releaseHost ctx program) program budget w
+  Program.predicate_eq ReleaseControl.frame (releaseHost ctx program) program budget w
     (backend_eq (releaseHost ctx program) w
       (ordinary_eq rfl rfl))
 

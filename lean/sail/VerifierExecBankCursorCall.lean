@@ -1,3 +1,4 @@
+import RegScript.RV.Verifier.Indexed
 import ExecBankCursorCallCode
 import VerifierExecBankCursor
 
@@ -9,10 +10,12 @@ open Verifier
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem bank_cursor_call : BankOp.Cursor.CallCode code 2526 2335 := by
-  refine ⟨?_, rfl, fun _ => rfl, ?_, rfl, fun _ => rfl,
-    ?_, ?_, ?_, ?_, ?_, ?_, fun _ => rfl, fun _ => rfl⟩
-  all_goals as_aux_lemma => exact fun _ _ => rfl
+theorem bank_cursor_call : BankOp.Cursor.CallCode code 2539 2348 := by
+  constructor
+  case branch => intro w; rw [Indexed.replay_eq]; rfl
+  all_goals intros
+  all_goals first | rw [Indexed.replay_eq] | rw [Indexed.direct_eq]
+  all_goals rfl
 
 run_cmd auditExecution (allowPlatform := true)
 

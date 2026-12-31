@@ -2,7 +2,7 @@
  * Transaction integer fields use the little-endian host ABI. */
 #ifndef REGSCRIPT_ONE_INPUT_HOST_H
 #define REGSCRIPT_ONE_INPUT_HOST_H
-#include "register_script.h"
+#include "internal.h"
 #include "sha256.h"
 #include <string.h>
 
@@ -16,6 +16,71 @@ typedef struct {
     bool synthetic;
     uint8_t leaf[32], script[34], aggregates[5][32], single_output[32], annex[32];
 } Tx;
+
+enum { MAX_INPUT = 4100000 };
+/* Each serialized output uses at least eight amount bytes and a length
+ * byte. Index once per replay so TXGET in a loop never scans a prefix. */
+static uint32_t output_offsets[MAX_INPUT / 9], output_count;
+
+/* Both hosts supply a contiguous output list. Split off the first
+ * output for SIGHASH_SINGLE while indexing the complete list. */
+static bool index_outputs(Tx *tx)
+{
+    RsSpan first = tx->fields[FIRST_OUTPUT];
+    if (first.len > MAX_INPUT || tx->fields[OTHER_OUTPUTS].len > MAX_INPUT - first.len) return false;
+    Reader r = {.bytes = {first.data, first.len + tx->fields[OTHER_OUTPUTS].len}};
+    output_count = 0;
+    while (r.pos < r.bytes.len) {
+        size_t start = r.pos;
+        uint64_t size;
+        if (!rs_take(&r, 8, NULL) || !rs_compact(&r, &size) || size > r.bytes.len - r.pos)
+            return false;
+        r.pos += (size_t)size;
+        if (!output_count) {
+            tx->fields[FIRST_OUTPUT].len = r.pos;
+            tx->fields[OTHER_OUTPUTS] = (RsSpan){first.data + r.pos, r.bytes.len - r.pos};
+        }
+        output_offsets[output_count++] = (uint32_t)start;
+    }
+    return output_count > 0;
+}
+
+static RsStatus transaction_field(void *user, unsigned field, uint64_t index, RsSpan *value)
+{
+    const Tx *tx = user;
+    static const uint32_t zero = 0, one = 1;
+    if (field == RS_TX_OUTPUT_AMOUNT || field == RS_TX_OUTPUT_SCRIPT) {
+        if (index >= output_count) return RS_INVALID;
+        RsSpan first = tx->fields[FIRST_OUTPUT];
+        Reader r = {.bytes = {first.data, first.len + tx->fields[OTHER_OUTPUTS].len}, .pos = output_offsets[index]};
+        if (!rs_take(&r, 8, value)) return RS_HOST_ERROR;
+        if (field == RS_TX_OUTPUT_SCRIPT) {
+            uint64_t size;
+            if (!rs_compact(&r, &size) || !rs_take(&r, (size_t)size, value)) return RS_HOST_ERROR;
+        }
+        return RS_VALID;
+    }
+    if (index) return RS_INVALID;
+    /* Both hosts use a little-endian ABI. */
+    switch (field) {
+    case RS_TX_VERSION: *value = (RsSpan){(const uint8_t *)&tx->version, 4}; break;
+    case RS_TX_LOCKTIME: *value = (RsSpan){(const uint8_t *)&tx->lock_time, 4}; break;
+    case RS_TX_INPUT_COUNT: *value = (RsSpan){(const uint8_t *)&one, 4}; break;
+    case RS_TX_OUTPUT_COUNT: *value = (RsSpan){(const uint8_t *)&output_count, 4}; break;
+    case RS_TX_INPUT_INDEX: *value = (RsSpan){(const uint8_t *)&zero, 4}; break;
+    case RS_TX_HAS_ANNEX: *value = (RsSpan){(const uint8_t *)(tx->fields[ANNEX].len ? &one : &zero), 1}; break;
+    case RS_TX_INPUT_LEAFHASH: *value = SPAN(tx->leaf); break;
+    case RS_TX_INPUT_PREVOUT: *value = tx->fields[OUTPOINT]; break;
+    case RS_TX_INPUT_SEQUENCE: *value = (RsSpan){(const uint8_t *)&tx->sequence, 4}; break;
+    case RS_TX_INPUT_AMOUNT: *value = tx->fields[AMOUNT]; break;
+    case RS_TX_INPUT_SCRIPT: *value = SPAN(tx->script); break;
+    case RS_TX_INPUT_PATH:
+        *value = (RsSpan){tx->fields[CONTROL].data + 1, tx->fields[CONTROL].len - 1};
+        break;
+    default: return RS_INVALID;
+    }
+    return RS_VALID;
+}
 
 static RsSpan compact(size_t n, uint8_t out[5])
 {

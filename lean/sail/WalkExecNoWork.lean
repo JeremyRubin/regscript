@@ -75,7 +75,7 @@ theorem MainEntry.noWork
     ∃ a, LocalWrites v a (arenaReference v caller m program work) ∧
       FinishedPaths text domain s v caller pc a site workspace slots width dir
         (fun p => FreshProgram v p (storageBytes dir) (caller 11) program.length)
-        (ReleaseInterpreter.runWithEffects services ReleaseControl.frame host program stream
+        (ReleaseInterpreter.runWithEffects services Extensions.reader host program stream
           work.remaining.toNat).isSome := by
   rw [preflightDecision.depleted decision nonempty cost services debit]
   have small : readLE m 4 (v 10+24) < 2^32 := read_fits _ _ _

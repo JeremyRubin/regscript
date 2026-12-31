@@ -28,7 +28,8 @@ def StoreWrites (v : Registers) (workspace width : Nat) (a m : RAM) :=
     (k < workspace+3080 ∨ workspace+3080+15*width ≤ k) → a k = m k
 
 theorem RangeWrites.store (same : RangeWrites v a m) : StoreWrites v workspace width a m :=
-  fun k sp pos fee flags _ _ => same k (by omega) pos fee flags
+  fun k sp pos fee flags _ _ => same k
+    (sp.imp_left (fun lt => Nat.lt_of_lt_of_le lt (Nat.sub_le_sub_left (show writerDepth ≤ execStackDepth by decide) (v 2)))) pos fee flags
 
 theorem StoreWrites.trans (last : StoreWrites v workspace width z a)
     (first : StoreWrites v workspace width a m) : StoreWrites v workspace width z m :=

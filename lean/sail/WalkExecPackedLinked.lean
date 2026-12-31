@@ -1,5 +1,5 @@
 import WalkExecMoveLinked
-import WalkExecPackedCall
+import WalkExecPackedDispatch
 
 /-! Check rs_policy_op, rs_packed_slice, rs_packed_product and
   rs_deque_op at their actual call sites in the linked rs_walk_step. -/
@@ -9,13 +9,13 @@ open Verifier WalkBatch.Preflight
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem exec_packed : PackedCode text walkStart 2323 4960 3712 4664 2526 := by
-  refine ⟨exec_move, ⟨walk_policy.slice.entry.mode, ?_, by decide +kernel⟩,
-    ⟨walk_policy.product.scan, ?_, by decide +kernel⟩, ⟨_, bank_entry⟩,
-    ?_, by decide +kernel, ?_⟩
-  · intro op w; rfl
-  · intro op w; rfl
-  · intro op w; rfl
+theorem exec_packed : PackedCode text walkStart 2336 5333 3941 4973 2539 := by
+  refine ⟨exec_move, ⟨walk_policy.slice.entry.mode, ?_⟩,
+    ⟨walk_policy.product.scan, ?_⟩, ⟨_, bank_entry⟩, ?_, ?_⟩
+  · rw [show loadLinked text 0 = code from rfl, Indexed.direct_eq]; rfl
+  · rw [show loadLinked text 0 = code from rfl, Indexed.direct_eq]; rfl
+  · rw [show loadLinked text 0 = code from rfl, Indexed.direct_eq]; rfl
+  rw [show loadLinked text 0 = code from rfl, Indexed.replay_eq]
   intro route op w
   unfold packedResume
   repeat' first | split | rfl

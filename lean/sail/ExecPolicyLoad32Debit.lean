@@ -19,7 +19,7 @@ variable {domain : Nat → Prop} {s : Cpu} {v w : Registers} {m : RAM} {text : L
 private theorem Code.check (code : Code (loadLinked text 0) policy take)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+42) w m)
     (active : Active domain v w pc m) (machine : VerifyMachine domain v m work) :
-    Link.AtPC text domain s (fuel+2) (if work.remaining.toNat = 0 then policy+876 else policy+44)
+    Link.AtPC text domain s (fuel+2) (if work.remaining.toNat = 0 then policy+897 else policy+44)
       (put w 10 (rv.signed 32 work.remaining.toNat)) m := by
   have zero : rv.signed 32 work.remaining.toNat = 0 ↔ work.remaining.toNat = 0 := by
     simp only [rv, sx]

@@ -12,8 +12,6 @@ typedef struct {
     uint16_t visits_left; /* Zero visits_left denotes IF. */
 } Frame;
 
-typedef enum { INVALID, COMPLETE, SUCCESS_MARKER, WALK_MORE } Outcome;
-
 typedef struct {
     Reader reader;
     Frame frames[MAX_IF + MAX_REPEAT];

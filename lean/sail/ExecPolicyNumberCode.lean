@@ -1,9 +1,9 @@
-import ExecPolicyPairFetch
+import ExecPolicyPackCompactBytes
 import RegScript.ReleaseWords
 
-/-! The arithmetic operands share a numeric conversion. The first
-  saves its result in s4, keeping the reader in s3. The second
-  uses a0 for the result and leaves s4 intact. -/
+/-! The two arithmetic operands and the four packed-product operands
+  share this numeric conversion with rs_extension_word. The branch
+  sites, stack offsets and destination register differ. -/
 namespace RegScript.RV64.SailProof.PolicyOp.Number
 
 noncomputable section
@@ -11,72 +11,73 @@ noncomputable section
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1200000
 
-def reg (side : Bool) := if side then 10 else 20
-def entry (side : Bool) := if side then 535 else 78
-def signed (side : Bool) := if side then 826 else 504
-def done (side : Bool) := if side then 846 else 524
+structure Site where
+  entry : Nat
+  wide : Nat
+  single : Nat
+  done : Nat
+  fail : Nat
+  slot : Nat
+  span : Nat
+  reg : Nat
 
-def sourceReg (side : Bool) := if side then 10 else 11
-def lengthReg (side : Bool) := if side then 11 else 10
-def ptrReg (side : Bool) := if side then 12 else 11
-def digitReg (side : Bool) := if side then 13 else 12
+def tagged (w : Registers) (sel : Nat) :=
+  let sign := rv.signed 8 sel
+  put (put (put w 11 sign) 10 (rv.mask sign 255)) 12 15
 
-def tagged (side : Bool) (w : Registers) (sel : Nat) := put (put w (sourceReg side) sel) (lengthReg side) 15
-def sized (side : Bool) (w : Registers) (len : Nat) := put (put w (sourceReg side) len) (lengthReg side) 8
+def masked (w : Registers) := put (put w 10 (rv.mask (w 10) 240)) 11 32
 
-def loaded (side : Bool) (op : Alu) (w : Registers) (len : Nat) :=
-  let hi := op.left (w (sourceReg side)) 56
-  let t := put (put w 12 hi) (lengthReg side) len
-  put (put t 12 (srai hi 56)) 13 (op.plus 0 64)
+/-- The optimizer assembles the low and high halves separately.
+  Arguments are in descending order of significance. -/
+def gather (op : Alu) (w : Registers) (p a b c d e f g h : Nat) :=
+  let t := put (put (put (put (put w 10 p) 11 g) 12 f) 13 e) 14 h
+  let t := put (put (put t 11 (op.left g 8)) 12 (op.left f 16)) 13 (op.left e 24)
+  let t := put (put t 11 (op.join (t 11) h)) 12 (op.join (t 12) (t 13))
+  let t := put (put (put (put t 13 d) 14 c) 15 b) 10 a
+  let t := put (put t 13 (op.left d 32)) 14 (op.left c 40)
+  let t := put (put t 13 (op.join (t 13) (t 14))) 11 (op.join (t 11) (t 12))
+  let t := put t 15 (op.left b 48)
+  let t := put t 13 (op.join (t 13) (t 15))
+  put (put t 11 (op.join (t 11) (t 13))) 10 (op.left a 56)
 
-def masked (side : Bool) (w : Registers) :=
-  put (put (put w (ptrReg side) (rv.mask (w (sourceReg side)) 240)) (digitReg side) 32) (reg side) 0
+structure ReadCode (code : List Insn) (site : Site) : Prop where
+  tag : ∀ w, runSegment code rv 4 site.entry w =
+    .read 1 (rv.plus (w 2) site.slot) fun sel =>
+      let t := tagged w sel
+      if t 10 < 15 then .tail (address site.wide) t else .tail (address (site.entry+4)) t
+  bank : ∀ w, runSegment code rv 2 (site.entry+4) w =
+    let t := put w 12 64
+    if rv.signedKey (w 11) ≥ rv.signedKey 64 then .tail (address site.wide) t
+    else .tail (address (site.entry+6)) t
+  literal : ∀ w, runSegment code rv 3 (site.entry+6) w =
+    let t := masked w
+    if t 10 ≠ 32 then .tail (address site.single) t else .tail (address (site.entry+9)) t
+  zero : ∀ w, runSegment code rv 2 (site.entry+9) w =
+    .tail (address site.done) (put w site.reg 0)
+  width : ∀ w, runSegment code rv 3 site.wide w =
+    .read 8 (rv.plus (w 2) (site.span+8)) fun len =>
+      let t := put (put w 10 len) 11 8
+      if len ≠ 8 then .tail (address site.fail) t else .tail (address (site.wide+3)) t
+  word : ∀ op w, runSegment code op 24 (site.wide+3) w =
+    Pack.octets .number op (w 2) site.span fun p a b c d e f g h =>
+      let t := gather op w p a b c d e f g h
+      .tail (address site.done) (put t site.reg (op.join (t 11) (t 10)))
+  length : ∀ w, runSegment code rv 3 site.single w =
+    .read 8 (rv.plus (w 2) (site.span+8)) fun len =>
+      let t := put (put w 10 len) 11 1
+      if len ≠ 1 then .tail (address site.fail) t else .tail (address (site.single+3)) t
+  byte : ∀ op w, runSegment code op 2 (site.single+3) w =
+    .read 8 (op.plus (w 2) site.span) fun p =>
+    .read 1 (op.plus p 0) fun b =>
+      .tail (address site.done) (put (put w 10 p) site.reg b)
 
-def start (side : Bool) (op : Alu) (w : Registers) (p : Nat) :=
-  put (put (put w (reg side) (op.plus 0 0)) (ptrReg side) p) (lengthReg side) (op.plus p (w (lengthReg side)))
+def operand (policy : Nat) (side : Bool) : Site :=
+  ⟨policy + if side then 607 else 78, policy + if side then 846 else 508,
+   policy + if side then 938 else 591, policy + if side then 943 else 596,
+   policy+896, 576, 16, if side then 10 else 20⟩
 
-def advance (side : Bool) (op : Alu) (w : Registers) (b : Nat) :=
-  let hi := op.left (w (reg side)) 8
-  let t := put (put w (digitReg side) b) (reg side) hi
-  put (put t (ptrReg side) (op.plus (w (ptrReg side)) 1)) (reg side) (op.join hi b)
-
-structure Code (code : List Insn) (policy : Nat) (side : Bool) : Prop where
-  tag : ∀ w, runSegment code rv 3 (policy+entry side) w =
-    .read 1 (rv.plus (w 2) 576) fun sel =>
-      let t := tagged side w sel
-      if sel ≥ 15 then .tail (address (policy+signed side)) t
-      else .tail (address (policy+entry side+3)) t
-  width : ∀ w, runSegment code rv 3 (policy+entry side+3) w =
-    .read 8 (rv.plus (w 2) 24) fun len =>
-      let t := sized side w len
-      if len ≠ 8 then .tail (address (policy+875)) t
-      else .tail (address (policy+entry side+6)) t
-  direct : ∀ w, runSegment code rv 1 (policy+entry side+6) w =
-    .tail (address (policy+signed side+12)) w
-  bank : ∀ op w, runSegment code op 5 (policy+signed side) w =
-    .read 8 (op.plus (w 2) 24) fun len =>
-      let t := loaded side op w len
-      if op.signedKey (t 12) < op.signedKey (t 13) then .tail (address (policy+signed side+7)) t
-      else .tail (address (policy+signed side+5)) t
-  check : ∀ w, runSegment code rv 2 (policy+signed side+5) w =
-    let t := put w 12 8
-    if w (lengthReg side) ≠ 8 then .tail (address (policy+875)) t
-    else .tail (address (policy+signed side+7)) t
-  zero : ∀ w, runSegment code rv 4 (policy+signed side+7) w =
-    let t := masked side w
-    if rv.mask (w (sourceReg side)) 240 = 32 then .tail (address (policy+done side)) t
-    else .tail (address (policy+signed side+11)) t
-  empty : ∀ w, runSegment code rv 1 (policy+signed side+11) w =
-    if w (lengthReg side) = 0 then .tail (address (policy+done side)) w
-    else .tail (address (policy+signed side+12)) w
-  init : ∀ op w, runSegment code op 3 (policy+signed side+12) w =
-    .read 8 (op.plus (w 2) 16) fun p =>
-      .tail (address (policy+signed side+15)) (start side op w p)
-  byte : ∀ op w, runSegment code op 5 (policy+signed side+15) w =
-    .read 1 (op.plus (w (ptrReg side)) 0) fun b =>
-      let t := advance side op w b
-      if t (ptrReg side) ≠ w (lengthReg side) then .tail (address (policy+signed side+15)) t
-      else .tail (address (policy+done side)) t
+abbrev Code (code : List Insn) (policy : Nat) (side : Bool) :=
+  ReadCode code (operand policy side)
 
 end
 

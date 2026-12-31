@@ -1,6 +1,6 @@
 import ExecHashChainCall
 import ExecHashRoundsState
-import WalkExecAllChainOperand
+import WalkExecAllChainSeed
 import WalkExecAllServiceView
 
 /-! The helper's private frame fits below the CHAIN caller. Its output and
@@ -51,14 +51,14 @@ private theorem BaseHandler.roundsStack
   refine ⟨fits,req.link,by omega,?_⟩
   intro i lo hi
   unfold Rounds.base at lo hi
-  exact handler.space.mapped i (by omega) (by omega)
+  exact handler.ctrl.entry.stack i (by omega) (by omega)
 
 theorem BaseHandler.chainSetup
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (abi : BaseArgs e.v v e.start b)
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
     (descriptors : SegmentOp.Descriptors e.domain m (HashOp.base v+184) parts (SegmentValid e))
-    (span : HashSpan e lengths storage prior v m 48 p seed)
+    (span : ChainSeed e v m p seed)
     (services : ServiceTable e svc m table) (field : readLE m 8 (v 10+8) = table)
     (count : parts.length ≤ 62) (len : seed.length = size) (sizeBound : size ≤ 32)
     (low : 1 ≤ width) (high : width ≤ 8) (stopBound : stop ≤ 255) (order : first < stop)
@@ -85,7 +85,7 @@ theorem BaseHandler.chainSetup
   refine ⟨handler.roundsStack abi req hit, by omega, by omega, ?_, by omega,
     by omega, by omega, by omega, by omega, req.count, by omega, by omega, ?_,
     by rw [machine]; exact data.mapped, by rw [machine]; exact data.room, by omega,
-    by rw [machine]; exact field, services.mapped, services.room, ?_, services.user,
+    by rw [machine]; exact field, services.cryptoSlots, services.cryptoRoom, ?_, services.user,
     services.digest, by rw [req.seed]; exact span.borrow, by omega, ?_, ?_⟩
   · exact fun i lo hi => req.stack.mapped i (by omega) (by omega)
   · exact fun i lo hi => req.stack.mapped i (by omega) (by omega)

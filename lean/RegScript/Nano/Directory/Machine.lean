@@ -495,12 +495,15 @@ private theorem fields_eq (st : DirectoryFile.State cap rows) (a b c : Row) :
   let x := st.word a; let y := st.word b; let z := st.word c
   change ((z ++ (y ++ x)).extractLsb' 0 32 = x) ∧ ((z ++ (y ++ x)).extractLsb' 32 32 = y) ∧
     ((z ++ (y ++ x)).extractLsb' 64 32=z)
-  bv_decide
+  bv_normalize
 
 private theorem publishBank (st : DirectoryFile.State cap rows) (i : Fin 64) (v : BitVec 225) :
     (if v.getLsbD 224 then some ((descriptor i).foldl (store v) st) else none) =
       (DirectoryBank.decode v).map (fun (b,endPos) => putBank i st b endPos) := by
-  have crop : (v.extractLsb' 128 64).setWidth 32 = v.extractLsb' 128 32 := by bv_decide
+  have crop : (v.extractLsb' 128 64).setWidth 32 = v.extractLsb' 128 32 := by
+    apply BitVec.toNat_inj.mp
+    simp only [BitVec.toNat_setWidth, BitVec.extractLsb'_toNat]
+    omega
   cases high : v.getLsbD 224
   · simp only [DirectoryBank.decode,high,Bool.false_eq_true,if_false,Option.map_none]
   · simp only [DirectoryBank.decode,high,if_true,Option.map_some,descriptor,List.foldl_cons,List.foldl_nil,
@@ -682,7 +685,7 @@ private theorem u32Op_eq (e : BVExpr 32) (room : (Circuit.wordProgram e).size≤
     (a b dst : Row) (safe : dst≠live) (st : DirectoryFile.State cap rows) :
     (u32Op cap e room a b dst safe).effect st = some (st.set dst (e.eval (setup st a b live))) := by
   change some (st.set dst ((e.eval _).extractLsb' 0 32)) = _
-  have ident (v : BitVec 32) : v.extractLsb' 0 32 = v := by bv_decide
+  have ident (v : BitVec 32) : v.extractLsb' 0 32 = v := by bv_normalize
   rw [ident]; rfl
 
 /-- Select the extension bytes in the physical source, zero-extending at
@@ -831,7 +834,7 @@ private theorem lengthOp_eq (i : Fin 255) (s : DirectoryFile.State cap rows) :
   obtain ⟨x,y,_⟩ := fields_eq u live position live
   have sub : diff.eval (setup u live position live) = u.word live-u.word position := by
     simp only [diff,BVExpr.eval_bin,BVBinOp.eval_add,BVExpr.eval_un,BVUnOp.eval_not,BVExpr.eval_const,x,y]
-    bv_decide
+    rw [BitVec.sub_eq_add_neg, BitVec.neg_eq_not_add]; rfl
   rw [sub]
   apply congrArg ((signatureEffect i (u.set (returnsRow i) (u.word live-u.word position))).bind)
   funext v
@@ -848,7 +851,7 @@ private theorem finalWords (st : DirectoryFile.State cap rows) :
   obtain ⟨x,y,_⟩ := fields_eq st live position live
   have subtract : diff.eval (setup st live position live) = st.word live-st.word position := by
     simp only [diff,BVExpr.eval_bin,BVBinOp.eval_add,BVExpr.eval_un,BVUnOp.eval_not,BVExpr.eval_const,x,y]
-    bv_decide
+    rw [BitVec.sub_eq_add_neg, BitVec.neg_eq_not_add]; rfl
   rw [subtract]
   let s := st.set mainSize (st.word live-st.word position)
   obtain ⟨a,b,_⟩ := fields_eq s banks routines live

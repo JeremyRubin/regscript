@@ -72,7 +72,7 @@ theorem report_eq (engine : Engine) (model : MainAgrees engine) (ops : CellServi
     have ran := BatchScratch.preflight_status scratch a.directory mainSize
     obtain ⟨funded,hp,_⟩ := paid_at entry a.remaining (by omega)
     simp only [stage,hp,ran,DequeControl.scan_eq,DeclaredBody.classify_eq _ _ mainSize,
-      deniedIn]
+      show ReleaseScan.standard.decode = ReleaseControl.frame from rfl,deniedIn]
     cases sc : ReleaseControl.scan a.directory none a.directory.main with
     | success | invalid => rfl
     | code code =>

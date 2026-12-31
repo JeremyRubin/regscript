@@ -29,7 +29,7 @@ theorem loopPushRAM.outside (small : n < 36) (limited : j < 4) (i : Nat)
     activateLoop.outside i (by omega) machine, saveLoop.outside i (by omega)]
 
 private theorem LoopStep.finish (code : LoopStep text start reader)
-    (hit : Link.AtPC text domain s fuel (start+439) t (loopPushRAM v len n j x ord m))
+    (hit : Link.AtPC text domain s fuel (start+159) t (loopPushRAM v len n j x ord m))
     (frame : Frame domain v pc w m) (keep : Restores w t)
     (stack : Stack domain v) (machine : Ordinals v) (small : n < 36) (limited : j < 4) :
     More text domain s v pc (loopPushRAM v len n j x ord m) := by
@@ -47,7 +47,7 @@ private theorem LoopStep.finish (code : LoopStep text start reader)
   exact ⟨_, u, abi, status, back⟩
 
 private theorem LoopStep.stores (code : LoopStep text start reader)
-    (hit : Link.AtPC text domain s fuel (start+294) w m)
+    (hit : Link.AtPC text domain s fuel (start+318) w m)
     (frame : Frame domain v pc w m) (regs : PushRegs v len n x ord w)
     (stack : Stack domain v) (machine : Ordinals v) (small : n < 36) (limited : j < 4)
     (fits : len < 2^32) (stop : x.stop len ≤ len)

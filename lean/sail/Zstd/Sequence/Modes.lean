@@ -16,7 +16,7 @@ abbrev Table.Parser := Nat → Nat → ByteArray → Option (Zstd.Table × ByteA
 def Table.Executes (parse : Table.Parser) : Prop :=
   ∀ {domain : Nat → Prop} {s : Cpu} {fuel pc : Nat} {r : Registers} {a : RAM} {input : ByteArray},
     Table.Site domain r a input → r 1 = address pc → r 14 < 4 →
-    Link.AtPC text domain s fuel 9112 r a →
+    Link.AtPC text domain s fuel ZstdPC.table r a →
     Link.ThroughFills text domain (Table.Result domain r a pc input (parse (r 13) (r 14) input)) s
 
 end

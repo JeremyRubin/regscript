@@ -22,9 +22,9 @@ structure Layout (code : List Insn) (product : Nat) : Prop where
   push : ∀ op v, runSegment code op 8 product v =
     let f := op.plus (v 2) (2^64-96)
     Spill.save op v f (.tail (address (product+8)) (put v 2 f)) slots
-  fail : ∀ op w, runSegment code op 1 (product+199) w =
-    .tail (address (product+200)) (put w 10 (op.plus 0 0))
-  pop : Link.Epilogue code (product+200) 96 slots
+  fail : ∀ op w, runSegment code op 1 (product+326) w =
+    .tail (address (product+327)) (put w 10 (op.plus 0 0))
+  pop : Link.Epilogue code (product+327) 96 slots
 
 structure Stack (domain : Nat → Prop) (v : Registers) (pc : Nat) : Prop where
   fits : ∀ i, v i < 2^64
@@ -89,7 +89,7 @@ theorem Frame.keep (h : Frame domain v w pc m) (regs : Preserved w t)
   exact (read_same _ _ (fun k lo hi => same k (by omega) (by omega))).trans (h.stored x mem)
 
 theorem Frame.finish (h : Frame domain v w pc m) (code : Layout (loadLinked text 0) product)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (product+200) w m) :
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (product+327) w m) :
     ∃ t, Preserved v t ∧ t 10 = w 10 ∧ Link.AtPC text domain s (fuel+9) pc t m := by
   refine code.pop.run image hit (by rw [h.sp, h.stack.top]) (h.stack.fits 2) h.stack.link
     (by decide) (by decide) (by decide) h.fixed ?_
@@ -112,14 +112,14 @@ theorem Active.keep (h : Active domain v w pc m) (regs : Preserved w t)
 
 theorem Frame.answer {ok : Bool} (frame : Frame domain v w pc m)
     (layout : Layout (loadLinked text 0) product) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (product+200) w m) (bit : w 10 = ok.toNat) :
+    (hit : Link.AtPC text domain s fuel (product+327) w m) (bit : w 10 = ok.toNat) :
     PolicyOp.Answer text domain s v pc m ok := by
   obtain ⟨t, held, result, out⟩ := frame.finish layout image hit
   exact ⟨_, t, held, result.trans bit, out⟩
 
 theorem Frame.abort (frame : Frame domain v w pc m)
     (layout : Layout (loadLinked text 0) product) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (product+199) w m) :
+    (hit : Link.AtPC text domain s fuel (product+326) w m) :
     PolicyOp.Answer text domain s v pc m false :=
   (frame.put 10 _ (by decide)).answer layout image
     (hit.then_tail image (by decide) (layout.fail rv w)) rfl

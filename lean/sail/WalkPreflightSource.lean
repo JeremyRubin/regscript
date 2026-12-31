@@ -22,7 +22,7 @@ variable {domain : Nat → Prop} {v w t : Registers} {pc p start d addr : Nat}
 variable {site fuel : Nat} {u r : Registers} {result : Wire.PreflightResult}
 
 def Scratch (v : Registers) (a m : RAM) : Prop :=
-  ∀ i, (i < v 2-288 ∨ v 2 ≤ i) → (i < v 12 ∨ v 12+472 ≤ i) → a i = m i
+  ∀ i, (i < v 2-4000 ∨ v 2 ≤ i) → (i < v 12 ∨ v 12+472 ≤ i) → a i = m i
 
 theorem Scratch.after (first : Scratch v a m) (later : ScanChanges v z a) :
     Scratch v z m :=

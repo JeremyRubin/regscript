@@ -27,7 +27,7 @@ open ReleaseControl
 
 private theorem emptyScan (d : ReleaseControl.Directory) (fuel offset : Nat) (depth : Depth)
     (wire : List UInt8) (rev : List Instr)
-    (scan : scanRange d none fuel offset depth wire rev frame = .code []) :
+    (scan : scanRange d none fuel offset depth wire rev Extensions.reader = .code []) :
     wire = [] ∧ rev = [] := by
   induction fuel generalizing wire rev offset depth with
   | zero =>
@@ -64,7 +64,7 @@ theorem preflightDecision.depleted
     (services : ReleaseMachine.Host → Effects ReleaseMachine.State)
     (debit : ∀ h (s : ReleaseMachine.State), s.remaining = 0 → (services h).debit 1 s = none)
     (host : ReleaseMachine.Host) (stream : List UInt8) :
-    ReleaseInterpreter.runWithEffects services frame host program stream work.remaining.toNat = none := by
+    ReleaseInterpreter.runWithEffects services Extensions.reader host program stream work.remaining.toNat = none := by
   obtain ⟨_, defs, main, _, _, ready, body⟩ := preflightDecision.complete live
   unfold ReleaseInterpreter.runWithEffects
   simp only [cost, bind, Option.bind_some, guard, Nat.le_refl, ↓reduceIte, pure, ready, body]

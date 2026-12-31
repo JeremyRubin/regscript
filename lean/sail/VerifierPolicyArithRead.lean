@@ -1,5 +1,6 @@
 import VerifierPolicyVerify
 import ExecPolicyArithReadCode
+import RegScript.RV.Verifier.Indexed
 
 /-! Match the two arithmetic reader sites and the jump table shared
   by the four single-result numeric operations. -/
@@ -11,15 +12,17 @@ set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
 private theorem arithmetic_left :
-    PolicyOp.Arith.ReadCode code 4960 (4960+67) 2323 3370 := by
-  constructor <;> intros <;> first | rfl | decide +kernel
+    PolicyOp.Arith.ReadCode code 5333 (5333+67) 2336 3383 := by
+  constructor <;> intros <;>
+      first | (rw [Indexed.replay_eq] <;> rfl) | (rw [Indexed.direct_eq] <;> rfl) | decide +kernel
 
 private theorem arithmetic_right :
-    PolicyOp.Arith.ReadCode code 4960 (4960+524) 2323 3370 := by
-  constructor <;> intros <;> first | rfl | decide +kernel
+    PolicyOp.Arith.ReadCode code 5333 (5333+596) 2336 3383 := by
+  constructor <;> intros <;>
+      first | (rw [Indexed.replay_eq] <;> rfl) | (rw [Indexed.direct_eq] <;> rfl) | decide +kernel
 
 theorem policy_arith_input :
-    PolicyOp.Arith.InputCode text rodata dataAddress 4960 2323 3370 := by
+    PolicyOp.Arith.InputCode text rodata dataAddress 5333 2336 3383 := by
   refine ⟨byte_leaf, arithmetic_left, arithmetic_right, ?_⟩
   intro domain m rom i lo hi
   have select : i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 := by

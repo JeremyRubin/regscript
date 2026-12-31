@@ -5,19 +5,19 @@ namespace RegScript.NanoBase.Symbolic
 open ShaMessage Std.Tactic.BVDecide ReleaseControl
 
 def selected (word : Value) (i : Nat) : Predicate :=
-  if i < 256^8 then equal word ((VM.bigEndian i 8).map literal) else .const false
+  if i < 256^8 then equal word.reverse ((VM.bigEndian i 8).map literal) else .const false
 
 theorem selected_eq (word : Value) (size : word.length = 8)
     (a : BVExpr.Assignment) (i : Nat) :
-    (selected word i).eval a = true ↔ VM.unsigned (word.map (byte a)) = i := by
-  have len : (word.map (byte a)).length = 8 := by simp [size]
-  have bound := VM.unsigned_lt (word.map (byte a))
+    (selected word i).eval a = true ↔ VM.unsigned (word.map (byte a)).reverse = i := by
+  have len : (word.map (byte a)).reverse.length = 8 := by simp [size]
+  have bound := VM.unsigned_lt (word.map (byte a)).reverse
   rw [len] at bound
   unfold selected
   split
   · rename_i fits
     have cancel : byte a ∘ literal = id := by funext x; rfl
-    rw [equal_eq,List.map_map,cancel,List.map_id]
+    rw [equal_eq,List.map_reverse,List.map_map,cancel,List.map_id]
     constructor
     · intro h
       rw [h,VM.unsigned_bigEndian _ _ fits]
@@ -35,7 +35,7 @@ def choose (word : Value) (f : Nat → Paths α) : List Nat → Paths α
 theorem choose_eq (word : Value) (size : word.length = 8) (env : BVExpr.Assignment)
     (f : Nat → Paths α) (is : List Nat) :
     (choose word f is).eval env =
-      let k := VM.unsigned (readValue env word)
+      let k := VM.unsigned (readValue env word).reverse
       if k ∈ is then (f k).eval env else none := by
   induction is with
   | nil => simp [choose,Paths.eval]
@@ -45,7 +45,7 @@ theorem choose_eq (word : Value) (size : word.length = 8) (env : BVExpr.Assignme
     · rename_i eq
       simp [eq]
     · rename_i ne
-      by_cases mem : VM.unsigned (List.map (byte env) word) ∈ is <;> simp [ne,mem]
+      by_cases mem : VM.unsigned (List.map (byte env) word).reverse ∈ is <;> simp [ne,mem]
 
 def indexed (os : List Nat) (code : UInt8) (extra count : Nat) (s : State)
     (f : Nat → Paths α) : Paths α :=
@@ -106,7 +106,7 @@ theorem indexed_eq (os : List Nat) (code : UInt8) (extra count : Nat)
       · rename_i size
         rw [choose_eq _ size]
         simp only [List.mem_range,readValue]
-        have next := step (VM.unsigned (word.map (byte env)))
+        have next := step (VM.unsigned (word.map (byte env)).reverse)
         split
         · exact next
         · rename_i invalid

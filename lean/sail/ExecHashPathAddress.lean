@@ -26,10 +26,10 @@ def addressLeaf (op : Alu) (w : Registers) :=
   put t 12 (op.plus (w 19) 0)
 
 structure PathAddressCode (code : List Insn) (start : Nat) : Prop where
-  parentLoop : AddressLoop code (start+400) 10 11 24
-  setup : ∀ op w, runSegment code op 3 (start+425) w =
-    .tail (address (start+428)) (addressLeaf op w)
-  leafLoop : AddressLoop code (start+428) 11 12 10
+  parentLoop : AddressLoop code (start+416) 10 11 24
+  setup : ∀ op w, runSegment code op 3 (start+454) w =
+    .tail (address (start+457)) (addressLeaf op w)
+  leafLoop : AddressLoop code (start+457) 11 12 10
 
 variable {domain : Nat → Prop} {s : Cpu} {v w : Registers} {m : RAM}
   {text : List Nat} {pc start site fuel index width k dst src stop : Nat}
@@ -125,25 +125,25 @@ private theorem AddressLoop.run (code : AddressLoop (loadLinked text 0) site dst
   exact bytes j (by omega)
 
 theorem PathAddressCode.level (code : PathAddressCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+400) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+416) w m)
     (frame : Frame domain v w pc m)
     (dst : w 10 = base v+80+(width-1)) (value : w 11 = index) (stop : w 24 = base v+79)
     (positive : 1 ≤ width) (bound : width ≤ 8) :
     ∃ f u a, Frame domain v u pc a ∧ (∀ j, j ≠ 10 → j ≠ 11 → u j = w j) ∧
       (∀ j, j < base v+80 ∨ base v+80+width ≤ j → a j = m j) ∧
       SourceOp.Borrow domain a (base v+80) (VM.bigEndian index width) ∧
-      Link.AtPC text domain s f (start+404) u a :=
+      Link.AtPC text domain s f (start+420) u a :=
   code.parentLoop.run image hit frame (by decide) (by decide) dst value stop positive bound
 
 theorem PathAddressCode.leaf (code : PathAddressCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+425) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+454) w m)
     (frame : Frame domain v w pc m) (dst : w 11 = base v+80)
     (high : w 21 = width-1) (value : w 19 = index)
     (positive : 1 ≤ width) (bound : width ≤ 8) (fits : index < 2^64) :
     ∃ f u a, Frame domain v u pc a ∧ (∀ j, j ≠ 10 → j ≠ 11 → j ≠ 12 → u j = w j) ∧
       (∀ j, j < base v+80 ∨ base v+80+width ≤ j → a j = m j) ∧
       SourceOp.Borrow domain a (base v+80) (VM.bigEndian index width) ∧
-      Link.AtPC text domain s f (start+432) u a := by
+      Link.AtPC text domain s f (start+461) u a := by
   let t := addressLeaf rv w
   have := frame.stack.top
   have := frame.stack.fits 2

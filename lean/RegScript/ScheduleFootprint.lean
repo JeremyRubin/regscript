@@ -1,7 +1,7 @@
 import RegScript.ScheduleLayouts
 
 /-! An optional, syntax-directed certificate for execution within 56 pages.
-The release frame parser supplies instruction operands and branch lengths.
+The active frame parser supplies instruction operands and branch lengths.
 The certificate covers both arms and all loop visits regardless of the host
 or input. Calls are outside this particular sufficient condition. -/
 namespace RegScript.ScheduleFootprint
@@ -40,7 +40,7 @@ def fits (l : Layout) (base : Nat) (d : Directory) :
   | _, _, _, [], _ => true
   | 0, _, _, _ :: _, _ => false
   | fuel+1, pos, depth, h :: tail, active =>
-    match frame d none depth.loops h tail with
+    match Extensions.reader d none depth.loops h tail with
     | none => false
     | some f => l.covers (base + pos) (width tail f) &&
       match f with
@@ -123,7 +123,7 @@ private theorem within_range {base : Nat} {d : Directory} (e : Effects σ)
     {fuel pos : Nat} {depth : Depth} {code : Bytes} {ords : List Nat}
     {active : List (Option Nat)} (ok : l.fits base d fuel pos depth code active)
     (member : ords.head? ∈ active) (ifs : Nat) (s : σ) :
-    l.Within (range base d none e plain call fuel pos depth code ords ifs s) := by
+    l.Within (range base d none e plain call fuel pos depth code ords ifs s Extensions.reader) := by
   induction fuel generalizing pos depth code active ords ifs s with
   | zero => cases code <;> first | exact .ret _ | exact .lift _
   | succ fuel ih =>
@@ -190,13 +190,13 @@ def certified (l : Layout) (program : Bytes) : Bool :=
     l.fits p.main.start d d.main.length 0 ⟨0,0⟩ d.main [none]
 
 private theorem within_body {program : Bytes} (ok : l.certified program)
-    (host : ReleaseMachine.Host) (args : Bytes) (remaining : Nat) :
-    l.Within (body host program args remaining) := by
+    (ctx : Extensions.TxGet.Context) (host : ReleaseMachine.Host) (args : Bytes) (remaining : Nat) :
+    l.Within (activeBody ctx host program args remaining) := by
   unfold certified at ok
   split at ok
   · contradiction
   rename_i p cost parsed
-  rw [body, parsed]
+  rw [activeBody, parsed]
   apply Within.get
   rintro _ eq
   cases eq
@@ -205,10 +205,11 @@ private theorem within_body {program : Bytes} (ok : l.certified program)
   apply Within.bind (.lift _)
   intro admitted
   cases admitted with
-  | marker => exact .ret _
+  | success => exact .ret _
   | ready a =>
     dsimp only
-    cases scan (ReleaseLocations.directory program p) none (ReleaseLocations.directory program p).main with
+    cases scan (ReleaseLocations.directory program p) none
+        (ReleaseLocations.directory program p).main Extensions.reader with
     | invalid => exact .lift _
     | success => exact .ret _
     | code _ =>
@@ -219,12 +220,12 @@ private theorem within_body {program : Bytes} (ok : l.certified program)
 /-- Every execution of the certified bytes has a trace contained in
 the indicated pages, including both instruction and PROGRAM reads. -/
 theorem trace {program : Bytes} (ok : l.certified program)
-    (host : ReleaseMachine.Host) (args : Bytes) (remaining : Nat) :
-    ∃ xs, Trace host program args remaining xs ∧
+    (ctx : Extensions.TxGet.Context) (host : ReleaseMachine.Host) (args : Bytes) (remaining : Nat) :
+    ∃ xs, ActiveTrace ctx host program args remaining xs ∧
       ∀ x ∈ xs, x < l.size ∧ x / 2048 ∈ l.pages := by
-  obtain ⟨plain, fields, bound, eq⟩ := within_body ok host args remaining
-  have project : Projects (body host program args remaining) plain := ⟨fields, eq⟩
-  have same := (project.erase 0).symm.trans (unrestricted host program args remaining 0)
+  obtain ⟨plain, fields, bound, eq⟩ := within_body ok ctx host args remaining
+  have project : Projects (activeBody ctx host program args remaining) plain := ⟨fields, eq⟩
+  have same := (project.erase 0).symm.trans (activeUnrestricted ctx host program args remaining 0)
   refine ⟨offsets fields, ?_, bound⟩
   intro tape frontier
   rw [eq, replay_eq, same]
@@ -236,7 +237,7 @@ def check (program : Bytes) (pages : List Nat) : Bool :=
 
 open Zstd in
 /-- The only program-specific premise besides successful large-program
-decoding is a static certificate over the release parser. -/
+decoding is a static certificate over the active parser. -/
 theorem shared {body : List WordEncoding.Byte} {physical : Nat} {result : Zstd.Result}
     {pages : List Nat}
     (ok : decodeWith wire (taggedItem body) physical = some result)
@@ -248,13 +249,18 @@ theorem shared {body : List WordEncoding.Byte} {physical : Nat} {result : Zstd.R
   simp only [check, Bool.and_eq_true, decide_eq_true_eq] at certificate
   obtain ⟨small, certificate⟩ := certificate
   apply GoodSchedule.automatic_sparse ok large _ small
-  intro host args remaining _ _
-  simpa using trace certificate host args remaining
+  intro ctx host args remaining _ _
+  simpa using trace certificate ctx host args remaining
 
 -- A two-iteration indexed slice reads bytes 0–3 then 4–7. Changing the
 -- base by one makes only the second iteration leave the program.
 example : check [0, 0x50, 1, 4, 0x30, 0xcf, 0, 4] [0] = true := by decide
 example : check [0, 0x50, 1, 4, 0x30, 0xcf, 1, 4] [0] = false := by decide
+
+-- TXGET INPUT_LEAFHASH consumes its index even when the operand
+-- would end preflight as an instruction header.
+example : check [0, 0xb0, 0x30, 6, 0x80] [0] = true := by decide
+example : check [0, 0xb0, 0x30, 6] [0] = false := by decide
 
 end Layout
 end RegScript.ScheduleFootprint

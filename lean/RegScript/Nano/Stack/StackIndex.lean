@@ -22,7 +22,7 @@ private theorem amount (bs : Bytes) (bounded : VM.unsigned bs<2^64) : (VM.unsign
 
 /-- Interpret the same source-selector-dependent integer as readNumber:
 the short literal and zero selectors, current ordinal, and eight-byte
-big-endian register or bank values. -/
+little-endian register or bank values. -/
 theorem index_eq (r : Layout Width m) (tag : UInt8) (limit : Nat) (next : Nat → Plan m) (f : Frame m)
     (st t : State) (ord : Option Nat) (x : Bytes) (seen : ReleaseMachine.source ord tag st=some (x,t))
     (value : valueOf r f=x) (room : 255≤limit) :
@@ -37,7 +37,7 @@ theorem index_eq (r : Layout Width m) (tag : UInt8) (limit : Nat) (next : Nat �
     rw [index,if_pos literal,data]
     have small : (tag.toNat-16).toUInt8.toNat=tag.toNat-16 := UInt8.toNat_ofNat_of_lt' (by change _<256;omega)
     have zero : ¬(32≤tag.toNat ∧ tag.toNat<48) := by omega
-    simp [ReleaseWords.numeric,show ¬(tag.toNat<15 ∨ 64≤tag.toNat ∧ tag.toNat<128) by omega,zero,VM.unsigned,small,
+    simp [ReleaseWords.numeric,show ¬(tag.toNat<15 ∨ 64≤tag.toNat ∧ tag.toNat<128) by omega,zero,guard,VM.unsigned,small,
       show (tag.toNat-16).toUInt64.toNat=tag.toNat-16 from Nat.mod_eq_of_lt (by omega),show tag.toNat-16≤limit by omega]
   · by_cases zeros : 32≤tag.toNat ∧ tag.toNat<48
     · rw [index,if_neg literal,if_pos zeros]
@@ -55,7 +55,7 @@ theorem index_eq (r : Layout Width m) (tag : UInt8) (limit : Nat) (next : Nat �
           rw [index,if_neg literal,if_neg zeros,if_pos current,word,singleton r f _ (value.trans data.symm),←data]
           have fits : n.toUInt8.toNat≤limit := by have := n.toUInt8.toNat_lt;omega
           have mod_ : n%256%18446744073709551616=n%256 := Nat.mod_eq_of_lt (by omega)
-          simp [ReleaseWords.numeric,current,VM.unsigned,mod_]
+          simp [ReleaseWords.numeric,current,guard,VM.unsigned,mod_]
 
       · have good : tag.toNat<15 ∨ 64≤tag.toNat ∧ tag.toNat<128 := by
           by_cases reg : tag.toNat<15
@@ -68,8 +68,8 @@ theorem index_eq (r : Layout Width m) (tag : UInt8) (limit : Nat) (next : Nat �
         rw [index,if_neg literal,if_neg zeros,if_neg current,word,value_length,value]
         by_cases len : x.length=8
         · rw [if_pos (by omega),if_pos len,word,WalkBank.wordPins_value r f (value ▸ len),value]
-          have bound : VM.unsigned x<2^64 := by simpa only [len] using VM.unsigned_lt x
-          simp [ReleaseWords.numeric,good,zeros,len,guard,amount x bound]
+          have bound : VM.unsigned x.reverse<2^64 := by simpa only [List.length_reverse,len] using VM.unsigned_lt x.reverse
+          simp [ReleaseWords.numeric,good,len,guard,amount x.reverse bound]
         · simp [ReleaseWords.numeric,good,len,guard]
           split <;>rfl
 

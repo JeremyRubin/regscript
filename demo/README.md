@@ -16,7 +16,7 @@ python3 demo/deque_signatures.py
 
 | Command | What the replay checks |
 | --- | --- |
-| `register_stream.py --bip` | Compiles the committed 182 bytes, recomputes the input sighash, verifies the standard SLH-DSA signature using a separate Python implementation, runs the register VM and compares the serialized witness hash and work counters |
+| `register_stream.py --bip` | Compiles the committed 167 bytes, recomputes the input sighash, verifies the standard SLH-DSA signature using a separate Python implementation, runs the register VM and compares the serialized witness hash and work counters |
 | `compact_wots.py` | Recomputes the 26 chain endpoints and executes the 90-byte verifier on the 577-byte witness |
 | `p2mr_hybrid_signatures.py` | Checks two signed witnesses for the same transaction and spent output, one through the compact Winternitz leaf and one through the standard SLH-DSA leaf |
 | `deque_signatures.py` | Reconstructs the 19 signed application witnesses, compares each serialized witness hash, then executes the RegScript program. Prints the example name, program bytes, witness-stream bytes and work spent. |
@@ -40,13 +40,13 @@ Pass one or more fixture names to select examples, such as
 | `wct`, `wct-radix64`, `wct5`, `wct-fast`, `wct-cold` | The radix-128, radix-64, five-layer, grouped and cold-sign Winternitz code trees. |
 | `yukon-graph`, `yukon-fors` | The annex-free graph witness occupies 3,487 bytes and spends 5,452 ticks. The FORS witness occupies 4,535 bytes and spends 3,502 ticks. |
 | `ring` | The 561-byte RING verifier checks a 2,526-byte signature in a 3,128-byte raw witness or a 3,104-byte compact witness. |
-| `shrincs-stateful`, `shrincs-stateless` | The stateful and fallback leaves spend the same P2MR output with witnesses of 891 and 6,012 bytes. The leaf supplies the signature indicator (`f7` or `ff`). |
+| `shrincs-stateful`, `shrincs-stateless` | The stateful and fallback leaves spend the same P2MR output with witnesses of 884 and 6,007 bytes. Each leaf embeds the `bitcoin0` context and fixes the signature indicator (`f7` or `ff`). |
 
-The unpadded FIPS example reports **182 program bytes, 8,205 witness
-bytes, 871 dispatched instructions and 8,470 ticks**. Its input
-receives 33,476 ticks and finishes with 25,006. The example signed
-with a 6,689-byte annex uses 8,706 ticks on its 14,897-byte witness.
-Both transactions use the same public key and declared memory region of 35 endpoints.
+The unpadded FIPS example reports **167 program bytes, 8,062 witness
+bytes, 392 dispatched instructions and 7,815 ticks**. Its input
+receives 32,904 ticks and finishes with 25,089. The example signed
+with a 6,689-byte annex uses 7,964 ticks on its 14,754-byte witness.
+Both transactions use the same public key and the default memory layout.
 [Published vector](vectors/fips205_deque_spend.json) · [Application draft](../slh-dsa-sha2-128s-script.md)
 
 The application fixtures commit to the RegScript leaf version `0xda`.
@@ -246,12 +246,68 @@ page afterwards exhausts all 64 slots.
 The example starts with 32 zero bytes and computes
 `state = SHA256(state || chunk)` each time. Choose this construction
 only when the protocol calls for that commitment. [`HASH`](../register-script.md#op-hash)
-finalizes each input of up to 1,024 bytes. To reproduce SHA256 of a
-long concatenation, a script would need to carry the internal SHA256
-state across blocks and apply final padding once. The scheduling rule
-works with either computation.
+finalizes each input separately. To hash the concatenation, carry the
+state across chunks with [`SHA256STREAM UPDATE`](../register-script-introspection.md#streaming-sha-256)
+and apply padding once with `FINALIZE`. The scheduling rule works with
+either computation.
 
 [Machine-checked bounds and trace assumptions](../lean/README.md#when-a-shared-tape-is-guaranteed)
+
+## Transaction fields and hashing
+
+The [field and hashing instructions](../register-script-introspection.md)
+use the same `0xda` grammar in [`execute_register` and `scan_program`](register_vm.py),
+[`verify_register_transaction`](register_validation.py) and the
+[page scheduler](program_schedule.py).
+
+In [`register_encoding.py`](register_encoding.py), use
+`sha256stream(dst, state, *segments)` for UPDATE and pass `width=n`
+for FINALIZE to the first 1–32 digest bytes. The literal `IV_SELECTOR`
+starts a new hash. Other sources must supply a serialized context.
+`hash_segments(dst, n, *segments)` encodes raw FINALIZE from the IV.
+Each call accepts up to 64 expanded fields without an additional aggregate byte limit.
+
+Native words in the `0xda` leaf are eight-byte little-endian integers.
+`REDUCE` writes its requested width in the same order. The FIPS verifier
+uses `BYTEREV` before `DIGITS` to read the checksum nibbles in FIPS order.
+
+Pass `framed=True` to `sha256stream` or `join_segments` to prefix each
+field with its eight-byte little-endian byte length, including empty fields
+and each entry in a grouped pop. The prefixes count toward the 520-byte
+JOIN result limit and the SHA-256 compression charge.
+
+For `CHAIN`, pass `CHAIN_WITNESS` as the state to read exactly one
+digest-width witness value, even if no rounds remain. Pass
+`chain_byte(register)` as the starting index to use one byte of that
+register at the innermost loop ordinal. These selectors are specific
+to those two operand positions.
+
+The transaction entry point authenticates each RegScript input before
+execution, including the decoded program for a compressed witness. Both
+`LOADPATH` and `TXGET INPUT_LEAFHASH` use that selection. For an input
+validated separately, pass `other_inputs` keyed by input index with
+[`TxInput` records](register_auth.py). The host supplies only previously
+authenticated paths. Omit the leaf hash for key-path spends.
+
+For output reads the host supplies `SighashContext.outputs` as a tuple
+of `(amount, scriptPubKey)` pairs from the transaction used for sighash.
+The [single-input fixture](fips205_spend.py) populates this field.
+A missing host record raises `RuntimeError`. An out-of-range script
+index or an ineligible path raises `ScriptFailure`.
+
+Run the [transaction and hashing examples](test_register_extensions.py) with
+`python3 -B -m unittest discover -s demo -p test_register_extensions.py`.
+
+The [FIPS 205 compiler](register_fips205.py) emits the standard
+verifier with `deque_verifier(public_key)`. Its WOTS+ loop reads
+signature states and indexed digits directly with `CHAIN`. With an
+OpenSSL build that supports SLH-DSA-SHA2-128s, run the following
+from the repository root to check a fresh signature and a damaged
+one on both memory backends.
+
+```sh
+make -C interpreter check
+```
 
 ## Tests and interoperability
 

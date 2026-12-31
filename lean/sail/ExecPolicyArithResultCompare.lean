@@ -16,27 +16,18 @@ variable {domain : Nat → Prop} {v w : Registers} {s : Cpu} {m a : RAM}
 
 variable {work : CSource.Charge.Work} {bit : Bool} {start alt : Nat}
 
-private def pad (v : Registers) (m : RAM) := WriteWord.chunk m (base v+16) 0 0
-
-private theorem padding.reaches (frame : Frame domain v w pc m) (t : Registers) :
-    Link.Reaches domain (padding rv (w 2) (.tail (address (policy+1057)) t)) m
-      ⟨address (policy+1057), t, pad v m⟩ := by
-  unfold padding
-  rw [stackOffset frame 16 (by decide), stackOffset frame 17 (by decide),
-    stackOffset frame 18 (by decide), stackOffset frame 19 (by decide)]
-  iterate 4 refine Link.Reaches.store rfl ?_
-  exact Link.Reaches.tail _ _ _ _
-
 private theorem ResultCode.finish (code : ResultCode (loadLinked text 0) policy)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+1057) w (pad v m))
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+1073) w m)
     (frame : Frame domain v w pc m) (machine : w 8 = v 10) (dst : w 9 = v 13)
     (value : w 10 = bit.toNat) :
     Prepared text domain s v pc policy m (ReleaseWords.predicate bit) := by
-  have step : Link.AtPC text domain s (fuel+5) (policy+214) w (output (base v) m bit.toNat true) := by
+  have step : Link.AtPC text domain s (fuel+9) (policy+218) w (output (base v) m bit.toNat) := by
     apply hit.then_segment image (by decide)
-    rw [code.flag, value, stackOffset frame 20 (by decide), stackOffset frame 21 (by decide),
+    rw [code.flag, value, stackOffset frame 16 (by decide), stackOffset frame 17 (by decide),
+      stackOffset frame 18 (by decide), stackOffset frame 19 (by decide),
+      stackOffset frame 20 (by decide), stackOffset frame 21 (by decide),
       stackOffset frame 22 (by decide), stackOffset frame 23 (by decide)]
-    iterate 4 refine Link.Reaches.store rfl ?_
+    iterate 8 refine Link.Reaches.store rfl ?_
     cases bit <;> exact Link.Reaches.tail _ _ _ _
   rw [show ReleaseWords.predicate bit = ReleaseWords.word bit.toNat by cases bit <;> rfl]
   exact Prepared.word frame machine dst step
@@ -66,16 +57,13 @@ private theorem lessThan (x y : UInt64) :
   rfl
 
 theorem ResultCode.eq (code : ResultCode (loadLinked text 0) policy)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+1009) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+951) w m)
     (frame : Frame domain v w pc m) (machine : w 8 = v 10) (dst : w 9 = v 13)
     (left : w 20 = x.toNat) (right : w 10 = y.toNat) :
     Prepared text domain s v pc policy m (ReleaseWords.predicate (x == y)) := by
   let n := rv.xor (w 20) (w 10)
   let t := put (put w 10 n) 10 (rv.ltU n 1)
-  have next : Link.AtPC text domain s (fuel+7) (policy+1057) t (pad v m) := by
-    apply hit.then_segment image (by decide)
-    rw [code.equal]
-    exact padding.reaches frame _
+  have next := hit.then_tail image (by decide) (code.equal rv w)
   have value : t 10 = (x == y).toNat := by
     change rv.ltU n 1 = _
     unfold n
@@ -83,15 +71,12 @@ theorem ResultCode.eq (code : ResultCode (loadLinked text 0) policy)
   exact code.finish image next ((frame.put 10 n (by decide)).put 10 _ (by decide)) machine dst value
 
 theorem ResultCode.lt (code : ResultCode (loadLinked text 0) policy)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+1052) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+1072) w m)
     (frame : Frame domain v w pc m) (machine : w 8 = v 10) (dst : w 9 = v 13)
     (left : w 20 = x.toNat) (right : w 10 = y.toNat) :
     Prepared text domain s v pc policy m (ReleaseWords.predicate (x < y)) := by
   let t := put w 10 (rv.ltU (w 20) (w 10))
-  have next : Link.AtPC text domain s (fuel+5) (policy+1057) t (pad v m) := by
-    apply hit.then_segment image (by decide)
-    rw [code.less]
-    exact padding.reaches frame _
+  have next := hit.then_tail image (by decide) (code.less rv w)
   have value : t 10 = (decide (x < y)).toNat := by
     change rv.ltU (w 20) (w 10) = _
     rw [left, right, lessThan]

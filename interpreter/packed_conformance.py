@@ -6,11 +6,11 @@ from conformance import Differential, parse_args
 from fips205_adapter import generate_keypair, has_slh_dsa, sign
 from register_deque import deque_program
 from register_encoding import branch, constant, digits, schnorr_verify, verify, verify_equal, zeros
-from register_fips205 import initial_stack, deque_verifier
+from register_fips205 import declared_verifier, deque_verifier
 from fips205_spend import make_p2mr_transaction
 from register_policy import word
-from register_vm import DEQUE_LEAF_VERSION
-from script_vm import ScriptFailure
+from register_vm import DEQUE_LEAF_VERSION, register_work_budget
+from script_vm import ScriptFailure, witness_size
 from test_register_packed import examples
 
 
@@ -126,21 +126,21 @@ def signed_examples(check, require_all):
         print("Skipping signed examples because OpenSSL lacks SLH-DSA")
         return
     private, public = generate_keypair()
-    for opening in ("witness", "embedded", "reconstructed"):
-        code = deque_verifier(public, opening=opening)
+    for opening in ("default", "embedded", "reconstructed"):
+        code = deque_verifier(public) if opening == "default" else declared_verifier(public, opening=opening)
         tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION)
         signature = sign(private, tx.context.digest(code, 0xffffffff))
-        stream = b"".join(initial_stack(signature, public)) if opening == "witness" else signature
-        receipt = check.execute(code, [stream], tx.control_block, sighash_context=tx.context,
-                                compute_ticks=33476)
+        budget = register_work_budget(witness_size((signature, code, tx.control_block)))
+        receipt = check.execute(code, [signature], tx.control_block, sighash_context=tx.context,
+                                compute_ticks=budget)
         print(opening, len(code), receipt)
-        altered = stream[:-1] + bytes([stream[-1] ^ 1])
+        altered = signature[:-1] + bytes([signature[-1] ^ 1])
         try:
             check.execute(code, [altered], tx.control_block, sighash_context=tx.context,
-                          compute_ticks=33476)
+                          compute_ticks=budget)
         except ScriptFailure:
             continue
-        raise AssertionError("accepted altered SLH-DSA opening")
+        raise AssertionError("accepted altered SLH-DSA signature")
 
 
 if __name__ == "__main__":

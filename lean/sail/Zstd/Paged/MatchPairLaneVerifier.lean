@@ -1,4 +1,6 @@
-import VerifierFetch
+import RegScript.RV.Verifier.Indexed
+import ZstdPC
+import Verifier
 import Zstd.Paged.MatchPairCode
 
 namespace RegScript.RV64.SailProof.ZstdOp.Paged.Match
@@ -10,13 +12,15 @@ noncomputable section
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem pairStart : ∀ (l : Lane) op w, runSegment code op 4 (9203+l.pc) w =
-    .tail (address (9203+l.pc+4)) (l.args op w) := by
-  intro l; cases l <;> exact fun _ _ => rfl
+theorem pairStart : ∀ (l : Lane) op w, runSegment code op 4 (ZstdPC.copy+l.pc) w =
+    .tail (address (ZstdPC.copy+l.pc+4)) (l.args op w) := by
+  intro l op w
+  cases l <;> rw [Indexed.replay_eq] <;> rfl
 
-theorem pairNext : ∀ (l : Lane) op w, runSegment code op l.steps (9203+l.pc+6) w =
-    .tail (address (9203+189)) (l.after op w) := by
-  intro l; cases l <;> exact fun _ _ => rfl
+theorem pairNext : ∀ (l : Lane) op w, runSegment code op l.steps (ZstdPC.copy+l.pc+6) w =
+    .tail (address (ZstdPC.copy+189)) (l.after op w) := by
+  intro l op w
+  cases l <;> rw [Indexed.replay_eq] <;> rfl
 
 end
 

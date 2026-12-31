@@ -1,3 +1,4 @@
+import VerifierFetch
 import Zstd.Sequence.DistanceVerifier
 import Link.Effects
 
@@ -31,7 +32,7 @@ private theorem decrement (x delta : Nat) (small : x < 2^31) (neg : delta = 2^64
   unfold addw sx
   split <;> split <;> omega
 
-theorem zstdDistance (hit : Link.AtPC text domain s fuel (7248+1182) w m)
+theorem zstdDistance (hit : Link.AtPC text domain s fuel (ZstdPC.block+1182) w m)
     (fits : w 8+16 < 2^64) (mapped : Mapped domain 24 (w 8))
     (tape : readLE m 8 (w 8+16) = 0) (used : readLE m 4 (w 8+8) = pos)
     (small : pos+w 22 < 2^31) (bound : w 23 < 2^31) :
@@ -39,10 +40,10 @@ theorem zstdDistance (hit : Link.AtPC text domain s fuel (7248+1182) w m)
       r 13 = (if w 23 = 0 then 2^64-1 else w 23-1) ∧
       (∀ i, i ∉ [10,11,12,13] → r i = w i) ∧
       Link.AtPC text domain s (fuel+7)
-        (if w 23 = 0 ∨ pos+w 22 < w 23 then 7248+502 else 7248+1214) r m := by
-  have code : DistanceCode (loadLinked text 0) 7248 := zstd_sequence_distance
+        (if w 23 = 0 ∨ pos+w 22 < w 23 then ZstdPC.block+502 else ZstdPC.block+1214) r m := by
+  have code : DistanceCode (loadLinked text 0) ZstdPC.block := zstd_sequence_distance
   let t := distanceLoad rv w 0 pos
-  have direct : Link.AtPC text domain s (fuel+3) (7248+1210) t m := by
+  have direct : Link.AtPC text domain s (fuel+3) (ZstdPC.block+1210) t m := by
     apply hit.then_segment verifier_image (by decide)
     rw [code.load,show rv.plus (w 8) 16 = w 8+16 from Nat.mod_eq_of_lt fits,
       show rv.plus (w 8) 8 = w 8+8 from Nat.mod_eq_of_lt (by omega)]

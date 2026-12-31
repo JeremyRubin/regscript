@@ -43,7 +43,7 @@ theorem vacated (head : Layout Width m) (rows : List (Layout Width m)) (f : Fram
   | cons next tail ih => exact ih next _
 
 def wordPins (r : Layout Width m) (i : Fin 64) : Fin m :=
-  r.pin ⟨11+8*(7-i.val/8)+i.val%8,by have := i.isLt; change _<4171; omega⟩
+  r.pin ⟨11+i.val,by have := i.isLt; change _<4171; omega⟩
 
 /-- Ages are selected on the live machine. A register must contain
 exactly eight bytes, including when its numeric value would fit in less. -/

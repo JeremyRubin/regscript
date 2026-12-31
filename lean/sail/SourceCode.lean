@@ -15,15 +15,15 @@ def headRegs (op : Alu) (w : Registers) :=
   put (put w 13 (op.plus (w 12) 0)) 12 (op.plus 0 14)
 
 def literalRegs (op : Alu) (w : Registers) :=
-  let t := put w 10 0x1a000
-  let t := put t 10 (op.plus (t 10) (2^64-1468))
+  let t := put w 10 0x1b000
+  let t := put t 10 (op.plus (t 10) 1844)
   let t := put t 11 (op.plus (t 10) (t 11))
   put (put t 10 (op.plus 0 1)) 11 (op.plus (t 11) (2^64-16))
 
 def tableRegs (op : Alu) (w : Registers) :=
   let t := put w 11 (op.mask (w 11) 15)
-  let t := put t 10 0x1a000
-  let t := put t 10 (op.plus (t 10) (2^64-1196))
+  let t := put t 10 0x1c000
+  let t := put t 10 (op.plus (t 10) (2^64-1980))
   let t := put t 11 (op.left (t 11) 1)
   put t 10 (op.plus (t 10) (t 11))
 
@@ -67,7 +67,7 @@ structure Code (code : List Insn) (source : Nat) : Prop where
     if op.signedKey (t 12) < op.signedKey (t 14) then .tail (address (source+158)) t
     else .tail (address (source+79)) t
   zeroPtr : ∀ w, runSegment code rv 2 (source+42) w =
-    .tail (address (source+44)) (put (put w 11 0x1a000) 11 0x19a54)
+    .tail (address (source+44)) (put (put w 11 0x1b000) 11 0x1b744)
   zeroWrite : ∀ op w, runSegment code op 4 (source+44) w =
     (.write 8 (op.plus (w 13) 0) (w 11) <|
     .write 8 (op.plus (w 13) 8) (w 10) <|

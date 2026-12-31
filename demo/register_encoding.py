@@ -3,7 +3,24 @@
 from enum import IntEnum
 
 from inline_repeat import compact_size
+from register_deque import MAX_BANKS
 from register_policy import TimelockMode
+
+
+class TxField(IntEnum):
+    VERSION = 0
+    LOCKTIME = 1
+    INPUT_COUNT = 2
+    OUTPUT_COUNT = 3
+    INPUT_INDEX = 4
+    HAS_ANNEX = 5
+    INPUT_LEAFHASH = 6
+    INPUT_PREVOUT = 7
+    INPUT_SEQUENCE = 8
+    INPUT_AMOUNT = 9
+    INPUT_SCRIPT = 10
+    OUTPUT_AMOUNT = 11
+    OUTPUT_SCRIPT = 12
 
 
 class Reduction(IntEnum):
@@ -16,6 +33,9 @@ class Reduction(IntEnum):
 
 
 ZERO_LENGTHS = (0, 256, 2, 3, 4, 5, 6, 7, 8, 12, 16, 24, 32, 48, 64, 128)
+IV_SELECTOR = 0x20
+CHAIN_BYTE_BASE = 0x31
+CHAIN_WITNESS = 0xff
 
 
 def zeros(length):
@@ -117,3 +137,71 @@ def load_builtin_curve(curve):
 
 def timelock(mode, source):
     return bytes([0x56 + tuple(TimelockMode).index(mode), source])
+
+
+def _region(bank):
+    if not 0 <= bank < MAX_BANKS:
+        raise ValueError("invalid region")
+    return bank
+
+
+def trim(bank, front, back):
+    return bytes([0x5f, _region(bank), front, back])
+
+
+def trim_all(bank):
+    return bytes([0x5f, 0x80 | _region(bank)])
+
+
+def specstr(dst, identifier):
+    return bytes([_header(0x20, dst), 255]) + compact_size(identifier)
+
+
+def join_segments(dst, *segments, framed=False):
+    if len(segments) > 64:
+        raise ValueError("too many join selectors")
+    return bytes([_header(0x60, dst), len(segments) | (128 if framed else 0), *segments])
+
+
+def chain_byte(register):
+    """Select the byte at the current loop ordinal as CHAIN's starting index."""
+    if not 0 <= register < 15:
+        raise ValueError("invalid chain digit register")
+    return CHAIN_BYTE_BASE + register
+
+
+def sha256stream(dst, state, *segments, width=None, framed=False):
+    """Absorb new segments, or finalize to a digest prefix when width is given."""
+    count = len(segments)
+    if not 0 <= state < 128 or count > 64:
+        raise ValueError("invalid stream state selector or selector count")
+    if width is not None and not 1 <= width <= 32:
+        raise ValueError("invalid digest width")
+    header = _header(0x10, dst)
+    if width is not None and state == IV_SELECTOR:
+        if not framed:
+            return hash_segments(dst, width, *segments)
+        return bytes([header, width - 1, 128 | count, *segments])
+    code = min(count + 1, 7) | (0xc0 if framed else 0)
+    fields = [header, (width or 1) - 1, code, state | (128 if width is not None else 0)]
+    if count >= 6:
+        fields.append(count)
+    return bytes([*fields, *segments])
+
+
+def tapbranch(dst, node, bank, count):
+    if not 0 <= dst < 15:
+        raise ValueError("PATH TAPBRANCH requires a register")
+    return bytes([0xb0 + dst, 0x32, node, _region(bank), count])
+
+
+def txget(dst, field, index=None):
+    field = TxField(field)
+    if (index is not None) != (field >= TxField.INPUT_LEAFHASH):
+        raise ValueError("wrong index arity for TXGET field")
+    header = bytes([_header(0xb0, dst), 0x30, field])
+    return header if index is None else header + bytes([index])
+
+
+def loadpath(bank, index):
+    return bytes([0xcf, _region(bank), index])

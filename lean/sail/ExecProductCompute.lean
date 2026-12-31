@@ -38,7 +38,7 @@ def Computed (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
     | none => PolicyOp.Answer text domain s v pc z false
     | some n => ∃ k t, Context domain v t pc z ∧
       t 20 = n%2^64 ∧ t 21 = n/2^64 ∧ OperandReader (v 11) p len z rest ∧
-      Link.AtPC text domain s k (product+228) t z
+      Link.AtPC text domain s k (product+282) t z
 
 private theorem Context.arithmetic (live : Context domain v w pc m)
     (same : ∀ i, (i < 10 ∨ 15 < i) → i ≠ 20 → i ≠ 21 → t i = w i) :
@@ -59,7 +59,7 @@ private theorem AccumulateCode.addends (code : AccumulateCode (loadLinked text 0
     (lo : w 20 = first.toNat * second.toNat % 2^64)
     (hi : w 21 = first.toNat * second.toNat / 2^64)
     (input : OperandReader (v 11) p len a (c::d::rest))
-    (hit : Link.AtPC text domain s fuel (product+136) w a) :
+    (hit : Link.AtPC text domain s fuel (product+168) w a) :
     Computed text domain s v pc product p len m rest
       ((value c).bind fun z => (value d).bind fun u =>
         some (first.toNat * second.toNat + z.toNat + u.toNat)) := by
@@ -73,7 +73,7 @@ private theorem AccumulateCode.addends (code : AccumulateCode (loadLinked text 0
   obtain ⟨_, _, frame, carry, below, above, dval, tail, step⟩ := add2
   obtain ⟨t, held, left, right, done⟩ := code.run image step (below.trans (low.trans lo))
     ((above (by decide)).trans ((high (by decide)).trans hi)) ((carry (by decide)).trans cval) dval
-  exact ⟨_, same₂, _, t, frame.arithmetic (fun i h => held i (by omega)), left, right, tail, done⟩
+  exact ⟨_, same₂, _, t, frame.arithmetic (fun i h => held i (by omega) (by omega)), left, right, tail, done⟩
 
 def inputs (kind c d : UInt8) (rest : Bytes) := if kind = 12 then c::d::rest else rest
 

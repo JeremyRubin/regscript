@@ -31,14 +31,14 @@ private def encode (op : RowEncoding.Op) (x : Bytes) : ReleaseMachine.Op Bytes :
   match op with
   | .compact =>
     guard (x.length=8)
-    return ReleaseWords.compact (VM.unsigned x).toUInt64
+    return ReleaseWords.compact (VM.unsigned x.reverse).toUInt64
   | .unpack _ =>
     let value ← liftM (ReleaseWords.unpack (← codeByte) x)
     return ReleaseWords.word value.toNat
   | .pack _ =>
     let tag ← codeByte
     guard (x.length=8)
-    liftM (ReleaseWords.pack tag (VM.unsigned x).toUInt64)
+    liftM (ReleaseWords.pack tag (VM.unsigned x.reverse).toUInt64)
 
 private theorem encoding (op : RowEncoding.Op) (x : Bytes) (st : State) (code : st.code=format op) :
     encode op x st=(result op x).map (fun v => (v,{st with code:=[]})) := by
@@ -56,7 +56,7 @@ private theorem encoding (op : RowEncoding.Op) (x : Bytes) (st : State) (code : 
     simp only [format] at code
     by_cases width : x.length=8 <;>
       simp only [encode,result,bind,StateT.bind,codeByte,code,guard,width,lifted,failure,StateT.failure,pure,StateT.pure,↓reduceIte,Option.bind_none,Option.bind_some]
-    all_goals first | rfl | cases yes : ReleaseWords.pack fmt.code (VM.unsigned x).toUInt64 <;> rfl
+    all_goals first | rfl | cases yes : ReleaseWords.pack fmt.code (VM.unsigned x.reverse).toUInt64 <;> rfl
 
 private theorem payWrite (op : RowEncoding.Op) (dst : Nat) (x v : Bytes) (st : State) :
     FramedPolicy.finish (((do debit (tariff op x.length v.length); ReleaseMachine.write dst v) :

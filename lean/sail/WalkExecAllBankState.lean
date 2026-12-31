@@ -14,7 +14,7 @@ open ReleaseBatch ReleaseControl Verifier CSource.Charge
 
 variable {e : Main} {m a z : RAM} {lengths storage slots id first next i j p : Nat}
   {b c : ReleaseDirectory.Bank} {bank : ReleaseMachine.Bank} {banks : List ReleaseMachine.Bank}
-  {change : Option (Nat × Bytes)} {values : List Bytes} {st : State} {xs : Bytes}
+  {change : BankChanges} {values : List Bytes} {st : State} {xs : Bytes}
   {site : BatchId.Site} {sites : BaseSites} {policy take reader writer cell : Nat}
 
 theorem Cells.bankEdit

@@ -38,6 +38,7 @@ theorem definitions_eq (scratch : Scratch) (d : Directory) (defs : List (Nat × 
   | cons head tail ih =>
     rw [List.mapM_cons,List.mapM_cons,definition_eq _ _ _ (bounded _ (by simp)),
       ih (fun b hb => bounded b (by simp [hb]))]
+    simp only [ReleaseScan.standard]
     cases ReleaseReplay.definition d head <;> cases tail.mapM (ReleaseReplay.definition d) <;> rfl
 
 theorem body_bound {program : Bytes} {d : Directory} {cost : Nat}
@@ -111,7 +112,8 @@ theorem run_eq (w : DeclaredWorkspace.Workspace) (available : w.available) (scra
         | marker => rfl
         | ready a =>
           have dir := (ReleaseDirectory.scanRows_ready defs).1
-          simp only [Option.map_some,Option.bind_some,ReleaseDirectory.Admission.map,dir,classify_eq _ _ mainLe]
+          simp only [Option.map_some,Option.bind_some,ReleaseDirectory.Admission.map,dir,classify_eq _ _ mainLe,
+            show ReleaseScan.standard.decode = ReleaseControl.frame from rfl]
           cases scanned : ReleaseControl.scan d none d.main with
           | invalid | success => rfl
           | code code =>

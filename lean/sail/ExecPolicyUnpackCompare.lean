@@ -30,7 +30,7 @@ private theorem Signed.resume (code : Signed (loadLinked text 0) policy decode e
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
     (live : Live domain v w pc m) (word : w 18 = x.toNat)
     (size : readLE m 8 (base v+24) = xs.length)
-    (ready : Ready s t (ptr (policy+937))) (mem : Covers s m domain)
+    (ready : Ready s t (ptr (policy+974))) (mem : Covers s m domain)
     (same : Restores w t) (equal : t 10 = 0 ↔ xs = ys) :
     Converted text domain s v pc policy m (packFee xs.length) (if xs = ys then some x else none) := by
   have held : Live domain v t pc m :=
@@ -38,7 +38,7 @@ private theorem Signed.resume (code : Signed (loadLinked text 0) policy decode e
       fun i quiet sp outside => (same i (by rintro rfl; exact outside (by decide)) quiet).trans
         (live.fixed i quiet sp outside), live.stored⟩,
       (same 8 (by decide) rfl).trans live.machine, (same 9 (by decide) rfl).trans live.dest⟩
-  have valid : Link.AtPC text domain s 1 (if t 10 ≠ 0 then policy+875 else policy+938) t m := by
+  have valid : Link.AtPC text domain s 1 (if t 10 ≠ 0 then policy+896 else policy+975) t m := by
     apply image.segment (by decide) ready mem
     rw [code.test]
     split <;> exact Link.Reaches.tail _ _ _ _
@@ -46,7 +46,7 @@ private theorem Signed.resume (code : Signed (loadLinked text 0) policy decode e
   · rw [if_pos ok]
     rw [if_neg (fun bad => bad (equal.mpr ok))] at valid
     let r := priceRegs rv t xs.length
-    have next : Link.AtPC text domain s (1+5) (policy+1064) r m := by
+    have next : Link.AtPC text domain s (1+5) (policy+1092) r m := by
       apply valid.then_segment image (by decide)
       rw [code.cost, held.offset 24 (by decide)]
       exact Link.Reaches.load (fun i lo hi => held.stack.mapped i (by omega) (by omega))
@@ -62,7 +62,7 @@ private theorem Signed.resume (code : Signed (loadLinked text 0) policy decode e
 
 private theorem Signed.compare (code : Signed (loadLinked text 0) policy decode encode)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+932) w m)
+    (hit : Link.AtPC text domain s fuel (policy+969) w m)
     (saved : Saved domain v w pc m p xs.length) (word : w 18 = x.toNat)
     (size : readLE m 8 (base v+24) = xs.length)
     (first : SourceOp.Borrow domain m p xs) (second : SourceOp.Borrow domain m (base v+576) ys)
@@ -74,11 +74,11 @@ private theorem Signed.compare (code : Signed (loadLinked text 0) policy decode 
   rw [saved.offset 576 (by decide), saved.pointer, saved.size,
     show rv.plus p 0 = p from Nat.mod_eq_of_lt (by omega),
     show rv.plus xs.length 0 = xs.length from Nat.mod_eq_of_lt (by omega)] at args
-  let u := put (put (put (put w 10 (base v+576)) 11 p) 12 xs.length) 1 (address (policy+937))
+  let u := put (put (put (put w 10 (base v+576)) 11 p) 12 xs.length) 1 (address (policy+974))
   have call : Link.AtPC text domain s (fuel+3+2) 49155 u m :=
     (hit.then_tail image (by decide) args).then_tail image (by decide)
       (Replay.direct_call code.target _)
-  have abi : Link.CompareCall domain u (policy+937) := by
+  have abi : Link.CompareCall domain u (policy+974) := by
     have n : u 12 = xs.length := rfl
     refine ⟨rfl, nonzero, ?_, ?_, Nat.le_of_lt first.room, first.mapped⟩
     · rw [n, length]; exact Nat.le_of_lt second.room
@@ -98,7 +98,7 @@ private theorem Signed.compare (code : Signed (loadLinked text 0) policy decode 
 
 theorem Signed.canonical (code : Signed (loadLinked text 0) policy decode encode)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+930) w m)
+    (hit : Link.AtPC text domain s fuel (policy+967) w m)
     (saved : Saved domain v w pc m p xs.length) (word : w 18 = x.toNat)
     (size : readLE m 8 (base v+24) = xs.length)
     (first : SourceOp.Borrow domain m p xs) (second : SourceOp.Borrow domain m (base v+576) ys)

@@ -23,7 +23,10 @@ def _mul(lo, hi, left, right):
 
 
 def _be_word(dst, src, offset, size, *, indexed=False):
-    return slice_value(dst, src, offset, size, 8, byte_units=True, indexed=indexed)
+    # Curve encodings stay most-significant byte first. Convert each limb
+    # once, as it enters the arithmetic registers.
+    return (slice_value(dst, src, offset, size, 8, byte_units=True, indexed=indexed)
+            + policy_op(PolicyOp.BYTEREV, dst, dst))
 
 
 def _byte_slice(dst, src, offset, size):

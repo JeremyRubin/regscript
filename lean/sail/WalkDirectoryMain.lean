@@ -52,13 +52,13 @@ theorem RowChanges.main (previous : RowChanges v 0 n a m) (later : Scratch v z a
 
 private theorem countRows (dir : ReleaseControl.Directory) (rows : List (Nat × List UInt8))
     (out : ReleaseControl.scanDefinitions ReleaseControl.summarize
-      (fun body => ReleaseControl.scan dir (some body.1) body.2) rows = some (.ready defs)) :
+      (fun body => ReleaseControl.scan dir (some body.1) body.2 Extensions.reader) rows = some (.ready defs)) :
     defs.length = rows.length := by
   induction rows generalizing defs with
   | nil => cases out; rfl
   | cons body rest ih =>
     rw [ReleaseControl.scanDefinitions] at out
-    cases h : ReleaseControl.scan dir (some body.1) body.2 <;> rw [h] at out
+    cases h : ReleaseControl.scan dir (some body.1) body.2 Extensions.reader <;> rw [h] at out
     · cases out
     · cases out
     dsimp only at out
@@ -70,7 +70,7 @@ private theorem countRows (dir : ReleaseControl.Directory) (rows : List (Nat × 
       exact congrArg Nat.succ (ih full)
 
 theorem Recorded.main (args : TableArgs domain v r)
-    (full : ReleaseControl.definitionsUsing ReleaseControl.frame dir = some (.ready defs))
+    (full : ReleaseControl.definitionsUsing Extensions.reader dir = some (.ready defs))
     (small : (dir.starts.2.zip dir.routines).length ≤ 255)
     (recorded : Recorded v 0 a defs) (same : Scratch v z a) : Recorded v 0 z defs := by
   intro j defn found

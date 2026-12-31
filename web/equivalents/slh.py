@@ -72,32 +72,45 @@ OP_TOALTSTACK OP_2DROP OP_2DROP OP_FROMALTSTACK""",
     return finish_hash(b, b.call(name, [address, challenge, proof, public_key], "Ctx8"), 16)
 
 
-def is_hypertree(body, tail):
-    def lines(code):
-        return [" ".join([op, *args]) for op, args, _, _ in code]
+def _lines(code):
+    return [" ".join([op, *args]) for op, args, _, _ in code]
 
-    if len(body) == 12:
+
+def layer_zero_fors(body):
+    """Recognize the FORS opening that shares the first layer's address."""
+    if len(body) != 13 or body[1][:2] != ("IF", ["i"]):
+        return None
+    yes, no = body[1][2:]
+    if yes or len(no) != 3 or no[1][0] != "REPEAT":
+        return None
+    count = int(no[1][1][0]) + 1
+    depth = _opening_depth(count, no[1][2])
+    if depth and _lines(no) == [
+        "JOIN r11 r14 b3 r10", f"REPEAT {count - 1}", f"HASH r13 16 r14 b4 r10 z8 pop(m0):{count}",
+    ]:
+        return count, depth
+    return None
+
+
+def is_hypertree(body, tail):
+    if len(body) == 13:
         # At ordinal zero, the false arm supplies the initial WOTS message.
-        if lines(body[:6]) != [
+        if not layer_zero_fors(body) or _lines(body[:7]) != [
             "JOIN r14 r4 z48 i r9", "IF i", "DIGITS push(m0) r13 0 4 32",
-            "REDUCE L1 r0 m0[0] 15 2", "DIGITS push(m0) r0 4 4 3", "JOIN r12 pop(m0):2",
+            "REDUCE L1 r0 m0[0] 15 2", "BYTEREV r0 r0", "DIGITS push(m0) r0 4 4 3", "JOIN r12 pop(m0):2",
         ]:
             return False
-        yes, no = body[1][2:]
-        if yes or lines(no) != [
-            "JOIN r11 r14 b3 r10", "REPEAT 9", "HASH r13 16 r14 b4 r10 z8 pop(m0):10",
-        ] or _opening_depth(10, no[1][2]) != 13:
-            return False
-    elif len(body) != 11 or lines(body[:5]) != [
+    elif len(body) != 12 or _lines(body[:6]) != [
         "JOIN r14 r2 i r9", "DIGITS r12 r13 0 4 32", "REDUCE L1 r0 r12 15 2",
-        "DIGITS r0 r0 4 4 3", "JOIN r12 r12 r0",
+        "BYTEREV r0 r0", "DIGITS r0 r0 4 4 3", "JOIN r12 r12 r0",
     ]:
         return False
-    if lines(body[-6:]) != [
+    if _lines(body[-6:]) != [
         "REPEAT 34", "HASH r13 16 r14 b1 r10 z8 pop(m0):35", "JOIN r11 r14 b2 z4",
         "PATH r13 r11 r10 node:9 4:16 r13", "SLICE r10 bits r9 55 9 4", "SLICE r9 bits r9 0 55 8",
-    ] or lines(body[-6][2]) != [
-        "SLICE r0 bytes[i] r12 0 1 1", "READ r6 16", "CHAIN push(m0) r6 r0 15 4:16 r14 b0 r10 z3 i",
+    ] or _lines(body[-6][2]) not in [
+        ["SLICE r0 bytes[i] r12 0 1 1", "READ r6 16", "CHAIN push(m0) r6 r0 15 4:16 r14 b0 r10 z3 i"],
+        ["CHAIN push(m0) witness r12[i] 15 4:16 r14 b0 r10 z3 i"],
     ]:
         return False
     # These continuations consume just the root and, in compact SLH, the

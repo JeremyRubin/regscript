@@ -7,7 +7,7 @@ from compact_slh_signatures import (
     BODY_BYTES, CERT_BYTES, COMPACT_BYTES, Directory, execute_compact, expand_signature, replay,
 )
 from deque_signatures import replay as replay_packed
-from register_fips205 import deque_verifier
+from register_fips205 import declared_verifier
 from fixtures import VECTOR_DIR, load_vector
 from register_vm import register_work_budget
 from script_vm import ScriptFailure
@@ -35,8 +35,8 @@ class CompactSlhTests(unittest.TestCase):
         code = bytes.fromhex(section.split("```text\n")[1].split("\n```")[0])
         program, stream, _, receipt = replay_packed(load_vector("deque/compact-slh.json"))
         self.assertEqual(code, program)
-        self.assertEqual(code, deque_verifier(stream[64:96], directory_root=code[-32:]))
-        self.assertEqual(receipt.budget_spent, 7195)
+        self.assertEqual(code, declared_verifier(stream[64:96], opening="witness", directory_root=code[-32:]))
+        self.assertEqual(receipt.budget_spent, 7672)
 
     def test_historical_signed_replay(self):
         result = replay(self.fixture)

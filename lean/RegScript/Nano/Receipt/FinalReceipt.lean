@@ -45,9 +45,11 @@ def decode (v : BitVec 161) : Observation :=
 private theorem decode_valid (z : BitVec 32) (v : BitVec 128) :
     decode (1#1 ++ (z ++ v)) = let c := ExecMeter.unpack v
       ⟨true,c.remaining,⟨⟨z⟩,c.remaining,c.dispatched,c.calls,c.blocks⟩⟩ := by
-  have hi : (1#1 ++ (z ++ v)).getLsbD 160 = true := by bv_decide
-  have lo : (1#1 ++ (z ++ v)).extractLsb' 0 128 = v := by bv_decide
-  have sp : (1#1 ++ (z ++ v)).extractLsb' 128 32 = z := by bv_decide
+  have hi : (1#1 ++ (z ++ v)).getLsbD 160 = true := by rw [BitVec.getLsbD_append]; rfl
+  have lo : (1#1 ++ (z ++ v)).extractLsb' 0 128 = v := by
+    rw [BitVec.extractLsb'_append_eq_of_add_le (by decide), BitVec.extractLsb'_append_eq_right]
+  have sp : (1#1 ++ (z ++ v)).extractLsb' 128 32 = z := by
+    rw [BitVec.extractLsb'_append_eq_of_add_le (by decide), BitVec.extractLsb'_append_eq_left]
   simp only [decode,hi,lo,sp]
 
 def observation (e : BitVec 65) (v : BitVec 128) (over : Bool) : Observation :=
@@ -71,7 +73,8 @@ private theorem expr_eq (a : BVExpr.Assignment) :
   let c := ExecMeter.unpack v
   have flag : (e.extractLsb' 64 1).getLsbD 0 = e.getLsbD 64 := by simp
   have ext : o.extractLsb' 0 32 = BitVec.ofNat 32 (o.getLsbD 0).toNat := by
-    cases h : o.getLsbD 0 <;> simp only [Bool.toNat_false,Bool.toNat_true] <;> bv_decide
+    have bit : ∀ x : BitVec 1, x.extractLsb' 0 32 = BitVec.ofNat 32 (x.getLsbD 0).toNat := by decide
+    exact bit o
   have input : (spentInput (.var 0) (.var 1) (.var 2)).eval a = ReceiptProgram.encode z b c.remaining (o.getLsbD 0) := by
     simp only [spentInput,BVExpr.eval_append,BVExpr.eval_extract,BVExpr.eval_var,ReceiptProgram.encode]
     exact congrArg (fun top : BitVec 32 => top ++ (c.remaining.toBitVec ++ (b.toBitVec ++ z.toBitVec))) ext

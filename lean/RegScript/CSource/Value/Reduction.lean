@@ -34,7 +34,8 @@ private def read (p : Program) : Option Fields := do
       (.op "&" _ (.group (.op ">>" _ _ (.num shift _))) (.num mask _))),_,_⟩],
     .ret (.convert .truth _ (.op "&&" _ (.op "<" _ _ (.convert .integral _ (.num modes _)))
       (.convert .integral _ (.call _ _ [_,_,_,.convert .integral _
-        (.op "+" _ (.group (.op "&" _ _ (.num width _))) (.num bias _))]))))] := p.body | none
+        (.op "+" _ (.group (.op "&" _ _ (.num width _))) (.num bias _)),
+        .convert .truth "_Bool" .yes]))))] := p.body | none
   return ⟨vector,shift,mask,modes,width,bias⟩
 
 private def recover : Option Fields := do
@@ -69,7 +70,7 @@ def output (rhs flags : UInt8) (left right : List UInt8) : Option (List UInt8) :
   let op ← ReleaseReduction.decode (mode flags)
   let ys := if vector flags then right else List.replicate left.length rhs
   let total ← ReleaseReduction.reduce op left ys
-  WordStore.serialize total.toUInt32.toUInt64 (width flags).toUInt8
+  WordStore.serialize true total.toUInt32.toUInt64 (width flags).toUInt8
 
 theorem output_eq (rhs flags : UInt8) (left right : List UInt8) :
     output rhs flags left right = ReleaseReduction.output rhs flags left right := by

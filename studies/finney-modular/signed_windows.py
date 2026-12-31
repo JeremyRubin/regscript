@@ -130,7 +130,7 @@ def _scalar_windows(widths, field_width=WIDTH):
     for w, group in groupby(widths):
         count = sum(1 for _ in group)
         width = (w + 7) // 8
-        # HASH admits 1,024 input bytes, or 32 roots per batch.
+        # This trial's HASH limit was 1,024 bytes, or 32 roots per batch.
         batch = max(n for n in range(1, min(32, count) + 1) if count % n == 0)
         batches = count // batch
         code.extend((

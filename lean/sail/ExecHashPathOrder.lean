@@ -47,12 +47,12 @@ private theorem PathLevel.ordered (live : PathLevel domain v w pc m index width 
     (fun i _ _ => kept i) (kept 22 rfl)
 
 private theorem PathLoopCode.selectSibling (code : PathLoopCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+376) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+392) w m)
     (live : PathLevel domain v w pc m index width size depth (h+1))
     (ptr : readLE m 8 (base v+104) = sibs)
     (inside : h < depth) (levels : depth ≤ 127) (room : sibs+depth*size < 2^64) :
     ∃ t, PathLevel domain v t pc m index width size depth (h+1) ∧ t 10 = sibs+h*size ∧
-      Link.AtPC text domain s (fuel+6) (if index%2 = 0 then start+382 else start+390) t m := by
+      Link.AtPC text domain s (fuel+6) (if index%2 = 0 then start+398 else start+406) t m := by
   have := live.stack.top
   have := live.stack.fits 2
   have := Nat.mul_le_mul_right size (Nat.le_of_lt inside)
@@ -80,7 +80,7 @@ private theorem PathLoopCode.selectSibling (code : PathLoopCode (loadLinked text
   split <;> exact Link.Reaches.tail _ _ _ _
 
 theorem PathLoopCode.order (code : PathLoopCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+376) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+392) w m)
     (live : PathLevel domain v w pc m index width size depth (h+1))
     (ptr : readLE m 8 (base v+104) = sibs) (seed : readLE m 8 (base v+120) = node)
     (length : readLE m 8 (base v+128) = size)
@@ -91,7 +91,7 @@ theorem PathLoopCode.order (code : PathLoopCode (loadLinked text 0) start)
       readLE a 8 (base v+232) = (if index%2 = 0 then node else sibs+h*size) ∧
       readLE a 8 (base v+240) = size ∧
       readLE a 8 (base v+248) = (if index%2 = 0 then sibs+h*size else node) ∧
-      readLE a 8 (base v+256) = size ∧ Link.AtPC text domain s n (start+396) t a := by
+      readLE a 8 (base v+256) = size ∧ Link.AtPC text domain s n (start+412) t a := by
   obtain ⟨t,active,sibling,step⟩ := code.selectSibling image hit live ptr inside levels room
   have := live.stack.top
   have := live.stack.fits 2

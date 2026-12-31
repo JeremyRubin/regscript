@@ -73,7 +73,7 @@ private def extract (tree : Tree) : Option WordBoundarySpec := do
   let (w,tag,short,large) ← WordCompact.pack compact
   guard ((← WordCompact.loadCompact wide) == large && operand "input" (← DirectoryLoop.reject fetch))
   unpack w readWord
-  guard ((← width "!=" (← DirectoryLoop.reject bound)) == w && readInto (fun n => number n == some 0) set &&
+  guard ((← width "!=" (← DirectoryLoop.reject bound)) == w && readInto (fun n => number n == some 1) set &&
     (← pack writeWord) == w)
   let (pay,put) ← paid ret
   let (n,k) ← surcharge pay

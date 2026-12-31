@@ -45,7 +45,7 @@ theorem update_eq (enter : Bool) (old : BVExpr 128) (l r : BVExpr 64) (wide : BV
     apply Bool.eq_iff_iff.mpr
     simp only [decide_eq_true_eq]; omega
   have packed (v count : BitVec 32) : ExecMeter.unpack (0#64 ++ (count ++ v)) = ⟨⟨v⟩,⟨count⟩,0,0⟩ := by
-    simp only [ExecMeter.unpack,ExecMeter.Counters.mk.injEq,UInt32.toBitVec_inj.symm]; bv_decide
+    simp only [ExecMeter.unpack,ExecMeter.Counters.mk.injEq,UInt32.toBitVec_inj.symm]; bv_normalize
   rw [update,HeaderFacts.select_eq]
   change ExecMeter.answer (if ((Field.nonzero (.extract 32 34 c)).eval a).getLsbD 0 then _ else _) = _
   rw [overflow]

@@ -1,3 +1,4 @@
+import RegScript.RV.Verifier.Indexed
 import VerifierLeaf
 import ExecBaseByteCode
 
@@ -10,15 +11,18 @@ open Verifier
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem base_op_byte : BaseOp.ByteCode code 3940 2323 := by
+theorem base_op_byte : BaseOp.ByteCode code 4169 2336 := by
   constructor
-  · exact ⟨fun _ _ => rfl, by decide +kernel⟩
-  · exact ⟨fun _ _ => rfl, by decide +kernel⟩
-  · exact ⟨fun _ _ => rfl, by decide +kernel⟩
-  · intro op w; rfl
-  · intro w; rfl
-  · intro w; rfl
-  · intro op w; rfl
+  · refine ⟨?_, ?_⟩
+    · rw [Indexed.replay_eq]; intros; rfl
+    rw [Indexed.direct_eq]; rfl
+  · refine ⟨?_, ?_⟩
+    · rw [Indexed.replay_eq]; intros; rfl
+    rw [Indexed.direct_eq]; rfl
+  · refine ⟨?_, ?_⟩
+    · rw [Indexed.replay_eq]; intros; rfl
+    rw [Indexed.direct_eq]; rfl
+  all_goals rw [Indexed.replay_eq]; intros; rfl
 
 run_cmd auditExecution (allowPlatform := true)
 

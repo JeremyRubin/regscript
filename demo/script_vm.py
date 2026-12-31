@@ -249,6 +249,9 @@ class SighashContext:
     input_scriptpubkey: bytes | None = None
     input_sequence: bytes | None = None
     sha_single_output: bytes | None = None
+    # Parsed (amount, scriptPubKey) pairs from the same transaction as sha_outputs.
+    # Needed only when TXGET reads output fields.
+    outputs: tuple[tuple[int, bytes], ...] | None = None
 
     def __post_init__(self) -> None:
         if not 0 <= self.version <= 0xFFFFFFFF:

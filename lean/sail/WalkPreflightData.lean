@@ -67,8 +67,8 @@ private theorem flagField (mem : Memory domain v p addr bytes wire m)
     Batch.Field domain t 1 (t 11+468) := by
   have := mem.state.room
   have := mem.apart
-  have bottom : Batch.base t = w 2-288 :=
-    (congrArg (fun x => x-176) sp).trans (Nat.sub_sub (w 2) 112 176)
+  have bottom : Batch.base t = w 2-272 :=
+    (congrArg (fun x => x-176) sp).trans (Nat.sub_sub (w 2) 96 176)
   rw [rd, args.state]
   refine ⟨by omega, mem.state.field (by decide), ?_, by rw [rd, args.state]; omega⟩
   rw [bottom, sp, base, args.sp]

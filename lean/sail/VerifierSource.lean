@@ -14,15 +14,15 @@ open Verifier
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 private theorem zeroPointer (w : Registers) :
-    runSegment code rv 2 (3370+42) w =
-      .tail (address (3370+44)) (put (put w 11 0x1a000) 11 0x19a54) := by
-  have trace (op : Alu) : runSegment code op 2 (3370+42) w =
-      .tail (address (3370+44)) (put (put w 11 0x1a000) 11 (op.plus 0x1a000 (2^64-1452))) := rfl
-  rw [trace, show rv.plus 0x1a000 (2^64-1452) = 0x19a54 by decide +kernel]
+    runSegment code rv 2 (3383+42) w =
+      .tail (address (3383+44)) (put (put w 11 0x1b000) 11 0x1b744) := by
+  have trace (op : Alu) : runSegment code op 2 (3383+42) w =
+      .tail (address (3383+44)) (put (put w 11 0x1b000) 11 (op.plus 0x1b000 1860)) := rfl
+  rw [trace, show rv.plus 0x1b000 1860 = 0x1b744 by decide +kernel]
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem source_code : SourceOp.Code code 3370 := by
+theorem source_code : SourceOp.Code code 3383 := by
   constructor <;> intros <;> first | exact zeroPointer _ | rfl
 
 end

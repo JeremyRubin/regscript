@@ -90,7 +90,7 @@ def make_p2mr_transaction(
         input_amount=100_000,
         input_scriptpubkey=spent_spk,
         input_sequence=sequence,
-        sha_single_output=sha256(output).digest(),
+        sha_single_output=sha256(output).digest(), outputs=((90_000, output_spk),),
     )
     assert verify_p2mr_commitment(encoded_script, control, root, expected_leaf_version=leaf_version)
     return P2mrTransaction(context, control, root, output)

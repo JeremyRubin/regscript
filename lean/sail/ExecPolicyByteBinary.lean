@@ -32,7 +32,7 @@ private theorem Ready.tailArgs (ready : Ready domain v w pc m i j xs ys)
 private theorem Prefix.resume (pre : Prefix v m a out out.length)
     (held : Frame domain v w pc m) (machine : w 8 = v 10) (dest : w 9 = v 13)
     (len : w 18 = out.length) (regs : Restores w r)
-    (hit : Link.AtPC text domain s fuel (policy+746) (put r 13 (rv.plus (r 18) 0)) a) :
+    (hit : Link.AtPC text domain s fuel (policy+766) (put r 13 (rv.plus (r 18) 0)) a) :
     Done text domain s v pc policy m out := by
   have frame : Frame domain v r pc a := by
     refine ⟨held.stack, (regs 2 (by decide) rfl).trans held.sp, ?_, ?_⟩
@@ -83,12 +83,12 @@ private theorem copyRegs (op : Alu) (w : Registers) (p link : Nat) :
   ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem BinaryCode.zeroTail (code : BinaryCode (loadLinked text 0) policy)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+694) w a)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+714) w a)
     (ready : Ready domain v w pc m i j xs ys) (common : w 12 = min xs.length ys.length)
     (pre : Prefix v m a (Kind.and.output xs ys) (min xs.length ys.length)) :
     Link.ThroughMemory text domain
       (fun back => Done text domain back v pc policy m (Kind.and.output xs ys)) s := by
-  let u := put (fillArgs rv w) 1 (address (policy+701))
+  let u := put (fillArgs rv w) 1 (address (policy+721))
   have call : Link.AtPC text domain s (fuel+5+2) 49153 u a :=
     (hit.then_tail image (k := 5) (by decide) (code.fill rv _)).then_tail image
       (by decide) (Replay.direct_call code.memset _)
@@ -96,17 +96,17 @@ private theorem BinaryCode.zeroTail (code : BinaryCode (loadLinked text 0) polic
     unfold u fillArgs
     iterate 6 refine Frame.put ?_ _ _ (by decide)
     exact ready.toFrame
-  obtain ⟨reg8, reg9, reg10, reg11, reg12, reg18⟩ := fillRegs rv w (address (policy+701))
+  obtain ⟨reg8, reg9, reg10, reg11, reg12, reg18⟩ := fillRegs rv w (address (policy+721))
   obtain ⟨dst, len, size⟩ := ready.tailArgs common
   have target : u 10 = base v+16+min xs.length ys.length := reg10.trans dst
   have count : u 12 = max xs.length ys.length - min xs.length ys.length := reg12.trans len
   have zero : u 11 = 0 := reg11
-  have abi : Link.FillCall domain u (policy+701) :=
+  have abi : Link.FillCall domain u (policy+721) :=
     suffixFill ready.stack rfl target count pre.bound ready.bound
   refine .fill call abi ?_
   intro back r start cover regs
   rw [target, zero, count] at cover
-  have resume : Link.AtPC text domain back 1 (policy+745) r
+  have resume : Link.AtPC text domain back 1 (policy+765) r
       (Link.fillBytes a (base v+16+min xs.length ys.length) 0
         (max xs.length ys.length - min xs.length ys.length)) := by
     apply image.segment (by decide) start cover
@@ -123,7 +123,7 @@ private theorem BinaryCode.zeroTail (code : BinaryCode (loadLinked text 0) polic
   exact Prefix.resume done held machine dest length regs endPC
 
 private theorem BinaryCode.copyTail (code : BinaryCode (loadLinked text 0) policy)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+734) w a)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+754) w a)
     (ready : Ready domain v w pc m i j xs ys) (common : w 12 = min xs.length ys.length)
     (pre : Prefix v m a (kind.output xs ys) (min xs.length ys.length))
     (binary : kind.binary = true) (copy : kind ≠ .and)
@@ -138,8 +138,8 @@ private theorem BinaryCode.copyTail (code : BinaryCode (loadLinked text 0) polic
   have := span.room
   have size : (kind.output xs ys).length = max xs.length ys.length := by
     rw [output_length, if_pos binary]
-  let u := put (copyArgs rv t p) 1 (address (policy+745))
-  have args : Link.AtPC text domain s (n+6) (policy+743) (copyArgs rv t p) a := by
+  let u := put (copyArgs rv t p) 1 (address (policy+765))
+  have args : Link.AtPC text domain s (n+6) (policy+763) (copyArgs rv t p) a := by
     apply step.then_segment image (by decide)
     rw [code.copy, show rv.plus (t 14) 0 = t 14 from Nat.mod_eq_of_lt (by omega)]
     exact Link.Reaches.load (fun q qlo qhi => keep.stack.mapped q (by omega) (by omega))
@@ -150,7 +150,7 @@ private theorem BinaryCode.copyTail (code : BinaryCode (loadLinked text 0) polic
     unfold u copyArgs
     iterate 7 refine Frame.put ?_ _ _ (by decide)
     exact keep.toFrame
-  obtain ⟨reg8, reg9, reg10, reg11, reg12, reg18⟩ := copyRegs rv t p (address (policy+745))
+  obtain ⟨reg8, reg9, reg10, reg11, reg12, reg18⟩ := copyRegs rv t p (address (policy+765))
   obtain ⟨dst, len, total⟩ := keep.tailArgs limit
   have target : u 10 = base v+16+min xs.length ys.length := reg10.trans dst
   have source : u 11 = p+min xs.length ys.length := by
@@ -160,7 +160,7 @@ private theorem BinaryCode.copyTail (code : BinaryCode (loadLinked text 0) polic
   have count : u 12 = (kind.output xs ys).length - min xs.length ys.length := by
     rw [size]
     exact reg12.trans len
-  have abi : Link.CopyCall domain u (policy+745) := by
+  have abi : Link.CopyCall domain u (policy+765) := by
     rw [length] at count
     exact suffixCopy keep.stack rfl target source count span safe (by omega) (by omega)
   refine .copy call abi ?_
@@ -177,7 +177,7 @@ private theorem BinaryCode.copyTail (code : BinaryCode (loadLinked text 0) polic
   exact Link.Reaches.tail _ _ _ _
 
 theorem BinaryCode.run (code : BinaryCode (loadLinked text 0) policy)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+483) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+487) w m)
     (ready : Ready domain v w pc m i j xs ys)
     (op : v 12 = kind.code.toNat) (binary : kind.binary = true) :
     Link.ThroughMemory text domain

@@ -30,7 +30,7 @@ def nextGroup (op : Alu) (w : Registers) :=
 def lhs (full : Bool) := if full then 16 else 18
 def rhs (full : Bool) := if full then 17 else 10
 def stopReg (full : Bool) := if full then 15 else 20
-def pairSite (full : Bool) := if full then 90 else 587
+def pairSite (full : Bool) := if full then 90 else 588
 
 def summed (full : Bool) (op : Alu) (w : Registers) (x y : Nat) :=
   let a := if full then 5 else 11
@@ -55,9 +55,9 @@ structure L1Code (code : List Insn) (start : Nat) : Prop where
   call : Replay.callTarget code (start+75) = some (address 49153)
   test : ∀ op w, runSegment code op 2 (start+77) w =
     let t := put w 10 (op.plus 0 16)
-    if w 20 < t 10 then .tail (address (start+583)) t else .tail (address (start+79)) t
-  short : ∀ op w, runSegment code op 2 (start+583) w =
-    .tail (address (start+585)) (put (put w 12 (op.plus 0 0)) 10 (op.plus (w 21) 0))
+    if w 20 < t 10 then .tail (address (start+584)) t else .tail (address (start+79)) t
+  short : ∀ op w, runSegment code op 2 (start+584) w =
+    .tail (address (start+586)) (put (put w 12 (op.plus 0 0)) 10 (op.plus (w 21) 0))
   init : ∀ op w, runSegment code op 6 (start+79) w =
     .tail (address (start+85)) (groups op w)
   beginGroup : ∀ op w, runSegment code op 5 (start+85) w =
@@ -67,17 +67,17 @@ structure L1Code (code : List Insn) (start : Nat) : Prop where
     .read 1 (op.plus (w (rhs full)) 0) fun y =>
       let t := summed full op w x y
       if t (rhs full) ≠ w (stopReg full) then .tail (address (start+pairSite full)) t
-      else .tail (address (start + (if full then 100 else 597))) t
+      else .tail (address (start + (if full then 100 else 598))) t
   more : ∀ op w, runSegment code op 5 (start+100) w =
     let t := nextGroup op w
     if w 14 < t 20 then .tail (address (start+85)) t else .tail (address (start+105)) t
-  done : ∀ w, runSegment code rv 1 (start+105) w = .tail (address (start+585)) w
-  tailTest : ∀ w, runSegment code rv 1 (start+585) w =
-    if w 20 = 0 then .tail (address (start+597)) w else .tail (address (start+586)) w
-  tailEnd : ∀ op w, runSegment code op 1 (start+586) w =
-    .tail (address (start+587)) (put w 20 (op.plus (w 10) (w 20)))
-  flags : ∀ op w, runSegment code op 2 (start+597) w =
-    .read 1 (op.plus (w 2) 1559) fun b => .tail (address (start+669)) (put w 10 b)
+  done : ∀ w, runSegment code rv 1 (start+105) w = .tail (address (start+586)) w
+  tailTest : ∀ w, runSegment code rv 1 (start+586) w =
+    if w 20 = 0 then .tail (address (start+598)) w else .tail (address (start+587)) w
+  tailEnd : ∀ op w, runSegment code op 1 (start+587) w =
+    .tail (address (start+588)) (put w 20 (op.plus (w 10) (w 20)))
+  flags : ∀ op w, runSegment code op 2 (start+598) w =
+    .read 1 (op.plus (w 2) 1559) fun b => .tail (address (start+670)) (put w 10 b)
 
 structure Code (code : List Insn) (start : Nat) : Prop where
   loops : Loops code start

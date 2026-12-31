@@ -24,7 +24,7 @@ EXAMPLES = (
      "Select page 63 in Scheduling, then preview the effect of splitting the batch into two calls.",
      "The second call loads page 64 and revisits pages 0–62. The caller still needs one byte on page 63 to see where the batch ends. That single byte keeps the whole page in memory."),
     ("p2-matches", "4 · Four bytes pin a page", "no",
-     "Sum 1 through 20,000. See how one Zstd setting frees a slot without changing the program.",
+     "Sum the first 20,000 positive even numbers. See how one Zstd setting frees a slot without changing the program.",
      "The call on page 64 needs pages 0–62. To write PAGE! on page 64, Zstd copies the four letters "
      "PAGE from an unused routine on page 63. That copy keeps the last slot occupied."),
 )

@@ -19,7 +19,7 @@ def packCompactResult (ord : Option Nat) (b sel : UInt8) (st : State) : Option S
   (SourceOp.value st.registers st.banks ord sel).bind fun xs =>
     if xs.length ≠ 8 then none
     else
-      let out := ReleaseWords.compact (VM.unsigned xs).toUInt64
+      let out := ReleaseWords.compact (VM.unsigned xs.reverse).toUInt64
       packWrite st b out out.length
 
 def unpackResult (ord : Option Nat) (b sel format : UInt8) (st : State) : Option State :=
@@ -30,7 +30,7 @@ def unpackResult (ord : Option Nat) (b sel format : UInt8) (st : State) : Option
 def packResult (ord : Option Nat) (b sel format : UInt8) (st : State) : Option State :=
   (SourceOp.value st.registers st.banks ord sel).bind fun xs =>
     if xs.length ≠ 8 then none
-    else (ReleaseWords.pack format (VM.unsigned xs).toUInt64).bind fun out =>
+    else (ReleaseWords.pack format (VM.unsigned xs.reverse).toUInt64).bind fun out =>
       packWrite st b out out.length
 
 structure PackEffects (effects : ReleaseControl.Effects State) : Prop where

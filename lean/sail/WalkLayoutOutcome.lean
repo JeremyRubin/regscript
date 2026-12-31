@@ -49,7 +49,7 @@ def Outcome (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v caller : Regi
     | .inr dir => Link.AtPC text domain s steps (site+43) t a ∧ TableArgs domain v t ∧
         DequeFrame domain v t caller pc a ∧ t 10 = 1 ∧
         RuntimeDirectory domain v a program origin addr bytes dir ∧
-        ∀ defs, ReleaseControl.definitionsUsing ReleaseControl.frame dir = some (.ready defs) →
+        ∀ defs, ReleaseControl.definitionsUsing Extensions.reader dir = some (.ready defs) →
           Recorded v 0 a defs
 
 theorem Outcome.prior (out : Outcome text domain s v caller pc a site program origin addr bytes action)

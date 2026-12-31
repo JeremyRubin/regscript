@@ -9,7 +9,6 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "demo"))
 from fips205_spend import P2mrTransaction, make_p2mr_transaction
 from inline_repeat import compact_size
-from register_stream import witness_stream
 from script_vm import serialize_witness
 
 
@@ -38,7 +37,7 @@ def fips_fixture():
     fips = json.loads((ROOT / "demo/vectors" / "fips205_deque_spend.json").read_bytes())
     case = fips["unpadded"]
     code = bytes.fromhex(fips["program_hex"])
-    proof = witness_stream(bytes.fromhex(fips["public_key_hex"]), bytes.fromhex(case["signature_hex"]))
+    proof = bytes.fromhex(case["signature_hex"])
     tx = make_p2mr_transaction(code, leaf_version=0xda)
     assert tx.context.digest(code, 0xffffffff).hex() == case["sighash_hex"]
     assert sha256(serialize_witness([proof, code, tx.control_block])).hexdigest() == case["witness_sha256"]

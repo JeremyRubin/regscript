@@ -1,90 +1,125 @@
 import ExecSegmentSingleCode
-import ExecSegmentSelect
-import ExecSegmentChargeMath
-import ExecPolicySizeTail
+import ExecSegmentAppend
 import SourceReturn
 
-/-! Check the capacity before entering rs_source, then inspect the
-  status and advance the output pointer on success. -/
+/-! Call rs_source with the next descriptor. The machine and the
+  address of the count survive the lookup in their saved slots. -/
 namespace RegScript.RV64.SailProof.SegmentOp
+
+open Verifier
 
 noncomputable section
 
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1200000
 
-variable {domain : Nat → Prop} {s : Cpu} {v w u t : Registers} {m a : RAM}
-  {text : List Nat} {pc start source fuel i n : Nat} {sel : UInt8}
+variable {domain : Nat → Prop} {v w t u : Registers} {s : Cpu} {m a c : RAM}
+  {text : List Nat} {pc p len start ext byte take fuel site pos k : Nat}
+  {bs rest : List UInt8} {b kind : UInt8}
 
-structure SingleCall (domain : Nat → Prop) (v t : Registers) (pc start i n : Nat)
-    (sel : UInt8) (m : RAM) : Prop where
-  live : Live domain v t pc m i n
-  abi : SourceOp.Args t (start+116) sel
+variable {i n source loop : Nat} {route : Route} {sel : UInt8}
+
+structure SingleCall (route : Route) (domain : Nat → Prop) (v t : Registers)
+    (pc loop start i n : Nat) (sel : UInt8) (m : RAM) : Prop where
+  live : Nested route domain v t pc (loop+38) m i n
+  abi : SourceOp.Args t (start+72) sel
   machine : t 10 = v 10
   dest : t 12 = v 12+16*n
+  cursor : t 8 = route.form.base v+route.form.delta
 
 theorem SingleCode.enter (code : SingleCode (loadLinked text 0) start source)
-    (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+110) w m)
-    (live : Live domain v w pc m i n) (tag : w 11 = sel.toNat)
+    (app : AppendCode (loadLinked text 0) start)
+    (select : SelectCode (loadLinked text 0) loop start route)
+    (layout : Layout (loadLinked text 0) loop route.form) (image : Link.Image text)
+    (hit : Link.AtPC text domain s fuel (start+62) w m)
+    (live : Nested route domain v w pc (loop+38) m i n) (tag : w 11 = sel.toNat)
+    (machine : w 10 = v 10) (parts : w 12 = v 12) (ptr : w 13 = route.form.base v+route.form.delta)
     (small : n ≤ 64) (room : v 10+352 ≤ 2^64) (area : v 12+1024 ≤ 2^64) :
     if n < 64 then
-      ∃ t k, SingleCall domain v t pc start i n sel m ∧ Link.AtPC text domain s k source t m
+      ∃ t k, SingleCall route domain v t pc loop start i n sel m ∧
+        Link.AtPC text domain s k source t m
     else PolicyOp.Answer text domain s v pc m false := by
-  have full := code.full w
-  rw [live.total, live.limit] at full
-  by_cases ok : n < 64
-  · rw [if_pos ok]
-    rw [if_neg (Nat.ne_of_lt ok)] at full
-    have next := (hit.then_tail image (by decide) full).then_tail image (by decide) (code.args rv _)
+  let r := put (put w 14 n) 15 (rv.plus 0 64)
+  have held : Nested route domain v r pc (loop+38) m i n :=
+    (live.changeReg 14 _ (by decide)).changeReg 15 _ (by decide)
+  have := live.stack.room
+  have := live.stack.top route.form
+  have := route.form.bounds
+  have := live.stack.fits 2
+  have full : Link.AtPC text domain s (fuel+3) (if n < 64 then start+67 else start+65) r m := by
+    apply hit.then_segment image (by decide)
+    rw [code.full, ptr, show rv.plus (route.form.base v+route.form.delta) 0 = route.form.base v+route.form.delta from Nat.mod_eq_of_lt (by omega)]
+    refine Link.Reaches.load (fun j lo hi => live.stack.mapped j (by omega) (by omega)) live.total ?_
+    dsimp only
+    rw [show put (put w 14 n) 15 (rv.plus 0 64) 15 = 64 from rfl]
+    split <;> split <;> first | omega | exact .tail _ _ _ _
+  split
+  · rename_i ok
+    rw [if_pos ok] at full
+    have next := full.then_tail image (by decide) (code.args rv r)
     have call := next.then_tail image (by decide) (RV64.Replay.direct_call code.call _)
-    let t := put (sourceArgs rv w) 1 (address (start+116))
-    have arg : t 10 = v 10 := by
-      change rv.plus (w 8) 0 = _
-      rw [live.machine]; exact Nat.mod_eq_of_lt (by omega)
+    let t := put (sourceArgs rv r) 1 (address (start+72))
     have out : t 12 = v 12+16*n := by
       have shift : rv.left n 4 = 16*n :=
         (show ∀ j : Fin 64, rv.left j.val 4 = 16*j.val by decide +kernel) ⟨n, ok⟩
-      change rv.plus (w 19) (rv.left (w 21) 4) = _
-      rw [live.parts, live.total, shift]
+      change rv.plus (w 12) (rv.left n 4) = _
+      rw [parts, shift]
       exact Nat.mod_eq_of_lt (by omega)
-    have saved : Frame domain v t pc m := by
+    have saved : Nested route domain v t pc (loop+38) m i n := by
       unfold t sourceArgs
-      iterate 4 refine Frame.put ?_ _ _ (by decide)
-      exact live.toFrame
-    have fits : address (start+116) < 2^64 := by
-      change t 1 < 2^64
-      exact PolicyOp.Size.AtWord.fits call live.stack.fits (fun j far =>
-        saved.fixed j (by simp [volatile]; omega) (by omega) (by simp [slots]; omega)) 1
-    refine ⟨t, _, ⟨?_, ⟨rfl, fits, tag, by rw [arg]; exact room, by rw [out]; omega⟩, arg, out⟩, call⟩
-    exact ⟨saved, live.machine, live.dest, live.count, live.parts, live.reader, live.first,
-      live.next, live.index, live.total, live.cutoff, live.limit⟩
-  rw [if_neg ok]
-  rw [if_pos (show n = 64 by omega)] at full
-  exact live.toFrame.abort layout image (hit.then_tail image (by decide) full)
+      iterate 4 refine Nested.changeReg ?_ _ _ (by decide)
+      exact held
+    have fits : address (start+72) < 2^64 := saved.fits call 1
+    refine ⟨t, _, ⟨saved, ⟨rfl, fits, tag, ?_, by rw [out]; omega⟩, machine, out, ?_⟩, call⟩
+    · change w 10+352 ≤ _
+      exact machine.symm ▸ room
+    change rv.plus (w 13) 0 = _
+    rw [ptr]
+    exact Nat.mod_eq_of_lt (by omega)
+  rename_i no
+  rw [if_neg no] at full
+  exact held.abort app select layout image full
+
+def increment (route : Route) (v : Registers) (m : RAM) (n : Nat) := storeLE m 8 (route.form.base v+route.form.delta) (n+1)
 
 theorem SingleCode.resume {ok : Bool}
     (code : SingleCode (loadLinked text 0) start source)
-    (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (call : SingleCall domain v t pc start i n sel m)
-    (answer : SourceOp.Back text domain s t (start+116) ok.toNat a)
-    (kept : ∀ k, base v ≤ k → k < v 2 → a k = m k) (space : n < 64) :
-    if ok then ∃ w k, Live domain v w pc a i (n+1) ∧ Link.AtPC text domain s k (start+38) w a
+    (app : AppendCode (loadLinked text 0) start)
+    (select : SelectCode (loadLinked text 0) loop start route)
+    (layout : Layout (loadLinked text 0) loop route.form) (image : Link.Image text)
+    (call : SingleCall route domain v t pc loop start i n sel m)
+    (answer : SourceOp.Back text domain s t (start+72) ok.toNat a)
+    (kept : ∀ k, bottom v ≤ k → k < v 2 → a k = m k) (space : n < 64) :
+    if ok then ∃ k w, Live route domain v w pc (increment route v a n) i (n+1) ∧
+      Link.AtPC text domain s k (loop+39) w (increment route v a n)
     else PolicyOp.Answer text domain s v pc a false := by
-  obtain ⟨_, u, regs, bit, hit⟩ := answer
+  obtain ⟨fuel, u, regs, bit, hit⟩ := answer
   have live := call.live.keep regs kept
-  have test := code.test u
+  have test := code.test rv u
   rw [bit] at test
   cases ok
-  · rw [if_neg (by decide)] at test
-    exact live.toFrame.answer layout image
-      ((hit.then_tail image (by decide) test).then_tail image (by decide) (code.failed rv _)) bit
-  rw [if_pos (by decide)] at test
-  have done := (hit.then_tail image (by decide) test).then_tail image (by decide) (code.advance rv _)
-  have total : rv.plus (u 21) 1 = n+1 := by
-    rw [live.total]; exact Nat.mod_eq_of_lt (by omega)
-  exact ⟨_, _, ⟨live.toFrame.put 21 _ (by decide), live.machine, live.dest, live.count, live.parts,
-    live.reader, live.first, live.next, live.index, total, live.cutoff, live.limit⟩, done⟩
+  · rw [if_pos (show false.toNat = 0 from rfl)] at test
+    exact live.failure app select layout image (hit.then_tail image (by decide) test) bit
+  rw [if_neg (by decide)] at test
+  have step := hit.then_tail image (by decide) test
+  let w := put (put u 10 n) 10 (n+1)
+  have current : Nested route domain v w pc (loop+38) (increment route v a n) i (n+1) := by
+    refine live.update ?_ rfl (fun _ _ _ away => store_outside _ _ _ _ _ (by omega))
+      (read_store _ _ _ _ (by omega))
+    intro j quiet _ _
+    have ne : j ≠ 10 := by rintro rfl; contradiction
+    simp only [w, put, if_neg ne]
+  apply current.success app select image (fuel := fuel+1+3)
+  have := live.stack.room
+  have := live.stack.top route.form
+  have := route.form.bounds
+  have := live.stack.fits 2
+  apply step.then_segment image (by decide)
+  rw [code.advance, regs 8 rfl, call.cursor,
+    show rv.plus (route.form.base v+route.form.delta) 0 = route.form.base v+route.form.delta from Nat.mod_eq_of_lt (by omega)]
+  refine Link.Reaches.load (fun j lo hi => live.stack.mapped j (by omega) (by omega)) live.total ?_
+  rw [show rv.plus n 1 = n+1 from Nat.mod_eq_of_lt (by omega)]
+  exact .store rfl (.tail _ _ _ _)
 
 end
 

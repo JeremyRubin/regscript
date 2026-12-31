@@ -26,11 +26,46 @@ this structural check. Review the program and its authorization
 conditions separately. The scanner shares the verifier’s directory
 and instruction parsing and needs no transaction services.
 
-The [SPECSTR lookup](../register-script.md#instructions) copies a
-precomputed 32-byte value. The [table proof](../lean/RegScript/CSource/Value/ConstantTags.lean)
+For relay policy, check the same decoded span after `rs_verify_spend`
+returns `RS_VALID`. A caller that discourages structural SUCCESS can
+use `rs_scan_program(workspace, decoded) == RS_SCAN_SUCCESS` to identify
+that case. Keep the policy decision separate from consensus acceptance.
+Authentication and funding still apply to every marker. A valid empty
+`MAIN` and early SUCCESS both have zero dispatches, so the counters alone
+cannot identify the exit. The [benchmark](benchmark.c) checks this
+distinction before timing. Its `normal` and `success` fixture labels
+require `RS_SCAN_COMPLETE` and `RS_SCAN_SUCCESS`, respectively.
+
+`SPECSTR` IDs 0–6 load precomputed 32-byte constants. The
+[table proof](../lean/RegScript/CSource/Value/ConstantTags.lean)
 checks the C initializer against six SHA256 tag digests and the literal
-SLH-DSA prefix. The first unassigned ID, 7, ends the structural scan
-with SUCCESS.
+SLH-DSA prefix. IDs 16–22 load [40-byte SHA-256 starting states](../register-script-introspection.md#initial-and-tagged-states).
+An unassigned ID ends the structural scan with SUCCESS.
+
+## Transaction fields and hashing
+
+The `RsHost.transaction` callback returns a borrowed `RsSpan` valid until
+the next callback. Supply fields from the same transaction, spent
+outputs and input selection used for signature checks. Keep the data
+independent of the verifier workspace.
+
+* Use the [wire field codes](../register-script-introspection.md#indexed-transaction-fields)
+  for `TXGET`. The verifier passes zero as the index for direct fields.
+* For `RS_TX_INPUT_PATH`, return authenticated sibling bytes in
+  leaf-to-root order, with no control byte or internal key. A valid
+  empty path returns `RS_VALID` and length zero.
+* Return `RS_INVALID` for a missing index or ineligible path.
+  Report unavailable data or service failures as `RS_HOST_ERROR`.
+  The wrapper also reports malformed fixed widths, annex flags and
+  path lengths as host errors. A valid script over 520 bytes fails
+  the script read without invalidating other fields.
+
+On resident storage, finalization from the literal IV uses the host
+digest callback. A framed vector can pass up to 128 spans to the callback,
+one length and value per segment. Saved contexts, external-cell streams
+and `PATH TAPBRANCH` use the portable SHA-256 implementation. The [benchmarks](../studies/pricing/extensions.md)
+compare it with whole-message hashing. The [conformance suite](extension_conformance.py)
+exercises the resident and external-storage backends against Python.
 
 ## Building and testing
 
@@ -47,7 +82,7 @@ The second compares the C interpreter with the Python reference on
 acceptance and all five result counters for successful `0xda` spends.
 It exercises malformed framing, success markers in unselected arms,
 aliased operands and slot reuse in a full 1,000-entry bank. Signed
-fixtures include the 182-byte FIPS verifier. The runner also checks
+fixtures include the 167-byte FIPS verifier. The runner also checks
 that both C entry points reject retired control headers before invoking
 the host. [Differential runner](conformance.py) · [Native port cases](conformance_cases.py)
 
@@ -146,6 +181,7 @@ RsHost verifier = {
     .sequence = input.sequence,
     .authenticate = app_authenticate_p2mr,
     .sighash = app_tapsighash,
+    .transaction = app_transaction_field,
     .digest = rs_openssl_digest,
     .chain = rs_openssl_chain,
     .domain = app_domain,
@@ -208,7 +244,7 @@ for the selected presentation and recheck effective weight.
 
 [Compute limits and charges](../register-script.md#work-accounting)
 
-The two transaction callbacks have distinct responsibilities.
+The three transaction callbacks have distinct responsibilities.
 
 - `authenticate` verifies the exact selected program and control path against
   this input's spent P2MR output. It binds the verified TapLeaf hash and the
@@ -222,10 +258,13 @@ The two transaction callbacks have distinct responsibilities.
   changes. Changing position invalidates all seven hash-type slots.
   The host also supplies the unsigned transaction
   version, lock time and current input sequence for the four timelock modes.
+- `transaction` supplies [indexed fields and authenticated paths](#transaction-fields-and-hashing).
+  The VM requires it when executing `TXGET` or `LOADPATH`. Omitting it
+  then produces `RS_HOST_ERROR`.
 
-Only `chain` is optional. The verifier requires the full service table
-even for programs that reach SUCCESS without using those services. `authenticate`, `sighash`
-and `domain` report `RS_INVALID` for a completed negative check and
+The verifier requires `authenticate`, `sighash`, `digest`, `domain`
+and `schnorr` even for programs that reach SUCCESS. `authenticate`,
+`sighash` and `domain` report `RS_INVALID` for a completed negative check and
 `RS_HOST_ERROR` for an operational failure. The example's domain
 predicate is deterministic and uses fixed-capacity storage.
 

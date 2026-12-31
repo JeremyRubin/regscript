@@ -37,7 +37,7 @@ theorem condition_eq (s : ByteExpr) (v : Row) (a : BVExpr.Assignment) :
     rw [wrongSize,flag,Field.nonzero_eq,length_read]
     change decide ((((length v).eval a) ^^^ 8#10).toNat ≠ 0) = (((length v).eval a).toNat != 8)
     generalize (length v).eval a = x
-    have k : (x ^^^ 8#10 = 0) ↔ x = 8#10 := by bv_decide
+    have k : (x ^^^ 8#10 = 0) ↔ x = 8#10 := by bv_normalize
     apply Bool.eq_iff_iff.mpr
     simp only [decide_eq_true_eq,bne_iff_ne]
     exact not_congr (show (x ^^^ 8#10).toNat = (0#10).toNat ↔ x.toNat = (8#10).toNat from

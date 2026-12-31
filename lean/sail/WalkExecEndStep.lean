@@ -31,7 +31,7 @@ structure EndAt (domain : Nat → Prop) (t : Cpu) (v w : Registers) (m : RAM)
     Prop where
   args : TableArgs domain v w
   call : ExecCall v w site owner
-  low : 288 ≤ v 2
+  low : 4000 ≤ v 2
   ready : Ready t w (ptr start)
   ram : Covers t m domain
   abi : Caller domain w (site+216) (origin+cur.first) cur.len

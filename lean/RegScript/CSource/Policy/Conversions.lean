@@ -48,7 +48,7 @@ private def convert (e : Effects σ) (unpacking : Bool) (dst : Nat) (input : Byt
     ReleaseArithmetic.put e dst x
   else
     guard (input.length = layout.width)
-    let bs ← liftM (ReleasePacking.packValue f (WordBytes.read input false))
+    let bs ← liftM (ReleasePacking.packValue f (WordBytes.read input true))
     e.debit (1 + if bs.length > layout.width then 1 else 0)
     e.write dst bs
 
@@ -67,11 +67,11 @@ private theorem unpack_eq (e : Effects σ) (dst : Nat) (input : Bytes) (f : UInt
 private theorem pack_eq (e : Effects σ) (dst : Nat) (input : Bytes) (f : UInt8) :
     convert e false dst input f = (do
       guard (input.length = 8)
-      let bs ← liftM (pack f (unsigned input).toUInt64)
+      let bs ← liftM (pack f (unsigned input.reverse).toUInt64)
       e.debit (units (max 8 bs.length))
       e.write dst bs) := by
   simp only [convert, Bool.false_eq_true, ↓reduceIte, WordBytes.read_eq, ← ReleasePacking.packValue_eq]
-  cases h : ReleasePacking.packValue f (unsigned input).toUInt64 with
+  cases h : ReleasePacking.packValue f (unsigned input.reverse).toUInt64 with
   | none => rfl
   | some bs =>
     have cost := ReleasePacking.cost _ (ReleasePacking.pack_size h)
@@ -104,7 +104,7 @@ def execute (e : Effects σ) (op : Op) (dst : Nat) : Step σ Unit := do
   | .packCompact =>
     let input ← MemoryServices.operand e
     guard (input.length = layout.width)
-    let bytes := compactBytes (WordBytes.read input false)
+    let bytes := compactBytes (WordBytes.read input true)
     e.debit (Charge.spanUnits .word64 bytes.length layout.width)
     e.write dst bytes
   | .unpack | .pack =>

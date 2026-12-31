@@ -8,7 +8,7 @@ from indexed_hash import merkle_path
 from register_deque import BankOp, bank_op, bank_source, deque_program
 from register_encoding import branch, constant, hash_segments, verify, verify_equal, zeros
 from register_fips205 import ITERATION, NEXT_ITEM, byte, emit, static_repeat
-from register_policy import PolicyOp, WordFormat, value_op, word
+from register_policy import PolicyOp, WordFormat, byte_op, word
 from inline_repeat import compact_size
 from register_vm import DEQUE_LEAF_VERSION, Op, STACK_DEST, execute_register, hash_widths, policy_op, stack_items
 from script_vm import ScriptFailure, encode_script_num
@@ -109,7 +109,7 @@ class InstructionCases(unittest.TestCase):
             for op in (PolicyOp.INVERT, PolicyOp.BYTEREV, PolicyOp.SIZE,
                        PolicyOp.XOR, PolicyOp.AND, PolicyOp.OR):
                 args = (0,) if op in (PolicyOp.INVERT, PolicyOp.BYTEREV, PolicyOp.SIZE) else (0, 1)
-                value = value_op(op, (a, b)[:len(args)], lambda _: None)
+                value = word(len(a)) if op == PolicyOp.SIZE else byte_op(op, (a, b)[:len(args)])
                 run_program(inputs + policy_op(op, 0, *args) + constant(2, value) + verify_equal(0, 2))
 
         run_program(constant(0, last) + verify(0))
@@ -131,12 +131,22 @@ class InstructionCases(unittest.TestCase):
         equal = policy_op(PolicyOp.EQUAL, 1, 0, 0)
         run_program(full_cell + equal + verify(1))
 
-        # Two reads of the same external register must both remain valid
-        # until HASH finishes, including when that register is the result.
+        # HASH must read the original cell each time, even when the
+        # preimage exceeds the external scratch and aliases the result.
         hash_pair = hash_segments(0, 32, 0, 0)
         run_program(constant(0, value) + hash_pair + verify_equal(0, sha256(value * 2).digest()))
-        with self.assertRaises(ScriptFailure):
-            run_program(full_cell + hash_segments(0, 32, 0, 0, 0))
+        run_program(full_cell + hash_segments(0, 32, 0, 0, 0)
+                    + verify_equal(0, sha256((value + bytes(8)) * 3).digest()))
+
+    def test_word_byte_order(self):
+        # Use raw byte strings here so a matching change to the assembler
+        # and interpreter cannot hide a reversal at the word boundary.
+        one = policy_op(PolicyOp.ADD, 0, 0x10, 0x11)
+        run_program(one + verify_equal(0, b"\x01" + bytes(7))
+                    + policy_op(PolicyOp.AND, 0, 0, 0x11) + verify(0))
+        run_program(constant(0, bytes.fromhex("ff00000000000000"))
+                    + policy_op(PolicyOp.ADD, 0, 0, 0x11)
+                    + verify_equal(0, bytes.fromhex("0001000000000000")))
 
     def test_word_extrema(self):
         modulus = 1 << 64

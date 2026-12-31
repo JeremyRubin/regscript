@@ -2,7 +2,7 @@ import ExecBankAgeStore
 import ExecBankShadow
 import ExecPolicyPackCompactBytes
 
-/-! The indexed reader selects a register, requires eight bytes and assembles a big-endian age. -/
+/-! The indexed reader selects a register, requires eight bytes and assembles a little-endian age. -/
 namespace RegScript.RV64.SailProof.BankOp.Age
 
 noncomputable section
@@ -40,33 +40,32 @@ def payload (alu : Alu) (w : Registers) (len : Nat) :=
   put t 14 (alu.plus (t 14) 1033)
 
 def gather (alu : Alu) (w : Registers) (p a b c d e f g h : Nat) :=
-  let t := put (put (put (put (put w 12 p) 14 a) 15 b) 16 c) 17 d
-  let t := put (put t 14 (alu.left a 16)) 15 (alu.left b 8)
-  let t := put t 14 (alu.join (t 15) (t 14))
-  let t := put (put (put (put t 15 e) 5 f) 6 g) 12 h
-  let t := put t 17 (alu.left d 24)
-  let t := put t 15 (alu.left e 16)
-  let t := put t 15 (alu.join (t 17) (t 15))
-  let t := put t 14 (alu.join (t 14) c)
-  let t := put t 5 (alu.left f 8)
+  let t := put (put (put (put (put w 12 p) 14 e) 15 f) 16 g) 17 h
+  let t := put (put (put (put t 5 a) 6 b) 7 c) 12 d
+  let t := put (put t 17 (alu.left h 16)) 16 (alu.left g 8)
+  let t := put t 16 (alu.join (t 16) (t 17))
+  let t := put (put t 14 (alu.left e 24)) 12 (alu.left d 16)
+  let t := put t 12 (alu.join (t 14) (t 12))
+  let t := put t 14 (alu.join (t 16) f)
+  let t := put t 7 (alu.left c 8)
   let t := put t 14 (alu.left (t 14) 32)
-  let t := put t 14 (alu.join (t 14) (t 15))
-  let t := put t 15 (alu.join (t 5) g)
-  let t := put t 14 (alu.join (t 15) (t 14))
-  let t := put t 14 (alu.left (t 14) 8)
-  put t 9 (alu.join (t 14) h)
+  let t := put t 12 (alu.join (t 14) (t 12))
+  let t := put t 14 (alu.join (t 7) b)
+  let t := put t 12 (alu.join (t 14) (t 12))
+  let t := put t 12 (alu.left (t 12) 8)
+  put t 9 (alu.join (t 12) a)
 
 def byteReads (op : Alu) (sp : Nat)
     (next : Nat → Nat → Nat → Nat → Nat → Nat → Nat → Nat → Nat → Trace) : Trace :=
   .read 8 (op.plus sp 8) fun p =>
-  .read 1 (op.plus p 0) fun a =>
-  .read 1 (op.plus p 1) fun b =>
-  .read 1 (op.plus p 2) fun c =>
-  .read 1 (op.plus p 3) fun d =>
   .read 1 (op.plus p 4) fun e =>
   .read 1 (op.plus p 5) fun f =>
   .read 1 (op.plus p 6) fun g =>
   .read 1 (op.plus p 7) fun h =>
+  .read 1 (op.plus p 0) fun a =>
+  .read 1 (op.plus p 1) fun b =>
+  .read 1 (op.plus p 2) fun c =>
+  .read 1 (op.plus p 3) fun d =>
     next p a b c d e f g h
 
 def ptrReg (shadow : Bool) := if shadow then 15 else 14

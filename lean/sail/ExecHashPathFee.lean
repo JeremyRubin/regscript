@@ -42,14 +42,14 @@ structure PathPriced (domain : Nat → Prop) (v w : Registers) (pc : Nat) (m : R
 
 theorem PathFeeCode.approve (code : PathFeeCode (loadLinked text 0) start)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+268) w m)
+    (hit : Link.AtPC text domain s fuel (start+318) w m)
     (args : PathArgs domain v w pc m index width size mode) (levels : w 20 = mode.toNat%128)
     (data : PolicyOp.VerifyMachine domain v m work) (length : readLE m 8 (base v+1216) = pre)
     (low : 1 ≤ width) (high : width ≤ 8) (small : size ≤ 32) (room : pre ≤ 520) :
     let total := pre + 2*width + 2*size
     if Compute.path total (mode.toNat%128) (mode.toNat/128) ≤ work.remaining.toNat then
       ∃ t, PathPriced domain v t pc m index width size mode total work ∧
-        Link.AtPC text domain s (fuel+5+2+7+5) (start+337) t m
+        Link.AtPC text domain s (fuel+5+2+7+5) (start+353) t m
     else PolicyOp.Answer text domain s v pc m false := by
   have := data.room
   have := args.stack.top
@@ -57,7 +57,7 @@ theorem PathFeeCode.approve (code : PathFeeCode (loadLinked text 0) start)
   let total := pre+2*width+2*size
   let r := pathMeasure rv w pre
   obtain ⟨bytes,amount⟩ := pathMeasure.values args.high args.len low high small room
-  have measured : Link.AtPC text domain s (fuel+5) (start+273) r m := by
+  have measured : Link.AtPC text domain s (fuel+5) (start+323) r m := by
     apply hit.then_segment image (by decide)
     rw [code.measure, args.sp, show rv.plus (base v) 1216 = base v+1216 from
       Nat.mod_eq_of_lt (by omega)]
@@ -76,7 +76,7 @@ theorem PathFeeCode.approve (code : PathFeeCode (loadLinked text 0) start)
     pathPrice.values (w := u) levels args.flags amount (by omega) bound work.remaining.toNat
   have next : Link.AtPC text domain s (fuel+5+2+7+5)
       (if Compute.path total (mode.toNat%128) (mode.toNat/128) ≤ work.remaining.toNat
-        then start+337 else start+287) t m := by
+        then start+353 else start+337) t m := by
     apply priced.then_segment image (by decide)
     rw [code.balance, show pathPrice rv u 9 = v 10 from args.machine,
       show rv.plus (v 10) 20 = v 10+20 from Nat.mod_eq_of_lt (by omega)]

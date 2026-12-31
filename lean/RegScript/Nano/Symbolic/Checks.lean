@@ -60,11 +60,11 @@ private def unpacked (format : UInt8) (n expected : Nat) : Predicate :=
 #guard check (unpacked 2 2 256) #v[1,0] #v[0,1]
 
 private def packed (format : UInt8) (expected : List UInt8) : Predicate :=
-  (Frame.pack format (Frame.number (symbolic 8))).accept fun v => equal v (expected.map literal)
+  (Frame.pack format (Frame.wordNumber (symbolic 8))).accept fun v => equal v (expected.map literal)
 
-#guard check (packed 0 [0,0,0,0,0,0,0,128,128]) #v[128,0,0,0,0,0,0,0] (Vector.replicate 8 0)
+#guard check (packed 0 [0,0,0,0,0,0,0,128,128]) #v[0,0,0,0,0,0,0,128] (Vector.replicate 8 0)
 #guard check (packed 1 []) (Vector.replicate 8 0) #v[0,0,0,0,0,0,0,1]
-#guard check (packed 2 [1,0]) #v[0,0,0,0,0,0,1,0] #v[0,0,0,0,0,0,0,1]
+#guard check (packed 2 [1,0]) #v[0,1,0,0,0,0,0,0] #v[1,0,0,0,0,0,0,0]
 
 -- Encode the public site and flag in test digests so a wrong selection is observable.
 private def digestContext : VM.Context :=
@@ -118,13 +118,60 @@ private def boundDigest : Bool := Id.run do
   if h : bytes.length = 32 then
     let w : Vector UInt8 32 := ⟨bytes.toArray, by simp [h]⟩
     let accepts := fun t idx annex ticks =>
-      (Spend.compileRows t idx signing annex 32 ticks).eval w == some true
+      (Spend.compileRows t idx (fun _ => none) signing annex 32 ticks).eval w == some true
     return accepts tx 0 none 1000 &&
       !accepts {tx with outputs := [⟨89,[1]⟩]} 0 none 1000 &&
       !accepts tx 0 (some [0x50]) 1000 && !accepts tx 1 none 1000 && !accepts tx 0 none 0
   else return false
 
 #guard boundDigest
+
+-- An assigned selector must reach the failing VERIFY. Only an unassigned
+-- selector still short-circuits via a success marker during preflight.
+private def active (program : Bytes) (w : Vector UInt8 n)
+    (path : Option Extensions.TxGet.AuthenticatedPath := none) : Bool :=
+  (Spend.compileRows tx 0 (fun _ => path) program none n 1000).eval w == some true
+
+#guard !active [0,0xb0,0x30,0,0x52,0x20] #v[]
+#guard active [0,0xb0,0x30,13,0x52,0x20] #v[]
+#guard !active [0,0x20,0xff,16,0x52,0x20] #v[]
+#guard active [0,0x20,0xff,23,0x52,0x20] #v[]
+#guard !active [0,0x53,0x11,0,2,0xcf,0] #v[]
+
+-- The indexed start is a witness byte. A zero-round CHAIN still consumes
+-- the next byte, and its value is checked after the loop.
+private def directChain : Bytes :=
+  [0,0,1,0x50,0,6,0xe1,0xff,0x31,0,0,0,0xc1,0x81,0x42]
+
+#guard active directChain #v[0,0x42]
+#guard !active directChain #v[1,0x42]
+#guard !active directChain #v[0,0x43]
+#guard !active directChain #v[0]
+
+-- A framed update from SPECSTR IV and an ordinary update over FRAMED
+-- JOIN should preserve the identical encoded continuation.
+private def framedUpdate : Bytes :=
+  [0,0x20,0xff,16,1,1,0x12,0,0xc2,0,1,0x63,0x81,1,0x14,0,2,0,3,0xc2,4]
+
+#guard active framedUpdate #v[0x42]
+
+-- An untrusted continuation must have a valid count even with no parts.
+private def resumeEmpty : Bytes := [0,0,40,0x11,0,1,0,0xc1,0]
+
+#guard active resumeEmpty (Vector.replicate 40 0)
+#guard !active resumeEmpty ((Vector.replicate 40 0).set 32 1)
+#guard !active resumeEmpty ((Vector.replicate 40 0).set 39 32)
+
+private def emptyPath : Extensions.TxGet.AuthenticatedPath :=
+  ⟨Vector.replicate 32 2, [], by simp, by decide⟩
+
+-- A path service that authenticates the leaf at depth zero suffices
+-- for a zero-depth fold. A missing service fails on the same program.
+private def rootOnly : Bytes :=
+  [1,32,128,1,0xb0,0x30,6,0x10,0xcf,0,0x10,0xb2,0x32,0,0,0x10,0xc2,0,0x5f,0x80]
+
+#guard active rootOnly #v[] (some emptyPath)
+#guard !active rootOnly #v[]
 
 -- Exercise both encoders directly, including non-byte words.
 private def encodersAgree (op : BVUnOp) : Bool := Id.run do
@@ -153,8 +200,8 @@ private def limitCheck : Bool := Id.run do
 private def compareRows (program : Bytes) (n : Nat) (test : Nat → Nat → Bool) : Bool :=
   let b := backend ordinary
   let split := {b with compiler := fun host d =>
-    {b.compiler host d with join := fun _ _ => Paths.split}}
-  let p := Program.predicate split (releaseHost digestContext program) program n 10000
+    {b.compiler host d with join := fun _ _ p a b => Paths.split p (a ()) (b ())}}
+  let p := Program.predicate ReleaseControl.frame split (releaseHost digestContext program) program n 10000
   test (Schedule.ofPredicate n p).rows.size (compileRows digestContext program n 10000).rows.size
 
 -- Six independent witness words, six live one-byte results.
@@ -214,7 +261,7 @@ private def joined (program : Bytes) (n : Nat) : Bool := Id.run do
   let count := fun (compiler : Control.Compiler State) =>
     liveCount (Control.block compiler (Control.invokeFuel compiler [] 0) [] 0
       (start d n (10000-cost)) main)
-  return count {c with join := fun _ _ => Paths.split} == 64 && count c == 1
+  return count {c with join := fun _ _ p a b => Paths.split p (a ()) (b ())} == 64 && count c == 1
 
 #guard joined bankChoices 49
 #guard joined sixChoices 48

@@ -72,8 +72,11 @@ private theorem direct_clear {restore : Bool} (read : directFrame dir definition
 /-- Definition-relative decoding affects admission, but the physical
     handler and exact argument bytes of every executable frame coincide. -/
 theorem routineFrame
-    (read : frame dir definition loops b tail = some f) (active : f ≠ .ordinary .success) :
-    frame dir none loops b tail = some f := by
+    (read : Extensions.reader dir definition loops b tail = some f) (active : f ≠ .ordinary .success) :
+    Extensions.reader dir none loops b tail = some f := by
+  unfold Extensions.reader at read ⊢
+  cases tag : Extensions.opcode b tail <;> rw [tag] at read <;> dsimp only at read ⊢
+  case some => exact read
   unfold frame at read ⊢
   by_cases direct : b = 0x5c ∨ b = 0x5e
   · rw [if_pos direct] at read ⊢
@@ -85,11 +88,12 @@ theorem routineFrame
   rw [if_neg batch] at read ⊢
   exact read
 
-theorem restore_main (read : frame dir definition loops 0x5e tail = some f) :
+theorem restore_main (read : Extensions.reader dir definition loops 0x5e tail = some f) :
     definition = none := by
   cases definition with
   | none => rfl
   | some first =>
+    change frame dir (some first) loops 0x5e tail = some f at read
     rw [frame, if_pos (.inr rfl)] at read
     contradiction
 

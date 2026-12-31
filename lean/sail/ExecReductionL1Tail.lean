@@ -28,7 +28,7 @@ theorem Kept.writer (same : Kept full w t) (active : Writer domain v w pc m) :
   cases full <;> simp [changes] <;> omega
 
 private theorem reload (code : L1Code (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+597) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+598) w m)
     (active : Writer domain v w pc m) (mapped : Mapped domain 1648 (base v))
     (saved : readLE m 1 (base v+1559) = flags.toNat) (total : w 12 = acc) :
     Done text domain s v pc start m flags acc := by
@@ -44,7 +44,7 @@ private theorem reload (code : L1Code (loadLinked text 0) start)
     saved (.tail _ _ _ _)
 
 theorem L1Code.tail (code : L1Code (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+585) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+586) w m)
     (active : Writer domain v w pc m) (mapped : Mapped domain 1648 (base v))
     (saved : readLE m 1 (base v+1559) = flags.toNat)
     (left : SourceOp.Borrow domain m (w 18) xs) (right : SourceOp.Borrow domain m (w 10) ys)

@@ -16,10 +16,10 @@ namespace Preflight
 open CSource.Charge ReleaseControl
 
 private theorem compiledAt {dir : ReleaseControl.Directory} {rows : List (Nat × Bytes)} {defs : List Routine}
-    {i : Nat} (compiled : rows.mapM (routineUsing frame dir) = some defs)
+    {i : Nat} (compiled : rows.mapM (routineUsing Extensions.reader dir) = some defs)
     (inside : i < rows.length) :
     ∃ pair defn, rows[i]? = some pair ∧ defs[i]? = some defn ∧
-      routineUsing frame dir pair = some defn := by
+      routineUsing Extensions.reader dir pair = some defn := by
   induction rows generalizing i defs with
   | nil => contradiction
   | cons row rows ih =>
@@ -35,14 +35,14 @@ theorem preflightDecision.target {program : Bytes} {work : Work} {dir : ReleaseC
     (live : preflightDecision program work = .inr dir)
     (parsed : ReleaseDirectory.parse program = some (dir,cost))
     (inputs : (arities dir)[id.toNat]? = some arity) :
-    ∃ defs first wire defn, definitionsUsing frame dir = some (.ready defs) ∧
+    ∃ defs first wire defn, definitionsUsing Extensions.reader dir = some (.ready defs) ∧
       (dir.starts.2.zip dir.routines)[id.toNat]? = some (first,wire) ∧
-      defs[id.toNat]? = some defn ∧ routineUsing frame dir (first,wire) = some defn := by
+      defs[id.toNat]? = some defn ∧ routineUsing Extensions.reader dir (first,wire) = some defn := by
   obtain ⟨_, defs, _, _, _, ready, _⟩ := preflightDecision.complete live
   have facts := NanoBase.DirectorySpans.facts parsed
   have ok := (List.getElem?_eq_some_iff.mp inputs).choose
   rw [arities, List.length_map, facts.arities] at ok
-  have compiled := (ready_iff frame dir _ defs).mp ready
+  have compiled := (ready_iff Extensions.reader dir _ defs).mp ready
   obtain ⟨⟨first,wire⟩, defn, row, found, result⟩ := compiledAt (i := id.toNat) compiled
     (by rw [List.length_zip, facts.starts, Nat.min_self]; exact ok)
   exact ⟨defs, first, wire, defn, ready, row, found, result⟩

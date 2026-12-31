@@ -18,7 +18,7 @@ open ReleaseBatch ReleaseControl Verifier CSource.Charge
 
 variable {e : Main} {m a z : RAM} {lengths storage slots id first next i j p : Nat}
   {b c : ReleaseDirectory.Bank} {bank : ReleaseMachine.Bank} {banks : List ReleaseMachine.Bank}
-  {change : Option (Nat × Bytes)} {values : List Bytes} {st : State} {xs : Bytes}
+  {values : List Bytes} {st : State} {xs : Bytes}
   {site : BatchId.Site} {sites : BaseSites} {policy take reader writer cell : Nat}
 variable {k : Scope} {pos cursor pc fuel start entry store ret fwd age reg : Nat}
   {s back : Cpu} {v u w : Registers} {rest : Bytes} {work : Work} {calls : UInt32}
@@ -30,7 +30,7 @@ structure StorePreserved (e : Main) (v : Registers) (id : Nat) (a z m : RAM) : P
   row : ∀ j, poolBase e.v+24 * id ≤ j → j < poolBase e.v+24 * id+24 → a j = z j
 
 private theorem storePreserved
-    (sp : v 2+112 = e.v 2) (small : id < 64)
+    (sp : v 2+96 = e.v 2) (small : id < 64)
     (changed : ∀ j, j < poolBase e.v+24 * id+8 ∨ poolBase e.v+24 * id+12 ≤ j → z j = m j)
     (same : ∀ j, BankOp.base v ≤ j → j < e.v 2+22576 → a j = z j) :
     StorePreserved e v id a z m := by
@@ -43,7 +43,7 @@ private theorem storePreserved
   exact same j (by omega) (by omega)
 
 private theorem BankTouch.saved
-    (sp : u 2+208 = e.v 2) (room : 16 ≤ u 2)
+    (sp : u 2+192 = e.v 2) (room : 16 ≤ u 2)
     (changed : ∀ j, j < poolBase e.v+24 * id+8 ∨ poolBase e.v+24 * id+12 ≤ j → z j = m j) :
     BankTouch e.v id (PushOp.saved u z) m := by
   intro j away row
@@ -66,7 +66,7 @@ private theorem editStack
     (caller : SliceCaller e v pc op m)
     (call : BankOp.EditCall e.text e.domain s v u pc store ret z (poolBase e.v)
       (poolBase e.v+24 * id) fwd p xs.length) :
-    u 2+208 = e.v 2 ∧ PushOp.Stack e.domain u ret := by
+    u 2+192 = e.v 2 ∧ PushOp.Stack e.domain u ret := by
   have := caller.sp
   have := call.stack.top
   have := call.sp
@@ -78,7 +78,7 @@ private theorem editStack
 
 private theorem editTarget
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
-    (small : id < 64) (sp : u 2+208 = e.v 2)
+    (small : id < 64) (sp : u 2+192 = e.v 2)
     (stack : PushOp.Stack e.domain u ret)
     (safe : PushProtected e lengths i (SourceOp.slotPtr storage b i) xs.length b)
     (region : CellRegion e p xs) (source : SourceOp.Borrow e.domain m p xs)
@@ -121,7 +121,7 @@ theorem Cells.copyBank
     if bank.shape.accepts xs then
       let i := Deque.index next fwd b.capacity
       ∃ a, StorePreserved e v id a z m ∧
-        BankMemory e id lengths storage b (some (i,xs)) (commit a) m ∧
+        BankMemory e id lengths storage b (.slot i xs) (commit a) m ∧
         Link.ThroughMemory e.text e.domain (fun back =>
           Batch.CallResult e.text e.domain back u ret a true) s
     else

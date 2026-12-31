@@ -27,7 +27,7 @@ theorem tagged_eq (tag : UInt8) (width : Nat) (x : BVExpr 64) :
 
 def packCompact (os : List Nat) (dst : Nat) : Handler :=
   operand os fun v => ensure (v.length = 8) <|
-    let x := number v
+    let x := wordNumber v
     choose (below x 253) (chargedWrite dst [.extract 0 8 x]) <|
     choose (below x (2^16)) (chargedWrite dst (tagged 253 2 x)) <|
     choose (below x (2^32)) (chargedWrite dst (tagged 254 4 x))
@@ -38,9 +38,9 @@ theorem packCompact_eq (os : List Nat) (dst : Nat) :
       (ReleaseWords.boundary (ReleaseMachine.effects os.head?) 0x2c dst) := by
   simp only [packCompact, ReleaseWords.boundary]
   refine operand_eq os fun v => ?_
-  rw [show (readValue env v).length = v.length from List.length_map _, ← number_eq]
+  rw [show (readValue env v).length = v.length from List.length_map _, ← wordNumber_eq]
   refine ensure_eq _ fun _ => ?_
-  generalize number v = x
+  generalize wordNumber v = x
   simp only [ReleaseWords.compact, ReleaseMachine.effects, UInt64.lt_iff_toNat_lt,
     UInt64.le_iff_toNat_le, show (65535 : UInt64).toNat = 65535 from rfl,
     show (4294967295 : UInt64).toNat = 4294967295 from rfl]

@@ -9,11 +9,12 @@ input and one output. [GSR measurements][results] ·
 [SHRINCS P2MR specification and signed vectors](../shrincs-signatures.md) ·
 [Historical GreatRSI comparison](greatrsi.md)
 
-This comparison uses SHRINCS at `4cd63a6`, which uses four zero bytes
-in the hash for selecting a stateful signature. The current RegScript
-examples use SHRINCS draft 0.2.0, which uses eight. That change causes the
-old stateful signatures to fail under the submitted draft. The size
-comparison below reflects the earlier programs. [Current comparison](../posts/regscript-vs-gsr.md)
+This historical comparison uses SHRINCS at `4cd63a6`, which uses four
+zero bytes in the hash for selecting a stateful signature. The current
+RegScript programs use eight zero bytes under SHRINCS draft 0.2.0 and
+embed the `bitcoin0` context. The programs measured here use
+`bitcoin-tx`. Changing the context requires fresh signatures on both
+paths. [Current comparison](../posts/regscript-vs-gsr.md)
 
 ## What the SHRINCS transactions measure
 
@@ -100,10 +101,10 @@ change to Bitcoin consensus. [BIP 440][440] · [BIP 441][441] ·
 
 | Design question | Full GSR proposal | Published Register Script |
 | --- | --- | --- |
-| How is code reused? | Declare instruction bodies at the start of the script. Calls can appear at nonadjacent sites and inside later declarations. Calls name earlier definitions, so expansion is finite. | `REPEAT` encodes a count of 2–255, executes an inline body and exposes its iteration index. Up to four loops can nest. The verifier can name live values in 15 registers. |
+| How is code reused? | Declare instruction bodies at the start of the script. Calls can appear at nonadjacent sites and inside later declarations. Calls name earlier definitions, so expansion is finite. | `REPEAT` executes an inline body 1–256 times and exposes the iteration index. Up to four loops can nest. `CALL` invokes a shared routine. The verifier has 15 named registers. |
 | What does validation pay for? | Scan committed instructions, cap the unrolled script at 4 MB, charge for expansion including skipped branches, then charge executed operations. The full branch excludes specified pre-GSR inputs from funding and charges 500,000 varops per funding Taproot script-path commitment. | Scan the encoded program once and each loop body once for reserved success markers. Charge executed instructions, visited operands and hash work to the input’s own allowance. By default each input gets `4 × (164 + serialized witness bytes)` ticks. An absolute declaration can replace the default, with any excess charged to effective weight. |
-| What can scripts manipulate? | Restored concatenation, bitwise operations, slicing, shifts and large unsigned arithmetic. Stack items may reach 4 MB with 8 MB across both stacks. | `XOR`, `AND`, `OR`, `INVERT` and byte reversal (`BYTEREV`) operate on values up to 520 bytes. Arithmetic uses 64-bit words with a two-word product. Vector `HASH` accepts up to 1,024 preimage bytes. Addressed `CHAIN` and `PATH` cover recurring signature operations. |
-| What can a program authorize? | `OP_TX` selects transaction fields for hashing or for checks on the spending transaction. | `SIGHASH` supplies the seven defined Taproot hash types. A separate P2MR delegation draft lets later inputs reuse an earlier input's scoped authorization. |
+| What can scripts manipulate? | Restored concatenation, bitwise operations, slicing, shifts and large unsigned arithmetic. Stack items may reach 4 MB with 8 MB across both stacks. | `XOR`, `AND`, `OR`, `INVERT` and byte reversal (`BYTEREV`) operate on values up to 520 bytes. Arithmetic uses 64-bit words with a two-word product. Vector `HASH` accepts up to 64 segments of 520 bytes. `SHA256STREAM` can also continue across calls. Addressed `CHAIN` and `PATH` cover recurring signature operations. |
+| What can a program authorize? | `OP_TX` selects transaction fields for hashing or for checks on the spending transaction. | `SIGHASH` supplies the seven defined Taproot hash types. [`TXGET`](../register-script-introspection.md#indexed-transaction-fields) reads indexed transaction and spent-output fields. A separate P2MR delegation draft lets later inputs reuse an earlier input's scoped authorization. |
 
 The official BIP 440 draft illustrates a pool of 10,000 varops per WU
 of total transaction weight. The amended `gsr-full` text specifies the
@@ -152,8 +153,8 @@ valid signature of their respective profile without an annex.
 
 ## What carries over to the rest of the suite
 
-* **Standard FIPS 205.** The current 182-byte program verifies standard
-  SLH-DSA-SHA2-128s, with a 7,856-byte signature and 8,205-byte witness.
+* **Standard FIPS 205.** The current 167-byte program verifies standard
+  SLH-DSA-SHA2-128s, with a 7,856-byte signature and 8,062-byte witness.
   SHRINCS stateless fallback signs a different transcript with different
   tree parameters. The GSR experiment establishes that stack code with
   macros can implement the related SHRINCS construction. The
@@ -162,7 +163,7 @@ valid signature of their respective profile without an annex.
 * **One-time, succinct and hybrid schemes.** Our 577-byte hot path retires
   the key after one signature. GSR's measured 1,069-byte SHRINCS hot path
   belongs to a 256-use stateful key with an authentication path. Our
-  2,666-byte raw WCT witness, fast WCT variants and 3,128-byte raw RING
+  2,669-byte raw WCT witness, fast WCT variants and 3,140-byte raw RING
   witness make different signing-cost and security assumptions. Directory
   enrollment and scoped delegation change the key-management and
   multi-input costs independently of the choice of VM. [Suite sizes and lifetimes](../README.md#measured-sizes) ·
@@ -186,9 +187,10 @@ valid signature of their respective profile without an annex.
 
 ## Reproduce the comparison
 
-The [standalone SHRINCS replay](../demo/shrincs_spend.py) verifies the
-current committed Register Script witnesses offline. To reproduce the
-historical external comparison, use Python 3.11 or later.
+The [standalone SHRINCS replay](../demo/shrincs_spend.py) verifies
+the historical flat-leaf witnesses offline. For the current `0xda`
+spends, run `python3 demo/deque_signatures.py shrincs-stateful shrincs-stateless`.
+To reproduce the historical external comparison, use Python 3.11 or later.
 From this repository, supply a local clone
 of the public fixture repository pinned below. The replay uses its
 unmodified reference signer, verifier and recorded GSR transaction hex.

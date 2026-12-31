@@ -1,4 +1,5 @@
 import RegScript.Verifier.IR
+import RegScript.CSource.Clang.Declarations
 
 namespace RegScript.CSource.HeaderOperand
 open RestrictedC.Verifier (Expr Stmt)
@@ -25,20 +26,26 @@ structure Inputs where
   dst : Nat
   repeatOp : Nat
 
-/-- The first marker test precedes every per-opcode operand read.
-Preserve the grouping of the imported comparisons and Boolean tests. -/
-def marker : Expr → Option (Inputs → Bool)
+/-- The early dispatch and the following marker test use the same header
+and opcode. Preserve the grouping of their imported comparisons. -/
+def test : Expr → Option (Inputs → Bool)
   | .op "||" "int" x y => do
-    let a ← marker x
-    let b ← marker y
+    let a ← test x
+    let b ← test y
     return fun s => a s || b s
   | .op "&&" "int" x y => do
-    let a ← marker x
-    let b ← marker y
+    let a ← test x
+    let b ← test y
     return fun s => a s && b s
   | .op "==" "int" (.load (.var "op" "unsigned int"))
       (.convert .integral "unsigned int" (.enumVal "OP_REPEAT")) =>
     some fun s => s.op == s.repeatOp
+  | .op "==" "int" (.load (.var "op" "unsigned int"))
+      (.convert .integral "unsigned int" (.enumVal "OP_HASH")) =>
+    some fun s => s.op == (cEnumValue! "OP_HASH")
+  | .op "==" "int" (.load (.var "op" "unsigned int"))
+      (.convert .integral "unsigned int" (.enumVal "OP_JOIN")) =>
+    some fun s => s.op == (cEnumValue! "OP_JOIN")
   | .op "==" "int" (.load (.var "op" "unsigned int")) (.convert .integral "unsigned int" n) => do
     let val ← number n
     return fun s => s.op == val

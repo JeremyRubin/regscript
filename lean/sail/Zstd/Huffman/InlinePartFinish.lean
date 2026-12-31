@@ -14,7 +14,7 @@ variable {domain : Nat → Prop} {u v r w : Registers} {m a : RAM} {s : Cpu}
   {work log base next : Nat} {lookup : Nat → Option Zstd.Code}
   {input old output : ByteArray}
 
-theorem afterGroup (hit : Link.AtPC Verifier.text domain s fuel (7248+1343) v a)
+theorem afterGroup (hit : Link.AtPC Verifier.text domain s fuel (ZstdPC.block+1343) v a)
     (cur : Cursor domain a (u 2+96) idx (total-n) segment (available-n) next)
     (hn : min (u 10) available = n) (small : u 10 < 2^31)
     (stack : u 2+96+92 ≤ u 11) (slot : Mapped domain 8 (u 2+24))

@@ -24,11 +24,11 @@ def Prepared (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
   ∃ n t a, Frame domain v t pc a ∧ t 8 = v 10 ∧ t 9 = v 13 ∧
     SourceOp.Borrow domain a (base v+16) out ∧ out.length = 8 ∧
     (∀ k, k < base v+16 ∨ base v+24 ≤ k → a k = m k) ∧
-    Link.AtPC text domain s n (policy+214) t a
+    Link.AtPC text domain s n (policy+218) t a
 
-theorem Prepared.word {n : Nat} {highFirst : Bool}
+theorem Prepared.word {n : Nat}
     (frame : Frame domain v w pc m) (machine : w 8 = v 10) (dst : w 9 = v 13)
-    (hit : Link.AtPC text domain s fuel (policy+214) w (output (base v) m n highFirst)) :
+    (hit : Link.AtPC text domain s fuel (policy+218) w (output (base v) m n)) :
     Prepared text domain s v pc policy m (ReleaseWords.word n) :=
   ⟨_, w, _, frame.keep (.refl w) (fun _ lo _ => output.keep (by omega)),
     machine, dst, output.value (wordRoom frame)
@@ -43,13 +43,13 @@ theorem stackOffset (frame : Frame domain v w pc m) (i : Nat) (within : i ≤ 23
   exact Nat.mod_eq_of_lt (by omega)
 
 private theorem ResultCode.storeWord {n : Nat} (code : ResultCode (loadLinked text 0) policy)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+1036) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+1056) w m)
     (frame : Frame domain v w pc m) (machine : w 8 = v 10) (dst : w 9 = v 13)
     (number : w 10 = n) :
     Prepared text domain s v pc policy m (ReleaseWords.word n) := by
   rw [← number]
-  have step : Link.AtPC text domain s (fuel+16) (policy+214) (diffRegs rv w (w 10))
-      (output (base v) m (w 10) false) := by
+  have step : Link.AtPC text domain s (fuel+16) (policy+218) (diffRegs rv w (w 10))
+      (output (base v) m (w 10)) := by
     apply hit.then_segment image (by decide)
     rw [code.store, frame.sp]
     exact emit.reaches (wordRoom frame) (Link.Reaches.tail _ _ _ _)
@@ -60,7 +60,7 @@ private theorem ResultCode.storeWord {n : Nat} (code : ResultCode (loadLinked te
   exact Prepared.word held machine dst step
 
 theorem ResultCode.add (code : ResultCode (loadLinked text 0) policy)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+850) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+947) w m)
     (frame : Frame domain v w pc m) (machine : w 8 = v 10) (dst : w 9 = v 13)
     (left : w 20 = x.toNat) (right : w 10 = y.toNat) :
     Prepared text domain s v pc policy m (ReleaseWords.word (x.toNat+y.toNat)) := by
@@ -74,7 +74,7 @@ theorem ResultCode.add (code : ResultCode (loadLinked text 0) policy)
   exact code.storeWord (n := n) image next (frame.put 10 n (by decide)) machine dst rfl
 
 theorem ResultCode.sub (code : ResultCode (loadLinked text 0) policy)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+1035) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+1055) w m)
     (frame : Frame domain v w pc m) (machine : w 8 = v 10) (dst : w 9 = v 13)
     (left : w 20 = x.toNat) (right : w 10 = y.toNat) :
     Prepared text domain s v pc policy m (ReleaseWords.word (x-y).toNat) := by
