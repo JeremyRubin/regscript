@@ -1,0 +1,94 @@
+import Lean.Util.CollectAxioms
+import RegScript.Headline
+import RegScript.Nano.Symbolic.Spend
+import RegScript.ScheduledProof
+
+/-! Check the *statement* exported by the release independently of its
+proof. A proof about two implementations of an earlier grammar can pass
+kernel replay while disagreeing with the authenticated public spend.
+This check covers resident witnesses. Scheduled read tapes and the
+closed 4HALF circuit have separate entry points. -/
+
+namespace RegScript
+open CSource
+
+/-- The caller supplies the admitted tick balance and the same path
+service as the interpreter. Authentication uses the original witness.
+Only the decoded length enters the execution charge. Compare in Nat so
+that truncating a counter to UInt32 cannot establish agreement. -/
+private def activeAgreement : Prop :=
+  ∀ (tx : Host.Tx) (idx : UInt32) (witness : List Bytes)
+    (paths : Fin tx.inputs.length → Option Extensions.TxGet.AuthenticatedPath) (ticks : UInt32),
+    let actual : PooledEntry.Observation := BaseMode.verifyUsing ZstdHost.decode Hash.sha256 tx idx witness ticks
+    let execution : Option ReleaseMachine.State := do
+      let input ← tx.inputs[idx.toNat]?
+      let e ← ReleaseHost.authenticateWith ZstdHost.decode input.spent witness
+      let item ← witness[1]?
+      let control ← witness[2]?
+      let spans : PooledEntry.Input := ⟨e.stream, e.program, item.length, control, e.annex⟩
+      guard (spans.admissible ticks)
+      ReleaseHost.execute tx idx e paths ticks.toNat
+    match execution with
+    | none => actual = ⟨false, 0, {}⟩
+    | some s =>
+      actual.ok = true ∧ actual.balance.toNat = s.remaining ∧
+      actual.result.remaining.toNat = s.remaining ∧
+      actual.result.spent.toNat + s.remaining = ticks.toNat ∧
+      actual.result.dispatches.toNat = s.dispatched ∧
+      actual.result.hashCalls.toNat = s.hashCalls ∧
+      actual.result.hashBlocks.toNat = s.hashBlocks
+
+/-- The compiled rows expose acceptance only. In particular an older
+local executor must not replace the public one on the right. -/
+private def activeRows : Prop :=
+  ∀ (tx : Host.Tx) (idx : UInt32) (ticks : Nat)
+    (paths : Fin tx.inputs.length → Option Extensions.TxGet.AuthenticatedPath)
+    {decode : ReleaseHost.Decoder} {items : List Bytes} {e : ReleaseHost.Envelope},
+    (tx.inputs[idx.toNat]?.bind fun input =>
+      ReleaseHost.authenticateWith decode input.spent items) = some e →
+    (NanoBase.Symbolic.Spend.compileRows tx idx e.program e.annex e.stream.length ticks).eval
+      e.stream.toArray.toVector = some (ReleaseHost.execute tx idx e paths ticks).isSome
+
+/-- Keep both ends of the source and Nano comparisons fixed as well.
+The public spend obligation above has no workspace assumption. -/
+private theorem residentAgreement (env : ReleaseVerifier.Environment)
+    (available : env.workspace.available) (tx : Host.Tx) (idx : UInt32)
+    (witness : List Bytes) (ticks : UInt32) :
+    let base := BaseMode.verifyUsing ZstdHost.decode Hash.sha256 tx idx witness ticks
+    ReleaseHost.presented Zstd.Native.resident
+      (fun h w n => Public.published (ReleaseVerifier.body env h) true w n ticks)
+      tx idx witness = base ∧
+    NanoBase.verifyWith ZstdHost.decode tx idx witness ticks = base ∧
+    base = if ((tx.inputs[idx.toNat]?).bind fun input =>
+        ReleaseTransport.authenticate ZstdTransport.decode input.spent witness).any
+        (fun resolved => resolved.schedule.isSome) then ReleasePublic.zero
+      else Scheduled.verify tx idx witness ticks := by
+  refine ⟨?_, ?_, Scheduled.resident tx idx witness ticks⟩
+  · exact BaseMode.verifyZstd_eq env available tx idx witness ticks
+  · rw [NanoBase.verifyWith_eq]
+
+open Lean Elab Command in
+run_cmd do
+  let required := [(`RegScript.Headline.base_active, ``activeAgreement),
+                   (``NanoBase.Symbolic.Spend.rows_eq, ``activeRows)]
+  for (name, claim) in required do
+    let some (.thmInfo proof) := (← getEnv).find? name
+      | logError m!"Missing {name}. Prove {claim.getString!} against ReleaseHost.execute."
+        continue
+    liftTermElabM do
+      unless ← Meta.isDefEq proof.type (mkConst claim) do
+        logError m!"{name} does not prove {claim.getString!} against ReleaseHost.execute."
+  -- Nano's existing bit-vector proofs trust native evaluation of LRAT
+  -- certificates. This exception applies only to that dependency.
+  let nano ← collectAxioms ``NanoBase.verifyWith_eq
+  for thm in ``residentAgreement :: required.map Prod.fst do
+    unless (← getEnv).contains thm do continue
+    for ax in ← collectAxioms thm do
+      if [``propext, ``Classical.choice, ``Quot.sound].contains ax then continue
+      if thm == ``residentAgreement && nano.contains ax then
+        if let some (_, lhs, rhs) := (← getConstInfo ax).type.eq? then
+          if lhs.isAppOfArity ``Std.Tactic.BVDecide.Reflect.verifyBVExpr 2 &&
+              rhs.isConstOf ``Bool.true then continue
+      logError m!"unexpected axiom {ax} in {thm}"
+
+end RegScript

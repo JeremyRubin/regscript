@@ -28,6 +28,7 @@ from register_deque import ARRAY_FLAG, BankOp, Routine, bank_op, call_routine, d
 from register_encoding import verify_equal
 from register_fips205 import emit
 from sample_common import signed_sample
+from check_native_spends import check_native
 
 
 def receipt(name, sample):
@@ -106,15 +107,22 @@ def check_base(cases, modes, check_index=False):
         changed[1] += "00"
         checks.append((case["name"] + " changed program", request | {"witness": changed}, rejected))
     runner = ROOT / ".lake" / "build" / "bin" / "regscript_base"
+    failures = []
+    requests = "".join(json.dumps(r) + "\n" for _, r, _ in checks)
     for mode, args in modes:
         result = subprocess.run([runner, *args], cwd=ROOT, check=True,
-                                input="".join(json.dumps(r) + "\n" for _, r, _ in checks),
-                                stdout=subprocess.PIPE, text=True)
+                                input=requests, stdout=subprocess.PIPE, text=True)
+        mismatches = 0
         for (name, _, expected), line in zip(checks, result.stdout.splitlines(), strict=True):
             actual = json.loads(line)
             if actual != expected:
-                raise ValueError(f"{name}: {mode} returned {actual}, expected {expected}")
-        print(f"{mode} matched {len(checks)} public verification receipts.")
+                mismatches += 1
+                print(f"{mode} / {name}: returned {actual}, expected {expected}", file=sys.stderr)
+        print(f"{mode} matched {len(checks) - mismatches}/{len(checks)} public verification receipts.")
+        if mismatches:
+            failures.append(f"{mode} ({mismatches})")
+    if failures:
+        raise SystemExit("Receipt mismatches in " + ", ".join(failures))
 
 
 def compact_cases(cases):
@@ -139,7 +147,8 @@ def main():
     cli.add_argument("--nano-raw", action="store_true",
                      help="also run every supported signed fixture through the closed raw evaluator")
     args = cli.parse_args()
-    modes = [("Base", []), ("Nano hash", ["--nano-hash"]), ("Nano frame and hash", ["--nano-frame"]),
+    modes = [("Scheduled", []), ("Base", ["--base"]),
+             ("Nano hash", ["--nano-hash"]), ("Nano frame and hash", ["--nano-frame"]),
              ("Nano verifier", ["--nano"])]
     raw_mode = ("Raw Nano", ["--nano-raw"])
     subprocess.run(["lake", "build", "regscript_base", "replay_spends"], cwd=ROOT, check=True)
@@ -148,13 +157,14 @@ def main():
     cases = [receipt(name, data) for name, data in
              chain(wct_samples(), policy_samples(), signature_samples(),
                    lightning_samples(), introspection_samples())]
+    cases.append(receipt("feature-tour", feature_tour()))
     # ReplaySpends selects signature mutation checks by fixture name.
-    direct_chain = {"fips", "fips-funded", "hybrid-fips", "fips-abs-height", "fips-abs-time",
-                    "shrincs-stateful", "shrincs-stateless"}
-    required = direct_chain | {"signed-key-hash", "signed-key-hash-depth-zero"}
+    required = {"fips", "fips-funded", "hybrid-fips", "fips-abs-height", "fips-abs-time",
+                "shrincs-stateful", "shrincs-stateless", "signed-key-hash", "signed-key-hash-depth-zero",
+                "feature-tour"}
     missing = required - {case["name"] for case in cases}
     if missing:
-        raise ValueError(f"Missing signature mutation fixtures: {sorted(missing)}")
+        raise ValueError(f"Missing required spend fixtures: {sorted(missing)}")
     for header in ("bf1a", "bf0f"):
         # Four banks give a raw leaf the compact Zstd selector byte.
         program = deque_program([(1, 2)] * 4, bytes.fromhex(header), routines=(Routine(emit(Op.READ, 0, 1)),))
@@ -179,25 +189,20 @@ def main():
     tx = make_p2mr_transaction(array, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
     initialized = receipt("zero-filled-array", signed_sample({}, array, b"xy", tx, None))
     check_base([ordinary, alias, initialized], [modes[0], raw_mode], check_index=True)
-    # Base and Nano predate witness reads and indexed digits in CHAIN.
-    # Both fixed-slot FIPS comparisons still run on their shared grammar.
-    shared = [case for case in cases if case["name"] not in direct_chain]
-    signed = shared if args.nano_raw else [case for case in shared if case["name"] == "signed-key-hash"]
-    check_base(signed, [raw_mode])
-    raw = len(cases)
+    # Use one corpus for all resident verifiers. A newly assigned selector
+    # can look like early success to an older scanner, even on a valid spend.
     compact = list(compact_cases(cases))
-    if not {"Zstd fips-embedded", "Zstd wct"} <= {case["name"] for case in compact}:
-        raise ValueError("Missing compact SLH-DSA or WCT coverage")
-    shared.extend(case for case in compact if case["name"].removeprefix("Zstd ") not in direct_chain)
-    check_base(shared, modes)
-    cases.extend(compact)
-    # The signed tour also uses transaction reads, LOADPATH and streaming
-    # SHA-256. Replay it through the public interpreter after the historical
-    # circuit comparisons on their common instruction subset.
-    cases.append(receipt("feature-tour", feature_tour()))
-    lines = "".join(json.dumps(case) + "\n" for case in cases)
+    if not {"Zstd fips-embedded", "Zstd wct", "Zstd feature-tour"} <= {case["name"] for case in compact}:
+        raise ValueError("Missing compact SLH-DSA, WCT or feature tour coverage")
+    all_cases = cases + compact
+    check_native(all_cases)
+    lines = "".join(json.dumps(case) + "\n" for case in all_cases)
     subprocess.run([ROOT / ".lake/build/bin/replay_spends"], input=lines, text=True, cwd=ROOT, check=True)
-    print(f"Lean matched signature digests, witness sizes and receipts for {raw + 1} raw and {len(compact)} compact Zstd spends.")
+    print(f"Public Lean matched {len(cases)} raw and {len(compact)} compact Zstd spends.")
+    # The scalar circuit has its own historical decoder and runs raw leaves only.
+    signed = cases if args.nano_raw else [case for case in cases if case["name"] == "signed-key-hash"]
+    check_base(signed, [raw_mode])
+    check_base(all_cases, modes)
 
 
 if __name__ == "__main__":
