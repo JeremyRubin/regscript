@@ -101,7 +101,10 @@ Run `packed.py --policy` with a rebuilt verifier for current receipts.
 The [native study](extensions.md) measures individual dispatches
 of TRIM, TXGET, LOADPATH, PATH TAPBRANCH, JOIN and SHA256STREAM. It
 compares raw and framed vectors, portable C and Bitcoin Core SHA-256,
-and fixed and varying transaction indices.
+and fixed and varying transaction indices. Every `TXGET` now costs
+one tick, including a 520-byte script. With [nearly a full block’s
+allowance](extensions.md#block-validation-budget), cycling through
+256 such outputs took 329 ms of CPU time.
 
 ## Historical flat-leaf measurements
 

@@ -100,10 +100,11 @@ fails that read, including a large `OP_RETURN` script or a legacy
 script. Other selectors, including that output's amount, still work.
 No selector implicitly hashes a large script.
 
-For a result of `n` bytes, charge `1 + U(n)` ticks. The host should
-index its already parsed transaction and spent outputs directly and
-check a borrowed span's length before copying. Rescanning from the
-start for each index could make a loop over outputs quadratic.
+Every `TXGET` costs **one tick**. Dispatch covers the field lookup
+and the copy, including an indexed read of a 520-byte script.
+The host should index its parsed transaction and spent outputs
+directly. Check a borrowed span's length before copying. Rescanning
+from the start for each index could make a loop over outputs quadratic.
 A host unable to supply validated data must report an operational
 failure separately from a missing index.
 
@@ -116,8 +117,8 @@ any `SIGHASH` flags. The host supplies the checked values from
 transaction validation. Share them across all input executions so
 each read takes constant time.
 
-Each read uses three program bytes and two ticks. This ten-byte
-fragment spends five ticks and leaves the total output value in `r2`.
+Each read uses three program bytes. This ten-byte fragment spends
+three ticks and leaves the total output value in `r2`.
 
 ```text
 TXGET r0 SPENDING_TOTAL;
@@ -143,7 +144,7 @@ TXGET r8 OUTPUT_SCRIPT b0;
 VERIFY_EQUAL r8 r7;
 ```
 
-For a 34-byte script the two reads cost eight ticks together. The two
+For a 34-byte script the two reads cost two ticks together. The two
 comparisons cost another eight ticks. The fragment leaves every other
 output unconstrained. A single-input vault can also check `INPUT_COUNT`
 against `01000000`. Otherwise two inputs could count the same payout.
@@ -510,9 +511,9 @@ The digest of these 1,025 zero bytes is
 [TxGet.lean](lean/RegScript/Extensions/TxGet.lean) uses the same
 transaction types and wire encoders as the
 [signature message](lean/RegScript/Transaction.lean).
-`read_iff` checks the selected bytes, value bound and exact price.
+`read_iff` checks the selected bytes and the 520-byte bound.
 For a transaction whose inputs cover the outputs and whose input sum
-fits in 64 bits, `totals_eq` gives both amount words and their prices.
+fits in 64 bits, `totals_eq` gives both amount words.
 [`spending_sub_fee`](lean/RegScript/Extensions/Instructions.lean)
 proves that subtracting the fee recovers the output sum without wrapping.
 The indexed-read theorems cover missing inputs and outputs. Vectors

@@ -1,43 +1,41 @@
 # Native cost of transaction reads, bank operations and SHA-256
 
-The [52 measurements](extensions.csv) cover [transaction reads, bank
+The [54 measurements](extensions.csv) cover [transaction reads, bank
 operations and SHA-256](../../register-script-introspection.md), with
-`VERIFY` and `COUNT` as controls.
-The table shows median CPU time per executed instruction on macOS arm64
-with Apple Clang 16.0.0 at `-O3`. Ticks include dispatch.
-These measurements predate the switch to little-endian numeric words.
-The harness now writes the index and trim counts in little-endian
-order. It also measures two new two-tick reads, `SPENDING_TOTAL` and
-`TX_FEE`, using precomputed host values. The original CSV predates
-these two fields.
+`VERIFY` and `COUNT` as controls. The table shows median CPU time per
+executed instruction on macOS arm64 with Apple Clang 16.0.0 at `-O3`.
+Ticks include dispatch. The host supplies cached transaction totals.
 
 | Operation | Input | Ticks | ns/op |
 | --- | --- | ---: | ---: |
-| VERIFY | One true byte | 1 | 7.13 |
-| COUNT | Empty bank | 1 | 10.98 |
-| SPECSTR | SHA256IV | 1 | 10.34 |
-| TRIM ALL | Empty bank | 1 | 7.17 |
-| TRIM ALL | 520,000 live cells | 1 | 7.22 |
-| TRIM | Two registers, dropping 520,000 cells | 1 | 17.91 |
-| TXGET | VERSION | 2 | 14.44 |
-| TXGET | 34-byte output script | 6 | 17.48 |
-| TXGET | 520-byte output script, varying index | 66 | 36.38 |
-| LOADPATH | Eight siblings | 33 | 15.08 |
-| LOADPATH | 128 siblings, varying index | 513 | 118.98 |
-| PATH TAPBRANCH | One sibling | 7 | 409.00 |
-| PATH TAPBRANCH | 128 siblings | 531 | 51,212.50 |
-| JOIN | Two 32-byte segments | 11 | 24.35 |
-| JOIN FRAMED | Two 32-byte segments | 13 | 27.91 |
-| UPDATE from register | 32 bytes, no compression | 4 | 33.16 |
-| FINALIZE from register | Two 512-byte segments | 21 | 3,211.15 |
-| HASH, portable C | Two 512-byte segments | 21 | 3,209.20 |
-| FINALIZE IV, portable C | Grouped pop of 35 × 16 bytes | 21 | 1,802.40 |
-| FINALIZE IV FRAMED, portable C | Grouped pop of 35 × 16 bytes | 26 | 2,947.30 |
-| FINALIZE IV FRAMED, portable C | 64 × 512 bytes | 546 | 98,192.43 |
-| HASH, Bitcoin Core | Two 512-byte segments | 21 | 557.54 |
-| FINALIZE IV, Bitcoin Core | Grouped pop of 35 × 16 bytes | 21 | 362.66 |
-| FINALIZE IV FRAMED, Bitcoin Core | Grouped pop of 35 × 16 bytes | 26 | 565.42 |
-| FINALIZE IV FRAMED, Bitcoin Core | 64 × 512 bytes | 546 | 17,343.39 |
+| VERIFY | One true byte | 1 | 5.62 |
+| COUNT | Empty bank | 1 | 8.15 |
+| SPECSTR | SHA256IV | 1 | 7.64 |
+| TRIM ALL | Empty bank | 1 | 5.42 |
+| TRIM ALL | 520,000 live cells | 1 | 5.44 |
+| TRIM | Two registers, dropping 520,000 cells | 1 | 12.12 |
+| TXGET | VERSION | 1 | 11.46 |
+| TXGET | SPENDING_TOTAL | 1 | 11.40 |
+| TXGET | TX_FEE | 1 | 11.00 |
+| TXGET | 34-byte output script | 1 | 15.44 |
+| TXGET | 520-byte output script, fixed index | 1 | 18.34 |
+| TXGET | 520-byte output script, varying index | 1 | 25.12 |
+| LOADPATH | Eight siblings | 33 | 12.83 |
+| LOADPATH | 128 siblings, varying index | 513 | 87.54 |
+| PATH TAPBRANCH | One sibling | 7 | 323.09 |
+| PATH TAPBRANCH | 128 siblings | 531 | 40,609.18 |
+| JOIN | Two 32-byte segments | 11 | 17.28 |
+| JOIN FRAMED | Two 32-byte segments | 13 | 21.99 |
+| UPDATE from register | 32 bytes, no compression | 4 | 26.39 |
+| FINALIZE from register | Two 512-byte segments | 21 | 2,540.87 |
+| HASH, portable C | Two 512-byte segments | 21 | 2,540.00 |
+| FINALIZE IV, portable C | Grouped pop of 35 × 16 bytes | 21 | 1,451.35 |
+| FINALIZE IV FRAMED, portable C | Grouped pop of 35 × 16 bytes | 26 | 2,316.04 |
+| FINALIZE IV FRAMED, portable C | 64 × 512 bytes | 546 | 77,750.00 |
+| HASH, Bitcoin Core | Two 512-byte segments | 21 | 440.65 |
+| FINALIZE IV, Bitcoin Core | Grouped pop of 35 × 16 bytes | 21 | 287.14 |
+| FINALIZE IV FRAMED, Bitcoin Core | Grouped pop of 35 × 16 bytes | 26 | 451.52 |
+| FINALIZE IV FRAMED, Bitcoin Core | 64 × 512 bytes | 546 | 13,675.76 |
 
 ## Framing and compression
 
@@ -45,7 +43,7 @@ Framing two 32-byte values adds 16 output bytes to `JOIN`, costing
 two more copy ticks. Framing a grouped pop of 35 values adds 280
 bytes, bringing the SHA-256 input from 560 to 840 bytes. This changes the
 number of compression blocks, including padding, from 9 to 14. With
-Bitcoin Core the measured cost rose from 363 to 565 ns. The largest
+Bitcoin Core the measured cost rose from 287 to 452 ns. The largest
 case here serializes 64 × 512 bytes plus 512 bytes of lengths, for
 521 blocks. [Framing design](../../register-script-introspection.md#framing)
 
@@ -61,9 +59,34 @@ saved tag prefix accounts for the third logical block.
 
 `TRIM ALL` resets the count and first slot regardless of occupancy. Its
 cost was comparable to a basic dispatch. Reading two counts added work.
-Large `TXGET` and `LOADPATH` copies cost 0.55 and 0.23 ns/tick with
-varying indices. This suggests room to investigate coarser copy charges
-on hosts that can supply indexed, resident spans.
+
+A single `TXGET` copies at most 520 bytes. Cycling through 1,024
+preindexed output scripts raised the cost of that copy from 18.34
+to 25.12 ns per instruction. [`LOADPATH`](../../register-script-introspection.md#loadpath)
+can copy up to 4,096 bytes and still charges four ticks per sibling
+plus dispatch.
+
+### Block validation budget
+
+A separate run timed `rs_verify_spend` with nested `REPEAT` loops
+and the [one-input host](../../web/wasm/one_input_host.h). Each row
+gives the median thread CPU time of three runs. The input declared
+`4,000,000 − 6,000 − 4 × serialized output bytes` compute units.
+The larger transaction leaves fewer ticks for the loop.
+
+| Repeated operation | Executions | CPU time |
+| --- | ---: | ---: |
+| `TXGET r2 TX_FEE` | 15,945,728 | 187 ms |
+| `TXGET r2 OUTPUT_SCRIPT b0`, one 520-byte output | 15,929,344 | 324 ms |
+| `TXGET r2 OUTPUT_SCRIPT i`, cycling through 256 such outputs | 13,692,928 | 329 ms |
+| `XOR`, two 520-byte registers | 15,929,344 | 404 ms |
+| `BYTEREV`, one 520-byte register | 15,937,536 | 413 ms |
+
+The host indexed the transaction before the timer started. The timed
+region included witness verification and execution. These numbers cover
+one input on a resident validator. They exclude the rest of block
+validation. The comparison assumes that each field lookup takes constant
+time, even when a loop changes its index on every iteration.
 
 ## Method and limits
 
@@ -89,7 +112,7 @@ the batch size and quartiles across nine timed batches using
 and frequency can affect the results. These measurements describe one
 host and cannot establish a portable execution bound.
 
-## Reproduce
+## Reproduce the single-instruction measurements
 
 Use a C11 compiler, C++20 compiler and POSIX thread CPU clock.
 From the repository root, run the following commands.

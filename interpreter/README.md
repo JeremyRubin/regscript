@@ -51,6 +51,8 @@ independent of the verifier workspace.
 
 * Use the [wire field codes](../register-script-introspection.md#indexed-transaction-fields)
   for `TXGET`. The verifier passes zero as the index for direct fields.
+  The dispatch tick covers any field up to 520 bytes. Resolve indexed
+  fields directly from the parsed transaction and spent outputs.
 * Return the host's validated transaction totals in constant time.
   `RS_TX_SPENDING_TOTAL` (`0x0d`) sums all spent output values, including
   inputs outside RegScript. `RS_TX_FEE` (`0x0e`) subtracts every new

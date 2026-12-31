@@ -503,7 +503,7 @@ to see the executable specification reject it.
 
 | Component | Checked property |
 | --- | --- |
-| Current RV64 verifier | [Sail checks 11,580 verifier and decoder words](sail/README.md#extended-verifier) and [41 memory instructions](sail/README.md#how-does-a-memory-call-run). The [standalone and pooled proofs](PROOF_TRUST.md#public-verifier-execution) cover resident execution through return under the memory and service contracts. Unicorn exercises both entries on the [same executable](RegScript/RV/Verifier/current.sha256). |
+| Current RV64 verifier | [Sail checks 11,571 verifier and decoder words](sail/README.md#extended-verifier) and [41 memory instructions](sail/README.md#how-does-a-memory-call-run). The [standalone and pooled proofs](PROOF_TRUST.md#public-verifier-execution) cover resident execution through return under the memory and service contracts. Unicorn exercises both entries on the [same executable](RegScript/RV/Verifier/current.sha256). |
 | Linked compact Zstd | [All four public calls](PROOF_TRUST.md#compact-zstd-in-the-release-image) agree with the reference ABI under the stated host and memory contracts. The proofs cover rejection and, on success, the size, output bytes, enabled page deliveries and decoder last-use entries. |
 | Linked RV64 helpers | [33 entries, including eight linked callers](PROOF_TRUST.md#linked-rv64-helpers) have machine-byte proofs covering readers, pricing, budget and cache updates, and Zstd operations. The [paged match proof](PROOF_TRUST.md#how-far-does-the-match-proof-run) covers the wire result, slot contents, last-use updates and every page delivered through return, including early rejection. The [literal copy proof](PROOF_TRUST.md#which-literal-copies-are-verified) covers raw and repeated copies and arbitrary splits of a Huffman request on a contiguous destination. The [literal emitter](PROOF_TRUST.md#how-far-does-literal-emission-run) covers contiguous and paged output through return, including the cursor and pages delivered before a failed fragment. The [paired proof](PROOF_TRUST.md#can-a-match-consume-the-output-of-the-literal-emitter) passes the emitter’s RAM to the match and preserves unread literals in decoding mode. These separate helper images model `memcpy`, `memset` and the visitor as external calls. [Sail checks](sail/README.md) also cover the eight leaves without data accesses. |
 | Word encoding | All 64 bits survive little-endian register serialization, `LOAD32` zero-extends four little-endian bytes, and canonical CompactSize round-trips every unsigned word. [Encoding](RegScript/WordEncoding.lean) |
@@ -1026,7 +1026,7 @@ because those models lacked direct `CHAIN` operands. It added
 `feature-tour` only after the comparison. The old scanner treated
 an assigned operation in that program as structural SUCCESS
 and accepted after 127 ticks with zero dispatches. The active models
-execute 265 instructions, spend 1,454 ticks and reject at 1,453 ticks
+execute 265 instructions, spend 1,445 ticks and reject at 1,444 ticks
 on both raw and compact presentations.
 
 The current corpus includes 58 raw and 16 compact spends for native C
@@ -1035,7 +1035,7 @@ and packed Nano each run 297 checks on these presentations. The
 [signed fee limit](../web/wasm/introspection_samples.py) exercises
 both unindexed amount fields in raw and compact form. It requires
 `100 × TX_FEE ≤ SPENDING_TOTAL` and a signature over the transaction.
-Both forms execute 13 instructions for 257 ticks.
+Both forms execute 13 instructions for 255 ticks.
 
 For the other checks, run the following commands separately.
 

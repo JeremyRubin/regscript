@@ -76,7 +76,7 @@ external cell traversal, host digest routing and portable SHA-256.
 
 [`TxGet.totals_eq`](RegScript/Extensions/TxGet.lean) specifies the
 fields `SPENDING_TOTAL` and `TX_FEE` as eight-byte little-endian
-words costing two ticks each. It assumes a representable input sum
+words. It assumes a representable input sum
 that covers all outputs. Under those assumptions,
 [`spending_sub_fee`](RegScript/Extensions/Instructions.lean) recovers
 the output sum by subtraction. The host computes or retains the totals
@@ -321,13 +321,13 @@ the source checks on the public service adapter.
 
 The [current verifier and decoder](RegScript/RV/Verifier/Image.lean)
 start at `0x10000`. The [layout proof](RegScript/RV/Verifier/Code.lean)
-places read-only data immediately after the text at `0x1b4f0`. The
+places read-only data at `0x1b4d0` after four alignment bytes. The
 [memory words](sail/Libc/Words.lean) encode the four linked
 [memory routines](../interpreter/rv64/memory.S). The link check regenerates and compares both the instruction
 blocks and the read-only data in this checkout.
 
 The [separate Sail build](sail/README.md) checks decoding and encoding
-at **11,580 verifier and decoder instruction positions**. The memory
+at **11,571 verifier and decoder instruction positions**. The memory
 routines contribute another 41. Four jumps at `0x40000` through `0x4000c` lead to
 37 instructions starting at `0x40020`. The intervening addresses
 remain external targets for `malloc`, `calloc`, `realloc` and `free`.
@@ -594,7 +594,7 @@ initialization. The driver keeps the null value in saved register `s3`.
   [27,632 bytes below the input frame](sail/WalkExecStackBounds.lean).
   This includes the 22,576-byte deque frame and 5,056 bytes for
   instruction execution. On admissible inputs the bottom of this
-  stack must be at or above `0x1bbe0` to protect linked SHA constants.
+  stack must be at or above `0x1bbc0` to protect linked SHA constants.
 * [`PooledPublic.execute`](CheckSailRelease.lean) connects the public
   entry CPU to a returning CPU for either authentication reply. It
   constructs [host returns between Sail segments](sail/InputExecution.lean)
@@ -799,8 +799,9 @@ initialization. The driver keeps the null value in saved register `s3`.
   It consumes the requested oldest 32-byte siblings from the bank.
 * [TXGET](sail/WalkExecAllTxGetBody.lean) and
   [LOADPATH](sail/WalkExecAllLoadPathBody.lean) use the transaction
-  callback. TXGET checks the 520-byte cell limit and charges before
-  writing. LOADPATH requires a fixed 32-byte bank with capacity at
+  callback. The dispatch tick covers TXGET, which checks the 520-byte
+  cell limit before writing. LOADPATH charges four additional ticks
+  per sibling and requires a fixed 32-byte bank with capacity at
   least 128. It replaces the live range from slot zero, including
   when the path is empty. [TRIM](sail/WalkExecAllTrimBody.lean)
   removes a prefix and suffix or explicitly clears the bank. It

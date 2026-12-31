@@ -1130,7 +1130,7 @@ can impose stronger constraints on the spending transaction.
 `SPENDING_TOTAL` sums the values of the previous outputs spent by all
 inputs. `TX_FEE` subtracts the sum of all new output values from that
 total. Both [transaction totals](register-script-introspection.md#transaction-totals)
-are unindexed and cost two ticks each. They include inputs verified
+are unindexed and cost one tick each. They include inputs verified
 under other script rules and are independent of the signature hash type.
 
 #### Transaction signatures
@@ -1947,8 +1947,8 @@ the current call. Include the length bytes in the `JOIN` output size.
 | `DIGITS` | Number of digits |
 | `VERIFY_EQUAL`, `EQUAL` | `U(max(len(a),len(b)))` |
 | `SIGHASH` | 25 |
-| `CONST`, `SPECSTR` IDs 0–6, `ARG`, `MOVE`, `TXGET` | `U(value bytes)` |
-| `SPECSTR` IDs 16–22, both forms of `TRIM` | Zero |
+| `CONST`, `SPECSTR` IDs 0–6, `ARG`, `MOVE` | `U(value bytes)` |
+| `TXGET`, `SPECSTR` IDs 16–22, both forms of `TRIM` | Zero |
 | `LOADPATH` | `U(32 × depth)` |
 | `PATH TAPBRANCH` | `1 + U(2 + count) + 4 × count` |
 | `BREAD`, `BWRITE`, `WRITE`, `PUSH`, `PUSHFRONT`, `POP` and `POPFRONT` | `U(value bytes)` |

@@ -265,7 +265,8 @@ which lets it batch inputs without counting the same value twice.
 transaction or spent output into a register. The encoding uses a
 two-byte opcode header with the destination, a one-byte field selector,
 and a one-byte scalar operand for indexed fields. That makes a global
-read three program bytes and an indexed read four.
+read three program bytes and an indexed read four. Either read
+costs one tick, even for a 520-byte script.
 
 | Scope | Example selectors | Returned bytes |
 | --- | --- | --- |
