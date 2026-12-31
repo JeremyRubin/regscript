@@ -96,7 +96,7 @@ python3 -B lean/check_extension_sail.py build/sail-replay
 python3 -B lean/check_rv64_execution.py
 ```
 
-The [Sail check](../check_extension_sail.py) checks **11,297 RV64IM words**
+The [Sail check](../check_extension_sail.py) checks **11,580 RV64IM words**
 in the current verifier and decoder. It reuses block proofs only where Lean
 checks both the starting word index and the bytes. It checks the other
 words against the pinned encoder and decoder and applies the linked

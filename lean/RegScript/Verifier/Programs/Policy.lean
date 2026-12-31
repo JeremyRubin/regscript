@@ -631,6 +631,9 @@ def productHigh : Program :=
                     (.convert .integral w64 (.cast .integral w32 (.load mid)))))
                 (.num 32 i)))))])⟩
 
+/-- A fixed eight-byte loop lets Clang read a word with one unaligned load
+on x86-64 and AArch64. Keep the inline hint so that the width checks fit
+in the arithmetic and product handlers without a call per operand. -/
 def numericOperand : Program :=
   let r : Expr := (.param "r" "Reader *")
   let selector : Expr := (.var "selector" w8)
@@ -645,7 +648,7 @@ def numericOperand : Program :=
     (.op "!=" i (.load (.dot "len" sz bytes)) (.convert .integral sz (.num n i)))
     (.ret (.convert .truth b .no)) .absent
   let store (x : Expr) := Stmt.eval (.op "=" w64 (.unary "*" w64 (.load vOut)) x)
-  ⟨"numeric_operand", b, "static ", [(.named "m" "Machine *"), (.named "r" "Reader *"), (.named "out" "uint64_t *")],
+  ⟨"numeric_operand", b, "static inline ", [(.named "m" "Machine *"), (.named "r" "Reader *"), (.named "out" "uint64_t *")],
     (.block
       [
         (.declare [(.named "selector" w8)]),

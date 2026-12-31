@@ -134,7 +134,7 @@ static uint64_t product_high(uint64_t a, uint64_t b)
 /* END Lean: product_high */
 
 /* BEGIN Lean: numeric_operand */
-static bool numeric_operand(Machine *m, Reader *r, uint64_t *out)
+static inline bool numeric_operand(Machine *m, Reader *r, uint64_t *out)
 {
     uint8_t selector;
     RsSpan bytes;

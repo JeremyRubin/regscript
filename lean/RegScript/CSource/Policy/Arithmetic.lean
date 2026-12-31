@@ -77,7 +77,7 @@ private def wordLoop : Stmt → Option (Nat × Nat)
   | _ => none
 
 private def parseReader (p : Program) : Option Reader := do
-  let ⟨"numeric_operand", "_Bool", "static ", [⟨"m", "Machine *", none, none, false⟩,
+  let ⟨"numeric_operand", "_Bool", "static inline ", [⟨"m", "Machine *", none, none, false⟩,
     ⟨"r", "Reader *", none, none, false⟩, ⟨"out", "uint64_t *", none, none, false⟩],
     .block [.declare [⟨"selector", "uint8_t", none, none, false⟩],
       .declare [⟨"bytes", "RsSpan", none, none, false⟩], fetch,
