@@ -66,11 +66,19 @@ def enter (d : Directory) (base : Nat) (e : Effects σ)
 variable {e : Effects σ}
   {call : Invoke σ} {plain : ReleaseControl.Invoke σ}
 
-theorem enter_projects
+/-- BATCH records must be decoded before their callees. A reader that
+assigns new ordinary instructions still has to preserve this layout. -/
+def BatchWire (reader : FrameReader) : Prop :=
+  ∀ d definition loops h tail rest b,
+    reader d definition loops h tail = some (.special (.batch b) rest) →
+    ReleaseBatch.read (arities d) d.cursorBanks (callMarker d definition) tail =
+      some (.parsed b rest)
+
+theorem enter_projects {reader : FrameReader} (wire : BatchWire reader)
     (calls : ∀ os i id st, Projects (call os i id st) (plain os i id st))
     (d : Directory) (base : Nat) (ords : List Nat) (ifs pos : Nat) (h : UInt8) (tail : Bytes)
     (s : σ) (f : Frame) (definition : Option Nat) (loops : Nat)
-    (parsed : frame d definition loops h tail = some f) :
+    (parsed : reader d definition loops h tail = some f) :
     Projects (enter d base e plain call ords ifs pos h tail s f)
       (ReleaseReplay.enter e plain ords ifs pos h s f) := by
   cases f with
@@ -92,7 +100,7 @@ theorem enter_projects
       intro working _
       exact (calls _ _ _ _).bind (fun _ _ => .ret _)
     | batch b =>
-      have got := ReleaseControl.batch_wire d definition loops h tail rest b parsed
+      have got := wire d definition loops h tail rest b parsed
       refine Projects.bind (Projects.lift _) ?_
       intro paid _
       refine Projects.bind (batch_projects (e := callEffects e plain ords ifs)
@@ -103,35 +111,35 @@ theorem enter_projects
 rebases local instruction offsets using the directory. -/
 def range (base : Nat) (d : Directory) (definition : Option Nat) (e : Effects σ)
     (plain : ReleaseControl.Invoke σ) (call : Invoke σ) :
-    Nat → Nat → Depth → Bytes → List Nat → Nat → σ → Run σ
-  | _, _, _, [], _, _, s => pure s
-  | 0, _, _, _::_, _, _, _ => original none
-  | fuel+1, pos, depth, h::tail, ords, ifs, s => do
-    let f ← original (frame d definition depth.loops h tail)
+    Nat → Nat → Depth → Bytes → List Nat → Nat → σ → optParam FrameReader frame → Run σ
+  | _, _, _, [], _, _, s, _ => pure s
+  | 0, _, _, _::_, _, _, _, _ => original none
+  | fuel+1, pos, depth, h::tail, ords, ifs, s, reader => do
+    let f ← original (reader d definition depth.loops h tail)
     let action ← enter d base e plain call ords ifs pos h tail s f
     match f, action with
     | .special _ rest, .atom u =>
-      range base d definition e plain call fuel (pos+1+tail.length-rest.length) depth rest ords ifs u
+      range base d definition e plain call fuel (pos+1+tail.length-rest.length) depth rest ords ifs u reader
     | .ordinary (.op args rest), .atom u =>
-      range base d definition e plain call fuel (pos+1+args.length) depth rest ords ifs u
+      range base d definition e plain call fuel (pos+1+args.length) depth rest ords ifs u reader
     | .ordinary (.loop last body rest), .loop u =>
       let inner := {depth with loops := depth.loops+1}
       let v ← (List.range (last.toNat+1)).foldlM (fun st ord =>
-        range base d definition e plain call fuel (pos+3) inner body (ord::ords) ifs st) u
-      range base d definition e plain call fuel (pos+3+body.length) depth rest ords ifs v
+        range base d definition e plain call fuel (pos+3) inner body (ord::ords) ifs st reader) u
+      range base d definition e plain call fuel (pos+3+body.length) depth rest ords ifs v reader
     | .ordinary (.branch _ n yes no rest), .branch truth u =>
       let inner := {depth with branches := depth.branches+1}
-      let v ← if truth then range base d definition e plain call fuel (pos+n) inner yes ords (ifs+1) u
-        else range base d definition e plain call fuel (pos+n+yes.length) inner no ords (ifs+1) u
-      range base d definition e plain call fuel (pos+n+yes.length+no.length) depth rest ords ifs v
+      let v ← if truth then range base d definition e plain call fuel (pos+n) inner yes ords (ifs+1) u reader
+        else range base d definition e plain call fuel (pos+n+yes.length) inner no ords (ifs+1) u reader
+      range base d definition e plain call fuel (pos+n+yes.length+no.length) depth rest ords ifs v reader
     | _,_ => original none
 
-theorem range_projects
+theorem range_projects {reader : FrameReader} (batch : BatchWire reader)
     (calls : ∀ os i id st, Projects (call os i id st) (plain os i id st))
     (base : Nat) (d : Directory) (definition : Option Nat) (fuel pos : Nat)
     (depth : Depth) (wire : Bytes) (ords : List Nat) (ifs : Nat) (s : σ) :
-    Projects (range base d definition e plain call fuel pos depth wire ords ifs s)
-      (ReleaseReplay.range d definition e plain fuel pos depth wire ords ifs s) := by
+    Projects (range base d definition e plain call fuel pos depth wire ords ifs s reader)
+      (ReleaseReplay.range d definition e plain fuel pos depth wire ords ifs s reader) := by
   induction fuel generalizing pos depth wire ords ifs s with
   | zero => cases wire <;> first | exact .ret _ | exact .lift _
   | succ fuel ih =>
@@ -141,7 +149,7 @@ theorem range_projects
       rw [range, ReleaseReplay.range]
       refine Projects.bind (Projects.lift _) ?_
       intro f parsed
-      refine Projects.bind (enter_projects calls _ _ _ _ _ _ _ _ _ _ _ parsed) ?_
+      refine Projects.bind (enter_projects batch calls _ _ _ _ _ _ _ _ _ _ _ parsed) ?_
       intro a _
       cases f with
       | special =>

@@ -58,15 +58,15 @@ private theorem main_trace {step : Transition σ} {s out}
       exact fun close => .again (tag := .more) (Walk.advance_some (unguard act).2) rfl (ih close)
 
 theorem definition_range (e : Effects σ) (call : Invoke σ) (d : Directory) (start fuel off : Nat)
-    (a b : Depth) (bytes : Bytes) :
-    ReleaseReplay.range d (some start) e call fuel off a bytes = ReleaseReplay.range d (some start) e call fuel off b bytes := by
-  induction fuel generalizing off a b bytes with
+    (a b : Depth) (bytes : Bytes) (ords : List Nat) (ifs : Nat) (s : σ) :
+    ReleaseReplay.range d (some start) e call fuel off a bytes ords ifs s =
+      ReleaseReplay.range d (some start) e call fuel off b bytes ords ifs s := by
+  induction fuel generalizing off a b bytes ords ifs s with
   | zero => cases bytes <;> rfl
   | succ fuel ih =>
     cases bytes with
     | nil => rfl
     | cons h tail =>
-      funext ords ifs s
       simp only [ReleaseReplay.range, frame_definition_depth d start a.loops b.loops]
       cases frame d (some start) b.loops h tail with
       | none => rfl
@@ -83,11 +83,11 @@ theorem definition_range (e : Effects σ) (call : Invoke σ) (d : Directory) (st
           | loop last body rest =>
             cases act <;> first | rfl | skip
             dsimp only
-            rw [ih _ {a with loops := a.loops+1} {b with loops := b.loops+1} body, ih _ a b rest]
+            simp only [ih _ {a with loops := a.loops+1} {b with loops := b.loops+1} body, ih _ a b rest]
           | branch sel n yes no rest =>
             cases act <;> first | rfl | skip
             dsimp only
-            rw [ih _ {a with branches := a.branches+1} {b with branches := b.branches+1} yes,
+            simp only [ih _ {a with branches := a.branches+1} {b with branches := b.branches+1} yes,
               ih _ {a with branches := a.branches+1} {b with branches := b.branches+1} no, ih _ a b rest]
 
 /-- Each definition has fresh local scratch. Machine values and the caller's
