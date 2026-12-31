@@ -117,7 +117,7 @@ theorem ArgBanks.keep
     ArgBanks e lengths storage next a := by
   have := visit.low
   have := visit.stack
-  refine data.transfer entry (depth := 336) (by decide) space.away arena ?_ ?_ ?_ same cursors
+  refine data.transfer entry (depth := 4000) (by decide) space.away arena ?_ ?_ ?_ same cursors
   · intro i lo hi
     unfold poolBase at lo hi
     exact writes.localByte visit entry space.toRegisterSpace i (by omega) (by omega)

@@ -1,7 +1,7 @@
 import WalkExecAllBaseTail
 
 /-! Check argument setup and direct call sites for JOIN_BITS, REDUCE,
-  JOIN and VERIFY_EQUAL, including the two scratch stores in REDUCE. -/
+  and VERIFY_EQUAL, including the two scratch stores in REDUCE. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
@@ -79,7 +79,7 @@ theorem BaseEntry.readOperand (h : BaseEntry e base k pos b args rest s w t r m 
     (image : Link.Image e.text) (family : b.toNat/16 = 4 ∨ b.toNat/16 = 10) :
     let bits := b.toNat/16 = 4
     let z := if bits then m else reductionRAM t m
-    ∃ u fuel, BaseInvoke e.domain t u (e.start+248) (base + if bits then 205 else 42) (t 11) (if bits then 528 else 8) z ∧
+    ∃ u fuel, BaseInvoke e.domain t u (e.start+258) (base + if bits then 205 else 42) (t 11) (if bits then 528 else 8) z ∧
       Link.AtPC e.text e.domain s fuel operand u z := by
   obtain ⟨fuel, hit⟩ := h.hit
   dsimp only
@@ -99,36 +99,17 @@ theorem BaseEntry.readOperand (h : BaseEntry e base k pos b args rest s w t r m 
       show rv.plus (BaseOp.base t) 1560 = BaseOp.base t+1560 from Nat.mod_eq_of_lt (by omega),
       show rv.plus (BaseOp.base t) 1568 = BaseOp.base t+1568 from Nat.mod_eq_of_lt (by omega)]
     exact Link.Reaches.store rfl (Link.Reaches.store rfl (Link.Reaches.tail _ _ _ _))
-  have active : BaseOp.ByteCaller e.domain t r (e.start+248) (reductionRAM t m) := by
+  have active : BaseOp.ByteCaller e.domain t r (e.start+258) (reductionRAM t m) := by
     refine ⟨h.active.toFrame.keep (fun _ _ => rfl) ?_,
       h.active.machine, h.active.dest, h.active.reader⟩
     exact fun _ lo _ => reductionRAM.keep (by omega)
   obtain ⟨v, live, done⟩ := code.reduction.run (by decide) image init active
   exact ⟨v, _, live, done⟩
 
-theorem BaseEntry.join (h : BaseEntry e base k pos b args rest s w t r m work calls)
-    (code : BaseCalls (loadLinked e.text 0) base operand segments source)
-    (image : Link.Image e.text) (family : b.toNat/16 = 6) :
-    ∃ u fuel, BaseInvoke e.domain t u (e.start+248) (base+112) (t 11) 528 m ∧
-      u 13 = BaseOp.base t+1560 ∧ Link.AtPC e.text e.domain s fuel segments u m := by
-  obtain ⟨_, hit⟩ := h.hit
-  rw [family] at hit
-  have atCall := hit.then_tail image (by decide) (code.join rv _)
-  have done := atCall.then_tail image (by decide) (RV64.Replay.direct_call code.joinCall _)
-  have := h.active.stack.top
-  have := h.active.stack.fits 2
-  refine ⟨_, _, ?_, ?_, done⟩
-  · obtain ⟨machine, reader, buffer⟩ := callArgs (offset := 528) (by decide) h.active.byteCaller
-    refine ⟨⟨?_, h.active.machine, h.active.dest, h.active.reader⟩, rfl, machine, reader, buffer⟩
-    iterate 5 refine BaseOp.Frame.put ?_ _ _ (by decide)
-    exact h.active.toFrame
-  change rv.plus (r 2) 1560 = _
-  rw [h.active.sp]; exact Nat.mod_eq_of_lt (by omega)
-
 theorem BaseEntry.equal (h : BaseEntry e base k pos b args rest s w t r m work calls)
     (code : BaseCalls (loadLinked e.text 0) base operand segments source)
     (image : Link.Image e.text) (family : b.toNat/16 = 12) :
-    ∃ u fuel, BaseInvoke e.domain t u (e.start+248) (base+303) (t 13) 528 m ∧
+    ∃ u fuel, BaseInvoke e.domain t u (e.start+258) (base+303) (t 13) 528 m ∧
       Link.AtPC e.text e.domain s fuel source u m := by
   obtain ⟨_, hit⟩ := h.hit
   rw [family] at hit

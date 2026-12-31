@@ -68,7 +68,7 @@ theorem BaseEntry.firstByte {byte : Nat}
     let kind := b.toNat / 16
     let z := BaseOp.readRAM t (BaseOp.bytePos kind) (pos+1+(args++rest).length) (args++rest) m
     ∃ x xs u cost, args = x::xs ∧ xs.length = (if kind = 9 then 2 else 0) ∧
-      BaseOp.ByteCaller e.domain t u (e.start+248) z ∧
+      BaseOp.ByteCaller e.domain t u (e.start+258) z ∧
       u 10 = (if kind = 0 then 0 else 1) ∧ (kind = 0 → u 11 = 1) ∧
       readLE z 1 (BaseOp.base t+BaseOp.bytePos kind) = x.toNat ∧
       Link.AtPC e.text e.domain s cost (base+afterFirstByte kind) u z := by

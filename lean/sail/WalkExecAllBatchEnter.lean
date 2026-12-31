@@ -38,7 +38,7 @@ def BatchLoaded (e : Main) (lengths storage cursor : Nat) (callerRAM : RAM)
     (frames : List Saved) (ids : List Nat) (id : UInt8) (rest : Bytes) (calls : UInt32)
     (final : State) (back : Cpu) :=
   ∃ work first wire defn, (e.dir.starts.2.zip e.dir.routines)[id.toNat]? = some (first,wire) ∧
-    defs[id.toNat]? = some defn ∧ routineUsing frame e.dir (first,wire) = some defn ∧
+    defs[id.toNat]? = some defn ∧ routineUsing Extensions.reader e.dir (first,wire) = some defn ∧
     BatchEntered e lengths storage cursor callerRAM (cur.afterArgs rest) fs frames ids work calls
       first wire.length defn.peak final back
 

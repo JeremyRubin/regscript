@@ -31,7 +31,7 @@ def Selected (e : Main) (l : Site) (defs : List Routine) (k : Scope) (pos : Nat)
     ⟨k.ids.length, k.ifs⟩ b id arity ∧
   Selection e.v m id arity ∧
   ∃ first wire defn, (e.dir.starts.2.zip e.dir.routines)[id.toNat]? = some (first,wire) ∧
-    defs[id.toNat]? = some defn ∧ routineUsing frame e.dir (first,wire) = some defn ∧
+    defs[id.toNat]? = some defn ∧ routineUsing Extensions.reader e.dir (first,wire) = some defn ∧
     Callee e.v m (e.caller 11) e.program e.dir.routines.length id.toNat first wire.length defn.peak
 
 theorem Paid.call
@@ -42,7 +42,7 @@ theorem Paid.call
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (decision : preflightDecision e.program e.budget = .inr e.dir)
     (parsed : ReleaseDirectory.parse e.program = some (e.dir,fee))
-    (ready : definitionsUsing frame e.dir = some (.ready defs))
+    (ready : definitionsUsing Extensions.reader e.dir = some (.ready defs))
     (inputs : (arities e.dir)[id.toNat]? = some arity) (kind : IsCall b)
     (top : b = 0x5e → e.activation = .main) :
     ∃ m, BeforeArgs e.v m a ∧

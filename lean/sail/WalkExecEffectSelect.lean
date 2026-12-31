@@ -38,6 +38,8 @@ structure EffectCode (text bytes : List Nat) (addr start policy : Nat) : Prop wh
     .tail (address (start+144)) t
   back : ∀ op t, runSegment (loadLinked text 0) op 1 (start+442) t =
     .tail (address (start+144)) t
+  literalBack : ∀ op t, runSegment (loadLinked text 0) op 1 (start+363) t =
+    .tail (address (start+144)) t
 
 theorem EffectCode.select (code : EffectCode text bytes addr start policy)
     (hit : Link.AtPC text domain s fuel (start+289) t m)

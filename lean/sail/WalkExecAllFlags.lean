@@ -49,7 +49,7 @@ private theorem Paid.resumeFlag {cost : Nat}
 
 variable (ctrl : Control e data)
   (code : ControlCode e.text e.bytes e.addr e.site e.start l policy take reader)
-  (space : PolicySpace e.domain e.v (e.caller 11) e.program.length e.addr e.bytes.length)
+  (space : PolicySpace e.v (e.caller 11) e.program.length e.addr e.bytes.length)
   (clean : ∀ {st a}, data st a → st.code = [])
 
 include ctrl code space clean

@@ -26,11 +26,11 @@ variable {svc : Link.Services} {e : Main} {k parent : Scope} {pos j cursor stop 
 structure Atoms (svc : Link.Services) (e : Main) (data : Payload) (effects : ReleaseControl.Effects State)
     (defs : List Routine) : Prop where
   ordinary : ∀ {k : Scope} {pos b tail args rest loops},
-    frame e.dir none loops b tail = some (.ordinary (.op args rest)) →
+    Extensions.reader e.dir none loops b tail = some (.ordinary (.op args rest)) →
     ServicePaidStep svc e (invariant e data) effects defs k pos b tail (effects.ordinary k.ids pos b args)
       (e.live (invariant e data) k (pos+1+args.length) rest)
   special : ∀ {k : Scope} {pos b tail atom rest loops},
-    frame e.dir e.activation.definition loops b tail = some (.special atom rest) →
+    Extensions.reader e.dir e.activation.definition loops b tail = some (.special atom rest) →
     ServicePaidStep svc e (invariant e data) effects defs k pos b tail
       (fun u => runAtom effects (invokeFuel effects defs (e.dir.routines.length-e.activation.stack.length)) k.ids k.ifs pos u atom)
       (e.live (invariant e data) k (pos+1+tail.length-rest.length) rest)

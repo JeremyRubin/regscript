@@ -24,7 +24,7 @@ inductive ConstantEntry (e : Main) (policy : Nat) (k : Scope) (pos : Nat) (b : U
     Bytes → Prop where
   | literal {tag tail fuel t} (plain : tag ≠ (255 : UInt8))
       (saved : WalkCaller e.domain e.v w t e.caller e.pc z e.site e.owner)
-      (call : PackedCall e.domain w t (e.site+216) (e.start+357) b 0 z)
+      (call : PackedCall e.domain w t (e.site+216) (e.start+363) b 0 z)
       (state : ExecutionState e.domain e.v z (e.caller 11) e.program e.dir.routines.length
         e.addr e.bytes work calls (k.reader e.activation e.dir (pos+1) (tag::(tail ++ rest))) e.activation.stack)
       (inputs : PolicyInputs e.domain t z (e.caller 11+(e.activation.origin e.dir))
@@ -34,13 +34,13 @@ inductive ConstantEntry (e : Main) (policy : Nat) (k : Scope) (pos : Nat) (b : U
   | special {id : UInt8} {m fuel t} (valid : id.toNat ≤ ReleaseConstantFields.lastID)
       (writes : VisitWrites e.v m z)
       (saved : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
-      (dst : t 8 = lo b) (machine : t 18 = e.v 10) (index : t 12 = id.toNat)
+      (dst : t 9 = lo b) (machine : t 19 = e.v 10) (index : t 12 = id.toNat)
       (state : ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length
         e.addr e.bytes work calls (k.reader e.activation e.dir (pos+3) rest) e.activation.stack)
-      (hit : Link.AtPC e.text e.domain s fuel (e.start+332) t m) :
+      (hit : Link.AtPC e.text e.domain s fuel (e.start+418) t m) :
       ConstantEntry e policy k pos b rest s w z work calls [255,id]
 
-private theorem Paid.constantState {id : UInt8}
+theorem Paid.constantState {id : UInt8}
     (paid : Paid e inv k pos b (255::id::rest) st s a z work calls cursor w)
     (entry : DequeCaller e.domain e.v e.caller e.pc) (writes : VisitWrites e.v m z)
     (input : OperandReader (w 12) (e.caller 11+(e.activation.origin e.dir))
@@ -64,7 +64,7 @@ theorem Paid.enterConstant
     (code : ConstantCode e.text e.start policy)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
-    (route : handler b = 80) (family : b.toNat / 16 = 2)
+    (route : handler b = 87) (family : b.toNat / 16 = 2)
     (shape : ReleaseConstantFields.Shape args) :
     ConstantEntry e policy k pos b rest s w z (Batch.unitCost work) (calls+1) args := by
   have state := paid.op.state
@@ -123,7 +123,7 @@ theorem ConstantBody.step (body : ConstantBody e data effects defs policy k pos 
     (code : ConstantCode e.text e.start policy)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
-    (route : handler b = 80) (family : b.toNat / 16 = 2)
+    (route : handler b = 87) (family : b.toNat / 16 = 2)
     (shape : ReleaseConstantFields.Shape args) :
     OrdinaryStep e data effects defs k pos b args rest := by
   intro st s a z work calls cursor w paid

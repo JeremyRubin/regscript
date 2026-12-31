@@ -55,7 +55,7 @@ theorem Paid.arguments
     (space : ArgSpace e.domain e.v e.workspace e.width (e.caller 11) e.program.length)
     (decision : preflightDecision e.program e.budget = .inr e.dir)
     (parsed : ReleaseDirectory.parse e.program = some (e.dir,fee))
-    (ready : definitionsUsing frame e.dir = some (.ready defs))
+    (ready : definitionsUsing Extensions.reader e.dir = some (.ready defs))
     (inputs : (arities e.dir)[id.toNat]? = some arity) (kind : IsCall b)
     (top : b = 0x5e → e.activation = .main) :
     if b = 0x5d ∧ (dispatchState st).remaining = 0 then e.result none s
