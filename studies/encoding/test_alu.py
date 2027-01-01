@@ -1,14 +1,21 @@
 """Finite-domain checks for both proposed ALU formats."""
 
 from itertools import product
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 
 from alu import INDEX, NAMES, TABLE, direct, grouped, ungroup, unpack_direct
+from bench_alu import build, exhaustive, measure
 from packing import OPS, SCALARS, canonical
 from study import projected, sites
 
 
 class AluTests(unittest.TestCase):
+    def test_native_fields(self):
+        with TemporaryDirectory() as tmp:
+            measure(build(Path(tmp)), exhaustive(), check_only=True)
+
     def test_selector_space(self):
         self.assertCountEqual(NAMES, OPS)
         used = set()
