@@ -84,7 +84,7 @@ theorem header (hit : Link.AtPC text domain s fuel (ZstdPC.block+130) v m)
         | none =>
           rw [decoded,Option.map_some,Option.map_none] at wire
           obtain ⟨_,_,bad⟩ := Option.map_eq_some_iff.mp wire.symm
-          contradiction
+          cases bad
         | some stream =>
           rw [decoded,Option.map_some,Option.map_some] at wire
           obtain ⟨_,found,eq⟩ := Option.map_eq_some_iff.mp wire.symm
