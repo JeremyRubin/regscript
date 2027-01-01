@@ -3,9 +3,11 @@
 The [grouped format](alu.py) gives every binary operation a three-byte
 encoding, including reads from two memory regions. This is the strongest
 candidate here for a uniform instruction width. It preserves every opcode
-and saves bytes on both measured workloads. The implementation needs one
-2 KiB lookup table. The direct alternative avoids the table at the cost
-of a fourth byte when either operand comes from memory.
+and saves bytes on both measured workloads. The faster of the two
+grouped decoders uses a 2 KiB lookup table. The
+[arithmetic decoder](#table-vs-arithmetic) uses the same bytes with
+less storage. The direct alternative changes
+the encoding and adds a fourth byte for memory operands.
 
 This is a design experiment on the packed leaf at `a6951291`. **Do not
 use the proposed bytes in a spend.** The active leaf treats `80–8f` at
@@ -132,17 +134,71 @@ grouped on the signed examples ranged from 1.34 to 2.24 ns. Treat these
 as estimates of throughput on repeated streams. Whole-validator timings
 and proof costs remain unmeasured.
 
+### Table vs arithmetic
+
+[The arithmetic decoder](alu_no_table.h) inverts the grouped encoding
+with no table. The common case recovers the mode and both groups from
+fixed bit positions. For other pairs it counts earlier unfilled cells
+in the 32 × 32 grid, identifies the operation's range and reconstructs
+the two group numbers. A fixed mask marks triangular row boundaries for
+commutative operations. Both implementations share the code for the
+low selector bits and the loop ordinal.
+
+The benchmark feeds **identical three-byte instructions** to both
+decoders. Its check compares all 1,024 entries, including the 28
+unassigned slots, and compares every decoded field with Python across
+125,440 ordered combinations. The timed loop uses prevalidated inputs.
+These are repeated-stream throughput measurements on Apple M4 with
+Apple Clang 16.0.0 at `-O3`.
+
+| Stream | Sites | Table ns/op | Arithmetic ns/op | Arithmetic / table |
+| --- | ---: | ---: | ---: | ---: |
+| Signed examples | 66 | 1.40 | 2.11 | 1.51× |
+| Batched Stwo | 945 | 1.33 | 1.90 | 1.43× |
+| Shuffled ordered selector pairs | 125,440 | 1.29 | 14.09 | 10.90× |
+| Shuffled bank pairs | 40,960 | 1.46 | 13.50 | 9.26× |
+
+Each row reports the median of 12 run medians per decoder. Two
+invocations each measured six pairs, alternating which decoder ran
+first. Each run used the same 11-sample protocol described above. The
+bank-only measurements were noisy. In the two invocations the respective
+medians were 1.77 and 1.42 ns with the table, 16.44 and 13.24 ns without.
+
+The simple bit extraction covers 65 of 66 signed sites and all 945 Stwo
+sites. It covers only 17,920 of the shuffled ordered pairs and none of
+the bank pairs. The latter two streams stress the more expensive cases.
+They exercise decoding only, without touching an actual memory bank.
+Timings do not bound worst-case validation or predict hardware wallet
+performance.
+
+The storage tradeoff is smaller than 2 KiB. Compiling a standalone
+`unsigned lookup(unsigned row, unsigned col)` on the same arm64 target
+produced the following object section sizes. The table version returns
+`groups[row * 32 + col]` from the generated `uint16_t` array. The other
+returns `calculated_group(row, col)`. Sizes from `llvm-size -A` include
+text and read-only constants, excluding unwind records, alignment,
+shared field extraction and the benchmark harness.
+
+| Build | Table code + data | Arithmetic code + data | Space saved |
+| --- | ---: | ---: | ---: |
+| `-O3` | 20 + 2,048 B | 816 + 0 B | 1,252 B |
+| `-Oz` | 20 + 2,048 B | 692 + 0 B | 1,376 B |
+
+Prefer the table on this validation target. Both implementations use
+the same wire format, so a device can make a different storage choice.
+
 ## Reproduce
 
 From the repository root with the [study dependencies](README.md#reproduction-and-limits)
 and Clang, use the optional [batched Stwo program](../stark/deque_replay.py)
-for the last two commands.
+for the last three commands.
 
 ```sh
 python3 -B -m unittest discover -s studies/encoding
 python3 -B studies/encoding/study.py
 python3 -B studies/encoding/study.py build/stwo/program.bin
 python3 -B studies/encoding/bench_alu.py build/stwo/program.bin
+python3 -B studies/encoding/bench_alu.py --compare-groups build/stwo/program.bin
 ```
 
 [The tests](test_alu.py) check all 125,440 ordered opcode and selector
