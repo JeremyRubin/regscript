@@ -117,8 +117,8 @@ any `SIGHASH` flags. The host supplies the checked values from
 transaction validation. Share them across all input executions so
 each read takes constant time.
 
-Each read uses three program bytes. This ten-byte fragment spends
-three ticks and leaves the total output value in `r2`.
+Each instruction takes three bytes. The nine-byte fragment spends
+three execution ticks and leaves the total output value in `r2`.
 
 ```text
 TXGET r0 SPENDING_TOTAL;
