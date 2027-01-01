@@ -78,7 +78,8 @@ def main():
                                       ("read-byte", emit(Op.READ, 0, 1), b"Z", 2)]:
         program = deque_program([], code)
         tx = make_p2mr_transaction(program, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
-        cases[name] = signed_sample({}, program, stream, tx, spent)
+        cases[name] = signed_sample({}, program, stream, tx, spent,
+                                    allow_no_dispatch=name in ("empty-main", "early-success"))
     program = call_batch_bank()
     tx = make_p2mr_transaction(program, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
     cases["call-batch-bank"] = signed_sample({}, program, b"ab", tx, None)
