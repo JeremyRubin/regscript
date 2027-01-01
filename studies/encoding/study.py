@@ -10,6 +10,7 @@ from pathlib import Path
 import subprocess
 import sys
 
+from alu import direct, grouped
 from packing import OPS, REGS, SCALARS, canonical, full_layout, solve
 
 HERE = Path(__file__).resolve().parent
@@ -96,8 +97,8 @@ def count_sites(instructions):
     return demand, hits
 
 
-def projected(programs, maps, *, arithmetic=False, pair=False, truth=False):
-    """Rebuild container lengths for hypothetical three-byte instructions."""
+def projected(programs, maps, *, arithmetic=False, pair=False, truth=False, encode=None):
+    """Rebuild container lengths for hypothetical instructions."""
     offsets = {}
     base = 0
     for form in full_layout(pair=pair, words=pair, share=pair, truth=truth):
@@ -112,7 +113,9 @@ def projected(programs, maps, *, arithmetic=False, pair=False, truth=False):
             if op not in OPS:
                 continue
             dst, lhs, rhs = b[0] & 15, b[2], b[3]
-            if arithmetic:
+            if encode is not None:
+                encoded = encode(op, dst, lhs, rhs)
+            elif arithmetic:
                 if op not in ("ADD", "SUB", "NUMEQUAL", "LT"):
                     continue
                 mode = b[1] - 4
@@ -150,6 +153,8 @@ def report(programs, budgets):
         compare("Ten ordered", projected(programs, maps))
         compare("Ten paired", projected(programs, maps, pair=True))
         compare("Ten paired, truth literals", projected(programs, maps, pair=True, truth=True))
+        compare("Ten grouped", projected(programs, maps, encode=grouped))
+        compare("Ten direct", projected(programs, maps, encode=direct))
     else:
         print("Skipping compact comparisons above the resident program limit")
     demand, hits = count_sites(chain.from_iterable(maps))

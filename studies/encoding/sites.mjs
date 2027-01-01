@@ -18,12 +18,14 @@ function sites([hex, edits]) {
         while (end < raw.length && sourceAt(end) === statement) ++end;
         if (edits?.[start]) {
             // Let the assembler relocate labels and recompute container sizes
-            // with valid three-byte instructions. The proposed opcodes are
+            // with valid instructions of the same size. Proposed opcodes are
             // structural SUCCESS in the current ISA and must never execute.
             const {line, op} = statement;
             if (!lines[line - 1].trim().startsWith(op + " ")) throw Error("expected standalone instruction");
-            lines[line - 1] = "MOVE r0 r0;";
-            replacements.set(line, Buffer.from(edits[start], "hex"));
+            const next = Buffer.from(edits[start], "hex");
+            if (![3, 4].includes(next.length)) throw Error("invalid replacement length");
+            lines[line - 1] = next.length === 3 ? "MOVE r0 r0;" : "ADD r0 r0 r0;";
+            replacements.set(line, next);
         }
         result.push([statement.op, start, end]);
         start = end;
@@ -36,7 +38,8 @@ function sites([hex, edits]) {
         const line = layout.sourceLineAt(offset);
         const next = replacements.get(line);
         if (!next) continue;
-        if (next.length !== 3 || layout.sourceAt(offset).op !== "MOVE") throw Error("invalid replacement");
+        const expected = next.length === 3 ? "MOVE" : "ADD";
+        if (layout.sourceAt(offset).op !== expected) throw Error("invalid replacement");
         layout.bytes.set(next, offset);
         replacements.delete(line);
     }
