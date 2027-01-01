@@ -7,7 +7,7 @@ import sys
 import unittest
 
 from packing import OPS, SCALARS, canonical, full_layout, solve
-from study import count_sites, ordered, sites
+from study import count_sites, ordered, projected, sites
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "demo"))
 from register_deque import DequeBank
@@ -76,6 +76,21 @@ class PackingTests(unittest.TestCase):
         self.assertEqual(solve(hits, 450)[0], 11)
         self.assertEqual(solve(hits, 465)[0], 13)
         self.assertEqual(solve(hits, 690)[0], 18)
+
+    def test_container_sizes(self):
+        # Two four-byte operations shrink a routine past the ULEB boundary.
+        # The IF and REPEAT in main also need their body lengths rewritten.
+        code = bytes.fromhex("08 8001 b2 04 00 01 b3 05 01 00"
+                             " 53 11 0b 00 50 01 08 b4 06 02 03 b5 07 03 02")
+        maps = list(sites([code]))
+        new, = projected([code], maps, arithmetic=True)
+        self.assertEqual(new, bytes.fromhex("08 60 82 00 01 83 81 00"
+                                            " 53 11 09 00 50 01 06 84 02 83 85 83 82"))
+        paired, = projected([code], maps, pair=True)
+        # ADD r2 r0 r1 and NUMEQUAL r4 r2 r3 have local ranks 1 and
+        # 4 * 96 + 2. Both appear before any other range.
+        self.assertEqual(paired[2:5], bytes.fromhex("82 00 01"))
+        self.assertEqual(paired[-6:-3], bytes.fromhex("84 01 82"))
 
     def test_physical_sites_and_ordering(self):
         # A fake ADD in CONST, a repeated ADD, SUB, literal and scalar REDUCE.

@@ -10,7 +10,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from packing import OPS, REGS, SCALARS, full_layout, solve
+from packing import OPS, REGS, SCALARS, canonical, full_layout, solve
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "demo"))
@@ -28,13 +28,18 @@ def signed():
     return [bytes.fromhex(sample["programHex"]) for _, sample in samples]
 
 
+def editor(requests):
+    result = subprocess.run(["node", HERE / "sites.mjs"], check=True, text=True,
+                            input=json.dumps(requests), stdout=subprocess.PIPE)
+    return json.loads(result.stdout)
+
+
 def sites(programs):
     for code in programs:
         if scan_program(code)[2]:
             raise ValueError("structural SUCCESS has no executable instruction stream")
-    mapped = subprocess.run(["node", HERE / "sites.mjs"], check=True, text=True,
-                            input=json.dumps([p.hex() for p in programs]), stdout=subprocess.PIPE)
-    for code, spans in zip(programs, json.loads(mapped.stdout), strict=True):
+    mapped = editor([[p.hex()] for p in programs])
+    for code, spans in zip(programs, mapped, strict=True):
         yield [(op, start, code[start:end]) for op, start, end in spans]
 
 
@@ -91,19 +96,60 @@ def count_sites(instructions):
     return demand, hits
 
 
+def projected(programs, maps, *, arithmetic=False, pair=False, truth=False):
+    """Rebuild container lengths for hypothetical three-byte instructions."""
+    offsets = {}
+    base = 0
+    for form in full_layout(pair=pair, words=pair, share=pair, truth=truth):
+        for op in form.ops:
+            offsets[op] = (base, form)
+        base += form.size
+
+    requests = []
+    for program, spans in zip(programs, maps, strict=True):
+        edits = {}
+        for op, start, b in spans:
+            if op not in OPS:
+                continue
+            dst, lhs, rhs = b[0] & 15, b[2], b[3]
+            if arithmetic:
+                if op not in ("ADD", "SUB", "NUMEQUAL", "LT"):
+                    continue
+                mode = b[1] - 4
+                encoded = bytes([0x80 + dst, lhs | ((mode & 1) << 7), rhs | ((mode >> 1) << 7)])
+            else:
+                offset, form = offsets[op]
+                x, y = (canonical(op, tag, words=pair, truth=truth) for tag in (lhs, rhs))
+                family, index = divmod(offset + form.encode(op, x, y), 65536)
+                if pair and family:
+                    raise ValueError("paired layout overflow")
+                encoded = bytes([(0x80, 0xf0)[family] + dst]) + index.to_bytes(2, "big")
+            edits[start] = encoded.hex()
+        requests.append([program.hex(), edits])
+    return [bytes.fromhex(h) for h in editor(requests)]
+
+
 def report(programs, budgets):
     maps = list(sites(programs))
     print(f"{len(programs)} programs, {len(set(programs))} unique, {sum(map(len, programs))} bytes")
     if max(map(len, programs)) <= WHOLE_LIMIT:
         sizes = list(map(smaller_item, programs))
         print(f"Raw/compact minimum without funding checks: {sum(sizes)}")
+
+        def compare(label, changed):
+            delta = [smaller_item(new) - old for new, old in zip(changed, sizes, strict=True)]
+            raw = sum(map(len, changed)) - sum(map(len, programs))
+            print(label, f"changed {sum(x != y for x, y in zip(changed, programs))}/{len(programs)},"
+                  f" raw {raw:+d}, raw/compact {sum(delta):+d},"
+                  f" smaller {sum(d < 0 for d in delta)}, larger {sum(d > 0 for d in delta)}")
+
         for only_add in (True, False):
             changed = [ordered(code, spans, only_add) for code, spans in zip(programs, maps)]
-            delta = [smaller_item(new) - old for new, old in zip(changed, sizes)]
-            print("Sort ADD" if only_add else "Sort all supported pairs",
-                  f"changed {sum(x != y for x, y in zip(changed, programs))}/{len(programs)},"
-                  f" raw +0, raw/compact {sum(delta):+d},"
-                  f" smaller {sum(d < 0 for d in delta)}, larger {sum(d > 0 for d in delta)}")
+            compare("Sort ADD" if only_add else "Sort all supported pairs", changed)
+        compare("Four word ops", projected(programs, maps, arithmetic=True))
+        compare("Ten ordered", projected(programs, maps))
+        compare("Ten paired", projected(programs, maps, pair=True))
+        compare("Ten paired, truth literals", projected(programs, maps, pair=True, truth=True))
     else:
         print("Skipping compact comparisons above the resident program limit")
     demand, hits = count_sites(chain.from_iterable(maps))
