@@ -146,8 +146,8 @@ outpoint commitment to authenticate the parent transaction's state.
 With the existing two-byte `SIGHASH` encoding, either sketch would use a
 40-byte flat withdrawal program and 37 other witness bytes for the empty stream,
 depth-one control block and framing, for 77 bytes combined. The current
-withdrawal fixture uses 108 program bytes and 141 other witness bytes,
-for 249 bytes combined. In the CTV sketch, committing
+withdrawal fixture uses 106 program bytes and 141 other witness bytes,
+for 247 bytes combined. In the CTV sketch, committing
 to version 2 and sequence 6 already gives the six-block delay under
 BIP 68. The explicit `TIMELOCK` keeps the policy visible in the script.
 [BIP 68](https://bitcoin.org/bip/68/) ·
@@ -314,20 +314,20 @@ VERIFY_EQUAL r0 b0;
 Using the [playground programs](../wasm/introspection_samples.py) and
 the `TXGET` encoding, the six guards take 47 bytes. The withdrawal
 checks sequence 6 instead of `0xfffffffd`. Each program uses one directory
-byte, the guards, four bytes for `INPUT_AMOUNT` and 18 for the existing
+byte, the guards, four bytes for `INPUT_AMOUNT` and 16 for the existing
 fee calculation. These estimates count raw bytes and assume no new digest
 or tree operations.
 
 | Spend | Estimated program bytes | Other witness bytes | Total bytes |
 | --- | ---: | ---: | ---: |
-| Vault trigger | 326 | 135 | 461 |
-| Delayed withdrawal | 118 | 37 | 155 |
-| Vault recovery | 116 | 37 | 153 |
+| Vault trigger | 319 | 135 | 454 |
+| Delayed withdrawal | 116 | 37 | 153 |
+| Vault recovery | 114 | 37 | 151 |
 
 Recovery adds two indexed reads and two `VERIFY_EQUAL` instructions
 to compare the 34-byte script literal and the amount, for 46 more
 bytes. The withdrawal adds a two-byte relative timelock. The trigger
-uses 104 bytes to construct the revised withdrawal leaf, 86 to load
+uses 102 bytes to construct the revised withdrawal leaf, 83 to load
 the recovery hash and compute the branch, 20 to build and check the
 output and 46 to verify the hot-key signature.
 
@@ -368,42 +368,43 @@ program bytes, rounded up. Transaction weight measures block space.
 
 | Spend | Program + other witness = total bytes | Transaction weight / vB | Instructions executed | VM ticks spent |
 | --- | ---: | ---: | ---: | ---: |
-| Vault trigger | 301 + 239 = 540 | 918 / 230 | 44 | 386 |
+| Vault trigger | 294 + 239 = 533 | 911 / 228 | 44 | 383 |
 | Trigger constructing CTV withdrawal | 451 + 246 = 697 | 1,075 / 269 | — | — |
 | Trigger constructing APOAS withdrawal | 479 + 246 = 725 | 1,103 / 276 | — | — |
 | CTV trigger with indexed transaction reads (sketch) | 290 + 135 = 425 | 803 / 201 | — | — |
-| Delayed withdrawal | 108 + 141 = 249 | 627 / 157 | 20 | 97 |
+| Delayed withdrawal | 106 + 141 = 247 | 625 / 157 | 20 | 97 |
 | Delayed withdrawal with CTV digest (sketch) | 40 + 37 = 77 | 455 / 114 | — | — |
 | Delayed withdrawal with APOAS (sketch, before input-count check) | 40 + 37 = 77 | 455 / 114 | — | — |
-| Vault recovery | 111 + 141 = 252 | 630 / 158 | 20 | 98 |
+| Vault recovery | 109 + 141 = 250 | 628 / 157 | 20 | 98 |
 | Vault recovery with indexed transaction reads (sketch) | 132 + 37 = 169 | 547 / 137 | — | — |
-| Counter with P2MR state leaf | 183 + 110 = 293 | 671 / 168 | 66 | 219 |
-| Counter with `OP_RETURN` caboose | 139 + 149 = 288 | 714 / 179 | 31 | 150 |
+| Counter with P2MR state leaf | 177 + 110 = 287 | 665 / 167 | 66 | 209 |
+| Counter with `OP_RETURN` caboose | 136 + 149 = 285 | 711 / 178 | 31 | 149 |
 
 The caboose reuses the contract script and checks one parent TXID.
-Its raw witness costs five fewer bytes than the P2MR state leaf, which
+Its raw witness costs two fewer bytes than the P2MR state leaf, which
 calls the same routine to reconstruct two sorted Merkle roots.
 Adding the 12-byte `OP_RETURN` output costs another 48 weight units,
-so the caboose costs 43 more weight units for this transition.
+so the caboose costs 46 more weight units for this transition.
 
 ### Compact Zstd presentation
 
 The [compact encoder](../../demo/p2mr_transport.py) produces the following
 program items, including the encoding tag and length. Each shorter item
 decodes to the original committed bytes and funds the same execution.
-The withdrawal and recovery keep their raw programs.
+The withdrawal, recovery and state leaf counter keep their raw programs.
 
 | Spend | Raw program | Selected program item | Selected witness |
 | --- | ---: | ---: | ---: |
-| Vault trigger | 301 | 255 | 494 |
-| Delayed withdrawal | 108 | 108 | 249 |
-| Vault recovery | 111 | 111 | 252 |
-| Counter with P2MR state leaf | 183 | 178 | 288 |
-| Counter with `OP_RETURN` caboose | 139 | 130 | 279 |
+| Vault trigger | 294 | 252 | 489 |
+| Delayed withdrawal | 106 | 106 | 247 |
+| Vault recovery | 109 | 109 | 250 |
+| Counter with P2MR state leaf | 177 | 177 | 287 |
+| Counter with `OP_RETURN` caboose | 136 | 127 | 276 |
 
-The two selected vault witnesses total 743 bytes. The caboose saves
-nine witness bytes over the state leaf with compression, but its
-additional output still costs 48 weight units.
+The trigger’s 252-byte item takes a one-byte CompactSize prefix in place
+of three bytes. The trigger and withdrawal together take 736 witness
+bytes. The selected caboose witness saves 11 bytes over the state leaf.
+Its extra output brings the net cost to 37 more weight units.
 
 ### OP_VAULT and CTV
 
@@ -419,8 +420,8 @@ stream's length prefix. That saves 28 bytes overall relative to the
 Tapscript withdrawal.
 
 The totals include the published witnesses’ item counts and length
-prefixes. Both triggers check one Schnorr signature. The 301-byte
-RegScript trigger embeds 76 bytes of the withdrawal program to build
+prefixes. Both triggers check one Schnorr signature. The 294-byte
+RegScript trigger embeds 74 bytes of the withdrawal program to build
 the next leaf at spend time. `OP_VAULT` handles this inside the opcode,
 along with checking the updated Taproot key and accounting for value.
 
@@ -505,6 +506,6 @@ Its tapscript encodes 265 instructions, including 53 `OP_CAT` instructions and o
 conditionals. The Schnorr check binds the reconstructed transaction
 digest. The state uses a 43-byte P2WSH output with 330 sats and room for
 a four-byte counter and four-byte randomizer in its committed script.
-The 179 vB RegScript example puts a one-byte counter in a zero-value
+The 178 vB RegScript example puts a one-byte counter in a zero-value
 output and checks the digest directly with `SIGHASH DEFAULT`.
 [Raw transaction and state format](https://github.com/Bitcoin-Wildlife-Sanctuary/covenants-examples/blob/main/src/counter/SIGNET.md#step-6-assemble-the-state-update-transaction-using-test_consistency)
