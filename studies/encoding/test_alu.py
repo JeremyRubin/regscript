@@ -1,4 +1,4 @@
-"""Finite-domain checks for both proposed ALU formats."""
+"""Finite-domain checks for the grouped and variable-width ALU formats."""
 
 from itertools import product
 from pathlib import Path
@@ -9,6 +9,8 @@ from alu import INDEX, NAMES, TABLE, direct, grouped, ungroup, unpack_direct
 from bench_alu import build, exhaustive, measure
 from packing import OPS, SCALARS, canonical
 from study import projected, sites
+from register_alu import encode_alu
+from register_policy import PolicyOp
 
 
 class AluTests(unittest.TestCase):
@@ -21,7 +23,9 @@ class AluTests(unittest.TestCase):
         used = set()
         for op, a, b in product(OPS, SCALARS, SCALARS):
             dst = (a + b) % 16
-            header, x, y = grouped(op, dst, a, b)
+            code = grouped(op, dst, a, b)
+            self.assertEqual(code, encode_alu(PolicyOp[op], dst, a, b))
+            header, x, y = code
             self.assertEqual(header, 0x80 + dst)
             used.add((x, y))
             name, left, right = ungroup(x, y)
@@ -59,10 +63,11 @@ class AluTests(unittest.TestCase):
 
     def test_loop_with_memory_and_ordinal(self):
         # SUB r3 m0[0] i followed by ADD push(m0) r1 r2.
-        code = bytes.fromhex("01 08 02 50 00 08 b3 05 40 30 bf 04 01 02")
+        code = bytes.fromhex("01 08 02 50 00 06 83 28 af 8f 01 02")
         maps = list(sites([code]))
         short, = projected([code], maps, encode=grouped)
         mixed, = projected([code], maps, encode=direct)
+        self.assertEqual(short, code)
         self.assertEqual(short[:7], bytes.fromhex("01 08 02 50 00 06 83"))
         self.assertEqual(ungroup(*short[7:9]), ("SUB", 0x40, 0x30))
         self.assertEqual(short[9:], bytes.fromhex("8f 01 02"))

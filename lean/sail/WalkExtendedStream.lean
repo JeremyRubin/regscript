@@ -46,7 +46,7 @@ private theorem Shared.fields (r : Shared text start ext byte take)
     (h : Scan domain v u w pc p len start a m bs)
     (field : readLE a 1 (buf v 1240) = b.toNat) :
     Link.AtPC text domain s (fuel+10)
-      (if b.toNat/32 = 0 then ext+171 else ext+41) (initialRegs rv w b.toNat) (initialized v b a) := by
+      (if b.toNat/32 = 0 then ext+186 else ext+41) (initialRegs rv w b.toNat) (initialized v b a) := by
   apply hit.then_segment r.exit_.image (by decide)
   rw [code.fields, h.addr (pos := 1240) (by decide), h.addr (pos := 1236) (by decide),
     h.addr (pos := 1237) (by decide), h.addr (pos := 1238) (by decide),

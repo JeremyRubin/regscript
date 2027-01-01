@@ -9,7 +9,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem policy_byte_writer_code : PolicyOp.ByteOp.WriterCode code 5333 := by
+theorem policy_byte_writer_code : PolicyOp.ByteOp.WriterCode code 5342 := by
   intro op w
   simp only [Indexed.replay_eq] <;> rfl
 

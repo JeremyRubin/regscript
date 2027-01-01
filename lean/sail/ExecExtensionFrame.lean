@@ -26,9 +26,9 @@ structure Layout (code : List Insn) (start : Nat) : Prop where
   push : ∀ op v, runSegment code op 15 start v =
     let f := op.plus (v 2) (2^64-2032)
     Spill.save op v f (.tail (address (start+15)) (put (put v 2 f) 2 (op.plus f (2^64-1872)))) slots
-  raiseSP : ∀ op w, runSegment code op 1 (start+503) w =
-    .tail (address (start+504)) (put w 2 (op.plus (w 2) 1872))
-  pop : Link.Epilogue code (start+504) 2032 slots
+  raiseSP : ∀ op w, runSegment code op 1 (start+518) w =
+    .tail (address (start+519)) (put w 2 (op.plus (w 2) 1872))
+  pop : Link.Epilogue code (start+519) 2032 slots
 
 structure Stack (domain : Nat → Prop) (v : Registers) (pc : Nat) : Prop where
   fits : ∀ i, v i < 2^64
@@ -102,7 +102,7 @@ theorem Frame.keep (h : Frame domain v w pc m) (regs : Preserved w t)
   exact (read_same _ _ (fun k lo hi => same k (by omega) (by omega))).trans (h.stored x mem)
 
 theorem Frame.finish (h : Frame domain v w pc m) (code : Layout (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+503) w m) :
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+518) w m) :
     ∃ t, Preserved v t ∧ t 10 = w 10 ∧ Link.AtPC text domain s (fuel+1+15) pc t m := by
   have := h.stack.top
   have := h.stack.fits 2

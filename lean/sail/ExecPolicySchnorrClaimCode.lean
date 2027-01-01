@@ -31,23 +31,23 @@ def claimRegs (op : Alu) (w : Registers) (p a b c d e f g h bit : Nat) :=
   put t 10 (op.join (t 10) h)
 
 structure ClaimCode (code : List Insn) (policy source : Nat) : Prop where
-  setup : ∀ op w, runSegment code op 5 (policy+1007) w =
-    runSegment code op 2 (policy+1010) (claimArgs op w)
-  target : Replay.callTarget code (policy+1010) = some (address source)
-  room : address (policy+1012) < 2^64
-  status : ∀ w, runSegment code rv 3 (policy+1012) w =
+  setup : ∀ op w, runSegment code op 5 (policy+996) w =
+    runSegment code op 2 (policy+999) (claimArgs op w)
+  target : Replay.callTarget code (policy+999) = some (address source)
+  room : address (policy+1001) < 2^64
+  status : ∀ w, runSegment code rv 3 (policy+1001) w =
     let t := put (put w 11 (rv.plus (w 10) 0)) 10 0
-    if t 11 = 0 then .tail (address (policy+897)) t else .tail (address (policy+1015)) t
-  size : ∀ w, runSegment code rv 3 (policy+1015) w =
+    if t 11 = 0 then .tail (address (policy+886)) t else .tail (address (policy+1004)) t
+  size : ∀ w, runSegment code rv 3 (policy+1004) w =
     .read 8 (rv.plus (w 2) 552) fun n =>
       let t := put (put w 11 n) 12 8
-      if n ≠ 8 then .tail (address (policy+897)) t else .tail (address (policy+1018)) t
-  read : ∀ op w, runSegment code op 24 (policy+1018) w =
+      if n ≠ 8 then .tail (address (policy+886)) t else .tail (address (policy+1007)) t
+  read : ∀ op w, runSegment code op 24 (policy+1007) w =
     Pack.octets .word op (w 2) 544 fun p a b c d e f g h =>
     .read 1 (op.plus (w 2) 543) fun bit =>
-      .tail (address (policy+1042)) (claimRegs op w p a b c d e f g h bit)
-  compare : ∀ w, runSegment code rv 4 (policy+1042) w =
-    .tail (address (policy+897)) (put w 10 (if w 10 = w 12 then 1 else 0))
+      .tail (address (policy+1031)) (claimRegs op w p a b c d e f g h bit)
+  compare : ∀ w, runSegment code rv 4 (policy+1031) w =
+    .tail (address (policy+886)) (put w 10 (if w 10 = w 12 then 1 else 0))
 
 end
 

@@ -30,20 +30,20 @@ def PackedBody (e : Main) (data : Payload) (effects : ReleaseControl.Effects Sta
 structure SliceBodies (e : Main) (data : Payload) (effects : ReleaseControl.Effects State)
     (defs : List Routine) (sites : BaseSites) : Prop where
   short : BaseBody e data effects defs sites 3
-  extended : ∀ {k pos b kind form ops rest}, handler b = 238 → b.toNat / 16 = 11 →
-    PackedPolicy.target kind = 313 → ReleaseSliceFields.policyForm kind = some form →
+  extended : ∀ {k pos b kind form ops rest}, handler b = 245 → b.toNat / 16 = 11 →
+    PackedPolicy.target kind = 321 → ReleaseSliceFields.policyForm kind = some form →
     ReleaseSliceFields.frame form [kind] (ops ++ rest) = some (.op (kind::ops) rest) →
-    PackedBody e data effects defs 313 sites.slice k pos b kind ops rest
+    PackedBody e data effects defs 321 sites.slice k pos b kind ops rest
 
 private theorem PackedBody.step
     (body : PackedBody e data effects defs route (packedHandler policy slice product bank route)
       k pos b kind ops rest)
-    (address : e.addr = 0x1b4d0)
+    (address : e.addr = 0x1b658)
     (packed : PackedCode e.text e.start byte policy slice product bank)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
     (family : b.toNat / 16 = 11) (target : PackedPolicy.target kind = route)
-    (live : route ≠ 144) (ordinary : route ≠ 450) :
+    (live : route ≠ 144) (ordinary : route ≠ 458) :
     OrdinaryStep e data effects defs k pos b (kind::ops) rest := by
   intro st s a z work calls cursor w paid
   obtain ⟨m, writes, hit⟩ := paid.enterPacked address packed entry space family target live
@@ -60,7 +60,7 @@ theorem LinkedBase.other {svc : Link.Services}
     (known : LinkedBase e data effects defs sites)
     (slices : SliceBodies e data effects defs sites)
     (links : BaseLinks e.text e.bytes e.addr e.start sites)
-    (address : e.addr = 0x1b4d0)
+    (address : e.addr = 0x1b658)
     (packed : PackedCode e.text e.start byte policy sites.slice product bank)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)

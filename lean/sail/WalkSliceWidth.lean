@@ -37,7 +37,7 @@ theorem compare_value (op : Alu) (w : Registers) :
 
 theorem Reader.compare (r : Reader text start site take)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+91) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+377))
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+385))
     (input : OperandReader (v 12) p len a bs) (dst : w 8 = base v+40)
     (inferred : w 10 = usual f b) (implicit_ : w 11 = rv.ltU (tag f) 1)
     (chosen : w 12 = width (tag f) (usual f b)) (x : UInt8) :
@@ -70,7 +70,7 @@ theorem Reader.compare (r : Reader text start site take)
 
 theorem Reader.pick (r : Reader text start site take)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+84) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+377))
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+385))
     (input : OperandReader (v 12) p len a bs) (dst : w 8 = base v+40)
     (inferred : w 10 = usual f b) (raw : w 12 = rv.signed 8 f.toNat) (x : UInt8) :
     OperandStep text domain s v pc p len m (ReleaseSliceFields.frame .short [] (f::x::b::bs)) := by

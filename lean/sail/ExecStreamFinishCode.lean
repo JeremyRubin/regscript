@@ -43,29 +43,29 @@ def failureRegs (op : Alu) (w : Registers) :=
   put w 10 y0
 
 structure FinishCode (code : List Insn) (start sha writer : Nat) : Prop where
-  resume : ∀ op w, runSegment code op 7 (start+468) w =
-    .tail (address (start+484)) (resumeRegs op w)
-  shaCall : Replay.callTarget code (start+484) = some (address sha)
-  resumed : ∀ op w, runSegment code op 2 (start+486) w =
+  resume : ∀ op w, runSegment code op 7 (start+483) w =
+    .tail (address (start+499)) (resumeRegs op w)
+  shaCall : Replay.callTarget code (start+499) = some (address sha)
+  resumed : ∀ op w, runSegment code op 2 (start+501) w =
     let t := resumedRegs op w
-    if (w 10) = 0 then .tail (address (start+502)) t else .tail (address (start+488)) t
-  record : ∀ op w, runSegment code op 7 (start+488) w =
+    if (w 10) = 0 then .tail (address (start+517)) t else .tail (address (start+503)) t
+  record : ∀ op w, runSegment code op 7 (start+503) w =
     .read 4 (op.plus (w 8) 32) fun x0 =>
     .read 4 (op.plus (w 8) 28) fun x1 =>
     .write 4 (op.plus (w 8) 28) (op.low (op.plus (op.signed 32 x1) 1)) <|
     .write 4 (op.plus (w 8) 32) (op.low (op.plus (op.signed 32 x0) (w 23))) <|
     let t := recordRegs op w x0 x1
-    if (op.signedKey (w 22)) ≥ (op.signedKey 0) then .tail (address (start+496)) t else .tail (address (start+495)) t
-  truncate : ∀ op w, runSegment code op 1 (start+495) w =
+    if (op.signedKey (w 22)) ≥ (op.signedKey 0) then .tail (address (start+511)) t else .tail (address (start+510)) t
+  truncate : ∀ op w, runSegment code op 1 (start+510) w =
     .read 1 (op.plus (w 2) 1237) fun x0 =>
-    .tail (address (start+496)) (truncateRegs w x0)
-  write : ∀ op w, runSegment code op 3 (start+496) w =
-    .tail (address (start+499)) (writeRegs op w)
-  writeCall : Replay.callTarget code (start+499) = some (address writer)
-  done : ∀ w, runSegment code rv 1 (start+501) w =
-    .tail (address (start+503)) w
-  failure : ∀ op w, runSegment code op 1 (start+502) w =
-    .tail (address (start+503)) (failureRegs op w)
+    .tail (address (start+511)) (truncateRegs w x0)
+  write : ∀ op w, runSegment code op 3 (start+511) w =
+    .tail (address (start+514)) (writeRegs op w)
+  writeCall : Replay.callTarget code (start+514) = some (address writer)
+  done : ∀ w, runSegment code rv 1 (start+516) w =
+    .tail (address (start+518)) w
+  failure : ∀ op w, runSegment code op 1 (start+517) w =
+    .tail (address (start+518)) (failureRegs op w)
 
 end
 

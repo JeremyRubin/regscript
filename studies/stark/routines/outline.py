@@ -4,6 +4,7 @@ from itertools import groupby
 from .compiler import Calls, share_results
 from .field_words import call_operands, lower
 from register_deque import BankOp, bank_op
+from register_encoding import join_segments
 from register_policy import word
 from query_loop import match_queries, query_blocks
 from stwo import (
@@ -58,7 +59,7 @@ def field_routine(steps, outputs, *, banks, emit=lower):
         reg = registers.pop(victim)
         if victim not in saved:
             saved[victim] = len(saved)
-            code.extend(policy_op(PolicyOp.MOVE, STACK, reg))
+            code.extend(join_segments(STACK, reg) if banks else policy_op(PolicyOp.MOVE, STACK, reg))
         return reg
 
     def reload(value, reg):

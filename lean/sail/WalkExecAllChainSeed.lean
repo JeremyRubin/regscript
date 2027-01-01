@@ -58,7 +58,7 @@ def SeedRead (e : Main) (s : Cpu) (lengths storage : Nat) (k : Scope) (pos : Nat
   | some (xs, after) =>
     ∃ t a p cursor fuel,
       WriteState e lengths storage k pos rest after a work calls cursor ∧
-      PathSlotWrites e v 48 a m ∧ HashOp.Active e.domain v t (e.start+258) a ∧
+      PathSlotWrites e v 48 a m ∧ HashOp.Active e.domain v t (e.start+265) a ∧
       ChainSeed e v a p xs ∧ Link.AtPC e.text e.domain s fuel (start+197) t a
 
 private theorem streamSize {n : Nat} {after : State}
@@ -73,9 +73,9 @@ theorem BaseHandler.readChainSeed
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (layout : HashOp.Layout (loadLinked e.text 0) sites.hash)
     (code : HashOp.ChainReadCode (loadLinked e.text 0) sites.hash sites.byte sites.source take sites.segments)
-    (caller : SliceCaller e v (e.start+258) b m) (abi : BaseArgs e.v v e.start b)
+    (caller : SliceCaller e v (e.start+265) b m) (abi : BaseArgs e.v v e.start b)
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
-    (live : HashOp.Active e.domain v u (e.start+258) m)
+    (live : HashOp.Active e.domain v u (e.start+265) m)
     (sel : readLE m 1 (HashOp.base v+88) = seed.toNat)
     (field : readLE m 1 (HashOp.base v+104) = packed.toNat)
     (hit : Link.AtPC e.text e.domain s fuel (sites.hash+130) u m) :

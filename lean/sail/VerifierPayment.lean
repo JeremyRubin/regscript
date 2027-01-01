@@ -11,7 +11,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem batch_payment : Batch.Payment code batchId 3108 := by
+theorem batch_payment : Batch.Payment code batchId 3117 := by
   constructor
   · intro op w; rfl
   · intro op w; rfl
@@ -23,7 +23,7 @@ theorem batch_payment : Batch.Payment code batchId 3108 := by
 open WalkBatch.Preflight in
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem batch_writers : WriteCode text batchId 3108 3120 :=
+theorem batch_writers : WriteCode text batchId 3117 3129 :=
   ⟨batch_payment, batch_register, cell_layout, cell_select, cell_shadow, cell_resident⟩
 
 open WalkBatch.Preflight ReleaseBatch in

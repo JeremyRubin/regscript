@@ -503,7 +503,7 @@ to see the executable specification reject it.
 
 | Component | Checked property |
 | --- | --- |
-| Current RV64 verifier | [Sail checks 11,571 verifier and decoder words](sail/README.md#extended-verifier) and [41 memory instructions](sail/README.md#how-does-a-memory-call-run). The [standalone and pooled proofs](PROOF_TRUST.md#public-verifier-execution) cover resident execution through return under the memory and service contracts. Unicorn exercises both entries on the [same executable](RegScript/RV/Verifier/current.sha256). |
+| Current RV64 verifier | [Sail checks 11,669 verifier and decoder words](sail/README.md#extended-verifier) and [41 memory instructions](sail/README.md#how-does-a-memory-call-run). The [standalone and pooled proofs](PROOF_TRUST.md#public-verifier-execution) cover resident execution through return under the memory and service contracts. Unicorn exercises both entries on the [same executable](RegScript/RV/Verifier/current.sha256). |
 | Linked compact Zstd | [All four public calls](PROOF_TRUST.md#compact-zstd-in-the-release-image) agree with the reference ABI under the stated host and memory contracts. The proofs cover rejection and, on success, the size, output bytes, enabled page deliveries and decoder last-use entries. |
 | Linked RV64 helpers | [33 entries, including eight linked callers](PROOF_TRUST.md#linked-rv64-helpers) have machine-byte proofs covering readers, pricing, budget and cache updates, and Zstd operations. The [paged match proof](PROOF_TRUST.md#how-far-does-the-match-proof-run) covers the wire result, slot contents, last-use updates and every page delivered through return, including early rejection. The [literal copy proof](PROOF_TRUST.md#which-literal-copies-are-verified) covers raw and repeated copies and arbitrary splits of a Huffman request on a contiguous destination. The [literal emitter](PROOF_TRUST.md#how-far-does-literal-emission-run) covers contiguous and paged output through return, including the cursor and pages delivered before a failed fragment. The [paired proof](PROOF_TRUST.md#can-a-match-consume-the-output-of-the-literal-emitter) passes the emitter’s RAM to the match and preserves unread literals in decoding mode. These separate helper images model `memcpy`, `memset` and the visitor as external calls. [Sail checks](sail/README.md) also cover the eight leaves without data accesses. |
 | Word encoding | All 64 bits survive little-endian register serialization, `LOAD32` zero-extends four little-endian bytes, and canonical CompactSize round-trips every unsigned word. [Encoding](RegScript/WordEncoding.lean) |
@@ -792,7 +792,7 @@ The [reverse check](PROOF_TRUST.md#which-functions-come-back-as-lean-programs)
 reconstructs the imported functions as typed Lean programs. The kernel
 [repeats the import](RegScript/CSource/Clang/Release.lean) on each
 record, including the portable alternative for `floor_log2`.
-The 83 shared-language bodies match the normalized Lean records
+The 84 shared-language bodies match the normalized Lean records
 field by field. For the 32 specialized helpers the reconstructed trees
 match the inputs to the individual proofs.
 The [decoder proof](RegScript/Zstd/Recovery.lean) compares all 31

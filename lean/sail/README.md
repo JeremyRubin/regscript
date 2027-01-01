@@ -33,7 +33,7 @@ the generated slices, local proofs and verifier image checks. Omit
 ## Which image is checked?
 
 For the active `0xda` interpreter, run the [current link checks](#extended-verifier).
-The current image contains **11,571 verifier and decoder instructions**
+The current image contains **11,669 verifier and decoder instructions**
 and **41 memory instructions**. [The linker script](../check_rv64.py)
 places the [verifier and portable decoder](../RegScript/RV/Verifier/Image.lean)
 at `0x10000`. The [memory routines](../../interpreter/rv64/memory.S)
@@ -140,7 +140,7 @@ The RV64 byte check remains a separate build step.
 
 [SailImages.lean](SailImages.lean) proves a round trip for **2,815 instruction
 occurrences across 33 helper images**. For the release link,
-[Verifier.lean](Verifier.lean) checks all 11,571 verifier and decoder
+[Verifier.lean](Verifier.lean) checks all 11,669 verifier and decoder
 words and [Libc/Fetch.lean](Libc/Fetch.lean) checks all 41 memory
 instructions. These checks include code after a return.
 
@@ -603,7 +603,7 @@ input slice.
 Failure returns zero to the public caller. The [unwind proof](Zstd/Sequence/Failure.lean)
 uses the preserved spill slots and live bytes in the two outer frames.
 A rejected stream may already have changed the input cursor, table rows,
-logs or `have_sequences` flag. Success reaches word 10049, the first
+logs or `have_sequences` flag. Success reaches word 10147, the first
 offset-symbol lookup in the sequence loop.
 
 The [storage assumptions](Zstd/Sequence/Layout.lean) reserve 5,120 bytes
@@ -612,7 +612,7 @@ above the stack, separate from the input. The three tables use 2,048,
 the stack. The block, reader and builder together require 1,168 mapped
 bytes below the inner decoder frame. The narrower
 [`zstdDirectLiteralLengths`](../CheckSailImage.lean) proof needs only the
-first 2,048 bytes of table storage and stops at word 9257.
+first 2,048 bytes of table storage and stops at word 9355.
 
 | Mode | What the proof checks for each alphabet |
 | --- | --- |
@@ -654,7 +654,7 @@ three rows, length bases and field widths from that header.
 | Another sequence follows | [Check the remaining bits](Zstd/Sequence/Transition.lean), then update the literal, match and offset indices in that order. A short read returns zero. |
 | New or repeated offset | [Update the three distances](Zstd/Sequence/Resolve.lean) using the original aligned word. |
 | Zero distance or source beyond the pending literals | [Return zero](Zstd/Sequence/Distance.lean) before any output write. |
-| Valid command with a reachable source | Reach word 10305 with the [command and saved state](Zstd/Sequence/CopyState.lean) ready for the first copy. |
+| Valid command with a reachable source | Reach word 10403 with the [command and saved state](Zstd/Sequence/CopyState.lean) ready for the first copy. |
 
 The [transition window](Zstd/Sequence/TransitionWindow.lean) can reuse
 the original 64-bit load when the extra fields and the next three
@@ -674,12 +674,12 @@ the [literal copy](Zstd/Sequence/MatchStart.lean), the
 [match](Zstd/Sequence/CopyMatch.lean) and the
 [position update](Zstd/Sequence/Advanced.lean). A terminal command
 goes through the [suffix](Zstd/Sequence/Suffix.lean) and the public
-size check. Otherwise the next iteration starts at word 10049.
+size check. Otherwise the next iteration starts at word 10147.
 
 ### What does the resident ABI proof cover?
 
 [`zstdResidentABI`](../CheckSailImage.lean) follows the linked
-`z16_decode` from word 8809 to its caller. It compares the return
+`z16_decode` from word 8907 to its caller. It compares the return
 flag with [`residentABI`](../RegScript/ZstdABI.lean) for arbitrary
 input bytes, pointers and 64-bit capacities. On success it also
 requires every output byte to agree. The proof checks preserved
@@ -703,7 +703,7 @@ capacity and a nonempty body no larger than that capacity. The
 [other inputs](Zstd/Resident/Reject.lean) return false. After that
 check, `zstdResidentBody` handles all four literal kinds. The
 independent size query [`zstdSizeABI`](../CheckSailImage.lean)
-starts at word 8700 and covers both resident and P2 prefixes.
+starts at word 8798 and covers both resident and P2 prefixes.
 It checks the stored result and the exact write footprint.
 
 The [reference loop](../RegScript/Zstd/Sequence/Resident.lean)
@@ -758,10 +758,10 @@ later pages. Both calls reject malformed input.
 
 | Entry in the [release link](ReleaseImage.lean) | [Theorem](../CheckSailImage.lean) | What success establishes |
 | --- | --- | --- |
-| `z16_size` at word 8700 | `zstdSizeABI` | The size field and the exact write footprint |
-| `z16_decode` at word 8809 | `zstdResidentABI` | Every byte of the resident output |
-| `z16_decode_p2` at word 8989 | `zstdPagedABI` | The enabled visitor's complete page sequence and all 131,072 final buffer bytes |
-| `z16_plan` at word 9039 | `zstdPlanABI` | The little-endian 16-bit last-use entry for every logical page |
+| `z16_size` at word 8798 | `zstdSizeABI` | The size field and the exact write footprint |
+| `z16_decode` at word 8907 | `zstdResidentABI` | Every byte of the resident output |
+| `z16_decode_p2` at word 9087 | `zstdPagedABI` | The enabled visitor's complete page sequence and all 131,072 final buffer bytes |
+| `z16_plan` at word 9137 | `zstdPlanABI` | The little-endian 16-bit last-use entry for every logical page |
 
 Each proof starts with the CPU ready at the entry word and checks
 the return to the caller, including the status and preserved registers.
@@ -835,7 +835,7 @@ reads impose [separate scheduling requirements](../RegScript/Scheduled.lean).
 [`read_fse_agrees`](../CheckSailImage.lean) compares three executions
 for the same input. The wire parser gives the expected result, the
 interpreter runs the recovered C declaration, and Sail executes the
-release instructions starting at word 11269. Both outcomes return to
+release instructions starting at word 11367. Both outcomes return to
 the caller. Failure returns zero and leaves the input cursor unchanged.
 The log may already have been written. Success returns one, commits
 the cursor and log, and puts the expected base, symbol and bit count
@@ -862,7 +862,7 @@ the guarantee includes the published log.
    checks the exact fields and skips. The [failure proof](ZstdFseWireReject.lean)
    accounts for the machine checking the alphabet after each skip
    while the wire parser checks the accumulated run.
-3. The [table builder](Zstd/Build/Run.lean) starts at word 11462.
+3. The [table builder](Zstd/Build/Run.lean) starts at word 11560.
    It puts rare symbols at the back, scatters positive symbols
    across the remaining slots and fills the transition entries.
    The [placement proof](Zstd/Build/Placed.lean) removes any
@@ -891,14 +891,16 @@ includes the 22,576-byte deque frame and 5,056 bytes of execution
 scratch. The deepest path budgets 96 bytes for the walker, 3,904 for
 `rs_extension`, 272 for TAPBRANCH, 288 for SHA256 resume, 432 for
 the update loop and 64 more for nested writes. The public contract
-places the bottom of this stack at or above `0x1bbc0` to protect
+places the bottom of this stack at or above `0x1c550` to protect
 the linked SHA constants.
 
 The [release proof](WalkExecAllRelease.lean) links each opcode to
-the same [dispatch code](VerifierReplay.lean). For example, MOVE
-and VERIFY both call `rs_policy_op`. The [return proof](WalkExecVerifyMemory.lean)
-checks their distinct return addresses and follows the
-[effect switch](WalkExecEffectSelect.lean) back to the walker.
+the same [dispatch code](VerifierReplay.lean). The [policy call sites](VerifierExecPolicy.lean)
+show how the [grouped ALU](WalkAluPolicy.lean) passes a [local reader](WalkAluDescriptor.lean)
+over two decoded selectors. The [kind table](WalkAluPolicyCode.lean)
+selects the policy operation. [Scalar JOIN](WalkExecAllJoinScalar.lean)
+passes the program reader directly to the copy kernel. Both call
+`rs_policy_op` with the destination in `a3`.
 
 [Range induction](WalkExecAllRange.lean) splits a successful scan at
 each frame. It carries the current release state, actual Sail CPU,
@@ -910,11 +912,26 @@ bounds and both branch extents. The [IF selection](WalkExecAllBranch.lean),
 use the linked walker. The [dispatch debit](WalkExecAllDispatch.lean)
 handles exhaustion before any funded handler proof is needed.
 
+The ten binary ALU operations share [one three-byte encoding](../../register-script.md).
+The [linked table check](VerifierAluTable.lean) compares all 996 assigned
+halfwords with the [generated table](../RegScript/AluTable.lean). On
+execution the [group lookup](WalkAluFetch.lean) recovers the operation
+and both selector groups. The [Boolean guard](WalkAluCheck.lean)
+checks the two selectors before the [ordinal remap](WalkAluTags.lean).
+The [temporary reader](WalkAluDescriptor.lean) holds two decoded
+selectors in the 80-byte helper frame. The [return proof](WalkExecAllAluReturn.lean)
+restores the enclosing walker with its program cursor past the two
+physical fields. The internal policy ID occupies no program byte.
+[The reader proof](WalkExecAllAluReader.lean) tracks the physical
+cursor and the temporary reader separately. [The execution proof](WalkExecAllAlu.lean)
+handles missing operands, result writes and the return to the walker
+using the [decoded operation and destination](WalkExecAllAluModel.lean).
+
 | Instruction | Linked result |
 | --- | --- |
 | VERIFY | [Complete local execution](WalkExecAllFlags.lean), including failed reads and short budgets. |
-| MOVE to register 0–14 | [All selectors](WalkExecAllMove.lean) at width 520, including [bank values](WalkExecAllMoveBankRead.lean), missing operands and self-copies. |
-| MOVE to destination 15 | [Complete bank-zero push](WalkExecAllPushRun.lean), including a full queue, width mismatch and reads from the queue being extended. |
+| Scalar JOIN | [Resolve one selector](PolicyDataRead.lean), then [load its pointer and length](PolicyDataCharge.lean) without a second debit. |
+| Destination 15 | [Bank-zero push](WalkExecAllPushRun.lean), including a full queue, width mismatch and reads from the queue being extended. |
 | Base operations | The [nine routes](WalkExecAllBaseBodies.lean) and [extension dispatch](WalkExecAllExtensionBody.lean) supply the handler bodies to the active walker. |
 | Constants | [Inline literals](WalkExecAllLiteralBody.lean), [seven string IDs](WalkExecAllStringBody.lean) and [seven SHA256 starting states](WalkExecAllInitialState.lean) use the cell writer. |
 | TXGET | [Select direct or indexed fields](WalkExecAllTxGetBody.lean), handle unavailable data and check the length and destination. Dispatch covers the read. |
@@ -1077,7 +1094,7 @@ sources, the descriptors and the saved registers. The writer can then
 replace an input register or append to the bank that supplied it.
 
 The [slice handler](WalkExecAllSlice.lean) begins at
-[word 3941](VerifierExecSliceEntry.lean). The [scanner and operand reader](WalkExecAllSliceRead.lean) agree on the
+[word 3950](VerifierExecSliceEntry.lean). The [scanner and operand reader](WalkExecAllSliceRead.lean) agree on the
 three or four field bytes. An indexed read needs a live loop ordinal.
 The charge is one unit per eight bytes of output, rounded up. A
 [program read](ExecSliceProgram.lean) checks the end position before
@@ -1110,7 +1127,9 @@ prefixes each expanded element, even an empty one, with its eight-byte
 little-endian length. The prefix counts toward the output length or
 hash input. A plural pop therefore frames each of its members.
 
-[JOIN](WalkExecAllJoinBody.lean) charges for the encoded selector
+[JOIN dispatch](ExecJoinSelect.lean) selects the scalar copy for one
+unframed selector below `0x80`. It pays no JOIN charge beyond dispatch.
+[Vector JOIN](WalkExecAllJoinBody.lean) charges for the encoded selector
 count, then for the expanded span count, then for the output length.
 A selector can [pop several values](WalkExecAllSegmentAppend.lean)
 from bank zero. The [loop invariant](WalkExecAllSegmentState.lean)
@@ -1156,7 +1175,7 @@ updated receipt.
 
 The [bank row invariant](WalkExecPushRows.lean) ties each logical bank
 to the scanned descriptor, storage address and current count. A funded
-MOVE to destination 15 selects the next free slot. Its [length store](WalkExecAllPushBorrow.lean)
+write to destination 15 selects the next free slot. Its [length store](WalkExecAllPushBorrow.lean)
 leaves the source intact even when the source is a live value in the
 same circular queue. The [linked writer](PushRun.lean) copies the bytes
 and increments the count. [Later reads](WalkExecAllPushBanks.lean) see
@@ -1176,7 +1195,7 @@ the current ring layout, including after an earlier pop or overwrite.
 
 The [batch ID proof](BatchId.lean) starts at word 1167 of the
 [verifier image](../RegScript/RV/Verifier/Image.lean). The two argument
-instructions, call to `rs_byte` at word 2336, status branch and ID
+instructions, call to `rs_byte` at word 2345, status branch and ID
 tests run on the same Sail state and RAM. The ID decision needs at
 most 28 instructions. These are bounds on retired instructions,
 independent of consensus work charges.
@@ -1374,8 +1393,8 @@ from the interpreter result.
 
 The headers `5a` and `5b` terminate scanning with SUCCESS. The
 [linked dispatch](VerifierMarkerDispatch.lean) consumes no operand.
-The [control](WalkExecControlBytes.lean) and [flow](WalkExecFlowBytes.lean)
-classifiers exclude both headers from paid ranges, even when another
+The [control classifier](WalkExecControlBytes.lean)
+excludes both headers from paid ranges, even when another
 byte follows. The [policy table](VerifierExecPolicy.lean) separately
 maps the unused internal indices 30 and 31 to the false return.
 
@@ -1440,8 +1459,6 @@ byte is nonzero.
 
 [`release_sources`](../CheckSailRelease.lean) checks a complete
 metered main starting with [empty registers and the initial bank values](WalkExecSourceMain.lean).
-[Resident MOVEs](WalkExecFlowMain.lean) can update the file between
-tests, in either IF arm and inside nested loops.
 The [bank view](WalkExecMoveBank.lean)
 survives writes to the register payloads on both storage paths.
 The [preflight proof](WalkRuntimeBanks.lean) distinguishes a null
@@ -1502,23 +1519,18 @@ data and the entire workspace, including its resident slots. The
 [workspace bound](InputDebitLayout.lean) keeps the one-past address
 representable in a 64-bit register.
 
-[Packed MOVE](WalkExecStoreRun.lean) reads a destination in the low
-nibble of the header, kind `0x15` and a selector. Destinations 0–14
-can receive the previous contents of a [register](PolicyDataRegisterSource.lean)
-from selectors 0–14, a [one-byte literal](PolicyDataLiteral.lean) from
-16–31, a [zero-filled span](PolicyDataZero.lean) from 32–47 or
-the [innermost loop ordinal](PolicyDataOrdinal.lean) from selector 48.
-[Saving an ordinal](WalkExecFlowExamples.lean) inside REPEAT lets a
-later VERIFY read it from a register after the loop flag clears.
-The span must fit the supplied register width. A self-copy uses
-the original bytes. Dispatch costs one and the source costs
-`ceil(length / 8)`, zero for an empty register. Each assignment advances the cursor by three bytes.
-The proof follows the [linked writer](WalkExecStoreInstruction.lean)
-through `memmove`, restores the caller and shows that the length and
-payload of every other register remain unchanged. It uses 784 bytes
-below the deque, comprising 96 for the walker, 640 for the policy and
-48 for the cell writer. The [shared stack bound](WalkExecStackBounds.lean)
-also covers the extension handler and its nested calls.
+An unframed JOIN with a single scalar selector uses the [copy kernel](PolicyDataRelease.lean).
+The wire instruction is `6D 01 ss`, where `D` is the destination nibble and
+`ss` is the selector. The kernel retains internal kind 21. On the wire,
+`bD 15` is a [SUCCESS marker](WalkExecProgramBytes.lean).
+
+For an ordinary register destination, the selected span can come from
+a [register](PolicyDataRegisterSource.lean), a [one-byte literal](PolicyDataLiteral.lean),
+a [zero-filled span](PolicyDataZero.lean) or the [innermost loop ordinal](PolicyDataOrdinal.lean).
+The [resident writer](PolicyDataResident.lean) requires the span to fit the
+supplied register width. Its `memmove` preserves the original bytes on
+a self-copy. The dispatch costs one tick regardless of length.
+A framed JOIN or a pop still uses the segment reader.
 
 The [segment readers](VerifierExecSegmentEntry.lean) save six registers
 in a 64-byte frame. CHAIN reads a selector count from the wire. JOIN
@@ -1530,30 +1542,6 @@ the count on success. A [plural pop](ExecSegmentPlural.lean) checks the
 remaining space and bank count before shortening bank zero, then writes
 the suffix descriptors in forward order. The [two charges](ExecSegmentChargeCode.lean)
 use the selector count and the expanded descriptor count respectively.
-
-The [byte checker](WalkExecFlowBytes.lean) checks both IF arms and
-each REPEAT body once. Its [soundness proof](WalkExecFlowCompose.lean)
-constructs a path for any bounded incoming file. Each successful visit
-leaves another bounded file. This lets a single check cover a loop
-whose iterations take different branches and spend different amounts.
-
-The [execution proof](WalkExecFlowExecute.lean) follows only the
-selected path. On the way to the last or first failing visit, each
-[rewind](WalkExecFlowVisits.lean) increments the ordinal and keeps the
-registers written by the previous visit. [Release replay](WalkExecFlowReplayMain.lean)
-uses the same final file, work and dispatches. A failed debit stops
-execution even if earlier copies have already occurred.
-
-In the [two-visit example](WalkExecFlowExamples.lean), each visit
-copies register 0 to 1 and then writes seven to 0. The first copy
-is empty and the second copies seven. VERIFY on 1 succeeds. Including
-REPEAT and VERIFY, main costs ten work units over six dispatches.
-The [failed read proof](WalkExecMoveMissing.lean) reaches cleanup
-for any unavailable MOVE source. This includes invalid selectors,
-an inactive ordinal and a missing bank slot. The static checker
-excludes bank selectors, so the missing slot case uses a path
-witness. The [full MOVE proof](WalkExecAllMove.lean) also handles
-successful bank reads and writes.
 
 [VERIFY](WalkExecVerifyRun.lean) reads a selector with the shared
 [operand reader](SourceOperand.lean). The dispatch costs one unit. The [truth
@@ -1571,8 +1559,9 @@ Each visit costs one for IF and one for VERIFY. The proof checks
 after a successful VERIFY and one outside the loop.
 
 For a full program use `SupportedMain.ofBytes` with a proof of
-`programBytes width program = true`. For example, the 256-byte
-zero literal passes this check at width 256 and fails it at 255.
+`programBytes program = true`. The classifier accepts preflight decisions
+that terminate before main execution. Otherwise it checks that main
+contains only supported control instructions, including VERIFY.
 A failed check supplies no witness and says nothing about consensus
 acceptance. For a control suffix alone, pass
 `.ofBytes (by decide +kernel)` as the `SourceRange` argument. The
@@ -1910,7 +1899,7 @@ CLOBBER (`5c`), BATCH (`5d`) or RESTORE (`5e`) in packed scan mode.
 The [entry proof](WalkEntry.lean) saves five registers and advances
 the reader once. The [dispatch proof](WalkDispatch.lean) checks the
 high nibble, computes index 3 and follows the sign-extended word at
-`0x1b4dc`. [Mapped read-only data](Link/Rodata.lean) ties that word
+`0x1b664`. [Mapped read-only data](Link/Rodata.lean) ties that word
 to the bytes of the same link. The range check then reaches the
 [nested call](WalkBatch.lean).
 
@@ -1942,7 +1931,7 @@ work and dispatch count.
 
 | Header | Scan | Execution with no budget | Execution with budget |
 | --- | --- | --- | --- |
-| `8x`, `fx` | Return 2 | Return 0 | Charge one, return 2 |
+| `fx` | Return 2 | Return 0 | Charge one, return 2 |
 | Other headers | Dispatch | Return 0 | Charge one, dispatch |
 
 [`walk_headers.scanHeader` and `.executeHeader`](WalkPacked.lean) cover
@@ -1954,6 +1943,11 @@ frame and the registers preserved so far. The switch tests REPEAT
 (`50`), JOIN (`6x`), TRIM (`5f`), LOADPATH (`cf`) and SHA256STREAM
 (`1x`) before indexing its fourteen signed table entries. The caller supplies mapped data and separation
 from the stack, reader position and any debit stores.
+
+The [grouped ALU scanner](WalkAluScan.lean) [reads both bytes](WalkAluLoads.lean) after
+an `8x` header before checking the slot. Truncation fails. A slot at
+or above 996 signals immediate success. The lower slots all scan as
+instructions, including reserved Boolean operands that fail on execution.
 
 ## What does a base scan prove?
 
@@ -1970,7 +1964,7 @@ takes five. Truncated reads and unassigned fixed widths return zero.
 [`walk_operands.preflight walk_headers`](WalkOperands.lean) starts at
 `rs_walk_step` entry and compares the linked scan to `Grammar.step`
 with `ReleaseRange.physical Extensions.reader` for 143 base headers
-and 32 immediate markers. The [second switch](WalkOperandSwitch.lean)
+and 16 immediate markers. The [second switch](WalkOperandSwitch.lean)
 checks twelve linked targets. [Five families](WalkShared.lean) call
 `scan_base`, including CHAIN. Its witness and indexed-byte selectors
 have the same frame width as register selectors. Four specialized
@@ -2020,7 +2014,7 @@ These results cover scanning. Execution calls `rs_base_op`.
 [`policy_scan.run`](PolicyScan.lean) starts at the linked
 `scan_policy` and returns to its caller for every selector byte.
 The [binding](VerifierPolicy.lean) checks the current link at word
-2,127 independently of the walker that calls it.
+2,136 independently of the walker that calls it.
 The [guard and jump table](PolicyEntry.lean) check 47 signed
 targets in mapped memory. Larger selectors take the default marker
 path. The caller supplies the reader, program and stack mappings,
@@ -2053,6 +2047,7 @@ A continuing scan returns the exact remaining input and stack.
 | `0c`, `b0` through `bf` | [Products](WalkPolicyProduct.lean) skip five or two bytes |
 | `30`, `32` | [TXGET and TAPBRANCH](WalkExtendedPolicy.lean) use `rs_extension` |
 | `40` through `a6` | [Bank operations](WalkBankScan.lean) reject destination 15 and check any ID and age |
+| `02` through `09`, `15`, `25` through `27` | Return SUCCESS without reading operands |
 | Remaining values | [Reserved markers or shared scanner](WalkPolicyPhysical.lean) |
 
 The caller supplies a non-null program and deque pointer and a

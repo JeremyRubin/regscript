@@ -60,7 +60,7 @@ theorem length (image : List Nat) (row : Nat) : (bytes image row).length = 40 :=
   simp [bytes]
 
 theorem borrow {image : List Nat} (rom : Link.Rodata domain dataAddress image m)
-    (limit : 0x484 + 7 * 40 ≤ image.length)
+    (limit : 0xc8e + 7 * 40 ≤ image.length)
     (valid : 16 ≤ id.toNat ∧ id.toNat ≤ 22) :
     SourceOp.Borrow domain m (pointer id) (bytes image (id.toNat-16)) := by
   unfold pointer
@@ -68,8 +68,8 @@ theorem borrow {image : List Nat} (rom : Link.Rodata domain dataAddress image m)
   · rw [length]
     intro i lo hi
     apply rom.mapped
-    · change 0x1b4d0 ≤ i; omega
-    change i < 0x1b4d0 + image.length; omega
+    · change 0x1b658 ≤ i; omega
+    change i < 0x1b658 + image.length; omega
   intro i x get
   have bound := (List.getElem?_eq_some_iff.mp get).choose
   rw [length] at bound
@@ -77,9 +77,10 @@ theorem borrow {image : List Nat} (rom : Link.Rodata domain dataAddress image m)
     (by rw [List.length_range]; exact bound), List.getElem_range] at get
   cases get
   rw [readLE, readLE, Nat.mul_zero, Nat.add_zero, show
-    0x1b954 + 40 * (id.toNat - 16) + i =
-      dataAddress + (0x484 + 40 * (id.toNat - 16) + i) by unfold dataAddress; omega,
+    0x1c2e6 + 40 * (id.toNat - 16) + i =
+      dataAddress + (0xc8e + 40 * (id.toNat - 16) + i) by unfold dataAddress; omega,
     rom.bytes _ (by omega)]
+  simp only [Link.dataBytes, List.getElem?_drop, Nat.add_assoc]
 
 theorem execute (ctx : Extensions.TxGet.Context) (host : ReleaseMachine.Host) (ords : List Nat)
     (pos : Nat) (st : State) (selected : Extensions.opcode b [255,id] = some .initial)

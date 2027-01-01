@@ -34,28 +34,28 @@ structure VerifyCode (code : List Insn) (policy operand : Nat) : Prop where
   call : Replay.callTarget code (policy+149) = some (address operand)
   room : address (policy+151) < 2^64
   status : ∀ w, runSegment code rv 1 (policy+151) w =
-    if w 10 = 0 then .tail (address (policy+897)) w else .tail (address (policy+152)) w
+    if w 10 = 0 then .tail (address (policy+886)) w else .tail (address (policy+152)) w
   size : ∀ op w, runSegment code op 2 (policy+152) w =
     .read 8 (op.plus (w 2) 24) fun n =>
       let t := put w 12 n
-      if n = 0 then .tail (address (policy+570)) t else .tail (address (policy+154)) t
-  empty : ∀ op w, runSegment code op 2 (policy+570) w =
-    .tail (address (policy+624)) (put w 10 (op.plus 0 0))
+      if n = 0 then .tail (address (policy+559)) t else .tail (address (policy+154)) t
+  empty : ∀ op w, runSegment code op 2 (policy+559) w =
+    .tail (address (policy+613)) (put w 10 (op.plus 0 0))
   first : ∀ op w, runSegment code op 3 (policy+154) w =
     .read 8 (op.plus (w 2) 16) fun ptr =>
     .read 1 (op.plus ptr 0) fun x =>
       let t := put (put w 10 ptr) 11 x
-      if x = 0 then .tail (address (policy+618)) t else .tail (address (policy+157)) t
+      if x = 0 then .tail (address (policy+607)) t else .tail (address (policy+157)) t
   yes : ∀ op w, runSegment code op 2 (policy+157) w =
-    .tail (address (policy+624)) (put w 10 (op.plus 0 1))
-  init : ∀ op w, runSegment code op 1 (policy+618) w =
-    .tail (address (policy+619)) (put w 12 (op.plus (w 10) (w 12)))
-  loop : ScanCode code (policy+619) 11 13 12
-  bit : ∀ op w, runSegment code op 1 (policy+623) w =
-    .tail (address (policy+624)) (put w 10 (op.ltU 0 (w 11)))
-  verify : ∀ op w, runSegment code op 2 (policy+624) w =
+    .tail (address (policy+613)) (put w 10 (op.plus 0 1))
+  init : ∀ op w, runSegment code op 1 (policy+607) w =
+    .tail (address (policy+608)) (put w 12 (op.plus (w 10) (w 12)))
+  loop : ScanCode code (policy+608) 11 13 12
+  bit : ∀ op w, runSegment code op 1 (policy+612) w =
+    .tail (address (policy+613)) (put w 10 (op.ltU 0 (w 11)))
+  verify : ∀ op w, runSegment code op 2 (policy+613) w =
     let t := put w 11 (op.plus 0 19)
-    if w 18 = t 11 then .tail (address (policy+897)) t else .tail (address (policy+626)) t
+    if w 18 = t 11 then .tail (address (policy+886)) t else .tail (address (policy+615)) t
 
 end
 

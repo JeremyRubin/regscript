@@ -35,7 +35,7 @@ theorem walk_reduction :
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem walk_equal : WalkBatch.Equality.Reader text walkStart (walkStart+697)
+theorem walk_equal : WalkBatch.Equality.Reader text walkStart (walkStart+706)
     baseSite.byte baseSite.take := by
   refine ⟨?_, base_scan.byte, base_scan.take, walk_scan_exit⟩
   constructor

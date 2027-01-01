@@ -10,10 +10,10 @@ open Verifier
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-private theorem storeMove : Replay.callTarget code (3243+49) = some (address 49154) := by
+private theorem storeMove : Replay.callTarget code (3252+49) = some (address 49154) := by
   rw [Indexed.direct_eq]; rfl
 
-theorem bank_store : BankStore.Code code 3243 := by
+theorem bank_store : BankStore.Code code 3252 := by
   refine ⟨?_, ?_, ?_, ?_, ⟨?_, ?_, storeMove⟩⟩
   all_goals first
     | constructor <;> intro op w <;> rw [Indexed.replay_eq] <;> rfl

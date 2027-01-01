@@ -9,16 +9,16 @@ open Verifier
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-private theorem lookup : BankOp.Pop.LookupCode code 2539 := by
+private theorem lookup : BankOp.Pop.LookupCode code 2548 := by
   constructor <;> intro op w <;> rw [Indexed.replay_eq] <;> rfl
 
-private theorem spans : BankOp.Pop.SpanCode code 2539 := by
+private theorem spans : BankOp.Pop.SpanCode code 2548 := by
   constructor <;> intro op w <;> rw [Indexed.replay_eq] <;> rfl
 
-private theorem commit : BankOp.Pop.CommitCode code 2539 := by
+private theorem commit : BankOp.Pop.CommitCode code 2548 := by
   constructor <;> intro op w <;> rw [Indexed.replay_eq] <;> rfl
 
-theorem bank_pop : BankOp.Pop.Code code 2539 := ⟨lookup, spans, commit⟩
+theorem bank_pop : BankOp.Pop.Code code 2548 := ⟨lookup, spans, commit⟩
 
 run_cmd auditExecution (allowPlatform := true)
 

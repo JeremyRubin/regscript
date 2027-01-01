@@ -28,7 +28,7 @@ variable {cur f : Suspended} {fs gs : List Suspended} {l : Site}
 
 theorem DirectCall.call (c : DirectCall v w start b)
     (entry : DequeCaller domain v caller pc) (pool : readLE m 8 (v 10+344) = poolBase v) :
-    Batch.Call domain w m (poolBase v) (start+288) := by
+    Batch.Call domain w m (poolBase v) (start+277) := by
   have := c.sp
   have := c.machine
   have := entry.top
@@ -62,7 +62,7 @@ theorem DirectCall.guard (c : DirectCall v w start b) (entry : DequeCaller domai
 theorem DirectCall.first (c : DirectCall v w start b) (entry : DequeCaller domain v caller pc)
     (state : DriverState domain v m origin program count cur fs)
     (shared : SharedDepth v m cur live) (kind : IsCall b) (allowed : b = 0x5e → fs = []) :
-    Batch.First domain w m (poolBase v) (start+288) := by
+    Batch.First domain w m (poolBase v) (start+277) := by
   refine ⟨c.call entry state.data.pool, ?_, ?_⟩
   · rw [c.byte]; rcases kind with rfl|rfl|rfl <;> decide
   intro restore

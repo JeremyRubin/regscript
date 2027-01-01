@@ -73,7 +73,7 @@ theorem AtArguments.words
     (positive : arity.toNat ≠ 0) :
     ∃ a w t fuel, VisitWrites v a m ∧ WalkCaller domain v w t caller pc a site owner ∧
       DirectCall v (callee start t) start b ∧ Batch.Receipt domain (callee start t) a work calls ∧
-      Batch.PairResult text domain s l (callee start t) 0 (row v id.toNat) (start+288)
+      Batch.PairResult text domain s l (callee start t) 0 (row v id.toNat) (start+277)
         (poolBase v) (caller 11+cur.first) cur.len fuel a (cur.rest program) := by
   obtain ⟨state, _, w, t, fuel, saved, call, inputs⟩ := args
   obtain ⟨a, writes, spills, receipt, pair⟩ := call.toVisitor.words entry

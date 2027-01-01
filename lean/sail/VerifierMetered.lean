@@ -1,13 +1,6 @@
-import WalkExecMainRange
-import WalkExecFlowMain
-import WalkExecMoveLinked
-import PolicyDataBound
-import VerifierPolicyVerify
-import VerifierExecEffect
-import VerifierTruth
-import VerifierSourceRegister
-import VerifierSourceBank
-import VerifierSourceSlot
+import WalkExecSourceRange
+import WalkExecStoreResult
+import VerifierReplay
 import WalkExecControlBytes
 
 /-! From deque entry to return for a scanned main with IF and REPEAT. -/
@@ -48,9 +41,7 @@ theorem deque_metered {domain : Nat → Prop} {caller : Registers} {s : Cpu}
             work.remaining.toNat).isSome) s :=
   (deque_main entry ram input space header).map fun _ run =>
     run.metered input space apart decision base counters outer ops remaining services host model
-      ⟨walk_headers, walk_scan.toLayout, exec_effect, policy_exec_entry, take_leaf, exec_driver,
-        exec_finish, walk_repeat, walk_continuations⟩
-      ⟨rfl, source_data, _, _, exec_if, source_registers, source_banks, source_slots⟩ stack
+      verifier_replay.control verifier_replay.branch stack
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
@@ -75,12 +66,11 @@ theorem deque_sources {svc : Option Link.Services} {extra : Nat → Prop}
     (gap : workspace+workspaceSize slots width ≤ dequeView caller 2-execStackDepth ∨
       dequeView caller 2+22576 ≤ workspace)
     (endPtr : workspace+(3080+15*width) < 2^64)
-    (ops : MainRange width dir)
+    (ops : SourceRange (initialTest dir) [] 0 dir.main)
     (remaining : length = pos + stream.length)
     (services : ReleaseMachine.Host → ReleaseControl.Effects ReleaseMachine.State)
     (host : ReleaseMachine.Host)
-    (model : MeteredEffects ((services {host with program}).located dir))
-    (assign : CopyEffects ((services {host with program}).located dir)) :
+    (model : MeteredEffects ((services {host with program}).located dir)) :
     let v := dequeView caller
     Link.ThroughFills text domain (fun back =>
       ∃ a, LocalWrites v a (arenaReference v caller m program work) ∧
@@ -91,23 +81,13 @@ theorem deque_sources {svc : Option Link.Services} {extra : Nat → Prop}
             (p ≠ 0 → extra p)) m work
           (ReleaseInterpreter.runWithEffects services Extensions.reader host program stream
             work.remaining.toNat)) s := by
-  have code : ControlCode text rodata dataAddress routineScanSite walkStart batchId
-      5333 2318 batchId.reader :=
-    ⟨walk_headers, walk_scan.toLayout, exec_effect, policy_exec_entry, take_leaf, exec_driver,
-      exec_finish, walk_repeat, walk_continuations⟩
-  have linked : BranchCode text rodata dataAddress walkStart batchId.reader :=
-    ⟨rfl, source_data, _, _, exec_if, source_registers, source_banks, source_slots⟩
-  have blocks : VerifyBlocks text rodata dataAddress 5333 :=
-    ⟨rfl, source_data, 3552, 3383, ⟨policy_verify_code, operand_code, policy_verify_target⟩,
-      source_code, source_registers, source_banks, source_slots⟩
   apply (deque_main entry ram input space header).map
   intro back run
-  obtain ⟨fee, _, _, parsed, enough, _⟩ := preflightDecision.complete decision
-  obtain ⟨_, path⟩ := ops
-  exact run.finishSources input space header apart decision parsed base counters outer inactive
-    (SourceExecution.flow input.toDequeCaller space apart decision parsed enough gap endPtr
-      path remaining model assign code linked blocks exec_move policy_move_linked
-      ⟨source_registers, source_banks, source_slots⟩ stack)
+  exact run.sources input space header apart decision base counters outer inactive
+    (gap.imp_left fun clear => Nat.le_trans clear
+      (Nat.sub_le_sub_left (show writerDepth ≤ execStackDepth by decide) _))
+    endPtr ops remaining services host model verifier_replay.control verifier_replay.branch
+    verifier_replay.verify stack.toPolicySpace
 
 run_cmd auditExecution (allowPlatform := true)
 

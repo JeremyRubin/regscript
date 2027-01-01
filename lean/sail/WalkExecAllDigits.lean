@@ -35,7 +35,7 @@ theorem BaseHandler.digitsSource
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (abi : BaseArgs e.v t e.start b)
     (mapped : Mapped e.domain 1648 (BaseOp.base t))
-    (active : BaseOp.ByteCaller e.domain t u (e.start+258) m)
+    (active : BaseOp.ByteCaller e.domain t u (e.start+265) m)
     (target : u 10 = t 10) (out : u 12 = BaseOp.base t+8)
     (input : SourceOp.Args u (sites.base+266) (hi.toNat/2).toUInt8)
     (high : readLE m 1 (BaseOp.base t+1583) = hi.toNat)

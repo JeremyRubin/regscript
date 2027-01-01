@@ -30,7 +30,7 @@ theorem WalkCaller.packedStatus (saved : WalkCaller domain v w t caller pc m sit
 
 theorem WalkCaller.stringReturn (saved : WalkCaller domain v w t caller pc m site owner)
     (code : StringCode (loadLinked text 0) start writer) (exit : ScanExit text start)
-    (kept : Preserved t u) (hit : Link.AtPC text domain s fuel (start+435) u m) :
+    (kept : Preserved t u) (hit : Link.AtPC text domain s fuel (start+450) u m) :
     AtStatus text domain s v caller pc m site owner (stepStatus (u 10)) :=
   saved.packedStatus exit kept (hit.then_tail exit.image (by decide) (code.back u))
 

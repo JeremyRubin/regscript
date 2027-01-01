@@ -122,7 +122,7 @@ theorem frame_eq (op : Opcode) (dst : Nat) (wire : Bytes) :
 def reader : FrameReader := fun d mode loops h tail =>
   match opcode h tail with
   | some op => (frame op (h.toNat % 16) tail).map ReleaseControl.Frame.ordinary
-  | none => CompiledScan.read d mode loops h tail
+  | none => Extensions.Alu.scan h tail fun _ => CompiledScan.read d mode loops h tail
 
 theorem reader_eq : reader = Extensions.reader := by
   funext d mode loops h tail

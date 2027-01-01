@@ -22,7 +22,7 @@ variable {parts : List Bytes} {raw : Bytes}
 theorem streamMeasured (code : Stream.ChargeCode (loadLinked e.text 0) ext)
     (image : Link.Image e.text)
     (enter : Link.AtPC e.text e.domain s fuel
-      (if parts.length = 0 then ext+260 else ext+253) v m)
+      (if parts.length = 0 then ext+275 else ext+268) v m)
     (next : ExtensionOp.Frame e.domain t v (e.start+144) m)
     (machine : v 8 = t 10) (dst : v 9 = t 13)
     (count : v 18 = parts.length) (size : v 19 = raw.length)
@@ -32,7 +32,7 @@ theorem streamMeasured (code : Stream.ChargeCode (loadLinked e.text 0) ext)
     (span : StreamSpan e t m ptr raw)
     (table : StreamTable e t m parts) :
     ∃ v n, StreamReady e t v m f ptr raw parts ∧
-      Link.AtPC e.text e.domain s n (ext+260) v m := by
+      Link.AtPC e.text e.domain s n (ext+275) v m := by
   have bound := table.bound
   cases parts with
   | nil =>

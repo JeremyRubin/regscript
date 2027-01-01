@@ -36,7 +36,7 @@ private theorem policyOpcode (family : b.toNat/16 = 11) :
 
 theorem Reader.policy (r : Reader text start ext byte take)
     (dir : ReleaseControl.Directory) (current : Option Nat) (depth : Nat)
-    (hit : Link.AtPC text domain s fuel (start+249) w a) (frame : Frame domain v pc w a)
+    (hit : Link.AtPC text domain s fuel (start+256) w a) (frame : Frame domain v pc w a)
     (h : Caller domain v pc p len) (input : OperandReader (v 12) p len a bs)
     (same : Outside v a m) (_machine : w 19 = v 10) (reader : w 18 = v 12)
     (selector : w 12 = kind.toNat) (dst : w 9 = lo b) (mode : w 8 = v 11)

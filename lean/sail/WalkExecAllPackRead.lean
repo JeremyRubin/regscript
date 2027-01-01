@@ -44,7 +44,7 @@ theorem BaseHandler.packRead
         ReadStep e.v m a ∧
         WriteState e lengths storage k (pos+1+(packArgs kind sel format).length) rest
           (dispatchState st) m (Batch.unitCost work) (calls+1) cursor ∧
-        PolicyOp.Active e.domain t u (e.start+532) m ∧
+        PolicyOp.Active e.domain t u (e.start+541) m ∧
         PolicyOp.VerifyMachine e.domain t m (Batch.unitCost work) ∧
         PolicyOp.Pair.Span e.domain t m 16 i xs ∧ PolicyOp.Pair.Retained t i xs ∧
         (kind ≠ 44 → u 12 = format.toNat ∧ readLE m 1 (PolicyOp.base t+544) = format.toNat ∧
@@ -54,7 +54,7 @@ theorem BaseHandler.packRead
       kind::sel::PolicyOp.Pack.following kind format rest := by
     unfold packArgs PolicyOp.Pack.following
     split <;> rfl
-  have target : PackedPolicy.target kind = 482 := by
+  have target : PackedPolicy.target kind = 491 := by
     rcases tag with rfl | rfl | rfl <;> decide +kernel
   have which : 44 ≤ kind.toNat ∧ kind.toNat < 47 := by
     rcases tag with rfl | rfl | rfl <;> decide
@@ -91,7 +91,7 @@ theorem BaseHandler.packRead
   have held := pairScratch sp rd scratch
   have read : ReadStep e.v m a := fun i area pos fee =>
     (held i (by omega) pos).trans (before i (by omega) pos fee)
-  have reject (failed : PolicyOp.Answer e.text e.domain s t (e.start+532) m false) :
+  have reject (failed : PolicyOp.Answer e.text e.domain s t (e.start+541) m false) :
       e.result none s := by
     have code := handler.control
     have status := caller.packedPolicyStatus code.effect held.spills failed

@@ -7,7 +7,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem extension_word : ExtensionOp.Word.Code code 4903 2336 3383 := by
+theorem extension_word : ExtensionOp.Word.Code code 4912 2345 3392 := by
   constructor
   case number => constructor <;> intros <;> rw [Indexed.replay_eq] <;> rfl
   case pop => intro op w; rw [Indexed.replay_eq]; rfl

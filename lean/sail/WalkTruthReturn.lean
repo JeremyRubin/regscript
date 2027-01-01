@@ -25,7 +25,7 @@ theorem TruthCode.returned (code : TruthCode (loadLinked text 0) start source)
     (live : Frame domain v pc w a) (h : Caller domain v pc p len)
     (cursor : readLE a 8 (v 12+16) = pos) (fields : Target v w a n mid stop)
     (call : SourceCall v w start sel)
-    (back : SourceOp.Back text domain s w (start+493) 1 (SourceOp.output w ptr bs.length a))
+    (back : SourceOp.Back text domain s w (start+502) 1 (SourceOp.output w ptr bs.length a))
     (borrow : SourceOp.Borrow domain (SourceOp.output w ptr bs.length a) ptr bs) :
     Evaluated text domain s v pc a start n pos mid stop (ReleaseControl.branchTruth sel bs) := by
   let z := SourceOp.output w ptr bs.length a

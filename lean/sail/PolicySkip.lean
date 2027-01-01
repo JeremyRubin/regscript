@@ -13,32 +13,32 @@ set_option maxHeartbeats 1200000
 
 structure Skip (text : List Nat) (start take : Nat) : Prop extends Exit text start where
   leaf : Link.Leaf text take rsTakeBytes
-  one : ∀ op w, runSegment (loadLinked text 0) op 1 (start+16) w =
-    .tail (address (start+17)) (put w 11 (op.plus 0 1))
-  two : ∀ op w, runSegment (loadLinked text 0) op 2 (start+14) w =
-    .tail (address (start+17)) (put w 11 (op.plus 0 2))
+  one : ∀ op w, runSegment (loadLinked text 0) op 1 (start+14) w =
+    .tail (address (start+15)) (put w 11 (op.plus 0 1))
+  two : ∀ op w, runSegment (loadLinked text 0) op 2 (start+24) w =
+    .tail (address (start+15)) (put w 11 (op.plus 0 2))
   three : ∀ op w, runSegment (loadLinked text 0) op 2 (start+37) w =
-    .tail (address (start+17)) (put w 11 (op.plus 0 3))
+    .tail (address (start+15)) (put w 11 (op.plus 0 3))
   reader : ∀ op w, runSegment (loadLinked text 0) op 2 (start+49) w =
-    .tail (address (start+17)) (put w 10 (op.plus (w 8) 0))
-  null : ∀ op w, runSegment (loadLinked text 0) op 3 (start+17) w =
-    runSegment (loadLinked text 0) op 2 (start+18) (put w 12 (op.plus 0 0))
-  call : Replay.callTarget (loadLinked text 0) (start+18) = some (address take)
+    .tail (address (start+15)) (put w 10 (op.plus (w 8) 0))
+  null : ∀ op w, runSegment (loadLinked text 0) op 3 (start+15) w =
+    runSegment (loadLinked text 0) op 2 (start+16) (put w 12 (op.plus 0 0))
+  call : Replay.callTarget (loadLinked text 0) (start+16) = some (address take)
 
 variable {domain : Nat → Prop} {v w : Registers} {pc p len start fuel : Nat}
   {s : Cpu} {m a : RAM} {text bytes : List Nat} {bs : List UInt8} {kind : UInt8}
 variable {s0 take k : Nat}
 
 theorem Skip.run (code : Skip text start take)
-    (hit : Link.AtPC text domain s fuel (start+17) w a)
+    (hit : Link.AtPC text domain s fuel (start+15) w a)
     (h : Active v m w a s0) (r : Resources domain v p len pc)
     (input : OperandReader (v 10) p len a bs) (rd : w 10 = v 10) (count : w 11 = k) :
     Done text domain s v pc p len m (Wire.fixed k bs) := by
   have setup := code.null rv w
   rw [Replay.direct_call code.call] at setup
   have call := hit.then_tail code.image (by decide) setup
-  have args := (h.write 12 (rv.plus 0 0) (by decide)).write 1 (address (start+20)) (by decide)
-  obtain ⟨t, abi, result⟩ := operand_skip code.leaf call (pc := start+20) rfl rd count rfl
+  have args := (h.write 12 (rv.plus 0 0) (by decide)).write 1 (address (start+18)) (by decide)
+  obtain ⟨t, abi, result⟩ := operand_skip code.leaf call (pc := start+18) rfl rd count rfl
     r.header input
   rw [Wire.CPolicyFrame.fixed_prefix]
   by_cases fits : k ≤ bs.length
@@ -60,7 +60,7 @@ theorem Skip.fixed (code : Skip text start take)
     (hit : Link.AtPC text domain s fuel (start+route k) w a)
     (h : Active v m w a s0) (r : Resources domain v p len pc)
     (input : OperandReader (v 10) p len a bs) (rd : w 10 = v 10)
-    (zero : route k = 17 → w 11 = 0) (small : k < 4) :
+    (zero : route k = 15 → w 11 = 0) (small : k < 4) :
     Done text domain s v pc p len m (Wire.CPolicyFrame.framed k kind bs) := by
   have skip : Done text domain s v pc p len m (Wire.fixed k bs) := by
     have cases : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 := by omega

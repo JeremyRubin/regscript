@@ -12,16 +12,78 @@ from register_auth import TxInput
 from register_deque import ARRAY_FLAG, BLOCK_COMPUTE_LIMIT, BankOp, bank_op, bank_source, deque_program
 from register_encoding import (
     CHAIN_WITNESS, IV_SELECTOR, TxField, branch, chain_byte, constant, hash_segments, join_segments,
-    loadpath, sha256stream, slice_value, specstr, tapbranch, trim, trim_all, txget, verify_equal,
+    loadpath, policy_op, sha256stream, slice_value, specstr, tapbranch, trim, trim_all, txget, verify_equal,
 )
 from register_fips205 import emit, static_repeat
 from register_policy import PolicyOp, WordFormat, word
 from register_validation import RegisterInput, verify_register_transaction
 from register_vm import (
-    DEQUE_LEAF_VERSION, Op, PackedMachine, execute_register, hash_widths, policy_op, scan_program, stack_items,
+    DEQUE_LEAF_VERSION, Op, PackedMachine, execute_register, hash_widths, scan_program, stack_items,
 )
 from script_vm import ScriptFailure, p2mr_root, tagged_hash
 from test_register_packed import run_packed as run
+
+
+class PackedAluTests(unittest.TestCase):
+    def test_binary_results_and_prices(self):
+        # b3 and b2 distinguish logical truth from a bitwise operation.
+        cases = (
+            (PolicyOp.ADD, word(5)), (PolicyOp.SUB, word(1)), (PolicyOp.NUMEQUAL, word(0)),
+            (PolicyOp.LT, word(0)), (PolicyOp.AND, b"\x02"), (PolicyOp.OR, b"\x03"),
+            (PolicyOp.XOR, b"\x01"), (PolicyOp.EQUAL, word(0)),
+            (PolicyOp.BOOLAND, word(1)), (PolicyOp.BOOLOR, word(1)),
+        )
+        for op, expected in cases:
+            with self.subTest(op=op):
+                code = policy_op(op, 2, 0x13, 0x12)
+                self.assertEqual((code[0], len(code)), (0x82, 3))
+                vm = run(deque_program([], code), budget=2 + (op == PolicyOp.EQUAL))
+                self.assertEqual((vm.registers[2], vm.budget), (expected, 0))
+
+    def test_literal_aliases_and_both_reads(self):
+        op = partial(policy_op, PolicyOp.ADD, 3)
+        self.assertEqual(op(0, 1), bytes.fromhex("83 00 01"))
+        self.assertEqual(op(0x2f, 0), op(0, 0x10))
+        self.assertEqual(policy_op(PolicyOp.SUB, 0, 0x11, 0), bytes.fromhex("80 11 20"))
+        self.assertNotEqual(policy_op(PolicyOp.EQUAL, 0, 0, 0x20), policy_op(PolicyOp.EQUAL, 0, 0, 0x10))
+        for kind, literal in ((PolicyOp.BOOLAND, 0x10), (PolicyOp.BOOLOR, 0x11)):
+            with self.assertRaises(ScriptFailure):
+                run(deque_program([], policy_op(kind, 0, literal, bank_source(0, 0))))
+        for source in (15, 0x31, 0x3f, 0x80):
+            with self.assertRaises(ValueError):
+                op(source, 1)
+        # Accidentally using a stack-leaf effect must not emit a SUCCESS marker.
+        with self.assertRaises(ValueError):
+            policy_op(PolicyOp.VERIFY, 0, 0)
+
+    def test_group_boundaries_and_invalid_boolean_literals(self):
+        for body in (b"\x80", b"\x8f\xf8"):
+            with self.assertRaises(ScriptFailure):
+                scan_program(deque_program([], branch(0x10, body)))
+        marker = bytes.fromhex("8f f8 20")
+        code = deque_program([], branch(0x10, marker) + b"\x52")
+        self.assertEqual(run(code, b"unused").dispatched, 0)
+        for body in (bytes.fromhex("80 f8 1f"), bytes.fromhex("80 f7 ff")):
+            self.assertFalse(scan_program(deque_program([], body))[2])
+        invalid = bytes.fromhex("80 40 12")
+        self.assertEqual(run(deque_program([], branch(0x10, invalid))).dispatched, 1)
+        with self.assertRaisesRegex(ScriptFailure, "boolean literal"):
+            run(deque_program([], invalid))
+
+    def test_single_scalar_join_discount(self):
+        copy = join_segments(0, 0x21)
+        self.assertEqual(policy_op(PolicyOp.MOVE, 0, 0x21), copy)
+        with self.assertRaises(ValueError):
+            policy_op(PolicyOp.MOVE, 0, stack_items(1))
+        for body, ticks, value in (
+            (copy, 2, bytes(256)),
+            (join_segments(0, 0x21, framed=True), 37, word(256) + bytes(256)),
+            (join_segments(15, 0x13) + join_segments(0, stack_items(1)), 6, b"\x03"),
+            (join_segments(0, 0x10, 0x20), 5, b"\0"),
+        ):
+            with self.subTest(body=body):
+                vm = run(deque_program([], body), budget=ticks)
+                self.assertEqual((vm.budget, vm.registers[0]), (0, value))
 
 
 class TrimTests(unittest.TestCase):

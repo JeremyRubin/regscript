@@ -40,7 +40,7 @@ theorem Reader.push (r : Reader text start byte compact)
   have := stack.apart
   have := h.top
   have := live.sp
-  have next : Link.AtPC text domain s (fuel+5) (start+338) t
+  have next : Link.AtPC text domain s (fuel+5) (start+346) t
       (deepen v n (storeLE a 8 (v 12+8) mid)) := by
     apply hit.then_segment r.exit_.image (by decide)
     rw [r.entry.push, rd, limit,

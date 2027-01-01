@@ -3,11 +3,11 @@
 from register_deque import BankOp, bank_op, bank_source, deque_program
 from register_encoding import (
     CHAIN_WITNESS, Reduction, branch, chain_byte, constant, digits as digits_of, hash_segments,
-    reduce_bytes, slice_value, verify_equal, zeros,
+    policy_op, reduce_bytes, slice_value, verify_equal, zeros,
 )
 from register_fips205 import ITERATION, NEXT_ITEM, Reg, byte, emit, static_repeat
 from register_policy import PolicyOp
-from register_vm import STACK_DEST, Op, hash_widths, policy_op, stack_items
+from register_vm import STACK_DEST, Op, hash_widths, stack_items
 from shrincs_gsr import FXMSS_TREE, WOTS_CHAIN, WOTS_GRIND, WOTS_PK
 
 # Wayscript uses eight ASCII bytes, ending in the digit zero.

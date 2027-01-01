@@ -107,9 +107,9 @@ theorem PolicyCall.run (code : PolicyCall (loadLinked text 0) entry site steps p
 structure PolicySites (text bytes : List Nat) (addr start policy byte compact take : Nat) : Prop where
   scanner : Policy.Scanner text bytes addr policy byte compact take
   exit_ : ScanExit text start
-  effect : PolicyCall (loadLinked text 0) (start+299) (start+299) 3 policy 12 13
-  effectReturn : PolicyReturn text (start+299)
-  packed : PolicyCall (loadLinked text 0) (start+483) (start+299) 4 policy 18 13
+  effect : PolicyCall (loadLinked text 0) (start+306) (start+306) 3 policy 12 13
+  effectReturn : PolicyReturn text (start+306)
+  packed : PolicyCall (loadLinked text 0) (start+492) (start+306) 4 policy 18 13
 
 end
 

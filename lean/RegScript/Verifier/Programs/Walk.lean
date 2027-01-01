@@ -272,50 +272,26 @@ def scanPolicy : Program :=
                   (.label
                     (.enumVal "P_VERIFY")
                     (.label
-                      (.enumVal "P_MOVE")
+                      (.enumVal "P_ABS_HEIGHT")
                       (.label
-                        (.enumVal "P_ABS_HEIGHT")
+                        (.enumVal "P_REL_BLOCKS")
                         (.label
-                          (.enumVal "P_REL_BLOCKS")
+                          (.enumVal "P_ABS_TIME")
                           (.label
-                            (.enumVal "P_ABS_TIME")
+                            (.enumVal "P_REL_TIME512")
                             (.label
-                              (.enumVal "P_REL_TIME512")
+                              (.enumVal "P_INVERT")
                               (.label
-                                (.enumVal "P_INVERT")
+                                (.enumVal "P_BYTEREV")
                                 (.label
-                                  (.enumVal "P_BYTEREV")
-                                  (.label
-                                    (.enumVal "P_PACKCOMPACT")
-                                    (.eval
-                                      (.op "=" u arity
-                                        (.convert .integral u (.num 1 i))))))))))))))),
+                                  (.enumVal "P_PACKCOMPACT")
+                                  (.eval
+                                    (.op "=" u arity
+                                      (.convert .integral u (.num 1 i)))))))))))))),
               .stop,
-              (.label
-                (.enumVal "P_EQUAL")
-                (.label
-                  (.enumVal "P_ADD")
-                  (.label
-                    (.enumVal "P_SUB")
-                    (.label
-                      (.enumVal "P_NUMEQUAL")
-                      (.label
-                        (.enumVal "P_LT")
-                        (.label
-                          (.enumVal "P_BOOLAND")
-                          (.label
-                            (.enumVal "P_BOOLOR")
-                            (.label
-                              (.enumVal "P_XOR")
-                              (.label
-                                (.enumVal "P_OR")
-                                (.label
-                                  (.enumVal "P_AND")
-                                  (.label
-                                    (.enumVal "P_PACK")
-                                    (.label
-                                      (.enumVal "P_UNPACK")
-                                      (.eval (.op "=" u arity (.convert .integral u (.num 2 i)))))))))))))))),
+              (.label (.enumVal "P_PACK")
+                (.label (.enumVal "P_UNPACK")
+                  (.eval (.op "=" u arity (.convert .integral u (.num 2 i)))))),
               .stop,
               (.label
                 (.enumVal "P_BIP340SCHNORRVERIFY")
@@ -665,6 +641,8 @@ def packedPolicy : Program :=
   let slice : Expr := .var "slice" "RsSlice"
   let m : Expr := .param "m" "Machine *"
   let dst : Expr := .param "dst" u
+  let tag := Expr.convert .integral i (.load kind)
+  let reserved := fun lo hi => Expr.group (.op "&&" i (.op ">=" i tag lo) (.op "<=" i tag hi))
   ⟨"packed_policy", "Outcome", "static ", [.named "m" "Machine *", .named "r" "Reader *", .named "dst" u, .named "scan" b],
     .block
       [
@@ -732,14 +710,11 @@ def packedPolicy : Program :=
         .branch
           (.op "||" i
             (.op "||" i
-              (.op "||" i (.op "==" i (.convert .integral i (.load kind)) (.num 3 i))
-                (.group
-                  (.op "&&" i (.op ">=" i (.convert .integral i (.load kind)) (.hex 0xd i))
-                    (.op "<=" i (.convert .integral i (.load kind)) (.hex 0x14 i)))))
-              (.group
-                (.op "&&" i (.op ">=" i (.convert .integral i (.load kind)) (.hex 0x18 i))
-                  (.op "<=" i (.convert .integral i (.load kind)) (.hex 0x23 i)))))
-            (.op ">=" i (.convert .integral i (.load kind)) (.hex 0x2f i)))
+              (.op "||" i
+                (.op "||" i (reserved (.num 2) (.num 9)) (reserved (.hex 0xd) (.hex 0x15)))
+                (reserved (.hex 0x18) (.hex 0x23)))
+              (reserved (.hex 0x25) (.hex 0x27)))
+            (.op ">=" i tag (.hex 0x2f)))
           (.ret (.convert .integral "Outcome" (.enumVal "SUCCESS_MARKER"))) .absent,
         .branch (.load scan)
           (.ret (.call "Outcome" callScanPolicy [.load r, .convert .integral u (.load kind)]))
@@ -933,6 +908,10 @@ def packedControl : Program :=
                   [.load m, .load r, .load kind, .convert .integral u (.num 0 i)]))
               (.enumVal "COMPLETE") (.enumVal "INVALID")))]⟩
 
+private def callPackedAlu : Expr :=
+  .convert .function "Outcome (*)(Machine *, Reader *, unsigned int, _Bool)"
+    (.fn "rs_packed_alu" "Outcome (Machine *, Reader *, unsigned int, _Bool)")
+
 def packedInstruction : Program :=
   let s : Expr := .param "s" "WalkState *"
   let header : Expr := .param "header" w8
@@ -956,11 +935,9 @@ def packedInstruction : Program :=
             .initialized "dst" u
               (.convert .integral u (.op "&" i (.convert .integral i (.load header)) (.num 15 i)))],
         Extended.primary,
-        .branch
-          (.op "||" i
-            (.op "||" i (.op "==" i (.load op) (.convert .integral u (.num 8 i)))
-              (.op "==" i (.load op) (.convert .integral u (.num 15 i))))
-            (.op "==" i (.convert .integral i (.load header)) (.hex 0xcf i)))
+        .branch (.op "==" i (.load op) (.convert .integral u (.enumVal "OP_ALU")))
+          (.ret (.call "Outcome" callPackedAlu [.load m, .load r, .load dst, .load scan])) .absent,
+        .branch (.op "==" i (.load op) (.convert .integral u (.num 15 i)))
           (.ret (.convert .integral "Outcome" (.enumVal "SUCCESS_MARKER"))) .absent,
         .branch (.op "==" i (.load op) (.convert .integral u (.num 2 i)))
           (.ret (.call "Outcome" callPackedConstant [.load m, .load r, .load dst, .load scan]))

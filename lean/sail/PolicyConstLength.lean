@@ -36,7 +36,7 @@ theorem Code.bound (code : Code (loadLinked text 0) policy compact take)
   have := active.stack.top
   have := active.stack.fits 2
   have next : Link.AtPC text domain s (fuel+3)
-      (if 520 < size then policy+897 else policy+171) t m := by
+      (if 520 < size then policy+886 else policy+171) t m := by
     apply hit.then_segment image (by decide)
     rw [code.width, active.sp,
       show rv.plus (base v) 576 = base v+576 from Nat.mod_eq_of_lt (by omega)]

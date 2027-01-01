@@ -7,19 +7,18 @@ import sys
 import unittest
 
 from packing import OPS, SCALARS, canonical, full_layout, solve
-from study import count_sites, ordered, projected, sites
+from study import count_sites, ordered, projected, sites, wide
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "demo"))
 from register_deque import DequeBank
 from register_policy import PolicyOp, word
-from register_vm import _Reader
 from script_vm import ScriptFailure
 from test_register_packed import run_packed
 
 
 def evaluate(vm, op, a, b):
     before = vm.budget
-    value = vm.policy_value(PolicyOp[op], 0, _Reader(bytes((a, b)), 0, 2), 3)
+    value = vm.alu_value(PolicyOp[op], a, b, 3)
     return value, before - vm.budget
 
 
@@ -78,11 +77,14 @@ class PackingTests(unittest.TestCase):
         self.assertEqual(solve(hits, 690)[0], 18)
 
     def test_container_sizes(self):
-        # Two four-byte operations shrink a routine past the ULEB boundary.
+        # Two longer operations expand a routine past the ULEB boundary.
         # The IF and REPEAT in main also need their body lengths rewritten.
-        code = bytes.fromhex("08 8001 b2 04 00 01 b3 05 01 00"
-                             " 53 11 0b 00 50 01 08 b4 06 02 03 b5 07 03 02")
+        code = bytes.fromhex("08 60 82 00 01 83 01 20"
+                             " 53 11 09 00 50 01 06 84 02 43 85 03 62")
         maps = list(sites([code]))
+        larger, = projected([code], maps, encode=wide)
+        self.assertEqual(larger, bytes.fromhex("08 8001 b2 04 00 01 b3 05 01 00"
+                                               " 53 11 0b 00 50 01 08 b4 06 02 03 b5 07 03 02"))
         new, = projected([code], maps, arithmetic=True)
         self.assertEqual(new, bytes.fromhex("08 60 82 00 01 83 81 00"
                                             " 53 11 09 00 50 01 06 84 02 83 85 83 82"))
@@ -94,13 +96,13 @@ class PackingTests(unittest.TestCase):
 
     def test_physical_sites_and_ordering(self):
         # A fake ADD in CONST, a repeated ADD, SUB, literal and scalar REDUCE.
-        code = bytes.fromhex("00 20 04 b0 04 02 01 50 03 04 b0 04 02 01"
-                             " b0 05 02 01 a0 02 01 00 a0 02 01 80")
+        code = bytes.fromhex("00 20 03 80 02 01 50 03 03 80 02 01"
+                             " 80 02 21 a0 02 01 00 a0 02 01 80")
         instructions, = sites([code])
         demand, _ = count_sites(instructions)
         self.assertEqual(demand, {("ADD", 2, 1): 1, ("SUB", 2, 1): 1})
         self.assertEqual(ordered(code, instructions, False),
-                         bytes.fromhex("00 20 04 b0 04 02 01 50 03 04 b0 04 01 02"
-                                       " b0 05 02 01 a0 02 01 00 a0 01 02 80"))
+                         bytes.fromhex("00 20 03 80 02 01 50 03 03 80 01 02"
+                                       " 80 02 21 a0 02 01 00 a0 01 02 80"))
         with self.assertRaisesRegex(ValueError, "SUCCESS"):
-            list(sites([b"\0\x80"]))
+            list(sites([b"\0\xf0"]))

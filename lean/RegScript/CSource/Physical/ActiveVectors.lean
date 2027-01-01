@@ -1,3 +1,4 @@
+import RegScript.CSource.Physical.Forward
 import RegScript.CSource.Physical.Lowering
 import RegScript.Extensions.Instructions
 
@@ -95,8 +96,17 @@ private def parts (ord : Option Nat) (n : Nat) (framed : Bool) :
   apply bindAction (guardAction _); intro _
   exact pureAction _
 
+private def single : Action ctx StreamingSha.singleCode where
+  run m := some (StreamingSha.single m.code,m)
+  correct _ := rfl
+
 def join (dst : Nat) (ord : Option Nat) : Action ctx (StreamingSha.join dst ord) := by
   unfold StreamingSha.join
+  apply bindAction single; intro direct
+  split
+  · apply bindAction codeByte; intro _
+    simpa only [ReleaseWords.operand, ReleaseMachine.effects, bind_assoc] using
+      (move (ctx := ctx) ord dst)
   apply bindAction codeByte; intro field
   apply bindAction (parts ord _ _); intro xs
   apply bindAction (guardAction _); intro _

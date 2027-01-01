@@ -41,6 +41,12 @@ theorem marker_run (services : ReleaseMachine.Host → ReleaseControl.Effects Re
 
 #guard scan [0] == some false
 #guard scan [0,0xf0] == some true
+#guard scan [0,0x80,0xff] == none
+#guard scan [0,0x8f,0xff,0x1f] == some false
+#guard scan [0,0x8f,0xf8,0x20] == some true
+#guard scan [0,0x80,0x52,0x11] == some false
+#guard ([2,4,5,6,7,8,9,0x15,0x25,0x26,0x27] : Bytes).all fun k =>
+  scan [0,0xbf,k] == some true
 #guard scan [0,0xb0,0x30] == none
 #guard scan [0,0xb0,0x30,0,0x52,0x20] == some false
 #guard scan [0,0xb0,0x30,12] == none

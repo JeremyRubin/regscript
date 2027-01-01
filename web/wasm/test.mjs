@@ -80,11 +80,11 @@ const unroll = await readFixture("unroll");
 const expanded = assemble(unroll.assembly, unroll.leafVersion);
 assert.ok(expanded.length > 128 * 1024, "the UNROLL! example crosses the resident program limit");
 const compact = disassemble(expanded, unroll.leafVersion);
-assert.match(compact, /UNROLL! r0 IN 1\.\.20000 STEP 2/);
+assert.match(compact, /UNROLL! r0 IN 1\.\.22000 STEP 2/);
 assert.deepEqual(assemble(compact, unroll.leafVersion), expanded);
 const sum = runner.debug({program: expanded, stream: hex(unroll.streamHex), leafVersion: unroll.leafVersion}, "end");
 assert.equal(sum.state, "accepted");
-assert.equal(sum.registers[1], "00e1f50500000000", "the first 10,000 odd numbers sum to 100,000,000");
+assert.equal(sum.registers[1], "4050360700000000", "the first 11,000 odd numbers sum to 121,000,000");
 
 function checkNamedAssembly(name, program, leafVersion) {
   const source = disassemble(program, leafVersion);
@@ -296,7 +296,7 @@ const deque = {program: wrapped, stream: hex("")};
 const receipt = runner.run(deque);
 assert.ok(receipt.ok);
 assert.equal(receipt.dispatches, 11);
-assert.equal(receipt.spent, 25);
+assert.equal(receipt.spent, 22);
 assert.equal(receipt.successMarker, false);
 const after = runner.debug(deque, "end");
 assert.deepEqual(after.banks, [{count: 1, newest: ["03"]}]);
@@ -685,7 +685,7 @@ console.log(`Delegation verified the signed transaction, ${mutations.size} mutat
 function debug(program, stream, step) {
   return runner.debug({program: hex(program), stream: hex(stream)}, step);
 }
-const loop = "0101025001020f01b01511"; // Two reads into m0, followed by MOVE.
+const loop = "0101025001020f01600111"; // Two reads into m0, followed by MOVE.
 const start = debug(loop, "abcd", 0);
 assert.equal(start.state, "paused");
 assert.equal(start.offset, 3);

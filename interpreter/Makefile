@@ -34,6 +34,7 @@ $(BUILD):
 $(BUILD)/%.o: %.c $(HEADERS) | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) -fPIC -c $< -o "$@"
 
+$(BUILD)/policy.o: generated/alu.inc
 $(HASH_CELLS): hash_cells.h
 
 $(BUILD)/libregister_script.a: $(OBJECTS) Makefile
@@ -66,12 +67,15 @@ $(BUILD)/bank_allocation_test: bank_allocation_test.c verify.c \
 $(BUILD)/packed_test: packed_test.c packed.h $(HEADERS) $(BUILD)/libregister_script.a | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(LDFLAGS) $< "$(BUILD)/libregister_script.a" -o "$@"
 
-.PHONY: check-packed
-check-packed: $(BUILD)/packed_test $(CHECK_LIBRARY)
+.PHONY: check-alu check-packed
+check-alu: $(BUILD)/alu_test
+	$(PYTHON) -B alu_test.py "$<"
+
+check-packed: $(BUILD)/packed_test $(CHECK_LIBRARY) check-alu
 	"$<"
 	$(PYTHON) -B packed_conformance.py "$(CHECK_LIBRARY)" $(CONFORMANCE_FLAGS)
 
-$(BUILD)/pages_test $(BUILD)/host_test: $(BUILD)/%: %.c $(BUILD)/libregister_script.a $(HEADERS)
+$(BUILD)/alu_test $(BUILD)/pages_test $(BUILD)/host_test: $(BUILD)/%: %.c $(BUILD)/libregister_script.a $(HEADERS)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(LDFLAGS) $< "$(BUILD)/libregister_script.a" -o "$@"
 
 check-workspace: $(BUILD)/workspace_test $(BUILD)/bank_allocation_test $(BUILD)/pages_test $(BUILD)/host_test
@@ -96,7 +100,7 @@ check-curve-kernels: $(BUILD)/curve_kernel_test
 $(BUILD)/curve_equation: ../demo/curves/equation.c $(CURVE) $(CURVE_HEADERS) register_script.h | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(LDFLAGS) $(filter %.c,$^) $$($(PKG_CONFIG) --cflags --libs $(CRYPTO)) -o "$@"
 
-check-native: $(CHECK_NATIVE_LIBRARY) check-workspace check-cells $(BUILD)/packed_test check-curve-kernels $(BUILD)/curve_equation
+check-native: $(CHECK_NATIVE_LIBRARY) check-workspace check-cells check-alu $(BUILD)/packed_test check-curve-kernels $(BUILD)/curve_equation
 	"$(BUILD)/packed_test"
 	$(PYTHON) -B packed_conformance.py "$<" --openssl --native-curve $(CONFORMANCE_FLAGS)
 	$(PYTHON) -B conformance.py "$<" --openssl --native-curve $(CONFORMANCE_FLAGS)

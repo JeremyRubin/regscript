@@ -3,8 +3,9 @@
 from enum import IntEnum
 
 from inline_repeat import compact_size
+from register_alu import ALU_OPS, encode_alu
 from register_deque import MAX_BANKS
-from register_policy import TimelockMode
+from register_policy import PolicyOp, TimelockMode
 
 
 class TxField(IntEnum):
@@ -42,6 +43,13 @@ ZERO_LENGTHS = (0, 256, 2, 3, 4, 5, 6, 7, 8, 12, 16, 24, 32, 48, 64, 128)
 IV_SELECTOR = 0x20
 CHAIN_BYTE_BASE = 0x31
 CHAIN_WITNESS = 0xff
+
+# Fixed operands after a family-b header. Only active tags belong here.
+PACKED_POLICY_OPERANDS = {
+    1: 0, 10: 1, 11: 1, 12: 5, 0x24: 3, 0x28: 1, 0x29: 1,
+    0x2a: 0, 0x2b: 0, 0x2c: 1, 0x2d: 2, 0x2e: 2,
+    **dict.fromkeys(range(0xb0, 0xc0), 2),
+}
 
 
 def zeros(length):
@@ -167,6 +175,21 @@ def join_segments(dst, *segments, framed=False):
     if len(segments) > 64:
         raise ValueError("too many join selectors")
     return bytes([_header(0x60, dst), len(segments) | (128 if framed else 0), *segments])
+
+
+def policy_op(op, dst, *sources):
+    """Encode a packed policy instruction. MOVE names a single scalar JOIN."""
+    if op in ALU_OPS:
+        a, b = sources
+        return encode_alu(op, dst, a, b)
+    if op == PolicyOp.MOVE:
+        source, = sources
+        if not (0 <= source < 15 or 16 <= source <= 48 or 64 <= source < 128):
+            raise ValueError("MOVE requires a scalar source")
+        return join_segments(dst, source)
+    if PACKED_POLICY_OPERANDS.get(op) != len(sources):
+        raise ValueError("unsupported packed policy operation or arity")
+    return bytes([_header(0xb0, dst), op, *sources])
 
 
 def chain_byte(register):

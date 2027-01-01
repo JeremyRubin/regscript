@@ -97,7 +97,8 @@ def activeReader : FrameReader := fun d definition loops h tail =>
   | some op =>
     (ActiveReader.frame op (h.toNat &&& HeaderDispatch.fields.mask) tail).map
       ReleaseControl.Frame.ordinary
-  | none => ReleaseHeader.operands d definition loops h tail (ActiveReader.window tail)
+  | none => Alu.scan h tail fun _ =>
+    ReleaseHeader.operands d definition loops h tail (ActiveReader.window tail)
 
 theorem activeReader_eq (d : Directory) (definition : Option Nat) (loops : Nat)
     (h : UInt8) (tail : Bytes) (narrow : tail.length < 2^32) :

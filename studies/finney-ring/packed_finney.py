@@ -6,12 +6,21 @@ from arithmetic import (ACCUMULATOR, CORRECTIONS, DIGITS, DOUBLE_LOOP_AGE, LOOP_
                         POINTS, PRODUCT, REVERSE_LOOP_AGE, SLOPE, read, write)
 from finney384 import N, WIDTH, encoded, sha256_tag_digest
 from finney_field import FIELD_BYTES
-from finney_mul import C, CARRY_BIAS, RADIX, _add, _sub
+from finney_mul import C, CARRY_BIAS, RADIX
 from register_deque import BankOp, bank_op, bank_source
-from register_encoding import branch, constant, hash_segments, slice_value, verify, verify_equal, zeros
+from register_encoding import (branch, constant, hash_segments, policy_op, slice_value,
+                               verify, verify_equal, zeros)
 from register_fips205 import byte, emit, static_repeat
 from register_policy import PolicyOp, word
-from register_vm import Op, hash_widths, policy_op
+from register_vm import Op, hash_widths
+
+
+def _add(dst, left, right):
+    return policy_op(PolicyOp.ADD, dst, left, right)
+
+
+def _sub(dst, left, right):
+    return policy_op(PolicyOp.SUB, dst, left, right)
 
 
 def _constant(dst, value):

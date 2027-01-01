@@ -17,14 +17,14 @@ variable {domain : Nat → Prop} {v w t u : Registers} {s : Cpu} {m a : RAM}
 
 theorem Frame.answer {ok : Bool} (frame : Frame domain v w pc m)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+897) w m) (bit : w 10 = ok.toNat) :
+    (hit : Link.AtPC text domain s fuel (policy+886) w m) (bit : w 10 = ok.toNat) :
     Answer text domain s v pc m ok := by
   obtain ⟨t, held, result, out⟩ := frame.finish layout image hit
   exact ⟨_, t, held, result.trans bit, out⟩
 
 theorem Frame.abort (frame : Frame domain v w pc m)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+896) w m) :
+    (hit : Link.AtPC text domain s fuel (policy+885) w m) :
     Answer text domain s v pc m false :=
   (frame.put 10 _ (by decide)).answer layout image
     (hit.then_tail image (by decide) (layout.fail rv w)) rfl
@@ -32,7 +32,7 @@ theorem Frame.abort (frame : Frame domain v w pc m)
 theorem VerifyCode.result {ok : Bool}
     (code : VerifyCode (loadLinked text 0) policy operand)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+624) w m)
+    (hit : Link.AtPC text domain s fuel (policy+613) w m)
     (frame : Frame domain v w pc m) (kind : w 18 = 19) (bit : w 10 = ok.toNat) :
     Answer text domain s v pc m ok := by
   have step := code.verify rv w
@@ -51,7 +51,7 @@ theorem Active.keep (h : Active domain v w pc m) (regs : Preserved w t)
 def Tested (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
     (pc policy : Nat) (m : RAM) (ok : Bool) :=
   ∃ fuel t, Active domain v t pc m ∧ t 10 = ok.toNat ∧
-    Link.AtPC text domain s fuel (policy+624) t m
+    Link.AtPC text domain s fuel (policy+613) t m
 
 theorem Active.temp {d x : Nat} (h : Active domain v w pc m) (ok : volatile d = true) :
     Active domain v (put w d x) pc m :=
@@ -67,7 +67,7 @@ theorem VerifyCode.test (code : VerifyCode (loadLinked text 0) policy operand)
   have := frame.stack.fits 2
   let t := put w 12 bs.length
   have length : Link.AtPC text domain s (fuel+2)
-      (if bs.length = 0 then policy+570 else policy+154) t m := by
+      (if bs.length = 0 then policy+559 else policy+154) t m := by
     apply hit.then_segment image (by decide)
     rw [code.size, frame.sp,
       show rv.plus (base v) 24 = base v+24 from Nat.mod_eq_of_lt (by omega)]
@@ -84,7 +84,7 @@ theorem VerifyCode.test (code : VerifyCode (loadLinked text 0) policy operand)
     rw [List.length_cons] at room
     let u := put (put t 10 p) 11 b.toNat
     have first : Link.AtPC text domain s (fuel+2+3)
-        (if b.toNat = 0 then policy+618 else policy+157) u m := by
+        (if b.toNat = 0 then policy+607 else policy+157) u m := by
       apply length.then_segment image (by decide)
       rw [code.first, current.sp,
         show rv.plus (base v) 16 = base v+16 from Nat.mod_eq_of_lt (by omega)]
@@ -98,7 +98,7 @@ theorem VerifyCode.test (code : VerifyCode (loadLinked text 0) policy operand)
     split at first
     · rename_i zero
       let r := put u 12 (rv.plus p (b::bs).length)
-      have start : Link.AtPC text domain s (fuel+2+3+1) (policy+619) r m :=
+      have start : Link.AtPC text domain s (fuel+2+3+1) (policy+608) r m :=
         first.then_tail image (by decide) (code.init rv u)
       obtain ⟨n,t',held,_,bit,back⟩ := code.loop.run (.inl ⟨rfl,rfl,rfl⟩) image start value rfl
         (show rv.plus p (b::bs).length = _ from Nat.mod_eq_of_lt value.room)

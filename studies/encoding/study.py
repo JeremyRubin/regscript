@@ -16,6 +16,8 @@ from packing import OPS, REGS, SCALARS, canonical, full_layout, solve
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "demo"))
 from p2mr_transport import WHOLE_LIMIT, encode_program
+from register_alu import decode_alu
+from register_policy import PolicyOp
 from register_vm import scan_program
 
 
@@ -44,12 +46,28 @@ def sites(programs):
         yield [(op, start, code[start:end]) for op, start, end in spans]
 
 
+def operands(op, raw):
+    """Check the editor's mnemonic against the packed VM's operand decoder."""
+    _, x, y = raw
+    decoded = decode_alu(x, y)
+    if decoded is None or decoded[0] != PolicyOp[op]:
+        raise ValueError("unexpected binary ALU operands")
+    return decoded[1:]
+
+
+def wide(op, dst, a, b):
+    """Model the earlier four-byte ALU width with the current selectors."""
+    return bytes((0xb0 | dst, PolicyOp[op], a, b))
+
+
 def ordered(code, instructions, only_add):
     result = bytearray(code)
     for op, start, b in instructions:
         if only_add and op != "ADD":
             continue
-        if (op in OPS and op not in ("SUB", "LT")) or op == "MUL":
+        if op in OPS and op not in ("SUB", "LT"):
+            result[start:start + 3] = grouped(op, b[0] & 15, *sorted(operands(op, b)))
+        elif op == "MUL":
             result[start + 2:start + 4] = sorted(b[2:4])
         elif op == "MULADD":
             result[start + 3:start + 5] = sorted(b[3:5])
@@ -72,9 +90,7 @@ def count_sites(instructions):
     demand, hits = Counter(), Counter()
     for op, _, b in instructions:
         if op in OPS:
-            if len(b) != 4 or b[2] not in SCALARS or b[3] not in SCALARS:
-                raise ValueError("unexpected binary ALU operands")
-            demand[op, b[2], b[3]] += 1
+            demand[op, *operands(op, b)] += 1
         if op in ("MOVE", "MUL", "JOIN_BITS", "MULADD", "PACK", "UNPACK"):
             hits[op] += 1
         elif op == "JOIN" and b[1] == 1 and b[2] in SCALARS:
@@ -112,14 +128,16 @@ def projected(programs, maps, *, arithmetic=False, pair=False, truth=False, enco
         for op, start, b in spans:
             if op not in OPS:
                 continue
-            dst, lhs, rhs = b[0] & 15, b[2], b[3]
+            dst = b[0] & 15
+            lhs, rhs = operands(op, b)
             if encode is not None:
                 encoded = encode(op, dst, lhs, rhs)
             elif arithmetic:
-                if op not in ("ADD", "SUB", "NUMEQUAL", "LT"):
-                    continue
-                mode = b[1] - 4
-                encoded = bytes([0x80 + dst, lhs | ((mode & 1) << 7), rhs | ((mode >> 1) << 7)])
+                if op in ("ADD", "SUB", "NUMEQUAL", "LT"):
+                    mode = PolicyOp[op] - PolicyOp.ADD
+                    encoded = bytes([0x80 + dst, lhs | ((mode & 1) << 7), rhs | ((mode >> 1) << 7)])
+                else:
+                    encoded = wide(op, dst, lhs, rhs)
             else:
                 offset, form = offsets[op]
                 x, y = (canonical(op, tag, words=pair, truth=truth) for tag in (lhs, rhs))
@@ -149,11 +167,13 @@ def report(programs, budgets):
         for only_add in (True, False):
             changed = [ordered(code, spans, only_add) for code, spans in zip(programs, maps)]
             compare("Sort ADD" if only_add else "Sort all supported pairs", changed)
+        compare("Ten four-byte ops", projected(programs, maps, encode=wide))
         compare("Four word ops", projected(programs, maps, arithmetic=True))
         compare("Ten ordered", projected(programs, maps))
         compare("Ten paired", projected(programs, maps, pair=True))
         compare("Ten paired, truth literals", projected(programs, maps, pair=True, truth=True))
-        compare("Ten grouped", projected(programs, maps, encode=grouped))
+        if projected(programs, maps, encode=grouped) != programs:
+            raise ValueError("grouped encoding differs from the active ISA")
         compare("Ten direct", projected(programs, maps, encode=direct))
     else:
         print("Skipping compact comparisons above the resident program limit")
@@ -166,7 +186,7 @@ def report(programs, budgets):
     for budget in budgets:
         gain, forms = solve(demand, 256 * budget)
         labels = ["/".join(f.ops) + f"[{len(f.tags)}]" for f in forms]
-        print(f"Secondary slots {budget:3}, bytes saved {gain:4}"
+        print(f"Secondary slots {budget:3}, three-byte sites {gain:4}"
               f" ({sum(f.size for f in forms)} codes)", *labels)
 
 
@@ -178,8 +198,8 @@ def main():
     parser.add_argument("--slots", type=int, nargs="+", default=[1, 2, 4, 8, 16, 32],
                         help="secondary opcode budgets")
     args = parser.parse_args()
-    if not all(0 <= n <= 109 for n in args.slots):
-        parser.error("each budget must be between 0 and 109")
+    if not all(0 <= n <= 120 for n in args.slots):
+        parser.error("each budget must be between 0 and 120")
     for label, options in [
         ("Ordered", {}),
         ("Ordered, word zero", dict(words=True)),

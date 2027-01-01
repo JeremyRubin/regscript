@@ -25,7 +25,7 @@ variable {w t r u : Registers} {a : RAM} {kind : UInt8} {bs : List UInt8}
 
 structure EffectCall (v t : Registers) (start : Nat) (kind : UInt8) : Prop where
   fits : ∀ i, t i < 2^64
-  link : t 1 = address (start+442)
+  link : t 1 = address (start+426)
   sp : t 2+96 = v 2
   machine : t 10 = v 10
   reader : t 11 = v 2+10088
@@ -35,7 +35,7 @@ structure EffectCall (v t : Registers) (start : Nat) (kind : UInt8) : Prop where
 private def transfer (op : Alu) (t : Registers) (start : Nat) :=
   let u := put (put t 10 (op.plus (t 19) 0)) 11 (op.plus (t 12) 0)
   let u := put (put u 12 (op.plus (t 13) 0)) 13 (op.plus 0 0)
-  put u 1 (address (start+442))
+  put u 1 (address (start+426))
 
 private theorem values (op : Alu) (t : Registers) (start : Nat) :
     let u := transfer op t start

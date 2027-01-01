@@ -9,7 +9,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem write_uint_code : Uint.Code code 4867 3108 := by
+theorem write_uint_code : Uint.Code code 4876 3117 := by
   constructor
   all_goals first | (rw [Indexed.replay_eq]; intros; rfl) |
     (rw [Indexed.direct_eq]; rfl) | (intro op w; rw [Indexed.replay_eq]; rfl)

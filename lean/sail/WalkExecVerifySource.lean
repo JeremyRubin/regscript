@@ -1,7 +1,7 @@
 import ExecPolicyVerifyRun
 import WalkExecBankView
 
-/-! Resolve a policy operand for MOVE or VERIFY. The reader
+/-! Resolve a policy operand for the ALU, scalar JOIN or VERIFY. The reader
   advance and spills cannot change the source or the active ordinal. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 
@@ -36,12 +36,13 @@ variable {t u r : Registers} {fuel operand : Nat}
 theorem PolicyRead.range (same : PolicyRead v a m) : RangeWrites v a m :=
   fun k scratch cursor _ _ => same k (by omega) (by omega)
 
-theorem ExecutionState.operandInputs {depth : Nat}
-    (state : ExecutionState domain v m (caller 11) program count 0x1b4d0 bytes work calls cur fs)
+theorem ExecutionState.operandInputsWithin {depth : Nat}
+    (state : ExecutionState domain v m (caller 11) program count 0x1b658 bytes work calls cur fs)
     (entry : DequeCaller domain v caller pc) (data : SourceOp.Data bytes)
-    (rom : 0x1b4d0+bytes.length ≤ v 2-depth ∨ v 2+22576 ≤ 0x1b4d0)
-    (writes : PolicyRead v a m) (machine : t 10 = v 10)
-    (scratch : v 2-depth ≤ t 12 ∧ t 12+16 ≤ v 2) (deep : 736 ≤ depth := by decide) :
+    (rom : 0x1b658+bytes.length ≤ v 2-depth ∨ v 2+22576 ≤ 0x1b658)
+    (writes : ∀ i, (i < v 2-depth ∨ v 2 ≤ i) → (i < v 2+10104 ∨ v 2+10112 ≤ i) → a i = m i)
+    (machine : t 10 = v 10)
+    (scratch : v 2-depth ≤ t 12 ∧ t 12+16 ≤ v 2) :
     SourceOp.Inputs domain t a (currentOrdinal v m) := by
   have := entry.top
   have := entry.high
@@ -50,7 +51,7 @@ theorem ExecutionState.operandInputs {depth : Nat}
   have := data.size
   have eq (k n : Nat) : readLE a n (t 10+k) = readLE m n (v 10+k) := by
     rw [machine]
-    exact read_same _ _ (fun i lo _ => writes.field entry i (by omega))
+    exact read_same _ _ (fun i lo _ => writes i (by omega) (by omega))
   refine ⟨fun k lo hi => entry.mapped k (by omega) (by omega), ?_, ?_, ?_,
     data.tables (state.rom.keep ?_).toRodata, by omega, by omega, by omega⟩
   · rw [eq, state.budget.pool]
@@ -65,6 +66,16 @@ theorem ExecutionState.operandInputs {depth : Nat}
     · contradiction
     exact Option.some.inj value
   exact fun k lo hi => writes k (by omega) (by omega)
+
+theorem ExecutionState.operandInputs {depth : Nat}
+    (state : ExecutionState domain v m (caller 11) program count 0x1b658 bytes work calls cur fs)
+    (entry : DequeCaller domain v caller pc) (data : SourceOp.Data bytes)
+    (rom : 0x1b658+bytes.length ≤ v 2-depth ∨ v 2+22576 ≤ 0x1b658)
+    (writes : PolicyRead v a m) (machine : t 10 = v 10)
+    (scratch : v 2-depth ≤ t 12 ∧ t 12+16 ≤ v 2) (deep : 736 ≤ depth := by decide) :
+    SourceOp.Inputs domain t a (currentOrdinal v m) :=
+  state.operandInputsWithin entry data rom (fun i block pos => writes i (by omega) pos)
+    machine scratch
 
 def OperandReads (text : List Nat) (domain : Nat → Prop) (v : Registers) (m : RAM)
     (file : Register → Bytes) (banks : List ReleaseMachine.Bank) :=

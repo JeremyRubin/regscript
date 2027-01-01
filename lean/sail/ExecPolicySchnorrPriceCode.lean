@@ -28,37 +28,37 @@ def computed (op : Alu) (w : Registers) :=
   put t 11 (op.plus (t 11) 199)
 
 structure Code (code : List Insn) (policy : Nat) : Prop where
-  compute : ∀ op w, runSegment code op 14 (policy+308) w =
-    .tail (address (policy+322)) (computed op w)
-  maximum : ∀ w, runSegment code rv 1 (policy+322) w =
-    if w 11 < w 10 then .tail (address (policy+980)) w
-    else .tail (address (policy+323)) w
-  select : ∀ op w, runSegment code op 1 (policy+323) w =
-    .tail (address (policy+324)) (put w 10 (op.plus (w 11) 0))
-  first : ∀ op w, runSegment code op 2 (policy+980) w =
+  compute : ∀ op w, runSegment code op 14 (policy+306) w =
+    .tail (address (policy+320)) (computed op w)
+  maximum : ∀ w, runSegment code rv 1 (policy+320) w =
+    if w 11 < w 10 then .tail (address (policy+969)) w
+    else .tail (address (policy+321)) w
+  select : ∀ op w, runSegment code op 1 (policy+321) w =
+    .tail (address (policy+322)) (put w 10 (op.plus (w 11) 0))
+  first : ∀ op w, runSegment code op 2 (policy+969) w =
     .read 4 (op.plus (w 8) 320) fun id =>
       let tag := op.signed 32 id
-      if tag ≠ 0 then .tail (address (policy+326)) (put w 11 tag)
-      else .tail (address (policy+982)) (put w 11 tag)
-  second : ∀ op w, runSegment code op 2 (policy+324) w =
+      if tag ≠ 0 then .tail (address (policy+324)) (put w 11 tag)
+      else .tail (address (policy+971)) (put w 11 tag)
+  second : ∀ op w, runSegment code op 2 (policy+322) w =
     .read 4 (op.plus (w 8) 320) fun id =>
       let tag := op.signed 32 id
-      if tag = 0 then .tail (address (policy+982)) (put w 11 tag)
-      else .tail (address (policy+326)) (put w 11 tag)
-  zero : ∀ w, runSegment code rv 3 (policy+982) w =
+      if tag = 0 then .tail (address (policy+971)) (put w 11 tag)
+      else .tail (address (policy+324)) (put w 11 tag)
+  zero : ∀ w, runSegment code rv 3 (policy+971) w =
     let t := put (put w 10 199) 12 1
-    if w 11 = 1 then .tail (address (policy+328)) t else .tail (address (policy+985)) t
-  other : ∀ w, runSegment code rv 2 (policy+326) w =
-    if w 11 ≠ 1 then .tail (address (policy+985)) (put w 12 1)
-    else .tail (address (policy+328)) (put w 12 1)
-  one : ∀ op w, runSegment code op 2 (policy+328) w =
-    .tail (address (policy+330)) (put (put w 10 4096) 10 (op.plus 4096 (2^64-1097)))
+    if w 11 = 1 then .tail (address (policy+326)) t else .tail (address (policy+974)) t
+  other : ∀ w, runSegment code rv 2 (policy+324) w =
+    if w 11 ≠ 1 then .tail (address (policy+974)) (put w 12 1)
+    else .tail (address (policy+326)) (put w 12 1)
+  one : ∀ op w, runSegment code op 2 (policy+326) w =
+    .tail (address (policy+328)) (put (put w 10 4096) 10 (op.plus 4096 (2^64-1097)))
   balance : ∀ (one : Bool) op w,
-    runSegment code op 2 (policy + if one then 330 else 985) w =
+    runSegment code op 2 (policy + if one then 328 else 974) w =
       .read 4 (op.plus (w 8) 20) fun left =>
-        if left < w 10 then .tail (address (policy+896)) (put w 11 left)
-        else .tail (address (policy + if one then 332 else 987)) (put w 11 left)
-  funded : ∀ w, runSegment code rv 1 (policy+332) w = .tail (address (policy+987)) w
+        if left < w 10 then .tail (address (policy+885)) (put w 11 left)
+        else .tail (address (policy + if one then 330 else 976)) (put w 11 left)
+  funded : ∀ w, runSegment code rv 1 (policy+330) w = .tail (address (policy+976)) w
 
 end
 

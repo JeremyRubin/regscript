@@ -80,7 +80,7 @@ private theorem ShortCircuit.conjunction (code : ShortCircuit (loadLinked text 0
 
 private theorem ShortCircuit.disjunction (code : ShortCircuit (loadLinked text 0) policy)
     (writer : Unary.Code (loadLinked text 0) policy putBool) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+574) w m)
+    (hit : Link.AtPC text domain s fuel (policy+563) w m)
     (active : Active domain v w pc m) (left : Span domain v m 16 i xs)
     (right : Span domain v m 576 j ys) (ptr : w 10 = i) (size : w 11 = xs.length) :
     Unary.AtPut text domain s v pc policy putBool m
@@ -97,7 +97,7 @@ private theorem ShortCircuit.disjunction (code : ShortCircuit (loadLinked text 0
     have room := left.value.room
     rw [List.length_cons] at room
     have byte : Link.AtPC text domain s (fuel+1+3)
-        (if b.toNat ≠ 0 then policy+1050 else policy+578) u m := by
+        (if b.toNat ≠ 0 then policy+1039 else policy+567) u m := by
       apply first.then_segment image (by decide)
       rw [code.orFirst, ptr, show rv.plus i 0 = i from Nat.mod_eq_of_lt (by omega)]
       refine Link.Reaches.load (fun k lo hi => left.value.mapped k lo (by rw [List.length_cons]; omega))
@@ -110,7 +110,7 @@ private theorem ShortCircuit.disjunction (code : ShortCircuit (loadLinked text 0
       exact writer.transfer image byte live.toFrame live.machine live.dest rfl
     rw [if_neg nz] at byte
     let r := put u 11 (rv.plus (w 10) (w 11))
-    have start : Link.AtPC text domain s (fuel+1+3+1) (policy+579) r m :=
+    have start : Link.AtPC text domain s (fuel+1+3+1) (policy+568) r m :=
       byte.then_tail image (by decide) (code.orStart rv u)
     have limit : r 11 = i + (b::bs).length := by
       change rv.plus (w 10) (w 11) = _
@@ -137,7 +137,7 @@ private theorem ShortCircuit.disjunction (code : ShortCircuit (loadLinked text 0
 
 theorem ShortCircuit.run (code : ShortCircuit (loadLinked text 0) policy)
     (writer : Unary.Code (loadLinked text 0) policy putBool) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (if v 12 = 8 then policy+126 else policy+574) w m)
+    (hit : Link.AtPC text domain s fuel (if v 12 = 8 then policy+126 else policy+563) w m)
     (active : Active domain v w pc m) (left : Span domain v m 16 i xs)
     (right : Span domain v m 576 j ys) (ptr : w 10 = i) (size : w 11 = xs.length) :
     Unary.AtPut text domain s v pc policy putBool m

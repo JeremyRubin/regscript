@@ -77,6 +77,11 @@ theorem routineFrame
   unfold Extensions.reader at read ⊢
   cases tag : Extensions.opcode b tail <;> rw [tag] at read <;> dsimp only at read ⊢
   case some => exact read
+  unfold Extensions.Alu.scan at read ⊢
+  split at read
+  · rw [if_pos (by assumption)]
+    exact read
+  rw [if_neg (by assumption)]
   unfold frame at read ⊢
   by_cases direct : b = 0x5c ∨ b = 0x5e
   · rw [if_pos direct] at read ⊢

@@ -29,19 +29,19 @@ def paid (op : Alu) (w : Registers) (spent : Nat) :=
 
 structure Code (text : List Nat) (policy compact : Nat) : Prop where
   leaf : Link.Leaf text compact rsCompactBytes
-  args : ∀ op w, runSegment (loadLinked text 0) op 2 (policy+188) w =
-    .tail (address (policy+190))
+  args : ∀ op w, runSegment (loadLinked text 0) op 2 (policy+186) w =
+    .tail (address (policy+188))
       (put (put w 10 (op.plus (w 8) 40)) 11 (op.plus (w 2) 560))
-  target : Replay.callTarget (loadLinked text 0) (policy+190) = some (address compact)
-  valid : ∀ w, runSegment (loadLinked text 0) rv 1 (policy+192) w =
-    if w 10 = 0 then .tail (address (policy+897)) w else .tail (address (policy+193)) w
-  cost : ∀ op w, runSegment (loadLinked text 0) op 6 (policy+193) w =
+  target : Replay.callTarget (loadLinked text 0) (policy+188) = some (address compact)
+  valid : ∀ w, runSegment (loadLinked text 0) rv 1 (policy+190) w =
+    if w 10 = 0 then .tail (address (policy+886)) w else .tail (address (policy+191)) w
+  cost : ∀ op w, runSegment (loadLinked text 0) op 6 (policy+191) w =
     .read 8 (op.plus (w 2) 560) fun n =>
     .read 4 (op.plus (w 8) 20) fun left =>
       let t := priced op w n left
-      if left < t 13 then .tail (address (policy+896)) t else .tail (address (policy+199)) t
+      if left < t 13 then .tail (address (policy+885)) t else .tail (address (policy+197)) t
   debit : ∀ op w n left,
-    runSegment (loadLinked text 0) op 20 (policy+199) (priced op w n left) =
+    runSegment (loadLinked text 0) op 20 (policy+197) (priced op w n left) =
       let t := priced op w n left
       .read 4 (op.plus (w 8) 16) fun spent =>
       .write 1 (op.plus (w 2) 16) (op.byte n) <|
@@ -54,7 +54,7 @@ structure Code (text : List Nat) (policy compact : Nat) : Prop where
       .write 1 (op.plus (w 2) 21) (op.byte (op.right n 40)) <|
       .write 1 (op.plus (w 2) 22) (op.byte (op.right n 48)) <|
       .write 1 (op.plus (w 2) 23) (op.byte (op.right n 56)) <|
-        .tail (address (policy+219)) (paid op t spent)
+        .tail (address (policy+217)) (paid op t spent)
 
 end
 

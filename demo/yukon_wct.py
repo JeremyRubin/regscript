@@ -169,10 +169,11 @@ def _distance(dst, src, pivot, width, packed):
 
 def checksum_chain(digits, state, value, address, *, packed=False):
     """Enforce the admissible codeword and advance lane four to its endpoint."""
+    policy = enc.policy_op if packed else policy_op
     return b"".join((
         _distance(value, digits, 31, 8, packed),
-        policy_op(PolicyOp.SUB, value, value, byte(WCT_DISTANCE - 31)),
-        policy_op(PolicyOp.BYTEREV, value, value) if packed else b"",
+        policy(PolicyOp.SUB, value, value, byte(WCT_DISTANCE - 31)),
+        policy(PolicyOp.BYTEREV, value, value) if packed else b"",
         emit(Op.READ, state, N),
         emit(Op.CHAIN, STACK_DEST, state, value, 31, hash_widths(1, N), 2, address, byte(4))))
 
@@ -267,7 +268,8 @@ def compile_program(profile, load_seed, verify_root, *, packed=False):
     path = upper_merkle_path(profile.height)
     if profile.top_height is not None and profile.top_height != profile.height:
         # The last position already fits in top_height bits.
-        last = policy_op(PolicyOp.EQUAL, value, ITERATION, byte(profile.layers - 1))
+        policy = enc.policy_op if packed else policy_op
+        last = policy(PolicyOp.EQUAL, value, ITERATION, byte(profile.layers - 1))
         path = last + branch(value, upper_merkle_path(profile.top_height), path)
 
     layers = static_repeat(profile.layers,

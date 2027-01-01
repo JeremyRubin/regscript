@@ -8,9 +8,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "demo"))
 from query_loop import query_blocks, match_queries
 from register_deque import CURSOR_UNIT, BankOp, Cursor, Routine, bank_op, batch, call_routine, deque_program
 from register_fips205 import static_repeat
-from register_policy import word
-from register_encoding import branch, constant, hash_segments, slice_value, verify, verify_equal
-from register_vm import PolicyOp, policy_op
+from register_policy import PolicyOp, word
+from register_encoding import branch, constant, hash_segments, policy_op, slice_value, verify, verify_equal
 from routines.compiler import Calls
 from routines.outline import emit_region, outline
 from routines.field_words import lower as lower_word
@@ -70,7 +69,7 @@ def packed_step(step, args, dsts):
         return select(0, len(step.param))
     if op in ("read", "uint_le", "hash_field", "unsigned_bytes", "bit_window", "mod",
               "add", "sub", "lt", "le", "ge", "and", "not", "cat", "reverse"):
-        return lower_word(step, args, dsts, extract=_word_bits, branch=branch)
+        return lower_word(step, args, dsts, extract=_word_bits, branch=branch, policy_op=policy_op)
     raise ValueError(f"unsupported packed operation {op}")
 
 

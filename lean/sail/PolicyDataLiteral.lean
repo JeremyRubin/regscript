@@ -3,7 +3,7 @@ import SourceSelect
 
 /-! Compose the full policy call for any of the sixteen one-byte
   literals. Read the actual constant table and copy its byte into the
-  selected ordinary register, with one unit of work charged. -/
+  selected ordinary register, with no additional debit. -/
 namespace RegScript.RV64.SailProof.PolicyOp.Move
 
 noncomputable section
@@ -21,7 +21,7 @@ variable {workspace width d mask : Nat}
 
 structure Linked (text bytes : List Nat) (policy operand source writer cell : Nat) : Prop where
   image : Link.Image text
-  move : Handler text bytes 0x1b4d0 policy operand source writer
+  move : Handler text bytes 0x1b658 policy operand source writer
   select : SourceOp.Code (loadLinked text 0) source
   constants : SourceOp.Data bytes
   store : Writer (loadLinked text 0) writer cell
@@ -33,22 +33,20 @@ theorem Linked.literal (release : Linked text bytes policy operand source writer
     (header : Mapped domain 24 (v 11)) (above : v 2 ≤ v 11) (below : v 11+24 ≤ v 10)
     (wire : Mapped domain len p) (input : OperandReader (v 11) p len m (sel::bs))
     (apart : p+len ≤ base v ∨ v 2 ≤ p)
-    (rom : Link.Rodata domain 0x1b4d0 bytes m)
-    (safe : 0x1b4d0+bytes.length ≤ base v-48 ∨ v 10+352 ≤ 0x1b4d0)
+    (rom : Link.Rodata domain 0x1b658 bytes m)
+    (safe : 0x1b658+bytes.length ≤ base v-48 ∨ v 10+352 ≤ 0x1b658)
     (lo : 16 ≤ sel.toNat) (hi : sel.toNat < 32)
     (ws : Workspace domain v m d mask workspace width)
     (small : v 13 < 15) (ordinary : 2 ^ v 13 &&& mask = 0) :
     let i := sel.toNat-16
-    if work.remaining.toNat = 0 then
-      Answer text domain s v pc (spanRAM v (verifyRAM v len (sel::bs) m) (0x1b714 + i) 1) false
-    else ∃ w : Registers, w 2 = base v ∧
-      let z := charged v m len (sel::bs) work (0x1b714 + i) 1
-      let final := CellWrite.residentRAM (CellWrite.saved w z) workspace width (v 13) (0x1b714 + i) 1
+    ∃ w : Registers, w 2 = base v ∧
+      let z := resolved v m len (sel::bs) (0x1b89c + i) 1
+      let final := CellWrite.residentRAM (CellWrite.saved w z) workspace width (v 13) (0x1b89c + i) 1
       Link.ThroughMoves text domain (Copied text domain v pc final (workspace+1036+2*v 13)
         (CellWrite.residentPtr workspace width (v 13)) [i.toUInt8]) s := by
   have := stack.top
   have := release.constants.size
-  obtain ⟨_, t, call, next, fields⟩ := release.move.enter release.image hit stack kind data
+  obtain ⟨_, t, call, next, _⟩ := release.move.enter release.image hit stack kind data
     header above below wire input apart rom (by omega)
   have route := release.select.first release.image next call.args
   rw [SourceOp.firstBlock, if_neg (show ¬ sel.toNat < 15 by omega), if_pos (And.intro lo hi)] at route
@@ -58,21 +56,9 @@ theorem Linked.literal (release : Linked text bytes policy operand source writer
   have value := tables.small (sel.toNat-16) (by omega)
   have live := value.stored (v := t) (by rw [call.out, List.length_singleton]; omega)
   have span := call.found (xs := [(sel.toNat-16).toUInt8]) release.move.handler
-    release.move.entry.toLayout release.image fields back live
-    (by unfold SourceOp.MeterClear; rw [call.target, List.length_singleton]; omega)
-  have unit : VM.units [(sel.toNat-16).toUInt8].length = 1 := by
-    rw [List.length_singleton]; decide
-  dsimp only
-  split
-  · rename_i short
-    unfold AtSpan at span
-    dsimp only at span
-    rw [if_pos (show work.remaining.toNat < VM.units [(sel.toNat-16).toUInt8].length by
-      omega)] at span
-    exact span
+    release.image back live
   exact span.resident release.move.handler release.move.entry.toLayout release.store release.image
     ws data below small ws.positive ordinary (by rw [List.length_singleton]; omega)
-    (by omega)
 
 end
 

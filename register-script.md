@@ -727,7 +727,7 @@ the arms in order, use `BOOLOR r1 r0 z""` or two applications of
 
 | Assembly | Execution |
 | --- | --- |
-| `MOVE (dst:dest) (src:scalar)` | Copy the source value to the destination. |
+| `MOVE (dst:dest) (src:scalar)` | Copy the source value to the destination. Assembly shorthand for unframed `JOIN` with one scalar. |
 
 The fifteen named registers each hold one byte string. The destination
 `push(m0)` appends to `m0` in either memory layout. See
@@ -1262,8 +1262,8 @@ Family `b` uses a second byte to select the operation. In family
 `5`, the whole first byte selects the instruction.
 
 Wire layouts list fields in byte order. Literal bytes are hexadecimal.
-For example, `MOVE r0 b0;` encodes as `b0 15 10`. The first byte
-`b0` selects the instruction family and destination. The last byte
+For example, `MOVE r0 b0;` encodes as `60 01 10`. The first byte
+`60` selects `JOIN` and destination `r0`. The count is one. The last byte
 `10` selects the assembly constant `b0`, whose value is one zero byte.
 Numbers in formulas are decimal unless prefixed with `0x`.
 
@@ -1391,9 +1391,9 @@ Encode `cap` as the slot count. The
 
 ```text
 09 01 02  20  b0 50               # one region, two-byte body, arity zero
-b0 15 11  5c 00                   # r0 = 01, call
-b0 15 12  5c 00                   # r0 = 02, call
-b0 15 13  5c 00                   # r0 = 03, call
+60 01 11  5c 00                   # r0 = 01, call
+60 01 12  5c 00                   # r0 = 02, call
+60 01 13  5c 00                   # r0 = 03, call
 b1 80  c1 81 02                   # pop front, verify r1 == 02
 ```
 
@@ -1537,7 +1537,7 @@ byte.
 | `IF (condition:word-source) { … } [ELSE { … }]` | `53 scalar(condition) CompactSize(t) CompactSize(f) true_body false_body` |
 | `REPEAT(0..=(last:u8)) { … }` | `50 last length body` |
 | `VERIFY (src:scalar)` | `52 scalar(src)` |
-| `MOVE (dst:dest) (src:scalar)` | `b0+dst 15 scalar(src)` |
+| `MOVE (dst:dest) (src:scalar)` | `60+dst 01 scalar(src)` |
 
 For family `2`, inspect the byte after the header. If it is `ff`,
 consume it and read a shortest-form CompactSize ID for `SPECSTR`.
@@ -1567,21 +1567,21 @@ bytes. A zero length fails when the loop executes.
 | `JOIN_BITS (dst:dest) (high:scalar[0..=8]) (low:scalar[0..=8]) (shift:u8<0..=64>) (out:u8<1..=8>)` | `40+dst scalar(high) scalar(low) shift out` |
 | `DIGITS (dst:dest) (src:scalar) (offset:u8) (width:u8<1..=8>) (count:u8<1..=64>)` | `90+dst BE(fields,2) offset` |
 | `BYTEREV (dst:dest) (src:scalar)` | `b0+dst 29 scalar(src)` |
-| `XOR (dst:dest) (a:scalar) (b:scalar)` | `b0+dst 25 scalar(a) scalar(b)` |
-| `AND (dst:dest) (a:scalar) (b:scalar)` | `b0+dst 26 scalar(a) scalar(b)` |
-| `OR (dst:dest) (a:scalar) (b:scalar)` | `b0+dst 27 scalar(a) scalar(b)` |
+| `XOR (dst:dest) (a:scalar) (b:scalar)` | `80+dst x y` ([grouped ALU](#grouped-alu)) |
+| `AND (dst:dest) (a:scalar) (b:scalar)` | `80+dst x y` ([grouped ALU](#grouped-alu)) |
+| `OR (dst:dest) (a:scalar) (b:scalar)` | `80+dst x y` ([grouped ALU](#grouped-alu)) |
 | `INVERT (dst:dest) (src:scalar)` | `b0+dst 28 scalar(src)` |
-| `EQUAL (dst:dest) (a:scalar) (b:scalar)` | `b0+dst 02 scalar(a) scalar(b)` |
+| `EQUAL (dst:dest) (a:scalar) (b:scalar)` | `80+dst x y` ([grouped ALU](#grouped-alu)) |
 | `VERIFY_EQUAL (lhs:reg) (rhs:equality-source)` | `c0+lhs tag [length] [literal]` |
-| `BOOLAND (dst:dest) (a:scalar) (b:scalar)` | `b0+dst 08 scalar(a) scalar(b)` |
-| `BOOLOR (dst:dest) (a:scalar) (b:scalar)` | `b0+dst 09 scalar(a) scalar(b)` |
+| `BOOLAND (dst:dest) (a:scalar) (b:scalar)` | `80+dst x y` ([grouped ALU](#grouped-alu)) |
+| `BOOLOR (dst:dest) (a:scalar) (b:scalar)` | `80+dst x y` ([grouped ALU](#grouped-alu)) |
 | `NOT (dst:dest) (src:scalar)` | `b0+dst 0a scalar(src)` |
-| `ADD (dst:dest) (a:word-source) (b:word-source)` | `b0+dst 04 scalar(a) scalar(b)` |
-| `SUB (dst:dest) (a:word-source) (b:word-source)` | `b0+dst 05 scalar(a) scalar(b)` |
+| `ADD (dst:dest) (a:word-source) (b:word-source)` | `80+dst x y` ([grouped ALU](#grouped-alu)) |
+| `SUB (dst:dest) (a:word-source) (b:word-source)` | `80+dst x y` ([grouped ALU](#grouped-alu)) |
 | `MUL (lowDst:dest) (highDst:dest) (a:word-source) (b:word-source)` | `b0+lowDst b0+highDst scalar(a) scalar(b)` |
 | `MULADD (lowDst:dest) (highDst:dest) (a:word-source) (b:word-source) (c:word-source) (d:word-source)` | `b0+lowDst 0c highDst scalar(a) scalar(b) scalar(c) scalar(d)` |
-| `NUMEQUAL (dst:dest) (a:word-source) (b:word-source)` | `b0+dst 06 scalar(a) scalar(b)` |
-| `LT (dst:dest) (a:word-source) (b:word-source)` | `b0+dst 07 scalar(a) scalar(b)` |
+| `NUMEQUAL (dst:dest) (a:word-source) (b:word-source)` | `80+dst x y` ([grouped ALU](#grouped-alu)) |
+| `LT (dst:dest) (a:word-source) (b:word-source)` | `80+dst x y` ([grouped ALU](#grouped-alu)) |
 | `REDUCE (mode:reduction) (dst:dest) (lhs:scalar[0..=520]) (rhs:reduction-source) (out:u8<1..=8>)` | `a0+dst scalar(lhs) rhs mode_width` |
 | `SHA256STREAM UPDATE (dst:dest) (state:stream-state) [FRAMED] (segments:vector)` | `10+dst 00 code state_with_mode [q] selectors` |
 | `SHA256STREAM FINALIZE (dst:dest) (n:u8<1..=32>) (state:stream-state) [FRAMED] (segments:vector)` | `10+dst width_count [code [state_with_mode [q]]] selectors` |
@@ -1590,6 +1590,47 @@ bytes. A zero length fails when the loop executes.
 | `PATH (dst:dest) (prefix:scalar) (index:scalar[0..=8]) (mode:path-mode) (widths:width-pair) (node:initial-value)` | `70+dst scalar(prefix) scalar(index) mode widths node` |
 | `PATH TAPBRANCH (dst:reg) (node:scalar__32) (region:region-id) (count:word-source)` | `b0+dst 32 scalar(node) region scalar(count)` |
 | `TXGET (dst:dest) (field:tx-field) [(index:word-source)]` | `b0+dst 30 field [scalar(index)]` |
+
+###### Grouped ALU
+
+Family `8` encodes ten binary operations. The low nibble selects the
+destination. Read both bytes `x y` before checking for a marker.
+The slot is `32 × (x >> 3) + (y >> 3)`. Slots 996 through 1,023
+are structural `SUCCESS` markers. Every other slot selects a mode
+and two groups of eight scalar selectors.
+
+| Mode (decimal) | Operations in mode order | Groups for each operand |
+| --- | --- | --- |
+| 0–3 | `ADD`, `SUB`, `NUMEQUAL`, `LT` | 0–3, 8–15 |
+| 4–7 | `AND`, `OR`, `XOR`, `EQUAL` | 0–5, 8–15 |
+| 8–9 | `BOOLAND`, `BOOLOR` | 0–2, 8–15 |
+
+Construct the slot assignments as follows, using decimal numbers.
+
+1. Visit triples `(mode, left, right)` in lexicographic order, using
+   the groups in the table. Skip `left > right` except for `SUB` and
+   `LT`. Within one group, both operand orders remain valid.
+2. When both groups are below 4, assign the triple to
+   `32 × (4 × floor(mode / 4) + left) + 4 × (mode mod 4) + right`.
+   Save the other triples in visitation order.
+3. Assign the saved triples in order to the remaining slots in
+   increasing order, starting with the lowest unused slot.
+
+The operand tags are `8 × left + (x mod 8)` and
+`8 × right + (y mod 8)`. Interpret each as a scalar selector with
+one change. Tag `0f` selects the loop ordinal `i`. In modes 8 and 9,
+tags `12–17` fail on execution only. For example, `8f 01 02` adds
+`r1` and `r2` and pushes the result to `m0`.
+
+To assemble an instruction, use tag `0f` for `i`. Replace zero strings
+by `b0` in word and Boolean operations. For Boolean operations replace
+nonzero byte literals by `b1`. Keep all literal widths for modes 4–7.
+For symmetric operations, swap the selectors if the left group is
+larger. Look up the triple, then combine its row and column with the
+low three bits of the respective selectors. The
+[table generator](demo/register_alu.py) implements both directions.
+
+###### Other field layouts
 
 For `REDUCE`, bit 7 of `mode_width` is zero for a literal `rhs` byte
 and one for `scalar(rhs)`. Bits 6–3 give the reduction code and bits
@@ -1807,9 +1848,9 @@ as `SUCCESS`. All ranges are inclusive and hexadecimal.
 
 | First byte | Second byte | Reserved symbols |
 | --- | --- | --- |
-| `80–8f` or `f0–ff` | None required | 32 headers in two unused primary families |
+| `f0–ff` | None required | 16 headers in one unused primary family |
 | `51`, `54`, `5a`, or `5b` | None required | Four unused headers in family `5` |
-| `b0–bf` | `03`, `0d–14`, `18–23`, `2f`, `31`, `33–3f`, `a7–af`, or `c0–ff` | 109 unassigned operations, each with all 16 low nibbles |
+| `b0–bf` | `02–09`, `0d–15`, `18–23`, `25–27`, `2f`, `31`, `33–3f`, `a7–af`, or `c0–ff` | 120 unassigned operations, each with all 16 low nibbles |
 
 On reading the first complete marker in a routine or main, stop the
 scan and accept the whole leaf, even in an unused routine or unselected
@@ -1825,6 +1866,11 @@ A `TXGET` with field `0f–ff` forms a marker as soon as the field
 byte is read. A missing field fails the scan. The encoding `bf 32`
 also fails the scan because `PATH TAPBRANCH` requires a register
 destination.
+
+A [grouped ALU](#grouped-alu) header `80–8f` followed by
+`f8–ff` and `20–ff` forms a marker. Either missing byte fails the
+scan. A Boolean literal outside the assigned range is checked only
+when execution reaches the instruction.
 
 A complete four-byte `REDUCE` with mode code 6 through 15 also
 forms a marker. A truncated `REDUCE` fails the scan.
@@ -1927,7 +1973,11 @@ bytes use `B(x) = ceil((x + 9)/64)`. All debits below **add** to
 the dispatch charge. [Execution page reads](#execution-page-reads)
 constrain the presentation without adding a tick debit.
 
-For every vector operand, let `q` be the number of encoded selectors
+An unframed `JOIN` with exactly one scalar selector (`MOVE`) costs
+only dispatch. No vector traversal or output fee applies. A single
+group selector and every framed vector pay the usual fees.
+
+For every other vector operand, let `q` be the number of encoded selectors
 and `m` the total number of segments they contribute. Charge
 `U(q) + U(m)` for that instruction. A scalar selector contributes one
 segment even when its value is empty. A group selector contributes
@@ -1942,12 +1992,13 @@ the current call. Include the length bytes in the `JOIN` output size.
 | --- | --- |
 | `SHA256STREAM UPDATE` | `floor(L/64) + U(m)` |
 | `SHA256STREAM FINALIZE`, including `HASH` | `B(L) + U(m)` |
-| `JOIN`, `SLICE` | `U(output bytes)` |
+| `MOVE` (unframed `JOIN` with one scalar) | Zero |
+| All other `JOIN`, `SLICE` | `U(output bytes)` |
 | `REPEAT` | `U(body bytes)` each time execution enters the loop, plus all executed body instructions |
 | `DIGITS` | Number of digits |
 | `VERIFY_EQUAL`, `EQUAL` | `U(max(len(a),len(b)))` |
 | `SIGHASH` | 25 |
-| `CONST`, `SPECSTR` IDs 0–6, `ARG`, `MOVE` | `U(value bytes)` |
+| `CONST`, `SPECSTR` IDs 0–6, `ARG` | `U(value bytes)` |
 | `TXGET`, `SPECSTR` IDs 16–22, both forms of `TRIM` | Zero |
 | `LOADPATH` | `U(32 × depth)` |
 | `PATH TAPBRANCH` | `1 + U(2 + count) + 4 × count` |
@@ -1970,8 +2021,8 @@ An inline memory selector (`40–7f`) costs the same as a register
 selector. Resolving it adds no ticks. The instruction's own charges
 and any vector traversal charges still apply. For example,
 `REDUCE L1 r0 m0[0] m0[1] 8;` costs one tick even for two 520-byte
-inputs. An explicit `BREAD` of one such value costs 66 ticks including
-dispatch.
+inputs. Copying one of those values with `MOVE r0 m0[0];` also costs
+one tick. The explicit `BREAD r0 m0 0;` costs 66 ticks including dispatch.
 
 The destination `push(m0)` and vector groups `pop(m0):N` pay the
 containing instruction's charges.
@@ -2162,11 +2213,11 @@ with an absolute age on its first access. Packing the count into
 the width code leaves declarations without cursors unchanged. The
 first 63 cursor IDs use a one-byte selector in either mode.
 
-Of the 36 one-byte `SUCCESS` headers, 32 form two complete families,
-`80–8f` and `f0–ff`. Each leaves room for a future instruction to
+Of the 20 one-byte `SUCCESS` headers, 16 form one complete family,
+`f0–ff`. This leaves room for a future instruction to
 select any register or `push(m0)` in its first byte. Compared with
 a two-byte header, this saves one byte per encoded occurrence.
-Family `b` has 109 unassigned operation bytes. The
+Family `b` has 120 unassigned operation bytes. The
 [wide loop proposal](register-script-widerepeat.md) uses the separate
 header `51`.
 
@@ -2424,7 +2475,7 @@ Each row gives **main only**. Prefix it with `00` for the complete program.
 | `b0 00 10 00 01 01 c0 81 00` | Succeed after execution. Slice one bit from the one-byte constant zero. |
 | `90 20 04 00 c0 81 00` | Succeed after execution. Extract one five-bit digit from the one-byte constant zero. |
 | `b0 b1 12 13 c0 88 06 00 00 00 00 00 00 00 c1 28` | Succeed after execution. Multiply two by three and check both eight-byte halves. |
-| `b0 05 10 11 b0 0c 01 00 00 00 00 c0 88 ff ff ff ff ff ff ff ff c1 00` | Succeed. All four inputs are the maximum word. Both outputs equal that word. |
+| `80 10 31 b0 0c 01 00 00 00 00 c0 88 ff ff ff ff ff ff ff ff c1 00` | Succeed. All four inputs are the maximum word. Both outputs equal that word. |
 | `b0 0c 00 12 13 14 15 c0 88 0f 00 00 00 00 00 00 00` | Succeed. Both destinations are `r0`, so the low word of `2 × 3 + 4 + 5` remains. |
 | `b0 0c f0 10 10 10 10` | Fail on execution. The high destination byte `f0` is invalid. |
 | `b0 0c 01 12 13 14` | Fail during the scan. The fourth source of `MULADD` is missing. |
@@ -2434,7 +2485,7 @@ Each row gives **main only**. Prefix it with `00` for the complete program.
 | `54 52 20` | Succeed at the one-byte marker before reaching `VERIFY`. |
 | `b0 0b 21 c0 88 00 01 00 00 00 00 00 00` | Succeed. `SIZE r0 z256;` returns the word for 256. |
 | `60 02 2a 2c c0 2d` | Succeed. Joining `z16` and `z32` produces `z48`. |
-| `b0 04 21 2f c0 28` | Succeed. Adding `z256` and `z128` gives the eight-byte zero word. |
+| `80 10 10 c0 28` | Succeed. Adding `z256` and `z128` gives the eight-byte zero word. |
 | `2f 01 11 a0 40 40 00` | Succeed. With the directory prefix, charge one entry tick, two for `CONST` and one for `REDUCE`, totaling four ticks. |
 | `a0 22 ff 01 c0 82 fe 01` | Succeed. `L1` sums two distances of 255. |
 | `a0 22 ff 00` | Fail on execution. The sum 510 does not fit in one byte. |
@@ -2449,13 +2500,13 @@ Each row gives **main only**. Prefix it with `00` for the complete program.
 | `53 12 00 02 52 20` | Succeed. The immediate `b2` selects the empty true arm. |
 | `20 01 80 53 00 00 00` | Fail on execution. The register holds one byte instead of eight. |
 | `20 01 80 52 00` | Succeed. The byte `80` passes `VERIFY`. |
-| `b0 02 11 11 c0 88 01 00 00 00 00 00 00 00` | Succeed. Equal inputs produce the eight-byte word for one. |
-| `b0 07 11 10 c0 28` | Succeed. The false result of `1 < 0` equals `z8`. |
+| `80 31 71 c0 88 01 00 00 00 00 00 00 00` | Succeed. Equal inputs produce the eight-byte word for one. |
+| `80 11 70 c0 28` | Succeed. The false result of `1 < 0` equals `z8`. |
 | `bf 23` | Succeed at an unassigned operation in family `b`. |
 | `bf 40 00 f0` | Fail during the scan. A memory operation requires a named register. |
 | `55 00 02` | Succeed at the unassigned curve ID 2. |
 | `55 00 fd 02 00 f0` | Fail during the scan. The ID has a nonminimal CompactSize encoding. |
-| `b0 25 11 13 c0 81 02` | Succeed after execution. The XOR of the one-byte constants `01` and `03` is `02`. |
+| `80 31 53 c0 81 02` | Succeed after execution. The XOR of the one-byte constants `01` and `03` is `02`. |
 | `b0 13` | Succeed at the two-byte marker. |
 | `5c 00 f0` | Fail during the scan. The empty directory declares no routine `f0`. |
 | `5a 80 52 20` | Succeed at the single-byte marker `5a`, before the failing `VERIFY`. |
@@ -2489,23 +2540,23 @@ These complete programs use an empty witness stream.
 
 | Program bytes (hex) | Result |
 | --- | --- |
-| `10 30 20 b0 15 11 5c 00 5c 01 c0 11` | Succeed. Main calls `f1`, which calls the earlier `f0`. Both leave `01` in `r0`. |
-| `08 3f 11 b1 15 00 5e 00 00 01 02 c0 12 c1 80` | Succeed. `RESTORE` returns the argument in `r0` and restores `r1` to empty after the copy. |
-| `08 3f 11 b1 15 00 5c 00 00 01 02 c0 12 c1 12` | Succeed. `CLOBBER` leaves both the argument and the copy in place. |
-| `10 30 0f f1 02 00 b1 15 00 20 01 01 5e 01 00 01 02 c0 11 c1 12` | Succeed. Alias `f1` takes one argument and returns only `r1`. The caller recovers its pre-argument `01` in `r0` and receives `02` in `r1`. |
-| `10 60 2f f0 00 40 be 15 01 b1 15 12 5c 00 21 01 01 5e 01 ce 11 c1 11` | Succeed. Main calls `f1` with `EXEC RESTORE`. Nested `f0` copies `r1` to `r14` and overwrites `r1`. Returning from `f1` keeps the copy and restores `r1`. |
+| `10 30 20 60 01 11 5c 00 5c 01 c0 11` | Succeed. Main calls `f1`, which calls the earlier `f0`. Both leave `01` in `r0`. |
+| `08 3f 11 61 01 00 5e 00 00 01 02 c0 12 c1 80` | Succeed. `RESTORE` returns the argument in `r0` and restores `r1` to empty after the copy. |
+| `08 3f 11 61 01 00 5c 00 00 01 02 c0 12 c1 12` | Succeed. `CLOBBER` leaves both the argument and the copy in place. |
+| `10 30 0f f1 02 00 61 01 00 20 01 01 5e 01 00 01 02 c0 11 c1 12` | Succeed. Alias `f1` takes one argument and returns only `r1`. The caller recovers its pre-argument `01` in `r0` and receives `02` in `r1`. |
+| `10 60 2f f0 00 40 6e 01 01 61 01 12 5c 00 21 01 01 5e 01 ce 11 c1 11` | Succeed. Main calls `f1` with `EXEC RESTORE`. Nested `f0` copies `r1` to `r14` and overwrites `r1`. Returning from `f1` keeps the copy and restores `r1`. |
 | `08 20 5c 00 52 20` | Succeed at the self-call in the unused routine, before the failing `VERIFY`. |
 | `10 20 00 5c 01 52 20` | Succeed at the call to an alias of the same body. |
 | `10 20 20 5c 01 52 11 52 20` | Succeed at the call to a later body. |
 | `08 20 5c 01 f0` | Fail during the scan. ID 1 is undeclared. |
 | `08 41 5c 00 00 01 f0` | Fail during the scan. The self-call lacks its literal byte within the routine. |
 | `10 20 20 52 11 5e 00 f0` | Fail during the scan. A routine cannot use `RESTORE` even when calling an earlier body. |
-| `10 31 60 b1 15 00 5d 00 00 01 ff ff 5c 01 c1 81 ff` | Succeed. The batch in `f1` passes the literal `ff` to `f0`. The second `ff` ends the batch. |
+| `10 31 60 61 01 00 5d 00 00 01 ff ff 5c 01 c1 81 ff` | Succeed. The batch in `f1` passes the literal `ff` to `f0`. The second `ff` ends the batch. |
 | `08 20 5d 00 52 20` | Succeed at the complete self-call record before the scan needs a batch terminator. |
 | `08 20 52 11 5d ff` | Fail during the scan. The batch is empty. |
 | `08 20 52 11 5d 00` | Fail during the scan. The batch lacks its terminator. |
-| `08 30 b0 15 30 5d 00 ff` | Fail on execution. The batch supplies no ordinal for `i`. |
-| `08 30 b0 15 30 50 01 03 5d 00 ff c0 11` | Succeed. The batched call sees the two enclosing `REPEAT` ordinals, 0 and 1. |
+| `08 30 60 01 30 5d 00 ff` | Fail on execution. The batch supplies no ordinal for `i`. |
+| `08 30 60 01 30 50 01 03 5d 00 ff c0 11` | Succeed. The batched call sees the two enclosing `REPEAT` ordinals, 0 and 1. |
 
 ### Memory layout examples
 
@@ -2536,7 +2587,7 @@ These complete programs use an empty witness stream.
 | --- | --- |
 | `00 b0 0b 0f` | Succeed. Write `04 00 00 00 00 00 00 00` to `r0`. Charge one entry tick and one dispatch tick. |
 | `00 bf 0b 0f b0 70 c0 88 10 00 00 00 00 00 00 00` | Succeed. Push the size to `m0`, pop it into `r0` and verify the 16-byte program length. |
-| `00 b0 15 0f` | Fail on execution. `MOVE` requires a scalar and `0f` is unassigned there. |
+| `00 60 01 0f` | Fail on execution. `MOVE` requires a scalar and `0f` is unassigned there. |
 
 For a routine shared across five states, concatenate `08 30 b0 0b 0f 22`,
 a one-byte length `n`, `n` zero bytes and `5c 00 b1 2c 00`. Main

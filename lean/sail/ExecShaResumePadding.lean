@@ -24,7 +24,7 @@ theorem pad.bound (n : Nat) : (pad n).length ≤ 64 := by
   omega
 
 theorem pad.source (ro : Constants domain m) (n : Nat) :
-    SourceOp.Borrow domain m 0x1bb80 (pad n) := by
+    SourceOp.Borrow domain m 0x1c510 (pad n) := by
   have src := ro.pad.take ((119-n%64)%64+1)
   rw [List.take_cons (by omega),Nat.add_sub_cancel,List.take_replicate,Nat.min_eq_left (by omega)] at src
   exact src
@@ -67,7 +67,7 @@ theorem Code.pad (code : Code (loadLinked text 0) start update) (image : Link.Im
     change (st.count <<< 3)%2^64 = _
     rw [Nat.shiftLeft_eq]
     omega
-  refine kept.invoke sha image call ro (ret := start+215) (p := 0x1bb80) rfl ctx rfl (pad.size ok.1)
+  refine kept.invoke sha image call ro (ret := start+215) (p := 0x1c510) rfl ctx rfl (pad.size ok.1)
     (pad.source (live.writes.ro live.stack ro) st.count)
     (fun _ => .inl (by omega)) (by omega) ?_
   intro back f u a next after regs

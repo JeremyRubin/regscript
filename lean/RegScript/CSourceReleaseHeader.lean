@@ -25,7 +25,8 @@ private def dst (h : UInt8) := h.toNat &&& fields.mask
 private def route (h : UInt8) : Route :=
   let op := h.toNat >>> fields.shift
   let rep := cEnumValue! "OP_REPEAT"
-  if fields.marker ⟨h.toNat,op,dst h,rep⟩ then .marker
+  -- ActiveReader handles ALU and LOADPATH before entering this fallback.
+  if fields.isAlu op || h == 0xcf || fields.marker ⟨h.toNat,op,dst h,rep⟩ then .marker
   else if fields.isRepeat op then .loop
   else if fields.isPolicy op then .policy
   else .base
@@ -159,7 +160,7 @@ private instance (h : UInt8) (r : Route) : Decidable (family h r) := by
 
 private theorem families (h : UInt8) : family h (route h) := by
   have table : ∀ i : Fin 256, family i.val.toUInt8 (route i.val.toUInt8) := by
-    simp only [route,HeaderDispatch.marker_eq,HeaderDispatch.repeat_eq,HeaderDispatch.policy_eq]
+    simp only [route,HeaderDispatch.alu_eq,HeaderDispatch.marker_eq,HeaderDispatch.repeat_eq,HeaderDispatch.policy_eq]
     decide +kernel
   simpa using table ⟨h.toNat, h.toNat_lt⟩
 

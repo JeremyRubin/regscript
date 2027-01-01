@@ -21,12 +21,12 @@ variable {domain : Nat → Prop} {v w t u : Registers} {s : Cpu} {m a c : RAM}
 theorem Cursor.selectState (h : Cursor domain v w pc p len a m (z::bs))
     (code : WalkBatch.Extended.Stream (loadLinked text 0) start byte)
     (leaf : Link.Leaf text byte rsByteBytes)
-    (hit : Link.AtPC text domain s fuel (start+186) w a)
+    (hit : Link.AtPC text domain s fuel (start+201) w a)
     (fields : Metadata v a 160 (x.toNat+1) 0 framed) (tag : Field v a 1240 y.toNat)
     (ok : allowed x z) :
     ∃ n t c, Cursor domain v t pc p len c m bs ∧
       Metadata v c z.toNat (x.toNat+1) 0 framed ∧ Field v c 1240 y.toNat ∧
-      Link.AtPC text domain s n (start+198) t c := by
+      Link.AtPC text domain s n (start+213) t c := by
   obtain ⟨n, u, r, live, mode, keep, back⟩ :=
     h.read code.state leaf hit (by decide) (by decide)
   let q := put (put u 10 (rv.signed 8 z.toNat)) 11 (rv.plus 0 (2^64-96))
@@ -39,7 +39,7 @@ theorem Cursor.selectState (h : Cursor domain v w pc p len a m (z::bs))
       rv.signed 8 i.val ≠ rv.plus 0 (2^64-96) ∧
       (rv.signedKey (rv.signed 8 i.val) < rv.signedKey 0 ↔ ¬ UInt8.ofFin i < 128)
       by decide +kernel) z.toFin valid
-  have next : Link.AtPC text domain s (n+3) (start+194) q r := by
+  have next : Link.AtPC text domain s (n+3) (start+209) q r := by
     apply back.then_segment leaf.toImage (by decide)
     rw [code.iv, live.addr (pos := 1236) (by decide)]
     refine Link.Reaches.load (live.local (by decide)) mode ?_
@@ -80,12 +80,12 @@ theorem Metadata.setCount {mode n : Nat} (h : Metadata v a mode width_ count fra
 theorem Cursor.shortCount (h : Cursor domain v w pc p len a m bs)
     (code : WalkBatch.Extended.Stream (loadLinked text 0) start byte)
     (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+198) w a)
+    (hit : Link.AtPC text domain s fuel (start+213) w a)
     (fields : Metadata v a z.toNat width_ 0 framed) (tag : Field v a 1240 y.toNat)
     (extra : ¬ simple y) (limit : y.toNat ≤ 199) :
     ∃ n t c, Cursor domain v t pc p len c m bs ∧
       Metadata v c z.toNat width_ (y.toNat%8-1) framed ∧ t 10 = y.toNat%8-1 ∧
-      Link.AtPC text domain s n (if y.toNat%8-1 ≠ 6 then start+41 else start+204) t c := by
+      Link.AtPC text domain s n (if y.toNat%8-1 ≠ 6 then start+41 else start+219) t c := by
   have valid : 0 < y.toNat%8 := by unfold simple at extra; omega
   have eq : short rv y.toNat = y.toNat%8-1 ∧ rv.byte (short rv y.toNat) = y.toNat%8-1 :=
     (show ∀ i : Fin 256, 0 < i.val%8 →

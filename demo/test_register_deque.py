@@ -12,9 +12,9 @@ from register_fips205 import emit, static_repeat
 from register_policy import PolicyOp as P, word
 from register_vm import (
     DEQUE_LEAF_VERSION, MAX_ITEM, Op, STACK_DEST, STACK_LEAF_VERSION,
-    execute_register, hash_widths, policy_const as flat_const, policy_op, stack_items,
+    execute_register, hash_widths, policy_const as flat_const, stack_items,
 )
-from register_encoding import branch, constant, hash_segments, verify_equal
+from register_encoding import branch, constant, hash_segments, policy_op, verify_equal
 from script_vm import ScriptFailure
 
 
@@ -57,8 +57,8 @@ class RegisterDequeTest(unittest.TestCase):
         check = (bank_op(BankOp.POPFRONT, 0, 1) + verify(1, value)
                  + bank_op(BankOp.POP, 0, 1) + verify(1, value))
         result = run(deque_program(banks, start + move + check))
-        # MOVE costs one dispatch and two ticks for the copy.
-        self.assertEqual(result.budget_spent, 35)
+        # An unframed single scalar JOIN costs only the dispatch.
+        self.assertEqual(result.budget_spent, 33)
         with self.assertRaisesRegex(ScriptFailure, "full"):
             run(deque_program(banks, start + move + move))
 
@@ -115,7 +115,7 @@ class RegisterDequeTest(unittest.TestCase):
             uint(1) + uint(520) + uint(1001) + b"\0",
             uint(1) + uint(1040) + uint(1000) + b"\0",
             bytes.fromhex("01 80 00 01 00"), bytes.fromhex("01 00 01 00"),
-            bytes.fromhex("00 01 00"), bytes.fromhex("00 02 02 02 b0 15"),
+            bytes.fromhex("00 01 00"), bytes.fromhex("00 02 02 02 60 01"),
             deque_program([], branch(0x20, bytes.fromhex("b0 40 ff 80 00"))),
             deque_program([], branch(0x20, bytes.fromhex("bf 60"))),
         ):
@@ -312,7 +312,7 @@ class RegisterDequeTest(unittest.TestCase):
             run(deque_program([], bytes.fromhex("b0 40")))
 
     def test_unassigned_policy_markers(self):
-        for kind in (3, *range(0x0d, 0x15), *range(0x18, 0x24)):
+        for kind in (*range(2, 10), *range(0x0d, 0x16), *range(0x18, 0x24), 0x25, 0x26, 0x27):
             for dst in range(16):
                 marker = bytes((0xb0 + dst, kind))
                 run(deque_program([], marker + b"\xb0"))

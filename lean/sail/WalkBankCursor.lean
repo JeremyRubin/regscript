@@ -38,7 +38,7 @@ theorem Cell.read {size ptr value : Nat} (f : Cell domain v m size ptr value)
 
 theorem Reader.miss (r : Reader text start site byte take word cursor)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (cursor+39) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+455))
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+463))
     (back : w 1 = address (site+61)) :
     Step text domain s v pc p len m wire none := by
   obtain ⟨_, code⟩ := r.cursor

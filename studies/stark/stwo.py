@@ -671,7 +671,7 @@ def indexed_literal(dst, values, index_constant=encode_script_num):
     return branch(0, len(values))
 
 
-def lower(step, args, dsts):
+def lower(step, args, dsts, *, policy_op=policy_op):
     """Emit published RegScript bytes for one lifted operation."""
     op = step.op
     dst = dsts[0] if dsts else None

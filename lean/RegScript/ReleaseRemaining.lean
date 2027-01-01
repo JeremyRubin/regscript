@@ -330,7 +330,7 @@ private theorem performBound (op : Opcode) (ctx : TxGet.Context) (host : Host)
   | _ =>
     apply covered
     simp only [Opcode.perform, Trim.trim, region, TapPath.loadPath, txGet, StreamingSha.join,
-      Extensions.chain, chainStart, withIndex, Bool.false_eq_true, if_false, setBank]
+      StreamingSha.singleCode, Extensions.chain, chainStart, withIndex, Bool.false_eq_true, if_false, setBank]
     fuel_steps
 
 attribute [local semireducible] Bounded Paid
@@ -378,7 +378,13 @@ private theorem activeBound (ctx : TxGet.Context) (host : Host) :
   refine ⟨b.debit,b.dispatch,b.source,b.write,b.move,?_,b.restore,b.bank⟩
   intro os pc h bs s t ok
   cases sel : opcode h bs with
-  | none => simp only [services, sel] at ok; exact b.ordinary os pc h bs s t ok
+  | none =>
+    simp only [services, sel] at ok
+    cases step : Alu.operands h bs with
+    | none => rw [step] at ok; contradiction
+    | some pair =>
+      rw [step] at ok
+      exact b.ordinary os pc pair.1 pair.2 s t ok
   | some op =>
     simp only [services, sel] at ok
     obtain ⟨⟨_,u⟩,applied,rest⟩ := Option.bind_eq_some_iff.mp ok

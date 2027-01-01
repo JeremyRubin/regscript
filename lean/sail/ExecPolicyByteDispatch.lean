@@ -15,12 +15,12 @@ variable {domain : Nat → Prop} {v w : Registers} {s : Cpu} {m : RAM}
   {text : List Nat} {pc policy fuel i j : Nat} {xs ys : Bytes}
 
 private theorem DispatchCode.width (code : DispatchCode (loadLinked text 0) policy)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+262) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+260) w m)
     (active : Active domain v w pc m)
     (first : Pair.Span domain v m 576 i xs) (second : Pair.Span domain v m 560 j ys)
     (leftSafe : Safe v i xs) (rightSafe : Safe v j ys)
     (right : w 10 = ys.length) (left : w 11 = xs.length) (limit : max xs.length ys.length ≤ 520) :
-    ∃ n u, Ready domain v u pc m i j xs ys ∧ Link.AtPC text domain s n (policy+265) u m := by
+    ∃ n u, Ready domain v u pc m i j xs ys ∧ Link.AtPC text domain s n (policy+263) u m := by
   have select := code.sizes rv w
   dsimp only at select
   rw [right, left, show rv.plus xs.length 0 = xs.length from Nat.mod_eq_of_lt (by omega)] at select
@@ -47,10 +47,10 @@ private theorem Ready.tag (ready : Ready domain v w pc m i j xs ys) (kind : Nat)
     ready.rightSize, ready.leftSize, ready.size, ready.bound⟩
 
 private theorem DispatchCode.dispatch (code : DispatchCode (loadLinked text 0) policy)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+265) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+263) w m)
     (ready : Ready domain v w pc m i j xs ys) :
     ∃ n u, Ready domain v u pc m i j xs ys ∧ Link.AtPC text domain s n
-      (if v 12 = 41 then policy+475 else if v 12 = 40 then policy+269 else policy+487) u m := by
+      (if v 12 = 41 then policy+464 else if v 12 = 40 then policy+267 else policy+476) u m := by
   have rev := code.reverse rv w
   dsimp only at rev
   rw [ready.kind, show put w 12 (rv.plus 0 41) 12 = 41 from rfl] at rev
@@ -74,14 +74,14 @@ private theorem DispatchCode.dispatch (code : DispatchCode (loadLinked text 0) p
 
 theorem DispatchCode.run (code : DispatchCode (loadLinked text 0) policy)
     (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+261) w m)
+    (hit : Link.AtPC text domain s fuel (policy+259) w m)
     (active : Active domain v w pc m)
     (first : Pair.Span domain v m 576 i xs) (second : Pair.Span domain v m 560 j ys)
     (leftSafe : Safe v i xs) (rightSafe : Safe v j ys)
     (right : w 10 = ys.length) (limit : max xs.length ys.length ≤ 520) :
     ∃ n u, Ready domain v u pc m i j xs ys ∧ Link.AtPC text domain s n
-      (if v 12 = 41 then policy+475 else if v 12 = 40 then policy+269 else policy+487) u m := by
-  have step : Link.AtPC text domain s (fuel+1) (policy+262) (put w 11 xs.length) m := by
+      (if v 12 = 41 then policy+464 else if v 12 = 40 then policy+267 else policy+476) u m := by
+  have step : Link.AtPC text domain s (fuel+1) (policy+260) (put w 11 xs.length) m := by
     have := active.stack.top
     have := active.stack.fits 2
     apply hit.then_segment image (by decide)

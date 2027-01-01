@@ -10,13 +10,10 @@ from fixtures import VECTOR_DIR, load_vector
 from inline_repeat import read_compact_size
 from p2mr_transport import WHOLE_LIMIT, ZSTD, decode_program, encode_program, relay_programs
 from register_deque import Routine, batch, call_routine, deque_program
-from register_encoding import branch, constant, load_builtin_curve, schnorr_verify
+from register_encoding import branch, constant, load_builtin_curve, policy_op, schnorr_verify
 from register_fips205 import emit
 from register_validation import RegisterInput, verify_register_transaction
-from register_vm import (
-    BLOCK_COMPUTE_LIMIT, DEQUE_LEAF_VERSION, Op, PolicyOp,
-    policy_arg, policy_op,
-)
+from register_vm import BLOCK_COMPUTE_LIMIT, DEQUE_LEAF_VERSION, Op, PolicyOp, policy_arg
 from script_vm import ScriptFailure, serialize_witness, witness_size
 
 
@@ -80,8 +77,8 @@ class TransactionValidationTests(unittest.TestCase):
                                             plans=plans), (code,))
 
     def test_same_signature_raw_and_zstd(self):
-        for profile, ticks in (("wct", 2965), ("wct-radix64", 2098), ("wct5", 2608),
-                               ("wct-fast", 2855), ("wct-cold", 4390)):
+        for profile, ticks in (("wct", 2966), ("wct-radix64", 2098), ("wct5", 2615),
+                               ("wct-fast", 2852), ("wct-cold", 4385)):
             vector = load_vector(f"deque/{profile}.json")
             code = bytes.fromhex(vector["program"])
             stream = bytes.fromhex(vector["stream"])
@@ -115,7 +112,7 @@ class TransactionValidationTests(unittest.TestCase):
             witness.append(raw[pos:pos + size])
             pos += size
         proof, item, control = witness
-        self.assertEqual((item[:1], len(item), witness_size(witness)), (ZSTD, 2373, 46354))
+        self.assertEqual((item[:1], len(item), witness_size(witness)), (ZSTD, 2366, 46347))
         code = decode_program(item, witness_size(witness))
         self.assertEqual(encode_program(code), item)
         tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION,
@@ -125,7 +122,7 @@ class TransactionValidationTests(unittest.TestCase):
 
         entry = RegisterInput(tx.context, tuple(witness))
         left, (receipt,) = verify_register_transaction((entry,), 62000)
-        self.assertEqual((left, receipt.budget_spent, receipt.budget_remaining), (0, 180095, 67905))
+        self.assertEqual((left, receipt.budget_spent, receipt.budget_remaining), (0, 178660, 69340))
         self.assertEqual((receipt.decoded_positions, receipt.hash_calls), (94293, 827))
         changed = bytearray(proof)
         changed[95] ^= 1  # Low byte of the signature scalar.

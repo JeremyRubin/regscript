@@ -21,7 +21,7 @@ variable {e : Main} {k : Scope} {pos policy word take reader writer n : Nat}
   {s : Cpu} {w t : Registers} {z m : RAM} {work : Work} {calls : UInt32}
 
 theorem sizeWrite
-    (put : PolicyOp.Size.AtWord e.text e.domain s t (e.start+532) word m n)
+    (put : PolicyOp.Size.AtWord e.text e.domain s t (e.start+541) word m n)
     (saved : WalkCaller e.domain e.v w t e.caller e.pc z e.site e.owner)
     (top : t 2+96 = e.v 2) (machine : t 10 = e.v 10) (dst : t 13 = b.toNat%16)
     (spills : WalkSpills e.v m z)
@@ -29,7 +29,7 @@ theorem sizeWrite
       e.addr e.bytes work calls (k.reader e.activation e.dir pos rest) e.activation.stack)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
-    (origin : e.addr = 0x1b4d0)
+    (origin : e.addr = 0x1b658)
     (control : ControlCode e.text e.bytes e.addr e.site e.start l policy take reader)
     (code : PolicyOp.WriteWord.Code (loadLinked e.text 0) word writer) :
     ∃ a u, ReadStep e.v a m ∧

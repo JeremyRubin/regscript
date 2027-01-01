@@ -8,7 +8,7 @@ open Verifier BaseOp.ReductionLoop
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 12000000 in
-theorem reduction_l1 : L1Code code 4169 := by
+theorem reduction_l1 : L1Code code 4178 := by
   constructor
   all_goals first | rw [Indexed.replay_eq] | rw [Indexed.direct_eq]
   · intro op w; rfl

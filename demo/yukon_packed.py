@@ -2,11 +2,11 @@
 
 from register_deque import BankOp, bank_op
 from register_encoding import (
-    Reduction, branch, constant, digits as digits_of, hash_segments, reduce_bytes, slice_value, verify_equal,
+    Reduction, branch, constant, digits as digits_of, hash_segments, policy_op, reduce_bytes, slice_value, verify_equal,
 )
 from register_fips205 import ITERATION, NEXT_ITEM, byte, emit, static_repeat
 from register_policy import PolicyOp
-from register_vm import STACK_DEST, Op, hash_widths, policy_op, stack_items
+from register_vm import STACK_DEST, Op, hash_widths, stack_items
 from yukon_portable import (
     CHAINS, COUNTER_BYTES, DIGIT_BITS, END, FORS_HEIGHT, FORS_TREES, HEIGHT, LAYERS, N, TARGET,
 )

@@ -33,7 +33,7 @@ structure PolicySpace (v : Registers) (origin size addr n : Nat) : Prop where
 theorem EffectCall.stack (call : EffectCall v t start kind)
     (entry : DequeCaller domain v caller pc)
     (space : PolicySpace v origin program.length addr bytes.length) :
-    PolicyOp.Stack domain t (start+442) := by
+    PolicyOp.Stack domain t (start+426) := by
   have := call.sp
   have := space.room
   refine ⟨call.fits, call.link, by omega, ?_⟩

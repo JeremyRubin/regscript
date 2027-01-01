@@ -35,7 +35,7 @@ theorem BaseHandler.txGet
     (fields : Extensions.Opcode.txGet.frame (b.toNat%16) ((0x30::args)++rest) =
       some (.op (0x30::args) rest))
     (entry : ExtensionEntry e lengths storage k (pos+2) (args++rest) b st s a m work calls cursor
-      (ext+154) w t u) :
+      (ext+135) w t u) :
     ServiceRun svc (e.model (invariant e (Cells e lengths storage))
         (Extensions.services svc.txContext host) defs) s
       ((Extensions.services svc.txContext host).ordinary k.ids pos b (0x30::args) st)

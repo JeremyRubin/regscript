@@ -15,6 +15,7 @@ structure Fields where
   shift : Nat
   mask : Nat
   primary : Inputs → Bool
+  isAlu : Nat → Bool
   marker : Inputs → Bool
   isRepeat : Nat → Bool
   isPolicy : Nat → Bool
@@ -26,6 +27,7 @@ private def family : Expr → Option (Nat → Bool)
   | .op cmp "int" op (.convert .integral "unsigned int" (.enumVal name)) => do
     guard (word "op" op)
     let value ← match name with
+      | "OP_ALU" => some (cEnumValue! "OP_ALU")
       | "OP_REPEAT" => some (cEnumValue! "OP_REPEAT")
       | "OP_POLICY" => some (cEnumValue! "OP_POLICY")
       | _ => none
@@ -58,11 +60,12 @@ private def banks : Expr → Option (Nat × Nat)
 def decode (a : HeaderArms.Arms) (packed : PackedArms.Arms) : Option Fields := do
   let (shift,mask) ← HeaderOperand.parts a.split
   let primary ← HeaderOperand.test a.primary
+  let isAlu ← family a.alu
   let marker ← HeaderOperand.test (← markerTest a.early)
   let isRepeat ← family a.repeatTest
   let isPolicy ← family a.policyTest
   let (lo,hi) ← banks packed.bankTest
-  return ⟨shift,mask,primary,marker,isRepeat,isPolicy,← charge a.charge,lo,hi⟩
+  return ⟨shift,mask,primary,isAlu,marker,isRepeat,isPolicy,← charge a.charge,lo,hi⟩
 
 def fields := (decode HeaderArms.arms PackedArms.arms).get (by rfl)
 
@@ -83,20 +86,19 @@ before the shared walker examines markers or dispatches a base handler. -/
 theorem primary_eq (s : Inputs) :
     fields.primary s = (s.header == 0x5f || s.header == 0xcf || s.op == 1 || s.op == 6) := by rfl
 
-/-- The shared marker test is reached only after the primary test fails. -/
-theorem marker_eq (s : Inputs) :
-    fields.marker s = (s.op == 8 || s.op == 15 || s.header == 0xcf) := by rfl
+theorem alu_eq (op : Nat) : fields.isAlu op = (op == 8) := by rfl
 
-/-- LOADPATH occupies 0xcf. Only groups 8 and 15 remain immediate markers. -/
+theorem marker_eq (s : Inputs) : fields.marker s = (s.op == 15) := by rfl
+
+/-- Group 8 must consume both fields before it can return a marker. -/
 theorem immediate_marker (h : UInt8) :
     let s : Inputs := ⟨h.toNat,h.toNat >>> fields.shift,h.toNat &&& fields.mask,5⟩
-    (!fields.primary s && fields.marker s) = (h.toNat / 16 == 8 || h.toNat / 16 == 15) := by
+    (!fields.primary s && !fields.isAlu s.op && fields.marker s) = (h.toNat / 16 == 15) := by
   dsimp only
-  rw [primary_eq,marker_eq, (Prod.mk.inj (split_eq h)).1]
+  rw [primary_eq,alu_eq,marker_eq, (Prod.mk.inj (split_eq h)).1]
   have table : ∀ n : Fin 256,
       (!(n.val == 0x5f || n.val == 0xcf || n.val / 16 == 1 || n.val / 16 == 6) &&
-        (n.val / 16 == 8 || n.val / 16 == 15 || n.val == 0xcf)) =
-        (n.val / 16 == 8 || n.val / 16 == 15) := by decide +kernel
+        !(n.val / 16 == 8) && (n.val / 16 == 15)) = (n.val / 16 == 15) := by decide +kernel
   exact table ⟨h.toNat,h.toNat_lt⟩
 
 /-- The execution arm increments dispatches only after a successful

@@ -9,7 +9,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem policy_schnorr_read : PolicyOp.Schnorr.ReadCode text rodata dataAddress 5333 3552 := by
+theorem policy_schnorr_read : PolicyOp.Schnorr.ReadCode text rodata dataAddress 5342 3561 := by
   refine ⟨?_, ?_, ?_, ?_⟩
   · intro domain m rom
     exact PolicyOp.Target.ofData rom (by decide +kernel) (by decide +kernel) (by decide)

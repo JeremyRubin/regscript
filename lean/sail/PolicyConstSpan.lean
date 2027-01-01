@@ -122,7 +122,6 @@ theorem Linked.transfer {operand writer : Nat}
   rw [if_neg (by omega)] at test
   have start := back.then_tail image (by decide) test
   let a := Const.span v m p len xs rest
-  let t := put (put u 12 (payload p len xs rest)) 13 xs.length
   have := active.stack.top
   have := active.stack.fits 2
   have payloadBytes := span.borrow input active.stack wire room apart
@@ -137,13 +136,8 @@ theorem Linked.transfer {operand writer : Nat}
     unfold a Const.span
     rw [read_disjoint _ _ _ _ _ _ (by omega), read_disjoint _ _ _ _ _ _ (by omega)]
     exact read_store _ _ _ _ (by omega)
-  have write : Link.AtPC text domain s (fuel+26) (policy+767) t a := by
-    apply start.then_segment image (k := 3) (by decide)
-    rw [linked.code.payload, live.sp,
-      show rv.plus (base v) 16 = base v+16 from Nat.mod_eq_of_lt (by omega),
-      show rv.plus (base v) 24 = base v+24 from Nat.mod_eq_of_lt (by omega)]
-    exact Link.Reaches.load (fun i lo hi => live.stack.mapped i (by omega) (by omega)) ptr
-      (.load (fun i lo hi => live.stack.mapped i (by omega) (by omega)) length (.tail _ _ _ _))
+  have jump := start.then_tail image (by decide) (linked.code.payload rv u)
+  have write := handler.loadSpan image jump live.toFrame ptr length
   exact ⟨_, handler.transfer image write ((live.put 12 _ (by decide)).put 13 _ (by decide))
     live.machine live.dest rfl rfl payloadBytes⟩
 

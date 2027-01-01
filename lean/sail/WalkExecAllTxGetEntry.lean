@@ -22,20 +22,20 @@ variable {e : Main} {lengths storage slots start policy take reader writer cell 
 
 theorem ExtensionEntry.txField
     (h : ExtensionEntry e lengths storage k pos (field::rest) b st s a m work calls cursor
-      (ext+154) w t u)
+      (ext+135) w t u)
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (simple : Extended.Simple (loadLinked e.text 0) ext sites.byte)
     (known : field.toNat ≤ 14) :
     ∃ q z, ExtensionEntry e lengths storage k (pos+1) rest b st s a z work calls cursor
-      (ext+415) w t q ∧ q 13 = field.toNat ∧ q 14 = ExtensionOp.TxGet.indexFlag (q 13) := by
+      (ext+430) w t q ∧ q 13 = field.toNat ∧ q 14 = ExtensionOp.TxGet.indexFlag (q 13) := by
   obtain ⟨r, c, current, slot⟩ := h.readField handler simple.tx (by decide)
   obtain ⟨n, hit⟩ := current.hit
   let q := put (put r 13 field.toNat) 10 14
-  have next : Link.AtPC e.text e.domain s (n+3) (ext+400) q c := by
+  have next : Link.AtPC e.text e.domain s (n+3) (ext+415) q c := by
     have := current.frame.stack.top
     have := current.frame.stack.fits 2
     apply hit.then_segment handler.move.image (by decide)
-    change Link.Reaches _ (runSegment _ rv 3 (ext+159) r) _ _
+    change Link.Reaches _ (runSegment _ rv 3 (ext+140) r) _ _
     rw [simple.txField, current.frame.sp,
       show rv.plus (ExtensionOp.base t) 1240 = ExtensionOp.base t+1240 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun i lo hi => current.frame.stack.mapped i (by omega) (by omega))
@@ -46,7 +46,7 @@ theorem ExtensionEntry.txField
   obtain ⟨delta,flag,mode⟩ := simple.txIndex rv q field rfl (ExtensionOp.TxGet.indexFlag_eq field)
   rw [if_pos (show q 19 = 0 from current.execute)] at mode
   let shifted := put q 10 delta
-  have atFlag : Link.AtPC e.text e.domain s (n+3+2) (ext+414) shifted c :=
+  have atFlag : Link.AtPC e.text e.domain s (n+3+2) (ext+429) shifted c :=
     next.then_tail handler.move.image (by decide) mode
   let dst := put shifted 14 (rv.ltU (shifted 10) 7)
   have frame : ExtensionOp.Frame e.domain t dst (e.start+144) c := by
@@ -59,7 +59,7 @@ theorem ExtensionEntry.txField
 
 theorem ExtensionEntry.txTable
     (h : ExtensionEntry e lengths storage k pos (args++rest) b st s a m work calls cursor
-      (ext+415) w t u)
+      (ext+430) w t u)
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (table : ∃ ptr, readLE a 8 (e.v 10+8) = ptr ∧ ServiceTable e svc a ptr) :
     ∃ ptr, ExtensionOp.Table e.text e.domain svc.transaction (u 8) ptr m ∧

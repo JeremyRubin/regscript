@@ -39,7 +39,7 @@ theorem retain {offset size : Nat} (h : Caller domain v pc p len)
 
 private theorem Long.output (r : Long text start site take)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+37) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+377))
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+385))
     (input : OperandReader (v 12) p len a bs) (dst : w 8 = base v+40)
     (status : rv.mask (rv.join (w 13) (w 14)) 1 = if programValid f x b d then 1 else 0) :
     OperandStep text domain s v pc p len m
@@ -70,7 +70,7 @@ private theorem Long.output (r : Long text start site take)
 
 theorem Long.decodeProgram (r : Long text start site take)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+22) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+377))
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+385))
     (input : OperandReader (v 12) p len a bs) (dst : w 8 = base v+40)
     (first : w 13 = f.toNat) (second : w 14 = x.toNat) (third : w 15 = b.toNat) :
     OperandStep text domain s v pc p len m

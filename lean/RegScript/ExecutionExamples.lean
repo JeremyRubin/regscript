@@ -47,6 +47,10 @@ private def host : ReleaseMachine.Host where
   context := ⟨id, id, id, fun _ _ _ _ => false, fun _ _ => none, 0, 0, 0⟩
   schnorr := fun _ _ _ _ => none
 
+private def context : Extensions.TxGet.Context :=
+  let tx : Host.Tx := ⟨2, 0, [⟨Vector.replicate 32 0, 0, ⟨1, [0x51]⟩, 0⟩], []⟩
+  ⟨tx, ⟨0, by decide⟩, false, fun _ => none⟩
+
 -- The framed handler starts after the one-tick dispatch charge.
 private def product (head : UInt8) (args : Bytes) (ticks : Nat) : Option ReleaseMachine.State :=
   ReleaseMachine.sourceOrdinary host [] 0 head args
@@ -76,7 +80,7 @@ private def padding (n : Nat) : Bytes :=
   let join := fun count : Nat => [0x60,count.toUInt8] ++ List.replicate count 0x11
   let rest := n-66*k
   (List.replicate k (join 64)).flatten ++
-    (if rest=67 then [0xb0,0x15,0x11] ++ join 62 else join (rest-2))
+    (if rest=67 then [0x60,1,0x11] ++ join 62 else join (rest-2))
 
 /-- The ten-byte directory puts routine 0 and its zero-arity alias 1 on page 0.
 Routine 3 starts on page 1. Padding routines 2 and 4 place main at
@@ -86,20 +90,20 @@ private def program (base : Nat) (main : Bytes) : Bytes :=
   let descriptor := 16*n
   let sizes : Bytes := [40,49,0,0xb0,0xfe,1,48,(128+descriptor%128).toUInt8,
     (128+descriptor/128%128).toUInt8,(descriptor/16384).toUInt8]
-  sizes ++ [0xb0,0x15,0x11] ++ padding 2035 ++ [0xb1,0x15,0x11] ++ padding n ++ main
+  sizes ++ [0x60,1,0x11] ++ padding 2035 ++ [0x61,1,0x11] ++ padding n ++ main
 
 private def run (slot : UInt8) (base : Nat) (main : Bytes) (stream : Bytes := []) :
     Option (Nat × Nat) := do
   let code := program base main
   guard (code.length = base+main.length)
   let watch := PageRead.span ⟨#[slot]⟩ code.length
-  let (s,f) ← ExecutionReads.body host code stream 1000000 watch 0
+  let (s,f) ← ExecutionReads.activeBody context host code stream 1000000 watch 0
   return (s.dispatched, f)
 
 -- The host supplies no program bytes. Main and callees must both see
 -- the full leaf, including its directory.
 private def output (code : Bytes) (ticks : Nat := 100) : Option Bytes :=
-  (ReleaseInterpreter.run host code [] ticks).map fun s => s.registers 0
+  (Extensions.run context host code [] ticks).map fun s => s.registers 0
 
 -- Neither product can consume a partial selector list. The scanner
 -- skips all selectors, including bytes that would be markers as headers.
@@ -121,13 +125,13 @@ example (d : Directory) (mode : Option Nat) :
 
 -- The directory is paid and all spans must fit before a routine marker
 -- can skip malformed trailing code. Earlier scan errors still reject.
-#guard output [16,16,16,0x80,0xb0,0xb0] 2 == some []
-#guard output [16,16,16,0x80,0xb0,0xb0] 1 == none
-#guard output [16,16,16,0xb0,0x80,0xb0] 2 == none
-#guard output [16,16,48,0x80,0xb0] 2 == none
+#guard output [16,16,16,0xf0,0xb0,0xb0] 2 == some []
+#guard output [16,16,16,0xf0,0xb0,0xb0] 1 == none
+#guard output [16,16,16,0xb0,0xf0,0xb0] 2 == none
+#guard output [16,16,48,0xf0,0xb0] 2 == none
 #guard output [8,48,0x20,255,6,0xb0] 1 == none
 #guard output [8,48,0x20,255,7,0xb0] 1 == some []
-#guard output [8,48,0x20,1,0x80,0xb0] 1 == none
+#guard output [8,48,0x20,1,0xf0,0xb0] 1 == none
 
 -- REDUCE needs both selectors and the entire flag byte. The last
 -- assigned mode still requires execution, including its source checks.
@@ -222,7 +226,7 @@ private def branch : Bytes := [0,8,0x53,0,2,0,0x5c,1]
 
 -- REPEAT's body straddles the eviction. Only the second iteration
 -- would read the evicted first byte.
-private def repeatBody (last : UInt8) : Bytes := [0x50,last,3,0xb1,0x15,0x11]
+private def repeatBody (last : UInt8) : Bytes := [0x50,last,3,0x61,1,0x11]
 #guard run 63 (boundary-4) (repeatBody 0) == some (2, 64)
 #guard run 63 (boundary-4) (repeatBody 1) == none
 #guard run 0 (boundary-4) (repeatBody 1) == some (3, 64)
@@ -248,10 +252,8 @@ private def literalRecord : Bytes := [0x5d,0,0,1,42,0xff]
 -- that page prevents the call. An unassigned selector ends preflight
 -- before either instruction can issue a logical page read.
 private def active (slot selector : UInt8) : Option (Nat × Bytes) := do
-  let tx : Host.Tx := ⟨2, 0, [⟨Vector.replicate 32 0, 0, ⟨1, [0x51]⟩, 0⟩], []⟩
-  let ctx : Extensions.TxGet.Context := ⟨tx, ⟨0, by decide⟩, false, fun _ => none⟩
   let code := program boundary [0xb1,0x30,selector,0x5c,1]
-  let s ← ExecutionReads.activeRun ctx (some ⟨#[slot]⟩) host code [] 1000000
+  let s ← ExecutionReads.activeRun context (some ⟨#[slot]⟩) host code [] 1000000
   return (s.dispatched, s.registers 1)
 
 #guard active 0 0 == none

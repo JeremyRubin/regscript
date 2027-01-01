@@ -32,9 +32,9 @@ def PathAddress (e : Main) (s : Cpu) (lengths storage : Nat) (k : Scope) (pos : 
   | none => e.result none s
   | some (pre, index) =>
     ∃ v w m p fuel,
-      SliceCaller e v (e.start+258) b m ∧ BaseArgs e.v v e.start b ∧
+      SliceCaller e v (e.start+265) b m ∧ BaseArgs e.v v e.start b ∧
       WriteState e lengths storage k pos rest st m work calls cursor ∧
-      PathArgs e.domain v w (e.start+258) m index width size mode ∧
+      PathArgs e.domain v w (e.start+265) m index width size mode ∧
       index < 256^width ∧ w 11 = sel.toNat ∧
       HashSpan e lengths storage st v m 1208 p pre ∧
       Link.AtPC e.text e.domain s fuel (if sel = 0xff then start+303 else start+104) w m

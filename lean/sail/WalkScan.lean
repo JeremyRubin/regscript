@@ -29,7 +29,7 @@ theorem Layout.route (code : Layout text start l) (entry : Ready s v (ptr start)
     (input : OperandReader (v 12) p len m (b::bs)) (scan : v 11 = 1)
     (kind : b = 0x5c ∨ b = 0x5d ∨ b = 0x5e)
     (jump : Jump domain start (consumed v len b bs m) 3) :
-    Link.AtPC text domain s 41 (start+277) (atRange start v p len b bs)
+    Link.AtPC text domain s 41 (start+266) (atRange start v p len b bs)
       (consumed v len b bs m) := by
   have top := code.push.enter code.image entry ram h input
   have read := code.push.readHeader code.image top h input
@@ -50,7 +50,7 @@ def Returned (text : List Nat) (domain : Nat → Prop) (s : Cpu)
 private theorem Layout.fromRange {w : Registers} (code : Layout text start l)
     (h : Caller domain v pc p r.len) (live : r.Live memory (2^64-1))
     (wire : r.unread memory = b::bs) (input : OperandReader (v 12) p r.len m (b::bs))
-    (hit : Link.AtPC text domain s 41 (start+277) w (consumed v r.len b bs m))
+    (hit : Link.AtPC text domain s 41 (start+266) w (consumed v r.len b bs m))
     (frame : Frame domain v pc w (consumed v r.len b bs m))
     (sp : callee start w 2 = base v) (reader : callee start w 11 = v 12)
     (arg : w 14 = b.toNat) (scan : w 8 = 1) (kind : b = 0x5c ∨ b = 0x5d ∨ b = 0x5e)
@@ -63,7 +63,7 @@ private theorem Layout.fromRange {w : Registers} (code : Layout text start l)
       d dir.cursorBanks.length (consumed v r.len b bs m)) :
     Returned text domain s v pc p r.len (ReleaseControl.frame dir current loops b bs) m := by
   obtain ⟨_, _, ready, _⟩ := code.branch.call code.image hit arg kind
-  have call := h.call (addr := start+288) sp rfl (frame.nested_fits h.fits
+  have call := h.call (addr := start+277) sp rfl (frame.nested_fits h.fits
     (callee_kept w start) ready) bindings
   have after := CSource.Reader.skip_live live (n := 1) (by
     rw [← CSource.Reader.unread_length live, wire]; simp)
@@ -91,8 +91,8 @@ theorem Linked.scan {bytes : List Nat} {data : Nat} (code : Linked text bytes da
     (input : OperandReader (v 12) p r.len m (r.unread memory))
     (scan : v 11 = 1) (kind : b = 0x5c ∨ b = 0x5d ∨ b = 0x5e)
     (rom : Link.Rodata domain data bytes m)
-    (stack : 0x1b4e0 ≤ v 2-4000 ∨ v 2 ≤ 0x1b4dc)
-    (cursor : 0x1b4e0 ≤ v 12+16 ∨ v 12+24 ≤ 0x1b4dc)
+    (stack : 0x1b668 ≤ v 2-4000 ∨ v 2 ≤ 0x1b664)
+    (cursor : 0x1b668 ≤ v 12+16 ∨ v 12+24 ≤ 0x1b664)
     (restore : b = 0x5e →
       Batch.GuardReads domain (nested start v p r.len b bs) (consumed v r.len b bs m) d ∧
       (current = none → Batch.callCount (consumed v r.len b bs m) d = 0))

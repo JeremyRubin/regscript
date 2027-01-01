@@ -11,12 +11,12 @@
 
 // Inputs are already validated. Each decoder produces an operation ID,
 // a destination and both decoded scalar tags, one byte in each field.
-// The current format keeps its wire operation IDs. New formats use 0..9.
+// The four-byte format keeps its original operation IDs. Other formats use 0..9.
 static const uint16_t groups[1024] = {
 #include "alu_table.inc"
 };
 
-enum format { CURRENT, FOUR, GROUPED, CALCULATED, DIRECT };
+enum format { WIDE, FOUR, GROUPED, CALCULATED, DIRECT };
 enum { SAMPLES = 11, MIN_OPS = 8000000 };
 
 static _Noreturn void fail(const char *message)
@@ -48,7 +48,7 @@ static inline uint32_t fields(uint32_t mode, const uint8_t *p, unsigned a, unsig
 static inline __attribute__((always_inline)) uint32_t decode(const uint8_t *p, enum format format)
 {
     unsigned x = p[1], y = p[2];
-    if (format == CURRENT) return fields(x, p, y, p[3]);
+    if (format == WIDE) return fields(x, p, y, p[3]);
     if (format == FOUR) return fields((x >> 7) | ((y >> 6) & 2), p, x & 127, y & 127);
     if (format == DIRECT) {
         if (x >= 192) return fields(x - 192, p, y, p[3]);
@@ -63,7 +63,7 @@ static inline __attribute__((always_inline)) uint32_t decode(const uint8_t *p, e
 
 static inline size_t width(const uint8_t *p, enum format format)
 {
-    return 3 + (format == CURRENT || (format == DIRECT && p[1] >= 192));
+    return 3 + (format == WIDE || (format == DIRECT && p[1] >= 192));
 }
 
 static inline __attribute__((always_inline)) uint64_t scan(const uint8_t *p, const uint8_t *end, enum format format)
@@ -82,7 +82,7 @@ static inline __attribute__((always_inline)) uint64_t scan(const uint8_t *p, con
 // Specialize the loops so the format selection is outside the timed kernel.
 static uint64_t stream(enum format format, const uint8_t *data, size_t bytes)
 {
-    if (format == CURRENT) return scan(data, data + bytes, CURRENT);
+    if (format == WIDE) return scan(data, data + bytes, WIDE);
     if (format == FOUR) return scan(data, data + bytes, FOUR);
     if (format == GROUPED) return scan(data, data + bytes, GROUPED);
     if (format == CALCULATED) return scan(data, data + bytes, CALCULATED);
@@ -92,10 +92,10 @@ static uint64_t stream(enum format format, const uint8_t *data, size_t bytes)
 int main(int argc, char **argv)
 {
     if (argc != 3 && (argc != 4 || strcmp(argv[3], "dump"))) {
-        fail("usage: alu_bench current|four|grouped|calculated|direct STREAM_FILE [dump]");
+        fail("usage: alu_bench wide|four|grouped|calculated|direct STREAM_FILE [dump]");
     }
     enum format format;
-    if (!strcmp(argv[1], "current")) format = CURRENT;
+    if (!strcmp(argv[1], "wide")) format = WIDE;
     else if (!strcmp(argv[1], "four")) format = FOUR;
     else if (!strcmp(argv[1], "grouped")) format = GROUPED;
     else if (!strcmp(argv[1], "calculated")) format = CALCULATED;

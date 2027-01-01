@@ -19,13 +19,13 @@ def constantArgs (op : Alu) (w : Registers) :=
 
 structure ConstantCode (text : List Nat) (start policy : Nat) : Prop where
   read : ∃ compact take, Constant.Reader text start compact take
-  literal : ∀ op w, runSegment (loadLinked text 0) op 3 (start+358) w =
-    .tail (address (start+361)) (constantArgs op w)
-  call : Replay.callTarget (loadLinked text 0) (start+361) = some (address policy)
-  bound : ∀ op w, runSegment (loadLinked text 0) op 2 (start+416) w =
+  literal : ∀ op w, runSegment (loadLinked text 0) op 3 (start+366) w =
+    .tail (address (start+369)) (constantArgs op w)
+  call : Replay.callTarget (loadLinked text 0) (start+369) = some (address policy)
+  bound : ∀ op w, runSegment (loadLinked text 0) op 2 (start+431) w =
     let t := put w 11 (op.plus 0 6)
     if op.plus 0 6 < w 12 then .tail (address (start+144)) t
-    else .tail (address (start+418)) t
+    else .tail (address (start+433)) t
 
 structure ConstantTag (domain : Nat → Prop) (v w : Registers) (pc pos : Nat)
     (b : UInt8) (m : RAM) : Prop extends Frame domain v pc w m where
@@ -44,7 +44,7 @@ theorem ConstantCode.peek (code : ConstantCode text start policy)
     (mode : v 11 = 0) (route : handler b = 87) (family : b.toNat / 16 = 2)
     (size : len = pos+1+(tag::bs).length) :
     ∃ k t, ConstantTag domain v t pc pos b m ∧
-      Link.AtPC text domain s k (if tag = 255 then start+340 else start+358) t m := by
+      Link.AtPC text domain s k (if tag = 255 then start+348 else start+366) t m := by
   have ne := (no_control (b := b) (by rw [family]; decide)).1
   have ff := no_cf (b := b) (by rw [family]; decide)
   rw [route] at hit
@@ -71,7 +71,7 @@ theorem ConstantCode.peek (code : ConstantCode text start policy)
   have load := first.then_tail r.leaf.toImage (by decide) test
   let t := Constant.peek rv w tag.toNat
   have selected : Link.AtPC text domain s (n+1+4)
-      (if tag = 255 then start+340 else start+263) t m := by
+      (if tag = 255 then start+348 else start+282) t m := by
     have := input.range
     apply load.then_segment r.leaf.toImage (by decide)
     rw [r.code.peek, ptr, next,
@@ -102,8 +102,8 @@ theorem ConstantCode.peek (code : ConstantCode text start policy)
 
 theorem ConstantCode.plain (code : ConstantCode text start policy)
     (caller : Caller domain v pc p len) (tag : ConstantTag domain v w pc pos b m)
-    (hit : Link.AtPC text domain s fuel (start+358) w m) :
-    ∃ k t, PackedCall domain v t pc (start+363) b 0 m ∧ Link.AtPC text domain s k policy t m := by
+    (hit : Link.AtPC text domain s fuel (start+366) w m) :
+    ∃ k t, PackedCall domain v t pc (start+371) b 0 m ∧ Link.AtPC text domain s k policy t m := by
   obtain ⟨_, _, r⟩ := code.read
   have setup := hit.then_tail r.leaf.toImage (by decide) (code.literal rv w)
   have frame : Frame domain v pc (constantArgs rv w) m := by

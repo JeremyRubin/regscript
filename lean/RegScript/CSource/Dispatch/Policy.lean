@@ -106,7 +106,7 @@ private def Arm.code : Arm → List Stmt
     [.branch (.op "&&" i available program)
        (.block [.eval (.unary "++" sz pos), .ret (putWord (.load (.arrow "program_length" sz m)))]) .absent,
      chain (operand left) [putWord (length left)]]
-  | .move => [chain (operand left) [debit (length left),put left]]
+  | .move => [chain (operand left) [put left]]
   | .timelock => [chain (operand left)
       [invoke "timelock" [.load (.arrow "v" "const RsVerifier *" m),kind,.load left]]]
   | .loadCurve => [.ret (invoke "load_curve" [m,r])]

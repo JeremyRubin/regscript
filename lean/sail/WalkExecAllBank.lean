@@ -21,9 +21,9 @@ variable {e : Main} {k : Scope} {pos cursor : Nat} {b kind : UInt8}
   {st : State} {inv : DataInvariant} {policy byte slice product bank route : Nat}
 
 theorem bankRoute (range : 64 ≤ kind.toNat ∧ kind.toNat ≤ 166) :
-    PackedPolicy.target kind = 450 :=
+    PackedPolicy.target kind = 458 :=
   (show ∀ i : Fin 256, 64 ≤ i.val ∧ i.val ≤ 166 →
-    PackedPolicy.target (UInt8.ofFin i) = 450 by decide +kernel) kind.toFin range
+    PackedPolicy.target (UInt8.ofFin i) = 458 by decide +kernel) kind.toFin range
 
 private theorem notMarker (live : PackedPolicy.target kind ≠ 144) :
     policyMarker kind.toNat = false :=
@@ -44,12 +44,12 @@ def PackedEntry (e : Main) (route pc : Nat) (k : Scope) (pos : Nat)
 
 theorem Paid.enterPacked
     (paid : Paid e inv k pos b (kind::bs) st s a z work calls cursor w)
-    (address : e.addr = 0x1b4d0)
+    (address : e.addr = 0x1b658)
     (code : PackedCode e.text e.start byte policy slice product bank)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
     (family : b.toNat / 16 = 11) (target : PackedPolicy.target kind = route)
-    (live : route ≠ 144) (dst : route = 450 → b.toNat % 16 < 15) :
+    (live : route ≠ 144) (dst : route = 458 → b.toNat % 16 < 15) :
     ∃ m, BeforeArgs e.v m a ∧
       PackedEntry e route (packedHandler policy slice product bank route) k pos b kind bs
         s w m (Batch.unitCost work) (calls+1) := by
@@ -57,7 +57,7 @@ theorem Paid.enterPacked
   have step := paid.op
   have head := Suspended.rest_after paid.before.head
   rw [address] at step
-  obtain ⟨m, writes, result⟩ := step.packedCall code entry space head family normal
+  obtain ⟨m, writes, result⟩ := step.packedCall code entry space head family (target ▸ live)
   rw [target, if_neg (by omega)] at result
   obtain ⟨fuel, t, caller, args, state, inputs, hit⟩ := result
   rw [Scope.afterByte paid.before.head] at state head inputs

@@ -25,7 +25,7 @@ def adjusted (op : Alu) (n : Nat) := op.mask (op.plus n (2^64-8)) 255
 def short (op : Alu) (n : Nat) := op.plus (op.mask n 7) (2^64-1)
 
 structure Stream (code : List Insn) (ext byte : Nat) : Prop where
-  header : ByteCall code byte (ext+26) 1240 (ext+502)
+  header : ByteCall code byte (ext+26) 1240 (ext+517)
   fields : ∀ op w, runSegment code op 10 (ext+31) w =
     .read 1 (op.plus (w 2) 1240) fun n =>
       let t := initialRegs op w n
@@ -33,51 +33,51 @@ structure Stream (code : List Insn) (ext byte : Nat) : Prop where
       (.write 1 (op.plus (w 2) 1237) (op.byte (width op n))
       (.write 1 (op.plus (w 2) 1238) (op.byte (op.right n 5))
       (.write 1 (op.plus (w 2) 1239) (op.byte 0)
-        (if op.right n 5 = 0 then .tail (address (ext+171)) t else .tail (address (ext+41)) t))))
+        (if op.right n 5 = 0 then .tail (address (ext+186)) t else .tail (address (ext+41)) t))))
   mode : ∀ w, runSegment code rv 1 (ext+41) w =
-    if w 19 = 0 then .tail (address (ext+213)) w else .tail (address (ext+42)) w
+    if w 19 = 0 then .tail (address (ext+228)) w else .tail (address (ext+42)) w
   size : ∀ op w, runSegment code op 2 (ext+42) w =
-    .tail (address (ext+166)) (put w 11 (op.mask (w 10) 255))
-  metadata : ByteCall code byte (ext+171) 1240 (ext+502)
-  limit : ∀ op w, runSegment code op 3 (ext+176) w =
+    .tail (address (ext+147)) (put w 11 (op.mask (w 10) 255))
+  metadata : ByteCall code byte (ext+186) 1240 (ext+517)
+  limit : ∀ op w, runSegment code op 3 (ext+191) w =
     .read 1 (op.plus (w 2) 1240) fun n =>
       let t := put (put w 10 n) 11 (op.plus 0 199)
-      if op.plus 0 199 < n then .tail (address (ext+502)) t else .tail (address (ext+179)) t
-  flag : ∀ op w, runSegment code op 3 (ext+179) w =
+      if op.plus 0 199 < n then .tail (address (ext+517)) t else .tail (address (ext+194)) t
+  flag : ∀ op w, runSegment code op 3 (ext+194) w =
     let t := put w 11 (op.right (w 10) 7)
     .write 1 (op.plus (w 2) 1239) (op.byte (op.right (w 10) 7))
-      (if w 10 = 0 then .tail (address (ext+404)) t else .tail (address (ext+182)) t)
-  count : ∀ op w, runSegment code op 4 (ext+182) w =
+      (if w 10 = 0 then .tail (address (ext+419)) t else .tail (address (ext+197)) t)
+  count : ∀ op w, runSegment code op 4 (ext+197) w =
     let t := put (put (put w 11 (op.plus (w 10) (2^64-8))) 11 (adjusted op (w 10))) 12 (op.plus 0 184)
-    if op.plus 0 184 ≥ adjusted op (w 10) then .tail (address (ext+404)) t
-      else .tail (address (ext+186)) t
-  normal : ∀ op w, runSegment code op 3 (ext+404) w =
+    if op.plus 0 184 ≥ adjusted op (w 10) then .tail (address (ext+419)) t
+      else .tail (address (ext+201)) t
+  normal : ∀ op w, runSegment code op 3 (ext+419) w =
     let n := op.mask (w 10) 127
     .write 1 (op.plus (w 2) 1238) (op.byte n) (.tail (address (ext+41)) (put w 10 n))
-  state : ByteCall code byte (ext+186) 1236 (ext+502)
-  iv : ∀ op w, runSegment code op 3 (ext+191) w =
+  state : ByteCall code byte (ext+201) 1236 (ext+517)
+  iv : ∀ op w, runSegment code op 3 (ext+206) w =
     .read 1 (op.plus (w 2) 1236) fun n =>
       let t := put (put w 10 (op.signed 8 n)) 11 (op.plus 0 (2^64-96))
-      if op.signed 8 n = op.plus 0 (2^64-96) then .tail (address (ext+502)) t
-        else .tail (address (ext+194)) t
-  sign : ∀ op w, runSegment code op 1 (ext+194) w =
-    if op.signedKey (w 10) < op.signedKey 0 then .tail (address (ext+198)) w
-      else .tail (address (ext+195)) w
-  update : ∀ op w, runSegment code op 3 (ext+195) w =
+      if op.signed 8 n = op.plus 0 (2^64-96) then .tail (address (ext+517)) t
+        else .tail (address (ext+209)) t
+  sign : ∀ op w, runSegment code op 1 (ext+209) w =
+    if op.signedKey (w 10) < op.signedKey 0 then .tail (address (ext+213)) w
+      else .tail (address (ext+210)) w
+  update : ∀ op w, runSegment code op 3 (ext+210) w =
     .read 1 (op.plus (w 2) 1237) fun n =>
       let t := put (put w 10 n) 11 (op.plus 0 1)
-      if n ≠ op.plus 0 1 then .tail (address (ext+502)) t else .tail (address (ext+198)) t
-  simple : ∀ op w, runSegment code op 6 (ext+198) w =
+      if n ≠ op.plus 0 1 then .tail (address (ext+517)) t else .tail (address (ext+213)) t
+  simple : ∀ op w, runSegment code op 6 (ext+213) w =
     .read 1 (op.plus (w 2) 1240) fun n =>
       let t := put (put (put (put w 10 n) 10 (op.mask n 7)) 10 (short op n)) 11 (op.plus 0 6)
       .write 1 (op.plus (w 2) 1238) (op.byte (short op n))
-        (if short op n ≠ op.plus 0 6 then .tail (address (ext+41)) t else .tail (address (ext+204)) t)
-  large : ByteCall code byte (ext+204) 1238 (ext+502)
-  long : ∀ op w, runSegment code op 3 (ext+209) w =
+        (if short op n ≠ op.plus 0 6 then .tail (address (ext+41)) t else .tail (address (ext+219)) t)
+  large : ByteCall code byte (ext+219) 1238 (ext+517)
+  long : ∀ op w, runSegment code op 3 (ext+224) w =
     .read 1 (op.plus (w 2) 1238) fun n =>
       let t := put (put w 10 n) 11 (op.plus 0 5)
-      if op.plus 0 5 < n then .tail (address (ext+41)) t else .tail (address (ext+212)) t
-  reject : ∀ w, runSegment code rv 1 (ext+212) w = .tail (address (ext+502)) w
+      if op.plus 0 5 < n then .tail (address (ext+41)) t else .tail (address (ext+227)) t
+  reject : ∀ w, runSegment code rv 1 (ext+227) w = .tail (address (ext+517)) w
 
 end
 

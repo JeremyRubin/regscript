@@ -26,16 +26,16 @@ theorem BaseHandler.tapFold
     (code : ExtensionOp.Tap.Code (loadLinked e.text 0) tap sites.byte sites.operand word sha writer)
     (stream : ExtensionOp.Sha.Resume.Code (loadLinked e.text 0) sha update)
     (compress : ExtensionOp.Sha.Update.Code (loadLinked e.text 0) update)
-    (bytes : e.bytes = rodata) (below : 0x1bbc0 ≤ e.v 2-execStackDepth)
+    (bytes : e.bytes = rodata) (below : 0x1c550 ≤ e.v 2-execStackDepth)
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
     (caller : TapCaller e w t v b m)
     (hit : Link.AtPC e.text e.domain s fuel (tap+37) u m)
-    (input : ExtensionOp.Tap.Input e.domain v u (ext+393) m p node id.toNat depth)
+    (input : ExtensionOp.Tap.Input e.domain v u (ext+408) m p node id.toNat depth)
     (valid : SegmentValid e p node.length)
     (safe : p+node.length ≤ e.v 10+28 ∨ e.v 10+36 ≤ p)
     (onReject : ∀ back f q, tapResult st id depth node = none →
       Link.AtPC e.text e.domain back f (tap+203) q m →
-      ExtensionOp.Tap.Frame e.domain v q (ext+393) m → q 10 = 0 →
+      ExtensionOp.Tap.Frame e.domain v q (ext+408) m → q 10 = 0 →
       Link.ThroughMemory e.text e.domain post back)
     (onWrite : ∀ back f q z dst bank root first d,
       tapResult st id depth node = some (bank,root) →
@@ -48,7 +48,7 @@ theorem BaseHandler.tapFold
         (if depth = bank.values.length then 0 else Deque.index first depth d.capacity) →
       readLE z 4 (poolBase e.v+24 * id.toNat+12) = bank.values.length-depth →
       Link.AtPC e.text e.domain back f (tap+197) q z →
-      ExtensionOp.Tap.Output e.domain v q (ext+393) z dst root →
+      ExtensionOp.Tap.Output e.domain v q (ext+408) z dst root →
       ((dst = p ∧ root = node) ∨ dst = ExtensionOp.Tap.base v+33) →
       (∀ i, v 2 ≤ i → i < e.v 2 → z i = m i) →
       Link.ThroughMemory e.text e.domain post back) :

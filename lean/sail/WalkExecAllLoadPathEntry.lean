@@ -25,11 +25,11 @@ variable {id sel : UInt8}
 
 theorem ExtensionEntry.pathId
     (h : ExtensionEntry e lengths storage k pos (id::rest) b st s a m work calls cursor
-      (ext+164) w t u)
+      (ext+145) w t u)
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (simple : Extended.Simple (loadLinked e.text 0) ext sites.byte)
     (code : ExtensionOp.LoadPath.Code (loadLinked e.text 0) ext sites.byte word) :
-    ∃ q z, ExtensionEntry e lengths storage k (pos+1) rest b st s a z work calls cursor (ext+329)
+    ∃ q z, ExtensionEntry e lengths storage k (pos+1) rest b st s a z work calls cursor (ext+344)
       w t q ∧ readLE z 1 (ExtensionOp.base t+3288) = id.toNat := by
   obtain ⟨_, hit⟩ := h.hit
   have mode := simple.path u
@@ -40,7 +40,7 @@ theorem ExtensionEntry.pathId
   have next := setup.then_tail image (by decide) (RV64.Replay.direct_call code.read _)
   have := h.frame.stack.top
   have := h.frame.stack.fits 2
-  refine h.field handler (by decide) ?_ (ret := ext+328) rfl ?_ ?_ next ?_
+  refine h.field handler (by decide) ?_ (ret := ext+343) rfl ?_ ?_ next ?_
   · intro i quiet
     have ne₁ : i ≠ 10 := by rintro rfl; contradiction
     have ne₂ : i ≠ 11 := by rintro rfl; contradiction
@@ -56,7 +56,7 @@ theorem ExtensionEntry.pathId
 
 theorem ExtensionEntry.pathIndex
     (h : ExtensionEntry e lengths storage k pos (sel::rest) b st s a m work calls cursor
-      (ext+329) w t u)
+      (ext+344) w t u)
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (code : ExtensionOp.LoadPath.Code (loadLinked e.text 0) ext sites.byte word)
     (resolve : ExtensionOp.Word.Code (loadLinked e.text 0) word sites.byte sites.source)
@@ -64,7 +64,7 @@ theorem ExtensionEntry.pathIndex
     (bank : readLE m 1 (ExtensionOp.base t+3288) = id.toNat) :
     let found := number st k.ids.head? sel
     ∃ q z, ExtensionEntry e lengths storage k (pos+1) rest b st s a z work calls cursor
-      (if found.isSome then ext+335 else ext+503) w t q ∧ q 10 = found.isSome.toNat ∧
+      (if found.isSome then ext+350 else ext+518) w t q ∧ q 10 = found.isSome.toNat ∧
       readLE z 1 (ExtensionOp.base t+3288) = id.toNat ∧
       ∀ x, found = some x → readLE z 8 (ExtensionOp.base t+192) = x.toNat := by
   intro found
@@ -88,7 +88,7 @@ theorem ExtensionEntry.pathIndex
     show rv.plus (t 10) 0 = t 10 from Nat.mod_eq_of_lt (h.frame.stack.fits 10),
     show rv.plus (t 11) 0 = t 11 from Nat.mod_eq_of_lt (h.frame.stack.fits 11)] at setup
   let v := put (put (put (put u 12 (ExtensionOp.base t+192)) 10 (t 10)) 11 (t 11))
-    1 (address (ext+334))
+    1 (address (ext+349))
   have call : Link.AtPC e.text e.domain s (cost+3+2) word v m :=
     (hit.then_tail image (by decide) setup).then_tail image (by decide)
       (RV64.Replay.direct_call code.operand _)
@@ -105,7 +105,7 @@ theorem ExtensionEntry.pathIndex
   have := frame.sp
   have dst : v 12 = ExtensionOp.base t+192 := rfl
   obtain ⟨n, q, z, fixed, status, done, next, value, same, away⟩ :=
-    words.run image call source .refl input (pc := ext+334) rfl rfl rfl (by rw [frame.sp]; omega)
+    words.run image call source .refl input (pc := ext+349) rfl rfl rfl (by rw [frame.sp]; omega)
       (by rw [frame.sp,dst]; omega) (by rw [dst]; omega)
       (fun i lo hi => handler.segmentMapped i (by unfold ExtensionOp.Word.base at *; omega)
         (by unfold ExtensionOp.Word.base at *; omega))
@@ -114,7 +114,7 @@ theorem ExtensionEntry.pathIndex
   have test := code.ok q
   rw [status] at test
   have finish : Link.AtPC e.text e.domain s (n+1)
-      (if found.isSome then ext+335 else ext+503) q z := by
+      (if found.isSome then ext+350 else ext+518) q z := by
     cases live : found.isSome <;> rw [live] at test
     · rw [if_pos (by decide)] at test; exact done.then_tail image (by decide) test
     rw [if_neg (by decide)] at test; exact done.then_tail image (by decide) test

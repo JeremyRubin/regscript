@@ -20,7 +20,7 @@ structure Live (domain : Nat → Prop) (v w : Registers) (pc : Nat) (m : RAM) : 
 def Prepared (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
     (pc policy : Nat) (m : RAM) (price : Nat) (x : UInt64) :=
   ∃ fuel w, Live domain v w pc m ∧ w 10 = price ∧ w 18 = x.toNat ∧
-    Link.AtPC text domain s fuel (policy+1092) w m
+    Link.AtPC text domain s fuel (policy+1081) w m
 
 def Converted (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
     (pc policy : Nat) (m : RAM) (price : Nat) (value : Option UInt64) :=

@@ -14,7 +14,7 @@ open Verifier WalkBatch.Preflight
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem exec_string : StringCode code walkStart 3108 := by
+theorem exec_string : StringCode code walkStart 3117 := by
   constructor
   · rw [Indexed.replay_eq]; intros; rfl
   · rw [Indexed.replay_eq]; intros; rfl

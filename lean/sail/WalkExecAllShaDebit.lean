@@ -51,9 +51,9 @@ theorem BaseHandler.streamDebit
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
     (machine : t 10 = e.v 10) (above : t 2 ≤ t 10)
     (h : StreamBudget e t u m f ptr raw parts work)
-    (hit : Link.AtPC e.text e.domain s fuel (ext+270) u m)
+    (hit : Link.AtPC e.text e.domain s fuel (ext+285) u m)
     (enough : streamCost f raw parts ≤ work.remaining.toNat) :
-    Link.AtPC e.text e.domain s (fuel+12) (ext+421)
+    Link.AtPC e.text e.domain s (fuel+12) (ext+436)
       (debitRegs rv u work.spent.toNat e.workspace (fieldWord f) 0 ptr)
       (receipt t m (bodyCost work (streamCost f raw parts))) := by
   have entry := handler.ctrl.entry

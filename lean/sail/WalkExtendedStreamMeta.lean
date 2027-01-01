@@ -17,7 +17,7 @@ variable {domain : Nat → Prop} {v w t u : Registers} {s : Cpu} {m a c : RAM}
 
 private theorem Shared.normal (r : Shared text start ext byte take)
     (code : Stream (loadLinked text 0) ext byte)
-    (hit : Link.AtPC text domain s fuel (ext+404) w a)
+    (hit : Link.AtPC text domain s fuel (ext+419) w a)
     (h : Scan domain v u w pc p len start a m bs) (count : w 10 = b.toNat) :
     OperandStep text domain s v pc p len m (Wire.fixed (b.toNat%128) bs) := by
   have eq : rv.mask b.toNat 127 = b.toNat%128 :=
@@ -38,7 +38,7 @@ private theorem rangeCheck (b : UInt8) :
 
 private theorem Shared.choose (r : Shared text start ext byte take)
     (code : Stream (loadLinked text 0) ext byte)
-    (hit : Link.AtPC text domain s fuel (ext+179) w a)
+    (hit : Link.AtPC text domain s fuel (ext+194) w a)
     (h : Scan domain v u w pc p len start a m bs)
     (size : readLE a 1 (buf v 1237) = k+1)
     (field : readLE a 1 (buf v 1240) = b.toNat) (count : w 10 = b.toNat)
@@ -47,7 +47,7 @@ private theorem Shared.choose (r : Shared text start ext byte take)
   let z := put w 11 (rv.right b.toNat 7)
   let c := storeLE a 1 (buf v 1239) (rv.byte (rv.right b.toNat 7))
   have next : Link.AtPC text domain s (fuel+3)
-      (if b.toNat = 0 then ext+404 else ext+182) z c := by
+      (if b.toNat = 0 then ext+419 else ext+197) z c := by
     apply hit.then_segment r.exit_.image (by decide)
     rw [code.flag, count, h.addr (pos := 1239) (by decide)]
     refine Link.Reaches.store rfl ?_
@@ -80,7 +80,7 @@ private theorem Shared.choose (r : Shared text start ext byte take)
 
 theorem Shared.metadata (r : Shared text start ext byte take)
     (code : Stream (loadLinked text 0) ext byte)
-    (hit : Link.AtPC text domain s fuel (ext+171) w a)
+    (hit : Link.AtPC text domain s fuel (ext+186) w a)
     (h : Scan domain v u w pc p len start a m bs)
     (size : readLE a 1 (buf v 1237) = k+1) :
     OperandStep text domain s v pc p len m (framed bs (metadataBytes k bs)) := by
@@ -90,7 +90,7 @@ theorem Shared.metadata (r : Shared text start ext byte take)
   | cons b bs =>
     obtain ⟨n, t, c, live, field, keep, back⟩ := read
     let z := put (put t 10 b.toNat) 11 (rv.plus 0 199)
-    have next : Link.AtPC text domain s (n+3) (if 199 < b.toNat then ext+502 else ext+179) z c := by
+    have next : Link.AtPC text domain s (n+3) (if 199 < b.toNat then ext+517 else ext+194) z c := by
       apply back.then_segment r.exit_.image (by decide)
       rw [code.limit, live.addr (pos := 1240) (by decide)]
       refine Link.Reaches.load (live.local (by decide)) field ?_

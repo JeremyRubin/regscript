@@ -23,7 +23,7 @@ def tagged (tag : UInt8) (bs : List UInt8) :=
 
 private theorem Reader.inlineOrLong (r : Reader text start site byte take)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+13) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+400))
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+408))
     (input : OperandReader (v 12) p len a bs) (rd : w 8 = v 12)
     (field : w 10 = rv.signed 8 tag.toNat) (literal_ : ¬ tag.toNat < 128) :
     OperandStep text domain s v pc p len m (tagged tag bs) := by
@@ -75,7 +75,7 @@ private theorem Reader.inlineOrLong (r : Reader text start site byte take)
 
 theorem Reader.classify (r : Reader text start site byte take)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+9) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+400))
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+408))
     (input : OperandReader (v 12) p len a bs) (rd : w 8 = v 12)
     (out : w 9 = base v+40) (field : readLE a 1 (base v+40) = tag.toNat) :
     OperandStep text domain s v pc p len m (tagged tag bs) := by

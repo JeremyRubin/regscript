@@ -341,7 +341,17 @@ End each instruction, memory declaration and budget declaration with a semicolon
 Braces delimit blocks. Statements can share a line or span several lines.
 Indentation is optional. Separate operands with whitespace or commas.
 `PUSH m0 r0;` appends to memory region zero. `MOVE r0 b0;` copies the
-byte `0x00` to register zero. `CALL f0 EXEC CLOBBER;` names routine zero. Mnemonics and register names
+byte `0x00` to register zero. `MOVE` spells an unframed `JOIN` with
+one scalar source and costs one tick. A framed source or a group of
+popped values pays the usual traversal and output charges.
+
+The ten [grouped ALU](../../register-script.md#grouped-alu) operations
+occupy three bytes each. Disassembly may swap the operands of a
+symmetric operation or simplify equivalent literal values. It preserves
+operand order for `SUB` and `LT` and all byte-string widths for `AND`,
+`OR`, `XOR` and `EQUAL`.
+
+`CALL f0 EXEC CLOBBER;` names routine zero. Mnemonics and register names
 accept either case. Immediate sizes and counts accept decimal or hex.
 
 ### Byte literals
@@ -351,8 +361,8 @@ these typed spellings. Each expands to the same bytes as its hex form.
 
 | Source | Bytes | Example |
 | --- | --- | --- |
-| `u64le(100000000)` | `0x00e1f50500000000` | [Check the sum of the first 10,000 odd numbers](../playground.html?example=unroll) |
-| `u64be(100000000)` | `0x0000000005f5e100` | Encode an eight-byte big-endian field |
+| `u64le(121000000)` | `0x4050360700000000` | [Check the sum of the first 11,000 odd numbers](../playground.html?example=unroll) |
+| `u64be(121000000)` | `0x0000000007365040` | Encode an eight-byte big-endian field |
 | `ascii("RS/role/v1")` | `0x52532f726f6c652f7631` | [Label a signature message](../playground.html?example=signature-labels) |
 
 Use `u64le` for RegScript words. It writes the least significant byte
@@ -576,7 +586,7 @@ In **Four bytes pin a page**, select **Preview an alternative**. Both
 encodings use stock Zstd at level 20 with the same 16 KiB match window.
 The preview sets `minMatch` to 6. In this example that avoids the
 four-byte copy while keeping useful copies from page 62.
-The same 64 slots now cover all 138 pages. The original candidate
+The same 64 slots now cover all 128 pages. The original candidate
 cannot be scheduled. The preview is a usable witness item for the
 same leaf. Other programs can still need page-local compression,
 which can cost more bytes.
@@ -771,8 +781,8 @@ nest, with at most four enclosing loops and 32 enclosing conditionals.
 
 ### Unroll a range at assembly time
 
-[Run 10,000 additions](../playground.html?example=unroll) in the playground.
-The first 10,000 odd numbers add up to 100,000,000. Select **Debug script**
+[Run 11,000 additions](../playground.html?example=unroll) in the playground.
+The first 11,000 odd numbers add up to 121,000,000. Select **Debug script**
 to see the generated `CONST` on the highlighted `UNROLL!` line. Watch
 `r0` take the values 1, 3, 5 and so on. Choose **Finish** to check
 the sum in `r1`.
@@ -780,10 +790,10 @@ the sum in `r1`.
 ```text
 MAIN {
   ADD r1 b0 b0;
-  UNROLL! r0 IN 1..20000 STEP 2 {
+  UNROLL! r0 IN 1..22000 STEP 2 {
     ADD r1 r1 r0;
   }
-  VERIFY_EQUAL r1 u64le(100000000);
+  VERIFY_EQUAL r1 u64le(121000000);
 }
 ```
 
@@ -803,8 +813,8 @@ Use `_` in place of the register to emit only the body. For example,
 in sequence. Each hash reads the preceding result. The body must
 emit at least one byte. No register is initialized by the directive.
 
-In the addition example each copy costs ten bytes for `CONST` and four for `ADD`. With
-the directory, initial zero and final check the program is 140,015
+In the addition example each copy costs ten bytes for `CONST` and three for `ADD`. With
+the directory, initial zero and final check the program is 143,014
 bytes. Open **Bytecode** to see the expansion. Each instruction has
 its own work charge and byte position, including for `CODEPOSITION`.
 [Save the assembly and check its P2 schedule](../../demo/README.md#check-a-source-file-and-choose-a-repack).

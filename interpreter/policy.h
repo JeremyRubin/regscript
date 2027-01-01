@@ -2,7 +2,8 @@
 #define REGISTER_SCRIPT_POLICY_H
 
 /* Internal operation tags. packed_control maps effect headers to these
- * tags. packed_policy handles slice and product encodings separately. */
+ * tags. Binary operation tags come from the grouped ALU decoder.
+ * Only a single unframed scalar JOIN can reach P_MOVE. */
 enum {
     P_CONST = 0x00, P_ARG = 0x01, P_EQUAL = 0x02,
     P_ADD = 0x04, P_SUB = 0x05, P_NUMEQUAL = 0x06, P_LT = 0x07,

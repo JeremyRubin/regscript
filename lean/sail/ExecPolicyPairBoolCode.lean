@@ -15,7 +15,7 @@ structure BoolCode (code : List Insn) (policy : Nat) : Prop where
     .read 8 (op.plus (w 2) 16) fun ptr =>
     .read 8 (op.plus (w 2) 24) fun n =>
       let t := put (put (put w 10 ptr) 11 n) 12 (op.plus 0 8)
-      if w 18 ≠ t 12 then .tail (address (policy+574)) t else .tail (address (policy+126)) t
+      if w 18 ≠ t 12 then .tail (address (policy+563)) t else .tail (address (policy+126)) t
 
 end
 

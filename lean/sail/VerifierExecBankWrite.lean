@@ -8,7 +8,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem bank_write : BankOp.WriteCode code 2539 3108 := by
+theorem bank_write : BankOp.WriteCode code 2548 3117 := by
   constructor <;> intros
   all_goals first | rw [Indexed.replay_eq] | rw [Indexed.direct_eq]
   all_goals rfl

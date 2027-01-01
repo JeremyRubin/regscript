@@ -8,7 +8,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem product_entry : ProductOp.EntryCode code 4973 2336 := by
+theorem product_entry : ProductOp.EntryCode code 4982 2345 := by
   refine ⟨⟨?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   all_goals try unfold Link.Epilogue
   all_goals intros

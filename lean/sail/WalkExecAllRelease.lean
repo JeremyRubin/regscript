@@ -23,7 +23,6 @@ import VerifierExecBankCursorCall
 import VerifierLeaf
 import WalkExecAllServiceInitial
 import WalkExecAllOrdinaryBodies
-import WalkExecAllMove
 import VerifierReplay
 import WalkExecAllBaseLinked
 import WalkExecConstantLinked
@@ -39,18 +38,17 @@ import VerifierPolicySize
 import VerifierPolicyWriteWord
 import VerifierPolicyUnary
 import VerifierPolicyPutBool
-import WalkExecAllPair
 import VerifierPolicyPairBool
 import VerifierPolicyPairScan
 import VerifierPolicyPairEqual
 import VerifierPolicyPairEqualFinish
-import WalkExecAllByte
 import VerifierPolicyByteFetch
 import VerifierPolicyByteUnary
 import VerifierPolicyByteBinary
 import VerifierPolicyByteDispatch
 import VerifierPolicyByteWriter
-import WalkExecAllArith
+import WalkExecAllAlu
+import WalkExecAllAluReader
 import VerifierPolicyArithRead
 import VerifierPolicyNumber
 import VerifierPolicyArithResult
@@ -167,7 +165,7 @@ theorem Setup.constantArgs (env : Setup domain v caller pc program workspace slo
     ArgSpace domain v workspace width dataAddress rodata.length := by
   have := env.stack.rom
   exact env.arena.argSpace env.args.toWriteSpace env.args.away (by decide)
-    (by unfold OutsideWrite; change 0x1b4d0 + rodata.length ≤ _ ∨ _ ≤ 0x1b4d0; omega)
+    (by unfold OutsideWrite; change 0x1b658 + rodata.length ≤ _ ∨ _ ≤ 0x1b658; omega)
     env.input.constants env.apart.rom
 
 variable {act : Activation}
@@ -176,19 +174,19 @@ theorem Setup.handlers
     (env : Setup domain v caller pc program workspace slots width initial work)
     (resident : width = 520) :
     let e := releaseAt domain v caller pc owner program dir workspace width length initial work act
-    BaseHandler e lengths storage slots batchId 5333 2318 batchId.reader releaseBaseSites 3108 3120 ∧
-      StepWriter e lengths storage 3108 := by
+    BaseHandler e lengths storage slots batchId 5342 2327 batchId.reader releaseBaseSites 3117 3129 ∧
+      StepWriter e lengths storage 3117 := by
   intro e
   have linked := verifier_replay
   have entry := env.input.toDequeCaller
   have ctrl : Control e (Cells e lengths storage) :=
     Cells.control entry env.arena env.gap env.endPtr env.stack
-  have step : StepWriter e lengths storage 3108 :=
+  have step : StepWriter e lengths storage 3117 :=
     StepWriter.run (e := e) linked.linked.store push_route push_code linked.control.driver.image
       entry env.stack env.arena env.apart env.gap rfl resident
-  have rom : 0x1b824 ≤ 0x1b4d0+rodata.length := by decide +kernel
-  have base : BaseHandler e lengths storage slots batchId 5333 2318 batchId.reader
-      releaseBaseSites 3108 3120 :=
+  have rom : 0x1b9ac ≤ 0x1b658+rodata.length := by decide +kernel
+  have base : BaseHandler e lengths storage slots batchId 5342 2327 batchId.reader
+      releaseBaseSites 3117 3129 :=
     ⟨ctrl, rfl, linked.control, releaseBaseLinks.reads, linked.linked, linked.access,
       env.stack, env.arena, env.gap, env.endPtr, rom⟩
   exact ⟨base,step⟩
@@ -197,9 +195,9 @@ theorem Setup.handlers
 theorem Setup.core
     (env : Setup domain v caller pc program workspace slots width initial work)
     (resident : width = 520)
-    (meter : MeteredEffects effects) (copy : CopyEffects effects) (push : PushEffects effects)
+    (meter : MeteredEffects effects)
     (constants : ConstantEffects effects rodata) (negate : NotEffects effects)
-    (size : SizeEffects effects program.length) (pair : PairEffects effects)
+    (size : SizeEffects effects program.length) (alu : AluEffects effects) (pair : PairEffects effects)
     (byteOps : ByteEffects effects) (arith : ArithEffects effects)
     (products : ProductEffects effects) (slices : SliceEffects program effects)
     (joinBits : JoinBitsEffects effects) (digits : DigitsEffects effects)
@@ -216,11 +214,11 @@ theorem Setup.core
   obtain ⟨base,step⟩ := env.handlers (act := act) (owner := owner) (dir := dir) (length := length)
     (lengths := lengths) (storage := storage) resident
   have ctrl : Control e (Cells e lengths storage) := base.ctrl
-  have rom : 0x1b824 ≤ 0x1b4d0+rodata.length := base.rom
-  have write : ValueWriter e lengths storage effects defs 3108 :=
+  have rom : 0x1b9ac ≤ 0x1b658+rodata.length := base.rom
+  have write : ValueWriter e lengths storage effects defs 3117 :=
     step.value linked.control entry env.stack env.arena
-  have slice : SliceHandler e lengths storage slots effects batchId 5333 2318 batchId.reader
-      releaseBaseSites.slice 3552 3383 3108 3120 :=
+  have slice : SliceHandler e lengths storage slots effects batchId 5342 2327 batchId.reader
+      releaseBaseSites.slice 3561 3392 3117 3129 :=
     ⟨ctrl, rfl, linked.control,
       ⟨⟨slice_entry_code, take_leaf, slice_decode_code, slice_charge_code⟩,
         slice_source_code, slice_range_code, slice_pad_code, slice_bits_code, slice_write_code⟩,
@@ -235,32 +233,32 @@ theorem Setup.core
       digits_write_code⟩ step reduction,
     base.equal equal_read_code verify_equal_compare take_leaf env.input.nonnull equal⟩,
     slice.bodies releaseBaseLinks linked.packed⟩
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     ctrl.verify linked.control env.stack.toPolicySpace (fun h => h.clean)
     linked.verify meter.verifyPolicy, ?_⟩
-  · intro k pos b sel rest family
-    exact write.move ctrl rfl linked.control linked.move linked.linked linked.access
-      env.stack env.arena env.gap env.endPtr rom copy push family
+  · intro k pos b x y rest family slot st s a z work calls cursor w paid
+    have reader : AluReader e lengths storage 5342 (6468+78) :=
+      ctrl.aluReader (show e.text = text from rfl) (show e.bytes = rodata from rfl)
+        (show e.addr = dataAddress from rfl) (show e.start = walkStart from rfl) linked.control env.stack
+    exact ctrl.packedAlu (rest := rest) rfl linked.control reader linked.linked linked.access
+      env.stack env.arena env.gap env.endPtr rom
+      policy_arith_input policy_number_code policy_arith_result
+      policy_pair_linked policy_pair_equal_code policy_pair_equal_finish policy_pair_bool_code
+      policy_pair_scan policy_unary_linked.code policy_put_bool
+      policy_byte_linked ⟨policy_byte_dispatch_code, policy_byte_binary, policy_byte_unary⟩
+      policy_byte_writer_code alu arith pair byteOps write family slot paid
   · intro k pos b sel rest family
     exact ctrl.packedNot rfl linked.control linked.move policy_unary_linked linked.linked
       linked.access policy_put_bool env.stack negate write family
   · intro k pos b sel rest family
     exact ctrl.packedSize rfl linked.control linked.move policy_size_linked linked.linked
       linked.access policy_write_word env.stack env.programLength size write family
-  · intro k pos b kind l r rest family kinds
-    exact ctrl.packedPair rfl linked.control linked.move policy_pair_linked linked.linked
-      linked.access env.stack env.arena env.gap env.endPtr rom policy_pair_equal_code
-      policy_pair_equal_finish policy_pair_bool_code policy_pair_scan policy_unary_linked.code
-      policy_put_bool pair write family kinds
-  · intro k pos b kind l r rest family
+  · intro k pos b sel rest kind family unary
+    rw [show [kind.code,sel] = VM.CPolicyBytes.args kind sel 0 by simp [VM.CPolicyBytes.args, unary]]
     exact ctrl.packedBytes rfl linked.control linked.move policy_byte_linked linked.linked
       linked.access env.stack env.arena env.gap env.endPtr rom
       ⟨policy_byte_dispatch_code, policy_byte_binary, policy_byte_unary⟩ policy_byte_writer_code
-      byteOps write family
-  · intro k pos b kind l r rest family simple
-    exact ctrl.packedArith rfl linked.control linked.move policy_arith_input policy_number_code
-      linked.linked linked.access env.stack env.arena env.gap env.endPtr rom policy_arith_result
-      arith write family simple
+      byteOps write family unary
   · intro k pos b kind rest family stream
     rcases stream with rfl | rfl | rfl
     · exact base.arg linked.packed policy_word_route step policy_arg_code arg family
@@ -285,7 +283,7 @@ theorem Setup.core
         product_accumulate_code, product_write_code⟩
       linked.linked linked.access env.stack env.arena products step family target route
   intro k pos b args rest route family read shape
-  have body : ConstantBody e (Cells e lengths storage) effects defs 5333 k pos b args rest := by
+  have body : ConstantBody e (Cells e lengths storage) effects defs 5342 k pos b args rest := by
     cases shape with
     | special id valid =>
       exact ConstantBody.string (e := e) (defs := defs) (k := k) (pos := pos) (rest := rest)
@@ -326,11 +324,11 @@ theorem Setup.bankBody
     (env : Setup domain v caller pc program workspace slots width initial work)
     (resident : width = 520) (model : BankEffects effects) :
     BankBody (releaseAt domain v caller pc owner program dir workspace width length initial work act)
-      lengths storage effects defs 2539 := by
+      lengths storage effects defs 2548 := by
   let e := releaseAt domain v caller pc owner program dir workspace width length initial work act
   obtain ⟨base, write⟩ := env.handlers (act := act) (owner := owner) (dir := dir) (length := length)
     (lengths := lengths) (storage := storage) resident
-  have branches : BankBranches e lengths storage 2539 effects defs := by
+  have branches : BankBranches e lengths storage 2548 effects defs := by
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · exact base.bankIndexed bank_layout bank_age_decode bank_age_store bank_age_word
         bank_age_ordinal bank_age_register bank_cursor_call uleb_leaf env.apart
@@ -354,9 +352,9 @@ theorem Setup.steps
     (decision : preflightDecision program work = .inr dir)
     (parsed : ReleaseDirectory.parse program = some (dir,fee))
     (ready : definitionsUsing Extensions.reader dir = some (.ready defs))
-    (meter : MeteredEffects effects) (copy : CopyEffects effects) (push : PushEffects effects)
+    (meter : MeteredEffects effects)
     (constants : ConstantEffects effects rodata) (negate : NotEffects effects)
-    (size : SizeEffects effects program.length) (pair : PairEffects effects)
+    (size : SizeEffects effects program.length) (alu : AluEffects effects) (pair : PairEffects effects)
     (byteOps : ByteEffects effects) (arith : ArithEffects effects)
     (products : ProductEffects effects) (slices : SliceEffects program effects)
     (joinBits : JoinBitsEffects effects) (digits : DigitsEffects effects)
@@ -377,7 +375,7 @@ theorem Setup.steps
     Steps svc (e.model (invariant e (Cells e lengths storage)) effects defs) := by
   intro e
   have calls : CallBody svc e lengths storage effects defs batchId :=
-    CallBody.ofRoutines (e := e) (l := batchId) (cursorPC := 2498) (helper := 2451)
+    CallBody.ofRoutines (e := e) (l := batchId) (cursorPC := 2507) (helper := 2460)
       env.input.toDequeCaller env.args env.constantArgs env.arena
       verifier_replay.control batch_writers batch_arguments batch_cursor bank_cursor batch_peek
       verifier_replay.invoke verifier_replay.execute decision parsed ready meter.unit records resident routines
@@ -387,7 +385,7 @@ theorem Setup.steps
     Cells.control entry env.arena env.gap env.endPtr env.stack
   obtain ⟨core, base, sliceBodies⟩ := env.core (act := act) (owner := owner) (length := length) (defs := defs)
     (lengths := lengths) (storage := storage) (dir := dir)
-    resident meter copy push constants negate size pair byteOps arith products slices joinBits digits reads arg loads
+    resident meter constants negate size alu pair byteOps arith products slices joinBits digits reads arg loads
     conversions reduction equal
   refine ctrl.steps linked.control linked.branch meter ⟨?_, ?_⟩
   · exact fun read => core.step (base.other sliceBodies releaseBaseLinks

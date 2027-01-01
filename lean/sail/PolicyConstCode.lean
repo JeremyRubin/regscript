@@ -3,7 +3,7 @@ import VerifierCompact
 
 /-! The packed literal reads a CompactSize length from the program
   reader, charges the receipt, and takes the literal payload before
-  joining the ordinary MOVE writer. -/
+  entering the scalar JOIN copy kernel. -/
 namespace RegScript.RV64.SailProof.PolicyOp.Const
 
 noncomputable section
@@ -30,15 +30,15 @@ structure Code (code : List Insn) (policy compact take : Nat) : Prop where
   read : Replay.callTarget code (policy+163) = some (address compact)
   valid : ∀ op w, runSegment code op 3 (policy+165) w =
     let t := put (put w 11 (op.plus (w 10) 0)) 10 (op.plus 0 0)
-    if op.plus (w 10) 0 = 0 then .tail (address (policy+897)) t else .tail (address (policy+168)) t
+    if op.plus (w 10) 0 = 0 then .tail (address (policy+886)) t else .tail (address (policy+168)) t
   width : ∀ op w, runSegment code op 3 (policy+168) w =
     .read 8 (op.plus (w 2) 576) fun n =>
       let t := put (put w 11 n) 12 (op.plus 0 520)
-      if t 12 < n then .tail (address (policy+897)) t else .tail (address (policy+171)) t
+      if t 12 < n then .tail (address (policy+886)) t else .tail (address (policy+171)) t
   cost : ∀ op w, runSegment code op 4 (policy+171) w =
     .read 4 (op.plus (w 8) 20) fun left =>
       let t := priced op w left
-      if left < t 12 then .tail (address (policy+896)) t else .tail (address (policy+175)) t
+      if left < t 12 then .tail (address (policy+885)) t else .tail (address (policy+175)) t
   debit : ∀ op w, runSegment code op 5 (policy+175) w =
     .read 4 (op.plus (w 8) 16) fun spent =>
       let t := paid op w spent
@@ -49,11 +49,9 @@ structure Code (code : List Insn) (policy compact take : Nat) : Prop where
     .tail (address (policy+182)) (put (put w 12 (op.plus (w 2) 16)) 10 (op.plus (w 19) 0))
   call : Replay.callTarget code (policy+182) = some (address take)
   present : ∀ w, runSegment code rv 1 (policy+184) w =
-    if w 10 = 0 then .tail (address (policy+897)) w else .tail (address (policy+185)) w
-  payload : ∀ op w, runSegment code op 3 (policy+185) w =
-    .read 8 (op.plus (w 2) 16) fun p =>
-    .read 8 (op.plus (w 2) 24) fun len =>
-      .tail (address (policy+767)) (put (put w 12 p) 13 len)
+    if w 10 = 0 then .tail (address (policy+886)) w else .tail (address (policy+185)) w
+  payload : ∀ op w, runSegment code op 1 (policy+185) w =
+    .tail (address (policy+449)) w
 
 structure Linked (text bytes : List Nat) (addr policy compact take : Nat) : Prop where
   code : Code (loadLinked text 0) policy compact take

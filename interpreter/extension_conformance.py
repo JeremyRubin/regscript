@@ -14,11 +14,11 @@ from register_auth import TxInput
 from register_deque import ARRAY_FLAG, CURSOR_UNIT, BankOp, Cursor, bank_op, deque_program
 from register_encoding import (
     CHAIN_WITNESS, IV_SELECTOR, TxField, branch, chain_byte, constant, hash_segments, join_segments,
-    loadpath, sha256stream, specstr, tapbranch, trim, trim_all, txget, verify_equal,
+    loadpath, policy_op, sha256stream, specstr, tapbranch, trim, trim_all, txget, verify_equal,
 )
 from register_fips205 import deque_verifier, emit, static_repeat
 from register_policy import PolicyOp, word
-from register_vm import DEQUE_LEAF_VERSION, Op, execute_register, hash_widths, policy_op, stack_items
+from register_vm import DEQUE_LEAF_VERSION, Op, execute_register, hash_widths, stack_items
 from script_vm import ScriptFailure, tagged_hash
 
 INVALID, VALID, ERROR = range(3)

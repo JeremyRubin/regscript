@@ -15,7 +15,7 @@ def call_operands(step, inputs, word_order):
     return inputs
 
 
-def lower(step, args, dsts, *, extract=slice_bits, branch=policy_if):
+def lower(step, args, dsts, *, extract=slice_bits, branch=policy_if, policy_op=policy_op):
     op = step.op
     dst = dsts[0] if dsts else None
     a = args[0] if args else None
@@ -77,4 +77,4 @@ def lower(step, args, dsts, *, extract=slice_bits, branch=policy_if):
                     + policy_op(PolicyOp.ADD, dst, dst, TMP))
         return (copy + policy_op(PolicyOp.LT, AUX, dst, PRIME)
                 + branch(AUX, b"", policy_op(PolicyOp.SUB, dst, dst, PRIME)))
-    return byte_op(step, args, dsts)
+    return byte_op(step, args, dsts, policy_op=policy_op)

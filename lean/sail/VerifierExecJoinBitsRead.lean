@@ -9,7 +9,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem join_bits_read : BaseOp.JoinRead code 4169 2336 3552 := by
+theorem join_bits_read : BaseOp.JoinRead code 4178 2345 3561 := by
   exact ⟨fun _ => rfl, fun _ _ => rfl, by decide +kernel, fun _ _ => rfl,
     fun _ _ => rfl, fun _ _ => rfl, ⟨fun _ _ => rfl, by decide +kernel⟩,
     fun _ => rfl, ⟨fun _ _ => rfl, by decide +kernel⟩, fun _ _ => rfl, fun _ _ => rfl⟩

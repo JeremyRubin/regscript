@@ -81,7 +81,7 @@ def recorded_annex(record):
     return b"\x50" + bytes(size - 1) if size else None
 
 
-def signed_sample(sample, program, stream, tx, expected_work):
+def signed_sample(sample, program, stream, tx, expected_work, *, allow_no_dispatch=False):
     annex = tx.context.annex
     items = [stream, program, tx.control_block] + ([annex] if annex else [])
     witness = serialize_witness(items)
@@ -94,6 +94,9 @@ def signed_sample(sample, program, stream, tx, expected_work):
         assert sighash == sample["sighash_hex"]
     result = execute_register(program, [stream], tx.control_block, sighash_context=tx.context,
                               annex=annex)
+    # A retired opcode may turn a stale signed fixture into structural SUCCESS.
+    if not result.decoded_positions and not allow_no_dispatch:
+        raise ValueError("signed example executed no instructions, check for structural SUCCESS")
     if expected_work is not None:
         assert result.budget_spent == expected_work
     return {

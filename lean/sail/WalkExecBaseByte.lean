@@ -44,7 +44,7 @@ theorem Instruction.baseByte
       let kind := b.toNat / 16
       let z := BaseOp.readRAM t (BaseOp.bytePos kind) cur.len bs a
       WalkCaller domain v w t caller pc a site owner ∧ BaseArgs v t start b ∧
-      BaseOp.ByteBack domain t u (start+258) z bs ∧
+      BaseOp.ByteBack domain t u (start+265) z bs ∧
       Link.AtPC text domain s fuel (base+BaseOp.offset kind+4) u z := by
   obtain ⟨t, _, _, frame, args, state, active, hit⟩ :=
     step.baseEntry code.toBaseDispatch entry (firstByteRoute family)

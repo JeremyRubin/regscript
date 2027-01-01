@@ -165,7 +165,6 @@ def runArm (fromC : Bool) (host : Host) (ords : List Nat) (op : UInt8) (dst : Na
     io.write dst (ReleaseWords.word n)
   | .move => do
     let a ← input fromC ords
-    debit (units a.length)
     (ReleaseEffects.choose fromC ords.head?).write dst a
   | .equal => do
     let a ← input fromC ords

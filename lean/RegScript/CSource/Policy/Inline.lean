@@ -95,11 +95,6 @@ private def readUnary : Option Unary := do
       .branch test (.ret (.load (.var "value" "_Bool"))) .absent,ret] ← arm "P_NOT" | none
   return ⟨v,test,← writeArg ret⟩
 
-private def readMove : Option Fee := do
-  let [.ret (.convert .truth "_Bool" (.op "&&" "int"
-      (.op "&&" "int" _ (.convert .integral "int" pay)) _))] ← arm "P_MOVE" | none
-  readFee pay
-
 private def readLiteral : Option Fee := do
   let [.block [_,.ret (.convert .truth "_Bool" (.op "&&" "int" (.op "&&" "int"
       (.op "&&" "int" _ (.convert .integral "int" pay)) _) _))]] ← arm "P_CONST" | none
@@ -151,7 +146,6 @@ theorem size_eq {n : Nat} (room : n ≤ 520) : (size n).toNat = n := by
 def equal := readEqual.get (by rfl)
 def binary := readBinary.get (by rfl)
 def unary := readUnary.get (by rfl)
-def move := readMove.get (by rfl)
 def literal := readLiteral.get (by rfl)
 
 def Fee.ticks (f : Fee) (abi : Charge.SizeABI) (a : Nat) (b := 0) : Nat :=
@@ -168,10 +162,6 @@ theorem equal_fee (abi : Charge.SizeABI) {a b : Nat} (ha : a ≤ 520) (hb : b �
   change Charge.spanUnits abi (if a > b then a else b) 8 = _
   rw [show (if a > b then a else b) = max a b by split <;> omega]
   exact Charge.spanUnits_eq abi _ (by omega)
-
-theorem move_fee (abi : Charge.SizeABI) {a : Nat} (ha : a ≤ 520) :
-    move.ticks abi a = units a :=
-  Charge.spanUnits_eq abi _ ha
 
 theorem literal_fee (abi : Charge.SizeABI) {a : Nat} (ha : a ≤ 520) :
     literal.ticks abi a = units a := by

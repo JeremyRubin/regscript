@@ -26,7 +26,7 @@ def scan(fixture):
         script, code = "0xf0 OP_DROP OP_0 OP_VERIFY", "let literal: u8 = 0xf0;\n    assert!(false);"
     elif state == "rejected":
         script, code = "OP_RETURN", "panic!()"
-    elif program == "b0251113c08102":
+    elif program == "803153c08102":
         script = "0x01 0x03 OP_XOR 0x02 OP_EQUAL"
         code = "assert!(jet::eq_8(jet::xor_8(0x01, 0x03), 0x02));"
     elif program == "2002b00f":

@@ -19,11 +19,11 @@ variable {domain : Nat → Prop} {text : List Nat} {s : Cpu} {m a z : RAM} {v w 
 namespace Digest
 
 theorem loop (code : DigestCode (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (if i ≠ n then start+436 else start+461) w m)
+    (hit : Link.AtPC text domain s fuel (if i ≠ n then start+451 else start+476) w m)
     (stack : Mapped domain 3800 sp) (room : sp+3800 < 2^64) (bound : n ≤ 64)
     (c : Cursor w sp i n) (count : i+parts.length = n)
     (data : Descriptors domain m (sp+192+16 * i) parts (Names sp)) :
-    ∃ t a fuel, Link.AtPC text domain s fuel (start+461) t a ∧
+    ∃ t a fuel, Link.AtPC text domain s fuel (start+476) t a ∧
       Preserved w t ∧ t 10 = w 10 ∧ t 14 = w 14 ∧ Writes sp i a m ∧
       Descriptors domain a (sp+1240+32 * i) (pairs parts) (Safe sp) := by
   induction parts generalizing i w m fuel with
@@ -59,11 +59,11 @@ def Outside (sp : Nat) (a m : RAM) :=
   ∀ k, k < sp+1240 ∨ sp+3800 ≤ k → a k = m k
 
 theorem frame (code : DigestCode (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+429) w m)
+    (hit : Link.AtPC text domain s fuel (start+444) w m)
     (stack : Mapped domain 3800 sp) (room : sp+3800 < 2^64) (base : w 2 = sp)
     (count : w 18 = parts.length) (bound : parts.length ≤ 64) (size : w 11 = 8*parts.length)
     (data : Descriptors domain m (sp+192) parts (Names sp)) :
-    ∃ t a fuel, Link.AtPC text domain s fuel (start+461) t a ∧
+    ∃ t a fuel, Link.AtPC text domain s fuel (start+476) t a ∧
       Preserved w t ∧ t 10 = w 10 ∧ t 14 = w 14 ∧ Outside sp a m ∧
       Descriptors domain a (sp+1240) (pairs parts) (Safe sp) := by
   have empty := code.empty w
@@ -75,7 +75,7 @@ theorem frame (code : DigestCode (loadLinked text 0) start) (image : Link.Image 
   rw [if_neg none] at empty
   have first := (hit.then_tail image (by decide) empty).then_tail image (by decide) (code.setup rv w)
   have begin_ : Link.AtPC text domain s (fuel+1+6)
-      (if 0 ≠ parts.length then start+436 else start+461) (setupRegs rv w) m := by
+      (if 0 ≠ parts.length then start+451 else start+476) (setupRegs rv w) m := by
     rw [if_pos (Ne.symm none)]
     exact first
   have here : Cursor (setupRegs rv w) sp 0 parts.length := by

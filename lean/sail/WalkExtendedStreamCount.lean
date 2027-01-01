@@ -35,7 +35,7 @@ theorem Shared.consume (r : Shared text start ext byte take)
 
 theorem Shared.large (r : Shared text start ext byte take)
     (code : Stream (loadLinked text 0) ext byte)
-    (hit : Link.AtPC text domain s fuel (ext+204) w a)
+    (hit : Link.AtPC text domain s fuel (ext+219) w a)
     (h : Scan domain v u w pc p len start a m bs) :
     OperandStep text domain s v pc p len m (framed bs (longBytes bs)) := by
   have read := r.read code.large (.inl rfl) (by decide) hit h
@@ -44,7 +44,7 @@ theorem Shared.large (r : Shared text start ext byte take)
   | cons x xs =>
     obtain ⟨n, t, c, live, field, _, back⟩ := read
     let z := put (put t 10 x.toNat) 11 (rv.plus 0 5)
-    have next : Link.AtPC text domain s (n+3) (if 5 < x.toNat then ext+41 else ext+212) z c := by
+    have next : Link.AtPC text domain s (n+3) (if 5 < x.toNat then ext+41 else ext+227) z c := by
       apply back.then_segment r.exit_.image (by decide)
       rw [code.long, live.addr (pos := 1238) (by decide)]
       refine Link.Reaches.load (live.local (by decide)) field ?_
@@ -70,7 +70,7 @@ private theorem count_eq (x : UInt8) (valid : 0 < x.toNat%8) :
 
 theorem Shared.simpleCount (r : Shared text start ext byte take)
     (code : Stream (loadLinked text 0) ext byte)
-    (hit : Link.AtPC text domain s fuel (ext+198) w a)
+    (hit : Link.AtPC text domain s fuel (ext+213) w a)
     (h : Scan domain v u w pc p len start a m bs)
     (field : readLE a 1 (buf v 1240) = b.toNat) (valid : 0 < b.toNat%8) :
     OperandStep text domain s v pc p len m
@@ -78,7 +78,7 @@ theorem Shared.simpleCount (r : Shared text start ext byte take)
   let z := put (put (put (put w 10 b.toNat) 10 (rv.mask b.toNat 7)) 10 (b.toNat%8-1)) 11 6
   let c := storeLE a 1 (buf v 1238) (rv.byte (b.toNat%8-1))
   have next : Link.AtPC text domain s (fuel+6)
-      (if b.toNat%8-1 ≠ 6 then ext+41 else ext+204) z c := by
+      (if b.toNat%8-1 ≠ 6 then ext+41 else ext+219) z c := by
     apply hit.then_segment r.exit_.image (by decide)
     rw [code.simple, h.addr (pos := 1240) (by decide), h.addr (pos := 1238) (by decide)]
     refine Link.Reaches.load (h.local (by decide)) field ?_

@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 #include "internal.h"
+#include "policy.h"
 #include "sha256.h"
 
 /* BEGIN Lean: initial_states */
@@ -151,6 +152,7 @@ static bool stream_join(Machine *m, Reader *r, unsigned dst, bool scan)
     uint8_t code;
     if (!rs_byte(r, &code)) return false;
     if (scan) return rs_take(r, code & 127, NULL);
+    if (code == 1 && r->pos < r->bytes.len && rs_peek(r) < 0x80) return rs_policy_op(m, r, P_MOVE, dst);
     RsSpan parts[64];
     size_t count;
     if (!rs_segment_list(m, r, parts, &count, code & 127)) return false;

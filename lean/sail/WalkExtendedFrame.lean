@@ -60,7 +60,7 @@ theorem Live.enter (code : ExtensionOp.Layout (loadLinked text 0) ext)
 
 theorem Live.finish (h : Live domain v u w pc p len start a m bs)
     (code : ExtensionOp.Layout (loadLinked text 0) ext) (exit_ : ScanExit text start)
-    (hit : Link.AtPC text domain s fuel (ext+503) w a) :
+    (hit : Link.AtPC text domain s fuel (ext+518) w a) :
     Status text domain s v pc a (stepStatus (w 10)) := by
   obtain ⟨t, kept, result, back⟩ := h.inner.finish code exit_.image hit
   have out := exit_.packed back (h.outer.keep (fun i _ q => kept i q) (fun _ _ _ => rfl))

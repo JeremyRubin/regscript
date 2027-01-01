@@ -35,7 +35,10 @@ theorem frameShape {d : Directory} {defn : Option Nat} {loops : Nat}
     · split at read <;> first | exact .inr (fixed _ read) | contradiction
     · split at read <;> first | exact .inr (fixed _ read) | contradiction
     · exact .inr (fixed _ read)
-  · exact .inl hit
+  · rcases Extensions.Alu.scan_cases hit with ⟨hit,_⟩ | rfl | ⟨x,y,rest,_,rfl,_,_⟩
+    · exact .inl hit
+    · exact .inr (.inl rfl)
+    · exact .inr (.inr ⟨_,_,rfl⟩)
 
 instance : ReleaseControl.FrameGrammar Extensions.reader where
   parts := Extensions.reader_parts

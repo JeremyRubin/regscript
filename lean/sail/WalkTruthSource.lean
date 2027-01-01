@@ -16,20 +16,20 @@ variable {yes : Bool}
 variable {ord : Option Nat} {value : Option (List UInt8)} {d : Nat}
 
 structure SourceCall (v w : Registers) (start : Nat) (sel : UInt8) : Prop where
-  abi : SourceOp.Args w (start+493) sel
+  abi : SourceOp.Args w (start+502) sel
   machine : w 10 = v 10
   out : w 12 = base v+40
   savedSelector : w 8 = sel.toNat
 
 theorem TruthCode.saveTarget (code : TruthCode (loadLinked text 0) start source)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+485) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+494) w m)
     (live : Frame domain v pc w m) (h : Caller domain v pc p len) (stack : Stack domain v)
     (small : n < 36) (fits : len < 2^32) (within : stop ≤ len)
     (rd : w 9 = v 12) (slot : w 14 = v 12+12*n) (splitPC : w 19 = mid) (resume : w 12 = stop)
     (cond : readLE m 1 (base v+39) = sel.toNat) (cursor : readLE m 8 (v 12+16) = pos) :
     ∃ a, Frame domain v pc w a ∧ Outside v a m ∧ Target v w a n mid stop ∧
       readLE a 1 (base v+39) = sel.toNat ∧ readLE a 8 (v 12+16) = pos ∧
-      Link.AtPC text domain s (fuel+2) (start+487) w a := by
+      Link.AtPC text domain s (fuel+2) (start+496) w a := by
   let a := storeLE (storeLE m 8 (base v) (v 12+12*n)) 8 (base v+8) stop
   have := h.top
   have := h.room
@@ -55,17 +55,17 @@ theorem TruthCode.saveTarget (code : TruthCode (loadLinked text 0) start source)
   exact Link.Reaches.tail _ _ _ _
 
 theorem TruthCode.sourceCall (code : TruthCode (loadLinked text 0) start source)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+487) w a)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+496) w a)
     (live : Frame domain v pc w a) (h : Caller domain v pc p len)
     (fields : Target v w a n mid stop) (machine : w 18 = v 10) (room : v 10+352 ≤ 2^64)
     (cond : readLE a 1 (base v+39) = sel.toNat) :
     ∃ t, Frame domain v pc t a ∧ SourceCall v t start sel ∧ Target v t a n mid stop ∧
       Link.AtPC text domain s (fuel+6) source t a := by
   let entry := fun (op : Alu) =>
-    put (sourceRegs op w sel.toNat) 1 (address (start+493))
+    put (sourceRegs op w sel.toNat) 1 (address (start+502))
   have facts (op : Alu) :
       let t := entry op
-      Frame domain v pc t a ∧ t 1 = address (start+493) ∧ t 10 = op.plus (w 18) 0 ∧
+      Frame domain v pc t a ∧ t 1 = address (start+502) ∧ t 10 = op.plus (w 18) 0 ∧
       t 11 = op.plus sel.toNat 0 ∧ t 12 = op.plus (w 2) 40 ∧ t 8 = sel.toNat ∧
       t 9 = w 9 ∧ t 2 = w 2 := by
     refine ⟨?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩

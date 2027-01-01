@@ -8,7 +8,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem hash_layout : HashOp.Layout code 6548 := by
+theorem hash_layout : HashOp.Layout code 6631 := by
   refine ⟨?_, ?_, ?_⟩
   case refine_3 => unfold Link.Epilogue; intros; simp only [Indexed.replay_eq]; rfl
   all_goals intros

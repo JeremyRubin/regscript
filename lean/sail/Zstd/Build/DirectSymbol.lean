@@ -82,8 +82,8 @@ private theorem singleTable (hit : Link.AtPC text domain s 240 ZstdPC.table t (t
   · rw [if_pos (.inl empty)]
     exact zstdFirstMissing hit input link call mode (by unfold symbolLeft at empty; omega)
   have more : modeIndex w m+1 < w 12 := by unfold symbolLeft at empty; omega
-  have span : 0x8f8 ≤ rodata.length := by decide +kernel
-  have base : dataAddress = 0x1b4d0 := rfl
+  have span : 0x1100 ≤ rodata.length := by decide +kernel
+  have base : dataAddress = 0x1b658 := rfl
   have := layout.away
   have := layout.space.dest
   have run := zstdFirstSymbol hit input link call mode more layout.rom (by omega)

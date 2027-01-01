@@ -37,7 +37,7 @@ private theorem equal (b : UInt8) (bound : id < 256) :
 
 theorem Reader.compare (r : Reader text start site byte take word cursor)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+62) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+455))
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+463))
     (input : OperandReader (v 12) p len a bs)
     (got : readLE a 4 (layout.bottom v+4) = b.toNat) (want : readLE a 1 (layout.bottom v+15) = id) :
     Step text domain s v pc p len m wire (if b = id.toUInt8 then some bs else none) := by
@@ -66,7 +66,7 @@ theorem Reader.compare (r : Reader text start site byte take word cursor)
 
 theorem Reader.lookup (r : Reader text start site byte take word cursor)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel cursor w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+455))
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+463))
     (fields : Bindings domain v m d banks) (input : OperandReader (v 12) p len a bs)
     (pool : w 10 = d) (src : w 11 = rv.signed 32 selector)
     (out : w 13 = layout.bottom v+4) (skip : w 14 = 0) (back : w 1 = address (site+61))

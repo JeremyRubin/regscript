@@ -20,7 +20,7 @@ from register_encoding import (Reduction, TxField, branch, constant, digits, joi
 from register_fips205 import emit
 from register_policy import TimelockMode
 from register_validation import RegisterInput, verify_register_transaction
-from register_vm import DEQUE_LEAF_VERSION, Op, PolicyOp, policy_arg, policy_op, scan_program
+from register_vm import DEQUE_LEAF_VERSION, Op, policy_arg, scan_program
 from script_vm import encode_script_num
 
 
@@ -28,18 +28,19 @@ ANNEX = b"\x50" + bytes(8192)  # Fund the 16x expansion limit.
 REJECT = dict(ok=False, successMarker=False, balance=0, spent=0, remaining=0, dispatches=0, hashCalls=0, hashBlocks=0)
 
 
-def funded(program, stream):
+def funded(program, stream, *, marker=False):
     """Use the reference VM's exact budget for both presentations of one leaf."""
     tx = make_p2mr_transaction(program, ANNEX, leaf_version=DEQUE_LEAF_VERSION)
-    return exact_budget(program, stream, tx)
+    return exact_budget(program, stream, tx, marker=marker)
 
 
-def exact_budget(program, stream, tx):
-    case = receipt("scheduled", signed_sample({}, program, stream, tx, None))
+def exact_budget(program, stream, tx, *, marker=False):
+    assert scan_program(program)[2] == marker
+    case = receipt("scheduled", signed_sample({}, program, stream, tx, None, allow_no_dispatch=marker))
     request = base_request(case)
     request["ticks"] = case["spent"]
     expected = {key: case[key] for key in ("spent", "dispatches", "hashCalls", "hashBlocks")}
-    return request, expected | dict(ok=True, successMarker=scan_program(program)[2], balance=0, remaining=0)
+    return request, expected | dict(ok=True, successMarker=marker, balance=0, remaining=0)
 
 
 def present(request, item):
@@ -145,7 +146,13 @@ def routine_marker_cases():
     # A malformed later routine and main are unreachable even with a
     # nonempty witness stream. All directory entries are still paid for.
     for name, marker in (
-        ("header", b"\x80"),
+        ("header", b"\xf0"),
+        ("last unassigned ALU slot", bytes.fromhex("8f ff ff")),
+        ("first unassigned ALU slot", bytes.fromhex("80 f8 20")),
+        ("retired MOVE", bytes.fromhex("b0 15")),
+        ("retired EQUAL", bytes.fromhex("bf 02")),
+        ("retired ADD", bytes.fromhex("b1 04")),
+        ("retired XOR", bytes.fromhex("b2 25")),
         ("control 5a", b"\x5a"),
         ("control 5b", b"\x5b"),
         ("policy", bytes.fromhex("b003")),
@@ -153,11 +160,11 @@ def routine_marker_cases():
         ("reserved vector REDUCE", bytes.fromhex("afffffff")),
         ("unassigned SPECSTR", bytes.fromhex("20ff07")),
         ("branch", branch(0, b"\xf0", b"\xb0")),
-        ("repeat", bytes.fromhex("5000018f")),
+        ("repeat", bytes.fromhex("5000038ff820")),
     ):
         routines = [constant(0, b"\xf0"), b"", marker, b"\xb0"]
         program = deque_program([], b"\xb0", routines=map(Routine, routines))
-        request, expected = funded(program, b"\x01")
+        request, expected = funded(program, b"\x01", marker=True)
         assert expected["spent"] == (len(program) + 7) // 8 + len(routines)
         assert expected["dispatches"] == 0
         yield f"routine marker {name}", request, expected
@@ -172,8 +179,7 @@ def txget_cases():
         ("unassigned", bytes.fromhex("b0300f"), True),
     ):
         program = deque_program([], header + policy_arg(1) + verify(1))
-        request, expected = funded(program, b"\x08" + (1).to_bytes(8, "little"))
-        assert expected["successMarker"] == marker
+        request, expected = funded(program, b"\x08" + (1).to_bytes(8, "little"), marker=marker)
         yield f"{name} TXGET", request, expected
         false_stream = (b"\x08" + bytes(8)).hex()
         failed = request | dict(witness=[false_stream, *request["witness"][1:]])
@@ -239,7 +245,7 @@ def cases():
 
     # Structural SUCCESS omits execution reads, never match validation.
     early = deque_program([], b"\xf0" + b"AB" * 65540)
-    request, accepted = funded(early, b"")
+    request, accepted = funded(early, b"", marker=True)
     encoded = encode_program(early)
     assert accepted["dispatches"] == 0
     yield "structural success", present(request, encoded), accepted

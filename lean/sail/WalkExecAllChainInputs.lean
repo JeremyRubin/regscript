@@ -27,9 +27,9 @@ def ChainOperands (e : Main) (s : Cpu) (lengths storage : Nat) (k : Scope)
     (start : Nat) : Option (Bytes × Nat × State) → Prop
   | none => e.result none s
   | some (xs, idx, st) =>
-    ∃ v u h p cursor n, SliceCaller e v (e.start+258) b h ∧ BaseArgs e.v v e.start b ∧
+    ∃ v u h p cursor n, SliceCaller e v (e.start+265) b h ∧ BaseArgs e.v v e.start b ∧
       WriteState e lengths storage k pos tail st h work calls cursor ∧
-      HashOp.Active e.domain v u (e.start+258) h ∧ u 19 = idx ∧
+      HashOp.Active e.domain v u (e.start+265) h ∧ u 19 = idx ∧
       readLE h 1 (HashOp.base v+120) = stop.toNat ∧
       readLE h 1 (HashOp.base v+104) = packed.toNat ∧
       ChainSeed e v h p xs ∧ Link.AtPC e.text e.domain s n (start+239) u h

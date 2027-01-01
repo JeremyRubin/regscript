@@ -9,7 +9,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem policy_timelock_read : PolicyOp.Timelock.ReadCode text rodata dataAddress 5333 3552 := by
+theorem policy_timelock_read : PolicyOp.Timelock.ReadCode text rodata dataAddress 5342 3561 := by
   constructor
   · intro domain m rom i selected
     obtain ⟨i, bound⟩ := i

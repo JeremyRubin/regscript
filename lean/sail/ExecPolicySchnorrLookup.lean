@@ -14,15 +14,15 @@ variable {domain : Nat → Prop} {s : Cpu} {v w t : Registers} {m : RAM}
 
 theorem ClaimCode.run (code : ClaimCode (loadLinked text 0) policy source)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+1007) w m)
+    (hit : Link.AtPC text domain s fuel (policy+996) w m)
     (live : Active domain v w pc m) (small : v 13 < 14) (room : v 10+352 ≤ 2^64)
     (value : readLE m 1 (base v+543) = bit.toNat)
-    (resolve : ∀ {u n}, SourceOp.Args u (policy+1012) (v 13).toUInt8 →
+    (resolve : ∀ {u n}, SourceOp.Args u (policy+1001) (v 13).toUInt8 →
       u 10 = v 10 → u 12 = base v+544 → Link.AtPC text domain s n source u m →
-      SourceOp.Reads text domain s u (policy+1012) m (some xs)) :
+      SourceOp.Reads text domain s u (policy+1001) m (some xs)) :
     ∃ a, (∀ i, i < base v+544 ∨ base v+560 ≤ i → a i = m i) ∧
       Answer text domain s v pc a (xs == ReleaseWords.predicate bit) := by
-  let u := put (claimArgs rv w) 1 (address (policy+1012))
+  let u := put (claimArgs rv w) 1 (address (policy+1001))
   have := live.stack.top
   have := live.stack.fits 2
   have machine : u 10 = v 10 := by
@@ -33,7 +33,7 @@ theorem ClaimCode.run (code : ClaimCode (loadLinked text 0) policy source)
     change rv.plus (w 2) 544 = _
     rw [live.sp]
     exact Nat.mod_eq_of_lt (by omega)
-  have args : SourceOp.Args u (policy+1012) (v 13).toUInt8 := by
+  have args : SourceOp.Args u (policy+1001) (v 13).toUInt8 := by
     refine ⟨rfl, code.room, ?_, by omega, by omega⟩
     change rv.mask (w 9) 255 = _
     rw [live.dest]
@@ -64,7 +64,7 @@ theorem ClaimCode.run (code : ClaimCode (loadLinked text 0) policy source)
     active.keep ((Preserved.put_reg _ _ _ rfl).trans (.put_reg _ _ _ rfl)) (fun _ _ _ => rfl)
   have step := code.status t
   rw [one] at step
-  have next : Link.AtPC text domain s (fuel2+3) (policy+1015) r a :=
+  have next : Link.AtPC text domain s (fuel2+3) (policy+1004) r a :=
     back.then_tail image (by decide) step
   exact ⟨a,same,code.check layout image next current rfl span stored⟩
 

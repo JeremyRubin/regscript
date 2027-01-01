@@ -28,7 +28,7 @@ theorem BaseHandler.tapDepth
     (back : address (word+17) < 2^64)
     (ready : WriteState e lengths storage k pos (sel::rest) st m work calls cursor)
     (caller : TapCaller e w t v b m)
-    (live : TapLive e v q (ext+393) m)
+    (live : TapLive e v q (ext+408) m)
     (source : TapSource e v m p xs)
     (bank : readLE m 1 (Tap.base v+151) = id.toNat)
     (hit : Link.AtPC e.text e.domain s fuel (start+31) q m) :
@@ -47,7 +47,7 @@ theorem BaseHandler.tapDepth
   have endPC := ready.state.driver.bounds.2
   change e.activation.origin e.dir + (pos + (sel::rest).length) ≤ e.program.length at endPC
   let y := put (Tap.depthRegs rv q) 1 (address (start+36))
-  have active : TapLive e v y (ext+393) m :=
+  have active : TapLive e v y (ext+408) m :=
     (((live.temp 12 _ (.inl rfl)).temp 10 _ (.inl rfl)).temp 11 _ (.inl rfl)).temp 1 _ (.inr rfl)
   have first := hit.then_tail image (by decide) (code.depth rv q)
   have call : Link.AtPC e.text e.domain s (fuel+3+2) word y m :=

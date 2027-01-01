@@ -63,11 +63,11 @@ theorem BaseHandler.streamBudget
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (machine : t 10 = e.v 10)
     (current : StreamReady e t u m f ptr raw parts)
-    (hit : Link.AtPC e.text e.domain s fuel (ext+260) u m)
+    (hit : Link.AtPC e.text e.domain s fuel (ext+275) u m)
     (encoding : Encoding args f)
     (count : parts.length ≤ 64) (bound : parts.flatten.length ≤ 520 * parts.length) :
     if streamCost f raw parts ≤ st.remaining then
-      ∃ v n, StreamBudget e t v m f ptr raw parts work ∧ Link.AtPC e.text e.domain s n (ext+270) v m
+      ∃ v n, StreamBudget e t v m f ptr raw parts work ∧ Link.AtPC e.text e.domain s n (ext+285) v m
     else e.result none s := by
   have entry := handler.ctrl.entry
   have := entry.room
@@ -78,7 +78,7 @@ theorem BaseHandler.streamBudget
   let v := feeRegs rv u (flag f) work.remaining.toNat
   have image := handler.move.image
   have next : Link.AtPC e.text e.domain s (fuel+10)
-      (if work.remaining.toNat < streamCost f raw parts then ext+502 else ext+270) v m := by
+      (if work.remaining.toNat < streamCost f raw parts then ext+517 else ext+285) v m := by
     apply hit.then_segment image (by decide)
     rw [code.fee,current.frame.sp,current.machine,
       show rv.plus (ExtensionOp.base t) 1236 = ExtensionOp.base t+1236 from Nat.mod_eq_of_lt (by omega),

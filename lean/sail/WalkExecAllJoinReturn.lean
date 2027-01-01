@@ -53,7 +53,7 @@ theorem BaseHandler.joinReturn
     (machine : t 10 = e.v 10) (dst : t 13 = b.toNat%16)
     (call : ExtensionOp.Join.ListCall e.domain t v (e.start+144) ext m count)
     (args : SegmentArgs e v)
-    (out : SegmentReturn e s v (ext+89) lengths storage k pos rest m calls cursor
+    (out : SegmentReturn e s v (ext+104) lengths storage k pos rest m calls cursor
       (SegmentOp.decode k.ids.head? tags st)) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s
       (joinResult k.ids.head? b count tags st)

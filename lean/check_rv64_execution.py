@@ -1305,14 +1305,21 @@ def check_programs(vm, invoke, args, ticks, fields):
         run(program, spent, (spent, 0, dispatches, calls, blocks), stream)
         run(program, spent - 1, stream=stream)
 
+    # A unary raw JOIN copies a scalar at dispatch cost. The two-byte
+    # ALU payload is mandatory even when its first byte is 0xff.
+    check(bytes.fromhex("00 60 01 11 c0 11"), 1 + 2, 2)
+    run(bytes.fromhex("00 80 ff"), 10)
+    run(bytes.fromhex("00 80 ff ff 52"), 10, (1, 9, 0, 0, 0))
+    run(bytes.fromhex("00 b0 15 52"), 10, (1, 9, 0, 0, 0))
+
     # Consume a wire amount in place and carry to the next byte.
     fields[9, 1] = pack("<Q", 255)
-    check(bytes.fromhex("00 b0 30 09 11 b0 04 00 11 c0 88") + pack("<Q", 256), 1 + 1 + 2, 3)
+    check(bytes.fromhex("00 b0 30 09 11 80 00 11 c0 88") + pack("<Q", 256), 1 + 1 + 2, 3)
     check(bytes.fromhex("00 a0 22 ff 01 c0 82 fe 01"), 1 + 2, 2)
 
     # Both totals omit the index. The following SUB recovers the outputs.
     fields[13, 0], fields[14, 0] = pack("<Q", 100_000), pack("<Q", 10_000)
-    totals = bytes.fromhex("00 b0 30 0d b1 30 0e b2 05 00 01 c2 88")
+    totals = bytes.fromhex("00 b0 30 0d b1 30 0e 82 00 21 c2 88")
     check(totals + pack("<Q", 90_000), 1 + 1 + 1 + 2, 4)
 
     # Three pushed values, counted zero, a two-sided trim and ALL.
@@ -1456,8 +1463,8 @@ def check_verifier():
     # The last byte alone is true. With a one-byte literal, XOR and OR
     # must copy the suffix, while AND must clear it. Alias r0 on reversal.
     program = (bytes.fromhex("00 20 fd0802") + bytes(519) + b"\x80" +
-               bytes.fromhex("b1 25 00 11  b2 26 00 11  b3 27 11 00  c1 03"  # XOR, AND, OR, equality
-                             " b2 0a 02  b2 08 00 02  b2 09 10 02  52 02"   # NOT, BOOLAND, BOOLOR, VERIFY
+               bytes.fromhex("81 20 51  82 20 11  83 20 31  c1 03"  # XOR, AND, OR, equality
+                             " b2 0a 02  82 40 02  82 42 30  52 02"   # NOT, BOOLAND, BOOLOR, VERIFY
                              " b0 29 00  b0 28 00  21 fd0802") +             # BYTEREV, INVERT, constant
                b"\x7f" + b"\xff" * 519 + bytes.fromhex("c0 01"))
     vm.mem_write(DATA+1, program)

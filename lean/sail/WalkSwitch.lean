@@ -19,8 +19,9 @@ def handler (b : UInt8) : Nat :=
   else match b.toNat / 16 with
     | 2 => 87
     | 5 => 187
-    | 8 | 15 => 160
-    | 11 => 238
+    | 8 => 238
+    | 15 => 160
+    | 11 => 245
     | _ => 167
 
 /-- The repeat guard runs before the nibble split. Only the full

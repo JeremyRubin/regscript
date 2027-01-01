@@ -76,7 +76,7 @@ assert.deepEqual(witnessPlacements(hashlock), [
   {bytes: 84, place: 2}, {bytes: 82, place: 1}, {bytes: 209, place: 3},
 ]);
 assert.deepEqual(witnessPlacements(catalog.find(({id}) => id === "feature-tour").sizes), [
-  {bytes: 967, place: 2}, {bytes: 401, place: 1}, {bytes: 1118, place: 3},
+  {bytes: 958, place: 2}, {bytes: 401, place: 1}, {bytes: 1118, place: 3},
 ]);
 assert.deepEqual(witnessPlacements([{witness: 16}, {witness: 20, taggedWitness: 16}, {witness: 17}]), [
   {bytes: 16, place: 1}, {bytes: 16, place: 1}, {bytes: 17, place: 3},
@@ -88,8 +88,8 @@ assert.deepEqual(benchmarks.map(({comparisonEligible, sizes}) => [
   sizes.map(size => size && [size.witness, size.taggedWitness]),
   witnessPlacements(sizes).map(placement => placement?.place ?? null),
 ]), [
-  [true, [[331929, 230770], [364201, 240341], null], [1, 2, null]],
-  [false, [[425292, 242805], [364201, 240341], null], [2, 1, null]],
+  [true, [[330984, 230751], [364201, 240341], null], [1, 2, null]],
+  [false, [[415535, 242631], [364201, 240341], null], [2, 1, null]],
 ]);
 assert.deepEqual(benchmarks[0].sizes.slice(0, 2).map(({framing, taggedFraming, witnessData}) => [
   framing, taggedFraming, witnessData,
@@ -127,7 +127,7 @@ for (const [id, raw, tagged, witness, taggedWitness] of [
   ["fips", 167, undefined, 8062, undefined],
   ["fips-embedded", 273, 224, 8170, 8119],
   ["fips-reconstructed", 211, undefined, 8106, undefined],
-  ["shrincs-stateful", 186, undefined, 884, undefined],
+  ["shrincs-stateful", 184, undefined, 882, undefined],
   ["shrincs-stateless", 192, undefined, 6007, undefined],
 ]) {
   const [reg] = catalog.find(entry => entry.id === id).sizes;
@@ -144,11 +144,11 @@ for (const [id, raw, tagged, argumentsBytes] of [
 }
 
 for (const [id, bytes, argumentsBytes] of [
-  ["introspection-vault-trigger", 494, 200],
-  ["introspection-vault-withdraw", 249, 104],
-  ["introspection-vault-recover", 252, 104],
-  ["introspection-matt-counter", 288, 73],
-  ["introspection-caboose-counter", 279, 112],
+  ["introspection-vault-trigger", 489, 200],
+  ["introspection-vault-withdraw", 247, 104],
+  ["introspection-vault-recover", 250, 104],
+  ["introspection-matt-counter", 287, 73],
+  ["introspection-caboose-counter", 276, 112],
 ]) {
   const [reg] = catalog.find(entry => entry.id === id).sizes;
   assert.deepEqual([Math.min(reg.witness, reg.taggedWitness ?? reg.witness), reg.arguments], [bytes, argumentsBytes], id);

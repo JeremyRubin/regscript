@@ -8,7 +8,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem bank_entry : WalkBatch.Bank.Entry code walkStart (walkStart+850) := by
+theorem bank_entry : WalkBatch.Bank.Entry code walkStart (walkStart+859) := by
   constructor
   · intro op w; rw [Indexed.replay_eq]; rfl
   · intro op w; rw [Indexed.replay_eq]; rfl
@@ -18,7 +18,7 @@ theorem bank_entry : WalkBatch.Bank.Entry code walkStart (walkStart+850) := by
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem bank_code : WalkBatch.Bank.Code code (walkStart+850) baseSite.byte baseSite.take 2348 := by
+theorem bank_code : WalkBatch.Bank.Code code (walkStart+859) baseSite.byte baseSite.take 2357 := by
   constructor
   · intro op w; rw [Indexed.replay_eq]; rfl
   · intro op w; rw [Indexed.replay_eq]; rfl
@@ -42,7 +42,7 @@ theorem bank_code : WalkBatch.Bank.Code code (walkStart+850) baseSite.byte baseS
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem bank_relative : WalkBatch.Bank.Relative code (walkStart+850) 2348 2498 := by
+theorem bank_relative : WalkBatch.Bank.Relative code (walkStart+859) 2357 2507 := by
   constructor
   · exact ⟨by intro op w; rw [Indexed.replay_eq]; rfl,
       by rw [Indexed.direct_eq]; rfl, by intro w; rw [Indexed.replay_eq]; rfl⟩
@@ -55,7 +55,7 @@ theorem bank_relative : WalkBatch.Bank.Relative code (walkStart+850) 2348 2498 :
   · intro op w; rw [Indexed.replay_eq]; rfl
 
 theorem walk_bank :
-    WalkBatch.Bank.Reader text walkStart (walkStart+850) baseSite.byte baseSite.take 2348 2498 :=
+    WalkBatch.Bank.Reader text walkStart (walkStart+859) baseSite.byte baseSite.take 2357 2507 :=
   ⟨bank_entry, bank_code, bank_relative, base_scan.byte, base_scan.take, uleb_leaf,
     ⟨_, batch_cursor⟩, walk_scan_exit⟩
 

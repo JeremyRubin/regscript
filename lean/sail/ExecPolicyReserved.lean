@@ -12,7 +12,7 @@ variable {domain : Nat → Prop} {v : Registers} {s : Cpu} {m : RAM}
 
 theorem Entry.unassigned (code : Entry (loadLinked text 0) policy) (image : Link.Image text)
     (hit : Link.AtPC text domain s fuel policy v m) (stack : Stack domain v pc)
-    (index : v 12 = i.val) (table : Target domain (saved v m) policy i 897) :
+    (index : v 12 = i.val) (table : Target domain (saved v m) policy i 886) :
     Answer text domain s v pc (saved v m) false := by
   obtain ⟨_, active, zero, pop⟩ := code.dispatch image hit stack index table
   obtain ⟨t, kept, status, done⟩ := active.finish code.toLayout image pop

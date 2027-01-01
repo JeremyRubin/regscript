@@ -1,3 +1,4 @@
+import RegScript.Extensions.Alu
 import RegScript.Extensions.StreamingSha
 import RegScript.Extensions.TapPath
 import RegScript.Extensions.Trim
@@ -134,7 +135,7 @@ def Opcode.frame (op : Opcode) (dst : Nat) (wire : Bytes) : Option Wire.Frame :=
 def reader : ReleaseControl.FrameReader := fun d definition loops header tail =>
   match opcode header tail with
   | some op => (op.frame (header.toNat % 16) tail).map ReleaseControl.Frame.ordinary
-  | none => ReleaseControl.frame d definition loops header tail
+  | none => Alu.scan header tail fun _ => ReleaseControl.frame d definition loops header tail
 
 theorem Opcode.frame_parts (op : Opcode) (dst : Nat) (wire : Bytes) (f : Wire.Frame)
     (read : op.frame dst wire = some f) : f.partitions wire := by
@@ -167,7 +168,10 @@ theorem reader_parts (d : ReleaseControl.Directory) (definition : Option Nat) (l
   split at read
   · obtain ⟨fr,ok,rfl⟩ := Option.map_eq_some_iff.mp read
     exact Opcode.frame_parts _ _ _ fr ok
-  · exact ReleaseControl.frame_parts _ _ _ _ _ _ read
+  · rcases Alu.scan_cases read with ⟨read,_⟩ | rfl | ⟨x,y,rest,rfl,rfl,_,_⟩
+    · exact ReleaseControl.frame_parts _ _ _ _ _ _ read
+    · trivial
+    · rfl
 
 private theorem opcode_append {header : UInt8} {args : Bytes} {op : Opcode}
     (chosen : opcode header args = some op) (rest : Bytes) :
@@ -343,7 +347,10 @@ def services (ctx : TxGet.Context) (host : ReleaseMachine.Host) : ReleaseControl
     ordinary := fun ords offset header args =>
       match opcode header args with
       | some op => framed (op.perform ctx host ords.head? (header.toNat % 16)) args
-      | none => ordinary host ords offset header args}
+      | none =>
+        match Alu.operands header args with
+        | some (h, operands) => ordinary host ords offset h operands
+        | none => fun _ => none}
 
 def run (ctx : TxGet.Context) :=
   ReleaseInterpreter.runWithEffects (services ctx) reader

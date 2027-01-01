@@ -79,18 +79,18 @@ theorem Code.read (code : Code (loadLinked text 0) start byte site slot)
       (abi 8 rfl).trans mode, (abi 19 rfl).trans machine, (abi 18 rfl).trans reader,
       back.then_tail leaf.toImage (by decide) test⟩
 
-theorem Code.enter (code : Code (loadLinked text 0) start byte (start+238) slot)
+theorem Code.enter (code : Code (loadLinked text 0) start byte (start+245) slot)
     (headers : Headers text bytes addr start)
     (sites : PolicySites text bytes addr start policy byte compact take)
     (entry : Ready s v (ptr start)) (ram : Covers s m domain) (h : Caller domain v pc p len)
     (input : OperandReader (v 12) p len m (b::bs)) (scan : v 11 ≠ 0)
     (rom : Constants domain v addr bytes m) (family : b.toNat / 16 = 11)
     (low : slot < 56) :
-    Result text domain s v pc p len (start+238) slot b m bs := by
+    Result text domain s v pc p len (start+245) slot b m bs := by
   have ne : b ≠ 0x50 := (no_control (b := b) (by rw [family]; decide)).1
   have ff : b ≠ 0xcf := no_cf (b := b) (by rw [family]; decide)
   have ordinary := no_extended (b := b) (by rw [family]; decide) ff
-  have packed : handler b = 238 := by rw [handler, if_neg ne, if_neg ordinary, family]; rfl
+  have packed : handler b = 245 := by rw [handler, if_neg ne, if_neg ordinary, family]; rfl
   have normal : Pending b := by unfold Pending; rw [packed]; decide
   obtain ⟨_, w, keep, frame, hit⟩ := headers.scan entry ram h input scan normal
     ⟨rom.toRodata, rom.protectedTable⟩

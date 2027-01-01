@@ -19,7 +19,7 @@ variable {tx : Link.Transaction} {table pcNext fail machine field index src dst 
 
 def query (start : Nat) : Site := ⟨start+20,start+38,24,8⟩
 
-def path (start : Nat) : Site := ⟨start+356,start+503,192,1240⟩
+def path (start : Nat) : Site := ⟨start+371,start+518,192,1240⟩
 
 variable {writer : Nat}
 
@@ -32,7 +32,7 @@ theorem txgetCall (code : TxGet.Code (loadLinked text 0) start word writer)
 
 private theorem swap (w : Registers) (user index start : Nat) :
     LoadPath.request rv w user index start =
-      argument w user index 256 (rv.plus (w 2) 1240) (start+361) := by
+      argument w user index 256 (rv.plus (w 2) 1240) (start+376) := by
   funext i
   unfold argument LoadPath.request put
   by_cases a : i = 11

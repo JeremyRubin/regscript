@@ -1,4 +1,5 @@
 import RegScript.ReleaseShadow
+import RegScript.Extensions.Instructions
 import RegScript.ReleaseControl.Admission
 import RegScript.ReleaseBatch.Progress
 
@@ -59,22 +60,26 @@ private def host : ReleaseMachine.Host where
   context := ⟨id,id,id,fun _ _ _ _ => false,fun _ _ => none,0,0,2⟩
   schnorr := fun _ _ _ _ => none
 
+private def context : Extensions.TxGet.Context :=
+  let tx : Host.Tx := ⟨2, 0, [⟨Vector.replicate 32 0, 0, ⟨1, [0x51]⟩, 0⟩], []⟩
+  ⟨tx, ⟨0, by decide⟩, false, fun _ => none⟩
+
 private def receipt (code : Bytes) (budget : Nat := 100) :=
-  (ReleaseInterpreter.run host code [] budget).map fun s =>
+  (Extensions.run context host code [] budget).map fun s =>
     (s.dispatched, budget - s.remaining, s.registers 0, s.registers 1)
 
 /- The first argument replaces r0. The alias returns only the copy in r1. -/
-#guard receipt [0x10,0x30,0x0f,0xf1,2,0,0xb1,0x15,0,0x20,1,1,0x5e,1,0,1,2] ==
-  some (3,9,[1],[2])
+#guard receipt [0x10,0x30,0x0f,0xf1,2,0,0x61,1,0,0x20,1,1,0x5e,1,0,1,2] ==
+  some (3,8,[1],[2])
 
 /- A nested call shares the working set, including the high result bit. -/
-#guard (receipt [0x10,0x60,0x2f,0xf0,0,0x40,0xbe,0x15,1,0xb1,0x15,0x12,
+#guard (receipt [0x10,0x60,0x2f,0xf0,0,0x40,0x6e,1,1,0x61,1,0x12,
   0x5c,0,0x21,1,1,0x5e,1,0xce,0x11,0xc1,0x11]).isSome
 
 /- A grouped record does not supply an ordinal. A surrounding loop does. -/
-#guard (receipt [8,0x30,0xb0,0x15,0x30,0x5d,0,0xff]).isNone
-#guard receipt [8,0x30,0xb0,0x15,0x30,0x50,1,3,0x5d,0,0xff] == some (7,11,[1],[])
-#guard (receipt [8,0x30,0xb0,0x15,0x30,0x50,1,3,0x5d,0,0xff] 10).isNone
+#guard (receipt [8,0x30,0x60,1,0x30,0x5d,0,0xff]).isNone
+#guard receipt [8,0x30,0x60,1,0x30,0x50,1,3,0x5d,0,0xff] == some (7,9,[1],[])
+#guard (receipt [8,0x30,0x60,1,0x30,0x50,1,3,0x5d,0,0xff] 8).isNone
 
 /- A complete self-call ends the scan before the terminator. An incomplete
 record, an empty batch and a nested RESTORE fail even in unused code. -/
@@ -90,8 +95,8 @@ one explicit memory descriptor. Reading through c254 starts at age zero. -/
 
 /- RESTORE loads its argument at age one. A following batch keeps this
 age, allowing a final relative step back to the first cell. -/
-#guard receipt [9,0x81,0x30,2,0x31,0xb2,0x15,0,0x5e,0,1,2,0x5d,0,1,0,0xff,
-  0xb0,0x40,0xf8,1,1] 15 == some (6,15,[0],[])
+#guard receipt [9,0x81,0x30,2,0x31,0x62,1,0,0x5e,0,1,2,0x5d,0,1,0,0xff,
+  0xb0,0x40,0xf8,1,1] 13 == some (6,13,[0],[])
 
 /- The callee sees the entire leaf, including the main call and directory.
 The implicit queue is available for the result even without declarations. -/

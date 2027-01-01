@@ -21,7 +21,7 @@ open ExtensionOp.TxGet
 
 theorem ExtensionEntry.txAccess
     (h : ExtensionEntry e lengths storage k pos (args++rest) b st s a m work calls cursor
-      (ext+415) w t u)
+      (ext+430) w t u)
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (data : TransactionData e svc)
     (table : ∃ ptr, readLE a 8 (e.v 10+8) = ptr ∧ ServiceTable e svc a ptr)

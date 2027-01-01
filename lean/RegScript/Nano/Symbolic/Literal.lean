@@ -33,17 +33,14 @@ theorem inlineBytes_eq (dst : Nat) :
   exact compact_eq fun _ => ensure_eq _ fun _ => charge_eq _ (span_eq _ (writeBytes_eq dst))
 
 def moveValue (os : List Nat) (dst : Nat) : Handler :=
-  operand os fun v => charge (VM.units v.length) (lastStep (write dst v))
+  operand os fun v => lastStep (write dst v)
 
 theorem moveValue_eq (os : List Nat) (dst : Nat) :
     Correct env ctx (moveValue os dst) (do
       let a ← ReleaseWords.operand (ReleaseMachine.effects os.head?)
-      ReleaseMachine.debit (VM.units a.length)
       ReleaseMachine.write dst a) := by
   unfold moveValue
-  refine operand_eq os fun v => ?_
-  rw [show (readValue env v).length = v.length from List.length_map _]
-  exact charge_eq _ (writeLast_eq dst v)
+  exact operand_eq os fun v => writeLast_eq dst v
 
 def sizeValue (program : Bytes) (os : List Nat) (dst : Nat) : Handler :=
   nextByte fun sel =>

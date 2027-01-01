@@ -7,9 +7,8 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "demo"))
 
-from register_encoding import constant, zeros
+from register_encoding import constant, policy_op, zeros
 from register_policy import PolicyOp, word
-from register_vm import policy_op
 from test_register_packed import run_packed
 from values import BYTES, EMPTY, LOGIC, UNARY, bases, shortest
 
@@ -44,26 +43,26 @@ class ValueTests(unittest.TestCase):
         second = ("AND", "INVERT", "NOT")
         self.assertEqual(bases(), [first, second])
         for kept, costs in [
-            (first, {"AND": (24, 7, 1), "XOR": (25, 7, 1), "MOVE": (4, 1, 0),
-                     "BOOLAND": (13, 4, 1), "BOOLOR": (10, 3, 0)}),
-            (second, {"OR": (28, 8, 1), "XOR": (28, 8, 1), "MOVE": (4, 1, 0),
-                      "BOOLAND": (16, 5, 1), "BOOLOR": (13, 4, 1)}),
+            (first, {"AND": (21, 7, 1), "XOR": (21, 7, 1), "MOVE": (3, 1, 0),
+                     "BOOLAND": (12, 4, 1), "BOOLOR": (9, 3, 0)}),
+            (second, {"OR": (24, 8, 1), "XOR": (24, 8, 1), "MOVE": (3, 1, 0),
+                      "BOOLAND": (15, 5, 1), "BOOLOR": (12, 4, 1)}),
         ]:
             for target, expected in costs.items():
                 self.check_program(target, expected, kept=kept)
         self.assertEqual(bases(scratch=0), [("OR", "XOR", "INVERT", "BOOLAND")])
-        self.assertEqual(bases(max_bytes=4), [("OR", "AND", "XOR", "INVERT", *LOGIC)])
+        self.assertEqual(bases(max_bytes=3), [("OR", "AND", "XOR", "INVERT", *LOGIC)])
 
     def test_byte_strings(self):
-        self.check_program("MOVE", (4, 1, 0))
-        self.check_program("AND", (12, 3, 0))
-        self.check_program("OR", (12, 3, 0))
-        self.check_program("XOR", (15, 4, 1))
+        self.check_program("MOVE", (3, 1, 0))
+        self.check_program("AND", (9, 3, 0))
+        self.check_program("OR", (9, 3, 0))
+        self.check_program("XOR", (12, 4, 1))
         self.assertIsNone(shortest("INVERT"))
 
     def test_truth(self):
-        self.check_program("NOT", (8, 2, 0))
-        self.check_program("BOOLOR", (8, 2, 0))
-        self.check_program("BOOLAND", (11, 3, 1))
+        self.check_program("NOT", (6, 2, 0))
+        self.check_program("BOOLOR", (6, 2, 0))
+        self.check_program("BOOLAND", (9, 3, 1))
         for op in ("NOT", "BOOLOR", "BOOLAND"):
-            self.check_program(op, (4, 1, 0), boolean_words=True)
+            self.check_program(op, (3, 1, 0), boolean_words=True)

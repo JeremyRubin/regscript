@@ -30,7 +30,7 @@ def hash := cPrograms! "hash.c" [
 def policy := cPrograms! "policy.c" [
   "script_number", "encode_script_number", "put_bool", "read_unsigned", "encode_unsigned",
   "write_word", "word_boundary", "product_high", "numeric_operand", "arithmetic", "truth",
-  "byteop", "load_curve", "schnorr", "timelock", "rs_policy_op", "rs_packed_product", "rs_accumulate"]
+  "byteop", "load_curve", "schnorr", "timelock", "rs_policy_op", "rs_packed_product", "rs_packed_alu", "rs_accumulate"]
 
 def value := cPrograms! "values.c" [
   "field", "digits", "write_uint", "read_uint", "join_bits", "join",

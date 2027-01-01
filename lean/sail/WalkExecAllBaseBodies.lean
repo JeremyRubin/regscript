@@ -41,7 +41,7 @@ def BaseReady (e : Main) (sites : BaseSites) (kind pos : Nat) (args rest : Bytes
   | 0 | 9 | 13 =>
     let z := BaseOp.readRAM t (BaseOp.bytePos kind) (pos+1+(args++rest).length) (args++rest) m
     ∃ x xs u cost, args = x::xs ∧ xs.length = (if kind = 9 then 2 else 0) ∧
-      BaseOp.ByteCaller e.domain t u (e.start+258) z ∧
+      BaseOp.ByteCaller e.domain t u (e.start+265) z ∧
       u 10 = (if kind = 0 then 0 else 1) ∧ (kind = 0 → u 11 = 1) ∧
       readLE z 1 (BaseOp.base t+BaseOp.bytePos kind) = x.toNat ∧
       Link.AtPC e.text e.domain s cost (sites.base+afterFirstByte kind) u z
@@ -51,11 +51,11 @@ def BaseReady (e : Main) (sites : BaseSites) (kind pos : Nat) (args rest : Bytes
       Link.AtPC e.text e.domain s fuel (if kind = 3 then sites.slice else sites.hash) u m
   | 4 | 10 =>
     let z := if kind = 4 then m else reductionRAM t m
-    ∃ u fuel, BaseInvoke e.domain t u (e.start+258)
+    ∃ u fuel, BaseInvoke e.domain t u (e.start+265)
       (sites.base + if kind = 4 then 205 else 42) (t 11) (if kind = 4 then 528 else 8) z ∧
       Link.AtPC e.text e.domain s fuel sites.operand u z
   | 12 =>
-    ∃ u fuel, BaseInvoke e.domain t u (e.start+258) (sites.base+303) (t 13) 528 m ∧
+    ∃ u fuel, BaseInvoke e.domain t u (e.start+265) (sites.base+303) (t 13) 528 m ∧
       Link.AtPC e.text e.domain s fuel sites.source u m
   | _ => False
 

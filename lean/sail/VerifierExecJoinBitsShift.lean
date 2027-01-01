@@ -8,7 +8,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem join_bits_shift_code : BaseOp.JoinBitsShift code 4169 4867 := by
+theorem join_bits_shift_code : BaseOp.JoinBitsShift code 4178 4876 := by
   constructor <;> intros <;> first | rfl | decide +kernel
 
 run_cmd auditExecution (allowPlatform := true)

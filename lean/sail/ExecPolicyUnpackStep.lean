@@ -31,10 +31,10 @@ theorem Loop.idx (h : Loop domain v w pc m p format i k acc) (val : Nat) :
   ⟨h.toLive.put _ _ (by decide), h.price, h.forward, h.tag, h.data, h.reverse, h.stop, h.word⟩
 
 theorem Unsigned.pick (code : Unsigned (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+566) w m)
+    (hit : Link.AtPC text domain s fuel (policy+555) w m)
     (loop : Loop domain v w pc m p format i k acc) (small : i+k < 8) :
     ∃ n t, Loop domain v t pc m p format i k acc ∧
-      t 16 = (if format = 1 then k else i) ∧ Link.AtPC text domain s n (policy+559) t m := by
+      t 16 = (if format = 1 then k else i) ∧ Link.AtPC text domain s n (policy+548) t m := by
   have test := code.index rv w
   dsimp only at test
   rw [loop.tag, loop.price, loop.reverse, show rv.plus k 0 = k from Nat.mod_eq_of_lt (by omega)] at test
@@ -77,12 +77,12 @@ private theorem advanced (loop : Loop domain v w pc m p format i k acc)
     back.trans reverse, stop.trans loop.stop, total.trans word⟩
 
 theorem Unsigned.readByte (code : Unsigned (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+559) w m)
+    (hit : Link.AtPC text domain s fuel (policy+548) w m)
     (loop : Loop domain v w pc m p format i k acc) (small : i+k < 8)
     (value : SourceOp.Borrow domain m p xs) (found : xs[w 16]? = some b) :
     ∃ n t, Loop domain v t pc m p format (i+1)
         (if k = 0 then 2^64-1 else k-1) (acc*256+b.toNat) ∧
-      Link.AtPC text domain s n (if k = 0 then policy+1092 else policy+566) t m := by
+      Link.AtPC text domain s n (if k = 0 then policy+1081 else policy+555) t m := by
   have := value.room
   have := (List.getElem?_eq_some_iff.mp found).choose
   have step := advanced loop small b

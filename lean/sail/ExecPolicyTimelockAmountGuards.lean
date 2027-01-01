@@ -37,7 +37,7 @@ theorem AmountCode.nonzeroDigit (code : AmountCode (loadLinked text 0) policy)
   rw [amountLast xs top bound, if_pos minimal]
   let t := put w 14 1
   have step : runSegment (loadLinked text 0) rv 2 (policy+105) w =
-      if w 13 ≠ 1 then .tail (address (policy+632)) t else .tail (address (policy+107)) t :=
+      if w 13 ≠ 1 then .tail (address (policy+621)) t else .tail (address (policy+107)) t :=
     code.count rv w
   have live := frame.put 14 1 (by decide)
   by_cases empty : xs.length = 0
@@ -63,7 +63,7 @@ private theorem previousSign (b : UInt8) :
 
 private theorem AmountCode.checkPrevious (code : AmountCode (loadLinked text 0) policy)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+630) w m)
+    (hit : Link.AtPC text domain s fuel (policy+619) w m)
     (frame : Frame domain v w pc m) (ptr : w 11 = table) (op : w 18 = kind.toNat)
     (addr : w 12 = p) (len : w 13 = (xs ++ [b]).length+1) (high : w 10 = top.toNat)
     (stop : w 14 = p+((xs ++ [b]).length+1))
@@ -85,14 +85,14 @@ private theorem AmountCode.checkPrevious (code : AmountCode (loadLinked text 0) 
     rfl)
   let t := put w 14 (rv.signed 8 b.toNat)
   have step : Link.AtPC text domain s (fuel+2)
-      (if 128 ≤ b.toNat then policy+632 else policy+896) t m := by
+      (if 128 ≤ b.toNat then policy+621 else policy+885) t m := by
     apply hit.then_segment image (by decide)
     rw [code.previous, prev]
     refine Link.Reaches.load (fun k lo hi => span.mapped k (by omega) (by
       simp only [List.length_append, List.length_singleton]
       omega)) byte ?_
     change Link.Reaches _ (if rv.signedKey (rv.signed 8 b.toNat) ≥ rv.signedKey 0 then
-      .tail (address (policy+896)) t else .tail (address (policy+632)) t) _ _
+      .tail (address (policy+885)) t else .tail (address (policy+621)) t) _ _
     simp only [previousSign]
     by_cases h : 128 ≤ b.toNat
     · rw [if_pos h, if_neg (show ¬ ¬ 128 ≤ b.toNat from fun no => no h)]
@@ -108,15 +108,15 @@ private theorem AmountCode.checkPrevious (code : AmountCode (loadLinked text 0) 
 
 theorem AmountCode.zeroDigit (code : AmountCode (loadLinked text 0) policy)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+628) w m)
+    (hit : Link.AtPC text domain s fuel (policy+617) w m)
     (frame : Frame domain v w pc m) (ptr : w 11 = table) (op : w 18 = kind.toNat)
     (addr : w 12 = p) (len : w 13 = xs.length+1) (high : w 10 = top.toNat)
     (stop : w 14 = p+(xs.length+1)) (span : SourceOp.Borrow domain m p (xs ++ [top]))
     (bound : xs.length ≤ 4) (zero : top.toNat%128 = 0) :
     AmountResult text domain s v pc policy table kind m (PolicyNumber.timelockAmount (xs ++ [top])) := by
   let t := put w 15 1
-  have step : runSegment (loadLinked text 0) rv 2 (policy+628) w =
-      if w 13 = 1 then .tail (address (policy+896)) t else .tail (address (policy+630)) t :=
+  have step : runSegment (loadLinked text 0) rv 2 (policy+617) w =
+      if w 13 = 1 then .tail (address (policy+885)) t else .tail (address (policy+619)) t :=
     code.lone rv w
   have live := frame.put 15 1 (by decide)
   by_cases empty : xs.length = 0

@@ -13,7 +13,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem operand_code : SourceOp.OperandCode code 3552 3383 := by
+theorem operand_code : SourceOp.OperandCode code 3561 3392 := by
   constructor <;> intros <;> rfl
 
 end

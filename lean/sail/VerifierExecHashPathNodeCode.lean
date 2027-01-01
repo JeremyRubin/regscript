@@ -8,7 +8,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem hash_path_node : HashOp.PathNodeCode code 6548 3383 2318 := by
+theorem hash_path_node : HashOp.PathNodeCode code 6631 3392 2327 := by
   refine ⟨?_, ?_, ?_, ?_, ⟨?_⟩, ?_,
     ?_, ?_, ⟨?_⟩, ?_, ?_, ?_, ⟨?_⟩⟩
   all_goals intros

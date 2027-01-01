@@ -8,7 +8,7 @@ open Verifier WalkBatch.Preflight
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem exec_initial : InitialState.Code code walkStart 3108 := by
+theorem exec_initial : InitialState.Code code walkStart 3117 := by
   constructor
   · intro op w; rw [Indexed.replay_eq]; rfl
   · intro op w; rw [Indexed.replay_eq]; rfl
@@ -16,11 +16,11 @@ theorem exec_initial : InitialState.Code code walkStart 3108 := by
   · intro op w; rw [Indexed.replay_eq]; rfl
 
 def WalkBatch.Preflight.InitialState.bytes (image : List Nat) (row : Nat) :=
-  (List.range 40).map fun i => Link.dataBytes image (0x484 + 40 * row + i)
+  (List.range 40).map fun i => Link.dataBytes (image.drop 0xc8e) (40 * row + i)
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 30000000 in
-theorem exec_initial_rom : 0x484 + 7 * 40 ≤ rodata.length ∧
+theorem exec_initial_rom : 0xc8e + 7 * 40 ≤ rodata.length ∧
     ∀ j : Fin 7, Extensions.initialStates[j.val]? =
       some (InitialState.bytes rodata j.val) := by
   refine ⟨by decide +kernel, ?_⟩

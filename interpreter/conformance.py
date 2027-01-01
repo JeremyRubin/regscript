@@ -366,9 +366,8 @@ class Differential:
 
 def host_contract_tests(vm):
     """Check the host/VM failure boundary and compact witness handling."""
-    from register_encoding import constant, hash_segments, schnorr_verify, verify, verify_equal
+    from register_encoding import constant, hash_segments, policy_op, schnorr_verify, verify, verify_equal
     from register_policy import PolicyOp
-    from register_vm import policy_op
 
     def execute(program, verifier, control=b"\xdb", annex=None, *, result=None):
         items = [b"", program, control]
@@ -405,6 +404,30 @@ def host_contract_tests(vm):
             self.assertEqual(vm.scan(unfunded), Scan.SUCCESS)
             self.assertFalse(execute(unfunded, verifier))
 
+        def test_alu_markers_and_partial_boolean_groups(self):
+            from register_encoding import branch
+
+            verifier = Verifier()
+            verifier.authenticate = Authenticate(lambda *_: True)
+            for dst in range(16):
+                header = bytes((0, 0x80 + dst))
+                self.assertEqual(vm.scan(header), Scan.INVALID)
+                self.assertEqual(vm.scan(header + b"\xf8"), Scan.INVALID)
+                self.assertEqual(vm.scan(header + b"\xf8\x1f"), Scan.COMPLETE)
+                self.assertEqual(vm.scan(header + b"\xf7\xff"), Scan.COMPLETE)
+                self.assertEqual(vm.scan(header + b"\xf8\x20"), Scan.SUCCESS)
+            # An unassigned whole group authorizes even a failing prefix.
+            marker = bytes.fromhex("80 f8 20")
+            self.assertTrue(execute(b"\0" + verify(0x10) + branch(0x10, marker), verifier))
+            # The same literal hole in either lane fails only on execution.
+            for mode in (0, 0x20):
+                for bad in range(0x12, 0x18):
+                    for a, b in ((0x10, bad), (bad, 0x11)):
+                        body = bytes((0x80, 0x40 + a, mode + b))
+                        self.assertEqual(vm.scan(b"\0" + body), Scan.COMPLETE)
+                        self.assertFalse(execute(b"\0" + body, verifier))
+                        self.assertTrue(execute(b"\0" + branch(0x10, body), verifier))
+
         def test_zero_filled_arrays_on_reused_workspace(self):
             from register_deque import ARRAY_FLAG, BankOp, bank_op, deque_program
             verifier = Verifier()
@@ -433,7 +456,7 @@ def host_contract_tests(vm):
             # A marker anywhere in the program must suppress the earlier HASH.
             prefix = bytes([0]) + hash_segments(0, 32, 0x10)
             receipt = Result()
-            for kind in (3, *range(0x0d, 0x15), *range(0x18, 0x24)):
+            for kind in (*range(2, 10), *range(0x0d, 0x16), *range(0x18, 0x24), *range(0x25, 0x28)):
                 for dst in range(16):
                     marker = bytes((0xb0 + dst, kind))
                     self.assertTrue(execute(prefix + marker, verifier, result=C.byref(receipt)))
@@ -524,7 +547,7 @@ def host_contract_tests(vm):
             from fips205_spend import make_p2mr_transaction
 
             program = bytes.fromhex("09 01 02 20 b0 50 "
-                                    "b0 15 11 5c 00 b0 15 12 5c 00 b0 15 13 5c 00 "
+                                    "60 01 11 5c 00 60 01 12 5c 00 60 01 13 5c 00 "
                                     "b1 80 c1 81 02")
             tx = make_p2mr_transaction(program, leaf_version=register_vm.DEQUE_LEAF_VERSION, sibling_hash=None)
             host = Host(tx.context)
@@ -532,8 +555,8 @@ def host_contract_tests(vm):
             verifier.authenticate = host.callback(Authenticate, host.authenticate)
             verifier.digest = vm.digest or Digest(python_digest)
             result = Result()
-            for data, expected in ((b"", (True, 25, 755, 11)), (b"x", (False, 0, 0, 0)),
-                                   (b"", (True, 25, 755, 11))):
+            for data, expected in ((b"", (True, 22, 758, 11)), (b"x", (False, 0, 0, 0)),
+                                   (b"", (True, 22, 758, 11))):
                 wire = (Span * 3)(Span.of(data), Span.of(program), Span.of(tx.control_block))
                 ok = vm.verify(verifier, wire, C.byref(result))
                 self.assertIsNone(host.error)

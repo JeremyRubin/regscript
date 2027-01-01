@@ -72,14 +72,14 @@ theorem Setup.extensionBody
   intro e k pos b args rest op selected other fields
   obtain ⟨base,write⟩ := env.handlers (act := act) (owner := owner) (dir := dir) (length := length)
     (lengths := lengths) (storage := storage) rfl
-  have back : address (4903+17) < 2^64 := by decide
+  have back : address (4912+17) < 2^64 := by decide
   have active := ExtensionShape.framed e selected fields
   have shape := ExtensionShape.ofOpcode active
   apply locatedStep loc active
   cases op with
   | chain => contradiction
   | initial =>
-    have value : ValueWriter e lengths storage (Extensions.services svc.txContext host) defs 3108 :=
+    have value : ValueWriter e lengths storage (Extensions.services svc.txContext host) defs 3117 :=
       write.value verifier_replay.control env.input.toDequeCaller env.stack env.arena
     intro st s a z budget calls cursor w paid
     exact (initialStep (e := e) (k := k) (pos := pos) exec_constant exec_initial env.input.toDequeCaller
@@ -104,7 +104,7 @@ theorem Setup.extensionBody
     obtain ⟨t,u,m,entry⟩ := base.directExtension verifier_extended header paid
     rw [site] at entry
     obtain ⟨_,hit⟩ := entry.hit
-    exact (base.join segment_code join_code join_calls extension_layout write family fields
+    exact (base.join segment_code join_code join_calls join_copy extension_layout write family fields
       entry.ready entry.caller entry.machine entry.reader entry.dst
       ⟨entry.frame,entry.state,entry.dest,entry.table⟩ entry.rd entry.execute hit).services
   | stream =>

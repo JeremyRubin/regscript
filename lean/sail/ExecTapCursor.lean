@@ -83,7 +83,7 @@ structure Visit (domain : Nat → Prop) (v w : Registers) (pc : Nat) (m : RAM)
   left : (if first then depth else w 25) = n
   node : Node domain (base v) m p xs
   iter : first = false →
-    p = base v+33 ∧ w 18 = 0x1b9a4 ∧ w 24 = base v+16 ∧ w 26 = base v+33 ∧ w 27 = 32
+    p = base v+33 ∧ w 18 = 0x1c336 ∧ w 24 = base v+16 ∧ w 26 = base v+33 ∧ w 27 = 32
 
 structure Comparing (domain : Nat → Prop) (v w : Registers) (pc : Nat) (m : RAM)
     (d : Ring) (depth idx n p start : Nat) (xs ys : Bytes) (first : Bool) : Prop
@@ -91,7 +91,7 @@ structure Comparing (domain : Nat → Prop) (v w : Registers) (pc : Nat) (m : RA
   index : w 23 = idx
   left : (if first then depth else w 25) = n
   call : PairCall domain (base v) m w start p (d.ptr idx) xs ys first
-  iter : first = false → w 18 = 0x1b9a4 ∧ w 26 = base v+33 ∧ w 27 = 32
+  iter : first = false → w 18 = 0x1c336 ∧ w 26 = base v+33 ∧ w 27 = 32
 
 end
 

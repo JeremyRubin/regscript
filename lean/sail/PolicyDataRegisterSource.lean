@@ -43,7 +43,7 @@ theorem Read.register
     (below : v 11+24 ≤ v 10)
     (ws : Workspace domain v m d mask workspace width)
     (src : RegisterSource domain m d workspace width sel xs) :
-    AtSpan text domain s v pc policy writer (verifyRAM v len (sel::bs) m) work
+    AtSpan text domain s v pc policy writer (verifyRAM v len (sel::bs) m)
       (CellWrite.residentPtr workspace width sel.toNat) xs := by
   have := ws.location
   have := ws.gap
@@ -76,11 +76,10 @@ theorem Read.register
   obtain ⟨low, high⟩ := src.inside
   have borrowed := src.value.keep (a := verifyRAM v len (sel::bs) m)
     (fun k lo hi => same k (by omega) (by omega))
-  exact call.found release.move.handler release.move.entry.toLayout release.image data back
-    (borrowed.stored (by rw [call.out]; omega)) (by unfold SourceOp.MeterClear; omega)
+  exact call.found release.move.handler release.image back
+    (borrowed.stored (by rw [call.out]; omega))
 
-/-- Charge for the bytes in the source before storing its length
-    and value. The writer's memmove permits identical registers. -/
+/-- Copy the resolved span directly. The writer's memmove permits identical registers. -/
 theorem Linked.register (release : Linked text bytes policy operand source writer cell)
     (registers : SourceOp.RegisterCode (loadLinked text 0) source)
     (hit : Link.AtPC text domain s fuel policy v m)
@@ -89,35 +88,26 @@ theorem Linked.register (release : Linked text bytes policy operand source write
     (header : Mapped domain 24 (v 11)) (above : v 2 ≤ v 11) (below : v 11+24 ≤ v 10)
     (wire : Mapped domain len p) (input : OperandReader (v 11) p len m (sel::bs))
     (apart : p+len ≤ base v ∨ v 2 ≤ p)
-    (rom : Link.Rodata domain 0x1b4d0 bytes m)
-    (safe : 0x1b4d0+bytes.length ≤ base v ∨ v 2 ≤ 0x1b4d0)
+    (rom : Link.Rodata domain 0x1b658 bytes m)
+    (safe : 0x1b658+bytes.length ≤ base v ∨ v 2 ≤ 0x1b658)
     (ws : Workspace domain v m d mask workspace width)
     (small : v 13 < 15) (ordinary : 2 ^ v 13 &&& mask = 0)
     (src : RegisterSource domain m d workspace width sel xs) :
     let ptr := CellWrite.residentPtr workspace width sel.toNat
-    if work.remaining.toNat < VM.units xs.length then
-      Answer text domain s v pc (spanRAM v (verifyRAM v len (sel::bs) m) ptr xs.length) false
-    else ∃ w : Registers, w 2 = base v ∧
-      let z := charged v m len (sel::bs) work ptr xs.length
+    ∃ w : Registers, w 2 = base v ∧
+      let z := resolved v m len (sel::bs) ptr xs.length
       let final := CellWrite.residentRAM (CellWrite.saved w z) workspace width (v 13) ptr xs.length
       Link.ThroughMoves text domain (Copied text domain v pc final (workspace+1036+2*v 13)
         (CellWrite.residentPtr workspace width (v 13)) xs) s := by
   obtain ⟨_, t, call, next, fields⟩ := release.move.enter release.image hit stack kind data
     header above below wire input apart rom safe
   have span := call.register release registers next fields below ws src
-  dsimp only
-  split
-  · rename_i short
-    unfold AtSpan at span
-    dsimp only at span
-    rw [if_pos short] at span
-    exact span
   have := stack.top
   have := ws.gap
   have := ws.location
   obtain ⟨low, high⟩ := src.inside
   exact span.resident release.move.handler release.move.entry.toLayout release.store release.image
-    ws data below small src.fits ordinary (by omega) (by omega)
+    ws data below small src.fits ordinary (by omega)
 
 end
 

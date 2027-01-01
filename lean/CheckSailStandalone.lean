@@ -141,7 +141,7 @@ structure ABI (domain : Nat → Prop) (s : Cpu) (r : Registers) (m : RAM)
   streamRoom : refs.stream + e.stream.length < 2^64
   streamWork : e.stream.length ≠ 0 →
     AwayFromWorkspace (r 10) slots width refs.stream e.stream.length
-  below : e.admissible 0 = true → 0x1bbc0 ≤ base - 22576 - execStackDepth
+  below : e.admissible 0 = true → 0x1c550 ≤ base - 22576 - execStackDepth
   workSafe : Input.OutsideOutput (standaloneArgs r) (r 10) (workspaceSize slots width)
 
 def Started (domain : Nat → Prop) (s : Cpu) (r : Registers) (m : RAM)
@@ -442,7 +442,7 @@ private theorem runDeque {start cpu : Cpu} {fuel : Nat}
     (blank : Input.ZeroReceipt (standaloneArgs r) a) (status : Input.workspaceOK a (r 10) = true)
     (ready : Ready cpu w (ptr (routineScanSite-365))) (ram : Covers cpu a domain)
     (ctx : Extensions.TxGet.Context) (host : ReleaseMachine.Host)
-    (below : 0x1bbc0 ≤ base - 22576 - execStackDepth)
+    (below : 0x1c550 ≤ base - 22576 - execStackDepth)
     (callbacks : ∀ pc, ports = some pc →
       Input.ServiceInput domain base (r 10) slots width (r 11) a (pc.bindHost ctx refs.user host) pc.valueAt)
     (supported : SupportedMain ports width e.decoded ticks)

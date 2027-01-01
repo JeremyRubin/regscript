@@ -70,10 +70,10 @@ def compare (op : Alu) (w : Registers) :=
   put t 11 (op.join (w 11) diff)
 
 structure Code (code : List Insn) (start site take : Nat) : Prop where
-  args : ∀ op w, runSegment code op 5 (start+372) w =
-    runSegment code op 2 (start+375) (Slice.args op w)
-  call : Replay.callTarget code (start+375) = some (address site)
-  back : ∀ w, runSegment code rv 1 (start+377) w = .tail (address (start+144)) w
+  args : ∀ op w, runSegment code op 5 (start+380) w =
+    runSegment code op 2 (start+383) (Slice.args op w)
+  call : Replay.callTarget code (start+383) = some (address site)
+  back : ∀ w, runSegment code rv 1 (start+385) w = .tail (address (start+144)) w
   push : layout.prologue code site
   form : ∀ op w, runSegment code op 5 (site+4) w =
     let t := select op w

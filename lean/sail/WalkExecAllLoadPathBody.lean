@@ -30,7 +30,7 @@ theorem BaseHandler.loadPath {svc : Link.Services}
     (tag : b = 0xcf)
     (fields : Extensions.Opcode.loadPath.frame (b.toNat%16) (args++rest) = some (.op args rest))
     (entry : ExtensionEntry e lengths storage k (pos+1) (args++rest) b st s a m work calls cursor
-      (ext+164) w t u) :
+      (ext+145) w t u) :
     ServiceRun svc (e.model (invariant e (Cells e lengths storage))
       (Extensions.services svc.txContext host) defs) s
       ((Extensions.services svc.txContext host).ordinary k.ids pos b args st)

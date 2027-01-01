@@ -8,7 +8,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem join_bits_words : BaseOp.JoinWords code 4169 := by
+theorem join_bits_words : BaseOp.JoinWords code 4178 := by
   constructor <;> constructor <;> intros <;> rfl
 
 run_cmd auditExecution (allowPlatform := true)

@@ -27,7 +27,7 @@ theorem BaseHandler.pathReturn {id : UInt8} {ptr index table : Nat} {back : Cpu}
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (layout : ExtensionOp.Layout (loadLinked e.text 0) ext)
     (entry : ExtensionEntry e lengths storage k pos rest b st s a m work calls cursor
-      (ext+335) w t u)
+      (ext+350) w t u)
     (row : id.toNat < st.banks.length → PathRow e st m id lengths storage d)
     (plan : Plan e.text e.domain tx t m work id index table (poolBase e.v)
       st.banks.length storage ptr d)

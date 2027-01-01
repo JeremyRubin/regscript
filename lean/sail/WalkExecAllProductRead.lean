@@ -32,8 +32,8 @@ theorem Cells.resolveProduct {start : Nat} {sel : UInt8}
     (before : BeforeArgs e.v z a) (ord : currentOrdinal e.v a = k.ids.head?)
     (sp : t 2+96 = e.v 2) (rd : t 11 = e.v 2+10088) (machine : t 10 = e.v 10)
     (state : ExecutionState e.domain e.v z (e.caller 11) e.program e.dir.routines.length
-      0x1b4d0 e.bytes work calls (k.reader e.activation e.dir pos args) e.activation.stack) :
-    Resolve e.text e.domain s t (e.start+445) start source z sel
+      0x1b658 e.bytes work calls (k.reader e.activation e.dir pos args) e.activation.stack) :
+    Resolve e.text e.domain s t (e.start+453) start source z sel
       (SourceOp.value st.registers st.banks k.ids.head? sel) := by
   have reads : OperandReads e.text e.domain e.v a st.registers st.banks := ctrl.reads cells
   have := space.room
@@ -55,17 +55,17 @@ theorem productStatus {ok : Bool}
     (packed : PackedCode e.text e.start byte policy slice product bank)
     (saved : WalkCaller e.domain e.v w t e.caller e.pc h e.site e.owner)
     (same : WalkSpills e.v m h)
-    (answer : PolicyOp.Answer e.text e.domain s t (e.start+445) m ok) :
+    (answer : PolicyOp.Answer e.text e.domain s t (e.start+453) m ok) :
     AtStatus e.text e.domain s e.v e.caller e.pc m e.site e.owner (stepStatus ok.toNat) := by
   obtain ⟨_, _, kept, status, done⟩ := answer
   rw [← status]
-  exact (saved.keep same).packedReturn (route := 407) packed kept done
+  exact (saved.keep same).packedReturn (route := 415) packed kept done
 
 theorem productStack
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (saved : WalkCaller e.domain e.v w t e.caller e.pc h e.site e.owner)
-    (call : PackedCall e.domain w t (e.site+216) (e.start+445) b kind h) :
-    ProductOp.Stack e.domain t (e.start+445) := by
+    (call : PackedCall e.domain w t (e.site+216) (e.start+453) b kind h) :
+    ProductOp.Stack e.domain t (e.start+453) := by
   have := call.top.trans saved.args.sp
   have := entry.low
   refine ⟨call.fits, call.resume, by omega, ?_⟩

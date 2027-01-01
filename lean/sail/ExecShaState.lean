@@ -25,7 +25,7 @@ theorem Space.ctxAddr (frame : Space domain sp ctx) {n : Nat} (ok : n ≤ 104) :
   have := frame.room
   exact Nat.mod_eq_of_lt (by omega)
 
-theorem constantsKeep (ro : Constants domain m) {p : Nat} (below : 0x1bbc0 ≤ p)
+theorem constantsKeep (ro : Constants domain m) {p : Nat} (below : 0x1c550 ≤ p)
     (same : ∀ i, i < p → a i = m i) : Constants domain a :=
   ⟨ro.words, fun j h => (read_same _ _ (fun k lo hi => same k (by omega))).trans (ro.table j h),
     ro.pad.keep (fun k lo hi => same k (by simp only [List.length_cons,List.length_replicate] at hi; omega))⟩
@@ -42,7 +42,7 @@ private theorem start_kept (op : Alu) (w : Registers) (st : Words) :
 
 private theorem start_fields (op : Alu) (w : Registers) (st : Words) :
     let t := startRegs op w st
-    t 6 = op.plus (w 2) 72 ∧ t 7 = op.plus 0x1c000 (2^64-1408) ∧
+    t 6 = op.plus (w 2) 72 ∧ t 7 = op.plus 0x1c000 1040 ∧
     t 11 = op.signed 32 st.b.toNat ∧ t 21 = op.signed 32 st.a.toNat ∧
     t 5 = op.plus (t 21) 0 ∧ t 20 = op.plus (t 11) 0 ∧
     t 16 = op.signed 32 st.c.toNat ∧ t 30 = op.signed 32 st.d.toNat ∧
@@ -84,7 +84,7 @@ theorem Code.mixAll (code : Code (loadLinked text 0) start) (image : Link.Image 
   have ro := constantsKeep constants frame.below (a := spill m sp initial)
     (fun j low => spill.keep _ _ _ (by omega))
   rw [stack, frame.stackAddr (by decide)] at ptr
-  have key' : u 7 = 0x1ba80+4*0 := key
+  have key' : u 7 = 0x1c410+4*0 := key
   obtain ⟨n, t, saved, b', a', result, exit⟩ := code.rounds image next frame ro
     (table_spill table initial) (show 0 < 64 by decide) ptr
     ((keep 23 (by decide)).trans stop) key' (start_words w initial)

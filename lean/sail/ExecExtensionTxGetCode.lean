@@ -59,11 +59,11 @@ structure Code (code : List Insn) (start word write : Nat) : Prop where
   pop : Link.Epilogue code (start+38) 64 slots
 
 structure Route (code : List Insn) (start txget : Nat) : Prop where
-  args : ∀ op w, runSegment code op 3 (start+415) w =
-    .tail (address (start+418))
+  args : ∀ op w, runSegment code op 3 (start+430) w =
+    .tail (address (start+433))
       (put (put (put w 10 (op.plus (w 8) 0)) 11 (op.plus (w 18) 0)) 12 (op.plus (w 9) 0))
-  call : Replay.callTarget code (start+418) = some (address txget)
-  resume : ∀ w, runSegment code rv 1 (start+420) w = .tail (address (start+503)) w
+  call : Replay.callTarget code (start+433) = some (address txget)
+  resume : ∀ w, runSegment code rv 1 (start+435) w = .tail (address (start+518)) w
 
 end
 

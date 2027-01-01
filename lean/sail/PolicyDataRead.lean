@@ -1,6 +1,6 @@
 import PolicyDataCharge
 
-/-! Run MOVE through the policy dispatch and rs_operand. A successful
+/-! Run the scalar JOIN copy through the policy dispatch and rs_operand. A successful
   read updates the cursor and writes exactly the two span words. -/
 namespace RegScript.RV64.SailProof.PolicyOp.Move
 
@@ -17,13 +17,13 @@ variable {domain : Nat → Prop} {v w t : Registers} {s : Cpu} {m a : RAM}
 
 structure Read (domain : Nat → Prop) (v t : Registers) (pc policy : Nat)
     (sel : UInt8) (m : RAM) : Prop extends Active domain v t pc m where
-  args : SourceOp.Args t (policy+450) sel
+  args : SourceOp.Args t (policy+448) sel
   target : t 10 = v 10
   out : t 12 = base v+16
 
 theorem Code.fetch (code : Code (loadLinked text 0) policy operand writer)
     (reader : SourceOp.OperandCode (loadLinked text 0) operand source)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+445) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+443) w m)
     (active : Active domain v w pc m) (room : v 10+352 ≤ 2^64) (above : v 2 ≤ v 11)
     (header : Mapped domain 24 (v 11)) (wire : Mapped domain len p)
     (input : OperandReader (v 11) p len m (sel::bs)) :
@@ -32,7 +32,7 @@ theorem Code.fetch (code : Code (loadLinked text 0) policy operand writer)
       Link.AtPC text domain s (fuel+5+3+5+2) source t a := by
   have setup := code.setup rv w
   rw [Replay.direct_call code.call] at setup
-  let args := put (verifyArgs rv w) 1 (address (policy+450))
+  let args := put (verifyArgs rv w) 1 (address (policy+448))
   have start : Link.AtPC text domain s (fuel+5) operand args m :=
     hit.then_tail image (by decide) setup
   have := active.stack.top
@@ -68,22 +68,17 @@ def spanRAM (v : Registers) (m : RAM) (p len : Nat) :=
   storeLE (storeLE m 8 (base v+16) p) 8 (base v+24) len
 
 def AtSpan (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
-    (pc policy writer : Nat) (m : RAM) (work : Work) (p : Nat) (xs : List UInt8) :=
+    (pc policy writer : Nat) (m : RAM) (p : Nat) (xs : List UInt8) :=
   let a := spanRAM v m p xs.length
-  if work.remaining.toNat < VM.units xs.length then Answer text domain s v pc a false
-  else
-    let z := receipt v a (bodyCost work (VM.units xs.length))
-    ∃ n t, Write domain v t pc policy z p xs ∧ Link.AtPC text domain s n writer t z
+  ∃ n t, Write domain v t pc policy a p xs ∧ Link.AtPC text domain s n writer t a
 
 theorem Read.found {xs : List UInt8}
     (call : Read domain v t pc policy sel m)
     (code : Code (loadLinked text 0) policy operand writer)
-    (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (data : VerifyMachine domain v m work)
-    (read : SourceOp.Back text domain s t (policy+450) 1 (SourceOp.output t p xs.length m))
-    (bytes : SourceOp.Borrow domain (SourceOp.output t p xs.length m) p xs)
-    (clear : SourceOp.MeterClear (t 10) p xs.length) :
-    AtSpan text domain s v pc policy writer m work p xs := by
+    (image : Link.Image text)
+    (read : SourceOp.Back text domain s t (policy+448) 1 (SourceOp.output t p xs.length m))
+    (bytes : SourceOp.Borrow domain (SourceOp.output t p xs.length m) p xs) :
+    AtSpan text domain s v pc policy writer m p xs := by
   obtain ⟨_, w, kept, one, hit⟩ := read
   let a := SourceOp.output t p xs.length m
   have same (i : Nat) (away : i < base v+16 ∨ base v+32 ≤ i) : a i = m i :=
@@ -93,55 +88,29 @@ theorem Read.found {xs : List UInt8}
   have ready := hit.then_tail image (by decide) status
   have := bytes.room
   have := call.stack.top
-  have := data.above
   have held : Frame domain v w pc a :=
     call.toFrame.keep kept (fun i lo hi => same i (by omega))
   have fields := SourceOp.output.fields (v := t) (m := m)
     (show p < 2^64 by omega) (show xs.length < 2^64 by omega)
   rw [call.out] at fields
-  rw [call.target] at clear
-  have amount := price bytes data.room clear
-  have machine := (kept 8 rfl).trans call.machine
-  have data' : VerifyMachine domain v a work := data.keep (fun i lo hi => same i (by omega))
-  have next := code.balance image ready held machine data' fields.2 amount
-  let r := priced rv w xs.length work.remaining.toNat
-  have current : Frame domain v r pc a := by
-    unfold r priced
-    iterate 4 refine Frame.put ?_ _ _ (by decide)
-    exact held
+  have loaded := code.loadSpan image ready held fields.1 fields.2
   unfold AtSpan
   dsimp only
   rw [show spanRAM v m p xs.length = a by unfold a SourceOp.output; rw [call.out]; rfl]
-  split
-  · rename_i short
-    rw [if_pos short] at next
-    exact current.abort layout image next
-  rename_i enough
-  rw [if_neg enough] at next
-  have debit := code.pay image next current machine data' fields.1 rfl amount
-    (Nat.le_of_not_gt enough)
-  let z := receipt v a (bodyCost work (VM.units xs.length))
-  have charged : Frame domain v (paid rv r work.spent.toNat p) pc z := by
-    unfold paid
-    iterate 4 refine Frame.put ?_ _ _ (by decide)
-    exact current.keep (.refl _) (fun i lo hi => receipt_outside _ _ _ _ (by omega))
-  have live : SourceOp.Borrow domain z p xs :=
-    bytes.keep (fun i lo hi => receipt_outside _ _ _ _ (by unfold SourceOp.MeterClear at clear; omega))
-  exact ⟨_, code.transfer image debit charged machine ((kept 9 rfl).trans call.dest)
-    rfl rfl live⟩
+  exact ⟨_, code.transfer image loaded ((held.put 12 _ (by decide)).put 13 _ (by decide))
+    ((kept 8 rfl).trans call.machine) ((kept 9 rfl).trans call.dest) rfl rfl bytes⟩
 
 def Result (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
-    (pc policy writer : Nat) (m : RAM) (work : Work) : Option (List UInt8) → Prop
+    (pc policy writer : Nat) (m : RAM) : Option (List UInt8) → Prop
   | none => Answer text domain s v pc m false
-  | some xs => ∃ p, AtSpan text domain s v pc policy writer m work p xs
+  | some xs => ∃ p, AtSpan text domain s v pc policy writer m p xs
 
 theorem Read.finish {value : Option (List UInt8)}
     (call : Read domain v t pc policy sel m)
     (code : Code (loadLinked text 0) policy operand writer)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (data : VerifyMachine domain v m work)
-    (read : SourceOp.Reads text domain s t (policy+450) m value) :
-    Result text domain s v pc policy writer m work value := by
+    (read : SourceOp.Reads text domain s t (policy+448) m value) :
+    Result text domain s v pc policy writer m value := by
   cases value with
   | none =>
     obtain ⟨_, w, kept, zero, hit⟩ := read
@@ -150,8 +119,8 @@ theorem Read.finish {value : Option (List UInt8)}
     exact (call.toFrame.keep kept (fun _ _ _ => rfl)).answer layout image
       (hit.then_tail image (by decide) status) zero
   | some xs =>
-    obtain ⟨p, back, bytes, clear⟩ := read
-    exact ⟨p, call.found code layout image data back bytes clear⟩
+    obtain ⟨p, back, bytes, _⟩ := read
+    exact ⟨p, call.found code image back bytes⟩
 
 theorem Handler.enter {addr : Nat}
     (code : Handler text bytes addr policy operand source writer) (image : Link.Image text)
@@ -185,11 +154,11 @@ theorem Handler.run {value : Option (List UInt8)} {addr : Nat}
     (rom : Link.Rodata domain addr bytes m) (safe : addr+bytes.length ≤ base v ∨ v 2 ≤ addr)
     (resolve : ∀ {t n}, Read domain v t pc policy sel (verifyRAM v len (sel::bs) m) →
       Link.AtPC text domain s n source t (verifyRAM v len (sel::bs) m) →
-      SourceOp.Reads text domain s t (policy+450) (verifyRAM v len (sel::bs) m) value) :
-    Result text domain s v pc policy writer (verifyRAM v len (sel::bs) m) work value := by
-  obtain ⟨_, t, call, next, fields⟩ := code.enter image hit stack kind data header above below
+      SourceOp.Reads text domain s t (policy+448) (verifyRAM v len (sel::bs) m) value) :
+    Result text domain s v pc policy writer (verifyRAM v len (sel::bs) m) value := by
+  obtain ⟨_, t, call, next, _⟩ := code.enter image hit stack kind data header above below
     wire input apart rom safe
-  exact call.finish code.handler code.entry.toLayout image fields (resolve call next)
+  exact call.finish code.handler code.entry.toLayout image (resolve call next)
 
 end
 

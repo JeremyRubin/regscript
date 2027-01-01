@@ -1,5 +1,6 @@
 import WalkExecAllPairRetained
-import WalkExecMoveMissing
+import WalkExecMoveEntry
+import WalkExecVerifyRun
 import WalkExecAllMoveStep
 
 /-! Both selectors read the same pre-instruction registers, banks and
@@ -16,13 +17,15 @@ open ReleaseBatch ReleaseControl Verifier CSource.Charge
 
 variable {e : Main} {k : Scope} {st : State} {s : Cpu} {w t : Registers}
   {a z m : RAM} {lengths storage slots pos cursor : Nat} {b kind l r : UInt8}
-  {work : Work} {calls : UInt32} {rest : Bytes} {policy byte operand source writer cell : Nat}
+  {work : Work} {calls : UInt32} {policy byte operand source writer cell : Nat}
 
 theorem pairScratch {v : Registers} (sp : t 2+96 = v 2) (rd : t 11 = v 2+10088)
     (same : PolicyOp.Pair.Scratch t m z) : PolicyRead v m z :=
   fun i stack pos => same i (by unfold PolicyOp.base; omega) (by omega)
 
-theorem Cells.resolveSpan {pc start offset : Nat} {args : Bytes} {sel : UInt8}
+section
+
+variable
     (cells : Cells e lengths storage st a)
     (ctrl : Control e (Cells e lengths storage))
     (move : PolicyOp.Move.Linked e.text e.bytes policy operand source writer cell)
@@ -31,11 +34,16 @@ theorem Cells.resolveSpan {pc start offset : Nat} {args : Bytes} {sel : UInt8}
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ e.workspace)
     (endPtr : e.workspace+(3080+15*e.width) < 2^64)
-    (rom : 0x1b824 ≤ 0x1b4d0+e.bytes.length)
+    (rom : 0x1b9ac ≤ 0x1b658+e.bytes.length)
     (before : RangeWrites e.v z a) (ordinal : currentOrdinal e.v z = k.ids.head?)
-    (sp : t 2+96 = e.v 2) (rd : t 11 = e.v 2+10088) (machine : t 10 = e.v 10)
+
+include cells ctrl move access space arena gap endPtr rom before ordinal
+
+private theorem Cells.resolveSpanWith {pc start offset : Nat} {cur : Suspended} {sel : UInt8}
+    (frame : (t 2+96 = e.v 2 ∧ t 11 = e.v 2+10088) ∨ (t 2+176 = e.v 2 ∧ t 11 = t 2+8))
+    (machine : t 10 = e.v 10)
     (state : ExecutionState e.domain e.v z (e.caller 11) e.program e.dir.routines.length
-      0x1b4d0 e.bytes work calls (k.reader e.activation e.dir pos args) e.activation.stack)
+      0x1b658 e.bytes work calls cur e.activation.stack)
     (inside : offset+16 ≤ 592)
     {mem : RAM} {u : Registers} {n : Nat}
     (same : PolicyOp.Pair.Scratch t mem z)
@@ -46,57 +54,80 @@ theorem Cells.resolveSpan {pc start offset : Nat} {args : Bytes} {sel : UInt8}
   have reads : OperandReads e.text e.domain e.v a st.registers st.banks := ctrl.reads cells
   have := space.rom
   have := space.room
-  have held := pairScratch sp rd same
+  have held (i : Nat) (stack : i < e.v 2-writerDepth ∨ e.v 2 ≤ i)
+      (pos : i < e.v 2+10104 ∨ e.v 2+10112 ≤ i) : mem i = z i :=
+    same i (by unfold PolicyOp.base; omega) (by omega)
+  have range : RangeWrites e.v mem z := fun i stack pos _ _ => held i stack (by omega)
   have target := invoked.machine.trans machine
   have scratch : e.v 2-writerDepth ≤ u 12 ∧ u 12+16 ≤ e.v 2 := by
     rw [invoked.out, PolicyOp.base]
     omega
-  have input := state.operandInputs ctrl.entry move.constants (by omega) held target scratch
+  have input := state.operandInputsWithin ctrl.entry move.constants (by omega) held target scratch
   cases value : SourceOp.value st.registers st.banks k.ids.head? sel with
   | none =>
-    have missing := reads (held.range.trans before) target scratch move.select access move.image
+    have missing := reads (range.trans before) target scratch move.select access move.image
       next invoked.args input
     rw [ordinal, value] at missing
     exact missing
   | some xs =>
     obtain ⟨p, back, span, clear, ptr⟩ :=
       cells.resolve ctrl.entry space rom arena gap endPtr before ordinal value
-        held.range target scratch move.select access move.image next invoked.args input
-    exact ⟨p, back, span, clear, ptr.retained cells ctrl.entry space rom sp rd⟩
+        range target scratch move.select access move.image next invoked.args input
+    have := ptr.outsideFrame cells ctrl.entry space rom
+    refine ⟨p, back, span, clear, ?_⟩
+    intro _
+    unfold PolicyOp.base
+    omega
 
-theorem Cells.resolvePair {start : Nat}
-    (cells : Cells e lengths storage st a)
-    (ctrl : Control e (Cells e lengths storage))
-    (move : PolicyOp.Move.Linked e.text e.bytes policy operand source writer cell)
-    (access : SourceOp.AccessCode (loadLinked e.text 0) source)
-    (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
-    (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
-    (gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ e.workspace)
-    (endPtr : e.workspace+(3080+15*e.width) < 2^64)
-    (rom : 0x1b824 ≤ 0x1b4d0+e.bytes.length)
-    (before : RangeWrites e.v z a) (ordinal : currentOrdinal e.v z = k.ids.head?)
+theorem Cells.resolveSpan {pc start offset : Nat} {args : Bytes} {sel : UInt8}
     (sp : t 2+96 = e.v 2) (rd : t 11 = e.v 2+10088) (machine : t 10 = e.v 10)
     (state : ExecutionState e.domain e.v z (e.caller 11) e.program e.dir.routines.length
-      0x1b4d0 e.bytes work calls (k.reader e.activation e.dir pos (l::r::rest)) e.activation.stack) :
-    PolicyOp.Pair.Resolve e.text e.domain s t (e.start+532) start source z l r
+      0x1b658 e.bytes work calls (k.reader e.activation e.dir pos args) e.activation.stack)
+    (inside : offset+16 ≤ 592)
+    {mem : RAM} {u : Registers} {n : Nat}
+    (same : PolicyOp.Pair.Scratch t mem z)
+    (invoked : PolicyOp.Pair.Call e.domain t u pc start offset sel mem)
+    (next : Link.AtPC e.text e.domain s n source u mem) :
+    PolicyOp.Pair.First e.text e.domain s t u (start+5) mem
+      (SourceOp.value st.registers st.banks k.ids.head? sel) :=
+  cells.resolveSpanWith ctrl move access space arena gap endPtr rom before ordinal
+    (.inl ⟨sp,rd⟩) machine state inside same invoked next
+
+theorem Cells.resolveAluSpan {ret start offset : Nat} {cur : Suspended} {sel : UInt8}
+    (sp : t 2+176 = e.v 2) (rd : t 11 = t 2+8) (machine : t 10 = e.v 10)
+    (state : ExecutionState e.domain e.v z (e.caller 11) e.program e.dir.routines.length
+      0x1b658 e.bytes work calls cur e.activation.stack)
+    (inside : offset+16 ≤ 592)
+    {mem : RAM} {u : Registers} {n : Nat}
+    (same : PolicyOp.Pair.Scratch t mem z)
+    (invoked : PolicyOp.Pair.Call e.domain t u ret start offset sel mem)
+    (next : Link.AtPC e.text e.domain s n source u mem) :
+    PolicyOp.Pair.First e.text e.domain s t u (start+5) mem
+      (SourceOp.value st.registers st.banks k.ids.head? sel) :=
+  cells.resolveSpanWith ctrl move access space arena gap endPtr rom before ordinal
+    (.inr ⟨sp,rd⟩) machine state inside same invoked next
+
+theorem Cells.resolveAluPair {ret start : Nat} {cur : Suspended}
+    (sp : t 2+176 = e.v 2) (rd : t 11 = t 2+8) (machine : t 10 = e.v 10)
+    (state : ExecutionState e.domain e.v z (e.caller 11) e.program e.dir.routines.length
+      0x1b658 e.bytes work calls cur e.activation.stack) :
+    PolicyOp.Pair.Resolve e.text e.domain s t ret start source z l r
       (SourceOp.value st.registers st.banks k.ids.head? l)
       (SourceOp.value st.registers st.banks k.ids.head? r) := by
-  have reads : OperandReads e.text e.domain e.v a st.registers st.banks := ctrl.reads cells
-  have := space.rom
-  have := space.room
   constructor
-  · exact cells.resolveSpan ctrl move access space arena gap endPtr rom before ordinal sp rd
-      machine state (by decide)
+  · exact cells.resolveAluSpan ctrl move access space arena gap endPtr rom before ordinal
+      sp rd machine state (by decide)
   intro mem u n same invoked next
-  have held := pairScratch sp rd same
-  have target := invoked.machine.trans machine
-  have scratch : e.v 2-writerDepth ≤ u 12 ∧ u 12+16 ≤ e.v 2 := by
-    rw [invoked.out, PolicyOp.base]
-    omega
-  have input := state.operandInputs ctrl.entry move.constants (by omega) held target scratch
-  rw [ordinal] at input
-  exact reads (held.range.trans before) target scratch move.select access move.image
-    next invoked.args input
+  have second := cells.resolveAluSpan ctrl move access space arena gap endPtr rom before ordinal
+    sp rd machine state (by decide) same invoked next
+  cases value : SourceOp.value st.registers st.banks k.ids.head? r with
+  | none => rw [value] at second; exact second
+  | some xs =>
+    rw [value] at second
+    obtain ⟨p, back, span, clear, _⟩ := second
+    exact ⟨p, back, span, clear⟩
+
+end
 
 end
 

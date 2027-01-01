@@ -49,7 +49,7 @@ private def spend (program : Bytes) (ticks : Nat := 100) (witness : Bytes := [])
   ReleaseHost.execute testTx 0 env (fun _ => some selected) ticks
 
 -- OUTPUT_AMOUNT is already a numeric word. Add one satoshi in place.
-#guard (spend [0, 0xb0, 0x30, 11, 0x10, 0xb0, 4, 0, 0x11]).map (fun s => s.registers 0) ==
+#guard (spend [0, 0xb0, 0x30, 11, 0x10, 0x80, 0, 0x11]).map (fun s => s.registers 0) ==
   some [3, 1, 0, 0, 0, 0, 0, 0]
 
 -- A 520-byte script takes one dispatch after the entry tick.
@@ -57,9 +57,20 @@ private def spend (program : Bytes) (ticks : Nat := 100) (witness : Bytes := [])
     (s.registers 0, s.remaining, s.dispatched)) == some (List.replicate 520 1, 0, 1)
 #guard (spend [0, 0xb0, 0x30, 12, 0x11] 1).isNone
 
+-- Unary scalar JOIN copies a full register for one dispatch. Invalid
+-- selectors still fail, and a framed selector pays for the whole vector.
+#guard (spend [0, 0xb0, 0x30, 12, 0x11, 0x61, 1, 0] 3).map (fun s =>
+    (s.registers 1, s.remaining, s.dispatched)) == some (List.replicate 520 1, 0, 2)
+#guard (spend [0, 0x60, 1, 0x0f]).isNone
+#guard (spend [0, 0x60, 0x81, 0x11] 2).isNone
+
+-- A partial boolean group has ordinary framing but invalid low bits.
+#guard (spend [0, 0x80, 0x52, 0x11]).isNone
+#guard (spend [0, 0x53, 0x11, 0, 3, 0x80, 0x52, 0x11]).map State.dispatched == some 1
+
 -- SPENDING_TOTAL and TX_FEE have no index. Their difference equals
 -- both outputs combined, with exactly three execution ticks.
-private def recoverOutputs : Bytes := [0, 0xb0, 0x30, 13, 0xb1, 0x30, 14, 0xb2, 5, 0, 1]
+private def recoverOutputs : Bytes := [0, 0xb0, 0x30, 13, 0xb1, 0x30, 14, 0x82, 0, 0x21]
 #guard (spend recoverOutputs 5).map (fun s =>
     (s.registers 0, s.registers 1, s.registers 2, s.remaining, s.dispatched)) ==
       some (Host.le 8 1000, Host.le 8 442, Host.le 8 558, 0, 3)

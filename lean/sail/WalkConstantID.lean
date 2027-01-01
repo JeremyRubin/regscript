@@ -17,11 +17,11 @@ variable {domain : Nat → Prop} {v w : Registers} {pc p len start compact take 
   {m a : RAM} {s : Cpu} {text : List Nat} {bs rest : List UInt8} {b tag : UInt8}
 
 private theorem Reader.initial (r : Reader text start compact take)
-    (hit : Link.AtPC text domain s fuel (start+352) w a)
+    (hit : Link.AtPC text domain s fuel (start+360) w a)
     (frame : Frame domain v pc w a) (same : Outside v a m)
     (scan : rv.plus (w 8) 0 ≠ 0) (input : OperandReader (v 12) p len a rest) :
     OperandStep text domain s v pc p len m (some (.op [255,k.toUInt8] rest)) := by
-  let u := put (initialArgs rv w) 1 (address (start+357))
+  let u := put (initialArgs rv w) 1 (address (start+365))
   have args : Frame domain v pc u a := by
     unfold u initialArgs
     iterate 4 refine Frame.write ?_ _ _ (by decide)
@@ -33,7 +33,7 @@ private theorem Reader.initial (r : Reader text start compact take)
   rw [if_neg (show u 13 ≠ 0 from scan)] at guard
   have short := call.then_tail r.leaf.toImage (by decide) guard
   have ret := r.code.scanned rv u
-  rw [show u 1 = address (start+357) from rfl,
+  rw [show u 1 = address (start+365) from rfl,
     target_aligned r.code.aligned (by unfold address origin; omega), dispatch_zero] at ret
   have next := short.then_tail r.leaf.toImage (by decide) ret
   have done := next.then_tail r.leaf.toImage (by decide) (r.code.back _)
@@ -49,16 +49,16 @@ private theorem above (k : Nat) (bound : k < 2^64) :
   omega
 
 private theorem selectDestination (w : Registers) (start k : Nat) (bound : k < 2^64) :
-    (if rv.plus 0 6 < rv.plus k (2^64-16) then Trace.tail (address (start+412)) w
-      else Trace.tail (address (start+352)) w) =
-      Trace.tail (address (if 16 ≤ k ∧ k ≤ 22 then start+352 else start+412)) w := by
+    (if rv.plus 0 6 < rv.plus k (2^64-16) then Trace.tail (address (start+427)) w
+      else Trace.tail (address (start+360)) w) =
+      Trace.tail (address (if 16 ≤ k ∧ k ≤ 22 then start+360 else start+427)) w := by
   have outside : rv.plus 0 6 < rv.plus k (2^64-16) ↔ ¬(16 ≤ k ∧ k ≤ 22) := above k bound
   by_cases selected : 16 ≤ k ∧ k ≤ 22
   · rw [if_neg (fun e => outside.mp e selected), if_pos selected]
   rw [if_pos (outside.mpr selected), if_neg selected]
 
 private theorem Reader.identify (r : Reader text start compact take)
-    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+348) w a)
+    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+356) w a)
     (frame : Frame domain v pc w a) (same : Outside v a m) (mode : w 8 = v 11)
     (scan : v 11 ≠ 0) (input : OperandReader (v 12) p len a rest)
     (out : readLE a 8 (base v+40) = k) :
@@ -69,7 +69,7 @@ private theorem Reader.identify (r : Reader text start compact take)
     iterate 3 refine Frame.write ?_ _ _ (by decide)
     exact frame
   have next : Link.AtPC text domain s (fuel+4)
-      (if 16 ≤ k ∧ k ≤ 22 then start+352 else start+412) t a := by
+      (if 16 ≤ k ∧ k ≤ 22 then start+360 else start+427) t a := by
     have := h.top
     have := h.room
     have := h.fits 2
@@ -106,14 +106,14 @@ private theorem Reader.identify (r : Reader text start compact take)
   exact ⟨_, same, status, input⟩
 
 theorem Reader.escaped (r : Reader text start compact take)
-    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+340) w a)
+    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+348) w a)
     (frame : Frame domain v pc w a) (same : Outside v a m)
     (input : OperandReader (v 12) p len a (255::bs))
     (rd : w 12 = v 12) (mode : w 8 = v 11) (scan : v 11 ≠ 0)
     (pos : w 16 + 1 = len-((255 : UInt8)::bs).length) :
     OperandStep text domain s v pc p len m (activeFrame (255::bs)) := by
   let z := OperandReader.advance (v 12) len (255::bs) 1 a
-  let t := put (escape rv w) 1 (address (start+347))
+  let t := put (escape rv w) 1 (address (start+355))
   have args : Frame domain v pc t a := by
     unfold t escape
     iterate 5 refine Frame.write ?_ _ _ (by decide)
@@ -140,7 +140,7 @@ theorem Reader.escaped (r : Reader text start compact take)
   have live : Frame domain v pc t z := args.advance h (fun _ _ => rfl)
   have data : OperandReader (v 12) p len z bs := input.skip (k := 1) (by simp)
   obtain ⟨u, abi, active, away, status, back, out⟩ := live.compact r.leaf call
-    (next := start+347) rfl arg slot (by decide) h data same.advance
+    (next := start+355) rfl arg slot (by decide) h data same.advance
   have test := r.code.valid u
   rw [activeFrame]
   cases read : VM.readCompact bs with

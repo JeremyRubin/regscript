@@ -28,7 +28,7 @@ structure BaseDispatch (text bytes : List Nat) (addr start base : Nat) : Prop
   table : ∀ {domain m}, Link.Rodata domain addr bytes m → BaseOp.Table domain m base
 
 theorem BaseArgs.stack (args : BaseArgs v t start b) (entry : DequeCaller domain v caller pc) :
-    BaseOp.Stack domain t (start+258) := by
+    BaseOp.Stack domain t (start+265) := by
   have := args.sp
   have := entry.low
   exact ⟨args.fits, args.link, by omega, fun k lo hi => entry.stack k (by omega) (by omega)⟩
@@ -70,7 +70,7 @@ theorem Instruction.baseEntry
     ∃ t r fuel, let a := BaseOp.saved t m
       WalkCaller domain v w t caller pc a site owner ∧ BaseArgs v t start b ∧
       ExecutionState domain v a (caller 11) program count addr bytes work calls cur fs ∧
-      BaseOp.Active domain t r (start+258) a ∧
+      BaseOp.Active domain t r (start+265) a ∧
       Link.AtPC text domain s fuel (base + BaseOp.offset (b.toNat / 16)) r a := by
   obtain ⟨t, _, frame, call, hit⟩ := step.baseCall code.toBaseCode route
   obtain ⟨spills, state⟩ := call.savedState entry step.state

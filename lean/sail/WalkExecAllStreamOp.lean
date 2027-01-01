@@ -46,10 +46,10 @@ theorem BaseHandler.streamOp
     (paid : Paid e (invariant e (Cells e lengths storage)) k pos b (kind::rest)
       st s a z work calls cursor w) :
     ∃ t m u fuel, StreamOp e lengths storage k pos b kind rest st a work calls cursor w t m ∧
-      PolicyOp.Active e.domain t u (e.start+532) m ∧
+      PolicyOp.Active e.domain t u (e.start+541) m ∧
       PolicyOp.VerifyMachine e.domain t m (Batch.unitCost work) ∧
       Link.AtPC e.text e.domain s fuel (policy+PolicyOp.Words.start kind.toNat) u m := by
-  have target : PackedPolicy.target kind = 482 := by
+  have target : PackedPolicy.target kind = 491 := by
     rcases tag with rfl | rfl | rfl <;> decide +kernel
   have which : kind.toNat = 1 ∨ 42 ≤ kind.toNat ∧ kind.toNat < 47 := by
     rcases tag with rfl | rfl | rfl <;> decide

@@ -66,11 +66,11 @@ theorem no_extended (family : b.toNat / 16 ∈ [2, 9, 10, 11, 12]) (free : b ≠
     decide +kernel) b.toFin family free
 
 structure Digits (text : List Nat) (start take : Nat) : Prop extends TailTake text start take where
-  setup : ∀ op w, runSegment (loadLinked text 0) op 3 (start+369) w =
-    .tail (address (start+459)) (put (put w 11 (op.plus 0 3)) 10 (op.plus (w 12) 0))
+  setup : ∀ op w, runSegment (loadLinked text 0) op 3 (start+377) w =
+    .tail (address (start+467)) (put (put w 11 (op.plus 0 3)) 10 (op.plus (w 12) 0))
 
 theorem Digits.run {take : Nat} (code : Digits text start take) :
-    Parses text (start+369) bs (Wire.fixed 3 bs) := by
+    Parses text (start+377) bs (Wire.fixed 3 bs) := by
   intro domain s fuel pc p len v w a m hit frame h input same rd
   have first := hit.then_tail code.leaf.toImage (by decide) (code.setup rv w)
   refine code.toTailTake.run first ((frame.write 11 _ (by decide)).write 10 _ (by decide))

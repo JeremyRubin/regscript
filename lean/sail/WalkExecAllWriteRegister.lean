@@ -1,6 +1,7 @@
 import WalkExecAllValueWriter
 import WalkExecAllArgSaved
 import WalkExecAllMoveStep
+import WalkExecStoreState
 
 /-! The release writer selects a register destination from the active
   RESTORE mask. The original resident value of a protected register

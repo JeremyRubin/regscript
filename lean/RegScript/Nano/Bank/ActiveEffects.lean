@@ -68,7 +68,7 @@ specialize_service streamResult from Extensions.StreamingSha.result using
 specialize_service frameParts from Extensions.StreamingSha.frameParts using Packing.word_eq
 specialize_service readParts from Extensions.StreamingSha.readParts using segmentList_eq, frameParts_eq
 specialize_service activeJoin from Extensions.StreamingSha.join using
-  readParts_eq, Registers.debit_eq, write_eq
+  readParts_eq, Registers.debit_eq, source_eq, write_eq
 specialize_service activeStream from Extensions.StreamingSha.stream using
   takeCode_eq, source_eq, streamDecode_eq, readParts_eq, Registers.debit_eq, hashCount_eq, streamResult_eq,
   write_eq, Arithmetic.add_eq
@@ -85,7 +85,10 @@ def activeEffects (ctx : Extensions.TxGet.Context) (host : ReleaseMachine.Host) 
   {base with ordinary := fun ords offset h args =>
     match ActiveScan.opcode h args with
     | some op => framed (activeOp op ctx host ords.head? (h.toNat % 16)) args
-    | none => base.ordinary ords offset h args}
+    | none =>
+      match Extensions.Alu.operands h args with
+      | some (header, operands) => base.ordinary ords offset header operands
+      | none => fun _ => none}
 
 theorem activeEffects_eq (ctx : Extensions.TxGet.Context) :
     activeEffects ctx = Extensions.services ctx := by

@@ -47,7 +47,10 @@ end Frame
 def activeOrdinary (tx : Extensions.TxGet.Context) : Ordinary := fun host os offset head args =>
   match Extensions.opcode head args with
   | some op => Frame.active op tx os (head.toNat % 16) args
-  | none => ordinary host os offset head args
+  | none =>
+    match Extensions.Alu.operands head args with
+    | some (h, operands) => ordinary host os offset h operands
+    | none => fun _ => .reject
 
 theorem activeBackend_eq (tx : Extensions.TxGet.Context) (host : Host) (w : Vector UInt8 n)
     (sha : host.context.sha256 = Hash.sha256) (sig : host.schnorr = Frame.verifySignature) :
@@ -66,7 +69,10 @@ theorem activeBackend_eq (tx : Extensions.TxGet.Context) (host : Host) (w : Vect
   simp only [activeOrdinary, Extensions.services]
   cases Extensions.opcode head args with
   | some op => exact Frame.active_eq _ op host sha tx os _ args s t h
-  | none => exact ordinary_eq sha sig os offset head args s t h
+  | none =>
+    cases Extensions.Alu.operands head args with
+    | none => exact .none
+    | some pair => exact ordinary_eq sha sig os offset pair.1 pair.2 s t h
 
 /-- Both routine preflight and the main scan classify instructions under
 the same reader as the public spend. The transaction and its authenticated

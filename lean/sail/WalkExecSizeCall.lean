@@ -1,4 +1,6 @@
-import WalkExecAllMoveShort
+import WalkExecMoveEntry
+import WalkExecVerifyRun
+import WalkExecCallHeader
 import ExecPolicySizeRun
 
 /-! SIZE consumes a kind and selector, then writes either the decoded
@@ -21,11 +23,11 @@ variable {domain : Nat → Prop} {s : Cpu} {v w caller : Registers} {m : RAM}
   {file : Register → Bytes} {banks : List ReleaseMachine.Bank}
 
 theorem Instruction.sizeCall
-    (step : Instruction text domain s v w caller pc m site start owner program count 0x1b4d0 bytes
+    (step : Instruction text domain s v w caller pc m site start owner program count 0x1b658 bytes
       work calls cur fs b (11::sel::bs))
-    (code : ControlCode text bytes 0x1b4d0 site start l policy take reader)
+    (code : ControlCode text bytes 0x1b658 site start l policy take reader)
     (dispatch : MoveCode text start byte policy)
-    (linked : PolicyOp.Size.Linked text bytes 0x1b4d0 policy operand source word)
+    (linked : PolicyOp.Size.Linked text bytes 0x1b658 policy operand source word)
     (move : PolicyOp.Move.Linked text bytes policy operand source writer cell)
     (access : SourceOp.AccessCode (loadLinked text 0) source)
     (entry : DequeCaller domain v caller pc)
@@ -38,15 +40,15 @@ theorem Instruction.sizeCall
     | none => FailedRange text domain s v caller pc m site owner
     | some n =>
       ∃ a z t, ReadStep v a m ∧
-        ExecutionState domain v a (caller 11) program count 0x1b4d0 bytes
+        ExecutionState domain v a (caller 11) program count 0x1b658 bytes
           work calls ((cur.afterId program).afterId program) fs ∧
         WalkCaller domain v w t caller pc z site owner ∧
-        PackedCall domain w t (site+216) (start+532) b 11 z ∧ WalkSpills v a z ∧
-        PolicyOp.Size.AtWord text domain s t (start+532) word a n := by
+        PackedCall domain w t (site+216) (start+541) b 11 z ∧ WalkSpills v a z ∧
+        PolicyOp.Size.AtWord text domain s t (start+541) word a n := by
   obtain ⟨abi, input⟩ := step.call.active step.args entry step.state.driver
   rw [head] at input
   obtain ⟨z, same, data, selected⟩ := dispatch.readKind step.hit abi input family (by decide)
-  rw [show PackedPolicy.target 11 = 482 by decide +kernel] at selected
+  rw [show PackedPolicy.target 11 = 491 by decide +kernel] at selected
   obtain ⟨_, t, call, hit⟩ := dispatch.transfer selected abi step.call.execute
   obtain ⟨saved, writes, state, args⟩ := step.afterKind entry space head abi same data
     call.toFrame call.machine call.reader
@@ -95,7 +97,7 @@ theorem Instruction.sizeCall
       changed.spills, result⟩
     have := space.room
     have := space.wire
-    have clear : PolicySpace v (caller 11) program.length 0x1b4d0 bytes.length :=
+    have clear : PolicySpace v (caller 11) program.length 0x1b658 bytes.length :=
       ⟨by omega, by omega, by omega⟩
     apply changed.executed entry clear state
     have cursor := state.driver.unread

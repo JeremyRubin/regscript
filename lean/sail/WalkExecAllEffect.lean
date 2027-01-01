@@ -1,5 +1,6 @@
 import WalkExecAllFlags
 import WalkExecAllOrdinarySteps
+import WalkExecMoveEntry
 
 /-! The effect mask selects a kind in read-only memory. The policy call
   starts with all operand bytes still in the paid reader, including for
@@ -23,7 +24,7 @@ def EffectEntry (e : Main) (policy : Nat) (k : Scope) (pos : Nat)
   let cur := k.reader e.activation e.dir (pos+1) bs
   handler b = 187 ∧ ReleaseEffectFields.kind b = some kind ∧
   ∃ fuel t, WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner ∧
-    EffectCall e.v t e.start kind ∧ PolicyOp.Stack e.domain t (e.start+442) ∧
+    EffectCall e.v t e.start kind ∧ PolicyOp.Stack e.domain t (e.start+426) ∧
     ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length
       e.addr e.bytes work calls cur e.activation.stack ∧
     PolicyInputs e.domain t m (e.caller 11+cur.first) cur.len e.bytes.length bs ∧

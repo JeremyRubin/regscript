@@ -11,12 +11,15 @@ from curves.schnorr import check_bip340schnorr
 from indexed_hash import IndexedHashError, chain, chainset, merkle_path
 from inline_repeat import MAX_BLOCK_WEIGHT, compact_size, read_compact_size
 from page_schedule import PAGE_BYTES
+from register_alu import decode_alu, reserved_alu
 from register_auth import RegisterAuth, TxFields, selected_path, tx_field
 from register_deque import (
     BLOCK_COMPUTE_LIMIT, CURSOR_AGE, EXTENDED,
     BankOp, DequeBank, read_directory, read_directory_header,
 )
-from register_encoding import CHAIN_BYTE_BASE, CHAIN_WITNESS, IV_SELECTOR, ZERO_LENGTHS, TxField
+from register_encoding import (
+    CHAIN_BYTE_BASE, CHAIN_WITNESS, IV_SELECTOR, PACKED_POLICY_OPERANDS, ZERO_LENGTHS, TxField,
+)
 from register_policy import (
     BYTE_ARITY, PolicyOp, TimelockMode, VALUE_ARITY, byte_op, hash_work, multiply_words, pack_word,
     unpack_word, value_op, word, word_value,
@@ -135,6 +138,7 @@ class RegisterResult:
 
 
 def policy_op(op: PolicyOp | TimelockMode, dst: int, *sources: int) -> bytes:
+    """Encode the historical stack and routine leaves' policy instructions."""
     if not 0 <= dst <= STACK_DEST:
         raise ValueError("invalid policy destination")
     return bytes([16 * Op.POLICY + dst, op, *sources])
@@ -399,14 +403,6 @@ def _scan_memory(reader, dst, op, cursor_banks):
             reader.routine_uint()
 
 
-# Fixed operand counts after the two-byte family b header.
-_PACKED_OPERANDS = {
-    1: 0, 2: 2, 4: 2, 5: 2, 6: 2, 7: 2, 8: 2, 9: 2, 10: 1, 11: 1, 12: 5,
-    0x15: 1, 0x24: 3, 0x25: 2, 0x26: 2, 0x27: 2, 0x28: 1, 0x29: 1,
-    0x2a: 0, 0x2b: 0, 0x2c: 1, 0x2d: 2, 0x2e: 2,
-}
-
-
 def _scan_packed(reader, directory, routine=None, loops=0, branches=0, event=None):
     if loops > MAX_REPEAT_DEPTH or branches > MAX_IF_DEPTH:
         raise ScriptFailure("control nesting limit")
@@ -476,6 +472,10 @@ def _scan_packed(reader, directory, routine=None, loops=0, branches=0, event=Non
             reader.skip(reader.byte())
         elif family == 7:
             reader.skip(5)
+        elif family == 8:
+            # Only whole unassigned groups trigger structural SUCCESS.
+            if reserved_alu(reader.byte(), reader.byte()):
+                return True
         elif family == 9:
             reader.skip(3)
         elif family == 10:
@@ -500,10 +500,8 @@ def _scan_packed(reader, directory, routine=None, loops=0, branches=0, event=Non
                 reader.skip(3)
             elif 0x40 <= op <= 0xa6:
                 _scan_memory(reader, dst, op, directory.cursor_banks)
-            elif 0xb0 <= op <= 0xbf:
-                reader.skip(2)
-            elif op in _PACKED_OPERANDS:
-                reader.skip(_PACKED_OPERANDS[op])
+            elif op in PACKED_POLICY_OPERANDS:
+                reader.skip(PACKED_POLICY_OPERANDS[op])
             else:
                 return True
         elif header == 0xcf:
@@ -901,7 +899,7 @@ class _Machine:
             if self.packed and op == 5 and dst:
                 self.control(0x50 + dst, r, ordinals, if_depth)
                 continue
-            if self.packed and op in (1, 2, 3, 9, 10, 11, 12):
+            if self.packed and op in (1, 2, 3, 8, 9, 10, 11, 12):
                 result = self.packed_value(op, dst, r, iteration)
                 if result is None:
                     continue
@@ -978,12 +976,15 @@ class _Machine:
                 continue
             elif op == Op.JOIN:
                 count, framed = _join_shape(r) if self.packed else (r.byte(), False)
-                parts = self.segments(r, iteration, count, framed=framed)
-                size = sum(map(len, parts))
-                if size > MAX_ITEM:
-                    raise ScriptFailure("joined string exceeds 520 bytes")
-                self.debit(_units(size, 8))
-                result = b"".join(parts)
+                if self.packed and not framed and count == 1 and r.data[r.pos] < STACK_ITEMS_BASE:
+                    result = self.raw(r.byte(), iteration)
+                else:
+                    parts = self.segments(r, iteration, count, framed=framed)
+                    size = sum(map(len, parts))
+                    if size > MAX_ITEM:
+                        raise ScriptFailure("joined string exceeds 520 bytes")
+                    self.debit(_units(size, 8))
+                    result = b"".join(parts)
             elif op in (Op.CHAINS, Op.PATH, Op.MAP):
                 if op == Op.CHAINS and self.context.leaf_version in (
                     SCALAR_LEAF_VERSION, MAP_LEAF_VERSION, *REGISTER_LEAF_VERSIONS,
@@ -1260,30 +1261,32 @@ class PackedMachine(_BankOperations):
             raise ScriptFailure("slice width too small")
         return _bits(value, start * unit, length * unit).to_bytes(out, "big")
 
+    def alu_value(self, kind, lhs, rhs, iteration):
+        if kind in (PolicyOp.ADD, PolicyOp.SUB, PolicyOp.NUMEQUAL, PolicyOp.LT):
+            a, b = self.number(lhs, iteration), self.number(rhs, iteration)
+            if kind == PolicyOp.ADD:
+                return word(a + b)
+            if kind == PolicyOp.SUB:
+                return word(a - b)
+            return word(a == b if kind == PolicyOp.NUMEQUAL else a < b)
+        a, b = self.raw(lhs, iteration), self.raw(rhs, iteration)
+        if kind in BYTE_ARITY:
+            return byte_op(kind, (a, b))
+        if kind == PolicyOp.EQUAL:
+            self.debit(_units(max(len(a), len(b)), 8))
+            return word(a == b)
+        return word((any(a) and any(b)) if kind == PolicyOp.BOOLAND else (any(a) or any(b)))
+
     def policy_value(self, kind, dst, reader, iteration):
         def number():
             return self.number(reader.byte(), iteration)
 
         if kind in (0, 0x16, 0x17):
             return self.slice_value(reader, iteration, kind)
-        if kind in (4, 5, 6, 7):
-            a, b = number(), number()
-            if kind == 4:
-                return word(a + b)
-            if kind == 5:
-                return word(a - b)
-            return word(a == b if kind == 6 else a < b)
-        if kind in BYTE_ARITY:
-            return byte_op(kind, [self.raw(reader.byte(), iteration) for _ in range(BYTE_ARITY[kind])])
-        if kind in (2, 8, 9, 10):
-            a = self.raw(reader.byte(), iteration)
-            if kind == 10:
-                return word(not any(a))
-            b = self.raw(reader.byte(), iteration)
-            if kind == 2:
-                self.debit(_units(max(len(a), len(b)), 8))
-                return word(a == b)
-            return word((any(a) and any(b)) if kind == 8 else (any(a) or any(b)))
+        if kind in (PolicyOp.INVERT, PolicyOp.BYTEREV):
+            return byte_op(kind, (self.raw(reader.byte(), iteration),))
+        if kind == PolicyOp.NOT:
+            return word(not any(self.raw(reader.byte(), iteration)))
         if kind == 11:
             selector = reader.byte()
             return word(len(reader.data) if selector == 15 else len(self.raw(selector, iteration)))
@@ -1399,6 +1402,14 @@ class PackedMachine(_BankOperations):
             return super().policy_value(PolicyOp.CONST, dst, r, iteration)
         if op == 3:
             return self.slice_value(r, iteration)
+        if op == 8:
+            try:
+                inputs = decode_alu(r.byte(), r.byte())
+            except ValueError as error:
+                raise ScriptFailure(str(error)) from error
+            if inputs is None:
+                raise ScriptFailure("unassigned ALU group reached execution")
+            return self.alu_value(*inputs, iteration)
         if op == 9:
             fields = int.from_bytes(r.take(2), "big")
             value = self.raw(fields >> 9, iteration)

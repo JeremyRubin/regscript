@@ -1458,15 +1458,8 @@ def rsPolicyOp : Program :=
                 (.ret
                   (.convert .truth b
                     (.op "&&" i
-                      (.op "&&" i
-                        (.convert .integral i
-                          (.call b callRsOperand [(.load m), (.load r), (.unary "&" "RsSpan *" a)]))
-                        (.convert .integral i
-                          (.call b callDebit
-                            [
-                              (.load m),
-                              (.call sz callUnits
-                                [(.load (.dot "len" sz a)), (.convert .integral sz (.num 8 i))])])))
+                      (.convert .integral i
+                        (.call b callRsOperand [(.load m), (.load r), (.unary "&" "RsSpan *" a)]))
                       (.convert .integral i
                         (.call b callRsWriteValue [(.load m), (.load dst), (.load a)])))))),
               (.label
@@ -1548,6 +1541,58 @@ def packedProduct : Program :=
         (write (.convert .integral u (.load high)) "high")
         (write (.load (.param "dst" u)) "low"))) ]⟩
 
+private def callRsPolicyOp : Expr :=
+  .convert .function "_Bool (*)(Machine *, Reader *, unsigned int, unsigned int)"
+    (.fn "rs_policy_op" "_Bool (Machine *, Reader *, unsigned int, unsigned int)")
+
+/-- Scan the whole instruction before distinguishing unassigned groups
+from unassigned boolean literals. Execution reuses the policy kernels. -/
+def packedAlu : Program :=
+  let r := Expr.load (.param "r" "Reader *")
+  let read := fun name => Expr.unary "!" i (.call b callRsByte
+    [r, .unary "&" "uint8_t *" (.var name w8)])
+  let result := fun tag => Stmt.ret (.convert .integral "Outcome" (.enumVal tag))
+  let byte := fun name => Expr.convert .integral i (.load (.var name w8))
+  let num := fun n => Expr.convert .integral u (.num n)
+  let group := fun name => Expr.group (.op ">>" i (byte name) (.num 3))
+  let entry := Expr.load (.var "entry" u)
+  let mode := Expr.load (.var "mode" u)
+  let lookup := fun (name ty size : String) index => Expr.convert .integral u
+    (.convert .unqual ty (.index ("const " ++ ty)
+      (.convert .array ("const " ++ ty ++ " *") (.var name ("const " ++ ty ++ "[" ++ size ++ "]"))) index))
+  let selector := fun name high => Expr.convert .integral w8 (.op "+" u
+    (.op "*" u (.group (.op "&" u high (num 15))) (num 8))
+    (.convert .integral u (.group (.op "&" i (byte name) (.num 7)))))
+  let hole := fun name => Expr.group (.op "&&" i
+    (.op ">=" i (byte name) (.hex 0x12)) (.op "<=" i (byte name) (.hex 0x17)))
+  let expand := fun name => Expr.convert .integral w8
+    (.cond i (.op "==" i (byte name) (.num 15)) (.hex 0x30) (byte name))
+  let ptr := Expr.convert .noop "const uint8_t *"
+    (.convert .array "uint8_t *" (.var "selectors" "uint8_t[2]"))
+  let dispatch := Expr.call b callRsPolicyOp [.load (.param "m" "Machine *"),
+    .unary "&" "Reader *" (.var "operands" "Reader"), lookup "alu_kinds" w8 "10" mode,
+    .load (.param "dst" u)]
+  ⟨"rs_packed_alu", "Outcome", "", [.named "m" "Machine *", .named "r" "Reader *",
+    .named "dst" u, .named "scan" b], .block [
+    .declare [.named "x" w8, .named "y" w8],
+    .branch (.op "||" i (read "x") (read "y")) (result "INVALID") .absent,
+    .declare [.initialized "slot" u (.convert .integral u
+      (.op "+" i (.op "*" i (.num 32) (group "x")) (group "y")))],
+    .branch (.op ">=" i (.load (.var "slot" u)) (num 996)) (result "SUCCESS_MARKER") .absent,
+    .branch (.load (.param "scan" b)) (result "COMPLETE") .absent,
+    .declare [.initialized "entry" u (lookup "alu_groups" w16 "1024" (.load (.var "slot" u))),
+      .initialized "mode" u (.op ">>" u entry (.num 8))],
+    .declare [.initialized "a" w8 (selector "x" (.group (.op ">>" u entry (.num 4)))),
+      .initialized "b" w8 (selector "y" entry)],
+    .branch (.op "&&" i (.op ">=" i mode (num 8)) (.group (.op "||" i (hole "a") (hole "b"))))
+      (result "INVALID") .absent,
+    .declare [.mk "selectors" "uint8_t[2]"
+      (some (.init "uint8_t[2]" [expand "a", expand "b"])) (some "2") false],
+    .declare [.initialized "operands" "Reader" (.init "Reader"
+      [.init "RsSpan" [ptr, .convert .integral sz (.num 2)], .convert .integral sz (.num 0)])],
+    .ret (.convert .integral "Outcome" (.cond i (.convert .integral i dispatch)
+      (.enumVal "COMPLETE") (.enumVal "INVALID")))]⟩
+
 def headerPrograms := [accumulate]
 
 def programs := [
@@ -1567,6 +1612,7 @@ def programs := [
   schnorr,
   timelock,
   rsPolicyOp,
-  packedProduct]
+  packedProduct,
+  packedAlu]
 
 end RegScript.RestrictedC.Verifier.Policy

@@ -65,16 +65,9 @@ private theorem Code.transfer (code : Code text policy compact take)
     (value : SourceOp.Borrow domain m p rest) :
     ∃ f t, Move.Write domain v t pc policy m p rest ∧
       (∀ i, t i < 2^64) ∧ Link.AtPC text domain s f writer t m := by
-  have := frame.stack.top
-  have := frame.stack.fits 2
   let t := put (put w 12 p) 13 rest.length
-  have next : Link.AtPC text domain s (fuel+3) (policy+767) t m := by
-    apply hit.then_segment image (by decide)
-    rw [code.common.payload, frame.sp,
-      show rv.plus (base v) 16 = base v+16 from Nat.mod_eq_of_lt (by omega),
-      show rv.plus (base v) 24 = base v+24 from Nat.mod_eq_of_lt (by omega)]
-    exact Link.Reaches.load (fun i lo hi => frame.stack.mapped i (by omega) (by omega)) ptr
-      (.load (fun i lo hi => frame.stack.mapped i (by omega) (by omega)) len (.tail _ _ _ _))
+  have jump := hit.then_tail image (by decide) (code.common.payload rv w)
+  have next := handler.loadSpan image jump frame ptr len
   have held : Frame domain v t pc m := (frame.put 12 _ (by decide)).put 13 _ (by decide)
   obtain ⟨u, args, entered⟩ := handler.transfer image next held machine dest rfl rfl value
   refine ⟨_, u, args, Size.AtWord.fits entered frame.stack.fits ?_, entered⟩

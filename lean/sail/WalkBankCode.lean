@@ -21,15 +21,15 @@ def layout : Helper :=
     by decide, by decide, by decide⟩
 
 structure Entry (code : List Insn) (start site : Nat) : Prop where
-  dst : ∀ op w, runSegment code op 2 (start+450) w =
-    let t := put w 14 (op.plus 0 15)
-    if w 13 = op.plus 0 15 then .tail (address (start+63)) t else .tail (address (start+452)) t
+  dst : ∀ op w, runSegment code op 2 (start+458) w =
+    let t := put w 15 (op.plus 0 15)
+    if w 13 = op.plus 0 15 then .tail (address (start+63)) t else .tail (address (start+460)) t
   reject : ∀ op w, runSegment code op 2 (start+63) w =
     .tail (address (start+144)) (put w 10 (op.plus 0 0))
-  mode : ∀ w, runSegment code rv 1 (start+452) w =
-    if w 8 = 0 then .tail (address (start+523)) w else .tail (address (start+453)) w
-  call : Replay.callTarget code (start+453) = some (address site)
-  back : ∀ w, runSegment code rv 1 (start+455) w = .tail (address (start+144)) w
+  mode : ∀ w, runSegment code rv 1 (start+460) w =
+    if w 14 = 0 then .tail (address (start+532)) w else .tail (address (start+461)) w
+  call : Replay.callTarget code (start+461) = some (address site)
+  back : ∀ w, runSegment code rv 1 (start+463) w = .tail (address (start+144)) w
 
 def initial (op : Alu) (w : Registers) :=
   let t := put (put (put w 18 (op.plus (w 12) 0)) 8 (op.plus (w 11) 0)) 9 (op.plus (w 10) 0)

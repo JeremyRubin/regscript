@@ -1,4 +1,4 @@
-"""Experimental ten-op ALU encodings. No current leaf executes these bytes."""
+"""Independent grouped ALU model and an experimental variable-width alternative."""
 
 from itertools import product
 

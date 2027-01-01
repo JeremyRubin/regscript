@@ -201,7 +201,7 @@ def build(directory):
                     regscriptOnly=True, label="Signed fee limit",
                     description="Limit the fee to 1% of the total input value and verify the signature. This spend pays exactly 1,000 satoshis on 100,000."),
                dict(id="unroll", group="Getting started", doc="web/editor/reference", kind="local", regscriptOnly=True,
-                    label="Unroll 10,000 additions", description="Sum the first 10,000 odd numbers. Open Bytecode to see how UNROLL! expands this short source beyond 128 KiB.")]
+                    label="Unroll 11,000 additions", description="Sum the first 11,000 odd numbers. Open Bytecode to see how UNROLL! expands this short source beyond 128 KiB.")]
     for group, documents in GROUPS:
         if group == "Transaction introspection":
             for key, stream, label, description in EMBEDDED_EXAMPLES:

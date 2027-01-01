@@ -33,7 +33,7 @@ theorem BaseHandler.sighashWrite
     (abi : BaseArgs e.v t e.start b)
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
-    (live : BaseOp.Sighash.Live e.domain t u (e.start+258) m row)
+    (live : BaseOp.Sighash.Live e.domain t u (e.start+265) m row)
     (hit : Link.AtPC e.text e.domain s fuel (sites.base+434) u m)
     (out : SourceOp.Borrow e.domain m (SighashCache.slot t row) d.val) :
     ServiceRun svc (e.model (invariant e (Cells e lengths storage)) effects defs) s
@@ -65,7 +65,7 @@ theorem BaseHandler.sighashFailed
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (same : SighashWrites t a m)
-    (answer : PolicyOp.Answer e.text e.domain s t (e.start+258) a false) :
+    (answer : PolicyOp.Answer e.text e.domain s t (e.start+265) a false) :
     e.result none s := by
   have entry := handler.ctrl.entry
   have := entry.top

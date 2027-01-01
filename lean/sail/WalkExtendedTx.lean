@@ -41,7 +41,7 @@ private theorem txFrame (b : UInt8) :
 
 theorem Shared.tx (r : Shared text start ext byte take)
     (code : Simple (loadLinked text 0) ext byte)
-    (hit : Link.AtPC text domain s fuel (ext+154) w a)
+    (hit : Link.AtPC text domain s fuel (ext+135) w a)
     (h : Scan domain v u w pc p len start a m bs) :
     OperandStep text domain s v pc p len m (Opcode.txGet.frame k (0x30::bs)) := by
   have read := r.read code.tx (.inr rfl) (by decide) hit h
@@ -50,7 +50,7 @@ theorem Shared.tx (r : Shared text start ext byte take)
   | cons b bs =>
     obtain ⟨n, t, c, live, field, _, back⟩ := read
     let z := put (put t 13 b.toNat) 10 (rv.plus 0 14)
-    have next : Link.AtPC text domain s (n+3) (if 14 ≥ b.toNat then ext+400 else ext+162) z c := by
+    have next : Link.AtPC text domain s (n+3) (if 14 ≥ b.toNat then ext+415 else ext+143) z c := by
       apply back.then_segment r.exit_.image (by decide)
       rw [code.txField, live.addr (pos := 1240) (by decide)]
       refine Link.Reaches.load (live.local (by decide)) field ?_
@@ -65,7 +65,7 @@ theorem Shared.tx (r : Shared text start ext byte take)
       obtain ⟨delta,flag,mode⟩ := code.txIndex rv z b rfl (indexFlag_eq b)
       rw [if_neg scan.scan] at mode
       let shifted := put z 10 delta
-      have size : Link.AtPC text domain s (n+3+2) (ext+402) shifted c :=
+      have size : Link.AtPC text domain s (n+3+2) (ext+417) shifted c :=
         next.then_tail r.exit_.image (by decide) mode
       have done := size.then_tail r.exit_.image (by decide) (code.txSize rv shifted)
       have kept := (scan.write 10 delta rfl).write 11 (rv.ltU delta 7) rfl

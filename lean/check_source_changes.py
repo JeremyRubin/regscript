@@ -5,12 +5,39 @@ import json
 import os
 from pathlib import Path
 import re
+from runpy import run_path
 from shutil import copyfile
 import subprocess
 from tempfile import TemporaryDirectory
 
 LEAN = Path(__file__).resolve().parent
 ROOT = LEAN.parent
+
+
+def check_alu_tables(tree):
+    """The typed function trees reference, but do not define, these globals."""
+    alu = run_path(str(ROOT / "demo/register_alu.py"))
+    enums = {item["name"]: int(item["inner"][0]["value"])
+             for decl in tree["inner"] if decl["kind"] == "EnumDecl"
+             for item in decl.get("inner", []) if item.get("inner")
+             and item.get("name", "").startswith(("OP_ALU", "P_"))}
+    if enums["OP_ALU"] != 8:
+        raise RuntimeError("unexpected ALU primary opcode")
+
+    def value(node):
+        if node["kind"] == "ImplicitCastExpr" and node["castKind"] == "IntegralCast":
+            node, = node["inner"]
+        if node["kind"] == "IntegerLiteral":
+            return int(node["value"])
+        if node["kind"] == "DeclRefExpr" and node["referencedDecl"]["kind"] == "EnumConstantDecl":
+            return enums[node["referencedDecl"]["name"]]
+        raise RuntimeError(f"unexpected ALU initializer {node}")
+
+    for name, expected in (("alu_groups", alu["TABLE"]), ("alu_kinds", alu["MODES"])):
+        table, = (d for d in tree["inner"] if d["kind"] == "VarDecl" and d["name"] == name)
+        init, = table["inner"]
+        if init["kind"] != "InitListExpr" or tuple(map(value, init["inner"])) != expected:
+            raise RuntimeError(f"{name} differs from the ALU encoding")
 
 
 def check_coverage():
@@ -33,6 +60,8 @@ def check_coverage():
         tree = json.loads(subprocess.check_output([
             clang, "-std=c11", "-D_FORTIFY_SOURCE=0", "-fsyntax-only",
             "-Xclang", "-ast-dump=json", unit]))
+        if unit.name == "policy.c":
+            check_alu_tables(tree)
         # Clang elides a repeated file name, including in included files.
         path = unit
         for decl in tree["inner"]:
@@ -519,8 +548,8 @@ private def paths :""")
             policy_op = '(.op "==" i (.load op) (.convert .integral u (.enumVal "OP_POLICY")))'
             for test in (repeat_op, policy_op):
                 packed = change(packed, test, test.replace("==", "!="))
-            marker = '(.op "==" i (.convert .integral i (.load header)) (.hex 0xcf i))'
-            packed = change(packed, marker, marker.replace("0xcf", "0xce"))
+            marker = '(.op "==" i (.load op) (.convert .integral u (.num 15 i)))'
+            packed = change(packed, marker, marker.replace("num 15", "num 14"))
             restore = '(.op "<=" i (.load header) (.convert .integral u (.hex 0x5e i)))'
             packed = change(packed, restore, restore.replace("0x5e", "0x5c"))
             reserved = '(.op "==" i (.load dst) (.convert .integral u (.enumVal "RS_REGISTERS"))'
@@ -860,10 +889,11 @@ def main():
         copyfile(LEAN / "lean-toolchain", root / "lean/lean-toolchain")
         env = dict(os.environ, LEAN_PATH=os.pathsep.join(
             [str(root / "lean"), str(LEAN / ".lake/build/lib/lean")]))
-        for pattern in ("interpreter/*.h", "interpreter/*.c", "p2mr-program-compression/z16.[ch]"):
+        for pattern in ("interpreter/*.h", "interpreter/*.c", "interpreter/generated/alu.inc",
+                        "p2mr-program-compression/z16.[ch]"):
             for path in ROOT.glob(pattern):
                 target = root / path.relative_to(ROOT)
-                target.parent.mkdir(exist_ok=True)
+                target.parent.mkdir(parents=True, exist_ok=True)
                 copyfile(path, target)
 
         check_c(root, env, "CSource/Dispatch/Policy", "interpreter/policy.h",
@@ -888,11 +918,14 @@ theorem marker_eq (k : Nat) :
         ])
         # Check the dispatch guards before the marker predicate. Missing a
         # guard can turn an assigned instruction into a SUCCESS marker.
+        check_c(root, env, "Verifier/Source/Policy", "interpreter/policy.c",
+                ("slot >= 996", "slot >= 995", "packed_alu_source"))
         check_c(root, env, "Verifier/Source/PackedWalk", "interpreter/verify.c",
                 ("id >= 16 && id <= 22", "id >= 16 && id < 22", "packed_constant_source"),
                 ("kind == 0x30 || kind == 0x32", "kind == 0x31 || kind == 0x32", "packed_policy_source"),
                 ("op == OP_HASH || op == OP_JOIN", "op == OP_HASH || op == OP_READ", "packed_instruction_source"))
         check_c(root, env, "Extensions/Source", "interpreter/extensions.c",
+                ("rs_peek(r) < 0x80", "rs_peek(r) <= 0x80", "stream_join_source"),
                 ("field > RS_TX_FEE", "field >= RS_TX_FEE", "extension_source"),
                 ("field <= RS_TX_OUTPUT_SCRIPT", "field <= RS_TX_SPENDING_TOTAL", "extension_source"),
                 ("fields->framed = code >= 0x80", "fields->framed = code >= 0xc1", "stream_fields_source"))

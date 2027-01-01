@@ -55,7 +55,7 @@ theorem zstdFirstMissing (hit : Link.AtPC text domain s fuel ZstdPC.table t (tab
 private theorem inputSymbol (call : FirstTable w m t ZstdPC.block) (h : Input domain w)
     (mode : modeByte w m/64 = 1) (more : modeIndex w m+1 < w 12)
     (rom : Link.Rodata domain dataAddress rodata m)
-    (away : 0x1bd84 ≤ sp w ∨ w 2 ≤ 0x1bd80) :
+    (away : 0x1c714 ≤ sp w ∨ w 2 ≤ 0x1c710) :
     Table.SymbolInput domain t (tableRAM w m) (symbolPtr w m) (symbolLeft w m) ∧
       readLE (tableRAM w m) 1 (symbolPtr w m) = llSymbol w m := by
   have := h.top
@@ -80,7 +80,7 @@ theorem zstdFirstSymbol (hit : Link.AtPC text domain s fuel ZstdPC.table t (tabl
     (input : Input domain w) (link : w 1 = address pc) (call : FirstTable w m t ZstdPC.block)
     (mode : modeByte w m/64 = 1) (more : modeIndex w m+1 < w 12)
     (rom : Link.Rodata domain dataAddress rodata m)
-    (away : 0x1bd84 ≤ sp w ∨ w 2 ≤ 0x1bd80) (above : w 2 ≤ w 10)
+    (away : 0x1c714 ≤ sp w ∨ w 2 ≤ 0x1c710) (above : w 2 ≤ w 10)
     (frame : w 10+16 ≤ 2^64) (work : w 2 ≤ readLE m 8 (w 10))
     (fits : readLE m 8 (w 10)+4 ≤ 2^64) :
     if llSymbol w m < 36 then

@@ -21,10 +21,10 @@ variable {e : Main} {k : Scope} {st : State} {s : Cpu} {w : Registers}
   {take reader : Nat} {site : BatchId.Site}
   {effects : ReleaseControl.Effects State} {defs : List Routine}
 
-theorem Paid.byteWrite
-    (paid : Paid e (invariant e (Cells e lengths storage)) k pos b (VM.CPolicyBytes.args kind l r ++ rest)
+theorem Paid.byteWrite {args : Bytes}
+    (paid : Paid e (invariant e (Cells e lengths storage)) k pos b (args ++ rest)
       st s a z work calls cursor w)
-    (origin : e.addr = 0x1b4d0)
+    (origin : e.addr = 0x1b658)
     (code : ControlCode e.text e.bytes e.addr e.site e.start site policy take reader)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
@@ -33,12 +33,12 @@ theorem Paid.byteWrite
     (writerCode : PolicyOp.ByteOp.WriterCode (loadLinked e.text 0) policy)
     (write : ValueWriter e lengths storage effects defs writer)
     (x : xs.length ≤ 520) (y : ys.length ≤ 520) (unary : kind.binary = false → ys = [])
-    (ready : ByteReady e k (pos+1+(VM.CPolicyBytes.args kind l r).length) rest s w z
+    (ready : ByteReady e k (pos+1+args.length) rest s z
       (Batch.unitCost work) (calls+1) policy b kind xs ys) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s
       (writeValue (dispatchState st) b (kind.output xs ys))
-      (e.live (invariant e (Cells e lengths storage)) k (pos+1+(VM.CPolicyBytes.args kind l r).length) rest) := by
-  obtain ⟨h, t, m, _, _, _, _, saved, call, spills, read, state, active,
+      (e.live (invariant e (Cells e lengths storage)) k (pos+1+args.length) rest) := by
+  obtain ⟨ret, t, m, _, _, _, _, call, read, state, active,
     first, second, leftSafe, rightSafe, right, hit⟩ := ready
   have result := run.run code.finish.image hit active first second leftSafe rightSafe
     right (by omega) call.kind unary
@@ -48,8 +48,8 @@ theorem Paid.byteWrite
   apply Link.ThroughMemory.bind result
   intro back done
   have free : bodyCost (Batch.unitCost work) 0 = Batch.unitCost work := by simp [bodyCost]
-  exact paid.policyWrite (args := VM.CPolicyBytes.args kind l r) (rest := rest) (cost := 0)
-    origin code entry space move write saved call spills read (by rw [free]; exact state)
+  exact paid.policyWrite (args := args) (rest := rest) (cost := 0)
+    origin entry space move write call read (by rw [free]; exact state)
     fits (Nat.zero_le _) (done.write writerCode move.move.handler move.image)
 
 end

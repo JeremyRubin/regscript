@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 
 from alu import NAMES, TABLE, direct, grouped, ungroup
 from packing import BANKS, SCALARS
-from study import HERE, signed, sites
+from study import HERE, operands, signed, sites
 from register_policy import PolicyOp
 
 
@@ -30,7 +30,7 @@ def encode(rows, layout):
     stream, expected = bytearray(), array("I")
     for name, dst, a, b in rows:
         mode = NAMES.index(name)
-        if layout == "current":
+        if layout == "wide":
             mode = int(PolicyOp[name])
             stream.extend((0xb0 | dst, mode, a, b))
         elif layout == "four":
@@ -47,7 +47,7 @@ def encode(rows, layout):
 
 def measure(binary, rows, *, check_only=False, paired=False):
     path = binary.with_name("instructions.bin")
-    layouts = ("grouped",) if paired else ("current", "four", "grouped", "direct")
+    layouts = ("grouped",) if paired else ("wide", "four", "grouped", "direct")
     for layout in layouts:
         selected = [row for row in rows if row[0] in NAMES[:4]] if layout == "four" else rows
         if not selected:
@@ -83,7 +83,7 @@ def exhaustive(selectors=SCALARS):
 
 
 def corpus(programs):
-    return [(op, raw[0] & 15, raw[2], raw[3])
+    return [(op, raw[0] & 15, *operands(op, raw))
             for instructions in sites(programs) for op, _, raw in instructions if op in NAMES]
 
 

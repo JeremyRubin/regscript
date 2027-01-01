@@ -41,8 +41,8 @@ example. [Succinct WCT](yukon-register-signatures.md#compact-winternitz-code-tre
 | Profile | Public key | Signature | Depth-one witness | Full P2MR self-transfer |
 | --- | ---: | ---: | ---: | ---: |
 | Succinct WCT, radix 128 | 32 B | 2,424 B | 2,669 B | 2,765 B |
-| This profile | 16 B | 3,468 B | 3,735 B | 3,831 B |
-| Five-layer radix-32 profile | 16 B | 3,962 B | 4,229 B | 4,325 B |
+| This profile | 16 B | 3,468 B | 3,733 B | 3,829 B |
+| Five-layer radix-32 profile | 16 B | 3,962 B | 4,227 B | 4,323 B |
 | Earlier five-layer fast prototype, as published | 16 B | 4,532 B | 4,795 B | 4,891 B |
 
 ## Specification
@@ -167,16 +167,16 @@ Concatenate the fields in order to form the first witness item. The
 program, control block and optional annex follow.
 Normal register exit enforces consumption of the entire signature.
 
-Replace `<public_key>` with the 16 raw bytes of `pk` in the following 225-byte instruction body. Prepend `01 10 21` for the 228-byte `0xda` program. Memory region 0 holds 33 fixed 16-byte endpoints.
+Replace `<public_key>` with the 16 raw bytes of `pk` in the following 223-byte instruction body. Prepend `01 10 21` for the 226-byte `0xda` program. Memory region 0 holds 33 fixed 16-byte endpoints.
 
 ```text
-00100110d200139f100001023433982d6d020004500447384364093a4300149a
+00100110d200139f100001023433982d6d020004500446384364093a4300149a
 141c0416701d0d3069031b060850030e3cca00010b10ef0b0c1f0f020930ac0a
-1f07bc050c16bc290c0b10ef0b0c1f0f020914176f1109847f0608092f07176f
-1c0d8438143a063404003a16701f0004770608062f075002513804310f343400
-3116901e00300469031406080c041a901309070c9a150300ac0a0001cc820401
-50200e3cca00010b10ef0b0c0f0f020930176f1509a0bc023012530c06067706
-08092f077706080f2f07176f170007c790
+1f078c0c36bc290c0b10ef0b0c1f0f020914176f1109847f0608092f07176f1c
+0d8438143a063404003a16701f0004770608062f075002503804310f34340031
+16901e00300469031406080c041a901309070c9a150300ac0a0001cc82040150
+200e3cca00010b10ef0b0c0f0f020930176f1509a08c2f72530c060677060809
+2f077706080f2f07176f170007c790
 <public_key>
 ```
 
@@ -200,7 +200,7 @@ counters in ascending order and fails on exhaustion. Advance each state
 from its digit to step 31, hash the 26 endpoints in order, then fold the
 Merkle path as above. The highest layer has index four. This gives
 `32 + 1,120 + 16 + 5 × (2 + 26 × 16) + 44 × 16 = 3,962` signature
-bytes. Its 228-byte program starts with `01 10 1a`, reserving 26 fixed 16-byte endpoints. [Five-layer vector](demo/vectors/deque/wct-cold.json)
+bytes. Its 226-byte program starts with `01 10 1a`, reserving 26 fixed 16-byte endpoints. [Five-layer vector](demo/vectors/deque/wct-cold.json)
 
 ## Rationale
 
@@ -268,16 +268,16 @@ per layer is `2^132 / [x^260](1 + x + … + x^15)^33`, about 74.4
 trials, where `[x^t]` denotes the coefficient of degree `t`. Each
 forest trial adds two compressions and each upper trial adds one. The
 resulting mean is about **71.48 million** compressions for cold signing.
-The signed vector took 49,003 forest trials and 92 upper trials,
+The signed vector took 801,274 forest trials and 147 upper trials,
 including the passing candidates. Its cold signer therefore uses
-**71,336,264** compressions under this accounting. The earlier fast
+**72,840,861** compressions under this accounting. The earlier fast
 vector took **2,292,584** compressions to sign from scratch. The
 fixed tree work alone exceeds Yukon’s 3,744,996 signing budget.
 
 Every accepted signature requires exactly 185 forest chain steps and
-`3 × (33 × 15 − 260) = 705` upper steps. The 3,735-byte raw witness
-funds 3,899 CU. With the 215-byte compact Zstd program item the witness
-occupies 3,722 bytes and funds 3,886 CU. Verification uses **2,855 ticks**
+`3 × (33 × 15 − 260) = 705` upper steps. The 3,733-byte raw witness
+funds 3,897 CU. With the 213-byte compact Zstd program item the witness
+occupies 3,720 bytes and funds 3,884 CU. Verification uses **2,852 ticks**
 under either presentation.
 The test vector executes 479 instructions and 1,003 hash calls covering
 1,034 compression blocks, excluding the separately charged transaction
@@ -292,9 +292,9 @@ discloses seven fewer 16-byte states and has a two-byte counter.
 The smaller top tree also brings key generation from 326,153 to
 235,017 padded SHA-256 compressions. Every accepted spend executes
 185 forest rounds and `5 × (26 × 31 − 480) = 1,630` upper rounds.
-The 4,229-byte raw witness funds 4,393 CU. The 210-byte compact Zstd
-program item reduces it to 4,211 bytes and 4,375 CU. Verification uses
-**4,390 ticks**.
+The 4,227-byte raw witness funds 4,391 CU. The 209-byte compact Zstd
+program item reduces it to 4,210 bytes and 4,374 CU. Verification uses
+**4,385 ticks**.
 The archived flat vector cost 6,109 under the earlier tariff
 with per-selector rounding and a separate per-round charge. [Register tariff](register-script.md#work-accounting)
 
@@ -303,9 +303,9 @@ one height-eight top tree. At the reference implementation's prices,
 this costs 3,030,060 fixed compressions including key derivations and
 the disclosed starting states. Add two compressions for each forest
 salt trial and one for each upper trial. The signed vector needed
-429,608 forest trials and 2,680 upper trials in total, giving
-3,891,956 compressions. The 3,891-byte transaction target remains
-434 bytes below this transaction.
+50,031 forest trials and 2,830 upper trials in total, giving
+3,132,952 compressions. The 3,891-byte transaction target remains
+432 bytes below this transaction.
 
 For a distributional comparison, model successive challenges as
 independent uniform digests. Let `p_f = (100640/2^20)^5` and let
@@ -445,7 +445,7 @@ signature scheme. [Interpreter verification](register-script.md#verification) ·
 
 ## Reference Implementation and Test Vectors
 
-Both deterministic examples spend a 100,000-satoshi input, paying 90,000 satoshis back to the same P2MR scriptPubKey with no annex. The grouped profile's transaction is 3,831 bytes and 4,113 WU. Its wtxid is `47e7e501b3b84a4b5fb7d0b840191fba6f7f8769685ab7593f34e6beca943505`. The five-layer transaction is 4,325 bytes and 4,607 WU. Replay both using:
+Both deterministic examples spend a 100,000-satoshi input, paying 90,000 satoshis back to the same P2MR scriptPubKey with no annex. The grouped profile's transaction is 3,829 bytes and 4,111 WU. Its wtxid is `d2a7334dd57f4efdbb34b60860751946da770fde2836e04c40910369631ec67a`. The five-layer transaction is 4,323 bytes and 4,605 WU. Replay both using:
 
 ```sh
 python3 demo/deque_signatures.py wct-fast wct-cold

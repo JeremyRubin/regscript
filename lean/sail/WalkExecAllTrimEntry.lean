@@ -29,12 +29,12 @@ theorem ExtensionEntry.trimTag {region : UInt8}
       (ext+69) w t u)
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (simple : Extended.Simple (loadLinked e.text 0) ext sites.byte) :
-    ∃ q z, ExtensionEntry e lengths storage k (pos+1) rest b st s a z work calls cursor (ext+394)
+    ∃ q z, ExtensionEntry e lengths storage k (pos+1) rest b st s a z work calls cursor (ext+409)
       w t q ∧ rv.mask (q 10) 255 = region.toNat := by
   obtain ⟨r, c, current, slot⟩ := h.readField handler simple.trim (by decide)
   obtain ⟨n, hit⟩ := current.hit
   let q := put r 10 (rv.signed 8 region.toNat)
-  have next : Link.AtPC e.text e.domain s (n+2) (ext+394) q c := by
+  have next : Link.AtPC e.text e.domain s (n+2) (ext+409) q c := by
     have := current.frame.stack.top
     have := current.frame.stack.fits 2
     apply hit.then_segment handler.move.image (by decide)

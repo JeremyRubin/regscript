@@ -90,14 +90,14 @@ theorem ReadCode.convert {site : Site}
 
 theorem Code.run (code : Code (loadLinked text 0) policy side)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy + if side then 607 else 78) w m)
+    (hit : Link.AtPC text domain s fuel (policy + if side then 596 else 78) w m)
     (active : Active domain v w pc m) (tag : readLE m 1 (base v+576) = sel.toNat)
     (span : Pair.Span domain v m 16 i xs) :
     match ReleaseWords.numeric sel xs with
     | none => Answer text domain s v pc m false
     | some x => ∃ n t, Frame domain v t pc m ∧ t 8 = v 10 ∧ t 9 = v 13 ∧ t 18 = v 12 ∧
         (if side then t 20 = w 20 else t 19 = v 11) ∧ t (if side then 10 else 20) = x.toNat ∧
-        Link.AtPC text domain s n (policy + if side then 943 else 596) t m := by
+        Link.AtPC text domain s n (policy + if side then 932 else 585) t m := by
   have := active.stack.top
   have := active.stack.fits 2
   have input : Input domain (w 2) 16 m i xs := by

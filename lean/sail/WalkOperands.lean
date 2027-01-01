@@ -27,7 +27,7 @@ variable {domain : Nat → Prop} {v : Registers} {pc p len pos start d addr eqPC
   {m : RAM} {s : Cpu} {text bytes : List Nat} {bs wire : List UInt8} {b : UInt8} {l : Base.Site}
 
 abbrev ordinaryOperand (b : UInt8) :=
-  b.toNat / 16 ≠ 2 ∧ b.toNat / 16 ≠ 5 ∧ b.toNat / 16 ≠ 11 ∧ ¬ extended b
+  b.toNat / 16 ≠ 2 ∧ b.toNat / 16 ≠ 5 ∧ b.toNat / 16 ≠ 11 ∧ ¬ extended b ∧ b.toNat / 16 ≠ 8
 
 /-- CHAIN uses the ordinary base scanner to consume its four fixed
   operands, count and selectors. Its execution decoder has new selector
@@ -47,7 +47,8 @@ theorem ordinaryOperand.frame (other : ordinaryOperand b)
       decide +kernel) b.toFin other
   rw [ReleaseRange.physical, Extensions.reader, constant]
   rcases primary with op | ⟨op, family⟩
-  · rw [op]; rfl
+  · simp only [op,Extensions.Alu.scan_other other.2.2.2.2]
+    rfl
   obtain ⟨_, c, d, e, branch⟩ := no_control other.2.1
   cases eq : Wire.vector 4 bs <;>
     simp [op, Extensions.Opcode.frame, ReleaseRange.physical, ReleaseControl.frame,

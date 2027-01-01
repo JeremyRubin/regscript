@@ -102,7 +102,7 @@ theorem Reader.prepare (r : Reader text start byte compact)
     (middle : w 13 = mid) (other : w 12 = no) (room : mid+no < 2^32) :
     let t := slotRegs rv w n
     Frame domain v pc t a ∧ t 14 = v 12+12*n ∧ t 10 = v 12 ∧ t 12 = mid+no ∧
-      Link.AtPC text domain s (fuel+8) (if v 11 = 0 then start+485 else start+230) t a := by
+      Link.AtPC text domain s (fuel+8) (if v 11 = 0 then start+494 else start+230) t a := by
   have := stack.room
   have facts (op : Alu) :
       let t := slotRegs op w n

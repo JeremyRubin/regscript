@@ -17,11 +17,11 @@ variable {domain : Nat → Prop} {v w : Registers} {s : Cpu} {m a : RAM}
 variable {work : CSource.Charge.Work} {bit : Bool} {start alt : Nat}
 
 private theorem ResultCode.finish (code : ResultCode (loadLinked text 0) policy)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+1073) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+1062) w m)
     (frame : Frame domain v w pc m) (machine : w 8 = v 10) (dst : w 9 = v 13)
     (value : w 10 = bit.toNat) :
     Prepared text domain s v pc policy m (ReleaseWords.predicate bit) := by
-  have step : Link.AtPC text domain s (fuel+9) (policy+218) w (output (base v) m bit.toNat) := by
+  have step : Link.AtPC text domain s (fuel+9) (policy+216) w (output (base v) m bit.toNat) := by
     apply hit.then_segment image (by decide)
     rw [code.flag, value, stackOffset frame 16 (by decide), stackOffset frame 17 (by decide),
       stackOffset frame 18 (by decide), stackOffset frame 19 (by decide),
@@ -57,7 +57,7 @@ private theorem lessThan (x y : UInt64) :
   rfl
 
 theorem ResultCode.eq (code : ResultCode (loadLinked text 0) policy)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+951) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+940) w m)
     (frame : Frame domain v w pc m) (machine : w 8 = v 10) (dst : w 9 = v 13)
     (left : w 20 = x.toNat) (right : w 10 = y.toNat) :
     Prepared text domain s v pc policy m (ReleaseWords.predicate (x == y)) := by
@@ -71,7 +71,7 @@ theorem ResultCode.eq (code : ResultCode (loadLinked text 0) policy)
   exact code.finish image next ((frame.put 10 n (by decide)).put 10 _ (by decide)) machine dst value
 
 theorem ResultCode.lt (code : ResultCode (loadLinked text 0) policy)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+1072) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+1061) w m)
     (frame : Frame domain v w pc m) (machine : w 8 = v 10) (dst : w 9 = v 13)
     (left : w 20 = x.toNat) (right : w 10 = y.toNat) :
     Prepared text domain s v pc policy m (ReleaseWords.predicate (x < y)) := by

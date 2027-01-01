@@ -9,7 +9,7 @@ open Verifier WalkBatch.Preflight
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem exec_constant : ConstantCode text walkStart 5333 := by
+theorem exec_constant : ConstantCode text walkStart 5342 := by
   refine ⟨⟨_, _, walk_constant⟩, ?_, ?_, ?_⟩
   all_goals rw [show loadLinked text 0 = code from rfl]
   · rw [Indexed.replay_eq]; intros; rfl

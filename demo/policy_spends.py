@@ -13,9 +13,9 @@ from inline_repeat import compact_size
 from register_deque import deque_program
 from register_fips205 import byte, deque_verifier, emit, static_repeat
 from register_policy import TimelockMode
-from register_encoding import (branch, constant, hash_segments, load_builtin_curve, schnorr_verify, slice_value,
+from register_encoding import (branch, constant, hash_segments, load_builtin_curve, policy_op, schnorr_verify, slice_value,
                                timelock, verify, verify_equal, zeros)
-from register_vm import DEQUE_LEAF_VERSION, Op, PolicyOp, execute_register, policy_arg, policy_op
+from register_vm import DEQUE_LEAF_VERSION, Op, PolicyOp, execute_register, policy_arg
 from script_vm import encode_script_num, serialize_witness
 
 

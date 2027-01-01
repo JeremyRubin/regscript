@@ -18,7 +18,7 @@ variable {domain : Nat → Prop} {v u w : Registers} {pc p len start site take f
 
 theorem Reader.borrow (r : Reader text start site take)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+43) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+377))
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+385))
     (input : OperandReader (v 12) p len a bs) (dst : w 8 = base v+40) (short : w 9 = 48)
     (rd : w 10 = v 12) (nonnull : p ≠ 0) :
     OperandStep text domain s v pc p len m (ReleaseSliceFields.frame .short [] bs) := by
@@ -66,7 +66,7 @@ theorem Reader.borrow (r : Reader text start site take)
 
 theorem Reader.read (r : Reader text start site take)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel site u a)
-    (frame : Frame domain v pc u a) (link : u 1 = address (start+377))
+    (frame : Frame domain v pc u a) (link : u 1 = address (start+385))
     (input : OperandReader (v 12) p len a bs) (same : Outside v a m)
     (rd : u 10 = v 12) (form : u 11 = 48) (dst : u 12 = base v+40) (nonnull : p ≠ 0) :
     OperandStep text domain s v pc p len m (ReleaseSliceFields.frame .short [] bs) := by
@@ -89,14 +89,14 @@ theorem Reader.read (r : Reader text start site take)
   exact r.borrow h step (regs rv) link data out op rd nonnull
 
 theorem Reader.run (r : Reader text start site take)
-    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+372) w a)
+    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+380) w a)
     (frame : Frame domain v pc w a) (input : OperandReader (v 12) p len a bs)
     (same : Outside v a m) (rd : w 12 = v 12) (nonnull : p ≠ 0) :
     OperandStep text domain s v pc p len m (ReleaseSliceFields.frame .short [] bs) := by
   have setup := r.code.args rv w
   rw [Replay.direct_call r.code.call] at setup
   have call := hit.then_tail r.leaf.toImage (by decide) setup
-  have live : Frame domain v pc (put (args rv w) 1 (address (start+377))) a := by
+  have live : Frame domain v pc (put (args rv w) 1 (address (start+385))) a := by
     unfold args
     iterate 4 refine Frame.write ?_ _ _ (by decide)
     exact frame

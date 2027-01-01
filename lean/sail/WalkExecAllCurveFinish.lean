@@ -26,7 +26,7 @@ theorem BaseHandler.namedFinish
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (call : EffectCall e.v t e.start 35) (held : PolicyRead e.v m z)
     (valid : id = 0 ∨ id = 1)
-    (answer : PolicyOp.Answer e.text e.domain back t (e.start+442) r true)
+    (answer : PolicyOp.Answer e.text e.domain back t (e.start+426) r true)
     (advanced : readLE r 8 (t 11+16) = pos+1+([0,id]++rest).length-rest.length)
     (tag : readLE r 4 (t 10+320) = id.toNat)
     (width : readLE r 4 (t 10+324) = if id = 0 then 32 else 66)
@@ -72,7 +72,7 @@ theorem BaseHandler.explicitFinish
       ((width::fields) ++ rest) st s a z work calls cursor w)
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (call : EffectCall e.v t e.start 35) (held : PolicyRead e.v m z)
-    (stack : PolicyOp.Stack e.domain t (e.start+442)) :
+    (stack : PolicyOp.Stack e.domain t (e.start+426)) :
     let p := e.caller 11+(e.activation.origin e.dir)
     let len := pos+1+((width::fields)++rest).length
     let start := p+(len-(width::(fields++rest)).length)
@@ -82,7 +82,7 @@ theorem BaseHandler.explicitFinish
     SourceOp.Borrow e.domain m start (width::fields) →
     1 ≤ width.toNat → width.toNat ≤ 66 → fields.length = 6*width.toNat →
     explicitFee width.toNat ≤ (dispatchState st).remaining →
-    PolicyOp.Answer e.text e.domain back t (e.start+442)
+    PolicyOp.Answer e.text e.domain back t (e.start+426)
       (installExplicit t h width start (fields.length+1)) true →
     e.live (invariant e (Cells e lengths storage)) k (pos+1+(width::fields).length) rest
       {dispatchState st with

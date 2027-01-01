@@ -1,4 +1,5 @@
 import RegScript.Verifier.Printer
+import RegScript.Verifier.Programs.Reader
 
 /-! Generated post-header scan and hash operations. The scanner reads
 selector bytes structurally. Operand values are resolved only on execution. -/
@@ -138,6 +139,10 @@ private def eachPart (body : Expr → Stmt) : Stmt :=
 def streamJoin : Program :=
   let code := int (val "code" w8)
   let q := Expr.op "&" i code (.num 127)
+  let scalar := Expr.op "&&" i
+    (.op "&&" i (.op "==" i code (.num 1)) (.op "<" i (.load (.arrow "pos" sz r))
+      (len (.arrow "bytes" span r))))
+    (.op "<" i (int (ProgramReader.peek r)) (.hex 0x80))
   let vector := call "rs_segment_list" b [machine,reader,"RsSpan *","size_t *",u]
     [m,r,parts "parts" 64,address "count" sz,.convert .integral u q]
   let total := Expr.var "total" sz
@@ -153,6 +158,8 @@ def streamJoin : Program :=
     .declare [.named "code" w8],
     reject (bad (read "code")),
     .branch scan (.ret (take q)) .absent,
+    .branch scalar (.ret (call "rs_policy_op" b [machine,reader,u,u]
+      [m,r,.convert .integral u (.enumVal "P_MOVE"),dst])) .absent,
     .declare [{name := "parts",ty := "RsSpan[64]",bound := some "64"}],
     .declare [.named "count" sz],
     reject (bad vector),

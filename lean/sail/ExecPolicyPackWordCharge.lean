@@ -17,13 +17,13 @@ variable {domain : Nat → Prop} {s : Cpu} {v w : Registers} {m : RAM}
   {helper : Nat}
 
 private theorem WordCode.payWord (code : WordCode (loadLinked text 0) policy helper)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+1109) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+1098) w m)
     (live : Active domain v w pc m) (state : VerifyMachine domain v m work)
     (amount : w 10 = n) (balance : w 11 = work.remaining.toNat) (small : n ≤ 32)
     (paid : n ≤ work.remaining.toNat) :
     let z := receipt v m (bodyCost work n)
     ∃ t, Active domain v t pc z ∧ t 12 = base v+576 ∧ t 13 = w 13 ∧
-      Link.AtPC text domain s (fuel+8) (policy+767) t z := by
+      Link.AtPC text domain s (fuel+8) (policy+756) t z := by
   have := state.room
   have := state.above
   have := live.stack.top
@@ -51,7 +51,7 @@ private theorem WordCode.payWord (code : WordCode (loadLinked text 0) policy hel
 
 theorem WordCode.charge (code : WordCode (loadLinked text 0) policy helper)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+1107) w m) (live : Active domain v w pc m)
+    (hit : Link.AtPC text domain s fuel (policy+1096) w m) (live : Active domain v w pc m)
     (state : VerifyMachine domain v m work) (price : w 10 = VM.units (max 8 xs.length))
     (size : w 13 = xs.length)
     (value : SourceOp.Borrow domain m (base v+576) xs) (small : xs.length ≤ 9) :
@@ -59,13 +59,13 @@ theorem WordCode.charge (code : WordCode (loadLinked text 0) policy helper)
     else
       let z := receipt v m (bodyCost work (VM.units (max 8 xs.length)))
       ∃ k u, Active domain v u pc z ∧ u 12 = base v+576 ∧ u 13 = xs.length ∧
-        SourceOp.Borrow domain z (base v+576) xs ∧ Link.AtPC text domain s k (policy+767) u z := by
+        SourceOp.Borrow domain z (base v+576) xs ∧ Link.AtPC text domain s k (policy+756) u z := by
   have := state.room
   have := state.above
   have := live.stack.top
   let u := put w 11 work.remaining.toNat
   have check : Link.AtPC text domain s (fuel+2)
-      (if work.remaining.toNat < VM.units (max 8 xs.length) then policy+896 else policy+1109) u m := by
+      (if work.remaining.toNat < VM.units (max 8 xs.length) then policy+885 else policy+1098) u m := by
     apply hit.then_segment image (by decide)
     rw [code.check, live.machine,
       show rv.plus (v 10) 20 = v 10+20 from Nat.mod_eq_of_lt (by omega)]

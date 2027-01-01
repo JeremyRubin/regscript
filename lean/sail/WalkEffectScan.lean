@@ -45,10 +45,10 @@ theorem physical (dir : ReleaseControl.Directory) (current : Option Nat) (depth 
   rw [ReleaseRange.physical, Extensions.reader, opcode]
   simp only [not_or] at other
   cases read : ReleaseEffectFields.control b bs <;>
-    simp [ReleaseControl.frame, family, repeat_, branch, other, read] <;> rfl
+    simp [Extensions.Alu.scan, ReleaseControl.frame, family, repeat_, branch, other, read] <;> rfl
 
 private theorem Scanner.run (code : Scanner text bytes addr start policy byte compact take l)
-    (hit : Link.AtPC text domain s fuel (start+289) w a)
+    (hit : Link.AtPC text domain s fuel (start+296) w a)
     (frame : Frame domain v pc w a) (h : Caller domain v pc p len)
     (input : OperandReader (v 12) p len a bs) (same : Outside v a m)
     (rom : Constants domain v addr bytes m) (family : b.toNat / 16 = 5)

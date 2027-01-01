@@ -27,7 +27,7 @@ theorem BaseHandler.stream {host : ReleaseMachine.Host}
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (code : StreamCode (loadLinked e.text 0) ext sites.byte sites.source segments sha update writer)
     (write : StepWriter e lengths storage writer)
-    (bytes : e.bytes = rodata) (below : 0x1bbc0 ≤ e.v 2-execStackDepth)
+    (bytes : e.bytes = rodata) (below : 0x1c550 ≤ e.v 2-execStackDepth)
     (external : readLE e.initial 8 e.workspace = 0)
     (good : svc.context.sha256 = Hash.sha256) :
     StreamBody svc e lengths storage host defs ext := by

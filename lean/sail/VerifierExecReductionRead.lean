@@ -10,7 +10,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem reduction_read : BaseOp.ReductionRead code 4169 2336 3383 := by
+theorem reduction_read : BaseOp.ReductionRead code 4178 2345 3392 := by
   constructor
   all_goals try apply BaseOp.ByteCall.mk
   all_goals first | (rw [Indexed.replay_eq]; intros; rfl) |
@@ -19,7 +19,7 @@ theorem reduction_read : BaseOp.ReductionRead code 4169 2336 3383 := by
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem reduction_table {domain : Nat → Prop} {m : RAM}
-    (rom : Link.Rodata domain dataAddress rodata m) : BaseOp.ReductionTable domain m 4169 :=
+    (rom : Link.Rodata domain dataAddress rodata m) : BaseOp.ReductionTable domain m 4178 :=
   BaseOp.ReductionTable.ofData rom (by decide +kernel) (by decide +kernel)
 
 run_cmd auditExecution (allowPlatform := true)

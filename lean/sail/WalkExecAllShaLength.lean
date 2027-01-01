@@ -33,14 +33,14 @@ theorem descriptorLength {p : Nat}
 theorem lengthLoop {p acc : Nat} {x : Bytes}
     (code : Stream.ChargeCode (loadLinked e.text 0) ext)
     (image : Link.Image e.text)
-    (hit : Link.AtPC e.text e.domain s fuel (ext+256) u m)
+    (hit : Link.AtPC e.text e.domain s fuel (ext+271) u m)
     (stack : ExtensionOp.Stack e.domain t pc)
     (desc : SegmentOp.Descriptors e.domain m p (x::parts) (SegmentValid e))
     (lo : ExtensionOp.base t ≤ p) (hi : p+16*(parts.length+1) ≤ ExtensionOp.base t+1216)
     (size : acc+x.length+parts.flatten.length < 2^64)
     (src : u 12 = p+8) (stop : u 13 = p+8+16*(parts.length+1)) (sum : u 10 = acc) :
     ∃ v n, Preserved u v ∧ v 11 = u 11 ∧ v 10 = acc+x.length+parts.flatten.length ∧
-      Link.AtPC e.text e.domain s n (ext+260) v m := by
+      Link.AtPC e.text e.domain s n (ext+275) v m := by
   induction parts generalizing p acc x fuel u
   all_goals
     obtain ⟨addr, address, len, borrow, width, valid⟩ := desc 0 x rfl
@@ -56,7 +56,7 @@ theorem lengthLoop {p acc : Nat} {x : Bytes}
       change rv.plus x.length (u 10) = _
       rw [sum]; exact (Nat.mod_eq_of_lt (by omega)).trans (by omega)
     have step : Link.AtPC e.text e.domain s (fuel+4)
-        (if p+16+8 ≠ u 13 then ext+256 else ext+260) v m := by
+        (if p+16+8 ≠ u 13 then ext+271 else ext+275) v m := by
       apply hit.then_segment image (by decide)
       rw [code.nextLength, show rv.plus (u 12) 0 = p+8 from
         (Nat.mod_eq_of_lt (by omega)).trans (by omega)]

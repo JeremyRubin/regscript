@@ -25,7 +25,8 @@ from register_vm import DEQUE_LEAF_VERSION, Op, TICKS_PER_CU, input_allowance
 from script_vm import witness_size
 from fips205_spend import make_p2mr_transaction
 from register_deque import ARRAY_FLAG, BankOp, Routine, bank_op, call_routine, deque_program
-from register_encoding import verify_equal
+from register_encoding import policy_op, verify_equal
+from register_policy import PolicyOp, word
 from register_fips205 import emit
 from sample_common import signed_sample
 from check_native_spends import check_native
@@ -85,11 +86,37 @@ def base_request(case):
             "witness": [bytes(item).hex() for item in case["witness"]]}
 
 
+def alu_case():
+    # Copy 3 from m0 to r0, then push 4. SUB and LT distinguish operand
+    # order, while AND and BOOLAND distinguish bitwise and logical truth.
+    cases = (
+        (PolicyOp.ADD, 7), (PolicyOp.SUB, 1), (PolicyOp.NUMEQUAL, 0),
+        (PolicyOp.LT, 0), (PolicyOp.AND, 0), (PolicyOp.OR, 7),
+        (PolicyOp.XOR, 7), (PolicyOp.EQUAL, 0), (PolicyOp.BOOLAND, 1),
+        (PolicyOp.BOOLOR, 1),
+    )
+    push = emit(Op.READ, 15, 8)
+    body = push + policy_op(PolicyOp.MOVE, 0, 0x40) + push
+    for op, expected in cases:
+        body += policy_op(op, 1, 0x40, 0) + verify_equal(1, word(expected))
+    program = deque_program([(8, 2)], body)
+    tx = make_p2mr_transaction(program, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
+    case = receipt("grouped-alu", signed_sample({}, program, word(3) + word(4), tx, None))
+    assert (case["dispatches"], case["spent"]) == (23, 53)
+    return case
+
+
 def check_scan(tour):
     # Decoded programs need no witness or funding. Check the public
     # classification even when no execution receipt can be produced.
     programs = {
         "00": "complete",
+        "0080f8": "invalid",          # both ALU fields are required
+        "0080ff1f": "complete",      # last assigned slot
+        "0080f820": "success-marker",
+        "00804012": "complete",      # Boolean literal checked on execution
+        "00b004": "success-marker",  # retired ADD
+        "00bf15": "success-marker",  # retired MOVE
         "00b030": "invalid",          # truncated TXGET
         "00b030005220": "complete",  # assigned field
         "00b0300c": "invalid",       # OUTPUT_SCRIPT needs an index
@@ -195,11 +222,14 @@ def main():
         # Four banks give a raw leaf the compact Zstd selector byte.
         program = deque_program([(1, 2)] * 4, bytes.fromhex(header), routines=(Routine(emit(Op.READ, 0, 1)),))
         tx = make_p2mr_transaction(program, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
-        marker = receipt("early-bank-and-routine-" + header, signed_sample({}, program, b"unused", tx, 7))
+        marker = receipt("early-bank-and-routine-" + header,
+                         signed_sample({}, program, b"unused", tx, 7, allow_no_dispatch=True))
         check_base([marker], [*modes, raw_mode], check_index=True, marker=True)
+    alu = alu_case()
+    check_base([alu], [*modes, raw_mode])
     empty = deque_program([], b"")
     tx = make_p2mr_transaction(empty, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
-    check_base([receipt("empty-main", signed_sample({}, empty, b"", tx, 1))], [*modes, raw_mode])
+    check_base([receipt("empty-main", signed_sample({}, empty, b"", tx, 1, allow_no_dispatch=True))], [*modes, raw_mode])
     read = deque_program([], emit(Op.READ, 0, 1))
     tx = make_p2mr_transaction(read, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
     ordinary = receipt("read-byte", signed_sample({}, read, b"Z", tx, 2))
@@ -224,7 +254,7 @@ def main():
     if not {"Zstd fips-embedded", "Zstd wct", "Zstd feature-tour"} <= {case["name"] for case in compact}:
         raise ValueError("Missing compact SLH-DSA, WCT or feature tour coverage")
     all_cases = cases + compact
-    check_native(all_cases)
+    check_native([alu, *all_cases])
     lines = "".join(json.dumps(case) + "\n" for case in all_cases)
     subprocess.run([ROOT / ".lake/build/bin/replay_spends"], input=lines, text=True, cwd=ROOT, check=True)
     print(f"Public Lean matched {len(cases)} raw and {len(compact)} compact Zstd spends.")

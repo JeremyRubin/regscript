@@ -31,10 +31,10 @@ theorem BaseHandler.chainHeader
     (initial : BaseEntry e sites.base k pos b (seed::first::stop::packed::count::tags) rest s w t r m
       (Batch.unitCost work) (calls+1))
     (ready : BaseReady e sites 14 pos (seed::first::stop::packed::count::tags) rest s t m) :
-    ∃ v u h n, SliceCaller e v (e.start+258) b h ∧ BaseArgs e.v v e.start b ∧
+    ∃ v u h n, SliceCaller e v (e.start+265) b h ∧ BaseArgs e.v v e.start b ∧
       WriteState e lengths storage k (pos+1+4) (count::(tags++rest)) (dispatchState st)
         h (Batch.unitCost work) (calls+1) cursor ∧
-      HashOp.Active e.domain v u (e.start+258) h ∧
+      HashOp.Active e.domain v u (e.start+265) h ∧
       readLE h 1 (HashOp.base v+88) = seed.toNat ∧
       readLE h 1 (HashOp.base v+80) = first.toNat ∧
       readLE h 1 (HashOp.base v+120) = stop.toNat ∧

@@ -112,7 +112,7 @@ def firstRightRegs (w : Registers) (x0 x1 : Nat) :=
   put (put w 10 x0) 11 x1
 
 def firstPairRegs (op : Alu) (w : Registers) :=
-  let y1 := op.plus 0x1c000 (2^64-1628)
+  let y1 := op.plus 0x1c000 822
   let y2 := op.plus 0 1
   let y3 := op.plus 0 40
   let y4 := op.plus (w 2) 0

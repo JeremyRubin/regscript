@@ -4,7 +4,7 @@ import ExecPolicySizeTail
 import PolicyDataCharge
 
 /-! Follow the inner dispatch through the arithmetic or predicate
-  stores to the same value writer used by MOVE. The caller receives
+  stores to the same value writer used by scalar JOIN. The caller receives
   the live eight-byte span and the exact stack write interval. -/
 namespace RegScript.RV64.SailProof.PolicyOp.Arith
 
@@ -38,7 +38,7 @@ private theorem Prepared.write (prepared : Prepared text domain s v pc policy m 
 
 theorem ResultCode.run (code : ResultCode (loadLinked text 0) policy)
     (move : Move.Code (loadLinked text 0) policy operand writer) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+943) w m)
+    (hit : Link.AtPC text domain s fuel (policy+932) w m)
     (frame : Frame domain v w pc m) (machine : w 8 = v 10) (dst : w 9 = v 13)
     (kindReg : w 18 = v 12) (left : w 20 = x.toNat) (right : w 10 = y.toNat)
     (op : v 12 = kind.toNat) (simple : Simple kind) :
