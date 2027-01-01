@@ -131,10 +131,10 @@ def projected(programs, maps, *, arithmetic=False, pair=False, truth=False):
 
 def report(programs, budgets):
     maps = list(sites(programs))
-    print(f"{len(programs)} programs, {len(set(programs))} unique, {sum(map(len, programs))} bytes")
+    print(f"Programs {len(programs)}, unique {len(set(programs))}, bytes {sum(map(len, programs))}")
     if max(map(len, programs)) <= WHOLE_LIMIT:
         sizes = list(map(smaller_item, programs))
-        print(f"Raw/compact minimum without funding checks: {sum(sizes)}")
+        print(f"Raw/compact minimum without funding checks {sum(sizes)}")
 
         def compare(label, changed):
             delta = [smaller_item(new) - old for new, old in zip(changed, sizes, strict=True)]
@@ -156,12 +156,12 @@ def report(programs, budgets):
     totals = Counter()
     for (op, _, _), count in demand.items():
         totals[op] += count
-    print(f"Binary ALU sites: {demand.total()} {dict(totals)}")
-    print(f"Other sites: {dict(hits)}")
+    print(f"Binary ALU sites {demand.total()} {dict(totals)}")
+    print(f"Other sites {dict(hits)}")
     for budget in budgets:
         gain, forms = solve(demand, 256 * budget)
         labels = ["/".join(f.ops) + f"[{len(f.tags)}]" for f in forms]
-        print(f"{budget:3} secondary slots: {gain:4} bytes saved"
+        print(f"Secondary slots {budget:3}, bytes saved {gain:4}"
               f" ({sum(f.size for f in forms)} codes)", *labels)
 
 

@@ -132,7 +132,7 @@ def show(target, result):
         print(f"  {target} unreachable")
         return
     size, steps, scratch, program = result
-    print(f"  {target} {size} B, {steps} ops, {scratch} scratch",
+    print(f"  {target} {size} B, ops {steps}, scratch {scratch}",
           "; ".join(" ".join(inst) for inst in program))
 
 
