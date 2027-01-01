@@ -7,6 +7,15 @@ namespace RegScript.RV64.SailProof.Link
 def dataBytes (data : List Nat) : RAM :=
   fun i => (data[i]?.getD 0).toUInt8
 
+/-- Skip the shared prefix once when checking a linked array of words. -/
+theorem read_drop (bs : List Nat) (n width i : Nat) :
+    readLE (dataBytes (bs.drop n)) width i = readLE (dataBytes bs) width (n + i) := by
+  induction width generalizing i with
+  | zero => rfl
+  | succ k ih =>
+    rw [readLE, readLE, ih, Nat.add_assoc]
+    simp only [dataBytes, List.getElem?_drop]
+
 structure Rodata (domain : Nat → Prop) (base : Nat) (data : List Nat) (m : RAM) : Prop where
   mapped : Mapped domain data.length base
   bytes : ∀ i, i < data.length → m (base + i) = dataBytes data i
