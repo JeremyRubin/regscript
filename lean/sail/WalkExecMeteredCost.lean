@@ -125,7 +125,7 @@ theorem BranchPrefix.Read.frame {x : BranchPrefix} (read : x.Read bs)
     Extensions.reader dir definition depth 0x53 (sel::bs) = some (.ordinary
       (.branch sel (1+1+Wire.compactWidth x.left+Wire.compactWidth x.right)
         (x.arm true) (x.arm false) x.tail)) := by
-  rw [Extensions.reader, show Extensions.opcode 0x53 (sel::bs) = none from rfl]
+  change ReleaseControl.frame dir definition depth 0x53 (sel::bs) = _
   simp [ReleaseControl.frame, read.release]
 
 end Preflight
