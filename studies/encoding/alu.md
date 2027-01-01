@@ -1,0 +1,153 @@
+# One family for ten binary ALU operations
+
+The [grouped format](alu.py) gives every binary operation a three-byte
+encoding, including reads from two memory regions. This is the strongest
+candidate here for a uniform instruction width. It preserves every opcode
+and saves bytes on both measured workloads. The implementation needs one
+2 KiB lookup table. The direct alternative avoids the table at the cost
+of a fourth byte when either operand comes from memory.
+
+This is a design experiment on the packed leaf at `a6951291`. **Do not
+use the proposed bytes in a spend.** The active leaf treats `80–8f` at
+an instruction boundary as structural `SUCCESS`, including in a skipped
+branch. The study assigns no new meaning in the live interpreter.
+
+## Wire formats
+
+Both experiments use `80 + dst` and the same operation numbers. The
+destination nibble still allows all fifteen registers and `push(m0)`.
+
+| Mode | Operation | Mode | Operation |
+| ---: | --- | ---: | --- |
+| 0 | ADD | 5 | OR |
+| 1 | SUB | 6 | XOR |
+| 2 | NUMEQUAL | 7 | EQUAL |
+| 3 | LT | 8 | BOOLAND |
+| 4 | AND | 9 | BOOLOR |
+
+### Grouped, always three bytes
+
+Split each selector into a group of eight and a three-bit index. Place
+the loop ordinal `i` in the unused slot 15 next to `r14`. In word inputs
+use `b0` for any literal zero. In boolean inputs use `b0` or `b1` for
+literal false or true. Byte-string operations preserve literal widths.
+
+For commutative operations only, swap the two selectors when the first
+**group** is greater than the second. Within a group either order remains
+encodable. This saves space without triangular ranking or exceptions
+for equal operands. Even `AND d r0 r0` and `OR d r0 r0` remain distinct.
+Both inputs are read, including any memory or ordinal validity checks.
+
+| Operations | Groups per operand | Ordered group pairs used |
+| --- | ---: | ---: |
+| SUB, LT | 12 | 2 × 144 |
+| ADD, NUMEQUAL | 12 | 2 × 78 |
+| AND, OR, XOR, EQUAL | 14 | 4 × 105 |
+| BOOLAND, BOOLOR | 11 | 2 × 66 |
+| **Total** | | **996 of 1,024** |
+
+For instruction bytes `8d x y`, index the table with
+`32 × (x >> 3) + (y >> 3)`. Each 16-bit entry gives the operation and
+two four-bit group numbers. Append the original low three bits of `x`
+and `y` to the respective group numbers and map slot 15 back to `i`.
+No data-dependent loop or division is needed.
+
+[The table generator](alu.py) places local pairs first. When both
+normalized selector numbers are under 32, `x = (mode >> 2) × 32 + a`
+and `y = (mode & 3) × 32 + b`. It fills the remaining slots in operation
+and group order. Keeping these common selectors visible to the compressor
+improved on the earlier [dense layouts](README.md#three-byte-encodings).
+
+| Example | Grouped | Direct |
+| --- | --- | --- |
+| `ADD r3 r0 r1` | `83 00 01` | `83 00 01` |
+| `ADD r3 r1 r0` | `83 01 00` | `83 01 00` |
+| `ADD r3 r8 r0` | `83 00 08` | `83 08 00` |
+| `SUB r3 r8 r0` | `83 08 20` | `83 08 40` |
+| `BOOLAND r3 r0 r1` | `83 40 01` | `83 80 01` |
+
+### Direct, three or four bytes
+
+For non-bank selectors keep the original six low bits and put two mode
+bits in each byte. Decode `mode = 4 × (x >> 6) + (y >> 6)`, then read
+`x & 63` and `y & 63`. This preserves input order and all literal forms.
+
+If either input addresses memory, use `8d (c0 + mode) a b` with the full
+original selectors. The second byte distinguishes this case. The long
+form requires at least one memory operand. Neither measured program set
+uses memory selectors in these ten operations. The exhaustive test and
+the benchmark's shuffled input include them.
+
+## Extension space
+
+The grouped layout uses 62,664 out of 65,536 payloads **per destination**.
+The last 28 complete table slots give 1,792 unused payloads. Another 1,080
+are unused indices in the boolean literal groups. A simple scan rule
+could reserve just the complete slots for structural `SUCCESS`. After
+reading all three bytes, test `x >= f8` and `y >= 20` in hex. Reject the
+unused boolean indices on execution. Reserving all 2,872 as structural
+markers would require inspecting partial groups during the scan.
+
+The direct layout leaves short modes 10 and 11 and extended tags
+`ca–ff` unassigned. Both designs leave the whole `f` family and the
+109 currently unassigned secondary operations available. If adopting a
+layout before activation, removing the ten existing `bD` operations
+(`02`, `04–09`, `25–27`) could increase that count to 119.
+
+After activation, assigning new behavior to existing
+[structural markers](../../register-script.md#scan-for-success) can
+restrict the previously accepted set. Reclassifying an active operation
+as `SUCCESS` can instead bypass an existing failure. Retain active forms
+for an additive upgrade, or use a new leaf version for a replacement.
+Freeze existing table entries before adding new ones. Regenerating a
+different ordering would silently change old programs.
+
+## Measurements
+
+The [size comparison](README.md#measured-program-sizes) uses relocated
+programs and the project compact encoder. Across the 58 examples, grouped
+saves 66 raw bytes and 31 bytes after choosing the smaller presentation.
+Sixteen items shrink and one grows. Stwo saves 945 raw bytes and 18
+compact bytes. The direct format saves the same raw bytes and 28 and 12
+bytes respectively after compression. These numbers apply to the exact
+assignments above.
+
+[The C benchmark](alu_bench.c) reads a stream of prevalidated ALU
+instructions. It extracts the operation, destination and both selector
+bytes, advances the instruction pointer and adds the fields to a checksum.
+It excludes structural validation, fetching operand values, dispatch,
+execution and tick accounting. Each format uses its own operation IDs.
+The four-op baseline runs on just the arithmetic subset.
+
+| Apple M4, ns per decoded instruction | Current | Four word ops | Grouped | Direct |
+| --- | ---: | ---: | ---: | ---: |
+| Signed examples, 66 sites (52 word) | 0.75 | 0.77 | 1.44 | 0.87 |
+| Batched Stwo, 945 sites (881 word) | 1.07 | 0.76 | 1.37 | 0.73 |
+| Shuffled selector pairs, 125,440 (50,176 word) | 1.01 | 0.77 | 1.51 | 1.23 |
+
+Apple Clang 16.0.0, arm64, `-O3`, scalar loops. Each number is the
+median of three runs. Each run takes the median of 11 samples of at least
+eight million decodes. The short timings vary with load. For example,
+grouped on the signed examples ranged from 1.34 to 2.24 ns. Treat these
+as estimates of throughput on repeated streams. Whole-validator timings
+and proof costs remain unmeasured.
+
+## Reproduce
+
+From the repository root with the [study dependencies](README.md#reproduction-and-limits)
+and Clang, use the optional [batched Stwo program](../stark/deque_replay.py)
+for the last two commands.
+
+```sh
+python3 -B -m unittest discover -s studies/encoding
+python3 -B studies/encoding/study.py
+python3 -B studies/encoding/study.py build/stwo/program.bin
+python3 -B studies/encoding/bench_alu.py build/stwo/program.bin
+```
+
+[The tests](test_alu.py) check all 125,440 ordered opcode and selector
+combinations, every grouped payload, and relocation with mixed-width
+memory reads. [The benchmark driver](bench_alu.py) generates the table,
+compiles the native decoder in a temporary directory and checks each
+decoded field against Python before timing. These finite checks cover
+the proposed encoding. They do not prove full execution equivalence.

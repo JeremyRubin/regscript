@@ -6,9 +6,10 @@ programs. Two different questions lead to different design choices.
 * **Which instructions can we remove?** Start with `MOVE`. A single
   unframed scalar `JOIN` already has the same result and three-byte size.
   Unifying them requires a pricing decision. Keep the spelling in assembly.
-* **Which programs can we shorten?** Try packing the four word operations
-  first. They can preserve source order, keep every memory operand and save
-  a byte each. Requiring an order for `ADD` alone buys no raw bytes.
+* **Which programs can we shorten?** The [grouped ALU](alu.md) packs
+  all ten operations into three bytes, including bank reads. It improves
+  on the four-word-op layout for both workloads. Requiring an order for
+  `ADD` alone buys no raw bytes.
 
 ## Measured program sizes
 
@@ -32,6 +33,8 @@ selector. It omits funding checks, witness framing and all other items.
 | Ten operations, source order preserved | −66 | −21 | −945 | +69 |
 | Ten operations, paired | −66 | −23 | −945 | +74 |
 | Paired, also merge truth literals | −66 | −24 | −945 | +74 |
+| [Ten grouped](alu.md) | −66 | −31 | −945 | −18 |
+| [Ten direct](alu.md) | −66 | −28 | −945 | −12 |
 
 Compression depends on the exact assigned bytes. Even the sign of the
 change can differ across workloads. The four word operations cover 52 of
@@ -193,7 +196,7 @@ raw `SHA256STREAM FINALIZE` from the IV.
 
 ## Reproduction and limits
 
-Use Python 3.14, Node.js and the [signed example dependencies](../../demo/README.md).
+Use Python 3.14, Node.js, Clang and the [signed example dependencies](../../demo/README.md).
 Run from the repository root.
 
 ```sh
@@ -214,7 +217,7 @@ For the Stwo row use the batched `program.bin` from
 Compact comparisons require programs within the resident size limit.
 
 The [editor adapter](sites.mjs) checks byte-exact reassembly first.
-It uses three-byte placeholders to recompute labels and container sizes,
+It uses equal-size placeholders to recompute labels and container sizes,
 then substitutes the proposed bytes solely for compression. The tool
 never writes a rewritten spend. Program slices, absolute offsets,
 signatures, budgets and page schedules can depend on the original bytes.
