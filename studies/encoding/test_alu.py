@@ -51,6 +51,7 @@ class AluTests(unittest.TestCase):
     def test_direct_boundaries(self):
         self.assertIsNone(unpack_direct(b"\x80\x80"))
         self.assertIsNone(unpack_direct(b"\xca\x40\x00"))
+        self.assertIsNone(unpack_direct(b"\xca\x00\x00"))
         with self.assertRaisesRegex(ValueError, "unnecessary"):
             unpack_direct(b"\xc0\x00\x01")
         with self.assertRaisesRegex(ValueError, "invalid scalar"):

@@ -72,17 +72,18 @@ def direct(name, dst, a, b):
 
 def unpack_direct(payload):
     """Decode a complete short or extended operand field."""
-    if payload[0] >= 0xc0:
+    extended = payload[0] >= 0xc0
+    if extended:
         prefix, a, b = payload
         mode = prefix - 0xc0
-        if (a | b) < 64:
-            raise ValueError("unnecessary extended form")
     else:
         x, y = payload
         mode = (x >> 6) * 4 + (y >> 6)
         a, b = x & 63, y & 63
     if mode >= len(NAMES):
         return None
+    if extended and (a | b) < 64:
+        raise ValueError("unnecessary extended form")
     if a not in SCALARS or b not in SCALARS:
         raise ValueError("invalid scalar")
     return NAMES[mode], a, b
