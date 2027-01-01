@@ -1,0 +1,150 @@
+"""Compare local wire layouts on signed examples or decoded program files."""
+
+import argparse
+from collections import Counter
+from functools import cache
+from hashlib import sha256
+from itertools import chain
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+from packing import OPS, REGS, SCALARS, full_layout, solve
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parents[1] / "demo"))
+from p2mr_transport import WHOLE_LIMIT, encode_program
+from register_vm import scan_program
+
+
+def signed():
+    sys.path.insert(0, str(HERE.parent))
+    from program_sizes import wct, policy, signatures, lightning, introspection
+    from make_fixture import feature_tour
+
+    samples = chain(wct(), policy(), signatures(), lightning(), introspection(),
+                    [("feature-tour", feature_tour())])
+    return [bytes.fromhex(sample["programHex"]) for _, sample in samples]
+
+
+def sites(programs):
+    for code in programs:
+        if scan_program(code)[2]:
+            raise ValueError("structural SUCCESS has no executable instruction stream")
+    mapped = subprocess.run(["node", HERE / "sites.mjs"], check=True, text=True,
+                            input=json.dumps([p.hex() for p in programs]), stdout=subprocess.PIPE)
+    for code, spans in zip(programs, json.loads(mapped.stdout), strict=True):
+        yield [(op, start, code[start:end]) for op, start, end in spans]
+
+
+def ordered(code, instructions, only_add):
+    result = bytearray(code)
+    for op, start, b in instructions:
+        if only_add and op != "ADD":
+            continue
+        if (op in OPS and op not in ("SUB", "LT")) or op == "MUL":
+            result[start + 2:start + 4] = sorted(b[2:4])
+        elif op == "MULADD":
+            result[start + 3:start + 5] = sorted(b[3:5])
+            result[start + 5:start + 7] = sorted(b[5:7])
+        elif op == "REDUCE" and b[3] & 128:
+            result[start + 1:start + 3] = sorted(b[1:3])
+        elif op == "VERIFY_EQUAL" and b[1] in REGS and (b[0] & 15) > b[1]:
+            result[start:start + 2] = (0xc0 + b[1], b[0] & 15)
+    if len(result) != len(code) or scan_program(result)[2]:
+        raise ValueError("ordering changed the layout")
+    return bytes(result)
+
+
+@cache
+def smaller_item(code):
+    return min(len(code), len(encode_program(code) or code))
+
+
+def count_sites(instructions):
+    demand, hits = Counter(), Counter()
+    for op, _, b in instructions:
+        if op in OPS:
+            if len(b) != 4 or b[2] not in SCALARS or b[3] not in SCALARS:
+                raise ValueError("unexpected binary ALU operands")
+            demand[op, b[2], b[3]] += 1
+        if op in ("MOVE", "MUL", "JOIN_BITS", "MULADD", "PACK", "UNPACK"):
+            hits[op] += 1
+        elif op == "JOIN" and b[1] == 1 and b[2] in SCALARS:
+            hits["JOIN one scalar"] += 1
+        elif op == "SIGHASH":
+            hits["DEFAULT" if b[1] == 0 else "other SIGHASH"] += 1
+        elif op == "BYTEREV" and b[2] == (b[0] & 15):
+            hits["in-place BYTEREV"] += 1
+        elif op == "REDUCE" and b[3] < 8 and b[2] < 32:
+            hits["L1 literal under 32"] += 1
+        elif op == "DIGITS" and b[3] == 0 and b[1] >> 1 in REGS:
+            hits["DIGITS register offset 0"] += 1
+        elif op == "BWRITE" and b[2] < 8:
+            hits["m0..7 BWRITE"] += 1
+        elif op == "BREAD":
+            if 0x48 <= b[1] <= 0x4f:
+                hits["m8..15 short BREAD"] += 1
+            if 0x40 <= b[1] < 0x48 and (b[2] <= 5 or b[2] == 0x40):
+                hits["inline BREAD"] += 1
+    return demand, hits
+
+
+def report(programs, budgets):
+    maps = list(sites(programs))
+    print(f"{len(programs)} programs, {len(set(programs))} unique, {sum(map(len, programs))} bytes")
+    if max(map(len, programs)) <= WHOLE_LIMIT:
+        sizes = list(map(smaller_item, programs))
+        print(f"Raw/compact minimum without funding checks: {sum(sizes)}")
+        for only_add in (True, False):
+            changed = [ordered(code, spans, only_add) for code, spans in zip(programs, maps)]
+            delta = [smaller_item(new) - old for new, old in zip(changed, sizes)]
+            print("Sort ADD" if only_add else "Sort all supported pairs",
+                  f"changed {sum(x != y for x, y in zip(changed, programs))}/{len(programs)},"
+                  f" raw +0, raw/compact {sum(delta):+d},"
+                  f" smaller {sum(d < 0 for d in delta)}, larger {sum(d > 0 for d in delta)}")
+    else:
+        print("Skipping compact comparisons above the resident program limit")
+    demand, hits = count_sites(chain.from_iterable(maps))
+    totals = Counter()
+    for (op, _, _), count in demand.items():
+        totals[op] += count
+    print(f"Binary ALU sites: {demand.total()} {dict(totals)}")
+    print(f"Other sites: {dict(hits)}")
+    for budget in budgets:
+        gain, forms = solve(demand, 256 * budget)
+        labels = ["/".join(f.ops) + f"[{len(f.tags)}]" for f in forms]
+        print(f"{budget:3} secondary slots: {gain:4} bytes saved"
+              f" ({sum(f.size for f in forms)} codes)", *labels)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("files", nargs="*", type=Path,
+                        help="raw programs in one corpus (default: signed examples)")
+    parser.add_argument("--unique", action="store_true", help="count identical programs once")
+    parser.add_argument("--slots", type=int, nargs="+", default=[1, 2, 4, 8, 16, 32],
+                        help="secondary opcode budgets")
+    args = parser.parse_args()
+    if not all(0 <= n <= 109 for n in args.slots):
+        parser.error("each budget must be between 0 and 109")
+    for label, options in [
+        ("Ordered", {}),
+        ("Ordered, word zero", dict(words=True)),
+        ("Paired, word zero", dict(pair=True, words=True)),
+        ("Also share identical diagonals", dict(pair=True, words=True, share=True)),
+        ("Also merge truth literals", dict(pair=True, words=True, share=True, truth=True)),
+    ]:
+        print(f"{label:32} {sum(f.size for f in full_layout(**options)):6} codes")
+    if args.files:
+        programs = [file.read_bytes() for file in args.files]
+        for file, program in zip(args.files, programs):
+            print(file, sha256(program).hexdigest())
+    else:
+        programs = signed()
+    report(list(dict.fromkeys(programs)) if args.unique else programs, args.slots)
+
+
+if __name__ == "__main__":
+    main()
