@@ -1,22 +1,21 @@
 # One family for ten binary ALU operations
 
-The [grouped format](alu.py) gives every binary operation a three-byte
-encoding, including reads from two memory regions. This is the strongest
-candidate here for a uniform instruction width. It preserves every opcode
-and saves bytes on both measured workloads. The faster of the two
-grouped decoders uses a 2 KiB lookup table. The
+The [packed leaf](../../register-script.md) uses the grouped format for
+all ten binary ALU operations. Each takes three bytes, including when
+both sources read memory. The faster of the two grouped decoders
+uses a 2 KiB lookup table. The
 [arithmetic decoder](#table-vs-arithmetic) uses the same bytes with
 less storage. The direct alternative changes
 the encoding and adds a fourth byte for memory operands.
 
-This is a design experiment on the packed leaf at `a6951291`. **Do not
-use the proposed bytes in a spend.** The active leaf treats `80–8f` at
-an instruction boundary as structural `SUCCESS`, including in a skipped
-branch. The study assigns no new meaning in the live interpreter.
+This is a breaking revision of the draft leaf. At `a6951291`, every
+`80–8f` header caused structural `SUCCESS`. The old two-byte operation
+headers now do the same. Reassemble and re-sign affected programs
+before testing with the revised interpreter.
 
 ## Wire formats
 
-Both experiments use `80 + dst` and the same operation numbers. The
+Both layouts use `80 + dst` and the same operation numbers. The
 destination nibble still allows all fifteen registers and `push(m0)`.
 
 | Mode | Operation | Mode | Operation |
@@ -54,7 +53,7 @@ two four-bit group numbers. Append the original low three bits of `x`
 and `y` to the respective group numbers and map slot 15 back to `i`.
 No data-dependent loop or division is needed.
 
-[The table generator](alu.py) places local pairs first. When both
+[The table generator](../../demo/register_alu.py) places local pairs first. When both
 normalized selector numbers are under 32, `x = (mode >> 2) × 32 + a`
 and `y = (mode & 3) × 32 + b`. It fills the remaining slots in operation
 and group order. Keeping these common selectors visible to the compressor
@@ -84,17 +83,16 @@ the benchmark's shuffled input include them.
 
 The grouped layout uses 62,664 out of 65,536 payloads **per destination**.
 The last 28 complete table slots give 1,792 unused payloads. Another 1,080
-are unused indices in the boolean literal groups. A simple scan rule
-could reserve just the complete slots for structural `SUCCESS`. After
-reading all three bytes, test `x >= f8` and `y >= 20` in hex. Reject the
-unused boolean indices on execution. Reserving all 2,872 as structural
-markers would require inspecting partial groups during the scan.
+are unused indices in the boolean literal groups. Only the complete
+slots give structural `SUCCESS`. After reading all three bytes, test
+`x >= f8` and `y >= 20` in hex. A truncated instruction always fails
+the scan. Unused boolean indices fail only on execution.
 
 The direct layout leaves short modes 10 and 11 and extended tags
-`ca–ff` unassigned. Both designs leave the whole `f` family and the
-109 currently unassigned secondary operations available. If adopting a
-layout before activation, removing the ten existing `bD` operations
-(`02`, `04–09`, `25–27`) could increase that count to 119.
+`ca–ff` unassigned. The grouped encoding leaves the whole `f` family
+and 120 secondary operations available. These include the ten former
+`bD` operations (`02`, `04–09`, `25–27`) and the old `MOVE` header
+(`15`). Assembly now spells an unframed single-scalar `JOIN` as `MOVE`.
 
 After activation, assigning new behavior to existing
 [structural markers](../../register-script.md#scan-for-success) can
@@ -107,12 +105,15 @@ different ordering would silently change old programs.
 ## Measurements
 
 The [size comparison](README.md#measured-program-sizes) uses relocated
-programs and the project compact encoder. Across the 58 examples, grouped
-saves 66 raw bytes and 31 bytes after choosing the smaller presentation.
-Sixteen items shrink and one grows. Stwo saves 945 raw bytes and 18
-compact bytes. The direct format saves the same raw bytes and 28 and 12
-bytes respectively after compression. These numbers apply to the exact
-assignments above.
+programs and the project compact encoder. On the previous examples at
+`a6951291` the grouped projection saved 66 raw bytes and 31 bytes
+after choosing the smaller presentation. Reassembling and re-signing
+the 58 examples with the full revision, including unary `JOIN`, changed
+the totals from 10,026 to 9,958 raw bytes and from 9,300 to 9,254 bytes
+with the smaller presentation. For batched Stwo the projection saved
+945 raw bytes and 18 compact bytes. Recompiling Stwo with the active
+ISA saved the same 945 raw bytes and 19 compact bytes.
+[Current verifier replay](../declared-deque-results.md)
 
 [The C benchmark](alu_bench.c) reads a stream of prevalidated ALU
 instructions. It extracts the operation, destination and both selector
@@ -121,12 +122,13 @@ It excludes structural validation, fetching operand values, dispatch,
 execution and tick accounting. Each format uses its own operation IDs.
 The four-op baseline runs on just the arithmetic subset.
 
-| Apple M4, ns per decoded instruction | Current | Four word ops | Grouped | Direct |
+| Apple M4, ns per decoded instruction | Four-byte | Four word ops | Grouped | Direct |
 | --- | ---: | ---: | ---: | ---: |
 | Signed examples, 66 sites (52 word) | 0.75 | 0.77 | 1.44 | 0.87 |
 | Batched Stwo, 945 sites (881 word) | 1.07 | 0.76 | 1.37 | 0.73 |
 | Shuffled selector pairs, 125,440 (50,176 word) | 1.01 | 0.77 | 1.51 | 1.23 |
 
+The timing tables use the original workloads at `a6951291` with
 Apple Clang 16.0.0, arm64, `-O3`, scalar loops. Each number is the
 median of three runs. Each run takes the median of 11 samples of at least
 eight million decodes. The short timings vary with load. For example,
@@ -206,4 +208,4 @@ combinations, every grouped payload, and relocation with mixed-width
 memory reads. [The benchmark driver](bench_alu.py) generates the table,
 compiles the native decoder in a temporary directory and checks each
 decoded field against Python before timing. These finite checks cover
-the proposed encoding. They do not prove full execution equivalence.
+the operand encoding. They do not prove full execution equivalence.

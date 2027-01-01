@@ -1,4 +1,4 @@
 corpus,example,kind,program_bytes,4half_item,framed_item,compact_item,raw_witness,4half_witness,framed_witness,compact_witness
-Stwo,batch,verifier,107020,5937,5870,5863,331929,230844,230777,230770
-Stwo,plain,verifier,200383,19124,17907,17898,425292,244031,242814,242805
+Stwo,batch,verifier,106075,5912,5851,5844,330984,230819,230758,230751
+Stwo,plain,verifier,190626,19058,17733,17724,415535,243965,242640,242631
 Stwo,gsr,projection,139129,15330,15280,15271,364201,240400,240350,240341

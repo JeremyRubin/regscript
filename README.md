@@ -256,16 +256,16 @@ all outputs using the same key.
 | Verifier | Decoded program | Signature | Raw witness | Selected witness | Established spend signatures per key | Signing queries in coverage model† |
 | --- | ---: | ---: | ---: | ---: | --- | ---: |
 | Standard SLH-DSA-SHA2-128s | 167 | 7,856 | 8,062 | 8,062 | Up to 2^64 | — |
-| [SHRINCS, BXMSS-8](shrincs-signatures.md) | 186 | 659 | 884 | 884 | 256 leaf indices per key§ | — |
+| [SHRINCS, BXMSS-8](shrincs-signatures.md) | 184 | 659 | 882 | 882 | 256 leaf indices per key§ | — |
 | [SHRINCS, stateless fallback](shrincs-signatures.md) | 192 | 5,776 | 6,007 | 6,007 | 2⁴⁰ in draft analysis§ | — |
-| Compact Winternitz code trees, radix 128 | 206 | 2,424 | 2,669 | **2,661** | Proof open | 2⁴⁰ |
-| Compact Winternitz code trees, radix 64 | 206 | 2,520 | 2,765 | 2,757 | Proof open | 2⁴⁰ |
-| [Layered ring (RING)](layered-ring-signatures.md) | 573 | 2,526 | 3,140 | 3,115 | Proof open | Unestablished‡ |
-| Grouped Winternitz code trees | 228 | 3,468 | 3,735 | 3,722 | Proof open | 2⁴³ |
-| Five-layer radix-32 code trees for cold signing | 228 | 3,962 | 4,229 | 4,211 | Proof open | 2⁴³ |
-| Winternitz code trees (WCT5) | 217 | 3,068 | 3,340 | 3,329 | Proof open | 2⁴⁰ |
+| Compact Winternitz code trees, radix 128 | 205 | 2,424 | 2,668 | **2,660** | Proof open | 2⁴⁰ |
+| Compact Winternitz code trees, radix 64 | 205 | 2,520 | 2,764 | 2,756 | Proof open | 2⁴⁰ |
+| [Layered ring (RING)](layered-ring-signatures.md) | 562 | 2,526 | 3,129 | 3,108 | Proof open | Unestablished‡ |
+| Grouped Winternitz code trees | 226 | 3,468 | 3,733 | 3,720 | Proof open | 2⁴³ |
+| Five-layer radix-32 code trees for cold signing | 226 | 3,962 | 4,227 | 4,210 | Proof open | 2⁴³ |
+| Winternitz code trees (WCT5) | 216 | 3,068 | 3,339 | 3,328 | Proof open | 2⁴⁰ |
 | Yukon-inspired FORS and fixed-sum hypertree | 160 | 4,320 | 4,535 | 4,535 | Proof open | 2³⁵ |
-| Yukon-inspired guarded graph and fixed-sum hypertree | 309 | 3,120 | 3,486 | 3,469 | Proof open | 2³⁸ |
+| Yukon-inspired guarded graph and fixed-sum hypertree | 308 | 3,120 | 3,485 | 3,468 | Proof open | 2³⁸ |
 | Certified directory | 228 | 7,440 | 7,835 | 7,835 | Up to 2^64 − 65,536 | — |
 | One-time Winternitz draft, 26 radix-32 chains | 90 | 432 | 577 | 577 | **1** | — |
 | One-time Winternitz study, 22 radix-64 chains | 90 | 368 | 513 | 513 | **1** | — |
@@ -304,7 +304,7 @@ no further signing use. [FIPS 205 §11](https://nvlpubs.nist.gov/nistpubs/FIPS/N
 
 The radix-128 compact profile uses 19 upper chain states per layer,
 saving 96 bytes per self-transfer over radix 64. The signed transaction
-occupies **2,757 bytes (760 vB)** with compact Zstd. Building an upper tree costs
+occupies **2,756 bytes (760 vB)** with compact Zstd. Building an upper tree costs
 5,060,427,776 chain steps, up from 2,906,652,672. Both use the same
 42-bit forest geometry and have open concrete forgery bounds.
 [Compact WCT profiles](yukon-register-signatures.md#how-the-scalar-chain-price-changes-the-choice) ·

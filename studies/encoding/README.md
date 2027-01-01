@@ -1,14 +1,13 @@
 # How much of the ISA is redundant?
 
-This study uses the packed leaf at `a6951291`. It changes no accepted
-programs. Two different questions lead to different design choices.
+The packed leaf adopted two changes from this study.
 
-* **Which instructions can we remove?** Start with `MOVE`. A single
-  unframed scalar `JOIN` already has the same result and three-byte size.
-  Unifying them requires a pricing decision. Keep the spelling in assembly.
-* **Which programs can we shorten?** The [grouped ALU](alu.md) packs
-  all ten operations into three bytes, including bank reads. It improves
-  on the four-word-op layout for both workloads. Requiring an order for
+* **Remove the separate MOVE opcode.** Assembly keeps `MOVE` as a
+  spelling of unframed `JOIN` with one scalar source. Both spellings
+  take three bytes and cost one dispatch. A framed vector or a pop
+  group still pays for vector traversal and output copying.
+* **Pack ten operations into one family.** The [grouped ALU](alu.md)
+  uses three bytes even for bank reads. Requiring an order for
   `ADD` alone buys no raw bytes.
 
 ## Measured program sizes
@@ -26,25 +25,29 @@ selector. It omits funding checks, witness framing and all other items.
 
 | Experiment | Examples raw | Examples minimum | Stwo raw | Stwo minimum |
 | --- | ---: | ---: | ---: | ---: |
-| Current | 10,026 | 9,300 | 107,020 | 5,863 |
-| Sort `ADD` | 0 | 0 | 0 | −2 |
-| Sort all supported pairs | 0 | +4 | 0 | −10 |
-| Four word operations, source order preserved | −52 | −17 | −881 | −10 |
-| Ten operations, source order preserved | −66 | −21 | −945 | +69 |
-| Ten operations, paired | −66 | −23 | −945 | +74 |
-| Paired, also merge truth literals | −66 | −24 | −945 | +74 |
-| [Ten grouped](alu.md) | −66 | −31 | −945 | −18 |
-| [Ten direct](alu.md) | −66 | −28 | −945 | −12 |
+| Current, [ten grouped](alu.md) | 9,958 | 9,254 | 106,075 | 5,844 |
+| Sort `ADD` | 0 | 0 | 0 | −3 |
+| Sort all supported pairs | 0 | +7 | 0 | −7 |
+| Ten four-byte operations | +66 | +53 | +945 | +22 |
+| Four word operations, source order preserved | +14 | +19 | +64 | +10 |
+| Ten operations, source order preserved | 0 | +18 | 0 | +88 |
+| Ten operations, paired | 0 | +18 | 0 | +91 |
+| Paired, also merge truth literals | 0 | +18 | 0 | +91 |
+| [Ten direct](alu.md) | 0 | +7 | 0 | +4 |
 
-Compression depends on the exact assigned bytes. Even the sign of the
-change can differ across workloads. The four word operations cover 52 of
-66 eligible sites in the signed examples and 881 of 945 in Stwo. Counting
-each distinct signed program once leaves the same 66 sites.
+The four-byte row expands the current operands using the earlier
+instruction headers. All rows retain the current unary `JOIN`, literal
+normalization and signed example data. The word-only row expands the
+other six operations to four bytes. The four word operations cover 52
+of 66 eligible sites in the signed examples and 881 of 945 in Stwo.
+Counting each distinct signed program once leaves the same 66 sites.
+Sorting all supported pairs illustrates how compression can move in
+opposite directions on the two workloads.
 
 ### What sorting does
 
-`ADD r3 r0 r1` and `ADD r3 r1 r0` currently encode as `b3 04 00 01` and
-`b3 04 01 00`. Rejecting the second spelling leaves a hole. To save space,
+`ADD r3 r0 r1` and `ADD r3 r1 r0` currently encode as `83 00 01` and
+`83 01 00`. Rejecting the second spelling leaves a hole. To save space,
 the encoding must give that hole a purpose.
 
 The ordering experiment sorts selector bytes for `ADD`, `NUMEQUAL`,
@@ -93,7 +96,8 @@ It does not prove interpreter equivalence for every runtime state.
 
 ### Trading secondary opcodes for shorter forms
 
-Keeping all current long forms, a proposed `b0 + dst` secondary opcode
+An alternative to the grouped family would keep four-byte forms and
+add short forms for common input pairs. Each `b0 + dst` secondary opcode
 can encode 256 three-byte forms using the final byte. The solver chooses
 at most one short form per operation. Each can use registers, registers
 plus `b0`, all non-bank sources, or all sources. Word and truth literals
@@ -105,7 +109,7 @@ then minimizes codes consumed and range count. These are independent
 optima for the two workloads within this catalog. They do not predict
 compact size or decoder cost.
 
-| Secondary opcodes available | Example bytes saved locally | Stwo bytes saved locally |
+| Secondary opcodes available | Example sites covered | Stwo sites covered |
 | ---: | ---: | ---: |
 | 1 | 17 | 354 |
 | 2 | 26 | 618 |
@@ -116,28 +120,29 @@ compact size or decoder cost.
 
 The single-slot winners are `LT` on registers plus `b0` for the signed
 examples and register/register `SUB` for Stwo. Neither is commutative.
-Today all 109 unassigned secondary opcodes and both spare primary families
-trigger structural `SUCCESS`. Using them would require an ISA change.
+The grouped ALU covers every site and leaves 120 secondary opcodes and
+the `f` family available as structural `SUCCESS` markers.
 
 ## Removing instructions
 
 [values.py](values.py) searches subsets of `MOVE`, `INVERT`, `AND`, `OR`,
-`XOR`, `NOT`, `BOOLAND` and `BOOLOR`. It synthesizes replacements from
-the retained instructions only. With the default limit of one scratch
+`XOR`, `NOT`, `BOOLAND` and `BOOLOR`. Here `MOVE` represents the copy
+operation encoded by unary `JOIN`. Every operation in this grammar takes
+three bytes. With the default limit of one scratch
 register there are two smallest sets in this grammar.
 
 | Replacement | Keep OR, INVERT, NOT | Keep AND, INVERT, NOT |
 | --- | ---: | ---: |
-| MOVE | 4 B | 4 B |
-| AND | 24 B | retained |
-| OR | retained | 28 B |
-| XOR | 25 B | 28 B |
-| BOOLAND | 13 B | 16 B |
-| BOOLOR | 10 B | 13 B |
+| MOVE | 3 B | 3 B |
+| AND | 21 B | retained |
+| OR | retained | 24 B |
+| XOR | 21 B | 24 B |
+| BOOLAND | 12 B | 15 B |
+| BOOLOR | 9 B | 12 B |
 
 With no scratch register, the smallest set is `OR XOR INVERT BOOLAND`.
-With a four-byte cap on each replacement only `MOVE` can go. The
-three-byte `JOIN` option lies outside this search. On canonical boolean
+With a three-byte cap on each replacement only the `MOVE` spelling
+has a replacement in this grammar. On canonical boolean
 words, `AND`, `OR` and `XOR ... b1` can stand in for `BOOLAND`,
 `BOOLOR` and `NOT`. On arbitrary strings, `03 AND 04` yields one zero
 byte while `03 BOOLAND 04` yields the eight-byte word for one.
@@ -164,9 +169,9 @@ register available for intermediates.
 
 | Current instruction | Alternative | Local tradeoff |
 | --- | --- | --- |
-| `MOVE d a` | `JOIN d a` | Both take three bytes. The bitwise identity `OR d a z""` takes four. |
+| `MOVE d a` | `OR d a z""` | Both take three bytes and one tick. The assembler emits `JOIN d a` for `MOVE`. |
 | `MUL lo hi a b` | `MULADD lo hi a b b0 b0` | Four bytes become seven and one tick is added. Preserve both destinations and their write order. |
-| `NUMEQUAL r0 a b` | `SUB r0 a b` followed by `NOT r0 r0` | A difference modulo 2⁶⁴ vanishes exactly on equality. Four bytes become seven and dispatches double. |
+| `NUMEQUAL r0 a b` | `SUB r0 a b` followed by `NOT r0 r0` | A difference modulo 2⁶⁴ vanishes exactly on equality. Three bytes become six and dispatches double. |
 | `SPECSTR d SHA256IV` | `SHA256STREAM UPDATE d IV` | Three bytes become four. The hash-call count changes. |
 | `PUSH m0 r1` | `MOVE push(m0) r1` | Two bytes become three. |
 
@@ -177,7 +182,6 @@ instruction bytes before relocation or compression.
 
 | Candidate | Observation |
 | --- | --- |
-| Unify MOVE and unary JOIN | 15 MOVE sites, no size change. A single scalar JOIN costs two extra traversal ticks today. Exclude FRAMED and pop groups from this rule. |
 | Reuse short BREAD codes | Three short reads in the examples can already use inline selectors. Splitting the 16 bank tags evenly with BWRITE saves five bytes locally in the examples and costs one in Stwo. |
 | Specialize SIGHASH DEFAULT | 62 of 73 sites. A one-byte default and three-byte fallback would save 51 bytes. Keep CODEPOSITION distinct. |
 | Pack REDUCE L1 | 41 literal sites use values below 32. The left selector's high bit can mark a short form with five literal and three width bits. |
@@ -203,7 +207,7 @@ Run from the repository root.
 python3 -B -m unittest discover -s studies/encoding
 python3 -B studies/encoding/values.py
 python3 -B studies/encoding/values.py --scratch 0
-python3 -B studies/encoding/values.py --max-bytes 4
+python3 -B studies/encoding/values.py --max-bytes 3
 python3 -B studies/encoding/study.py --slots 1 2 4 8 16 29
 python3 -B studies/encoding/study.py --unique
 python3 -B studies/encoding/study.py build/stwo/program.bin
@@ -213,7 +217,7 @@ The last command accepts any set of decoded files as one workload.
 For the Stwo row use the batched `program.bin` from
 [deque_replay.py](../stark/deque_replay.py) with the
 [pinned upstream fixture](../stark/replay.py). Its SHA256 is
-`44db0cd12f8ee568498b9da90fdc2fc51dbe4416876e480e43deb649eaa225bb`.
+`6bd83ac8c8fe32c3889902c6388033e78b21a80168c70ca02fa6344c3d9d291b`.
 Compact comparisons require programs within the resident size limit.
 
 The [editor adapter](sites.mjs) checks byte-exact reassembly first.
