@@ -4,21 +4,18 @@ import RegScript.Extensions.Instructions
 namespace RegScript.NanoBase.FlatMarker
 open CompiledMerkle ShaMessage Std.Tactic.BVDecide
 
-/-- Unconditional main success families with no operand, independent
-of the directory, registers and witness stream. -/
-def marker (b : UInt8) := b.toNat/16 = 8 || b.toNat/16 = 15
+/-- Only family f terminates the scan unconditionally. Grouped ALU
+headers in family 8 require both operands before classification. -/
+def marker (b : UInt8) := decide (b.toNat/16 = 15)
 
 private def isMarker (b : ByteExpr) : Bit :=
-  let hi := .bin b .and (literal 0xf0)
-  .bin (same hi (literal 0x80)) .or (same hi (literal 0xf0))
+  same (.bin b .and (literal 0xf0)) (literal 0xf0)
 
 private theorem isMarker_eq (a : BVExpr.Assignment) (b : ByteExpr) :
     flag a (isMarker b) = marker (byte a b) := by
-  have bor (x y : Bit) : flag a (.bin x .or y) = (flag a x || flag a y) := by simp [flag]
   have family : ∀ v : Fin 256,
-    (((v.val.toUInt8 &&& 240) == 128) ||
-     ((v.val.toUInt8 &&& 240) == 240)) = marker v.val.toUInt8 := by decide +kernel
-  simp only [isMarker,bor,same_eq]
+    ((v.val.toUInt8 &&& 240) == 240) = marker v.val.toUInt8 := by decide +kernel
+  simp only [isMarker,same_eq]
   simpa [byte,literal] using family (byte a b).toFin
 
 private def ending : Bytes → Bool
@@ -147,21 +144,17 @@ private theorem marker_frame (d : ReleaseDirectory.Directory) (x : UInt8) (xs : 
     (yes : marker x) :
     ReleaseControl.frame d none 0 x xs = some (.ordinary .success) ∧
     Extensions.reader d none 0 x xs = some (.ordinary .success) := by
+  have fam : x.toNat / 16 = 15 := of_decide_eq_true yes
+  have plain : x ≠ 0x5c ∧ x ≠ 0x5e ∧ x ≠ 0x5d ∧ x ≠ 0x53 := by
+    repeat' apply And.intro
+    all_goals intro eq; subst x; contradiction
   have noOp : Extensions.opcode x xs = none := by
     have table : ∀ b : Fin 256, marker b.val.toUInt8 →
         Extensions.opcode b.val.toUInt8 [] = none := by decide +kernel
     have hit : Extensions.opcode x [] = none := by simpa using table x.toFin (by simpa using yes)
-    simp only [marker, Bool.or_eq_true, decide_eq_true_eq] at yes
-    have same : Extensions.opcode x xs = Extensions.opcode x [] := by
-      unfold Extensions.opcode
-      simp only [if_neg (show x.toNat / 16 ≠ 11 by omega), if_neg (show x.toNat / 16 ≠ 2 by omega)]
-    exact same.trans hit
-  have plain : x ≠ 0x5c ∧ x ≠ 0x5e ∧ x ≠ 0x5d ∧ x ≠ 0x53 := by
-    repeat' apply And.intro
-    all_goals intro eq; subst x; contradiction
+    simpa [Extensions.opcode, fam] using hit
   rw [Extensions.reader,noOp]
-  simp only [marker, Bool.or_eq_true, decide_eq_true_eq] at yes
-  rcases yes with fam | fam <;> simp [ReleaseControl.frame,Wire.frame,fam,plain]
+  simp [Extensions.Alu.scan,ReleaseControl.frame,Wire.frame,fam,plain]
 
 /-- The zero-bank, zero-routine header is followed immediately by main.
 Only families that terminate both frame readers qualify. -/
@@ -183,7 +176,8 @@ theorem sound (bs : Bytes) (hdr : Compute.Header) (tail : List Compute.Byte)
         fun d => (hit d).1, fun d => (hit d).2, and_self]
 
 #guard accepts [0,0xf0]
-#guard accepts [128,1,0x80]
+#guard accepts [128,1,0xff]
+#guard !accepts [128,1,0x80]
 #guard !accepts [0,0x20,0xff,16]
 #guard !accepts [0,0,0xf0]
 
