@@ -186,17 +186,12 @@ format and makes no strong-unforgeability claim.
 
 ## Rationale
 
-Both templates fund every valid signature without an annex.
-The directory saves 416 signature bytes, adds 60 program bytes and
-sends 128 extra bytes to open its key commitment. Both streams have
-a three-byte length prefix. The net saving is **228 witness bytes
-per depth-one spend**.
-The earlier tariff rounded per selector and charged separately for
-handling each round. Funding
-every valid signature then took 11,620 and 10,102 witness bytes
-respectively, a difference of 1,518 bytes. The current saving comes
-entirely from the wire encoding. Both templates keep the FIPS chain
-lengths and widths.
+Nine 32-byte siblings replace the 704-byte certificate, saving 416
+signature bytes. The directory adds 60 program bytes and a 128-byte
+key opening to the witness. Both templates use a three-byte stream
+length and fund every valid signature without an annex. The net saving
+is **228 witness bytes per depth-one spend**. The six lower layers keep
+the standard chain lengths and widths.
 [Scalar verifier and funding bound](slh-dsa-sha2-128s-script.md#test-vector-and-reference-implementation)
 
 All 512 indices are enrolled so one ordinary signing call suffices
@@ -240,13 +235,14 @@ tariff are provisional.
 
 ## Verification
 
-At revision `e93dc658`, Lean replays the historical 239-byte flat program and
-checks the signed spend's receipt against the C-source model. The current
-application tests check all 512 certificates in that published directory,
-expand the example signature to standard format, and exercise corrupted
-openings and paths. A formal theorem relating arbitrary accepted compact
+The signed-spend replay checks the listed program and its work
+receipt. The reference implementation expands the compact signature
+with the selected certificate and verifies the resulting standard
+signature. A separate enrollment fixture exercises validation of all
+512 certificates, exact round trips and rejection of altered openings
+and paths. A formal theorem relating arbitrary accepted compact
 witnesses to standard SLH-DSA verification remains open.
-[Current interpreter proof scope](lean/README.md) ·
+[Interpreter and receipt checks](lean/README.md#replay-current-spend-fixtures) ·
 [Directory and expansion tests](demo/test_compact_slh_signatures.py)
 
 ## Test Vectors and Reference Implementation
@@ -269,5 +265,5 @@ funds 7,988 CU, or 31,952 ticks.
 The signed vector opens subtree 84 without an annex. Its six lower layers
 execute 1,830 rounds on 201 nonempty chains, with `G = 1,106`, for **8,061 ticks**. Its public 704-byte certificate expands the compact signature to the standard 7,856 bytes. Run `python3 demo/deque_signatures.py compact-slh` to check the expansion and the funded spend. Generation screens fresh additional randomness before collecting one standard signature for each of the 512 directory indices.
 [Signed spend and selected certificate](demo/vectors/deque/compact-slh.json) ·
-[Historical full public archive](demo/vectors/compact_slh_catalog.bin) ·
+[Separate enrollment test archive](demo/vectors/compact_slh_catalog.bin) ·
 [Directory verification](demo/compact_slh_signatures.py)

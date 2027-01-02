@@ -39,8 +39,8 @@ All wallets can use the same verifier template by replacing its two
 Let `PK = PK.seed || PK.root`, with 16 bytes per field. Let `C` be the
 30 ASCII bytes `Bitcoin/P2MR/SLH-DSA-SHA2-128s`. The program selects
 [`SLH128sPurePrefix`](register-script.md#constants-and-witness-reads)
-with `SPECSTR 6` to obtain `0x00 || 0x1e || C`. Write `zero(n)` for
-`n` zero bytes.
+with `SPECSTR push(m0) 6` to obtain `0x00 || 0x1e || C`.
+Write `zero(n)` for `n` zero bytes.
 
 To construct the Script for `PK`, replace bytes **3 through 18** in
 the listing below with `PK.seed` and bytes **21 through 36** with
@@ -184,10 +184,11 @@ Encoded lengths depend on key bytes. [Encoding rules](p2mr-program-compression.m
 
 ## Rationale
 
-The TapLeaf authenticates both public key fields and the selector
-for the signing prefix. The previous 185-byte verifier carried a
-32-byte commitment and read a 128-byte opening before the signature.
-This template saves 18 program bytes and all 128 opening bytes.
+The TapLeaf authenticates the two 16-byte public key fields and the
+selector for the fixed Pure signing prefix. The verifier can therefore
+read the signature starting at byte zero of the witness stream. It
+needs no separate key opening. The single-byte program length and
+single signature item keep framing to six bytes at depth one.
 
 The verifier forms `PK.seed || zero(48) || layer || tree` once per
 layer in `r14`. FORS runs only at layer zero and uses that same prefix.
@@ -226,13 +227,18 @@ vector are experimental.
 
 ## Verification
 
-At revision `e93dc658`, Lean follows the historical flat 199-byte program from the authenticated
-input's default TapSighash through all fourteen FORS trees and seven
-XMSS layers to the final root comparison. For every 32-byte public
-key, `SLH.accepted_verifies` proves that an accepted witness verifies
-under the independent Pure SHA2-128s specification on that digest, or
-exhibits two distinct openings of the committed key header.
-The 157-byte program and RegScript interpreter are outside that proof.
+The [signed-spend replay](lean/ReplaySpends.lean) authenticates the
+leaf, recomputes the transaction digest and compares the work receipt
+with the reference implementation. It also extracts the public key
+from the program and checks the signature independently with
+`SLH128s.verify`.
+
+The theorem `SLH.accepted_verifies` concerns a distinct template that
+commits to a key header. For every 32-byte public key it follows the
+default TapSighash through fourteen FORS trees and seven XMSS layers.
+Acceptance implies verification by the independent Pure SHA2-128s
+specification on that digest or two distinct openings of the header.
+The theorem does not cover this 157-byte template or its interpreter.
 [Transaction digest proof](lean/RegScript/SLHTransaction.lean) ·
 [Verifier and key-opening theorem](lean/RegScript/SLHAuthorization.lean)
 

@@ -153,6 +153,11 @@ remains unspent. [RFC 8391, §3.1](https://www.rfc-editor.org/rfc/rfc8391#sectio
 
 ## Rationale
 
+The 26 five-bit digits occupy 130 bits. The program requests 17 digest
+bytes and reads only the first 130 bits. Its 26 fixed 16-byte slots
+hold exactly one endpoint per chain. The final hash consumes them in
+chain order, so the verifier need not concatenate them in a register.
+
 Two distinct accepted digit strings have the same sum. At least one
 component must decrease to get from the first string to the second.
 This gives the verifier a fixed number of steps and lets the signature
@@ -201,10 +206,10 @@ format.
 ## Verification
 
 The native and reference tests reconstruct the commitment and reject
-altered witnesses and incorrect digit sums. At revision `e93dc658`, Lean
-also replays the historical flat 93-byte template's signed spends and connects their
-receipts to the C-source verifier. The signature scheme assumes the
-wallet retires each one-time key. [Current interpreter proof scope](lean/README.md) ·
+altered witnesses and incorrect digit sums. The signed-spend replay
+checks the program, verdict and work counters across implementations.
+Key retirement remains a wallet requirement.
+[Interpreter and receipt checks](lean/README.md#replay-current-spend-fixtures) ·
 [Winternitz tests](demo/test_compact_wots.py)
 
 ## Test Vector and Reference Implementation
