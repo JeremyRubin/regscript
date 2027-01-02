@@ -13,10 +13,10 @@
 ## Abstract
 
 A RegScript output could require the same key bytes committed to by a
-P2WPKH output. This draft assigns two existing `SUCCESS` markers in
+P2WPKH output. This extension assigns two `SUCCESS` markers in
 the RegScript leaf (`0xda`) to check RIPEMD-160 and SHA-1 commitments.
 Composing SHA-256 with RIPEMD-160 checks HASH160. Activation is open.
-[Base RegScript draft](register-script.md)
+[RegScript](register-script.md)
 
 ## Motivation
 
@@ -41,8 +41,8 @@ for every destination.
 To execute the instruction, read the selected string of `L` bytes, with
 `L` in 0 through 520. Debit the work and write the 20 digest bytes in
 standard order. Destination `D` names register 0–14 or, for `f`, a push
-to memory region 0 that fails when the memory region is full. Apply the ordinary selector,
-destination, and failure rules.
+to memory region 0. A push to a full region fails. Apply the ordinary
+selector, destination, and failure rules.
 [Operand encoding](register-script.md#encoding-and-operands) ·
 [RIPEMD-160 specification](https://homes.esat.kuleuven.be/~bosselae/ripemd160.html) ·
 [SHA-1 and SHA-256 specification](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.180-4.pdf)
@@ -59,10 +59,10 @@ costs three ticks. [Base work accounting](register-script.md#work-accounting)
 
 ### Checking a Bitcoin HASH160 commitment
 
-Use the base [`HASH` instruction](register-script.md#op-hash) to
-produce all 32 bytes of SHA256. Feed those raw bytes directly into
-RIPEMD160. For example, with the public key in `r1` and the result
-in `r0`, an upgraded program can use the following two instructions.
+Use [`HASH`](register-script.md#op-hash), the shorthand for
+`SHA256STREAM FINALIZE` from `IV`, to produce all 32 bytes of SHA-256.
+Feed those raw bytes directly into `RIPEMD160`. With the public key in
+`r1`, these two instructions put the result in `r0`.
 
 ```text
 HASH r0 32 r1;
@@ -102,9 +102,9 @@ second stage. These timings cover the digest service alone.
 
 **Why compose HASH160?** A dedicated instruction would save three
 program bytes and one dispatch for a scalar input. Composition reuses
-the existing work prices and the destination register. It also keeps
-one fewer opcode in the scanner, interpreter and proofs. Direct SHA-1
-needs its own interoperability case.
+the two work prices and the destination register. A separate HASH160
+opcode would also require a framing rule and a verification proof.
+Direct SHA-1 support needs its own interoperability case.
 
 ## Test vectors
 
@@ -125,13 +125,13 @@ reads the full digest from `r0`.
 
 This extension can activate by soft fork. The authenticated program,
 TapLeaf hash, signature context and input allowance stay the same. The
-original rules already admit the marked program after the common checks.
+base rules already admit the marked program after the common checks.
 Upgraded nodes can require additional framing, execution and debits,
 all within the same allowance. Recognizing a digest instruction never
 changes the amount reserved by this or any other input.
 
-Older nodes should keep marked programs out of their mempools. They can
-accept them in blocks under the original rules without executing any
+Nodes enforcing only the base rules should keep marked programs out
+of their mempools. They can accept them in blocks without executing any
 digest instruction. Wallets must wait for enforcement before relying
 on these checks. [RegScript deployment](register-script.md#backward-compatibility-and-deployment) ·
 [BIP 360](https://bips.dev/360/)

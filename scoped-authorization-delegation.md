@@ -578,8 +578,9 @@ and worst-case timing measurements remain open.
 The [Register Script demo](demo/delegation.py) exposes each input's
 exports and target separately for the [playground](web/playground.html?example=delegation).
 The [tests](demo/test_delegation.py) read the signed transaction from
-this draft, verify its BIP 340 signature and exercise the witness and
-scope cases. Run from the Register Script repository root.
+the [test vectors](#test-vectors), verify its BIP 340 signature and
+exercise the witness and scope cases. Run from the Register Script
+repository root.
 
 ```sh
 python3 -m unittest discover -s demo -p test_delegation.py
@@ -599,12 +600,12 @@ following notes explain the choices behind individual rules.
     requests while it checks the proof, without storing paths or waiting
     for Script execution.
 
-[^2]: **Why only P2MR?** One could allow a [P2TR](https://github.com/bitcoin/bips/blob/master/bip-0341.mediawiki)
-    script-path spend to serve as a source, or put a delegation leaf in a
-    P2TR tree. A key-path spend proves no selected subtree, and identical
-    leaf hashes can have different spending rules across witness versions.
-    Neither extension is recommended. Both would require separate consensus
-    rules.
+[^2]: **Why only P2MR?** A [P2TR](https://github.com/bitcoin/bips/blob/master/bip-0341.mediawiki)
+    key-path spend proves no selected subtree. Even on the script path,
+    identical leaf hashes can have different spending rules across witness
+    versions. Using P2TR as a source or placing a delegation leaf in a
+    P2TR tree would require separate consensus rules. Neither extension
+    is recommended.
 
 [^3]: **Which bytes determine the selector under compression?** Suppose
     the encoded item starts with `04` and the authenticated program starts
@@ -629,6 +630,8 @@ following notes explain the choices behind individual rules.
     wherever it appears in the source tree. If the sibling is a branch,
     any qualifying spend through that subtree can suffice. This lets
     a new output delegate to an existing policy without changing it.
+    An unsalted sibling request needs no program bytes. With an
+    explicit `00`, the program length already delimits the salt.
 
 [^6]: **Why count up from the leaf?** A wallet can choose exactly which
     ancestor it trusts. In the [reverse scan](#example-reverse-scan),
@@ -713,11 +716,14 @@ following notes explain the choices behind individual rules.
     [what the signature covers](#what-the-signature-covers).
 
 [^14]: **Why allow transitive delegation?** An active delegation can
-    export a subtree it satisfies, so a later input can delegate to that
-    subtree. A simpler design could have active delegations export nothing.
-    This would eliminate the need to determine their first export and rule
-    out delegation chains. Several inputs could still share one signature
-    by delegating directly to the same signing input's exported subtree.
+    export a subtree it satisfies. In the [reverse scan](#example-reverse-scan),
+    input 4 needs `R = TapBranch(D, B)`. Input 0 exports `B` but cannot
+    satisfy that request directly. Input 2 uses input 0's proof of `B`
+    to satisfy its own request and exports `R` to input 4. Having active
+    delegations export nothing would simplify validation by eliminating
+    the first-export calculation. Several inputs could still delegate
+    directly to one signing input, but delegation chains would be
+    impossible.
 
 [^15]: **Why scan backward?** A reverse scan remembers only outstanding
     requests. A forward scan would have to remember earlier exports or

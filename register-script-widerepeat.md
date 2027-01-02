@@ -15,21 +15,17 @@
 Use `WIDEREPEAT` when a loop body needs more than the 255 bytes allowed
 by `REPEAT`. Both instructions run the body one through 256 times and
 share the same nesting and work limits.
-[Base Register Script draft](register-script.md)
+[Register Script](register-script.md)
 
 ## Deployment
 
-This extension can activate separately from Register Script. The base
-rules treat `51` at an instruction boundary as a `SUCCESS` marker. After
-this extension activates, `51` is `WIDEREPEAT` at every instruction
-boundary in a Register Script program.
-
-Before activation, a base scan that reaches `51` at an instruction
-boundary in a routine or main accepts the whole leaf immediately.
-After activation, the verifier checks the loop’s length and contents
-and applies its execution rules.
-Wallets must wait for activation before relying on a wide loop for
-authorization.
+This extension can activate separately from Register Script. Before
+activation, a base scan that reaches `51` at an instruction boundary
+in a routine or main accepts the whole leaf immediately as `SUCCESS`.
+After activation, `51` at any instruction boundary denotes `WIDEREPEAT`.
+The verifier checks the loop’s length and contents and applies its
+execution rules. Wallets must wait for activation before relying on a
+wide loop for authorization.
 
 ## Wire format and execution
 
@@ -75,28 +71,19 @@ compares the initially empty `r0` to the empty string. Execution costs
 
 ## Rationale
 
-A 4,000,000-byte program needs 22 bits to address its bytes. The
-three-byte length covers that range directly and gives a five-byte
-header. Keeping the last ordinal in its own byte permits all 256 visit
-counts at every valid body length. Changing the length has no effect
-on the ordinal representation.
+A 4,000,000-byte program needs 22 bits to address its bytes. A
+three-byte length covers that range directly. Keeping the last
+ordinal in its own byte permits all 256 visit counts at every body
+length. Reserving the five-byte header for bodies of at least 256
+bytes keeps short loops in the three-byte `REPEAT` form and gives
+each body length a single encoding.
 
-A program can need to repeat an instruction sequence whose decoded
-length exceeds 255 bytes even when it needs only a few visits. Inlining
-the sequence duplicates the decoded body. Splitting it into adjacent
-short loops changes the order in which instructions run across visits.
-That transformation must preserve data dependencies, witness reads,
-and the effects of executed instructions.
-A wide body preserves the instruction order and the state passed
-between visits. Compression can reduce the size of repeated bytes on
-the wire. A loop also avoids duplicating those bytes in the decoded
-program.
-
-The body-length field and the visit count address different needs.
-Nested ordinary loops can express many visits to a short body within
-the existing depth limit, while a wider length lets one loop hold a
-long instruction sequence. Both forms still pay for each executed
-body instruction.
+A long sequence may need only a few visits. Splitting it into adjacent
+short loops runs the first part several times before running the
+second part once. That can change data dependencies and the order of
+witness reads. A wide loop preserves the order within each visit and
+stores the body once in the decoded program. Compression alone can
+save witness bytes but leaves repeated copies in the decoded program.
 
 ## Verification
 
