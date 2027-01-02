@@ -209,12 +209,12 @@ require `child = Q`. Verification only tests the supplied counters.
 Place the program at depth 0 through 128 in the P2MR tree. Prepend the six bytes `02 98 04 2b 05 01` to the instruction body below. Memory region 0 reserves 43 variable slots of at most 16 bytes. Memory region 1 holds a single fixed five-byte position. The two memory regions reserve 779 bytes in total.
 Replace the four placeholders below with the corresponding raw 16-byte
 values. Their zero-based offsets in the complete program are 24 for `<ring_seed>`
-(`S`), 163 for `<ring_domain>` (`B`), 442 for `<upper_seed>`
-(`U`) and 546 for `<upper_root>` (`Q`). Decode the other lines
+(`S`), 154 for `<ring_domain>` (`B`), 418 for `<upper_seed>`
+(`U`) and 516 for `<upper_root>` (`Q`). Decode the other lines
 as hexadecimal in order. The provisional Register Script version is
 `da` and its TapLeaf hash is
-`TaggedHash("TapLeaf", da || fd3202 || program)`, where `fd3202`
-is the CompactSize encoding of 562. [Register entry and exit](register-script.md#entry-and-exit)
+`TaggedHash("TapLeaf", da || fd1402 || program)`, where `fd1402`
+is the CompactSize encoding of 532. [Register entry and exit](register-script.md#entry-and-exit)
 
 ```text
 21204c52382f6368616c6c656e67652f7631
@@ -329,8 +329,9 @@ ordinary program for that leaf version. [BIP 360](https://github.com/bitcoin/bip
 
 The application tests check the ring offsets, compiled template,
 signed witness and work receipt, and exercise rejection of altered
-openings. The Lean replay covers the earlier fixed-word example. The packed
-program and its counters still require a separate proof.
+openings. The signed-spend replay compares the verdict and work
+counters across implementations. Proving that this program checks
+the RING equations for all possible witnesses is a separate obligation.
 [Interpreter theorem](register-script.md#verification) ·
 [Lean spend replay](lean/check_spends.py) · [RING tests](demo/test_layered_ring.py)
 
@@ -344,5 +345,7 @@ The transaction digest is `9a2caa677f60b5ef71b500cf19da59ffa16c014c41aecca2934c0
 The signed spend uses 3,435 ticks and its wtxid is
 `0617b9cfb015cc330f72bc0bd52504fcaf2b8a205f0aec2bb1a7ca1eff427fc1`.
 
-Run `python3 demo/deque_signatures.py ring` to replay the signed spend and `python3 demo/deque_signatures.py --generate ring` to regenerate it. The earlier flat verifier and its route counters are retained in the benchmark.
-[Signed vector](demo/vectors/deque/ring.json) · [Flat-leaf benchmark](demo/vectors/layered_ring_spend.json) · [Compiler](demo/layered_ring_packed.py) · [Signer](demo/layered_ring_signer.py)
+Run `python3 demo/deque_signatures.py ring` to replay the signed spend.
+Use `python3 demo/deque_signatures.py --generate ring` to regenerate it.
+[Signed vector](demo/vectors/deque/ring.json) ·
+[Compiler](demo/layered_ring_packed.py) · [Signer](demo/layered_ring_signer.py)
