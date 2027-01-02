@@ -90,7 +90,7 @@ the scan. Unused boolean indices fail only on execution.
 
 The direct layout leaves short modes 10 and 11 and extended tags
 `ca–ff` unassigned. The grouped encoding leaves the whole `f` family
-and 120 secondary operations available. These include the ten former
+and 128 secondary operations available. These include the ten former
 `bD` operations (`02`, `04–09`, `25–27`) and the old `MOVE` header
 (`15`). Assembly now spells an unframed single-scalar `JOIN` as `MOVE`.
 
@@ -108,11 +108,10 @@ The [size comparison](README.md#measured-program-sizes) uses relocated
 programs and the project compact encoder. On the previous examples at
 `a6951291` the grouped projection saved 66 raw bytes and 31 bytes
 after choosing the smaller presentation. Reassembling and re-signing
-the 58 examples with the full revision, including unary `JOIN`, changed
+the 58 examples at `b090f70e`, including unary `JOIN`, changed
 the totals from 10,026 to 9,958 raw bytes and from 9,300 to 9,254 bytes
 with the smaller presentation. For batched Stwo the projection saved
-945 raw bytes and 18 compact bytes. Recompiling Stwo with the active
-ISA saved the same 945 raw bytes and 19 compact bytes.
+945 raw bytes and 18 compact bytes. Recompiling Stwo at `b090f70e` saved the same 945 raw bytes and 19 compact bytes.
 [Current verifier replay](../declared-deque-results.md)
 
 [The C benchmark](alu_bench.c) reads a stream of prevalidated ALU

@@ -1,7 +1,7 @@
 # Recursive Stwo in Register Script
 
 For the original 224,896-byte proof and hints, the current RegScript
-verifier uses a 106,075-byte program and a **5,844-byte** compact
+verifier uses a 105,758-byte program and a **5,845-byte** compact
 Zstd item. The GSR macro program for the same proof would use a
 15,271-byte item under the same framing. Both the C and Python
 RegScript interpreters verify the proof with 38,566 bytes of memory
