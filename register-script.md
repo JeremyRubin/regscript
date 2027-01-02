@@ -1243,13 +1243,13 @@ output's confirmation to that of the block preceding the candidate block.
 ### Encoding and operands
 
 This section gives the witness framing, the program directory, and
-the bytes for every instruction. For example, the instruction
-`CONST r3 0xdeadbeef;` encodes as `23 04 de ad be ef`.
+the bytes for every instruction. For example, `CONST r3 0xdeadbeef;`
+encodes as `23 04 de ad be ef`.
 
 | Bytes | Meaning |
 | --- | --- |
 | `23` | The high four bits select the `CONST` family. The low four bits select register `r3`. |
-| `04` | This byte selects `CONST` and gives the CompactSize length of the four-byte literal. |
+| `04` | The CompactSize length of the four-byte literal. |
 | `de ad be ef` | The literal bytes stored in `r3`. |
 
 In a wire layout such as `20+dst`, the entire expression is one byte.
@@ -1260,6 +1260,7 @@ a register, such as `lhs` in `VERIFY_EQUAL`, accepts only `0` through
 `e`. Many families encode the whole opcode in the high four bits.
 Family `b` uses a second byte to select the operation. In family
 `5`, the whole first byte selects the instruction.
+See [why instructions share headers](#instruction-and-witness-layout).
 
 Wire layouts list fields in byte order. Literal bytes are hexadecimal.
 For example, `MOVE r0 b0;` encodes as `60 01 10`. The first byte
@@ -1699,7 +1700,7 @@ default output width is `length` in byte mode and
 | `90–bf` | `bits[i]` | 0 | `v − 0x90 + 1` | Default |
 | `d0–ff` | `bytes[i]` | 0 | `v − 0xd0 + 1` | Default |
 
-Flags `8f` and `cf` retain the four-byte `PROGRAM` forms. Invalid short
+Flags `8f` and `cf` select the four-byte `PROGRAM` forms. Invalid short
 fields and a four-byte register slice that fits in three bytes fail
 on execution. A zero-length scalar byte slice needs an explicit positive
 width to succeed.
@@ -1924,7 +1925,7 @@ when execution reaches the instruction.
 A complete four-byte `REDUCE` with mode code 6 through 15 also
 forms a marker. A truncated `REDUCE` fails the scan.
 
-A family `2` header followed by `ff` is a marker without an ID.
+A family `2` header followed by `ff` is a complete marker.
 An unassigned numbered `LOADCURVE` also forms a marker.
 Read the entire shortest-form CompactSize curve ID first.
 A missing, truncated or nonminimal ID fails the scan. A nonzero
@@ -2217,25 +2218,58 @@ also accounts for scalar width and the number of 32-bit limbs in a
 modular product.
 [Calibration and replay](studies/pricing/README.md)
 
-In the Apple M4 calibration, repeated named Schnorr checks used about
-15.8 million work units per workload. Median native VM times across the
-calibration and publication replay were 1.22–1.25 s for secp256k1 and
-1.22–1.23 s for P-521. The benchmark uses preauthenticated leaves
-and a preallocated workspace. Mixed operations, late rejection, and full
-validation across CPUs still need measurement. In that flat-leaf study,
-the signed secp256k1 example weighs 530 WU without an annex. Its default P-521 example uses a
-343-byte annex, including the tag, at 974 WU to fund its 3,039 units.
-[Block workloads and signed spends](studies/pricing/README.md#block-scale-measurements)
-
 ### Instruction and witness layout
 
-Family `d` encodes the destination in the first byte. Loading a named
-tag digest with `SPECSTR` takes two bytes, saving 32 bytes over a
-32-byte `CONST` literal. Instructions such as `VERIFY` and `CALL`
-need no destination, so each takes a single header in family `5`. The
-`SLICE` header selects the six-byte layout or a shorter layout whose
-flags distinguish three bytes from four. Both `MUL` destinations fit
-in its header.
+#### Why group instructions by operand shape?
+
+Fifteen registers and `push(m0)` give exactly sixteen destinations.
+Putting the destination in the low four bits saves a separate byte
+and leaves the high four bits to select a family. Instructions without
+a destination, such as `VERIFY` and `CALL`, can use the whole first byte
+to identify the operation.
+
+Instructions with similar operands can share a family. For example,
+the second byte of [a unary instruction](#unary-operations-and-field-reads)
+holds both the operation and a source register. `BYTEREV r2 r1;` takes
+two bytes (`d2 c1`). Source code `f` signals a full selector in the
+next byte, so `BYTEREV r2 m0[0];` takes three (`d2 cf 40`). The
+scanner can locate the next instruction without reading any values.
+
+#### Why pack two sources together?
+
+With two seven-bit selectors in two bytes, only two bits remain for
+the operation. That fits four operations. To fit all ten
+[binary ALU operations](#grouped-alu) without a fourth byte, the
+encoding uses two properties of the operands.
+
+* Some literals are interchangeable. `ADD` can use one code for
+  `b0` and `z8` because both mean zero. `EQUAL` needs distinct codes
+  because it compares byte strings of different lengths.
+* Commutative operations need only one order for a pair of different
+  selector groups. `ADD r3 r8 r0;` and `ADD r3 r0 r8;` therefore share
+  the bytes `83 00 08`. Subtraction and less-than preserve the order.
+
+Grouping selectors in eights leaves three bits in each operand byte
+to select a member. The other ten bits select one of 1,024 slots.
+The ten operations and their group pairs need 996 slots. That fits
+even two indexed memory reads in three bytes including the header.
+Sorting within a group would save no bytes.
+
+After reading both operand bytes, the scanner can recognize the 28
+reserved slots without decoding either selector. An executor can
+compute the assignment or look it up in a 2 KiB table.
+[Encoding alternatives and measurements](studies/encoding/alu.md)
+
+#### When can instructions share an encoding?
+
+An unframed `JOIN` with one scalar copies its source, so `MOVE r0 b0;` and
+`JOIN r0 b0;` share the bytes `60 01 10`. Likewise, `HASH`
+is a [stream finalization](register-script-introspection.md#instruction-layout)
+from the SHA-256 initial state. Packing a short selector count beside
+the digest width lets `HASH r1 32 r0;` take three bytes without a
+separate opcode or an explicit state operand.
+
+#### Calls and shared bodies
 
 A routine ID always fits in one byte, even when a program declares
 all 255 routines. This leaves `ff` free to end a batch. Each batched
@@ -2262,8 +2296,36 @@ other control flow.
 Declaring cursors beside their regions fixes each binding for main,
 routines and batches. A batch can resume a traversal or start one
 with an absolute age on its first access. Packing the count into
-the width code leaves declarations without cursors unchanged. The
+the width code lets a region with no cursors omit a count byte. The
 first 63 cursor IDs use a one-byte selector in either mode.
+
+#### Witness fields and repeated hashing
+
+When the program knows a field's width, [`READ`](#op-read) can consume
+it directly from the signature. A length prefix on every field would
+repeat that information in the witness. For variable-length fields,
+`ARG` uses a length prefix so that a policy can distinguish an empty
+signature from a present one.
+
+[`CHAIN`](#op-chain) and [`PATH`](#op-path) encode the address fields
+and digest width once for a sequence of hashes. A loop of individual
+hash instructions would also have to construct the address for each
+round or order the children at each level. The width tells the verifier
+how many bytes to read for each witness element, so the spender can
+supply a standard signature in its original order.
+[Comparison with explicit loops](studies/chain-path/README.md)
+
+#### Multiword arithmetic
+
+Wrapping addition and subtraction let a program propagate carries
+and borrows between words. After
+`ADD r2 r0 r1;`, `LT r3 r2 r0;` detects a carry. Before subtracting
+`r1` from `r0`, `LT r3 r0 r1;` detects a borrow.
+`MULADD` combines a limb product, a partial sum and a carry in one
+instruction. `MUL` saves three bytes when both addends are zero.
+[Arithmetic measurements](studies/arithmetic/README.md)
+
+#### Room for extensions
 
 Of the 19 one-byte `SUCCESS` headers, 16 form one complete family,
 `f0–ff`. This leaves room for a future instruction to
@@ -2273,35 +2335,6 @@ Family `b` has 128 unassigned operation bytes. The
 [wide loop proposal](register-script-widerepeat.md) uses the separate
 header `51`.
 
-The earlier 197-byte SLH-DSA program took 88 µs on the measured native spend.
-Replacing both addressed hash instructions added at least 65 witness
-bytes in the tested programs. The fastest replacement that used an
-experimental SHA-256 midstate took 191 µs for the same hash preimages.
-Replacing `CHAIN` alone took 176 µs in the fastest current-ISA trial.
-Replacing `PATH` alone took 114 µs. Finney spends a smaller fraction of
-its runtime folding Merkle paths.
-[`CHAIN`](#op-chain) · [`PATH`](#op-path) · [Declared-deque benchmarks](studies/chain-path/README.md)
-
-`CHAIN` and `PATH` let programs choose their address fields and digest
-widths, so the same instructions work across several signature and
-commitment schemes. A counted loop stores the repeated body once. A
-fixed-width `READ` takes the next field of a standard signature without
-adding a length prefix. The length-prefixed `ARG` lets a policy distinguish
-an empty signature from a present one. Leaf `0xda` uses selectors `40–7f`
-for memory operands. A historical trial used them to read a byte at the
-loop ordinal. [`READ`](#op-read)
-
-Wrapping addition and subtraction let a program perform arithmetic on
-machine words using the existing numeric instructions. After
-`ADD r2 r0 r1;`, `LT r3 r2 r0;` detects a carry. Before subtracting
-`r1` from `r0`, `LT r3 r0 r1;` detects a borrow.
-`MULADD` combines a limb product, a partial sum and a carry in one
-instruction. `MUL` saves three bytes when both addends are zero.
-The standard 157-byte SLH-DSA
-program instead uses bit fields, hash chains and Merkle paths. The
-arithmetic study measures the two uses separately.
-[Arithmetic measurements](studies/arithmetic/README.md)
-
 The reserved `SUCCESS` encodings let future soft forks assign
 instructions independently. If older nodes rejected a marker in a
 routine, a soft fork could never enable that instruction there.
@@ -2309,6 +2342,8 @@ Scanning instruction boundaries preserves every byte value in literal
 data. Wallets should check every leaf they fund for `SUCCESS` markers,
 including call targets, until the rules they rely on activate.
 [BIP 342 upgrade mechanism](https://github.com/bitcoin/bips/blob/master/bip-0342.mediawiki#specification)
+
+### Relay policy
 
 Relay policy should use effective weight for size limits and fee rates.
 Check these limits using the authenticated budget headers before
@@ -2329,6 +2364,8 @@ pages where the older node stops at the marker. Its canonical
 schedule can therefore change. Both nodes check the complete stream
 and commitment. The older node imposes no execution lifetimes or
 requirement to use the pages kept by the supplied schedule.
+
+### Timelock modes
 
 Encoding the mode in the operation number commits each timelock to its
 clock and unit even when the amount comes from the witness. Wallets must
@@ -2496,13 +2533,13 @@ the documented callback table and readable transaction data. The host
 supplies authenticated paths for indexed operations.
 
 The [six-block hashlock walkthrough](posts/checking-the-regscript-binary.md)
-traces both the C source proof and the machine proof at `837759d68`.
+illustrates how to read the C source and machine proofs.
 
 [![The Lean program generates the C verifier. The C source model and the compiled RISC-V instructions are each checked against the same Lean specification.](posts/regscript-verifier-proof.svg)](posts/checking-the-regscript-binary.md#proof-map)
 
 ## Reference Implementation and Test Vectors
 
-### Scan vectors for the revised encoding
+### Structural scan vectors
 
 Assume an authenticated `da` leaf with one empty stream item.
 Each row gives **main only**. Prefix it with `00` for the complete program.
@@ -2538,7 +2575,7 @@ Each row gives **main only**. Prefix it with `00` for the complete program.
 | `d0 4c` | Fail during the scan. The output index is missing. |
 | `d1 cf` | Fail during the scan. The extended source selector is missing. |
 | `d1 cf 02` | Fail on execution. The register selector fits in the low nibble. |
-| `b0 30 52 20` | Succeed at the retired transaction read. |
+| `b0 30 52 20` | Succeed at the unassigned family `b` operation `30`, before `VERIFY`. |
 | `a0 90 00 c0 10` | Succeed. The distance between one zero byte and literal zero is zero. |
 | `a0 10 00 00` | Fail on execution. The broadcast literal requires the short form. |
 | `90 62` | Fail during the scan. The count and width field is truncated. |
@@ -2689,7 +2726,7 @@ Each row is a complete program with an empty witness stream.
 | `00 d0 32 52 20` | Fail on execution. The assigned ID loads a value and `VERIFY` receives the empty string. |
 | `08 20 d0 37 52 20` | Succeed at unassigned ID 7 in the unused routine. |
 | `08 10 d0 f0` | Fail during the scan. The routine ends before the ID. |
-| `00 20 ff 52 20` | Succeed at the retired `SPECSTR` marker. |
+| `00 20 ff 52 20` | Succeed at the two-byte marker `20 ff`, before `VERIFY`. |
 | `00 20 02 ff 03 52 20` | Fail on execution. Both `ff` and `03` are literal data. |
 
 ### Reference interpreter and fixtures
@@ -2703,13 +2740,13 @@ aggregates from the caller.
 [Indexed hashing](demo/indexed_hash.py) ·
 [Policy values](demo/register_policy.py) · [Transaction checks](demo/register_auth.py)
 
-The playground replays the [scan vectors](#scan-vectors-for-the-revised-encoding)
+The playground replays the [scan vectors](#structural-scan-vectors)
 in both the WebAssembly interpreter and the debugger. Run
 `make -C interpreter check-packed` to check these vectors and the
 [call examples](#call-and-batch-examples) against the C and Python
 interpreters.
 [Conformance cases](demo/test_register_packed.py) ·
-[Historical program sizes](studies/README.md#program-sizes) ·
+[Program size comparisons](studies/encoding/README.md#measured-program-sizes) ·
 [Native timings](studies/pricing/README.md#signed-transaction-replay)
 
 From the repository root, replay the 157-byte verifier with
@@ -2805,5 +2842,4 @@ and a signed spending program. The [replay guide](demo/README.md)
 explains how to verify the published transactions.
 
 The [design studies](studies/README.md) compare instruction sets,
-memory layouts and encodings. For the earlier flat and result-tape
-leaves, see [historical RegScript profiles](studies/historical-profiles.md).
+memory layouts and encodings.

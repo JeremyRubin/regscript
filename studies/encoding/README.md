@@ -20,6 +20,17 @@ saved 429 decoded bytes across the examples and 352 bytes with per-program
 transport selection. The batched Stwo verifier saved 317 decoded bytes.
 Its compact item grew by one byte.
 
+### Replaying earlier drafts
+
+Use the assembler, signer and verifier from the same revision for each
+measurement. The grouped ALU revision used `b0+dst 30` for `TXGET` and
+`20+dst ff` followed by an ID for `SPECSTR`. A separate stream encoding
+used `b0+dst 31`. All three byte pairs signal structural `SUCCESS` in
+the packed layout. Testing acceptance alone could therefore count a
+fee limit as passing without executing it. Reassemble affected programs,
+regenerate their commitments and signatures, and check the execution
+receipts when comparing layouts.
+
 ## Measured program sizes
 
 The 58 signed examples include the feature tour. They contain 53 distinct

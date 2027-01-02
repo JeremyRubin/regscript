@@ -11,7 +11,7 @@ from script_vm import ScriptFailure
 
 def examples():
     text = (Path(__file__).resolve().parents[1] / "register-script.md").read_text()
-    current = text.split("### Scan vectors for the revised encoding", 1)[1]
+    current = text.split("### Structural scan vectors", 1)[1]
     current = current.split("### Reference interpreter", 1)[0]
     for index, section in enumerate(current.split("### ")):
         for raw, result in re.findall(r"^\| `([0-9a-f ]+)` \| (.*?) \|$", section, re.M):
