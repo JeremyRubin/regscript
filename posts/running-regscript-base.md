@@ -62,11 +62,12 @@ Lean checks the rounds for every starting value and tracks the bytes
 
 Both verifiers charge for the `CHAIN` instruction as a whole. If Base
 charged each round as another instruction, a spend with exactly enough
-ticks could pass in C and fail in Base. The current 167-byte FIPS 205 program
-uses a newer `CHAIN` encoding. In the active Lean interpreter, the unpadded spend used 7,815 ticks, executed 392 instructions,
-called SHA-256 2,130 times, and processed 4,326 SHA-256 blocks.
-Base and Nano use the fixed-slot comparison program, whose explicit
-reads fit the older instruction set.
+ticks could pass in C and fail in Base. The current 157-byte FIPS 205
+program reads signature elements directly inside `CHAIN`. The unpadded
+spend uses 8,007 ticks for entry and 392 instructions. It calls SHA-256
+2,205 times and processes 4,476 SHA-256 blocks. The historical Base and
+Nano benchmarks used a fixed-slot comparison program with explicit reads
+that fit the older instruction set.
 [Signed SLH-DSA spend](../slh-dsa-sha2-128s-script.md) ·
 [Receipt replay](../lean/check_spends.py)
 

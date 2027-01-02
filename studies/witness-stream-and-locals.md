@@ -10,7 +10,7 @@ SLH-DSA-SHA2-128s Pure signature on its own transaction digest.
 
 The experiments below retain their 240-byte page layout for replay.
 The current Register Script draft uses one witness element for the entire
-stream. Its [167-byte SLH-DSA verifier](../slh-dsa-sha2-128s-script.md)
+stream. Its [157-byte SLH-DSA verifier](../slh-dsa-sha2-128s-script.md)
 embeds the key and reads just the 7,856-byte signature.
 [Current witness format](../register-script.md#entry-and-exit)
 

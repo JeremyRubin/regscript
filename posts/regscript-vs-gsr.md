@@ -1,12 +1,12 @@
 # RegScript vs. Great Script Restoration
 
-The stateful SHRINCS spend needs a 184-byte program in Register Script
+The stateful SHRINCS spend needs a 181-byte program in Register Script
 and 336 bytes in Great Script Restoration (GSR). RegScript transmits
 659 of the 660 signature bytes because the spending leaf fixes the
 first byte. RegScript advances hash chains inside a single instruction
 and runs loop bodies in place. GSR uses macros that expand into stack
 instructions. Sized for the same P2MR tree, the RegScript example
-saves **153 weight units** on this spend.
+saves **158 weight units** on this spend.
 
 GSR can multiply two wide operands. A RegScript program has to split
 them into 64-bit words and manage the carries. Both designs can read
@@ -38,18 +38,18 @@ bytes `0008 || "bitcoin0"`. The output stores the 32-byte P2MR root.
 
 | Spending path | Upstream signature | GSR program | RegScript program | GSR transaction | RegScript transaction |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Stateful (BXMSS-8) | 660 B | 336 B | 184 B | 1,447 WU | 1,260 WU |
-| Stateless fallback | 5,777 B | 514 B | 192 B | 6,742 WU | 6,385 WU |
+| Stateful (BXMSS-8) | 660 B | 336 B | 181 B | 1,447 WU | 1,257 WU |
+| Stateless fallback | 5,777 B | 514 B | 183 B | 6,742 WU | 6,376 WU |
 
 On either path, the RegScript witness omits the upstream signature's
-one-byte indicator. The transactions save **185 weight units (12.8%)**
-on the usual path and **357 (5.3%)** on fallback. Part of that
+one-byte indicator. The transactions save **190 weight units (13.1%)**
+on the usual path and **366 (5.4%)** on fallback. Part of that
 difference comes from the output type. The GSR prototype runs on
 Taproot, whose control block carries a 32-byte internal key. Its
 authors also envisage a keyless
 Pay-to-Merkle-Root (P2MR) output. With both transactions sized for the
 same two-leaf P2MR tree, the savings attributable to the program and
-witness encoding are **153 and 325 weight units**. These figures
+witness encoding are **158 and 334 weight units**. These figures
 include two bytes per path from the shorter signing context.
 Verification speed would take a separate benchmark on the same
 hardware.
@@ -64,8 +64,8 @@ the hash chain, `PATH` computes the Merkle root, and `REPEAT` stores the
 loop body once in the program. Each `CHAIN` can read a signature element
 and select its starting digit in one dispatch. The stateful program
 executes 114 instructions and the stateless one executes 284. The same
-design fits a standard SLH-DSA-SHA2-128s verifier in 167 bytes. Its
-depth-one witness is 8,062 bytes, including the 7,856-byte signature.
+design fits a standard SLH-DSA-SHA2-128s verifier in 157 bytes. Its
+depth-one witness is 8,052 bytes, including the 7,856-byte signature.
 [`CHAIN`][chain] · [`PATH`][path] · [SLH-DSA verifier][fips]
 
 GSR lets an author define a sequence of stack operations once and call it
@@ -101,9 +101,9 @@ Each RegScript input gets `164 + W` compute units (CU) by default, where
 `W` counts bytes in the serialized witness. A RegScript program can
 declare an absolute allowance in its header. Each CU buys four ticks
 for that input alone.
-The 882-byte stateful SHRINCS witness contributes 1,046 CU and spends
-1,050 ticks. The 6,007-byte fallback contributes 6,171 CU and spends
-5,948 ticks. Both fit individually. [Work accounting][work] · [Signed examples][shrincs]
+The 879-byte stateful SHRINCS witness contributes 1,043 CU and spends
+1,052 ticks. The 5,998-byte fallback contributes 6,162 CU and spends
+5,591 ticks. Both fit individually. [Work accounting][work] · [Signed examples][shrincs]
 
 GSR pools work across eligible inputs. Its proposed prices draw on
 native benchmarks across 14 systems. RegScript still needs comparable
@@ -114,7 +114,7 @@ measurements to calibrate its prices. [GSR budget][budget] · [BIP 440 benchmark
 Each native input carries 164 WU outside its witness. A default
 allowance fits within that input’s weight. A higher declaration adds
 the excess to block weight, while a lower declaration earns no discount.
-The P-521 example declares 763 CU.
+The example using the initial P-521 curve declares 762 CU.
 [Curve pricing][curves] · [Block-wide work bound][block-work]
 
 [regscript]: ../register-script.md

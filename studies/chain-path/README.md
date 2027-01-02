@@ -1,7 +1,7 @@
 # Do CHAIN and PATH still earn their opcodes?
 
 The [current SLH-DSA program](../../slh-dsa-sha2-128s-script.md) takes
-**167 bytes** with `CHAIN` and `PATH`. Its 8,062-byte depth-one witness
+**157 bytes** with `CHAIN` and `PATH`. Its 8,052-byte depth-one witness
 includes the signature and no key opening. The ordinary hash loops in
 this study still use a 128-byte key opening.
 
