@@ -9,6 +9,8 @@ from script_vm import ScriptFailure, cast_to_bool, decode_script_num, encode_scr
 
 
 class PolicyOp(IntEnum):
+    """Shared semantic IDs. The packed leaf remaps binary operations and MOVE."""
+
     CONST = 0
     ARG = 1
     EQUAL = 2

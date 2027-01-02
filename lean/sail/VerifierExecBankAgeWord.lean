@@ -10,7 +10,7 @@ open Verifier
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem bank_age_word : BankOp.Age.WordCode code 2539 2348 := by
+theorem bank_age_word : BankOp.Age.WordCode code 2548 2357 := by
   constructor
   case branch => intro w; rw [Indexed.replay_eq]; rfl
   all_goals intros

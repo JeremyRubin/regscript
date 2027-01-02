@@ -55,23 +55,21 @@ private theorem total_eq (x y : BVExpr 10) (a : BVExpr.Assignment) :
   change (((x.eval a).toNat+(y.eval a).toNat)%4096+7)%4096/8%2^64 = ((x.eval a).toNat+(y.eval a).toNat+7)/8
   omega
 
+/-- Scalar JOIN uses the move arm. Dispatch already paid for its copy. -/
 def tariff (op : Op) (x y : Row) : BVExpr 64 :=
   match op with
-  | .move => total (length x) (.const 0)
   | .logic .equal => total (ValueBytes.longest x y) (.const 0)
   | _ => .const 0
 
 def cost (op : Op) (x y : Bytes) : Nat :=
   match op with
-  | .move => VM.units x.length
   | .logic .equal => VM.units (max x.length y.length)
   | _ => 0
 
 theorem tariff_eq (op : Op) (x y : Row) (a : BVExpr.Assignment) :
     ((tariff op x y).eval a).toNat = cost op (read (x.eval a)) (read (y.eval a)) := by
   cases op with
-  | size | verify | bytes => rfl
-  | move => simp [tariff,cost,total_eq,length_read]
+  | move | size | verify | bytes => rfl
   | logic k => cases k <;> simp [tariff,cost,total_eq,ValueBytes.longest_eq,length_read]
 
 def writes : Op → Bool

@@ -20,7 +20,7 @@ variable {domain : Nat → Prop} {v u w : Registers} {pc p len start site take f
 
 theorem Long.span {back next : Nat} (r : Long text start site take)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel take w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+377))
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+385))
     (input : OperandReader (v 12) p len a bs) (nonnull : p ≠ 0)
     (ret : w 1 = address back) (dst : w 8 = base v+40)
     (rd : w 10 = v 12) (size : w 11 = 4) (output : w 12 = layout.bottom v+8)
@@ -81,7 +81,7 @@ private theorem Long.load (r : Long text start site take)
 
 theorem Long.programScan (r : Long text start site take)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+9) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+377))
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+385))
     (input : OperandReader (v 12) p len a bs) (nonnull : p ≠ 0)
     (dst : w 8 = base v+40) (rd : w 10 = v 12) (indexed : Bool) :
     OperandStep text domain s v pc p len m

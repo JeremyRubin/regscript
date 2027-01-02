@@ -19,10 +19,10 @@ variable {rowPtr first cap count front back pool banks id : Nat} {values : UInt8
 variable {region last : UInt8} {trim : Nat}
 
 def entry (w : Registers) (start : Nat) (region : UInt8) :=
-  put (put (put (put w 12 region.toNat) 10 (w 8)) 11 (w 18)) 1 (address (start+399))
+  put (put (put (put w 12 region.toNat) 10 (w 8)) 11 (w 18)) 1 (address (start+414))
 
 theorem Route.launch (route : Route (loadLinked text 0) start trim)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+394) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+409) w m)
     (frame : Frame domain v w pc m) (tag : rv.mask (w 10) 255 = region.toNat) :
     Link.AtPC text domain s (fuel+3+2) trim (entry w start region) m ∧
       Frame domain v (entry w start region) pc m := by
@@ -37,7 +37,7 @@ theorem Route.launch (route : Route (loadLinked text 0) start trim)
 
 theorem Route.run (route : Route (loadLinked text 0) start trim)
     (code : Code (loadLinked text 0) trim word) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+394) w m)
+    (hit : Link.AtPC text domain s fuel (start+409) w m)
     (frame : Frame domain v w pc m) (tag : rv.mask (w 10) 255 = region.toNat)
     (room : 96 ≤ w 2) (mapped : Mapped domain 96 (w 2-96))
     (above : v 2 ≤ w 18) (machineHigh : v 2 ≤ w 8) (poolHigh : v 2 ≤ pool)
@@ -50,12 +50,12 @@ theorem Route.run (route : Route (loadLinked text 0) start trim)
     (input : Reader domain (entry w start region) p len) :
     ∃ n t z, Frame domain v t pc z ∧
       t 10 = (effect values region sel last banks first cap count).isSome.toNat ∧
-      Link.AtPC text domain s n (start+502) t z ∧
+      Link.AtPC text domain s n (start+518) t z ∧
       Effect (entry w start region) p len rowPtr m z bs
         (effect values region sel last banks first cap count) := by
   let u := entry w start region
   obtain ⟨launch,active⟩ := route.launch image hit frame tag
-  have stack : Nested.Stack domain u 48 (start+399) := by
+  have stack : Nested.Stack domain u 48 (start+414) := by
     refine ⟨rfl,room,by decide,?_⟩
     change Mapped domain 96 (w 2-48-48)
     rw [Nat.sub_sub]

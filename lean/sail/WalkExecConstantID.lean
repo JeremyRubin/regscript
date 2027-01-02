@@ -17,15 +17,15 @@ variable {domain : Nat → Prop} {v w : Registers} {s : Cpu} {m : RAM} {text : L
 
 theorem ConstantCode.readID (code : ConstantCode text start policy)
     (caller : Caller domain v pc p len) (tag : ConstantTag domain v w pc pos b m)
-    (hit : Link.AtPC text domain s fuel (start+340) w m)
+    (hit : Link.AtPC text domain s fuel (start+348) w m)
     (input : OperandReader (v 12) p len m (255::id::rest))
     (size : len = pos+3+rest.length) (small : id < 253) :
     ∃ a, Outside v a m ∧ OperandReader (v 12) p len a rest ∧
       ∃ k t, Frame domain v pc t a ∧ t 9 = lo b ∧ t 19 = v 10 ∧ t 12 = id.toNat ∧ t 8 = 0 ∧
-        Link.AtPC text domain s k (if 16 ≤ id.toNat ∧ id.toNat ≤ 22 then start+352 else start+412) t a := by
+        Link.AtPC text domain s k (if 16 ≤ id.toNat ∧ id.toNat ≤ 22 then start+360 else start+427) t a := by
   obtain ⟨compact, _, r⟩ := code.read
   let z := OperandReader.advance (v 12) len (255::id::rest) 1 m
-  let t := put (Constant.escape rv w) 1 (address (start+347))
+  let t := put (Constant.escape rv w) 1 (address (start+355))
   have frame : Frame domain v pc t m := by
     unfold t Constant.escape
     iterate 5 refine Frame.write ?_ _ _ (by decide)
@@ -55,7 +55,7 @@ theorem ConstantCode.readID (code : ConstantCode text start policy)
   have data : OperandReader (v 12) p len z (id::rest) := input.skip (k := 1) (by simp)
   have same : Outside v m m := fun _ _ _ => rfl
   obtain ⟨u, abi, active, away, status, back, out⟩ := live.compact r.leaf call
-    (next := start+347) rfl arg slot (by decide) caller data same.advance
+    (next := start+355) rfl arg slot (by decide) caller data same.advance
   have read : VM.readCompact (id::rest) = some (id.toNat,rest) := by
     simp [VM.readCompact, small]
   rw [read] at status
@@ -66,7 +66,7 @@ theorem ConstantCode.readID (code : ConstantCode text start policy)
   obtain ⟨fields, value⟩ := out _ _ read
   let next := Constant.selector rv u id.toNat
   have guard : Link.AtPC text domain s (fuel+7+80+1+4)
-      (if 16 ≤ id.toNat ∧ id.toNat ≤ 22 then start+352 else start+412) next
+      (if 16 ≤ id.toNat ∧ id.toNat ≤ 22 then start+360 else start+427) next
       (Compact.after (v 12) (base v+40) p len (id::rest) z) := by
     have := caller.top
     have := caller.room
@@ -92,12 +92,12 @@ theorem ConstantCode.readID (code : ConstantCode text start policy)
 
 theorem ConstantCode.escaped (code : ConstantCode text start policy)
     (caller : Caller domain v pc p len) (tag : ConstantTag domain v w pc pos b m)
-    (hit : Link.AtPC text domain s fuel (start+340) w m)
+    (hit : Link.AtPC text domain s fuel (start+348) w m)
     (input : OperandReader (v 12) p len m (255::id::rest))
     (size : len = pos+3+rest.length) (valid : id.toNat ≤ ReleaseConstantFields.lastID) :
     ∃ a, Outside v a m ∧ OperandReader (v 12) p len a rest ∧
       ∃ k t, Frame domain v pc t a ∧ t 9 = lo b ∧ t 19 = v 10 ∧ t 12 = id.toNat ∧
-        Link.AtPC text domain s k (start+418) t a := by
+        Link.AtPC text domain s k (start+433) t a := by
   obtain ⟨_, same, data, _, t, live, dst, machine, index, mode, selected⟩ :=
     code.readID caller tag hit input size (Nat.lt_of_le_of_lt valid ReleaseConstantFields.lastID_small)
   change id.toNat ≤ 6 at valid

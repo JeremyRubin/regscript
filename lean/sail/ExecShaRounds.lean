@@ -17,7 +17,7 @@ variable {domain : Nat → Prop} {text : List Nat} {v w t : Registers}
 
 structure Space (domain : Nat → Prop) (sp ctx : Nat) : Prop where
   stack : Mapped domain 432 sp
-  below : 0x1bbe0 ≤ sp
+  below : 0x1c550 ≤ sp
   above : sp+432 ≤ ctx
   room : ctx+104 < 2^64
   state : Mapped domain 104 ctx
@@ -72,7 +72,7 @@ private theorem round_fields (op : Alu) (w : Registers) (k x : Nat) :
 theorem Code.rounds (code : Code (loadLinked text 0) start) (image : Link.Image text)
     (hit : Link.AtPC text domain s fuel (start+110) w m) (frame : Space domain sp ctx)
     (constants : Constants domain m) (table : Table m sp ws 64) (bound : i < 64)
-    (data : w 6 = sp+72+4 * i) (stop : w 23 = sp+328) (key : w 7 = 0x1baa0+4 * i)
+    (data : w 6 = sp+72+4 * i) (stop : w 23 = sp+328) (key : w 7 = 0x1c410+4 * i)
     (words : lanes w = roundState initial ws i) :
     ∃ n t, Kept w t ∧ t 11 = w 11 ∧ t 21 = w 21 ∧
       lastLanes t = roundState initial ws 64 ∧ Link.AtPC text domain s n (start+163) t m := by
@@ -96,7 +96,7 @@ theorem Code.rounds (code : Code (loadLinked text 0) start) (image : Link.Image 
         (if i+1 < 64 then start+110 else start+163) t m := by
       apply hit.then_segment image (by decide)
       rw [code.round, addr, stop, data, key,
-        show rv.plus (0x1baa0+4 * i) 0 = 0x1baa0+4 * i from Nat.mod_eq_of_lt (by omega),
+        show rv.plus (0x1c410+4 * i) 0 = 0x1c410+4 * i from Nat.mod_eq_of_lt (by omega),
         show rv.plus (sp+72+4 * i) 0 = sp+72+4 * i from Nat.mod_eq_of_lt (by omega)]
       refine Link.Reaches.load (fun j lo hi => constants.words j (by omega) (by omega))
         (constants.table i bound) ?_
@@ -114,7 +114,7 @@ theorem Code.rounds (code : Code (loadLinked text 0) start) (image : Link.Image 
       exact round_eq _ _ _
     by_cases more : i+1 < 64
     · rw [if_pos more] at next
-      have key' : t 7 = 0x1baa0+4*(i+1) := by
+      have key' : t 7 = 0x1c410+4*(i+1) := by
         unfold t
         rw [kptr, key]
         exact (Nat.mod_eq_of_lt (by omega)).trans (by omega)

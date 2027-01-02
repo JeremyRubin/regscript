@@ -62,7 +62,7 @@ bool rs_workspace_finish(RsWorkspace *w);
 
 enum {
     OP_READ = 0, OP_HASH = 1, OP_SLICE = 3, OP_JOIN_BITS = 4, OP_REPEAT = 5,
-    OP_JOIN = 6, OP_PATH = 7, OP_DIGITS = 9, OP_REDUCE = 10, OP_POLICY = 11,
+    OP_JOIN = 6, OP_PATH = 7, OP_ALU = 8, OP_DIGITS = 9, OP_REDUCE = 10, OP_POLICY = 11,
     OP_VERIFY_EQUAL = 12, OP_SIGHASH = 13, OP_CHAIN = 14
 };
 
@@ -220,6 +220,7 @@ bool rs_cursor(Deques *d, uint32_t selector, uint32_t n, unsigned *bank, uint64_
 bool rs_deque_peek(const Deques *d, unsigned id, uint64_t age, RsSpan *out);
 bool rs_base_op(Machine *m, Reader *r, unsigned op, unsigned dst);
 bool rs_hash_op(Machine *m, Reader *r, unsigned op, unsigned dst);
+Outcome rs_packed_alu(Machine *, Reader *, unsigned, bool);
 bool rs_packed_product(Machine *m, Reader *r, unsigned op, unsigned dst);
 bool rs_packed_slice(Machine *m, Reader *r, unsigned form, unsigned dst);
 bool rs_policy_op(Machine *m, Reader *r, unsigned kind, unsigned dst);

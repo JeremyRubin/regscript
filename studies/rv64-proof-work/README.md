@@ -219,11 +219,9 @@ the authentication request and both host replies. It also covers
 [early scan returns](../../lean/sail/WalkExecEarlyResult.lean) and
 [unfunded dispatch](../../lean/sail/WalkExecSpent.lean) for any opcode.
 The [program check](../../lean/sail/WalkExecProgramBytes.lean) identifies
-covered mains without expanding loop iterations. The release proof
-also follows [packed MOVEs](../../lean/sail/WalkExecFlowMain.lean)
-through imported copies inside IF arms and REPEAT bodies.
-[Examples](../../lean/sail/WalkExecFlowExamples.lean) check which
-value a subsequent VERIFY sees after a branch or loop.
+covered control mains without expanding loop iterations.
+[Control examples](../../lean/sail/WalkExecSourceExamples.lean) check
+how VERIFY and IF read initial registers, banks and loop ordinals.
 A null allocation or workspace error zeroes the balance and any
 supplied output.
 [`PooledPublic.execute`](../../lean/CheckSailRelease.lean) constructs
@@ -251,7 +249,7 @@ width of 520 the same rules cover main and all admitted callees.
 recursion, while [record count](../../lean/sail/WalkExecAllBatchReplay.lean)
 bounds repeated calls after a return. A callee inherits the caller's
 loop and IF depths and gets its own directory-based instruction offset.
-For MOVE, all 16 destinations now have a linked step at width 520.
+Unary unframed JOIN now implements MOVE. The old selector is a SUCCESS marker.
 The [push case](../../lean/sail/WalkExecAllPushRun.lean) also proves
 that later source reads observe the appended value. [Inline literals](../../lean/sail/WalkExecAllLiteralBody.lean)
 and [assigned strings](../../lean/sail/WalkExecAllStringBody.lean) use

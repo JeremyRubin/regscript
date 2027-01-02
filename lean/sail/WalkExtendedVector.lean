@@ -37,14 +37,13 @@ theorem Shared.join (r : Shared text start ext byte take)
   | nil => exact read
   | cons b bs =>
     obtain ⟨n, t, c, live, field, _, back⟩ := read
-    have mode := code.joinMode t
-    rw [if_neg live.scan] at mode
-    have next := back.then_tail r.exit_.image (by decide) mode
-    let z := put (put t 10 b.toNat) 11 (rv.mask b.toNat 127)
-    have done : Link.AtPC text domain s (n+1+3) (ext+166) z c := by
-      apply next.then_segment r.exit_.image (by decide)
-      rw [code.joinSize, live.addr (pos := 17) (by decide)]
+    let y := put t 10 b.toNat
+    have next : Link.AtPC text domain s (n+2) (ext+51) y c := by
+      apply back.then_segment r.exit_.image (by decide)
+      rw [code.joinMode, live.addr (pos := 17) (by decide)]
+      simp only [if_neg live.scan]
       exact Link.Reaches.load (live.local (by decide)) field (Link.Reaches.tail _ _ _ _)
+    have done := next.then_tail r.exit_.image (by decide) (code.joinSize rv y)
     change OperandStep _ _ _ _ _ _ _ _ (Wire.fixed (1+b.toNat%128) (b::bs))
     rw [Nat.add_comm 1]
     exact prepend b (r.skip done ((live.write 10 _ rfl).write 11 _ rfl) (joinCount b))
@@ -74,7 +73,7 @@ theorem Shared.trim (r : Shared text start ext byte take)
 
 theorem Shared.path (r : Shared text start ext byte take)
     (code : Simple (loadLinked text 0) ext byte)
-    (hit : Link.AtPC text domain s fuel (ext+164) w a)
+    (hit : Link.AtPC text domain s fuel (ext+145) w a)
     (h : Scan domain v u w pc p len start a m bs) :
     OperandStep text domain s v pc p len m (Opcode.loadPath.frame k bs) := by
   have mode := code.path w

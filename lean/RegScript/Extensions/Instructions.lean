@@ -1,3 +1,4 @@
+import RegScript.Extensions.Alu
 import RegScript.Extensions.StreamingSha
 import RegScript.Extensions.TapPath
 import RegScript.Extensions.Trim
@@ -31,6 +32,8 @@ def query : UInt8 → Option Query
   | 10 => some (.indexed .inputScript)
   | 11 => some (.indexed .outputAmount)
   | 12 => some (.indexed .outputScript)
+  | 13 => some (.direct .spendingTotal)
+  | 14 => some (.direct .txFee)
   | _ => none
 
 /-- The first six base constants already contain the tag digests. -/
@@ -132,7 +135,7 @@ def Opcode.frame (op : Opcode) (dst : Nat) (wire : Bytes) : Option Wire.Frame :=
 def reader : ReleaseControl.FrameReader := fun d definition loops header tail =>
   match opcode header tail with
   | some op => (op.frame (header.toNat % 16) tail).map ReleaseControl.Frame.ordinary
-  | none => ReleaseControl.frame d definition loops header tail
+  | none => Alu.scan header tail fun _ => ReleaseControl.frame d definition loops header tail
 
 theorem Opcode.frame_parts (op : Opcode) (dst : Nat) (wire : Bytes) (f : Wire.Frame)
     (read : op.frame dst wire = some f) : f.partitions wire := by
@@ -165,7 +168,10 @@ theorem reader_parts (d : ReleaseControl.Directory) (definition : Option Nat) (l
   split at read
   · obtain ⟨fr,ok,rfl⟩ := Option.map_eq_some_iff.mp read
     exact Opcode.frame_parts _ _ _ fr ok
-  · exact ReleaseControl.frame_parts _ _ _ _ _ _ read
+  · rcases Alu.scan_cases read with ⟨read,_⟩ | rfl | ⟨x,y,rest,rfl,rfl,_,_⟩
+    · exact ReleaseControl.frame_parts _ _ _ _ _ _ read
+    · trivial
+    · rfl
 
 private theorem opcode_append {header : UInt8} {args : Bytes} {op : Opcode}
     (chosen : opcode header args = some op) (rest : Bytes) :
@@ -239,7 +245,7 @@ def region : Op Nat := do
   guard (id < 64)
   return id
 
-/-- The eight wire bytes returned by INPUT_AMOUNT and OUTPUT_AMOUNT
+/-- The eight wire bytes returned by amount and fee selectors
 can be read from any register or inline bank without conversion. -/
 theorem amount_numeric (amount : UInt64) (sel : UInt8)
     (stored : sel.toNat < 15 ∨ 64 ≤ sel.toNat ∧ sel.toNat < 128) :
@@ -250,13 +256,33 @@ theorem amount_numeric (amount : UInt64) (sel : UInt8)
   have fits : amount.toNat < 256^8 := amount.toNat_lt
   simp [ReleaseWords.numeric, stored, ReleaseWords.word, guard, VM.unsigned_bigEndian _ _ fits]
 
+/-- SUB on the two unindexed amount words recovers the sum of all
+output amounts without modular wraparound. -/
+theorem spending_sub_fee (ctx : TxGet.Context) (fits : TxGet.spendingTotal ctx.tx < 2^64)
+    (funded : TxGet.outputTotal ctx.tx ≤ TxGet.spendingTotal ctx.tx) :
+    (do
+      let spent ← TxGet.read ctx .spendingTotal
+      let fee ← TxGet.read ctx .txFee
+      let x ← ReleaseWords.numeric 0 spent
+      let y ← ReleaseWords.numeric 1 fee
+      return ReleaseWords.word (x - y).toNat) = some (Host.le 8 (TxGet.outputTotal ctx.tx)) := by
+  have numeric (n : Nat) (small : n < 2^64) (sel : UInt8) (reg : sel.toNat < 15) :
+      ReleaseWords.numeric sel (Host.le 8 n) = some n.toUInt64 := by
+    simpa only [UInt64.toNat_ofNat_of_lt' small] using amount_numeric n.toUInt64 sel (.inl reg)
+  obtain ⟨spent, fee⟩ := TxGet.totals_eq ctx fits funded
+  have bound : TxGet.spendingTotal ctx.tx - TxGet.outputTotal ctx.tx < 2^64 := by omega
+  simp only [spent, fee, bind, Option.bind_some, numeric _ fits 0 (by decide),
+    numeric _ bound 1 (by decide), pure, Option.some.injEq]
+  rw [← UInt64.ofNat_sub (Nat.sub_le ..), Nat.sub_sub_self funded,
+    UInt64.toNat_ofNat_of_lt' (Nat.lt_of_le_of_lt funded fits)]
+  simp [Host.le, ReleaseWords.word, VM.bigEndian, List.map_reverse]
+
 def txGet (ctx : TxGet.Context) (ord : Option Nat) (dst : Nat) : Op Unit := do
   let selector ← liftM (query (← codeByte))
   let field ← match selector with
     | .direct field => pure field
     | .indexed field => do pure (field (← ReleaseWords.readNumber (effects ord)).toNat)
-  let (value, ticks) ← liftM (TxGet.read ctx field)
-  debit (ticks - 1)
+  let value ← liftM (TxGet.read ctx field)
   write dst value
 
 /-- An indexed start is local to CHAIN. The selector denotes a single
@@ -321,7 +347,10 @@ def services (ctx : TxGet.Context) (host : ReleaseMachine.Host) : ReleaseControl
     ordinary := fun ords offset header args =>
       match opcode header args with
       | some op => framed (op.perform ctx host ords.head? (header.toNat % 16)) args
-      | none => ordinary host ords offset header args}
+      | none =>
+        match Alu.operands header args with
+        | some (h, operands) => ordinary host ords offset h operands
+        | none => fun _ => none}
 
 def run (ctx : TxGet.Context) :=
   ReleaseInterpreter.runWithEffects (services ctx) reader

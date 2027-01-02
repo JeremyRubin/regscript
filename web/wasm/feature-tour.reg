@@ -186,7 +186,7 @@ MAIN {
     HASH r8 16 r0 r1 r2 r3 r4 r5; VERIFY_EQUAL r7 r8;
 
     # RAW! embeds the three bytes of MOVE r0 r0.
-    RAW! 0xb01500;
+    RAW! 0x600100;
     LOADCURVE P-521;
     # An explicit domain has six fields, p, a, b, Gx, Gy and n.
     LOADCURVE EXPLICIT 0x11 0x02 0x02 0x00 0x06 0x13;

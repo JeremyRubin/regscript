@@ -62,7 +62,6 @@ static Outcome scan_policy(Reader *r, unsigned kind)
     case P_NOT:
     case P_SIZE:
     case P_VERIFY:
-    case P_MOVE:
     case P_ABS_HEIGHT:
     case P_REL_BLOCKS:
     case P_ABS_TIME:
@@ -72,16 +71,6 @@ static Outcome scan_policy(Reader *r, unsigned kind)
     case P_PACKCOMPACT:
         arity = 1;
         break;
-    case P_EQUAL:
-    case P_ADD:
-    case P_SUB:
-    case P_NUMEQUAL:
-    case P_LT:
-    case P_BOOLAND:
-    case P_BOOLOR:
-    case P_XOR:
-    case P_OR:
-    case P_AND:
     case P_PACK:
     case P_UNPACK:
         arity = 2;
@@ -231,7 +220,8 @@ static Outcome packed_policy(Machine *m, Reader *r, unsigned dst, bool scan)
         if (dst == RS_REGISTERS) return INVALID;
         return (scan ? scan_deque_op(m, r, kind) : rs_deque_op(m, r, kind, dst)) ? COMPLETE : INVALID;
     }
-    if (kind == 3 || (kind >= 0xd && kind <= 0x14) || (kind >= 0x18 && kind <= 0x23) || kind >= 0x2f) return SUCCESS_MARKER;
+    if ((kind >= 2 && kind <= 9) || (kind >= 0xd && kind <= 0x15) || (kind >= 0x18 && kind <= 0x23) ||
+            (kind >= 0x25 && kind <= 0x27) || kind >= 0x2f) return SUCCESS_MARKER;
     if (scan) return scan_policy(r, kind);
     return rs_policy_op(m, r, kind, dst) ? COMPLETE : INVALID;
 }
@@ -267,7 +257,8 @@ static Outcome packed_instruction(Machine *m, WalkState *s, uint8_t header, bool
     unsigned op = header >> 4, dst = header & 15;
     if (header == 0x5f || header == 0xcf || op == OP_HASH || op == OP_JOIN) return rs_extension(m,
             r, header, dst, scan);
-    if (op == 8 || op == 15 || header == 0xcf) return SUCCESS_MARKER;
+    if (op == OP_ALU) return rs_packed_alu(m, r, dst, scan);
+    if (op == 15) return SUCCESS_MARKER;
     if (op == 2) return packed_constant(m, r, dst, scan);
     if (op == OP_REPEAT) return packed_control(m, s, header, scan);
     if (op == OP_POLICY) return packed_policy(m, r, dst, scan);

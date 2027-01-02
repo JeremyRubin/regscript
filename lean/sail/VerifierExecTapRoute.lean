@@ -12,7 +12,7 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 1200000
 
 set_option maxRecDepth 65536 in
-theorem tapbranch_route : ExtensionOp.Tap.Route code 7326 7978 := by
+theorem tapbranch_route : ExtensionOp.Tap.Route code 7409 8067 := by
   constructor
   · intros; rw [Indexed.replay_eq]; rfl
   · rw [Indexed.direct_eq]; rfl

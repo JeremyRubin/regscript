@@ -1,5 +1,7 @@
 import WalkExecAllConstant
-import WalkExecMoveMeter
+import WalkExecMoveSpace
+import WalkExecVerifyMemory
+import WalkExecCallHeader
 import PolicyConstRun
 
 /-! Reading a literal advances over both its CompactSize length
@@ -20,7 +22,7 @@ variable {e : Main} {fs : List Suspended} {k : Scope} {pos : Nat} {b : UInt8} {a
 theorem readArgs
     (state : ExecutionState e.domain e.v z (e.caller 11) e.program e.dir.routines.length
       e.addr e.bytes work calls (k.reader e.activation e.dir pos (args++rest)) fs)
-    (entry : DequeCaller e.domain e.v e.caller e.pc) (origin : e.addr = 0x1b4f0)
+    (entry : DequeCaller e.domain e.v e.caller e.pc) (origin : e.addr = 0x1b658)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
     (writes : ReadStep e.v a z) (budget : ExecBudget e.v a next calls)
     (cursor : readLE a 8 (e.v 2+10104) = pos+args.length) :
@@ -63,10 +65,10 @@ theorem readArgs
 
 theorem literalMemory
     (saved : WalkCaller e.domain e.v w t e.caller e.pc z e.site e.owner)
-    (call : PackedCall e.domain w t (e.site+216) (e.start+363) b 0 z)
+    (call : PackedCall e.domain w t (e.site+216) (e.start+371) b 0 z)
     (state : ExecutionState e.domain e.v z (e.caller 11) e.program e.dir.routines.length
       e.addr e.bytes work calls (k.reader e.activation e.dir pos (args++rest)) fs)
-    (entry : DequeCaller e.domain e.v e.caller e.pc) (origin : e.addr = 0x1b4f0)
+    (entry : DequeCaller e.domain e.v e.caller e.pc) (origin : e.addr = 0x1b658)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width) :
     let p := e.caller 11+(e.activation.origin e.dir)
     let len := pos+(args++rest).length

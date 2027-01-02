@@ -18,7 +18,10 @@ private theorem activeBatch : BatchWire Extensions.reader := by
   split at got
   · obtain ⟨_, _, impossible⟩ := Option.map_eq_some_iff.mp got
     contradiction
-  · exact batch_wire _ _ _ _ _ _ _ got
+  · rcases Extensions.Alu.scan_cases got with ⟨old,_⟩ | bad | ⟨_,_,_,_,bad,_,_⟩
+    · exact batch_wire _ _ _ _ _ _ _ old
+    · cases bad
+    · cases bad
 
 private theorem activeRange_projects {e : Effects σ} {call : Invoke σ} {plain : ReleaseControl.Invoke σ}
     (calls : ∀ os i id st, Projects (call os i id st) (plain os i id st))

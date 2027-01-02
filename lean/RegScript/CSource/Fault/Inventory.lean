@@ -165,7 +165,7 @@ check_inventory Clang.Release.batch 10 as batch
 check_inventory Clang.Release.workspace 5 as workspace
 check_inventory Clang.Release.stack 1 as stack
 check_inventory Clang.Release.value 14 as value
-check_inventory Clang.Release.policy 18 as policy
+check_inventory Clang.Release.policy 19 as policy
 check_inventory Clang.Release.hash 9 as hash
 check_inventory Clang.Helpers.reader 4 as reader
 check_inventory Clang.Helpers.memory 12 as memory

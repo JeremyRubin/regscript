@@ -18,8 +18,8 @@ def Decision (text : List Nat) (domain : Nat → Prop) (s : Cpu) (w : Registers)
   ∃ fuel t, Preserved w t ∧ match answer with
     | none => Link.AtPC text domain s fuel (start+63) t m
     | some b =>
-      (b = false ∧ Link.AtPC text domain s fuel (start+533) t m) ∨
-      (t 10 = bit b ∧ Link.AtPC text domain s fuel (start+513) t m)
+      (b = false ∧ Link.AtPC text domain s fuel (start+542) t m) ∨
+      (t 10 = bit b ∧ Link.AtPC text domain s fuel (start+522) t m)
 
 theorem Decision.before {answer : Option Bool}
     (result : Decision text domain s t m start answer) (held : Preserved w t) :
@@ -34,7 +34,7 @@ private theorem alwaysFalse (sel : UInt8) :
 
 theorem TruthCode.testSpan (code : TruthCode (loadLinked text 0) start source)
     (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+504) w m)
+    (hit : Link.AtPC text domain s fuel (start+513) w m)
     (value : SourceOp.Borrow domain m p bs) (room : w 2+56 ≤ 2^64)
     (stack : Mapped domain 16 (w 2+40)) (ptr : readLE m 8 (w 2+40) = p)
     (size : w 11 = bs.length) :
@@ -49,7 +49,7 @@ theorem TruthCode.testSpan (code : TruthCode (loadLinked text 0) start source)
     rw [if_neg (by simp)] at step
     have next := hit.then_tail image (by decide) step
     let t := put (put (put w 10 0) 12 p) 11 (p+(b::bs).length)
-    have read : Link.AtPC text domain s (fuel+1+3) (start+508) t m := by
+    have read : Link.AtPC text domain s (fuel+1+3) (start+517) t m := by
       apply next.then_segment image (by decide)
       rw [code.init, size, show rv.plus (w 2) 40 = w 2+40 from Nat.mod_eq_of_lt (by omega)]
       refine Link.Reaches.load (fun k lo hi => stack k lo (by omega)) ptr ?_
@@ -64,7 +64,7 @@ theorem TruthCode.testSpan (code : TruthCode (loadLinked text 0) start source)
 
 theorem TruthCode.value (code : TruthCode (loadLinked text 0) start source)
     (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+501) w m)
+    (hit : Link.AtPC text domain s fuel (start+510) w m)
     (value : SourceOp.Borrow domain m p bs) (room : w 2+56 ≤ 2^64)
     (stack : Mapped domain 16 (w 2+40)) (ptr : readLE m 8 (w 2+40) = p)
     (size : w 11 = bs.length) (field : w 8 = sel.toNat) :

@@ -99,17 +99,17 @@ private def spanDecl (name : String) :=
 
 private def txGetTree : Tree :=
   let selector := arg "field" u
-  let indexed := cmp ">=" selector (asTy u (enumRef "RS_TX_INPUT_LEAFHASH"))
+  let indexed := asTy "int" (arg "indexed" boolean)
   let fetch := transaction selector "value"
   let len := getField (refVar "value" span) ".len" size
   let within := cmp "<=" len (asTy size (enumRef "RS_VALUE_BYTES"))
   let put := call "rs_write_value" boolean [machineTy,u,span] [machine, arg "dst" u, var "value" span]
   let ok := cmp "&&" (cmp "&&" callback (asTy "int" fetch)) within
-  fn "static txget" boolean [("m",machineTy), ("r","Reader *"), ("dst",u), ("field",u)] [
+  fn "static txget" boolean [("m",machineTy), ("r","Reader *"), ("dst",u), ("field",u), ("indexed",boolean)] [
     decl "index" wide (asTy wide (lit 0)),
     test (cmp "&&" indexed (neg (readWord "index"))) no,
     spanDecl "value",
-    ret (truth (cmp "&&" (cmp "&&" ok (asTy "int" (charge len 8))) (asTy "int" put)))]
+    ret (truth (cmp "&&" ok (asTy "int" put)))]
 
 theorem txget_source :
     cTree! "extensions.c" "txget" ["-D_FORTIFY_SOURCE=0"] =

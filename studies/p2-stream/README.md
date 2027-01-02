@@ -47,9 +47,10 @@ aid and needs review when the release reader changes.
 
 [The differential tests](check.py) compare acceptance, receipts, the
 remaining budget and signature digests against the scheduled Python VM.
-They include a stale callee, a skipped call, aliasing, cross-page reads,
-a malformed directory reference and a truncated tail after an early
-success marker. The Python oracle and fixture generator hold the full
+They cover scalar JOIN, group pops, packed ALU operands, a stale callee,
+a skipped call, aliasing, cross-page reads, a malformed directory
+reference and a truncated tail after an early success marker.
+The Python oracle and fixture generator hold the full
 program. They derive ticks from the physical witness and the decoded
 header, including a case where the declared budget runs out during the
 scan. The public `rs_input_cost` also takes a decoded span. A streaming

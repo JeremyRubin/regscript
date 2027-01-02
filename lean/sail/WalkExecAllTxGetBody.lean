@@ -35,20 +35,19 @@ theorem BaseHandler.txGet
     (fields : Extensions.Opcode.txGet.frame (b.toNat%16) ((0x30::args)++rest) =
       some (.op (0x30::args) rest))
     (entry : ExtensionEntry e lengths storage k (pos+2) (args++rest) b st s a m work calls cursor
-      (ext+154) w t u) :
+      (ext+135) w t u) :
     ServiceRun svc (e.model (invariant e (Cells e lengths storage))
         (Extensions.services svc.txContext host) defs) s
       ((Extensions.services svc.txContext host).ordinary k.ids pos b (0x30::args) st)
       (e.live (invariant e (Cells e lengths storage)) k (pos+1+(0x30::args).length) rest) := by
   obtain ⟨field,sel,rfl,known⟩ := txFields fields
   rw [List.cons_append] at entry
-  obtain ⟨q,c,current,raw⟩ := entry.txField handler simple known
-  have run := handler.txRun route code resolve back write data table current
+  obtain ⟨q,c,current,raw,flag⟩ := entry.txField handler simple known
+  have run := handler.txRun route code resolve back write data table current flag
     (sel := sel) (by rw [raw])
   rw [raw] at run
-  have model := txModel svc.transaction host k.ids pos b field sel st work family known
+  have model := txModel svc.transaction host k.ids pos b field sel st family known
     current.ready.cells.clean
-    (current.ready.state.budget.balance.symm.trans current.ready.words.remaining)
   change (Extensions.services svc.txContext host).ordinary _ _ _ _ _ = _ at model
   rw [model,List.length_cons,List.length_cons,
     show ∀ n : Nat, pos+1+(n+1+1) = pos+2+1+n by omega]

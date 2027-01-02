@@ -30,7 +30,7 @@ for (const {id, group, comparisonEligible, regscriptOnly, sizes} of catalog) {
   assert.equal(sizes.length, 3, id);
   const [reg, gsr, sim] = sizes;
   const inputs = id === "delegation" ? 2 : 1;
-  if (id === "secp256k1-explicit" || id === "unroll" || id === "timed-hashlock" ||
+  if (id === "secp256k1-explicit" || id === "unroll" || id === "timed-hashlock" || id === "fee-limit" ||
       group === "ZSTD-P2" || group === "Embedded programs" ||
       (group === "Structural scan vectors" && regscriptOnly)) {
     assert.equal(comparisonEligible, false);
@@ -76,7 +76,7 @@ assert.deepEqual(witnessPlacements(hashlock), [
   {bytes: 84, place: 2}, {bytes: 82, place: 1}, {bytes: 209, place: 3},
 ]);
 assert.deepEqual(witnessPlacements(catalog.find(({id}) => id === "feature-tour").sizes), [
-  {bytes: 967, place: 2}, {bytes: 401, place: 1}, {bytes: 1118, place: 3},
+  {bytes: 958, place: 2}, {bytes: 401, place: 1}, {bytes: 1118, place: 3},
 ]);
 assert.deepEqual(witnessPlacements([{witness: 16}, {witness: 20, taggedWitness: 16}, {witness: 17}]), [
   {bytes: 16, place: 1}, {bytes: 16, place: 1}, {bytes: 17, place: 3},
@@ -88,8 +88,8 @@ assert.deepEqual(benchmarks.map(({comparisonEligible, sizes}) => [
   sizes.map(size => size && [size.witness, size.taggedWitness]),
   witnessPlacements(sizes).map(placement => placement?.place ?? null),
 ]), [
-  [true, [[331929, 230770], [364201, 240341], null], [1, 2, null]],
-  [false, [[425292, 242805], [364201, 240341], null], [2, 1, null]],
+  [true, [[330984, 230751], [364201, 240341], null], [1, 2, null]],
+  [false, [[415535, 242631], [364201, 240341], null], [2, 1, null]],
 ]);
 assert.deepEqual(benchmarks[0].sizes.slice(0, 2).map(({framing, taggedFraming, witnessData}) => [
   framing, taggedFraming, witnessData,
@@ -127,7 +127,7 @@ for (const [id, raw, tagged, witness, taggedWitness] of [
   ["fips", 167, undefined, 8062, undefined],
   ["fips-embedded", 273, 224, 8170, 8119],
   ["fips-reconstructed", 211, undefined, 8106, undefined],
-  ["shrincs-stateful", 186, undefined, 884, undefined],
+  ["shrincs-stateful", 184, undefined, 882, undefined],
   ["shrincs-stateless", 192, undefined, 6007, undefined],
 ]) {
   const [reg] = catalog.find(entry => entry.id === id).sizes;
@@ -143,13 +143,33 @@ for (const [id, raw, tagged, argumentsBytes] of [
   assert.deepEqual([reg.script, reg.taggedProgram, reg.arguments], [raw, tagged, argumentsBytes], id);
 }
 
-for (const [id, bytes, argumentsBytes] of [
-  ["introspection-vault-trigger", 494, 200],
-  ["introspection-vault-withdraw", 249, 104],
-  ["introspection-vault-recover", 252, 104],
-  ["introspection-matt-counter", 288, 73],
-  ["introspection-caboose-counter", 279, 112],
+const readme = await pageText("guide/text/README.html");
+const notes = await pageText("guide/text/web/editor/introspection-notes.html");
+for (const [id, label, bytes, argumentsBytes] of [
+  ["introspection-vault-trigger", "Vault trigger", 489, 200],
+  ["introspection-vault-withdraw", "Delayed withdrawal", 247, 104],
+  ["introspection-vault-recover", "Vault recovery", 250, 104],
+  ["introspection-matt-counter", "Counter with P2MR state leaf", 287, 73],
+  ["introspection-caboose-counter", "Counter with OP_RETURN caboose", 276, 112],
 ]) {
   const [reg] = catalog.find(entry => entry.id === id).sizes;
   assert.deepEqual([Math.min(reg.witness, reg.taggedWitness ?? reg.witness), reg.arguments], [bytes, argumentsBytes], id);
+  const {context, expected} = JSON.parse(await readFile(join(process.argv[2], "wasm", id + ".json"), "utf8"));
+  // Version, counts, one empty-scriptSig input, serialized outputs and locktime.
+  const base = 4 + 1 + 41 + 1 + context.outputHex.length / 2 + 4;
+  const weight = 4 * base + 2 + reg.witness;
+  const raw = `${reg.script} + ${reg.witness - reg.script} = ${reg.witness}`;
+  assert.ok(readme.includes(raw), id + " README witness");
+  assert.ok(notes.includes(`${label} ${raw} ${weight} / ${Math.ceil(weight / 4)} ${expected.dispatches} ${expected.spent}`),
+    id + " raw cost row");
+  const item = bytes < reg.witness ? reg.taggedProgram : reg.script;
+  assert.ok(notes.includes(`${label} ${reg.script} ${item} ${bytes}`), id + " selected witness row");
 }
+
+for (const {sizes: [reg]} of benchmarks) {
+  assert.ok(readme.includes(`${grouped(reg.taggedProgram)}-byte`), "Stwo program item");
+  assert.ok(readme.includes(grouped(reg.taggedWitness)), "Stwo witness");
+}
+const [batched, gsr] = benchmarks[0].sizes;
+assert.ok(comparison.includes(grouped(gsr.taggedProgram - batched.taggedProgram)), "Stwo program savings");
+assert.ok(comparison.includes(grouped(batched.taggedWitness)), "Stwo witness comparison");

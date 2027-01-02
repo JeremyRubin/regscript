@@ -8,9 +8,9 @@ from page_schedule import PAGE_BYTES, PagePlan, PageSchedule, fifo_schedule, sch
 from program_alternatives import analyze_for_alternative
 from program_schedule import analyze_schedule, analyze_zstd, explain_stock
 from register_deque import BLOCK_COMPUTE_LIMIT, Routine, batch, call_routine, deque_program
-from register_encoding import branch, constant, program_slice, trim_all, verify_equal
+from register_encoding import branch, constant, policy_op, program_slice, trim_all, verify_equal
 from register_validation import RegisterInput, verify_register_transaction
-from register_vm import DEQUE_LEAF_VERSION, PolicyOp, policy_arg, policy_op
+from register_vm import DEQUE_LEAF_VERSION, PolicyOp, policy_arg
 from schedule_report import report as schedule_report
 from script_vm import ScriptFailure
 

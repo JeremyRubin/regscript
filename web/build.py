@@ -100,7 +100,7 @@ def main():
             "debugger.mjs", "completion.css", "editor/code-buffer.mjs", "editor/completion.mjs", "delegation.mjs",
             "witness-sizes.mjs", "size-comparison.html", "size-comparison.css", "size-comparison.mjs",
             "guide/index.html", "guide/guide.css", "guide/book.svg", "guide/leaves.svg",
-            "editor/assembly.mjs", "editor/syntax.mjs", "wasm/runtime.mjs", "wasm/crypto.mjs",
+            "editor/assembly.mjs", "editor/alu-table.mjs", "editor/syntax.mjs", "wasm/runtime.mjs", "wasm/crypto.mjs",
             "editor/schedule-reads.mjs", "editor/schedule-codec.mjs", "editor/schedule.mjs",
             "scheduling.mjs", "schedule-worker.mjs", "schedule.css",
         ):

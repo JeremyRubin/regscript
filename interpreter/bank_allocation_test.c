@@ -76,7 +76,7 @@ static void deepest_call(RsWorkspace *w, const RsVerifier *v, RsSpan control)
     end += 254;
     const uint8_t last_and_first[] = {
         0x3f, 0xf1, 2, 0, /* f254(r0) RETURNS (r1) */
-        0xb1, 0x15, 0     /* f0 copies r0 to r1 */
+        0x61, 1, 0     /* f0 copies r0 to r1 */
     };
     memcpy(program + end, last_and_first, sizeof(last_and_first));
     end += sizeof(last_and_first);

@@ -7,10 +7,10 @@ from compact_fips205 import key_fields
 from register_deque import bank_source, deque_program
 from register_encoding import (
     CHAIN_WITNESS, Reduction, branch, chain_byte, constant, digits, hash_segments,
-    join_segments, reduce_bytes, slice_value, specstr, verify_equal, zeros as packed_zeros,
+    join_segments, policy_op, reduce_bytes, slice_value, specstr, verify_equal, zeros as packed_zeros,
 )
 from register_policy import PolicyOp
-from register_vm import LEAF_VERSION, STACK_DEST, Op, hash_widths, indexed_byte, policy_op, stack_items
+from register_vm import LEAF_VERSION, STACK_DEST, Op, hash_widths, indexed_byte, stack_items
 
 ITERATION = 48
 BYTE_UNITS = 128

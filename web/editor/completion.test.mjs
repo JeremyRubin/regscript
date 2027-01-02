@@ -67,6 +67,10 @@ test("operand completions follow the instruction grammar", () => {
 test("transaction, bank and stream completions follow the selected form", () => {
   assert.deepEqual(words(context("MAIN { TXGET r0 output_s¦")), ["OUTPUT_SCRIPT"]);
   assert.equal(context("MAIN { TXGET r0 INPUT_COUNT ¦"), null);
+  assert.deepEqual(words(context("MAIN { TXGET r0 spending_¦")), ["SPENDING_TOTAL"]);
+  assert.deepEqual(words(context("MAIN { TXGET r0 tx_¦")), ["TX_FEE"]);
+  assert.equal(context("MAIN { TXGET r0 SPENDING_TOTAL ¦"), null);
+  assert.equal(context("MAIN { TXGET r0 TX_FEE ¦"), null);
   assert.ok(words(context("MAIN { TXGET r0 INPUT_LEAFHASH ¦")).includes("b0"));
   assert.match(instructionHelp("PATH TAPBRANCH r3 r1 m0 r2"), /u256/);
   assert.deepEqual(words(context("MAIN { PATH tap¦")), ["TAPBRANCH"]);

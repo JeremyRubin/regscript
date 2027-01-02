@@ -14,11 +14,11 @@ from register_auth import TxInput
 from register_deque import ARRAY_FLAG, CURSOR_UNIT, BankOp, Cursor, bank_op, deque_program
 from register_encoding import (
     CHAIN_WITNESS, IV_SELECTOR, TxField, branch, chain_byte, constant, hash_segments, join_segments,
-    loadpath, sha256stream, specstr, tapbranch, trim, trim_all, txget, verify_equal,
+    loadpath, policy_op, sha256stream, specstr, tapbranch, trim, trim_all, txget, verify_equal,
 )
 from register_fips205 import deque_verifier, emit, static_repeat
 from register_policy import PolicyOp, word
-from register_vm import DEQUE_LEAF_VERSION, Op, execute_register, hash_widths, policy_op, stack_items
+from register_vm import DEQUE_LEAF_VERSION, Op, execute_register, hash_widths, stack_items
 from script_vm import ScriptFailure, tagged_hash
 
 INVALID, VALID, ERROR = range(3)
@@ -67,22 +67,30 @@ def check(lib, workspace, program, *, stream=b"", peer=None, bad_reply=None, sta
 
 def cases(lib, w):
     def run(body, banks=(), **kw):
-        check(lib, w, deque_program(banks, body), **kw)
+        return check(lib, w, deque_program(banks, body), **kw)
 
     # The scanner must advance over these operands even in skipped code.
     for body in (trim_all(0), loadpath(0, 0x10), txget(0, TxField.INPUT_AMOUNT, 0x10),
+                 txget(0, TxField.SPENDING_TOTAL), txget(0, TxField.TX_FEE),
                  tapbranch(0, 0, 0, 0x11), sha256stream(0, 0, 0xf0), specstr(0, 16)):
         assert lib.rs_scan_program(w, Span.of(deque_program([], body))) == 1
         run(branch(0x10, body))
         run(branch(0x10, body[:-1]), status=INVALID)
-    for body in (b"\xb0\x30\x0d", b"\xb0\x31", specstr(0, 23)):
+    for body in (b"\xb0\x30\x0f", b"\xb0\x31", specstr(0, 23)):
         assert lib.rs_scan_program(w, Span.of(deque_program([], body))) == 2
         run(body + b"\x52\x20")
 
     for field in TxField:
-        run(txget(0, field, 0x10 if field >= TxField.INPUT_LEAFHASH else None))
+        receipt = run(txget(0, field, 0x10 if field.indexed else None))
+        assert receipt.budget_spent == 2  # One tick each for entry and dispatch.
     run(txget(0, TxField.OUTPUT_SCRIPT, 0x11), status=INVALID)
     run(txget(0, TxField.INPUT_AMOUNT, 0x10), bad_reply=b"", status=ERROR)
+    for field in (TxField.SPENDING_TOTAL, TxField.TX_FEE):
+        run(txget(0, field), bad_reply=bytes(7), status=ERROR)
+    run(txget(0, TxField.SPENDING_TOTAL) + txget(1, TxField.TX_FEE)
+        + policy_op(PolicyOp.SUB, 2, 0, 1) + verify_equal(0, word(100_255))
+        + verify_equal(1, word(10_255)) + verify_equal(2, word(90_000)),
+        peer=TxInput(bytes(36), bytes(4), 255, b""))
     for length in (31, 129 * 32):
         run(loadpath(0, 0x10), [(32, 128)], bad_reply=bytes(length), status=ERROR)
 
@@ -100,7 +108,9 @@ def cases(lib, w):
     run(loadpath(0, 0x11), [(32, 128)], peer=peer, status=INVALID)
     for size in (520, 521):
         peer = TxInput(bytes(36), bytes(4), 0, bytes(size))
-        run(txget(1, TxField.INPUT_SCRIPT, 0x11), peer=peer, status=VALID if size == 520 else INVALID)
+        receipt = run(txget(1, TxField.INPUT_SCRIPT, 0x11), peer=peer, status=VALID if size == 520 else INVALID)
+        if size == 520:
+            assert receipt.budget_spent == 2
 
     # Loading a replacement path must discard even a full scratch bank.
     for depth in (0, 2, 128):

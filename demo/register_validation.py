@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from inline_repeat import MAX_BLOCK_WEIGHT
 from page_schedule import PagePlan
 from p2mr_transport import WHOLE_LIMIT, execution_schedule, resolve_leaf
-from register_auth import TxInput
+from register_auth import TxFields, TxInput
 from register_vm import DEQUE_LEAF_VERSION, TICKS_PER_CU, execute_register, input_allowance
 from script_vm import ScriptFailure, SighashContext, witness_size
 
@@ -48,6 +48,8 @@ def verify_register_transaction(inputs, block_remaining_weight, *, plans=None, o
     inputs = tuple(inputs)
     allowances = []
     tx_inputs = [None] * len(inputs)
+    outputs = None
+    sha_outputs = None
     for index, entry in enumerate(inputs):
         if not isinstance(entry, RegisterInput):
             if type(entry) is not int or not 0 <= entry <= MAX_BLOCK_WEIGHT:
@@ -61,6 +63,14 @@ def verify_register_transaction(inputs, block_remaining_weight, *, plans=None, o
         # this pass never retains a transaction's worth of decoded programs.
         size, program, leaf = entry.resolve()
         tx_inputs[index] = TxInput.selected(entry.context, leaf, entry.witness[2])
+        # The host authenticates the parsed outputs against this digest.
+        # Check the fixed-size commitment before sharing the output table.
+        if sha_outputs is None:
+            sha_outputs = entry.context.sha_outputs
+        elif sha_outputs != entry.context.sha_outputs:
+            raise RuntimeError("host supplied conflicting transaction outputs")
+        if outputs is None:
+            outputs = entry.context.outputs
         amount = input_allowance(size, program)
         del program
         block_remaining_weight -= max(164 + size, amount)
@@ -68,6 +78,7 @@ def verify_register_transaction(inputs, block_remaining_weight, *, plans=None, o
             raise ScriptFailure("block weight limit exceeded")
         allowances.append(TICKS_PER_CU * amount)
 
+    fields = TxFields(tuple(tx_inputs), outputs)
     receipts = []
     for index, entry in enumerate(inputs):
         if isinstance(entry, RegisterInput):
@@ -78,7 +89,7 @@ def verify_register_transaction(inputs, block_remaining_weight, *, plans=None, o
                                        annex=entry.context.annex, compute_ticks=allowances[len(receipts)],
                                        physical_program_bytes=len(item),
                                        schedule=execution_schedule(item, program), plan=plan,
-                                       tx_inputs=tx_inputs)
+                                       tx_inputs=fields)
             if plan is not None:
                 plans[index] = plan
             receipts.append(receipt)

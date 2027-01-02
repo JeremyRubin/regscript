@@ -28,17 +28,17 @@ structure Reduction (text : List Nat) (start byte take : Nat) : Prop where
   leaf : Link.Leaf text byte rsByteBytes
   skip : Link.Leaf text take rsTakeBytes
   exit_ : ScanExit text start
-  pair : ∀ op w, runSegment (loadLinked text 0) op 6 (start+378) w =
-    runSegment (loadLinked text 0) op 2 (start+382) (pairArgs op w)
-  first : Replay.callTarget (loadLinked text 0) (start+382) = some (address take)
-  test : ∀ w, runSegment (loadLinked text 0) rv 1 (start+384) w =
-    if w 10 = 0 then .tail (address (start+144)) w else .tail (address (start+385)) w
-  flag : ∀ op w, runSegment (loadLinked text 0) op 4 (start+385) w =
-    runSegment (loadLinked text 0) op 2 (start+387) (flagArgs op w)
-  second : Replay.callTarget (loadLinked text 0) (start+387) = some (address byte)
-  read : ∀ w, runSegment (loadLinked text 0) rv 1 (start+389) w =
-    if w 10 = 0 then .tail (address (start+144)) w else .tail (address (start+390)) w
-  result : ∀ op w, runSegment (loadLinked text 0) op 6 (start+390) w =
+  pair : ∀ op w, runSegment (loadLinked text 0) op 6 (start+386) w =
+    runSegment (loadLinked text 0) op 2 (start+390) (pairArgs op w)
+  first : Replay.callTarget (loadLinked text 0) (start+390) = some (address take)
+  test : ∀ w, runSegment (loadLinked text 0) rv 1 (start+392) w =
+    if w 10 = 0 then .tail (address (start+144)) w else .tail (address (start+393)) w
+  flag : ∀ op w, runSegment (loadLinked text 0) op 4 (start+393) w =
+    runSegment (loadLinked text 0) op 2 (start+395) (flagArgs op w)
+  second : Replay.callTarget (loadLinked text 0) (start+395) = some (address byte)
+  read : ∀ w, runSegment (loadLinked text 0) rv 1 (start+397) w =
+    if w 10 = 0 then .tail (address (start+144)) w else .tail (address (start+398)) w
+  result : ∀ op w, runSegment (loadLinked text 0) op 6 (start+398) w =
     .read 1 (op.plus (w 2) 40) fun n => .tail (address (start+144)) (flagResult op w n)
 
 variable {domain : Nat → Prop} {v w : Registers} {pc p len start byte take fuel : Nat}
@@ -54,7 +54,7 @@ theorem flag_status (w : Registers) (b : UInt8) :
       if i.val / 8 % 16 < 6 then 3 else 2 by decide +kernel) b.toFin
 
 theorem Reduction.classify (code : Reduction text start byte take)
-    (hit : Link.AtPC text domain s fuel (start+390) w a)
+    (hit : Link.AtPC text domain s fuel (start+398) w a)
     (frame : Frame domain v pc w a) (h : Caller domain v pc p len)
     (field : readLE a 1 (base v+40) = flags.toNat) :
     Status text domain s v pc a (if flags.toNat / 8 % 16 < 6 then 3 else 2) := by
@@ -81,7 +81,7 @@ theorem Outside.local (same : Outside v a m) (h : Caller domain v pc p len) {dst
   exact (localByte.outside i (by omega) cursor).trans (same i stack cursor)
 
 theorem Reduction.readFlag (code : Reduction text start byte take)
-    (hit : Link.AtPC text domain s fuel (start+385) w a)
+    (hit : Link.AtPC text domain s fuel (start+393) w a)
     (frame : Frame domain v pc w a) (h : Caller domain v pc p len)
     (input : OperandReader (v 12) p len a bs) (same : Outside v a m) (rd : w 8 = v 12)
     (x y : UInt8) :
@@ -89,7 +89,7 @@ theorem Reduction.readFlag (code : Reduction text start byte take)
   have setup := code.flag rv w
   rw [Replay.direct_call code.second] at setup
   have call := hit.then_tail code.leaf.toImage (by decide) setup
-  have args : Frame domain v pc (put (flagArgs rv w) 1 (address (start+389))) a := by
+  have args : Frame domain v pc (put (flagArgs rv w) 1 (address (start+397))) a := by
     unfold flagArgs
     iterate 3 refine Frame.write ?_ _ _ (by decide)
     exact frame
@@ -97,7 +97,7 @@ theorem Reduction.readFlag (code : Reduction text start byte take)
   have dst : rv.plus (w 2) 40 = base v+40 := by
     rw [frame.sp]
     exact Nat.mod_eq_of_lt (by have := h.top; have := h.fits 2; omega)
-  obtain ⟨t, _, live, status, back, rest⟩ := args.byte code.leaf call (next := start+389) rfl
+  obtain ⟨t, _, live, status, back, rest⟩ := args.byte code.leaf call (next := start+397) rfl
     reader dst (by decide) h input
   have test := code.read t
   refine ⟨_, same.local (bs := bs) h (by decide : 40 < 56), ?_⟩
@@ -121,17 +121,17 @@ theorem Reduction.readFlag (code : Reduction text start byte take)
     exact out
 
 theorem Reduction.run (code : Reduction text start byte take) :
-    Parses text (start+378) bs (ReleaseReductionFields.frame bs) := by
+    Parses text (start+386) bs (ReleaseReductionFields.frame bs) := by
   intro domain s fuel pc p len v w a m hit frame h input same rd
   have setup := code.pair rv w
   rw [Replay.direct_call code.first] at setup
   have call := hit.then_tail code.leaf.toImage (by decide) setup
-  have args : Frame domain v pc (put (pairArgs rv w) 1 (address (start+384))) a := by
+  have args : Frame domain v pc (put (pairArgs rv w) 1 (address (start+392))) a := by
     unfold pairArgs
     iterate 5 refine Frame.write ?_ _ _ (by decide)
     exact frame
   have reader : rv.plus (w 12) 0 = v 12 := by rw [rd]; exact Nat.mod_eq_of_lt (h.fits 12)
-  obtain ⟨u, abi, out⟩ := operand_skip code.skip call (pc := start+384) (k := 2)
+  obtain ⟨u, abi, out⟩ := operand_skip code.skip call (pc := start+392) (k := 2)
     rfl reader rfl rfl h.header input
   have test := code.test u
   by_cases ok : 2 ≤ bs.length

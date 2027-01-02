@@ -18,26 +18,27 @@ namespace Transaction
 
 open Extensions
 
-/-- Selector 13 is private to LOADPATH. Direct queries pass index zero.
+/-- Selector 256 is outside the byte range and private to LOADPATH. Direct queries pass index zero.
 The linked caller checks the length and pays for every byte it copies. -/
 def value (tx : Transaction) (field index : Nat) : Option Bytes := do
-  if field = 13 then return (← tx.context.path index).siblings.flatten
-  guard (field < 13)
+  if field = 256 then return (← tx.context.path index).siblings.flatten
+  guard (field < 15)
   match ← query field.toUInt8 with
   | .direct f => guard (index = 0); TxGet.select tx.context f
   | .indexed f => TxGet.select tx.context (f index)
 
 theorem path (tx : Transaction) (index : Nat) :
-    tx.value 13 index = (tx.context.path index).map fun p => p.siblings.flatten := by
+    tx.value 256 index = (tx.context.path index).map fun p => p.siblings.flatten := by
   simp [value, Option.map_eq_bind, Function.comp_def]
 
 theorem unavailable (tx : Transaction) (index : Nat) (missing : tx.context.path index = none) :
-    tx.value 13 index = none ∧ tx.value 6 index = none := by
+    tx.value 256 index = none ∧ tx.value 6 index = none := by
   simp [value, query, TxGet.select, missing, guard]
 
-theorem unknown (tx : Transaction) {field index : Nat} (outside : 13 < field) :
+theorem unknown (tx : Transaction) {field index : Nat} (outside : 14 < field)
+    (ordinary : field ≠ 256) :
     tx.value field index = none := by
-  simp [value, show field ≠ 13 by omega, guard, show ¬field < 13 by omega, failure]
+  simp [value, ordinary, guard, show ¬field < 15 by omega, failure]
 
 /-- Only the output descriptor can change. A failed callback supplies
 no value. The caller never consumes the descriptor on that path. -/

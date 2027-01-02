@@ -15,7 +15,8 @@ from register_deque import deque_program
 from register_encoding import branch, schnorr_verify, verify_equal
 from register_fips205 import emit
 from register_policy import PolicyOp, WordFormat, word
-from register_vm import DEQUE_LEAF_VERSION, Op, policy_arg, policy_op
+from register_encoding import policy_op
+from register_vm import DEQUE_LEAF_VERSION, Op, policy_arg
 from sample_common import signed_sample
 
 

@@ -28,15 +28,15 @@ theorem BaseHandler.streamCall
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (finish : Stream.FinishCode (loadLinked e.text 0) ext sha writer)
     (bytes : e.bytes = rodata)
-    (below : 0x1bbe0 ≤ e.v 2-execStackDepth)
+    (below : 0x1c550 ≤ e.v 2-execStackDepth)
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (live : StreamCharged e t u m f ptr raw parts)
     (table : StreamTable e t m parts)
-    (hit : Link.AtPC e.text e.domain s fuel (ext+467) u m) :
-    ∃ v n, Preserved (put u 1 (address (ext+485))) v ∧
+    (hit : Link.AtPC e.text e.domain s fuel (ext+483) u m) :
+    ∃ v n, Preserved (put u 1 (address (ext+501))) v ∧
       v 16 = ExtensionOp.base t+17 ∧
-      Sha.Args e.domain v (ext+485) m raw parts (streamFinal f) f.framed ∧
+      Sha.Args e.domain v (ext+501) m raw parts (streamFinal f) f.framed ∧
       Link.AtPC e.text e.domain s n sha v m := by
   have top := caller.inner.top.trans caller.args.sp
   have stack := live.frame.stack
@@ -45,12 +45,12 @@ theorem BaseHandler.streamCall
   have bound := table.bound
   have rom := ready.state.rom.toRodata
   rw [handler.origin, bytes] at rom
-  let v := put (resumeRegs rv u) 1 (address (ext+485))
+  let v := put (resumeRegs rv u) 1 (address (ext+501))
   have held : Preserved u (resumeRegs rv u) := by
     unfold resumeRegs
     iterate 6 refine Preserved.trans ?_ (Preserved.put_reg _ _ _ rfl)
     exact fun _ _ => rfl
-  have kept : Preserved (put u 1 (address (ext+485))) v := by
+  have kept : Preserved (put u 1 (address (ext+501))) v := by
     intro i quiet
     unfold v put
     split

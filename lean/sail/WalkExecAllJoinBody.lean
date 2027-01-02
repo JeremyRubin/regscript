@@ -1,10 +1,10 @@
 import WalkExecAllSegmentList
 import WalkExecAllSegmentCursor
 import WalkExecAllJoinReturn
+import WalkExecAllJoinScalar
 
-/-! JOIN enters the segment reader with the low seven bits of its
-  count. A selector can resolve to more than one element. Both the
-  measured size and emitted headers refer to those expanded elements. -/
+/-! Unframed scalar JOIN uses the copy kernel. Other vectors enter
+  the segment reader, where one selector may expand into many elements. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
@@ -25,6 +25,7 @@ theorem BaseHandler.join
     (segments : SegmentCode (loadLinked e.text 0) sites.segments start sites.source)
     (code : ExtensionOp.Join.Code (loadLinked e.text 0) ext)
     (target : ExtensionOp.Join.Calls (loadLinked e.text 0) ext sites.byte start writer)
+    (copy : ExtensionOp.Join.CopyCode (loadLinked e.text 0) ext policy)
     (layout : ExtensionOp.Layout (loadLinked e.text 0) ext)
     (write : StepWriter e lengths storage writer)
     (family : b.toNat/16 = 6)
@@ -47,7 +48,7 @@ theorem BaseHandler.join
   have endPC := ready.state.driver.bounds.2
   simp only [Scope.reader, List.cons_append, List.length_cons, List.length_append] at endPC
   obtain ⟨header, wire, input⟩ := ready.segmentRead entry readerEq
-  obtain ⟨_, v, call, entered⟩ := target.enter handler.links.leaf hit frame rd execute
+  obtain ⟨_, y, active, checked⟩ := target.enter handler.links.leaf hit frame rd execute
     (by omega) header wire input (by
       change e.caller 11 + e.activation.origin e.dir + (pos+1+((count::tags)++rest).length)
         ≤ ExtensionOp.base t ∨ t 2 ≤ e.caller 11 + e.activation.origin e.dir
@@ -61,18 +62,47 @@ theorem BaseHandler.join
     exact store_outside _ _ _ _ _ (by omega)
   have saved : WalkCaller e.domain e.v w t e.caller e.pc a e.site e.owner :=
     caller.keep (fun i live => ExtensionOp.Join.readTag.keep (by omega) (by omega))
-  have := call.sp
-  have := call.buffer
-  have := call.destPtr
-  have arguments : SegmentArgs e v := by
-    refine ⟨call.state.trans machine, call.reader.trans readerEq, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-    all_goals try unfold SegmentOp.bottom
-    all_goals omega
-  have run := handler.segmentList segments arguments (by omega) call.fits call.link
-    (call.count.trans width) next entered
-  rw [show pos+1+1+tags.length = pos+1+(count::tags).length by rw [List.length_cons]; omega] at run
-  rw [joinModel ctx host k.ids pos b count tags st family width ready.cells.clean]
-  exact handler.joinReturn code target layout write saved machine dst call arguments run
+  have vector :
+      Extensions.StreamingSha.single (count::tags) = false →
+      ∀ {n r}, ExtensionOp.Join.Tagged e.domain t r (e.start+144) a count →
+        Link.AtPC e.text e.domain s n (ext+96) r a →
+      Run (e.model (invariant e (Cells e lengths storage)) (Extensions.services ctx host) defs) s
+        ((Extensions.services ctx host).ordinary k.ids pos b (count::tags) st)
+        (e.live (invariant e (Cells e lengths storage)) k (pos+1+(count::tags).length) rest) := by
+    intro normal n r tagged branch
+    obtain ⟨_, v, call, entered⟩ := target.list handler.move.image branch tagged
+    have := call.sp
+    have := call.buffer
+    have := call.destPtr
+    have arguments : SegmentArgs e v := by
+      refine ⟨call.state.trans machine, call.reader.trans readerEq, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      all_goals try unfold SegmentOp.bottom
+      all_goals omega
+    have run := handler.segmentList segments arguments (by omega) call.fits call.link
+      (call.count.trans width) next entered
+    rw [show pos+1+1+tags.length = pos+1+(count::tags).length by rw [List.length_cons]; omega] at run
+    rw [joinModel ctx host k.ids pos b count tags st family width ready.cells.clean normal]
+    exact handler.joinReturn code target layout write saved machine dst call arguments run
+  by_cases one : count = 1
+  · subst count
+    obtain ⟨sel, rfl⟩ := List.length_eq_one_iff.mp (show tags.length = 1 from width.symm)
+    obtain ⟨hd, span, source⟩ := next.segmentRead entry readerEq
+    obtain ⟨_, _, live, branch⟩ := target.oneSelector handler.move.image checked active
+      hd span (sel := sel) source
+    by_cases scalar : sel < 128
+    · rw [if_pos scalar] at branch
+      rw [singleJoinModel ctx host k.ids pos b sel st family scalar ready.cells.clean
+        (ready.cells.sourceBound handler.arena _ _)]
+      exact handler.joinScalar copy layout write next saved machine readerEq dst live branch
+    rw [if_neg scalar] at branch
+    exact vector (by simp [Extensions.StreamingSha.single, scalar]) live branch
+  obtain ⟨_, _, live, branch⟩ := target.many handler.move.image checked active one
+  apply vector _ live branch
+  unfold Extensions.StreamingSha.single
+  split
+  · rename_i eq
+    exact (one (List.cons.inj eq).1).elim
+  rfl
 
 end
 

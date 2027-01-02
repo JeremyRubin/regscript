@@ -80,11 +80,11 @@ const unroll = await readFixture("unroll");
 const expanded = assemble(unroll.assembly, unroll.leafVersion);
 assert.ok(expanded.length > 128 * 1024, "the UNROLL! example crosses the resident program limit");
 const compact = disassemble(expanded, unroll.leafVersion);
-assert.match(compact, /UNROLL! r0 IN 1\.\.20000 STEP 2/);
+assert.match(compact, /UNROLL! r0 IN 1\.\.22000 STEP 2/);
 assert.deepEqual(assemble(compact, unroll.leafVersion), expanded);
 const sum = runner.debug({program: expanded, stream: hex(unroll.streamHex), leafVersion: unroll.leafVersion}, "end");
 assert.equal(sum.state, "accepted");
-assert.equal(sum.registers[1], "00e1f50500000000", "the first 10,000 odd numbers sum to 100,000,000");
+assert.equal(sum.registers[1], "4050360700000000", "the first 11,000 odd numbers sum to 121,000,000");
 
 function checkNamedAssembly(name, program, leafVersion) {
   const source = disassemble(program, leafVersion);
@@ -237,6 +237,9 @@ const tagged = (tag, ...parts) => {
     TXGET r8 INPUT_SEQUENCE b0; TXGET r9 INPUT_AMOUNT b0;
     TXGET r10 INPUT_SCRIPT b0;
     TXGET r11 OUTPUT_AMOUNT b1; TXGET r12 OUTPUT_SCRIPT b1;
+    TXGET r13 SPENDING_TOTAL; TXGET r14 TX_FEE;
+    VERIFY_EQUAL r13 r9;
+    SUB r13 r13 r14; VERIFY_EQUAL r13 u64le(233);
     SUB r13 r9 r11; VERIFY_EQUAL r13 u64le(99768);
     LOADPATH m0 b0; TRIM m0 b0 b0;
     PATH TAPBRANCH r13 r6 m0 b1;
@@ -246,18 +249,24 @@ const tagged = (tag, ...parts) => {
   const low = Buffer.alloc(32), high = Buffer.alloc(32, 255);
   const inner = tagged("TapBranch", low, leaf);
   const root = tagged("TapBranch", inner, high);
+  const script = "51".repeat(520);
   const context = {...delayed.context, version:2, lockTime:0x12345678, sequence:0xfffffffd, annexHex:"5001",
     inputAmount:"100000", controlHex:"db" + low.toString("hex") + high.toString("hex"),
     spentScriptHex:"5220" + root.toString("hex"),
-    outputHex:"0100000000000000fdfd00" + "51".repeat(253) + "e800000000000000026a00"};
-  const end = runner.debug({program, stream:hex(""), context}, "end");
+    outputHex:"0100000000000000fdfd00" + "51".repeat(253) + "e800000000000000fd0802" + script};
+  const input = {program, stream:hex(""), context};
+  assert.equal(runner.debug(input, 15).spent - runner.debug(input, 0).spent, 15,
+               "all 15 fields cost one dispatch each, including the 520-byte script");
+  const end = runner.debug(input, "end");
   assert.equal(end.state, "accepted");
   assert.deepEqual(end.registers, [
     "02000000", "78563412", "01000000", "02000000", "00000000", "01", leaf.toString("hex"),
     context.outpointHex, "fdffffff", "a086010000000000", context.spentScriptHex,
-    "e800000000000000", "6a00", inner.toString("hex"), root.toString("hex"),
+    "e800000000000000", script, inner.toString("hex"), root.toString("hex"),
   ]);
   assert.equal(end.banks[0].count, 0);
+  const overspent = runner.run({program, stream:hex(""), context:{...context, inputAmount:"232"}});
+  assert.match(overspent.reason, /host/);
   const missing = runner.run({program, stream:hex(""), context:{...context, outputHex:"010000000000000000"}});
   assert.equal(missing.ok, false);
   assert.throws(() => runner.run({program, stream:hex(""), context:{...context, outputHex:""}}), /Missing serialized/);
@@ -287,7 +296,7 @@ const deque = {program: wrapped, stream: hex("")};
 const receipt = runner.run(deque);
 assert.ok(receipt.ok);
 assert.equal(receipt.dispatches, 11);
-assert.equal(receipt.spent, 25);
+assert.equal(receipt.spent, 22);
 assert.equal(receipt.successMarker, false);
 const after = runner.debug(deque, "end");
 assert.deepEqual(after.banks, [{count: 1, newest: ["03"]}]);
@@ -516,6 +525,11 @@ const timed = introspection.get("timed-hashlock");
 failedAt({...timed, context: {...timed.context, sequence: 5}}, "5702"); // TIMELOCK REL_BLOCKS r2
 failedAt({...timed, stream: Buffer.from("citcoin")}, "c1a0"); // VERIFY_EQUAL r1 with the digest
 
+const limit = introspection.get("fee-limit");
+// With outputs unchanged, one more input satoshi puts the fee above 1%.
+// Require failure at the fee check, before the signature sees the change.
+failedAt({...limit, context:{...limit.context, inputAmount:"100001"}}, "5202");
+
 const trigger = introspection.get("introspection-vault-trigger");
 const withdraw = introspection.get("introspection-vault-withdraw");
 const recover = introspection.get("introspection-vault-recover");
@@ -671,7 +685,7 @@ console.log(`Delegation verified the signed transaction, ${mutations.size} mutat
 function debug(program, stream, step) {
   return runner.debug({program: hex(program), stream: hex(stream)}, step);
 }
-const loop = "0101025001020f01b01511"; // Two reads into m0, followed by MOVE.
+const loop = "0101025001020f01600111"; // Two reads into m0, followed by MOVE.
 const start = debug(loop, "abcd", 0);
 assert.equal(start.state, "paused");
 assert.equal(start.offset, 3);

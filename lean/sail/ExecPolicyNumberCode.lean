@@ -72,9 +72,9 @@ structure ReadCode (code : List Insn) (site : Site) : Prop where
       .tail (address site.done) (put (put w 10 p) site.reg b)
 
 def operand (policy : Nat) (side : Bool) : Site :=
-  ⟨policy + if side then 607 else 78, policy + if side then 846 else 508,
-   policy + if side then 938 else 591, policy + if side then 943 else 596,
-   policy+896, 576, 16, if side then 10 else 20⟩
+  ⟨policy + if side then 596 else 78, policy + if side then 835 else 497,
+   policy + if side then 927 else 580, policy + if side then 932 else 585,
+   policy+885, 576, 16, if side then 10 else 20⟩
 
 abbrev Code (code : List Insn) (policy : Nat) (side : Bool) :=
   ReadCode code (operand policy side)

@@ -29,7 +29,7 @@ theorem input (stack : Mapped domain 3800 sp) (room : sp+3800 < 2^64)
   exact ⟨p, addr, len, source, by unfold Safe at ok; omega⟩
 
 theorem request (code : DigestCode (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+426) w m)
+    (hit : Link.AtPC text domain s fuel (start+442) w m)
     (stack : Mapped domain 3800 sp) (room : sp+3800 < 2^64) (base : w 2 = sp)
     (count : w 18 = parts.length) (bound : parts.length ≤ 64) (size : w 11 = 8*parts.length)
     (framing : rv.mask (w 15) 1 = framed.toNat)
@@ -38,7 +38,7 @@ theorem request (code : DigestCode (loadLinked text 0) start) (image : Link.Imag
     (fits : table+72 ≤ 2^64) (context : readLE m 8 table = svc.user)
     (away : table+72 ≤ sp ∨ sp+3800 ≤ table) :
     let args := if framed then pairs parts else parts
-    ∃ t a n, Link.AtPC text domain s n (start+522) t a ∧
+    ∃ t a n, Link.AtPC text domain s n (start+538) t a ∧
       Preserved w t ∧ t 10 = svc.user ∧ t 14 = w 14 ∧ t 13 = sp+17 ∧
       t 12 = args.length ∧ Link.DigestInput domain a (t 11) (t 13) args ∧ Outside sp a m := by
   let u := framingRegs rv w
@@ -52,9 +52,9 @@ theorem request (code : DigestCode (loadLinked text 0) start) (image : Link.Imag
   | false =>
     rw [if_pos (by decide)] at branch
     let t := plainRegs rv u svc.user
-    have start_ : Link.AtPC text domain s (fuel+2) (start+518) u m :=
+    have start_ : Link.AtPC text domain s (fuel+2) (start+534) u m :=
       hit.then_tail image (by decide) branch
-    have done : Link.AtPC text domain s (fuel+2+4) (start+522) t m := by
+    have done : Link.AtPC text domain s (fuel+2+4) (start+538) t m := by
       apply start_.then_segment image (by decide)
       rw [code.plain, show u 10 = table from pointer, addr]
       exact Link.Reaches.load read context (.tail _ _ _ _)
@@ -78,12 +78,12 @@ theorem request (code : DigestCode (loadLinked text 0) start) (image : Link.Imag
     exact ⟨p, addr, width, source, size, by unfold Safe; unfold Names at ok; omega⟩
   | true =>
     rw [if_neg (by decide)] at branch
-    have start_ : Link.AtPC text domain s (fuel+2) (start+428) u m :=
+    have start_ : Link.AtPC text domain s (fuel+2) (start+444) u m :=
       hit.then_tail image (by decide) branch
     obtain ⟨q, a, ticks, ready, fixed, ptr, target, same, spans⟩ :=
       frame code image start_ stack room base count bound size data
     let t := framedRegs rv q svc.user
-    have done : Link.AtPC text domain s (ticks+5) (start+522) t a := by
+    have done : Link.AtPC text domain s (ticks+5) (start+538) t a := by
       apply ready.then_segment image (by decide)
       rw [code.framed, ptr, show u 10 = table from pointer, addr]
       exact Link.Reaches.load read ((read_same _ _ fun j lo hi =>

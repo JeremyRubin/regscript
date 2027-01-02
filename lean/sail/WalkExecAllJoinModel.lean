@@ -59,9 +59,33 @@ private theorem selectedJoin {b : UInt8} (family : b.toNat / 16 = 6) (args : Byt
   unfold Extensions.opcode
   simp only [family, show ¬(6:Nat) = 11 by decide, show ¬(6:Nat) = 2 by decide, ↓reduceIte]
 
+private theorem single_read (st : State) : Extensions.StreamingSha.singleCode st =
+    some (Extensions.StreamingSha.single st.code,st) := rfl
+
+/-- The copy arm reads one scalar and writes it directly. The size bound
+comes from the usual source invariant, including for inline bank reads. -/
+theorem singleJoinModel (ctx : Extensions.TxGet.Context) (host : ReleaseMachine.Host)
+    (ords : List Nat) (pos : Nat) (b sel : UInt8) (st : State)
+    (family : b.toNat / 16 = 6) (scalar : sel < 128) (clean : st.code = [])
+    (fits : ∀ xs, SourceOp.value st.registers st.banks ords.head? sel = some xs → xs.length ≤ 520) :
+    (Extensions.services ctx host).ordinary ords pos b [1,sel] st =
+      (SourceOp.value st.registers st.banks ords.head? sel).bind (writeValue st b) := by
+  have direct : Extensions.StreamingSha.single [1,sel] = true := by
+    simp [Extensions.StreamingSha.single,scalar]
+  simp only [Extensions.services, selectedJoin family, ReleaseMachine.framed, StateT.run,
+    Extensions.Opcode.perform, Extensions.StreamingSha.join, single_read,
+    ReleaseMachine.codeByte, bind, StateT.bind, pure, direct,
+    ↓reduceIte, Option.bind_some, SourceOp.value.release]
+  cases src : SourceOp.value st.registers st.banks ords.head? sel with
+  | none => rfl
+  | some xs =>
+    have same : {st with code := []} = st := by rw [← clean]
+    exact (writeValue.store st b xs (fits xs src)).trans (congrArg (fun t => writeValue t b xs) same)
+
 theorem joinModel (ctx : Extensions.TxGet.Context) (host : ReleaseMachine.Host) (ords : List Nat)
     (pos : Nat) (b count : UInt8) (tags : Bytes) (st : State)
-    (family : b.toNat/16 = 6) (width : count.toNat%128 = tags.length) (clean : st.code = []) :
+    (family : b.toNat/16 = 6) (width : count.toNat%128 = tags.length) (clean : st.code = [])
+    (vector : Extensions.StreamingSha.single (count::tags) = false) :
     (Extensions.services ctx host).ordinary ords pos b (count::tags) st =
       joinResult ords.head? b count tags st := by
   have decode : ReleaseMachine.segmentList ords.head? (count.toNat%128) {st with code := tags} =
@@ -69,7 +93,8 @@ theorem joinModel (ctx : Extensions.TxGet.Context) (host : ReleaseMachine.Host) 
     rw [width, ← SegmentOp.decode.release, clean, List.append_nil]
   simp only [Extensions.services, selectedJoin family, ReleaseMachine.framed, StateT.run,
     Extensions.Opcode.perform, Extensions.StreamingSha.join, Extensions.StreamingSha.readParts,
-    ReleaseMachine.codeByte, joinResult, bind, StateT.bind, pure, Option.bind_some, decode]
+    single_read, vector, Bool.false_eq_true,
+    ↓reduceIte, ReleaseMachine.codeByte, joinResult, bind, StateT.bind, pure, Option.bind_some, decode]
   cases ok : SegmentOp.decode ords.head? tags st with
   | none => rfl
   | some pair =>

@@ -84,7 +84,7 @@ structure Entry (code : List Insn) (start : Nat) : Prop where
   prepare : ∀ op w, runSegment code op 8 (start+222) w =
     .read 4 (op.plus (w 9) 460) fun n =>
       let t := slotRegs op w n
-      if w 8 = 0 then .tail (address (start+485)) t else .tail (address (start+230)) t
+      if w 8 = 0 then .tail (address (start+494)) t else .tail (address (start+230)) t
   save : ∀ op w, runSegment code op 3 (start+230) w =
     (.write 4 (op.plus (w 14) 24) (op.low (w 11)) <|
     .write 4 (op.plus (w 14) 28) (op.low (w 12)) <|
@@ -95,8 +95,8 @@ structure Entry (code : List Insn) (start : Nat) : Prop where
       let t := pushedRegs op w n
       .write 8 (op.plus (w 10) 8) (w 19) <|
       .write 4 (op.plus (w 10) 460) (op.low (t 11)) <|
-        .tail (address (start+338)) t
-  done : ∀ op w, runSegment code op 2 (start+338) w =
+        .tail (address (start+346)) t
+  done : ∀ op w, runSegment code op 2 (start+346) w =
     .tail (address (start+144)) (put w 10 (op.plus 0 1))
 
 structure Reader (text : List Nat) (start byte compact : Nat) : Prop where

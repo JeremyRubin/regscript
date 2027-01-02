@@ -17,21 +17,21 @@ namespace InitialState
 def layout : Helper :=
   ⟨16, 8, [(1,8)], by decide, by decide, by decide, by decide, by decide, by decide⟩
 
-def pointer (id : UInt8) := 0x1b974 + 40 * (id.toNat - 16)
+def pointer (id : UInt8) := 0x1c2e6 + 40 * (id.toNat - 16)
 
 def args (op : Alu) (t : Registers) :=
   let t := put (put t 13 (op.left (t 12) 3)) 12 (op.left (t 12) 5)
   let t := put (put t 12 (op.plus (t 12) (t 13))) 13 0x1c000
-  let t := put t 13 (op.plus (t 13) (2^64-1676))
+  let t := put t 13 (op.plus (t 13) 742)
   let t := put t 12 (op.plus (t 12) (t 13))
   put (put t 12 (op.plus (t 12) (2^64-640))) 13 (op.plus 0 40)
 
 structure Code (code : List Insn) (start writer : Nat) : Prop where
-  push : layout.prologue code (start+5971)
-  setup : ∀ op w, runSegment code op 8 (start+5973) w =
-    .tail (address (start+5981)) (args op w)
-  call : Replay.callTarget code (start+5981) = some (address writer)
-  pop : Link.Epilogue code (start+5983) 16 layout.regs
+  push : layout.prologue code (start+6054)
+  setup : ∀ op w, runSegment code op 8 (start+6056) w =
+    .tail (address (start+6064)) (args op w)
+  call : Replay.callTarget code (start+6064) = some (address writer)
+  pop : Link.Epilogue code (start+6066) 16 layout.regs
 
 variable {domain : Nat → Prop} {v w u t : Registers} {s : Cpu} {m a : RAM}
   {text : List Nat} {pc p len start policy pos fuel writer : Nat}
@@ -41,19 +41,19 @@ private theorem pointer_eq (index : t 12 = id.toNat) (low : 16 ≤ id.toNat) :
     args rv t 12 = pointer id := by
   have raw (op : Alu) : args op t 12 =
       op.plus (op.plus (op.plus (op.left (t 12) 5) (op.left (t 12) 3))
-        (op.plus 0x1c000 (2^64-1676))) (2^64-640) := rfl
+        (op.plus 0x1c000 742)) (2^64-640) := rfl
   rw [raw, index]
   exact (show ∀ i : Fin 256, 16 ≤ i.val →
     rv.plus (rv.plus (rv.plus (rv.left i.val 5) (rv.left i.val 3))
-      (rv.plus 0x1c000 (2^64-1676))) (2^64-640) = pointer (UInt8.ofFin i) by
+      (rv.plus 0x1c000 742)) (2^64-640) = pointer (UInt8.ofFin i) by
     decide +kernel) id.toFin low
 
 /-- Preserve the outer walk spills and the nested return address
   across the writer, which can itself invoke a register or bank copy. -/
 structure Writer (domain : Nat → Prop) (v u t : Registers) (pc start : Nat)
     (b id : UInt8) (m a : RAM) : Prop extends Nested layout domain v pc u m t a where
-  resume : u 1 = address (start+357)
-  link : t 1 = address (start+5983)
+  resume : u 1 = address (start+365)
+  link : t 1 = address (start+6066)
   machine : t 10 = v 10
   dst : t 11 = b.toNat % 16
   ptr : t 12 = pointer id
@@ -62,7 +62,7 @@ structure Writer (domain : Nat → Prop) (v u t : Registers) (pc start : Nat)
 theorem Code.enter (code : Code (loadLinked text 0) start writer)
     (constant : ConstantCode text start policy)
     (caller : Caller domain v pc p len) (tag : ConstantTag domain v w pc pos b m)
-    (hit : Link.AtPC text domain s fuel (start+340) w m)
+    (hit : Link.AtPC text domain s fuel (start+348) w m)
     (input : OperandReader (v 12) p len m (255::id::rest))
     (size : len = pos+3+rest.length) (valid : 16 ≤ id.toNat ∧ id.toNat ≤ 22) :
     ∃ u t a n, Writer domain v u t pc start b id m a ∧
@@ -71,7 +71,7 @@ theorem Code.enter (code : Code (loadLinked text 0) start writer)
   obtain ⟨z, same, data, _, h, frame, dst, machine, index, mode, selected⟩ :=
     constant.readID caller tag hit input size (show id.toNat < 253 by omega)
   rw [if_pos valid] at selected
-  let u := put (Constant.initialArgs rv h) 1 (address (start+357))
+  let u := put (Constant.initialArgs rv h) 1 (address (start+365))
   have held : Frame domain v pc u z := by
     unfold u Constant.initialArgs
     iterate 4 refine Frame.write ?_ _ _ (by decide)
@@ -89,7 +89,7 @@ theorem Code.enter (code : Code (loadLinked text 0) start writer)
   let pushedRegs := put u 2 (layout.bottom v)
   have last := pushed.then_tail image (by decide) (code.setup rv pushedRegs)
   have done := last.then_tail image (by decide) (Replay.direct_call code.call _)
-  let t := put (args rv pushedRegs) 1 (address (start+5983))
+  let t := put (args rv pushedRegs) 1 (address (start+6066))
   have saved : Nested layout domain v pc u m t a := by
     unfold t args
     iterate 9 refine Nested.write ?_ _ _ (by decide)
@@ -124,7 +124,7 @@ theorem Writer.finish {z : RAM} (h : Writer domain v u t pc start b id m a)
     (constant : ConstantCode text start policy)
     (caller : Caller domain v pc p len)
     (kept : Preserved t w) (same : ∀ i, t 2 ≤ i → i < v 2 → z i = a i)
-    (hit : Link.AtPC text domain s fuel (start+5983) w z) :
+    (hit : Link.AtPC text domain s fuel (start+6066) w z) :
     ∃ n r, Frame domain v pc r z ∧ r 10 = w 10 ∧
       Link.AtPC text domain s n (start+144) r z := by
   obtain ⟨_, _, r⟩ := constant.read

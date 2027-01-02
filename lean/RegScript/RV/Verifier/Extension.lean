@@ -8,7 +8,7 @@ namespace RegScript.RV64.Verifier
 set_option maxRecDepth 65536
 set_option maxHeartbeats 6000000
 
-def extensionPC := 7326
+def extensionPC := 7409
 
 def directExtension (h : Nat) : Prop :=
   h / 16 = 6 ∨ h = 0x5f ∨ h = 0xcf ∨ h / 16 = 1
@@ -102,16 +102,16 @@ theorem extension_policy_mask : ∀ h : Fin 256,
     h.val &&& 253 = 48 ↔ h.val = 0x30 ∨ h.val = 0x32 := by decide +kernel
 
 private theorem policyTest (w : Registers) (k : Nat) :
-    runSegment code rv (k+3) (walkStep+246) w =
+    runSegment code rv (k+3) (walkStep+253) w =
       let t := put (put w 10 (w 12 &&& 253)) 11 48
-      if w 12 &&& 253 ≠ 48 then runSegment code rv k (walkStep+304) t
-      else runSegment code rv k (walkStep+249) t := by
+      if w 12 &&& 253 ≠ 48 then runSegment code rv k (walkStep+311) t
+      else runSegment code rv k (walkStep+256) t := by
   rw [Indexed.replay_eq]; rfl
 
 theorem extension_policy (w : Registers) (op : w 12 = 0x30 ∨ w 12 = 0x32)
     (machine : w 19 < 2^64) (reader : w 18 < 2^64)
     (dst : w 9 < 2^64) (scan : w 8 < 2^64) :
-    ∃ t, runSegment code rv 10 (walkStep+246) w = .tail (address extensionPC) t ∧
+    ∃ t, runSegment code rv 10 (walkStep+253) w = .tail (address extensionPC) t ∧
       ExtensionArgs t (w 19) (w 18) (w 12) (w 9) (w 8) := by
   have mask : w 12 &&& 253 = 48 := (extension_policy_mask ⟨w 12, by omega⟩).mpr op
   rw [policyTest w 7]

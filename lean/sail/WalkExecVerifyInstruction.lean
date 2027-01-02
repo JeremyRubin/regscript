@@ -60,7 +60,7 @@ theorem Instruction.verify
   obtain ⟨writes, state⟩ := step.state.verifyRead entry space (call.stack entry space)
     call.sp call.reader head same
   have reject {z} (kept : WalkSpills v z m) (failed : PolicyOp.Answer text domain s t
-      (start+442) z false) : ThroughFree text domain s v caller pc z site owner false :=
+      (start+426) z false) : ThroughFree text domain s v caller pc z site owner false :=
     ((frame.verifyStatus code.effect kept failed).failed code.finish.status code.finish.image
       (by decide) (by decide)).free code.finish.status code.finish.exit code.finish.image
   cases value : SourceOp.value file banks (currentOrdinal v m) sel with

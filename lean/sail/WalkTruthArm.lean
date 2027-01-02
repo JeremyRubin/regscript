@@ -55,14 +55,14 @@ theorem TruthCode.arm (code : TruthCode (loadLinked text 0) start source)
     exact Nat.mod_eq_of_lt (by omega)
   cases yes with
   | true =>
-    change Link.AtPC _ _ _ k (start+521) _ _ at done
+    change Link.AtPC _ _ _ k (start+530) _ _ at done
     have next : Link.AtPC text domain s (k+2) (start+233) (put t 10 (v 12)) z := by
       apply done.then_segment image (by decide)
       rw [code.left, rd]
       exact Link.Reaches.tail _ _ _ _
     exact r.push h next (frame.write 10 _ (by decide)) stack rfl data.splitPC small count
   | false =>
-    change Link.AtPC _ _ _ k (start+539) _ _ at done
+    change Link.AtPC _ _ _ k (start+548) _ _ at done
     let out := fun (op : Alu) =>
       let x := op.plus 0 (2^64-1)
       let u := put (put t 10 x) 12 (op.right x 32)

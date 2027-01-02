@@ -71,9 +71,9 @@ def ChainPrefix (e : Main) (s : Cpu) (lengths storage : Nat) (k : Scope) (pos : 
   | none => e.result none s
   | some (xs, idx, parts, after) =>
     ∃ v u w m a work fuel p cursor,
-      SliceCaller e v (e.start+258) b m ∧ BaseArgs e.v v e.start b ∧ HashSlots e v u 136 ∧
+      SliceCaller e v (e.start+265) b m ∧ BaseArgs e.v v e.start b ∧ HashSlots e v u 136 ∧
       SegmentState e u lengths storage k pos rest after m a work calls cursor parts ∧
-      HashOp.Active e.domain v w (e.start+258) m ∧ w 10 = 1 ∧ w 19 = idx ∧
+      HashOp.Active e.domain v w (e.start+265) m ∧ w 10 = 1 ∧ w 19 = idx ∧
       readLE m 8 (HashOp.base v+136) = parts.length ∧
       readLE m 1 (HashOp.base v+120) = stop.toNat ∧ readLE m 1 (HashOp.base v+104) = packed.toNat ∧
       ChainSeed e v m p xs ∧
@@ -90,8 +90,8 @@ private theorem BaseHandler.chainReturn {out : Option (List Bytes × State)}
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (layout : HashOp.Layout (loadLinked e.text 0) sites.hash)
     (check : HashOp.ReadCheck (loadLinked e.text 0) (sites.hash+245) (sites.hash+338))
-    (caller : SliceCaller e v (e.start+258) b a) (abi : BaseArgs e.v v e.start b)
-    (slots : HashSlots e v u 136) (active : HashOp.Active e.domain v u (e.start+258) a)
+    (caller : SliceCaller e v (e.start+265) b a) (abi : BaseArgs e.v v e.start b)
+    (slots : HashSlots e v u 136) (active : HashOp.Active e.domain v u (e.start+265) a)
     (index : u 19 = n) (endAt : readLE a 1 (HashOp.base v+120) = stop.toNat)
     (field : readLE a 1 (HashOp.base v+104) = packed.toNat)
     (span : ChainSeed e v a p xs)

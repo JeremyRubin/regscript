@@ -44,7 +44,7 @@ theorem BaseHandler.computeReduction
     (abi : BaseArgs e.v t e.start b)
     (mapped : Mapped e.domain 1648 (BaseOp.base t))
     (hit : Link.AtPC e.text e.domain s fuel (sites.base+56) u m)
-    (active : BaseOp.ByteCaller e.domain t u (e.start+258) m)
+    (active : BaseOp.ByteCaller e.domain t u (e.start+265) m)
     (bits : u 10 = flags.toNat) (valid : flags.toNat / 8 % 16 < 6)
     (selector : readLE m 1 (BaseOp.base t+1583) = r.toNat)
     (saved : readLE m 1 (BaseOp.base t+1559) = flags.toNat)

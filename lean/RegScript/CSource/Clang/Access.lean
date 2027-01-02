@@ -148,7 +148,8 @@ def sites (p : Program) : Option (List (String × Expr)) := do
   guard (p.params.all (fun v => v.init.isNone))
   let ns ← stmt p.body {}
   guard (ns.names.all (fun n =>
-    ["LL_DEFAULT","OF_DEFAULT","ML_DEFAULT","ML_BASE","ML_BITS","LL_BASE","LL_BITS"].contains n))
+    ["LL_DEFAULT","OF_DEFAULT","ML_DEFAULT","ML_BASE","ML_BITS","LL_BASE","LL_BITS"].contains n ||
+      (p.name == "rs_packed_alu" && ["alu_groups","alu_kinds"].contains n)))
   return ns.sites.map (p.name,·)
 
 def checked (p : Program) : Bool := (sites p).isSome

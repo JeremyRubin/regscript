@@ -28,7 +28,7 @@ theorem Scope.packedCursor {activation : Activation} {dir : ReleaseControl.Direc
   rw [header, tag, (Scope.readByte rest2).1]
 
 theorem Control.packedNot (ctrl : Control e (Cells e lengths storage))
-    (address : e.addr = 0x1b4f0)
+    (address : e.addr = 0x1b658)
     (code : ControlCode e.text e.bytes e.addr e.site e.start l policy take reader)
     (dispatch : MoveCode e.text e.start byte policy)
     (linked : PolicyOp.Unary.Linked e.text e.bytes e.addr policy operand source putBool)
@@ -66,9 +66,9 @@ theorem Control.packedNot (ctrl : Control e (Cells e lengths storage))
     rw [← address, Scope.packedCursor paid.before.head] at state
     rw [← address] at code
     obtain ⟨p, u, written, next, call, sp, returned⟩ :=
-      unaryWrite hit saved args spills state ctrl.entry space address code linked.code put
+      unaryWrite hit (.packed code.effect saved args spills) state ctrl.entry space address code linked.code put
     refine write (args := [10,sel]) (rest := rest) (xs := notValue xs) paid call
-      (written.trans read) (by simpa [bodyCost] using next) ⟨by omega, by omega⟩ ?_ fits (Nat.zero_le _) returned
+      (written.trans read) (by simpa [bodyCost] using next) sp ?_ fits (Nat.zero_le _) returned
     intro _
     exact .inl ⟨by omega, by rw [notValue.length]; omega⟩
 

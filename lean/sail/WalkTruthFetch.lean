@@ -35,7 +35,7 @@ theorem Resolve.immediate (kind : SourceOp.Immediate sel) :
 theorem TruthCode.evaluate (code : TruthCode (loadLinked text 0) start source)
     (image : Link.Image text)
     (select : SourceOp.Code (loadLinked text 0) source)
-    (hit : Link.AtPC text domain s fuel (start+487) w a)
+    (hit : Link.AtPC text domain s fuel (start+496) w a)
     (live : Frame domain v pc w a) (h : Caller domain v pc p len)
     (cursor : readLE a 8 (v 12+16) = pos)
     (fields : Target v w a n mid stop)

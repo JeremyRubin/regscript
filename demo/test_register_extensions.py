@@ -6,21 +6,84 @@ from hashlib import sha256
 import unittest
 
 from fips205_spend import make_p2mr_transaction
+from inline_repeat import compact_size
 from p2mr_transport import encode_program
 from register_auth import TxInput
 from register_deque import ARRAY_FLAG, BLOCK_COMPUTE_LIMIT, BankOp, bank_op, bank_source, deque_program
 from register_encoding import (
     CHAIN_WITNESS, IV_SELECTOR, TxField, branch, chain_byte, constant, hash_segments, join_segments,
-    loadpath, sha256stream, slice_value, specstr, tapbranch, trim, trim_all, txget, verify_equal,
+    loadpath, policy_op, sha256stream, slice_value, specstr, tapbranch, trim, trim_all, txget, verify_equal,
 )
 from register_fips205 import emit, static_repeat
 from register_policy import PolicyOp, WordFormat, word
 from register_validation import RegisterInput, verify_register_transaction
 from register_vm import (
-    DEQUE_LEAF_VERSION, Op, PackedMachine, execute_register, hash_widths, policy_op, scan_program, stack_items,
+    DEQUE_LEAF_VERSION, Op, PackedMachine, execute_register, hash_widths, scan_program, stack_items,
 )
 from script_vm import ScriptFailure, p2mr_root, tagged_hash
 from test_register_packed import run_packed as run
+
+
+class PackedAluTests(unittest.TestCase):
+    def test_binary_results_and_prices(self):
+        # b3 and b2 distinguish logical truth from a bitwise operation.
+        cases = (
+            (PolicyOp.ADD, word(5)), (PolicyOp.SUB, word(1)), (PolicyOp.NUMEQUAL, word(0)),
+            (PolicyOp.LT, word(0)), (PolicyOp.AND, b"\x02"), (PolicyOp.OR, b"\x03"),
+            (PolicyOp.XOR, b"\x01"), (PolicyOp.EQUAL, word(0)),
+            (PolicyOp.BOOLAND, word(1)), (PolicyOp.BOOLOR, word(1)),
+        )
+        for op, expected in cases:
+            with self.subTest(op=op):
+                code = policy_op(op, 2, 0x13, 0x12)
+                self.assertEqual((code[0], len(code)), (0x82, 3))
+                vm = run(deque_program([], code), budget=2 + (op == PolicyOp.EQUAL))
+                self.assertEqual((vm.registers[2], vm.budget), (expected, 0))
+
+    def test_literal_aliases_and_both_reads(self):
+        op = partial(policy_op, PolicyOp.ADD, 3)
+        self.assertEqual(op(0, 1), bytes.fromhex("83 00 01"))
+        self.assertEqual(op(0x2f, 0), op(0, 0x10))
+        self.assertEqual(policy_op(PolicyOp.SUB, 0, 0x11, 0), bytes.fromhex("80 11 20"))
+        self.assertNotEqual(policy_op(PolicyOp.EQUAL, 0, 0, 0x20), policy_op(PolicyOp.EQUAL, 0, 0, 0x10))
+        for kind, literal in ((PolicyOp.BOOLAND, 0x10), (PolicyOp.BOOLOR, 0x11)):
+            with self.assertRaises(ScriptFailure):
+                run(deque_program([], policy_op(kind, 0, literal, bank_source(0, 0))))
+        for source in (15, 0x31, 0x3f, 0x80):
+            with self.assertRaises(ValueError):
+                op(source, 1)
+        # Accidentally using a stack-leaf effect must not emit a SUCCESS marker.
+        with self.assertRaises(ValueError):
+            policy_op(PolicyOp.VERIFY, 0, 0)
+
+    def test_group_boundaries_and_invalid_boolean_literals(self):
+        for body in (b"\x80", b"\x8f\xf8"):
+            with self.assertRaises(ScriptFailure):
+                scan_program(deque_program([], branch(0x10, body)))
+        marker = bytes.fromhex("8f f8 20")
+        code = deque_program([], branch(0x10, marker) + b"\x52")
+        self.assertEqual(run(code, b"unused").dispatched, 0)
+        for body in (bytes.fromhex("80 f8 1f"), bytes.fromhex("80 f7 ff")):
+            self.assertFalse(scan_program(deque_program([], body))[2])
+        invalid = bytes.fromhex("80 40 12")
+        self.assertEqual(run(deque_program([], branch(0x10, invalid))).dispatched, 1)
+        with self.assertRaisesRegex(ScriptFailure, "boolean literal"):
+            run(deque_program([], invalid))
+
+    def test_single_scalar_join_discount(self):
+        copy = join_segments(0, 0x21)
+        self.assertEqual(policy_op(PolicyOp.MOVE, 0, 0x21), copy)
+        with self.assertRaises(ValueError):
+            policy_op(PolicyOp.MOVE, 0, stack_items(1))
+        for body, ticks, value in (
+            (copy, 2, bytes(256)),
+            (join_segments(0, 0x21, framed=True), 37, word(256) + bytes(256)),
+            (join_segments(15, 0x13) + join_segments(0, stack_items(1)), 6, b"\x03"),
+            (join_segments(0, 0x10, 0x20), 5, b"\0"),
+        ):
+            with self.subTest(body=body):
+                vm = run(deque_program([], body), budget=ticks)
+                self.assertEqual((vm.budget, vm.registers[0]), (0, value))
 
 
 class TrimTests(unittest.TestCase):
@@ -254,7 +317,7 @@ class TransactionTests(unittest.TestCase):
         self.assertEqual(vm.registers[1:6], [incremented, one, one, b"\x01\x86\xa1", incremented])
 
     def test_every_field(self):
-        body = b"".join(txget(i, field, 0x10 if i >= 6 else None) for i, field in enumerate(TxField))
+        body = b"".join(txget(i, field, 0x10 if field.indexed else None) for i, field in enumerate(TxField))
         code = deque_program([], body)
         tx = make_p2mr_transaction(code, b"\x50\x42", leaf_version=DEQUE_LEAF_VERSION)
         context = tx.context
@@ -264,15 +327,68 @@ class TransactionTests(unittest.TestCase):
             bytes.fromhex("02000000"), bytes(4), bytes.fromhex("01000000"), bytes.fromhex("01000000"),
             bytes(4), b"\x01", leaf, context.input_outpoint, context.input_sequence,
             (100_000).to_bytes(8, "little"), context.input_scriptpubkey,
-            tx.serialized_output[:8], b"\x51",
+            tx.serialized_output[:8], b"\x51", word(100_000), word(10_000),
         ]
-        ticks = (len(code) + 7) // 8 + sum(1 + (len(v) + 7) // 8 for v in expected)
+        ticks = (len(code) + 7) // 8 + len(expected)
         vm = PackedMachine([b""], context, leaf, None, ticks, research=False)
         vm.execute(code, tx_inputs=inputs)
-        self.assertEqual((vm.registers[:13], vm.budget), (expected, 0))
+        self.assertEqual((vm.registers[:len(expected)], vm.budget), (expected, 0))
+        execute = partial(execute_register, code, [b""], tx.control_block,
+                          sighash_context=context, annex=context.annex)
+        self.assertEqual(execute(compute_ticks=ticks).budget_remaining, 0)
         with self.assertRaisesRegex(ScriptFailure, "budget"):
-            execute_register(code, [b""], tx.control_block, sighash_context=context, annex=context.annex,
-                             compute_ticks=ticks - 1)
+            execute(compute_ticks=ticks - 1)
+
+    def test_transaction_totals(self):
+        total, fee = TxField.SPENDING_TOTAL, TxField.TX_FEE
+        self.assertEqual(txget(0, total) + txget(1, fee), bytes.fromhex("b0300d b1300e"))
+        for field in (total, fee):
+            with self.assertRaisesRegex(ValueError, "index arity"):
+                txget(0, field, 0x10)
+
+        class Outputs(tuple):
+            visits = 0
+
+            def __iter__(self):
+                self.visits += 1
+                return super().__iter__()
+
+        # Both scripts see the whole transaction, including an unrelated
+        # input and an output whose script cannot be read into a register.
+        code = deque_program([], static_repeat(8, txget(0, total), txget(1, fee))
+                             + policy_op(PolicyOp.SUB, 2, 0, 1)
+                             + verify_equal(0, word(210_000))
+                             + verify_equal(1, word(123))
+                             + verify_equal(2, word(209_877)))
+        tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION)
+        payments = ((200_000, b""), (9_877, bytes(521)))
+        encoded = b"".join(word(n) + compact_size(len(s)) + s for n, s in payments)
+        outputs = Outputs(payments)
+        ctx = replace(tx.context, outputs=outputs, sha_outputs=sha256(encoded).digest())
+        first = RegisterInput(ctx, (b"", code, tx.control_block))
+        last = replace(first, context=replace(ctx, input_index=2, input_outpoint=bytes([2]) * 36))
+        verify = partial(verify_register_transaction, (first, 1, last), BLOCK_COMPUTE_LIMIT)
+        peer = TxInput(bytes(36), bytes(4), 10_000, b"")
+        _, receipts = verify(other_inputs={1: peer})
+        self.assertEqual(len(receipts), 2)
+        self.assertEqual(outputs.visits, 1)
+        wrong = replace(last, context=replace(last.context, sha_outputs=bytes(32)))
+        with self.assertRaisesRegex(RuntimeError, "conflicting transaction outputs"):
+            verify_register_transaction((first, 1, wrong), BLOCK_COMPUTE_LIMIT, other_inputs={1: peer})
+        with self.assertRaisesRegex(RuntimeError, "host omitted"):
+            verify()
+        with self.assertRaisesRegex(RuntimeError, "out of range"):
+            verify(other_inputs={1: replace(peer, amount=(1 << 64) - 1)})
+
+    def test_tx_fee_requires_valid_outputs(self):
+        code = deque_program([], txget(0, TxField.TX_FEE) + verify_equal(0, word(0)))
+        tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION)
+        execute = partial(execute_register, code, [b""], tx.control_block)
+        execute(sighash_context=replace(tx.context, input_amount=90_000, sha_amounts=sha256(word(90_000)).digest()))
+        with self.assertRaisesRegex(RuntimeError, "host omitted transaction outputs"):
+            execute(sighash_context=replace(tx.context, outputs=None))
+        with self.assertRaisesRegex(RuntimeError, "exceeding spent inputs"):
+            execute(sighash_context=replace(tx.context, outputs=((100_001, b""),)))
 
     def test_current_path_and_replacement(self):
         # A scratch bank begins full and its physical start moves before the first load.
@@ -344,15 +460,19 @@ class TransactionTests(unittest.TestCase):
             self.assertFalse(scan_program(deque_program([], body))[2])
             with self.assertRaises(ScriptFailure):
                 scan_program(deque_program([], branch(0x10, body[:-1])))
-        self.assertTrue(scan_program(bytes.fromhex("00 b0 30 0d"))[2])
+        self.assertTrue(scan_program(bytes.fromhex("00 b0 30 0f"))[2])
         code = deque_program([], txget(15, TxField.OUTPUT_SCRIPT, 0x10))
         for size in (0, 520, 521):
             tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION, output_scriptpubkey=bytes(size))
+            execute = partial(execute_register, code, [b""], tx.control_block, sighash_context=tx.context)
             if size <= 520:
-                execute_register(code, [b""], tx.control_block, sighash_context=tx.context)
+                # One entry tick and one dispatch, including the largest stack write.
+                self.assertEqual(execute(compute_ticks=2).budget_remaining, 0)
+                with self.assertRaisesRegex(ScriptFailure, "budget"):
+                    execute(compute_ticks=1)
             else:
                 with self.assertRaisesRegex(ScriptFailure, "exceeds"):
-                    execute_register(code, [b""], tx.control_block, sighash_context=tx.context)
+                    execute()
         for field in (TxField.INPUT_AMOUNT, TxField.OUTPUT_SCRIPT):
             code = deque_program([], txget(0, field, 0x11))
             tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION)

@@ -43,10 +43,11 @@ theorem initialStep
   have := paid.op.call.reader
   have writes : VisitWrites e.v m z := fun i sp pos => h.same i (by omega) (by omega)
   have updated := paid.constantState entry writes more
-  have bound : 0x484 + 7 * 40 ≤ e.bytes.length := image ▸ exec_initial_rom.1
+  have bound := exec_initial_rom.1
+  rw [← image] at bound
   have rom := updated.rom.toRodata
   rw [origin] at rom
-  have call : WriteCall e s t m writer (e.start+5983) (b.toNat%16) (InitialState.pointer id)
+  have call : WriteCall e s t m writer (e.start+6066) (b.toNat%16) (InitialState.pointer id)
       (InitialState.bytes rodata (id.toNat-16)) := by
     refine ⟨h.fits caller called, h.link, h.machine.trans paid.op.call.machine, h.dst, h.ptr,
       h.size.trans (InitialState.length ..).symm, ?_, n, called⟩

@@ -14,7 +14,7 @@
 
 One SHRINCS public key gives a wallet 256 stateful signing positions
 and a stateless fallback. A fresh BXMSS-8 position produces a
-**884-byte** raw witness. A wallet that has exhausted those positions or
+**882-byte** raw witness. A wallet that has exhausted those positions or
 lost its signing records can still spend with a **6,007-byte** witness.
 The P2MR output commits to one RegScript verifier for each path. Both
 sizes include the entire witness without an annex.
@@ -70,21 +70,30 @@ The programs embed all 48 public key bytes and the ten-byte encoded
 context `0008 || "bitcoin0"`. Each stores the context and the
 opposite branch's root together in a single 26-byte literal.
 
-**Stateful program S (186 bytes)**
+**Stateful program S (184 bytes)**
 
 ```text
-002110 <sf_root> 2f01162201f70f102f10 <seed>
-6002402d030164030227032f1a0008626974636f696e30 <sl_root>
+002110
+<sf_root>
+2f01162201f70f102f10
+<seed>
+6002402d030164030227032f1a0008626974636f696e30
+<sl_root>
 df001fbf43420104811f5f8204050216af0004812805960cfb00a7060000c781
 f0b90b2a501f0aefff370f6f04000409302901111faf000409299fb690290112
-2501f850071ebf15400810b7260306b8a600c733030007b22705301fef000227
-03092981c140
+2501f850071c6f01400810872306b8a600c73303000782252f1fef0002270309
+2981c140
 ```
 
 **Stateless program F (192 bytes)**
 
 ```text
-0006102410 <seed> 2510 <sl_root> 2f1a0008626974636f696e30 <sf_root>
+0006102410
+<seed>
+2510
+<sl_root>
+2f1a0008626974636f696e30
+<sf_root>
 df00119f0604058118970604012439388c243a28b7095004626e04042d300953
 30001e6b030e130a50090f3c48000d4c300c0d047f0b0c8d6fff1daf0e140a28
 899f1afb00a0400f01b029009f0013046c018150220befff3d0f6f050e100a23
@@ -209,18 +218,18 @@ management are separate obligations. [Interpreter verification](register-script.
 
 Both signed vectors spend the same 100,000-satoshi P2MR prevout and
 pay 90,000 satoshis back to its scriptPubKey,
-`5220519663e850981f4c2c5295af2d1ea8262cb8452118f1b4fd830cc892f7d1ca7c`.
+`5220b5add2f84e2f80f66c07bc095ab364fe7ce4717b5f01fe444947e14bb9341123`.
 The test public key is
-`12aa71370d344c9d4e44ff5efd45641624cef0b3f61077d5257a95d531a2c187549a8565fb3cb0d468e6126761b920f0`.
-The fixture uses a separate key from the earlier signing context. The
+`84a02885bd729f071a7ca259e85e2f738a377158f882fb386feb7ff5b1e3bad259af6032cc3cc50a5ac5f453b380fa69`.
+The fixture uses a fresh test key for the new encoding. The
 stateful path uses index 143. The generator verifies both alternatives
 with the upstream signer.
 [Stateful vector](demo/vectors/deque/shrincs-stateful.json) · [Stateless vector](demo/vectors/deque/shrincs-stateless.json)
 
 | Path | Program B | Stream B | Witness B | Transaction WU | Executed ticks | Default CU |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Stateful | 186 | 659 | 884 | 1,262 | 1,066 | 1,048 |
-| Stateless | 192 | 5,776 | 6,007 | 6,385 | 5,753 | 6,171 |
+| Stateful | 184 | 659 | 882 | 1,260 | 1,050 | 1,046 |
+| Stateless | 192 | 5,776 | 6,007 | 6,385 | 5,948 | 6,171 |
 
 The stateful path executes 114 instructions and the stateless path
 executes 284. Both signed spends use the raw program and omit the annex and
@@ -265,9 +274,9 @@ compression blocks.
 
 | Context | Program bytes S / F | Inner hash bytes S / F | Blocks S / F |
 | --- | ---: | ---: | ---: |
-| `bitcoin0` | 186 / 192 | 115 / 106 | 2 / 2 |
-| `bitcoin-tx` | 188 / 194 | 117 / 108 | 2 / 2 |
-| Raw SHA-256 digest of `bitcoin-tx` | 210 / 216 | 139 / 130 | 3 / 3 |
+| `bitcoin0` | 184 / 192 | 115 / 106 | 2 / 2 |
+| `bitcoin-tx` | 186 / 194 | 117 / 108 | 2 / 2 |
+| Raw SHA-256 digest of `bitcoin-tx` | 208 / 216 | 139 / 130 | 3 / 3 |
 
 The context follows signature-specific bytes, so its SHA-256
 midstate cannot be reused. The common first block worth caching

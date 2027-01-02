@@ -18,7 +18,7 @@ variable {domain : Nat → Prop} {v u w : Registers} {pc p len start site take f
 
 theorem Reader.first (r : Reader text start site take)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+60) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+377))
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+385))
     (input : OperandReader (v 12) p len a bs) (dst : w 8 = base v+40) (short : w 9 = 48)
     (inferred : w 10 = usual f b) (field : w 12 = rv.signed 8 f.toNat) (data : w 11 = ptr)
     (borrow : Borrowed domain (layout.bottom v+8) ptr 3 a (f::x::b::bs)) :

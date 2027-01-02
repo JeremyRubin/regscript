@@ -13,7 +13,7 @@ from routines.field_words import call_operands, lower
 from register_policy import word
 from query_loop import match_queries, query_blocks
 from replay import upstream_fixture
-from register_vm import MAX_ITEM, STACK_DEST, PolicyOp, policy_const, policy_op
+from register_vm import MAX_ITEM, STACK_DEST, policy_const
 from script_vm import encode_script_num
 
 
@@ -104,9 +104,10 @@ class Calls:
                 # Keep x + P in the destination register until SUB consumes
                 # it. The prime already lives in r14 for the reduction.
                 inputs = (step.inputs[0], steps[i].inputs[1])
+                code = self.lower(step, [0, PRIME], [2])
                 step = steps[i]
                 i += 1
-                code = policy_op(PolicyOp.ADD, 2, 0, PRIME) + self.lower(step, [2, 1], [2])
+                code += self.lower(step, [2, 1], [2])
             else:
                 arity = len(inputs)
                 end = arity + len(step.outputs)

@@ -74,10 +74,10 @@ def Copied (text : List Nat) (domain : Nat → Prop) (v : Registers)
     (pc start : Nat) (m : RAM) (tag : UInt8) (i n total : Nat) (pre x : Bytes) (back : Cpu) :=
   ∃ t a k, Loop domain v t pc a tag i total pre.length ∧ t 10 = n ∧ t 11 = x.length ∧
     Outside v a m ∧ SourceOp.Borrow domain a (base v+192) (pre++x) ∧
-    Link.AtPC text domain back k (start+145) t a
+    Link.AtPC text domain back k (start+177) t a
 
 theorem Code.copySpan (code : Code (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+139) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+171) w m)
     (loop : Loop domain v w pc m tag i total pre.length)
     (mapped : Mapped domain 3904 (base v)) (bound : i < 64)
     (size : w 12 = x.length) (len : readLE m 8 (base v+1248+16 * i) = x.length)
@@ -90,14 +90,14 @@ theorem Code.copySpan (code : Code (loadLinked text 0) start)
   have := loop.stack.fits 2
   have := src.room
   let t := put (put w 11 p) 10 (rv.plus (w 24) (w 22))
-  have prep : Link.AtPC text domain s (fuel+2) (start+141) t m := by
+  have prep : Link.AtPC text domain s (fuel+2) (start+173) t m := by
     apply hit.then_segment image (by decide)
     have prev : rv.plus (base v+1248+16 * i) (2^64-8) = base v+1240+16 * i := by
       simp only [rv, add]; omega
     rw [code.copy, loop.cursor, prev]
     exact Link.Reaches.load (fun k lo hi => mapped k (by omega) (by omega))
       ptr (Link.Reaches.tail _ _ _ _)
-  let u := put t 1 (address (start+143))
+  let u := put t 1 (address (start+175))
   have call : Link.AtPC text domain s (fuel+2+2) 49152 u m :=
     prep.then_tail image (by decide) (Replay.direct_call code.memcpy _)
   have held : Loop domain v u pc m tag i total pre.length := by
@@ -109,7 +109,7 @@ theorem Code.copySpan (code : Code (loadLinked text 0) start)
     rw [loop.output, loop.offset]; exact Nat.mod_eq_of_lt (by omega)
   have source : u 11 = p := rfl
   have length : u 12 = x.length := size
-  have abi : Link.CopyCall domain u (start+143) := by
+  have abi : Link.CopyCall domain u (start+175) := by
     refine ⟨⟨rfl, by omega, fun k lo hi => mapped k (by omega) (by omega),
       by omega, fun k lo hi => src.mapped k (by omega) (by omega)⟩, by omega⟩
   refine .copy call abi ?_
@@ -118,7 +118,7 @@ theorem Code.copySpan (code : Code (loadLinked text 0) start)
   let a := Link.moveBytes m (base v+192+pre.length) p x.length
   have keep : Outside v a m := fun k outside => if_neg (by omega)
   have after := held.host regs keep
-  have next : Link.AtPC text domain back 2 (start+145) (put (put r 11 x.length) 10 n) a := by
+  have next : Link.AtPC text domain back 2 (start+177) (put (put r 11 x.length) 10 n) a := by
     apply image.segment (by decide) ready cover
     rw [code.resume, after.cursor, after.table,
       show rv.plus (base v+1248+16 * i) 0 = base v+1248+16 * i from Nat.mod_eq_of_lt (by omega),

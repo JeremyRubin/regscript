@@ -21,12 +21,12 @@ theorem BaseHandler.chainSegments
     (code : SegmentCode (loadLinked e.text 0) sites.segments start sites.source)
     (abi : BaseArgs e.v v e.start b)
     (ready : WriteState e lengths storage k pos (count::(tags++rest)) st m work calls cursor)
-    (frame : HashOp.Active e.domain v u (e.start+258) m)
+    (frame : HashOp.Active e.domain v u (e.start+265) m)
     (link : u 1 = address pc) (machine : u 10 = v 10) (readerEq : u 11 = v 11)
     (buffer : u 12 = HashOp.base v+184) (dest : u 13 = HashOp.base v+136)
     (size : count.toNat = tags.length)
     (hit : Link.AtPC e.text e.domain s fuel sites.segments u m) :
-    ∃ w, Preserved u w ∧ HashSlots e v w 136 ∧ HashOp.Active e.domain v w (e.start+258) m ∧
+    ∃ w, Preserved u w ∧ HashSlots e v w 136 ∧ HashOp.Active e.domain v w (e.start+265) m ∧
       SegmentReturn e s w pc lengths storage k (pos+1+tags.length) rest m calls cursor
         (SegmentOp.decode k.ids.head? tags st) := by
   let w := put u 14 count.toNat
@@ -85,10 +85,10 @@ theorem HashSlots.beforeCount {slot offset size value : Nat}
 /-- The decoded starting index survives in s3 across the segment call. -/
 theorem HashSlots.resumeChain {ok : Bool}
     (slots : HashSlots e v w 136) (abi : BaseArgs e.v v e.start b)
-    (frame : HashOp.Active e.domain v w (e.start+258) m)
+    (frame : HashOp.Active e.domain v w (e.start+265) m)
     (answer : PolicyOp.Answer e.text e.domain s w pc a ok)
     (saved : SegmentSaved e w a m) :
-    ∃ n t, HashOp.Active e.domain v t (e.start+258) a ∧ t 10 = ok.toNat ∧
+    ∃ n t, HashOp.Active e.domain v t (e.start+265) a ∧ t 10 = ok.toNat ∧
       t 19 = w 19 ∧ Link.AtPC e.text e.domain s n pc t a := by
   obtain ⟨n, t, held, status, hit⟩ := answer
   have := slots.sp

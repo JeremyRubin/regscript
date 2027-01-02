@@ -80,7 +80,8 @@ private theorem fixed_eq : fixed = Wire.fixed := by
   rfl
 
 private def txWidth (field : UInt8) : Option Nat :=
-  if field.toNat < 6 then some 2 else if field.toNat < 13 then some 3 else none
+  if field.toNat ≥ 15 then none
+  else if 6 ≤ field.toNat ∧ field.toNat < 13 then some 3 else some 2
 
 private theorem txWidth_eq (field : UInt8) :
     txWidth field = (Extensions.query field).map
@@ -121,7 +122,7 @@ theorem frame_eq (op : Opcode) (dst : Nat) (wire : Bytes) :
 def reader : FrameReader := fun d mode loops h tail =>
   match opcode h tail with
   | some op => (frame op (h.toNat % 16) tail).map ReleaseControl.Frame.ordinary
-  | none => CompiledScan.read d mode loops h tail
+  | none => Extensions.Alu.scan h tail fun _ => CompiledScan.read d mode loops h tail
 
 theorem reader_eq : reader = Extensions.reader := by
   funext d mode loops h tail

@@ -13,13 +13,13 @@ set_option maxHeartbeats 1200000
 
 structure Exit (text : List Nat) (start : Nat) : Prop where
   image : Link.Image text
-  pop : Link.Epilogue (loadLinked text 0) (start+22) 32 slots
-  taken : ∀ op w, runSegment (loadLinked text 0) op 1 (start+20) w =
-    .tail (address (start+21)) (put w 12 (op.plus (w 10) 0))
-  result : ∀ op w, runSegment (loadLinked text 0) op 1 (start+21) w =
-    .tail (address (start+22)) (put w 10 (op.plus (w 12) 0))
+  pop : Link.Epilogue (loadLinked text 0) (start+20) 32 slots
+  taken : ∀ op w, runSegment (loadLinked text 0) op 1 (start+18) w =
+    .tail (address (start+19)) (put w 12 (op.plus (w 10) 0))
+  result : ∀ op w, runSegment (loadLinked text 0) op 1 (start+19) w =
+    .tail (address (start+20)) (put w 10 (op.plus (w 12) 0))
   fail : ∀ op w, runSegment (loadLinked text 0) op 2 (start+61) w =
-    .tail (address (start+21)) (put w 12 (op.plus 0 0))
+    .tail (address (start+19)) (put w 12 (op.plus 0 0))
 
 def Reply (v : Registers) (p len : Nat) (a : RAM) (status : Nat) : Option Wire.Frame → Prop
   | none => status = 0
@@ -42,7 +42,7 @@ theorem Reply.small (ok : Reply v p len a k frame) : k < 2^64 := by
   | some f => cases f <;> simp only [Reply] at ok <;> omega
 
 theorem Exit.finish (code : Exit text start)
-    (hit : Link.AtPC text domain s fuel (start+21) w a)
+    (hit : Link.AtPC text domain s fuel (start+19) w a)
     (h : Active v m w a s0) (r : Resources domain v p len pc)
     (ok : Reply v p len a (w 12) frame) :
     Done text domain s v pc p len m frame := by
@@ -60,7 +60,7 @@ theorem Exit.reject (code : Exit text start)
     (h.write 12 _ (by decide)) r rfl
 
 theorem Exit.afterTake (code : Exit text start)
-    (hit : Link.AtPC text domain s fuel (start+20) w a)
+    (hit : Link.AtPC text domain s fuel (start+18) w a)
     (h : Active v m w a s0) (r : Resources domain v p len pc)
     (ok : Reply v p len a (w 10) frame) :
     Done text domain s v pc p len m frame := by

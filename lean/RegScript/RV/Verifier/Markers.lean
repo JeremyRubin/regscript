@@ -12,32 +12,32 @@ set_option maxHeartbeats 6000000
 def walkStep := 1340
 
 theorem effect_table :
-    dataAddress = 0x1b4f0 ∧
+    dataAddress = 0x1b658 ∧
     readLE (fun i => (rodata[i]?.getD 0).toUInt8) 4 12 = address (walkStep+187) := by
   decide +kernel
 
 private theorem branch (op : Alu) (w : Registers) (k : Nat) :
     runSegment code op (k+2) (walkStep+187) w =
       let t := put w 10 (op.plus 0 83)
-      if w 14 ≠ op.plus 0 83 then runSegment code op k (walkStep+277) t
+      if w 14 ≠ op.plus 0 83 then runSegment code op k (walkStep+266) t
       else runSegment code op k (walkStep+189) t := rfl
 
 private theorem group (op : Alu) (w : Registers) (k : Nat) :
-    runSegment code op (k+4) (walkStep+277) w =
+    runSegment code op (k+4) (walkStep+266) w =
       let diff := op.plus (w 14) (2^64-92)
       let offset := op.mask diff 255
       let t := put (put (put w 10 diff) 11 offset) 10 (op.plus 0 2)
-      if op.plus 0 2 < offset then runSegment code op k (walkStep+289) t
-      else runSegment code op k (walkStep+281) t := rfl
+      if op.plus 0 2 < offset then runSegment code op k (walkStep+296) t
+      else runSegment code op k (walkStep+270) t := rfl
 
 private theorem mask (op : Alu) (w : Registers) :
-    runSegment code op 5 (walkStep+289) w =
+    runSegment code op 5 (walkStep+296) w =
       let bitmap := op.plus 65536 (2^64-997)
       let shifted := op.right bitmap (w 13 % 64)
       let bit := op.mask shifted 1
       let t := put (put (put (put w 11 65536) 11 bitmap) 11 shifted) 11 bit
       if bit ≠ 0 then .tail (address (walkStep+160)) t
-      else .tail (address (walkStep+294)) t := rfl
+      else .tail (address (walkStep+301)) t := rfl
 
 /-- The high nibble selects table slot three. From that slot's target
 to the epilogue neither retired encoding fetches an operand. The return

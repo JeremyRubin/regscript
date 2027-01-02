@@ -76,6 +76,7 @@ private theorem effectFields (family : b.toNat / 16 = 5) (normal : ¬extended b)
   have parsed : ReleaseEffectFields.control b (args ++ rest) = some (.op args rest) := by
     rw [← Effect.physical dir defn loops ok,
       ReleaseRange.physical, Extensions.reader, plain]
+    simp only [Extensions.Alu.scan_other (h := b) (by omega)]
     change (ReleaseRange.physical frame dir defn loops b (args ++ rest)) = _
     rw [ReleaseRange.physical, read]
     rfl
@@ -86,6 +87,7 @@ private theorem effectFields (family : b.toNat / 16 = 5) (normal : ¬extended b)
   exact .effect (effectRoute ok) ok assigned parsed
 
 private theorem fallback (plain : Extensions.opcode b (args ++ rest) = none)
+    (nonAlu : b.toNat / 16 ≠ 8)
     (read : frame dir defn loops b (args ++ rest) = some (.ordinary (.op args rest))) :
     OrdinaryRoute b args rest := by
   have empty : Extensions.opcode b [] = none := by
@@ -144,7 +146,13 @@ theorem decodeOrdinary
   subst tail
   unfold Extensions.reader at read
   cases op : Extensions.opcode b (args ++ rest) with
-  | none => rw [op] at read; exact fallback op read
+  | none =>
+    rw [op] at read
+    rcases Extensions.Alu.scan_cases read with ⟨old,nonAlu⟩ | bad | ⟨x,y,more,_,same,family,slot⟩
+    · exact fallback op nonAlu old
+    · cases bad
+    · cases same
+      exact .alu family slot
   | some code =>
     rw [op] at read
     obtain ⟨_, fields, eq⟩ := Option.map_eq_some_iff.mp read

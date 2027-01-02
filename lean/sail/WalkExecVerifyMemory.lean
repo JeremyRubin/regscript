@@ -73,7 +73,7 @@ theorem ExecutionState.verifyMeter {next : Work}
 theorem WalkCaller.verifyStatus {ok : Bool}
     (frame : WalkCaller domain v w t caller pc m site owner)
     (code : EffectCode text bytes addr start policy) (saved : WalkSpills v a m)
-    (answer : PolicyOp.Answer text domain s t (start+442) a ok) :
+    (answer : PolicyOp.Answer text domain s t (start+426) a ok) :
     AtStatus text domain s v caller pc a site owner (stepStatus ok.toNat) := by
   obtain ⟨_, u, kept, result, hit⟩ := answer
   rw [← result]
@@ -82,7 +82,7 @@ theorem WalkCaller.verifyStatus {ok : Bool}
 theorem WalkCaller.packedPolicyStatus {ok : Bool}
     (frame : WalkCaller domain v w t caller pc m site owner)
     (code : EffectCode text bytes addr start policy) (saved : WalkSpills v a m)
-    (answer : PolicyOp.Answer text domain s t (start+532) a ok) :
+    (answer : PolicyOp.Answer text domain s t (start+541) a ok) :
     AtStatus text domain s v caller pc a site owner (stepStatus ok.toNat) := by
   obtain ⟨_, u, kept, result, hit⟩ := answer
   rw [← result]

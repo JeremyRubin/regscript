@@ -41,7 +41,7 @@ theorem TapCaller.reject (h : TapCaller e w t v b m)
     (layout : ExtensionOp.Layout (loadLinked e.text 0) ext)
     (route : Tap.Route (loadLinked e.text 0) ext start)
     (code : Tap.Code (loadLinked e.text 0) start sites.byte sites.operand word sha writer)
-    (frame : Tap.Frame e.domain v q (ext+393) m)
+    (frame : Tap.Frame e.domain v q (ext+408) m)
     (status : q 10 = 0) (hit : Link.AtPC e.text e.domain s fuel (start+203) q m)
     (kept : CallerBytes e.v e.workspace e.width e.owner (storageBytes e.dir) e.initial m) :
     e.result none s := by
@@ -54,11 +54,11 @@ theorem BaseHandler.tapEnter
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (simple : Extended.Simple (loadLinked e.text 0) ext sites.byte)
     (route : Tap.Route (loadLinked e.text 0) ext start)
-    (below : 0x1bbe0 ≤ e.v 2-execStackDepth)
+    (below : 0x1c550 ≤ e.v 2-execStackDepth)
     (dst : b.toNat%16 < 15)
     (h : ExtensionEntry e lengths storage k pos rest b st s a m work calls cursor
       (ext+60) w t u) :
-    ∃ v n, TapCaller e w t v b m ∧ Tap.Stack e.domain v (ext+393) ∧
+    ∃ v n, TapCaller e w t v b m ∧ Tap.Stack e.domain v (ext+408) ∧
       Link.AtPC e.text e.domain s n start v m := by
   obtain ⟨n, hit⟩ := h.hit
   have image := handler.move.image
@@ -73,7 +73,7 @@ theorem BaseHandler.tapEnter
   rw [if_pos (show y 19 = 0 from h.execute)] at mode
   have setup := (first.then_tail image (by decide) mode).then_tail image (by decide)
     (route.setup rv y)
-  let v := put (Tap.args rv y) 1 (address (ext+393))
+  let v := put (Tap.args rv y) 1 (address (ext+408))
   have call : Link.AtPC e.text e.domain s (n+2+1+3+2) start v m :=
     setup.then_tail image (by decide) (RV64.Replay.direct_call route.call _)
   have frame : ExtensionOp.Frame e.domain t v (e.start+144) m := by

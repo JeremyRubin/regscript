@@ -28,18 +28,18 @@ theorem basePending (route : handler b = 167) : Pending b :=
 structure BaseCode (text : List Nat) (start base : Nat) : Prop where
   exit : ScanExit text start
   mode : ∀ w, runSegment (loadLinked text 0) rv 1 (start+167) w =
-    if w 8 = 0 then .tail (address (start+253)) w else .tail (address (start+168)) w
-  setup : ∀ op t, runSegment (loadLinked text 0) op 3 (start+253) t =
+    if w 8 = 0 then .tail (address (start+260)) w else .tail (address (start+168)) w
+  setup : ∀ op t, runSegment (loadLinked text 0) op 3 (start+260) t =
     let u := put (put t 10 (op.plus (t 19) 0)) 11 (op.plus (t 12) 0)
     let u := put u 12 (op.plus (t 15) 0)
-    .tail (address (start+256)) u
-  call : Replay.callTarget (loadLinked text 0) (start+256) = some (address base)
-  back : ∀ op t, runSegment (loadLinked text 0) op 1 (start+258) t =
+    .tail (address (start+263)) u
+  call : Replay.callTarget (loadLinked text 0) (start+263) = some (address base)
+  back : ∀ op t, runSegment (loadLinked text 0) op 1 (start+265) t =
     .tail (address (start+144)) t
 
 structure BaseArgs (v t : Registers) (start : Nat) (b : UInt8) : Prop where
   fits : ∀ i, t i < 2^64
-  link : t 1 = address (start+258)
+  link : t 1 = address (start+265)
   sp : t 2+96 = v 2
   machine : t 10 = v 10
   reader : t 11 = v 2+10088
@@ -49,7 +49,7 @@ structure BaseArgs (v t : Registers) (start : Nat) (b : UInt8) : Prop where
 private def transfer (op : Alu) (t : Registers) (start : Nat) :=
   let u := put (put t 10 (op.plus (t 19) 0)) 11 (op.plus (t 12) 0)
   let u := put u 12 (op.plus (t 15) 0)
-  put u 1 (address (start+258))
+  put u 1 (address (start+265))
 
 private theorem values (op : Alu) (t : Registers) (start : Nat) :
     let u := transfer op t start
@@ -94,7 +94,7 @@ theorem Instruction.baseCall
 
 theorem WalkCaller.baseReturn (saved : WalkCaller domain v w t caller pc m site owner)
     (code : BaseCode text start base)
-    (kept : Preserved t u) (hit : Link.AtPC text domain s fuel (start+258) u m) :
+    (kept : Preserved t u) (hit : Link.AtPC text domain s fuel (start+265) u m) :
     AtStatus text domain s v caller pc m site owner (stepStatus (u 10)) := by
   have jump := hit.then_tail code.exit.image (by decide) (code.back rv u)
   have frame := saved.inner.keep (t := u) (a := m) (fun i _ q => kept i q) (fun _ _ _ => rfl)

@@ -34,7 +34,7 @@ def Result (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
         OperandReader (v 11) p len a rest ∧
         Span domain v a 576 i left ∧ Span domain v a 560 j right ∧
         Safe v i left ∧ Safe v j right ∧ w 10 = right.length ∧
-        Link.AtPC text domain s fuel (policy+261) w a
+        Link.AtPC text domain s fuel (policy+259) w a
     | _, _ => Answer text domain s v pc a false
 
 def Resolve (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
@@ -75,7 +75,7 @@ theorem FetchCode.start (code : FetchCode (loadLinked text 0) policy operand)
 theorem FetchCode.selectKind (code : FetchCode (loadLinked text 0) policy operand)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+28) w m)
     (active : Active domain v w pc m) (op : v 12 = kind.code.toNat) :
-    Link.AtPC text domain s (fuel+2) (if kind.binary then policy+30 else policy+260)
+    Link.AtPC text domain s (fuel+2) (if kind.binary then policy+30 else policy+258)
       (put w 10 39) m := by
   have route := code.select rv w
   dsimp only at route

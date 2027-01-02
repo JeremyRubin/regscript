@@ -13,6 +13,7 @@ structure Arms where
   split : Stmt
   primary : Expr
   policyKind : Expr
+  alu : Expr
   early : Stmt
   charge : Stmt
   sharedRepeat : Nat
@@ -40,7 +41,13 @@ def extract (header instruction control policy : Option Program) : Option Arms :
         decl,check,fee,enter,depth,loops,
         .ret (.convert .integral "Outcome" (.enumVal "COMPLETE"))] := p.body | none
   let inst ← instruction
-  let .block [_,split,first,early,_,.branch repeatTest _ .absent,
+  let .block [_,split,first,
+        .branch alu (.ret (.call "Outcome"
+          (.convert .function "Outcome (*)(Machine *, Reader *, unsigned int, _Bool)"
+            (.fn "rs_packed_alu" "Outcome (Machine *, Reader *, unsigned int, _Bool)"))
+          [.load (.param "m" "Machine *"), .load (.var "r" "Reader *"),
+           .load (.var "dst" "unsigned int"), .load (.param "scan" "_Bool")])) .absent,
+        early,_,.branch repeatTest _ .absent,
         .branch policyTest _ .absent,base,_,_,_] := inst.body | none
   let .branch primary _ .absent := first | none
   guard ((first.tree .ullong false).same (RestrictedC.Verifier.Extended.primary.tree .ullong false))
@@ -51,7 +58,7 @@ def extract (header instruction control policy : Option Program) : Option Arms :
   let .block [_,kind,assigned,_,_,_,_,test,exec] := pol.body | none
   let .branch policyKind _ .absent := assigned | none
   guard ((assigned.tree .ullong false).same (RestrictedC.Verifier.Extended.policy.tree .ullong false))
-  return ⟨split,primary,policyKind,early,charge,sharedRepeat,repeatTest,.block [decl,check,fee,enter,depth,loops],
+  return ⟨split,primary,policyKind,alu,early,charge,sharedRepeat,repeatTest,.block [decl,check,fee,enter,depth,loops],
           policyTest,kind,branch,.block [test,exec],base⟩
 
 /-- Reuse the kernel-checked parse across the dispatch projections. -/

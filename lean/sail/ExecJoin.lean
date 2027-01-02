@@ -21,7 +21,7 @@ variable {domain : Nat → Prop} {s : Cpu} {v w u t : Registers} {m a : RAM}
 structure Write (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v u : Registers)
     (pc writer start : Nat) (m : RAM) (xs : Bytes) : Prop extends Frame domain v u pc m where
   fits : ∀ i, u i < 2^64
-  link : u 1 = address (start+413)
+  link : u 1 = address (start+428)
   arg : u 10 = v 10
   dst : u 11 = v 13
   ptr : u 12 = base v+192
@@ -33,7 +33,7 @@ theorem Write.finish {back : Cpu} {ok : Bool}
     (write : Write text domain s v u pc writer start m x)
     (calls : Calls (loadLinked text 0) start byte segments writer)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (result : Batch.CallResult text domain back u (start+413) a ok)
+    (result : Batch.CallResult text domain back u (start+428) a ok)
     (same : ∀ i, u 2 ≤ i → i < v 2 → a i = m i) :
     PolicyOp.Answer text domain back v pc a ok := by
   obtain ⟨_, t, kept, status, hit⟩ := result
@@ -44,13 +44,13 @@ theorem Write.finish {back : Cpu} {ok : Bool}
 
 theorem Code.prepareWrite (code : Code (loadLinked text 0) start)
     (write : Calls (loadLinked text 0) start byte segments writer)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+407) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+422) w m)
     (live : Live domain v w pc m tag) (size : w 18 = x.length)
     (value : SourceOp.Borrow domain m (base v+192) x) :
     ∃ u, Write text domain s v u pc writer start m x := by
   have next := hit.then_tail image (by decide) (code.write rv w)
   have call := next.then_tail image (by decide) (Replay.direct_call write.writerCall _)
-  let u := put (output rv w) 1 (address (start+413))
+  let u := put (output rv w) 1 (address (start+428))
   have held : Live domain v u pc m tag := by
     unfold u output
     iterate 5 refine Live.set ?_ _ _ (by decide)
@@ -78,7 +78,7 @@ theorem Code.run {back : Cpu} (code : Code (loadLinked text 0) start)
     (layout : Layout (loadLinked text 0) start)
     (write : Calls (loadLinked text 0) start byte segments writer)
     (image : Link.Image text) (call : Caller domain v u pc m)
-    (result : Batch.CallResult text domain back u (start+89) a true)
+    (result : Batch.CallResult text domain back u (start+104) a true)
     (same : ∀ i, base v+3800 ≤ i → i < v 2 → a i = m i)
     (read : readLE a 1 (base v+17) = tag.toNat) (data : PolicyOp.VerifyMachine domain v a work)
     (parts : Parts domain v a xs) :

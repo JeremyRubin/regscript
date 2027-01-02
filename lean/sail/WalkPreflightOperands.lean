@@ -3,7 +3,7 @@ import WalkConstantScan
 import WalkEffectScan
 import WalkOperands
 import WalkPolicyScan
-import WalkExtendedScan
+import WalkAluScan
 import RegScript.CSource.Physical.ActiveHeader
 import RegScript.CSource.ReleaseScanGrammar
 
@@ -32,6 +32,7 @@ structure FlatCode (text bytes : List Nat) (addr start : Nat) : Prop where
     Effect.Scanner text bytes addr start policy byte compact take l
   policy : ∃ policy byte compact take sliceSite,
     PackedPolicy.Reader text bytes addr start policy byte compact take sliceSite
+  alu : ∃ site byte, Grouped.Reader text start site byte
   loop : ∃ byte, LoopStep text start byte
 
 variable {domain : Nat → Prop} {v w : Registers} {pc p len pos start d addr : Nat}
@@ -73,9 +74,13 @@ theorem FlatCode.preflight (code : FlatCode text bytes addr start)
   · obtain ⟨_, _, _, _, _, reader⟩ := code.policy
     exact reader.preflight code.headers entry ram h input active dir fields nonnull rom policy
       state ok wireAt apart (grammar Extensions.reader dir current) current rfl
+  by_cases alu : b.toNat / 16 = 8
+  · obtain ⟨_, _, reader⟩ := code.alu
+    refine OperandStep.preflight (grammar Extensions.reader dir current) ?_ state ok wireAt input apart
+    exact reader.scan dir current _ code.headers entry ram h input active rom alu
   obtain ⟨_, _, _, reader⟩ := code.base
   exact reader.preflight code.headers entry ram h input active rom
-    ⟨literal,control,policy,ext⟩ (fun _ => nonnull) state ok wireAt apart (grammar Extensions.reader dir current)
+    ⟨literal,control,policy,ext,alu⟩ (fun _ => nonnull) state ok wireAt apart (grammar Extensions.reader dir current)
     dir current rfl
 
 end Preflight

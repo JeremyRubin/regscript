@@ -14,8 +14,8 @@ set_option maxHeartbeats 1200000
 structure Shared (text bytes : List Nat) (addr start : Nat) (l : Base.Site) : Prop where
   scanner : Base.Scanner text bytes addr l
   exit_ : ScanExit text start
-  call : BaseCall (loadLinked text 0) (start+364) l
-  check : ∀ w, runSegment (loadLinked text 0) rv 1 (start+368) w =
+  call : BaseCall (loadLinked text 0) (start+372) l
+  check : ∀ w, runSegment (loadLinked text 0) rv 1 (start+376) w =
     .tail (address (start+144)) w
 
 def sharedFamily (n : Nat) := n = 0 ∨ n = 4 ∨ n = 7 ∨ n = 13 ∨ n = 14
@@ -24,10 +24,10 @@ variable {domain : Nat → Prop} {v : Registers} {pc p len pos start d addr : Na
   {m : RAM} {s : Cpu} {text bytes : List Nat} {bs wire : List UInt8} {b : UInt8} {l : Base.Site}
 
 theorem shared_route (family : sharedFamily (b.toNat / 16)) :
-    handler b = 167 ∧ operandPC (b.toNat / 16) = 364 ∧ b ≠ 0xcf ∧
+    handler b = 167 ∧ operandPC (b.toNat / 16) = 372 ∧ b ≠ 0xcf ∧
       b.toNat / 16 ∈ [0,4,6,7,13,14] := by
   exact (show ∀ j : Fin 256, let a := UInt8.ofFin j
-      sharedFamily (a.toNat / 16) → handler a = 167 ∧ operandPC (a.toNat / 16) = 364 ∧
+      sharedFamily (a.toNat / 16) → handler a = 167 ∧ operandPC (a.toNat / 16) = 372 ∧
         a ≠ 0xcf ∧ a.toNat / 16 ∈ [0,4,6,7,13,14] by
     unfold sharedFamily
     decide +kernel) b.toFin family

@@ -30,13 +30,13 @@ theorem StreamFrame.prepare (h : StreamFrame e.domain t u pc m f)
     (image : Link.Image e.text) (wire : Encoding args f)
     (machine : t 10 = e.v 10) (readerEq : t 11 = e.v 2+10088)
     (top : t 2+96 = e.v 2) (room : execStackDepth ≤ e.v 2)
-    (hit : Link.AtPC e.text e.domain s fuel (ext+235) u m) (size : u 10 = f.count) :
-    ∃ v n, StreamFrame e.domain t v pc m f ∧ v 1 = address (ext+243) ∧
+    (hit : Link.AtPC e.text e.domain s fuel (ext+250) u m) (size : u 10 = f.count) :
+    ∃ v n, StreamFrame e.domain t v pc m f ∧ v 1 = address (ext+258) ∧
       v 12 = f.count ∧ SegmentArgs e (SegmentOp.streamArgs v) ∧
       SegmentOp.streamArgs v 12 = ExtensionOp.base t+192 ∧
       SegmentOp.streamArgs v 13 = ExtensionOp.base t+120 ∧
       Link.AtPC e.text e.domain s n segments v m := by
-  let v := put (prepareRegs rv u) 1 (address (ext+243))
+  let v := put (prepareRegs rv u) 1 (address (ext+258))
   have next : StreamFrame e.domain t v pc m f := by
     unfold v prepareRegs
     refine StreamFrame.temp ?_ _ _ (.inr rfl)
@@ -62,10 +62,10 @@ theorem StreamFrame.returned {ok : Bool}
     (h : StreamFrame domain t u pc m f)
     (code : Stream.SourceCode (loadLinked text 0) ext source segments)
     (image : Link.Image text)
-    (answer : PolicyOp.Answer text domain s (SegmentOp.streamArgs u) (ext+243) a ok)
+    (answer : PolicyOp.Answer text domain s (SegmentOp.streamArgs u) (ext+258) a ok)
     (saved : ∀ i, ExtensionOp.base t+1236 ≤ i → i < t 2 → a i = m i) :
     ∃ v n, StreamFrame domain t v pc a f ∧ v 10 = ok.toNat ∧
-      Link.AtPC text domain s n (if ok then ext+244 else ext+502) v a := by
+      Link.AtPC text domain s n (if ok then ext+259 else ext+518) v a := by
   obtain ⟨n, v, kept, status, hit⟩ := answer
   have after := h.keep ((SegmentOp.streamArgs.preserved _).trans kept) saved
   refine ⟨v, n+1, after, status, hit.then_tail image (by decide) ?_⟩

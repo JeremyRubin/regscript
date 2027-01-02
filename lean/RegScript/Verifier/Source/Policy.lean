@@ -102,6 +102,10 @@ theorem packed_product_source :
     cTree! "policy.c" "rs_packed_product" ["-D_FORTIFY_SOURCE=0"] =
       packedProduct.tree false := rfl
 
+theorem packed_alu_source :
+    cTree! "policy.c" "rs_packed_alu" ["-D_FORTIFY_SOURCE=0"] =
+      packedAlu.tree false := rfl
+
 theorem accumulate_source :
     cTree! "policy.c" "rs_accumulate" ["-D_FORTIFY_SOURCE=0"] =
       accumulate.tree false := rfl

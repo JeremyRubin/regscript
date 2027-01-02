@@ -17,14 +17,14 @@
 #endif
 
 static uint8_t arena[RS_DEQUE_BYTES], data[4096], backing[512 * 4096];
-static RsSpan fields[RS_TX_INPUT_PATH + 1], indexed[1024];
+static RsSpan fields[RS_TX_FEE + 1], path, indexed[1024];
 /* Zero selects a fixed index. Otherwise the fixture has mask + 1 entries. */
 static unsigned mask;
 
 static RsStatus tx_read(void *user, unsigned field, uint64_t index, RsSpan *out)
 {
-    if (index || field > RS_TX_INPUT_PATH) return RS_INVALID;
-    *out = ((RsSpan *)user)[field];
+    if (index || (field > RS_TX_FEE && field != RS_TX_INPUT_PATH)) return RS_INVALID;
+    *out = field == RS_TX_INPUT_PATH ? path : ((RsSpan *)user)[field];
     return RS_VALID;
 }
 
@@ -153,11 +153,15 @@ int main(void)
     assert(rs_write_value(&m, 4, (RsSpan){data, 16}));
     set_word(&m, 6, RS_DEQUE_BYTES);
     set_word(&m, 7, 0);
+    /* Precomputed for a single 100,000 sat input and 90,000 sat output. */
+    static const uint8_t amount[8] = {0xa0, 0x86, 1}, fee[8] = {0x10, 0x27};
     fields[RS_TX_VERSION] = (RsSpan){data, 4};
-    fields[RS_TX_INPUT_AMOUNT] = (RsSpan){data, 8};
+    fields[RS_TX_INPUT_AMOUNT] = (RsSpan){amount, sizeof amount};
     fields[RS_TX_INPUT_LEAFHASH] = (RsSpan){data, 32};
     fields[RS_TX_OUTPUT_SCRIPT] = (RsSpan){data, 34};
-    fields[RS_TX_INPUT_PATH] = (RsSpan){data, 0};
+    fields[RS_TX_SPENDING_TOTAL] = fields[RS_TX_INPUT_AMOUNT];
+    fields[RS_TX_FEE] = (RsSpan){fee, sizeof fee};
+    path = (RsSpan){data, 0};
     fprintf(stderr, "Core callback: %s\n", rs_core_sha256_init());
     puts("case,ticks,iterations,median_ns,ns_per_tick,q1_ns,q3_ns");
 
@@ -172,21 +176,23 @@ int main(void)
     BENCH("TRIM 2 3", 1, 0x5f, 0, 0x12, 0x13);
     BENCH("TRIM 520000 0 via registers", 1, 0x5f, 0, 6, 7);
 
-    BENCH("TXGET VERSION", 2, 0xb8, 0x30, RS_TX_VERSION);
-    BENCH("TXGET INPUT_AMOUNT", 2, 0xb8, 0x30, RS_TX_INPUT_AMOUNT, 0x10);
-    BENCH("TXGET INPUT_LEAFHASH", 5, 0xb8, 0x30, RS_TX_INPUT_LEAFHASH, 0x10);
-    BENCH("TXGET OUTPUT_SCRIPT 34 B", 6, 0xb8, 0x30, RS_TX_OUTPUT_SCRIPT, 0x10);
+    BENCH("TXGET VERSION", 1, 0xb8, 0x30, RS_TX_VERSION);
+    BENCH("TXGET INPUT_AMOUNT", 1, 0xb8, 0x30, RS_TX_INPUT_AMOUNT, 0x10);
+    BENCH("TXGET SPENDING_TOTAL", 1, 0xb8, 0x30, RS_TX_SPENDING_TOTAL);
+    BENCH("TXGET TX_FEE", 1, 0xb8, 0x30, RS_TX_FEE);
+    BENCH("TXGET INPUT_LEAFHASH", 1, 0xb8, 0x30, RS_TX_INPUT_LEAFHASH, 0x10);
+    BENCH("TXGET OUTPUT_SCRIPT 34 B", 1, 0xb8, 0x30, RS_TX_OUTPUT_SCRIPT, 0x10);
     fields[RS_TX_OUTPUT_SCRIPT].len = 0;
     BENCH("TXGET OUTPUT_SCRIPT 0 B", 1, 0xb8, 0x30, RS_TX_OUTPUT_SCRIPT, 0x10);
     fields[RS_TX_OUTPUT_SCRIPT].len = 520;
-    BENCH("TXGET OUTPUT_SCRIPT 520 B", 66, 0xb8, 0x30, RS_TX_OUTPUT_SCRIPT, 7);
+    BENCH("TXGET OUTPUT_SCRIPT 520 B", 1, 0xb8, 0x30, RS_TX_OUTPUT_SCRIPT, 7);
 
     *b = (DequeBank){.capacity = 128, .count = 128, .width = 32, .stride = 32, .first = 7};
     static const unsigned depths[] = {0, 1, 8, 32, 128};
     char label[96];
     for (unsigned i = 0; i < sizeof depths / sizeof *depths; ++i) {
         unsigned depth = depths[i];
-        fields[RS_TX_INPUT_PATH].len = 32 * depth;
+        path.len = 32 * depth;
         snprintf(label, sizeof label, "LOADPATH depth %u", depth);
         BENCH(label, 1 + 4 * depth, 0xcf, 0, 0x10);
     }
@@ -241,7 +247,7 @@ int main(void)
     host.transaction = indexed_read;
     mask = 1023;
     for (unsigned i = 0; i <= mask; ++i) indexed[i] = (RsSpan){backing + i * 520, 520};
-    BENCH("TXGET 520 B varying across 1024 scripts", 66, 0xb8, 0x30, RS_TX_OUTPUT_SCRIPT, 7);
+    BENCH("TXGET 520 B varying across 1024 scripts", 1, 0xb8, 0x30, RS_TX_OUTPUT_SCRIPT, 7);
     *b = (DequeBank){.capacity = 128, .count = 128, .width = 32, .stride = 32, .first = 7};
     mask = 511;
     for (unsigned i = 0; i <= mask; ++i) indexed[i] = (RsSpan){backing + i * 4096, 4096};

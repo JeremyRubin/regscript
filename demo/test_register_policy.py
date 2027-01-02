@@ -81,7 +81,7 @@ class RegisterPolicyTest(unittest.TestCase):
         key = wots.CompactKey(wots.P2MR_PROFILE)
         secrets = [n.to_bytes(32, "big") for n in (1, 2, 3)]
         code = threshold_program(key, [bip340.pubkey_gen(secret) for secret in secrets])
-        self.assertEqual(len(code), 230)
+        self.assertEqual(len(code), 227)
         ctx, control = signing_context(code, None, lock_time=1)
         digest = ctx.digest(code, 0xffffffff)
         proof = key.public_seed + key.sign_once(digest)
@@ -95,7 +95,7 @@ class RegisterPolicyTest(unittest.TestCase):
         for present in ((0, 1), (0, 2), (1, 2)):
             with self.subTest(present=present):
                 slots = [sig if i in present else b"" for i, sig in enumerate(signatures)]
-                self.assertEqual(spend(proof, slots), 848)
+                self.assertEqual(spend(proof, slots), 845)
         a, b, c = signatures
         for slots in ((b"", b"", b""), (b"", b, b""), (a, b, c),
                       (a, b, bytes(64)), (a, b, a), (a, b, b"\x00")):

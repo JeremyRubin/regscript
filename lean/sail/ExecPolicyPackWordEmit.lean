@@ -24,10 +24,10 @@ private theorem Emitting.index (cur : Emitting domain v w pc m f n j k) (i : Nat
     cur.dst, cur.format, cur.value, cur.size, cur.remaining, cur.low, cur.high, cur.bound⟩
 
 private theorem WordCode.choose (code : WordCode (loadLinked text 0) policy helper)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+842) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+831) w m)
     (cur : Emitting domain v w pc m f n j (k+1)) :
     ∃ t fuel', Emitting domain v t pc m f n j (k+1) ∧ t 6 = (if f = 1 then j else k) ∧
-      Link.AtPC text domain s fuel' (policy+835) t m := by
+      Link.AtPC text domain s fuel' (policy+824) t m := by
   have := cur.bound
   have step := code.index rv w
   dsimp only at step
@@ -54,11 +54,11 @@ private theorem emitWord.fields (op : Alu) (w : Registers) :
   exact .put_reg _ _ _ rfl
 
 theorem WordCode.digit (code : WordCode (loadLinked text 0) policy helper)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+842) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+831) w m)
     (cur : Emitting domain v w pc m f n j (k+1)) :
     let z := storeLE m 1 (base v+576+(if f = 1 then j else k)) n.toUInt8.toNat
     ∃ t fuel', Emitting domain v t pc z f (n/256) (j+1) k ∧
-      Link.AtPC text domain s fuel' (if k = 0 then policy+1086 else policy+842) t z := by
+      Link.AtPC text domain s fuel' (if k = 0 then policy+1075 else policy+831) t z := by
   intro z
   obtain ⟨u, fnext, held, index, step⟩ := code.choose image hit cur
   have := held.stack.top

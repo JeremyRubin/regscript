@@ -1,6 +1,6 @@
 import PolicyDataLiteral
 
-/-! MOVE from the innermost loop ordinal. The source routine reads the
+/-! Copy the innermost loop ordinal. The source routine reads the
   active flag and, when set, returns the machine's own ordinal byte.
   This byte lies beyond the two debit words. -/
 namespace RegScript.RV64.SailProof.PolicyOp.Move
@@ -24,8 +24,8 @@ variable (release : Linked text bytes policy operand source writer cell)
     (header : Mapped domain 24 (v 11)) (above : v 2 ≤ v 11) (below : v 11+24 ≤ v 10)
     (wire : Mapped domain len p) (input : OperandReader (v 11) p len m (sel::bs))
     (apart : p+len ≤ base v ∨ v 2 ≤ p)
-    (rom : Link.Rodata domain 0x1b4f0 bytes m)
-    (safe : 0x1b4f0+bytes.length ≤ base v ∨ v 2 ≤ 0x1b4f0)
+    (rom : Link.Rodata domain 0x1b658 bytes m)
+    (safe : 0x1b658+bytes.length ≤ base v ∨ v 2 ≤ 0x1b658)
     (index : sel.toNat = 48)
 
 include release hit stack kind data header above below wire input apart rom safe index
@@ -33,7 +33,7 @@ include release hit stack kind data header above below wire input apart rom safe
 private theorem Linked.readOrdinal :
     let a := verifyRAM v len (sel::bs) m
     if readLE m 1 (v 10+65) = 0 then Answer text domain s v pc a false
-    else AtSpan text domain s v pc policy writer a work (v 10+64)
+    else AtSpan text domain s v pc policy writer a (v 10+64)
       [(readLE m 1 (v 10+64)).toUInt8] := by
   obtain ⟨_, t, call, next, fields⟩ := release.move.enter release.image hit stack kind data
     header above below wire input apart rom safe
@@ -52,7 +52,7 @@ private theorem Linked.readOrdinal :
   · rename_i inactive
     rw [if_pos inactive] at back
     exact call.finish (value := none) release.move.handler release.move.entry.toLayout
-      release.image fields back
+      release.image back
   rename_i active
   rw [if_neg active, call.target] at back
   have bound : readLE m 1 (v 10+64) < 256 := read_fits _ _ _
@@ -61,9 +61,8 @@ private theorem Linked.readOrdinal :
     refine .one (by omega) (fun j lo hi => fields.mapped j (by omega) (by omega)) ?_
     rw [keep]
     simp [Nat.mod_eq_of_lt bound]
-  exact call.found release.move.handler release.move.entry.toLayout release.image fields back
+  exact call.found release.move.handler release.image back
     (value.stored (by rw [call.out, List.length_singleton]; omega))
-    (by unfold SourceOp.MeterClear; rw [call.target]; omega)
 
 theorem Linked.ordinalInactive
     (inactive : readLE m 1 (v 10+65) = 0) :
@@ -77,10 +76,8 @@ theorem Linked.ordinal {i : Nat}
     (ws : Workspace domain v m d mask workspace width)
     (small : v 13 < 15) (ordinary : 2 ^ v 13 &&& mask = 0) :
     let xs := [i.toUInt8]
-    if work.remaining.toNat < VM.units xs.length then
-      Answer text domain s v pc (spanRAM v (verifyRAM v len (sel::bs) m) (v 10+64) xs.length) false
-    else ∃ w : Registers, w 2 = base v ∧
-      let z := charged v m len (sel::bs) work (v 10+64) xs.length
+    ∃ w : Registers, w 2 = base v ∧
+      let z := resolved v m len (sel::bs) (v 10+64) xs.length
       let final := CellWrite.residentRAM (CellWrite.saved w z) workspace width (v 13)
         (v 10+64) xs.length
       Link.ThroughMoves text domain (Copied text domain v pc final (workspace+1036+2*v 13)
@@ -88,16 +85,9 @@ theorem Linked.ordinal {i : Nat}
   have span := release.readOrdinal hit stack kind data header above below wire input apart
     rom safe index
   rw [if_neg active, ord] at span
-  dsimp only
-  split
-  · rename_i short
-    unfold AtSpan at span
-    dsimp only at span
-    rw [if_pos short] at span
-    exact span
   have := stack.top
   exact span.resident release.move.handler release.move.entry.toLayout release.store release.image
-    ws data below small ws.positive ordinary (by omega) (by omega)
+    ws data below small ws.positive ordinary (by omega)
 
 end
 

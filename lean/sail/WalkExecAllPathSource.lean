@@ -25,7 +25,7 @@ include handler
 theorem BaseHandler.hashSource {slot ret : Nat}
     (abi : BaseArgs e.v v e.start b)
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
-    (live : HashOp.Frame e.domain v t (e.start+258) m)
+    (live : HashOp.Frame e.domain v t (e.start+265) m)
     (link : t 1 = address ret) (machine : t 10 = v 10) (byte : t 11 = sel.toNat)
     (dest : t 12 = HashOp.base v+slot) (inside : slot+16 ≤ 1224)
     (hit : Link.AtPC e.text e.domain s fuel sites.source t m) :
@@ -85,9 +85,9 @@ theorem BaseHandler.hashSource {slot ret : Nat}
 private theorem BaseHandler.pathSource
     (layout : HashOp.Layout (loadLinked e.text 0) start)
     (code : PathNodeCode (loadLinked e.text 0) start sites.source take)
-    (caller : SliceCaller e v (e.start+258) b m) (abi : BaseArgs e.v v e.start b)
+    (caller : SliceCaller e v (e.start+265) b m) (abi : BaseArgs e.v v e.start b)
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
-    (args : PathArgs e.domain v w (e.start+258) m index width size mode)
+    (args : PathArgs e.domain v w (e.start+265) m index width size mode)
     (selector : w 11 = sel.toNat)
     (hit : Link.AtPC e.text e.domain s fuel (start+104) w m) :
     PathRead e s lengths storage k pos rest v m work calls index width size mode 120 (start+309)
@@ -111,9 +111,9 @@ private theorem BaseHandler.pathSource
 theorem BaseHandler.readPathNode
     (layout : HashOp.Layout (loadLinked e.text 0) start)
     (code : PathNodeCode (loadLinked e.text 0) start sites.source take)
-    (caller : SliceCaller e v (e.start+258) b m) (abi : BaseArgs e.v v e.start b)
+    (caller : SliceCaller e v (e.start+265) b m) (abi : BaseArgs e.v v e.start b)
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
-    (args : PathArgs e.domain v w (e.start+258) m index width size mode)
+    (args : PathArgs e.domain v w (e.start+265) m index width size mode)
     (selector : w 11 = sel.toNat)
     (hit : Link.AtPC e.text e.domain s fuel (if sel = 0xff then start+303 else start+104) w m) :
     PathRead e s lengths storage k pos rest v m work calls index width size mode 120 (start+309)

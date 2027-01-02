@@ -21,20 +21,20 @@ structure Reader (text bytes : List Nat) (addr start policy byte compact take sl
   sites : PolicySites text bytes addr start policy byte compact take
   slice : LongSlice.Long text start sliceSite take
   bank : ∃ site word cursor, Bank.Reader text start site byte take word cursor
-  read : Selector.Code (loadLinked text 0) start byte (start+238) 24
+  read : Selector.Code (loadLinked text 0) start byte (start+245) 24
   switch : Switch (loadLinked text 0) start
   product : Product (loadLinked text 0) start
   tail : TailTake text start take
   extension : ∃ ext, Extended.Reader text start ext byte take
-  mode : ∀ w, runSegment (loadLinked text 0) rv 1 (start+482) w =
-    if w 8 = 0 then .tail (address (start+526)) w else .tail (address (start+483)) w
+  mode : ∀ w, runSegment (loadLinked text 0) rv 1 (start+491) w =
+    if w 8 = 0 then .tail (address (start+535)) w else .tail (address (start+492)) w
 
 variable {domain : Nat → Prop} {v w : Registers} {pc p len start fuel : Nat}
   {s : Cpu} {text : List Nat} {a m : RAM} {b k : UInt8} {bs : List UInt8}
 variable {addr policy byte compact take sliceSite d pos : Nat} {bytes : List Nat} {wire : List UInt8}
 
 private theorem Reader.shared (code : Reader text bytes addr start policy byte compact take sliceSite)
-    (atCall : At text domain s v pc start b k a 482)
+    (atCall : At text domain s v pc start b k a 491)
     (h : Caller domain v pc p len) (input : OperandReader (v 12) p len a bs)
     (away : Outside v a m) (scan : v 11 ≠ 0) (rom : Constants domain v addr bytes m) :
     OperandStep text domain s v pc p len m
@@ -56,6 +56,13 @@ theorem Reader.finish (code : Reader text bytes addr start policy byte compact t
     (current : Option Nat) (depth : Nat) :
     OperandStep text domain s v pc p len m
       (ReleaseRange.physical ReleaseControl.frame dir current depth b (k::bs)) := by
+  have success (reserved : target k = 144) : OperandStep text domain s v pc p len m (some .success) := by
+    rw [reserved] at step
+    obtain ⟨_, _, live, two, hit⟩ := step
+    change Frame domain v pc _ _ at live
+    have out := code.sites.exit_.packed hit live
+    rw [show _ = 2 from two] at out
+    exact ⟨_, away, out⟩
   rcases cases_target k with slice | prod | bank | reserved | normal
   · rw [policyFrame dir current depth family (.inl slice)]
     rw [slice] at step
@@ -68,12 +75,7 @@ theorem Reader.finish (code : Reader text bytes addr start policy byte compact t
     obtain ⟨_, _, _, reader⟩ := code.bank
     exact reader.run h step fields input away scan
   · rw [marker dir current depth family reserved]
-    rw [reserved] at step
-    obtain ⟨_, _, live, two, hit⟩ := step
-    change Frame domain v pc _ _ at live
-    have out := code.sites.exit_.packed hit live
-    rw [show _ = 2 from two] at out
-    exact ⟨_, away, out⟩
+    exact success reserved
   rw [policyFrame dir current depth family (.inr (.inr normal)), standard normal]
   rw [normal] at step
   exact code.shared step h input away scan rom
@@ -109,7 +111,8 @@ theorem Reader.scan (code : Reader text bytes addr start policy byte compact tak
     rom family (by decide)
   cases bs with
   | nil =>
-    rw [ReleaseRange.physical, Extensions.reader, ordinaryOpcode family [] (by simp)]
+    simp only [ReleaseRange.physical, Extensions.reader, ordinaryOpcode family [] (by simp),
+      Extensions.Alu.scan_other (h := b) (by omega)]
     change OperandStep _ _ _ _ _ _ _ _ (ReleaseRange.physical ReleaseControl.frame dir current depth b [])
     rw [empty dir current depth family]
     exact first
@@ -123,8 +126,9 @@ theorem Reader.scan (code : Reader text bytes addr start policy byte compact tak
         selected family
     have step := code.switch.run headers.image hit live h out dst mode machine rd selected
     have ordinary := ordinaryOpcode family (k::rest) (by simpa using not_or.mp selected)
-    rw [ReleaseRange.physical, Extensions.reader, ordinary]
-    exact code.finish step h data same scan rom family nonnull dir fields current depth
+    have done := code.finish step h data same scan rom family nonnull dir fields current depth
+    simp only [ReleaseRange.physical, Extensions.reader, ordinary, Extensions.Alu.scan_other (h := b) (by omega)]
+    exact done
 
 theorem Reader.preflight (code : Reader text bytes addr start policy byte compact take sliceSite)
     (headers : Headers text bytes addr start)

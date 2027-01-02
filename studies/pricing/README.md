@@ -96,12 +96,23 @@ covers NOT, VERIFY, BOOLAND, BOOLOR, XOR, AND, OR, INVERT and BYTEREV.
 The recorded comparisons use the prices at the time of measurement.
 Run `packed.py --policy` with a rebuilt verifier for current receipts.
 
+The current `packed.py` uses the three-byte ALU encoding. Its default
+`MOVE` rows measure single-source `JOIN`, which costs one dispatch.
+The `JOIN` rows append an empty second source to exercise the vector
+path at the same output size. In `--traversal`, the one-scalar case
+also uses the copy path, while a single group selector still pays for
+traversal. The published CSVs retain the encodings and prices used
+when they were recorded.
+
 ## Transaction reads, bank operations and SHA-256
 
 The [native study](extensions.md) measures individual dispatches
 of TRIM, TXGET, LOADPATH, PATH TAPBRANCH, JOIN and SHA256STREAM. It
 compares raw and framed vectors, portable C and Bitcoin Core SHA-256,
-and fixed and varying transaction indices.
+and fixed and varying transaction indices. Every `TXGET` now costs
+one tick, including a 520-byte script. With [nearly a full block’s
+allowance](extensions.md#block-validation-budget), cycling through
+256 such outputs took 329 ms of CPU time.
 
 ## Historical flat-leaf measurements
 

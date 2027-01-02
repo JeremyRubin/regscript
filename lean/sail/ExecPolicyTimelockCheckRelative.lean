@@ -15,7 +15,7 @@ variable {domain : Nat → Prop} {s : Cpu} {v w : Registers} {m : RAM}
 
 private theorem CheckCode.runClock (code : CheckCode (loadLinked text 0) policy)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+781) w m)
+    (hit : Link.AtPC text domain s fuel (policy+770) w m)
     (frame : Frame domain v w pc m) (value : w 12 = amount)
     (seq : w 13 = ctx.sequence.toNat)
     (op : w 18 = kind.toNat) (valid : kind = 0x12 ∨ kind = 0x1d) :
@@ -45,7 +45,7 @@ private theorem CheckCode.runClock (code : CheckCode (loadLinked text 0) policy)
 
 theorem CheckCode.runRelative (code : CheckCode (loadLinked text 0) policy)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+776) w m)
+    (hit : Link.AtPC text domain s fuel (policy+765) w m)
     (frame : Frame domain v w pc m) (input : Input domain m table ctx)
     (ptr : w 11 = table) (value : w 12 = amount)
     (seq : w 13 = rv.signed 32 ctx.sequence.toNat)
@@ -54,7 +54,7 @@ theorem CheckCode.runRelative (code : CheckCode (loadLinked text 0) policy)
   let version := (ctx.version % (2^32)).toNat
   let t := startRelative rv w version
   have first : Link.AtPC text domain s (fuel+4)
-      (if version < 2 then policy+897 else policy+780) t m := by
+      (if version < 2 then policy+886 else policy+769) t m := by
     have := input.room
     apply hit.then_segment image (by decide)
     rw [code.version, ptr, show rv.plus table 8 = table+8 from Nat.mod_eq_of_lt (by omega)]

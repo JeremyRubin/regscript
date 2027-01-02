@@ -8,7 +8,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem base_call : WalkBatch.BaseCall code (walkStart+364) baseSite := by
+theorem base_call : WalkBatch.BaseCall code (walkStart+372) baseSite := by
   constructor
   · intro op w; rw [Indexed.replay_eq]; rfl
   · rw [Indexed.direct_eq]; rfl

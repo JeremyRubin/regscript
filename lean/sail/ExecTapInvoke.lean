@@ -62,10 +62,10 @@ theorem Code.invokeCall (code : Code (loadLinked text 0) start byte operand word
 
 theorem invoke.args (space : Space domain sp) (ro : Constants domain m)
     (hit : Link.AtPC text domain s fuel sha (invoke start first w) m)
-    (clean : Clean w) (ptr : w 2 = sp) (seed : first = false → w 18 = 0x1b9c4)
+    (clean : Clean w) (ptr : w 2 = sp) (seed : first = false → w 18 = 0x1c336)
     (parts : Parts domain sp m xs ys) :
     Sha.Args domain (invoke start first w) (hashPC start first) m tag (order xs ys) true false ∧
-    invoke start first w 18 = 0x1b9c4 ∧ invoke start first w 25 = (if first then sp+33 else w 25) ∧
+    invoke start first w 18 = 0x1c336 ∧ invoke start first w 25 = (if first then sp+33 else w 25) ∧
     (first = true → invoke start first w 19 = 1) := by
   let t := invoke start first w
   have held := invoke.held start first w
@@ -75,7 +75,7 @@ theorem invoke.args (space : Space domain sp) (ro : Constants domain m)
     · exact hit.fits j h
     exact held.clean clean j h
   have stack : t 2 = sp := (held 2 rfl (by decide) (by decide) (by decide) (by decide)).trans ptr
-  have input : t 10 = 0x1b9c4 := by
+  have input : t 10 = 0x1c336 := by
     cases first
     · change rv.plus (w 18) 0 = _
       rw [seed rfl]

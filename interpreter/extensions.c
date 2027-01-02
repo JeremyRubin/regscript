@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 #include "internal.h"
+#include "policy.h"
 #include "sha256.h"
 
 /* BEGIN Lean: initial_states */
@@ -39,14 +40,13 @@ static bool trim(Machine *m, Reader *r, unsigned region)
     return true;
 }
 
-static bool txget(Machine *m, Reader *r, unsigned dst, unsigned field)
+static bool txget(Machine *m, Reader *r, unsigned dst, unsigned field, bool indexed)
 {
     uint64_t index = 0;
-    if (field >= RS_TX_INPUT_LEAFHASH && !rs_extension_word(m, r, &index)) return false;
+    if (indexed && !rs_extension_word(m, r, &index)) return false;
     RsSpan value = {0};
     return m->v->transaction && m->v->transaction(m->v->user, field, index, &value) &&
-           value.len <= RS_VALUE_BYTES && debit(m, units(value.len, 8)) &&
-           rs_write_value(m, dst, value);
+           value.len <= RS_VALUE_BYTES && rs_write_value(m, dst, value);
 }
 
 static DequeBank *hash_bank(Machine *m, unsigned id)
@@ -152,6 +152,7 @@ static bool stream_join(Machine *m, Reader *r, unsigned dst, bool scan)
     uint8_t code;
     if (!rs_byte(r, &code)) return false;
     if (scan) return rs_take(r, code & 127, NULL);
+    if (code == 1 && r->pos < r->bytes.len && rs_peek(r) < 0x80) return rs_policy_op(m, r, P_MOVE, dst);
     RsSpan parts[64];
     size_t count;
     if (!rs_segment_list(m, r, parts, &count, code & 127)) return false;
@@ -253,8 +254,9 @@ Outcome rs_extension(Machine *m, Reader *r, uint8_t op, unsigned dst, bool scan)
         break;
     case 0x30:
         if (!rs_byte(r, &field)) return INVALID;
-        if (field > RS_TX_OUTPUT_SCRIPT) return SUCCESS_MARKER;
-        ok = scan ? rs_take(r, field >= RS_TX_INPUT_LEAFHASH ? 1 : 0, NULL) : txget(m, r, dst, field);
+        if (field > RS_TX_FEE) return SUCCESS_MARKER;
+        bool indexed = field >= RS_TX_INPUT_LEAFHASH && field <= RS_TX_OUTPUT_SCRIPT;
+        ok = scan ? rs_take(r, indexed ? 1 : 0, NULL) : txget(m, r, dst, field, indexed);
         break;
     case 0x32:
         if (dst >= RS_REGISTERS) return INVALID;

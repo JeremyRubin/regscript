@@ -49,12 +49,12 @@ theorem Branch.through (code : Branch (loadLinked text 0) start l) (image : Link
     (pop : Link.Epilogue (loadLinked text 0) (start+160) 96 slots)
     {d p table origin loops : Nat} {memory : ReleaseControl.Bytes} {r : CSource.Reader}
     {dir : ReleaseControl.Directory} {current : Option Nat} {header : UInt8}
-    (hit : Link.AtPC text domain s fuel (start+277) w m)
+    (hit : Link.AtPC text domain s fuel (start+266) w m)
     (frame : Frame domain caller pc w m)
     (apart : callee start w 11+24 ≤ w 2+56 ∨ w 2+96 ≤ callee start w 11+16)
     (hdr : w 14 = header.toNat) (scan : w 8 = 1)
     (kind : header = 0x5c ∨ header = 0x5d ∨ header = 0x5e)
-    (h : Batch.Call domain (callee start w) m d (start+288)) (live : r.Live memory (2^64-1))
+    (h : Batch.Call domain (callee start w) m d (start+277)) (live : r.Live memory (2^64-1))
     (input : Batch.Operands domain (callee start w) d p r.len m (r.unread memory))
     (restore : header = 0x5e → Batch.GuardReads domain (callee start w) m d ∧
       (current = none → Batch.callCount m d = 0))

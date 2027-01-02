@@ -18,7 +18,7 @@ variable {domain : Nat → Prop} {v w t u caller : Registers} {s : Cpu} {m a z :
   {text bytes : List Nat} {addr start writer site fuel pc owner : Nat}
   {work : Work} {calls : UInt32} {b id : UInt8}
 
-def specialPtr (id : UInt8) := 0x1b614 + 32 * id.toNat
+def specialPtr (id : UInt8) := 0x1b77c + 32 * id.toNat
 
 def stringTest (op : Alu) (t : Registers) (left : Nat) :=
   put (put t 10 (op.signed 32 left)) 11 (op.plus 0 4)
@@ -26,22 +26,22 @@ def stringTest (op : Alu) (t : Registers) (left : Nat) :=
 def stringArgs (op : Alu) (t : Registers) (spent : Nat) :=
   let r := put (put t 11 (op.signed 32 spent)) 10 (op.plus (t 10) (2^64-4))
   let r := put (put r 12 (op.left (t 12) 5)) 11 (op.plus (r 11) 4)
-  let r := put (put r 10 0x1b000) 10 (op.plus 0x1b000 1556)
+  let r := put (put r 10 0x1b000) 10 (op.plus 0x1b000 1916)
   let r := put (put r 12 (op.plus (r 10) (r 12))) 13 (op.plus 0 32)
   put (put r 10 (op.plus (t 19) 0)) 11 (op.plus (t 9) 0)
 
 structure StringCode (code : List Insn) (start writer : Nat) : Prop where
-  test : ∀ op t, runSegment code op 3 (start+418) t =
+  test : ∀ op t, runSegment code op 3 (start+433) t =
     .read 4 (op.plus (t 19) 20) fun left =>
       let r := stringTest op t left
-      if r 10 < r 11 then .tail (address (start+63)) r else .tail (address (start+421)) r
-  debit : ∀ op t, runSegment code op 12 (start+421) t =
+      if r 10 < r 11 then .tail (address (start+63)) r else .tail (address (start+436)) r
+  debit : ∀ op t, runSegment code op 12 (start+436) t =
     .read 4 (op.plus (t 19) 16) fun spent =>
       .write 4 (op.plus (t 19) 16) (op.low (op.plus (op.signed 32 spent) 4)) <|
       .write 4 (op.plus (t 19) 20) (op.low (op.plus (t 10) (2^64-4))) <|
-        .tail (address (start+433)) (stringArgs op t spent)
-  target : RV64.Replay.callTarget code (start+433) = some (address writer)
-  back : ∀ t, runSegment code rv 1 (start+435) t = .tail (address (start+144)) t
+        .tail (address (start+448)) (stringArgs op t spent)
+  target : RV64.Replay.callTarget code (start+448) = some (address writer)
+  back : ∀ t, runSegment code rv 1 (start+450) t = .tail (address (start+144)) t
 
 private theorem balanceCheck (left : UInt32) :
     rv.signed 32 left.toNat < rv.plus 0 4 ↔ left.toNat < 4 := by
@@ -58,11 +58,11 @@ private theorem subtract (left : UInt32) (enough : 4 ≤ left.toNat) :
   split <;> omega
 
 theorem StringCode.balance (code : StringCode (loadLinked text 0) start writer)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+418) t m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+433) t m)
     (entry : DequeCaller domain v caller pc) (machine : t 19 = v 10)
     (budget : ExecBudget v m work calls) :
     Link.AtPC text domain s (fuel+3)
-      (if work.remaining.toNat < 4 then start+63 else start+421)
+      (if work.remaining.toNat < 4 then start+63 else start+436)
       (stringTest rv t work.remaining.toNat) m := by
   have := entry.machine
   have := entry.room
@@ -77,11 +77,11 @@ theorem StringCode.balance (code : StringCode (loadLinked text 0) start writer)
 
 def stringRegs (t : Registers) (work : Work) (start : Nat) :=
   let r := stringTest rv t work.remaining.toNat
-  put (stringArgs rv r work.spent.toNat) 1 (address (start+435))
+  put (stringArgs rv r work.spent.toNat) 1 (address (start+450))
 
 theorem StringCode.funded (code : StringCode (loadLinked text 0) start writer)
     (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+421) (stringTest rv t work.remaining.toNat) m)
+    (hit : Link.AtPC text domain s fuel (start+436) (stringTest rv t work.remaining.toNat) m)
     (entry : DequeCaller domain v caller pc) (machine : t 19 = v 10)
     (budget : ExecBudget v m work calls) (enough : 4 ≤ work.remaining.toNat) :
     Link.AtPC text domain s (fuel+12+2) writer (stringRegs t work start)
@@ -89,7 +89,7 @@ theorem StringCode.funded (code : StringCode (loadLinked text 0) start writer)
   let r := stringTest rv t work.remaining.toNat
   have := entry.machine
   have := entry.room
-  have pay : Link.AtPC text domain s (fuel+12) (start+433)
+  have pay : Link.AtPC text domain s (fuel+12) (start+448)
       (stringArgs rv r work.spent.toNat) (receipt v m (bodyCost work 4)) := by
     apply hit.then_segment image (by decide)
     change Link.Reaches _ (runSegment _ _ _ _ r) _ _

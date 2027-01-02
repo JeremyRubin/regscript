@@ -18,19 +18,19 @@ variable {domain : Nat → Prop} {v w : Registers} {s : Cpu} {m : RAM}
 
 theorem Linked.ordinary (linked : Linked text bytes addr policy operand source word)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+463) w m)
+    (hit : Link.AtPC text domain s fuel (policy+452) w m)
     (active : Active domain v w pc m) (room : v 10+352 ≤ 2^64) (above : v 2 ≤ v 11)
     (header : Mapped domain 24 (v 11)) (wire : Mapped domain len p)
     (input : OperandReader (v 11) p len m (sel::bs))
-    (resolve : ∀ {t k}, t 10 = v 10 → t 12 = base v+16 → SourceOp.Args t (policy+468) sel →
+    (resolve : ∀ {t k}, t 10 = v 10 → t 12 = base v+16 → SourceOp.Args t (policy+457) sel →
       Link.AtPC text domain s k source t (OperandReader.advance (v 11) len (sel::bs) 1 m) →
-      SourceOp.Reads text domain s t (policy+468) (OperandReader.advance (v 11) len (sel::bs) 1 m)
+      SourceOp.Reads text domain s t (policy+457) (OperandReader.advance (v 11) len (sel::bs) 1 m)
         value) :
     Result text domain s v pc word (OperandReader.advance (v 11) len (sel::bs) 1 m)
       (value.map List.length) := by
   have setup := linked.code.setup rv w
   rw [Replay.direct_call linked.code.call] at setup
-  let args := put (verifyArgs rv w) 1 (address (policy+468))
+  let args := put (verifyArgs rv w) 1 (address (policy+457))
   have start : Link.AtPC text domain s (fuel+5) operand args m :=
     hit.then_tail image (by decide) setup
   have := active.stack.top
@@ -71,9 +71,9 @@ theorem Linked.run (linked : Linked text bytes addr policy operand source word)
     (wire : Mapped domain len p) (input : OperandReader (v 11) p len m (sel::bs))
     (apart : p+len ≤ base v ∨ v 2 ≤ p)
     (rom : Link.Rodata domain addr bytes m) (safe : addr+bytes.length ≤ base v ∨ v 2 ≤ addr)
-    (resolve : ∀ {t k}, t 10 = v 10 → t 12 = base v+16 → SourceOp.Args t (policy+468) sel →
+    (resolve : ∀ {t k}, t 10 = v 10 → t 12 = base v+16 → SourceOp.Args t (policy+457) sel →
       Link.AtPC text domain s k source t (verifyRAM v len (sel::bs) m) →
-      SourceOp.Reads text domain s t (policy+468) (verifyRAM v len (sel::bs) m) value) :
+      SourceOp.Reads text domain s t (policy+457) (verifyRAM v len (sel::bs) m) value) :
     Result text domain s v pc word (verifyRAM v len (sel::bs) m)
       (if sel = 15 then some n else value.map List.length) := by
   have table := linked.target (m := saved v m) (domain := domain)

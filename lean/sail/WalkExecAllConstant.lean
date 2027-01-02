@@ -1,6 +1,7 @@
 import WalkExecAllFlags
 import WalkExecAllOrdinarySteps
 import WalkExecConstantID
+import WalkExecMoveEntry
 
 /-! The literal path leaves its CompactSize length unread for policy.
   An assigned string ID reaches the four-unit debit with both bytes
@@ -24,7 +25,7 @@ inductive ConstantEntry (e : Main) (policy : Nat) (k : Scope) (pos : Nat) (b : U
     Bytes → Prop where
   | literal {tag tail fuel t} (plain : tag ≠ (255 : UInt8))
       (saved : WalkCaller e.domain e.v w t e.caller e.pc z e.site e.owner)
-      (call : PackedCall e.domain w t (e.site+216) (e.start+363) b 0 z)
+      (call : PackedCall e.domain w t (e.site+216) (e.start+371) b 0 z)
       (state : ExecutionState e.domain e.v z (e.caller 11) e.program e.dir.routines.length
         e.addr e.bytes work calls (k.reader e.activation e.dir (pos+1) (tag::(tail ++ rest))) e.activation.stack)
       (inputs : PolicyInputs e.domain t z (e.caller 11+(e.activation.origin e.dir))
@@ -37,7 +38,7 @@ inductive ConstantEntry (e : Main) (policy : Nat) (k : Scope) (pos : Nat) (b : U
       (dst : t 9 = lo b) (machine : t 19 = e.v 10) (index : t 12 = id.toNat)
       (state : ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length
         e.addr e.bytes work calls (k.reader e.activation e.dir (pos+3) rest) e.activation.stack)
-      (hit : Link.AtPC e.text e.domain s fuel (e.start+418) t m) :
+      (hit : Link.AtPC e.text e.domain s fuel (e.start+433) t m) :
       ConstantEntry e policy k pos b rest s w z work calls [255,id]
 
 theorem Paid.constantState {id : UInt8}

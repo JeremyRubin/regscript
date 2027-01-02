@@ -10,7 +10,7 @@ DEMO = Path(__file__).resolve().parents[2] / "demo"
 sys.path.insert(0, str(DEMO))
 
 from fips205_spend import P2mrTransaction
-from inline_repeat import compact_size
+from inline_repeat import compact_size, read_compact_size
 from p2mr_hybrid_signatures import tapleaf
 from register_vm import DEQUE_LEAF_VERSION, execute_register
 from script_vm import SighashContext, serialize_witness, tagged_hash
@@ -50,12 +50,18 @@ def spending_tx(code, path, outpoint, amount, output, *, additional_outputs=(), 
     spent = b"\x52\x20" + root
     control = bytes([DEQUE_LEAF_VERSION | 1]) + b"".join(path)
     seq = sequence.to_bytes(4, "little")
+    outputs = []
+    for raw in (output, *additional_outputs):
+        size, start = read_compact_size(raw, 8, len(raw))
+        if start + size != len(raw):
+            raise ValueError("expected a single serialized output")
+        outputs.append((int.from_bytes(raw[:8], "little"), raw[start:]))
     context = SighashContext(
         2, lock_time, sha256(outpoint).digest(), sha256(amount.to_bytes(8, "little")).digest(),
         sha256(compact_size(len(spent)) + spent).digest(), sha256(seq).digest(),
         sha256(output + b"".join(additional_outputs)).digest(), 0, DEQUE_LEAF_VERSION,
         input_outpoint=outpoint, input_amount=amount, input_scriptpubkey=spent,
-        input_sequence=seq, sha_single_output=sha256(output).digest(),
+        input_sequence=seq, sha_single_output=sha256(output).digest(), outputs=tuple(outputs),
     )
     return P2mrTransaction(context, control, root, output, additional_outputs)
 
@@ -75,7 +81,7 @@ def recorded_annex(record):
     return b"\x50" + bytes(size - 1) if size else None
 
 
-def signed_sample(sample, program, stream, tx, expected_work):
+def signed_sample(sample, program, stream, tx, expected_work, *, allow_no_dispatch=False):
     annex = tx.context.annex
     items = [stream, program, tx.control_block] + ([annex] if annex else [])
     witness = serialize_witness(items)
@@ -88,6 +94,9 @@ def signed_sample(sample, program, stream, tx, expected_work):
         assert sighash == sample["sighash_hex"]
     result = execute_register(program, [stream], tx.control_block, sighash_context=tx.context,
                               annex=annex)
+    # A retired opcode may turn a stale signed fixture into structural SUCCESS.
+    if not result.decoded_positions and not allow_no_dispatch:
+        raise ValueError("signed example executed no instructions, check for structural SUCCESS")
     if expected_work is not None:
         assert result.budget_spent == expected_work
     return {

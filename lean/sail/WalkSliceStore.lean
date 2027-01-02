@@ -64,7 +64,7 @@ theorem Reader.save (r : Reader text start site take)
 
 theorem Reader.store (r : Reader text start site take)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+66) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+377))
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+385))
     (input : OperandReader (v 12) p len a bs) (dst : w 8 = base v+40) (short : w 9 = w 14)
     (inferred : w 10 = usual f b) (raw : w 12 = rv.signed 8 f.toNat) (x : UInt8) :
     OperandStep text domain s v pc p len m (ReleaseSliceFields.frame .short [] (f::x::b::bs)) := by

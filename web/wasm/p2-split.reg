@@ -10,7 +10,7 @@ ROUTINE f1() RETURNS () {
 MAIN {
   # Place the batch terminator on the final byte of page 63.
   UNROLL! r2 IN 0..204 {}
-  ADD r2 b0 b0;
+  MUL r2 r3 b0 b0;
   CODEBLOCK! @pair {
     BATCH {
       CALL f0 EXEC CLOBBER;

@@ -17,7 +17,7 @@ theorem BoolCode.start (code : BoolCode (loadLinked text 0) policy)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+122) w m)
     (active : Active domain v w pc m) (first : Span domain v m 16 i xs) :
     ∃ t, Active domain v t pc m ∧ t 10 = i ∧ t 11 = xs.length ∧
-      Link.AtPC text domain s (fuel+4) (if v 12 = 8 then policy+126 else policy+574) t m := by
+      Link.AtPC text domain s (fuel+4) (if v 12 = 8 then policy+126 else policy+563) t m := by
   have := active.stack.top
   have := active.stack.fits 2
   refine ⟨put (put (put w 10 i) 11 xs.length) 12 8,

@@ -23,7 +23,7 @@ private theorem widthTest (sel : UInt8) :
 
 theorem TruthCode.test (code : TruthCode (loadLinked text 0) start source)
     (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+494) w m)
+    (hit : Link.AtPC text domain s fuel (start+503) w m)
     (value : SourceOp.Borrow domain m p bs) (room : w 2+56 ≤ 2^64)
     (stack : Mapped domain 16 (w 2+40)) (ptr : readLE m 8 (w 2+40) = p)
     (size : readLE m 8 (w 2+48) = bs.length) (field : w 8 = sel.toNat) :
@@ -39,7 +39,7 @@ theorem TruthCode.test (code : TruthCode (loadLinked text 0) start source)
     change 206 < widthRegs rv w bs.length 10 ↔ _
     rw [formula, field, widthTest]
   have step : Link.AtPC text domain s (fuel+5)
-      (if needsEight sel = false then start+501 else start+499) t m := by
+      (if needsEight sel = false then start+510 else start+508) t m := by
     apply hit.then_segment image (by decide)
     rw [code.width, show rv.plus (w 2) 48 = w 2+48 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun k lo hi => stack k (by omega) (by omega)) size ?_

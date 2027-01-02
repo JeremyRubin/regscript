@@ -43,9 +43,9 @@ theorem BaseHandler.chainDone
     (code : ChainReturnCode (loadLinked e.text 0) start)
     (store : HashOp.WriteCode (loadLinked e.text 0) start writer)
     (write : StepWriter e lengths storage writer)
-    (caller : SliceCaller e v (e.start+258) b m) (abi : BaseArgs e.v v e.start b)
+    (caller : SliceCaller e v (e.start+265) b m) (abi : BaseArgs e.v v e.start b)
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
-    (req : ChainRequest e.domain v w (e.start+258) z ret p parts.length idx stop width size
+    (req : ChainRequest e.domain v w (e.start+265) z ret p parts.length idx stop width size
       (parts.flatten.length+width+size))
     (setup : ChainScratch v z m)
     (back : ret = start+452 ∧ Ready s t (ptr (start+452)) ∧ Covers s a e.domain ∨

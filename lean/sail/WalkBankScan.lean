@@ -20,7 +20,7 @@ variable {domain : Nat → Prop} {v u w t : Registers} {pc p len start site byte
 
 private theorem Reader.read (r : Reader text start site byte take word cursor)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel site u a)
-    (live : Frame domain v pc u a) (link : u 1 = address (start+455))
+    (live : Frame domain v pc u a) (link : u 1 = address (start+463))
     (fields : Bindings domain v m d banks) (input : OperandReader (v 12) p len a bs) (same : Outside v a m)
     (rd : u 11 = v 12) (machine : u 10 = v 10) (kind : u 12 = k.toNat)
     (valid : b.toNat % 16 ≠ 15) :
@@ -29,7 +29,7 @@ private theorem Reader.read (r : Reader text start site byte take word cursor)
   exact r.initialScan h next n link fields data rd machine kind valid
 
 theorem Reader.run (r : Reader text start site byte take word cursor)
-    (h : Caller domain v pc p len) (atBank : PackedPolicy.At text domain s v pc start b k a 450)
+    (h : Caller domain v pc p len) (atBank : PackedPolicy.At text domain s v pc start b k a 458)
     (fields : Bindings domain v m d banks) (input : OperandReader (v 12) p len a bs) (same : Outside v a m)
     (scan : v 11 ≠ 0) :
     Step text domain s v pc p len m (k::bs) (parse banks b k bs) := by
@@ -41,8 +41,8 @@ theorem Reader.run (r : Reader text start site byte take word cursor)
     rw [live.dst]
     exact (show ∀ i : Fin 256, lo (UInt8.ofFin i) = rv.plus 0 15 ↔ i.val % 16 = 15
       by decide +kernel) b.toFin
-  let t := put w 14 (rv.plus 0 15)
-  have frame : Frame domain v pc t a := live.toFrame.write 14 _ (by decide)
+  let t := put w 15 (rv.plus 0 15)
+  have frame : Frame domain v pc t a := live.toFrame.write 15 _ (by decide)
   by_cases bad : b.toNat % 16 = 15
   · rw [if_pos (eq.mpr bad)] at checkDst
     have next := hit.then_tail r.exit_.image (by decide) checkDst
@@ -53,10 +53,10 @@ theorem Reader.run (r : Reader text start site byte take word cursor)
   rw [if_neg (mt eq.mp bad)] at checkDst
   have next := hit.then_tail r.exit_.image (by decide) checkDst
   have test := r.entry.mode t
-  rw [if_neg (show t 8 ≠ 0 by change w 8 ≠ 0; rw [live.mode]; exact scan)] at test
+  rw [if_neg (show t 14 ≠ 0 by change w 14 ≠ 0; rw [live.flag]; exact scan)] at test
   have args := next.then_tail r.exit_.image (by decide) test
   have call := args.then_tail r.exit_.image (by decide) (Replay.direct_call r.entry.call _)
-  have ready := frame.write 1 (address (start+455)) (by decide)
+  have ready := frame.write 1 (address (start+463)) (by decide)
   exact r.read h call ready rfl fields input same live.rd arg live.kind bad
 
 end Bank

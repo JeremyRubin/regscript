@@ -28,7 +28,7 @@ def Parsed (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
     (pc p len start : Nat) (m : RAM) (bs : Bytes) (f : Fields) :=
   ∃ n w a, Cursor domain v w pc p len a m bs ∧
     Metadata v a (flag f) f.width f.count f.framed ∧ w 10 = f.count ∧
-    Link.AtPC text domain s n (start+213) w a
+    Link.AtPC text domain s n (start+228) w a
 
 theorem Cursor.finish (h : Cursor domain v w pc p len a m bs)
     (code : WalkBatch.Extended.Stream (loadLinked text 0) start byte)
@@ -64,7 +64,7 @@ theorem Cursor.headerFields (h : Cursor domain v w pc p len a m (x::bs))
     (hit : Link.AtPC text domain s fuel (start+26) w a) :
     ∃ n t c, Cursor domain v t pc p len c m bs ∧
       Metadata v c 160 (x.toNat%32+1) (x.toNat/32) false ∧ t 10 = x.toNat/32 ∧
-      Link.AtPC text domain s n (if x.toNat/32 = 0 then start+171 else start+41) t c := by
+      Link.AtPC text domain s n (if x.toNat/32 = 0 then start+186 else start+41) t c := by
   obtain ⟨n, u, r, read, field, _, first⟩ := h.read code.header leaf hit (by decide) (by decide)
   have keep (op : Alu) : Cursor domain v (initialRegs op u x.toNat) pc p len r m bs := by
     unfold initialRegs

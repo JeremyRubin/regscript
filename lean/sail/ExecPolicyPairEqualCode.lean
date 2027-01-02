@@ -19,23 +19,23 @@ def equalPaid (op : Alu) (w : Registers) (spent : Nat) :=
   put t 13 (op.plus (t 14) (w 13))
 
 structure EqualCode (code : List Insn) (policy : Nat) : Prop where
-  sizes : ∀ op w, runSegment code op 4 (policy+367) w =
+  sizes : ∀ op w, runSegment code op 4 (policy+365) w =
     .read 8 (op.plus (w 2) 24) fun x =>
     .read 8 (op.plus (w 2) 584) fun y =>
       let t := equalSizes w x y (op.plus x 0)
-      if y < x then .tail (address (policy+372)) t else .tail (address (policy+371)) t
-  right : ∀ op w, runSegment code op 1 (policy+371) w =
-    .tail (address (policy+372)) (put w 13 (op.plus (w 10) 0))
-  cost : ∀ op w, runSegment code op 4 (policy+372) w =
+      if y < x then .tail (address (policy+370)) t else .tail (address (policy+369)) t
+  right : ∀ op w, runSegment code op 1 (policy+369) w =
+    .tail (address (policy+370)) (put w 13 (op.plus (w 10) 0))
+  cost : ∀ op w, runSegment code op 4 (policy+370) w =
     .read 4 (op.plus (w 8) 20) fun left =>
       let t := equalPriced op w left
-      if left < t 13 then .tail (address (policy+896)) t else .tail (address (policy+376)) t
-  debit : ∀ op w, runSegment code op 6 (policy+376) w =
+      if left < t 13 then .tail (address (policy+885)) t else .tail (address (policy+374)) t
+  debit : ∀ op w, runSegment code op 6 (policy+374) w =
     .read 4 (op.plus (w 8) 16) fun spent =>
       let t := equalPaid op w spent
       .write 4 (op.plus (w 8) 16) (op.low (t 13)) <|
       .write 4 (op.plus (w 8) 20) (op.low (t 11)) <|
-        if w 12 ≠ w 10 then .tail (address (policy+752)) t else .tail (address (policy+382)) t
+        if w 12 ≠ w 10 then .tail (address (policy+741)) t else .tail (address (policy+380)) t
 
 end
 

@@ -30,8 +30,8 @@ theorem BaseHandler.tapChecks
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
     (caller : TapCaller e w t v b m)
     (hit : Link.AtPC e.text e.domain s fuel (tap+37) u m)
-    (input : ExtensionOp.Tap.Input e.domain v u (ext+393) m p node id.toNat depth)
-    : (tapResult st id depth node = none ∧ ExtensionOp.Tap.Rejected e.text e.domain s tap v (ext+393) m) ∨
+    (input : ExtensionOp.Tap.Input e.domain v u (ext+408) m p node id.toNat depth)
+    : (tapResult st id depth node = none ∧ ExtensionOp.Tap.Rejected e.text e.domain s tap v (ext+408) m) ∨
       (∃ f q bank d first,
       st.banks[id.toNat]? = some bank ∧
       PushOp.Bank e.domain m (poolBase e.v+24 * id.toNat) lengths storage bank d first ∧
@@ -40,7 +40,7 @@ theorem BaseHandler.tapChecks
       tapResult st id depth node = some (bank, (bank.values.take depth).foldl Extensions.TapPath.parent node) ∧
       ExtensionOp.Tap.Meter e.domain v m work ∧ Compute.path 128 depth 0 ≤ work.remaining.toNat ∧
       Link.AtPC e.text e.domain s f (tap+67) q m ∧
-      ExtensionOp.Tap.Active e.domain v q (ext+393) m
+      ExtensionOp.Tap.Active e.domain v q (ext+408) m
         ⟨poolBase e.v+24 * id.toNat, poolBase e.v, storage, d.offset,d.capacity⟩ depth ∧
       q 11 = Compute.path 128 depth 0 ∧ q 12 = work.remaining.toNat ∧ q 10 = bank.values.length) := by
   have image := handler.move.image

@@ -3,7 +3,9 @@
 This study describes the verifier at `65981536`. Its tables retain the
 old Boolean Schnorr result and `SIGSITE` semantics. The current leaf
 [checks an expected Schnorr verdict](../register-curves.md#signature-verification),
-[makes position optional](../register-script.md#why-make-position-optional)
+[makes position optional](../register-script.md#why-make-position-optional),
+[groups ten binary operations](../register-script.md#grouped-alu),
+spells `MOVE` as a one-tick scalar `JOIN`
 and [funds each input independently](../register-script.md#work-accounting).
 
 RegScript Base is a reference verifier you can run. Give it a transaction,

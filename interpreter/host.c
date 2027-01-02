@@ -40,7 +40,7 @@ static bool transaction(void *user, unsigned field, uint64_t index, RsSpan *valu
     /* Only script fields have arbitrary length. Malformed service replies
      * are host failures. A well-formed script may exceed the register limit. */
     if (value->len && !value->data) return verdict(c, RS_HOST_ERROR);
-    static const uint8_t width[] = {4, 4, 4, 4, 4, 1, 32, 36, 4, 8, 0, 8, 0};
+    static const uint8_t width[] = {4, 4, 4, 4, 4, 1, 32, 36, 4, 8, 0, 8, 0, 8, 8};
     if (field == RS_TX_INPUT_PATH)
         return completed(c, value->len <= 4096 && value->len % 32 == 0);
     if (field >= sizeof(width) || (width[field] && value->len != width[field]))

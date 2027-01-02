@@ -319,7 +319,18 @@ def readParts (ord : Option Nat) (count : Nat) (framed : Bool) :
   guard (parts.all (fun part => part.length ≤ 520))
   return if framed then frameParts parts else parts
 
+/-- A single unframed scalar does not traverse a segment vector. Selector
+validity, bank availability and destination limits still apply. -/
+def single : Bytes → Bool
+  | 1 :: sel :: _ => sel < 128
+  | _ => false
+
+def singleCode : ReleaseMachine.Op Bool := do return single (← get).code
+
 def join (dst : Nat) (ord : Option Nat) : ReleaseMachine.Op Unit := do
+  if ← singleCode then
+    let _ ← ReleaseMachine.codeByte
+    return ← ReleaseMachine.write dst (← ReleaseMachine.source ord (← ReleaseMachine.codeByte))
   let field := (← ReleaseMachine.codeByte).toNat
   let parts ← readParts ord (field % 128) (decide (128 ≤ field))
   let len := (parts.map List.length).sum

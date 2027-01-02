@@ -79,7 +79,7 @@ theorem BaseEntry.readOperand (h : BaseEntry e base k pos b args rest s w t r m 
     (image : Link.Image e.text) (family : b.toNat/16 = 4 ∨ b.toNat/16 = 10) :
     let bits := b.toNat/16 = 4
     let z := if bits then m else reductionRAM t m
-    ∃ u fuel, BaseInvoke e.domain t u (e.start+258) (base + if bits then 205 else 42) (t 11) (if bits then 528 else 8) z ∧
+    ∃ u fuel, BaseInvoke e.domain t u (e.start+265) (base + if bits then 205 else 42) (t 11) (if bits then 528 else 8) z ∧
       Link.AtPC e.text e.domain s fuel operand u z := by
   obtain ⟨fuel, hit⟩ := h.hit
   dsimp only
@@ -99,7 +99,7 @@ theorem BaseEntry.readOperand (h : BaseEntry e base k pos b args rest s w t r m 
       show rv.plus (BaseOp.base t) 1560 = BaseOp.base t+1560 from Nat.mod_eq_of_lt (by omega),
       show rv.plus (BaseOp.base t) 1568 = BaseOp.base t+1568 from Nat.mod_eq_of_lt (by omega)]
     exact Link.Reaches.store rfl (Link.Reaches.store rfl (Link.Reaches.tail _ _ _ _))
-  have active : BaseOp.ByteCaller e.domain t r (e.start+258) (reductionRAM t m) := by
+  have active : BaseOp.ByteCaller e.domain t r (e.start+265) (reductionRAM t m) := by
     refine ⟨h.active.toFrame.keep (fun _ _ => rfl) ?_,
       h.active.machine, h.active.dest, h.active.reader⟩
     exact fun _ lo _ => reductionRAM.keep (by omega)
@@ -109,7 +109,7 @@ theorem BaseEntry.readOperand (h : BaseEntry e base k pos b args rest s w t r m 
 theorem BaseEntry.equal (h : BaseEntry e base k pos b args rest s w t r m work calls)
     (code : BaseCalls (loadLinked e.text 0) base operand segments source)
     (image : Link.Image e.text) (family : b.toNat/16 = 12) :
-    ∃ u fuel, BaseInvoke e.domain t u (e.start+258) (base+303) (t 13) 528 m ∧
+    ∃ u fuel, BaseInvoke e.domain t u (e.start+265) (base+303) (t 13) 528 m ∧
       Link.AtPC e.text e.domain s fuel source u m := by
   obtain ⟨_, hit⟩ := h.hit
   rw [family] at hit

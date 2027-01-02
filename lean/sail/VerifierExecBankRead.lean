@@ -9,7 +9,7 @@ open Verifier
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem bank_read : BankOp.Read.Code code 2539 3052 := by
+theorem bank_read : BankOp.Read.Code code 2548 3061 := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · constructor <;> intro op w <;> rw [Indexed.replay_eq] <;> rfl
   · constructor <;> intro op w <;> rw [Indexed.replay_eq] <;> rfl

@@ -1,6 +1,6 @@
 import RegScript.Transaction
 
-/-! Indexed transaction field reads. The transaction and
+/-! Transaction field reads. The transaction and
 spent outputs have already passed the host's structural checks. -/
 namespace RegScript.Extensions.TxGet
 
@@ -29,6 +29,15 @@ inductive Field where
   | inputPrevout (i : Nat) | inputSequence (i : Nat)
   | inputAmount (i : Nat) | inputScript (i : Nat)
   | outputAmount (i : Nat) | outputScript (i : Nat)
+  | spendingTotal | txFee
+
+/-- Specification of the host's cached totals. Every spent output counts,
+including inputs verified under other script rules. -/
+def spendingTotal (tx : Host.Tx) : Nat :=
+  (tx.inputs.map fun i => i.spent.amount.toNat).sum
+
+def outputTotal (tx : Host.Tx) : Nat :=
+  (tx.outputs.map fun o => o.amount.toNat).sum
 
 def select (ctx : Context) : Field → Option Bytes
   | .version => some (Host.le 4 ctx.tx.version.toNat)
@@ -44,28 +53,38 @@ def select (ctx : Context) : Field → Option Bytes
   | .inputScript i => (ctx.tx.inputs[i]?).map fun x => x.spent.script
   | .outputAmount i => (ctx.tx.outputs[i]?).map fun x => Host.le 8 x.amount.toNat
   | .outputScript i => (ctx.tx.outputs[i]?).map Host.Output.script
+  | .spendingTotal =>
+    let spent := spendingTotal ctx.tx
+    if spent < 2^64 then some (Host.le 8 spent) else none
+  | .txFee =>
+    let spent := spendingTotal ctx.tx
+    let paid := outputTotal ctx.tx
+    if paid ≤ spent ∧ spent < 2^64 then some (Host.le 8 (spent - paid)) else none
 
-/-- The receipt includes the dispatch tick. A host can check the
-length on a borrowed span and debit the input before copying. -/
-def read (ctx : Context) (field : Field) : Option (Bytes × Nat) := do
+/-- The dispatch tick covers any field that fits in a single register. -/
+def read (ctx : Context) (field : Field) : Option Bytes := do
   let value ← select ctx field
   guard (value.length ≤ 520)
-  return (value, 1 + VM.units value.length)
+  return value
 
-theorem read_iff (ctx : Context) (field : Field) (value : Bytes) (ticks : Nat) :
-    read ctx field = some (value, ticks) ↔
-      select ctx field = some value ∧ value.length ≤ 520 ∧
-        ticks = 1 + VM.units value.length := by
+theorem read_iff (ctx : Context) (field : Field) (value : Bytes) :
+    read ctx field = some value ↔
+      select ctx field = some value ∧ value.length ≤ 520 := by
   cases h : select ctx field with
   | none => simp [read, h]
   | some bs =>
     by_cases small : bs.length ≤ 520
-    · simp [read, h, guard, small, eq_comm]
-      rintro rfl
-      simp [small]
+    · simp [read, h, guard, small]
+      exact fun eq => eq ▸ small
     · simp [read, h, guard, small, failure]
-      rintro rfl
-      exact fun ok _ => small ok
+      exact fun eq => eq ▸ Nat.lt_of_not_ge small
+
+/-- A funded transaction with representable amounts exposes both words. -/
+theorem totals_eq (ctx : Context) (fits : spendingTotal ctx.tx < 2^64)
+    (funded : outputTotal ctx.tx ≤ spendingTotal ctx.tx) :
+    read ctx .spendingTotal = some (Host.le 8 (spendingTotal ctx.tx)) ∧
+    read ctx .txFee = some (Host.le 8 (spendingTotal ctx.tx - outputTotal ctx.tx)) := by
+  simp [read_iff, select, fits, funded, Host.le]
 
 theorem oversized_output (ctx : Context) (i : Nat) (out : Host.Output)
     (atIndex : ctx.tx.outputs[i]? = some out) (large : 520 < out.script.length) :
@@ -87,16 +106,18 @@ private def exampleTx : Context :=
     ⟨0, by decide⟩, false, fun _ => none⟩
 
 #guard read exampleTx (.inputLeafHash 0) == none
-#guard read exampleTx .inputCount == some ([1,0,0,0], 2)
-#guard read exampleTx .hasAnnex == some ([0], 2)
-#guard read exampleTx (.inputAmount 0) == some ([0xe8,3,0,0,0,0,0,0], 2)
-#guard read exampleTx (.inputScript 0) == some ([0x51], 2)
+#guard read exampleTx .inputCount == some [1,0,0,0]
+#guard read exampleTx .spendingTotal == some [0xe8,3,0,0,0,0,0,0]
+#guard read exampleTx .txFee == some [42,0,0,0,0,0,0,0]
+#guard read exampleTx .hasAnnex == some [0]
+#guard read exampleTx (.inputAmount 0) == some [0xe8,3,0,0,0,0,0,0]
+#guard read exampleTx (.inputScript 0) == some [0x51]
 #guard read exampleTx (.inputPrevout 1) == none
-#guard read exampleTx (.outputAmount 0) == some ([2,1,0,0,0,0,0,0], 2)
-#guard read exampleTx (.outputScript 0) == some ([0x51,0], 2)
-#guard read exampleTx (.outputScript 1) == some (List.replicate 520 1, 66)
+#guard read exampleTx (.outputAmount 0) == some [2,1,0,0,0,0,0,0]
+#guard read exampleTx (.outputScript 0) == some [0x51,0]
+#guard read exampleTx (.outputScript 1) == some (List.replicate 520 1)
 #guard read exampleTx (.outputScript 2) == none
-#guard read exampleTx (.outputAmount 2) == some ([0x90,1,0,0,0,0,0,0], 2)
+#guard read exampleTx (.outputAmount 2) == some [0x90,1,0,0,0,0,0,0]
 #guard read exampleTx (.outputAmount 3) == none
 
 end RegScript.Extensions.TxGet

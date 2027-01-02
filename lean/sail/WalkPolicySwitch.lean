@@ -17,7 +17,7 @@ variable {domain : Nat → Prop} {v w : Registers} {pc p len start fuel : Nat}
   {s : Cpu} {text : List Nat} {a m : RAM} {b k : UInt8} {bs : List UInt8}
 
 private theorem Switch.banks (code : Switch (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+446) w a)
+    (hit : Link.AtPC text domain s fuel (start+454) w a)
     (live : Live domain v pc b k w a) (arg : w 10 = v 10) :
     At text domain s v pc start b k a (PackedPolicy.bank k.toNat) := by
   have test := code.bank rv w
@@ -37,13 +37,13 @@ private theorem Switch.banks (code : Switch (loadLinked text 0) start) (image : 
   exact ⟨_, _, keep rv, arg, hit.then_tail image (by decide) test⟩
 
 private theorem Switch.products (code : Switch (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+404) w a)
+    (hit : Link.AtPC text domain s fuel (start+412) w a)
     (live : Live domain v pc b k w a) (arg : w 10 = v 10) :
     At text domain s v pc start b k a (PackedPolicy.product k.toNat) := by
   have test := code.product rv w
   dsimp only at test
   rw [live.kind, show rv.plus 0 176 = 176 by rfl] at test
-  have keep := (live.set 14 (rv.mask k.toNat 240) (by decide)).set 15 176 (by decide)
+  have keep := (live.set 15 (rv.mask k.toNat 240) (by decide)).set 16 176 (by decide)
   unfold PackedPolicy.product
   split
   · rename_i eq
@@ -54,14 +54,14 @@ private theorem Switch.products (code : Switch (loadLinked text 0) start) (image
   exact ⟨_, _, keep, arg, hit.then_tail image (by decide) test⟩
 
 private theorem Switch.other (code : Switch (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+310) w a)
+    (hit : Link.AtPC text domain s fuel (start+318) w a)
     (live : Live domain v pc b k w a) (arg : w 10 = v 10) :
     At text domain s v pc start b k a
-      (if k.toNat = 12 then 407 else if k.toNat ≠ 0 then PackedPolicy.product k.toNat else 313) := by
+      (if k.toNat = 12 then 415 else if k.toNat ≠ 0 then PackedPolicy.product k.toNat else 321) := by
   have test := code.wide rv w
   dsimp only at test
   rw [live.kind, show rv.plus 0 12 = 12 by rfl] at test
-  have keep := live.set 14 12 (by decide)
+  have keep := live.set 15 12 (by decide)
   split
   · rename_i eq
     rw [if_pos eq] at test
@@ -69,7 +69,7 @@ private theorem Switch.other (code : Switch (loadLinked text 0) start) (image : 
   rename_i ne
   rw [if_neg ne] at test
   have next := hit.then_tail image (by decide) test
-  have scalar := code.scalar (put w 14 12)
+  have scalar := code.scalar (put w 15 12)
   rw [keep.kind] at scalar
   split
   · rename_i nonzero
@@ -80,12 +80,12 @@ private theorem Switch.other (code : Switch (loadLinked text 0) start) (image : 
   exact ⟨_, _, keep, arg, next.then_tail image (by decide) scalar⟩
 
 theorem Switch.loadKind (code : Switch (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+245) w a)
+    (hit : Link.AtPC text domain s fuel (start+252) w a)
     (frame : Frame domain v pc w a) (h : Caller domain v pc p len)
     (out : readLE a 1 (base v+24) = k.toNat) :
     Frame domain v pc (classify rv w k.toNat) a ∧
     Link.AtPC text domain s (fuel+4)
-      (if extensionKind k then start+249 else start+304) (classify rv w k.toNat) a := by
+      (if extensionKind k then start+256 else start+311) (classify rv w k.toNat) a := by
   constructor
   · unfold classify
     iterate 3 refine Frame.write ?_ _ _ (by decide)
@@ -107,7 +107,7 @@ theorem Switch.loadKind (code : Switch (loadLinked text 0) start) (image : Link.
 
 private theorem Switch.dispatch (code : Switch (loadLinked text 0) start) (image : Link.Image text)
     (head : Link.AtPC text domain s fuel
-      (if delta rv k.toNat 22 < 2 then start+313 else start+310) w a)
+      (if delta rv k.toNat 22 < 2 then start+321 else start+318) w a)
     (live : Live domain v pc b k w a) (arg : w 10 = v 10) :
     At text domain s v pc start b k a (target k) := by
   rw [← route_eq, route]
@@ -120,7 +120,7 @@ private theorem Switch.dispatch (code : Switch (loadLinked text 0) start) (image
   exact code.other image head live arg
 
 theorem Switch.run (code : Switch (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+245) w a)
+    (hit : Link.AtPC text domain s fuel (start+252) w a)
     (frame : Frame domain v pc w a) (h : Caller domain v pc p len)
     (out : readLE a 1 (base v+24) = k.toNat) (dst : w 9 = lo b)
     (mode : w 8 = v 11) (machine : w 19 = v 10) (rd : w 18 = v 12)
@@ -132,8 +132,8 @@ theorem Switch.run (code : Switch (loadLinked text 0) start) (image : Link.Image
   have test := code.ordinary rv t
   dsimp only at test
   rw [show t 12 = k.toNat from rfl, show rv.plus 0 2 = 2 by rfl] at test
-  have head : Link.AtPC text domain s (fuel+4+6)
-      (if delta rv k.toNat 22 < 2 then start+313 else start+310) (loaded rv t) a := by
+  have head : Link.AtPC text domain s (fuel+4+7)
+      (if delta rv k.toNat 22 < 2 then start+321 else start+318) (loaded rv t) a := by
     split
     · rename_i eq
       rw [if_pos eq] at test
@@ -143,15 +143,16 @@ theorem Switch.run (code : Switch (loadLinked text 0) start) (image : Link.Image
     exact guard.then_tail image (by decide) test
   have ready : Frame domain v pc (loaded rv t) a := by
     unfold loaded
-    iterate 5 refine Frame.write ?_ _ _ (by decide)
+    iterate 6 refine Frame.write ?_ _ _ (by decide)
     exact kept
   have dest : rv.plus (w 9) 0 = lo b := by
     rw [dst]
     exact Nat.mod_eq_of_lt ((show ∀ j : Fin 256, lo (UInt8.ofFin j) < 2^64 by decide +kernel) b.toFin)
   have reader : rv.plus (w 18) 0 = v 12 := by rw [rd]; exact Nat.mod_eq_of_lt (h.fits 12)
+  have flag : rv.plus (w 8) 0 = v 11 := by rw [mode]; exact Nat.mod_eq_of_lt (h.fits 11)
   have arg : rv.plus (w 19) 0 = v 10 := by rw [machine]; exact Nat.mod_eq_of_lt (h.fits 10)
   have live : Live domain v pc b k (loaded rv t) a :=
-    ⟨ready, dest, reader, rfl, mode, machine, dst, rd⟩
+    ⟨ready, dest, reader, rfl, mode, flag, machine, dst, rd⟩
   exact code.dispatch image head live arg
 
 end PackedPolicy

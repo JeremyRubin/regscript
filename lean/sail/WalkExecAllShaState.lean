@@ -57,7 +57,7 @@ theorem streamStateMask (wire : Encoding args f) :
   cases wire <;> rw [flag_pack] <;> exact eq _
 
 def ivSpan (t : Registers) (m : RAM) :=
-  storeLE (storeLE m 8 (ExtensionOp.base t+1216) 0x1b974) 8 (ExtensionOp.base t+1224) 40
+  storeLE (storeLE m 8 (ExtensionOp.base t+1216) 0x1c2e6) 8 (ExtensionOp.base t+1224) 40
 
 theorem ivSpan.keep {i : Nat} (out : i < ExtensionOp.base t+1216 ∨ ExtensionOp.base t+1232 ≤ i) :
     ivSpan t m i = m i := by
@@ -68,24 +68,24 @@ theorem StreamFrame.init (h : StreamFrame domain t u pc m f)
     (code : Stream.SourceCode (loadLinked text 0) ext source segments)
     (image : Link.Image text) (rom : Link.Rodata domain dataAddress rodata m)
     (wire : Encoding args f) (size : u 10 = f.count)
-    (hit : Link.AtPC text domain s fuel (ext+213) u m) :
+    (hit : Link.AtPC text domain s fuel (ext+228) u m) :
     ∃ v, StreamFrame domain t v pc (ivSpan t m) f ∧ v 10 = f.count ∧ v 11 = f.state.toNat ∧
-      Link.AtPC text domain s (fuel+10) (if f.state = 32 then ext+235 else ext+223) v (ivSpan t m) := by
-  let r := stateRegs rv u (flag f) 0x1b974 40
+      Link.AtPC text domain s (fuel+10) (if f.state = 32 then ext+250 else ext+238) v (ivSpan t m) := by
+  let r := stateRegs rv u (flag f) 0x1c2e6 40
   have regs : StreamFrame domain t r pc m f := by
     unfold r stateRegs
     iterate 7 refine StreamFrame.temp ?_ _ _ (.inl rfl)
     exact h
   have mask := streamStateMask wire
   refine ⟨r, regs.keep (fun _ _ => rfl) (fun i lo hi => ivSpan.keep (by omega)), size, mask, ?_⟩
-  have ptr := rom.load (offset := 0x5a0) (n := 8) (by decide +kernel)
-  have len := rom.load (offset := 0x5a8) (n := 8) (by decide +kernel)
+  have ptr := rom.load (offset := 0xda8) (n := 8) (by decide +kernel)
+  have len := rom.load (offset := 0xdb0) (n := 8) (by decide +kernel)
   apply hit.then_segment image (by decide)
   rw [code.state, h.addr (i := 1236) (by decide), h.addr (i := 1216) (by decide),
     h.addr (i := 1224) (by decide)]
   refine Link.Reaches.load (fun i lo hi => h.stack.mapped i (by omega) (by omega))
     h.fields.modeByte ?_
-  refine Link.Reaches.load ptr.1 (ptr.2.trans (show _ = 0x1b974 by decide +kernel)) ?_
+  refine Link.Reaches.load ptr.1 (ptr.2.trans (show _ = 0x1c2e6 by decide +kernel)) ?_
   refine Link.Reaches.load len.1 (len.2.trans (show _ = 40 by decide +kernel)) ?_
   refine Link.Reaches.store rfl (Link.Reaches.store rfl ?_)
   dsimp only

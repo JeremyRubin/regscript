@@ -63,9 +63,9 @@ def PathInputs (e : Main) (s : Cpu) (lengths storage : Nat) (k : Scope) (pos : N
   | none => e.result none s
   | some (pre, index, node, siblings, st) =>
     ∃ v w m cursor fuel p q sib,
-      SliceCaller e v (e.start+258) b m ∧ BaseArgs e.v v e.start b ∧
+      SliceCaller e v (e.start+265) b m ∧ BaseArgs e.v v e.start b ∧
       WriteState e lengths storage k pos rest st m work calls cursor ∧
-      PathArgs e.domain v w (e.start+258) m index width size mode ∧
+      PathArgs e.domain v w (e.start+265) m index width size mode ∧
       w 20 = mode.toNat%128 ∧ index < 256^width ∧ pre.length ≤ 520 ∧
       node.length = size ∧ siblings.length = mode.toNat%128*size ∧
       readLE m 8 (HashOp.base v+1208) = p ∧ readLE m 8 (HashOp.base v+1216) = pre.length ∧

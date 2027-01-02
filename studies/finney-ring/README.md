@@ -3,8 +3,8 @@
 The current RegScript leaf uses the same memory instructions for stacks
 and circular histories. In the signed Finney-384 example with four roots
 and 16-bit windows, the program declares 62,000 CU and verification uses
-**180,095 ticks**. The 77,804-byte program takes **2,373 bytes** with the
-compact Zstd selector and length. The full witness is 46,354 bytes
+**178,660 ticks**. The 73,333-byte program takes **2,366 bytes** with the
+compact Zstd selector and length. The full witness is 46,347 bytes
 and the memory regions need 584 bytes. The C and Python interpreters agree on the
 receipt and reject the three test changes to the signature scalar or
 Merkle siblings.
@@ -13,7 +13,7 @@ Merkle siblings.
 The compiler uses `BYTEREV` to convert each big-endian curve limb to a
 little-endian arithmetic word after extraction. The packed multiplier uses one `MULADD` per limb product to update the
 accumulator and carry. The 62,000 CU declaration funds 248,000 ticks,
-leaving 67,905 ticks after 94,293 dispatches.
+leaving 69,340 ticks after 94,293 dispatches.
 
 The original fused-ring program had no declaration. Its 4HALF item was
 also 2,489 bytes and its compact witness contributed 46,634 CU, short

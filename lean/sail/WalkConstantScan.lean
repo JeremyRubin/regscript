@@ -73,6 +73,7 @@ theorem physical (dir : ReleaseControl.Directory) (current : Option Nat) (depth 
     cases ok : ReleaseConstantFields.frame tail <;>
       simp [ReleaseRange.physical, ReleaseControl.frame, family, c, d, e, branch, ok] <;> rfl
   rw [ReleaseRange.physical, Extensions.reader, opcode family]
+  simp only [Extensions.Alu.scan_other (h := b) (by omega)]
   match bs with
   | [] => exact fallback []
   | [tag] =>
@@ -119,7 +120,7 @@ private theorem Reader.peek (r : Reader text start compact take)
     rw [if_pos (by omega)] at test
     have first := hit.then_tail r.leaf.toImage (by decide) test
     have step : Link.AtPC text domain s (fuel+1+4)
-        (if tag = 255 then start+340 else start+263) (Constant.peek rv w tag.toNat) a := by
+        (if tag = 255 then start+348 else start+282) (Constant.peek rv w tag.toNat) a := by
       apply first.then_segment r.leaf.toImage (by decide)
       rw [r.code.peek, ptr, next,
         show rv.plus p (len-(tag::bs).length) = p+(len-(tag::bs).length)

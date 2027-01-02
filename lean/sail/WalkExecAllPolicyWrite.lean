@@ -4,7 +4,7 @@ import PolicyDataLiteral
 /-! The policy frame reserves a 520-byte buffer for byte operations.
   Numeric operations use its first eight bytes. A binary tail can
   resume after memcpy or memset before entering the writer. The writer
-  returns to policy + 771 with the reader and walker spills intact. -/
+  returns to policy + 760 with the reader and walker spills intact. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
@@ -16,7 +16,7 @@ open ReleaseBatch ReleaseControl Verifier CSource.Charge
 
 variable {e : Main} {k : Scope} {st : State} {s : Cpu} {w t : Registers}
   {a z h m : RAM} {lengths storage pos cursor : Nat} {b kind : UInt8}
-  {work : Work} {calls : UInt32} {policy operand source writer cell : Nat}
+  {work : Work} {calls : UInt32} {policy operand source writer cell ret : Nat}
   {take reader : Nat} {site : BatchId.Site}
   {effects : ReleaseControl.Effects State} {defs : List Routine}
 
@@ -34,20 +34,17 @@ theorem Paid.policyReject {wire : Bytes}
 theorem Paid.policyWrite {args rest out : Bytes} {cost : Nat} {start : Cpu}
     (paid : Paid e (invariant e (Cells e lengths storage)) k pos b (args ++ rest)
       st start a z work calls cursor w)
-    (origin : e.addr = 0x1b4f0)
-    (code : ControlCode e.text e.bytes e.addr e.site e.start site policy take reader)
+    (origin : e.addr = 0x1b658)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
     (move : PolicyOp.Move.Linked e.text e.bytes policy operand source writer cell)
     (write : ValueWriter e lengths storage effects defs writer)
-    (saved : WalkCaller e.domain e.v w t e.caller e.pc h e.site e.owner)
-    (call : PackedCall e.domain w t (e.site+216) (e.start+532) b kind h)
-    (kept : WalkSpills e.v m h) (changed : ReadStep e.v m z)
+    (call : PolicyResume e t ret b kind m) (changed : ReadStep e.v m z)
     (charged : ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length
       e.addr e.bytes (bodyCost (Batch.unitCost work) cost) (calls+1)
       (k.reader e.activation e.dir (pos+1+args.length) rest) e.activation.stack)
     (fits : out.length ≤ 520) (enough : cost ≤ (dispatchState st).remaining)
-    (result : ∃ n u r, PolicyOp.Move.Write e.domain t u (e.start+532) policy r
+    (result : ∃ n u r, PolicyOp.Move.Write e.domain t u ret policy r
         (PolicyOp.base t+16) out ∧ (∀ i, u i < 2^64) ∧
         (∀ i, i < PolicyOp.base t+16 ∨ PolicyOp.base t+536 ≤ i → r i = m i) ∧
         Link.AtPC e.text e.domain s n writer u r) :
@@ -56,11 +53,11 @@ theorem Paid.policyWrite {args rest out : Bytes} {cost : Nat} {start : Cpu}
       (e.live (invariant e (Cells e lengths storage)) k (pos+1+args.length) rest) := by
   obtain ⟨_, u, r, arg, regs, same, entered⟩ := result
   have := arg.stack.top
-  have := call.top.trans saved.args.sp
+  have := call.depth
   have := arg.sp
   have written : ReadStep e.v r m := fun i stack _ _ => same i (by omega)
-  have abi : WriteCall e s u r writer (policy+771) (b.toNat%16) (PolicyOp.base t+16) out :=
-    ⟨regs, arg.link, arg.machine.trans (call.machine.trans saved.call.machine),
+  have abi : WriteCall e s u r writer (policy+760) (b.toNat%16) (PolicyOp.base t+16) out :=
+    ⟨regs, arg.link, arg.machine.trans call.machine,
       arg.dest.trans call.dst, arg.ptr, arg.len, arg.value, _, entered⟩
   refine write (args := args) (rest := rest) paid abi (written.trans changed) ?_
     ⟨by omega, by omega⟩ ?_ fits enough ?_
@@ -73,8 +70,8 @@ theorem Paid.policyWrite {args rest out : Bytes} {cost : Nat} {start : Cpu}
   · exact fun _ => .inl ⟨by omega, by omega⟩
   intro back mem ok result spills low
   obtain ⟨_, _, preserved, value, next⟩ := result
-  apply (saved.keep kept).packedPolicyStatus code.effect
-    (fun i live => (spills i live).trans (same i (by omega)))
+  refine call.resume ?_ (fun i live => (spills i live).trans (same i (by omega)))
+    (fun i lo hi => (low i (by omega) hi).trans (same i (by omega)))
   exact move.move.handler.finish move.move.entry.toLayout move.image next
     (arg.toFrame.keep preserved (fun i lo hi => low i (by omega) (by omega))) value
 

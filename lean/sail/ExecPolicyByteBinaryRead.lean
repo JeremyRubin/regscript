@@ -25,10 +25,10 @@ theorem Ready.put14 (ready : Ready domain v w pc m i j xs ys) (n : Nat) :
   ready.keep (.put_reg _ _ _ rfl) rfl rfl rfl
 
 private theorem BinaryCode.shorter (code : BinaryCode (loadLinked text 0) policy)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+487) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+476) w m)
     (ready : Ready domain v w pc m i j xs ys) :
     ∃ n t, Ready domain v t pc m i j xs ys ∧ t 12 = min xs.length ys.length ∧
-      Link.AtPC text domain s n (policy+490) t m := by
+      Link.AtPC text domain s n (policy+479) t m := by
   have := ready.bound
   have first := code.minimum rv w
   dsimp only at first
@@ -54,7 +54,7 @@ private theorem BinaryCode.shorter (code : BinaryCode (loadLinked text 0) policy
   exact Nat.mod_eq_of_lt (by omega)
 
 theorem BinaryCode.dispatch (code : BinaryCode (loadLinked text 0) policy)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+487) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (policy+476) w m)
     (ready : Ready domain v w pc m i j xs ys)
     (op : v 12 = kind.code.toNat) (binary : kind.binary = true) :
     ∃ n t, Ready domain v t pc m i j xs ys ∧ t 12 = min xs.length ys.length ∧

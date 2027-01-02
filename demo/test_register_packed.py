@@ -51,9 +51,9 @@ class PackedScanTests(unittest.TestCase):
             self.assertEqual(run_packed(code + b"\x52", b"unread").dispatched, 0)
 
     def test_every_secondary_header(self):
-        reserved = {3, *range(13, 21), *range(24, 36), 0x2f, 0x31, *range(0x33, 64),
+        reserved = {*range(2, 10), *range(13, 22), *range(24, 36), 0x25, 0x26, 0x27, 0x2f, 0x31, *range(0x33, 64),
                     *range(167, 176), *range(192, 256)}
-        self.assertEqual(len(reserved), 109)
+        self.assertEqual(len(reserved), 120)
         for op in range(256):
             with self.subTest(op=op):
                 code = bytes([0, 0xb0, op])

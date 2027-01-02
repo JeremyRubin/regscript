@@ -24,7 +24,7 @@ variable {arena banks pool rowPtr : Nat} {id : UInt8} {b : ReleaseDirectory.Bank
 variable {offset : Nat}
 
 theorem Code.copyRun (code : Code (loadLinked text 0) start byte word)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+378) w a)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+393) w a)
     (live : Context domain v w pc rowPtr a)
     (src : Copy domain v pool arena rowPtr offset data a xs) (size : w 12 = xs.length)
     (same : ∀ i, scratch v i → a i = receipt v m (bodyCost work (VM.units xs.length)) i)
@@ -46,7 +46,7 @@ theorem Code.copyRun (code : Code (loadLinked text 0) start byte word)
   have count : readLE z 8 (base v+1248) = xs.length :=
     (read_same 8 (base v+1248) (fun i lo hi => keep i (by omega) (by omega))).trans src.returned.size
   let r := put (put t 10 xs.length) 10 (rv.right xs.length 5)
-  have next : Link.AtPC text domain cpu 3 (start+527) r z := by
+  have next : Link.AtPC text domain cpu 3 (start+543) r z := by
     apply image.segment (by decide) ready mem
     rw [code.depth,frame.sp,
       show rv.plus (base v) 1248 = base v+1248 from Nat.mod_eq_of_lt (by omega)]
@@ -65,7 +65,7 @@ theorem Code.copyRun (code : Code (loadLinked text 0) start byte word)
 theorem Code.move (code : Code (loadLinked text 0) start byte word)
     (image : Link.Image text)
     (hit : Link.AtPC text domain s fuel
-      (if xs.length = 0 then start+526 else start+378) w a)
+      (if xs.length = 0 then start+542 else start+393) w a)
     (live : Context domain v w pc rowPtr a)
     (src : Copy domain v pool arena rowPtr offset data a xs) (size : w 12 = xs.length)
     (same : ∀ i, scratch v i → a i = receipt v m (bodyCost work (VM.units xs.length)) i)

@@ -12,7 +12,7 @@ set_option maxHeartbeats 1200000
 
 open Verifier
 
-theorem baseCalls : BaseCalls code 4169 3552 3564 3383 := by
+theorem baseCalls : BaseCalls code 4178 3561 3573 3392 := by
   exact ⟨⟨by rw [Indexed.replay_eq]; intros; rfl, by rw [Indexed.direct_eq]; rfl⟩, by rw [Indexed.replay_eq]; intros; rfl,
     ⟨by rw [Indexed.replay_eq]; intros; rfl, by rw [Indexed.direct_eq]; rfl⟩, by rw [Indexed.replay_eq]; intros; rfl, by rw [Indexed.direct_eq]; rfl,
     by rw [Indexed.replay_eq]; intros; rfl, by rw [Indexed.direct_eq]; rfl⟩

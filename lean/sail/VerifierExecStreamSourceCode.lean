@@ -8,7 +8,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 12000000 in
-theorem stream_source_code : ExtensionOp.Stream.SourceCode code 7326 3383 3786 := by
+theorem stream_source_code : ExtensionOp.Stream.SourceCode code 7409 3392 3795 := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   all_goals intros
   all_goals first | rw [Indexed.replay_eq] | rw [Indexed.direct_eq]

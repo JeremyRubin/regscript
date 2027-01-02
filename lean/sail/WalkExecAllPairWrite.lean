@@ -16,7 +16,7 @@ set_option maxHeartbeats 1200000
 open ReleaseBatch ReleaseControl Verifier CSource.Charge
 
 variable {e : Main} {k : Scope} {st : State} {s : Cpu} {w t : Registers}
-  {a z m : RAM} {lengths storage slots pos cursor : Nat} {b kind l r : UInt8}
+  {a z m : RAM} {lengths storage slots pos cursor : Nat} {b kind xByte yByte : UInt8}
   {work : Work} {calls : UInt32} {rest : Bytes} {policy byte operand source writer cell : Nat}
 
 variable {xs ys : Bytes} {putBool take reader : Nat} {site : BatchId.Site}
@@ -40,9 +40,9 @@ theorem policyMeter {next : Work} {h : RAM}
     state.rom.keep (fun i lo hi => same i (by omega)), state.outside⟩
 
 theorem Paid.pairWrite
-    (paid : Paid e (invariant e (Cells e lengths storage)) k pos b (kind::l::r::rest)
+    (paid : Paid e (invariant e (Cells e lengths storage)) k pos b (xByte::yByte::rest)
       st s a z work calls cursor w)
-    (origin : e.addr = 0x1b4f0)
+    (origin : e.addr = 0x1b658)
     (code : ControlCode e.text e.bytes e.addr e.site e.start site policy take reader)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
@@ -55,12 +55,13 @@ theorem Paid.pairWrite
     (write : ValueWriter e lengths storage effects defs writer)
     (pair : PairPredicate kind)
     (x : xs.length ≤ 520) (y : ys.length ≤ 520)
-    (ready : PairReady e k (pos+1+3) rest s w z (Batch.unitCost work) (calls+1) policy b kind xs ys) :
+    (ready : PairReady e k (pos+3) rest s z (Batch.unitCost work) (calls+1) policy b kind xs ys) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s
       (pricedWrite (dispatchState st) b (pairValue kind xs ys) (pairCost kind xs ys))
-      (e.live (invariant e (Cells e lengths storage)) k (pos+1+3) rest) := by
-  obtain ⟨h, t, mem, _, _, _, _, saved, call, spills, read, state, active, data,
+      (e.live (invariant e (Cells e lengths storage)) k (pos+3) rest) := by
+  obtain ⟨ret, t, mem, _, _, _, _, call, read, state, active, data,
     left, right, hit⟩ := ready
+  have := call.depth
   have run := pairResult (e := e) equal finish logic scan unary code.policyEntry.toLayout
     code.finish.image pair call.kind active data left right hit x y
   have balance := dispatchState.balance paid.before.balance.symm paid.funded
@@ -69,19 +70,27 @@ theorem Paid.pairWrite
   split
   · rename_i enough
     rw [if_neg (by omega)] at run
-    obtain ⟨kept, changed, charged⟩ := policyMeter
+    obtain ⟨kept, changed, charged⟩ := policyMeter (h := mem)
       (next := bodyCost (Batch.unitCost work) (pairCost kind xs ys)) entry
-      (call.machine.trans saved.call.machine) spills read state
+      call.machine (fun _ _ => rfl) read state
+    have more : ∀ i, t 2+40 ≤ i → i < e.v 2 →
+        receipt t mem (bodyCost (Batch.unitCost work) (pairCost kind xs ys)) i = mem i := by
+      have := entry.machine
+      have := entry.top
+      have := entry.high
+      have := call.machine
+      intro i lo hi
+      exact receipt_outside _ _ _ _ (by omega)
     apply Link.ThroughMemory.bind run
     intro back out
     obtain ⟨_, u, written, next, args, sp, returned⟩ :=
-      unaryWrite out saved call kept charged entry space origin code unary put
-    refine write (args := [kind,l,r]) (rest := rest) (xs := pairValue kind xs ys) paid args
-      (written.trans changed) next ⟨by omega, by omega⟩ ?_ fits enough returned
+      unaryWrite out (call.keep kept more) charged entry space origin code unary put
+    refine write (args := [xByte,yByte]) (rest := rest) (xs := pairValue kind xs ys) paid args
+      (written.trans changed) next sp ?_ fits enough returned
     intro _
     exact .inl ⟨by omega, by rw [pairValue.length]; omega⟩
   rw [if_pos (by omega)] at run
-  have status := saved.packedPolicyStatus code.effect spills run
+  have status := call.resume run (fun _ _ => rfl) (fun _ _ _ => rfl)
   have failed := (status.failed code.finish.status code.finish.image (by decide) (by decide)).free
     code.finish.status code.finish.exit code.finish.image
   exact Link.ThroughMemory.done (paid.before.reject

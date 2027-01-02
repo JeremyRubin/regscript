@@ -24,15 +24,14 @@ theorem indexed_eq (x : BVExpr 64) (n : Nat) {k : Nat → Handler}
     exact .none
 
 private def txRead (tx : TxGet.Context) (dst : Nat) (field : TxGet.Field) : Handler :=
-  decoded (TxGet.read tx field) fun ⟨value,ticks⟩ =>
-    charge (ticks - 1) (lastStep (write dst (value.map literal)))
+  decoded (TxGet.read tx field) fun value =>
+    lastStep (write dst (value.map literal))
 
 private theorem txRead_eq (tx : TxGet.Context) (dst : Nat) (field : TxGet.Field) :
     Correct env ctx (txRead tx dst field) (do
-      let (value,ticks) ← liftM (TxGet.read tx field)
-      ReleaseMachine.debit (ticks - 1)
+      let value ← liftM (TxGet.read tx field)
       ReleaseMachine.write dst value) := by
-  refine decoded_eq _ fun ⟨value,ticks⟩ => charge_eq _ ?_
+  refine decoded_eq _ fun value => ?_
   simpa only [literal_eq] using (writeLast_eq (env := env) (ctx := ctx) dst (value.map literal))
 
 private def txLimit (tx : TxGet.Context) (sel : UInt8) : Nat :=

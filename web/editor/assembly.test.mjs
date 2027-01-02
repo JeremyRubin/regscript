@@ -13,6 +13,37 @@ test("unsupported leaves cannot bypass the release scan", () => {
     assert.throws(() => disassemble(Uint8Array.of(0), 0xe8), /0xda/);
 });
 
+test("grouped ALU fields preserve ordered operations and simplify equivalent literals", () => {
+    const names = ["ADD", "SUB", "NUMEQUAL", "LT", "AND", "OR", "XOR", "EQUAL", "BOOLAND", "BOOLOR"];
+    const pairs = ["0011", "0031", "0051", "0071", "2011", "2031", "2051", "2071", "4011", "4031"];
+    for (const [index, name] of names.entries()) {
+        const body = `${name} r0 r0 b1;`, hex = "80" + pairs[index];
+        assert.equal(encode(body), hex);
+        assert.equal(decode(hex), body);
+    }
+    assert.equal(encode("ADD push(m0) r1 r2;"), "8f0102");
+    assert.equal(encode("ADD r0 z256 r0;"), encode("ADD r0 r0 b0;"));
+    assert.equal(encode("BOOLAND r1 b15 z2;"), encode("BOOLAND r1 b1 b0;"));
+    assert.notEqual(encode("EQUAL r0 z2 b1;"), encode("EQUAL r0 b0 b1;"));
+    assert.notEqual(encode("LT r0 b1 r0;"), encode("LT r0 r0 b1;"));
+    assert.equal(encode("REPEAT(0..=1) { SUB r3 m0[0] i; }"), "5001038328af");
+});
+
+test("MOVE is exactly a one-scalar unframed JOIN", () => {
+    assert.equal(encode("MOVE r0 b1;"), "600111");
+    assert.equal(encode("JOIN r0 b1;"), "600111");
+    assert.equal(decode("600111"), "MOVE r0 b1;");
+    assert.equal(decode("608111"), "JOIN r0 FRAMED b1;");
+    assert.equal(decode("600180"), "JOIN r0 pop(m0):1;");
+});
+
+test("ALU markers require both bytes and retired policy codes stop after the kind", () => {
+    for (const marker of ["80f820", "8fffff", "b002", "b004", "bf15", "b125", "be27"])
+        assert.throws(() => encode(`RAW! 0x${marker};`), /SUCCESS/);
+    for (const truncated of ["80", "8fff"])
+        assert.throws(() => encode(`RAW! 0x${truncated};`), /Truncated/);
+});
+
 test("Schnorr checks encode the expectation in the low nibble", () => {
     for (const [expected, header] of [["r0", "b0"], ["r13", "bd"], ["0", "be"], ["1", "bf"]]) {
         const source = `BIP340SCHNORRVERIFY ${expected} r14 r1 r2;`;
@@ -120,9 +151,9 @@ test("declared bank operations, shared routine ordinal and fused selectors round
         "  REPEAT(0..=5) {", "    CALL f0 EXEC CLOBBER;", "    ADD r5 m0[i] m1[oldest+i];", "  }",
         "  JOIN r1 m1[0] m0[5];", "  BREAD r0 m1 r3;", "}"
     ].join("\n");
-    const bytes = Buffer.from("0a0806a8040360b01530b440d7" +
+    const bytes = Buffer.from("0a0806a8040360600130b440d7" +
         "b160b051b1a000ff05b2a001ffca02b270b380b490" +
-        "5005065c00b504464f61024845b041c3", "hex");
+        "5005055c00850eff61024845b041c3", "hex");
     assert.equal(disassemble(bytes, deque), source);
     const result = assembleWithMap(source, deque);
     assert.deepEqual(Buffer.from(result.bytes), bytes);
@@ -291,7 +322,7 @@ MAIN {
   CALL f2 EXEC RESTORE;
 }`;
     const bytes = assemble(source);
-    assert.equal(Buffer.from(bytes).toString("hex"), "18300ff102009f0120b115005c005d010001ff00ff5e010001025e02");
+    assert.equal(Buffer.from(bytes).toString("hex"), "18300ff102009f01206101005c005d010001ff00ff5e010001025e02");
     assert.equal(disassemble(bytes), source);
     for (const [from, to] of [
         ["f0()", "f0"], ["RETURNS ()", ""], ["f1(r0)", "f1(r1)"], ["(r0, r1)", "(r1, r0)"],
@@ -406,6 +437,8 @@ test("extension forms round-trip with distinct counted and ALL trims", () => {
         ["TXGET r0 INPUT_COUNT;", "b03002"],
         ["TXGET push(m0) INPUT_LEAFHASH b0;", "bf300610"],
         ["TXGET r0 OUTPUT_SCRIPT r1;", "b0300c01"],
+        ["TXGET r0 SPENDING_TOTAL;", "b0300d"],
+        ["TXGET r1 TX_FEE;", "b1300e"],
         ["SPECSTR r0 SHA256IV;", "20ff10"],
         ["SPECSTR r0 TapBranchMidstate;", "20ff12"],
         ["SPECSTR r1 RegisterScript/BIP340SCHNORR/expandMidstate;", "21ff16"]
@@ -458,13 +491,14 @@ test("CHAIN can read a witness state and start at byte i of a named register", (
 test("extension scans distinguish unknown fields, invalid operands and truncation", () => {
     for (const body of ["TRIM m0 ALL b0", "TRIM m0 b1", "LOADPATH m1 b0", "PATH TAPBRANCH push(m0) r0 m0 b1",
         "TXGET r0 INPUT_COUNT b0", "TXGET r0 INPUT_SEQUENCE", "TXGET r1 UNKNOWN",
+        "TXGET r0 SPENDING_TOTAL b0", "TXGET r1 TX_FEE r0",
         "SHA256STREAM FINISH r0 r1", "SHA256STREAM UPDATE r0 r1 pop(m0):64 b0",
         "SHA256STREAM FINALIZE r0 r1", "SHA256STREAM FINALIZE r0 0 IV", "SHA256STREAM FINALIZE r0 33 IV",
         "JOIN r0 r1 FRAMED", "SHA256STREAM UPDATE r0 IV FRAMED FRAMED"])
         assert.throws(() => encode(body + ";"), AssemblyError);
     for (const wire of ["5f", "5f0010", "cf00", "b030", "b03006", "101f01", "10000720", "101f8200", "6081", "b0320000"])
         assert.throws(() => encode(`IF b0 { RAW! 0x${wire}; }`), /Truncated/);
-    for (const wire of ["b0300d", "b031", "20ff0f", "20ff17"]) {
+    for (const wire of ["b0300f", "b031", "20ff0f", "20ff17"]) {
         assert.match(decode(wire), /SUCCESS/);
         assert.throws(() => encode(`IF b0 { RAW! 0x${wire}; }`), /SUCCESS/);
     }
@@ -1021,8 +1055,8 @@ test("UNROLL! reloads an eight-byte word even when the body overwrites it", () =
 }`;
     const {bytes, sourceAt} = assembleWithMap(source);
     const words = ["0100000000000000", "0400000000000000", "0700000000000000"];
-    assert.equal(Buffer.from(bytes).toString("hex"), "00" + words.map(w => "2008" + w + "b0040011").join(""));
-    for (const [i, base] of [1, 15, 29].entries()) {
+    assert.equal(Buffer.from(bytes).toString("hex"), "00" + words.map(w => "2008" + w + "800011").join(""));
+    for (const [i, base] of [1, 14, 27].entries()) {
         assert.equal(sourceAt(base).generated, `CONST r0 0x${words[i]};`);
         assert.equal(sourceAt(base).line, 2);
         assert.equal(sourceAt(base + 9).line, 2);
@@ -1093,7 +1127,7 @@ MAIN {
 }`;
     assert.deepEqual(expanded.bytes, assemble(explicit));
     const mapped = Array.from(expanded.bytes, (_, offset) => expanded.sourceLineAt(offset));
-    assert.equal(mapped.filter(line => line === 5).length, 4 * 4);
+    assert.equal(mapped.filter(line => line === 5).length, 4 * 3);
     assert.deepEqual(assemble(disassemble(expanded.bytes)), expanded.bytes);
 });
 

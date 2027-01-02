@@ -20,7 +20,7 @@ def reductionOffset : Nat → Nat
   | 5 => 558
   | _ => 365
 
-def reductionSlot (i : Fin 6) := 0x1b8a0 + 4 * i.val
+def reductionSlot (i : Fin 6) := 0x1ba08 + 4 * i.val
 
 def ReductionTable (domain : Nat → Prop) (m : RAM) (start : Nat) :=
   ∀ i : Fin 6, Mapped domain 4 (reductionSlot i) ∧
@@ -28,7 +28,7 @@ def ReductionTable (domain : Nat → Prop) (m : RAM) (start : Nat) :=
       address (start+reductionOffset i.val) < 2^31
 
 theorem ReductionTable.ofData {domain : Nat → Prop} {m : RAM} {bytes : List Nat} {start : Nat}
-    (rom : Link.Rodata domain 0x1b4f0 bytes m) (within : 968 ≤ bytes.length)
+    (rom : Link.Rodata domain 0x1b658 bytes m) (within : 968 ≤ bytes.length)
     (words : ∀ i : Fin 6, readLE (Link.dataBytes bytes) 4 (944 + 4 * i.val) =
       address (start+reductionOffset i.val) ∧ address (start+reductionOffset i.val) < 2^31) :
     ReductionTable domain m start := by
@@ -44,11 +44,11 @@ def mode (op : Alu) (w : Registers) :=
   put (put (put w 12 n) 12 (op.right n 60)) 11 (op.plus 0 5)
 
 def index (op : Alu) (w : Registers) :=
-  op.plus (op.plus 0x1c000 (2^64-1888)) (op.left (w 12) 2)
+  op.plus (op.plus 0x1c000 (2^64-1528)) (op.left (w 12) 2)
 
 def inputs (op : Alu) (w : Registers) (q src dest p len : Nat) :=
   let t := put (put (put w 19 q) 11 src) 12 (op.left (w 12) 2)
-  let t := put (put (put t 13 0x1c000) 13 (op.plus 0x1c000 (2^64-1888))) 12 (index op w)
+  let t := put (put (put t 13 0x1c000) 13 (op.plus 0x1c000 (2^64-1528))) 12 (index op w)
   put (put (put t 12 (op.signed 32 dest)) 18 p) 20 len
 
 end ReductionRead

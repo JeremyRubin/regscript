@@ -59,19 +59,19 @@ def sizeRegs (op : Alu) (w : Registers) :=
   put w 13 y0
 
 structure DigestCode (code : List Insn) (start : Nat) : Prop where
-  table : ∀ op w, runSegment code op 3 (start+423) w =
+  table : ∀ op w, runSegment code op 3 (start+439) w =
     .read 8 (op.plus (w 8) 8) fun x0 =>
     .read 8 (op.plus x0 40) fun x1 =>
     let t := tableRegs w x0 x1
-    if x1 = 0 then .tail (address (start+501)) t else .tail (address (start+426)) t
-  framing : ∀ op w, runSegment code op 2 (start+426) w =
+    if x1 = 0 then .tail (address (start+517)) t else .tail (address (start+442)) t
+  framing : ∀ op w, runSegment code op 2 (start+442) w =
     let t := framingRegs op w
-    if (op.mask (w 15) 1) = 0 then .tail (address (start+518)) t else .tail (address (start+428)) t
-  empty : ∀ w, runSegment code rv 1 (start+428) w =
-    if (w 18) = 0 then .tail (address (start+460)) w else .tail (address (start+429)) w
-  setup : ∀ op w, runSegment code op 6 (start+429) w =
-    .tail (address (start+435)) (setupRegs op w)
-  pair : ∀ op w, runSegment code op 25 (start+435) w =
+    if (op.mask (w 15) 1) = 0 then .tail (address (start+534)) t else .tail (address (start+444)) t
+  empty : ∀ w, runSegment code rv 1 (start+444) w =
+    if (w 18) = 0 then .tail (address (start+476)) w else .tail (address (start+445)) w
+  setup : ∀ op w, runSegment code op 6 (start+445) w =
+    .tail (address (start+451)) (setupRegs op w)
+  pair : ∀ op w, runSegment code op 25 (start+451) w =
     .read 8 (op.plus (w 13) 0) fun x0 =>
     .read 8 (op.plus (w 13) (2^64-8)) fun x1 =>
     .write 1 (op.plus (w 15) 0) (op.byte x0) <|
@@ -87,20 +87,20 @@ structure DigestCode (code : List Insn) (start : Nat) : Prop where
     .write 1 (op.plus (w 15) 6) (op.byte (op.right x0 48)) <|
     .write 1 (op.plus (w 15) 7) (op.byte (op.right x0 56)) <|
     let t := pairRegs op w x0 x1
-    if (op.plus (w 15) 8) ≠ (w 11) then .tail (address (start+435)) t else .tail (address (start+460)) t
-  framed : ∀ op w, runSegment code op 5 (start+460) w =
+    if (op.plus (w 15) 8) ≠ (w 11) then .tail (address (start+451)) t else .tail (address (start+476)) t
+  framed : ∀ op w, runSegment code op 5 (start+476) w =
     .read 8 (op.plus (w 10) 0) fun x0 =>
-    .tail (address (start+522)) (framedRegs op w x0)
-  plain : ∀ op w, runSegment code op 4 (start+518) w =
+    .tail (address (start+538)) (framedRegs op w x0)
+  plain : ∀ op w, runSegment code op 4 (start+534) w =
     .read 8 (op.plus (w 10) 0) fun x0 =>
-    .tail (address (start+522)) (plainRegs op w x0)
-  invoke : ∀ op w, runSegment code op 1 (start+522) w =
+    .tail (address (start+538)) (plainRegs op w x0)
+  invoke : ∀ op w, runSegment code op 1 (start+538) w =
     dispatch code.length (jalrTarget (w 14) 0)
-      (put w 1 (address (start+523))) (runSegment code op 0)
-  result : ∀ w, runSegment code rv 1 (start+523) w =
-    if (w 10) = 0 then .tail (address (start+502)) w else .tail (address (start+524)) w
-  size : ∀ op w, runSegment code op 2 (start+524) w =
-    .tail (address (start+487)) (sizeRegs op w)
+      (put w 1 (address (start+539))) (runSegment code op 0)
+  result : ∀ w, runSegment code rv 1 (start+539) w =
+    if (w 10) = 0 then .tail (address (start+518)) w else .tail (address (start+540)) w
+  size : ∀ op w, runSegment code op 2 (start+540) w =
+    .tail (address (start+503)) (sizeRegs op w)
 
 end
 

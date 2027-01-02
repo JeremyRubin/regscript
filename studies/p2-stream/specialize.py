@@ -33,8 +33,18 @@ def specialize(name):
                        """return spec.length <= RS_VALUE_BYTES &&
                 p2_read(m->pages->cursor, spec.start, m->pages->scratch, spec.length) &&
                 rs_write_value(m, dst, (RsSpan){m->pages->scratch, spec.length});""")
+    if name == "extensions.c":
+        return replace(c, "if (code == 1 && r->pos < r->bytes.len && rs_peek(r) < 0x80) "
+                          "return rs_policy_op(m, r, P_MOVE, dst);",
+                       """if (code == 1) {
+        uint8_t selector;
+        if (!rs_peek(r, &selector)) return false;
+        if (selector < 0x80) return rs_policy_op(m, r, P_MOVE, dst);
+    }""")
     if name == "policy.c":
         c = replace(c, "    size_t start = r->pos;\n", "")
+        c = replace(c, "Reader operands = {{selectors, 2}, 0};",
+                    "Reader operands = {.bytes = {selectors, 2}};")
         c = replace(c, "RsSpan descriptor = {rs_reader_at(r, start), 1 + fields.len};",
                     """m->pages->curve[0] = width;
     memcpy(m->pages->curve + 1, fields.data, fields.len);
@@ -86,7 +96,7 @@ def specialize(name):
 
 if __name__ == "__main__":
     output = Path(sys.argv[1])
-    output.mkdir(parents=True, exist_ok=True)
-    for name in ("internal.h", "register_script.h", "packed.h", "policy.h", "workspace.c",
+    (output / "generated").mkdir(parents=True, exist_ok=True)
+    for name in ("internal.h", "register_script.h", "packed.h", "policy.h", "generated/alu.inc", "workspace.c",
                  "memory.c", "policy.c", "hash.c", "values.c", "verify.c", "extensions.c", "sha256.h", "sha256.c"):
         (output / name).write_text(specialize(name))

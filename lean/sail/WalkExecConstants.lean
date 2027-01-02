@@ -25,7 +25,7 @@ variable {p n start owner storage : Nat}
 
 structure ExecConstants (domain : Nat → Prop) (v : Registers) (m : RAM) (addr : Nat)
     (image : List Nat) : Prop extends Link.Rodata domain addr image m where
-  coverage : addr ≤ 0x1b4f0 ∧ 0x1b714 ≤ addr + image.length
+  coverage : addr ≤ 0x1b658 ∧ 0x1b87c ≤ addr + image.length
   outside : OutsideDeque v addr image.length
 
 theorem ExecConstants.keep (rom : ExecConstants domain v m addr bytes)

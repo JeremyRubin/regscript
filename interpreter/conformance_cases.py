@@ -6,11 +6,11 @@ import unittest
 from fips205_spend import make_p2mr_transaction
 from indexed_hash import merkle_path
 from register_deque import BankOp, bank_op, bank_source, deque_program
-from register_encoding import branch, constant, hash_segments, verify, verify_equal, zeros
+from register_encoding import branch, constant, hash_segments, join_segments, policy_op, verify, verify_equal, zeros
 from register_fips205 import ITERATION, NEXT_ITEM, byte, emit, static_repeat
 from register_policy import PolicyOp, WordFormat, byte_op, word
 from inline_repeat import compact_size
-from register_vm import DEQUE_LEAF_VERSION, Op, STACK_DEST, execute_register, hash_widths, policy_op, stack_items
+from register_vm import DEQUE_LEAF_VERSION, Op, STACK_DEST, execute_register, hash_widths, stack_items
 from script_vm import ScriptFailure, encode_script_num
 
 
@@ -82,6 +82,12 @@ class InstructionCases(unittest.TestCase):
             return run_program(body).budget_spent - scan
 
         base = execution_ticks(setup)
+        self.assertEqual(execution_ticks(setup + join_segments(0, 0)), base + 1)
+        push = join_segments(STACK_DEST, 0)
+        self.assertEqual(execution_ticks(setup + push + join_segments(1, bank_source(0, 0))), base + 2)
+        # Even a one-item pop pays both traversal charges and output work.
+        self.assertEqual(execution_ticks(setup + push + join_segments(1, stack_items(1))), base + 2 + 2 + 65)
+        self.assertEqual(execution_ticks(join_segments(1, zeros(0), framed=True)), 1 + 2 + 1)
         for op in (PolicyOp.NOT, PolicyOp.VERIFY, PolicyOp.BOOLAND, PolicyOp.BOOLOR,
                    PolicyOp.XOR, PolicyOp.AND, PolicyOp.OR, PolicyOp.INVERT, PolicyOp.BYTEREV):
             with self.subTest(op=op):

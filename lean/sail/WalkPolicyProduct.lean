@@ -15,17 +15,17 @@ set_option maxHeartbeats 1200000
 namespace PackedPolicy
 
 structure Product (code : List Insn) (start : Nat) : Prop where
-  scan : ∀ w, runSegment code rv 1 (start+407) w =
-    if w 8 = 0 then .tail (address (start+443)) w else .tail (address (start+408)) w
-  wide : ∀ op w, runSegment code op 2 (start+408) w =
+  scan : ∀ w, runSegment code rv 1 (start+415) w =
+    if w 14 = 0 then .tail (address (start+451)) w else .tail (address (start+416)) w
+  wide : ∀ op w, runSegment code op 2 (start+416) w =
     let t := put w 10 (op.plus 0 12)
-    if w 12 = op.plus 0 12 then .tail (address (start+456)) t else .tail (address (start+410)) t
-  five : ∀ op w, runSegment code op 1 (start+456) w =
-    .tail (address (start+457)) (put w 12 (op.plus 0 5))
-  two : ∀ op w, runSegment code op 2 (start+410) w =
-    .tail (address (start+457)) (put w 12 (op.plus 0 2))
-  args : ∀ op w, runSegment code op 2 (start+457) w =
-    .tail (address (start+459)) (put (put w 10 (op.plus (w 11) 0)) 11 (op.plus (w 12) 0))
+    if w 12 = op.plus 0 12 then .tail (address (start+464)) t else .tail (address (start+418)) t
+  five : ∀ op w, runSegment code op 1 (start+464) w =
+    .tail (address (start+465)) (put w 12 (op.plus 0 5))
+  two : ∀ op w, runSegment code op 2 (start+418) w =
+    .tail (address (start+465)) (put w 12 (op.plus 0 2))
+  args : ∀ op w, runSegment code op 2 (start+465) w =
+    .tail (address (start+467)) (put (put w 10 (op.plus (w 11) 0)) 11 (op.plus (w 12) 0))
 
 variable {domain : Nat → Prop} {v w : Registers} {pc p len start fuel : Nat}
   {s : Cpu} {text : List Nat} {a m : RAM} {b k : UInt8} {bs : List UInt8}
@@ -44,7 +44,7 @@ theorem withKind (kind : UInt8) (out : OperandStep text domain s v pc p len m (W
 
 private theorem Product.skip (code : Product (loadLinked text 0) start)
     (tail : TailTake text start take)
-    (hit : Link.AtPC text domain s fuel (start+457) w a)
+    (hit : Link.AtPC text domain s fuel (start+465) w a)
     (live : Frame domain v pc w a) (reader : w 11 = v 12) (h : Caller domain v pc p len)
     (input : OperandReader (v 12) p len a bs) (away : Outside v a m)
     (count : w 12 = n) (small : n < 2^64) :
@@ -57,14 +57,14 @@ private theorem Product.skip (code : Product (loadLinked text 0) start)
   exact withKind k (tail.run step args h input away rd span)
 
 theorem Product.run (code : Product (loadLinked text 0) start)
-    (tail : TailTake text start take) (atProduct : At text domain s v pc start b k a 407)
+    (tail : TailTake text start take) (atProduct : At text domain s v pc start b k a 415)
     (h : Caller domain v pc p len) (input : OperandReader (v 12) p len a bs)
     (away : Outside v a m) (scan : v 11 ≠ 0) :
     OperandStep text domain s v pc p len m (Wire.fixed (ReleaseProduct.width k) (k::bs)) := by
   obtain ⟨_, w, live, _, hit⟩ := atProduct
   change Live domain v pc b k w a at live
   have mode := code.scan w
-  rw [live.mode, if_neg scan] at mode
+  rw [live.flag, if_neg scan] at mode
   have first := hit.then_tail tail.leaf.toImage (by decide) mode
   have test := code.wide rv w
   dsimp only at test

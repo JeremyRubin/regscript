@@ -38,14 +38,14 @@ theorem BaseHandler.curveRead
         ∃ t m u fuel,
           WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner ∧
           EffectCall e.v t e.start 35 ∧ PolicyRead e.v m z ∧
-          PolicyOp.Curve.Live e.domain t u (e.start+442) m ∧
+          PolicyOp.Curve.Live e.domain t u (e.start+426) m ∧
           PolicyOp.VerifyMachine e.domain t m (Batch.unitCost work) ∧
           PolicyInputs e.domain t m p len e.bytes.length (fields++rest) ∧
           p ≠ 0 ∧ p+len < 2^64 ∧ (p+len ≤ t 10 ∨ t 10+352 ≤ p) ∧
           u 9 = len-(width::(fields++rest)).length ∧ u 10 = width.toNat ∧
           readLE m 1 (PolicyOp.base t+576) = width.toNat ∧
           SourceOp.Borrow e.domain m (p+(len-(width::(fields++rest)).length)) (width::fields) ∧
-          Link.AtPC e.text e.domain s fuel (if width = 0 then policy+741 else policy+399) u m := by
+          Link.AtPC e.text e.domain s fuel (if width = 0 then policy+730 else policy+397) u m := by
   obtain ⟨width, fields, rfl, shape⟩ := curveFields framed
   refine ⟨width, fields, rfl, shape, ?_⟩
   obtain ⟨_, _, fuel, t, caller, call, stack, state, inputs, hit⟩ := initial

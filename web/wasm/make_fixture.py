@@ -183,6 +183,7 @@ def build(directory):
                  "  VERIFY_EQUAL r1 0x6b88c087247aa2f07ee1c5956b8e1a9f4c7f892a70e324f1bb3d161e05ca107b;\n}",
     ))
     write_json(directory / "feature-tour.json", feature_tour())
+    write_json(directory / "fee-limit.json", fixtures.pop("fee-limit"))
     write_json(directory / "timed-hashlock.json", timed_hashlock())
     unroll = Path(__file__).with_name("unroll.reg").read_text()
     write_json(directory / "unroll.json", dict(
@@ -196,8 +197,11 @@ def build(directory):
                dict(id="timed-hashlock", group="Getting started", doc="web/editor/reference", kind="introspection",
                     regscriptOnly=True, label="Six-block hashlock",
                     description="The input specifies a six-block delay. With “bitcoin” the hash check spends the last tick. Change the first witness byte from 62 to 63 and try again."),
+               dict(id="fee-limit", group="Getting started", doc="register-script-introspection", kind="introspection",
+                    regscriptOnly=True, label="Signed fee limit",
+                    description="Limit the fee to 1% of the total input value and verify the signature. This spend pays exactly 1,000 satoshis on 100,000."),
                dict(id="unroll", group="Getting started", doc="web/editor/reference", kind="local", regscriptOnly=True,
-                    label="Unroll 10,000 additions", description="Sum the first 10,000 odd numbers. Open Bytecode to see how UNROLL! expands this short source beyond 128 KiB.")]
+                    label="Unroll 11,000 additions", description="Sum the first 11,000 odd numbers. Open Bytecode to see how UNROLL! expands this short source beyond 128 KiB.")]
     for group, documents in GROUPS:
         if group == "Transaction introspection":
             for key, stream, label, description in EMBEDDED_EXAMPLES:

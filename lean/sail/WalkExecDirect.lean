@@ -36,14 +36,14 @@ structure WalkCaller (domain : Nat → Prop) (v w t caller : Registers)
 structure DirectCall (v w : Registers) (start : Nat) (b : UInt8) : Prop extends Visitor v w where
   fits : ∀ i, w i < 2^64
   sp : w 2+96 = v 2
-  link : w 1 = address (start+288)
+  link : w 1 = address (start+277)
   byte : w 12 = b.toNat
   more : w 14 = 0
 
 def IsCall (b : UInt8) := b = 0x5c ∨ b = 0x5d ∨ b = 0x5e
 
 private theorem shuffle (op : Alu) (t : Registers) (start : Nat) :
-    let r := put (args op (range op t)) 1 (address (start+288))
+    let r := put (args op (range op t)) 1 (address (start+277))
     r 2 = t 2 ∧ r 10 = op.plus (t 19) 0 ∧ r 11 = op.plus (t 12) 0 ∧
       r 12 = op.plus (t 14) 0 ∧ r 13 = op.plus (t 8) 0 ∧ r 14 = op.plus 0 0 :=
   ⟨rfl,rfl,rfl,rfl,rfl,rfl⟩

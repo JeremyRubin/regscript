@@ -24,7 +24,7 @@ theorem specialBytes.length : (specialBytes bytes id).length = 32 := by
   simp [specialBytes]
 
 theorem ExecConstants.string (rom : ExecConstants domain v m addr bytes)
-    (origin : addr = 0x1b4f0) (valid : id.toNat ≤ ReleaseConstantFields.lastID) :
+    (origin : addr = 0x1b658) (valid : id.toNat ≤ ReleaseConstantFields.lastID) :
     SourceOp.Borrow domain m (specialPtr id) (specialBytes bytes id) := by
   subst addr
   have := rom.coverage.2
@@ -39,13 +39,13 @@ theorem ExecConstants.string (rom : ExecConstants domain v m addr bytes)
   rw [specialBytes, List.getElem?_map, List.getElem?_eq_getElem
     (by rw [List.length_range]; exact bound), List.getElem_range] at get
   cases get
-  rw [readLE, readLE, Nat.mul_zero, Nat.add_zero, show 0x1b614 + 32 * id.toNat + i =
-    0x1b4f0 + (0x124 + 32 * id.toNat + i) by omega, rom.bytes _ (by omega)]
+  rw [readLE, readLE, Nat.mul_zero, Nat.add_zero, show 0x1b77c + 32 * id.toNat + i =
+    0x1b658 + (0x124 + 32 * id.toNat + i) by omega, rom.bytes _ (by omega)]
 
 theorem stringRegs.fields (dst : t 9 = lo b) (machine : t 19 = v 10)
     (room : v 10 < 2^64) (index : t 12 = id.toNat) :
     let u := stringRegs t work start
-    u 1 = address (start+435) ∧ u 10 = v 10 ∧ u 11 = b.toNat%16 ∧
+    u 1 = address (start+450) ∧ u 10 = v 10 ∧ u 11 = b.toNat%16 ∧
       u 12 = specialPtr id ∧ u 13 = 32 := by
   refine ⟨rfl, ?_, ?_, ?_, rfl⟩
   · change rv.plus (t 19) 0 = _
@@ -54,7 +54,7 @@ theorem stringRegs.fields (dst : t 9 = lo b) (machine : t 19 = v 10)
   · change rv.plus (t 9) 0 = _
     rw [dst, show lo b = b.toNat % 16 from Nat.and_two_pow_sub_one_eq_mod _ 4]
     exact Nat.mod_eq_of_lt (by omega)
-  change rv.plus (rv.plus 0x1b000 1556) (rv.left (t 12) 5) = _
+  change rv.plus (rv.plus 0x1b000 1916) (rv.left (t 12) 5) = _
   rw [index]
   have := id.toNat_lt
   simp only [rv, add, slli, Nat.shiftLeft_eq, specialPtr]

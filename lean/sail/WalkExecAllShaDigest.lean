@@ -35,7 +35,7 @@ theorem BaseHandler.streamDigest
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (machine : t 10 = e.v 10)
     (current : StreamCharged e t u m f ptr raw parts)
-    (hit : Link.AtPC e.text e.domain s fuel (ext+423) u m)
+    (hit : Link.AtPC e.text e.domain s fuel (ext+439) u m)
     (table : StreamTable e t m parts) (direct : flag f = 160)
     (rawIV : raw = encode initial)
     (bounded : parts.all (fun x => x.length ≤ 520) = true) :
@@ -44,7 +44,7 @@ theorem BaseHandler.streamDigest
         WriteState e lengths storage k pos rest st z work calls cursor ∧
         WalkCaller e.domain e.v w t e.caller e.pc z e.site e.owner ∧
         StreamOutput e t v z f raw parts out ∧
-        Link.AtPC e.text e.domain back n (ext+487) v z) s := by
+        Link.AtPC e.text e.domain back n (ext+503) v z) s := by
   have final : streamFinal f = true := by
     cases mode : streamFinal f with
     | true => rfl

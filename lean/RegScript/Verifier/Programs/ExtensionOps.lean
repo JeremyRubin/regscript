@@ -1,4 +1,5 @@
 import RegScript.Verifier.Printer
+import RegScript.Verifier.Programs.Reader
 
 /-! Generated post-header scan and hash operations. The scanner reads
 selector bytes structurally. Operand values are resolved only on execution. -/
@@ -35,8 +36,9 @@ def extension : Program :=
   let field := val "field" w8
   let readField := requireRead (read "field")
   let trimSize := Expr.cond i (.op "&" i (int field) (.num 128)) (.num 0) (.num 2)
-  let indexSize := Expr.cond i (.op ">=" i (int field) (.enumVal "RS_TX_INPUT_LEAFHASH"))
-    (.num 1) (.num 0)
+  let indexed := Expr.op "&&" i (.op ">=" i (int field) (.enumVal "RS_TX_INPUT_LEAFHASH"))
+    (.op "<=" i (int field) (.enumVal "RS_TX_OUTPUT_SCRIPT"))
+  let indexSize := Expr.cond i (int (val "indexed" b)) (.num 1) (.num 0)
   let vector := fun (kind name : String) => Stmt.branch
     (.op "==" i (.op ">>" i (int (.load (.param "op" w8))) (.num 4)) (.enumVal kind))
     (outcome (handler name [dst, scan])) .absent
@@ -50,9 +52,10 @@ def extension : Program :=
       choose (int (take trimSize)) (handler "trim" [.convert .integral u field]), .stop,
       .label (.hex 0xcf) (choose (int (take (.num 2))) (handler "loadpath" [])), .stop,
       .label (.hex 0x30) readField,
-      .branch (.op ">" i (int field) (.enumVal "RS_TX_OUTPUT_SCRIPT"))
+      .branch (.op ">" i (int field) (.enumVal "RS_TX_FEE"))
         (.ret (.convert .integral "Outcome" (.enumVal "SUCCESS_MARKER"))) .absent,
-      choose (int (take indexSize)) (handler "txget" [dst, .convert .integral u field]), .stop,
+      .declare [.initialized "indexed" b (.convert .truth b indexed)],
+      choose (int (take indexSize)) (handler "txget" [dst, .convert .integral u field, val "indexed" b]), .stop,
       .label (.hex 0x32) (.branch (.op ">=" i dst (.convert .integral u (.enumVal "RS_REGISTERS")))
         fail .absent),
       choose (int (take (.num 3))) (handler "tapbranch" [dst]), .stop, .fallback fail]),
@@ -136,6 +139,10 @@ private def eachPart (body : Expr → Stmt) : Stmt :=
 def streamJoin : Program :=
   let code := int (val "code" w8)
   let q := Expr.op "&" i code (.num 127)
+  let scalar := Expr.op "&&" i
+    (.op "&&" i (.op "==" i code (.num 1)) (.op "<" i (.load (.arrow "pos" sz r))
+      (len (.arrow "bytes" span r))))
+    (.op "<" i (int (ProgramReader.peek r)) (.hex 0x80))
   let vector := call "rs_segment_list" b [machine,reader,"RsSpan *","size_t *",u]
     [m,r,parts "parts" 64,address "count" sz,.convert .integral u q]
   let total := Expr.var "total" sz
@@ -151,6 +158,8 @@ def streamJoin : Program :=
     .declare [.named "code" w8],
     reject (bad (read "code")),
     .branch scan (.ret (take q)) .absent,
+    .branch scalar (.ret (call "rs_policy_op" b [machine,reader,u,u]
+      [m,r,.convert .integral u (.enumVal "P_MOVE"),dst])) .absent,
     .declare [{name := "parts",ty := "RsSpan[64]",bound := some "64"}],
     .declare [.named "count" sz],
     reject (bad vector),

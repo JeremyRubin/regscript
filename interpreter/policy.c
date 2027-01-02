@@ -365,7 +365,7 @@ bool rs_policy_op(Machine *m, Reader *r, unsigned kind, unsigned dst)
         }
         return rs_operand(m, r, &a) && write_word(m, dst, a.len);
     case P_MOVE:
-        return rs_operand(m, r, &a) && debit(m, units(a.len, 8)) && rs_write_value(m, dst, a);
+        return rs_operand(m, r, &a) && rs_write_value(m, dst, a);
     case P_ABS_HEIGHT:
     case P_ABS_TIME:
     case P_REL_BLOCKS:
@@ -380,3 +380,29 @@ bool rs_policy_op(Machine *m, Reader *r, unsigned kind, unsigned dst)
     }
 }
 /* END Lean: rs_policy_op */
+
+/* Each entry packs the ALU mode and two four-bit selector groups. */
+static const uint16_t alu_groups[1024] = {
+#include "generated/alu.inc"
+};
+static const uint8_t alu_kinds[10] = {P_ADD, P_SUB, P_NUMEQUAL, P_LT, P_AND, P_OR, P_XOR, P_EQUAL,
+        P_BOOLAND, P_BOOLOR};
+
+/* Full unused groups are structural markers. Unassigned boolean literals
+ * inside a group only fail if the instruction executes. */
+/* BEGIN Lean: rs_packed_alu */
+Outcome rs_packed_alu(Machine *m, Reader *r, unsigned dst, bool scan)
+{
+    uint8_t x, y;
+    if (!rs_byte(r, &x) || !rs_byte(r, &y)) return INVALID;
+    unsigned slot = 32 * (x >> 3) + (y >> 3);
+    if (slot >= 996) return SUCCESS_MARKER;
+    if (scan) return COMPLETE;
+    unsigned entry = alu_groups[slot], mode = entry >> 8;
+    uint8_t a = ((entry >> 4) & 15) * 8 + (x & 7), b = (entry & 15) * 8 + (y & 7);
+    if (mode >= 8 && ((a >= 0x12 && a <= 0x17) || (b >= 0x12 && b <= 0x17))) return INVALID;
+    uint8_t selectors[2] = {a == 15 ? 0x30 : a, b == 15 ? 0x30 : b};
+    Reader operands = {{selectors, 2}, 0};
+    return rs_policy_op(m, &operands, alu_kinds[mode], dst) ? COMPLETE : INVALID;
+}
+/* END Lean: rs_packed_alu */

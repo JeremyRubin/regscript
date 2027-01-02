@@ -7,11 +7,11 @@ from layered_ring_program import (
 from register_deque import BankOp, bank_op
 from register_encoding import (
     Reduction, branch as conditional, constant, digits as digits_of, hash_segments,
-    reduce_bytes, slice_value, verify, verify_equal, zeros,
+    policy_op, reduce_bytes, slice_value, verify, verify_equal, zeros,
 )
 from register_fips205 import ITERATION, byte, emit, static_repeat
 from register_policy import PolicyOp, WordFormat, word
-from register_vm import Op, STACK_DEST, hash_widths, policy_op, stack_items
+from register_vm import Op, STACK_DEST, hash_widths, stack_items
 
 
 def _challenge_header():

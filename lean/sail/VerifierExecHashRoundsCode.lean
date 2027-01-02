@@ -13,7 +13,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem hash_rounds_code : HashOp.Rounds.LoopCode code 7066 := by
+theorem hash_rounds_code : HashOp.Rounds.LoopCode code 7149 := by
   refine ⟨?_, ?_, ?_, ?_,
     ?_, ?_⟩
   all_goals intros

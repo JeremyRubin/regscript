@@ -12,17 +12,17 @@ set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
 private theorem policy_equal_operands :
-    PolicyOp.Pair.Code code 5333 3552 (5333+355) := by
+    PolicyOp.Pair.Code code 5342 3561 (5342+353) := by
   constructor <;> constructor <;> intros <;>
       first | (rw [Indexed.replay_eq] <;> rfl) | (rw [Indexed.direct_eq] <;> rfl) | decide +kernel
 
 private theorem policy_bool_operands :
-    PolicyOp.Pair.Code code 5333 3552 (5333+110) := by
+    PolicyOp.Pair.Code code 5342 3561 (5342+110) := by
   constructor <;> constructor <;> intros <;>
       first | (rw [Indexed.replay_eq] <;> rfl) | (rw [Indexed.direct_eq] <;> rfl) | decide +kernel
 
 theorem policy_pair_linked :
-    PolicyOp.Pair.Linked text rodata dataAddress 5333 3552 3383 := by
+    PolicyOp.Pair.Linked text rodata dataAddress 5342 3561 3392 := by
   refine ⟨policy_equal_operands, policy_bool_operands, operand_code, ?_⟩
   intro domain m rom i selected
   rcases selected with h | h | h

@@ -29,12 +29,12 @@ theorem extension_direct (header : v 14 < 256) (scan : v 11 < 2^64) (reader : v 
 
 theorem extension_selector (op : v 12 = 0x30 ∨ v 12 = 0x32)
     (machine : v 19 < 2^64) (reader : v 18 < 2^64) (dst : v 9 < 2^64) (scan : v 8 < 2^64)
-    (entry : Ready s v (ptr (walkStep+246))) (ram : Covers s m domain) :
+    (entry : Ready s v (ptr (walkStep+253))) (ram : Covers s m domain) :
     ∃ t, ExtensionArgs t (v 19) (v 18) (v 12) (v 9) (v 8) ∧
       Link.AtPC text domain s 10 extensionPC t m := by
   obtain ⟨t, path, args⟩ := extension_policy v op machine reader dst scan
   refine ⟨t, args, verifier_image.segment (by decide) entry ram ?_⟩
-  change Link.Reaches domain (runSegment code rv 10 (walkStep+246) v) m _
+  change Link.Reaches domain (runSegment code rv 10 (walkStep+253) v) m _
   rw [path]
   exact ⟨trivial, rfl⟩
 

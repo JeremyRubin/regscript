@@ -21,7 +21,7 @@ variable {domain : Nat → Prop} {v w t u : Registers} {s : Cpu} {m a c : RAM}
 private theorem Cursor.inlineCount (h : Cursor domain v w pc p len a m bs)
     (code : WalkBatch.Extended.Stream (loadLinked text 0) start byte)
     (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+404) w a)
+    (hit : Link.AtPC text domain s fuel (start+419) w a)
     (fields : Metadata v a 160 width_ 0 framed) (size : w 10 = y.toNat) :
     Parsed text domain s v pc p len start m bs (pack 160 width_ (y.toNat%128) framed 2) := by
   have eq : rv.mask y.toNat 127 = y.toNat%128 ∧ rv.byte (y.toNat%128) = y.toNat%128 :=
@@ -40,7 +40,7 @@ private theorem Cursor.inlineCount (h : Cursor domain v w pc p len a m bs)
 private theorem Cursor.longCount (h : Cursor domain v w pc p len a m (b::bs))
     (code : WalkBatch.Extended.Stream (loadLinked text 0) start byte)
     (leaf : Link.Leaf text byte rsByteBytes)
-    (hit : Link.AtPC text domain s fuel (start+204) w a)
+    (hit : Link.AtPC text domain s fuel (start+219) w a)
     (fields : Metadata v a z.toNat width_ count framed) (min : 6 ≤ b.toNat) :
     Parsed text domain s v pc p len start m bs (pack z width_ b.toNat framed 4) := by
   obtain ⟨n, q, c, live, field, keep, back⟩ := h.read code.large leaf hit (by decide) (by decide)

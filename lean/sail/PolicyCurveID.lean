@@ -23,7 +23,7 @@ structure CurveID (text : List Nat) (start compact : Nat) : Prop where
     runSegment (loadLinked text 0) op 2 (start+53)
       (put (put w 11 (op.plus (w 2) 8)) 10 (op.plus (w 8) 0))
   classify : ∀ op w, runSegment (loadLinked text 0) op 5 (start+56) w =
-    .read 8 (op.plus (w 2) 8) fun n => .tail (address (start+21)) (classified op w n)
+    .read 8 (op.plus (w 2) 8) fun n => .tail (address (start+19)) (classified op w n)
 
 variable {domain : Nat → Prop} {v w : Registers} {pc p len start fuel : Nat}
   {s : Cpu} {m a : RAM} {text bytes : List Nat} {bs : List UInt8} {kind : UInt8}
@@ -47,7 +47,7 @@ private theorem CurveID.finish (code : CurveID text start compact) (exit_ : Exit
     unfold classified
     iterate 4 refine Active.write ?_ _ _ (by decide)
     exact h
-  have step : Link.AtPC text domain s (fuel+5) (start+21) (classified rv w k) a := by
+  have step : Link.AtPC text domain s (fuel+5) (start+19) (classified rv w k) a := by
     apply hit.then_segment exit_.image (by decide)
     rw [code.classify, localSlot h r]
     exact Link.Reaches.load (fun i lo hi => r.stack i (by omega) (by omega)) out

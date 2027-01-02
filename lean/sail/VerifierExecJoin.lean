@@ -1,4 +1,5 @@
 import ExecJoinCode
+import VerifierExecPolicy
 import VerifierLeaf
 import RegScript.RV.Verifier.Indexed
 
@@ -11,12 +12,15 @@ open Verifier
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem join_calls : ExtensionOp.Join.Calls code 7326 2336 3638 3108 := by
+theorem join_calls : ExtensionOp.Join.Calls code 7409 2345 3647 3117 := by
   constructor <;> first
     | rw [Indexed.replay_eq]; intros; rfl
     | rw [Indexed.direct_eq]; rfl
 
-theorem join_code : ExtensionOp.Join.Code code 7326 := by
+theorem join_copy : ExtensionOp.Join.CopyCode code 7409 5342 := by
+  exact ⟨policy_join_call, by intro w; rw [Indexed.replay_eq]; rfl⟩
+
+theorem join_code : ExtensionOp.Join.Code code 7409 := by
   constructor <;> first
     | rw [Indexed.replay_eq]; intros; rfl
     | rw [Indexed.direct_eq]; rfl

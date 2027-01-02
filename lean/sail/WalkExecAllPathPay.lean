@@ -59,10 +59,10 @@ def PathPaid (e : Main) (s : Cpu) (lengths storage : Nat) (k : Scope) (pos : Nat
   | none => e.result none s
   | some (pre, index, node, siblings, st) =>
     ∃ v w m work cursor fuel p q sib,
-      SliceCaller e v (e.start+258) b m ∧ BaseArgs e.v v e.start b ∧
+      SliceCaller e v (e.start+265) b m ∧ BaseArgs e.v v e.start b ∧
       WriteState e lengths storage k pos rest st m work calls cursor ∧
       PathHeader v m p pre.length q sib width size depth leaf ∧
-      PathLive e.domain v w (e.start+258) m index width size depth ∧ w 11 = HashOp.base v+80 ∧
+      PathLive e.domain v w (e.start+265) m index width size depth ∧ w 11 = HashOp.base v+80 ∧
       Link.AtPC e.text e.domain s fuel (if leaf = 0 then start+382 else start+454) w m ∧
       index < 2^64 ∧ leaf ≤ 1 ∧ (∀ u, WriterSource e u q node) ∧
       1 ≤ width ∧ width ≤ 8 ∧ 1 ≤ size ∧ size ≤ 32 ∧ depth ≤ 127 ∧
@@ -75,12 +75,12 @@ def PathPaid (e : Main) (s : Cpu) (lengths storage : Nat) (k : Scope) (pos : Nat
 private theorem WriteState.pathDebit {cost : Nat}
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
-    (caller : SliceCaller e v (e.start+258) b m) (abi : BaseArgs e.v v e.start b)
+    (caller : SliceCaller e v (e.start+265) b m) (abi : BaseArgs e.v v e.start b)
     (enough : cost ≤ st.remaining)
     (same : ∀ i, (i < HashOp.base v+16 ∨ HashOp.base v+264 ≤ i) →
       a i = receipt v m (bodyCost work cost) i) :
     WriteState e lengths storage k pos rest {st with remaining := st.remaining-cost}
-      a (bodyCost work cost) calls cursor ∧ SliceCaller e v (e.start+258) b a := by
+      a (bodyCost work cost) calls cursor ∧ SliceCaller e v (e.start+265) b a := by
   have entry := handler.ctrl.entry
   have := abi.sp
   have := abi.machine

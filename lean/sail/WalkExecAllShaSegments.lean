@@ -32,7 +32,7 @@ def StreamRead (e : Main) (s : Cpu) (w t : Registers) (ext lengths storage : Nat
   | some (parts, after) => ∃ z v n work, WriteState e lengths storage k pos rest after z work calls cursor ∧
       WalkCaller e.domain e.v w t e.caller e.pc z e.site e.owner ∧
       StreamFrame e.domain t v (e.start+144) z f ∧ StreamSpan e t z ptr raw ∧
-      StreamTable e t z parts ∧ Link.AtPC e.text e.domain s n (ext+244) v z
+      StreamTable e t z parts ∧ Link.AtPC e.text e.domain s n (ext+259) v z
 
 theorem BaseHandler.streamRead
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
@@ -46,7 +46,7 @@ theorem BaseHandler.streamRead
     (machine : t 10 = e.v 10) (readerEq : t 11 = e.v 2+10088)
     (frame : StreamFrame e.domain t u (e.start+144) m f)
     (size : u 10 = f.count) (span : StreamSpan e t m ptr raw)
-    (hit : Link.AtPC e.text e.domain s fuel (ext+235) u m) :
+    (hit : Link.AtPC e.text e.domain s fuel (ext+250) u m) :
     StreamRead e s w t ext lengths storage k (pos+tags.length) rest calls cursor f ptr raw
       (SegmentOp.decode k.ids.head? tags st) := by
   have sp := caller.inner.top.trans caller.args.sp

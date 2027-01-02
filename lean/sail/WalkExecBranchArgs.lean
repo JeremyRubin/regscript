@@ -47,7 +47,7 @@ theorem ExecCall.branchWrites (call : ExecCall v w site owner)
   exact (Conditional.branchState.keep small (by omega)).trans (same k (by omega) (by omega))
 
 theorem Instruction.environment
-    (step : Instruction text domain s v w caller pc m site start owner program count 0x1b4f0 bytes
+    (step : Instruction text domain s v w caller pc m site start owner program count 0x1b658 bytes
       work calls cur fs 0x53 (sel::bs))
     (entry : DequeCaller domain v caller pc) (data : SourceOp.Data bytes) :
     Conditional.Environment domain w m (currentOrdinal v m) := by

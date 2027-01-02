@@ -40,51 +40,51 @@ def testTime (op : Alu) (w : Registers) (lock : Nat) :=
   put (put (put w 10 lock) 10 low) 10 (op.xor low 1)
 
 structure CheckCode (code : List Insn) (policy : Nat) : Prop where
-  sequence : ∀ op w, runSegment code op 4 (policy+675) w =
+  sequence : ∀ op w, runSegment code op 4 (policy+664) w =
     .read 4 (op.plus (w 11) 16) fun seq =>
       let t := startSequence op w seq
-      if op.signedKey (op.plus 0 27) < op.signedKey (w 18) then .tail (address (policy+772)) t
-      else .tail (address (policy+679)) t
-  height : ∀ op w, runSegment code op 2 (policy+679) w =
+      if op.signedKey (op.plus 0 27) < op.signedKey (w 18) then .tail (address (policy+761)) t
+      else .tail (address (policy+668)) t
+  height : ∀ op w, runSegment code op 2 (policy+668) w =
     let t := put w 14 (op.plus 0 17)
-    if w 18 = (op.plus 0 17) then .tail (address (policy+912)) t else .tail (address (policy+681)) t
-  blocks : ∀ op w, runSegment code op 2 (policy+681) w =
+    if w 18 = (op.plus 0 17) then .tail (address (policy+901)) t else .tail (address (policy+670)) t
+  blocks : ∀ op w, runSegment code op 2 (policy+670) w =
     let t := put w 14 (op.plus 0 18)
-    if w 18 = (op.plus 0 18) then .tail (address (policy+776)) t else .tail (address (policy+683)) t
-  time : ∀ op w, runSegment code op 2 (policy+772) w =
+    if w 18 = (op.plus 0 18) then .tail (address (policy+765)) t else .tail (address (policy+672)) t
+  time : ∀ op w, runSegment code op 2 (policy+761) w =
     let t := put w 14 (op.plus 0 28)
-    if w 18 = (op.plus 0 28) then .tail (address (policy+922)) t else .tail (address (policy+774)) t
-  intervals : ∀ op w, runSegment code op 2 (policy+774) w =
+    if w 18 = (op.plus 0 28) then .tail (address (policy+911)) t else .tail (address (policy+763)) t
+  intervals : ∀ op w, runSegment code op 2 (policy+763) w =
     let t := put w 14 (op.plus 0 29)
-    if w 18 ≠ (op.plus 0 29) then .tail (address (policy+897)) t else .tail (address (policy+776)) t
-  version : ∀ op w, runSegment code op 4 (policy+776) w =
+    if w 18 ≠ (op.plus 0 29) then .tail (address (policy+886)) t else .tail (address (policy+765)) t
+  version : ∀ op w, runSegment code op 4 (policy+765) w =
     .read 4 (op.plus (w 11) 8) fun version =>
       let t := startRelative op w version
-      if op.signed 32 version < op.plus 0 2 then .tail (address (policy+897)) t
-      else .tail (address (policy+780)) t
-  disabled : ∀ op w, runSegment code op 1 (policy+780) w =
-    if op.signedKey (w 13) < op.signedKey 0 then .tail (address (policy+897)) w
-    else .tail (address (policy+781)) w
-  clock : ∀ op w, runSegment code op 6 (policy+781) w =
+      if op.signed 32 version < op.plus 0 2 then .tail (address (policy+886)) t
+      else .tail (address (policy+769)) t
+  disabled : ∀ op w, runSegment code op 1 (policy+769) w =
+    if op.signedKey (w 13) < op.signedKey 0 then .tail (address (policy+886)) w
+    else .tail (address (policy+770)) w
+  clock : ∀ op w, runSegment code op 6 (policy+770) w =
     let t := testClock op w
-    if t 11 = t 10 then .tail (address (policy+896)) t else .tail (address (policy+787)) t
-  relative : ∀ op w, runSegment code op 5 (policy+787) w =
-    .tail (address (policy+897)) (testRelative op w)
-  finalHeight : ∀ op w, runSegment code op 2 (policy+912) w =
+    if t 11 = t 10 then .tail (address (policy+885)) t else .tail (address (policy+776)) t
+  relative : ∀ op w, runSegment code op 5 (policy+776) w =
+    .tail (address (policy+886)) (testRelative op w)
+  finalHeight : ∀ op w, runSegment code op 2 (policy+901) w =
     let t := put w 10 (op.plus 0 (2^64-1))
-    if w 13 = op.plus 0 (2^64-1) then .tail (address (policy+896)) t else .tail (address (policy+914)) t
-  absoluteHeight : ∀ op w, runSegment code op 8 (policy+914) w =
+    if w 13 = op.plus 0 (2^64-1) then .tail (address (policy+885)) t else .tail (address (policy+903)) t
+  absoluteHeight : ∀ op w, runSegment code op 8 (policy+903) w =
     .read 4 (op.plus (w 11) 12) fun lock =>
-      .tail (address (policy+897)) (testHeight op w lock)
-  threshold : ∀ op w, runSegment code op 4 (policy+922) w =
+      .tail (address (policy+886)) (testHeight op w lock)
+  threshold : ∀ op w, runSegment code op 4 (policy+911) w =
     let t := put (put (put w 10 499998720) 14 (op.plus 499998720 1280)) 10 (op.plus 0 0)
-    if w 12 < (op.plus 499998720 1280) then .tail (address (policy+897)) t else .tail (address (policy+926)) t
-  finalTime : ∀ op w, runSegment code op 2 (policy+926) w =
+    if w 12 < (op.plus 499998720 1280) then .tail (address (policy+886)) t else .tail (address (policy+915)) t
+  finalTime : ∀ op w, runSegment code op 2 (policy+915) w =
     let t := put w 14 (op.plus 0 (2^64-1))
-    if w 13 = op.plus 0 (2^64-1) then .tail (address (policy+897)) t else .tail (address (policy+928)) t
-  absoluteTime : ∀ op w, runSegment code op 4 (policy+928) w =
+    if w 13 = op.plus 0 (2^64-1) then .tail (address (policy+886)) t else .tail (address (policy+917)) t
+  absoluteTime : ∀ op w, runSegment code op 4 (policy+917) w =
     .read 4 (op.plus (w 11) 12) fun lock =>
-      .tail (address (policy+897)) (testTime op w lock)
+      .tail (address (policy+886)) (testTime op w lock)
 
 end
 

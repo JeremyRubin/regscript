@@ -33,15 +33,30 @@ private theorem readParts_eq (os : List Nat) (count : Nat) (framed : Bool)
     exact step _
   · exact step _
 
+private def singleCode (k : Bool → Handler) : Handler := fun args =>
+  k (StreamingSha.single args) args
+
+private theorem singleCode_eq {k : Bool → Handler} {g : Bool → ReleaseMachine.Op Unit}
+    (step : ∀ b, Correct env ctx (k b) (g b)) :
+    Correct env ctx (singleCode k) (StreamingSha.singleCode >>= g) :=
+  fun args s t h => step (StreamingSha.single args) args s t h
+
 def activeJoin (os : List Nat) (dst : Nat) : Handler :=
-  nextByte fun field =>
-    readParts os (field.toNat % 128) (decide (128 ≤ field.toNat)) fun parts =>
-      let len := parts.flatten.length
-      ensure (len ≤ 520) (charge (VM.units len) (lastStep (write dst parts.flatten)))
+  singleCode fun direct =>
+    if direct then
+      nextByte fun _ => nextByte fun sel => selected os sel fun value => lastStep (write dst value)
+    else
+      nextByte fun field =>
+        readParts os (field.toNat % 128) (decide (128 ≤ field.toNat)) fun parts =>
+          let len := parts.flatten.length
+          ensure (len ≤ 520) (charge (VM.units len) (lastStep (write dst parts.flatten)))
 
 theorem activeJoin_eq (os : List Nat) (dst : Nat) :
     Correct env ctx (activeJoin os dst) (StreamingSha.join dst os.head?) := by
   unfold activeJoin StreamingSha.join
+  refine singleCode_eq fun direct => ?_
+  split
+  · exact nextByte_eq fun _ => nextByte_eq fun sel => selected_eq os sel (writeLast_eq dst)
   refine nextByte_eq fun field => readParts_eq os _ _ fun parts => ?_
   have flat : (parts.map (readValue env)).flatten = readValue env parts.flatten := by
     simp only [readValue, List.map_flatten]

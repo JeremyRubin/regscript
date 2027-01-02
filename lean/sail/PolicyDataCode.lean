@@ -1,7 +1,7 @@
 import ExecPolicyVerifyRun
 import Link.Move
 
-/-! The MOVE handler uses the same operand setup as VERIFY. On success
+/-! The scalar JOIN copy kernel uses the same operand setup as VERIFY. On success
   it reads the span back and passes both words to rs_write_value. -/
 namespace RegScript.RV64.SailProof.PolicyOp.Move
 
@@ -16,50 +16,34 @@ variable {domain : Nat → Prop} {v w t : Registers} {s : Cpu} {m a : RAM}
   {text bytes : List Nat} {pc policy fuel source operand writer cell p len : Nat}
   {sel : UInt8} {bs : List UInt8} {work : Work}
 
-def priced (op : Alu) (w : Registers) (len left : Nat) :=
-  let t := put (put w 13 len) 11 left
-  put (put t 10 (op.plus len 7)) 10 (op.right (op.plus len 7) 3)
-
-def paid (op : Alu) (w : Registers) (spent p : Nat) :=
-  let t := put (put w 14 (op.signed 32 spent)) 11 (op.subWord (w 11) (w 10))
-  put (put t 12 p) 10 (op.plus (t 14) (w 10))
-
 def writeArgs (op : Alu) (w : Registers) :=
   put (put w 10 (op.plus (w 8) 0)) 11 (op.plus (w 9) 0)
 
 structure Code (code : List Insn) (policy operand writer : Nat) : Prop where
-  setup : ∀ op w, runSegment code op 5 (policy+445) w =
-    runSegment code op 2 (policy+448) (verifyArgs op w)
-  call : Replay.callTarget code (policy+448) = some (address operand)
-  room : address (policy+450) < 2^64
-  status : ∀ w, runSegment code rv 1 (policy+450) w =
-    if w 10 = 0 then .tail (address (policy+897)) w else .tail (address (policy+451)) w
-  cost : ∀ op w, runSegment code op 5 (policy+451) w =
-    .read 8 (op.plus (w 2) 24) fun n =>
-    .read 4 (op.plus (w 8) 20) fun left =>
-      let t := priced op w n left
-      if left < t 10 then .tail (address (policy+896)) t else .tail (address (policy+456)) t
-  debit : ∀ op w, runSegment code op 7 (policy+456) w =
-    .read 4 (op.plus (w 8) 16) fun spent =>
+  setup : ∀ op w, runSegment code op 5 (policy+443) w =
+    runSegment code op 2 (policy+446) (verifyArgs op w)
+  call : Replay.callTarget code (policy+446) = some (address operand)
+  room : address (policy+448) < 2^64
+  status : ∀ w, runSegment code rv 1 (policy+448) w =
+    if w 10 = 0 then .tail (address (policy+886)) w else .tail (address (policy+449)) w
+  payload : ∀ op w, runSegment code op 3 (policy+449) w =
     .read 8 (op.plus (w 2) 16) fun ptr =>
-      let t := paid op w spent ptr
-      .write 4 (op.plus (w 8) 16) (op.low (t 10)) <|
-      .write 4 (op.plus (w 8) 20) (op.low (t 11)) <|
-        .tail (address (policy+767)) t
-  write : ∀ op w, runSegment code op 4 (policy+767) w =
-    runSegment code op 2 (policy+769) (writeArgs op w)
-  target : Replay.callTarget code (policy+769) = some (address writer)
-  resume : ∀ w, runSegment code rv 1 (policy+771) w = .tail (address (policy+897)) w
+    .read 8 (op.plus (w 2) 24) fun len =>
+      .tail (address (policy+756)) (put (put w 12 ptr) 13 len)
+  write : ∀ op w, runSegment code op 4 (policy+756) w =
+    runSegment code op 2 (policy+758) (writeArgs op w)
+  target : Replay.callTarget code (policy+758) = some (address writer)
+  resume : ∀ w, runSegment code rv 1 (policy+760) w = .tail (address (policy+886)) w
 
 structure Handler (text bytes : List Nat) (addr policy operand source writer : Nat) : Prop where
   entry : Entry (loadLinked text 0) policy
   handler : Code (loadLinked text 0) policy operand writer
   reader : SourceOp.OperandCode (loadLinked text 0) operand source
-  target : ∀ {domain m}, Link.Rodata domain addr bytes m → Target domain m policy 21 445
+  target : ∀ {domain m}, Link.Rodata domain addr bytes m → Target domain m policy 21 443
 
 theorem Code.finish {ok : Bool} (code : Code (loadLinked text 0) policy operand writer)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (policy+771) w m)
+    (hit : Link.AtPC text domain s fuel (policy+760) w m)
     (frame : Frame domain v w pc m) (result : w 10 = ok.toNat) :
     Answer text domain s v pc m ok := by
   exact frame.answer layout image (hit.then_tail image (by decide) (code.resume w)) result

@@ -8,7 +8,7 @@ noncomputable section
 variable {domain : Nat → Prop} {m : RAM} {bytes : List Nat}
   {policy offset : Nat} {i : Fin 47}
 
-theorem Target.ofData (rom : Link.Rodata domain 0x1b4f0 bytes m)
+theorem Target.ofData (rom : Link.Rodata domain 0x1b658 bytes m)
     (within : 968 + 4 * i.val + 4 ≤ bytes.length)
     (word : readLE (Link.dataBytes bytes) 4 (968 + 4 * i.val) = address (policy+offset))
     (small : address (policy+offset) < 2^31) :

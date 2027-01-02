@@ -15,19 +15,20 @@ from fips205_spend import make_p2mr_transaction
 from p2mr_transport import encode_program as compress, decode_program
 from inline_repeat import compact_size
 from register_deque import ARRAY_FLAG, BankOp, CURSOR_UNIT, Cursor, Routine, bank_op, batch, call_routine, deque_program
-from register_encoding import (Reduction, constant, digits, hash_segments, program_slice,
+from register_encoding import (Reduction, constant, digits, hash_segments, join_segments, policy_op, program_slice,
                                load_builtin_curve, reduce_bytes, slice_value, timelock, verify, verify_equal, zeros)
 from register_fips205 import static_repeat
 from register_policy import PolicyOp, TimelockMode
-from register_vm import DEQUE_LEAF_VERSION, PackedMachine, hash_widths, policy_arg, policy_op
+from register_vm import DEQUE_LEAF_VERSION, PackedMachine, hash_widths, policy_arg
 
 
 def cases():
     # Keep result registers disjoint from inputs across all visits.
+    for op in (PolicyOp.ADD, PolicyOp.SUB, PolicyOp.LT, PolicyOp.NUMEQUAL):
+        yield op.name, 8, "register", policy_op(op, 2, 0, 1)
     for name, instruction in (
-        ("SIZE", "b2 0b 00"), ("ADD", "b2 04 00 01"), ("SUB", "b2 05 00 01"),
+        ("SIZE", "b2 0b 00"),
         ("MUL", "b2 b3 00 01"), ("MULADD", "b2 0c 03 00 01 00 01"),
-        ("LT", "b2 07 00 01"), ("NUMEQUAL", "b2 06 00 01"),
         ("IF", "53 00 00 00"), ("SIGHASH", "d2 00"),
     ):
         yield name, 8, "register", bytes.fromhex(instruction)
@@ -36,13 +37,14 @@ def cases():
             for mode in Reduction:
                 yield mode.name, n, source, reduce_bytes(mode, 2, a, b, 8, broadcast=False)
                 yield mode.name + "_literal", n, source, reduce_bytes(mode, 2, a, 15, 8, broadcast=True)
-            for name, opcode in (("EQUAL", 2), ("XOR", 37), ("AND", 38), ("OR", 39),
-                                 ("BOOLAND", 8), ("BOOLOR", 9)):
-                yield name, n, source, bytes([0xb2, opcode, a, b])
-            for name, opcode in (("NOT", 10), ("BYTEREV", 41), ("INVERT", 40), ("MOVE", 21)):
-                yield name, n, source, bytes([0xb2, opcode, a])
+            for op in (PolicyOp.EQUAL, PolicyOp.XOR, PolicyOp.AND, PolicyOp.OR,
+                       PolicyOp.BOOLAND, PolicyOp.BOOLOR):
+                yield op.name, n, source, policy_op(op, 2, a, b)
+            for op in (PolicyOp.NOT, PolicyOp.BYTEREV, PolicyOp.INVERT, PolicyOp.MOVE):
+                yield op.name, n, source, policy_op(op, 2, a)
             yield "HASH", n, source, hash_segments(2, 32, a)
-            yield "JOIN", n, source, bytes([0x62, 1, a])
+            # Exercise vector traversal at the same output width as unary MOVE.
+            yield "JOIN", n, source, join_segments(2, a, zeros(0))
         yield "BREAD", n, "memory", bytes.fromhex("b2 40 00")
         yield "BWRITE", n, "memory", bytes.fromhex("b0 a6 00 00")
 
@@ -160,15 +162,16 @@ def traversal_cases():
     for count in (1, 7, 8, 9, 32, 64):
         # One byte per segment. Group reads consume all pushes every visit.
         for grouped in (False, True):
-            setup = bytes.fromhex("bf 15 10") * count if grouped else b""
+            setup = join_segments(15, 0x10) * count if grouped else b""
             selectors = [0x7f + count] if grouped else [0x10] * count
             pushes = count if grouped else 0
             source = "group" if grouped else "scalar"
-            common = 2 * pushes + 1 + units(len(selectors)) + units(count)
+            common = pushes + 1 + units(len(selectors)) + units(count)
             yield loop("HASH", count, source, setup + hash_segments(2, 32, *selectors),
                        common + blocks(count) + units(count), dispatches=1 + pushes)
-            join = bytes([0x62, len(selectors), *selectors])
-            yield loop("JOIN", count, source, setup + join, common + units(count), dispatches=1 + pushes)
+            join = join_segments(2, *selectors)
+            ticks = 1 if not grouped and count == 1 else common + units(count)
+            yield loop("JOIN", count, source, setup + join, ticks, dispatches=1 + pushes)
 
     for rounds in (0, 1, 15, 255):
         for count in (0, 8, 62):

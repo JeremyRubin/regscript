@@ -33,7 +33,7 @@ theorem BaseHandler.equalSelected
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (abi : BaseArgs e.v t e.start b)
     (mapped : Mapped e.domain 1648 (BaseOp.base t))
-    (active : BaseOp.EqualActive e.domain t u (e.start+258) m)
+    (active : BaseOp.EqualActive e.domain t u (e.start+265) m)
     (first : readLE m 8 (BaseOp.base t+528) = ptr)
     (left : readLE m 8 (BaseOp.base t+536) = xs.length)
     (x : SourceOp.Borrow e.domain m ptr xs)

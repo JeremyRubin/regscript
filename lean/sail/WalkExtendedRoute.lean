@@ -34,20 +34,20 @@ structure Route (code : List Insn) (ext : Nat) : Prop where
       else .tail (address (ext+56)) t
   tx : ∀ op w, runSegment code op 2 (ext+56) w =
     let t := put w 11 (op.plus 0 48)
-    if w 12 = t 11 then .tail (address (ext+154)) t else .tail (address (ext+58)) t
+    if w 12 = t 11 then .tail (address (ext+135)) t else .tail (address (ext+58)) t
   tap : ∀ op w, runSegment code op 2 (ext+58) w =
     let t := put w 11 (op.plus 0 50)
-    if w 12 ≠ t 11 then .tail (address (ext+502)) t else .tail (address (ext+60)) t
+    if w 12 ≠ t 11 then .tail (address (ext+518)) t else .tail (address (ext+60)) t
   path : ∀ op w, runSegment code op 2 (ext+65) w =
     let t := put w 11 (op.plus 0 207)
-    if w 12 = t 11 then .tail (address (ext+164)) t else .tail (address (ext+67)) t
+    if w 12 = t 11 then .tail (address (ext+145)) t else .tail (address (ext+67)) t
   trim : ∀ op w, runSegment code op 2 (ext+67) w =
     let t := put w 11 (op.plus 0 95)
-    if w 12 ≠ t 11 then .tail (address (ext+502)) t else .tail (address (ext+69)) t
+    if w 12 ≠ t 11 then .tail (address (ext+518)) t else .tail (address (ext+69)) t
 
 def destination (b : UInt8) :=
-  if hi b = 6 then 44 else if hi b = 1 then 26 else if b = 0xcf then 164
-  else if b = 0x5f then 69 else if b = 0x30 then 154 else 60
+  if hi b = 6 then 44 else if hi b = 1 then 26 else if b = 0xcf then 145
+  else if b = 0x5f then 69 else if b = 0x30 then 135 else 60
 
 /-- Both passes use the same dispatcher. Retain the original registers
 so execution can also use the machine pointer and descriptor array. -/

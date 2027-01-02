@@ -13,9 +13,9 @@ specialize_service trim from Extensions.Trim.trim using
   trimmed_eq, effects_eq, getBank_eq, putBank_eq
 
 specialize_service txSelect from Extensions.TxGet.select using Auth.le_eq, Auth.prevout_eq
-specialize_service txRead from Extensions.TxGet.read using txSelect_eq, Arithmetic.add_eq
+specialize_service txRead from Extensions.TxGet.read using txSelect_eq
 specialize_service txGet from Extensions.txGet using
-  txRead_eq, effects_eq, Registers.debit_eq, write_eq, Arithmetic.sub_eq
+  txRead_eq, effects_eq, write_eq
 
 specialize_service loadPath from Extensions.TapPath.loadPath using
   getBank_eq, putBank_eq, Registers.debit_eq, Arithmetic.mul_eq
@@ -68,7 +68,7 @@ specialize_service streamResult from Extensions.StreamingSha.result using
 specialize_service frameParts from Extensions.StreamingSha.frameParts using Packing.word_eq
 specialize_service readParts from Extensions.StreamingSha.readParts using segmentList_eq, frameParts_eq
 specialize_service activeJoin from Extensions.StreamingSha.join using
-  readParts_eq, Registers.debit_eq, write_eq
+  readParts_eq, Registers.debit_eq, source_eq, write_eq
 specialize_service activeStream from Extensions.StreamingSha.stream using
   takeCode_eq, source_eq, streamDecode_eq, readParts_eq, Registers.debit_eq, hashCount_eq, streamResult_eq,
   write_eq, Arithmetic.add_eq
@@ -85,7 +85,10 @@ def activeEffects (ctx : Extensions.TxGet.Context) (host : ReleaseMachine.Host) 
   {base with ordinary := fun ords offset h args =>
     match ActiveScan.opcode h args with
     | some op => framed (activeOp op ctx host ords.head? (h.toNat % 16)) args
-    | none => base.ordinary ords offset h args}
+    | none =>
+      match Extensions.Alu.operands h args with
+      | some (header, operands) => base.ordinary ords offset header operands
+      | none => fun _ => none}
 
 theorem activeEffects_eq (ctx : Extensions.TxGet.Context) :
     activeEffects ctx = Extensions.services ctx := by

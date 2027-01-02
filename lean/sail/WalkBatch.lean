@@ -21,16 +21,16 @@ def args (op : Alu) (w : Registers) :=
   put t 14 (op.plus 0 0)
 
 def callee (start : Nat) (w : Registers) :=
-  put (args rv (range rv w)) 1 (address (start+288))
+  put (args rv (range rv w)) 1 (address (start+277))
 
 structure Branch (code : List Insn) (start : Nat) (l : Site) : Prop where
-  guard : ∀ op w, runSegment code op 4 (start+277) w =
+  guard : ∀ op w, runSegment code op 4 (start+266) w =
     let t := range op w
-    if t 10 < t 11 then .tail (address (start+289)) t else .tail (address (start+281)) t
-  setup : ∀ op w, runSegment code op 7 (start+281) w =
-    runSegment code op 2 (start+286) (args op w)
-  target : Replay.callTarget code (start+286) = some (address (l.start-36))
-  result : ∀ op w, runSegment code op 3 (start+288) w =
+    if t 10 < t 11 then .tail (address (start+296)) t else .tail (address (start+270)) t
+  setup : ∀ op w, runSegment code op 7 (start+270) w =
+    runSegment code op 2 (start+275) (args op w)
+  target : Replay.callTarget code (start+275) = some (address (l.start-36))
+  result : ∀ op w, runSegment code op 3 (start+277) w =
     let t := put w 11 (op.plus 0 1)
     if w 10 = t 11 then .tail (address (start+159)) t else .tail (address (start+146)) t
   stop : ∀ op w, runSegment code op 1 (start+146) w = .tail (address (start+160)) w
@@ -53,7 +53,7 @@ theorem in_range (w : Registers) (b : UInt8) (hdr : w 14 = b.toNat) :
     UInt8.ofFin c = 0x5c ∨ UInt8.ofFin c = 0x5d ∨ UInt8.ofFin c = 0x5e by decide +kernel) b.toFin
 
 theorem Branch.call (code : Branch (loadLinked text 0) start l) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+277) w m)
+    (hit : Link.AtPC text domain s fuel (start+266) w m)
     (hdr : w 14 = header.toNat) (kind : header = 0x5c ∨ header = 0x5d ∨ header = 0x5e) :
     Link.AtPC text domain s (fuel+11) (l.start-36) (callee start w) m := by
   have guard := code.guard rv w
@@ -74,7 +74,7 @@ theorem callee_kept (w : Registers) (start : Nat) : Restores w (callee start w) 
   simp [callee, args, range, put, a, b, c, d, e, other]
 
 theorem Branch.resume (code : Branch (loadLinked text 0) start l) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+288) t m)
+    (hit : Link.AtPC text domain s fuel (start+277) t m)
     (abi : Preserved (callee start w) t) :
     ∃ u, Restores w u ∧ u 10 = stepStatus (t 10) ∧
       Link.AtPC text domain s (fuel+4) (start+160) u m := by
@@ -107,10 +107,10 @@ theorem Branch.scan (code : Branch (loadLinked text 0) start l) (image : Link.Im
     (headers : Batch.HeaderScan text l)
     {d p table origin loops : Nat} {memory : ReleaseControl.Bytes} {r : CSource.Reader}
     {dir : ReleaseControl.Directory} {current : Option Nat}
-    (hit : Link.AtPC text domain s fuel (start+277) w m)
+    (hit : Link.AtPC text domain s fuel (start+266) w m)
     (hdr : w 14 = header.toNat) (scan : w 8 = 1)
     (kind : header = 0x5c ∨ header = 0x5d ∨ header = 0x5e)
-    (h : Batch.Call domain (callee start w) m d (start+288)) (live : r.Live memory (2^64-1))
+    (h : Batch.Call domain (callee start w) m d (start+277)) (live : r.Live memory (2^64-1))
     (input : Batch.Operands domain (callee start w) d p r.len m (r.unread memory))
     (restore : header = 0x5e → Batch.GuardReads domain (callee start w) m d ∧
       (current = none → Batch.callCount m d = 0))
@@ -134,7 +134,7 @@ theorem Branch.scan (code : Branch (loadLinked text 0) start l) (image : Link.Im
   obtain ⟨t, setup, entry, covered⟩ := code.call image hit hdr kind
   obtain ⟨cost, z, a, abi, status, ⟨cpu, steps, done⟩, outside, suffix⟩ :=
     headers (loops := loops) entry covered h live input arg mode rfl kind restore loaded bindings
-  have back : Link.AtPC text domain s (fuel+11+cost) (start+288) z a :=
+  have back : Link.AtPC text domain s (fuel+11+cost) (start+277) z a :=
     ⟨cpu, setup.append steps, done⟩
   obtain ⟨u, kept, value, finished⟩ := code.resume image back abi
   exact ⟨cost, u, a, kept, value.trans (congrArg stepStatus status), finished, outside, suffix⟩

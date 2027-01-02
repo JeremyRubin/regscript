@@ -11,25 +11,25 @@ open Verifier
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem bank_replace_fee : BankOp.EditFeeCode code 2539 (2539+50) 19 14 := by
+theorem bank_replace_fee : BankOp.EditFeeCode code 2548 (2548+50) 19 14 := by
   constructor <;> intro op w <;> rw [Indexed.replay_eq] <;> rfl
 
-theorem bank_front_fee : BankOp.EditFeeCode code 2539 (2539+373) 10 12 := by
+theorem bank_front_fee : BankOp.EditFeeCode code 2548 (2548+373) 10 12 := by
   constructor <;> intro op w <;> rw [Indexed.replay_eq] <;> rfl
 
-private theorem replaceCall : Replay.callTarget code (2539+65) = some (address 3243) := by
+private theorem replaceCall : Replay.callTarget code (2548+65) = some (address 3252) := by
   rw [Indexed.direct_eq]; rfl
 
-private theorem frontCall : Replay.callTarget code (2539+392) = some (address 3243) := by
+private theorem frontCall : Replay.callTarget code (2548+392) = some (address 3252) := by
   rw [Indexed.direct_eq]; rfl
 
-theorem bank_replace : BankOp.ReplaceCode code 2539 3243 := by
+theorem bank_replace : BankOp.ReplaceCode code 2548 3252 := by
   refine ⟨?_, replaceCall⟩ <;> intro op w <;> rw [Indexed.replay_eq] <;> rfl
 
-theorem bank_front : BankOp.FrontCode code 2539 3243 := by
+theorem bank_front : BankOp.FrontCode code 2548 3252 := by
   refine ⟨?_, ?_, ?_, ?_, frontCall⟩ <;> intro op w <;> rw [Indexed.replay_eq] <;> rfl
 
-theorem bank_edit_return : BankOp.EditReturnCode code 2539 := by
+theorem bank_edit_return : BankOp.EditReturnCode code 2548 := by
   constructor <;> intro op w <;> rw [Indexed.replay_eq] <;> rfl
 
 run_cmd auditExecution (allowPlatform := true)

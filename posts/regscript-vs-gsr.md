@@ -1,6 +1,6 @@
 # RegScript vs. Great Script Restoration
 
-The stateful SHRINCS spend needs a 186-byte program in Register Script
+The stateful SHRINCS spend needs a 184-byte program in Register Script
 and 336 bytes in Great Script Restoration (GSR). RegScript transmits
 659 of the 660 signature bytes because the spending leaf fixes the
 first byte. RegScript advances hash chains inside a single instruction
@@ -38,7 +38,7 @@ bytes `0008 || "bitcoin0"`. The output stores the 32-byte P2MR root.
 
 | Spending path | Upstream signature | GSR program | RegScript program | GSR transaction | RegScript transaction |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Stateful (BXMSS-8) | 660 B | 336 B | 186 B | 1,447 WU | 1,262 WU |
+| Stateful (BXMSS-8) | 660 B | 336 B | 184 B | 1,447 WU | 1,260 WU |
 | Stateless fallback | 5,777 B | 514 B | 192 B | 6,742 WU | 6,385 WU |
 
 On either path, the RegScript witness omits the upstream signature's
@@ -101,9 +101,9 @@ Each RegScript input gets `164 + W` compute units (CU) by default, where
 `W` counts bytes in the serialized witness. A RegScript program can
 declare an absolute allowance in its header. Each CU buys four ticks
 for that input alone.
-The 884-byte stateful SHRINCS witness contributes 1,048 CU and spends
-1,066 ticks. The 6,007-byte fallback contributes 6,171 CU and spends
-5,753 ticks. Both fit individually. [Work accounting][work] · [Signed examples][shrincs]
+The 882-byte stateful SHRINCS witness contributes 1,046 CU and spends
+1,050 ticks. The 6,007-byte fallback contributes 6,171 CU and spends
+5,948 ticks. Both fit individually. [Work accounting][work] · [Signed examples][shrincs]
 
 GSR pools work across eligible inputs. Its proposed prices draw on
 native benchmarks across 14 systems. RegScript still needs comparable

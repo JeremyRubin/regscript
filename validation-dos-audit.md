@@ -270,8 +270,14 @@ hash-backed reserve covers at most 32,000 bank bytes.
 
 The current `0xda` leaf charges one dispatch for each truth test or
 byte operation in the [portable loop study](studies/pricing/policy-loops.md).
-Each reads at most two 520-byte spans. The eight-byte-per-unit bound
-below excludes these instructions in the current draft.
+Each reads at most two 520-byte spans.
+[Transaction reads](register-script-introspection.md#indexed-transaction-fields)
+also cost one tick each. At most 520 field bytes can reach the destination
+per `TXGET`, or 8.32 billion bytes across a block before other charges.
+To keep lookup time constant, the host should index parsed inputs and
+outputs and cache the totals and authenticated paths. Rescanning the
+transaction on each read could make validation quadratic. `LOADPATH`
+still pays four extra ticks per 32-byte sibling.
 
 In the archived scalar implementation at provisional version `0xe8`,
 hash segment lists can consume at most 64 result-stack entries from

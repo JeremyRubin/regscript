@@ -34,7 +34,7 @@ private theorem BaseHandler.readStream
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (abi : BaseArgs e.v t e.start b)
     (mapped : Mapped e.domain 1648 (BaseOp.base t))
-    (active : BaseOp.ByteCaller e.domain t u (e.start+258) m) (zero : u 10 = 0)
+    (active : BaseOp.ByteCaller e.domain t u (e.start+265) m) (zero : u 10 = 0)
     (size : readLE m 1 (BaseOp.base t+8) = width.toNat)
     (hit : Link.AtPC e.text e.domain s fuel (sites.base+175) u m) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s (readResult b width st)

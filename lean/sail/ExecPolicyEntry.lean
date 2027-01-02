@@ -15,7 +15,7 @@ variable {domain : Nat → Prop} {v w t u : Registers} {s : Cpu} {m a : RAM}
 
 variable {i : Fin 47} {offset : Nat}
 
-def slot (i : Fin 47) := 0x1b8b8 + 4 * i.val
+def slot (i : Fin 47) := 0x1ba20 + 4 * i.val
 
 structure Target (domain : Nat → Prop) (m : RAM) (policy : Nat) (i : Fin 47) (offset : Nat) : Prop where
   mapped : Mapped domain 4 (slot i)
@@ -30,17 +30,17 @@ def jump (op : Alu) (w : Registers) (dest : Nat) :=
   let t := put (put w 9 (op.plus (w 13) 0)) 18 (op.plus (w 12) 0)
   let shift := op.left (w 12) 2
   let t := put (put t 11 shift) 12 0x1c000
-  let addr := op.plus 0x1c000 (2^64-1864)
+  let addr := op.plus 0x1c000 (2^64-1504)
   let t := put (put t 12 addr) 11 (op.plus addr shift)
   put t 11 (op.signed 32 dest)
 
 structure Entry (code : List Insn) (policy : Nat) : Prop extends Layout code policy where
   guard : ∀ op w, runSegment code op 5 (policy+7) w =
     let t := test op w
-    if op.plus 0 46 < w 12 then .tail (address (policy+897)) t
+    if op.plus 0 46 < w 12 then .tail (address (policy+886)) t
     else .tail (address (policy+12)) t
   select : ∀ op w, runSegment code op 8 (policy+12) w =
-    .read 4 (op.plus (op.plus (op.plus 0x1c000 (2^64-1864)) (op.left (w 12) 2)) 0) fun dest =>
+    .read 4 (op.plus (op.plus (op.plus 0x1c000 (2^64-1504)) (op.left (w 12) 2)) 0) fun dest =>
       let t := jump op w dest
       dispatch code.length (jalrTarget (t 11) 0) t (runSegment code op 0)
 
@@ -50,7 +50,7 @@ private theorem indirect (code : Entry (loadLinked text 0) policy) (image : Link
     Link.AtPC text domain s (fuel+8) (policy+offset)
       (jump rv w (address (policy+offset))) m := by
   have addr : ∀ j : Fin 47,
-      rv.plus (rv.plus (rv.plus 0x1c000 (2^64-1864)) (rv.left j.val 2)) 0 = slot j := by
+      rv.plus (rv.plus (rv.plus 0x1c000 (2^64-1504)) (rv.left j.val 2)) 0 = slot j := by
     decide +kernel
   apply hit.then_segment image (by decide)
   rw [code.select, index, addr]

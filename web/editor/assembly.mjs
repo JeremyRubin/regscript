@@ -1,3 +1,4 @@
+import {aluTable} from "./alu-table.mjs";
 import {AssemblyError, memoryDeclarations, parseAssembly, sliceWidth} from "./syntax.mjs";
 export {AssemblyError};
 
@@ -27,11 +28,8 @@ for (const [number, name, fields] of [
 ]) define(number, number, name, name === "VERIFY_EQUAL" ? "register" : "destination", fields);
 
 for (const [number, name, fields] of [
-    [0, "CONST", "literal"], [1, "ARG", ""], [2, "EQUAL", "src src"],
-    [4, "ADD", "src src"], [5, "SUB", "src src"], [6, "NUMEQUAL", "src src"], [7, "LT", "src src"],
-    [8, "BOOLAND", "src src"], [9, "BOOLOR", "src src"], [10, "NOT", "src"], [11, "SIZE", "src"],
-    [21, "MOVE", "src"], [32, "MUL", "dest src src"],
-    [37, "XOR", "src src"], [38, "AND", "src src"], [39, "OR", "src src"],
+    [0, "CONST", "literal"], [1, "ARG", ""], [10, "NOT", "src"], [11, "SIZE", "src"],
+    [32, "MUL", "dest src src"],
     [40, "INVERT", "src"], [41, "BYTEREV", "src"], [42, "LOAD32", ""],
     [43, "LOADCOMPACT", ""], [44, "PACKCOMPACT", "src"],
     [45, "UNPACK", "src wordFormat"], [46, "PACK", "src wordFormat"]
@@ -47,6 +45,31 @@ define(11, 36, "BIP340SCHNORRVERIFY", "expectation", "src src src");
 define(11, 0x30, "TXGET", "destination", "txField");
 define(11, 0x32, "PATH TAPBRANCH", "register", "src bank src");
 
+const aluNames = ["ADD", "SUB", "NUMEQUAL", "LT", "AND", "OR", "XOR", "EQUAL", "BOOLAND", "BOOLOR"];
+for (const [mode, name] of aluNames.entries())
+    NAMES.set(name, {family:8, number:mode, destination:"destination", fields:["src", "src"]});
+NAMES.set("MOVE", {family:6, destination:"destination", fields:["src"]});
+
+// Only selector groups are ordered. The low three bits stay with their source.
+const aluIndex = new Map();
+aluTable.forEach((entry, index) => {
+    if (entry !== 0xffff) aluIndex.set(entry, index);
+});
+
+function encodeAlu(mode, dst, left, right, out) {
+    function selector(value) {
+        if (value === 0x30) return 15;
+        if ((mode < 4 || mode >= 8) && value >= 0x20 && value < 0x30) return 0x10;
+        if (mode >= 8 && value > 0x10 && value < 0x20) return 0x11;
+        return value;
+    }
+    let a = selector(left), b = selector(right);
+    if (mode !== 1 && mode !== 3 && (a >> 3) > (b >> 3)) [a, b] = [b, a];
+    const slot = aluIndex.get((mode << 8) | ((a >> 3) << 4) | (b >> 3));
+    if (slot === undefined) invalid("Unsupported ALU operands.");
+    out.push(0x80 + dst, (slot >> 5) * 8 + (a & 7), (slot & 31) * 8 + (b & 7));
+}
+
 const controls = new Map([
     ["VERIFY", 0x52], ["LOADCURVE", 0x55], ["TIMELOCK ABS_HEIGHT", 0x56],
     ["TIMELOCK REL_BLOCKS", 0x57], ["TIMELOCK ABS_TIME", 0x58], ["TIMELOCK REL_TIME512", 0x59]
@@ -60,8 +83,9 @@ stringIds[16] = "SHA256IV";
 stringIds.push(...stringIds.slice(0, 6).map(name => name + "Midstate"));
 export const stringNames = stringIds.filter(Boolean);
 export const txFields = ["VERSION", "LOCKTIME", "INPUT_COUNT", "OUTPUT_COUNT", "INPUT_INDEX", "HAS_ANNEX",
-    "INPUT_LEAFHASH", "INPUT_PREVOUT", "INPUT_SEQUENCE", "INPUT_AMOUNT", "INPUT_SCRIPT", "OUTPUT_AMOUNT", "OUTPUT_SCRIPT"];
-export const indexedField = id => id >= 6 && id < txFields.length;
+    "INPUT_LEAFHASH", "INPUT_PREVOUT", "INPUT_SEQUENCE", "INPUT_AMOUNT", "INPUT_SCRIPT", "OUTPUT_AMOUNT", "OUTPUT_SCRIPT",
+    "SPENDING_TOTAL", "TX_FEE"];
+export const indexedField = id => id >= 6 && id <= 12;
 export const reductionModes = ["L1", "L0", "L2SQ", "LINF", "DOT", "HAMMING"];
 export const dequeInstructions = ["REDUCE", "MULADD", "ACC", "SPECSTR", "TRIM", "LOADPATH", ...BANK_OPS,
     ...memoryDeclarations, "BUDGET", "ROUTINE", "MAIN", "CALL", "BATCH"];
@@ -437,6 +461,15 @@ function encodeInstruction(name, tokens, looping, out, deque) {
     if (!spec) invalid(`Unknown instruction "${name}".`);
     const dst = spec.destination === "expectation" ? expectation(tokens.take("expectation")) :
         spec.destination ? register(tokens.take(spec.destination), spec.destination === "destination") : 0;
+    if (spec.family === 8) {
+        const a = source(tokens.take("left source"), looping, deque);
+        const b = source(tokens.take("right source"), looping, deque);
+        return encodeAlu(spec.number, dst, a, b, out);
+    }
+    if (name === "MOVE") {
+        out.push(0x60 + dst, 1, source(tokens.take("source"), looping, deque));
+        return;
+    }
     if (name === "DIGITS") {
         const src = source(tokens.take("source"), looping, deque);
         const offset = integer(tokens.take("offset"));
@@ -950,6 +983,21 @@ function decodeBlock(reader, lines, indent, loops, conditionals, parent = null) 
             emit("}");
             continue;
         }
+        if (family === 8) {
+            const [x, y] = reader.take(2);
+            const entry = aluTable[(x >> 3) * 32 + (y >> 3)];
+            if (entry === 0xffff) throw new Reserved(start);
+            const mode = entry >> 8;
+            const operand = value => {
+                if (mode >= 8 && value >= 0x12 && value <= 0x17) reader.fail("Invalid boolean literal.");
+                return showSource(value === 15 ? 0x30 : value, reader, loops);
+            };
+            const a = operand(((entry >> 4) & 15) * 8 + (x & 7));
+            const b = operand((entry & 15) * 8 + (y & 7));
+            const dest = dst === 15 ? "push(m0)" : `r${dst}`;
+            emit(`${aluNames[mode]} ${dest} ${a} ${b};`);
+            continue;
+        }
         if (family === 9) {
             const fields = reader.byte() * 256 + reader.byte();
             const src = showSource(fields >>> 9, reader, loops);
@@ -1007,6 +1055,7 @@ function decodeBlock(reader, lines, indent, loops, conditionals, parent = null) 
             continue;
         } else if (spec.name === "JOIN") {
             const count = reader.byte();
+            if (count === 1 && reader.bytes[reader.pos] < 128) words[0] = "MOVE";
             if (count & 128) words.push("FRAMED");
             if (count & 127) words.push(decodeField("vector", reader, loops, start, count & 127));
         } else if (spec.name === "SIZE") {

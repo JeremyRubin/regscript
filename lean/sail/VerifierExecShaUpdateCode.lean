@@ -8,7 +8,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 12000000 in
-theorem sha_update_code : ExtensionOp.Sha.Update.Code code 8196 := by
+theorem sha_update_code : ExtensionOp.Sha.Update.Code code 8285 := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     ?_, ?_, ?_, ?_, ?_⟩
   case refine_17 => unfold Link.Epilogue; intros; simp only [Indexed.replay_eq]; rfl

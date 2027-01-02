@@ -47,7 +47,7 @@ private theorem LoopStep.finish (code : LoopStep text start reader)
   exact ⟨_, u, abi, status, back⟩
 
 private theorem LoopStep.stores (code : LoopStep text start reader)
-    (hit : Link.AtPC text domain s fuel (start+318) w m)
+    (hit : Link.AtPC text domain s fuel (start+326) w m)
     (frame : Frame domain v pc w m) (regs : PushRegs v len n x ord w)
     (stack : Stack domain v) (machine : Ordinals v) (small : n < 36) (limited : j < 4)
     (fits : len < 2^32) (stop : x.stop len ≤ len)

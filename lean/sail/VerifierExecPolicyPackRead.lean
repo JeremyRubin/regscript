@@ -10,7 +10,7 @@ open Verifier
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem policy_pack_read : PolicyOp.Pack.ReadCode code 5333 3552 2336 := by
+theorem policy_pack_read : PolicyOp.Pack.ReadCode code 5342 3561 2345 := by
   constructor
   · constructor <;> intros
     all_goals first | rw [Indexed.replay_eq] | rw [Indexed.direct_eq] | decide +kernel

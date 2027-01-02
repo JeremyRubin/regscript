@@ -31,7 +31,7 @@ theorem BaseHandler.computeJoinBits
     (abi : BaseArgs e.v t e.start b)
     (mapped : Mapped e.domain 1648 (BaseOp.base t))
     (hit : Link.AtPC e.text e.domain s fuel (sites.base+234) u m)
-    (active : BaseOp.ByteCaller e.domain t u (e.start+258) m)
+    (active : BaseOp.ByteCaller e.domain t u (e.start+265) m)
     (amount : u 11 = shift.toNat)
     (size : readLE m 1 (BaseOp.base t+1583) = width.toNat)
     (high : BaseSpan e t m 528 p xs) (low : BaseSpan e t m 8 q ys)

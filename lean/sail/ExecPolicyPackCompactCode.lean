@@ -90,49 +90,49 @@ def compactPaid (op : Alu) (w : Registers) (spent : Nat) :=
   put t 11 (op.plus (t 12) (w 11))
 
 structure Code (code : List Insn) (policy : Nat) : Prop where
-  size : ∀ w, runSegment code rv 3 (policy+229) w =
+  size : ∀ w, runSegment code rv 3 (policy+227) w =
     .read 8 (rv.plus (w 2) 24) fun len =>
       let t := put (put w 10 len) 11 8
-      if len ≠ 8 then .tail (address (policy+896)) t else .tail (address (policy+232)) t
-  word : ∀ op w, runSegment code op 23 (policy+232) w =
+      if len ≠ 8 then .tail (address (policy+885)) t else .tail (address (policy+230)) t
+  word : ∀ op w, runSegment code op 23 (policy+230) w =
     octets .compact op (w 2) 16 fun p a b c d e f g h =>
-      .tail (address (policy+255)) (assemble op w p a b c d e f g h)
-  threshold : ∀ w, runSegment code rv 2 (policy+255) w =
-    if 252 < w 10 then .tail (address (policy+792)) (put w 15 252)
-    else .tail (address (policy+257)) (put w 15 252)
-  tiny : ∀ w, runSegment code rv 3 (policy+257) w =
+      .tail (address (policy+253)) (assemble op w p a b c d e f g h)
+  threshold : ∀ w, runSegment code rv 2 (policy+253) w =
+    if 252 < w 10 then .tail (address (policy+781)) (put w 15 252)
+    else .tail (address (policy+255)) (put w 15 252)
+  tiny : ∀ w, runSegment code rv 3 (policy+255) w =
     .write 1 (rv.plus (w 2) 576) (rv.byte (w 13)) (
-      .tail (address (policy+892)) (put w 13 1))
-  high : ∀ w, runSegment code rv 1 (policy+792) w =
-    if w 14 = 0 then .tail (address (policy+873)) w else .tail (address (policy+793)) w
-  nine : ∀ w, runSegment code rv 2 (policy+793) w =
-    .tail (address (policy+874)) (put w 13 9)
-  five : ∀ w, runSegment code rv 1 (policy+873) w =
-    .tail (address (policy+874)) (put w 13 5)
-  low : ∀ w, runSegment code rv 1 (policy+874) w =
-    if w 12 ≠ 0 then .tail (address (policy+878)) w else .tail (address (policy+875)) w
-  three : ∀ op w, runSegment code op 3 (policy+875) w =
-    .tail (address (policy+884)) (put (put w 13 (op.plus 0 3)) 11 (op.plus 0 (2^64-3)))
-  large : ∀ op w, runSegment code op 6 (policy+878) w =
-    .tail (address (policy+884)) (marker op w)
-  tag : ∀ op w, runSegment code op 4 (policy+884) w =
+      .tail (address (policy+881)) (put w 13 1))
+  high : ∀ w, runSegment code rv 1 (policy+781) w =
+    if w 14 = 0 then .tail (address (policy+862)) w else .tail (address (policy+782)) w
+  nine : ∀ w, runSegment code rv 2 (policy+782) w =
+    .tail (address (policy+863)) (put w 13 9)
+  five : ∀ w, runSegment code rv 1 (policy+862) w =
+    .tail (address (policy+863)) (put w 13 5)
+  low : ∀ w, runSegment code rv 1 (policy+863) w =
+    if w 12 ≠ 0 then .tail (address (policy+867)) w else .tail (address (policy+864)) w
+  three : ∀ op w, runSegment code op 3 (policy+864) w =
+    .tail (address (policy+873)) (put (put w 13 (op.plus 0 3)) 11 (op.plus 0 (2^64-3)))
+  large : ∀ op w, runSegment code op 6 (policy+867) w =
+    .tail (address (policy+873)) (marker op w)
+  tag : ∀ op w, runSegment code op 4 (policy+873) w =
     .write 1 (op.plus (w 2) 576) (op.byte (w 11)) (
-      .tail (address (policy+888)) (bounds op w))
-  emit : ∀ op w, runSegment code op 4 (policy+888) w =
+      .tail (address (policy+877)) (bounds op w))
+  emit : ∀ op w, runSegment code op 4 (policy+877) w =
     .write 1 (op.plus (w 11) 0) (op.byte (w 10)) (
       let t := digit op w
-      if t 11 ≠ w 12 then .tail (address (policy+888)) t
-      else .tail (address (policy+892)) t)
-  price : ∀ op w, runSegment code op 4 (policy+892) w =
+      if t 11 ≠ w 12 then .tail (address (policy+877)) t
+      else .tail (address (policy+881)) t)
+  price : ∀ op w, runSegment code op 4 (policy+881) w =
     .read 4 (op.plus (w 8) 20) fun left =>
       let t := compactPrice op w left
-      if left ≥ t 11 then .tail (address (policy+905)) t else .tail (address (policy+896)) t
-  pay : ∀ op w, runSegment code op 7 (policy+905) w =
+      if left ≥ t 11 then .tail (address (policy+894)) t else .tail (address (policy+885)) t
+  pay : ∀ op w, runSegment code op 7 (policy+894) w =
     .read 4 (op.plus (w 8) 16) fun spent =>
       let t := compactPaid op w spent
       .write 4 (op.plus (w 8) 16) (op.low (t 11)) <|
       .write 4 (op.plus (w 8) 20) (op.low (t 10)) <|
-        .tail (address (policy+767)) (put t 12 (op.plus (w 2) 576))
+        .tail (address (policy+756)) (put t 12 (op.plus (w 2) 576))
 
 end
 

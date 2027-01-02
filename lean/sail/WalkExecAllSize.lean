@@ -30,7 +30,7 @@ private theorem SizeEffects.result (model : SizeEffects effects e.program.length
   cases SourceOp.value st.registers st.banks k.ids.head? sel <;> rfl
 
 theorem Control.packedSize (ctrl : Control e (Cells e lengths storage))
-    (address : e.addr = 0x1b4f0)
+    (address : e.addr = 0x1b658)
     (code : ControlCode e.text e.bytes e.addr e.site e.start l policy take reader)
     (dispatch : MoveCode e.text e.start byte policy)
     (linked : PolicyOp.Size.Linked e.text e.bytes e.addr policy operand source word)

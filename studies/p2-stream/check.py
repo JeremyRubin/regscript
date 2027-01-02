@@ -24,9 +24,10 @@ from p2mr_transport import decode_program, encode_program, execution_schedule
 from page_schedule import PAGE_BYTES, SLOTS
 from register_auth import RegisterAuth
 from register_deque import Routine, batch, call_routine, deque_program
-from register_encoding import branch, constant, hash_segments, program_slice, verify_equal
+from register_encoding import (branch, constant, hash_segments, join_segments, policy_op,
+                               program_slice, verify_equal)
 from register_vm import (BLOCK_COMPUTE_LIMIT, CODEPOSITION, DEQUE_LEAF_VERSION, PolicyOp,
-                         TICKS_PER_CU, execute_register, input_allowance, policy_arg, policy_op)
+                         TICKS_PER_CU, execute_register, input_allowance, policy_arg)
 from script_vm import ScriptFailure, p2mr_root, witness_size
 
 
@@ -177,6 +178,13 @@ def check(run, name, program, item, *, stream=b"", annex=None, bad_control=False
 
 def cases(run):
     pad = padding()
+
+    # JOIN peeks through the page cursor. The ALU reads its two decoded
+    # selectors from a temporary resident span, independent of that cursor.
+    main = (constant(0, b"xy") + join_segments(15, 0) + join_segments(1, 0x80)
+            + policy_op(PolicyOp.XOR, 2, 1, 0) + verify_equal(2, bytes(2)))
+    code = deque_program([], main + branch(0x10, pad))
+    check(run, "scalar JOIN, group pop and packed XOR", code, encode_program(code))
 
     # The final page replaces the previous page in the middle of the slice.
     # Returning to the IF header still needs page zero.

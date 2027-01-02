@@ -45,7 +45,7 @@ variable {offset : Nat}
 theorem Plan.paid (plan : Plan text domain tx v m work id index table pool banks arena data b)
     (valid : id.toNat < banks) (fixed : shape b)
     (live : Live domain v w pc (pool + 24 * id.toNat) m a)
-    (found : tx.value 13 index = some xs) (span : Returned domain a (base v+1240) data xs) :
+    (found : tx.value 256 index = some xs) (span : Returned domain a (base v+1240) data xs) :
     Copy domain v pool arena (pool + 24 * id.toNat) b.offset data
       (receipt v a (bodyCost work (VM.units xs.length))) xs := by
   let fee := bodyCost work (VM.units xs.length)
@@ -78,11 +78,11 @@ theorem Plan.paid (plan : Plan text domain tx v m work id index table pool banks
     paidSpan v fee span.value ((plan.span valid fixed).meter xs found)⟩
 
 theorem Code.copyStart (code : Code (loadLinked text 0) start byte word)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+378) w a)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+393) w a)
     (live : Context domain v w pc rowPtr a)
     (src : Copy domain v pool arena rowPtr offset data a xs) (size : w 12 = xs.length) :
     ∃ u, Link.AtPC text domain s (fuel+5+2) 49152 u a ∧ Context domain v u pc rowPtr a ∧
-      Link.CopyCall domain u (start+385) ∧ u 10 = arena+offset ∧ u 11 = data ∧ u 12 = xs.length := by
+      Link.CopyCall domain u (start+400) ∧ u 10 = arena+offset ∧ u 11 = data ∧ u 12 = xs.length := by
   have := live.stack.top
   have := live.stack.fits 2
   have := src.machineRoom
@@ -91,8 +91,8 @@ theorem Code.copyStart (code : Code (loadLinked text 0) start byte word)
   have := src.room
   have := src.limit
   let t := copying rv w pool arena offset data
-  let u := put t 1 (address (start+385))
-  have step : Link.AtPC text domain s (fuel+5) (start+383) t a := by
+  let u := put t 1 (address (start+400))
+  have step : Link.AtPC text domain s (fuel+5) (start+398) t a := by
     apply hit.then_segment image (by decide)
     rw [code.copyArgs,live.machine,show rv.plus (v 10) 344 = v 10+344 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load src.machine src.head ?_
@@ -104,7 +104,7 @@ theorem Code.copyStart (code : Code (loadLinked text 0) start byte word)
     exact Link.Reaches.load (fun k lo hi => live.stack.mapped k (by omega) (by omega))
       src.returned.ptr (Link.Reaches.tail _ _ _ _)
   have fields (op : Alu) :
-      let r := put (copying op w pool arena offset data) 1 (address (start+385))
+      let r := put (copying op w pool arena offset data) 1 (address (start+400))
       r 10 = op.plus arena offset ∧ r 11 = data ∧ r 12 = w 12 ∧ r 8 = w 8 ∧ r 9 = w 9 :=
     ⟨rfl,rfl,rfl,rfl,rfl⟩
   obtain ⟨dest,input,count,mac,row⟩ := fields rv

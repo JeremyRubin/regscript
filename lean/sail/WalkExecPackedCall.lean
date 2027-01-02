@@ -23,19 +23,19 @@ variable {caller u : Registers} {bytes : List Nat} {site owner count workspace w
   {program : List UInt8} {work : Work} {calls : UInt32} {cur : Suspended} {fs : List Suspended}
 
 theorem Instruction.packedCall
-    (step : Instruction text domain s v w caller pc m site start owner program count 0x1b4f0 bytes
+    (step : Instruction text domain s v w caller pc m site start owner program count 0x1b658 bytes
       work calls cur fs b (kind::bs))
     (code : PackedCode text start byte policy slice product bank)
     (entry : DequeCaller domain v caller pc)
     (space : MoveSpace domain v (caller 11) program.length bytes.length workspace width)
     (head : cur.rest program = kind::bs) (family : b.toNat / 16 = 11)
-    (normal : ReleaseControl.policyMarker kind.toNat = false) :
+    (normal : PackedPolicy.target kind ≠ 144) :
     let route := PackedPolicy.target kind
     ∃ a, VisitWrites v a m ∧
-      if route = 450 ∧ b.toNat % 16 = 15 then AtStatus text domain s v caller pc a site owner 0
+      if route = 458 ∧ b.toNat % 16 = 15 then AtStatus text domain s v caller pc a site owner 0
       else ∃ k t, WalkCaller domain v w t caller pc a site owner ∧
         PackedCall domain w t (site+216) (packedResume start route) b kind a ∧
-        ExecutionState domain v a (caller 11) program count 0x1b4f0 bytes work calls
+        ExecutionState domain v a (caller 11) program count 0x1b658 bytes work calls
           (cur.afterId program) fs ∧
         PolicyInputs domain t a (caller 11+cur.first) cur.len bytes.length bs ∧
         Link.AtPC text domain s k (packedHandler policy slice product bank route) t a := by

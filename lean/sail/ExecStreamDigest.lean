@@ -17,7 +17,7 @@ variable {domain : Nat → Prop} {text : List Nat} {s : Cpu} {m a z : RAM} {v w 
   {framed : Bool}
 
 theorem DigestCode.run (code : DigestCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+423) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+439) w m)
     (stack : Mapped domain 3800 (w 2)) (room : w 2+3800 < 2^64)
     (count : w 18 = parts.length) (bound : parts.length ≤ 64) (size : w 11 = 8*parts.length)
     (framing : rv.mask (w 15) 1 = framed.toNat)
@@ -29,12 +29,12 @@ theorem DigestCode.run (code : DigestCode (loadLinked text 0) start)
     (away : table+72 ≤ w 2 ∨ w 2+3800 ≤ table)
     (good : svc.context.sha256 = Hash.sha256) :
     Link.ThroughServices text domain svc (fun back =>
-      ∃ t a n, Link.AtPC text domain back n (start+487) t a ∧ Restores w t ∧ t 13 = 32 ∧
+      ∃ t a n, Link.AtPC text domain back n (start+503) t a ∧ Restores w t ∧ t 13 = 32 ∧
         SourceOp.Borrow domain a (w 2+17) (Hash.sha256
           ((if framed then Extensions.StreamingSha.frameParts parts else parts).flatten)) ∧
         ∀ i, (i < w 2+17 ∨ w 2+49 ≤ i) → (i < w 2+1240 ∨ w 2+3800 ≤ i) → a i = m i) s := by
   let v := tableRegs w table (address svc.digestPC)
-  have entry : Link.AtPC text domain s (fuel+3) (start+426) v m := by
+  have entry : Link.AtPC text domain s (fuel+3) (start+442) v m := by
     apply hit.then_segment image (by decide)
     rw [code.table, show rv.plus (w 8) 8 = w 8+8 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun i lo hi => mapped i (by omega) (by omega)) field ?_
@@ -50,7 +50,7 @@ theorem DigestCode.run (code : DigestCode (loadLinked text 0) start)
   have word : address svc.digestPC < 2^64 := by
     rw [← target]
     exact read_fits _ _ _
-  let u := put q 1 (address (start+523))
+  let u := put q 1 (address (start+539))
   have call : Link.AtPC text domain s (ticks+1) svc.digestPC u a := by
     apply ready.then_segment image (by decide)
     rw [code.invoke, pc, show v 14 = address svc.digestPC from rfl,
@@ -58,7 +58,7 @@ theorem DigestCode.run (code : DigestCode (loadLinked text 0) start)
     exact Link.Reaches.tail _ _ _ _
   let vector := if framed then Digest.pairs parts else parts
   have service := Link.ServiceCall.digest (h := svc) (domain := domain) (w := u) (m := a)
-    (parts := vector) (pc := start+523) rfl user length args
+    (parts := vector) (pc := start+539) rfl user length args
   have message : vector.flatten =
       (if framed then Extensions.StreamingSha.frameParts parts else parts).flatten := by
     cases framed
@@ -68,7 +68,7 @@ theorem DigestCode.run (code : DigestCode (loadLinked text 0) start)
     decide_eq_true (by decide)] at service
   refine .call call service ?_
   intro back t z state memory saved status writes
-  have check : Link.AtPC text domain back 1 (start+524) t z := by
+  have check : Link.AtPC text domain back 1 (start+540) t z := by
     apply image.segment (by decide) state memory
     rw [code.result, status, if_neg (by decide)]
     exact Link.Reaches.tail _ _ _ _

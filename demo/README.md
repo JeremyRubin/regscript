@@ -40,7 +40,7 @@ Pass one or more fixture names to select examples, such as
 | `wct`, `wct-radix64`, `wct5`, `wct-fast`, `wct-cold` | The radix-128, radix-64, five-layer, grouped and cold-sign Winternitz code trees. |
 | `yukon-graph`, `yukon-fors` | The annex-free graph witness occupies 3,487 bytes and spends 5,452 ticks. The FORS witness occupies 4,535 bytes and spends 3,502 ticks. |
 | `ring` | The 561-byte RING verifier checks a 2,526-byte signature in a 3,128-byte raw witness or a 3,104-byte compact witness. |
-| `shrincs-stateful`, `shrincs-stateless` | The stateful and fallback leaves spend the same P2MR output with witnesses of 884 and 6,007 bytes. Each leaf embeds the `bitcoin0` context and fixes the signature indicator (`f7` or `ff`). |
+| `shrincs-stateful`, `shrincs-stateless` | The stateful and fallback leaves spend the same P2MR output with witnesses of 882 and 6,007 bytes. Each leaf embeds the `bitcoin0` context and fixes the signature indicator (`f7` or `ff`). |
 
 The unpadded FIPS example reports **167 program bytes, 8,062 witness
 bytes, 392 dispatched instructions and 7,815 ticks**. Its input
@@ -289,10 +289,18 @@ validated separately, pass `other_inputs` keyed by input index with
 [`TxInput` records](register_auth.py). The host supplies only previously
 authenticated paths. Omit the leaf hash for key-path spends.
 
-For output reads the host supplies `SighashContext.outputs` as a tuple
+For output reads and `TX_FEE` the host supplies `SighashContext.outputs` as a tuple
 of `(amount, scriptPubKey)` pairs from the transaction used for sighash.
 The [single-input fixture](fips205_spend.py) populates this field.
-A missing host record raises `RuntimeError`. An out-of-range script
+
+Use `txget(0, TxField.SPENDING_TOTAL)` for the sum of all spent
+amounts and `txget(1, TxField.TX_FEE)` for that total less all new
+output amounts. Both return eight-byte little-endian words in satoshis
+and take no index. Supply `TxInput.amount` for every input, including
+those validated separately. [`verify_register_transaction`](register_validation.py)
+shares a [`TxFields` cache](register_auth.py) across the transaction's
+inputs. Each total is computed on its first use. Missing host data,
+overflow and a negative fee raise `RuntimeError`. An out-of-range
 index or an ineligible path raises `ScriptFailure`.
 
 Run the [transaction and hashing examples](test_register_extensions.py) with

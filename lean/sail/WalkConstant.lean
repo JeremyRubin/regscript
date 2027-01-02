@@ -42,50 +42,50 @@ def identify (op : Alu) (w : Registers) (k : Nat) :=
 
 structure Code (code : List Insn) (start compact : Nat) : Prop where
   empty : ∀ w, runSegment code rv 1 (start+87) w =
-    if w 6 ≠ w 17 then .tail (address (start+259)) w else .tail (address (start+88)) w
+    if w 6 ≠ w 17 then .tail (address (start+278)) w else .tail (address (start+88)) w
   truncated : ∀ op w, runSegment code op 2 (start+88) w =
     .tail (address (start+160)) (put w 10 (op.plus 0 0))
-  peek : ∀ op w, runSegment code op 4 (start+259) w =
+  peek : ∀ op w, runSegment code op 4 (start+278) w =
     .read 1 (op.plus (op.plus (w 5) (w 6)) 0) fun b =>
       let t := Constant.peek op w b
-      if b = op.plus 0 255 then .tail (address (start+340)) t else .tail (address (start+263)) t
-  mode : ∀ w, runSegment code rv 1 (start+263) w =
-    if w 8 = 0 then .tail (address (start+358)) w else .tail (address (start+264)) w
-  literal : ∀ op w, runSegment code op 5 (start+264) w =
-    runSegment code op 2 (start+267) (Constant.literal op w)
-  count : Replay.callTarget code (start+267) = some (address compact)
-  test : ∀ w, runSegment code rv 1 (start+269) w =
-    if w 10 = 0 then .tail (address (start+144)) w else .tail (address (start+270)) w
-  size : ∀ op w, runSegment code op 5 (start+270) w =
+      if b = op.plus 0 255 then .tail (address (start+348)) t else .tail (address (start+282)) t
+  mode : ∀ w, runSegment code rv 1 (start+282) w =
+    if w 8 = 0 then .tail (address (start+366)) w else .tail (address (start+283)) w
+  literal : ∀ op w, runSegment code op 5 (start+283) w =
+    runSegment code op 2 (start+286) (Constant.literal op w)
+  count : Replay.callTarget code (start+286) = some (address compact)
+  test : ∀ w, runSegment code rv 1 (start+288) w =
+    if w 10 = 0 then .tail (address (start+144)) w else .tail (address (start+289)) w
+  size : ∀ op w, runSegment code op 5 (start+289) w =
     .read 8 (op.plus (w 8) 8) fun len =>
     .read 8 (op.plus (w 8) 16) fun pos =>
     .read 8 (op.plus (w 2) 40) fun k =>
       let t := length op w len pos k
-      if t 12 < k then .tail (address (start+63)) t else .tail (address (start+275)) t
-  tail : ∀ op w, runSegment code op 2 (start+275) w =
-    .tail (address (start+459)) (put w 10 (op.plus (w 8) 0))
-  escape : ∀ op w, runSegment code op 7 (start+340) w =
+      if t 12 < k then .tail (address (start+63)) t else .tail (address (start+294)) t
+  tail : ∀ op w, runSegment code op 2 (start+294) w =
+    .tail (address (start+467)) (put w 10 (op.plus (w 8) 0))
+  escape : ∀ op w, runSegment code op 7 (start+348) w =
     .write 8 (op.plus (w 12) 16) (op.plus (w 16) 2)
-      (runSegment code op 2 (start+345) (Constant.escape op w))
-  id : Replay.callTarget code (start+345) = some (address compact)
-  valid : ∀ w, runSegment code rv 1 (start+347) w =
-    if w 10 = 0 then .tail (address (start+144)) w else .tail (address (start+348)) w
-  classify : ∀ op w, runSegment code op 4 (start+348) w =
+      (runSegment code op 2 (start+353) (Constant.escape op w))
+  id : Replay.callTarget code (start+353) = some (address compact)
+  valid : ∀ w, runSegment code rv 1 (start+355) w =
+    if w 10 = 0 then .tail (address (start+144)) w else .tail (address (start+356)) w
+  classify : ∀ op w, runSegment code op 4 (start+356) w =
     .read 8 (op.plus (w 2) 40) fun k =>
       let t := selector op w k
-      if op.plus 0 6 < op.plus k (2^64-16) then .tail (address (start+412)) t else .tail (address (start+352)) t
-  standard : ∀ op w, runSegment code op 4 (start+412) w =
+      if op.plus 0 6 < op.plus k (2^64-16) then .tail (address (start+427)) t else .tail (address (start+360)) t
+  standard : ∀ op w, runSegment code op 4 (start+427) w =
     let t := identify op w (w 12)
-    if w 8 ≠ 0 then .tail (address (start+144)) t else .tail (address (start+416)) t
-  initial : ∀ op w, runSegment code op 5 (start+352) w =
-    runSegment code op 2 (start+355) (initialArgs op w)
-  call : Replay.callTarget code (start+355) = some (address (start+5968))
-  modeTest : ∀ w, runSegment code rv 1 (start+5968) w =
-    if w 13 = 0 then .tail (address (start+5971)) w else .tail (address (start+5969)) w
-  scanned : ∀ op w, runSegment code op 2 (start+5969) w =
+    if w 8 ≠ 0 then .tail (address (start+144)) t else .tail (address (start+431)) t
+  initial : ∀ op w, runSegment code op 5 (start+360) w =
+    runSegment code op 2 (start+363) (initialArgs op w)
+  call : Replay.callTarget code (start+363) = some (address (start+6051))
+  modeTest : ∀ w, runSegment code rv 1 (start+6051) w =
+    if w 13 = 0 then .tail (address (start+6054)) w else .tail (address (start+6052)) w
+  scanned : ∀ op w, runSegment code op 2 (start+6052) w =
     dispatch code.length (jalrTarget (w 1) 0) (put w 10 (op.plus 0 1)) (runSegment code op 0)
-  aligned : address (start+357) < 2^64
-  back : ∀ w, runSegment code rv 1 (start+357) w = .tail (address (start+144)) w
+  aligned : address (start+365) < 2^64
+  back : ∀ w, runSegment code rv 1 (start+365) w = .tail (address (start+144)) w
   fail : ∀ op w, runSegment code op 2 (start+63) w =
     .tail (address (start+144)) (put w 10 (op.plus 0 0))
 

@@ -22,10 +22,16 @@ private def children (j : Json) : Except String (Array Json) := do
 -- Clang's JSON printer uses either spelling for the C11 boolean type.
 -- Normalize boolean results and parameters without touching identifiers.
 private def normalizeBool (name : String) : String :=
-  let name := ((name.replace ", bool," ", _Bool,").replace "(bool," "(_Bool,").replace ", bool)" ", _Bool)"
+  -- Adjacent parameters share a comma. The first pass matches alternating
+  -- booleans in each run, leaving only isolated matches for the second.
+  let middle (s : String) := s.replace ", bool," ", _Bool,"
+  let name := ((middle (middle name)).replace "(bool," "(_Bool,").replace ", bool)" ", _Bool)"
   let name := name.replace ", bool *" ", _Bool *"
   if name == "bool" || name.startsWith "bool " then "_Bool" ++ (name.drop 4).toString
   else name
+
+#guard normalizeBool "size_t (RsSpan, const RsSpan *, size_t, bool, bool, uint8_t *)" ==
+  "size_t (RsSpan, const RsSpan *, size_t, _Bool, _Bool, uint8_t *)"
 
 def clangType (t : Json) : Except String String := do
   let name := normalizeBool (← field t "qualType")

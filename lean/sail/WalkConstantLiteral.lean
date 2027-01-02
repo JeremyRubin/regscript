@@ -19,7 +19,7 @@ variable {domain : Nat → Prop} {v w : Registers} {pc p len start compact take 
 private theorem Reader.finish (r : Reader text start compact take)
     (h : Caller domain v pc p len)
     (step : Link.AtPC text domain s fuel
-      (if rest.length < k then start+63 else start+275) w a)
+      (if rest.length < k then start+63 else start+294) w a)
     (live : Frame domain v pc w a) (same : Outside v a m) (rd : w 8 = v 12)
     (input : OperandReader (v 12) p len a rest) (count : w 11 = k) :
     OperandStep text domain s v pc p len m (Wire.fixed k rest) := by
@@ -35,10 +35,10 @@ private theorem Reader.finish (r : Reader text start compact take)
   exact r.tail.run tail (live.write 10 _ (by decide)) h input same ptr count
 
 private theorem Reader.size (r : Reader text start compact take)
-    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+270) w a)
+    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+289) w a)
     (frame : Frame domain v pc w a) (rd : w 8 = v 12)
     (input : OperandReader (v 12) p len a rest) (out : readLE a 8 (base v+40) = k) :
-    Link.AtPC text domain s (fuel+5) (if rest.length < k then start+63 else start+275)
+    Link.AtPC text domain s (fuel+5) (if rest.length < k then start+63 else start+294)
       (length rv w len (len-rest.length) k) a := by
   have := h.top
   have := h.room
@@ -64,7 +64,7 @@ private theorem Reader.size (r : Reader text start compact take)
   split <;> exact Link.Reaches.tail _ _ _ _
 
 theorem Reader.payload (r : Reader text start compact take)
-    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+270) w a)
+    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+289) w a)
     (frame : Frame domain v pc w a) (same : Outside v a m) (rd : w 8 = v 12)
     (input : OperandReader (v 12) p len a rest) (out : readLE a 8 (base v+40) = k) :
     OperandStep text domain s v pc p len m (Wire.fixed k rest) := by
@@ -79,7 +79,7 @@ theorem Reader.payload (r : Reader text start compact take)
   exact r.finish h step live same ((values rv).1.trans rd) input (values rv).2
 
 theorem Reader.literal (r : Reader text start compact take)
-    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+263) w a)
+    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+282) w a)
     (frame : Frame domain v pc w a) (same : Outside v a m)
     (input : OperandReader (v 12) p len a (tag::bs))
     (rd : w 12 = v 12) (scan : w 8 ≠ 0) (plain : tag ≠ 255) :
@@ -90,7 +90,7 @@ theorem Reader.literal (r : Reader text start compact take)
   have setup := r.code.literal rv w
   rw [Replay.direct_call r.code.count] at setup
   have call := first.then_tail r.leaf.toImage (by decide) setup
-  have args : Frame domain v pc (put (Constant.literal rv w) 1 (address (start+269))) a := by
+  have args : Frame domain v pc (put (Constant.literal rv w) 1 (address (start+288))) a := by
     unfold Constant.literal
     iterate 4 refine Frame.write ?_ _ _ (by decide)
     exact frame
@@ -98,7 +98,7 @@ theorem Reader.literal (r : Reader text start compact take)
   have slot : rv.plus (w 2) 40 = base v+40 := by
     rw [frame.sp]; exact Nat.mod_eq_of_lt (by have := h.top; have := h.fits 2; omega)
   obtain ⟨t, abi, live, away, status, back, out⟩ := args.compact r.leaf call
-    (next := start+269) rfl ptr slot (by decide) h input same
+    (next := start+288) rfl ptr slot (by decide) h input same
   have test := r.code.test t
   rw [ReleaseConstantFields.frame, if_neg plain]
   cases read : VM.readCompact (tag::bs) with

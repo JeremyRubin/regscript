@@ -155,7 +155,7 @@ static void check_deque_workspace(RsWorkspace *w, const RsVerifier *verifier)
      * shadow boundary. The caller keeps its old r0 and gets the new r1. */
     static const uint8_t restore[] = {
         8, 0x5f, 0xf0, 2, 0,     /* f0() RETURNS (r1) */
-        0, 33, 0xb1, 0x15, 0,    /* READ r0 then copy it to r1 */
+        0, 33, 0x61, 1, 0,    /* READ r0 then copy it to r1 */
         0, 33, 0x5e, 0,          /* READ r0 then call f0 with RESTORE */
         2, 33, 0xc0, 2, 2, 33, 0xc1, 2
     };

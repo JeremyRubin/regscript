@@ -37,7 +37,7 @@ theorem Instruction.effect
       work calls cur fs b bs)
     (code : Layout text start l) (ok : Effect.handles b) :
     ∃ t fuel, WalkCaller domain v w t caller pc m site owner ∧ EffectAt w t b ∧
-      Link.AtPC text domain s fuel (start+289) t m := by
+      Link.AtPC text domain s fuel (start+296) t m := by
   obtain ⟨_, t, stable, frame, hit⟩ := step.hit
   rw [effectRoute ok] at hit
   obtain ⟨mode, reader, _, dst, machine, hdr⟩ := stable.fields step.abi ok.2.1 ok.2.2.2.1

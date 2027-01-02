@@ -3,7 +3,7 @@ import BatchWriteRoute
 import CellWriteResidentRun
 import CellWriteShadowRun
 
-/-! The register guards in rs_write_value preserve MOVE's arguments
+/-! The register guards in rs_write_value preserve the scalar copy arguments
   and return address through the start of the inlined cell writer. -/
 namespace RegScript.RV64.SailProof.PolicyOp.Move
 
@@ -35,7 +35,7 @@ theorem Write.toCell (arg : Write domain v w pc policy m p bs)
 theorem Write.cellStack (arg : Write domain v w pc policy m p bs)
     (hit : Link.AtPC text domain s fuel cell w m)
     (room : 48 ≤ base v) (mapped : Mapped domain 48 (base v-48)) :
-    CellWrite.Stack domain w (policy+771) := by
+    CellWrite.Stack domain w (policy+760) := by
   refine ⟨?_, arg.link, by rw [arg.sp]; exact room, by unfold CellWrite.base; rwa [arg.sp]⟩
   intro i
   by_cases physical : 0 < i ∧ i < 32
@@ -53,7 +53,7 @@ theorem Write.cellStack (arg : Write domain v w pc policy m p bs)
 theorem Write.returned (arg : Write domain v w pc policy m p bs)
     (code : Code (loadLinked text 0) policy operand writer)
     (layout : Layout (loadLinked text 0) policy) (image : Link.Image text)
-    (run : Link.ThroughMoves text domain (CellWrite.Wrote text domain w (policy+771) a) s)
+    (run : Link.ThroughMoves text domain (CellWrite.Wrote text domain w (policy+760) a) s)
     (same : ∀ k, base v+592 ≤ k → k < v 2 → a k = m k) :
     Link.ThroughMoves text domain (fun back => Answer text domain back v pc a true) s := by
   apply run.map

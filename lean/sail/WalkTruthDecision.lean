@@ -21,7 +21,7 @@ theorem TruthCode.store (code : TruthCode (loadLinked text 0) start source)
     (small : n < 36) (fits : len < 2^32) (within : stop ≤ len)
     (limit : readLE a 8 (v 12+8) = len) :
     ∃ k t, Preserved w t ∧ Link.AtPC text domain s k
-      (if yes then start+521 else start+539) t (recordSlot v n len stop a) := by
+      (if yes then start+530 else start+548) t (recordSlot v n len stop a) := by
   obtain ⟨fuel, u, held, step⟩ := result
   have saved := fields.keep held
   rcases step with ⟨rfl, skip⟩ | ⟨test, hit⟩
@@ -33,7 +33,7 @@ theorem TruthCode.store (code : TruthCode (loadLinked text 0) start source)
     apply skip.then_segment image (by decide)
     rw [code.skip]
     exact saved.record h stack small fits within limit (fun size slot resume =>
-      .tail (address (start+539)) (put (put (put u 10 size) 11 slot) 10 resume))
+      .tail (address (start+548)) (put (put (put u 10 size) 11 slot) 10 resume))
       (Link.Reaches.tail _ _ _ _)
   let out := fun size slot resume =>
     put (put (put (put u 11 size) 12 (rv.mask (u 10) 1)) 13 slot) 10 resume
@@ -45,8 +45,8 @@ theorem TruthCode.store (code : TruthCode (loadLinked text 0) start source)
   rw [code.decision]
   refine saved.record h stack small fits within limit (fun size slot resume =>
     let t := out size slot resume
-    if rv.mask (u 10) 1 = 0 then .tail (address (start+539)) t
-    else .tail (address (start+521)) t) ?_
+    if rv.mask (u 10) 1 = 0 then .tail (address (start+548)) t
+    else .tail (address (start+530)) t) ?_
   have bitZero : rv.mask (u 10) 1 = 0 ↔ yes = false := by
     rw [test]
     cases yes <;> decide

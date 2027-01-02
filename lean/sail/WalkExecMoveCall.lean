@@ -21,13 +21,13 @@ def packedArguments (op : Alu) (w : Registers) :=
 structure MoveCode (text : List Nat) (start byte policy : Nat) : Prop where
   leaf : Link.Leaf text byte rsByteBytes
   exit : ScanExit text start
-  read : Selector.Code (loadLinked text 0) start byte (start+238) 24
+  read : Selector.Code (loadLinked text 0) start byte (start+245) 24
   switch : PackedPolicy.Switch (loadLinked text 0) start
-  mode : ∀ w, runSegment (loadLinked text 0) rv 1 (start+482) w =
-    if w 8 = 0 then .tail (address (start+526)) w else .tail (address (start+483)) w
-  setup : ∀ op w, runSegment (loadLinked text 0) op 4 (start+526) w =
-    .tail (address (start+530)) (packedArguments op w)
-  call : Replay.callTarget (loadLinked text 0) (start+530) = some (address policy)
+  mode : ∀ w, runSegment (loadLinked text 0) rv 1 (start+491) w =
+    if w 8 = 0 then .tail (address (start+535)) w else .tail (address (start+492)) w
+  setup : ∀ op w, runSegment (loadLinked text 0) op 4 (start+535) w =
+    .tail (address (start+539)) (packedArguments op w)
+  call : Replay.callTarget (loadLinked text 0) (start+539) = some (address policy)
 
 structure PackedCall (domain : Nat → Prop) (v t : Registers) (pc ret : Nat)
     (b k : UInt8) (m : RAM) : Prop extends Frame domain v pc t m where
@@ -52,9 +52,9 @@ theorem PackedCall.invoke {site dest : Nat} (image : Link.Image text)
   exact saved.nested_fits caller.fits (.refl _) ready
 
 theorem MoveCode.transfer (code : MoveCode text start byte policy)
-    (selected : PackedPolicy.At text domain s v pc start b kind m 482)
+    (selected : PackedPolicy.At text domain s v pc start b kind m 491)
     (caller : Caller domain v pc p len) (execute : v 11 = 0) :
-    ∃ k t, PackedCall domain v t pc (start+532) b kind m ∧ Link.AtPC text domain s k policy t m := by
+    ∃ k t, PackedCall domain v t pc (start+541) b kind m ∧ Link.AtPC text domain s k policy t m := by
   obtain ⟨_, w, live, _, hit⟩ := selected
   change PackedPolicy.SharedLive domain v pc b kind w m at live
   have mode := code.mode w

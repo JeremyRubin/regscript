@@ -2,6 +2,7 @@ import RegScript.CSource.Physical.Slice
 import RegScript.CSource.Physical.Lowering
 import RegScript.CSource.Physical.Forward
 import RegScript.CSource.Physical.Pair
+import RegScript.CSource.Policy.Inline
 import RegScript.CSource.Policy.Work
 import RegScript.CSourceReleaseCurve
 

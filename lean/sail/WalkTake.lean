@@ -14,10 +14,10 @@ set_option maxHeartbeats 1200000
 structure TailTake (text : List Nat) (start take : Nat) : Prop where
   exit_ : ScanExit text start
   leaf : Link.Leaf text take rsTakeBytes
-  null : ∀ op w, runSegment (loadLinked text 0) op 3 (start+459) w =
-    runSegment (loadLinked text 0) op 2 (start+460) (put w 12 (op.plus 0 0))
-  call : Replay.callTarget (loadLinked text 0) (start+460) = some (address take)
-  back : ∀ w, runSegment (loadLinked text 0) rv 1 (start+462) w =
+  null : ∀ op w, runSegment (loadLinked text 0) op 3 (start+467) w =
+    runSegment (loadLinked text 0) op 2 (start+468) (put w 12 (op.plus 0 0))
+  call : Replay.callTarget (loadLinked text 0) (start+468) = some (address take)
+  back : ∀ w, runSegment (loadLinked text 0) rv 1 (start+470) w =
     .tail (address (start+144)) w
 
 variable {domain : Nat → Prop} {v w t : Registers} {pc p len start take fuel k : Nat}
@@ -46,15 +46,15 @@ theorem fixed_span (k : Nat) (bs : List UInt8) :
     show bs.length ≠ k by omega, ok]
 
 theorem TailTake.run (code : TailTake text start take)
-    (hit : Link.AtPC text domain s fuel (start+459) w a) (frame : Frame domain v pc w a)
+    (hit : Link.AtPC text domain s fuel (start+467) w a) (frame : Frame domain v pc w a)
     (h : Caller domain v pc p len) (input : OperandReader (v 12) p len a bs)
     (same : Outside v a m) (rd : w 10 = v 12) (width : w 11 = k) :
     OperandStep text domain s v pc p len m (Wire.fixed k bs) := by
   have setup := code.null rv w
   rw [Replay.direct_call code.call] at setup
   have first := hit.then_tail code.leaf.toImage (by decide) setup
-  have args := (frame.write 12 (rv.plus 0 0) (by decide)).write 1 (address (start+462)) (by decide)
-  obtain ⟨t, abi, out⟩ := operand_skip code.leaf first (pc := start+462) rfl rd width rfl h.header input
+  have args := (frame.write 12 (rv.plus 0 0) (by decide)).write 1 (address (start+470)) (by decide)
+  obtain ⟨t, abi, out⟩ := operand_skip code.leaf first (pc := start+470) rfl rd width rfl h.header input
   rw [fixed_span]
   by_cases ok : k ≤ bs.length
   · rw [if_pos ok] at out ⊢

@@ -82,7 +82,10 @@ private def activeOrdinary (tx : TxGet.Context) (host : Host)
     Machine ctx → Option (Machine ctx) :=
   match ActiveDispatch.opcode header args with
   | some op => framed (perform tx host ords.head? (header.toNat % 16) op) args
-  | none => ordinary host ords offset header args
+  | none =>
+    match Alu.operands header args with
+    | some (h, operands) => ordinary host ords offset h operands
+    | none => fun _ => none
 
 private theorem activeOrdinary_eq (tx : TxGet.Context) (host : Host)
     (ords : List Nat) (offset : Nat) (header : UInt8) (args : Bytes) (m : Machine ctx) :
@@ -92,8 +95,13 @@ private theorem activeOrdinary_eq (tx : TxGet.Context) (host : Host)
   cases Extensions.opcode header args with
   | some op => exact framed_eq _ _ m
   | none =>
-    rw [← ReleaseMachine.sourceOrdinary_eq]
-    exact ordinary_eq _ _ _ _ _ _
+    cases Alu.operands header args with
+    | none => rfl
+    | some pair =>
+      obtain ⟨h,operands⟩ := pair
+      dsimp only
+      rw [← ReleaseMachine.sourceOrdinary_eq]
+      exact ordinary_eq _ _ _ _ _ _
 
 def activeEffects (tx : TxGet.Context) (host : Host) : ReleaseControl.Effects (Machine ctx) :=
   {effects host with ordinary := activeOrdinary tx host}

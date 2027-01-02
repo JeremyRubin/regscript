@@ -20,7 +20,7 @@ structure Stack (domain : Nat → Prop) (v : Registers) (pc sp : Nat) : Prop whe
   top : v 2 = sp+288
   fits : v 2 < 2^64
   link : v 1 = address pc
-  below : 0x1bbe0+432 ≤ sp
+  below : 0x1c550+432 ≤ sp
   mapped : Mapped domain 720 (sp-432)
 
 theorem Stack.baseAddr (stack : Stack domain v pc sp) : Sha.base v = sp-432 := by

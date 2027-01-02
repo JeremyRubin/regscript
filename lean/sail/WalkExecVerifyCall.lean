@@ -36,7 +36,7 @@ variable {t u r : Registers} {fuel operand : Nat}
 theorem verifyHandled : Effect.handles 0x52 := by unfold Effect.handles; decide
 
 structure VerifyBlocks (text bytes : List Nat) (addr policy : Nat) : Prop where
-  address : addr = 0x1b4f0
+  address : addr = 0x1b658
   constants : SourceOp.Data bytes
   handler : ∃ operand source, PolicyOp.VerifyHandler text bytes addr policy operand source ∧
     SourceOp.Code (loadLinked text 0) source ∧ SourceOp.AccessCode (loadLinked text 0) source
@@ -68,7 +68,7 @@ theorem Instruction.verifyCall
     (head : cur.rest program = sel::bs)
     (reads : OperandReads text domain v m file banks) :
     ∃ t, WalkCaller domain v w t caller pc m site owner ∧ EffectCall v t start 19 ∧
-      PolicyOp.VerifyResult text domain s t (start+442)
+      PolicyOp.VerifyResult text domain s t (start+426)
         (PolicyOp.verifyRAM t cur.len (sel::bs) m)
         (SourceOp.value file banks (currentOrdinal v m) sel) := by
   have eq := linked.address
