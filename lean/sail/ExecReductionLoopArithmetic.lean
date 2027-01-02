@@ -73,10 +73,10 @@ private theorem applied (other : k ≠ .linf) (total : w (accReg k vector) = acc
     (bound : ReleaseReduction.step k.mode acc (x,y) < 2^32) :
     Applied k vector w (updated k vector rv w x.toNat y.toNat) (ReleaseReduction.step k.mode acc (x,y)) := by
   refine ⟨?_, ?_, ?_, result other total bound⟩
-  · intro i h11 h12 h13 h14 h18 h19
+  · intro i h11 h12 h13 h15 h18
     cases k <;> cases vector <;>
       simp [updated, loaded, counted, squared, advance, accReg, wide, put,
-        h11, h12, h13, h14, h18, h19]
+        h11, h12, h13, h15, h18]
   · cases k <;> cases vector <;> rfl
   cases k <;> cases vector <;> rfl
 

@@ -26,17 +26,17 @@ def primary : Stmt :=
 def policy : Stmt :=
   let k := Expr.load (.var "kind" w8)
   let cmp := fun op n => Expr.op op i (.convert .integral i k) (.hex n)
-  dispatch (.op "||" i (cmp "==" 0x30) (cmp "==" 0x32))
+  dispatch (cmp "==" 0x32)
     (.load (.param "r" "Reader *")) k dst
 
 def constant : Stmt :=
-  let id := Expr.load (.var "id" w64)
-  let cmp := fun op n => Expr.op op i id (.convert .integral w64 (.num n))
+  let id := Expr.load (.param "id" u)
+  let cmp := fun op n => Expr.op op i id (.convert .integral u (.num n))
   let args := "(Machine *, unsigned int, uint64_t, _Bool)"
   let fn := Expr.convert .function ("Outcome (*)" ++ args)
     (.fn "rs_initial_state" ("Outcome " ++ args))
   .branch (.op "&&" i (cmp ">=" 16) (cmp "<=" 22))
-    (.ret (.call "Outcome" fn [m, dst, id, scan])) .absent
+    (.ret (.call "Outcome" fn [m, dst, .convert .integral w64 id, scan])) .absent
 
 /-- Compute each tag prefix once while generating C. -/
 def initialStates : List Bytes :=

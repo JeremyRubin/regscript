@@ -27,10 +27,10 @@ structure PolicyInputs (domain : Nat → Prop) (t : Registers) (m : RAM)
   wire : Mapped domain len p
   input : OperandReader (t 11) p len m bs
   apart : p+len ≤ PolicyOp.base t ∨ t 2 ≤ p
-  rom : 0x1b658+romSize ≤ PolicyOp.base t-48 ∨ t 10+352 ≤ 0x1b658
+  rom : 0x1bca0+romSize ≤ PolicyOp.base t-48 ∨ t 10+352 ≤ 0x1bca0
 
 theorem Instruction.afterKind {kind : UInt8}
-    (step : Instruction text domain s v w caller pc m site start owner program count 0x1b658 bytes
+    (step : Instruction text domain s v w caller pc m site start owner program count 0x1bca0 bytes
       work calls cur fs b (kind::bs))
     (entry : DequeCaller domain v caller pc)
     (space : MoveSpace domain v (caller 11) program.length bytes.length workspace width)
@@ -40,7 +40,7 @@ theorem Instruction.afterKind {kind : UInt8}
     (data : OperandReader (w 12) (caller 11+cur.first) cur.len a bs)
     (inner : Frame domain w (site+216) t a) (machine : t 10 = w 10) (reader : t 11 = w 12) :
     WalkCaller domain v w t caller pc a site owner ∧ VisitWrites v a m ∧
-    ExecutionState domain v a (caller 11) program count 0x1b658 bytes work calls
+    ExecutionState domain v a (caller 11) program count 0x1bca0 bytes work calls
       (cur.afterId program) fs ∧
     PolicyInputs domain t a (caller 11+cur.first) cur.len bytes.length bs := by
   have := step.args.sp

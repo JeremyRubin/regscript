@@ -12,7 +12,7 @@ from bench_vm import LEAN, ROOT, call_batch_bank, encode_transaction, hash_chain
 from fips205_spend import make_p2mr_transaction
 from inline_repeat import compact_size
 from register_deque import deque_program
-from register_encoding import branch, schnorr_verify, verify_equal
+from register_encoding import branch, schnorr_verify, sighash, verify_equal
 from register_fips205 import emit
 from register_policy import PolicyOp, WordFormat, word
 from register_encoding import policy_op
@@ -33,7 +33,7 @@ def cases():
 
     # The skipped REPEAT contributes its encoded length to the position.
     skipped = emit(Op.REPEAT, 0, 255, 0)
-    digest = emit(Op.SIGHASH, 0, 0x40)
+    digest = sighash(0, 0x40)
     check = digest + emit(Op.READ, 1, 32) + emit(Op.VERIFY_EQUAL, 0, 1)
     program = deque_program([], policy_arg(0) + policy_op(PolicyOp.SIZE, 0, 0) + branch(0, skipped, check))
     tx = make_p2mr_transaction(program, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)

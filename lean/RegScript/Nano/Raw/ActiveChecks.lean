@@ -25,12 +25,12 @@ private def check (code stream : Bytes) (expected : Observation)
     Packed.verify decode tx 0 ([stream,item,control] ++ annex.toList) paths ticks == expected
 
 -- TXGET VERSION reaches VERIFY. An unassigned field skips it and the stream check.
-#guard check [0,0xb0,0x30,0,0x52,0x20] [] reject
-#guard check [0,0xb0,0x30,15,0x52,0x20] [0] (paid 1 0)
-#guard check [0,0xb0,0x30,5,0xc0,0x11] [] (paid 4 2) (annex := some [0x50])
+#guard check [0,0xd0,0x40,0x52,0x20] [] reject
+#guard check [0,0xd0,0x4f,0x52,0x20] [0] (paid 1 0)
+#guard check [0,0xd0,0x45,0xc0,0x11] [] (paid 4 2) (annex := some [0x50])
 
 -- Subtract TX_FEE from SPENDING_TOTAL and check the sole output.
-private def totals : Bytes := [0,0xb0,0x30,13,0xb1,0x30,14,0x82,0,0x21,0xb3,0x30,11,0x10,0xc2,3]
+private def totals : Bytes := [0,0xd0,0x4d,0xd1,0x4e,0x82,0,0x21,0xd3,0x4b,0x10,0xc2,3]
 #guard check totals [] (paid 8 5)
 #guard check totals [] reject (ticks := 7)
 
@@ -53,18 +53,18 @@ private def conditional : Bytes := [0,0,8,0x53,0,3,0,0x11,0x20,0x10]
 #guard check conditional [0,0,0,0,0,0,0,0] (paid 4 2)
 
 -- Varying only the indexed start wire changes all three cost counters.
-private def directChain : Bytes := [0,0,1,0x50,0,6,0xe1,0xff,0x31,1,0,0]
+private def directChain : Bytes := [0,0,1,0x50,0,5,0xe1,0x8f,0x31,1,0]
 #guard check directChain [0,0x42] (paid 9 3 1 1)
 #guard check directChain [1,0x42] (paid 8 3)
 #guard check directChain [2,0x42] reject
 #guard check directChain [0,0x42] reject (ticks := 8)
 
 private def framed : Bytes :=
-  [0,0x20,0xff,16,1,1,0x12,0,0xc2,0,1,0x63,0x81,1,0x14,0,2,0,3,0xc2,4]
+  [0,0xd0,0x38,1,1,0x12,0,0xc2,0,1,0x63,0x81,1,0x14,0,2,0,3,0xc2,4]
 #guard check framed [0x42] (paid 26 6 2 0)
 
 private def rootOnly : Bytes :=
-  [1,32,128,1,0xb0,0x30,6,0x10,0xcf,0,0x10,0xb2,0x32,0,0,0x10,0xc2,0,0x5f,0x80]
+  [1,32,128,1,0xd0,0x46,0x10,0xcf,0,0x10,0xb2,0x32,0,0,0x10,0xc2,0,0x5f,0x80]
 #guard check rootOnly [] (paid 15 5) (some ⟨Vector.replicate 32 2, [], by simp, by decide⟩)
 #guard check rootOnly [] reject
 

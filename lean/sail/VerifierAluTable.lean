@@ -38,10 +38,10 @@ private theorem wordAt (bs es : List Nat) (ok : equalWords bs es) (i : Nat) (bou
         rw [← shift]
         exact val
 
-private theorem packed : equalWords (rodata.drop 0x484) (aluTable.toList.take 996) := by decide +kernel
+private theorem packed : equalWords (rodata.drop 0x498) (aluTable.toList.take 996) := by decide +kernel
 
 private theorem entries (i : Fin 996) :
-    let e := readLE (Link.dataBytes rodata) 2 (0x484 + 2 * i.val)
+    let e := readLE (Link.dataBytes rodata) 2 (0x498 + 2 * i.val)
     aluTable[i.val]? = some e ∧ e < 2560 := by
   have size : (aluTable.toList.take 996).length = 996 := by decide +kernel
   have matchAt := wordAt _ _ packed i.val (by rw [size]; exact i.isLt)
@@ -50,11 +50,11 @@ private theorem entries (i : Fin 996) :
 
 theorem lookup {domain : Nat → Prop} {m : RAM} (rom : Link.Rodata domain dataAddress rodata m)
     {slot : Nat} (bound : slot < 996) :
-    Mapped domain 2 (0x1badc + 2 * slot) ∧
-      ∃ e, readLE m 2 (0x1badc + 2 * slot) = e ∧ aluTable[slot]? = some e ∧ e < 2560 := by
-  have size : 0xc4c ≤ rodata.length := by decide +kernel
-  obtain ⟨mapped, word⟩ := rom.load (offset := 0x484 + 2 * slot) (n := 2) (by omega)
-  rw [show dataAddress + (0x484 + 2 * slot) = 0x1badc + 2 * slot by unfold dataAddress; omega]
+    Mapped domain 2 (0x1c138 + 2 * slot) ∧
+      ∃ e, readLE m 2 (0x1c138 + 2 * slot) = e ∧ aluTable[slot]? = some e ∧ e < 2560 := by
+  have size : 0xc60 ≤ rodata.length := by decide +kernel
+  obtain ⟨mapped, word⟩ := rom.load (offset := 0x498 + 2 * slot) (n := 2) (by omega)
+  rw [show dataAddress + (0x498 + 2 * slot) = 0x1c138 + 2 * slot by unfold dataAddress; omega]
     at mapped word
   exact ⟨mapped, _, word, entries ⟨slot,bound⟩⟩
 

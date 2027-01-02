@@ -17,14 +17,14 @@ variable {domain : Nat → Prop} {v w : Registers} {s : Cpu} {m : RAM}
   {text : List Nat} {pc start fuel byte x y : Nat} {work : Work}
 
 private theorem select (code : EqualCompare (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+317) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+270) w m)
     (active : EqualActive domain v w pc m) (mapped : Mapped domain 1648 (base v))
     (left : readLE m 8 (base v+536) = x) (right : readLE m 8 (base v+16) = y)
     (limit : max x y ≤ 520) :
-    ∃ n, Link.AtPC text domain s n (start+322) (equalSizes w x y (max x y)) m := by
+    ∃ n, Link.AtPC text domain s n (start+275) (equalSizes w x y (max x y)) m := by
   have := active.stack.top
   have := active.stack.fits 2
-  have peek : Link.AtPC text domain s (fuel+4) (if y < x then start+322 else start+321)
+  have peek : Link.AtPC text domain s (fuel+4) (if y < x then start+275 else start+274)
       (equalSizes w x y x) m := by
     apply hit.then_segment image (by decide)
     rw [code.sizes, active.sp,
@@ -51,12 +51,12 @@ private theorem select (code : EqualCompare (loadLinked text 0) start)
   exact ⟨_, copy⟩
 
 private theorem debitStep (code : EqualCompare (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+326) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+279) w m)
     (machine : w 8 = v 10) (data : PolicyOp.VerifyMachine domain v m work)
     (first : w 12 = x) (second : w 10 = y) (balance : w 11 = work.remaining.toNat)
     (amount : w 13 = VM.units (max x y)) (limit : max x y ≤ 520)
     (enough : VM.units (max x y) ≤ work.remaining.toNat) :
-    Link.AtPC text domain s (fuel+6) (if x ≠ y then start+365 else start+332)
+    Link.AtPC text domain s (fuel+6) (if x ≠ y then start+738 else start+285)
       (equalPaid rv w work.spent.toNat) (receipt v m (bodyCost work (VM.units (max x y)))) := by
   have := data.room
   apply hit.then_segment image (by decide)
@@ -77,7 +77,7 @@ private theorem debitStep (code : EqualCompare (loadLinked text 0) start)
 theorem charge (code : EqualCompare (loadLinked text 0) start)
     (byteCode : ByteCode (loadLinked text 0) start byte)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+317) w m)
+    (hit : Link.AtPC text domain s fuel (start+270) w m)
     (active : EqualActive domain v w pc m) (mapped : Mapped domain 1648 (base v))
     (data : PolicyOp.VerifyMachine domain v m work) (left : readLE m 8 (base v+536) = x)
     (right : readLE m 8 (base v+16) = y) (limit : max x y ≤ 520) :
@@ -85,12 +85,12 @@ theorem charge (code : EqualCompare (loadLinked text 0) start)
     let a := receipt v m (bodyCost work fee)
     if work.remaining.toNat < fee then PolicyOp.Answer text domain s v pc m false
     else ∃ n t, Frame domain v t pc a ∧ t 12 = x ∧
-      Link.AtPC text domain s n (if x ≠ y then start+365 else start+332) t a := by
+      Link.AtPC text domain s n (if x ≠ y then start+738 else start+285) t a := by
   obtain ⟨n, ready⟩ := code.select image hit active mapped left right limit
   let t := equalPriced rv (equalSizes w x y (max x y)) work.remaining.toNat
   have := data.room
   have next : Link.AtPC text domain s (n+4)
-      (if work.remaining.toNat < VM.units (max x y) then start+365 else start+326) t m := by
+      (if work.remaining.toNat < VM.units (max x y) then start+738 else start+279) t m := by
     apply ready.then_segment image (by decide)
     rw [code.cost, show equalSizes w x y (max x y) 8 = v 10 from active.machine,
       show rv.plus (v 10) 20 = v 10+20 from Nat.mod_eq_of_lt (by omega)]

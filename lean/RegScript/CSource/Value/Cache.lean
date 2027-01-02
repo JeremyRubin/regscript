@@ -10,7 +10,7 @@ open Native VM
 /-- The cache comparison follows resolution of the instruction position. -/
 def importedSelect : Tree :=
   let body := ValueOperand.handler "sighash" RestrictedC.Verifier.Value.importedSighash
-  (body.get (by rfl))[8]'(by decide)
+  (body.get (by rfl))[9]'(by decide)
 
 theorem select_site_source : Site.read importedSelect = some RestrictedC.selectSiteProgram :=
   (Site.read_iff _ _).mpr rfl

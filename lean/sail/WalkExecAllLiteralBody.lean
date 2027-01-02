@@ -20,7 +20,7 @@ theorem ConstantBody.literal
     (linked : PolicyOp.Const.Linked e.text e.bytes e.addr policy compact take)
     (move : PolicyOp.Move.Linked e.text e.bytes policy operand source writer cell)
     (control : ControlCode e.text e.bytes e.addr e.site e.start l policy take reader)
-    (entry : DequeCaller e.domain e.v e.caller e.pc) (origin : e.addr = 0x1b658)
+    (entry : DequeCaller e.domain e.v e.caller e.pc) (origin : e.addr = 0x1bca0)
     (nonnull : e.caller 11 ≠ 0)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
     (model : ConstantEffects effects e.bytes)
@@ -31,7 +31,7 @@ theorem ConstantBody.literal
     ConstantBody e (Cells e lengths storage) effects defs policy k pos b args rest := by
   intro st s a z work calls cursor w paid input
   obtain ⟨xs, isolated, read, _⟩ := literalParsed frame plain
-  have run := input.plain linked move control entry origin nonnull space plain read
+  have run := input.plain linked move control entry origin nonnull space family plain read
   have balance := dispatchState.balance paid.before.balance.symm paid.funded
   rw [model.literal k.ids pos b args xs (dispatchState st) family plain isolated paid.data.2.clean]
   by_cases bad : 520 < xs.length ∨ (Batch.unitCost work).remaining.toNat < VM.units xs.length

@@ -1,7 +1,8 @@
 import WalkExecAllBaseOperand
+import ExecJoinBitsReadCode
 
-/-! Follow rs_operand through its tail call to rs_source. Each read
-  advances a single selector, including when the lookup fails. -/
+/-! Both JOIN_BITS lookups use the post-instruction cursor. Only the
+  current source descriptor may change, preserving even aliased inputs. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
@@ -11,84 +12,63 @@ set_option maxHeartbeats 1200000
 
 open ReleaseBatch ReleaseControl Verifier CSource.Charge
 
-variable {e : Main} {k : Scope} {st : State} {s : Cpu} {w t u q : Registers}
-  {a z m h : RAM} {lengths storage slots pos cursor ptr fuel pc cost : Nat}
-  {b hi lo off sel : UInt8} {work : Work} {calls : UInt32} {args rest xs : Bytes}
-  {policy writer cell take reader : Nat} {sites : BaseSites}
-  {site : BatchId.Site} {effects : ReleaseControl.Effects State} {defs : List Routine}
+variable {e : Main} {k : Scope} {st : State} {s : Cpu} {w t u : Registers}
+  {m : RAM} {lengths storage slots pos cursor fuel ret offset : Nat}
+  {b l r shift sel : UInt8} {work : Work} {calls : UInt32} {rest : Bytes}
+  {policy writer cell take reader : Nat} {sites : BaseSites} {site : BatchId.Site}
 
-variable {prior tail : Bytes} {offset ret : Nat}
-
-variable (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
-
-include handler
-
-theorem BaseHandler.operand
-    (paid : Paid e (invariant e (Cells e lengths storage)) k pos b (args++rest)
-      st s a z work calls cursor w)
-    (before : BeforeArgs e.v m a)
-    (initial : BaseEntry e sites.base k pos b args rest s w t q m (Batch.unitCost work) (calls+1))
-    (shape : args++rest = prior++(sel::tail))
-    (same : ∀ i, (i < BaseOp.base t ∨ t 2 ≤ i) → (i < t 11+16 ∨ t 11+24 ≤ i) → h i = m i)
-    (input : OperandReader (t 11) (e.caller 11+(e.activation.origin e.dir)) (pos+1+(args++rest).length)
-      h (sel::tail))
-    (active : BaseOp.ByteCaller e.domain t u (e.start+265) h)
-    (link : u 1 = address ret) (machine : u 10 = t 10) (rd : u 11 = t 11)
-    (out : u 12 = BaseOp.base t+offset) (inside : offset+16 ≤ 1584)
-    (hit : Link.AtPC e.text e.domain s fuel sites.operand u h) :
-    BaseOperand e s t h offset ret (pos+1+(args++rest).length) tail
-      (SourceOp.value (dispatchState st).registers (dispatchState st).banks k.ids.head? sel) := by
-  have entry := handler.ctrl.entry
-  obtain ⟨_, above, room, apart⟩ := initial.readerSpace entry handler.space
+theorem BaseHandler.fetchJoin
+    (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
+    (ready : WriteState e lengths storage k pos rest st m work calls cursor)
+    (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
+    (abi : BaseArgs e.v t e.start b)
+    (active : BaseOp.Writer e.domain t u (e.start+273) m)
+    (fields : BaseOp.JoinFields u l r shift)
+    (target : u 10 = t 10) (out : u 12 = BaseOp.base t+offset) (room : offset+16 ≤ 1584)
+    (input : SourceOp.Args u ret sel)
+    (hit : Link.AtPC e.text e.domain s fuel sites.source u m) :
+    let value := SourceOp.value st.registers st.banks k.ids.head? sel
+    ∃ a v n, (∀ i, i < BaseOp.base t+offset ∨ BaseOp.base t+offset+16 ≤ i → a i = m i) ∧
+      WriteState e lengths storage k pos rest st a work calls cursor ∧
+      WalkCaller e.domain e.v w t e.caller e.pc a e.site e.owner ∧
+      BaseOp.Writer e.domain t v (e.start+273) a ∧ BaseOp.JoinFields v l r shift ∧
+      v 10 = value.isSome.toNat ∧ Link.AtPC e.text e.domain s n ret v a ∧
+      match value with
+      | none => True
+      | some xs => ∃ p, BaseSpan e t a offset p xs := by
   have := active.stack.top
-  have := active.stack.fits 2
-  have retFits : address ret < 2^64 := by
-    obtain ⟨_, _, ready, _⟩ := hit
-    obtain ⟨word, eq, _⟩ := ready.gprs ⟨0, by decide⟩
-    rw [← link, ← show word.toNat = u 1 from eq]
-    exact word.isLt
-  obtain ⟨v, regs, current, selector, dest, next⟩ := handler.move.move.reader.enter
-    handler.move.image hit (by rw [rd]; exact initial.header) initial.wire
-    (sel := sel) (bs := tail) (by rw [rd]; exact input)
-  rw [rd] at next
-  let len := pos+1+(args++rest).length
-  let mid := OperandReader.advance (t 11) len (sel::tail) 1 h
-  have advance (i : Nat) (away : i < t 11+16 ∨ t 11+24 ≤ i) : mid i = h i :=
-    store_outside _ _ _ _ _ away
-  have remaining : OperandReader (t 11) (e.caller 11+(e.activation.origin e.dir)) len mid tail :=
-    input.skip (k := 1) (by simp)
-  have abi : SourceOp.Args v ret sel :=
-    ⟨(regs 1 rfl).trans link, retFits, selector, by omega, by omega⟩
-  have live : BaseOp.ByteCaller e.domain t v (e.start+265) mid :=
-    ⟨active.keep regs (fun i _ hi => advance i (by omega)), (regs 8 rfl).trans active.machine,
-      (regs 9 rfl).trans active.dest, (regs 18 rfl).trans active.reader⟩
-  have src := handler.prefixSource (prior := prior++[sel]) paid before initial
-    (by rw [shape, List.append_assoc]; rfl)
-    (fun i area cursor => (advance i cursor).trans (same i area cursor))
-    remaining (current.trans machine) (by omega) abi next
-  cases value : SourceOp.value (dispatchState st).registers (dispatchState st).banks
-      k.ids.head? sel with
+  have := abi.sp
+  have src := handler.source ready.cells ready.state (ready.frames.ordinal ready.idle)
+    abi target (by omega) input hit
+  dsimp only
+  cases value : SourceOp.value st.registers st.banks k.ids.head? sel with
   | none =>
     rw [value] at src
-    obtain ⟨_, r, keep, zero, back⟩ := src
-    exact ⟨mid, r, _, fun i _ => advance i, remaining,
-      ⟨live.keep keep (fun _ _ _ => rfl), (keep 8 rfl).trans live.machine,
-        (keep 9 rfl).trans live.dest, (keep 18 rfl).trans live.reader⟩, zero, back, trivial⟩
+    obtain ⟨_, _, kept, missing, back⟩ := src
+    exact ⟨m, _, _, fun _ _ => rfl, ready, caller,
+      ⟨active.keep kept (fun _ _ _ => rfl), (kept 8 rfl).trans active.machine,
+        (kept 9 rfl).trans active.dest⟩,
+      ⟨(kept 18 rfl).trans fields.raw, (kept 19 rfl).trans fields.high, (kept 20 rfl).trans fields.low⟩,
+      missing, back, trivial⟩
   | some xs =>
     rw [value] at src
-    obtain ⟨p, _, ⟨_, r, keep, one, back⟩, borrow, _, stack, cursor, small⟩ := src
-    let mem := SourceOp.output v p xs.length mid
-    have held (i : Nat) (area : i < BaseOp.base t+offset ∨ BaseOp.base t+offset+16 ≤ i) :
-        mem i = mid i := SourceOp.output.keep (by omega)
+    obtain ⟨p, _, ⟨_, _, kept, one, back⟩, borrow, _, stack, reader, small⟩ := src
+    let a := SourceOp.output u p xs.length m
+    have same (j : Nat) (away : j < BaseOp.base t+offset ∨ BaseOp.base t+offset+16 ≤ j) :
+        a j = m j := SourceOp.output.keep (by omega)
+    have state := ready.scratch (z := a) handler.ctrl.entry handler.space handler.arena
+      handler.origin (fun j area => same j (by omega))
+    have saved := caller.keep (a := a) (fun j area => same j (by omega))
     have := borrow.room
-    obtain ⟨pointer, size⟩ := SourceOp.output.fields (v := v) (m := mid)
+    obtain ⟨pointer, size⟩ := SourceOp.output.fields (m := m) (v := u)
       (show p < 2^64 by omega) (show xs.length < 2^64 by omega)
-    rw [dest, out] at pointer size
-    exact ⟨mem, r, _, fun i area rd => (held i area).trans (advance i rd),
-      remaining.keep (fun i live => held i (by unfold len at live; omega)),
-      ⟨live.keep keep (fun i lo hi => held i (by omega)), (keep 8 rfl).trans live.machine,
-        (keep 9 rfl).trans live.dest, (keep 18 rfl).trans live.reader⟩,
-      one, back, p, pointer, size, borrow, stack, cursor, small⟩
+    rw [out] at pointer size
+    have span : BaseSpan e t a offset p xs := ⟨pointer, size, borrow, stack, reader, small⟩
+    exact ⟨a, _, _, same, state, saved,
+      ⟨active.keep kept (fun j lo _ => same j (by omega)), (kept 8 rfl).trans active.machine,
+        (kept 9 rfl).trans active.dest⟩,
+      ⟨(kept 18 rfl).trans fields.raw, (kept 19 rfl).trans fields.high, (kept 20 rfl).trans fields.low⟩,
+      one, back, ⟨p, span⟩⟩
 
 end
 

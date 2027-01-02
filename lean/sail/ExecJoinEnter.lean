@@ -27,7 +27,7 @@ theorem readTag.keep {i : Nat} (outside : i ≠ base v+17) (cursor : i < v 11+16
 structure ListCall (domain : Nat → Prop) (v t : Registers) (pc start : Nat) (m : RAM) (tag : UInt8) :
     Prop extends Caller domain v t pc m where
   fits : ∀ i, t i < 2^64
-  link : t 1 = address (start+104)
+  link : t 1 = address (start+148)
   state : t 10 = v 10
   reader : t 11 = v 11
   buffer : t 12 = base v+1240
@@ -48,26 +48,26 @@ theorem Tagged.set (h : Tagged domain v t pc m tag) (i x : Nat) (ok : i = 11 ∨
 
 theorem Calls.enter (code : Calls (loadLinked text 0) start byte segments writer)
     (leaf : Link.Leaf text byte rsByteBytes)
-    (hit : Link.AtPC text domain s fuel (start+44) w m)
+    (hit : Link.AtPC text domain s fuel (start+51) w m)
     (active : Caller domain v w pc m) (rd : w 18 = v 11) (execute : w 19 = 0)
     (above : v 2 ≤ v 11) (header : Mapped domain 24 (v 11))
     (wire : Mapped domain len p) (input : OperandReader (v 11) p len m (tag::bs))
     (apart : p+len ≤ base v ∨ v 2 ≤ p) :
     let a := readTag v m len tag bs
-    ∃ n t, Tagged domain v t pc a tag ∧ Link.AtPC text domain s n (start+80) t a := by
+    ∃ n t, Tagged domain v t pc a tag ∧ Link.AtPC text domain s n (start+115) t a := by
   intro a
   have := active.stack.top
   have := active.stack.fits 2
   have first := hit.then_tail leaf.toImage (by decide) (code.read rv w)
   have call := first.then_tail leaf.toImage (by decide) (Replay.direct_call code.byteCall _)
-  let u := put (readerArgs rv w) 1 (address (start+48))
+  let u := put (readerArgs rv w) 1 (address (start+55))
   have reader : u 10 = v 11 := by
     change rv.plus (w 18) 0 = _
     rw [rd]; exact Nat.mod_eq_of_lt (active.stack.fits 11)
   have out : u 11 = base v+17 := by
     change rv.plus (w 2) 17 = _
     rw [active.sp]; exact Nat.mod_eq_of_lt (by omega)
-  obtain ⟨r, held, ok, back, _, slot⟩ := operand_byte (v := u) (pc := start+48) leaf call rfl
+  obtain ⟨r, held, ok, back, _, slot⟩ := operand_byte (v := u) (pc := start+55) leaf call rfl
     reader out header wire input (by omega) (by omega) (by omega)
   have success := code.success r
   rw [ok, if_neg (by decide)] at success
@@ -92,14 +92,14 @@ theorem Calls.enter (code : Calls (loadLinked text 0) start byte segments writer
     slot (.tail _ _ _ _)
 
 theorem Calls.list (code : Calls (loadLinked text 0) start byte segments writer)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+96) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+140) w m)
     (active : Tagged domain v w pc m tag) :
     ∃ n t, ListCall domain v t pc start m tag ∧ Link.AtPC text domain s n segments t m := by
   have := active.stack.top
   have := active.stack.fits 2
   let y := segmentArgs rv w
   have setup := hit.then_tail image (by decide) (code.parts rv w)
-  let t := put y 1 (address (start+104))
+  let t := put y 1 (address (start+148))
   have done := setup.then_tail image (by decide) (Replay.direct_call code.listCall _)
   have final : Frame domain v t pc m := by
     unfold t y segmentArgs

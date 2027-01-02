@@ -13,12 +13,12 @@ set_option maxHeartbeats 1200000
 
 open ReleaseBatch ReleaseControl Verifier CSource.Charge
 
-variable {e : Main} {k : Scope} {s : Cpu} {w t q : Registers} {a z m mem : RAM}
+variable {ret : Nat} {e : Main} {k : Scope} {s : Cpu} {w t q : Registers} {a z m mem : RAM}
   {base pos slots lengths storage cursor : Nat} {b : UInt8} {args rest : Bytes}
   {st : State} {work : Work} {calls : UInt32}
 
 theorem BaseEntry.readerSpace
-    (initial : BaseEntry e base k pos b args rest s w t q m work calls)
+    (initial : BaseEntry e base k pos b args rest s w t q m work calls ret)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width) :
     let p := e.caller 11+(e.activation.origin e.dir)
@@ -34,16 +34,16 @@ theorem BaseEntry.readerSpace
   simp only [Scope.reader] at stop
   refine ⟨?_, by omega, by rw [initial.abi.machine, entry.machine]; exact entry.room, by omega⟩
   intro i low high
-  by_cases below : i < e.v 2-4000
+  by_cases below : i < e.v 2-4016
   · exact space.mapped i (by omega) (by omega)
   exact entry.stack i (by omega) (by omega)
 
 theorem BaseEntry.readState
-    (initial : BaseEntry e base k pos b args rest s w t q m (Batch.unitCost work) (calls+1))
+    (initial : BaseEntry e base k pos b args rest s w t q m (Batch.unitCost work) (calls+1) ret)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
-    (origin : e.addr = 0x1b658) (before : BeforeArgs e.v m a)
+    (origin : e.addr = 0x1bca0) (before : BeforeArgs e.v m a)
     (paid : Paid e (invariant e (Cells e lengths storage)) k pos b (args++rest)
       st s a z work calls cursor w)
     (same : ∀ i, (i < BaseOp.base t ∨ t 2 ≤ i) → (i < t 11+16 ∨ t 11+24 ≤ i) → mem i = m i)

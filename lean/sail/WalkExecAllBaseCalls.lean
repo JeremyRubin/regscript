@@ -17,7 +17,7 @@ variable {e : Main} {k : Scope} {base pos cursor : Nat} {b : UInt8} {args rest :
   {st : State} {inv : DataInvariant} {effects : ReleaseControl.Effects State}
   {defs : List Routine} {data : Payload}
 
-variable {domain : Nat → Prop} {text : List Nat} {site pc fuel dest operand segments source : Nat}
+variable {domain : Nat → Prop} {text : List Nat} {site pc fuel dest byte segments source : Nat}
 
 structure BaseInvoke (domain : Nat → Prop) (t u : Registers) (pc ret arg offset : Nat) (m : RAM) : Prop
     extends BaseOp.ByteCaller domain t u pc m where
@@ -52,18 +52,25 @@ private theorem callArgs {offset : Nat} (room : offset < 1584)
   exact ⟨Nat.mod_eq_of_lt (active.stack.fits 10), Nat.mod_eq_of_lt (active.stack.fits 11),
     Nat.mod_eq_of_lt (by omega)⟩
 
-theorem ToOperand.run {offset : Nat} (code : ToOperand (loadLinked text 0) site operand offset)
+structure TagCall (domain : Nat → Prop) (t u : Registers) (pc ret offset : Nat) (m : RAM) : Prop
+    extends BaseOp.ByteCaller domain t u pc m where
+  link : u 1 = address ret
+  input : u 10 = t 11
+  buffer : u 11 = BaseOp.base t+offset
+
+private theorem enterTag {offset : Nat}
+    (code : BaseOp.ByteCall (loadLinked text 0) site offset byte)
     (room : offset < 1584)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel site r m)
     (active : BaseOp.ByteCaller domain t r pc m) :
-    ∃ u, BaseInvoke domain t u pc (site+5) (t 11) offset m ∧
-      Link.AtPC text domain s (fuel+5) operand u m := by
+    ∃ u, TagCall domain t u pc (site+4) offset m ∧
+      Link.AtPC text domain s (fuel+4) byte u m := by
   have atCall := hit.then_tail image (by decide) (code.setup rv _)
   have done := atCall.then_tail image (by decide) (RV64.Replay.direct_call code.call _)
   refine ⟨_, ?_, done⟩
-  obtain ⟨machine, reader, buffer⟩ := callArgs room active
-  refine ⟨⟨?_, active.machine, active.dest, active.reader⟩, rfl, machine, reader, buffer⟩
-  iterate 4 refine BaseOp.Frame.put ?_ _ _ (by decide)
+  obtain ⟨_, reader, buffer⟩ := callArgs room active
+  refine ⟨⟨?_, active.machine, active.dest, active.reader⟩, rfl, reader, buffer⟩
+  iterate 3 refine BaseOp.Frame.put ?_ _ _ (by decide)
   exact active.toFrame
 
 def reductionRAM (t : Registers) (m : RAM) :=
@@ -74,19 +81,20 @@ theorem reductionRAM.keep {i : Nat} (away : i < BaseOp.base t+1560 ∨ BaseOp.ba
   unfold reductionRAM
   rw [store_outside _ _ _ _ _ (by omega), store_outside _ _ _ _ _ (by omega)]
 
-theorem BaseEntry.readOperand (h : BaseEntry e base k pos b args rest s w t r m work calls)
-    (code : BaseCalls (loadLinked e.text 0) base operand segments source)
+theorem BaseEntry.readTag (h : BaseEntry e base k pos b args rest s w t r m work calls)
+    (code : BaseCalls (loadLinked e.text 0) base byte segments source)
     (image : Link.Image e.text) (family : b.toNat/16 = 4 ∨ b.toNat/16 = 10) :
     let bits := b.toNat/16 = 4
     let z := if bits then m else reductionRAM t m
-    ∃ u fuel, BaseInvoke e.domain t u (e.start+265) (base + if bits then 205 else 42) (t 11) (if bits then 528 else 8) z ∧
-      Link.AtPC e.text e.domain s fuel operand u z := by
+    ∃ u fuel, TagCall e.domain t u (e.start+273)
+        (base + if bits then 136 else 41) (if bits then 1560 else 1583) z ∧
+      Link.AtPC e.text e.domain s fuel byte u z := by
   obtain ⟨fuel, hit⟩ := h.hit
   dsimp only
   rcases family with eq|eq
   · simp only [if_pos eq]
     rw [eq] at hit
-    obtain ⟨u, live, done⟩ := code.bits.run (by decide) image hit h.active.byteCaller
+    obtain ⟨u, live, done⟩ := enterTag code.bits (by decide) image hit h.active.byteCaller
     exact ⟨u, _, live, done⟩
   rw [eq] at hit ⊢
   simp only [show (10:Nat) ≠ 4 by decide, ↓reduceIte]
@@ -99,17 +107,17 @@ theorem BaseEntry.readOperand (h : BaseEntry e base k pos b args rest s w t r m 
       show rv.plus (BaseOp.base t) 1560 = BaseOp.base t+1560 from Nat.mod_eq_of_lt (by omega),
       show rv.plus (BaseOp.base t) 1568 = BaseOp.base t+1568 from Nat.mod_eq_of_lt (by omega)]
     exact Link.Reaches.store rfl (Link.Reaches.store rfl (Link.Reaches.tail _ _ _ _))
-  have active : BaseOp.ByteCaller e.domain t r (e.start+265) (reductionRAM t m) := by
+  have active : BaseOp.ByteCaller e.domain t r (e.start+273) (reductionRAM t m) := by
     refine ⟨h.active.toFrame.keep (fun _ _ => rfl) ?_,
       h.active.machine, h.active.dest, h.active.reader⟩
     exact fun _ lo _ => reductionRAM.keep (by omega)
-  obtain ⟨v, live, done⟩ := code.reduction.run (by decide) image init active
+  obtain ⟨v, live, done⟩ := enterTag code.reduction (by decide) image init active
   exact ⟨v, _, live, done⟩
 
 theorem BaseEntry.equal (h : BaseEntry e base k pos b args rest s w t r m work calls)
-    (code : BaseCalls (loadLinked e.text 0) base operand segments source)
+    (code : BaseCalls (loadLinked e.text 0) base byte segments source)
     (image : Link.Image e.text) (family : b.toNat/16 = 12) :
-    ∃ u fuel, BaseInvoke e.domain t u (e.start+265) (base+303) (t 13) 528 m ∧
+    ∃ u fuel, BaseInvoke e.domain t u (e.start+273) (base+256) (t 13) 528 m ∧
       Link.AtPC e.text e.domain s fuel source u m := by
   obtain ⟨_, hit⟩ := h.hit
   rw [family] at hit

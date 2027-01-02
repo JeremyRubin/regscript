@@ -8,7 +8,7 @@ open Verifier BaseOp.ReductionLoop
 set_option maxRecDepth 65536
 set_option maxHeartbeats 16000000
 
-theorem reduction_control : Control code 4178 := by
+theorem reduction_control : Control code 4483 := by
   constructor
   all_goals rw [Indexed.replay_eq]
   · intro k op w; cases k <;> rfl
@@ -18,16 +18,16 @@ theorem reduction_control : Control code 4178 := by
   · intro k b w; cases k <;> cases b <;> rfl
   intro k b op w; cases k <;> cases b <;> rfl
 
-theorem reduction_arithmetic : Arithmetic code 4178 := by
+theorem reduction_arithmetic : Arithmetic code 4483 := by
   constructor
   all_goals rw [Indexed.replay_eq]
   intro k other b op w
   cases k <;> cases b <;> first | contradiction | rfl
 
-theorem reduction_maximum : Maximum code 4178 := by
+theorem reduction_maximum : Maximum code 4483 := by
   constructor <;> rw [Indexed.replay_eq] <;> intro b op w <;> cases b <;> rfl
 
-theorem reduction_loop_code : BaseOp.ReductionLoop.Code code 4178 :=
+theorem reduction_loop_code : BaseOp.ReductionLoop.Code code 4483 :=
   ⟨⟨reduction_control, reduction_arithmetic, reduction_maximum⟩, reduction_l1⟩
 
 run_cmd auditExecution (allowPlatform := true)

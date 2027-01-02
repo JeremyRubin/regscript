@@ -25,7 +25,7 @@ def SliceOutput (e : Main) (t : Registers) (pc slice writer : Nat) (m : RAM)
   ∃ a, (∀ i, i < SliceOp.base t ∨ t 2 ≤ i → a i = m i) ∧
     match value with
     | none => PolicyOp.Answer e.text e.domain s t pc a false
-    | some xs => ∃ u p, SliceOp.Write e.text e.domain s t u pc writer (slice+227) a p xs ∧
+    | some xs => ∃ u p, SliceOp.Write e.text e.domain s t u pc writer (slice+329) a p xs ∧
         WriterSource e u p xs
 
 end

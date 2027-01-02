@@ -6,7 +6,8 @@ import unittest
 from fips205_spend import make_p2mr_transaction
 from indexed_hash import merkle_path
 from register_deque import BankOp, bank_op, bank_source, deque_program
-from register_encoding import branch, constant, hash_segments, join_segments, policy_op, verify, verify_equal, zeros
+from register_encoding import (branch, chain, constant, hash_segments, join_bits, join_segments, path,
+                               policy_op, verify, verify_equal, zeros)
 from register_fips205 import ITERATION, NEXT_ITEM, byte, emit, static_repeat
 from register_policy import PolicyOp, WordFormat, byte_op, word
 from inline_repeat import compact_size
@@ -38,7 +39,9 @@ class InstructionCases(unittest.TestCase):
             unpack = policy_op(PolicyOp.UNPACK, 0, 0, fmt)
             pack = policy_op(PolicyOp.PACK, 0, 0, fmt)
             run_program(constant(0, encoded) + unpack + verify_equal(0, word(n)) + pack + verify_equal(0, encoded))
-        for data, fmt in ((b"\x80", 0), (b"\0", 0), (bytes(9), 1), (b"", 3)):
+        with self.assertRaises(ValueError):
+            policy_op(PolicyOp.UNPACK, 0, 0, 3)
+        for data, fmt in ((b"\x80", 0), (b"\0", 0), (bytes(9), 1)):
             with self.subTest(data=data, fmt=fmt), self.assertRaises(ScriptFailure):
                 run_program(constant(0, data) + policy_op(PolicyOp.UNPACK, 0, 0, fmt))
 
@@ -126,7 +129,7 @@ class InstructionCases(unittest.TestCase):
                     + constant(1, bytes(520)) + verify_equal(0, 1))
 
     def test_join_bits_scan_width(self):
-        code = emit(Op.JOIN_BITS, 0, byte(1), byte(2), 8, 2)
+        code = join_bits(0, byte(1), byte(2), 8, 2)
         run_program(code + verify_equal(0, b"\x01\x02"))
         with self.assertRaises(ScriptFailure):
             run_program(code[:-1])
@@ -189,14 +192,14 @@ class InstructionCases(unittest.TestCase):
         width, size, start, end = 3, 24, 1, 11
         a, b, value = bytes(range(53)), bytes(range(77)), bytes(range(size))
         code = constant(1, a) + constant(2, b) + constant(0, value)
-        code += emit(Op.CHAIN, 0, 0, byte(start), end, hash_widths(width, size), 2, 1, 2)
+        code += chain(0, 0, byte(start), end, hash_widths(width, size), 1, 2)
         for j in range(start, end):
             value = sha256(a + b + j.to_bytes(width, "big") + value).digest()[:size]
         result = run_program(code + verify_equal(0, value))
         self.assertEqual((result.hash_calls, result.hash_compression_blocks), (10, 30))
 
         def zero_rounds(count):
-            return emit(Op.CHAIN, 0, byte(0), byte(0), 0, hash_widths(1, 1), count, *([zeros(0)] * count))
+            return chain(0, byte(0), byte(0), 0, hash_widths(1, 1), *([zeros(0)] * count))
         run_program(zero_rounds(62) + verify_equal(0, b"\x00"))
         with self.assertRaises(ScriptFailure):
             run_program(zero_rounds(63))
@@ -204,7 +207,7 @@ class InstructionCases(unittest.TestCase):
         for length in (502, 503):
             # Includes a one-byte counter and one-byte state for a maximum 1024-byte message.
             prefix = constant(1, bytes(520)) + constant(2, bytes(length))
-            zero = emit(Op.CHAIN, 0, byte(0), byte(0), 0, hash_widths(1, 1), 2, 1, 2)
+            zero = chain(0, byte(0), byte(0), 0, hash_widths(1, 1), 1, 2)
             if length == 502:
                 run_program(prefix + zero)
             else:
@@ -221,8 +224,8 @@ class InstructionCases(unittest.TestCase):
                 root, = merkle_path((prefix,), index, node, siblings, width, size,
                                     hash_leaf=hash_leaf).values
                 code = constant(0, prefix) + constant(1, index.to_bytes(8, "big"))
-                code += emit(Op.PATH, 0, 0, 1, depth | (128 if hash_leaf else 0),
-                             hash_widths(width, size), NEXT_ITEM)
+                code += path(0, 0, 1, depth | (128 if hash_leaf else 0),
+                          hash_widths(width, size), NEXT_ITEM)
                 run_program(code + verify_equal(0, root), node + b"".join(siblings))
 
     def test_maximum_size_default_bank_reuse(self):

@@ -3,7 +3,7 @@ import ExecBaseByteCode
 import WalkExecControlCode
 import WalkExecCallee
 
-/-! Use the active range as the operand source for READ, SIGHASH
+/-! Use the active range as the operand source for READ
   and packed DIGITS. If the header is last in the range, follow the
   rejection through both caller frames and the cleanup call. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight
@@ -25,10 +25,10 @@ structure BaseReads (text bytes : List Nat) (addr start base byte : Nat) : Prop
   code : BaseOp.ByteCode (loadLinked text 0) base byte
   leaf : Link.Leaf text byte rsByteBytes
 
-theorem firstByteRoute (family : BaseOp.firstByte (b.toNat / 16)) : handler b = 167 := by
+theorem firstByteRoute (family : BaseOp.firstByte (b.toNat / 16)) : handler b = 215 := by
   apply (baseRoute b).mpr
   refine ⟨?_, ?_⟩
-  · rcases family with h | h | h <;> rw [h] <;> decide
+  · rcases family with h | h <;> rw [h] <;> decide
   rintro rfl
   revert family
   unfold BaseOp.firstByte
@@ -44,7 +44,7 @@ theorem Instruction.baseByte
       let kind := b.toNat / 16
       let z := BaseOp.readRAM t (BaseOp.bytePos kind) cur.len bs a
       WalkCaller domain v w t caller pc a site owner ∧ BaseArgs v t start b ∧
-      BaseOp.ByteBack domain t u (start+265) z bs ∧
+      BaseOp.ByteBack domain t u (start+273) z bs ∧
       Link.AtPC text domain s fuel (base+BaseOp.offset kind+4) u z := by
   obtain ⟨t, _, _, frame, args, state, active, hit⟩ :=
     step.baseEntry code.toBaseDispatch entry (firstByteRoute family)

@@ -9,7 +9,7 @@ open Verifier WalkBatch.Extended
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem extended_simple : Simple code extensionPC 2345 := by
+theorem extended_simple : Simple code extensionPC 2548 := by
   constructor
   all_goals try apply ByteCall.mk
   all_goals first | (rw [Indexed.replay_eq]; intros; rfl) | (rw [Indexed.direct_eq]; rfl)

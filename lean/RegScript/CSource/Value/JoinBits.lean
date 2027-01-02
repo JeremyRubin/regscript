@@ -12,10 +12,8 @@ set_option maxRecDepth 8192
 private def inputs : Tree → Option (Nat × Nat × Nat)
   | .node "BinaryOperator ||:int" [.node "BinaryOperator ||:int" [
       .node "BinaryOperator ||:int" [.node "BinaryOperator ||:int" [
-        .node "BinaryOperator ||:int" [.node "BinaryOperator ||:int" [a,b],hi],lo],s],w],
-      .node "BinaryOperator >:int" [x,n]] => do
-    guard (operand "high" a && operand "low" b && readByte "shift" s && readByte "width" w &&
-      promoted "shift" x)
+        .node "BinaryOperator >:int" [x,n],a],b],hi],lo] => do
+    guard (promoted "shift" x && maskedSource "high" "x" a && maskedSource "low" "y" b)
     return (← longer "high" hi,← longer "low" lo,← number n)
   | _ => none
 
@@ -63,9 +61,14 @@ private def pack : Tree → Bool
 
 private def extract (tree : Tree) : Option (WordABI × Value.JoinBitsSpec) := do
   let [.node "DeclStmt" [.node "VarDecl high:RsSpan" [],.node "VarDecl low:RsSpan" []],
-       .node "DeclStmt" [.node "VarDecl shift:uint8_t" [],.node "VarDecl width:uint8_t" []],
+       .node "DeclStmt" [.node "VarDecl x:uint8_t" [],.node "VarDecl y:uint8_t" [],
+         .node "VarDecl shift:uint8_t" []],
+       fields,.node "DeclStmt" [.node "VarDecl width:unsigned int" [_]],_,
        check,.node "DeclStmt" [.node "VarDecl a:uint64_t" [a],.node "VarDecl b:uint64_t" [b]],
        full,over,.node "ReturnStmt" [write]] ← handler "join_bits" tree | none
+  let .node "BinaryOperator ||:int" [.node "BinaryOperator ||:int" [x,y],s] ←
+    DirectoryLoop.reject fields | none
+  guard (readByte "x" x && readByte "y" y && readByte "shift" s)
   let abi ← overflow (← DirectoryLoop.reject over)
   guard (read "high" a && read "low" b && pack (← writeWord write))
   let (hi,lo,limit) ← inputs (← DirectoryLoop.reject check)

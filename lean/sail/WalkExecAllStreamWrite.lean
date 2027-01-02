@@ -33,7 +33,7 @@ theorem StreamOp.finish
     (ok : n ≤ st.stream.length)
     (stores : StreamStores t z (receipt t m (bodyCost (Batch.unitCost work) cost)))
     (advance : readLE z 8 (t 10+56) = cursor+n)
-    (arg : PolicyOp.Move.Write e.domain t u (e.start+541) policy z ptr xs)
+    (arg : PolicyOp.Move.Write e.domain t u (e.start+688) policy z ptr xs)
     (regs : ∀ i, u i < 2^64) (hit : Link.AtPC e.text e.domain s fuel writer u z)
     (source : WriterSource e u ptr xs) (fits : xs.length ≤ 520) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s

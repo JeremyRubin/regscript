@@ -129,13 +129,13 @@ def stateRegs (op : Alu) (w : Registers) (x0 x1 x2 x3 x4 x5 x6 x7 : Nat) :=
   let y6 := op.signed 32 x6
   let y7 := op.signed 32 x7
   let y8 := op.plus (w 2) 72
-  let y10 := op.plus 0x1c000 1040
+  let y10 := op.plus 0x1d000 (2^64-1424)
   let y17 := op.plus y1 0
   let y18 := op.plus y0 0
   let w := put (put (put w 21 y0) 11 y1) 16 y2
   let w := put (put (put w 30 y3) 14 y4) 13 y5
   let w := put (put (put w 12 y6) 31 y7) 6 y8
-  let w := put (put (put w 7 0x1c000) 7 y10) 20 y17
+  let w := put (put (put w 7 0x1d000) 7 y10) 20 y17
   put w 5 y18
 
 def roundRegs (op : Alu) (w : Registers) (x0 x1 : Nat) :=

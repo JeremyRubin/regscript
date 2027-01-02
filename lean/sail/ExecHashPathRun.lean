@@ -18,8 +18,8 @@ def PathRoot (text : List Nat) (domain : Nat → Prop) (v : Registers) (pc start
   | none, back => ∃ a, PathSaved v a m ∧ PolicyOp.Answer text domain back v pc a false
   | some xs, back =>
     ∃ a u, PathSaved v a m ∧ Frame domain v u pc a ∧ u 9 = v 10 ∧ u 8 = v 13 ∧
-      u 20 = depth ∧ u 12 = base v+48 ∧ u 13 = size ∧ u 18 = size ∧ xs.length = size ∧
-      SourceOp.Borrow domain a (base v+48) xs ∧ Link.AtPC text domain back 7 (start+481) u a
+      u 20 = depth ∧ u 12 = base v+56 ∧ u 13 = size ∧ u 18 = size ∧ xs.length = size ∧
+      SourceOp.Borrow domain a (base v+56) xs ∧ Link.AtPC text domain back 7 (start+562) u a
 
 private theorem pathRows.step (ctx : VM.Context) (pre node siblings : Bytes)
     (width size h index n : Nat) :
@@ -31,15 +31,15 @@ private theorem pathRows.step (ctx : VM.Context) (pre node siblings : Bytes)
   rfl
 
 private theorem PathLoopCode.last (code : PathLoopCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s 4 (start+438) w a)
+    (image : Link.Image text) (hit : Link.AtPC text domain s 4 (start+511) w a)
     (live : PathLevel domain v w pc a index width size depth h)
     (cur : PathCurrent domain v m a width size node)
-    (out : SourceOp.Borrow domain a (base v+48) node) :
+    (out : SourceOp.Borrow domain a (base v+56) node) :
     PathRoot text domain v pc start m size depth (some node) s := by
   have := live.stack.top
   have := live.stack.fits 2
   have step := hit.then_tail image (by decide) (code.finish rv w)
-  rw [live.sp, show rv.plus (base v) 48 = base v+48 from Nat.mod_eq_of_lt (by omega)] at step
+  rw [live.sp, show rv.plus (base v) 56 = base v+56 from Nat.mod_eq_of_lt (by omega)] at step
   have := out.room
   have := cur.len
   have sizeEq : rv.plus (w 18) 0 = size := by
@@ -52,7 +52,7 @@ theorem PathLoopCode.run (code : PathLoopCode (loadLinked text 0) start)
     (layout : Layout (loadLinked text 0) start)
     (addr : PathAddressCode (loadLinked text 0) start)
     (digest : PathDigestCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+392) w a)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+465) w a)
     (live : PathLevel domain v w pc a index width size depth (h+1))
     (data : PathData domain svc v pc table m pre siblings p sib width size depth)
     (cur : PathCurrent domain v m a width size node) (fits : index < 2^64)
@@ -85,7 +85,7 @@ theorem PathLoopCode.levels (code : PathLoopCode (loadLinked text 0) start)
     (layout : Layout (loadLinked text 0) start)
     (addr : PathAddressCode (loadLinked text 0) start)
     (digest : PathDigestCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+383) w a)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+455) w a)
     (live : PathLive domain v w pc a index width size depth)
     (data : PathData domain svc v pc table m pre siblings p sib width size depth)
     (cur : PathCurrent domain v m a width size node) (fits : index < 2^64)

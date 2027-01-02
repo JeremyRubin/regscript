@@ -18,7 +18,8 @@ from register_deque import (
     BankOp, DequeBank, read_directory, read_directory_header,
 )
 from register_encoding import (
-    CHAIN_BYTE_BASE, CHAIN_WITNESS, IV_SELECTOR, PACKED_POLICY_OPERANDS, ZERO_LENGTHS, TxField,
+    CHAIN_BYTE_BASE, CHAIN_WITNESS, IV_SELECTOR, PACKED_POLICY_OPERANDS, UNARY_OPS, ZERO_LENGTHS,
+    TxField, short_slice,
 )
 from register_policy import (
     BYTE_ARITY, PolicyOp, TimelockMode, VALUE_ARITY, byte_op, hash_work, multiply_words, pack_word,
@@ -365,20 +366,40 @@ def _equality_source(reader):
     return reader.take(size)
 
 
-def _slice_fields(reader, op=None):
+def _slice_fields(reader, op=None, *, executing=False):
     if op in (0x16, 0x17):
         fields = int.from_bytes(reader.take(4), "big")
         start, length = divmod(fields, 1024)
         if max(start, length) <= 255:
             raise ScriptFailure("nonminimal program slice")
         return 0x8f if op == 0x16 else 0xcf, start, length, length
-    flags, start, length = reader.take(3)
+    flags = reader.byte()
+    if op is None and flags & 15 == 15 and flags not in (0x8f, 0xcf):
+        if not executing:
+            # Never a PROGRAM access. Check index and length only if executed.
+            reader.skip(1)
+            return flags, 0, 0, 0
+        group = flags >> 4
+        src, low = divmod(reader.byte(), 16)
+        field = (group & 3) * 16 + low
+        if src == 15 or 4 <= group < 8 and not 2 <= field <= 56:
+            raise ScriptFailure("invalid short slice")
+        if group < 4:
+            return 0x30 | src, field, 1, 8
+        if group < 8:
+            return 0x30 | src, 0, field, 8
+        length = field - 15
+        byte_units = group >= 13
+        return (0xc0 if byte_units else 0x40) | src, 0, length, length if byte_units else _units(length, 8)
+    start, length = reader.take(2)
     default = length if flags & 128 else max(1, _units(length, 8))
     if op is None:
         width = (flags >> 4) & 3
         out = 1 << width if width else default
         if width and out == default:
             raise ScriptFailure("nonminimal slice width")
+        if executing and short_slice(flags, start, length):
+            raise ScriptFailure("nonminimal short slice")
     else:
         out = reader.byte()
         if (flags & 63) < 15 and out in (default, 2, 4, 8):
@@ -412,25 +433,27 @@ def _scan_packed(reader, directory, routine=None, loops=0, branches=0, event=Non
     while reader.pos < reader.end:
         header = reader.byte()
         family, dst = divmod(header, 16)
-        if family == 0 or family == 13 or header == 0x52 or 0x56 <= header <= 0x59:
+        if family == 0 or header == 0x52 or 0x56 <= header <= 0x59:
             reader.skip(1)
+        elif family == 13:
+            tag = reader.byte()
+            if tag in (0x37, 0x3f, 0x4f):
+                return True
+            if 0x46 <= tag <= 0x4c or tag >= 0x5f and tag & 15 == 15:
+                reader.skip(1)
         elif family == 1:
             _, _, _, count = _hash_shape(reader)
             reader.skip(count)
         elif family == 2:
             if reader.pos < reader.end and reader.data[reader.pos] == 255:
-                reader.skip(1)
-                identifier = reader.size()
-                if identifier not in _SPECIAL_STRINGS:
-                    return True
-            else:
-                reader.skip(reader.size())
+                return True
+            reader.skip(reader.size())
         elif family == 3:
             flags, offset, size, _ = _slice_fields(reader)
             if event and flags in (0x8f, 0xcf):
                 event(reader.pos, "program", offset, size, bool(flags & 64))
         elif family == 4:
-            reader.skip(4)
+            reader.skip(3)
         elif header == 0x50:
             count = reader.byte() + 1
             body = _Reader(reader.data, *reader.span(reader.byte()))
@@ -447,6 +470,8 @@ def _scan_packed(reader, directory, routine=None, loops=0, branches=0, event=Non
                 body = _Reader(reader.data, start, end)
                 if _scan_packed(body, directory, routine, loops, branches + 1, event):
                     return True
+        elif header == 0x54:
+            reader.skip(2)
         elif header == 0x55:
             width = reader.byte()
             if width:
@@ -468,19 +493,21 @@ def _scan_packed(reader, directory, routine=None, loops=0, branches=0, event=Non
             count, _ = _join_shape(reader)
             reader.skip(count)
         elif family == 14:
-            reader.skip(4)
-            reader.skip(reader.byte())
+            state = reader.byte()
+            reader.skip(3)
+            reader.skip((state >> 4) & 7 if 0x80 <= state < 0xf0 else reader.byte())
         elif family == 7:
-            reader.skip(5)
+            reader.skip(3 if reader.byte() & 128 else 4)
         elif family == 8:
             # Only whole unassigned groups trigger structural SUCCESS.
             if reserved_alu(reader.byte(), reader.byte()):
                 return True
         elif family == 9:
-            reader.skip(3)
+            reader.skip(1 if 0x31 <= reader.byte() >> 1 < 0x40 else 2)
         elif family == 10:
-            reader.skip(2)
-            if ((reader.byte() >> 3) & 15) >= 6:
+            lhs = reader.byte()
+            reader.skip(1)
+            if lhs < 128 and ((reader.byte() >> 3) & 15) >= 6:
                 return True
         elif family == 11:
             op = reader.byte()
@@ -488,12 +515,6 @@ def _scan_packed(reader, directory, routine=None, loops=0, branches=0, event=Non
                 flags, offset, size, _ = _slice_fields(reader, op)
                 if event and op in (0x16, 0x17):
                     event(reader.pos, "program", offset, size, bool(flags & 64))
-            elif op == 0x30:
-                field = reader.byte()
-                if field > TxField.TX_FEE:
-                    return True
-                if TxField(field).indexed:
-                    reader.skip(1)
             elif op == 0x32:
                 if dst == STACK_DEST:
                     raise ScriptFailure("PATH TAPBRANCH requires a register")
@@ -730,6 +751,16 @@ class _Machine:
         value = self.raw(selector, iteration)
         return word(int.from_bytes(value, self.word_order), self.word_order) if selector >= 0x10 else value
 
+    def convert_word(self, kind, value, fmt=None):
+        if kind == PolicyOp.PACKCOMPACT:
+            result = compact_size(word_value(value, self.word_order))
+            self.debit(_units(len(result), 8))
+        else:
+            convert = unpack_word if kind == PolicyOp.UNPACK else pack_word
+            result = convert(value, fmt, self.word_order)
+            self.debit(_units(max(len(result), len(value)), 8))
+        return result
+
     def policy_value(self, kind, dst, reader, iteration):
         """Effect-only instructions return None; value instructions write dst."""
         def operand():
@@ -746,15 +777,9 @@ class _Machine:
             self.debit(1 + (value >= 1 << 32))
             return word(value, self.word_order)
         if kind == PolicyOp.PACKCOMPACT:
-            result = compact_size(word_value(operand(), self.word_order))
-            self.debit(_units(len(result), 8))
-            return result
+            return self.convert_word(kind, operand())
         if kind in (PolicyOp.UNPACK, PolicyOp.PACK):
-            value, fmt = operand(), reader.byte()
-            convert = unpack_word if kind == PolicyOp.UNPACK else pack_word
-            result = convert(value, fmt, self.word_order)
-            self.debit(_units(max(len(result), len(value)), 8))
-            return result
+            return self.convert_word(kind, operand(), reader.byte())
 
         if kind in VALUE_ARITY:
             take = numeric_operand if kind in (PolicyOp.ADD, PolicyOp.SUB, PolicyOp.LT, PolicyOp.NUMEQUAL) else operand
@@ -852,8 +877,15 @@ class _Machine:
         kernel = reader.byte() if op == Op.MAP else None
         if op == Op.MAP and kernel not in (Op.CHAIN, Op.HASH):
             raise ScriptFailure("unsupported register map kernel")
-        prefix = self.raw(reader.byte(), iteration)
-        operand = self.source(reader.byte(), iteration)
+        prefix_src, index_src = reader.take(2)
+        compact = self.packed and prefix_src >= 128
+        if compact:
+            prefix_src &= 127
+            index_src, node_src = divmod(index_src, 16)
+            if node_src == 15:
+                node_src = CHAIN_WITNESS
+        prefix = self.raw(prefix_src, iteration)
+        operand = self.source(index_src, iteration)
         parameter = None if kernel == Op.HASH else reader.byte()
         width, size = self.read_hash_widths(reader)
         if not 1 <= width <= 8 or not 1 <= size <= 32:
@@ -872,10 +904,13 @@ class _Machine:
                 operation = map_chains if op == Op.MAP else chainset
                 result = operation((prefix,), operand, states, parameter, width, size, debit=self.debit)
             else:
-                selector = reader.byte()
+                if not compact:
+                    node_src = reader.byte()
+                    if self.packed and index_src < 15 and (node_src < 15 or node_src == CHAIN_WITNESS):
+                        raise ScriptFailure("nonminimal path")
                 if len(operand) > 8:
                     raise ScriptFailure("oversized path index")
-                node = self.next_item(size) if selector == 255 else self.raw(selector, iteration)
+                node = self.next_item(size) if node_src == CHAIN_WITNESS else self.raw(node_src, iteration)
                 siblings = tuple(self.next_item(size) for _ in range(parameter & 127))
                 result = merkle_path(
                     (prefix,), int.from_bytes(operand, "big"), node, siblings, width, size,
@@ -887,6 +922,16 @@ class _Machine:
         self.calls += result.calls
         self.blocks += result.blocks
         return result.values[0] if op == Op.PATH else result.values
+
+    def sighash(self, operand, position, iteration):
+        self.debit(25)
+        flag = operand & ~CODEPOSITION
+        if SIGHASH_REGISTER <= flag < SIGHASH_REGISTER + STACK_DEST:
+            source = self.raw(flag - SIGHASH_REGISTER, iteration)
+            if len(source) != 1:
+                raise ScriptFailure("SIGHASH requires a one-byte hash type")
+            flag = source[0]
+        return self.auth.digest(flag, position if operand & CODEPOSITION else 0xffffffff)
 
     def run(self, code, start, end, ordinals=(), if_depth=0):
         iteration = ordinals[-1] if ordinals else None
@@ -906,15 +951,8 @@ class _Machine:
             elif op == Op.READ:
                 result = self.next_item(r.byte())
             elif op == Op.SIGHASH:
-                self.debit(25)
-                operand = r.byte()
-                flag = operand & ~CODEPOSITION
-                if SIGHASH_REGISTER <= flag < SIGHASH_REGISTER + STACK_DEST:
-                    source = self.raw(flag - SIGHASH_REGISTER, iteration)
-                    if len(source) != 1:
-                        raise ScriptFailure("SIGHASH requires a one-byte hash type")
-                    flag = source[0]
-                result = self.auth.digest(flag, position if operand & CODEPOSITION else 0xffffffff)
+                result = (self.unary(r, position, iteration) if self.packed else
+                          self.sighash(r.byte(), position, iteration))
             elif op == Op.POLICY and self.stack is not None:
                 kind = r.byte()
                 if kind == PolicyOp.IF:
@@ -955,9 +993,14 @@ class _Machine:
                 self.debit(_units(out, 8))
                 result = _bits(value, start * unit, length * unit).to_bytes(out, "big")
             elif op == Op.JOIN_BITS:
-                high = self.raw(r.byte(), iteration)
-                low = self.raw(r.byte(), iteration)
-                shift, out = r.byte(), r.byte()
+                a, b, shift = r.take(3)
+                if self.packed:
+                    out = 1 + ((a >> 7) | (b >> 7) << 1 | (shift >> 7) << 2)
+                    a, b, shift = a & 127, b & 127, shift & 127
+                else:
+                    out = r.byte()
+                high = self.raw(a, iteration)
+                low = self.raw(b, iteration)
                 if len(high) > 8 or len(low) > 8 or not 1 <= out <= 8 or shift > 64:
                     raise ScriptFailure("bit join exceeds bounds")
                 low_int = int.from_bytes(low, "big")
@@ -998,6 +1041,17 @@ class _Machine:
             ):
                 state_src, start_src, chain_end = r.take(3)
                 width, size = self.read_hash_widths(r)
+                count = None
+                if self.packed:
+                    if 0x80 <= state_src < 0xf0:
+                        count = (state_src >> 4) & 7
+                        state_src &= 15
+                        if state_src == 15:
+                            state_src = CHAIN_WITNESS
+                    else:
+                        count = r.byte()
+                        if count <= 6 and (state_src < 15 or state_src == CHAIN_WITNESS):
+                            raise ScriptFailure("nonminimal chain")
                 state = (self.next_item(size) if self.packed and state_src == CHAIN_WITNESS
                          else self.raw(state_src, iteration))
                 if self.packed and CHAIN_BYTE_BASE <= start_src < CHAIN_BYTE_BASE + STACK_DEST:
@@ -1010,7 +1064,7 @@ class _Machine:
                     if len(value) > 8:
                         raise ScriptFailure("oversized chain start")
                     start = int.from_bytes(value, "big")
-                prefix = self.segments(r, iteration)
+                prefix = self.segments(r, iteration, count)
                 try:
                     hashed = chain(prefix, state, start, chain_end,
                                    width, size, debit=self.debit,
@@ -1245,7 +1299,7 @@ class PackedMachine(_BankOperations):
         return word_value(self.numeric_source(selector, iteration))
 
     def slice_value(self, reader, iteration, op=None):
-        flags, start, length, out = _slice_fields(reader, op)
+        flags, start, length, out = _slice_fields(reader, op, executing=True)
         if flags & 64:
             if iteration is None:
                 raise ScriptFailure("indexed slice outside loop")
@@ -1277,19 +1331,61 @@ class PackedMachine(_BankOperations):
             return word(a == b)
         return word((any(a) and any(b)) if kind == PolicyOp.BOOLAND else (any(a) or any(b)))
 
+    def unary(self, reader, position, iteration):
+        mode, src = divmod(reader.byte(), 16)
+        if mode <= 2:
+            if mode == 0:
+                if src in (4, 12):
+                    raise ScriptFailure("invalid hash type")
+                operand = src & 3 | (src & 4) << 5 | (src & 8) << 3
+            else:
+                if src == STACK_DEST:
+                    raise ScriptFailure("invalid hash type register")
+                operand = SIGHASH_REGISTER + src | (CODEPOSITION if mode == 2 else 0)
+            return self.sighash(operand, position, iteration)
+        if mode == 3:
+            if src < 8:
+                self.debit(4)
+            return _SPECIAL_STRINGS[src if src < 8 else src + 8]
+        if mode == 4:
+            field = TxField(src)
+            index = self.number(reader.byte(), iteration) if field.indexed else None
+            value = tx_field(self.context, self.tx_fields, field, index)
+            if len(value) > MAX_ITEM:
+                raise ScriptFailure("TXGET result exceeds 520 bytes")
+            return value
+        if src == 15:
+            src = reader.byte()
+            if src < 15:
+                raise ScriptFailure("nonminimal unary register")
+        if mode == 14 and src == 15:
+            return word(len(reader.data))
+        value = self.raw(src, iteration)
+        if mode < 11:
+            return self.convert_word(PolicyOp.PACK if mode < 8 else PolicyOp.UNPACK,
+                                     value, (mode - 5) % 3)
+        kind = UNARY_OPS[mode - 11]
+        if kind == PolicyOp.PACKCOMPACT:
+            return self.convert_word(kind, value)
+        if kind in (PolicyOp.INVERT, PolicyOp.BYTEREV):
+            return byte_op(kind, (value,))
+        if kind == PolicyOp.SIZE:
+            return word(len(value))
+        return word(not any(value))
+
+    def schnorr_verify(self, dst, inputs, iteration):
+        fields = [self.raw(src, iteration) for src in inputs]
+        valid = check_bip340schnorr(self.curve_register, *fields, debit=self.debit)
+        expected = self.registers[dst] if dst < 14 else word(dst - 14)
+        if expected != word(valid):
+            raise ScriptFailure("Schnorr verification failed")
+
     def policy_value(self, kind, dst, reader, iteration):
         def number():
             return self.number(reader.byte(), iteration)
 
         if kind in (0, 0x16, 0x17):
             return self.slice_value(reader, iteration, kind)
-        if kind in (PolicyOp.INVERT, PolicyOp.BYTEREV):
-            return byte_op(kind, (self.raw(reader.byte(), iteration),))
-        if kind == PolicyOp.NOT:
-            return word(not any(self.raw(reader.byte(), iteration)))
-        if kind == 11:
-            selector = reader.byte()
-            return word(len(reader.data) if selector == 15 else len(self.raw(selector, iteration)))
         if kind == 12 or 0xb0 <= kind <= 0xbf:
             high = reader.byte() if kind == 12 else kind & 15
             if high > 15:
@@ -1301,19 +1397,11 @@ class PackedMachine(_BankOperations):
             self.write(high, word(total >> 64))
             return word(total)
         if kind == 0x24:
-            fields = [self.raw(reader.byte(), iteration) for _ in range(3)]
-            valid = check_bip340schnorr(self.curve_register, *fields, debit=self.debit)
-            expected = self.registers[dst] if dst < 14 else word(dst - 14)
-            if expected != word(valid):
-                raise ScriptFailure("Schnorr verification failed")
+            inputs = reader.take(3)
+            if max(inputs) < 15:
+                raise ScriptFailure("nonminimal Schnorr operands")
+            self.schnorr_verify(dst, inputs, iteration)
             return None
-        if kind == 0x30:
-            field = TxField(reader.byte())
-            index = number() if field.indexed else None
-            value = tx_field(self.context, self.tx_fields, field, index)
-            if len(value) > MAX_ITEM:
-                raise ScriptFailure("TXGET result exceeds 520 bytes")
-            return value
         if kind == 0x32:
             node = self.raw(reader.byte(), iteration)
             bank = self.bank(reader.byte())
@@ -1350,6 +1438,9 @@ class PackedMachine(_BankOperations):
             condition = self.number(r.byte(), iteration)
             yes, no = r.branches()
             self.run(r.data, *(yes if condition else no), ordinals, if_depth + 1)
+        elif header == 0x54:
+            x, y = r.take(2)
+            self.schnorr_verify(x >> 4, (x & 15, y >> 4, y & 15), iteration)
         elif header == 0x55:
             super().policy_value(PolicyOp.LOADCURVE, 0, r, iteration)
         elif 0x56 <= header <= 0x59:
@@ -1393,12 +1484,6 @@ class PackedMachine(_BankOperations):
             self.blocks += blocks
             return result[:width]
         if op == 2:
-            if r.data[r.pos] == 255:
-                r.byte()
-                identifier = r.size()
-                if identifier < 16:
-                    self.debit(4)
-                return _SPECIAL_STRINGS[identifier]
             return super().policy_value(PolicyOp.CONST, dst, r, iteration)
         if op == 3:
             return self.slice_value(r, iteration)
@@ -1412,13 +1497,26 @@ class PackedMachine(_BankOperations):
             return self.alu_value(*inputs, iteration)
         if op == 9:
             fields = int.from_bytes(r.take(2), "big")
-            value = self.raw(fields >> 9, iteration)
-            offset, width, count = r.byte(), (fields & 7) + 1, ((fields >> 3) & 63) + 1
+            src = fields >> 9
+            if 0x31 <= src < 0x40:
+                src, offset = src - 0x31, 0
+            else:
+                offset = r.byte()
+                if src < 15 and offset == 0:
+                    raise ScriptFailure("nonminimal digit offset")
+            value = self.raw(src, iteration)
+            width, count = (fields & 7) + 1, ((fields >> 3) & 63) + 1
             self.debit(count)
             return bytes(_bits(value, offset + i * width, width) for i in range(count))
         if op == 10:
-            left = self.raw(r.byte(), iteration)
-            rhs, flags = r.byte(), r.byte()
+            lhs, rhs = r.take(2)
+            left = self.raw(lhs & 127, iteration)
+            if lhs & 128:
+                rhs, flags = divmod(rhs, 8)
+            else:
+                flags = r.byte()
+                if flags < 8 and rhs < 32:
+                    raise ScriptFailure("nonminimal broadcast reduction")
             right = self.raw(rhs, iteration) if flags & 128 else bytes([rhs]) * len(left)
             return _reduce_bytes(left, right, (flags >> 3) & 15, (flags & 7) + 1)
         if op == 11:

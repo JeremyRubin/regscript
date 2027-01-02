@@ -35,13 +35,13 @@ theorem params (i : Nat) :
   unfold maxLog defaultLog defaultSize defaultData alphabet
   split <;> split <;> decide
 
-theorem ptrPlus {base i : Nat} (small : base ≤ 0x1c740) (idx : i < 3) :
+theorem ptrPlus {base i : Nat} (small : base ≤ 0x1cda0) (idx : i < 3) :
     rv.plus base (i*4) = base + i*4 ∧ rv.plus (base + i*4) 0 = base + i*4 :=
   ⟨Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)⟩
 
 private theorem limitValues (op : Alu) (w : Registers) :
-    limits op w 10 = op.plus (op.plus 0x1c000 1820) (w 16) ∧
-    limits op w 16 = op.plus (op.plus 0x1c000 1808) (w 16) := ⟨rfl,rfl⟩
+    limits op w 10 = op.plus (op.plus 0x1d000 (2^64-644)) (w 16) ∧
+    limits op w 16 = op.plus (op.plus 0x1d000 (2^64-656)) (w 16) := ⟨rfl,rfl⟩
 
 private theorem readerValues (op : Alu) (w : Registers) (log size x : Nat) :
     let r := put (reader op w log size) 6 x
@@ -57,10 +57,10 @@ private theorem entered (hit : Link.AtPC text domain s fuel ZstdPC.table w m)
   have load := start.then_tail verifier_image (by decide) (zstd_sequence_table.bounds _ _)
   obtain ⟨hi, lo⟩ := limitValues rv (upper w)
   have off : upper w 16 = w 13*4 := enter.offset idx
-  obtain ⟨p, p0⟩ := ptrPlus (base := 0x1c71c) (by decide) idx
-  obtain ⟨q, q0⟩ := ptrPlus (base := 0x1c710) (by decide) idx
-  rw [off, show rv.plus 0x1c000 1820 = 0x1c71c from rfl, p] at hi
-  rw [off, show rv.plus 0x1c000 1808 = 0x1c710 from rfl, q] at lo
+  obtain ⟨p, p0⟩ := ptrPlus (base := 0x1cd7c) (by decide) idx
+  obtain ⟨q, q0⟩ := ptrPlus (base := 0x1cd70) (by decide) idx
+  rw [off, show rv.plus 0x1d000 (2^64-644) = 0x1cd7c from rfl, p] at hi
+  rw [off, show rv.plus 0x1d000 (2^64-656) = 0x1cd70 from rfl, q] at lo
   apply load.then_segment verifier_image (k := 5) (by decide)
   rw [← Verifier.code, zstd_sequence_table.read, hi, lo, p0, q0]
   exact Link.Reaches.load rom.max.1 rom.max.2

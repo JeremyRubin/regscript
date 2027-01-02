@@ -19,7 +19,7 @@ variable {ord : Option Nat} {value : Option (List UInt8)} {d : Nat}
   before the source call. A resolver must work in that updated RAM. -/
 def Resolve (text : List Nat) (domain : Nat → Prop) (v : Registers) (m : RAM)
     (source : Nat) (ord : Option Nat) (sel : UInt8) (value : Option (List UInt8)) :=
-  ∀ {a t s fuel pc}, Outside v a m → t 10 = v 10 → t 12 = base v+40 →
+  ∀ {a t s fuel pc}, Outside v a m → t 10 = v 10 → t 12 = base v+24 →
     SourceOp.Code (loadLinked text 0) source → Link.Image text →
     Link.AtPC text domain s fuel source t a → SourceOp.Args t pc sel →
     SourceOp.Inputs domain t a ord → SourceOp.Reads text domain s t pc a value
@@ -35,13 +35,13 @@ theorem Resolve.immediate (kind : SourceOp.Immediate sel) :
 theorem TruthCode.evaluate (code : TruthCode (loadLinked text 0) start source)
     (image : Link.Image text)
     (select : SourceOp.Code (loadLinked text 0) source)
-    (hit : Link.AtPC text domain s fuel (start+496) w a)
+    (hit : Link.AtPC text domain s fuel (start+632) w a)
     (live : Frame domain v pc w a) (h : Caller domain v pc p len)
     (cursor : readLE a 8 (v 12+16) = pos)
-    (fields : Target v w a n mid stop)
+    (fields : Target v w n mid stop)
     (machine : w 18 = v 10) (room : v 10+352 ≤ 2^64)
-    (cond : readLE a 1 (base v+39) = sel.toNat)
-    (inputs : ∀ t : Registers, t 10 = v 10 → t 12 = base v+40 →
+    (cond : readLE a 1 (base v+55) = sel.toNat)
+    (inputs : ∀ t : Registers, t 10 = v 10 → t 12 = base v+24 →
       SourceOp.Inputs domain t a ord)
     (same : Outside v a m) (resolve : Resolve text domain v m source ord sel value) :
     Evaluated text domain s v pc a start n pos mid stop

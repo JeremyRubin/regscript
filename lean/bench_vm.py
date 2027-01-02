@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / "web" / "wasm"))
 
 from sample_common import signed_sample
 from fips205_spend import make_p2mr_transaction
-from register_encoding import TxField, hash_segments, loadpath, tapbranch, txget, verify_equal
+from register_encoding import TxField, chain, hash_segments, loadpath, path, tapbranch, txget, verify_equal
 from register_fips205 import ITERATION, byte, emit, static_repeat
 from register_deque import BankOp, CURSOR_UNIT, Cursor, Routine, bank_op, batch, call_routine, deque_program
 from register_vm import Op, DEQUE_LEAF_VERSION, hash_widths
@@ -45,8 +45,8 @@ def hash_chain_path():
     node = digest(bytes([9, 1, 0]) + siblings[:4] + node)
     root = digest(bytes([9, 2, 0]) + node + siblings[4:])
     merkle = (hash_segments(0, 4, byte(6))
-              + emit(Op.CHAIN, 1, 0, byte(1), 3, width, 1, byte(9))
-              + emit(Op.PATH, 2, byte(9), byte(1), 128 + 2, width, 1)
+              + chain(1, 0, byte(1), 3, width, byte(9))
+              + path(2, byte(9), byte(1), 128 + 2, width, 1)
               + verify_equal(2, root))
     return deque_program([], merkle), siblings
 

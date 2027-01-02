@@ -40,8 +40,8 @@ theorem chainResult.paid (ctx : VM.Context) (ord : Option Nat)
 theorem BaseHandler.chain {r : Registers} {args : Bytes}
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (code : ChainCode (loadLinked e.text 0) sites.hash helper writer)
-    (select : HashOp.SelectCode (loadLinked e.text 0) sites.hash sites.byte sites.operand)
-    (input : ChainReadCode (loadLinked e.text 0) sites.hash sites.byte sites.source take sites.segments)
+    (select : HashOp.SelectCode (loadLinked e.text 0) sites.hash sites.byte)
+    (input : ChainReadCode (loadLinked e.text 0) sites.hash sites.byte sites.source take start)
     (segments : SegmentCode (loadLinked e.text 0) sites.segments start sites.source)
     (fee : ChainFeeCode (loadLinked e.text 0) sites.hash)
     (write : StepWriter e lengths storage writer)
@@ -57,14 +57,19 @@ theorem BaseHandler.chain {r : Registers} {args : Bytes}
     ServiceRun svc (e.model (invariant e (Cells e lengths storage)) effects defs) s
       (effects.ordinary k.ids pos b args (dispatchState st))
       (e.live (invariant e (Cells e lengths storage)) k (pos+1+args.length) rest) := by
-  obtain ⟨source, first, endByte, packed, count, tags, rfl, size⟩ := chainFields initial.fields family
+  obtain ⟨f, tags, rfl, size⟩ := chainFields initial.fields family
   have read := handler.chainRead code.layout select input segments fee.check external family size paid
     before initial ready
+  rw [model.run k.ids pos b f tags (dispatchState st) family size paid.data.2.clean]
+  by_cases canonical : f.canonical
+  case neg =>
+    rw [if_neg canonical] at read ⊢
+    exact Link.ThroughServices.done read
+  rw [if_pos canonical] at read ⊢
   have charged := handler.payChain code.layout fee read
-  rw [model.run k.ids pos b source first endByte packed count tags (dispatchState st)
-    family size paid.data.2.clean, chainResult.paid]
-  have := packed.toNat_lt
-  have := endByte.toNat_lt
+  rw [chainResult.paid]
+  have := f.widths.toNat_lt
+  have := f.stop.toNat_lt
   exact handler.chainRun code write services (by omega) (by omega) (by omega) (by omega)
     (by omega) charged
 

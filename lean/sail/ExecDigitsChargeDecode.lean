@@ -45,14 +45,14 @@ private theorem packedRegs (op : Alu) (w : Registers) (hi lo off len : Nat) :
       packed op w hi lo off len 11 = op.plus (op.mask lo 7) 1 := ⟨rfl, rfl⟩
 
 theorem unpack (code : DigitsCharge (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+267) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+220) w m)
     (active : ByteCaller domain v w pc m) (mapped : Mapped domain 1648 (base v))
     (high : readLE m 1 (base v+1583) = hi.toNat)
     (low : readLE m 1 (base v+1559) = lo.toNat)
     (offset : readLE m 1 (base v+1560) = off.toNat) (size : readLE m 8 (base v+16) = len) :
     let f := ReleaseDigitFields.decode hi lo
     ∃ t, ByteCaller domain v t pc m ∧ t 11 = f.width.toNat ∧ t 13 = f.count ∧
-      t 10 = off.toNat ∧ t 14 = len ∧ Link.AtPC text domain s (fuel+11) (start+278) t m := by
+      t 10 = off.toNat ∧ t 14 = len ∧ Link.AtPC text domain s (fuel+11) (start+231) t m := by
   have := active.stack.top
   have := active.stack.fits 2
   have room (i : Nat) (n : i < 1584) : rv.plus (base v) i = base v + i :=

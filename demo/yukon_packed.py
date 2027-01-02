@@ -2,7 +2,8 @@
 
 from register_deque import BankOp, bank_op
 from register_encoding import (
-    Reduction, branch, constant, digits as digits_of, hash_segments, policy_op, reduce_bytes, slice_value, verify_equal,
+    Reduction, branch, chain, constant, digits as digits_of, hash_segments, join_bits, path, policy_op,
+    reduce_bytes, sighash, slice_value, verify_equal,
 )
 from register_fips205 import ITERATION, NEXT_ITEM, byte, emit, static_repeat
 from register_policy import PolicyOp
@@ -24,7 +25,7 @@ def graph_program():
         emit(Op.JOIN, packet, 4, ITERATION, parent, index, digits),
         bank_op(BankOp.PUSH, 1, packet),
         slice_value(parent, parent, 4, 4, 1),
-        emit(Op.JOIN_BITS, parent, parent, index, 4, 1))
+        join_bits(parent, parent, index, 4, 1))
 
     def merge(left, right):
         return hash_segments(child, N, byte(14), address, ITERATION, parent, left, right)
@@ -35,9 +36,9 @@ def graph_program():
         policy_op(PolicyOp.NOT, even, even),
         slice_value(parent, index, 0, 7, 1),
         policy_op(PolicyOp.XOR, other, index, byte(1)),
-        emit(Op.CHAIN, child, child, byte(0), 3, width, 4, byte(13), address, ITERATION, index),
+        chain(child, child, byte(0), 3, width, byte(13), address, ITERATION, index),
         emit(Op.READ, sibling, N),
-        emit(Op.CHAIN, sibling, sibling, digit, 3, width, 4, byte(13), address, ITERATION, other),
+        chain(sibling, sibling, digit, 3, width, byte(13), address, ITERATION, other),
         branch(even, merge(child, sibling), merge(sibling, child)),
         policy_op(PolicyOp.MOVE, index, parent))
 
@@ -49,14 +50,14 @@ def graph_program():
         digits_of(digits, packet, 24, 2, 4),
         reduce_bytes(Reduction.L1, digit, digits, 3, 1, broadcast=True),
         emit(Op.READ, sibling, N),
-        emit(Op.CHAIN, sibling, sibling, digit, 12, width, 3, byte(11), address, index),
+        chain(sibling, sibling, digit, 12, width, byte(11), address, index),
         hash_segments(child, N, byte(12), address, index, sibling, child),
         edges)
     return b"".join((
         slice_value(parent, digest, 224, 5, 1), addresses, constant(child, bytes(N)), rows,
         slice_value(index, digest, 224, 5, 1),
         emit(Op.JOIN, address, 3, byte(15), seed, position),
-        emit(Op.PATH, child, address, index, TOP_HEIGHT, width, child)))
+        path(child, address, index, TOP_HEIGHT, width, child)))
 
 
 def fors_program():
@@ -64,8 +65,8 @@ def fors_program():
     seed, digest, pos, prefix, index, child = 0, 3, 4, 5, 6, 7
     loop = static_repeat(FORS_TREES,
         slice_value(index, digest, 0, FORS_HEIGHT, 2, indexed=True),
-        emit(Op.JOIN_BITS, index, ITERATION, index, FORS_HEIGHT, 3),
-        emit(Op.PATH, STACK_DEST, prefix, index, 128 + FORS_HEIGHT, hash_widths(3, N), NEXT_ITEM))
+        join_bits(index, ITERATION, index, FORS_HEIGHT, 3),
+        path(STACK_DEST, prefix, index, 128 + FORS_HEIGHT, hash_widths(3, N), NEXT_ITEM))
     return b"".join((emit(Op.JOIN, prefix, 3, byte(1), seed, pos), loop,
                      hash_segments(child, N, byte(2), seed, pos, stack_items(FORS_TREES))))
 
@@ -78,7 +79,7 @@ def hypertree_program(commitment):
     chains = static_repeat(CHAINS,
         slice_value(value, challenge, 0, 1, 1, byte_units=True, indexed=True),
         emit(Op.READ, state, N),
-        emit(Op.CHAIN, STACK_DEST, state, value, END, hash_widths(1, N), 3, byte(4), address, ITERATION))
+        chain(STACK_DEST, state, value, END, hash_widths(1, N), byte(4), address, ITERATION))
     layers = static_repeat(LAYERS,
         slice_value(leaf, pos, 64 - HEIGHT, HEIGHT, 2),
         slice_value(pos, pos, 0, 64 - HEIGHT, 8),
@@ -92,7 +93,7 @@ def hypertree_program(commitment):
         chains,
         hash_segments(child, N, byte(5), address, stack_items(CHAINS)),
         emit(Op.JOIN, prefix, 2, byte(6), prefix),
-        emit(Op.PATH, child, prefix, leaf, HEIGHT, hash_widths(2, N), child))
+        path(child, prefix, leaf, HEIGHT, hash_widths(2, N), child))
     return b"".join((layers,
         hash_segments(child, 32, byte(7), seed, child),
         verify_equal(child, commitment)))
@@ -103,7 +104,7 @@ def program(commitment, *, graph):
     return b"".join((
         emit(Op.READ, seed, N),
         emit(Op.READ, salt, N),
-        emit(Op.SIGHASH, message, 0),
+        sighash(message, 0),
         hash_segments(digest, 32, byte(0), seed, salt, message),
         slice_value(pos, digest, 17, 5, 8, byte_units=True),
         graph_program() if graph else fors_program(), hypertree_program(commitment),

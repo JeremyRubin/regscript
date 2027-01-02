@@ -18,7 +18,7 @@ set_option maxHeartbeats 260000
 
 open ReleaseBatch ReleaseControl Verifier CSource.Charge
 
-variable {e : Main} {lengths storage slots start policy take reader writer cell ext word txget : Nat}
+variable {e : Main} {lengths storage slots start policy take reader writer cell ext word : Nat}
   {site : BatchId.Site} {sites : BaseSites} {defs : List Routine}
   {svc : Link.Services} {host : ReleaseMachine.Host}
   {k : Scope} {pos cursor fuel : Nat} {b field sel : UInt8} {args rest xs : Bytes} {work : Work}
@@ -35,7 +35,7 @@ theorem BaseHandler.streamDigest
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (machine : t 10 = e.v 10)
     (current : StreamCharged e t u m f ptr raw parts)
-    (hit : Link.AtPC e.text e.domain s fuel (ext+439) u m)
+    (hit : Link.AtPC e.text e.domain s fuel (ext+455) u m)
     (table : StreamTable e t m parts) (direct : flag f = 160)
     (rawIV : raw = encode initial)
     (bounded : parts.all (fun x => x.length ≤ 520) = true) :
@@ -44,7 +44,7 @@ theorem BaseHandler.streamDigest
         WriteState e lengths storage k pos rest st z work calls cursor ∧
         WalkCaller e.domain e.v w t e.caller e.pc z e.site e.owner ∧
         StreamOutput e t v z f raw parts out ∧
-        Link.AtPC e.text e.domain back n (ext+503) v z) s := by
+        Link.AtPC e.text e.domain back n (ext+519) v z) s := by
   have final : streamFinal f = true := by
     cases mode : streamFinal f with
     | true => rfl
@@ -89,7 +89,7 @@ theorem BaseHandler.streamDigest
     by_cases one : i = 1
     · subst i; rfl
     exact (held i one quiet).trans (if_neg one).symm
-  have live : ExtensionOp.Frame e.domain t v (e.start+144) z :=
+  have live : ExtensionOp.Frame e.domain t v (e.start+154) z :=
     (current.frame.put 1 (v 1) (by decide)).keep saved (fun i lo hi =>
       same i (by omega) (by omega))
   have future := ready.scratch regs handler.space handler.arena handler.origin

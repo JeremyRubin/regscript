@@ -114,7 +114,7 @@ theorem ServiceView.read (view : ServiceView e svc st a)
 theorem ServiceView.access (view : ServiceView e svc st a)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (changed : ReadStep e.v m a)
-    (machine : t 10 = e.v 10) (sp : t 2+96 = e.v 2) :
+    (machine : t 10 = e.v 10) (sp : t 2+112 = e.v 2) :
     ∃ table, PolicyOp.Schnorr.Access e.text e.domain svc t m st.curve table := by
   have current := view.read entry changed
   obtain ⟨table, ptr, slots⟩ := current.table
@@ -132,7 +132,7 @@ theorem ServiceView.access (view : ServiceView e svc st a)
 theorem ServiceView.domain (view : ServiceView e svc st a)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (before : BeforeArgs e.v z a) (read : PolicyRead e.v m z)
-    (machine : t 10 = e.v 10) (sp : t 2+96 = e.v 2) (reader : t 11 = e.v 2+10088) :
+    (machine : t 10 = e.v 10) (sp : t 2+112 = e.v 2) (reader : t 11 = e.v 2+10088) :
     ∃ table, readLE m 8 (t 10+8) = table ∧ table+56 < 2^64 ∧
       Mapped e.domain 8 table ∧ Mapped e.domain 8 (table+56) ∧
       readLE m 8 table = svc.user ∧ readLE m 8 (table+56) = address svc.domainPC ∧

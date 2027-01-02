@@ -13,7 +13,7 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 1200000
 
 def chainInit (op : Alu) (w : Registers) :=
-  let src := op.plus (w 2) 192
+  let src := op.plus (w 2) 208
   let span := op.left (w 12) 4
   put (put (put w 13 src) 14 span) 14 (op.plus src span)
 
@@ -59,50 +59,50 @@ def chainDebit (op : Alu) (w : Registers) (spent : Nat) :=
   put (put t 11 (op.plus (t 13) (w 11))) 13 (op.addWord (w 19) 0)
 
 structure ChainFeeCode (code : List Insn) (start : Nat) : Prop where
-  check : ReadCheck code (start+245) (start+338)
-  count : ∀ op w, runSegment code op 4 (start+246) w =
-    .read 8 (op.plus (w 2) 136) fun n =>
-    .read 1 (op.plus (w 2) 104) fun packed =>
+  check : ReadCheck code (start+302) (start+401)
+  count : ∀ op w, runSegment code op 4 (start+303) w =
+    .read 8 (op.plus (w 2) 144) fun n =>
+    .read 1 (op.plus (w 2) 112) fun packed =>
       let t := put (put (put w 12 n) 10 packed) 11 (op.plus 0 0)
-      if n = 0 then .tail (address (start+259)) t else .tail (address (start+250)) t
-  first : ∀ op w, runSegment code op 3 (start+250) w =
-    .tail (address (start+253)) (chainInit op w)
-  sum : ∀ op w, runSegment code op 4 (start+253) w =
+      if n = 0 then .tail (address (start+316)) t else .tail (address (start+307)) t
+  first : ∀ op w, runSegment code op 3 (start+307) w =
+    .tail (address (start+310)) (chainInit op w)
+  sum : ∀ op w, runSegment code op 4 (start+310) w =
     .read 8 (op.plus (w 13) 0) fun len =>
       let t := chainAdd op w len
-      if t 13 ≠ w 14 then .tail (address (start+253)) t else .tail (address (start+257)) t
-  limit : ∀ op w, runSegment code op 2 (start+257) w =
+      if t 13 ≠ w 14 then .tail (address (start+310)) t else .tail (address (start+314)) t
+  limit : ∀ op w, runSegment code op 2 (start+314) w =
     let t := put w 13 (op.plus 0 62)
-    if t 13 < w 12 then .tail (address (start+337)) t else .tail (address (start+259)) t
-  shape : ∀ op w, runSegment code op 9 (start+259) w =
+    if t 13 < w 12 then .tail (address (start+400)) t else .tail (address (start+316)) t
+  shape : ∀ op w, runSegment code op 9 (start+316) w =
     let t := chainShape op w
-    if t 13 < t 11 then .tail (address (start+338)) t else .tail (address (start+268)) t
-  seed : ∀ op w, runSegment code op 2 (start+268) w =
-    .read 8 (op.plus (w 2) 56) fun size =>
+    if t 13 < t 11 then .tail (address (start+401)) t else .tail (address (start+325)) t
+  seed : ∀ op w, runSegment code op 2 (start+325) w =
+    .read 8 (op.plus (w 2) 64) fun size =>
       let t := put w 13 size
-      if size ≠ w 18 then .tail (address (start+338)) t else .tail (address (start+270)) t
-  stop : ∀ op w, runSegment code op 2 (start+270) w =
-    .read 1 (op.plus (w 2) 120) fun stop =>
+      if size ≠ w 18 then .tail (address (start+401)) t else .tail (address (start+327)) t
+  stop : ∀ op w, runSegment code op 2 (start+327) w =
+    .read 1 (op.plus (w 2) 128) fun stop =>
       let t := put w 16 stop
-      if stop < w 19 then .tail (address (start+337)) t else .tail (address (start+272)) t
-  rounds : ∀ op w, runSegment code op 1 (start+272) w =
-    .tail (address (start+273)) (put w 20 (op.subWord (w 16) (w 19)))
-  blocks : ∀ op w, runSegment code op 10 (start+273) w =
-    .tail (address (start+283)) (chainBlocks op w)
-  price : ∀ op w, runSegment code op 10 (start+283) w =
+      if stop < w 19 then .tail (address (start+400)) t else .tail (address (start+329)) t
+  rounds : ∀ op w, runSegment code op 1 (start+329) w =
+    .tail (address (start+330)) (put w 20 (op.subWord (w 16) (w 19)))
+  blocks : ∀ op w, runSegment code op 10 (start+330) w =
+    .tail (address (start+340)) (chainBlocks op w)
+  price : ∀ op w, runSegment code op 10 (start+340) w =
     .read 4 (op.plus (w 9) 20) fun left =>
-      .tail (address (start+293)) (chainPrice op w left)
-  balance : ∀ w, runSegment code rv 1 (start+293) w =
-    if w 10 < w 11 then .tail (address (start+337)) w else .tail (address (start+294)) w
-  debit : ∀ op w, runSegment code op 7 (start+294) w =
+      .tail (address (start+350)) (chainPrice op w left)
+  balance : ∀ w, runSegment code rv 1 (start+350) w =
+    if w 10 < w 11 then .tail (address (start+400)) w else .tail (address (start+351)) w
+  debit : ∀ op w, runSegment code op 7 (start+351) w =
     .read 4 (op.plus (w 9) 16) fun spent =>
       let t := chainDebit op w spent
       .write 4 (op.plus (w 9) 16) (op.low (t 11)) <|
       .write 4 (op.plus (w 9) 20) (op.low (t 10)) <|
-        if w 16 ≠ t 13 then .tail (address (start+441)) t else .tail (address (start+301)) t
-  empty : ∀ op w, runSegment code op 2 (start+301) w =
-    .read 8 (op.plus (w 2) 48) fun ptr =>
-      .tail (address (start+514)) (put w 12 ptr)
+        if w 16 ≠ t 13 then .tail (address (start+416)) t else .tail (address (start+358)) t
+  empty : ∀ op w, runSegment code op 2 (start+358) w =
+    .read 8 (op.plus (w 2) 56) fun ptr =>
+      .tail (address (start+531)) (put w 12 ptr)
 
 structure ChainShape (domain : Nat → Prop) (v w : Registers) (pc : Nat) (m : RAM)
     (n beginAt endAt width size total : Nat) : Prop extends Frame domain v w pc m where

@@ -31,10 +31,10 @@ theorem BaseHandler.writeJoinBits
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (abi : BaseArgs e.v t e.start b)
     (hit : Link.AtPC e.text e.domain s fuel uint u m)
-    (active : BaseOp.ByteCaller e.domain t u (e.start+265) m)
-    (fits : ∀ i, u i < 2^64) (link : u 1 = address (sites.base+495))
+    (active : BaseOp.Writer e.domain t u (e.start+273) m)
+    (fits : ∀ i, u i < 2^64) (link : u 1 = address (sites.base+546))
     (machine : u 10 = t 10) (dst : u 11 = t 13)
-    (value : u 12 = n) (size : u 13 = width) (big : u 14 = 0) (small : width ≤ 255) :
+    (value : u 12 = n) (size : u 13 = width) (big : u 14 = 0) (small : 1 ≤ width ∧ width ≤ 8) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s
       ((uintOutput n width).bind (writeValue st b))
       (e.live (invariant e (Cells e lengths storage)) k pos rest) := by
@@ -54,6 +54,7 @@ theorem BaseHandler.writeJoinBits
     ⟨ready.scratch entry handler.space handler.arena handler.origin (fun i away => same i (by omega)),
       caller.keep (fun i live => same i (by omega))⟩
   unfold uintOutput
+  simp only [small.1, small.2, true_and]
   split
   · rename_i valid
     rw [if_pos valid] at result
@@ -61,7 +62,7 @@ theorem BaseHandler.writeJoinBits
     obtain ⟨current, saved⟩ := prepared same
     have := call.sp
     have len : (VM.bigEndian n width).length = width := by simp [VM.bigEndian]
-    have invoke : WriteCall e s v a writer (uint+31) (b.toNat%16) (u 2-16) (VM.bigEndian n width) :=
+    have invoke : WriteCall e s v a writer (uint+26) (b.toNat%16) (u 2-16) (VM.bigEndian n width) :=
       ⟨call.fits, call.link, call.arg.trans (machine.trans abi.machine),
         call.dst.trans (dst.trans abi.dst), call.ptr, call.len, call.value, call.hit⟩
     have source : WriterSource e v (u 2-16) (VM.bigEndian n width) := fun _ => .inl (by omega)

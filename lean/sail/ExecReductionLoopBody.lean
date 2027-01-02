@@ -17,7 +17,7 @@ variable {domain : Nat → Prop} {s : Cpu} {v w t : Registers} {m : RAM}
   {x y flags : UInt8} {xs ys : List UInt8}
 
 def Right (domain : Nat → Prop) (m : RAM) (w : Registers) (vector : Bool) (ys : List UInt8) :=
-  if vector then SourceOp.Borrow domain m (w 19) ys
+  if vector then SourceOp.Borrow domain m (w 13) ys
   else ∃ pivot : UInt8, ys = List.replicate ys.length pivot ∧ w 11 = pivot.toNat
 
 theorem Right.first (r : Right domain m w vector (y::ys)) : Operand domain m w vector y := by
@@ -43,7 +43,7 @@ theorem Right.tail (r : Right domain m w vector (y::ys)) (a : Applied k vector w
     exact ⟨pivot, (List.cons.inj eq).2, right.trans reg⟩
   have := r.room
   rw [List.length_cons] at this
-  rw [right, show rv.plus (w 19) 1 = w 19+1 from Nat.mod_eq_of_lt (by omega)]
+  rw [right, show rv.plus (w 13) 1 = w 13+1 from Nat.mod_eq_of_lt (by omega)]
   exact r.tail
 
 theorem Loops.pair (code : Loops (loadLinked text 0) start)
@@ -62,7 +62,7 @@ theorem Loops.pair (code : Loops (loadLinked text 0) start)
 def Done (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers) (pc start : Nat)
     (m : RAM) (flags : UInt8) (total : Nat) :=
   ∃ n t, Writer domain v t pc m ∧ t 10 = flags.toNat ∧ t 12 = total ∧
-    Link.AtPC text domain s n (start+670) t m
+    Link.AtPC text domain s n (start+719) t m
 
 theorem Control.result (code : Control (loadLinked text 0) start)
     (image : Link.Image text)
@@ -72,11 +72,10 @@ theorem Control.result (code : Control (loadLinked text 0) start)
     Done text domain s v pc start m flags acc := by
   have pos : 0 < exitSteps k vector := by cases k <;> cases vector <;> decide
   have stable : Stable w (finished k vector rv w) := by
-    intro j h11 h12 _ _ _ _
+    intro j h11 h12 _ _ _
     cases k <;> cases vector <;> simp [finished, wide, accReg, put, h11, h12]
   refine ⟨_, _, stable.writer active, ?_, ?_, hit.then_tail image pos (code.finish k vector rv w)⟩
-  · exact (stable 10 (by decide) (by decide) (by decide) (by decide) (by decide)
-      (by decide)).trans flag
+  · exact (stable 10 (by decide) (by decide) (by decide) (by decide) (by decide)).trans flag
   have low (n : Nat) (h : n ≤ 520*8) : rv.right (rv.left n 48) 48 = n := by
     simp only [rv, slli, Nat.shiftLeft_eq, Nat.shiftRight_eq_div_pow]
     omega

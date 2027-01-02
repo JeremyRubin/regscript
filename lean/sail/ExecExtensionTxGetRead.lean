@@ -24,7 +24,7 @@ variable {writer : Nat} {values : UInt8 → Option Bytes}
 
 abbrev ReadyWords (text : List Nat) (domain : Nat → Prop) (word byte source : Nat)
     (v : Registers) (m : RAM) (values : UInt8 → Option Bytes) :=
-  Words text domain word byte source (v 2-112) (v 2) (v 10) (v 11) m values
+  Words text domain word byte source (v 2-48) (v 2+1256) (v 8) (v 18) m values
 
 def suffix (field : Nat) (sel : UInt8) (bs : Bytes) := if indexFlag field = 0 then bs else sel::bs
 def operand (values : UInt8 → Option Bytes) (field : Nat) (sel : UInt8) :=
@@ -32,49 +32,49 @@ def operand (values : UInt8 → Option Bytes) (field : Nat) (sel : UInt8) :=
 def result (tx : Link.Transaction) (values : UInt8 → Option Bytes) (field : Nat) (sel : UInt8) := (operand values field sel).bind fun i => payload tx field i
 
 theorem Code.readIndex (code : Code (loadLinked text 0) start word writer) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+10) w a)
-    (h : Live domain v w pc p len m a (sel::bs)) (rd : w 11 = v 11)
+    (hit : Link.AtPC text domain s fuel (start+84) w a)
+    (h : Live domain v w p len m a (sel::bs))
     (words : ReadyWords text domain word byte source v m values) (input : Reader domain v p len)
-    (indexed : indexFlag (v 13) ≠ 0)
-    (access : ∀ index, operand values (v 13) sel = some index →
+    (indexed : indexFlag (v 20) ≠ 0)
+    (access : ∀ index, operand values (v 20) sel = some index →
       Access text domain tx v p len table data index m) :
     Link.ThroughTransaction text domain tx
-      (Prepared text domain v pc p len start writer data m bs (result tx values (v 13) sel)) s := by
-  let t := put (put (put w 12 (rv.plus (w 2) 24)) 10 (rv.plus (w 9) 0)) 1 (address (start+14))
-  have entry : Link.AtPC text domain s (fuel+2+2) word t a :=
+      (Prepared text domain v p len start writer data m bs (result tx values (v 20) sel)) s := by
+  let t := put (put (put (put w 12 (rv.plus (w 2) 192)) 10 (rv.plus (w 8) 0))
+    11 (rv.plus (w 18) 0)) 1 (address (start+89))
+  have entry : Link.AtPC text domain s (fuel+3+2) word t a :=
     (hit.then_tail image (by decide) (code.args rv w)).then_tail image (by decide)
       (Replay.direct_call code.read _)
-  have frame : Nested.Frame domain v t 64 pc a := by
-    unfold t
-    iterate 3 refine Nested.Frame.put ?_ _ _ (by decide)
-    exact h.toFrame
-  have top : base v+64 = v 2 := h.stack.top
+  have frame : Restores v t := by
+    intro i ne quiet
+    have : i ≠ 10 ∧ i ≠ 11 ∧ i ≠ 12 := by simp [volatile] at quiet; omega
+    unfold t put
+    simp only [if_neg ne, if_neg this.1, if_neg this.2.1, if_neg this.2.2]
+    exact h.held i ne quiet
   have := h.stack.room
   have := h.fits
   have := h.above
-  have sp : t 2 = base v := frame.sp
-  have machine : t 10 = v 10 := (Nat.mod_eq_of_lt (hit.fits 9 (by decide))).trans h.machine
-  have out : t 12 = base v+24 := by
-    change rv.plus (w 2) 24 = _
-    rw [show w 2 = base v from h.sp]
+  have sp : t 2 = v 2 := h.sp
+  have machine : t 10 = v 8 := (Nat.mod_eq_of_lt (hit.fits 8 (by decide))).trans h.machine
+  have rd : t 11 = v 18 :=
+    (Nat.mod_eq_of_lt (hit.fits 18 (by decide))).trans (h.held 18 (by decide) rfl)
+  have out : t 12 = v 2+192 := by
+    change rv.plus (w 2) 192 = _
+    rw [h.sp]
     exact Nat.mod_eq_of_lt (by omega)
-  obtain ⟨_,u,z,held,status,done,current,written,same,keep⟩ := words.run image entry input h.same
-    h.data (pc := start+14) rfl machine rd (by omega) (by omega) (by omega)
-      (h.stack.range (by change base v-48 ≤ _; unfold Word.base; omega) (by unfold Word.base; omega))
-      (h.stack.range (by change base v-48 ≤ _; omega) (by omega))
-  have live : Live domain v u pc p len m z bs :=
-    ⟨frame.keep (fun i _ q => held i q)
-      (fun i lo hi => keep i (by omega) (by omega) (by omega)),
-      current,same,h.above,(held 9 rfl).trans h.machine,
-      (held 8 rfl).trans h.destination,(held 18 rfl).trans h.field⟩
+  obtain ⟨_,u,z,held,status,done,current,written,same,_⟩ := words.run image entry input h.same
+    h.data (pc := start+89) rfl machine rd (by omega) (by omega) (by omega)
+      (h.stack.range (by unfold Word.base; omega) (by unfold Word.base; omega))
+      (h.stack.range (by omega) (by omega))
+  have live : Live domain v u p len m z bs :=
+    ⟨h.stack, fun i ne q => (held i q).trans (frame i ne q), current, same, h.above⟩
   have branch := code.valid u
   rw [status] at branch
   rw [result,operand,if_neg indexed]
   cases eq : number values sel with
   | none =>
     rw [eq,if_pos (by simp)] at branch
-    exact .memory (.done (code.failure image (done.then_tail image (by decide) branch)
-      live (status.trans (by rw [eq]; rfl))))
+    exact .memory (.done (live.failure (done.then_tail image (by decide) branch) (status.trans (by rw [eq]; rfl))))
   | some x =>
     rw [eq,if_neg (by simp)] at branch
     have valid := access x.toNat (by rw [operand,if_neg indexed,eq]; rfl)
@@ -82,46 +82,40 @@ theorem Code.readIndex (code : Code (loadLinked text 0) start word writer) (imag
     exact code.query image (done.then_tail image (by decide) branch) live valid (written _ eq)
 
 theorem Code.run (code : Code (loadLinked text 0) start word writer) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel start v m)
-    (flag : v 14 = indexFlag (v 13))
-    (stack : Nested.Stack domain v 64 pc) (input : Reader domain v p len)
-    (dataIn : OperandReader (v 11) p len m (suffix (v 13) sel bs))
+    (hit : Link.AtPC text domain s fuel (start+81) v m)
+    (flag : rv.ltU (v 10) 7 = indexFlag (v 20))
+    (stack : Scratch domain v) (input : Reader domain v p len)
+    (dataIn : OperandReader (v 18) p len m (suffix (v 20) sel bs))
     (words : ReadyWords text domain word byte source v m values)
-    (access : ∀ index, operand values (v 13) sel = some index →
+    (access : ∀ index, operand values (v 20) sel = some index →
       Access text domain tx v p len table data index m) :
     Link.ThroughTransaction text domain tx
-      (Prepared text domain v pc p len start writer data m bs (result tx values (v 13) sel)) s := by
-  obtain ⟨entered,frame⟩ := Nested.enter stack image hit code.push
-  let w := put v 2 (base v)
-  let t := setup rv w
-  let a := storeLE (Nested.saved v 64 m) 8 (base v+24) 0
-  have top : base v+64 = v 2 := stack.top
-  have := stack.room
-  have := hit.fits 2 (by decide)
-  have next : Link.AtPC text domain s (fuel+5+5)
-      (if indexFlag (v 13) = 0 then start+15 else start+10) t a := by
-    apply entered.then_segment image (by decide)
-    rw [code.indexed]
-    change Link.Reaches domain (.write 8 (rv.plus (base v) 24) 0 _) _ _
-    rw [show rv.plus (base v) 24 = base v+24 from Nat.mod_eq_of_lt (by omega)]
+      (Prepared text domain v p len start writer data m bs (result tx values (v 20) sel)) s := by
+  let t := put v 11 (rv.plus 0 6)
+  let a := storeLE m 8 (v 2+192) 0
+  have := input.above
+  have := dataIn.room
+  have branch : 6 < v 10 ↔ indexFlag (v 20) = 0 := by
+    rw [← flag]
+    change 6 < v 10 ↔ (if v 10 < 7 then 1 else 0) = 0
+    split <;> omega
+  have next : Link.AtPC text domain s (fuel+3)
+      (if indexFlag (v 20) = 0 then start+90 else start+84) t a := by
+    apply hit.then_segment image (by decide)
+    rw [code.indexed,show rv.plus (v 2) 192 = v 2+192 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.store rfl ?_
-    change Link.Reaches _ (if v 14 = 0 then _ else _) _ _
-    rw [flag]
-    split <;> exact Link.Reaches.tail _ _ _ _
-  have locals : Nested.Frame domain v t 64 pc (Nested.saved v 64 m) := by
-    unfold t setup
-    iterate 3 refine Nested.Frame.put ?_ _ _ (by decide)
-    exact frame
-  have keep (i : Nat) (away : i < v 2-112 ∨ v 2 ≤ i) : a i = m i := by
-    unfold a
-    rw [store_outside _ _ _ _ _ (by omega)]
-    exact Nested.saved.keep (by decide) (by omega) (by change i < base v+(64-32) ∨ _; omega)
-  have live : Live domain v t pc p len m a (suffix (v 13) sel bs) :=
-    ⟨locals.keep (.refl _) (fun i lo hi => store_outside _ _ _ _ _ (by omega)),
-      input.keep dataIn keep,fun k away _ => keep k away,input.above,
-      Nat.mod_eq_of_lt (hit.fits 10 (by decide)),Nat.mod_eq_of_lt (hit.fits 12 (by decide)),
-      Nat.mod_eq_of_lt (hit.fits 13 (by decide))⟩
-  by_cases direct : indexFlag (v 13) = 0
+    change Link.Reaches _ (if 6 < v 10 then _ else _) _ _
+    by_cases direct : indexFlag (v 20) = 0
+    · rw [if_pos (branch.mpr direct), if_pos direct]
+      exact Link.Reaches.tail _ _ _ _
+    rw [if_neg (fun lt => direct (branch.mp lt)), if_neg direct]
+    exact Link.Reaches.tail _ _ _ _
+  have keep (i : Nat) (away : i < v 2-48 ∨ v 2+1256 ≤ i) : a i = m i :=
+    store_outside _ _ _ _ _ (by omega)
+  have live : Live domain v t p len m a (suffix (v 20) sel bs) :=
+    ⟨stack, fun i _ quiet => Preserved.put_reg v 11 (rv.plus 0 6) rfl i quiet,
+      input.keep dataIn keep,fun k away _ => keep k away,input.above⟩
+  by_cases direct : indexFlag (v 20) = 0
   · rw [if_pos direct] at next
     rw [suffix,if_pos direct] at live
     rw [result,operand,if_pos direct]
@@ -129,7 +123,7 @@ theorem Code.run (code : Code (loadLinked text 0) start word writer) (image : Li
       (read_store _ _ _ _ (by decide : 0 < 256^8))
   rw [if_neg direct] at next
   rw [suffix,if_neg direct] at live
-  exact code.readIndex image next live rfl words input direct access
+  exact code.readIndex image next live words input direct access
 
 end
 

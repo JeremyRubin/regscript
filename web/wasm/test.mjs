@@ -146,7 +146,7 @@ for (const {id: name} of signed) {
   assert.equal(finished.phase, "exit");
   assert.equal(finished.step, result.dispatches);
   if (["fips", "fips-funded", "hybrid-fips"].includes(name)) {
-    assert.equal(program.length, 167, name);
+    assert.equal(program.length, 157, name);
     assert.equal(stream.length, 7856, name + " reads only the standard signature");
     assert.equal(result.dispatches, 392, name);
     assert.equal(finished.banks[0].count, 0, name + " consumed all roots and digits");
@@ -396,7 +396,7 @@ for (const name of stringNames) {
   assert.ok(result.ok && !result.successMarker, name);
   assert.equal(result.hashCalls, 0);
 }
-assert.ok(runner.run({program: hex("083020ff075220"), stream: hex("")}).successMarker);
+assert.ok(runner.run({program: hex("0820d0375220"), stream: hex("")}).successMarker);
 
 const arrays = {program: assemble("EMPTY u8 m0[1]; FILL(z\"\") bytes2* m1[2]; FILL(0) u16 m2[3]; MAIN { CONST r0 0xcafe; BWRITE m2 1 r0; }"), stream: hex("")};
 assert.deepEqual(runner.debug(arrays, 0).banks, [
@@ -499,7 +499,7 @@ missingSignature.stream = missingSignature.stream.slice(0, 64);
 failedAt(missingSignature, "0040"); // The second READ of a 64-byte signature.
 const wrongSecondSignature = lightningInput(timeout);
 wrongSecondSignature.stream[127] ^= 1;
-failedAt(wrongSecondSignature, "bf24020003");
+failedAt(wrongSecondSignature, "54f203");
 const earlyTimeout = lightningInput(timeout);
 earlyTimeout.context.lockTime--;
 failedAt(earlyTimeout, "56");
@@ -583,7 +583,7 @@ failedAt({...withdraw, context: {...withdraw.context, sequence: withdraw.context
 
 const wrongSignature = trigger.stream.slice();
 wrongSignature[wrongSignature.length - 1] ^= 1;
-failedAt({...trigger, stream: wrongSignature}, "bf2408090e");
+failedAt({...trigger, stream: wrongSignature}, "54f89e");
 const redirected = recover.context.outputHex.slice(0, -2) + "00";
 failedAt({...recover, context: {...recover.context, outputHex: redirected}}, "ce0d");
 // The digest still authenticates both prehashed openings.
@@ -664,16 +664,16 @@ assert.equal(local("5501110202000613" + ringCheck, "0001" + zeroMessage).ok, fal
 
 // Python SighashContext.digest with CODEPOSITION after the one-byte directory.
 const sighashes = [
-  [0, "8bb4613c820ad56d9e31b1f26fbe1cae902aa0f3ed5ae139d2710f4fc861f414"],
-  [1, "aa062da4cbad78d6624bf67c06cc871819a6dc196e4d1fef92a1da094c82cd8a"],
-  [2, "78ed7f42bbadf21d878ce3c374ee0c43d3f5208d63d15c0c1d4b5e0db0c0b3e4"],
-  [3, "d895ef665b7b430421a2bbd0e4a9a1f4187922bd860582266d0089139dbeded4"],
-  [0x81, "99eac476c5d9593e5690c663144b6a613003b2f61edb6e0c7cbfcea30ed0c764"],
-  [0x82, "12a885a7fbe44890cedde5b77a8e8e524a34980999b434d6f3254f45d05eac67"],
-  [0x83, "3896ac34308954965020b7225c42139ab3ee2df34452b8be42fb46ab9df4c4be"],
+  [0, "dfcddadca5a72fa986a240146f4c5b4b1dea1121e018e7671bfc4df325ecf2be"],
+  [1, "75257c38db0952e3b00e538eafd598090431bdf569114bd6b74a5d790e766365"],
+  [2, "5fc78354f2b68aeb57be8914f61df41549e4924e752a337966f39a2b274a806a"],
+  [3, "e8d16e1df1c1773dc413339935a9d3332f40af427e565546c264ea7a962bd884"],
+  [0x81, "2d409a726a7ff74cbad0db4502ee47a3190bb1123f40230ceb7abf69486a9e83"],
+  [0x82, "9365df2867f0e7b9cabe91f572ac882b33ad712cfae196709c78eb94d5fe9f3c"],
+  [0x83, "b80db035b01c3af23215b28ed622d7a841709c0732dfbc3aa29b4f335b5776c4"],
 ];
 for (const [flag, digest] of sighashes) {
-  const code = Uint8Array.of(0, 0xd0, flag | 0x40, 0x01, 0x20, 0xc0, 0x01);
+  const code = assemble(`MAIN { SIGHASH r0 ${flag}|CODEPOSITION; READ r1 32; VERIFY_EQUAL r0 r1; }`);
   assert.ok(runner.run({program: code, stream: hex(digest)}).ok);
 }
 console.log(`WASM matched the reference for ${signed.length} signed spends and ${scan.length} scan vectors.`);

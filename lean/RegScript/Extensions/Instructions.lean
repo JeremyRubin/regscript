@@ -1,4 +1,4 @@
-import RegScript.Extensions.Alu
+import RegScript.Extensions.Packing
 import RegScript.Extensions.StreamingSha
 import RegScript.Extensions.TapPath
 import RegScript.Extensions.Trim
@@ -94,48 +94,55 @@ private def primary (header : UInt8) : Option Opcode :=
   else if header.toNat / 16 = 14 then some .chain
   else none
 
-/-- Newly assigned SPECSTR IDs are single-byte CompactSizes. The base
-reader continues to reject nonminimal encodings and handle other IDs. -/
+/-- The first field identifies TXGET and the seven SHA starting states
+inside the unary family. Other unary rows use ordinary execution. -/
 def opcode (header : UInt8) (tail : Bytes) : Option Opcode :=
   if let some op := primary header then some op
   else if header.toNat / 16 = 11 then
+    if tail.head? = some 0x32 then some .tapBranch else none
+  else if header.toNat / 16 = 13 then
     match tail.head? with
-    | some 0x30 => some .txGet
-    | some 0x32 => some .tapBranch
-    | _ => none
-  else if header.toNat / 16 = 2 then
-    match tail with
-    | escape :: id :: _ => if escape = 0xff ∧ 16 ≤ id ∧ id ≤ 22 then some .initial else none
-    | _ => none
+    | some tag =>
+      if 0x38 ≤ tag ∧ tag ≤ 0x3e then some .initial
+      else if tag / 16 = 4 then some .txGet else none
+    | none => none
   else none
 
-/-- Consume the family-b kind as part of the operands. The vector limit,
+def shortChain (tag : UInt8) : Bool := 0x80 ≤ tag && tag < 0xf0
+
+def chainWidth (wire : Bytes) : Option Nat := do
+  let first ← wire.head?
+  if shortChain first then return 4 + first.toNat / 16 % 8
+  return 5 + (← wire[4]?).toNat
+
+/-- Include the selector byte in the operand span. The vector limit,
 selector validity, bank availability and funding are execution checks. -/
 def Opcode.frame (op : Opcode) (dst : Nat) (wire : Bytes) : Option Wire.Frame :=
   match op with
   | .trim => do
     let region ← wire.head?
     Wire.fixed (if region &&& 0x80 = 0 then 3 else 1) wire
-  | .loadPath | .initial => Wire.fixed 2 wire
+  | .loadPath => Wire.fixed 2 wire
+  | .initial => Wire.fixed 1 wire
   | .txGet => do
-    let field ← wire[1]?
-    match query field with
+    let tag ← wire.head?
+    match query (tag % 16) with
     | none => some .success
-    | some (.direct _) => Wire.fixed 2 wire
-    | some (.indexed _) => Wire.fixed 3 wire
+    | some (.direct _) => Wire.fixed 1 wire
+    | some (.indexed _) => Wire.fixed 2 wire
   | .stream => do
     let fields ← StreamingSha.readFields wire
     Wire.fixed (fields.headerSize + fields.count) wire
   | .join => do
     let field ← wire.head?
     Wire.fixed (1 + field.toNat % 128) wire
-  | .chain => Wire.vector 4 wire
+  | .chain => do Wire.fixed (← chainWidth wire) wire
   | .tapBranch => if dst < 15 then Wire.fixed 4 wire else none
 
 def reader : ReleaseControl.FrameReader := fun d definition loops header tail =>
   match opcode header tail with
   | some op => (op.frame (header.toNat % 16) tail).map ReleaseControl.Frame.ordinary
-  | none => Alu.scan header tail fun _ => ReleaseControl.frame d definition loops header tail
+  | none => Packing.scan header tail fun _ => ReleaseControl.frame d definition loops header tail
 
 theorem Opcode.frame_parts (op : Opcode) (dst : Nat) (wire : Bytes) (f : Wire.Frame)
     (read : op.frame dst wire = some f) : f.partitions wire := by
@@ -153,8 +160,8 @@ theorem Opcode.frame_parts (op : Opcode) (dst : Nat) (wire : Bytes) (f : Wire.Fr
     exact fixed _ hit
   · obtain ⟨_,_,hit⟩ := Option.bind_eq_some_iff.mp read
     exact fixed _ hit
-  · unfold Wire.vector at read
-    split at read <;> first | exact fixed _ read | contradiction
+  · obtain ⟨_,_,hit⟩ := Option.bind_eq_some_iff.mp read
+    exact fixed _ hit
   · split at read <;> first | exact fixed _ read | contradiction
   · exact fixed _ read
 
@@ -168,7 +175,7 @@ theorem reader_parts (d : ReleaseControl.Directory) (definition : Option Nat) (l
   split at read
   · obtain ⟨fr,ok,rfl⟩ := Option.map_eq_some_iff.mp read
     exact Opcode.frame_parts _ _ _ fr ok
-  · rcases Alu.scan_cases read with ⟨read,_⟩ | rfl | ⟨x,y,rest,rfl,rfl,_,_⟩
+  · rcases Packing.scan_cases read with read | rfl | ⟨args,rest,rfl,rfl⟩
     · exact ReleaseControl.frame_parts _ _ _ _ _ _ read
     · trivial
     · rfl
@@ -178,20 +185,16 @@ private theorem opcode_append {header : UInt8} {args : Bytes} {op : Opcode}
     opcode header (args ++ rest) = some op := by
   cases direct : primary header
   case some => simpa [opcode, direct] using chosen
-  match args with
-  | _::_::_ => simpa [opcode] using chosen
-  | [a] =>
-    by_cases family : header.toNat / 16 = 11
-    · simpa [opcode, family] using chosen
-    simp [opcode, direct, family] at chosen
-  | [] => simp [opcode, direct] at chosen
+  cases args with
+  | cons a tail => simpa [opcode] using chosen
+  | nil => simp [opcode, direct] at chosen
 
 private theorem framed_opcode {header : UInt8} {wire args rest : Bytes} {op : Opcode}
     (chosen : opcode header wire = some op)
     (read : op.frame (header.toNat % 16) wire = some (.op args rest)) :
     opcode header args = some op := by
   have splitWire : wire = args ++ rest := Opcode.frame_parts _ _ _ _ read
-  have long {n : Nat} (ok : Wire.fixed n wire = some (.op args rest)) (large : 2 ≤ n) :
+  have long {n : Nat} (ok : Wire.fixed n wire = some (.op args rest)) (large : 1 ≤ n) :
       opcode header args = some op := by
     have len : args.length = n := by
       rw [Wire.CPolicyFrame.fixed_prefix] at ok
@@ -200,13 +203,7 @@ private theorem framed_opcode {header : UInt8} {wire args rest : Bytes} {op : Op
     rw [splitWire] at chosen
     cases args with
     | nil => simp at len; omega
-    | cons a tail =>
-      cases tail with
-      | nil => simp at len; omega
-      | cons b more =>
-        have same : opcode header ((a::b::more) ++ rest) = opcode header (a::b::more) := by
-          simp [opcode]
-        exact same.symm.trans chosen
+    | cons a tail => simpa [opcode] using chosen
   cases direct : primary header
   case some => simpa [opcode, direct] using chosen
   have secondary : op = .txGet ∨ op = .tapBranch ∨ op = .initial := by
@@ -278,7 +275,7 @@ theorem spending_sub_fee (ctx : TxGet.Context) (fits : TxGet.spendingTotal ctx.t
   simp [Host.le, ReleaseWords.word, VM.bigEndian, List.map_reverse]
 
 def txGet (ctx : TxGet.Context) (ord : Option Nat) (dst : Nat) : Op Unit := do
-  let selector ← liftM (query (← codeByte))
+  let selector ← liftM (query ((← codeByte) % 16))
   let field ← match selector with
     | .direct field => pure field
     | .indexed field => do pure (field (← ReleaseWords.readNumber (effects ord)).toNat)
@@ -324,9 +321,7 @@ def Opcode.perform (op : Opcode) (ctx : TxGet.Context) (host : ReleaseMachine.Ho
   | .loadPath =>
     let bank ← region
     TapPath.loadPath ctx bank (← ReleaseWords.readNumber (effects ord)).toNat
-  | .txGet =>
-    let _ ← codeByte
-    Extensions.txGet ctx ord dst
+  | .txGet => Extensions.txGet ctx ord dst
   | .stream => StreamingSha.stream dst ord
   | .join => StreamingSha.join dst ord
   | .chain => Extensions.chain host ord dst
@@ -338,17 +333,31 @@ def Opcode.perform (op : Opcode) (ctx : TxGet.Context) (host : ReleaseMachine.Ho
     if valid : dst < 15 then TapPath.tapBranch ⟨dst, valid⟩ node bank count.toNat
     else failure
   | .initial =>
-    let _ ← codeByte
-    let id := (← codeByte).toNat
-    write dst (← liftM initialStates[id - 16]?)
+    let tag ← codeByte
+    write dst (← liftM initialStates[tag.toNat - 0x38]?)
+
+/-- CHAIN stores the selector count inside its state tag whenever possible.
+The physical extent has already been recorded by the reader. Only execution
+checks whether an otherwise well-framed long spelling was necessary. -/
+def Opcode.operands (op : Opcode) (args : Bytes) : Option Bytes := do
+  if op != .chain then return args
+  let state :: start :: stop :: widths :: rest := args | none
+  if shortChain state then
+    return Packing.node state :: start :: stop :: widths :: (state / 16 % 8) :: rest
+  let count ← rest.head?
+  guard (count ≥ 7 ∨ !Packing.regOrWitness state)
+  return args
 
 def services (ctx : TxGet.Context) (host : ReleaseMachine.Host) : ReleaseControl.Effects State :=
   {ReleaseInterpreter.effects host with
     ordinary := fun ords offset header args =>
       match opcode header args with
-      | some op => framed (op.perform ctx host ords.head? (header.toNat % 16)) args
+      | some op =>
+        match op.operands args with
+        | some fields => framed (op.perform ctx host ords.head? (header.toNat % 16)) fields
+        | none => fun _ => none
       | none =>
-        match Alu.operands header args with
+        match Packing.operands header args with
         | some (h, operands) => ordinary host ords offset h operands
         | none => fun _ => none}
 

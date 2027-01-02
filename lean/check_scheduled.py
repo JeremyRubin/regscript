@@ -16,7 +16,7 @@ from policy_spends import transaction
 from register_auth import TxInput
 from register_deque import Routine, call_routine, deque_program
 from register_encoding import (Reduction, TxField, branch, constant, digits, join_segments, load_builtin_curve,
-                               loadpath, reduce_bytes, schnorr_verify, tapbranch, timelock, txget, verify, verify_equal)
+                               loadpath, reduce_bytes, schnorr_verify, sighash, tapbranch, timelock, txget, verify, verify_equal)
 from register_fips205 import emit
 from register_policy import TimelockMode
 from register_validation import RegisterInput, verify_register_transaction
@@ -102,8 +102,8 @@ def digit_cases():
     for count in (1, 32, 33, 64):
         program = deque_program([], policy_arg(0) + digits(1, 0, 0, 8, count) + verify(0x11))
         request, expected = funded(program, stream)
-        # Two entry ticks, three dispatches and eight units for ARG.
-        assert expected["spent"] == 2 + 3 + 8 + count
+        # The short DIGITS form fits the program into one eight-byte entry unit.
+        assert expected["spent"] == 1 + 3 + 8 + count
         yield f"digits count {count}", request, expected
     yield "digits short budget", request | {"ticks": request["ticks"] - 1}, REJECT
 
@@ -156,9 +156,9 @@ def routine_marker_cases():
         ("control 5a", b"\x5a"),
         ("control 5b", b"\x5b"),
         ("policy", bytes.fromhex("b003")),
-        ("reserved broadcast REDUCE", bytes.fromhex("a0ffff30")),
-        ("reserved vector REDUCE", bytes.fromhex("afffffff")),
-        ("unassigned SPECSTR", bytes.fromhex("20ff07")),
+        ("reserved broadcast REDUCE", bytes.fromhex("a000ff30")),
+        ("reserved vector REDUCE", bytes.fromhex("af00ffff")),
+        ("unassigned SPECSTR", bytes.fromhex("d037")),
         ("branch", branch(0, b"\xf0", b"\xb0")),
         ("repeat", bytes.fromhex("5000038ff820")),
     ):
@@ -176,7 +176,7 @@ def txget_cases():
         ("assigned", txget(0, TxField.VERSION), False),
         ("spending total", txget(0, TxField.SPENDING_TOTAL), False),
         ("transaction fee", txget(0, TxField.TX_FEE), False),
-        ("unassigned", bytes.fromhex("b0300f"), True),
+        ("unassigned", bytes.fromhex("d04f"), True),
     ):
         program = deque_program([], header + policy_arg(1) + verify(1))
         request, expected = funded(program, b"\x08" + (1).to_bytes(8, "little"), marker=marker)
@@ -317,7 +317,7 @@ def transaction_cases():
     secret = (1).to_bytes(32, "big")
     main = (call_routine(0) + load_builtin_curve(0)
             + constant(0, bip340.pubkey_gen(secret)) + emit(Op.READ, 1, 64)
-            + emit(Op.SIGHASH, 2, 0) + schnorr_verify(0, 1, 2))
+            + sighash(2, 0) + schnorr_verify(0, 1, 2))
     program = paged_program(main)
     item = choose(encode_program(program), program, 1)
     small = deque_program([], b"", contribution=1)

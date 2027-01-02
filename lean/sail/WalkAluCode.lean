@@ -16,7 +16,7 @@ variable {domain : Nat → Prop} {v u w : Registers} {pc p len start site byte f
 
 def addressRegs (op : Alu) (w : Registers) :=
   let t := put (put w 14 995) 13 (op.left (w 13) 1)
-  let t := put (put t 10 0x1c000) 10 (op.plus 0x1c000 (2^64-1316))
+  let t := put (put t 10 0x1c000) 10 (op.plus 0x1c000 312)
   put t 10 (op.plus (t 10) (t 13))
 
 def unpack (op : Alu) (w : Registers) (e : Nat) :=

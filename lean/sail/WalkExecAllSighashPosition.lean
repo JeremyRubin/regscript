@@ -34,7 +34,7 @@ include handler
 /-- Both invalidation and publication leave the walker's two saved
     frames intact. The cache in the release state changes with RAM. -/
 theorem BaseHandler.sighashCache
-    (abi : BaseArgs e.v t e.start b)
+    (abi : BaseArgs e.v t e.start b 423)
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (same : SighashWrites t a m) (current : SighashCache e.domain t a cache) :
@@ -53,15 +53,15 @@ theorem BaseHandler.sighashCache
 
 theorem BaseHandler.sighashPosition
     (code : BaseOp.Sighash.CacheCode (loadLinked e.text 0) sites.base)
-    (abi : BaseArgs e.v t e.start b)
+    (abi : BaseArgs e.v t e.start b 423)
     (ready : WriteState e lengths storage k (pos+2) rest st m work calls cursor)
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (ok : (VM.CCrypto.sighashSlot flag).toNat < 7)
-    (live : BaseOp.ByteCaller e.domain t u (e.start+265) m)
-    (byte : u 14 = flag.toNat) (index : u 19 = (VM.CCrypto.sighashSlot flag).toNat)
+    (live : BaseOp.ByteCaller e.domain t u (e.start+423) m)
+    (byte : rv.mask (u 11) 255 = flag.toNat) (index : u 19 = (VM.CCrypto.sighashSlot flag).toNat)
     (hit : if operand &&& 0x40 == 0 then
-        u 12 = 2^64-1 ∧ Link.AtPC e.text e.domain s fuel (sites.base+423) u m
-      else Link.AtPC e.text e.domain s fuel (sites.base+417) u m) :
+        u 12 = 2^64-1 ∧ Link.AtPC e.text e.domain s fuel (sites.base+482) u m
+      else Link.AtPC e.text e.domain s fuel (sites.base+375) u m) :
     let position := (VM.codePosition ((e.activation.origin e.dir)+pos) operand).toUInt32
     let i : Fin 7 := ⟨(VM.CCrypto.sighashSlot flag).toNat, ok⟩
     let a := SighashCache.selectRAM t m st.cache position
@@ -69,11 +69,11 @@ theorem BaseHandler.sighashPosition
     WriteState e lengths storage k (pos+2) rest {st with cache := next} a work calls cursor ∧
     WalkCaller e.domain e.v w t e.caller e.pc a e.site e.owner ∧
     SighashCache e.domain t a next ∧
-    ∃ r n, BaseOp.Sighash.Live e.domain t r (e.start+265) a i ∧ r 14 = flag.toNat ∧
+    ∃ r n, BaseOp.Sighash.Live e.domain t r (e.start+423) a i ∧ rv.mask (r 11) 255 = flag.toNat ∧
       r 12 = rv.signed 32 next.site.toNat ∧
       Link.AtPC e.text e.domain s n
-        (if next.mask &&& (1 <<< VM.CCrypto.sighashSlot flag) != 0 then sites.base+434
-          else sites.base+439) r a := by
+        (if next.mask &&& (1 <<< VM.CCrypto.sighashSlot flag) != 0 then sites.base+493
+          else sites.base+498) r a := by
   intro position i a next
   have entry := handler.ctrl.entry
   have image := handler.move.image

@@ -34,7 +34,7 @@ theorem Cells.pushSource
     (row : PushOp.Bank e.domain m (poolBase e.v+24 * id) lengths storage bank d first)
     (source : Borrow e.domain m p xs)
     (bounds : CellRegion e p xs)
-    (sp : e.v 2-writerDepth+16 ≤ u 2 ∧ u 2+40 ≤ e.v 2)
+    (sp : e.v 2-writerDepth+16 ≤ u 2 ∧ u 2+56 ≤ e.v 2)
     (pass : bank.shape.accepts xs = true) :
     let i := Deque.index first bank.values.length d.capacity
     let dest := slotPtr storage d i
@@ -72,7 +72,7 @@ theorem WriteState.pushedBank
     (decl : (residentBanks e.dir.banks)[id]? = some d)
     (row : PushOp.Bank e.domain m (poolBase e.v+24 * id) lengths storage bank d first)
     (pass : bank.shape.accepts xs = true)
-    (sp : e.v 2-writerDepth+16 ≤ u 2 ∧ u 2+40 ≤ e.v 2) :
+    (sp : e.v 2-writerDepth+16 ≤ u 2 ∧ u 2+56 ≤ e.v 2) :
     let i := Deque.index first bank.values.length d.capacity
     let dest := slotPtr storage d i
     let a := PushOp.committed u m (poolBase e.v+24 * id) lengths storage p xs bank d first

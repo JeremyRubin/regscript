@@ -30,9 +30,9 @@ private theorem savedWidth (h : Caller domain v pc p len) (w : Registers)
   iterate 7 rw [store_outside _ _ _ _ _ (by omega)]
 
 private theorem Long.saveScalar (r : Long text start site take)
-    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+64) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+385))
-    (input : OperandReader (v 12) p len a bs) (dst : w 8 = base v+40)
+    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+106) w a)
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+396))
+    (input : OperandReader (v 12) p len a bs) (dst : w 8 = base v+24)
     (inferred : w 10 = usual f b) (data : w 11 = ptr) (raw : w 12 = rv.signed 8 f.toNat)
     (scalar : w 9 ≠ w 14) (bounds : p ≤ ptr ∧ ptr+4 ≤ p+len)
     (borrow : Borrowed domain (layout.bottom v+8) ptr 4 a (f::x::b::d::bs)) :
@@ -56,9 +56,9 @@ private theorem Long.saveScalar (r : Long text start site take)
     inferred data selector borrow.fits (fun i lo hi => borrow.mapped i (by omega) (by omega)) width
 
 private theorem Long.indexScalar (r : Long text start site take)
-    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+60) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+385))
-    (input : OperandReader (v 12) p len a bs) (dst : w 8 = base v+40) (mode : w 9 = 0)
+    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+102) w a)
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+396))
+    (input : OperandReader (v 12) p len a bs) (dst : w 8 = base v+24) (mode : w 9 = 0)
     (inferred : w 10 = usual f b) (data : w 11 = ptr) (raw : w 12 = rv.signed 8 f.toNat)
     (bounds : p ≤ ptr ∧ ptr+4 ≤ p+len)
     (borrow : Borrowed domain (layout.bottom v+8) ptr 4 a (f::x::b::d::bs)) :
@@ -67,7 +67,7 @@ private theorem Long.indexScalar (r : Long text start site take)
   have scalar : Slice.index rv w x.toNat 9 ≠ Slice.index rv w x.toNat 14 := by
     change w 9 ≠ rv.plus 0 48
     rw [mode]; decide
-  have next : Link.AtPC text domain s (fuel+4) (site+64) (Slice.index rv w x.toNat) a := by
+  have next : Link.AtPC text domain s (fuel+4) (site+106) (Slice.index rv w x.toNat) a := by
     have := borrow.fits
     apply hit.then_segment r.reader.leaf.toImage (by decide)
     rw [r.reader.code.first, data, show rv.plus ptr 1 = ptr+1 from Nat.mod_eq_of_lt (by omega)]
@@ -84,23 +84,26 @@ private theorem Long.indexScalar (r : Long text start site take)
 
 theorem Long.scalarScan (r : Long text start site take)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+43) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+385))
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+396))
     (input : OperandReader (v 12) p len a bs) (nonnull : p ≠ 0)
-    (dst : w 8 = base v+40) (mode : w 9 = 0) (rd : w 10 = v 12) :
+    (dst : w 8 = base v+24) (mode : w 9 = 0) (rd : w 10 = v 12) :
     OperandStep text domain s v pc p len m (ReleaseSliceFields.frame .scalar [0] bs) := by
-  have setup := r.reader.code.span rv w
+  have test := r.reader.code.mode rv w
+  dsimp only at test
+  rw [mode, if_pos (by decide)] at test
+  have first := hit.then_tail r.reader.leaf.toImage (by decide) test
+  have second := first.then_tail r.reader.leaf.toImage (by decide) (r.reader.code.scalar rv _)
+  let t := put (put w 11 (rv.plus 0 48)) 11 (rv.plus 0 4)
+  have setup := r.reader.code.span rv t
   rw [Replay.direct_call r.reader.code.borrow] at setup
-  have call := hit.then_tail r.reader.leaf.toImage (by decide) setup
-  have args : Nested layout domain v pc u m (put (spanArgs rv w) 1 (address (site+49))) a := by
-    unfold spanArgs
-    iterate 5 refine Nested.write ?_ _ _ (by decide)
+  have call := second.then_tail r.reader.leaf.toImage (by decide) setup
+  have args : Nested layout domain v pc u m (put (spanArgs rv t) 1 (address (site+91))) a := by
+    unfold spanArgs t
+    iterate 4 refine Nested.write ?_ _ _ (by decide)
     exact n
-  have size : put (spanArgs rv w) 1 (address (site+49)) 11 = 4 := by
-    have val (op : Alu) : put (spanArgs op w) 1 (address (site+49)) 11 =
-        op.plus (op.ltU 0 (op.plus (w 9) (2^64-48))) 3 := rfl
-    rw [val, mode]; rfl
-  have out := r.span h call args link input nonnull (back := site+49) (next := site+50) rfl
-    dst rd size (slotAddress h n) r.reader.code.test
+  have size : put (spanArgs rv t) 1 (address (site+91)) 11 = 4 := rfl
+  have out := r.span h call args link input nonnull (back := site+91) (next := site+92) rfl
+    dst rd size (slotAddress (w := w) h n) r.reader.code.test
   by_cases good : 4 ≤ bs.length
   · rw [if_pos good] at out
     have bounds : p ≤ p+(len-bs.length) ∧ p+(len-bs.length)+4 ≤ p+len := by

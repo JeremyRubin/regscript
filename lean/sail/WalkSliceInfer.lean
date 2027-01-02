@@ -17,13 +17,13 @@ variable {domain : Nat → Prop} {v u w : Registers} {pc p len start site take f
   {m a : RAM} {s : Cpu} {text : List Nat} {bs : List UInt8} {f x b : UInt8}
 
 theorem Reader.first (r : Reader text start site take)
-    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+60) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+385))
-    (input : OperandReader (v 12) p len a bs) (dst : w 8 = base v+40) (short : w 9 = 48)
+    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+102) w a)
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+518))
+    (input : OperandReader (v 12) p len a bs) (dst : w 8 = base v+24) (short : w 9 = 48)
     (inferred : w 10 = usual f b) (field : w 12 = rv.signed 8 f.toNat) (data : w 11 = ptr)
     (borrow : Borrowed domain (layout.bottom v+8) ptr 3 a (f::x::b::bs)) :
     OperandStep text domain s v pc p len m (ReleaseSliceFields.frame .short [] (f::x::b::bs)) := by
-  have next : Link.AtPC text domain s (fuel+4) (site+66) (index rv w x.toNat) a := by
+  have next : Link.AtPC text domain s (fuel+4) (site+108) (index rv w x.toNat) a := by
     have := borrow.fits
     apply hit.then_segment r.leaf.toImage (by decide)
     rw [r.code.first, data, show rv.plus ptr 1 = ptr+1 from Nat.mod_eq_of_lt (by omega)]
@@ -44,13 +44,13 @@ theorem Reader.first (r : Reader text start site take)
 def Inferred (text : List Nat) (domain : Nat → Prop) (s : Cpu) (site : Nat)
     (v : Registers) (pc : Nat) (u : Registers) (m a : RAM)
     (mode ptr : Nat) (f b : UInt8) :=
-  ∃ cost w, Nested layout domain v pc u m w a ∧ w 8 = base v+40 ∧ w 9 = mode ∧
+  ∃ cost w, Nested layout domain v pc u m w a ∧ w 8 = base v+24 ∧ w 9 = mode ∧
     w 10 = usual f b ∧ w 12 = rv.signed 8 f.toNat ∧ w 11 = ptr ∧
-    Link.AtPC text domain s cost (site+60) w a
+    Link.AtPC text domain s cost (site+102) w a
 
 private theorem Reader.bits (r : Reader text start site take)
-    (hit : Link.AtPC text domain s fuel (site+55) w a)
-    (n : Nested layout domain v pc u m w a) (dst : w 8 = base v+40)
+    (hit : Link.AtPC text domain s fuel (site+97) w a)
+    (n : Nested layout domain v pc u m w a) (dst : w 8 = base v+24)
     (length : w 13 = b.toNat) (field : w 12 = rv.signed 8 f.toNat) (data : w 11 = ptr)
     (bits : ¬ 128 ≤ f.toNat) :
     Inferred text domain s site v pc u m a (w 9) ptr f b := by
@@ -70,8 +70,8 @@ private theorem Reader.bits (r : Reader text start site take)
   exact ⟨_, _, (n.write 10 _ (by decide)).write 10 _ (by decide), dst, rfl, value, field, data, next⟩
 
 theorem Reader.inferWidth {size : Nat} (r : Reader text start site take)
-    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+50) w a)
-    (n : Nested layout domain v pc u m w a) (dst : w 8 = base v+40)
+    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+92) w a)
+    (n : Nested layout domain v pc u m w a) (dst : w 8 = base v+24)
     (borrow : Borrowed domain (layout.bottom v+8) ptr size a (f::x::b::bs)) (enough : 3 ≤ size) :
     Inferred text domain s site v pc u m a (w 9) ptr f b := by
   let t := raw rv w ptr f.toNat b.toNat
@@ -80,7 +80,7 @@ theorem Reader.inferWidth {size : Nat} (r : Reader text start site take)
     iterate 4 refine Nested.write ?_ _ _ (by decide)
     exact n
   have test : Link.AtPC text domain s (fuel+5)
-      (if 128 ≤ f.toNat then site+60 else site+55) t a := by
+      (if 128 ≤ f.toNat then site+102 else site+97) t a := by
     have := h.top
     have := h.fits 2
     have := layout.top h

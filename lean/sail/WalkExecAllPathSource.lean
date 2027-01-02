@@ -25,9 +25,9 @@ include handler
 theorem BaseHandler.hashSource {slot ret : Nat}
     (abi : BaseArgs e.v v e.start b)
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
-    (live : HashOp.Frame e.domain v t (e.start+265) m)
+    (live : HashOp.Frame e.domain v t (e.start+273) m)
     (link : t 1 = address ret) (machine : t 10 = v 10) (byte : t 11 = sel.toNat)
-    (dest : t 12 = HashOp.base v+slot) (inside : slot+16 ≤ 1224)
+    (dest : t 12 = HashOp.base v+slot) (inside : slot+16 ≤ 1240)
     (hit : Link.AtPC e.text e.domain s fuel sites.source t m) :
     match SourceOp.value st.registers st.banks k.ids.head? sel with
     | none => SourceOp.Back e.text e.domain s t ret 0 m
@@ -85,12 +85,12 @@ theorem BaseHandler.hashSource {slot ret : Nat}
 private theorem BaseHandler.pathSource
     (layout : HashOp.Layout (loadLinked e.text 0) start)
     (code : PathNodeCode (loadLinked e.text 0) start sites.source take)
-    (caller : SliceCaller e v (e.start+265) b m) (abi : BaseArgs e.v v e.start b)
+    (caller : SliceCaller e v (e.start+273) b m) (abi : BaseArgs e.v v e.start b)
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
-    (args : PathArgs e.domain v w (e.start+265) m index width size mode)
+    (args : PathArgs e.domain v w (e.start+273) m index width size mode)
     (selector : w 11 = sel.toNat)
-    (hit : Link.AtPC e.text e.domain s fuel (start+104) w m) :
-    PathRead e s lengths storage k pos rest v m work calls index width size mode 120 (start+309)
+    (hit : Link.AtPC e.text e.domain s fuel (start+239) w m) :
+    PathRead e s lengths storage k pos rest v m work calls index width size mode 128 (start+366)
       ((SourceOp.value st.registers st.banks k.ids.head? sel).map fun xs => (xs, st)) := by
   have image := handler.move.image
   obtain ⟨t, live, link, machine, byte, dest, next⟩ := code.readSource image hit args selector
@@ -105,18 +105,18 @@ private theorem BaseHandler.pathSource
     rw [value] at read
     obtain ⟨a, ptr, current, same, span, _, r, held, one, back⟩ := read
     exact ⟨r, a, ptr, cursor, _, current, fun i away _ => same i away,
-      live.keep held (fun i lo _ => same i (by omega)), fun bad => False.elim ((by decide : (120:Nat) ≠ 104) bad),
+      live.keep held (fun i lo _ => same i (by omega)), fun bad => False.elim ((by decide : (128:Nat) ≠ 112) bad),
       span.ptr, span.size, span.pathBytes handler, code.fromSource image back one⟩
 
 theorem BaseHandler.readPathNode
     (layout : HashOp.Layout (loadLinked e.text 0) start)
     (code : PathNodeCode (loadLinked e.text 0) start sites.source take)
-    (caller : SliceCaller e v (e.start+265) b m) (abi : BaseArgs e.v v e.start b)
+    (caller : SliceCaller e v (e.start+273) b m) (abi : BaseArgs e.v v e.start b)
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
-    (args : PathArgs e.domain v w (e.start+265) m index width size mode)
+    (args : PathArgs e.domain v w (e.start+273) m index width size mode)
     (selector : w 11 = sel.toNat)
-    (hit : Link.AtPC e.text e.domain s fuel (if sel = 0xff then start+303 else start+104) w m) :
-    PathRead e s lengths storage k pos rest v m work calls index width size mode 120 (start+309)
+    (hit : Link.AtPC e.text e.domain s fuel (if sel = 0xff then start+360 else start+239) w m) :
+    PathRead e s lengths storage k pos rest v m work calls index width size mode 128 (start+366)
       (pathNode k.ids.head? sel size st) := by
   unfold pathNode
   split <;> rename_i marker
@@ -127,7 +127,7 @@ theorem BaseHandler.readPathNode
       omega
     obtain ⟨_, live, link, rd, amount, dest, next⟩ := code.stream handler.move.image hit args room
     exact handler.pathTake layout code.streamCheck caller abi ready live link rd amount dest
-      (by decide) (by decide) (fun bad => False.elim ((by decide : (120:Nat) ≠ 104) bad)) next
+      (by decide) (by decide) (fun bad => False.elim ((by decide : (128:Nat) ≠ 112) bad)) next
   rw [if_neg marker] at hit
   exact handler.pathSource layout code caller abi ready args selector hit
 

@@ -20,42 +20,42 @@ def segmentArgs (op : Alu) (w : Registers) :=
   put (put t 10 (op.plus (t 8) 0)) 11 (op.plus (t 18) 0)
 
 structure Calls (code : List Insn) (start byte segments writer : Nat) : Prop where
-  read : ∀ op w, runSegment code op 2 (start+44) w =
-    .tail (address (start+46)) (readerArgs op w)
-  byteCall : Replay.callTarget code (start+46) = some (address byte)
-  success : ∀ w, runSegment code rv 1 (start+48) w =
-    if w 10 = 0 then .tail (address (start+518)) w else .tail (address (start+49)) w
-  execute : ∀ op w, runSegment code op 2 (start+49) w =
+  read : ∀ op w, runSegment code op 2 (start+51) w =
+    .tail (address (start+53)) (readerArgs op w)
+  byteCall : Replay.callTarget code (start+53) = some (address byte)
+  success : ∀ w, runSegment code rv 1 (start+55) w =
+    if w 10 = 0 then .tail (address (start+530)) w else .tail (address (start+56)) w
+  execute : ∀ op w, runSegment code op 2 (start+56) w =
     .read 1 (op.plus (w 2) 17) fun tag =>
-      if w 19 = 0 then .tail (address (start+80)) (put w 10 tag)
-      else .tail (address (start+51)) (put w 10 tag)
-  one : ∀ op w, runSegment code op 2 (start+80) w =
+      if w 19 = 0 then .tail (address (start+115)) (put w 10 tag)
+      else .tail (address (start+58)) (put w 10 tag)
+  one : ∀ op w, runSegment code op 2 (start+115) w =
     let t := put w 11 (op.plus 0 1)
-    if w 10 ≠ t 11 then .tail (address (start+96)) t else .tail (address (start+82)) t
-  remaining : ∀ op w, runSegment code op 3 (start+82) w =
+    if w 10 ≠ t 11 then .tail (address (start+140)) t else .tail (address (start+117)) t
+  remaining : ∀ op w, runSegment code op 3 (start+117) w =
     .read 8 (op.plus (w 18) 8) fun len =>
     .read 8 (op.plus (w 18) 16) fun pos =>
       let t := put (put w 12 len) 11 pos
-      if pos ≥ len then .tail (address (start+96)) t else .tail (address (start+85)) t
-  peek : ∀ op w, runSegment code op 4 (start+85) w =
+      if pos ≥ len then .tail (address (start+140)) t else .tail (address (start+120)) t
+  peek : ∀ op w, runSegment code op 4 (start+120) w =
     .read 8 (op.plus (w 18) 0) fun p =>
     .read 1 (op.plus (op.plus p (w 11)) 0) fun b =>
       let t := put (put (put w 12 p) 11 (op.plus p (w 11))) 11 (op.signed 8 b)
-      if op.signedKey (op.signed 8 b) < op.signedKey 0 then .tail (address (start+96)) t
-      else .tail (address (start+89)) t
-  parts : ∀ op w, runSegment code op 6 (start+96) w =
-    .tail (address (start+102)) (segmentArgs op w)
-  listCall : Replay.callTarget code (start+102) = some (address segments)
-  writerCall : Replay.callTarget code (start+426) = some (address writer)
-  back : ∀ op w, runSegment code op 1 (start+428) w = .tail (address (start+518)) w
+      if op.signedKey (op.signed 8 b) < op.signedKey 0 then .tail (address (start+140)) t
+      else .tail (address (start+124)) t
+  parts : ∀ op w, runSegment code op 6 (start+140) w =
+    .tail (address (start+146)) (segmentArgs op w)
+  listCall : Replay.callTarget code (start+146) = some (address segments)
+  writerCall : Replay.callTarget code (start+449) = some (address writer)
+  back : ∀ op w, runSegment code op 1 (start+451) w = .tail (address (start+530)) w
 
 structure CopyCode (code : List Insn) (start policy : Nat) : Prop where
   call : ∀ w,
     let t := put (put (put (put w 12 21) 10 (rv.plus (w 8) 0))
         11 (rv.plus (w 18) 0)) 13 (rv.plus (w 9) 0)
-    runSegment code rv 6 (start+89) w =
-      .tail (address policy) (put t 1 (address (start+95)))
-  resume : ∀ w, runSegment code rv 1 (start+95) w = .tail (address (start+518)) w
+    runSegment code rv 6 (start+124) w =
+      .tail (address policy) (put t 1 (address (start+130)))
+  resume : ∀ w, runSegment code rv 1 (start+130) w = .tail (address (start+530)) w
 
 def overhead (op : Alu) (w : Registers) (n tag : Nat) :=
   let t := put (put w 10 n) 19 (op.signed 8 tag)
@@ -97,42 +97,42 @@ def output (op : Alu) (w : Registers) :=
   put (put t 11 (op.plus (w 9) 0)) 13 (op.plus (w 18) 0)
 
 structure Code (code : List Insn) (start : Nat) : Prop where
-  check : ∀ w, runSegment code rv 1 (start+104) w =
-    if w 10 = 0 then .tail (address (start+518)) w else .tail (address (start+105)) w
-  count : ∀ op w, runSegment code op 6 (start+105) w =
+  check : ∀ w, runSegment code rv 1 (start+148) w =
+    if w 10 = 0 then .tail (address (start+530)) w else .tail (address (start+149)) w
+  count : ∀ op w, runSegment code op 6 (start+149) w =
     .read 8 (op.plus (w 20) 0) fun n =>
     .read 1 (op.plus (w 2) 17) fun tag =>
       let t := overhead op w n tag
-      if n = 0 then .tail (address (start+118)) t else .tail (address (start+111)) t
-  first : ∀ op w, runSegment code op 3 (start+111) w =
-    .tail (address (start+114)) (initSum op w)
-  sum : ∀ op w, runSegment code op 4 (start+114) w =
+      if n = 0 then .tail (address (start+162)) t else .tail (address (start+155)) t
+  first : ∀ op w, runSegment code op 3 (start+155) w =
+    .tail (address (start+158)) (initSum op w)
+  sum : ∀ op w, runSegment code op 4 (start+158) w =
     .read 8 (op.plus (w 11) 0) fun len =>
       let t := addLength op w len
-      if t 11 ≠ t 12 then .tail (address (start+114)) t else .tail (address (start+118)) t
-  limit : ∀ op w, runSegment code op 2 (start+118) w =
+      if t 11 ≠ t 12 then .tail (address (start+158)) t else .tail (address (start+162)) t
+  limit : ∀ op w, runSegment code op 2 (start+162) w =
     let t := put w 11 (op.plus 0 520)
-    if t 11 < t 18 then .tail (address (start+517)) t else .tail (address (start+120)) t
-  fee : ∀ op w, runSegment code op 4 (start+120) w =
+    if t 11 < t 18 then .tail (address (start+529)) t else .tail (address (start+164)) t
+  fee : ∀ op w, runSegment code op 4 (start+164) w =
     .read 4 (op.plus (w 8) 20) fun left =>
       let t := balance op w left
-      if t 11 < t 12 then .tail (address (start+517)) t else .tail (address (start+124)) t
-  pay : ∀ op w, runSegment code op 5 (start+124) w =
+      if t 11 < t 12 then .tail (address (start+529)) t else .tail (address (start+168)) t
+  pay : ∀ op w, runSegment code op 5 (start+168) w =
     .read 4 (op.plus (w 8) 16) fun spent =>
       let t := debitWords op w spent
       .write 4 (op.plus (w 8) 16) (op.low (t 12)) <|
-      .write 4 (op.plus (w 8) 20) (op.low (t 11)) <| .tail (address (start+129)) t
-  test : ∀ w, runSegment code rv 1 (start+129) w =
-    if w 10 = 0 then .tail (address (start+422)) w else .tail (address (start+130)) w
-  beginCopy : ∀ op w, runSegment code op 5 (start+130) w =
-    .tail (address (start+181)) (setup op w)
-  framed : ∀ op w, runSegment code op 1 (start+181) w =
-    if op.signedKey (w 19) < op.signedKey 0 then .tail (address (start+152)) w
-    else .tail (address (start+182)) w
-  fields : ∀ op w, runSegment code op 8 (start+152) w =
+      .write 4 (op.plus (w 8) 20) (op.low (t 11)) <| .tail (address (start+173)) t
+  test : ∀ w, runSegment code rv 1 (start+173) w =
+    if w 10 = 0 then .tail (address (start+445)) w else .tail (address (start+174)) w
+  beginCopy : ∀ op w, runSegment code op 5 (start+174) w =
+    .tail (address (start+208)) (setup op w)
+  framed : ∀ op w, runSegment code op 1 (start+208) w =
+    if op.signedKey (w 19) < op.signedKey 0 then .tail (address (start+179)) w
+    else .tail (address (start+209)) w
+  fields : ∀ op w, runSegment code op 8 (start+179) w =
     .read 8 (op.plus (w 23) 0) fun n =>
-      .tail (address (start+160)) (prefixArgs op w n)
-  storePrefix : ∀ op w, runSegment code op 10 (start+160) w =
+      .tail (address (start+187)) (prefixArgs op w n)
+  storePrefix : ∀ op w, runSegment code op 10 (start+187) w =
     (.write 1 (op.plus (w 11) 0) (op.byte (w 12)) <|
     .write 1 (op.plus (w 11) 1) (op.byte (w 13)) <|
     .write 1 (op.plus (w 11) 2) (op.byte (w 14)) <|
@@ -141,30 +141,30 @@ structure Code (code : List Insn) (start : Nat) : Prop where
     .write 1 (op.plus (w 11) 5) (op.byte (w 17)) <|
     .write 1 (op.plus (w 11) 6) (op.byte (w 5)) <|
     .write 1 (op.plus (w 11) 7) (op.byte (op.right (w 12) 56)) <|
-      .tail (address (start+170)) (afterPrefix op w))
-  empty : ∀ w, runSegment code rv 1 (start+170) w =
-    if w 12 = 0 then .tail (address (start+184)) w else .tail (address (start+171)) w
-  copy : ∀ op w, runSegment code op 2 (start+171) w =
+      .tail (address (start+197)) (afterPrefix op w))
+  empty : ∀ w, runSegment code rv 1 (start+197) w =
+    if w 12 = 0 then .tail (address (start+211)) w else .tail (address (start+198)) w
+  copy : ∀ op w, runSegment code op 2 (start+198) w =
     .read 8 (op.plus (w 23) (2^64-8)) fun p =>
-      .tail (address (start+173)) (put (put w 11 p) 10 (op.plus (w 24) (w 22)))
-  memcpy : Replay.callTarget code (start+173) = some (address 49152)
-  resume : ∀ op w, runSegment code op 2 (start+175) w =
+      .tail (address (start+200)) (put (put w 11 p) 10 (op.plus (w 24) (w 22)))
+  memcpy : Replay.callTarget code (start+200) = some (address 49152)
+  resume : ∀ op w, runSegment code op 2 (start+202) w =
     .read 8 (op.plus (w 23) 0) fun n =>
     .read 8 (op.plus (w 20) 0) fun count =>
-      .tail (address (start+177)) (put (put w 11 n) 10 count)
-  next : ∀ op w, runSegment code op 4 (start+177) w =
+      .tail (address (start+204)) (put (put w 11 n) 10 count)
+  next : ∀ op w, runSegment code op 4 (start+204) w =
     let t := advance op w
-    if t 21 ≥ t 10 then .tail (address (start+422)) t else .tail (address (start+181)) t
-  length : ∀ op w, runSegment code op 2 (start+182) w =
+    if t 21 ≥ t 10 then .tail (address (start+445)) t else .tail (address (start+208)) t
+  length : ∀ op w, runSegment code op 2 (start+209) w =
     .read 8 (op.plus (w 23) 0) fun n =>
-      if n ≠ 0 then .tail (address (start+171)) (put w 12 n)
-      else .tail (address (start+184)) (put w 12 n)
-  skip : ∀ op w, runSegment code op 2 (start+184) w =
-    .tail (address (start+177)) (put w 11 (op.plus 0 0))
-  write : ∀ op w, runSegment code op 4 (start+422) w =
-    .tail (address (start+426)) (output op w)
-  zero : ∀ op w, runSegment code op 1 (start+517) w =
-    .tail (address (start+518)) (put w 10 (op.plus 0 0))
+      if n ≠ 0 then .tail (address (start+198)) (put w 12 n)
+      else .tail (address (start+211)) (put w 12 n)
+  skip : ∀ op w, runSegment code op 2 (start+211) w =
+    .tail (address (start+204)) (put w 11 (op.plus 0 0))
+  write : ∀ op w, runSegment code op 4 (start+445) w =
+    .tail (address (start+449)) (output op w)
+  zero : ∀ op w, runSegment code op 1 (start+529) w =
+    .tail (address (start+530)) (put w 10 (op.plus 0 0))
 
 end
 

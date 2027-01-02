@@ -23,29 +23,28 @@ variable {e : Main} {k : Scope} {st : State} {s : Cpu} {w t u q : Registers}
   {policy writer cell take reader : Nat} {sites : BaseSites}
   {site : BatchId.Site} {effects : ReleaseControl.Effects State} {defs : List Routine}
 
-variable {back : Cpu} {l r msg : UInt8} {reply : Option Bool}
+variable {back : Cpu} {ret : Nat} {header : UInt8} {reply : Option Bool}
 
 theorem BaseHandler.schnorrCheck
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (code : PolicyOp.Schnorr.ClaimCode (loadLinked e.text 0) policy sites.source)
-    (paid : Paid e (invariant e (Cells e lengths storage)) k pos b
-      ([36,l,r,msg] ++ rest) st s a z work calls cursor w)
-    (saved : WalkCaller e.domain e.v w t e.caller e.pc h e.site e.owner)
-    (call : PackedCall e.domain w t (e.site+216) (e.start+541) b 36 h)
+    (paid : Paid e (invariant e (Cells e lengths storage)) k pos header
+      (args ++ rest) st s a z work calls cursor w)
+    (call : SchnorrReturn e t ret b h)
     (spills : WalkSpills e.v m h) (read : ReadStep e.v m a)
-    (ready : WriteState e lengths storage k (pos+1+4) rest (dispatchState st) m
+    (ready : WriteState e lengths storage k (pos+1+args.length) rest (dispatchState st) m
       (Batch.unitCost work) (calls+1) cursor)
     (top : PolicyOp.base t+640 = t 2) (enough : cost ≤ (dispatchState st).remaining)
-    (out : PolicyOp.Schnorr.Result e.text e.domain t (e.start+541) policy
+    (out : PolicyOp.Schnorr.Result e.text e.domain t ret policy
       (receipt t m (bodyCost (Batch.unitCost work) cost)) reply back) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) back
       (signatureCheck (dispatchState st) b cost reply)
-      (e.live (invariant e (Cells e lengths storage)) k (pos+1+4) rest) := by
+      (e.live (invariant e (Cells e lengths storage)) k (pos+1+args.length) rest) := by
   have entry := handler.ctrl.entry
-  have sp := call.top.trans saved.args.sp
+  have sp := call.top
   obtain ⟨held,changed,state⟩ := policyMeter (next := bodyCost (Batch.unitCost work) cost)
-    entry (call.machine.trans saved.call.machine) spills read ready.state
-  have current := paid.writeState (args := [36,l,r,msg]) (rest := rest)
+    entry call.machine spills read ready.state
+  have current := paid.writeState (args := args) (rest := rest)
     entry handler.space handler.arena enough changed state
   obtain ⟨p,delta,result⟩ := out
   have live := current.scratch (z := p) entry handler.space handler.arena handler.origin
@@ -55,7 +54,7 @@ theorem BaseHandler.schnorrCheck
   cases reply with
   | none =>
     exact live.policyFinish handler (ok := false)
-      (saved.packedPolicyStatus handler.control.effect keep result)
+      (call.resume keep result)
   | some bit =>
     change PolicyOp.Schnorr.Completed _ _ _ _ _ _ _ bit at result
     unfold PolicyOp.Schnorr.Completed at result
@@ -66,13 +65,13 @@ theorem BaseHandler.schnorrCheck
     split <;> rename_i small
     · rw [if_pos small] at result
       obtain ⟨_,u,active,value,hit⟩ := result
-      have machine := call.machine.trans saved.call.machine
+      have machine := call.machine
       have room : t 10+352 ≤ 2^64 := by rw [machine,entry.machine]; exact entry.room
       let i : Register := ⟨t 13, by omega⟩
       have check := code.run (xs := st.registers i) handler.move.move.entry.toLayout
         handler.move.image hit active small room value
       have resolve : ∃ a, (∀ j, j < PolicyOp.base t+544 ∨ PolicyOp.base t+560 ≤ j → a j = p j) ∧
-          PolicyOp.Answer e.text e.domain back t (e.start+541) a
+          PolicyOp.Answer e.text e.domain back t ret a
             (st.registers i == ReleaseWords.predicate bit) := by
         apply check
         intro v n args ptr out next
@@ -89,9 +88,9 @@ theorem BaseHandler.schnorrCheck
       have next := live.scratch (z := a) entry handler.space handler.arena handler.origin
         (fun j away => same j (by omega))
       have held : WalkSpills e.v a h := fun j area => (same j (by omega)).trans (keep j area)
-      exact next.policyFinish handler (saved.packedPolicyStatus handler.control.effect held answer)
+      exact next.policyFinish handler (call.resume held answer)
     rw [if_neg small] at result
-    exact live.policyFinish handler (saved.packedPolicyStatus handler.control.effect keep result)
+    exact live.policyFinish handler (call.resume keep result)
 
 end
 

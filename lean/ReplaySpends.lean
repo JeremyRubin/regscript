@@ -75,7 +75,7 @@ private def check (r : Receipt) : IO Unit := do
       let body := envelope.program.drop (1 + timelockBytes)
       let key := ((body.drop 2).take 16) ++ ((body.drop 20).take 16)
       let header := [0x24, 16] ++ key.take 16 ++ [0x25, 16] ++ key.drop 16
-      unless envelope.program.head? == some 0 && body.length == 166 && body.take 36 == header &&
+      unless envelope.program.head? == some 0 && body.length == 156 && body.take 36 == header &&
           SLH128s.verify key msg envelope.stream && !(SLH128s.verify key edited envelope.stream) do
         throw (fail "Pure SHA2-128s signature or embedded key differs")
     -- A scanner can accept early with a smaller receipt. Check both

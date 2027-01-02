@@ -129,17 +129,17 @@ example (d : Directory) (mode : Option Nat) :
 #guard output [16,16,16,0xf0,0xb0,0xb0] 1 == none
 #guard output [16,16,16,0xb0,0xf0,0xb0] 2 == none
 #guard output [16,16,48,0xf0,0xb0] 2 == none
-#guard output [8,48,0x20,255,6,0xb0] 1 == none
-#guard output [8,48,0x20,255,7,0xb0] 1 == some []
+#guard output [8,32,0xd0,0x36,0xb0] 1 == none
+#guard output [8,32,0xd0,0x37,0xb0] 1 == some []
 #guard output [8,48,0x20,1,0xf0,0xb0] 1 == none
 
--- REDUCE needs both selectors and the entire flag byte. The last
+-- Long REDUCE needs both selectors and the entire flag byte. The last
 -- assigned mode still requires execution, including its source checks.
-#guard output [0,0xa0,0xff,0xff] == none
-#guard output [0,0xa0,0xff,0xff,0x2f,0xb0] == none
-#guard output [0,0xa0,0xff,0xff,0x30,0xb0] 0 == some []
-#guard output [8,64,0xa0,0xff,0xff,0xff,0xb0] 1 == some []
-#guard output [8,48,0xa0,0xff,0xff,0xff] 1 == none
+#guard output [0,0xa0,0x7f,0xff] == none
+#guard output [0,0xa0,0x7f,0xff,0x2f,0xb0] == none
+#guard output [0,0xa0,0x7f,0xff,0x30,0xb0] 0 == some []
+#guard output [8,64,0xa0,0x7f,0xff,0xff,0xb0] 1 == some []
+#guard output [8,48,0xa0,0x7f,0xff,0xff] 1 == none
 
 -- Literal bytes are opaque. The next offset counts the complete field.
 example (d : Directory) (definition : Option Nat) :
@@ -162,16 +162,16 @@ example (d : Directory) :
 #guard output [0,0x20,0] 1 == some []
 #guard output [0,0x20,3,0x21,255,7] 2 == some [0x21,255,7]
 #guard output [0,0x20,3,0x21,255,7] 1 == none
-#guard output [0,0x20,255,0] 5 == some (Hash.sha256 "TapLeaf".toUTF8.data.toList)
-#guard output [0,0x20,255,0] 4 == none
-#guard output [8,48,0x20,255,1,0x5c,0] 7 == some (Hash.sha256 "TapBranch".toUTF8.data.toList)
-#guard output [8,48,0x20,255,1,0x5c,0] 6 == none
-#guard output [0,0x20,255,2] 5 == some (Hash.sha256 "TapSighash".toUTF8.data.toList)
-#guard output [0,0x20,255,3] 5 == some (Hash.sha256 "TapTweak".toUTF8.data.toList)
-#guard output [0,0x20,255,4] 5 == some (Hash.sha256 "BIP0340/challenge".toUTF8.data.toList)
-#guard output [0,0x20,255,5] 5 == some (Hash.sha256 "RegisterScript/BIP340SCHNORR/expand".toUTF8.data.toList)
-#guard output [0,0x20,255,6] 5 == some (0 :: 30 :: "Bitcoin/P2MR/SLH-DSA-SHA2-128s".toUTF8.data.toList)
-#guard output [0,0x20,255,6] 4 == none
+#guard output [0,0xd0,0x30] 5 == some (Hash.sha256 "TapLeaf".toUTF8.data.toList)
+#guard output [0,0xd0,0x30] 4 == none
+#guard output [8,32,0xd0,0x31,0x5c,0] 7 == some (Hash.sha256 "TapBranch".toUTF8.data.toList)
+#guard output [8,32,0xd0,0x31,0x5c,0] 6 == none
+#guard output [0,0xd0,0x32] 5 == some (Hash.sha256 "TapSighash".toUTF8.data.toList)
+#guard output [0,0xd0,0x33] 5 == some (Hash.sha256 "TapTweak".toUTF8.data.toList)
+#guard output [0,0xd0,0x34] 5 == some (Hash.sha256 "BIP0340/challenge".toUTF8.data.toList)
+#guard output [0,0xd0,0x35] 5 == some (Hash.sha256 "RegisterScript/BIP340SCHNORR/expand".toUTF8.data.toList)
+#guard output [0,0xd0,0x36] 5 == some (0 :: 30 :: "Bitcoin/P2MR/SLH-DSA-SHA2-128s".toUTF8.data.toList)
+#guard output [0,0xd0,0x36] 4 == none
 #guard output ([0,0x20,252] ++ List.replicate 252 42) 33 == some (List.replicate 252 42)
 #guard output ([0,0x20,253,253,0] ++ List.replicate 253 42) 33 == some (List.replicate 253 42)
 #guard output ([0,0x20,253,252,0] ++ List.replicate 252 42) == none
@@ -252,7 +252,7 @@ private def literalRecord : Bytes := [0x5d,0,0,1,42,0xff]
 -- that page prevents the call. An unassigned selector ends preflight
 -- before either instruction can issue a logical page read.
 private def active (slot selector : UInt8) : Option (Nat × Bytes) := do
-  let code := program boundary [0xb1,0x30,selector,0x5c,1]
+  let code := program boundary [0xd1,0x40+selector,0x5c,1]
   let s ← ExecutionReads.activeRun context (some ⟨#[slot]⟩) host code [] 1000000
   return (s.dispatched, s.registers 1)
 

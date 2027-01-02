@@ -49,7 +49,7 @@ theorem readerRAM.input (room : sp+80 < 2^64) (first : readLE a 1 (sp+36) = x.to
 theorem PolicyCode.install (code : PolicyCode (loadLinked text 0) site policy)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel (site+63) w a)
     (room : w 2+80 < 2^64) (rom : KindTable domain a)
-    (safe : 0x1c2dc+10 ≤ w 2 ∨ w 2+80 ≤ 0x1c2dc)
+    (safe : 0x1c938+10 ≤ w 2 ∨ w 2+80 ≤ 0x1c938)
     (op : Extensions.Alu.kinds[w 10]? = some kind) (second : w 11 = y.toNat) :
     Link.AtPC text domain s (fuel+10) (site+73)
       (descriptorRegs rv w kind.toNat) (readerRAM a (w 2) y) := by
@@ -57,9 +57,9 @@ theorem PolicyCode.install (code : PolicyCode (loadLinked text 0) site policy)
   have mode : w 10 < 10 := (Array.getElem?_eq_some_iff.mp op).choose
   have size (n : Nat) (h : n ≤ 37) : rv.plus (w 2) n = w 2+n :=
     Nat.mod_eq_of_lt (by omega)
-  have addr : rv.plus (rv.plus (rv.plus 0x1c000 732) (w 10)) 0 = 0x1c2dc + w 10 := by
-    change rv.plus (rv.plus 0x1c2dc (w 10)) 0 = _
-    rw [show rv.plus 0x1c2dc (w 10) = 0x1c2dc + w 10 from Nat.mod_eq_of_lt (by omega)]
+  have addr : rv.plus (rv.plus (rv.plus 0x1d000 (2^64-1736)) (w 10)) 0 = 0x1c938 + w 10 := by
+    change rv.plus (rv.plus 0x1c938 (w 10)) 0 = _
+    rw [show rv.plus 0x1c938 (w 10) = 0x1c938 + w 10 from Nat.mod_eq_of_lt (by omega)]
     exact Nat.mod_eq_of_lt (by omega)
   apply hit.then_segment image (by decide)
   rw [code.setup, addr, size 37 (by decide), second]

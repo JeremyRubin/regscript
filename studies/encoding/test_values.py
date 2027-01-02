@@ -43,10 +43,10 @@ class ValueTests(unittest.TestCase):
         second = ("AND", "INVERT", "NOT")
         self.assertEqual(bases(), [first, second])
         for kept, costs in [
-            (first, {"AND": (21, 7, 1), "XOR": (21, 7, 1), "MOVE": (3, 1, 0),
-                     "BOOLAND": (12, 4, 1), "BOOLOR": (9, 3, 0)}),
-            (second, {"OR": (24, 8, 1), "XOR": (24, 8, 1), "MOVE": (3, 1, 0),
-                      "BOOLAND": (15, 5, 1), "BOOLOR": (12, 4, 1)}),
+            (first, {"AND": (17, 7, 1), "XOR": (18, 7, 1), "MOVE": (3, 1, 0),
+                     "BOOLAND": (9, 4, 1), "BOOLOR": (7, 3, 0)}),
+            (second, {"OR": (20, 8, 1), "XOR": (20, 8, 1), "MOVE": (3, 1, 0),
+                      "BOOLAND": (11, 5, 1), "BOOLOR": (9, 4, 1)}),
         ]:
             for target, expected in costs.items():
                 self.check_program(target, expected, kept=kept)
@@ -57,12 +57,12 @@ class ValueTests(unittest.TestCase):
         self.check_program("MOVE", (3, 1, 0))
         self.check_program("AND", (9, 3, 0))
         self.check_program("OR", (9, 3, 0))
-        self.check_program("XOR", (12, 4, 1))
+        self.check_program("XOR", (11, 4, 1))
         self.assertIsNone(shortest("INVERT"))
 
     def test_truth(self):
         self.check_program("NOT", (6, 2, 0))
         self.check_program("BOOLOR", (6, 2, 0))
-        self.check_program("BOOLAND", (9, 3, 1))
+        self.check_program("BOOLAND", (8, 3, 1))
         for op in ("NOT", "BOOLOR", "BOOLAND"):
             self.check_program(op, (3, 1, 0), boolean_words=True)

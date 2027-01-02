@@ -44,7 +44,7 @@ theorem BaseHandler.tap
     (compress : Sha.Update.Code (loadLinked e.text 0) update)
     (write : StepWriter e lengths storage writer)
     (bytes : e.bytes = rodata) (back : address (word+17) < 2^64)
-    (below : 0x1c550 ≤ e.v 2-execStackDepth) :
+    (below : 0x1cbb0 ≤ e.v 2-execStackDepth) :
     TapBody svc e lengths storage host defs ext := by
   intro k pos b args rest st s a m work calls cursor w t u family fields entry
   obtain ⟨dst,src,id,sel,rfl⟩ := tapFields fields
@@ -86,7 +86,7 @@ variable {domain : Nat → Prop} {caller : Registers} {owner workspace length pc
 
 theorem Setup.tapBody
     (env : Setup domain v caller pc program workspace slots 520 m work)
-    (below : 0x1c550 ≤ v 2-execStackDepth) :
+    (below : 0x1cbb0 ≤ v 2-execStackDepth) :
     TapBody svc
       (releaseAt domain v caller pc owner program dir workspace 520 length m work act)
       lengths storage host defs extensionPC := by

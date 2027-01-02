@@ -17,36 +17,40 @@ variable {e : Main} {k : Scope} {st : State} {s : Cpu} {w t u : Registers}
   {b format sel : UInt8} {work : Work} {calls : UInt32} {args rest xs out : Bytes}
   {policy writer cell take reader : Nat} {sites : BaseSites}
   {site : BatchId.Site} {effects : ReleaseControl.Effects State} {defs : List Routine}
-  {byte slice product bank : Nat}
+  {byte : Nat}
 
 variable (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
-  (packed : PackedCode e.text e.start byte policy slice product bank)
+  (unary : Unary.Linked e.text e.bytes e.addr e.start byte policy)
   (route : PolicyOp.Words.Route e.text e.bytes e.addr policy)
   (write : StepWriter e lengths storage writer)
   (readCode : PolicyOp.Pack.ReadCode (loadLinked e.text 0) policy sites.operand sites.byte)
 
-include handler packed route write readCode
+include handler unary route write readCode
 
 theorem BaseHandler.packCompact (code : PolicyOp.Pack.Code (loadLinked e.text 0) policy)
-    (model : PackEffects effects) (family : b.toNat/16 = 11) :
-    OrdinaryStep e (Cells e lengths storage) effects defs k pos b [44,sel] rest := by
-  intro st s a z work calls cursor w paid
-  have read := handler.packRead (kind := 44) (sel := sel) (format := 0) (rest := rest)
-    packed route readCode family (.inl rfl) paid
-  rw [model.compact _ _ _ _ (dispatchState st) family paid.data.2.clean, packCompactResult]
+    (entered : UnaryEntry e policy k (pos+1+args.length) b 44 sel format rest s z
+      (Batch.unitCost work) (calls+1) w)
+    (paid : Paid e (invariant e (Cells e lengths storage)) k pos b
+      (args ++ rest) st s a z work calls cursor w) :
+    Run (e.model (invariant e (Cells e lengths storage)) effects defs) s
+      (packCompactResult k.ids.head? b sel (dispatchState st))
+      (e.live (invariant e (Cells e lengths storage)) k (pos+1+args.length) rest) := by
+  have read := handler.packRead (kind := 44) (sel := sel) (format := format) (rest := rest)
+    unary route readCode (.inl rfl) entered paid
+  unfold packCompactResult
   change Run _ _ ((SourceOp.value st.registers st.banks k.ids.head? sel).bind _) _
   cases which : SourceOp.value st.registers st.banks k.ids.head? sel <;> rw [which] at read
   · exact Link.ThroughMemory.done read
   rename_i xs
   dsimp only at read
-  rw [if_neg (by decide)] at read
+  rw [if_neg (fun h => h.1 rfl)] at read
   obtain ⟨t, m, u, _, _, caller, sp, machine, _, dst, changed, ready,
     active, state, span, _, _, hit⟩ := read
   have result := code.run handler.move.move.entry.toLayout handler.move.image hit active state span
   obtain ⟨_, small, cost⟩ := packFee.compact (VM.unsigned xs.reverse).toUInt64
   dsimp only at result
   rw [cost] at result
-  exact handler.finishPack (args := [44,sel]) (rest := rest) (xs := xs) write paid caller sp
+  exact handler.finishPack (args := args) (rest := rest) (xs := xs) unary write paid caller sp
     machine dst changed ready small result
 
 end

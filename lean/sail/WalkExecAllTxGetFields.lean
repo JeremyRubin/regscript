@@ -19,52 +19,30 @@ variable {b field sel : UInt8} {args rest xs : Bytes}
 
 open ExtensionOp.TxGet
 
-theorem txFields
-    (read : Extensions.Opcode.txGet.frame (b.toNat%16) ((0x30::args)++rest) =
-      some (.op (0x30::args) rest)) :
-    ∃ field sel, args = field :: suffix field.toNat sel [] ∧ field.toNat ≤ 14 := by
-  cases args with
-  | nil =>
-    cases rest with
-    | nil => contradiction
-    | cons field rest =>
-      simp only [List.cons_append,List.nil_append,Extensions.Opcode.frame,List.getElem?_cons_succ,
-        List.getElem?_cons_zero,bind,Option.bind] at read
-      cases q : Extensions.query field with
-      | none => simp [q] at read
-      | some x =>
-        rw [q] at read
-        cases x with
-        | direct f =>
-          have bad := fixedWidth (n := 2) (tail := 0x30::field::rest) (args := [0x30])
-            (rest := field::rest) read
-          contradiction
-        | indexed f =>
-          have bad := fixedWidth (n := 3) (tail := 0x30::field::rest) (args := [0x30])
-            (rest := field::rest) read
-          contradiction
-  | cons field tail =>
-    have shape := txShape field
-    simp only [List.cons_append,Extensions.Opcode.frame,List.getElem?_cons_succ,
-      List.getElem?_cons_zero,bind,Option.bind] at read
-    cases q : Extensions.query field with
-    | none => simp [q] at read
-    | some x =>
-      rw [q] at shape read
-      cases x with
-      | direct f =>
-        change indexFlag field.toNat = 0 ∧ field.toNat ≤ 14 at shape
-        have size := fixedWidth (n := 2) (tail := 0x30::field::(tail++rest))
-          (args := 0x30::field::tail) (rest := rest) read
-        simp only [List.length_cons] at size
-        exact ⟨field,0,by simp [suffix,shape.1,List.length_eq_zero_iff.mp (show tail.length = 0 by omega)],shape.2⟩
-      | indexed f =>
-        change indexFlag field.toNat = 1 ∧ field.toNat ≤ 14 at shape
-        have size := fixedWidth (n := 3) (tail := 0x30::field::(tail++rest))
-          (args := 0x30::field::tail) (rest := rest) read
-        match tail with
-        | [sel] => exact ⟨field,sel,by simp [suffix,shape.1],shape.2⟩
-        | [] | _::_::_ => simp at size
+theorem txFields {tag : UInt8}
+    (read : Extensions.Opcode.txGet.frame (b.toNat%16) ((tag::args)++rest) =
+      some (.op (tag::args) rest)) :
+    ∃ sel, args = suffix (tag % 16).toNat sel [] ∧ (tag % 16).toNat ≤ 14 := by
+  let field := tag % 16
+  have shape := txShape field
+  simp only [List.cons_append, Extensions.Opcode.frame, List.head?_cons, bind, Option.bind] at read
+  cases q : Extensions.query (tag % 16) with
+  | none => simp [q] at read
+  | some x =>
+    unfold field at shape
+    rw [q] at shape read
+    cases x with
+    | direct f =>
+      change indexFlag field.toNat = 0 ∧ field.toNat ≤ 14 at shape
+      have size := fixedWidth (n := 1) (tail := tag::(args++rest)) (args := tag::args) (rest := rest) read
+      simp only [List.length_cons] at size
+      exact ⟨0,by rw [suffix,if_pos shape.1,List.length_eq_zero_iff.mp (show args.length = 0 by omega)],shape.2⟩
+    | indexed f =>
+      change indexFlag field.toNat = 1 ∧ field.toNat ≤ 14 at shape
+      have size := fixedWidth (n := 2) (tail := tag::(args++rest)) (args := tag::args) (rest := rest) read
+      match args with
+      | [sel] => exact ⟨sel,by rw [suffix,if_neg (by rw [shape.1]; decide)],shape.2⟩
+      | [] | _::_::_ => simp at size
 
 end
 

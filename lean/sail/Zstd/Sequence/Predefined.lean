@@ -35,8 +35,8 @@ private theorem Site.params (site : Site domain w m input) (mode : w 14 = 0) :
   have := site.above
   have := site.location
   have := site.dest
-  have span : 0x1100 ≤ rodata.length := by decide +kernel
-  have base : dataAddress = 0x1b658 := rfl
+  have span : 0x1118 ≤ rodata.length := by decide +kernel
+  have base : dataAddress = 0x1bca0 := rfl
   have loc : sp w = w 2-16 := rfl
   exact ⟨site.index, mode, by omega, fun i lo hi => site.stack i (by omega) (by omega),
     site.rom, .inl (by omega), by omega, .inr (by omega)⟩

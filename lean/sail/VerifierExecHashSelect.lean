@@ -8,7 +8,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem hash_select : HashOp.SelectCode code 6631 2345 3561 := by
+theorem hash_select : HashOp.SelectCode code 6982 2548 := by
   refine ⟨?_, ?_, ⟨?_, ?_⟩, ⟨?_, ?_⟩⟩
   all_goals intros
   all_goals first | rw [Indexed.replay_eq] | rw [Indexed.direct_eq]

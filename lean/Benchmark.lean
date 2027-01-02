@@ -127,9 +127,8 @@ private def standaloneOp (op : Extensions.Opcode) (host : ReleaseMachine.Host)
     if valid : dst < 15 then Extensions.TapPath.tapBranch ⟨dst, valid⟩ node id count.toNat
     else failure
   | .initial => do
-    let _ ← ReleaseMachine.codeByte
-    let id := (← ReleaseMachine.codeByte).toNat
-    ReleaseMachine.write dst (← liftM Extensions.initialStates[id - 16]?)
+    let tag ← ReleaseMachine.codeByte
+    ReleaseMachine.write dst (← liftM Extensions.initialStates[tag.toNat - 0x38]?)
 
 private theorem standaloneOp_eq (op : Extensions.Opcode) (host : ReleaseMachine.Host)
     (ord : Option Nat) (dst : Nat) (ctx : Extensions.TxGet.Context) :
@@ -141,8 +140,14 @@ private def standaloneEffects (host : ReleaseMachine.Host) : ReleaseControl.Effe
   {ReleaseInterpreter.effects host with
     ordinary := fun ords offset header args =>
       match Extensions.opcode header args with
-      | some op => ReleaseMachine.framed (standaloneOp op host ords.head? (header.toNat % 16)) args
-      | none => ReleaseMachine.ordinary host ords offset header args}
+      | some op =>
+        match op.operands args with
+        | some fields => ReleaseMachine.framed (standaloneOp op host ords.head? (header.toNat % 16)) fields
+        | none => fun _ => none
+      | none =>
+        match Extensions.Packing.operands header args with
+        | some (h, fields) => ReleaseMachine.ordinary host ords offset h fields
+        | none => fun _ => none}
 
 private def runOnce (verify : Resident.Verify)
     (input : IO.Ref Case) : IO Unit := do

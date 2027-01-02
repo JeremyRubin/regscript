@@ -2,9 +2,8 @@ import WalkExecAllBaseFetch
 import WalkExecAllJoinBitsCompute
 import ExecJoinBitsRead
 
-/-! Once both selectors resolve, the descriptor slots and the two
-  field bytes are disjoint. A short circuit can stop the reader
-  before the end of the instruction. -/
+/-! Read the entire packed JOIN_BITS payload. The byte reader advances
+  by three on all paths, including an out-of-range shift. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
@@ -15,82 +14,96 @@ set_option maxHeartbeats 1200000
 open ReleaseBatch ReleaseControl Verifier CSource.Charge
 
 variable {e : Main} {k : Scope} {st : State} {s : Cpu} {w t u q : Registers}
-  {a z m h : RAM} {lengths storage slots pos cursor ptr fuel pc cost : Nat}
-  {b hi lo off sel : UInt8} {work : Work} {calls : UInt32} {args rest xs : Bytes}
-  {policy writer cell take reader : Nat} {sites : BaseSites}
-  {site : BatchId.Site} {effects : ReleaseControl.Effects State} {defs : List Routine}
+  {a z m : RAM} {lengths storage slots pos cursor fuel : Nat}
+  {b l r shift : UInt8} {work : Work} {calls : UInt32} {rest : Bytes}
+  {sites : BaseSites}
 
-variable {l r shift width : UInt8} {uint p i : Nat} {ys : Bytes}
-
-variable (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
-
-include handler
-
-theorem BaseHandler.rejectBase
-    (paid : Paid e (invariant e (Cells e lengths storage)) k pos b (args++rest)
-      st s a z work calls cursor w)
-    (before : BeforeArgs e.v m a)
-    (initial : BaseEntry e sites.base k pos b args rest s w t q m (Batch.unitCost work) (calls+1))
-    (same : ∀ i, (i < BaseOp.base t ∨ t 2 ≤ i) → (i < t 11+16 ∨ t 11+24 ≤ i) → h i = m i)
-    (answer : PolicyOp.Answer e.text e.domain s t (e.start+265) h false) :
-    Run (e.model (invariant e (Cells e lengths storage)) effects defs) s none
-      (e.live (invariant e (Cells e lengths storage)) k (pos+1+args.length) rest) := by
-  have := initial.abi.sp
-  have := initial.abi.reader
-  have := initial.active.stack.top
-  have changed : ReadStep e.v h m := fun i area rd _ => same i (by omega) (by omega)
-  have caller := initial.caller.keep (a := h) (fun i live => same i (by omega) (by omega))
-  have status := baseStatus handler.links caller answer
-  have finish := handler.control.finish
-  have failed := status.failed finish.status finish.image (by decide) (by decide)
-  exact Link.ThroughMemory.done (paid.before.reject ⟨_, changed.range.trans before.control.range,
-    failed.free finish.status finish.exit finish.image⟩)
-
-theorem BaseHandler.joinFields
-    (code : BaseOp.JoinRead (loadLinked e.text 0) sites.base sites.byte sites.operand)
-    (words : BaseOp.JoinWords (loadLinked e.text 0) sites.base)
-    (shiftCode : BaseOp.JoinBitsShift (loadLinked e.text 0) sites.base uint)
-    (store : Uint.Code (loadLinked e.text 0) uint writer)
-    (write : StepWriter e lengths storage writer)
-    (paid : Paid e (invariant e (Cells e lengths storage)) k pos b ([l,r,shift,width]++rest)
-      st s a z work calls cursor w)
-    (before : BeforeArgs e.v m a)
-    (initial : BaseEntry e sites.base k pos b [l,r,shift,width] rest s w t q m
+theorem BaseEntry.readJoin
+    (initial : BaseEntry e sites.base k pos b [l,r,shift] rest s w t q m
       (Batch.unitCost work) (calls+1))
-    (same : ∀ i, (i < BaseOp.base t ∨ t 2 ≤ i) → (i < t 11+16 ∨ t 11+24 ≤ i) → h i = m i)
-    (input : OperandReader (t 11) (e.caller 11+(e.activation.origin e.dir))
-      (pos+1+([l,r,shift,width]++rest).length) h (shift::width::rest))
-    (hit : Link.AtPC e.text e.domain s fuel (sites.base+211) u h)
-    (active : BaseOp.ByteCaller e.domain t u (e.start+265) h)
-    (one : u 10 = 1)
-    (high : BaseSpan e t h 528 p xs) (low : BaseSpan e t h 8 i ys) :
-    Run (e.model (invariant e (Cells e lengths storage)) effects defs) s
-      ((joinBitsOutput xs ys shift.toNat width.toNat).bind (writeValue (dispatchState st) b))
-      (e.live (invariant e (Cells e lengths storage)) k (pos+5) rest) := by
-  have entry := handler.ctrl.entry
-  obtain ⟨mapped, above, _, apart⟩ := initial.readerSpace entry handler.space
-  have result := code.run handler.links.entry.toLayout handler.links.leaf hit active mapped above
-    initial.header initial.wire apart input high.size low.size
-  have := active.stack.top
-  have keep {mem : RAM} (changes : BaseOp.JoinScratch t mem h)
-      (j : Nat) (area : j < BaseOp.base t ∨ t 2 ≤ j) (rd : j < t 11+16 ∨ t 11+24 ≤ j) :
-      mem j = m j := (changes j (by omega) rd).trans (same j area rd)
-  by_cases bad : 8 < xs.length ∨ 8 < ys.length ∨ 64 < shift.toNat
-  · rw [if_pos (.inr bad)] at result
-    obtain ⟨_, changed, answer⟩ := result
-    rw [joinBitsOutput.split, if_pos bad]
-    exact handler.rejectBase paid before initial (keep changed) answer
-  rw [if_neg (by omega)] at result
-  obtain ⟨mem, _, _, changed, tail, held, amount, size, next⟩ := result
-  obtain ⟨_, spills, ready⟩ := initial.readState entry handler.space handler.arena handler.origin
-    before paid (keep changed) tail
-  have unchanged (j : Nat) (area : j < BaseOp.base t ∨ t 2 ≤ j)
-      (rd : j < t 11+16 ∨ t 11+24 ≤ j) : mem j = h j := changed j (by omega) rd
-  exact handler.computeJoinBits words shiftCode store write ready (initial.caller.keep spills)
-    initial.abi mapped next held amount size
-    (high.keep (fun j lo hi => changed j (by omega) (by omega)) unchanged)
-    (low.keep (fun j lo hi => changed j (by omega) (by omega)) unchanged)
-    (by omega) (by omega) (by omega)
+    (entry : DequeCaller e.domain e.v e.caller e.pc)
+    (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
+    (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
+    (origin : e.addr = 0x1bca0) (before : BeforeArgs e.v m a)
+    (paid : Paid e (invariant e (Cells e lengths storage)) k pos b ([l,r,shift]++rest)
+      st s a z work calls cursor w)
+    (code : BaseOp.JoinRead (loadLinked e.text 0) sites.base sites.byte sites.source)
+    (links : BaseReads e.text e.bytes e.addr e.start sites.base sites.byte)
+    (call : TagCall e.domain t u (e.start+273) (sites.base+136) 1560 m)
+    (hit : Link.AtPC e.text e.domain s fuel sites.byte u m) :
+    ∃ mem, WalkSpills e.v mem m ∧
+      WriteState e lengths storage k (pos+4) rest (dispatchState st) mem
+        (Batch.unitCost work) (calls+1) cursor ∧
+      if 64 < (shift%128).toNat then PolicyOp.Answer e.text e.domain s t (e.start+273) mem false
+      else ∃ v n, BaseOp.Writer e.domain t v (e.start+273) mem ∧ BaseOp.JoinFields v l r shift ∧
+        readLE mem 1 (BaseOp.base t+1583) = r.toNat ∧
+        readLE mem 1 (BaseOp.base t+1559) = (shift%128).toNat ∧
+        Link.AtPC e.text e.domain s n (sites.base+154) v mem := by
+  obtain ⟨mapped, above, _, apart⟩ := initial.readerSpace entry space
+  have := call.stack.top
+  have := call.stack.fits 2
+  let total := pos+1+([l,r,shift]++rest).length
+  let m1 := BaseOp.readRAM t 1560 total (l::r::shift::rest) m
+  let m2 := BaseOp.readRAM t 1583 total (r::shift::rest) m1
+  let m3 := BaseOp.readRAM t 1559 total (shift::rest) m2
+  let mem := storeLE m3 1 (BaseOp.base t+1559) (shift%128).toNat
+  have input : OperandReader (t 11) (e.caller 11+(e.activation.origin e.dir)) total m
+      (l::r::shift::rest) := initial.input
+  obtain ⟨_, steps, atByte, ram⟩ := hit
+  obtain ⟨v, held, one, done, more, ready⟩ := verifier_byte links.leaf atByte ram call.link
+    (call.input.symm ▸ initial.header) (fun _ => initial.wire)
+    (call.input.symm ▸ input) (by rw [call.buffer]; omega)
+  rw [call.input, call.buffer] at ready
+  have back : Link.AtPC e.text e.domain s (fuel+12) (sites.base+136) v m1 :=
+    ⟨done, steps.append more, ready⟩
+  have live : BaseOp.ByteCaller e.domain t v (e.start+273) m1 :=
+    ⟨call.keep held (fun i lo _ => BaseOp.readRAM.keep _ (by omega) (by omega)),
+      (held 8 rfl).trans call.machine, (held 9 rfl).trans call.dest, (held 18 rfl).trans call.reader⟩
+  have test := code.present v
+  rw [show v 10 = 1 from one, if_neg (by decide)] at test
+  have tail : OperandReader (t 11) (e.caller 11+(e.activation.origin e.dir)) total m1
+      (r::shift::rest) := BaseOp.readRAM.tail input (by omega) (by omega)
+  obtain ⟨p, saved, next⟩ := code.right.run links.leaf (back.then_tail links.leaf.toImage
+    (by decide) test) live (by decide) above initial.header (fun _ => initial.wire) tail
+  have check := code.checked p
+  rw [show p 10 = 1 from saved.result, if_neg (by decide)] at check
+  have last : OperandReader (t 11) (e.caller 11+(e.activation.origin e.dir)) total m2 (shift::rest) :=
+    BaseOp.readRAM.tail tail (by omega) (by omega)
+  obtain ⟨j, final, atLast⟩ := code.amount.run links.leaf (next.then_tail links.leaf.toImage
+    (by decide) check) saved.toByteCaller (by decide) above initial.header (fun _ => initial.wire) last
+  have valid := code.valid j
+  rw [show j 10 = 1 from final.result, if_neg (by decide)] at valid
+  have high : readLE m3 1 (BaseOp.base t+1560) = l.toNat := by
+    refine (read_same (mem := m3) (other := m1) _ _ ?_).trans BaseOp.readRAM.value
+    exact fun i lo hi => (BaseOp.readRAM.keep i (by omega) (by omega)).trans
+      (BaseOp.readRAM.keep i (by omega) (by omega))
+  have low : readLE m3 1 (BaseOp.base t+1583) = r.toNat :=
+    (read_same _ _ (fun i lo hi => BaseOp.readRAM.keep _ (by omega) (by omega))).trans BaseOp.readRAM.value
+  have result := code.decode links.code links.entry.toLayout links.leaf.toImage
+    (atLast.then_tail links.leaf.toImage (by decide) valid) final.toByteCaller mapped high low
+    BaseOp.readRAM.value
+  have same (i : Nat) (away : i ≠ BaseOp.base t+1559) : mem i = m3 i :=
+    store_outside _ _ _ _ _ (by omega)
+  have keep (i : Nat) (area : i < BaseOp.base t ∨ t 2 ≤ i)
+      (rd : i < t 11+16 ∨ t 11+24 ≤ i) : mem i = m i := by
+    rw [same i (by omega)]
+    unfold m3 m2 m1
+    rw [BaseOp.readRAM.keep i (by omega) rd, BaseOp.readRAM.keep i (by omega) rd,
+      BaseOp.readRAM.keep i (by omega) rd]
+  have after := BaseOp.readRAM.tail (pos := 1559) last (by omega) (by omega)
+  obtain ⟨_, spills, state⟩ := initial.readState entry space arena origin before paid keep
+    (after.keep (fun i _ => same i (by omega)))
+  refine ⟨mem, spills, state, ?_⟩
+  dsimp only at result
+  split at result
+  · rename_i big
+    rw [if_pos big]
+    exact result
+  rename_i small
+  rw [if_neg small]
+  obtain ⟨_, _, active, fields, hit⟩ := result
+  exact ⟨_, _, active, fields, (read_same _ _ (fun i lo hi => same i (by omega))).trans low,
+    read_store _ _ _ _ (shift%128).toNat_lt, hit⟩
 
 end
 

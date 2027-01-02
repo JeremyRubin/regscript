@@ -43,12 +43,21 @@ promotions and assignments before interpreting them as unsigned bytes. -/
 private def packed : Stmt → Bool
   | .block [
       .declare [⟨"hi","uint8_t",none,none,false⟩,⟨"lo","uint8_t",none,none,false⟩],
-      .branch (.op "||" "int" (.op "||" "int" (.op "||" "int" hi lo) off)
-        (.unary "!" "int" (.call "_Bool" (.convert .function "_Bool (*)(Machine *, uint8_t, RsSpan *)"
+      .branch (.op "||" "int" hi lo) (.ret (.convert .truth "_Bool" (.num 0 "int"))) .absent,
+      .branch (.op "&&" "int"
+        (.op ">=" "int" (.convert .integral "int" (.load (.var "hi" "uint8_t"))) (.num 98 "int"))
+        (.op "<=" "int" (.convert .integral "int" (.load (.var "hi" "uint8_t"))) (.num 127 "int")))
+        (.block [.eval (.update "-=" "uint8_t" "int" (.var "hi" "uint8_t") (.num 98 "int")),
+          .eval (.op "=" "uint8_t" (.var "offset" "uint8_t") (.convert .integral "uint8_t" (.num 0 "int")))])
+        (.branch (.op "||" "int" off (.op "&&" "int"
+           (.op "<" "int" (.convert .integral "int" (.load (.var "hi" "uint8_t"))) (.num 30 "int"))
+           (.unary "!" "int" (.load (.var "offset" "uint8_t")))))
+          (.ret (.convert .truth "_Bool" (.num 0 "int"))) .absent),
+      .branch (.unary "!" "int" (.call "_Bool" (.convert .function "_Bool (*)(Machine *, uint8_t, RsSpan *)"
           (.fn "rs_source" "_Bool (Machine *, uint8_t, RsSpan *)"))
           [.load (.param "m" "Machine *"),.convert .integral "uint8_t" (.op ">>" "int"
             (.convert .integral "int" (.load (.var "hi" "uint8_t"))) (.num 1 "int")),
-            .unary "&" "RsSpan *" (.var "value" "RsSpan")])))
+            .unary "&" "RsSpan *" (.var "value" "RsSpan")]))
         (.ret (.convert .truth "_Bool" (.num 0 "int"))) .absent,
       .eval (.op "=" "uint8_t" (.var "count" "uint8_t") (.convert .integral "uint8_t"
         (.op "+" "int" (.op "|" "int" (.op "<<" "int" (.op "&" "int"
@@ -104,7 +113,7 @@ private def parse (p : Program) : Option Body := do
   let .block [.declare [⟨"value","RsSpan",none,none,false⟩],
       .declare [⟨"offset","uint8_t",none,none,false⟩,⟨"width","uint8_t",none,none,false⟩,
         ⟨"count","uint8_t",none,none,false⟩,⟨"result","uint8_t[64]",none,none,false⟩],
-      hiLo,readFields,setCount,setWidth,
+      hiLo,readFields,normalize,select,setCount,setWidth,
       .branch (.op "||" "int" capacity (.unary "!" "int" (.call "_Bool"
         (.convert .function "_Bool (*)(Machine *, size_t)" (.fn "debit" "_Bool (Machine *, size_t)"))
         [.load (.param "m" "Machine *"),price])))
@@ -115,7 +124,7 @@ private def parse (p : Program) : Option Body := do
          .load (.literal "RsSpan" (.init "RsSpan" [
            .convert .noop "const uint8_t *" (.convert .array "uint8_t *" (.var "result" "uint8_t[64]")),
            length]))])] := p.body | none
-  guard (packed (.block [hiLo,readFields,setCount,setWidth]))
+  guard (packed (.block [hiLo,readFields,normalize,select,setCount,setWidth]))
   return ⟨capacity,price,fill,length⟩
 
 def body := (parse imported.val).get (by rfl)

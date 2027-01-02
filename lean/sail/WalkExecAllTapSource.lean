@@ -31,7 +31,7 @@ theorem BaseHandler.tapSource
     (code : Tap.Code (loadLinked e.text 0) start sites.byte sites.operand word sha writer)
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
     (caller : TapCaller e w t v b m)
-    (live : TapLive e v q (ext+408) m)
+    (live : TapLive e v q (ext+435) m)
     (target : q 10 = e.v 10) (sel : q 11 = src.toNat) (dest : q 12 = Tap.base v+152)
     (link : q 1 = address (start+20))
     (hit : Link.AtPC e.text e.domain s fuel sites.source q m) :

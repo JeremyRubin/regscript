@@ -16,7 +16,7 @@ A Pay-to-Merkle-Root (P2MR) output commits to a decoded program.
 Tapscript (`0xc0`) must arrive raw. For other leaf versions a spender
 can supply the program raw or in a restricted Zstandard encoding
 without changing its signature digest. In a Recursive Stwo replay,
-the batched verifier shrank from 106,075 bytes to 5,844 bytes
+the batched verifier shrank from 105,758 bytes to 5,845 bytes
 including framing.
 
 A validator can keep up to 128 KiB of decoded code. Smaller programs
@@ -466,11 +466,11 @@ authentication and execution.
 
 | Layout | Decoded B | Program item B | Schedule B included | Witness B | Decode µs |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Batched calls | 106,075 | 5,844 | 0 | 230,751 | 49.4 |
-| Plain calls | 190,626 | 17,724 | 23 | 242,631 | 210.1 |
+| Batched calls | 105,758 | 5,845 | 0 | 230,752 | 35.7 |
+| Plain calls | 188,219 | 17,661 | 21 | 242,568 | 169.2 |
 
 The batched program fits in the resident buffer. Plain calls need at
-most 52 of 64 slots for the combined match and execution reads.
+most 51 of 64 slots for the combined match and execution reads.
 [Packed replay measurements](studies/stark/zstd16/README.md#packed-stwo-replay)
 
 In the earlier 76-input RegScript playground study, compact Zstd

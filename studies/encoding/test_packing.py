@@ -97,12 +97,13 @@ class PackingTests(unittest.TestCase):
     def test_physical_sites_and_ordering(self):
         # A fake ADD in CONST, a repeated ADD, SUB, literal and scalar REDUCE.
         code = bytes.fromhex("00 20 03 80 02 01 50 03 03 80 02 01"
-                             " 80 02 21 a0 02 01 00 a0 02 01 80")
+                             " 80 02 21 a0 82 08 a0 02 01 80")
         instructions, = sites([code])
-        demand, _ = count_sites(instructions)
+        demand, hits = count_sites(instructions)
+        self.assertEqual(hits["L1 literal under 32"], 1)
         self.assertEqual(demand, {("ADD", 2, 1): 1, ("SUB", 2, 1): 1})
         self.assertEqual(ordered(code, instructions, False),
                          bytes.fromhex("00 20 03 80 02 01 50 03 03 80 01 02"
-                                       " 80 02 21 a0 02 01 00 a0 01 02 80"))
+                                       " 80 02 21 a0 82 08 a0 01 02 80"))
         with self.assertRaisesRegex(ValueError, "SUCCESS"):
             list(sites([b"\0\xf0"]))

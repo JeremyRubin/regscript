@@ -19,58 +19,58 @@ structure PathLevel (domain : Nat → Prop) (v w : Registers) (pc : Nat) (m : RA
   len : w 18 = size
   idx : w 19 = index
   levels : w 20 = depth
-  endByte : w 21 = base v+80+(width-1)
-  current : w 22 = base v+48
-  stop : w 23 = depth+1
-  before : w 24 = base v+79
-  sibling : w 25 = base v+248
-  height : w 26 = h
-  levelByte : w 27 = base v+88+(width-1)
+  endByte : w 24 = base v+88+(width-1)
+  current : w 26 = base v+56
+  stop : w 25 = depth+1
+  before : w 23 = base v+87
+  sibling : w 27 = base v+264
+  height : w 22 = h
+  levelByte : w 21 = base v+96+(width-1)
 
 private theorem heightOffset (aligned : base v % 8 = 0) (high : width ≤ 8) :
-    rv.join (base v+88) (width-1) = base v+88+(width-1) := by
-  have eq : base v+88 = 2^3*((base v+88)/8) := by omega
+    rv.join (base v+96) (width-1) = base v+96+(width-1) := by
+  have eq : base v+96 = 2^3*((base v+96)/8) := by omega
   exact (congrArg (fun x => rv.join x (width-1)) eq).trans
     ((Nat.two_pow_add_eq_or_of_lt (i := 3) (b := width-1) (by omega) _).symm.trans
       (congrArg (· + (width-1)) eq.symm))
 
 theorem PathLoopCode.beginLoop (code : PathLoopCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+383) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+455) w m)
     (live : PathLive domain v w pc m index width size depth)
     (aligned : base v % 8 = 0) (high : width ≤ 8) (small : depth ≤ 127) :
     ∃ t, PathLevel domain v t pc m index width size depth 1 ∧
-      Link.AtPC text domain s (fuel+9) (start+392) t m := by
+      Link.AtPC text domain s (fuel+10) (start+465) t m := by
   have := live.stack.top
   have := live.stack.fits 2
-  have plus (n : Nat) (ok : n < 1328) : rv.plus (w 2) n = base v+n := by
+  have plus (n : Nat) (ok : n < 1344) : rv.plus (w 2) n = base v+n := by
     rw [live.sp]
     exact Nat.mod_eq_of_lt (by omega)
   have frame : Frame domain v (pathLoopStart rv w) pc m := by
     unfold pathLoopStart
-    iterate 9 refine Frame.put ?_ _ _ (by decide)
+    iterate 10 refine Frame.put ?_ _ _ (by decide)
     exact live.toFrame
   refine ⟨_, ⟨frame,live.machine,live.dst,live.len,live.idx,live.levels,?_,
-    plus 48 (by decide), ?_, plus 79 (by decide), plus 248 (by decide), rfl, ?_⟩,
+    plus 56 (by decide), ?_, plus 87 (by decide), plus 264 (by decide), rfl, ?_⟩,
     hit.then_tail image (by decide) (code.enter rv w)⟩
-  · change rv.plus (rv.plus (w 2) 80) (w 21) = _
-    rw [plus 80 (by decide), live.high]
+  · change rv.plus (rv.plus (w 2) 88) (rv.plus (w 21) 0) = _
+    rw [plus 88 (by decide), live.high, show rv.plus (width-1) 0 = width-1 from Nat.mod_eq_of_lt (by omega)]
     exact Nat.mod_eq_of_lt (by omega)
   · change rv.plus (w 20) 1 = _
     rw [live.levels]
     exact Nat.mod_eq_of_lt (by omega)
-  change rv.join (rv.plus (w 2) 88) (w 21) = _
-  rw [plus 88 (by decide), live.high]
+  change rv.join (rv.plus (w 2) 96) (w 21) = _
+  rw [plus 96 (by decide), live.high]
   exact heightOffset aligned high
 
 theorem PathLevel.restore (live : PathLevel domain v w pc m index width size depth h)
     (frame : Frame domain v t pc a)
     (regs : ∀ i, i ≠ 1 → i ≠ 22 → volatile i = false → t i = w i)
     (cur : t 22 = w 22) : PathLevel domain v t pc a index width size depth h := by
-  refine ⟨frame,?_,?_,?_,?_,?_,?_,cur.trans live.current,?_,?_,?_,?_,?_⟩
+  refine ⟨frame,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,cur.trans live.height,?_⟩
   all_goals rw [regs _ (by decide) (by decide) rfl]
   all_goals first | exact live.machine | exact live.dst | exact live.len | exact live.idx |
     exact live.levels | exact live.endByte | exact live.stop | exact live.before |
-    exact live.sibling | exact live.height | exact live.levelByte
+    exact live.sibling | exact live.current | exact live.levelByte
 
 end
 

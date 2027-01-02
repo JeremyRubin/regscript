@@ -19,8 +19,8 @@ variable {domain : Nat → Prop} {v u w : Registers} {pc p len start site take f
   {m a : RAM} {s : Cpu} {text : List Nat} {bs : List UInt8} {f x b d k : UInt8}
 
 private theorem Long.scalarReturn (r : Long text start site take)
-    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+105) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+385))
+    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+147) w a)
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+396))
     (input : OperandReader (v 12) p len a bs)
     (status : rv.mask (w 11) 1 = if scalarValid f b d then 1 else 0) :
     OperandStep text domain s v pc p len m
@@ -32,8 +32,8 @@ private theorem Long.scalarReturn (r : Long text start site take)
   exact rfl
 
 private theorem Long.different (r : Long text start site take)
-    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+111) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+385))
+    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+153) w a)
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+396))
     (input : OperandReader (v 12) p len a bs) (one : w 11 = 1) (width : w 12 = d.toNat)
     (short : ¬ 15 ≤ f.toNat % 64) (diff : d.toNat ≠ usual f b) :
     OperandStep text domain s v pc p len m
@@ -57,8 +57,8 @@ private theorem Long.different (r : Long text start site take)
   simp [scalarValid, short, diff]
 
 private theorem Long.sameWidth (r : Long text start site take)
-    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+103) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+385))
+    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+145) w a)
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+396))
     (input : OperandReader (v 12) p len a bs) (one : w 11 = 1) (width : w 12 = d.toNat)
     (inferred : w 10 = usual f b) (short : ¬ 15 ≤ f.toNat % 64) :
     OperandStep text domain s v pc p len m
@@ -78,22 +78,22 @@ private theorem Long.sameWidth (r : Long text start site take)
   decide +kernel
 
 theorem Long.checkWidth (r : Long text start site take)
-    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+98) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+385))
-    (input : OperandReader (v 12) p len a bs) (dst : w 8 = base v+40)
+    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+140) w a)
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+396))
+    (input : OperandReader (v 12) p len a bs) (dst : w 8 = base v+24)
     (inferred : w 10 = usual f b) (data : w 11 = ptr) (selector : w 15 = f.toNat % 64)
     (fits : ptr+4 ≤ 2^64) (mapped : Mapped domain 1 (ptr+3)) (width : readLE a 1 (ptr+3) = d.toNat) :
     OperandStep text domain s v pc p len m
       (ReleaseSliceFields.frame .scalar [0] (f::x::b::d::bs)) := by
-  let z := storeLE a 4 (base v+48) (rv.low d.toNat)
+  let z := storeLE a 4 (base v+32) (rv.low d.toNat)
   have step : Link.AtPC text domain s (fuel+5)
-      (if 15 ≤ f.toNat % 64 then site+105 else site+103) (explicit rv w d.toNat) z := by
+      (if 15 ≤ f.toNat % 64 then site+147 else site+145) (explicit rv w d.toNat) z := by
     have := h.top
     have := h.fits 2
     apply hit.then_segment r.reader.leaf.toImage (by decide)
     rw [r.scalar.store, data, dst, selector,
       show rv.plus ptr 3 = ptr+3 from Nat.mod_eq_of_lt (by omega),
-      show rv.plus (base v+40) 8 = base v+48 from Nat.mod_eq_of_lt (by omega)]
+      show rv.plus (base v+24) 8 = base v+32 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load mapped width ?_
     refine Link.Reaches.store rfl ?_
     rw [show rv.plus 0 14 = 14 by rfl]

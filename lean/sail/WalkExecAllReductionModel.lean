@@ -1,3 +1,4 @@
+import ExecReductionReadCode
 import WalkExecAllJoinBitsModel
 import RegScript.ReleaseReduction
 
@@ -24,9 +25,11 @@ def reductionResult (ord : Option Nat) (b l r flags : UInt8) (st : State) :=
       fun ys => (reductionOutput r flags xs ys).bind (writeValue st b)
 
 structure ReductionEffects (effects : ReleaseControl.Effects State) : Prop where
-  run : ∀ (ords : List Nat) (pos : Nat) (b l r flags : UInt8) (st : State),
-    b.toNat/16 = 10 → st.code = [] →
-    effects.ordinary ords pos b [l,r,flags] st = reductionResult ords.head? b l r flags st
+  run : ∀ (ords : List Nat) (pos : Nat) (b x y : UInt8) (extra : Bytes) (l r flags : UInt8)
+      (ok : Bool) (st : State),
+    b.toNat/16 = 10 → BaseOp.ReductionEncoding x y extra l r flags ok → st.code = [] →
+    effects.ordinary ords pos b (x::y::extra) st =
+      if ok then reductionResult ords.head? b l r flags st else none
 
 theorem reductionOutput.small {r flags : UInt8} {xs ys out : Bytes}
     (hit : reductionOutput r flags xs ys = some out) : out.length ≤ 520 := by

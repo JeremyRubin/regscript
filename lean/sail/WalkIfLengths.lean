@@ -25,7 +25,7 @@ theorem Reader.length (r : Reader text start byte compact)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel offset w a)
     (live : Frame domain v pc w a)
     (input : OperandReader (v 12) p len a bs) (rd : w 9 = v 12) (mode : w 8 = v 11)
-    (low : slot+8 ≤ 56) (site : Length (loadLinked text 0) offset compact slot (start+144)) :
+    (low : slot+8 ≤ 56) (site : Length (loadLinked text 0) offset compact slot (start+154)) :
     let z := Verifier.Compact.after (v 12) (base v+slot) p len bs a
     match (generalizing := false) VM.readCompact bs with
     | none => ScanReply text domain s v pc a (.inl .malformed)
@@ -67,12 +67,12 @@ theorem Reader.length (r : Reader text start byte compact)
       back.then_tail r.exit_.image (by decide) test, vals size rest read⟩
 
 theorem Reader.secondSize (r : Reader text start byte compact)
-    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+206) w a)
-    (live : Frame domain v pc w a) (stack : Stack domain v) (apart : v 12+472 ≤ v 2-4000 ∨ v 2 ≤ v 12)
+    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+291) w a)
+    (live : Frame domain v pc w a) (stack : Stack domain v) (apart : v 12+472 ≤ v 2-4016 ∨ v 2 ≤ v 12)
     (small : fs.length < 36) (fits : len < 2^32) (fields : ScanStack v a fs)
     (input : OperandReader (v 12) p len a bs) (rd : w 9 = v 12)
     (mode : w 8 = v 11) (scanning : v 11 ≠ 0)
-    (firstSize : readLE a 8 (base v+24) = yes) :
+    (firstSize : readLE a 8 (base v+16) = yes) :
     ScanReply text domain s v pc a (second len fs yes bs) := by
   have read := r.length h hit live input rd mode (by decide) r.prefix_.no
   unfold second
@@ -88,15 +88,15 @@ theorem Reader.secondSize (r : Reader text start byte compact)
     have := h.top
     have := h.room
     have := h.reader
-    have still : readLE (Verifier.Compact.after (v 12) (base v+16) p len bs a) 8 (base v+24) =
+    have still : readLE (Verifier.Compact.after (v 12) (base v+8) p len bs a) 8 (base v+16) =
         yes := (read_same _ _ fun i lo hi =>
       Verifier.Compact.outside i (by omega) (by omega)).trans firstSize
     apply ScanReply.before same.scanChanges
     exact r.call h next frame stack apart small fits state data reader flag scanning still val
 
 theorem Reader.firstSize (r : Reader text start byte compact)
-    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+201) w a)
-    (live : Frame domain v pc w a) (stack : Stack domain v) (apart : v 12+472 ≤ v 2-4000 ∨ v 2 ≤ v 12)
+    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+286) w a)
+    (live : Frame domain v pc w a) (stack : Stack domain v) (apart : v 12+472 ≤ v 2-4016 ∨ v 2 ≤ v 12)
     (small : fs.length < 36) (fits : len < 2^32) (fields : ScanStack v a fs)
     (input : OperandReader (v 12) p len a bs) (rd : w 9 = v 12)
     (mode : w 8 = v 11) (scanning : v 11 ≠ 0) :

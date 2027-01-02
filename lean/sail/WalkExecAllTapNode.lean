@@ -26,7 +26,7 @@ theorem BaseHandler.tapFirst
     (code : Tap.Code (loadLinked e.text 0) start sites.byte sites.operand word sha writer)
     (ready : WriteState e lengths storage k pos (src::rest) st m work calls cursor)
     (caller : TapCaller e w t v b m)
-    (stack : Tap.Stack e.domain v (ext+408))
+    (stack : Tap.Stack e.domain v (ext+435))
     (hit : Link.AtPC e.text e.domain s fuel start v m) :
     TapNodeRead e s w t v ext start lengths storage k (pos+1) rest b st work calls cursor
       (tapNode st k.ids.head? src) := by
@@ -39,7 +39,7 @@ theorem BaseHandler.tapFirst
   have := caller.reader
   let y := put (Tap.setupRegs rv (put v 2 (Tap.base v))) 1 (address (start+20))
   obtain ⟨frame, dst, mac, reader, machine, rd, out, called⟩ := code.enter image hit stack
-  have live : TapLive e v y (ext+408) (Tap.saved v m) := ⟨frame, mac, dst, reader⟩
+  have live : TapLive e v y (ext+435) (Tap.saved v m) := ⟨frame, mac, dst, reader⟩
   have pushed := ready.scratch (z := Tap.saved v m) entry handler.space handler.arena handler.origin
     (fun i far => Tap.saved.keep stack.room (by omega))
   obtain ⟨header, wire, input⟩ := pushed.segmentRead entry caller.reader

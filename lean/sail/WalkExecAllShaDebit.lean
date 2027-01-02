@@ -14,7 +14,7 @@ set_option maxHeartbeats 260000
 
 open ReleaseBatch ReleaseControl Verifier CSource.Charge
 
-variable {e : Main} {lengths storage slots start policy take reader writer cell ext word txget : Nat}
+variable {e : Main} {lengths storage slots start policy take reader writer cell ext word : Nat}
   {site : BatchId.Site} {sites : BaseSites} {defs : List Routine}
   {svc : Link.Services} {host : ReleaseMachine.Host}
   {k : Scope} {pos cursor fuel : Nat} {b field sel : UInt8} {args rest xs : Bytes} {work : Work}
@@ -51,9 +51,9 @@ theorem BaseHandler.streamDebit
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
     (machine : t 10 = e.v 10) (above : t 2 ≤ t 10)
     (h : StreamBudget e t u m f ptr raw parts work)
-    (hit : Link.AtPC e.text e.domain s fuel (ext+285) u m)
+    (hit : Link.AtPC e.text e.domain s fuel (ext+312) u m)
     (enough : streamCost f raw parts ≤ work.remaining.toNat) :
-    Link.AtPC e.text e.domain s (fuel+12) (ext+436)
+    Link.AtPC e.text e.domain s (fuel+12) (ext+452)
       (debitRegs rv u work.spent.toNat e.workspace (fieldWord f) 0 ptr)
       (receipt t m (bodyCost work (streamCost f raw parts))) := by
   have entry := handler.ctrl.entry

@@ -38,7 +38,33 @@ def schnorrResult (oracle : SchnorrOracle) (ord : Option Nat) (b l r q : UInt8)
 structure SchnorrEffects (oracle : SchnorrOracle) (effects : ReleaseControl.Effects State) : Prop where
   run : ∀ (ords : List Nat) (pos : Nat) (b l r q : UInt8) (st : State),
     b.toNat/16 = 11 → st.code = [] →
-    effects.ordinary ords pos b [36,l,r,q] st = schnorrResult oracle ords.head? b l r q st
+    effects.ordinary ords pos b [36,l,r,q] st =
+      if l < 15 ∧ r < 15 ∧ q < 15 then none else schnorrResult oracle ords.head? b l r q st
+  short : ∀ (ords : List Nat) (pos : Nat) (x y : UInt8) (st : State), st.code = [] →
+    effects.ordinary ords pos 0x54 [x,y] st =
+      schnorrResult oracle ords.head? (0xb0 + x/16) (x%16) (y/16) (y%16) st
+
+theorem SchnorrEffects.invalidShort (oracle : SchnorrOracle) (ord : Option Nat)
+    (x y : UInt8) (st : State) (bad : ¬(x%16 < 15 ∧ y/16 < 15 ∧ y%16 < 15)) :
+    schnorrResult oracle ord (0xb0 + x/16) (x%16) (y/16) (y%16) st = none := by
+  have top : ∀ i : Fin 256, let n := UInt8.ofFin i
+      (n%16 < 15 ∨ n%16 = 15) ∧ (n/16 < 15 ∨ n/16 = 15) := by decide +kernel
+  have invalid : SourceOp.value st.registers st.banks ord 15 = none := rfl
+  have fail : x%16 = 15 ∨ y/16 = 15 ∨ y%16 = 15 := by
+    rcases (top x.toFin).1 with l|l
+    · rcases (top y.toFin).2 with r|r
+      · rcases (top y.toFin).1 with q|q
+        · exact (bad ⟨l, r, q⟩).elim
+        exact .inr (.inr q)
+      exact .inr (.inl r)
+    exact .inl l
+  rcases fail with a|a|a
+  · rw [schnorrResult, a, invalid]; rfl
+  · rw [schnorrResult, a, invalid]
+    cases SourceOp.value st.registers st.banks ord (x%16) <;> rfl
+  rw [schnorrResult, a, invalid]
+  cases SourceOp.value st.registers st.banks ord (x%16) <;>
+    cases SourceOp.value st.registers st.banks ord (y/16) <;> rfl
 
 private def checkSignature (oracle : SchnorrOracle) (b : UInt8) (d : VM.Domain)
     (pk sig msg : Bytes) : ReleaseMachine.Op Unit := do

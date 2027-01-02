@@ -33,7 +33,7 @@ structure SliceHandler (e : Main) (lengths storage slots : Nat)
     (effects : ReleaseControl.Effects State) (site : BatchId.Site)
     (policy take reader slice operand source writer cell : Nat) : Prop where
   ctrl : Control e (Cells e lengths storage)
-  origin : e.addr = 0x1b658
+  origin : e.addr = 0x1bca0
   control : ControlCode e.text e.bytes e.addr e.site e.start site policy take reader
   linked : SliceLinks e.text slice take source writer
   move : PolicyOp.Move.Linked e.text e.bytes policy operand source writer cell
@@ -42,7 +42,7 @@ structure SliceHandler (e : Main) (lengths storage slots : Nat)
   arena : ArenaSpace e.domain e.v e.workspace slots e.width
   gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ e.workspace
   endPtr : e.workspace+(3080+15*e.width) < 2^64
-  rom : 0x1b9ac ≤ 0x1b658+e.bytes.length
+  rom : 0x1c008 ≤ 0x1bca0+e.bytes.length
   nonnull : e.caller 11 ≠ 0
   length : readLE e.initial 8 (e.v 10+80) = e.program.length
   model : SliceEffects e.program effects
@@ -56,7 +56,7 @@ include handler
 theorem SliceHandler.finish
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
     (caller : SliceCaller e t pc b m)
-    (hit : Link.AtPC e.text e.domain s fuel (slice+122) w m)
+    (hit : Link.AtPC e.text e.domain s fuel (slice+199) w m)
     (live : SliceOp.Charged e.domain t w pc m f off)
     (bounds : SliceBounds f) (offset : f.offset k.ids.head? = some off)
     (positive : 0 < f.width) (max : f.width ≤ 520) :
@@ -89,9 +89,9 @@ theorem SliceHandler.run
     (paid : Paid e (invariant e (Cells e lengths storage)) k pos b (args++rest)
       st s a z work calls cursor w)
     (before : BeforeArgs e.v m a)
-    (instr : ReleaseSliceFields.instruction b args = some f)
-    (size : raw.length = ReleaseSliceFields.size form)
-    (decoded : ReleaseSliceFields.decode form raw = some f)
+    (instr : SliceInstruction b args form raw)
+    (size : raw.length = SliceOp.spanSize form raw)
+    (decoded : SliceOp.decodeWire form raw = some f)
     (initial : SliceEntry e k start b form raw rest s t pc slice m (Batch.unitCost work) (calls+1))
     (endPos : start+raw.length = pos+1+args.length) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s
@@ -101,7 +101,14 @@ theorem SliceHandler.run
     handler.ctrl.entry handler.space handler.nonnull size decoded before
     (paid.before.walk.2.ordinal paid.before.idle)
   have balance := dispatchState.balance paid.before.balance.symm paid.funded
-  rw [handler.model.run _ _ _ _ _ (dispatchState st) instr paid.data.2.clean, sliceResult]
+  rw [handler.model.run _ _ _ _ _ _ _ (dispatchState st) instr decoded paid.data.2.clean]
+  split
+  · rename_i alias
+    rw [if_pos alias] at result
+    exact Link.ThroughMemory.done (paid.before.reject result)
+  rename_i clear
+  rw [if_neg clear] at result
+  rw [sliceResult]
   cases offset : f.offset k.ids.head? <;> rw [offset] at result
   · exact Link.ThroughMemory.done (paid.before.reject result)
   rename_i off

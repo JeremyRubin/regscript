@@ -61,7 +61,7 @@ run_cmd do
       e.isAppOf ``Trace.drive && e.getAppArgs[0]?.any fun t =>
         t.isAppOf ``linked && t.getAppArgs[0]?.any (·.isConstOf ``Verifier.text)).isSome do
     throwError "missing execution from the linked verifier entry"
-  for name in [``Verifier.extension_header, ``Verifier.extension_policy,
+  for name in [``Verifier.extension_header, ``Verifier.extension_policy, ``Verifier.extension_txget,
       ``Verifier.extension_result, ``Verifier.timelock_markers] do
     let result := conclusion (← getConstInfo name).type
     unless (result.find? fun e => e.isAppOf ``runSegment &&

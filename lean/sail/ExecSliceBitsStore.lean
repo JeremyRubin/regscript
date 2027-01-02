@@ -23,7 +23,7 @@ theorem appendByte {out : Bytes} (stack : Stack domain v pc)
   have := stack.top
   have := stack.fits 2
   have count : (out ++ [b]).length = pad+1 := by simp [len]
-  refine ⟨by omega, fun i lo hi => stack.mapped i lo (by omega), ?_⟩
+  refine ⟨by omega, fun i lo hi => stack.scratch i lo (by omega), ?_⟩
   intro i c item
   have := (List.getElem?_eq_some_iff.mp item).choose
   by_cases old : i < out.length
@@ -36,31 +36,31 @@ theorem appendByte {out : Bytes} (stack : Stack domain v pc)
   exact read_store _ _ _ _ c.toNat_lt
 
 theorem write (code : BitsCode (loadLinked text 0) slice) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (slice+201) w m)
+    (hit : Link.AtPC text domain s fuel (slice+303) w m)
     (cur : Cursor domain v w pc m ptr width pad start bits) (size : w 14 = n)
     (value : w 15 &&& ((1 <<< n)-1) = b.toNat)
     (bound : n ≤ 8) (left : n ≤ bits) (small : bits ≤ 255) (offset : start ≤ 8*520)
     (space : pad < width) (limit : width ≤ 255) :
     let a := storeLE m 1 (base v+pad) b.toNat
     ∃ t, Cursor domain v t pc a ptr width (pad+1) (start+n) (bits-n) ∧
-      Link.AtPC text domain s (fuel+8) (if pad+1 = width then slice+221 else slice+209) t a := by
+      Link.AtPC text domain s (fuel+8) (if pad+1 = width then slice+323 else slice+311) t a := by
   have := cur.stack.top
   have := cur.stack.fits 2
   have held : Active domain v (advance rv w) pc m :=
-    (((((cur.toActive.put 16 _ (by decide)).put 23 _ (by decide)).put 16 _ (by decide)).put 15 _
-      (by decide)).put 20 _ (by decide)).put 24 _ (by decide)
+    (((((cur.toActive.put 16 _ (by decide)).put 21 _ (by decide)).put 16 _ (by decide)).put 15 _
+      (by decide)).put 19 _ (by decide)).put 25 _ (by decide)
   have fields (op : Alu) :
-      advance op w 20 = op.plus (w 20) 1 ∧ advance op w 23 = op.plus (w 14) (w 23) ∧
-      advance op w 24 = op.subWord (w 24) (w 14) ∧
+      advance op w 19 = op.plus (w 19) 1 ∧ advance op w 21 = op.plus (w 14) (w 21) ∧
+      advance op w 25 = op.subWord (w 25) (w 14) ∧
       masked op w 15 = op.mask (w 15) (op.xor (op.leftWord (w 13) (w 14)) (2^64-1)) :=
     ⟨rfl, rfl, rfl, rfl⟩
-  have dst : advance rv w 20 = base v + (pad+1) := by
+  have dst : advance rv w 19 = base v + (pad+1) := by
     rw [(fields rv).1, cur.dst, ← Nat.add_assoc]
     exact Nat.mod_eq_of_lt (by omega)
-  have pos : advance rv w 23 = start+n := by
+  have pos : advance rv w 21 = start+n := by
     rw [(fields rv).2.1, cur.pos, size, Nat.add_comm]
     exact Nat.mod_eq_of_lt (by omega)
-  have rest : advance rv w 24 = bits-n := by
+  have rest : advance rv w 25 = bits-n := by
     rw [(fields rv).2.2.1, cur.left, size, subExact left (by omega)]
   have result : masked rv w 15 = b.toNat := by
     rw [(fields rv).2.2.2, cur.ones, size, maskExact bound]

@@ -1,3 +1,4 @@
+import WalkExecAllAluModel
 import WalkExecAllSizeModel
 import WalkExecSizeCall
 import WalkExecAllSizeWrite
@@ -14,9 +15,11 @@ set_option maxHeartbeats 1200000
 
 open ReleaseBatch ReleaseControl Verifier CSource.Charge
 
-variable {e : Main} {k : Scope} {lengths storage pos : Nat} {b sel : UInt8}
-  {rest : Bytes} {effects : ReleaseControl.Effects State} {defs : List Routine}
-  {l : BatchId.Site} {policy take reader byte operand source word writer cell : Nat}
+variable {e : Main} {k : Scope} {st : State} {s : Cpu} {w t : Registers}
+  {a z h m : RAM} {lengths storage slots pos cursor : Nat} {b tag sel op fmt : UInt8}
+  {work : Work} {calls : UInt32} {args tail rest : Bytes} {site : BatchId.Site} {sites : BaseSites}
+  {byte policy take reader writer cell : Nat} {effects : ReleaseControl.Effects State}
+  {defs : List Routine}
 
 private theorem SizeEffects.result (model : SizeEffects effects e.program.length)
     (st : State) (family : b.toNat / 16 = 11) (clean : st.code = []) :
@@ -29,41 +32,25 @@ private theorem SizeEffects.result (model : SizeEffects effects e.program.length
   · rfl
   cases SourceOp.value st.registers st.banks k.ids.head? sel <;> rfl
 
-theorem Control.packedSize (ctrl : Control e (Cells e lengths storage))
-    (address : e.addr = 0x1b658)
-    (code : ControlCode e.text e.bytes e.addr e.site e.start l policy take reader)
-    (dispatch : MoveCode e.text e.start byte policy)
-    (linked : PolicyOp.Size.Linked e.text e.bytes e.addr policy operand source word)
-    (move : PolicyOp.Move.Linked e.text e.bytes policy operand source writer cell)
-    (access : SourceOp.AccessCode (loadLinked e.text 0) source)
+theorem BaseHandler.packedSize {word : Nat}
+    (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
+    (unary : Unary.Linked e.text e.bytes e.addr e.start byte policy)
+    (linked : PolicyOp.Size.Linked e.text e.bytes e.addr policy sites.operand sites.source word)
     (put : PolicyOp.WriteWord.Code (loadLinked e.text 0) word writer)
-    (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
     (length : readLE e.initial 8 (e.v 10+80) = e.program.length)
     (model : SizeEffects effects e.program.length)
     (write : ValueWriter e lengths storage effects defs writer)
-    (family : b.toNat / 16 = 11) :
-    PaidStep e (invariant e (Cells e lengths storage)) effects defs k pos b (11::sel::rest)
-      (effects.ordinary k.ids pos b [11,sel])
-      (e.live (invariant e (Cells e lengths storage)) k (pos+1+2) rest) := by
-  intro st s a z work calls cursor w paid
-  have step := paid.op
-  have changes := paid.writes.control.range
-  have reads : OperandReads e.text e.domain e.v z st.registers st.banks :=
-    OperandReads.keep (ctrl.reads paid.data.2) changes
-  have size : readLE z 8 (e.v 10+80) = e.program.length := by
-    have := ctrl.entry.top
-    have := ctrl.entry.high
-    have := ctrl.entry.machine
-    refine (read_same _ _ ?_).trans length
-    intro i lo hi
-    exact (changes i (by omega) (by omega) (by omega) (by omega)).trans
-      (paid.before.metadata.pointer i (.inr (.inr ⟨by omega, hi⟩)))
-  rw [address] at step code linked
-  have run := step.sizeCall code dispatch linked move access ctrl.entry space
-    (Suspended.rest_after paid.before.head) reads family size
-  rw [paid.writes.ordinal ctrl.entry, paid.before.walk.2.ordinal paid.before.idle] at run
+    (entered : UnaryEntry e policy k (pos+1+args.length) b 11 sel fmt rest s z
+      (Batch.unitCost work) (calls+1) w)
+    (paid : Paid e (invariant e (Cells e lengths storage)) k pos b
+      (args ++ rest) st s a z work calls cursor w) :
+    Run (e.model (invariant e (Cells e lengths storage)) effects defs) s
+      (effects.ordinary k.ids pos (policyHeader b) [11,sel] (dispatchState st))
+      (e.live (invariant e (Cells e lengths storage)) k (pos+1+args.length) rest) := by
+  have run := handler.sizeCall unary linked length entered paid
   rw [SizeEffects.result (e := e) (k := k) (pos := pos) (sel := sel) model
-    (dispatchState st) family paid.data.2.clean]
+    (dispatchState st) (policyHeader_fields b).1 paid.data.2.clean]
+  simp only [writeValue_header]
   change Run _ _ ((if sel = 15 then some e.program.length
     else (SourceOp.value st.registers st.banks k.ids.head? sel).map List.length).bind
       (fun n => writeValue (dispatchState st) b (ReleaseWords.word n))) _
@@ -71,20 +58,18 @@ theorem Control.packedSize (ctrl : Control e (Cells e lengths storage))
     else (SourceOp.value st.registers st.banks k.ids.head? sel).map List.length) with
   | none =>
     rw [found] at run
-    exact Link.ThroughMemory.done (paid.before.reject (FailedRange.prepend changes run))
+    exact Link.ThroughMemory.done run
   | some n =>
     simp only [found] at run
-    obtain ⟨m, r, t, read, state, saved, args, spills, hit⟩ := run
-    rw [← address, Scope.packedCursor paid.before.head] at state
-    rw [← address] at code
+    obtain ⟨m, r, t, read, state, saved, callArgs, spills, hit⟩ := run
     obtain ⟨p, u, written, next, call, sp, returned⟩ :=
-      sizeWrite hit saved (args.top.trans saved.args.sp) (args.machine.trans saved.call.machine)
-        args.dst spills state ctrl.entry space address code put
+      sizeWrite unary hit saved (callArgs.top.trans saved.args.sp) (callArgs.machine.trans saved.call.machine)
+        callArgs.dst spills state handler.ctrl.entry handler.space handler.origin handler.control put
     have free : bodyCost (Batch.unitCost work) 0 = Batch.unitCost work := by
       simp [bodyCost]
     have len : (ReleaseWords.word n).length = 8 := by simp [ReleaseWords.word]
     rw [Option.bind_some]
-    refine write (args := [11,sel]) (rest := rest) (cost := 0) paid call
+    refine write (args := args) (rest := rest) (cost := 0) paid call
       (written.trans read) (by rw [free]; exact next) sp ?_ (by omega) (Nat.zero_le _) returned
     intro _
     exact .inl ⟨Nat.le_refl _, by omega⟩

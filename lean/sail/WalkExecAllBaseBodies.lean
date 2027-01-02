@@ -30,7 +30,7 @@ structure BaseSites where
 structure BaseLinks (text bytes : List Nat) (addr start : Nat) (sites : BaseSites) : Prop where
   reads : BaseReads text bytes addr start sites.base sites.byte
   tails : BaseTails (loadLinked text 0) sites.base sites.hash sites.slice
-  calls : BaseCalls (loadLinked text 0) sites.base sites.operand sites.segments sites.source
+  calls : BaseCalls (loadLinked text 0) sites.base sites.byte sites.segments sites.source
 
 variable {sites : BaseSites}
 
@@ -40,8 +40,8 @@ def BaseReady (e : Main) (sites : BaseSites) (kind pos : Nat) (args rest : Bytes
   match kind with
   | 0 | 9 | 13 =>
     let z := BaseOp.readRAM t (BaseOp.bytePos kind) (pos+1+(args++rest).length) (args++rest) m
-    ∃ x xs u cost, args = x::xs ∧ xs.length = (if kind = 9 then 2 else 0) ∧
-      BaseOp.ByteCaller e.domain t u (e.start+265) z ∧
+    ∃ x xs u cost, args = x::xs ∧ xs.length = (if kind = 9 then digitsRest x else 0) ∧
+      BaseOp.ByteCaller e.domain t u (e.start+273) z ∧
       u 10 = (if kind = 0 then 0 else 1) ∧ (kind = 0 → u 11 = 1) ∧
       readLE z 1 (BaseOp.base t+BaseOp.bytePos kind) = x.toNat ∧
       Link.AtPC e.text e.domain s cost (sites.base+afterFirstByte kind) u z
@@ -51,28 +51,28 @@ def BaseReady (e : Main) (sites : BaseSites) (kind pos : Nat) (args rest : Bytes
       Link.AtPC e.text e.domain s fuel (if kind = 3 then sites.slice else sites.hash) u m
   | 4 | 10 =>
     let z := if kind = 4 then m else reductionRAM t m
-    ∃ u fuel, BaseInvoke e.domain t u (e.start+265)
-      (sites.base + if kind = 4 then 205 else 42) (t 11) (if kind = 4 then 528 else 8) z ∧
-      Link.AtPC e.text e.domain s fuel sites.operand u z
+    ∃ u fuel, TagCall e.domain t u (e.start+273)
+      (sites.base + if kind = 4 then 136 else 41) (if kind = 4 then 1560 else 1583) z ∧
+      Link.AtPC e.text e.domain s fuel sites.byte u z
   | 12 =>
-    ∃ u fuel, BaseInvoke e.domain t u (e.start+265) (sites.base+303) (t 13) 528 m ∧
+    ∃ u fuel, BaseInvoke e.domain t u (e.start+273) (sites.base+256) (t 13) 528 m ∧
       Link.AtPC e.text e.domain s fuel sites.source u m
   | _ => False
 
 theorem BaseEntry.ready (h : BaseEntry e sites.base k pos b args rest s w t r m work calls)
-    (links : BaseLinks e.text e.bytes e.addr e.start sites) (route : handler b = 167) :
+    (links : BaseLinks e.text e.bytes e.addr e.start sites) (route : handler b = 215) :
     BaseReady e sites (b.toNat/16) pos args rest s t m := by
   have allowed := ((baseRoute b).mp route).1
   simp only [List.mem_cons, List.not_mem_nil, or_false] at allowed
   have image := links.reads.leaf.toImage
   by_cases first : BaseOp.firstByte (b.toNat/16)
   · have hit := h.firstByte links.reads first
-    rcases first with eq|eq|eq <;> rw [eq] at hit ⊢ <;> exact hit
+    rcases first with eq|eq <;> rw [eq] at hit ⊢ <;> exact hit
   by_cases tail : b.toNat/16 = 7 ∨ b.toNat/16 = 14 ∨ b.toNat/16 = 3
   · have hit := h.tail links.tails image tail
     rcases tail with eq|eq|eq <;> rw [eq] at hit ⊢ <;> exact hit
   by_cases read : b.toNat/16 = 4 ∨ b.toNat/16 = 10
-  · have hit := h.readOperand links.calls image read
+  · have hit := h.readTag links.calls image read
     rcases read with eq|eq <;> rw [eq] at hit ⊢ <;> exact hit
   unfold BaseOp.firstByte at first
   have eq : b.toNat/16 = 12 := by omega
@@ -82,7 +82,7 @@ theorem BaseEntry.ready (h : BaseEntry e sites.base k pos b args rest s w t r m 
 def BaseBody (e : Main) (data : Payload) (effects : ReleaseControl.Effects State)
     (defs : List Routine) (sites : BaseSites) (kind : Nat) :=
   ∀ {k pos b args rest st s a z work calls cursor w t r m},
-    UInt8.toNat b / 16 = kind → handler b = 167 →
+    UInt8.toNat b / 16 = kind → handler b = 215 →
     Paid e (invariant e data) k pos b (args++rest) st s a z work calls cursor w →
     BeforeArgs e.v m a →
     BaseEntry e sites.base k pos b args rest s w t r m (Batch.unitCost work) (calls+1) →
@@ -116,15 +116,14 @@ theorem LinkedBase.step {svc : Link.Services}
     (known : LinkedBase e data effects defs sites)
     (path : ServiceBaseBody svc e data effects defs sites 7)
     (chain : ServiceBaseBody svc e data effects defs sites 14)
-    (sighash : ServiceBaseBody svc e data effects defs sites 13)
     (short : BaseBody e data effects defs sites 3)
-    (links : BaseLinks e.text e.bytes e.addr e.start sites) (route : handler b = 167) :
+    (links : BaseLinks e.text e.bytes e.addr e.start sites) (route : handler b = 215) :
     BaseStep svc e data effects defs sites.base k pos b args rest := by
   intro st s a z work calls cursor w t r m paid kept h
   have ready := h.ready links route
   have allowed := ((baseRoute b).mp route).1
   simp only [List.mem_cons, List.not_mem_nil, or_false] at allowed
-  rcases allowed with eq|eq|eq|eq|eq|eq|eq|eq|eq <;> rw [eq] at ready
+  rcases allowed with eq|eq|eq|eq|eq|eq|eq|eq <;> rw [eq] at ready
   · exact Run.services (known.read eq route paid kept h ready)
   · exact Run.services (short eq route paid kept h ready)
   · exact Run.services (known.joinBits eq route paid kept h ready)
@@ -132,7 +131,6 @@ theorem LinkedBase.step {svc : Link.Services}
   · exact Run.services (known.digits eq route paid kept h ready)
   · exact Run.services (known.reduction eq route paid kept h ready)
   · exact Run.services (known.equal eq route paid kept h ready)
-  · exact sighash eq paid kept h ready
   exact chain eq paid kept h ready
 
 end

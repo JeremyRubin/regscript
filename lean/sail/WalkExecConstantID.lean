@@ -1,8 +1,8 @@
 import WalkExecConstantTag
 
-/-! For an assigned constant, the escape and its one-byte CompactSize ID
-  both belong to this frame. Run the linked decoder and the execution
-  guard, preserving the destination and the original walk spills. -/
+/-! Recover the seven fixed strings and seven streaming contexts from
+the two halves of the SPECSTR selector row. The high bit selects the
+context table and the low three bits select the row. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight
 
 noncomputable section
@@ -13,111 +13,85 @@ set_option maxHeartbeats 1200000
 open Verifier
 
 variable {domain : Nat → Prop} {v w : Registers} {s : Cpu} {m : RAM} {text : List Nat}
-  {pc p len start policy pos fuel : Nat} {b id : UInt8} {rest : List UInt8}
+  {pc p len start policy fuel : Nat} {b tag : UInt8} {rest : List UInt8}
+
+def specIndex (tag : UInt8) := if 56 ≤ tag.toNat then tag.toNat - 40 else tag.toNat - 48
+
+private theorem specBounds (tag : UInt8) (valid : 48 ≤ tag.toNat ∧ tag.toNat ≤ 63) :
+    Constant.specId rv (lo tag) = specIndex tag ∧
+    (rv.plus 0 6 < rv.plus (specIndex tag) (2^64-16) ↔
+      ¬(56 ≤ tag.toNat ∧ tag.toNat ≤ 62)) := by
+  let i : Fin 16 := ⟨tag.toNat - 48, by omega⟩
+  have eq : tag = (i.val + 48).toUInt8 := by
+    apply UInt8.toNat_inj.mp
+    simp [i] <;> omega
+  rw [eq]
+  exact (show ∀ j : Fin 16, let x := (j.val + 48).toUInt8
+    Constant.specId rv (lo x) = specIndex x ∧
+      (rv.plus 0 6 < rv.plus (specIndex x) (2^64-16) ↔ ¬(56 ≤ x.toNat ∧ x.toNat ≤ 62))
+    by decide +kernel) i
+
+private theorem selected (op : Alu) (frame : Frame domain v pc w m) :
+    let u := Constant.selector op w
+    Frame domain v pc u m ∧ u 12 = Constant.specId op (w 11) ∧
+      u 15 = op.plus 0 6 ∧ u 11 = op.plus (Constant.specId op (w 11)) (2^64-16) ∧
+      u 13 = w 13 ∧ u 19 = w 19 ∧ u 10 = w 10 ∧ u 8 = w 8 := by
+  refine ⟨?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  unfold Constant.selector
+  iterate 6 refine Frame.write ?_ _ _ (by decide)
+  exact frame
 
 theorem ConstantCode.readID (code : ConstantCode text start policy)
-    (caller : Caller domain v pc p len) (tag : ConstantTag domain v w pc pos b m)
-    (hit : Link.AtPC text domain s fuel (start+348) w m)
-    (input : OperandReader (v 12) p len m (255::id::rest))
-    (size : len = pos+3+rest.length) (small : id < 253) :
+    (caller : Caller domain v pc p len)
+    (hit : AtHandler text domain s start pc v (fetched v p len b (tag::rest)) m (handler b))
+    (input : OperandReader (v 12) p len m (tag::rest)) (execute : v 11 = 0)
+    (room : (b::tag::rest).length ≤ len) (family : b.toNat / 16 = 13)
+    (valid : 48 ≤ tag.toNat ∧ tag.toNat ≤ 63) :
     ∃ a, Outside v a m ∧ OperandReader (v 12) p len a rest ∧
-      ∃ k t, Frame domain v pc t a ∧ t 9 = lo b ∧ t 19 = v 10 ∧ t 12 = id.toNat ∧ t 8 = 0 ∧
-        Link.AtPC text domain s k (if 16 ≤ id.toNat ∧ id.toNat ≤ 22 then start+360 else start+427) t a := by
-  obtain ⟨compact, _, r⟩ := code.read
-  let z := OperandReader.advance (v 12) len (255::id::rest) 1 m
-  let t := put (Constant.escape rv w) 1 (address (start+355))
-  have frame : Frame domain v pc t m := by
-    unfold t Constant.escape
-    iterate 5 refine Frame.write ?_ _ _ (by decide)
-    exact tag.toFrame
-  have call : Link.AtPC text domain s (fuel+7) compact t z := by
-    have := input.room
-    have := input.fits
-    have step : rv.plus (w 16) 2 = len-((255 : UInt8)::id::rest).length+1 := by
-      rw [tag.header, List.length_cons, List.length_cons]
-      change (pos+2) % 2^64 = _
-      omega
-    apply hit.then_segment r.leaf.toImage (by decide)
-    rw [r.code.escape, Replay.direct_call r.code.id, tag.reader, step,
-      show rv.plus (v 12) 16 = v 12+16 from Nat.mod_eq_of_lt (by omega)]
-    exact Link.Reaches.store rfl (Link.Reaches.tail _ _ _ _)
-  have arg : t 10 = v 12 := by
-    change rv.plus (w 12) 0 = v 12
-    rw [tag.reader]; exact Nat.mod_eq_of_lt (caller.fits 12)
-  have slot : t 11 = base v+40 := by
-    change rv.plus (w 2) 40 = base v+40
-    rw [tag.sp]; exact Nat.mod_eq_of_lt (by have := caller.top; have := caller.fits 2; omega)
-  have dst : t 9 = lo b := by
-    change rv.plus (w 13) 0 = _
-    rw [tag.dst, show lo b = b.toNat % 16 from Nat.and_two_pow_sub_one_eq_mod _ 4]
-    exact Nat.mod_eq_of_lt (by omega)
-  have live : Frame domain v pc t z := frame.advance caller (fun _ _ => rfl)
-  have data : OperandReader (v 12) p len z (id::rest) := input.skip (k := 1) (by simp)
-  have same : Outside v m m := fun _ _ _ => rfl
-  obtain ⟨u, abi, active, away, status, back, out⟩ := live.compact r.leaf call
-    (next := start+355) rfl arg slot (by decide) caller data same.advance
-  have read : VM.readCompact (id::rest) = some (id.toNat,rest) := by
-    simp [VM.readCompact, small]
-  rw [read] at status
-  have one : u 10 = 1 := status
-  have test := r.code.valid u
-  rw [if_neg (by omega)] at test
-  have loaded := back.then_tail r.leaf.toImage (by decide) test
-  obtain ⟨fields, value⟩ := out _ _ read
-  let next := Constant.selector rv u id.toNat
-  have guard : Link.AtPC text domain s (fuel+7+80+1+4)
-      (if 16 ≤ id.toNat ∧ id.toNat ≤ 22 then start+360 else start+427) next
-      (Compact.after (v 12) (base v+40) p len (id::rest) z) := by
-    have := caller.top
-    have := caller.room
-    have := caller.fits 2
-    apply loaded.then_segment r.leaf.toImage (by decide)
-    rw [r.code.classify, active.sp,
-      show rv.plus (base v) 40 = base v+40 from Nat.mod_eq_of_lt (by omega)]
-    refine Link.Reaches.load (fun i lo hi => caller.stack i (by omega) (by omega)) value ?_
-    dsimp only
-    have bound : rv.plus 0 6 < rv.plus id.toNat (2^64-16) ↔ ¬ (16 ≤ id.toNat ∧ id.toNat ≤ 22) :=
-      (show ∀ i : Fin 256, rv.plus 0 6 < rv.plus i.val (2^64-16) ↔
-        ¬ (16 ≤ i.val ∧ i.val ≤ 22) by decide +kernel) id.toFin
-    by_cases sel : 16 ≤ id.toNat ∧ id.toNat ≤ 22
-    · rw [if_pos sel, if_neg (mt bound.mp (fun ne => ne sel))]
-      exact Link.Reaches.tail _ _ _ _
-    rw [if_neg sel, if_pos (bound.mpr sel)]
-    exact Link.Reaches.tail _ _ _ _
-  refine ⟨_, away, fields, _, next, ?_, (abi 9 rfl).trans dst,
-    (abi 19 rfl).trans tag.machine, rfl, (abi 8 rfl).trans tag.mode, guard⟩
-  unfold next Constant.selector
-  iterate 3 refine Frame.write ?_ _ _ (by decide)
-  exact active
-
-theorem ConstantCode.escaped (code : ConstantCode text start policy)
-    (caller : Caller domain v pc p len) (tag : ConstantTag domain v w pc pos b m)
-    (hit : Link.AtPC text domain s fuel (start+348) w m)
-    (input : OperandReader (v 12) p len m (255::id::rest))
-    (size : len = pos+3+rest.length) (valid : id.toNat ≤ ReleaseConstantFields.lastID) :
-    ∃ a, Outside v a m ∧ OperandReader (v 12) p len a rest ∧
-      ∃ k t, Frame domain v pc t a ∧ t 9 = lo b ∧ t 19 = v 10 ∧ t 12 = id.toNat ∧
-        Link.AtPC text domain s k (start+433) t a := by
-  obtain ⟨_, same, data, _, t, live, dst, machine, index, mode, selected⟩ :=
-    code.readID caller tag hit input size (Nat.lt_of_le_of_lt valid ReleaseConstantFields.lastID_small)
-  change id.toNat ≤ 6 at valid
-  rw [if_neg (by omega)] at selected
+      ∃ k t, Frame domain v pc t a ∧ t 13 = lo b ∧ t 19 = v 10 ∧ t 10 = v 10 ∧
+        t 12 = specIndex tag ∧ t 8 = 0 ∧
+        Link.AtPC text domain s k
+          (if 56 ≤ tag.toNat ∧ tag.toNat ≤ 62 then start+371 else start+434) t a := by
   obtain ⟨_, _, r⟩ := code.read
-  have test := r.code.standard rv t
-  rw [if_neg (by rw [mode]; simp)] at test
-  have picked := selected.then_tail r.leaf.toImage (by decide) test
-  let u := Constant.identify rv t (t 12)
-  have limit := code.bound rv u
-  dsimp only at limit
-  have below : u 12 ≤ rv.plus 0 6 := by
-    change t 12 ≤ 6
-    rw [index]; exact valid
-  rw [if_neg (Nat.not_lt_of_ge below)] at limit
-  refine ⟨_, same, data, _, put u 11 (rv.plus 0 6), ?_, dst, machine, index,
-    picked.then_tail r.leaf.toImage (by decide) limit⟩
-  unfold u Constant.identify
+  have image := r.leaf.toImage
+  have first := code.unary.peek image family hit caller input room
+  obtain ⟨n,t,frame,away,rest',mode,_,machine,low,_,dst,saved,next⟩ :=
+    code.unary.consume image first caller input room (by omega)
+  rw [Unary.offset, if_neg (by omega)] at next
+  obtain ⟨id,bounds⟩ := specBounds tag valid
+  obtain ⟨live, index, six, test, dest, held, state, exec⟩ := selected rv frame
+  rw [low,id] at index test
+  have check := r.code.classify rv t
+  dsimp only at check
+  rw [six, test] at check
+  simp only [bounds, ite_not] at check
+  refine ⟨_, away, rest', n+7, _, live, dest.trans dst, held.trans saved, state.trans machine,
+    index, exec.trans (mode.trans execute), ?_⟩
+  by_cases initial : 56 ≤ tag.toNat ∧ tag.toNat ≤ 62
+  · rw [if_pos initial] at check ⊢
+    exact next.then_tail image (by decide) check
+  rw [if_neg initial] at check ⊢
+  exact next.then_tail image (by decide) check
+
+theorem ConstantCode.string (code : ConstantCode text start policy)
+    (hit : Link.AtPC text domain s fuel (start+434) w m)
+    (frame : Frame domain v pc w m) (mode : w 8 = 0) (small : w 12 ≤ 6) :
+    ∃ k t, Frame domain v pc t m ∧ t 13 = w 13 ∧ t 19 = w 19 ∧ t 12 = w 12 ∧
+      Link.AtPC text domain s k (start+440) t m := by
+  obtain ⟨_, _, r⟩ := code.read
+  have test := r.code.standard rv w
+  dsimp only at test
+  rw [if_neg (fun h => h mode)] at test
+  have first := hit.then_tail r.leaf.toImage (by decide) test
+  have last := code.bound rv (Constant.identify rv w (w 12))
+  dsimp only at last
+  rw [show Constant.identify rv w (w 12) 12 = w 12 from rfl,
+    if_neg (show ¬rv.plus 0 6 < w 12 from Nat.not_lt_of_le small)] at last
+  have done := first.then_tail r.leaf.toImage (by decide) last
+  refine ⟨_, put (Constant.identify rv w (w 12)) 11 (rv.plus 0 6), ?_, rfl, rfl, rfl, done⟩
+  unfold Constant.identify
   iterate 4 refine Frame.write ?_ _ _ (by decide)
-  exact live
+  exact frame
 
 end
 

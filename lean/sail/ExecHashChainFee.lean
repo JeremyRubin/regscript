@@ -18,15 +18,15 @@ variable {domain : Nat → Prop} {valid : Nat → Nat → Prop} {s : Cpu} {v w :
 
 theorem ChainFeeCode.charge (code : ChainFeeCode (loadLinked text 0) start)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+245) w m)
+    (hit : Link.AtPC text domain s fuel (start+302) w m)
     (active : Active domain v w pc m) (ok : w 10 = 1)
     (data : PolicyOp.VerifyMachine domain v m work)
-    (count : readLE m 8 (base v+136) = parts.length) (cap : parts.length ≤ 64)
-    (table : SegmentOp.Descriptors domain m (base v+184) parts valid)
-    (packedEq : readLE m 1 (base v+104) = packed.toNat)
-    (seedLen : readLE m 8 (base v+56) = len)
-    (stopEq : readLE m 1 (base v+120) = stop.toNat)
-    (firstEq : w 19 = first) (seedPtr : readLE m 8 (base v+48) = p) :
+    (count : readLE m 8 (base v+144) = parts.length) (cap : parts.length ≤ 64)
+    (table : SegmentOp.Descriptors domain m (base v+200) parts valid)
+    (packedEq : readLE m 1 (base v+112) = packed.toNat)
+    (seedLen : readLE m 8 (base v+64) = len)
+    (stopEq : readLE m 1 (base v+128) = stop.toNat)
+    (firstEq : w 19 = first) (seedPtr : readLE m 8 (base v+56) = p) :
     let pre := parts.flatten.length
     let width := 1+packed.toNat/32
     let size := 1+packed.toNat%32
@@ -36,7 +36,7 @@ theorem ChainFeeCode.charge (code : ChainFeeCode (loadLinked text 0) start)
         let a := receipt v m (bodyCost work cost)
         ∃ u k, ChainArgs domain v u pc a parts.length first stop.toNat width size
           (pre+width+size) ∧ (first = stop.toNat → u 12 = p) ∧
-          Link.AtPC text domain s k (if first = stop.toNat then start+514 else start+441) u a
+          Link.AtPC text domain s k (if first = stop.toNat then start+531 else start+416) u a
       else PolicyOp.Answer text domain s v pc m false
     else PolicyOp.Answer text domain s v pc m false := by
   have checked := code.measure layout image hit active ok count cap table packedEq firstEq

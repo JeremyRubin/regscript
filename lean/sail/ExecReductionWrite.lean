@@ -53,7 +53,7 @@ private theorem overflowTest (positive : 1 ≤ width) :
     Nat.sub_add_cancel positive, Nat.not_lt]
 
 theorem run (code : ReductionWrite (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+670) w m)
+    (hit : Link.AtPC text domain s fuel (start+719) w m)
     (active : Writer domain v w pc m) (mapped : Mapped domain 1648 (base v))
     (value : w 12 = total) (flagsReg : w 10 = flags.toNat) (bound : total < 2^32) :
     let width := flags.toNat%8+1
@@ -62,8 +62,8 @@ theorem run (code : ReductionWrite (loadLinked text 0) start) (image : Link.Imag
       if total < 256^width then
         u 12 = base v+528 ∧ u 13 = (VM.bigEndian total width).reverse.length ∧
         SourceOp.Borrow domain z (base v+528) (VM.bigEndian total width).reverse ∧
-        Link.AtPC text domain s n (start+684) u z
-      else Link.AtPC text domain s n (start+365) u z := by
+        Link.AtPC text domain s n (start+733) u z
+      else Link.AtPC text domain s n (start+738) u z := by
   let width := flags.toNat%8+1
   have positive : 1 ≤ width := Nat.succ_pos _
   have small : width ≤ 8 := by unfold width; omega

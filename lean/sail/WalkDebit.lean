@@ -15,25 +15,25 @@ set_option maxHeartbeats 1200000
 open CSource.Charge
 
 def charged (op : Alu) (w : Registers) (spent calls : Nat) :=
-  let t := put (put w 15 (op.signed 32 spent)) 7 (op.signed 32 calls)
-  let t := put (put t 13 (op.plus (w 13) (2^64-1))) 15 (op.plus (t 15) 1)
-  put t 7 (op.plus (t 7) 1)
+  let t := put (put w 14 (op.signed 32 spent)) 16 (op.signed 32 calls)
+  let t := put (put t 13 (op.plus (w 13) (2^64-1))) 14 (op.plus (t 14) 1)
+  put t 16 (op.plus (t 16) 1)
 
 structure Debit (code : List Insn) (start : Nat) : Prop where
-  check : ∀ op w, runSegment code op 2 (start+48) w =
+  check : ∀ op w, runSegment code op 2 (start+50) w =
     .read 4 (op.plus (w 10) 20) fun balance =>
       let t := put w 13 (op.signed 32 balance)
-      if t 13 = 0 then .tail (address (start+88)) t else .tail (address (start+50)) t
-  pay : ∀ op w, runSegment code op 8 (start+50) w =
+      if t 13 = 0 then .tail (address (start+213)) t else .tail (address (start+52)) t
+  pay : ∀ op w, runSegment code op 8 (start+52) w =
     .read 4 (op.plus (w 10) 16) fun spent =>
     .read 4 (op.plus (w 10) 24) fun calls =>
       let t := charged op w spent calls
-      .write 4 (op.plus (w 10) 16) (op.low (t 15)) <|
+      .write 4 (op.plus (w 10) 16) (op.low (t 14)) <|
       .write 4 (op.plus (w 10) 20) (op.low (t 13)) <|
-      .write 4 (op.plus (w 10) 24) (op.low (t 7)) (.tail (address (start+58)) t)
+      .write 4 (op.plus (w 10) 24) (op.low (t 16)) (.tail (address (start+60)) t)
 
-  exhausted : ∀ op w, runSegment code op 2 (start+88) w =
-    .tail (address (start+160)) (put w 10 (op.plus 0 0))
+  exhausted : ∀ op w, runSegment code op 2 (start+213) w =
+    .tail (address (start+170)) (put w 10 (op.plus 0 0))
 
 structure Meter (domain : Nat → Prop) (v : Registers) (m : RAM)
     (work : Work) (calls : UInt32) : Prop where
@@ -51,9 +51,9 @@ def balance (w : Registers) (work : Work) :=
   put w 13 (rv.signed 32 work.remaining.toNat)
 
 theorem Debit.test (layout : Debit (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+48) w m)
+    (hit : Link.AtPC text domain s fuel (start+50) w m)
     (arg : w 10 = v 10) (r : Meter domain v m work calls) :
-    Link.AtPC text domain s (fuel+2) (if work.remaining.toNat = 0 then start+88 else start+50)
+    Link.AtPC text domain s (fuel+2) (if work.remaining.toNat = 0 then start+213 else start+52)
       (balance w work) m := by
   apply hit.then_segment image (by decide)
   rw [layout.check, arg, show rv.plus (v 10) 20 = v 10+20 from
@@ -73,15 +73,15 @@ def paid (w : Registers) (work : Work) (calls : UInt32) :=
   charged rv (balance w work) work.spent.toNat calls.toNat
 
 theorem Debit.funded (layout : Debit (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+50) (balance w work) m)
+    (hit : Link.AtPC text domain s fuel (start+52) (balance w work) m)
     (arg : w 10 = v 10) (r : Meter domain v m work calls) (nz : work.remaining.toNat ≠ 0) :
-    Link.AtPC text domain s (fuel+8) (start+58) (paid w work calls)
+    Link.AtPC text domain s (fuel+8) (start+60) (paid w work calls)
       (Batch.update v m (Batch.unitCost work) (calls+1)) := by
   obtain ⟨spent, dispatches, cost, count⟩ := r.funded nz
   have values (op : Alu) (t : Registers) :
       let u := charged op t work.spent.toNat calls.toNat
-      u 15 = op.plus (op.signed 32 work.spent.toNat) 1 ∧
-      u 13 = op.plus (t 13) (2^64-1) ∧ u 7 = op.plus (op.signed 32 calls.toNat) 1 :=
+      u 14 = op.plus (op.signed 32 work.spent.toNat) 1 ∧
+      u 13 = op.plus (t 13) (2^64-1) ∧ u 16 = op.plus (op.signed 32 calls.toNat) 1 :=
     ⟨rfl, rfl, rfl⟩
   have eq := values rv (balance w work)
   have := r.room
@@ -103,15 +103,15 @@ def Charged (text : List Nat) (domain : Nat → Prop) (s : Cpu) (start pc fuel :
     (v w : Registers) (m : RAM) (work : Work) (calls : UInt32) : Prop :=
   if work.remaining.toNat = 0 then
     debit 1 work = some (false, work) ∧
-    ∃ t, Preserved v t ∧ t 10 = 0 ∧ Link.AtPC text domain s (fuel+11) pc t m
+    ∃ t, Preserved v t ∧ t 10 = 0 ∧ Link.AtPC text domain s (fuel+13) pc t m
   else
     debit 1 work = some (true, Batch.unitCost work) ∧
-    Link.AtPC text domain s (fuel+10) (start+58) (paid w work calls)
+    Link.AtPC text domain s (fuel+10) (start+60) (paid w work calls)
       (Batch.update v m (Batch.unitCost work) (calls+1))
 
 theorem Debit.run (layout : Debit (loadLinked text 0) start) (image : Link.Image text)
-    (pop : Link.Epilogue (loadLinked text 0) (start+160) 96 slots)
-    (hit : Link.AtPC text domain s fuel (start+48) w m)
+    (pop : Link.Epilogue (loadLinked text 0) (start+170) 112 slots)
+    (hit : Link.AtPC text domain s fuel (start+50) w m)
     (frame : Frame domain v pc w m) (arg : w 10 = v 10) (r : Meter domain v m work calls) :
     Charged text domain s start pc fuel v w m work calls := by
   have check := layout.test image hit arg r
@@ -135,11 +135,11 @@ theorem Debit.run (layout : Debit (loadLinked text 0) start) (image : Link.Image
 
 theorem Debit.packed (layout : Debit (loadLinked text 0) start) (image : Link.Image text)
     (push : Entry (loadLinked text 0) start)
-    (pop : Link.Epilogue (loadLinked text 0) (start+160) 96 slots)
+    (pop : Link.Epilogue (loadLinked text 0) (start+170) 112 slots)
     (entry : Ready s v (ptr start)) (ram : Covers s m domain)
     (h : Caller domain v pc p len) (input : OperandReader (v 12) p len m (b::bs))
     (exec : v 11 = 0) (meter : Meter domain v (consumed v len b bs m) work calls) :
-    Charged text domain s start pc 15 v (readRegs v p len b bs)
+    Charged text domain s start pc 17 v (readRegs v p len b bs)
       (consumed v len b bs m) work calls := by
   have begin_ := push.enter image entry ram h input
   have read := push.readHeader image begin_ h input

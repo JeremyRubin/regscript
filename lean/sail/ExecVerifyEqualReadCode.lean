@@ -26,46 +26,46 @@ end EqualRead
 
 open EqualRead in
 structure EqualRead (code : List Insn) (start byte take source : Nat) : Prop where
-  left : ∀ w, runSegment code rv 1 (start+303) w =
-    if w 10 = 0 then .tail (address (start+688)) w else .tail (address (start+304)) w
-  tag : ByteCall code (start+304) 1583 byte
-  present : ∀ w, runSegment code rv 1 (start+308) w =
-    if w 10 = 0 then .tail (address (start+688)) w else .tail (address (start+309)) w
-  kind : ∀ op w, runSegment code op 2 (start+309) w =
+  left : ∀ w, runSegment code rv 1 (start+256) w =
+    if w 10 = 0 then .tail (address (start+739)) w else .tail (address (start+257)) w
+  tag : ByteCall code (start+257) 1583 byte
+  present : ∀ w, runSegment code rv 1 (start+261) w =
+    if w 10 = 0 then .tail (address (start+739)) w else .tail (address (start+262)) w
+  kind : ∀ op w, runSegment code op 2 (start+262) w =
     .read 1 (op.plus (w 2) 1583) fun val =>
       let t := put w 10 (op.signed 8 val)
-      if op.signedKey (t 10) < op.signedKey 0 then .tail (address (start+397)) t
-      else .tail (address (start+311)) t
-  selector : ∀ op w, runSegment code op 1 (start+311) w =
-    .tail (address (start+312)) (put w 11 (op.mask (w 10) 255))
-  invoke : ∀ op w, runSegment code op 2 (start+312) w =
-    .tail (address (start+314)) (args op w 8)
-  select : Replay.callTarget code (start+314) = some (address source)
-  room : address (start+316) < 2^64
-  right : ∀ w, runSegment code rv 1 (start+316) w =
-    if w 10 = 0 then .tail (address (start+688)) w else .tail (address (start+317)) w
-  width : ∀ op w, runSegment code op 4 (start+397) w =
+      if op.signedKey (t 10) < op.signedKey 0 then .tail (address (start+461)) t
+      else .tail (address (start+264)) t
+  selector : ∀ op w, runSegment code op 1 (start+264) w =
+    .tail (address (start+265)) (put w 11 (op.mask (w 10) 255))
+  invoke : ∀ op w, runSegment code op 2 (start+265) w =
+    .tail (address (start+267)) (args op w 8)
+  select : Replay.callTarget code (start+267) = some (address source)
+  room : address (start+269) < 2^64
+  right : ∀ w, runSegment code rv 1 (start+269) w =
+    if w 10 = 0 then .tail (address (start+739)) w else .tail (address (start+270)) w
+  width : ∀ op w, runSegment code op 4 (start+461) w =
     let t := counted op w
     .write 1 (op.plus (w 2) 1560) (op.byte (t 11))
-      (if w 10 ≠ t 12 then .tail (address (start+409)) t else .tail (address (start+401)) t)
-  length : ByteCall code (start+401) 1560 byte
-  long : ∀ w, runSegment code rv 1 (start+405) w =
-    if w 10 = 0 then .tail (address (start+365)) w else .tail (address (start+406)) w
-  minimum : ∀ op w, runSegment code op 3 (start+406) w =
+      (if w 10 ≠ t 12 then .tail (address (start+473)) t else .tail (address (start+465)) t)
+  length : ByteCall code (start+465) 1560 byte
+  long : ∀ w, runSegment code rv 1 (start+469) w =
+    if w 10 = 0 then .tail (address (start+738)) w else .tail (address (start+470)) w
+  minimum : ∀ op w, runSegment code op 3 (start+470) w =
     .read 1 (op.plus (w 2) 1560) fun val =>
       let t := put (put w 11 val) 10 (op.plus 0 126)
-      if t 10 ≥ val then .tail (address (start+365)) t else .tail (address (start+409)) t
-  span : ∀ op w, runSegment code op 2 (start+409) w =
-    .tail (address (start+411)) (args op w 18)
-  borrow : Replay.callTarget code (start+411) = some (address take)
-  valid : ∀ w, runSegment code rv 1 (start+413) w =
-    if w 10 = 0 then .tail (address (start+688)) w else .tail (address (start+414)) w
-  signed : ∀ op w, runSegment code op 2 (start+414) w =
+      if t 10 ≥ val then .tail (address (start+738)) t else .tail (address (start+473)) t
+  span : ∀ op w, runSegment code op 2 (start+473) w =
+    .tail (address (start+475)) (args op w 18)
+  borrow : Replay.callTarget code (start+475) = some (address take)
+  valid : ∀ w, runSegment code rv 1 (start+477) w =
+    if w 10 = 0 then .tail (address (start+739)) w else .tail (address (start+478)) w
+  signed : ∀ op w, runSegment code op 2 (start+478) w =
     .read 1 (op.plus (w 2) 1583) fun val =>
       let t := put w 10 (op.signed 8 val)
-      if op.signedKey (t 10) ≥ op.signedKey 0 then .tail (address (start+311)) t
-      else .tail (address (start+416)) t
-  jump : ∀ w, runSegment code rv 1 (start+416) w = .tail (address (start+317)) w
+      if op.signedKey (t 10) ≥ op.signedKey 0 then .tail (address (start+264)) t
+      else .tail (address (start+480)) t
+  jump : ∀ w, runSegment code rv 1 (start+480) w = .tail (address (start+270)) w
 
 open Verifier ReleaseEqualFields
 

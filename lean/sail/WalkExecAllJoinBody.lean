@@ -33,9 +33,9 @@ theorem BaseHandler.join
     (ready : WriteState e lengths storage k (pos+1) (args++rest) st m work calls cursor)
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (machine : t 10 = e.v 10) (readerEq : t 11 = e.v 2+10088) (dst : t 13 = b.toNat%16)
-    (frame : ExtensionOp.Join.Caller e.domain t u (e.start+144) m)
+    (frame : ExtensionOp.Join.Caller e.domain t u (e.start+154) m)
     (rd : u 18 = t 11) (execute : u 19 = 0)
-    (hit : Link.AtPC e.text e.domain s fuel (ext+44) u m) :
+    (hit : Link.AtPC e.text e.domain s fuel (ext+51) u m) :
     Run (e.model (invariant e (Cells e lengths storage)) (Extensions.services ctx host) defs) s
       ((Extensions.services ctx host).ordinary k.ids pos b args st)
       (e.live (invariant e (Cells e lengths storage)) k (pos+1+args.length) rest) := by
@@ -64,8 +64,8 @@ theorem BaseHandler.join
     caller.keep (fun i live => ExtensionOp.Join.readTag.keep (by omega) (by omega))
   have vector :
       Extensions.StreamingSha.single (count::tags) = false →
-      ∀ {n r}, ExtensionOp.Join.Tagged e.domain t r (e.start+144) a count →
-        Link.AtPC e.text e.domain s n (ext+96) r a →
+      ∀ {n r}, ExtensionOp.Join.Tagged e.domain t r (e.start+154) a count →
+        Link.AtPC e.text e.domain s n (ext+140) r a →
       Run (e.model (invariant e (Cells e lengths storage)) (Extensions.services ctx host) defs) s
         ((Extensions.services ctx host).ordinary k.ids pos b (count::tags) st)
         (e.live (invariant e (Cells e lengths storage)) k (pos+1+(count::tags).length) rest) := by

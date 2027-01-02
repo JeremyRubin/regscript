@@ -19,7 +19,7 @@ variable {e : Main} {lengths storage pos cursor slots : Nat} {st : State} {k : S
 
 theorem WriteState.pushBank
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
-    (address : e.addr = 0x1b658)
+    (address : e.addr = 0x1bca0)
     (image : Link.Image e.text)
     (writerCode : PushOp.Code (loadLinked e.text 0) push)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
@@ -28,7 +28,7 @@ theorem WriteState.pushBank
     (apart : WorkspaceSeparation e.workspace slots e.width (e.caller 11) e.program.length
       e.addr e.bytes.length)
     (gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ e.workspace)
-    (sp : e.v 2-writerDepth ≤ u 2 ∧ u 2+40 ≤ e.v 2)
+    (sp : e.v 2-writerDepth ≤ u 2 ∧ u 2+56 ≤ e.v 2)
     (stack : PushOp.Stack e.domain u pc)
     (call : PushOp.Args u pc (poolBase e.v) ptr xs.length 0 false)
     (hit : ∃ fuel, Link.AtPC e.text e.domain s fuel push u m)

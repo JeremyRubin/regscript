@@ -25,7 +25,7 @@ theorem WriteState.programSlice
     (caller : SliceCaller e t pc b m)
     (layout : SliceOp.Layout (loadLinked e.text 0) slice)
     (write : SliceOp.WriteCode (loadLinked e.text 0) slice writer) (image : Link.Image e.text)
-    (hit : Link.AtPC e.text e.domain s fuel (slice+122) w m)
+    (hit : Link.AtPC e.text e.domain s fuel (slice+199) w m)
     (live : SliceOp.Charged e.domain t w pc m f off)
     (program : f.program = true) (bound : off+f.length < 2^23) :
     Link.ThroughMemory e.text e.domain
@@ -61,7 +61,7 @@ theorem WriteState.finishSlice {value : Option Bytes}
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
-    (origin : e.addr = 0x1b658) (write : StepWriter e lengths storage writer)
+    (origin : e.addr = 0x1bca0) (write : StepWriter e lengths storage writer)
     (caller : SliceCaller e t pc b m)
     (layout : SliceOp.Layout (loadLinked e.text 0) slice)
     (store : SliceOp.WriteCode (loadLinked e.text 0) slice writer)
@@ -74,7 +74,7 @@ theorem WriteState.finishSlice {value : Option Bytes}
   rintro back ⟨a, same, out⟩
   have := caller.sp
   have current := ready.scratch (z := a) entry space arena origin
-    (fun i away => same i (by unfold SliceOp.base; omega))
+    (fun i away => same i (by unfold SliceOp.base SliceOp.bottom; omega))
   have saved := caller.keep (a := a) (fun i live => same i (by omega))
   cases value with
   | none =>
@@ -86,8 +86,8 @@ theorem WriteState.finishSlice {value : Option Bytes}
   | some xs =>
     obtain ⟨u, p, call, source⟩ := out
     have := call.sp
-    have := call.stack.top
-    have invoke : WriteCall e back u a writer (slice+227) (b.toNat%16) p xs :=
+    have := call.stack.bottom_eq
+    have invoke : WriteCall e back u a writer (slice+329) (b.toNat%16) p xs :=
       ⟨call.fits, call.link, call.arg.trans caller.machine, call.dst.trans caller.dst,
         call.ptr, call.len, call.value, call.hit⟩
     apply WriteOutcome.finish (write current invoke (by omega) source (fits xs rfl)) control entry

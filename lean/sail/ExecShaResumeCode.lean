@@ -210,12 +210,12 @@ def paddingRegs (op : Alu) (w : Registers) (x0 : Nat) :=
   let y3 := op.subWord y1 x0
   let y4 := op.mask y3 63
   let y5 := op.plus y4 1
-  let y7 := op.plus 0x1c000 1296
+  let y7 := op.plus 0x1d000 (2^64-1168)
   let y8 := op.plus (w 2) 72
   let y9 := op.plus (w 2) 72
   let w := put (put (put w 9 x0) 10 y1) 18 y2
   let w := put (put (put w 10 y3) 12 y4) 12 y5
-  let w := put (put (put w 11 0x1c000) 11 y7) 10 y8
+  let w := put (put (put w 11 0x1d000) 11 y7) 10 y8
   put w 8 y9
 
 def bitsRegs (op : Alu) (w : Registers) :=

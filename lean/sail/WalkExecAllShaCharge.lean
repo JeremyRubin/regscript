@@ -14,7 +14,7 @@ set_option maxHeartbeats 260000
 
 open ReleaseBatch ReleaseControl Verifier CSource.Charge
 
-variable {e : Main} {lengths storage slots start policy take reader writer cell ext word txget : Nat}
+variable {e : Main} {lengths storage slots start policy take reader writer cell ext word : Nat}
   {site : BatchId.Site} {sites : BaseSites} {defs : List Routine}
   {svc : Link.Services} {host : ReleaseMachine.Host}
   {k : Scope} {pos cursor fuel : Nat} {b field sel : UInt8} {args rest xs : Bytes} {work : Work}
@@ -27,14 +27,14 @@ theorem BaseHandler.streamMode
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (code : Stream.ChargeCode (loadLinked e.text 0) ext)
     (h : StreamBudget e t u m f ptr raw parts work)
-    (hit : Link.AtPC e.text e.domain s fuel (ext+436)
+    (hit : Link.AtPC e.text e.domain s fuel (ext+452)
       (debitRegs rv u work.spent.toNat e.workspace (fieldWord f) 0 ptr) m)
     (encoding : Encoding args f) :
     ∃ v n, StreamCharged e t v m f ptr raw parts ∧
-      Link.AtPC e.text e.domain s n (if flag f = 160 then ext+439 else ext+483) v m := by
+      Link.AtPC e.text e.domain s n (if flag f = 160 then ext+455 else ext+499) v m := by
   let r := debitRegs rv u work.spent.toNat e.workspace (fieldWord f) 0 ptr
   let v := modeRegs rv r
-  have frame : ExtensionOp.Frame e.domain t v (e.start+144) m := by
+  have frame : ExtensionOp.Frame e.domain t v (e.start+154) m := by
     unfold v modeRegs r debitRegs
     iterate 11 refine ExtensionOp.Frame.put ?_ _ _ (by decide)
     exact h.frame
@@ -67,12 +67,12 @@ theorem BaseHandler.streamCharge
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (machine : t 10 = e.v 10)
     (current : StreamReady e t u m f ptr raw parts)
-    (hit : Link.AtPC e.text e.domain s fuel (ext+275) u m)
+    (hit : Link.AtPC e.text e.domain s fuel (ext+302) u m)
     (encoding : Encoding args f)
     (count : parts.length ≤ 64) (bound : parts.flatten.length ≤ 520 * parts.length) :
     if streamCost f raw parts ≤ st.remaining then
       ∃ v n, StreamCharged e t v (receipt t m (bodyCost work (streamCost f raw parts))) f ptr raw parts ∧
-        Link.AtPC e.text e.domain s n (if flag f = 160 then ext+439 else ext+483) v
+        Link.AtPC e.text e.domain s n (if flag f = 160 then ext+455 else ext+499) v
           (receipt t m (bodyCost work (streamCost f raw parts)))
     else e.result none s := by
   have checked := handler.streamBudget code finish layout ready caller machine current hit

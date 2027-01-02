@@ -22,7 +22,7 @@ variable {arena banks pool rowPtr : Nat} {id : UInt8} {b : ReleaseDirectory.Bank
 
 
 theorem Code.checked (code : Code (loadLinked text 0) start byte word)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+379) w a)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+374) w a)
     (live : Live domain v w pc (pool + 24 * id.toNat) m a)
     (plan : Plan text domain tx v m work id index table pool banks arena data b)
     (valid : id.toNat < banks) (fixed : shape b)
@@ -34,7 +34,7 @@ theorem Code.checked (code : Code (loadLinked text 0) start byte word)
   have := live.stack.top
   have := live.stack.fits 2
   let t := put (put w 12 xs.length) 11 4096
-  have next : Link.AtPC text domain s (fuel+3) (start+382) t a := by
+  have next : Link.AtPC text domain s (fuel+3) (start+377) t a := by
     apply hit.then_segment image (by decide)
     rw [code.size,live.sp,show rv.plus (base v) 1248 = base v+1248 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun k lo hi => live.stack.mapped k (by omega) (by omega)) span.size ?_
@@ -52,7 +52,7 @@ theorem Code.checked (code : Code (loadLinked text 0) start byte word)
     plan valid fixed found span rfl
 
 theorem Code.ask (code : Code (loadLinked text 0) start byte word) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+371) w a)
+    (hit : Link.AtPC text domain s fuel (start+366) w a)
     (live : Live domain v w pc (pool + 24 * id.toNat) m a)
     (plan : Plan text domain tx v m work id index table pool banks arena data b)
     (valid : id.toNat < banks) (fixed : shape b)
@@ -96,7 +96,7 @@ theorem Code.ask (code : Code (loadLinked text 0) start byte word) (image : Link
   exact code.checked image ready (saved regs) plan valid fixed found result
 
 theorem Code.query (code : Code (loadLinked text 0) start byte word) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+368) w a)
+    (hit : Link.AtPC text domain s fuel (start+363) w a)
     (live : Live domain v w pc (pool + 24 * id.toNat) m a)
     (plan : Plan text domain tx v m work id index table pool banks arena data b)
     (valid : id.toNat < banks) (fixed : shape b)
@@ -108,7 +108,7 @@ theorem Code.query (code : Code (loadLinked text 0) start byte word) (image : Li
   have := machine.room
   obtain ⟨offset,_,mapped,_,nonnull,_⟩ := host.addresses
   let t := put (put w 10 table) 14 (address tx.target)
-  have next : Link.AtPC text domain s (fuel+3) (start+371) t a := by
+  have next : Link.AtPC text domain s (fuel+3) (start+366) t a := by
     apply hit.then_segment image (by decide)
     rw [code.lookup,live.machine,show rv.plus (v 10) 8 = v 10+8 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun k lo hi => machine.mapped k (by omega) (by omega)) host.pointer ?_

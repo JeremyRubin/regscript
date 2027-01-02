@@ -8,7 +8,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem push_commit : PushOp.CommitCode code 3308 := by
+theorem push_commit : PushOp.CommitCode code 3511 := by
   constructor <;> intro op w <;> rfl
 
 run_cmd auditExecution (allowPlatform := true)

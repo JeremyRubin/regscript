@@ -914,7 +914,7 @@ theorem marker_eq (k : Nat) :
       ReleaseControl.policyMarker k := by rfl
 """)
         check_mutations(root, env, marker, "interpreter/verify.c", [
-            ("kind >= 0x2f", "kind >= 0x30", "marker_eq"),
+            ("kind >= 0x2c", "kind >= 0x2d", "marker_eq"),
         ])
         # Check the dispatch guards before the marker predicate. Missing a
         # guard can turn an assigned instruction into a SUCCESS marker.
@@ -922,7 +922,8 @@ theorem marker_eq (k : Nat) :
                 ("slot >= 996", "slot >= 995", "packed_alu_source"))
         check_c(root, env, "Verifier/Source/PackedWalk", "interpreter/verify.c",
                 ("id >= 16 && id <= 22", "id >= 16 && id < 22", "packed_constant_source"),
-                ("kind == 0x30 || kind == 0x32", "kind == 0x31 || kind == 0x32", "packed_policy_source"),
+                ("kind == 0x32", "kind == 0x31", "packed_policy_source"),
+                ("tag < 0x30", "tag <= 0x30", "packed_unary_source"),
                 ("op == OP_HASH || op == OP_JOIN", "op == OP_HASH || op == OP_READ", "packed_instruction_source"))
         check_c(root, env, "Extensions/Source", "interpreter/extensions.c",
                 ("rs_peek(r) < 0x80", "rs_peek(r) <= 0x80", "stream_join_source"),

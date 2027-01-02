@@ -3,9 +3,9 @@ import WalkExecMoveEntry
 import WalkExecVerifyRun
 import WalkExecAllMoveStep
 
-/-! Both selectors read the same pre-instruction registers, banks and
-  loop ordinal. The first borrow remains valid across the second
-  descriptor write, including when the selectors alias. -/
+/-! Resolve selectors against the same pre-instruction registers, banks
+  and loop ordinal. Each borrow survives writes to either the physical
+  cursor or a local reader in the walk or ALU frame. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
@@ -19,7 +19,7 @@ variable {e : Main} {k : Scope} {st : State} {s : Cpu} {w t : Registers}
   {a z m : RAM} {lengths storage slots pos cursor : Nat} {b kind l r : UInt8}
   {work : Work} {calls : UInt32} {policy byte operand source writer cell : Nat}
 
-theorem pairScratch {v : Registers} (sp : t 2+96 = v 2) (rd : t 11 = v 2+10088)
+theorem pairScratch {v : Registers} (sp : t 2+112 = v 2) (rd : t 11 = v 2+10088)
     (same : PolicyOp.Pair.Scratch t m z) : PolicyRead v m z :=
   fun i stack pos => same i (by unfold PolicyOp.base; omega) (by omega)
 
@@ -34,16 +34,17 @@ variable
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ e.workspace)
     (endPtr : e.workspace+(3080+15*e.width) < 2^64)
-    (rom : 0x1b9ac ≤ 0x1b658+e.bytes.length)
+    (rom : 0x1c008 ≤ 0x1bca0+e.bytes.length)
     (before : RangeWrites e.v z a) (ordinal : currentOrdinal e.v z = k.ids.head?)
 
 include cells ctrl move access space arena gap endPtr rom before ordinal
 
-private theorem Cells.resolveSpanWith {pc start offset : Nat} {cur : Suspended} {sel : UInt8}
-    (frame : (t 2+96 = e.v 2 ∧ t 11 = e.v 2+10088) ∨ (t 2+176 = e.v 2 ∧ t 11 = t 2+8))
+theorem Cells.resolveSpanWith {pc start offset : Nat} {cur : Suspended} {sel : UInt8}
+    (depth : t 2+112 ≤ e.v 2 ∧ e.v 2 ≤ t 2+192)
+    (reader : t 11 = e.v 2+10088 ∨ t 2 ≤ t 11 ∧ t 11+24 ≤ e.v 2)
     (machine : t 10 = e.v 10)
     (state : ExecutionState e.domain e.v z (e.caller 11) e.program e.dir.routines.length
-      0x1b658 e.bytes work calls cur e.activation.stack)
+      0x1bca0 e.bytes work calls cur e.activation.stack)
     (inside : offset+16 ≤ 592)
     {mem : RAM} {u : Registers} {n : Nat}
     (same : PolicyOp.Pair.Scratch t mem z)
@@ -80,9 +81,9 @@ private theorem Cells.resolveSpanWith {pc start offset : Nat} {cur : Suspended} 
     omega
 
 theorem Cells.resolveSpan {pc start offset : Nat} {args : Bytes} {sel : UInt8}
-    (sp : t 2+96 = e.v 2) (rd : t 11 = e.v 2+10088) (machine : t 10 = e.v 10)
+    (sp : t 2+112 = e.v 2) (rd : t 11 = e.v 2+10088) (machine : t 10 = e.v 10)
     (state : ExecutionState e.domain e.v z (e.caller 11) e.program e.dir.routines.length
-      0x1b658 e.bytes work calls (k.reader e.activation e.dir pos args) e.activation.stack)
+      0x1bca0 e.bytes work calls (k.reader e.activation e.dir pos args) e.activation.stack)
     (inside : offset+16 ≤ 592)
     {mem : RAM} {u : Registers} {n : Nat}
     (same : PolicyOp.Pair.Scratch t mem z)
@@ -91,12 +92,12 @@ theorem Cells.resolveSpan {pc start offset : Nat} {args : Bytes} {sel : UInt8}
     PolicyOp.Pair.First e.text e.domain s t u (start+5) mem
       (SourceOp.value st.registers st.banks k.ids.head? sel) :=
   cells.resolveSpanWith ctrl move access space arena gap endPtr rom before ordinal
-    (.inl ⟨sp,rd⟩) machine state inside same invoked next
+    (by omega) (.inl rd) machine state inside same invoked next
 
 theorem Cells.resolveAluSpan {ret start offset : Nat} {cur : Suspended} {sel : UInt8}
-    (sp : t 2+176 = e.v 2) (rd : t 11 = t 2+8) (machine : t 10 = e.v 10)
+    (sp : t 2+192 = e.v 2) (rd : t 11 = t 2+8) (machine : t 10 = e.v 10)
     (state : ExecutionState e.domain e.v z (e.caller 11) e.program e.dir.routines.length
-      0x1b658 e.bytes work calls cur e.activation.stack)
+      0x1bca0 e.bytes work calls cur e.activation.stack)
     (inside : offset+16 ≤ 592)
     {mem : RAM} {u : Registers} {n : Nat}
     (same : PolicyOp.Pair.Scratch t mem z)
@@ -105,12 +106,12 @@ theorem Cells.resolveAluSpan {ret start offset : Nat} {cur : Suspended} {sel : U
     PolicyOp.Pair.First e.text e.domain s t u (start+5) mem
       (SourceOp.value st.registers st.banks k.ids.head? sel) :=
   cells.resolveSpanWith ctrl move access space arena gap endPtr rom before ordinal
-    (.inr ⟨sp,rd⟩) machine state inside same invoked next
+    (by omega) (.inr (by omega)) machine state inside same invoked next
 
 theorem Cells.resolveAluPair {ret start : Nat} {cur : Suspended}
-    (sp : t 2+176 = e.v 2) (rd : t 11 = t 2+8) (machine : t 10 = e.v 10)
+    (sp : t 2+192 = e.v 2) (rd : t 11 = t 2+8) (machine : t 10 = e.v 10)
     (state : ExecutionState e.domain e.v z (e.caller 11) e.program e.dir.routines.length
-      0x1b658 e.bytes work calls cur e.activation.stack) :
+      0x1bca0 e.bytes work calls cur e.activation.stack) :
     PolicyOp.Pair.Resolve e.text e.domain s t ret start source z l r
       (SourceOp.value st.registers st.banks k.ids.head? l)
       (SourceOp.value st.registers st.banks k.ids.head? r) := by

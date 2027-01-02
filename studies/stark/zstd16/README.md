@@ -4,27 +4,26 @@
 
 The two verifiers check the same 224,896 proof bytes. The packed batched
 program fits in the 128 KiB resident buffer. The plain program needs
-23 bytes of page choices, included in the compact item.
+21 bytes of page choices, included in the compact item.
 
 | Layout | Raw B | 4HALF item B | Framed Zstd item B | Compact item B | Compact witness B | Median decode µs |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Batched | 106,075 | 5,912 | 5,851 | 5,844 | 230,751 | 49.4 |
-| Plain | 190,626 | 19,058 | 17,733 | 17,724 | 242,631 | 210.1 |
+| Batched | 105,758 | 5,907 | 5,852 | 5,845 | 230,752 | 35.7 |
+| Plain | 188,219 | 19,081 | 17,670 | 17,661 | 242,568 | 169.2 |
 
 Compared with the earlier encoding studied below, the batched program
-shrank by 1,222 raw bytes and grew by 58 compact bytes. The plain program
-shrank by 33,596 raw bytes and grew by 76 compact bytes. Both packed programs
+shrank by 1,539 raw bytes and grew by 59 compact bytes. The plain program
+shrank by 36,003 raw bytes and grew by 13 compact bytes. Both packed programs
 use the same level 20 encoder and libzstd 1.5.7. The C decoder timings
-exclude VM execution. These are the second run's medians. Under heavy
-concurrent load the first run measured 77.9 and 1,209.7 µs respectively,
-so use the timing columns for comparisons within a run.
+exclude VM execution. Use the timing columns for comparisons within this
+run on a shared machine.
 
 [Sizes](packed-sizes.csv) · [Timings](packed-timings.csv) ·
 [Frame hashes and page lifetimes](../packed-codecs.csv)
 
 The resident Zstd row retains all 52 pages through the end of the block.
 The scheduled row uses the last match reads from `z16_plan`. Combining
-those reads with the execution trace requires at most 52 live slots.
+those reads with the execution trace requires at most 51 live slots.
 The 4HALF rows use match reads from the reference decoder.
 
 ## Earlier encoding study

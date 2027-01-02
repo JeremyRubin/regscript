@@ -17,9 +17,9 @@ variable {domain : Nat → Prop} {v w t : Registers} {s : Cpu} {m a : RAM}
   {c : Cache} {site : UInt32} {svc : Link.Services} {reply : Bytes}
 
 theorem CacheCode.invoke (code : CacheCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+439) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+498) w m)
     (live : Live domain v w pc m i)
-    (flagByte : w 14 = flag.toNat) (position : w 12 = rv.signed 32 site.toNat)
+    (flagByte : rv.mask (w 11) 255 = flag.toNat) (position : w 12 = rv.signed 32 site.toNat)
     (mapped : Mapped domain 352 (v 10)) (room : v 10+352 ≤ 2^64)
     (pointer : readLE m 8 (v 10+8) = table)
     (space : table+72 ≤ 2^64) (area : Mapped domain 72 table)
@@ -28,11 +28,11 @@ theorem CacheCode.invoke (code : CacheCode (loadLinked text 0) start)
     let reply := (svc.context.sighash site.toNat flag).getD []
     ∃ u, Live domain v u pc m i ∧
       Link.AtPC text domain s (fuel+9) svc.sighashPC u m ∧
-      Link.ServiceCall svc domain u m (start+448) svc.sighashPC (decide (reply.length = 32))
+      Link.ServiceCall svc domain u m (start+507) svc.sighashPC (decide (reply.length = 32))
         (Link.outputRAM m (SighashCache.slot v i) 32 reply) := by
   intro reply
-  let r := put (put w 10 table) 15 (address svc.sighashPC)
-  have check : Link.AtPC text domain s (fuel+3) (start+442) r m := by
+  let r := put (put w 10 table) 14 (address svc.sighashPC)
+  have check : Link.AtPC text domain s (fuel+3) (start+501) r m := by
     apply hit.then_segment image (by decide)
     rw [code.table, live.machine,
       show rv.plus (v 10) 8 = v 10+8 from Nat.mod_eq_of_lt (by omega)]
@@ -54,17 +54,14 @@ theorem CacheCode.invoke (code : CacheCode (loadLinked text 0) start)
     apply check.then_segment (k := 6) image (by decide)
     rw [code.invokeHost, show r 10 = table from rfl,
       show rv.plus table 0 = table from Nat.mod_eq_of_lt (by omega),
-      show r 15 = address svc.sighashPC from rfl, target_aligned word align]
+      show r 14 = address svc.sighashPC from rfl, target_aligned word align]
     refine Link.Reaches.load (fun j lo hi => area j lo (by omega)) user ?_
     rw [dispatch_zero]
     exact Link.Reaches.tail _ _ _ _
   have out : u 13 = SighashCache.slot v i := slotAddress live.machine live.index room
-  have zext : rv.mask (w 14) 255 = flag.toNat := by
-    rw [flagByte]
-    exact (Nat.and_two_pow_sub_one_eq_mod flag.toNat 8).trans (Nat.mod_eq_of_lt flag.toNat_lt)
   have := SighashCache.slot.bounds v i
   rw [← out]
-  exact .sighash (site := site) (flag := flag) rfl rfl zext position
+  exact .sighash (site := site) (flag := flag) rfl rfl flagByte position
     (by omega) (fun j lo hi => mapped j (by omega) (by omega))
 
 private theorem Live.restore (live : Live domain v w pc m i) (held : Restores w t)
@@ -85,17 +82,17 @@ private theorem Live.restore (live : Live domain v w pc m i) (held : Restores w 
 theorem CacheCode.resume (code : CacheCode (loadLinked text 0) start)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
     (live : Live domain v w pc m i) (cache : SighashCache domain v m c)
-    (ready : Ready s t (ptr (start+448))) (mem : Covers s a domain) (held : Restores w t)
+    (ready : Ready s t (ptr (start+507))) (mem : Covers s a domain) (held : Restores w t)
     (status : t 10 = (decide (reply.length = 32)).toNat)
     (written : Link.outputRAM m (SighashCache.slot v i) 32 reply a)
     (above : v 2 ≤ v 10) (mapped : Mapped domain 352 (v 10)) (room : v 10+352 ≤ 2^64) :
     if reply.length = 32 then
       let z := SighashCache.publishRAM v a (c.mask ||| bit i)
-      ∃ u, Live domain v u pc z i ∧ Link.AtPC text domain s 5 (start+434) u z
+      ∃ u, Live domain v u pc z i ∧ Link.AtPC text domain s 5 (start+493) u z
     else PolicyOp.Answer text domain s v pc a false := by
   have active := live.restore held written above
   have branch : Link.AtPC text domain s 1
-      (if t 10 = 0 then start+688 else start+449) t a := by
+      (if t 10 = 0 then start+739 else start+508) t a := by
     apply image.segment (by decide) ready mem
     rw [code.status]
     split <;> exact Link.Reaches.tail _ _ _ _

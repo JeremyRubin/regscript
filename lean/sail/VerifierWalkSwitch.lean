@@ -8,7 +8,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem base_call : WalkBatch.BaseCall code (walkStart+372) baseSite := by
+theorem base_call : WalkBatch.BaseCall code (walkStart+482) baseSite := by
   constructor
   · intro op w; rw [Indexed.replay_eq]; rfl
   · rw [Indexed.direct_eq]; rfl
@@ -23,7 +23,7 @@ set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem walk_constants {domain : Nat → Prop} {v : Registers} {m : RAM}
     (rom : Link.Rodata domain dataAddress rodata m)
-    (stack : dataAddress+rodata.length ≤ v 2-4000 ∨ v 2 ≤ dataAddress)
+    (stack : dataAddress+rodata.length ≤ v 2-4016 ∨ v 2 ≤ dataAddress)
     (cursor : dataAddress+rodata.length ≤ v 12+16 ∨ v 12+24 ≤ dataAddress) :
     WalkBatch.Constants domain v dataAddress rodata m :=
   ⟨rom, by decide +kernel, stack, cursor⟩

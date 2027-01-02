@@ -27,48 +27,48 @@ theorem empty (dir : ReleaseControl.Directory) (current : Option Nat) (depth : N
   simp [ReleaseRange.physical, ReleaseControl.frame, family, c, d, e, branch]
 
 theorem marker (dir : ReleaseControl.Directory) (current : Option Nat) (depth : Nat)
-    (family : b.toNat / 16 = 11) (go : target k = 144) :
+    (family : b.toNat / 16 = 11) (go : target k = 154) :
     ReleaseRange.physical ReleaseControl.frame dir current depth b (k::bs) = some .success := by
   obtain ⟨_, c, d, e, branch⟩ := other family
   have mark : ReleaseControl.policyMarker k.toNat = true :=
-    (show ∀ i : Fin 256, target (UInt8.ofFin i) = 144 →
+    (show ∀ i : Fin 256, target (UInt8.ofFin i) = 154 →
       ReleaseControl.policyMarker i.val = true
       by decide +kernel) k.toFin go
   simp [ReleaseRange.physical, ReleaseControl.frame, family, c, d, e, branch, mark]
   rfl
 
 theorem policyFrame (dir : ReleaseControl.Directory) (current : Option Nat) (depth : Nat)
-    (family : b.toNat / 16 = 11) (valid : target k = 321 ∨ target k = 415 ∨ target k = 491) :
+    (family : b.toNat / 16 = 11) (valid : target k = 390 ∨ target k = 384 ∨ target k = 621) :
     ReleaseRange.physical ReleaseControl.frame dir current depth b (k::bs) = ReleaseControl.policy b k bs := by
   obtain ⟨_, c, d, e, branch⟩ := other family
   have facts : ReleaseControl.policyMarker k.toNat = false ∧ ¬ (64 ≤ k.toNat ∧ k.toNat ≤ 166) :=
     (show ∀ i : Fin 256, let t := target (UInt8.ofFin i)
-      (t = 321 ∨ t = 415 ∨ t = 491) →
+      (t = 390 ∨ t = 384 ∨ t = 621) →
         ReleaseControl.policyMarker i.val = false ∧ ¬ (64 ≤ i.val ∧ i.val ≤ 166)
       by decide +kernel) k.toFin valid
   cases eq : ReleaseControl.policy b k bs <;>
     simp [ReleaseRange.physical, ReleaseControl.frame, family, c, d, e, branch, facts.1,
       facts.2, eq] <;> rfl
 
-theorem standard (go : target k = 491) :
+theorem standard (go : target k = 621) :
     ReleaseControl.policy b k bs = Wire.CPolicyFrame.framed (scanPolicyFormat k).toNat k bs := by
   have facts : ¬ReleaseControl.policyMarker k.toNat ∧ ¬(64 ≤ k.toNat && k.toNat ≤ 166) ∧
       ReleaseSliceFields.policyForm k = none ∧ ¬ReleaseProduct.handles k :=
     (show ∀ i : Fin 256, let n := UInt8.ofFin i
-      target n = 491 → ¬ReleaseControl.policyMarker n.toNat ∧ ¬(64 ≤ n.toNat && n.toNat ≤ 166) ∧
+      target n = 621 → ¬ReleaseControl.policyMarker n.toNat ∧ ¬(64 ≤ n.toNat && n.toNat ≤ 166) ∧
         ReleaseSliceFields.policyForm n = none ∧ ¬ReleaseProduct.handles n by decide +kernel) k.toFin go
   exact (native_policy_eq b k bs facts.1 facts.2.1 facts.2.2.1 facts.2.2.2).symm
 
-theorem product_frame (go : target k = 415) :
+theorem product_frame (go : target k = 384) :
     ReleaseControl.policy b k bs = Wire.fixed (ReleaseProduct.width k) (k::bs) := by
   have facts : ReleaseSliceFields.policyForm k = none ∧ ReleaseProduct.handles k = true :=
     (show ∀ i : Fin 256, let n := UInt8.ofFin i
-      target n = 415 → ReleaseSliceFields.policyForm n = none ∧ ReleaseProduct.handles n = true
+      target n = 384 → ReleaseSliceFields.policyForm n = none ∧ ReleaseProduct.handles n = true
       by decide +kernel) k.toFin go
   simp [ReleaseControl.policy, facts.1, facts.2]
 
 theorem cases_target (k : UInt8) :
-    target k = 321 ∨ target k = 415 ∨ target k = 458 ∨ target k = 144 ∨ target k = 491 := by
+    target k = 390 ∨ target k = 384 ∨ target k = 565 ∨ target k = 154 ∨ target k = 621 := by
   unfold target
   repeat' first | split | decide
 

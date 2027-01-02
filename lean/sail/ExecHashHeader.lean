@@ -19,7 +19,7 @@ structure ReadCheck (code : List Insn) (site exit : Nat) : Prop where
   test : ∀ w, runSegment code rv 1 site w =
     if w 10 = 0 then .tail (address exit) w else .tail (address (site+1)) w
 
-theorem ReadCheck.reject (code : ReadCheck (loadLinked text 0) site (start+338))
+theorem ReadCheck.reject (code : ReadCheck (loadLinked text 0) site (start+401))
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
     (hit : Link.AtPC text domain s fuel site w m) (active : Active domain v w pc m)
     (failed : w 10 = 0) : PolicyOp.Answer text domain s v pc m false := by
@@ -35,7 +35,7 @@ theorem ReadCheck.pass {exit : Nat} (code : ReadCheck (loadLinked text 0) site e
   exact hit.then_tail image (by decide) check
 
 def HeaderWrites (v : Registers) (a m : RAM) :=
-  ∀ i, (i < base v ∨ base v+1224 ≤ i) → (i < v 11+16 ∨ v 11+24 ≤ i) → a i = m i
+  ∀ i, (i < base v ∨ base v+1240 ≤ i) → (i < v 11+16 ∨ v 11+24 ≤ i) → a i = m i
 
 theorem HeaderWrites.trans (later : HeaderWrites v z a) (prior : HeaderWrites v a m) :
     HeaderWrites v z m := fun i area rd => (later i area rd).trans (prior i area rd)
@@ -48,7 +48,7 @@ theorem byteRAM.keep {i : Nat} (away : i ≠ base v+slot)
   unfold byteRAM operandByteRAM
   exact (store_outside _ _ _ _ _ (by omega)).trans (store_outside _ _ _ _ _ rd)
 
-theorem byteRAM.writes (inside : slot < 1224) :
+theorem byteRAM.writes (inside : slot < 1240) :
     HeaderWrites v (byteRAM v slot len b bs m) m :=
   fun _ area rd => byteRAM.keep (by omega) rd
 
@@ -57,7 +57,7 @@ theorem byteRAM.writes (inside : slot < 1224) :
 theorem Active.readByte (active : Active domain v w pc m)
     (leaf : Link.Leaf text byte rsByteBytes) (hit : Link.AtPC text domain s fuel byte w m)
     (link : w 1 = address ret) (rd : w 10 = v 11) (dst : w 11 = base v+slot)
-    (inside : slot < 1224) (above : v 2 ≤ v 11) (separate : p+len ≤ base v ∨ v 2 ≤ p)
+    (inside : slot < 1240) (above : v 2 ≤ v 11) (separate : p+len ≤ base v ∨ v 2 ≤ p)
     (mapped : Mapped domain 24 (v 11)) (wire : Mapped domain len p)
     (input : OperandReader (v 11) p len m (b::bs)) :
     let a := byteRAM v slot len b bs m

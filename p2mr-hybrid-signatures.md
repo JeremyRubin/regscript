@@ -12,10 +12,10 @@
 
 ## Abstract
 
-A wallet can make its first spend with a **577-byte** witness and keep
+A wallet can make its first spend with a **573-byte** witness and keep
 a way to replace it after the one-time key is used. The output commits
 to two RegScript leaves. One checks a fresh Winternitz key. The other
-checks a reusable Pure SLH-DSA-SHA2-128s key and takes an **8,062-byte**
+checks a reusable Pure SLH-DSA-SHA2-128s key and takes an **8,052-byte**
 witness. Each witness includes the chosen program and the other
 program’s leaf hash.
 [Register Script](register-script.md) · [One-time verifier](one-time-wots.md) ·
@@ -39,8 +39,8 @@ address, even after the one-time key has been retired.
 
 Obtain independent signing material for the two branches. Generate a
 fresh one-time key for each newly issued address. Let `W` be the
-90-byte compact Winternitz program for its public commitment (profile
-`0x0d`, 26 radix-32 chains and digit sum 543), and `F` the 167-byte
+86-byte compact Winternitz program for its public commitment (profile
+`0x0d`, 26 radix-32 chains and digit sum 543), and `F` the 157-byte
 program for the FIPS 205 public key and context specified
 in the companion BIP. A wallet may reuse the stateless key within the
 signature scheme's usage bounds. [One-time key and program](one-time-wots.md) ·
@@ -157,18 +157,18 @@ The [reference demo](demo/p2mr_hybrid_signatures.py) and
 [tests](demo/test_p2mr_hybrid_signatures.py) construct both scripts and
 verify alternative witnesses for the same transaction spending the same
 output. Its scriptPubKey is
-`5220588f177f9591add590f9d9c15c3fc51b58e59f3869e8354853c46bbc5ea6f1c7`.
+`52204b5a2579c42c82881d63db92626861c41118854fd7175a73bbb4b2b667b2269e`.
 The control block for either leaf discloses its sibling's hash, so the
 33-byte proof already included in each measurement covers both choices.
 [Signed spend vectors](demo/vectors/p2mr_hybrid_deque_spend.json)
 
 | Path | Script bytes | Signature bytes | Witness bytes, no annex | Executed ticks | Available ticks |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Compact one-time Winternitz | 90 | 432 | 577 | 649 | 2,964 |
-| Pure SLH-DSA-SHA2-128s | 167 | 7,856 | 8,062 | 7,772 | 32,904 |
+| Compact one-time Winternitz | 86 | 432 | 573 | 645 | 2,948 |
+| Pure SLH-DSA-SHA2-128s | 157 | 7,856 | 8,052 | 7,691 | 32,864 |
 
-The 8,062-byte FIPS witness supplies 32,904 ticks without an annex,
-covering the 12,280-tick upper bound. The recorded FIPS signature takes
-1,860 rounds across 227 nonempty chains. Every valid one-time signature
+The 8,052-byte FIPS witness supplies 32,864 ticks without an annex,
+covering the 12,278-tick upper bound. The recorded FIPS signature takes
+1,830 rounds across 229 nonempty chains. Every valid one-time signature
 takes `26 × 31 − 543 = 263` verification rounds.
 [One-time verifier](one-time-wots.md) · [Hybrid spend tests](demo/test_p2mr_hybrid_signatures.py)

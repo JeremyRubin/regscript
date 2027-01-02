@@ -1,7 +1,7 @@
 import WalkOperandSwitch
 
-/-! Five packed operand families use ordinary framing, including
-  READ and SIGHASH on the two sides of the table bounds check. -/
+/-! The READ family falls through the lower bound of the operand table.
+  A long CHAIN also reaches this scanner after its tag test. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 
 open BatchId Verifier
@@ -14,20 +14,20 @@ set_option maxHeartbeats 1200000
 structure Shared (text bytes : List Nat) (addr start : Nat) (l : Base.Site) : Prop where
   scanner : Base.Scanner text bytes addr l
   exit_ : ScanExit text start
-  call : BaseCall (loadLinked text 0) (start+372) l
-  check : ∀ w, runSegment (loadLinked text 0) rv 1 (start+376) w =
-    .tail (address (start+144)) w
+  call : BaseCall (loadLinked text 0) (start+482) l
+  check : ∀ w, runSegment (loadLinked text 0) rv 1 (start+486) w =
+    .tail (address (start+154)) w
 
-def sharedFamily (n : Nat) := n = 0 ∨ n = 4 ∨ n = 7 ∨ n = 13 ∨ n = 14
+def sharedFamily (n : Nat) := n = 0
 
 variable {domain : Nat → Prop} {v : Registers} {pc p len pos start d addr : Nat}
   {m : RAM} {s : Cpu} {text bytes : List Nat} {bs wire : List UInt8} {b : UInt8} {l : Base.Site}
 
 theorem shared_route (family : sharedFamily (b.toNat / 16)) :
-    handler b = 167 ∧ operandPC (b.toNat / 16) = 372 ∧ b ≠ 0xcf ∧
+    handler b = 215 ∧ operandPC (b.toNat / 16) = 482 ∧ b ≠ 0xcf ∧
       b.toNat / 16 ∈ [0,4,6,7,13,14] := by
   exact (show ∀ j : Fin 256, let a := UInt8.ofFin j
-      sharedFamily (a.toNat / 16) → handler a = 167 ∧ operandPC (a.toNat / 16) = 372 ∧
+      sharedFamily (a.toNat / 16) → handler a = 215 ∧ operandPC (a.toNat / 16) = 482 ∧
         a ≠ 0xcf ∧ a.toNat / 16 ∈ [0,4,6,7,13,14] by
     unfold sharedFamily
     decide +kernel) b.toFin family
@@ -55,7 +55,7 @@ theorem Shared.scan (code : Shared text bytes addr start l)
     (rom : Constants domain v addr bytes m) (family : sharedFamily (b.toNat / 16)) :
     OperandStep text domain s v pc p len m (Wire.frame b bs) := by
   obtain ⟨handler_, shared, _, op⟩ := shared_route family
-  obtain ⟨_, _, frame, rd, upper, hit⟩ := switch.scan headers entry ram h input scan
+  obtain ⟨_, _, frame, rd, upper, _, hit⟩ := switch.scan headers entry ram h input scan
     rom handler_
   rw [shared] at hit
   have same : Outside v (consumed v len b bs m) m := h.consumedOutside
@@ -72,7 +72,7 @@ theorem Shared.preflight (code : Shared text bytes addr start l)
     {fs : List Native.Scan.Saved} (state : ScanState v m ⟨pos, len, fs⟩)
     (ok : Native.Scan.Valid wire.length ⟨pos, len, fs⟩)
     (wireAt : Native.rangeBytes wire pos len = b::bs)
-    (apart : v 12+472 ≤ v 2-4000 ∨ v 2 ≤ v 12)
+    (apart : v 12+472 ≤ v 2-4016 ∨ v 2 ≤ v 12)
     (grammar : Native.Scan.Grammar) (dir : ReleaseControl.Directory) (current : Option Nat)
     (read : grammar.read = ReleaseRange.physical ReleaseControl.frame dir current) :
     OperandReply text domain s v pc p m wire (grammar.step wire ⟨pos, len, fs⟩) := by

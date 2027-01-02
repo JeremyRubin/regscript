@@ -46,7 +46,7 @@ structure Stored (domain : Nat → Prop) (v w : Registers) (pc : Nat) (m : RAM)
     extends Active domain v w pc m d depth where
   index : w 23 = idx
   node : Node domain (base v) m (base v+33) xs
-  again : n ≠ 0 → w 18 = 0x1c336 ∧ w 24 = base v+16 ∧ w 25 = n ∧
+  again : n ≠ 0 → w 18 = 0x1c992 ∧ w 24 = base v+16 ∧ w 25 = n ∧
     w 26 = base v+33 ∧ w 27 = 32
 
 theorem Stored.next (h : Stored domain v w pc m d depth idx n xs) (more : n ≠ 0) :

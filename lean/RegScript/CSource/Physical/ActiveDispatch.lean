@@ -39,20 +39,19 @@ private theorem primary_eq (h : UInt8) :
     simp only [a,b,trim,load,stream,join,false_or,true_or,or_true,↓reduceIte]
 
 private def policy (args : Bytes) : Option Extensions.Opcode :=
-  match args.head? with
-  | some 0x30 => some .txGet
-  | some 0x32 => some .tapBranch
-  | _ => none
+  if args.head? = some 0x32 then some .tapBranch else none
 
-private def constants (args : Bytes) : Option Extensions.Opcode :=
-  match args with
-  | escape :: id :: _ => if escape = 0xff ∧ 16 ≤ id ∧ id ≤ 22 then some .initial else none
-  | _ => none
+private def unary (args : Bytes) : Option Extensions.Opcode :=
+  match args.head? with
+  | some tag =>
+    if 0x38 ≤ tag ∧ tag ≤ 0x3e then some .initial
+    else if tag / 16 = 4 then some .txGet else none
+  | none => none
 
 def opcode (h : UInt8) (args : Bytes) : Option Extensions.Opcode :=
   if let some op := primary h then some op
   else HeaderProgram.ordinary h (fun _ => policy args)
-    (fun family _ => if family = 2 then constants args else none)
+    (fun family _ => if family = 13 then unary args else none)
 
 theorem opcode_eq (h : UInt8) (args : Bytes) : opcode h args = Extensions.opcode h args := by
   rw [opcode,primary_eq]

@@ -17,7 +17,7 @@ open ReleaseBatch ReleaseControl Verifier CSource.Charge
 
 structure AluCall (e : Main) (s : Cpu) (b kind l r : UInt8) (policy ret : Nat)
     (t : Registers) (m : RAM) : Prop where
-  top : t 2 + 176 = e.v 2
+  top : t 2 + 192 = e.v 2
   fits : ∀ i, t i < 2^64
   link : t 1 = address ret
   machine : t 10 = e.v 10

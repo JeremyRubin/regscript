@@ -10,7 +10,7 @@ from fixtures import VECTOR_DIR, load_vector
 from inline_repeat import read_compact_size
 from p2mr_transport import WHOLE_LIMIT, ZSTD, decode_program, encode_program, relay_programs
 from register_deque import Routine, batch, call_routine, deque_program
-from register_encoding import branch, constant, load_builtin_curve, policy_op, schnorr_verify
+from register_encoding import branch, constant, load_builtin_curve, policy_op, schnorr_verify, sighash
 from register_fips205 import emit
 from register_validation import RegisterInput, verify_register_transaction
 from register_vm import BLOCK_COMPUTE_LIMIT, DEQUE_LEAF_VERSION, Op, PolicyOp, policy_arg
@@ -48,7 +48,7 @@ class TransactionValidationTests(unittest.TestCase):
         # routine exactly fill pages 0..63. Main first touches page 64.
         routine = constant(0, bytes(508)) * 255 + constant(0, bytes(496))
         for invoke in (call_routine(0), batch([(0, [])]), call_routine(0, restore=True)):
-            main = policy_arg(0) + policy_op(PolicyOp.SIZE, 1, 0) + branch(1, invoke) + emit(Op.SIGHASH, 1, 0x40)
+            main = policy_arg(0) + policy_op(PolicyOp.SIZE, 1, 0) + branch(1, invoke) + sighash(1, 0x40)
             code = deque_program([(1, 1)] * 4, main, routines=[Routine(routine)])
             self.assertEqual(len(code), WHOLE_LIMIT + len(main))
             annex = b"\x50" + bytes(8192)
@@ -77,8 +77,8 @@ class TransactionValidationTests(unittest.TestCase):
                                             plans=plans), (code,))
 
     def test_same_signature_raw_and_zstd(self):
-        for profile, ticks in (("wct", 2966), ("wct-radix64", 2098), ("wct5", 2615),
-                               ("wct-fast", 2852), ("wct-cold", 4385)):
+        for profile, ticks in (("wct", 2960), ("wct-radix64", 2095), ("wct5", 2604),
+                               ("wct-fast", 2857), ("wct-cold", 4384)):
             vector = load_vector(f"deque/{profile}.json")
             code = bytes.fromhex(vector["program"])
             stream = bytes.fromhex(vector["stream"])
@@ -112,7 +112,7 @@ class TransactionValidationTests(unittest.TestCase):
             witness.append(raw[pos:pos + size])
             pos += size
         proof, item, control = witness
-        self.assertEqual((item[:1], len(item), witness_size(witness)), (ZSTD, 2366, 46347))
+        self.assertEqual((item[:1], len(item), witness_size(witness)), (ZSTD, 2356, 46337))
         code = decode_program(item, witness_size(witness))
         self.assertEqual(encode_program(code), item)
         tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION,
@@ -122,7 +122,7 @@ class TransactionValidationTests(unittest.TestCase):
 
         entry = RegisterInput(tx.context, tuple(witness))
         left, (receipt,) = verify_register_transaction((entry,), 62000)
-        self.assertEqual((left, receipt.budget_spent, receipt.budget_remaining), (0, 178660, 69340))
+        self.assertEqual((left, receipt.budget_spent, receipt.budget_remaining), (0, 178139, 69861))
         self.assertEqual((receipt.decoded_positions, receipt.hash_calls), (94293, 827))
         changed = bytearray(proof)
         changed[95] ^= 1  # Low byte of the signature scalar.
@@ -150,7 +150,7 @@ class TransactionValidationTests(unittest.TestCase):
     def test_signature_commits_to_both_inputs(self):
         secret = (1).to_bytes(32, "big")
         body = (load_builtin_curve(0) + constant(0, bip340.pubkey_gen(secret))
-                + emit(Op.READ, 1, 64) + emit(Op.SIGHASH, 2, 0)
+                + emit(Op.READ, 1, 64) + sighash(2, 0)
                 + schnorr_verify(0, 1, 2))
         first = spending_input(deque_program([], body, contribution=64))
         second = spending_input(deque_program([], b"", contribution=64), index=1)

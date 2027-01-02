@@ -12,7 +12,7 @@ open Verifier
 theorem walk_preflight : WalkBatch.Preflight.Code text rodata dataAddress walkStart :=
   ⟨⟨walk_headers, ⟨_, walk_scan⟩, ⟨_, _, _, walk_operands⟩,
     ⟨_, _, walk_constant⟩, ⟨_, _, _, _, _, walk_effect⟩,
-    ⟨_, _, _, _, _, walk_policy⟩, ⟨_, _, walk_alu⟩, ⟨_, walk_repeat⟩⟩,
+    ⟨_, _, _, _, _, walk_policy, unary_scan_code⟩, ⟨_, _, walk_alu⟩, ⟨_, walk_repeat⟩⟩,
     ⟨_, _, walk_if⟩, walk_continuations⟩
 
 def mainScanSite : Nat := 807
@@ -76,7 +76,7 @@ theorem deque_exit : WalkBatch.Preflight.DequeExit code routineScanSite := by
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem main_span : WalkBatch.Preflight.MainSpan code routineScanSite 2327 := by
+theorem main_span : WalkBatch.Preflight.MainSpan code routineScanSite 2530 := by
   constructor
   · decide +kernel
   · rw [Indexed.replay_eq]; intros; rfl
@@ -85,7 +85,7 @@ theorem main_span : WalkBatch.Preflight.MainSpan code routineScanSite 2327 := by
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem body_spans : WalkBatch.Preflight.BodySpans code routineScanSite 2327 := by
+theorem body_spans : WalkBatch.Preflight.BodySpans code routineScanSite 2530 := by
   constructor
   · decide +kernel
   · rw [Indexed.replay_eq]; intros; rfl

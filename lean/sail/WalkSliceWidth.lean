@@ -18,9 +18,9 @@ variable {domain : Nat → Prop} {v u w : Registers} {pc p len start site take f
   {m a : RAM} {s : Cpu} {text : List Nat} {bs : List UInt8} {f x b : UInt8}
 
 theorem Reader.finish {ret : Nat} {result : Option Wire.Frame} (r : Reader text start site take)
-    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+105) w a)
+    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+147) w a)
     (n : Nested layout domain v pc u m w a) (link : u 1 = address ret)
-    (jump : ∀ t, runSegment (loadLinked text 0) rv 1 ret t = .tail (address (start+144)) t)
+    (jump : ∀ t, runSegment (loadLinked text 0) rv 1 ret t = .tail (address (start+154)) t)
     (out : ScanResult v p len a (rv.mask (w 11) 1) result) :
     OperandStep text domain s v pc p len m result := by
   have last := hit.then_tail r.leaf.toImage (by decide) (r.code.status rv w)
@@ -36,19 +36,19 @@ theorem compare_value (op : Alu) (w : Registers) :
       op.join (w 11) (op.ltU 0 (op.xor (op.addWord (w 12) 0) (op.addWord (w 10) 0))) := rfl
 
 theorem Reader.compare (r : Reader text start site take)
-    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+91) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+385))
-    (input : OperandReader (v 12) p len a bs) (dst : w 8 = base v+40)
+    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+133) w a)
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+518))
+    (input : OperandReader (v 12) p len a bs) (dst : w 8 = base v+24)
     (inferred : w 10 = usual f b) (implicit_ : w 11 = rv.ltU (tag f) 1)
     (chosen : w 12 = width (tag f) (usual f b)) (x : UInt8) :
     OperandStep text domain s v pc p len m (ReleaseSliceFields.frame .short [] (f::x::b::bs)) := by
-  let z := storeLE a 4 (base v+48) (rv.low (w 12))
+  let z := storeLE a 4 (base v+32) (rv.low (w 12))
   have := h.top
   have := h.fits 2
-  have next : Link.AtPC text domain s (fuel+7) (site+105) (Slice.compare rv w) z := by
+  have next : Link.AtPC text domain s (fuel+7) (site+147) (Slice.compare rv w) z := by
     apply hit.then_segment r.leaf.toImage (by decide)
     rw [r.code.compare, dst,
-      show rv.plus (base v+40) 8 = base v+48 from Nat.mod_eq_of_lt (by omega)]
+      show rv.plus (base v+24) 8 = base v+32 from Nat.mod_eq_of_lt (by omega)]
     exact Link.Reaches.store rfl (Link.Reaches.tail _ _ _ _)
   have live (op : Alu) : Nested layout domain v pc u m (Slice.compare op w) z := by
     unfold Slice.compare
@@ -69,9 +69,9 @@ theorem Reader.compare (r : Reader text start site take)
   rfl
 
 theorem Reader.pick (r : Reader text start site take)
-    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+84) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+385))
-    (input : OperandReader (v 12) p len a bs) (dst : w 8 = base v+40)
+    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (site+126) w a)
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+518))
+    (input : OperandReader (v 12) p len a bs) (dst : w 8 = base v+24)
     (inferred : w 10 = usual f b) (raw : w 12 = rv.signed 8 f.toNat) (x : UInt8) :
     OperandStep text domain s v pc p len m (ReleaseSliceFields.frame .short [] (f::x::b::bs)) := by
   have regs (op : Alu) : Nested layout domain v pc u m (Slice.pick op w) a := by

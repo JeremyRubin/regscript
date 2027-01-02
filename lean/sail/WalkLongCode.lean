@@ -18,15 +18,15 @@ namespace LongSlice
 open Slice
 
 def arguments (op : Alu) (w : Registers) :=
-  put (put (put w 10 (op.plus (w 11) 0)) 11 (op.plus (w 12) 0)) 12 (op.plus (w 2) 40)
+  put (put (put w 12 (op.plus (w 2) 24)) 10 (op.plus (w 9) 0)) 11 (op.plus (w 14) 0)
 
 structure Entry (code : List Insn) (start site : Nat) : Prop where
-  mode : ∀ w, runSegment code rv 1 (start+321) w =
-    if w 14 = 0 then .tail (address (start+409)) w else .tail (address (start+322)) w
-  setup : ∀ op w, runSegment code op 6 (start+322) w =
-    runSegment code op 2 (start+383) (arguments op w)
-  call : Replay.callTarget code (start+383) = some (address site)
-  back : ∀ w, runSegment code rv 1 (start+385) w = .tail (address (start+144)) w
+  mode : ∀ w, runSegment code rv 1 (start+390) w =
+    if w 8 = 0 then .tail (address (start+429)) w else .tail (address (start+391)) w
+  setup : ∀ op w, runSegment code op 5 (start+391) w =
+    runSegment code op 2 (start+394) (arguments op w)
+  call : Replay.callTarget code (start+394) = some (address site)
+  back : ∀ w, runSegment code rv 1 (start+396) w = .tail (address (start+154)) w
 
 def unpack (op : Alu) (w : Registers) :=
   let masked := op.mask (w 12) (2^64-65)
@@ -40,24 +40,24 @@ def explicit (op : Alu) (w : Registers) (width : Nat) :=
   put (put (put w 12 width) 13 (op.plus 0 14)) 11 (op.plus 0 1)
 
 structure Scalar (code : List Insn) (site : Nat) : Prop where
-  select : ∀ op w, runSegment code op 2 (site+64) w =
-    .tail (address (site+67)) (put w 15 (op.plus 0 63))
-  unpack : ∀ op w, runSegment code op 7 (site+67) w =
-    .tail (address (site+74)) (LongSlice.unpack op w)
-  store : ∀ op w, runSegment code op 5 (site+98) w =
+  select : ∀ op w, runSegment code op 2 (site+106) w =
+    .tail (address (site+109)) (put w 15 (op.plus 0 63))
+  unpack : ∀ op w, runSegment code op 7 (site+109) w =
+    .tail (address (site+116)) (LongSlice.unpack op w)
+  store : ∀ op w, runSegment code op 5 (site+140) w =
     .read 1 (op.plus (w 11) 3) fun width =>
       let t := explicit op w width
       .write 4 (op.plus (w 8) 8) (op.low width) <|
-        if op.plus 0 14 < w 15 then .tail (address (site+105)) t
-        else .tail (address (site+103)) t
-  usual : ∀ w, runSegment code rv 1 (site+103) w =
-    if w 10 ≠ w 12 then .tail (address (site+111)) w else .tail (address (site+104)) w
-  large : ∀ op w, runSegment code op 2 (site+111) w =
+        if op.plus 0 14 < w 15 then .tail (address (site+147)) t
+        else .tail (address (site+145)) t
+  usual : ∀ w, runSegment code rv 1 (site+145) w =
+    if w 10 ≠ w 12 then .tail (address (site+153)) w else .tail (address (site+146)) w
+  large : ∀ op w, runSegment code op 2 (site+153) w =
     let t := put w 10 (op.plus 0 8)
-    if op.plus 0 8 < w 12 then .tail (address (site+105)) t
-    else .tail (address (site+113)) t
-  small : ∀ op w, runSegment code op 3 (site+113) w =
-    .tail (address (site+105))
+    if op.plus 0 8 < w 12 then .tail (address (site+147)) t
+    else .tail (address (site+155)) t
+  small : ∀ op w, runSegment code op 3 (site+155) w =
+    .tail (address (site+147))
       (put (put w 10 (op.plus 0 235)) 11 (op.right (op.plus 0 235) (w 12 % 64)))
 
 def fields (op : Alu) (w : Registers) (ptr f x b d : Nat) :=
@@ -80,7 +80,7 @@ structure Program (code : List Insn) (site take : Nat) : Prop where
     runSegment code op 2 (site+11) (put (put w 11 (op.plus 0 4)) 12 (op.plus (w 2) 8))
   call : Replay.callTarget code (site+11) = some (address take)
   test : ∀ w, runSegment code rv 1 (site+13) w =
-    if w 10 = 0 then .tail (address (site+104)) w else .tail (address (site+14)) w
+    if w 10 = 0 then .tail (address (site+146)) w else .tail (address (site+14)) w
   load : ∀ op w, runSegment code op 8 (site+14) w =
     .read 8 (op.plus (w 2) 8) fun ptr =>
     .read 1 (op.plus ptr 0) fun f =>
@@ -99,7 +99,7 @@ structure Program (code : List Insn) (site take : Nat) : Prop where
     .write 4 (op.plus (w 8) 4) (op.low (w 10)) <|
     .write 4 (op.plus (w 8) 8) (op.low (w 10)) <|
     .write 2 (op.plus (w 8) 12) (op.half (w 11)) <|
-      .tail (address (site+105)) (put w 11 (op.join (w 13) (w 14))))
+      .tail (address (site+147)) (put w 11 (op.join (w 13) (w 14))))
 
 structure Long (text : List Nat) (start site take : Nat) : Prop where
   reader : Slice.Reader text start site take

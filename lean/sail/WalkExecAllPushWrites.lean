@@ -31,7 +31,7 @@ structure PushWrites (e : Main) (sp : Nat) (z m : RAM) : Prop where
 
 theorem PushWrites.written (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
-    (address : e.addr = 0x1b658) (sp : e.v 2-writerDepth ≤ u 2 ∧ u 2 ≤ e.v 2)
+    (address : e.addr = 0x1bca0) (sp : e.v 2-writerDepth ≤ u 2 ∧ u 2 ≤ e.v 2)
     (safe : let i := Deque.index first bank.values.length b.capacity
             PushProtected e lengths i (SourceOp.slotPtr storage b i) xs.length b) :
     PushWrites e (u 2) (PushOp.written u m (poolBase e.v) lengths storage p xs bank b first) m := by

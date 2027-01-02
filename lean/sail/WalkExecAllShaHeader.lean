@@ -49,18 +49,18 @@ theorem BaseHandler.streamHeader
     (code : Extended.Stream (loadLinked e.text 0) ext sites.byte)
     (wire : Encoding args f)
     (h : ExtensionEntry e lengths storage k pos (args++rest) b st s a m work calls cursor
-      (ext+26) w t u) :
+      (ext+28) w t u) :
     ∃ z v n, WriteState e lengths storage k (pos+args.length) rest st z work calls cursor ∧
       WalkCaller e.domain e.v w t e.caller e.pc z e.site e.owner ∧
-      StreamFrame e.domain t v (e.start+144) z f ∧ v 10 = f.count ∧
-      Link.AtPC e.text e.domain s n (ext+228) v z := by
+      StreamFrame e.domain t v (e.start+154) z f ∧ v 10 = f.count ∧
+      Link.AtPC e.text e.domain s n (ext+255) v z := by
   have sp := h.caller.inner.top.trans h.caller.args.sp
   have := h.frame.stack.top
   have := h.reader
   have := handler.space.wire
   have endPC := h.ready.state.driver.bounds.2
   change e.activation.origin e.dir + (pos + (args++rest).length) ≤ e.program.length at endPC
-  have live : Stream.Cursor e.domain t u (e.start+144) (e.caller 11+e.activation.origin e.dir)
+  have live : Stream.Cursor e.domain t u (e.start+154) (e.caller 11+e.activation.origin e.dir)
       (pos+(args++rest).length) m m (args++rest) := by
     have ne : args ≠ [] := by cases wire <;> simp
     obtain ⟨x, tail, rfl⟩ := List.exists_cons_of_ne_nil ne

@@ -25,7 +25,7 @@ variable (handler : BaseHandler e lengths storage slots site policy take reader 
 theorem joinStatus {ok : Bool}
     (exit : ScanExit e.text e.start)
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
-    (answer : PolicyOp.Answer e.text e.domain s t (e.start+144) m ok) :
+    (answer : PolicyOp.Answer e.text e.domain s t (e.start+154) m ok) :
     AtStatus e.text e.domain s e.v e.caller e.pc m e.site e.owner (stepStatus ok.toNat) := by
   obtain ⟨_, _, kept, status, done⟩ := answer
   rw [← status]
@@ -93,8 +93,8 @@ theorem BaseHandler.joinFinish
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (machine : t 10 = e.v 10) (dst : t 13 = b.toNat%16)
-    (call : ExtensionOp.Join.Caller e.domain t u (e.start+144) a)
-    (result : Batch.CallResult e.text e.domain s u (ext+104) m true)
+    (call : ExtensionOp.Join.Caller e.domain t u (e.start+154) a)
+    (result : Batch.CallResult e.text e.domain s u (ext+148) m true)
     (same : ∀ i, ExtensionOp.base t+3800 ≤ i → i < t 2 → m i = a i)
     (read : readLE m 1 (ExtensionOp.base t+17) = tag.toNat)
     (resolved : ExtensionOp.Join.Parts e.domain t m parts) :
@@ -117,7 +117,7 @@ theorem BaseHandler.joinFinish
     have := caller.inner.top.trans caller.args.sp
     have := call.stack.top
     have := invoke.sp
-    have dest : WriteCall e back y z writer (ext+428) (b.toNat%16) (ExtensionOp.base t+192) xs :=
+    have dest : WriteCall e back y z writer (ext+451) (b.toNat%16) (ExtensionOp.base t+192) xs :=
       ⟨invoke.fits, invoke.link, invoke.arg.trans machine, invoke.dst.trans dst,
         invoke.ptr, invoke.len, invoke.value, invoke.hit⟩
     have source : WriterSource e y (ExtensionOp.base t+192) xs := fun _ => .inl (by omega)

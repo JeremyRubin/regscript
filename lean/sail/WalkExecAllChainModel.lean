@@ -16,12 +16,31 @@ set_option maxHeartbeats 900000
 
 theorem chainFields {b : UInt8} {args rest : Bytes}
     (initial : BaseOperands b args rest) (family : b.toNat/16 = 14) :
-    ∃ seed start stop packed count tags, args = seed::start::stop::packed::count::tags ∧
-      count.toNat = tags.length := by
-  have scanned : Wire.vector 4 (args++rest) = some (.op args rest) := by
+    ∃ (f : HashOp.ChainFields) (tags : Bytes), args = f.wire ++ tags ∧
+      f.count.toNat = tags.length := by
+  have scanned : chainFrame (args++rest) = some (.op args rest) := by
     cases initial with
-    | shared _ read => simpa [Wire.frame, family] using read
+    | chain _ read => exact read
+    | shared h _ => unfold sharedFamily at h; omega
     | _ => omega
+  unfold chainFrame at scanned
+  split at scanned
+  · rename_i short
+    have size := fixedWidth scanned
+    match args with
+    | seed::start::stop::packed::tags =>
+      change Extensions.shortChain seed = true at short
+      change (seed::start::stop::packed::tags).length = 4 + seed.toNat / 16 % 8 at size
+      refine ⟨⟨seed,start,stop,packed,0⟩, tags, ?_, ?_⟩
+      · simp [HashOp.ChainFields.wire, short]
+      simp only [List.length_cons] at size
+      simp only [HashOp.ChainFields.count, short, ↓reduceIte]
+      have field : (seed / 16 % 8).toNat = seed.toNat / 16 % 8 := rfl
+      omega
+    | [] | [_] | [_,_] | [_,_,_] =>
+      simp only [List.length_cons, List.length_nil] at size
+      omega
+  rename_i long
   cases read : (args++rest)[4]? with
   | none => simp [Wire.vector, read] at scanned
   | some n =>
@@ -30,7 +49,10 @@ theorem chainFields {b : UInt8} {args rest : Bytes}
     match args with
     | seed::start::stop::packed::count::tags =>
       have eq : count = n := Option.some.inj read
-      refine ⟨seed, start, stop, packed, count, tags, rfl, ?_⟩
+      change ¬ Extensions.shortChain seed = true at long
+      refine ⟨⟨seed,start,stop,packed,count⟩, tags, ?_, ?_⟩
+      · simp [HashOp.ChainFields.wire, long]
+      simp [HashOp.ChainFields.count, long]
       simp only [List.length_cons, eq] at size ⊢
       omega
     | [] | [_] | [_,_] | [_,_,_] | [_,_,_,_] =>
@@ -98,11 +120,12 @@ private theorem seedSource (ord : Option Nat) (sel : UInt8) (size : Nat) (st : S
   cases SourceOp.value st.registers st.banks ord sel <;> rfl
 
 structure ChainEffects (ctx : VM.Context) (effects : ReleaseControl.Effects State) : Prop where
-  run : ∀ (ords : List Nat) (pos : Nat) (b seed start stop packed count : UInt8)
+  run : ∀ (ords : List Nat) (pos : Nat) (b : UInt8) (f : HashOp.ChainFields)
       (tags : Bytes) (st : State),
-    b.toNat/16 = 14 → count.toNat = tags.length → st.code = [] →
-    effects.ordinary ords pos b (seed::start::stop::packed::count::tags) st =
-      chainResult ctx ords.head? b seed start stop packed tags st
+    b.toNat/16 = 14 → f.count.toNat = tags.length → st.code = [] →
+    effects.ordinary ords pos b (f.wire ++ tags) st =
+      if f.canonical then chainResult ctx ords.head? b f.seed f.digit f.stop f.widths tags st
+      else none
 
 /-- A successful round returns exactly the requested state size.
     The zero-round case retains the initial span. -/

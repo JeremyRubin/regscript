@@ -37,8 +37,8 @@ theorem BaseHandler.hashEnter
       (Batch.unitCost work) (calls+1))
     (ready : BaseReady e sites kind pos args rest s t m) :
     ∃ v u n, let h := HashOp.saved v m
-      SliceCaller e v (e.start+265) b h ∧ BaseArgs e.v v e.start b ∧
-      HashOp.Active e.domain v u (e.start+265) h ∧
+      SliceCaller e v (e.start+273) b h ∧ BaseArgs e.v v e.start b ∧
+      HashOp.Active e.domain v u (e.start+273) h ∧
       u 11 = 14 ∧ u 12 = v 12 ∧ v 12 = kind ∧
       Link.AtPC e.text e.domain s n (sites.hash+18) u h ∧
       WriteState e lengths storage k (pos+1) (args++rest) (dispatchState st)
@@ -50,7 +50,7 @@ theorem BaseHandler.hashEnter
     ⟨fits, (held 1 rfl).trans initial.abi.link, by rw [held 2 rfl, initial.abi.sp],
       machine.trans initial.abi.machine, rd.trans initial.abi.reader, tag.trans family.symm,
       dst.trans initial.abi.dst⟩
-  have caller : SliceCaller e v (e.start+265) b m := by
+  have caller : SliceCaller e v (e.start+273) b m := by
     refine ⟨abi.sp, abi.machine, abi.reader, abi.dst, ?_⟩
     intro back h ok same answer
     obtain ⟨_, _, kept, value, out⟩ := answer
@@ -59,11 +59,11 @@ theorem BaseHandler.hashEnter
   have entry := handler.ctrl.entry
   have := abi.sp
   have := handler.space.room
-  have stack : HashOp.Stack e.domain v (e.start+265) := by
+  have stack : HashOp.Stack e.domain v (e.start+273) := by
     refine ⟨fits, abi.link, by omega, ?_⟩
     intro i lo hi
     unfold HashOp.base at lo hi
-    by_cases low : i < e.v 2-4000
+    by_cases low : i < e.v 2-4016
     · exact handler.space.mapped i (by omega) (by omega)
     exact entry.stack i (by omega) (by omega)
   obtain ⟨u, active, cmp, op, next⟩ := layout.enter handler.move.image hit stack

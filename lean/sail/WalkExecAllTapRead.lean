@@ -28,10 +28,10 @@ theorem BaseHandler.tapRead
     (code : Tap.Code (loadLinked e.text 0) start sites.byte sites.operand word sha writer)
     (resolve : ExtensionOp.Word.Code (loadLinked e.text 0) word sites.byte sites.source)
     (back : address (word+17) < 2^64)
-    (below : 0x1c550 ≤ e.v 2-execStackDepth)
+    (below : 0x1cbb0 ≤ e.v 2-execStackDepth)
     (dst : b.toNat%16 < 15)
     (entry : ExtensionEntry e lengths storage k pos (src::id::sel::rest) b st s a m work calls
-      cursor (ext+60) w t u) :
+      cursor (ext+131) w t u) :
     TapRead e s w t ext start lengths storage k (pos+3) rest b st work calls cursor id (do
       let node ← SourceOp.value st.registers st.banks k.ids.head? src
       guard (node.length = 32)

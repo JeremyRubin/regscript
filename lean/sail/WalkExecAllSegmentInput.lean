@@ -35,7 +35,7 @@ include handler
 theorem BaseHandler.segmentMapped (k : Nat)
     (lo : e.v 2-writerDepth ≤ k) (hi : k < e.v 2) : e.domain k := by
   have := handler.space.room
-  by_cases low : k < e.v 2-4000
+  by_cases low : k < e.v 2-4016
   · exact handler.space.mapped k (by omega) (by omega)
   exact handler.ctrl.entry.stack k (by omega) (by omega)
 

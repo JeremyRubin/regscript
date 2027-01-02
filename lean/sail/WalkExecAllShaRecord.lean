@@ -30,15 +30,15 @@ theorem StreamOutput.record
     (finish : Stream.FinishCode (loadLinked e.text 0) ext sha writer)
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (machine : t 10 = e.v 10)
-    (hit : Link.AtPC e.text e.domain s fuel (ext+503) v m)
+    (hit : Link.AtPC e.text e.domain s fuel (ext+519) v m)
     (encoding : Encoding args f)
     (ok : Sha.result raw parts (streamFinal f) f.framed = some out) :
     let z := hashReceipt e.v m 1 (streamBlocks f raw parts)
     let xs := streamOutput f out
     WalkCaller e.domain e.v w t e.caller e.pc z e.site e.owner ∧
       SourceOp.Borrow e.domain z (ExtensionOp.base t+17) xs ∧ xs.length ≤ 103 ∧
-      ∃ q n, Link.AtPC e.text e.domain s n (ext+511) q z ∧
-        ExtensionOp.Frame e.domain t q (e.start+144) z ∧ q 8 = t 10 ∧
+      ∃ q n, Link.AtPC e.text e.domain s n (ext+527) q z ∧
+        ExtensionOp.Frame e.domain t q (e.start+154) z ∧ q 8 = t 10 ∧
         q 9 = t 13 ∧ q 13 = xs.length := by
   intro z xs
   have image := handler.move.image
@@ -54,7 +54,7 @@ theorem StreamOutput.record
     hashReceipt.outside _ _ _ _ _ (by omega)
   let q := recordRegs rv v (readLE m 4 (e.v 10+32)) (readLE m 4 (e.v 10+28))
   have step : Link.AtPC e.text e.domain s (fuel+7)
-      (if streamFinal f = false then ext+511 else ext+510) q z := by
+      (if streamFinal f = false then ext+527 else ext+526) q z := by
     apply hit.then_segment image (by decide)
     rw [finish.record, current.machine, machine, current.blocks,
       show rv.plus (e.v 10) 32 = e.v 10+32 from Nat.mod_eq_of_lt (by omega),
@@ -83,7 +83,7 @@ theorem StreamOutput.record
     rw [final, if_neg (by decide)] at step
     rw [final, if_pos rfl] at width
     let r := truncateRegs q f.width
-    have next : Link.AtPC e.text e.domain s (fuel+7+1) (ext+511) r z := by
+    have next : Link.AtPC e.text e.domain s (fuel+7+1) (ext+527) r z := by
       apply step.then_segment image (by decide)
       rw [finish.truncate, frame.sp,
         show rv.plus (ExtensionOp.base t) 1237 = ExtensionOp.base t+1237 from

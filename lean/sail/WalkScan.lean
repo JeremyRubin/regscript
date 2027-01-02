@@ -17,7 +17,7 @@ structure Layout (text : List Nat) (start : Nat) (l : Site) : Prop where
   dispatch : Dispatch (loadLinked text 0) start
   branch : Branch (loadLinked text 0) start l
   headers : Batch.HeaderScan text l
-  pop : Link.Epilogue (loadLinked text 0) (start+160) 96 slots
+  pop : Link.Epilogue (loadLinked text 0) (start+170) 112 slots
 
 variable {domain : Nat → Prop} {v : Registers} {pc d p len table origin start loops : Nat}
   {text : List Nat} {l : Site} {s : Cpu} {m : RAM} {b : UInt8} {bs : List UInt8}
@@ -29,14 +29,14 @@ theorem Layout.route (code : Layout text start l) (entry : Ready s v (ptr start)
     (input : OperandReader (v 12) p len m (b::bs)) (scan : v 11 = 1)
     (kind : b = 0x5c ∨ b = 0x5d ∨ b = 0x5e)
     (jump : Jump domain start (consumed v len b bs m) 3) :
-    Link.AtPC text domain s 41 (start+266) (atRange start v p len b bs)
+    Link.AtPC text domain s 45 (start+322) (atRange start v p len b bs)
       (consumed v len b bs m) := by
   have top := code.push.enter code.image entry ram h input
   have read := code.push.readHeader code.image top h input
   have loaded := code.push.mode code.image read
   have mode : readRegs v p len b bs 11 = 1 := scan
   rw [if_pos (show readRegs v p len b bs 11 ≠ 0 by rw [mode]; decide)] at loaded
-  have group : rv.right (readRegs v p len b bs 14) 4 = 5 := by
+  have group : rv.right (readRegs v p len b bs 15) 4 = 5 := by
     change rv.right b.toNat 4 = 5
     rcases kind with rfl | rfl | rfl <;> decide
   exact code.dispatch.route code.image loaded group rfl kind jump
@@ -50,10 +50,10 @@ def Returned (text : List Nat) (domain : Nat → Prop) (s : Cpu)
 private theorem Layout.fromRange {w : Registers} (code : Layout text start l)
     (h : Caller domain v pc p r.len) (live : r.Live memory (2^64-1))
     (wire : r.unread memory = b::bs) (input : OperandReader (v 12) p r.len m (b::bs))
-    (hit : Link.AtPC text domain s 41 (start+266) w (consumed v r.len b bs m))
+    (hit : Link.AtPC text domain s 45 (start+322) w (consumed v r.len b bs m))
     (frame : Frame domain v pc w (consumed v r.len b bs m))
     (sp : callee start w 2 = base v) (reader : callee start w 11 = v 12)
-    (arg : w 14 = b.toNat) (scan : w 8 = 1) (kind : b = 0x5c ∨ b = 0x5d ∨ b = 0x5e)
+    (arg : w 15 = b.toNat) (scan : w 8 = 1) (kind : b = 0x5c ∨ b = 0x5d ∨ b = 0x5e)
     (restore : b = 0x5e →
       Batch.GuardReads domain (callee start w) (consumed v r.len b bs m) d ∧
       (current = none → Batch.callCount (consumed v r.len b bs m) d = 0))
@@ -63,7 +63,7 @@ private theorem Layout.fromRange {w : Registers} (code : Layout text start l)
       d dir.cursorBanks.length (consumed v r.len b bs m)) :
     Returned text domain s v pc p r.len (ReleaseControl.frame dir current loops b bs) m := by
   obtain ⟨_, _, ready, _⟩ := code.branch.call code.image hit arg kind
-  have call := h.call (addr := start+277) sp rfl (frame.nested_fits h.fits
+  have call := h.call (addr := start+333) sp rfl (frame.nested_fits h.fits
     (callee_kept w start) ready) bindings
   have after := CSource.Reader.skip_live live (n := 1) (by
     rw [← CSource.Reader.unread_length live, wire]; simp)
@@ -91,8 +91,8 @@ theorem Linked.scan {bytes : List Nat} {data : Nat} (code : Linked text bytes da
     (input : OperandReader (v 12) p r.len m (r.unread memory))
     (scan : v 11 = 1) (kind : b = 0x5c ∨ b = 0x5d ∨ b = 0x5e)
     (rom : Link.Rodata domain data bytes m)
-    (stack : 0x1b668 ≤ v 2-4000 ∨ v 2 ≤ 0x1b664)
-    (cursor : 0x1b668 ≤ v 12+16 ∨ v 12+24 ≤ 0x1b664)
+    (stack : 0x1bcb0 ≤ v 2-4016 ∨ v 2 ≤ 0x1bcac)
+    (cursor : 0x1bcb0 ≤ v 12+16 ∨ v 12+24 ≤ 0x1bcac)
     (restore : b = 0x5e →
       Batch.GuardReads domain (nested start v p r.len b bs) (consumed v r.len b bs m) d ∧
       (current = none → Batch.callCount (consumed v r.len b bs m) d = 0))

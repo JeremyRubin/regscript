@@ -48,7 +48,7 @@ theorem addCounter.accumulate (prior : readLE a 4 p = addCounter m p n) (more : 
 
 /-- HASH rounds the length at +219 and CHAIN repeats the same calculation
     at +506. PATH rounds before the 1024-byte guard. -/
-theorem hashReceipt.padding (room : n ≤ 4000000+80) :
+theorem hashReceipt.padding (room : n ≤ 4000000+88) :
     rv.right (rv.plus n 72) 6 = VM.blocks n := by
   rw [show rv.plus n 72 = n+72 from Nat.mod_eq_of_lt (by omega)]
   exact Nat.shiftRight_eq_div_pow _ _
@@ -66,7 +66,7 @@ theorem hashReceipt.pathCalls {depth leaf : Nat} (levels : depth ≤ 127) (flag 
 /-- The path total at +275 is spilled at +337 and reloaded at +462.
     The optional leaf uses a preimage one node shorter. -/
 theorem hashReceipt.pathBlocks {depth leaf size : Nat} (fits : size ≤ n)
-    (room : n ≤ 4000000+80) (levels : depth ≤ 127) (flag : leaf ≤ 1) :
+    (room : n ≤ 4000000+88) (levels : depth ≤ 127) (flag : leaf ≤ 1) :
     rv.plus (rv.mul (rv.right (rv.minus (rv.plus n 72) size) 6) leaf)
       (rv.mul (rv.right (rv.plus n 72) 6) depth) =
       depth * VM.blocks n + leaf * VM.blocks (n-size) := by

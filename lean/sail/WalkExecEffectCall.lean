@@ -25,8 +25,8 @@ variable {w t r u : Registers} {a : RAM} {kind : UInt8} {bs : List UInt8}
 
 structure EffectCall (v t : Registers) (start : Nat) (kind : UInt8) : Prop where
   fits : ∀ i, t i < 2^64
-  link : t 1 = address (start+426)
-  sp : t 2+96 = v 2
+  link : t 1 = address (start+602)
+  sp : t 2+112 = v 2
   machine : t 10 = v 10
   reader : t 11 = v 2+10088
   op : t 12 = kind.toNat
@@ -35,7 +35,7 @@ structure EffectCall (v t : Registers) (start : Nat) (kind : UInt8) : Prop where
 private def transfer (op : Alu) (t : Registers) (start : Nat) :=
   let u := put (put t 10 (op.plus (t 19) 0)) 11 (op.plus (t 12) 0)
   let u := put (put u 12 (op.plus (t 13) 0)) 13 (op.plus 0 0)
-  put u 1 (address (start+426))
+  put u 1 (address (start+602))
 
 private theorem values (op : Alu) (t : Registers) (start : Nat) :
     let u := transfer op t start
@@ -48,7 +48,8 @@ theorem Instruction.policyCall
     (ok : Effect.handles b) (assigned : ReleaseEffectFields.kind b = some kind) :
     ∃ t fuel, WalkCaller domain v w t caller pc m site owner ∧ EffectCall v t start kind ∧
       Link.AtPC text domain s fuel policy t m := by
-  obtain ⟨_, _, saved, regs, hit⟩ := step.effect layout ok
+  have normal : b ≠ 0x54 := by rintro rfl; contradiction
+  obtain ⟨_, _, saved, regs, hit⟩ := step.effect layout ok normal
   obtain ⟨t, frame, machine, rd, arg, selected⟩ :=
     code.select hit saved regs step.state.rom.toRodata ok.1 assigned
   have setup := code.setup rv t
@@ -72,7 +73,7 @@ theorem Instruction.policyCall
 theorem WalkCaller.policyReturn {ret : Nat} (saved : WalkCaller domain v w t caller pc m site owner)
     (code : EffectCode text bytes addr start policy)
     (back : ∀ op t, runSegment (loadLinked text 0) op 1 ret t =
-      .tail (address (start+144)) t)
+      .tail (address (start+154)) t)
     (kept : Preserved t u) (hit : Link.AtPC text domain s fuel ret u m) :
     AtStatus text domain s v caller pc m site owner (stepStatus (u 10)) := by
   have jump := hit.then_tail code.exit.image (by decide) (back rv u)

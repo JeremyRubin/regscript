@@ -59,11 +59,11 @@ def PathPaid (e : Main) (s : Cpu) (lengths storage : Nat) (k : Scope) (pos : Nat
   | none => e.result none s
   | some (pre, index, node, siblings, st) =>
     ∃ v w m work cursor fuel p q sib,
-      SliceCaller e v (e.start+265) b m ∧ BaseArgs e.v v e.start b ∧
+      SliceCaller e v (e.start+273) b m ∧ BaseArgs e.v v e.start b ∧
       WriteState e lengths storage k pos rest st m work calls cursor ∧
       PathHeader v m p pre.length q sib width size depth leaf ∧
-      PathLive e.domain v w (e.start+265) m index width size depth ∧ w 11 = HashOp.base v+80 ∧
-      Link.AtPC e.text e.domain s fuel (if leaf = 0 then start+382 else start+454) w m ∧
+      PathLive e.domain v w (e.start+273) m index width size depth ∧ w 11 = HashOp.base v+88 ∧
+      Link.AtPC e.text e.domain s fuel (if leaf = 0 then start+454 else start+535) w m ∧
       index < 2^64 ∧ leaf ≤ 1 ∧ (∀ u, WriterSource e u q node) ∧
       1 ≤ width ∧ width ≤ 8 ∧ 1 ≤ size ∧ size ≤ 32 ∧ depth ≤ 127 ∧
       node.length = size ∧ siblings.length = depth*size ∧
@@ -75,12 +75,12 @@ def PathPaid (e : Main) (s : Cpu) (lengths storage : Nat) (k : Scope) (pos : Nat
 private theorem WriteState.pathDebit {cost : Nat}
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
-    (caller : SliceCaller e v (e.start+265) b m) (abi : BaseArgs e.v v e.start b)
+    (caller : SliceCaller e v (e.start+273) b m) (abi : BaseArgs e.v v e.start b)
     (enough : cost ≤ st.remaining)
-    (same : ∀ i, (i < HashOp.base v+16 ∨ HashOp.base v+264 ≤ i) →
+    (same : ∀ i, (i < HashOp.base v+16 ∨ HashOp.base v+280 ≤ i) →
       a i = receipt v m (bodyCost work cost) i) :
     WriteState e lengths storage k pos rest {st with remaining := st.remaining-cost}
-      a (bodyCost work cost) calls cursor ∧ SliceCaller e v (e.start+265) b a := by
+      a (bodyCost work cost) calls cursor ∧ SliceCaller e v (e.start+273) b a := by
   have entry := handler.ctrl.entry
   have := abi.sp
   have := abi.machine
@@ -164,28 +164,42 @@ private theorem BaseHandler.pathChargeInputs {out : Option (Bytes × Nat × Byte
       omega
     rename_i short
     rw [if_neg short] at check
-    exact handler.hashReject caller ready.kept check
+    have := args.stack.top
+    have := abi.sp
+    have := handler.space.room
+    have same (i : Nat) (outside : i < HashOp.base v + 16 ∨ HashOp.base v + 56 ≤ i) :=
+      pathCounts.keep (m := m) (leaf := mode.toNat/128) (depth := mode.toNat%128)
+        (total := pre.length+2*width+2*size) outside
+    exact handler.hashReject (caller.keep (fun i area => same i (by unfold HashOp.base; omega)))
+      (fun i byte bank => (same i (by have := byte.stack; unfold HashOp.base; omega)).trans (ready.kept i byte bank)) check
 
-theorem BaseHandler.payPath
+theorem BaseHandler.payPath {f : HashOp.PathFields}
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (layout : HashOp.Layout (loadLinked e.text 0) sites.hash)
     (fee : PathFeeCode (loadLinked e.text 0) sites.hash)
     (init : PathStartCode (loadLinked e.text 0) sites.hash)
-    (select : HashOp.SelectCode (loadLinked e.text 0) sites.hash sites.byte sites.operand)
-    (read : PathReadCode (loadLinked e.text 0) sites.hash sites.byte sites.operand)
+    (select : HashOp.SelectCode (loadLinked e.text 0) sites.hash sites.byte)
+    (read : PathReadCode (loadLinked e.text 0) sites.hash sites.byte sites.source)
     (node : PathNodeCode (loadLinked e.text 0) sites.hash sites.source take)
     (family : b.toNat/16 = 7)
     (paid : Paid e (invariant e (Cells e lengths storage)) k pos b
-      ([preSel,indexSel,mode,packed,sel]++rest) st s a z work calls cursor w)
+      (f.wire++rest) st s a z work calls cursor w)
     (before : BeforeArgs e.v m a)
-    (initial : BaseEntry e sites.base k pos b [preSel,indexSel,mode,packed,sel] rest s w t r m
+    (initial : BaseEntry e sites.base k pos b f.wire rest s w t r m
       (Batch.unitCost work) (calls+1))
-    (ready : BaseReady e sites 7 pos [preSel,indexSel,mode,packed,sel] rest s t m) :
-    PathPaid e s lengths storage k (pos+1+5) rest b (calls+1) sites.hash
-      (1+packed.toNat/32) (1+packed.toNat%32) (mode.toNat%128) (mode.toNat/128)
-      (pathSetup k.ids.head? preSel indexSel mode packed sel (dispatchState st)) := by
+    (ready : BaseReady e sites 7 pos f.wire rest s t m) :
+    if f.canonical then
+      PathPaid e s lengths storage k (pos+1+f.wire.length) rest b (calls+1) sites.hash
+        (1+f.widths.toNat/32) (1+f.widths.toNat%32) (f.mode.toNat%128) (f.mode.toNat/128)
+        (pathSetup k.ids.head? f.pre f.index f.mode f.widths f.node (dispatchState st))
+    else e.result none s := by
   have address := handler.readPathAddress layout select read node family paid before initial ready
-  have := packed.toNat_lt
+  by_cases canonical : f.canonical
+  case neg =>
+    rw [if_neg canonical] at address ⊢
+    exact address
+  rw [if_pos canonical] at address ⊢
+  have := f.widths.toNat_lt
   have input := handler.readPathInputs layout node (by omega) address
   exact handler.pathChargeInputs layout fee init (by omega) (by omega) (by omega) (by omega) input
 

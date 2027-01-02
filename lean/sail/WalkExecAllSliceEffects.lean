@@ -1,4 +1,5 @@
 import WalkExecAllSliceModel
+import ExecSliceNormalize
 
 /-! Reduce the release slice handler to its paid write. A decoded
   scalar width already fits the one-byte field, even before execution
@@ -69,6 +70,33 @@ theorem SliceEffects.store (program : Bytes) (ord : Option Nat) (b : UInt8)
       if_pos (show f.width = 0 ∨ 520 < f.width ∨ st.remaining < (f.width+7)/8 by omega)]
   simp only [guard, width, ↓reduceIte, failure, Option.bind_none,
     if_pos (show f.width = 0 ∨ 520 < f.width ∨ st.remaining < (f.width+7)/8 by omega)]
+
+theorem sliceResult.badSelector (program : Bytes) (ord : Option Nat) (b : UInt8)
+    (f : ReleaseSliceFields.Fields) (st : State) (source : f.selector = 15)
+    (scalar : f.program = false) : sliceResult program ord b f st = none := by
+  have missing : SourceOp.value st.registers st.banks ord 15 = none := by
+    simp [SourceOp.value, SourceOp.immediateValue]
+  unfold sliceResult
+  cases f.offset ord with
+  | none => rfl
+  | some i =>
+    simp only [Option.bind_some, sliceValue, scalar, Bool.false_eq_true, ↓reduceIte,
+      source, missing, Option.bind_none, ite_self]
+
+theorem SliceInstruction.policyFields {kind : UInt8} {form : ReleaseSliceFields.Form}
+    {raw : Bytes} {f : ReleaseSliceFields.Fields}
+    (tag : ReleaseSliceFields.policyForm kind = some form)
+    (spec : SliceOp.decodeWire form raw = some f) :
+    raw.length = 4 ∧ kind ≠ 0x32 ∧ ReleaseSliceFields.decode form raw = some f ∧
+      SliceOp.invalid form (raw.headD 0) f = false := by
+  have long : SliceOp.compact form raw = false ∧ SliceOp.formCode form ≠ 48 ∧
+      ReleaseSliceFields.size form = 4 := by
+    unfold ReleaseSliceFields.policyForm at tag
+    split at tag <;> cases tag <;> simp [SliceOp.compact, SliceOp.formCode, ReleaseSliceFields.size]
+  unfold SliceOp.decodeWire at spec
+  rw [if_neg (by simp [long.1])] at spec
+  exact ⟨(sliceSize spec).trans long.2.2, by rintro rfl; contradiction, spec,
+    by rw [SliceOp.invalid, if_pos long.2.1]⟩
 
 end
 

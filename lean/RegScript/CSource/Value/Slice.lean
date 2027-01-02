@@ -10,7 +10,7 @@ set_option maxRecDepth 16384
 /-- The debit precedes the program and register cases and uses the
 decoded output width in both. -/
 private def readCharge (p : Program) : Option Nat := do
-  let .block (_ :: _ :: _ ::
+  let .block (_ :: _ :: _ :: _ :: _ ::
       .branch (.unary "!" "int" (.call "_Bool" (.convert .function _ (.fn "debit" _))
         [.load (.param "m" "Machine *"),
          .call "size_t" (.convert .function _ (.fn "units" _))

@@ -16,14 +16,14 @@ variable {domain : Nat → Prop} {s : Cpu} {v w u t : Registers} {m a : RAM}
   {tag : UInt8} {x pre : Bytes} {xs : List Bytes}
 
 private theorem sumLoop {acc : Nat} (code : Code (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+114) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+158) w m)
     (live : Live domain v w pc m tag) (mapped : Mapped domain 3904 (base v))
     (parts : Items domain v m i (x::xs)) (bound : n ≤ 64)
     (remaining : i+1+xs.length = n) (size : acc+x.length+xs.flatten.length < 2^64)
     (count : w 10 = n) (src : w 11 = base v+1248+16 * i)
     (stop : w 12 = base v+1248+16*n) (sum : w 18 = acc) :
     ∃ u k, Live domain v u pc m tag ∧ u 10 = n ∧ u 18 = acc+x.length+xs.flatten.length ∧
-      Link.AtPC text domain s k (start+118) u m := by
+      Link.AtPC text domain s k (start+162) u m := by
   induction xs generalizing i x acc fuel w
   all_goals
     obtain ⟨width, len, value, rest⟩ := parts
@@ -43,7 +43,7 @@ private theorem sumLoop {acc : Nat} (code : Code (loadLinked text 0) start)
       rw [sum]
       exact (Nat.mod_eq_of_lt (by omega)).trans (by omega)
     have next : Link.AtPC text domain s (fuel+4)
-        (if i+1 = n then start+118 else start+114) t m := by
+        (if i+1 = n then start+162 else start+158) t m := by
       apply hit.then_segment image (by decide)
       rw [code.sum, src, show rv.plus (base v+1248+16 * i) 0 = base v+1248+16 * i from
         Nat.mod_eq_of_lt (by omega)]
@@ -80,17 +80,17 @@ private theorem overhead_eq (w : Registers) (tag : UInt8) (cap : n ≤ 64) :
   exact (show ∀ i : Fin 65, rv.mask 0 (rv.left i.val 3) = 0 by decide +kernel) ⟨n, by omega⟩
 
 private theorem measureParts (code : Code (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+105) w m)
+    (hit : Link.AtPC text domain s fuel (start+149) w m)
     (active : Caller domain v w pc m)
     (read : readLE m 1 (base v+17) = tag.toNat) (parts : Parts domain v m xs) :
     ∃ u k, Live domain v u pc m tag ∧ u 10 = xs.length ∧ u 18 = (combine tag xs).length ∧
-      Link.AtPC text domain s k (start+118) u m := by
+      Link.AtPC text domain s k (start+162) u m := by
   have top := active.stack.top
   have fitsSP := active.stack.fits 2
   have mapped := active.stack.mapped
   let y := overhead rv w xs.length tag.toNat
   have startLoop : Link.AtPC text domain s (fuel+6)
-      (if xs.length = 0 then start+118 else start+111) y m := by
+      (if xs.length = 0 then start+162 else start+155) y m := by
     apply hit.then_segment image (by decide)
     rw [code.count, active.sp, active.table, show rv.plus (base v+3288) 0 = base v+3288 from
       Nat.mod_eq_of_lt (by omega), show rv.plus (base v) 17 = base v+17 from
@@ -138,12 +138,12 @@ private theorem measureParts (code : Code (loadLinked text 0) start) (image : Li
 
 theorem Code.measure (code : Code (loadLinked text 0) start)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+105) w m)
+    (hit : Link.AtPC text domain s fuel (start+149) w m)
     (active : Caller domain v w pc m)
     (read : readLE m 1 (base v+17) = tag.toNat) (parts : Parts domain v m xs) :
     if (combine tag xs).length ≤ 520 then
       ∃ u k, Live domain v u pc m tag ∧ u 10 = xs.length ∧ u 18 = (combine tag xs).length ∧
-        Link.AtPC text domain s k (start+120) u m
+        Link.AtPC text domain s k (start+164) u m
     else PolicyOp.Answer text domain s v pc m false := by
   obtain ⟨u, _, ready, count, total, next⟩ := measureParts code image hit active read parts
   have check := code.limit rv u

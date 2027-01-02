@@ -24,12 +24,12 @@ private theorem result_load {t : Trace} {dest a value : Nat} {after : Registers}
   exact mapped
 
 theorem timelock_success {header : Nat} (marker : header = 0x5a ∨ header = 0x5b)
-    (byte : v 14 = header) (low : v 13 = header % 16)
-    (entry : Ready s v (ptr (walkStep+187))) (ram : Covers s m domain) :
-    ∃ t, t 10 = 2 ∧ Link.AtPC text domain s 11 (walkStep+160) t m := by
+    (byte : v 15 = header) (low : v 13 = header % 16)
+    (entry : Ready s v (ptr (walkStep+179))) (ram : Covers s m domain) :
+    ∃ t, t 10 = 2 ∧ Link.AtPC text domain s 13 (walkStep+170) t m := by
   obtain ⟨t, path, result⟩ := timelock_markers v header marker byte low
   refine ⟨t, result, verifier_image.segment (by decide) entry ram ?_⟩
-  change Link.Reaches domain (runSegment code rv 11 (walkStep+187) v) m _
+  change Link.Reaches domain (runSegment code rv 13 (walkStep+179) v) m _
   rw [path]
   exact ⟨trivial, rfl⟩
 

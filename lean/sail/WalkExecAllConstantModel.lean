@@ -39,9 +39,9 @@ structure ConstantEffects (effects : ReleaseControl.Effects State) (bytes : List
     b.toNat / 16 = 2 → args.head? ≠ some 255 →
     VM.readCompact args = some (xs.length,xs) → st.code = [] →
     effects.ordinary ords pos b args st = pricedWrite st b xs (VM.units xs.length)
-  special : ∀ (ords : List Nat) (pos : Nat) (b id : UInt8) (st : State),
-    b.toNat / 16 = 2 → id.toNat ≤ ReleaseConstantFields.lastID → st.code = [] →
-    effects.ordinary ords pos b [255,id] st = pricedWrite st b (specialBytes bytes id) 4
+  special : ∀ (ords : List Nat) (pos : Nat) (b tag : UInt8) (st : State),
+    b.toNat / 16 = 13 → 48 ≤ tag.toNat ∧ tag.toNat ≤ 54 → st.code = [] →
+    effects.ordinary ords pos b [tag] st = pricedWrite st b (specialBytes bytes (tag % 16)) 4
 
 end
 

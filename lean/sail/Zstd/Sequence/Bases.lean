@@ -13,26 +13,26 @@ noncomputable section
 set_option maxRecDepth 65536
 set_option maxHeartbeats 12000000
 
-private theorem within : 0x1094 ≤ rodata.length := by decide +kernel
+private theorem within : 0x10ac ≤ rodata.length := by decide +kernel
 
 private abbrev BaseWords (offset count : Nat) (bases : List Nat) :=
   ∀ i : Fin count, let word := readLE (Link.dataBytes rodata) 4 (offset + 4 * i.val)
                    bases[i.val]? = some word ∧ word < 2^17
 
-private theorem llWords : BaseWords 0x1004 36 Zstd.Wire.llBase := by
+private theorem llWords : BaseWords 0x101c 36 Zstd.Wire.llBase := by
   unfold BaseWords
-  simp only [← Link.read_drop rodata 0x1004]
+  simp only [← Link.read_drop rodata 0x101c]
   decide +kernel
-private theorem mlWords : BaseWords 0xef8 53 Zstd.Wire.mlBase := by
+private theorem mlWords : BaseWords 0xf10 53 Zstd.Wire.mlBase := by
   unfold BaseWords
-  simp only [← Link.read_drop rodata 0xef8]
+  simp only [← Link.read_drop rodata 0xf10]
   decide +kernel
 
 variable {domain : Nat → Prop} {m : RAM} {i : Nat}
 
 private theorem base_read {offset count p : Nat} {bases : List Nat}
     (rom : Link.Rodata domain dataAddress rodata m) (words : BaseWords offset count bases)
-    (addr : dataAddress + offset = p) (fits : offset + 4*count ≤ 0x1094) (small : i < count) :
+    (addr : dataAddress + offset = p) (fits : offset + 4*count ≤ 0x10ac) (small : i < count) :
     Mapped domain 4 (p + 4 * i) ∧ bases[i]? = some (readLE m 4 (p + 4 * i)) ∧
     readLE m 4 (p + 4 * i) < 2^17 := by
   have := within
@@ -42,15 +42,15 @@ private theorem base_read {offset count p : Nat} {bases : List Nat}
   exact ⟨mapped,words ⟨i,small⟩⟩
 
 theorem llBase_read (rom : Link.Rodata domain dataAddress rodata m) (lit : i < 36) :
-    Mapped domain 4 (0x1c65c + 4 * i) ∧
-    Zstd.Wire.llBase[i]? = some (readLE m 4 (0x1c65c + 4 * i)) ∧
-    readLE m 4 (0x1c65c + 4 * i) < 2^17 :=
+    Mapped domain 4 (0x1ccbc + 4 * i) ∧
+    Zstd.Wire.llBase[i]? = some (readLE m 4 (0x1ccbc + 4 * i)) ∧
+    readLE m 4 (0x1ccbc + 4 * i) < 2^17 :=
   base_read rom llWords rfl (by decide) lit
 
 theorem mlBase_read (rom : Link.Rodata domain dataAddress rodata m) (mat : i < 53) :
-    Mapped domain 4 (0x1c550 + 4 * i) ∧
-    Zstd.Wire.mlBase[i]? = some (readLE m 4 (0x1c550 + 4 * i)) ∧
-    readLE m 4 (0x1c550 + 4 * i) < 2^17 :=
+    Mapped domain 4 (0x1cbb0 + 4 * i) ∧
+    Zstd.Wire.mlBase[i]? = some (readLE m 4 (0x1cbb0 + 4 * i)) ∧
+    readLE m 4 (0x1cbb0 + 4 * i) < 2^17 :=
   base_read rom mlWords rfl (by decide) mat
 
 end

@@ -27,26 +27,26 @@ structure ByteCall (code : List Insn) (byte site pos fail : Nat) : Prop where
     if w 10 = 0 then .tail (address fail) w else .tail (address (site+5)) w
 
 def directArgs (op : Alu) (w : Registers) :=
-  put (put w 11 (op.plus (w 12) 0)) 12 (op.plus (w 14) 0)
+  put (put w 11 (op.plus (w 12) 0)) 12 (op.plus (w 15) 0)
 
 def policyArgs (op : Alu) (w : Registers) :=
-  put (put (put w 10 (op.plus (w 19) 0)) 11 (op.plus (w 18) 0)) 13 (op.plus (w 9) 0)
+  put (put w 12 (op.plus 0 50)) 11 (op.plus (w 9) 0)
 
 structure Common (code : List Insn) (start ext byte take : Nat) : Prop where
   layout : ExtensionOp.Layout code ext
-  direct : ∀ op w, runSegment code op 2 (start+139) w =
-    .tail (address (start+141)) (directArgs op w)
-  policy : ∀ op w, runSegment code op 4 (start+256) w =
-    .tail (address (start+141)) (policyArgs op w)
-  args : ∀ op w, runSegment code op 3 (start+141) w =
-    runSegment code op 2 (start+142) (put w 14 (op.plus (w 8) 0))
-  call : Replay.callTarget code (start+142) = some (address ext)
-  zero : ∀ op w, runSegment code op 1 (ext+517) w =
-    .tail (address (ext+518)) (put w 10 (op.plus 0 0))
-  skip : ∀ op w, runSegment code op 4 (ext+147) w =
-    runSegment code op 2 (ext+149) (put (put w 10 (op.plus (w 18) 0)) 12 (op.plus 0 0))
-  span : Replay.callTarget code (ext+149) = some (address take)
-  back : ∀ w, runSegment code rv 1 (ext+151) w = .tail (address (ext+518)) w
+  direct : ∀ op w, runSegment code op 2 (start+149) w =
+    .tail (address (start+151)) (directArgs op w)
+  policy : ∀ op w, runSegment code op 3 (start+258) w =
+    .tail (address (start+151)) (policyArgs op w)
+  args : ∀ op w, runSegment code op 3 (start+151) w =
+    runSegment code op 2 (start+152) (put w 14 (op.plus (w 8) 0))
+  call : Replay.callTarget code (start+152) = some (address ext)
+  zero : ∀ op w, runSegment code op 1 (ext+529) w =
+    .tail (address (ext+530)) (put w 10 (op.plus 0 0))
+  skip : ∀ op w, runSegment code op 4 (ext+135) w =
+    runSegment code op 2 (ext+137) (put (put w 10 (op.plus (w 18) 0)) 12 (op.plus 0 0))
+  span : Replay.callTarget code (ext+137) = some (address take)
+  back : ∀ w, runSegment code rv 1 (ext+139) w = .tail (address (ext+530)) w
 
 structure Shared (text : List Nat) (start ext byte take : Nat) : Prop where
   exit_ : ScanExit text start
@@ -70,26 +70,26 @@ theorem Scan.write (h : Scan domain v u w pc p len start a m bs) (i x : Nat)
   exact h.scan
 
 theorem Scan.store (h : Scan domain v u w pc p len start a m bs) (x : Nat) (low : pos < 3800) :
-    Scan domain v u w pc p len start (storeLE a 1 (v 2-4000+pos) x) m bs :=
+    Scan domain v u w pc p len start (storeLE a 1 (v 2-4016+pos) x) m bs :=
   ⟨h.toLive.store x low, h.reader, h.scan⟩
 
 theorem Shared.reject (r : Shared text start ext byte take)
-    (hit : Link.AtPC text domain s fuel (ext+517) w a)
+    (hit : Link.AtPC text domain s fuel (ext+529) w a)
     (h : Live domain v u w pc p len start a m bs) :
     OperandStep text domain s v pc p len m none := by
   have stop := hit.then_tail r.exit_.image (by decide) (r.common.zero rv w)
   exact ⟨a, h.away, (h.write 10 (rv.plus 0 0) (by decide)).finish r.common.layout r.exit_ stop⟩
 
 theorem Shared.skip (r : Shared text start ext byte take)
-    (hit : Link.AtPC text domain s fuel (ext+147) w a)
+    (hit : Link.AtPC text domain s fuel (ext+135) w a)
     (h : Scan domain v u w pc p len start a m bs) (width : w 11 = k) :
     OperandStep text domain s v pc p len m (Wire.fixed k bs) := by
   have step := r.common.skip rv w
   rw [Replay.direct_call r.common.span, h.reader,
     show rv.plus (v 12) 0 = v 12 from Nat.mod_eq_of_lt (h.caller.fits 12)] at step
   have call := hit.then_tail r.exit_.image (by decide) step
-  have args := ((h.write 10 (v 12) rfl).write 12 (rv.plus 0 0) rfl).write 1 (address (ext+151)) rfl
-  obtain ⟨t, abi, out⟩ := operand_skip r.take_ call (pc := ext+151) rfl rfl width rfl
+  have args := ((h.write 10 (v 12) rfl).write 12 (rv.plus 0 0) rfl).write 1 (address (ext+139)) rfl
+  obtain ⟨t, abi, out⟩ := operand_skip r.take_ call (pc := ext+139) rfl rfl width rfl
     h.caller.header h.input
   rw [fixed_span]
   by_cases ok : k ≤ bs.length

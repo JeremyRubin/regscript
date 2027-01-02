@@ -21,29 +21,28 @@ structure Reader (text bytes : List Nat) (addr start policy byte compact take sl
   sites : PolicySites text bytes addr start policy byte compact take
   slice : LongSlice.Long text start sliceSite take
   bank : ∃ site word cursor, Bank.Reader text start site byte take word cursor
-  read : Selector.Code (loadLinked text 0) start byte (start+245) 24
+  read : Selector.Code (loadLinked text 0) start byte (start+241) 16
   switch : Switch (loadLinked text 0) start
   product : Product (loadLinked text 0) start
   tail : TailTake text start take
   extension : ∃ ext, Extended.Reader text start ext byte take
-  mode : ∀ w, runSegment (loadLinked text 0) rv 1 (start+491) w =
-    if w 8 = 0 then .tail (address (start+535)) w else .tail (address (start+492)) w
+  mode : ∀ w, runSegment (loadLinked text 0) rv 1 (start+621) w =
+    if w 8 = 0 then .tail (address (start+665)) w else .tail (address (start+622)) w
 
 variable {domain : Nat → Prop} {v w : Registers} {pc p len start fuel : Nat}
   {s : Cpu} {text : List Nat} {a m : RAM} {b k : UInt8} {bs : List UInt8}
 variable {addr policy byte compact take sliceSite d pos : Nat} {bytes : List Nat} {wire : List UInt8}
 
 private theorem Reader.shared (code : Reader text bytes addr start policy byte compact take sliceSite)
-    (atCall : At text domain s v pc start b k a 491)
+    (atCall : At text domain s v pc start b k a 621)
     (h : Caller domain v pc p len) (input : OperandReader (v 12) p len a bs)
     (away : Outside v a m) (scan : v 11 ≠ 0) (rom : Constants domain v addr bytes m) :
     OperandStep text domain s v pc p len m
       (Wire.CPolicyFrame.framed (CSource.ReleaseFrame.scanPolicyFormat k).toNat k bs) := by
   obtain ⟨_, w, live, _, hit⟩ := atCall
-  change SharedLive domain v pc b k w a at live
   have mode := code.mode w
-  rw [live.mode, if_neg scan] at mode
-  exact code.sites.packed.run code.sites.scanner code.sites.effectReturn
+  rw [live.flag, if_neg scan] at mode
+  exact code.sites.packed.run code.sites.scanner code.sites.packedReturn
     (hit.then_tail code.sites.exit_.image (by decide) mode)
     live.toFrame h input away rom live.rd live.kind
 
@@ -56,11 +55,10 @@ theorem Reader.finish (code : Reader text bytes addr start policy byte compact t
     (current : Option Nat) (depth : Nat) :
     OperandStep text domain s v pc p len m
       (ReleaseRange.physical ReleaseControl.frame dir current depth b (k::bs)) := by
-  have success (reserved : target k = 144) : OperandStep text domain s v pc p len m (some .success) := by
+  have success (reserved : target k = 154) : OperandStep text domain s v pc p len m (some .success) := by
     rw [reserved] at step
     obtain ⟨_, _, live, two, hit⟩ := step
-    change Frame domain v pc _ _ at live
-    have out := code.sites.exit_.packed hit live
+    have out := code.sites.exit_.packed hit live.toFrame
     rw [show _ = 2 from two] at out
     exact ⟨_, away, out⟩
   rcases cases_target k with slice | prod | bank | reserved | normal
@@ -95,8 +93,7 @@ private theorem ordinaryOpcode (family : b.toNat / 16 = 11)
   cases rest with
   | nil => rfl
   | cons k rest =>
-    have ne := not_or.mp (other k rfl)
-    simp [ne]
+    simp [show k ≠ 0x32 from other k rfl]
 
 theorem Reader.scan (code : Reader text bytes addr start policy byte compact take sliceSite)
     (headers : Headers text bytes addr start)
@@ -112,22 +109,25 @@ theorem Reader.scan (code : Reader text bytes addr start policy byte compact tak
   cases bs with
   | nil =>
     simp only [ReleaseRange.physical, Extensions.reader, ordinaryOpcode family [] (by simp),
-      Extensions.Alu.scan_other (h := b) (by omega)]
+      Extensions.Packing.scan_policy family]
     change OperandStep _ _ _ _ _ _ _ _ (ReleaseRange.physical ReleaseControl.frame dir current depth b [])
     rw [empty dir current depth family]
     exact first
   | cons k rest =>
     obtain ⟨_, _, _, live, same, data, out, dst, mode, machine, rd, hit⟩ := first
+    have step := code.switch.loadKind headers.image hit live h out dst mode machine rd
     by_cases selected : extensionKind k
-    · obtain ⟨frame, branch⟩ := code.switch.loadKind headers.image hit live h out
-      rw [if_pos selected] at branch
+    · rw [if_pos selected] at step
+      obtain ⟨_, _, frame, _, branch⟩ := step
       obtain ⟨_, ext⟩ := code.extension
-      exact ext.policy dir current depth branch frame h data same machine rd rfl dst mode scan
-        selected family
-    have step := code.switch.run headers.image hit live h out dst mode machine rd selected
-    have ordinary := ordinaryOpcode family (k::rest) (by simpa using not_or.mp selected)
+      change k = 0x32 at selected
+      subst k
+      exact ext.policy dir current depth branch frame.toFrame h data same frame.rd frame.dst
+        frame.flag scan family
+    rw [if_neg selected] at step
+    have ordinary := ordinaryOpcode family (k::rest) (by simpa using selected)
     have done := code.finish step h data same scan rom family nonnull dir fields current depth
-    simp only [ReleaseRange.physical, Extensions.reader, ordinary, Extensions.Alu.scan_other (h := b) (by omega)]
+    simp only [ReleaseRange.physical, Extensions.reader, ordinary, Extensions.Packing.scan_policy family]
     exact done
 
 theorem Reader.preflight (code : Reader text bytes addr start policy byte compact take sliceSite)
@@ -140,7 +140,7 @@ theorem Reader.preflight (code : Reader text bytes addr start policy byte compac
     {fs : List Native.Scan.Saved} (state : ScanState v m ⟨pos, len, fs⟩)
     (ok : Native.Scan.Valid wire.length ⟨pos, len, fs⟩)
     (wireAt : Native.rangeBytes wire pos len = b::bs)
-    (apart : v 12+472 ≤ v 2-4000 ∨ v 2 ≤ v 12)
+    (apart : v 12+472 ≤ v 2-4016 ∨ v 2 ≤ v 12)
     (grammar : Native.Scan.Grammar) (current : Option Nat)
     (read : grammar.read = ReleaseRange.physical Extensions.reader dir current) :
     OperandReply text domain s v pc p m wire (grammar.step wire ⟨pos, len, fs⟩) := by

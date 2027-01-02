@@ -23,16 +23,16 @@ theorem BaseHandler.streamResolve
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (code : Stream.SourceCode (loadLinked e.text 0) ext sites.source segments)
     (layout : ExtensionOp.Layout (loadLinked e.text 0) ext)
-    (back : address (ext+242) < 2^64)
+    (back : address (ext+269) < 2^64)
     (bytes : e.bytes = rodata)
-    (below : 0x1c550 ≤ e.v 2-execStackDepth)
+    (below : 0x1cbb0 ≤ e.v 2-execStackDepth)
     (wire : Encoding args f)
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (machine : t 10 = e.v 10)
-    (frame : StreamFrame e.domain t u (e.start+144) m f)
+    (frame : StreamFrame e.domain t u (e.start+154) m f)
     (count : u 10 = f.count)
-    (hit : Link.AtPC e.text e.domain s fuel (ext+228) u m) :
+    (hit : Link.AtPC e.text e.domain s fuel (ext+255) u m) :
     Resolved e s w t ext lengths storage k pos rest st work calls cursor f
       (streamSource st k.ids.head? f) := by
   have entry := handler.ctrl.entry
@@ -47,11 +47,11 @@ theorem BaseHandler.streamResolve
   by_cases state : f.state = 32
   · rw [if_pos state] at next
     rw [streamSource, if_pos state]
-    refine ⟨_, _, _, 0x1c2e6, current, saved, live, size, ?_, next⟩
+    refine ⟨_, _, _, 0x1c942, current, saved, live, size, ?_, next⟩
     have data := InitialState.borrow (id := 16) rom exec_initial_rom.1 (by decide)
     have row : encode initial = InitialState.bytes rodata 0 :=
       Option.some.inj (exec_initial_rom.2 ⟨0, by decide⟩)
-    change SourceOp.Borrow _ m 0x1c2e6 (InitialState.bytes rodata 0) at data
+    change SourceOp.Borrow _ m 0x1c942 (InitialState.bytes rodata 0) at data
     rw [← row] at data
     have len : (encode initial).length = 40 := by rw [row, InitialState.length]
     have := entry.machine

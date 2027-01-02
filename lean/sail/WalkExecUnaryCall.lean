@@ -1,107 +1,111 @@
-import WalkExecMoveEntry
-import WalkExecVerifyRun
-import WalkExecCallHeader
+import WalkExecAllUnaryEntry
 import ExecPolicyUnaryRun
 
-/-! NOT consumes its packed kind and selector. The packed
-  kind 3 is a success marker and never reaches this call.
-  Failed lookups unwind the walker. On success
-  the reader, meter and policy spills are ready for put_bool. -/
-namespace RegScript.RV64.SailProof.WalkBatch.Preflight
+/-! Resolve NOT using the local reader. The saved program position
+already accounts for an escaped selector when present. -/
+namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
+
+open BatchId Verifier
 
 noncomputable section
 
-set_option maxRecDepth 32768
+set_option maxRecDepth 8192
 set_option maxHeartbeats 1200000
 
-open Verifier CSource.Charge ReleaseBatch
+open ReleaseBatch ReleaseControl CSource.Charge
 
-variable {domain : Nat → Prop} {s : Cpu} {v w caller : Registers} {m : RAM}
-  {text bytes : List Nat} {pc site start byte policy owner count workspace width : Nat}
-  {operand source writer cell putBool : Nat} {program bs : Bytes} {b sel : UInt8}
-  {work : Work} {calls : UInt32} {cur : Suspended} {fs : List Suspended}
-  {l : BatchId.Site} {take reader : Nat}
-  {file : Register → Bytes} {banks : List ReleaseMachine.Bank}
+variable {e : Main} {k : Scope} {st : State} {s : Cpu} {w t : Registers}
+  {a z h m : RAM} {lengths storage slots pos cursor : Nat} {b tag sel op fmt : UInt8}
+  {work : Work} {calls : UInt32} {args tail rest : Bytes} {site : BatchId.Site} {sites : BaseSites}
+  {byte policy take reader writer cell : Nat} {effects : ReleaseControl.Effects State}
+  {defs : List Routine}
 
-theorem Instruction.unaryCall
-    (step : Instruction text domain s v w caller pc m site start owner program count 0x1b658 bytes
-      work calls cur fs b (10::sel::bs))
-    (code : ControlCode text bytes 0x1b658 site start l policy take reader)
-    (dispatch : MoveCode text start byte policy)
-    (linked : PolicyOp.Unary.Linked text bytes 0x1b658 policy operand source putBool)
-    (move : PolicyOp.Move.Linked text bytes policy operand source writer cell)
-    (access : SourceOp.AccessCode (loadLinked text 0) source)
-    (entry : DequeCaller domain v caller pc)
-    (space : MoveSpace domain v (caller 11) program.length bytes.length workspace width)
-    (head : cur.rest program = 10::sel::bs)
-    (reads : OperandReads text domain v m file banks)
-    (family : b.toNat / 16 = 11) :
-    match SourceOp.value file banks (currentOrdinal v m) sel with
-    | none => FailedRange text domain s v caller pc m site owner
-    | some xs =>
-        ∃ a z t, ReadStep v a m ∧
-          ExecutionState domain v a (caller 11) program count 0x1b658 bytes
-            work calls ((cur.afterId program).afterId program) fs ∧
-          WalkCaller domain v w t caller pc z site owner ∧
-          PackedCall domain w t (site+216) (start+541) b 10 z ∧ WalkSpills v a z ∧
-          PolicyOp.Unary.AtPut text domain s t (start+541) policy putBool a
-            (!(ReleaseWords.truth xs)) := by
-  obtain ⟨abi, input⟩ := step.call.active step.args entry step.state.driver
-  rw [head] at input
-  obtain ⟨z, same, data, selected⟩ := dispatch.readKind step.hit abi input family (by decide)
-  have route : PackedPolicy.target 10 = 491 := by decide +kernel
-  rw [route] at selected
-  obtain ⟨_, t, call, hit⟩ := dispatch.transfer selected abi step.call.execute
-  obtain ⟨saved, writes, state, args⟩ := step.afterKind entry space head abi same data
-    call.toFrame call.machine call.reader
-  have stack := space.stack entry saved call
-  have machine := call.verifyMachine entry saved state.budget
+theorem BaseHandler.localRead {u : Registers} {pc n : Nat}
+    (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
+    (paid : Paid e (invariant e (Cells e lengths storage)) k pos b
+      (args ++ rest) st s a z work calls cursor w)
+    (saved : WalkCaller e.domain e.v w t e.caller e.pc h e.site e.owner)
+    (call : Unary.Call e.domain w t (e.site+216) e.start b op sel fmt h)
+    (writes : VisitWrites e.v h z)
+    (current : ExecutionState e.domain e.v h (e.caller 11) e.program e.dir.routines.length
+      e.addr e.bytes (Batch.unitCost work) (calls+1)
+      (k.reader e.activation e.dir (pos+1+args.length) rest) e.activation.stack)
+    (stack : PolicyOp.Stack e.domain t (e.start+595))
+    (machine : u 10 = t 10) (out : u 12 = PolicyOp.base t+16)
+    (invoked : SourceOp.Args u pc sel)
+    (hit : Link.AtPC e.text e.domain s n sites.source u (PolicyOp.verifyRAM t 2 [sel,fmt] h)) :
+    SourceOp.Reads e.text e.domain s u pc (PolicyOp.verifyRAM t 2 [sel,fmt] h)
+      (SourceOp.value st.registers st.banks k.ids.head? sel) := by
+  have entry := handler.ctrl.entry
+  have clear : 0x1bca0+e.bytes.length ≤ e.v 2-writerDepth ∨ e.v 2+22576 ≤ 0x1bca0 := by
+    rcases handler.space.rom with lo | hi
+    · exact .inl (Nat.le_trans lo (Nat.sub_le_sub_left (by decide) _))
+    exact .inr hi.1
+  have before := writes.before.trans paid.writes
+  have ordinal := (before.ordinal entry).trans (paid.before.walk.2.ordinal paid.before.idle)
+  have target := machine.trans (call.machine.trans saved.call.machine)
+  have := call.top.trans saved.args.sp
+  have := call.reader
   have := stack.top
-  have := call.top
-  have := step.args.sp
-  have := call.reader.trans step.call.reader
+  have scratch : e.v 2-writerDepth ≤ u 12 ∧ u 12+16 ≤ e.v 2 := by rw [out]; omega
+  have held (i : Nat) (area : i < e.v 2-writerDepth ∨ e.v 2 ≤ i)
+      (_ : i < e.v 2+10104 ∨ e.v 2+10112 ≤ i) : PolicyOp.verifyRAM t 2 [sel,fmt] h i = h i :=
+    PolicyOp.verifyRAM.keep stack (by omega) (by omega)
+  have range : RangeWrites e.v (PolicyOp.verifyRAM t 2 [sel,fmt] h) h :=
+    fun i area cur _ _ => held i area (by omega)
+  rw [handler.origin] at current
+  have input := current.operandInputsWithin (depth := writerDepth) entry handler.move.constants clear held target scratch
+  rw [ordinal] at input
+  exact handler.ctrl.reads paid.data.2 (range.trans before.control.range) target scratch
+    handler.move.select handler.access handler.move.image hit invoked input
+
+theorem BaseHandler.unaryCall {putBool : Nat}
+    (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
+    (unary : Unary.Linked e.text e.bytes e.addr e.start byte policy)
+    (linked : PolicyOp.Unary.Linked e.text e.bytes e.addr policy sites.operand sites.source putBool)
+    (entered : UnaryEntry e policy k (pos+1+args.length) b 10 sel fmt rest s z
+      (Batch.unitCost work) (calls+1) w)
+    (paid : Paid e (invariant e (Cells e lengths storage)) k pos b
+      (args ++ rest) st s a z work calls cursor w) :
+    match SourceOp.value st.registers st.banks k.ids.head? sel with
+    | none => e.result none s
+    | some xs =>
+      ∃ m h t, ReadStep e.v m z ∧
+        ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length e.addr e.bytes
+          (Batch.unitCost work) (calls+1)
+          (k.reader e.activation e.dir (pos+1+args.length) rest) e.activation.stack ∧
+        WalkCaller e.domain e.v w t e.caller e.pc h e.site e.owner ∧
+        Unary.Call e.domain w t (e.site+216) e.start b 10 sel fmt h ∧ WalkSpills e.v m h ∧
+        PolicyOp.Unary.AtPut e.text e.domain s t (e.start+595) policy putBool m
+          (!ReleaseWords.truth xs) := by
+  have entry := handler.ctrl.entry
+  obtain ⟨t,h,_,saved,call,writes,current,hit⟩ := entered
+  obtain ⟨stack,machine,input⟩ := unaryInputs call saved entry handler.space current.budget
+  have := stack.top
+  have := input.rom
   have := machine.above
-  have := args.rom
-  have := space.rom
-  have held : PolicyRead v (PolicyOp.verifyRAM t cur.len (sel::bs) z) z :=
-    fun i scratch pos => PolicyOp.verifyRAM.keep stack (by omega) (by omega)
-  have op : t 12 = 10 := call.kind
-  obtain ⟨a, span, result⟩ := linked.run
-    (value := SourceOp.value file banks (currentOrdinal v m) sel)
-    move.move.entry move.image hit stack op machine args.header args.above args.below
-    args.wire args.input args.apart state.rom.toRodata (by omega) (by
-      intro u n invoked next
-      have target := invoked.machine.trans (call.machine.trans step.call.machine)
-      have scratch : v 2-writerDepth ≤ u 12 ∧ u 12+16 ≤ v 2 := by rw [invoked.out]; omega
-      have input := state.operandInputs entry move.constants (by omega) held target scratch
-      rw [writes.before.ordinal entry] at input
-      exact reads (held.range.trans writes.range) target scratch move.select access move.image
-        next invoked.args input)
-  -- The same register-independent memory updates as VERIFY.
-  have := space.room
-  have := space.wire
-  have clear : PolicySpace v (caller 11) program.length 0x1b658 bytes.length :=
-    ⟨by omega, by omega, by omega⟩
-  obtain ⟨changed, read⟩ := state.verifyRead entry clear stack (call.top.trans saved.args.sp)
-    (call.reader.trans saved.call.reader) (Suspended.rest_after head) span
-  have reject (failed : PolicyOp.Answer text domain s t (start+541) a false) :
-      FailedRange text domain s v caller pc m site owner := by
-    have status := saved.packedPolicyStatus code.effect changed.spills failed
-    exact ⟨_, changed.range.trans writes.range,
-      (status.failed code.finish.status code.finish.image (by decide) (by decide)).free
-        code.finish.status code.finish.exit code.finish.image⟩
-  cases value : SourceOp.value file banks (currentOrdinal v m) sel with
-  | none =>
-    rw [value] at result
-    exact reject result
-  | some xs =>
-    rw [value] at result
-    exact ⟨_, z, t, fun i sp pos _ =>
-      (changed i (by omega) pos).trans (writes i (by omega) pos),
-      read, saved, call, changed.spills, result⟩
+  obtain ⟨m,span,result⟩ := linked.run (value := SourceOp.value st.registers st.banks k.ids.head? sel)
+    handler.move.move.entry handler.move.image hit stack call.opCode machine input.header
+    input.above input.below input.wire input.input input.apart current.rom.toRodata
+    (by rw [handler.origin]; omega) (by
+      exact fun invoked next => handler.localRead paid saved call writes current stack
+        invoked.machine invoked.out invoked.args next)
+  have changed : PolicyOp.Pair.Scratch t m h := fun i area pos =>
+    (span i (by omega)).trans (PolicyOp.verifyRAM.keep stack area pos)
+  obtain ⟨spills,step,updated⟩ := afterUnary handler saved call writes current changed
+  have read : ReadStep e.v m a := fun i area pos fee =>
+    (step i area pos fee).trans (paid.writes i (by omega) pos fee)
+  cases found : SourceOp.value st.registers st.banks k.ids.head? sel <;> rw [found] at result
+  · have ctrl := handler.control
+    have status := localPolicyStatus saved ctrl.effect unary spills result
+    exact paid.before.reject ⟨_, read.range,
+      (status.failed ctrl.finish.status ctrl.finish.image (by decide) (by decide)).free
+        ctrl.finish.status ctrl.finish.exit ctrl.finish.image⟩
+  exact ⟨m,h,t,step,updated,saved,call,spills,result⟩
+
 
 end
 
 run_cmd auditExecution (allowPlatform := true)
 
-end RegScript.RV64.SailProof.WalkBatch.Preflight
+end RegScript.RV64.SailProof.WalkBatch.Preflight.Replay

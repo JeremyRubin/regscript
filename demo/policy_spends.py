@@ -13,8 +13,10 @@ from inline_repeat import compact_size
 from register_deque import deque_program
 from register_fips205 import byte, deque_verifier, emit, static_repeat
 from register_policy import TimelockMode
-from register_encoding import (branch, constant, hash_segments, load_builtin_curve, policy_op, schnorr_verify, slice_value,
-                               timelock, verify, verify_equal, zeros)
+from register_encoding import (
+    branch, constant, hash_segments, load_builtin_curve, policy_op, schnorr_verify, sighash,
+    slice_value, timelock, verify, verify_equal, zeros,
+)
 from register_vm import DEQUE_LEAF_VERSION, Op, PolicyOp, execute_register, policy_arg
 from script_vm import encode_script_num, serialize_witness
 
@@ -36,7 +38,7 @@ def threshold_2_of_3(public_keys):
     ))
     return b"".join((
         LOAD_SECP256K1,
-        emit(Op.SIGHASH, digest, 0),
+        sighash(digest, 0),
         policy_op(PolicyOp.MOVE, total, zeros(8)),
         constant(6, b"".join(public_keys)),
         static_repeat(3,
@@ -64,7 +66,7 @@ def recovery_program(key, signer, preimage, mode):
         verify_equal(value, signer_hash),
         emit(Op.READ, signature, 64),
         LOAD_SECP256K1,
-        emit(Op.SIGHASH, value, 0),
+        sighash(value, 0),
         schnorr_verify(public_key, signature, value),
     ))
     immediate_wots = wots.packed_program(key.profile, key.commitment)

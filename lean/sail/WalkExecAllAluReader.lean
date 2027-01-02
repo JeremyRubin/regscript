@@ -21,15 +21,15 @@ variable {e : Main} {lengths storage take reader : Nat}
 theorem Control.aluReader (ctrl : Control e (Cells e lengths storage))
     (image : e.text = Verifier.text) (bytes : e.bytes = rodata) (origin : e.addr = dataAddress)
     (start : e.start = walkStart)
-    (code : ControlCode e.text e.bytes e.addr e.site e.start batchId 5342 take reader)
+    (code : ControlCode e.text e.bytes e.addr e.site e.start batchId 5693 take reader)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width) :
-    AluReader e lengths storage 5342 (6468+78) := by
+    AluReader e lengths storage 5693 (6819+78) := by
   intro k pos b x y rest st s a z work calls cursor w paid family bound
-  have r : Grouped.Reader e.text e.start 6468 batchId.reader := by
+  have r : Grouped.Reader e.text e.start 6819 batchId.reader := by
     rw [image, start]; exact walk_alu
-  have exec : Grouped.ExecCode (loadLinked e.text 0) 6468 := by
+  have exec : Grouped.ExecCode (loadLinked e.text 0) 6819 := by
     rw [image]; exact alu_exec_code
-  have pol : Grouped.PolicyCode (loadLinked e.text 0) 6468 5342 := by
+  have pol : Grouped.PolicyCode (loadLinked e.text 0) 6819 5693 := by
     rw [image]; exact Grouped.policyCode
   have step := paid.op
   obtain ⟨header, tail⟩ := Scope.readByte paid.before.head
@@ -44,15 +44,15 @@ theorem Control.aluReader (ctrl : Control e (Cells e lengths storage))
   have writes : VisitWrites e.v mem z := fun i lo hi => change i (by omega) (by omega)
   have outer := step.frame.keepSpills (a := mem) (fun i lo hi => writes i (by omega) (by omega))
   have outside := space.rom
-  have place : e.addr = 0x1b658 := origin
+  have place : e.addr = 0x1bca0 := origin
   have rom : Link.Rodata e.domain dataAddress rodata mem := by
     rw [← origin, ← bytes]
     exact (step.state.rom.keep (fun i lo hi => writes i (by omega) (by omega))).toRodata
-  have size : 3214 ≤ e.bytes.length := by rw [bytes]; decide +kernel
+  have size : 3234 ≤ e.bytes.length := by rw [bytes]; decide +kernel
   have top : Grouped.layout.bottom w+80 = base w := Grouped.layout.top abi
   have location := frame.sp
   have align := abi.top
-  have gap : 0x1c2dc+10 ≤ t 2 ∨ t 2+80 ≤ 0x1c2dc := by
+  have gap : 0x1c938+10 ≤ t 2 ∨ t 2+80 ≤ 0x1c938 := by
     clear image bytes origin
     omega
   have result := exec.select r.leaf.toImage pol abi hit frame rom gap

@@ -6,7 +6,7 @@ namespace RegScript.RV64.SailProof
 
 open Verifier
 
-def policyStart : Nat := 2136
+def policyStart : Nat := 2038
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
@@ -27,11 +27,11 @@ theorem policy_exit : Policy.Exit text policyStart := by
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem policy_skip : Policy.Skip text policyStart 2327 := by
+theorem policy_skip : Policy.Skip text policyStart 2530 := by
   refine ⟨policy_exit, take_leaf, ?_, ?_, ?_, ?_, ?_, ?_⟩
   all_goals first | (intro op w; rfl) | decide +kernel
 
-def policyCompact : Nat := 2414
+def policyCompact : Nat := 2617
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
@@ -42,13 +42,13 @@ theorem policy_literal : Policy.Literal text policyStart policyCompact := by
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem policy_curve : Policy.Curve text policyStart 2345 policyCompact := by
+theorem policy_curve : Policy.Curve text policyStart 2548 policyCompact := by
   refine ⟨⟨⟨compact_leaf, by decide +kernel, ?_⟩, ?_, ?_⟩,
     byte_leaf, ?_, by decide +kernel, ?_, ?_, ?_⟩
   all_goals first | (intro op w; rfl) | (intro w; rfl)
 
 theorem policy_scan :
-    Policy.Scanner text rodata dataAddress policyStart 2345 policyCompact 2327 :=
+    Policy.Scanner text rodata dataAddress policyStart 2548 policyCompact 2530 :=
   ⟨policy_entry, policy_table, policy_skip, policy_literal, policy_curve⟩
 
 run_cmd auditExecution (allowPlatform := true)

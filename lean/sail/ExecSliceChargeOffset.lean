@@ -24,20 +24,20 @@ private theorem badWidth (n : Nat) (bound : n < 1024) :
 
 theorem check (code : ChargeCode (loadLinked text 0) slice)
     (layout : Layout (loadLinked text 0) slice) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (slice+100) w m) (active : Active domain v w pc m)
+    (hit : Link.AtPC text domain s fuel (slice+142) w m) (active : Tracked domain v w pc m)
     (decoded : Decoded w f) (bound : f.width < 1024) :
     if f.width = 0 ∨ 520 < f.width then PolicyOp.Answer text domain s v pc m false
-    else ∃ t, Active domain v t pc m ∧ Positioned t f f.start ∧ t 12%2 = f.indexed.toNat ∧
-      Link.AtPC text domain s (fuel+2+3) (slice+105) t m := by
+    else ∃ t, Tracked domain v t pc m ∧ Positioned t f f.start ∧ t 12%2 = f.indexed.toNat ∧
+      Link.AtPC text domain s (fuel+2+3) (slice+147) t m := by
   have first := code.valid rv w
   rw [if_neg decoded.valid] at first
   let r := put w 10 (rv.plus 0 0)
   let t := checked rv r
   have next := hit.then_tail image (by decide) first
-  have held : Active domain v t pc m :=
+  have held : Tracked domain v t pc m :=
     ((active.put 10 _ (by decide)).put 14 _ (by decide)).put 15 _ (by decide)
   have test := code.width rv r
-  have fields (op : Alu) : checked op r 14 = op.addWord (w 20) (2^64-1) ∧
+  have fields (op : Alu) : checked op r 14 = op.addWord (w 24) (2^64-1) ∧
       checked op r 15 = op.plus 0 519 := ⟨rfl, rfl⟩
   dsimp only at test
   rw [(fields rv).1, (fields rv).2, show rv.plus 0 519 = 519 from rfl, decoded.width] at test
@@ -52,8 +52,8 @@ theorem check (code : ChargeCode (loadLinked text 0) slice)
 
 private theorem index_eq (pos : Positioned w f f.start) (start : f.start < 2^22)
     (length : f.length < 1024) {i : Nat} (small : i < 256) :
-    shifted rv w i 21 = f.start + i*f.length := by
-  have field (op : Alu) : shifted op w i 21 = op.plus (op.mul (w 18) i) (w 21) := rfl
+    shifted rv w i 22 = f.start + i*f.length := by
+  have field (op : Alu) : shifted op w i 22 = op.plus (op.mul (w 20) i) (w 22) := rfl
   have bound := Nat.mul_le_mul (Nat.le_of_lt length) (Nat.le_of_lt small)
   rw [field, pos.length, pos.start,
     show rv.mul f.length i = f.length * i from Nat.mod_eq_of_lt (by omega),
@@ -62,7 +62,7 @@ private theorem index_eq (pos : Positioned w f f.start) (start : f.start < 2^22)
 
 theorem position (code : ChargeCode (loadLinked text 0) slice)
     (layout : Layout (loadLinked text 0) slice) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (slice+105) w m) (active : Active domain v w pc m)
+    (hit : Link.AtPC text domain s fuel (slice+182) w m) (active : Active domain v w pc m)
     (fields : Positioned w f f.start) (mode : w 12%2 = f.indexed.toNat)
     (machine : PolicyOp.VerifyMachine domain v m work)
     (ordinal : (if readLE m 1 (v 10+65) = 0 then none else some (readLE m 1 (v 10+64))) = ord)
@@ -70,7 +70,7 @@ theorem position (code : ChargeCode (loadLinked text 0) slice)
     match f.offset ord with
     | none => PolicyOp.Answer text domain s v pc m false
     | some pos => ∃ n t, Active domain v t pc m ∧ Positioned t f pos ∧
-        Link.AtPC text domain s n (slice+112) t m := by
+        Link.AtPC text domain s n (slice+189) t m := by
   subst ord
   let t := put w 12 (rv.mask (w 12) 1)
   have held : Active domain v t pc m := active.put _ _ (by decide)
@@ -88,7 +88,7 @@ theorem position (code : ChargeCode (loadLinked text 0) slice)
     have live : Active domain v r pc m := held.put _ _ (by decide)
     have := machine.room
     have branch : Link.AtPC text domain s (fuel+2+2)
-        (if flag = 0 then slice+141 else slice+109) r m := by
+        (if flag = 0 then slice+223 else slice+186) r m := by
       apply next.then_segment image (by decide)
       rw [code.active, show put w 12 (rv.mask (w 12) 1) 9 = v 10 from held.machine,
         show rv.plus (v 10) 65 = v 10+65 from Nat.mod_eq_of_lt (by omega)]
@@ -103,7 +103,7 @@ theorem position (code : ChargeCode (loadLinked text 0) slice)
     rw [if_neg missing] at branch ⊢
     simp only [Fields.offset, indexed, ↓reduceIte, bind, Option.bind_some, pure]
     have held' : Active domain v (shifted rv r i) pc m :=
-      ((live.put 10 _ (by decide)).put 10 _ (by decide)).put 21 _ (by decide)
+      ((live.put 10 _ (by decide)).put 10 _ (by decide)).put 22 _ (by decide)
     have pos : Positioned r f f.start := ⟨fields.width, fields.length, fields.start,
       fields.selector, fields.bytes, fields.program⟩
     have small : i < 256 := read_fits m 1 _

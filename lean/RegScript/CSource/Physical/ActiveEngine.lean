@@ -40,7 +40,7 @@ private def perform (tx : TxGet.Context) (host : Host) (ord : Option Nat) (dst :
     apply bindAction regionId; intro id
     apply bindAction (number ord); intro n
     exact ActiveBank.loadPath tx id n.toNat
-  case txGet => exact bindAction codeByte fun _ => txRead tx ord dst
+  case txGet => exact txRead tx ord dst
   case stream => exact ActiveVectors.stream dst ord
   case join => exact ActiveVectors.join dst ord
   case chain => exact activeChain host none trivial ord dst
@@ -54,7 +54,6 @@ private def perform (tx : TxGet.Context) (host : Host) (ord : Option Nat) (dst :
     · exact ActiveBank.tapBranch _ node id n.toNat
     · exact failAction
   case initial =>
-    apply bindAction codeByte; intro _
     apply bindAction codeByte; intro id
     apply bindAction (liftAction _); intro value
     exact write dst value
@@ -81,9 +80,12 @@ private def activeOrdinary (tx : TxGet.Context) (host : Host)
     (ords : List Nat) (offset : Nat) (header : UInt8) (args : Bytes) :
     Machine ctx → Option (Machine ctx) :=
   match ActiveDispatch.opcode header args with
-  | some op => framed (perform tx host ords.head? (header.toNat % 16) op) args
+  | some op =>
+    match op.operands args with
+    | some fields => framed (perform tx host ords.head? (header.toNat % 16) op) fields
+    | none => fun _ => none
   | none =>
-    match Alu.operands header args with
+    match Extensions.Packing.operands header args with
     | some (h, operands) => ordinary host ords offset h operands
     | none => fun _ => none
 
@@ -93,9 +95,13 @@ private theorem activeOrdinary_eq (tx : TxGet.Context) (host : Host)
       (Extensions.services tx host).ordinary ords offset header args (view m) := by
   simp only [activeOrdinary,ActiveDispatch.opcode_eq,Extensions.services]
   cases Extensions.opcode header args with
-  | some op => exact framed_eq _ _ m
+  | some op =>
+    dsimp only
+    cases op.operands args with
+    | none => rfl
+    | some fields => exact framed_eq _ _ m
   | none =>
-    cases Alu.operands header args with
+    cases Extensions.Packing.operands header args with
     | none => rfl
     | some pair =>
       obtain ⟨h,operands⟩ := pair

@@ -38,19 +38,19 @@ def Resolved (e : Main) (s : Cpu) (w t : Registers) (ext lengths storage : Nat)
   | none => e.result none s
   | some xs => ∃ z v n ptr, WriteState e lengths storage k pos rest st z work calls cursor ∧
       WalkCaller e.domain e.v w t e.caller e.pc z e.site e.owner ∧
-      StreamFrame e.domain t v (e.start+144) z f ∧ v 10 = f.count ∧ StreamSpan e t z ptr xs ∧
-      Link.AtPC e.text e.domain s n (ext+250) v z
+      StreamFrame e.domain t v (e.start+154) z f ∧ v 10 = f.count ∧ StreamSpan e t z ptr xs ∧
+      Link.AtPC e.text e.domain s n (ext+277) v z
 
 theorem BaseHandler.streamExplicit
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (code : Stream.SourceCode (loadLinked e.text 0) ext sites.source segments)
     (layout : ExtensionOp.Layout (loadLinked e.text 0) ext)
-    (back : address (ext+242) < 2^64)
+    (back : address (ext+269) < 2^64)
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (machine : t 10 = e.v 10)
-    (frame : StreamFrame e.domain t u (e.start+144) m f)
-    (hit : Link.AtPC e.text e.domain s fuel (ext+238) u m)
+    (frame : StreamFrame e.domain t u (e.start+154) m f)
+    (hit : Link.AtPC e.text e.domain s fuel (ext+265) u m)
     (tag : u 11 = f.state.toNat) (explicit : f.state ≠ 32) :
     Resolved e s w t ext lengths storage k pos rest st work calls cursor f
       (streamSource st k.ids.head? f) := by
@@ -69,7 +69,7 @@ theorem BaseHandler.streamExplicit
   have := handler.space.rom
   have data := state.operandInputs entry handler.move.constants (by omega)
     (a := m) (fun _ _ _ => rfl) target inside
-  have abi : SourceOp.Args v (ext+242) f.state :=
+  have abi : SourceOp.Args v (ext+269) f.state :=
     ⟨link, back, sel, by rw [target, entry.machine]; exact entry.room, by omega⟩
   have same := RangeWrites.refl e.v m
   have ordinal := ready.frames.ordinal ready.idle

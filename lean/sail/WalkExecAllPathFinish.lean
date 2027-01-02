@@ -65,8 +65,8 @@ theorem BaseHandler.pathFinish
     (header : PathHeader v m p pre.length q sib width size depth leaf)
     (current : PathCurrent e.domain v m m width size node)
     (live : PathLive e.domain v w pc m index width size depth)
-    (dst : w 11 = HashOp.base v+80)
-    (hit : Link.AtPC e.text e.domain s fuel (if leaf = 0 then start+382 else start+454) w m)
+    (dst : w 11 = HashOp.base v+88)
+    (hit : Link.AtPC e.text e.domain s fuel (if leaf = 0 then start+454 else start+535) w m)
     (fits : index < 2^64) (single : leaf ≤ 1) (source : ∀ u, WriterSource e u q node) :
     ServiceRun svc (e.model (invariant e (Cells e lengths storage)) effects defs) s
       (pathOutput svc.context b pre width size index depth leaf node siblings st)

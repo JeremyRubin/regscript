@@ -122,6 +122,11 @@ static bool chain(Machine *m, Reader *r, unsigned dst)
     uint8_t src, digit;
     if (!rs_byte(r, &src) || !rs_byte(r, &digit) || !rs_byte(r, &end) || !rs_byte(r,
             &widths)) return false;
+    uint8_t selectors;
+    if (src >= 0x80 && src < 0xf0) {
+        selectors = (src >> 4) & 7;
+        src = (src & 15) == 15 ? 0xff : src & 15;
+    } else if (!rs_byte(r, &selectors) || (selectors < 7 && (src < 15 || src == 0xff))) return false;
     if (src == 0xff) {
         if (!rs_take(&m->stream, 1 + (widths & 31), &state)) return false;
     } else {
@@ -135,7 +140,7 @@ static bool chain(Machine *m, Reader *r, unsigned dst)
     } else {
         if (!rs_source(m, digit, &start_bytes) || !read_integer(start_bytes, &start)) return false;
     }
-    if (!rs_segments(m, r, parts, &count)) return false;
+    if (!rs_segment_list(m, r, parts, &count, selectors)) return false;
     unsigned width = 1 + (widths >> 5), size = 1 + (widths & 31);
     size_t prefix = total_length(parts, count);
     if (count > 62 || prefix + width + size > 1024 || state.len != size || start > end) return false;
@@ -159,9 +164,14 @@ static bool path(Machine *m, Reader *r, unsigned dst)
     RsSpan prefix, index_bytes, node, siblings;
     uint8_t mode, widths, selector;
     uint64_t index;
-    if (!rs_operand(m, r, &prefix) || !rs_operand(m, r, &index_bytes) ||
-            !read_integer(index_bytes, &index) || !rs_byte(r, &mode) || !rs_byte(r,
-            &widths) || !rs_byte(r, &selector)) return false;
+    uint8_t p, ix;
+    if (!rs_byte(r, &p) || !rs_byte(r, &ix) || !rs_byte(r, &mode) || !rs_byte(r, &widths)) return false;
+    if (p & 128) {
+        selector = (ix & 15) == 15 ? 255 : ix & 15;
+        ix >>= 4;
+    } else if (!rs_byte(r, &selector) || (ix < 15 && (selector < 15 || selector == 255))) return false;
+    if (!rs_source(m, p & 127, &prefix) || !rs_source(m, ix, &index_bytes) ||
+            !read_integer(index_bytes, &index)) return false;
     unsigned width = 1 + (widths >> 5), size = 1 + (widths & 31);
     unsigned depth = mode & 127, leaf = mode >> 7;
     if (index > (UINT64_MAX >> (8 * (8 - width)))) return false;

@@ -13,6 +13,10 @@ def importedPackedPolicy := cTree! "verify.c" "packed_policy" ["-D_FORTIFY_SOURC
 
 theorem packed_policy_source : importedPackedPolicy = packedPolicy.tree false := rfl
 
+def importedPackedUnary := cTree! "verify.c" "packed_unary" ["-D_FORTIFY_SOURCE=0"]
+
+theorem packed_unary_source : importedPackedUnary = packedUnary.tree false := rfl
+
 def importedPackedControl := cTree! "verify.c" "packed_control" ["-D_FORTIFY_SOURCE=0"]
 
 theorem packed_control_source : importedPackedControl = packedControl.tree false := rfl

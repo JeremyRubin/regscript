@@ -512,22 +512,57 @@ def pathHandler (spec : PathSpec) : Program :=
             (.named "siblings" "RsSpan")]),
         (.declare [(.named "mode" w8), (.named "widths" w8), (.named "selector" w8)]),
         (.declare [(.named "index" w64)]),
+        (.declare [(.named "p" w8), (.named "ix" w8)]),
         (.branch
           (.op "||" i
             (.op "||" i
               (.op "||" i
-                (.op "||" i
-                  (.op "||" i
-                    (.unary "!" i
-                      (.call b callRsOperand [(.load m), (.load r), (.unary "&" "RsSpan *" vPrefix)]))
-                    (.unary "!" i
-                      (.call b callRsOperand
-                        [(.load m), (.load r), (.unary "&" "RsSpan *" indexBytes)])))
-                  (.unary "!" i
-                    (.call b callReadInteger [(.load indexBytes), (.unary "&" "uint64_t *" index)])))
-                (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" mode)])))
-              (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" widths)])))
-            (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" selector)])))
+                (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" (.var "p" w8))]))
+                (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" (.var "ix" w8))])))
+              (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" mode)])))
+            (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" widths)])))
+          (.ret (.convert .truth b .no))
+          .absent),
+        (.branch
+          (.op "&" i (.convert .integral i (.load (.var "p" w8))) (.num 128 i))
+          (.block
+            [
+              (.eval
+                (.op "=" w8 selector
+                  (.convert .integral w8
+                    (.cond i
+                      (.op "==" i
+                        (.group (.op "&" i (.convert .integral i (.load (.var "ix" w8))) (.num 15 i)))
+                        (.num 15 i))
+                      (.num 255 i)
+                      (.op "&" i (.convert .integral i (.load (.var "ix" w8))) (.num 15 i)))))),
+              (.eval (.update ">>=" w8 i (.var "ix" w8) (.num 4 i)))])
+          (.branch
+            (.op "||" i
+              (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" selector)]))
+              (.group
+                (.op "&&" i
+                  (.op "<" i (.convert .integral i (.load (.var "ix" w8))) (.num 15 i))
+                  (.group
+                    (.op "||" i
+                      (.op "<" i (.convert .integral i (.load selector)) (.num 15 i))
+                      (.op "==" i (.convert .integral i (.load selector)) (.num 255 i)))))))
+            (.ret (.convert .truth b .no))
+            .absent)),
+        (.branch
+          (.op "||" i
+            (.op "||" i
+              (.unary "!" i
+                (.call b callRsSource
+                  [
+                    (.load m),
+                    (.convert .integral w8
+                      (.op "&" i (.convert .integral i (.load (.var "p" w8))) (.num 127 i))),
+                    (.unary "&" "RsSpan *" vPrefix)]))
+              (.unary "!" i
+                (.call b callRsSource
+                  [(.load m), (.load (.var "ix" w8)), (.unary "&" "RsSpan *" indexBytes)])))
+            (.unary "!" i (.call b callReadInteger [(.load indexBytes), (.unary "&" "uint64_t *" index)])))
           (.ret (.convert .truth b .no))
           .absent),
         (.declare

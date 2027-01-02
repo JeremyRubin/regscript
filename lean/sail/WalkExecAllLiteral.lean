@@ -22,7 +22,7 @@ private theorem literalStatus {ok : Bool} {v t caller : Registers} {m a : RAM}
     {domain : Nat → Prop} {pc site owner addr start : Nat} {text bytes : List Nat}
     (frame : WalkCaller domain v w t caller pc m site owner)
     (code : EffectCode text bytes addr start policy) (saved : WalkSpills v a m)
-    (answer : PolicyOp.Answer text domain s t (start+371) a ok) :
+    (answer : PolicyOp.Answer text domain s t (start+417) a ok) :
     AtStatus text domain s v caller pc a site owner (stepStatus ok.toNat) := by
   obtain ⟨_, u, kept, result, hit⟩ := answer
   rw [← result]
@@ -33,10 +33,10 @@ theorem ConstantEntry.plain
     (linked : PolicyOp.Const.Linked e.text e.bytes e.addr policy compact take)
     (move : PolicyOp.Move.Linked e.text e.bytes policy operand source writer cell)
     (control : ControlCode e.text e.bytes e.addr e.site e.start l policy take reader)
-    (entry : DequeCaller e.domain e.v e.caller e.pc) (origin : e.addr = 0x1b658)
+    (entry : DequeCaller e.domain e.v e.caller e.pc) (origin : e.addr = 0x1bca0)
     (nonnull : e.caller 11 ≠ 0)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
-    (plain : args.head? ≠ some 255)
+    (family : b.toNat / 16 = 2) (plain : args.head? ≠ some 255)
     (read : VM.readCompact (args ++ rest) = some (xs.length,xs ++ rest)) :
     if 520 < xs.length ∨ work.remaining.toNat < VM.units xs.length then
       FailedRange e.text e.domain s e.v e.caller e.pc z e.site e.owner
@@ -45,12 +45,12 @@ theorem ConstantEntry.plain
         ExecutionState e.domain e.v a (e.caller 11) e.program e.dir.routines.length
           e.addr e.bytes (bodyCost work (VM.units xs.length)) calls
           (k.reader e.activation e.dir (pos+1+args.length) rest) e.activation.stack ∧
-        WriteCall e s u a writer (policy+760) (b.toNat%16) p xs ∧ u 2+736 = e.v 2 ∧
+        WriteCall e s u a writer (policy+760) (b.toNat%16) p xs ∧ u 2+752 = e.v 2 ∧
         (e.caller 11 ≤ p ∧ p+xs.length ≤ e.caller 11+e.program.length) ∧
         WriteReturn e u a (policy+760) := by
   cases input with
-  | special valid => exact (plain rfl).elim
-  | @literal tag tail fuel t _ saved call state inputs hit =>
+  | special kind => omega
+  | @literal tag tail fuel t _ _ saved call state inputs hit =>
     have stack := space.stack entry saved call
     have machine := call.verifyMachine entry saved state.budget
     have := machine.above

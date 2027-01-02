@@ -57,7 +57,7 @@ private theorem selectedJoin {b : UInt8} (family : b.toNat / 16 = 6) (args : Byt
       decide +kernel) b.toFin family
   rw [← eq]
   unfold Extensions.opcode
-  simp only [family, show ¬(6:Nat) = 11 by decide, show ¬(6:Nat) = 2 by decide, ↓reduceIte]
+  simp only [family, show ¬(6:Nat) = 11 by decide, show ¬(6:Nat) = 13 by decide, ↓reduceIte]
 
 private theorem single_read (st : State) : Extensions.StreamingSha.singleCode st =
     some (Extensions.StreamingSha.single st.code,st) := rfl
@@ -72,7 +72,10 @@ theorem singleJoinModel (ctx : Extensions.TxGet.Context) (host : ReleaseMachine.
       (SourceOp.value st.registers st.banks ords.head? sel).bind (writeValue st b) := by
   have direct : Extensions.StreamingSha.single [1,sel] = true := by
     simp [Extensions.StreamingSha.single,scalar]
-  simp only [Extensions.services, selectedJoin family, ReleaseMachine.framed, StateT.run,
+  delta Extensions.services
+  simp only [selectedJoin family,
+    show ∀ xs, Extensions.Opcode.join.operands xs = some xs from fun _ => rfl,
+    ReleaseMachine.framed, StateT.run,
     Extensions.Opcode.perform, Extensions.StreamingSha.join, single_read,
     ReleaseMachine.codeByte, bind, StateT.bind, pure, direct,
     ↓reduceIte, Option.bind_some, SourceOp.value.release]
@@ -91,7 +94,10 @@ theorem joinModel (ctx : Extensions.TxGet.Context) (host : ReleaseMachine.Host) 
   have decode : ReleaseMachine.segmentList ords.head? (count.toNat%128) {st with code := tags} =
       SegmentOp.decode ords.head? tags st := by
     rw [width, ← SegmentOp.decode.release, clean, List.append_nil]
-  simp only [Extensions.services, selectedJoin family, ReleaseMachine.framed, StateT.run,
+  delta Extensions.services
+  simp only [selectedJoin family,
+    show ∀ xs, Extensions.Opcode.join.operands xs = some xs from fun _ => rfl,
+    ReleaseMachine.framed, StateT.run,
     Extensions.Opcode.perform, Extensions.StreamingSha.join, Extensions.StreamingSha.readParts,
     single_read, vector, Bool.false_eq_true,
     ↓reduceIte, ReleaseMachine.codeByte, joinResult, bind, StateT.bind, pure, Option.bind_some, decode]

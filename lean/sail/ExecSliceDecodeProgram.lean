@@ -62,31 +62,31 @@ private theorem programRegs (op : Alu) (w : Registers) (ptr a b c d : Nat) :
     let hi := op.join (op.left b 8) (op.left a 16)
     let lo := LongSlice.lower op c
     let len := op.join lo d
-    t 20 = len ∧ t 18 = op.plus len 0 ∧ t 21 = op.right (op.join hi (op.mask c 252)) 2 ∧
-      t 11 = op.plus 0 0 ∧ t 22 = op.plus 0 1 ∧ t 13 = op.plus 0 1 ∧
+    t 24 = len ∧ t 20 = op.plus len 0 ∧ t 22 = op.right (op.join hi (op.mask c 252)) 2 ∧
+      t 11 = op.plus 0 0 ∧ t 23 = op.plus 0 1 ∧ t 13 = op.plus 0 1 ∧
       t 12 = op.ltU (op.plus (w 19) (2^64-23)) 1 ∧
       t 14 = op.join (op.xor (op.ltU hi 1024) 1) (op.ltU 0 lo) :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-private theorem programLive (op : Alu) (active : Active domain v w pc m) :
-    Active domain v (programFields op w) pc m := by
+private theorem programLive (op : Alu) (active : Tracked domain v w pc m) :
+    Tracked domain v (programFields op w) pc m := by
   unfold programFields
-  iterate 15 refine Active.put ?_ _ _ (by decide)
+  iterate 15 refine Tracked.put ?_ _ _ (by decide)
   exact active
 
-private theorem argsLive (op : Alu) (p x y z n : Nat) (active : Active domain v w pc m) :
-    Active domain v (programArgs op w p x y z n) pc m := by
+private theorem argsLive (op : Alu) (p x y z n : Nat) (active : Tracked domain v w pc m) :
+    Tracked domain v (programArgs op w p x y z n) pc m := by
   unfold programArgs
-  iterate 9 refine Active.put ?_ _ _ (by decide)
+  iterate 9 refine Tracked.put ?_ _ _ (by decide)
   exact active
 
 theorem DecodeCode.programRun (code : DecodeCode (loadLinked text 0) slice)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (slice+23) w m)
-    (active : Active domain v w pc m) (status : w 10 = 1)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (slice+25) w m)
+    (active : Tracked domain v w pc m) (status : w 10 = 1)
     (kind : w 19 = formCode (.program indexed))
     (raw : Borrowed domain (base v) ptr 4 m [a,b,c,d])
     (decoded : ReleaseSliceFields.decode (.program indexed) [a,b,c,d] = some f) :
-    ∃ n t, Active domain v t pc m ∧ Decoded t f ∧ Link.AtPC text domain s n (slice+100) t m := by
+    ∃ n t, Tracked domain v t pc m ∧ Decoded t f ∧ Link.AtPC text domain s n (slice+142) t m := by
   rw [program_eq] at decoded
   split at decoded <;> try contradiction
   rename_i valid
@@ -94,12 +94,12 @@ theorem DecodeCode.programRun (code : DecodeCode (loadLinked text 0) slice)
   have check := code.taken w
   rw [status, if_neg (by decide)] at check
   let r := programArgs rv w ptr a.toNat b.toNat c.toNat d.toNat
-  have load : Link.AtPC text domain s (fuel+1+9) (slice+33) r m := by
+  have load : Link.AtPC text domain s (fuel+1+9) (slice+35) r m := by
     have := active.stack.top
     have := active.stack.fits 2
     have := raw.fits
     apply (hit.then_tail image (by decide) check).then_segment image (by decide)
-    rw [code.inputs, active.sp, show rv.plus (base v) 0 = base v from Nat.mod_eq_of_lt (by omega)]
+    rw [code.inputs, active.buffer]
     refine Link.Reaches.load raw.slot raw.pointer ?_
     have addr (i : Nat) (h : i < 4) : rv.plus ptr i = ptr + i := Nat.mod_eq_of_lt (by omega)
     rw [addr 0 (by decide), addr 1 (by decide), addr 2 (by decide), addr 3 (by decide)]
@@ -111,7 +111,7 @@ theorem DecodeCode.programRun (code : DecodeCode (loadLinked text 0) slice)
       (raw.bytes 2 (by decide) c rfl) ?_
     exact Link.Reaches.load (fun i lo hi => raw.mapped i (by omega) (by omega))
       (raw.bytes 3 (by decide) d rfl) (Link.Reaches.tail _ _ _ _)
-  have held : Active domain v r pc m := argsLive rv _ _ _ _ _ active
+  have held : Tracked domain v r pc m := argsLive rv _ _ _ _ _ active
   have flip : rv.join (rv.left b.toNat 8) (rv.left a.toNat 16) =
       LongSlice.upper rv a.toNat b.toNat := Nat.or_comm _ _
   obtain ⟨width, len, start, sel, bytes, program, index, ok⟩ :=

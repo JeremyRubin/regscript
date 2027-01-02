@@ -21,7 +21,7 @@ variable {parts : List Bytes} {raw : Bytes}
 
 structure StreamReady (e : Main) (t u : Registers) (m : RAM) (f : Fields) (ptr : Nat)
     (raw : Bytes) (parts : List Bytes) : Prop where
-  frame : ExtensionOp.Frame e.domain t u (e.start+144) m
+  frame : ExtensionOp.Frame e.domain t u (e.start+154) m
   machine : u 8 = t 10
   dst : u 9 = t 13
   count : u 18 = parts.length

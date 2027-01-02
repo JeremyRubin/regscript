@@ -13,9 +13,8 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem if_truth : WalkBatch.Conditional.TruthCode code walkStart 3392 := by
+theorem if_truth : WalkBatch.Conditional.TruthCode code walkStart 3595 := by
   constructor
-  · intro op w; rw [Indexed.replay_eq]; rfl
   · intro op w; rw [Indexed.replay_eq]; rfl
   · rw [Indexed.direct_eq]; rfl
   · decide +kernel

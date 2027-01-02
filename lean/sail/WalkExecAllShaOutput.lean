@@ -23,7 +23,7 @@ variable {v : Registers} {sha : Nat} {svc : Link.Services} {f : Fields} {raw out
   {parts : List Bytes} {effects : ReleaseControl.Effects State}
 structure StreamOutput (e : Main) (t v : Registers) (m : RAM) (f : Fields)
     (raw : Bytes) (parts : List Bytes) (out : Bytes) : Prop where
-  frame : ExtensionOp.Frame e.domain t v (e.start+144) m
+  frame : ExtensionOp.Frame e.domain t v (e.start+154) m
   machine : v 8 = t 10
   dst : v 9 = t 13
   blocks : v 23 = streamBlocks f raw parts

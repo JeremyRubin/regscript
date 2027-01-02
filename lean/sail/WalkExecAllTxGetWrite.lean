@@ -11,7 +11,7 @@ set_option maxHeartbeats 900000
 
 open ReleaseBatch ReleaseControl Verifier CSource.Charge
 
-variable {e : Main} {lengths storage slots start policy take reader writer cell ext word txget : Nat}
+variable {e : Main} {lengths storage slots start policy take reader writer cell ext word : Nat}
   {site : BatchId.Site} {sites : BaseSites} {defs : List Routine}
   {svc : Link.Services} {host : ReleaseMachine.Host}
   {k : Scope} {pos cursor fuel : Nat} {b field sel : UInt8} {args rest xs : Bytes} {work : Work}
@@ -23,9 +23,9 @@ variable {cpu : Cpu} {ptr : Nat}
 
 theorem ExtensionEntry.txWriteCall
     (h : ExtensionEntry e lengths storage k pos (args++rest) b st s a m work calls cursor
-      (ext+430) w t u)
-    (invoke : Write e.text e.domain cpu (entry u ext) v (ext+435) txget writer z ptr xs) :
-    WriteCall e cpu v z writer (txget+36) (b.toNat%16) ptr xs := by
+      (ext+81) w t u (u 20))
+    (invoke : Write e.text e.domain cpu u v ext writer z ptr xs) :
+    WriteCall e cpu v z writer (ext+111) (b.toNat%16) ptr xs := by
   refine ⟨?_,invoke.link,invoke.machine.trans (h.state.trans h.machine),
     invoke.destination.trans (h.dest.trans h.dst),invoke.ptr,invoke.length,invoke.span,invoke.hit⟩
   intro i
@@ -33,28 +33,22 @@ theorem ExtensionEntry.txWriteCall
   by_cases live : 0 < i ∧ i < 32
   · exact hit.fits i live
   have quiet : volatile i = false := by simp [volatile]; omega
-  have inner : i ∉ (ExtensionOp.Nested.slots 64).map Prod.fst := by
-    simp [ExtensionOp.Nested.slots]; omega
   have outer : i ∉ ExtensionOp.slots.map Prod.fst := by simp [ExtensionOp.slots]; omega
-  have nonarg : entry u ext i = u i := by
-    unfold entry put
-    simp only [if_neg (show i ≠ 1 by omega),if_neg (show i ≠ 10 by omega),
-      if_neg (show i ≠ 11 by omega),if_neg (show i ≠ 12 by omega)]
-  rw [invoke.fixed i quiet (by omega) inner,nonarg,h.frame.fixed i quiet (by omega) outer]
+  rw [invoke.held i (by omega) quiet,h.frame.fixed i quiet (by omega) outer]
   exact h.frame.stack.fits i
 
 theorem ExtensionEntry.txCommit
     (h : ExtensionEntry e lengths storage k pos (args++rest) b st s a m work calls cursor
-      (ext+430) w t u)
+      (ext+81) w t u (u 20))
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (write : StepWriter e lengths storage writer)
     (valid : TransactionSpan e ptr xs ∧ xs.length ≤ 520)
-    (same : ExtensionOp.TxGet.Scope (entry u ext) z m)
+    (same : ExtensionOp.TxGet.Scope u z m)
     (after : OperandReader (u 18) (e.caller 11+e.activation.origin e.dir)
       (pos+(args++rest).length) z rest)
-    (invoke : Write e.text e.domain cpu (entry u ext) v (ext+435) txget writer z ptr xs) :
+    (invoke : Write e.text e.domain cpu u v ext writer z ptr xs) :
     Link.ThroughMemory e.text e.domain (fun back => ∃ z' ok,
-      Batch.CallResult e.text e.domain back v (txget+36) z' ok ∧
+      Batch.CallResult e.text e.domain back v (ext+111) z' ok ∧
       (∀ i, v 2 ≤ i → i < t 2 → z' i = z i) ∧
       TxStore e lengths storage k (pos+args.length) rest b st calls cursor w t (some xs) ok z') cpu := by
   obtain ⟨current,saved⟩ := h.txState handler same after
@@ -62,9 +56,7 @@ theorem ExtensionEntry.txCommit
   have := h.caller.inner.top.trans h.caller.args.sp
   have := h.frame.stack.top
   have := h.frame.sp
-  have := invoke.stack.top
-  have := invoke.sp
-  have sp : entry u ext 2 = u 2 := rfl
+  have sp : v 2 = u 2 := invoke.held 2 (by decide) rfl
   have := handler.space.room
   have run := write current (h.txWriteCall invoke) (by omega) source valid.2
   refine run.map ?_

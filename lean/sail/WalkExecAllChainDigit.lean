@@ -31,9 +31,9 @@ def IndexRead (e : Main) (s : Cpu) (lengths storage : Nat) (k : Scope) (pos : Na
   | some index =>
     ∃ t a fuel,
       WriteState e lengths storage k pos rest st a work calls cursor ∧
-      (∀ i, i < HashOp.base v+1208 ∨ HashOp.base v+1224 ≤ i → a i = m i) ∧
-      HashOp.Active e.domain v t (e.start+265) a ∧ t 19 = index ∧
-      Link.AtPC e.text e.domain s fuel (start+239) t a
+      (∀ i, i < HashOp.base v+1224 ∨ HashOp.base v+1240 ≤ i → a i = m i) ∧
+      HashOp.Active e.domain v t (e.start+273) a ∧ t 19 = index ∧
+      Link.AtPC e.text e.domain s fuel (start+295) t a
 
 variable (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
 
@@ -41,13 +41,13 @@ include handler
 
 private theorem BaseHandler.indexedByte
     (layout : HashOp.Layout (loadLinked e.text 0) sites.hash)
-    (code : HashOp.ChainReadCode (loadLinked e.text 0) sites.hash sites.byte sites.source take sites.segments)
+    (code : HashOp.ChainReadCode (loadLinked e.text 0) sites.hash sites.byte sites.source take start)
     (external : readLE e.initial 8 e.workspace = 0)
-    (caller : SliceCaller e v (e.start+265) b m) (abi : BaseArgs e.v v e.start b)
+    (caller : SliceCaller e v (e.start+273) b m) (abi : BaseArgs e.v v e.start b)
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
-    (live : HashOp.Active e.domain v u (e.start+265) m)
+    (live : HashOp.Active e.domain v u (e.start+273) m)
     (selector : u 11 = (first - 0x31).toNat) (range : 0x31 ≤ first ∧ first ≤ 0x3f)
-    (hit : Link.AtPC e.text e.domain s fuel (sites.hash+202) u m) :
+    (hit : Link.AtPC e.text e.domain s fuel (sites.hash+258) u m) :
     IndexRead e s lengths storage k pos rest v m work calls cursor st sites.hash
       (chainIndex k.ids.head? first st) := by
   have image := handler.move.image
@@ -84,7 +84,7 @@ private theorem BaseHandler.indexedByte
   | some xs =>
     rw [selected] at read
     obtain ⟨a, p, current, same, span, _, r, held, one, back⟩ := read
-    have writes : PathSlotWrites e v 1208 a m := fun j apart _ => same j apart
+    have writes : PathSlotWrites e v 1224 a m := fun j apart _ => same j apart
     have ord : readLE a 1 (v 10+64) = i :=
       read_same _ _ fun j lo hi => same j (by unfold HashOp.base; omega)
     have ptr : readLE a 8 (v 10) = e.workspace := by
@@ -110,13 +110,13 @@ private theorem BaseHandler.indexedByte
 
 theorem BaseHandler.readChainIndex
     (layout : HashOp.Layout (loadLinked e.text 0) sites.hash)
-    (code : HashOp.ChainReadCode (loadLinked e.text 0) sites.hash sites.byte sites.source take sites.segments)
+    (code : HashOp.ChainReadCode (loadLinked e.text 0) sites.hash sites.byte sites.source take start)
     (external : readLE e.initial 8 e.workspace = 0)
-    (caller : SliceCaller e v (e.start+265) b m) (abi : BaseArgs e.v v e.start b)
+    (caller : SliceCaller e v (e.start+273) b m) (abi : BaseArgs e.v v e.start b)
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
-    (live : HashOp.Active e.domain v u (e.start+265) m)
-    (sel : readLE m 1 (HashOp.base v+80) = first.toNat)
-    (hit : Link.AtPC e.text e.domain s fuel (sites.hash+197) u m) :
+    (live : HashOp.Active e.domain v u (e.start+273) m)
+    (sel : readLE m 1 (HashOp.base v+88) = first.toNat)
+    (hit : Link.AtPC e.text e.domain s fuel (sites.hash+253) u m) :
     IndexRead e s lengths storage k pos rest v m work calls cursor st sites.hash
       (chainIndex k.ids.head? first st) := by
   have image := handler.move.image
@@ -137,7 +137,7 @@ theorem BaseHandler.readChainIndex
   | some xs =>
     rw [selected] at read
     obtain ⟨a, p, current, same, span, _, r, held, one, back⟩ := read
-    have writes : PathSlotWrites e v 1208 a m := fun j apart _ => same j apart
+    have writes : PathSlotWrites e v 1224 a m := fun j apart _ => same j apart
     have index := code.index.run layout image (code.plainCheck.pass image back one)
       (frame.keep held (fun j lo _ => same j (by omega))) (by decide) span.ptr span.size span.borrow
     simp only [Option.bind_some]

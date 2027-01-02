@@ -35,12 +35,13 @@ private theorem flagCases (flag : UInt8) :
 private theorem FlagCode.highIndex (code : FlagCode (loadLinked text 0) start source)
     (bytes : ByteCode (loadLinked text 0) start byte)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+158) w m)
-    (active : ByteCaller domain v w pc m) (value : w 14 = flag.toNat)
-    (mask : w 19 = flag.toNat) (big : ¬ flag.toNat < 4) :
+    (hit : Link.AtPC text domain s fuel (start+369) w m)
+    (active : ByteCaller domain v w pc m) (value : rv.mask (w 11) 255 = flag.toNat)
+    (mode : Unpositioned w operand) (mask : w 19 = flag.toNat) (big : ¬ flag.toNat < 4) :
     if (sighashSlot flag).toNat < 7 then
-      ∃ u n, ByteCaller domain v u pc m ∧ u 14 = flag.toNat ∧
-        u 19 = (sighashSlot flag).toNat ∧ Link.AtPC text domain s n (start+163) u m
+      ∃ u n, ByteCaller domain v u pc m ∧ rv.mask (u 11) 255 = flag.toNat ∧
+        u 19 = (sighashSlot flag).toNat ∧ Unpositioned u operand ∧
+        Link.AtPC text domain s n (start+374) u m
     else PolicyOp.Answer text domain s v pc m false := by
   have valid := flagCases flag
   dsimp only at valid
@@ -51,12 +52,16 @@ private theorem FlagCode.highIndex (code : FlagCode (loadLinked text 0) start so
     iterate 3 refine ByteCaller.temp ?_ _ _ (by decide)
     exact active
   have high := code.large rv w
-  have larger (op : Alu) : largeRegs op w 10 = op.mask (op.plus (w 14) 127) 255 ∧
+  have larger (op : Alu) : largeRegs op w 10 = op.mask (op.plus (w 11) 127) 255 ∧
       largeRegs op w 19 = w 19 := ⟨rfl,rfl⟩
   have check : largeRegs rv w 10 = rv.mask (rv.plus flag.toNat 127) 255 := by
-    rw [(larger rv).1,value]
+    rw [(larger rv).1, ← value]
+    have byte (i : Nat) : rv.mask i 255 = i % 256 := Nat.and_two_pow_sub_one_eq_mod _ 8
+    simp only [byte]
+    change ((w 11 + 127) % 2^64) % 256 = ((w 11 % 256 + 127) % 2^64) % 256
+    omega
   dsimp only at high
-  rw [check,show largeRegs rv w 11 = 2 from rfl] at high
+  rw [check,show largeRegs rv w 12 = 2 from rfl] at high
   split at valid <;> rename_i range
   · rw [if_pos range] at high
     rw [if_neg valid]
@@ -67,26 +72,27 @@ private theorem FlagCode.highIndex (code : FlagCode (loadLinked text 0) start so
   rw [show r 19 = flag.toNat from (larger rv).2.trans mask,valid.2] at step
   have finish := (hit.then_tail image (by decide) high).then_tail image (by decide) step
   exact ⟨_,_,⟨kept.toFrame.put 19 _ (by decide),kept.machine,kept.dest,kept.reader⟩,
-    value,rfl,finish⟩
+    value,rfl,mode,finish⟩
 
 theorem FlagCode.index (code : FlagCode (loadLinked text 0) start source)
     (bytes : ByteCode (loadLinked text 0) start byte)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+155) w m)
-    (active : ByteCaller domain v w pc m) (value : w 14 = flag.toNat) :
+    (hit : Link.AtPC text domain s fuel (start+366) w m)
+    (active : ByteCaller domain v w pc m) (value : rv.mask (w 11) 255 = flag.toNat)
+    (mode : Unpositioned w operand) :
     if (sighashSlot flag).toNat < 7 then
-      ∃ u n, ByteCaller domain v u pc m ∧ u 14 = flag.toNat ∧
-        u 19 = (sighashSlot flag).toNat ∧ Link.AtPC text domain s n (start+163) u m
+      ∃ u n, ByteCaller domain v u pc m ∧ rv.mask (u 11) 255 = flag.toNat ∧
+        u 19 = (sighashSlot flag).toNat ∧ Unpositioned u operand ∧
+        Link.AtPC text domain s n (start+374) u m
     else PolicyOp.Answer text domain s v pc m false := by
   let t := smallRegs rv w
   have live : ByteCaller domain v t pc m :=
     ⟨(active.toFrame.put 19 _ (by decide)).put 10 _ (by decide),
       active.machine,active.dest,active.reader⟩
-  have fields (op : Alu) : smallRegs op w 19 = op.mask (w 14) 255 ∧
+  have fields (op : Alu) : smallRegs op w 19 = op.mask (w 11) 255 ∧
       smallRegs op w 10 = op.plus 0 4 := ⟨rfl,rfl⟩
   have masked : smallRegs rv w 19 = flag.toNat := by
     rw [(fields rv).1,value]
-    exact (Nat.and_two_pow_sub_one_eq_mod flag.toNat 8).trans (Nat.mod_eq_of_lt flag.toNat_lt)
   have test := code.small rv w
   dsimp only at test
   rw [masked,show smallRegs rv w 10 = 4 from rfl] at test
@@ -95,49 +101,32 @@ theorem FlagCode.index (code : FlagCode (loadLinked text 0) start source)
   by_cases small : flag.toNat < 4
   · rw [if_pos small] at test valid
     rw [if_pos valid.1]
-    exact ⟨t,_,live,value,masked.trans valid.2,hit.then_tail image (by decide) test⟩
+    exact ⟨t,_,live,value,masked.trans valid.2,mode,hit.then_tail image (by decide) test⟩
   rw [if_neg small] at test valid
   have next := hit.then_tail image (by decide) test
-  exact code.highIndex bytes layout image next live value masked small
+  exact code.highIndex bytes layout image next live value mode masked small
 
 theorem FlagCode.route (code : FlagCode (loadLinked text 0) start source)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+163) w m)
-    (active : ByteCaller domain v w pc m) (value : w 14 = flag.toNat)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+374) w m)
+    (active : ByteCaller domain v w pc m) (value : rv.mask (w 11) 255 = flag.toNat)
     (index : w 19 = (sighashSlot flag).toNat)
-    (slot : readLE m 1 (base v+8) = operand.toNat) (mapped : Mapped domain 1 (base v+8)) :
-    ∃ u n, ByteCaller domain v u pc m ∧ u 14 = flag.toNat ∧
+    (mode : Unpositioned w operand) :
+    ∃ u n, ByteCaller domain v u pc m ∧ rv.mask (u 11) 255 = flag.toNat ∧
       u 19 = (sighashSlot flag).toNat ∧
       (if operand &&& 0x40 == 0 then
-        u 12 = 2^64-1 ∧ Link.AtPC text domain s n (start+423) u m
-      else Link.AtPC text domain s n (start+417) u m) := by
-  let t := put (put w 10 operand.toNat) 10 (rv.mask operand.toNat 64)
-  have live : ByteCaller domain v t pc m := by
-    unfold t
-    iterate 2 refine ByteCaller.temp ?_ _ _ (by decide)
-    exact active
-  have := active.stack.fits 2
-  have := active.stack.top
-  have step : Link.AtPC text domain s (fuel+3)
-      (if operand &&& 0x40 == 0 then start+166 else start+417) t m := by
-    apply hit.then_segment image (by decide)
-    rw [code.modifier,active.sp,
-      show rv.plus (base v) 8 = base v+8 from Nat.mod_eq_of_lt (by omega)]
-    refine Link.Reaches.load mapped slot ?_
-    dsimp only
-    have test : t 10 = 0 ↔ (operand &&& 0x40 == 0) = true := by
-      rw [beq_iff_eq,← UInt8.toNat_inj]
-      rfl
-    dsimp only [t] at test
-    simp only [ne_eq,test,ite_not]
-    split <;> exact Link.Reaches.tail _ _ _ _
+        u 12 = 2^64-1 ∧ Link.AtPC text domain s n (start+482) u m
+      else Link.AtPC text domain s n (start+375) u m) := by
+  have step := code.modifier w
   by_cases no : (operand &&& 0x40 == 0) = true
-  · rw [if_pos no] at step
+  · rw [if_pos (mode.mpr no)] at step
     simp only [if_pos no]
-    exact ⟨_,_,live.temp 12 _ (by decide),value,index,rfl,
-      step.then_tail image (by decide) (code.defaultSite rv t)⟩
-  rw [if_neg no] at step
+    have done := (hit.then_tail image (by decide) step).then_tail image (by decide)
+      (code.defaultSite rv w)
+    exact ⟨_,_,active.temp 12 _ (by decide),value,index,rfl,done⟩
+  rw [if_neg (fun yes => no (mode.mp yes))] at step
   simp only [if_neg no]
-  exact ⟨t,_,live,value,index,step⟩
+  exact ⟨w,_,active,value,index,hit.then_tail image (by decide) step⟩
+
 
 end
 

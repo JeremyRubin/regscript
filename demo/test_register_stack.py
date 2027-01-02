@@ -49,7 +49,7 @@ class RegisterStackTests(unittest.TestCase):
         listing, = re.findall(r"(?ms)^```text\n(.*?)^```$", section)
         code = bytes.fromhex(" ".join(line.partition("#")[0] for line in listing.splitlines()))
         self.assertEqual(code, bytes.fromhex(vector["program_hex"]))
-        self.assertEqual(replay_bip(vector)["program_bytes"], 167)
+        self.assertEqual(replay_bip(vector)["program_bytes"], 157)
 
         other_key = bytes(range(32))
         expected = code[:3] + other_key[:16] + code[19:21] + other_key[16:] + code[37:]
@@ -98,7 +98,7 @@ class RegisterStackTests(unittest.TestCase):
         self.assertEqual(vector["unpadded"]["annex_bytes"], 0)
         result = replay_bip(vector, "unpadded")
         self.assertEqual((result["stream_bytes"], result["witness_bytes"], result["dispatches"]),
-                         (7856, 8062, 392))
+                         (7856, 8052, 392))
         sample = vector["unpadded"]
         trace = trace_verify(bytes.fromhex(vector["public_key_hex"]), bytes.fromhex(sample["sighash_hex"]),
                              bytes.fromhex(sample["signature_hex"]))

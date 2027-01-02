@@ -50,7 +50,7 @@ theorem Helper.top (l : Helper) (h : Caller domain v pc p len) :
   exact Nat.sub_add_cancel (by omega)
 
 theorem Helper.below (l : Helper) (h : Caller domain v pc p len) :
-    v 2-4000 ≤ l.bottom v := by
+    v 2-4016 ≤ l.bottom v := by
   have := l.top h
   have := l.room
   have := h.top

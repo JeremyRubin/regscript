@@ -38,8 +38,8 @@ Every accepting spend through this template yields a standard-valid
 signature on the same digest. Conversely, a standard-valid signature
 supplies an accepting witness when the stream holds exactly the signature
 in FIPS order, the leaf matches its commitment, and the budget
-covers execution. The 8,062-byte depth-one witness supplies 32,904 ticks.
-The current verifier needs at most 12,280 ticks for any valid signature.
+covers execution. The 8,052-byte depth-one witness supplies 32,864 ticks.
+The current verifier needs at most 12,278 ticks for any valid signature.
 Fix the annex before signing because it changes the digest.
 [Application BIP](slh-dsa-sha2-128s-script.md)
 
@@ -119,7 +119,7 @@ give those limits.
 
 ## Compact Script instantiation
 
-The 167-byte template reads the standard signature in FIPS order.
+The 157-byte template reads the standard signature in FIPS order.
 It computes `H_msg`, the FORS indices, the WOTS+ digits and checksums,
 and the XMSS addresses from authenticated inputs. At each hypertree
 layer, `CHAIN` uses the loop ordinal to select a digit and consumes

@@ -12,28 +12,28 @@ set_option maxHeartbeats 1200000
 
 open Verifier
 
-private theorem streamPush : Push code 3795 .stream := by
+private theorem streamPush : Push code 3998 .stream := by
   constructor
   all_goals intro op w; rw [Indexed.replay_eq]; rfl
 
-private theorem streamEntry : StreamEntry code 3795 := by
+private theorem streamEntry : StreamEntry code 3998 := by
   constructor
   all_goals intro op w; rw [Indexed.replay_eq]; rfl
 
-private theorem streamExit : Layout code (3795+73) .stream := by
+private theorem streamExit : Layout code (3998+73) .stream := by
   constructor
   all_goals intro op w; rw [Indexed.replay_eq]; rfl
 
-private theorem streamCharge : ChargeCode code (3795+73) .stream := by
+private theorem streamCharge : ChargeCode code (3998+73) .stream := by
   constructor
   all_goals intro op w; rw [Indexed.replay_eq]; rfl
 
-private theorem streamSelect : SelectCode code (3795+73) 3714 .stream := by
+private theorem streamSelect : SelectCode code (3998+73) 3917 .stream := by
   constructor
   all_goals first | (intro op w; rw [Indexed.replay_eq]; rfl) | (rw [Indexed.direct_eq]; rfl)
 
-theorem stream_code : StreamCode code 3795 3392 :=
-  ⟨streamPush, streamEntry, 3714,
+theorem stream_code : StreamCode code 3998 3595 :=
+  ⟨streamPush, streamEntry, 3917,
     ⟨streamExit, streamCharge, streamSelect, append_layout, segment_plural, segment_single⟩⟩
 
 end

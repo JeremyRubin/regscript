@@ -15,21 +15,21 @@ variable {domain : Nat → Prop} {v w : Registers} {s : Cpu} {m : RAM}
 
 def bytePos (kind : Nat) := if kind = 9 then 1583 else 8
 
-def firstByte (kind : Nat) := kind = 0 ∨ kind = 9 ∨ kind = 13
+def firstByte (kind : Nat) := kind = 0 ∨ kind = 9
 
 structure ByteCode (code : List Insn) (start byte : Nat) : Prop where
-  read : ByteCall code (start+168) 8 byte
-  sighash : ByteCall code (start+126) 8 byte
-  digits : ByteCall code (start+245) 1583 byte
-  readCheck : ∀ op w, runSegment code op 3 (start+172) w =
+  read : ByteCall code (start+100) 8 byte
+  sighash : ByteCall code (start+82) 8 byte
+  digits : ByteCall code (start+197) 1583 byte
+  readCheck : ∀ op w, runSegment code op 3 (start+104) w =
     let t := put (put w 11 (op.plus (w 10) 0)) 10 (op.plus 0 0)
-    if t 11 = 0 then .tail (address (start+688)) t else .tail (address (start+175)) t
-  sighashCheck : ∀ w, runSegment code rv 1 (start+130) w =
-    if w 10 = 0 then .tail (address (start+688)) w else .tail (address (start+131)) w
-  digitsCheck : ∀ w, runSegment code rv 1 (start+249) w =
-    if w 10 = 0 then .tail (address (start+688)) w else .tail (address (start+250)) w
-  zero : ∀ op w, runSegment code op 2 (start+365) w =
-    .tail (address (start+688)) (put w 10 (op.plus 0 0))
+    if t 11 = 0 then .tail (address (start+739)) t else .tail (address (start+107)) t
+  sighashCheck : ∀ w, runSegment code rv 1 (start+86) w =
+    if w 10 = 0 then .tail (address (start+739)) w else .tail (address (start+87)) w
+  digitsCheck : ∀ w, runSegment code rv 1 (start+201) w =
+    if w 10 = 0 then .tail (address (start+739)) w else .tail (address (start+202)) w
+  zero : ∀ op w, runSegment code op 1 (start+738) w =
+    .tail (address (start+739)) (put w 10 (op.plus 0 0))
 
 theorem ByteCode.first (code : ByteCode (loadLinked text 0) start byte)
     (leaf : Link.Leaf text byte rsByteBytes) (family : firstByte kind)
@@ -47,10 +47,9 @@ theorem ByteCode.first (code : ByteCode (loadLinked text 0) start byte)
       ∃ u cost, ByteBack domain v u pc a bs ∧ Link.AtPC text domain s cost (site+4) u a := by
     obtain ⟨u, back, out⟩ := call.run leaf atCall args low above header wire input
     exact ⟨u, _, back, out⟩
-  rcases family with rfl | rfl | rfl
+  rcases family with rfl | rfl
   · exact enter code.read (by decide) hit active.byteCaller
   · exact enter code.digits (by decide) hit active.byteCaller
-  exact enter code.sighash (by decide) hit active.byteCaller
 
 theorem ByteCode.empty (code : ByteCode (loadLinked text 0) start byte)
     (image : Link.Image text) (layout : Layout (loadLinked text 0) start)
@@ -59,11 +58,11 @@ theorem ByteCode.empty (code : ByteCode (loadLinked text 0) start byte)
     ∃ u cost, Preserved v u ∧ u 10 = 0 ∧ Link.AtPC text domain s cost pc u m := by
   have no : w 10 = 0 := back.result
   have finish {t : Registers} {n : Nat} (frame : Frame domain v t pc m)
-      (zero : t 10 = 0) (out : Link.AtPC text domain s n (start+688) t m) :
+      (zero : t 10 = 0) (out : Link.AtPC text domain s n (start+739) t m) :
       ∃ u cost, Preserved v u ∧ u 10 = 0 ∧ Link.AtPC text domain s cost pc u m := by
     obtain ⟨u, kept, value, done⟩ := frame.finish layout image out
     exact ⟨u, _, kept, value.trans zero, done⟩
-  rcases family with rfl | rfl | rfl
+  rcases family with rfl | rfl
   · have test := code.readCheck rv w
     dsimp only at test
     rw [if_pos (show put (put w 11 (rv.plus (w 10) 0)) 10 (rv.plus 0 0) 11 = 0 by
@@ -73,9 +72,6 @@ theorem ByteCode.empty (code : ByteCode (loadLinked text 0) start byte)
   · have test := code.digitsCheck w
     rw [if_pos no] at test
     exact finish back.toFrame no (hit.then_tail image (by decide) test)
-  have test := code.sighashCheck w
-  rw [if_pos no] at test
-  exact finish back.toFrame no (hit.then_tail image (by decide) test)
 
 end
 

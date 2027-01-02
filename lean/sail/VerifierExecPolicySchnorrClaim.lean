@@ -9,7 +9,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem policy_schnorr_claim : PolicyOp.Schnorr.ClaimCode code 5342 3392 := by
+theorem policy_schnorr_claim : PolicyOp.Schnorr.ClaimCode code 5693 3595 := by
   refine ⟨?_, ?_, by decide, ?_, Schnorr.register_width, ?_, Schnorr.register_compare⟩ <;> intros
   all_goals first | rw [Indexed.replay_eq] | rw [Indexed.direct_eq]
   all_goals rfl

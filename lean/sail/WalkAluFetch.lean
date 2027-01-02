@@ -15,12 +15,12 @@ variable {domain : Nat → Prop} {v u w : Registers} {pc p len start site byte f
   {m a : RAM} {s : Cpu} {text : List Nat} {bs : List UInt8} {b x y : UInt8}
 
 private theorem address_eq {k : Nat} (index : w 13 = k) (bound : k < 996) :
-    rv.plus (addressRegs rv w 10) 0 = 0x1badc + 2 * k := by
-  change rv.plus (rv.plus 0x1badc (rv.left (w 13) 1)) 0 = _
+    rv.plus (addressRegs rv w 10) 0 = 0x1c138 + 2 * k := by
+  change rv.plus (rv.plus 0x1c138 (rv.left (w 13) 1)) 0 = _
   rw [index, show rv.left k 1 = 2 * k by
     change (k <<< 1) % 2^64 = _
     rw [Nat.shiftLeft_eq]; omega]
-  change ((0x1badc + 2 * k) % 2^64 + 0) % 2^64 = _
+  change ((0x1c138 + 2 * k) % 2^64 + 0) % 2^64 = _
   omega
 
 private theorem registers (w : Registers) (x y e : Nat) :

@@ -264,52 +264,82 @@ private theorem releasePricedWrite (st : ReleaseMachine.State) (b : UInt8) (xs :
     exact write.trans (congrArg (fun t => writeValue t b xs) code)
   rfl
 
-/- A grouped ALU slot remaps its bytes before invoking the policy handler.
-   Every other unextended opcode passes its arguments through unchanged. -/
+/-- Only the operation and its local reader are expanded. The location
+    is still the byte position in the original signed program. -/
+private theorem releasePacked {ctx : Extensions.TxGet.Context} {host : ReleaseMachine.Host}
+    {dir : ReleaseControl.Directory} {b h : UInt8} {args fields : Bytes}
+    (plain : Extensions.opcode b args = none)
+    (packed : Extensions.Packing.operands b args = some (h,fields)) (ords : List Nat) (pos : Nat) :
+    ((Extensions.services ctx host).located dir).ordinary ords pos b args =
+      ReleaseMachine.ordinary host ords (dir.starts.1+pos) h fields := by
+  simp [ReleaseControl.Effects.located, Extensions.services, plain, packed]
+
 private theorem releaseOrdinary {ctx : Extensions.TxGet.Context} {host : ReleaseMachine.Host}
     {dir : ReleaseControl.Directory} {b : UInt8} {args : Bytes}
-    (plain : Extensions.opcode b args = none ∧ b.toNat / 16 ≠ 8) (ords : List Nat) (pos : Nat) :
+    (plain : Extensions.opcode b args = none ∧ Extensions.Packing.operands b args = some (b,args))
+    (ords : List Nat) (pos : Nat) :
     ((Extensions.services ctx host).located dir).ordinary ords pos b args =
-      ReleaseMachine.ordinary host ords (dir.starts.1+pos) b args := by
-  simp [ReleaseControl.Effects.located, Extensions.services, plain.1, Extensions.Alu.operands_other plain.2]
+      ReleaseMachine.ordinary host ords (dir.starts.1+pos) b args :=
+  releasePacked plain.1 plain.2 ords pos
 
-private theorem baseOpcode {b : UInt8} {args : Bytes}
-    (family : b.toNat / 16 ∈ [0,3,4,7,9,10,12,13]) (assigned : b ≠ 0xcf) :
-    Extensions.opcode b args = none ∧ b.toNat / 16 ≠ 8 := by
-  refine ⟨?_, by simp at family; omega⟩
-  have facts : Extensions.opcode b [] = none ∧ b.toNat / 16 ≠ 11 ∧ b.toNat / 16 ≠ 2 :=
+private theorem basePlain {b : UInt8} {args : Bytes}
+    (family : b.toNat / 16 ∈ [0,2,3,4,7,9,10,12]) (assigned : b ≠ 0xcf) :
+    Extensions.opcode b args = none := by
+  have facts : Extensions.opcode b [] = none ∧ b.toNat / 16 ≠ 11 ∧ b.toNat / 16 ≠ 13 :=
     (show ∀ i : Fin 256, let x := UInt8.ofFin i
-      x.toNat / 16 ∈ [0,3,4,7,9,10,12,13] → x ≠ 0xcf →
-        Extensions.opcode x [] = none ∧ x.toNat / 16 ≠ 11 ∧ x.toNat / 16 ≠ 2 by
+      x.toNat / 16 ∈ [0,2,3,4,7,9,10,12] → x ≠ 0xcf →
+        Extensions.opcode x [] = none ∧ x.toNat / 16 ≠ 11 ∧ x.toNat / 16 ≠ 13 by
         decide +kernel) b.toFin family assigned
   obtain ⟨empty,h,k⟩ := facts
   simpa [Extensions.opcode,h,k] using empty
 
-private theorem policyOpcode {b kind : UInt8} {args : Bytes}
-    (family : b.toNat / 16 = 11) (normal : kind ≠ 0x30 ∧ kind ≠ 0x32) :
-    Extensions.opcode b (kind::args) = none ∧ b.toNat / 16 ≠ 8 := by
-  refine ⟨?_, by omega⟩
+private theorem baseOpcode {b : UInt8} {args : Bytes}
+    (family : b.toNat / 16 ∈ [0,2,12]) (assigned : b ≠ 0xcf) :
+    Extensions.opcode b args = none ∧ Extensions.Packing.operands b args = some (b,args) := by
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at family
+  have short : b ≠ 0x54 := by rintro rfl; revert family; decide
+  rcases family with h|h|h <;>
+    exact ⟨basePlain (by rw [h]; decide) assigned,
+      by simp [Extensions.Packing.operands, short, h, Extensions.Alu.operands]⟩
+
+private theorem policyPlain {b kind : UInt8} {args : Bytes}
+    (family : b.toNat / 16 = 11) (plain : kind ≠ 0x32) :
+    Extensions.opcode b (kind::args) = none := by
   have empty : Extensions.opcode b [] = none :=
     (show ∀ i : Fin 256, let h := UInt8.ofFin i
       h.toNat / 16 = 11 → Extensions.opcode h [] = none by decide +kernel) b.toFin family
-  simpa [Extensions.opcode, family, normal] using empty
+  simpa [Extensions.opcode, family, plain] using empty
 
-private theorem constantOpcode {b : UInt8} {args : Bytes} (family : b.toNat / 16 = 2) :
-    Extensions.opcode b args =
-      match args with
-      | tag :: id :: _ => if tag = 255 ∧ 16 ≤ id ∧ id ≤ 22 then some .initial else none
-      | _ => none := by
-  have empty : Extensions.opcode b [] = none :=
-    (show ∀ i : Fin 256, let h := UInt8.ofFin i
-      h.toNat / 16 = 2 → Extensions.opcode h [] = none by decide +kernel) b.toFin family
-  unfold Extensions.opcode at empty ⊢
-  split
-  · rename_i op eq
-    rw [eq] at empty
-    contradiction
-  rw [if_neg (by omega),if_pos family]
-  match args with
-  | [] | [_] | _::_::_ => rfl
+private theorem policyOpcode {b kind : UInt8} {args : Bytes}
+    (family : b.toNat / 16 = 11) (normal : kind ≠ 0x24 ∧ kind ≠ 0x32) :
+    Extensions.opcode b (kind::args) = none ∧
+      Extensions.Packing.operands b (kind::args) = some (b,kind::args) := by
+  have short : b ≠ 0x54 := by rintro rfl; contradiction
+  constructor
+  · exact policyPlain family normal.2
+  simp [Extensions.Packing.operands, short, family, normal.1]
+
+private theorem specialOpcode {b tag : UInt8} (family : b.toNat / 16 = 13)
+    (valid : 48 ≤ tag.toNat ∧ tag.toNat ≤ 54) :
+    Extensions.opcode b [tag] = none ∧
+    Extensions.Packing.operands b [tag] = some (0x20+b%16, [255,tag%16]) ∧
+    (0x20+b%16).toNat/16 = 2 ∧ (0x20+b%16).toNat%16 = b.toNat%16 ∧
+    (tag%16).toNat ≤ ReleaseConstantFields.lastID := by
+  let i : Fin 16 := ⟨b.toNat%16, by omega⟩
+  let j : Fin 7 := ⟨tag.toNat-48, by omega⟩
+  have hb : b = (208 + i.val).toUInt8 := by
+    apply UInt8.toNat_inj.mp
+    simp [i] <;> omega
+  have ht : tag = (48 + j.val).toUInt8 := by
+    apply UInt8.toNat_inj.mp
+    simp [j] <;> omega
+  rw [hb, ht]
+  exact (show ∀ i : Fin 16, ∀ j : Fin 7, let h := (208 + i.val).toUInt8
+    let t := (48 + j.val).toUInt8
+    Extensions.opcode h [t] = none ∧
+      Extensions.Packing.operands h [t] = some (0x20+h%16,[255,t%16]) ∧
+      (0x20+h%16).toNat/16 = 2 ∧ (0x20+h%16).toNat%16 = h.toNat%16 ∧
+      (t%16).toNat ≤ ReleaseConstantFields.lastID by decide +kernel) i j
 
 open NanoBase WalkBatch.Preflight.Replay in
 theorem releaseConstant (ctx : Extensions.TxGet.Context) (host : ReleaseMachine.Host)
@@ -317,12 +347,8 @@ theorem releaseConstant (ctx : Extensions.TxGet.Context) (host : ReleaseMachine.
     ConstantEffects ((Extensions.services ctx host).located dir) rodata := by
   constructor
   · intro ords pos b args xs st family plain read clean
-    rw [releaseOrdinary (b := b) (args := args) (by
-      refine ⟨?_, by omega⟩
-      rw [constantOpcode family]
-      match args with
-      | x::y::tail => simp at plain; simp [plain]
-      | [] | [_] => rfl)]
+    rw [releaseOrdinary (b := b) (args := args)
+      (baseOpcode (by rw [family]; decide) (by rintro rfl; contradiction))]
     rw [WalkPayload.constantSource host ords _ _ _ _ family plain]
     by_cases fits : xs.length ≤ 520
     · simp only [WalkPayload.literal, read, bind, Option.bind_some, ↓reduceIte, fits,
@@ -330,16 +356,10 @@ theorem releaseConstant (ctx : Extensions.TxGet.Context) (host : ReleaseMachine.
       simpa only [Option.map_eq_bind, Function.comp_def] using
         releasePricedWrite st b xs (VM.units xs.length) fits clean
     simp [WalkPayload.literal, read, fits, guard, failure, pricedWrite]
-  · intro ords pos b id st family valid clean
-    rw [releaseOrdinary (b := b) (args := [255,id]) (by
-      refine ⟨?_, by omega⟩
-      rw [constantOpcode family]
-      have small : ¬16 ≤ id := by
-        change ¬16 ≤ id.toNat
-        unfold ReleaseConstantFields.lastID at valid
-        omega
-      simp [small])]
-    rw [WalkPayload.specialSource host ords _ _ _ _ family valid _ (specialBytes.release valid)]
+  · intro ords pos b tag st family valid clean
+    obtain ⟨plain, packed, literal, dst, row⟩ := specialOpcode family valid
+    rw [releasePacked plain packed,
+      WalkPayload.specialSource host ords _ _ _ _ literal row _ (specialBytes.release row), dst]
     exact releasePricedWrite st b _ _ (by rw [specialBytes.length]; decide) clean
 
 open WalkBatch.Preflight.Replay in
@@ -401,14 +421,23 @@ theorem releaseJoinBits (ctx : Extensions.TxGet.Context) (host : ReleaseMachine.
     (dir : ReleaseControl.Directory) :
     JoinBitsEffects ((Extensions.services ctx host).located dir) := by
   constructor
-  intro ords pos b l r shift width st family clean
-  rw [releaseOrdinary (baseOpcode (b := b) (by rw [family]; decide) (by rintro rfl; contradiction))]
+  intro ords pos b l r shift st family clean
+  have plain : Extensions.opcode b [l,r,shift] = none :=
+    basePlain (by rw [family]; decide) (by rintro rfl; contradiction)
+  have packed : Extensions.Packing.operands b [l,r,shift] =
+      some (b,[l%128,r%128,shift%128,1+l/128+2*(r/128)+4*(shift/128)]) := by
+    have other : b ≠ 0x54 := by rintro rfl; contradiction
+    simp only [Extensions.Packing.operands, family, other, ↓reduceIte]
+    rfl
+  simp only [ReleaseControl.Effects.located, Extensions.services, plain, packed]
+  change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b
+    [l%128,r%128,shift%128,1+l/128+2*(r/128)+4*(shift/128)] st = _
   have op : ReleaseMachine.execute host ords (dir.starts.1+pos) b =
       ReleaseMachine.joinBits false ords.head? (b.toNat%16) := by
     have fam : (ReleaseMachine.family b).val = 4 := family
     simp [ReleaseMachine.execute, fam, CSource.BaseExec.wire, ReleaseMachine.baseTarget]
   rw [ReleaseMachine.ordinary, op]
-  exact JoinBitsEffects.store ords.head? b l r shift width st clean
+  exact JoinBitsEffects.store ords.head? b _ _ _ _ st clean
 
 open WalkBatch.Preflight.Replay in
 theorem releaseLoad (ctx : Extensions.TxGet.Context) (host : ReleaseMachine.Host)
@@ -477,14 +506,33 @@ theorem releaseReduction (ctx : Extensions.TxGet.Context) (host : ReleaseMachine
     (dir : ReleaseControl.Directory) :
     ReductionEffects ((Extensions.services ctx host).located dir) := by
   constructor
-  intro ords pos b l r flags st family clean
-  rw [releaseOrdinary (baseOpcode (b := b) (by rw [family]; decide) (by rintro rfl; contradiction))]
-  have op : ReleaseMachine.execute host ords (dir.starts.1+pos) b =
-      ReleaseMachine.reduceBytes false ords.head? (b.toNat%16) := by
-    have fam : (ReleaseMachine.family b).val = 10 := family
-    simp [ReleaseMachine.execute, fam, CSource.BaseExec.wire, ReleaseMachine.baseTarget]
-  rw [ReleaseMachine.ordinary, op]
-  exact ReductionEffects.store ords.head? b l r flags st clean
+  intro ords pos b x y extra l r flags ok st family form clean
+  have plain : Extensions.opcode b (x::y::extra) = none :=
+    basePlain (by rw [family]; decide) (by rintro rfl; contradiction)
+  have packed : Extensions.Packing.operands b (x::y::extra) =
+      if ok then some (b,[l,r,flags]) else none := by
+    have other : b ≠ 0x54 := by rintro rfl; contradiction
+    simp only [Extensions.Packing.operands, family, other, ↓reduceIte]
+    cases form with
+    | short => rfl
+    | long flags tag =>
+      change (do
+         let fields ← (do
+           guard (y ≥ 32 ∨ flags ≥ 8)
+           pure [x,y,flags] : Option Bytes)
+         pure (b,fields) : Option (UInt8 × Bytes)) = _
+      by_cases valid : y ≥ 32 ∨ flags ≥ 8 <;> simp [valid, guard, failure]
+  simp only [ReleaseControl.Effects.located, Extensions.services, plain, packed]
+  cases ok with
+  | false => rfl
+  | true =>
+    have op : ReleaseMachine.execute host ords (dir.starts.1+pos) b =
+        ReleaseMachine.reduceBytes false ords.head? (b.toNat%16) := by
+      have fam : (ReleaseMachine.family b).val = 10 := family
+      simp [ReleaseMachine.execute, fam, CSource.BaseExec.wire, ReleaseMachine.baseTarget]
+    change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b [l,r,flags] st = _
+    rw [ReleaseMachine.ordinary, op]
+    exact ReductionEffects.store ords.head? b l r flags st clean
 
 open WalkBatch.Preflight.Replay in
 theorem releaseCurve (ctx : Extensions.TxGet.Context) (host : ReleaseMachine.Host)
@@ -499,12 +547,31 @@ open WalkBatch.Preflight.Replay in
 theorem releaseSchnorr (ctx : Extensions.TxGet.Context) (host : ReleaseMachine.Host)
     (dir : ReleaseControl.Directory) :
     SchnorrEffects host.schnorr ((Extensions.services ctx host).located dir) := by
+  have run (ords : List Nat) (pos : Nat) (b l r q : UInt8) (st : ReleaseMachine.State)
+      (family : b.toNat/16 = 11) (clean : st.code = []) :
+      ReleaseMachine.ordinary host ords pos b [36,l,r,q] st =
+        schnorrResult host.schnorr ords.head? b l r q st := by
+    rw [ReleaseMachine.ordinary, ReleaseMachine.execute,
+      if_pos (show (ReleaseMachine.family b).val = 11 from family)]
+    exact SchnorrEffects.check host.schnorr ords.head? b l r q st clean
   constructor
-  intro ords pos b l r q st family clean
-  rw [releaseOrdinary (policyOpcode (kind := 36) family (by decide))]
-  rw [ReleaseMachine.ordinary, ReleaseMachine.execute,
-    if_pos (show (ReleaseMachine.family b).val = 11 from family)]
-  exact SchnorrEffects.check host.schnorr ords.head? b l r q st clean
+  · intro ords pos b l r q st family clean
+    have tag := policyPlain (args := [l,r,q]) (kind := 36) family (by decide)
+    simp only [ReleaseControl.Effects.located, Extensions.services, tag,
+      Extensions.Packing.operands_long_schnorr family]
+    split
+    · rfl
+    exact run ords _ b l r q st family clean
+  intro ords pos x y st clean
+  have tag : Extensions.opcode 0x54 [x,y] = none := rfl
+  simp only [ReleaseControl.Effects.located, Extensions.services, tag,
+    Extensions.Packing.operands_schnorr]
+  split
+  · have family : (0xb0+x/16).toNat/16 = 11 :=
+      (by decide +kernel : ∀ i : Fin 256, (0xb0+UInt8.ofFin i/16).toNat/16 = 11) x.toFin
+    exact run ords _ _ _ _ _ st family clean
+  rename_i bad
+  exact (SchnorrEffects.invalidShort host.schnorr ords.head? x y st bad).symm
 
 open WalkBatch.Preflight.Replay in
 theorem releaseTimelock (ctx : Extensions.TxGet.Context) (host : ReleaseMachine.Host)
@@ -514,7 +581,7 @@ theorem releaseTimelock (ctx : Extensions.TxGet.Context) (host : ReleaseMachine.
   intro ords pos b kind sel st assigned which clean
   rw [releaseOrdinary (b := b) (args := [sel]) (by
     unfold ReleaseEffectFields.kind at assigned
-    split at assigned <;> first | exact ⟨rfl, by decide⟩ | contradiction)]
+    split at assigned <;> first | exact ⟨rfl, rfl⟩ | contradiction)]
   have family : (ReleaseMachine.family b).val = 5 := by
     unfold ReleaseEffectFields.kind at assigned
     split at assigned <;> first | rfl | contradiction
@@ -528,40 +595,97 @@ theorem releaseChain (ctx : Extensions.TxGet.Context) (host : ReleaseMachine.Hos
     (dir : ReleaseControl.Directory) :
     ChainEffects host.context ((Extensions.services ctx host).located dir) := by
   constructor
-  intro ords pos b seed start stop packed count tags st family number clean
-  have select : Extensions.opcode b (seed::start::stop::packed::count::tags) = some .chain := by
+  intro ords pos b f tags st family number clean
+  have select : Extensions.opcode b (f.wire ++ tags) = some .chain := by
     have empty : Extensions.opcode b [] = some .chain :=
       (show ∀ i : Fin 256, let x := UInt8.ofFin i
         x.toNat / 16 = 14 → Extensions.opcode x [] = some .chain by decide +kernel) b.toFin family
     simpa [Extensions.opcode, family] using empty
-  simp only [ReleaseControl.Effects.located, Extensions.services, select]
+  simp only [ReleaseControl.Effects.located, Extensions.services, select, f.decode]
+  by_cases valid : f.canonical
+  case neg => simp only [if_neg valid]
+  simp only [if_pos valid]
   refine ChainEffects.store host.context (CSource.ReleaseHashRounds.chain false host.context) ?_
-    ords.head? b seed start stop packed count tags st number clean
+    ords.head? b f.seed f.digit f.stop f.widths f.count tags st number clean
   intro parts width size first last state valid
   simp only [CSource.ReleaseHashRounds.chain, guard, if_pos valid, ↓reduceIte, Bool.false_eq_true,
     BaseMode.chain_eq, bind, pure, Option.bind_some]
+
+set_option maxHeartbeats 8000000 in
+private theorem sighashOpcode {b tag : UInt8} (family : b.toNat / 16 = 13)
+    (low : tag.toNat ≤ 47) :
+    Extensions.opcode b [tag] = none ∧
+    Extensions.Packing.operands b [tag] =
+      if tag = 4 ∨ tag = 12 ∨ tag = 31 ∨ tag = 47 then none
+      else some (b,[BaseOp.Sighash.expanded tag]) := by
+  let i : Fin 16 := ⟨b.toNat%16, by omega⟩
+  let j : Fin 48 := ⟨tag.toNat, by omega⟩
+  have hb : b = (208 + i.val).toUInt8 := by apply UInt8.toNat_inj.mp; simp [i]; omega
+  have ht : tag = j.val.toUInt8 := by simp [j]
+  rw [hb, ht]
+  exact (show ∀ i : Fin 16, ∀ j : Fin 48, let h := (208 + i.val).toUInt8
+    let t := j.val.toUInt8
+    Extensions.opcode h [t] = none ∧ Extensions.Packing.operands h [t] =
+      if t = 4 ∨ t = 12 ∨ t = 31 ∨ t = 47 then none
+      else some (h,[BaseOp.Sighash.expanded t]) by decide +kernel) i j
 
 open WalkBatch.Preflight.Replay in
 theorem releaseSighash (ctx : Extensions.TxGet.Context) (host : ReleaseMachine.Host)
     (dir : ReleaseControl.Directory) :
     SighashEffects host.context dir.starts.1 ((Extensions.services ctx host).located dir) := by
   constructor
-  intro ords pos b operand st family clean
-  rw [releaseOrdinary (baseOpcode (b := b) (by rw [family]; decide) (by rintro rfl; contradiction))]
+  intro ords pos b operand st family low clean
+  obtain ⟨plain,packed⟩ := sighashOpcode family low
+  split at packed
+  · rename_i invalid
+    have bad : ∃ flag, VM.hashType {registers := st.registers} (BaseOp.Sighash.expanded operand) =
+        some flag ∧ ¬(VM.CCrypto.sighashSlot flag).toNat < 7 := by
+      rcases invalid with rfl | rfl | rfl | rfl
+      · exact ⟨128,rfl,by decide⟩
+      · exact ⟨128,rfl,by decide⟩
+      · exact ⟨31,rfl,by decide⟩
+      · exact ⟨31,rfl,by decide⟩
+    obtain ⟨flag,eq,reject⟩ := bad
+    simp [ReleaseControl.Effects.located, Extensions.services, plain, packed,
+      sighashResult, eq, CSource.Sighash.cached, reject]
+  rw [releasePacked plain packed]
   have op : ReleaseMachine.execute host ords (dir.starts.1+pos) b =
       ReleaseMachine.sigHash false host ords.head? (dir.starts.1+pos) (b.toNat%16) := by
     have fam : (ReleaseMachine.family b).val = 13 := family
     simp [ReleaseMachine.execute, fam, CSource.BaseExec.wire, ReleaseMachine.baseTarget]
   rw [ReleaseMachine.ordinary, op]
-  exact SighashEffects.store host.context (dir.starts.1+pos) b operand st clean
+  exact SighashEffects.store host.context (dir.starts.1+pos) b (BaseOp.Sighash.expanded operand) st clean
 
 open WalkBatch.Preflight.Replay in
 theorem releasePath (ctx : Extensions.TxGet.Context) (host : ReleaseMachine.Host)
     (dir : ReleaseControl.Directory) :
     PathEffects host.context ((Extensions.services ctx host).located dir) := by
   constructor
-  intro ords pos b pre index mode packed node st family clean
-  rw [releaseOrdinary (baseOpcode (b := b) (by rw [family]; decide) (by rintro rfl; contradiction))]
+  intro ords pos b f st family clean
+  have plain := basePlain (b := b) (args := f.wire) (by rw [family]; decide)
+    (by rintro rfl; contradiction)
+  have unpack := f.decode b family
+  by_cases canonical : f.canonical
+  case neg =>
+    simp [ReleaseControl.Effects.located, Extensions.services, plain, unpack, canonical]
+  rw [if_pos canonical]
+  by_cases index : 128 ≤ f.tag → f.index < 15
+  case neg =>
+    have invalid : f.index = 15 := by
+      have high : 128 ≤ f.tag := Classical.byContradiction fun bad =>
+        index (fun h => False.elim (bad h))
+      have fail : ¬f.pair / 16 < 15 := by
+        intro ok
+        exact index fun _ => by simpa [HashOp.PathFields.index, high] using ok
+      rw [HashOp.PathFields.index, if_pos high]
+      exact (show ∀ i : Fin 256, let p := UInt8.ofFin i
+        ¬ p / 16 < 15 → p / 16 = 15 by decide +kernel) f.pair.toFin fail
+    rw [if_neg (fun ok => index ok.2)] at unpack
+    simp only [ReleaseControl.Effects.located, Extensions.services, plain, unpack,
+      pathResult, invalid]
+    cases SourceOp.value st.registers st.banks ords.head? f.pre <;> rfl
+  rw [if_pos ⟨canonical,index⟩] at unpack
+  rw [releasePacked plain unpack]
   have op : ReleaseMachine.execute host ords (dir.starts.1+pos) b =
       ReleaseMachine.path false Compute.path host ords.head? (b.toNat%16) := by
     have fam : (ReleaseMachine.family b).val = 7 := family
@@ -569,7 +693,7 @@ theorem releasePath (ctx : Extensions.TxGet.Context) (host : ReleaseMachine.Host
     rfl
   rw [ReleaseMachine.ordinary, op]
   refine PathEffects.store host.context (CSource.ReleaseHashRounds.path false host.context) ?_
-    ords.head? b pre index mode packed node st clean
+    ords.head? b f.pre f.index f.mode f.widths f.node st clean
   intro pre width size index depth initial siblings valid
   simp only [CSource.ReleaseHashRounds.path, guard, if_pos valid, ↓reduceIte, Bool.false_eq_true,
     BaseMode.path_eq, bind, pure, Option.bind_some]
@@ -647,29 +771,76 @@ theorem releaseDigits (ctx : Extensions.TxGet.Context) (host : ReleaseMachine.Ho
     (dir : ReleaseControl.Directory) :
     DigitsEffects ((Extensions.services ctx host).located dir) := by
   constructor
-  intro ords pos b hi lo off st family clean
-  rw [releaseOrdinary (baseOpcode (b := b) (by rw [family]; decide) (by rintro rfl; contradiction))]
-  have op : ReleaseMachine.execute host ords (dir.starts.1+pos) b =
-      ReleaseMachine.digits false ords.head? (b.toNat%16) := by
-    have fam : (ReleaseMachine.family b).val = 9 := family
-    simp [ReleaseMachine.execute, fam, CSource.BaseExec.wire, ReleaseMachine.baseTarget]
-  rw [ReleaseMachine.ordinary, op]
-  exact DigitsEffects.store ords.head? b hi lo off st clean
+  intro ords pos b x lo extra hi off ok st family form clean
+  have plain : Extensions.opcode b (x::lo::extra) = none :=
+    basePlain (by rw [family]; decide) (by rintro rfl; contradiction)
+  have packed : Extensions.Packing.operands b (x::lo::extra) =
+      if ok then some (b,[hi,lo,off]) else none := by
+    have other : b ≠ 0x54 := by rintro rfl; contradiction
+    simp only [Extensions.Packing.operands, family, other, ↓reduceIte]
+    cases form with
+    | short => rfl
+    | long off tag =>
+      change (do
+         let fields ← (do
+           guard (x ≥ 30 ∨ off ≠ 0)
+           pure [x,lo,off] : Option Bytes)
+         pure (b,fields) : Option (UInt8 × Bytes)) = _
+      by_cases valid : x ≥ 30 ∨ off ≠ 0 <;> simp [valid, guard, failure]
+  simp only [ReleaseControl.Effects.located, Extensions.services, plain, packed]
+  cases ok with
+  | false => rfl
+  | true =>
+    have op : ReleaseMachine.execute host ords (dir.starts.1+pos) b =
+        ReleaseMachine.digits false ords.head? (b.toNat%16) := by
+      have fam : (ReleaseMachine.family b).val = 9 := family
+      simp [ReleaseMachine.execute, fam, CSource.BaseExec.wire, ReleaseMachine.baseTarget]
+    change ReleaseMachine.ordinary host ords (dir.starts.1+pos) b [hi,lo,off] st = _
+    rw [ReleaseMachine.ordinary, op]
+    exact DigitsEffects.store ords.head? b hi lo off st clean
 
 open WalkBatch.Preflight.Replay in
 theorem releaseSlice (ctx : Extensions.TxGet.Context) (host : ReleaseMachine.Host)
     (dir : ReleaseControl.Directory) :
     SliceEffects host.program ((Extensions.services ctx host).located dir) := by
   constructor
-  intro ords pos b args f st read clean
-  have store := SliceEffects.store host.program ords.head? b f st (SliceBounds.instruction read) clean
-  rcases sliceInstruction read with ⟨short, size, spec⟩ | ⟨family, kind, form, raw, rfl, tag, size, spec⟩
-  · rw [releaseOrdinary (baseOpcode (by rw [short]; decide) (by rintro rfl; contradiction))]
-    exact (NanoBase.WalkFields.shortSource host ords _ b args st f short size spec).trans store
-  have plain : kind ≠ 0x30 ∧ kind ≠ 0x32 := by
-    constructor <;> rintro rfl <;> contradiction
-  rw [releaseOrdinary (policyOpcode family plain)]
-  exact (NanoBase.WalkFields.extendedSource host ords _ b kind raw st f family form tag size spec).trans store
+  intro ords pos b args form raw f st route spec clean
+  have store := SliceEffects.store host.program ords.head? b f st (SliceBounds.decode spec) clean
+  have assigned : b ≠ 0x54 := by
+    intro eq
+    subst b
+    cases route <;> contradiction
+  cases route with
+  | short family =>
+    have plain : Extensions.opcode b args = none :=
+      basePlain (by rw [family]; decide) (by rintro rfl; contradiction)
+    simp only [ReleaseControl.Effects.located, Extensions.services, plain,
+      Extensions.Packing.operands, assigned, family, ↓reduceIte]
+    cases SliceOp.normalized spec with
+    | valid expanded packed decoded ok =>
+      rw [packed, if_neg (Bool.eq_false_iff.mp ok)]
+      exact (NanoBase.WalkFields.shortSource host ords (dir.starts.1+pos) b expanded st f
+        family (sliceSize decoded) decoded).trans store
+    | invalidEncoding packed bad =>
+      rw [packed, if_pos bad]
+      rfl
+    | invalidSource packed source scalar =>
+      rw [packed, sliceResult.badSelector _ _ _ _ _ source scalar, ite_self]
+      rfl
+  | @policy kind form raw family tag =>
+    obtain ⟨size, other, decoded, ok⟩ := SliceInstruction.policyFields tag spec
+    have plain : Extensions.opcode b (kind::raw) = none := by
+      have empty : Extensions.opcode b [] = none :=
+        (show ∀ i : Fin 256, let h := UInt8.ofFin i
+          h.toNat / 16 = 11 → Extensions.opcode h [] = none by decide +kernel) b.toFin family
+      simpa [Extensions.opcode, family, other] using empty
+    have packed : Extensions.Packing.operands b (kind::raw) = some (b,kind::raw) := by
+      rcases raw with _ | ⟨a, _ | ⟨d, _ | ⟨c, _ | ⟨x, _ | ⟨_,_⟩⟩⟩⟩⟩ <;> simp at size
+      simp [Extensions.Packing.operands, assigned, family]
+    simp only [ReleaseControl.Effects.located, Extensions.services, plain, packed, ok,
+      Bool.false_eq_true, ↓reduceIte]
+    exact (NanoBase.WalkFields.extendedSource host ords (dir.starts.1+pos) b kind raw st f
+      family form tag (sliceSize decoded) decoded).trans store
 
 open WalkBatch.Preflight.Replay in
 theorem releaseProduct (ctx : Extensions.TxGet.Context) (host : ReleaseMachine.Host)
@@ -720,11 +891,11 @@ private theorem releaseVerify (ctx : Extensions.TxGet.Context) (host : ReleaseMa
 theorem release_success_headers (dir : ReleaseControl.Directory) (definition : Option Nat)
     (loops : Nat) (header : UInt8) (rest : Bytes) (marker : header = 0x5a ∨ header = 0x5b)
     {domain : Nat → Prop} {s : Cpu} {v : Registers} {m : RAM}
-    (byte : v 14 = header.toNat) (index : v 10 = 3) (low : v 13 = v 14 % 16)
-    (entry : Ready s v (ptr (walkStep+80))) (ram : Covers s m domain)
+    (byte : v 15 = header.toNat) (index : v 10 = 3) (low : v 13 = v 15 % 16)
+    (entry : Ready s v (ptr (walkStep+82))) (ram : Covers s m domain)
     (rom : Link.Rodata domain dataAddress rodata m) :
     Extensions.reader dir definition loops header rest = some (.ordinary .success) ∧
-      ∃ t, t 10 = 2 ∧ Link.AtPC text domain s 18 (walkStep+160) t m := by
+      ∃ t, t 10 = 2 ∧ Link.AtPC text domain s 20 (walkStep+170) t m := by
   constructor
   · rcases marker with rfl | rfl <;> rfl
   apply timelock_dispatch _ index low entry ram rom
@@ -818,7 +989,7 @@ theorem release_sources {ports : Option ServicePCs} {user table baseAddr : Nat}
     (streamRoom : src + length < 2^64)
     (streamSafe : StreamSafe (dequeView caller) workspace width src length)
     (streamWork : length ≠ 0 → AwayFromWorkspace workspace slots width src length)
-    (below : 0x1c550 ≤ dequeView caller 2 - execStackDepth)
+    (below : 0x1cbb0 ≤ dequeView caller 2 - execStackDepth)
     (ctx : Extensions.TxGet.Context) (host : ReleaseMachine.Host)
     (callbacks : ∀ pc, ports = some pc →
       Input.ServiceInput domain baseAddr workspace slots width table m (pc.bindHost ctx user host) pc.valueAt) :
@@ -874,7 +1045,8 @@ theorem release_sources {ports : Option ServicePCs} {user table baseAddr : Nat}
     (lengths := lengths) (storage := storage) (svc := svc) rfl decision parsed ready unit
     (releaseConstant ctx _ _)
     (releaseNot ctx _ _) (releaseSize ctx {host with program} (act.locations dir))
-    (WalkBatch.Preflight.Replay.AluEffects.release ctx _ _) (releasePair ctx _ _)
+    (WalkBatch.Preflight.Replay.AluEffects.release ctx _ _)
+    (WalkBatch.Preflight.Replay.UnaryEffects.release ctx _ _) (releasePair ctx _ _)
     (releaseBytes ctx _ _) (releaseArith ctx _ _) (releaseProduct ctx _ _)
     (releaseSlice ctx {host with program} (act.locations dir)) (releaseJoinBits ctx _ _)
     (releaseDigits ctx _ _) (releaseRead ctx _ _) (releaseArg ctx _ _)
@@ -1086,7 +1258,7 @@ theorem pooled_sources {ports : Option ServicePCs} {user : Nat} {domain : Nat �
     (streamStack : length ≠ 0 → Input.OutsideInput base src length)
     (streamWork : length ≠ 0 → AwayFromWorkspace p slots width src length)
     (fields : Input.ServiceFields domain (dequeView w) m (r 11))
-    (below : 0x1c550 ≤ base - 22576 - execStackDepth)
+    (below : 0x1cbb0 ≤ base - 22576 - execStackDepth)
     (callbacks : ∀ pc, ports = some pc →
       Input.ServiceInput domain base p slots width (r 11) m (pc.bindHost ctx user host) pc.valueAt)
     (machine : w 10 = base+80)
@@ -1211,7 +1383,7 @@ theorem pooled_program {ports : Option ServicePCs} {user : Nat} {domain : Nat �
     (streamRoom : src + e.stream.length < 2^64)
     (streamStack : e.stream.length ≠ 0 → Input.OutsideInput base src e.stream.length)
     (streamWork : e.stream.length ≠ 0 → AwayFromWorkspace p slots width src e.stream.length)
-    (below : 0x1c550 ≤ base - 22576 - execStackDepth)
+    (below : 0x1cbb0 ≤ base - 22576 - execStackDepth)
     (run : Input.AfterAuth domain s r m base p wire slots width src (r 11) e.stream e.decoded ticks ok)
     (callbacks : ok = true → Compute.entry e.decoded.length ≤ ticks.toNat →
       ∀ pc, ports = some pc →
@@ -1347,7 +1519,7 @@ theorem pooled_control {ports : Option ServicePCs} {domain : Nat → Prop} {s : 
     (absent : e.annex = none → w 7 = 0)
     (layout : Input.Layout domain base (r 11) (w 10) wire slots width e.decoded dataAddress rodata m)
     (workSafe : Input.OutsideOutput r (w 10) (workspaceSize slots width))
-    (below : 0x1c550 ≤ base - 22576 - execStackDepth)
+    (below : 0x1cbb0 ≤ base - 22576 - execStackDepth)
     (callbacks : Compute.entry e.decoded.length ≤ ticks.toNat → ∀ pc, ports = some pc →
       Input.ServiceInput domain base (w 10) slots width (r 11) m (pc.bindHost ctx user host) pc.valueAt)
     (supported : Compute.entry e.decoded.length ≤ ticks.toNat → SupportedMain ports width e.decoded ticks) :
@@ -1477,7 +1649,7 @@ structure PooledABI (ports : Option ServicePCs) (domain : Nat → Prop) (s : Cpu
       (e.stream.length ≠ 0 → Input.OutsideInput base refs.stream e.stream.length ∧
         Input.OutsideOutput r refs.stream e.stream.length ∧
         AwayFromWorkspace (r 10) slots width refs.stream e.stream.length)
-  below : e.admissible ticks = true → 0x1c550 ≤ base - 22576 - execStackDepth
+  below : e.admissible ticks = true → 0x1cbb0 ≤ base - 22576 - execStackDepth
   callbacks : e.admissible ticks = true → Compute.entry e.decoded.length ≤ ticks.toNat →
       ∀ pc, ports = some pc →
         Input.ServiceInput domain base (r 10) slots width (r 11) m (pc.bindHost ctx refs.user host) pc.valueAt ∧

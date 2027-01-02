@@ -17,36 +17,29 @@ variable {yes : Bool}
 theorem TruthCode.store (code : TruthCode (loadLinked text 0) start source)
     (image : Link.Image text)
     (result : Decision text domain s w a start (some yes))
-    (fields : Target v w a n mid stop) (h : Caller domain v pc p len) (stack : Stack domain v)
+    (fields : Target v w n mid stop) (stack : Stack domain v)
     (small : n < 36) (fits : len < 2^32) (within : stop ≤ len)
     (limit : readLE a 8 (v 12+8) = len) :
     ∃ k t, Preserved w t ∧ Link.AtPC text domain s k
-      (if yes then start+530 else start+548) t (recordSlot v n len stop a) := by
+      (if yes then start+664 else start+693) t (recordSlot v n len stop a) := by
   obtain ⟨fuel, u, held, step⟩ := result
   have saved := fields.keep held
   rcases step with ⟨rfl, skip⟩ | ⟨test, hit⟩
-  · let t := put (put (put u 10 len) 11 (v 12+12*n)) 10 stop
-    refine ⟨fuel+6, t, ?_, ?_⟩
-    · unfold t
-      iterate 3 refine Preserved.trans ?_ (.put_reg _ _ _ rfl)
-      exact held
+  · refine ⟨fuel+4, put u 10 len, held.trans (.put_reg _ _ _ rfl), ?_⟩
     apply skip.then_segment image (by decide)
     rw [code.skip]
-    exact saved.record h stack small fits within limit (fun size slot resume =>
-      .tail (address (start+548)) (put (put (put u 10 size) 11 slot) 10 resume))
-      (Link.Reaches.tail _ _ _ _)
-  let out := fun size slot resume =>
-    put (put (put (put u 11 size) 12 (rv.mask (u 10) 1)) 13 slot) 10 resume
-  refine ⟨fuel+8, out len (v 12+12*n) stop, ?_, ?_⟩
+    exact saved.record stack small fits within limit (fun size =>
+      .tail (address (start+693)) (put u 10 size)) (Link.Reaches.tail _ _ _ _)
+  let out := fun size => put (put u 11 size) 10 (rv.mask (u 10) 1)
+  refine ⟨fuel+6, out len, ?_, ?_⟩
   · unfold out
-    iterate 4 refine Preserved.trans ?_ (.put_reg _ _ _ rfl)
+    iterate 2 refine Preserved.trans ?_ (.put_reg _ _ _ rfl)
     exact held
   apply hit.then_segment image (by decide)
   rw [code.decision]
-  refine saved.record h stack small fits within limit (fun size slot resume =>
-    let t := out size slot resume
-    if rv.mask (u 10) 1 = 0 then .tail (address (start+548)) t
-    else .tail (address (start+530)) t) ?_
+  refine saved.record stack small fits within limit (fun size =>
+    if rv.mask (u 10) 1 = 0 then .tail (address (start+693)) (out size)
+    else .tail (address (start+664)) (out size)) ?_
   have bitZero : rv.mask (u 10) 1 = 0 ↔ yes = false := by
     rw [test]
     cases yes <;> decide

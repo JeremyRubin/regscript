@@ -24,16 +24,16 @@ variable {w t r u : Registers} {a : RAM} {kind : UInt8} {bs : List UInt8}
   {policy take fuel : Nat}
 variable {origin : Nat}
 
-/-- The 96-byte walk frame and 640-byte policy frame fit in the mapped scan stack. -/
+/-- The 112-byte walk frame and 640-byte policy frame fit in the mapped scan stack. -/
 structure PolicySpace (v : Registers) (origin size addr n : Nat) : Prop where
-  room : 736 ≤ v 2
-  wire : origin+size ≤ v 2-736 ∨ v 2+22576 ≤ origin
-  rom : addr+n ≤ v 2-736 ∨ v 2+22576 ≤ addr
+  room : 752 ≤ v 2
+  wire : origin+size ≤ v 2-752 ∨ v 2+22576 ≤ origin
+  rom : addr+n ≤ v 2-752 ∨ v 2+22576 ≤ addr
 
 theorem EffectCall.stack (call : EffectCall v t start kind)
     (entry : DequeCaller domain v caller pc)
     (space : PolicySpace v origin program.length addr bytes.length) :
-    PolicyOp.Stack domain t (start+426) := by
+    PolicyOp.Stack domain t (start+602) := by
   have := call.sp
   have := space.room
   refine ⟨call.fits, call.link, by omega, ?_⟩
@@ -44,7 +44,7 @@ theorem EffectCall.stack (call : EffectCall v t start kind)
 /-- A policy read may use its stack and advance the position
     word. Neither the rest of the reader nor the driver changes. -/
 def PolicyRead (v : Registers) (a m : RAM) :=
-  ∀ k, (k < v 2-736 ∨ v 2-96 ≤ k) → (k < v 2+10104 ∨ v 2+10112 ≤ k) → a k = m k
+  ∀ k, (k < v 2-752 ∨ v 2-112 ≤ k) → (k < v 2+10104 ∨ v 2+10112 ≤ k) → a k = m k
 
 theorem PolicyRead.spills (same : PolicyRead v a m) : WalkSpills v a m :=
   fun k h => same k (by omega) (by omega)

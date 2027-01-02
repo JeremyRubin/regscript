@@ -11,7 +11,7 @@ set_option maxHeartbeats 1200000
 
 open ReleaseBatch ReleaseControl Verifier CSource.Charge
 
-variable {e : Main} {k : Scope} {st : State} {s : Cpu} {w t u q : Registers}
+variable {ret : Nat} {e : Main} {k : Scope} {st : State} {s : Cpu} {w t u q : Registers}
   {a z m h : RAM} {lengths storage slots pos cursor ptr fuel pc cost : Nat}
   {b hi lo off sel : UInt8} {work : Work} {calls : UInt32} {args rest xs : Bytes}
   {policy writer cell take reader : Nat} {sites : BaseSites}
@@ -28,7 +28,7 @@ theorem BaseHandler.charge
       (Batch.unitCost work) (calls+1) cursor)
     (read : ReadStep e.v m a)
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
-    (abi : BaseArgs e.v t e.start b) (enough : cost ≤ (dispatchState st).remaining)
+    (abi : BaseArgs e.v t e.start b ret) (enough : cost ≤ (dispatchState st).remaining)
     (same : ∀ i, i < BaseOp.base t ∨ t 2 ≤ i →
       h i = receipt t m (bodyCost (Batch.unitCost work) cost) i) :
     WriteState e lengths storage k (pos+1+args.length) rest

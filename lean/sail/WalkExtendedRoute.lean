@@ -1,7 +1,7 @@
 import WalkExtendedByte
 
-/-! The two walk-step call sites share an extension dispatcher. Its
-first two tests select JOIN and SHA256STREAM by high nibble. -/
+/-! The direct and prefixed call sites share an extension dispatcher.
+The first three tests select JOIN, TXGET and SHA256STREAM by high nibble. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Extended
 
 open BatchId Verifier
@@ -24,30 +24,26 @@ def dispatched (op : Alu) (w : Registers) :=
 structure Route (code : List Insn) (ext : Nat) : Prop where
   join : ∀ op w, runSegment code op 9 (ext+15) w =
     let t := dispatched op w
-    if t 10 = t 11 then .tail (address (ext+44)) t else .tail (address (ext+24)) t
-  stream : ∀ op w, runSegment code op 2 (ext+24) w =
+    if t 10 = t 11 then .tail (address (ext+51)) t else .tail (address (ext+24)) t
+  tx : ∀ op w, runSegment code op 2 (ext+24) w =
+    let t := put w 11 (op.plus 0 4)
+    if w 10 = t 11 then .tail (address (ext+46)) t else .tail (address (ext+26)) t
+  stream : ∀ op w, runSegment code op 2 (ext+26) w =
     let t := put w 11 (op.plus 0 1)
-    if w 10 ≠ t 11 then .tail (address (ext+53)) t else .tail (address (ext+26)) t
-  test : ∀ op w, runSegment code op 3 (ext+53) w =
-    let t := put (put w 11 (op.plus 0 94)) 10 (op.plus 0 0)
-    if op.signedKey (t 11) < op.signedKey (w 12) then .tail (address (ext+65)) t
-      else .tail (address (ext+56)) t
-  tx : ∀ op w, runSegment code op 2 (ext+56) w =
-    let t := put w 11 (op.plus 0 48)
-    if w 12 = t 11 then .tail (address (ext+135)) t else .tail (address (ext+58)) t
-  tap : ∀ op w, runSegment code op 2 (ext+58) w =
-    let t := put w 11 (op.plus 0 50)
-    if w 12 ≠ t 11 then .tail (address (ext+518)) t else .tail (address (ext+60)) t
-  path : ∀ op w, runSegment code op 2 (ext+65) w =
-    let t := put w 11 (op.plus 0 207)
-    if w 12 = t 11 then .tail (address (ext+145)) t else .tail (address (ext+67)) t
-  trim : ∀ op w, runSegment code op 2 (ext+67) w =
-    let t := put w 11 (op.plus 0 95)
-    if w 12 ≠ t 11 then .tail (address (ext+518)) t else .tail (address (ext+69)) t
+    if w 10 ≠ t 11 then .tail (address (ext+60)) t else .tail (address (ext+28)) t
+  tap : ∀ op w, runSegment code op 2 (ext+60) w =
+    let t := put w 10 (op.plus 0 50)
+    if w 12 = t 10 then .tail (address (ext+131)) t else .tail (address (ext+62)) t
+  path : ∀ op w, runSegment code op 2 (ext+62) w =
+    let t := put w 10 (op.plus 0 207)
+    if w 12 = t 10 then .tail (address (ext+112)) t else .tail (address (ext+64)) t
+  trim : ∀ op w, runSegment code op 2 (ext+64) w =
+    let t := put w 10 (op.plus 0 95)
+    if w 12 ≠ t 10 then .tail (address (ext+529)) t else .tail (address (ext+66)) t
 
 def destination (b : UInt8) :=
-  if hi b = 6 then 44 else if hi b = 1 then 26 else if b = 0xcf then 145
-  else if b = 0x5f then 69 else if b = 0x30 then 135 else 60
+  if hi b = 6 then 51 else if hi b = 1 then 28 else if b = 0xcf then 112
+  else if b = 0x5f then 66 else if hi b = 4 then 46 else 131
 
 /-- Both passes use the same dispatcher. Retain the original registers
 so execution can also use the machine pointer and descriptor array. -/
@@ -67,7 +63,7 @@ theorem Selected.write (h : Selected domain v u w pc p len start a m bs) (i x : 
     (if_neg (Ne.symm ne.2.2.2)).trans h.table⟩
 
 def callArgs (w : Registers) (mode start : Nat) :=
-  put (put w 14 mode) 1 (address (start+144))
+  put (put w 14 mode) 1 (address (start+154))
 
 theorem Live.dispatched (h : Live domain v u w pc p len start a m bs)
     (rd : w 11 = v 12) (mode : w 14 = v 11) (machine : w 10 = u 10) :
@@ -92,7 +88,7 @@ theorem Live.dispatched (h : Live domain v u w pc p len start a m bs)
 
 theorem Shared.enter (r : Shared text start ext byte take)
     (route : Route (loadLinked text 0) ext)
-    (hit : Link.AtPC text domain s fuel (start+141) w a)
+    (hit : Link.AtPC text domain s fuel (start+151) w a)
     (frame : Frame domain v pc w a) (h : Caller domain v pc p len)
     (input : OperandReader (v 12) p len a bs) (same : Outside v a m)
     (rd : w 11 = v 12) (selector : w 12 = kind.toNat) (dst : w 13 = k)
@@ -101,12 +97,12 @@ theorem Shared.enter (r : Shared text start ext byte take)
     let c := ExtensionOp.saved u a
     ∃ cost t, Selected domain v u t pc p len start c m bs ∧ t 9 = k ∧ t 12 = kind.toNat ∧
       t 10 = hi kind ∧ t 11 = 6 ∧
-      Link.AtPC text domain s cost (if hi kind = 6 then ext+44 else ext+24) t c := by
+      Link.AtPC text domain s cost (if hi kind = 6 then ext+51 else ext+24) t c := by
   have setup := r.common.args rv w
   rw [Replay.direct_call r.common.call, mode,
     show rv.plus (v 11) 0 = v 11 from Nat.mod_eq_of_lt (h.fits 11)] at setup
   have call := hit.then_tail r.exit_.image (by decide) setup
-  let arg := put (put w 14 (v 11)) 1 (address (start+144))
+  let arg := put (put w 14 (v 11)) 1 (address (start+154))
   have held : Frame domain v pc arg a :=
     (frame.write 14 _ (by decide)).write 1 _ (by decide)
   obtain ⟨first, live⟩ := Live.enter r.common.layout r.exit_.image call held h input same

@@ -47,7 +47,7 @@ private def extract (tree : Tree) : Option Value.DigitsSpec := do
   let [.node "DeclStmt" [.node "VarDecl value:RsSpan" []],
        .node "DeclStmt" [.node "VarDecl offset:uint8_t" [],.node "VarDecl width:uint8_t" [],
          .node "VarDecl count:uint8_t" [],.node "VarDecl result:uint8_t[64]" []],
-       _,_,_,_,test,fill,.node "ReturnStmt" [write]] ← handler "digits" tree | none
+       _,_,_,_,_,_,test,fill,.node "ReturnStmt" [write]] ← handler "digits" tree | none
   guard (loop fill && extent "count" (← writeSpan (array "result" 64) write))
   checks (← DirectoryLoop.reject test)
 

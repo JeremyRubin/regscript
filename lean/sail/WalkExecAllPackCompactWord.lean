@@ -17,10 +17,10 @@ variable {e : Main} {k : Scope} {st : State} {s : Cpu} {w t u : Registers}
   {b format sel : UInt8} {work : Work} {calls : UInt32} {args rest xs out : Bytes}
   {policy writer cell take reader : Nat} {sites : BaseSites}
   {site : BatchId.Site} {effects : ReleaseControl.Effects State} {defs : List Routine}
-  {byte slice product bank : Nat}
+  {byte : Nat}
 
 variable (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
-  (packed : PackedCode e.text e.start byte policy slice product bank)
+  (unary : Unary.Linked e.text e.bytes e.addr e.start byte policy)
   (route : PolicyOp.Words.Route e.text e.bytes e.addr policy)
   (write : StepWriter e lengths storage writer)
   (readCode : PolicyOp.Pack.ReadCode (loadLinked e.text 0) policy sites.operand sites.byte)
@@ -30,17 +30,21 @@ private theorem invalidPack (format : UInt8) (bad : 2 < format.toNat) (x : UInt6
   unfold ReleaseWords.pack
   split <;> first | rfl | exact False.elim (Nat.not_le_of_lt bad (by decide))
 
-include handler packed route write readCode
+include handler unary route write readCode
 
 theorem BaseHandler.pack {helper : Nat}
     (wordCode : PolicyOp.Pack.WordCode (loadLinked e.text 0) policy helper)
     (encode : PolicyOp.Unpack.Encode e.text helper)
-    (model : PackEffects effects) (family : b.toNat/16 = 11) :
-    OrdinaryStep e (Cells e lengths storage) effects defs k pos b [46,sel,format] rest := by
-  intro st s a z work calls cursor w paid
+    (entered : UnaryEntry e policy k (pos+1+args.length) b 46 sel format rest s z
+      (Batch.unitCost work) (calls+1) w)
+    (paid : Paid e (invariant e (Cells e lengths storage)) k pos b
+      (args ++ rest) st s a z work calls cursor w) :
+    Run (e.model (invariant e (Cells e lengths storage)) effects defs) s
+      (packResult k.ids.head? b sel format (dispatchState st))
+      (e.live (invariant e (Cells e lengths storage)) k (pos+1+args.length) rest) := by
   have read := handler.packRead (kind := 46) (sel := sel) (format := format) (rest := rest)
-    packed route readCode family (.inr (.inr rfl)) paid
-  rw [model.pack _ _ _ _ _ (dispatchState st) family paid.data.2.clean, packResult]
+    unary route readCode (.inr (.inr rfl)) entered paid
+  unfold packResult
   change Run _ _ ((SourceOp.value st.registers st.banks k.ids.head? sel).bind _) _
   cases which : SourceOp.value st.registers st.banks k.ids.head? sel <;> rw [which] at read
   · exact Link.ThroughMemory.done read
@@ -60,7 +64,7 @@ theorem BaseHandler.pack {helper : Nat}
     hit active state span choice ok small
   rw [ok, Option.bind_some]
   rw [packFee.units small] at result
-  exact handler.finishPack (args := [46,sel,format]) (rest := rest) (xs := xs) write paid caller sp
+  exact handler.finishPack (args := args) (rest := rest) (xs := xs) unary write paid caller sp
     machine dst changed ready small result
 
 end

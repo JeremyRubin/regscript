@@ -20,14 +20,14 @@ theorem Reader.execution (r : Reader text start site byte) (h : Caller domain v 
     (step : AtHandler text domain s start pc v (fetched v p len b (x::y::bs)) m (handler b))
     (input : OperandReader (v 12) p len m (x::y::bs)) (run : v 11 = 0)
     (family : b.toNat / 16 = 8) :
-    ∃ k u w a, u 1 = address (start+244) ∧ Nested layout domain v pc u m w a ∧
+    ∃ k u w a, u 1 = address (start+240) ∧ Nested layout domain v pc u m w a ∧
       w 18 = 0 ∧ w 9 = v 10 ∧ w 8 = b.toNat % 16 ∧
       OperandReader (v 12) p len a bs ∧
       readLE a 1 (w 2+39) = x.toNat ∧ readLE a 1 (w 2+38) = y.toNat ∧
       Link.AtPC text domain s k (site+20) w a := by
-  obtain ⟨loop, ordinary, route⟩ : b ≠ 0x50 ∧ ¬ extended b ∧ handler b = 238 :=
+  obtain ⟨loop, ordinary, route⟩ : b ≠ 0x50 ∧ ¬ extended b ∧ handler b = 234 :=
     (show ∀ i : Fin 256, let a := UInt8.ofFin i
-      a.toNat / 16 = 8 → a ≠ 0x50 ∧ ¬ extended a ∧ handler a = 238 by decide +kernel)
+      a.toNat / 16 = 8 → a ≠ 0x50 ∧ ¬ extended a ∧ handler a = 234 by decide +kernel)
       b.toFin family
   obtain ⟨_, w, keep, frame, hit⟩ := step
   rw [route] at hit
@@ -35,7 +35,7 @@ theorem Reader.execution (r : Reader text start site byte) (h : Caller domain v 
   have setup := r.code.args rv w
   rw [Replay.direct_call r.code.call] at setup
   have call := hit.then_tail r.leaf.toImage (by decide) setup
-  let u := put (args rv w) 1 (address (start+244))
+  let u := put (args rv w) 1 (address (start+240))
   have live : Frame domain v pc u m := by
     unfold u args
     iterate 5 refine Frame.write ?_ _ _ (by decide)

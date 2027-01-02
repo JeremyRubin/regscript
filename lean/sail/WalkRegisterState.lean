@@ -16,14 +16,14 @@ structure DequeCaller (domain : Nat → Prop) (v caller : Registers) (pc : Nat) 
   top : v 2+22576 = caller 2
   state : v 12 = v 2+10560
   machine : v 10 = caller 10
-  low : 4000 ≤ v 2
-  stack : Mapped domain 26576 (v 2-4000)
+  low : 4016 ≤ v 2
+  stack : Mapped domain (4016+22576) (v 2-4016)
   high : caller 2 ≤ caller 10
   room : caller 10+352 ≤ 2^64
   mapped : Mapped domain 352 (caller 10)
 
 def OutsideDeque (v : Registers) (p size : Nat) :=
-  (p+size ≤ v 2-4000 ∨ v 2+22576 ≤ p) ∧ (p+size ≤ v 10 ∨ v 10+352 ≤ p)
+  (p+size ≤ v 2-4016 ∨ v 2+22576 ≤ p) ∧ (p+size ≤ v 10 ∨ v 10+352 ≤ p)
 
 def workspaceSize (slots width : Nat) := 3080+15*width+slots*width
 

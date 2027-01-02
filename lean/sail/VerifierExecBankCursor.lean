@@ -10,7 +10,7 @@ open Verifier
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem bank_cursor : BankOp.Cursor.Code code 2507 := by
+theorem bank_cursor : BankOp.Cursor.Code code 2710 := by
   refine ⟨⟨_, batch_cursor⟩, ?_, ?_, ?_, ?_, ?_⟩
   all_goals intro op w; rw [Indexed.replay_eq]; rfl
 

@@ -52,7 +52,7 @@ def TapNodeRead (e : Main) (s : Cpu) (w t v : Registers) (ext start lengths stor
   | none => e.result none s
   | some xs => ∃ q z n p, TapCaller e w t v b z ∧
       WriteState e lengths storage k pos rest st z work calls cursor ∧
-      TapLive e v q (ext+408) z ∧ TapSource e v z p xs ∧
+      TapLive e v q (ext+435) z ∧ TapSource e v z p xs ∧
       Link.AtPC e.text e.domain s n (start+26) q z
 
 def TapRead (e : Main) (s : Cpu) (w t : Registers) (ext start lengths storage : Nat)
@@ -61,7 +61,7 @@ def TapRead (e : Main) (s : Cpu) (w t : Registers) (ext start lengths storage : 
   | none => e.result none s
   | some (xs, d) => ∃ v q z n p, TapCaller e w t v b z ∧
       WriteState e lengths storage k pos rest st z work calls cursor ∧
-      Tap.Input e.domain v q (ext+408) z p xs id.toNat d.toNat ∧
+      Tap.Input e.domain v q (ext+435) z p xs id.toNat d.toNat ∧
       SegmentValid e p xs.length ∧ (∀ r, WriterSource e r p xs) ∧
       (p+xs.length ≤ e.v 10+28 ∨ e.v 10+36 ≤ p) ∧
       Link.AtPC e.text e.domain s n (start+37) q z

@@ -15,31 +15,31 @@ variable {domain : Nat → Prop} {v w : Registers} {s : Cpu} {m : RAM}
   {text bytes : List Nat} {pc start fuel : Nat} {i : Fin 15}
 
 def offset : Nat → Nat
-  | 0 => 168         -- READ
+  | 0 => 100         -- READ
   | 1 | 7 | 14 => 21 -- HASH, PATH, CHAIN
-  | 3 => 185         -- SLICE
-  | 4 => 200         -- JOIN_BITS
-  | 6 => 106         -- JOIN
-  | 9 => 245         -- DIGITS
+  | 3 => 117         -- SLICE
+  | 4 => 132         -- JOIN_BITS
+  | 6 => 62          -- JOIN
+  | 9 => 197         -- DIGITS
   | 10 => 35         -- REDUCE
-  | 12 => 298        -- VERIFY_EQUAL
-  | 13 => 126        -- SIGHASH
-  | _ => 688
+  | 12 => 251        -- VERIFY_EQUAL
+  | 13 => 82         -- SIGHASH
+  | _ => 739
 
-def slot (i : Fin 15) := 0x1b9cc + 4 * i.val
+def slot (i : Fin 15) := 0x1c028 + 4 * i.val
 
 def Table (domain : Nat → Prop) (m : RAM) (start : Nat) :=
   ∀ i : Fin 15, Mapped domain 4 (slot i) ∧
     readLE m 4 (slot i) = address (start + offset i.val) ∧
     address (start + offset i.val) < 2^31
 
-theorem Table.ofData (rom : Link.Rodata domain 0x1b658 bytes m)
-    (within : 944 ≤ bytes.length)
-    (words : ∀ i : Fin 15, readLE (Link.dataBytes bytes) 4 (884 + 4 * i.val) =
+theorem Table.ofData (rom : Link.Rodata domain 0x1bca0 bytes m)
+    (within : 964 ≤ bytes.length)
+    (words : ∀ i : Fin 15, readLE (Link.dataBytes bytes) 4 (904 + 4 * i.val) =
       address (start + offset i.val) ∧ address (start + offset i.val) < 2^31) :
     Table domain m start := by
   intro i
-  obtain ⟨mapped, word⟩ := rom.load (offset := 884 + 4 * i.val) (n := 4) (by omega)
+  obtain ⟨mapped, word⟩ := rom.load (offset := 904 + 4 * i.val) (n := 4) (by omega)
   rw [← Nat.add_assoc] at mapped word
   exact ⟨mapped, word.trans (words i).1, (words i).2⟩
 
@@ -51,17 +51,17 @@ def jump (op : Alu) (w : Registers) (dest : Nat) :=
   let t := put w 9 (op.plus (w 13) 0)
   let shift := op.left (w 12) 2
   let t := put (put t 11 shift) 13 0x1c000
-  let addr := op.plus 0x1c000 (2^64-1588)
+  let addr := op.plus 0x1c000 40
   let t := put (put t 13 addr) 11 (op.plus addr shift)
   put t 11 (op.signed 32 dest)
 
 structure Entry (code : List Insn) (start : Nat) : Prop extends Layout code start where
   guard : ∀ op w, runSegment code op 5 (start+9) w =
     let t := test op w
-    if op.plus 0 14 < w 12 then .tail (address (start+688)) t
+    if op.plus 0 14 < w 12 then .tail (address (start+739)) t
     else .tail (address (start+14)) t
   select : ∀ op w, runSegment code op 7 (start+14) w =
-    .read 4 (op.plus (op.plus (op.plus 0x1c000 (2^64-1588)) (op.left (w 12) 2)) 0) fun dest =>
+    .read 4 (op.plus (op.plus (op.plus 0x1c000 40) (op.left (w 12) 2)) 0) fun dest =>
       let t := jump op w dest
       dispatch code.length (jalrTarget (t 11) 0) t (runSegment code op 0)
 
@@ -71,7 +71,7 @@ private theorem indirect (code : Entry (loadLinked text 0) start) (image : Link.
     Link.AtPC text domain s (fuel+7) (start+offset i.val)
       (jump rv w (address (start+offset i.val))) m := by
   have addr : ∀ j : Fin 15,
-      rv.plus (rv.plus (rv.plus 0x1c000 (2^64-1588)) (rv.left j.val 2)) 0 = slot j := by
+      rv.plus (rv.plus (rv.plus 0x1c000 40) (rv.left j.val 2)) 0 = slot j := by
     decide +kernel
   obtain ⟨mapped, word, small⟩ := table i
   apply hit.then_segment image (by decide)

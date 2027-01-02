@@ -1,7 +1,7 @@
 import WalkExecAllPathPay
 import WalkExecAllPathFinish
 
-/-! The five fixed operands describe both stream and register nodes.
+/-! Both PATH encodings can refer to a stream or register node.
   Connect the charged spans to the optional leaf and all sibling levels. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
@@ -24,20 +24,25 @@ variable {svc : Link.Services} {effects : ReleaseControl.Effects State} {defs : 
 theorem BaseHandler.path
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (code : PathCode (loadLinked e.text 0) sites.hash writer)
-    (select : HashOp.SelectCode (loadLinked e.text 0) sites.hash sites.byte sites.operand)
-    (read : PathReadCode (loadLinked e.text 0) sites.hash sites.byte sites.operand)
+    (select : HashOp.SelectCode (loadLinked e.text 0) sites.hash sites.byte)
+    (read : PathReadCode (loadLinked e.text 0) sites.hash sites.byte sites.source)
     (input : PathNodeCode (loadLinked e.text 0) sites.hash sites.source take)
     (fee : PathFeeCode (loadLinked e.text 0) sites.hash)
     (write : StepWriter e lengths storage writer)
     (installed : InstalledServices e svc) (model : PathEffects svc.context effects) :
     ServiceBaseBody svc e (Cells e lengths storage) effects defs sites 7 := by
   intro k pos b args rest st s a z work calls cursor w t r m family paid before initial ready
-  obtain ⟨preSel, indexSel, mode, packed, sel, rfl⟩ := pathFields initial.fields family
+  obtain ⟨f, rfl⟩ := pathFields initial.fields family
   have charged := handler.payPath code.layout fee code.init select read input family paid
     before initial ready
-  rw [model.run k.ids pos b preSel indexSel mode packed sel (dispatchState st) family
-    paid.data.2.clean, pathResult.setup]
-  cases setup : pathSetup k.ids.head? preSel indexSel mode packed sel (dispatchState st) with
+  rw [model.run k.ids pos b f (dispatchState st) family paid.data.2.clean]
+  by_cases canonical : f.canonical
+  case neg =>
+    rw [if_neg canonical] at charged ⊢
+    exact Link.ThroughServices.done charged
+  rw [if_pos canonical] at charged ⊢
+  rw [pathResult.setup]
+  cases setup : pathSetup k.ids.head? f.pre f.index f.mode f.widths f.node (dispatchState st) with
   | none =>
     rw [setup] at charged
     exact Link.ThroughServices.done charged

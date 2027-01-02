@@ -1,3 +1,4 @@
+import RegScript.RV.Verifier.Indexed
 import Verifier
 import ExecSliceChargeCode
 
@@ -8,8 +9,9 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem slice_charge_code : SliceOp.ChargeCode code 3950 := by
-  constructor <;> intros <;> rfl
+theorem slice_charge_code : SliceOp.ChargeCode code 4153 := by
+  constructor <;> intros <;> rw [Indexed.replay_eq] <;> rfl
+
 
 run_cmd auditExecution (allowPlatform := true)
 

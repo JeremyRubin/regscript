@@ -20,7 +20,19 @@ static uint8_t field(RsSpan data, size_t bit, unsigned width)
 bool rs_packed_slice(Machine *m, Reader *r, unsigned form, unsigned dst)
 {
     RsSlice spec;
+    size_t start = r->pos;
     if (!rs_slice_fields(r, form, &spec) || !spec.width || spec.width > RS_VALUE_BYTES) return false;
+    if (form == RS_SLICE_SHORT) {
+        unsigned tag = r->bytes.data[start];
+        if ((tag & 15) == 15) {
+            if (tag >= 64 && tag < 128 && (spec.length < 2 || spec.length > 56)) return false;
+        } else {
+            unsigned mode = tag & 0xf0;
+            if (mode == 0x30 && ((spec.start < 64 && spec.length == 1) || (!spec.start &&
+                    spec.length >= 2 && spec.length <= 56))) return false;
+            if ((mode == 64 || mode == 192) && !spec.start && spec.length && spec.length <= 48) return false;
+        }
+    }
     if (spec.indexed) {
         if (!m->in_loop) return false;
         spec.start += m->ordinal * spec.length;
@@ -58,8 +70,12 @@ static bool digits(Machine *m, Reader *r, unsigned dst)
     RsSpan value;
     uint8_t offset, width, count, result[64];
     uint8_t hi, lo;
-    if (!rs_byte(r, &hi) || !rs_byte(r, &lo) || !rs_byte(r, &offset) || !rs_source(m, hi >> 1,
-            &value)) return false;
+    if (!rs_byte(r, &hi) || !rs_byte(r, &lo)) return false;
+    if (hi >= 0x62 && hi <= 0x7f) {
+        hi -= 0x62;
+        offset = 0;
+    } else if (!rs_byte(r, &offset) || (hi < 30 && !offset)) return false;
+    if (!rs_source(m, hi >> 1, &value)) return false;
     count = (((hi & 1) << 5) | (lo >> 3)) + 1;
     width = (lo & 7) + 1;
     if (offset + (size_t)width * count > 8 * value.len || !debit(m, count)) return false;
@@ -94,9 +110,12 @@ static uint64_t read_uint(RsSpan bytes)
 static bool join_bits(Machine *m, Reader *r, unsigned dst)
 {
     RsSpan high, low;
-    uint8_t shift, width;
-    if (!rs_operand(m, r, &high) || !rs_operand(m, r, &low) || high.len > 8 || low.len > 8 ||
-            !rs_byte(r, &shift) || !rs_byte(r, &width) || shift > 64) return false;
+    uint8_t x, y, shift;
+    if (!rs_byte(r, &x) || !rs_byte(r, &y) || !rs_byte(r, &shift)) return false;
+    unsigned width = 1 + (x >> 7) + (y >> 7 << 1) + (shift >> 7 << 2);
+    shift &= 127;
+    if (shift > 64 || !rs_source(m, x & 127, &high) || !rs_source(m, y & 127, &low) ||
+            high.len > 8 || low.len > 8) return false;
     uint64_t a = read_uint(high), b = read_uint(low);
     if (shift == 64) return a == 0 && write_uint(m, dst, b, width, false);
     if (b >> shift || a > (UINT64_MAX >> shift)) return false;
@@ -126,8 +145,13 @@ static bool join(Machine *m, Reader *r, unsigned dst)
 static bool reduce_bytes(Machine *m, Reader *r, unsigned dst)
 {
     RsSpan left, right = {0};
-    uint8_t source, flags;
-    if (!rs_operand(m, r, &left) || !rs_byte(r, &source) || !rs_byte(r, &flags)) return false;
+    uint8_t lhs, source, flags;
+    if (!rs_byte(r, &lhs) || !rs_byte(r, &source)) return false;
+    if (lhs & 128) {
+        flags = source & 7;
+        source >>= 3;
+    } else if (!rs_byte(r, &flags) || (flags < 8 && source < 32)) return false;
+    if (!rs_source(m, lhs & 127, &left)) return false;
     if ((flags & 128) && (!rs_source(m, source, &right) || right.len != left.len)) return false;
     unsigned mode = (flags >> 3) & 15;
     return mode < 6 && write_uint(m, dst, rs_reduce(mode, left, right.data, source), (flags & 7) + 1,
@@ -149,17 +173,16 @@ static bool verify_equal(Machine *m, Reader *r, unsigned dst)
 /* END Lean: verify_equal */
 
 /* Position is relative to the complete program, even for a routine reader. */
-enum { CODEPOSITION = 0x40, REGISTER_TYPE = 0x10 };
-
 /* BEGIN Lean: sighash */
 static bool sighash(Machine *m, Reader *r, unsigned dst)
 {
     uint8_t operand;
     if (!rs_byte(r, &operand) || !debit(m, 25)) return false;
-    uint8_t flag = operand & ~CODEPOSITION;
-    if (flag >= REGISTER_TYPE && flag < REGISTER_TYPE + RS_REGISTERS) {
+    uint8_t flag = (operand & 3) | (operand & 4) << 5;
+    bool positioned = operand < 16 ? (operand & 8) != 0 : operand >= 32;
+    if (operand >= 16) {
         RsSpan value;
-        if (!rs_source(m, flag - REGISTER_TYPE, &value) || value.len != 1) return false;
+        if (!rs_source(m, operand & 15, &value) || value.len != 1) return false;
         flag = value.data[0];
     }
     unsigned index;
@@ -167,7 +190,7 @@ static bool sighash(Machine *m, Reader *r, unsigned dst)
     else if (flag >= 0x81 && flag <= 0x83) index = flag - 0x81u + 4;
     else return false;
     uint32_t position = UINT32_MAX;
-    if (operand & CODEPOSITION) position = rs_program_position(m, r, r->pos - 2);
+    if (positioned) position = rs_program_position(m, r, r->pos - 2);
     if (m->cached_position != position) {
         m->cached_position = position;
         m->cached_flags = 0;

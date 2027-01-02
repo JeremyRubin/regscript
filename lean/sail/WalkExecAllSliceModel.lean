@@ -1,12 +1,14 @@
 import ExecSliceOutput
 import WalkExecAllConstantModel
 import WalkSliceModel
+import ExecSliceDecodeCompact
+import ExecSliceCanonical
 import RegScript.ReleaseSlice
 import RegScript.Base
 
 /-! PROGRAM selects the complete decoded leaf. Scalar slices extract a
   big-endian field, counting the offset and length in bytes or bits.
-  All three formats charge by output width. -/
+  Every encoding charges by output width. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
@@ -31,10 +33,19 @@ def sliceResult (program : Bytes) (ord : Option Nat) (b : UInt8) (f : Fields) (s
     else (sliceValue program ord f start st).bind fun xs =>
       writeValue {st with remaining := st.remaining-(f.width+7)/8} b xs
 
+inductive SliceInstruction (b : UInt8) : Bytes → Form → Bytes → Prop where
+  | short {raw : Bytes} (family : b.toNat/16 = 3) : SliceInstruction b raw .short raw
+  | policy {kind : UInt8} {form : Form} {raw : Bytes} (family : b.toNat/16 = 11)
+      (tag : ReleaseSliceFields.policyForm kind = some form) :
+      SliceInstruction b (kind::raw) form raw
+
 structure SliceEffects (program : Bytes) (effects : ReleaseControl.Effects State) : Prop where
-  run : ∀ (ords : List Nat) (pos : Nat) (b : UInt8) (args : Bytes) (f : Fields) (st : State),
-    ReleaseSliceFields.instruction b args = some f → st.code = [] →
-    effects.ordinary ords pos b args st = sliceResult program ords.head? b f st
+  run : ∀ (ords : List Nat) (pos : Nat) (b : UInt8) (args : Bytes)
+      (form : Form) (raw : Bytes) (f : Fields) (st : State),
+    SliceInstruction b args form raw → SliceOp.decodeWire form raw = some f → st.code = [] →
+    effects.ordinary ords pos b args st =
+      if SliceOp.invalid form (raw.headD 0) f then none
+      else sliceResult program ords.head? b f st
 
 structure SliceBounds (f : Fields) : Prop where
   start : f.start < 2^22
@@ -94,33 +105,21 @@ private theorem decoded (read : ReleaseSliceFields.decode form args = some f) :
     contradiction
   · contradiction
 
-theorem SliceBounds.decode (read : ReleaseSliceFields.decode form args = some f) :
-    SliceBounds f := (decoded read).2
-
-theorem sliceInstruction (read : ReleaseSliceFields.instruction b args = some f) :
-    (b.toNat/16 = 3 ∧ args.length = 3 ∧ ReleaseSliceFields.decode .short args = some f) ∨
-    (b.toNat/16 = 11 ∧ ∃ kind form raw, args = kind::raw ∧
-      ReleaseSliceFields.policyForm kind = some form ∧ raw.length = ReleaseSliceFields.size form ∧
-      ReleaseSliceFields.decode form raw = some f) := by
-  unfold ReleaseSliceFields.instruction at read
-  split at read
-  · rename_i short
-    exact .inl ⟨short, (decoded read).1, read⟩
-  simp only [bind, guard, Option.bind_eq_some_iff] at read
-  split at read
-  · rename_i family
-    cases args with
-    | nil => simp at read
-    | cons kind raw =>
-      simp only [Option.bind_eq_some_iff] at read
-      obtain ⟨_, _, form, tag, spec⟩ := read
-      exact .inr ⟨family, kind, form, raw, rfl, tag, (decoded spec).1, spec⟩
-  simp [failure] at read
-
-theorem SliceBounds.instruction (read : ReleaseSliceFields.instruction b args = some f) :
+theorem SliceBounds.decode (read : SliceOp.decodeWire form args = some f) :
     SliceBounds f := by
-  rcases sliceInstruction read with ⟨_, _, spec⟩ | ⟨_, _, _, _, _, _, _, spec⟩ <;>
-    exact SliceBounds.decode spec
+  unfold SliceOp.decodeWire at read
+  split at read
+  · split at read <;> try contradiction
+    rename_i a b _
+    cases read
+    have := SliceOp.field_lt a b
+    unfold SliceOp.compactFields
+    repeat' split
+    all_goals constructor <;> simp <;> omega
+  exact (decoded read).2
+
+theorem sliceSize (read : ReleaseSliceFields.decode form args = some f) :
+    args.length = ReleaseSliceFields.size form := (decoded read).1
 
 theorem SliceBounds.offset (bounds : SliceBounds f)
     (small : ∀ i, ord = some i → i < 256) (hit : f.offset ord = some start) :

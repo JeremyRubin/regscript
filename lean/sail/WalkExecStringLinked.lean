@@ -1,5 +1,5 @@
 import WalkExecStringCode
-import WalkExecConstantLinked
+import VerifierWalkBase
 
 /-! Bind the string debit, writer call and result branch to rs_walk_step. -/
 namespace RegScript.RV64.SailProof
@@ -14,11 +14,12 @@ open Verifier WalkBatch.Preflight
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem exec_string : StringCode code walkStart 3117 := by
+theorem exec_string : StringCode code walkStart 3320 := by
   constructor
   · rw [Indexed.replay_eq]; intros; rfl
   · rw [Indexed.replay_eq]; intros; rfl
   · rw [Indexed.direct_eq]; rfl
+  · rw [Indexed.replay_eq]; intros; rfl
   · rw [Indexed.replay_eq]; intros; rfl
 
 end

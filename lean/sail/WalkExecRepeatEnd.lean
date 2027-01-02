@@ -40,7 +40,7 @@ theorem EndAt.decrement
       (repeatFrame cur x ids left :: frames) (ord.toNat::ids))
     (code : Continuations text start) :
     ∃ u, Loop w (x.stop cur.len) frames.length ids.length u ∧
-      Link.AtPC text domain t 27 (if left = 0 then start+147 else start+27)
+      Link.AtPC text domain t 29 (if left = 0 then start+157 else start+29)
         u (counted w frames.length left m) := by
   obtain ⟨slot, _⟩ := atEnd.state.frames
   exact code.count.enter code.toRanges atEnd.ready atEnd.ram atEnd.abi atEnd.input

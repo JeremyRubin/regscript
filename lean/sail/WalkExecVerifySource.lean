@@ -37,9 +37,9 @@ theorem PolicyRead.range (same : PolicyRead v a m) : RangeWrites v a m :=
   fun k scratch cursor _ _ => same k (by omega) (by omega)
 
 theorem ExecutionState.operandInputsWithin {depth : Nat}
-    (state : ExecutionState domain v m (caller 11) program count 0x1b658 bytes work calls cur fs)
+    (state : ExecutionState domain v m (caller 11) program count 0x1bca0 bytes work calls cur fs)
     (entry : DequeCaller domain v caller pc) (data : SourceOp.Data bytes)
-    (rom : 0x1b658+bytes.length ≤ v 2-depth ∨ v 2+22576 ≤ 0x1b658)
+    (rom : 0x1bca0+bytes.length ≤ v 2-depth ∨ v 2+22576 ≤ 0x1bca0)
     (writes : ∀ i, (i < v 2-depth ∨ v 2 ≤ i) → (i < v 2+10104 ∨ v 2+10112 ≤ i) → a i = m i)
     (machine : t 10 = v 10)
     (scratch : v 2-depth ≤ t 12 ∧ t 12+16 ≤ v 2) :
@@ -68,11 +68,11 @@ theorem ExecutionState.operandInputsWithin {depth : Nat}
   exact fun k lo hi => writes k (by omega) (by omega)
 
 theorem ExecutionState.operandInputs {depth : Nat}
-    (state : ExecutionState domain v m (caller 11) program count 0x1b658 bytes work calls cur fs)
+    (state : ExecutionState domain v m (caller 11) program count 0x1bca0 bytes work calls cur fs)
     (entry : DequeCaller domain v caller pc) (data : SourceOp.Data bytes)
-    (rom : 0x1b658+bytes.length ≤ v 2-depth ∨ v 2+22576 ≤ 0x1b658)
+    (rom : 0x1bca0+bytes.length ≤ v 2-depth ∨ v 2+22576 ≤ 0x1bca0)
     (writes : PolicyRead v a m) (machine : t 10 = v 10)
-    (scratch : v 2-depth ≤ t 12 ∧ t 12+16 ≤ v 2) (deep : 736 ≤ depth := by decide) :
+    (scratch : v 2-depth ≤ t 12 ∧ t 12+16 ≤ v 2) (deep : 752 ≤ depth := by decide) :
     SourceOp.Inputs domain t a (currentOrdinal v m) :=
   state.operandInputsWithin entry data rom (fun i block pos => writes i (by omega) pos)
     machine scratch

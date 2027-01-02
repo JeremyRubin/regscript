@@ -16,7 +16,7 @@ variable {domain : Nat → Prop} {v u w : Registers} {pc p len start site byte f
 
 theorem Reader.right (r : Reader text start site byte) (h : Caller domain v pc p len)
     (hit : Link.AtPC text domain s fuel (site+15) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+244))
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+240))
     (input : OperandReader (v 12) p len a bs) (mode : w 18 ≠ 0) (rd : w 19 = v 12)
     (left : readLE a 1 (layout.bottom v+39) = x.toNat) :
     OperandStep text domain s v pc p len m (scanned (x::bs)) := by
@@ -45,7 +45,7 @@ theorem Reader.right (r : Reader text start site byte) (h : Caller domain v pc p
 
 theorem Reader.read (r : Reader text start site byte) (h : Caller domain v pc p len)
     (hit : Link.AtPC text domain s fuel site u a)
-    (frame : Frame domain v pc u a) (link : u 1 = address (start+244))
+    (frame : Frame domain v pc u a) (link : u 1 = address (start+240))
     (input : OperandReader (v 12) p len a bs) (same : Outside v a m)
     (rd : u 11 = v 12) (mode : u 13 = v 11) (scan : v 11 ≠ 0) :
     OperandStep text domain s v pc p len m (scanned bs) := by

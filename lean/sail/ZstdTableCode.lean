@@ -16,16 +16,16 @@ def advance (op : Alu) (w : Registers) (src : Nat) :=
   put (put (put w 10 src) 13 (op.plus (w 13) (2^64-1))) 14 (op.plus src 1)
 
 def alphabetPtr (op : Alu) (w : Registers) (x : Nat) :=
-  let base := op.plus 0x1c000 1808
-  put (put (put (put w 10 x) 11 0x1c000) 11 base) 11 (op.plus base (w 16))
+  let base := op.plus 0x1d000 (2^64-656)
+  put (put (put (put w 10 x) 11 0x1d000) 11 base) 11 (op.plus base (w 16))
 
 def defaults (op : Alu) (w : Registers) :=
-  let logs := op.plus 0x1c000 1832
+  let logs := op.plus 0x1d000 (2^64-632)
   let index := op.left (w 13) 3
-  let pointers := op.plus 0x1c000 1856
-  let sizes := op.plus 0x1c000 1844
-  let t := put (put (put (put (put w 10 0x1c000) 10 logs) 13 index) 11 0x1c000) 11 pointers
-  let u := put (put (put t 13 (op.plus pointers index)) 11 0x1c000) 11 sizes
+  let pointers := op.plus 0x1d000 (2^64-608)
+  let sizes := op.plus 0x1d000 (2^64-620)
+  let t := put (put (put (put (put w 10 0x1d000) 10 logs) 13 index) 11 0x1d000) 11 pointers
+  let u := put (put (put t 13 (op.plus pointers index)) 11 0x1d000) 11 sizes
   put (put u 10 (op.plus logs (w 16))) 16 (op.plus sizes (w 16))
 
 def builder (op : Alu) (w : Registers) (log data size : Nat) :=
@@ -33,9 +33,9 @@ def builder (op : Alu) (w : Registers) (log data size : Nat) :=
   put (put t 10 (op.plus (w 12) 0)) 12 (op.plus data 0)
 
 def limits (op : Alu) (w : Registers) :=
-  let logs := op.plus 0x1c000 1820
-  let sizes := op.plus 0x1c000 1808
-  let t := put (put (put (put w 10 0x1c000) 10 logs) 13 0x1c000) 13 sizes
+  let logs := op.plus 0x1d000 (2^64-644)
+  let sizes := op.plus 0x1d000 (2^64-656)
+  let t := put (put (put (put w 10 0x1d000) 10 logs) 13 0x1d000) 13 sizes
   put (put t 10 (op.plus logs (w 16))) 16 (op.plus sizes (w 16))
 
 def reader (op : Alu) (w : Registers) (log size : Nat) :=

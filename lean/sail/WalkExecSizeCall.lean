@@ -1,125 +1,82 @@
-import WalkExecMoveEntry
-import WalkExecVerifyRun
-import WalkExecCallHeader
+import WalkExecUnaryCall
 import ExecPolicySizeRun
 
-/-! SIZE consumes a kind and selector, then writes either the decoded
-  program length or the length of a resolved source. The dispatch
-  debit stands unchanged in either case. -/
-namespace RegScript.RV64.SailProof.WalkBatch.Preflight
+/-! Resolve SIZE using the local reader. The saved program position
+already accounts for an escaped selector when present. -/
+namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
+
+open BatchId Verifier
 
 noncomputable section
 
-set_option maxRecDepth 32768
+set_option maxRecDepth 8192
 set_option maxHeartbeats 1200000
 
-open Verifier CSource.Charge ReleaseBatch
+open ReleaseBatch ReleaseControl CSource.Charge
 
-variable {domain : Nat → Prop} {s : Cpu} {v w caller : Registers} {m : RAM}
-  {text bytes : List Nat} {pc site start byte policy owner count workspace width : Nat}
-  {operand source writer cell word : Nat} {program bs : Bytes} {b sel : UInt8}
-  {work : Work} {calls : UInt32} {cur : Suspended} {fs : List Suspended}
-  {l : BatchId.Site} {take reader : Nat}
-  {file : Register → Bytes} {banks : List ReleaseMachine.Bank}
+variable {e : Main} {k : Scope} {st : State} {s : Cpu} {w t : Registers}
+  {a z h m : RAM} {lengths storage slots pos cursor : Nat} {b tag sel op fmt : UInt8}
+  {work : Work} {calls : UInt32} {args tail rest : Bytes} {site : BatchId.Site} {sites : BaseSites}
+  {byte policy take reader writer cell : Nat} {effects : ReleaseControl.Effects State}
+  {defs : List Routine}
 
-theorem Instruction.sizeCall
-    (step : Instruction text domain s v w caller pc m site start owner program count 0x1b658 bytes
-      work calls cur fs b (11::sel::bs))
-    (code : ControlCode text bytes 0x1b658 site start l policy take reader)
-    (dispatch : MoveCode text start byte policy)
-    (linked : PolicyOp.Size.Linked text bytes 0x1b658 policy operand source word)
-    (move : PolicyOp.Move.Linked text bytes policy operand source writer cell)
-    (access : SourceOp.AccessCode (loadLinked text 0) source)
-    (entry : DequeCaller domain v caller pc)
-    (space : MoveSpace domain v (caller 11) program.length bytes.length workspace width)
-    (head : cur.rest program = 11::sel::bs)
-    (reads : OperandReads text domain v m file banks)
-    (family : b.toNat / 16 = 11) (length : readLE m 8 (v 10+80) = program.length) :
-    match (if sel = 15 then some program.length
-           else (SourceOp.value file banks (currentOrdinal v m) sel).map List.length) with
-    | none => FailedRange text domain s v caller pc m site owner
+
+theorem BaseHandler.sizeCall {word : Nat}
+    (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
+    (unary : Unary.Linked e.text e.bytes e.addr e.start byte policy)
+    (linked : PolicyOp.Size.Linked e.text e.bytes e.addr policy sites.operand sites.source word)
+    (length : readLE e.initial 8 (e.v 10+80) = e.program.length)
+    (entered : UnaryEntry e policy k (pos+1+args.length) b 11 sel fmt rest s z
+      (Batch.unitCost work) (calls+1) w)
+    (paid : Paid e (invariant e (Cells e lengths storage)) k pos b
+      (args ++ rest) st s a z work calls cursor w) :
+    match (if sel = 15 then some e.program.length else (SourceOp.value st.registers st.banks k.ids.head? sel).map List.length) with
+    | none => e.result none s
     | some n =>
-      ∃ a z t, ReadStep v a m ∧
-        ExecutionState domain v a (caller 11) program count 0x1b658 bytes
-          work calls ((cur.afterId program).afterId program) fs ∧
-        WalkCaller domain v w t caller pc z site owner ∧
-        PackedCall domain w t (site+216) (start+541) b 11 z ∧ WalkSpills v a z ∧
-        PolicyOp.Size.AtWord text domain s t (start+541) word a n := by
-  obtain ⟨abi, input⟩ := step.call.active step.args entry step.state.driver
-  rw [head] at input
-  obtain ⟨z, same, data, selected⟩ := dispatch.readKind step.hit abi input family (by decide)
-  rw [show PackedPolicy.target 11 = 491 by decide +kernel] at selected
-  obtain ⟨_, t, call, hit⟩ := dispatch.transfer selected abi step.call.execute
-  obtain ⟨saved, writes, state, args⟩ := step.afterKind entry space head abi same data
-    call.toFrame call.machine call.reader
-  have stack := space.stack entry saved call
-  have machine := call.verifyMachine entry saved state.budget
+      ∃ m h t, ReadStep e.v m z ∧
+        ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length e.addr e.bytes
+          (Batch.unitCost work) (calls+1)
+          (k.reader e.activation e.dir (pos+1+args.length) rest) e.activation.stack ∧
+        WalkCaller e.domain e.v w t e.caller e.pc h e.site e.owner ∧
+        Unary.Call e.domain w t (e.site+216) e.start b 11 sel fmt h ∧ WalkSpills e.v m h ∧
+        PolicyOp.Size.AtWord e.text e.domain s t (e.start+595) word m n := by
+  have entry := handler.ctrl.entry
+  obtain ⟨t,h,_,saved,call,writes,current,hit⟩ := entered
+  obtain ⟨stack,machine,input⟩ := unaryInputs call saved entry handler.space current.budget
   have := stack.top
-  have := call.top
-  have := step.args.sp
-  have rd := call.reader.trans step.call.reader
+  have := input.rom
   have := machine.above
-  have := args.rom
-  have := space.rom
-  have target := call.machine.trans step.call.machine
-  have size : readLE z 8 (t 10+80) = program.length := by
-    rw [target]
+  have size : readLE h 8 (t 10+80) = e.program.length := by
     have := entry.top
     have := entry.high
     have := entry.machine
-    exact (read_same _ _ (fun i lo hi => writes i (by omega) (by omega))).trans length
-  have held : PolicyRead v (PolicyOp.verifyRAM t cur.len (sel::bs) z) z :=
-    fun i scratch pos => PolicyOp.verifyRAM.keep stack (by omega) (by omega)
-  obtain ⟨a, span, result⟩ := linked.run
-    (value := SourceOp.value file banks (currentOrdinal v m) sel)
-    move.move.entry move.image hit stack call.kind machine size args.header args.above args.below
-    args.wire args.input args.apart state.rom.toRodata (by omega) (by
-      intro u k machine out invoked next
-      have scratch : v 2-writerDepth ≤ u 12 ∧ u 12+16 ≤ v 2 := by rw [out]; omega
-      have input := state.operandInputs entry move.constants (by omega) held
-        (machine.trans target) scratch
-      rw [writes.before.ordinal entry] at input
-      exact reads (held.range.trans writes.range) (machine.trans target) scratch move.select
-        access move.image next invoked input)
-  have changed : PolicyRead v a z :=
-    fun i aware pos => (span i (by omega)).trans (held i aware pos)
-  split
-  · next missing =>
-      rw [missing] at result
-      have status := saved.packedPolicyStatus code.effect changed.spills result
-      exact ⟨_, changed.range.trans writes.range,
-        (status.failed code.finish.status code.finish.image (by decide) (by decide)).free
-          code.finish.status code.finish.exit code.finish.image⟩
-  next n found =>
-    rw [found] at result
-    refine ⟨a, z, t, fun i sp pos _ =>
-      (changed i (by omega) pos).trans (writes i (by omega) pos), ?_, saved, call,
-      changed.spills, result⟩
-    have := space.room
-    have := space.wire
-    have clear : PolicySpace v (caller 11) program.length 0x1b658 bytes.length :=
-      ⟨by omega, by omega, by omega⟩
-    apply changed.executed entry clear state
-    have cursor := state.driver.unread
-    have after := Suspended.rest_after head
-    rw [after] at cursor
-    have valid := state.driver.bounds.1
-    have stop := state.driver.bounds.2
-    simp only [Suspended.afterId] at stop
-    have := state.driver.data.bytes.small
-    rw [read_same _ _ (fun i lo hi => span i (by omega)), PolicyOp.verifyRAM,
-      OperandReader.advance, rd]
-    have pos : cur.len-(sel::bs).length+1 = ((cur.afterId program).afterId program).pos := by
-      change (cur.afterId program).len-(sel::bs).length+1 =
-        (cur.afterId program).pos + min 1 ((cur.afterId program).rest program).length
-      rw [after, List.length_cons]
-      rw [List.length_cons] at cursor
-      omega
-    rw [← pos]
-    exact read_store _ _ _ _ (by rw [List.length_cons]; omega)
+    rw [call.machine, saved.call.machine]
+    refine (read_same _ _ ?_).trans length
+    intro i lo hi
+    exact ((writes.before.trans paid.writes).control.range i (by omega) (by omega)
+      (by omega) (by omega)).trans (paid.before.metadata.pointer i (.inr (.inr ⟨by omega, hi⟩)))
+  obtain ⟨m,span,result⟩ := linked.run (value := SourceOp.value st.registers st.banks k.ids.head? sel)
+    handler.move.move.entry handler.move.image hit stack call.opCode machine size input.header
+    input.above input.below input.wire input.input input.apart current.rom.toRodata
+    (by rw [handler.origin]; omega) (by
+      exact fun ptr out arg next => handler.localRead paid saved call writes current stack
+        ptr out arg next)
+  have changed : PolicyOp.Pair.Scratch t m h := fun i area pos =>
+    (span i (by omega)).trans (PolicyOp.verifyRAM.keep stack area pos)
+  obtain ⟨spills,step,updated⟩ := afterUnary handler saved call writes current changed
+  have read : ReadStep e.v m a := fun i area pos fee =>
+    (step i area pos fee).trans (paid.writes i (by omega) pos fee)
+  cases found : (if sel = 15 then some e.program.length else (SourceOp.value st.registers st.banks k.ids.head? sel).map List.length) <;> rw [found] at result
+  · have ctrl := handler.control
+    have status := localPolicyStatus saved ctrl.effect unary spills result
+    exact paid.before.reject ⟨_, read.range,
+      (status.failed ctrl.finish.status ctrl.finish.image (by decide) (by decide)).free
+        ctrl.finish.status ctrl.finish.exit ctrl.finish.image⟩
+  exact ⟨m,h,t,step,updated,saved,call,spills,result⟩
+
 
 end
 
 run_cmd auditExecution (allowPlatform := true)
 
-end RegScript.RV64.SailProof.WalkBatch.Preflight
+end RegScript.RV64.SailProof.WalkBatch.Preflight.Replay

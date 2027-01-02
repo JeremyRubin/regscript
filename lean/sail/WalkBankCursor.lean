@@ -21,7 +21,7 @@ variable {domain : Nat → Prop} {v u w t : Registers} {pc p len start site byte
 structure Cell (domain : Nat → Prop) (v : Registers) (m : RAM) (size ptr value : Nat) : Prop where
   fits : ptr+size ≤ 2^64
   mapped : Mapped domain size ptr
-  stack : ptr+size ≤ v 2-4000 ∨ v 2 ≤ ptr
+  stack : ptr+size ≤ v 2-4016 ∨ v 2 ≤ ptr
   reader : ptr+size ≤ v 12+16 ∨ v 12+24 ≤ ptr
   value : readLE m size ptr = value
 
@@ -38,7 +38,7 @@ theorem Cell.read {size ptr value : Nat} (f : Cell domain v m size ptr value)
 
 theorem Reader.miss (r : Reader text start site byte take word cursor)
     (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (cursor+39) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+463))
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+572))
     (back : w 1 = address (site+61)) :
     Step text domain s v pc p len m wire none := by
   obtain ⟨_, code⟩ := r.cursor

@@ -13,7 +13,7 @@ def active (op : Opcode) (tx : Extensions.TxGet.Context) (os : List Nat) (dst : 
   match op with
   | .trim => trim os
   | .loadPath => region fun id => readNumber os (loadPath tx id)
-  | .txGet => nextByte fun _ => txGet tx os dst
+  | .txGet => txGet tx os dst
   | .stream => activeStream os dst
   | .join => activeJoin os dst
   | .chain => activeChain os dst
@@ -28,7 +28,7 @@ theorem active_eq (env : BVExpr.Assignment) (op : Opcode) (host : Host)
   cases op with
   | trim => exact trim_eq os
   | loadPath => exact region_eq fun id => readNumber_eq os (loadPath_eq tx id)
-  | txGet => exact nextByte_eq fun _ => txGet_eq tx os dst
+  | txGet => exact txGet_eq tx os dst
   | stream => exact activeStream_eq os dst
   | join => exact activeJoin_eq os dst
   | chain => exact activeChain_eq host os dst sha
@@ -46,9 +46,12 @@ end Frame
 
 def activeOrdinary (tx : Extensions.TxGet.Context) : Ordinary := fun host os offset head args =>
   match Extensions.opcode head args with
-  | some op => Frame.active op tx os (head.toNat % 16) args
+  | some op =>
+    match op.operands args with
+    | some fields => Frame.active op tx os (head.toNat % 16) fields
+    | none => fun _ => .reject
   | none =>
-    match Extensions.Alu.operands head args with
+    match Extensions.Packing.operands head args with
     | some (h, operands) => ordinary host os offset h operands
     | none => fun _ => .reject
 
@@ -68,9 +71,13 @@ theorem activeBackend_eq (tx : Extensions.TxGet.Context) (host : Host) (w : Vect
   intro os offset head args s t h
   simp only [activeOrdinary, Extensions.services]
   cases Extensions.opcode head args with
-  | some op => exact Frame.active_eq _ op host sha tx os _ args s t h
+  | some op =>
+    dsimp only
+    cases op.operands args with
+    | none => exact .none
+    | some fields => exact Frame.active_eq _ op host sha tx os _ fields s t h
   | none =>
-    cases Extensions.Alu.operands head args with
+    cases Extensions.Packing.operands head args with
     | none => exact .none
     | some pair => exact ordinary_eq sha sig os offset pair.1 pair.2 s t h
 

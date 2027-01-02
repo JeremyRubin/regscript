@@ -13,7 +13,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem input_debit : Input.DebitCode code inputBase 409 2306 := by
+theorem input_debit : Input.DebitCode code inputBase 409 2509 := by
   exact ⟨fun _ _ => rfl, fun _ _ => rfl, by decide +kernel,
     fun _ _ => rfl, by decide +kernel, fun _ _ => rfl⟩
 

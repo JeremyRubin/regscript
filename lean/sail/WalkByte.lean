@@ -1,7 +1,7 @@
 import WalkCommon
 
 /-! The byte calls in rs_walk_step write into the low 56 bytes of the
-  stack frame. The five spills must survive even when a callee returns EOF. -/
+  stack frame. The seven spills must survive even when a callee returns EOF. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 
 open BatchId Verifier

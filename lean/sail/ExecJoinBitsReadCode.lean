@@ -1,50 +1,58 @@
 import ExecBaseByte
 import ExecPolicyVerifyExit
 
-/-! After the two operand calls JOIN_BITS checks both lengths, loads
-  the shift and output width, then rejects shifts above 64. All early
-  exits have a zero status in a0 at the common epilogue. -/
+/-! JOIN_BITS reads the three packed bytes before calling rs_source
+  twice. Registers s2 through s4 retain the high width bits. -/
 namespace RegScript.RV64.SailProof.BaseOp
 
 noncomputable section
 
-def JoinScratch (v : Registers) (a m : RAM) :=
-  ∀ i, (i < base v+1560 ∨ base v+1584 ≤ i) → (i < v 11+16 ∨ v 11+24 ≤ i) → a i = m i
+structure JoinFields (w : Registers) (l r shift : UInt8) : Prop where
+  raw : w 18 = shift.toNat
+  high : w 19 = l.toNat
+  low : w 20 = r.toNat
 
-namespace JoinRead
-
-def checked (code : List Insn) (pc exit : Nat) :=
-  ∀ op w, runSegment code op 3 pc w =
+structure JoinRead (code : List Insn) (start byte source : Nat) : Prop where
+  present : ∀ w, runSegment code rv 1 (start+136) w =
+    if w 10 = 0 then .tail (address (start+739)) w else .tail (address (start+137)) w
+  right : ByteCall code (start+137) 1583 byte
+  checked : ∀ w, runSegment code rv 1 (start+141) w =
+    if w 10 = 0 then .tail (address (start+739)) w else .tail (address (start+142)) w
+  amount : ByteCall code (start+142) 1559 byte
+  valid : ∀ w, runSegment code rv 1 (start+146) w =
+    if w 10 = 0 then .tail (address (start+739)) w else .tail (address (start+147)) w
+  limit : ∀ op w, runSegment code op 7 (start+147) w =
+    .read 1 (op.plus (w 2) 1559) fun shift =>
+    .read 1 (op.plus (w 2) 1560) fun hi =>
+    .read 1 (op.plus (w 2) 1583) fun lo =>
+      let x := op.mask shift 127
+      let t := put (put (put (put (put w 18 shift) 19 hi) 20 lo) 10 x) 11 (op.plus 0 64)
+      .write 1 (op.plus (w 2) 1559) (op.byte x) <|
+        if t 11 < x then .tail (address (start+738)) t else .tail (address (start+154)) t
+  first : ∀ op w, runSegment code op 3 (start+154) w =
+    let t := put (put w 11 (op.mask (w 19) 127)) 12 (op.plus (w 2) 528)
+    .tail (address (start+157)) (put t 10 (op.plus (w 8) 0))
+  firstCall : Replay.callTarget code (start+157) = some (address source)
+  firstPC : address (start+159) < 2^64
+  leftOK : ∀ w, runSegment code rv 1 (start+159) w =
+    if w 10 = 0 then .tail (address (start+739)) w else .tail (address (start+160)) w
+  second : ∀ op w, runSegment code op 4 (start+160) w =
+    .read 1 (op.plus (w 2) 1583) fun lo =>
+      let t := put (put (put w 10 lo) 11 (op.mask lo 127)) 12 (op.plus (w 2) 8)
+      .tail (address (start+164)) (put t 10 (op.plus (w 8) 0))
+  secondCall : Replay.callTarget code (start+164) = some (address source)
+  secondPC : address (start+166) < 2^64
+  rightOK : ∀ op w, runSegment code op 3 (start+166) w =
     let t := put (put w 11 (op.plus (w 10) 0)) 10 (op.plus 0 0)
-    if t 11 = 0 then .tail (address exit) t else .tail (address (pc+3)) t
-
-end JoinRead
-
-structure JoinRead (code : List Insn) (start byte operand : Nat) : Prop where
-  first : ∀ w, runSegment code rv 1 (start+205) w =
-    if w 10 = 0 then .tail (address (start+688)) w else .tail (address (start+206)) w
-  args : ∀ op w, runSegment code op 3 (start+206) w =
-    let t := put (put w 12 (op.plus (w 2) 8)) 10 (op.plus (w 8) 0)
-    .tail (address (start+209)) (put t 11 (op.plus (w 18) 0))
-  call : Replay.callTarget code (start+209) = some (address operand)
-  right : JoinRead.checked code (start+211) (start+688)
-  high : ∀ op w, runSegment code op 3 (start+214) w =
+    if t 11 = 0 then .tail (address (start+739)) t else .tail (address (start+169)) t
+  high : ∀ op w, runSegment code op 3 (start+169) w =
     .read 8 (op.plus (w 2) 536) fun len =>
       let t := put (put w 12 len) 11 (op.plus 0 8)
-      if t 11 < len then .tail (address (start+688)) t else .tail (address (start+217)) t
-  low : ∀ op w, runSegment code op 2 (start+217) w =
+      if t 11 < len then .tail (address (start+739)) t else .tail (address (start+172)) t
+  low : ∀ op w, runSegment code op 2 (start+172) w =
     .read 8 (op.plus (w 2) 16) fun len =>
-      let t := put w 12 len
-      if w 11 < len then .tail (address (start+688)) t else .tail (address (start+219)) t
-  shift : ByteCall code (start+219) 1560 byte
-  present : ∀ w, runSegment code rv 1 (start+223) w =
-    if w 10 = 0 then .tail (address (start+688)) w else .tail (address (start+224)) w
-  width : ByteCall code (start+224) 1583 byte
-  last : JoinRead.checked code (start+228) (start+688)
-  limit : ∀ op w, runSegment code op 3 (start+231) w =
-    .read 1 (op.plus (w 2) 1560) fun n =>
-      let t := put (put w 11 n) 12 (op.plus 0 64)
-      if t 12 < n then .tail (address (start+688)) t else .tail (address (start+234)) t
+      let t := put w 13 len
+      if w 11 < len then .tail (address (start+739)) t else .tail (address (start+174)) t
 
 end
 

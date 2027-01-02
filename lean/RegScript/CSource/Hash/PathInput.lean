@@ -3,16 +3,21 @@ import RegScript.CSource.Hash.Chain
 namespace RegScript.CSource.HashPath
 open ValueOperand HashOperand RestrictedC.Verifier
 
-private def reads : Tree → Bool
+private def header : Tree → Bool
   | .node "BinaryOperator ||:int" [.node "BinaryOperator ||:int" [
-      .node "BinaryOperator ||:int" [.node "BinaryOperator ||:int" [
-        .node "BinaryOperator ||:int" [a,b],.node "UnaryOperator !:int" [.node "CallExpr:_Bool" [
-          .node "ImplicitCastExpr FunctionToPointerDecay:_Bool (*)(RsSpan, uint64_t *)"
-            [.node "DeclRefExpr FunctionDecl read_integer:_Bool (RsSpan, uint64_t *)" []],
-          x,.node "UnaryOperator &:uint64_t *" [i]]]],m],w],s] =>
-    operand "prefix" a && operand "index_bytes" b && loaded "index_bytes" "RsSpan" x &&
-    variableRef "index" "uint64_t" i && readByte "mode" m && readByte "widths" w && readByte "selector" s
+      .node "BinaryOperator ||:int" [p,ix],m],w] =>
+    readByte "p" p && readByte "ix" ix && readByte "mode" m && readByte "widths" w
   | _ => false
+
+private def reads : Tree → Option Unit
+  | .node "BinaryOperator ||:int" [.node "BinaryOperator ||:int" [a,b],
+      .node "UnaryOperator !:int" [.node "CallExpr:_Bool" [
+        .node "ImplicitCastExpr FunctionToPointerDecay:_Bool (*)(RsSpan, uint64_t *)"
+          [.node "DeclRefExpr FunctionDecl read_integer:_Bool (RsSpan, uint64_t *)" []],
+        x,.node "UnaryOperator &:uint64_t *" [i]]]] => do
+    guard (maskedSource "prefix" "p" a && loaded "ix" "uint8_t" (← source "index_bytes" b) &&
+      loaded "index_bytes" "RsSpan" x && variableRef "index" "uint64_t" i)
+  | _ => none
 
 private def mode (op : String) : Tree → Option Nat
   | .node "ImplicitCastExpr IntegralCast:unsigned int" [.node tag [m,n]] => do
@@ -114,12 +119,14 @@ def admission : List Tree → Option (WordABI × PathSpec.Input × List Tree)
         .node "VarDecl node:RsSpan" [],.node "VarDecl siblings:RsSpan" []] ::
       .node "DeclStmt" [.node "VarDecl mode:uint8_t" [],.node "VarDecl widths:uint8_t" [],
         .node "VarDecl selector:uint8_t" []] :: .node "DeclStmt" [.node "VarDecl index:uint64_t" []] ::
-      read :: .node "DeclStmt" [.node "VarDecl width:unsigned int" [w],.node "VarDecl size:unsigned int" [n]] ::
+      .node "DeclStmt" [.node "VarDecl p:uint8_t" [],.node "VarDecl ix:uint8_t" []] ::
+      fields :: .node "IfStmt" [_,_,_] :: read :: .node "DeclStmt" [.node "VarDecl width:unsigned int" [w],.node "VarDecl size:unsigned int" [n]] ::
       .node "DeclStmt" [.node "VarDecl depth:unsigned int" [d],.node "VarDecl leaf:unsigned int" [f]] ::
       check :: pick :: bulk :: .node "DeclStmt" [.node "VarDecl preimage:size_t" [p]] ::
       .node "DeclStmt" [.node "VarDecl logical_blocks:size_t" [k]] ::
       .node "DeclStmt" [.node "VarDecl work:size_t" [price]] :: charge :: rest => do
-    guard (reads (← DirectoryLoop.reject read) && tally k && pricing price)
+    guard (header (← DirectoryLoop.reject fields) && tally k && pricing price)
+    reads (← DirectoryLoop.reject read)
     siblings (← DirectoryLoop.reject bulk)
     let (abi,index) ← indexLimit (← DirectoryLoop.reject check)
     return (abi,⟨← HashChain.unpack ">>" w,← HashChain.unpack "&" n,← mode "&" d,← mode ">>" f,

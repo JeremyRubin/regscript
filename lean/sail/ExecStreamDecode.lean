@@ -21,13 +21,13 @@ variable {domain : Nat → Prop} {v w t u : Registers} {s : Cpu} {m a c : RAM}
 private theorem Cursor.inlineCount (h : Cursor domain v w pc p len a m bs)
     (code : WalkBatch.Extended.Stream (loadLinked text 0) start byte)
     (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+419) w a)
+    (hit : Link.AtPC text domain s fuel (start+442) w a)
     (fields : Metadata v a 160 width_ 0 framed) (size : w 10 = y.toNat) :
     Parsed text domain s v pc p len start m bs (pack 160 width_ (y.toNat%128) framed 2) := by
   have eq : rv.mask y.toNat 127 = y.toNat%128 ∧ rv.byte (y.toNat%128) = y.toNat%128 :=
     (show ∀ i : Fin 256, rv.mask i.val 127 = i.val%128 ∧ rv.byte (i.val%128) = i.val%128
       by decide +kernel) y.toFin
-  have next : Link.AtPC text domain s (fuel+3) (start+41) (put w 10 (y.toNat%128))
+  have next : Link.AtPC text domain s (fuel+3) (start+43) (put w 10 (y.toNat%128))
       (storeLE a 1 (base v+1238) (y.toNat%128)) := by
     apply hit.then_segment image (by decide)
     rw [code.normal, size, eq.1, h.addr (pos := 1238) (by decide)]
@@ -40,12 +40,12 @@ private theorem Cursor.inlineCount (h : Cursor domain v w pc p len a m bs)
 private theorem Cursor.longCount (h : Cursor domain v w pc p len a m (b::bs))
     (code : WalkBatch.Extended.Stream (loadLinked text 0) start byte)
     (leaf : Link.Leaf text byte rsByteBytes)
-    (hit : Link.AtPC text domain s fuel (start+219) w a)
+    (hit : Link.AtPC text domain s fuel (start+246) w a)
     (fields : Metadata v a z.toNat width_ count framed) (min : 6 ≤ b.toNat) :
     Parsed text domain s v pc p len start m bs (pack z width_ b.toNat framed 4) := by
   obtain ⟨n, q, c, live, field, keep, back⟩ := h.read code.large leaf hit (by decide) (by decide)
   let u := put (put q 10 b.toNat) 11 (rv.plus 0 5)
-  have next : Link.AtPC text domain s (n+3) (start+41) u c := by
+  have next : Link.AtPC text domain s (n+3) (start+43) u c := by
     apply back.then_segment leaf.toImage (by decide)
     rw [code.long, live.addr (pos := 1238) (by decide)]
     refine Link.Reaches.load (live.local (by decide)) field ?_
@@ -61,7 +61,7 @@ private theorem Cursor.longCount (h : Cursor domain v w pc p len a m (b::bs))
 theorem Cursor.decode (h : Cursor domain v w pc p len a m (xs++bs))
     (code : WalkBatch.Extended.Stream (loadLinked text 0) start byte)
     (leaf : Link.Leaf text byte rsByteBytes)
-    (hit : Link.AtPC text domain s fuel (start+26) w a) (wire : Encoding xs f) :
+    (hit : Link.AtPC text domain s fuel (start+28) w a) (wire : Encoding xs f) :
     Parsed text domain s v pc p len start m bs f := by
   cases wire with
   | direct x fast =>

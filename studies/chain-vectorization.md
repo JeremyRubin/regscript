@@ -3,7 +3,7 @@
 In the first RegScript verifier, replacing a 35-chain batch instruction
 with a counted loop added just 16 program bytes. It also raised the
 number of executed instructions from 151 to 1,131. The current scalar
-program takes 167 bytes. Its 8,062-byte depth-one witness funds
+program takes 157 bytes. Its 8,052-byte depth-one witness funds
 every valid signature without an annex. Direct [`CHAIN` inputs](../register-script-introspection.md#chain-inputs)
 let the verifier read each 16-byte state and indexed digit in a single
 dispatch. The complete verifier executes 392 instructions. Each version checks

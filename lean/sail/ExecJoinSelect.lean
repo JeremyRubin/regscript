@@ -22,9 +22,9 @@ private theorem sign (sel : UInt8) :
     by decide +kernel) sel.toFin
 
 theorem Calls.many (code : Calls (loadLinked text 0) start byte segments writer)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+80) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+115) w m)
     (active : Tagged domain v w pc m tag) (other : tag ≠ 1) :
-    ∃ n t, Tagged domain v t pc m tag ∧ Link.AtPC text domain s n (start+96) t m := by
+    ∃ n t, Tagged domain v t pc m tag ∧ Link.AtPC text domain s n (start+140) t m := by
   have step := code.one rv w
   have ne : w 10 ≠ (put w 11 (rv.plus 0 1)) 11 := by
     rw [active.count]
@@ -33,12 +33,12 @@ theorem Calls.many (code : Calls (loadLinked text 0) start byte segments writer)
   exact ⟨_, _, active.set 11 _ (.inl rfl), hit.then_tail image (by decide) step⟩
 
 theorem Calls.oneSelector (code : Calls (loadLinked text 0) start byte segments writer)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+80) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+115) w m)
     (active : Tagged domain v w pc m 1)
     (header : Mapped domain 24 (v 11)) (wire : Mapped domain len p)
     (input : OperandReader (v 11) p len m (sel::bs)) :
     ∃ n t, Tagged domain v t pc m 1 ∧
-      Link.AtPC text domain s n (if sel < 128 then start+89 else start+96) t m := by
+      Link.AtPC text domain s n (if sel < 128 then start+124 else start+140) t m := by
   have first := code.one rv w
   have eq : w 10 = (put w 11 (rv.plus 0 1)) 11 := active.count
   rw [if_neg (show ¬w 10 ≠ (put w 11 (rv.plus 0 1)) 11 from fun ne => ne eq)] at first
@@ -51,7 +51,7 @@ theorem Calls.oneSelector (code : Calls (loadLinked text 0) start byte segments 
   have := input.room
   have := input.remaining
   have bound : i < len := by unfold i; simp only [List.length_cons] at *; omega
-  have size : Link.AtPC text domain s (fuel+2+3) (start+85) u m := by
+  have size : Link.AtPC text domain s (fuel+2+3) (start+120) u m := by
     apply go.then_segment image (by decide)
     change Link.Reaches _ (runSegment _ rv 3 _ z) _ _
     rw [code.remaining, zrd,

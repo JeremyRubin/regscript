@@ -32,20 +32,20 @@ theorem BaseHandler.bankEnter
     (paid : Paid e (invariant e (Cells e lengths storage)) k pos b (kind::bs)
       st s a z work calls cursor w)
     (before : BeforeArgs e.v m a)
-    (initial : PackedEntry e 458 start k pos b kind bs s w m (Batch.unitCost work) (calls+1)) :
+    (initial : PackedEntry e 565 start k pos b kind bs s w m (Batch.unitCost work) (calls+1)) :
     ∃ v pc h, SliceCaller e v pc b h ∧
       WriteState e lengths storage k (pos+2+bs.length-tail.length) tail (dispatchState st)
         h (Batch.unitCost work) (calls+1) cursor ∧
       BankOp.Decoded e.text e.domain s v pc start h kind id := by
   obtain ⟨_, _, fuel, v, saved, call, state, input, hit⟩ := initial
-  let pc := packedResume e.start 458
+  let pc := packedResume e.start 565
   have caller : SliceCaller e v pc b m := by
     refine ⟨call.top.trans saved.args.sp, call.machine.trans saved.call.machine,
       call.reader.trans saved.call.reader, call.dst, ?_⟩
     intro back r ok same answer
     obtain ⟨_, u, held, value, out⟩ := answer
     rw [← value]
-    exact (saved.keep same).packedReturn (route := 458) packed held out
+    exact (saved.keep same).packedReturn (route := 565) packed held out
   have entry := handler.ctrl.entry
   have := entry.low
   have := caller.sp

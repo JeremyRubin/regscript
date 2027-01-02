@@ -22,11 +22,11 @@ variable {domain : Nat → Prop} {text : List Nat} {source segments : Nat}
 theorem StreamFrame.select (h : StreamFrame domain t u pc m f)
     (code : Stream.SourceCode (loadLinked text 0) ext source segments)
     (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (ext+238) u m) (tag : u 11 = f.state.toNat) :
-    ∃ v n, StreamFrame domain t v pc m f ∧ v 1 = address (ext+242) ∧
+    (hit : Link.AtPC text domain s fuel (ext+265) u m) (tag : u 11 = f.state.toNat) :
+    ∃ v n, StreamFrame domain t v pc m f ∧ v 1 = address (ext+269) ∧
       v 10 = t 10 ∧ v 11 = f.state.toNat ∧ v 12 = ExtensionOp.base t+1216 ∧
       Link.AtPC text domain s n source v m := by
-  let v := put (selectStateRegs rv u) 1 (address (ext+242))
+  let v := put (selectStateRegs rv u) 1 (address (ext+269))
   have call : StreamFrame domain t v pc m f :=
     ((h.temp 12 _ (.inl rfl)).temp 10 _ (.inl rfl)).temp 1 _ (.inr rfl)
   have first := hit.then_tail image (by decide) (code.selectState rv u)
@@ -38,9 +38,9 @@ theorem StreamFrame.select (h : StreamFrame domain t u pc m f)
 theorem StreamFrame.absent (h : StreamFrame domain t u pc m f)
     (code : Stream.SourceCode (loadLinked text 0) ext source segments)
     (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (ext+242) u m) (ok : u 10 = 0) :
+    (hit : Link.AtPC text domain s fuel (ext+269) u m) (ok : u 10 = 0) :
     ∃ v n, StreamFrame domain t v pc m f ∧ v 10 = 0 ∧
-      Link.AtPC text domain s n (ext+518) v m := by
+      Link.AtPC text domain s n (ext+530) v m := by
   have step := code.found rv u
   dsimp only at step
   rw [ok, if_pos (by rfl)] at step
@@ -50,13 +50,13 @@ theorem StreamFrame.absent (h : StreamFrame domain t u pc m f)
 theorem StreamFrame.loaded (h : StreamFrame domain t u pc m f)
     (code : Stream.SourceCode (loadLinked text 0) ext source segments)
     (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (ext+242) u m) (ok : u 10 = 1)
+    (hit : Link.AtPC text domain s fuel (ext+269) u m) (ok : u 10 = 1)
     (size : readLE m 8 (ExtensionOp.base t+1224) = xs.length) (bound : xs.length ≤ 520) :
     if 40 ≤ xs.length ∧ xs.length ≤ 103 then
       ∃ v n, StreamFrame domain t v pc m f ∧ v 10 = f.count ∧
-        Link.AtPC text domain s n (ext+250) v m
+        Link.AtPC text domain s n (ext+277) v m
     else ∃ v n, StreamFrame domain t v pc m f ∧ v 10 = 0 ∧
-      Link.AtPC text domain s n (ext+518) v m := by
+      Link.AtPC text domain s n (ext+530) v m := by
   have step := code.found rv u
   dsimp only at step
   rw [ok, if_neg (by decide)] at step
@@ -72,7 +72,7 @@ theorem StreamFrame.loaded (h : StreamFrame domain t u pc m f)
     simp only [rv, add]
     omega
   have check : Link.AtPC text domain s (fuel+3+4)
-      (if 40 ≤ xs.length ∧ xs.length ≤ 103 then ext+249 else ext+518) r m := by
+      (if 40 ≤ xs.length ∧ xs.length ≤ 103 then ext+276 else ext+530) r m := by
     apply first.then_segment image (by decide)
     rw [code.widthCheck, active.addr (i := 1224) (by decide)]
     refine Link.Reaches.load (fun i lo hi => h.stack.mapped i (by omega) (by omega)) size ?_

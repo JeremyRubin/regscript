@@ -86,7 +86,7 @@ int main(void)
     assert(verify(w, &host, SPAN(marker)) == RS_HOST_ERROR);
     s.auth = RS_VALID;
 
-    const uint8_t version[] = {0, 0xb0, 0x30, RS_TX_VERSION};
+    const uint8_t version[] = {0, 0xd0, 0x40 + RS_TX_VERSION};
     assert(rs_scan_program(w, SPAN(version)) == RS_SCAN_COMPLETE);
     assert(verify(w, &host, SPAN(version)) == RS_HOST_ERROR);
 

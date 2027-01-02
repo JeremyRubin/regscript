@@ -21,10 +21,10 @@ structure Cursor (domain : Nat → Prop) (v w : Registers) (pc : Nat) (m : RAM)
   stop : w 11 = base v + width
   eight : w 12 = 8
   ones : w 13 = 2^64-1
-  size : w 19 = width
-  dst : w 20 = base v + pad
-  pos : w 23 = start
-  left : w 24 = bits
+  size : w 18 = width
+  dst : w 19 = base v + pad
+  pos : w 21 = start
+  left : w 25 = bits
 
 theorem Cursor.put (cur : Cursor domain v w pc m ptr width pad start bits)
     (reg val : Nat) (ok : reg = 14 ∨ reg = 15 ∨ reg = 16 ∨ reg = 17) :
@@ -36,41 +36,41 @@ theorem Cursor.put (cur : Cursor domain v w pc m ptr width pad start bits)
 def chunk (bits : Nat) := if bits%8 = 0 then 8 else bits%8
 
 theorem beginLoop (code : BitsCode (loadLinked text 0) slice) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (slice+188) w m)
-    (active : Active domain v w pc m) (size : w 19 = width) (offset : w 20 = pad)
-    (pos : w 23 = start) (left : w 24 = bits) (pointer : readLE m 8 (base v+256) = ptr)
+    (hit : Link.AtPC text domain s fuel (slice+290) w m)
+    (active : Active domain v w pc m) (size : w 18 = width) (offset : w 19 = pad)
+    (pos : w 21 = start) (left : w 25 = bits) (pointer : readLE m 8 (base v+256) = ptr)
     (bound : width ≤ 255) (room : pad ≤ width) :
     ∃ t, Cursor domain v t pc m ptr width pad start bits ∧
-      Link.AtPC text domain s (fuel+7) (slice+209) t m := by
+      Link.AtPC text domain s (fuel+7) (slice+311) t m := by
   have := active.stack.fits 2
   have := active.stack.top
   have held : Active domain v (setup rv w ptr) pc m :=
-    (((((active.put 10 _ (by decide)).put 11 _ (by decide)).put 20 _ (by decide)).put 11 _
+    (((((active.put 10 _ (by decide)).put 11 _ (by decide)).put 19 _ (by decide)).put 11 _
       (by decide)).put 12 _ (by decide)).put 13 _ (by decide)
   have value (op : Alu) :
-      setup op w ptr 11 = op.plus (op.plus (w 2) 0) (w 19) ∧
-      setup op w ptr 20 = op.plus (op.plus (w 2) 0) (w 20) := ⟨rfl, rfl⟩
-  have eq : rv.plus (w 2) 0 = base v := by
-    rw [active.sp]; exact Nat.mod_eq_of_lt (by omega)
+      setup op w ptr 11 = op.plus (op.plus (w 2) 8) (w 18) ∧
+      setup op w ptr 19 = op.plus (op.plus (w 2) 8) (w 19) := ⟨rfl, rfl⟩
+  have eq : rv.plus (w 2) 8 = base v := by
+    exact active.buffer
   refine ⟨_, ⟨held, rfl, ?_, rfl, rfl, size, ?_, pos, left⟩, ?_⟩
   · rw [(value rv).1, eq, size]
     exact Nat.mod_eq_of_lt (by omega)
   · rw [(value rv).2, eq, offset]
     exact Nat.mod_eq_of_lt (by omega)
   apply hit.then_segment image (by decide)
-  rw [code.init, active.sp, show rv.plus (base v) 256 = base v+256 from Nat.mod_eq_of_lt (by omega)]
-  exact Link.Reaches.load (fun i lo hi => active.stack.mapped i (by omega) (by omega))
+  rw [code.init, active.pointer]
+  exact Link.Reaches.load (fun i lo hi => active.stack.scratch i (by omega) (by omega))
     pointer (Link.Reaches.tail _ _ _ _)
 
 theorem select (code : BitsCode (loadLinked text 0) slice) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (slice+209) w m)
+    (hit : Link.AtPC text domain s fuel (slice+311) w m)
     (cur : Cursor domain v w pc m ptr width pad start bits) :
     ∃ k t, Cursor domain v t pc m ptr width pad start bits ∧ t 14 = chunk bits ∧
-      Link.AtPC text domain s k (slice+212) t m := by
-  let r := put w 14 (rv.mask (w 24) 7)
+      Link.AtPC text domain s k (slice+314) t m := by
+  let r := put w 14 (rv.mask (w 25) 7)
   have held : Cursor domain v r pc m ptr width pad start bits := cur.put _ _ (by decide)
   have branch := code.count rv w
-  have rem : put w 14 (rv.mask (w 24) 7) 14 = bits%8 := by
+  have rem : put w 14 (rv.mask (w 25) 7) 14 = bits%8 := by
     rw [cur.left]
     exact Nat.and_two_pow_sub_one_eq_mod bits 3
   dsimp only at branch

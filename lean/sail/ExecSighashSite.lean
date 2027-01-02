@@ -57,23 +57,23 @@ private theorem signed_ne {a b : UInt32} (ne : a ≠ b) :
 structure Located (domain : Nat → Prop) (v w : Registers) (pc : Nat) (m : RAM)
     (site : UInt32) (flag : UInt8) : Prop extends ByteCaller domain v w pc m where
   position : w 12 = rv.signed 32 site.toNat
-  flagByte : w 14 = flag.toNat
+  flagByte : rv.mask (w 11) 255 = flag.toNat
   index : w 19 = (VM.CCrypto.sighashSlot flag).toNat
 
 theorem CacheCode.positioned (code : CacheCode (loadLinked text 0) start)
     (image : Link.Image text)
     (hit : if operand &&& 0x40 == 0 then
-        w 12 = 2^64-1 ∧ Link.AtPC text domain s fuel (start+423) w m
-      else Link.AtPC text domain s fuel (start+417) w m)
+        w 12 = 2^64-1 ∧ Link.AtPC text domain s fuel (start+482) w m
+      else Link.AtPC text domain s fuel (start+375) w m)
     (frame : ByteCaller domain v w pc m)
-    (byte : w 14 = flag.toNat) (index : w 19 = (VM.CCrypto.sighashSlot flag).toNat)
+    (byte : rv.mask (w 11) 255 = flag.toNat) (index : w 19 = (VM.CCrypto.sighashSlot flag).toNat)
     (reader : Mapped domain 24 (v 11)) (readerRoom : v 11+24 ≤ 2^64)
     (machine : Mapped domain 352 (v 10)) (room : v 10+352 ≤ 2^64)
     (basePtr : readLE m 8 (v 11) = data) (cursor : readLE m 8 (v 11+16) = pos)
     (origin : readLE m 8 (v 10+72) = program)
     (current : data+pos = program+offset+2) :
     ∃ u n, Located domain v u pc m (VM.codePosition offset operand).toUInt32 flag ∧
-      Link.AtPC text domain s n (start+423) u m := by
+      Link.AtPC text domain s n (start+482) u m := by
   unfold VM.codePosition
   split <;> rename_i mode
   · rw [if_pos mode] at hit
@@ -81,7 +81,7 @@ theorem CacheCode.positioned (code : CacheCode (loadLinked text 0) start)
     exact hit.1.trans sentinel.symm
   rw [if_neg mode] at hit
   have fits : program < 2^64 := by rw [← origin]; exact read_fits _ _ _
-  refine ⟨atPosition rv w data pos program, fuel+6, ⟨⟨?_,frame.machine,frame.dest,frame.reader⟩,
+  refine ⟨atPosition rv w data pos program, fuel+7, ⟨⟨?_,frame.machine,frame.dest,frame.reader⟩,
     (positionWord rv w data pos program).trans (calculated current fits), byte, index⟩, ?_⟩
   · unfold atPosition
     iterate 6 refine Frame.put ?_ _ _ (by decide)
@@ -97,16 +97,16 @@ theorem CacheCode.positioned (code : CacheCode (loadLinked text 0) start)
     (.tail _ _ _ _)
 
 theorem CacheCode.select (code : CacheCode (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+423) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+482) w m)
     (live : Located domain v w pc m site flag)
     (old : SighashCache domain v m c) (above : v 2 ≤ v 10)
     (mapped : Mapped domain 352 (v 10)) (room : v 10+352 ≤ 2^64) :
     let a := SighashCache.selectRAM v m c site
     ∃ u n, Located domain v u pc a site flag ∧ u 10 = (c.atSite site).mask.toNat ∧
-      Link.AtPC text domain s n (start+430) u a := by
+      Link.AtPC text domain s n (start+489) u a := by
   let r := put w 10 (rv.signed 32 c.site.toNat)
   have test : Link.AtPC text domain s (fuel+2)
-      (if rv.signed 32 c.site.toNat ≠ rv.signed 32 site.toNat then start+427 else start+425)
+      (if rv.signed 32 c.site.toNat ≠ rv.signed 32 site.toNat then start+486 else start+484)
       r m := by
     apply hit.then_segment image (by decide)
     rw [code.compare, live.machine,

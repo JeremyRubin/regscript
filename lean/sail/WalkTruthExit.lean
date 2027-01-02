@@ -33,7 +33,7 @@ theorem Evaluated.exit
     (result : Evaluated text domain s v pc m start n pos mid stop answer)
     (r : Reader text start byte compact) (code : TruthCode (loadLinked text 0) start source)
     (h : Caller domain v pc p len) (stack : Stack domain v)
-    (apart : v 12+472 ≤ v 2-4000 ∨ v 2 ≤ v 12)
+    (apart : v 12+472 ≤ v 2-4016 ∨ v 2 ≤ v 12)
     (small : n < 36) (fits : len < 2^32) (within : stop ≤ len)
     (limit : readLE m 8 (v 12+8) = len) (depth : readLE m 4 (v 12+460) = n) :
     BranchReply text domain s v pc m n len pos mid stop answer := by

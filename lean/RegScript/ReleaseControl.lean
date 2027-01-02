@@ -84,8 +84,8 @@ def policy (header kind : UInt8) (args : Bytes) : Option Wire.Frame := do
 /-- Slice, product and bank operations take precedence over reserved ranges. -/
 def policyMarker (k : Nat) : Bool :=
   !(k=0 || k=22 || k=23) && !(k=12 || (176≤k && k≤191)) &&
-    !(64≤k && k≤166) && ((2≤k && k≤9) || (13≤k && k≤21) || (24≤k && k≤35) ||
-      (37≤k && k≤39) || 47≤k)
+    !(64≤k && k≤166) && ((2≤k && k≤11) || (13≤k && k≤21) || (24≤k && k≤35) ||
+      (37≤k && k≤41) || 44≤k)
 
 /-- The header width includes the opcode prefix and selector before
 the two CompactSize fields. Packed IF uses a single header byte. -/

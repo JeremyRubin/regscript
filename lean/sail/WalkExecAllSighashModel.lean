@@ -1,3 +1,4 @@
+import ExecSighashDebit
 import WalkExecAllConstantModel
 import RegScript.Base
 import RegScript.CSource.Site.Cache
@@ -40,8 +41,8 @@ def sighashResult (ctx : VM.Context) (offset : Nat) (b operand : UInt8) (st : St
 structure SighashEffects (ctx : VM.Context) (start : Nat)
     (effects : ReleaseControl.Effects State) : Prop where
   run : ∀ (ords : List Nat) (pos : Nat) (b operand : UInt8) (st : State),
-    b.toNat/16 = 13 → st.code = [] →
-    effects.ordinary ords pos b [operand] st = sighashResult ctx (start+pos) b operand st
+    b.toNat/16 = 13 → operand.toNat ≤ 47 → st.code = [] →
+    effects.ordinary ords pos b [operand] st = sighashResult ctx (start+pos) b (BaseOp.Sighash.expanded operand) st
 
 theorem SighashEffects.store (ctx : VM.Context) (offset : Nat) (b operand : UInt8)
     (st : State) (clean : st.code = []) :

@@ -15,8 +15,8 @@
 One Schnorr instruction can check signatures on secp256k1, NIST P-521,
 or a curve whose parameters appear in the committed program. The check
 takes the public key’s x-coordinate and a 32-byte message. The fixed-key
-P-521 example uses an 80-byte program and a 132-byte signature. It costs
-3,047 ticks with the named curve. The same check with explicit P-521
+P-521 example uses a 78-byte program and a 132-byte signature. It costs
+3,047 ticks with the initial curve. The same check with explicit P-521
 parameters costs 80,268 ticks under the generic arithmetic tariff.
 
 ## Copyright
@@ -46,13 +46,22 @@ encoding, CompactSize, booleans and dispatch charges follow the base BIP.
 | --- | --- |
 | Load a registered curve | `55 00 CompactSize(id)` |
 | Load explicit parameters | `55 w p a b Gx Gy n` |
-| `BIP340SCHNORRVERIFY expected key signature message` | `bE 24 key signature message` |
+| `BIP340SCHNORRVERIFY expected key signature message`, all three sources in registers | `54 EK SM` |
+| `BIP340SCHNORRVERIFY expected key signature message`, at least one other source | `bE 24 key signature message` |
 
 Each input starts with its own curve register `C` holding registry ID 1.
 Only an executed load replaces it. Its value persists across conditionals
-and loop iterations, including across routine calls. The key, signature and message are scalar source
-selectors. The low nibble `E` of the header specifies the expected
-verification result. Values `0` through `d` read registers `r0` through
+and loop iterations, including across routine calls.
+
+The scanner consumes the two operand bytes following `54` or the three
+scalar selectors following `bE 24`. On execution, the short form requires
+each of the key, signature and message nibbles `K`, `S` and `M` to name
+a register in `0` through `e`. The long form fails if all three selectors
+name registers. For example, `BIP340SCHNORRVERIFY 1 r0 r1 r2` encodes as
+`54 f0 12`.
+
+In both forms, nibble `E` specifies the expected verification result.
+Values `0` through `d` read registers `r0` through
 `r13`. Values `e` and `f` stand for literal `0` and `1`, respectively.
 Require exactly `word(1)` for a valid signature or `word(0)` for an
 invalid one. Any other value or length fails. The check writes no result.
@@ -221,18 +230,18 @@ These figures use the raw program in each signed depth-one witness.
 
 | Depth-one spend | Program bytes | Signature bytes | Ticks spent | Allowance, CU | Physical weight | Effective weight |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| secp256k1, ID 0 | 47 | 64 | 239 | 312 (default) | 526 WU | 526 WU |
-| secp256k1, explicit parameters | 240 | 64 | 10,144 | 2,536 | 719 WU | 2,750 WU |
-| P-521, initial selection | 80 | 132 | 3,047 | 762 | 627 WU | 976 WU |
-| P-521, ID 1 | 83 | 132 | 3,049 | 763 | 630 WU | 977 WU |
-| P-521, explicit parameters | 479 | 132 | 80,268 | 20,067 | 1,028 WU | 20,281 WU |
-| Finney-384, explicit parameters | 352 | 96 | 30,508 | 7,627 | 865 WU | 7,841 WU |
+| secp256k1, ID 0 | 45 | 64 | 239 | 310 (default) | 524 WU | 524 WU |
+| secp256k1, explicit parameters | 238 | 64 | 10,144 | 2,536 | 717 WU | 2,750 WU |
+| P-521, initial selection | 78 | 132 | 3,047 | 762 | 625 WU | 976 WU |
+| P-521, ID 1 | 81 | 132 | 3,049 | 763 | 628 WU | 977 WU |
+| P-521, explicit parameters | 477 | 132 | 80,268 | 20,067 | 1,026 WU | 20,281 WU |
+| Finney-384, explicit parameters | 350 | 96 | 30,508 | 7,627 | 863 WU | 7,841 WU |
 
 Each program uses the default memory layout and declares no routines.
 The named secp256k1 spend uses the default allowance. The other
 five commit their compute in the directory. All six omit the annex.
-The initial P-521 example has a 249-byte witness and leaves one tick
-from its 762 CU allowance. Its base is 413 WU, so it adds 349 WU to
+The initial P-521 example has a 247-byte witness and leaves one tick
+from its 762 CU allowance. Its base is 411 WU, so it adds 351 WU to
 the physical transaction weight. [Work accounting](register-script.md#work-accounting)
 
 The signed browser examples and the spend runner use the same

@@ -68,7 +68,7 @@ structure Body where
   step : StepWidth
 
 private def parse (p : Program) : Option Body := do
-  let .block [_,_,_,_,_,_,_,_,_,_,
+  let .block [_,_,_,_,_,_,_,_,_,_,_,_,
     .declare [⟨"result","uint8_t[255]",none,none,false⟩],
     .declare [⟨"pad","size_t",some (.op "-" "size_t"
       (.convert .integral "size_t" (.load (.dot "width" "uint32_t" (.var "spec" "RsSlice"))))

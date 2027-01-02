@@ -382,6 +382,15 @@ assembler emits vector counts, literal lengths and block lengths.
 Each vector selector denotes one scalar source or a group of entries
 from memory region 0.
 
+The assembler chooses the shortest assigned encoding. For example,
+`BYTEREV r2 r1;` occupies two bytes. Replacing `r1` with `z8` adds a
+selector byte. A zero-offset `DIGITS` on a register and a broadcast
+`REDUCE L1` with a literal from 0 through 31 each take three bytes.
+For up to six prefix selectors, `CHAIN` stores the count in the state
+byte when the state comes from a register or the witness. In `PATH`, a register
+index and a register or witness node share one byte.
+[Instruction byte layouts](../../register-script.md#instruction-byte-layouts)
+
 | Operation | Assembly |
 | --- | --- |
 | Stream reads | `READ dst n`, `ARG dst` (CompactSize-prefixed bytes), `LOAD32 dst` (four little-endian bytes), `LOADCOMPACT dst` (CompactSize integer) |
@@ -418,7 +427,10 @@ The historical RIPEMD-160 header `bD 0c` now selects `MULADD`.
 `BIP340SCHNORRVERIFY 1 r0 r1 r2;` requires a valid signature. Use
 `0` to require a well-framed invalid signature or `r0` through `r13`
 to compare with the exact eight-byte word `0` or `1` already in that
-register. The check leaves the registers unchanged.
+register. The check leaves the registers unchanged. It takes three bytes
+when the key, signature and message all come from registers and five
+bytes otherwise. To commit to the position of a digest instruction,
+write `SIGHASH r2 DEFAULT|CODEPOSITION;`.
 
 Arithmetic operands in registers occupy eight little-endian bytes. Arithmetic
 also accepts the numerical values of the byte, zero and ordinal selectors.
@@ -434,7 +446,8 @@ The names `TapLeaf`, `TapBranch`, `TapSighash`, `TapTweak`,
 `BIP0340/challenge` and `RegisterScript/BIP340SCHNORR/expand` select
 tag digests. `SLH128sPurePrefix` supplies the literal prefix for pure
 SLH-DSA. IDs 16–22 load [40-byte SHA-256 starting states](../../register-script-introspection.md#initial-and-tagged-states).
-Unassigned numeric IDs trigger `SUCCESS` during the scan.
+IDs 7 and 23 trigger `SUCCESS` during the scan. The other numeric IDs
+outside the assigned ranges have no encoding.
 
 ### Transaction fields and hashing
 

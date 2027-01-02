@@ -18,14 +18,14 @@ variable {ptr : Nat}
 def Evaluated (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers) (pc : Nat)
     (m : RAM) (start n pos mid stop : Nat) (answer : Option Bool) :=
   ∃ a w, Frame domain v pc w a ∧ Outside v a m ∧ readLE a 8 (v 12+16) = pos ∧
-    Target v w a n mid stop ∧ Decision text domain s w a start answer
+    Target v w n mid stop ∧ Decision text domain s w a start answer
 
 theorem TruthCode.returned (code : TruthCode (loadLinked text 0) start source)
     (image : Link.Image text)
     (live : Frame domain v pc w a) (h : Caller domain v pc p len)
-    (cursor : readLE a 8 (v 12+16) = pos) (fields : Target v w a n mid stop)
+    (cursor : readLE a 8 (v 12+16) = pos) (fields : Target v w n mid stop)
     (call : SourceCall v w start sel)
-    (back : SourceOp.Back text domain s w (start+502) 1 (SourceOp.output w ptr bs.length a))
+    (back : SourceOp.Back text domain s w (start+638) 1 (SourceOp.output w ptr bs.length a))
     (borrow : SourceOp.Borrow domain (SourceOp.output w ptr bs.length a) ptr bs) :
     Evaluated text domain s v pc a start n pos mid stop (ReleaseControl.branchTruth sel bs) := by
   let z := SourceOp.output w ptr bs.length a
@@ -36,7 +36,7 @@ theorem TruthCode.returned (code : TruthCode (loadLinked text 0) start source)
   have := h.fits 2
   have := h.room
   have := h.reader
-  have keep (i : Nat) (away : i < base v+40 ∨ base v+56 ≤ i) : z i = a i :=
+  have keep (i : Nat) (away : i < base v+24 ∨ base v+40 ≤ i) : z i = a i :=
     SourceOp.output.keep (by rw [call.out]; omega)
   have frame : Frame domain v pc t z := by
     apply live.keep (fun i _ q => saved i q)
@@ -49,7 +49,7 @@ theorem TruthCode.returned (code : TruthCode (loadLinked text 0) start source)
   have selector := (saved 8 rfl).trans call.savedSelector
   refine ⟨z, t, frame, fun i lo _ => keep i (by omega),
     (read_same _ _ (fun i lo hi => keep i (by omega))).trans cursor,
-    (fields.keep saved).stored (fun i lo hi => keep i (by omega)),
+    fields.keep saved,
     code.test image (hit.then_tail image (by decide) step) borrow ?_ ?_ ?_ ?_ selector⟩
   · rw [frame.sp]; omega
   · rw [frame.sp]

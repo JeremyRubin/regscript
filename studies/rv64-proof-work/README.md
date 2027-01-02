@@ -307,9 +307,10 @@ its output in the frame and the [equality reader](../../lean/sail/ExecVerifyEqua
 resolve a second operand without losing the first. Those two handlers
 share the [receipt update](../../lean/sail/WalkExecAllBaseCharge.lean).
 [JOIN_BITS](../../lean/sail/WalkExecAllJoinBits.lean) needs no
-extra debit. Its two [operand calls](../../lean/sail/WalkExecAllBaseFetch.lean)
-use the cursor after the scanned prefix, so the second call can
-consume another selector without replaying the first.
+extra debit. It reads three packed bytes before making either
+[source call](../../lean/sail/WalkExecAllBaseFetch.lean). Both lookups see
+the same cursor. The raw bytes survive both calls and the word loops
+so their high bits can supply the output width.
 
 [READ](../../lean/sail/WalkExecAllRead.lean) needs the actual witness
 bytes at an arbitrary later cursor. The [boundary](../../lean/sail/WalkExecAllState.lean)

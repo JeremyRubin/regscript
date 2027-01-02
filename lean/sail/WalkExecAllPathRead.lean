@@ -1,4 +1,4 @@
-import WalkExecAllPathSource
+import WalkExecAllPathAddress
 
 /-! Tie the pointer and stream paths together at the parent-count
   check. The sibling span is read in full before any fee is charged. -/
@@ -63,16 +63,16 @@ def PathInputs (e : Main) (s : Cpu) (lengths storage : Nat) (k : Scope) (pos : N
   | none => e.result none s
   | some (pre, index, node, siblings, st) =>
     ∃ v w m cursor fuel p q sib,
-      SliceCaller e v (e.start+265) b m ∧ BaseArgs e.v v e.start b ∧
+      SliceCaller e v (e.start+273) b m ∧ BaseArgs e.v v e.start b ∧
       WriteState e lengths storage k pos rest st m work calls cursor ∧
-      PathArgs e.domain v w (e.start+265) m index width size mode ∧
+      PathArgs e.domain v w (e.start+273) m index width size mode ∧
       w 20 = mode.toNat%128 ∧ index < 256^width ∧ pre.length ≤ 520 ∧
       node.length = size ∧ siblings.length = mode.toNat%128*size ∧
-      readLE m 8 (HashOp.base v+1208) = p ∧ readLE m 8 (HashOp.base v+1216) = pre.length ∧
-      readLE m 8 (HashOp.base v+120) = q ∧ readLE m 8 (HashOp.base v+128) = size ∧
-      readLE m 8 (HashOp.base v+104) = sib ∧ PathBytes e m p pre ∧
+      readLE m 8 (HashOp.base v+1224) = p ∧ readLE m 8 (HashOp.base v+1232) = pre.length ∧
+      readLE m 8 (HashOp.base v+128) = q ∧ readLE m 8 (HashOp.base v+136) = size ∧
+      readLE m 8 (HashOp.base v+112) = sib ∧ PathBytes e m p pre ∧
       (p+pre.length ≤ HashOp.base v ∨ v 2 ≤ p) ∧ PathBytes e m q node ∧
-      PathBytes e m sib siblings ∧ Link.AtPC e.text e.domain s fuel (start+318) w m
+      PathBytes e m sib siblings ∧ Link.AtPC e.text e.domain s fuel (start+375) w m
 
 private theorem pathStream.sizeOfSpan {n : Nat} {after : State}
     (read : pathStream n st = some (xs, after)) : xs.length = n := by

@@ -8,10 +8,10 @@ noncomputable section
 open Verifier
 
 def stateRegs (op : Alu) (w : Registers) (x0 x1 x2 : Nat) :=
-  let y3 := op.plus 0x1c000 1024
+  let y3 := op.plus 0x1d000 (2^64-1440)
   let y5 := op.mask x0 127
   let y6 := op.plus 0 32
-  let w := put (put (put w 11 0x1c000) 12 x0) 13 x1
+  let w := put (put (put w 11 0x1d000) 12 x0) 13 x1
   let w := put (put (put w 11 y3) 14 x2) 11 y5
   put w 12 y6
 
@@ -44,32 +44,32 @@ def prepareRegs (op : Alu) (w : Registers) :=
   put (put (put w 15 y3) 10 y4) 11 y5
 
 structure SourceCode (code : List Insn) (start source segments : Nat) : Prop where
-  state : ∀ op w, runSegment code op 10 (start+228) w =
+  state : ∀ op w, runSegment code op 10 (start+255) w =
     .read 1 (op.plus (w 2) 1236) fun x0 =>
-    .read 8 (op.plus 0x1c000 1024) fun x1 =>
-    .read 8 (op.plus (op.plus 0x1c000 1024) 8) fun x2 =>
+    .read 8 (op.plus 0x1d000 (2^64-1440)) fun x1 =>
+    .read 8 (op.plus (op.plus 0x1d000 (2^64-1440)) 8) fun x2 =>
     .write 8 (op.plus (w 2) 1216) x1 <|
     .write 8 (op.plus (w 2) 1224) x2 <|
     let t := stateRegs op w x0 x1 x2
-    if (op.mask x0 127) = (op.plus 0 32) then .tail (address (start+250)) t else .tail (address (start+238)) t
-  selectState : ∀ op w, runSegment code op 2 (start+238) w =
-    .tail (address (start+240)) (selectStateRegs op w)
-  sourceCall : Replay.callTarget code (start+240) = some (address source)
-  found : ∀ op w, runSegment code op 3 (start+242) w =
+    if (op.mask x0 127) = (op.plus 0 32) then .tail (address (start+277)) t else .tail (address (start+265)) t
+  selectState : ∀ op w, runSegment code op 2 (start+265) w =
+    .tail (address (start+267)) (selectStateRegs op w)
+  sourceCall : Replay.callTarget code (start+267) = some (address source)
+  found : ∀ op w, runSegment code op 3 (start+269) w =
     let t := foundRegs op w
-    if (op.plus (w 10) 0) = 0 then .tail (address (start+518)) t else .tail (address (start+245)) t
-  widthCheck : ∀ op w, runSegment code op 4 (start+245) w =
+    if (op.plus (w 10) 0) = 0 then .tail (address (start+530)) t else .tail (address (start+272)) t
+  widthCheck : ∀ op w, runSegment code op 4 (start+272) w =
     .read 8 (op.plus (w 2) 1224) fun x0 =>
     let t := widthCheckRegs op w x0
-    if (op.plus 0 63) < (op.plus x0 (2^64-40)) then .tail (address (start+518)) t else .tail (address (start+249)) t
-  reload : ∀ op w, runSegment code op 1 (start+249) w =
+    if (op.plus 0 63) < (op.plus x0 (2^64-40)) then .tail (address (start+530)) t else .tail (address (start+276)) t
+  reload : ∀ op w, runSegment code op 1 (start+276) w =
     .read 1 (op.plus (w 2) 1238) fun x0 =>
-    .tail (address (start+250)) (reloadRegs w x0)
-  prepare : ∀ op w, runSegment code op 6 (start+250) w =
-    .tail (address (start+256)) (prepareRegs op w)
-  segmentsCall : Replay.callTarget code (start+256) = some (address segments)
-  returned : ∀ w, runSegment code rv 1 (start+258) w =
-    if (w 10) = 0 then .tail (address (start+518)) w else .tail (address (start+259)) w
+    .tail (address (start+277)) (reloadRegs w x0)
+  prepare : ∀ op w, runSegment code op 6 (start+277) w =
+    .tail (address (start+283)) (prepareRegs op w)
+  segmentsCall : Replay.callTarget code (start+283) = some (address segments)
+  returned : ∀ w, runSegment code rv 1 (start+285) w =
+    if (w 10) = 0 then .tail (address (start+530)) w else .tail (address (start+286)) w
 
 end
 

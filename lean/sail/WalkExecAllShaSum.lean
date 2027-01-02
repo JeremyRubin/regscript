@@ -37,18 +37,18 @@ private theorem seedFields (u : Registers) (n len : Nat) (framed : Bool)
 
 theorem streamSum (code : Stream.ChargeCode (loadLinked e.text 0) ext)
     (image : Link.Image e.text)
-    (hit : Link.AtPC e.text e.domain s fuel (ext+259) u m)
-    (live : StreamFrame e.domain t u (e.start+144) m f)
+    (hit : Link.AtPC e.text e.domain s fuel (ext+286) u m)
+    (live : StreamFrame e.domain t u (e.start+154) m f)
     (span : StreamSpan e t m ptr raw)
     (table : StreamTable e t m parts) :
     ∃ v n, StreamReady e t v m f ptr raw parts ∧
-      Link.AtPC e.text e.domain s n (ext+275) v m := by
+      Link.AtPC e.text e.domain s n (ext+302) v m := by
   let q := beginSumRegs rv u parts.length f.framed.toNat raw.length
   have next := seedFrame live.toFrame parts.length f.framed.toNat raw.length
   obtain ⟨mac, dst, count, size, sh, initial⟩ :=
     seedFields u parts.length raw.length f.framed table.bound span.bounds
   have enter : Link.AtPC e.text e.domain s (fuel+9)
-      (if parts.length = 0 then ext+275 else ext+268) q m := by
+      (if parts.length = 0 then ext+302 else ext+295) q m := by
     apply hit.then_segment image (by decide)
     rw [code.beginSum, live.addr (i := 120) (by decide), live.addr (i := 1239) (by decide),
       live.addr (i := 1224) (by decide)]

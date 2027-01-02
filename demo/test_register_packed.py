@@ -22,7 +22,7 @@ def examples():
 class PackedScanTests(unittest.TestCase):
     def test_bip_examples(self):
         rows = list(examples())
-        self.assertEqual(len(rows), 114)
+        self.assertEqual(len(rows), 126)
         for code, result in rows:
             with self.subTest(program=code.hex()):
                 if result.startswith(("Reject", "Fail during the scan", "Fail at")):
@@ -50,10 +50,20 @@ class PackedScanTests(unittest.TestCase):
             self.assertTrue(scan_program(code)[2])
             self.assertEqual(run_packed(code + b"\x52", b"unread").dispatched, 0)
 
+    def test_unary_headers(self):
+        for tag in range(256):
+            with self.subTest(tag=tag):
+                code = bytes([0, 0xd0, tag])
+                if tag in range(0x46, 0x4d) or tag in range(0x5f, 0x100, 16):
+                    with self.assertRaises(ScriptFailure):
+                        scan_program(code)
+                    code += b"\x10"
+                self.assertEqual(scan_program(code)[2], tag in (0x37, 0x3f, 0x4f))
+
     def test_every_secondary_header(self):
-        reserved = {*range(2, 10), *range(13, 22), *range(24, 36), 0x25, 0x26, 0x27, 0x2f, 0x31, *range(0x33, 64),
+        reserved = {*range(2, 12), *range(13, 22), *range(24, 36), *range(0x25, 0x2a), *range(0x2c, 0x32), *range(0x33, 64),
                     *range(167, 176), *range(192, 256)}
-        self.assertEqual(len(reserved), 120)
+        self.assertEqual(len(reserved), 128)
         for op in range(256):
             with self.subTest(op=op):
                 code = bytes([0, 0xb0, op])
@@ -111,9 +121,9 @@ class PackedExecutionTests(unittest.TestCase):
 
     def test_program_size_transition(self):
         from inline_repeat import compact_size
-        for n in range(239, 244):
-            code = bytes.fromhex("08 30 b0 0b 0f 22") + bytes([n]) + bytes(n) + bytes.fromhex("5c 00 b1 2c 00")
-            self.assertEqual(run_packed(code).registers[1], compact_size(n + 12))
+        for n in range(240, 245):
+            code = bytes.fromhex("08 30 d0 ef 0f 22") + bytes([n]) + bytes(n) + bytes.fromhex("5c 00 d1 b0")
+            self.assertEqual(run_packed(code).registers[1], compact_size(n + 11))
 
     def test_wide_program_slice(self):
         body = bytes(range(256)) * 2 + bytes(8)
@@ -134,6 +144,40 @@ class PackedExecutionTests(unittest.TestCase):
 
 
 class PackedEncodingTests(unittest.TestCase):
+    def test_execution_only_rejections(self):
+        from register_encoding import branch
+        # Skipping a nonminimal or invalid operand still has to locate the next instruction.
+        for raw in (
+            "d0 04", "d0 0c", "d0 1f", "d0 2f", "d0 5f 0e", "d0 ff 00",
+            "54 ff 12", "54 f0 f2", "54 f0 1f", "bf 24 00 01 02",
+            "30 0f f0", "30 4f 01", "30 7f 09", "30 30 00 01", "30 40 00 30",
+            "90 00 00 00", "a0 00 1f 07", "70 80 f0 00 00", "70 00 01 00 00 ff",
+            "e0 f0 10 00 00 00", "e0 00 10 00 00 00", "e0 ff 10 00 00 00",
+        ):
+            with self.subTest(raw=raw):
+                body = bytes.fromhex(raw)
+                skipped = bytes(1) + branch(0x10, body) + b"\x52\x11"
+                self.assertEqual(run_packed(skipped).dispatched, 2)
+                with self.assertRaises(ScriptFailure):
+                    run_packed(bytes(1) + body)
+
+    def test_chain_count_boundary(self):
+        from register_encoding import CHAIN_WITNESS, chain, constant
+        for count in (0, 6, 7, 62):
+            for state in (14, CHAIN_WITNESS):
+                code = chain(1, state, 0x10, 0, 0, *([0x11] * count))
+                self.assertEqual(len(code), (5 if count <= 6 else 6) + count)
+                payload = b"X" if state == CHAIN_WITNESS else b""
+                vm = run_packed(bytes(1) + constant(14, b"X") + code, payload)
+                self.assertEqual(vm.registers[1], b"X")
+
+    def test_join_bit_widths(self):
+        from register_encoding import join_bits
+        for width in range(1, 9):
+            body = join_bits(0, 0x11, 0x12, 3, width)
+            self.assertEqual(len(body), 4)
+            self.assertEqual(run_packed(bytes(1) + body).registers[0], (10).to_bytes(width, "big"))
+
     def test_constants_and_equality(self):
         from register_encoding import constant, verify_equal, zeros
         for size in (0, 1, 126, 127, 252, 253, 255):
@@ -158,10 +202,26 @@ class PackedEncodingTests(unittest.TestCase):
             self.assertEqual(len(body), expected)
             self.assertEqual(run_packed(bytes(1) + body).registers[1], bytes(width))
 
+    def test_short_slice_boundaries(self):
+        from register_encoding import constant, slice_value
+        source = bytes([0xff]) * 64
+        load = bytes(1) + constant(14, source)
+        for start, length, size in ((63, 1, 3), (64, 1, 4), (0, 56, 3), (0, 57, 4)):
+            code = slice_value(0, 14, start, length, 8)
+            self.assertEqual(len(code), size)
+            self.assertEqual(run_packed(load + code).registers[0], ((1 << length) - 1).to_bytes(8, "big"))
+        for byte_units in (False, True):
+            for length in (1, 48, 49):
+                code = slice_value(0, 14, 0, length, indexed=True, byte_units=byte_units)
+                self.assertEqual(len(code), 3 if length <= 48 else 4)
+                vm = run_packed(load + bytes([0x50, 0, len(code)]) + code)
+                bits = length * (8 if byte_units else 1)
+                self.assertEqual(int.from_bytes(vm.registers[0], "big"), (1 << bits) - 1)
+
     def test_digits_and_reduction(self):
         from register_encoding import Reduction, digits, reduce_bytes
         body = digits(12, 13, 0, 4, 32) + reduce_bytes(Reduction.L1, 0, 12, 15, 2, broadcast=True)
-        self.assertEqual(body, bytes.fromhex("9c 1a fb 00 a0 0c 0f 01"))
+        self.assertEqual(body, bytes.fromhex("9c 7c fb a0 8c 79"))
         self.assertEqual(run_packed(bytes.fromhex("00 0d 10") + body, bytes(16)).registers[0], b"\xe0\x01")
 
 
@@ -213,7 +273,7 @@ class PackedReceiptTests(unittest.TestCase):
                 expected = (b"\x00\x1eBitcoin/P2MR/SLH-DSA-SHA2-128s" if name == "SLH128sPurePrefix"
                             else sha256(name.encode("ascii")).digest())
                 self.assertEqual(expected.hex(), value)
-                load = bytes([0, 0x2b, 255, int(index)])
+                load = bytes([0, 0xdb, 0x30 + int(index)])
                 code = load + verify_equal(11, expected)
                 # Decode the leaf, dispatch twice and copy and compare 32 bytes.
                 ticks = (len(code) + 7) // 8 + 2 + 4 + 4
@@ -226,16 +286,13 @@ class PackedReceiptTests(unittest.TestCase):
                     self.spend(load + verify_equal(11, expected[::-1]))
 
     def test_specstr_markers(self):
-        # A complete unknown id ends the scan even after a failing VERIFY.
-        for field in ("07", "fd fd 00", "ff ff ff ff ff ff ff ff ff"):
+        # Unknown tags and the retired CONST escape bypass even a failing VERIFY.
+        for field in ("d0 37", "d0 3f", "20 ff", "20 ff fd"):
             with self.subTest(field=field):
-                self.assertEqual(self.spend(bytes.fromhex("00 52 10 20 ff " + field)).decoded_positions, 0)
+                self.assertEqual(self.spend(bytes.fromhex("00 52 10 " + field)).decoded_positions, 0)
         # A marker in an uncalled routine stops scanning before malformed main.
-        code = deque_program([], b"\x20", routines=[Routine(bytes.fromhex("20 ff 07"))])
+        code = deque_program([], b"\x20", routines=[Routine(bytes.fromhex("d0 37"))])
         self.assertEqual(self.spend(code).decoded_positions, 0)
-        for field in ("", "fd 03 00", "fd fd", "ff 00"):
-            with self.subTest(field=field), self.assertRaises(ScriptFailure):
-                self.spend(bytes.fromhex("00 20 ff " + field))
 
     def test_program_in_routine(self):
         from register_encoding import program_slice, verify_equal
@@ -301,7 +358,7 @@ class PackedSpendTests(unittest.TestCase):
                 self.assertTrue(verify(public, message, signature))
                 size = witness_size((signature, code, tx.control_block))
                 if opening == "default":
-                    self.assertEqual((len(code), size), (167, 8030))
+                    self.assertEqual((len(code), size), (157, 8020))
                 leaf = tx.context.authenticate_leaf(code, tx.control_block)
                 budget = register_work_budget(size)
                 vm = PackedMachine([signature], tx.context, leaf, None, budget, research=False)

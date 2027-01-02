@@ -15,10 +15,10 @@ use these instruction layouts. The previous draft's `b0+dst 31` stream
 encoding is unassigned and now signals `SUCCESS`. Reassemble programs
 using that earlier encoding before testing or signing.
 
-**Scanner compatibility.** Earlier drafts treat `TXGET` fields `0d`
-and `0e` as `SUCCESS`. Such a scanner can accept a leaf containing a
-fee limit without executing the limit or checking any signature.
-Use the same field assignments when assembling, signing and verifying.
+**Scanner compatibility.** The former transaction read (`b0+dst 30`)
+and string load (`20+dst ff`) now signal `SUCCESS` immediately. An older
+fee limit could therefore succeed without executing any checks. Use
+the same revision when assembling, signing and verifying.
 
 Apply the usual destination and operand rules. Read the sources before
 writing any destination. Prices below include dispatch and use
@@ -39,19 +39,20 @@ The low nibble `dst` selects a register or, where allowed, a push to
 | `TRIM bank ALL` | `5f 80+bank` |
 | `TRIM bank front back` | `5f bank front back` |
 | `LOADPATH bank input` | `cf bank input` |
-| `TXGET dst field [index]` | `b0+dst 30 field [index]` |
+| `TXGET dst field [index]` | `d0+dst 40+field [index]` |
 | [`SHA256STREAM`](#instruction-layout) | `10+dst width_count [code [state_with_mode [q]]] selectors…` |
 | `JOIN dst [FRAMED] segments…` | `60+dst count_with_framing selectors…` |
-| [`CHAIN`](#chain-inputs) | `e0+dst state start end widths q selectors…` |
+| [`CHAIN`](#chain-inputs) | `e0+dst state_tag start end widths [q] selectors…` |
 | `PATH TAPBRANCH dst node bank count` | `b0+dst 32 node bank count` |
-| `SPECSTR dst id` | `20+dst ff CompactSize(id)` |
+| `SPECSTR dst id` | `d0+dst 30+tag` |
 
 The scanner consumes the full encoding, including skipped instructions.
 Truncation fails the scan. `bf 32` also fails the scan because this
 fold requires a register destination. For `TXGET`, fields `00–05`
 and `0d–0e` end at the field byte. Fields `06–0c` consume one more
-byte for the index. Fields `0f–ff` are structural `SUCCESS` markers.
-Unassigned constant IDs keep the same `SUCCESS` behavior.
+byte for the index. Field `0f` is a structural `SUCCESS` marker.
+For `SPECSTR`, encode IDs 0–6 directly and IDs 16–22 as tags 8–14.
+Tags 7 and 15 signal `SUCCESS`.
 Check scalar selectors, bank numbers and shapes,
 the reserved `TRIM` bit and live counts only when executing.
 
@@ -117,7 +118,7 @@ any `SIGHASH` flags. The host supplies the checked values from
 transaction validation. Share them across all input executions so
 each read takes constant time.
 
-Each instruction takes three bytes. The nine-byte fragment spends
+The two reads take two bytes each. The seven-byte fragment spends
 three execution ticks and leaves the total output value in `r2`.
 
 ```text
@@ -156,7 +157,7 @@ against `01000000`. Otherwise two inputs could count the same payout.
 Both use the same host-authenticated selection. The input index can
 refer to the executing input or another input in the transaction.
 The C host serves `LOADPATH` using the private callback selector
-`0x100`, outside the one-byte `TXGET` field space.
+`0x100`, outside the four-bit `TXGET` field space.
 
 After annex removal and commitment verification, the host exposes
 the following data for each eligible input.
@@ -293,7 +294,11 @@ set the start and count to zero. No payload or slot length needs clearing.
 Two [addressed chain](register-script.md#op-chain) operands accept
 special selectors in addition to ordinary scalar sources.
 
-* A state byte of `ff` selects `witness`. Consume exactly `n` bytes
+* For a register or witness state and at most six prefix selectors,
+  encode `0x80 + 16 × q + state` and omit the separate count. The
+  state is the register number or 15 for `witness`. Otherwise use the
+  scalar selector or `ff` for `witness` and include the count.
+  For either witness form, consume exactly `n` bytes
   from the witness stream, where `n` is the digest width. Consume the
   bytes even if the start already equals the end.
 * A start byte in `31–3f` selects `r0[i]` through `r14[i]`. Read the
@@ -312,12 +317,12 @@ REPEAT(0..=34) {
 }
 ```
 
-The instruction encodes as `ef ff 3d 0f 6f 05 0e 10 0a 23 30`.
-This saves a four-byte indexed `SLICE` and a two-byte `READ` when
+The instruction encodes as `ef df 3d 0f 6f 0e 10 0a 23 30`.
+This saves a three-byte indexed `SLICE` and a two-byte `READ` when
 their temporary registers are unused afterwards. Across seven layers
 of 35 chains this removes 490 dispatches and leaves all chain rounds
 unchanged. The [signed conformance check](demo/README.md#transaction-fields-and-hashing)
-builds a fresh 167-byte program and tests both storage backends.
+builds a fresh 157-byte program and tests both storage backends.
 
 ## Streaming SHA-256
 
@@ -469,7 +474,7 @@ SPECSTR r0 TapBranchMidstate;
 SHA256STREAM FINALIZE r1 32 r0 r2 r3;
 ```
 
-With a one-byte constant ID this takes nine program bytes, the same as
+These instructions take eight program bytes, the same as
 `SPECSTR r0 TapBranch; HASH r1 32 r0 r0 r2 r3;`. The saved prefix
 reduces the number of compression blocks from three to two. Existing
 `SPECSTR` names such as `TapBranch` keep their 32-byte digest values.

@@ -48,7 +48,7 @@ theorem BankView.branchSource (data : BankView domain v m lengths storage banks)
     call.branchRead args same i sp (by omega)
   have := entry.low
   have := args.sp
-  change t 12 = w 2-96+40 at dest
+  unfold base at dest
   have scratch : v 2-writerDepth ≤ t 12 ∧ t 12+16 ≤ v 2 := by omega
   have ptr := machine.trans call.machine
   exact common.read code image hit abi input entry arena (regs.control arena entry change)
