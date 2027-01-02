@@ -13,7 +13,7 @@ def walk := cPrograms! "verify.c" [
   "scan_policy", "enter_repeat", "enter_branch", "next_repeat",
   "scan_deque_op", "walk_header", "start_walk", "rs_walk_step", "walk", "rs_directory_header",
   "rs_reserve_transaction", "verify_input", "rs_verify", "rs_verify_pooled",
-  "packed_constant", "packed_control", "packed_instruction"]
+  "packed_constant", "packed_control", "packed_instruction", "packed_unary"]
 
 def batch := cPrograms! "verify.c" [
   "call_deque_routine", "batch_argument", "rs_batch_visit", "run_deque_main",

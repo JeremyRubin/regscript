@@ -30,11 +30,11 @@ theorem BaseHandler.sighashWrite
     (code : CacheCode (loadLinked e.text 0) sites.base)
     (store : DigitsWrite (loadLinked e.text 0) sites.base writer)
     (write : StepWriter e lengths storage writer)
-    (abi : BaseArgs e.v t e.start b)
+    (abi : BaseArgs e.v t e.start b 423)
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
-    (live : BaseOp.Sighash.Live e.domain t u (e.start+265) m row)
-    (hit : Link.AtPC e.text e.domain s fuel (sites.base+434) u m)
+    (live : BaseOp.Sighash.Live e.domain t u (e.start+423) m row)
+    (hit : Link.AtPC e.text e.domain s fuel (sites.base+493) u m)
     (out : SourceOp.Borrow e.domain m (SighashCache.slot t row) d.val) :
     ServiceRun svc (e.model (invariant e (Cells e lengths storage)) effects defs) s
       (writeValue st b d.val) (e.live (invariant e (Cells e lengths storage)) k pos rest) := by
@@ -43,7 +43,7 @@ theorem BaseHandler.sighashWrite
   have := abi.sp
   have := call.sp
   have := call.stack.top
-  have invoke : WriteCall e s r m writer (sites.base+688) (b.toNat%16)
+  have invoke : WriteCall e s r m writer (sites.base+737) (b.toNat%16)
       (SighashCache.slot t row) d.val :=
     ⟨call.fits, call.link, call.arg.trans abi.machine, call.dst.trans abi.dst,
       call.ptr, call.len, call.value, call.hit⟩
@@ -55,17 +55,17 @@ theorem BaseHandler.sighashWrite
   apply WriteOutcome.finish (write ready invoke (by omega) source (by rw [d.property]; decide))
     handler.control handler.ctrl.entry
   intro back z ok returned spills kept
-  exact baseStatus handler.links (caller.keep spills)
+  exact sighashStatus handler.links (caller.keep spills)
     (BaseOp.Write.finish handler.links.entry.toLayout handler.control.finish.image call returned
       (fun i lo hi => kept i lo (by omega)))
 
 theorem BaseHandler.sighashFailed
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
-    (abi : BaseArgs e.v t e.start b)
+    (abi : BaseArgs e.v t e.start b 423)
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (same : SighashWrites t a m)
-    (answer : PolicyOp.Answer e.text e.domain s t (e.start+265) a false) :
+    (answer : PolicyOp.Answer e.text e.domain s t (e.start+423) a false) :
     e.result none s := by
   have entry := handler.ctrl.entry
   have := entry.top
@@ -74,7 +74,7 @@ theorem BaseHandler.sighashFailed
   have := abi.machine
   have changed : MachineUpdate e.v a m := fun i away => same i (by omega)
   have saved := caller.keep (a := a) fun i spill => same i (by omega)
-  have stop := baseStatus handler.links saved answer
+  have stop := sighashStatus handler.links saved answer
   have finish := handler.control.finish
   have failed := stop.failed finish.status finish.image (by decide) (by decide)
   exact ⟨a, failed.free finish.status finish.exit finish.image, changed.kept ready.kept, by simp⟩

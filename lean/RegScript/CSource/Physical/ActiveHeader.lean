@@ -22,7 +22,7 @@ theorem frameShape {d : Directory} {defn : Option Nat} {loops : Nat}
       rw [Wire.CPolicyFrame.fixed_prefix] at ok
       split at ok <;> cases ok
       exact ⟨_,_,rfl⟩
-    cases op <;> simp only [Extensions.Opcode.frame,Wire.vector] at read
+    cases op <;> simp only [Extensions.Opcode.frame] at read
     · obtain ⟨_,_,read⟩ := Option.bind_eq_some_iff.mp read
       exact .inr (fixed _ read)
     · exact .inr (fixed _ read)
@@ -32,10 +32,11 @@ theorem frameShape {d : Directory} {defn : Option Nat} {loops : Nat}
       exact .inr (fixed _ read)
     · obtain ⟨_,_,read⟩ := Option.bind_eq_some_iff.mp read
       exact .inr (fixed _ read)
-    · split at read <;> first | exact .inr (fixed _ read) | contradiction
+    · obtain ⟨_,_,read⟩ := Option.bind_eq_some_iff.mp read
+      exact .inr (fixed _ read)
     · split at read <;> first | exact .inr (fixed _ read) | contradiction
     · exact .inr (fixed _ read)
-  · rcases Extensions.Alu.scan_cases hit with ⟨hit,_⟩ | rfl | ⟨x,y,rest,_,rfl,_,_⟩
+  · rcases Extensions.Packing.scan_cases hit with hit | rfl | ⟨args,rest,_,rfl⟩
     · exact .inl hit
     · exact .inr (.inl rfl)
     · exact .inr (.inr ⟨_,_,rfl⟩)

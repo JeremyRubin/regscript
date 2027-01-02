@@ -14,7 +14,7 @@ open Verifier
 variable {domain : Nat → Prop} {s : Cpu} {v w t : Registers} {m a : RAM}
   {text : List Nat} {pc p len start byte policy fuel : Nat} {b : UInt8} {bs : List UInt8}
 
-theorem moveRoute (family : b.toNat / 16 = 11) : handler b = 245 := by
+theorem moveRoute (family : b.toNat / 16 = 11) : handler b = 241 := by
   have ne : b ≠ 0x50 := (no_control (b := b) (by rw [family]; decide)).1
   have ff : b ≠ 0xcf := no_cf (b := b) (by rw [family]; decide)
   rw [handler, if_neg ne, if_neg (no_extended (by rw [family]; decide) ff), family]
@@ -25,9 +25,9 @@ theorem movePending (family : b.toNat / 16 = 11) : Pending b := by
   rw [moveRoute family]
   decide
 
-theorem notExtended {kind : UInt8} (live : PackedPolicy.target kind ≠ 144) :
+theorem notExtended {kind : UInt8} (live : PackedPolicy.target kind ≠ 154) :
     ¬ PackedPolicy.extensionKind kind := by
-  rintro (rfl | rfl) <;> exact live (by decide)
+  rintro rfl; exact live (by decide)
 
 theorem MoveCode.readKind {kind : UInt8} (code : MoveCode text start byte policy)
     (hit : AtHandler text domain s start pc v (fetched v p len b (kind::bs)) m (handler b))

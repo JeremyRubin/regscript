@@ -15,7 +15,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem policy_verify_code : PolicyOp.VerifyCode code 5342 3561 := by
+theorem policy_verify_code : PolicyOp.VerifyCode code 5693 3764 := by
   constructor
   case loop => constructor; intros; simp only [Indexed.replay_eq] <;> rfl
   all_goals intros
@@ -25,8 +25,8 @@ theorem policy_verify_code : PolicyOp.VerifyCode code 5342 3561 := by
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem policy_verify_target {domain : Nat → Prop} {m : RAM}
-    (rom : Link.Rodata domain 0x1b658 rodata m) :
-    PolicyOp.Target domain m 5342 19 146 := by
+    (rom : Link.Rodata domain 0x1bca0 rodata m) :
+    PolicyOp.Target domain m 5693 19 146 := by
   exact PolicyOp.Target.ofData rom (by decide +kernel) (by decide +kernel) (by decide)
 
 end

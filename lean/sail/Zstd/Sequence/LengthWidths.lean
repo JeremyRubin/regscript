@@ -23,12 +23,12 @@ private structure WidthArray (offset count : Nat) (widths : List Nat) : Prop whe
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-private theorem llWidths : WidthArray 0x1094 36 Zstd.Wire.llBits := by
+private theorem llWidths : WidthArray 0x10ac 36 Zstd.Wire.llBits := by
   constructor <;> decide +kernel
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-private theorem mlWidths : WidthArray 0xfcc 53 Zstd.Wire.mlBits := by
+private theorem mlWidths : WidthArray 0xfe4 53 Zstd.Wire.mlBits := by
   constructor <;> decide +kernel
 
 variable {domain : Nat → Prop} {s : Cpu} {w : Registers} {m : RAM} {fuel : Nat}
@@ -55,13 +55,13 @@ private theorem WidthArray.read {offset count p i : Nat} {widths : List Nat}
 theorem zstdLengthWidths (hit : Link.AtPC text domain s fuel (ZstdPC.block+1021) w m)
     (lit : w 13 < 36) (matchLen : w 16 < 53) (offset : w 10 ≤ 17)
     (rom : Link.Rodata domain dataAddress rodata m) :
-    ∃ r, r 5 = 0x1c6ec+w 13 ∧ Zstd.Wire.llBits[w 13]? = some (r 6) ∧
+    ∃ r, r 5 = 0x1cd4c+w 13 ∧ Zstd.Wire.llBits[w 13]? = some (r 6) ∧
       r 7 = r 17+w 10+r 6 ∧ Zstd.Wire.mlBits[w 16]? = some (r 17) ∧
       r 6 ≤ 16 ∧ r 17 ≤ 16 ∧ r 7 ≤ 49 ∧
       (∀ i, i ∉ [5,6,7,17] → r i = w i) ∧
       Link.AtPC text domain s (fuel+11) (if w 31 < r 7 then ZstdPC.block+502 else ZstdPC.block+1032) r m := by
-  obtain ⟨ll,litEq,litWidth⟩ := llWidths.read (p := 0x1c6ec) rom rfl lit
-  obtain ⟨ml,matchEq,matchWidth⟩ := mlWidths.read (p := 0x1c624) rom rfl matchLen
+  obtain ⟨ll,litEq,litWidth⟩ := llWidths.read (p := 0x1cd4c) rom rfl lit
+  obtain ⟨ml,matchEq,matchWidth⟩ := mlWidths.read (p := 0x1cc84) rom rfl matchLen
   obtain ⟨r,ptr,a,sum,b,kept,done⟩ := zstd_sequence_length_widths.run verifier_image hit
     lit matchLen offset ll rfl ml rfl
   exact ⟨r,ptr,by rwa [a],by rwa [a,b],by rwa [b],by omega,by omega,by omega,kept,done⟩

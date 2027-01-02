@@ -47,15 +47,21 @@ def extension : Program :=
     .named "dst" u, .named "scan" b], .block [
     .declare [.named "field" w8], .declare [.named "ok" b],
     vector "OP_HASH" "stream_sha256", vector "OP_JOIN" "stream_join",
+    .branch (.op "==" i (.op ">>" i (int (.load (.param "op" w8))) (.num 4)) (.num 4))
+      (.block [
+        .eval (.op "=" w8 (.var "field" w8) (.convert .integral w8
+          (.op "&" i (int (.load (.param "op" w8))) (.num 15)))),
+        .branch (.op ">" i (int field) (.enumVal "RS_TX_FEE"))
+          (.ret (.convert .integral "Outcome" (.enumVal "SUCCESS_MARKER"))) .absent,
+        .declare [.initialized "indexed" b (.convert .truth b indexed)],
+        .ret (.convert .integral "Outcome" (.cond i
+          (.group (.cond i (int scan) (int (take indexSize))
+            (int (handler "txget" [dst,.convert .integral u field,val "indexed" b]))))
+          (.enumVal "COMPLETE") (.enumVal "INVALID")))]) .absent,
     .switch (.cast .integral u (.load (.param "op" w8))) (.block [
       .label (.hex 0x5f) readField,
       choose (int (take trimSize)) (handler "trim" [.convert .integral u field]), .stop,
       .label (.hex 0xcf) (choose (int (take (.num 2))) (handler "loadpath" [])), .stop,
-      .label (.hex 0x30) readField,
-      .branch (.op ">" i (int field) (.enumVal "RS_TX_FEE"))
-        (.ret (.convert .integral "Outcome" (.enumVal "SUCCESS_MARKER"))) .absent,
-      .declare [.initialized "indexed" b (.convert .truth b indexed)],
-      choose (int (take indexSize)) (handler "txget" [dst, .convert .integral u field, val "indexed" b]), .stop,
       .label (.hex 0x32) (.branch (.op ">=" i dst (.convert .integral u (.enumVal "RS_REGISTERS")))
         fail .absent),
       choose (int (take (.num 3))) (handler "tapbranch" [dst]), .stop, .fallback fail]),
@@ -268,8 +274,8 @@ def tapbranch : Program :=
       (.op "*" w32 (.convert .integral w32 (.num 3)) depth)),
     .ret (write (.load node))]⟩
 
-/-- The CHAIN wire length stays fixed. Change only the source resolution,
-leaving the prefix traversal, fee, rounds and result write shared. -/
+/-- The short state byte supplies the prefix count. Both layouts pass the
+same expanded segments to pricing and hashing. -/
 def chainInputs : List Stmt :=
   let source := fun code name => call "rs_source" b [machine,w8,"RsSpan *"]
     [m,code,address name span]
@@ -287,10 +293,21 @@ def chainInputs : List Stmt :=
   let scalar := call "read_integer" b [span,"uint64_t *"] [.load raw,address "start" w64]
   let indexed := Expr.op "&&" i (.op ">=" i (int digit) (.hex 0x31)) (.op "<=" i (int digit) (.hex 0x3f))
   let byteSource := source (byteField (.op "-" i (int digit) (.hex 0x31))) "start_bytes"
-  let vector := call "rs_segments" b [machine,reader,"RsSpan *","size_t *"]
-    [m,r,parts "parts" 64,address "count" sz]
+  let count := Expr.var "selectors" w8
+  let vector := call "rs_segment_list" b [machine,reader,"RsSpan *","size_t *",u]
+    [m,r,parts "parts" 64,address "count" sz,.convert .integral u (.load count)]
   [.declare [.named "src" w8,.named "digit" w8],
    reject (any (bad (read "src")) [bad (read "digit"),bad (read "end"),bad (read "widths")]),
+   .declare [.named "selectors" w8],
+   .branch (.op "&&" i (.op ">=" i (int src) (.hex 0x80)) (.op "<" i (int src) (.hex 0xf0)))
+     (.block [
+       .eval (.op "=" w8 count (byteField (.op "&" i (.group (.op ">>" i (int src) (.num 4))) (.num 7)))),
+       .eval (.op "=" w8 (.var "src" w8) (byteField (.cond i
+         (.op "==" i (.group (.op "&" i (int src) (.num 15))) (.num 15)) (.hex 0xff)
+         (.op "&" i (int src) (.num 15)))))])
+     (reject (.op "||" i (bad (read "selectors")) (.group (.op "&&" i
+       (.op "<" i (int (.load count)) (.num 7)) (.group (.op "||" i
+         (.op "<" i (int src) (.num 15)) (.op "==" i (int src) (.hex 0xff)))))))),
    .branch (.op "==" i (int src) (.hex 0xff))
      (.block [reject (bad witness)])
      (.block [reject (.op "||" i (bad (source src "state"))

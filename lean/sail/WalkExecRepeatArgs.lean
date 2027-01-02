@@ -43,7 +43,7 @@ theorem ExecCall.loopRead (call : ExecCall v w site owner)
   have := args.sp
   have := call.reader
   have := entry.low
-  have baseEq : WalkBatch.base w+96 = v 2 := by unfold WalkBatch.base; omega
+  have baseEq : WalkBatch.base w+112 = v 2 := by unfold WalkBatch.base; omega
   intro k local_ cursor
   rw [loopRAM, localByte.outside k (by omega) (by omega), localByte.outside k (by omega) (by omega)]
 

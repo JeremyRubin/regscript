@@ -30,7 +30,7 @@ theorem BaseHandler.trim {trim : Nat}
     (tag : b = 0x5f)
     (fields : Extensions.Opcode.trim.frame (b.toNat%16) (args++rest) = some (.op args rest))
     (entry : ExtensionEntry e lengths storage k (pos+1) (args++rest) b st s a m work calls cursor
-      (ext+69) w t u) :
+      (ext+66) w t u) :
     Run (e.model (invariant e (Cells e lengths storage)) (Extensions.services ctx host) defs) s
       ((Extensions.services ctx host).ordinary k.ids pos b args st)
       (e.live (invariant e (Cells e lengths storage)) k (pos+1+args.length) rest) := by

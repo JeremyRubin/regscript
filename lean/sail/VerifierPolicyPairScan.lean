@@ -9,7 +9,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem policy_pair_scan : PolicyOp.Pair.ShortCircuit code 5342 := by
+theorem policy_pair_scan : PolicyOp.Pair.ShortCircuit code 5693 := by
   constructor
   case andRight =>
     constructor

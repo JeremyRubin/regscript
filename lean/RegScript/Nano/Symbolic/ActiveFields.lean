@@ -54,7 +54,8 @@ private theorem outsideTx (tx : TxGet.Context) (sel : UInt8) (field : Nat → Tx
           | exact (TxGet.missing_output tx i outside).2
 
 def txGet (tx : TxGet.Context) (os : List Nat) (dst : Nat) : Handler :=
-  nextByte fun sel =>
+  nextByte fun tag =>
+  let sel := tag % 16
   decoded (query sel) fun
     | .direct field => txRead tx dst field
     | .indexed field => readNumber os fun x =>
@@ -63,8 +64,10 @@ def txGet (tx : TxGet.Context) (os : List Nat) (dst : Nat) : Handler :=
 theorem txGet_eq (tx : TxGet.Context) (os : List Nat) (dst : Nat) :
     Correct env ctx (txGet tx os dst) (Extensions.txGet tx os.head? dst) := by
   unfold txGet Extensions.txGet
-  refine nextByte_eq fun sel => ?_
-  cases assigned : query sel with
+  refine nextByte_eq fun tag => ?_
+  dsimp only
+  let sel := tag % 16
+  cases assigned : query (tag % 16) with
   | none => intro args s t _; exact .none
   | some kind =>
     cases kind with
@@ -80,14 +83,14 @@ theorem txGet_eq (tx : TxGet.Context) (os : List Nat) (dst : Nat) :
       rfl
 
 def initial (dst : Nat) : Handler :=
-  nextByte fun _ => nextByte fun id =>
-    decoded initialStates[id.toNat - 16]? fun bytes =>
+  nextByte fun tag =>
+    decoded initialStates[tag.toNat - 0x38]? fun bytes =>
       lastStep (write dst (bytes.map literal))
 
 theorem initial_eq (tx : TxGet.Context) (host : ReleaseMachine.Host) (os : List Nat) (dst : Nat) :
     Correct env ctx (initial dst) (Opcode.initial.perform tx host os.head? dst) := by
   unfold initial Opcode.perform
-  refine nextByte_eq fun _ => nextByte_eq fun id => decoded_eq _ fun bytes => ?_
+  refine nextByte_eq fun tag => decoded_eq _ fun bytes => ?_
   simpa only [literal_eq] using (writeLast_eq (env := env) (ctx := ctx) dst (bytes.map literal))
 
 end RegScript.NanoBase.Symbolic.Frame

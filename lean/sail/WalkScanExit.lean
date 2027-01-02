@@ -14,12 +14,12 @@ set_option maxHeartbeats 1200000
 structure ScanExit (text : List Nat) (start : Nat) : Prop where
   image : Link.Image text
   resume : Resume (loadLinked text 0) start
-  pop : Link.Epilogue (loadLinked text 0) (start+160) 96 slots
-  outcome : ∀ op w, runSegment (loadLinked text 0) op 2 (start+144) w =
+  pop : Link.Epilogue (loadLinked text 0) (start+170) 112 slots
+  outcome : ∀ op w, runSegment (loadLinked text 0) op 2 (start+154) w =
     let t := put w 11 (op.plus 0 1)
-    if w 10 = op.plus 0 1 then .tail (address (start+159)) t else .tail (address (start+146)) t
-  returnStatus : ∀ w, runSegment (loadLinked text 0) rv 1 (start+146) w =
-    .tail (address (start+160)) w
+    if w 10 = op.plus 0 1 then .tail (address (start+169)) t else .tail (address (start+156)) t
+  returnStatus : ∀ w, runSegment (loadLinked text 0) rv 1 (start+156) w =
+    .tail (address (start+170)) w
 
 def Status (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v : Registers)
     (pc : Nat) (a : RAM) (n : Nat) :=
@@ -38,20 +38,20 @@ variable {domain : Nat → Prop} {v w : Registers} {pc p len start fuel : Nat}
   {m a : RAM} {s : Cpu} {text : List Nat} {result : Option Wire.Frame}
 
 theorem ScanExit.finish (code : ScanExit text start)
-    (hit : Link.AtPC text domain s fuel (start+160) w a) (frame : Frame domain v pc w a) :
+    (hit : Link.AtPC text domain s fuel (start+170) w a) (frame : Frame domain v pc w a) :
     Status text domain s v pc a (w 10) := by
   obtain ⟨t, abi, eq, path⟩ := frame.finish code.pop code.image hit (Restores.refl _)
     (fun _ _ _ => rfl)
   exact ⟨_, t, abi, eq, path⟩
 
 theorem ScanExit.more (code : ScanExit text start)
-    (hit : Link.AtPC text domain s fuel (start+159) w a) (frame : Frame domain v pc w a) :
+    (hit : Link.AtPC text domain s fuel (start+169) w a) (frame : Frame domain v pc w a) :
     More text domain s v pc a :=
   code.finish (hit.then_tail code.image (by decide) (code.resume.more rv w))
     (frame.write 10 _ (by decide))
 
 theorem ScanExit.packed (code : ScanExit text start)
-    (hit : Link.AtPC text domain s fuel (start+144) w a) (frame : Frame domain v pc w a) :
+    (hit : Link.AtPC text domain s fuel (start+154) w a) (frame : Frame domain v pc w a) :
     Status text domain s v pc a (stepStatus (w 10)) := by
   have test := code.outcome rv w
   dsimp only at test

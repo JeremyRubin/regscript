@@ -175,6 +175,7 @@ def checksum_chain(digits, state, value, address, *, packed=False):
         policy(PolicyOp.SUB, value, value, byte(WCT_DISTANCE - 31)),
         policy(PolicyOp.BYTEREV, value, value) if packed else b"",
         emit(Op.READ, state, N),
+        enc.chain(STACK_DEST, state, value, 31, hash_widths(1, N), address, byte(4)) if packed else
         emit(Op.CHAIN, STACK_DEST, state, value, 31, hash_widths(1, N), 2, address, byte(4))))
 
 
@@ -227,7 +228,11 @@ def compile_program(profile, load_seed, verify_root, *, packed=False):
         return static_repeat(count,
             slice_value(value, BYTE_UNITS | INDEX_BY_ITERATION | digits, 0, 1, 1),
             emit(Op.READ, state, N),
+            enc.chain(STACK_DEST, state, value, end, widths, address, ITERATION) if packed else
             emit(Op.CHAIN, STACK_DEST, state, value, end, widths, 2, address, ITERATION))
+
+    def merkle_path(*args):
+        return enc.path(*args) if packed else emit(Op.PATH, *args)
 
     if profile.context_bytes:
         forest_context = hash_segments(tree, profile.context_bytes, byte(13), base, ITERATION)
@@ -251,7 +256,7 @@ def compile_program(profile, load_seed, verify_root, *, packed=False):
         checksum_chain(digits, state, value, address, packed=packed),
         hash_segments(child, N, byte(1), address, stack_items(5)),
         forest_path,
-        emit(Op.PATH, STACK_DEST, path_register, leaf, WCT_HEIGHT, hash_widths(2, N), child))
+        merkle_path(STACK_DEST, path_register, leaf, WCT_HEIGHT, hash_widths(2, N), child))
 
     forest_root_path = b""
     if profile.forest_path_height:
@@ -260,10 +265,10 @@ def compile_program(profile, load_seed, verify_root, *, packed=False):
             slice_value(leaf, pos, 64 - height, height, 2),
             slice_value(pos, pos, 0, 64 - height, 8),
             hash_segments(tree, profile.context_bytes, byte(15), seed, pos),
-            emit(Op.PATH, child, tree, leaf, height, hash_widths(2, N), child)))
+            merkle_path(child, tree, leaf, height, hash_widths(2, N), child)))
 
     def upper_merkle_path(height):
-        return emit(Op.PATH, child, path_register, leaf, height, hash_widths(profile.coordinate_bytes, N), child)
+        return merkle_path(child, path_register, leaf, height, hash_widths(profile.coordinate_bytes, N), child)
 
     path = upper_merkle_path(profile.height)
     if profile.top_height is not None and profile.top_height != profile.height:
@@ -287,7 +292,7 @@ def compile_program(profile, load_seed, verify_root, *, packed=False):
         upper_path, path)
 
     return b"".join((
-        load_seed, emit(Op.READ, salt, N), emit(Op.SIGHASH, message, 0),
+        load_seed, emit(Op.READ, salt, N), enc.sighash(message, 0) if packed else emit(Op.SIGHASH, message, 0),
         hash_segments(digest, 32, byte(0), seed, salt, message),
         slice_value(pos, digest, 152, profile.position_bits, 8),
         emit(Op.JOIN, base, 2, seed, pos), forest,

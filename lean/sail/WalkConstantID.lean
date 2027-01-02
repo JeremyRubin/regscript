@@ -1,6 +1,7 @@
 import WalkConstant
+import WalkUnaryRoute
 
-/-! After the escape, canonical IDs 16 through 22 go to rs_initial_state.
+/-! The packed SPECSTR row routes IDs 16 through 22 to rs_initial_state.
   Its scan entry returns COMPLETE before allocating a frame. -/
 namespace RegScript.RV64.SailProof.WalkBatch
 
@@ -9,7 +10,7 @@ open BatchId Verifier
 noncomputable section
 
 set_option maxRecDepth 8192
-set_option maxHeartbeats 1200000
+set_option maxHeartbeats 380000
 
 namespace Constant
 
@@ -17,14 +18,14 @@ variable {domain : Nat → Prop} {v w : Registers} {pc p len start compact take 
   {m a : RAM} {s : Cpu} {text : List Nat} {bs rest : List UInt8} {b tag : UInt8}
 
 private theorem Reader.initial (r : Reader text start compact take)
-    (hit : Link.AtPC text domain s fuel (start+360) w a)
+    (hit : Link.AtPC text domain s fuel (start+371) w a)
     (frame : Frame domain v pc w a) (same : Outside v a m)
     (scan : rv.plus (w 8) 0 ≠ 0) (input : OperandReader (v 12) p len a rest) :
-    OperandStep text domain s v pc p len m (some (.op [255,k.toUInt8] rest)) := by
-  let u := put (initialArgs rv w) 1 (address (start+365))
+    OperandStep text domain s v pc p len m (some (.op [tag] rest)) := by
+  let u := put (initialArgs rv w) 1 (address (start+375))
   have args : Frame domain v pc u a := by
     unfold u initialArgs
-    iterate 4 refine Frame.write ?_ _ _ (by decide)
+    iterate 3 refine Frame.write ?_ _ _ (by decide)
     exact frame
   have setup := r.code.initial rv w
   rw [Replay.direct_call r.code.call] at setup
@@ -33,7 +34,7 @@ private theorem Reader.initial (r : Reader text start compact take)
   rw [if_neg (show u 13 ≠ 0 from scan)] at guard
   have short := call.then_tail r.leaf.toImage (by decide) guard
   have ret := r.code.scanned rv u
-  rw [show u 1 = address (start+365) from rfl,
+  rw [show u 1 = address (start+375) from rfl,
     target_aligned r.code.aligned (by unfold address origin; omega), dispatch_zero] at ret
   have next := short.then_tail r.leaf.toImage (by decide) ret
   have done := next.then_tail r.leaf.toImage (by decide) (r.code.back _)
@@ -49,46 +50,35 @@ private theorem above (k : Nat) (bound : k < 2^64) :
   omega
 
 private theorem selectDestination (w : Registers) (start k : Nat) (bound : k < 2^64) :
-    (if rv.plus 0 6 < rv.plus k (2^64-16) then Trace.tail (address (start+427)) w
-      else Trace.tail (address (start+360)) w) =
-      Trace.tail (address (if 16 ≤ k ∧ k ≤ 22 then start+360 else start+427)) w := by
+    (if rv.plus 0 6 < rv.plus k (2^64-16) then Trace.tail (address (start+434)) w
+      else Trace.tail (address (start+371)) w) =
+      Trace.tail (address (if 16 ≤ k ∧ k ≤ 22 then start+371 else start+434)) w := by
   have outside : rv.plus 0 6 < rv.plus k (2^64-16) ↔ ¬(16 ≤ k ∧ k ≤ 22) := above k bound
   by_cases selected : 16 ≤ k ∧ k ≤ 22
   · rw [if_neg (fun e => outside.mp e selected), if_pos selected]
   rw [if_pos (outside.mpr selected), if_neg selected]
 
-private theorem Reader.identify (r : Reader text start compact take)
-    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+356) w a)
-    (frame : Frame domain v pc w a) (same : Outside v a m) (mode : w 8 = v 11)
-    (scan : v 11 ≠ 0) (input : OperandReader (v 12) p len a rest)
-    (out : readLE a 8 (base v+40) = k) :
-    OperandStep text domain s v pc p len m (some (idFrame k rest)) := by
-  let t := selector rv w k
-  have live : Frame domain v pc t a := by
-    unfold t selector
-    iterate 3 refine Frame.write ?_ _ _ (by decide)
-    exact frame
-  have next : Link.AtPC text domain s (fuel+4)
-      (if 16 ≤ k ∧ k ≤ 22 then start+360 else start+427) t a := by
-    have := h.top
-    have := h.room
-    have := h.fits 2
-    apply hit.then_segment r.leaf.toImage (by decide)
-    rw [r.code.classify, frame.sp,
-      show rv.plus (base v) 40 = base v+40 from Nat.mod_eq_of_lt (by omega)]
-    refine Link.Reaches.load (fun i lo hi => h.stack i (by omega) (by omega)) out ?_
-    dsimp only
-    have bound : k < 2^64 := by rw [← out]; exact read_fits a 8 (base v+40)
-    rw [selectDestination _ _ _ bound]
-    exact Link.Reaches.tail _ _ _ _
-  unfold idFrame
+def specFrame (tag : UInt8) (bs : List UInt8) : Option Wire.Frame :=
+  if tag = 0x37 ∨ tag = 0x3f then some .success else some (.op [tag] bs)
+
+private theorem Reader.finish (r : Reader text start compact take)
+    (h : Caller domain v pc p len) (scan : v 11 ≠ 0)
+    (t : Registers) (live : Frame domain v pc t a) (same : Outside v a m)
+    (input : OperandReader (v 12) p len a bs) (mode : t 8 = v 11) (val : t 12 = k)
+    (marker : tag = 0x37 ∨ tag = 0x3f ↔ ¬(16 ≤ k ∧ k ≤ 22) ∧ k > 6)
+    (next : Link.AtPC text domain s fuel
+      (if 16 ≤ k ∧ k ≤ 22 then start+371 else start+434) t a) :
+    OperandStep text domain s v pc p len m (specFrame tag bs) := by
+  simp only [specFrame, marker]
   by_cases selected : 16 ≤ k ∧ k ≤ 22
-  · rw [if_pos selected] at next ⊢
+  · rw [if_pos selected] at next
+    rw [if_neg (fun a => a.1 selected)]
     have active : rv.plus (t 8) 0 ≠ 0 := by
       rw [show t 8 = v 11 from mode, show rv.plus (v 11) 0 = v 11 from Nat.mod_eq_of_lt (h.fits 11)]
       exact scan
-    exact r.initial (k := k) next live same active input
-  rw [if_neg selected] at next ⊢
+    exact r.initial (tag := tag) next live same active input
+  rw [if_neg selected] at next
+  simp only [selected, not_false_eq_true, true_and]
   have classify := r.code.standard rv t
   dsimp only at classify
   rw [if_pos (show t 8 ≠ 0 by rw [show t 8 = v 11 from mode]; exact scan)] at classify
@@ -97,67 +87,53 @@ private theorem Reader.identify (r : Reader text start compact take)
     iterate 3 refine Frame.write ?_ _ _ (by decide)
     exact live
   have status := r.tail.exit_.packed (next.then_tail r.leaf.toImage (by decide) classify) kept
-  have value (op : Alu) : Constant.identify op t (t 12) 10 = reserved op k := rfl
-  rw [value, reserved_id] at status
-  by_cases marker : k > 6
-  · rw [if_pos marker] at status ⊢
+  change Status text domain s v pc _ (stepStatus (reserved rv (t 12))) at status
+  rw [val,reserved_id] at status
+  by_cases reserved : k > 6
+  · rw [if_pos reserved] at status ⊢
     exact ⟨_, same, status⟩
-  rw [if_neg marker] at status ⊢
+  rw [if_neg reserved] at status ⊢
   exact ⟨_, same, status, input⟩
+private theorem specFacts (tag : UInt8) (low : 47 < tag.toNat) (high : tag.toNat ≤ 63) :
+    let k := specId rv (lo tag)
+    k < 2^64 ∧ (tag = 0x37 ∨ tag = 0x3f ↔ ¬(16 ≤ k ∧ k ≤ 22) ∧ k > 6) := by
+  intro k
+  let i : Fin 16 := ⟨tag.toNat - 48, by omega⟩
+  have eq : tag = (i.val + 48).toUInt8 := by
+    apply UInt8.toNat_inj.mp
+    simp [i] <;> omega
+  unfold k
+  rw [eq]
+  exact (show ∀ j : Fin 16, let x := (j.val + 48).toUInt8
+    let d := specId rv (lo x)
+    d < 2^64 ∧ (x = 0x37 ∨ x = 0x3f ↔ ¬(16 ≤ d ∧ d ≤ 22) ∧ d > 6)
+    by decide +kernel) i
 
-theorem Reader.escaped (r : Reader text start compact take)
-    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+348) w a)
-    (frame : Frame domain v pc w a) (same : Outside v a m)
-    (input : OperandReader (v 12) p len a (255::bs))
-    (rd : w 12 = v 12) (mode : w 8 = v 11) (scan : v 11 ≠ 0)
-    (pos : w 16 + 1 = len-((255 : UInt8)::bs).length) :
-    OperandStep text domain s v pc p len m (activeFrame (255::bs)) := by
-  let z := OperandReader.advance (v 12) len (255::bs) 1 a
-  let t := put (escape rv w) 1 (address (start+355))
-  have args : Frame domain v pc t a := by
-    unfold t escape
-    iterate 5 refine Frame.write ?_ _ _ (by decide)
-    exact frame
-  have call : Link.AtPC text domain s (fuel+7) compact t z := by
-    have := input.room
-    have := input.fits
-    have limit := input.remaining
-    rw [List.length_cons] at limit pos
-    have step : rv.plus (w 16) 2 = len-((255 : UInt8)::bs).length+1 := by
-      change (w 16 + 2) % 2^64 = _
-      rw [List.length_cons]; omega
-    apply hit.then_segment r.leaf.toImage (by decide)
-    rw [r.code.escape, Replay.direct_call r.code.id, rd, step,
-      show rv.plus (v 12) 16 = v 12+16 from Nat.mod_eq_of_lt (by omega)]
-    exact Link.Reaches.store rfl (Link.Reaches.tail _ _ _ _)
-  have arg : t 10 = v 12 := by
-    change rv.plus (w 12) 0 = v 12
-    rw [rd]; exact Nat.mod_eq_of_lt (h.fits 12)
-  have slot : t 11 = base v+40 := by
-    change rv.plus (w 2) 40 = base v+40
-    rw [frame.sp]; exact Nat.mod_eq_of_lt (by have := h.top; have := h.fits 2; omega)
-  have saved : t 8 = v 11 := mode
-  have live : Frame domain v pc t z := args.advance h (fun _ _ => rfl)
-  have data : OperandReader (v 12) p len z bs := input.skip (k := 1) (by simp)
-  obtain ⟨u, abi, active, away, status, back, out⟩ := live.compact r.leaf call
-    (next := start+355) rfl arg slot (by decide) h data same.advance
-  have test := r.code.valid u
-  rw [activeFrame]
-  cases read : VM.readCompact bs with
-  | none =>
-    rw [read] at status
-    have zero : u 10 = 0 := status
-    rw [if_pos zero] at test
-    exact r.reject (back.then_tail r.leaf.toImage (by decide) test) active away zero
-  | some pair =>
-    obtain ⟨k, rest⟩ := pair
-    rw [read] at status
-    have one : u 10 = 1 := status
-    rw [if_neg (by omega)] at test
-    obtain ⟨fields, value⟩ := out _ _ read
-    have scanning : u 8 = v 11 := (abi 8 rfl).trans saved
-    exact r.identify h (back.then_tail r.leaf.toImage (by decide) test) active away
-      scanning scan fields value
+private theorem selector_fields (op : Alu) (frame : Frame domain v pc w a) (mode : w 8 = v 11) :
+    let t := selector op w
+    Frame domain v pc t a ∧ t 8 = v 11 ∧ t 12 = specId op (w 11) ∧
+      t 15 = op.plus 0 6 ∧ t 11 = op.plus (specId op (w 11)) (2^64-16) := by
+  refine ⟨?_,mode,rfl,rfl,rfl⟩
+  unfold selector
+  iterate 6 refine Frame.write ?_ _ _ (by decide)
+  exact frame
+
+theorem Reader.spec (r : Reader text start compact take)
+    (h : Caller domain v pc p len) (scan : v 11 ≠ 0)
+    (ready : Unary.Consumed text domain s v pc start b tag p len bs m)
+    (low : 47 < tag.toNat) (high : tag.toNat ≤ 63) :
+    OperandStep text domain s v pc p len m (specFrame tag bs) := by
+  obtain ⟨n,w,frame,same,input,mode,_,_,field,_,_,_,hit⟩ := ready
+  rw [Unary.offset, if_neg (by omega)] at hit
+  obtain ⟨live, mode', val, six, test⟩ := selector_fields rv frame mode
+  rw [field] at val test
+  obtain ⟨bound, marker⟩ := specFacts tag low high
+  have route := r.code.classify rv w
+  dsimp only at route
+  rw [six, test, selectDestination _ _ _ bound] at route
+  have next := hit.then_tail r.leaf.toImage (by decide) route
+  have done := r.finish (tag := tag) h scan _ live same input mode' val marker next
+  exact done
 
 end Constant
 

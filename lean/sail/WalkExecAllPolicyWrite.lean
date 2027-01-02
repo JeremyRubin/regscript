@@ -34,7 +34,7 @@ theorem Paid.policyReject {wire : Bytes}
 theorem Paid.policyWrite {args rest out : Bytes} {cost : Nat} {start : Cpu}
     (paid : Paid e (invariant e (Cells e lengths storage)) k pos b (args ++ rest)
       st start a z work calls cursor w)
-    (origin : e.addr = 0x1b658)
+    (origin : e.addr = 0x1bca0)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
     (move : PolicyOp.Move.Linked e.text e.bytes policy operand source writer cell)

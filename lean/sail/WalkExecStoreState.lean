@@ -24,7 +24,7 @@ variable {frames : List Saved} {ids : List Nat} {l : Site}
 /-- Both writer routes can spill below the caller. Only the shadow route
     marks a dirty bit, and only the ordinary route writes the workspace. -/
 def RegisterWrites (v : Registers) (workspace width : Nat) (a m : RAM) :=
-  ∀ k, (k < v 2-execStackDepth ∨ v 2-40 ≤ k) →
+  ∀ k, (k < v 2-execStackDepth ∨ v 2-56 ≤ k) →
     (k < v 2+10058 ∨ v 2+10060 ≤ k) → (k < v 2+10560 ∨ v 2+18390 ≤ k) →
     (k < workspace+1036 ∨ workspace+1066 ≤ k) →
     (k < workspace+3080 ∨ workspace+3080+15*width ≤ k) → a k = m k
@@ -34,7 +34,7 @@ theorem CellWrites.toRegisters (same : CellWrites v workspace width index a m)
   fun _ sp _ _ lengths bytes => same.keep small sp lengths bytes
 
 theorem RegisterWrites.write {n : Nat}
-    (room : execStackDepth ≤ v 2) (sp : v 2-writerDepth ≤ t 2 ∧ t 2+40 ≤ v 2)
+    (room : execStackDepth ≤ v 2) (sp : v 2-writerDepth ≤ t 2 ∧ t 2+56 ≤ v 2)
     (small : index < 15) (bound : n ≤ 520) (fits : ordinarySlot v m index → n ≤ width) :
     RegisterWrites v workspace width (registerRAM v t m workspace width index src n) m := by
   intro k scratch dirty shadow lengths bytes
@@ -43,7 +43,7 @@ theorem RegisterWrites.write {n : Nat}
 
 theorem RegisterWrites.stack (same : RegisterWrites v workspace width a m)
     (space : MoveSpace domain v origin size romSize workspace width)
-    (slot : (v 2-40 ≤ k ∧ k < v 2+10058) ∨ (v 2+10060 ≤ k ∧ k < v 2+10560) ∨
+    (slot : (v 2-56 ≤ k ∧ k < v 2+10058) ∨ (v 2+10060 ≤ k ∧ k < v 2+10560) ∨
       (v 2+18390 ≤ k ∧ k < v 2+22576)) : a k = m k := by
   have := space.cells
   have := space.room
@@ -81,9 +81,9 @@ theorem RegisterWrites.executed (same : RegisterWrites v workspace width a m)
     (arena : ArenaSpace domain v workspace slots width)
     (entry : DequeCaller domain v caller pc)
     (space : MoveSpace domain v origin program.length bytes.length workspace width)
-    (apart : WorkspaceSeparation workspace slots width origin program.length 0x1b658 bytes.length)
-    (state : ExecutionState domain v m origin program count 0x1b658 bytes work calls cur fs) :
-    ExecutionState domain v a origin program count 0x1b658 bytes work calls cur fs := by
+    (apart : WorkspaceSeparation workspace slots width origin program.length 0x1bca0 bytes.length)
+    (state : ExecutionState domain v m origin program count 0x1bca0 bytes work calls cur fs) :
+    ExecutionState domain v a origin program count 0x1bca0 bytes work calls cur fs := by
   have wire := space.wire
   have rom := space.rom
   have input := apart.wire

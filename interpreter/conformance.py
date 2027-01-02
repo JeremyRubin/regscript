@@ -21,7 +21,7 @@ from curves.curve_registry import NAMED_DOMAINS
 from curves.custom_domain import decode_domain
 from curves.schnorr import check_bip340schnorr
 from register_auth import TxFields, selected_path, tx_field
-from register_encoding import TxField
+from register_encoding import TxField, sighash as encode_sighash
 from script_vm import ScriptFailure
 
 
@@ -390,19 +390,51 @@ def host_contract_tests(vm):
                 (b"\x00\xf0", Scan.SUCCESS),
                 (b"\x00\x53\x11\x00\x01\xf0", Scan.SUCCESS),  # Untaken ELSE
                 (forward, Scan.SUCCESS),
-                (b"\x00\xb0\x30\x0f\x52\x20", Scan.SUCCESS),  # Unassigned TXGET field
+                (b"\x00\xd0\x4f\x52\x20", Scan.SUCCESS),  # Unassigned TXGET field
             ):
                 with self.subTest(program=program.hex()):
                     receipt = Result()
                     self.assertTrue(execute(program, verifier, result=C.byref(receipt)))
                     self.assertEqual(receipt.dispatches, 0)
                     self.assertEqual(vm.scan(program), scan)
-            self.assertEqual(vm.scan(b"\x00\xb0\x30\x00\x52\x20"), Scan.COMPLETE)
+            self.assertEqual(vm.scan(b"\x00\xd0\x40\x52\x20"), Scan.COMPLETE)
             self.assertEqual(vm.scan(b"\x00\x20\x01\xf0"), Scan.COMPLETE)  # Literal byte
             self.assertEqual(vm.scan(b"\x00\x20\x02\xf0"), Scan.INVALID)
             unfunded = deque_program([], b"\xf0", contribution=0)
             self.assertEqual(vm.scan(unfunded), Scan.SUCCESS)
             self.assertFalse(execute(unfunded, verifier))
+
+        def test_packed_markers_and_operand_boundaries(self):
+            from register_encoding import branch
+
+            verifier = Verifier()
+            verifier.authenticate = Authenticate(lambda *_: True)
+            for dst in range(16):
+                for raw in ((0x20 + dst, 0xff), (0xd0 + dst, 0x37), (0xd0 + dst, 0x3f),
+                            (0xd0 + dst, 0x4f)):
+                    self.assertEqual(vm.scan(bytes((0, *raw))), Scan.SUCCESS)
+                for mode in range(5, 16):
+                    escape = bytes((0, 0xd0 + dst, mode * 16 + 15))
+                    self.assertEqual(vm.scan(escape), Scan.INVALID)
+                    self.assertEqual(vm.scan(escape + b"\xf0"), Scan.COMPLETE)
+
+            # Long forms with a short equivalent have known lengths. They
+            # may appear in skipped code and must fail when executed.
+            for short, long in (
+                ("30 0f 00", "30 30 00 01"),
+                ("90 62 00", "90 00 00 00"),
+                ("a0 80 00", "a0 00 00 00"),
+                ("d0 c0", "d0 cf 00"),
+                ("e0 80 10 00 00", "e0 00 10 00 00 00"),
+                ("70 80 00 00 00", "70 00 00 00 00 00"),
+            ):
+                prefix = b"\0" + constant(0, b"\0")
+                body = bytes.fromhex(long)
+                with self.subTest(long=long):
+                    self.assertTrue(execute(prefix + bytes.fromhex(short), verifier))
+                    self.assertEqual(vm.scan(prefix + body), Scan.COMPLETE)
+                    self.assertFalse(execute(prefix + body, verifier))
+                    self.assertTrue(execute(prefix + branch(0x10, body), verifier))
 
         def test_alu_markers_and_partial_boolean_groups(self):
             from register_encoding import branch
@@ -456,7 +488,8 @@ def host_contract_tests(vm):
             # A marker anywhere in the program must suppress the earlier HASH.
             prefix = bytes([0]) + hash_segments(0, 32, 0x10)
             receipt = Result()
-            for kind in (*range(2, 10), *range(0x0d, 0x16), *range(0x18, 0x24), *range(0x25, 0x28)):
+            for kind in (*range(2, 12), *range(0x0d, 0x16), *range(0x18, 0x24),
+                         *range(0x25, 0x2a), 0x2c, 0x2d, 0x2e, 0x30):
                 for dst in range(16):
                     marker = bytes((0xb0 + dst, kind))
                     self.assertTrue(execute(prefix + marker, verifier, result=C.byref(receipt)))
@@ -483,11 +516,11 @@ def host_contract_tests(vm):
             verifier.authenticate = Authenticate(lambda *_: True)
             verifier.digest = Digest(digest)
             # READ 16 bytes, then CHAIN three rounds. PATH hashes only a leaf.
-            chain_program = bytes.fromhex("00 01 10 e2 01 11 04 0f 00")
+            chain_program = bytes.fromhex("00 01 10 e2 81 11 04 0f")
             path_program = bytes.fromhex("00 70 20 10 80 1f ff")
             for program, stream, ticks, backend, expected in (
-                (chain_program, bytes(16), 9, Chain(chain), ["chain"]),
-                (chain_program, bytes(16), 9, Chain(), ["digest"] * 3),
+                (chain_program, bytes(16), 8, Chain(chain), ["chain"]),
+                (chain_program, bytes(16), 8, Chain(), ["digest"] * 3),
                 (path_program, bytes(32), 7, Chain(), ["digest"]),
             ):
                 verifier.chain = backend
@@ -589,7 +622,8 @@ def host_contract_tests(vm):
             wire = (Span * 3)(Span.of(stream), Span.of(item), control)
             public = Result()
             self.assertTrue(vm.spend(host, wire, public, C.byref(decoded)))
-            self.assertEqual((public.spent, public.remaining), (8911, cost.ticks - 8911))
+            spent = 8318
+            self.assertEqual((public.spent, public.remaining), (spent, cost.ticks - spent))
 
             # Exercise both stores of the singleton kernel independently.
             entries = (ComputeInput * 1)(ComputeInput(size, C.pointer(decoded)))
@@ -610,7 +644,7 @@ def host_contract_tests(vm):
                                                     C.byref(ticks), C.byref(result)))
             self.assertIsNone(host.error)
             self.assertEqual((result.spent, result.remaining, ticks.value),
-                             (8911, 4 * reservation - 8911, 4 * reservation - 8911))
+                             (spent, 4 * reservation - spent, 4 * reservation - spent))
             items[2] = Span.of(bytes([tx.control_block[0]]) + bytes(32))
             self.assertFalse(vm.lib.rs_verify_pooled(vm.workspace, C.byref(verifier), items, 3, len(item),
                                                      C.byref(ticks), C.byref(result)))
@@ -693,8 +727,6 @@ def host_contract_tests(vm):
                 self.assertTrue(execute(program, verifier))
 
         def test_sighash_cache_is_per_flag_and_site(self):
-            from register_fips205 import emit
-            from register_vm import Op
 
             calls = []
 
@@ -706,9 +738,9 @@ def host_contract_tests(vm):
             verifier = Verifier()
             verifier.authenticate = Authenticate(lambda *_: True)
             verifier.sighash = Sighash(sighash)
-            reads = emit(Op.SIGHASH, 0, 0) + emit(Op.SIGHASH, 1, 1)
+            reads = encode_sighash(0, 0) + encode_sighash(1, 1)
             # A positioned digest must never satisfy a later unpositioned request.
-            program = bytes(1) + reads * 2 + emit(Op.SIGHASH, 0, 0x40) + emit(Op.SIGHASH, 1, 0x41) + reads
+            program = bytes(1) + reads * 2 + encode_sighash(0, 0x40) + encode_sighash(1, 0x41) + reads
             for _ in range(2):
                 calls.clear()
                 self.assertTrue(execute(program, verifier))
@@ -717,8 +749,7 @@ def host_contract_tests(vm):
 
         def test_sighash_rows_reach_registers_and_bank_zero(self):
             from register_deque import BankOp, bank_op, deque_program
-            from register_fips205 import emit
-            from register_vm import MAX_ITEM, Op, STACK_DEST
+            from register_vm import MAX_ITEM, STACK_DEST
 
             flags = (0, 1, 2, 3, 0x81, 0x82, 0x83)
             calls = []
@@ -737,8 +768,8 @@ def host_contract_tests(vm):
             site = 0xffffffff
             body = b""
             for _ in range(2):
-                body += b"".join(emit(Op.SIGHASH, i, flag) for i, flag in enumerate(flags))
-                body += b"".join(emit(Op.SIGHASH, STACK_DEST, flag) for flag in flags)
+                body += b"".join(encode_sighash(i, flag) for i, flag in enumerate(flags))
+                body += b"".join(encode_sighash(STACK_DEST, flag) for flag in flags)
                 for i, flag in reversed(list(enumerate(flags))):
                     body += bank_op(BankOp.POP, 0, 7)
                     body += verify_equal(7, i)

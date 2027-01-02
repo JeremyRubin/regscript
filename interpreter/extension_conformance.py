@@ -13,12 +13,12 @@ from fips205_spend import SIBLING_HASH, make_p2mr_transaction
 from register_auth import TxInput
 from register_deque import ARRAY_FLAG, CURSOR_UNIT, BankOp, Cursor, bank_op, deque_program
 from register_encoding import (
-    CHAIN_WITNESS, IV_SELECTOR, TxField, branch, chain_byte, constant, hash_segments, join_segments,
+    CHAIN_WITNESS, IV_SELECTOR, TxField, branch, chain as encode_chain, chain_byte, constant, hash_segments, join_segments,
     loadpath, policy_op, sha256stream, specstr, tapbranch, trim, trim_all, txget, verify_equal,
 )
-from register_fips205 import deque_verifier, emit, static_repeat
+from register_fips205 import deque_verifier, static_repeat
 from register_policy import PolicyOp, word
-from register_vm import DEQUE_LEAF_VERSION, Op, execute_register, hash_widths, stack_items
+from register_vm import DEQUE_LEAF_VERSION, execute_register, hash_widths, stack_items
 from script_vm import ScriptFailure, tagged_hash
 
 INVALID, VALID, ERROR = range(3)
@@ -144,20 +144,20 @@ def cases(lib, w):
     run(b"\x5f\xc0", status=INVALID)
 
     # The first chain is zero rounds but still consumes two witness bytes.
-    chain = emit(Op.CHAIN, 15, CHAIN_WITNESS, chain_byte(14), 3, hash_widths(1, 2), 1, 0x11)
+    chain = encode_chain(15, CHAIN_WITNESS, chain_byte(14), 3, hash_widths(1, 2), 0x11)
     body = (constant(14, b"\x03\x02") + static_repeat(2, chain) + join_segments(0, stack_items(2))
             + verify_equal(0, b"ab" + sha256(b"\x01\x02cd").digest()[:2]))
     run(body, stream=b"abcd")
     run(body, stream=b"abc", status=INVALID)
     run(constant(14, b"\x03") + static_repeat(2, chain), stream=b"abcd", status=INVALID)
     run(constant(14, b"\x03") + chain, stream=b"ab", status=INVALID)
-    run(emit(Op.CHAIN, 0, CHAIN_WITNESS, 0x11, 1, 0, 0) + verify_equal(0, b"x"), stream=b"x")
-    run(emit(Op.CHAIN, 0, CHAIN_WITNESS, 0x11, 1, 0, 0), status=INVALID)
-    run(constant(0, b"\x00") + static_repeat(1, emit(Op.CHAIN, 1, 0x11, chain_byte(0), 0, 0, 0))
+    run(encode_chain(0, CHAIN_WITNESS, 0x11, 1, 0) + verify_equal(0, b"x"), stream=b"x")
+    run(encode_chain(0, CHAIN_WITNESS, 0x11, 1, 0), status=INVALID)
+    run(constant(0, b"\x00") + static_repeat(1, encode_chain(1, 0x11, chain_byte(0), 0, 0))
         + verify_equal(1, b"\x01"))
     # Recycle external-cell scratch after reading the digit from a large register.
     left, right, state = b"a" * 480, b"b" * 480, bytes(range(16))
-    chain = emit(Op.CHAIN, 0, CHAIN_WITNESS, chain_byte(14), 2, hash_widths(1, 16), 2, 1, 2)
+    chain = encode_chain(0, CHAIN_WITNESS, chain_byte(14), 2, hash_widths(1, 16), 1, 2)
     run(constant(14, b"\x01" + bytes(519)) + constant(1, left) + constant(2, right)
         + static_repeat(1, chain) + verify_equal(0, sha256(left + right + b"\x01" + state).digest()[:16]),
         stream=state)
@@ -255,7 +255,7 @@ def main():
                 if signed is not None:
                     program, stream = signed
                     result = check(lib, workspace, program, stream=stream)
-                    assert (len(program), result.decoded_positions) == (167, 392)
+                    assert (len(program), result.decoded_positions) == (157, 392)
                     damaged = stream[:-1] + bytes([stream[-1] ^ 1])
                     check(lib, workspace, program, stream=damaged, status=INVALID)
             finally:

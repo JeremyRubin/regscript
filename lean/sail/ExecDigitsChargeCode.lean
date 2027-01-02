@@ -50,26 +50,26 @@ end DigitsCharge
 
 open DigitsCharge in
 structure DigitsCharge (code : List Insn) (start : Nat) : Prop where
-  fields : ∀ op w, runSegment code op 11 (start+267) w =
+  fields : ∀ op w, runSegment code op 11 (start+220) w =
     .read 1 (op.plus (w 2) 1583) fun hi =>
     .read 1 (op.plus (w 2) 1559) fun lo =>
     .read 1 (op.plus (w 2) 1560) fun off =>
     .read 8 (op.plus (w 2) 16) fun len =>
-      .tail (address (start+278)) (packed op w hi lo off len)
-  range : ∀ op w, runSegment code op 4 (start+278) w =
+      .tail (address (start+231)) (packed op w hi lo off len)
+  range : ∀ op w, runSegment code op 4 (start+231) w =
     let t := span op w
-    if t 14 < t 12 then .tail (address (start+365)) t else .tail (address (start+282)) t
-  budget : ∀ op w, runSegment code op 2 (start+282) w =
+    if t 14 < t 12 then .tail (address (start+738)) t else .tail (address (start+235)) t
+  budget : ∀ op w, runSegment code op 2 (start+235) w =
     .read 4 (op.plus (w 8) 20) fun remaining =>
       let t := put w 12 (op.signed 32 remaining)
-      if t 12 < t 13 then .tail (address (start+365)) t else .tail (address (start+284)) t
-  pay : ∀ op w, runSegment code op 14 (start+284) w =
+      if t 12 < t 13 then .tail (address (start+738)) t else .tail (address (start+237)) t
+  pay : ∀ op w, runSegment code op 14 (start+237) w =
     .read 4 (op.plus (w 8) 16) fun spent =>
     .read 8 (op.plus (w 2) 8) fun ptr =>
       let t := debit op w spent ptr
       .write 4 (op.plus (w 8) 16) (op.low (t 5)) <|
       .write 4 (op.plus (w 8) 20) (op.low (t 17)) <|
-        .tail (address (start+351)) (loopRegs op t)
+        .tail (address (start+304)) (loopRegs op t)
 
 end
 

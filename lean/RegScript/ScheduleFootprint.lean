@@ -259,8 +259,8 @@ example : check [0, 0x50, 1, 4, 0x30, 0xcf, 1, 4] [0] = false := by decide
 
 -- TXGET INPUT_LEAFHASH consumes its index even when the operand
 -- would end preflight as an instruction header.
-example : check [0, 0xb0, 0x30, 6, 0x80] [0] = true := by decide
-example : check [0, 0xb0, 0x30, 6] [0] = false := by decide
+example : check [0, 0xd0, 0x46, 0x80] [0] = true := by decide
+example : check [0, 0xd0, 0x46] [0] = false := by decide
 
 end Layout
 end RegScript.ScheduleFootprint

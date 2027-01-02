@@ -18,10 +18,10 @@ deriving Lean.ToExpr
 def extract : Program → Program → Option Arms
   | ⟨"packed_control","Outcome","static ",[⟨"m","Machine *",none,none,false⟩,
       ⟨"s","WalkState *",none,none,false⟩,⟨"header","unsigned int",none,none,false⟩,
-      ⟨"scan","_Bool",none,none,false⟩],.block [_,_,call,_,_,_,_,_]⟩,
+      ⟨"scan","_Bool",none,none,false⟩],.block [_,_,_,call,_,_,_,_,_]⟩,
     ⟨"packed_policy","Outcome","static ",[⟨"m","Machine *",none,none,false⟩,
       ⟨"r","Reader *",none,none,false⟩,⟨"dst","unsigned int",none,none,false⟩,
-      ⟨"scan","_Bool",none,none,false⟩],.block [_,_,_,_,_,.branch bankTest bank .absent,_,_,_]⟩ =>
+      ⟨"scan","_Bool",none,none,false⟩],.block [_,_,_,_,_,.branch bankTest bank .absent,_,_,_,_]⟩ =>
     some ⟨call,bankTest,bank⟩
   | _,_ => none
 

@@ -42,11 +42,11 @@ private theorem initialized.live (h : Scan domain v u w pc p len start a m bs) (
 
 private theorem Shared.fields (r : Shared text start ext byte take)
     (code : Stream (loadLinked text 0) ext byte)
-    (hit : Link.AtPC text domain s fuel (ext+31) w a)
+    (hit : Link.AtPC text domain s fuel (ext+33) w a)
     (h : Scan domain v u w pc p len start a m bs)
     (field : readLE a 1 (buf v 1240) = b.toNat) :
     Link.AtPC text domain s (fuel+10)
-      (if b.toNat/32 = 0 then ext+186 else ext+41) (initialRegs rv w b.toNat) (initialized v b a) := by
+      (if b.toNat/32 = 0 then ext+213 else ext+43) (initialRegs rv w b.toNat) (initialized v b a) := by
   apply hit.then_segment r.exit_.image (by decide)
   rw [code.fields, h.addr (pos := 1240) (by decide), h.addr (pos := 1236) (by decide),
     h.addr (pos := 1237) (by decide), h.addr (pos := 1238) (by decide),
@@ -63,7 +63,7 @@ private theorem Shared.fields (r : Shared text start ext byte take)
 
 theorem Shared.streamScan (r : Shared text start ext byte take)
     (code : Stream (loadLinked text 0) ext byte)
-    (hit : Link.AtPC text domain s fuel (ext+26) w a)
+    (hit : Link.AtPC text domain s fuel (ext+28) w a)
     (h : Scan domain v u w pc p len start a m bs) :
     OperandStep text domain s v pc p len m (Extensions.Opcode.stream.frame k bs) := by
   rw [stream_eq]

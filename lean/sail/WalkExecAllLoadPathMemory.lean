@@ -28,7 +28,7 @@ theorem BankMemory.path
     (small : id < 64) (lengthEq : lengths = 0)
     (valid : shape d) (room : d.offset+4096 ≤ storageBytes e.dir)
     (source : SourceOp.Borrow e.domain m ptr p.siblings.flatten)
-    (high : ExtensionOp.base t+4000 = e.v 2)
+    (high : ExtensionOp.base t+4016 = e.v 2)
     (same : ∀ j, scratch t j → z j =
       replace (Link.moveBytes m (storage+d.offset) ptr p.siblings.flatten.length)
         (poolBase e.v+24 * id) (p.siblings.flatten.length/32) j) :

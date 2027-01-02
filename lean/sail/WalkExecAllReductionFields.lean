@@ -25,16 +25,26 @@ variable {l r flags : UInt8} {total p i : Nat} {ys : Bytes}
 open ReleaseReduction
 
 theorem reductionFields (initial : BaseOperands b args rest) (family : b.toNat/16 = 10) :
-    ∃ l r flags : UInt8, args = [l,r,flags] ∧ flags.toNat / 8 % 16 < 6 := by
-  have hit : ReleaseReductionFields.frame (args++rest) = some (.op args rest) := by
+    ∃ x y extra l r flags ok, args = x::y::extra ∧
+      BaseOp.ReductionEncoding x y extra l r flags ok ∧ flags.toNat / 8 % 16 < 6 := by
+  have hit : reductionFrame (args++rest) = some (.op args rest) := by
     cases initial with
     | shared fam _ => unfold sharedFamily at fam; omega
     | reduction _ read => exact read
     | _ => omega
+  unfold reductionFrame at hit
+  split at hit
+  · rename_i high
+    obtain ⟨x, y, rfl⟩ : ∃ x y, args = [x, y] :=
+      ⟨_, _, List.eq_getElem_of_length_eq_two args (fixedWidth hit)⟩
+    refine ⟨x, y, [], _, _, _, _, rfl, .short high, ?_⟩
+    simp only [UInt8.toNat_mod, UInt8.reduceToNat]
+    omega
+  rename_i low
   have size := ReleaseReductionFields.width hit
   match args with
   | [l,r,flags] =>
-    refine ⟨l,r,flags,rfl,?_⟩
+    refine ⟨l,r,[flags],_,_,_,_,rfl,.long flags low,?_⟩
     simp only [List.cons_append, List.nil_append, ReleaseReductionFields.frame] at hit
     split at hit
     · assumption
@@ -65,11 +75,11 @@ theorem reductionRAM.zero :
   exact store_outside _ _ _ _ _ (by omega)
 
 theorem BaseEntry.reductionInput
-    (initial : BaseEntry e sites.base k pos b [l,r,flags] rest s w t q m work calls)
+    (initial : BaseEntry e sites.base k pos b args rest s w t q m work calls)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width) :
-    OperandReader (t 11) (e.caller 11+(e.activation.origin e.dir)) (pos+1+([l,r,flags]++rest).length)
-      (reductionRAM t m) (l::r::flags::rest) := by
+    OperandReader (t 11) (e.caller 11+(e.activation.origin e.dir)) (pos+1+(args++rest).length)
+      (reductionRAM t m) (args++rest) := by
   obtain ⟨_, above, _, apart⟩ := initial.readerSpace entry space
   have := initial.active.stack.top
   exact initial.input.keep (fun i live => reductionRAM.keep (by omega))

@@ -22,9 +22,9 @@ private theorem encoding : encode (taggedState "TapBranch") = encoded := by
   decide +kernel
 
 private theorem tap_bytes : ∀ i : Fin 40,
-    some (readLE (Link.dataBytes rodata) 1 (0xcde + i.val)) =
+    some (readLE (Link.dataBytes rodata) 1 (0xcf2 + i.val)) =
       encoded[i.val]?.map UInt8.toNat := by
-  have data : ∀ i : Fin 40, some (readLE (Link.dataBytes (rodata.drop 0xcde)) 1 i.val) =
+  have data : ∀ i : Fin 40, some (readLE (Link.dataBytes (rodata.drop 0xcf2)) 1 i.val) =
       encoded[i.val]?.map UInt8.toNat := by decide +kernel
   intro i
   rw [← Link.read_drop]
@@ -32,16 +32,16 @@ private theorem tap_bytes : ∀ i : Fin 40,
 
 theorem constants {domain : Nat → Prop} {m : RAM}
     (rom : Link.Rodata domain dataAddress rodata m) : Constants domain m := by
-  have size : 0xd06 ≤ rodata.length := by decide +kernel
-  have base : dataAddress = 0x1b658 := rfl
+  have size : 0xd1a ≤ rodata.length := by decide +kernel
+  have base : dataAddress = 0x1bca0 := rfl
   refine ⟨sha_constants rom, ?_⟩
   rw [tag,encoding]
   have len : encoded.length = 40 := rfl
   refine ⟨by omega,fun i lo hi => rom.mapped i (by omega) (by omega),?_⟩
   intro i b found
   have bound : i < 40 := (List.getElem?_eq_some_iff.mp found).choose
-  have val := (rom.load (offset := 0xcde + i) (n := 1) (by omega)).2
-  rw [show dataAddress + (0xcde + i) = 0x1c336 + i by omega] at val
+  have val := (rom.load (offset := 0xcf2 + i) (n := 1) (by omega)).2
+  rw [show dataAddress + (0xcf2 + i) = 0x1c992 + i by omega] at val
   have loaded := tap_bytes ⟨i,bound⟩
   simp only [found, Option.map_some, Option.some.injEq] at loaded
   exact val.trans loaded

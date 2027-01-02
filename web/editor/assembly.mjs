@@ -28,11 +28,8 @@ for (const [number, name, fields] of [
 ]) define(number, number, name, name === "VERIFY_EQUAL" ? "register" : "destination", fields);
 
 for (const [number, name, fields] of [
-    [0, "CONST", "literal"], [1, "ARG", ""], [10, "NOT", "src"], [11, "SIZE", "src"],
-    [32, "MUL", "dest src src"],
-    [40, "INVERT", "src"], [41, "BYTEREV", "src"], [42, "LOAD32", ""],
-    [43, "LOADCOMPACT", ""], [44, "PACKCOMPACT", "src"],
-    [45, "UNPACK", "src wordFormat"], [46, "PACK", "src wordFormat"]
+    [0, "CONST", "literal"], [1, "ARG", ""], [32, "MUL", "dest src src"],
+    [42, "LOAD32", ""], [43, "LOADCOMPACT", ""]
 ]) define(11, number, name, "destination", fields);
 
 for (const [number, name, fields] of [
@@ -42,7 +39,13 @@ for (const [number, name, fields] of [
 ]) define(11, number, name, null, fields);
 
 define(11, 36, "BIP340SCHNORRVERIFY", "expectation", "src src src");
-define(11, 0x30, "TXGET", "destination", "txField");
+const unaryNames = ["PACK", "UNPACK", "PACKCOMPACT", "BYTEREV", "INVERT", "SIZE", "NOT"];
+for (const [i, name] of unaryNames.entries()) {
+    const mode = i < 2 ? 5 + 3 * i : 9 + i;
+    NAMES.set(name, {family:13, number:mode, destination:"destination",
+        fields:i < 2 ? ["src", "wordFormat"] : ["src"]});
+}
+NAMES.set("TXGET", {family:13, number:4, destination:"destination", fields:["txField"]});
 define(11, 0x32, "PATH TAPBRANCH", "register", "src bank src");
 
 const aluNames = ["ADD", "SUB", "NUMEQUAL", "LT", "AND", "OR", "XOR", "EQUAL", "BOOLAND", "BOOLOR"];
@@ -269,7 +272,7 @@ function encodeField(type, tokens, looping, out, deque) {
     case "txField": {
         const id = txFields.indexOf(token.toUpperCase());
         if (id < 0) invalid("Unknown TXGET field.");
-        out.push(id);
+        out.push(0x40 + id);
         if (indexedField(id)) out.push(source(tokens.take("index"), looping, deque));
         break;
     }
@@ -343,7 +346,8 @@ function encodeField(type, tokens, looping, out, deque) {
                 (/^(\d+|0x[\da-f]+)$/i.test(base) ? integer(base) : -1);
             if (!SIGHASH.has(value)) invalid("Expected a SIGHASH type or named register.");
         }
-        out.push(value | (positioned ? 0x40 : 0));
+        if (value >= 0x10 && value < 0x1f) out.push(value + (positioned ? 16 : 0));
+        else out.push((value & 3) | ((value & 128) >> 5) | (positioned ? 8 : 0));
         break;
     }
     case "curve": {
@@ -359,6 +363,17 @@ function encodeField(type, tokens, looping, out, deque) {
         break;
     }
     }
+}
+
+// Register f is unavailable as a source. Preserve 8f and cf for PROGRAM.
+function shortSlice(unit, start, length, width) {
+    if (unit === 0 && width === 8) {
+        if (length === 1 && start < 64) return start;
+        if (start === 0 && length >= 2 && length <= 56) return 64 + length;
+    }
+    if ((unit & 1) && !start && length >= 1 && length <= 48 && width === sliceWidth(SLICE[unit], length))
+        return (unit === 1 ? 0x90 : 0xd0) + length - 1;
+    return null;
 }
 
 function encodeSlice(dst, tokens, looping, out, deque) {
@@ -385,7 +400,9 @@ function encodeSlice(dst, tokens, looping, out, deque) {
     const size = sliceWidth(mode, length);
     const width = integer(tokens.take("width"), Math.max(1, size));
     const flags = unit * 64 + src;
-    if (src < 15 && (width === size || [2, 4, 8].includes(width))) {
+    const tiny = src < 15 ? shortSlice(unit, start, length, width) : null;
+    if (tiny !== null) out.push(0x30 + dst, tiny | 15, src * 16 + (tiny & 15));
+    else if (src < 15 && (width === size || [2, 4, 8].includes(width))) {
         const pad = width === size ? 0 : Math.log2(width);
         out.push(0x30 + dst, flags + 16 * pad, start, length);
     } else out.push(0xb0 + dst, 0, flags, start, length, width);
@@ -400,8 +417,9 @@ function encodeInstruction(name, tokens, looping, out, deque) {
         const rhs = tokens.take("rhs");
         const scalar = !/^\d/.test(rhs);
         const width = integer(tokens.take("output width"), 1, 8);
-        out.push(0xa0 + dst, lhs, scalar ? source(rhs, looping, deque) : integer(rhs),
-            (scalar ? 128 : 0) + mode * 8 + width - 1);
+        const right = scalar ? source(rhs, looping, deque) : integer(rhs);
+        if (!scalar && mode === 0 && right < 32) out.push(0xa0 + dst, 128 + lhs, 8 * right + width - 1);
+        else out.push(0xa0 + dst, lhs, right, (scalar ? 128 : 0) + mode * 8 + width - 1);
         return;
     }
     if (["MUL", "MULADD", "ACC"].includes(name)) {
@@ -424,14 +442,9 @@ function encodeInstruction(name, tokens, looping, out, deque) {
         const token = tokens.take("string ID");
         const named = stringIds.indexOf(token);
         if (named < 0 && !/^(?:\d+|0x[\da-f]+)$/i.test(token)) invalid("Unknown SPECSTR name.");
-        const id = BigInt(named < 0 ? token : named);
-        if (id >= 1n << 64n) invalid("SPECSTR ID exceeds uint64.");
-        out.push(0x20 + dst, 255);
-        if (id <= 0xffffffffn) out.push(...compact(Number(id)));
-        else {
-            out.push(255);
-            for (let i = 0n; i < 64n; i += 8n) out.push(Number((id >> i) & 255n));
-        }
+        const id = named < 0 ? integer(token, 0, 23) : named;
+        if (id >= 8 && id < 16) invalid("Unencodable SPECSTR ID.");
+        out.push(0xd0 + dst, 0x30 + (id >= 16 ? id - 8 : id));
         return;
     }
     if (BANK_OPS.includes(name)) {
@@ -475,14 +488,38 @@ function encodeInstruction(name, tokens, looping, out, deque) {
         const offset = integer(tokens.take("offset"));
         const width = integer(tokens.take("width"), 1, 8);
         const count = integer(tokens.take("count"), 1, 64);
-        const fields = src * 512 + (count - 1) * 8 + width - 1;
-        out.push(0x90 + dst, fields >>> 8, fields & 255, offset);
+        const short = !offset && src < 15;
+        const fields = (short ? src + 0x31 : src) * 512 + (count - 1) * 8 + width - 1;
+        out.push(0x90 + dst, fields >>> 8, fields & 255);
+        if (!short) out.push(offset);
         return;
     }
     if (name === "SLICE") return encodeSlice(dst, tokens, looping, out, deque);
-    if (name === "SIZE") {
-        const src = tokens.take("source");
-        out.push(0xb0 + dst, 11, src.toUpperCase() === "PROGRAM" ? 15 : source(src, looping, deque));
+    if (unaryNames.includes(name)) {
+        const token = tokens.take("source");
+        const src = name === "SIZE" && token.toUpperCase() === "PROGRAM" ? 15 : source(token, looping, deque);
+        const format = spec.number < 11 ? wordFormats.indexOf(tokens.take("format").toLowerCase()) : 0;
+        if (format < 0) invalid("Word format must be scriptnum, ule, or ube.");
+        out.push(0xd0 + dst, (spec.number + format) * 16 + Math.min(src, 15));
+        if (src >= 15) out.push(src);
+        return;
+    }
+    if (name === "BIP340SCHNORRVERIFY") {
+        const args = spec.fields.map(field => source(tokens.take(field), looping, deque));
+        if (args.every(x => x < 15)) out.push(0x54, dst * 16 + args[0], args[1] * 16 + args[2]);
+        else out.push(0xb0 + dst, 0x24, ...args);
+        return;
+    }
+    if (name === "CHAIN" || name === "PATH") {
+        const fields = [];
+        for (const field of spec.fields) encodeField(field, tokens, looping, fields, deque);
+        const [first, second, third, widths, last] = fields;
+        out.push(spec.family * 16 + dst);
+        if (name === "CHAIN" && (first < 15 || first === 255) && last <= 6)
+            out.push(128 + last * 16 + (first & 15), second, third, widths, ...fields.slice(5));
+        else if (name === "PATH" && second < 15 && (last < 15 || last === 255))
+            out.push(first | 128, second * 16 + (last & 15), third, widths);
+        else out.push(...fields);
         return;
     }
     if (controls.has(name)) out.push(controls.get(name));
@@ -492,8 +529,11 @@ function encodeInstruction(name, tokens, looping, out, deque) {
         if (spec.family === 11) out.push(spec.number);
     }
     if (name === "JOIN_BITS") {
-        out.push(source(tokens.take("high"), looping, deque), source(tokens.take("low"), looping, deque),
-            integer(tokens.take("shift"), 0, 64), integer(tokens.take("output width"), 1, 8));
+        const high = source(tokens.take("high"), looping, deque);
+        const low = source(tokens.take("low"), looping, deque);
+        const shift = integer(tokens.take("shift"), 0, 64);
+        const width = integer(tokens.take("output width"), 1, 8) - 1;
+        out.push(high | (width & 1) << 7, low | (width & 2) << 6, shift | (width & 4) << 5);
         return;
     }
     if (name === "JOIN" && tokens.next?.toUpperCase() === "FRAMED") {
@@ -799,10 +839,11 @@ function decodeField(type, reader, loops, offset, value = type === "literal" ? r
         return reader.deque?.checking ? "" : hex(data);
     }
     case "hashType": {
-        const base = value & ~0x40;
-        const type = base >= 0x10 && base <= 0x1e ? `r${base - 0x10}` : SIGHASH.get(base);
+        const positioned = value >= 32 || (value < 16 && (value & 8));
+        const type = value < 16 ? SIGHASH.get((value & 3) | ((value & 4) << 5)) :
+            (value & 15) < 15 ? "r" + (value & 15) : null;
         if (!type) reader.fail("Unassigned SIGHASH type.");
-        return type + (value & 0x40 ? "|CODEPOSITION" : "");
+        return type + (positioned ? "|CODEPOSITION" : "");
     }
     case "curve": {
         if (value === 0) {
@@ -830,19 +871,41 @@ function decodeSlice(reader, loops, operation, dst, line) {
     } else {
         const flags = reader.byte();
         mode = SLICE[flags >>> 6];
-        start = reader.byte();
-        length = reader.byte();
-        const size = sliceWidth(mode, length);
-        if (operation === 0) {
-            src = showSource(flags & 63, reader, loops);
-            width = reader.byte();
-            if ((flags & 63) < 15 && [size, 2, 4, 8].includes(width)) reader.fail("Nonminimal register slice.");
+        if (operation !== 0 && (flags & 15) === 15 && flags !== 0x8f && flags !== 0xcf) {
+            const tail = reader.byte();
+            const field = (flags & 240) | (tail & 15);
+            if ((tail >> 4) === 15) reader.fail("Invalid short slice register.");
+            src = "r" + (tail >> 4);
+            if (field < 128) {
+                mode = "bits";
+                start = field < 64 ? field : 0;
+                length = field < 64 ? 1 : field - 64;
+                if (field >= 64 && (length < 2 || length > 56)) reader.fail("Invalid short slice length.");
+                width = 8;
+            } else {
+                mode = field < 192 ? "bits[i]" : "bytes[i]";
+                start = 0;
+                length = (field & 63) - 15;
+                width = sliceWidth(mode, length);
+            }
         } else {
-            src = flags === 0x8f || flags === 0xcf ? "PROGRAM" : showSource(flags & 15, reader, loops);
-            const pad = flags >>> 4 & 3;
-            width = pad ? 1 << pad : size;
-            if (pad && width === size) reader.fail("Nonminimal slice width.");
+            start = reader.byte();
+            length = reader.byte();
+            const size = sliceWidth(mode, length);
+            if (operation === 0) {
+                src = showSource(flags & 63, reader, loops);
+                width = reader.byte();
+                if ((flags & 63) < 15 && [size, 2, 4, 8].includes(width)) reader.fail("Nonminimal register slice.");
+            } else {
+                src = flags === 0x8f || flags === 0xcf ? "PROGRAM" : showSource(flags & 15, reader, loops);
+                const pad = flags >>> 4 & 3;
+                width = pad ? 1 << pad : size;
+                if (pad && width === size) reader.fail("Nonminimal slice width.");
+                if (src !== "PROGRAM" && shortSlice(flags >>> 6, start, length, width) !== null)
+                    reader.fail("Nonminimal register slice.");
+            }
         }
+        const size = sliceWidth(mode, length);
         if (!width || width < size) reader.fail("Invalid slice width.");
     }
     if (mode.endsWith("[i]") && !loops && !reader.deque.routine) reader.fail("Indexed SLICE outside REPEAT.");
@@ -854,7 +917,7 @@ function decodeSlice(reader, loops, operation, dst, line) {
     return `SLICE ${mode.toUpperCase().replace("[I]", "[i]")} ${dst} ${src} ${start} ${length}${pad};`;
 }
 
-// Recognize only an entire CONST r0 arm. The ff escape introduces SPECSTR.
+// Recognize only an entire CONST r0 arm. The ff marker has no payload.
 function dataPayload(arm) {
     const {bytes, pos, end, deque} = arm;
     if (end - pos < 2 || bytes[pos] !== 0x20 || bytes[pos + 1] === 0xff) return null;
@@ -998,21 +1061,58 @@ function decodeBlock(reader, lines, indent, loops, conditionals, parent = null) 
             emit(`${aluNames[mode]} ${dest} ${a} ${b};`);
             continue;
         }
+        const dest = dst === 15 ? "push(m0)" : "r" + dst;
         if (family === 9) {
             const fields = reader.byte() * 256 + reader.byte();
-            const src = showSource(fields >>> 9, reader, loops);
-            const dstName = dst === 15 ? "push(m0)" : `r${dst}`;
-            emit(`DIGITS ${dstName} ${src} ${reader.byte()} ${1 + (fields & 7)} ${1 + (fields >>> 3 & 63)};`);
+            const selector = fields >>> 9;
+            const short = selector >= 0x31 && selector < 0x40;
+            const src = showSource(short ? selector - 0x31 : selector, reader, loops);
+            const offset = short ? 0 : reader.byte();
+            if (selector < 15 && !offset) reader.fail("Nonminimal DIGITS offset.");
+            emit(`DIGITS ${dest} ${src} ${offset} ${1 + (fields & 7)} ${1 + (fields >>> 3 & 63)};`);
             continue;
         }
         if (family === 10) {
-            const [left, right, flags] = reader.take(3);
+            const [left, right] = reader.take(2);
+            const flags = left & 128 ? right & 7 : reader.byte();
             const mode = reductionModes[flags >>> 3 & 15];
             if (!mode) throw new Reserved(start);
-            const dstName = dst === 15 ? "push(m0)" : `r${dst}`;
-            const lhs = showSource(left, reader, loops);
-            const rhs = flags & 128 ? showSource(right, reader, loops) : right;
-            emit(`REDUCE ${mode} ${dstName} ${lhs} ${rhs} ${1 + (flags & 7)};`);
+            if (left < 128 && flags < 8 && right < 32) reader.fail("Nonminimal REDUCE literal.");
+            const lhs = showSource(left & 127, reader, loops);
+            const rhs = left & 128 ? right >> 3 : flags & 128 ? showSource(right, reader, loops) : right;
+            emit(`REDUCE ${mode} ${dest} ${lhs} ${rhs} ${1 + (flags & 7)};`);
+            continue;
+        }
+        if (family === 13) {
+            const value = reader.byte(), mode = value >> 4, arg = value & 15;
+            if (mode < 3) emit(`SIGHASH ${dest} ${decodeField("hashType", reader, loops, start, value)};`);
+            else if (mode === 3) {
+                const id = arg < 8 ? arg : arg + 8;
+                if (!stringIds[id]) throw new Reserved(start);
+                emit(`SPECSTR ${dest} ${stringIds[id]};`);
+            } else if (mode === 4) emit(`TXGET ${dest} ${decodeField("txField", reader, loops, start, arg)};`);
+            else {
+                const name = unaryNames[mode < 8 ? 0 : mode < 11 ? 1 : mode - 9];
+                const selector = arg === 15 ? reader.byte() : arg;
+                if (arg === 15 && selector < 15) reader.fail("Nonminimal unary source.");
+                const src = name === "SIZE" && selector === 15 ? "PROGRAM" : showSource(selector, reader, loops);
+                const format = mode < 11 ? " " + wordFormats[(mode - 5) % 3] : "";
+                emit(`${name} ${dest} ${src}${format};`);
+            }
+            continue;
+        }
+        if (header === 0x54) {
+            const [a, b] = reader.take(2);
+            const e = a >> 4;
+            if ((a & 15) === 15 || (b >> 4) === 15 || (b & 15) === 15) reader.fail("Invalid Schnorr register.");
+            emit(`BIP340SCHNORRVERIFY ${e >= 14 ? e - 14 : "r" + e} r${a & 15} r${b >> 4} r${b & 15};`);
+            continue;
+        }
+        if (family === 4) {
+            const [a, b, shift] = reader.take(3);
+            const width = 1 + (a >> 7) + ((b >> 7) << 1) + ((shift >> 7) << 2);
+            if ((shift & 127) > 64) reader.fail("Invalid JOIN_BITS shift.");
+            emit(`JOIN_BITS ${dest} ${showSource(a & 127, reader, loops)} ${showSource(b & 127, reader, loops)} ${shift & 127} ${width};`);
             continue;
         }
         if (family === 11 && (operation === 12 || (operation & 0xf0) === 0xb0)) {
@@ -1029,13 +1129,7 @@ function decodeBlock(reader, lines, indent, loops, conditionals, parent = null) 
             emit(decodeSlice(reader, loops, operation, dst === 15 ? "push(m0)" : `r${dst}`, lines.length));
             continue;
         }
-        if (family === 2 && reader.bytes[reader.pos] === 255) {
-            reader.byte();
-            const id = reader.compact();
-            if (!stringIds[id]) throw new Reserved(start);
-            emit(`SPECSTR ${dst === 15 ? "push(m0)" : "r" + dst} ${stringIds[id]};`);
-            continue;
-        }
+        if (family === 2 && reader.bytes[reader.pos] === 255) throw new Reserved(start);
         const packed = packedControls.get(header);
         const spec = packed || (family === 2 ? NAMES.get("CONST") :
             (family === 11 ? POLICY : BASE).get(operation));
@@ -1058,9 +1152,27 @@ function decodeBlock(reader, lines, indent, loops, conditionals, parent = null) 
             if (count === 1 && reader.bytes[reader.pos] < 128) words[0] = "MOVE";
             if (count & 128) words.push("FRAMED");
             if (count & 127) words.push(decodeField("vector", reader, loops, start, count & 127));
-        } else if (spec.name === "SIZE") {
-            const selector = reader.byte();
-            words.push(selector === 15 ? "PROGRAM" : showSource(selector, reader, loops));
+        } else if (family === 14) {
+            const state = reader.byte();
+            const short = state >= 128 && state < 240;
+            const src = short ? (state & 15) === 15 ? 255 : state & 15 : state;
+            words.push(decodeField("node", reader, loops, start, src));
+            for (const field of ["chainStart", "immediate", "widths"]) words.push(decodeField(field, reader, loops, start));
+            const count = short ? (state >> 4) & 7 : reader.byte();
+            if (!short && count <= 6 && (state < 15 || state === 255)) reader.fail("Nonminimal CHAIN.");
+            if (count) words.push(decodeField("vector", reader, loops, start, count));
+        } else if (family === 7) {
+            const prefix = reader.byte(), index = reader.byte();
+            const short = prefix >= 128;
+            words.push(showSource(prefix & 127, reader, loops), showSource(short ? index >> 4 : index, reader, loops));
+            for (const field of ["pathMode", "widths"]) words.push(decodeField(field, reader, loops, start));
+            const node = short ? (index & 15) === 15 ? 255 : index & 15 : reader.byte();
+            if (!short && index < 15 && (node < 15 || node === 255)) reader.fail("Nonminimal PATH.");
+            words.push(decodeField("node", reader, loops, start, node));
+        } else if (spec.name === "BIP340SCHNORRVERIFY") {
+            const args = reader.take(3);
+            if (args.every(x => x < 15)) reader.fail("Nonminimal Schnorr check.");
+            for (const arg of args) words.push(showSource(arg, reader, loops));
         } else for (const field of spec.fields) {
             const text = decodeField(field, reader, loops, start);
             if (text) words.push(text);

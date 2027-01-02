@@ -1,6 +1,7 @@
 import ExecPolicySizeTail
 
-/-! write_uint checks the width before entering its 16-byte frame.
+/-! The packed width is always one through eight, so the linked
+  write_uint enters its 16-byte frame without another range check.
   The byte loop grows downwards from the right edge of the output.
   The other eight bytes contain the caller's return address. -/
 namespace RegScript.RV64.SailProof.Uint
@@ -9,9 +10,6 @@ noncomputable section
 
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1200000
-
-def tested (op : Alu) (v : Registers) :=
-  put (put v 15 (op.addWord (v 13) (2^64-9))) 16 (op.plus 0 (2^64-8))
 
 def setup (op : Alu) (w : Registers) (sp : Nat) :=
   let t := put (put (put w 2 sp) 15 (op.plus 0 0)) 16 (op.subWord 0 (w 13))
@@ -34,33 +32,28 @@ def next (op : Alu) (w : Registers) :=
   put (put t 7 (op.addWord (w 16) count)) 17 (op.plus (w 17) (2^64-1))
 
 structure Code (code : List Insn) (site writer : Nat) : Prop where
-  check : ∀ op w, runSegment code op 3 site w =
-    let t := tested op w
-    if t 15 ≥ t 16 then .tail (address (site+5)) t else .tail (address (site+3)) t
-  reject : ∀ op w, runSegment code op 2 (site+3) w =
-    dispatch code.length (jalrTarget (w 1) 0) (put w 10 (op.plus 0 0)) (runSegment code op 0)
-  enter : ∀ op w, runSegment code op 7 (site+5) w =
+  enter : ∀ op w, runSegment code op 7 site w =
     let sp := op.plus (w 2) (2^64-16)
-    .write 8 (op.plus sp 8) (w 1) (.tail (address (site+21)) (setup op w sp))
-  select : ∀ op w, runSegment code op 3 (site+21) w =
-    if w 14 ≠ 0 then .tail (address (site+12)) (choose op w)
-    else .tail (address (site+24)) (choose op w)
-  big : ∀ op w, runSegment code op 2 (site+24) w =
-    .tail (address (site+12)) (put w 12 (op.plus (w 17) 0))
-  digit : ∀ op w, runSegment code op 9 (site+12) w =
+    .write 8 (op.plus sp 8) (w 1) (.tail (address (site+16)) (setup op w sp))
+  select : ∀ op w, runSegment code op 3 (site+16) w =
+    if w 14 ≠ 0 then .tail (address (site+7)) (choose op w)
+    else .tail (address (site+19)) (choose op w)
+  big : ∀ op w, runSegment code op 2 (site+19) w =
+    .tail (address (site+7)) (put w 12 (op.plus (w 17) 0))
+  digit : ∀ op w, runSegment code op 9 (site+7) w =
     let t := next op w
     .write 1 (op.plus (target op w) 0) (op.byte (w 6))
-      (if t 7 = 0 then .tail (address (site+26)) t else .tail (address (site+21)) t)
-  overflow : ∀ op w, runSegment code op 2 (site+26) w =
+      (if t 7 = 0 then .tail (address (site+21)) t else .tail (address (site+16)) t)
+  overflow : ∀ op w, runSegment code op 2 (site+21) w =
     let t := put w 12 (op.plus 0 256)
-    if w 6 ≥ t 12 then .tail (address (site+32)) t else .tail (address (site+28)) t
-  args : ∀ op w, runSegment code op 1 (site+28) w =
-    .tail (address (site+29)) (put w 12 (op.plus (w 2) 0))
-  target : Replay.callTarget code (site+29) = some (address writer)
-  resume : ∀ w, runSegment code rv 1 (site+31) w = .tail (address (site+33)) w
-  zero : ∀ op w, runSegment code op 1 (site+32) w =
-    .tail (address (site+33)) (put w 10 (op.plus 0 0))
-  pop : Link.Epilogue code (site+33) 16 [(1,8)]
+    if w 6 ≥ t 12 then .tail (address (site+27)) t else .tail (address (site+23)) t
+  args : ∀ op w, runSegment code op 1 (site+23) w =
+    .tail (address (site+24)) (put w 12 (op.plus (w 2) 0))
+  target : Replay.callTarget code (site+24) = some (address writer)
+  resume : ∀ w, runSegment code rv 1 (site+26) w = .tail (address (site+28)) w
+  zero : ∀ op w, runSegment code op 1 (site+27) w =
+    .tail (address (site+28)) (put w 10 (op.plus 0 0))
+  pop : Link.Epilogue code (site+28) 16 [(1,8)]
 
 structure Frame (domain : Nat → Prop) (v w : Registers) (pc : Nat) (m : RAM) : Prop where
   valid : ∀ i, v i < 2^64
@@ -103,7 +96,7 @@ theorem Frame.keep (frame : Frame domain v w pc m) (regs : Preserved w u)
 
 theorem Frame.finish (frame : Frame domain v w pc m)
     (code : Code (loadLinked text 0) site writer) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (site+33) w m) (status : w 10 = ok.toNat) :
+    (hit : Link.AtPC text domain s fuel (site+28) w m) (status : w 10 = ok.toNat) :
     PolicyOp.Answer text domain s v pc m ok := by
   have := frame.room
   obtain ⟨_, kept, out, done⟩ := code.pop.run image hit (by rw [frame.sp]; omega)
@@ -117,8 +110,8 @@ theorem Frame.finish (frame : Frame domain v w pc m)
   exact ⟨_, _, kept, out.trans status, done⟩
 
 theorem Code.finish (code : Code (loadLinked text 0) site writer)
-    (image : Link.Image text) (call : Write text domain s v u pc writer (site+31) m xs)
-    (result : Batch.CallResult text domain back u (site+31) r ok)
+    (image : Link.Image text) (call : Write text domain s v u pc writer (site+26) m xs)
+    (result : Batch.CallResult text domain back u (site+26) r ok)
     (same : ∀ i, u 2 ≤ i → i < v 2 → r i = m i) :
     PolicyOp.Answer text domain back v pc r ok := by
   obtain ⟨_, t, held, status, hit⟩ := result

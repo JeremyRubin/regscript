@@ -17,7 +17,7 @@ variable {domain : Nat → Prop} {v w parent : Registers} {pc n p len : Nat}
 
 /-- Includes the reset of both masks at the outermost return. -/
 def CallWrites (v : Registers) (a m : RAM) :=
-  ∀ i, (i < v 2-4000 ∨ v 2 ≤ i) → (i < v 2+10032 ∨ v 2+10036 ≤ i) →
+  ∀ i, (i < v 2-4016 ∨ v 2 ≤ i) → (i < v 2+10032 ∨ v 2+10036 ≤ i) →
     (i < v 2+10056 ∨ v 2+10060 ≤ i) → (i < v 2+10088 ∨ v 2+10112 ≤ i) →
     (i < v 2+18392 ∨ v 2+22472 ≤ i) → a i = m i
 

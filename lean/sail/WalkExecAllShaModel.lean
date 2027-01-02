@@ -38,7 +38,7 @@ private theorem selectedStream {b : UInt8} (family : b.toNat / 16 = 1) (args : B
       decide +kernel) b.toFin family
   rw [← eq]
   unfold Extensions.opcode
-  simp only [family, show ¬(1:Nat) = 11 by decide, show ¬(1:Nat) = 2 by decide, ↓reduceIte]
+  simp only [family, show ¬(1:Nat) = 11 by decide, show ¬(1:Nat) = 13 by decide, ↓reduceIte]
 
 private theorem stateRead (st : State) (ord : Option Nat) (f : Fields) (tags : Bytes)
     (next : Extensions.StreamingSha.State → ReleaseMachine.Op Unit) :
@@ -77,7 +77,10 @@ theorem streamModel (ctx : Extensions.TxGet.Context) (host : ReleaseMachine.Host
     rw [← count, ← SegmentOp.decode.release, clean, List.append_nil]
   have field := Wire.span_append header tags _ wire.bounds.1
   have initialState (s : State) : (MonadState.get : ReleaseMachine.Op State) s = some (s,s) := rfl
-  simp only [Extensions.services, selectedStream family, ReleaseMachine.framed, StateT.run,
+  delta Extensions.services
+  simp only [selectedStream family,
+    show ∀ xs, Extensions.Opcode.stream.operands xs = some xs from fun _ => rfl,
+    ReleaseMachine.framed, StateT.run,
     Extensions.Opcode.perform, stream, readParts, streamResult, bind, StateT.bind, pure,
     Option.bind_some, initialState, read, liftM, monadLift, MonadLift.monadLift, StateT.lift,
     ReleaseMachine.takeCode, field]

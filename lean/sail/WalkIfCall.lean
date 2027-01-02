@@ -21,27 +21,27 @@ variable {domain : Nat → Prop} {v u w t : Registers} {pc p len start byte comp
 
 theorem bounds.fields (op : Alu) (w : Registers) (len pos yes : Nat) :
     let t := bounds op w len pos yes
-    t 11 = len ∧ t 13 = pos ∧ t 14 = yes ∧ t 9 = w 9 ∧ t 8 = w 8 ∧ t 18 = w 18 :=
+    t 10 = len ∧ t 11 = pos ∧ t 12 = yes ∧ t 9 = w 9 ∧ t 8 = w 8 ∧ t 18 = w 18 :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem splitAt.fields (op : Alu) (w : Registers) (no : Nat) :
     let t := splitAt op w no
-    t 11 = w 11 ∧ t 9 = w 9 ∧ t 8 = w 8 ∧ t 18 = w 18 ∧ t 12 = no :=
+    t 10 = w 10 ∧ t 9 = w 9 ∧ t 8 = w 8 ∧ t 18 = w 18 ∧ t 20 = no :=
   ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 theorem slotRegs.fields (op : Alu) (w : Registers) (n : Nat) :
     let t := slotRegs op w n
-    t 11 = w 11 ∧ t 9 = w 9 ∧ t 19 = w 19 ∧ t 18 = w 18 :=
+    t 10 = w 10 ∧ t 9 = w 9 ∧ t 19 = w 19 ∧ t 18 = w 18 :=
   ⟨rfl, rfl, rfl, rfl⟩
 
 theorem Reader.call (r : Reader text start byte compact)
-    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+211) w a)
-    (live : Frame domain v pc w a) (stack : Stack domain v) (apart : v 12+472 ≤ v 2-4000 ∨ v 2 ≤ v 12)
+    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+296) w a)
+    (live : Frame domain v pc w a) (stack : Stack domain v) (apart : v 12+472 ≤ v 2-4016 ∨ v 2 ≤ v 12)
     (small : fs.length < 36) (fits : len < 2^32) (fields : ScanStack v a fs)
     (input : OperandReader (v 12) p len a bs) (rd : w 9 = v 12)
     (mode : w 8 = v 11) (scanning : v 11 ≠ 0)
-    (firstSize : readLE a 8 (base v+24) = yes)
-    (secondSize : readLE a 8 (base v+16) = no) :
+    (firstSize : readLE a 8 (base v+16) = yes)
+    (secondSize : readLE a 8 (base v+8) = no) :
     ScanReply text domain s v pc a (arms len fs yes no bs) := by
   obtain ⟨f, first⟩ := r.checkFirst h hit live stack fits rd firstSize input
   have remaining := input.remaining

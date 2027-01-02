@@ -1,6 +1,6 @@
 import WalkExecAllSliceEntry
 import WalkExecAllLiteralMemory
-import ExecSliceDecode
+import ExecSliceDecodeCompact
 import ExecSliceCharge
 
 /-! Read exactly the operand prefix proved by the scanner. The two
@@ -47,19 +47,20 @@ theorem SliceEntry.read
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
     (nonnull : e.caller 11 ≠ 0)
-    (size : raw.length = ReleaseSliceFields.size form)
-    (decoded : ReleaseSliceFields.decode form raw = some f) :
+    (size : raw.length = SliceOp.spanSize form raw)
+    (decoded : SliceOp.decodeWire form raw = some f) :
     ∃ n u a, PolicyRead e.v a m ∧ readLE a 8 (e.v 2+10104) = start+raw.length ∧
-      SliceOp.Active e.domain t u pc a ∧ SliceOp.Decoded u f ∧
-      Link.AtPC e.text e.domain s n (slice+100) u a := by
+      SliceOp.Tracked e.domain t u pc a ∧ SliceOp.Decoded u f ∧
+      SliceOp.ChargeCode.Tag e.domain t a (raw.headD 0) ∧
+      Link.AtPC e.text e.domain s n (slice+142) u a := by
   have sp := initial.caller.sp
   have rd := initial.caller.reader
   have := space.room
   have stack : SliceOp.Stack e.domain t pc := by
     refine ⟨initial.fits, initial.link, by omega, ?_⟩
     intro i lo hi
-    unfold SliceOp.base at lo hi
-    by_cases low : i < e.v 2-4000
+    unfold SliceOp.bottom at lo hi
+    by_cases low : i < e.v 2-4016
     · exact space.mapped i (by omega) (by omega)
     exact entry.stack i (by omega) (by omega)
   have := stack.top
@@ -67,11 +68,26 @@ theorem SliceEntry.read
   have endPos := initial.state.driver.bounds.2
   simp only [Scope.reader] at endPos
   obtain ⟨_, hit⟩ := initial.hit
-  obtain ⟨a, _, _, _, same, input, live, one, mode, borrowed, next⟩ :=
+  obtain ⟨a, _, _, ptr, same, input, live, one, mode, borrowed, next⟩ :=
     code.run leaf hit stack initial.tag (by omega) initial.header (by omega)
       initial.wire (by omega) initial.input (by omega) size
-  obtain ⟨n, u, active, spec, done⟩ := fields.run leaf.toImage next live one mode borrowed decoded
-  refine ⟨n, u, a, fun i area pos => same i (by omega) (by omega), ?_, active, spec, done⟩
+  obtain ⟨n, u, active, spec, done⟩ := fields.wire leaf.toImage next live one mode borrowed decoded
+  have positive : 0 < SliceOp.spanSize form raw := by
+    unfold SliceOp.spanSize
+    split <;> cases form <;> simp [ReleaseSliceFields.size]
+  have first : raw[0]? = some (raw.headD 0) := by
+    cases raw with
+    | nil => simp at size; omega
+    | cons x xs => rfl
+  have tag : SliceOp.ChargeCode.Tag e.domain t a (raw.headD 0) := by
+    have := borrowed.fits
+    refine ⟨fun i lo hi => initial.header i lo (by omega), ?_, ?_, ?_⟩
+    · rw [borrowed.pointer]
+      exact fun i lo hi => borrowed.mapped i lo (by omega)
+    · rw [borrowed.pointer]; omega
+    rw [borrowed.pointer]
+    exact borrowed.bytes 0 positive _ first
+  refine ⟨n, u, a, fun i area pos => same i (by omega) (by omega), ?_, active, spec, tag, done⟩
   have position := input.pos
   rw [rd, show e.v 2+10088+16 = e.v 2+10104 by omega, List.length_append] at position
   exact position.trans (by omega)

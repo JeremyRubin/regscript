@@ -169,16 +169,8 @@ static bool scan_deque_op(Machine *m, Reader *r, unsigned kind)
 /* SPECSTR hashes TapLeaf, TapBranch, TapSighash, TapTweak, BIP0340/challenge
  * and RegisterScript/BIP340SCHNORR/expand. ID 6 is the raw SLH-DSA prefix. */
 /* BEGIN Lean: packed_constant */
-static Outcome packed_constant(Machine *m, Reader *r, unsigned dst, bool scan)
+static Outcome packed_constant(Machine *m, unsigned id, unsigned dst, bool scan)
 {
-    if (r->pos == r->bytes.len) return INVALID;
-    if (rs_peek(r) != 255) {
-        if (scan) return scan_policy(r, P_CONST);
-        return rs_policy_op(m, r, P_CONST, dst) ? COMPLETE : INVALID;
-    }
-    ++r->pos;
-    uint64_t id;
-    if (!rs_compact(r, &id)) return INVALID;
     if (id >= 16 && id <= 22) return rs_initial_state(m, dst, id, scan);
     if (id > 6) return SUCCESS_MARKER;
     if (scan) return COMPLETE;
@@ -204,12 +196,35 @@ static Outcome packed_constant(Machine *m, Reader *r, unsigned dst, bool scan)
 }
 /* END Lean: packed_constant */
 
+/* The unary tag determines the operand format. A low nibble of 15
+ * extends a register field to any non-register source. */
+/* BEGIN Lean: packed_unary */
+static Outcome packed_unary(Machine *m, Reader *r, unsigned dst, bool scan)
+{
+    if (r->pos == r->bytes.len) return INVALID;
+    uint8_t tag = rs_peek(r);
+    if (tag < 0x30) return (scan ? rs_take(r, 1, NULL) : rs_base_op(m, r, OP_SIGHASH, dst)) ? COMPLETE : INVALID;
+    ++r->pos;
+    uint8_t source = tag & 15;
+    if (tag < 0x40) return packed_constant(m, (source & 7) + ((source & 8) << 1), dst, scan);
+    if (tag < 0x50) return rs_extension(m, r, tag, dst, scan);
+    if (source == 15 && (!rs_byte(r, &source) || (!scan && source < 15))) return INVALID;
+    if (scan) return COMPLETE;
+    static const uint8_t kinds[11] = {P_PACK, P_PACK, P_PACK, P_UNPACK, P_UNPACK, P_UNPACK,
+            P_PACKCOMPACT, P_BYTEREV, P_INVERT, P_SIZE, P_NOT};
+    unsigned mode = (tag >> 4) - 5;
+    uint8_t fields[2] = {source, mode < 3 ? mode : mode - 3};
+    Reader operands = {{fields, 2}, 0};
+    return rs_policy_op(m, &operands, kinds[mode], dst) ? COMPLETE : INVALID;
+}
+/* END Lean: packed_unary */
+
 /* BEGIN Lean: packed_policy */
 static Outcome packed_policy(Machine *m, Reader *r, unsigned dst, bool scan)
 {
     uint8_t kind;
     if (!rs_byte(r, &kind)) return INVALID;
-    if (kind == 0x30 || kind == 0x32) return rs_extension(m, r, kind, dst, scan);
+    if (kind == 0x32) return rs_extension(m, r, kind, dst, scan);
     if (kind == 0 || kind == 0x16 || kind == 0x17) {
         RsSlice slice;
         return (scan ? rs_slice_fields(r, kind, &slice) : rs_packed_slice(m, r, kind, dst)) ? COMPLETE : INVALID;
@@ -220,9 +235,13 @@ static Outcome packed_policy(Machine *m, Reader *r, unsigned dst, bool scan)
         if (dst == RS_REGISTERS) return INVALID;
         return (scan ? scan_deque_op(m, r, kind) : rs_deque_op(m, r, kind, dst)) ? COMPLETE : INVALID;
     }
-    if ((kind >= 2 && kind <= 9) || (kind >= 0xd && kind <= 0x15) || (kind >= 0x18 && kind <= 0x23) ||
-            (kind >= 0x25 && kind <= 0x27) || kind >= 0x2f) return SUCCESS_MARKER;
+    if ((kind >= 2 && kind <= 0xb) || (kind >= 0xd && kind <= 0x15) || (kind >= 0x18 && kind <= 0x23) ||
+            (kind >= 0x25 && kind <= 0x29) || kind >= 0x2c) return SUCCESS_MARKER;
     if (scan) return scan_policy(r, kind);
+    if (kind == P_BIP340SCHNORRVERIFY && r->bytes.len - r->pos >= 3) {
+        const uint8_t *src = rs_reader_at(r, r->pos);
+        if (src[0] < 15 && src[1] < 15 && src[2] < 15) return INVALID;
+    }
     return rs_policy_op(m, r, kind, dst) ? COMPLETE : INVALID;
 }
 /* END Lean: packed_policy */
@@ -231,6 +250,14 @@ static Outcome packed_policy(Machine *m, Reader *r, unsigned dst, bool scan)
 static Outcome packed_control(Machine *m, WalkState *s, unsigned header, bool scan)
 {
     Reader *r = &s->reader;
+    if (header == 0x54) {
+        uint8_t x, y;
+        if (!rs_byte(r, &x) || !rs_byte(r, &y)) return INVALID;
+        if (scan) return COMPLETE;
+        uint8_t selectors[3] = {x & 15, y >> 4, y & 15};
+        Reader operands = {{selectors, 3}, 0};
+        return rs_policy_op(m, &operands, P_BIP340SCHNORRVERIFY, x >> 4) ? COMPLETE : INVALID;
+    }
     if (header == 0x53) {
         uint8_t selector;
         uint64_t yes, no;
@@ -259,7 +286,13 @@ static Outcome packed_instruction(Machine *m, WalkState *s, uint8_t header, bool
             r, header, dst, scan);
     if (op == OP_ALU) return rs_packed_alu(m, r, dst, scan);
     if (op == 15) return SUCCESS_MARKER;
-    if (op == 2) return packed_constant(m, r, dst, scan);
+    if (op == 2) {
+        if (r->pos == r->bytes.len) return INVALID;
+        if (rs_peek(r) == 255) return SUCCESS_MARKER;
+        if (scan) return scan_policy(r, P_CONST);
+        return rs_policy_op(m, r, P_CONST, dst) ? COMPLETE : INVALID;
+    }
+    if (op == OP_SIGHASH) return packed_unary(m, r, dst, scan);
     if (op == OP_REPEAT) return packed_control(m, s, header, scan);
     if (op == OP_POLICY) return packed_policy(m, r, dst, scan);
     if (!scan) return rs_base_op(m, r, op, dst) ? COMPLETE : INVALID;
@@ -270,10 +303,22 @@ static Outcome packed_instruction(Machine *m, WalkState *s, uint8_t header, bool
         return rs_hash_fields(r, &field, &count) && rs_take(r, count, NULL) ? COMPLETE : INVALID;
     case OP_SLICE:
         return rs_slice_fields(r, RS_SLICE_SHORT, &slice) ? COMPLETE : INVALID;
-    case OP_DIGITS:
+    case OP_JOIN_BITS:
         return rs_take(r, 3, NULL) ? COMPLETE : INVALID;
+    case OP_PATH:
+        if (r->pos < r->bytes.len && rs_peek(r) & 0x80) return rs_take(r, 4, NULL) ? COMPLETE : INVALID;
+        return scan_base(r, op);
+    case OP_CHAIN:
+        if (r->pos < r->bytes.len && rs_peek(r) >= 0x80 && rs_peek(r) < 0xf0) return rs_take(r,
+                4 + (rs_peek(r) >> 4 & 7), NULL) ? COMPLETE : INVALID;
+        return scan_base(r, op);
+    case OP_DIGITS:
+        if (!rs_byte(r, &field)) return INVALID;
+        return rs_take(r, field >= 0x62 && field <= 0x7f ? 1 : 2, NULL) ? COMPLETE : INVALID;
     case OP_REDUCE:
-        if (!rs_take(r, 2, NULL) || !rs_byte(r, &field)) return INVALID;
+        if (!rs_byte(r, &field) || !rs_take(r, 1, NULL)) return INVALID;
+        if (field & 0x80) return COMPLETE;
+        if (!rs_byte(r, &field)) return INVALID;
         return ((field >> 3) & 15) < 6 ? COMPLETE : SUCCESS_MARKER;
     case OP_VERIFY_EQUAL:
         return rs_equality_field(r, &field, NULL) ? COMPLETE : INVALID;

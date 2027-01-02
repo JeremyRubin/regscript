@@ -38,16 +38,16 @@ private theorem appended (stack : Stack domain v pc)
     (fun k lo hi => stack.mapped k (by omega) (by omega))).bytes _ _ found
 
 private theorem emit (code : Code (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+152) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+179) w m)
     (loop : Loop domain v w pc m tag i total pre.length) (bound : i < 64)
     (len : readLE m 8 (base v+1248+16 * i) = x.length) (fits : pre.length+8 ≤ 520) :
     let t := prefixArgs rv w x.length
-    Link.AtPC text domain s (fuel+8+10) (start+170) (afterPrefix rv t)
+    Link.AtPC text domain s (fuel+8+10) (start+197) (afterPrefix rv t)
       (storeBytes m (base v+192+pre.length) x.length 8) := by
   have := loop.stack.top
   have := loop.stack.fits 2
   intro t
-  have load : Link.AtPC text domain s (fuel+8) (start+160) t m := by
+  have load : Link.AtPC text domain s (fuel+8) (start+187) t m := by
     apply hit.then_segment image (by decide)
     rw [code.fields, loop.cursor, show rv.plus (base v+1248+16 * i) 0 = base v+1248+16 * i
       from Nat.mod_eq_of_lt (by omega)]
@@ -66,7 +66,7 @@ private theorem emit (code : Code (loadLinked text 0) start)
   exact Link.Reaches.tail _ _ _ _
 
 theorem Code.readLength (code : Code (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+181) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+208) w m)
     (loop : Loop domain v w pc m tag i total pre.length) (bound : i < 64)
     (len : readLE m 8 (base v+1248+16 * i) = x.length)
     (prior : SourceOp.Borrow domain m (base v+192) pre)
@@ -74,7 +74,7 @@ theorem Code.readLength (code : Code (loadLinked text 0) start)
     ∃ u a n, Loop domain v u pc a tag i total (pre ++ header tag x).length ∧
       u 10 = w 10 ∧ u 12 = x.length ∧ Outside v a m ∧
       SourceOp.Borrow domain a (base v+192) (pre ++ header tag x) ∧
-      Link.AtPC text domain s n (if x.length ≠ 0 then start+171 else start+184) u a := by
+      Link.AtPC text domain s n (if x.length ≠ 0 then start+198 else start+211) u a := by
   have := loop.stack.top
   have := loop.stack.fits 2
   have test := code.framed rv w

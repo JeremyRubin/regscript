@@ -13,9 +13,9 @@
 ## Abstract
 
 A fresh Winternitz key gives a wallet one signing opportunity and a
-**577-byte** P2MR witness at depth one. The wallet must retire the key
+**573-byte** P2MR witness at depth one. The wallet must retire the key
 before signing, even if the transaction never confirms. The signer
-searches for a challenge with a fixed digit sum, so the 90-byte program
+searches for a challenge with a fixed digit sum, so the 86-byte program
 checks every valid 432-byte signature in exactly 263 chain steps.
 [Register Script](register-script.md)
 
@@ -85,8 +85,8 @@ as in key generation and require the resulting commitment to equal `Q`.
 
 Place the program at depth 0 through 128 in the P2MR tree. For the
 provisional register leaf version `da`, its TapLeaf hash is
-`TaggedHash("TapLeaf", 0xda || 0x5a || program)`. Replace byte
-offsets **58 through 89 inclusive** in the listing with the raw
+`TaggedHash("TapLeaf", 0xda || 0x56 || program)`. Replace byte
+offsets **54 through 85 inclusive** in the listing with the raw
 32-byte `Q` for the output. Offsets start at zero. All other bytes
 are fixed.
 
@@ -96,18 +96,18 @@ are fixed.
 01 10                    # READ r1, 16-byte randomizer
 d2 00                    # SIGHASH r2, DEFAULT
 13 b0 12 1d 00 01 02     # HASH r3, first 17 bytes of H(02 || p || P || R || M)
-93 06 cc 00              # DIGITS r3, 26 consecutive five-bit digits
-a4 03 00 01              # REDUCE L1 r4, sum of digits as two little-endian bytes
+93 68 cc                 # DIGITS r3, 26 consecutive five-bit digits
+a4 83 01                 # REDUCE L1 r4, sum of digits as two little-endian bytes
 c4 82 1f 02              # VERIFY_EQUAL r4, 543
 65 03 10 1d 00           # JOIN r5, 00 || p || P
-50 19 0e                 # REPEAT 25, 14-byte body
-36 c3 00 01              #   SLICE r6, d[i]
+50 19 0c                 # REPEAT 25, 12-byte body
+36 df 30                 #   SLICE r6, d[i]
 07 10                    #   READ r7, 16-byte state
-ef 07 06 1f 0f 02 05 30  #   CHAIN to step 31 with prefix r5 || i, push endpoint
+ef a7 06 1f 0f 05 30     #   CHAIN to step 31 with prefix r5 || i, push endpoint
 17 9f 11 1d 00 99        # HASH r7, H(01 || p || P || 26 endpoints)
 c7 a0                    # VERIFY_EQUAL r7, following 32-byte Q
-49 53 ac fd 70 ec 8d b2 fb 30 28 4e 29 8a c8 da
-aa 90 2e 71 f7 c3 ce 04 e8 1b bf 05 7b 53 b9 af
+c6 41 bc ba 04 49 48 b9 c4 0c 54 e1 36 ea ef 8f
+6c 5a c3 5c 74 9b 6f 13 40 9e ed d7 c4 7b c6 90
 ```
 
 ### Witness and work
@@ -120,16 +120,16 @@ control block and optional annex as specified by Register Script.
 | --- | ---: |
 | Witness element count | 1 |
 | Stream item, including its three-byte length | 451 |
-| Program, including its length prefix | 91 |
+| Program, including its length prefix | 87 |
 | Control block, including its length prefix | 34 |
-| Total without annex | **577** |
+| Total without annex | **573** |
 
-Entry and fixed instructions cost 316 ticks. Every accepting spend
+Entry and fixed instructions cost 315 ticks. Every accepting spend
 executes `26 × 31 − 543 = 263` single-block rounds. Each two-segment
 chain adds `floor((r + 2) / 4)` ticks for repeated visits at length
-`r`. The total is at most `316 + 263 + floor((263+52)/4) = 657`
-ticks. The signed example uses 647 ticks of its 741-CU default
-allowance (2,964 ticks).
+`r`. The total is at most `315 + 263 + floor((263+52)/4) = 656`
+ticks. The signed example uses 647 ticks of its 737-CU default
+allowance (2,948 ticks).
 [Work accounting](register-script.md#work-accounting)
 
 ### Key retirement
@@ -156,11 +156,11 @@ remains unspent. [RFC 8391, §3.1](https://www.rfc-editor.org/rfc/rfc8391#sectio
 Two distinct accepted digit strings have the same sum. At least one
 component must decrease to get from the first string to the second.
 This gives the verifier a fixed number of steps and lets the signature
-omit separate checksum chains. The specified sum of 543 leaves 2,399 work
-units available. Even the maximum of 806 rounds would fit the
+omit separate checksum chains. The specified sum of 543 leaves at least 2,292
+ticks available. Even the maximum of 806 rounds would fit the
 depth-one witness. Raising the target sum above the midpoint of 403
-saves one verification unit per increment and increases expected
-signing time.
+removes one chain round per increment and increases expected signing
+time. The segment charge also depends on how the rounds are distributed.
 
 Assuming independent uniform challenge hashes, the probability that one
 trial succeeds is the coefficient of degree 543 in
@@ -210,13 +210,13 @@ wallet retires each one-time key. [Current interpreter proof scope](lean/README.
 ## Test Vector and Reference Implementation
 
 The signed vector uses the program and commitment
-printed above. Its public seed is `ac0dfa2f11ed8b60fea82230bffc8db3`.
-The sibling of the selected leaf is the standard 167-byte verifier for
+printed above. Its public seed is `43f3c304cafe4847c59e5fa751a9ff26`.
+The sibling of the selected leaf is the standard 157-byte verifier for
 FIPS public key `66fa1856f6acfdf29fbe2db6daa20c4a54da294848e6acb00e438458615eae25`.
 The transaction digest is
-`8b845155e32736bae7ca7ab7fe06a5cd26bb8c55cad2165a9ac83b943c38796e`.
-The witness serializes to 577 bytes with SHA-256 digest
-`02c986b0661a113639e467299bc1e7110a896962529f714bdf2b7f46d873b410`.
+`cb48a4f7b9cae0f2aed584118ab084d4757b758209b5b3145ed74c47a603cc23`.
+The witness serializes to 573 bytes with SHA-256 digest
+`937aeef1b60a3f7d3a7f15199881e03ea90bff830954bdfdf7e2a48b6a4bea43`.
 
 Run `python3 demo/compact_wots.py` from the repository
 root to replay the vector. The reference signer reserves each key in

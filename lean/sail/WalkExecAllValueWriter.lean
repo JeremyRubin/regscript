@@ -27,7 +27,7 @@ def WriterSource (e : Main) (u : Registers) (p : Nat) (xs : Bytes) : Prop :=
       (i < bankBase e.workspace e.width e.owner ∨
         bankBase e.workspace e.width e.owner+storageBytes e.dir ≤ i)) ∨
     (e.v 10+93 ≤ p ∧ p+xs.length ≤ e.v 10+317) ∨
-    (0x1b9ac ≤ 0x1b658+e.bytes.length ∧
+    (0x1c008 ≤ 0x1bca0+e.bytes.length ∧
       ∃ lengths storage st a, Cells e lengths storage st a ∧
         SourcePointer e a lengths storage st xs p)
 
@@ -42,7 +42,7 @@ theorem WriterSource.sighash {e : Main} {u : Registers} (i : Fin 7) (d : CSource
     independently supplies a borrow of the same bytes in current RAM. -/
 theorem SourcePointer.writerSource {e : Main} {u : Registers} {p lengths storage : Nat}
     {xs : Bytes} {st : State} {a : RAM} (pointer : SourcePointer e a lengths storage st xs p)
-    (cells : Cells e lengths storage st a) (rom : 0x1b9ac ≤ 0x1b658+e.bytes.length) :
+    (cells : Cells e lengths storage st a) (rom : 0x1c008 ≤ 0x1bca0+e.bytes.length) :
     WriterSource e u p xs :=
   fun _ => .inr (.inr (.inr (.inr (.inr ⟨rom, lengths, storage, st, a, cells, pointer⟩))))
 
@@ -55,7 +55,7 @@ def ValueWriter (e : Main) (lengths storage : Nat) (effects : ReleaseControl.Eff
     ReadStep e.v m z →
     ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length e.addr e.bytes
       (bodyCost (Batch.unitCost work) cost) (calls+1) (k.reader e.activation e.dir (pos+1+args.length) rest) e.activation.stack →
-    (e.v 2-writerDepth ≤ u 2 ∧ u 2+40 ≤ e.v 2) →
+    (e.v 2-writerDepth ≤ u 2 ∧ u 2+56 ≤ e.v 2) →
     WriterSource e u p xs →
     xs.length ≤ 520 → cost ≤ (dispatchState st).remaining →
     WriteReturn e u m pc →

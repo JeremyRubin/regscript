@@ -42,12 +42,12 @@ private theorem field_eq (i : Nat) (wire : Bytes) : field i wire = wire[i]? := b
 
 private def txWidth (selector : UInt8) : Option Nat :=
   if selector.toNat > 14 then none
-  else some (2 + if 6 ≤ selector.toNat ∧ selector.toNat ≤ 12 then 1 else 0)
+  else some (1 + if 6 ≤ selector.toNat ∧ selector.toNat ≤ 12 then 1 else 0)
 
 private theorem txWidth_eq (selector : UInt8) : txWidth selector =
-    (query selector).map (fun | .direct _ => 2 | .indexed _ => 3) := by
+    (query selector).map (fun | .direct _ => 1 | .indexed _ => 2) := by
   have table : ∀ i : Fin 256, txWidth i.val.toUInt8 =
-      (query i.val.toUInt8).map (fun | .direct _ => 2 | .indexed _ => 3) := by decide +kernel
+      (query i.val.toUInt8).map (fun | .direct _ => 1 | .indexed _ => 2) := by decide +kernel
   simpa using table ⟨selector.toNat,selector.toNat_lt⟩
 
 /-- Scan mode skips exactly the operand extent. Unknown TXGET fields
@@ -57,10 +57,11 @@ def frame (op : Extensions.Opcode) (dst : Nat) (wire : Bytes) : Option Wire.Fram
   | .trim => do
     let region ← field 0 wire
     fixed (if region &&& 0x80 = 0 then 3 else 1) wire
-  | .loadPath | .initial => fixed 2 wire
+  | .loadPath => fixed 2 wire
+  | .initial => fixed 1 wire
   | .txGet => do
-    let selector ← field 1 wire
-    match txWidth selector with
+    let selector ← field 0 wire
+    match txWidth (selector % 16) with
     | none => some .success
     | some n => fixed n wire
   | .stream => do
@@ -70,23 +71,25 @@ def frame (op : Extensions.Opcode) (dst : Nat) (wire : Bytes) : Option Wire.Fram
     let packed ← field 0 wire
     fixed (1 + (packed.toNat &&& 127)) wire
   | .chain => do
-    let n ← field 4 wire
-    fixed (5 + n.toNat) wire
+    let n ← (do
+      let tag ← field 0 wire
+      if shortChain tag then return 4 + tag.toNat / 16 % 8
+      return 5 + (← field 4 wire).toNat)
+    fixed n wire
   | .tapBranch => if dst < 15 then fixed 4 wire else none
 
 theorem frame_eq (op : Extensions.Opcode) (dst : Nat) (wire : Bytes) :
     frame op dst wire = op.frame dst wire := by
   cases op <;> simp only [frame,Extensions.Opcode.frame,field_eq,fixed_eq,txWidth_eq,
-    ActiveVectors.readFields_eq,Wire.vector,show wire[0]? = wire.head? by cases wire <;> rfl,
+    ActiveVectors.readFields_eq,chainWidth,show wire[0]? = wire.head? by cases wire <;> rfl,
     show ∀ x : Nat, x &&& 127 = x % 128 from fun x => Nat.and_two_pow_sub_one_eq_mod x 7]
-  · cases wire[1]? with
+  · cases wire.head? with
     | none => rfl
     | some f =>
       simp only [bind,Option.bind_some]
-      cases query f with
+      cases query (f % 16) with
       | none => rfl
       | some q => cases q <;> rfl
-  · cases wire[4]? <;> rfl
 
 end ActiveReader
 
@@ -97,7 +100,7 @@ def activeReader : FrameReader := fun d definition loops h tail =>
   | some op =>
     (ActiveReader.frame op (h.toNat &&& HeaderDispatch.fields.mask) tail).map
       ReleaseControl.Frame.ordinary
-  | none => Alu.scan h tail fun _ =>
+  | none => Extensions.Packing.scan h tail fun _ =>
     ReleaseHeader.operands d definition loops h tail (ActiveReader.window tail)
 
 theorem activeReader_eq (d : Directory) (definition : Option Nat) (loops : Nat)

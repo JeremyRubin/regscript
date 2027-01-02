@@ -19,7 +19,7 @@ def scanned : List UInt8 → Option Wire.Frame
 
 theorem Reader.finish (r : Reader text start site byte) (h : Caller domain v pc p len)
     (hit : Link.AtPC text domain s fuel (site+78) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+244)) :
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+240)) :
     Status text domain s v pc a (stepStatus (w 10)) := by
   obtain ⟨_, t, _, frame, eq, next⟩ := n.finish h r.leaf.toImage r.code.pop hit link
   have status := r.exit_.packed (next.then_tail r.leaf.toImage (by decide) (r.code.back t)) frame
@@ -28,7 +28,7 @@ theorem Reader.finish (r : Reader text start site byte) (h : Caller domain v pc 
 
 theorem Reader.classify (r : Reader text start site byte) (h : Caller domain v pc p len)
     (hit : Link.AtPC text domain s fuel (site+20) w a)
-    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+244))
+    (n : Nested layout domain v pc u m w a) (link : u 1 = address (start+240))
     (input : OperandReader (v 12) p len a bs) (mode : w 18 ≠ 0)
     (left : readLE a 1 (layout.bottom v+39) = x.toNat)
     (right : readLE a 1 (layout.bottom v+38) = y.toNat) :

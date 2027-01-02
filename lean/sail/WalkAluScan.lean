@@ -22,9 +22,9 @@ theorem physical (dir : ReleaseControl.Directory) (current : Option Nat) (depth 
       h.toNat / 16 = 8 → Extensions.opcode h [] = none by decide +kernel) b.toFin family
   have fixed : Extensions.opcode b bs = Extensions.opcode b [] := by
     unfold Extensions.opcode
-    simp only [family, show (8 : Nat) ≠ 11 by decide, show (8 : Nat) ≠ 2 by decide, ↓reduceIte]
+    simp only [family, show (8 : Nat) ≠ 11 by decide, show (8 : Nat) ≠ 13 by decide, ↓reduceIte]
   rw [ReleaseRange.physical, Extensions.reader, fixed, op]
-  simp only [Extensions.Alu.scan, family, ↓reduceIte]
+  simp only [Extensions.Packing.scan_alu family, Extensions.Alu.scan, family, ↓reduceIte]
   match bs with
   | [] | [_] => rfl
   | x::y::tail => by_cases reserved : Extensions.Alu.slot x y ≥ 996 <;>
@@ -38,9 +38,9 @@ theorem Reader.scan {bytes : List Nat} {addr : Nat} (r : Reader text start site 
     (rom : Constants domain v addr bytes m) (family : b.toNat / 16 = 8) :
     OperandStep text domain s v pc p len m
       (ReleaseRange.physical Extensions.reader dir current depth b bs) := by
-  obtain ⟨loop, ordinary, route⟩ : b ≠ 0x50 ∧ ¬ extended b ∧ handler b = 238 :=
+  obtain ⟨loop, ordinary, route⟩ : b ≠ 0x50 ∧ ¬ extended b ∧ handler b = 234 :=
     (show ∀ i : Fin 256, let a := UInt8.ofFin i
-      a.toNat / 16 = 8 → a ≠ 0x50 ∧ ¬ extended a ∧ handler a = 238 by decide +kernel)
+      a.toNat / 16 = 8 → a ≠ 0x50 ∧ ¬ extended a ∧ handler a = 234 by decide +kernel)
       b.toFin family
   have normal : Pending b := by unfold Pending; rw [route]; decide
   obtain ⟨_, w, keep, frame, hit⟩ := headers.scan entry ram h input scan normal
@@ -50,7 +50,7 @@ theorem Reader.scan {bytes : List Nat} {addr : Nat} (r : Reader text start site 
   have setup := r.code.args rv w
   rw [Replay.direct_call r.code.call] at setup
   have call := hit.then_tail r.leaf.toImage (by decide) setup
-  have live : Frame domain v pc (put (args rv w) 1 (address (start+244)))
+  have live : Frame domain v pc (put (args rv w) 1 (address (start+240)))
       (consumed v len b bs m) := by
     unfold args
     iterate 5 refine Frame.write ?_ _ _ (by decide)

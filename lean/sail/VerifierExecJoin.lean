@@ -12,15 +12,15 @@ open Verifier
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem join_calls : ExtensionOp.Join.Calls code 7409 2345 3647 3117 := by
+theorem join_calls : ExtensionOp.Join.Calls code 7844 2548 3850 3320 := by
   constructor <;> first
     | rw [Indexed.replay_eq]; intros; rfl
     | rw [Indexed.direct_eq]; rfl
 
-theorem join_copy : ExtensionOp.Join.CopyCode code 7409 5342 := by
+theorem join_copy : ExtensionOp.Join.CopyCode code 7844 5693 := by
   exact ⟨policy_join_call, by intro w; rw [Indexed.replay_eq]; rfl⟩
 
-theorem join_code : ExtensionOp.Join.Code code 7409 := by
+theorem join_code : ExtensionOp.Join.Code code 7844 := by
   constructor <;> first
     | rw [Indexed.replay_eq]; intros; rfl
     | rw [Indexed.direct_eq]; rfl

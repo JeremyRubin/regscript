@@ -14,7 +14,7 @@ set_option maxHeartbeats 1200000
 
 open ReleaseBatch ReleaseControl Verifier CSource.Charge
 
-variable {e : Main} {k : Scope} {st : State} {s : Cpu} {w t u q : Registers}
+variable {ret : Nat} {e : Main} {k : Scope} {st : State} {s : Cpu} {w t u q : Registers}
   {a z m h : RAM} {lengths storage slots pos cursor ptr fuel pc cost : Nat}
   {b hi lo off sel : UInt8} {work : Work} {calls : UInt32} {args rest xs : Bytes}
   {policy writer cell take reader : Nat} {sites : BaseSites}
@@ -23,7 +23,7 @@ variable {e : Main} {k : Scope} {st : State} {s : Cpu} {w t u q : Registers}
 structure BaseHandler (e : Main) (lengths storage slots : Nat) (site : BatchId.Site)
     (policy take reader : Nat) (sites : BaseSites) (writer cell : Nat) : Prop where
   ctrl : Control e (Cells e lengths storage)
-  origin : e.addr = 0x1b658
+  origin : e.addr = 0x1bca0
   control : ControlCode e.text e.bytes e.addr e.site e.start site policy take reader
   links : BaseReads e.text e.bytes e.addr e.start sites.base sites.byte
   move : PolicyOp.Move.Linked e.text e.bytes policy sites.operand sites.source writer cell
@@ -32,7 +32,7 @@ structure BaseHandler (e : Main) (lengths storage slots : Nat) (site : BatchId.S
   arena : ArenaSpace e.domain e.v e.workspace slots e.width
   gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ e.workspace
   endPtr : e.workspace+(3080+15*e.width) < 2^64
-  rom : 0x1b9ac ≤ 0x1b658+e.bytes.length
+  rom : 0x1c008 ≤ 0x1bca0+e.bytes.length
 
 def BaseSource (e : Main) (s : Cpu) (t u : Registers) (pc : Nat) (m : RAM) :
     Option Bytes → Prop
@@ -67,7 +67,7 @@ theorem BaseHandler.source
     (state : ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length
       e.addr e.bytes work calls (k.reader e.activation e.dir pos rest) e.activation.stack)
     (ordinal : currentOrdinal e.v m = k.ids.head?)
-    (abi : BaseArgs e.v t e.start b)
+    (abi : BaseArgs e.v t e.start b ret)
     (target : u 10 = t 10) (inside : BaseOp.base t ≤ u 12 ∧ u 12+16 ≤ t 2)
     (input : SourceOp.Args u pc sel)
     (hit : Link.AtPC e.text e.domain s fuel sites.source u m) :
@@ -96,7 +96,7 @@ theorem BaseHandler.source
     exact ⟨p, ptr.nonzero cells, back, borrow, clear, by unfold BaseOp.base; omega, by omega,
       cells.sourceBound handler.arena _ _ _ value⟩
 
-theorem BaseHandler.machine (abi : BaseArgs e.v t e.start b)
+theorem BaseHandler.machine (abi : BaseArgs e.v t e.start b ret)
     (budget : ExecBudget e.v m work calls) :
     PolicyOp.VerifyMachine e.domain t m work := by
   have entry := handler.ctrl.entry

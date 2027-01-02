@@ -182,7 +182,7 @@ def packed_program(profile, commitment):
     return b"".join((
         emit(Op.READ, seed, N),
         emit(Op.READ, nonce, N),
-        emit(Op.SIGHASH, sighash, 0),
+        enc.sighash(sighash, 0),
         enc.hash_segments(digits, hash_bytes, byte(2), byte(profile), seed, nonce, sighash),
         split,
         enc.reduce_bytes(enc.Reduction.L1, total, digits, 0, 2, broadcast=True),
@@ -191,8 +191,7 @@ def packed_program(profile, commitment):
         static_repeat(lanes,
             enc.slice_value(digit, digits, 0, 1, byte_units=True, indexed=True),
             emit(Op.READ, state, N),
-            emit(Op.CHAIN, STACK_DEST, state, digit, (1 << p.digit_bits) - 1, hash_widths(1, N),
-                 2, prefix, ITERATION)),
+            enc.chain(STACK_DEST, state, digit, (1 << p.digit_bits) - 1, hash_widths(1, N), prefix, ITERATION)),
         enc.hash_segments(state, 32, byte(1), byte(profile), seed, stack_items(lanes)),
         enc.verify_equal(state, commitment),
     ))

@@ -35,7 +35,7 @@ theorem BaseHandler.streamWrite
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (machine : t 10 = e.v 10) (dst : t 13 = b.toNat%16)
     (current : StreamOutput e t v m f raw parts out)
-    (hit : Link.AtPC e.text e.domain s fuel (ext+503) v m)
+    (hit : Link.AtPC e.text e.domain s fuel (ext+519) v m)
     (encoding : Encoding args f)
     (ok : Sha.result raw parts (streamFinal f) f.framed = some out) :
     ServiceRun svc (e.model (invariant e (Cells e lengths storage)) effects defs) s
@@ -44,18 +44,18 @@ theorem BaseHandler.streamWrite
   obtain ⟨saved, bytes, limit, q, n, atWrite, frame, mac, dest, size⟩ :=
     current.record handler finish caller machine hit encoding ok
   let a := hashReceipt e.v m 1 (streamBlocks f raw parts)
-  let u := put (writeRegs rv q) 1 (address (ext+516))
+  let u := put (writeRegs rv q) 1 (address (ext+111))
   have image := handler.move.image
   have call := (atWrite.then_tail image (by decide) (finish.write rv q)).then_tail
     image (by decide) (RV64.Replay.direct_call finish.writeCall _)
-  have live : ExtensionOp.Frame e.domain t u (e.start+144) a := by
+  have live : ExtensionOp.Frame e.domain t u (e.start+154) a := by
     unfold u writeRegs
     iterate 4 refine ExtensionOp.Frame.put ?_ _ _ (by decide)
     exact frame
   have := caller.inner.top.trans caller.args.sp
   have := frame.stack.top
   have := live.sp
-  have invoke : WriteCall e s u a writer (ext+516) (b.toNat%16) (ExtensionOp.base t+17)
+  have invoke : WriteCall e s u a writer (ext+111) (b.toNat%16) (ExtensionOp.base t+17)
       (streamOutput f out) := by
     refine ⟨PolicyOp.Size.AtWord.fits call frame.stack.fits ?_, rfl, ?_, ?_, ?_, size,
       bytes, _, call⟩

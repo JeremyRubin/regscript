@@ -28,14 +28,14 @@ structure Write (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v u : Regis
 
 theorem WriteCode.prepare (code : WriteCode (loadLinked text 0) slice writer)
     (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (slice+225) w m)
+    (hit : Link.AtPC text domain s fuel (slice+327) w m)
     (frame : Frame domain v w pc m)
     (arg : w 10 = rv.plus (v 10) 0) (index : w 11 = rv.plus (v 13) 0)
     (ptr : w 12 = p) (len : w 13 = rv.plus xs.length 0)
     (value : SourceOp.Borrow domain m p xs) :
-    ∃ u, Write text domain s v u pc writer (slice+227) m p xs := by
+    ∃ u, Write text domain s v u pc writer (slice+329) m p xs := by
   have call := hit.then_tail image (by decide) (Replay.direct_call code.call w)
-  have held := frame.put 1 (address (slice+227)) (by decide)
+  have held := frame.put 1 (address (slice+329)) (by decide)
   have := value.room
   refine ⟨_, held, PolicyOp.Size.AtWord.fits call frame.stack.fits ?_, rfl,
     arg.trans (Nat.mod_eq_of_lt (frame.stack.fits 10)),
@@ -45,16 +45,15 @@ theorem WriteCode.prepare (code : WriteCode (loadLinked text 0) slice writer)
   exact held.fixed i (by simp [volatile]; omega) (by omega) (by simp [slots]; omega)
 
 theorem WriteCode.fromStack (code : WriteCode (loadLinked text 0) slice writer)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (slice+221) w m)
-    (active : Active domain v w pc m) (size : w 19 = xs.length)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (slice+323) w m)
+    (active : Active domain v w pc m) (size : w 18 = xs.length)
     (value : SourceOp.Borrow domain m (base v) xs) :
-    ∃ u, Write text domain s v u pc writer (slice+227) m (base v) xs := by
+    ∃ u, Write text domain s v u pc writer (slice+329) m (base v) xs := by
   have args := hit.then_tail image (by decide) (code.scalar rv w)
   have := active.stack.top
   have := active.stack.fits 2
-  have clean : rv.plus (w 2) 0 = base v := by
-    rw [active.sp]
-    exact Nat.mod_eq_of_lt (by omega)
+  have clean : rv.plus (w 2) 8 = base v := by
+    exact active.buffer
   refine code.prepare image args ?_ (congrArg (rv.plus · 0) active.machine)
     (congrArg (rv.plus · 0) active.dest) clean (congrArg (rv.plus · 0) size) value
   unfold writeArgs
@@ -63,12 +62,12 @@ theorem WriteCode.fromStack (code : WriteCode (loadLinked text 0) slice writer)
 
 theorem WriteCode.finish (code : WriteCode (loadLinked text 0) slice writer)
     (layout : Layout (loadLinked text 0) slice) (image : Link.Image text)
-    (write : Write text domain s v u pc writer (slice+227) m p xs)
-    (result : Batch.CallResult text domain back u (slice+227) r ok)
+    (write : Write text domain s v u pc writer (slice+329) m p xs)
+    (result : Batch.CallResult text domain back u (slice+329) r ok)
     (same : ∀ i, u 2 ≤ i → i < v 2 → r i = m i) :
     PolicyOp.Answer text domain back v pc r ok := by
   obtain ⟨_, t, held, status, hit⟩ := result
-  have frame := write.toFrame.keep held (a := r) (fun i lo hi => same i (by rw [write.sp]; omega) hi)
+  have frame := write.toFrame.keep held (a := r) (fun i lo hi => same i (by rw [write.sp]; unfold base at lo; omega) hi)
   exact frame.answer layout image (hit.then_tail image (by decide) (code.resume t)) status
 
 end

@@ -1,3 +1,4 @@
+import WalkExtendedTxPrefix
 import WalkExecAllTxGetFields
 
 /-! The callback supplies the exact active selector result. The body
@@ -40,25 +41,21 @@ private theorem txStore (ctx : Extensions.TxGet.Context) (f : Extensions.TxGet.F
     simp only [guard, Option.bind_some, fits, ↓reduceIte, accept, Nat.lt_of_not_le fits]
     rfl
 
-private theorem selectedTx (family : b.toNat / 16 = 11) (tail : Bytes) :
-    Extensions.opcode b (0x30::tail) = some .txGet := by
-  have eq : Extensions.opcode b [0x30] = some .txGet :=
-    (show ∀ i : Fin 256, i.val / 16 = 11 → Extensions.opcode (UInt8.ofFin i) [0x30] = some .txGet by
-      decide +kernel) b.toFin family
-  rw [← eq]
-  unfold Extensions.opcode
-  simp only [family, ↓reduceIte, List.head?_cons]
-
 theorem txModel (tx : Link.Transaction) (host : ReleaseMachine.Host) (ords : List Nat)
-    (pos : Nat) (b field sel : UInt8) (st : State)
-    (family : b.toNat/16 = 11) (known : field.toNat ≤ 14) (clean : st.code = []) :
+    (pos : Nat) (b kind sel : UInt8) (st : State)
+    (family : b.toNat/16 = 13) (row : hi kind = 4) (known : (kind % 16).toNat ≤ 14)
+    (clean : st.code = []) :
     (Extensions.services tx.context host).ordinary ords pos b
-      (0x30::field::suffix field.toNat sel []) st =
-    (result tx (SourceOp.value st.registers st.banks ords.head?) field.toNat sel).bind
+      (kind::suffix (kind % 16).toNat sel []) st =
+    (result tx (SourceOp.value st.registers st.banks ords.head?) (kind % 16).toNat sel).bind
       (writeValue st b) := by
+  generalize fieldEq : kind % 16 = field at known ⊢
   have shape := txShape field
-  simp only [Extensions.services, selectedTx family, ReleaseMachine.framed, StateT.run,
-    Extensions.Opcode.perform, Extensions.txGet, ReleaseMachine.codeByte, bind, StateT.bind,
+  delta Extensions.services
+  simp only [Extended.selectedTx family row,
+    show ∀ xs, Extensions.Opcode.txGet.operands xs = some xs from fun _ => rfl,
+    ReleaseMachine.framed, StateT.run,
+    Extensions.Opcode.perform, Extensions.txGet, ReleaseMachine.codeByte, fieldEq, bind, StateT.bind,
     liftTx, pure, Option.bind_some, result, operand]
   cases q : Extensions.query field with
   | none =>

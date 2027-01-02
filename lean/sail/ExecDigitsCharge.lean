@@ -21,7 +21,7 @@ variable {text : List Nat} {domain : Nat → Prop} {s : Cpu} {v w : Registers} {
 
 theorem run (code : DigitsCharge (loadLinked text 0) start)
     (byteCode : ByteCode (loadLinked text 0) start byte) (layout : Layout (loadLinked text 0) start)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+267) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+220) w m)
     (active : ByteCaller domain v w pc m) (mapped : Mapped domain 1648 (base v))
     (high : readLE m 1 (base v+1583) = hi.toNat)
     (low : readLE m 1 (base v+1559) = lo.toNat)
@@ -36,7 +36,7 @@ theorem run (code : DigitsCharge (loadLinked text 0) start)
       ByteCaller domain v u pc a ∧ u 10 = off.toNat ∧ u 5 = off.toNat ∧
       u 11 = f.width.toNat ∧ u 12 = ptr ∧ u 13 = f.count ∧ u 14 = base v+528 ∧
       u 15 = base v+528+f.count ∧ u 16 = 2^f.width.toNat-1 ∧ u 17 = 8 ∧
-      Link.AtPC text domain s n (start+351) u a := by
+      Link.AtPC text domain s n (start+304) u a := by
   let f := ReleaseDigitFields.decode hi lo
   obtain ⟨_, _, cap, _, narrow⟩ := bounds hi lo
   obtain ⟨_, held, width, count, step, lenSlot, next⟩ :=

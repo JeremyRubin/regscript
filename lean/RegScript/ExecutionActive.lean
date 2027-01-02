@@ -18,7 +18,7 @@ private theorem activeBatch : BatchWire Extensions.reader := by
   split at got
   · obtain ⟨_, _, impossible⟩ := Option.map_eq_some_iff.mp got
     contradiction
-  · rcases Extensions.Alu.scan_cases got with ⟨old,_⟩ | bad | ⟨_,_,_,_,bad,_,_⟩
+  · rcases Extensions.Packing.scan_cases got with old | bad | ⟨_,_,_,bad⟩
     · exact batch_wire _ _ _ _ _ _ _ old
     · cases bad
     · cases bad

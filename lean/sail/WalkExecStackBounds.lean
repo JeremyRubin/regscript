@@ -11,7 +11,7 @@ set_option maxHeartbeats 1200000
 
 -- TAPBRANCH enters the SHA-256 update loop below the walk step,
 -- rs_extension, tapbranch and rs_sha256_resume.
-scoped notation "writerDepth" => (96 + 3904 + 272 + 288 + 432 : Nat)
+scoped notation "writerDepth" => (112 + 3904 + 272 + 288 + 432 : Nat)
 -- Reserve 64 bytes below any such caller. The cell writer uses 48.
 scoped notation "execStackDepth" => (writerDepth + 64 : Nat)
 -- verify_input also allocates the deque frame above rs_walk_step.

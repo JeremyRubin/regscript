@@ -40,7 +40,7 @@ theorem PolicyCode.enter (code : PolicyCode (loadLinked text 0) site policy)
     (image : Link.Image text) (h : Caller domain v pc p len)
     (n : Nested layout domain v pc u m w a)
     (hit : Link.AtPC text domain s fuel (site+63) w a)
-    (rom : KindTable domain a) (safe : 0x1c2dc+10 ≤ w 2 ∨ w 2+80 ≤ 0x1c2dc)
+    (rom : KindTable domain a) (safe : 0x1c938+10 ≤ w 2 ∨ w 2+80 ≤ 0x1c938)
     (op : Extensions.Alu.kinds[w 10]? = some kind)
     (first : readLE a 1 (w 2+36) = x.toNat) (second : w 11 = y.toNat) :
     let z := readerRAM a (w 2) y

@@ -13,7 +13,7 @@ set_option maxHeartbeats 1200000
 open ReleaseBatch ReleaseControl Verifier CSource.Charge
 
 structure PolicyResume (e : Main) (t : Registers) (ret : Nat) (b kind : UInt8) (m : RAM) : Prop where
-  depth : t 2+96 ≤ e.v 2 ∧ e.v 2 ≤ t 2+176
+  depth : t 2+112 ≤ e.v 2 ∧ e.v 2 ≤ t 2+192
   machine : t 10 = e.v 10
   kind : t 12 = kind.toNat
   dst : t 13 = b.toNat%16
@@ -27,17 +27,8 @@ def AluEntry (e : Main) (k : Scope) (pos : Nat) (b kind l r : UInt8) (rest : Byt
     ExecutionState e.domain e.v h (e.caller 11) e.program e.dir.routines.length e.addr e.bytes
       work calls (k.reader e.activation e.dir (pos+3) rest) e.activation.stack
 
-variable {e : Main} {k : Scope} {b kind l r : UInt8} {t w : Registers} {s : Cpu}
+variable {e : Main} {k : Scope} {b kind l r : UInt8} {t : Registers} {s : Cpu}
   {pos policy ret : Nat} {h m z : RAM} {work : Work} {calls : UInt32} {rest : Bytes}
-
-theorem PolicyResume.packed
-    (code : EffectCode e.text e.bytes e.addr e.start policy)
-    (saved : WalkCaller e.domain e.v w t e.caller e.pc h e.site e.owner)
-    (call : PackedCall e.domain w t (e.site+216) (e.start+541) b kind h)
-    (same : WalkSpills e.v m h) : PolicyResume e t (e.start+541) b kind m := by
-  have := call.top.trans saved.args.sp
-  exact ⟨by omega, call.machine.trans saved.call.machine, call.kind, call.dst,
-    fun out spills _ => (saved.keep same).packedPolicyStatus code spills out⟩
 
 theorem PolicyResume.keep (call : PolicyResume e t ret b kind h)
     (spills : WalkSpills e.v m h) (low : ∀ i, t 2+40 ≤ i → i < e.v 2 → m i = h i) :
@@ -80,7 +71,7 @@ theorem AluCall.prepare (call : AluCall e s b kind l r policy ret t h)
 theorem AluCall.after (call : AluCall e s b kind l r policy ret t h)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
-    (origin : e.addr = 0x1b658)
+    (origin : e.addr = 0x1bca0)
     (writes : ReadStep e.v h z)
     (state : ExecutionState e.domain e.v h (e.caller 11) e.program e.dir.routines.length e.addr e.bytes
       work calls (k.reader e.activation e.dir pos rest) e.activation.stack)

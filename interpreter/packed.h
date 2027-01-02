@@ -105,6 +105,21 @@ static inline bool rs_slice_fields(Reader *r, unsigned form, RsSlice *out)
         return out->start > 255 || out->length > 255;
     }
     bool compact = form == RS_SLICE_SHORT;
+    if (compact && r->pos < r->bytes.len && (rs_peek(r) & 15) == 15 && (rs_peek(r) & 0xb0) != 0x80) {
+        if (!rs_take(r, 2, &raw)) return false;
+        unsigned tag = raw.data[0], item = raw.data[1];
+        unsigned n = (tag & 0x30) | (item & 15);
+        bool bytes = tag >= 0xc0;
+        if (tag >= 0x80) {
+            n -= 15;
+            *out = (RsSlice){.length = n, .width = bytes ? n : (n + 7) / 8, .selector = item >> 4,
+                    .indexed = true, .bytes = bytes};
+        } else {
+            *out = (RsSlice){.start = tag < 64 ? n : 0, .length = tag < 64 ? 1 : n, .width = 8,
+                    .selector = item >> 4};
+        }
+        return true;
+    }
     if (!rs_take(r, compact ? 3 : 4, &raw)) return false;
     unsigned flags = raw.data[0], length = raw.data[2];
     unsigned inferred = flags & 128 ? length : length ? (length + 7) / 8 : 1;

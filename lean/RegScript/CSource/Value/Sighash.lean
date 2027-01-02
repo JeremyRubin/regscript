@@ -84,7 +84,7 @@ private def lookupBody : Tree → Option Unit
   | _ => none
 
 private def fields (tree : Tree) : Option Value.SighashSpec := do
-  let [.node "DeclStmt" [.node "VarDecl operand:uint8_t" []],check,_,_,
+  let [.node "DeclStmt" [.node "VarDecl operand:uint8_t" []],check,_,_,_,
        .node "DeclStmt" [.node "VarDecl index:unsigned int" []],select,_,_,_,cache,
        .node "ReturnStmt" [write]] ← handler "sighash" tree | none
   let cost ← read (← DirectoryLoop.reject check)

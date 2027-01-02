@@ -32,7 +32,7 @@ theorem Clean.restore (old : Clean w) (regs : Restores w t) : Clean t := by
 structure Parent (domain : Nat → Prop) (sp : Nat) (m a : RAM) (w t : Registers)
     (first : Bool) (xs ys : Bytes) : Prop where
   kept : Held w t
-  seed : t 18 = 0x1c336
+  seed : t 18 = 0x1c992
   dest : t 25 = (if first then sp+33 else w 25)
   one : first = true → t 19 = 1
   size : t 10 = 32
@@ -45,7 +45,7 @@ theorem Code.parent (code : Code (loadLinked text 0) start byte operand word sha
     (compress : Sha.Update.Code (loadLinked text 0) update)
     (space : Space domain sp) (ro : Constants domain m)
     (hit : Link.AtPC text domain s fuel 49155 w m)
-    (clean : Clean w) (seed : first = false → w 18 = 0x1c336)
+    (clean : Clean w) (seed : first = false → w 18 = 0x1c992)
     (call : PairCall domain sp m w start p q xs ys first)
     (resume : ∀ back f t a, Link.AtPC text domain back f (hashPC start first) t a →
       Parent domain sp m a w t first xs ys → Link.ThroughMemory text domain post back) :

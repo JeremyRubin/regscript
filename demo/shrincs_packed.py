@@ -2,8 +2,8 @@
 
 from register_deque import BankOp, bank_op, bank_source, deque_program
 from register_encoding import (
-    CHAIN_WITNESS, Reduction, branch, chain_byte, constant, digits as digits_of, hash_segments,
-    policy_op, reduce_bytes, slice_value, verify_equal, zeros,
+    CHAIN_WITNESS, Reduction, branch, chain, chain_byte, constant, digits as digits_of, hash_segments,
+    join_bits, path, policy_op, reduce_bytes, sighash, slice_value, verify_equal, zeros,
 )
 from register_fips205 import ITERATION, NEXT_ITEM, Reg, byte, emit, static_repeat
 from register_policy import PolicyOp
@@ -27,8 +27,7 @@ def _constant_sum(digits, total):
 def _recover_tips(count, digits, *chain_prefix):
     # The ordinal completes the four-byte chain index. CHAIN supplies the step.
     return static_repeat(count,
-        emit(Op.CHAIN, STACK_DEST, CHAIN_WITNESS, chain_byte(digits), 15, hash_widths(4, 16),
-             len(chain_prefix) + 1, *chain_prefix, ITERATION))
+        chain(STACK_DEST, CHAIN_WITNESS, chain_byte(digits), 15, hash_widths(4, 16), *chain_prefix, ITERATION))
 
 
 def stateful_program(public_key):
@@ -49,7 +48,7 @@ def stateful_program(public_key):
         emit(Op.READ, index, 1),
         emit(Op.JOIN, prefix, 3, height, zeros(7), index),
         constant(STACK_DEST, CONTEXT_PREFIX + public_key[16:32]),
-        emit(Op.SIGHASH, STACK_DEST, 0),
+        sighash(STACK_DEST, 0),
         # m0 holds WOTS_GRIND, R, seed, binding, sighash in that order.
         hash_segments(STACK_DEST, 32, bank_source(0, 3), bank_source(0, 2),
                       sf_root, prefix, stack_items(2)),
@@ -94,7 +93,7 @@ def stateless_program(public_key):
         constant(r.SEED, public_key[:16]),
         constant(r.PUBLIC_ROOT, public_key[16:32]),
         constant(STACK_DEST, CONTEXT_PREFIX + public_key[32:]),
-        emit(Op.SIGHASH, STACK_DEST, 0),
+        sighash(STACK_DEST, 0),
         hash_segments(r.INNER, 32, r.R, r.SEED, r.PUBLIC_ROOT, stack_items(2)),
         hash_segments(r.DIGEST, 24, r.R, r.SEED, r.INNER, zeros(4)),
         slice_value(r.TREE, r.DIGEST, 140, 36, 8),
@@ -105,8 +104,8 @@ def stateless_program(public_key):
         emit(Op.JOIN, r.PREFIX, 3, r.ROOTS, byte(3), r.KEYPAIR),
         static_repeat(10,
             slice_value(r.INDICES, r.DIGEST, 0, 13, 2, indexed=True),
-            emit(Op.JOIN_BITS, r.INDICES, ITERATION, r.INDICES, 13, 4),
-            emit(Op.PATH, STACK_DEST, r.PREFIX, r.INDICES, 0x80 | 13, widths, NEXT_ITEM)),
+            join_bits(r.INDICES, ITERATION, r.INDICES, 13, 4),
+            path(STACK_DEST, r.PREFIX, r.INDICES, 0x80 | 13, widths, NEXT_ITEM)),
         hash_segments(r.NODE, 16, r.ROOTS, byte(4), r.KEYPAIR, zeros(8), stack_items(10)),
     ))
 
@@ -123,7 +122,7 @@ def stateless_program(public_key):
         _recover_tips(35, r.INDICES, r.ROOTS, byte(0), r.KEYPAIR, zeros(3)),
         hash_segments(r.NODE, 16, r.ROOTS, byte(1), r.KEYPAIR, zeros(8), stack_items(35)),
         emit(Op.JOIN, r.PREFIX, 3, r.ROOTS, byte(2), zeros(4)),
-        emit(Op.PATH, r.NODE, r.PREFIX, r.KEYPAIR, 9, widths, r.NODE),
+        path(r.NODE, r.PREFIX, r.KEYPAIR, 9, widths, r.NODE),
         slice_value(r.KEYPAIR, r.TREE, 55, 9, 4),
         slice_value(r.TREE, r.TREE, 0, 55, 8))
     return deque_program([], challenge + hypertree + verify_equal(r.NODE, r.PUBLIC_ROOT))

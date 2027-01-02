@@ -22,7 +22,7 @@ variable {arena banks pool rowPtr : Nat} {id : UInt8} {b : ReleaseDirectory.Bank
 
 
 theorem Code.capacityCheck (code : Code (loadLinked text 0) start byte word)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+363) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+358) w m)
     (ctx : Context domain v w pc (pool + 24 * id.toNat) m)
     (plan : Plan text domain tx v m work id index table pool banks arena data b)
     (valid : id.toNat < banks) (width : b.width = 32) (stride : b.stride = 32)
@@ -45,7 +45,7 @@ theorem Code.capacityCheck (code : Code (loadLinked text 0) start byte word)
   have cap : readLE a 4 (pool + 24 * id.toNat + 4) = b.capacity :=
     (read_same _ _ (fun k lo hi => keep k (Or.inr (by omega)))).trans desc.capacity
   have next : Link.AtPC text domain s (fuel+5)
-      (if b.capacity < 128 then start+517 else start+368) t a := by
+      (if b.capacity < 128 then start+529 else start+363) t a := by
     apply hit.then_segment image (by decide)
     rw [code.capacity,ctx.row,ctx.sp,
       show rv.plus (base v) 1240 = base v+1240 from Nat.mod_eq_of_lt (by omega),
@@ -71,7 +71,7 @@ theorem Code.capacityCheck (code : Code (loadLinked text 0) start byte word)
   exact code.query image next live plan valid ⟨width,stride,Nat.le_of_not_lt bad⟩ input
 
 theorem Code.strideCheck (code : Code (loadLinked text 0) start byte word)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+361) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+356) w m)
     (ctx : Context domain v w pc (pool + 24 * id.toNat) m)
     (plan : Plan text domain tx v m work id index table pool banks arena data b)
     (valid : id.toNat < banks) (width : b.width = 32) (want : w 10 = 32)
@@ -85,7 +85,7 @@ theorem Code.strideCheck (code : Code (loadLinked text 0) start byte word)
   have := Nat.le_mul_of_pos_left b.stride (Nat.lt_of_le_of_lt (Nat.zero_le _) desc.cursor)
   let t := put w 11 b.stride
   have next : Link.AtPC text domain s (fuel+2)
-      (if b.stride ≠ 32 then start+517 else start+363) t m := by
+      (if b.stride ≠ 32 then start+529 else start+358) t m := by
     apply hit.then_segment image (by decide)
     rw [code.stride,ctx.row,
       show rv.plus (pool + 24 * id.toNat) 20 = pool + 24 * id.toNat + 20 from Nat.mod_eq_of_lt (by omega)]

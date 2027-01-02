@@ -11,7 +11,7 @@ from curves.run import deque_spend
 from fips205_spend import SIBLING_HASH, make_p2mr_transaction
 from policy_spends import transaction
 from register_deque import BankOp, Routine, bank_op, call_routine, deque_program
-from register_encoding import constant, hash_segments, load_builtin_curve, schnorr_verify, verify_equal
+from register_encoding import constant, hash_segments, load_builtin_curve, schnorr_verify, sighash, verify_equal
 from register_fips205 import emit
 from register_vm import Op, DEQUE_LEAF_VERSION
 
@@ -24,7 +24,7 @@ def samples():
                + emit(Op.READ, 0, 32) + emit(Op.READ, 1, 64)
                + hash_segments(2, len(commitment), 0)
                + verify_equal(2, commitment)
-               + emit(Op.SIGHASH, 3, 0) + schnorr_verify(0, 1, 3))
+               + sighash(3, 0) + schnorr_verify(0, 1, 3))
     program = deque_program([], program)
     for name, sibling in (("signed-key-hash", SIBLING_HASH), ("signed-key-hash-depth-zero", None)):
         tx = make_p2mr_transaction(program, bytes([0x50, 1, 2]), leaf_version=DEQUE_LEAF_VERSION,
@@ -36,7 +36,7 @@ def samples():
     prefix = load_builtin_curve(SECP256K1) + constant(0, bip340.pubkey_gen(secret))
 
     def verify_signature(reg, flag=0):
-        return emit(Op.SIGHASH, 3, flag) + schnorr_verify(0, reg, 3)
+        return sighash(3, flag) + schnorr_verify(0, reg, 3)
 
     # Fill the two slots with the committed keys, then verify in insertion order.
     secrets = [(n).to_bytes(32, "big") for n in (1, 3)]

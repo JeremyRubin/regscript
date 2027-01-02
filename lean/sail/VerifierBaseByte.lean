@@ -11,7 +11,7 @@ open Verifier
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem base_op_byte : BaseOp.ByteCode code 4178 2345 := by
+theorem base_op_byte : BaseOp.ByteCode code 4483 2548 := by
   constructor
   · refine ⟨?_, ?_⟩
     · rw [Indexed.replay_eq]; intros; rfl

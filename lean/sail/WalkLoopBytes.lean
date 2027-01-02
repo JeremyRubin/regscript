@@ -20,10 +20,10 @@ theorem Frame.guard (frame : Frame domain v pc w m) :
   repeat first | exact frame | refine Frame.write ?_ _ _ (by decide)
 
 def firstCall (start : Nat) (w : Registers) :=
-  put (firstArgs rv w) 1 (address (start+104))
+  put (firstArgs rv w) 1 (address (start+114))
 
 def secondCall (start : Nat) (w : Registers) :=
-  put (secondArgs rv w) 1 (address (start+109))
+  put (secondArgs rv w) 1 (address (start+119))
 
 private theorem Frame.first (frame : Frame domain v pc w m) :
     Frame domain v pc (firstCall start w) m := by
@@ -44,12 +44,12 @@ theorem LoopRegs.keep (r : LoopRegs v w) (abi : Preserved w t) : LoopRegs v t :=
   ⟨(abi 18 rfl).trans r.machine, (abi 9 rfl).trans r.scan, (abi 8 rfl).trans r.reader⟩
 
 theorem LoopEntry.first (loop : LoopEntry text start reader)
-    (hit : Link.AtPC text domain s fuel (start+97) w m) (frame : Frame domain v pc w m)
+    (hit : Link.AtPC text domain s fuel (start+107) w m) (frame : Frame domain v pc w m)
     (machine : w 10 = v 10) (scan : rv.plus (w 11) 0 = v 11) (rd : w 12 = v 12)
     (h : Caller domain v pc p len) (input : OperandReader (v 12) p len m bs) :
-    let a := localByte v len 40 bs m
+    let a := localByte v len 24 bs m
     ∃ u, (bs = [] → u 10 = 0) ∧ LoopRegs v u ∧ Frame domain v pc u a ∧
-      Link.AtPC text domain s (fuel+20) (if bs = [] then start+144 else start+105) u a ∧
+      Link.AtPC text domain s (fuel+20) (if bs = [] then start+154 else start+115) u a ∧
       OperandReader (v 12) p len a bs.tail := by
   have setup := loop.code.first rv w
   rw [Replay.direct_call loop.code.callOne] at setup
@@ -61,11 +61,11 @@ theorem LoopEntry.first (loop : LoopEntry text start reader)
       rw [machine]; exact Nat.mod_eq_of_lt (h.fits 10)
     change rv.plus (w 12) 0 = v 12
     rw [rd]; exact Nat.mod_eq_of_lt (h.fits 12)
-  have dst : firstCall start w 11 = base v+40 := by
-    change rv.plus (w 2) 40 = _
+  have dst : firstCall start w 11 = base v+24 := by
+    change rv.plus (w 2) 24 = _
     rw [frame.sp]; exact Nat.mod_eq_of_lt (by have := h.top; have := h.fits 2; omega)
   obtain ⟨u, abi, live, status, after, tail⟩ := frame.first.byte loop.leaf call
-    (next := start+104) rfl fields.reader dst (by decide) h input
+    (next := start+114) rfl fields.reader dst (by decide) h input
   have test := loop.code.testOne u
   rw [status] at test
   refine ⟨u, by rintro rfl; exact status, fields.keep abi, live, ?_, tail⟩
@@ -74,12 +74,12 @@ theorem LoopEntry.first (loop : LoopEntry text start reader)
     Nat.one_ne_zero] at test ⊢ <;> exact after.then_tail loop.leaf.toImage (by decide) test
 
 theorem LoopEntry.second (loop : LoopEntry text start reader)
-    (hit : Link.AtPC text domain s fuel (start+105) w m) (frame : Frame domain v pc w m)
+    (hit : Link.AtPC text domain s fuel (start+115) w m) (frame : Frame domain v pc w m)
     (regs : LoopRegs v w) (h : Caller domain v pc p len)
     (input : OperandReader (v 12) p len m bs) :
-    let a := localByte v len 24 bs m
+    let a := localByte v len 16 bs m
     ∃ u, (bs = [] → u 10 = 0) ∧ LoopRegs v u ∧ Frame domain v pc u a ∧
-      Link.AtPC text domain s (fuel+17) (if bs = [] then start+144 else start+110) u a ∧
+      Link.AtPC text domain s (fuel+17) (if bs = [] then start+154 else start+120) u a ∧
       OperandReader (v 12) p len a bs.tail := by
   have setup := loop.code.second rv w
   rw [Replay.direct_call loop.code.callTwo] at setup
@@ -89,11 +89,11 @@ theorem LoopEntry.second (loop : LoopEntry text start reader)
   have rd : secondCall start w 10 = v 12 := by
     change rv.plus (w 8) 0 = v 12
     rw [regs.reader]; exact Nat.mod_eq_of_lt (h.fits 12)
-  have dst : secondCall start w 11 = base v+24 := by
-    change rv.plus (w 2) 24 = _
+  have dst : secondCall start w 11 = base v+16 := by
+    change rv.plus (w 2) 16 = _
     rw [frame.sp]; exact Nat.mod_eq_of_lt (by have := h.top; have := h.fits 2; omega)
   obtain ⟨u, abi, live, status, after, tail⟩ := frame.second.byte loop.leaf call
-    (next := start+109) rfl rd dst (by decide) h input
+    (next := start+119) rfl rd dst (by decide) h input
   have test := loop.code.testTwo u
   rw [status] at test
   refine ⟨u, by rintro rfl; exact status, fields.keep abi, live, ?_, tail⟩
@@ -102,11 +102,11 @@ theorem LoopEntry.second (loop : LoopEntry text start reader)
     Nat.one_ne_zero] at test ⊢ <;> exact after.then_tail loop.leaf.toImage (by decide) test
 
 theorem LoopEntry.size (loop : LoopEntry text start reader)
-    (hit : Link.AtPC text domain s fuel (start+110) w m) (frame : Frame domain v pc w m)
+    (hit : Link.AtPC text domain s fuel (start+120) w m) (frame : Frame domain v pc w m)
     (regs : LoopRegs v w) (h : Caller domain v pc p len)
     (input : OperandReader (v 12) p len m bs)
-    (width : readLE m 1 (base v+24) = b.toNat) :
-    Link.AtPC text domain s (fuel+5) (if b.toNat ≤ bs.length then start+115 else start+63)
+    (width : readLE m 1 (base v+16) = b.toNat) :
+    Link.AtPC text domain s (fuel+5) (if b.toNat ≤ bs.length then start+125 else start+65)
       (lengthTest rv w len (len-bs.length) b.toNat) m := by
   have := input.room
   have := input.remaining
@@ -117,7 +117,7 @@ theorem LoopEntry.size (loop : LoopEntry text start reader)
   rw [loop.code.size, regs.reader, frame.sp,
     show rv.plus (v 12) 8 = v 12+8 from Nat.mod_eq_of_lt (by omega),
     show rv.plus (v 12) 16 = v 12+16 from Nat.mod_eq_of_lt (by omega),
-    show rv.plus (base v) 24 = base v+24 from Nat.mod_eq_of_lt (by omega)]
+    show rv.plus (base v) 16 = base v+16 from Nat.mod_eq_of_lt (by omega)]
   refine Link.Reaches.load (fun i lo hi => h.header i (by omega) (by omega)) input.size ?_
   refine Link.Reaches.load (fun i lo hi => h.header i (by omega) (by omega)) input.pos ?_
   refine Link.Reaches.load (fun i lo hi => h.stack i (by omega) (by omega)) width ?_

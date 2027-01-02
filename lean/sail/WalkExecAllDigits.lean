@@ -27,24 +27,24 @@ include handler
 theorem BaseHandler.digitsSource
     (code : BaseOp.DigitsCode (loadLinked e.text 0) sites.base sites.byte sites.source writer)
     (write : StepWriter e lengths storage writer)
-    (paid : Paid e (invariant e (Cells e lengths storage)) k pos b ([hi,lo,off]++rest)
+    (paid : Paid e (invariant e (Cells e lengths storage)) k pos b (args++rest)
       st s a z work calls cursor w)
-    (ready : WriteState e lengths storage k (pos+4) rest (dispatchState st) m
+    (ready : WriteState e lengths storage k (pos+1+args.length) rest (dispatchState st) m
       (Batch.unitCost work) (calls+1) cursor)
     (read : ReadStep e.v m a)
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (abi : BaseArgs e.v t e.start b)
     (mapped : Mapped e.domain 1648 (BaseOp.base t))
-    (active : BaseOp.ByteCaller e.domain t u (e.start+265) m)
+    (active : BaseOp.ByteCaller e.domain t u (e.start+273) m)
     (target : u 10 = t 10) (out : u 12 = BaseOp.base t+8)
-    (input : SourceOp.Args u (sites.base+266) (hi.toNat/2).toUInt8)
+    (input : SourceOp.Args u (sites.base+219) (hi.toNat/2).toUInt8)
     (high : readLE m 1 (BaseOp.base t+1583) = hi.toNat)
     (low : readLE m 1 (BaseOp.base t+1559) = lo.toNat)
     (offset : readLE m 1 (BaseOp.base t+1560) = off.toNat)
     (hit : Link.AtPC e.text e.domain s fuel sites.source u m) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s
       (digitsResult k.ids.head? b hi lo off (dispatchState st))
-      (e.live (invariant e (Cells e lengths storage)) k (pos+4) rest) := by
+      (e.live (invariant e (Cells e lengths storage)) k (pos+1+args.length) rest) := by
   let f := ReleaseDigitFields.decode hi lo
   have := active.stack.top
   have := abi.sp
@@ -83,7 +83,7 @@ theorem BaseHandler.digitsSource
     rename_i valid
     rw [if_neg valid] at result
     obtain ⟨r, _, same, call⟩ := result
-    obtain ⟨current, saved⟩ := handler.charge (args := [hi,lo,off]) (rest := rest) paid ready
+    obtain ⟨current, saved⟩ := handler.charge (args := args) (rest := rest) paid ready
       read caller abi (cost := f.count) (Nat.le_of_not_gt (fun short => valid (.inr short))) same
     exact current.finishBase handler.control entry handler.links write saved abi
       (xs := digitsOutput xs off.toNat f.width.toNat f.count)

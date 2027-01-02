@@ -28,7 +28,7 @@ structure Fields where
   bias : Nat
 
 private def read (p : Program) : Option Fields := do
-  let .block [_,_,_,
+  let .block [_,_,_,_,_,
     .branch (.op "&&" _ (.group (.op "&" _ _ (.num vector _))) _) _ _,
     .declare [⟨"mode",_,some (.convert .integral _
       (.op "&" _ (.group (.op ">>" _ _ (.num shift _))) (.num mask _))),_,_⟩],

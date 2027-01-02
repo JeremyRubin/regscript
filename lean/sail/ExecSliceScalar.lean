@@ -28,11 +28,11 @@ private theorem Padded.output {mode : Bool} {width pad len : Nat}
     (fits : pos*(if mode then 8 else 1)+len*(if mode then 8 else 1) ≤ 8*data.length)
     (room : len*(if mode then 8 else 1) ≤ 8*width)
     (padding : pad = width - units (len*(if mode then 8 else 1))) :
-    ∃ k t a, Active domain v t pc a ∧ t 19 = width ∧
+    ∃ k t a, Active domain v t pc a ∧ t 18 = width ∧
       (∀ i, i < base v ∨ v 2 ≤ i → a i = m i) ∧
       SourceOp.Borrow domain a (base v) (bigEndian (field (unsigned data) (8*data.length)
         (pos*(if mode then 8 else 1)) (len*(if mode then 8 else 1))) width) ∧
-      Link.AtPC text domain s k (slice+221) t a := by
+      Link.AtPC text domain s k (slice+323) t a := by
   obtain ⟨k, t, a, live, size, kept, path⟩ := done
   have := live.stack.top
   cases mode with
@@ -77,9 +77,9 @@ theorem RangeCode.scalar (range : RangeCode (loadLinked text 0) slice)
     (pad : PadCode (loadLinked text 0) slice) (bits : BitsCode (loadLinked text 0) slice)
     (write : WriteCode (loadLinked text 0) slice writer)
     (layout : Layout (loadLinked text 0) slice) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (slice+157) w m) (active : Active domain v w pc m)
-    (width : w 20 = f.width) (length : w 18 = f.length) (start : w 21 = pos)
-    (bytes : w 22 = f.bytes.toNat) (amount : w 19 = f.width) (status : w 10 = 1)
+    (hit : Link.AtPC text domain s fuel (slice+240) w m) (active : Active domain v w pc m)
+    (width : w 24 = f.width) (length : w 20 = f.length) (start : w 22 = pos)
+    (bytes : w 23 = f.bytes.toNat) (amount : w 18 = f.width) (status : w 10 = 1)
     (pointer : readLE m 8 (base v+256) = ptr) (sizeSlot : readLE m 8 (base v+264) = data.length)
     (borrow : SourceOp.Borrow domain m ptr data)
     (apart : data.length ≠ 0 → ptr+data.length ≤ base v ∨ v 2 ≤ ptr)
@@ -88,7 +88,7 @@ theorem RangeCode.scalar (range : RangeCode (loadLinked text 0) slice)
     Link.ThroughMemory text domain (fun back =>
       match sliceOut data f.bytes pos f.length f.width with
       | none => PolicyOp.Answer text domain back v pc m false
-      | some xs => ∃ u a, Write text domain back v u pc writer (slice+227) a (base v) xs ∧
+      | some xs => ∃ u a, Write text domain back v u pc writer (slice+329) a (base v) xs ∧
           (∀ i, i < base v ∨ v 2 ≤ i → a i = m i)) s := by
   have result := range.run layout image hit active width length start bytes amount status sizeSlot
     small bound positive max
@@ -101,7 +101,7 @@ theorem RangeCode.scalar (range : RangeCode (loadLinked text 0) slice)
   have fits : pos*scale f+f.length*scale f ≤ 8*data.length := by omega
   have room : f.length*scale f ≤ 8*f.width := by omega
   have prepared := pad.run image next live mode widthReg padding len off first count pointer
-    borrow apart fits max lenBound rfl (by change units (f.length*scale f) ≤ _; unfold units; omega)
+    borrow apart fits small max lenBound rfl (by change units (f.length*scale f) ≤ _; unfold units; omega)
   apply prepared.map
   intro back done
   obtain ⟨_, _, a, ready, size, same, value, atWrite⟩ :=

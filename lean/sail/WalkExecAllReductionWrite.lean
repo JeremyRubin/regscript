@@ -35,8 +35,8 @@ theorem BaseHandler.writeReduction
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (abi : BaseArgs e.v t e.start b)
     (mapped : Mapped e.domain 1648 (BaseOp.base t))
-    (hit : Link.AtPC e.text e.domain s fuel (sites.base+670) u m)
-    (active : BaseOp.Writer e.domain t u (e.start+265) m)
+    (hit : Link.AtPC e.text e.domain s fuel (sites.base+719) u m)
+    (active : BaseOp.Writer e.domain t u (e.start+273) m)
     (value : u 12 = total) (flag : u 10 = flags.toNat) (bound : total < 2^32) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s
       (((uintOutput total (flags.toNat%8+1)).map List.reverse).bind (writeValue st b))

@@ -11,7 +11,7 @@ set_option maxHeartbeats 900000
 
 open ReleaseBatch ReleaseControl Verifier CSource.Charge
 
-variable {e : Main} {lengths storage slots start policy take reader writer cell ext word txget : Nat}
+variable {e : Main} {lengths storage slots start policy take reader writer cell ext word : Nat}
   {site : BatchId.Site} {sites : BaseSites} {defs : List Routine}
   {svc : Link.Services} {host : ReleaseMachine.Host}
   {k : Scope} {pos cursor fuel : Nat} {b field sel : UInt8} {args rest xs : Bytes} {work : Work}
@@ -22,7 +22,7 @@ variable {f : Fields} {raw : Bytes} {parts : List Bytes} {ptr sha : Nat}
 
 structure StreamCharged (e : Main) (t v : Registers) (m : RAM) (f : Fields) (ptr : Nat)
     (raw : Bytes) (parts : List Bytes) : Prop where
-  frame : ExtensionOp.Frame e.domain t v (e.start+144) m
+  frame : ExtensionOp.Frame e.domain t v (e.start+154) m
   machine : v 8 = t 10
   dst : v 9 = t 13
   count : v 18 = parts.length
@@ -40,7 +40,7 @@ structure StreamCharged (e : Main) (t v : Registers) (m : RAM) (f : Fields) (ptr
 
 structure StreamBudget (e : Main) (t v : Registers) (m : RAM) (f : Fields) (ptr : Nat)
     (raw : Bytes) (parts : List Bytes) (work : Work) : Prop where
-  frame : ExtensionOp.Frame e.domain t v (e.start+144) m
+  frame : ExtensionOp.Frame e.domain t v (e.start+154) m
   machine : v 8 = t 10
   dst : v 9 = t 13
   count : v 18 = parts.length
@@ -63,11 +63,11 @@ theorem BaseHandler.streamBudget
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (machine : t 10 = e.v 10)
     (current : StreamReady e t u m f ptr raw parts)
-    (hit : Link.AtPC e.text e.domain s fuel (ext+275) u m)
+    (hit : Link.AtPC e.text e.domain s fuel (ext+302) u m)
     (encoding : Encoding args f)
     (count : parts.length ≤ 64) (bound : parts.flatten.length ≤ 520 * parts.length) :
     if streamCost f raw parts ≤ st.remaining then
-      ∃ v n, StreamBudget e t v m f ptr raw parts work ∧ Link.AtPC e.text e.domain s n (ext+285) v m
+      ∃ v n, StreamBudget e t v m f ptr raw parts work ∧ Link.AtPC e.text e.domain s n (ext+312) v m
     else e.result none s := by
   have entry := handler.ctrl.entry
   have := entry.room
@@ -78,7 +78,7 @@ theorem BaseHandler.streamBudget
   let v := feeRegs rv u (flag f) work.remaining.toNat
   have image := handler.move.image
   have next : Link.AtPC e.text e.domain s (fuel+10)
-      (if work.remaining.toNat < streamCost f raw parts then ext+517 else ext+285) v m := by
+      (if work.remaining.toNat < streamCost f raw parts then ext+529 else ext+312) v m := by
     apply hit.then_segment image (by decide)
     rw [code.fee,current.frame.sp,current.machine,
       show rv.plus (ExtensionOp.base t) 1236 = ExtensionOp.base t+1236 from Nat.mod_eq_of_lt (by omega),
@@ -92,7 +92,7 @@ theorem BaseHandler.streamBudget
     dsimp only
     rw [cost]
     split <;> exact Link.Reaches.tail _ _ _ _
-  have frame : ExtensionOp.Frame e.domain t v (e.start+144) m := by
+  have frame : ExtensionOp.Frame e.domain t v (e.start+154) m := by
     unfold v feeRegs
     iterate 9 refine ExtensionOp.Frame.put ?_ _ _ (by decide)
     exact current.frame

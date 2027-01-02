@@ -75,7 +75,10 @@ theorem AluEffects.release (ctx : Extensions.TxGet.Context) (host : ReleaseMachi
       (show ∀ i : Fin 256, let h := UInt8.ofFin i
         h.toNat / 16 = 8 → Extensions.opcode h [] = none by decide +kernel) b.toFin family
     simpa [Extensions.opcode, family] using empty
-  simp only [ReleaseControl.Effects.located, Extensions.services, plain,
+  have short : b ≠ 0x54 := by rintro rfl; contradiction
+  have expand : Extensions.Packing.operands b [x,y] = operands b [x,y] := by
+    simp [Extensions.Packing.operands, short, family]
+  simp only [ReleaseControl.Effects.located, Extensions.services, plain, expand,
     operands, family, ne_eq, not_true_eq_false, ↓reduceIte]
   cases read : Extensions.Alu.decode x y with
   | none => rfl
@@ -92,8 +95,12 @@ theorem AluEffects.release (ctx : Extensions.TxGet.Context) (host : ReleaseMachi
         (show ∀ i : Fin 256, let h := UInt8.ofFin i
           h.toNat / 16 = 11 → Extensions.opcode h [] = none by decide +kernel)
           (policyHeader b).toFin high
-      simpa [Extensions.opcode, high, other] using empty
-    simp only [Option.bind_some, ordinary, high, Nat.reduceEqDiff, not_false_eq_true, ↓reduceIte]
+      simpa [Extensions.opcode, high, other.2] using empty
+    have policy : Extensions.Packing.operands (policyHeader b) [k,l,r] =
+        some (policyHeader b,[k,l,r]) := by
+      have notShort : policyHeader b ≠ 0x54 := by intro eq; rw [eq] at high; contradiction
+      simp [Extensions.Packing.operands, notShort, high]
+    simp only [Option.bind_some, ordinary, policy]
     rfl
 
 end

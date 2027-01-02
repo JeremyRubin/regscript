@@ -100,7 +100,7 @@ age, allowing a final relative step back to the first cell. -/
 
 /- The callee sees the entire leaf, including the main call and directory.
 The implicit queue is available for the result even without declarations. -/
-#guard receipt [8,0x30,0xbf,0x0b,0x0f,0x5c,0,0xb0,0x70] 5 ==
+#guard receipt [8,0x30,0xdf,0xef,0x0f,0x5c,0,0xb0,0x70] 5 ==
   some (3,5,ReleaseWords.word 9,[])
 
 end RegScript.ReleaseCalls

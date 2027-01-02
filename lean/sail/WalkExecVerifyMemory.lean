@@ -28,7 +28,7 @@ theorem ExecutionState.verifyRead {ret : Nat}
     (state : ExecutionState domain v m (caller 11) program count addr bytes work calls cur fs)
     (entry : DequeCaller domain v caller pc)
     (space : PolicySpace v (caller 11) program.length addr bytes.length)
-    (stack : PolicyOp.Stack domain t ret) (sp : t 2+96 = v 2)
+    (stack : PolicyOp.Stack domain t ret) (sp : t 2+112 = v 2)
     (rd : t 11 = v 2+10088)
     (head : cur.rest program = sel::bs)
     (same : ∀ i, (i < PolicyOp.base t+16 ∨ PolicyOp.base t+32 ≤ i) →
@@ -73,7 +73,7 @@ theorem ExecutionState.verifyMeter {next : Work}
 theorem WalkCaller.verifyStatus {ok : Bool}
     (frame : WalkCaller domain v w t caller pc m site owner)
     (code : EffectCode text bytes addr start policy) (saved : WalkSpills v a m)
-    (answer : PolicyOp.Answer text domain s t (start+426) a ok) :
+    (answer : PolicyOp.Answer text domain s t (start+602) a ok) :
     AtStatus text domain s v caller pc a site owner (stepStatus ok.toNat) := by
   obtain ⟨_, u, kept, result, hit⟩ := answer
   rw [← result]
@@ -82,7 +82,7 @@ theorem WalkCaller.verifyStatus {ok : Bool}
 theorem WalkCaller.packedPolicyStatus {ok : Bool}
     (frame : WalkCaller domain v w t caller pc m site owner)
     (code : EffectCode text bytes addr start policy) (saved : WalkSpills v a m)
-    (answer : PolicyOp.Answer text domain s t (start+541) a ok) :
+    (answer : PolicyOp.Answer text domain s t (start+688) a ok) :
     AtStatus text domain s v caller pc a site owner (stepStatus ok.toNat) := by
   obtain ⟨_, u, kept, result, hit⟩ := answer
   rw [← result]

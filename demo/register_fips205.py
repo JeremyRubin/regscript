@@ -6,8 +6,9 @@ from hashlib import sha256
 from compact_fips205 import key_fields
 from register_deque import bank_source, deque_program
 from register_encoding import (
-    CHAIN_WITNESS, Reduction, branch, chain_byte, constant, digits, hash_segments,
-    join_segments, policy_op, reduce_bytes, slice_value, specstr, verify_equal, zeros as packed_zeros,
+    CHAIN_WITNESS, Reduction, branch, chain, chain_byte, constant, digits, hash_segments, join_bits,
+    join_segments, path, policy_op, reduce_bytes, sighash, slice_value, specstr, verify_equal,
+    zeros as packed_zeros,
 )
 from register_policy import PolicyOp
 from register_vm import LEAF_VERSION, STACK_DEST, Op, hash_widths, indexed_byte, stack_items
@@ -197,7 +198,7 @@ def deque_verifier(public_key, *, prefix=b""):
         constant(r.PUBLIC_ROOT, public_key[16:]),
         emit(Op.READ, r.R, 16),
         specstr(STACK_DEST, 6),  # Pure mode, context length and Bitcoin context
-        emit(Op.SIGHASH, STACK_DEST, 0),
+        sighash(STACK_DEST, 0),
         hash_segments(r.INNER, 32, r.R, r.SEED, r.PUBLIC_ROOT, stack_items(2)),
         hash_segments(r.DIGEST, 30, r.R, r.SEED, r.INNER, packed_zeros(4)),
         slice_value(r.TREE, r.DIGEST, 170, 54, 8),
@@ -208,8 +209,8 @@ def deque_verifier(public_key, *, prefix=b""):
         join_segments(r.PREFIX, r.ROOTS, byte(3), r.KEYPAIR),
         static_repeat(14,
             slice_value(r.INDICES, r.DIGEST, 0, 12, indexed=True),
-            emit(Op.JOIN_BITS, r.INDICES, ITERATION, r.INDICES, 12, 4),
-            emit(Op.PATH, STACK_DEST, r.PREFIX, r.INDICES, 128 + 12, widths, NEXT_ITEM)),
+            join_bits(r.INDICES, ITERATION, r.INDICES, 12, 4),
+            path(STACK_DEST, r.PREFIX, r.INDICES, 128 + 12, widths, NEXT_ITEM)),
         hash_segments(r.NODE, 16, r.ROOTS, byte(4), r.KEYPAIR, packed_zeros(8), stack_items(14)),
     ))
     checksum = r.METADATA
@@ -221,8 +222,8 @@ def deque_verifier(public_key, *, prefix=b""):
         digits(STACK_DEST, checksum, 4, 4, 3),
         join_segments(r.INDICES, stack_items(2)),
         static_repeat(35,
-            emit(Op.CHAIN, STACK_DEST, CHAIN_WITNESS, chain_byte(r.INDICES), 15, widths,
-                 5, r.ROOTS, byte(0), r.KEYPAIR, packed_zeros(3), ITERATION)),
+            chain(STACK_DEST, CHAIN_WITNESS, chain_byte(r.INDICES), 15, widths,
+                  r.ROOTS, byte(0), r.KEYPAIR, packed_zeros(3), ITERATION)),
         hash_segments(r.NODE, 16, r.ROOTS, byte(1), r.KEYPAIR, packed_zeros(8), stack_items(35)),
     ))
     layers = static_repeat(7,
@@ -230,7 +231,7 @@ def deque_verifier(public_key, *, prefix=b""):
         branch(ITERATION, b"", fors),
         wots,
         join_segments(r.PREFIX, r.ROOTS, byte(2), packed_zeros(4)),
-        emit(Op.PATH, r.NODE, r.PREFIX, r.KEYPAIR, 9, widths, r.NODE),
+        path(r.NODE, r.PREFIX, r.KEYPAIR, 9, widths, r.NODE),
         slice_value(r.KEYPAIR, r.TREE, 55, 9, 4),
         slice_value(r.TREE, r.TREE, 0, 55, 8))
     return deque_program([], prefix + challenge + layers + verify_equal(r.NODE, r.PUBLIC_ROOT))
@@ -267,7 +268,7 @@ def declared_verifier(public_key, *, opening, directory_root=None):
         layers -= 1
         check = b"".join((
             hash_segments(r.NODE, 32, byte(0), r.KEYPAIR, r.NODE),
-            emit(Op.PATH, r.NODE, byte(1), r.KEYPAIR, 9, hash_widths(4, 32), r.NODE),
+            path(r.NODE, byte(1), r.KEYPAIR, 9, hash_widths(4, 32), r.NODE),
             verify_equal(r.NODE, directory_root),
         ))
 
@@ -276,10 +277,9 @@ def declared_verifier(public_key, *, opening, directory_root=None):
     wots = static_repeat(35,
         slice_value(checksum, r.INDICES, 0, 1, byte_units=True, indexed=True),
         emit(Op.READ, r.R, 16),
-        emit(Op.CHAIN, STACK_DEST, r.R, checksum, 15, widths, 5,
-             r.ROOTS, byte(0), r.KEYPAIR, packed_zeros(3), ITERATION))
+        chain(STACK_DEST, r.R, checksum, 15, widths, r.ROOTS, byte(0), r.KEYPAIR, packed_zeros(3), ITERATION))
     body = b"".join((
-        metadata, emit(Op.READ, r.R, 16), emit(Op.SIGHASH, r.SIGHASH, 0),
+        metadata, emit(Op.READ, r.R, 16), sighash(r.SIGHASH, 0),
         hash_segments(r.INNER, 32, r.R, r.SEED, r.PUBLIC_ROOT, r.HEADER, r.SIGHASH),
         hash_segments(r.DIGEST, 30, r.R, r.SEED, r.INNER, packed_zeros(4)),
         slice_value(r.TREE, r.DIGEST, 170, 54, 8),
@@ -287,8 +287,8 @@ def declared_verifier(public_key, *, opening, directory_root=None):
         emit(Op.JOIN, r.PREFIX, 5, r.PADDED_SEED, byte(0), r.TREE, byte(3), r.KEYPAIR),
         static_repeat(14,
             slice_value(r.INDICES, r.DIGEST, 0, 12, indexed=True),
-            emit(Op.JOIN_BITS, r.INDICES, ITERATION, r.INDICES, 12, 4),
-            emit(Op.PATH, STACK_DEST, r.PREFIX, r.INDICES, 128 + 12, widths, NEXT_ITEM)),
+            join_bits(r.INDICES, ITERATION, r.INDICES, 12, 4),
+            path(STACK_DEST, r.PREFIX, r.INDICES, 128 + 12, widths, NEXT_ITEM)),
         hash_segments(r.NODE, 16, r.PADDED_SEED, byte(0), r.TREE, byte(4), r.KEYPAIR,
                       packed_zeros(8), stack_items(14)),
         static_repeat(layers,
@@ -302,7 +302,7 @@ def declared_verifier(public_key, *, opening, directory_root=None):
             wots,
             hash_segments(r.NODE, 16, r.ROOTS, byte(1), r.KEYPAIR, packed_zeros(8), stack_items(35)),
             emit(Op.JOIN, r.PREFIX, 3, r.ROOTS, byte(2), packed_zeros(4)),
-            emit(Op.PATH, r.NODE, r.PREFIX, r.KEYPAIR, 9, widths, r.NODE),
+            path(r.NODE, r.PREFIX, r.KEYPAIR, 9, widths, r.NODE),
             slice_value(r.KEYPAIR, r.TREE, 55, 9, 4),
             slice_value(r.TREE, r.TREE, 0, 55, 8)),
         check,

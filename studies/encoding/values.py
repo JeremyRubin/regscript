@@ -96,16 +96,15 @@ def shortest(target, *, boolean_words=False, kept=BYTES + LOGIC, scratch=1):
 @cache
 def search(target, boolean_words, operations, scratch):
     _, apply, inputs, goal = grammar(target, boolean_words)
-    # Every instruction in both grammars now encodes in three bytes.
-    queue = [(0, 0, (), {})]
+    queue = [(0, 0, 0, (), {})]
     seen = set()
     while queue:
-        steps, count, code, work = heappop(queue)
+        size, steps, count, code, work = heappop(queue)
         if goal in work.values():
             # Name the last output d, regardless of its earlier uses.
             dest = code[-1][1]
             names = {k: ("d" if k == dest else "t") for k in work}
-            return 3 * steps, steps, count - 1, tuple(
+            return size, steps, count - 1, tuple(
                 tuple(names.get(token, token) for token in inst) for inst in code)
         # Work register names are interchangeable. Each instruction can
         # overwrite any one of them or allocate one more.
@@ -124,7 +123,10 @@ def search(target, boolean_words, operations, scratch):
                 for dst in destinations:
                     after = work | {dst: value}
                     inst = (op, dst, *args)
-                    heappush(queue, (steps + 1, len(after), code + (inst,), after))
+                    # Only a register source fits the low nibble.
+                    short = op in ("INVERT", "NOT") and args[0] not in (EMPTY, "b1")
+                    cost = 2 if short else 3
+                    heappush(queue, (size + cost, steps + 1, len(after), code + (inst,), after))
     return None
 
 

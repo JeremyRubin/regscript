@@ -1,9 +1,9 @@
 import WalkConstant
+import WalkUnaryRoute
 import WalkExecMoveCall
 
-/-! A paid constant first peeks at its tag. A literal hands the entire
-  field to policy kind zero. Only the escaped ID consumes the tag in
-  the walker. -/
+/-! An assigned literal hands its entire field to policy kind zero.
+  The reserved 0xff prefix cannot reach the paid execution path. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight
 
 noncomputable section
@@ -18,33 +18,33 @@ def constantArgs (op : Alu) (w : Registers) :=
   put t 12 (op.plus 0 0)
 
 structure ConstantCode (text : List Nat) (start policy : Nat) : Prop where
+  unary : Unary.Code (loadLinked text 0) start
   read : ∃ compact take, Constant.Reader text start compact take
-  literal : ∀ op w, runSegment (loadLinked text 0) op 3 (start+366) w =
-    .tail (address (start+369)) (constantArgs op w)
-  call : Replay.callTarget (loadLinked text 0) (start+369) = some (address policy)
-  bound : ∀ op w, runSegment (loadLinked text 0) op 2 (start+431) w =
+  literal : ∀ op w, runSegment (loadLinked text 0) op 3 (start+412) w =
+    .tail (address (start+415)) (constantArgs op w)
+  call : Replay.callTarget (loadLinked text 0) (start+415) = some (address policy)
+  bound : ∀ op w, runSegment (loadLinked text 0) op 2 (start+438) w =
     let t := put w 11 (op.plus 0 6)
-    if op.plus 0 6 < w 12 then .tail (address (start+144)) t
-    else .tail (address (start+433)) t
+    if op.plus 0 6 < w 12 then .tail (address (start+154)) t
+    else .tail (address (start+440)) t
 
-structure ConstantTag (domain : Nat → Prop) (v w : Registers) (pc pos : Nat)
+structure ConstantTag (domain : Nat → Prop) (v w : Registers) (pc : Nat)
     (b : UInt8) (m : RAM) : Prop extends Frame domain v pc w m where
   dst : w 13 = lo b
   mode : w 8 = 0
   reader : w 12 = v 12
-  header : w 16 = pos
   machine : w 19 = v 10
 
 variable {domain : Nat → Prop} {v w : Registers} {s : Cpu} {m : RAM} {text : List Nat}
-  {pc p len start policy pos fuel : Nat} {b tag : UInt8} {bs : List UInt8}
+  {pc p len start policy fuel : Nat} {b tag : UInt8} {bs : List UInt8}
 
 theorem ConstantCode.peek (code : ConstantCode text start policy)
     (hit : AtHandler text domain s start pc v (fetched v p len b (tag::bs)) m (handler b))
     (caller : Caller domain v pc p len) (input : OperandReader (v 12) p len m (tag::bs))
-    (mode : v 11 = 0) (route : handler b = 87) (family : b.toNat / 16 = 2)
-    (size : len = pos+1+(tag::bs).length) :
-    ∃ k t, ConstantTag domain v t pc pos b m ∧
-      Link.AtPC text domain s k (if tag = 255 then start+348 else start+366) t m := by
+    (mode : v 11 = 0) (route : handler b = 89) (family : b.toNat / 16 = 2)
+    (plain : tag ≠ 255) (room : (b::tag::bs).length ≤ len) :
+    ∃ k t, ConstantTag domain v t pc b m ∧
+      Link.AtPC text domain s k (start+412) t m := by
   have ne := (no_control (b := b) (by rw [family]; decide)).1
   have ff := no_cf (b := b) (by rw [family]; decide)
   rw [route] at hit
@@ -56,22 +56,19 @@ theorem ConstantCode.peek (code : ConstantCode text start policy)
   have nibble : hi b = 2 := by exact (Nat.shiftRight_eq_div_pow _ 4).trans family
   rw [if_neg ne, if_neg ext, if_neg (by omega)] at keep
   have ptr : w 5 = p := keep 5 (by decide) (by omega) (by omega)
-  have cursor : w 16 = pos := by
-    rw [keep 16 (by decide) (by omega) (by omega)]
-    change len-(b::tag::bs).length = pos
-    rw [List.length_cons]; omega
+  have size := input.remaining
   have next : w 6 = len-(tag::bs).length := by
     rw [keep 6 (by decide) (by omega) (by omega)]
     change len-(b::tag::bs).length+1 = _
-    rw [List.length_cons]; omega
-  have last : w 17 = len := keep 17 (by decide) (by omega) (by omega)
+    rw [List.length_cons] at room ⊢; omega
+  have last : w 7 = len := keep 7 (by decide) (by omega) (by omega)
   have active : len-(tag::bs).length < len := by rw [List.length_cons] at *; omega
   have test := r.code.empty w
-  rw [next, last, if_pos (by omega)] at test
+  rw [next, last, if_neg (by omega)] at test
   have load := first.then_tail r.leaf.toImage (by decide) test
   let t := Constant.peek rv w tag.toNat
   have selected : Link.AtPC text domain s (n+1+4)
-      (if tag = 255 then start+348 else start+282) t m := by
+      (start+94) t m := by
     have := input.range
     apply load.then_segment r.leaf.toImage (by decide)
     rw [r.code.peek, ptr, next,
@@ -84,26 +81,21 @@ theorem ConstantCode.peek (code : ConstantCode text start policy)
     have iff : tag.toNat = rv.plus 0 255 ↔ tag = 255 := by
       change tag.toNat = (255 : UInt8).toNat ↔ _
       exact UInt8.toNat_inj
-    by_cases eq : tag = 255
-    · rw [if_pos (iff.mpr eq), if_pos eq]; exact Link.Reaches.tail _ _ _ _
-    rw [if_neg (mt iff.mp eq), if_neg eq]; exact Link.Reaches.tail _ _ _ _
-  have live : ConstantTag domain v t pc pos b m := by
-    refine ⟨?_, dst, flag.trans mode, rd, cursor, mach⟩
+    rw [if_neg (mt iff.mp plain)]
+    exact Link.Reaches.tail _ _ _ _
+  have live : ConstantTag domain v t pc b m := by
+    refine ⟨?_, dst, flag.trans mode, rd, mach⟩
     unfold t Constant.peek
     iterate 3 refine Frame.write ?_ _ _ (by decide)
     exact frame
-  by_cases escape : tag = 255
-  · rw [if_pos escape] at selected ⊢
-    exact ⟨_, t, live, selected⟩
-  rw [if_neg escape] at selected ⊢
   have check := r.code.mode t
   rw [if_pos live.mode] at check
   exact ⟨_, t, live, selected.then_tail r.leaf.toImage (by decide) check⟩
 
 theorem ConstantCode.plain (code : ConstantCode text start policy)
-    (caller : Caller domain v pc p len) (tag : ConstantTag domain v w pc pos b m)
-    (hit : Link.AtPC text domain s fuel (start+366) w m) :
-    ∃ k t, PackedCall domain v t pc (start+371) b 0 m ∧ Link.AtPC text domain s k policy t m := by
+    (caller : Caller domain v pc p len) (tag : ConstantTag domain v w pc b m)
+    (hit : Link.AtPC text domain s fuel (start+412) w m) :
+    ∃ k t, PackedCall domain v t pc (start+417) b 0 m ∧ Link.AtPC text domain s k policy t m := by
   obtain ⟨_, _, r⟩ := code.read
   have setup := hit.then_tail r.leaf.toImage (by decide) (code.literal rv w)
   have frame : Frame domain v pc (constantArgs rv w) m := by

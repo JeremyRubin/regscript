@@ -16,7 +16,7 @@ A **2,526-byte** signature opens a route through a ring of hash chains
 and proves that the ring belongs to a single public key. Two tall
 Winternitz trees keep that proof short. Rebuilding them from the secret
 costs over 94 million chain rounds per signature. At depth one, the
-**3,129-byte** witness funds every valid route without an annex. A
+**3,099-byte** witness funds every valid route without an annex. A
 safe signing limit for the proposed profile remains open.
 [Register Script](register-script.md)
 
@@ -219,24 +219,23 @@ is the CompactSize encoding of 562. [Register entry and exit](register-script.md
 ```text
 21204c52382f6368616c6c656e67652f7631
 <ring_seed>
-02100304d400109f0102030432000020b22d02012508cc28ba0c000000008202
-655202310020213600410837004906440706080833004f3050040b6c01305004
-054f0c30080250110f36707b05b6290686060fb640c6b6606c019150081338cc
-0004ab0800078b1c2bbb290b4f080b08056d0188620198b1612010
+02100304d400109f0102030432000020d2922508cc28ba0c0000000082026552
+023100202136004108370049064487868833004f3050040a6c01305004044f8c
+300850110e36707b05d6c686060fb640c6b6606c019150080f38dfc3ab88078b
+1c2bdbcb4f080b886d0188620198b1612010
 <ring_domain>
-600200010502b52d05012108fd3f0000000000008705615207b82e0500225814
-25284a1097212e025f04be097c12f825f00be317c62f8c1f1b3e363c6f38e131
-c5238d071d0e3a1c7438e831d323a907550eaa1d543aa835532aa915552aaa15
-572aae155f2abe157f2afe15ff2bfe17ff2ffe1fff00010b103e8d0001eb0b0e
-040f031100081b8f1200080b502b6537730001eb0b10040f04130030080c103e
-cd010136f20002b629065307232387056685052653070300850501b82e0500ec
-0c0e040f04130030081bcf140030080c0b89050687096153070003890921b92e
-0900ec0c0e040f04130030091bcf140030080b0cb52905c504600215007b0004
-0e2f0bb1712010
+600200010502d5952108fd3f0000000000008705615207d85522581425284a10
+97212e025f04be097c12f825f00be317c62f8c1f1b3e363c6f38e131c5238d07
+1d0e3a1c7438e831d323a907550eaa1d543aa835532aa915552aaa15572aae15
+5f2abe157f2afe15ff2bfe17ff2ffe1fff00010b103e8d0001ebbb0e040f1100
+081b8f1200080b502b5d37730001ebcb10040f130030080c103ecd010136f200
+02d6c65307202087056685052653070300850501d855eccc0e040f130030081b
+cf140030080c0b89050687096153070003890921d959eccc0e040f130030091b
+cf140030080b0cd5c5c504600215007b804b0e2fb1712010
 <upper_seed>
-50015332011711b1000100170563051e0030230164031403020504168f13040b
-05960cfb00a7060001c7824001501f0e38c600010910ef09080f0f0204301b6f
-15049f870f51530706067b0302104f0b7b0302114f0bcb90
+50014d32011711b1000100170563051e0030230164031403020504168f13040b
+05966efba78601c7824001501f0c38df600910efa9080f0f04301b6f15049f87
+0f51530705057b832b104f7b832b114fcb90
 <upper_root>
 ```
 
@@ -256,8 +255,8 @@ repeated field, elements appear in the order specified above.
 | | **Total** | **2,526** |
 
 The first witness item contains the complete 2,526-byte signature.
-The depth-one witness without an annex occupies 3,129 bytes, comprising
-one count byte, 2,529 serialized stream bytes, 565 serialized program
+The depth-one witness without an annex occupies 3,099 bytes, comprising
+one count byte, 2,529 serialized stream bytes, 535 serialized program
 bytes and 34 serialized control-block bytes. The signer must fix any
 optional annex before signing because the transaction digest covers it.
 
@@ -266,13 +265,13 @@ states. The known child takes another four steps at each of the 44 ring
 heights. Each upper opening requires `32 × 15 − 320 = 160` steps.
 Across both upper openings and the ring, verification executes 568 chain
 rounds. Counting these rounds, entry and all fixed charges gives
-3,232 ticks before index adjustments and chain revisits. Each of the
+3,228 ticks before index adjustments and chain revisits. Each of the
 44 heights can add one dispatch for modular wraparound. A zero parent
 index saves one SHA256 block. With at most four prefix segments, a
 chain of `r` rounds adds at most `floor(r/2)` revisit ticks. The total
-is at most **3,560 ticks** (`3232 + 44 + 284`).
-The raw witness funds 3,293 CU. The 541-byte compact Zstd item
-reduces the witness to 3,108 bytes and funds 3,272 CU or 13,088 ticks.
+is at most **3,556 ticks** (`3228 + 44 + 284`).
+The raw witness funds 3,263 CU. The 524-byte compact Zstd item
+reduces the witness to 3,091 bytes and funds 3,255 CU or 13,020 ticks.
 [Register work accounting](register-script.md#work-accounting)
 
 ## Rationale
@@ -340,10 +339,10 @@ program and its counters still require a separate proof.
 The signed depth-one vector uses ring seed
 `a237a359d0dbfadd99b7f3cd6e8def67`, upper seed
 `6a4baf3152878f872733bf862a1c7a47` and upper root
-`87f06aef1511878a6984540e46a7f414`. Its TapLeaf hash is `87446774ddb69db61d0bbd0feae7cace69972edd23f3f3e138d8f0d323679e0b`.
-The transaction digest is `93aa672c12ab11c5f56432c4adc7508e0235dd5f10c4a84d3ad1877aa85a1e96`.
-The signed spend uses 3,452 ticks and its wtxid is
-`d2e2086378c5928cebce50a6bfe229b7dc906c39a23d505bd06afcd044f1cfb9`.
+`87f06aef1511878a6984540e46a7f414`. Its TapLeaf hash is `f323ae379adfb0e7cc1dd412a0caa2ba26ca50a44c779988ed312af5633ee0c8`.
+The transaction digest is `9a2caa677f60b5ef71b500cf19da59ffa16c014c41aecca2934c034786f35a06`.
+The signed spend uses 3,435 ticks and its wtxid is
+`0617b9cfb015cc330f72bc0bd52504fcaf2b8a205f0aec2bb1a7ca1eff427fc1`.
 
 Run `python3 demo/deque_signatures.py ring` to replay the signed spend and `python3 demo/deque_signatures.py --generate ring` to regenerate it. The earlier flat verifier and its route counters are retained in the benchmark.
 [Signed vector](demo/vectors/deque/ring.json) · [Flat-leaf benchmark](demo/vectors/layered_ring_spend.json) · [Compiler](demo/layered_ring_packed.py) · [Signer](demo/layered_ring_signer.py)

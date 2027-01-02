@@ -17,7 +17,7 @@ variable {domain : Nat → Prop} {s : Cpu} {m a z : RAM} {w t u : Registers}
   {fuel f src len pos off h n : Nat} {b : UInt8} {bs : List UInt8} {v : Option Nat}
 
 theorem readAt.empty (args : readAt code pos off)
-    (call : Replay.callTarget code (pos+2) = some (address 2345))
+    (call : Replay.callTarget code (pos+2) = some (address 2548))
     (branch : testReader code (pos+4))
     (hit : Link.AtPC text domain s fuel pos w m)
     (access : Access domain f src len) (sp : w 2 = f)
@@ -33,7 +33,7 @@ theorem readAt.empty (args : readAt code pos off)
     (fun i h1 _ hq => readHeld same i h1 hq) Changes.refl
 
 theorem readAt.byte (args : readAt code pos off)
-    (call : Replay.callTarget code (pos+2) = some (address 2345))
+    (call : Replay.callTarget code (pos+2) = some (address 2548))
     (branch : testReader code (pos+4))
     (hit : Link.AtPC text domain s fuel pos w m)
     (access : Access domain f src len) (sp : w 2 = f)
@@ -60,7 +60,7 @@ theorem readAt.byte (args : readAt code pos off)
   iterate 2 rw [read_disjoint _ _ _ _ _ _ (by omega)]
 
 theorem readAt.word (args : readAt code (48+91) 20)
-    (call : Replay.callTarget code (48+93) = some (address 2357))
+    (call : Replay.callTarget code (48+93) = some (address 2560))
     (hit : Link.AtPC text domain s fuel (48+91) w m)
     (access : Access domain f src len) (sp : w 2 = f)
     (data : OperandReader (f+24) src len m bs) :

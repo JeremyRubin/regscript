@@ -47,7 +47,7 @@ theorem FirstExec.depleted
   rw [Charged, if_pos empty] at result
   obtain ⟨_, t, same, value, _, run, hit, covered⟩ := result
   let a := consumed w (b::bs).length b bs (execRAM v m p (b::bs).length)
-  have next : Link.AtPC text domain s (fuel+26) (site+216) t a :=
+  have next : Link.AtPC text domain s (fuel+30) (site+216) t a :=
     ⟨_, steps.append run, hit, covered⟩
   have held : Restores w t := fun i _ free => same i free
   have writes : LocalWrites v a (execRAM v m p (b::bs).length) := call.consumedLocal args abi

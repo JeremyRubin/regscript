@@ -13,8 +13,8 @@ set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
 def descriptorRegs (op : Alu) (w : Registers) (kind : Nat) :=
-  let t := put (put w 11 (op.plus (w 2) 36)) 12 0x1c000
-  let t := put t 12 (op.plus (t 12) 732)
+  let t := put (put w 11 (op.plus (w 2) 36)) 12 0x1d000
+  let t := put t 12 (op.plus (t 12) (2^64-1736))
   let t := put t 10 (op.plus (t 12) (w 10))
   put (put t 13 (op.plus 0 2)) 12 kind
 
@@ -25,7 +25,7 @@ def policyArgs (w : Registers) (site : Nat) :=
 structure PolicyCode (insns : List Insn) (site policy : Nat) : Prop where
   setup : ∀ op w, runSegment insns op 10 (site+63) w =
     (.write 1 (op.plus (w 2) 37) (op.byte (w 11)) <|
-    .read 1 (op.plus (op.plus (op.plus 0x1c000 732) (w 10)) 0) fun kind =>
+    .read 1 (op.plus (op.plus (op.plus 0x1d000 (2^64-1736)) (w 10)) 0) fun kind =>
       .write 8 (op.plus (w 2) 8) (op.plus (w 2) 36) <|
       .write 8 (op.plus (w 2) 16) (op.plus 0 2) <|
       .write 8 (op.plus (w 2) 24) 0 <|
@@ -33,7 +33,7 @@ structure PolicyCode (insns : List Insn) (site policy : Nat) : Prop where
   call : ∀ w, runSegment insns rv 5 (site+73) w =
     .tail (address policy) (policyArgs w site)
 
-theorem policyCode : PolicyCode code 6468 5342 := by
+theorem policyCode : PolicyCode code 6819 5693 := by
   refine ⟨?_, policy_alu_call⟩
   intro op w
   simp only [Indexed.replay_eq]
@@ -41,10 +41,10 @@ theorem policyCode : PolicyCode code 6468 5342 := by
 
 def KindTable (domain : Nat → Prop) (m : RAM) :=
   ∀ {i : Nat} {kind : UInt8}, Extensions.Alu.kinds[i]? = some kind →
-    Mapped domain 1 (0x1c2dc + i) ∧ readLE m 1 (0x1c2dc + i) = kind.toNat
+    Mapped domain 1 (0x1c938 + i) ∧ readLE m 1 (0x1c938 + i) = kind.toNat
 
 private theorem kinds :
-    ∀ i : Fin 10, readLE (Link.dataBytes rodata) 1 (3204 + i.val) =
+    ∀ i : Fin 10, readLE (Link.dataBytes rodata) 1 (3224 + i.val) =
       Extensions.Alu.kinds[i.val].toNat := by decide +kernel
 
 theorem kindTable {domain : Nat → Prop} {m : RAM}
@@ -52,8 +52,8 @@ theorem kindTable {domain : Nat → Prop} {m : RAM}
   intro i kind found
   obtain ⟨lt, rfl⟩ := Array.getElem?_eq_some_iff.mp found
   have bound : i < 10 := lt
-  have size : 3214 ≤ rodata.length := by decide +kernel
-  have load := rom.load (offset := 3204 + i) (n := 1) (by omega)
+  have size : 3234 ≤ rodata.length := by decide +kernel
+  have load := rom.load (offset := 3224 + i) (n := 1) (by omega)
   rw [← Nat.add_assoc] at load
   exact ⟨load.1, load.2.trans (kinds ⟨i,bound⟩)⟩
 

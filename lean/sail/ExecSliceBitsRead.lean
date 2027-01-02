@@ -21,27 +21,27 @@ variable {domain : Nat → Prop} {s : Cpu} {v w : Registers} {m : RAM}
 private theorem atIndex (cur : Cursor domain v w pc m ptr width pad start bits)
     (small : start < 2^31) (room : ptr + start/8 < 2^64) :
     atByte rv w 16 = ptr+start/8 := by
-  have addr (op : Alu) : atByte op w 16 = op.plus (w 10) (op.shift (w 23) 3) := rfl
+  have addr (op : Alu) : atByte op w 16 = op.plus (w 10) (op.shift (w 21) 3) := rfl
   rw [addr, cur.src, cur.pos, rightExact small (by decide),
     show start >>> 3 = start/8 from Nat.shiftRight_eq_div_pow _ _]
   exact Nat.mod_eq_of_lt room
 
 private theorem available (cur : Cursor domain v w pc m ptr width pad start bits) (x : Nat) :
     loaded rv w x 17 = 8-start%8 := by
-  have eq (op : Alu) : loaded op w x 17 = op.minus (w 12) (op.mask (w 23) 7) := rfl
+  have eq (op : Alu) : loaded op w x 17 = op.minus (w 12) (op.mask (w 21) 7) := rfl
   rw [eq, cur.eight, cur.pos, show rv.mask start 7 = start%8 from
     Nat.and_two_pow_sub_one_eq_mod start 3]
   simp only [rv, sub]
   omega
 
 private theorem firstByte (code : BitsCode (loadLinked text 0) slice) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (slice+212) w m)
+    (hit : Link.AtPC text domain s fuel (slice+314) w m)
     (cur : Cursor domain v w pc m ptr width pad start bits) (size : w 14 = n)
     (borrow : SourceOp.Borrow domain m ptr data)
     (small : data.length ≤ 520) {a : UInt8} (first : data[start/8]? = some a) :
     ∃ t, Cursor domain v t pc m ptr width pad start bits ∧ t 14 = n ∧ t 15 = a.toNat ∧
       t 16 = ptr + start/8 ∧ t 17 = 8 - start%8 ∧ Link.AtPC text domain s (fuel+6)
-      (if 8-start%8 < n then slice+195 else slice+218) t m := by
+      (if 8-start%8 < n then slice+297 else slice+320) t m := by
   have := (List.getElem?_eq_some_iff.mp first).choose
   have := borrow.room
   have idx := atIndex cur (by omega) (by omega)
@@ -61,13 +61,13 @@ private theorem firstByte (code : BitsCode (loadLinked text 0) slice) (image : L
   split <;> exact Link.Reaches.tail _ _ _ _
 
 theorem extract (code : BitsCode (loadLinked text 0) slice) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (slice+212) w m)
+    (hit : Link.AtPC text domain s fuel (slice+314) w m)
     (cur : Cursor domain v w pc m ptr width pad start bits) (size : w 14 = n)
     (borrow : SourceOp.Borrow domain m ptr data) (small : data.length ≤ 520)
     (positive : 0 < n) (bound : n ≤ 8) (fits : start+n ≤ 8*data.length) :
     ∃ k t, Cursor domain v t pc m ptr width pad start bits ∧ t 14 = n ∧
       t 15 &&& ((1 <<< n)-1) = (field (unsigned data) (8*data.length) start n).toUInt8.toNat ∧
-      Link.AtPC text domain s k (slice+201) t m := by
+      Link.AtPC text domain s k (slice+303) t m := by
   have valid : start/8 < data.length := by omega
   let a := data[start/8]
   have first : data[start/8]? = some a := List.getElem?_eq_getElem valid

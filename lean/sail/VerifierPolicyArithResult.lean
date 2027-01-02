@@ -12,7 +12,7 @@ open Verifier
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem policy_arith_result : PolicyOp.Arith.ResultCode code 5342 := by
+theorem policy_arith_result : PolicyOp.Arith.ResultCode code 5693 := by
   constructor
   · constructor <;> intros <;> simp only [Indexed.replay_eq] <;> rfl
   case size => intro wide op w; cases wide <;> simp only [Indexed.replay_eq] <;> rfl

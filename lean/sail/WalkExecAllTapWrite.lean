@@ -32,7 +32,7 @@ theorem BaseHandler.tapWrite {sha dst : Nat} {node : Bytes}
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
     (caller : TapCaller e w t v b m)
     (hit : Link.AtPC e.text e.domain s fuel (start+197) u m)
-    (output : Tap.Output e.domain v u (ext+408) m dst xs)
+    (output : Tap.Output e.domain v u (ext+435) m dst xs)
     (source : ∀ r, WriterSource e r p node)
     (location : (dst = p ∧ xs = node) ∨ dst = Tap.base v+33) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s
@@ -41,7 +41,7 @@ theorem BaseHandler.tapWrite {sha dst : Nat} {node : Bytes}
   let q := put (Tap.outputRegs rv u) 1 (address (start+201))
   have call := (hit.then_tail image (by decide) (code.output rv u)).then_tail image
     (by decide) (RV64.Replay.direct_call code.write _)
-  have live : Tap.Frame e.domain v q (ext+408) m := by
+  have live : Tap.Frame e.domain v q (ext+435) m := by
     unfold q Tap.outputRegs
     iterate 3 refine Tap.Frame.put ?_ _ _ (by decide)
     exact output.toFrame

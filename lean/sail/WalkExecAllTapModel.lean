@@ -40,7 +40,10 @@ theorem tapModel (ctx : Extensions.TxGet.Context) (host : ReleaseMachine.Host) (
         return (node,n))
       let (bank,root) ← tapResult st id depth.toNat node
       writeValue (tapCommitted st id bank depth.toNat) b root) := by
-  simp only [Extensions.services, selectedTap family, ReleaseMachine.framed, StateT.run,
+  delta Extensions.services
+  simp only [selectedTap family,
+    show ∀ xs, Extensions.Opcode.tapBranch.operands xs = some xs from fun _ => rfl,
+    ReleaseMachine.framed, StateT.run,
     Extensions.Opcode.perform, Extensions.region, ReleaseMachine.codeByte,
     bind, StateT.bind, pure, Option.bind_some, SourceOp.value.release, dst, ↓reduceDIte]
   cases SourceOp.value st.registers st.banks ords.head? src with

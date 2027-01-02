@@ -26,16 +26,15 @@ variable {p n start owner storage : Nat}
 variable {calls : UInt32} {b : UInt8} {bs : List UInt8}
 
 theorem activeMarker (dir : ReleaseControl.Directory) (current : Option Nat)
-    (loops : Nat) (bs : List UInt8) (marked : handler b = 160) :
+    (loops : Nat) (bs : List UInt8) (marked : handler b = 170) :
     Extensions.reader dir current loops b bs = some (.ordinary .success) := by
-  have facts : Extensions.opcode b [] = none ∧ b.toNat/16 ≠ 11 ∧ b.toNat/16 ≠ 2 ∧ b.toNat/16 ≠ 8 :=
+  have facts : Extensions.opcode b [] = none ∧ b.toNat / 16 = 15 :=
     (show ∀ i : Fin 256, let x := UInt8.ofFin i
-      handler x = 160 → Extensions.opcode x [] = none ∧ x.toNat/16 ≠ 11 ∧ x.toNat/16 ≠ 2 ∧ x.toNat/16 ≠ 8
+      handler x = 170 → Extensions.opcode x [] = none ∧ x.toNat / 16 = 15
       by decide +kernel) b.toFin marked
-  have same : Extensions.opcode b bs = Extensions.opcode b [] := by
-    unfold Extensions.opcode
-    simp only [facts.2.1, facts.2.2.1, ↓reduceIte]
-  rw [Extensions.reader, same, facts.1, Extensions.Alu.scan_other facts.2.2.2]
+  have same : Extensions.opcode b bs = none := by
+    simpa [Extensions.opcode, facts.2] using facts.1
+  rw [Extensions.reader, same, Extensions.Packing.scan_reserved facts.2]
   exact packed_frame dir current loops bs marked
 
 theorem firstPending (decision : preflightDecision program work = .inr dir)

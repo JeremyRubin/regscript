@@ -15,7 +15,7 @@ set_option maxHeartbeats 1200000
 set_option maxRecDepth 65536
 set_option maxHeartbeats 8000000
 
-theorem segment_single : SingleCode code 3714 3392 := by
+theorem segment_single : SingleCode code 3917 3595 := by
   constructor
   all_goals first | (intro op w; rw [Indexed.replay_eq]; rfl) | (rw [Indexed.direct_eq]; rfl)
 

@@ -74,7 +74,7 @@ def effect (v : Registers) (m : RAM) (work : Work) (rowPtr dst data : Nat) : Opt
 def Done (text : List Nat) (domain : Nat → Prop) (v : Registers) (pc start : Nat)
     (m : RAM) (work : Work) (rowPtr dst data : Nat) (answer : Option Bytes) (s : Cpu) :=
   ∃ n t z, Frame domain v t pc z ∧ t 10 = answer.isSome.toNat ∧
-    Link.AtPC text domain s n (start+518) t z ∧
+    Link.AtPC text domain s n (start+530) t z ∧
     ∀ i, scratch v i → z i = effect v m work rowPtr dst data answer i
 
 end

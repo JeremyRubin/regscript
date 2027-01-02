@@ -1,7 +1,7 @@
 import WalkExecAllHashSegments
+import WalkExecAllSegmentList
 
-/-! CHAIN consumes a count byte in the segment reader. Normalizing
-  the caller's volatile a4 lets the remainder use the shared decoder. -/
+/-! CHAIN supplies the decoded count to rs_segment_list in a4. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
@@ -20,17 +20,15 @@ theorem BaseHandler.chainSegments
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (code : SegmentCode (loadLinked e.text 0) sites.segments start sites.source)
     (abi : BaseArgs e.v v e.start b)
-    (ready : WriteState e lengths storage k pos (count::(tags++rest)) st m work calls cursor)
-    (frame : HashOp.Active e.domain v u (e.start+265) m)
+    (ready : WriteState e lengths storage k pos (tags++rest) st m work calls cursor)
+    (frame : HashOp.Active e.domain v u (e.start+273) m)
     (link : u 1 = address pc) (machine : u 10 = v 10) (readerEq : u 11 = v 11)
-    (buffer : u 12 = HashOp.base v+184) (dest : u 13 = HashOp.base v+136)
-    (size : count.toNat = tags.length)
-    (hit : Link.AtPC e.text e.domain s fuel sites.segments u m) :
-    ∃ w, Preserved u w ∧ HashSlots e v w 136 ∧ HashOp.Active e.domain v w (e.start+265) m ∧
-      SegmentReturn e s w pc lengths storage k (pos+1+tags.length) rest m calls cursor
+    (buffer : u 12 = HashOp.base v+200) (dest : u 13 = HashOp.base v+144)
+    (size : u 14 = tags.length)
+    (hit : Link.AtPC e.text e.domain s fuel start u m) :
+    ∃ w, Preserved u w ∧ HashSlots e v w 144 ∧ HashOp.Active e.domain v w (e.start+273) m ∧
+      SegmentReturn e s w pc lengths storage k (pos+tags.length) rest m calls cursor
         (SegmentOp.decode k.ids.head? tags st) := by
-  let w := put u 14 count.toNat
-  have held : Preserved u w := .put_reg _ _ _ rfl
   have rd := readerEq.trans abi.reader
   have fits := PolicyOp.Size.AtWord.fits hit frame.stack.fits fun j outside =>
     frame.fixed j (by simp [volatile]; omega) (by omega) (by simp [HashOp.slots]; omega)
@@ -42,34 +40,8 @@ theorem BaseHandler.chainSegments
     refine ⟨machine.trans abi.machine, rd, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     all_goals try unfold SegmentOp.bottom
     all_goals omega
-  have norm : SegmentArgs e w := ⟨args.machine, args.reader, args.above, args.stack,
-    args.floor, args.hi, args.destLo, args.destHi, args.apart⟩
-  refine ⟨w, held, ⟨norm, sp, buffer, dest, by decide⟩, frame.keep held (fun _ _ _ => rfl), ?_⟩
-  obtain ⟨current, active, step⟩ := handler.segmentFrame code.countedPush ready args
-    (by omega) fits link rfl hit
-  obtain ⟨header, wire, input⟩ := current.ready.segmentRead handler.ctrl.entry rd
-  obtain ⟨r, read, next⟩ := code.count.read handler.move.image step active
-    (by omega) header wire input
-  let a := OperandReader.advance (u 11) (pos+(count::(tags++rest)).length)
-    (count::(tags++rest)) 1 (SegmentOp.saved .plain u m)
-  have state : SegmentState e w lengths storage k (pos+1) (tags++rest) st
-      a m work calls cursor [] := by
-    refine ⟨current.ready.segmentAdvance handler rd, ?_, by decide, SegmentOp.Descriptors.nil⟩
-    intro j region
-    have rgn : u 2 ≤ j ∧ j < e.v 2 ∧ (j < u 12 ∨ u 12+1024 ≤ j) ∧
-        (j < u 13 ∨ u 13+8 ≤ j) ∨ e.v 2+22472 ≤ j ∧ j < e.v 2+22576 ∨
-        (j < e.v 2-execStackDepth ∨ e.v 2+10590 ≤ j) ∧
-        (j < e.v 10+16 ∨ e.v 10+24 ≤ j) := region
-    exact (store_outside _ _ _ _ _ (by omega)).trans (current.saved j rgn)
-  have := handler.ctrl.entry.high
-  have := handler.ctrl.entry.top
-  have := handler.ctrl.entry.machine
-  have := args.machine
-  have := args.destHi
-  obtain ⟨_, loop, _⟩ := code.loops
-  exact handler.segmentDecode loop norm size state
-    (code.count.enter loop.charge loop.layout handler.move.image next read
-      (state.machine handler norm) args.destLo (by change u 13+8 ≤ u 10; omega))
+  exact ⟨u, fun _ _ => rfl, ⟨args, sp, buffer, dest, by decide⟩, frame,
+    handler.segmentList code args (by omega) fits link size ready hit⟩
 
 theorem HashSlots.beforeCount {slot offset size value : Nat}
     (slots : HashSlots e v w slot) (saved : SegmentSaved e w a m)
@@ -84,11 +56,11 @@ theorem HashSlots.beforeCount {slot offset size value : Nat}
 
 /-- The decoded starting index survives in s3 across the segment call. -/
 theorem HashSlots.resumeChain {ok : Bool}
-    (slots : HashSlots e v w 136) (abi : BaseArgs e.v v e.start b)
-    (frame : HashOp.Active e.domain v w (e.start+265) m)
+    (slots : HashSlots e v w 144) (abi : BaseArgs e.v v e.start b)
+    (frame : HashOp.Active e.domain v w (e.start+273) m)
     (answer : PolicyOp.Answer e.text e.domain s w pc a ok)
     (saved : SegmentSaved e w a m) :
-    ∃ n t, HashOp.Active e.domain v t (e.start+265) a ∧ t 10 = ok.toNat ∧
+    ∃ n t, HashOp.Active e.domain v t (e.start+273) a ∧ t 10 = ok.toNat ∧
       t 19 = w 19 ∧ Link.AtPC e.text e.domain s n pc t a := by
   obtain ⟨n, t, held, status, hit⟩ := answer
   have := slots.sp

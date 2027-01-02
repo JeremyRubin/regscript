@@ -28,17 +28,17 @@ theorem depthEq {i j : Nat} (branches : i ≤ 32) (limited : j ≤ 4) :
     ⟨i, by omega⟩ ⟨j, by omega⟩
 
 theorem Reader.selectorByte (r : Reader text start byte compact)
-    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+194) w a)
+    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+279) w a)
     (live : Frame domain v pc w a) (input : OperandReader (v 12) p len a bs)
     (rd : w 12 = v 12) (mode : w 8 = v 11) :
-    let z := localByte v len 39 bs a
+    let z := localByte v len 55 bs a
     ∃ j, Frame domain v pc j z ∧ j 10 = (if bs.head?.isSome then 1 else 0) ∧
-      Link.AtPC text domain s (fuel+6+12) (start+200) j z ∧
+      Link.AtPC text domain s (fuel+6+12) (start+285) j z ∧
       OperandReader (v 12) p len z bs.tail ∧ j 9 = v 12 ∧ j 8 = v 11 ∧ j 18 = rv.plus (w 19) 0 := by
   have call := r.prefix_.args rv w
   rw [Replay.direct_call r.prefix_.call] at call
   have step := hit.then_tail r.exit_.image (by decide) call
-  let t := put (selector rv w) 1 (address (start+200))
+  let t := put (selector rv w) 1 (address (start+285))
   have ready : Frame domain v pc t a := by
     unfold t selector
     iterate 5 refine Frame.write ?_ _ _ (by decide)
@@ -48,18 +48,18 @@ theorem Reader.selectorByte (r : Reader text start byte compact)
   have := h.fits 2
   have reader : rv.plus (w 12) 0 = v 12 := by
     rw [rd]; exact Nat.mod_eq_of_lt (h.fits 12)
-  have out : t 11 = base v+39 := by
-    change rv.plus (w 2) 39 = _
+  have out : t 11 = base v+55 := by
+    change rv.plus (w 2) 55 = _
     rw [live.sp]; exact Nat.mod_eq_of_lt (by omega)
   have flag : t 8 = v 11 := mode
   obtain ⟨j, abi, frame, status, back, data⟩ :=
-    ready.byte r.byte step (next := start+200) rfl reader out (by decide) h input
+    ready.byte r.byte step (next := start+285) rfl reader out (by decide) h input
   exact ⟨j, frame, status, back, data, (abi 9 rfl).trans reader,
     (abi 8 rfl).trans flag, abi 18 rfl⟩
 
 theorem Reader.readSelector (r : Reader text start byte compact)
-    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+194) w a)
-    (live : Frame domain v pc w a) (stack : Stack domain v) (apart : v 12+472 ≤ v 2-4000 ∨ v 2 ≤ v 12)
+    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+279) w a)
+    (live : Frame domain v pc w a) (stack : Stack domain v) (apart : v 12+472 ≤ v 2-4016 ∨ v 2 ≤ v 12)
     (small : fs.length < 36) (fits : len < 2^32) (fields : ScanStack v a fs)
     (input : OperandReader (v 12) p len a bs) (rd : w 12 = v 12)
     (mode : w 8 = v 11) (scanning : v 11 ≠ 0) (room : ifs fs < 32) :
@@ -78,7 +78,7 @@ theorem Reader.readSelector (r : Reader text start byte compact)
     rw [if_neg (by omega)] at test
     have := h.room
     have := h.top
-    have same : Outside v (localByte v len 39 (b::rest) a) a :=
+    have same : Outside v (localByte v len 55 (b::rest) a) a :=
       fun i away cursor => localByte.outside i (by omega) cursor
     have next := back.then_tail r.exit_.image (by decide) test
     apply ScanReply.before same.scanChanges
@@ -86,20 +86,20 @@ theorem Reader.readSelector (r : Reader text start byte compact)
       (scanStack fields (by omega) apart same) data reader flag scanning
 
 theorem Reader.checkDepth {i j : Nat} (r : Reader text start byte compact)
-    (hit : Link.AtPC text domain s fuel (start+189) w a)
+    (hit : Link.AtPC text domain s fuel (start+274) w a)
     (live : Frame domain v pc w a) (stack : Stack domain v)
     (branches : i ≤ 32) (limited : j ≤ 4) (rd : w 12 = v 12)
     (total : readLE a 4 (v 12+460) = i+j) (count : readLE a 4 (v 12+464) = j) :
     let t := depth rv w (i+j) j
     Frame domain v pc t a ∧ t 12 = v 12 ∧ t 8 = w 8 ∧ t 19 = w 19 ∧
-      Link.AtPC text domain s (fuel+5) (if 31 < i then start+63 else start+194) t a := by
+      Link.AtPC text domain s (fuel+5) (if 31 < i then start+65 else start+279) t a := by
   let t := depth rv w (i+j) j
   have frame (op : Alu) : Frame domain v pc (depth op w (i+j) j) a := by
     unfold depth
     iterate 4 refine Frame.write ?_ _ _ (by decide)
     exact live
   have next : Link.AtPC text domain s (fuel+5)
-      (if 31 < i then start+63 else start+194) t a := by
+      (if 31 < i then start+65 else start+279) t a := by
     have := stack.room
     apply hit.then_segment r.exit_.image (by decide)
     rw [r.prefix_.depth, rd,
@@ -117,8 +117,8 @@ theorem Reader.checkDepth {i j : Nat} (r : Reader text start byte compact)
   exact ⟨frame rv, rd, rfl, rfl, next⟩
 
 theorem Reader.guard (r : Reader text start byte compact)
-    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+189) w a)
-    (live : Frame domain v pc w a) (stack : Stack domain v) (apart : v 12+472 ≤ v 2-4000 ∨ v 2 ≤ v 12)
+    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+274) w a)
+    (live : Frame domain v pc w a) (stack : Stack domain v) (apart : v 12+472 ≤ v 2-4016 ∨ v 2 ≤ v 12)
     (branches : ifs fs ≤ 32) (limited : loops fs ≤ 4)
     (fits : len < 2^32) (fields : ScanStack v a fs)
     (input : OperandReader (v 12) p len a bs) (rd : w 12 = v 12)
@@ -140,7 +140,7 @@ theorem Reader.guard (r : Reader text start byte compact)
 theorem Reader.preflight (r : Reader text start byte compact)
     (headers : Headers text bytes addr start) (entry : Ready s v (ptr start))
     (ram : Covers s m domain) (h : Caller domain v pc p len)
-    (stack : Stack domain v) (apart : v 12+472 ≤ v 2-4000 ∨ v 2 ≤ v 12)
+    (stack : Stack domain v) (apart : v 12+472 ≤ v 2-4016 ∨ v 2 ≤ v 12)
     (input : OperandReader (v 12) p len m (0x53::bs)) (scanning : v 11 ≠ 0)
     (rom : Constants domain v addr bytes m) (fits : len < 2^32)
     (state : ScanState v m ⟨pos, len, fs⟩) (ok : Valid wire.length ⟨pos, len, fs⟩)
@@ -155,11 +155,11 @@ theorem Reader.preflight (r : Reader text start byte compact)
   have pending : Pending 0x53 := by decide
   obtain ⟨_, w, keep, frame, hit⟩ := headers.scan entry ram h input scanning
     pending ⟨rom.toRodata, rom.protectedTable⟩
-  rw [show handler 0x53 = 187 by decide] at hit
+  rw [show handler 0x53 = 179 by decide] at hit
   have group := headers.dispatch.group rv w
   dsimp only at group
   obtain ⟨mode, rd, _, _, _, hdr⟩ := keep.fields h (by decide) (by decide)
-  rw [if_neg (fun ne => ne hdr)] at group
+  rw [if_pos (show w 15 = rv.plus 0 83 from hdr)] at group
   have next := hit.then_tail r.exit_.image (by decide) group
   have fields : ScanStack v m fs := ⟨state.depth, state.loops, state.frames⟩
   have small : fs.length ≤ 36 := by

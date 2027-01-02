@@ -27,12 +27,12 @@ theorem BaseHandler.pathReturn {id : UInt8} {ptr index table : Nat} {back : Cpu}
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (layout : ExtensionOp.Layout (loadLinked e.text 0) ext)
     (entry : ExtensionEntry e lengths storage k pos rest b st s a m work calls cursor
-      (ext+350) w t u)
+      (ext+345) w t u)
     (row : id.toNat < st.banks.length → PathRow e st m id lengths storage d)
     (plan : Plan e.text e.domain tx t m work id index table (poolBase e.v)
       st.banks.length storage ptr d)
     (agree : PathAgreement st id d (tx.value 256 index) out answer)
-    (done : Done e.text e.domain t (e.start+144) ext m work (poolBase e.v+24 * id.toNat)
+    (done : Done e.text e.domain t (e.start+154) ext m work (poolBase e.v+24 * id.toNat)
       (storage+d.offset) ptr answer back) :
     match (generalizing := false) out with
     | none => e.result none back

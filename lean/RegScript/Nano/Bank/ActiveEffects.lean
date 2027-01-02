@@ -84,9 +84,12 @@ def activeEffects (ctx : Extensions.TxGet.Context) (host : ReleaseMachine.Host) 
   let base := interpreterEffects host
   {base with ordinary := fun ords offset h args =>
     match ActiveScan.opcode h args with
-    | some op => framed (activeOp op ctx host ords.head? (h.toNat % 16)) args
+    | some op =>
+      match op.operands args with
+      | some fields => framed (activeOp op ctx host ords.head? (h.toNat % 16)) fields
+      | none => fun _ => none
     | none =>
-      match Extensions.Alu.operands h args with
+      match Extensions.Packing.operands h args with
       | some (header, operands) => base.ordinary ords offset header operands
       | none => fun _ => none}
 

@@ -22,21 +22,21 @@ private theorem shortProgram (a : UInt8) :
 
 private theorem implicitBits (op : Alu) (w : Registers) :
     let t := implicitWidth op w
-    t 15 = op.right (op.left (w 13) 58) 62 ∧ t 20 = op.plus (w 10) 0 ∧
+    t 15 = op.right (op.left (w 13) 58) 62 ∧ t 24 = op.plus (w 10) 0 ∧
       t 14 = op.ltU (t 15) 1 ∧ t 13 = op.plus (op.mask (w 13) (2^64-65)) 113 ∧
-      t 11 = w 11 ∧ t 12 = w 12 ∧ t 18 = w 18 ∧ t 21 = w 21 ∧ t 22 = w 22 :=
+      t 11 = w 11 ∧ t 12 = w 12 ∧ t 20 = w 20 ∧ t 22 = w 22 ∧ t 23 = w 23 :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem DecodeCode.selectWidth {tag : Nat} (code : DecodeCode (loadLinked text 0) slice)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (slice+79) w m)
-    (active : Active domain v w pc m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (slice+121) w m)
+    (active : Tracked domain v w pc m)
     (bits : implicitWidth rv w 15 = tag) (small : tag < 4) :
-    ∃ n t, Active domain v t pc m ∧ t 20 = Slice.width tag (implicitWidth rv w 20) ∧
-      (∀ i, i ≠ 20 → i ≠ 16 → t i = implicitWidth rv w i) ∧
-      Link.AtPC text domain s n (slice+88) t m := by
-  have held : Active domain v (implicitWidth rv w) pc m := by
+    ∃ n t, Tracked domain v t pc m ∧ t 24 = Slice.width tag (implicitWidth rv w 24) ∧
+      (∀ i, i ≠ 24 → i ≠ 16 → t i = implicitWidth rv w i) ∧
+      Link.AtPC text domain s n (slice+130) t m := by
+  have held : Tracked domain v (implicitWidth rv w) pc m := by
     unfold implicitWidth
-    iterate 6 refine Active.put ?_ _ _ (by decide)
+    iterate 6 refine Tracked.put ?_ _ _ (by decide)
     exact active
   have test := code.implicit rv w
   dsimp only at test
@@ -49,19 +49,19 @@ private theorem DecodeCode.selectWidth {tag : Nat} (code : DecodeCode (loadLinke
   have power := code.power rv (implicitWidth rv w)
   rw [bits, Slice.power_eq small] at power
   rw [Slice.width, if_neg zero]
-  refine ⟨_, _, (held.put 16 _ (by decide)).put 20 _ (by decide), rfl, ?_,
+  refine ⟨_, _, (held.put 16 _ (by decide)).put 24 _ (by decide), rfl, ?_,
     (hit.then_tail image (by decide) test).then_tail image (by decide) power⟩
   intro i lo hi
   simp only [put, lo, hi, ↓reduceIte]
 
 private theorem DecodeCode.choose (code : DecodeCode (loadLinked text 0) slice)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (slice+79) w m)
-    (active : Active domain v w pc m) (fields : ScalarFields w true ptr a b c) :
-    ∃ n t, Active domain v t pc m ∧ t 20 = Slice.width (Slice.tag a) (Slice.usual a c) ∧
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (slice+121) w m)
+    (active : Tracked domain v w pc m) (fields : ScalarFields w true ptr a b c) :
+    ∃ n t, Tracked domain v t pc m ∧ t 24 = Slice.width (Slice.tag a) (Slice.usual a c) ∧
       t 10 = Slice.usual a c ∧ t 14 = rv.ltU (Slice.tag a) 1 ∧
       rv.ltU (t 13) 1 = (a == 0x8f || a == 0xcf).toNat ∧
-      t 11 = w 11 ∧ t 12 = w 12 ∧ t 18 = w 18 ∧ t 21 = w 21 ∧ t 22 = w 22 ∧
-      Link.AtPC text domain s n (slice+88) t m := by
+      t 11 = w 11 ∧ t 12 = w 12 ∧ t 20 = w 20 ∧ t 22 = w 22 ∧ t 23 = w 23 ∧
+      Link.AtPC text domain s n (slice+130) t m := by
   obtain ⟨tag, first, implicitCode, program, s, i, l, x, b'⟩ := implicitBits rv w
   rw [fields.flags, (Slice.tag_bits a).1] at tag
   rw [fields.inferred, show rv.plus (Slice.usual a c) 0 = Slice.usual a c from
@@ -79,17 +79,17 @@ private theorem DecodeCode.choose (code : DecodeCode (loadLinked text 0) slice)
     exact flag
   · exact (kept 11 (by decide) (by decide)).trans s
   · exact (kept 12 (by decide) (by decide)).trans i
-  · exact (kept 18 (by decide) (by decide)).trans l
-  · exact (kept 21 (by decide) (by decide)).trans x
-  exact (kept 22 (by decide) (by decide)).trans b'
+  · exact (kept 20 (by decide) (by decide)).trans l
+  · exact (kept 22 (by decide) (by decide)).trans x
+  exact (kept 23 (by decide) (by decide)).trans b'
 
 private theorem checkShort (valid : Slice.valid (Slice.tag a) (Slice.usual a c))
-    (width : w 20 = Slice.width (Slice.tag a) (Slice.usual a c))
+    (width : w 24 = Slice.width (Slice.tag a) (Slice.usual a c))
     (usual : w 10 = Slice.usual a c) (tag : w 14 = rv.ltU (Slice.tag a) 1) :
     shortFields rv w 14 ≠ 0 := by
   have check : rv.mask (shortFields rv w 14) 1 = 1 := by
     change rv.mask (rv.join (w 14)
-      (rv.ltU 0 (rv.xor (rv.addWord (w 20) 0) (rv.addWord (w 10) 0)))) 1 = 1
+      (rv.ltU 0 (rv.xor (rv.addWord (w 24) 0) (rv.addWord (w 10) 0)))) 1 = 1
     rw [tag, width, usual]
     exact (Slice.checkWidth_eq (Slice.tag_small a) (Slice.usual_small a c)).trans (if_pos valid)
   intro bad
@@ -97,11 +97,11 @@ private theorem checkShort (valid : Slice.valid (Slice.tag a) (Slice.usual a c))
   contradiction
 
 theorem DecodeCode.shortRun (code : DecodeCode (loadLinked text 0) slice)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (slice+56) w m)
-    (active : Active domain v w pc m) (status : w 10 = 1) (kind : w 19 = 48)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (slice+98) w m)
+    (active : Tracked domain v w pc m) (status : w 10 = 1) (kind : w 19 = 48)
     (raw : Borrowed domain (base v) ptr 3 m [a,b,c])
     (decoded : ReleaseSliceFields.decode .short [a,b,c] = some f) :
-    ∃ n t, Active domain v t pc m ∧ Decoded t f ∧ Link.AtPC text domain s n (slice+100) t m := by
+    ∃ n t, Tracked domain v t pc m ∧ Decoded t f ∧ Link.AtPC text domain s n (slice+142) t m := by
   simp only [ReleaseSliceFields.decode, guard] at decoded
   by_cases valid : Slice.valid (Slice.tag a) (Slice.usual a c)
   case neg =>
@@ -116,9 +116,9 @@ theorem DecodeCode.shortRun (code : DecodeCode (loadLinked text 0) slice)
     code.readFlags (short := true) image hit active status kind raw (by decide)
   obtain ⟨_, r, live, width, usual, tag, program, selector, index, len, start, bytes, chosen⟩ :=
     code.choose image setup held fields
-  have done : Active domain v (shortFields rv r) pc m := by
+  have done : Tracked domain v (shortFields rv r) pc m := by
     unfold shortFields
-    iterate 6 refine Active.put ?_ _ _ (by decide)
+    iterate 6 refine Tracked.put ?_ _ _ (by decide)
     exact live
   refine ⟨_, _, done, ?_, chosen.then_tail image (by decide) (code.short rv r)⟩
   refine ⟨width, len.trans fields.length, start.trans fields.start,

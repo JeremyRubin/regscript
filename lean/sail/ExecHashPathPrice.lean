@@ -25,41 +25,42 @@ private theorem extraSize (width size : Nat) (low : 1 ≤ width) (high : width �
   rw [Nat.shiftLeft_eq]
   omega
 
-theorem pathMeasure.values (hi : w 21 = width-1) (amount : w 18 = size)
+theorem pathMeasure.values (hi : w 22 = width-1) (amount : w 18 = size)
     (low : 1 ≤ width) (high : width ≤ 8) (small : size ≤ 32) (room : pre ≤ 520) :
     let t := pathMeasure rv w pre
-    t 10 = width ∧ t 12 = pre + 2*width + 2*size := by
+    t 22 = width ∧ t 11 = pre + 2*width + 2*size := by
   have fields (op : Alu) :
       let t := pathMeasure op w pre
-      let width := op.plus (w 21) 1
-      t 10 = width ∧ t 12 = op.plus pre (op.left (op.plus (w 18) width) 1) := ⟨rfl,rfl⟩
+      let width := op.plus (w 22) 1
+      t 22 = width ∧ t 11 = op.plus pre (op.left (op.plus (w 18) width) 1) := ⟨rfl,rfl⟩
   obtain ⟨widthEq,totalEq⟩ := fields rv
   obtain ⟨plus,shift⟩ := extraSize width size low high small
   dsimp only
   rw [widthEq,totalEq,hi,amount,plus,shift,Nat.add_assoc pre]
   exact ⟨rfl, Nat.mod_eq_of_lt (by omega)⟩
 
-theorem pathPrice.values (levels : w 20 = depth) (flags : w 22 = mode.toNat)
-    (length : w 12 = total) (small : depth ≤ 127) (room : total ≤ 1024) (left : Nat) :
+theorem pathPrice.values (levels : w 20 = depth) (flags : w 10 = mode.toNat)
+    (length : w 11 = total) (small : depth ≤ 127) (room : total ≤ 1024) (left : Nat) :
     let leaf := mode.toNat / 128
     let t := pathBalance rv (pathPrice rv w) left
-    t 11 = leaf ∧ t 12 = Compute.path total depth leaf ∧ t 13 = total+72 ∧
-      t 14 = VM.blocks total ∧ t 15 = depth+leaf := by
+    rv.right (w 10) 7 = leaf ∧ t 12 = Compute.path total depth leaf ∧
+      rv.plus (w 11) 72 = total+72 ∧ rv.right (rv.plus (w 11) 72) 6 = VM.blocks total ∧
+      pathPrice rv w 14 = depth+leaf := by
   have fields (op : Alu) :
-      let leaf := op.right (w 22) 7
-      let pad := op.plus (w 12) 72
+      let leaf := op.right (w 10) 7
+      let pad := op.plus (w 11) 72
       let rate := op.right pad 6
       let calls := op.plus leaf (w 20)
       let setup := op.right (op.plus (w 20) 9) 3
       let t := pathBalance op (pathPrice op w) left
-      t 11 = leaf ∧ t 12 = op.plus (op.plus setup (op.mul (op.plus rate 1) calls)) 1 ∧
-        t 13 = pad ∧ t 14 = rate ∧ t 15 = calls := ⟨rfl,rfl,rfl,rfl,rfl⟩
-  obtain ⟨flag,fee,pad,rate,calls⟩ := fields rv
+      op.right (w 10) 7 = leaf ∧ t 12 = op.plus (op.plus setup (op.mul (op.plus rate 1) calls)) 1 ∧
+        op.plus (w 11) 72 = pad ∧ op.right (op.plus (w 11) 72) 6 = rate ∧ pathPrice op w 14 = calls := ⟨rfl,rfl,rfl,rfl,rfl⟩
+  obtain ⟨_,fee,_,_,calls⟩ := fields rv
   have := mode.toNat_lt
   have top : VM.blocks total + 1 ≤ 18 := by unfold VM.blocks; omega
   have product := Nat.mul_le_mul (show depth+mode.toNat/128 ≤ 128 by omega) top
   dsimp only
-  rw [flag,fee,pad,rate,calls,levels,flags,length,
+  rw [fee,calls,levels,flags,length,
     show rv.right mode.toNat 7 = mode.toNat/128 from Nat.shiftRight_eq_div_pow _ _,
     hashReceipt.padding (by omega),
     show rv.plus (VM.blocks total) 1 = VM.blocks total + 1 from Nat.mod_eq_of_lt (by omega),

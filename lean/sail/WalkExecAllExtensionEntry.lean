@@ -22,17 +22,18 @@ variable {e : Main} {k : Scope} {st : State} {s : Cpu} {w t u : Registers}
 
 structure ExtensionEntry (e : Main) (lengths storage : Nat) (k : Scope) (pos : Nat)
     (bs : Bytes) (b : UInt8) (st : State) (s : Cpu) (a m : RAM)
-    (work : Work) (calls : UInt32) (cursor pc : Nat) (w t u : Registers) : Prop where
+    (work : Work) (calls : UInt32) (cursor pc : Nat) (w t u : Registers)
+    (s4 : Nat := ExtensionOp.base t+3288) : Prop where
   ready : WriteState e lengths storage k pos bs st m work calls cursor
   caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner
   before : ReadStep e.v m a
   machine : t 10 = e.v 10
   reader : t 11 = e.v 2+10088
   dst : t 13 = b.toNat%16
-  frame : ExtensionOp.Frame e.domain t u (e.start+144) m
+  frame : ExtensionOp.Frame e.domain t u (e.start+154) m
   state : u 8 = t 10
   dest : u 9 = t 13
-  table : u 20 = ExtensionOp.base t+3288
+  table : u 20 = s4
   rd : u 18 = t 11
   execute : u 19 = 0
   hit : ∃ n, Link.AtPC e.text e.domain s n pc u m
@@ -51,7 +52,7 @@ theorem BaseHandler.directExtension
   rw [Suspended.rest_after paid.before.head] at input
   obtain ⟨_, q, keep, frame, hit⟩ := step.hit
   have loop : b ≠ 0x50 := by rintro rfl; exact (by decide : ¬ extended 0x50) op
-  have route : WalkBatch.handler b = 139 := by rw [WalkBatch.handler, if_neg loop, if_pos op]
+  have route : WalkBatch.handler b = 149 := by rw [WalkBatch.handler, if_neg loop, if_pos op]
   rw [route] at hit
   obtain ⟨mode, rd, _, dst, machine, tag⟩ := keep.extensionFields h op
   have first := hit.then_tail code.exit_.image (by decide) (code.common.direct rv q)
@@ -59,14 +60,14 @@ theorem BaseHandler.directExtension
     (frame.write 11 _ (by decide)).write 12 _ (by decide)
   have reader : rv.plus (q 12) 0 = w 12 := by
     rw [rd]; exact Nat.mod_eq_of_lt (h.fits 12)
-  have selector : rv.plus (q 14) 0 = b.toNat := by
+  have selector : rv.plus (q 15) 0 = b.toNat := by
     rw [tag]; exact Nat.mod_eq_of_lt (by have := b.toNat_lt; omega)
   rw [Extended.lo_eq] at dst
-  obtain ⟨n, u, live, out, done⟩ := code.select code.route first held h input
+  obtain ⟨n, u, live, out, _, done⟩ := code.select code.route first held h input
     (m := z) (fun _ _ _ => rfl) reader selector dst (by omega) mode (.inl op)
   let t := Extended.callArgs (Extended.directArgs rv q) (w 11) e.start
-  have top : t 2+96 = e.v 2 := live.outer.top.trans step.args.sp
-  have saved : ∀ i, i < e.v 2-4000 ∨ e.v 2 ≤ i → ExtensionOp.saved t z i = z i :=
+  have top : t 2+112 = e.v 2 := live.outer.top.trans step.args.sp
+  have saved : ∀ i, i < e.v 2-4016 ∨ e.v 2 ≤ i → ExtensionOp.saved t z i = z i :=
     fun i away => ExtensionOp.saved.keep live.inner.stack.room
       (by unfold ExtensionOp.base; omega)
   have read : ReadStep e.v z a := fun i low pos fee => paid.writes i (by omega) pos fee

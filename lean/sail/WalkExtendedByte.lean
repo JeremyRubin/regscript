@@ -15,7 +15,7 @@ variable {domain : Nat → Prop} {v w t u : Registers} {s : Cpu} {m a c : RAM}
   {text : List Nat} {pc p len start ext byte take fuel site pos k : Nat}
   {bs rest : List UInt8} {b kind : UInt8}
 
-def buf (v : Registers) (pos : Nat) := v 2-4000+pos
+def buf (v : Registers) (pos : Nat) := v 2-4016+pos
 
 def ReadResult (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v u : Registers)
     (pc p len start site pos : Nat) (a m : RAM) : List UInt8 → Prop
@@ -27,7 +27,7 @@ def ReadResult (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v u : Regist
 
 theorem Shared.read {fail : Nat} (r : Shared text start ext byte take)
     (call : ByteCall (loadLinked text 0) byte site pos fail)
-    (failure : fail = ext+517 ∨ fail = ext+518) (low : pos < 3800)
+    (failure : fail = ext+529 ∨ fail = ext+530) (low : pos < 3800)
     (hit : Link.AtPC text domain s fuel site w a)
     (h : Scan domain v u w pc p len start a m bs) :
     ReadResult text domain s v u pc p len start site pos a m bs := by
@@ -46,7 +46,7 @@ theorem Shared.read {fail : Nat} (r : Shared text start ext byte take)
   have := h.caller.reader
   have := h.caller.bytes
   have := h.caller.fits 2
-  have slot : buf v pos = v 2-4000+pos := rfl
+  have slot : buf v pos = v 2-4016+pos := rfl
   change Link.AtPC text domain s (fuel+4) byte z a at first
   obtain ⟨_, steps, entry, memory⟩ := first
   have header : Mapped domain 24 (z 10) := rd.symm ▸ h.caller.header

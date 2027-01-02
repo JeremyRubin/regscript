@@ -14,89 +14,80 @@ variable {domain : Nat → Prop} {v w t u : Registers} {m a z : RAM} {s : Cpu}
   {text : List Nat} {pc p len fuel start byte source word size : Nat}
   {sel : UInt8} {bs xs : Bytes} {value : Option Bytes}
 
-variable {tx : Link.Transaction} {table pcNext fail machine field index src dst data : Nat}
+variable {tx : Link.Transaction} {table pcNext fail index src dst data : Nat}
   {post : Cpu → Prop}
 
 open WalkBatch
 
 variable {writer : Nat} {values : UInt8 → Option Bytes}
 
-
-abbrev base (v : Registers) := Nested.base v 64
-abbrev Scope (v : Registers) (a m : RAM) := Unchanged (v 2-112) (v 2) (v 11) a m
+/-- TXGET uses the enclosing extension frame. Its word reader spills
+48 bytes below SP. The returned span occupies the last sixteen bytes
+of the scratch area, starting at SP + 1240. -/
+abbrev Scope (v : Registers) (a m : RAM) := Unchanged (v 2-48) (v 2+1256) (v 18) a m
 abbrev Reader (domain : Nat → Prop) (v : Registers) (p len : Nat) :=
-  Input domain (v 2-112) (v 2) (v 10) (v 11) p len
+  Input domain (v 2-48) (v 2+1256) (v 8) (v 18) p len
 
-structure Live (domain : Nat → Prop) (v w : Registers) (pc p len : Nat) (m a : RAM)
-    (bs : Bytes) : Prop extends Nested.Frame domain v w 64 pc a where
-  data : OperandReader (v 11) p len a bs
+structure Scratch (domain : Nat → Prop) (v : Registers) : Prop where
+  room : 48 ≤ v 2
+  mapped : Mapped domain 1304 (v 2-48)
+
+theorem Scratch.range (h : Scratch domain v) {i n : Nat}
+    (lo : v 2-48 ≤ i) (hi : i+n ≤ v 2+1256) : Mapped domain n i := by
+  have := h.room
+  exact fun j a b => h.mapped j (by omega) (by omega)
+
+structure Live (domain : Nat → Prop) (v w : Registers) (p len : Nat) (m a : RAM)
+    (bs : Bytes) : Prop where
+  stack : Scratch domain v
+  held : Restores v w
+  data : OperandReader (v 18) p len a bs
   same : Scope v a m
-  above : v 2 ≤ v 11
-  machine : w 9 = v 10
-  destination : w 8 = v 12
-  field : w 18 = v 13
+  above : v 2+1256 ≤ v 18
 
-theorem Live.fits (h : Live domain v w pc p len m a bs) : v 2 < 2^64 := by
+theorem Live.fits (h : Live domain v w p len m a bs) : v 2+1256 < 2^64 := by
   have := h.data.room
   have := h.above
   omega
 
-theorem Live.keep (h : Live domain v w pc p len m a bs) (regs : Restores w t)
-    (scratch : ∀ i, (i < base v ∨ base v+32 ≤ i) → z i = a i)
-    (input : Reader domain v p len) : Live domain v t pc p len m z bs := by
-  have top : base v+64 = v 2 := h.stack.top
-  have := h.stack.room
-  exact ⟨h.toFrame.keep regs (fun i lo hi => scratch i (by omega)),
-    input.keep h.data (fun i away => scratch i (by omega)),
-    fun i away cur => (scratch i (by omega)).trans (h.same i away cur),
-    h.above,(regs 9 (by decide) rfl).trans h.machine,
-    (regs 8 (by decide) rfl).trans h.destination,(regs 18 (by decide) rfl).trans h.field⟩
+theorem Live.sp (h : Live domain v w p len m a bs) : w 2 = v 2 := h.held 2 (by decide) rfl
+theorem Live.machine (h : Live domain v w p len m a bs) : w 8 = v 8 := h.held 8 (by decide) rfl
+theorem Live.destination (h : Live domain v w p len m a bs) : w 9 = v 9 := h.held 9 (by decide) rfl
+theorem Live.field (h : Live domain v w p len m a bs) : w 20 = v 20 := h.held 20 (by decide) rfl
 
-theorem Live.after (h : Live domain v w pc p len m a bs) (held : Preserved w t) :
-    Live domain v t pc p len m a bs :=
-  ⟨h.toFrame.keep (fun i _ q => held i q) (fun _ _ _ => rfl), h.data, h.same,h.above,
-    (held 9 rfl).trans h.machine,(held 8 rfl).trans h.destination,(held 18 rfl).trans h.field⟩
+theorem Live.keep (h : Live domain v w p len m a bs) (regs : Restores w t)
+    (scratch : ∀ i, (i < v 2-48 ∨ v 2+1256 ≤ i) → z i = a i)
+    (input : Reader domain v p len) : Live domain v t p len m z bs :=
+  ⟨h.stack, fun i ne q => (regs i ne q).trans (h.held i ne q), input.keep h.data scratch,
+    fun i away cur => (scratch i away).trans (h.same i away cur), h.above⟩
+
+theorem Live.after (h : Live domain v w p len m a bs) (regs : Preserved w t) :
+    Live domain v t p len m a bs :=
+  { h with held := fun i ne q => (regs i q).trans (h.held i ne q) }
 
 structure Write (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v u : Registers)
-    (pc start writer : Nat) (m : RAM) (data : Nat) (bs : Bytes) : Prop
-    extends Nested.Frame domain v u 64 pc m where
-  top : v 2 < 2^64
-  link : u 1 = address (start+36)
-  machine : u 10 = v 10
-  destination : u 11 = v 12
+    (start writer : Nat) (m : RAM) (data : Nat) (bs : Bytes) : Prop where
+  held : Restores v u
+  link : u 1 = address (start+111)
+  machine : u 10 = v 8
+  destination : u 11 = v 9
   ptr : u 12 = data
   length : u 13 = bs.length
   span : SourceOp.Borrow domain m data bs
   hit : ∃ n, Link.AtPC text domain s n writer u m
 
-theorem Write.finish {ok : Bool} {cpu : Cpu}
-    (write : Write text domain s v u pc start writer m data bs)
-    (code : Code (loadLinked text 0) start word writer) (image : Link.Image text)
-    (result : Batch.CallResult text domain cpu u (start+36) z ok)
-    (same : ∀ i, u 2 ≤ i → i < v 2 → z i = m i) :
-    Batch.CallResult text domain cpu v pc z ok := by
-  obtain ⟨_,t,held,bit,done⟩ := result
-  have top := write.stack.top
-  have frame := write.toFrame.keep (a := z) (fun i _ q => held i q)
-    (fun i lo hi => same i (by rw [write.sp]; omega) hi)
-  obtain ⟨x,kept,status,back⟩ := frame.finish (start := start+38) code.pop image
-    (done.then_tail image (by decide) (code.resume _)) write.top
-  exact ⟨_,x,kept,status.trans bit,back⟩
-
 def Prepared (text : List Nat) (domain : Nat → Prop) (v : Registers)
-    (pc p len start writer data : Nat) (m : RAM) (bs : Bytes) :
+    (p len start writer data : Nat) (m : RAM) (bs : Bytes) :
     Option Bytes → Cpu → Prop
-  | none, s => ∃ z, Scope v z m ∧ OperandReader (v 11) p len z bs ∧ Batch.CallResult text domain s v pc z false
-  | some xs, s =>
-    ∃ t z, Scope v z m ∧
-      OperandReader (v 11) p len z bs ∧ Write text domain s v t pc start writer z data xs
+  | none, s => ∃ t z, Scope v z m ∧ OperandReader (v 18) p len z bs ∧ Restores v t ∧
+      t 10 = 0 ∧ ∃ n, Link.AtPC text domain s n (start+530) t z
+  | some xs, s => ∃ t z, Scope v z m ∧ OperandReader (v 18) p len z bs ∧
+      Write text domain s v t start writer z data xs
 
-theorem Code.failure (code : Code (loadLinked text 0) start word writer)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+38) w a)
-    (h : Live domain v w pc p len m a bs) (zero : w 10 = 0) :
-    Prepared text domain v pc p len start writer data m bs none s := by
-  obtain ⟨x,kept,status,back⟩ := h.toFrame.finish (start := start+38) code.pop image hit h.fits
-  exact ⟨a,h.same,h.data,_,x,kept,status.trans zero,back⟩
+theorem Live.failure (h : Live domain v w p len m a bs)
+    (hit : Link.AtPC text domain s fuel (start+530) w a) (zero : w 10 = 0) :
+    Prepared text domain v p len start writer data m bs none s :=
+  ⟨w,a,h.same,h.data,h.held,zero,_,hit⟩
 
 end
 

@@ -20,17 +20,17 @@ variable {e : Main} {v u w t r : Registers} {s : Cpu} {m a z : RAM}
   {b seed first stop packed count : UInt8}
 
 structure ChainSeed (e : Main) (v : Registers) (m : RAM) (p : Nat) (xs : Bytes) : Prop where
-  ptr : readLE m 8 (HashOp.base v+48) = p
-  size : readLE m 8 (HashOp.base v+56) = xs.length
+  ptr : readLE m 8 (HashOp.base v+56) = p
+  size : readLE m 8 (HashOp.base v+64) = xs.length
   borrow : SourceOp.Borrow e.domain m p xs
   valid : SegmentValid e p xs.length
   writer : ∀ u, WriterSource e u p xs
 
 theorem ChainSeed.keep (span : ChainSeed e v m p xs)
-    (slot : ∀ i, HashOp.base v+48 ≤ i → i < HashOp.base v+64 → a i = m i)
+    (slot : ∀ i, HashOp.base v+56 ≤ i → i < HashOp.base v+72 → a i = m i)
     (value : ∀ i, p ≤ i → i < p+xs.length → a i = m i) : ChainSeed e v a p xs :=
-  ⟨(read_same 8 (HashOp.base v+48) fun i lo hi => slot i lo (by omega)).trans span.ptr,
-    (read_same 8 (HashOp.base v+56) fun i lo hi => slot i (by omega) hi).trans span.size,
+  ⟨(read_same 8 (HashOp.base v+56) fun i lo hi => slot i lo (by omega)).trans span.ptr,
+    (read_same 8 (HashOp.base v+64) fun i lo hi => slot i (by omega) hi).trans span.size,
     span.borrow.keep value, span.valid, span.writer⟩
 
 private theorem witnessValid (value : PathBytes e m p xs) (live : 0 < xs.length) :
@@ -58,8 +58,8 @@ def SeedRead (e : Main) (s : Cpu) (lengths storage : Nat) (k : Scope) (pos : Nat
   | some (xs, after) =>
     ∃ t a p cursor fuel,
       WriteState e lengths storage k pos rest after a work calls cursor ∧
-      PathSlotWrites e v 48 a m ∧ HashOp.Active e.domain v t (e.start+265) a ∧
-      ChainSeed e v a p xs ∧ Link.AtPC e.text e.domain s fuel (start+197) t a
+      PathSlotWrites e v 56 a m ∧ HashOp.Active e.domain v t (e.start+273) a ∧
+      ChainSeed e v a p xs ∧ Link.AtPC e.text e.domain s fuel (start+253) t a
 
 private theorem streamSize {n : Nat} {after : State}
     (hit : pathStream n st = some (xs, after)) : xs.length = n := by
@@ -72,13 +72,13 @@ private theorem streamSize {n : Nat} {after : State}
 theorem BaseHandler.readChainSeed
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (layout : HashOp.Layout (loadLinked e.text 0) sites.hash)
-    (code : HashOp.ChainReadCode (loadLinked e.text 0) sites.hash sites.byte sites.source take sites.segments)
-    (caller : SliceCaller e v (e.start+265) b m) (abi : BaseArgs e.v v e.start b)
+    (code : HashOp.ChainReadCode (loadLinked e.text 0) sites.hash sites.byte sites.source take start)
+    (caller : SliceCaller e v (e.start+273) b m) (abi : BaseArgs e.v v e.start b)
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
-    (live : HashOp.Active e.domain v u (e.start+265) m)
-    (sel : readLE m 1 (HashOp.base v+88) = seed.toNat)
-    (field : readLE m 1 (HashOp.base v+104) = packed.toNat)
-    (hit : Link.AtPC e.text e.domain s fuel (sites.hash+130) u m) :
+    (live : HashOp.Active e.domain v u (e.start+273) m)
+    (sel : rv.mask (u 10) 255 = seed.toNat)
+    (field : readLE m 1 (HashOp.base v+112) = packed.toNat)
+    (hit : Link.AtPC e.text e.domain s fuel (if seed = 255 then sites.hash+245 else sites.hash+122) u m) :
     SeedRead e s lengths storage k pos rest v m work calls sites.hash
       (chainSeed k.ids.head? seed packed st) := by
   have image := handler.move.image
@@ -120,7 +120,7 @@ theorem BaseHandler.readChainSeed
   | some xs =>
     rw [selected] at read
     obtain ⟨a, p, current, same, span, _, r, held, one, back⟩ := read
-    have writes : PathSlotWrites e v 48 a m := fun i apart _ => same i apart
+    have writes : PathSlotWrites e v 56 a m := fun i apart _ => same i apart
     have bound := code.seedSize layout image back
       (frame.keep held (fun i lo _ => same i (by omega))) one span.size
     simp only [Option.map_some, Option.bind_some]

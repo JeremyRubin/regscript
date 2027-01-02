@@ -26,17 +26,17 @@ private theorem cursorStep (a : Applied k vector w t acc)
   refine ⟨inc, ?_⟩
   cases vector
   · exact inc
-  have r : SourceOp.Borrow domain m (w 19) (y::ys) := right
+  have r : SourceOp.Borrow domain m (w 13) (y::ys) := right
   have := r.room
   rw [List.length_cons] at this
-  have step : t 19 = rv.plus (w 19) 1 := a.right
+  have step : t 13 = rv.plus (w 13) 1 := a.right
   exact step.trans (Nat.mod_eq_of_lt (by omega))
 
 theorem Loops.iterate (code : Loops (loadLinked text 0) start)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+head k vector) w m)
     (active : Writer domain v w pc m) (flag : w 10 = flags.toNat)
     (left : SourceOp.Borrow domain m (w 18) xs) (right : Right domain m w vector ys)
-    (stop : w 20 = w (cursor vector)+xs.length) (live : xs ≠ []) (size : ys.length = xs.length)
+    (stop : w 14 = w (cursor vector)+xs.length) (live : xs ≠ []) (size : ys.length = xs.length)
     (total : w (accReg k vector) = acc) (bound : acc ≤ limit i k.mode)
     (small : i+xs.length ≤ 520) :
     Done text domain s v pc start m flags ((xs.zip ys).foldl (ReleaseReduction.step k.mode) acc) := by
@@ -52,12 +52,12 @@ theorem Loops.iterate (code : Loops (loadLinked text 0) start)
         fold_bound k.mode [(x,y)] i acc bound
       obtain ⟨t, _, applied, back⟩ := code.pair image hit left right.first total bound (by omega)
       obtain ⟨inc, step⟩ := cursorStep applied left right
-      have endPtr : t 20 = t (cursor vector)+xs.length := by
-        rw [applied.stable 20 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)]
+      have endPtr : t 14 = t (cursor vector)+xs.length := by
+        rw [applied.stable 14 (by decide) (by decide) (by decide) (by decide) (by decide)]
         omega
       have held := applied.stable.writer active
       have reg := (applied.stable 10 (by decide) (by decide) (by decide) (by decide)
-        (by decide) (by decide)).trans flag
+        (by decide)).trans flag
       have test := code.control.more k vector t
       rw [List.zip_cons_cons, List.foldl_cons]
       by_cases empty : xs = []
@@ -67,7 +67,7 @@ theorem Loops.iterate (code : Loops (loadLinked text 0) start)
         exact code.control.result image (back.then_tail image (by decide) test)
           held reg applied.result next (by omega)
       have nz := List.length_pos_iff.mpr empty
-      have diff : t (cursor vector) ≠ t 20 := by omega
+      have diff : t (cursor vector) ≠ t 14 := by omega
       simp only [if_neg diff, if_pos diff, ite_self] at test
       exact ih (back.then_tail image (by decide) test) held reg (by rw [inc]; exact left.tail)
         (right.tail applied) endPtr empty size applied.result next (by omega)

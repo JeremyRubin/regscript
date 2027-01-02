@@ -27,13 +27,15 @@ structure BaseDispatch (text bytes : List Nat) (addr start base : Nat) : Prop
   entry : BaseOp.Entry (loadLinked text 0) base
   table : ∀ {domain m}, Link.Rodata domain addr bytes m → BaseOp.Table domain m base
 
-theorem BaseArgs.stack (args : BaseArgs v t start b) (entry : DequeCaller domain v caller pc) :
-    BaseOp.Stack domain t (start+265) := by
+variable {ret : Nat}
+
+theorem BaseArgs.stack (args : BaseArgs v t start b ret) (entry : DequeCaller domain v caller pc) :
+    BaseOp.Stack domain t (start+ret) := by
   have := args.sp
   have := entry.low
   exact ⟨args.fits, args.link, by omega, fun k lo hi => entry.stack k (by omega) (by omega)⟩
 
-theorem BaseArgs.savedState (args : BaseArgs v t start b)
+theorem BaseArgs.savedState (args : BaseArgs v t start b ret)
     (entry : DequeCaller domain v caller pc)
     (state : ExecutionState domain v m (caller 11) program count addr bytes work calls cur fs) :
     WalkSpills v (BaseOp.saved t m) m ∧
@@ -55,22 +57,22 @@ theorem BaseArgs.savedState (args : BaseArgs v t start b)
     (read_same _ _ ?_).trans driver.depth, driver.bounds, driver.valid⟩
   all_goals exact fun k lo hi => keep k (by omega)
 
-theorem baseIndex (route : handler b = 167) :
+theorem baseIndex (route : handler b = 215) :
     b.toNat / 16 < 15 := by
   have allowed := ((baseRoute b).mp route).1
   generalize b.toNat / 16 = op at *
   simp only [List.mem_cons, List.not_mem_nil, or_false] at allowed
-  rcases allowed with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> decide
+  rcases allowed with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> decide
 
 theorem Instruction.baseEntry
     (step : Instruction text domain s v w caller pc m site start owner program count addr bytes
       work calls cur fs b bs)
     (code : BaseDispatch text bytes addr start base) (entry : DequeCaller domain v caller pc)
-    (route : handler b = 167) :
+    (route : handler b = 215) :
     ∃ t r fuel, let a := BaseOp.saved t m
       WalkCaller domain v w t caller pc a site owner ∧ BaseArgs v t start b ∧
       ExecutionState domain v a (caller 11) program count addr bytes work calls cur fs ∧
-      BaseOp.Active domain t r (start+265) a ∧
+      BaseOp.Active domain t r (start+273) a ∧
       Link.AtPC text domain s fuel (base + BaseOp.offset (b.toNat / 16)) r a := by
   obtain ⟨t, _, frame, call, hit⟩ := step.baseCall code.toBaseCode route
   obtain ⟨spills, state⟩ := call.savedState entry step.state

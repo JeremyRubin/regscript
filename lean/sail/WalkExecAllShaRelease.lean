@@ -36,14 +36,14 @@ variable {caller : Registers} {owner workspace length : Nat}
 
 theorem Setup.streamBody
     (env : Setup domain v caller pc program workspace slots 520 m work)
-    (below : 0x1c550 ≤ v 2-execStackDepth)
+    (below : 0x1cbb0 ≤ v 2-execStackDepth)
     (good : svc.context.sha256 = Hash.sha256) :
     StreamBody svc
       (releaseAt domain v caller pc owner program dir workspace 520 length m work act)
       lengths storage host defs extensionPC := by
   obtain ⟨base, write⟩ := env.handlers (act := act) (owner := owner) (dir := dir)
     (length := length) (lengths := lengths) (storage := storage) rfl
-  have linked : StreamCode code extensionPC 2345 3392 3795 8489 8285 3117 :=
+  have linked : StreamCode code extensionPC 2548 3595 3998 8892 8688 3320 :=
     ⟨extension_layout, extended_stream, stream_source_code, SegmentOp.stream_code,
       stream_charge_code, stream_digest_code, stream_finish_code, sha_resume_code, sha_update_code,
       by decide +kernel⟩

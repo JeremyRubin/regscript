@@ -31,14 +31,13 @@ private theorem primary_eq (h : UInt8) : primary h = fallback h := by
 def opcode (h : UInt8) (tail : Bytes) : Option Opcode :=
   if let some op := primary h then some op
   else if h.toNat / 16 = 11 then
+    if tail.head? = some 0x32 then some .tapBranch else none
+  else if h.toNat / 16 = 13 then
     match tail.head? with
-    | some 0x30 => some .txGet
-    | some 0x32 => some .tapBranch
-    | _ => none
-  else if h.toNat / 16 = 2 then
-    match tail with
-    | escape :: id :: _ => if escape = 0xff ∧ 16 ≤ id ∧ id ≤ 22 then some .initial else none
-    | _ => none
+    | some tag =>
+      if 0x38 ≤ tag ∧ tag ≤ 0x3e then some .initial
+      else if tag / 16 = 4 then some .txGet else none
+    | none => none
   else none
 
 theorem opcode_eq (h : UInt8) (tail : Bytes) : opcode h tail = Extensions.opcode h tail := by
@@ -81,13 +80,13 @@ private theorem fixed_eq : fixed = Wire.fixed := by
 
 private def txWidth (field : UInt8) : Option Nat :=
   if field.toNat ≥ 15 then none
-  else if 6 ≤ field.toNat ∧ field.toNat < 13 then some 3 else some 2
+  else if 6 ≤ field.toNat ∧ field.toNat < 13 then some 2 else some 1
 
 private theorem txWidth_eq (field : UInt8) :
     txWidth field = (Extensions.query field).map
-      (fun | .direct _ => 2 | .indexed _ => 3) := by
+      (fun | .direct _ => 1 | .indexed _ => 2) := by
   have table : ∀ i : Fin 256, txWidth i.val.toUInt8 = (Extensions.query i.val.toUInt8).map
-      (fun | .direct _ => 2 | .indexed _ => 3) := by decide +kernel
+      (fun | .direct _ => 1 | .indexed _ => 2) := by decide +kernel
   simpa using table ⟨field.toNat,field.toNat_lt⟩
 
 def frame (op : Opcode) (dst : Nat) (wire : Bytes) : Option Wire.Frame :=
@@ -95,34 +94,34 @@ def frame (op : Opcode) (dst : Nat) (wire : Bytes) : Option Wire.Frame :=
   | .trim => do
     let region ← wire.head?
     fixed (if region &&& 0x80 = 0 then 3 else 1) wire
-  | .loadPath | .initial => fixed 2 wire
+  | .loadPath => fixed 2 wire
+  | .initial => fixed 1 wire
   | .txGet => do
-    let field ← wire[1]?
-    match txWidth field with
+    let field ← wire.head?
+    match txWidth (field % 16) with
     | none => some .success
     | some n => fixed n wire
   | .stream => do fixed (← streamWidth wire) wire
   | .join => do fixed (1 + (← wire.head?).toNat % 128) wire
-  | .chain => do fixed (5 + (← wire[4]?).toNat) wire
+  | .chain => do fixed (← Extensions.chainWidth wire) wire
   | .tapBranch => if dst < 15 then fixed 4 wire else none
 
 theorem frame_eq (op : Opcode) (dst : Nat) (wire : Bytes) :
     frame op dst wire = op.frame dst wire := by
   cases op <;> simp only [frame, Opcode.frame, fixed_eq, streamWidth_eq, txWidth_eq,
-    bind, Option.bind_map, Function.comp_def, Wire.vector] <;> try rfl
-  · cases wire[1]? with
+    bind, Option.bind_map, Function.comp_def] <;> try rfl
+  · cases wire.head? with
     | none => rfl
     | some field =>
       simp only [Option.bind_some]
-      cases Extensions.query field with
+      cases Extensions.query (field % 16) with
       | none => rfl
       | some q => cases q <;> rfl
-  · cases wire[4]? <;> rfl
 
 def reader : FrameReader := fun d mode loops h tail =>
   match opcode h tail with
   | some op => (frame op (h.toNat % 16) tail).map ReleaseControl.Frame.ordinary
-  | none => Extensions.Alu.scan h tail fun _ => CompiledScan.read d mode loops h tail
+  | none => Extensions.Packing.scan h tail fun _ => CompiledScan.read d mode loops h tail
 
 theorem reader_eq : reader = Extensions.reader := by
   funext d mode loops h tail

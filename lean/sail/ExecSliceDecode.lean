@@ -19,10 +19,10 @@ variable {text : List Nat} {domain : Nat → Prop} {s : Cpu} {v w : Registers} {
 theorem DecodeCode.run {form : Form} {raw : ReleaseSliceFields.Bytes}
     (code : DecodeCode (loadLinked text 0) slice)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel (slice+afterTake form) w m)
-    (active : Active domain v w pc m) (status : w 10 = 1) (kind : w 19 = formCode form)
+    (active : Tracked domain v w pc m) (status : w 10 = 1) (kind : w 19 = formCode form)
     (borrow : Borrowed domain (base v) ptr (size form) m raw)
     (decoded : ReleaseSliceFields.decode form raw = some f) :
-    ∃ n t, Active domain v t pc m ∧ Decoded t f ∧ Link.AtPC text domain s n (slice+100) t m := by
+    ∃ n t, Tracked domain v t pc m ∧ Decoded t f ∧ Link.AtPC text domain s n (slice+142) t m := by
   cases form with
   | short =>
     rcases raw with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨_, _⟩⟩⟩⟩ <;> try contradiction

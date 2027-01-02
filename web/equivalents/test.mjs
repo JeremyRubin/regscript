@@ -76,7 +76,7 @@ assert.deepEqual(witnessPlacements(hashlock), [
   {bytes: 84, place: 2}, {bytes: 82, place: 1}, {bytes: 209, place: 3},
 ]);
 assert.deepEqual(witnessPlacements(catalog.find(({id}) => id === "feature-tour").sizes), [
-  {bytes: 958, place: 2}, {bytes: 401, place: 1}, {bytes: 1118, place: 3},
+  {bytes: 944, place: 2}, {bytes: 401, place: 1}, {bytes: 1118, place: 3},
 ]);
 assert.deepEqual(witnessPlacements([{witness: 16}, {witness: 20, taggedWitness: 16}, {witness: 17}]), [
   {bytes: 16, place: 1}, {bytes: 16, place: 1}, {bytes: 17, place: 3},
@@ -88,8 +88,8 @@ assert.deepEqual(benchmarks.map(({comparisonEligible, sizes}) => [
   sizes.map(size => size && [size.witness, size.taggedWitness]),
   witnessPlacements(sizes).map(placement => placement?.place ?? null),
 ]), [
-  [true, [[330984, 230751], [364201, 240341], null], [1, 2, null]],
-  [false, [[415535, 242631], [364201, 240341], null], [2, 1, null]],
+  [true, [[330667, 230752], [364201, 240341], null], [1, 2, null]],
+  [false, [[413128, 242568], [364201, 240341], null], [2, 1, null]],
 ]);
 assert.deepEqual(benchmarks[0].sizes.slice(0, 2).map(({framing, taggedFraming, witnessData}) => [
   framing, taggedFraming, witnessData,
@@ -119,16 +119,16 @@ for (const [id, label] of [["fips", "SLH-DSA-SHA2-128s"], ["wots-04", "Winternit
 }
 
 assert.deepEqual(fips.slice(1).map(({script, taggedProgram}) => [script, taggedProgram]), [
-  [2812, 746],  // GSR, including its macro definitions and calls.
-  [5028, 4486], // Compiled Simplicity program.
+  [2812, 747],  // GSR, including its macro definitions and calls.
+  [5028, 4484], // Compiled Simplicity program.
 ]);
 
 for (const [id, raw, tagged, witness, taggedWitness] of [
-  ["fips", 167, undefined, 8062, undefined],
-  ["fips-embedded", 273, 224, 8170, 8119],
-  ["fips-reconstructed", 211, undefined, 8106, undefined],
-  ["shrincs-stateful", 184, undefined, 882, undefined],
-  ["shrincs-stateless", 192, undefined, 6007, undefined],
+  ["fips", 157, undefined, 8052, undefined],
+  ["fips-embedded", 263, 214, 8160, 8109],
+  ["fips-reconstructed", 201, undefined, 8096, undefined],
+  ["shrincs-stateful", 181, undefined, 879, undefined],
+  ["shrincs-stateless", 183, undefined, 5998, undefined],
 ]) {
   const [reg] = catalog.find(entry => entry.id === id).sizes;
   assert.deepEqual([reg.script, reg.taggedProgram, reg.witness, reg.taggedWitness],
@@ -136,20 +136,28 @@ for (const [id, raw, tagged, witness, taggedWitness] of [
 }
 
 for (const [id, raw, tagged, argumentsBytes] of [
-  ["lightning-htlc-success", 86, undefined, 96],
-  ["lightning-htlc-timeout", 93, undefined, 128],
+  ["lightning-htlc-success", 84, undefined, 96],
+  ["lightning-htlc-timeout", 90, undefined, 128],
 ]) {
   const [reg] = catalog.find(entry => entry.id === id).sizes;
   assert.deepEqual([reg.script, reg.taggedProgram, reg.arguments], [raw, tagged, argumentsBytes], id);
 }
 
 const readme = await pageText("guide/text/README.html");
+// The README separates the signature from the other witness arguments.
+for (const id of ["fips", "shrincs-stateful", "shrincs-stateless", "wct", "wct-radix64", "ring",
+                  "wct-fast", "wct-cold", "wct5", "yukon-fors", "yukon-graph", "compact-slh", "wots", "wots-0e"]) {
+  const [reg] = catalog.find(entry => entry.id === id).sizes;
+  const selected = reg.taggedWitness ?? reg.witness;
+  assert.match(readme, new RegExp(` ${reg.script} [0-9,]+ ${grouped(reg.witness)} ${grouped(selected)} `),
+    id + " README program and witness sizes");
+}
 const notes = await pageText("guide/text/web/editor/introspection-notes.html");
 for (const [id, label, bytes, argumentsBytes] of [
-  ["introspection-vault-trigger", "Vault trigger", 489, 200],
-  ["introspection-vault-withdraw", "Delayed withdrawal", 247, 104],
-  ["introspection-vault-recover", "Vault recovery", 250, 104],
-  ["introspection-matt-counter", "Counter with P2MR state leaf", 287, 73],
+  ["introspection-vault-trigger", "Vault trigger", 478, 200],
+  ["introspection-vault-withdraw", "Delayed withdrawal", 244, 104],
+  ["introspection-vault-recover", "Vault recovery", 247, 104],
+  ["introspection-matt-counter", "Counter with P2MR state leaf", 276, 73],
   ["introspection-caboose-counter", "Counter with OP_RETURN caboose", 276, 112],
 ]) {
   const [reg] = catalog.find(entry => entry.id === id).sizes;

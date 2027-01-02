@@ -34,9 +34,9 @@ private theorem BaseHandler.readStream
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (abi : BaseArgs e.v t e.start b)
     (mapped : Mapped e.domain 1648 (BaseOp.base t))
-    (active : BaseOp.ByteCaller e.domain t u (e.start+265) m) (zero : u 10 = 0)
+    (active : BaseOp.ByteCaller e.domain t u (e.start+273) m) (zero : u 10 = 0)
     (size : readLE m 1 (BaseOp.base t+8) = width.toNat)
-    (hit : Link.AtPC e.text e.domain s fuel (sites.base+175) u m) :
+    (hit : Link.AtPC e.text e.domain s fuel (sites.base+107) u m) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s (readResult b width st)
       (e.live (invariant e (Cells e lengths storage)) k pos rest) := by
   let p := readLE e.initial 8 (e.v 10+40)
@@ -73,7 +73,7 @@ private theorem BaseHandler.readStream
   have current := handler.consume ready abi (p := p) (n := width.toNat) (by omega)
   have saved : WalkCaller e.domain e.v w t e.caller e.pc a e.site e.owner :=
     caller.keep (fun i spills => BaseOp.ReadStream.outside i (by omega) (by omega))
-  have invoke : WriteCall e s r a writer (sites.base+688) (b.toNat%16) (p+cursor)
+  have invoke : WriteCall e s r a writer (sites.base+737) (b.toNat%16) (p+cursor)
       (st.stream.take width.toNat) :=
     ⟨call.fits, call.link, call.arg.trans abi.machine, call.dst.trans abi.dst,
       call.ptr, call.len, call.value, call.hit⟩

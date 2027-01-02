@@ -5,6 +5,7 @@ import WalkExecAllTrimBody
 import WalkExecAllLoadPathBody
 import WalkExecAllJoinBody
 import WalkExecAllInitialState
+import WalkExecInitialLinked
 import WalkExecAllRelease
 import VerifierExecExtensionLoadPath
 import VerifierExecExtensionTrim
@@ -26,7 +27,7 @@ set_option maxHeartbeats 180000
 
 open ReleaseBatch ReleaseControl Verifier CSource.Charge
 
-variable {e : Main} {lengths storage slots start policy take reader writer cell ext word txget : Nat}
+variable {e : Main} {lengths storage slots start policy take reader writer cell ext word : Nat}
   {site : BatchId.Site} {sites : BaseSites} {defs : List Routine}
   {svc : Link.Services} {host : ReleaseMachine.Host}
   {k : Scope} {pos cursor fuel : Nat} {b field sel : UInt8} {args rest xs : Bytes} {work : Work}
@@ -72,14 +73,14 @@ theorem Setup.extensionBody
   intro e k pos b args rest op selected other fields
   obtain ⟨base,write⟩ := env.handlers (act := act) (owner := owner) (dir := dir) (length := length)
     (lengths := lengths) (storage := storage) rfl
-  have back : address (4912+17) < 2^64 := by decide
+  have back : address (5263+17) < 2^64 := by decide
   have active := ExtensionShape.framed e selected fields
   have shape := ExtensionShape.ofOpcode active
   apply locatedStep loc active
   cases op with
   | chain => contradiction
   | initial =>
-    have value : ValueWriter e lengths storage (Extensions.services svc.txContext host) defs 3117 :=
+    have value : ValueWriter e lengths storage (Extensions.services svc.txContext host) defs 3320 :=
       write.value verifier_replay.control env.input.toDequeCaller env.stack env.arena
     intro st s a z budget calls cursor w paid
     exact (initialStep (e := e) (k := k) (pos := pos) exec_constant exec_initial env.input.toDequeCaller
@@ -114,17 +115,18 @@ theorem Setup.extensionBody
     rw [site] at entry
     exact stream family fields installed entry
   | txGet =>
-    obtain ⟨family,args,rfl⟩ := shape
+    obtain ⟨family,kind,args,rfl,row⟩ := shape
     intro st s a z budget calls cursor w paid
-    obtain ⟨t,u,m,entry⟩ := base.policyExtension verifier_extended verifier_replay.move family
-      (kind := 0x30) (.inl rfl) paid
-    exact base.txGet extended_simple extension_layout extension_txget_route extension_txget
-      extension_word back write data (paid.before.services installed).table family fields entry
+    obtain ⟨t,u,m,tag,entry⟩ := base.prefixedExtension verifier_extended
+      (txPrefix (e := e) (sites := releaseBaseSites) verifier_extended unary_code family row) (.inl row) paid
+    rw [Extended.txSite row] at entry
+    exact base.txGet extended_simple extension_layout extension_txget
+      extension_word back write data (paid.before.services installed).table family tag row fields entry
   | tapBranch =>
     obtain ⟨family,args,rfl⟩ := shape
     intro st s a z budget calls cursor w paid
-    obtain ⟨t,u,m,entry⟩ := base.policyExtension verifier_extended verifier_replay.move family
-      (kind := 0x32) (.inr rfl) paid
+    obtain ⟨t,u,m,_,entry⟩ := base.prefixedExtension verifier_extended
+      (tapPrefix (e := e) (sites := releaseBaseSites) verifier_extended verifier_replay.move family) (.inr rfl) paid
     exact tap family fields entry
 
 end

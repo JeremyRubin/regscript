@@ -23,14 +23,14 @@ theorem BaseHandler.trimReturn {id first cap count p : Nat} {v q : Registers}
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (layout : ExtensionOp.Layout (loadLinked e.text 0) ext)
     (entry : ExtensionEntry e lengths storage k pos (args++rest) b st s a m work calls cursor
-      (ext+409) w t u)
+      (ext+436) w t u)
     (sp : v 2 = u 2) (rd : v 11 = t 11)
     (row : id < st.banks.length →
       ExtensionOp.Trim.Bank e.domain v (poolBase e.v+24 * id) first cap count m)
     (agree : TrimAgreement st id first cap out answer)
-    (frame : ExtensionOp.Frame e.domain t q (e.start+144) z)
+    (frame : ExtensionOp.Frame e.domain t q (e.start+154) z)
     (status : q 10 = answer.isSome.toNat)
-    (hit : Link.AtPC e.text e.domain s fuel (ext+518) q z)
+    (hit : Link.AtPC e.text e.domain s fuel (ext+530) q z)
     (writes : ExtensionOp.Trim.Effect v p (pos+(args++rest).length) (poolBase e.v+24 * id)
       m z rest answer) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s out

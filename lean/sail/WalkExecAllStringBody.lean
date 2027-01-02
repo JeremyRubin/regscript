@@ -17,31 +17,30 @@ variable {e : Main} {policy pos writer take reader lengths storage : Nat} {l : B
   {effects : ReleaseControl.Effects State} {defs : List Routine}
 
 theorem ConstantBody.string
-    (constant : ConstantCode e.text e.start policy)
     (code : StringCode (loadLinked e.text 0) e.start writer)
     (control : ControlCode e.text e.bytes e.addr e.site e.start l policy take reader)
-    (entry : DequeCaller e.domain e.v e.caller e.pc) (origin : e.addr = 0x1b658)
+    (entry : DequeCaller e.domain e.v e.caller e.pc) (origin : e.addr = 0x1bca0)
     (model : ConstantEffects effects e.bytes)
     (write : ValueWriter e lengths storage effects defs writer)
-    (family : b.toNat/16 = 2) (valid : id.toNat ≤ ReleaseConstantFields.lastID) :
-    ConstantBody e (Cells e lengths storage) effects defs policy k pos b [255,id] rest := by
+    (family : b.toNat/16 = 13) (valid : 48 ≤ id.toNat ∧ id.toNat ≤ 54) :
+    ConstantBody e (Cells e lengths storage) effects defs policy k pos b [id] rest := by
   intro st s a z work calls cursor w paid input
-  have run := input.string constant code control entry origin
+  have run := input.string code control entry origin family valid
   have balance := dispatchState.balance paid.before.balance.symm paid.funded
-  have size : (specialBytes e.bytes id).length ≤ 520 := by rw [specialBytes.length]; decide
+  have size : (specialBytes e.bytes (id % 16)).length ≤ 520 := by rw [specialBytes.length]; decide
   rw [model.special k.ids pos b id (dispatchState st) family valid paid.data.2.clean,
     pricedWrite, if_pos size]
   split
   · rename_i enough
     rw [if_neg (Nat.not_lt_of_ge (balance ▸ enough))] at run
     obtain ⟨m, u, changed, saved, state, sp, call⟩ := run
-    refine write (args := [255,id]) (rest := rest) paid call changed state
+    refine write (args := [id]) (rest := rest) paid call changed state
       ⟨by omega, by omega⟩ ?_ size enough ?_
     · intro _
       right
       left
       have := state.rom.coverage
-      unfold ReleaseConstantFields.lastID at valid
+      have bound : (id % 16).toNat ≤ 6 := by rw [UInt8.toNat_mod]; change id.toNat % 16 ≤ 6; omega
       rw [specialBytes.length]
       unfold specialPtr
       omega

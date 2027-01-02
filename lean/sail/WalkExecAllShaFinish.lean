@@ -37,7 +37,7 @@ structure StreamCode (code : List Insn) (ext byte source segments sha update wri
   finish : Stream.FinishCode code ext sha writer
   resume : Sha.Resume.Code code sha update
   compress : Sha.Update.Code code update
-  back : address (ext+242) < 2^64
+  back : address (ext+269) < 2^64
 
 theorem StreamTable.charged {cost : Nat} (table : StreamTable e t m parts)
     (machine : t 10 = e.v 10) (above : t 2 ≤ t 10)
@@ -56,7 +56,7 @@ theorem BaseHandler.streamFinish
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (code : StreamCode (loadLinked e.text 0) ext sites.byte sites.source segments sha update writer)
     (write : StepWriter e lengths storage writer)
-    (bytes : e.bytes = rodata) (below : 0x1c550 ≤ e.v 2-execStackDepth)
+    (bytes : e.bytes = rodata) (below : 0x1cbb0 ≤ e.v 2-execStackDepth)
     (installed : InstalledServices e svc) (good : svc.context.sha256 = Hash.sha256)
     (encoding : Encoding args f) (iv : flag f = 160 → raw = encode initial)
     (bounded : parts.all (fun x => x.length ≤ 520) = true)
@@ -67,7 +67,7 @@ theorem BaseHandler.streamFinish
     (machine : t 10 = e.v 10) (dst : t 13 = b.toNat%16)
     (live : StreamCharged e t u m f ptr raw parts)
     (table : StreamTable e t m parts)
-    (hit : Link.AtPC e.text e.domain s fuel (if flag f = 160 then ext+439 else ext+483) u m) :
+    (hit : Link.AtPC e.text e.domain s fuel (if flag f = 160 then ext+455 else ext+499) u m) :
     ServiceRun svc (e.model (invariant e (Cells e lengths storage)) effects defs) s
       ((Sha.result raw parts (streamFinal f) f.framed).bind fun out =>
         writeValue (streamCharged f raw parts st) b (streamOutput f out))

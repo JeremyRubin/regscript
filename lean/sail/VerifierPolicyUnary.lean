@@ -11,18 +11,18 @@ open Verifier
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 private theorem policy_unary_target :
-    Replay.callTarget code (5342+1041) = some (address 6451) := by
+    Replay.callTarget code (5693+1041) = some (address 6802) := by
   rw [Indexed.direct_eq] <;> rfl
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem policy_unary_code : PolicyOp.Unary.Code code 5342 6451 := by
+theorem policy_unary_code : PolicyOp.Unary.Code code 5693 6802 := by
   refine ⟨?_, ?_, policy_unary_target, by decide, ?_⟩ <;> intro op w <;> simp only [Indexed.replay_eq] <;> rfl
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
 theorem policy_unary_linked :
-    PolicyOp.Unary.Linked text rodata dataAddress 5342 3561 3392 6451 := by
+    PolicyOp.Unary.Linked text rodata dataAddress 5693 3764 3595 6802 := by
   refine ⟨⟨policy_verify_code, operand_code, policy_verify_target⟩, policy_unary_code, ?_⟩
   intro domain m rom
   exact PolicyOp.Target.ofData rom (by decide +kernel) (by decide +kernel) (by decide)

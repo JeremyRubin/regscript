@@ -8,7 +8,7 @@ from curves.curve_registry import SECP256K1
 from curves.fixture_signer import bip340
 from p2mr_hybrid_signatures import tapleaf
 from register_deque import deque_program
-from register_encoding import constant, hash_segments, load_builtin_curve, schnorr_verify, slice_value, timelock, verify_equal
+from register_encoding import constant, hash_segments, load_builtin_curve, schnorr_verify, sighash, slice_value, timelock, verify_equal
 from register_fips205 import emit, static_repeat
 from register_policy import TimelockMode
 from register_vm import Op
@@ -24,7 +24,7 @@ PREIMAGE = sha256(b"Register Script Lightning playground preimage").digest()
 
 
 def signature_digest(dst):
-    return load_builtin_curve(SECP256K1) + emit(Op.SIGHASH, dst, 0)
+    return load_builtin_curve(SECP256K1) + sighash(dst, 0)
 
 
 def signature_check(public, signature, digest):

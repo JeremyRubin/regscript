@@ -32,6 +32,7 @@ import VerifierExecPolicyTimelockCheck
 import VerifierExecPolicyCurveRead
 import VerifierExecPolicyCurveNamed
 import VerifierExecPolicyCurveExplicit
+import VerifierExecSchnorr
 import VerifierExecPolicySchnorrRead
 import VerifierExecPolicySchnorrLengths
 import VerifierExecPolicySchnorrPrice
@@ -67,6 +68,8 @@ theorem Setup.serviceSteps {act : Activation}
       svc lengths storage effects defs := by
   obtain ⟨base,step⟩ := env.handlers (act := act) (owner := owner) (dir := dir) (length := length)
     (lengths := lengths) (storage := storage) resident
+  have code : PolicyOp.Schnorr.Code Verifier.code 5693 :=
+    ⟨policy_schnorr_lengths, policy_schnorr_price, policy_schnorr_call, policy_schnorr_return⟩
   constructor
   · intro installed
     exact base.path
@@ -74,7 +77,7 @@ theorem Setup.serviceSteps {act : Activation}
         hash_path_return, hash_write⟩ hash_select hash_path_read
       hash_path_node hash_path_fee step installed path
   · intro installed k pos b args rest st s a z budget calls cursor w t r m family paid before initial ready
-    exact base.chain (start := 3647) (helper := 7149)
+    exact base.chain (start := 3850) (helper := 7560)
       ⟨hash_layout, hash_chain_dispatch, hash_chain_return, hash_write,
         hash_rounds_layout, hash_rounds_code⟩ hash_select hash_chain_read
       segment_code
@@ -89,9 +92,10 @@ theorem Setup.serviceSteps {act : Activation}
   · intro installed k pos b kind sel rest family assigned which
     exact base.timelock policy_timelock_read policy_timelock_amount policy_timelock_check
       installed locks family assigned which
+  · intro installed k pos x y rest st s a z budget calls cursor w paid
+    exact base.shortSchnorr (byte := 2548) ⟨exec_short_schnorr, walk_effect.schnorr, byte_leaf⟩
+      policy_schnorr_read code policy_schnorr_claim signature paid (paid.before.services installed)
   intro installed k pos b l r msg rest family st s a z budget calls cursor w paid
-  have code : PolicyOp.Schnorr.Code Verifier.code 5342 :=
-    ⟨policy_schnorr_lengths, policy_schnorr_price, policy_schnorr_call, policy_schnorr_return⟩
   exact base.schnorr verifier_replay.packed policy_schnorr_read code policy_schnorr_claim
     signature family paid
     (paid.before.services installed)

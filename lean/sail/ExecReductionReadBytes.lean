@@ -18,7 +18,7 @@ variable {domain : Nat → Prop} {s : Cpu} {v w : Registers} {m : RAM}
 
 theorem missing (code : ReductionRead (loadLinked text 0) start byte source)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+42) w m)
+    (hit : Link.AtPC text domain s fuel (start+403) w m)
     (active : ByteCaller domain v w pc m) (zero : w 10 = 0) :
     PolicyOp.Answer text domain s v pc m false := by
   have test := code.first w
@@ -26,53 +26,27 @@ theorem missing (code : ReductionRead (loadLinked text 0) start byte source)
   exact active.failed layout image (hit.then_tail image (by decide) test) zero
 
 theorem run (code : ReductionRead (loadLinked text 0) start byte source)
-    (leaf : Link.Leaf text byte rsByteBytes)
-    (hit : Link.AtPC text domain s fuel (start+42) w m)
+    (image : Link.Image text)
+    (hit : Link.AtPC text domain s fuel (start+403) w m)
     (active : ByteCaller domain v w pc m) (one : w 10 = 1)
-    (mapped : Mapped domain 1648 (base v)) (above : v 2 ≤ v 11)
-    (header : Mapped domain 24 (v 11)) (wire : Mapped domain len p)
-    (apart : p+len ≤ base v ∨ v 2 ≤ p)
-    (input : OperandReader (v 11) p len m (src::flags::rest)) :
-    ∃ a u n, ReductionScratch v a m ∧ OperandReader (v 11) p len a rest ∧
-      ByteCaller domain v u pc a ∧ readLE a 1 (base v+1583) = src.toNat ∧
-      readLE a 1 (base v+1559) = flags.toNat ∧
-      (if flags.toNat < 128 then u 10 = flags.toNat ∧ Link.AtPC text domain s n (start+56) u a
-       else Link.AtPC text domain s n (start+453) u a) := by
-  have image := leaf.toImage
+    (mapped : Mapped domain 1648 (base v))
+    (flag : readLE m 1 (base v+1558) = flags.toNat) :
+    ∃ u n, ByteCaller domain v u pc m ∧
+      (if flags.toNat < 128 then u 10 = flags.toNat ∧ Link.AtPC text domain s n (start+407) u m
+       else Link.AtPC text domain s n (start+512) u m) := by
   have first := code.first w
   rw [one, if_neg (by decide)] at first
   have := active.stack.top
   have := active.stack.fits 2
-  let z := readRAM v 1583 len (src::flags::rest) m
-  let a := readRAM v 1559 len (flags::rest) z
-  obtain ⟨t, left, next⟩ := code.selector.run leaf (hit.then_tail image (by decide) first)
-    active (by decide) above header (fun _ => wire) input
-  have present := code.present t
-  rw [show t 10 = 1 from left.result, if_neg (by decide)] at present
-  have tail : OperandReader (v 11) p len z (flags::rest) :=
-    readRAM.tail input (by omega) (by omega)
-  obtain ⟨r, right, back⟩ := code.flag.run leaf (next.then_tail image (by decide) present)
-    left.toByteCaller (by decide) above header (fun _ => wire) tail
-  have valid := code.valid r
-  rw [show r 10 = 1 from right.result, if_neg (by decide)] at valid
-  have read := back.then_tail image (by decide) valid
-  have same : ReductionScratch v a m := by
-    intro i tmp rd
-    unfold a z
-    rw [readRAM.keep _ (by omega) rd, readRAM.keep _ (by omega) rd]
-  have endReader : OperandReader (v 11) p len a rest := readRAM.tail tail (by omega) (by omega)
-  have selector : readLE a 1 (base v+1583) = src.toNat := by
-    refine (read_same _ _ ?_).trans (show readLE z 1 (base v+1583) = src.toNat from readRAM.value)
-    exact fun i lo hi => readRAM.keep i (by omega) (by omega)
-  have flag : readLE a 1 (base v+1559) = flags.toNat := readRAM.value
-  let u := put r 10 (rv.signed 8 flags.toNat)
-  have held : ByteCaller domain v u pc a := right.toByteCaller.temp 10 _ (by decide)
+  have read := hit.then_tail image (by decide) first
+  let u := put w 10 (rv.signed 8 flags.toNat)
+  have held : ByteCaller domain v u pc m := active.temp 10 _ (by decide)
   obtain ⟨sign, mask, _⟩ := WalkBatch.Equality.tag_bits flags
-  have test : Link.AtPC text domain s (fuel+37)
-      (if flags.toNat < 128 then start+55 else start+453) u a := by
+  have test : Link.AtPC text domain s (fuel+3)
+      (if flags.toNat < 128 then start+406 else start+512) u m := by
     apply read.then_segment image (k := 2) (by decide)
-    rw [code.kind, right.sp,
-      show rv.plus (base v) 1559 = base v+1559 from Nat.mod_eq_of_lt (by omega)]
+    rw [code.kind, active.sp,
+      show rv.plus (base v) 1558 = base v+1558 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun i lo hi => mapped i (by omega) (by omega)) flag ?_
     change Link.Reaches domain (if rv.signedKey (rv.signed 8 flags.toNat) < rv.signedKey 0
       then _ else _) _ _
@@ -84,11 +58,11 @@ theorem run (code : ReductionRead (loadLinked text 0) start byte source)
   by_cases scalar : flags.toNat < 128
   · rw [if_pos scalar] at test
     have step := test.then_tail image (by decide) (code.scalar rv u)
-    refine ⟨a, _, fuel+38, same, endReader, held.temp 10 (rv.mask (u 10) 255) (by decide), selector, flag, ?_⟩
+    refine ⟨_, fuel+4, held.temp 10 (rv.mask (u 10) 255) (by decide), ?_⟩
     rw [if_pos scalar]
     exact ⟨mask, step⟩
   rw [if_neg scalar] at test
-  exact ⟨a, u, fuel+37, same, endReader, held, selector, flag, by rw [if_neg scalar]; exact test⟩
+  exact ⟨u, fuel+3, held, by rw [if_neg scalar]; exact test⟩
 
 end
 

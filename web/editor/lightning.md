@@ -15,11 +15,11 @@ destination. [`SIGHASH` specification](../../register-script.md#op-sighash) ·
 
 | Spend | Checks | Raw script | Raw witness |
 | --- | --- | ---: | ---: |
-| Payment preimage | The 32-byte preimage matches the payment hash, and the receiver signs. | 86 B | 251 B |
-| HTLC timeout | [`TIMELOCK ABS_HEIGHT`](../../register-script.md#timelocks) checks lock time 900,000. Both HTLC keys sign the timeout transaction. | 93 B | 258 B |
-| HTLC revocation | The revocation key signs a claim of the commitment output. | 47 B | 180 B |
-| Delayed sweep | `TIMELOCK REL_BLOCKS` checks the sender's 144-block delay. The sender's delayed key signs. | 53 B | 154 B |
-| Timeout revocation | The revocation key signs a claim of the timeout output immediately. | 47 B | 148 B |
+| Payment preimage | The 32-byte preimage matches the payment hash, and the receiver signs. | 84 B | 249 B |
+| HTLC timeout | [`TIMELOCK ABS_HEIGHT`](../../register-script.md#timelocks) checks lock time 900,000. Both HTLC keys sign the timeout transaction. | 90 B | 255 B |
+| HTLC revocation | The revocation key signs a claim of the commitment output. | 45 B | 178 B |
+| Delayed sweep | `TIMELOCK REL_BLOCKS` checks the sender's 144-block delay. The sender's delayed key signs. | 51 B | 152 B |
+| Timeout revocation | The revocation key signs a claim of the timeout output immediately. | 45 B | 146 B |
 
 The compact Zstd encoder selects the raw program for all five paths.
 Each leaf stores its public keys in the script. The timeout leaf stores

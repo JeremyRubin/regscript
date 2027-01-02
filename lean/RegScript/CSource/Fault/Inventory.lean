@@ -160,7 +160,7 @@ local macro "check_inventory " xs:ident count:num &" as " name:ident : command =
   return ⟨mkNullNode (checks.push result)⟩
 
 check_inventory Clang.Release.programReader 6 as programReader
-check_inventory Clang.Release.walk 20 as walk
+check_inventory Clang.Release.walk 21 as walk
 check_inventory Clang.Release.batch 10 as batch
 check_inventory Clang.Release.workspace 5 as workspace
 check_inventory Clang.Release.stack 1 as stack

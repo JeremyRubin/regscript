@@ -25,10 +25,11 @@ def joinBitsResult (ord : Option Nat) (b l r shift width : UInt8) (st : State) :
       (joinBitsOutput xs ys shift.toNat width.toNat).bind (writeValue st b)
 
 structure JoinBitsEffects (effects : ReleaseControl.Effects State) : Prop where
-  run : ∀ (ords : List Nat) (pos : Nat) (b l r shift width : UInt8) (st : State),
+  run : ∀ (ords : List Nat) (pos : Nat) (b l r shift : UInt8) (st : State),
     b.toNat/16 = 4 → st.code = [] →
-    effects.ordinary ords pos b [l,r,shift,width] st =
-      joinBitsResult ords.head? b l r shift width st
+    effects.ordinary ords pos b [l,r,shift] st =
+      joinBitsResult ords.head? b (l%128) (r%128) (shift%128)
+        (1 + l/128 + 2*(r/128) + 4*(shift/128)) st
 
 theorem joinBitsOutput.split (xs ys : Bytes) (shift width : Nat) :
     joinBitsOutput xs ys shift width =

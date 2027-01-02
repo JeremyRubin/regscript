@@ -25,7 +25,7 @@ variable {e : Main} {v w : Registers} {s : Cpu} {m a z : RAM}
   {effects : ReleaseControl.Effects State} {defs : List Routine}
 
 def PathScratch (v : Registers) (a m : RAM) :=
-  ∀ j, j < HashOp.base v+16 ∨ HashOp.base v+264 ≤ j → a j = m j
+  ∀ j, j < HashOp.base v+16 ∨ HashOp.base v+280 ≤ j → a j = m j
 
 theorem PathScratch.refl (v : Registers) (m : RAM) : PathScratch v m m := fun _ _ => rfl
 
@@ -44,7 +44,7 @@ private theorem BaseHandler.pathScratch
     SliceCaller e v pc b a ∧ WriteState e lengths storage k pos rest st a work calls cursor := by
   have := caller.sp
   have := handler.space.room
-  have top : HashOp.base v+1328 = v 2 := by unfold HashOp.base; omega
+  have top : HashOp.base v+1344 = v 2 := by unfold HashOp.base; omega
   exact ⟨caller.keep (fun i region => same i (by omega)),
     ready.scratch handler.ctrl.entry handler.space handler.arena handler.origin
       (fun i away => same i (by omega))⟩
@@ -69,12 +69,12 @@ theorem BaseHandler.pathDone
     (counts : PathCounts v a total depth leaf) (span : w 18 = xs.length)
     (amount : blocks = pathBlocks total xs.length depth leaf)
     (fits : xs.length ≤ total) (cap : total ≤ 1024)
-    (hit : (Link.AtPC e.text e.domain s fuel (start+479) w a ∧
-        readLE a 8 (HashOp.base v+120) = p ∧ readLE a 8 (HashOp.base v+128) = xs.length) ∨
-      (Link.AtPC e.text e.domain s fuel (start+481) w a ∧ w 12 = p ∧ w 13 = xs.length))
+    (hit : (Link.AtPC e.text e.domain s fuel (start+560) w a ∧
+        readLE a 8 (HashOp.base v+128) = p ∧ readLE a 8 (HashOp.base v+136) = xs.length) ∨
+      (Link.AtPC e.text e.domain s fuel (start+562) w a ∧ w 12 = p ∧ w 13 = xs.length))
     (limit : depth ≤ 127) (flag : leaf ≤ 1)
     (value : SourceOp.Borrow e.domain a p xs) (size : xs.length ≤ 32)
-    (source : p = HashOp.base v+48 ∨
+    (source : p = HashOp.base v+56 ∨
       (depth+leaf = 0 ∧ blocks = 0 ∧ ∀ u, WriterSource e u p xs)) :
     ServiceRun svc (e.model (invariant e (Cells e lengths storage)) effects defs) s
       (writeValue {st with
@@ -90,7 +90,7 @@ theorem BaseHandler.pathDone
     rcases source with stack | ⟨zero, empty, _⟩
     · exact .inr (.inl (by omega))
     exact .inl ⟨zero, empty⟩
-  obtain ⟨u, target⟩ : ∃ u, HashOp.Write e.text e.domain s v u pc writer (start+188)
+  obtain ⟨u, target⟩ : ∃ u, HashOp.Write e.text e.domain s v u pc writer (start+178)
       (hashReceipt v a (depth+leaf) blocks) p xs := by
     rcases hit with ⟨step, ptr, len⟩ | ⟨step, ptr, len⟩
     · exact code.last store.call handler.move.image step frame machine dst levels ptr len

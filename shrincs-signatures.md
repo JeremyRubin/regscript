@@ -14,8 +14,8 @@
 
 One SHRINCS public key gives a wallet 256 stateful signing positions
 and a stateless fallback. A fresh BXMSS-8 position produces a
-**882-byte** raw witness. A wallet that has exhausted those positions or
-lost its signing records can still spend with a **6,007-byte** witness.
+**879-byte** raw witness. A wallet that has exhausted those positions or
+lost its signing records can still spend with a **5,998-byte** witness.
 The P2MR output commits to one RegScript verifier for each path. Both
 sizes include the entire witness without an annex.
 [SHRINCS specification][scheme] · [Register Script](register-script.md)
@@ -70,7 +70,7 @@ The programs embed all 48 public key bytes and the ten-byte encoded
 context `0008 || "bitcoin0"`. Each stores the context and the
 opposite branch's root together in a single 26-byte literal.
 
-**Stateful program S (184 bytes)**
+**Stateful program S (181 bytes)**
 
 ```text
 002110
@@ -79,13 +79,13 @@ opposite branch's root together in a single 26-byte literal.
 <seed>
 6002402d030164030227032f1a0008626974636f696e30
 <sl_root>
-df001fbf43420104811f5f8204050216af0004812805960cfb00a7060000c781
-f0b90b2a501f0aefff370f6f04000409302901111faf000409299fb690290112
-2501f850071c6f01400810872306b8a600c73303000782252f1fef0002270309
-2981c140
+df001fbf43420104811f5f8204050216af0004812805966efba78600c781f0d9
+ef2a501f09efcf370f6f000409302901111faf000409299fb6902901122501f8
+50071c6f01400810872306b8a600c73303000782252f1fef00022703092981c1
+40
 ```
 
-**Stateless program F (192 bytes)**
+**Stateless program F (183 bytes)**
 
 ```text
 0006102410
@@ -94,10 +94,10 @@ f0b90b2a501f0aefff370f6f04000409302901111faf000409299fb690290112
 <sl_root>
 2f1a0008626974636f696e30
 <sf_root>
-df00119f0604058118970604012439388c243a28b7095004626e04042d300953
-30001e6b030e130a50090f3c48000d4c300c0d047f0b0c8d6fff1daf0e140a28
-899f1afb00a0400f01b029009f0013046c018150220befff3d0f6f050e100a23
-301daf0e110a28a26b030e12247d0b0a096f0d3a29370939390037cd05
+df00119f0604058118970604012439388c243a28b7095004596e04042d300953
+30001b6b030e130a50090c3c9f8c4cb08c0d7f8bcf8d6f1daf0e140a28899f7c
+fba0c079d0c09f0013046c018150220aefdf3d0f6f0e100a23301daf0e110a28
+a26b030e12247d8bad096f3a293709397f97cd05
 ```
 
 ### Signing and witness
@@ -218,7 +218,7 @@ management are separate obligations. [Interpreter verification](register-script.
 
 Both signed vectors spend the same 100,000-satoshi P2MR prevout and
 pay 90,000 satoshis back to its scriptPubKey,
-`5220b5add2f84e2f80f66c07bc095ab364fe7ce4717b5f01fe444947e14bb9341123`.
+`5220e1a652c63edf5688c2ec40584140cb71b8fb16175b40f0a20eaa8cdfcb841a03`.
 The test public key is
 `84a02885bd729f071a7ca259e85e2f738a377158f882fb386feb7ff5b1e3bad259af6032cc3cc50a5ac5f453b380fa69`.
 The fixture uses a fresh test key for the new encoding. The
@@ -228,8 +228,8 @@ with the upstream signer.
 
 | Path | Program B | Stream B | Witness B | Transaction WU | Executed ticks | Default CU |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Stateful | 184 | 659 | 882 | 1,260 | 1,050 | 1,046 |
-| Stateless | 192 | 5,776 | 6,007 | 6,385 | 5,948 | 6,171 |
+| Stateful | 181 | 659 | 879 | 1,257 | 1,052 | 1,043 |
+| Stateless | 183 | 5,776 | 5,998 | 6,376 | 5,591 | 6,162 |
 
 The stateful path executes 114 instructions and the stateless path
 executes 284. Both signed spends use the raw program and omit the annex and
@@ -274,14 +274,14 @@ compression blocks.
 
 | Context | Program bytes S / F | Inner hash bytes S / F | Blocks S / F |
 | --- | ---: | ---: | ---: |
-| `bitcoin0` | 184 / 192 | 115 / 106 | 2 / 2 |
-| `bitcoin-tx` | 186 / 194 | 117 / 108 | 2 / 2 |
-| Raw SHA-256 digest of `bitcoin-tx` | 208 / 216 | 139 / 130 | 3 / 3 |
+| `bitcoin0` | 181 / 183 | 115 / 106 | 2 / 2 |
+| `bitcoin-tx` | 183 / 185 | 117 / 108 | 2 / 2 |
+| Raw SHA-256 digest of `bitcoin-tx` | 205 / 207 | 139 / 130 | 3 / 3 |
 
 The context follows signature-specific bytes, so its SHA-256
 midstate cannot be reused. The common first block worth caching
 is `seed || zero(48)` in the addressed hashes. It occurs 250 times
-in the signed stateful example and 1,571 times in the stateless one.
+in the signed stateful example and 1,511 times in the stateless one.
 A verifier can reuse the state after that block while charging for
 all specified blocks. [Midstate measurements](studies/hash-midstate.md)
 

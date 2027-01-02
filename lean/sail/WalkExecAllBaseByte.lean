@@ -1,7 +1,6 @@
 import WalkExecAllBase
 
-/-! The scanner ensures the first operand byte is present. READ, DIGITS
-  and SIGHASH reach their nonempty branches with this byte on the stack. -/
+/-! The scanner ensures the first operand byte is present. READ and DIGITS reach their nonempty branches with this byte on the stack. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
@@ -19,25 +18,24 @@ variable {e : Main} {k : Scope} {base pos cursor : Nat} {b : UInt8} {args rest :
 
 theorem BaseOperands.first (fields : BaseOperands b args rest)
     (first : BaseOp.firstByte (b.toNat / 16)) :
-    ∃ x xs, args = x::xs ∧ xs.length = if b.toNat / 16 = 9 then 2 else 0 := by
-  have width : args.length = if b.toNat / 16 = 9 then 3 else 1 := by
-    unfold BaseOp.firstByte at first
-    cases fields with
-    | shared family read =>
-      unfold sharedFamily at family
-      rw [if_neg (by omega)]
-      rcases show b.toNat / 16 = 0 ∨ b.toNat / 16 = 13 by omega with h|h <;>
-        exact fixedWidth (by simpa [Wire.frame, h] using read)
-    | digits h width => rw [if_pos h]; exact width
-    | _ => omega
-  cases args with
-  | nil => simp only [List.length_nil] at width; split at width <;> contradiction
-  | cons x xs =>
-    refine ⟨x, xs, rfl, ?_⟩
-    simp only [List.length_cons] at width
-    split <;> split at width <;> omega
+    ∃ x xs, args = x::xs ∧ xs.length = if b.toNat / 16 = 9 then digitsRest x else 0 := by
+  cases fields with
+  | shared family read =>
+    have eq : b.toNat / 16 = 0 := family
+    obtain ⟨x, rfl⟩ := List.length_eq_one_iff.mp (fixedWidth
+      (show Wire.fixed 1 (args ++ rest) = some (.op args rest) by
+        simpa [Wire.frame, eq] using read))
+    exact ⟨x, [], rfl, by rw [eq]; rfl⟩
+  | digits h width =>
+    cases args with
+    | nil => simp at width
+    | cons x xs =>
+      refine ⟨x, xs, rfl, ?_⟩
+      rw [if_pos h]
+      exact Nat.succ.inj width
+  | _ => unfold BaseOp.firstByte at first; omega
 
-def afterFirstByte (kind : Nat) := if kind = 0 then 175 else if kind = 9 then 250 else 131
+def afterFirstByte (kind : Nat) := if kind = 0 then 107 else 202
 
 private theorem present {domain : Nat → Prop} {text : List Nat} {byte fuel pc kind : Nat}
     {x : UInt8} {xs : Bytes}
@@ -47,7 +45,7 @@ private theorem present {domain : Nat → Prop} {text : List Nat} {byte fuel pc 
     ∃ u cost, BaseOp.ByteCaller domain t u pc m ∧ u 10 = (if kind = 0 then 0 else 1) ∧
       (kind = 0 → u 11 = 1) ∧ Link.AtPC text domain s cost (base+afterFirstByte kind) u m := by
   have ok : r 10 = 1 := back.result
-  rcases family with rfl | rfl | rfl
+  rcases family with rfl | rfl
   · have test := code.readCheck rv r
     dsimp only at test
     rw [ok] at test
@@ -57,9 +55,6 @@ private theorem present {domain : Nat → Prop} {text : List Nat} {byte fuel pc 
   · have test := code.digitsCheck r
     rw [if_neg (by omega)] at test
     exact ⟨_, _, back.toByteCaller, ok, by simp, hit.then_tail image (by decide) test⟩
-  have test := code.sighashCheck r
-  rw [if_neg (by omega)] at test
-  exact ⟨_, _, back.toByteCaller, ok, by simp, hit.then_tail image (by decide) test⟩
 
 theorem BaseEntry.firstByte {byte : Nat}
     (h : BaseEntry e base k pos b args rest s w t r m work calls)
@@ -67,8 +62,8 @@ theorem BaseEntry.firstByte {byte : Nat}
     (family : BaseOp.firstByte (b.toNat / 16)) :
     let kind := b.toNat / 16
     let z := BaseOp.readRAM t (BaseOp.bytePos kind) (pos+1+(args++rest).length) (args++rest) m
-    ∃ x xs u cost, args = x::xs ∧ xs.length = (if kind = 9 then 2 else 0) ∧
-      BaseOp.ByteCaller e.domain t u (e.start+265) z ∧
+    ∃ x xs u cost, args = x::xs ∧ xs.length = (if kind = 9 then digitsRest x else 0) ∧
+      BaseOp.ByteCaller e.domain t u (e.start+273) z ∧
       u 10 = (if kind = 0 then 0 else 1) ∧ (kind = 0 → u 11 = 1) ∧
       readLE z 1 (BaseOp.base t+BaseOp.bytePos kind) = x.toNat ∧
       Link.AtPC e.text e.domain s cost (base+afterFirstByte kind) u z := by

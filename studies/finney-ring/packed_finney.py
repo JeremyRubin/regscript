@@ -8,7 +8,7 @@ from finney384 import N, WIDTH, encoded, sha256_tag_digest
 from finney_field import FIELD_BYTES
 from finney_mul import C, CARRY_BIAS, RADIX
 from register_deque import BankOp, bank_op, bank_source
-from register_encoding import (branch, constant, hash_segments, policy_op, slice_value,
+from register_encoding import (branch, constant, hash_segments, path, policy_op, sighash, slice_value,
                                verify, verify_equal, zeros)
 from register_fips205 import byte, emit, static_repeat
 from register_policy import PolicyOp, word
@@ -245,7 +245,7 @@ def _open_path(bits, registers, width=WIDTH):
     """Use the unsigned index in r6 and leave the reconstructed root in r7."""
     return (b"".join(emit(Op.READ, reg, width) for reg in registers)
             + hash_segments(7, 32, *registers)
-            + emit(Op.PATH, 7, zeros(0), 6, bits, hash_widths((bits + 7) // 8, 32), 7))
+            + path(7, zeros(0), 6, bits, hash_widths((bits + 7) // 8, 32), 7))
 
 
 def _opening(root, bits, registers, width=WIDTH):
@@ -258,7 +258,7 @@ def challenge_program(public_x):
         raise ValueError("Finney-384 public key must be 48 bytes")
     rx, message, public, tag, first = range(5)
     return b"".join((
-        emit(Op.SIGHASH, message, 0),
+        sighash(message, 0),
         constant(public, public_x),
         constant(tag, sha256_tag_digest(b"challenge", 1)),
         hash_segments(first, 32, tag, tag, rx, public, message),

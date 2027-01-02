@@ -17,31 +17,25 @@ structure BaseForward (code : List Insn) (site dest : Nat) : Prop where
 
 structure BaseTails (code : List Insn) (base hash slice : Nat) : Prop where
   hashing : BaseForward code (base+21) hash
-  short : ∀ op r, runSegment code op 1 (base+185) r =
-    .tail (address (base+186)) (put r 12 (op.plus 0 48))
-  slicing : BaseForward code (base+186) slice
+  short : ∀ op r, runSegment code op 1 (base+117) r =
+    .tail (address (base+118)) (put r 12 (op.plus 0 48))
+  slicing : BaseForward code (base+118) slice
 
-structure ToOperand (code : List Insn) (site operand offset : Nat) : Prop where
-  setup : ∀ op r, runSegment code op 3 site r =
-    let u := put (put r 12 (op.plus (r 2) offset)) 10 (op.plus (r 8) 0)
-    .tail (address (site+3)) (put u 11 (op.plus (r 18) 0))
-  call : RV64.Replay.callTarget code (site+3) = some (address operand)
-
-structure BaseCalls (code : List Insn) (base operand segments source : Nat) : Prop where
-  bits : ToOperand code (base+200) operand 528
+structure BaseCalls (code : List Insn) (base byte segments source : Nat) : Prop where
+  bits : BaseOp.ByteCall code (base+132) 1560 byte
   clear : ∀ op r, runSegment code op 2 (base+35) r =
     (.write 8 (op.plus (r 2) 1560) 0 <| .write 8 (op.plus (r 2) 1568) 0 <|
       .tail (address (base+37)) r)
-  reduction : ToOperand code (base+37) operand 8
-  join : ∀ op r, runSegment code op 4 (base+106) r =
+  reduction : BaseOp.ByteCall code (base+37) 1583 byte
+  join : ∀ op r, runSegment code op 4 (base+62) r =
     let u := put (put r 12 (op.plus (r 2) 528)) 13 (op.plus (r 2) 1560)
     let u := put (put u 10 (op.plus (r 8) 0)) 11 (op.plus (r 18) 0)
-    .tail (address (base+110)) u
-  joinCall : RV64.Replay.callTarget code (base+110) = some (address segments)
-  equal : ∀ op r, runSegment code op 3 (base+298) r =
+    .tail (address (base+66)) u
+  joinCall : RV64.Replay.callTarget code (base+66) = some (address segments)
+  equal : ∀ op r, runSegment code op 3 (base+251) r =
     let u := put (put r 11 (op.mask (r 9) 255)) 12 (op.plus (r 2) 528)
-    .tail (address (base+301)) (put u 10 (op.plus (r 8) 0))
-  equalCall : RV64.Replay.callTarget code (base+301) = some (address source)
+    .tail (address (base+254)) (put u 10 (op.plus (r 8) 0))
+  equalCall : RV64.Replay.callTarget code (base+254) = some (address source)
 
 end
 

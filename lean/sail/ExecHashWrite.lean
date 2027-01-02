@@ -15,11 +15,11 @@ variable {domain : Nat → Prop} {v w u : Registers} {s back : Cpu} {m r : RAM}
   {text : List Nat} {pc start writer fuel p ret : Nat} {xs : List UInt8} {ok : Bool}
 
 structure WriteCode (code : List Insn) (start writer : Nat) : Prop where
-  args : ∀ op w, runSegment code op 4 (start+514) w =
+  args : ∀ op w, runSegment code op 4 (start+531) w =
     let t := put (put w 10 (op.plus (w 9) 0)) 11 (op.plus (w 8) 0)
-    .tail (address (start+186)) (put t 13 (op.plus (w 18) 0))
-  call : Replay.callTarget code (start+186) = some (address writer)
-  resume : ∀ w, runSegment code rv 1 (start+188) w = .tail (address (start+338)) w
+    .tail (address (start+176)) (put t 13 (op.plus (w 18) 0))
+  call : Replay.callTarget code (start+176) = some (address writer)
+  resume : ∀ w, runSegment code rv 1 (start+178) w = .tail (address (start+401)) w
 
 structure Write (text : List Nat) (domain : Nat → Prop) (s : Cpu) (v u : Registers)
     (pc writer ret : Nat) (m : RAM) (p : Nat) (xs : List UInt8) : Prop
@@ -40,10 +40,10 @@ theorem Write.fits (write : Write text domain s v u pc writer ret m p xs) :
   exact write.fixed i (by simp [volatile]; omega) (by omega) (by simp [slots]; omega)
 
 theorem WriteCode.prepare (code : WriteCode (loadLinked text 0) start writer)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+514) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+531) w m)
     (frame : Frame domain v w pc m) (machine : w 9 = v 10) (dst : w 8 = v 13)
     (source : w 12 = p) (size : w 18 = xs.length) (value : SourceOp.Borrow domain m p xs) :
-    ∃ u, Write text domain s v u pc writer (start+188) m p xs := by
+    ∃ u, Write text domain s v u pc writer (start+178) m p xs := by
   have args := hit.then_tail image (by decide) (code.args rv w)
   have call := args.then_tail image (by decide) (Replay.direct_call code.call _)
   have := value.room
@@ -57,8 +57,8 @@ theorem WriteCode.prepare (code : WriteCode (loadLinked text 0) start writer)
 
 theorem WriteCode.finish (code : WriteCode (loadLinked text 0) start writer)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (write : Write text domain s v u pc writer (start+188) m p xs)
-    (result : Batch.CallResult text domain back u (start+188) r ok)
+    (write : Write text domain s v u pc writer (start+178) m p xs)
+    (result : Batch.CallResult text domain back u (start+178) r ok)
     (same : ∀ i, u 2 ≤ i → i < v 2 → r i = m i) :
     PolicyOp.Answer text domain back v pc r ok := by
   obtain ⟨_, t, held, status, hit⟩ := result

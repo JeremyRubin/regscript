@@ -20,7 +20,7 @@ variable {domain : Nat → Prop} {s : Cpu} {v w : Registers} {m : RAM}
 
 private theorem loop (code : BitsCode (loadLinked text 0) slice) (image : Link.Image text)
     {count : Nat} {out : Bytes}
-    (hit : Link.AtPC text domain s fuel (if count = 0 then slice+221 else slice+209) w m)
+    (hit : Link.AtPC text domain s fuel (if count = 0 then slice+323 else slice+311) w m)
     (cur : Cursor domain v w pc m ptr width pad start bits)
     (borrow : SourceOp.Borrow domain m ptr data)
     (apart : ptr+data.length ≤ base v ∨ v 2 ≤ ptr)
@@ -28,10 +28,10 @@ private theorem loop (code : BitsCode (loadLinked text 0) slice) (image : Link.I
     (bitsBound : bits ≤ 255) (widthBound : width ≤ 255)
     (bytes : count = units bits) (space : pad+count = width)
     (previous : SourceOp.Borrow domain m (base v) out) (len : out.length = pad) :
-    ∃ k t a, Active domain v t pc a ∧ t 19 = width ∧
+    ∃ k t a, Active domain v t pc a ∧ t 18 = width ∧
       (∀ i, i < base v ∨ base v+width ≤ i → a i = m i) ∧
       SourceOp.Borrow domain a (base v) (out ++ emit data start bits count) ∧
-      Link.AtPC text domain s k (slice+221) t a := by
+      Link.AtPC text domain s k (slice+323) t a := by
   induction count generalizing fuel w m pad start bits out with
   | zero =>
     rw [emit, List.append_nil]
@@ -64,18 +64,18 @@ private theorem loop (code : BitsCode (loadLinked text 0) slice) (image : Link.I
     exact written
 
 theorem run (code : BitsCode (loadLinked text 0) slice) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (slice+187) w m)
-    (active : Active domain v w pc m) (widthReg : w 19 = width) (padReg : w 20 = pad)
-    (startReg : w 23 = start) (bitsReg : w 24 = bits)
+    (hit : Link.AtPC text domain s fuel (slice+289) w m)
+    (active : Active domain v w pc m) (widthReg : w 18 = width) (padReg : w 19 = pad)
+    (startReg : w 21 = start) (bitsReg : w 25 = bits)
     (pointer : readLE m 8 (base v+256) = ptr) (borrow : SourceOp.Borrow domain m ptr data)
     (apart : data.length ≠ 0 → ptr+data.length ≤ base v ∨ v 2 ≤ ptr) (fits : start+bits ≤ 8*data.length)
     (dataBound : data.length ≤ 520) (bitsBound : bits ≤ 255) (widthBound : width ≤ 255)
     (padding : pad = width - units bits) (room : units bits ≤ width)
     (zeros : SourceOp.Borrow domain m (base v) (List.replicate pad 0)) :
-    ∃ k t a, Active domain v t pc a ∧ t 19 = width ∧
+    ∃ k t a, Active domain v t pc a ∧ t 18 = width ∧
       (∀ i, i < base v ∨ base v+width ≤ i → a i = m i) ∧
       SourceOp.Borrow domain a (base v) (List.replicate pad 0 ++ emit data start bits (units bits)) ∧
-      Link.AtPC text domain s k (slice+221) t a := by
+      Link.AtPC text domain s k (slice+323) t a := by
   have test := code.empty w
   rw [widthReg, padReg] at test
   by_cases empty : units bits = 0

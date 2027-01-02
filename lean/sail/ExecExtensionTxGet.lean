@@ -33,93 +33,63 @@ variable {tx : Link.Transaction} {table pcNext fail machine field index src dst 
   {post : Cpu → Prop}
 
 
-variable {writer txget : Nat} {values : UInt8 → Option Bytes}
-
-def entry (w : Registers) (start : Nat) :=
-  put (put (put (put w 10 (w 8)) 11 (w 18)) 12 (w 9)) 1 (address (start+435))
-
-theorem Route.launch (route : Route (loadLinked text 0) start txget)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+430) w m)
-    (frame : Frame domain v w pc m) :
-    Link.AtPC text domain s (fuel+3+2) txget (entry w start) m ∧
-      Frame domain v (entry w start) pc m := by
-  have setup := route.args rv w
-  rw [show rv.plus (w 8) 0 = w 8 from Nat.mod_eq_of_lt (hit.fits 8 (by decide)),
-    show rv.plus (w 18) 0 = w 18 from Nat.mod_eq_of_lt (hit.fits 18 (by decide)),
-    show rv.plus (w 9) 0 = w 9 from Nat.mod_eq_of_lt (hit.fits 9 (by decide))] at setup
-  refine ⟨(hit.then_tail image (by decide) setup).then_tail image (by decide)
-    (Replay.direct_call route.call _),?_⟩
-  unfold entry
-  iterate 4 refine Frame.put ?_ _ _ (by decide)
-  exact frame
+variable {writer : Nat} {values : UInt8 → Option Bytes}
 
 def Done (text : List Nat) (domain : Nat → Prop) (v : Registers) (pc start : Nat)
     (store : Option Bytes → Bool → RAM → Prop) (value : Option Bytes) (cpu : Cpu) :=
   ∃ n t z ok, Frame domain v t pc z ∧ t 10 = Bool.toNat ok ∧
-    Link.AtPC text domain cpu n (start+518) t z ∧ store value ok z
+    Link.AtPC text domain cpu n (start+530) t z ∧ store value ok z
 
-theorem Route.done {ok : Bool} {store : Option Bytes → Bool → RAM → Prop}
-    (route : Route (loadLinked text 0) start txget) (image : Link.Image text)
-    (frame : Frame domain v w pc m) (result : Batch.CallResult text domain s w (start+435) z ok)
-    (same : ∀ i, ExtensionOp.base v+3800 ≤ i → i < v 2 → z i = m i) (effect : store value ok z) :
-    Done text domain v pc start store value s := by
-  obtain ⟨n,t,held,status,done⟩ := result
-  exact ⟨_,t,z,ok,frame.keep held same,status,done.then_tail image (by decide) (route.resume _),effect⟩
+private theorem keepFrame (h : Frame domain v w pc m) (held : Restores w t)
+    (same : ∀ i, ExtensionOp.base v+3800 ≤ i → i < v 2 → z i = m i) :
+    Frame domain v t pc z := by
+  apply (h.put 1 (t 1) (by decide)).keep _ same
+  intro i quiet
+  by_cases link : i = 1
+  · subst i; rfl
+  rw [put,if_neg link]
+  exact held i link quiet
 
-/-- A successful field follows the ordinary linked value-writer route.
-    The caller supplies the register or bank write proof at its actual PC. -/
-theorem Route.run {store : Option Bytes → Bool → RAM → Prop}
-    (route : Route (loadLinked text 0) start txget)
-    (code : Code (loadLinked text 0) txget word writer) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+430) w m)
-    (flag : w 14 = indexFlag (w 13))
+/-- TXGET now writes directly from the extension frame. Preserve the
+caller's spill slots across the host callback and the value writer. -/
+theorem Code.execute {store : Option Bytes → Bool → RAM → Prop}
+    (code : Code (loadLinked text 0) start word writer) (image : Link.Image text)
+    (hit : Link.AtPC text domain s fuel (start+81) w m)
+    (flag : rv.ltU (w 10) 7 = indexFlag (w 20))
     (frame : Frame domain v w pc m) (above : v 2 ≤ w 18)
-    (room : 112 ≤ w 2) (mapped : Mapped domain 112 (w 2-112))
-    (input : Reader domain (entry w start) p len)
-    (dataIn : OperandReader (w 18) p len m (suffix (w 13) sel bs))
-    (words : ReadyWords text domain word byte source (entry w start) m values)
-    (access : ∀ index, operand values (w 13) sel = some index →
-      Access text domain tx (entry w start) p len table data index m)
-    (reject : ∀ z, Scope (entry w start) z m → OperandReader (w 18) p len z bs → store none false z)
-    (writerRun : ∀ xs cpu t a, result tx values (w 13) sel = some xs →
-      Scope (entry w start) a m →
+    (scratch : Scratch domain w)
+    (input : Reader domain w p len)
+    (dataIn : OperandReader (w 18) p len m (suffix (w 20) sel bs))
+    (words : ReadyWords text domain word byte source w m values)
+    (access : ∀ index, operand values (w 20) sel = some index →
+      Access text domain tx w p len table data index m)
+    (reject : ∀ z, Scope w z m → OperandReader (w 18) p len z bs → store none false z)
+    (writerRun : ∀ xs cpu t a, result tx values (w 20) sel = some xs →
+      Scope w a m →
       OperandReader (w 18) p len a bs →
-      Write text domain cpu (entry w start) t (start+435) txget writer a data xs →
+      Write text domain cpu w t start writer a data xs →
       Link.ThroughMemory text domain (fun back => ∃ z ok,
-        Batch.CallResult text domain back t (txget+36) z ok ∧
+        Batch.CallResult text domain back t (start+111) z ok ∧
         (∀ i, t 2 ≤ i → i < v 2 → z i = a i) ∧ store (some xs) ok z) cpu) :
     Link.ThroughTransaction text domain tx
-      (Done text domain v pc start store (result tx values (w 13) sel)) s := by
-  let u := entry w start
-  obtain ⟨launch,active⟩ := route.launch image hit frame
-  have stack : Nested.Stack domain u 64 (start+435) := by
-    refine ⟨rfl,room,by decide,?_⟩
-    change Mapped domain 112 (w 2-64-48)
-    rw [Nat.sub_sub]
-    exact mapped
+      (Done text domain v pc start store (result tx values (w 20) sel)) s := by
   have := frame.stack.top
   have := frame.sp
-  have sp : u 2 = w 2 := rfl
-  have rd : u 11 = w 18 := rfl
-  have run := code.run (v := u) (sel := sel) (bs := bs) image launch flag stack input dataIn words access
+  have run := code.run image hit flag scratch input dataIn words access
   refine run.bindMemory ?_
   intro cpu
-  change Prepared text domain u (start+435) p len txget writer data m bs
-    (result tx values (w 13) sel) cpu → _
-  cases eq : result tx values (w 13) sel with
+  cases eq : result tx values (w 20) sel with
   | none =>
-    rintro ⟨z,same,current,back⟩
-    exact .done (route.done image active back (fun i lo hi => same i (by omega) (by omega))
-      (reject z same current))
+    rintro ⟨t,z,same,current,held,zero,n,done⟩
+    exact .done ⟨n,t,z,false,keepFrame frame held (fun i lo hi => same i (by omega) (by omega)),
+      zero,done,reject z same current⟩
   | some xs =>
     rintro ⟨t,a,same,current,write⟩
     refine (writerRun xs cpu t a eq same current write).map ?_
-    rintro back ⟨z,ok,returned,kept,effect⟩
-    have top := write.stack.top
-    have := write.sp
-    have result := write.finish code image returned
-      (fun i lo hi => kept i lo (by omega))
-    refine route.done image active result ?_ effect
+    rintro back ⟨z,ok,⟨n,u,regs,status,hit⟩,kept,effect⟩
+    have sp : t 2 = w 2 := write.held 2 (by decide) rfl
+    refine ⟨_,u,z,ok,keepFrame frame (fun i ne q => (regs i q).trans (write.held i ne q)) ?_,
+      status,hit.then_tail image (by decide) (code.resume _),effect⟩
     intro i lo hi
     exact (kept i (by omega) hi).trans (same i (by omega) (by omega))
 

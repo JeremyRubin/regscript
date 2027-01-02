@@ -21,17 +21,17 @@ variable {domain : Nat → Prop} {v w t u : Registers} {s : Cpu} {m a c : RAM}
 theorem Cursor.choose (h : Cursor domain v w pc p len a m (y::bs))
     (code : WalkBatch.Extended.Stream (loadLinked text 0) start byte)
     (leaf : Link.Leaf text byte rsByteBytes)
-    (hit : Link.AtPC text domain s fuel (start+186) w a)
+    (hit : Link.AtPC text domain s fuel (start+213) w a)
     (fields : Metadata v a 160 width_ 0 false) (valid : y.toNat ≤ 199) :
     ∃ n t c, Cursor domain v t pc p len c m bs ∧
       Metadata v c 160 width_ 0 (decide (128 ≤ y.toNat)) ∧
       Field v c 1240 y.toNat ∧ t 10 = y.toNat ∧
       Link.AtPC text domain s n (if y.toNat = 0 ∨ 8 ≤ y.toNat ∧ y.toNat ≤ 192
-        then start+419 else start+201) t c := by
+        then start+442 else start+228) t c := by
   obtain ⟨n, u, r, live, field, keep, back⟩ :=
     h.read code.metadata leaf hit (by decide) (by decide)
   let q := put (put u 10 y.toNat) 11 (rv.plus 0 199)
-  have next : Link.AtPC text domain s (n+3) (start+194) q r := by
+  have next : Link.AtPC text domain s (n+3) (start+221) q r := by
     apply back.then_segment leaf.toImage (by decide)
     rw [code.limit, live.addr (pos := 1240) (by decide)]
     refine Link.Reaches.load (live.local (by decide)) field ?_
@@ -41,7 +41,7 @@ theorem Cursor.choose (h : Cursor domain v w pc p len a m (y::bs))
   let z := put q 11 (rv.right y.toNat 7)
   let c := storeLE r 1 (base v+1239) (rv.byte (rv.right y.toNat 7))
   have branch : Link.AtPC text domain s (n+3+3)
-      (if y.toNat = 0 then start+419 else start+197) z c := by
+      (if y.toNat = 0 then start+442 else start+224) z c := by
     apply next.then_segment leaf.toImage (by decide)
     rw [code.flag, show q 10 = y.toNat from rfl, show q 2 = u 2 from rfl, live.addr (pos := 1239) (by decide)]
     refine Link.Reaches.store rfl ?_

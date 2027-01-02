@@ -1,4 +1,4 @@
-import ExecSliceChargeOffset
+import ExecSliceCanonical
 import WalkCharges
 
 /-! A packed slice reserves one work unit per started eight bytes
@@ -18,14 +18,14 @@ variable {domain : Nat → Prop} {s : Cpu} {v w : Registers} {m : RAM}
   {text : List Nat} {pc slice fuel pos : Nat} {f : Fields} {work : Work} {ord : Option Nat}
 
 private theorem pay (code : ChargeCode (loadLinked text 0) slice)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (slice+117) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (slice+194) w m)
     (active : Active domain v w pc m) (fields : Positioned w f pos)
     (machine : PolicyOp.VerifyMachine domain v m work)
-    (width : w 19 = f.width) (bound : f.width < 1024)
+    (width : w 18 = f.width) (bound : f.width < 1024)
     (balance : w 10 = work.remaining.toNat) (amount : w 12 = VM.units f.width)
     (enough : VM.units f.width ≤ work.remaining.toNat) :
     let paid := receipt v m (bodyCost work (VM.units f.width))
-    ∃ n u, Charged domain v u pc paid f pos ∧ Link.AtPC text domain s n (slice+122) u paid := by
+    ∃ n u, Charged domain v u pc paid f pos ∧ Link.AtPC text domain s n (slice+199) u paid := by
   have := machine.room
   have := machine.above
   refine ⟨fuel+5, debited rv w work.spent.toNat, ⟨?_, ⟨fields.width, fields.length, fields.start,
@@ -50,28 +50,28 @@ private theorem pay (code : ChargeCode (loadLinked text 0) slice)
 
 private theorem finish (code : ChargeCode (loadLinked text 0) slice)
     (layout : Layout (loadLinked text 0) slice) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (slice+112) w m)
+    (hit : Link.AtPC text domain s fuel (slice+189) w m)
     (active : Active domain v w pc m) (fields : Positioned w f pos)
     (machine : PolicyOp.VerifyMachine domain v m work) (bound : f.width < 1024) :
     if work.remaining.toNat < VM.units f.width then PolicyOp.Answer text domain s v pc m false
     else
       let paid := receipt v m (bodyCost work (VM.units f.width))
-      ∃ n u, Charged domain v u pc paid f pos ∧ Link.AtPC text domain s n (slice+122) u paid := by
+      ∃ n u, Charged domain v u pc paid f pos ∧ Link.AtPC text domain s n (slice+199) u paid := by
   have := machine.room
   let r := priced rv w work.remaining.toNat
   have held : Active domain v r pc m :=
-    (((active.put 10 _ (by decide)).put 19 _ (by decide)).put 12 _ (by decide)).put 12 _ (by decide)
-  have width : rv.addWord (w 20) 0 = f.width := by
+    (((active.put 10 _ (by decide)).put 18 _ (by decide)).put 12 _ (by decide)).put 12 _ (by decide)
+  have width : rv.addWord (w 24) 0 = f.width := by
     rw [fields.width]
     simp only [rv, addw, sx]
     split <;> omega
   have amount : priced rv w work.remaining.toNat 12 = VM.units f.width := by
     have value (op : Alu) : priced op w work.remaining.toNat 12 =
-        op.right (op.plus (op.addWord (w 20) 0) 7) 3 := rfl
+        op.right (op.plus (op.addWord (w 24) 0) 7) 3 := rfl
     rw [value, width, show rv.plus f.width 7 = f.width+7 from Nat.mod_eq_of_lt (by omega)]
     exact Nat.shiftRight_eq_div_pow _ _
   have branch : Link.AtPC text domain s (fuel+5)
-      (if work.remaining.toNat < VM.units f.width then slice+140 else slice+117) r m := by
+      (if work.remaining.toNat < VM.units f.width then slice+222 else slice+194) r m := by
     apply hit.then_segment image (by decide)
     rw [code.balance, active.machine,
       show rv.plus (v 10) 20 = v 10+20 from Nat.mod_eq_of_lt (by omega)]
@@ -89,13 +89,15 @@ private theorem finish (code : ChargeCode (loadLinked text 0) slice)
     fields.selector, fields.bytes, fields.program⟩ machine width bound rfl amount
     (Nat.le_of_not_gt enough)
 
-theorem run (code : ChargeCode (loadLinked text 0) slice)
+theorem run {form : Form} {a : UInt8} (code : ChargeCode (loadLinked text 0) slice)
     (layout : Layout (loadLinked text 0) slice) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (slice+100) w m)
-    (active : Active domain v w pc m) (decoded : Decoded w f)
+    (hit : Link.AtPC text domain s fuel (slice+142) w m)
+    (active : Tracked domain v w pc m) (decoded : Decoded w f)
+    (kind : v 12 = formCode form) (tag : Tag domain v m a)
     (machine : PolicyOp.VerifyMachine domain v m work)
     (ordinal : (if readLE m 1 (v 10+65) = 0 then none else some (readLE m 1 (v 10+64))) = ord)
     (startBound : f.start < 2^22) (lengthBound : f.length < 1024) (widthBound : f.width < 1024) :
+    if invalid form a f then PolicyOp.Answer text domain s v pc m false else
     match f.offset ord with
     | none => PolicyOp.Answer text domain s v pc m false
     | some pos =>
@@ -103,10 +105,12 @@ theorem run (code : ChargeCode (loadLinked text 0) slice)
         PolicyOp.Answer text domain s v pc m false
       else
         let paid := receipt v m (bodyCost work (VM.units f.width))
-        ∃ n u, Charged domain v u pc paid f pos ∧ Link.AtPC text domain s n (slice+122) u paid := by
+        ∃ n u, Charged domain v u pc paid f pos ∧ Link.AtPC text domain s n (slice+199) u paid := by
   have valid := code.check layout image hit active decoded widthBound
   by_cases bad : f.width = 0 ∨ 520 < f.width
   · rw [if_pos bad] at valid
+    split
+    · exact valid
     cases f.offset ord
     · exact valid
     dsimp only
@@ -114,7 +118,17 @@ theorem run (code : ChargeCode (loadLinked text 0) slice)
     exact valid
   rw [if_neg bad] at valid
   obtain ⟨_, held, fields, index, next⟩ := valid
-  have out := code.position layout image next held fields index machine ordinal startBound lengthBound
+  have tested := code.canonical layout image next held kind fields index tag startBound lengthBound
+  unfold Checked at tested
+  split
+  · rename_i alias
+    rw [if_pos alias] at tested
+    exact tested
+  rename_i ok
+  rw [if_neg ok] at tested
+  obtain ⟨_, _, args, resume⟩ := tested
+  have out := code.position layout image resume args.toActive args.toPositioned args.index
+    machine ordinal startBound lengthBound
   cases h : f.offset ord <;> rw [h] at out
   · exact out
   obtain ⟨_, _, live, ready, step⟩ := out

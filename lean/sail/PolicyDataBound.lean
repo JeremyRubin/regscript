@@ -11,7 +11,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem policy_move_linked : PolicyOp.Move.Linked text rodata 5342 3561 3392 3117 3129 :=
+theorem policy_move_linked : PolicyOp.Move.Linked text rodata 5693 3764 3595 3320 3332 :=
   ⟨verifier_image, policy_move_handler, source_code, source_data,
     batch_register, cell_layout, cell_select, cell_resident, cell_shadow⟩
 

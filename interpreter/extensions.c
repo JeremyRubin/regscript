@@ -244,6 +244,12 @@ Outcome rs_extension(Machine *m, Reader *r, uint8_t op, unsigned dst, bool scan)
     bool ok;
     if (op >> 4 == OP_HASH) return stream_sha256(m, r, dst, scan) ? COMPLETE : INVALID;
     if (op >> 4 == OP_JOIN) return stream_join(m, r, dst, scan) ? COMPLETE : INVALID;
+    if (op >> 4 == 4) {
+        field = op & 15;
+        if (field > RS_TX_FEE) return SUCCESS_MARKER;
+        bool indexed = field >= RS_TX_INPUT_LEAFHASH && field <= RS_TX_OUTPUT_SCRIPT;
+        return (scan ? rs_take(r, indexed ? 1 : 0, NULL) : txget(m, r, dst, field, indexed)) ? COMPLETE : INVALID;
+    }
     switch ((unsigned)op) {
     case 0x5f:
         if (!rs_byte(r, &field)) return INVALID;
@@ -251,12 +257,6 @@ Outcome rs_extension(Machine *m, Reader *r, uint8_t op, unsigned dst, bool scan)
         break;
     case 0xcf:
         ok = scan ? rs_take(r, 2, NULL) : loadpath(m, r);
-        break;
-    case 0x30:
-        if (!rs_byte(r, &field)) return INVALID;
-        if (field > RS_TX_FEE) return SUCCESS_MARKER;
-        bool indexed = field >= RS_TX_INPUT_LEAFHASH && field <= RS_TX_OUTPUT_SCRIPT;
-        ok = scan ? rs_take(r, indexed ? 1 : 0, NULL) : txget(m, r, dst, field, indexed);
         break;
     case 0x32:
         if (dst >= RS_REGISTERS) return INVALID;

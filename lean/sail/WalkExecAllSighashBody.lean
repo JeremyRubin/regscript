@@ -32,11 +32,13 @@ theorem BaseHandler.sighash
     (write : StepWriter e lengths storage writer)
     (installed : InstalledServices e svc)
     (model : SighashEffects svc.context (e.activation.origin e.dir) effects) :
-    ServiceBaseBody svc e (Cells e lengths storage) effects defs sites 13 := by
-  intro k pos b args rest st s a z work calls cursor w t q m family paid before initial ready
-  obtain ⟨operand, rfl⟩ := sighashFields initial.fields family
-  have resolved := handler.sighashFlag resolve paid before initial ready
-  rw [model.run k.ids pos b operand (dispatchState st) family paid.data.2.clean, sighashResult]
+    ∀ {k pos b operand rest}, UInt8.toNat b / 16 = 13 → UInt8.toNat operand ≤ 47 →
+      ServiceOrdinaryStep svc e (Cells e lengths storage) effects defs k pos b [operand] rest := by
+  intro k pos b operand rest family low st s a z work calls cursor w paid
+  obtain ⟨m,t,q,before,initial⟩ := paid.sighashEntry (sites := sites) handler.links
+    handler.ctrl.entry family low
+  have resolved := handler.sighashFlag resolve paid before initial family low
+  rw [model.run k.ids pos b operand (dispatchState st) family low paid.data.2.clean, sighashResult]
   split at resolved
   case isFalse =>
     rename_i short
@@ -44,7 +46,7 @@ theorem BaseHandler.sighash
     exact Link.ThroughServices.done resolved
   rename_i enough
   rw [if_pos enough]
-  cases kind : VM.hashType {registers := (dispatchState st).registers} operand with
+  cases kind : VM.hashType {registers := (dispatchState st).registers} (expanded operand) with
   | none =>
     rw [kind] at resolved
     exact Link.ThroughServices.done resolved
@@ -55,7 +57,7 @@ theorem BaseHandler.sighash
     · rw [if_pos ok] at resolved
       obtain ⟨_,_,_,current,caller,frame,byte,index,hit⟩ := resolved
       obtain ⟨after, saved, cache, _, _, live, actual, position, branch⟩ :=
-        handler.sighashPosition (operand := operand) (flag := flag) code initial.abi
+        handler.sighashPosition (operand := expanded operand) (flag := flag) code initial.abi
           current caller ok frame byte index hit
       have fetched := handler.sighashFetch (flag := flag) (effects := effects) (defs := defs)
         code store write initial.abi after saved installed cache ok live actual position branch

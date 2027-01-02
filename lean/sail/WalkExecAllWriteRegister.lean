@@ -22,7 +22,7 @@ theorem WriteCall.stack {index fuel target : Nat} {t : Registers}
     (call : WriteCall e s u m writer pc index p xs)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
-    (sp : e.v 2-writerDepth ≤ u 2 ∧ u 2+40 ≤ e.v 2)
+    (sp : e.v 2-writerDepth ≤ u 2 ∧ u 2+56 ≤ e.v 2)
     (kept : Preserved u t) (link : t 1 = address pc)
     (hit : Link.AtPC e.text e.domain s fuel target t m) :
     CellWrite.Stack e.domain t pc := by
@@ -41,7 +41,7 @@ theorem WriteCall.stack {index fuel target : Nat} {t : Registers}
     exact call.fits i
   intro k lo hi
   unfold CellWrite.base at lo hi
-  by_cases old : e.v 2-4000 ≤ k
+  by_cases old : e.v 2-4016 ≤ k
   · exact entry.stack k old (by omega)
   exact space.mapped k (by omega) (by omega)
 
@@ -52,7 +52,7 @@ theorem WriteCall.register
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (data : Cells e lengths storage st m)
-    (sp : e.v 2-writerDepth ≤ u 2 ∧ u 2+40 ≤ e.v 2)
+    (sp : e.v 2-writerDepth ≤ u 2 ∧ u 2+56 ≤ e.v 2)
     (source : xs.length ≠ 0 → p+xs.length ≤ u 2-64 ∨ u 2 ≤ p)
     (small : b.toNat%16 < 15) (fits : xs.length ≤ e.width) :
     Link.ThroughMoves e.text e.domain (fun back => ∃ r,

@@ -44,13 +44,15 @@ test("ALU markers require both bytes and retired policy codes stop after the kin
         assert.throws(() => encode(`RAW! 0x${truncated};`), /Truncated/);
 });
 
-test("Schnorr checks encode the expectation in the low nibble", () => {
-    for (const [expected, header] of [["r0", "b0"], ["r13", "bd"], ["0", "be"], ["1", "bf"]]) {
+test("short Schnorr checks use four nibbles for register operands", () => {
+    for (const [expected, nibble] of [["r0", "0"], ["r13", "d"], ["0", "e"], ["1", "f"]]) {
         const source = `BIP340SCHNORRVERIFY ${expected} r14 r1 r2;`;
-        const hex = header + "240e0102";
+        const hex = "54" + nibble + "e12";
         assert.equal(encode(source), hex);
         assert.equal(decode(hex), source);
     }
+    assert.equal(encode("BIP340SCHNORRVERIFY 1 r0 r1 z32;"), "bf2400012c");
+    assert.throws(() => decode("bf24000102"), /Nonminimal/);
     for (const bad of ["r14", "push(m0)", "2", "b1"])
         assert.throws(() => encode(`BIP340SCHNORRVERIFY ${bad} r0 r1 r2;`), AssemblyError);
     assert.throws(() => encode("BIP340SCHNORR r3 r0 r1 r2;"), AssemblyError);
@@ -59,11 +61,11 @@ test("Schnorr checks encode the expectation in the low nibble", () => {
 test("word loads and conversions round-trip with explicit encodings", () => {
     const source = ["LOAD32 r1;", "LOADCOMPACT push(m0);", "PACKCOMPACT r2 r1;",
         "UNPACK r3 r2 scriptnum;", "PACK r4 r3 ule;", "UNPACK r5 b3 ube;"].join("\n");
-    const bytes = "b12abf2bb22c01b32d0200b42e0301b52d1302";
+    const bytes = "b12abf2bd2b1d382d463d5af13";
     assert.equal(encode(source), bytes);
     assert.equal(decode(bytes), source);
     assert.throws(() => encode("UNPACK r0 r1 typo;"), AssemblyError);
-    assert.throws(() => decode("b02e0003"), /word format/i);
+    assert.throws(() => decode("d05f00"), /Nonminimal/);
 });
 
 test("accidental success markers and malformed assembly get source line diagnostics", () => {
@@ -112,15 +114,15 @@ test("source mapping includes extended IF lengths and skips zero-byte source lin
 });
 
 test("SIGHASH operands round-trip in two bytes", () => {
-    for (const [operand, hex] of [["DEFAULT", "00"], ["r0", "10"], ["r14|CODEPOSITION", "5e"],
-        ["ALL|ANYONECANPAY|CODEPOSITION", "c1"]]) {
+    for (const [operand, hex] of [["DEFAULT", "00"], ["r0", "10"], ["r14|CODEPOSITION", "2e"],
+        ["ALL|ANYONECANPAY|CODEPOSITION", "0d"]]) {
         const source = `SIGHASH r0 ${operand};`;
         assert.equal(encode(source), "d0" + hex);
         assert.equal(decode("d0" + hex), source);
     }
     for (const operand of ["0x10", "r15", "0x40", "r1|ANYONECANPAY"])
         assert.throws(() => encode(`SIGHASH r0 ${operand};`));
-    assert.throws(() => decode("d05f"), /Unassigned/);
+    assert.throws(() => decode("d02f"), /Unassigned/);
 });
 
 const deque = 0xda;
@@ -210,13 +212,13 @@ test("unassigned policy bytes terminate the scan in either main or a routine", (
 test("final assembly checks RAW!, skipped code and unused routines for scan failures and SUCCESS", () => {
     assert.throws(() => assembleWithMap("# invalid directory\nRAW! 0x80;"), /Line 2:.*Truncated/);
     assert.deepEqual([...assemble("RAW! 0x005211;")], [0, 0x52, 0x11]);
-    for (const hex of ["0054", "0830b0150053110101f0ff", "08205c005220", "1020005c015220",
+    for (const hex of ["005a", "0830b0150053110101f0ff", "08205c005220", "1020005c015220",
         "1020205c0152115220", "08305d00ff5220", "08205d00"]) {
         const source = disassemble(Buffer.from(hex, "hex"));
         assert.match(source, /SUCCESS/);
         assert.throws(() => assemble(source), /SUCCESS/);
     }
-    assert.throws(() => assemble("MAIN { IF b0 { RAW! 0x54; } }"), /SUCCESS/);
+    assert.throws(() => assemble("MAIN { IF b0 { RAW! 0x5a; } }"), /SUCCESS/);
     assert.throws(() => assemble("MAIN { RAW! 0x5c; RAW! 0x00; }"), /undeclared routine/);
     assert.throws(() => assemble("ROUTINE f0() RETURNS () { RAW! 0x5e00; } MAIN {}"), /RESTORE/);
     assert.throws(() => disassemble(Buffer.from("08415c000001f0", "hex")), /Truncated/);
@@ -408,12 +410,16 @@ test("packed slice selectors, padding and program ranges round-trip", () => {
     for (const [instruction, hex] of [
         ["SLICE BYTES r2 r0 4 2", "32800402"],
         ["SLICE BITS r2 r0 4 2 PAD 8", "32300402"],
+        ["SLICE BITS r2 r14 63 1 PAD 8", "323fef"],
+        ["SLICE BITS r2 r14 64 1 PAD 8", "323e4001"],
+        ["SLICE BITS r2 r14 0 56 PAD 8", "327fe8"],
+        ["SLICE BITS r2 r14 0 57", "320e0039"],
         ["SLICE BYTES r2 z256 0 1", "b200a1000101"],
         ["SLICE BYTES r2 r1 0 4 PAD 6", "b20081000406"],
         ["SLICE BYTES r0 PROGRAM 0 5", "308f0005"],
         ["SLICE BYTES r0 PROGRAM 256 520", "b01600040208"],
         ["SLICE BYTES r0 PROGRAM 4194303 520", "b016fffffe08"],
-        ["SIZE r0 PROGRAM", "b00b0f"],
+        ["SIZE r0 PROGRAM", "d0ef0f"],
         ['JOIN r0 z"" b0 z2 z12 z32 z128 z256', "6007201022292c2f21"]
     ]) {
         const source = `MAIN {\n  ${instruction};\n}`;
@@ -421,7 +427,7 @@ test("packed slice selectors, padding and program ranges round-trip", () => {
         assert.equal(Buffer.from(wire).toString("hex"), "00" + hex);
         assert.equal(disassemble(wire), source);
     }
-    for (const hex of ["0030900002", "00b00080000404", "00b01600000005"])
+    for (const hex of ["0030900002", "0030300001", "00b00080000404", "00b01600000005"])
         assert.throws(() => disassemble(Buffer.from(hex, "hex")), /Nonminimal/);
     for (const operand of ["z0", "z1", "z15"])
         assert.throws(() => assemble(`MAIN { VERIFY ${operand}; }`), /zero vector/);
@@ -434,14 +440,14 @@ test("extension forms round-trip with distinct counted and ALL trims", () => {
         ["TRIM m0 r0 r1;", "5f000001"],
         ["LOADPATH m0 b0;", "cf0010"],
         ["PATH TAPBRANCH r3 m0[0] m0 r1;", "b332400001"],
-        ["TXGET r0 INPUT_COUNT;", "b03002"],
-        ["TXGET push(m0) INPUT_LEAFHASH b0;", "bf300610"],
-        ["TXGET r0 OUTPUT_SCRIPT r1;", "b0300c01"],
-        ["TXGET r0 SPENDING_TOTAL;", "b0300d"],
-        ["TXGET r1 TX_FEE;", "b1300e"],
-        ["SPECSTR r0 SHA256IV;", "20ff10"],
-        ["SPECSTR r0 TapBranchMidstate;", "20ff12"],
-        ["SPECSTR r1 RegisterScript/BIP340SCHNORR/expandMidstate;", "21ff16"]
+        ["TXGET r0 INPUT_COUNT;", "d042"],
+        ["TXGET push(m0) INPUT_LEAFHASH b0;", "df4610"],
+        ["TXGET r0 OUTPUT_SCRIPT r1;", "d04c01"],
+        ["TXGET r0 SPENDING_TOTAL;", "d04d"],
+        ["TXGET r1 TX_FEE;", "d14e"],
+        ["SPECSTR r0 SHA256IV;", "d038"],
+        ["SPECSTR r0 TapBranchMidstate;", "d03a"],
+        ["SPECSTR r1 RegisterScript/BIP340SCHNORR/expandMidstate;", "d13e"]
     ]) {
         assert.equal(encode(source), wire);
         assert.equal(decode(wire), source);
@@ -478,7 +484,7 @@ test("CHAIN can read a witness state and start at byte i of a named register", (
         const body = `CHAIN push(m0) witness r${id}[i] 15 4:16 r11 i;`;
         const source = `MAIN {\n  REPEAT(0..=34) {\n    ${body}\n  }\n}`;
         const bytes = assemble(source);
-        assert.deepEqual([...bytes], [0, 0x50, 34, 8, 0xef, 255, 0x31 + id, 15, 0x6f, 2, 11, 48]);
+        assert.deepEqual([...bytes], [0, 0x50, 34, 7, 0xef, 0xaf, 0x31 + id, 15, 0x6f, 11, 48]);
         assert.equal(disassemble(bytes), source);
         assert.throws(() => encode(body), /REPEAT/);
         assert.throws(() => decode(Buffer.from(bytes.slice(4)).toString("hex")), /REPEAT/);
@@ -486,6 +492,21 @@ test("CHAIN can read a witness state and start at byte i of a named register", (
     for (const bad of ["CHAIN r0 r1[i] b0 1 1:1", "CHAIN r0 r1 r15[i] 1 1:1",
         "CHAIN r0 r1 r2[i] 1 1:1 r3[i]", "HASH r2 32 r0[i]"])
         assert.throws(() => encode(`REPEAT(0..=1) { ${bad}; }`), AssemblyError);
+});
+
+test("CHAIN and PATH use the short forms only where all operands fit", () => {
+    for (const [source, wire] of [
+        ["CHAIN r0 witness b0 1 1:16;", "e08f10010f"],
+        ["CHAIN r0 r1 b0 1 1:16 r1 r2 r3 r4 r5 r6;", "e0e110010f010203040506"],
+        ["CHAIN r0 r1 b0 1 1:16 r1 r2 r3 r4 r5 r6 r7;", "e00110010f0701020304050607"],
+        ["PATH r0 b2 r14 leaf:2 1:16 witness;", "7092ef820f"],
+        ["PATH r0 b2 b0 node:2 1:16 r14;", "701210020f0e"],
+    ]) {
+        assert.equal(encode(source), wire);
+        assert.equal(decode(wire), source);
+    }
+    for (const wire of ["e00110010f00", "e0ff10010f00", "70120e820fff"])
+        assert.throws(() => decode(wire), /Nonminimal/);
 });
 
 test("extension scans distinguish unknown fields, invalid operands and truncation", () => {
@@ -496,9 +517,9 @@ test("extension scans distinguish unknown fields, invalid operands and truncatio
         "SHA256STREAM FINALIZE r0 r1", "SHA256STREAM FINALIZE r0 0 IV", "SHA256STREAM FINALIZE r0 33 IV",
         "JOIN r0 r1 FRAMED", "SHA256STREAM UPDATE r0 IV FRAMED FRAMED"])
         assert.throws(() => encode(body + ";"), AssemblyError);
-    for (const wire of ["5f", "5f0010", "cf00", "b030", "b03006", "101f01", "10000720", "101f8200", "6081", "b0320000"])
+    for (const wire of ["5f", "5f0010", "cf00", "d0", "d046", "d05f", "54", "5401", "101f01", "10000720", "101f8200", "6081", "b0320000"])
         assert.throws(() => encode(`IF b0 { RAW! 0x${wire}; }`), /Truncated/);
-    for (const wire of ["b0300f", "b031", "20ff0f", "20ff17"]) {
+    for (const wire of ["d04f", "d037", "d03f", "b030", "b031", "20ff"]) {
         assert.match(decode(wire), /SUCCESS/);
         assert.throws(() => encode(`IF b0 { RAW! 0x${wire}; }`), /SUCCESS/);
     }
@@ -506,27 +527,27 @@ test("extension scans distinguish unknown fields, invalid operands and truncatio
         assert.throws(() => decode(wire), /region ID|named register/);
 });
 
-test("SPECSTR packs named constants and rejects unassigned uint64 markers", () => {
+test("SPECSTR packs named constants and checks reserved tags", () => {
     const names = ["TapLeaf", "TapBranch", "TapSighash", "TapTweak", "BIP0340/challenge",
         "RegisterScript/BIP340SCHNORR/expand", "SLH128sPurePrefix"];
     for (const [id, name] of names.entries()) {
-        const wire = Uint8Array.of(0, 0x2b, 255, id);
+        const wire = Uint8Array.of(0, 0xdb, 0x30 + id);
         assert.deepEqual(assemble(`MAIN { SPECSTR r11 ${id}; }`), wire);
         assert.deepEqual(assemble(`MAIN { SPECSTR r11 ${name}; }`), wire);
         assert.equal(disassemble(wire), `MAIN {\n  SPECSTR r11 ${name};\n}`);
     }
-    assert.match(disassemble(Uint8Array.of(0, 0x20, 255, 7)), /SUCCESS/);
-    const wire = Buffer.from("0020" + "ff".repeat(10), "hex");
-    assert.throws(() => assemble("MAIN { SPECSTR r0 0xffffffffffffffff; }"), /SUCCESS/);
-    assert.match(disassemble(wire), /SUCCESS/);
-    assert.throws(() => assemble("MAIN { SPECSTR r0 18446744073709551616; }"), /uint64/);
-    assert.throws(() => disassemble(Uint8Array.of(0, 0x20, 255, 253, 2, 0)), /Nonminimal/);
+    for (const id of [7, 23]) assert.throws(() => encode(`SPECSTR r0 ${id};`), /SUCCESS/);
+    for (const id of [8, 15, 24]) assert.throws(() => encode(`SPECSTR r0 ${id};`), AssemblyError);
+    assert.match(disassemble(Uint8Array.of(0, 0x20, 255)), /SUCCESS/);
 });
 
 test("packed digit counts, reduction flags and product destinations round-trip", () => {
     for (const [body, hex] of [
         ["DIGITS r0 r1 255 8 64", "9003ffff"],
-        ["REDUCE L1 r0 r12 15 2", "a00c0f01"],
+        ["DIGITS r0 r14 0 8 64", "907fff"],
+        ["REDUCE L1 r0 r12 15 2", "a08c79"],
+        ["REDUCE L1 r0 r12 31 8", "a08cff"],
+        ["REDUCE L1 r0 r12 32 1", "a00c2000"],
         ["REDUCE L0 r0 r12 b15 1", "a00c1f88"],
         ["REDUCE L2SQ r0 r1 255 4", "a001ff13"],
         ["REDUCE LINF r0 r1 r2 1", "a0010298"],
@@ -544,7 +565,7 @@ test("packed digit counts, reduction flags and product destinations round-trip",
     }
     assert.match(disassemble(Buffer.from("00a0000030", "hex")), /SUCCESS/);
     assert.throws(() => disassemble(Buffer.from("00a00000", "hex")), /Truncated/);
-    assert.throws(() => disassemble(Buffer.from("0020fffd00", "hex")), /Truncated/);
+    assert.throws(() => disassemble(Buffer.from("009062", "hex")), /Truncated/);
     for (const body of ["DIGITS r0 r1 0 1 65", "REDUCE L1 r0 r1 0 9", "SUM_ABS r0 r1 0 1",
         "ACC push(m0) r1 r2 r3"])
         assert.throws(() => assemble(`MAIN { ${body}; }`), AssemblyError);
@@ -552,8 +573,8 @@ test("packed digit counts, reduction flags and product destinations round-trip",
 
 test("JOIN_BITS bounds the shift and output width in assembly", () => {
     const join = fields => assemble(`MAIN { JOIN_BITS r0 b0 b0 ${fields}; }`);
-    assert.deepEqual([...join("0 1")], [0, 0x40, 0x10, 0x10, 0, 1]);
-    assert.deepEqual([...join("64 8")], [0, 0x40, 0x10, 0x10, 64, 8]);
+    assert.deepEqual([...join("0 1")], [0, 0x40, 0x10, 0x10, 0]);
+    assert.deepEqual([...join("64 8")], [0, 0x40, 0x90, 0x90, 0xc0]);
     for (const fields of ["65 8", "0 0", "0 9"]) assert.throws(() => join(fields), AssemblyError);
 });
 

@@ -12,7 +12,7 @@ def routineScanSite : Nat := 774
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem descriptor_calls : WalkBatch.Preflight.FieldCalls code routineScanSite 2357 2345 := by
+theorem descriptor_calls : WalkBatch.Preflight.FieldCalls code routineScanSite 2560 2548 := by
   constructor
   · rw [Indexed.replay_eq]
     intro p first; cases p <;> cases first <;> intros <;> rfl

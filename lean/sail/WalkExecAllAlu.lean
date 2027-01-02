@@ -20,7 +20,7 @@ variable {e : Main} {k : Scope} {lengths storage slots pos : Nat}
   {effects : ReleaseControl.Effects State} {defs : List Routine}
 
 theorem Control.packedAlu (ctrl : Control e (Cells e lengths storage))
-    (origin : e.addr = 0x1b658)
+    (origin : e.addr = 0x1bca0)
     (code : ControlCode e.text e.bytes e.addr e.site e.start site policy take reader)
     (decode : AluReader e lengths storage policy ret)
     (move : PolicyOp.Move.Linked e.text e.bytes policy operand source writer cell)
@@ -29,7 +29,7 @@ theorem Control.packedAlu (ctrl : Control e (Cells e lengths storage))
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ e.workspace)
     (endPtr : e.workspace+(3080+15*e.width) < 2^64)
-    (rom : 0x1b9ac ≤ 0x1b658+e.bytes.length)
+    (rom : 0x1c008 ≤ 0x1bca0+e.bytes.length)
     (numbers : PolicyOp.Arith.InputCode e.text e.bytes e.addr policy byte source)
     (convert : ∀ side, PolicyOp.Number.Code (loadLinked e.text 0) policy side)
     (result : PolicyOp.Arith.ResultCode (loadLinked e.text 0) policy)

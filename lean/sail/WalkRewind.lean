@@ -25,19 +25,19 @@ def rewound (op : Alu) (w : Registers) (pos width : Nat) :=
   put (put (put t 10 n) 10 (op.left n 32)) 10 (extendWord op n)
 
 structure Revisit (code : List Insn) (start : Nat) : Prop where
-  increment : ∀ op w, runSegment code op 8 (start+27) w =
+  increment : ∀ op w, runSegment code op 8 (start+29) w =
     let t := ordinalSlot op w
     .read 1 (op.plus (t 15) 456) fun ord =>
       let next := op.plus ord 1
       .write 1 (op.plus (t 15) 456) (op.byte next) <|
       .write 1 (op.plus (w 10) 64) (op.byte next) <|
-      .tail (address (start+35)) (put (put t 11 ord) 11 next)
-  rewind : ∀ op w, runSegment code op 7 (start+35) w =
+      .tail (address (start+37)) (put (put t 11 ord) 11 next)
+  rewind : ∀ op w, runSegment code op 7 (start+37) w =
     .read 4 (op.plus (w 13) 28) fun pos =>
     .read 1 (op.plus (w 13) 33) fun width =>
       let t := rewound op w pos width
       .write 8 (op.plus (w 12) 16) (t 10) <|
-      .tail (address (start+159)) t
+      .tail (address (start+169)) t
 
 variable {domain : Nat → Prop} {v w : Registers} {pc p len start n j left fuel pos width : Nat}
   {m a : RAM} {s : Cpu} {text : List Nat} {ord : UInt8}
@@ -71,10 +71,10 @@ def advanced (v : Registers) (j : Nat) (ord : UInt8) (a : RAM) :=
 
 theorem Revisit.advance (code : Revisit (loadLinked text 0) start) (image : Link.Image text)
     (stack : Stack domain v) (machine : Ordinals v) (bound : j < 4)
-    (hit : Link.AtPC text domain s fuel (start+27) w a)
+    (hit : Link.AtPC text domain s fuel (start+29) w a)
     (regs : Loop v len n j w) (slot : readLE a 1 (v 12+j+456) = ord.toNat) :
     ∃ t, Restores (opened v len len) t ∧ t 13 = v 12+12*n ∧ t 12 = v 12 ∧
-      Link.AtPC text domain s (fuel+8) (start+35) t (advanced v j ord a) := by
+      Link.AtPC text domain s (fuel+8) (start+37) t (advanced v j ord a) := by
   have := stack.room
   have := machine.room
   have ix : ordinalSlot rv w 15 = v 12+j := by
@@ -102,7 +102,7 @@ theorem Revisit.advance (code : Revisit (loadLinked text 0) start) (image : Link
 
 theorem Revisit.back (code : Revisit (loadLinked text 0) start) (ranges : Ranges text start)
     (h : Caller domain v pc p len) (stack : Stack domain v) (small : n < 36)
-    (hit : Link.AtPC text domain s fuel (start+35) w a)
+    (hit : Link.AtPC text domain s fuel (start+37) w a)
     (keep : Restores (opened v len len) w) (same : SameSpills v a m)
     (addr : w 13 = v 12+12*n) (ptr : w 12 = v 12)
     (endPos : readLE a 4 (v 12+12*n+28) = pos)
@@ -112,7 +112,7 @@ theorem Revisit.back (code : Revisit (loadLinked text 0) start) (ranges : Ranges
   have narrow : pos < 2^32 := endPos ▸ read_fits a 4 (v 12+12*n+28)
   have value (op : Alu) :
       rewound op w pos width 10 = extendWord op (op.subWord (op.signed 32 pos) width) := rfl
-  have go : Link.AtPC text domain s (fuel+7) (start+159) (rewound rv w pos width)
+  have go : Link.AtPC text domain s (fuel+7) (start+169) (rewound rv w pos width)
       (storeLE a 8 (v 12+16) (pos-width)) := by
     apply hit.then_segment ranges.image (by decide)
     rw [code.rewind, addr, ptr,
@@ -134,7 +134,7 @@ def afterAgain (v : Registers) (n left j pos width : Nat) (ord : UInt8) (m : RAM
 theorem Revisit.again (code : Revisit (loadLinked text 0) start) (ranges : Ranges text start)
     (h : Caller domain v pc p len) (stack : Stack domain v) (machine : Ordinals v)
     (small : n < 36) (bound : j < 4) (regs : Loop v len n j w)
-    (hit : Link.AtPC text domain s fuel (start+27) w (counted v n left m))
+    (hit : Link.AtPC text domain s fuel (start+29) w (counted v n left m))
     (slot : readLE m 1 (v 12+j+456) = ord.toNat)
     (endPos : readLE m 4 (v 12+12*n+28) = pos)
     (size : readLE m 1 (v 12+12*n+33) = width) (fits : width ≤ pos) :

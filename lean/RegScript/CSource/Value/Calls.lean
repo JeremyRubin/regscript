@@ -34,6 +34,14 @@ def source (name : String) : Tree → Option Tree
     return sel
   | _ => none
 
+/-- Packed selectors use the high bit for a mode or a width bit. -/
+def maskedSource (name field : String) (arg : Tree) : Bool :=
+  match source name arg with
+  | some (.node "ImplicitCastExpr IntegralCast:uint8_t" [.node "BinaryOperator &:int" [
+      .node "ImplicitCastExpr IntegralCast:int" [x],.node "IntegerLiteral 127:int" []]]) =>
+      loaded field "uint8_t" x
+  | _ => false
+
 def debit : Tree → Option Tree
   | .node "CallExpr:_Bool" [
       .node "ImplicitCastExpr FunctionToPointerDecay:_Bool (*)(Machine *, size_t)"
@@ -76,7 +84,7 @@ def writeWord : Tree → Option Tree
       .node "ImplicitCastExpr FunctionToPointerDecay:_Bool (*)(Machine *, unsigned int, uint64_t, unsigned int, _Bool)"
         [.node "DeclRefExpr FunctionDecl write_uint:_Bool (Machine *, unsigned int, uint64_t, unsigned int, _Bool)" []],
       m,dst,value,w,.node "ImplicitCastExpr IntegralToBoolean:_Bool" [.node "IntegerLiteral 0:int" []]] => do
-    guard (machine m && destination dst && widened "width" w)
+    guard (machine m && destination dst && loaded "width" "unsigned int" w)
     return value
   | _ => none
 

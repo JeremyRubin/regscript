@@ -25,8 +25,8 @@ include handler
 theorem BaseHandler.extensionStatus
     (layout : ExtensionOp.Layout (loadLinked e.text 0) ext)
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
-    (frame : ExtensionOp.Frame e.domain t u (e.start+144) m)
-    (hit : Link.AtPC e.text e.domain s fuel (ext+518) u m) :
+    (frame : ExtensionOp.Frame e.domain t u (e.start+154) m)
+    (hit : Link.AtPC e.text e.domain s fuel (ext+530) u m) :
     AtStatus e.text e.domain s e.v e.caller e.pc m e.site e.owner (stepStatus (u 10)) := by
   obtain ⟨v, saved, value, done⟩ := frame.finish layout handler.move.image hit
   rw [← value]
@@ -35,8 +35,8 @@ theorem BaseHandler.extensionStatus
 theorem BaseHandler.extensionReject
     (layout : ExtensionOp.Layout (loadLinked e.text 0) ext)
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
-    (frame : ExtensionOp.Frame e.domain t u (e.start+144) m)
-    (status : u 10 = 0) (hit : Link.AtPC e.text e.domain s fuel (ext+518) u m)
+    (frame : ExtensionOp.Frame e.domain t u (e.start+154) m)
+    (status : u 10 = 0) (hit : Link.AtPC e.text e.domain s fuel (ext+530) u m)
     (kept : CallerBytes e.v e.workspace e.width e.owner (storageBytes e.dir) e.initial m) :
     e.result none s := by
   have returned := handler.extensionStatus layout caller frame hit
@@ -48,8 +48,8 @@ theorem BaseHandler.extensionReject
 theorem BaseHandler.extensionAccept
     (layout : ExtensionOp.Layout (loadLinked e.text 0) ext)
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
-    (frame : ExtensionOp.Frame e.domain t u (e.start+144) m)
-    (status : u 10 = 1) (hit : Link.AtPC e.text e.domain s fuel (ext+518) u m)
+    (frame : ExtensionOp.Frame e.domain t u (e.start+154) m)
+    (status : u 10 = 1) (hit : Link.AtPC e.text e.domain s fuel (ext+530) u m)
     (ready : WriteState e lengths storage k pos rest st m work calls cursor) :
     e.live (invariant e (Cells e lengths storage)) k pos rest st s := by
   have returned := handler.extensionStatus layout caller frame hit

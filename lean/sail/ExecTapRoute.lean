@@ -14,11 +14,11 @@ def args (op : Alu) (w : Registers) :=
   put (put (put w 10 (op.plus (w 8) 0)) 11 (op.plus (w 18) 0)) 12 (op.plus (w 9) 0)
 
 structure Route (code : List Insn) (ext start : Nat) : Prop where
-  setup : ∀ op w, runSegment code op 3 (ext+403) w =
-    .tail (address (ext+406)) (args op w)
-  call : Replay.callTarget code (ext+406) = some (address start)
-  done : ∀ w, runSegment code rv 1 (ext+408) w =
-    .tail (address (ext+518)) w
+  setup : ∀ op w, runSegment code op 3 (ext+430) w =
+    .tail (address (ext+433)) (args op w)
+  call : Replay.callTarget code (ext+433) = some (address start)
+  done : ∀ w, runSegment code rv 1 (ext+435) w =
+    .tail (address (ext+530)) w
 
 end
 

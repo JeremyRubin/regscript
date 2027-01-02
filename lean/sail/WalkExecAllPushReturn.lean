@@ -17,7 +17,7 @@ variable {e : Main} {lengths storage pos cursor pc : Nat} {st : State} {k : Scop
 
 theorem WriteState.acceptPush
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
-    (sp : e.v 2-writerDepth ≤ u 2 ∧ u 2+40 ≤ e.v 2)
+    (sp : e.v 2-writerDepth ≤ u 2 ∧ u 2+56 ≤ e.v 2)
     (result : Batch.CallResult e.text e.domain back u pc r true)
     (same : PushWrites e (u 2) r m)
     (data : Cells e lengths storage {st with banks := banks} r) :

@@ -31,9 +31,9 @@ theorem BaseHandler.joinCopyWrite
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (machine : v 10 = e.v 10) (dst : v 13 = b.toNat%16)
-    (active : ExtensionOp.Join.CopyCall e.domain t v (e.start+144) ext a)
+    (active : ExtensionOp.Join.CopyCall e.domain t v (e.start+154) ext a)
     (safe : ∀ i, ExtensionOp.base t+3800 ≤ i → i < t 2 → m i = a i)
-    (span : PolicyOp.Move.AtSpan e.text e.domain s v (ext+95) policy writer m ptr xs)
+    (span : PolicyOp.Move.AtSpan e.text e.domain s v (ext+130) policy writer m ptr xs)
     (source : SourcePointer e m lengths storage st xs ptr) (bound : xs.length ≤ 520) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s
       (writeValue st b xs) (e.live (invariant e (Cells e lengths storage)) k pos rest) := by
@@ -73,8 +73,8 @@ theorem BaseHandler.joinScalar
     (ready : WriteState e lengths storage k pos (sel::rest) st m work calls cursor)
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (machine : t 10 = e.v 10) (readerEq : t 11 = e.v 2+10088) (dst : t 13 = b.toNat%16)
-    (frame : ExtensionOp.Join.Tagged e.domain t u (e.start+144) m 1)
-    (hit : Link.AtPC e.text e.domain s fuel (ext+89) u m) :
+    (frame : ExtensionOp.Join.Tagged e.domain t u (e.start+154) m 1)
+    (hit : Link.AtPC e.text e.domain s fuel (ext+124) u m) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s
       ((SourceOp.value st.registers st.banks k.ids.head? sel).bind (writeValue st b))
       (e.live (invariant e (Cells e lengths storage)) k (pos+1) rest) := by
@@ -90,7 +90,7 @@ theorem BaseHandler.joinScalar
   have := entry.machine
   have mac := active.machine.trans machine
   have rd := active.reader.trans readerEq
-  have stack : PolicyOp.Stack e.domain q (ext+95) := by
+  have stack : PolicyOp.Stack e.domain q (ext+130) := by
     refine ⟨active.fits, active.link, by omega, ?_⟩
     intro i lo hi
     unfold PolicyOp.base at lo hi

@@ -41,15 +41,15 @@ private def test : Expr → Option (Nat → Bool)
 
 def assigned : Nat → Bool := (test HeaderArms.arms.policyKind).get (by rfl)
 
-/-- The imported TXGET and PATH TAPBRANCH test returns before any
+/-- The imported PATH TAPBRANCH test returns before any
 reserved-range check in both scan and execution mode. -/
-theorem assigned_eq (k : Nat) : assigned k = (decide (k = 0x30) || decide (k = 0x32)) := by rfl
+theorem assigned_eq (k : Nat) : assigned k = decide (k = 0x32) := by rfl
 
 /-- Project the shared fallback. The caller must check assigned first. -/
 def decodeMarker (p : Program) : Option (Nat → Bool) := do
   let .block [_,_,_,.branch slice _ .absent,.branch product _ .absent,
       .branch bank _ .absent,.branch marker
-        (.ret (.convert .integral "Outcome" (.enumVal "SUCCESS_MARKER"))) .absent,_,_] :=
+        (.ret (.convert .integral "Outcome" (.enumVal "SUCCESS_MARKER"))) .absent,_,_,_] :=
     p.body | none
   let s ← test slice
   let p ← test product
@@ -68,7 +68,7 @@ theorem marker_eq (k : Nat) : marker k = ReleaseControl.policyMarker k := by
   rfl
 
 theorem assigned_precedes_marker :
-    (!(assigned 0x30) && marker 0x30) = false ∧
+    (!(assigned 0x30) && marker 0x30) = true ∧
     (!(assigned 0x32) && marker 0x32) = false := by
   constructor <;> rfl
 

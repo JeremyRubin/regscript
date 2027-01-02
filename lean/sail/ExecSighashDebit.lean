@@ -1,5 +1,5 @@
 import ExecSighashFlagCode
-import ExecJoinBitsReadLength
+import ExecBaseCaller
 import ExecPolicyVerifyCharge
 import WalkCharges
 
@@ -20,7 +20,7 @@ variable {domain : Nat → Prop} {s : Cpu} {v w u : Registers} {m a : RAM}
 
 theorem abort (bytes : ByteCode (loadLinked text 0) start byte)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+365) w m) (active : ByteCaller domain v w pc m) :
+    (hit : Link.AtPC text domain s fuel (start+738) w m) (active : ByteCaller domain v w pc m) :
     PolicyOp.Answer text domain s v pc m false :=
   (active.temp 10 _ (by decide)).failed layout image
     (hit.then_tail image (by decide) (bytes.zero rv w)) rfl
@@ -33,29 +33,20 @@ private theorem subPrice (x : UInt32) (enough : 25 ≤ x.toNat) :
     show (25 : Nat).toUInt32.toNat = 25 from rfl]
   split <;> omega
 
-private theorem clearModifier (b : UInt8) :
-    rv.mask b.toNat (2^64-65) = (b &&& 0xbf).toNat := by
-  have small : b.toNat &&& 255 = b.toNat :=
-    (Nat.and_two_pow_sub_one_eq_mod b.toNat 8).trans (Nat.mod_eq_of_lt b.toNat_lt)
-  change b.toNat &&& (2^64-65) = _
-  rw [← small, Nat.and_assoc]
-  rfl
+/-- The physical byte represents two separate selectors. The logical
+    operand uses bit 6 for the instruction's position. -/
+def expanded (tag : UInt8) : UInt8 :=
+  if tag < 16 then tag % 4 + tag / 4 % 2 * 128 + tag / 8 * 64
+  else 16 + tag % 16 + (if tag < 32 then 0 else 64)
 
-private theorem selectRegister (src : UInt8) :
-    let i := rv.mask (rv.plus src.toNat (2^64-16)) 255
-    (14 < i ↔ ¬ (16 ≤ src.toNat ∧ src.toNat < 31)) ∧
-      ((16 ≤ src.toNat ∧ src.toNat < 31) → i = src.toNat-16) := by
-  have := src.toNat_lt
-  dsimp only
-  rw [show ∀ x, rv.mask x 255 = x%256 from fun x => Nat.and_two_pow_sub_one_eq_mod x 8]
-  simp only [rv, add]
-  omega
+def Unpositioned (w : Registers) (operand : UInt8) :=
+  w 21 ≥ w 20 ↔ (operand &&& 0x40 == 0) = true
 
 private theorem FlagCode.funds (code : FlagCode (loadLinked text 0) start source)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+131) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+87) w m)
     (active : ByteCaller domain v w pc m) (data : PolicyOp.VerifyMachine domain v m work) :
     Link.AtPC text domain s (fuel+3)
-      (if 25 ≤ work.remaining.toNat then start+134 else start+365)
+      (if 25 ≤ work.remaining.toNat then start+90 else start+738)
       (balanceRegs rv w work.remaining.toNat) m := by
   have := data.room
   apply hit.then_segment image (by decide)
@@ -75,40 +66,34 @@ private theorem FlagCode.funds (code : FlagCode (loadLinked text 0) start source
   split <;> split <;> first | omega | exact Link.Reaches.tail _ _ _ _
 
 private theorem FlagCode.charge (code : FlagCode (loadLinked text 0) start source)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+134) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+90) w m)
     (active : ByteCaller domain v w pc m) (data : PolicyOp.VerifyMachine domain v m work)
     (enough : 25 ≤ work.remaining.toNat) (left : w 10 = rv.signed 32 work.remaining.toNat)
     (slot : readLE m 1 (base v+8) = operand.toNat)
     (mapped : Mapped domain 1 (base v+8)) :
     let a := receipt v m (bodyCost work 25)
-    let src := operand &&& 0xbf
-    ∃ u, ByteCaller domain v u pc a ∧ u 14 = src.toNat ∧
-      ((16 ≤ src.toNat ∧ src.toNat < 31) → u 11 = src.toNat-16) ∧
-      Link.AtPC text domain s (fuel+11)
-        (if 16 ≤ src.toNat ∧ src.toNat < 31 then start+145 else start+155) u a := by
+    ∃ u, ByteCaller domain v u pc a ∧ u 20 = operand.toNat ∧ u 10 = 16 ∧
+      Link.AtPC text domain s (fuel+8)
+        (if operand.toNat < 16 then start+348 else start+98) u a := by
   have := data.room
   have := data.above
   have := active.stack.top
   have := active.stack.fits 2
   have fields (op : Alu) :
       let t := charged op w work.spent.toNat operand.toNat
-      t 15 = op.plus (op.signed 32 work.spent.toNat) 25 ∧
-      t 10 = op.plus (w 10) (2^64-25) ∧ t 13 = op.plus 0 14 ∧
-      t 14 = op.mask operand.toNat (2^64-65) ∧
-      t 11 = op.mask (op.plus (op.mask operand.toNat (2^64-65)) (2^64-16)) 255 :=
-    ⟨rfl,rfl,rfl,rfl,rfl⟩
-  obtain ⟨spent,balance,limit,mask,sel⟩ := fields rv
+      t 11 = op.plus (op.signed 32 work.spent.toNat) 25 ∧
+      t 12 = op.plus (w 10) (2^64-25) ∧ t 10 = op.plus 0 16 ∧
+      t 20 = operand.toNat := ⟨rfl,rfl,rfl,rfl⟩
+  obtain ⟨spent,balance,limit,tag⟩ := fields rv
   rw [left] at balance
-  rw [clearModifier] at mask sel
-  obtain ⟨test,index⟩ := selectRegister (operand &&& 0xbf)
   let t := charged rv w work.spent.toNat operand.toNat
   have live : ByteCaller domain v t pc m := by
+    refine ⟨?_,active.machine,active.dest,active.reader⟩
     unfold t charged
-    iterate 8 refine ByteCaller.temp ?_ _ _ (by decide)
-    exact active
+    iterate 5 refine Frame.put ?_ _ _ (by decide)
+    exact active.toFrame
   refine ⟨t,⟨live.toFrame.keep (Preserved.refl _) (fun i lo hi =>
-    receipt_outside _ _ _ _ (by omega)),live.machine,live.dest,live.reader⟩,mask,
-    fun h => sel.trans (index h),?_⟩
+    receipt_outside _ _ _ _ (by omega)),live.machine,live.dest,live.reader⟩,tag,rfl,?_⟩
   apply hit.then_segment image (by decide)
   rw [code.debit,active.machine,active.sp,
     show rv.plus (v 10) 16 = v 10+16 from Nat.mod_eq_of_lt (by omega),
@@ -117,8 +102,7 @@ private theorem FlagCode.charge (code : FlagCode (loadLinked text 0) start sourc
   refine Link.Reaches.load (fun i lo hi => data.mapped i (by omega) (by omega)) data.spent
     (.load mapped slot ?_)
   dsimp only
-  rw [spent,balance,limit,sel,show rv.plus 0 14 = 14 from rfl]
-  simp only [test,ite_not]
+  rw [spent,balance,limit,tag,show rv.plus 0 16 = 16 from rfl]
   refine Link.Reaches.store (PolicyOp.addPrice work.spent (by decide : 25 < 2^32))
     (.store (subPrice work.remaining enough) ?_)
   split <;> exact Link.Reaches.tail _ _ _ _
@@ -126,18 +110,15 @@ private theorem FlagCode.charge (code : FlagCode (loadLinked text 0) start sourc
 theorem FlagCode.pay (code : FlagCode (loadLinked text 0) start source)
     (bytes : ByteCode (loadLinked text 0) start byte)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+131) w m)
+    (hit : Link.AtPC text domain s fuel (start+87) w m)
     (active : ByteCaller domain v w pc m)
     (data : PolicyOp.VerifyMachine domain v m work)
     (slot : readLE m 1 (base v+8) = operand.toNat)
     (mapped : Mapped domain 1 (base v+8)) :
     if 25 ≤ work.remaining.toNat then
       let a := receipt v m (bodyCost work 25)
-      let src := operand &&& 0xbf
-      ∃ u n, ByteCaller domain v u pc a ∧ u 14 = src.toNat ∧
-        ((16 ≤ src.toNat ∧ src.toNat < 31) → u 11 = src.toNat-16) ∧
-        Link.AtPC text domain s n
-          (if 16 ≤ src.toNat ∧ src.toNat < 31 then start+145 else start+155) u a
+      ∃ u n, ByteCaller domain v u pc a ∧ u 20 = operand.toNat ∧ u 10 = 16 ∧
+        Link.AtPC text domain s n (if operand.toNat < 16 then start+348 else start+98) u a
     else PolicyOp.Answer text domain s v pc m false := by
   have funds := code.funds image hit active data
   have live : ByteCaller domain v (balanceRegs rv w work.remaining.toNat) pc m :=

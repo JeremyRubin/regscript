@@ -1,4 +1,5 @@
 import WalkExecAllPairModel
+import ExecHashEncoding
 import WalkExecAllOrdinaryFields
 import RegScript.Base
 import RegScript.Compute
@@ -15,14 +16,28 @@ set_option maxHeartbeats 900000
 
 theorem pathFields {b : UInt8} {args rest : Bytes}
     (initial : BaseOperands b args rest) (family : b.toNat/16 = 7) :
-    ∃ pre index mode packed node, args = [pre,index,mode,packed,node] := by
-  have scanned : Wire.fixed 5 (args++rest) = some (.op args rest) := by
+    ∃ f : HashOp.PathFields, args = f.wire := by
+  have size : args.length = pathWidth (args++rest) := by
     cases initial with
-    | shared _ read => simpa [Wire.frame, family] using read
+    | path _ width => exact width
+    | shared h _ => unfold sharedFamily at h; omega
     | _ => omega
-  have size := fixedWidth scanned
+  unfold pathWidth at size
+  split at size
+  · rename_i short
+    match args with
+    | [a,b,c,d] =>
+      refine ⟨⟨a,b,c,d,0⟩, ?_⟩
+      change 128 ≤ a at short
+      simp [HashOp.PathFields.wire, short]
+    | [] | [_] | [_,_] | [_,_,_] | _::_::_::_::_::_ =>
+      simp [List.length_cons] at size
+  rename_i long
   match args with
-  | [a,b,c,d,e] => exact ⟨a,b,c,d,e,rfl⟩
+  | [a,b,c,d,e] =>
+    refine ⟨⟨a,b,c,d,e⟩, ?_⟩
+    change ¬ 128 ≤ a at long
+    simp [HashOp.PathFields.wire, long]
   | [] | [_] | [_,_] | [_,_,_] | [_,_,_,_] | _::_::_::_::_::_::_ =>
     simp [List.length_cons] at size
 
@@ -76,10 +91,11 @@ def pathResult (ctx : VM.Context) (ord : Option Nat) (b preSel indexSel mode pac
       else none
 
 structure PathEffects (ctx : VM.Context) (effects : ReleaseControl.Effects State) : Prop where
-  run : ∀ (ords : List Nat) (pos : Nat) (b pre index mode packed node : UInt8) (st : State),
+  run : ∀ (ords : List Nat) (pos : Nat) (b : UInt8) (f : HashOp.PathFields) (st : State),
     b.toNat/16 = 7 → st.code = [] →
-    effects.ordinary ords pos b [pre,index,mode,packed,node] st =
-      pathResult ctx ords.head? b pre index mode packed node st
+    effects.ordinary ords pos b f.wire st =
+      if f.canonical then pathResult ctx ords.head? b f.pre f.index f.mode f.widths f.node st
+      else none
 
 private theorem pathHashSize {ctx : VM.Context} {input out : Bytes} {size : Nat}
     (fits : size ≤ 32) (ok : VM.hashN ctx size input = some out) : out.length = size := by

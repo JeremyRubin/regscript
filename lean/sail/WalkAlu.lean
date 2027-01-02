@@ -40,10 +40,10 @@ def classified (op : Alu) (w : Registers) (x y : Nat) :=
   put t 10 (op.plus (op.xor complete 1) 1)
 
 structure Code (code : List Insn) (start site byte : Nat) : Prop where
-  args : ∀ op w, runSegment code op 6 (start+238) w =
-    runSegment code op 2 (start+242) (Grouped.args op w)
-  call : Replay.callTarget code (start+242) = some (address site)
-  back : ∀ w, runSegment code rv 1 (start+244) w = .tail (address (start+144)) w
+  args : ∀ op w, runSegment code op 6 (start+234) w =
+    runSegment code op 2 (start+238) (Grouped.args op w)
+  call : Replay.callTarget code (start+238) = some (address site)
+  back : ∀ w, runSegment code rv 1 (start+240) w = .tail (address (start+154)) w
   push : layout.prologue code site
   first : ∀ op w, runSegment code op 8 (site+6) w =
     runSegment code op 2 (site+12) (Grouped.first op w)

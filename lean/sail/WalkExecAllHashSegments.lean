@@ -22,16 +22,16 @@ variable {e : Main} {v w t u : Registers} {s : Cpu} {m a z : RAM}
 structure HashSlots (e : Main) (v u : Registers) (slot : Nat) : Prop
     extends SegmentArgs e u where
   sp : u 2 = HashOp.base v
-  buffer : u 12 = HashOp.base v+184
+  buffer : u 12 = HashOp.base v+200
   dest : u 13 = HashOp.base v+slot
-  endCount : slot+8 ≤ 184
+  endCount : slot+8 ≤ 200
 
 theorem HashSlots.resume {ok : Bool}
     (slots : HashSlots e v u slot) (abi : BaseArgs e.v v e.start b)
-    (frame : HashOp.Active e.domain v u (e.start+265) m)
+    (frame : HashOp.Active e.domain v u (e.start+273) m)
     (answer : PolicyOp.Answer e.text e.domain s u pc a ok)
     (saved : SegmentSaved e u a m) :
-    ∃ n w, HashOp.Active e.domain v w (e.start+265) a ∧ w 10 = ok.toNat ∧ w 19 = u 19 ∧
+    ∃ n w, HashOp.Active e.domain v w (e.start+273) a ∧ w 10 = ok.toNat ∧ w 19 = u 19 ∧
       Link.AtPC e.text e.domain s n pc w a := by
   obtain ⟨n, w, held, status, hit⟩ := answer
   have := slots.sp

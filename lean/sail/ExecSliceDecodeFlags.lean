@@ -21,10 +21,10 @@ structure ScalarFields (w : Registers) (short : Bool) (ptr : Nat) (a b c : UInt8
   inferred : w 10 = Slice.usual a c
   flags : w 13 = rv.signed 8 a.toNat
   data : w 14 = ptr
-  length : w 18 = c.toNat
-  start : w 21 = b.toNat
+  length : w 20 = c.toNat
+  start : w 22 = b.toNat
   selector : w 11 = (a &&& (if short then 15 else 63)).toNat
-  bytes : w 22 = (decide (a ≥ 128)).toNat
+  bytes : w 23 = (decide (a ≥ 128)).toNat
   indexed : w 12%2 = (a &&& 64 != 0).toNat
 
 private theorem flagBits (a : UInt8) :
@@ -39,26 +39,26 @@ private theorem flagBits (a : UInt8) :
     rv.right (rv.left flags 56) 62 % 2 = (x &&& 64 != 0).toNat by decide +kernel) a.toFin
 
 private theorem DecodeCode.inferWidth (code : DecodeCode (loadLinked text 0) slice)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (slice+56) w m)
-    (active : Active domain v w pc m) (status : w 10 = 1)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (slice+98) w m)
+    (active : Tracked domain v w pc m) (status : w 10 = 1)
     (raw : Borrowed domain (base v) ptr count m (a::b::c::tail)) (room : 3 ≤ count) :
-    ∃ n t, Active domain v t pc m ∧ t 19 = w 19 ∧ t 10 = Slice.usual a c ∧
-      t 13 = rv.signed 8 a.toNat ∧ t 18 = c.toNat ∧ t 14 = ptr ∧
-      (Link.AtPC text domain s n (slice+65) t m ∨ Link.AtPC text domain s n (slice+70) t m) := by
+    ∃ n t, Tracked domain v t pc m ∧ t 19 = w 19 ∧ t 10 = Slice.usual a c ∧
+      t 13 = rv.signed 8 a.toNat ∧ t 20 = c.toNat ∧ t 14 = ptr ∧
+      (Link.AtPC text domain s n (slice+107) t m ∨ Link.AtPC text domain s n (slice+112) t m) := by
   have check := code.present w
   rw [status, if_neg (by decide)] at check
   let t := shortArgs rv w ptr a.toNat c.toNat
-  have held : Active domain v t pc m := by
+  have held : Tracked domain v t pc m := by
     unfold t shortArgs
-    iterate 4 refine Active.put ?_ _ _ (by decide)
+    iterate 4 refine Tracked.put ?_ _ _ (by decide)
     exact active
   have test : Link.AtPC text domain s (fuel+1+5)
-      (if 128 ≤ a.toNat then slice+65 else slice+62) t m := by
+      (if 128 ≤ a.toNat then slice+107 else slice+104) t m := by
     have := active.stack.top
     have := active.stack.fits 2
     have := raw.fits
     apply (hit.then_tail image (by decide) check).then_segment image (by decide)
-    rw [code.flags, active.sp, show rv.plus (base v) 0 = base v from Nat.mod_eq_of_lt (by omega)]
+    rw [code.flags, active.buffer]
     refine Link.Reaches.load raw.slot raw.pointer ?_
     rw [show rv.plus ptr 0 = ptr+0 from Nat.mod_eq_of_lt (by omega),
       show rv.plus ptr 2 = ptr+2 from Nat.mod_eq_of_lt (by omega)]
@@ -76,7 +76,7 @@ private theorem DecodeCode.inferWidth (code : DecodeCode (loadLinked text 0) sli
     exact ⟨_, _, held, rfl, Slice.byte_width a c bytes, rfl, rfl, rfl, .inl test⟩
   rw [if_neg bytes] at test
   have empty := code.empty t
-  rw [show t 18 = c.toNat from rfl] at empty
+  rw [show t 20 = c.toNat from rfl] at empty
   by_cases zero : c.toNat = 0
   · rw [if_pos zero] at empty
     have run := (test.then_tail image (by decide) empty).then_tail image (by decide) (code.unit rv t)
@@ -90,16 +90,16 @@ private theorem DecodeCode.inferWidth (code : DecodeCode (loadLinked text 0) sli
     Slice.bit_width a c bytes zero, rfl, rfl, rfl, .inl run⟩
 
 theorem DecodeCode.readFlags (code : DecodeCode (loadLinked text 0) slice)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (slice+56) w m)
-    (active : Active domain v w pc m) (status : w 10 = 1)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (slice+98) w m)
+    (active : Tracked domain v w pc m) (status : w 10 = 1)
     (kind : w 19 = if short then 48 else 0)
     (raw : Borrowed domain (base v) ptr count m (a::b::c::tail)) (room : 3 ≤ count) :
-    ∃ n t, Active domain v t pc m ∧ ScalarFields t short ptr a b c ∧
-      Link.AtPC text domain s n (if short then slice+79 else slice+95) t m := by
+    ∃ n t, Tracked domain v t pc m ∧ ScalarFields t short ptr a b c ∧
+      Link.AtPC text domain s n (if short then slice+121 else slice+137) t m := by
   obtain ⟨n, r, held, mode, width, flags, size, data, test⟩ :=
     code.inferWidth image hit active status raw room
   let t := put r 15 (rv.plus 0 48)
-  have branch : Link.AtPC text domain s (n+2) (if short then slice+72 else slice+67) t m := by
+  have branch : Link.AtPC text domain s (n+2) (if short then slice+114 else slice+109) t m := by
     have op : t 19 = if short then 48 else 0 := mode.trans kind
     have mask : t 15 = 48 := rfl
     unfold t at op mask
@@ -113,12 +113,12 @@ theorem DecodeCode.readFlags (code : DecodeCode (loadLinked text 0) slice)
     rw [op, mask] at go
     cases short <;> exact hit.then_tail image (by decide) go
   let u := put t 11 (if short then rv.plus 0 15 else rv.plus 0 63)
-  have setup : ∃ f, Link.AtPC text domain s f (slice+73) u m := by
+  have setup : ∃ f, Link.AtPC text domain s f (slice+115) u m := by
     cases short
     · exact ⟨_, branch.then_tail image (by decide) (code.longMask rv t)⟩
     exact ⟨_, branch.then_tail image (by decide) (code.shortMask rv t)⟩
   obtain ⟨cost, beginFlags⟩ := setup
-  have out : Link.AtPC text domain s (cost+6) (if short then slice+79 else slice+95)
+  have out : Link.AtPC text domain s (cost+6) (if short then slice+121 else slice+137)
       (prefixFields rv u b.toNat) m := by
     have := raw.fits
     apply beginFlags.then_segment image (by decide)
@@ -130,9 +130,9 @@ theorem DecodeCode.readFlags (code : DecodeCode (loadLinked text 0) slice)
     rw [show prefixFields rv u b.toNat 19 = if short then 48 else 0 from mode.trans kind,
       show prefixFields rv u b.toNat 15 = 48 from rfl]
     cases short <;> exact Link.Reaches.tail _ _ _ _
-  have live : Active domain v (prefixFields rv u b.toNat) pc m := by
+  have live : Tracked domain v (prefixFields rv u b.toNat) pc m := by
     unfold prefixFields u t
-    iterate 7 refine Active.put ?_ _ _ (by decide)
+    iterate 7 refine Tracked.put ?_ _ _ (by decide)
     exact held
   obtain ⟨lo, hi, bytes, index⟩ := flagBits a
   refine ⟨_, _, live, ⟨width, flags, data, size, rfl, ?_, ?_, ?_⟩, out⟩

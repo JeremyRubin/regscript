@@ -25,7 +25,7 @@ private theorem flagChecks (x : UInt8) :
 
 private theorem Shared.updateWidth (r : Shared text start ext byte take)
     (code : Stream (loadLinked text 0) ext byte)
-    (hit : Link.AtPC text domain s fuel (ext+210) w a)
+    (hit : Link.AtPC text domain s fuel (ext+237) w a)
     (h : Scan domain v u w pc p len start a m bs)
     (size : readLE a 1 (buf v 1237) = k+1)
     (field : readLE a 1 (buf v 1240) = b.toNat) (valid : 0 < b.toNat%8) :
@@ -33,7 +33,7 @@ private theorem Shared.updateWidth (r : Shared text start ext byte take)
       (framed bs (if k = 0 then
         (if b.toNat%8 < 7 then some (b.toNat%8-1) else longBytes bs) else none)) := by
   let z := put (put w 10 (k+1)) 11 (rv.plus 0 1)
-  have next : Link.AtPC text domain s (fuel+3) (if k+1 ≠ 1 then ext+517 else ext+213) z a := by
+  have next : Link.AtPC text domain s (fuel+3) (if k+1 ≠ 1 then ext+529 else ext+240) z a := by
     apply hit.then_segment r.exit_.image (by decide)
     rw [code.update, h.addr (pos := 1237) (by decide)]
     refine Link.Reaches.load (h.local (by decide)) size ?_
@@ -49,7 +49,7 @@ private theorem Shared.updateWidth (r : Shared text start ext byte take)
 
 theorem Shared.state (r : Shared text start ext byte take)
     (code : Stream (loadLinked text 0) ext byte)
-    (hit : Link.AtPC text domain s fuel (ext+201) w a)
+    (hit : Link.AtPC text domain s fuel (ext+228) w a)
     (h : Scan domain v u w pc p len start a m bs)
     (size : readLE a 1 (buf v 1237) = k+1)
     (field : readLE a 1 (buf v 1240) = b.toNat) (valid : 0 < b.toNat%8) :
@@ -61,7 +61,7 @@ theorem Shared.state (r : Shared text start ext byte take)
     obtain ⟨n, t, c, live, flag, keep, back⟩ := read
     let z := put (put t 10 (rv.signed 8 x.toNat)) 11 (rv.plus 0 (2^64-96))
     have next : Link.AtPC text domain s (n+3)
-        (if 128 ≤ x ∧ x &&& 127 = 32 then ext+517 else ext+209) z c := by
+        (if 128 ≤ x ∧ x &&& 127 = 32 then ext+529 else ext+236) z c := by
       apply back.then_segment r.exit_.image (by decide)
       rw [code.iv, live.addr (pos := 1236) (by decide)]
       refine Link.Reaches.load (live.local (by decide)) flag ?_

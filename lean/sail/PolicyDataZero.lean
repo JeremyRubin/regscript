@@ -23,17 +23,17 @@ theorem Linked.zero (release : Linked text bytes policy operand source writer ce
     (header : Mapped domain 24 (v 11)) (above : v 2 ≤ v 11) (below : v 11+24 ≤ v 10)
     (wire : Mapped domain len p) (input : OperandReader (v 11) p len m (sel::bs))
     (apart : p+len ≤ base v ∨ v 2 ≤ p)
-    (rom : Link.Rodata domain 0x1b658 bytes m)
-    (safe : 0x1b658+bytes.length ≤ base v-48 ∨ v 10+352 ≤ 0x1b658)
+    (rom : Link.Rodata domain 0x1bca0 bytes m)
+    (safe : 0x1bca0+bytes.length ≤ base v-48 ∨ v 10+352 ≤ 0x1bca0)
     (lo : 32 ≤ sel.toNat) (hi : sel.toNat < 48)
     (ws : Workspace domain v m d mask workspace width)
     (small : v 13 < 15) (ordinary : 2 ^ v 13 &&& mask = 0)
     (fits : RestrictedC.zeroLength sel.toNat ≤ width) :
     let xs := List.replicate (RestrictedC.zeroLength sel.toNat) (0 : UInt8)
     ∃ w : Registers, w 2 = base v ∧
-      let z := resolved v m len (sel::bs) 0x1b8ac xs.length
+      let z := resolved v m len (sel::bs) 0x1bf08 xs.length
       let final := CellWrite.residentRAM (CellWrite.saved w z) workspace width (v 13)
-        0x1b8ac xs.length
+        0x1bf08 xs.length
       Link.ThroughMoves text domain (Copied text domain v pc final (workspace+1036+2*v 13)
         (CellWrite.residentPtr workspace width (v 13)) xs) s := by
   have := stack.top

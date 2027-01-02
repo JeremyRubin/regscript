@@ -30,7 +30,7 @@ theorem WriteState.scalarSlice
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ e.workspace)
     (endPtr : e.workspace+(3080+15*e.width) < 2^64)
-    (rom : 0x1b9ac ≤ 0x1b658+e.bytes.length) (origin : e.addr = 0x1b658)
+    (rom : 0x1c008 ≤ 0x1bca0+e.bytes.length) (origin : e.addr = 0x1bca0)
     (caller : SliceCaller e t pc b m)
     (layout : SliceOp.Layout (loadLinked e.text 0) slice)
     (src : SliceOp.SourceCode (loadLinked e.text 0) slice source)
@@ -38,7 +38,7 @@ theorem WriteState.scalarSlice
     (pad : SliceOp.PadCode (loadLinked e.text 0) slice)
     (bits : SliceOp.BitsCode (loadLinked e.text 0) slice)
     (write : SliceOp.WriteCode (loadLinked e.text 0) slice writer)
-    (hit : Link.AtPC e.text e.domain s fuel (slice+122) w m)
+    (hit : Link.AtPC e.text e.domain s fuel (slice+199) w m)
     (live : SliceOp.Charged e.domain t w pc m f off)
     (scalar : f.program = false) (bound : off+f.length < 2^16)
     (positive : 0 < f.width) (max : f.width ≤ 255) (lenBound : f.length ≤ 255) :
@@ -80,18 +80,17 @@ theorem WriteState.scalarSlice
     have kept : ∀ i, i < SliceOp.base t ∨ t 2 ≤ i → a i = m i :=
       fun i away => SourceOp.output.keep (by omega)
     have apart : xs.length ≠ 0 → p+xs.length ≤ SliceOp.base t ∨ t 2 ≤ p := by
-      intro used
-      have safe := (ptr.retained ready.cells ctrl.entry space rom caller.sp caller.reader used).1
-      unfold PolicyOp.base at safe
+      intro _
+      have := ptr.outsideFrame ready.cells ctrl.entry space rom
       omega
     have := borrow.room
     obtain ⟨pointer, sizeSlot⟩ := SourceOp.output.fields (m := m) (v := u)
       (show p < 2^64 by omega) (show xs.length < 2^64 by omega)
     rw [out] at pointer sizeSlot
     have result := range.scalar pad bits write layout move.image reached held
-      ((saved 20 rfl).trans invoked.width) ((saved 18 rfl).trans invoked.length)
-      ((saved 21 rfl).trans invoked.start) ((saved 22 rfl).trans invoked.bytes)
-      ((saved 19 rfl).trans invoked.amount) one pointer sizeSlot borrow apart
+      ((saved 24 rfl).trans invoked.width) ((saved 20 rfl).trans invoked.length)
+      ((saved 22 rfl).trans invoked.start) ((saved 23 rfl).trans invoked.bytes)
+      ((saved 18 rfl).trans invoked.amount) one pointer sizeSlot borrow apart
       (ready.cells.sourceBound arena _ _ _ value) bound positive max lenBound
     apply result.map
     intro stateBack step
@@ -105,7 +104,9 @@ theorem WriteState.scalarSlice
       obtain ⟨q, z, call, same⟩ := step
       refine ⟨z, fun i away => (same i away).trans (kept i away), q, SliceOp.base t, call, ?_⟩
       have := sliceOut.length output
-      exact fun _ => Or.inl ⟨Nat.le_of_eq call.sp, by omega⟩
+      have := call.sp
+      have := call.stack.bottom_eq
+      exact fun _ => Or.inl ⟨by omega, by omega⟩
 
 end
 

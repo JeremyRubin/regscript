@@ -1,4 +1,5 @@
 import ExecJoinBitsShiftCode
+import ExecJoinBitsReadCode
 import ExecPolicyVerifyExit
 
 /-! For shifts below 64 the two right shifts test exactly the low
@@ -26,25 +27,26 @@ private theorem within (small : shift < 64) (low : b < 2^shift) :
     scale, Nat.mul_lt_mul_right pos, ← Nat.div_lt_iff_lt_mul pos, quotient]
 
 private theorem value (low : b < 2^shift) (fit : a*2^shift+b < 2^64) :
-    rv.join b (rv.left a shift) = a*2^shift+b := by
-  change b ||| ((a <<< shift) % 2^64) = _
-  rw [Nat.shiftLeft_eq, Nat.mod_eq_of_lt (by omega), Nat.or_comm,
+    rv.join (rv.left a shift) b = a*2^shift+b := by
+  change ((a <<< shift) % 2^64) ||| b = _
+  rw [Nat.shiftLeft_eq, Nat.mod_eq_of_lt (by omega),
     ← Nat.shiftLeft_eq, ← Nat.shiftLeft_add_eq_or_of_lt low]
 
 private theorem reject (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+688) w m) (held : Frame domain v w pc m)
+    (hit : Link.AtPC text domain s fuel (start+739) w m) (held : Frame domain v w pc m)
     (zero : w 10 = 0) : PolicyOp.Answer text domain s v pc m false := by
   obtain ⟨_, kept, result, done⟩ := held.finish layout image hit
   exact ⟨_, _, kept, result.trans zero, done⟩
 
 theorem shifted (code : JoinBitsShift (loadLinked text 0) start word)
     (layout : Layout (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+481) w m)
-    (active : ByteCaller domain v w pc m) (amount : w 11 = shift) (high : w 13 = a)
+    (hit : Link.AtPC text domain s fuel (start+525) w m)
+    (active : Writer domain v w pc m)
+    {l r x : UInt8} (fields : JoinFields w l r x) (amount : w 13 = shift) (high : w 11 = a)
     (low : w 12 = b) (small : shift < 64) :
     if b < 2^shift ∧ a*2^shift+b < 2^64 then
-      ∃ u n, ByteCaller domain v u pc m ∧ u 12 = a*2^shift+b ∧
-        Link.AtPC text domain s n (start+489) u m
+      ∃ u n, Writer domain v u pc m ∧ JoinFields u l r x ∧ u 12 = a*2^shift+b ∧
+        Link.AtPC text domain s n (start+533) u m
     else PolicyOp.Answer text domain s v pc m false := by
   let t := put (put w 14 (rv.right b shift)) 10 0
   have frame : Frame domain v t pc m :=
@@ -58,25 +60,25 @@ theorem shifted (code : JoinBitsShift (loadLinked text 0) start word)
   rw [amount, low, Nat.mod_eq_of_lt small] at test
   by_cases good : b < 2^shift
   · rw [if_neg (fun ne => ne (clean.mpr good))] at test
-    have next : Link.AtPC text domain s (fuel+3) (start+484) t m :=
+    have next : Link.AtPC text domain s (fuel+3) (start+528) t m :=
       hit.then_tail image (by decide) test
     let r := put (put t 14 (2^64-1)) 14 (rv.right (2^64-1) shift)
     have held : Frame domain v r pc m := (frame.put 14 _ (by decide)).put 14 _ (by decide)
     have check := code.high rv t
     dsimp only at check
-    rw [show t 11 = shift from amount, show t 13 = a from high, Nat.mod_eq_of_lt small,
+    rw [show t 13 = shift from amount, show t 11 = a from high, Nat.mod_eq_of_lt small,
       show rv.plus 0 (2^64-1) = 2^64-1 by rfl] at check
     by_cases fit : a*2^shift+b < 2^64
     · rw [if_pos ⟨good, fit⟩]
       rw [if_neg (Nat.not_lt_of_ge ((within small good).mpr fit))] at check
-      have passed : Link.AtPC text domain s (fuel+3+3) (start+487) r m :=
+      have passed : Link.AtPC text domain s (fuel+3+3) (start+531) r m :=
         next.then_tail image (by decide) check
       have combine := code.join rv r
       dsimp only at combine
-      rw [show r 11 = shift from amount, show r 13 = a from high, show r 12 = b from low,
+      rw [show r 13 = shift from amount, show r 11 = a from high, show r 12 = b from low,
         Nat.mod_eq_of_lt small, value good fit] at combine
       exact ⟨_, _, ⟨(held.put 10 _ (by decide)).put 12 _ (by decide), active.machine,
-        active.dest, active.reader⟩, rfl, passed.then_tail image (by decide) combine⟩
+        active.dest⟩, ⟨fields.raw, fields.high, fields.low⟩, rfl, passed.then_tail image (by decide) combine⟩
     rw [if_neg (fun h => fit h.2)]
     rw [if_pos (Nat.lt_of_not_ge (mt (within small good).mp fit))] at check
     exact reject layout image (next.then_tail image (by decide) check) held rfl

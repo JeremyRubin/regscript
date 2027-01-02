@@ -8,7 +8,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem equal_read_code : BaseOp.EqualRead code 4178 2345 2327 3392 := by
+theorem equal_read_code : BaseOp.EqualRead code 4483 2548 2530 3595 := by
   constructor <;> intros <;> first | rfl | decide +kernel | constructor <;> intros <;> rfl
 
 run_cmd auditExecution (allowPlatform := true)

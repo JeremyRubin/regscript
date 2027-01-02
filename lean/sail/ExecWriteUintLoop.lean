@@ -48,9 +48,9 @@ private theorem address_eq {base : Nat} (top : base+16 < 2^64) (small : k < 8) :
 
 private theorem branch {addr x : Nat} (stop : u 7 = 0 ↔ k = 0) :
     Link.Reaches domain
-      (.write 1 addr x (if u 7 = 0 then .tail (address (site+26)) u
-        else .tail (address (site+21)) u)) m
-      ⟨address (if k = 0 then site+26 else site+21), u, storeLE m 1 addr x⟩ := by
+      (.write 1 addr x (if u 7 = 0 then .tail (address (site+21)) u
+        else .tail (address (site+16)) u)) m
+      ⟨address (if k = 0 then site+21 else site+16), u, storeLE m 1 addr x⟩ := by
   refine Link.Reaches.store rfl ?_
   by_cases last : k = 0
   · rw [if_pos (stop.mpr last), if_pos last]
@@ -59,9 +59,9 @@ private theorem branch {addr x : Nat} (stop : u 7 = 0 ↔ k = 0) :
   exact Link.Reaches.tail _ _ _ _
 
 private theorem storeDigit (code : Code (loadLinked text 0) site writer) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (site+12) w m)
+    (hit : Link.AtPC text domain s fuel (site+7) w m)
     (stop : next rv w 7 = 0 ↔ k = 0) :
-    Link.AtPC text domain s (fuel+9) (if k = 0 then site+26 else site+21) (next rv w)
+    Link.AtPC text domain s (fuel+9) (if k = 0 then site+21 else site+16) (next rv w)
       (storeLE m 1 (rv.plus (target rv w) 0) (rv.byte (w 6))) := by
   apply hit.then_segment image (by decide)
   rw [code.digit]
@@ -71,19 +71,19 @@ private theorem storeDigit (code : Code (loadLinked text 0) site writer) (image 
 big-endian store. The word-sized sum with the negated width controls
 the loop exit even though a7 wraps after the final store. -/
 private theorem digitStep (code : Code (loadLinked text 0) site writer) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (site+21) w m)
+    (hit : Link.AtPC text domain s fuel (site+16) w m)
     (cur : Cursor domain v w pc m width)
     (dst : w 17 = k ∧ w 15+k+1 = width) (bound : width ≤ 8) (word : w 12 < 2^64) :
     let a := storeLE m 1 (v 2-16+k) (w 12%256)
     ∃ u, Cursor domain v u pc a width ∧ u 12 = w 12 >>> 8 ∧ u 6 = w 12 ∧
       (k ≠ 0 → u 17 = k-1 ∧ u 15+(k-1)+1 = width) ∧ Link.AtPC text domain s (fuel+3+2+9)
-        (if k = 0 then site+26 else site+21) u a := by
+        (if k = 0 then site+21 else site+16) u a := by
   have top := cur.valid 2
   have room := cur.room
   have select := code.select rv w
   rw [cur.big, if_neg (by simp)] at select
   let p := backwards rv w
-  have atDigit : Link.AtPC text domain s (fuel+3+2) (site+12) p m :=
+  have atDigit : Link.AtPC text domain s (fuel+3+2) (site+7) p m :=
     (hit.then_tail image (by decide) select).then_tail image (by decide) (code.big rv _)
   have same : p 6 = w 12 := Nat.mod_eq_of_lt word
   have index : p 12 = k := by
@@ -110,14 +110,14 @@ private theorem digitStep (code : Code (loadLinked text 0) site writer) (image :
   exact ⟨_, frame, value, high, advance, step⟩
 
 private theorem digits (code : Code (loadLinked text 0) site writer) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (site+21) w m)
+    (hit : Link.AtPC text domain s fuel (site+16) w m)
     (cur : Cursor domain v w pc m width)
     (dst : w 17 = k ∧ w 15+k+1 = width) (small : k < width) (bound : width ≤ 8)
     (value : w 12 = n >>> (8*(width-1-k))) (valid : n < 2^64) :
     ∃ f u a, Cursor domain v u pc a width ∧ u 6 = n >>> (8*(width-1)) ∧
       (∀ i, i < v 2-16 ∨ v 2-16+k < i → a i = m i) ∧
       (∀ j, j ≤ k → readLE a 1 (v 2-16+j) = (n >>> (8*(width-1-j)))%256) ∧
-      Link.AtPC text domain s f (site+26) u a := by
+      Link.AtPC text domain s f (site+21) u a := by
   induction k generalizing fuel w m with
   | zero =>
     have word : w 12 < 2^64 := by rw [value]; exact Nat.lt_of_le_of_lt (Nat.shiftRight_le _ _) valid
@@ -148,14 +148,14 @@ private theorem digits (code : Code (loadLinked text 0) site writer) (image : Li
     exact bytes j (by omega)
 
 theorem Code.loop (code : Code (loadLinked text 0) site writer) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (site+21) w m)
+    (hit : Link.AtPC text domain s fuel (site+16) w m)
     (cur : Cursor domain v w pc m width)
     (value : w 12 = n) (dst : w 17 = width-1 ∧ w 15 = 0)
     (positive : 1 ≤ width) (bound : width ≤ 8) (valid : n < 2^64) :
     ∃ f u a, Cursor domain v u pc a width ∧ u 6 = n >>> (8*(width-1)) ∧
       (∀ i, i < v 2-16 ∨ v 2 ≤ i → a i = m i) ∧
       SourceOp.Borrow domain a (v 2-16) (VM.bigEndian n width) ∧
-      Link.AtPC text domain s f (site+26) u a := by
+      Link.AtPC text domain s f (site+21) u a := by
   have := cur.room
   have := cur.valid 2
   obtain ⟨_, t, a, held, high, same, bytes, done⟩ :=

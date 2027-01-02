@@ -34,19 +34,19 @@ theorem BaseHandler.sighashFetch
     (code : CacheCode (loadLinked e.text 0) sites.base)
     (store : DigitsWrite (loadLinked e.text 0) sites.base writer)
     (write : StepWriter e lengths storage writer)
-    (abi : BaseArgs e.v t e.start b)
+    (abi : BaseArgs e.v t e.start b 423)
     (ready : WriteState e lengths storage k pos rest st m work calls cursor)
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (installed : InstalledServices e svc)
     (cache : SighashCache e.domain t m st.cache)
     (ok : (VM.CCrypto.sighashSlot flag).toNat < 7)
-    (live : BaseOp.Sighash.Live e.domain t u (e.start+265) m
+    (live : BaseOp.Sighash.Live e.domain t u (e.start+423) m
       ⟨(VM.CCrypto.sighashSlot flag).toNat, ok⟩)
-    (byte : u 14 = flag.toNat)
+    (byte : rv.mask (u 11) 255 = flag.toNat)
     (position : u 12 = rv.signed 32 st.cache.site.toNat)
     (hit : Link.AtPC e.text e.domain s fuel
       (if st.cache.mask &&& (1 <<< VM.CCrypto.sighashSlot flag) != 0 then
-        sites.base+434 else sites.base+439) u m) :
+        sites.base+493 else sites.base+498) u m) :
     ServiceRun svc (e.model (invariant e (Cells e lengths storage)) effects defs) s
       (sighashOutput svc.context b flag st)
       (e.live (invariant e (Cells e lengths storage)) k pos rest) := by

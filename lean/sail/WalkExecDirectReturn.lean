@@ -26,7 +26,7 @@ variable {cur f : Suspended} {fs gs : List Suspended} {l : Site}
   {b : UInt8} {bs : List UInt8} {calls : UInt32} {live : RoutineDepth.Frames}
 
 def WalkSpills (v : Registers) (a m : RAM) :=
-  ∀ k, (v 2 ≤ k+40 ∧ k < v 2 ∨ v 2+22472 ≤ k ∧ k < v 2+22576) → a k = m k
+  ∀ k, (v 2 ≤ k+56 ∧ k < v 2 ∨ v 2+22472 ≤ k ∧ k < v 2+22576) → a k = m k
 
 theorem WalkCaller.keep (c : WalkCaller domain v w t caller pc m site owner)
     (same : WalkSpills v a m) : WalkCaller domain v w t caller pc a site owner := by
@@ -37,7 +37,7 @@ theorem WalkCaller.keep (c : WalkCaller domain v w t caller pc m site owner)
 
 theorem WalkCaller.returned {ok : Bool} (c : WalkCaller domain v w t caller pc m site owner)
     (code : Layout text start l)
-    (out : Batch.CallResult text domain s (callee start t) (start+277) m ok) :
+    (out : Batch.CallResult text domain s (callee start t) (start+333) m ok) :
     AtStatus text domain s v caller pc m site owner (stepStatus ok.toNat) := by
   obtain ⟨_, r, preserved, value, back⟩ := out
   obtain ⟨_, held, status, step⟩ := code.branch.resume code.image back preserved

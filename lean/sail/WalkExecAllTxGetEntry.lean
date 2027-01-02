@@ -1,5 +1,5 @@
 import WalkExecAllExtensionByte
-import WalkExtendedSimple
+import WalkExtendedTx
 import WalkExecAllTxGetModel
 import WalkExecAllTransactionData
 
@@ -14,52 +14,44 @@ set_option maxHeartbeats 900000
 
 open ReleaseBatch ReleaseControl Verifier CSource.Charge
 
-variable {e : Main} {lengths storage slots start policy take reader writer cell ext word txget : Nat}
+variable {e : Main} {lengths storage slots start policy take reader writer cell ext word : Nat}
   {site : BatchId.Site} {sites : BaseSites} {defs : List Routine}
   {svc : Link.Services} {host : ReleaseMachine.Host}
   {k : Scope} {pos cursor fuel : Nat} {b field sel : UInt8} {args rest xs : Bytes} {work : Work}
   {calls : UInt32} {w t u v : Registers} {a m z : RAM} {s : Cpu} {st : State}
 
-theorem ExtensionEntry.txField
-    (h : ExtensionEntry e lengths storage k pos (field::rest) b st s a m work calls cursor
-      (ext+135) w t u)
-    (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
+theorem ExtensionEntry.txField {kind : UInt8}
+    (h : ExtensionEntry e lengths storage k pos rest b st s a m work calls cursor
+      (ext+46) w t u)
+    (image : Link.Image e.text)
     (simple : Extended.Simple (loadLinked e.text 0) ext sites.byte)
-    (known : field.toNat ≤ 14) :
-    ∃ q z, ExtensionEntry e lengths storage k (pos+1) rest b st s a z work calls cursor
-      (ext+430) w t q ∧ q 13 = field.toNat ∧ q 14 = ExtensionOp.TxGet.indexFlag (q 13) := by
-  obtain ⟨r, c, current, slot⟩ := h.readField handler simple.tx (by decide)
-  obtain ⟨n, hit⟩ := current.hit
-  let q := put (put r 13 field.toNat) 10 14
-  have next : Link.AtPC e.text e.domain s (n+3) (ext+415) q c := by
-    have := current.frame.stack.top
-    have := current.frame.stack.fits 2
-    apply hit.then_segment handler.move.image (by decide)
-    change Link.Reaches _ (runSegment _ rv 3 (ext+140) r) _ _
-    rw [simple.txField, current.frame.sp,
-      show rv.plus (ExtensionOp.base t) 1240 = ExtensionOp.base t+1240 from Nat.mod_eq_of_lt (by omega)]
-    refine Link.Reaches.load (fun i lo hi => current.frame.stack.mapped i (by omega) (by omega))
-      slot ?_
-    dsimp only
-    rw [show put (put r 13 field.toNat) 10 (rv.plus 0 14) 10 = 14 from rfl,if_pos known]
-    exact .tail _ _ _ _
-  obtain ⟨delta,flag,mode⟩ := simple.txIndex rv q field rfl (ExtensionOp.TxGet.indexFlag_eq field)
-  rw [if_pos (show q 19 = 0 from current.execute)] at mode
-  let shifted := put q 10 delta
-  have atFlag : Link.AtPC e.text e.domain s (n+3+2) (ext+429) shifted c :=
-    next.then_tail handler.move.image (by decide) mode
-  let dst := put shifted 14 (rv.ltU (shifted 10) 7)
-  have frame : ExtensionOp.Frame e.domain t dst (e.start+144) c := by
-    unfold dst shifted q
-    iterate 4 refine ExtensionOp.Frame.put ?_ _ _ (by decide)
-    exact current.frame
-  exact ⟨dst,c,⟨current.ready,current.caller,current.before,current.machine,current.reader,current.dst,frame,
-    current.state,current.dest,current.table,current.rd,current.execute,_,
-    atFlag.then_tail handler.move.image (by decide) (simple.txFlag rv _)⟩,rfl,flag⟩
+    (tag : u 12 = kind.toNat) (known : (kind % 16).toNat ≤ 14) :
+    ∃ q, ExtensionEntry e lengths storage k pos rest b st s a m work calls cursor
+      (ext+81) w t q (q 20) ∧ q 20 = (kind % 16).toNat ∧
+      rv.ltU (q 10) 7 = ExtensionOp.TxGet.indexFlag (q 20) := by
+  obtain ⟨n, hit⟩ := h.hit
+  let field := kind % 16
+  let z := put (put u 20 field.toNat) 10 (rv.plus 0 15)
+  have step := simple.txField rv u
+  dsimp only at step
+  rw [tag,Extended.txFieldMask] at step
+  change runSegment _ _ _ _ _ = if field.toNat ≠ 15 then .tail (address (ext+77)) z
+    else .tail (address (ext+49)) z at step
+  rw [if_pos (show field.toNat ≠ 15 by unfold field; omega)] at step
+  obtain ⟨delta,flag,mode⟩ := simple.txIndex rv z field rfl (ExtensionOp.TxGet.indexFlag_eq field)
+  rw [if_pos (show z 19 = 0 from h.execute)] at mode
+  let q := put z 10 delta
+  have held : ExtensionOp.Frame e.domain t q (e.start+154) m := by
+    unfold q z
+    iterate 3 refine ExtensionOp.Frame.put ?_ _ _ (by decide)
+    exact h.frame
+  exact ⟨q,⟨h.ready,h.caller,h.before,h.machine,h.reader,h.dst,held,
+    h.state,h.dest,rfl,h.rd,h.execute,_,
+    (hit.then_tail image (by decide) step).then_tail image (by decide) mode⟩,rfl,flag⟩
 
 theorem ExtensionEntry.txTable
     (h : ExtensionEntry e lengths storage k pos (args++rest) b st s a m work calls cursor
-      (ext+430) w t u)
+      (ext+81) w t u (u 20))
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (table : ∃ ptr, readLE a 8 (e.v 10+8) = ptr ∧ ServiceTable e svc a ptr) :
     ∃ ptr, ExtensionOp.Table e.text e.domain svc.transaction (u 8) ptr m ∧

@@ -26,19 +26,19 @@ private theorem signedByte (b : UInt8) : rv.mask (rv.signed 8 b.toNat) 255 = b.t
 
 theorem ExtensionEntry.trimTag {region : UInt8}
     (h : ExtensionEntry e lengths storage k pos (region::rest) b st s a m work calls cursor
-      (ext+69) w t u)
+      (ext+66) w t u)
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (simple : Extended.Simple (loadLinked e.text 0) ext sites.byte) :
-    ∃ q z, ExtensionEntry e lengths storage k (pos+1) rest b st s a z work calls cursor (ext+409)
+    ∃ q z, ExtensionEntry e lengths storage k (pos+1) rest b st s a z work calls cursor (ext+436)
       w t q ∧ rv.mask (q 10) 255 = region.toNat := by
   obtain ⟨r, c, current, slot⟩ := h.readField handler simple.trim (by decide)
   obtain ⟨n, hit⟩ := current.hit
   let q := put r 10 (rv.signed 8 region.toNat)
-  have next : Link.AtPC e.text e.domain s (n+2) (ext+409) q c := by
+  have next : Link.AtPC e.text e.domain s (n+2) (ext+436) q c := by
     have := current.frame.stack.top
     have := current.frame.stack.fits 2
     apply hit.then_segment handler.move.image (by decide)
-    change Link.Reaches _ (runSegment _ rv 2 (ext+74) r) _ _
+    change Link.Reaches _ (runSegment _ rv 2 (ext+71) r) _ _
     rw [simple.trimMode, current.frame.sp,
       show rv.plus (ExtensionOp.base t) 1240 = ExtensionOp.base t+1240 from Nat.mod_eq_of_lt (by omega)]
     refine Link.Reaches.load (fun i lo hi => current.frame.stack.mapped i (by omega) (by omega))

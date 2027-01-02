@@ -380,17 +380,21 @@ private theorem activeBound (ctx : TxGet.Context) (host : Host) :
   cases sel : opcode h bs with
   | none =>
     simp only [services, sel] at ok
-    cases step : Alu.operands h bs with
+    cases step : Extensions.Packing.operands h bs with
     | none => rw [step] at ok; contradiction
     | some pair =>
       rw [step] at ok
       exact b.ordinary os pc pair.1 pair.2 s t ok
   | some op =>
     simp only [services, sel] at ok
-    obtain ⟨⟨_,u⟩,applied,rest⟩ := Option.bind_eq_some_iff.mp ok
-    obtain ⟨_,_,same⟩ := Option.bind_eq_some_iff.mp rest
-    cases same
-    exact performBound op ctx host os.head? (h.toNat % 16) {s with code := bs} () _ applied
+    cases step : op.operands bs with
+    | none => rw [step] at ok; contradiction
+    | some fields =>
+      rw [step] at ok
+      obtain ⟨⟨_,u⟩,applied,rest⟩ := Option.bind_eq_some_iff.mp ok
+      obtain ⟨_,_,same⟩ := Option.bind_eq_some_iff.mp rest
+      cases same
+      exact performBound op ctx host os.head? (h.toNat % 16) {s with code := fields} () _ applied
 
 private theorem locatedBound {e : ReleaseControl.Effects State} (b : Budget e) (d : ReleaseControl.Directory) :
     Budget (e.located d) := by

@@ -1,3 +1,4 @@
+import WalkUnaryRoute
 import WalkExecDirectReturn
 import WalkExecAllOrdinaryFields
 
@@ -22,25 +23,35 @@ variable {domain : Nat → Prop} {v w t u caller : Registers} {s : Cpu} {m : RAM
   {program : List UInt8} {work : Work} {calls : UInt32} {b : UInt8}
   {cur : Suspended} {fs : List Suspended} {bs : List UInt8}
 
-theorem basePending (route : handler b = 167) : Pending b :=
+theorem basePending (route : handler b = 215) : Pending b :=
   by unfold Pending; rw [route]; decide
 
 structure BaseCode (text : List Nat) (start base : Nat) : Prop where
   exit : ScanExit text start
-  mode : ∀ w, runSegment (loadLinked text 0) rv 1 (start+167) w =
-    if w 8 = 0 then .tail (address (start+260)) w else .tail (address (start+168)) w
-  setup : ∀ op t, runSegment (loadLinked text 0) op 3 (start+260) t =
+  mode : ∀ w, runSegment (loadLinked text 0) rv 1 (start+215) w =
+    if w 8 = 0 then .tail (address (start+268)) w else .tail (address (start+216)) w
+  setup : ∀ op t, runSegment (loadLinked text 0) op 3 (start+268) t =
     let u := put (put t 10 (op.plus (t 19) 0)) 11 (op.plus (t 12) 0)
-    let u := put u 12 (op.plus (t 15) 0)
-    .tail (address (start+263)) u
-  call : Replay.callTarget (loadLinked text 0) (start+263) = some (address base)
-  back : ∀ op t, runSegment (loadLinked text 0) op 1 (start+265) t =
-    .tail (address (start+144)) t
+    let u := put u 12 (op.plus (t 16) 0)
+    .tail (address (start+271)) u
+  call : Replay.callTarget (loadLinked text 0) (start+271) = some (address base)
+  back : ∀ op t, runSegment (loadLinked text 0) op 1 (start+273) t =
+    .tail (address (start+154)) t
 
-structure BaseArgs (v t : Registers) (start : Nat) (b : UInt8) : Prop where
+  unary : Unary.Code (loadLinked text 0) start
+  flags : ∀ w, runSegment (loadLinked text 0) rv 1 (start+265) w =
+    if w 8 = 0 then .tail (address (start+418)) w else .tail (address (start+266)) w
+  flagSetup : ∀ op t, runSegment (loadLinked text 0) op 3 (start+418) t =
+    let u := put (put t 11 (op.plus (t 12) 0)) 12 (op.plus 0 13)
+    .tail (address (start+421)) (put u 10 (op.plus (t 19) 0))
+  flagCall : Replay.callTarget (loadLinked text 0) (start+421) = some (address base)
+  flagBack : ∀ op t, runSegment (loadLinked text 0) op 1 (start+423) t =
+    .tail (address (start+154)) t
+
+structure BaseArgs (v t : Registers) (start : Nat) (b : UInt8) (ret : Nat := 273) : Prop where
   fits : ∀ i, t i < 2^64
-  link : t 1 = address (start+265)
-  sp : t 2+96 = v 2
+  link : t 1 = address (start+ret)
+  sp : t 2+112 = v 2
   machine : t 10 = v 10
   reader : t 11 = v 2+10088
   op : t 12 = b.toNat / 16
@@ -48,22 +59,22 @@ structure BaseArgs (v t : Registers) (start : Nat) (b : UInt8) : Prop where
 
 private def transfer (op : Alu) (t : Registers) (start : Nat) :=
   let u := put (put t 10 (op.plus (t 19) 0)) 11 (op.plus (t 12) 0)
-  let u := put u 12 (op.plus (t 15) 0)
-  put u 1 (address (start+265))
+  let u := put u 12 (op.plus (t 16) 0)
+  put u 1 (address (start+273))
 
 private theorem values (op : Alu) (t : Registers) (start : Nat) :
     let u := transfer op t start
     u 10 = op.plus (t 19) 0 ∧ u 11 = op.plus (t 12) 0 ∧
-    u 12 = op.plus (t 15) 0 ∧ u 13 = t 13 := ⟨rfl,rfl,rfl,rfl⟩
+    u 12 = op.plus (t 16) 0 ∧ u 13 = t 13 := ⟨rfl,rfl,rfl,rfl⟩
 
 theorem Instruction.baseCall
     (step : Instruction text domain s v w caller pc m site start owner program count addr bytes
       work calls cur fs b bs)
-    (code : BaseCode text start base) (route : handler b = 167) :
+    (code : BaseCode text start base) (route : handler b = 215) :
     ∃ t fuel, WalkCaller domain v w t caller pc m site owner ∧ BaseArgs v t start b ∧
       Link.AtPC text domain s fuel base t m := by
   obtain ⟨_, t, stable, frame, hit⟩ := step.hit
-  have ne : b ≠ 0x50 := by rintro rfl; exact (by decide : handler 0x50 ≠ 167) route
+  have ne : b ≠ 0x50 := by rintro rfl; exact (by decide : handler 0x50 ≠ 215) route
   rw [route] at hit
   obtain ⟨mode, rd, upper, lower, machine, _⟩ :=
     stable.fields step.abi ne (by
@@ -92,16 +103,23 @@ theorem Instruction.baseCall
     exact Nat.mod_eq_of_lt (by have := b.toNat_lt; omega)
   rw [a3, lower, show lo b = b.toNat % 16 from Nat.and_two_pow_sub_one_eq_mod _ 4]
 
-theorem WalkCaller.baseReturn (saved : WalkCaller domain v w t caller pc m site owner)
-    (code : BaseCode text start base)
-    (kept : Preserved t u) (hit : Link.AtPC text domain s fuel (start+265) u m) :
+theorem WalkCaller.statusJump {ret : Nat} (saved : WalkCaller domain v w t caller pc m site owner)
+    (exit : ScanExit text start)
+    (jump : runSegment (loadLinked text 0) rv 1 ret u = .tail (address (start+154)) u)
+    (kept : Preserved t u) (hit : Link.AtPC text domain s fuel ret u m) :
     AtStatus text domain s v caller pc m site owner (stepStatus (u 10)) := by
-  have jump := hit.then_tail code.exit.image (by decide) (code.back rv u)
+  have jump := hit.then_tail exit.image (by decide) jump
   have frame := saved.inner.keep (t := u) (a := m) (fun i _ q => kept i q) (fun _ _ _ => rfl)
-  obtain ⟨_, _, same, value, out⟩ := code.exit.packed jump frame
+  obtain ⟨_, _, same, value, out⟩ := exit.packed jump frame
   have held : Restores w _ := fun i _ quiet => same i quiet
   exact ⟨_, _, out, saved.args.restored held out, saved.outer.steady (.ofRestores held),
     saved.call.toExecRegs.after held, value⟩
+
+theorem WalkCaller.baseReturn (saved : WalkCaller domain v w t caller pc m site owner)
+    (code : BaseCode text start base)
+    (kept : Preserved t u) (hit : Link.AtPC text domain s fuel (start+273) u m) :
+    AtStatus text domain s v caller pc m site owner (stepStatus (u 10)) :=
+  saved.statusJump code.exit (code.back rv u) kept hit
 
 end Preflight
 

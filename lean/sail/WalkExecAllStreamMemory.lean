@@ -75,7 +75,7 @@ theorem StreamOp.reject
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (code : ControlCode e.text e.bytes e.addr e.site e.start site policy take reader)
     (same : StreamChanges t z m)
-    (answer : PolicyOp.Answer e.text e.domain s t (e.start+541) z false) :
+    (answer : PolicyOp.Answer e.text e.domain s t (e.start+688) z false) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s none
       (e.live (invariant e (Cells e lengths storage)) k (pos+2) rest) := by
   have status := op.caller.packedPolicyStatus code.effect (op.spills entry same) answer

@@ -33,6 +33,7 @@ theorem programBytes.sound {program : List UInt8} {work : CSource.Charge.Work}
 example : programDecision [0,0x80,0xf8] = .inl false ∧
     programDecision [0,0x80,0xf8,0x20] = .inl true ∧
     programDecision [0,0xb0,0x15] = .inl true ∧
+    programDecision [0,0xb0,0x0b] = .inl true ∧
     programBytes [0,0xb0,0x15,0x80] = true := by decide +kernel
 
 -- A malformed directory is handled by preflight.
@@ -47,7 +48,7 @@ example : programBytes [0,0x52,0x15,0x52,0x11] = true := by decide +kernel
 
 -- A valid ALU or SIZE reaches execution outside the control classifier.
 example : programBytes [0,0x80,0,0] = false ∧
-    programBytes [0,0xb0,0x0b,0x11,0x52,0] = false := by decide +kernel
+    programBytes [0,0xd0,0xef,0x11,0x52,0] = false := by decide +kernel
 
 end
 

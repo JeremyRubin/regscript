@@ -28,7 +28,7 @@ theorem Stack.zeroPrefix (stack : Stack domain v pc) (bound : pad ≤ 255) :
   have := stack.fits 2
   refine ⟨by rw [List.length_replicate]; omega, ?_, ?_⟩
   · rw [List.length_replicate]
-    exact fun i lo hi => stack.mapped i lo (by omega)
+    exact fun i lo hi => stack.scratch i lo (by omega)
   intro i b found
   obtain ⟨inside, rfl⟩ := List.getElem?_eq_some_iff.mp found
   rw [List.length_replicate] at inside
@@ -44,7 +44,7 @@ theorem Stack.copied (stack : Stack domain v pc)
   have := stack.fits 2
   refine ⟨by rw [List.length_append, List.length_replicate]; omega, ?_, ?_⟩
   · rw [List.length_append, List.length_replicate]
-    exact fun i lo hi => stack.mapped i lo (by omega)
+    exact fun i lo hi => stack.scratch i lo (by omega)
   intro i b found
   by_cases inside : i < pad
   · rw [List.getElem?_append_left (by rw [List.length_replicate]; exact inside)] at found

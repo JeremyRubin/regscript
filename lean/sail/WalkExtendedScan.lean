@@ -30,9 +30,9 @@ private theorem directOpcode (op : extended b) :
         some (if hi x = 6 then .join else if hi x = 1 then .stream
           else if x = 0xcf then .loadPath else .trim) by decide +kernel) b.toFin op
   rw [← eq]
-  have other : b.toNat/16 ≠ 11 ∧ b.toNat/16 ≠ 2 :=
+  have other : b.toNat/16 ≠ 11 ∧ b.toNat/16 ≠ 13 :=
     (show ∀ i : Fin 256, let x := UInt8.ofFin i
-      extended x → x.toNat/16 ≠ 11 ∧ x.toNat/16 ≠ 2 by decide +kernel) b.toFin op
+      extended x → x.toNat/16 ≠ 11 ∧ x.toNat/16 ≠ 13 by decide +kernel) b.toFin op
   unfold opcode
   simp only [other.1, other.2, ↓reduceIte]
 
@@ -45,7 +45,7 @@ theorem Reader.scan {bytes : List Nat} {addr : Nat} (r : Reader text start ext b
     OperandStep text domain s v pc p len m
       (ReleaseRange.physical Extensions.reader dir current depth b bs) := by
   have loop : b ≠ 0x50 := by rintro rfl; exact (by decide : ¬ extended 0x50) op
-  have route : handler b = 139 := by rw [handler, if_neg loop, if_pos op]
+  have route : handler b = 149 := by rw [handler, if_neg loop, if_pos op]
   have normal : Pending b := by unfold Pending; rw [route]; decide
   obtain ⟨_, w, keep, frame, hit⟩ := headers.scan entry ram h input scan normal
     ⟨rom.toRodata, rom.protectedTable⟩
@@ -56,10 +56,10 @@ theorem Reader.scan {bytes : List Nat} {addr : Nat} (r : Reader text start ext b
     (frame.write 11 _ (by decide)).write 12 _ (by decide)
   have reader : rv.plus (w 12) 0 = v 12 := by
     rw [rd]; exact Nat.mod_eq_of_lt (h.fits 12)
-  have selector : rv.plus (w 14) 0 = b.toNat := by
+  have selector : rv.plus (w 15) 0 = b.toNat := by
     rw [tag]; exact Nat.mod_eq_of_lt (by have := b.toNat_lt; omega)
   rw [lo_eq] at dst
-  obtain ⟨_, _, _, _, live, _, done⟩ := r.dispatch r.route first held h (h.afterHeader input)
+  obtain ⟨_, _, _, _, live, _, _, done⟩ := r.dispatch r.route first held h (h.afterHeader input)
     h.consumedOutside reader selector dst (by omega) mode scan (.inl op)
   rw [physical dir current depth (directOpcode op)]
   unfold destination at done

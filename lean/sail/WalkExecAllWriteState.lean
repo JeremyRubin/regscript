@@ -42,7 +42,7 @@ def StepWriter (e : Main) (lengths storage writer : Nat) :=
   ∀ {k pos rest st m work calls cursor s u pc b p xs},
     WriteState e lengths storage k pos rest st m work calls cursor →
     WriteCall e s u m writer pc (b.toNat%16) p xs →
-    (e.v 2-writerDepth ≤ u 2 ∧ u 2+40 ≤ e.v 2) →
+    (e.v 2-writerDepth ≤ u 2 ∧ u 2+56 ≤ e.v 2) →
     WriterSource e u p xs → xs.length ≤ 520 →
     Link.ThroughMemory e.text e.domain
       (WriteOutcome e lengths storage k pos rest work calls cursor u pc m (writeValue st b xs)) s

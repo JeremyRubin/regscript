@@ -16,8 +16,8 @@ python3 demo/deque_signatures.py
 
 | Command | What the replay checks |
 | --- | --- |
-| `register_stream.py --bip` | Compiles the committed 167 bytes, recomputes the input sighash, verifies the standard SLH-DSA signature using a separate Python implementation, runs the register VM and compares the serialized witness hash and work counters |
-| `compact_wots.py` | Recomputes the 26 chain endpoints and executes the 90-byte verifier on the 577-byte witness |
+| `register_stream.py --bip` | Compiles the committed 157 bytes, recomputes the input sighash, verifies the standard SLH-DSA signature using a separate Python implementation, runs the register VM and compares the serialized witness hash and work counters |
+| `compact_wots.py` | Recomputes the 26 chain endpoints and executes the 86-byte verifier on the 573-byte witness |
 | `p2mr_hybrid_signatures.py` | Checks two signed witnesses for the same transaction and spent output, one through the compact Winternitz leaf and one through the standard SLH-DSA leaf |
 | `deque_signatures.py` | Reconstructs the 19 signed application witnesses, compares each serialized witness hash, then executes the RegScript program. Prints the example name, program bytes, witness-stream bytes and work spent. |
 
@@ -38,14 +38,14 @@ Pass one or more fixture names to select examples, such as
 | `compact-slh` | The VM verifies the 7,440-byte certified-directory signature. The replay also reconstructs and verifies the 7,856-byte standard signature using its certificate. |
 | `wots-04`, `wots-05`, `wots-08`, `wots-0c`, `wots-0e`, `wots-27`, `wots-28`, `wots-29` | Eight compact and short Winternitz profiles. |
 | `wct`, `wct-radix64`, `wct5`, `wct-fast`, `wct-cold` | The radix-128, radix-64, five-layer, grouped and cold-sign Winternitz code trees. |
-| `yukon-graph`, `yukon-fors` | The annex-free graph witness occupies 3,487 bytes and spends 5,452 ticks. The FORS witness occupies 4,535 bytes and spends 3,502 ticks. |
-| `ring` | The 561-byte RING verifier checks a 2,526-byte signature in a 3,128-byte raw witness or a 3,104-byte compact witness. |
-| `shrincs-stateful`, `shrincs-stateless` | The stateful and fallback leaves spend the same P2MR output with witnesses of 882 and 6,007 bytes. Each leaf embeds the `bitcoin0` context and fixes the signature indicator (`f7` or `ff`). |
+| `yukon-graph`, `yukon-fors` | The annex-free graph witness occupies 3,470 bytes and spends 5,377 ticks. The FORS witness occupies 4,526 bytes and spends 3,503 ticks. |
+| `ring` | The 532-byte RING verifier checks a 2,526-byte signature in a 3,099-byte raw witness or a 3,091-byte compact witness. |
+| `shrincs-stateful`, `shrincs-stateless` | The stateful and fallback leaves spend the same P2MR output with witnesses of 879 and 5,998 bytes. Each leaf embeds the `bitcoin0` context and fixes the signature indicator (`f7` or `ff`). |
 
-The unpadded FIPS example reports **167 program bytes, 8,062 witness
-bytes, 392 dispatched instructions and 7,815 ticks**. Its input
-receives 32,904 ticks and finishes with 25,089. The example signed
-with a 6,689-byte annex uses 7,964 ticks on its 14,754-byte witness.
+The unpadded FIPS example reports **157 program bytes, 8,052 witness
+bytes, 392 dispatched instructions and 8,007 ticks**. Its input
+receives 32,864 ticks and finishes with 24,857. The example signed
+with a 6,689-byte annex uses 7,450 ticks on its 14,744-byte witness.
 Both transactions use the same public key and the default memory layout.
 [Published vector](vectors/fips205_deque_spend.json) · [Application draft](../slh-dsa-sha2-128s-script.md)
 
@@ -276,7 +276,10 @@ field with its eight-byte little-endian byte length, including empty fields
 and each entry in a grouped pop. The prefixes count toward the 520-byte
 JOIN result limit and the SHA-256 compression charge.
 
-For `CHAIN`, pass `CHAIN_WITNESS` as the state to read exactly one
+The encoders `chain(dst, state, start, end, widths, *segments)` and
+`path(dst, prefix, index, mode, widths, node)` choose the shortest wire
+form. Pass the prefix selectors directly to `chain`. It derives the
+segment count. Use `CHAIN_WITNESS` as the state to read exactly one
 digest-width witness value, even if no rounds remain. Pass
 `chain_byte(register)` as the starting index to use one byte of that
 register at the innermost loop ordinal. These selectors are specific

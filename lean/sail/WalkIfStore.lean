@@ -20,27 +20,27 @@ variable {domain : Nat → Prop} {v u w t : Registers} {pc p len start byte comp
   {mid stop : Nat}
 
 theorem Reader.reject (r : Reader text start byte compact)
-    (hit : Link.AtPC text domain s fuel (start+144) w a) (live : Frame domain v pc w a)
+    (hit : Link.AtPC text domain s fuel (start+154) w a) (live : Frame domain v pc w a)
     (zero : w 10 = 0) : ScanReply text domain s v pc a (.inl .malformed) := by
   have out := r.exit_.packed hit live
   rw [zero] at out
   exact ⟨_,out,fun _ _ _ _ => rfl⟩
 
 theorem Reader.push (r : Reader text start byte compact)
-    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+233) w a)
+    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+317) w a)
     (live : Frame domain v pc w a) (stack : Stack domain v)
-    (rd : w 10 = v 12) (limit : w 19 = mid) (small : n < 36)
+    (rd : w 9 = v 12) (limit : w 19 = mid) (small : n < 36)
     (depth : readLE a 4 (v 12+460) = n) :
     More text domain s v pc (deepen v n (storeLE a 8 (v 12+8) mid)) := by
   let t := pushedRegs rv w n
-  have inc : rv.low (t 11) = n+1 :=
+  have inc : rv.low (t 10) = n+1 :=
     (show ∀ i : Fin 36, rv.low (rv.plus (rv.signed 32 i.val) 1) = i.val+1
       by decide +kernel) ⟨n,small⟩
   have := stack.room
   have := stack.apart
   have := h.top
   have := live.sp
-  have next : Link.AtPC text domain s (fuel+5) (start+346) t
+  have next : Link.AtPC text domain s (fuel+5) (start+355) t
       (deepen v n (storeLE a 8 (v 12+8) mid)) := by
     apply hit.then_segment r.exit_.image (by decide)
     rw [r.entry.push, rd, limit,
@@ -59,17 +59,17 @@ theorem Reader.push (r : Reader text start byte compact)
     (kept.write 10 _ (by decide))
 
 theorem Reader.accept (r : Reader text start byte compact)
-    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+230) w a)
+    (h : Caller domain v pc p len) (hit : Link.AtPC text domain s fuel (start+314) w a)
     (live : Frame domain v pc w a) (stack : Stack domain v)
-    (apart : v 12+472 ≤ v 2-4000 ∨ v 2 ≤ v 12)
+    (apart : v 12+472 ≤ v 2-4016 ∨ v 2 ≤ v 12)
     (small : fs.length < 36) (fits : len < 2^32) (fields : ScanStack v a fs)
-    (slot : w 14 = v 12+12*fs.length) (rd : w 10 = v 12) (limit : w 11 = len)
-    (resume : w 12 = pos+yes+no) (splitPC : w 19 = pos+yes)
+    (slot : w 21 = v 12+12*fs.length) (rd : w 9 = v 12) (limit : w 10 = len)
+    (resume : w 20 = pos+yes+no) (splitPC : w 19 = pos+yes)
     (within : pos+yes+no ≤ len) (cursor : readLE a 8 (v 12+16) = pos) :
     Advances text domain s v pc a (pushed pos len yes no fs) := by
   let z := recordSlot v fs.length len (pos+yes+no) a
   have := stack.room
-  have done : Link.AtPC text domain s (fuel+3) (start+233) w z := by
+  have done : Link.AtPC text domain s (fuel+3) (start+317) w z := by
     apply hit.then_segment r.exit_.image (by decide)
     rw [r.entry.save, slot, limit, resume,
       show rv.plus (v 12+12*fs.length) 24 = v 12+12*fs.length+24 from Nat.mod_eq_of_lt (by omega),

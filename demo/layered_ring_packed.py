@@ -6,8 +6,8 @@ from layered_ring_program import (
 )
 from register_deque import BankOp, bank_op
 from register_encoding import (
-    Reduction, branch as conditional, constant, digits as digits_of, hash_segments,
-    policy_op, reduce_bytes, slice_value, verify, verify_equal, zeros,
+    Reduction, branch as conditional, chain, constant, digits as digits_of, hash_segments, join_bits,
+    path, policy_op, reduce_bytes, sighash, slice_value, verify, verify_equal, zeros,
 )
 from register_fips205 import ITERATION, byte, emit, static_repeat
 from register_policy import PolicyOp, WordFormat, word
@@ -34,7 +34,7 @@ def _decode_challenge():
     # BREAD counts backwards from (4,4), turning both base-five digits
     # into complementary chain starts.
     load_pairs = static_repeat(5, policy_op(PolicyOp.MOVE, lookup, ITERATION),
-        static_repeat(5, emit(Op.JOIN_BITS, STACK_DEST, lookup, ITERATION, 8, 2)))
+        static_repeat(5, join_bits(STACK_DEST, lookup, ITERATION, 8, 2)))
     # Each extracted pair sits above the table, so BREAD skips the pairs
     # already extracted. A field of 25 or greater runs past the stack.
     pairs = static_repeat(18,
@@ -49,12 +49,12 @@ def _decode_challenge():
         policy_op(PolicyOp.SUB, fifth, byte(5 * CHAIN_END - BLOCK_SUM), fifth),
         # JOIN_BITS consumes a big-endian field. CHAIN rejects starts above 4.
         policy_op(PolicyOp.BYTEREV, fifth, fifth),
-        emit(Op.JOIN_BITS, STACK_DEST, four, fifth, 8, 5))
+        join_bits(STACK_DEST, four, fifth, 8, 5))
 
     return b"".join((
         _challenge_header(),
         # Keep the top index in PATH byte order throughout the walk.
-        emit(Op.JOIN_BITS, top_index, second_index, first_index, 8, 8),
+        join_bits(top_index, second_index, first_index, 8, 8),
         # Only the first 44 of these bits select ring edges.
         slice_value(branches, digest, 79, 48, 6),
         load_pairs, pairs, emit(Op.JOIN, lookup, 1, stack_items(18)), blocks,
@@ -74,7 +74,7 @@ def _ring(ring_seed):
     bind_top = verify_equal(index, top_index)
 
     def finish_sibling(at):
-        return emit(Op.CHAIN, opening, opening, digit, CHAIN_END, widths, len(chain_prefix) + 1, *chain_prefix, at)
+        return chain(opening, opening, digit, CHAIN_END, widths, *chain_prefix, at)
 
     def merge(left, right):
         return hash_segments(node, N, *merge_prefix, encoded_index, left, right)
@@ -96,7 +96,7 @@ def _ring(ring_seed):
         finish_sibling(sibling_index), merge(node, opening)))
     walk = static_repeat(DEPTH,
         slice_value(branch, branches, 0, 1, 8, indexed=True),
-        emit(Op.CHAIN, node, node, byte(0), CHAIN_END, widths, len(chain_prefix) + 1, *chain_prefix, encoded_index),
+        chain(node, node, byte(0), CHAIN_END, widths, *chain_prefix, encoded_index),
         emit(Op.READ, opening, N),
         slice_value(digit, starts, 1, 1, 1, byte_units=True, indexed=True),
         slice_value(offset, offsets, 0, 2, 8, byte_units=True, indexed=True),
@@ -117,11 +117,11 @@ def _ring(ring_seed):
         constant(offsets, table),
         emit(Op.READ, node, N),
         slice_value(digit, starts, 0, 1, 1, byte_units=True),
-        emit(Op.CHAIN, node, node, digit, CHAIN_END, widths, 3, byte(1), base, encoded_index),
+        chain(node, node, digit, CHAIN_END, widths, byte(1), base, encoded_index),
         hash_segments(node, N, byte(2), base, encoded_index, node),
         walk, policy_op(PolicyOp.BYTEREV, index, index), bind_top,
         emit(Op.JOIN, base, 2, byte(5), base),
-        emit(Op.PATH, node, base, top_index, PATH_DEPTH, hash_widths(2, N), node),
+        path(node, base, top_index, PATH_DEPTH, hash_widths(2, N), node),
         bank_op(BankOp.POP, 1, position)))
 
 
@@ -133,13 +133,13 @@ def _hypertree(upper_seed, root):
     chains = static_repeat(tree.lanes,
         slice_value(start, digits, 0, 1, 1, byte_units=True, indexed=True),
         emit(Op.READ, opening, N),
-        emit(Op.CHAIN, STACK_DEST, opening, start, end, hash_widths(1, N), 2, address, ITERATION))
+        chain(STACK_DEST, opening, start, end, hash_widths(1, N), address, ITERATION))
 
-    def path(height):
-        return emit(Op.PATH, node, context, leaf, height, hash_widths(tree.coordinate_bytes, N), node)
+    def layer_path(height):
+        return path(node, context, leaf, height, hash_widths(tree.coordinate_bytes, N), node)
 
     is_top = policy_op(PolicyOp.NUMEQUAL, temp, ITERATION, byte(tree.layers - 1))
-    merkle_path = is_top + conditional(temp, path(tree.top_height), path(tree.height))
+    merkle_path = is_top + conditional(temp, layer_path(tree.top_height), layer_path(tree.height))
     address_context = emit(Op.JOIN, context, 5, byte(14), seed, ITERATION, zeros(3), position)
     layers = static_repeat(tree.layers,
         slice_value(leaf, position, 40 - tree.height, tree.height, tree.coordinate_bytes),
@@ -165,6 +165,6 @@ def program(ring_seed, upper_seed, root):
     return b"".join((
         constant(prefix, CHALLENGE_DOMAIN + ring_seed),
         emit(Op.READ, randomizer, N), emit(Op.READ, counter, 4),
-        emit(Op.SIGHASH, message, 0),
+        sighash(message, 0),
         hash_segments(digest, 32, prefix, randomizer, counter, message),
         _decode_challenge(), _ring(ring_seed), _hypertree(upper_seed, root)))

@@ -72,7 +72,7 @@ def ordered(code, instructions, only_add):
         elif op == "MULADD":
             result[start + 3:start + 5] = sorted(b[3:5])
             result[start + 5:start + 7] = sorted(b[5:7])
-        elif op == "REDUCE" and b[3] & 128:
+        elif op == "REDUCE" and not (b[1] & 128) and b[3] & 128:
             result[start + 1:start + 3] = sorted(b[1:3])
         elif op == "VERIFY_EQUAL" and b[1] in REGS and (b[0] & 15) > b[1]:
             result[start:start + 2] = (0xc0 + b[1], b[0] & 15)
@@ -97,11 +97,11 @@ def count_sites(instructions):
             hits["JOIN one scalar"] += 1
         elif op == "SIGHASH":
             hits["DEFAULT" if b[1] == 0 else "other SIGHASH"] += 1
-        elif op == "BYTEREV" and b[2] == (b[0] & 15):
+        elif op == "BYTEREV" and len(b) == 2 and (b[1] & 15) == (b[0] & 15):
             hits["in-place BYTEREV"] += 1
-        elif op == "REDUCE" and b[3] < 8 and b[2] < 32:
+        elif op == "REDUCE" and b[1] & 128:
             hits["L1 literal under 32"] += 1
-        elif op == "DIGITS" and b[3] == 0 and b[1] >> 1 in REGS:
+        elif op == "DIGITS" and 0x62 <= b[1] < 0x80:
             hits["DIGITS register offset 0"] += 1
         elif op == "BWRITE" and b[2] < 8:
             hits["m0..7 BWRITE"] += 1

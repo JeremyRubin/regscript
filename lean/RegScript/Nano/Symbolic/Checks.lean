@@ -108,7 +108,7 @@ private def hashed : Bytes := [0,0,1,0x11,32,0,0xc1,0x81,0x6e]
 #guard (compileRows digestContext hashed 1 10000).rows.size < 4000
 
 -- Read the expected digest and compare against SIGHASH_ALL at site 3.
-private def signing : Bytes := [0,0,32,0xd1,0x41,0xc0,1]
+private def signing : Bytes := [0,0,32,0xd1,0x09,0xc0,1]
 
 private def tx : Host.Tx :=
   ⟨2,0,[⟨Vector.replicate 32 0,0,⟨100,[]⟩,1⟩],[⟨90,[1]⟩]⟩
@@ -132,18 +132,18 @@ private def active (program : Bytes) (w : Vector UInt8 n)
     (path : Option Extensions.TxGet.AuthenticatedPath := none) : Bool :=
   (Spend.compileRows tx 0 (fun _ => path) program none n 1000).eval w == some true
 
-#guard !active [0,0xb0,0x30,0,0x52,0x20] #v[]
-#guard !active [0,0xb0,0x30,13,0x52,0x20] #v[]
-#guard !active [0,0xb0,0x30,14,0x52,0x20] #v[]
-#guard active [0,0xb0,0x30,15,0x52,0x20] #v[]
-#guard !active [0,0x20,0xff,16,0x52,0x20] #v[]
-#guard active [0,0x20,0xff,23,0x52,0x20] #v[]
+#guard !active [0,0xd0,0x40,0x52,0x20] #v[]
+#guard !active [0,0xd0,0x4d,0x52,0x20] #v[]
+#guard !active [0,0xd0,0x4e,0x52,0x20] #v[]
+#guard active [0,0xd0,0x4f,0x52,0x20] #v[]
+#guard !active [0,0xd0,0x38,0x52,0x20] #v[]
+#guard active [0,0xd0,0x3f,0x52,0x20] #v[]
 #guard !active [0,0x53,0x11,0,2,0xcf,0] #v[]
 
 -- The indexed start is a witness byte. A zero-round CHAIN still consumes
 -- the next byte, and its value is checked after the loop.
 private def directChain : Bytes :=
-  [0,0,1,0x50,0,6,0xe1,0xff,0x31,0,0,0,0xc1,0x81,0x42]
+  [0,0,1,0x50,0,5,0xe1,0x8f,0x31,0,0,0xc1,0x81,0x42]
 
 #guard active directChain #v[0,0x42]
 #guard !active directChain #v[1,0x42]
@@ -153,7 +153,7 @@ private def directChain : Bytes :=
 -- A framed update from SPECSTR IV and an ordinary update over FRAMED
 -- JOIN should preserve the identical encoded continuation.
 private def framedUpdate : Bytes :=
-  [0,0x20,0xff,16,1,1,0x12,0,0xc2,0,1,0x63,0x81,1,0x14,0,2,0,3,0xc2,4]
+  [0,0xd0,0x38,1,1,0x12,0,0xc2,0,1,0x63,0x81,1,0x14,0,2,0,3,0xc2,4]
 
 #guard active framedUpdate #v[0x42]
 
@@ -170,7 +170,7 @@ private def emptyPath : Extensions.TxGet.AuthenticatedPath :=
 -- A path service that authenticates the leaf at depth zero suffices
 -- for a zero-depth fold. A missing service fails on the same program.
 private def rootOnly : Bytes :=
-  [1,32,128,1,0xb0,0x30,6,0x10,0xcf,0,0x10,0xb2,0x32,0,0,0x10,0xc2,0,0x5f,0x80]
+  [1,32,128,1,0xd0,0x46,0x10,0xcf,0,0x10,0xb2,0x32,0,0,0x10,0xc2,0,0x5f,0x80]
 
 #guard active rootOnly #v[] (some emptyPath)
 #guard !active rootOnly #v[]
@@ -275,13 +275,13 @@ private def repeatedChoice : Bytes :=
   [0,0x50,5,body.length.toUInt8] ++ body
 
 -- A predicate-producing instruction before each IF must not fork the
--- machine before the join can run. NOT writes an eight-byte word.
+-- machine before the join can run. L0 against zero writes a word.
 private def computedChoice : Bytes :=
-  let body := [0,1,0xb0,10,0] ++ (compareZero 1).drop 3
+  let body := [0,1,0xa0,0,0,15] ++ (compareZero 1).drop 3
   [0,0x50,5,body.length.toUInt8] ++ body
 
 #guard joined computedChoice 6
-#guard replay computedChoice [(#v[1,2,3,4,5,128],true),(#v[1,2,3,4,0,128],false)]
+#guard replay computedChoice [(#v[0,0,0,0,0,0],true),(#v[0,0,0,0,128,0],false)]
 
 #guard joined repeatedChoice 48
 #guard replay repeatedChoice [(Vector.replicate 48 0,true),

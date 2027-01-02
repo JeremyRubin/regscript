@@ -59,7 +59,7 @@ theorem BaseHandler.curveReject
     (call : EffectCall e.v t e.start 35) (held : PolicyRead e.v m z)
     (scratch : PolicyOp.Pair.Scratch t src m)
     (debit : h = src ∨ ∃ next, h = receipt t src next)
-    (answer : PolicyOp.Answer e.text e.domain back t (e.start+426) h false) :
+    (answer : PolicyOp.Answer e.text e.domain back t (e.start+602) h false) :
     e.result none back := by
   obtain ⟨read, spills⟩ := curveReads handler.ctrl.entry call held scratch debit
   have code := handler.control
@@ -76,7 +76,7 @@ theorem BaseHandler.curveFinish
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (call : EffectCall e.v t e.start 35) (held : PolicyRead e.v m z)
     (enough : cost ≤ (dispatchState st).remaining)
-    (answer : PolicyOp.Answer e.text e.domain back t (e.start+426) r true)
+    (answer : PolicyOp.Answer e.text e.domain back t (e.start+602) r true)
     (current : readLE h 8 (t 11+16) = pos+1+(args++rest).length-rest.length)
     (scratch : PolicyOp.Pair.Scratch t src m)
     (charge : h = src ∧ cost = 0 ∨ h = receipt t src (bodyCost (Batch.unitCost work) cost))

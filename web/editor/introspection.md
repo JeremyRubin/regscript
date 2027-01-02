@@ -2,7 +2,7 @@
 
 A vault commits to a payout and gives its recovery key six blocks to
 intervene before the withdrawal. In the RegScript example, the trigger
-and withdrawal witnesses take **780 bytes** together in raw form. The proposed
+and withdrawal witnesses take **763 bytes** together in raw form. The proposed
 Tapscript vault takes **316 bytes** for those two inputs because its
 opcodes handle the tree update and payout template directly.
 
@@ -30,9 +30,9 @@ trigger also executes. `DEADCODE!` holds the delay and payout instructions
 needed only by the withdrawal. `SLICE ... PROGRAM` reads those four parts;
 `JOIN` inserts the chosen payout key, and `SPECSTR TapLeaf` supplies the
 hash tag. Step past `JOIN` in the debugger to inspect the leaf preimage.
-This version saves 20 raw program bytes (274 versus 294). Compact Zstd
-reduces the literal trigger to a 252-byte program item. The encoder keeps
-the 274-byte version raw.
+This version saves 17 raw program bytes (263 versus 280). Compact Zstd
+reduces the literal trigger to a 241-byte program item. The encoder keeps
+the 263-byte version raw.
 The published withdrawal fixture spends the literal trigger's output;
 the new trigger signs a separate transaction with the same pending script.
 
@@ -45,11 +45,11 @@ smaller in this comparison. [BIP 345](https://bitcoin.org/bip/345/)
 
 GSR's `OP_TX` reads the spent amount, outputs, and other transaction fields
 directly. The RegScript trigger still needs 104 bytes of input data in its
-witness. With compact Zstd, the trigger program takes **252 bytes** in
-RegScript and **339 bytes** in GSR. The 252-byte item fits a one-byte
+witness. With compact Zstd, the trigger program takes **241 bytes** in
+RegScript and **336 bytes** in GSR. The 241-byte item fits a one-byte
 CompactSize prefix, saving two more framing bytes. The full P2MR witnesses
-take **489** and **475 bytes**, respectively. The RegScript
-withdrawal stays at 247 bytes, bringing the pair to **736 bytes**.
+take **478** and **472 bytes**, respectively. The RegScript
+withdrawal takes 244 bytes, bringing the pair to **722 bytes**.
 [Witness breakdown](../size-comparison.html) ·
 [GSR transaction introspection draft](https://github.com/bitcoin/bips/pull/2360)
 
@@ -63,7 +63,7 @@ outside this comparison.
 
 | Vault design | Trigger | Delayed withdrawal | Recovery | Trigger + withdrawal total |
 | --- | ---: | ---: | ---: | ---: |
-| RegScript today (`SIGHASH DEFAULT`) | 294 + 239 = 533 | 106 + 141 = 247 | 109 + 141 = 250 | 400 + 380 = **780** |
+| RegScript today (`SIGHASH DEFAULT`) | 280 + 239 = 519 | 103 + 141 = 244 | 106 + 141 = 247 | 383 + 380 = **763** |
 | Tapscript with proposed `OP_VAULT` and CTV | 41 + 170 = 211 | 37 + 68 = 105 | 34 + 69 = 103 | 78 + 238 = **316** |
 | RegScript with `SIGHASH CTV` withdrawal | 451 + 246 = 697 | 40 + 37 = **77** | 181 + 148 = 329, same leaf | 491 + 283 = **774** |
 | RegScript with `ANYPREVOUTANYSCRIPT` withdrawal | 479 + 246 = 725 | 40 + 37 = 77 before the input-count check | 181 + 148 = 329, same leaf | 519 + 283 = 802 before the input-count check |
@@ -165,8 +165,8 @@ TXGET r8 OUTPUT_AMOUNT b0;
 VERIFY_EQUAL r8 r6;
 ```
 
-With these indexed reads, the trigger would take an estimated **454 raw
-witness bytes**, the withdrawal **153** and recovery **151**. The
+With these indexed reads, the trigger would take an estimated **426 raw
+witness bytes**, the withdrawal **144** and recovery **142**. The
 trigger would still build the withdrawal leaf and hash the branch in
 script. The earlier flat CTV sketch below also assumes
 native path operations and a different withdrawal digest.
@@ -185,11 +185,11 @@ scriptPubKey. [Selectors, checks and sizing assumptions](introspection-notes.md#
 
 ## Two ways to carry state
 
-- **State in the output commitment.** The RegScript counter advances from 41 to 42 by replacing a sibling leaf. Its program and other witness total 287 bytes. The compact CCV sketch uses 58 bytes and funds fees separately. [Run the counter](../playground.html?example=introspection-matt-counter) · [CCV comparison](introspection-notes.md#compact-ccv-counter)
+- **State in the output commitment.** The RegScript counter advances from 41 to 42 by replacing a sibling leaf. Its program and other witness total 276 bytes. The compact CCV sketch uses 58 bytes and funds fees separately. [Run the counter](../playground.html?example=introspection-matt-counter) · [CCV comparison](introspection-notes.md#compact-ccv-counter)
 - **State in a separate output.** An extra output, called a *caboose*, holds
   the counter in an `OP_RETURN` script. RegScript checks the parent
   transaction ID to verify the old value, then puts the incremented value
-  in the new output. The example is 178 vB. The published 309 vB `OP_CAT`
+  in the new output. The example is 177 vB. The published 309 vB `OP_CAT`
   example uses a P2WSH state output and a Schnorr check to bind the
   transaction. [Run the caboose](../playground.html?example=introspection-caboose-counter) · [Signet comparison](introspection-notes.md#published-op_cat-caboose)
 

@@ -9,7 +9,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem policy_write_word : PolicyOp.WriteWord.Code code 5318 3117 := by
+theorem policy_write_word : PolicyOp.WriteWord.Code code 5669 3320 := by
   refine ⟨?_, ?_, ?_, by decide, ?_⟩ <;> intros
   all_goals first | unfold Link.Epilogue; intros; simp only [Indexed.replay_eq]
                   | rw [Indexed.replay_eq] | rw [Indexed.direct_eq]

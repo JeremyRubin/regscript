@@ -1,93 +1,72 @@
-import WalkExecAllChainOperand
 import WalkExecAllHashEntry
-import ExecHashPathRead
+import WalkExecAllHashHeader
+import ExecHashPathPacked
 
-/-! PATH reads the prefix and the encoded index from independent
-  descriptors, allowing either payload to alias the other. -/
+/-! The dispatch entry and the PATH header retain the caller's
+  frame. No witness read or bank pop has run yet. -/
 namespace RegScript.RV64.SailProof.WalkBatch.Preflight.Replay
 
 noncomputable section
 
 set_option maxRecDepth 8192
-set_option maxHeartbeats 600000
+set_option maxHeartbeats 1200000
 
 open ReleaseBatch ReleaseControl Verifier CSource.Charge
 
-variable {e : Main} {w t r : Registers} {s : Cpu} {m a z : RAM}
-  {k : Scope} {lengths storage slots pos cursor : Nat}
+variable {e : Main} {v u w t r : Registers} {s : Cpu} {m a z : RAM}
+  {k : Scope} {lengths storage slots pos cursor fuel start p q : Nat}
   {site : BatchId.Site} {sites : BaseSites} {policy take reader writer cell : Nat}
-  {work : Work} {calls : UInt32} {st : State} {args rest : Bytes} {b preSel indexSel : UInt8}
+  {work : Work} {calls : UInt32} {st : State} {xs ys rest : Bytes}
+  {b : UInt8}
 
-def PathOperands (e : Main) (s : Cpu) (lengths storage : Nat) (k : Scope)
-    (pos : Nat) (tail : Bytes) (b : UInt8) (st : State) (work : Work)
-    (calls : UInt32) (cursor start : Nat) (preSel indexSel : Option Bytes) :=
-  match preSel, indexSel with
-  | some xs, some ys =>
-    ∃ v u h p q n, SliceCaller e v (e.start+265) b h ∧ BaseArgs e.v v e.start b ∧
-      WriteState e lengths storage k pos tail st h work calls cursor ∧
-      HashOp.Active e.domain v u (e.start+265) h ∧ u 10 = 1 ∧
-      HashSpan e lengths storage st v h 1208 p xs ∧
-      HashSpan e lengths storage st v h 136 q ys ∧
-      Link.AtPC e.text e.domain s n (start+63) u h
-  | _, _ => e.result none s
-
-theorem BaseHandler.pathOperands
+theorem BaseHandler.pathHeader {f : HashOp.PathFields}
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
     (layout : HashOp.Layout (loadLinked e.text 0) sites.hash)
-    (select : HashOp.SelectCode (loadLinked e.text 0) sites.hash sites.byte sites.operand)
-    (code : HashOp.PathReadCode (loadLinked e.text 0) sites.hash sites.byte sites.operand)
+    (select : HashOp.SelectCode (loadLinked e.text 0) sites.hash sites.byte)
+    (code : HashOp.PathReadCode (loadLinked e.text 0) sites.hash sites.byte sites.source)
     (family : b.toNat/16 = 7)
-    (paid : Paid e (invariant e (Cells e lengths storage)) k pos b ((preSel::indexSel::args)++rest)
-      st s a z work calls cursor w)
+    (paid : Paid e (invariant e (Cells e lengths storage)) k pos b
+      (f.wire++rest) st s a z work calls cursor w)
     (before : BeforeArgs e.v m a)
-    (initial : BaseEntry e sites.base k pos b (preSel::indexSel::args) rest s w t r m
+    (initial : BaseEntry e sites.base k pos b f.wire rest s w t r m
       (Batch.unitCost work) (calls+1))
-    (ready : BaseReady e sites 7 pos (preSel::indexSel::args) rest s t m) :
-    PathOperands e s lengths storage k (pos+1+2) (args++rest) b (dispatchState st)
-      (Batch.unitCost work) (calls+1) cursor sites.hash
-      (SourceOp.value st.registers st.banks k.ids.head? preSel)
-      (SourceOp.value st.registers st.banks k.ids.head? indexSel) := by
-  have image := handler.move.image
+    (ready : BaseReady e sites 7 pos f.wire rest s t m) :
+    if f.canonical then
+      ∃ v h, SliceCaller e v (e.start+273) b h ∧ BaseArgs e.v v e.start b ∧
+        WriteState e lengths storage k (pos+1+f.wire.length) rest (dispatchState st)
+          h (Batch.unitCost work) (calls+1) cursor ∧
+        readLE h 1 (HashOp.base v+109) = f.tag.toNat ∧
+        readLE h 1 (HashOp.base v+167) = f.mode.toNat ∧
+        readLE h 1 (HashOp.base v+111) = f.widths.toNat ∧
+        readLE h 1 (HashOp.base v+108) = f.index.toNat ∧
+        readLE h 1 (HashOp.base v+110) = f.node.toNat ∧
+        ∃ n t, HashOp.Active e.domain v t (e.start+273) h ∧
+          Link.AtPC e.text e.domain s n (sites.hash+201) t h
+    else e.result none s := by
   obtain ⟨v, _, _, caller, abi, active, cmp, op, kind, hit, current⟩ :=
     handler.hashEnter layout (.inl rfl) family paid before initial ready
-  obtain ⟨_, _, frame, link, machine, rd, dest, entry⟩ :=
-    select.path image hit active cmp op kind
-  rw [List.cons_append, List.cons_append] at current
-  have prior := handler.hashOperand abi current frame link machine rd dest (by decide) entry
-  change HashOperand _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
-    (SourceOp.value st.registers st.banks k.ids.head? preSel) at prior
-  cases left : SourceOp.value st.registers st.banks k.ids.head? preSel with
-  | none =>
-    rw [left] at prior
-    obtain ⟨_, _, _, next, _, spills, alive, zero, failed, _⟩ := prior
-    exact handler.hashReject (caller.keep spills) next.kept
-      (code.firstCheck.reject layout image failed alive zero)
-  | some xs =>
-    rw [left] at prior
-    obtain ⟨_, _, _, next, _, spills, alive, one, back, value⟩ := prior
-    obtain ⟨p, preSpan⟩ := value xs rfl
-    have caller' := caller.keep spills
-    obtain ⟨_, _, frame', link', machine', rd', dest', entry'⟩ :=
-      code.second image back alive one
-    have later := handler.hashOperand abi next frame' link' machine' rd' dest' (by decide) entry'
-    change HashOperand _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
-      (SourceOp.value st.registers st.banks k.ids.head? indexSel) at later
-    cases right : SourceOp.value st.registers st.banks k.ids.head? indexSel with
-    | none =>
-      rw [right] at later
-      obtain ⟨_, _, _, last, _, saved, live, zero, failed, _⟩ := later
-      exact handler.hashReject (caller'.keep saved) last.kept
-        (code.secondCheck.reject layout image failed live zero)
-    | some ys =>
-      rw [right] at later
-      obtain ⟨h, u, n, last, same, saved, live, good, read, index⟩ := later
-      obtain ⟨q, indexSpan⟩ := index ys rfl
-      have := abi.reader
-      have := abi.sp
-      have retained := preSpan.header abi
-        (fun i lo hi => same i (by omega) (by unfold HashOp.base at hi; omega))
-        (same.writes (by decide))
-      exact ⟨v, u, h, p, q, n, caller'.keep saved, abi, last, live, good, retained, indexSpan, read⟩
+  obtain ⟨_, _, frame, link, rd, dest, entry⟩ :=
+    select.path handler.move.image hit active cmp op kind
+  obtain ⟨above, separate, header, wire, input⟩ := current.hashRead handler abi
+  simp only [HashOp.PathFields.wire, List.cons_append] at input
+  obtain ⟨_, _, _, live, changes, tag, pair, mode, field, next, done⟩ :=
+    code.fields handler.links.leaf entry frame link rd dest above separate header wire input
+  obtain ⟨a,same,rest',decoded⟩ :=
+    code.tag.decode (f := f) (endBytes := rest) layout handler.links.leaf done live tag pair
+      above separate header wire next
+  have := active.stack.top
+  have changed : HashOp.HeaderWrites v a (HashOp.saved v m) :=
+    fun i area rd => (same i (by omega) (by omega) rd).trans (changes i area rd)
+  obtain ⟨advanced,spills⟩ := current.hashAdvance handler abi rest' changed
+  unfold HashOp.PathDecoded at decoded
+  by_cases canonical : f.canonical
+  · rw [if_pos canonical] at decoded ⊢
+    refine ⟨v,a,caller.keep spills,abi,advanced,?_,?_,?_,decoded⟩
+    · exact (read_same _ _ fun i lo hi => same i (by omega) (by omega) (by omega)).trans tag
+    · exact (read_same _ _ fun i lo hi => same i (by omega) (by omega) (by omega)).trans mode
+    exact (read_same _ _ fun i lo hi => same i (by omega) (by omega) (by omega)).trans field
+  rw [if_neg canonical] at decoded ⊢
+  exact handler.hashReject (caller.keep spills) advanced.kept decoded
 
 end
 

@@ -1,6 +1,6 @@
 import ExecHashChainRead
 
-/-! The complete CHAIN header advances the program reader by four bytes.
+/-! Both CHAIN forms begin with four mandatory bytes.
   The seed and digit selectors are held on the stack across calls. -/
 namespace RegScript.RV64.SailProof.HashOp
 
@@ -17,15 +17,15 @@ variable {domain : Nat → Prop} {v w : Registers} {s : Cpu} {m : RAM} {text : L
 
 theorem ChainReadCode.fields (code : ChainReadCode (loadLinked text 0) start byte source take segments)
     (leaf : Link.Leaf text byte rsByteBytes) (hit : Link.AtPC text domain s fuel byte w m)
-    (active : Active domain v w pc m) (link : w 1 = address (start+114))
-    (rd : w 10 = v 11) (dst : w 11 = base v+88)
+    (active : Active domain v w pc m) (link : w 1 = address (start+91))
+    (rd : w 10 = v 11) (dst : w 11 = base v+96)
     (above : v 2 ≤ v 11) (separate : p+len ≤ base v ∨ v 2 ≤ p)
     (mapped : Mapped domain 24 (v 11)) (wire : Mapped domain len p)
     (input : OperandReader (v 11) p len m (seed::digit::stop::packed::tail)) :
     ∃ n u a, Active domain v u pc a ∧ HeaderWrites v a m ∧
-      readLE a 1 (base v+88) = seed.toNat ∧ readLE a 1 (base v+80) = digit.toNat ∧
-      readLE a 1 (base v+120) = stop.toNat ∧ readLE a 1 (base v+104) = packed.toNat ∧
-      OperandReader (v 11) p len a tail ∧ Link.AtPC text domain s n (start+130) u a := by
+      readLE a 1 (base v+96) = seed.toNat ∧ readLE a 1 (base v+88) = digit.toNat ∧
+      readLE a 1 (base v+128) = stop.toNat ∧ readLE a 1 (base v+112) = packed.toNat ∧
+      OperandReader (v 11) p len a tail ∧ Link.AtPC text domain s n (start+107) u a := by
   have image := leaf.toImage
   obtain ⟨_, back, ok, seedSlot, rest, _, resume⟩ :=
     active.readByte leaf hit link rd dst (by decide) above separate mapped wire input

@@ -17,7 +17,7 @@ variable {domain : Nat → Prop} {s : Cpu} {w t : Registers} {m : RAM}
   {x y : UInt8} {xs ys : List UInt8}
 
 def changes (full : Bool) : List Nat :=
-  if full then [5,6,12,16,17] else [10,11,12,13,18]
+  if full then [5,6,7,12,17] else [10,11,12,13,18]
 
 def Kept (full : Bool) (w t : Registers) :=
   ∀ i, i ∉ changes full → t i = w i
@@ -44,7 +44,7 @@ private theorem sumStep (code : L1Code (loadLinked text 0) start)
     ∃ t, Kept full w t ∧ t (lhs full) = w (lhs full)+1 ∧ t (rhs full) = w (rhs full)+1 ∧
       t 12 = ReleaseReduction.step .l1 acc (x,y) ∧
       Link.AtPC text domain s (fuel+10)
-        (start + (if ys = [] then (if full then 100 else 598) else pairSite full)) t m := by
+        (start + (if ys = [] then (if full then 455 else 647) else pairSite full)) t m := by
   obtain ⟨keep, a, b, update⟩ := fields rv w full x.toNat y.toNat
   have leftRoom := left.room
   have rightRoom := right.room
@@ -77,7 +77,7 @@ theorem L1Code.bytes (code : L1Code (loadLinked text 0) start)
     (live : xs ≠ []) (size : ys.length = xs.length)
     (total : w 12 = acc) (bound : acc ≤ i*255) (small : i+xs.length ≤ 520) :
     ∃ t n, Kept full w t ∧ t 12 = (xs.zip ys).foldl (ReleaseReduction.step .l1) acc ∧
-      Link.AtPC text domain s n (start + (if full then 100 else 598)) t m := by
+      Link.AtPC text domain s n (start + (if full then 455 else 647)) t m := by
   induction xs generalizing w fuel acc i ys with
   | nil => contradiction
   | cons x xs ih =>

@@ -19,7 +19,7 @@ theorem walk_batch_branch : WalkBatch.Branch code walkStart batchId := by
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem walk_pop : Link.Epilogue code (walkStart+160) 96 WalkBatch.slots := by
+theorem walk_pop : Link.Epilogue code (walkStart+170) 112 WalkBatch.slots := by
   intro op w
   rw [Indexed.replay_eq]
   rfl

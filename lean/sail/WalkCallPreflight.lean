@@ -32,7 +32,7 @@ theorem Linked.preflight (code : Linked text bytes addr start l)
     (fields : Bank.Bindings domain v m d dir.cursorBanks)
     (state : ScanState v m ⟨pos, len, fs⟩) (ok : Native.Scan.Valid wire.length ⟨pos, len, fs⟩)
     (wireAt : Native.rangeBytes wire pos len = b::bs)
-    (apart : v 12+472 ≤ v 2-4000 ∨ v 2 ≤ v 12)
+    (apart : v 12+472 ≤ v 2-4016 ∨ v 2 ≤ v 12)
     (grammar : Native.Scan.Grammar) (read : grammar.read = ReleaseRange.physical Extensions.reader dir current)
     (kind : isCall b) (data : CallData domain v m start p len d b bs dir current) :
     OperandReply text domain s v pc p m wire (grammar.step wire ⟨pos, len, fs⟩) := by

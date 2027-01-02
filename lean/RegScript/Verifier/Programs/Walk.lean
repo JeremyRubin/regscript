@@ -611,8 +611,8 @@ private def callRsPackedProduct : Expr :=
     (.fn "rs_packed_product" "_Bool (Machine *, Reader *, unsigned int, unsigned int)")
 
 private def callPackedConstant : Expr :=
-  .convert .function "Outcome (*)(Machine *, Reader *, unsigned int, _Bool)"
-    (.fn "packed_constant" "Outcome (Machine *, Reader *, unsigned int, _Bool)")
+  .convert .function "Outcome (*)(Machine *, unsigned int, unsigned int, _Bool)"
+    (.fn "packed_constant" "Outcome (Machine *, unsigned int, unsigned int, _Bool)")
 
 private def callPackedControl : Expr :=
   .convert .function "Outcome (*)(Machine *, WalkState *, unsigned int, _Bool)"
@@ -711,14 +711,52 @@ def packedPolicy : Program :=
           (.op "||" i
             (.op "||" i
               (.op "||" i
-                (.op "||" i (reserved (.num 2) (.num 9)) (reserved (.hex 0xd) (.hex 0x15)))
+                (.op "||" i (reserved (.num 2) (.hex 0xb)) (reserved (.hex 0xd) (.hex 0x15)))
                 (reserved (.hex 0x18) (.hex 0x23)))
-              (reserved (.hex 0x25) (.hex 0x27)))
-            (.op ">=" i tag (.hex 0x2f)))
+              (reserved (.hex 0x25) (.hex 0x29)))
+            (.op ">=" i tag (.hex 0x2c)))
           (.ret (.convert .integral "Outcome" (.enumVal "SUCCESS_MARKER"))) .absent,
         .branch (.load scan)
           (.ret (.call "Outcome" callScanPolicy [.load r, .convert .integral u (.load kind)]))
           .absent,
+        (.branch
+          (.op "&&" i
+            (.op "==" i (.convert .integral i (.load kind)) (.enumVal "P_BIP340SCHNORRVERIFY"))
+            (.op ">=" i
+              (.op "-" sz
+                (.load (.dot "len" sz (.arrow "bytes" "RsSpan" (.load r))))
+                (.load (.arrow "pos" sz (.load r))))
+              (.convert .integral sz (.num 3 i))))
+          (.block
+            [
+              (.declare
+                [
+                  (.initialized "src" "const uint8_t *"
+                    (.call "const uint8_t *"
+                      (.convert .function "const uint8_t *(*)(Reader *, size_t)"
+                        (.fn "rs_reader_at" "const uint8_t *(Reader *, size_t)"))
+                      [(.load r), (.load (.arrow "pos" sz (.load r)))]))]),
+              (.branch
+                (.op "&&" i
+                  (.op "&&" i
+                    (.op "<" i
+                      (.convert .integral i
+                        (.convert .unqual w8
+                          (.index "const uint8_t" (.load (.var "src" "const uint8_t *")) (.num 0 i))))
+                      (.num 15 i))
+                    (.op "<" i
+                      (.convert .integral i
+                        (.convert .unqual w8
+                          (.index "const uint8_t" (.load (.var "src" "const uint8_t *")) (.num 1 i))))
+                      (.num 15 i)))
+                  (.op "<" i
+                    (.convert .integral i
+                      (.convert .unqual w8
+                        (.index "const uint8_t" (.load (.var "src" "const uint8_t *")) (.num 2 i))))
+                    (.num 15 i)))
+                (.ret (.convert .integral "Outcome" (.enumVal "INVALID")))
+                .absent)])
+          .absent),
         .ret
           (.convert .integral "Outcome"
             (.cond i
@@ -773,40 +811,16 @@ private def effectTable : Binding :=
     effect 9 "P_REL_TIME512"]]), some "16", true⟩
 
 def packedConstant : Program :=
-  let r : Expr := .param "r" "Reader *"
   let scan : Expr := .param "scan" b
   let m : Expr := .param "m" "Machine *"
   let dst : Expr := .param "dst" u
-  let id : Expr := .var "id" w64
+  let id : Expr := .param "id" u
   let strings : Expr := .var "strings" "const uint8_t[7][32]"
-  ⟨"packed_constant", "Outcome", "static ", [.named "m" "Machine *", .named "r" "Reader *", .named "dst" u, .named "scan" b],
+  ⟨"packed_constant", "Outcome", "static ", [.named "m" "Machine *", .named "id" u, .named "dst" u, .named "scan" b],
     .block
       [
-        .branch
-          (.op "==" i (.load (.arrow "pos" sz (.load r)))
-            (.load (.dot "len" sz (.arrow "bytes" "RsSpan" (.load r)))))
-          (.ret (.convert .integral "Outcome" (.enumVal "INVALID"))) .absent,
-        .branch
-          (.op "!=" i (.convert .integral i (ProgramReader.peek (.load r))) (.num 255 i))
-          (.block
-            [
-              .branch (.load scan)
-                (.ret
-                  (.call "Outcome" callScanPolicy
-                    [.load r, .convert .integral u (.enumVal "P_CONST")])) .absent,
-              .ret
-                (.convert .integral "Outcome"
-                  (.cond i
-                    (.convert .integral i
-                      (.call b callRsPolicyOp
-                        [.load m, .load r, .convert .integral u (.enumVal "P_CONST"), .load dst]))
-                    (.enumVal "COMPLETE") (.enumVal "INVALID")))]) .absent,
-        .eval (.unary "++" sz (.arrow "pos" sz (.load r))),
-        .declare [.named "id" w64],
-        .branch (.unary "!" i (.call b callRsCompact [.load r, .unary "&" "uint64_t *" id]))
-          (.ret (.convert .integral "Outcome" (.enumVal "INVALID"))) .absent,
         Extended.constant,
-        .branch (.op ">" i (.load id) (.convert .integral w64 (.num (stringBytes.length - 1) i)))
+        .branch (.op ">" i (.load id) (.convert .integral u (.num (stringBytes.length - 1) i)))
           (.ret (.convert .integral "Outcome" (.enumVal "SUCCESS_MARKER"))) .absent,
         .branch (.load scan) (.ret (.convert .integral "Outcome" (.enumVal "COMPLETE"))) .absent,
         .declare [stringTable],
@@ -832,6 +846,153 @@ def packedConstant : Program :=
                               .convert .integral sz (.num 32 i)]))])))
               (.enumVal "COMPLETE") (.enumVal "INVALID")))]⟩
 
+def packedUnary : Program :=
+  let m := Expr.param "m" "Machine *"
+  let r := Expr.param "r" "Reader *"
+  let dst := Expr.param "dst" u
+  let scan := Expr.param "scan" b
+  let tag := Expr.var "tag" w8
+  let source := Expr.var "source" w8
+  ⟨"packed_unary", "Outcome", "static ",
+    [.named "m" "Machine *", .named "r" "Reader *", .named "dst" u, .named "scan" b],
+    .block [
+      (.branch
+        (.op "==" i (.load (.arrow "pos" sz (.load r)))
+          (.load (.dot "len" sz (.arrow "bytes" "RsSpan" (.load r)))))
+        (.ret (.convert .integral "Outcome" (.enumVal "INVALID")))
+        .absent),
+      (.declare
+        [
+          (.initialized "tag" w8
+            (.call w8
+              (.convert .function "uint8_t (*)(Reader *)" (.fn "rs_peek" "uint8_t (Reader *)"))
+              [(.load r)]))]),
+      (.branch
+        (.op "<" i (.convert .integral i (.load tag)) (.hex 0x30 i))
+        (.ret
+          (.convert .integral "Outcome"
+            (.cond i
+              (.group
+                (.cond i (.convert .integral i (.load scan))
+                  (.convert .integral i
+                    (.call b callRsTake
+                      [
+                        (.load r),
+                        (.convert .integral sz (.num 1 i)),
+                        (.convert .nullPtr "RsSpan *" .null)]))
+                  (.convert .integral i
+                    (.call b callRsBaseOp
+                      [(.load m), (.load r), (.convert .integral u (.enumVal "OP_SIGHASH")), (.load dst)]))))
+              (.enumVal "COMPLETE")
+              (.enumVal "INVALID"))))
+        .absent),
+      (.eval (.unary "++" sz (.arrow "pos" sz (.load r)))),
+      (.declare
+        [
+          (.initialized "source" w8
+            (.convert .integral w8 (.op "&" i (.convert .integral i (.load tag)) (.num 15 i))))]),
+      (.branch
+        (.op "<" i (.convert .integral i (.load tag)) (.hex 0x40 i))
+        (.ret
+          (.call "Outcome" callPackedConstant
+            [
+              (.load m),
+              (.convert .integral u
+                (.op "+" i
+                  (.group (.op "&" i (.convert .integral i (.load source)) (.num 7 i)))
+                  (.group
+                    (.op "<<" i
+                      (.group (.op "&" i (.convert .integral i (.load source)) (.num 8 i)))
+                      (.num 1 i))))),
+              (.load dst),
+              (.load scan)]))
+        .absent),
+      (.branch
+        (.op "<" i (.convert .integral i (.load tag)) (.hex 0x50 i))
+        (.ret
+          (.call "Outcome"
+            (.convert .function "Outcome (*)(Machine *, Reader *, uint8_t, unsigned int, _Bool)"
+              (.fn "rs_extension" "Outcome (Machine *, Reader *, uint8_t, unsigned int, _Bool)"))
+            [(.load m), (.load r), (.load tag), (.load dst), (.load scan)]))
+        .absent),
+      (.branch
+        (.op "&&" i
+          (.op "==" i (.convert .integral i (.load source)) (.num 15 i))
+          (.group
+            (.op "||" i
+              (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" source)]))
+              (.group
+                (.op "&&" i (.unary "!" i (.load scan))
+                  (.op "<" i (.convert .integral i (.load source)) (.num 15 i)))))))
+        (.ret (.convert .integral "Outcome" (.enumVal "INVALID")))
+        .absent),
+      (.branch (.load scan) (.ret (.convert .integral "Outcome" (.enumVal "COMPLETE"))) .absent),
+      (.declare
+        [
+          (.mk "kinds" "const uint8_t[11]"
+            (some
+              (.init "const uint8_t[11]"
+                [
+                  (.convert .integral w8 (.enumVal "P_PACK")),
+                  (.convert .integral w8 (.enumVal "P_PACK")),
+                  (.convert .integral w8 (.enumVal "P_PACK")),
+                  (.convert .integral w8 (.enumVal "P_UNPACK")),
+                  (.convert .integral w8 (.enumVal "P_UNPACK")),
+                  (.convert .integral w8 (.enumVal "P_UNPACK")),
+                  (.convert .integral w8 (.enumVal "P_PACKCOMPACT")),
+                  (.convert .integral w8 (.enumVal "P_BYTEREV")),
+                  (.convert .integral w8 (.enumVal "P_INVERT")),
+                  (.convert .integral w8 (.enumVal "P_SIZE")),
+                  (.convert .integral w8 (.enumVal "P_NOT"))]))
+            (some "11")
+            true)]),
+      (.declare
+        [
+          (.initialized "mode" u
+            (.convert .integral u
+              (.op "-" i (.group (.op ">>" i (.convert .integral i (.load tag)) (.num 4 i))) (.num 5 i))))]),
+      (.declare
+        [
+          (.mk "fields" "uint8_t[2]"
+            (some
+              (.init "uint8_t[2]"
+                [
+                  (.load source),
+                  (.convert .integral w8
+                    (.cond u
+                      (.op "<" i (.load (.var "mode" u)) (.convert .integral u (.num 3 i)))
+                      (.load (.var "mode" u))
+                      (.op "-" u (.load (.var "mode" u)) (.convert .integral u (.num 3 i)))))]))
+            (some "2")
+            false)]),
+      (.declare
+        [
+          (.initialized "operands" "Reader"
+            (.init "Reader"
+              [
+                (.init "RsSpan"
+                  [
+                    (.convert .noop "const uint8_t *"
+                      (.convert .array "uint8_t *" (.var "fields" "uint8_t[2]"))),
+                    (.convert .integral sz (.num 2 i))]),
+                (.convert .integral sz (.num 0 i))]))]),
+      (.ret
+        (.convert .integral "Outcome"
+          (.cond i
+            (.convert .integral i
+              (.call b callRsPolicyOp
+                [
+                  (.load m),
+                  (.unary "&" "Reader *" (.var "operands" "Reader")),
+                  (.convert .integral u
+                    (.convert .unqual w8
+                      (.index "const uint8_t"
+                        (.convert .array "const uint8_t *" (.var "kinds" "const uint8_t[11]"))
+                        (.load (.var "mode" u))))),
+                  (.load dst)]))
+            (.enumVal "COMPLETE")
+            (.enumVal "INVALID"))))]⟩
+
 def packedControl : Program :=
   let s : Expr := .param "s" "WalkState *"
   let header : Expr := .param "header" u
@@ -848,6 +1009,57 @@ def packedControl : Program :=
       [
         .declare
           [.initialized "r" "Reader *" (.unary "&" "Reader *" (.arrow "reader" "Reader" (.load s)))],
+        (.branch
+          (.op "==" i (.load header) (.convert .integral u (.hex 0x54 i)))
+          (.block
+            [
+              (.declare [(.named "x" w8), (.named "y" w8)]),
+              (.branch
+                (.op "||" i
+                  (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" (.var "x" w8))]))
+                  (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" (.var "y" w8))])))
+                (.ret (.convert .integral "Outcome" (.enumVal "INVALID")))
+                .absent),
+              (.branch (.load scan) (.ret (.convert .integral "Outcome" (.enumVal "COMPLETE"))) .absent),
+              (.declare
+                [
+                  (.mk "selectors" "uint8_t[3]"
+                    (some
+                      (.init "uint8_t[3]"
+                        [
+                          (.convert .integral w8
+                            (.op "&" i (.convert .integral i (.load (.var "x" w8))) (.num 15 i))),
+                          (.convert .integral w8
+                            (.op ">>" i (.convert .integral i (.load (.var "y" w8))) (.num 4 i))),
+                          (.convert .integral w8
+                            (.op "&" i (.convert .integral i (.load (.var "y" w8))) (.num 15 i)))]))
+                    (some "3")
+                    false)]),
+              (.declare
+                [
+                  (.initialized "operands" "Reader"
+                    (.init "Reader"
+                      [
+                        (.init "RsSpan"
+                          [
+                            (.convert .noop "const uint8_t *"
+                              (.convert .array "uint8_t *" (.var "selectors" "uint8_t[3]"))),
+                            (.convert .integral sz (.num 3 i))]),
+                        (.convert .integral sz (.num 0 i))]))]),
+              (.ret
+                (.convert .integral "Outcome"
+                  (.cond i
+                    (.convert .integral i
+                      (.call b callRsPolicyOp
+                        [
+                          (.load m),
+                          (.unary "&" "Reader *" (.var "operands" "Reader")),
+                          (.convert .integral u (.enumVal "P_BIP340SCHNORRVERIFY")),
+                          (.convert .integral u
+                            (.op ">>" i (.convert .integral i (.load (.var "x" w8))) (.num 4 i)))]))
+                    (.enumVal "COMPLETE")
+                    (.enumVal "INVALID"))))])
+          .absent),
         .branch (.op "==" i (.load header) (.convert .integral u (.hex 0x53 i)))
           (.block
             [
@@ -939,9 +1151,46 @@ def packedInstruction : Program :=
           (.ret (.call "Outcome" callPackedAlu [.load m, .load r, .load dst, .load scan])) .absent,
         .branch (.op "==" i (.load op) (.convert .integral u (.num 15 i)))
           (.ret (.convert .integral "Outcome" (.enumVal "SUCCESS_MARKER"))) .absent,
-        .branch (.op "==" i (.load op) (.convert .integral u (.num 2 i)))
-          (.ret (.call "Outcome" callPackedConstant [.load m, .load r, .load dst, .load scan]))
-          .absent,
+        (.branch
+          (.op "==" i (.load op) (.convert .integral u (.num 2 i)))
+          (.block
+            [
+              (.branch
+                (.op "==" i (.load (.arrow "pos" sz (.load r)))
+                  (.load (.dot "len" sz (.arrow "bytes" "RsSpan" (.load r)))))
+                (.ret (.convert .integral "Outcome" (.enumVal "INVALID")))
+                .absent),
+              (.branch
+                (.op "==" i
+                  (.convert .integral i
+                    (.call w8
+                      (.convert .function "uint8_t (*)(Reader *)" (.fn "rs_peek" "uint8_t (Reader *)"))
+                      [(.load r)]))
+                  (.num 255 i))
+                (.ret (.convert .integral "Outcome" (.enumVal "SUCCESS_MARKER")))
+                .absent),
+              (.branch (.load scan)
+                (.ret
+                  (.call "Outcome" callScanPolicy
+                    [(.load r), (.convert .integral u (.enumVal "P_CONST"))]))
+                .absent),
+              (.ret
+                (.convert .integral "Outcome"
+                  (.cond i
+                    (.convert .integral i
+                      (.call b callRsPolicyOp
+                        [(.load m), (.load r), (.convert .integral u (.enumVal "P_CONST")), (.load dst)]))
+                    (.enumVal "COMPLETE")
+                    (.enumVal "INVALID"))))])
+          .absent),
+        (.branch
+          (.op "==" i (.load op) (.convert .integral u (.enumVal "OP_SIGHASH")))
+          (.ret
+            (.call "Outcome"
+              (.convert .function "Outcome (*)(Machine *, Reader *, unsigned int, _Bool)"
+                (.fn "packed_unary" "Outcome (Machine *, Reader *, unsigned int, _Bool)"))
+              [(.load m), (.load r), (.load dst), (.load scan)]))
+          .absent),
         .branch (.op "==" i (.load op) (.convert .integral u (.enumVal "OP_REPEAT")))
           (.ret
             (.call "Outcome" callPackedControl
@@ -986,7 +1235,7 @@ def packedInstruction : Program :=
                             .convert .integral u (.enumVal "RS_SLICE_SHORT"),
                             .unary "&" "RsSlice *" slice]))
                       (.enumVal "COMPLETE") (.enumVal "INVALID")))),
-              .label (.enumVal "OP_DIGITS")
+              .label (.enumVal "OP_JOIN_BITS")
                 (.ret
                   (.convert .integral "Outcome"
                     (.cond i
@@ -997,17 +1246,118 @@ def packedInstruction : Program :=
                             .convert .integral sz (.num 3 i),
                             .convert .nullPtr "RsSpan *" .null]))
                       (.enumVal "COMPLETE") (.enumVal "INVALID")))),
-              .label (.enumVal "OP_REDUCE")
+              (.label (.enumVal "OP_PATH")
+                (.branch
+                  (.op "&&" i
+                    (.op "<" i (.load (.arrow "pos" sz (.load r)))
+                      (.load (.dot "len" sz (.arrow "bytes" "RsSpan" (.load r)))))
+                    (.op "&" i
+                      (.convert .integral i
+                        (.call w8
+                          (.convert .function "uint8_t (*)(Reader *)"
+                            (.fn "rs_peek" "uint8_t (Reader *)"))
+                          [(.load r)]))
+                      (.hex 0x80 i)))
+                  (.ret
+                    (.convert .integral "Outcome"
+                      (.cond i
+                        (.convert .integral i
+                          (.call b callRsTake
+                            [
+                              (.load r),
+                              (.convert .integral sz (.num 4 i)),
+                              (.convert .nullPtr "RsSpan *" .null)]))
+                        (.enumVal "COMPLETE")
+                        (.enumVal "INVALID"))))
+                  .absent)),
+              (.ret (.call "Outcome" callScanBase [(.load r), (.load op)])),
+              (.label (.enumVal "OP_CHAIN")
+                (.branch
+                  (.op "&&" i
+                    (.op "&&" i
+                      (.op "<" i
+                        (.load (.arrow "pos" sz (.load r)))
+                        (.load (.dot "len" sz (.arrow "bytes" "RsSpan" (.load r)))))
+                      (.op ">=" i
+                        (.convert .integral i
+                          (.call w8
+                            (.convert .function "uint8_t (*)(Reader *)"
+                              (.fn "rs_peek" "uint8_t (Reader *)"))
+                            [(.load r)]))
+                        (.hex 0x80 i)))
+                    (.op "<" i
+                      (.convert .integral i
+                        (.call w8
+                          (.convert .function "uint8_t (*)(Reader *)"
+                            (.fn "rs_peek" "uint8_t (Reader *)"))
+                          [(.load r)]))
+                      (.hex 0xf0 i)))
+                  (.ret
+                    (.convert .integral "Outcome"
+                      (.cond i
+                        (.convert .integral i
+                          (.call b callRsTake
+                            [
+                              (.load r),
+                              (.convert .integral sz
+                                (.op "+" i (.num 4 i)
+                                  (.group
+                                    (.op "&" i
+                                      (.op ">>" i
+                                        (.convert .integral i
+                                          (.call w8
+                                            (.convert .function "uint8_t (*)(Reader *)"
+                                              (.fn "rs_peek" "uint8_t (Reader *)"))
+                                            [(.load r)]))
+                                        (.num 4 i))
+                                      (.num 7 i))))),
+                              (.convert .nullPtr "RsSpan *" .null)]))
+                        (.enumVal "COMPLETE")
+                        (.enumVal "INVALID"))))
+                  .absent)),
+              (.ret (.call "Outcome" callScanBase [(.load r), (.load op)])),
+              (.label (.enumVal "OP_DIGITS")
+                (.branch
+                  (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" fieldVar)]))
+                  (.ret (.convert .integral "Outcome" (.enumVal "INVALID")))
+                  .absent)),
+              (.ret
+                (.convert .integral "Outcome"
+                  (.cond i
+                    (.convert .integral i
+                      (.call b callRsTake
+                        [
+                          (.load r),
+                          (.convert .integral sz
+                            (.cond i
+                              (.op "&&" i
+                                (.op ">=" i (.convert .integral i (.load fieldVar)) (.hex 0x62 i))
+                                (.op "<=" i (.convert .integral i (.load fieldVar)) (.hex 0x7f i)))
+                              (.num 1 i)
+                              (.num 2 i))),
+                          (.convert .nullPtr "RsSpan *" .null)]))
+                    (.enumVal "COMPLETE")
+                    (.enumVal "INVALID")))),
+              (.label (.enumVal "OP_REDUCE")
                 (.branch
                   (.op "||" i
+                    (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" fieldVar)]))
                     (.unary "!" i
                       (.call b callRsTake
                         [
-                          .load r,
-                          .convert .integral sz (.num 2 i),
-                          .convert .nullPtr "RsSpan *" .null]))
-                    (.unary "!" i (.call b callRsByte [.load r, .unary "&" "uint8_t *" fieldVar])))
-                  (.ret (.convert .integral "Outcome" (.enumVal "INVALID"))) .absent),
+                          (.load r),
+                          (.convert .integral sz (.num 1 i)),
+                          (.convert .nullPtr "RsSpan *" .null)])))
+                  (.ret (.convert .integral "Outcome" (.enumVal "INVALID")))
+                  .absent)),
+              (.branch
+                (.op "&" i (.convert .integral i (.load fieldVar)) (.hex 0x80 i))
+                (.ret (.convert .integral "Outcome" (.enumVal "COMPLETE")))
+                .absent),
+              (.branch
+                (.unary "!" i (.call b callRsByte [(.load r), (.unary "&" "uint8_t *" fieldVar)]))
+                (.ret (.convert .integral "Outcome" (.enumVal "INVALID")))
+                .absent),
               .ret
                 (.convert .integral "Outcome"
                   (.cond i
@@ -1781,7 +2131,8 @@ def programs := [
   rsVerifyPooled,
   packedConstant,
   packedControl,
-  packedInstruction]
+  packedInstruction,
+  packedUnary]
 
 def sourcePrograms := programs.filter (·.name != rsDirectoryHeader.name)
 

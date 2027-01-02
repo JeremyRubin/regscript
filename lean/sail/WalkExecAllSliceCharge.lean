@@ -32,26 +32,27 @@ def SliceReady (e : Main) (k : Scope) (pos : Nat) (b : UInt8) (rest : Bytes) (s 
   ∃ m n u, SliceCaller e t pc b m ∧ ReadStep e.v m a ∧
     ExecutionState e.domain e.v m (e.caller 11) e.program e.dir.routines.length
       e.addr e.bytes (bodyCost work (VM.units f.width)) calls (k.reader e.activation e.dir pos rest) e.activation.stack ∧
-    SliceOp.Charged e.domain t u pc m f off ∧ Link.AtPC e.text e.domain s n (slice+122) u m
+    SliceOp.Charged e.domain t u pc m f off ∧ Link.AtPC e.text e.domain s n (slice+199) u m
 
 theorem SliceEntry.charge
     (initial : SliceEntry e k start b form raw rest s t pc slice m work calls)
-    (origin : e.addr = 0x1b658)
+    (origin : e.addr = 0x1bca0)
     (control : ControlCode e.text e.bytes e.addr e.site e.start site policy take reader)
     (linked : SliceReads e.text slice take)
     (entry : DequeCaller e.domain e.v e.caller e.pc)
     (space : MoveSpace e.domain e.v (e.caller 11) e.program.length e.bytes.length e.workspace e.width)
     (nonnull : e.caller 11 ≠ 0)
-    (size : raw.length = ReleaseSliceFields.size form)
-    (decoded : ReleaseSliceFields.decode form raw = some f)
+    (size : raw.length = SliceOp.spanSize form raw)
+    (decoded : SliceOp.decodeWire form raw = some f)
     (before : BeforeArgs e.v m a) (ord : currentOrdinal e.v a = k.ids.head?) :
     let failure := FailedRange e.text e.domain s e.v e.caller e.pc a e.site e.owner
+    if SliceOp.invalid form (raw.headD 0) f then failure else
     match f.offset k.ids.head? with
     | none => failure
     | some i =>
       if f.width = 0 ∨ 520 < f.width ∨ work.remaining.toNat < VM.units f.width then failure
       else SliceReady e k (start+raw.length) b rest s t pc slice a work calls f i := by
-  obtain ⟨_, _, z, same, cursor, active, fields, hit⟩ :=
+  obtain ⟨_, _, z, same, cursor, active, fields, tag, hit⟩ :=
     initial.read linked.entry linked.fields linked.leaf entry space nonnull size decoded
   have machine := (initial.caller.machineData entry initial.state.budget).keep (a := z)
     (fun i lo _ => same.field entry i (by rw [initial.caller.machine] at lo; exact lo))
@@ -61,7 +62,7 @@ theorem SliceEntry.charge
     exact (policyOrdinal same entry).trans ((before.ordinal entry).trans ord)
   have bounds := SliceBounds.decode decoded
   have result := linked.charge.run linked.entry.toLayout linked.leaf.toImage hit active fields
-    machine ordinal bounds.start bounds.length bounds.width
+    initial.tag tag machine ordinal bounds.start bounds.length bounds.width
   have reject (answer : PolicyOp.Answer e.text e.domain s t pc z false) :
       FailedRange e.text e.domain s e.v e.caller e.pc a e.site e.owner := by
     have status := initial.caller.status same.spills answer
@@ -69,6 +70,12 @@ theorem SliceEntry.charge
       (status.failed control.finish.status control.finish.image (by decide) (by decide)).free
         control.finish.status control.finish.exit control.finish.image⟩
   dsimp only
+  split
+  · rename_i alias
+    rw [if_pos alias] at result
+    exact reject result
+  rename_i valid
+  rw [if_neg valid] at result
   cases offset : f.offset k.ids.head? <;> rw [offset] at result
   · exact reject result
   rename_i i

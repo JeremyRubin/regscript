@@ -1,5 +1,5 @@
 import ExecReadStreamCode
-import ExecJoinBitsReadLength
+import ExecBaseCaller
 import VerifierTake
 
 /-! The stream reader lives in Machine, separate from the program
@@ -33,10 +33,10 @@ theorem cursor (size : readLE m 8 (v 10+48) = pos+left) (ok : width ≤ left) :
   exact Take.cursor m (v 10+40) (base v+528) p fits ok
 
 theorem test (code : ReadStream (loadLinked text 0) start take) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+175) w m)
+    (hit : Link.AtPC text domain s fuel (start+107) w m)
     (active : ByteCaller domain v w pc m) (mapped : Mapped domain 1648 (base v))
     (sizeByte : readLE m 1 (base v+8) = width) :
-    Link.AtPC text domain s (fuel+2) (if width = 0 then start+688 else start+177)
+    Link.AtPC text domain s (fuel+2) (if width = 0 then start+739 else start+109)
       (put w 11 width) m := by
   have := active.stack.top
   have := active.stack.fits 2
@@ -47,18 +47,18 @@ theorem test (code : ReadStream (loadLinked text 0) start take) (image : Link.Im
   split <;> exact Link.Reaches.tail _ _ _ _
 
 theorem invoke (code : ReadStream (loadLinked text 0) start take)
-    (leaf : Link.Leaf text take rsTakeBytes) (hit : Link.AtPC text domain s fuel (start+177) w m)
+    (leaf : Link.Leaf text take rsTakeBytes) (hit : Link.AtPC text domain s fuel (start+109) w m)
     (active : ByteCaller domain v w pc m) (count : w 11 = width)
     (header : Mapped domain 24 (v 10+40)) (room : v 10+352 ≤ 2^64) (above : v 2 ≤ v 10)
     (pointer : readLE m 8 (v 10+40) = p) (size : readLE m 8 (v 10+48) = pos+left)
     (idx : readLE m 8 (v 10+56) = pos) :
     let a := after v m p pos width left
     ∃ u k, ByteCaller domain v u pc a ∧ u 10 = (if width ≤ left then 1 else 0) ∧
-      Link.AtPC text domain s k (start+181) u a := by
+      Link.AtPC text domain s k (start+113) u a := by
   have image := leaf.toImage
   have next := hit.then_tail image (by decide) (code.args rv w)
   have call := next.then_tail image (by decide) (Replay.direct_call code.call _)
-  let t := put (put (put w 10 (rv.plus (w 8) 40)) 12 (rv.plus (w 2) 528)) 1 (address (start+181))
+  let t := put (put (put w 10 (rv.plus (w 8) 40)) 12 (rv.plus (w 2) 528)) 1 (address (start+113))
   have live : ByteCaller domain v t pc m :=
     ((active.temp 10 _ (by decide)).temp 12 _ (by decide)).temp 1 _ (by decide)
   have := active.stack.top
@@ -73,7 +73,7 @@ theorem invoke (code : ReadStream (loadLinked text 0) start take)
   have len : t 11 = width := count
   have fits : pos+left < 2^64 := size ▸ read_fits m 8 _
   obtain ⟨_, steps, ready, ram⟩ := call
-  obtain ⟨u, saved, ok, cpu, more, result⟩ := verifier_take (r := t) (pc := start+181)
+  obtain ⟨u, saved, ok, cpu, more, result⟩ := verifier_take (r := t) (pc := start+113)
     leaf ready ram rfl (by omega) (by omega) fits (by omega) (by rw [rd]; exact header)
     (data := p) (by rw [rd]; exact pointer) (by rw [rd]; exact size) (by rw [rd]; exact idx)
   rw [len] at ok

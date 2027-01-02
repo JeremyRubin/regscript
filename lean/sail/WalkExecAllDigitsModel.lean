@@ -1,3 +1,4 @@
+import ExecDigitsDecode
 import WalkExecAllConstantModel
 import RegScript.ReleaseDigitFields
 import RegScript.Base
@@ -27,9 +28,11 @@ def digitsResult (ord : Option Nat) (b hi lo off : UInt8) (st : State) :=
       (digitsOutput xs off.toNat f.width.toNat f.count)
 
 structure DigitsEffects (effects : ReleaseControl.Effects State) : Prop where
-  run : ∀ (ords : List Nat) (pos : Nat) (b hi lo off : UInt8) (st : State),
-    b.toNat/16 = 9 → st.code = [] →
-    effects.ordinary ords pos b [hi,lo,off] st = digitsResult ords.head? b hi lo off st
+  run : ∀ (ords : List Nat) (pos : Nat) (b x lo : UInt8) (extra : Bytes) (hi off : UInt8)
+      (ok : Bool) (st : State),
+    b.toNat/16 = 9 → BaseOp.DigitEncoding x extra hi off ok → st.code = [] →
+    effects.ordinary ords pos b (x::lo::extra) st =
+      if ok then digitsResult ords.head? b hi lo off st else none
 
 private def checkedDigits (xs : Bytes) (off width count : Nat) : Option Bytes := do
   guard (1 ≤ width ∧ width ≤ 8 ∧ 1 ≤ count ∧ count ≤ 64 ∧ off+width*count ≤ 8*xs.length)

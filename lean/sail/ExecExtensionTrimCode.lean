@@ -87,11 +87,11 @@ structure Code (code : List Insn) (start word : Nat) : Prop where
     .write 4 (op.plus (w 18) 8) (op.low (t 12)) (.tail (address (start+40)) t)
 
 structure Route (code : List Insn) (start trim : Nat) : Prop where
-  args : ∀ op w, runSegment code op 3 (start+409) w =
-    .tail (address (start+412))
+  args : ∀ op w, runSegment code op 3 (start+436) w =
+    .tail (address (start+439))
       (put (put (put w 12 (op.mask (w 10) 255)) 10 (op.plus (w 8) 0)) 11 (op.plus (w 18) 0))
-  call : Replay.callTarget code (start+412) = some (address trim)
-  resume : ∀ w, runSegment code rv 1 (start+414) w = .tail (address (start+518)) w
+  call : Replay.callTarget code (start+439) = some (address trim)
+  resume : ∀ w, runSegment code rv 1 (start+441) w = .tail (address (start+530)) w
 
 end
 

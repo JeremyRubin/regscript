@@ -57,24 +57,24 @@ def modeRegs (op : Alu) (w : Registers) :=
   put (put w 12 y0) 13 y1
 
 structure ChargeCode (code : List Insn) (start : Nat) : Prop where
-  beginSum : ∀ op w, runSegment code op 9 (start+259) w =
+  beginSum : ∀ op w, runSegment code op 9 (start+286) w =
     .read 8 (op.plus (w 2) 120) fun x0 =>
     .read 1 (op.plus (w 2) 1239) fun x1 =>
     .read 8 (op.plus (w 2) 1224) fun x2 =>
     let t := beginSumRegs op w x0 x1 x2
-    if x0 = 0 then .tail (address (start+275)) t else .tail (address (start+268)) t
-  bound : ∀ op w, runSegment code op 3 (start+268) w =
-    .tail (address (start+271)) (boundRegs op w)
-  nextLength : ∀ op w, runSegment code op 4 (start+271) w =
+    if x0 = 0 then .tail (address (start+302)) t else .tail (address (start+295)) t
+  bound : ∀ op w, runSegment code op 3 (start+295) w =
+    .tail (address (start+298)) (boundRegs op w)
+  nextLength : ∀ op w, runSegment code op 4 (start+298) w =
     .read 8 (op.plus (w 12) 0) fun x0 =>
     let t := nextLengthRegs op w x0
-    if (op.plus (w 12) 16) ≠ (w 13) then .tail (address (start+271)) t else .tail (address (start+275)) t
-  fee : ∀ op w, runSegment code op 10 (start+275) w =
+    if (op.plus (w 12) 16) ≠ (w 13) then .tail (address (start+298)) t else .tail (address (start+302)) t
+  fee : ∀ op w, runSegment code op 10 (start+302) w =
     .read 1 (op.plus (w 2) 1236) fun x0 =>
     .read 4 (op.plus (w 8) 20) fun x1 =>
     let t := feeRegs op w x0 x1
-    if x1 < (op.plus (op.right (op.plus (w 10) (op.mask (srai (op.signed 8 x0) 63) 72)) 6) (op.right (op.plus (w 18) 7) 3)) then .tail (address (start+517)) t else .tail (address (start+285)) t
-  debit : ∀ op w, runSegment code op 12 (start+285) w =
+    if x1 < (op.plus (op.right (op.plus (w 10) (op.mask (srai (op.signed 8 x0) 63) 72)) 6) (op.right (op.plus (w 18) 7) 3)) then .tail (address (start+529)) t else .tail (address (start+312)) t
+  debit : ∀ op w, runSegment code op 12 (start+312) w =
     .read 4 (op.plus (w 8) 16) fun x0 =>
     .read 8 (op.plus (w 8) 0) fun x1 =>
     .write 4 (op.plus (w 8) 16) (op.low (op.plus (op.signed 32 x0) (w 12))) <|
@@ -83,10 +83,10 @@ structure ChargeCode (code : List Insn) (start : Nat) : Prop where
     .read 8 (op.plus x1 0) fun x3 =>
     .read 8 (op.plus (w 2) 1216) fun x4 =>
     let t := debitRegs op w x0 x1 x2 x3 x4
-    if x3 = 0 then .tail (address (start+436)) t else .tail (address (start+297)) t
-  mode : ∀ op w, runSegment code op 3 (start+436) w =
+    if x3 = 0 then .tail (address (start+452)) t else .tail (address (start+324)) t
+  mode : ∀ op w, runSegment code op 3 (start+452) w =
     let t := modeRegs op w
-    if (op.mask (w 12) 255) ≠ (op.plus 0 160) then .tail (address (start+483)) t else .tail (address (start+439)) t
+    if (op.mask (w 12) 255) ≠ (op.plus 0 160) then .tail (address (start+499)) t else .tail (address (start+455)) t
 
 end
 

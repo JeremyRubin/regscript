@@ -32,11 +32,11 @@ private theorem PathDigestArm.request (code : PathDigestArm (loadLinked text 0) 
     (field : readLE m 8 (v 10+8) = table) (slots : Mapped domain 72 table)
     (room : table+72 ≤ 2^64) (context : readLE m 8 table = svc.user)
     (target : readLE m 8 (table+40) = address svc.digestPC)
-    (input : Link.DigestInput domain m (base v+184) (base v+152) parts) :
+    (input : Link.DigestInput domain m (base v+200) (base v+168) parts) :
     let reply := svc.context.sha256 parts.flatten
     ∃ u, Restores w u ∧ Link.AtPC text domain s (fuel+8) svc.digestPC u m ∧
       Link.ServiceCall svc domain u m (site+8) svc.digestPC (decide (reply.length = 32))
-        (Link.outputRAM m (base v+152) 32 reply) := by
+        (Link.outputRAM m (base v+168) 32 reply) := by
   let t := put (put w 10 table) 14 (address svc.digestPC)
   have enter : Link.AtPC text domain s (fuel+3) (site+3) t m := by
     apply hit.then_segment image (by decide)
@@ -62,12 +62,12 @@ private theorem PathDigestArm.request (code : PathDigestArm (loadLinked text 0) 
     exact Link.Reaches.tail _ _ _ _
   have := frame.stack.top
   have := frame.stack.fits 2
-  have array : u 11 = base v+184 := by
-    change rv.plus (w 2) 184 = _
+  have array : u 11 = base v+200 := by
+    change rv.plus (w 2) 200 = _
     rw [frame.sp]
     exact Nat.mod_eq_of_lt (by omega)
-  have output : u 13 = base v+152 := by
-    change rv.plus (w 2) 152 = _
+  have output : u 13 = base v+168 := by
+    change rv.plus (w 2) 168 = _
     rw [frame.sp]
     exact Nat.mod_eq_of_lt (by omega)
   have n : u 12 = parts.length := by
@@ -89,16 +89,16 @@ theorem PathDigestArm.invoke (code : PathDigestArm (loadLinked text 0) start sit
     (field : readLE m 8 (v 10+8) = table) (slots : Mapped domain 72 table)
     (room : table+72 ≤ 2^64) (context : readLE m 8 table = svc.user)
     (target : readLE m 8 (table+40) = address svc.digestPC)
-    (input : Link.DigestInput domain m (base v+184) (base v+152) parts) :
+    (input : Link.DigestInput domain m (base v+200) (base v+168) parts) :
     let reply := svc.context.sha256 parts.flatten
     Link.ThroughServices text domain svc (fun back =>
-      ∃ a : RAM, (∀ i, (i < base v+48 ∨ base v+48+size ≤ i) →
-        (i < base v+152 ∨ base v+184 ≤ i) → a i = m i) ∧
+      ∃ a : RAM, (∀ i, (i < base v+56 ∨ base v+56+size ≤ i) →
+        (i < base v+168 ∨ base v+200 ≤ i) → a i = m i) ∧
         if reply.length = 32 then
           ∃ t, Frame domain v t pc a ∧
             (∀ i, i ≠ 1 → i ≠ 22 → volatile i = false → t i = w i) ∧
-            t 22 = (if leaf then base v+48 else w 22) ∧
-            SourceOp.Borrow domain a (base v+48) (reply.take size) ∧
+            t 22 = (if leaf then base v+56 else w 22) ∧
+            SourceOp.Borrow domain a (base v+56) (reply.take size) ∧
             Ready back t (ptr (site+9+(if leaf then 4 else 3)+2)) ∧ Covers back a domain
         else PolicyOp.Answer text domain back v pc a false) s := by
   obtain ⟨u,regs,atCall,call⟩ :=
@@ -109,7 +109,7 @@ theorem PathDigestArm.invoke (code : PathDigestArm (loadLinked text 0) start sit
   have keep : Restores w t := fun i ne quiet => (held i ne quiet).trans (regs i ne quiet)
   have live := frame.resume keep (a := a) (fun i lo hi => changes.1 i (by omega))
   have check : Link.AtPC text domain back 1
-      (if reply.length = 32 then site+9 else start+338) t a := by
+      (if reply.length = 32 then site+9 else start+401) t a := by
     apply image.segment (by decide) ready covered
     rw [code.check,status]
     by_cases ok : reply.length = 32
@@ -132,7 +132,7 @@ theorem PathDigestArm.invoke (code : PathDigestArm (loadLinked text 0) start sit
   apply copy.map
   intro next result
   obtain ⟨r,current,fixed,pointer,node,state⟩ := result
-  refine ⟨Link.moveBytes a (base v+48) (base v+152) size,?_,?_⟩
+  refine ⟨Link.moveBytes a (base v+56) (base v+168) size,?_,?_⟩
   · intro i dest out
     rw [Link.moveBytes,if_neg (by omega)]
     exact changes.1 i out

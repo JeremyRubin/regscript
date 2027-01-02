@@ -77,6 +77,9 @@ theorem routineFrame
   unfold Extensions.reader at read ⊢
   cases tag : Extensions.opcode b tail <;> rw [tag] at read <;> dsimp only at read ⊢
   case some => exact read
+  unfold Extensions.Packing.scan at read ⊢
+  split <;> (rename_i layout; rw [layout] at read) <;> try exact read
+  dsimp only at read
   unfold Extensions.Alu.scan at read ⊢
   split at read
   · rw [if_pos (by assumption)]

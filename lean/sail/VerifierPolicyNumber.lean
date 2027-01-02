@@ -8,7 +8,7 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 8000000 in
-theorem policy_number_code (side : Bool) : PolicyOp.Number.Code code 5342 side := by
+theorem policy_number_code (side : Bool) : PolicyOp.Number.Code code 5693 side := by
   cases side <;> constructor <;> intros <;>
     simp only [Indexed.replay_eq, PolicyOp.Number.operand, Bool.false_eq_true, ↓reduceIte] <;> rfl
 

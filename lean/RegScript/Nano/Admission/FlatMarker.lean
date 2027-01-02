@@ -154,7 +154,7 @@ private theorem marker_frame (d : ReleaseDirectory.Directory) (x : UInt8) (xs : 
     have hit : Extensions.opcode x [] = none := by simpa using table x.toFin (by simpa using yes)
     simpa [Extensions.opcode, fam] using hit
   rw [Extensions.reader,noOp]
-  simp [Extensions.Alu.scan,ReleaseControl.frame,Wire.frame,fam,plain]
+  simp [Extensions.Packing.scan_reserved fam,ReleaseControl.frame,Wire.frame,fam,plain]
 
 /-- The zero-bank, zero-routine header is followed immediately by main.
 Only families that terminate both frame readers qualify. -/

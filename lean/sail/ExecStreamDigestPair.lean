@@ -47,12 +47,12 @@ theorem Cursor.step (c : Cursor w sp i n) (room : sp+3800 < 2^64) (small : i < 6
   omega
 
 theorem emit (code : DigestCode (loadLinked text 0) start) (image : Link.Image text)
-    (hit : Link.AtPC text domain s fuel (start+451) w m)
+    (hit : Link.AtPC text domain s fuel (start+467) w m)
     (stack : Mapped domain 3800 sp) (room : sp+3800 < 2^64) (small : i < 64)
     (c : Cursor w sp i n)
     (addr : readLE m 8 (sp+192+16 * i) = p)
     (size : readLE m 8 (sp+192+16 * i+8) = x.length) :
-    Link.AtPC text domain s (fuel+25) (if i+1 ≠ n then start+451 else start+476)
+    Link.AtPC text domain s (fuel+25) (if i+1 ≠ n then start+467 else start+492)
       (pairRegs rv w x.length p) (written m (sp+1240+32 * i) (sp+3288+8 * i) p x.length) := by
   let q := sp+192+16 * i
   let dst := sp+1240+32 * i

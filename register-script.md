@@ -15,7 +15,7 @@
 This BIP defines Register Script, a spending language for a new
 Pay-to-Merkle-Root (P2MR) leaf version. Wallets can use one instruction
 set to verify different signature schemes, including post-quantum
-schemes. A 167-byte program verifies a standard 7,856-byte
+schemes. A 157-byte program verifies a standard 7,856-byte
 SLH-DSA-SHA2-128s signature on the transaction digest. A block-height
 check for height 1 adds two program bytes.
 
@@ -46,7 +46,7 @@ sibling hashes to compute Merkle roots. Counted loops encode the repeated
 instructions once. Named registers let each round read the public seed
 and update the current digest directly. The verifier reads the standard
 signature in order from one witness stream. The complete witness in the
-depth-one example takes 8,062 bytes without an annex.
+depth-one example takes 8,052 bytes without an annex.
 [Hashing and Merkle paths](#hashing-and-merkle-paths) ·
 [SLH-DSA example](slh-dsa-sha2-128s-script.md#test-vector-and-reference-implementation) ·
 [Signed timelock examples](#signed-spending-policy-examples)
@@ -1248,7 +1248,7 @@ the bytes for every instruction. For example, the instruction
 
 | Bytes | Meaning |
 | --- | --- |
-| `23` | The high four bits select the family shared by `CONST` and `SPECSTR`. The low four bits select register `r3`. |
+| `23` | The high four bits select the `CONST` family. The low four bits select register `r3`. |
 | `04` | This byte selects `CONST` and gives the CompactSize length of the four-byte literal. |
 | `de ad be ef` | The literal bytes stored in `r3`. |
 
@@ -1420,10 +1420,11 @@ For memory selectors, `region = (selector − 0x40) div 8` and
 constant age, mode 6 names age `i`, and mode 7 names age
 `count − 1 − i`.
 
-A vector contains `q` selector bytes. In `CHAIN`, `vector(segments)`
-gives `q` as one byte followed by the selectors. For `JOIN`, set bit 7 of
-the count byte for `FRAMED` and clear it otherwise. Its low seven bits
-give `q`. [`SHA256STREAM`](#byte-strings-arithmetic-and-hashing)
+A vector contains `q` selector bytes. In `CHAIN`, state tags `80–ef`
+encode `q` in the tag. All other tags use a separate count byte before
+the selectors. For `JOIN`, set bit 7 of the count byte for `FRAMED`
+and clear it otherwise. Its low seven bits give `q`.
+[`SHA256STREAM`](#byte-strings-arithmetic-and-hashing)
 packs small counts with the digest width or mode code.
 Scalar selectors contribute one segment.
 Selectors `80–bf` encode `pop(m0):1` through `pop(m0):64`,
@@ -1526,29 +1527,40 @@ byte.
 | Assembly | Wire layout |
 | --- | --- |
 | `CONST (dst:dest) (data:hex) [AS (name:label)]` | `20+dst CompactSize(len(data)) data` |
-| `SPECSTR (dst:dest) (id:string-id)` | `20+dst ff CompactSize(id)` |
+| `SPECSTR (dst:dest) (id:string-id)` | `d0+dst 30+tag` |
 | `READ (dst:dest) (count:u8<1..=255>)` | `00+dst count` |
 | `ARG (dst:dest)` | `b0+dst 01` |
 | `LOAD32 (dst:dest)` | `b0+dst 2a` |
 | `LOADCOMPACT (dst:dest)` | `b0+dst 2b` |
-| `PACKCOMPACT (dst:dest) (src:scalar__8)` | `b0+dst 2c scalar(src)` |
-| `UNPACK (dst:dest) (src:scalar) (format:word-format)` | `b0+dst 2d scalar(src) format` |
-| `PACK (dst:dest) (src:scalar__8) (format:word-format)` | `b0+dst 2e scalar(src) format` |
+| `PACKCOMPACT (dst:dest) (src:scalar__8)` | `d0+dst b0+s [scalar(src)]` |
+| `UNPACK (dst:dest) (src:scalar) (format:word-format)` | `d0+dst 80+16×format+s [scalar(src)]` |
+| `PACK (dst:dest) (src:scalar__8) (format:word-format)` | `d0+dst 50+16×format+s [scalar(src)]` |
 | `IF (condition:word-source) { … } [ELSE { … }]` | `53 scalar(condition) CompactSize(t) CompactSize(f) true_body false_body` |
 | `REPEAT(0..=(last:u8)) { … }` | `50 last length body` |
 | `VERIFY (src:scalar)` | `52 scalar(src)` |
 | `MOVE (dst:dest) (src:scalar)` | `60+dst 01 scalar(src)` |
 
-For family `2`, inspect the byte after the header. If it is `ff`,
-consume it and read a shortest-form CompactSize ID for `SPECSTR`.
-For example, `2b ff 00` loads the `TapLeaf` digest into `r11`.
-Otherwise that byte starts the CompactSize length of a `CONST`
-literal. The length counts only the literal bytes. No length that
-fits in a program uses a CompactSize prefix of `ff`.
+For `CONST`, encode the literal byte count as a shortest-form CompactSize.
+No length that fits in a program requires the prefix `ff`. The pair
+`20+dst ff` is a structural `SUCCESS` marker.
 
-In `PACK` and `UNPACK`, the format byte is `00` for `scriptnum`,
-`01` for `ule`, and `02` for `ube`. Other formats fail on
-execution.
+###### Unary operations and field reads
+
+The high nibble of the second byte in family `d` selects one of
+sixteen modes. Modes 0–2 encode [signature hashes](#signatures-and-timelock-layouts).
+Mode 3 loads a named string. The low nibble is the ID for 0–6 and
+the ID minus eight for 16–22. For example, `db 30` loads the
+`TapLeaf` digest into `r11`. Mode 4 selects a transaction field.
+The low nibble is the field number. Only fields 6–12 have an index byte.
+
+Modes 5–7 encode `PACK` and 8–10 encode `UNPACK`. In each group,
+`format` is 0 for `scriptnum`, 1 for `ule` and 2 for `ube`. The last
+five modes encode `PACKCOMPACT`, `BYTEREV`, `INVERT`, `SIZE` and
+`NOT` in order. For modes 5–15 use `s` equal to the source register
+number. For all other sources set `s` to 15 and append the scalar
+selector. A missing extension byte fails the scan. An extended
+register selector fails on execution. Only `SIZE` accepts the
+extended byte `0f` for `PROGRAM`.
 
 In an `IF`, `t` and `f` count the true and false body bytes.
 An omitted `ELSE` has length zero. In `REPEAT`, `last` and
@@ -1559,37 +1571,37 @@ bytes. A zero length fails when the loop executes.
 
 | Assembly | Wire layout |
 | --- | --- |
-| `SIZE (dst:dest) (src:scalar)` | `b0+dst 0b scalar(src)` |
-| `SIZE (dst:dest) PROGRAM` | `b0+dst 0b 0f` |
+| `SIZE (dst:dest) (src:scalar)` | `d0+dst e0+s [scalar(src)]` |
+| `SIZE (dst:dest) PROGRAM` | `d0+dst ef 0f` |
 | `JOIN (dst:dest) [FRAMED] (segments:vector)` | `60+dst count_with_framing selectors` |
-| `SLICE (unit:slice-unit) (dst:dest) (src:slice-source) (start:u8) (length:u8) [PAD (out:u8<1..=255>)]` | `30+dst flags start length` or `b0+dst 00 flags start length out` |
+| `SLICE (unit:slice-unit) (dst:dest) (src:slice-source) (start:u8) (length:u8) [PAD (out:u8<1..=255>)]` | `30+dst flags tail`, `30+dst flags start length` or `b0+dst 00 flags start length out` |
 | `SLICE (unit:byte-unit) (dst:dest) PROGRAM (start:program-offset) (length:program-length)` | `30+dst flags start length` or `b0+dst op BE(fields,4)` |
-| `JOIN_BITS (dst:dest) (high:scalar[0..=8]) (low:scalar[0..=8]) (shift:u8<0..=64>) (out:u8<1..=8>)` | `40+dst scalar(high) scalar(low) shift out` |
-| `DIGITS (dst:dest) (src:scalar) (offset:u8) (width:u8<1..=8>) (count:u8<1..=64>)` | `90+dst BE(fields,2) offset` |
-| `BYTEREV (dst:dest) (src:scalar)` | `b0+dst 29 scalar(src)` |
+| `JOIN_BITS (dst:dest) (high:scalar[0..=8]) (low:scalar[0..=8]) (shift:u8<0..=64>) (out:u8<1..=8>)` | `40+dst high_w low_w shift_w` |
+| `DIGITS (dst:dest) (src:scalar) (offset:u8) (width:u8<1..=8>) (count:u8<1..=64>)` | `90+dst BE(fields,2) [offset]` |
+| `BYTEREV (dst:dest) (src:scalar)` | `d0+dst c0+s [scalar(src)]` |
 | `XOR (dst:dest) (a:scalar) (b:scalar)` | `80+dst x y` ([grouped ALU](#grouped-alu)) |
 | `AND (dst:dest) (a:scalar) (b:scalar)` | `80+dst x y` ([grouped ALU](#grouped-alu)) |
 | `OR (dst:dest) (a:scalar) (b:scalar)` | `80+dst x y` ([grouped ALU](#grouped-alu)) |
-| `INVERT (dst:dest) (src:scalar)` | `b0+dst 28 scalar(src)` |
+| `INVERT (dst:dest) (src:scalar)` | `d0+dst d0+s [scalar(src)]` |
 | `EQUAL (dst:dest) (a:scalar) (b:scalar)` | `80+dst x y` ([grouped ALU](#grouped-alu)) |
 | `VERIFY_EQUAL (lhs:reg) (rhs:equality-source)` | `c0+lhs tag [length] [literal]` |
 | `BOOLAND (dst:dest) (a:scalar) (b:scalar)` | `80+dst x y` ([grouped ALU](#grouped-alu)) |
 | `BOOLOR (dst:dest) (a:scalar) (b:scalar)` | `80+dst x y` ([grouped ALU](#grouped-alu)) |
-| `NOT (dst:dest) (src:scalar)` | `b0+dst 0a scalar(src)` |
+| `NOT (dst:dest) (src:scalar)` | `d0+dst f0+s [scalar(src)]` |
 | `ADD (dst:dest) (a:word-source) (b:word-source)` | `80+dst x y` ([grouped ALU](#grouped-alu)) |
 | `SUB (dst:dest) (a:word-source) (b:word-source)` | `80+dst x y` ([grouped ALU](#grouped-alu)) |
 | `MUL (lowDst:dest) (highDst:dest) (a:word-source) (b:word-source)` | `b0+lowDst b0+highDst scalar(a) scalar(b)` |
 | `MULADD (lowDst:dest) (highDst:dest) (a:word-source) (b:word-source) (c:word-source) (d:word-source)` | `b0+lowDst 0c highDst scalar(a) scalar(b) scalar(c) scalar(d)` |
 | `NUMEQUAL (dst:dest) (a:word-source) (b:word-source)` | `80+dst x y` ([grouped ALU](#grouped-alu)) |
 | `LT (dst:dest) (a:word-source) (b:word-source)` | `80+dst x y` ([grouped ALU](#grouped-alu)) |
-| `REDUCE (mode:reduction) (dst:dest) (lhs:scalar[0..=520]) (rhs:reduction-source) (out:u8<1..=8>)` | `a0+dst scalar(lhs) rhs mode_width` |
+| `REDUCE (mode:reduction) (dst:dest) (lhs:scalar[0..=520]) (rhs:reduction-source) (out:u8<1..=8>)` | `a0+dst lhs_tag rhs [mode_width]` |
 | `SHA256STREAM UPDATE (dst:dest) (state:stream-state) [FRAMED] (segments:vector)` | `10+dst 00 code state_with_mode [q] selectors` |
 | `SHA256STREAM FINALIZE (dst:dest) (n:u8<1..=32>) (state:stream-state) [FRAMED] (segments:vector)` | `10+dst width_count [code [state_with_mode [q]]] selectors` |
 | `HASH (dst:dest) (n:u8<1..=32>) (segments:vector)` | Raw `SHA256STREAM FINALIZE` from `IV` |
-| `CHAIN (dst:dest) (state:initial-value) (start:chain-start) (end:u8) (widths:width-pair) (segments:vector)` | `e0+dst state start end widths vector(segments)` |
-| `PATH (dst:dest) (prefix:scalar) (index:scalar[0..=8]) (mode:path-mode) (widths:width-pair) (node:initial-value)` | `70+dst scalar(prefix) scalar(index) mode widths node` |
+| `CHAIN (dst:dest) (state:initial-value) (start:chain-start) (end:u8) (widths:width-pair) (segments:vector)` | `e0+dst state_tag start end widths [q] selectors` |
+| `PATH (dst:dest) (prefix:scalar) (index:scalar[0..=8]) (mode:path-mode) (widths:width-pair) (node:initial-value)` | `70+dst prefix_tag index_tag mode widths [node]` |
 | `PATH TAPBRANCH (dst:reg) (node:scalar__32) (region:region-id) (count:word-source)` | `b0+dst 32 scalar(node) region scalar(count)` |
-| `TXGET (dst:dest) (field:tx-field) [(index:word-source)]` | `b0+dst 30 field [scalar(index)]` |
+| `TXGET (dst:dest) (field:tx-field) [(index:word-source)]` | `d0+dst 40+field [scalar(index)]` |
 
 ###### Grouped ALU
 
@@ -1632,13 +1644,20 @@ low three bits of the respective selectors. The
 
 ###### Other field layouts
 
-For `REDUCE`, bit 7 of `mode_width` is zero for a literal `rhs` byte
-and one for `scalar(rhs)`. Bits 6–3 give the reduction code and bits
-2–0 give `out − 1`. For example, `REDUCE L1 r0 r12 15 2;` encodes as
-`a0 0c 0f 01`. `REDUCE DOT r0 r1 r2 8;` encodes as `a0 01 02 a7`.
+For `JOIN_BITS`, the low seven bits of each field encode, in order,
+the two scalar selectors and the shift (0–64). Their high bits give
+bits 0, 1 and 2 of `out − 1`, respectively.
 
-Only `SIZE` interprets the source byte `0f` as `PROGRAM`. It remains
-unassigned as a scalar selector.
+For `REDUCE L1` with a literal right side in 0–31, set bit 7 of
+`lhs_tag` and use its low seven bits for the left scalar selector.
+The next byte is `8 × literal + out − 1`. Omit `mode_width`.
+For example, `REDUCE L1 r0 r12 15 2;` encodes as `a0 8c 79`.
+
+Otherwise `lhs_tag` is the left scalar selector. Bit 7 of `mode_width`
+is zero for a literal `rhs` byte and one for `scalar(rhs)`. Bits 6–3
+give the reduction code and bits 2–0 give `out − 1`. For example,
+`REDUCE DOT r0 r1 r2 8;` encodes as `a0 01 02 a7`. Using four bytes
+when the three-byte form applies fails on execution.
 
 For `SLICE` with `PROGRAM`, select the encoding by the two immediates
 before applying any loop ordinal.
@@ -1668,15 +1687,28 @@ default output width is `length` in byte mode and
   `out` gives the output width. Use this form for other register
   widths and for every other scalar source.
 
-An invalid source fails on execution. This includes register nibble
-`f` with flags other than `8f` or `cf` in the four-byte form and an
-unassigned scalar selector in the six-byte scalar form. A zero-length
-scalar byte slice needs a positive explicit width to succeed.
+* In the three-byte form, the low nibble of `flags` is `f`. The high
+  nibble of `tail` gives the source register, from 0 through 14.
+  Let `v = (flags & 240) + (tail & 15)`. The following table uses
+  hexadecimal ranges. Use this form whenever it applies.
 
-For `DIGITS`, read `fields` as a two-byte big-endian integer.
-The high seven bits give the source, the next six give the count
-minus one and the low three give the width minus one. The following
-byte gives the bit offset.
+| Value of `v` | Unit | Start | Length | Output bytes |
+| --- | --- | ---: | ---: | ---: |
+| `00–3f` | `bits` | `v` | 1 | 8 |
+| `42–78` | `bits` | 0 | `v − 0x40` | 8 |
+| `90–bf` | `bits[i]` | 0 | `v − 0x90 + 1` | Default |
+| `d0–ff` | `bytes[i]` | 0 | `v − 0xd0 + 1` | Default |
+
+Flags `8f` and `cf` retain the four-byte `PROGRAM` forms. Invalid short
+fields and a four-byte register slice that fits in three bytes fail
+on execution. A zero-length scalar byte slice needs an explicit positive
+width to succeed.
+
+For `DIGITS`, the high seven bits of the big-endian field give a
+selector. For a register at bit offset zero, use `0x31 + register`
+and omit the offset. Otherwise use the scalar selector and append
+the offset byte. An explicit zero offset for a register fails on
+execution. The remaining fields encode count and width.
 
 ```text
 selector = fields >> 9
@@ -1713,11 +1745,23 @@ fail on execution. `ACC r0 r1 r2 r3;` expands to
 
 For `CHAIN` and addressed `PATH`, the packed `widths` byte gives the byte
 widths `w = 1 + (widths >> 5)` and `n = 1 + (widths & 31)`.
-`CHAIN` uses scalar selectors with two exceptions. A state byte of
-`ff` means `witness`. Start bytes `31–3f` select `r0[i]` through `r14[i]`.
-For addressed `PATH`, the low seven bits of `mode` carry the depth. Set
-bit 7 for `leaf` and clear it for `node`. The last field is
-`ff` for `witness`, or the scalar selector for the initial node.
+Use the shorter forms below whenever possible. A longer form that
+can be shortened fails on execution.
+
+* In `CHAIN` with 0–6 prefix selectors and a register or witness state,
+  use `state_tag = 0x80 + 16 × q + state`. The low nibble is the register
+  number, or 15 for `witness`. Omit the separate count. Otherwise encode
+  the scalar selector or `ff` for `witness` and include the count byte
+  after `widths`. Only tags `80–ef` omit the count. The start byte
+  uses a scalar selector, or `31–3f` for `r0[i]` through `r14[i]`.
+* In addressed `PATH` with a register index and a register or witness
+  node, set bit 7 of the prefix selector. Pack the index register in
+  the high nibble of `index_tag` and the node register or 15 for
+  `witness` in its low nibble. Omit the final node byte. An index of
+  15 fails on execution. Otherwise encode both selectors directly
+  and append the node selector or `ff` for `witness`. In both forms
+  the low seven bits of `mode` give the depth. Bit 7 selects `leaf`
+  when set and `node` when clear.
 
 ##### Signatures and timelock layouts
 
@@ -1726,21 +1770,21 @@ bit 7 for `leaf` and clear it for `node`. The last field is
 | `SIGHASH (dst:dest) (type:hash-type)` | `d0+dst type` |
 | `LOADCURVE (curve:curve-name)` | `55 00 CompactSize(id)` |
 | `LOADCURVE EXPLICIT (p:curve-field) (a:curve-field) (b:curve-field) (Gx:curve-field) (Gy:curve-field) (n:curve-field)` | `55 width p a b Gx Gy n` |
-| `BIP340SCHNORRVERIFY (expected:expectation) (key:scalar__w) (signature:scalar__2w) (message:scalar__32)` | `b0+expected 24 scalar(key) scalar(signature) scalar(message)` |
+| `BIP340SCHNORRVERIFY (expected:expectation) (key:scalar__w) (signature:scalar__2w) (message:scalar__32)` | `54 16×expected+key 16×signature+message` or `b0+expected 24 scalar(key) scalar(signature) scalar(message)` |
 | `TIMELOCK ABS_HEIGHT (amount:scalar[0..=5])` | `56 scalar(amount)` |
 | `TIMELOCK REL_BLOCKS (amount:scalar[0..=5])` | `57 scalar(amount)` |
 | `TIMELOCK ABS_TIME (amount:scalar[0..=5])` | `58 scalar(amount)` |
 | `TIMELOCK REL_TIME512 (amount:scalar[0..=5])` | `59 scalar(amount)` |
 
-`SIGHASH` encodes `DEFAULT`, `ALL`, `NONE` and `SINGLE` as
-`00`, `01`, `02` and `03`. The `ANYONECANPAY` variants of
-`ALL`, `NONE` and `SINGLE` encode as `81`, `82` and `83`.
-For a register source, encode `r0` through `r14` as `10` through `1e`.
-Set bit `40` (hex) in the operand byte for `CODEPOSITION`. Clear that bit
-before interpreting the operand. A register value supplies only the hash
-type and is never decoded as another operand. Unassigned operands and
-invalid hash types fail on execution. For example, `d2 41` encodes
-`SIGHASH r2 ALL|CODEPOSITION;` and `d2 52` encodes
+In family `d`, a second byte below `10` selects a literal signature
+hash type. Bits 0–1 encode `DEFAULT`, `ALL`, `NONE` or `SINGLE` in that
+order. Bit 2 selects `ANYONECANPAY` and bit 3 selects `CODEPOSITION`.
+Combining `DEFAULT` and `ANYONECANPAY` fails on execution.
+Bytes `10–1e` select registers `r0` through `r14`. Bytes `20–2e`
+select the same registers with `CODEPOSITION`. The register supplies
+the actual hash type, including the ordinary `0x80` bit for
+`ANYONECANPAY`. Tags `1f` and `2f` fail on execution. For example,
+`d2 09` encodes `SIGHASH r2 ALL|CODEPOSITION;` and `d2 22` encodes
 `SIGHASH r2 r2|CODEPOSITION;`.
 
 `LOADCURVE secp256k1` selects ID 0, and `LOADCURVE P-521` selects
@@ -1753,11 +1797,15 @@ constraints. [Curve encoding](register-curves.md#specification)
 Headers `5a` and `5b` are single-byte `SUCCESS` markers. Either one
 ends the scan and makes the leaf nonstandard for relay.
 
-The low nibble of the `BIP340SCHNORRVERIFY` header encodes the expectation.
-Use `0` through `d` for `r0` through `r13`, `e` for literal `0` and `f`
-for literal `1`.
+For `BIP340SCHNORRVERIFY`, use expectation codes `0–d` for registers
+`r0` through `r13`, `e` for literal zero and `f` for literal one.
+When all three inputs are registers, use header `54` followed by
+four nibbles in order of expectation, key, signature and message.
+A source nibble of `f` fails on execution. Otherwise use the five-byte
+form with the expectation in the low nibble of the first byte.
+The five-byte form with three register inputs fails on execution.
 
-The 47-byte secp256k1 program encodes as follows. The key is
+The 45-byte secp256k1 program encodes as follows. The key is
 the 32-byte x-only public key committed in the leaf.
 
 | Program bytes (hex) | Assembly or directory field |
@@ -1767,7 +1815,7 @@ the 32-byte x-only public key committed in the leaf.
 | `20 20 <32-byte key>` | `CONST r0 0x…;` with the key as a hex literal |
 | `01 40` | `READ r1 64;` |
 | `d2 00` | `SIGHASH r2 DEFAULT;` |
-| `bf 24 00 01 02` | `BIP340SCHNORRVERIFY 1 r0 r1 r2;` |
+| `54 f0 12` | `BIP340SCHNORRVERIFY 1 r0 r1 r2;` |
 
 ### Costing and static analysis
 
@@ -1849,8 +1897,8 @@ as `SUCCESS`. All ranges are inclusive and hexadecimal.
 | First byte | Second byte | Reserved symbols |
 | --- | --- | --- |
 | `f0–ff` | None required | 16 headers in one unused primary family |
-| `51`, `54`, `5a`, or `5b` | None required | Four unused headers in family `5` |
-| `b0–bf` | `02–09`, `0d–15`, `18–23`, `25–27`, `2f`, `31`, `33–3f`, `a7–af`, or `c0–ff` | 120 unassigned operations, each with all 16 low nibbles |
+| `51`, `5a`, or `5b` | None required | Three unused headers in family `5` |
+| `b0–bf` | `02–0b`, `0d–15`, `18–23`, `25–29`, `2c–31`, `33–3f`, `a7–af`, or `c0–ff` | 128 unassigned operations, each with all 16 low nibbles |
 
 On reading the first complete marker in a routine or main, stop the
 scan and accept the whole leaf, even in an unused routine or unselected
@@ -1862,8 +1910,9 @@ The same rule applies to a [complete call record](#structural-scan)
 that targets its own or a later stored body. In a batch the scan
 stops at that record, before reading the next ID or terminator.
 
-A `TXGET` with field `0f–ff` forms a marker as soon as the field
-byte is read. A missing field fails the scan. The encoding `bf 32`
+In family `d`, second bytes `37`, `3f` and `4f` are structural
+markers. They reserve two strings and one transaction field.
+A missing second byte fails the scan. The encoding `bf 32`
 also fails the scan because `PATH TAPBRANCH` requires a register
 destination.
 
@@ -1875,8 +1924,9 @@ when execution reaches the instruction.
 A complete four-byte `REDUCE` with mode code 6 through 15 also
 forms a marker. A truncated `REDUCE` fails the scan.
 
-An unassigned ID in `SPECSTR` or a numbered `LOADCURVE` also forms
-a marker. Read the entire shortest-form CompactSize ID first.
+A family `2` header followed by `ff` is a marker without an ID.
+An unassigned numbered `LOADCURVE` also forms a marker.
+Read the entire shortest-form CompactSize curve ID first.
 A missing, truncated or nonminimal ID fails the scan. A nonzero
 width after `55` frames exactly six fields of that width as data.
 If a family `b` header is the final byte of a code body, the
@@ -2179,12 +2229,14 @@ the signed secp256k1 example weighs 530 WU without an annex. Its default P-521 e
 
 ### Instruction and witness layout
 
-Family `2` encodes the destination in the first byte. Loading a named
-tag digest with `SPECSTR` takes three bytes, saving 31 bytes over a
+Family `d` encodes the destination in the first byte. Loading a named
+tag digest with `SPECSTR` takes two bytes, saving 32 bytes over a
 32-byte `CONST` literal. Instructions such as `VERIFY` and `CALL`
 need no destination, so each takes a single header in family `5`. The
-`SLICE` headers distinguish the four-byte and six-byte forms without
-inspecting the operands. Both `MUL` destinations fit in its header.
+`SLICE` header selects the six-byte layout or a shorter layout whose
+flags distinguish three bytes from four. Both `MUL` destinations fit
+in its header.
+
 A routine ID always fits in one byte, even when a program declares
 all 255 routines. This leaves `ff` free to end a batch. Each batched
 call saves one opcode byte. The whole batch adds two bytes for its
@@ -2213,11 +2265,11 @@ with an absolute age on its first access. Packing the count into
 the width code leaves declarations without cursors unchanged. The
 first 63 cursor IDs use a one-byte selector in either mode.
 
-Of the 20 one-byte `SUCCESS` headers, 16 form one complete family,
+Of the 19 one-byte `SUCCESS` headers, 16 form one complete family,
 `f0–ff`. This leaves room for a future instruction to
 select any register or `push(m0)` in its first byte. Compared with
 a two-byte header, this saves one byte per encoded occurrence.
-Family `b` has 120 unassigned operation bytes. The
+Family `b` has 128 unassigned operation bytes. The
 [wide loop proposal](register-script-widerepeat.md) uses the separate
 header `51`.
 
@@ -2245,7 +2297,7 @@ machine words using the existing numeric instructions. After
 `r1` from `r0`, `LT r3 r0 r1;` detects a borrow.
 `MULADD` combines a limb product, a partial sum and a carry in one
 instruction. `MUL` saves three bytes when both addends are zero.
-The standard 167-byte SLH-DSA
+The standard 157-byte SLH-DSA
 program instead uses bit fields, hash chains and Merkle paths. The
 arithmetic study measures the two uses separately.
 [Arithmetic measurements](studies/arithmetic/README.md)
@@ -2482,8 +2534,20 @@ Each row gives **main only**. Prefix it with `00` for the complete program.
 | `bf b0` | Fail during the scan. Both source bytes of `MUL` are missing. |
 | `b0 40 f0` | Fail during the scan. The second age byte is missing. |
 | `53 11 00 04 b0 40 f0 ff` | Succeed after execution. Both age bytes are data in the skipped arm. |
-| `54 52 20` | Succeed at the one-byte marker before reaching `VERIFY`. |
-| `b0 0b 21 c0 88 00 01 00 00 00 00 00 00` | Succeed. `SIZE r0 z256;` returns the word for 256. |
+| `d0 4f 52 20` | Succeed at the reserved transaction field. |
+| `d0 4c` | Fail during the scan. The output index is missing. |
+| `d1 cf` | Fail during the scan. The extended source selector is missing. |
+| `d1 cf 02` | Fail on execution. The register selector fits in the low nibble. |
+| `b0 30 52 20` | Succeed at the retired transaction read. |
+| `a0 90 00 c0 10` | Succeed. The distance between one zero byte and literal zero is zero. |
+| `a0 10 00 00` | Fail on execution. The broadcast literal requires the short form. |
+| `90 62` | Fail during the scan. The count and width field is truncated. |
+| `70 80 0f 00` | Fail during the scan. The packed path is missing its widths. |
+| `e0 af 01 02 00 00` | Fail during the scan. The prefix declares two selectors and contains one. |
+| `54 f0 12` | Fail on execution. The empty registers cannot supply a public key, signature and message. |
+| `54 52` | Fail during the scan. The register Schnorr check needs two operand bytes. |
+| `5b 52 20` | Succeed at the one-byte marker before reaching `VERIFY`. |
+| `d0 ef 21 c0 88 00 01 00 00 00 00 00 00` | Succeed. `SIZE r0 z256;` returns the word for 256. |
 | `60 02 2a 2c c0 2d` | Succeed. Joining `z16` and `z32` produces `z48`. |
 | `80 10 10 c0 28` | Succeed. Adding `z256` and `z128` gives the eight-byte zero word. |
 | `2f 01 11 a0 40 40 00` | Succeed. With the directory prefix, charge one entry tick, two for `CONST` and one for `REDUCE`, totaling four ticks. |
@@ -2530,9 +2594,9 @@ unless the first byte sets bit 7.
 | `10 10 10 f0 b0 52 20` | Succeed at `f0` in the unused first routine. Skip the incomplete instruction in the second routine and `VERIFY` in main. |
 | `08 10 b0 f0` | Fail at `b0` in the routine. Its operation byte cannot come from main. |
 | `10 10 10 f0` | Reject the directory before scanning `f0`. Only one byte remains for two routine bodies. |
-| `00 d2 41` | The `SIGHASH` position is 1. |
-| `80 80 01 d2 41` | The allowance is 128 CU. The `SIGHASH` position is 3. |
-| `08 20 d2 41 5c 00 5c 00` | Both calls use the same `SIGHASH` at position 2. |
+| `00 d2 09` | The `SIGHASH` position is 1. |
+| `80 80 01 d2 09` | The allowance is 128 CU. The `SIGHASH` position is 3. |
+| `08 20 d2 09 5c 00 5c 00` | Both calls use the same `SIGHASH` at position 2. |
 
 ### Call and batch examples
 
@@ -2585,15 +2649,15 @@ These complete programs use an empty witness stream.
 
 | Program bytes (hex) | Result |
 | --- | --- |
-| `00 b0 0b 0f` | Succeed. Write `04 00 00 00 00 00 00 00` to `r0`. Charge one entry tick and one dispatch tick. |
-| `00 bf 0b 0f b0 70 c0 88 10 00 00 00 00 00 00 00` | Succeed. Push the size to `m0`, pop it into `r0` and verify the 16-byte program length. |
+| `00 d0 ef 0f` | Succeed. Write `04 00 00 00 00 00 00 00` to `r0`. Charge one entry tick and one dispatch tick. |
+| `00 df ef 0f b0 70 c0 88 10 00 00 00 00 00 00 00` | Succeed. Push the size to `m0`, pop it into `r0` and verify the 16-byte program length. |
 | `00 60 01 0f` | Fail on execution. `MOVE` requires a scalar and `0f` is unassigned there. |
 
-For a routine shared across five states, concatenate `08 30 b0 0b 0f 22`,
-a one-byte length `n`, `n` zero bytes and `5c 00 b1 2c 00`. Main
+For a routine shared across five states, concatenate `08 30 d0 ef 0f 22`,
+a one-byte length `n`, `n` zero bytes and `5c 00 d1 b0`. Main
 loads the literal into `r2` and calls `f0`. The routine writes the
 program size to `r0`. Main then writes its CompactSize encoding to
-`r1`. For `n` from 239 through 243 the decoded lengths are 251
+`r1`. For `n` from 240 through 244 the decoded lengths are 251
 through 255 bytes. The routine bytes stay fixed. As the program
 grows from 252 to 253 bytes, `r1` changes from `fc` to `fd fd 00`.
 
@@ -2621,11 +2685,11 @@ Each row is a complete program with an empty witness stream.
 
 | Program bytes (hex) | Result |
 | --- | --- |
-| `00 2b ff 00 11 7f 0b 0b 00` | Hash two copies of the `TapLeaf` digest and the empty `r0` into `r1`. |
-| `00 20 ff 02 52 20` | Fail on execution. The assigned ID loads a value and `VERIFY` receives the empty string. |
-| `08 30 20 ff 07 52 20` | Succeed at unassigned ID 7 in the unused routine. |
-| `08 20 20 ff f0` | Fail during the scan. The routine ends before the ID. |
-| `00 20 ff fd 03 00 f0` | Fail during the scan. ID 3 has a nonminimal encoding. |
+| `00 db 30 11 7f 0b 0b 00` | Hash two copies of the `TapLeaf` digest and the empty `r0` into `r1`. |
+| `00 d0 32 52 20` | Fail on execution. The assigned ID loads a value and `VERIFY` receives the empty string. |
+| `08 20 d0 37 52 20` | Succeed at unassigned ID 7 in the unused routine. |
+| `08 10 d0 f0` | Fail during the scan. The routine ends before the ID. |
+| `00 20 ff 52 20` | Succeed at the retired `SPECSTR` marker. |
 | `00 20 02 ff 03 52 20` | Fail on execution. Both `ff` and `03` are literal data. |
 
 ### Reference interpreter and fixtures
@@ -2645,13 +2709,13 @@ in both the WebAssembly interpreter and the debugger. Run
 [call examples](#call-and-batch-examples) against the C and Python
 interpreters.
 [Conformance cases](demo/test_register_packed.py) ·
-[Signed program sizes](studies/program-sizes.csv) ·
+[Historical program sizes](studies/README.md#program-sizes) ·
 [Native timings](studies/pricing/README.md#signed-transaction-replay)
 
-From the repository root, replay the 167-byte verifier with
+From the repository root, replay the 157-byte verifier with
 `python3 demo/register_stream.py --bip`. Its unpadded signed example
-uses an 8,062-byte witness. Its 392 instructions plus entry spend 7,815 ticks
-and leave 25,089 ticks under its default reservation.
+uses an 8,052-byte witness. Its 392 instructions plus entry spend 8,007 ticks
+and leave 24,857 ticks under its default reservation.
 [Signed vector](demo/vectors/fips205_deque_spend.json) ·
 [Authenticated memory region and routine cases](demo/test_register_deque.py)
 
@@ -2668,23 +2732,23 @@ for the signed examples.
 
 | Spending condition | Program bytes | Serialized witness bytes |
 | --- | ---: | ---: |
-| Standard SLH-DSA-SHA2-128s | 167 | 8,062 |
-| `TIMELOCK ABS_HEIGHT b1;` and SLH-DSA-SHA2-128s | 169 | 8,064 |
-| `CONST r0 0x00f15365; TIMELOCK ABS_TIME r0;` and SLH-DSA-SHA2-128s | 175 | 8,070 |
-| `TIMELOCK ABS_HEIGHT b1;`, WOTS and exactly two of three Schnorr cosignatures | 230 | 848 |
-| WOTS, or Schnorr recovery with `TIMELOCK REL_BLOCKS b2;` and a SHA-256 hashlock | 181 | 670 (WOTS), 347 (recovery) |
-| WOTS, or Schnorr recovery with `TIMELOCK REL_TIME512 b2;` and a SHA-256 hashlock | 181 | 670 (WOTS), 347 (recovery) |
+| Standard SLH-DSA-SHA2-128s | 157 | 8,052 |
+| `TIMELOCK ABS_HEIGHT b1;` and SLH-DSA-SHA2-128s | 159 | 8,054 |
+| `CONST r0 0x00f15365; TIMELOCK ABS_TIME r0;` and SLH-DSA-SHA2-128s | 165 | 8,060 |
+| `TIMELOCK ABS_HEIGHT b1;`, WOTS and exactly two of three Schnorr cosignatures | 220 | 838 |
+| WOTS, or Schnorr recovery with `TIMELOCK REL_BLOCKS b2;` and a SHA-256 hashlock | 174 | 663 (WOTS), 340 (recovery) |
+| WOTS, or Schnorr recovery with `TIMELOCK REL_TIME512 b2;` and a SHA-256 hashlock | 174 | 663 (WOTS), 340 (recovery) |
 
-The 167-byte SLH-DSA program costs at most 12,280 ticks, including
-21 ticks for entry. The default memory layout has no descriptor
+The 157-byte SLH-DSA program costs at most 12,278 ticks, including
+20 ticks for entry. The default memory layout has no descriptor
 charge. Each of the seven 32-byte checksum reductions costs one tick.
 Each `BYTEREV` that puts the result in digit order also costs one tick.
 
 Starting main with `56 11` adds `TIMELOCK ABS_HEIGHT b1;`.
 The header `56` selects absolute height and `11` selects the one-byte
-constant with value 1. The extra dispatch and the increase to 22 entry
-ticks raise the upper bound for a valid signature to 12,282 ticks.
-The 8,064-byte witness funds 32,912 ticks.
+constant with value 1. Entry still costs 20 ticks. The extra dispatch
+raises the upper bound for a valid signature to 12,279 ticks. The
+8,054-byte witness funds 32,872 ticks.
 
 The absolute-time example starts main with
 `20 04 00 f1 53 65 58 00`. The first six bytes load the timestamp
@@ -2692,7 +2756,7 @@ The absolute-time example starts main with
 execute `TIMELOCK ABS_TIME r0;`. The check accepts `nLockTime = 1700000000`
 and rejects `nLockTime = 1699999999` for a nonfinal input. The two
 extra dispatches and the timestamp literal raise the upper bound to
-12,284 ticks, including 22 entry ticks.
+12,282 ticks, including 21 entry ticks.
 
 The cosigner example selects secp256k1 and uses `SIGHASH` with
 `DEFAULT` once for all three keys. It reads one length-prefixed

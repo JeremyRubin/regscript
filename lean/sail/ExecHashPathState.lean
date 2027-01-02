@@ -18,8 +18,8 @@ variable {domain : Nat → Prop} {v w t u : Registers} {s : Cpu} {m a z : RAM}
   {svc : Link.Services} {pre node siblings reply : Bytes} {p q sib table : Nat}
 
 def PathSaved (v : Registers) (a m : RAM) : Prop :=
-  ∀ j, (j < base v+48 ∨ base v+96 ≤ j) → (j < base v+120 ∨ base v+136 ≤ j) →
-    (j < base v+152 ∨ base v+184 ≤ j) → (j < base v+232 ∨ base v+264 ≤ j) → a j = m j
+  ∀ j, (j < base v+56 ∨ base v+104 ≤ j) → (j < base v+128 ∨ base v+144 ≤ j) →
+    (j < base v+168 ∨ base v+200 ≤ j) → (j < base v+248 ∨ base v+280 ≤ j) → a j = m j
 
 theorem PathSaved.refl (v : Registers) (m : RAM) : PathSaved v m m := fun _ _ _ _ _ => rfl
 
@@ -44,15 +44,15 @@ structure PathData (domain : Nat → Prop) (svc : Link.Services) (v : Registers)
   safe : table+72 ≤ base v ∨ v 2 ≤ table
   context : readLE m 8 table = svc.user
   target : readLE m 8 (table+40) = address svc.digestPC
-  prePtr : readLE m 8 (base v+184) = p
-  preSize : readLE m 8 (base v+192) = pre.length
-  levelPtr : readLE m 8 (base v+200) = base v+88
-  levelLen : readLE m 8 (base v+208) = width
-  indexPtr : readLE m 8 (base v+216) = base v+80
-  indexLen : readLE m 8 (base v+224) = width
+  prePtr : readLE m 8 (base v+200) = p
+  preSize : readLE m 8 (base v+208) = pre.length
+  levelPtr : readLE m 8 (base v+216) = base v+96
+  levelLen : readLE m 8 (base v+224) = width
+  indexPtr : readLE m 8 (base v+232) = base v+88
+  indexLen : readLE m 8 (base v+240) = width
   prefixBytes : SourceOp.Borrow domain m p pre
   prefixSafe : p+pre.length ≤ base v ∨ v 2 ≤ p
-  siblingsPtr : readLE m 8 (base v+104) = sib
+  siblingsPtr : readLE m 8 (base v+112) = sib
   siblingBytes : SourceOp.Borrow domain m sib siblings
   siblingSafe : sib+siblings.length ≤ base v ∨ v 2 ≤ sib ∨ siblings = []
   length : siblings.length = depth*size
@@ -60,9 +60,9 @@ structure PathData (domain : Nat → Prop) (svc : Link.Services) (v : Registers)
 structure PathCurrent (domain : Nat → Prop) (v : Registers) (m a : RAM)
     (width size : Nat) (xs : Bytes) : Prop where
   saved : PathSaved v a m
-  counter : Rounds.Counter a (base v+88) width
-  node : ∃ q, readLE a 8 (base v+120) = q ∧ readLE a 8 (base v+128) = size ∧
-    SourceOp.Borrow domain a q xs ∧ (q+xs.length ≤ base v+80 ∨ v 2 ≤ q)
+  counter : Rounds.Counter a (base v+96) width
+  node : ∃ q, readLE a 8 (base v+128) = q ∧ readLE a 8 (base v+136) = size ∧
+    SourceOp.Borrow domain a q xs ∧ (q+xs.length ≤ base v+88 ∨ v 2 ≤ q)
   len : xs.length = size
 
 theorem PathData.request (data : PathData domain svc v pc table m pre siblings p sib width size depth)
@@ -78,32 +78,32 @@ theorem PathData.request (data : PathData domain svc v pc table m pre siblings p
 
 theorem PathData.prefix (data : PathData domain svc v pc table m pre siblings p sib width size depth)
     (same : PathSaved v a m)
-    (height : SourceOp.Borrow domain a (base v+88) (VM.bigEndian h width))
-    (addr : SourceOp.Borrow domain a (base v+80) (VM.bigEndian index width)) :
+    (height : SourceOp.Borrow domain a (base v+96) (VM.bigEndian h width))
+    (addr : SourceOp.Borrow domain a (base v+88) (VM.bigEndian index width)) :
     PathPrefix domain v a pre width h index := by
   have := data.stack.top
   have := data.prefixSafe
   have := data.high
   have len (i : Nat) : (VM.bigEndian i width).length = width := by simp [VM.bigEndian]
-  have kept (i : Nat) (low : 184 ≤ i) (high : i ≤ 224) :
+  have kept (i : Nat) (low : 200 ≤ i) (high : i ≤ 240) :
       readLE a 8 (base v + i) = readLE m 8 (base v + i) :=
     read_same _ _ (fun j lo hi => same j (by omega) (by omega) (by omega) (by omega))
-  exact ⟨⟨p, (kept 184 (by decide) (by decide)).trans data.prePtr,
-      (kept 192 (by decide) (by decide)).trans data.preSize,
+  exact ⟨⟨p, (kept 200 (by decide) (by decide)).trans data.prePtr,
+      (kept 208 (by decide) (by decide)).trans data.preSize,
       data.prefixBytes.keep (fun j lo hi => same j (by omega) (by omega) (by omega) (by omega)),
       by omega⟩,
-    ⟨_, (kept 200 (by decide) (by decide)).trans data.levelPtr,
-      (kept 208 (by decide) (by decide)).trans (data.levelLen.trans (len h).symm),
+    ⟨_, (kept 216 (by decide) (by decide)).trans data.levelPtr,
+      (kept 224 (by decide) (by decide)).trans (data.levelLen.trans (len h).symm),
       height, by rw [len]; omega⟩,
-    ⟨_, (kept 216 (by decide) (by decide)).trans data.indexPtr,
-      (kept 224 (by decide) (by decide)).trans (data.indexLen.trans (len index).symm),
+    ⟨_, (kept 232 (by decide) (by decide)).trans data.indexPtr,
+      (kept 240 (by decide) (by decide)).trans (data.indexLen.trans (len index).symm),
       addr, by rw [len]; omega⟩⟩
 
 theorem PathCurrent.publish
     (data : PathData domain svc v pc table m pre siblings p sib width size depth)
-    (saved : PathSaved v a m) (counter : Rounds.Counter a (base v+88) width)
+    (saved : PathSaved v a m) (counter : Rounds.Counter a (base v+96) width)
     (len : reply.length = 32)
-    (bytes : SourceOp.Borrow domain a (base v+48) (reply.take size)) :
+    (bytes : SourceOp.Borrow domain a (base v+56) (reply.take size)) :
     PathCurrent domain v m (pathPublish v a size) width size (reply.take size) := by
   have := data.bound
   have short : (reply.take size).length = size := by rw [List.length_take]; omega

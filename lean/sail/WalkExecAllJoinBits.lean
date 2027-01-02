@@ -11,32 +11,42 @@ set_option maxHeartbeats 1200000
 
 open ReleaseBatch ReleaseControl Verifier CSource.Charge
 
-variable {e : Main} {k : Scope} {st : State} {s : Cpu} {w t u q : Registers}
-  {a z m h : RAM} {lengths storage slots pos cursor ptr fuel pc cost : Nat}
-  {b hi lo off sel : UInt8} {work : Work} {calls : UInt32} {args rest xs : Bytes}
-  {policy writer cell take reader : Nat} {sites : BaseSites}
-  {site : BatchId.Site} {effects : ReleaseControl.Effects State} {defs : List Routine}
-
-variable {l r shift width : UInt8} {uint p i : Nat} {ys : Bytes}
+variable {e : Main} {lengths storage slots policy writer cell take reader uint : Nat}
+  {b : UInt8} {args rest : Bytes} {sites : BaseSites} {site : BatchId.Site}
+  {effects : ReleaseControl.Effects State} {defs : List Routine}
 
 private theorem fields (initial : BaseOperands b args rest) (family : b.toNat/16 = 4) :
-    ∃ l r shift width, args = [l,r,shift,width] := by
-  have size : args.length = 4 := by
+    ∃ l r shift, args = [l,r,shift] := by
+  have size : args.length = 3 := by
     cases initial with
-    | shared _ read => exact fixedWidth (by simpa [Wire.frame, family] using read)
+    | shared mode _ => unfold sharedFamily at mode; omega
+    | bits _ size => exact size
     | _ => omega
   match args with
-  | [a,b,c,d] => exact ⟨a,b,c,d,rfl⟩
-  | [] | [_] | [_,_] | [_,_,_] | _::_::_::_::_::_ =>
+  | [x,y,z] => exact ⟨x,y,z,rfl⟩
+  | [] | [_] | [_,_] | _::_::_::_::_ =>
     simp only [List.length_cons, List.length_nil] at size
     omega
+
+private theorem invalidShift (ord : Option Nat) (b l r shift width : UInt8) (st : State)
+    (bad : 64 < shift.toNat) : joinBitsResult ord b l r shift width st = none := by
+  unfold joinBitsResult
+  cases SourceOp.value st.registers st.banks ord l with
+  | none => rfl
+  | some xs =>
+    rw [Option.bind_some]
+    cases SourceOp.value st.registers st.banks ord r with
+    | none => rfl
+    | some ys =>
+      rw [Option.bind_some, joinBitsOutput.split, if_pos (.inr (.inr bad))]
+      rfl
 
 variable (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
 
 include handler
 
 theorem BaseHandler.joinBits
-    (code : BaseOp.JoinRead (loadLinked e.text 0) sites.base sites.byte sites.operand)
+    (code : BaseOp.JoinRead (loadLinked e.text 0) sites.base sites.byte sites.source)
     (words : BaseOp.JoinWords (loadLinked e.text 0) sites.base)
     (shiftCode : BaseOp.JoinBitsShift (loadLinked e.text 0) sites.base uint)
     (store : Uint.Code (loadLinked e.text 0) uint writer)
@@ -44,51 +54,67 @@ theorem BaseHandler.joinBits
     (model : JoinBitsEffects effects) :
     BaseBody e (Cells e lengths storage) effects defs sites 4 := by
   intro k pos b args rest st s a z work calls cursor w t q m family _ paid before initial ready
-  obtain ⟨l, r, shift, width, rfl⟩ := fields initial.fields family
-  obtain ⟨u, _, invoke, hit⟩ := ready
-  have first := handler.operand (prior := []) (sel := l) (tail := r::shift::width::rest)
-    (ret := sites.base+205) (offset := 528) paid before initial rfl (fun _ _ _ => rfl)
-    initial.input invoke.toByteCaller invoke.link invoke.state invoke.input invoke.buffer
-    (by decide) hit
-  obtain ⟨a1, v, _, writes, right, live, bit, back, data⟩ := first
+  obtain ⟨l, r, shift, rfl⟩ := fields initial.fields family
+  obtain ⟨_, _, invoke, hit⟩ := ready
+  have entry := handler.ctrl.entry
   have layout := handler.links.entry.toLayout
   have image := handler.move.image
-  have next := code.second layout image back live
-  have := live.stack.top
-  have := initial.abi.reader
-  have := initial.abi.sp
-  have held (j : Nat) (area : j < BaseOp.base t ∨ t 2 ≤ j)
-      (rd : j < t 11+16 ∨ t 11+24 ≤ j) : a1 j = m j := writes j (by omega) rd
-  rw [model.run _ _ _ _ _ _ _ (dispatchState st) family paid.data.2.clean, joinBitsResult]
-  cases hi : SourceOp.value (dispatchState st).registers (dispatchState st).banks k.ids.head? l with
+  obtain ⟨mapped, _, room, _⟩ := initial.readerSpace entry handler.space
+  obtain ⟨mem, spills, current, result⟩ := initial.readJoin (sites := sites)
+    entry handler.space handler.arena handler.origin before paid code handler.links invoke hit
+  have caller := initial.caller.keep spills
+  rw [model.run _ _ _ _ _ _ (dispatchState st) family paid.data.2.clean]
+  by_cases big : 64 < (shift%128).toNat
+  · rw [if_pos big] at result
+    rw [invalidShift _ _ _ _ _ _ _ big]
+    exact current.failBase handler.control handler.links caller result
+  rw [if_neg big] at result
+  obtain ⟨_, _, live, raw, low, amount, atLeft⟩ := result
+  obtain ⟨_, _, active, saved, target, out, input, reached⟩ :=
+    code.invokeLeft image atLeft live room raw
+  have first := handler.fetchJoin current caller initial.abi active saved target out (by decide)
+    input reached
+  obtain ⟨a1, _, _, writes, state, kept, held, fields, bit, back, data⟩ := first
+  unfold joinBitsResult
+  cases hi : SourceOp.value (dispatchState st).registers (dispatchState st).banks
+      k.ids.head? (l%128) with
   | none =>
     rw [hi] at bit
-    rw [if_pos (show v 10 = 0 from bit)] at next
-    exact handler.rejectBase paid before initial held next
+    exact state.failBase handler.control handler.links kept (code.missingLeft layout image back held bit)
   | some xs =>
     rw [hi] at data bit
-    rw [if_neg (by change v 10 = 1 at bit; omega)] at next
-    obtain ⟨p, high⟩ := data
-    obtain ⟨_, _, active, link, target, rd, out, more⟩ := next
-    have low := handler.operand (prior := [l]) (sel := r) (tail := shift::width::rest)
-      (offset := 8) paid before initial rfl held right active link target rd out (by decide) more
-    obtain ⟨a2, _, _, changed, tail, current, ok, reached, data⟩ := low
-    have same (j : Nat) (area : j < BaseOp.base t ∨ t 2 ≤ j)
-        (rd : j < t 11+16 ∨ t 11+24 ≤ j) : a2 j = m j :=
-      (changed j (by omega) rd).trans (held j area rd)
+    obtain ⟨_, high⟩ := data
+    have selector := (read_same _ _ (fun j lo hi => writes j (by omega))).trans low
+    obtain ⟨_, _, active, saved, target, out, input, reached⟩ :=
+      code.invokeRight image back held mapped room fields bit selector
+    have second := handler.fetchJoin state kept initial.abi active saved target out (by decide)
+      input reached
+    obtain ⟨a2, _, _, changed, current, caller, live, raw, one, next, data⟩ := second
     rw [Option.bind_some]
     cases lo : SourceOp.value (dispatchState st).registers (dispatchState st).banks
-        k.ids.head? r with
+        k.ids.head? (r%128) with
     | none =>
-      rw [lo] at ok
-      exact handler.rejectBase paid before initial same (code.missing layout image reached current ok)
+      rw [lo] at one
+      exact current.failBase handler.control handler.links caller
+        (code.missingRight layout image next live one)
     | some ys =>
-      rw [lo] at data ok
+      rw [lo] at data one
       obtain ⟨_, low⟩ := data
-      have kept := high.keep (a := a2) (fun j lo hi => changed j (by omega) (by omega))
-        (fun j area rd => changed j (by omega) rd)
-      exact handler.joinFields code words shiftCode store write paid before initial same tail
-        reached current ok kept low
+      have := live.stack.top
+      have kept := high.keep (a := a2) (fun j lo hi => changed j (by omega))
+        (fun j area _ => changed j (by omega))
+      have saved : readLE a2 1 (BaseOp.base t+1559) = (shift%128).toNat :=
+        (read_same _ _ (fun j lo hi => (changed j (by omega)).trans (writes j (by omega)))).trans amount
+      have sizes := code.lengths layout image next live mapped raw one kept.size low.size
+      rw [Option.bind_some]
+      by_cases long : 8 < xs.length ∨ 8 < ys.length
+      · rw [if_pos long] at sizes
+        rw [joinBitsOutput.split, if_pos (by omega)]
+        exact current.failBase handler.control handler.links caller sizes
+      rw [if_neg long] at sizes
+      obtain ⟨_, active, retained, leftLen, rightLen, atWords⟩ := sizes
+      exact handler.computeJoinBits words shiftCode store write current caller initial.abi mapped
+        atWords active retained saved leftLen rightLen kept low (by omega) (by omega) (by omega)
 
 end
 

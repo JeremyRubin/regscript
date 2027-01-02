@@ -1,3 +1,4 @@
+import RegScript.CSource.Clang.Equality
 import RegScript.CSource.Hash.Operands
 import RegScript.CSource.Value.Segments
 import RegScript.Verifier.Source.Hash
@@ -109,10 +110,21 @@ private def start : Tree → Option (UInt8 × UInt8 × UInt8)
     return (← selector lo, ← selector hi, base)
   | _ => none
 
+private def vector : Tree → Bool
+  | .node "UnaryOperator !:int" [.node "CallExpr:_Bool" [
+      .node "ImplicitCastExpr FunctionToPointerDecay:_Bool (*)(Machine *, Reader *, RsSpan *, size_t *, unsigned int)"
+        [.node "DeclRefExpr FunctionDecl rs_segment_list:_Bool (Machine *, Reader *, RsSpan *, size_t *, unsigned int)" []],
+      m,r,parts,.node "UnaryOperator &:size_t *" [n],k]] =>
+    DirectoryLoop.machine m && DirectoryLoop.reader r && ValueOperand.table parts &&
+      variableRef "count" "size_t" n && widened "selectors" k
+  | _ => false
+
 def extract : List Tree → Option Rules
   | [.node "DeclStmt" [.node "VarDecl src:uint8_t" [],.node "VarDecl digit:uint8_t" []],
-      header,stateRead,startRead,parts] => do
-    guard (reads (← DirectoryLoop.reject header) && segments (← DirectoryLoop.reject parts))
+      header,.node "DeclStmt" [.node "VarDecl selectors:uint8_t" []],normalize,
+      stateRead,startRead,parts] => do
+    guard (normalize.same ((ExtensionOps.chainInputs[3]).tree .ullong false))
+    guard (reads (← DirectoryLoop.reject header) && vector (← DirectoryLoop.reject parts))
     let (marker,mask,limit) ← state stateRead
     let (lo,hi,base) ← start startRead
     return ⟨marker,mask,limit,lo,hi,base⟩
@@ -120,7 +132,7 @@ def extract : List Tree → Option Rules
 
 def decode (tree : Tree) : Option Rules := do
   let body ← handler "chain" tree
-  extract ((body.drop 4).take 5)
+  extract ((body.drop 4).take 7)
 
 theorem decoded : (decode Hash.importedChain).isSome = true := by rfl
 def rules := (decode Hash.importedChain).get decoded

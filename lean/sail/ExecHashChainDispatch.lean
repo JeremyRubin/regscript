@@ -13,30 +13,30 @@ open Verifier
 
 def chainExternal (op : Alu) (w : Registers) (user seed start : Nat) :=
   let t := put (put w 10 user) 13 seed
-  let t := put (put t 14 (op.plus (w 2) 152)) 11 (op.plus (w 2) 184)
-  put (put (put t 14 (op.plus (w 18) 0)) 15 (op.plus (w 19) 0)) 1 (address (start+452))
+  let t := put (put t 14 (op.plus (w 2) 168)) 11 (op.plus (w 2) 200)
+  put (put (put t 14 (op.plus (w 18) 0)) 15 (op.plus (w 19) 0)) 1 (address (start+427))
 
 def chainInternal (op : Alu) (w : Registers) (seed : Nat) :=
-  let t := put (put w 13 seed) 11 (op.plus (w 2) 184)
-  let t := put (put t 28 (op.plus (w 2) 152)) 10 (op.plus (w 9) 0)
+  let t := put (put w 13 seed) 11 (op.plus (w 2) 200)
+  let t := put (put t 28 (op.plus (w 2) 168)) 10 (op.plus (w 9) 0)
   put (put t 14 (op.plus (w 18) 0)) 15 (op.plus (w 19) 0)
 
 structure ChainDispatch (code : List Insn) (start helper : Nat) : Prop where
-  select : ∀ op w, runSegment code op 3 (start+441) w =
+  select : ∀ op w, runSegment code op 3 (start+416) w =
     .read 8 (op.plus (w 9) 8) fun table =>
     .read 8 (op.plus table 48) fun target =>
       let t := put (put w 10 table) 6 target
-      if target = 0 then .tail (address (start+497)) t else .tail (address (start+444)) t
-  external : ∀ op w, runSegment code op 8 (start+444) w =
+      if target = 0 then .tail (address (start+514)) t else .tail (address (start+419)) t
+  external : ∀ op w, runSegment code op 8 (start+419) w =
     .read 8 (op.plus (w 10) 0) fun user =>
-    .read 8 (op.plus (w 2) 48) fun seed =>
-    .write 8 (op.plus (w 2) 0) (op.plus (w 2) 152) <|
+    .read 8 (op.plus (w 2) 56) fun seed =>
+    .write 8 (op.plus (w 2) 0) (op.plus (w 2) 168) <|
       dispatch code.length (jalrTarget (w 6) 0) (chainExternal op w user seed start)
         (runSegment code op 0)
-  internal : ∀ op w, runSegment code op 6 (start+497) w =
-    .read 8 (op.plus (w 2) 48) fun seed =>
-      .tail (address (start+503)) (chainInternal op w seed)
-  call : Replay.callTarget code (start+503) = some (address helper)
+  internal : ∀ op w, runSegment code op 6 (start+514) w =
+    .read 8 (op.plus (w 2) 56) fun seed =>
+      .tail (address (start+520)) (chainInternal op w seed)
+  call : Replay.callTarget code (start+520) = some (address helper)
 
 variable {domain : Nat → Prop} {text : List Nat} {v w t : Registers} {s : Cpu} {m a : RAM}
   {pc start fuel table user ptr n first stop width size total helper target : Nat}
@@ -49,7 +49,7 @@ structure ChainRequest (domain : Nat → Prop) (v t : Registers) (pc : Nat) (m :
   outputSize : t 18 = size
   rounds : t 20 = stop-first
   blocks : t 21 = VM.blocks total
-  spans : t 11 = base v+184
+  spans : t 11 = base v+200
   count : t 12 = n
   seed : t 13 = ptr
   len : t 14 = size
@@ -58,7 +58,7 @@ structure ChainRequest (domain : Nat → Prop) (v t : Registers) (pc : Nat) (m :
   counter : t 17 = width
 
 theorem ChainDispatch.choose (code : ChainDispatch (loadLinked text 0) start helper)
-    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+441) w m)
+    (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+416) w m)
     (args : ChainArgs domain v w pc m n first stop width size total)
     (machine : Mapped domain 352 (v 10)) (fits : v 10+352 ≤ 2^64)
     (field : readLE m 8 (v 10+8) = table)
@@ -66,7 +66,7 @@ theorem ChainDispatch.choose (code : ChainDispatch (loadLinked text 0) start hel
     (slot : readLE m 8 (table+48) = target) :
     ∃ t, ChainArgs domain v t pc m n first stop width size total ∧
       t 10 = table ∧ t 6 = target ∧ Link.AtPC text domain s (fuel+3)
-        (if target = 0 then start+497 else start+444) t m := by
+        (if target = 0 then start+514 else start+419) t m := by
   let t := put (put w 10 table) 6 target
   refine ⟨t, ⟨(args.toFrame.put 10 _ (by decide)).put 6 _ (by decide), args.machine,
     args.dst, args.width, args.size, args.first, args.stop, args.rounds, args.blocks,

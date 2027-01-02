@@ -29,7 +29,7 @@ private theorem trimWidth (x : UInt8) :
 
 theorem Shared.join (r : Shared text start ext byte take)
     (code : Simple (loadLinked text 0) ext byte)
-    (hit : Link.AtPC text domain s fuel (ext+44) w a)
+    (hit : Link.AtPC text domain s fuel (ext+51) w a)
     (h : Scan domain v u w pc p len start a m bs) :
     OperandStep text domain s v pc p len m (Opcode.join.frame k bs) := by
   have read := r.read code.join (.inr rfl) (by decide) hit h
@@ -38,7 +38,7 @@ theorem Shared.join (r : Shared text start ext byte take)
   | cons b bs =>
     obtain ⟨n, t, c, live, field, _, back⟩ := read
     let y := put t 10 b.toNat
-    have next : Link.AtPC text domain s (n+2) (ext+51) y c := by
+    have next : Link.AtPC text domain s (n+2) (ext+58) y c := by
       apply back.then_segment r.exit_.image (by decide)
       rw [code.joinMode, live.addr (pos := 17) (by decide)]
       simp only [if_neg live.scan]
@@ -50,7 +50,7 @@ theorem Shared.join (r : Shared text start ext byte take)
 
 theorem Shared.trim (r : Shared text start ext byte take)
     (code : Simple (loadLinked text 0) ext byte)
-    (hit : Link.AtPC text domain s fuel (ext+69) w a)
+    (hit : Link.AtPC text domain s fuel (ext+66) w a)
     (h : Scan domain v u w pc p len start a m bs) :
     OperandStep text domain s v pc p len m (Opcode.trim.frame k bs) := by
   have read := r.read code.trim (.inr rfl) (by decide) hit h
@@ -59,7 +59,7 @@ theorem Shared.trim (r : Shared text start ext byte take)
   | cons b bs =>
     obtain ⟨n, t, c, live, field, _, back⟩ := read
     let y := put t 10 (rv.signed 8 b.toNat)
-    have next : Link.AtPC text domain s (n+2) (ext+76) y c := by
+    have next : Link.AtPC text domain s (n+2) (ext+73) y c := by
       apply back.then_segment r.exit_.image (by decide)
       rw [code.trimMode, live.addr (pos := 1240) (by decide)]
       simp only [if_neg live.scan]
@@ -73,7 +73,7 @@ theorem Shared.trim (r : Shared text start ext byte take)
 
 theorem Shared.path (r : Shared text start ext byte take)
     (code : Simple (loadLinked text 0) ext byte)
-    (hit : Link.AtPC text domain s fuel (ext+145) w a)
+    (hit : Link.AtPC text domain s fuel (ext+112) w a)
     (h : Scan domain v u w pc p len start a m bs) :
     OperandStep text domain s v pc p len m (Opcode.loadPath.frame k bs) := by
   have mode := code.path w

@@ -23,8 +23,8 @@ variable {e : Main} {k : Scope} {st : State} {s : Cpu} {w t r u v : Registers}
   {effects : ReleaseControl.Effects State} {defs : List Routine}
 
 private theorem joinSaved (saved : SegmentSaved e v h m)
-    (call : ExtensionOp.Join.ListCall e.domain t v (e.start+144) ext m count)
-    (sp : t 2 + 96 = e.v 2) :
+    (call : ExtensionOp.Join.ListCall e.domain t v (e.start+154) ext m count)
+    (sp : t 2 + 112 = e.v 2) :
     (∀ j, ExtensionOp.base t+3800 ≤ j → j < t 2 → h j = m j) ∧
     readLE h 1 (ExtensionOp.base t+17) = count.toNat := by
   have := call.sp
@@ -51,9 +51,9 @@ theorem BaseHandler.joinReturn
     (write : StepWriter e lengths storage writer)
     (caller : WalkCaller e.domain e.v w t e.caller e.pc m e.site e.owner)
     (machine : t 10 = e.v 10) (dst : t 13 = b.toNat%16)
-    (call : ExtensionOp.Join.ListCall e.domain t v (e.start+144) ext m count)
+    (call : ExtensionOp.Join.ListCall e.domain t v (e.start+154) ext m count)
     (args : SegmentArgs e v)
-    (out : SegmentReturn e s v (ext+104) lengths storage k pos rest m calls cursor
+    (out : SegmentReturn e s v (ext+148) lengths storage k pos rest m calls cursor
       (SegmentOp.decode k.ids.head? tags st)) :
     Run (e.model (invariant e (Cells e lengths storage)) effects defs) s
       (joinResult k.ids.head? b count tags st)
@@ -64,7 +64,7 @@ theorem BaseHandler.joinReturn
   | none =>
     rw [decode] at out
     obtain ⟨h, answer, saved, kept⟩ := out
-    have returned : PolicyOp.Answer e.text e.domain s t (e.start+144) h false :=
+    have returned : PolicyOp.Answer e.text e.domain s t (e.start+154) h false :=
       code.resumeReader layout handler.move.image call.toCaller
         (ok := false) answer (joinSaved saved call sp).1
     have status := joinStatus handler.links.exit (caller.keep (saved.spills args)) returned

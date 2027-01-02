@@ -29,7 +29,7 @@ structure ExecWire (domain : Nat → Prop) (v : Registers) (m : RAM) (p : Nat)
     (wire : List UInt8) : Prop where
   small : wire.length < 2^32
   range : p+wire.length < 2^64
-  outside : p+wire.length ≤ v 2-4000 ∨ v 2+22576 ≤ p
+  outside : p+wire.length ≤ v 2-4016 ∨ v 2+22576 ≤ p
   mapped : Mapped domain wire.length p
   bytes : ∀ i b, wire[i]? = some b → readLE m 1 (p + i) = b.toNat
 

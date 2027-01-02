@@ -48,7 +48,7 @@ class ShrincsSpendTests(unittest.TestCase):
                   for path in ("stateful", "stateless")]
         self.assertEqual(spends[0][2].serialize(), spends[1][2].serialize())
         self.assertEqual(spends[0][1][16], 143)
-        cases = ((b"\xf7", 184, 659, 882, 1260, 114), (b"\xff", 192, 5776, 6007, 6385, 284))
+        cases = ((b"\xf7", 181, 659, 879, 1257, 114), (b"\xff", 183, 5776, 5998, 6376, 284))
         for i, (indicator, size, payload, total, weight, dispatches) in enumerate(cases):
             program, stream, tx, result = spends[i]
             self.assertEqual(tx.control_block[1:], tapleaf(spends[1 - i][0]))

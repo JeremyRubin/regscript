@@ -32,7 +32,7 @@ theorem ExecCode.select (code : ExecCode (loadLinked text 0) site) (image : Link
     (pol : PolicyCode (loadLinked text 0) site policy) (h : Caller domain v pc p len)
     (hit : Link.AtPC text domain s fuel (site+20) w a) (frame : Nested layout domain v pc u m w a)
     (rom : Link.Rodata domain dataAddress rodata a)
-    (safe : 0x1c2dc+10 ≤ w 2 ∨ w 2+80 ≤ 0x1c2dc)
+    (safe : 0x1c938+10 ≤ w 2 ∨ w 2+80 ≤ 0x1c938)
     (mode : w 18 = 0) (machine : w 9 = v 10) (bound : Extensions.Alu.slot x y < 996)
     (left : readLE a 1 (w 2+39) = x.toNat) (right : readLE a 1 (w 2+38) = y.toNat) :
     Selected text domain s v u pc site policy m a (w 8) x y := by

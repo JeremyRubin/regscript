@@ -18,8 +18,8 @@ variable {domain : Nat → Prop} {s : Cpu} {v w : Registers} {m : RAM}
 private theorem runGroups {w : Registers} {fuel acc i : Nat} {xs ys : List UInt8}
     (code : L1Code (loadLinked text 0) start)
     (image : Link.Image text) (mapped : Mapped domain 1648 (base v))
-    (saved : readLE m 1 (base v+1559) = flags.toNat)
-    (hit : Link.AtPC text domain s fuel (start+85) w m)
+    (saved : readLE m 1 (base v+1558) = flags.toNat)
+    (hit : Link.AtPC text domain s fuel (start+440) w m)
     (cur : GroupState domain v w pc m xs ys acc i) (room : 16 ≤ xs.length) :
     Done text domain s v pc start m flags ((xs.zip ys).foldl (ReleaseReduction.step .l1) acc) := by
   obtain ⟨u, _, state, next⟩ := code.groupStep image hit cur room
@@ -49,12 +49,12 @@ private theorem strideEq (p : Nat) : rv.left (rv.ltU 0 p) 4 = stride p := by
 
 theorem L1Code.fold (code : L1Code (loadLinked text 0) start)
     (image : Link.Image text)
-    (resume : ∀ {dest r}, runSegment (loadLinked text 0) rv 2 (start+77) w =
+    (resume : ∀ {dest r}, runSegment (loadLinked text 0) rv 2 (start+432) w =
       .tail (address dest) r → Link.AtPC text domain s fuel dest r m)
     (active : Writer domain v w pc m) (mapped : Mapped domain 1648 (base v))
-    (saved : readLE m 1 (base v+1559) = flags.toNat)
-    (left : SourceOp.Borrow domain m (w 18) xs) (right : Input domain m (w 21) (stride (w 19)) ys)
-    (len : w 20 = xs.length) (size : ys.length = xs.length) (small : xs.length ≤ 520) :
+    (saved : readLE m 1 (base v+1558) = flags.toNat)
+    (left : SourceOp.Borrow domain m (w 18) xs) (right : Input domain m (w 19) (stride (w 13)) ys)
+    (len : w 14 = xs.length) (size : ys.length = xs.length) (small : xs.length ≤ 520) :
     Done text domain s v pc start m flags ((xs.zip ys).foldl (ReleaseReduction.step .l1) 0) := by
   let t := put w 10 (rv.plus 0 16)
   have test := code.test rv w
@@ -63,16 +63,16 @@ theorem L1Code.fold (code : L1Code (loadLinked text 0) start)
   have held : Writer domain v t pc m :=
     ⟨active.toFrame.put 10 _ (by decide), active.machine, active.dest⟩
   have room := right.room
-  have ptr : rv.plus (t 21) 0 = w 21 := Nat.mod_eq_of_lt (by change w 21+0 < _; omega)
+  have ptr : rv.plus (t 19) 0 = w 19 := Nat.mod_eq_of_lt (by change w 19+0 < _; omega)
   by_cases short : xs.length < 16
   · rw [if_pos short] at test
-    let u := put (put t 12 (rv.plus 0 0)) 10 (rv.plus (t 21) 0)
+    let u := put (put t 12 (rv.plus 0 0)) 10 (rv.plus (t 19) 0)
     have live : Writer domain v u pc m :=
       ⟨(held.toFrame.put 12 _ (by decide)).put 10 _ (by decide), held.machine, held.dest⟩
     have beginPC := (resume test).then_tail image
       (by decide) (code.short rv t)
     exact code.tail (w := u) image beginPC live mapped saved left
-      (by rw [show u 10 = w 21 from ptr]; exact right.short (by omega)) len size rfl
+      (by rw [show u 10 = w 19 from ptr]; exact right.short (by omega)) len size rfl
       (i := 0) (by decide) (by omega)
   rw [if_neg short] at test
   let u := groups rv t
@@ -81,8 +81,8 @@ theorem L1Code.fold (code : L1Code (loadLinked text 0) start)
     unfold u groups
     iterate 6 refine Frame.put ?_ _ _ (by decide)
     exact held.toFrame
-  have cursorEq : u 10 = w 21 := ptr
-  have step : u 13 = stride (w 19) := strideEq _
+  have cursorEq : u 10 = w 19 := ptr
+  have step : u 13 = stride (w 13) := strideEq _
   have init : GroupState domain v u pc m xs ys 0 0 := by
     refine ⟨live, left, ?_, len, size, rfl, Nat.zero_le _, by omega, Nat.le_refl 0, ?_, rfl⟩
     · rwa [cursorEq, step]

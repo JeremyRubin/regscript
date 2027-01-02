@@ -40,10 +40,10 @@ private theorem applied (total : w (accReg .linf vector) = acc) (small : acc ≤
     rw [show rv.minus (magnitude rv d) (sign d) = _ from (absolute x y).1]
     exact Nat.mod_eq_of_lt (by omega)
   refine ⟨?_, ?_, ?_, ?_⟩
-  · intro i h11 h12 h13 h14 h18 h19
+  · intro i h11 h12 h13 h15 h18
     cases keep <;> cases vector <;>
       simp [chosen, moved, retained, compared, advance, accReg, wide, put,
-        h11, h12, h13, h14, h18, h19]
+        h11, h12, h13, h15, h18]
   · cases keep <;> cases vector <;> rfl
   · cases keep <;> cases vector <;> rfl
   rw [chosenValue]
@@ -62,19 +62,19 @@ theorem Maximum.run (code : Maximum (loadLinked text 0) start)
       let u := compared vector op w x.toNat y.toNat
       let d := op.minus x.toNat y.toNat
       u (if vector then 12 else 13) = op.mask (w (accReg .linf vector)) 255 ∧
-      u (if vector then 13 else 14) = op.minus (magnitude op d) (sign d) := by
+      u 15 = op.minus (magnitude op d) (sign d) := by
     cases vector <;> exact ⟨rfl, rfl⟩
   have old : t (if vector then 12 else 13) = acc := by
     have eq : rv.mask (w (accReg .linf vector)) 255 = acc := by
       rw [total]
       exact (Nat.and_two_pow_sub_one_eq_mod acc 8).trans (Nat.mod_eq_of_lt (by omega))
     exact (fields rv).1.trans eq
-  have new : t (if vector then 13 else 14) = diff := by
+  have new : t 15 = diff := by
     exact (fields rv).2.trans (absolute x y).1
   have pos : 0 < (if vector then 9 else 8) := by split <;> decide
   have test : Link.AtPC text domain s (fuel + (if vector then 9 else 8))
-      (start + (if acc < diff then (if vector then 531 else 626)
-        else (if vector then 543 else 636))) t m := by
+      (start + (if acc < diff then (if vector then 580 else 675)
+        else (if vector then 592 else 685))) t m := by
     apply hit.then_segment image pos
     rw [code.compare]
     apply pairLoads.run left right

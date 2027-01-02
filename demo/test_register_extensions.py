@@ -11,8 +11,9 @@ from p2mr_transport import encode_program
 from register_auth import TxInput
 from register_deque import ARRAY_FLAG, BLOCK_COMPUTE_LIMIT, BankOp, bank_op, bank_source, deque_program
 from register_encoding import (
-    CHAIN_WITNESS, IV_SELECTOR, TxField, branch, chain_byte, constant, hash_segments, join_segments,
-    loadpath, policy_op, sha256stream, slice_value, specstr, tapbranch, trim, trim_all, txget, verify_equal,
+    CHAIN_WITNESS, IV_SELECTOR, TxField, branch, chain, chain_byte, constant, hash_segments,
+    join_segments, loadpath, policy_op, sha256stream, slice_value, specstr, tapbranch, trim, trim_all,
+    txget, verify_equal,
 )
 from register_fips205 import emit, static_repeat
 from register_policy import PolicyOp, WordFormat, word
@@ -124,7 +125,7 @@ class StreamingTests(unittest.TestCase):
         for body in (specstr(0, 16), specstr(0, 22)):
             code = deque_program([], body)
             self.assertFalse(scan_program(code)[2])
-        for n in (7, 15, 23):
+        for n in (7, 23):
             self.assertTrue(scan_program(deque_program([], specstr(1, n)))[2])
         self.assertTrue(scan_program(deque_program([], b"\xb0\x31"))[2])
         self.assertFalse(scan_program(deque_program([], sha256stream(0, IV_SELECTOR)))[2])
@@ -246,11 +247,11 @@ class StreamingTests(unittest.TestCase):
 class ChainTests(unittest.TestCase):
     def test_indexed_witness_matches_expansion(self):
         digits = constant(14, b"\x03\x02\x00")
-        suffix = (3, hash_widths(1, 2), 1, 0x11)
+        suffix = (3, hash_widths(1, 2), 0x11)
         finish = join_segments(0, stack_items(3))
         expanded = static_repeat(3, slice_value(1, 14, 0, 1, byte_units=True, indexed=True),
-                                 emit(Op.READ, 2, 2), emit(Op.CHAIN, 15, 2, 1, *suffix))
-        compact = static_repeat(3, emit(Op.CHAIN, 15, CHAIN_WITNESS, chain_byte(14), *suffix))
+                                 emit(Op.READ, 2, 2), chain(15, 2, 1, *suffix))
+        compact = static_repeat(3, chain(15, CHAIN_WITNESS, chain_byte(14), *suffix))
         code = deque_program([], digits + compact + finish)
         before = run(deque_program([], digits + expanded + finish), b"abcdef")
         after = run(code, b"abcdef")
@@ -258,9 +259,9 @@ class ChainTests(unittest.TestCase):
         self.assertEqual((after.calls, after.blocks, after.dispatched), (4, 4, before.dispatched - 6))
 
     def test_chain_source_scope(self):
-        indexed = emit(Op.CHAIN, 1, 0x10, chain_byte(0), 1, hash_widths(1, 1), 0)
+        indexed = chain(1, 0x10, chain_byte(0), 1, hash_widths(1, 1))
         for bad in (indexed, static_repeat(2, indexed),
-                    static_repeat(1, emit(Op.CHAIN, 1, chain_byte(0), 0x10, 1, 0, 0)),
+                    static_repeat(1, chain(1, chain_byte(0), 0x10, 1, 0)),
                     static_repeat(1, join_segments(1, chain_byte(0)))):
             with self.assertRaises(ScriptFailure):
                 run(deque_program([], constant(0, b"\x01") + bad))
@@ -341,7 +342,7 @@ class TransactionTests(unittest.TestCase):
 
     def test_transaction_totals(self):
         total, fee = TxField.SPENDING_TOTAL, TxField.TX_FEE
-        self.assertEqual(txget(0, total) + txget(1, fee), bytes.fromhex("b0300d b1300e"))
+        self.assertEqual(txget(0, total) + txget(1, fee), bytes.fromhex("d04d d14e"))
         for field in (total, fee):
             with self.assertRaisesRegex(ValueError, "index arity"):
                 txget(0, field, 0x10)
@@ -460,7 +461,7 @@ class TransactionTests(unittest.TestCase):
             self.assertFalse(scan_program(deque_program([], body))[2])
             with self.assertRaises(ScriptFailure):
                 scan_program(deque_program([], branch(0x10, body[:-1])))
-        self.assertTrue(scan_program(bytes.fromhex("00 b0 30 0f"))[2])
+        self.assertTrue(scan_program(bytes.fromhex("00 d0 4f"))[2])
         code = deque_program([], txget(15, TxField.OUTPUT_SCRIPT, 0x10))
         for size in (0, 520, 521):
             tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION, output_scriptpubkey=bytes(size))

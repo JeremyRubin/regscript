@@ -18,8 +18,9 @@ set_option maxHeartbeats 250000
 open ReleaseBatch ReleaseControl Verifier CSource.Charge
 
 variable {e : Main} {k : Scope} {lengths storage slots pos : Nat}
-  {b sel format : UInt8} {rest : Bytes} {site : BatchId.Site} {sites : BaseSites}
-  {byte policy slice product bank take reader writer cell word decode encode : Nat}
+  {b sel format : UInt8} {args rest : Bytes} {s : Cpu} {st : State} {work : Work} {calls : UInt32}
+  {cursor : Nat} {w : Registers} {a z : RAM} {site : BatchId.Site} {sites : BaseSites}
+  {byte policy take reader writer cell word decode encode : Nat}
   {effects : ReleaseControl.Effects State} {defs : List Routine}
 
 private theorem invalidFormat {xs : Bytes} (bad : 2 < format.toNat) :
@@ -32,19 +33,23 @@ private theorem invalidFormat {xs : Bytes} (bad : 2 < format.toNat) :
 
 theorem BaseHandler.unpack
     (handler : BaseHandler e lengths storage slots site policy take reader sites writer cell)
-    (packed : PackedCode e.text e.start byte policy slice product bank)
+    (unary : Unary.Linked e.text e.bytes e.addr e.start byte policy)
     (route : PolicyOp.Words.Route e.text e.bytes e.addr policy)
     (write : StepWriter e lengths storage writer)
     (read : PolicyOp.Pack.ReadCode (loadLinked e.text 0) policy sites.operand sites.byte)
     (code : PolicyOp.Unpack.Code (loadLinked e.text 0) policy decode encode word)
     (decoder : PolicyOp.Unpack.Decode e.text decode) (encoder : PolicyOp.Unpack.Encode e.text encode)
     (put : PolicyOp.WriteWord.Code (loadLinked e.text 0) word writer)
-    (model : PackEffects effects) (family : b.toNat/16 = 11) :
-    OrdinaryStep e (Cells e lengths storage) effects defs k pos b [45,sel,format] rest := by
-  intro st s a z work calls cursor w paid
+    (entered : UnaryEntry e policy k (pos+1+args.length) b 45 sel format rest s z
+      (Batch.unitCost work) (calls+1) w)
+    (paid : Paid e (invariant e (Cells e lengths storage)) k pos b
+      (args ++ rest) st s a z work calls cursor w) :
+    Run (e.model (invariant e (Cells e lengths storage)) effects defs) s
+      (unpackResult k.ids.head? b sel format (dispatchState st))
+      (e.live (invariant e (Cells e lengths storage)) k (pos+1+args.length) rest) := by
   have input := handler.packRead (kind := 45) (sel := sel) (format := format) (rest := rest)
-    packed route read family (by decide) paid
-  rw [model.unpack _ _ _ _ _ (dispatchState st) family paid.data.2.clean, unpackResult]
+    unary route read (by decide) entered paid
+  unfold unpackResult
   change Run _ _ ((SourceOp.value st.registers st.banks k.ids.head? sel).bind fun xs =>
     (ReleaseWords.unpack format xs).bind fun x =>
       packWrite (dispatchState st) b (ReleaseWords.word x.toNat) xs.length) _
@@ -74,10 +79,10 @@ theorem BaseHandler.unpack
     have live := ready.scratch (z := h) entry handler.space handler.arena handler.origin
       (fun i away => scratch i (by omega))
     have spills : WalkSpills e.v h m := fun i area => scratch i (by omega)
-    have reject (failed : PolicyOp.Answer e.text e.domain back t (e.start+541) h false) :
+    have reject (failed : PolicyOp.Answer e.text e.domain back t (e.start+595) h false) :
         e.result none back := by
       have ctrl := handler.control
-      have status := caller.packedPolicyStatus ctrl.effect spills failed
+      have status := localPolicyStatus caller ctrl.effect unary spills failed
       exact ⟨h, (status.failed ctrl.finish.status ctrl.finish.image (by decide) (by decide)).free
         ctrl.finish.status ctrl.finish.exit ctrl.finish.image, live.kept, by simp⟩
     cases convert : ReleaseWords.unpack format xs with
@@ -98,9 +103,9 @@ theorem BaseHandler.unpack
       obtain ⟨kept, meter, charged⟩ := policyMeter (next := bodyCost (Batch.unitCost work)
         (packFee xs.length)) entry machine spills (same.trans changed) live.state
       obtain ⟨_, r, written, state, call, depth, resume⟩ :=
-        sizeWrite out caller sp machine dst kept charged entry handler.space handler.origin
+        sizeWrite unary out caller sp machine dst kept charged entry handler.space handler.origin
           handler.control put
-      have current := paid.writeState (args := [45,sel,format]) (rest := rest) entry
+      have current := paid.writeState (args := args) (rest := rest) entry
         handler.space handler.arena (Nat.le_of_not_lt short) (written.trans meter) state
       have len : (ReleaseWords.word x.toNat).length = 8 := by simp [ReleaseWords.word]
       exact WriteOutcome.finish (effects := effects) (defs := defs) (write current call depth

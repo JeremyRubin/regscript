@@ -34,7 +34,7 @@ def PairReady (e : Main) (k : Scope) (pos : Nat) (rest : Bytes)
 theorem Paid.pairRead {site : BatchId.Site} {take reader ret : Nat} {xByte yByte : UInt8}
     (paid : Paid e (invariant e (Cells e lengths storage)) k pos b (xByte::yByte::rest)
       st s a z work calls cursor w)
-    (origin : e.addr = 0x1b658)
+    (origin : e.addr = 0x1bca0)
     (code : ControlCode e.text e.bytes e.addr e.site e.start site policy take reader)
     (entered : AluEntry e k pos b kind l r rest s z (Batch.unitCost work) (calls+1) policy ret)
     (linked : PolicyOp.Pair.Linked e.text e.bytes e.addr policy operand source)
@@ -45,7 +45,7 @@ theorem Paid.pairRead {site : BatchId.Site} {take reader ret : Nat} {xByte yByte
     (arena : ArenaSpace e.domain e.v e.workspace slots e.width)
     (gap : e.workspace+workspaceSize slots e.width ≤ e.v 2-execStackDepth ∨ e.v 2+22576 ≤ e.workspace)
     (endPtr : e.workspace+(3080+15*e.width) < 2^64)
-    (rom : 0x1b9ac ≤ 0x1b658+e.bytes.length)
+    (rom : 0x1c008 ≤ 0x1bca0+e.bytes.length)
     (pair : PairPredicate kind) :
     match SourceOp.value st.registers st.banks k.ids.head? l,
         SourceOp.value st.registers st.banks k.ids.head? r with

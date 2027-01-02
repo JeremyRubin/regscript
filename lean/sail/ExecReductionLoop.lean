@@ -21,20 +21,20 @@ private def setup (k : Kind) (vector : Bool) (w : Registers) :=
   checked k vector rv (selected k rv w)
 
 private theorem setup_stable : Stable w (setup k vector w) := by
-  intro i _ h12 _ _ _ _
+  intro i _ h12 _ _ _
   cases k <;> cases vector <;> simp [setup, checked, selected, wide, put, h12]
 
 private theorem beginLoop (code : Control (loadLinked text 0) start)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+entry k.mode) w m)
-    (which : vector = decide (w 19 ≠ 0)) :
-    if w 20 = 0 then
-      ∃ t n, Stable w t ∧ t 12 = 0 ∧ Link.AtPC text domain s n (start+670) t m
+    (which : vector = decide (w 13 ≠ 0)) :
+    if w 14 = 0 then
+      ∃ t n, Stable w t ∧ t 12 = 0 ∧ Link.AtPC text domain s n (start+719) t m
     else ∃ n, Link.AtPC text domain s n (start+clearSite k vector) (setup k vector w) m := by
   have sel := code.select k rv w
   have pos : 0 < (if wide k then 2 else 1) := by split <;> decide
   have selectedPC : Link.AtPC text domain s (fuel + (if wide k then 2 else 1))
       (start+checkSite k vector) (selected k rv w) m := by
-    by_cases zero : w 19 = 0
+    by_cases zero : w 13 = 0
     · simp only [zero, ne_eq, not_true_eq_false, decide_false] at which
       rw [which]
       rw [if_pos zero] at sel
@@ -43,7 +43,7 @@ private theorem beginLoop (code : Control (loadLinked text 0) start)
     rw [if_neg zero] at sel
     exact hit.then_tail image pos sel
   have test := code.check k vector rv (selected k rv w)
-  have len : selected k rv w 20 = w 20 := by cases k <;> rfl
+  have len : selected k rv w 14 = w 14 := by cases k <;> rfl
   have count : 0 < (if vector ∨ wide k then 1 else 2) := by split <;> decide
   dsimp only at test
   rw [len] at test
@@ -55,8 +55,8 @@ private theorem beginLoop (code : Control (loadLinked text 0) start)
       have clear := (selectedPC.then_tail image count test).then_tail image
         (by decide) (code.empty rv _)
       refine ⟨_, _, ?_, rfl, clear⟩
-      intro i a b c d e f
-      exact (if_neg b).trans (setup_stable (k := k) (vector := vector) (w := w) i a b c d e f)
+      intro i a b c d e
+      exact (if_neg b).trans (setup_stable (k := k) (vector := vector) (w := w) i a b c d e)
     rw [if_neg narrow] at test
     refine ⟨_, _, setup_stable (k := k) (vector := vector), ?_, selectedPC.then_tail image count test⟩
     cases k <;> cases vector <;> first | rfl | exact (narrow (by decide)).elim
@@ -67,26 +67,26 @@ private theorem beginLoop (code : Control (loadLinked text 0) start)
 theorem Loops.run (code : Loops (loadLinked text 0) start)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+entry k.mode) w m)
     (active : Writer domain v w pc m) (flag : w 10 = flags.toNat)
-    (first : w 18 = p) (second : w 19 = q) (size : w 20 = xs.length)
+    (first : w 18 = p) (second : w 13 = q) (size : w 14 = xs.length)
     (left : SourceOp.Borrow domain m p xs)
     (right : (∃ pivot : UInt8, q = 0 ∧ ys = List.replicate xs.length pivot ∧ w 11 = pivot.toNat) ∨
       (q ≠ 0 ∧ SourceOp.Borrow domain m q ys ∧ ys.length = xs.length))
     (small : xs.length ≤ 520) :
     Done text domain s v pc start m flags ((xs.zip ys).foldl (ReleaseReduction.step k.mode) 0) := by
   subst p q
-  let b := decide (w 19 ≠ 0)
+  let b := decide (w 13 ≠ 0)
   have beginPC := beginLoop (vector := b) code.control image hit rfl
   by_cases empty : xs = []
   · subst xs
-    rw [if_pos (show w 20 = 0 from size)] at beginPC
+    rw [if_pos (show w 14 = 0 from size)] at beginPC
     obtain ⟨t, n, stable, zero, done⟩ := beginPC
     exact ⟨n, t, stable.writer active, (stable 10 (by decide) (by decide) (by decide)
-      (by decide) (by decide) (by decide)).trans flag, zero, done⟩
+      (by decide) (by decide)).trans flag, zero, done⟩
   have nz := List.length_pos_iff.mpr empty
   rw [if_neg (by omega)] at beginPC
   obtain ⟨_, next⟩ := beginPC
   let t := initial k b rv (setup k b w)
-  have stable : ∀ i, i ≠ 11 → i ≠ 12 → i ≠ 20 → t i = w i := by
+  have stable : ∀ i, i ≠ 11 → i ≠ 12 → i ≠ 14 → t i = w i := by
     intro i a c d
     unfold t
     cases k <;> cases b <;> simp [initial, setup, checked, selected, wide, put, a, c, d]
@@ -110,13 +110,13 @@ theorem Loops.run (code : Loops (loadLinked text 0) start)
       rw [scalar]
       exact ⟨⟨pivot, by rw [sizeEq]; exact eq, same.trans reg⟩, left.room⟩
     rw [show b = true from decide_eq_true nz]
-    have same := stable 19 (by decide) (by decide) (by decide)
-    exact ⟨show SourceOp.Borrow domain m (t 19) ys by rwa [same], by rw [← sizeEq]; exact src.room⟩
-  have stop : t 20 = t (cursor b)+xs.length := by
+    have same := stable 13 (by decide) (by decide) (by decide)
+    exact ⟨show SourceOp.Borrow domain m (t 13) ys by rwa [same], by rw [← sizeEq]; exact src.room⟩
+  have stop : t 14 = t (cursor b)+xs.length := by
     have a : setup k b w (cursor b) = w (cursor b) := by
       cases k <;> cases b <;> rfl
-    have n : setup k b w 20 = w 20 := by apply setup_stable <;> decide
-    change rv.plus (setup k b w (cursor b)) (setup k b w 20) = _
+    have n : setup k b w 14 = w 14 := by apply setup_stable <;> decide
+    change rv.plus (setup k b w (cursor b)) (setup k b w 14) = _
     rw [a, n, size, stable (cursor b) (by unfold cursor; split <;> decide)
       (by unfold cursor; split <;> decide) (by unfold cursor; split <;> decide)]
     exact Nat.mod_eq_of_lt rhs.2
@@ -130,8 +130,8 @@ theorem Loops.run (code : Loops (loadLinked text 0) start)
 theorem Code.run {mode : Mode} (code : Code (loadLinked text 0) start)
     (image : Link.Image text) (hit : Link.AtPC text domain s fuel (start+entry mode) w m)
     (active : Writer domain v w pc m) (flag : w 10 = flags.toNat)
-    (mapped : Mapped domain 1648 (base v)) (saved : readLE m 1 (base v+1559) = flags.toNat)
-    (first : w 18 = p) (second : w 19 = q) (size : w 20 = xs.length)
+    (mapped : Mapped domain 1648 (base v)) (saved : readLE m 1 (base v+1558) = flags.toNat)
+    (first : w 18 = p) (second : w 13 = q) (size : w 14 = xs.length)
     (left : SourceOp.Borrow domain m p xs) (apart : p+xs.length ≤ base v ∨ v 2 ≤ p)
     (right : (∃ pivot : UInt8, q = 0 ∧ ys = List.replicate xs.length pivot ∧ w 11 = pivot.toNat) ∨
       (q ≠ 0 ∧ SourceOp.Borrow domain m q ys ∧ ys.length = xs.length))

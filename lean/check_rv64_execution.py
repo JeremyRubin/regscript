@@ -1314,12 +1314,12 @@ def check_programs(vm, invoke, args, ticks, fields):
 
     # Consume a wire amount in place and carry to the next byte.
     fields[9, 1] = pack("<Q", 255)
-    check(bytes.fromhex("00 b0 30 09 11 80 00 11 c0 88") + pack("<Q", 256), 1 + 1 + 2, 3)
+    check(bytes.fromhex("00 d0 49 11 80 00 11 c0 88") + pack("<Q", 256), 1 + 1 + 2, 3)
     check(bytes.fromhex("00 a0 22 ff 01 c0 82 fe 01"), 1 + 2, 2)
 
     # Both totals omit the index. The following SUB recovers the outputs.
     fields[13, 0], fields[14, 0] = pack("<Q", 100_000), pack("<Q", 10_000)
-    totals = bytes.fromhex("00 b0 30 0d b1 30 0e 82 00 21 c2 88")
+    totals = bytes.fromhex("00 d0 4d d1 4e 82 00 21 c2 88")
     check(totals + pack("<Q", 90_000), 1 + 1 + 1 + 2, 4)
 
     # Three pushed values, counted zero, a two-sided trim and ALL.
@@ -1335,11 +1335,11 @@ def check_programs(vm, invoke, args, ticks, fields):
     fields[6, 1], fields[0x100, 1] = leaf, low + high
     parent = sha256(tag * 2 + low + leaf).digest()
     root = sha256(tag * 2 + parent + high).digest()
-    path = bytes.fromhex("01 20 80 01 b0 30 06 11 cf 00 11 b1 90 b0 32 00 00 01 c0 a0")
+    path = bytes.fromhex("01 20 80 01 d0 46 11 cf 00 11 b1 90 b0 32 00 00 01 c0 a0")
     check(path + root, 1 + 1 + 9 + 1 + 11 + 5, 5, 2, 6)
 
     # Save two grouped pops in r0, then finalize in place with a suffix.
-    program = bytes.fromhex("00 20 ff 10 2f 01 61 2f 01 62 10 00 02 00 81 10 1f 02 80 13 c0 a0")
+    program = bytes.fromhex("00 d0 38 2f 01 61 2f 01 62 10 00 02 00 81 10 1f 02 80 13 c0 a0")
     check(program + sha256(b"ab\x03").digest(), 1 + 2 + 2 + 4 + 5 + 5, 6, 2, 1)
 
     # A literal IV starts the stream. JOIN and UPDATE independently
@@ -1351,12 +1351,12 @@ def check_programs(vm, invoke, args, ticks, fields):
 
     # Even a zero-round chain consumes the witness element. The indexed
     # start reads exactly one digit in each iteration.
-    program = bytes.fromhex("00 20 02 01 01 50 01 06 e1 ff 31 01 00 00 c1 81 62")
+    program = bytes.fromhex("00 20 02 01 01 50 01 05 e1 8f 31 01 00 c1 81 62")
     check(program, 2 + 2 + 2 * 3 + 2, 5, stream=b"ab")
     run(program, 100, stream=b"a")
 
     # Assigned headers require their operands even if the old scan would have stopped.
-    for bad in ("00 5f", "00 cf", "00 b0 30", "00 b0 32", "00 5f c0", "00 b0 30 06 12",
+    for bad in ("00 5f", "00 cf", "00 d0", "00 54 00", "00 d0 5f", "00 b0 32", "00 5f c0", "00 d0 46 12",
                 "00 10 00 02 00", "00 10 00 01 a0", "00 bf 32 00 00 10", "01 20 7f cf 00 11"):
         run(bytes.fromhex(bad), 100)
     print("Linked verifier matched stream, join, chain, bank and transaction receipts and rejection cases.")
@@ -1464,8 +1464,8 @@ def check_verifier():
     # must copy the suffix, while AND must clear it. Alias r0 on reversal.
     program = (bytes.fromhex("00 20 fd0802") + bytes(519) + b"\x80" +
                bytes.fromhex("81 20 51  82 20 11  83 20 31  c1 03"  # XOR, AND, OR, equality
-                             " b2 0a 02  82 40 02  82 42 30  52 02"   # NOT, BOOLAND, BOOLOR, VERIFY
-                             " b0 29 00  b0 28 00  21 fd0802") +             # BYTEREV, INVERT, constant
+                             " d2 f2  82 40 02  82 42 30  52 02"   # NOT, BOOLAND, BOOLOR, VERIFY
+                             " d0 c0  d0 d0  21 fd0802") +             # BYTEREV, INVERT, constant
                b"\x7f" + b"\xff" * 519 + bytes.fromhex("c0 01"))
     vm.mem_write(DATA+1, program)
     vm.mem_write(items, pack("<6Q", 0, 0, DATA+1, len(program), DATA, 1))

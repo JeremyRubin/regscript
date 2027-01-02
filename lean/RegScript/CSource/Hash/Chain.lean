@@ -115,14 +115,14 @@ private def extract (tree : Tree) : Option ChainSpec := do
        .node "DeclStmt" [.node "VarDecl end:uint8_t" [],.node "VarDecl widths:uint8_t" [],
          .node "VarDecl out:uint8_t[32]" []],
        .node "DeclStmt" [.node "VarDecl start:uint64_t" []],.node "DeclStmt" [.node "VarDecl count:size_t" []],
-       decl,header,stateRead,startRead,partsRead,
+       decl,header,selectors,normalize,stateRead,startRead,partsRead,
        .node "DeclStmt" [.node "VarDecl width:unsigned int" [w],.node "VarDecl size:unsigned int" [s]],
        .node "DeclStmt" [.node "VarDecl prefix:size_t" [len]],check,
        .node "DeclStmt" [.node "VarDecl rounds:unsigned int" [n]],
        .node "DeclStmt" [.node "VarDecl work:size_t" [price]],pay,empty,
        .node "DeclStmt" [.node "VarDecl ok:_Bool" [run]],done,calls,work,.node "ReturnStmt" [write]] ←
     handler "chain" tree | none
-  let _ ← ChainInputs.extract [decl,header,stateRead,startRead,partsRead]
+  let _ ← ChainInputs.extract [decl,header,selectors,normalize,stateRead,startRead,partsRead]
   guard (HashVector.measure len && pricing price)
   let (parts,capacity) ← limits (← DirectoryLoop.reject check)
   guard (loaded "work" "size_t" (← failedDebit (← DirectoryLoop.reject pay)) && zeroRounds empty)

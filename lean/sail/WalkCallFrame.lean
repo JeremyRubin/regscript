@@ -75,8 +75,8 @@ theorem Returned.operand {depth : Nat} (kind : isCall b)
 
 theorem Bank.Cell.field {n ptr value : Nat} (h : Bank.Cell domain v m n ptr value)
     (sp : w 2 = base v) (rd : w 11 = v 12) : Batch.Field domain w n ptr := by
-  have bottom : Batch.base w = v 2-272 :=
-    (congrArg (fun x => x-176) sp).trans (Nat.sub_sub (v 2) 96 176)
+  have bottom : Batch.base w = v 2-288 :=
+    (congrArg (fun x => x-176) sp).trans (Nat.sub_sub (v 2) 112 176)
   refine ⟨h.fits, h.mapped, ?_, by rw [rd]; exact h.reader⟩
   rw [bottom, sp]
   have := h.stack

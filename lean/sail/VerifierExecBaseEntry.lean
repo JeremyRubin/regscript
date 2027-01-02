@@ -7,7 +7,7 @@ namespace RegScript.RV64.SailProof
 
 open Verifier WalkBatch.Preflight
 
-theorem exec_base_dispatch : BaseDispatch text rodata dataAddress walkStart 4178 :=
+theorem exec_base_dispatch : BaseDispatch text rodata dataAddress walkStart 4483 :=
   ⟨exec_base, base_op_entry, base_op_table⟩
 
 run_cmd auditExecution (allowPlatform := true)

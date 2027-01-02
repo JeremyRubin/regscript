@@ -1,5 +1,6 @@
 import ExecSighashFlagCode
 import VerifierLeaf
+import RegScript.RV.Verifier.Indexed
 
 /-! Bind the SIGHASH debit, register source and checked cache slot. -/
 namespace RegScript.RV64.SailProof
@@ -8,11 +9,9 @@ open Verifier
 
 set_option maxRecDepth 65536 in
 set_option maxHeartbeats 12000000 in
-theorem sighash_flag_code : BaseOp.Sighash.FlagCode code 4178 3392 := by
-  refine ⟨fun _ _ => rfl, ?_, fun _ _ => rfl, by decide +kernel, by decide,
-    fun _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl,
-    fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl⟩
-  as_aux_lemma => exact fun _ _ => rfl
+theorem sighash_flag_code : BaseOp.Sighash.FlagCode code 4483 3595 := by
+  constructor
+  all_goals first | rw [Indexed.direct_eq]; rfl | intros; rw [Indexed.replay_eq]; rfl | decide +kernel
 
 run_cmd auditExecution (allowPlatform := true)
 

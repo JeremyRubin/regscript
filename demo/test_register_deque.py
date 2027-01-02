@@ -14,7 +14,9 @@ from register_vm import (
     DEQUE_LEAF_VERSION, MAX_ITEM, Op, STACK_DEST, STACK_LEAF_VERSION,
     execute_register, hash_widths, policy_const as flat_const, stack_items,
 )
-from register_encoding import branch, constant, hash_segments, policy_op, verify_equal
+from register_encoding import (
+    branch, chain, constant, hash_segments, path, policy_op, sighash, verify_equal,
+)
 from script_vm import ScriptFailure
 
 
@@ -298,7 +300,7 @@ class RegisterDequeTest(unittest.TestCase):
         self.assertEqual(report.decoded_positions, 1 + 255 + 127 + 1)
 
     def test_sighash_uses_global_routine_offset(self):
-        check = emit(Op.SIGHASH, 0, 0x40) + emit(Op.READ, 1, 32) + emit(Op.VERIFY_EQUAL, 0, 1)
+        check = sighash(0, 0x40) + emit(Op.READ, 1, 32) + emit(Op.VERIFY_EQUAL, 0, 1)
         main = call_routine(0) + batch([(0, [])]) + check
         code = deque_program([], main, routines=[Routine(check)])
         tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION, sibling_hash=None)
@@ -339,9 +341,8 @@ class RegisterDequeTest(unittest.TestCase):
         value = b"abcdefghi"
         # Read the only slot as state, then remove it as a prefix segment.
         # With start == end the output borrows that same slot on push.
-        chain = emit(Op.CHAIN, STACK_DEST, bank_source(0, 0), 0x11, 1,
-                     hash_widths(1, len(value)), 1, stack_items(1))
-        body = (constant(STACK_DEST, value) + chain
+        chain_code = chain(STACK_DEST, bank_source(0, 0), 0x11, 1, hash_widths(1, len(value)), stack_items(1))
+        body = (constant(STACK_DEST, value) + chain_code
                 + bank_op(BankOp.POP, 0, 1) + verify(1, value))
         result = run(deque_program([(MAX_ITEM + len(value), 1)], body))
         self.assertEqual((result.hash_calls, result.hash_compression_blocks), (0, 0))
@@ -353,9 +354,8 @@ class RegisterDequeTest(unittest.TestCase):
         pop = bank_op(BankOp.POP, 0, 0)
         for mode, expected, calls in ((0, value, 0), (0x80, leaf, 1)):
             with self.subTest(mode=mode):
-                path = emit(Op.PATH, STACK_DEST, 0x20, 0x10, mode, hash_widths(1, len(value)),
-                            bank_source(0, 0))
-                body = (constant(STACK_DEST, value) + path
+                path_code = path(STACK_DEST, 0x20, 0x10, mode, hash_widths(1, len(value)), bank_source(0, 0))
+                body = (constant(STACK_DEST, value) + path_code
                         + pop + verify(0, expected) + pop + verify(0, value))
                 result = run(deque_program([(MAX_ITEM + len(value), 2)], body))
                 self.assertEqual((result.hash_calls, result.hash_compression_blocks), (calls, calls))
@@ -363,11 +363,11 @@ class RegisterDequeTest(unittest.TestCase):
     def test_addressed_hashes_charge_once_before_hashing(self):
         # Three full-preimage rounds, two prefix spans. The flagged PATH
         # leaf takes one actual block and pays the two-block parent rate.
-        chain = (emit(Op.READ, 0, 64) + emit(Op.READ, 1, 16)
-                 + emit(Op.CHAIN, 2, 1, 0x11, 4, hash_widths(1, 16), 2, 0, 0x20))
-        path = emit(Op.PATH, 0, 0x20, 0x10, 128, hash_widths(1, 32), 0xff)
+        chain_code = (emit(Op.READ, 0, 64) + emit(Op.READ, 1, 16)
+                 + chain(2, 1, 0x11, 4, hash_widths(1, 16), 0, 0x20))
+        path_code = path(0, 0x20, 0x10, 128, hash_widths(1, 32), 0xff)
         for body, stream, operations, calls, blocks in (
-            (chain, bytes(80), 14, 3, 6), (path, bytes(32), 6, 1, 1),
+            (chain_code, bytes(80), 14, 3, 6), (path_code, bytes(32), 6, 1, 1),
         ):
             code = deque_program([], body)
             tx = make_p2mr_transaction(code, leaf_version=DEQUE_LEAF_VERSION)
