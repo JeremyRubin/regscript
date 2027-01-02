@@ -503,7 +503,7 @@ to see the executable specification reject it.
 
 | Component | Checked property |
 | --- | --- |
-| Current RV64 verifier | [Sail checks 11,669 verifier and decoder words](sail/README.md#extended-verifier) and [41 memory instructions](sail/README.md#how-does-a-memory-call-run). The [standalone and pooled proofs](PROOF_TRUST.md#public-verifier-execution) cover resident execution through return under the memory and service contracts. Unicorn exercises both entries on the [same executable](RegScript/RV/Verifier/current.sha256). |
+| Current RV64 verifier | [Sail checks 12,072 verifier and decoder words](sail/README.md#extended-verifier) and [41 memory instructions](sail/README.md#how-does-a-memory-call-run). The [standalone and pooled proofs](PROOF_TRUST.md#public-verifier-execution) cover resident execution through return under the memory and service contracts. Unicorn exercises both entries on the [same executable](RegScript/RV/Verifier/current.sha256). |
 | Linked compact Zstd | [All four public calls](PROOF_TRUST.md#compact-zstd-in-the-release-image) agree with the reference ABI under the stated host and memory contracts. The proofs cover rejection and, on success, the size, output bytes, enabled page deliveries and decoder last-use entries. |
 | Linked RV64 helpers | [33 entries, including eight linked callers](PROOF_TRUST.md#linked-rv64-helpers) have machine-byte proofs covering readers, pricing, budget and cache updates, and Zstd operations. The [paged match proof](PROOF_TRUST.md#how-far-does-the-match-proof-run) covers the wire result, slot contents, last-use updates and every page delivered through return, including early rejection. The [literal copy proof](PROOF_TRUST.md#which-literal-copies-are-verified) covers raw and repeated copies and arbitrary splits of a Huffman request on a contiguous destination. The [literal emitter](PROOF_TRUST.md#how-far-does-literal-emission-run) covers contiguous and paged output through return, including the cursor and pages delivered before a failed fragment. The [paired proof](PROOF_TRUST.md#can-a-match-consume-the-output-of-the-literal-emitter) passes the emitter’s RAM to the match and preserves unread literals in decoding mode. These separate helper images model `memcpy`, `memset` and the visitor as external calls. [Sail checks](sail/README.md) also cover the eight leaves without data accesses. |
 | Word encoding | All 64 bits survive little-endian register serialization, `LOAD32` zero-extends four little-endian bytes, and canonical CompactSize round-trips every unsigned word. [Encoding](RegScript/WordEncoding.lean) |
@@ -792,7 +792,7 @@ The [reverse check](PROOF_TRUST.md#which-functions-come-back-as-lean-programs)
 reconstructs the imported functions as typed Lean programs. The kernel
 [repeats the import](RegScript/CSource/Clang/Release.lean) on each
 record, including the portable alternative for `floor_log2`.
-The 84 shared-language bodies match the normalized Lean records
+The 85 shared-language bodies match the normalized Lean records
 field by field. For the 32 specialized helpers the reconstructed trees
 match the inputs to the individual proofs.
 The [decoder proof](RegScript/Zstd/Recovery.lean) compares all 31
@@ -877,15 +877,19 @@ request per line.
 | --- | --- | --- |
 | `{"program":"00"}` | `"complete"` | `RS_SCAN_COMPLETE` |
 | `{"program":"00f0"}` | `"success-marker"` | `RS_SCAN_SUCCESS` |
-| `{"program":"00b030"}` | `"invalid"` | `RS_SCAN_INVALID` |
-| `{"program":"00b0300c"}` | `"invalid"` | `RS_SCAN_INVALID` |
-| `{"program":"00b0300d"}` | `"complete"` | `RS_SCAN_COMPLETE` |
-| `{"program":"00b0300e"}` | `"complete"` | `RS_SCAN_COMPLETE` |
-| `{"program":"00b0300f5220"}` | `"success-marker"` | `RS_SCAN_SUCCESS` |
+| `{"program":"00b030"}` | `"success-marker"` | `RS_SCAN_SUCCESS` |
+| `{"program":"00d0"}` | `"invalid"` | `RS_SCAN_INVALID` |
+| `{"program":"00d04c"}` | `"invalid"` | `RS_SCAN_INVALID` |
+| `{"program":"00d04d"}` | `"complete"` | `RS_SCAN_COMPLETE` |
+| `{"program":"00d04e"}` | `"complete"` | `RS_SCAN_COMPLETE` |
+| `{"program":"00d04f5220"}` | `"success-marker"` | `RS_SCAN_SUCCESS` |
 
-Field `0c` needs an index. The two amount fields `0d` and `0e` end at
-the field byte. An older scanner could mistake either for a marker
-and skip the rest of the program.
+The retired `b0 30` encoding signals SUCCESS. In the active
+[packed reader](RegScript/Extensions/Packing.lean), `d0` needs a
+selector. TXGET selector `4c` needs an index for `OUTPUT_SCRIPT`.
+Selectors `4d` and `4e` select `SPENDING_TOTAL` and `TX_FEE` without
+an index. Reserved selector `4f` stops the scan before the trailing
+`VERIFY`. [Executable scan cases](check_spends.py)
 
 The [public scanner](RegScript/ActiveScan.lean) covers unused routines
 and both IF arms. Preflight alone says nothing about authentication,
@@ -957,7 +961,7 @@ integrated Nano, resident Base and native C on the same inputs. It
 checks the preflight result before timing and the receipt on every
 iteration. The Lean driver prepares the authenticated path service
 before starting the timer. The suite includes both SHRINCS paths, the
-167-byte FIPS program with direct CHAIN operands, its fixed-slot
+157-byte FIPS program with direct CHAIN operands, its fixed-slot
 counterpart and a TXGET, LOADPATH and TAPBRANCH example.
 
 Use `--nano-hash` or `--nano-frame` to time the partial substitutions.
@@ -1026,16 +1030,16 @@ because those models lacked direct `CHAIN` operands. It added
 `feature-tour` only after the comparison. The old scanner treated
 an assigned operation in that program as structural SUCCESS
 and accepted after 127 ticks with zero dispatches. The active models
-execute 265 instructions, spend 1,445 ticks and reject at 1,444 ticks
+execute 265 instructions, spend 1,407 ticks and reject at 1,406 ticks
 on both raw and compact presentations.
 
-The current corpus includes 58 raw and 16 compact spends for native C
+The current corpus includes 58 raw and 15 compact spends for native C
 and public Lean. Scheduled, Base, Nano hash, Nano frame, integrated Nano
-and packed Nano each run 297 checks on these presentations. The
+and packed Nano each run 293 checks on these presentations. The
 [signed fee limit](../web/wasm/introspection_samples.py) exercises
 both unindexed amount fields in raw and compact form. It requires
 `100 × TX_FEE ≤ SPENDING_TOTAL` and a signature over the transaction.
-Both forms execute 13 instructions for 255 ticks.
+Both forms execute 13 instructions for 254 ticks.
 
 For the other checks, run the following commands separately.
 
@@ -1046,7 +1050,7 @@ python3 -B check_slh.py
 python3 -B check_four_h.py
 ```
 
-[`check_scheduled.py`](check_scheduled.py) checks 62 scheduled inputs,
+[`check_scheduled.py`](check_scheduled.py) checks 68 scheduled inputs,
 13 transactions and nine `TXGET` cases in each of four resident modes.
 A mixed transaction includes an input validated outside RegScript
 in both totals. Changing an output by one satoshi breaks its fee check.
@@ -1712,7 +1716,7 @@ entry point with the same witness. Each process warms up once and checks
 acceptance and remaining work on every iteration. Before timing, both
 drivers must reject the SLH signature with its last authentication
 byte changed and a program that requires transaction access. The
-workloads include both SHRINCS templates and the 167-byte FIPS verifier.
+workloads include both SHRINCS templates and the 157-byte FIPS verifier.
 
 The runner calibrates iterations independently for each implementation
 and alternates which implementation runs first in each paired batch.
