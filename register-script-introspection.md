@@ -8,18 +8,6 @@ message. A script can also hash an ancestor transaction in pieces.
 
 ## Execution
 
-The [native verifier](interpreter/README.md#transaction-fields-and-hashing),
-[Python interpreter](demo/README.md#transaction-fields-and-hashing)
-and [playground](web/editor/reference.md#transaction-fields-and-hashing)
-use these instruction layouts. The previous draft's `b0+dst 31` stream
-encoding is unassigned and now signals `SUCCESS`. Reassemble programs
-using that earlier encoding before testing or signing.
-
-**Scanner compatibility.** The former transaction read (`b0+dst 30`)
-and string load (`20+dst ff`) now signal `SUCCESS` immediately. An older
-fee limit could therefore succeed without executing any checks. Use
-the same revision when assembling, signing and verifying.
-
 Apply the usual destination and operand rules. Read the sources before
 writing any destination. Prices below include dispatch and use
 `U(n) = ceil(n / 8)`. Debit the executing input before doing priced
@@ -55,6 +43,11 @@ For `SPECSTR`, encode IDs 0–6 directly and IDs 16–22 as tags 8–14.
 Tags 7 and 15 signal `SUCCESS`.
 Check scalar selectors, bank numbers and shapes,
 the reserved `TRIM` bit and live counts only when executing.
+
+A [structural `SUCCESS` marker](register-script.md#scan-for-success)
+accepts the leaf before any instruction executes. Wallets should scan
+the entire program before funding a policy. For example, a marker in
+an unselected branch can bypass a fee limit in main.
 
 ## Indexed transaction fields
 
@@ -222,9 +215,9 @@ lexicographically smaller 32-byte value first and compute the
 A zero count copies the starting node and consumes nothing.
 
 The fold can use any bank of this shape, including one populated by
-the script. Only `LOADPATH` obtains data from a transaction. The
-existing [addressed PATH](register-script.md#op-path) keeps its
-witness source, index ordering, static depth and encoding.
+the script. `LOADPATH` supplies siblings from an authenticated input.
+[Addressed `PATH`](register-script.md#op-path) reads siblings from
+the witness, orders the children by index and encodes a fixed depth.
 
 For a path of depth `d` followed only by front consumption, original
 level `j` stays at physical slot `j`, byte offset `32 × j`. Its
@@ -232,7 +225,7 @@ ordinary `BREAD` age stays `d − 1 − j` until consumed. After folding
 `k` levels, the next sibling is the front entry at original level
 `k`. If the bank is exhausted, no slots remain readable.
 
-For sizing, use the existing `PATH` work formula with a 128-byte
+For sizing, use the `PATH` work formula with a 128-byte
 logical parent preimage (two copies of the tag digest and two children)
 and no initial leaf hash. This costs `2 + U(2 + k) + 4 × k` ticks
 including dispatch. A precomputed tag state can save one compression
@@ -377,7 +370,7 @@ a framed stream between elements preserves the message. Splitting an
 element into two changes its framing. Each call specifies framing
 independently, so a protocol can also append raw fixed-width fields.
 
-**Design choice.** The eight-byte prefix matches the VM's `SIZE` result
+The eight-byte prefix matches the VM's `SIZE` result
 and has a fixed cost in bytes. CompactSize would take one or three
 bytes at these element sizes and can save compression blocks. Protocols
 that require CompactSize can use `SIZE` and `PACKCOMPACT` with raw
@@ -476,10 +469,12 @@ SHA256STREAM FINALIZE r1 32 r0 r2 r3;
 
 These instructions take eight program bytes, the same as
 `SPECSTR r0 TapBranch; HASH r1 32 r0 r0 r2 r3;`. The saved prefix
-reduces the number of compression blocks from three to two. Existing
-`SPECSTR` names such as `TapBranch` keep their 32-byte digest values.
-Only common starting states need short IDs. A compiler can emit any
-other authenticated 40-byte tag state with `CONST`.
+reduces the number of compression blocks from three to two.
+`TapBranch` supplies the 32-byte digest of the tag, while
+`TapBranchMidstate` supplies the state after hashing two copies of it.
+Naming a common starting state with `SPECSTR` takes two bytes.
+Embedding it with `CONST` takes 42 bytes but lets a script use any
+tag without assigning it a consensus ID.
 [Hash continuation study](studies/hash-midstate.md#interface-choice)
 
 ### Work accounting
@@ -511,7 +506,33 @@ cost 12 and 13 ticks, for 25 ticks total before program entry.
 The digest of these 1,025 zero bytes is
 `c55b90509b8cb9bac53fbdddfc93d4e572685c509f1218423c43a5d6013bbd48`.
 
+## Encoding rationale
+
+The scanner can determine each instruction's length without reading
+transaction data or executing the program. For example, the field
+number alone tells it whether `TXGET` has an index. This saves an
+index byte on transaction-wide reads such as `TX_FEE`. It also lets
+the scanner skip an indexed read in an unselected branch even when
+the index comes from a register.
+
+`TRIM m0 ALL;` uses one spare bit in the bank byte. Overloading
+`TRIM m0 b0 b0;` to mean “discard everything” would give literal and
+computed zero counts different effects. The dedicated bit keeps
+their effects identical and saves both count bytes on a full trim.
+
+A SHA-256 digest width needs five bits. The remaining three bits can
+hold a selector count from one through seven when finalizing a raw
+message from the IV. Zero introduces a code byte so that an empty
+message, a longer vector, framing or a saved state can use the same
+instruction family. The [examples](#instruction-layout) show the
+cost of each form.
+
 ## Verification
+
+The [native verifier](interpreter/README.md#transaction-fields-and-hashing),
+[Python interpreter](demo/README.md#transaction-fields-and-hashing)
+and [playground](web/editor/reference.md#transaction-fields-and-hashing)
+implement these layouts.
 
 [TxGet.lean](lean/RegScript/Extensions/TxGet.lean) uses the same
 transaction types and wire encoders as the
@@ -543,7 +564,7 @@ the target bank, excessive counts, truncation and insufficient funding.
 
 [StreamingSha.lean](lean/RegScript/Extensions/StreamingSha.lean)
 proves the state size and encoding round trip, agreement across
-arbitrary splits, padding costs and agreement with the existing
+arbitrary splits, padding costs and agreement with the
 SHA-256 and tagged hash definitions. It also proves that framed
 serialization is injective for permitted elements and composes across
 element boundaries. Both modes use the same segment reader. Tests cover grouped pops, the

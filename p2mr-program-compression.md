@@ -26,8 +26,8 @@ page arrives. The spender can choose a schedule for the path taken
 by this spend.
 
 Allowing compression for unassigned leaf versions requires activating
-this rule with BIP 360. This draft also describes a separate leaf
-version that could add compression in a later soft fork.
+this rule with BIP 360. A separate [opt-in leaf version](#opt-in-hash-leaf)
+would allow compression to activate in a later soft fork.
 [BIP 360](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki#script-validation)
 
 ## Copyright
@@ -389,12 +389,12 @@ spends after checking the assigned rules. Likewise, decline to relay
 a transaction whose [RegScript scan](register-script.md#scan-for-success) stops at
 any `SUCCESS` marker, including a call to the same or a later routine
 body. Do this before comparing canonical presentations.
-An older node can authenticate the program yet lack
-the execution rules needed to reproduce an upgraded node's budget
-check or page choices. The upgraded node can now need pages that
-the old node would have overwritten. The old node should skip
-normalization and peer penalties for that difference. Block validation
-still uses the mined witness and the consensus rules the node understands.
+A node can authenticate a program without knowing the execution
+rules needed to check its budget or reproduce its page choices.
+For example, a newly assigned operation may need a page the node's
+own schedule would overwrite. Such a node should skip normalization
+and peer penalties for that difference. Block validation still uses
+the mined witness and the consensus rules the node understands.
 
 Compare a received transaction against the selection above, including
 its raw fallback. A node can decline a noncanonical presentation for
@@ -408,9 +408,13 @@ witness and the consensus encoding rules.
 The 128 KiB cutoff lets a validator keep a small program in one
 buffer and use every byte of its prefix for matches. Above the cutoff,
 limiting match distances to 16 KiB leaves space for execution to
-retain routines much farther back. A short list of slot numbers
-describes exactly which pages survive. The validator checks each read
-without having to search for a placement or reproduce the encoder.
+retain routines much farther back.
+
+Once the first 64 pages fill the buffer, six bits per new page
+identify the slot to overwrite. The decoded length determines the
+number of choices, so the schedule needs no length field. The
+validator can check each read without searching for a placement or
+reproducing the encoder.
 
 ### Decompression and execution costs
 
@@ -469,14 +473,11 @@ authentication and execution.
 | Batched calls | 105,758 | 5,845 | 0 | 230,752 | 35.7 |
 | Plain calls | 188,219 | 17,661 | 21 | 242,568 | 169.2 |
 
-The batched program fits in the resident buffer. Plain calls need at
-most 51 of 64 slots for the combined match and execution reads.
+The batched program fits in the resident buffer. The plain program
+spans 92 pages. Its 28 slot choices take 168 bits, or 21 bytes.
+At most 51 of 64 slots are needed for the combined match and
+execution reads.
 [Packed replay measurements](studies/stark/zstd16/README.md#packed-stwo-replay)
-
-In the earlier 76-input RegScript playground study, compact Zstd
-reduced 17 witnesses. The rest stayed raw.
-[Per-input sizes](studies/stark/zstd16/sizes.csv) ·
-[Earlier codec study](studies/stark/4half.md)
 
 ### Witness malleability
 
@@ -589,33 +590,39 @@ BIP 360 Merkle authentication.
 Assigning its execution rules to an unused leaf version can be
 activated as a subsequent soft fork. Wallets must wait for those rules
 to activate before funding a leaf of that version. `V_PROGRAM_HASH`
-has no assigned value in this draft.
+has no assigned value.
 [BIP 360 script validation](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki#script-validation)
 
 ## Alternatives
 
 ### Independently compressed frames
 
-Independent 16 KiB frames allow arbitrary seeks. They can encode
-a spend that needs more than 64 live pages and where the raw program
-would push the transaction over its weight limit. For example, after
+Independent 16 KiB frames, as in the [LZ4 experiment](studies/stark/lookback/README.md),
+allow seeks to any frame boundary. This can accommodate a spend
+that needs more than 64 live pages when a raw program would push
+the transaction over its weight limit. For example, after
 the decoder reaches page 64, a call may still read all of pages
 0 through 63. Repeated seeks would also require bounds on repeated
-decoding work. The draft keeps a single large compressed format and
-allows raw programs at any size subject to the ordinary limits.
+decoding work. The scheduled format decodes the program in a single
+forward pass and allows matches across page boundaries. Raw programs
+of any size remain valid subject to the ordinary limits.
 Authors relying on compression should check all intended spending
 paths before funding. A different match parse can help with excessive
 match lifetimes, but cannot fix excessive execution lifetimes alone.
 
 ### Other ways to describe lifetimes
 
-Encoding the extra lifetime `last[p] - p` avoids negative values.
-In the earlier plain-call study it took 110 bytes, versus 35
-bytes for slot choices. Requiring pages to expire in arrival order would keep every
-intervening page alive when an early routine runs late. That replay
-would need 220 KiB. Retiring parts of pages or sharing slots between
-identical live pages would complicate addressing. The measured benefit
-was small for partial retirement and zero for page sharing.
+Encoding each page's lifetime as the unsigned difference
+`last[p] - p` takes at least one byte per page with LEB128. For
+the plain-call program above that is at least 92 bytes, versus 21
+for slot choices. The decoder would also need a placement rule.
+
+Requiring pages to expire in arrival order can keep every intervening
+page live when an early routine runs late. Reading page 0 after page
+91 arrives would then require 184 KiB of slots. Slot choices let the
+decoder replace intervening pages while retaining the routine.
+Retiring parts of pages or sharing slots between identical live
+pages would complicate addressing.
 [Comparison and reproduction](studies/stark/page-scheduling.md)
 
 ### A block program tree for upgradeable compression
@@ -671,41 +678,16 @@ require consensus bounds on that payload and its validation cost.
 
 ### Byte grammar
 
-A byte grammar can describe the program
-as literals, pairs and references to previously completed pairs.
-Each reference identifies a contiguous earlier span of the decoded
-program. A verifier retaining the program can copy that span once
-and use the result for authentication, scanning and execution. A
-streaming verifier can retain the bounded rule table and traverse it
-to hash the decoded program. The experiment applies the same raw-first
-authentication and physical-witness expansion limit as this draft.
+A byte grammar represents repeated spans using pairs and references
+to earlier pairs. A streaming decoder needs a bound on the rule table
+as well as on decoded bytes. In the [grammar study](studies/stark/transport/README.md),
+the smallest encoding of the BitVM2 Disprove script exceeded the
+expansion limit at the given argument size. Limiting the encoder's
+rule count produced a larger item that satisfied the limit.
 
-On the recursive Stwo proof, the grammar yields a 43,013-byte item
-for the original wide-loop RegScript program. A separate experimental
-RegScript leaf with reusable routines yields a 13,412-byte item and a
-238,697-WU spend. Applying the same grammar to optimized macro GSR
-yields a 24,619-byte item and a 250,067-WU spend.
-[Matched Stwo spends](studies/stark/routines/README.md)
-
-On the BitVM2 Disprove script the most compressed grammar fails the expansion
-limit at the original argument size. Limiting the encoder's rule count
-yields a larger, admissible item. The study identifier has no wire
-assignment here. Selecting this alternative would require specifying
-its relay encoder and calibrating its validation costs. Adding an
-encoding after activation would expand the set of witnesses accepted
-for existing commitments.
-[Format, resource bounds, code and measurements](studies/stark/transport/README.md)
-
-### Independently framed LZ4
-
-An earlier draft selected a 16 KiB-window LZ4 block codec with independent
-frame records. It offered a small streaming history and random access from
-a frame boundary. Compact Zstd allows matches across page boundaries
-and provides backward reads only while the source page is live.
-The historical `01` framed presentation and private `02` grammar have no
-assignment in this proposal. Their bytes can still authenticate as ordinary
-raw leaves. [Earlier proposal and measurements](https://github.com/JeremyRubin/regscript/blob/b6308e5f/p2mr-program-compression.md) ·
-[Lookback experiment](studies/stark/lookback/README.md)
+Adopting a grammar would require specifying a relay encoder and
+calibrating validation costs. Adding an encoding after activation
+would expand the set of witnesses accepted for existing commitments.
 
 ### Opt-in hash leaf
 

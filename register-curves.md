@@ -37,8 +37,8 @@ in a 32-byte message it computed itself.
 
 ## Specification
 
-These instructions execute in the declared-deque Register Script leaf (`0xda`). All
-bytecode below is hexadecimal. Scalar source selectors, destination
+These instructions execute in the Register Script leaf (`0xda`).
+All bytecode below is hexadecimal. Scalar source selectors, destination
 encoding, CompactSize, booleans and dispatch charges follow the base BIP.
 [Register Script](register-script.md#encoding-and-operands)
 
@@ -185,11 +185,17 @@ therefore define observable results.
 
 ## Rationale and security considerations
 
+The short signature check fits the expectation and three register
+numbers in two operand bytes. With its one-byte opcode, it saves two
+bytes per check. The long form keeps the full range of scalar sources,
+so a program can use a memory operand without copying it to a register.
+
 The named-curve tariffs reflect measurements of the specialized backends.
 The explicit signature tariff reflects the scalar width and the number of
 limbs in a modular product. The default P-521 fixture declares 762 CU.
-The 4,000,000 WU effective block limit permits at most 16,000,000 executed ticks. The timing study measured
-repeated operations on one Apple M4.
+The 4,000,000 WU effective block limit permits at most 16,000,000
+executed ticks. The timing study measured repeated operations on
+one Apple M4.
 [Pricing study](studies/pricing/README.md) · [Block limits](validation-dos-audit.md#block-limits-and-pricing)
 
 The explicit checks make every node return the same result for the same
@@ -200,15 +206,15 @@ classical attackers. For a post-quantum policy, assess every spending path.
 
 ## Backward compatibility and deployment
 
-This draft and the base Register Script draft specify one new P2MR leaf
-version. Future assignments may restrict a reserved curve ID by soft fork.
+Curve selection and verification activate with the Register Script
+leaf version. A soft fork can restrict a reserved curve ID by assigning
+it a verification rule.
 Changing an already assigned tariff or increasing an active starting
 allowance requires separate consensus analysis. [Deployment](register-script.md#backward-compatibility-and-deployment)
 
 ## Verification
 
-The linked interpreter and proofs use the `55` load header above.
-Lean checks those `LOADCURVE` and `BIP340SCHNORRVERIFY` handlers against
+Lean checks the `LOADCURVE` and `BIP340SCHNORRVERIFY` handlers against
 the corresponding VM rules, including operand lengths, work debits,
 curve selection and the expectation comparison. The handler proof assumes
 the host curve provider satisfies its contract. The native adapter
@@ -251,9 +257,3 @@ to sign and replay the self-transfer with the initial curve. Run
 `55 00 01`. The extra instruction changes the TapLeaf hash and
 requires a new signature.
 [Curve spend runner](demo/curves/run.py) · [Browser examples](web/wasm/policy_samples.py) · [Reference verifier](demo/curves/schnorr.py)
-
-For the historical `0xe8` calibration, run
-`python3 -B -m curves.run default-p521 --flat-pricing`. Its 81-byte
-program and 596-byte witness produced the original timing and funding
-controls. Replay the published pricing receipts with this flag.
-[Named and default pricing receipts](demo/curves/named_receipts.json) · [Explicit pricing receipts](demo/curves/receipts.json) · [Pricing study](studies/custom-curve/README.md#reproduction)

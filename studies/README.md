@@ -52,6 +52,7 @@ also checks every smaller compact presentation against its own funding.
 | How much do sequential reads and local storage save? | [Witness layout and locals](witness-stream-and-locals.md) |
 | How do scalar loops compare with vector instructions? | [Scalar chains, vector maps and the indexed-byte experiment](chain-vectorization.md) |
 | How much do the ring verifier layout and upper tree heights cost? | [RING application draft](../layered-ring-signatures.md) · [Signed design comparisons](layered-ring.md) |
+| How did the Yukon profiles compare on the flat leaf? | [Digit sums, timings and signed vectors](yukon-register.md) |
 | How does curve selection compare with field arithmetic in Script? | [Curve BIP and signed spends](../register-curves.md) · [Native measurements](custom-curve/README.md) · [Finney-384 arithmetic](finney384.md) |
 | Which signed programs need wide arithmetic, and what does conversion between Script numbers and wire bytes cost? | [Arithmetic use, matched multiplication costs and encoding alternatives](arithmetic/README.md) |
 | How do bounded stacks, circular histories and batched routine calls compare on the main leaf? | [Stwo and signed Finney results, including GSR and tape controls](declared-deque-results.md) · [Earlier circular-buffer experiments across the corpus](circular-buffers.md) |

@@ -166,9 +166,10 @@ The stateless program computes FORS in the first hypertree iteration
 so both operations share the layer-zero address. Each program uses
 the default memory layout for mixed-width values. At most 32 or 35
 slots are live, respectively. The default layout reserves 520,000
-bytes in the native arena. An explicit variable-width region with
-a 32-byte maximum would cost three more program bytes and reserve
-1,088 or 1,190 bytes. [Memory bound](interpreter/README.md#memory-bound)
+payload bytes in the native arena and 2,000 bytes for slot lengths.
+An explicit variable-width region with a 32-byte maximum would cost
+three more program bytes and reserve 1,088 or 1,190 bytes including
+lengths. [Memory bound](interpreter/README.md#memory-bound)
 
 Both programs bind the opposite root into the signed transcript.
 The companion hybrid policy combines independently generated one-time
@@ -221,8 +222,7 @@ pay 90,000 satoshis back to its scriptPubKey,
 `5220e1a652c63edf5688c2ec40584140cb71b8fb16175b40f0a20eaa8cdfcb841a03`.
 The test public key is
 `84a02885bd729f071a7ca259e85e2f738a377158f882fb386feb7ff5b1e3bad259af6032cc3cc50a5ac5f453b380fa69`.
-The fixture uses a fresh test key for the new encoding. The
-stateful path uses index 143. The generator verifies both alternatives
+The stateful path uses index 143. The generator verifies both alternatives
 with the upstream signer.
 [Stateful vector](demo/vectors/deque/shrincs-stateful.json) · [Stateless vector](demo/vectors/deque/shrincs-stateless.json)
 
@@ -250,7 +250,7 @@ Run `python3 demo/deque_signatures.py shrincs-stateful shrincs-stateless` to rep
 python3 demo/deque_signatures.py --generate shrincs --shrincs-reference /path/to/bip-XXXX/impl/shrincs.py
 ```
 
-The earlier flat-leaf spends and the pinned GSR comparison remain reproducible. [Flat-leaf replay](demo/shrincs_spend.py) · [GSR comparison](studies/gsr.md#reproduce-the-comparison)
+[GSR comparison](studies/gsr.md#reproduce-the-comparison)
 
 ### Choosing the transaction context
 
@@ -260,8 +260,9 @@ uses the eight ASCII bytes `bitcoin0`, ending in `0x30`. The
 identifies a signing use. Applications that want the same use can
 agree on those bytes. A distinct context separates applications even
 when a key and message coincide. These programs use the Wayscript
-context. The earlier flat-leaf and SHRINCS-GSR comparisons retain
-their original `bitcoin-tx` context.
+context. The table compares it with the `bitcoin-tx` context of the
+[GSR fixtures][gsr-fixtures] and with a 32-byte context digest.
+Changing the context changes both the program and the signed transcript.
 
 For a context of `k` bytes and a 32-byte message, the inner SHA-256
 input is `107 + k` bytes on the stateful path and `98 + k` on the

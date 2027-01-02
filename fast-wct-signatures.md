@@ -33,17 +33,17 @@ Winternitz signatures in each spend.
 
 The Yukon SHRINCS+ benchmark starts both key generation and signing from
 the 32-byte secret. Signing starts with the message and secret, so the
-reported work includes building the trees the signer needs. The table’s
-succinct WCT row uses the earlier flat-leaf
-example. [Succinct WCT](yukon-register-signatures.md#compact-winternitz-code-tree-profile) ·
+reported work includes building the trees the signer needs. The first
+three rows use raw programs. The five-layer radix-16 benchmark sets
+the baseline for the 1,000-byte saving considered below. [Succinct WCT](yukon-register-signatures.md#compact-winternitz-code-tree-profile) ·
 [Yukon programs and budgets](https://github.com/Layr-Labs/shrincs.golf/blob/c6b04585b21696b6c6e74b82d114a3bcd08c503d/RULES.md#honest-experiment)
 
 | Profile | Public key | Signature | Depth-one witness | Full P2MR self-transfer |
 | --- | ---: | ---: | ---: | ---: |
 | Succinct WCT, radix 128 | 32 B | 2,424 B | 2,655 B | 2,751 B |
-| This profile | 16 B | 3,468 B | 3,718 B | 3,814 B |
+| Three-layer grouped profile | 16 B | 3,468 B | 3,718 B | 3,814 B |
 | Five-layer radix-32 profile | 16 B | 3,962 B | 4,212 B | 4,308 B |
-| Earlier five-layer fast prototype, as published | 16 B | 4,532 B | 4,795 B | 4,891 B |
+| [Five-layer radix-16 benchmark](studies/yukon-register.md#fast-wct-benchmarks) | 16 B | 4,532 B | 4,795 B | 4,891 B |
 
 ## Specification
 
@@ -203,6 +203,11 @@ bytes. Its 211-byte program starts with `01 10 1a`, reserving 26 fixed 16-byte e
 
 ## Rationale
 
+Each upper layer produces one 16-byte endpoint per chain. Hashing the
+ordered endpoints consumes the entire list, so the same memory region
+serves every layer. Its capacity is 33 slots at radix 16 and 26 at
+radix 32.
+
 ### Key-generation budget
 
 Count each padded SHA-256 compression and both passes of HMAC. For these
@@ -244,12 +249,12 @@ still gives layer zero the same child. Every upper Winternitz leaf signs
 a fixed child. The signer's first-passing-counter rule reproduces the
 same chain states on subsequent visits.
 
-The earlier five-layer profile (repository revision `51bc7f6a`)
-carried 165 upper chain states and five counters. This profile carries 99 states and three counters. Both carry
-45 Merkle siblings above the selected forest. This saves 1,064 signature
-bytes. The archived
-prototype used separate stream items. Its 4,891-byte transaction was
-**1,077 bytes** larger than the current 3,814-byte transaction.
+The five-layer radix-16 benchmark carries 165 upper chain states and
+five four-byte counters. The grouped profile carries 99 states and three
+counters. Both carry 45 Merkle siblings above the selected forest. The
+signature saves `(165 − 99) × 16 + (5 − 3) × 4 = 1,064` bytes. Including
+the program and witness framing, the self-transfer saves **1,077 bytes**
+(4,891 bytes versus 3,814).
 
 A cold signer builds 64 forests of five height-nine trees, the 63
 parents of the group tree, and three upper trees with 32,768, 32,768
@@ -268,9 +273,8 @@ forest trial adds two compressions and each upper trial adds one. The
 resulting mean is about **71.48 million** compressions for cold signing.
 The signed vector took 206,202 forest trials and 115 upper trials,
 including the passing candidates. Its cold signer therefore uses
-**71,650,685** compressions under this accounting. The earlier fast
-vector took **2,292,584** compressions to sign from scratch. The
-fixed tree work alone exceeds Yukon’s 3,744,996 signing budget.
+**71,650,685** compressions under this accounting. Its fixed tree work
+alone exceeds Yukon’s 3,744,996 signing budget.
 
 Every accepted signature requires exactly 185 forest chain steps and
 `3 × (33 × 15 − 260) = 705` upper steps. The 3,718-byte raw witness
@@ -284,8 +288,8 @@ digest.
 
 ### Cold signing with five radix-32 layers
 
-Compared with the published five-layer radix-16 transaction, the new
-profile saves **583 bytes per self-transfer**. Each upper opening
+At five layers, radix 32 saves **583 bytes per self-transfer** over
+the radix-16 benchmark. Each upper opening
 discloses seven fewer 16-byte states and has a two-byte counter.
 The smaller top tree also brings key generation from 326,153 to
 235,017 padded SHA-256 compressions. Every accepted spend executes
@@ -293,8 +297,7 @@ The smaller top tree also brings key generation from 326,153 to
 The 4,212-byte raw witness funds 4,376 CU. The 199-byte compact Zstd
 program item reduces it to 4,200 bytes and 4,364 CU. Verification uses
 **4,384 ticks**.
-The archived flat vector cost 6,109 under the earlier tariff
-with per-selector rounding and a separate per-round charge. [Register tariff](register-script.md#work-accounting)
+[Register tariff](register-script.md#work-accounting)
 
 The cold signer builds two forests, four height-nine upper trees and
 one height-eight top tree. At the reference implementation's prices,
@@ -373,7 +376,7 @@ shrinking the upper codewords would have to cut at least 47 of the
 165 upper chain states. The 96 bytes outside the witness leave 3,795
 bytes, of which 1,892 are already needed for the other signature fields
 and five counters. That leaves room for at most 118 states even before
-paying for the program, control block or framing. The historical Yukon
+paying for the program, control block or framing. Yukon’s
 WCT5-H42 uses only 100 upper states, but its verifier takes 2,695 chain
 steps across the forest and upper layers. A 3,795-byte physical witness
 funds 3,959 CU by default, or 15,836 ticks. At one compression block
@@ -388,10 +391,10 @@ secret and each of key generation and signing, it requires
 respectively. Honest signing must also succeed on every message with
 probability at least `1 − 2^-128` over the oracle. A large fixed cost
 on successful runs violates the signing bound even when failed runs
-are cheap. The earlier five-layer prototype's 2,292,584 compressions
-on one message establish a measurement only. Yukon also checks
-universal termination, verifier cost and strong unforgeability for
-the exact submitted programs. Neither WCT prototype has that certificate.
+are cheap. Measuring one message cannot establish the moment bound.
+Yukon also checks universal termination, verifier cost and strong
+unforgeability for the exact submitted programs. Neither register
+profile has that certificate.
 [Honest experiment and security game](https://github.com/Layr-Labs/shrincs.golf/blob/c6b04585b21696b6c6e74b82d114a3bcd08c503d/RULES.md#honest-experiment) ·
 [Certified upstream comparison](yukon-register-signatures.md#what-an-exact-port-costs)
 
@@ -449,7 +452,7 @@ Both deterministic examples spend a 100,000-satoshi input, paying 90,000 satoshi
 python3 demo/deque_signatures.py wct-fast wct-cold
 ```
 
-[Grouped-profile signed spend](demo/vectors/deque/wct-fast.json) · [Five-layer signed spend](demo/vectors/deque/wct-cold.json) · [Historical signer benchmarks](demo/README.md#regenerating-the-fast-wct-vector)
+[Grouped-profile signed spend](demo/vectors/deque/wct-fast.json) · [Five-layer signed spend](demo/vectors/deque/wct-cold.json) · [Signer benchmarks](demo/README.md#regenerating-the-fast-wct-vector)
 
 ## Copyright
 

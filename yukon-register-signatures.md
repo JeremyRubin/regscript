@@ -89,8 +89,9 @@ embeds the seed and 16-byte root as specified below. Use the Register
 Script witness format at any permitted path depth. The sizes in the
 comparison table use a depth-one control block. [Register leaf](register-script.md#entry-and-exit)
 
-Let `M` be the 32-byte output of `SIGHASH 0` at site `0xffffffff`
-for the executing program and current transaction, including any annex.
+Let `M` be the 32-byte output of `SIGHASH` with `DEFAULT` (`0x00`)
+and the unset code-separator position `0xffffffff` for the executing
+program and current transaction, including any annex.
 For the FORS and graph profiles the signer sets `salt = F(K, 10 || s || M)`. The verifier reads the
 16-byte salt from the signature and sets `D = H(0 || s || salt || M)`.
 For those two profiles the 40-bit position is the unsigned integer in `D[17:22]`,
@@ -108,8 +109,8 @@ level order children by index, with the even child first.
 This profile binds the message to five small Winternitz signatures, each
 authenticated by its own Merkle path. Its three-layer hypertree signs
 the resulting forest root. It uses the same encoding, hash functions,
-witness format and `SIGHASH 0`. The following rules replace the FORS and
-guarded-graph choices of keys, salt, addresses and openings.
+witness format and rules for computing `M`. The following rules replace
+the FORS and guarded-graph choices of keys, salt, addresses and openings.
 
 **Keys and challenge.** Derive the 32-byte secret `K` and 16-byte
 public seed `s` from a uniform 32-byte master as in the graph profile,
@@ -424,12 +425,13 @@ direct digit extraction. Every accepted layer performs `22 × 63 − 1064 = 322`
 chain steps. For uniform hash outputs the probability that one counter
 works is the coefficient of `x^1064` in `(1 + x + … + x^63)^22`
 divided by `2^132`. That is one success per **3,922,134 trials** on
-average, per layer, before accounting for tree construction. The historical flat-leaf FORS
-vector took 17,945,144 counter trials across four layers. Caching the
+average, per layer, before accounting for tree construction. The signed
+[FORS example](demo/vectors/deque/yukon-fors.json) took 5,545,360
+counter trials across four layers, counting passing candidates. Caching the
 upper tree and its signatures can reduce repeat signing work. A signer
 that exhausts the specified counter space returns failure.
 
-### Why the earlier WCT5 design fits
+### Why WCT5 uses five chains
 
 Yukon’s WCT5-H42 entry used five height-nine trees. Each selected leaf
 authenticated five radix-32 chains with 35 remaining steps in total.
@@ -439,8 +441,8 @@ fifth by subtraction. Raising the remaining-step sum to 37 gives
 100,640 permitted codewords. The signer searches for a digest that
 passes all five local checks. The verifier needs no rank table, variable
 length proof or graph traversal beyond the ordinary Merkle paths.
-[Historical Winternitz forest](https://github.com/Layr-Labs/shrincs.golf/blob/407df772d59e7586c6afce77e397b6d68ee1a542/submission/ShrincsGolfCandidate/Wct5/Scheme.lean) ·
-[Historical codebook](https://github.com/Layr-Labs/shrincs.golf/blob/407df772d59e7586c6afce77e397b6d68ee1a542/submission/ShrincsGolfCandidate/Wct5/Codebook.lean)
+[Yukon WCT5-H42 forest](https://github.com/Layr-Labs/shrincs.golf/blob/407df772d59e7586c6afce77e397b6d68ee1a542/submission/ShrincsGolfCandidate/Wct5/Scheme.lean) ·
+[Yukon WCT5-H42 codebook](https://github.com/Layr-Labs/shrincs.golf/blob/407df772d59e7586c6afce77e397b6d68ee1a542/submission/ShrincsGolfCandidate/Wct5/Codebook.lean)
 
 The trade is signer work. Under a uniform digest, the chance that all
 five tree challenges pass is `(100640 / 2^20)^5`, or one in about
@@ -493,7 +495,7 @@ ticks funded by the compact witness. Lowering the target sum by one adds two
 upper rounds. The exact tick change also depends on the per-chain
 prefix revisits.
 
-Each height-21 upper tree now takes **5,060,427,776 chain steps**
+At radix 128 each height-21 upper tree takes **5,060,427,776 chain steps**
 before PRFs, endpoint hashes and Merkle parents. Cold key generation
 builds one such tree. Cold signing builds two, including the top tree
 when its public nodes are unavailable. Both exceed the Yukon budgets.
@@ -508,28 +510,11 @@ would save two signature bytes and still fit the smaller witness budget.
 Replacing the exponent `2^32` by `2^24` bounds the probability of
 any upper-counter exhaustion by `2^-106` under the same hash model.
 
-Each earlier profile can keep its geometry and four-byte upper counters
-while using the most probable upper digit sum. The following historical projections use the flat encoding and its original tariff. They
-change only the sum. For positive integer radix `b`, lane count
-`n` and sum `s`, the mean counter search is
-`b^n / [x^s](1+x+…+x^(b−1))^n`. Lowering the sum by one adds one
-verification unit per upper layer.
-
-| Earlier profile | Upper sum, published → projected | Mean upper trials, published → projected | Projected work / budget | Witness B |
-| --- | ---: | ---: | ---: | ---: |
-| Compact WCT, radix 64 | 1,096 → 693 | 29,054,291 → 219 | 2,739 / 3,349 | 2,778 |
-| WCT5 | 620 → 403 | 10,404,726 → 119 | 3,130 / 3,922 | 3,351 |
-| FORS | 1,064 → 693 | 3,922,134 → 219 | 4,557 / 5,116 | 4,545 |
-
-These are parameter comparisons. The published signatures commit to
-the original programs. Implementing any of the projected sums requires
-dedicated keys and newly signed inputs. The guarded graph's 3,510-byte
-natural witness funds 4,081 units. Of the published profile's
-5,002-unit charge, 3,714 are independent of the upper sum. A budget of
-367 units for upper rounds permits 364 rounds across four equal layers.
-This requires a sum of at least 1,295 per layer, costing about 1.9 × 10¹⁷ expected counter
-trials per layer. With the four-byte counters, even one such opening
-is exceedingly unlikely to be available.
+A target near the most probable digit sum makes the counter easier to
+find but leaves more rounds for the verifier. For example, WCT5 at sum
+403 and FORS at sum 693 would need about 119 and 219 trials per layer,
+respectively. Changing this constant changes the signed program.
+[Digit-sum projections](studies/yukon-register.md#digit-sum-projections)
 
 ### What an exact port costs
 
@@ -541,7 +526,7 @@ are neither measured Register Script lengths nor on-chain witness bytes.
 | Submission | Raw signature | RV64 verifier image | All three program images |
 | --- | ---: | ---: | ---: |
 | [2,844-byte ranked-codeword entry](https://github.com/Layr-Labs/shrincs.golf/blob/c6b04585b21696b6c6e74b82d114a3bcd08c503d/submission/ShrincsGolfCandidate/F5_2871/Machine/Images.lean) | 2,844 B | 240,648 B | 483,956 B |
-| [Earlier radix-based entry](https://github.com/Layr-Labs/shrincs.golf/blob/555e8832c1c06768e6df69e93700b71871912c5d/submission/ShrincsGolfCandidate/F5_2871/Machine/Images.lean) | 2,849 B | 6,044 B | 14,748 B |
+| [2,849-byte radix-based entry](https://github.com/Layr-Labs/shrincs.golf/blob/555e8832c1c06768e6df69e93700b71871912c5d/submission/ShrincsGolfCandidate/F5_2871/Machine/Images.lean) | 2,849 B | 6,044 B | 14,748 B |
 
 Five additional signature bytes buy a much simpler WOTS digit decoder
 in the second entry. It divides words by a layer-specific radix and
@@ -549,7 +534,7 @@ derives the last digit from the sum. The 2,844-byte entry recovers a bounded
 fixed-sum tuple from its rank using roughly 230 kB of precomputed
 decoder tables in the ranked machine image. That table size is a choice
 of implementation. Its inclusion in a spending Script is optional.
-[Predecessor digit extraction](https://github.com/Layr-Labs/shrincs.golf/blob/555e8832c1c06768e6df69e93700b71871912c5d/submission/ShrincsGolfCandidate/F5_2871/DigitsCarry.lean) ·
+[Radix-based digit extraction](https://github.com/Layr-Labs/shrincs.golf/blob/555e8832c1c06768e6df69e93700b71871912c5d/submission/ShrincsGolfCandidate/F5_2871/DigitsCarry.lean) ·
 [Dense ranking](https://github.com/Layr-Labs/shrincs.golf/blob/c6b04585b21696b6c6e74b82d114a3bcd08c503d/submission/ShrincsGolfCandidate/F5d/DenseRank.lean)
 
 For a concrete comparison, the source replay instantiates Yukon's ideal
@@ -576,31 +561,20 @@ A 3,891-byte self-transfer with 96 bytes outside the witness funds
 `164 + (3,891 − 96) = 3,959` CU, or 15,836 ticks, by default. With
 SHA-256 over the exact request bytes, issuing a separate `HASH` for
 each request costs at least 4,644 ticks for compression alone. The
-release `CHAIN` price charges full-preimage blocks on each round and
-a fee for revisiting prefix spans. The Yukon recurrence below requires a different
+`CHAIN` price covers each round’s full preimage and charges for
+revisiting prefix spans. Yukon's recurrence requires a different
 state projection between rounds. A lower bound for the separate-`HASH`
 translation does not establish one for every possible implementation. [Register work accounting](register-script.md#work-accounting)
 
-The following component measurements used the historical scalar interpreter and its tariff. They illustrate where the exact design spends wire bytes.
-
-* **Hash-chain projection.** The original chain keeps the low 123 bits
-  and a base-35 digit derived from the high 128 bits of *each* digest.
-  The next 64-byte request places those fields at separate offsets.
-  Running a full 17-step chain from the signed trace took 164 bytes of
-  register code, 989 instruction dispatches and 1,693 work units,
-  including setup and endpoint checking. Ordinary `CHAIN` on 17
-  truncated-hash steps took 45 units for the same 34 SHA-256 blocks.
-  It computes a different endpoint. This recurring cost motivated the
-  16-byte truncation in the register templates. [Executable comparison](demo/yukon_register_kernel.py)
-* **Wire packing.** The 2,844-byte entry packs 177 radix-35 digits and a 210-bit
-  header into 140 bytes. Encoding each digit in six bits expands the
-  tail to 159 bytes, bringing that signature representation to 2,863
-  bytes. The conversion is reversible. A 107-byte register component
-  decodes it, including rejecting digits above 34, in 621 work units.
-  This removes the large integer division from the wire decoder.
-  The remaining hash recurrence and WOTS rank checks still need a full
-  Register Script implementation for the original construction.
-  [Tail decoder and round-trip test](demo/test_yukon_register_tail.py)
+The competition entry takes the low 123 bits and a base-35 digit
+derived from the high 128 bits of each digest. It places them at
+separate offsets in the next request. The register profiles use the
+first 16 bytes of the digest directly so a single `CHAIN` can advance
+each state to its endpoint. Encoding the entry's radix-35 tail with six bits per
+digit would simplify decoding at a cost of 19 signature bytes. The
+remaining hash recurrence and WOTS rank checks still need a full
+Register Script implementation for the competition entry.
+[Hash and digit decoding benchmarks](studies/yukon-register.md#scalar-interpreter-benchmarks)
 
 ## Security considerations
 
@@ -614,7 +588,7 @@ that instantiation and a quantum random-oracle analysis remain open. [Formal exp
 
 The register profiles change the hash domains, node distributions, tree
 geometry and digest-to-digit mapping. The certificate applies to the
-original competition entry. All four register profiles pass truncated
+original competition entry. All five register profiles pass truncated
 16-byte roots across layer boundaries.
 The 2,844-byte entry retains a full 32-byte digest at several of those boundaries.
 The graph also changes its guards, caps and tuple sets. Equal sums give
@@ -640,7 +614,7 @@ the same birthday estimate is about 39%. A fixed-forest challenge has
 `2^45 × 100640^5` accepted index/codeword combinations (about
 `2^128.09`). The upper fixed-sum rule admits about `2^106.69` tuples for
 WCT5, `2^107.21` for radix-64 compact WCT and `2^115.68` for radix
-128. The new upper chains permit up to 127 advancement steps per lane,
+128. The radix-128 upper chains permit up to 127 advancement steps per lane,
 which a concrete reduction would also have to account for. These cardinalities alone give
 no forgery bound or per-key signing limit. Compact WCT publishes its
 16-byte top root directly. The P2MR output commits to the root and
@@ -701,65 +675,14 @@ Run the signed examples with the reference interpreter:
 python3 demo/deque_signatures.py wct wct-radix64 wct5 yukon-fors yukon-graph
 ```
 
-With raw programs the two compact WCT self-transfers occupy 2,751 bytes (radix 128) and 2,847 bytes (radix 64). WCT5 occupies 3,422 bytes. With compact Zstd the corresponding sizes are 2,746, 2,842 and 3,414 bytes. The two remaining examples pay to the fixture’s one-byte output script. The historical table below retains the original transaction digests and signer measurements for the flat programs.
+With raw programs the two compact WCT self-transfers occupy 2,751 bytes
+(radix 128) and 2,847 bytes (radix 64). WCT5 occupies 3,422 bytes. With
+compact Zstd the corresponding sizes are 2,746, 2,842 and 3,414 bytes.
+The FORS and guarded-graph examples pay to the fixture’s one-byte output
+script.
 [Radix 128](demo/vectors/deque/wct.json) · [Radix 64](demo/vectors/deque/wct-radix64.json) · [WCT5](demo/vectors/deque/wct5.json) · [FORS](demo/vectors/deque/yukon-fors.json) · [Guarded graph](demo/vectors/deque/yukon-graph.json)
 
-### Historical flat-leaf vectors
-
-The public test fixtures contain the complete program, signature,
-control block, spent scriptPubKey and serialized witness hash. The
-transaction fixture supplies one 100,000-satoshi spent output, a
-90,000-satoshi output, sequence `0xfffffffd`, version 2 and locktime
-zero. All register spends use the default sighash. The WCT transactions
-pay back to the spent P2MR scriptPubKey. [Transaction inputs](demo/fips205_spend.py)
-
-| Vector | TapSighash | SHA-256 of serialized input witness |
-| --- | --- | --- |
-| [Compact WCT, radix 128](demo/vectors/wct_compact_radix128_spend.json) | `0a3e56579484837b3b33e8f0678d6e4ab3a06be6c160ae9f2f3c380ab6808154` | `31a978dc92f9be93e186467b83639197403e9b4e39b40bc425474103cefe7ab5` |
-| [Compact WCT, radix 64](demo/vectors/wct_compact_spend.json) | `fa066e286e086d81d16a4f593fe1f46690397e35fd34fa231215bb327874b45c` | `835ab20b6d90801040fef672b841e4cf594134a3bf9991b3e65415d1da74331b` |
-| [WCT5](demo/vectors/yukon_wct_spend.json) | `bd88e2286e5506d9eae388c5538edca7bd1fbb762ca439b6e4dfcf0a39399992` | `c23f86769933db08b52e6a7028b426e61af80824eacfac218869fa2855311b3f` |
-| [FORS](demo/vectors/yukon_portable_spend.json) | `1faf2618f56f0993c47d9b716135d2b753e1e8a92ab673b586a7bc04eda61b1a` | `ab9f80255d26f5524b4cf0999c120b4953b38288db45571882dfb291f3d0d384` |
-| [Guarded graph](demo/vectors/yukon_register_spend.json) | `6c910d5f2099d49af09b2ad46034828139886f60e7025bd44c57b8e0c126fca6` | `de73273e3423741a472c3a89cafa68e29affe8d247490397201a136603aeb92f` |
-
-For WCT5 the stream carries 3,084 bytes of seed and signature. Add its
-three-byte length, the one-byte item count, the 229-byte framed program and
-the 34-byte framed control block to obtain 3,351 witness bytes. The
-transaction has 94 stripped bytes and two SegWit marker/flag bytes. Its
-weight is 3,729 WU (933 vB), and its wtxid in display order is
-`184f4692e7c7a32e43bab7a205e0104020e24144a08e3d4c98728353e41a71ac`. Additional
-inputs, outputs or control-path levels change the transaction size.
-
-For radix-64 compact WCT the witness contains 2,520 signature bytes,
-the three-byte stream length, the one-byte item count, the
-220-byte framed program and the 34-byte framed control block, totaling
-2,778 bytes. The same 94 stripped transaction bytes and two SegWit
-marker/flag bytes bring the full transaction to 2,874 bytes, a weight
-of 3,156 WU (789 vB). Its wtxid in display order is
-`8c903b234925b1a806ce005454baf5362351beb3910e683f7bc2773b51b3bf3f`.
-Relative to WCT5, the difference is 548 signature bytes, 16 seed bytes
-removed from the stream and nine program bytes.
-Generation took 160,903 forest salt trials and 19,169,046 and 54,323,213
-upper counter trials, counting the successful candidates.
-
-The radix-128 vector uses 33,791 forest salt trials and 94,194 and
-243,110 upper trials. Its 2,682-byte witness and 96 additional bytes
-produce a 2,778-byte self-transfer weighing 3,060 WU (765 vB). Its
-wtxid is `efcef1a96b8600a11809167b138719667545ba009e44ce265629a17054b3c748`.
-
-Execute the published vectors offline. The WCT5, FORS and guarded-graph
-programs accept `--generate` to regenerate their test keys and signatures.
-Compact WCT accepts `--tree-builder PATH` for fresh key and signature
-generation using the native builder. [Build and regeneration instructions](demo/README.md#regenerating-the-two-layer-wct-vector)
-
-```sh
-python3 demo/wct_compact.py
-python3 demo/wct_compact.py --radix128
-python3 demo/yukon_wct.py
-python3 demo/yukon_portable.py
-python3 demo/yukon_register.py
-python3 -m unittest discover -s demo -p 'test_yukon*.py'
-python3 -m unittest discover -s demo -p 'test_wct_compact.py'
-```
+[Comparison vectors and signer measurements](studies/yukon-register.md#flat-leaf-comparison-fixtures)
 
 ## Acknowledgments
 

@@ -35,7 +35,7 @@ LABELS = (
     "Missing transaction index",
     "Missing extended unary source",
     "Nonminimal unary register",
-    "Retired transaction read",
+    "Unassigned operation before VERIFY",
     "Short broadcast distance",
     "Nonminimal broadcast distance",
     "Truncated bit count",
@@ -57,7 +57,7 @@ LABELS = (
     "Reserved reduction mode",
     "Missing reduction mode",
     "Unassigned operation",
-    "Former double hash header",
+    "Two-byte marker without a source",
     "Nonzero branch condition",
     "Short branch condition",
     "Verify a nonzero byte",
@@ -76,7 +76,7 @@ LABELS = (
 
 def samples():
     draft = (DEMO.parent / "register-script.md").read_text()
-    table = draft.split("### Scan vectors for the revised encoding", 1)[1].split("### Directory and position examples", 1)[0]
+    table = draft.split("### Structural scan vectors", 1)[1].split("### Directory and position examples", 1)[0]
     rows = re.findall(r"^\| `([0-9a-f ]+)` \| (.*?) \|$", table, re.M)
     for (program, description), label in zip(rows, LABELS, strict=True):
         state = ("rejected" if description.startswith("Fail") else

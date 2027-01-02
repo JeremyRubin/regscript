@@ -109,12 +109,14 @@ It must also keep retired one-time keys out of newly generated addresses.
 ## Rationale
 
 SHRINCS combines a tree of one-time keys with a stateless signer in
-one signature scheme. This template commits to two existing verifier
-programs in the Bitcoin output. It gives each one-time key one compact
-signing opportunity. A wallet can use a standard FIPS 205 signer for
-the other branch. Additional one-time branches require a different
-tree. Each extra level traversed adds 32 control-block bytes and may
-also increase the length prefix of the control block.
+one signature scheme. Here the P2MR control block identifies the selected
+verifier and authenticates its sibling. The witness carries just one
+program and its input stream, with no extra branch selector. Each
+one-time key gives one compact signing opportunity. A wallet can use
+a standard FIPS 205 signer for the other branch. Additional one-time
+branches require a different tree. Each extra level traversed adds
+32 control-block bytes and may also increase the length prefix of
+the control block.
 [SHRINCS specification](https://github.com/bitcoin/bips/blob/7bfbd444c4dd8b3899413509b4c0fec5a5c3a1de/bip-XXXX.md)
 
 ## Security Considerations
@@ -144,11 +146,12 @@ additional opcode, leaf version or sighash mode.
 
 ## Verification
 
-The tests check that each proof and signature binds to its own leaf.
-The complete interpreter equivalence and standard SLH-DSA transaction-binding
-proofs apply to revision `e93dc658`, where Lean replays both historical flat-leaf spends. One-time key retirement remains a wallet requirement.
-[Current interpreter proof scope](lean/README.md) ·
-[Stateless leaf proofs](slh-dsa-sha2-128s-script.md#verification) ·
+The tests check that each control block and signature binds to its
+own leaf. The signed-spend replay compares both branches across
+implementations. Agreement on these examples cannot establish that a
+wallet retires each one-time key or prove the signature schemes secure.
+[Interpreter and receipt checks](lean/README.md#replay-current-spend-fixtures) ·
+[Stateless verifier checks](slh-dsa-sha2-128s-script.md#verification) ·
 [Branch tests](demo/test_p2mr_hybrid_signatures.py)
 
 ## Reference Implementation and Test Vectors
